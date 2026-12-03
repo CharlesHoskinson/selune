@@ -28,6 +28,9 @@
 #include <stdlib.h>
 #include <string.h>
 #if defined(__unix__) || defined(__APPLE__)
+#if !defined(__CPROVER__) && !defined(CPROVER)
+#include <signal.h>
+#endif
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/types.h>
@@ -155,55 +158,69 @@ __attribute__((noinline))
 MBCRYPTO_LINKAGE void mbcrypto_sha256_compress_sw_ws(
     uint32_t state[8], const uint8_t block[64], uint32_t w[64])
 {
-    for (int i = 0; i < 16; ++i) {
-        w[i] = load_be32(block + (size_t)i * 4U);
-    }
-    for (int i = 16; i < 64; ++i) {
-        uint32_t s0 = rotr32(w[i - 15], 7U) ^ rotr32(w[i - 15], 18U) ^ (w[i - 15] >> 3U);
-        uint32_t s1 = rotr32(w[i - 2], 17U) ^ rotr32(w[i - 2], 19U) ^ (w[i - 2] >> 10U);
-        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
-    }
+    /* Use w[0..15] as a 16-word sliding message schedule and w[16..23] as the
+     * working digest registers (a..h) inside the caller-owned mlocked workspace.
+     * This keeps register pressure <= 8 GPRs so neither GCC nor Clang spills
+     * secret state or workspace pointers to stack/red-zone slots on x86-64 or
+     * ARM64 (SFC-023 / R1-02 / A1-12). */
+    volatile uint32_t *vw = (volatile uint32_t *)w;
+    volatile uint32_t *st = vw + 16;
 
-    uint32_t a = state[0];
-    uint32_t b = state[1];
-    uint32_t c = state[2];
-    uint32_t d = state[3];
-    uint32_t e = state[4];
-    uint32_t f = state[5];
-    uint32_t g = state[6];
-    uint32_t h = state[7];
-
-    for (int i = 0; i < 64; ++i) {
-        uint32_t S1 = rotr32(e, 6U) ^ rotr32(e, 11U) ^ rotr32(e, 25U);
-        uint32_t ch = (e & f) ^ ((~e) & g);
-        uint32_t temp1 = h + S1 + ch + SHA256_K[i] + w[i];
-        uint32_t S0 = rotr32(a, 2U) ^ rotr32(a, 13U) ^ rotr32(a, 22U);
-        uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
-        uint32_t temp2 = S0 + maj;
-
-        h = g;
-        g = f;
-        f = e;
-        e = d + temp1;
-        d = c;
-        c = b;
-        b = a;
-        a = temp1 + temp2;
+    for (uint32_t i = 0U; i < 16U; ++i) {
+        vw[i] = load_be32(block + (size_t)i * 4U);
     }
 
-    state[0] += a;
-    state[1] += b;
-    state[2] += c;
-    state[3] += d;
-    state[4] += e;
-    state[5] += f;
-    state[6] += g;
-    state[7] += h;
+    for (uint32_t i = 0U; i < 8U; ++i) {
+        st[i] = state[i];
+    }
+
+    for (uint32_t i = 0U; i < 64U; ++i) {
+        uint32_t wi;
+        if (i < 16U) {
+            wi = vw[i];
+        } else {
+            uint32_t w15 = vw[(i + 1U) & 15U];
+            uint32_t w2  = vw[(i + 14U) & 15U];
+            uint32_t s0  = rotr32(w15, 7U) ^ rotr32(w15, 18U) ^ (w15 >> 3U);
+            uint32_t s1  = rotr32(w2, 17U) ^ rotr32(w2, 19U) ^ (w2 >> 10U);
+            wi = vw[i & 15U] + s0 + vw[(i + 9U) & 15U] + s1;
+            vw[i & 15U] = wi;
+        }
+
+        uint32_t e = st[4];
+        uint32_t f = st[5];
+        uint32_t g = st[6];
+        uint32_t h = st[7];
+        uint32_t t = h
+            + (rotr32(e, 6U) ^ rotr32(e, 11U) ^ rotr32(e, 25U))
+            + ((e & f) ^ ((~e) & g))
+            + SHA256_K[i]
+            + wi;
+
+        uint32_t d = st[3];
+        st[7] = g;
+        st[6] = f;
+        st[5] = e;
+        st[4] = d + t;
+
+        uint32_t a = st[0];
+        uint32_t b = st[1];
+        uint32_t c = st[2];
+        t += (rotr32(a, 2U) ^ rotr32(a, 13U) ^ rotr32(a, 22U))
+           + ((a & b) ^ (a & c) ^ (b & c));
+        st[3] = c;
+        st[2] = b;
+        st[1] = a;
+        st[0] = t;
+    }
+
+    for (uint32_t i = 0U; i < 8U; ++i) {
+        state[i] += st[i];
+    }
 
     /* Inline volatile wipe keeps mbcrypto_sha256_compress_sw_ws a pure leaf
      * function with zero stack spills (R1-02 / A1-12). */
-    volatile uint32_t *vw = (volatile uint32_t *)w;
-    for (int i = 0; i < 64; ++i) {
+    for (uint32_t i = 0U; i < 64U; ++i) {
         vw[i] = 0U;
     }
 #if defined(__GNUC__) || defined(__clang__)
@@ -1192,6 +1209,49 @@ static inline void mbcrypto_cancel_restore(int old_state) {
     (void)old_state;
 #endif
 }
+
+/* SFC-026: Mask maskable asynchronous signals across secret signing/derivation
+ * regions while leaving fatal synchronous fault signals unmasked (Owner #2). */
+#if !defined(__CPROVER__) && !defined(CPROVER) && (defined(__unix__) || defined(__APPLE__))
+typedef sigset_t mbcrypto_sigmask_saved_t;
+
+static int mbcrypto_sigmask_enter(mbcrypto_sigmask_saved_t *saved_mask) {
+    sigset_t block_set;
+    if (sigfillset(&block_set) != 0) {
+        return 0;
+    }
+    (void)sigdelset(&block_set, SIGSEGV);
+    (void)sigdelset(&block_set, SIGBUS);
+    (void)sigdelset(&block_set, SIGFPE);
+    (void)sigdelset(&block_set, SIGILL);
+    (void)sigdelset(&block_set, SIGTRAP);
+    (void)sigdelset(&block_set, SIGSYS);
+    (void)sigdelset(&block_set, SIGABRT);
+    (void)sigdelset(&block_set, SIGKILL);
+    (void)sigdelset(&block_set, SIGSTOP);
+    if (pthread_sigmask(SIG_BLOCK, &block_set, saved_mask) != 0) {
+        return 0;
+    }
+    return 1;
+}
+
+static void mbcrypto_sigmask_leave(const mbcrypto_sigmask_saved_t *saved_mask) {
+    if (pthread_sigmask(SIG_SETMASK, saved_mask, NULL) != 0) {
+        abort();
+    }
+}
+#else
+typedef int mbcrypto_sigmask_saved_t;
+
+static int mbcrypto_sigmask_enter(mbcrypto_sigmask_saved_t *saved_mask) {
+    *saved_mask = 0;
+    return 1;
+}
+
+static void mbcrypto_sigmask_leave(const mbcrypto_sigmask_saved_t *saved_mask) {
+    (void)saved_mask;
+}
+#endif
 
 static void mbcrypto_arenas_atexit_cleanup(void) {
     /*
@@ -4041,8 +4101,17 @@ mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain(
     mbcrypto_handle_t *out_k_handle)
 {
     int old_cancel = mbcrypto_cancel_disable();
+    mbcrypto_sigmask_saved_t saved_sigmask;
+    if (!mbcrypto_sigmask_enter(&saved_sigmask)) {
+        if (out_k_handle != NULL) {
+            *out_k_handle = 0ULL;
+        }
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
     mbcrypto_status_t st = mbcrypto_rfc6979_sha256_derive_k_domain_impl(
         domain, secret_handle, digest32, order_be32, retry_idx, alloc_flags, out_k_handle);
+    mbcrypto_sigmask_leave(&saved_sigmask);
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -4153,9 +4222,9 @@ static inline uint64_t ct_adc_u64(
     return c1 | c2;
 }
 
-/* Constant-time 64x64 -> 128-bit unsigned multiply (uses native 128-bit mul+umulh
- * when __SIZEOF_INT128__ is supported to eliminate register-allocator stack spills,
- * with a pure ISO C11 fallback). */
+#if !defined(__SIZEOF_INT128__) || defined(__CPROVER__) || defined(CPROVER)
+/* Constant-time 64x64 -> 128-bit unsigned multiply fallback for toolchains
+ * without __int128 or CBMC harnesses. */
 static inline void ct_mul64_full(uint64_t a, uint64_t b, uint64_t *hi, uint64_t *lo) {
 #if defined(__SIZEOF_INT128__)
     __extension__ unsigned __int128 p = (unsigned __int128)a * (unsigned __int128)b;
@@ -4177,6 +4246,7 @@ static inline void ct_mul64_full(uint64_t a, uint64_t b, uint64_t *hi, uint64_t 
     *hi = p3 + (p1 >> 32) + (p2 >> 32) + (mid >> 32);
 #endif
 }
+#endif
 
 /* Constant-time modular addition: out = (a + b) mod n, for 0 <= a, b < n < 2^256.
  * Uses workspace-backed scratch sum[4] and diff[4] (zero stack arrays, R1-02). */
@@ -4277,18 +4347,69 @@ MBCRYPTO_LINKAGE void mbcrypto_ct_mont_mul_mod_u256_ws(
     uint64_t t[5],
     uint64_t diff[4])
 {
-    uint64_t b0 = b[0], b1 = b[1], b2 = b[2], b3 = b[3];
+    /* Keep all transient Montgomery limbs in caller-owned workspace t[5] via
+     * volatile stores/loads and perform the final conditional subtraction in
+     * registers so neither GCC nor Clang spills secret values to stack slots
+     * or reloads the 7th stack-passed parameter on x86-64 (SFC-023). */
+    (void)diff;
+    volatile uint64_t *vt = (volatile uint64_t *)t;
+    vt[0] = 0ULL; vt[1] = 0ULL; vt[2] = 0ULL; vt[3] = 0ULL; vt[4] = 0ULL;
 
-    t[0] = 0ULL; t[1] = 0ULL; t[2] = 0ULL; t[3] = 0ULL; t[4] = 0ULL;
+#if defined(__SIZEOF_INT128__) && !defined(__CPROVER__) && !defined(CPROVER)
+#define SF_CIOS_MUL_ADD_LIMB(AI, BJ, TJ_IDX)                                \
+    do {                                                                    \
+        __extension__ unsigned __int128 acc_ =                              \
+            (unsigned __int128)(AI) * (unsigned __int128)(BJ) +             \
+            (unsigned __int128)vt[(TJ_IDX)] +                               \
+            (unsigned __int128)carry;                                       \
+        vt[(TJ_IDX)] = (uint64_t)acc_;                                      \
+        carry = (uint64_t)(acc_ >> 64);                                     \
+    } while (0)
 
+#define SF_CIOS_RED_LIMB(MVAL, MODJ, J_IDX)                                 \
+    do {                                                                    \
+        __extension__ unsigned __int128 acc_ =                              \
+            (unsigned __int128)(MVAL) * (unsigned __int128)(MODJ) +         \
+            (unsigned __int128)vt[(J_IDX)] +                                \
+            (unsigned __int128)carry;                                       \
+        vt[(J_IDX) - 1U] = (uint64_t)acc_;                                  \
+        carry = (uint64_t)(acc_ >> 64);                                     \
+    } while (0)
+
+#define SF_CIOS_ROUND(AI_EXPR)                                              \
+    do {                                                                    \
+        uint64_t ai = (AI_EXPR);                                            \
+        uint64_t carry = 0ULL;                                              \
+        SF_CIOS_MUL_ADD_LIMB(ai, b[0], 0U);                                 \
+        SF_CIOS_MUL_ADD_LIMB(ai, b[1], 1U);                                 \
+        SF_CIOS_MUL_ADD_LIMB(ai, b[2], 2U);                                 \
+        SF_CIOS_MUL_ADD_LIMB(ai, b[3], 3U);                                 \
+        __extension__ unsigned __int128 top1_ =                             \
+            (unsigned __int128)vt[4] + (unsigned __int128)carry;            \
+        vt[4] = (uint64_t)top1_;                                            \
+        uint64_t extra = (uint64_t)(top1_ >> 64);                           \
+        uint64_t m = vt[0] * n0_prime;                                      \
+        __extension__ unsigned __int128 acc0_ =                             \
+            (unsigned __int128)m * (unsigned __int128)mod[0] +              \
+            (unsigned __int128)vt[0];                                       \
+        carry = (uint64_t)(acc0_ >> 64);                                    \
+        SF_CIOS_RED_LIMB(m, mod[1], 1U);                                    \
+        SF_CIOS_RED_LIMB(m, mod[2], 2U);                                    \
+        SF_CIOS_RED_LIMB(m, mod[3], 3U);                                    \
+        __extension__ unsigned __int128 top2_ =                             \
+            (unsigned __int128)vt[4] + (unsigned __int128)carry;            \
+        vt[3] = (uint64_t)top2_;                                            \
+        vt[4] = extra + (uint64_t)(top2_ >> 64);                            \
+    } while (0)
+#else
 #define SF_CIOS_MUL_ADD_LIMB(AI, BJ, TJ_IDX)                      \
     do {                                                          \
         uint64_t hi_ = 0ULL, lo_ = 0ULL;                          \
         ct_mul64_full((AI), (BJ), &hi_, &lo_);                    \
         uint64_t s1_ = 0ULL, s2_ = 0ULL;                          \
-        uint64_t c1_ = ct_adc_u64(t[(TJ_IDX)], lo_, 0ULL, &s1_);  \
+        uint64_t c1_ = ct_adc_u64(vt[(TJ_IDX)], lo_, 0ULL, &s1_); \
         uint64_t c2_ = ct_adc_u64(s1_, carry, 0ULL, &s2_);        \
-        t[(TJ_IDX)] = s2_;                                        \
+        vt[(TJ_IDX)] = s2_;                                       \
         carry = hi_ + c1_ + c2_;                                  \
     } while (0)
 
@@ -4297,9 +4418,9 @@ MBCRYPTO_LINKAGE void mbcrypto_ct_mont_mul_mod_u256_ws(
         uint64_t hi_ = 0ULL, lo_ = 0ULL;                          \
         ct_mul64_full((MVAL), (MODJ), &hi_, &lo_);                \
         uint64_t s1_ = 0ULL, s2_ = 0ULL;                          \
-        uint64_t c1_ = ct_adc_u64(t[(J_IDX)], lo_, 0ULL, &s1_);   \
+        uint64_t c1_ = ct_adc_u64(vt[(J_IDX)], lo_, 0ULL, &s1_);  \
         uint64_t c2_ = ct_adc_u64(s1_, carry, 0ULL, &s2_);        \
-        t[(J_IDX) - 1U] = s2_;                                    \
+        vt[(J_IDX) - 1U] = s2_;                                   \
         carry = hi_ + c1_ + c2_;                                  \
     } while (0)
 
@@ -4307,24 +4428,27 @@ MBCRYPTO_LINKAGE void mbcrypto_ct_mont_mul_mod_u256_ws(
     do {                                                          \
         uint64_t ai = (AI_EXPR);                                  \
         uint64_t carry = 0ULL;                                    \
-        SF_CIOS_MUL_ADD_LIMB(ai, b0, 0U);                         \
-        SF_CIOS_MUL_ADD_LIMB(ai, b1, 1U);                         \
-        SF_CIOS_MUL_ADD_LIMB(ai, b2, 2U);                         \
-        SF_CIOS_MUL_ADD_LIMB(ai, b3, 3U);                         \
-        uint64_t extra = ct_adc_u64(t[4], carry, 0ULL, &t[4]);    \
-        uint64_t m = t[0] * n0_prime;                             \
+        SF_CIOS_MUL_ADD_LIMB(ai, b[0], 0U);                       \
+        SF_CIOS_MUL_ADD_LIMB(ai, b[1], 1U);                       \
+        SF_CIOS_MUL_ADD_LIMB(ai, b[2], 2U);                       \
+        SF_CIOS_MUL_ADD_LIMB(ai, b[3], 3U);                       \
+        uint64_t t4_s_ = 0ULL;                                    \
+        uint64_t extra = ct_adc_u64(vt[4], carry, 0ULL, &t4_s_);  \
+        vt[4] = t4_s_;                                            \
+        uint64_t m = vt[0] * n0_prime;                            \
         uint64_t hi0 = 0ULL, lo0 = 0ULL, dummy = 0ULL;            \
         ct_mul64_full(m, mod[0], &hi0, &lo0);                     \
-        uint64_t c0 = ct_adc_u64(t[0], lo0, 0ULL, &dummy);        \
+        uint64_t c0 = ct_adc_u64(vt[0], lo0, 0ULL, &dummy);       \
         carry = hi0 + c0;                                         \
         SF_CIOS_RED_LIMB(m, mod[1], 1U);                          \
         SF_CIOS_RED_LIMB(m, mod[2], 2U);                          \
         SF_CIOS_RED_LIMB(m, mod[3], 3U);                          \
         uint64_t s_top = 0ULL;                                    \
-        uint64_t c_top2 = ct_adc_u64(t[4], carry, 0ULL, &s_top);  \
-        t[3] = s_top;                                             \
-        t[4] = extra + c_top2;                                    \
+        uint64_t c_top2 = ct_adc_u64(vt[4], carry, 0ULL, &s_top); \
+        vt[3] = s_top;                                            \
+        vt[4] = extra + c_top2;                                   \
     } while (0)
+#endif
 
     SF_CIOS_ROUND(a[0]);
     SF_CIOS_ROUND(a[1]);
@@ -4335,21 +4459,62 @@ MBCRYPTO_LINKAGE void mbcrypto_ct_mont_mul_mod_u256_ws(
 #undef SF_CIOS_RED_LIMB
 #undef SF_CIOS_MUL_ADD_LIMB
 
+#if defined(__SIZEOF_INT128__) && !defined(__CPROVER__) && !defined(CPROVER)
+    /* Compute final borrow of t[0..3] - mod[0..3] using only 1 live carry
+     * register, then apply conditional masked subtraction t - (mod & mask)
+     * directly into out[0..3] (zero live d0..d3/u0..u3 register pressure). */
+    __extension__ unsigned __int128 chk0 =
+        (unsigned __int128)vt[0] - (unsigned __int128)mod[0];
+    uint64_t borrow = (uint64_t)(chk0 >> 127);
+    __extension__ unsigned __int128 chk1 =
+        (unsigned __int128)vt[1] - (unsigned __int128)mod[1] - (unsigned __int128)borrow;
+    borrow = (uint64_t)(chk1 >> 127);
+    __extension__ unsigned __int128 chk2 =
+        (unsigned __int128)vt[2] - (unsigned __int128)mod[2] - (unsigned __int128)borrow;
+    borrow = (uint64_t)(chk2 >> 127);
+    __extension__ unsigned __int128 chk3 =
+        (unsigned __int128)vt[3] - (unsigned __int128)mod[3] - (unsigned __int128)borrow;
+    borrow = (uint64_t)(chk3 >> 127);
+
+    uint64_t need_sub = vt[4] | (1ULL - borrow);
+    uint64_t mask = mbcrypto_ct_value_barrier_u64(0ULL - need_sub);
+
+    __extension__ unsigned __int128 res0 =
+        (unsigned __int128)vt[0] - (unsigned __int128)(mod[0] & mask);
+    out[0] = (uint64_t)res0;
+    uint64_t bw = (uint64_t)(res0 >> 127);
+    __extension__ unsigned __int128 res1 =
+        (unsigned __int128)vt[1] - (unsigned __int128)(mod[1] & mask) - (unsigned __int128)bw;
+    out[1] = (uint64_t)res1;
+    bw = (uint64_t)(res1 >> 127);
+    __extension__ unsigned __int128 res2 =
+        (unsigned __int128)vt[2] - (unsigned __int128)(mod[2] & mask) - (unsigned __int128)bw;
+    out[2] = (uint64_t)res2;
+    bw = (uint64_t)(res2 >> 127);
+    __extension__ unsigned __int128 res3 =
+        (unsigned __int128)vt[3] - (unsigned __int128)(mod[3] & mask) - (unsigned __int128)bw;
+    out[3] = (uint64_t)res3;
+
+    vt[0] = 0ULL; vt[1] = 0ULL; vt[2] = 0ULL; vt[3] = 0ULL; vt[4] = 0ULL;
+#if defined(__GNUC__) || defined(__clang__)
+    __asm__ __volatile__("" : : "r"(t) : "memory");
+#endif
+#else
+    volatile uint64_t *vd = (volatile uint64_t *)diff;
     uint64_t borrow = ct_sub_u256(diff, t, mod);
-    uint64_t need_sub = t[4] | (1ULL - borrow);
+    uint64_t need_sub = vt[4] | (1ULL - borrow);
     uint64_t mask = mbcrypto_ct_value_barrier_u64(0ULL - need_sub);
     uint64_t keep = mbcrypto_ct_value_barrier_u64(~mask);
-    out[0] = (t[0] & keep) | (diff[0] & mask);
-    out[1] = (t[1] & keep) | (diff[1] & mask);
-    out[2] = (t[2] & keep) | (diff[2] & mask);
-    out[3] = (t[3] & keep) | (diff[3] & mask);
+    out[0] = (vt[0] & keep) | (vd[0] & mask);
+    out[1] = (vt[1] & keep) | (vd[1] & mask);
+    out[2] = (vt[2] & keep) | (vd[2] & mask);
+    out[3] = (vt[3] & keep) | (vd[3] & mask);
 
-    volatile uint64_t *vt = (volatile uint64_t *)t;
-    volatile uint64_t *vd = (volatile uint64_t *)diff;
     vt[0] = 0ULL; vt[1] = 0ULL; vt[2] = 0ULL; vt[3] = 0ULL; vt[4] = 0ULL;
     vd[0] = 0ULL; vd[1] = 0ULL; vd[2] = 0ULL; vd[3] = 0ULL;
 #if defined(__GNUC__) || defined(__clang__)
     __asm__ __volatile__("" : : "r"(t), "r"(diff) : "memory");
+#endif
 #endif
 }
 
@@ -5382,9 +5547,21 @@ mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ct(
     int *out_was_high_s)
 {
     int old_cancel = mbcrypto_cancel_disable();
+    mbcrypto_sigmask_saved_t saved_sigmask;
+    if (!mbcrypto_sigmask_enter(&saved_sigmask)) {
+        if (out_s_be32 != NULL) {
+            memset(out_s_be32, 0, 32U);
+        }
+        if (out_was_high_s != NULL) {
+            *out_was_high_s = 0;
+        }
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
     mbcrypto_status_t st = sf_ecdsa_vault_sign_scalar_ct_impl(
         domain, curve_id, d_handle, k_handle, r_be32, digest32,
         normalize_low_s, out_s_be32, out_was_high_s);
+    mbcrypto_sigmask_leave(&saved_sigmask);
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -6510,6 +6687,10 @@ static mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
                 ret = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_ZERO_SCALAR);
                 goto cleanup;
             }
+            if (sfj_rc < 0) { /* SFC-025: FEAT_DIT absent or readback failed */
+                ret = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_BACKEND_UNAVAILABLE);
+                goto cleanup;
+            }
             if (sfj_rc != 0) {
                 ret = make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
                 goto cleanup;
@@ -6609,9 +6790,24 @@ mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct(
     int *out_was_high_s)
 {
     int old_cancel = mbcrypto_cancel_disable();
+    mbcrypto_sigmask_saved_t saved_sigmask;
+    if (!mbcrypto_sigmask_enter(&saved_sigmask)) {
+        if (out_r_be32 != NULL) {
+            memset(out_r_be32, 0, 32U);
+        }
+        if (out_s_be32 != NULL) {
+            memset(out_s_be32, 0, 32U);
+        }
+        if (out_was_high_s != NULL) {
+            *out_was_high_s = 0;
+        }
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
     mbcrypto_status_t st = sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
         domain, curve_id, d_handle, 0, 0ULL, digest32, retry_idx,
         normalize_low_s, out_r_be32, out_s_be32, out_was_high_s);
+    mbcrypto_sigmask_leave(&saved_sigmask);
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -6628,9 +6824,24 @@ mbcrypto_status_t mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
     int *out_was_high_s)
 {
     int old_cancel = mbcrypto_cancel_disable();
+    mbcrypto_sigmask_saved_t saved_sigmask;
+    if (!mbcrypto_sigmask_enter(&saved_sigmask)) {
+        if (out_r_be32 != NULL) {
+            memset(out_r_be32, 0, 32U);
+        }
+        if (out_s_be32 != NULL) {
+            memset(out_s_be32, 0, 32U);
+        }
+        if (out_was_high_s != NULL) {
+            *out_was_high_s = 0;
+        }
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
     mbcrypto_status_t st = sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
         MBCRYPTO_DOMAIN_ECDSA_VAULT, curve_id, token, 1, expected_generation,
         digest32, retry_idx, normalize_low_s, out_r_be32, out_s_be32, out_was_high_s);
+    mbcrypto_sigmask_leave(&saved_sigmask);
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -6932,8 +7143,17 @@ mbcrypto_status_t sf_schnorr_vault_sign_bip340_ct(
     uint8_t out_sig64[64])
 {
     int old_cancel = mbcrypto_cancel_disable();
+    mbcrypto_sigmask_saved_t saved_sigmask;
+    if (!mbcrypto_sigmask_enter(&saved_sigmask)) {
+        if (out_sig64 != NULL) {
+            memset(out_sig64, 0, 64U);
+        }
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
     mbcrypto_status_t st = sf_schnorr_vault_sign_bip340_ct_impl(
         domain, d_handle, 0, 0ULL, msg, msg_len, aux32, expected_pub_xonly32, out_sig64);
+    mbcrypto_sigmask_leave(&saved_sigmask);
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -6948,9 +7168,18 @@ mbcrypto_status_t mbcrypto_schnorr_vault_sign_bip340_ct(
     uint8_t out_sig64[64])
 {
     int old_cancel = mbcrypto_cancel_disable();
+    mbcrypto_sigmask_saved_t saved_sigmask;
+    if (!mbcrypto_sigmask_enter(&saved_sigmask)) {
+        if (out_sig64 != NULL) {
+            memset(out_sig64, 0, 64U);
+        }
+        mbcrypto_cancel_restore(old_cancel);
+        return make_status(MBCRYPTO_ERR_INTERNAL, MBCRYPTO_DETAIL_NONE);
+    }
     mbcrypto_status_t st = sf_schnorr_vault_sign_bip340_ct_impl(
         MBCRYPTO_DOMAIN_ECDSA_VAULT, token, 1, expected_generation,
         msg, msg_len, aux32, expected_pub_xonly32, out_sig64);
+    mbcrypto_sigmask_leave(&saved_sigmask);
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
