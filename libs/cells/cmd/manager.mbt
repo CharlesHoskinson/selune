@@ -2729,7 +2729,7 @@ fn WorktreeCellsManager::run_hub_gc(
       )
     )
     match run_cmd_checked(
-      ["git", "-C", self.hub_path, "gc", "-q", "--prune=now"],
+      ["git", "-c", "gc.packRefs=false", "-C", self.hub_path, "gc", "-q", "--prune=now"],
       env=[("CELL_ROLE", "collector")],
     ) {
       Err(e) => return Err(e)
@@ -2737,7 +2737,7 @@ fn WorktreeCellsManager::run_hub_gc(
     }
   } else {
     match run_cmd_checked(
-      ["git", "-C", self.hub_path, "gc", "-q", "--prune=3.days.ago"],
+      ["git", "-c", "gc.packRefs=false", "-C", self.hub_path, "gc", "-q", "--prune=3.days.ago"],
       env=[("CELL_ROLE", "collector")],
     ) {
       Err(e) => return Err(e)
