@@ -43,6 +43,7 @@
 #define SFMT_REAP_RETRYABLE_STILL_RUNNING 2
 #define SFMT_REAP_OWNERSHIP_LOST          3
 #define SFMT_REAP_FLAG_ALLOW_SIGKILL      1
+#define SFMT_PIDFD_LOST                   (-2)
 #if defined(__GNUC__) || defined(__clang__)
 #define SFMT_PARENT_SEC __attribute__((section(".text.sfmt_parent")))
 #else
@@ -106,8 +107,9 @@ static int32_t sfmt_validate_reap_summary(
     return -EINVAL;
   }
   if (err_seen < 0) return err_seen;
+  if (ownership_lost > 0) return -ECHILD;
   if (still_running > 0) return -EAGAIN;
-  if (ownership_lost > 0 || reaped != expected_live) return -ECHILD;
+  if (reaped != expected_live) return -ECHILD;
   return reaped;
 }
 
@@ -563,6 +565,7 @@ SFMT_PARENT_SEC static void sfmt_reap_pidfd_pass(
   for (int32_t i = 0; i < count; i++) {
     if (disp[i] != SFMT_REAP_RETRYABLE_STILL_RUNNING) continue;
     if (pidfds[i] < 0) {
+      pidfds[i] = SFMT_PIDFD_LOST;
       disp[i] = SFMT_REAP_OWNERSHIP_LOST;
       (*ownership_lost)++;
       (*remaining)--;
@@ -582,7 +585,7 @@ SFMT_PARENT_SEC static void sfmt_reap_pidfd_pass(
       (*remaining)--;
     } else if (next_d == SFMT_REAP_OWNERSHIP_LOST) {
       (void)close(pidfds[i]);
-      pidfds[i] = -1;
+      pidfds[i] = SFMT_PIDFD_LOST;
       disp[i] = SFMT_REAP_OWNERSHIP_LOST;
       (*ownership_lost)++;
       (*remaining)--;
@@ -599,10 +602,11 @@ SFMT_PARENT_SEC static void sfmt_reap_pidfd_pass(
  *  - Distinguishes per-slot dispositions in `out_disposition[i]`:
  *      1 = SFMT_REAP_CONFIRMED_EXITED        (`pidfds[i]` closed and set to -1)
  *      2 = SFMT_REAP_RETRYABLE_STILL_RUNNING (`pidfds[i]` kept open for safe pidfd retry)
- *      3 = SFMT_REAP_OWNERSHIP_LOST          (`pidfds[i]` closed and set to -1; NEVER re-signaled)
+ *      3 = SFMT_REAP_OWNERSHIP_LOST          (`pidfds[i]` closed and set to SFMT_PIDFD_LOST (-2); NEVER re-signaled)
  *  - Returns exact confirmed reap count (>= 0) ONLY when every active slot reached
- *    `CONFIRMED_EXITED`; `-EAGAIN` if any slot is `RETRYABLE_STILL_RUNNING`;
- *    `-ECHILD` if any slot hit `OWNERSHIP_LOST`; `-EINVAL` on invalid args.
+ *    `CONFIRMED_EXITED`; `-ECHILD` if any slot hit `OWNERSHIP_LOST` (preserved across
+ *    retries via `SFMT_PIDFD_LOST`); `-EAGAIN` if any slot is `RETRYABLE_STILL_RUNNING`;
+ *    `-EINVAL` on invalid args.
  */
 SFMT_PARENT_SEC int32_t sfmt_kill_and_reap_pidfds_tracked(
     int32_t *pidfds, int32_t count, int32_t grace_ms, int32_t flags,
@@ -613,17 +617,21 @@ SFMT_PARENT_SEC int32_t sfmt_kill_and_reap_pidfds_tracked(
     return -EINVAL;
   }
   for (int32_t i = 0; i < count; i++) {
-    if (pidfds[i] < 0) {
+    if (pidfds[i] == SFMT_PIDFD_LOST) {
+      disp[i] = SFMT_REAP_OWNERSHIP_LOST;
+      ownership_lost++;
+      expected_live++;
+    } else if (pidfds[i] < 0) {
       disp[i] = SFMT_REAP_CONFIRMED_EXITED;
     } else {
       disp[i] = SFMT_REAP_RETRYABLE_STILL_RUNNING;
       remaining++;
+      expected_live++;
     }
   }
-  expected_live = remaining;
   if (remaining == 0) {
-    for (int32_t i = 0; i < count; i++) out_disposition[i] = SFMT_REAP_CONFIRMED_EXITED;
-    return 0;
+    for (int32_t i = 0; i < count; i++) out_disposition[i] = disp[i];
+    return sfmt_validate_reap_summary(expected_live, reaped, ownership_lost, remaining, 0);
   }
   /* First pass: collect already-exited or already-lost children before any signal. */
   sfmt_reap_pidfd_pass(pidfds, disp, count, &remaining, &reaped, &ownership_lost);

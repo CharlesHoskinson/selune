@@ -1965,13 +1965,13 @@ evidence V030ProofsCryptoDualPrelude25Goals:
   tool moon-prove
   trace "../selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json"
   x-receipt.default-policy "../selune-ecdsa/receipts/proofs-crypto.default.policy.json"
-  x-receipt.default-policy-sha256 "e1bf89813e34ec3b86cc07ec6fb30a230280bb73df166fbae020032f8d1d5d92"
+  x-receipt.default-policy-sha256 "d9beea02d11ed1d9775addc39cb10a1508aa0c8affbe199277ee24875f6e81da"
   x-receipt.default-receipt "../selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json"
-  x-receipt.default-receipt-sha256 "6f1c107ac3b101d92b143d3b2f76e671f6cf5b6db45b9c0f5d208df000cfc2e9"
+  x-receipt.default-receipt-sha256 "ccf4bceac01fbf56a0516f4c5cb8bb8347c6df37928741291c3509c21f35427d"
   x-receipt.machine-int-policy "../selune-ecdsa/receipts/proofs-crypto.machine-int.policy.json"
-  x-receipt.machine-int-policy-sha256 "7842782a33ee8ad7c8a075a07db34190f14934904b835a1bde859aeb7a42e325"
+  x-receipt.machine-int-policy-sha256 "6f70cfd73cdd0032acfb13f205b5c4de68900c8e28b93462c8b1ea2a1ea19cc5"
   x-receipt.machine-int-receipt "../selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json"
-  x-receipt.machine-int-receipt-sha256 "83bd1da8e137798826565fc7935f29af3676cdf119e945ced28d194b47fae16d"
+  x-receipt.machine-int-receipt-sha256 "83d1bb0772cb18ecd2193923cb909b964b9b1d7251e89039197596617f7b984b"
   backs ProofGoalReceipts, ExactLimbArithmetic
   note "Live 47-goal dual-prelude (default and --machine-int) moon prove receipts for hoskinson/selune_crypto_proofs (proofs/crypto including ecdsa_kernels.mbt and mont_fe9_kernels.mbt): 47/47 goals on both preludes with independent mars1 verify-proof-receipt ok=true, 0 rejections, live contracted-symbol completeness verified, and cross-prelude swap rejection. Evidence receipts do not discharge open Lean or release obligations."
 end

@@ -2197,6 +2197,104 @@ test "R1-18 / A2-04: PublicCountedLoop def-use provenance rejects secret cmp #0,
     )
     is Ok(_),
   )
+
+  // Negative control (f1, Opus R3-A2 H1): ARM64 `ldpsw x8, x9, [x0]` loads secret into
+  // second destination `x9` — MUST taint `arm:r9` and FAIL!
+  let arm_ldpsw_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t52800299 \tmov\tw25, #0x14\n" +
+    "   26204:\t528003c9 \tmov\tw9, #0x1e\n" +
+    "   26208:\t69402408 \tldpsw\tx8, x9, [x0]\n" +
+    "   2620c:\t71000529 \tsubs\tw9, w9, #0x1\n" +
+    "   26210:\t54ffffe1 \tb.ne\t2620c\n" +
+    "   26214:\t97ffe32b \tbl\t1edc0\n" +
+    "   26218:\t71000739 \tsubs\tw25, w25, #0x1\n" +
+    "   2621c:\t54ffff41 \tb.ne\t26204\n" +
+    "   26220:\td65f03c0 \tret\n"
+  let arm_ldpsw_scan = @silverfire_ct.parse_objdump_disassembly(
+    arm_ldpsw_inv, "/tmp/sg30_arm_ldpsw.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(arm_ldpsw_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      arm_ldpsw_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Negative control (f2, Opus R3-A2 H1): x86_64 `mulx %rcx, %r10, %r11` writes BOTH
+  // `%r10` and `%r11` — MUST taint `%r10` and FAIL!
+  let x86_mulx_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t41 bc 14 00 00 00    \tmov    $0x14,%r12d\n" +
+    "   26206:\t41 ba 05 00 00 00    \tmov    $0x5,%r10d\n" +
+    "   2620c:\tc4 62 ab f6 d9       \tmulx   %rcx,%r10,%r11\n" +
+    "   26211:\t41 ff ca             \tdec    %r10d\n" +
+    "   26214:\t75 fb                \tjne    26211\n" +
+    "   26216:\te8 a5 8b ff ff       \tcallq  1edc0\n" +
+    "   2621b:\t41 83 ec 01          \tsub    $0x1,%r12d\n" +
+    "   2621f:\t75 e5                \tjne    26206\n" +
+    "   26221:\tc3                   \tretq\n"
+  let x86_mulx_scan = @silverfire_ct.parse_objdump_disassembly(
+    x86_mulx_inv, "/tmp/sg30_x86_mulx.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(x86_mulx_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      x86_mulx_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Negative control (f3, Opus R3-A2 H2): x86_64 8-bit `mov $0x5, %al` leaves secret
+  // upper bits of `%eax`/`%rax` intact — MUST NOT initialize `x86:ax` as public!
+  let x86_mov_al_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t41 bc 14 00 00 00    \tmov    $0x14,%r12d\n" +
+    "   26206:\tb0 05                \tmov    $0x5,%al\n" +
+    "   26208:\tff c8                \tdec    %eax\n" +
+    "   2620a:\t75 fc                \tjne    26208\n" +
+    "   2620c:\te8 af 8b ff ff       \tcallq  1edc0\n" +
+    "   26211:\t41 83 ec 01          \tsub    $0x1,%r12d\n" +
+    "   26215:\t75 ef                \tjne    26206\n" +
+    "   26217:\tc3                   \tretq\n"
+  let x86_mov_al_scan = @silverfire_ct.parse_objdump_disassembly(
+    x86_mov_al_inv, "/tmp/sg30_x86_mov_al.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(x86_mov_al_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      x86_mov_al_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Negative control (f4, Opus R3-A2 H2): x86_64 8-bit `xor %al, %al` MUST ALSO taint!
+  let x86_xor_al_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t41 bc 14 00 00 00    \tmov    $0x14,%r12d\n" +
+    "   26206:\t30 c0                \txor    %al,%al\n" +
+    "   26208:\tff c0                \tinc    %eax\n" +
+    "   2620a:\t83 f8 1e             \tcmp    $0x1e,%eax\n" +
+    "   2620d:\t72 f9                \tjb     26208\n" +
+    "   2620f:\te8 ac 8b ff ff       \tcallq  1edc0\n" +
+    "   26214:\t41 83 ec 01          \tsub    $0x1,%r12d\n" +
+    "   26218:\t75 ec                \tjne    26206\n" +
+    "   2621a:\tc3                   \tretq\n"
+  let x86_xor_al_scan = @silverfire_ct.parse_objdump_disassembly(
+    x86_xor_al_inv, "/tmp/sg30_x86_xor_al.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(x86_xor_al_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      x86_xor_al_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
 }
 
 ///|

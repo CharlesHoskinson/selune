@@ -970,11 +970,11 @@ pub fn repo_manifest_sha256_hex(source_path : String) -> String {
     "models/quint/ecdsa_custody.qnt" =>
       "d692b5e98983a7a1f997278022cba522c18e41754c09378a8cadab48e9e1cdee"
     "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json" =>
-      "6f1c107ac3b101d92b143d3b2f76e671f6cf5b6db45b9c0f5d208df000cfc2e9"
+      "ccf4bceac01fbf56a0516f4c5cb8bb8347c6df37928741291c3509c21f35427d"
     "examples/oracles/ecdsa/frozen-corpus.json" =>
       "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd"
     "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json" =>
-      "0d6489dd17c9d8e599622ece93d82df8d6563a782ce4cdec5dae4e319abaaa9e"
+      "36e2905251a1f4d9e61944be50e8b113bacaac112e8770703f35544cff0933d3"
     "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json" =>
       "6d5dc6ce21f252b4b6ed86509d59584f07902ebc85304ca4926d07a91a8f522c"
     "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json" =>

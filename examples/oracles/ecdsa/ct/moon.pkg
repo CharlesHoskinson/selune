@@ -27,8 +27,8 @@ options(
   "link": {
     "native": {
       "stub-cc": "clang",
-      "stub-cc-flags": "-O2 -fno-lto -ffunction-sections -fdata-sections",
-      "cc-flags": "-O2 -ffunction-sections -fdata-sections",
+      "stub-cc-flags": "-O2 -fno-lto -ffunction-sections -fdata-sections -fno-jump-tables",
+      "cc-flags": "-O2 -ffunction-sections -fdata-sections -fno-jump-tables",
       "cc-link-flags": "-pthread",
     },
   },

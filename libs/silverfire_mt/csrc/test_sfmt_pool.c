@@ -181,7 +181,7 @@ int main(int argc, char **argv) {
     int32_t self_disp = 0;
     assert(sfmt_kill_and_reap_pidfds_tracked(&self_pidfd, 1, 10, SFMT_REAP_FLAG_ALLOW_SIGKILL, &self_disp) == -ECHILD);
     assert(self_disp == SFMT_REAP_OWNERSHIP_LOST);
-    assert(self_pidfd == -1);
+    assert(self_pidfd == SFMT_PIDFD_LOST);
 
     /* D2-07: Host with SIGCHLD=SIG_IGN is refused fail-closed (-EPERM). */
     struct sigaction chld_ign, chld_old;
@@ -452,13 +452,44 @@ int main(int argc, char **argv) {
     assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
     /* R1-09: Now that child was already externally reaped by waitpid(), calling
      * sfmt_kill_and_reap_pidfds_tracked on the retained pidfd MUST classify as
-     * OWNERSHIP_LOST (-ECHILD), close the pidfd cleanly, and NEVER re-signal numeric PID! */
+     * OWNERSHIP_LOST (-ECHILD), close the pidfd cleanly, mark SFMT_PIDFD_LOST (-2),
+     * and NEVER re-signal numeric PID! */
     int32_t lost_disp = 0;
     assert(sfmt_kill_and_reap_pidfds_tracked(&args.pidfd, 1, 10, SFMT_REAP_FLAG_ALLOW_SIGKILL, &lost_disp) == -ECHILD);
-    assert(lost_disp == SFMT_REAP_OWNERSHIP_LOST && args.pidfd == -1);
+    assert(lost_disp == SFMT_REAP_OWNERSHIP_LOST && args.pidfd == SFMT_PIDFD_LOST);
     assert(sfmt_pid_is_alive(args.pid) == 0);
     assert(sfmt_count_open_fds() == fd_base);
     printf("C_THREAD_EXIT_LIFETIME_PASS (worker survived spawning thread exit, EOF + OWNERSHIP_LOST verified)\n");
+  }
+
+  /* R1-09 Retry Regression: slot A hits OWNERSHIP_LOST while slot B (SIGTERM-ignoring)
+   * stays RETRYABLE_STILL_RUNNING. Call 1 (no SIGKILL) MUST return -ECHILD with
+   * disp=[3, 2] and pidfds[0]=SFMT_PIDFD_LOST; Call 2 (retry with SIGKILL) MUST reap B
+   * AND STILL return -ECHILD with disp=[3, 1] and pidfds=[SFMT_PIDFD_LOST, -1]! */
+  {
+    int32_t b_fd = -1, b_pid = -1, b_pidfd = -1;
+    assert(sfmt_spawn_worker(bin_u8, bin_len, 90, 0, &b_fd, &b_pid, &b_pidfd) == 0);
+    uint8_t ready[4];
+    assert(read_all_nb(b_fd, ready, 4, sfmt_monotonic_ms() + 5000) == 0);
+    assert(sfmt_close_fd(b_fd) == 0);
+
+    int32_t lost_pfd = (int32_t)syscall(SYS_pidfd_open, getpid(), 0U);
+    assert(lost_pfd >= 0);
+    int32_t pidfds[2] = {lost_pfd, b_pidfd};
+    int32_t disp[2] = {0, 0};
+
+    /* Call 1: no SIGKILL -> slot A OWNERSHIP_LOST, slot B RETRYABLE_STILL_RUNNING -> -ECHILD! */
+    assert(sfmt_kill_and_reap_pidfds_tracked(pidfds, 2, 10, 0, disp) == -ECHILD);
+    assert(disp[0] == SFMT_REAP_OWNERSHIP_LOST && pidfds[0] == SFMT_PIDFD_LOST);
+    assert(disp[1] == SFMT_REAP_RETRYABLE_STILL_RUNNING && pidfds[1] >= 0);
+
+    /* Call 2: retry with SIGKILL -> slot B CONFIRMED_EXITED, slot A STILL OWNERSHIP_LOST -> -ECHILD! */
+    assert(sfmt_kill_and_reap_pidfds_tracked(pidfds, 2, 20, SFMT_REAP_FLAG_ALLOW_SIGKILL, disp) == -ECHILD);
+    assert(disp[0] == SFMT_REAP_OWNERSHIP_LOST && pidfds[0] == SFMT_PIDFD_LOST);
+    assert(disp[1] == SFMT_REAP_CONFIRMED_EXITED && pidfds[1] == -1);
+    assert(sfmt_pid_is_alive(b_pid) == 0);
+    assert(sfmt_count_open_fds() == fd_base);
+    printf("C_R109_RETRY_OWNERSHIP_LOST_PASS (2-call retry preserved -ECHILD & disp=3)\n");
   }
 
   /* V032-H-032 Negative Controls:
@@ -552,6 +583,7 @@ int main(int argc, char **argv) {
      * capacity span (B-13), and live IPC raw header validator (B-06, R1-28). */
     assert(sfmt_validate_reap_summary(2, 1, 0, 0, 0) == -ECHILD);
     assert(sfmt_validate_reap_summary(1, 1, 1, 0, 0) == -ECHILD);
+    assert(sfmt_validate_reap_summary(2, 0, 1, 1, 0) == -ECHILD);
     assert(sfmt_validate_reap_summary(1, 0, 0, 1, 0) == -EAGAIN);
     assert(sfmt_validate_reap_summary(1, 1, 0, 0, -EIO) == -EIO);
     assert(sfmt_validate_reap_summary(2, 2, 0, 0, 0) == 2);

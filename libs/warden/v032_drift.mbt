@@ -652,6 +652,8 @@ fn find_for_loop_body_brace(
 ) -> Int {
   let mut paren_d = 0
   let mut brack_d = 0
+  let mut saw_in = false
+  let mut semi_count = 0
   let mut p = for_idx + 1
   while p < b_end {
     let t = tokens[p]
@@ -671,6 +673,12 @@ fn find_for_loop_body_brace(
         brack_d = brack_d - 1
       }
       p = p + 1
+    } else if paren_d == 0 && brack_d == 0 && t.kind == "ID" && t.lexeme == "in" {
+      saw_in = true
+      p = p + 1
+    } else if paren_d == 0 && brack_d == 0 && t.kind == "OP" && t.lexeme == ";" {
+      semi_count = semi_count + 1
+      p = p + 1
     } else if t.kind == "OP" && t.lexeme == "{" {
       let close_idx = find_matching_brace(tokens, p, b_end)
       if close_idx < 0 {
@@ -686,24 +694,42 @@ fn find_for_loop_body_brace(
         p = close_idx + 1
         continue
       }
+      if p == for_idx + 1 {
+        // Bare `for { ... }` infinite loop: `{` immediately after `for` is always the body
+        return p
+      }
+      if !saw_in && semi_count == 1 {
+        // C-style `for init; cond; step`: still between 1st and 2nd `;`, so this `{ ... }`
+        // is a block/struct expression inside the condition clause, never the loop body.
+        p = close_idx + 1
+        continue
+      }
       if close_idx + 1 < b_end {
         let nt = tokens[close_idx + 1]
-        if (
-            nt.kind == "OP" &&
-            (
-              nt.lexeme == ";" ||
-              nt.lexeme == "," ||
-              nt.lexeme == "." ||
-              nt.lexeme == "(" ||
-              nt.lexeme == "[" ||
-              nt.lexeme == "{" ||
-              nt.lexeme == "|>"
-            )
-          ) ||
-          is_mbt_binary_op_token(nt) {
-          // Block or struct literal expression inside header, followed by more header or loop body
-          p = close_idx + 1
-          continue
+        let same_line = nt.line == tokens[close_idx].line
+        if same_line {
+          if !saw_in && semi_count == 0 && nt.kind == "OP" && nt.lexeme == ";" {
+            // Clause-1 block/struct literal in C-style `for i = { 0 }; cond; step { ... }`
+            // (`for ... in` headers never have `;`, and after 2nd `;` `;` ends the body!)
+            p = close_idx + 1
+            continue
+          }
+          if (
+              nt.kind == "OP" &&
+              (
+                nt.lexeme == "," ||
+                nt.lexeme == "." ||
+                nt.lexeme == "(" ||
+                nt.lexeme == "[" ||
+                nt.lexeme == "{" ||
+                nt.lexeme == "|>"
+              )
+            ) ||
+            is_mbt_binary_op_token(nt) {
+            // Same-line continuation of a header expression (block/struct literal before body)
+            p = close_idx + 1
+            continue
+          }
         }
       }
       return p

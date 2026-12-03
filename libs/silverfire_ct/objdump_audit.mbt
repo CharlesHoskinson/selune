@@ -972,6 +972,49 @@ fn canonical_reg_name(raw_tok : String) -> String? {
 }
 
 ///|
+/// Return `true` iff `raw_tok` is a full 32-bit or 64-bit x86_64 AT&T GP register
+/// (`%e*`, `%r*`, `%r8d`..`%r15d`) whose write defines/zero-extends all 64 bits of
+/// the architectural register (`R1-18`, `A2-04` H2). 8-bit (`%al`/`%ah`/`%r8b`) and
+/// 16-bit (`%ax`/`%r8w`) sub-register writes preserve upper bits and return `false`.
+fn is_x86_full_32_or_64_reg(raw_tok : String) -> Bool {
+  let tok = ascii_lower(trim_ascii_ws(raw_tok))
+  if !tok.has_prefix("%") {
+    return false
+  }
+  let r = slice_chars_to_string(string_chars(tok), 1, tok.length())
+  if r == "rax" ||
+    r == "eax" ||
+    r == "rbx" ||
+    r == "ebx" ||
+    r == "rcx" ||
+    r == "ecx" ||
+    r == "rdx" ||
+    r == "edx" ||
+    r == "rsi" ||
+    r == "esi" ||
+    r == "rdi" ||
+    r == "edi" ||
+    r == "rbp" ||
+    r == "ebp" ||
+    r == "rsp" ||
+    r == "esp" {
+    return true
+  }
+  if r.has_prefix("r") {
+    let chars = string_chars(r)
+    let mut end = chars.length()
+    if end >= 2 && chars[end - 1] == 'd' {
+      end = end - 1
+    }
+    match parse_decimal_int(slice_chars_to_string(chars, 1, end)) {
+      Some(num) if num >= 8 && num <= 15 => return true
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
 fn is_writable_counter_reg(reg : String) -> Bool {
   reg != "arm:sp" &&
   reg != "arm:zr" &&
@@ -1283,7 +1326,8 @@ fn match_constant_step_update_reg(op : String, operands : String) -> String? {
       op == "addq"
     ) &&
     ops.length() == 2 &&
-    is_x86_nonzero_immediate(ops[0]) {
+    is_x86_nonzero_immediate(ops[0]) &&
+    is_x86_full_32_or_64_reg(ops[1]) {
     match canonical_reg_name(ops[1]) {
       Some(d) if is_writable_counter_reg(d) => return Some(d)
       _ => return None
@@ -1297,7 +1341,8 @@ fn match_constant_step_update_reg(op : String, operands : String) -> String? {
       op == "incl" ||
       op == "incq"
     ) &&
-    ops.length() == 1 {
+    ops.length() == 1 &&
+    is_x86_full_32_or_64_reg(ops[0]) {
     match canonical_reg_name(ops[0]) {
       Some(d) if is_writable_counter_reg(d) => return Some(d)
       _ => return None
@@ -1307,13 +1352,500 @@ fn match_constant_step_update_reg(op : String, operands : String) -> String? {
 }
 
 ///|
+fn is_x86_cmov_opcode(op : String) -> Bool {
+  let base = if op.has_suffix("w") || op.has_suffix("l") || op.has_suffix("q") {
+    let chars = string_chars(op)
+    slice_chars_to_string(chars, 0, chars.length() - 1)
+  } else {
+    op
+  }
+  base == "cmova" ||
+  base == "cmovae" ||
+  base == "cmovb" ||
+  base == "cmovbe" ||
+  base == "cmovc" ||
+  base == "cmove" ||
+  base == "cmovg" ||
+  base == "cmovge" ||
+  base == "cmovl" ||
+  base == "cmovle" ||
+  base == "cmovna" ||
+  base == "cmovnae" ||
+  base == "cmovnb" ||
+  base == "cmovnbe" ||
+  base == "cmovnc" ||
+  base == "cmovne" ||
+  base == "cmovng" ||
+  base == "cmovnge" ||
+  base == "cmovnl" ||
+  base == "cmovnle" ||
+  base == "cmovno" ||
+  base == "cmovnp" ||
+  base == "cmovns" ||
+  base == "cmovnz" ||
+  base == "cmovo" ||
+  base == "cmovp" ||
+  base == "cmovpe" ||
+  base == "cmovpo" ||
+  base == "cmovs" ||
+  base == "cmovz"
+}
+
+///|
+fn is_x86_setcc_opcode(op : String) -> Bool {
+  op == "seta" ||
+  op == "setae" ||
+  op == "setb" ||
+  op == "setbe" ||
+  op == "setc" ||
+  op == "sete" ||
+  op == "setg" ||
+  op == "setge" ||
+  op == "setl" ||
+  op == "setle" ||
+  op == "setna" ||
+  op == "setnae" ||
+  op == "setnb" ||
+  op == "setnbe" ||
+  op == "setnc" ||
+  op == "setne" ||
+  op == "setng" ||
+  op == "setnge" ||
+  op == "setnl" ||
+  op == "setnle" ||
+  op == "setno" ||
+  op == "setnp" ||
+  op == "setns" ||
+  op == "setnz" ||
+  op == "seto" ||
+  op == "setp" ||
+  op == "setpe" ||
+  op == "setpo" ||
+  op == "sets" ||
+  op == "setz"
+}
+
+///|
+/// Explicit allowlist of x86_64 AT&T 1-operand instructions whose sole GP write is `ops[0]`.
+fn is_x86_unary_single_dest_opcode(op : String) -> Bool {
+  op == "inc" ||
+  op == "incb" ||
+  op == "incw" ||
+  op == "incl" ||
+  op == "incq" ||
+  op == "dec" ||
+  op == "decb" ||
+  op == "decw" ||
+  op == "decl" ||
+  op == "decq" ||
+  op == "neg" ||
+  op == "negb" ||
+  op == "negw" ||
+  op == "negl" ||
+  op == "negq" ||
+  op == "not" ||
+  op == "notb" ||
+  op == "notw" ||
+  op == "notl" ||
+  op == "notq" ||
+  op == "pop" ||
+  op == "popq" ||
+  op == "popl" ||
+  op == "bswap" ||
+  op == "bswapl" ||
+  op == "bswapq" ||
+  op == "shl" ||
+  op == "shlb" ||
+  op == "shlw" ||
+  op == "shll" ||
+  op == "shlq" ||
+  op == "shr" ||
+  op == "shrb" ||
+  op == "shrw" ||
+  op == "shrl" ||
+  op == "shrq" ||
+  op == "sal" ||
+  op == "salb" ||
+  op == "salw" ||
+  op == "sall" ||
+  op == "salq" ||
+  op == "sar" ||
+  op == "sarb" ||
+  op == "sarw" ||
+  op == "sarl" ||
+  op == "sarq" ||
+  op == "rol" ||
+  op == "rolb" ||
+  op == "rolw" ||
+  op == "roll" ||
+  op == "rolq" ||
+  op == "ror" ||
+  op == "rorb" ||
+  op == "rorw" ||
+  op == "rorl" ||
+  op == "rorq" ||
+  op == "rcl" ||
+  op == "rclb" ||
+  op == "rclw" ||
+  op == "rcll" ||
+  op == "rclq" ||
+  op == "rcr" ||
+  op == "rcrb" ||
+  op == "rcrw" ||
+  op == "rcrl" ||
+  op == "rcrq" ||
+  is_x86_setcc_opcode(op)
+}
+
+///|
+/// Explicit allowlist of x86_64 AT&T 2/3-operand instructions whose sole GP write is
+/// the last operand `ops[ops.length() - 1]` (never multi-dest `mulx`/`xadd`/`cmpxchg`!).
+fn is_x86_single_dest_opcode(op : String) -> Bool {
+  op == "mov" ||
+  op == "movb" ||
+  op == "movw" ||
+  op == "movl" ||
+  op == "movq" ||
+  op == "movabs" ||
+  op == "movabsq" ||
+  op == "movzbl" ||
+  op == "movzbq" ||
+  op == "movzwl" ||
+  op == "movzwq" ||
+  op == "movsbl" ||
+  op == "movsbq" ||
+  op == "movswl" ||
+  op == "movswq" ||
+  op == "movslq" ||
+  op == "movzx" ||
+  op == "movsx" ||
+  op == "movsxd" ||
+  op == "lea" ||
+  op == "leal" ||
+  op == "leaq" ||
+  op == "add" ||
+  op == "addb" ||
+  op == "addw" ||
+  op == "addl" ||
+  op == "addq" ||
+  op == "adc" ||
+  op == "adcb" ||
+  op == "adcw" ||
+  op == "adcl" ||
+  op == "adcq" ||
+  op == "adcx" ||
+  op == "adcxl" ||
+  op == "adcxq" ||
+  op == "adox" ||
+  op == "adoxl" ||
+  op == "adoxq" ||
+  op == "sub" ||
+  op == "subb" ||
+  op == "subw" ||
+  op == "subl" ||
+  op == "subq" ||
+  op == "sbb" ||
+  op == "sbbb" ||
+  op == "sbbw" ||
+  op == "sbbl" ||
+  op == "sbbq" ||
+  op == "and" ||
+  op == "andb" ||
+  op == "andw" ||
+  op == "andl" ||
+  op == "andq" ||
+  op == "or" ||
+  op == "orb" ||
+  op == "orw" ||
+  op == "orl" ||
+  op == "orq" ||
+  op == "xor" ||
+  op == "xorb" ||
+  op == "xorw" ||
+  op == "xorl" ||
+  op == "xorq" ||
+  op == "imul" ||
+  op == "imulw" ||
+  op == "imull" ||
+  op == "imulq" ||
+  op == "shl" ||
+  op == "shlb" ||
+  op == "shlw" ||
+  op == "shll" ||
+  op == "shlq" ||
+  op == "shr" ||
+  op == "shrb" ||
+  op == "shrw" ||
+  op == "shrl" ||
+  op == "shrq" ||
+  op == "sal" ||
+  op == "salb" ||
+  op == "salw" ||
+  op == "sall" ||
+  op == "salq" ||
+  op == "sar" ||
+  op == "sarb" ||
+  op == "sarw" ||
+  op == "sarl" ||
+  op == "sarq" ||
+  op == "rol" ||
+  op == "rolb" ||
+  op == "rolw" ||
+  op == "roll" ||
+  op == "rolq" ||
+  op == "ror" ||
+  op == "rorb" ||
+  op == "rorw" ||
+  op == "rorl" ||
+  op == "rorq" ||
+  op == "rcl" ||
+  op == "rclb" ||
+  op == "rclw" ||
+  op == "rcll" ||
+  op == "rclq" ||
+  op == "rcr" ||
+  op == "rcrb" ||
+  op == "rcrw" ||
+  op == "rcrl" ||
+  op == "rcrq" ||
+  op == "shld" ||
+  op == "shldl" ||
+  op == "shldq" ||
+  op == "shrd" ||
+  op == "shrdl" ||
+  op == "shrdq" ||
+  op == "shlx" ||
+  op == "shlxl" ||
+  op == "shlxq" ||
+  op == "shrx" ||
+  op == "shrxl" ||
+  op == "shrxq" ||
+  op == "sarx" ||
+  op == "sarxl" ||
+  op == "sarxq" ||
+  op == "rorx" ||
+  op == "rorxl" ||
+  op == "rorxq" ||
+  op == "andn" ||
+  op == "andnl" ||
+  op == "andnq" ||
+  op == "bextr" ||
+  op == "bextrl" ||
+  op == "bextrq" ||
+  op == "blsi" ||
+  op == "blsil" ||
+  op == "blsiq" ||
+  op == "blsmsk" ||
+  op == "blsmskl" ||
+  op == "blsmskq" ||
+  op == "blsr" ||
+  op == "blsrl" ||
+  op == "blsrq" ||
+  op == "bzhi" ||
+  op == "bzhil" ||
+  op == "bzhiq" ||
+  op == "pdep" ||
+  op == "pdepl" ||
+  op == "pdepq" ||
+  op == "pext" ||
+  op == "pextl" ||
+  op == "pextq" ||
+  op == "bsf" ||
+  op == "bsfw" ||
+  op == "bsfl" ||
+  op == "bsfq" ||
+  op == "bsr" ||
+  op == "bsrw" ||
+  op == "bsrl" ||
+  op == "bsrq" ||
+  op == "tzcnt" ||
+  op == "tzcntw" ||
+  op == "tzcntl" ||
+  op == "tzcntq" ||
+  op == "lzcnt" ||
+  op == "lzcntw" ||
+  op == "lzcntl" ||
+  op == "lzcntq" ||
+  op == "popcnt" ||
+  op == "popcntw" ||
+  op == "popcntl" ||
+  op == "popcntq" ||
+  op == "bts" ||
+  op == "btsw" ||
+  op == "btsl" ||
+  op == "btsq" ||
+  op == "btr" ||
+  op == "btrw" ||
+  op == "btrl" ||
+  op == "btrq" ||
+  op == "btc" ||
+  op == "btcw" ||
+  op == "btcl" ||
+  op == "btcq" ||
+  op == "movd" ||
+  op == "movaps" ||
+  op == "movups" ||
+  op == "movdqa" ||
+  op == "movdqu" ||
+  op == "movsd" ||
+  op == "movss" ||
+  op == "pxor" ||
+  op == "pand" ||
+  op == "por" ||
+  op == "pandn" ||
+  op == "pshufd" ||
+  op == "pshuflw" ||
+  op == "pshufhw" ||
+  op == "punpcklqdq" ||
+  op == "punpckhqdq" ||
+  op == "punpckldq" ||
+  op == "punpckhdq" ||
+  op == "paddq" ||
+  op == "paddd" ||
+  op == "psubq" ||
+  op == "psubd" ||
+  op == "psrlq" ||
+  op == "psllq" ||
+  op == "psrldq" ||
+  op == "pslldq" ||
+  op == "vmovd" ||
+  op == "vmovq" ||
+  op == "vmovaps" ||
+  op == "vmovups" ||
+  op == "vmovdqa" ||
+  op == "vmovdqu" ||
+  op == "vpxor" ||
+  op == "vpand" ||
+  op == "vpor" ||
+  op == "vpshufd" ||
+  op == "vpunpcklqdq" ||
+  is_x86_cmov_opcode(op)
+}
+
+///|
+/// Explicit allowlist of ARM64 instructions whose sole GP write is `ops[0]`
+/// (plus base register on pre/post-indexed writeback). Multi-destination loads
+/// (`ldp`/`ldpsw`/`ldnp`/`ldxp`/`ldaxp`) and atomics (`swp*`/`ldadd*`/`casp*`)
+/// are NEVER included here (`R1-18`, `A2-04` H1).
+fn is_arm_single_dest_opcode(op : String) -> Bool {
+  op == "mov" ||
+  op == "movz" ||
+  op == "movk" ||
+  op == "movn" ||
+  op == "mvn" ||
+  op == "adr" ||
+  op == "adrp" ||
+  op == "movi" ||
+  op == "fmov" ||
+  op == "dup" ||
+  op == "umov" ||
+  op == "smov" ||
+  op == "ldr" ||
+  op == "ldrb" ||
+  op == "ldrh" ||
+  op == "ldrsb" ||
+  op == "ldrsh" ||
+  op == "ldrsw" ||
+  op == "ldur" ||
+  op == "ldurb" ||
+  op == "ldurh" ||
+  op == "ldursb" ||
+  op == "ldursh" ||
+  op == "ldursw" ||
+  op == "ldar" ||
+  op == "ldarb" ||
+  op == "ldarh" ||
+  op == "ldtr" ||
+  op == "ldtrb" ||
+  op == "ldtrh" ||
+  op == "ldtrsb" ||
+  op == "ldtrsh" ||
+  op == "ldtrsw" ||
+  op == "add" ||
+  op == "adds" ||
+  op == "adc" ||
+  op == "adcs" ||
+  op == "sub" ||
+  op == "subs" ||
+  op == "sbc" ||
+  op == "sbcs" ||
+  op == "neg" ||
+  op == "negs" ||
+  op == "ngc" ||
+  op == "ngcs" ||
+  op == "and" ||
+  op == "ands" ||
+  op == "orr" ||
+  op == "orn" ||
+  op == "eor" ||
+  op == "eon" ||
+  op == "bic" ||
+  op == "bics" ||
+  op == "mul" ||
+  op == "madd" ||
+  op == "msub" ||
+  op == "mneg" ||
+  op == "umulh" ||
+  op == "smulh" ||
+  op == "umaddl" ||
+  op == "smaddl" ||
+  op == "umsubl" ||
+  op == "smsubl" ||
+  op == "umull" ||
+  op == "smull" ||
+  op == "umnegl" ||
+  op == "smnegl" ||
+  op == "lsl" ||
+  op == "lsr" ||
+  op == "asr" ||
+  op == "ror" ||
+  op == "lslv" ||
+  op == "lsrv" ||
+  op == "asrv" ||
+  op == "rorv" ||
+  op == "ubfm" ||
+  op == "sbfm" ||
+  op == "bfm" ||
+  op == "ubfx" ||
+  op == "sbfx" ||
+  op == "bfi" ||
+  op == "bfxil" ||
+  op == "ubfiz" ||
+  op == "sbfiz" ||
+  op == "extr" ||
+  op == "sxtw" ||
+  op == "sxth" ||
+  op == "sxtb" ||
+  op == "uxtw" ||
+  op == "uxth" ||
+  op == "uxtb" ||
+  op == "rbit" ||
+  op == "rev" ||
+  op == "rev16" ||
+  op == "rev32" ||
+  op == "clz" ||
+  op == "cls" ||
+  op == "csel" ||
+  op == "csinc" ||
+  op == "csinv" ||
+  op == "csneg" ||
+  op == "cset" ||
+  op == "csetm" ||
+  op == "cinc" ||
+  op == "cinv" ||
+  op == "cneg"
+}
+
+///|
 /// Return all canonical GP registers conservatively written by `(op, operands)`,
-/// or `None` if the instruction may clobber arbitrary registers (fail closed).
+/// or `None` if the instruction is unknown or may clobber arbitrary registers
+/// (strictly fail-closed explicit allowlist; `R1-18`, `A2-04` H1).
 fn instruction_written_regs(op : String, operands : String) -> Array[String]? {
   if op == "nop" ||
     op == "nopl" ||
     op == "nopw" ||
     op == "hint" ||
+    op == "bti" ||
     op == "dmb" ||
     op == "dsb" ||
     op == "isb" ||
@@ -1329,20 +1861,46 @@ fn instruction_written_regs(op : String, operands : String) -> Array[String]? {
     is_conditional_branch_opcode(op) ||
     op == "cmp" ||
     op == "cmn" ||
+    op == "cmpb" ||
+    op == "cmpw" ||
     op == "cmpl" ||
     op == "cmpq" ||
     op == "tst" ||
     op == "test" ||
+    op == "testb" ||
+    op == "testw" ||
     op == "testl" ||
     op == "testq" ||
-    op == "testb" ||
+    op == "bt" ||
+    op == "btl" ||
+    op == "btq" ||
     op == "ccmp" ||
     op == "ccmn" ||
     op == "fcmp" ||
     op == "fcmpe" ||
     op == "push" ||
-    op == "pushq" {
+    op == "pushq" ||
+    op == "pushl" ||
+    op == "prfm" ||
+    op == "prefetcht0" ||
+    op == "prefetcht1" ||
+    op == "prefetcht2" ||
+    op == "prefetchnta" ||
+    op == "lfence" ||
+    op == "sfence" ||
+    op == "mfence" ||
+    op == "pause" ||
+    op == "cld" ||
+    op == "std" ||
+    op == "clc" ||
+    op == "stc" ||
+    op == "cmc" ||
+    op == "vzeroupper" {
     return Some([])
+  }
+  // Explicit fail-closed for syscall / trap instructions that clobber multiple regs
+  if op == "syscall" || op == "sysenter" || op == "svc" || op == "int" {
+    return None
   }
   let clean = strip_disasm_annotations(operands)
   let ops = split_operands_top_level(clean)
@@ -1350,9 +1908,16 @@ fn instruction_written_regs(op : String, operands : String) -> Array[String]? {
     op == "strb" ||
     op == "strh" ||
     op == "stur" ||
+    op == "sturb" ||
+    op == "sturh" ||
     op == "stp" ||
     op == "stnp" ||
-    op == "stlr" {
+    op == "stlr" ||
+    op == "stlrb" ||
+    op == "stlrh" ||
+    op == "sttr" ||
+    op == "sttrb" ||
+    op == "sttrh" {
     let written : Array[String] = []
     if clean.contains("]!") || clean.contains("],") {
       match extract_bracket_base_reg(clean) {
@@ -1362,7 +1927,11 @@ fn instruction_written_regs(op : String, operands : String) -> Array[String]? {
     }
     return Some(written)
   }
-  if op == "ldp" || op == "ldnp" || op == "ldxp" || op == "ldaxp" {
+  if op == "ldp" ||
+    op == "ldpsw" ||
+    op == "ldnp" ||
+    op == "ldxp" ||
+    op == "ldaxp" {
     if ops.length() < 2 {
       return None
     }
@@ -1383,6 +1952,115 @@ fn instruction_written_regs(op : String, operands : String) -> Array[String]? {
     }
     return Some(written)
   }
+  // Explicit x86_64 multi-destination and implicit-register instructions
+  if op == "mulx" || op == "mulxl" || op == "mulxq" {
+    if ops.length() != 3 {
+      return None
+    }
+    let written : Array[String] = []
+    match canonical_reg_name(ops[1]) {
+      Some(r) => push_unique_str(written, r)
+      None => return None
+    }
+    match canonical_reg_name(ops[2]) {
+      Some(r) => push_unique_str(written, r)
+      None => return None
+    }
+    return Some(written)
+  }
+  if op == "xchg" ||
+    op == "xchgb" ||
+    op == "xchgw" ||
+    op == "xchgl" ||
+    op == "xchgq" ||
+    op == "xadd" ||
+    op == "xaddb" ||
+    op == "xaddw" ||
+    op == "xaddl" ||
+    op == "xaddq" {
+    if ops.length() != 2 {
+      return None
+    }
+    let written : Array[String] = []
+    for o in ops {
+      if !o.contains("(") {
+        match canonical_reg_name(o) {
+          Some(r) => push_unique_str(written, r)
+          None => ()
+        }
+      }
+    }
+    return Some(written)
+  }
+  if op == "cmpxchg" ||
+    op == "cmpxchgb" ||
+    op == "cmpxchgw" ||
+    op == "cmpxchgl" ||
+    op == "cmpxchgq" {
+    if ops.length() != 2 {
+      return None
+    }
+    let written : Array[String] = ["x86:ax"]
+    let dst = ops[1]
+    if !dst.contains("(") {
+      match canonical_reg_name(dst) {
+        Some(r) => push_unique_str(written, r)
+        None => ()
+      }
+    }
+    return Some(written)
+  }
+  if op == "cmpxchg8b" || op == "cmpxchg16b" {
+    return Some(["x86:ax", "x86:dx"])
+  }
+  if op == "movs" ||
+    op == "movsb" ||
+    op == "movsw" ||
+    op == "movsl" ||
+    op == "movsq" ||
+    op == "cmps" ||
+    op == "cmpsb" ||
+    op == "cmpsw" ||
+    op == "cmpsl" ||
+    op == "cmpsq" {
+    return Some(["x86:cx", "x86:si", "x86:di"])
+  }
+  if op == "stos" ||
+    op == "stosb" ||
+    op == "stosw" ||
+    op == "stosl" ||
+    op == "stosq" {
+    return Some(["x86:cx", "x86:di"])
+  }
+  if op == "lods" ||
+    op == "lodsb" ||
+    op == "lodsw" ||
+    op == "lodsl" ||
+    op == "lodsq" {
+    return Some(["x86:ax", "x86:cx", "x86:si"])
+  }
+  if op == "scas" ||
+    op == "scasb" ||
+    op == "scasw" ||
+    op == "scasl" ||
+    op == "scasq" {
+    return Some(["x86:ax", "x86:cx", "x86:di"])
+  }
+  if op == "cdq" ||
+    op == "cqo" ||
+    op == "cqto" ||
+    op == "cltd" ||
+    op == "cwd" ||
+    op == "cbw" ||
+    op == "cwde" ||
+    op == "cdqe" ||
+    op == "cltq" ||
+    op == "cwtl" {
+    return Some(["x86:ax", "x86:dx"])
+  }
+  if op == "cpuid" || op == "rdtsc" || op == "rdtscp" {
+    return Some(["x86:ax", "x86:bx", "x86:cx", "x86:dx"])
+  }
   let is_x86 = clean.contains("%") ||
     clean.contains("$") ||
     is_x86_only_opcode(op) ||
@@ -1399,40 +2077,32 @@ fn instruction_written_regs(op : String, operands : String) -> Array[String]? {
     op == "orl" ||
     op == "orq"
   if is_x86 {
-    if op == "xchg" || op == "xchgl" || op == "xchgq" {
-      let written : Array[String] = []
-      for o in ops {
-        match canonical_reg_name(o) {
-          Some(r) => push_unique_str(written, r)
-          None => ()
-        }
-      }
-      return Some(written)
-    }
-    if op == "cdq" || op == "cqo" || op == "cbw" || op == "cwde" || op == "cdqe" {
-      return Some(["x86:ax", "x86:dx"])
-    }
-    if op == "cpuid" || op == "rdtsc" {
-      return Some(["x86:ax", "x86:bx", "x86:cx", "x86:dx"])
-    }
     if ops.length() == 1 {
-      let written : Array[String] = []
-      match canonical_reg_name(ops[0]) {
-        Some(r) => push_unique_str(written, r)
-        None => ()
-      }
       if op == "mul" ||
+        op == "mulb" ||
+        op == "mulw" ||
         op == "mull" ||
         op == "mulq" ||
         op == "imul" ||
+        op == "imulb" ||
+        op == "imulw" ||
         op == "imull" ||
         op == "imulq" {
-        push_unique_str(written, "x86:ax")
-        push_unique_str(written, "x86:dx")
+        return Some(["x86:ax", "x86:dx"])
       }
-      return Some(written)
+      if is_x86_unary_single_dest_opcode(op) {
+        let written : Array[String] = []
+        if !ops[0].contains("(") {
+          match canonical_reg_name(ops[0]) {
+            Some(r) => push_unique_str(written, r)
+            None => ()
+          }
+        }
+        return Some(written)
+      }
+      return None
     }
-    if ops.length() >= 2 {
+    if (ops.length() == 2 || ops.length() == 3) && is_x86_single_dest_opcode(op) {
       let written : Array[String] = []
       let dst = ops[ops.length() - 1]
       if !dst.contains("(") {
@@ -1445,8 +2115,8 @@ fn instruction_written_regs(op : String, operands : String) -> Array[String]? {
     }
     return None
   }
-  // ARM64 general instruction: destination is ops[0] (+ base reg if writeback)
-  if ops.length() >= 1 {
+  // ARM64 explicit single-destination allowlist: destination is ops[0] (+ base reg if writeback)
+  if ops.length() >= 1 && is_arm_single_dest_opcode(op) {
     let written : Array[String] = []
     match canonical_reg_name(ops[0]) {
       Some(r) => push_unique_str(written, r)
@@ -1460,6 +2130,7 @@ fn instruction_written_regs(op : String, operands : String) -> Array[String]? {
     }
     return Some(written)
   }
+  // Any unknown or unhandled mnemonic fails closed (taints all tracked registers).
   None
 }
 
@@ -1542,17 +2213,28 @@ fn step_sg30_defuse_state(
   if (op == "mov" || op == "movl" || op == "movq") &&
     ops.length() == 2 &&
     is_x86_immediate(ops[0]) {
-    match canonical_reg_name(ops[1]) {
-      Some(dst) if is_writable_counter_reg(dst) =>
-        return (pub_regs_add(pub_regs, dst), flags_prov)
-      _ => ()
+    if is_x86_full_32_or_64_reg(ops[1]) {
+      match canonical_reg_name(ops[1]) {
+        Some(dst) if is_writable_counter_reg(dst) =>
+          return (pub_regs_add(pub_regs, dst), flags_prov)
+        _ => ()
+      }
+    } else {
+      // H2 (`R1-18`, `A2-04`): 8-bit/16-bit writes (`mov $0x5, %al` / `%ax`) preserve
+      // secret upper bits and MUST taint the canonical register!
+      match canonical_reg_name(ops[1]) {
+        Some(dst) => return (pub_regs_remove(pub_regs, dst), flags_prov)
+        None => ()
+      }
     }
   }
   if (op == "xor" || op == "xorl" || op == "xorq") && ops.length() == 2 {
-    match (canonical_reg_name(ops[0]), canonical_reg_name(ops[1])) {
-      (Some(s), Some(d)) if s == d && is_writable_counter_reg(d) =>
-        return (pub_regs_add(pub_regs, d), sg30_flags_tainted())
-      _ => ()
+    if is_x86_full_32_or_64_reg(ops[0]) && is_x86_full_32_or_64_reg(ops[1]) {
+      match (canonical_reg_name(ops[0]), canonical_reg_name(ops[1])) {
+        (Some(s), Some(d)) if s == d && is_writable_counter_reg(d) =>
+          return (pub_regs_add(pub_regs, d), sg30_flags_tainted())
+        _ => ()
+      }
     }
   }
 
@@ -1598,7 +2280,7 @@ fn step_sg30_defuse_state(
       op == "addq"
     ) &&
     ops.length() == 2 {
-    if is_x86_nonzero_immediate(ops[0]) {
+    if is_x86_nonzero_immediate(ops[0]) && is_x86_full_32_or_64_reg(ops[1]) {
       match canonical_reg_name(ops[1]) {
         Some(d) if is_writable_counter_reg(d) && array_contains_str(pub_regs, d) =>
           return (pub_regs.copy(), sg30_flags_all_from(d))
@@ -1623,11 +2305,18 @@ fn step_sg30_defuse_state(
       op == "incq"
     ) &&
     ops.length() == 1 {
-    match canonical_reg_name(ops[0]) {
-      Some(d) if is_writable_counter_reg(d) && array_contains_str(pub_regs, d) =>
-        return (pub_regs.copy(), sg30_flags_zf_sf_of_only(d))
-      Some(d) => return (pub_regs_remove(pub_regs, d), sg30_flags_tainted())
-      None => return (pub_regs.copy(), sg30_flags_tainted())
+    if is_x86_full_32_or_64_reg(ops[0]) {
+      match canonical_reg_name(ops[0]) {
+        Some(d) if is_writable_counter_reg(d) && array_contains_str(pub_regs, d) =>
+          return (pub_regs.copy(), sg30_flags_zf_sf_of_only(d))
+        Some(d) => return (pub_regs_remove(pub_regs, d), sg30_flags_tainted())
+        None => return (pub_regs.copy(), sg30_flags_tainted())
+      }
+    } else {
+      match canonical_reg_name(ops[0]) {
+        Some(d) => return (pub_regs_remove(pub_regs, d), sg30_flags_tainted())
+        None => return (pub_regs.copy(), sg30_flags_tainted())
+      }
     }
   }
 
@@ -1641,7 +2330,7 @@ fn step_sg30_defuse_state(
         _ => return (pub_regs.copy(), sg30_flags_tainted())
       }
     }
-    if is_x86_immediate(ops[0]) {
+    if is_x86_immediate(ops[0]) && is_x86_full_32_or_64_reg(ops[1]) {
       match canonical_reg_name(ops[1]) {
         Some(r) if array_contains_str(pub_regs, r) =>
           return (pub_regs.copy(), sg30_flags_all_from(r))

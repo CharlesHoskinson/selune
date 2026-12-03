@@ -330,6 +330,104 @@ test "V032-H-039 WD-DRIFT-001 auto-discovers proof scopes, normalizes length-pre
     ),
   )
 
+  // Opus R3-B1 regression 1: `for x in xs { g(x) }; { h(x) }` — `;` after `for ... in` body
+  // ends the body, so `x` is shadowed ONLY inside `{ g(x) }`, NEVER in `{ h(x) }`!
+  let r2bn2_semi_a =
+    #|pub fn f(x : Int, xs : Array[Int]) -> Int {
+    #|  for x in xs { g(x) }; { h(x) }
+    #|}
+  let r2bn2_semi_b =
+    #|pub fn f(y : Int, ys : Array[Int]) -> Int {
+    #|  for x in ys { g(x) }; { h(y) }
+    #|}
+  let r2bn2_semi_drift =
+    #|pub fn f(y : Int, ys : Array[Int]) -> Int {
+    #|  for x in ys { g(y) }; { h(y) }
+    #|}
+  let d_semi_a = normalize_mbt_fn_body_digest(r2bn2_semi_a, "f", true)
+  let d_semi_b = normalize_mbt_fn_body_digest(r2bn2_semi_b, "f", true)
+  let d_semi_drift = normalize_mbt_fn_body_digest(r2bn2_semi_drift, "f", true)
+  assert_true(body_digests_equal(d_semi_a, d_semi_b))
+  assert_true(!body_digests_equal(d_semi_a, d_semi_drift))
+
+  // Opus R3-B1 regression 2: `for x in xs { g(x) }\n{ h(x) }` — newline `{` is a separate
+  // following block, NEVER part of the `for` header!
+  let r2bn2_nlblk_a =
+    #|pub fn f(x : Int, xs : Array[Int]) -> Int {
+    #|  for x in xs { g(x) }
+    #|  { h(x) }
+    #|}
+  let r2bn2_nlblk_b =
+    #|pub fn f(y : Int, ys : Array[Int]) -> Int {
+    #|  for x in ys { g(x) }
+    #|  { h(y) }
+    #|}
+  let r2bn2_nlblk_drift =
+    #|pub fn f(y : Int, ys : Array[Int]) -> Int {
+    #|  for x in ys { g(y) }
+    #|  { h(y) }
+    #|}
+  let d_nlblk_a = normalize_mbt_fn_body_digest(r2bn2_nlblk_a, "f", true)
+  let d_nlblk_b = normalize_mbt_fn_body_digest(r2bn2_nlblk_b, "f", true)
+  let d_nlblk_drift = normalize_mbt_fn_body_digest(r2bn2_nlblk_drift, "f", true)
+  assert_true(body_digests_equal(d_nlblk_a, d_nlblk_b))
+  assert_true(!body_digests_equal(d_nlblk_a, d_nlblk_drift))
+
+  // Opus R3-B1 regression 3: `for x in xs { g(x) }\n(a).f()` — newline `(` is a new
+  // statement, so `x` inside `{ g(x) }` stays shadowed while `(x).m()` after newline uses param!
+  let r2bn2_nlp_a =
+    #|pub fn f(x : Int, xs : Array[Int]) -> Int {
+    #|  for x in xs { g(x) }
+    #|  (x).m()
+    #|}
+  let r2bn2_nlp_b =
+    #|pub fn f(y : Int, ys : Array[Int]) -> Int {
+    #|  for x in ys { g(x) }
+    #|  (y).m()
+    #|}
+  let r2bn2_nlp_drift =
+    #|pub fn f(y : Int, ys : Array[Int]) -> Int {
+    #|  for x in ys { g(y) }
+    #|  (y).m()
+    #|}
+  let d_nlp_a = normalize_mbt_fn_body_digest(r2bn2_nlp_a, "f", true)
+  let d_nlp_b = normalize_mbt_fn_body_digest(r2bn2_nlp_b, "f", true)
+  let d_nlp_drift = normalize_mbt_fn_body_digest(r2bn2_nlp_drift, "f", true)
+  assert_true(body_digests_equal(d_nlp_a, d_nlp_b))
+  assert_true(!body_digests_equal(d_nlp_a, d_nlp_drift))
+
+  // Opus R3-B1 regression 4: C-style `for i = { 0 }; i < n; i = i + 1 { ... }` —
+  // block `{ 0 }` in clause 1 before 1st `;` is part of the header, NOT the loop body!
+  let r2bn2_cblk_a =
+    #|pub fn f(i : Int, n : Int) -> Int {
+    #|  let mut acc = 0
+    #|  for i = { i }; i < n; i = i + 1 {
+    #|    acc = acc + i
+    #|  }
+    #|  acc + i
+    #|}
+  let r2bn2_cblk_b =
+    #|pub fn f(k : Int, m : Int) -> Int {
+    #|  let mut acc = 0
+    #|  for i = { k }; i < m; i = i + 1 {
+    #|    acc = acc + i
+    #|  }
+    #|  acc + k
+    #|}
+  let r2bn2_cblk_drift =
+    #|pub fn f(k : Int, m : Int) -> Int {
+    #|  let mut acc = 0
+    #|  for i = { i }; i < m; i = i + 1 {
+    #|    acc = acc + i
+    #|  }
+    #|  acc + k
+    #|}
+  let d_cblk_a = normalize_mbt_fn_body_digest(r2bn2_cblk_a, "f", true)
+  let d_cblk_b = normalize_mbt_fn_body_digest(r2bn2_cblk_b, "f", true)
+  let d_cblk_drift = normalize_mbt_fn_body_digest(r2bn2_cblk_drift, "f", true)
+  assert_true(body_digests_equal(d_cblk_a, d_cblk_b))
+  assert_true(!body_digests_equal(d_cblk_a, d_cblk_drift))
+
   // Shape 4: multi-line shadow across binary op, pipe `|>`, method chain `.`, and nested block
   let r2bn2_s4_a =
     #|pub fn f(p : Int) -> Int {

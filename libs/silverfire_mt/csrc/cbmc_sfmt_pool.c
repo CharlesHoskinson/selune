@@ -195,10 +195,12 @@ static void check_reap_summary(void) {
     __CPROVER_assert(rc == -EINVAL, "negative reap counters fail closed with -EINVAL");
   } else if (err_seen < 0) {
     __CPROVER_assert(rc == err_seen, "negative err_seen propagates fail-closed");
+  } else if (ownership_lost > 0) {
+    __CPROVER_assert(rc == -ECHILD, "any OWNERSHIP_LOST slot returns -ECHILD even with still_running");
   } else if (still_running > 0) {
     __CPROVER_assert(rc == -EAGAIN, "any RETRYABLE_STILL_RUNNING slot returns -EAGAIN");
-  } else if (ownership_lost > 0 || reaped != expected_live) {
-    __CPROVER_assert(rc == -ECHILD, "any OWNERSHIP_LOST or shortfall returns -ECHILD");
+  } else if (reaped != expected_live) {
+    __CPROVER_assert(rc == -ECHILD, "any reap shortfall returns -ECHILD");
   } else {
     __CPROVER_assert(rc == expected_live && rc >= 0, "confirmed reap returns exact live count");
   }
