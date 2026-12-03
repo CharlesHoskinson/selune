@@ -3998,3 +3998,2357 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
 1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
    - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
    - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T19:35:12Z — Tick 236 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`0`, worktrees=`6`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`219 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T19:40:13Z — Tick 237 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`219 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T19:45:07Z — Tick 238 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`217 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T19:50:10Z — Tick 239 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`217 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T19:55:06Z — Tick 240 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`215 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T20:00:15Z — Tick 241 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`215 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T20:05:07Z — Tick 242 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`33%`, `/tmp`=`1150 MiB`, `/dev/shm`=`215 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T20:10:07Z — Tick 243 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`34%`, `/tmp`=`1150 MiB`, `/dev/shm`=`215 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T20:15:12Z — Tick 244 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`34%`, `/tmp`=`1150 MiB`, `/dev/shm`=`215 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T20:20:07Z — Tick 245 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`34%`, `/tmp`=`1150 MiB`, `/dev/shm`=`216 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T20:25:07Z — Tick 246 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`220 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T20:30:09Z — Tick 247 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`37%`, `/tmp`=`1150 MiB`, `/dev/shm`=`220 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T20:35:06Z — Tick 248 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`39%`, `/tmp`=`1150 MiB`, `/dev/shm`=`220 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T20:40:09Z — Tick 249 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`220 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T20:45:07Z — Tick 250 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`220 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T20:50:11Z — Tick 251 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`220 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T20:55:06Z — Tick 252 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b68491b`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`220 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T21:00:13Z — Tick 253 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b1f6e34`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`220 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`543/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`7`, medium=`15`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-CAG-006: Manifest CT source-hygiene violation (ecdsa-secp256k1-p256)**
+   - **Evidence:** libs/crypto_field/secret_rfc6979.mbt: secret_derive_rfc6979_u256 contains forbidden post-window secret-dependent tail loop
+   - **Fix:** Restore branchless fixed-window CT selection and strict curve-order allowlist validation in secret_derive_rfc6979_u256.
+2. **[HIGH] WD-CAG-006: Manifest retry-ceiling guard bypassed (ecdsa-secp256k1-p256)**
+   - **Evidence:** libs/crypto_field/secret_rfc6979.mbt: secret_derive_rfc6979_u256 omits retry-ceiling enforcement (SECRET_RFC6979_MAX_RETRIES)
+   - **Fix:** Enforce explicit bounded retry_idx ceiling strictly before secret-domain DRBG execution.
+3. **[HIGH] WD-CAG-006: RFC 6979 constant-time candidate selection or curve-order allowlist regression**
+   - **Evidence:** libs/crypto_field/secret_rfc6979.mbt: 1 violation(s); secret_derive_rfc6979_u256 contains forbidden post-window secret-dependent tail loop (_step = fixed_steps)
+   - **Fix:** Enforce branchless fixed-window RFC 6979 selection (mbcrypto_rfc6979_select_candidate_ct / FIXED_EXTRA_ROUNDS) and strict supported-curve order allowlist validation (secp256k1, P-256).
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 29/128 stale/invalid; first=libs/crypto_codec/ecdsa_sig.mbt (line 454, expected=ab8ae58c682f, actual=05641b613e0c)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-wasm-signing/obligations.mars: 27/133 stale/invalid; first=libs/crypto_ecdsa/sign.mbt (line 135, expected=bc4fd50e4e09, actual=102bf0fd8ca4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+6. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/26 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 211, expected=ec3888971d5b, actual=1456a365cb6e)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+7. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-jasmin-silverfire/obligations.mars: 8/46 stale/invalid; first=libs/crypto_jasmin/csrc/aarch64/p256_field_ct.c (line 104, expected=bd7210032a60, actual=a72c3a20084f)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+8. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit b1f6e343a8cb
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+9. **[MEDIUM] WD-DOC-001: Unresolved heading fragment in published documentation**
+   - **Evidence:** docs/silverfire-manual/tools/09-silverfire-assurance-tools-accounting.md:574 -> ../manual/how-to-guides.md#4-validate-the-deployment-before-shipping (missing #4-validate-the-deployment-before-shipping)
+   - **Fix:** Ensure every published manual chapter and link target is tracked in git (not .gitignored), resolves cleanly with valid #fragments, and maintains all four Diataxis quadrants.
+10. **[MEDIUM] WD-DOC-001: Unresolved heading fragment in published documentation**
+   - **Evidence:** docs/silverfire-manual/tools/09-silverfire-assurance-tools-accounting.md:306 -> ../manual/how-to-guides.md#1-build-verify-and-check-reproducibility-of-jasmin-and-arm64-ct-kernels (missing #1-build-verify-and-check-reproducibility-of-jasmin-and-arm64-ct-kernels)
+   - **Fix:** Ensure every published manual chapter and link target is tracked in git (not .gitignored), resolves cleanly with valid #fragments, and maintains all four Diataxis quadrants.
+11. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/checks.mbt (mtime=1796245191) newer than libs/warden/pkg.generated.mbti (mtime=1796220937)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+13. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_core/u256.mbt (mtime=1796245167) newer than libs/crypto_core/pkg.generated.mbti (mtime=1796221185)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+14. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/schnorr.mbt (mtime=1796245178) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796221185)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+15. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ffi/secret_arena.mbt (mtime=1796245178) newer than libs/crypto_ffi/pkg.generated.mbti (mtime=1796221185)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+16. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_curve/fast_p256.mbt (mtime=1796245167) newer than libs/crypto_curve/pkg.generated.mbti (mtime=1796221185)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+17. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/safegcd30.mbt (mtime=1796245167) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796221185)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+18. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_codec/sec1_pubkey.mbt (mtime=1796245167) newer than libs/crypto_codec/pkg.generated.mbti (mtime=1796221185)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+19. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_mt/mt_native.mbt (mtime=1796245191) newer than libs/silverfire_mt/pkg.generated.mbti (mtime=1796212598)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+20. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796245167) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796208555)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+21. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_cat/errors_evidence.mbt (mtime=1796245191) newer than libs/silverfire_cat/pkg.generated.mbti (mtime=1796189676)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+22. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_custody/file_sink_native.mbt (mtime=1796245191) newer than libs/crypto_custody/pkg.generated.mbti (mtime=1796221185)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-02T21:05:10Z — Tick 254 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b1f6e34`, dirty=`15`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1152 MiB`, `/dev/shm`=`224 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit b1f6e343a8cb
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1152 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T21:10:07Z — Tick 255 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b1f6e34`, dirty=`17`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1153 MiB`, `/dev/shm`=`224 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit b1f6e343a8cb
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1153 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T21:15:06Z — Tick 256 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b1f6e34`, dirty=`20`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1153 MiB`, `/dev/shm`=`224 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1153 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T21:20:08Z — Tick 257 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`225 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T21:25:07Z — Tick 258 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`225 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T21:30:07Z — Tick 259 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`225 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T21:35:06Z — Tick 260 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`225 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T21:40:08Z — Tick 261 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`225 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T21:45:07Z — Tick 262 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`225 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T21:50:07Z — Tick 263 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`225 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T21:55:06Z — Tick 264 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1167 MiB`, `/dev/shm`=`225 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1167 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:00:11Z — Tick 265 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1167 MiB`, `/dev/shm`=`225 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1167 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:05:11Z — Tick 266 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1167 MiB`, `/dev/shm`=`226 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1167 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:07:09Z — Tick 267 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:12:20Z — Tick 268 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`234 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:17:10Z — Tick 269 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:22:08Z — Tick 270 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:27:09Z — Tick 271 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`226 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:32:09Z — Tick 272 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:37:09Z — Tick 273 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`226 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:42:09Z — Tick 274 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:47:12Z — Tick 275 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:52:09Z — Tick 276 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`36%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T22:57:08Z — Tick 277 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`37%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T23:02:10Z — Tick 278 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`37%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T23:07:11Z — Tick 279 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`37%`, `/tmp`=`1150 MiB`, `/dev/shm`=`236 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T23:12:10Z — Tick 280 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`229 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T23:17:21Z — Tick 281 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`38b5eb8`, dirty=`1`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`229 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 38b5eb848c78
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T23:22:18Z — Tick 282 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`110a039`, dirty=`2`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`229 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`576/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`6`, medium=`8`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-API-001: Manifest secret-handle API escape detected (ecdsa-secp256k1-p256)**
+   - **Evidence:** libs/crypto_ffi/pkg.generated.mbti: line 215: secret handle API returns forbidden type (pub fn ScopedSecretBuffer::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> Bytes raise CryptoError)
+   - **Fix:** Remove forbidden Bytes/String escape returns from guarded secret handle APIs.
+2. **[HIGH] WD-API-001: Negative crypto API regression (secret Bytes escape, unredacted scalar Debug, or mutable AdditionChain)**
+   - **Evidence:** libs/crypto_ffi/pkg.generated.mbti: 4 violation(s); line 215: public secret handle API returns immutable Bytes (pub fn ScopedSecretBuffer::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> Bytes raise CryptoError); line 231: public secret handle API returns immutable Bytes (pub fn VaultHandleP256::derive_pub_and_fp_ct(Self) -> (Bytes, Bytes) raise CryptoError); line 243: public secret handle API returns immutable Bytes (pub fn VaultHandleSecp256k1::derive_pub_and_fp_ct(Self) -> (Bytes, Bytes) raise CryptoError); line 249: public secret handle API returns immutable Bytes (pub fn VaultHandleSecp256k1::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> Bytes raise CryptoError)
+   - **Fix:** Keep guarded secret handles free of `-> Bytes` escape APIs, implement redacted `Debug` on secp256k1/P-256 scalar types, and keep `AdditionChain.ops` private or read-only.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 16/128 stale/invalid; first=libs/crypto_ecdsa/verify.mbt (line 895, expected=91beed3f2cc1, actual=4303dfea52e3)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-wasm-signing/obligations.mars: 2/133 stale/invalid; first=libs/crypto_ecdsa/sign.mbt (line 135, expected=102bf0fd8ca4, actual=42d058fbc005)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-jasmin-silverfire/obligations.mars: 13/46 stale/invalid; first=libs/crypto_ffi/secret_arena.mbt (line 183, expected=6bbd786769ef, actual=273930e7f2a9)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+6. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/26 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 211, expected=1456a365cb6e, actual=cfecd4d7dee8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+7. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 3a4101c30bd5
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+8. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/checks.mbt (mtime=1796253665) newer than libs/warden/pkg.generated.mbti (mtime=1796245363)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/schnorr.mbt (mtime=1796253665) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796245361)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/safegcd30.mbt (mtime=1796253664) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796245361)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_mt/mt_native.mbt (mtime=1796253665) newer than libs/silverfire_mt/pkg.generated.mbti (mtime=1796245362)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+13. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796253664) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796245362)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+14. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_custody/file_sink_native.mbt (mtime=1796253665) newer than libs/crypto_custody/pkg.generated.mbti (mtime=1796245361)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-02T23:27:09Z — Tick 283 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`110a039`, dirty=`7`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`233 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`576/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`6`, medium=`9`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-API-001: Manifest secret-handle API escape detected (ecdsa-secp256k1-p256)**
+   - **Evidence:** libs/crypto_ffi/pkg.generated.mbti: line 215: secret handle API returns forbidden type (pub fn ScopedSecretBuffer::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> Bytes raise CryptoError)
+   - **Fix:** Remove forbidden Bytes/String escape returns from guarded secret handle APIs.
+2. **[HIGH] WD-API-001: Negative crypto API regression (secret Bytes escape, unredacted scalar Debug, or mutable AdditionChain)**
+   - **Evidence:** libs/crypto_ffi/pkg.generated.mbti: 4 violation(s); line 215: public secret handle API returns immutable Bytes (pub fn ScopedSecretBuffer::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> Bytes raise CryptoError); line 231: public secret handle API returns immutable Bytes (pub fn VaultHandleP256::derive_pub_and_fp_ct(Self) -> (Bytes, Bytes) raise CryptoError); line 243: public secret handle API returns immutable Bytes (pub fn VaultHandleSecp256k1::derive_pub_and_fp_ct(Self) -> (Bytes, Bytes) raise CryptoError); line 249: public secret handle API returns immutable Bytes (pub fn VaultHandleSecp256k1::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> Bytes raise CryptoError)
+   - **Fix:** Keep guarded secret handles free of `-> Bytes` escape APIs, implement redacted `Debug` on secp256k1/P-256 scalar types, and keep `AdditionChain.ops` private or read-only.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 16/128 stale/invalid; first=libs/crypto_ecdsa/verify.mbt (line 895, expected=91beed3f2cc1, actual=4303dfea52e3)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-wasm-signing/obligations.mars: 2/133 stale/invalid; first=libs/crypto_ecdsa/sign.mbt (line 135, expected=102bf0fd8ca4, actual=42d058fbc005)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-jasmin-silverfire/obligations.mars: 13/46 stale/invalid; first=libs/crypto_ffi/secret_arena.mbt (line 183, expected=6bbd786769ef, actual=4ed5e1da36c4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+6. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/26 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 211, expected=1456a365cb6e, actual=cfecd4d7dee8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+7. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 3a4101c30bd5
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+8. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/checks.mbt (mtime=1796253665) newer than libs/warden/pkg.generated.mbti (mtime=1796245363)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/schnorr.mbt (mtime=1796253665) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796245361)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ffi/vault_handle.mbt (mtime=1796253918) newer than libs/crypto_ffi/pkg.generated.mbti (mtime=1796253676)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/safegcd30.mbt (mtime=1796253664) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796245361)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+13. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_mt/mt_native.mbt (mtime=1796253665) newer than libs/silverfire_mt/pkg.generated.mbti (mtime=1796245362)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+14. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796253664) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796245362)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+15. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_custody/file_sink_native.mbt (mtime=1796253665) newer than libs/crypto_custody/pkg.generated.mbti (mtime=1796245361)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-02T23:32:09Z — Tick 284 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`110a039`, dirty=`7`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`233 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`576/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`6`, medium=`9`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-API-001: Manifest secret-handle API escape detected (ecdsa-secp256k1-p256)**
+   - **Evidence:** libs/crypto_ffi/pkg.generated.mbti: line 215: secret handle API returns forbidden type (pub fn ScopedSecretBuffer::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> Bytes raise CryptoError)
+   - **Fix:** Remove forbidden Bytes/String escape returns from guarded secret handle APIs.
+2. **[HIGH] WD-API-001: Negative crypto API regression (secret Bytes escape, unredacted scalar Debug, or mutable AdditionChain)**
+   - **Evidence:** libs/crypto_ffi/pkg.generated.mbti: 4 violation(s); line 215: public secret handle API returns immutable Bytes (pub fn ScopedSecretBuffer::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> Bytes raise CryptoError); line 231: public secret handle API returns immutable Bytes (pub fn VaultHandleP256::derive_pub_and_fp_ct(Self) -> (Bytes, Bytes) raise CryptoError); line 243: public secret handle API returns immutable Bytes (pub fn VaultHandleSecp256k1::derive_pub_and_fp_ct(Self) -> (Bytes, Bytes) raise CryptoError); line 249: public secret handle API returns immutable Bytes (pub fn VaultHandleSecp256k1::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> Bytes raise CryptoError)
+   - **Fix:** Keep guarded secret handles free of `-> Bytes` escape APIs, implement redacted `Debug` on secp256k1/P-256 scalar types, and keep `AdditionChain.ops` private or read-only.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 16/128 stale/invalid; first=libs/crypto_ecdsa/verify.mbt (line 895, expected=91beed3f2cc1, actual=4303dfea52e3)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-wasm-signing/obligations.mars: 2/133 stale/invalid; first=libs/crypto_ecdsa/sign.mbt (line 135, expected=102bf0fd8ca4, actual=42d058fbc005)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-jasmin-silverfire/obligations.mars: 13/46 stale/invalid; first=libs/crypto_ffi/secret_arena.mbt (line 183, expected=6bbd786769ef, actual=4ed5e1da36c4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+6. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/26 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 211, expected=1456a365cb6e, actual=cfecd4d7dee8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+7. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 3a4101c30bd5
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+8. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/checks.mbt (mtime=1796253665) newer than libs/warden/pkg.generated.mbti (mtime=1796245363)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/schnorr.mbt (mtime=1796253665) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796245361)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ffi/vault_handle.mbt (mtime=1796253918) newer than libs/crypto_ffi/pkg.generated.mbti (mtime=1796253676)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/safegcd30.mbt (mtime=1796253664) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796245361)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+13. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_mt/mt_native.mbt (mtime=1796253665) newer than libs/silverfire_mt/pkg.generated.mbti (mtime=1796245362)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+14. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796253664) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796245362)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+15. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_custody/file_sink_native.mbt (mtime=1796253665) newer than libs/crypto_custody/pkg.generated.mbti (mtime=1796245361)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-02T23:37:09Z — Tick 285 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`110a039`, dirty=`16`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`234 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`576/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 16/128 stale/invalid; first=libs/crypto_ecdsa/verify.mbt (line 895, expected=91beed3f2cc1, actual=4303dfea52e3)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-wasm-signing/obligations.mars: 2/133 stale/invalid; first=libs/crypto_ecdsa/sign.mbt (line 135, expected=102bf0fd8ca4, actual=42d058fbc005)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-jasmin-silverfire/obligations.mars: 13/46 stale/invalid; first=libs/crypto_ffi/secret_arena.mbt (line 183, expected=6bbd786769ef, actual=4ed5e1da36c4)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 2/26 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 211, expected=1456a365cb6e, actual=cfecd4d7dee8)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** receipts/quint-controls-v032.json: live=63e62960cab6 != locked=d25ed1a6a38e
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 3a4101c30bd5
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+7. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T23:42:08Z — Tick 286 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`110a039`, dirty=`27`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`233 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 3a4101c30bd5
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T23:47:15Z — Tick 287 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`110a039`, dirty=`35`, worktrees=`8`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`237 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 3a4101c30bd5
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T23:52:11Z — Tick 288 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`229 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-02T23:57:09Z — Tick 289 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T00:02:10Z — Tick 290 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`234 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T00:07:13Z — Tick 291 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`234 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T00:12:09Z — Tick 292 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T00:17:10Z — Tick 293 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T00:22:09Z — Tick 294 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`234 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T00:27:09Z — Tick 295 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T00:32:10Z — Tick 296 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T00:37:10Z — Tick 297 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T00:42:13Z — Tick 298 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T00:47:09Z — Tick 299 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T00:52:10Z — Tick 300 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`230 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T00:57:10Z — Tick 301 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T01:02:09Z — Tick 302 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`235 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T01:05:43Z — Tick 303 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`ded5267`, dirty=`1`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit ded526772e9d
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T01:10:41Z — Tick 304 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4d2f6dd`, dirty=`2`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`585/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`10`, medium=`8`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 6/128 stale/invalid; first=libs/crypto_ecdsa/sign.mbt (line 930, expected=42d058fbc005, actual=e3ca646ec768)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-wasm-signing/obligations.mars: 1/133 stale/invalid; first=libs/crypto_ecdsa/sign.mbt (line 135, expected=42d058fbc005, actual=e3ca646ec768)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-jasmin-silverfire/obligations.mars: 14/46 stale/invalid; first=libs/crypto_ffi/vault_handle.mbt (line 184, expected=5b1eefaa9e6a, actual=7346744381f2)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 3/26 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 211, expected=cfecd4d7dee8, actual=8e3bc7eda9d6)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-QUINT-001: Frozen range affected path omitted from Quint receipt checked_affected_paths**
+   - **Evidence:** libs/crypto_ffi/moon.pkg: missing from receipts/quint-controls-v032.json checked_affected_paths[]
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+6. **[HIGH] WD-QUINT-001: Frozen range affected path omitted from Quint receipt checked_affected_paths**
+   - **Evidence:** libs/silverfire_mt/wire.mbt: missing from receipts/quint-controls-v032.json checked_affected_paths[]
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+7. **[HIGH] WD-QUINT-001: Frozen range affected path omitted from Quint receipt checked_affected_paths**
+   - **Evidence:** libs/crypto_ffi/secret_arena_wbtest.mbt: missing from receipts/quint-controls-v032.json checked_affected_paths[]
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+8. **[HIGH] WD-QUINT-001: Frozen range affected path omitted from Quint receipt checked_affected_paths**
+   - **Evidence:** libs/crypto_custody/scripts/test_cc_wrapper.sh: missing from receipts/quint-controls-v032.json checked_affected_paths[]
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+9. **[HIGH] WD-QUINT-001: Frozen range affected path omitted from Quint receipt checked_affected_paths**
+   - **Evidence:** libs/crypto_custody/csrc/test_custody_fs_stub.c: missing from receipts/quint-controls-v032.json checked_affected_paths[]
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+10. **[HIGH] WD-QUINT-001: Quint controls receipt stale: governed protocol/model/runner paths changed since receipt.git_head**
+   - **Evidence:** receipt head=7c69f2473754 -> HEAD=4d2f6dd06577 changed 23 governed path(s) (first: libs/crypto_custody/csrc/test_custody_fs_stub.c)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+11. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 4d2f6dd06577
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+12. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+13. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_bench.mbt (mtime=1796260116) newer than libs/warden/pkg.generated.mbti (mtime=1796254585)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+14. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ecdsa/sign.mbt (mtime=1796260115) newer than libs/crypto_ecdsa/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+15. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_ffi/vault_handle.mbt (mtime=1796260115) newer than libs/crypto_ffi/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+16. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_mt/mt_native.mbt (mtime=1796260116) newer than libs/silverfire_mt/pkg.generated.mbti (mtime=1796254585)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+17. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796260115) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+18. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_custody/file_sink_native.mbt (mtime=1796260116) newer than libs/crypto_custody/pkg.generated.mbti (mtime=1796254583)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T01:15:39Z — Tick 305 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4d2f6dd`, dirty=`8`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`585/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 6/128 stale/invalid; first=libs/crypto_ecdsa/sign.mbt (line 930, expected=42d058fbc005, actual=e3ca646ec768)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-wasm-signing/obligations.mars: 1/133 stale/invalid; first=libs/crypto_ecdsa/sign.mbt (line 135, expected=42d058fbc005, actual=e3ca646ec768)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-jasmin-silverfire/obligations.mars: 14/46 stale/invalid; first=libs/crypto_ffi/vault_handle.mbt (line 184, expected=5b1eefaa9e6a, actual=7346744381f2)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 3/26 stale/invalid; first=libs/crypto_ffi/csrc/mbcrypto.c (line 211, expected=cfecd4d7dee8, actual=8e3bc7eda9d6)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** receipts/quint-controls-v032.json: live=725af7f81ace != locked=93895ebe2a7e
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 4d2f6dd06577
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+7. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T01:20:42Z — Tick 306 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4d2f6dd`, dirty=`18`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`1`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** receipts/quint-controls-v032.json: live=725af7f81ace != locked=93895ebe2a7e
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+2. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 4d2f6dd06577
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+3. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T01:25:41Z — Tick 307 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4d2f6dd`, dirty=`19`, worktrees=`7`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`1`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** receipts/quint-controls-v032.json: live=725af7f81ace != locked=93895ebe2a7e
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+2. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 4d2f6dd06577
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+3. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T01:30:42Z — Tick 308 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`2a54c5c`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 32d231a2c156
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T01:35:43Z — Tick 309 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`2a54c5c`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 32d231a2c156
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T01:40:41Z — Tick 310 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`2a54c5c`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 32d231a2c156
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T01:45:43Z — Tick 311 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`2a54c5c`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 32d231a2c156
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T01:50:42Z — Tick 312 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`2a54c5c`, dirty=`3`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`3`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 32d231a2c156
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+3. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_custody/file_sink_native.mbt (mtime=1796262497) newer than libs/crypto_custody/pkg.generated.mbti (mtime=1796260402)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T01:55:41Z — Tick 313 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`2a54c5c`, dirty=`7`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`231 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`4`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 32d231a2c156
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+3. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796262868) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796260403)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+4. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_custody/file_sink_native.mbt (mtime=1796262497) newer than libs/crypto_custody/pkg.generated.mbti (mtime=1796260402)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T02:00:52Z — Tick 314 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`2a54c5c`, dirty=`13`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`232 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 32d231a2c156
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+3. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_bench.mbt (mtime=1796263247) newer than libs/warden/pkg.generated.mbti (mtime=1796260403)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+4. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796262868) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796260403)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+5. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_custody/file_sink_native.mbt (mtime=1796262497) newer than libs/crypto_custody/pkg.generated.mbti (mtime=1796260402)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T02:05:47Z — Tick 315 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`2a54c5c`, dirty=`16`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`232 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 32d231a2c156
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T02:10:42Z — Tick 316 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`232 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`1`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+2. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+3. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T02:15:44Z — Tick 317 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`232 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`1`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+2. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+3. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T02:20:50Z — Tick 318 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`5`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`232 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`1`, medium=`3`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+2. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+3. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+4. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T02:25:43Z — Tick 319 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`8`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`232 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`1`, medium=`4`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+2. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+3. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+4. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+5. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T02:30:43Z — Tick 320 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`12`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`232 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`1`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+2. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+3. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+4. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+5. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796265008) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+6. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T02:35:41Z — Tick 321 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`17`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`232 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`601/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`4`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 4/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=e1bf89813e34, actual=51c11033d6d9)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 4/128 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json (line 1462, expected=83bd1da8e137, actual=8c690094f0a6)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json: live=d1ba2faa9a75 != locked=6f1c107ac3b1
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+4. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+5. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+6. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+7. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+8. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796265008) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T02:40:42Z — Tick 322 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`19`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`232 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`598/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`6`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 4/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=e1bf89813e34, actual=51c11033d6d9)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 7/128 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json (line 1462, expected=83bd1da8e137, actual=8c690094f0a6)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json: live=bb0856d5ee0d != locked=0d6489dd17c9
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+4. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json: live=097cd4644fdf != locked=0a2992560957
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json: live=d1ba2faa9a75 != locked=6f1c107ac3b1
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+7. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+8. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796265008) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T02:45:42Z — Tick 323 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`19`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`232 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`598/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`6`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 4/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=e1bf89813e34, actual=51c11033d6d9)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 7/128 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json (line 1462, expected=83bd1da8e137, actual=8c690094f0a6)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json: live=bb0856d5ee0d != locked=0d6489dd17c9
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+4. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json: live=097cd4644fdf != locked=0a2992560957
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json: live=d1ba2faa9a75 != locked=6f1c107ac3b1
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+7. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+8. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796265008) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T02:50:43Z — Tick 324 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`18`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`232 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`598/609`, mirror SHA-256 parity=`3/4`
+- **Counts:** critical=`0`, high=`8`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 4/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=e1bf89813e34, actual=51c11033d6d9)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 7/128 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json (line 1462, expected=83bd1da8e137, actual=8c690094f0a6)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json: live=bb0856d5ee0d != locked=0d6489dd17c9
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+4. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json: live=097cd4644fdf != locked=0a2992560957
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json: live=d1ba2faa9a75 != locked=6f1c107ac3b1
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[HIGH] WD-DRIFT-001: Discovered file-level MIRROR_SOURCE_SHA256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/mont.mbt actual=b9561fc0f8d8 != pinned=8f2e0274a9e1 (mirror=proofs/crypto/mont_fe9_kernels.mbt)
+   - **Fix:** Regenerate proof mirror proofs/crypto/mont_fe9_kernels.mbt, re-run formal verification, and update MIRROR_SOURCE_SHA256 for libs/crypto_field/mont.mbt.
+7. **[HIGH] WD-DRIFT-001: Formal proof mirror SHA-256 content-digest drift detected**
+   - **Evidence:** libs/crypto_field/mont.mbt actual=b9561fc0f8d8 != pinned=8f2e0274a9e1 (mirror=proofs/crypto/mont_fe9_kernels.mbt, origin=mirror-header)
+   - **Fix:** Regenerate proof mirrors (./scripts/gen-crypto-mirrors.sh), re-run moon prove / formal verify, and update pinned SHA-256 digests.
+8. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+9. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+10. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796266191) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+13. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T02:55:43Z — Tick 325 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`19`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`233 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`598/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`6`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 4/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=e1bf89813e34, actual=51c11033d6d9)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 7/128 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json (line 1462, expected=83bd1da8e137, actual=8c690094f0a6)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json: live=bb0856d5ee0d != locked=0d6489dd17c9
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+4. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json: live=097cd4644fdf != locked=0a2992560957
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json: live=d1ba2faa9a75 != locked=6f1c107ac3b1
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+7. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+8. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796266255) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T03:00:42Z — Tick 326 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`19`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`233 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`598/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`6`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 4/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=e1bf89813e34, actual=91c3a2dc2e7c)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 7/128 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json (line 1462, expected=83bd1da8e137, actual=5dbc44e506f0)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json: live=bb0856d5ee0d != locked=0d6489dd17c9
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+4. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json: live=097cd4644fdf != locked=0a2992560957
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json: live=5df77905d14b != locked=6f1c107ac3b1
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+7. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+8. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796266562) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T03:05:42Z — Tick 327 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`19`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`233 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`598/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`6`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 4/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=e1bf89813e34, actual=91c3a2dc2e7c)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 7/128 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json (line 1462, expected=83bd1da8e137, actual=5dbc44e506f0)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json: live=4ee42c1ecc1c != locked=0d6489dd17c9
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+4. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json: live=da7a4cff70c5 != locked=0a2992560957
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json: live=5df77905d14b != locked=6f1c107ac3b1
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+7. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+8. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796266562) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T03:10:42Z — Tick 328 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`19`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`233 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`598/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`6`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 4/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=e1bf89813e34, actual=d9beea02d11e)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 7/128 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json (line 1462, expected=83bd1da8e137, actual=83d1bb0772cb)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json: live=8b6a134b1235 != locked=0d6489dd17c9
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+4. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json: live=da7a4cff70c5 != locked=0a2992560957
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json: live=ccf4bceac01f != locked=6f1c107ac3b1
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+7. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+8. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796267169) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T03:15:42Z — Tick 329 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`19`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`233 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`598/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`6`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 4/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=e1bf89813e34, actual=d9beea02d11e)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 7/128 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json (line 1462, expected=83bd1da8e137, actual=83d1bb0772cb)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json: live=821f0c505365 != locked=0d6489dd17c9
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+4. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json: live=9a1ff69204c3 != locked=0a2992560957
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json: live=ccf4bceac01f != locked=6f1c107ac3b1
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+7. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+8. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+9. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+10. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796267169) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T03:20:44Z — Tick 330 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`21`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`39%`, `/tmp`=`1150 MiB`, `/dev/shm`=`233 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`595/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`9`, medium=`5`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/obligations.mars: 4/32 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.policy.json (line 1968, expected=e1bf89813e34, actual=d9beea02d11e)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+2. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-ecdsa/obligations.mars: 9/128 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json (line 1462, expected=83bd1da8e137, actual=83d1bb0772cb)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+3. **[HIGH] WD-MARS-002: Stale or malformed MARS 64-hex SHA-256 pin**
+   - **Evidence:** openspec/changes/selune-v030/verification/multicore/obligations.mars: 1/26 stale/invalid; first=openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json (line 401, expected=06eaf8f6787d, actual=432e55e6f27d)
+   - **Fix:** Regenerate backing proof/CT receipts for the modified bytes, update full 64-char lowercase SHA-256 pins (never prefix pins), and re-verify with ./bin/selune mars check --fresh.
+4. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json: live=36e2905251a1 != locked=0d6489dd17c9
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json: live=9a1ff69204c3 != locked=0a2992560957
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json: live=432e55e6f27d != locked=06eaf8f6787d
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+7. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json: live=ccf4bceac01f != locked=6f1c107ac3b1
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+8. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json: live=079a73727e78 != locked=7b58805c4a81
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+9. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+10. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+11. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+13. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796267169) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+14. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T03:25:43Z — Tick 331 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`7ea09aa`, dirty=`26`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`39%`, `/tmp`=`1150 MiB`, `/dev/shm`=`233 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`8`, medium=`6`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json: live=36e2905251a1 != locked=0d6489dd17c9
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+2. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json: live=9a1ff69204c3 != locked=0a2992560957
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+3. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json: live=432e55e6f27d != locked=06eaf8f6787d
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+4. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json: live=ccf4bceac01f != locked=6f1c107ac3b1
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json: live=079a73727e78 != locked=7b58805c4a81
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[HIGH] WD-BENCH-001: Consumer receipt SHA-256 stale or missing against canonical lock**
+   - **Evidence:** libs/silverfire_cat/errors_evidence.mbt missing locked sha256 0d6489dd17c9 for openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+7. **[HIGH] WD-BENCH-001: Consumer receipt SHA-256 stale or missing against canonical lock**
+   - **Evidence:** libs/silverfire_cat/errors_evidence.mbt missing locked sha256 6f1c107ac3b1 for openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+8. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=7ea09aa6742b changed 15 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+9. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 7ea09aa6742b
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+10. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+11. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/warden/v032_drift.mbt (mtime=1796264397) newer than libs/warden/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+12. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/crypto_field/mont.mbt (mtime=1796267169) newer than libs/crypto_field/pkg.generated.mbti (mtime=1796254584)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+13. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_ct/objdump_audit.mbt (mtime=1796264538) newer than libs/silverfire_ct/pkg.generated.mbti (mtime=1796263508)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+14. **[MEDIUM] WD-MBTI-001: Generated .mbti interface older than MoonBit source**
+   - **Evidence:** libs/silverfire_cat/errors_evidence.mbt (mtime=1796268074) newer than libs/silverfire_cat/pkg.generated.mbti (mtime=1796245362)
+   - **Fix:** Run moon info in the modified package to refresh pkg.generated.mbti.
+
+## 2026-12-03T03:30:44Z — Tick 332 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`29dfe2d`, dirty=`2`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`40%`, `/tmp`=`1150 MiB`, `/dev/shm`=`233 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`8`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json: live=36e2905251a1 != locked=0d6489dd17c9
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+2. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json: live=9a1ff69204c3 != locked=0a2992560957
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+3. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json: live=432e55e6f27d != locked=06eaf8f6787d
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+4. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json: live=ccf4bceac01f != locked=6f1c107ac3b1
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+5. **[HIGH] WD-BENCH-001: Historical locked receipt SHA-256 drifted from metric lock**
+   - **Evidence:** openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json: live=079a73727e78 != locked=7b58805c4a81
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+6. **[HIGH] WD-BENCH-001: Consumer receipt SHA-256 stale or missing against canonical lock**
+   - **Evidence:** libs/silverfire_cat/errors_evidence.mbt missing locked sha256 0d6489dd17c9 for openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+7. **[HIGH] WD-BENCH-001: Consumer receipt SHA-256 stale or missing against canonical lock**
+   - **Evidence:** libs/silverfire_cat/errors_evidence.mbt missing locked sha256 6f1c107ac3b1 for openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json
+   - **Fix:** Separate historical v0.3.1 baseline locks from v0.3.2 schema >= 3 candidate receipts in docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json and synchronize every consumer.
+8. **[HIGH] WD-QUINT-001: Quint controls receipt stale: non-evidence paths changed since receipt.git_head**
+   - **Evidence:** receipt head=32d231a2c156 -> HEAD=29dfe2d3e11f changed 26 non-evidence path(s) (first: bin/selune)
+   - **Fix:** Run ./spec/run_quint_controls.sh --base <base> --head <head> to regenerate receipts/quint-controls-v032.json with frozen commit/tree/runner/model pins, 2000x20 safe runs, exact declared witnesses, and all 11/11 defect controls refuted within <= 5 transitions.
+9. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 29dfe2d3e11f
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+10. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T03:35:43Z — Tick 333 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`c9485ff`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`233 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 29dfe2d3e11f
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T03:40:40Z — Tick 334 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`c9485ff`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`234 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001: Knowledge graph stale against latest structural commit**
+   - **Evidence:** graphify-out/GRAPH_REPORT.md built at b9f1905d != latest structural commit 29dfe2d3e11f
+   - **Fix:** Run graphify update . and refresh docs/architecture/selune-ontology.json before cutting a release.
+2. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T03:45:41Z — Tick 335 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`c9485ff`, dirty=`4`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`234 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T03:50:41Z — Tick 336 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`c9485ff`, dirty=`6`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`234 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T03:55:44Z — Tick 337 (Warden Automated Audit)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`63d7236`, dirty=`1`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1150 MiB`, `/dev/shm`=`234 MiB`
+- **Scope:** `all`
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`0`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB)
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+## 2026-12-03T03:59:30Z — Tick 338 (Warden Final Gate & Session Close — Selûne v0.3.2)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`63d7236` (tag `v0.3.2`, frozen code `29dfe2d`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%` (session peak `40%`), `/tmp`=`1150 MiB`, `/dev/shm`=`234 MiB`
+- **Session Span:** Ticks `231`–`338` (`2026-12-02T19:10:08Z` to `2026-12-03T03:59:30Z`, baseline Tick `230` at `b9f1905`)
+- **Final Gates:**
+  - `./bin/selune warden gate` (`scope=all`): **PASS** (exit `0`; `0C/0H/1M/0I` — pre-existing host `WD-HOST-TMP`)
+  - `./bin/selune warden gate --release-cut --scope crypto`: **PASS** (exit `0`; `0C/0H/0M/0I`)
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`609/609`, mirror SHA-256 parity=`4/4`
+- **Counts:** critical=`0`, high=`0`, medium=`1`, improvement=`4`
+
+### Findings
+
+1. **[MEDIUM] WD-HOST-TMP: Host /tmp exceeds 1 GiB RAM/GPU-memory cap**
+   - **Evidence:** /tmp used=1150 MiB (limit=1024 MiB) — pre-existing host condition across Ticks 230–338.
+   - **Fix:** Remove stale temporary directories in /tmp using literal paths.
+
+### Escalated & Remediated Defects (All Closed Pre-Tag)
+
+1. **Tick 232 (`b9f1905`):** `3x WD-MARS-003` (`drop=0` vacuity gap on 3 new OpenSpec `obligations.mars` ledgers) — resolved Tick 233 (`MARS pins 606 -> 609`).
+2. **Tick 253 (`b1f6e34`):** `3x WD-CAG-006` (`libs/crypto_field/secret_rfc6979.mbt` post-window tail loop & missing `SECRET_RFC6979_MAX_RETRIES` ceiling), `4x WD-MARS-002` (66 stale pins), `11x WD-MBTI-001`, `2x WD-DOC-001` — all resolved Tick 254.
+3. **Tick 282 (`110a039`):** `2x WD-API-001` (`libs/crypto_ffi/pkg.generated.mbti` lines 215/231/243/249 secret-handle `-> Bytes` returns), `4x WD-MARS-002` (33 stale pins), `6x WD-MBTI-001`, plus Tick 285 `WD-BENCH-001` (`receipts/quint-controls-v032.json`) — all resolved Tick 286.
+4. **Tick 304–305 (`4d2f6dd`):** `4x WD-MARS-002` (24 stale pins), `6x WD-QUINT-001` (`receipts/quint-controls-v032.json` stale + 5 omitted `checked_affected_paths`), `6x WD-MBTI-001`, and Tick 305 `WD-BENCH-001` — all resolved Tick 308 (`2a54c5c`).
+5. **Tick 316–332 (`7ea09aa` -> `29dfe2d`):** `WD-DRIFT-001` (`libs/crypto_field/mont.mbt` vs `proofs/crypto/mont_fe9_kernels.mbt`, Tick 324 -> resolved Tick 325), `3x WD-MARS-002` (resolved Tick 331), `7x WD-BENCH-001` + `WD-QUINT-001` (resolved Tick 333 at `c9485ff`), and `WD-KG-001` (resolved Tick 335).
+
+### Recurring Process-Improvement Candidates (for `llm-wiki/SIM.md`)
+
+1. **[IMPROVEMENT] SIM-CANDIDATE-01 (Atomic Post-Merge Evidence Refresh):** Wave merges and receipt regenerations repeatedly cascaded `WD-MBTI-001` -> `WD-QUINT-001` -> `WD-MARS-002` -> `WD-BENCH-001` across Ticks 253, 282–285, 304–305, and 316–332 because receipt scripts do not atomically synchronize `docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json`, consumer SHA-256 references (`libs/silverfire_cat/errors_evidence.mbt`), `.mbti` interfaces, and MARS 64-hex `code_pin`s. Automate the ordered refresh pipeline before integration commits.
+2. **[IMPROVEMENT] SIM-CANDIDATE-02 (Worktree Crypto Gate Before Merge):** Gate-blocking crypto hygiene regressions (`WD-CAG-006` at Tick 253, `WD-API-001` at Tick 282, `WD-DRIFT-001` at Tick 324) surfaced only after landing on the main tree. Require every crypto-touching worker cell to pass `./bin/selune warden gate --scope crypto` inside its worktree prior to merge handoff.
+3. **[IMPROVEMENT] SIM-CANDIDATE-03 (Non-Vacuous MARS Ledger Template):** New OpenSpec `obligations.mars` files initially landed with `drop=0` (`WD-MARS-003`, Tick 232). Require template/scaffold generators to seed explicit `witness` and `drop` negative-control checks before committing new ledgers.
+4. **[IMPROVEMENT] SIM-CANDIDATE-04 (Preflight `/tmp` Hygiene):** Pre-existing `/tmp` usage (`1150 MiB > 1024 MiB`) persisted across all 108 ticks (`WD-HOST-TMP`), keeping `warden gate` at `1M` instead of `0M`. Add an explicit owner/preflight `/tmp` check (removing stale directories by literal path) before session kickoff so strict gates evaluate cleanly.

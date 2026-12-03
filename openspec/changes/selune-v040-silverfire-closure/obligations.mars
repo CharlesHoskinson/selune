@@ -1,0 +1,881 @@
+mars 1.0
+module SeluneV040SilverfireClosure version 0.4.0
+source drwatt "requirements.json"
+lean-import SilverfireClosureV040Proofs from "../../../spec/SilverfireClosureV040Proofs.lean" sha256 "b80ce7d9a9c775e799b97cff23da4081889ee87503ed70ada364e9b3d046bdc8"
+
+policy NoSorry:
+  THE MODULE SHALL NOT USE `sorryAx`
+end
+
+policy NoCustomAxioms:
+  THE MODULE SHALL NOT DECLARE axioms
+end
+
+policy NoNativeDecide:
+  THE MODULE SHALL NOT USE `Lean.ofReduceBool`
+end
+
+policy NoTrustCompiler:
+  THE MODULE SHALL NOT USE `Lean.trustCompiler`
+end
+
+constants SfcClosureNumerals:
+  math 0
+end
+
+trust LeanKernel:
+  flag extern `Int.add`
+  flag extern `Int.decLe`
+  flag extern `Int.decNonneg`
+  flag extern `Int.neg`
+  flag extern `Int.negSucc`
+  flag extern `Int.ofNat`
+  flag extern `Int.sub`
+  flag extern `Nat.add`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.decLt`
+  flag extern `Nat.mod`
+  flag extern `Nat.modCore`
+  flag extern `Nat.mul`
+  flag extern `Nat.pred`
+  flag extern `Nat.sub`
+  note "Lean 4.35.0 kernel and pinned Mathlib revision, import closure and source-alignment review. Keep executable oracles Mathlib-free."
+end
+
+trust BinsecSemantics:
+  note "Pin BINSEC/Rel 0.11.3, Bitwuzla 0.11.0, decoder builds, linker, loader and host-specific dependency locks. Admit only qualified semantics."
+end
+
+trust LinuxProcessModel:
+  note "Pin the kernel, configuration, libc and seccomp profile. Require live clone3 and P_PIDFD semantics and the declared wait-class contract."
+end
+
+trust ChromiumRuntime:
+  note "Use an externally approved exact Chromium build and runtime manifest. Browser and engine copies remain outside observed erasure."
+end
+
+trust ReleaseLogSigner:
+  note "Use role SilverfireReleaseEvidence from the external release trust registry. Set the exact key fingerprint and rotation epoch before qualification."
+end
+
+trust NativeSignalFrames:
+  note "Kernel-created signal frames and CPU context handling require the approved explicit scope. Never infer signal-frame erasure or DIT behavior from user-space analysis."
+end
+
+trust NativeCompiler:
+  note "Pin each release compiler, flags, assembler, linker and ABI by digest. GCC scrubbing flags are hardening inputs and confer no evidence."
+end
+
+requirement ArmSecretSpills:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Native linked assurance"
+  due 2026-12-09
+  x-release.requirement "SFC-001"
+  x-evidence.lane "binsec"
+  x-evidence.ceiling "L2"
+  trace "specs/native-linked-assurance/spec.md#requirement-sfc-001-arm64-point-and-field-spill-containment"
+  intent "While executing ARM64 secret point or field kernels, the native signer SHALL confine secret-derived stack writes to declared guarded frames with verified erasure."
+  note "A secret limb spills outside the declared frame or survives a frame wipe. The linked gate rejects the kernel."
+  x-closure.target "JasminSf018 / R1-02"
+  trust BinsecSemantics, NativeCompiler, NativeSignalFrames
+  x-baseline.pin "libs/crypto_jasmin/csrc/aarch64/p256_point_ct.c#p256_ct_scalar_mul_base_core sha256 237dc49f4abba3fcad766c45bf5628319e4576c5061f5daa61451fa2dfb22245"
+  x-baseline.pin "libs/crypto_jasmin/csrc/aarch64/secp256k1_point_ct.c#ct_comb_mul_hom sha256 df09650dca38911771e4b24a8ca5975527c38b7b87a993415ec51dc0d29868dc"
+  x-baseline.pin "libs/crypto_jasmin/csrc/aarch64/p256_field_ct.c#sfj_p256_fp_inv_ct sha256 a72c3a20084fad942078ebc11e7e11b135d31964ee4913aa20f337a50e260ee8"
+  x-baseline.pin "libs/crypto_jasmin/csrc/aarch64/secp256k1_field_ct.c#sfj_k1_fp_inv_ct sha256 c80930f5ebd307d63cc5644fc8027de81d66e4dec3fb0501c775a115fa3f833d"
+  covers "6075b47d-c88b-4bc9-9645-f786b2b36500" digest "sha256-ears-utf8-v1:31713e71dc82ad5900b6d1ae60ab32b918638e4d56bbd2b1469800e35129fd8a"
+end
+
+requirement LinkedTraceEquivalence:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Native linked assurance"
+  due 2026-12-09
+  x-release.requirement "SFC-002"
+  x-evidence.lane "binsec"
+  x-evidence.ceiling "L2"
+  trace "specs/native-linked-assurance/spec.md#requirement-sfc-002-linked-trace-equivalence"
+  intent "When qualifying a native release ELF, the relational gate SHALL establish the registered trace relation for all admissible signing paths."
+  note "A planted branch, indexed load or secret divide operand violates the relation. A path outside the recorded bound prevents admission."
+  x-closure.target "JasminSf018 / R1-23"
+  trust BinsecSemantics, NativeCompiler, NativeSignalFrames
+  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "94344a96f984221b431e85f30ff7c60c3f4773bccfb8788e3251061219abb3af" symbol "sfj_sign_attempt_v1"
+  covers "037bb95b-c6fc-4d97-abaf-33751879906a" digest "sha256-ears-utf8-v1:dcd6f0c5f327bed647251dff472e7221df3fbe53c8345b17ee7b5bc1b3fa45b5"
+end
+
+requirement LinkedStackErasure:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Native linked assurance"
+  due 2026-12-09
+  x-release.requirement "SFC-003"
+  x-evidence.lane "binsec"
+  x-evidence.ceiling "L2"
+  trace "specs/native-linked-assurance/spec.md#requirement-sfc-003-linked-stack-erasure"
+  intent "When a native signing attempt exits, the linked signer SHALL erase owned transient secret stack slots before releasing their frames."
+  note "A missed spill slot or a premature frame release is rejected."
+  x-closure.target "JasminSf018 / R1-23"
+  trust BinsecSemantics, NativeCompiler, NativeSignalFrames
+  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "94344a96f984221b431e85f30ff7c60c3f4773bccfb8788e3251061219abb3af" symbol "sfj_sign_attempt_v1"
+  covers "601042d8-5844-4803-bd30-2a3d895fe965" digest "sha256-ears-utf8-v1:4d7ce57e7e10890ea4397b1dab4ce90f9681e7850b357ae1956fa0417432bb19"
+end
+
+requirement DitRestoration:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Native linked assurance"
+  due 2026-12-09
+  x-release.requirement "SFC-004"
+  x-evidence.lane "binsec"
+  x-evidence.ceiling "L2"
+  trace "specs/native-linked-assurance/spec.md#requirement-sfc-004-arm64-dit-restoration"
+  intent "When an ARM64 signing path takes DIT ownership, the linked signer SHALL restore the entry DIT bit exactly before returning."
+  note "A linked test omits restoration or uses the wrong saved token. The linked gate rejects the path."
+  x-closure.target "JasminSf018 / R1-19"
+  trust BinsecSemantics, NativeCompiler, NativeSignalFrames
+  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_dispatch.c" sha256 "47aa08b1f63d41f0b88b2cdaa61c26708aba08e95e2b3b093f6fffda13a8f215" symbol "sfj_arm_dit_leave"
+  covers "1045e1e9-4926-4a9e-a571-9fc4d54d5157" digest "sha256-ears-utf8-v1:fe155a5f225dc2e14691855bae70cfd8dd2b3afaa778587dc0dc85662acb9a09"
+end
+
+requirement RelationalLogAdmission:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Native linked assurance"
+  due 2026-12-09
+  x-release.requirement "SFC-005"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/native-linked-assurance/spec.md#requirement-sfc-005-authenticated-relational-log-admission"
+  intent "When admitting a linked analysis bundle, the native release gate SHALL verify its signature and live artifact bindings."
+  note "A stale replay, untrusted signing key, altered log or attempted permanent-row closure causes rejection."
+  x-evidence.promotes_to_ct "false"
+  x-closure.target "JasminSf018 / R1-23"
+  trust ReleaseLogSigner
+  covers "96e3e0ba-9ae7-4127-9d5b-1d01f2d01525" digest "sha256-ears-utf8-v1:b53d3e9afed969ba3102ce7f482cdf006b75cb17c548d03aa46c54b0aad44ea7"
+end
+
+requirement PortableHelperSpills:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Native linked assurance"
+  due 2026-12-09
+  x-release.requirement "SFC-023"
+  x-evidence.lane "binsec"
+  x-evidence.ceiling "L2"
+  trace "specs/native-linked-assurance/spec.md#requirement-sfc-023-portable-signing-helper-spill-exclusion"
+  intent "While portable C signing helpers execute, the native signer SHALL keep secret-derived values out of ordinary stack slots."
+  note "The gate detects the planted spill even when GCC stack scrubbing or register zeroing is enabled."
+  x-closure.target "JasminSf018 / R1-02"
+  trust BinsecSemantics, NativeCompiler, NativeSignalFrames
+  x-baseline.pin "libs/crypto_ffi/csrc/mbcrypto.c#mbcrypto_ct_mont_mul_mod_u256_ws sha256 8e3bc7eda9d6028e9cb80b6e62125f5028d871f90d9414315f40bea2f8cff4b8"
+  x-baseline.pin "libs/crypto_ffi/csrc/mbcrypto.c#mbcrypto_sha256_compress_sw_ws sha256 8e3bc7eda9d6028e9cb80b6e62125f5028d871f90d9414315f40bea2f8cff4b8"
+  covers "a539c704-8668-4d9c-8fb4-78e3faffd124" digest "sha256-ears-utf8-v1:33803574422f2621359026f96e0da9e97373afecee4fc8bd826e65340325b556"
+end
+
+requirement RelationalToolQualification:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Native linked assurance"
+  due 2026-12-09
+  x-release.requirement "SFC-024"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/native-linked-assurance/spec.md#requirement-sfc-024-linked-analyzer-qualification"
+  intent "When qualifying a linked analyzer build, the release gate SHALL require its pinned stage-zero control suite to pass."
+  note "The analyzer silently decodes an unknown system instruction, fails the DIT trap, misses a leak or times out. The tool is unqualified."
+  x-evidence.promotes_to_ct "false"
+  covers "f112a6df-619d-4872-a856-b98f81f0fcfc" digest "sha256-ears-utf8-v1:a88029f82cbf09fb2bd96bf0afc7d6674a8b247d45b3624cce56a4dee14d8711"
+end
+
+requirement DitCapabilityGate:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Native linked assurance"
+  due 2026-12-09
+  x-release.requirement "SFC-025"
+  x-evidence.lane "binsec"
+  x-evidence.ceiling "L2"
+  trace "specs/native-linked-assurance/spec.md#requirement-sfc-025-featdit-admission"
+  intent "When entering the hardened ARM64 signing profile, the signer SHALL verify active DIT before accessing secret material."
+  note "Masked HWCAP_DIT or failed readback leaves all secret loads unreachable."
+  trust BinsecSemantics, NativeCompiler, NativeSignalFrames
+  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_dispatch.c" sha256 "47aa08b1f63d41f0b88b2cdaa61c26708aba08e95e2b3b093f6fffda13a8f215" symbol "sfj_arm_dit_is_active"
+  covers "e5eff1ae-6d80-4c31-8006-3dc1d9f531b0" digest "sha256-ears-utf8-v1:1a81dddaed2c299b30fd371464dc75776daff6f07afb59d9f8eb3869225350ce"
+end
+
+requirement SignalFrameControl:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Native linked assurance"
+  due 2026-12-09
+  x-release.requirement "SFC-026"
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  trace "specs/native-linked-assurance/spec.md#requirement-sfc-026-native-signal-frame-admission"
+  intent "When qualifying a native secret region, the release gate SHALL enforce the approved signal-frame exposure policy."
+  note "A handler runs with secret registers while the receipt claims deferred delivery. The gate rejects the receipt."
+  x-evidence.promotes_to_ct "false"
+  covers "1f7f85d2-ac5c-429c-8217-9bf5e2e31f44" digest "sha256-ears-utf8-v1:8e386430642d16bb1f313034931041308f2f1098cd33340d5ec94ca92cb0081e"
+end
+
+requirement PeerRelationalCoverage:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Native linked assurance"
+  due 2026-12-09
+  x-release.requirement "SFC-033"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/native-linked-assurance/spec.md#requirement-sfc-033-peer-architecture-relational-coverage"
+  intent "When closing JasminSf018, the release gate SHALL require completed linked analysis for both native architectures."
+  note "One architecture is missing or its log is reused as the peer. Closure stays blocked."
+  x-evidence.promotes_to_ct "false"
+  x-closure.target "JasminSf018 / R1-23"
+  trust ReleaseLogSigner
+  covers "a26d4e61-e007-4c1c-94a5-fe228d21ddb2" digest "sha256-ears-utf8-v1:6d0b6b1291a700ad3eb5cd9d6ad75160299ddfbe675c153b3296042b57708782"
+end
+
+requirement LinkedRegisterErasure:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Native linked assurance"
+  due 2026-12-09
+  x-release.requirement "SFC-034"
+  x-evidence.lane "binsec"
+  x-evidence.ceiling "L2"
+  trace "specs/native-linked-assurance/spec.md#requirement-sfc-034-linked-register-erasure"
+  intent "When a native signing path returns, the linked signer SHALL clear owned transient secret registers under the declared ABI postcondition."
+  note "A secret survives in a claimed cleared register. The linked analyzer rejects the path."
+  x-closure.target "JasminSf018 / R1-23"
+  trust BinsecSemantics, NativeCompiler, NativeSignalFrames
+  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "94344a96f984221b431e85f30ff7c60c3f4773bccfb8788e3251061219abb3af" symbol "sfj_sign_attempt_v1"
+  covers "c765f796-d731-459b-869b-410db2467dd8" digest "sha256-ears-utf8-v1:57923fc829e77f2151211044851b2180a6db9dd5ede26c5becb92628d0c4f3d9"
+end
+
+requirement LinkedWorkspaceErasure:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Native linked assurance"
+  due 2026-12-09
+  x-release.requirement "SFC-035"
+  x-evidence.lane "binsec"
+  x-evidence.ceiling "L2"
+  trace "specs/native-linked-assurance/spec.md#requirement-sfc-035-linked-workspace-erasure"
+  intent "When a native signing attempt retires transient workspace, the linked signer SHALL erase its owned secret buffers before reuse."
+  note "A linked mutant skips a workspace wipe or lets a failed wipe release output. The analyzer rejects the path."
+  x-closure.target "JasminSf018 / R1-23"
+  trust BinsecSemantics, NativeCompiler, NativeSignalFrames
+  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "94344a96f984221b431e85f30ff7c60c3f4773bccfb8788e3251061219abb3af" symbol "sfj_sign_attempt_v1"
+  covers "bbd5e44b-3ce5-41aa-bc50-1cf77a30118d" digest "sha256-ears-utf8-v1:9fdac70f0a5c0b0fdc8b380c6892a05aa52999a3184bdb86cf6115bed1f6cd23"
+end
+
+requirement GuardedCostAttribution:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Guarded signing latency"
+  due 2026-12-09
+  x-release.requirement "SFC-006"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/guarded-signing-latency/spec.md#requirement-sfc-006-guarded-signing-cost-attribution"
+  intent "When evaluating a guarded signing optimization, the benchmark SHALL report per-stage costs and an end-to-end residual for each native architecture and curve."
+  note "A test build reuses a production identity, fails loader rejection or double counts stages. The receipt cannot qualify."
+  x-evidence.promotes_to_ct "false"
+  code_pin "../../../examples/oracles/ecdsa/bench/run_bench.mjs" sha256 "2bd847b1e98f95e7041410381b78988ac3648cfb1e7beaf19f8ff9fa01ab4d51" symbol "benchOp"
+  covers "dd975ce0-bea9-4c4b-8f07-c5e81bb87b3d" digest "sha256-ears-utf8-v1:119dc19ff48111e8b7fd5e3ee22f398c644ce36581e094af90b061e9d340689c"
+end
+
+requirement GuardedLatencyAdmission:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Guarded signing latency"
+  due 2026-12-09
+  x-release.requirement "SFC-007"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/guarded-signing-latency/spec.md#requirement-sfc-007-guarded-latency-budget"
+  intent "If a guarded signing candidate misses an approved latency budget, then the release gate SHALL withhold latency closure."
+  note "One cell exceeds its budget or has too few valid pairs. Closure remains owed."
+  x-evidence.promotes_to_ct "false"
+  code_pin "../../../examples/oracles/ecdsa/bench/run_bench.mjs" sha256 "2bd847b1e98f95e7041410381b78988ac3648cfb1e7beaf19f8ff9fa01ab4d51" symbol "benchOp"
+  covers "2acfec3e-94a2-44ce-9982-f8621e9bfb97" digest "sha256-ears-utf8-v1:4528d7dcd19cb7566b95b2b9a86035ecdddf088ab0a765b623d3c620365f256f"
+end
+
+requirement GuardedLatencyInvariants:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Guarded signing latency"
+  due 2026-12-09
+  x-release.requirement "SFC-036"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/guarded-signing-latency/spec.md#requirement-sfc-036-guarded-latency-qualification-invariants"
+  intent "When qualifying guarded signing latency, the release gate SHALL require the unchanged production protection suite on the measured artifact."
+  note "A faster test artifact bypasses any guard or omits one timing cell. Latency closure is refused."
+  x-evidence.promotes_to_ct "false"
+  code_pin "../../../libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c" sha256 "94344a96f984221b431e85f30ff7c60c3f4773bccfb8788e3251061219abb3af" symbol "sfj_sign_attempt_v1"
+  covers "fe5d117d-c53c-4070-ad99-7c4ecb7fdb63" digest "sha256-ears-utf8-v1:811ca8cd25fb18789d49eecc975cb63951d2fe759d15d91479bcbc7c91f38275"
+end
+
+requirement PrfDekDerivation:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Browser envelope and timing admission"
+  due 2026-12-09
+  x-release.requirement "SFC-008"
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  trace "specs/browser-envelope-admission/spec.md#requirement-sfc-008-in-wasm-dek-derivation"
+  intent "Where a browser profile supplies qualified raw WebAuthn PRF output, the signer SHALL derive the envelope DEK inside Wasm."
+  note "A wrong credential or a claim that the route removes key-equivalent JavaScript transit is rejected."
+  x-evidence.method "browser-test"
+  x-evidence.promotes_to_ct "false"
+  note "Raw PRF transits JavaScript. This row neither closes nor narrows WasmSign048."
+  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "c5ae5358836432fd2929bc8515b6ea0b581b8b63dc150d400b4259651514a641" symbol "executeSingleSigningAttempt"
+  covers "0e1f5d76-980b-4dd5-b296-ea24a34de23c" digest "sha256-ears-utf8-v1:d5894d39512eefff7d2991abfb1dac05bb0d6ac4a1f7c093639ef3c952c9e494"
+end
+
+requirement EnvelopeRouteReceipt:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Browser envelope and timing admission"
+  due 2026-12-09
+  x-release.requirement "SFC-009"
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  trace "specs/browser-envelope-admission/spec.md#requirement-sfc-009-envelope-route-disclosure"
+  intent "When admitting a browser cleanup receipt, the verifier SHALL require route-specific disclosure of PRF, derived DEK, and scalar transit."
+  note "A receipt hides raw PRF transit or attempts to narrow or close WasmSign048. The verifier rejects it."
+  x-evidence.method "browser-test"
+  x-evidence.promotes_to_ct "false"
+  note "Raw PRF transits JavaScript. This row neither closes nor narrows WasmSign048."
+  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "c5ae5358836432fd2929bc8515b6ea0b581b8b63dc150d400b4259651514a641" symbol "verifyCleanupReceipt"
+  covers "b13a87d9-81a0-4f1c-88ef-fe90e3f10c2f" digest "sha256-ears-utf8-v1:4a8ae452563cbfd401732e8960a2bb4709fcd041f88989cf385dcfe8c6154456"
+end
+
+requirement EnvelopeVersionFloor:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Browser envelope and timing admission"
+  due 2026-12-09
+  x-release.requirement "SFC-010"
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  trace "specs/browser-envelope-admission/spec.md#requirement-sfc-010-authenticated-envelope-version-floor"
+  intent "If an envelope version is below the authenticated WAL minimum, then the signer SHALL reject it before decryption."
+  note "A v1 replay after a committed upgrade produces zero decrypt calls."
+  x-evidence.method "browser-test"
+  x-evidence.promotes_to_ct "false"
+  code_pin "../../../bindings/wasm-signer/src/opfs_wal.mjs" sha256 "76eff2fee6c3815df2775590a29a5cf37ac1b6391f03681daad78514ced2738c" symbol "canonicalRecordPayload"
+  covers "520b0711-cb33-4452-8331-a3985f8d22d5" digest "sha256-ears-utf8-v1:d7d50646da94ddadd78da840f39140ba1f06c29c6877fa923db498b75e792d53"
+end
+
+requirement ChromiumBuildAdmission:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Browser envelope and timing admission"
+  due 2026-12-09
+  x-release.requirement "SFC-011"
+  x-evidence.lane "ct-receipt"
+  x-evidence.ceiling "L0"
+  trace "specs/browser-envelope-admission/spec.md#requirement-sfc-011-exact-chromium-build-and-scope-admission"
+  intent "When admitting a scoped browser timing receipt, the release gate SHALL match its runtime and execution scope to the approved Chromium manifest."
+  note "A changed executable with the same version, page-thread run or permanent boundary upgrade claim leaves the run unmeasured."
+  x-evidence.promotes_to_ct "false"
+  x-closure.target "WasmSign051ScopedBrowserTiming"
+  x-candidate.pin_owed "Candidate Chromium runtime manifest and actual image identity."
+  trust ChromiumRuntime, ReleaseLogSigner
+  code_pin "../../../bindings/wasm-signer/test/scoped_timing.mjs" sha256 "b1e24be5b1f92382cdbd65b426ec5121e38c760b5e9ebe87fd78d165f5747bda" symbol "validateScopedTimingReceipt"
+  covers "a958bcd6-57d8-4c9c-9550-e0b7d34b79ef" digest "sha256-ears-utf8-v1:70a924d8518addf6503475f01f436eccce005848517049415f084e346300fd50"
+end
+
+requirement LegacyMigrationConsent:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Browser envelope and timing admission"
+  due 2026-12-09
+  x-release.requirement "SFC-027"
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  trace "specs/browser-envelope-admission/spec.md#requirement-sfc-027-explicit-legacy-migration-consent"
+  intent "If a v1 envelope lacks explicit migration consent, then the signer SHALL reject it before decryption."
+  note "Missing consent, an old epoch or use of the default route produces zero legacy decrypt calls."
+  x-evidence.method "browser-test"
+  x-evidence.promotes_to_ct "false"
+  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "c5ae5358836432fd2929bc8515b6ea0b581b8b63dc150d400b4259651514a641" symbol "executeSingleSigningAttempt"
+  covers "893a3817-b727-4835-97b5-f757d50f27e1" digest "sha256-ears-utf8-v1:d7be433caaccf2f0356b24ad5db5e5e791f3f1c780a554952ed0e8b0a528ad13"
+end
+
+requirement WalEraseModel:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Browser envelope and timing admission"
+  due 2026-12-09
+  x-release.requirement "SFC-028"
+  x-evidence.lane "quint"
+  x-evidence.ceiling "L2"
+  trace "specs/browser-envelope-admission/spec.md#requirement-sfc-028-crash-atomic-wal-migration-model"
+  intent "While a migration commits across WAL A/B slots, the recovery model SHALL admit only the envelope authorized by the committed generation."
+  note "A mutant publishes before staging or revives v1 after commit. The checker detects the invariant violation."
+  x-model.obligation "SHALL CHECK. Pin Quint, checker, finite domain, bounds and mutant matrix."
+  x-baseline.pin "models/quint/wasm_signing_custody.qnt#WAL recovery sha256 e166a3b3f9f2ad4bd585b6549ddfa8c7b9544f747e49692daec5737fde2185e7"
+  covers "008349c6-478f-4796-9cbf-25429ca761ec" digest "sha256-ears-utf8-v1:6290a8ec9433349042f88f7d821e60231a318f3b80eac502b92302c2aafa2b82"
+end
+
+requirement EnvelopeBridgeWipe:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Browser envelope and timing admission"
+  due 2026-12-09
+  x-release.requirement "SFC-029"
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  trace "specs/browser-envelope-admission/spec.md#requirement-sfc-029-synchronous-dek-bridge-wiping"
+  intent "When WebCrypto returns a wrapped-envelope DEK, the unwrap function SHALL copy and zero-verify the JavaScript bridge before yielding."
+  note "An inserted await, a returned DEK buffer or an injected copy failure exercises the wipe-before-return gate."
+  x-evidence.method "browser-test"
+  x-evidence.promotes_to_ct "false"
+  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "a1fdfb01398c91125d54e4b7a15f7448aeabfb726dcc6e7a903c9243647d2c31" symbol "unwrapEnvelopeForWasm"
+  covers "fb5586b3-418f-4282-aa60-109fea0c1b26" digest "sha256-ears-utf8-v1:048c177f1bb781cad58391c400fc7cfc582e70d2348cfb962a3001510add9461"
+end
+
+requirement BrowserLeakCalibration:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Browser envelope and timing admission"
+  due 2026-12-09
+  x-release.requirement "SFC-030"
+  x-evidence.lane "ct-receipt"
+  x-evidence.ceiling "L0"
+  trace "specs/browser-envelope-admission/spec.md#requirement-sfc-030-calibrated-browser-leak-control"
+  intent "When admitting a browser timing run, the release gate SHALL require detection of a preregistered minimal-leak control under the measured configuration."
+  note "A gross control passes while the minimum control survives. The run remains unmeasured."
+  x-evidence.promotes_to_ct "false"
+  x-closure.target "WasmSign051ScopedBrowserTiming"
+  trust ChromiumRuntime, ReleaseLogSigner
+  code_pin "../../../bindings/wasm-signer/test/scoped_timing.mjs" sha256 "b1e24be5b1f92382cdbd65b426ec5121e38c760b5e9ebe87fd78d165f5747bda" symbol "validateScopedTimingReceipt"
+  covers "876e7b34-a5a0-4f3e-a1fd-590a1c9909b6" digest "sha256-ears-utf8-v1:fd70d069d18ba4692cc031ed8f992b7cb3db82c7e5ef5e2ce6a2aab7d2c5095d"
+end
+
+requirement WalEraseReplay:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Browser envelope and timing admission"
+  due 2026-12-09
+  x-release.requirement "SFC-037"
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  trace "specs/browser-envelope-admission/spec.md#requirement-sfc-037-browser-wal-legacy-retirement"
+  intent "When recovery observes a committed upgrade, the browser signer SHALL retire legacy envelope references from both authenticated WAL slots."
+  note "Crash after publish and before deletion, then replay the old envelope. The v1 opener remains unreachable."
+  x-evidence.method "browser-test"
+  x-evidence.promotes_to_ct "false"
+  code_pin "../../../bindings/wasm-signer/src/opfs_wal.mjs" sha256 "76eff2fee6c3815df2775590a29a5cf37ac1b6391f03681daad78514ced2738c" symbol "canonicalRecordPayload"
+  covers "2fe66611-f50f-4c8d-bb42-09d10932220e" digest "sha256-ears-utf8-v1:eca816ce945469ce19b3442282662d5c393645a56bd07464799141d62000302a"
+end
+
+requirement RawAssemblyBuildParity:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jasmin build reproducibility"
+  due 2026-12-09
+  x-release.requirement "SFC-012"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/jasmin-reproducibility/spec.md#requirement-sfc-012-pinned-raw-assembly-parity"
+  intent "When both hosts regenerate the locked Jasmin inventory, the reproducibility gate SHALL require byte-identical raw assembly for every target."
+  note "A host-specific exception, divergent environment or normalization-only match is rejected."
+  x-evidence.promotes_to_ct "false"
+  x-closure.target "JasminSf002"
+  x-baseline.pin "libs/crypto_jasmin/Makefile#repro sha256 cbefcab1dd9891374c1d701805df0091c0e4c9134c4d8e57b1fd18956796b072"
+  x-baseline.pin "libs/crypto_jasmin/gen/JASMIN-MANIFEST.json#artifact inventory sha256 e2d2b553d36a50fb28096d0cf5b48ea36336ec8dac712702b3661537c2e9d1ec"
+  covers "3fadace9-27dd-46c3-8fe2-db61c8e9e7b8" digest "sha256-ears-utf8-v1:422d00fc0f60eeb3beff7fbaff540c3919aeabb772dbb80fdf8e0c2dd602e31d"
+end
+
+requirement HuginnFullWireVerification:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jasmin build reproducibility"
+  due 2026-12-09
+  x-release.requirement "SFC-013"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/jasmin-reproducibility/spec.md#requirement-sfc-013-matched-huginn-full-wire-verification"
+  intent "When qualifying a Jasmin release candidate, the release SHALL require a matched full-wire P-256 verification check on huginn."
+  note "A preparsed result or a full-wire regression is rejected even when assembly bytes match."
+  x-evidence.promotes_to_ct "false"
+  x-closure.target "JasminSf002"
+  code_pin "../../../examples/oracles/ecdsa/bench/run_bench.mjs" sha256 "2bd847b1e98f95e7041410381b78988ac3648cfb1e7beaf19f8ff9fa01ab4d51" symbol "benchOp"
+  covers "a8448eca-e039-432b-b347-d26d045a3bab" digest "sha256-ears-utf8-v1:f6dc641ec19d944e91d4b572d6e7795642ca607090b43cc80124ee3cea7d6686"
+end
+
+requirement WorkerExitOwnershipModel:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Worker process ownership"
+  due 2026-12-09
+  x-release.requirement "SFC-014"
+  x-evidence.lane "quint"
+  x-evidence.ceiling "L2"
+  trace "specs/worker-process-ownership/spec.md#requirement-sfc-014-worker-exit-ownership-model"
+  intent "While the host uses a default-class child reaper, the worker lifecycle SHALL retain exclusive ownership of each admitted worker exit status."
+  note "The default wait-class and delayed pidfd mutants violate their respective invariants."
+  x-model.obligation "SHALL CHECK. Pin Quint, checker, finite domain, bounds and mutant matrix."
+  trust LinuxProcessModel
+  x-baseline.pin "models/quint/silverfire_multicore.qnt#worker lifecycle sha256 4cff2742277273f14d7736f410c47d006e5d86377c16db37ad7d9a13f0b2fc34"
+  covers "a6a7d9fb-234c-4390-9457-e8b13cb0f273" digest "sha256-ears-utf8-v1:d409aabed731b5a76883b07cbde134e643ba96381e059a980eb8d203f1ef6132"
+end
+
+requirement AtomicWorkerCreation:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Worker process ownership"
+  due 2026-12-09
+  x-release.requirement "SFC-015"
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  trace "specs/worker-process-ownership/spec.md#requirement-sfc-015-atomic-worker-creation"
+  intent "When creating an admitted Linux worker, the pool SHALL acquire its pidfd in the same process-creation operation."
+  note "Delayed acquisition under PID churn fails qualification. No two-step route is admitted."
+  x-evidence.promotes_to_ct "false"
+  x-closure.target "Mt001PosixSpawnProcessIsolationImpl / MT-001"
+  trust LinuxProcessModel
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "365c52bfa563870bbdf1bcae5a17a6697b9b66587e46c14daf78c35d53c96800" symbol "sfmt_spawn_worker_fd"
+  covers "a7955dc3-e1e9-4ca5-a3b3-e6d652e39330" digest "sha256-ears-utf8-v1:6fd429d851f4fa1bf11472b7904f4c8e20c0528df07cac10313d7589c7fbd875"
+end
+
+requirement UnavailableWorkerRoute:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Worker process ownership"
+  due 2026-12-09
+  x-release.requirement "SFC-016"
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  trace "specs/worker-process-ownership/spec.md#requirement-sfc-016-unavailable-worker-route-isolation"
+  intent "If atomic worker ownership is unavailable, then the pool SHALL report the isolated worker route as unavailable."
+  note "Seccomp returns ENOSYS. The launcher reports the isolated route unavailable and never falls back to numeric PID signaling."
+  x-evidence.promotes_to_ct "false"
+  x-closure.target "Mt001PosixSpawnProcessIsolationImpl / MT-001"
+  trust LinuxProcessModel
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "365c52bfa563870bbdf1bcae5a17a6697b9b66587e46c14daf78c35d53c96800" symbol "sfmt_spawn_worker_fd"
+  covers "147733f2-1568-4656-97a6-ebe7332b416b" digest "sha256-ears-utf8-v1:e29b9c9b1703d354a4d37c6256752a33937a59add6463312401f2b603392bee7"
+end
+
+requirement WorkerSignalOwnership:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Worker process ownership"
+  due 2026-12-09
+  x-release.requirement "SFC-031"
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  trace "specs/worker-process-ownership/spec.md#requirement-sfc-031-worker-pidfd-signaling"
+  intent "When signaling an admitted worker, the pool SHALL use pidfd_send_signal on the owned pidfd."
+  note "A numeric kill or killpg path fails qualification. PID churn never causes an unrelated process to receive a signal."
+  x-evidence.promotes_to_ct "false"
+  x-closure.target "Mt001PosixSpawnProcessIsolationImpl / MT-001"
+  trust LinuxProcessModel
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "365c52bfa563870bbdf1bcae5a17a6697b9b66587e46c14daf78c35d53c96800" symbol "sfmt_spawn_worker_fd"
+  covers "2651b8ae-3084-4117-8622-271fbd67a922" digest "sha256-ears-utf8-v1:31c6f98111ed05893f043fd381876701325f3b3afad7641c387fe8ca02f7e14f"
+end
+
+requirement WorkerCloneWaitClass:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Worker process ownership"
+  due 2026-12-09
+  x-release.requirement "SFC-038"
+  x-evidence.lane "runtime-gate"
+  x-evidence.ceiling "L0"
+  trace "specs/worker-process-ownership/spec.md#requirement-sfc-038-worker-exit-class-and-reap-ownership"
+  intent "While owning an admitted Linux worker, the pool SHALL retain its non-SIGCHLD exit class through confirmed pidfd reaping."
+  note "A SIGCHLD-class launch or conflicting __WALL reaper defeats ownership and the route is refused or fenced."
+  x-evidence.promotes_to_ct "false"
+  x-closure.target "Mt001PosixSpawnProcessIsolationImpl / MT-001"
+  trust LinuxProcessModel
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "365c52bfa563870bbdf1bcae5a17a6697b9b66587e46c14daf78c35d53c96800" symbol "sfmt_spawn_worker_fd"
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "365c52bfa563870bbdf1bcae5a17a6697b9b66587e46c14daf78c35d53c96800" symbol "sfmt_reap_pidfd_pass"
+  covers "d33a2381-5e42-4d57-a486-2bf7d2478265" digest "sha256-ears-utf8-v1:5be402b4e3b69980fa6c7af6394f88d222642d165c983ba2d320efe284857cd4"
+end
+
+requirement SafeGcdBlockRefinement:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SafeGCD30 mathematics and runtime guard"
+  due 2026-12-09
+  x-release.requirement "SFC-017"
+  x-evidence.lane "lean4"
+  x-evidence.ceiling "L3"
+  trace "specs/safegcd30-mathematics/spec.md#requirement-sfc-017-half-delta-block-refinement"
+  intent "When SafeGCD30 applies a 30-step matrix T from the half-delta recurrence initialized at zeta = -1, the resulting pair SHALL satisfy T·(f,g) = 2^30·(f′,g′)."
+  note "A wrong shift, sign or update order falsifies a checked instance."
+  trust LeanKernel
+  x-evidence.promotes_to_impl "false"
+  x-closure.target "V032-H-003 / mathematical model only"
+  THE `SafeGcdBlockRefinement` SHALL PROVE "The kernel checks the recurrence, exact division and coefficient invariants for each reachable block."
+  x-baseline.pin "libs/crypto_field/safegcd30.mbt#sg30_invert_ct_core sha256 36e878b2f2a80d9bc33485d210ec167357e561710627818725b029a1f32b06dc"
+  covers "cc3ab092-71ed-4dca-8335-f4910a5e6256" digest "sha256-ears-utf8-v1:3beebe9dc6391a298337ca2c4e63f0791aefd356550dc71c570e57278bdcd8c9"
+end
+
+requirement SafeGcdConvergence600:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SafeGCD30 mathematics and runtime guard"
+  due 2026-12-09
+  x-release.requirement "SFC-018"
+  x-evidence.lane "lean4"
+  x-evidence.ceiling "L3"
+  trace "specs/safegcd30-mathematics/spec.md#requirement-sfc-018-fixed-schedule-convergence"
+  intent "When SafeGCD30 receives a canonical input a for a pinned modulus m, the 600-step schedule SHALL reach g = 0 and |f| = gcd(m,a)."
+  note "A zero-block model fails on a = 1. If the full 600-step theorem is missing, P3 remains owed even with the runtime guard."
+  trust LeanKernel
+  x-evidence.promotes_to_impl "false"
+  x-closure.target "V032-H-003 / mathematical model only"
+  THE `SafeGcdConvergence600` SHALL PROVE "For nonzero a, |f| = 1. For zero, |f| = m. The proof covers all four moduli and the exact schedule."
+  x-safegcd.fallback "P3 OWED. SFC-022 is a separate runtime guard. No L2 substitute for this L3 theorem."
+  x-baseline.pin "libs/crypto_field/safegcd30.mbt#sg30_invert_ct_core sha256 36e878b2f2a80d9bc33485d210ec167357e561710627818725b029a1f32b06dc"
+  covers "734dc23c-51d5-4f3e-89b6-5dcc7fcc6ca5" digest "sha256-ears-utf8-v1:e6a67c0ff34c1d8d857158cce06edd17da56deccc974d3ca71f7c1184072b017"
+end
+
+requirement SafeGcdLimbBounds:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SafeGCD30 mathematics and runtime guard"
+  due 2026-12-09
+  x-release.requirement "SFC-019"
+  x-evidence.lane "lean4"
+  x-evidence.ceiling "L3"
+  trace "specs/safegcd30-mathematics/spec.md#requirement-sfc-019-signed-limb-and-accumulator-bounds"
+  intent "While SafeGCD30 executes a reachable block, its limb schedule SHALL preserve nine-limb storage with 30-bit lower limbs, signed Int32 and Int64 bounds, and matrix row norm at most 2^30."
+  note "A removed carry or invalid matrix bound causes a checked range failure."
+  trust LeanKernel
+  x-evidence.promotes_to_impl "false"
+  x-closure.target "V032-H-003 / mathematical model only"
+  THE `SafeGcdLimbBounds` SHALL PROVE "Lean proves the signed top-limb and intermediate ranges in the actual operation order with the intended unsigned wrap semantics."
+  x-baseline.pin "libs/crypto_field/safegcd30.mbt#sg30_invert_ct_core sha256 36e878b2f2a80d9bc33485d210ec167357e561710627818725b029a1f32b06dc"
+  covers "ec9057dc-02fa-4095-8f17-37107c8bca84" digest "sha256-ears-utf8-v1:377a17950b33f22cd54815ceefd660385e22b84df098ca28eeddd5ef3dc5b77b"
+end
+
+requirement SafeGcdInverse:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SafeGCD30 mathematics and runtime guard"
+  due 2026-12-09
+  x-release.requirement "SFC-020"
+  x-evidence.lane "lean4"
+  x-evidence.ceiling "L3"
+  trace "specs/safegcd30-mathematics/spec.md#requirement-sfc-020-canonical-modular-inverse"
+  intent "When a canonical nonzero input reaches SafeGCD30 normalization, the mathematical result SHALL equal its canonical inverse for the selected pinned modulus."
+  note "Dropping nonzero admits a = 0. A checked negative-terminal-f fixture detects an omitted sign correction."
+  trust LeanKernel
+  x-evidence.promotes_to_impl "false"
+  x-closure.target "V032-H-003 / mathematical model only"
+  THE `SafeGcdInverse` SHALL PROVE "After convergence, the sign-corrected canonical inverse satisfies a·x ≡ 1 modulo each pinned modulus."
+  x-baseline.pin "libs/crypto_field/safegcd30.mbt#sg30_invert_ct_core sha256 36e878b2f2a80d9bc33485d210ec167357e561710627818725b029a1f32b06dc"
+  covers "e0c3268b-ed9d-4c6a-935f-b4d574e46427" digest "sha256-ears-utf8-v1:00d9ba39f16abf7f9256eee1882fec9e023ecd03fc9638dcc3a8eb3655e12efc"
+end
+
+requirement SafeGcdRuntimeGuard:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "SafeGCD30 mathematics and runtime guard"
+  due 2026-12-09
+  x-release.requirement "SFC-022"
+  x-evidence.lane "binsec"
+  x-evidence.ceiling "L2"
+  trace "specs/safegcd30-mathematics/spec.md#requirement-sfc-022-fixed-schedule-runtime-convergence-guard"
+  intent "When SafeGCD30 finishes its fixed schedule for a nonzero input, the inverter SHALL enforce g = 0 and |f| = 1 before releasing its result."
+  note "A fault leaves g nonzero or f outside ±1. No dependent signature or inverse is released."
+  code_pin "../../../libs/crypto_field/safegcd30.mbt" sha256 "36e878b2f2a80d9bc33485d210ec167357e561710627818725b029a1f32b06dc" symbol "sg30_invert_ct_core"
+  covers "3e104f7b-963f-4be5-aecd-cff3e838a78f" digest "sha256-ears-utf8-v1:6755be5bdf4aaa0d2b9d968f9eb06664975e30ecb54408a22370bb9f5bb1e509"
+end
+
+requirement SafeGcdZero:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "SafeGCD30 mathematics and runtime guard"
+  due 2026-12-09
+  x-release.requirement "SFC-032"
+  x-evidence.lane "lean4"
+  x-evidence.ceiling "L3"
+  trace "specs/safegcd30-mathematics/spec.md#requirement-sfc-032-explicit-zero-inverse-convention"
+  intent "When SafeGCD30 receives canonical zero, its mathematical output SHALL equal zero for each pinned modulus."
+  note "A mutant returns one for zero and violates the theorem."
+  trust LeanKernel
+  x-evidence.promotes_to_impl "false"
+  x-closure.target "V032-H-003 / mathematical model only"
+  THE `SafeGcdZero` SHALL PROVE "A separate kernel theorem covers zero for all four domains. The mathematical convention remains distinct from a modular inverse."
+  x-baseline.pin "libs/crypto_field/safegcd30.mbt#sg30_invert_ct_core sha256 36e878b2f2a80d9bc33485d210ec167357e561710627818725b029a1f32b06dc"
+  covers "5465a9ac-f42b-4d84-896b-4dfc667c2bdb" digest "sha256-ears-utf8-v1:3b8271b0406fd6abea66c0e2995b13e97748af26a1f6b1db622d368c4f70d4af"
+end
+
+requirement PermanentRowsPreserved:
+  status blocked "Candidate implementation or qualification evidence is owed."
+  scope implementation
+  priority MUST
+  role gap
+  owner "Permanent evidence boundary preservation"
+  due 2026-12-09
+  x-release.requirement "SFC-021"
+  x-evidence.lane "native-test"
+  x-evidence.ceiling "L0"
+  trace "specs/permanent-boundary-preservation/spec.md#requirement-sfc-021-permanent-owner-ledger-guard"
+  intent "If a release module or receipt claims to close or upgrade a permanent evidence boundary, then the admission gate SHALL reject that artifact."
+  note "A closure names WasmSign048, a receipt claims an L0 timing upgrade, or a source row sets upgradable=true. The gate rejects the change."
+  x-evidence.promotes_to_ct "false"
+  covers "4fc8bfae-d8d3-45eb-ac1f-85ca4436f413" digest "sha256-ears-utf8-v1:a2dff0fdffe8748d08a92f9ccc6b1faffde2ad6a31b9326d476a3f4ed39b1646"
+end
+
+-- ============================================================================
+-- Kernel-Checked Lean 4.35.0 Foundation Model-Scope Obligations
+-- (`spec/SilverfireClosureV040Proofs.lean`, Wave 0 WD-MARS-003 non-vacuity)
+-- (Model scope ONLY — never promotes blocked/open implementation rows above L2)
+-- ============================================================================
+
+requirement SfcModelPermanentRowPreserved:
+  status stubbed
+  trust LeanKernel
+  scope model
+  priority MUST
+  owner "Silverfire release"
+  x-evidence.lane "lean4"
+  x-evidence.ceiling "L3"
+  x-evidence.promotes_to_impl "false"
+  x-evidence.control "mars_sfc_permanent_row_rejected_witness witnesses a permanent row targeted for closure; mars_sfc_permanent_row_drop_is_permanent and mars_sfc_permanent_row_drop_targets_row refute weakened hypotheses."
+  trace "../../../spec/SilverfireClosureV040Proofs.lean#mars_sfc_permanent_row_rejected"
+  subject isPermanent : `Bool`
+  subject targetsRow : `Bool`
+  WHERE is_permanent : `isPermanent = true`
+  WHERE targets_row : `targetsRow = true`
+  THE `SilverfireClosureV040Proofs.closureAdmitted` SHALL PROVE `¬ SilverfireClosureV040Proofs.closureAdmitted isPermanent targetsRow`
+  proof lean `SilverfireClosureV040Proofs.mars_sfc_permanent_row_rejected`
+  witness `SilverfireClosureV040Proofs.mars_sfc_permanent_row_rejected_witness`
+  drop is_permanent `SilverfireClosureV040Proofs.mars_sfc_permanent_row_drop_is_permanent`
+  drop targets_row `SilverfireClosureV040Proofs.mars_sfc_permanent_row_drop_targets_row`
+  fidelity exact
+  note "Model-scope SFC-021 permanent boundary preservation invariant; does not promote implementation gates."
+end
+
+requirement SfcModelLimb30SumBound:
+  status stubbed
+  trust LeanKernel
+  scope model
+  priority MUST
+  owner "Silverfire release"
+  x-evidence.lane "lean4"
+  x-evidence.ceiling "L3"
+  x-evidence.promotes_to_impl "false"
+  x-evidence.control "mars_sfc_limb30_sum_in_acc_witness witnesses canonical signed 30-bit limbs; mars_sfc_limb30_sum_drop_x_range and mars_sfc_limb30_sum_drop_y_range exhibit signed accumulator overflow when either premise is dropped."
+  trace "../../../spec/SilverfireClosureV040Proofs.lean#mars_sfc_limb30_sum_in_acc"
+  subject x : `Int`
+  subject y : `Int`
+  WHERE x_in_range : `SilverfireClosureV040Proofs.limb30InRange x`
+  WHERE y_in_range : `SilverfireClosureV040Proofs.limb30InRange y`
+  THE `SilverfireClosureV040Proofs.accSumInRange` SHALL PROVE `SilverfireClosureV040Proofs.accSumInRange (x + y)`
+  proof lean `SilverfireClosureV040Proofs.mars_sfc_limb30_sum_in_acc`
+  witness `SilverfireClosureV040Proofs.mars_sfc_limb30_sum_in_acc_witness`
+  drop x_in_range `SilverfireClosureV040Proofs.mars_sfc_limb30_sum_drop_x_range`
+  drop y_in_range `SilverfireClosureV040Proofs.mars_sfc_limb30_sum_drop_y_range`
+  fidelity exact
+  note "Model-scope SFC-019 signed 30-bit limb addition bound; does not discharge full SafeGCD30 schedule limb bounds."
+end
+
+requirement SfcModelZeroNoModInv:
+  status stubbed
+  trust LeanKernel
+  scope model
+  priority MUST
+  owner "Silverfire release"
+  x-evidence.lane "lean4"
+  x-evidence.ceiling "L3"
+  x-evidence.promotes_to_impl "false"
+  x-evidence.control "mars_sfc_zero_no_mod_inv_witness witnesses a=0 on secp256k1Prime; mars_sfc_zero_no_mod_inv_drop_zero exhibits a=1, x=1 invertibility when a_is_zero is dropped."
+  trace "../../../spec/SilverfireClosureV040Proofs.lean#mars_sfc_zero_no_mod_inv"
+  subject a : `Nat`
+  subject m : `Nat`
+  WHERE a_is_zero : `a = 0`
+  THE `SilverfireClosureV040Proofs.hasModInverse` SHALL PROVE `¬ SilverfireClosureV040Proofs.hasModInverse a m`
+  proof lean `SilverfireClosureV040Proofs.mars_sfc_zero_no_mod_inv`
+  witness `SilverfireClosureV040Proofs.mars_sfc_zero_no_mod_inv_witness`
+  drop a_is_zero `SilverfireClosureV040Proofs.mars_sfc_zero_no_mod_inv_drop_zero`
+  fidelity exact
+  note "Model-scope SFC-032 zero non-invertibility on secp256k1 field prime; does not discharge full SafeGCD30 inverse or convergence."
+end
