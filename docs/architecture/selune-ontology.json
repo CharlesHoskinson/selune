@@ -1,7 +1,7 @@
 {
-  "ontology_version": 9,
-  "source_id": "selune://v0.3.2/platform-ontology",
-  "source_rev": "v032-ontology-v9-29dfe2d3e11f",
+  "ontology_version": 10,
+  "source_id": "selune://v0.4.0/platform-ontology",
+  "source_rev": "v040-ontology-v10-34261109124b",
   "classes": [
     {
       "class_id": "ReleaseProgram",
@@ -204,7 +204,7 @@
     {
       "id": "prog:selune-v031",
       "class_id": "ReleaseProgram",
-      "label": "Selûne v0.3.2 Hardening Release: Verified Cryptographic Platform, Unified 4-Stage CT Gate, Handle-Only BIP-340 Schnorr Vault, Single-Outer ARM64 DIT, Wycheproof Fast-Reject, Authenticated WAL Compaction, Browser Envelope v2, Permanent Warden Automation & Cardano v0.4.0 EARS",
+      "label": "Sel\u00fbne v0.3.2 Hardening Release: Verified Cryptographic Platform, Unified 4-Stage CT Gate, Handle-Only BIP-340 Schnorr Vault, Single-Outer ARM64 DIT, Wycheproof Fast-Reject, Authenticated WAL Compaction, Browser Envelope v2, Permanent Warden Automation & Cardano v0.4.0 EARS",
       "props": {
         "version": "0.3.2",
         "codename": "Silverfire Crucible",
@@ -2520,6 +2520,62 @@
       "props": {
         "file_path": "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json"
       }
+    },
+    {
+      "id": "rel:v0.4.0-silverfire-closure",
+      "class_id": "ReleaseProgram",
+      "label": "Selune v0.4.0 Silverfire Closure (3426110)",
+      "file_path": "openspec/changes/selune-v040-silverfire-closure/obligations.mars",
+      "summary": "Frozen code 3426110 / strict evidence 4f45ccc: ARM64 3456B locked workspace stack trampoline + below-workspace PROT_NONE guard pages, Linux clone3(CLONE_PIDFD|CLONE_AUTOREAP) + FIXTURE_F5 unidentified quarantine retention, OPFS WAL immutable-ref reservation, SafeGCD30 inv_ct_checked + Lean 4.35.0 algebraic fixed-point, live 100-pair huginn SFC-013 full-wire P-256 comparator, dual-host BINSEC/Rel 0.11.3 audit (JasminSf018 honestly OWED at L0), and Warden strict gate 0C/0H/0M/0I PASS."
+    },
+    {
+      "id": "mars:selune-v040-silverfire-closure",
+      "class_id": "MarsLedger",
+      "label": "Selune v0.4.0 Silverfire Closure MARS 1.0 Ledger (38/38 SFC)",
+      "file_path": "openspec/changes/selune-v040-silverfire-closure/obligations.mars",
+      "summary": "0 diagnostics, 27/27 mars audit CHECKED, honest OWED preservation for SFC-018, JasminSf018, JasminSf002, and SFC-007."
+    },
+    {
+      "id": "proof:safegcd30-lean",
+      "class_id": "FormalProofSuite",
+      "label": "SafeGCD30 Algebraic Fixed-Point Lean 4.35.0 Proofs",
+      "file_path": "spec/SafeGcd30Proofs.lean",
+      "summary": "20-block 600-step SafeGCD30 algebraic refinement, zero convention, and limb-bound proofs (0 sorry, standard axioms only; P3 convergence honestly OWED behind L2 SFC-022 runtime guard)."
+    },
+    {
+      "id": "rcpt:v040-sfc013-huginn-p256",
+      "class_id": "AssuranceReceipt",
+      "label": "SFC-013 Live 100-Pair Huginn Full-Wire P-256 Receipt",
+      "file_path": "receipts/sfc013-huginn-full-wire-p256-v040.json",
+      "summary": "Independent v0.3.2 vs 3426110 comparator: median=29.0830us (ratio=0.9997, BCa UCB=1.0009<=1.02), p95=29.3607us (ratio=0.9946, BCa UCB=1.0016<=1.02), standalone Git tree/commit replay verified."
+    },
+    {
+      "id": "rcpt:v040-rel-audit",
+      "class_id": "AssuranceReceipt",
+      "label": "Dual-Host BINSEC/Rel 0.11.3 + Bitwuzla 0.11.0 Audit Receipt",
+      "file_path": "receipts/sfc-rel-audit-v040.json",
+      "summary": "8/8 linked Jasmin kernels secure, 4/4 SFC-023 portable helpers proved, 2/2 ARM64 HWCAP_DIT=0 proved, CFP-020 release guard PASS; JasminSf018 honestly OWED at L0 (admitted=false)."
+    },
+    {
+      "id": "rcpt:v040-sfc015-huginn-clone3",
+      "class_id": "AssuranceReceipt",
+      "label": "Huginn Live Linux 7.2.15 clone3(CLONE_AUTOREAP) Receipt",
+      "file_path": "receipts/sfc015-huginn-clone3-v040.json",
+      "summary": "12/12 isolation fixtures incl. FIXTURE_F5 across GCC/Clang/ASan+UBSan, silverfire_mt 31/31 native, CBMC 1335/1335 PASS, 0 forbidden symbols."
+    },
+    {
+      "id": "rcpt:v040-latency-attr-arm64",
+      "class_id": "AssuranceReceipt",
+      "label": "ARM64 SFC Guarded Signing Latency Attribution Receipt",
+      "file_path": "receipts/sfc-latency-attribution-v040.json",
+      "summary": "100-pair CFP-020 exclusive stage attribution on muninn ARM64; SFC-007 honestly OWED."
+    },
+    {
+      "id": "rcpt:v040-latency-attr-x86",
+      "class_id": "AssuranceReceipt",
+      "label": "x86-64 SFC Guarded Signing Latency Attribution Receipt",
+      "file_path": "receipts/sfc-latency-attribution-huginn-v040.json",
+      "summary": "100-pair CFP-020 exclusive stage attribution on huginn x86-64; SFC-007 honestly OWED."
     }
   ],
   "edges": [
@@ -6187,6 +6243,121 @@
       "src": "plane:formal-assurance",
       "dst": "doc:rc-metrics-lock-v032",
       "rel": "documented_in"
+    },
+    {
+      "src": "rcpt:v040-sfc013-huginn-p256",
+      "dst": "host:huginn-x86_64",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "rcpt:v040-sfc015-huginn-clone3",
+      "dst": "host:huginn-x86_64",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "rcpt:v040-rel-audit",
+      "dst": "host:muninn-armv9",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "rcpt:v040-rel-audit",
+      "dst": "host:huginn-x86_64",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "rcpt:v040-latency-attr-arm64",
+      "dst": "host:muninn-armv9",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "rcpt:v040-latency-attr-x86",
+      "dst": "host:huginn-x86_64",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "rel:v0.4.0-silverfire-closure",
+      "dst": "plane:agentic-core",
+      "rel": "has_plane"
+    },
+    {
+      "src": "rel:v0.4.0-silverfire-closure",
+      "dst": "plane:dreamscape-authority",
+      "rel": "has_plane"
+    },
+    {
+      "src": "rel:v0.4.0-silverfire-closure",
+      "dst": "plane:silverfire-crypto",
+      "rel": "has_plane"
+    },
+    {
+      "src": "rel:v0.4.0-silverfire-closure",
+      "dst": "plane:silverfire-jasmin",
+      "rel": "has_plane"
+    },
+    {
+      "src": "rel:v0.4.0-silverfire-closure",
+      "dst": "plane:guarded-vault-custody",
+      "rel": "has_plane"
+    },
+    {
+      "src": "rel:v0.4.0-silverfire-closure",
+      "dst": "plane:silverfire-multicore",
+      "rel": "has_plane"
+    },
+    {
+      "src": "rel:v0.4.0-silverfire-closure",
+      "dst": "plane:browser-wasm-signer",
+      "rel": "has_plane"
+    },
+    {
+      "src": "rel:v0.4.0-silverfire-closure",
+      "dst": "plane:cardano-conway",
+      "rel": "has_plane"
+    },
+    {
+      "src": "rel:v0.4.0-silverfire-closure",
+      "dst": "plane:formal-assurance",
+      "rel": "has_plane"
+    },
+    {
+      "src": "rel:v0.4.0-silverfire-closure",
+      "dst": "plane:governance-showcases",
+      "rel": "has_plane"
+    },
+    {
+      "src": "sub:jasmin-arm64-hybrid",
+      "dst": "mars:selune-v040-silverfire-closure",
+      "rel": "governed_by_ledger"
+    },
+    {
+      "src": "sub:jasmin-arm64-hybrid",
+      "dst": "proof:safegcd30-lean",
+      "rel": "verified_by_proof"
+    },
+    {
+      "src": "sub:jasmin-manifest-repro",
+      "dst": "rcpt:v040-sfc013-huginn-p256",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "sub:jasmin-arm64-hybrid",
+      "dst": "rcpt:v040-rel-audit",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "sub:silverfire-multicore-native",
+      "dst": "rcpt:v040-sfc015-huginn-clone3",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "sub:jasmin-arm64-hybrid",
+      "dst": "rcpt:v040-latency-attr-arm64",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "sub:jasmin-arm64-hybrid",
+      "dst": "rcpt:v040-latency-attr-x86",
+      "rel": "evidenced_by_receipt"
     }
   ]
 }

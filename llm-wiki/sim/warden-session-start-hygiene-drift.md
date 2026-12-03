@@ -13,6 +13,7 @@ Encoded SIM-1 to SIM-4 and permanent WD-CAG-001 to WD-CAG-003 guards in libs/war
 - why: Running read-only 5-minute Warden ticks from session start catches hygiene, checklist, proof-mirror, and host-safety drift immediately rather than failing at release freeze
 - predict: warden_cag_guard_failures == 0
 - observed: 2026-12-01T07:42 | met | warden_cag_guard_failures=0 | Persistent Warden ticks active in docs/warden/WARDEN-LOG.md; permanent WD-CAG-001 to WD-CAG-003 guard passes (36/36 gates, 0 WD-CAG failures); SIM-1 to SIM-4 hygiene checks operational | written_at=2026-12-01T07:42 | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-12-01-warden-cag-milestones.txt
+- recheck: 2026-12-03T12:56:00Z | met | warden_cag_guard_failures=0 | window 2026-12-02T12:44:00Z..2026-12-03T12:56:00Z | streak=2 | written_at=2026-12-03T12:56:00Z | src llm-wiki/sim/observations/2026-12-03-v040-release.txt
 - window: 24h
 - evidence: path:skills/warden/SKILL.md@151f6d1924487f2d2b27550c59d68ff4f64888e74886c37e2ab7a73f521a0151
 - evidence: commit:912a0b3f59e7ed62a696607441fab615388633ad:skills/warden/SKILL.md

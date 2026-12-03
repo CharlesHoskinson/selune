@@ -174,5 +174,10 @@
     "reason": "Measured by ./bin/selune ct-gate (4/4 stages on ARM64 and x86-64, 17/17 negative controls) and dual-host objdump_audit plus dudect CT receipts pinned at sha256:7916034f",
     "unit": "count",
     "description": "Count of compiler-introduced indirect jump tables (jmp *%reg) or secret-indexed branch leaks in constant-time field kernels across GCC x86-64 and ARM64 codegen"
+  },
+  "v040_closure_gate_failures": {
+    "description": "Count of failing release-closure gates across Selune v0.4.0 Silverfire Closure",
+    "collector": null,
+    "reason": "Measured across dual-host release-cut gates (Warden strict 0C/0H/0M/0I, 11/11 MARS 0 diagnostics, 4/4 dual-host CT Admitted, live 100-pair huginn SFC-013, 12/12 dual-host clone3 fixtures incl. FIXTURE_F5, CBMC 1335/1335, and Quint 3/3 safe + 11/11 refuted <=5) at milestone audits"
   }
 }

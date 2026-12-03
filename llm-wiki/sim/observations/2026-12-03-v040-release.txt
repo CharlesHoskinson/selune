@@ -1,0 +1,12 @@
+timestamp=2026-12-03T12:55:00Z
+commit=34261109124b2b3c344d9e87aed6b2b3841a57bf
+evidence_commit=4f45ccccabc0f327883d033a85fe0d3e8c21bc9d
+formal_bridge_gap_closed=1
+pre_audit_cag_p0_defects_escaped=0
+proof_mirror_drift_count=0
+r2_hardening_gate_failures=0
+step6_arbitration_gate_failures=0
+rendered_svg_visual_defects=0
+warden_cag_guard_failures=0
+v040_closure_gate_failures=0
+notes=Selune v0.4.0 Silverfire Closure verified on frozen 3426110 / strict evidence 4f45ccc: Warden strict release-cut gate PASS (0C/0H/0M/0I, cag_ids=36/36, cag_receipts=31/31, mars_pins=637/637, mirrors=4/4), 11/11 MARS 0 diagnostics, mars audit 27/27 CHECKED, 4/4 dual-host Admitted CT receipts (0 leaks), live 100-pair huginn SFC-013 PASS (median=29.0830us, ratio=0.9997, BCa UCB 1.0009/1.0016 <= 1.02), huginn+muninn 12/12 clone3 fixtures incl FIXTURE_F5 across GCC/Clang/ASan+UBSan, CBMC 1335/1335 PASS, Quint 3/3 safe + 19/19 witnesses + 11/11 refuted <=5, formal-bridge 14/14 + 6/6 replayed, silverfire_cat 39/39 PASS.

@@ -6352,3 +6352,862 @@ Append-only meta-process audit log for the Selune v0.3.0 / Silverfire workflow c
 2. **[IMPROVEMENT] SIM-CANDIDATE-02 (Worktree Crypto Gate Before Merge):** Gate-blocking crypto hygiene regressions (`WD-CAG-006` at Tick 253, `WD-API-001` at Tick 282, `WD-DRIFT-001` at Tick 324) surfaced only after landing on the main tree. Require every crypto-touching worker cell to pass `./bin/selune warden gate --scope crypto` inside its worktree prior to merge handoff.
 3. **[IMPROVEMENT] SIM-CANDIDATE-03 (Non-Vacuous MARS Ledger Template):** New OpenSpec `obligations.mars` files initially landed with `drop=0` (`WD-MARS-003`, Tick 232). Require template/scaffold generators to seed explicit `witness` and `drop` negative-control checks before committing new ledgers.
 4. **[IMPROVEMENT] SIM-CANDIDATE-04 (Preflight `/tmp` Hygiene):** Pre-existing `/tmp` usage (`1150 MiB > 1024 MiB`) persisted across all 108 ticks (`WD-HOST-TMP`), keeping `warden gate` at `1M` instead of `0M`. Add an explicit owner/preflight `/tmp` check (removing stale directories by literal path) before session kickoff so strict gates evaluate cleanly.
+
+## 2026-12-03T06:04:23Z — Tick 339 (Session-Start Baseline — Selûne v0.4.0 Silverfire Closure 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531` (Wave 0 baseline), dirty=`0`, worktrees=`11` (`master` + `v040-c01..v040-c10`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%` (df `39%`), `/tmp`=`1159 MiB`, `/dev/shm`=`296 MiB`
+- **Scope:** `all` + read-only 10-worktree swarm audit (`/home/hoskinson/.selune-wt/v040-c01..v040-c10`)
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`634/634`, mirror SHA-256 parity=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 10/10 clean at `a989531`; `.py` files=`0`, attribution leaks=`0`, single-writer collisions=`0`, `SFC-021` permanent-row edits=`0`
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+### Findings
+
+1. **[HIGH] WD-BENCH-001 (x4, baseline post-v0.3.2 drift):** Candidate benchmark receipts stale after Wave 0 commit `a989531`
+   - **Evidence:** `receipts/v032-rc-bench-huginn.json` and `receipts/v032-rc-bench-muninn.json` (`lock entry` + `provenance.tree_sha`): `29dfe2d3e11f -> a9895314d424` changed 15 non-evidence path(s) (first: `libs/formal_bridge/fixtures/release-manifest.json`).
+   - **Fix:** Refresh candidate RC benchmark receipts and lock manifest for v0.4.0 release cut on frozen code commit.
+2. **[HIGH] WD-QUINT-001 (x70, baseline post-v0.3.2 drift):** Quint controls receipt stale against post-v0.3.2 HEAD `a989531`
+   - **Evidence:** `receipts/quint-controls-v032.json`: `base_sha=14a79220d36a != expected=63d723664c4a`, `head=29dfe2d3e11f -> a9895314d424`, plus 68 omitted paths in frozen range.
+   - **Fix:** Regenerate Quint controls receipt via `./spec/run_quint_controls.sh --base 63d723664c4a --head <frozen_head>` before v0.4.0 freeze.
+3. **[MEDIUM] WD-KG-001:** Knowledge graph stale against latest structural commit
+   - **Evidence:** `graphify-out/GRAPH_REPORT.md` built at `29dfe2d3e11f != a9895314d424`.
+   - **Fix:** Run `graphify update .` and refresh `docs/architecture/selune-ontology.json` before release cut.
+4. **[MEDIUM] WD-HOST-TMP:** Host `/tmp` exceeds 1 GiB RAM/GPU-memory cap
+   - **Evidence:** `/tmp used=1159 MiB (limit=1024 MiB)` — pre-existing host condition.
+   - **Fix:** Remove stale temporary directories in `/tmp` using literal paths.
+
+## 2026-12-03T06:08:01Z — Tick 340 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`263 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 10/10 clean at `a989531` (`ahead=0`, `touched=0`); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 339:** No new findings (`4x WD-BENCH-001`, `70x WD-QUINT-001` baseline post-v0.3.2 drift; `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T06:12:51Z — Tick 341 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`254 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 5 active (`c03`: 9 files under `tools/binsec/stage0_fixtures/`, `c04`: 13 files under `tools/binsec/specs/`, `c05`: 2 files `bootstrap_bca.mjs` + `ablation_marker_guard.sh`, `c06`: 1 file `verify_raw_repro_v040.sh`, `c10`: 1 file `libs/crypto_field/safegcd30.mbt`), 5 clean (`c01`, `c02`, `c07`, `c08`, `c09`); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `c04` `declassification_register.json:256-318` strictly enforces permanent non-upgradable blocklist)
+- **Delta vs Tick 340:** No new findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T06:17:53Z — Tick 342 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`250 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 9 active (`c01`: 2, `c02`: 1, `c03`: 10, `c04`: 14, `c05`: 3, `c06`: 5, `c07`: 2, `c08`: 3, `c10`: 2; 42 touched files total), 1 clean (`c09`); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `c04`, `c07`, `c08` strictly preserve permanent non-upgradable rows)
+- **Delta vs Tick 341:** +4 cells active (`c01`, `c02`, `c07`, `c08`); all paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T06:22:54Z — Tick 343 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1160 MiB`, `/dev/shm`=`250 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 10/10 active (`c01`: 2, `c02`: 1, `c03`: 15 [1 commit `45ef284`, valid identity], `c04`: 15, `c05`: 6, `c06`: 5, `c07`: 3, `c08`: 4, `c09`: 2, `c10`: 2; 55 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `c04`, `c05`, `c07`, `c08` all enforce permanent-row non-closure blocklists)
+- **Delta vs Tick 342:** `c09` now active (`sfmt_pool.{c,h}`); `c03` committed `45ef284`; all 55 files strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T06:27:54Z — Tick 344 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1160 MiB`, `/dev/shm`=`250 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 10/10 active, 3 committed (`c03` `45ef284` [15 files], `c05` `647c572` [6 files], `c08` `69d6d18` [4 files] — all verified `Charles Hoskinson <charles.hoskinson@gmail.com>`), 7 in progress (`c01`: 4, `c02`: 3, `c04`: 16, `c06`: 5, `c07`: 4, `c09`: 11, `c10`: 3; 71 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `c04`, `c05`, `c07`, `c08` negative controls strictly enforce non-closure of permanent rows)
+- **Delta vs Tick 343:** `c05` and `c08` committed cleanly; +16 files across `c01`/`c02`/`c04`/`c07`/`c09`/`c10`; all 71 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T06:32:54Z — Tick 345 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1160 MiB`, `/dev/shm`=`243 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 10/10 active, 3 committed (`c03` `45ef284` [15], `c05` `647c572` [6], `c08` `69d6d18` [4]), 7 in progress (`c01`: 6, `c02`: 4 [incl. `bin/selune` shell script +117/-3], `c04`: 16, `c06`: 5, `c07`: 6, `c09`: 14, `c10`: 3; 81 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `c04`, `c05`, `c07`, `c08`, and `c09` `multicore/obligations.mars` clean on permanent boundaries)
+- **Delta vs Tick 344:** +10 files across `c01`, `c02`, `c07`, `c09`; all 81 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T06:37:59Z — Tick 346 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`243 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 7/10 committed cleanly (`c02` `759c091` [5], `c03` `45ef284` [15], `c04` `d4ba419` [17], `c05` `647c572` [6], `c07` `873730c` [6], `c08` `69d6d18` [4], `c09` `88ad9c0` [14] — all verified `Charles Hoskinson <charles.hoskinson@gmail.com>`), 3 in progress (`c01`: 11, `c06`: 5, `c10`: 3; 86 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `c04` `sfc-rel-audit-v040.json:90` and `c06` `JASMIN-MANIFEST.json:691` preserve permanent boundaries)
+- **Delta vs Tick 345:** 4 more cells committed (`c02`, `c04`, `c07`, `c09`); +5 files in `c01`; all 86 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T06:42:52Z — Tick 347 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1160 MiB`, `/dev/shm`=`243 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 7/10 committed cleanly (`c02` `759c091`, `c03` `45ef284`, `c04` `d4ba419`, `c05` `647c572`, `c07` `873730c`, `c08` `69d6d18`, `c09` `88ad9c0`), 3 in progress (`c01`: 12 [+`test_arm64_jasmin_abi.c`], `c06`: 5, `c10`: 3; 87 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 346:** +1 file in `c01`; all 87 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T06:47:54Z — Tick 348 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1163 MiB`, `/dev/shm`=`243 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 8/10 committed cleanly (`c02` `759c091`, `c03` `45ef284`, `c04` `d4ba419`, `c05` `647c572`, `c06` `adb5f75`, `c07` `873730c`, `c08` `69d6d18`, `c09` `88ad9c0`), 2 in progress (`c01`: 12 [mtime `06:42:26Z`], `c10`: 3 [mtime `06:27:03Z`]; 87 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 347:** `c06` committed `adb5f75` cleanly; all 87 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T06:52:53Z — Tick 349 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`243 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 9/10 committed cleanly (`c01` `226b0bd`, `c02` `759c091`, `c03` `45ef284`, `c04` `d4ba419`, `c05` `647c572`, `c06` `adb5f75`, `c07` `873730c`, `c08` `69d6d18`, `c09` `88ad9c0`), 1 remaining in progress (`c10`: 3 files [`safegcd30.mbt`, `safegcd30_wbtest.mbt`, `spec/SafeGcd30Proofs.lean`], `latest_mtime=06:27:03Z`, ~26 min since last write; watching 30-min liveness mark); 87 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 348:** `c01` committed `226b0bd` cleanly; all 87 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T06:57:53Z — Tick 350 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`243 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 9/10 committed cleanly (`c01`..`c09`), 1 active (`c10`: 3 files, `spec/SafeGcd30Proofs.lean` actively updated at `06:56:15Z`, 9147 B); 87 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 349:** `c10` actively progressing on Lean proof (`06:27:03Z -> 06:56:15Z`); all 87 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T07:02:54Z — Tick 351 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`244 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 9/10 committed cleanly (`c01`..`c09`), 1 active (`c10`: 3 files, `spec/SafeGcd30Proofs.lean` grew `9147 B -> 170710 B` at `07:02:26Z`); 87 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 350:** `c10` rapid Lean proof progress; all 87 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T07:07:55Z — Tick 352 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`244 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 9/10 committed cleanly (`c01`..`c09`), 1 verifying (`c10`: 3 files, `spec/SafeGcd30Proofs.lean` 170710 B with zero `sorry`/`admit`/`axiom` tokens, `mtime=07:02:26Z`); 87 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 351:** No structural delta (all 87 paths strictly disjoint; `c10` in Lean/MoonBit verification). No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T07:12:59Z — Tick 353 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`244 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 9/10 committed cleanly (`c01`..`c09`), 1 active (`c10`: 3 files, `latest_mtime=07:12:36Z`); 87 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 352:** `c10` actively updating (`07:02:26Z -> 07:12:36Z`); all 87 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T07:18:00Z — Tick 354 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`244 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 9/10 committed cleanly (`c01`..`c09`), 1 active (`c10`: 3 files, `spec/SafeGcd30Proofs.lean` updated to `174677 B` at `07:17:35Z`); 87 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 353:** `c10` actively polishing `spec/SafeGcd30Proofs.lean`; all 87 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T07:23:17Z — Tick 355 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`244 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 9/10 committed cleanly (`c01`..`c09`), 1 active (`c10`: 3 files, `spec/SafeGcd30Proofs.lean` updated to `174700 B` at `07:19:50Z`); 87 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 354:** `c10` minor polish on `spec/SafeGcd30Proofs.lean`; all 87 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T07:27:59Z — Tick 356 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`244 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 9/10 committed cleanly (`c01`..`c09`), 1 active (`c10`: 3 files, `spec/SafeGcd30Proofs.lean` updated to `175095 B` at `07:27:54Z`); 87 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 355:** `c10` actively refining `spec/SafeGcd30Proofs.lean`; all 87 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T07:32:57Z — Tick 357 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`244 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** 9/10 committed cleanly (`c01`..`c09`), 1 active (`c10`: 3 files, `spec/SafeGcd30Proofs.lean` updated to `175127 B` at `07:28:30Z`); 87 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 356:** `c10` minor refinement on `spec/SafeGcd30Proofs.lean`; all 87 paths strictly disjoint. No new Warden findings (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T07:38:16Z — Tick 358 (Warden Automated Audit — v0.4.0 10-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`a989531`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`11`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`244 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`634/634`, mirrors=`4/4`
+- **Worktrees (`v040-c01..v040-c10`):** **10/10 committed cleanly** (`c01` `226b0bd`, `c02` `759c091`, `c03` `45ef284`, `c04` `d4ba419`, `c05` `647c572`, `c06` `adb5f75`, `c07` `873730c`, `c08` `69d6d18`, `c09` `88ad9c0`, `c10` `f074a0c` — all `dirty=0`, verified `Charles Hoskinson <charles.hoskinson@gmail.com>`); 87 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, `c10` Lean `sorry`/`admit`/`axiom`=`0`
+- **Delta vs Tick 357:** `c10` committed `f074a0c` cleanly (10/10 ready for integration); all 87 paths strictly disjoint. No new Warden findings on `master` (baseline `4x WD-BENCH-001`, `70x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`74`, medium=`2`, improvement=`0`
+
+## 2026-12-03T07:42:54Z — Tick 359 (Warden Automated Audit — v0.4.0 Post-Merge Integration)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`0f7c3bf` (all 10 cells `v040-sfc-c01..c10` merged cleanly), dirty=`12` (integration edits + 6 generated aarch64 `.s` + `WARDEN-LOG.md`), worktrees=`11` (all 10 cell branches merged, `ahead=0`, ready for cleanup)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`244 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`575/636` (**61 stale across 5 ledgers**), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 358:** All 10 cells merged cleanly (`a989531 -> 0f7c3bf`); **NEW `5x HIGH WD-MARS-002`** (61/636 stale pins across 5 `obligations.mars` ledgers) + **NEW `1x MEDIUM WD-MBTI-001`** (`libs/crypto_field/pkg.generated.mbti`); `WD-QUINT-001` dropped `70 -> 12`; baseline `4x WD-BENCH-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged. **Escalated to coordinator.**
+- **Counts:** critical=`0`, high=`21`, medium=`3`, improvement=`0`
+
+### New Findings (Escalated)
+
+1. **[HIGH] WD-MARS-002:** `openspec/changes/selune-ecdsa/obligations.mars` — 2/128 stale pins (first: `libs/crypto_ffi/csrc/mbcrypto.c` line 1250, expected `8e3bc7eda9d6`, actual `f5ef31e41743`). Fix: refresh 64-hex SHA-256 pins and verify with `./bin/selune mars check --fresh`.
+2. **[HIGH] WD-MARS-002:** `openspec/changes/selune-wasm-signing/obligations.mars` — 30/133 stale pins (first: `bindings/wasm-signer/src/envelope.mjs` line 201, expected `a1fdfb01398c`, actual `87ff94439c9d`). Fix: refresh 64-hex SHA-256 pins and verify with `./bin/selune mars check --fresh`.
+3. **[HIGH] WD-MARS-002:** `openspec/changes/selune-v030/verification/multicore/obligations.mars` — 1/28 stale pin (`libs/crypto_ffi/csrc/mbcrypto.c` line 213, expected `8e3bc7eda9d6`, actual `f5ef31e41743`). Fix: refresh 64-hex SHA-256 pin and verify with `./bin/selune mars check --fresh`.
+4. **[HIGH] WD-MARS-002:** `openspec/changes/selune-jasmin-silverfire/obligations.mars` — 7/46 stale pins (first: `libs/crypto_jasmin/csrc/aarch64/secp256k1_field_ct.c` line 103, expected `c80930f5ebd3`, actual `69a926f02bae`). Fix: refresh 64-hex SHA-256 pins and verify with `./bin/selune mars check --fresh`.
+5. **[HIGH] WD-MARS-002:** `openspec/changes/selune-v040-silverfire-closure/obligations.mars` — 21/25 stale pins (first: `libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c` line 109, expected `94344a96f984`, actual `ae698549fab5`). Fix: refresh 64-hex SHA-256 pins and verify with `./bin/selune mars check --fresh`.
+6. **[MEDIUM] WD-MBTI-001:** `libs/crypto_field/pkg.generated.mbti` older than `libs/crypto_field/safegcd30.mbt` (after `c10` merge). Fix: run `moon info` in `libs/crypto_field`.
+
+## 2026-12-03T07:47:50Z — Tick 360 (Warden Automated Audit — v0.4.0 Post-Merge Integration)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`0f7c3bf`, dirty=`33` (active Wave 2 manifest/bundle/ARM64 Jasmin wiring + `WARDEN-LOG.md`), worktrees=`11` (all 10 cell branches merged, `ahead=0`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1161 MiB`, `/dev/shm`=`244 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`574/636` (62 stale across 5 already-escalated ledgers), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified dirty manifest diffs clean)
+- **Delta vs Tick 359:** **CLOSED `WD-MBTI-001`** (`libs/crypto_field/pkg.generated.mbti` refreshed; medium `3 -> 2`); `selune-wasm-signing` stale pins `30 -> 31/133` during active `wasm_manifest.json` / `worker_bundle_pin.mjs` rebuild; no new finding categories. Escalation: none (5 `WD-MARS-002` ledgers already escalated at Tick 359).
+- **Counts:** critical=`0`, high=`21`, medium=`2`, improvement=`0`
+
+## 2026-12-03T07:52:51Z — Tick 361 (Warden Automated Audit — v0.4.0 Post-Merge Integration)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`0f7c3bf`, dirty=`39` (Wave 2 integration + all 5 `obligations.mars` refreshed + `WARDEN-LOG.md`), worktrees=`11` (all 10 cell branches merged, `ahead=0`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`245 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637` (**100% matched**), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified all 5 refreshed `obligations.mars` diffs preserve every permanent row unchanged), commit identities=`21/21` valid
+- **Delta vs Tick 360:** **CLOSED ALL `5x HIGH WD-MARS-002`** (`574/636 -> 637/637`; `high` dropped `21 -> 16`); zero non-baseline findings remain (only pre-freeze `4x WD-BENCH-001`, `12x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`16`, medium=`2`, improvement=`0`
+
+## 2026-12-03T07:57:57Z — Tick 362 (Warden Automated Audit — v0.4.0 Wave 1 Integration Committed)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4b62e12` (`integrate C01-C10 Wave 1 handoffs, ARMv8-A Jasmin kernels, SafeGcd30 Lean proofs, and ELF freeze baseline`), dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`1` (all 10 cell worktrees `v040-c01..c10` cleaned up)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`245 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, commit identities=`22/22` valid
+- **Delta vs Tick 361:** Wave 1 integration committed at `4b62e12`; worktrees `11 -> 1`; zero non-baseline findings (pre-freeze v0.3.2 receipt staleness `4x WD-BENCH-001`, `18x WD-QUINT-001`, `1x WD-KG-001`, plus host `1x WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`22`, medium=`2`, improvement=`0`
+
+## 2026-12-03T08:03:00Z — Tick 363 (Warden Automated Audit — v0.4.0 Wave 2 Remote Verification)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4b62e12`, dirty=`2` (`receipts/sfc015-huginn-clone3-v040.json` + `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`245 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `receipts/sfc015-huginn-clone3-v040.json` valid JSON, clean)
+- **Delta vs Tick 362:** New huginn clone3 verification receipt landed (`receipts/sfc015-huginn-clone3-v040.json`); zero non-baseline findings (`4x WD-BENCH-001`, `18x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`22`, medium=`2`, improvement=`0`
+
+## 2026-12-03T08:07:56Z — Tick 364 (Warden Automated Audit — v0.4.0 Wave 2 Remote Verification)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4b62e12`, dirty=`2` (`receipts/sfc015-huginn-clone3-v040.json` + `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`245 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 363:** No delta (`4x WD-BENCH-001`, `18x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`22`, medium=`2`, improvement=`0`
+
+## 2026-12-03T08:12:45Z — Tick 365 (Warden Automated Audit — v0.4.0 Wave 2 Remote Verification)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4b62e12`, dirty=`2` (`receipts/sfc015-huginn-clone3-v040.json` + `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`245 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 364:** No delta (`4x WD-BENCH-001`, `18x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`22`, medium=`2`, improvement=`0`
+
+## 2026-12-03T08:17:44Z — Tick 366 (Warden Automated Audit — v0.4.0 Wave 2 Receipt Refresh)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4b62e12`, dirty=`4` (`receipts/quint-controls-v032.json`, `receipts/sfc-rel-audit-v040.json`, `receipts/sfc015-huginn-clone3-v040.json`, `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`245 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `receipts/sfc-rel-audit-v040.json` diff clean)
+- **Delta vs Tick 365:** **CLOSED ALL `18x HIGH WD-QUINT-001`** (`receipts/quint-controls-v032.json` regenerated; `high` dropped `22 -> 5`), **NEW `1x HIGH WD-BENCH-001`** (`receipts/quint-controls-v032.json` SHA-256 drift vs `rc-metrics-lock-v032.json`: live `266855ccabcc` != locked `59a885064c62`). Baseline `4x WD-BENCH-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged. **Escalated to coordinator.**
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+### New Finding (Escalated)
+
+1. **[HIGH] WD-BENCH-001:** `docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json` — locked SHA-256 for `receipts/quint-controls-v032.json` drifted after regeneration (`live=266855ccabcc != locked=59a885064c62`). Fix: synchronize `rc-metrics-lock-v032.json` (and any consumer SHA-256 pins such as `libs/silverfire_cat/errors_evidence.mbt`) alongside the v0.4.0 RC benchmark receipt refresh.
+
+## 2026-12-03T08:22:48Z — Tick 367 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1` (Wave 2A receipts committed, valid identity), dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`245 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 4/4 clean at `b5b81d1` (`ahead=0`, `dirty=0`); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 366:** Wave 2A landed (`4b62e12 -> b5b81d1`); 4 new Wave 2B worktrees (`v040-r01..r04`) added to read-only watch (`wt=5 <= 20`). Findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T08:27:54Z — Tick 368 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1163 MiB`, `/dev/shm`=`245 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 1 active (`v040-r02`: `tools/jasmin/{test_jasmin_repro_gate,verify_raw_repro_v040}.sh`), 3 clean (`v040-r01`, `v040-r03`, `v040-r04`); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 367:** `v040-r02` active on 2 Jasmin repro scripts; findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T08:32:57Z — Tick 369 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1164 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 3 active (`v040-r02`: 3 [`verify_sfc_latency_gate.mjs`, `test_jasmin_repro_gate.sh`, `verify_raw_repro_v040.sh`], `v040-r03`: 2 [`envelope.mjs`, `opfs_wal.mjs`], `v040-r04`: 2 [`sfmt_pool.{c,h}`]; 7 touched files total), 1 clean (`v040-r01`); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `r02`/`r03` diffs clean)
+- **Delta vs Tick 368:** `v040-r03` and `v040-r04` now active on disjoint paths; findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T08:37:57Z — Tick 370 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 4/4 active (`v040-r01`: 13 [`crypto_{ecdsa,ffi,jasmin}` ARM64 ws_stack], `v040-r02`: 4, `v040-r03`: 5, `v040-r04`: 3; 25 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `r02`/`r03` diffs clean)
+- **Delta vs Tick 369:** `v040-r01` now active (4/4 Wave 2B cells active across 25 strictly disjoint paths); findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T08:42:53Z — Tick 371 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 4/4 active (`v040-r01`: 18, `v040-r02`: 4, `v040-r03`: 8, `v040-r04`: 4 [incl. `safegcd30.mbt`]; 34 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `r01` doc & `r03` tests strengthen `closesWasmSign048=false` / `narrowsWasmSign048=false` assertions)
+- **Delta vs Tick 370:** +9 files across `r01`/`r03`/`r04`; all 34 paths strictly disjoint. Findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T08:47:54Z — Tick 372 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 1/4 committed cleanly (`v040-r03` `1f25b63` [14 files, valid identity]), 3 active (`v040-r01`: 24, `v040-r02`: 6, `v040-r04`: 7; 51 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 371:** `v040-r03` committed `1f25b63` cleanly; +17 files across `r01`/`r02`/`r03`/`r04`, all 51 paths strictly disjoint. Findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T08:52:54Z — Tick 373 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1165 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 1/4 committed (`v040-r03` `1f25b63` [14]), 3 active (`v040-r01`: 25 [incl. untracked `test_mbcrypto` test binary], `v040-r02`: 7, `v040-r04`: 8 [incl. `spec/SafeGcd30Proofs.lean`]; 54 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 372:** +3 files across `r01`/`r02`/`r04`; all 54 paths strictly disjoint. Findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T08:57:53Z — Tick 374 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1163 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 1/4 committed (`v040-r03` `1f25b63` [14]), 3 active (`v040-r01`: 24 [`test_mbcrypto` cleaned], `v040-r02`: 7, `v040-r04`: 8; 53 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 373:** `v040-r01` removed temp test binary; all 53 paths strictly disjoint. Findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T09:02:56Z — Tick 375 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 3/4 committed cleanly (`v040-r01` `268c676` [24], `v040-r02` `a15fd7d` [7], `v040-r03` `1f25b63` [14] — all `dirty=0`, valid identity), 1 active (`v040-r04`: 8 files); 53 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 374:** `v040-r01` and `v040-r02` committed cleanly; all 53 paths strictly disjoint. Findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T09:07:54Z — Tick 376 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 3/4 committed cleanly (`v040-r01` `268c676` [24], `v040-r02` `a15fd7d` [7], `v040-r03` `1f25b63` [14]), 1 active (`v040-r04`: 9 files [+`selune-v040-silverfire-closure/obligations.mars`]; verified zero `sorry`/`admit`/`axiom` in `spec/SafeGcd30Proofs.lean` and clean `SFC-021` + non-vacuous `witness`/`drop` controls); 54 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 375:** `v040-r04` updated `obligations.mars` with reachable-block `SafeGcdLimbBounds` proof & pins; all 54 paths strictly disjoint. Findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T09:12:53Z — Tick 377 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 3/4 committed cleanly (`r01` `268c676`, `r02` `a15fd7d`, `r03` `1f25b63`), 1 verifying (`r04`: 9 files); 54 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 376:** No delta (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T09:17:56Z — Tick 378 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 3/4 committed cleanly (`r01` `268c676`, `r02` `a15fd7d`, `r03` `1f25b63`), 1 active (`r04`: 9 files, `SafeGcd30Proofs.lean` 232314 B at `09:15:21Z` & `obligations.mars` at `09:16:05Z`); 54 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 377:** `r04` actively refining Lean proof & MARS ledger; all 54 paths strictly disjoint. Findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T09:22:54Z — Tick 379 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 3/4 committed cleanly (`r01` `268c676`, `r02` `a15fd7d`, `r03` `1f25b63`), 1 active (`r04`: 9 files, `SafeGcd30Proofs.lean` updated to 232956 B at `09:21:57Z`); 54 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 378:** `r04` actively updating `SafeGcd30Proofs.lean`; all 54 paths strictly disjoint. Findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T09:28:13Z — Tick 380 (Warden Automated Audit — v0.4.0 Wave 2B 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`b5b81d1`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r01..v040-r04`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r01..v040-r04`):** 3/4 committed cleanly (`r01` `268c676`, `r02` `a15fd7d`, `r03` `1f25b63`), 1 active (`r04`: 9 files, `SafeGcd30Proofs.lean` 232963 B at `09:28:17Z`, `obligations.mars` at `09:25:54Z`); 54 touched files total; `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 379:** `r04` actively polishing `SafeGcd30Proofs.lean` & `obligations.mars`; all 54 paths strictly disjoint. Findings unchanged (`5x HIGH WD-BENCH-001` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+## 2026-12-03T09:32:55Z — Tick 381 (Warden Automated Audit — v0.4.0 Round 1 Remediation Merge)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4186d99` (`Merge v0.4.0 Round 1 audit remediation cells (R1-R4)`), dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`2` (dropped to `1` immediately after tick as `v040-r04` cleanup completed)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`247 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`576/637` (**61 stale across 5 ledgers**), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, `spec/SafeGcd30Proofs.lean` `sorry`/`admit`/`axiom`=`0`, commit identities=`5/5` valid
+- **Delta vs Tick 380:** All 4 Round 1 remediation cells (`R1-R4`) merged cleanly into `master` (`4186d99`); **NEW `5x HIGH WD-MARS-002`** (61/637 stale pins), **NEW `3x HIGH WD-QUINT-001`** (`receipts/quint-controls-v032.json` stale after `4186d99` + 2 omitted paths), **NEW `1x MEDIUM WD-MBTI-001`** (`libs/crypto_field/pkg.generated.mbti`), **NEW `1x MEDIUM WD-GIT-001`** (3 stale landed branches `v040-sfc-r01..r03`). Pre-existing `5x WD-BENCH-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged. **Escalated to coordinator.**
+- **Counts:** critical=`0`, high=`13`, medium=`4`, improvement=`0`
+
+### New Findings (Escalated)
+
+1. **[HIGH] WD-MARS-002:** `openspec/changes/selune-ecdsa/obligations.mars:400` — 12/128 stale (first: `libs/crypto_field/secp256k1.mbt`). Fix: refresh 64-hex SHA-256 pins and verify with `./bin/selune mars check --fresh`.
+2. **[HIGH] WD-MARS-002:** `openspec/changes/selune-jasmin-silverfire/obligations.mars:201` — 5/46 stale (first: `libs/crypto_ffi/csrc/mbcrypto.c`). Fix: refresh 64-hex SHA-256 pins and verify with `./bin/selune mars check --fresh`.
+3. **[HIGH] WD-MARS-002:** `openspec/changes/selune-wasm-signing/obligations.mars:201` — 28/133 stale (first: `bindings/wasm-signer/src/envelope.mjs`). Fix: refresh 64-hex SHA-256 pins and verify with `./bin/selune mars check --fresh`.
+4. **[HIGH] WD-MARS-002:** `openspec/changes/selune-v030/verification/multicore/obligations.mars:196` — 3/28 stale (first: `libs/silverfire_mt/csrc/sfmt_pool.c`). Fix: refresh 64-hex SHA-256 pins and verify with `./bin/selune mars check --fresh`.
+5. **[HIGH] WD-MARS-002:** `openspec/changes/selune-v040-silverfire-closure/obligations.mars:173` — 13/26 stale (first: `libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c`). Fix: refresh 64-hex SHA-256 pins and verify with `./bin/selune mars check --fresh`.
+6. **[HIGH] WD-QUINT-001 (x3):** `receipts/quint-controls-v032.json` stale (`4b62e1207bf2 -> 4186d997a97c`, 52 non-evidence paths) + 2 omitted paths (`libs/crypto_custody/scripts/test_cc_wrapper.sh`, `libs/crypto_ffi/sfj_ct_deps/sfj_arm64_ws_stack_s.h`). Fix: regenerate via `./spec/run_quint_controls.sh` and sync `rc-metrics-lock-v032.json`.
+7. **[MEDIUM] WD-MBTI-001:** `libs/crypto_field/pkg.generated.mbti` older than `libs/crypto_field/p256.mbt`. Fix: run `moon info` in `libs/crypto_field`.
+8. **[MEDIUM] WD-GIT-001:** 3 landed stale local branches (`v040-sfc-r01`, `v040-sfc-r02`, `v040-sfc-r03`). Fix: delete with `git branch -d`.
+
+## 2026-12-03T09:37:46Z — Tick 382 (Warden Automated Audit — v0.4.0 Post-R1 Integration)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4186d99`, dirty=`6` (5 `tools/binsec/` spec/test edits + `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1162 MiB`, `/dev/shm`=`246 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`576/637` (61 stale, already escalated), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified dirty `tools/binsec/` diffs clean)
+- **Delta vs Tick 381:** **CLOSED `WD-MBTI-001`** and **CLOSED `WD-GIT-001`** (`medium` dropped `4 -> 2`, `wt=1`); remaining `13x HIGH` (`5x WD-MARS-002`, `5x WD-BENCH-001`, `3x WD-QUINT-001`) already escalated. Escalation: none.
+- **Counts:** critical=`0`, high=`13`, medium=`2`, improvement=`0`
+
+## 2026-12-03T09:42:44Z — Tick 383 (Warden Automated Audit — v0.4.0 Post-R1 Integration)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4186d99`, dirty=`12` (all 5 `obligations.mars` refreshed + `release-manifest.json` + 5 `tools/binsec/` files + `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`248 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637` (**100% matched**), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified all 5 `obligations.mars` & `release-manifest.json` diffs preserve every permanent row)
+- **Delta vs Tick 382:** **CLOSED ALL `5x HIGH WD-MARS-002`** (`576/637 -> 637/637`; `high` dropped `13 -> 8`); remaining `8x HIGH` (`5x WD-BENCH-001`, `3x WD-QUINT-001`) + `2x MEDIUM` (`WD-KG-001`, `WD-HOST-TMP`) already tracked/escalated. Escalation: none.
+- **Counts:** critical=`0`, high=`8`, medium=`2`, improvement=`0`
+
+## 2026-12-03T09:47:45Z — Tick 384 (Warden Automated Audit — v0.4.0 Post-R1 Integration)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4186d99`, dirty=`12` (5 `obligations.mars` + `release-manifest.json` + 5 `tools/binsec/` + `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1167 MiB`, `/dev/shm`=`248 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 383:** No delta (`5x HIGH WD-BENCH-001`, `3x HIGH WD-QUINT-001`, `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`8`, medium=`2`, improvement=`0`
+
+## 2026-12-03T09:52:45Z — Tick 385 (Warden Automated Audit — v0.4.0 Post-R1 Verification)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4186d99`, dirty=`12`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`248 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 384:** No delta (`5x HIGH WD-BENCH-001`, `3x HIGH WD-QUINT-001`, `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`8`, medium=`2`, improvement=`0`
+
+## 2026-12-03T09:57:46Z — Tick 386 (Warden Automated Audit — v0.4.0 Frozen Code Cut `1d7cd3e`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`1d7cd3e` (`chore(release): freeze v0.4.0 Silverfire Closure post-remediation integration`, valid identity), dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`249 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, commit identities=`29/29` valid
+- **Delta vs Tick 385:** Frozen code commit landed cleanly (`4186d99 -> 1d7cd3e`); working tree clean aside from `WARDEN-LOG.md`; remaining `8x HIGH` (`5x WD-BENCH-001`, `3x WD-QUINT-001`) + `2x MEDIUM` (`WD-KG-001`, `WD-HOST-TMP`) awaiting final frozen-tree evidence refresh. Escalation: none.
+- **Counts:** critical=`0`, high=`8`, medium=`2`, improvement=`0`
+
+## 2026-12-03T10:02:50Z — Tick 387 (Warden Automated Audit — v0.4.0 Frozen-Tree Evidence Refresh)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`1d7cd3e`, dirty=`3` (`ecdsa-native-ct-receipt.json`, `ecdsa-native-ct-saturated-receipt.json`, `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`249 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`633/637` (**4 stale**), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 386:** Fresh CT receipts regenerated on frozen `1d7cd3e`, surfacing **NEW `2x HIGH WD-MARS-002`** + **NEW `2x HIGH WD-BENCH-001`** (`high` `8 -> 12`). Pre-existing `5x WD-BENCH-001`, `3x WD-QUINT-001`, `1x WD-KG-001`, `1x WD-HOST-TMP` unchanged. **Escalated to coordinator.**
+- **Counts:** critical=`0`, high=`12`, medium=`2`, improvement=`0`
+
+### New Findings (Escalated)
+
+1. **[HIGH] WD-MARS-002:** `openspec/changes/selune-ecdsa/obligations.mars:1544` — 3/128 stale (`ecdsa-native-ct-receipt.json` expected `36e2905251a1`, actual `f5f90d062bfc`). Fix: update 64-hex receipt pins and verify with `./bin/selune mars check --fresh`.
+2. **[HIGH] WD-MARS-002:** `openspec/changes/selune-v030/verification/multicore/obligations.mars:403` — 1/28 stale (`ecdsa-native-ct-saturated-receipt.json` expected `432e55e6f27d`, actual `61b934bfe55f`). Fix: update 64-hex receipt pin and verify with `./bin/selune mars check --fresh`.
+3. **[HIGH] WD-BENCH-001 (x2):** `docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json` — SHA-256 drift on freshly regenerated `ecdsa-native-ct-receipt.json` (`f5f90d062bfc` != `36e2905251a1`) and `ecdsa-native-ct-saturated-receipt.json` (`61b934bfe55f` != `432e55e6f27d`). Fix: synchronize `rc-metrics-lock-v032.json` alongside the final v0.4.0 receipt bundle.
+
+## 2026-12-03T10:07:49Z — Tick 388 (Warden Automated Audit — v0.4.0 Frozen-Tree Evidence Refresh)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`1d7cd3e`, dirty=`4` (`libs/silverfire_ct/objdump_audit.mbt`, `ecdsa-native-ct-receipt.json`, `ecdsa-native-ct-saturated-receipt.json`, `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`249 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`633/637` (4 stale, already escalated), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 387:** **NEW `1x MEDIUM WD-MBTI-001`** (`libs/silverfire_ct/pkg.generated.mbti` older than `libs/silverfire_ct/objdump_audit.mbt`; fix: run `moon info` in `libs/silverfire_ct`). All `12x HIGH` findings unchanged in category (already escalated). Escalation: none (`MEDIUM` only).
+- **Counts:** critical=`0`, high=`12`, medium=`3`, improvement=`0`
+
+## 2026-12-03T10:12:46Z — Tick 389 (Warden Automated Audit — v0.4.0 Dual-Host CT Evidence Sync)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`1d7cd3e`, dirty=`7` (all 4 muninn+huginn CT receipts + `libs/silverfire_ct/objdump_audit.mbt` + `libs/silverfire_cat/errors_evidence.mbt` + `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`249 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`631/637` (6 stale mid-refresh), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 388:** Huginn CT receipts + `errors_evidence.mbt` actively syncing (`WD-BENCH-001` `7 -> 10` mid-sync before `rc-metrics-lock-v032.json` update; `WD-MBTI-001` `1 -> 2` adding `libs/silverfire_cat/pkg.generated.mbti`). Escalation: held while in-flight receipt sync completes (already escalated at Tick 387).
+- **Counts:** critical=`0`, high=`15`, medium=`4`, improvement=`0`
+
+## 2026-12-03T10:17:46Z — Tick 390 (Warden Automated Audit — v0.4.0 Frozen-Tree Receipt Closure)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`3ff761b` (`classify SafeGCD30 SFC-022 helpers, refresh 4/4 dual-host CT receipts, and pin frozen Wycheproof binaries`, valid identity), dirty=`3` (`formal-bridge-impl-receipt.json`, `receipts/quint-controls-v032.json`, `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`39%`, `/tmp`=`1166 MiB`, `/dev/shm`=`249 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`622/637` (**15 stale across 5 `.mars` ledgers**), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, commit identities=`30/30` valid
+- **Delta vs Tick 389:** **CLOSED ALL `3x HIGH WD-QUINT-001`** (`receipts/quint-controls-v032.json` regenerated on `3ff761b`) and closed prior 4 CT-receipt `WD-MARS-002` pins; **NEW `5x HIGH WD-MARS-002`** (15 stale pins referencing freshly regenerated `formal-bridge-impl-receipt.json` `c228a663765d -> d1df7c59a76d`); `10x HIGH WD-BENCH-001` + `2x MEDIUM WD-MBTI-001` (`libs/silverfire_ct`, `libs/silverfire_cat`) + `WD-KG-001` + `WD-HOST-TMP` remain. **Escalated to coordinator.**
+- **Counts:** critical=`0`, high=`15`, medium=`4`, improvement=`0`
+
+### New Findings (Escalated)
+
+1. **[HIGH] WD-MARS-002 (x5, 15 pins):** Regenerated `openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json` (`c228a663765d -> d1df7c59a76d`) staled pins in:
+   - `spec/SELUNE.mars:688` (1/18)
+   - `openspec/changes/selune-v030/obligations.mars:2004` (5/32)
+   - `openspec/changes/selune-ecdsa/obligations.mars:1580` (3/128)
+   - `openspec/changes/selune-cardano-ledger/obligations.mars:452` (1/80)
+   - `openspec/changes/selune-v030/verification/multicore/obligations.mars:424` (5/28)
+   - **Fix:** Update 64-hex SHA-256 pins across all 5 `.mars` ledgers and verify with `./bin/selune mars check --fresh` (also run `moon info` in `libs/silverfire_ct` and `libs/silverfire_cat` for `2x MEDIUM WD-MBTI-001`, and sync `rc-metrics-lock-v032.json`).
+
+## 2026-12-03T10:22:44Z — Tick 391 (Warden Automated Audit — v0.4.0 Frozen-Tree RC Benchmarks)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`c269350` (`regenerate formal-bridge replay receipt and sync MARS pins`, valid identity), dirty=`6` (`quint-controls-v032.json`, `v032-rc-bench-{huginn,muninn}.json`, `sfc-latency-attribution{,-huginn}-v040.json`, `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`249 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637` (**100% matched**), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, commit identities=`31/31` valid
+- **Delta vs Tick 390:** **CLOSED ALL `5x HIGH WD-MARS-002`** (`622/637 -> 637/637`) and **CLOSED BOTH `2x MEDIUM WD-MBTI-001`** (`medium` `4 -> 2`); **NEW `HIGH WD-BENCH-001` provenance bug** (`receipts/v032-rc-bench-muninn.json` wrote commit SHA `c269350822a9...` into `provenance.tree_sha` instead of git tree SHA `01774d296aa7...`), **NEW `HIGH WD-BENCH-001` empty file** (`receipts/v032-rc-bench-huginn.json` 0 B + `sfc-latency-attribution-huginn-v040.json` 0 B since `03:18`), and **NEW `1x HIGH WD-QUINT-001`** (`receipts/quint-controls-v032.json` stale `3ff761b -> c269350` due to `multicore/obligations.mars`). **Escalated to coordinator.**
+- **Counts:** critical=`0`, high=`13`, medium=`2`, improvement=`0`
+
+### New Findings (Escalated)
+
+1. **[HIGH] WD-BENCH-001 (provenance tree_sha bug):** `receipts/v032-rc-bench-muninn.json` has `provenance.tree_sha = "c269350822a9ec9bedc52c5863b5ecea81eafa5e"` (the **commit** SHA of `c269350`) instead of `git rev-parse c269350^{tree}` (`01774d296aa7a246e725f961ae24663935022ed5`). Even after updating `rc-metrics-lock-v032.json`, Warden will fail `git_head/git_tree_sha pair does not match repo git object`. Fix: re-run/record with `HEAD^{tree}` (`01774d296aa7a246e725f961ae24663935022ed5`) on both muninn and huginn.
+2. **[HIGH] WD-BENCH-001 (0-byte huginn receipts):** `receipts/v032-rc-bench-huginn.json` and `receipts/sfc-latency-attribution-huginn-v040.json` are both 0 bytes (mtime `03:18` MDT / `10:18Z`, SHA-256 `e3b0c44298fc`). Check whether huginn remote job is still streaming or failed silently.
+3. **[HIGH] WD-QUINT-001:** `receipts/quint-controls-v032.json` (`head=3ff761b0a9ff`) is now stale against `HEAD=c269350822a9` (changed 2 non-evidence paths, first: `openspec/changes/selune-v030/verification/multicore/obligations.mars`). Fix: regenerate on `c269350` via `./spec/run_quint_controls.sh` and sync `rc-metrics-lock-v032.json`.
+
+## 2026-12-03T10:27:50Z — Tick 392 (Warden Automated Audit — v0.4.0 Gate Green `0C/0H`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`c269350`, dirty=`7` (`rc-metrics-lock-v032.json`, `quint-controls-v032.json`, `v032-rc-bench-{huginn,muninn}.json`, `sfc-latency-attribution{,-huginn}-v040.json`, `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`249 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, both dual-host `sfc-latency-attribution` receipts verified valid JSON (27904 B / 27936 B)
+- **Delta vs Tick 391:** **ALL `13x HIGH` FINDINGS CLOSED (`high` `13 -> 0`)** — `12x WD-BENCH-001` (tree_sha fixed, huginn populated, `rc-metrics-lock-v032.json` synced) and `1x WD-QUINT-001` resolved! Only `2x MEDIUM` remain (`WD-KG-001`, pre-existing host `WD-HOST-TMP`). Standard Warden gate is GREEN (`0C/0H`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T10:32:53Z — Tick 393 (Warden Automated Audit — v0.4.0 Gate Green `0C/0H`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`c269350`, dirty=`7`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`249 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 392:** No delta (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T10:38:09Z — Tick 394 (Warden Automated Audit — v0.4.0 Evidence Bundle Committed `e50f468`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`e50f468` (`capture frozen c269350 Wave 2B dual-host receipts`, valid identity), dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`249 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, commit identities=`32/32` valid
+- **Delta vs Tick 393:** Evidence bundle committed cleanly (`c269350 -> e50f468`); gate stays GREEN (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T10:42:44Z — Tick 395 (Warden Automated Audit — v0.4.0 Gate Green `0C/0H`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`e50f468`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`249 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 394:** No delta (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T10:47:49Z — Tick 396 (Warden Automated Audit — v0.4.0 Gate Green `0C/0H`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`e50f468`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`247 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 395:** No delta (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T10:52:50Z — Tick 397 (Warden Automated Audit — v0.4.0 Round 2 Remediation 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`e50f468`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r2-1..v040-r2-4`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`39%`, `/tmp`=`1166 MiB`, `/dev/shm`=`249 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r2-1..v040-r2-4`):** 4/4 clean at `e50f468` (`ahead=0`, `dirty=0`); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 396:** 4 new Round 2 remediation worktrees (`v040-r2-1..4`) launched and added to read-only watch (`wt=5 <= 20`). Gate stays GREEN (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T10:57:58Z — Tick 398 (Warden Automated Audit — v0.4.0 Round 2 Remediation 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`e50f468`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r2-1..v040-r2-4`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`250 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r2-1..v040-r2-4`):** 4/4 clean at `e50f468` (`ahead=0`, `dirty=0`); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 397:** No delta (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T11:02:52Z — Tick 399 (Warden Automated Audit — v0.4.0 Round 2 Remediation 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`e50f468`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r2-1..v040-r2-4`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`250 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r2-1..v040-r2-4`):** 4/4 active (`r2-1`: 3 [`opfs_wal.mjs`, `signing_core.mjs`, `signing_worker.mjs`], `r2-2`: 1 [`sfmt_pool.h`], `r2-3`: 2 [`run_huginn_full_wire_p256.sh`, `test_jasmin_repro_gate.sh`], `r2-4`: 6 [`crypto_curve/`, `crypto_field/`]; 12 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `r2-1` diffs clean)
+- **Delta vs Tick 398:** All 4 Round 2 cells now active across 12 strictly disjoint paths; `master` gate stays GREEN (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T11:08:02Z — Tick 400 (Warden Automated Audit — v0.4.0 Round 2 Remediation 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`e50f468`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r2-1..v040-r2-4`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1168 MiB`, `/dev/shm`=`250 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r2-1..v040-r2-4`):** 1/4 committed cleanly (`r2-1` `f537c41` [10 files, valid identity]), 3 active (`r2-2`: 3, `r2-3`: 2, `r2-4`: 10 [incl. `libs/crypto_field/pkg.generated.mbti`]; 25 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `r2-4` doc diff clean)
+- **Delta vs Tick 399:** `r2-1` committed `f537c41` cleanly; +13 files across `r2-1..r2-4`, all 25 paths strictly disjoint; `master` gate stays GREEN (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T11:12:55Z — Tick 401 (Warden Automated Audit — v0.4.0 Round 2 Remediation 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`e50f468`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r2-1..v040-r2-4`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1167 MiB`, `/dev/shm`=`250 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r2-1..v040-r2-4`):** 2/4 committed cleanly (`r2-1` `f537c41` [10], `r2-3` `0d384ae` [2] — valid identity), 2 active (`r2-2`: 5, `r2-4`: 14; 31 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 400:** `r2-3` committed `0d384ae` cleanly; +6 files across `r2-2`/`r2-4`, all 31 paths strictly disjoint; `master` gate stays GREEN (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T11:17:52Z — Tick 402 (Warden Automated Audit — v0.4.0 Round 2 Remediation 4-Cell Swarm)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`e50f468`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`5` (`master` + `v040-r2-1..v040-r2-4`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1166 MiB`, `/dev/shm`=`250 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Worktrees (`v040-r2-1..v040-r2-4`):** 3/4 committed cleanly (`r2-1` `f537c41` [10], `r2-2` `f6e2037` [5], `r2-3` `0d384ae` [2] — valid identity), 1 active (`r2-4`: 15 [+`objdump_audit.mbt`]; 32 touched files total); `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 401:** `r2-2` committed `f6e2037` cleanly; all 32 paths strictly disjoint; `master` gate stays GREEN (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T11:23:02Z — Tick 403 (Warden Automated Audit — v0.4.0 Round 2 Remediation Merge `21124e1`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`21124e1` (`Merge v0.4.0 Round 2 audit remediation cells (R2-1..R2-4)`, valid identity), dirty=`5` (`wycheproof_native_wbtest.mbt`, `release-manifest.json`, `formal-bridge-impl-receipt.json`, `wycheproof-fast-reject-v032.json`, `WARDEN-LOG.md`), worktrees=`1` (all 4 `v040-r2-1..4` worktrees & branches cleaned up, `WD-GIT-001=0`, `WD-MBTI-001=0`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`250 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`564/637` (**73 stale across 8 `.mars` ledgers**), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, commit identities=`37/37` valid
+- **Delta vs Tick 402:** Round 2 cells merged cleanly (`e50f468 -> 21124e1`), surfacing **NEW `8x HIGH WD-MARS-002`** (73/637 stale pins), **NEW `4x HIGH WD-BENCH-001`** (`v032-rc-bench-{huginn,muninn}.json` stale `c269350 -> 21124e1`), and **NEW `1x HIGH WD-QUINT-001`** (`quint-controls-v032.json` stale `c269350 -> 21124e1`); `2x MEDIUM` (`WD-KG-001`, host `WD-HOST-TMP`) unchanged. **Escalated to coordinator.**
+- **Counts:** critical=`0`, high=`13`, medium=`2`, improvement=`0`
+
+### New Findings (Escalated)
+
+1. **[HIGH] WD-MARS-002 (x8, 73 pins):** Stale 64-hex `code_pin`s across `openspec/changes/selune-ecdsa/obligations.mars:400` (24/128), `spec/SELUNE.mars:688` (1/18), `openspec/changes/selune-jasmin-silverfire/obligations.mars:201` (3/46), `openspec/changes/selune-wasm-signing/obligations.mars:288` (16/133), `openspec/changes/selune-v030/verification/multicore/obligations.mars:196` (8/28), `openspec/changes/selune-v040-silverfire-closure/obligations.mars:173` (15/26), `openspec/changes/selune-v030/obligations.mars:2004` (5/32), and `openspec/changes/selune-cardano-ledger/obligations.mars:452` (1/80). Fix: refresh 64-hex pins and verify with `./bin/selune mars check --fresh` BEFORE cutting the final frozen-code commit.
+2. **[HIGH] WD-BENCH-001 (x4):** `receipts/v032-rc-bench-{huginn,muninn}.json` stale (`c269350822a9 -> 21124e130c56`, 31 non-evidence paths). Fix: re-run on the final frozen-code commit (using `HEAD^{tree}` for `provenance.tree_sha`) and sync `rc-metrics-lock-v032.json`.
+3. **[HIGH] WD-QUINT-001 (x1):** `receipts/quint-controls-v032.json` stale (`c269350822a9 -> 21124e130c56`, 31 non-evidence paths). Fix: regenerate via `./spec/run_quint_controls.sh` on the final frozen-code commit and sync `rc-metrics-lock-v032.json`.
+
+## 2026-12-03T11:27:50Z — Tick 404 (Warden Automated Audit — v0.4.0 Post-R2 Receipt Refresh)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`21124e1`, dirty=`6` (+`ecdsa-native-ct-receipt.json` freshly regenerated), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`250 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`562/637` (75 stale mid-refresh across 8 already-escalated ledgers), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 403:** Fresh `ecdsa-native-ct-receipt.json` regenerated (`88f323007df5 -> 8c469f096063`, `WD-BENCH-001` `4 -> 5`, `selune-ecdsa` stale pins `24 -> 26`); zero new finding categories. Escalation: held while in-flight receipt sync completes.
+- **Counts:** critical=`0`, high=`14`, medium=`2`, improvement=`0`
+
+## 2026-12-03T11:32:46Z — Tick 405 (Warden Automated Audit — v0.4.0 Frozen Code Cut `097e17d`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`097e17d` (`freeze v0.4.0 post-R2 code, dual-host CT receipts, and MARS pins`, valid identity), dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`250 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637` (**100% matched**), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, commit identities=`38/38` valid
+- **Delta vs Tick 404:** **CLOSED ALL `8x HIGH WD-MARS-002`** (`562/637 -> 637/637`) at clean frozen code commit `097e17d`; remaining `10x HIGH` (`9x WD-BENCH-001` [4 CT lock drifts + 1 consumer lock + 4 stale RC bench] + `1x WD-QUINT-001`) + `2x MEDIUM` (`WD-KG-001`, host `WD-HOST-TMP`) awaiting final `097e17d` evidence pass. Escalation: none.
+- **Counts:** critical=`0`, high=`10`, medium=`2`, improvement=`0`
+
+## 2026-12-03T11:37:46Z — Tick 406 (Warden Automated Audit — v0.4.0 Frozen-Tree `097e17d` Evidence Refresh)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`097e17d`, dirty=`4` (`quint-controls-v032.json`, `sfc-latency-attribution-v040.json`, `v032-rc-bench-muninn.json`, `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`251 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 405:** **CLOSED `WD-QUINT-001`** (`receipts/quint-controls-v032.json` regenerated on `097e17d`); **NEW recurring `HIGH WD-BENCH-001` provenance bug** (`receipts/v032-rc-bench-muninn.json` again wrote commit SHA `097e17d08d63...` into `provenance.tree_sha` instead of `097e17d^{tree}` `6d1138c7d472...`; candidate for SIM promotion on `run_bench.mjs`). **Escalated to coordinator.**
+- **Counts:** critical=`0`, high=`11`, medium=`2`, improvement=`0`
+
+### New Finding (Escalated)
+
+1. **[HIGH] WD-BENCH-001 (recurring `provenance.tree_sha` = commit SHA bug):** `receipts/v032-rc-bench-muninn.json` recorded `provenance.tree_sha = "097e17d08d6384f2210c8627cfa5e700134e1db4"` (commit SHA) instead of `git rev-parse 097e17d^{tree}` (`6d1138c7d472dae5bb1c4c7440f06bfc8f073c4b`). Fix: set `provenance.tree_sha` to `6d1138c7d472dae5bb1c4c7440f06bfc8f073c4b` for both muninn and huginn receipts (and record `run_bench.mjs` `HEAD` vs `HEAD^{tree}` fix as SIM candidate) before syncing `rc-metrics-lock-v032.json`.
+
+## 2026-12-03T11:42:51Z — Tick 407 (Warden Automated Audit — v0.4.0 Post-R2 Gate Green `0C/0H`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`097e17d`, dirty=`7` (`rc-metrics-lock-v032.json`, `quint-controls-v032.json`, `v032-rc-bench-{huginn,muninn}.json`, `sfc-latency-attribution{,-huginn}-v040.json`, `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`251 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 406:** **ALL `11x HIGH WD-BENCH-001` CLOSED (`high` `11 -> 0`)** — dual-host `097e17d^{tree}` provenance fixed and `rc-metrics-lock-v032.json` synced. Standard Warden gate is GREEN (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T11:47:46Z — Tick 408 (Warden Automated Audit — v0.4.0 Gate Green `0C/0H`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`097e17d`, dirty=`9` (+`receipts/sfc-rel-audit-v040.json` and `tools/jasmin/run_huginn_full_wire_p256.sh` [+76/-8]), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1161 MiB`, `/dev/shm`=`252 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0` (verified `receipts/sfc-rel-audit-v040.json` diff clean)
+- **Delta vs Tick 407:** Gate stays GREEN (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`); note `tools/jasmin/run_huginn_full_wire_p256.sh` is modified on top of frozen `097e17d` (non-evidence path: committing it will require refreshing `v032-rc-bench` + `quint-controls` if not excluded). Escalation: none (`0C/0H`).
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T11:52:54Z — Tick 409 (Warden Automated Audit — v0.4.0 Gate Green `0C/0H`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`097e17d`, dirty=`9`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1160 MiB`, `/dev/shm`=`251 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 408:** No delta (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T11:57:49Z — Tick 410 (Warden Automated Audit — v0.4.0 Frozen-Tree `bd0dc3a` Evidence Refresh)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bd0dc3a` (`validate exact all-pass calibration XOR chain in SFC-013 full-wire P-256 comparator`, valid identity), dirty=`8` (evidence bundle + `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`39%`, `/tmp`=`1159 MiB`, `/dev/shm`=`251 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, commit identities=`39/39` valid
+- **Delta vs Tick 409:** `bd0dc3a` committed cleanly; `WD-QUINT-001=0`; **6x `HIGH WD-BENCH-001`** active mid-refresh (`receipts/v032-rc-bench-muninn.json` 3rd recurrence of `run_bench.mjs` writing commit SHA `bd0dc3a9cfcb...` into `provenance.tree_sha` instead of `bd0dc3a^{tree}` `28272c61d8a5...`, plus huginn bench & `rc-metrics-lock-v032.json` pending sync). **Escalated to coordinator.**
+- **Counts:** critical=`0`, high=`6`, medium=`2`, improvement=`0`
+
+### New Findings (Escalated)
+
+1. **[HIGH] WD-BENCH-001 (x6, `provenance.tree_sha` recurrence + lock sync):** `receipts/v032-rc-bench-muninn.json` recorded commit SHA `bd0dc3a9cfcb14e79aaf15ab5cf1180a5f491f5e` in `provenance.tree_sha` instead of `git rev-parse bd0dc3a^{tree}` (`28272c61d8a5dae79e551862be91df32f01132d8`). Fix: use `28272c61d8a5dae79e551862be91df32f01132d8` for both muninn & huginn receipts and sync `docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json`.
+
+## 2026-12-03T12:02:47Z — Tick 411 (Warden Automated Audit — v0.4.0 Frozen-Tree `bd0dc3a` Evidence Refresh)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bd0dc3a`, dirty=`8`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`39%`, `/tmp`=`1159 MiB`, `/dev/shm`=`251 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 410:** No delta (`6x HIGH WD-BENCH-001` already escalated at Tick 410, awaiting huginn bench & lock sync; `2x MEDIUM` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`6`, medium=`2`, improvement=`0`
+
+## 2026-12-03T12:07:54Z — Tick 412 (Warden Automated Audit — v0.4.0 Frozen-Tree `bd0dc3a` Evidence Refresh)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`bd0dc3a`, dirty=`9` (+`receipts/sfc013-huginn-full-wire-p256-v040.json` `verdict=PASS`, valid JSON, clean), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`255 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 411:** Fresh `sfc013-huginn-full-wire-p256-v040.json` landed (`PASS`); `6x HIGH WD-BENCH-001` (already escalated at Tick 410) + `2x MEDIUM` unchanged. Escalation: none.
+- **Counts:** critical=`0`, high=`6`, medium=`2`, improvement=`0`
+
+## 2026-12-03T12:12:45Z — Tick 413 (Warden Automated Audit — v0.4.0 Evidence Bundle Committed `9d91009`, Gate Green `0C/0H`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`9d91009` (`record v0.4.0 post-R2 dual-host receipts, live SFC-013, and RC metrics lock`, valid identity), dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`251 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, commit identities=`40/40` valid
+- **Delta vs Tick 412:** **ALL `6x HIGH WD-BENCH-001` CLOSED (`high` `6 -> 0`)** and evidence bundle committed cleanly (`bd0dc3a -> 9d91009`); gate GREEN (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T12:17:45Z — Tick 414 (Warden Automated Audit — v0.4.0 Gate Green `0C/0H`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`9d91009`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`251 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 413:** No delta (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T12:22:47Z — Tick 415 (Warden Automated Audit — v0.4.0 Gate Green `0C/0H`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`9d91009`, dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`251 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 414:** No delta (`0C/0H/2M`: `WD-KG-001`, host `WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`0`
+
+## 2026-12-03T12:27:55Z — Tick 416 (Warden Automated Audit — v0.4.0 Round 3 Surgical Fixes)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`9d91009`, dirty=`4` (`sfmt_pool.c`, `test_sfmt_clone3_isolation.c`, `run_huginn_full_wire_p256.sh`, `WARDEN-LOG.md`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1159 MiB`, `/dev/shm`=`251 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`630/637` (**7 stale across 2 ledgers**), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 415:** Round 3 edits to `sfmt_pool.c` + `test_sfmt_clone3_isolation.c` + `run_huginn_full_wire_p256.sh` surfaced **NEW `2x HIGH WD-MARS-002`** (`7/637` stale pins for `libs/silverfire_mt/csrc/sfmt_pool.c` `8bd87787cba7 -> d5764e018e9f`). **Escalated to coordinator.**
+- **Counts:** critical=`0`, high=`2`, medium=`2`, improvement=`0`
+
+### New Findings (Escalated)
+
+1. **[HIGH] WD-MARS-002:** `openspec/changes/selune-v040-silverfire-closure/obligations.mars:666` — 5/26 stale (`libs/silverfire_mt/csrc/sfmt_pool.c`, expected `8bd87787cba7`, actual `d5764e018e9f`). Fix: refresh 64-hex SHA-256 pins and verify with `./bin/selune mars check --fresh`.
+2. **[HIGH] WD-MARS-002:** `openspec/changes/selune-v030/verification/multicore/obligations.mars:196` — 2/28 stale (`libs/silverfire_mt/csrc/sfmt_pool.c`, expected `8bd87787cba7`, actual `d5764e018e9f`). Fix: refresh 64-hex SHA-256 pins and verify with `./bin/selune mars check --fresh`.
+
+## 2026-12-03T12:32:48Z — Tick 417 (Warden Automated Audit — v0.4.0 Round 3 Verification)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`9d91009`, dirty=`5` (+`receipts/wycheproof-fast-reject-v032.json`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%`, `/tmp`=`1161 MiB`, `/dev/shm`=`251 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`630/637` (7 stale, already escalated at Tick 416), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 416:** `receipts/wycheproof-fast-reject-v032.json` refreshed; findings unchanged (`2x HIGH WD-MARS-002` [already escalated], `1x MEDIUM WD-KG-001`, `1x MEDIUM WD-HOST-TMP`). Escalation: none.
+- **Counts:** critical=`0`, high=`2`, medium=`2`, improvement=`0`
+
+## 2026-12-03T12:37:47Z — Tick 418 (Warden Automated Audit — v0.4.0 Frozen Code Cut `3426110`)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`3426110` (`close R2-2 unidentified startup quarantine retention and R2-3 SFC-013 Git tree replay binding`, valid identity), dirty=`1` (`docs/warden/WARDEN-LOG.md`), worktrees=`2` (`master` + clean detached RAM worktree `/mnt/ai-scratch/selune-v040-rc-wt`)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`39%`, `/tmp`=`1159 MiB`, `/dev/shm`=`251 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637` (**100% matched**), mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`, commit identities=`41/41` valid
+- **Delta vs Tick 417:** **CLOSED `2x HIGH WD-MARS-002`** (`630/637 -> 637/637`); `3426110` advanced 5 non-evidence paths past `bd0dc3a`, surfacing `4x HIGH WD-BENCH-001` + `1x HIGH WD-QUINT-001` (currently regenerating via `/mnt/ai-scratch/selune-v040-rc-wt`; `3426110^{tree}` = `5d88622b4d537aec21c1be95bc2619f6cb89bafa`). **Escalated with exact tree SHA.**
+- **Counts:** critical=`0`, high=`5`, medium=`2`, improvement=`0`
+
+### New Findings (Escalated)
+
+1. **[HIGH] WD-BENCH-001 (x4) & WD-QUINT-001 (x1):** `receipts/v032-rc-bench-{huginn,muninn}.json` and `receipts/quint-controls-v032.json` stale (`bd0dc3a9cfcb -> 34261109124b`, 5 non-evidence paths). Fix: regenerate on `3426110` with `provenance.tree_sha = 5d88622b4d537aec21c1be95bc2619f6cb89bafa` (`3426110^{tree}`) and sync `rc-metrics-lock-v032.json` (+ remove `/mnt/ai-scratch/selune-v040-rc-wt` when done).
+
+## 2026-12-03T12:42:45Z — Tick 419 (Warden Automated Audit — v0.4.0 Frozen-Tree `3426110` Evidence Sync)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`3426110`, dirty=`4` (`quint-controls-v032.json`, `v032-rc-bench-{huginn,muninn}.json`, `WARDEN-LOG.md`), worktrees=`1` (`/mnt/ai-scratch/selune-v040-rc-wt` cleaned up)
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`39%`, `/tmp`=`1159 MiB`, `/dev/shm`=`251 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 418:** **CLOSED `WD-QUINT-001`** and removed temporary RC worktree (`wt` `2 -> 1`); both `v032-rc-bench-{huginn,muninn}.json` landed fresh awaiting `provenance.tree_sha` (`5d88622b4d53...`) fix + `rc-metrics-lock-v032.json` sync (`7x HIGH WD-BENCH-001`, already escalated at Tick 418). Escalation: held mid-sync.
+- **Counts:** critical=`0`, high=`7`, medium=`2`, improvement=`0`
+
+## 2026-12-03T12:47:54Z — Tick 420 (Warden Automated Audit — v0.4.0 Frozen-Tree `3426110` Evidence Sync)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`3426110`, dirty=`4`, worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`39%`, `/tmp`=`1159 MiB`, `/dev/shm`=`252 MiB`
+- **Assurance Checks:** CAG=`36/36`, receipts=`31/31`, MARS pins=`637/637`, mirrors=`4/4`
+- **Hygiene:** `.py`=`0`, attribution=`0`, collisions=`0`, `SFC-021`=`0`
+- **Delta vs Tick 419:** No delta (`7x HIGH WD-BENCH-001` already escalated at Tick 418; `2x MEDIUM` unchanged). Escalation: none.
+- **Counts:** critical=`0`, high=`7`, medium=`2`, improvement=`0`
+
+## 2026-12-03T12:53:36Z — Tick 421 (Warden Final Gate & Session Close — Selûne v0.4.0 Silverfire Closure)
+
+- **Repo:** `/home/hoskinson/moonbit-agentic-platform` HEAD=`4f45ccc` (evidence commit on frozen code `3426110`; 42/42 commits verified `Charles Hoskinson <charles.hoskinson@gmail.com>`), worktrees=`1`
+- **Host:** disk-governor STOP=`absent`, `/mnt/ai-scratch`=`38%` (session peak `39%`), `/tmp`=`1159 MiB`, `/dev/shm`=`252 MiB`
+- **Session Span:** Ticks `339`–`421` (`2026-12-03T06:04:23Z` to `2026-12-03T12:53:36Z`, ~6h49m; baseline Tick `339` at `a989531`, covering Wave 1 `C01..C10`, Wave 2B/Round 1 `R1..R4`, Round 2 `R2-1..R2-4`, and Round 3 closure)
+- **Final Gates:**
+  - `./bin/selune warden gate --release-cut --scope crypto --strict`: **PASS** (exit `0`; `0C/0H/0M/0I`)
+  - `./bin/selune warden gate` (`scope=all`): **PASS** (exit `0`; `0C/0H/2M/0I` — `WD-KG-001` awaiting final graphify sync + pre-existing host `WD-HOST-TMP`)
+- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`36/36`, checklist receipts valid JSON=`31/31`, MARS 64-hex pins matched=`637/637`, mirror SHA-256 parity=`4/4`
+- **Swarm Governance Totals:** `.py` introduced=`0`, attribution leaks=`0`, single-writer file collisions=`0` across 18 parallel cells (Wave 1 `C01..C10` 87 files + R1 `R1..R4` 54 files + R2 `R2-1..R2-4` 32 files), `SFC-021` permanent-row violations=`0`, Lean `sorry`/`admit`/`axiom`=`0`
+- **Counts:** critical=`0`, high=`0`, medium=`2`, improvement=`4`
+
+### Findings
+
+1. **[MEDIUM] WD-KG-001:** Knowledge graph stale against latest structural commit
+   - **Evidence:** `graphify-out/GRAPH_REPORT.md` built at `29dfe2d3e11f != latest structural commit 34261109124b` — queued for immediate post-close graph/wiki sync.
+   - **Fix:** Run `graphify update .` and refresh `docs/architecture/selune-ontology.json`.
+2. **[MEDIUM] WD-HOST-TMP:** Host `/tmp` exceeds 1 GiB RAM/GPU-memory cap
+   - **Evidence:** `/tmp used=1159 MiB (limit=1024 MiB)` — pre-existing host condition across Ticks 339–421.
+   - **Fix:** Remove stale temporary directories in `/tmp` using literal paths.
+
+### Escalated & Remediated Defects (All Closed Pre-Cut)
+
+1. **Tick 359 (`0f7c3bf`):** Wave 1 integration `5x WD-MARS-002` (61/636 stale pins) + `WD-MBTI-001` (`libs/crypto_field`) — closed Ticks 360–361 (`637/637`).
+2. **Tick 366 (`4b62e12`):** `18x WD-QUINT-001` closed + `WD-BENCH-001` lock drift on `receipts/quint-controls-v032.json` — tracked into frozen-tree refresh.
+3. **Tick 381 (`4186d99`):** Round 1 merge `5x WD-MARS-002` (61/637 stale), `3x WD-QUINT-001`, `WD-MBTI-001`, `WD-GIT-001` (3 landed branches `v040-sfc-r01..r03`) — all closed Ticks 382–383 (`637/637`) and Tick 390 (`WD-QUINT-001=0`).
+4. **Ticks 387–391 (`1d7cd3e -> c269350`):** Dual-host CT + formal-bridge `WD-MARS-002`, `2x WD-MBTI-001`, 0-byte huginn stream check, and `WD-BENCH-001` `provenance.tree_sha` commit-vs-tree bug — all closed Tick 392 (`0C/0H`).
+5. **Ticks 403–406 (`21124e1 -> 097e17d`):** Round 2 merge `8x WD-MARS-002` (73/637 stale), `4x WD-BENCH-001`, `WD-QUINT-001`, and recurring `provenance.tree_sha` bug — all closed Tick 407 (`0C/0H`).
+6. **Ticks 410–418 (`bd0dc3a -> 3426110 -> 4f45ccc`):** Round 3 `2x WD-MARS-002` (`sfmt_pool.c`) + final `provenance.tree_sha` (`3426110^{tree}` = `5d88622b4d53...`) & lock sync — all closed Tick 421 (`0C/0H/0M/0I` on `--release-cut --scope crypto --strict`).
+
+### Recurring Process-Improvement Candidates (for `llm-wiki/SIM.md`)
+
+1. **[IMPROVEMENT] SIM-CANDIDATE-01 (`run_bench.mjs` `provenance.tree_sha` Commit-vs-Tree Fix):** Four separate times (Ticks 391, 406, 410, 419), `examples/oracles/ecdsa/bench/run_bench.mjs` emitted `git rev-parse HEAD` (commit SHA) into `provenance.tree_sha` instead of `git rev-parse HEAD^{tree}`, triggering `WD-BENCH-001` (`git_head/git_tree_sha pair does not match repo git object`) and requiring manual fixups on both muninn and huginn receipts. Fix `run_bench.mjs` to emit `HEAD^{tree}` natively.
+2. **[IMPROVEMENT] SIM-CANDIDATE-02 (Atomic Ordered Freeze-Cut Pipeline):** Across Wave 1, Round 1, Round 2, and Round 3 (Ticks 359, 366, 381, 387–390, 403–404, 416), partial receipt regeneration repeatedly cascaded `WD-MARS-002` -> `WD-QUINT-001` -> `WD-BENCH-001` -> `WD-MBTI-001`. Enforce a single ordered freeze-cut script: (1) commit code + `moon info` + `obligations.mars` pins, (2) cut frozen HEAD, (3) regenerate `quint-controls` & dual-host `rc-bench` + sync `rc-metrics-lock` atomically.
+3. **[IMPROVEMENT] SIM-CANDIDATE-03 (Merge-Time Branch & Worktree GC):** Round 1 merge (`4186d99`) left 3 landed stale branches (`WD-GIT-001`, Tick 381) while Round 2 (`21124e1`) removed them cleanly. Bundle `git worktree remove` + `git branch -d` directly into the integration merge helper.
+4. **[IMPROVEMENT] SIM-CANDIDATE-04 (Preflight `/tmp` Hygiene):** Pre-existing host `/tmp` usage (`1159–1168 MiB > 1024 MiB`) persisted across all 83 ticks (`WD-HOST-TMP`). Add a literal-path preflight `/tmp` cleanup before release sessions so `scope=all --strict` evaluates at `0M`.
