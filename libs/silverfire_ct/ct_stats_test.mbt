@@ -1356,15 +1356,16 @@ test "V032-H-002 / R1-18 / A2-04: SafeGCD30 verifies standalone 4 kernels, rejec
   let sym_norm = "000000000001ec04 <_M0FP29hoskinson22agentic__crypto__field19sg30__normalize__30.isra.0>:\n" +
     "   1ec04:\t8a010000 \tand\tx0, x0, x1\n" +
     "   1ec08:\td65f03c0 \tret\n"
-  // Exact 2 nested public counted-loop back-edges (30 inner + 20 outer), both backward with immediate subs #0x1
+  // Exact 2 nested public counted-loop back-edges (30 inner in caller-saved w3 + 20 outer
+  // in callee-saved w25 surviving bl calls), both backward with immediate mov + subs #0x1
   let sym_inv = "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
-    "   26200:\t52800285 \tmov\tw5, #0x14\n" +
+    "   26200:\t52800299 \tmov\tw25, #0x14\n" +
     "   26204:\t528003c3 \tmov\tw3, #0x1e\n" +
     "   26208:\t71000463 \tsubs\tw3, w3, #0x1\n" +
     "   2620c:\t54ffffe1 \tb.ne\t26208 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core+0x8>\n" +
     "   26210:\t97fffec0 \tbl\t1edc0\n" +
     "   26214:\t97ffff5b \tbl\t1ef00\n" +
-    "   26218:\t710004a5 \tsubs\tw5, w5, #0x1\n" +
+    "   26218:\t71000739 \tsubs\tw25, w25, #0x1\n" +
     "   2621c:\t54ffff41 \tb.ne\t26204 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core+0x4>\n" +
     "   26220:\t97fffe44 \tbl\t1ec04\n" +
     "   26224:\td65f03c0 \tret\n"
@@ -1850,4 +1851,370 @@ test "A2-05 / A2-08: not_run populates resolution_errors, audited_ranges non-emp
     )
     is Err(_),
   )
+}
+
+///|
+test "R1-18 / A2-04: PublicCountedLoop def-use provenance rejects secret cmp #0, CFG-join taint, memory/call-clobbered counters, and extra 3rd back-edge" {
+  let sym_de = "000000000001edc0 <_M0FP29hoskinson22agentic__crypto__field20sg30__update__de__30.isra.0>:\n" +
+    "   1edc0:\t9b017c02 \tmul\tx2, x0, x1\n" +
+    "   1edc4:\td65f03c0 \tret\n"
+  let sym_fg = "000000000001ef00 <_M0FP29hoskinson22agentic__crypto__field24sg30__update__fg__30__ct>:\n" +
+    "   1ef00:\t9b017c02 \tmul\tx2, x0, x1\n" +
+    "   1ef04:\td65f03c0 \tret\n"
+  let sym_norm = "000000000001ec04 <_M0FP29hoskinson22agentic__crypto__field19sg30__normalize__30.isra.0>:\n" +
+    "   1ec04:\t8a010000 \tand\tx0, x0, x1\n" +
+    "   1ec08:\td65f03c0 \tret\n"
+  let helpers = sym_de + sym_fg + sym_norm
+
+  // Positive control 1: x86_64 AT&T nested 20x30 public counted loops using callee-saved %r12d
+  // across callq and %ecx inside the inner loop MUST PASS.
+  let x86_clean_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t41 bc 14 00 00 00    \tmov    $0x14,%r12d\n" +
+    "   26206:\tb9 1e 00 00 00       \tmov    $0x1e,%ecx\n" +
+    "   2620b:\t83 e9 01             \tsub    $0x1,%ecx\n" +
+    "   2620e:\t75 fb                \tjne    2620b\n" +
+    "   26210:\te8 ab 8b ff ff       \tcallq  1edc0\n" +
+    "   26215:\te8 e6 8c ff ff       \tcallq  1ef00\n" +
+    "   2621a:\t41 83 ec 01          \tsub    $0x1,%r12d\n" +
+    "   2621e:\t75 e6                \tjne    26206\n" +
+    "   26220:\te8 df 89 ff ff       \tcallq  1ec04\n" +
+    "   26225:\tc3                   \tretq\n"
+  let x86_clean_scan = @silverfire_ct.parse_objdump_disassembly(
+    x86_clean_inv, "/tmp/sg30_x86_clean.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(x86_clean_scan.branch_leak_count, 0)
+  assert_true(x86_clean_scan.resolution_errors.is_empty())
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      x86_clean_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Ok(_),
+  )
+
+  // Positive control 2: ARM64 count-up public induction (`mov #0`, `add #1`, `cmp #imm`, `b.lt`) MUST PASS.
+  let arm_countup_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t52800019 \tmov\tw25, #0x0\n" +
+    "   26204:\t52800003 \tmov\tw3, #0x0\n" +
+    "   26208:\t11000463 \tadd\tw3, w3, #0x1\n" +
+    "   2620c:\t7100787f \tcmp\tw3, #0x1e\n" +
+    "   26210:\t54ffffcb \tb.lt\t26208\n" +
+    "   26214:\t97fffec0 \tbl\t1edc0\n" +
+    "   26218:\t11000739 \tadd\tw25, w25, #0x1\n" +
+    "   2621c:\t7100533f \tcmp\tw25, #0x14\n" +
+    "   26220:\t54ffff2b \tb.lt\t26204\n" +
+    "   26224:\td65f03c0 \tret\n"
+  let arm_countup_scan = @silverfire_ct.parse_objdump_disassembly(
+    arm_countup_inv, "/tmp/sg30_arm_countup.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(arm_countup_scan.branch_leak_count, 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      arm_countup_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Ok(_),
+  )
+
+  // Negative control (a1): `cmp <secret_reg>, #0; b.ne <back>` MUST FAIL even with exact 2 backward branches!
+  let secret_cmp_imm_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t52800299 \tmov\tw25, #0x14\n" +
+    "   26204:\t7100001f \tcmp\tw0, #0x0\n" +
+    "   26208:\t54ffffe1 \tb.ne\t26204\n" +
+    "   2620c:\t71000739 \tsubs\tw25, w25, #0x1\n" +
+    "   26210:\t54ffffa1 \tb.ne\t26204\n" +
+    "   26214:\td65f03c0 \tret\n"
+  let secret_cmp_imm_scan = @silverfire_ct.parse_objdump_disassembly(
+    secret_cmp_imm_inv, "/tmp/sg30_secret_cmp_imm.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(secret_cmp_imm_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      secret_cmp_imm_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Negative control (a2): `subs <secret_reg>, <secret_reg>, #1; b.ne <back>` (never initialized by immediate mov) MUST FAIL!
+  let secret_subs_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t52800299 \tmov\tw25, #0x14\n" +
+    "   26204:\t71000400 \tsubs\tw0, w0, #0x1\n" +
+    "   26208:\t54ffffe1 \tb.ne\t26204\n" +
+    "   2620c:\t71000739 \tsubs\tw25, w25, #0x1\n" +
+    "   26210:\t54ffffa1 \tb.ne\t26204\n" +
+    "   26214:\td65f03c0 \tret\n"
+  let secret_subs_scan = @silverfire_ct.parse_objdump_disassembly(
+    secret_subs_inv, "/tmp/sg30_secret_subs.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(secret_subs_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      secret_subs_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Negative control (a3): counter initialized from memory load (`ldr w3, [x0]`) MUST FAIL!
+  let mem_init_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t52800299 \tmov\tw25, #0x14\n" +
+    "   26204:\tb9400003 \tldr\tw3, [x0]\n" +
+    "   26208:\t71000463 \tsubs\tw3, w3, #0x1\n" +
+    "   2620c:\t54ffffe1 \tb.ne\t26208\n" +
+    "   26210:\t71000739 \tsubs\tw25, w25, #0x1\n" +
+    "   26214:\t54ffff81 \tb.ne\t26204\n" +
+    "   26218:\td65f03c0 \tret\n"
+  let mem_init_scan = @silverfire_ct.parse_objdump_disassembly(
+    mem_init_inv, "/tmp/sg30_mem_init.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(mem_init_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      mem_init_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Negative control (b1): register tainted on loop back-edge across CFG join (`add w3, w3, w0` after `subs`) MUST FAIL!
+  let backedge_taint_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t52800299 \tmov\tw25, #0x14\n" +
+    "   26204:\t528003c3 \tmov\tw3, #0x1e\n" +
+    "   26208:\t71000463 \tsubs\tw3, w3, #0x1\n" +
+    "   2620c:\t0b000063 \tadd\tw3, w3, w0\n" +
+    "   26210:\t54ffffc1 \tb.ne\t26208\n" +
+    "   26214:\t71000739 \tsubs\tw25, w25, #0x1\n" +
+    "   26218:\t54ffff61 \tb.ne\t26204\n" +
+    "   2621c:\td65f03c0 \tret\n"
+  let backedge_taint_scan = @silverfire_ct.parse_objdump_disassembly(
+    backedge_taint_inv, "/tmp/sg30_backedge_taint.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(backedge_taint_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      backedge_taint_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Negative control (b2): register tainted across an unconditional/diamond CFG join MUST FAIL!
+  let join_taint_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t52800299 \tmov\tw25, #0x14\n" +
+    "   26204:\t528003c3 \tmov\tw3, #0x1e\n" +
+    "   26208:\t14000002 \tb\t26210\n" +
+    "   2620c:\tb9400003 \tldr\tw3, [x0]\n" +
+    "   26210:\t71000463 \tsubs\tw3, w3, #0x1\n" +
+    "   26214:\t54ffffe1 \tb.ne\t26210\n" +
+    "   26218:\t71000739 \tsubs\tw25, w25, #0x1\n" +
+    "   2621c:\t54ffff41 \tb.ne\t26204\n" +
+    "   26220:\td65f03c0 \tret\n"
+  let join_taint_scan = @silverfire_ct.parse_objdump_disassembly(
+    join_taint_inv, "/tmp/sg30_join_taint.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(join_taint_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      join_taint_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Negative control (b3): flags carried across a CFG join (branch target label) MUST FAIL!
+  let flags_join_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t52800299 \tmov\tw25, #0x14\n" +
+    "   26204:\t528003c3 \tmov\tw3, #0x1e\n" +
+    "   26208:\t71000463 \tsubs\tw3, w3, #0x1\n" +
+    "   2620c:\td503201f \tnop\n" +
+    "   26210:\t54ffffe1 \tb.ne\t2620c\n" +
+    "   26214:\t71000739 \tsubs\tw25, w25, #0x1\n" +
+    "   26218:\t54ffff61 \tb.ne\t26204\n" +
+    "   2621c:\td65f03c0 \tret\n"
+  let flags_join_scan = @silverfire_ct.parse_objdump_disassembly(
+    flags_join_inv, "/tmp/sg30_flags_join.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(flags_join_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      flags_join_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Negative control (b4): caller-saved induction counter `w5` clobbered by `bl` inside outer loop MUST FAIL!
+  let call_clobber_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t52800285 \tmov\tw5, #0x14\n" +
+    "   26204:\t528003c3 \tmov\tw3, #0x1e\n" +
+    "   26208:\t71000463 \tsubs\tw3, w3, #0x1\n" +
+    "   2620c:\t54ffffe1 \tb.ne\t26208\n" +
+    "   26210:\t97fffec0 \tbl\t1edc0\n" +
+    "   26214:\t710004a5 \tsubs\tw5, w5, #0x1\n" +
+    "   26218:\t54ffff61 \tb.ne\t26204\n" +
+    "   2621c:\td65f03c0 \tret\n"
+  let call_clobber_scan = @silverfire_ct.parse_objdump_disassembly(
+    call_clobber_inv, "/tmp/sg30_call_clobber.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(call_clobber_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      call_clobber_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Negative control (c): extra 3rd backward counted-loop branch (even cleanly initialized) MUST FAIL!
+  let three_back_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t52800299 \tmov\tw25, #0x14\n" +
+    "   26204:\t528003c3 \tmov\tw3, #0x1e\n" +
+    "   26208:\t71000463 \tsubs\tw3, w3, #0x1\n" +
+    "   2620c:\t54ffffe1 \tb.ne\t26208\n" +
+    "   26210:\t52800144 \tmov\tw4, #0x0a\n" +
+    "   26214:\t71000484 \tsubs\tw4, w4, #0x1\n" +
+    "   26218:\t54ffffe1 \tb.ne\t26214\n" +
+    "   2621c:\t71000739 \tsubs\tw25, w25, #0x1\n" +
+    "   26220:\t54ffff21 \tb.ne\t26204\n" +
+    "   26224:\td65f03c0 \tret\n"
+  let three_back_scan = @silverfire_ct.parse_objdump_disassembly(
+    three_back_inv, "/tmp/sg30_three_back.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(three_back_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      three_back_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Negative control (d): backward branch targeting outside symbol start MUST FAIL!
+  let outside_back_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t52800299 \tmov\tw25, #0x14\n" +
+    "   26204:\t528003c3 \tmov\tw3, #0x1e\n" +
+    "   26208:\t71000463 \tsubs\tw3, w3, #0x1\n" +
+    "   2620c:\t54ffffe1 \tb.ne\t1edc0\n" +
+    "   26210:\t71000739 \tsubs\tw25, w25, #0x1\n" +
+    "   26214:\t54ffff81 \tb.ne\t26204\n" +
+    "   26218:\td65f03c0 \tret\n"
+  let outside_back_scan = @silverfire_ct.parse_objdump_disassembly(
+    outside_back_inv, "/tmp/sg30_outside_back.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(outside_back_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      outside_back_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+}
+
+///|
+test "A2-08: indirect call opcodes (blr/blra*/call*), x86 prefixes (notrack/bnd), and non-AT&T Intel syntax rejected fail-closed" {
+  // 1. ARM64 indirect calls: blr, blraa, blrab, blraaz, blrabz
+  let arm_icalls : Array[(String, String)] = [
+    ("blr", "   1fb00:\td63f0000 \tblr\tx0\n"),
+    ("blraa", "   1fb00:\td73f0801 \tblraa\tx0, x1\n"),
+    ("blrab", "   1fb00:\td73f0c01 \tblrab\tx0, x1\n"),
+    ("blraaz", "   1fb00:\td63f081f \tblraaz\tx0\n"),
+    ("blrabz", "   1fb00:\td63f0c1f \tblrabz\tx0\n"),
+  ]
+  for pair in arm_icalls {
+    let (op_name, insn_line) = pair
+    let d = "000000000001fb00 <_M0FP29hoskinson22agentic__crypto__field25fe9__secp__mul__small__ct>:\n" +
+      insn_line +
+      "   1fb04:\td65f03c0 \tret\n"
+    let s = @silverfire_ct.parse_objdump_disassembly(
+      d, "/tmp/a208_" + op_name + ".exe", SYNTH_BIN_HEX,
+    )
+    assert_true(s.branch_leak_count > 0)
+    assert_true(s.flagged_instructions.contains(op_name))
+    assert_true(
+      @silverfire_ct.verify_objdump_scan_gate(s, "sha256:" + SYNTH_BIN_HEX)
+      is Err(_),
+    )
+  }
+
+  // 2. x86_64 AT&T indirect calls: call *%rax, callq *(%rdi)
+  let x86_icalls : Array[(String, String)] = [
+    ("call", "   1fb00:\tff d0                \tcall   *%rax\n"),
+    ("callq", "   1fb00:\tff 17                \tcallq  *(%rdi)\n"),
+  ]
+  for pair in x86_icalls {
+    let (op_name, insn_line) = pair
+    let d = "000000000001fb00 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+      insn_line +
+      "   1fb02:\tc3                   \tret\n"
+    let s = @silverfire_ct.parse_objdump_disassembly(
+      d, "/tmp/a208_" + op_name + ".exe", SYNTH_BIN_HEX,
+    )
+    assert_true(s.branch_leak_count > 0)
+    assert_true(s.flagged_instructions.contains(op_name))
+    assert_true(
+      @silverfire_ct.verify_objdump_scan_gate(s, "sha256:" + SYNTH_BIN_HEX)
+      is Err(_),
+    )
+  }
+
+  // 3. x86_64 prefixed forms: notrack jmp *%rax, bnd jmp *%rax, notrack callq *%rax, bnd notrack call *%rax, bnd jne
+  let x86_prefixed : Array[(String, String)] = [
+    ("jmp", "   1fb00:\t3e ff e0             \tnotrack jmp    *%rax\n"),
+    ("jmp", "   1fb00:\tf2 ff e0             \tbnd jmp    *%rax\n"),
+    ("callq", "   1fb00:\t3e ff d0             \tnotrack callq  *%rax\n"),
+    ("call", "   1fb00:\tf2 3e ff d0          \tbnd notrack call *%rax\n"),
+    ("jne", "   1fb00:\tf2 75 04             \tbnd jne    1fb06\n"),
+  ]
+  for pair in x86_prefixed {
+    let (expected_op, insn_line) = pair
+    let d = "000000000001fb00 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+      insn_line +
+      "   1fb06:\tc3                   \tret\n"
+    let s = @silverfire_ct.parse_objdump_disassembly(
+      d, "/tmp/a208_pfx.exe", SYNTH_BIN_HEX,
+    )
+    assert_true(s.branch_leak_count > 0)
+    assert_true(s.flagged_instructions.contains(expected_op))
+    assert_true(
+      @silverfire_ct.verify_objdump_scan_gate(s, "sha256:" + SYNTH_BIN_HEX)
+      is Err(_),
+    )
+  }
+
+  // 4. Non-AT&T Intel-syntax x86 disassembly MUST FAIL CLOSED (jmp rax, notrack jmp rax,
+  //    call rdx, jmp QWORD PTR [rax], mov rax, rdi)
+  let intel_cases : Array[String] = [
+    "   1fb00:\tff e0                \tjmp    rax\n",
+    "   1fb00:\t3e ff e0             \tnotrack jmp rax\n",
+    "   1fb00:\tff d2                \tcall   rdx\n",
+    "   1fb00:\tff 20                \tjmp    QWORD PTR [rax]\n",
+    "   1fb00:\t48 89 f8             \tmov    rax, rdi\n",
+  ]
+  for insn_line in intel_cases {
+    let d = "000000000001fb00 <mbcrypto_rfc6979_select_candidate_ct>:\n" +
+      insn_line +
+      "   1fb04:\tc3                   \tret\n"
+    let s = @silverfire_ct.parse_objdump_disassembly(
+      d, "/tmp/a208_intel.exe", SYNTH_BIN_HEX,
+    )
+    assert_true(s.branch_leak_count > 0)
+    assert_false(s.resolution_errors.is_empty())
+    assert_true(
+      @silverfire_ct.verify_objdump_scan_gate(s, "sha256:" + SYNTH_BIN_HEX)
+      is Err(_),
+    )
+  }
 }
