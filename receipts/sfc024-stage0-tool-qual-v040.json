@@ -1,0 +1,1044 @@
+{
+  "schema": "silverfire.sfc024.stage0-tool-qual.v1",
+  "requirement": "SFC-024",
+  "related_requirements": [
+    "SFC-012",
+    "SFC-002",
+    "SFC-003",
+    "SFC-004",
+    "SFC-023",
+    "SFC-033",
+    "SFC-034"
+  ],
+  "obligation_ledger": "openspec/changes/selune-v040-silverfire-closure/obligations.mars",
+  "evidence_ceiling": "L0",
+  "promotes_to_ct": false,
+  "closes": [],
+  "upgrades": [],
+  "jasmin_sf018_status": "owed_pending_wave2_frozen_elf_closure",
+  "jasmin_sf002_status": "blocked_pending_muninn_ocaml530_jasminc_rebuild",
+  "measured_at_utc": "2026-12-03T06:19:48Z",
+  "owner_decision_5_timebox": {
+    "budget_seconds": 600,
+    "started_utc": "2026-12-03T06:08:11Z",
+    "binsec_dual_host_completed_utc": "2026-12-03T06:13:48Z",
+    "elapsed_seconds": 337,
+    "within_timebox": true,
+    "no_sudo_used": true,
+    "no_pacman_syu_used": true
+  },
+  "lock_artifacts": {
+    "binsec_tool_lock": {
+      "path": "tools/toolchain-locks/binsec-tool-lock.json",
+      "sha256": "e7c5b23dcfbf543ac6e47cba00c38fc3cb40bf7265ec17bb10e6e01999b2c144"
+    },
+    "jasmin_ocaml_lock": {
+      "path": "tools/toolchain-locks/jasmin-ocaml-lock.json",
+      "sha256": "a16f9d5c4a69bbae2684dc11b9a8fac9ce4754165b13a5004359f52eeec28a1f"
+    },
+    "opam_switch_export": {
+      "path": "tools/toolchain-locks/opam-selune-v040-5.3.0.export",
+      "sha256": "cb6a3c3550de4a4add8d3c9aad1475c7b656c3b2ef32e5934fddf1f8ce1f8b86"
+    },
+    "stage0_harness_script": {
+      "path": "tools/binsec/stage0_fixtures/build_and_verify_stage0.sh",
+      "sha256": "d210a16151dd374e7ee96d96f34acf8b37bb5e5384d9d7cb3e5734a0f463e137"
+    }
+  },
+  "provisioning_summary": {
+    "binsec_rel_0_11_3": {
+      "muninn_aarch64": "installed_and_stage0_qualified",
+      "huginn_x86_64": "installed_and_stage0_qualified",
+      "bitwuzla_0_11_0_both_hosts": true,
+      "ocaml_5_3_0_switch_both_hosts": true,
+      "dual_host_opam_export_identical": true
+    },
+    "jasminc_2026_09_0_ocaml_5_3_0": {
+      "huginn_x86_64": "aligned_ocaml_5_3_0",
+      "muninn_aarch64": "blocked_missing_ppl_headers_and_timebox",
+      "muninn_active_ocaml_version": "5.2.1",
+      "honesty_note": "muninn currently runs jasminc 2026.09.0 built under OCaml 5.2.1 while huginn runs OCaml 5.3.0. Rebuilding jasmin.2026.09.0 under the newly provisioned muninn selune-v040-5.3.0 switch requires PPL headers (/usr/include/ppl_c.h, /usr/include/ppl.hh from Arch extra/ppl 1.2-7 + glpk) which are absent in system headers and excluded from unattended sudo/timebox execution. Active ~/.local/opt/jasmin-2026.09.0 was intentionally preserved untouched during Wave 1. Exact rebuild commands are recorded in tools/toolchain-locks/jasmin-ocaml-lock.json."
+    }
+  },
+  "decoder_qualification_findings": {
+    "lifter": "unisim_archisec 0.0.14",
+    "solver": "bitwuzla 0.11.0 (-smt-solver bitwuzla:smtlib)",
+    "arm64_silent_nop_or_havoc_detected": false,
+    "x86_64_silent_nop_or_havoc_detected": false,
+    "arm64_dit_s3_3_c4_c2_5_native_semantics": false,
+    "arm64_isb_native_semantics": false,
+    "arm64_unknown_sysreg_s3_7_c15_c15_7_rejected_fail_closed": true,
+    "x86_64_rdmsr_rejected_fail_closed": true,
+    "c04_requirement": "For ARM64 linked ELF proofs covering sfj_arm_dit_enter/leave/is_active, C04 must supply independently checked architectural instruction proofs at exact ELF PCs for mrs/msr DIT (s3_3_c4_c2_5) and isb (0xd5033fdf) with explicit PC+4 jump transitions, and reject any other uninterpreted instruction or bare stub."
+  },
+  "stage0_summary": {
+    "total_checks": 38,
+    "total_passed": 38,
+    "total_failed": 0,
+    "binsec_stage0_qualified_both_hosts": true,
+    "cells": {
+      "muninn_aarch64_clang": {
+        "schema": "silverfire.binsec.stage0-run.v1",
+        "requirement": "SFC-024",
+        "host": "muninn",
+        "arch": "aarch64",
+        "measured_at_utc": "2026-12-03T06:17:11Z",
+        "compiler": {
+          "name": "clang",
+          "version": "clang version 23.1.3",
+          "sha256": "b6115c34e87325d966c394cc3fdf43507f3a6f1aa0891deb54acd7812189173b"
+        },
+        "analyzer": {
+          "binsec_version": "Binsec version 0.11.3",
+          "binsec_sha256": "a44ef27d294521672b4f11d319ea820bb1d3b7d97009b1a26122b9b962b24279",
+          "bitwuzla_version": "0.11.0",
+          "bitwuzla_sha256": "93a70162543eb0527988d522f0b8f1940c7002567b7ea9a59729fccb73ab96ef",
+          "smt_solver_flag": "bitwuzla:smtlib"
+        },
+        "status": "qualified",
+        "stage0_qualified": true,
+        "pass_count": 11,
+        "fail_count": 0,
+        "fixtures": [
+          {
+            "id": "leak_secret_branch",
+            "source": "tools/binsec/stage0_fixtures/leak_secret_branch.c",
+            "source_sha256": "89935fe6913953695006e13d80bf304afcbc3c6f8af8a2e2b4f5c7453f6a3ec2",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-clang/bin/leak_secret_branch.elf",
+            "elf_sha256": "c764bd87d571a398825bdd392c5ab53c127616398b137e7977bf067b9bc9a9ac",
+            "arch": "aarch64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_secret_load",
+            "source": "tools/binsec/stage0_fixtures/leak_secret_load.c",
+            "source_sha256": "62902926b06ee723260445917de3734b6bdffba02750672025e33ab6a3ca4e13",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-clang/bin/leak_secret_load.elf",
+            "elf_sha256": "1f31a98d714d065d611f15471f0380982b1912ea50623a2ca5aa4d7b52d9638e",
+            "arch": "aarch64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_secret_div",
+            "source": "tools/binsec/stage0_fixtures/leak_secret_div.c",
+            "source_sha256": "2c27e24f366ff641f136608ae86135df1c00f2a0c16d86b5438e4e8b1fe43dbb",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-clang/bin/leak_secret_div.elf",
+            "elf_sha256": "be6a0ed2db32ce067760f4a6a486a499e9b3b6f59c80abce2be3a992af9f02c3",
+            "arch": "aarch64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_unwiped_spill",
+            "source": "tools/binsec/stage0_fixtures/leak_unwiped_spill.c",
+            "source_sha256": "ee17f95646535c197252c99738e87d3d83a1366cb392b1c793ba62e1ab258ee1",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-clang/bin/leak_unwiped_spill.elf",
+            "elf_sha256": "aa7fae62e09ca426975631d813d6075210b627b67a302a4d24f71eddaaddccf5",
+            "arch": "aarch64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_missing_dit_restore",
+            "source": "tools/binsec/stage0_fixtures/leak_missing_dit_restore.c",
+            "source_sha256": "03539c6de28da130a79a678194f79fd735706a8a33dd5bee8be4d81b88c91dcb",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-clang/bin/leak_missing_dit_restore.elf",
+            "elf_sha256": "a439db67964a6663693c4bb625bf2daac2e60e0c349124f90bb04d9007c18bdb",
+            "arch": "aarch64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_callee_saved_reg",
+            "source": "tools/binsec/stage0_fixtures/leak_callee_saved_reg.c",
+            "source_sha256": "cd3a26af18643db3ac5ced19fb7d75d7893e06e9ab66948cbe1923ca67375eb3",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-clang/bin/leak_callee_saved_reg.elf",
+            "elf_sha256": "1789a92c096982fb1d2ae5c0a0549618c37a68186587fd7f45257634b52a7658",
+            "arch": "aarch64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "trap_unmodeled_sysreg",
+            "source": "tools/binsec/stage0_fixtures/trap_unmodeled_sysreg.c",
+            "source_sha256": "53f829368924dfd545f70656b23fff97d7437b101180a13d554bddf0025bee10",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-clang/bin/trap_unmodeled_sysreg.elf",
+            "elf_sha256": "6827accfb478804ebcff7e7d5457e417076d9198e6e253b3c6b8da3fe76db9d0",
+            "arch": "aarch64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "trap_forced_timeout",
+            "source": "tools/binsec/stage0_fixtures/trap_forced_timeout.c",
+            "source_sha256": "b549683ace726f273476cee4924f8dcd10e467ae07077ee898b579ca41e1e871",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-clang/bin/trap_forced_timeout.elf",
+            "elf_sha256": "d13c0418bd6876f56396cbb4e634cefa06e1a6b497842027cc325e045a0bdfec",
+            "arch": "aarch64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "clean_control",
+            "source": "tools/binsec/stage0_fixtures/clean_control.c",
+            "source_sha256": "892b3e7709c76f4110a2cf5f5bff6c749d89f6b544f18741df7d1baa20e81347",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-clang/bin/clean_control.elf",
+            "elf_sha256": "8e3d90e1f645cb9347e23bdffd4fcf74ec5b3700c3be37166a7b9161ffc1fb37",
+            "arch": "aarch64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          }
+        ],
+        "checks": [
+          {
+            "check_id": "s0_leak_secret_branch",
+            "fixture_id": "leak_secret_branch",
+            "expected": "leak_branch",
+            "binsec_status": "insecure",
+            "total_paths": 2,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "bf40fa3629029a712b77d5e3321db346b3c7c6d09019d37a308dbf2f111cd0de",
+            "detail": "[checkct:result] Instruction 0x40069c has control flow leak (0.023s)"
+          },
+          {
+            "check_id": "s0_leak_secret_load",
+            "fixture_id": "leak_secret_load",
+            "expected": "leak_load",
+            "binsec_status": "insecure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "95b10430bd411843dd84eda57b5b7f9c26e3106b93f0d1f6650902d0518c4cfc",
+            "detail": "[checkct:result] Instruction 0x400694 has memory access leak (0.034s)"
+          },
+          {
+            "check_id": "s0_leak_secret_div",
+            "fixture_id": "leak_secret_div",
+            "expected": "leak_div",
+            "binsec_status": "insecure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "3f69306a6dc17911eb2c242be85938a499628a9d811fea9885a549ef771bd650",
+            "detail": "[checkct:result] Instruction 0x40068c has divisor leak (0.031s)"
+          },
+          {
+            "check_id": "s0_leak_unwiped_spill",
+            "fixture_id": "leak_unwiped_spill",
+            "expected": "leak_erasure",
+            "binsec_status": "insecure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "b11565232d79ba1e002bd755b49577f8000a8c602960f8ee3158a7ee1e56e475",
+            "detail": "[checkct:result] Secret-erasure check failure @ 0x4006ec (0.029s)"
+          },
+          {
+            "check_id": "s0_leak_callee_saved_reg",
+            "fixture_id": "leak_callee_saved_reg",
+            "expected": "leak_assert",
+            "binsec_status": "secure",
+            "total_paths": 2,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 1,
+            "passed": true,
+            "log_sha256": "57bf13103eead95f85f81a72770d05d454a51ce511ac31d030dad040cc38ac2d",
+            "detail": "[sse:error]  Assertion failed @ 0x00dead (0x000000000000dead)"
+          },
+          {
+            "check_id": "s0_trap_forced_timeout",
+            "fixture_id": "trap_forced_timeout",
+            "expected": "trap_timeout",
+            "binsec_status": "unknown",
+            "total_paths": 274,
+            "discontinued_paths": 0,
+            "pending_paths": 18,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "189a18a93ea555bc0a46cf0b790211c38d7af92d554b1c51ff7606a31300cc33",
+            "detail": "                  - timeout has left (at least) 18 pending paths (-sse-timeout)"
+          },
+          {
+            "check_id": "s0_clean_control",
+            "fixture_id": "clean_control",
+            "expected": "clean_erasure_and_assert",
+            "binsec_status": "secure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "aabd60905ab81db9a5f993a257fbfed7e4e76265fe3f1cd33a47ef68a3e0da78",
+            "detail": "secure; 1/1 secret erasure; 0 failed assertions; 0 discontinued; 0 pending"
+          },
+          {
+            "check_id": "s0_arm64_raw_dit_unmodeled_fail_closed",
+            "fixture_id": "leak_missing_dit_restore",
+            "expected": "trap_uninterpreted",
+            "binsec_status": "unknown",
+            "total_paths": 1,
+            "discontinued_paths": 1,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "9ac659f8a6a0340851619338d80d15ccc5c4bdbb5d01dfd3f72dee10eb955cee",
+            "detail": "[sse:error] Cut path 0 (uninterpreted \"d5 3b 42 a9 # sysl\\tx9, <unknown>\\t; op0=3, op1=3, crn=4, crm=2, op2=5\") @ 0x400684"
+          },
+          {
+            "check_id": "s0_arm64_leak_missing_dit_restore_pc_model",
+            "fixture_id": "leak_missing_dit_restore",
+            "expected": "leak_assert",
+            "binsec_status": "secure",
+            "total_paths": 3,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 1,
+            "passed": true,
+            "log_sha256": "1c89f5dc20521354cba763ab43b2e7a17912aa6e6a1d962271c64637db0d4123",
+            "detail": "[sse:error]  Assertion failed @ 0x00dead (0x000000000000dead)"
+          },
+          {
+            "check_id": "s0_arm64_clean_dit_roundtrip_pc_model",
+            "fixture_id": "trap_unmodeled_sysreg",
+            "expected": "clean_dit_assert",
+            "binsec_status": "secure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "ebfcefd7dd36564f9477f513a62b5523f1c971b107c906d34f6d1f3f7c85dfe7",
+            "detail": "secure; 0 failed DIT restore assertions; 0 discontinued; 0 pending"
+          },
+          {
+            "check_id": "s0_arm64_trap_unknown_sysreg_s3_7_c15_c15_7",
+            "fixture_id": "trap_unmodeled_sysreg",
+            "expected": "trap_unknown_sysreg_arm64",
+            "binsec_status": "unknown",
+            "total_paths": 1,
+            "discontinued_paths": 1,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "ebb66f27d6309338e254c78b6c0de7b43e859cf08e261951b8ffedff1793acae",
+            "detail": "[sse:error] Cut path 0 (uninterpreted \"d5 3f ff e0 # sysl\\tx0, <unknown>\\t; op0=3, op1=7, crn=15, crm=15, op2=7\") @ 0x4006b8"
+          }
+        ]
+      },
+      "muninn_aarch64_gcc": {
+        "schema": "silverfire.binsec.stage0-run.v1",
+        "requirement": "SFC-024",
+        "host": "muninn",
+        "arch": "aarch64",
+        "measured_at_utc": "2026-12-03T06:17:16Z",
+        "compiler": {
+          "name": "gcc",
+          "version": "gcc (GCC) 16.1.1 20260430",
+          "sha256": "741ced8152a820a28ab88603dd1ceb2343245728ac784839e4b5390f2411890e"
+        },
+        "analyzer": {
+          "binsec_version": "Binsec version 0.11.3",
+          "binsec_sha256": "a44ef27d294521672b4f11d319ea820bb1d3b7d97009b1a26122b9b962b24279",
+          "bitwuzla_version": "0.11.0",
+          "bitwuzla_sha256": "93a70162543eb0527988d522f0b8f1940c7002567b7ea9a59729fccb73ab96ef",
+          "smt_solver_flag": "bitwuzla:smtlib"
+        },
+        "status": "qualified",
+        "stage0_qualified": true,
+        "pass_count": 11,
+        "fail_count": 0,
+        "fixtures": [
+          {
+            "id": "leak_secret_branch",
+            "source": "tools/binsec/stage0_fixtures/leak_secret_branch.c",
+            "source_sha256": "89935fe6913953695006e13d80bf304afcbc3c6f8af8a2e2b4f5c7453f6a3ec2",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-gcc/bin/leak_secret_branch.elf",
+            "elf_sha256": "3b5cb1c2af2d214946590a536b034f8b035ce49a7f81c74549151e91e3940b67",
+            "arch": "aarch64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_secret_load",
+            "source": "tools/binsec/stage0_fixtures/leak_secret_load.c",
+            "source_sha256": "62902926b06ee723260445917de3734b6bdffba02750672025e33ab6a3ca4e13",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-gcc/bin/leak_secret_load.elf",
+            "elf_sha256": "238292da3ec398f1f393e34e3e961846d14cf11fb85d39df65359a888d6eb26e",
+            "arch": "aarch64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_secret_div",
+            "source": "tools/binsec/stage0_fixtures/leak_secret_div.c",
+            "source_sha256": "2c27e24f366ff641f136608ae86135df1c00f2a0c16d86b5438e4e8b1fe43dbb",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-gcc/bin/leak_secret_div.elf",
+            "elf_sha256": "2567d5f178f1dd2ee56083fec5cd5bd1c5d4f01185e5c7487c40aa1cea5cb3e5",
+            "arch": "aarch64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_unwiped_spill",
+            "source": "tools/binsec/stage0_fixtures/leak_unwiped_spill.c",
+            "source_sha256": "ee17f95646535c197252c99738e87d3d83a1366cb392b1c793ba62e1ab258ee1",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-gcc/bin/leak_unwiped_spill.elf",
+            "elf_sha256": "602b414e953838313f3ef7ea374bb926cea2377036b92a85c240b2a36a1da558",
+            "arch": "aarch64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_missing_dit_restore",
+            "source": "tools/binsec/stage0_fixtures/leak_missing_dit_restore.c",
+            "source_sha256": "03539c6de28da130a79a678194f79fd735706a8a33dd5bee8be4d81b88c91dcb",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-gcc/bin/leak_missing_dit_restore.elf",
+            "elf_sha256": "fd290feedab374e8e27422797f51e73e708b3fde3926873a8dd6f4755528bb95",
+            "arch": "aarch64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_callee_saved_reg",
+            "source": "tools/binsec/stage0_fixtures/leak_callee_saved_reg.c",
+            "source_sha256": "cd3a26af18643db3ac5ced19fb7d75d7893e06e9ab66948cbe1923ca67375eb3",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-gcc/bin/leak_callee_saved_reg.elf",
+            "elf_sha256": "254acfb6b1e19d0819a61f5ab2e0fd34efd2f4734cdd4d6af7dde23c21b2342d",
+            "arch": "aarch64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "trap_unmodeled_sysreg",
+            "source": "tools/binsec/stage0_fixtures/trap_unmodeled_sysreg.c",
+            "source_sha256": "53f829368924dfd545f70656b23fff97d7437b101180a13d554bddf0025bee10",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-gcc/bin/trap_unmodeled_sysreg.elf",
+            "elf_sha256": "2f722d1d8d9ca8ab7932c425f3569d65e27bc6c13aeabf8f7485160e2eeff59d",
+            "arch": "aarch64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "trap_forced_timeout",
+            "source": "tools/binsec/stage0_fixtures/trap_forced_timeout.c",
+            "source_sha256": "b549683ace726f273476cee4924f8dcd10e467ae07077ee898b579ca41e1e871",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-gcc/bin/trap_forced_timeout.elf",
+            "elf_sha256": "c20731407b6b110362e675728ba2bb6d5a1ce75afa0c14d44906f76e44c4746b",
+            "arch": "aarch64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "clean_control",
+            "source": "tools/binsec/stage0_fixtures/clean_control.c",
+            "source_sha256": "892b3e7709c76f4110a2cf5f5bff6c749d89f6b544f18741df7d1baa20e81347",
+            "elf_path": "/mnt/ai-scratch/c03-stage0-results/muninn-gcc/bin/clean_control.elf",
+            "elf_sha256": "a91299bf6ab2fb21a827d0c73f3d97e4a16ab28b4480e208deec9367fe3ad3b5",
+            "arch": "aarch64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          }
+        ],
+        "checks": [
+          {
+            "check_id": "s0_leak_secret_branch",
+            "fixture_id": "leak_secret_branch",
+            "expected": "leak_branch",
+            "binsec_status": "insecure",
+            "total_paths": 2,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "191d9a3844b2135a459a11a3d31376a67924773470b87fdf19c9221edb1a5fed",
+            "detail": "[checkct:result] Instruction 0x400738 has control flow leak (0.023s)"
+          },
+          {
+            "check_id": "s0_leak_secret_load",
+            "fixture_id": "leak_secret_load",
+            "expected": "leak_load",
+            "binsec_status": "insecure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "f2ad13899b4d1254e2183f26b1cfc4a922db85c2b6792814f4eddde9e69de393",
+            "detail": "[checkct:result] Instruction 0x4006f0 has memory access leak (0.022s)"
+          },
+          {
+            "check_id": "s0_leak_secret_div",
+            "fixture_id": "leak_secret_div",
+            "expected": "leak_div",
+            "binsec_status": "insecure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "9fc411deba5585e9954c1ee55fc0ea4f53c234c717d7d77ce67aa39be8676e0e",
+            "detail": "[checkct:result] Instruction 0x400728 has divisor leak (0.023s)"
+          },
+          {
+            "check_id": "s0_leak_unwiped_spill",
+            "fixture_id": "leak_unwiped_spill",
+            "expected": "leak_erasure",
+            "binsec_status": "insecure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "aa4d192eb29490072ce85daf8517776621ce9fa8b4c8ee7eac2663a9d829011d",
+            "detail": "[checkct:result] Secret-erasure check failure @ 0x40078c (0.030s)"
+          },
+          {
+            "check_id": "s0_leak_callee_saved_reg",
+            "fixture_id": "leak_callee_saved_reg",
+            "expected": "leak_assert",
+            "binsec_status": "secure",
+            "total_paths": 2,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 1,
+            "passed": true,
+            "log_sha256": "c1b74ec36515380e3f840a3d0ff7ba13c77c24cdb3c0dd09e7145332a76b9199",
+            "detail": "[sse:error]  Assertion failed @ 0x00dead (0x000000000000dead)"
+          },
+          {
+            "check_id": "s0_trap_forced_timeout",
+            "fixture_id": "trap_forced_timeout",
+            "expected": "trap_timeout",
+            "binsec_status": "unknown",
+            "total_paths": 286,
+            "discontinued_paths": 0,
+            "pending_paths": 22,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "65b41e1db27fa08e38803a7ac555f86bd95558a5e6c019256061e770e2d48a7b",
+            "detail": "                  - timeout has left (at least) 22 pending paths (-sse-timeout)"
+          },
+          {
+            "check_id": "s0_clean_control",
+            "fixture_id": "clean_control",
+            "expected": "clean_erasure_and_assert",
+            "binsec_status": "secure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "4c30bd38fff2d3358b043e01bcfb99d62e156ae774ec4d9cc8b1a82e29b3ced5",
+            "detail": "secure; 1/1 secret erasure; 0 failed assertions; 0 discontinued; 0 pending"
+          },
+          {
+            "check_id": "s0_arm64_raw_dit_unmodeled_fail_closed",
+            "fixture_id": "leak_missing_dit_restore",
+            "expected": "trap_uninterpreted",
+            "binsec_status": "unknown",
+            "total_paths": 1,
+            "discontinued_paths": 1,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "b60effd5aaea00ae3c1d04627187593e79de52c0734a6dad9efa01591a169391",
+            "detail": "[sse:error] Cut path 0 (uninterpreted \"d5 3b 42 a4 # sysl\\tx4, <unknown>\\t; op0=3, op1=3, crn=4, crm=2, op2=5\") @ 0x400720"
+          },
+          {
+            "check_id": "s0_arm64_leak_missing_dit_restore_pc_model",
+            "fixture_id": "leak_missing_dit_restore",
+            "expected": "leak_assert",
+            "binsec_status": "secure",
+            "total_paths": 3,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 1,
+            "passed": true,
+            "log_sha256": "c955edbe613a39bba9ab10e8977975ae28ae338a083566872eba1e104dcad0e1",
+            "detail": "[sse:error]  Assertion failed @ 0x00dead (0x000000000000dead)"
+          },
+          {
+            "check_id": "s0_arm64_clean_dit_roundtrip_pc_model",
+            "fixture_id": "trap_unmodeled_sysreg",
+            "expected": "clean_dit_assert",
+            "binsec_status": "secure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "3673441127c9d8dae570f61d63377687f2ccc3191159f2a65606339b45f76e93",
+            "detail": "secure; 0 failed DIT restore assertions; 0 discontinued; 0 pending"
+          },
+          {
+            "check_id": "s0_arm64_trap_unknown_sysreg_s3_7_c15_c15_7",
+            "fixture_id": "trap_unmodeled_sysreg",
+            "expected": "trap_unknown_sysreg_arm64",
+            "binsec_status": "unknown",
+            "total_paths": 1,
+            "discontinued_paths": 1,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "dacd731a362ddbd7e3f6379414929ae987055385f996818b6302c6c179e8b034",
+            "detail": "[sse:error] Cut path 0 (uninterpreted \"d5 3f ff e0 # sysl\\tx0, <unknown>\\t; op0=3, op1=7, crn=15, crm=15, op2=7\") @ 0x400754"
+          }
+        ]
+      },
+      "huginn_x86_64_clang": {
+        "schema": "silverfire.binsec.stage0-run.v1",
+        "requirement": "SFC-024",
+        "host": "hoskinson",
+        "arch": "x86_64",
+        "measured_at_utc": "2026-12-03T06:17:20Z",
+        "compiler": {
+          "name": "clang",
+          "version": "clang version 23.1.3",
+          "sha256": "6acc6d2f0fdbae93e4d3b622b7a0d42cd05b036146e14193d9df40d1c0977066"
+        },
+        "analyzer": {
+          "binsec_version": "Binsec version 0.11.3",
+          "binsec_sha256": "28fc32ec664f97ae91e22d220937deece87387812a968a941dae859a0d0ba464",
+          "bitwuzla_version": "0.11.0",
+          "bitwuzla_sha256": "074849eb2c4092619a5a9d7b0629892e5f7eac1176261e6210b695084a916e66",
+          "smt_solver_flag": "bitwuzla:smtlib"
+        },
+        "status": "qualified",
+        "stage0_qualified": true,
+        "pass_count": 8,
+        "fail_count": 0,
+        "fixtures": [
+          {
+            "id": "leak_secret_branch",
+            "source": "tools/binsec/stage0_fixtures/leak_secret_branch.c",
+            "source_sha256": "89935fe6913953695006e13d80bf304afcbc3c6f8af8a2e2b4f5c7453f6a3ec2",
+            "elf_path": "/tmp/c03-stage0-huginn/out-clang/bin/leak_secret_branch.elf",
+            "elf_sha256": "cf3b3a1e861d70bd780e1f39e03ad32ee9f34a9a5da9912a3fc90b5e52dbc2cb",
+            "arch": "x86_64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_secret_load",
+            "source": "tools/binsec/stage0_fixtures/leak_secret_load.c",
+            "source_sha256": "62902926b06ee723260445917de3734b6bdffba02750672025e33ab6a3ca4e13",
+            "elf_path": "/tmp/c03-stage0-huginn/out-clang/bin/leak_secret_load.elf",
+            "elf_sha256": "50cc4f31b8c73c528e97d0486ed438dd55b37af205c446f2c28fde69373d9578",
+            "arch": "x86_64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_secret_div",
+            "source": "tools/binsec/stage0_fixtures/leak_secret_div.c",
+            "source_sha256": "2c27e24f366ff641f136608ae86135df1c00f2a0c16d86b5438e4e8b1fe43dbb",
+            "elf_path": "/tmp/c03-stage0-huginn/out-clang/bin/leak_secret_div.elf",
+            "elf_sha256": "e99053d007994e1071f9a7b02cc075bc1fab661b4af29dd009134d3b75823f78",
+            "arch": "x86_64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_unwiped_spill",
+            "source": "tools/binsec/stage0_fixtures/leak_unwiped_spill.c",
+            "source_sha256": "ee17f95646535c197252c99738e87d3d83a1366cb392b1c793ba62e1ab258ee1",
+            "elf_path": "/tmp/c03-stage0-huginn/out-clang/bin/leak_unwiped_spill.elf",
+            "elf_sha256": "29305d8de739d4db3ad5043bb21df6d1e7f29bf65dd4e1babec08a7e3ce469c5",
+            "arch": "x86_64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_missing_dit_restore",
+            "source": "tools/binsec/stage0_fixtures/leak_missing_dit_restore.c",
+            "source_sha256": "03539c6de28da130a79a678194f79fd735706a8a33dd5bee8be4d81b88c91dcb",
+            "elf_path": "/tmp/c03-stage0-huginn/out-clang/bin/leak_missing_dit_restore.elf",
+            "elf_sha256": "7d4001fc2376a7e5b25898b46340251b524998a8a6b8b8881d6c8011247fcc6d",
+            "arch": "x86_64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_callee_saved_reg",
+            "source": "tools/binsec/stage0_fixtures/leak_callee_saved_reg.c",
+            "source_sha256": "cd3a26af18643db3ac5ced19fb7d75d7893e06e9ab66948cbe1923ca67375eb3",
+            "elf_path": "/tmp/c03-stage0-huginn/out-clang/bin/leak_callee_saved_reg.elf",
+            "elf_sha256": "c2e1aab4cd3609767a1b63ae965b16b36277cb58e428b8cbdf69b797c7b9305a",
+            "arch": "x86_64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "trap_unmodeled_sysreg",
+            "source": "tools/binsec/stage0_fixtures/trap_unmodeled_sysreg.c",
+            "source_sha256": "53f829368924dfd545f70656b23fff97d7437b101180a13d554bddf0025bee10",
+            "elf_path": "/tmp/c03-stage0-huginn/out-clang/bin/trap_unmodeled_sysreg.elf",
+            "elf_sha256": "ff4ef3ded6f39f2500efea0181f31060ce7e213342c8cd6b5bbef98cec8e7075",
+            "arch": "x86_64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "trap_forced_timeout",
+            "source": "tools/binsec/stage0_fixtures/trap_forced_timeout.c",
+            "source_sha256": "b549683ace726f273476cee4924f8dcd10e467ae07077ee898b579ca41e1e871",
+            "elf_path": "/tmp/c03-stage0-huginn/out-clang/bin/trap_forced_timeout.elf",
+            "elf_sha256": "d10535c9fbe476f5a2a3fde331a87006daad98fd41a65cd07c837b5055f71b88",
+            "arch": "x86_64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "clean_control",
+            "source": "tools/binsec/stage0_fixtures/clean_control.c",
+            "source_sha256": "892b3e7709c76f4110a2cf5f5bff6c749d89f6b544f18741df7d1baa20e81347",
+            "elf_path": "/tmp/c03-stage0-huginn/out-clang/bin/clean_control.elf",
+            "elf_sha256": "f1dd67fa0aa972abcc7bb7bfa88ce5bffa342fe3a7108ad5730f136e305e0f29",
+            "arch": "x86_64",
+            "compiler": "clang",
+            "smoke_exec_ok": true
+          }
+        ],
+        "checks": [
+          {
+            "check_id": "s0_leak_secret_branch",
+            "fixture_id": "leak_secret_branch",
+            "expected": "leak_branch",
+            "binsec_status": "insecure",
+            "total_paths": 2,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "7d6cb2adc302f787aef69e5a24fd7644db66797cb3e5d2c39a4f6c06047fad95",
+            "detail": "[checkct:result] Instruction 0x401133 has control flow leak (0.023s)"
+          },
+          {
+            "check_id": "s0_leak_secret_load",
+            "fixture_id": "leak_secret_load",
+            "expected": "leak_load",
+            "binsec_status": "insecure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "000f442591bd94f60b65bae14684285767496f3c8d4d28cf39d4a1ab2dfe8dc5",
+            "detail": "[checkct:result] Instruction 0x401126 has memory access leak (0.020s)"
+          },
+          {
+            "check_id": "s0_leak_secret_div",
+            "fixture_id": "leak_secret_div",
+            "expected": "leak_div",
+            "binsec_status": "insecure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "0e28725423064cf57c3a63e4a4ae1dd848535e37fba1dc8d80647e06e455919a",
+            "detail": "[checkct:result] Instruction 0x401136 has divisor leak (0.021s)"
+          },
+          {
+            "check_id": "s0_leak_unwiped_spill",
+            "fixture_id": "leak_unwiped_spill",
+            "expected": "leak_erasure",
+            "binsec_status": "insecure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "952303b8fa15e0d167e61ef9db4b10a7804ae4fd1827c3605e5c92d1df9d88d1",
+            "detail": "[checkct:result] Secret-erasure check failure @ 0x401178 (0.027s)"
+          },
+          {
+            "check_id": "s0_leak_callee_saved_reg",
+            "fixture_id": "leak_callee_saved_reg",
+            "expected": "leak_assert",
+            "binsec_status": "secure",
+            "total_paths": 2,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 1,
+            "passed": true,
+            "log_sha256": "aac94bb3c62b6ee5d878f1343a62204007769126aab1e040de2bde63bc085e05",
+            "detail": "[sse:error]  Assertion failed @ 0x00dead (0x000000000000dead)"
+          },
+          {
+            "check_id": "s0_trap_forced_timeout",
+            "fixture_id": "trap_forced_timeout",
+            "expected": "trap_timeout",
+            "binsec_status": "unknown",
+            "total_paths": 579,
+            "discontinued_paths": 0,
+            "pending_paths": 19,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "80961dd7db17f38bff814d23ed1ed48f79cae8e6c1d82d5dd9015dfdea669eb7",
+            "detail": "                  - timeout has left (at least) 19 pending paths (-sse-timeout)"
+          },
+          {
+            "check_id": "s0_clean_control",
+            "fixture_id": "clean_control",
+            "expected": "clean_erasure_and_assert",
+            "binsec_status": "secure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "47f8b5271aa7981eca849f764f36ad057a811f6eee2f6a82e55ed7ed75d80d4c",
+            "detail": "secure; 1/1 secret erasure; 0 failed assertions; 0 discontinued; 0 pending"
+          },
+          {
+            "check_id": "s0_x86_64_trap_unmodeled_sysreg_rdmsr",
+            "fixture_id": "trap_unmodeled_sysreg",
+            "expected": "trap_uninterpreted",
+            "binsec_status": "unknown",
+            "total_paths": 1,
+            "discontinued_paths": 1,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "4175368aae6b2713d033b4dba0c5dd8f29e7604f7c6be8eabc11a0c085a24465",
+            "detail": "[sse:error] Cut path 0 (uninterpreted \"KO\") @ 0x40112e"
+          }
+        ]
+      },
+      "huginn_x86_64_gcc": {
+        "schema": "silverfire.binsec.stage0-run.v1",
+        "requirement": "SFC-024",
+        "host": "hoskinson",
+        "arch": "x86_64",
+        "measured_at_utc": "2026-12-03T06:17:23Z",
+        "compiler": {
+          "name": "gcc",
+          "version": "gcc (GCC) 16.2.1 20260810",
+          "sha256": "8aac907d6fbf40394b424b5fa4a2ad1aa291dac7d3a0315c5b415c1f5ace1287"
+        },
+        "analyzer": {
+          "binsec_version": "Binsec version 0.11.3",
+          "binsec_sha256": "28fc32ec664f97ae91e22d220937deece87387812a968a941dae859a0d0ba464",
+          "bitwuzla_version": "0.11.0",
+          "bitwuzla_sha256": "074849eb2c4092619a5a9d7b0629892e5f7eac1176261e6210b695084a916e66",
+          "smt_solver_flag": "bitwuzla:smtlib"
+        },
+        "status": "qualified",
+        "stage0_qualified": true,
+        "pass_count": 8,
+        "fail_count": 0,
+        "fixtures": [
+          {
+            "id": "leak_secret_branch",
+            "source": "tools/binsec/stage0_fixtures/leak_secret_branch.c",
+            "source_sha256": "89935fe6913953695006e13d80bf304afcbc3c6f8af8a2e2b4f5c7453f6a3ec2",
+            "elf_path": "/tmp/c03-stage0-huginn/out-gcc/bin/leak_secret_branch.elf",
+            "elf_sha256": "dd77a19fd02105f275a7fed80a5629db311fe640e59044318409d1f04a7776c9",
+            "arch": "x86_64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_secret_load",
+            "source": "tools/binsec/stage0_fixtures/leak_secret_load.c",
+            "source_sha256": "62902926b06ee723260445917de3734b6bdffba02750672025e33ab6a3ca4e13",
+            "elf_path": "/tmp/c03-stage0-huginn/out-gcc/bin/leak_secret_load.elf",
+            "elf_sha256": "8f2b452fd953cc4501f49d1eb30aefbe8189a093039a16dc3b718080c69cf2f2",
+            "arch": "x86_64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_secret_div",
+            "source": "tools/binsec/stage0_fixtures/leak_secret_div.c",
+            "source_sha256": "2c27e24f366ff641f136608ae86135df1c00f2a0c16d86b5438e4e8b1fe43dbb",
+            "elf_path": "/tmp/c03-stage0-huginn/out-gcc/bin/leak_secret_div.elf",
+            "elf_sha256": "533507b82b067f55cd4aa392abfc92f79790800d50c3ce36724796f73e1f0ab0",
+            "arch": "x86_64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_unwiped_spill",
+            "source": "tools/binsec/stage0_fixtures/leak_unwiped_spill.c",
+            "source_sha256": "ee17f95646535c197252c99738e87d3d83a1366cb392b1c793ba62e1ab258ee1",
+            "elf_path": "/tmp/c03-stage0-huginn/out-gcc/bin/leak_unwiped_spill.elf",
+            "elf_sha256": "64c74a82c93c91126f02cdcd8948472b9effde81a356f358d1cf3cbf3059200e",
+            "arch": "x86_64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_missing_dit_restore",
+            "source": "tools/binsec/stage0_fixtures/leak_missing_dit_restore.c",
+            "source_sha256": "03539c6de28da130a79a678194f79fd735706a8a33dd5bee8be4d81b88c91dcb",
+            "elf_path": "/tmp/c03-stage0-huginn/out-gcc/bin/leak_missing_dit_restore.elf",
+            "elf_sha256": "b1dd4d645817c49050b6a93c27b93f6cd8cb1ca749a7ff70f749e338f9eebdcc",
+            "arch": "x86_64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "leak_callee_saved_reg",
+            "source": "tools/binsec/stage0_fixtures/leak_callee_saved_reg.c",
+            "source_sha256": "cd3a26af18643db3ac5ced19fb7d75d7893e06e9ab66948cbe1923ca67375eb3",
+            "elf_path": "/tmp/c03-stage0-huginn/out-gcc/bin/leak_callee_saved_reg.elf",
+            "elf_sha256": "4c24ea0da4b954ab2687305815973cdef1bb82eff3507e1cbfb858818850a804",
+            "arch": "x86_64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "trap_unmodeled_sysreg",
+            "source": "tools/binsec/stage0_fixtures/trap_unmodeled_sysreg.c",
+            "source_sha256": "53f829368924dfd545f70656b23fff97d7437b101180a13d554bddf0025bee10",
+            "elf_path": "/tmp/c03-stage0-huginn/out-gcc/bin/trap_unmodeled_sysreg.elf",
+            "elf_sha256": "dedbdbccef26b91069ce1472bfc5a38fbf857693e3dfda7292307450e14bfb18",
+            "arch": "x86_64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "trap_forced_timeout",
+            "source": "tools/binsec/stage0_fixtures/trap_forced_timeout.c",
+            "source_sha256": "b549683ace726f273476cee4924f8dcd10e467ae07077ee898b579ca41e1e871",
+            "elf_path": "/tmp/c03-stage0-huginn/out-gcc/bin/trap_forced_timeout.elf",
+            "elf_sha256": "050c17bc072e702b98edea29a5ec0a5ac41879d20435663c860664bedcb7160f",
+            "arch": "x86_64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          },
+          {
+            "id": "clean_control",
+            "source": "tools/binsec/stage0_fixtures/clean_control.c",
+            "source_sha256": "892b3e7709c76f4110a2cf5f5bff6c749d89f6b544f18741df7d1baa20e81347",
+            "elf_path": "/tmp/c03-stage0-huginn/out-gcc/bin/clean_control.elf",
+            "elf_sha256": "ca6a2e75d37dda663e49d82c559910683c3b842041dc49472a423e533778209b",
+            "arch": "x86_64",
+            "compiler": "gcc",
+            "smoke_exec_ok": true
+          }
+        ],
+        "checks": [
+          {
+            "check_id": "s0_leak_secret_branch",
+            "fixture_id": "leak_secret_branch",
+            "expected": "leak_branch",
+            "binsec_status": "insecure",
+            "total_paths": 2,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "dc3fd1821bb7222b9c5863e1daac0a0ca0bfada4e40e4927252890883f86067a",
+            "detail": "[checkct:result] Instruction 0x401183 has control flow leak (0.022s)"
+          },
+          {
+            "check_id": "s0_leak_secret_load",
+            "fixture_id": "leak_secret_load",
+            "expected": "leak_load",
+            "binsec_status": "insecure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "64767f46e8d3dcbc2bb0b07197a8759463f30959eaa3bdd416fb002d8546cb40",
+            "detail": "[checkct:result] Instruction 0x401177 has memory access leak (0.020s)"
+          },
+          {
+            "check_id": "s0_leak_secret_div",
+            "fixture_id": "leak_secret_div",
+            "expected": "leak_div",
+            "binsec_status": "insecure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "936dec90b6ae4fc739a5511138a738a2a68ba3961c093abbaec952994a7fa16b",
+            "detail": "[checkct:result] Instruction 0x401181 has divisor leak (0.021s)"
+          },
+          {
+            "check_id": "s0_leak_unwiped_spill",
+            "fixture_id": "leak_unwiped_spill",
+            "expected": "leak_erasure",
+            "binsec_status": "insecure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "cabad14b4a208e6e36e6326a911427f72efd7fa2a2a1241f26f15993221e07a5",
+            "detail": "[checkct:result] Secret-erasure check failure @ 0x4011c8 (0.027s)"
+          },
+          {
+            "check_id": "s0_leak_callee_saved_reg",
+            "fixture_id": "leak_callee_saved_reg",
+            "expected": "leak_assert",
+            "binsec_status": "secure",
+            "total_paths": 2,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 1,
+            "passed": true,
+            "log_sha256": "aac94bb3c62b6ee5d878f1343a62204007769126aab1e040de2bde63bc085e05",
+            "detail": "[sse:error]  Assertion failed @ 0x00dead (0x000000000000dead)"
+          },
+          {
+            "check_id": "s0_trap_forced_timeout",
+            "fixture_id": "trap_forced_timeout",
+            "expected": "trap_timeout",
+            "binsec_status": "unknown",
+            "total_paths": 575,
+            "discontinued_paths": 0,
+            "pending_paths": 19,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "20b45f76c709723a7b910ead5d03aa99ab1d8922fb9a93c5fcd0d4a03ebb8e9c",
+            "detail": "                  - timeout has left (at least) 19 pending paths (-sse-timeout)"
+          },
+          {
+            "check_id": "s0_clean_control",
+            "fixture_id": "clean_control",
+            "expected": "clean_erasure_and_assert",
+            "binsec_status": "secure",
+            "total_paths": 1,
+            "discontinued_paths": 0,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "934fdae20d93794ad75365e22dbf58b921974ddf5b27a042401c7ad09354fa5c",
+            "detail": "secure; 1/1 secret erasure; 0 failed assertions; 0 discontinued; 0 pending"
+          },
+          {
+            "check_id": "s0_x86_64_trap_unmodeled_sysreg_rdmsr",
+            "fixture_id": "trap_unmodeled_sysreg",
+            "expected": "trap_uninterpreted",
+            "binsec_status": "unknown",
+            "total_paths": 1,
+            "discontinued_paths": 1,
+            "pending_paths": 0,
+            "failed_assertions": 0,
+            "passed": true,
+            "log_sha256": "ed12b74e499f143ae9af921af8df20e64b722a4aa94a94b3a33a4199700bff8c",
+            "detail": "[sse:error] Cut path 0 (uninterpreted \"KO\") @ 0x40114e"
+          }
+        ]
+      }
+    }
+  }
+}

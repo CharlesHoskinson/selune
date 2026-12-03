@@ -1,0 +1,162 @@
+{
+  "schema": "silverfire.toolchain.jasmin-ocaml-lock.v1",
+  "requirement": "SFC-012",
+  "closure_target": "JasminSf002",
+  "evidence_ceiling": "L0",
+  "promotes_to_ct": false,
+  "generated_utc": "2026-12-03T06:18:00Z",
+  "target_closure": {
+    "ocaml_version": "5.3.0",
+    "opam_version": "2.6.1",
+    "opam_switch_name": "selune-v040-5.3.0",
+    "opam_base_export_file": "tools/toolchain-locks/opam-selune-v040-5.3.0.export",
+    "opam_base_export_sha256": "cb6a3c3550de4a4add8d3c9aad1475c7b656c3b2ef32e5934fddf1f8ce1f8b86",
+    "jasmin_version": "2026.09.0",
+    "jasmin_source_tarball": {
+      "url": "https://github.com/jasmin-lang/jasmin/releases/download/v2026.09.0/jasmin-compiler-v2026.09.0.tar.bz2",
+      "sha256": "11fec571efb9f7b3a47fea324b4e2a68289e0b73b2248d237eccf139b5218190"
+    },
+    "jasmin_opam_dependencies": [
+      "ocaml=5.3.0",
+      "batteries>=3.5",
+      "cmdliner>=1.1",
+      "dune>=3.7",
+      "menhir>=20160825",
+      "menhirLib",
+      "camlidl",
+      "zarith>=1.9",
+      "apron>=v0.9.14",
+      "conf-ppl",
+      "yojson>=1.6.0",
+      "angstrom>=0.14.0",
+      "ocamlfind"
+    ],
+    "canonical_env": {
+      "LC_ALL": "C",
+      "LANG": "C",
+      "TZ": "UTC",
+      "SOURCE_DATE_EPOCH": "1764633600",
+      "canonical_build_path": "/build/selune-crypto-jasmin"
+    },
+    "parity_policy": {
+      "require_two_raw_rebuilds_per_host": true,
+      "require_cross_host_raw_byte_identity": true,
+      "normalized_diff_exceptions_allowed": 0
+    }
+  },
+  "dual_host_ocaml530_jasmin_aligned": false,
+  "hosts": {
+    "huginn": {
+      "arch": "x86_64",
+      "os": "Omarchy 4.5.0",
+      "kernel": "Linux 7.2.15-1-omarchy x86_64",
+      "ocaml_switch_530_installed": true,
+      "opam_version": "2.6.1",
+      "opam_sha256": "b533d393a6967150d6ef41cb3d71e147e93ecbabeb59e921aa412c0ae79ebe3d",
+      "active_jasmin_install": {
+        "install_origin": "Formosa official Debian amd64 package (jasmin-compiler 2026.09.0) unpacked with $ORIGIN/../lib rpath",
+        "detected_ocaml_runtime_version": "5.3.0",
+        "ocaml_target_aligned": true,
+        "jasmin_version": "2026.09.0",
+        "minimal_probe_user_uid_base": 218,
+        "binaries": {
+          "jasminc": {
+            "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasminc",
+            "sha256": "4f4fadf709e2c6dbdd40cac149406cce6b2e5c6e6bb9f8eccd0b16f9db5c92b4"
+          },
+          "jasmin-ct": {
+            "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin-ct",
+            "sha256": "46bfa92b185db53e4fa62dcc6bd42546b23e87c1c3daf61e6d4afd9455edec3d"
+          },
+          "jasmin-checksafety": {
+            "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin-checksafety",
+            "sha256": "3db6c6edbc5191f3ef99802f53bff38d6fb1252dae9d72ce242c9c0e4eb09fe9"
+          },
+          "jasmin2ec": {
+            "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin2ec",
+            "sha256": "fa73151efa9aa1dcf03edeaff24bf0cb3fa3129fcdad4f95311b844c9276d7e5"
+          },
+          "jasmin2tex": {
+            "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin2tex",
+            "sha256": "57100c52c13971374aa96d2e290094038854878e2201031b3f5ca1bbcc6c291a"
+          }
+        }
+      },
+      "system_packages": {
+        "gmp": "6.3.0-3",
+        "mpfr": "4.2.2-1",
+        "ppl_headers_present": false
+      }
+    },
+    "muninn": {
+      "arch": "aarch64",
+      "os": "Omarchy 4.5.0",
+      "kernel": "Linux 7.3.0-3.1-omarchy aarch64",
+      "ocaml_switch_530_installed": true,
+      "opam_version": "2.6.1",
+      "opam_sha256": "8b24ef2f3f44a31763f54878454fb52afa1f2db7e00abed58b8d4e7ee7e290a6",
+      "active_jasmin_install": {
+        "install_origin": "Native aarch64 source build from jasmin-compiler-v2026.09.0.tar.bz2 under prior OCaml 5.2.1 switch",
+        "detected_ocaml_runtime_version": "5.2.1",
+        "ocaml_target_aligned": false,
+        "jasmin_version": "2026.09.0",
+        "minimal_probe_user_uid_base": 216,
+        "divergence_note": "OCaml 5.2.1 vs 5.3.0 stdlib/uid-base delta (216 vs 218) causes the 1/9 raw-byte delta on libs/crypto_jasmin/gen/x86_64/p256_point_pub.s.",
+        "binaries": {
+          "jasminc": {
+            "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasminc",
+            "sha256": "b4ad46491ef006e5916fb2d40070f4c189fa38cc9fcc6e0ab8d41bc78a923b96"
+          },
+          "jasmin-ct": {
+            "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin-ct",
+            "sha256": "19f0358db3a36437b3c6ad0e9b5d2e1b9165b0594b0f5aa115bfdf7641a5905d"
+          },
+          "jasmin-checksafety": {
+            "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin-checksafety",
+            "sha256": "626435f2ccc52f868d1271eb91b9fdcc33bd1968a2b6eadca7103cdadb3c737d"
+          },
+          "jasmin2ec": {
+            "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin2ec",
+            "sha256": "f144394cafb5eb8ca80d11615f337506e2aa9af45ed557a524b15f4ac39ef2f2"
+          },
+          "jasmin2tex": {
+            "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin2tex",
+            "sha256": "9c06f854c1a225db125d6dbb6ef789011184e603ac8437bdf77f4e58c4c02603"
+          }
+        }
+      },
+      "system_packages": {
+        "gmp": "6.3.0-3",
+        "mpfr": "4.2.2-1",
+        "ppl_headers_present": false
+      },
+      "ocaml530_rebuild_blocker": {
+        "status": "blocked_missing_ppl_headers_and_timebox",
+        "missing_system_packages": [
+          "ppl (1.2-7, provides /usr/include/ppl_c.h and /usr/include/ppl.hh required by opam conf-ppl and apron)",
+          "glpk (runtime/link dependency of Arch extra/ppl 1.2-7)"
+        ],
+        "timebox_note": "10-minute C03 provisioning timebox prioritized dual-host opam 2.6.1 + OCaml 5.3.0 + BINSEC/Rel 0.11.3 + unisim_archisec 0.0.14 + Bitwuzla 0.11.0 (completed in 337s). Active ~/.local/opt/jasmin-2026.09.0 was intentionally not mutated while parallel Wave 1 cells run.",
+        "exact_owner_install_recipe": [
+          "# Step 1 (owner-approved system headers, OR extract Arch extra/ppl 1.2-7 + glpk into ~/.local/opt/ppl-1.2-7 and export CPATH/LIBRARY_PATH):",
+          "sudo pacman -S --needed ppl glpk",
+          "# Step 2 (pure user-space rebuild on already-provisioned OCaml 5.3.0 switch):",
+          "systemd-run --user --scope -p MemoryMax=16G -p MemorySwapMax=2G -- bash -euo pipefail -c 'export PATH=\"$HOME/.local/bin:$PATH\"; eval \"$(opam env --switch=selune-v040-5.3.0 --set-switch)\"; opam install -y -j 8 jasmin.2026.09.0 && mkdir -p \"$HOME/.local/opt/jasmin-2026.09.0-ocaml530/bin\" && cp \"$OPAM_SWITCH_PREFIX/bin/\"jasmin* \"$HOME/.local/opt/jasmin-2026.09.0-ocaml530/bin/\"'",
+          "# Step 3 (after Wave 1 freeze window, swap ~/.local/bin/jasmin* symlinks atomically and record new SHA-256 digests in JASMIN-MANIFEST.json via C06)."
+        ]
+      }
+    }
+  },
+  "baseline_targets": [
+    "libs/crypto_jasmin/gen/x86_64/secp256k1_fp.s",
+    "libs/crypto_jasmin/gen/x86_64/secp256k1_fn.s",
+    "libs/crypto_jasmin/gen/x86_64/p256_fp_mont.s",
+    "libs/crypto_jasmin/gen/x86_64/p256_fn_mont.s",
+    "libs/crypto_jasmin/gen/x86_64/secp256k1_point_pub.s",
+    "libs/crypto_jasmin/gen/x86_64/secp256k1_point_ct.s",
+    "libs/crypto_jasmin/gen/x86_64/p256_point_pub.s",
+    "libs/crypto_jasmin/gen/x86_64/p256_point_ct.s",
+    "libs/crypto_jasmin/gen/aarch64/sfj_arm_leaves.s"
+  ],
+  "extensible_arm64_targets_note": "C06 extends baseline_targets with C01 ARMv8-A Jasmin outputs once C01 lands and freezes."
+}
