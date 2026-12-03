@@ -92,11 +92,15 @@ static void sfmt_bench_classify_line(const char *line, int32_t out_stats[5]) {
     }
   }
   if (sfmt_bench_contains_ci(sym, "sign")) {
-    /* Exclude only R2's benign 30-bit signed-integer limb helpers in crypto_field. */
+    /* Exclude only R2's benign 30-bit signed-integer limb helpers in crypto_field
+     * and exact v0.4.0 POSIX pidfd signal helpers (`sfmt_signal_pidfd`, `sfmt_raise_self_signal`). */
     int is_benign_signed30 =
         sfmt_bench_contains_ci(sym, "agentic__crypto__field") &&
         sfmt_bench_contains_ci(sym, "signed30__");
-    if (!is_benign_signed30) {
+    int is_benign_sfmt_signal =
+        strcmp(sym, "sfmt_signal_pidfd") == 0 ||
+        strcmp(sym, "sfmt_raise_self_signal") == 0;
+    if (!is_benign_signed30 && !is_benign_sfmt_signal) {
       out_stats[4]++; /* literal_sign_matches */
     }
   }
