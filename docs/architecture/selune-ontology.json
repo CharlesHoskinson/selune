@@ -1,7 +1,7 @@
 {
-  "ontology_version": 8,
-  "source_id": "selune://v0.3.2-foundation/platform-ontology",
-  "source_rev": "v032-foundation-ontology-v8-b9f1905da7d2",
+  "ontology_version": 9,
+  "source_id": "selune://v0.3.2/platform-ontology",
+  "source_rev": "v032-ontology-v9-29dfe2d3e11f",
   "classes": [
     {
       "class_id": "ReleaseProgram",
@@ -204,31 +204,40 @@
     {
       "id": "prog:selune-v031",
       "class_id": "ReleaseProgram",
-      "label": "Selûne v0.3.1 (Silverfire Crucible) & v0.3.2/v0.4.0 Foundation: Verified Cryptographic Platform, Jasmin & ARMv8-A Hybrid Kernels, Guarded Custody, Safe Multicore, Browser WASM Signer, Silverfire Diataxis Manual & Cardano Conway/v0.4.0 Ledger",
+      "label": "Selûne v0.3.2 Hardening Release: Verified Cryptographic Platform, Unified 4-Stage CT Gate, Handle-Only BIP-340 Schnorr Vault, Single-Outer ARM64 DIT, Wycheproof Fast-Reject, Authenticated WAL Compaction, Browser Envelope v2, Permanent Warden Automation & Cardano v0.4.0 EARS",
       "props": {
-        "version": "0.3.2-foundation",
+        "version": "0.3.2",
         "codename": "Silverfire Crucible",
-        "supersedes": "selune://v0.3.1/platform-ontology (ontology_version=7)",
-        "git_head": "b9f1905da7d2",
+        "supersedes": "selune://v0.3.2-foundation/platform-ontology (ontology_version=8)",
+        "git_head": "c9485ff9615d",
         "file_path": "README.md",
         "libraries_count": 48,
         "native_tests_verified": "1,174/1,174",
         "mars_ledgers_count": 10,
-        "mars_pins_verified": "609/609 (10 active MARS ledgers)",
+        "mars_pins_verified": "609/609 (17/17 MARS --fresh ledgers)",
         "warden_mirrors_verified": "4/4",
         "cag_hard_gates": "36/36",
-        "dudect_ct_receipts": "4/4 dual-host Admitted (bf99c7a7, idle + 16-worker saturated on ARMv9 & x86-64)",
-        "cbmc_properties_proved": 14289,
+        "dudect_ct_receipts": "4/4 dual-host Admitted (sha256:7916034f..., max |t| <= 4.347 < 4.5, 0 leaks, idle + 16-worker saturated on ARMv9 & x86-64)",
+        "cbmc_properties_proved": 24014,
         "tribble_executions": 2797493,
         "lean_theorems_audited": "215+38+25 (278 total, 0 sorry)",
         "moon_prove_crypto_goals": 48,
         "diataxis_pages_indexed": 18,
-        "graphify_nodes": 14117,
-        "graphify_edges": 21947,
-        "graphify_communities": 730,
-        "release_tag": "v0.3.1 (14a7922; execution c4ebcfd)",
-        "cbmc_breakdown": "11,753 ARM64 crypto_jasmin (2,540 k1_field + 2,836 p256_field + 5,602 k1_point + 775 p256_point) + 2,536 C11 TCB tools/cbmc (1,811 mbcrypto.c + 725 sfmt_pool)",
-        "silverfire_manual_files": 21
+        "graphify_nodes": 14670,
+        "graphify_edges": 23105,
+        "graphify_communities": 716,
+        "release_tag": "v0.3.2 candidate (frozen code 29dfe2d3e11f; rc-metrics-lock c9485ff9615d)",
+        "cbmc_breakdown": "21,017 crypto_jasmin (2,540 k1_field + 2,839 p256_field + 5,839 k1_point + 1,786 p256_point + 8,013 schnorr_batch) + 2,997 tools/cbmc FFI/pool",
+        "silverfire_manual_files": 21,
+        "structural_commit": "29dfe2d3e11f",
+        "mars_fresh_all": "17/17 PASS (609/609 Warden-verified pins)",
+        "ct_gate_status": "4/4 stages dual-host (ARM64 & x86-64), 17/17 negative controls, 0 leaks",
+        "c_asan_vault_assertions": "2,252/2,252",
+        "cardano_v040_ears": "67/67 owner-approved EARS statements",
+        "quint_controls_v032": "11/11 negative controls <= 5 transitions (59a88506)",
+        "schema3_bench_x86_64": "16.10 us secp256k1 / 29.16 us P-256 verify; 13.25 / 15.75 us sign (d570db18)",
+        "schema3_bench_arm64": "18.04 us secp256k1 / 33.75 us P-256 verify; 19.30 / 21.94 us sign (93efe75b)",
+        "graphify_size_mib": "12.09"
       }
     },
     {
@@ -1250,7 +1259,7 @@
     {
       "id": "sub:silverfire-algebraic-ecdsa",
       "class_id": "Subsystem",
-      "label": "Silverfire Pure-MoonBit Field, Curve, ECDSA, BIP-340 Schnorr, ecrecover & Category Diagrams",
+      "label": "Silverfire Pure-MoonBit Field (Unrolled mont_mul_u256 CT Kernel), Curve, ECDSA (Wycheproof 65-Row 4/4 Precedence Matrix & 1.55x-2.64x Fast-Reject), BIP-340 Schnorr, ecrecover & Category Diagrams",
       "props": {
         "file_path": "libs/crypto_ecdsa/moon.mod"
       }
@@ -1266,7 +1275,7 @@
     {
       "id": "sub:jasmin-x86-64-adx",
       "class_id": "Subsystem",
-      "label": "Silverfire Jasmin v2026.09.0 x86-64 ADX/BMI2 L2 Kernels (secp256k1 16.13 us verify / 12.99 us guarded CT sign; P-256 29.09 us verify / 15.73 us guarded CT sign)",
+      "label": "Silverfire Jasmin v2026.09.0 x86-64 ADX/BMI2 L2 Kernels (Schema 3 v0.3.2: secp256k1 16.10 us verify / 13.25 us guarded sign; P-256 29.16 us verify / 15.75 us guarded sign)",
       "props": {
         "file_path": "libs/crypto_jasmin/Makefile"
       }
@@ -1274,7 +1283,7 @@
     {
       "id": "sub:jasmin-arm64-hybrid",
       "class_id": "Subsystem",
-      "label": "Silverfire ARMv8-A Hybrid C11 + Readback-Verified PSTATE.DIT + Stock Jasmin Leaves (secp256k1 18.09 us verify / 19.24 us guarded CT sign; P-256 33.84 us verify / 21.54 us guarded CT sign; CBMC 11,753/11,753)",
+      "label": "Silverfire ARMv8-A Hybrid C11 + Single-Outer PSTATE.DIT (1,408 B Locked sfj_arm64_sign_ws_t, 0 __stack_chk, Pathwise Dataflow CFG Verifier; Schema 3 v0.3.2: secp256k1 18.04 us / P-256 33.75 us verify)",
       "props": {
         "file_path": "libs/crypto_jasmin/csrc/verify_arm64_ct_asm.sh"
       }
@@ -1290,7 +1299,7 @@
     {
       "id": "sub:guarded-c11-vault",
       "class_id": "Subsystem",
-      "label": "Guarded C11 Vault (768B mlocked sf_sign_workspace_t, In-Workspace SHA-256 Schedule, SF-01 retry_idx+5, Bound Single-Use sign_scalar_ct)",
+      "label": "Guarded C11 Vault (768 B mlocked sf_sign_workspace_t, Handle-Only BIP-340 Schnorr, SF-01/SF-02 & C04-R01 Closure, 2,252/2,252 C/ASan Assertions, wipe_byte_array FFI)",
       "props": {
         "file_path": "libs/crypto_ffi/csrc/mbcrypto.c"
       }
@@ -1298,7 +1307,7 @@
     {
       "id": "sub:durable-custody-engine",
       "class_id": "Subsystem",
-      "label": "Durable Custody Engine (O(1) wal.v3, Immediate Monotonic ExternalRollbackAnchor, Verified Rollback Fencing & CRYPTO-Q4 Stored-Q self_verify)",
+      "label": "Durable Custody Engine (O(1) wal.v3, >31-WAL AuthenticatedCompactionProof, Sealed RollbackToken, Unified custody_fs_rc_t, 0 Prod Test Hooks, CRYPTO-Q4 Self-Verify)",
       "props": {
         "file_path": "libs/crypto_custody/file_sink_native.mbt"
       }
@@ -1306,7 +1315,7 @@
     {
       "id": "sub:silverfire-multicore-native",
       "class_id": "Subsystem",
-      "label": "Process-Isolated Multicore (selune_mcw nm -a 0 Secrets, Exact 7U Bip340SchnorrVerify, Opt-In Probabilistic 8U 128-bit GLV Pippenger MSM, Chunked ECDSA Montgomery Batch Inversion)",
+      "label": "Process-Isolated Multicore (selune_mcw nm -a 0 Secrets, Linux pidfd_open + MT-001 Sync, CBMC sfmt_pool, Exact 7U / Opt-In 8U BIP-340 Schnorr)",
       "props": {
         "file_path": "libs/silverfire_mt/ops.mbt"
       }
@@ -1322,7 +1331,7 @@
     {
       "id": "sub:browser-wasm-signer-core",
       "class_id": "Subsystem",
-      "label": "Browser Linear-Memory WASM Signer (CT 384-bit 6x64 Comb, Complete RCB Alg 8/9, SafeGCD30, Worker-Owned Byte-Bound WeakMap Provenance, OPFS A/B WAL, 6-Device BrowserStack Matrix)",
+      "label": "Browser Linear-Memory WASM Signer (CT 384-bit Comb, SafeGCD30, Bitsliced AES-256-GCM Envelope v2 + v1->v2 Migration, timing_worker.mjs L0 Timing, WeakMap Provenance, OPFS A/B WAL)",
       "props": {
         "file_path": "libs/crypto_wasm_signer/engine.mbt"
       }
@@ -1346,7 +1355,7 @@
     {
       "id": "sub:formal-verification-bridge",
       "class_id": "Subsystem",
-      "label": "Formal Verification Bridge, MARS 1.0 Native Compiler (10 Active Ledgers, 609/609 Pins) & Multi-Layer Proof Stack",
+      "label": "Formal Verification Bridge, MARS 1.0 Native Compiler (17/17 --fresh PASS, 609/609 Pins), Unified 4-Stage ct-gate & Multi-Layer Proof Stack",
       "props": {
         "file_path": "libs/formal_bridge/moon.mod"
       }
@@ -1354,7 +1363,7 @@
     {
       "id": "sub:warden-bounded-audit",
       "class_id": "Subsystem",
-      "label": "Selune Warden Persistent Watcher (WD-PY-001, WD-ATTR-001/002, WD-CAG-001..006, WD-API-001, WD-ERR-001, WD-ARENA-001, WD-DRIFT-001 4/4 Mirrors) & Lyapunov Bounded-Audit Policy",
+      "label": "Selune Warden Persistent Watcher (WD-BOUNDARY-001 18-ID Set, WD-DRIFT-001 4/4, WD-QUINT-001 11/11 <=5, WD-BENCH-001 Schema 3 Merkle, WD-KG-001, WD-DOC-001, WD-MANIFEST-001, WD-CAG-001..006)",
       "props": {
         "file_path": "libs/warden/checks.mbt"
       }
@@ -1658,7 +1667,7 @@
     {
       "id": "tool:cbmc-bitwuzla",
       "class_id": "VerificationTool",
-      "label": "CBMC 6.11.0 + Bitwuzla 0.11.0 Unmodified C11 Bounded Model Checker (14,289/14,289 Properties: 11,753 ARM64 crypto_jasmin + 2,536 C11 TCB tools/cbmc + Negative Control Refuted)",
+      "label": "CBMC 6.11.0 + Bitwuzla 0.11.0 Unmodified C11 Bounded Model Checker (24,014/24,014 Properties: 21,017 Jasmin + 2,997 FFI/Pool, 0 Failed)",
       "props": {
         "file_path": "tools/cbmc/run_cbmc.sh",
         "cbmc_total_properties": 14289,
@@ -1677,7 +1686,7 @@
     {
       "id": "tool:dudect-objdump-ct",
       "class_id": "VerificationTool",
-      "label": "Dual-Host dudect Welch-t Statistical Timing & Live objdump Disassembly Auditor (bf99c7a7, 114 CT Symbols / 31 Zero-Branch Kernels, 0 Leaks)",
+      "label": "Dual-Host dudect Welch-t Statistical Timing & Live objdump Disassembly Auditor (sha256:7916034f, max |t| <= 4.347 < 4.5, 125 ARM64 / 120 x86-64 CT Syms, 35 Zero-Branch Kernels, 0 Leaks)",
       "props": {
         "file_path": "examples/oracles/ecdsa/ct/workloads.mbt"
       }
@@ -1701,7 +1710,7 @@
     {
       "id": "tool:mars-1-0",
       "class_id": "VerificationTool",
-      "label": "Pure-MoonBit MARS 1.0 Obligation Compiler (./bin/selune mars check --fresh, 0 Diagnostics Across 10 Active Ledgers)",
+      "label": "Pure-MoonBit MARS 1.0 Obligation Compiler (./bin/selune mars check --fresh: 17/17 PASS, 609/609 Warden-Verified Pins, 0 Diagnostics)",
       "props": {
         "file_path": "libs/mars/moon.mod"
       }
@@ -1709,7 +1718,7 @@
     {
       "id": "tool:selune-warden",
       "class_id": "VerificationTool",
-      "label": "Selune Warden Persistent Process Watcher (./bin/selune warden gate: 0C/0H, 609/609 MARS Pins, 36/36 CAG, 4/4 Mirrors, WD-API/ERR/ARENA-001)",
+      "label": "Selune Warden Persistent Process Watcher (./bin/selune warden gate --release-cut --scope crypto: 0C/0H/0M; WD-KG-001 Cleared; 609/609 MARS Pins)",
       "props": {
         "file_path": "libs/warden/moon.mod"
       }
@@ -1780,7 +1789,7 @@
     {
       "id": "rcpt:ct-arm64-idle",
       "class_id": "AssuranceReceipt",
-      "label": "Dual-Host dudect CT Receipt 1/4: ARMv9 Idle (bf99c7a7, max |t|=3.194 < 4.5, 114 objdump CT syms / 31 zero-branch kernels, 0 leaks, Admitted)",
+      "label": "Dual-Host dudect CT Receipt 1/4: ARMv9 Idle (sha256:7916034f, max |t|=3.549 < 4.5, 125 objdump CT syms / 35 zero-branch kernels, 0 leaks, Admitted)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"
       }
@@ -1788,7 +1797,7 @@
     {
       "id": "rcpt:ct-arm64-sat",
       "class_id": "AssuranceReceipt",
-      "label": "Dual-Host dudect CT Receipt 2/4: ARMv9 16-Worker Saturated (bf99c7a7, max |t|=4.284 < 4.5, 114 objdump CT syms, 0 leaks, Admitted)",
+      "label": "Dual-Host dudect CT Receipt 2/4: ARMv9 16-Worker Saturated (sha256:7916034f, max |t|=3.309 < 4.5, 125 objdump CT syms / 35 zero-branch kernels, 0 leaks, Admitted)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json"
       }
@@ -1796,7 +1805,7 @@
     {
       "id": "rcpt:ct-x86-idle",
       "class_id": "AssuranceReceipt",
-      "label": "Dual-Host dudect CT Receipt 3/4: x86-64 Idle (bf99c7a7, max |t|=3.607 < 4.5, 114 objdump CT syms / 31 zero-branch kernels, 0 leaks, Admitted)",
+      "label": "Dual-Host dudect CT Receipt 3/4: x86-64 Idle (sha256:7916034f, max |t|=4.019 < 4.5, 120 objdump CT syms / 35 zero-branch kernels, 0 leaks, Admitted)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json"
       }
@@ -1804,7 +1813,7 @@
     {
       "id": "rcpt:ct-x86-sat",
       "class_id": "AssuranceReceipt",
-      "label": "Dual-Host dudect CT Receipt 4/4: x86-64 16-Worker Saturated (bf99c7a7, max |t|=3.430 < 4.5, 114 objdump CT syms, 0 leaks, Admitted)",
+      "label": "Dual-Host dudect CT Receipt 4/4: x86-64 16-Worker Saturated (sha256:7916034f, max |t|=4.347 < 4.5, 120 objdump CT syms / 35 zero-branch kernels, 0 leaks, Admitted)",
       "props": {
         "file_path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json"
       }
@@ -1916,7 +1925,7 @@
     {
       "id": "gate:selune-warden",
       "class_id": "GovernanceGate",
-      "label": "Selune Warden Persistent Gate (WD-PY-001=0, WD-ATTR-001/002=0, WD-CAG-001..006, WD-API-001, WD-ERR-001, WD-ARENA-001, WD-DRIFT-001 4/4 Mirrors, WD-MARS-003, 609/609 MARS Pins)",
+      "label": "Selune Warden Persistent Gate (WD-PY-001=0, WD-ATTR-001/002=0, WD-BOUNDARY-001 18-ID, WD-QUINT-001 11/11 <=5, WD-BENCH-001 Schema 3 Merkle, WD-DRIFT-001 4/4, WD-KG-001, WD-DOC-001, WD-MANIFEST-001, WD-CAG-001..006, 609/609 MARS Pins)",
       "props": {
         "file_path": "libs/warden/checks.mbt"
       }
@@ -1932,7 +1941,7 @@
     {
       "id": "kg:graphify-codebase",
       "class_id": "KnowledgeArtifact",
-      "label": "Selune v0.3.2-Foundation Full Codebase Knowledge Graph (graphify-out/graph.json: 14,117 nodes, 21,947 edges, 730 communities, 0 dangling)",
+      "label": "Selune v0.3.2 Full Codebase Knowledge Graph (graphify-out/graph.json: 14,670 nodes, 23,105 edges, 716 communities, 724 files, 12.09 MiB <= 15 MiB, Built from 29dfe2d3e11f, 0 Dangling/Self-Loops)",
       "props": {
         "file_path": "graphify-out/graph.json",
         "report_path": "graphify-out/GRAPH_REPORT.md",
@@ -1942,7 +1951,14 @@
         "communities_count": 730,
         "dangling_edges": 0,
         "git_head": "b9f1905da7d2",
-        "total_mib": 11.5
+        "total_mib": 11.5,
+        "nodes": 14670,
+        "edges": 23105,
+        "communities": 716,
+        "files": 724,
+        "size_mib": "12.09",
+        "built_at_commit": "29dfe2d3e11f",
+        "repo_head": "c9485ff9615d"
       }
     },
     {
@@ -2079,7 +2095,7 @@
     {
       "id": "doc:cardano-v040",
       "class_id": "ArchitectureDoc",
-      "label": "Cardano Ledger v0.4.0+ Full Spec-Conformant Requirements (60 EARS)",
+      "label": "Cardano Ledger v0.4.0+ Full Spec-Conformant Requirements (67/67 Owner-Approved EARS Statements, CL-REQ-001..067)",
       "props": {
         "file_path": "docs/CARDANO-LEDGER-V040-REQUIREMENTS.md"
       }
@@ -2260,6 +2276,249 @@
         "tasks_path": "openspec/changes/selune-cardano-ledger-v040/tasks.md",
         "requirements_path": "openspec/changes/selune-cardano-ledger-v040/requirements.json",
         "capability_specs_count": 7
+      }
+    },
+    {
+      "id": "tool:selune-ct-gate",
+      "class_id": "VerificationTool",
+      "label": "./bin/selune ct-gate Unified 4-Stage Constant-Time Gate (ARM64 & x86-64, 17/17 Negative Controls, 0 Leaks)",
+      "props": {
+        "file_path": "docs/crypto-assurance/ct-gate-manifest.json",
+        "stages": "4/4 dual-host (ARM64 & x86-64)",
+        "negative_controls": "17/17",
+        "leaks": 0
+      }
+    },
+    {
+      "id": "ctrl:ct-gate-4stage",
+      "class_id": "SecurityControl",
+      "label": "Unified 4-Stage Constant-Time Gate (./bin/selune ct-gate: 4/4 Stages Dual-Host, 17/17 Neg Controls, 0 Leaks, Unrolled mont_mul_u256 CT Kernel)",
+      "props": {
+        "file_path": "docs/crypto-assurance/ct-gate-manifest.json",
+        "requirement_range": "V032-H-001..008"
+      }
+    },
+    {
+      "id": "ctrl:handle-only-bip340-schnorr",
+      "class_id": "SecurityControl",
+      "label": "Native Handle-Only BIP-340 Schnorr in mlocked C11 Vault & SF-02 / C04-R01 Closure (2,252/2,252 C/ASan Assertions)",
+      "props": {
+        "file_path": "libs/crypto_ffi/csrc/mbcrypto.c",
+        "requirement_range": "V032-H-014..021",
+        "c_asan_assertions": 2252
+      }
+    },
+    {
+      "id": "ctrl:arm64-single-outer-dit",
+      "class_id": "SecurityControl",
+      "label": "Single-Outer ARM64 DIT Hoisting (1,408 B Locked sfj_arm64_sign_ws_t, 0 __stack_chk Guards, Pathwise Dataflow CFG Verifier, 2 ISB/Sign)",
+      "props": {
+        "file_path": "libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c",
+        "workspace_bytes": 1408,
+        "stack_chk_guards": 0,
+        "isb_per_sign": 2
+      }
+    },
+    {
+      "id": "ctrl:wycheproof-precedence-fast-reject",
+      "class_id": "SecurityControl",
+      "label": "Wycheproof 65-Row Verification Precedence Matrix (4/4 Targets) & Fast-Reject Dispatch (1.55x-2.64x Invalid Speedup, 0 Semantic Drift)",
+      "props": {
+        "file_path": "libs/crypto_ecdsa/verify.mbt",
+        "matrix_rows": 65,
+        "targets": "4/4",
+        "invalid_speedup": "1.55x-2.64x"
+      }
+    },
+    {
+      "id": "ctrl:custody-wal-authenticated-compaction",
+      "class_id": "SecurityControl",
+      "label": "Custody >31-WAL Authenticated Compaction (AuthenticatedCompactionProof, Sealed RollbackToken, Unified custody_fs_rc_t, 0 Prod Test Hooks)",
+      "props": {
+        "file_path": "libs/crypto_custody/custody_fs_stub.c",
+        "prod_test_hooks": 0
+      }
+    },
+    {
+      "id": "ctrl:multicore-pidfd-mt001",
+      "class_id": "SecurityControl",
+      "label": "Multicore Linux pidfd_open Non-Blocking Reap & MT-001 Sync Guard (CBMC sfmt_pool Verified)",
+      "props": {
+        "file_path": "libs/silverfire_mt/csrc/sfmt_pool.c",
+        "requirement": "MT-001"
+      }
+    },
+    {
+      "id": "ctrl:wasm-envelope-v2-bitsliced-gcm",
+      "class_id": "SecurityControl",
+      "label": "Browser WASM Bitsliced AES-256-GCM Envelope v2, v1->v2 Migration & timing_worker.mjs L0 Timing Telemetry",
+      "props": {
+        "file_path": "bindings/wasm-signer/src/envelope.mjs",
+        "envelope_version": 2
+      }
+    },
+    {
+      "id": "ctrl:wd-boundary-001",
+      "class_id": "SecurityControl",
+      "label": "Permanent Warden Gate WD-BOUNDARY-001 (Compiled Baseline + 18-ID Permanent Boundary Set + Allowlist Inversion, Native <= L2 Ceiling)",
+      "props": {
+        "file_path": "libs/warden/v032_boundary.mbt",
+        "boundary_ids": 18,
+        "native_ceiling": "L2"
+      }
+    },
+    {
+      "id": "ctrl:wd-quint-001",
+      "class_id": "SecurityControl",
+      "label": "Permanent Warden Gate WD-QUINT-001 (11/11 <=5-Transition Bounded Protocol Quint Negative Controls Bound to Structural Commit)",
+      "props": {
+        "file_path": "libs/warden/v032_quint.mbt",
+        "controls_passed": "11/11",
+        "max_transitions": 5
+      }
+    },
+    {
+      "id": "ctrl:wd-bench-001",
+      "class_id": "SecurityControl",
+      "label": "Permanent Warden Gate WD-BENCH-001 (Schema 3 Benchmark Provenance & Merkle Ancestor Admission Lock)",
+      "props": {
+        "file_path": "libs/warden/v032_bench.mbt",
+        "min_schema_version": 3
+      }
+    },
+    {
+      "id": "rcpt:v032-bench-x86",
+      "class_id": "AssuranceReceipt",
+      "label": "v0.3.2 Schema 3 Benchmark Receipt: huginn x86-64 Admitted (d570db18; k1 16.10 us / P-256 29.16 us verify, 13.25 / 15.75 us sign, 75.04 / 92.00 us custody)",
+      "props": {
+        "file_path": "receipts/v032-rc-bench-huginn.json",
+        "schema_version": 3,
+        "sha256_prefix8": "d570db18",
+        "code_freeze_commit": "29dfe2d3e11f"
+      }
+    },
+    {
+      "id": "rcpt:v032-bench-arm64",
+      "class_id": "AssuranceReceipt",
+      "label": "v0.3.2 Schema 3 Benchmark Receipt: muninn ARM64 Admitted (93efe75b; k1 18.04 us / P-256 33.75 us verify, 19.30 / 21.94 us sign, 110.42 / 127.99 us custody)",
+      "props": {
+        "file_path": "receipts/v032-rc-bench-muninn.json",
+        "schema_version": 3,
+        "sha256_prefix8": "93efe75b",
+        "code_freeze_commit": "29dfe2d3e11f"
+      }
+    },
+    {
+      "id": "rcpt:v032-quint-controls",
+      "class_id": "AssuranceReceipt",
+      "label": "v0.3.2 Bounded Protocol Quint Negative Controls Receipt (59a88506; 11/11 Controls <= 5 Transitions, Bound to 29dfe2d3e11f)",
+      "props": {
+        "file_path": "receipts/quint-controls-v032.json",
+        "sha256_prefix8": "59a88506",
+        "evidence_ceiling": "L1"
+      }
+    },
+    {
+      "id": "rcpt:v032-verification-precedence",
+      "class_id": "AssuranceReceipt",
+      "label": "v0.3.2 Wycheproof Verification Precedence Matrix Receipt (65 Rows, 4/4 Targets, Preserved v0.3.1 C ABI & Typed Codes)",
+      "props": {
+        "file_path": "receipts/verification-precedence-v032.json",
+        "row_count": 65,
+        "targets": "4/4"
+      }
+    },
+    {
+      "id": "rcpt:v032-wycheproof-fast-reject",
+      "class_id": "AssuranceReceipt",
+      "label": "v0.3.2 Wycheproof Fast-Reject Speedup Receipt (16 Slices, 1.55x-2.64x Invalid Speedup, 1.18x-1.33x Full Corpus, 100% Identical Transcripts)",
+      "props": {
+        "file_path": "receipts/wycheproof-fast-reject-v032.json",
+        "slices": 16,
+        "invalid_speedup": "1.55x-2.64x",
+        "evidence_level": "L0"
+      }
+    },
+    {
+      "id": "rcpt:v032-arm64-dit-attribution",
+      "class_id": "AssuranceReceipt",
+      "label": "v0.3.2 ARM64 Single-Outer DIT Attribution Receipt (2 ISB/Sign vs 4 Nested, 9/9 x2 + 3/3 Linked-ELF Pathwise CFG Controls)",
+      "props": {
+        "file_path": "receipts/arm64-dit-attribution-v032.json",
+        "evidence_ceiling": "L0"
+      }
+    },
+    {
+      "id": "rcpt:v032-custody-crash-replay",
+      "class_id": "AssuranceReceipt",
+      "label": "v0.3.2 Custody >31-WAL Crash Replay Receipt (AuthenticatedCompactionProof, 0 Prod Test Hook Symbols)",
+      "props": {
+        "file_path": "receipts/custody-crash-replay-v032.json",
+        "evidence_level": "L0",
+        "nm_prod_test_hooks": 0
+      }
+    },
+    {
+      "id": "rcpt:v032-custody-storage-bench",
+      "class_id": "AssuranceReceipt",
+      "label": "v0.3.2 Custody Storage Benchmark Receipt (L0 Empirical WAL Compaction & fdatasync Telemetry)",
+      "props": {
+        "file_path": "receipts/custody-storage-bench-v032.json",
+        "evidence_level": "L0"
+      }
+    },
+    {
+      "id": "rcpt:v032-wasm-sign051-timing",
+      "class_id": "AssuranceReceipt",
+      "label": "v0.3.2 Browser WASM Signer Scoped L0 Timing Receipt (timing_worker.mjs, promotesToConstantTimeProof=false, 4 Permanent Boundaries Preserved)",
+      "props": {
+        "file_path": "receipts/wasm-sign051-timing-v032.json",
+        "evidence_level": "L0",
+        "promotes_to_ct": false
+      }
+    },
+    {
+      "id": "rcpt:v032-jasmin-sf002-repro",
+      "class_id": "AssuranceReceipt",
+      "label": "v0.3.2 Jasmin SF-002 Reproducibility Receipt (8/9 Dual-Host Bit-Identical + 1/9 Host-Pinned Exception, Honestly Open)",
+      "props": {
+        "file_path": "receipts/jasmin-sf002-repro-v032.json",
+        "obligation_status": "open",
+        "evidence_ceiling": "L0"
+      }
+    },
+    {
+      "id": "rcpt:v032-jasmin-sf018-probe",
+      "class_id": "AssuranceReceipt",
+      "label": "v0.3.2 Jasmin SF-018 Fail-Closed Relational CT Probe Receipt (20 Negative Controls, Honestly Open on Missing BINSEC/Rel)",
+      "props": {
+        "file_path": "receipts/jasmin-sf018-probe-v032.json",
+        "obligation_status": "open",
+        "evidence_ceiling": "L2"
+      }
+    },
+    {
+      "id": "doc:ct-gate-manifest",
+      "class_id": "ArchitectureDoc",
+      "label": "Unified Constant-Time Gate Manifest (4 Stages Dual-Host, 17 Negative Controls, 0 Leaks)",
+      "props": {
+        "file_path": "docs/crypto-assurance/ct-gate-manifest.json"
+      }
+    },
+    {
+      "id": "doc:permanent-boundaries-v032",
+      "class_id": "ArchitectureDoc",
+      "label": "Compiled 18-ID Permanent Non-Upgradable Trust Boundaries Baseline (WD-BOUNDARY-001, Native <= L2 Ceiling)",
+      "props": {
+        "file_path": "docs/crypto-assurance/primitive-manifests/permanent-boundaries-v032.json"
+      }
+    },
+    {
+      "id": "doc:rc-metrics-lock-v032",
+      "class_id": "ArchitectureDoc",
+      "label": "Selune v0.3.2 Canonical Release Metrics Lock (Schema 3 Dual-Host Admitted Benchmarks & Merkle Ancestor Pinning)",
+      "props": {
+        "file_path": "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json"
       }
     }
   ],
@@ -5623,6 +5882,311 @@
       "src": "proof:lean-cardano-ledger-v040",
       "dst": "rank:L3",
       "rel": "qualifies_rank"
+    },
+    {
+      "src": "sub:silverfire-algebraic-ecdsa",
+      "dst": "tool:selune-ct-gate",
+      "rel": "verified_by_tool"
+    },
+    {
+      "src": "sub:guarded-c11-vault",
+      "dst": "tool:selune-ct-gate",
+      "rel": "verified_by_tool"
+    },
+    {
+      "src": "sub:jasmin-arm64-hybrid",
+      "dst": "tool:selune-ct-gate",
+      "rel": "verified_by_tool"
+    },
+    {
+      "src": "tool:selune-ct-gate",
+      "dst": "rank:L2",
+      "rel": "tool_qualifies_rank"
+    },
+    {
+      "src": "sub:silverfire-algebraic-ecdsa",
+      "dst": "ctrl:ct-gate-4stage",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:ct-gate-4stage",
+      "dst": "pkg:libs/silverfire_ct",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:guarded-c11-vault",
+      "dst": "ctrl:handle-only-bip340-schnorr",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:handle-only-bip340-schnorr",
+      "dst": "pkg:libs/crypto_ffi",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:jasmin-arm64-hybrid",
+      "dst": "ctrl:arm64-single-outer-dit",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:arm64-single-outer-dit",
+      "dst": "pkg:libs/crypto_jasmin",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:silverfire-algebraic-ecdsa",
+      "dst": "ctrl:wycheproof-precedence-fast-reject",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:wycheproof-precedence-fast-reject",
+      "dst": "pkg:libs/crypto_ecdsa",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:durable-custody-engine",
+      "dst": "ctrl:custody-wal-authenticated-compaction",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:custody-wal-authenticated-compaction",
+      "dst": "pkg:libs/crypto_custody",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:silverfire-multicore-native",
+      "dst": "ctrl:multicore-pidfd-mt001",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:multicore-pidfd-mt001",
+      "dst": "pkg:libs/silverfire_mt",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:browser-wasm-signer-core",
+      "dst": "ctrl:wasm-envelope-v2-bitsliced-gcm",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:wasm-envelope-v2-bitsliced-gcm",
+      "dst": "pkg:bindings/wasm-signer",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:warden-bounded-audit",
+      "dst": "ctrl:wd-boundary-001",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:wd-boundary-001",
+      "dst": "pkg:libs/warden",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:warden-bounded-audit",
+      "dst": "ctrl:wd-quint-001",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:wd-quint-001",
+      "dst": "pkg:libs/warden",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:warden-bounded-audit",
+      "dst": "ctrl:wd-bench-001",
+      "rel": "enforces_control"
+    },
+    {
+      "src": "ctrl:wd-bench-001",
+      "dst": "pkg:libs/warden",
+      "rel": "control_in_package"
+    },
+    {
+      "src": "sub:jasmin-x86-64-adx",
+      "dst": "rcpt:v032-bench-x86",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "rcpt:v032-bench-x86",
+      "dst": "tool:selune-warden",
+      "rel": "receipt_produced_by"
+    },
+    {
+      "src": "rcpt:v032-bench-x86",
+      "dst": "host:huginn-x86_64",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "sub:jasmin-arm64-hybrid",
+      "dst": "rcpt:v032-bench-arm64",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "rcpt:v032-bench-arm64",
+      "dst": "tool:selune-warden",
+      "rel": "receipt_produced_by"
+    },
+    {
+      "src": "rcpt:v032-bench-arm64",
+      "dst": "host:muninn-armv9",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "sub:warden-bounded-audit",
+      "dst": "rcpt:v032-quint-controls",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "rcpt:v032-quint-controls",
+      "dst": "tool:selune-warden",
+      "rel": "receipt_produced_by"
+    },
+    {
+      "src": "rcpt:v032-quint-controls",
+      "dst": "host:muninn-armv9",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "sub:silverfire-algebraic-ecdsa",
+      "dst": "rcpt:v032-verification-precedence",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "rcpt:v032-verification-precedence",
+      "dst": "tool:selune-warden",
+      "rel": "receipt_produced_by"
+    },
+    {
+      "src": "rcpt:v032-verification-precedence",
+      "dst": "host:muninn-armv9",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "sub:silverfire-algebraic-ecdsa",
+      "dst": "rcpt:v032-wycheproof-fast-reject",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "rcpt:v032-wycheproof-fast-reject",
+      "dst": "tool:selune-warden",
+      "rel": "receipt_produced_by"
+    },
+    {
+      "src": "rcpt:v032-wycheproof-fast-reject",
+      "dst": "host:muninn-armv9",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "sub:jasmin-arm64-hybrid",
+      "dst": "rcpt:v032-arm64-dit-attribution",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "rcpt:v032-arm64-dit-attribution",
+      "dst": "tool:check-ct-asm-3lane",
+      "rel": "receipt_produced_by"
+    },
+    {
+      "src": "rcpt:v032-arm64-dit-attribution",
+      "dst": "host:muninn-armv9",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "sub:durable-custody-engine",
+      "dst": "rcpt:v032-custody-crash-replay",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "rcpt:v032-custody-crash-replay",
+      "dst": "tool:selune-warden",
+      "rel": "receipt_produced_by"
+    },
+    {
+      "src": "rcpt:v032-custody-crash-replay",
+      "dst": "host:muninn-armv9",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "sub:durable-custody-engine",
+      "dst": "rcpt:v032-custody-storage-bench",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "rcpt:v032-custody-storage-bench",
+      "dst": "tool:selune-warden",
+      "rel": "receipt_produced_by"
+    },
+    {
+      "src": "rcpt:v032-custody-storage-bench",
+      "dst": "host:muninn-armv9",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "sub:browser-wasm-signer-core",
+      "dst": "rcpt:v032-wasm-sign051-timing",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "rcpt:v032-wasm-sign051-timing",
+      "dst": "tool:dudect-objdump-ct",
+      "rel": "receipt_produced_by"
+    },
+    {
+      "src": "rcpt:v032-wasm-sign051-timing",
+      "dst": "host:muninn-armv9",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "sub:jasmin-manifest-repro",
+      "dst": "rcpt:v032-jasmin-sf002-repro",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "rcpt:v032-jasmin-sf002-repro",
+      "dst": "tool:jasmin-v2026-09",
+      "rel": "receipt_produced_by"
+    },
+    {
+      "src": "rcpt:v032-jasmin-sf002-repro",
+      "dst": "host:muninn-armv9",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "rcpt:v032-jasmin-sf002-repro",
+      "dst": "host:huginn-x86_64",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "sub:jasmin-arm64-hybrid",
+      "dst": "rcpt:v032-jasmin-sf018-probe",
+      "rel": "evidenced_by_receipt"
+    },
+    {
+      "src": "rcpt:v032-jasmin-sf018-probe",
+      "dst": "tool:formal-bridge",
+      "rel": "receipt_produced_by"
+    },
+    {
+      "src": "rcpt:v032-jasmin-sf018-probe",
+      "dst": "host:muninn-armv9",
+      "rel": "receipt_measured_on"
+    },
+    {
+      "src": "plane:formal-assurance",
+      "dst": "doc:ct-gate-manifest",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:governance-showcases",
+      "dst": "doc:permanent-boundaries-v032",
+      "rel": "documented_in"
+    },
+    {
+      "src": "plane:formal-assurance",
+      "dst": "doc:rc-metrics-lock-v032",
+      "rel": "documented_in"
     }
   ]
 }

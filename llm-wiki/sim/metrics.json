@@ -168,5 +168,11 @@
     "reason": "Measured by expanded Warden WD-DRIFT-001 mirror parity (libs/crypto_execution/coordinator.mbt vs proofs/crypto/crypto_kernels.mbt), libs/crypto_execution saturation tests, dual-prelude moon prove proofs/crypto, and executable positive/negative Quint runs on spec/CustodyWalAnchor.qnt and spec/VaultSplitFfiProtocol.qnt",
     "unit": "count",
     "description": "Count of unwired proof mirrors in production coordinator counters or unmodeled POSIX WAL/anchor crash-rollback and split-FFI handle-binding glue boundaries lacking executable Quint safety and negative-control checks"
+  },
+  "ct_unrolled_kernel_jump_table_leaks": {
+    "collector": null,
+    "reason": "Measured by ./bin/selune ct-gate (4/4 stages on ARM64 and x86-64, 17/17 negative controls) and dual-host objdump_audit plus dudect CT receipts pinned at sha256:7916034f",
+    "unit": "count",
+    "description": "Count of compiler-introduced indirect jump tables (jmp *%reg) or secret-indexed branch leaks in constant-time field kernels across GCC x86-64 and ARM64 codegen"
   }
 }
