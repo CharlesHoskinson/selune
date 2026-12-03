@@ -1,7 +1,7 @@
 {
   "schema": "selune-wasm-signer-artifact-manifest-v1",
   "abi_version": 1,
-  "timestamp_utc": "2026-12-02T22:43:15.426Z",
+  "timestamp_utc": "2026-12-03T13:22:54.703Z",
   "toolchain": {
     "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
     "node": "v26.13.1"
@@ -9,13 +9,13 @@
   "artifacts": {
     "wasm": {
       "path": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm",
-      "bytes": 243415,
-      "sha256": "a0f745b75cef2222bc92d9efb0f8a26d23524238cd77e91963671128e91002d0"
+      "bytes": 251621,
+      "sha256": "6bc0794ada3bae8f9c2166548322ee4b73b7f33237074d1c9977c5d49846e896"
     },
     "wat": {
       "path": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wat",
-      "bytes": 3473947,
-      "sha256": "19507eed7fc17fe3b21d7da2d245b2020759d11b8706d72dc51d20acbabcf2eb"
+      "bytes": 3585467,
+      "sha256": "915b32f95856196b68cb3084d8bc9b95c24f116d21a62ceb74aa37eafdb64b25"
     }
   },
   "imports": [
@@ -99,7 +99,7 @@
     "data_segment_min_offset": 1310720,
     "ws_clear_function": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export9ws__clear",
     "ws_clear_memory_fill_helper": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export15wasm__mem__fill",
-    "ws_clear_memory_fill_inline_opcode_fn": "$inline$22470",
+    "ws_clear_memory_fill_inline_opcode_fn": "$inline$23268",
     "ws_clear_memory_fill_verified": true,
     "ws_clear_wipe_args": {
       "base": 4096,

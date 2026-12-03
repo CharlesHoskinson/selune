@@ -1,6 +1,6 @@
 {
   "schema": "selune-wasm-signer-compile-fail-receipt-v1",
-  "timestamp_utc": "2026-12-02T22:43:15.449Z",
+  "timestamp_utc": "2026-12-03T13:22:54.718Z",
   "toolchain": {
     "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
     "node": "v26.13.1"

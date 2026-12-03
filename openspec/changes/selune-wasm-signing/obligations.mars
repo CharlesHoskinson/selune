@@ -564,7 +564,7 @@ requirement WasmSign028AdversarialVerificationControls:
   priority MUST
   owner "assurance"
   role gap
-  code_pin "../../../bindings/wasm-signer/test/conformance.mjs" sha256 "84a9ffaf5b8db70dd54bcbe9627e58db4960fc2575309b323482bf6ff848cfb7" symbol "expectErrorCode"
+  code_pin "../../../bindings/wasm-signer/test/conformance.mjs" sha256 "39405e47827a1689a10a07c1a32bb2738b2504e5676e7e5924a4ed86d3105751" symbol "expectErrorCode"
   code_pin "../../../libs/crypto_wasm_signer/scripts/inspect_wasm_artifact.mjs" sha256 "fa2a21da8c15ffd9ab61e897e6cd91a829e22aef50eb87925797af8bbcd5a31f" symbol "runCompileFailFixtures"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-028"
@@ -579,7 +579,7 @@ requirement WasmSign029ArtifactandEvidenceBinding:
   priority MUST
   owner "assurance"
   role gap
-  code_pin "../../../bindings/wasm-signer/scripts/sync_wasm.mjs" sha256 "fc8d9e191ba6682c063ddb0e5a1b44439d5c7adf27bad4779a77ecb6bb2a3209" symbol "validateWasmBinary"
+  code_pin "../../../bindings/wasm-signer/scripts/sync_wasm.mjs" sha256 "1f401a1a6d21ec8aea965d70dfe3cb829dcecc3f0622aa415c3646d6eea901a3" symbol "validateWasmBinary"
   code_pin "../../../bindings/wasm-signer/src/wasm_loader.mjs" sha256 "cb42c253ff03c8985349a072479705912e073531bc04d9e4cb26f43372d02664" symbol "instantiatePinnedWasmSigner"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-029"
@@ -1035,7 +1035,7 @@ evidence EvCompileFailTargetBoundary:
   kind test
   label derived
   tool moon-check
-  file "../../../libs/crypto_wasm_signer/dist/compile_fail_receipt.json" sha256 "a9438c013364a2ca228367195e626cb178a51cfdb4d172e3d75799c147fe7fab"
+  file "../../../libs/crypto_wasm_signer/dist/compile_fail_receipt.json" sha256 "6d604b32d08263377dada7bb416488c3f2b6976acd0513b9ed77c7776a4871ce"
   backs WasmSign001SeparateSigningPackage, WasmSign002ExistingTargetBoundaries
   note "Expected-failure compile-fail fixtures verify moon check --target wasm-gc and --target js fail with exit 1 on unresolved @signer.WasmSignerEngine while native GuardedSecretVault and managed verify-only packages remain untouched."
 end
@@ -1055,7 +1055,7 @@ evidence EvLean4WasmSigningAlgebra:
   kind x-lean.audit
   label derived
   tool lean4
-  file "../selune-ecdsa/receipts/lean-build-receipt.json" sha256 "0554ffcdaad2c5ffa6cb5becec8d602696c1bb8633bb78fa212cca16dafbfbd1"
+  file "../selune-ecdsa/receipts/lean-build-receipt.json" sha256 "e40892d4373ecc58b5b39321a0ec9c11c08daf9aa4b72a84d92e3371df0ff602"
   trace "../../../spec/wasm_signing_algebra_proofs.lean"
   x-input.sha256 "5fa6deef35047386b5fe678e592d6a833371caec22d10d6102d6b60881c12537"
   x-receipt.ecdsa-proof-audit "../../../spec/EcdsaProofAudit.lean"
@@ -1082,40 +1082,40 @@ evidence EvWasmArtifactInspection:
   kind llvm_ct_smt
   label derived
   tool node-wasm-inspector
-  file "../../../libs/crypto_wasm_signer/dist/artifact_manifest.json" sha256 "c839ed71c17f6db65d29f6250c8d2a42293fe1c9ab2959fc3d129dcbb0e78476"
+  file "../../../libs/crypto_wasm_signer/dist/artifact_manifest.json" sha256 "ffc062b63e8cee935babc069899fc613865f69a540200cba774968b7f53eb926"
   trace "../../../libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm"
-  x-input.sha256 "a0f745b75cef2222bc92d9efb0f8a26d23524238cd77e91963671128e91002d0"
+  x-input.sha256 "6bc0794ada3bae8f9c2166548322ee4b73b7f33237074d1c9977c5d49846e896"
   backs WasmSign034ArtifactMemoryInspection
-  note "Static WAT and live linear-memory Wasm inspection of libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm (198,480 B): unconditional built-vs-dist SHA-256 equality, 1/1 import (env.memory 64..64 unshared), 14/14 export allowlist, memory.fill(4096, 0, 8192) verified in ws_clear, zero user memory.grow, ENTROPY_PTR wipe-on-consume, terminal CLEARED state, and all 6 profiles cross-verified with 8 KiB OR-reduction wipe readback == 0."
+  note "Static WAT and live linear-memory Wasm inspection of libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm (251,621 B): unconditional built-vs-dist SHA-256 equality, 1/1 import (env.memory 64..64 unshared), 15/15 export allowlist, memory.fill(4096, 0, 8192) verified in ws_clear, zero user memory.grow, ENTROPY_PTR wipe-on-consume, terminal CLEARED state, and all 6 profiles cross-verified with 8 KiB OR-reduction wipe readback == 0."
 end
 
 evidence EvWasmManifestBinding:
   kind conformance
   label derived
   tool sync-wasm
-  file "../../../bindings/wasm-signer/dist/wasm_manifest.json" sha256 "4c2baa1144667348760ccbf443c1da02e63e346488a1808d1133b79d5c68132e"
+  file "../../../bindings/wasm-signer/dist/wasm_manifest.json" sha256 "75a39cc8bec65f4543b148df277bd589c7f456e30afff8fd816bb365f602676a"
   trace "../../../bindings/wasm-signer/dist/crypto_wasm_signer.wasm"
-  x-input.sha256 "a0f745b75cef2222bc92d9efb0f8a26d23524238cd77e91963671128e91002d0"
+  x-input.sha256 "6bc0794ada3bae8f9c2166548322ee4b73b7f33237074d1c9977c5d49846e896"
   backs WasmSign029ArtifactandEvidenceBinding
-  note "Pinned browser Wasm manifest binding shipped production MoonBit .wasm (ecb44eb0fedbda13...) under selune-wasm-signer-abi-v1 with omitted-wipe mutant strictly segregated to test/."
+  note "Pinned browser Wasm manifest binding shipped production MoonBit .wasm (6bc0794ada3bae8f...) under selune-wasm-signer-abi-v1 with omitted-wipe mutant strictly segregated to test/."
 end
 
 evidence EvBrowserCustodyPlaywrightE2E:
   kind conformance
   label derived
   tool playwright-chromium
-  file "../../../bindings/wasm-signer/dist/playwright_e2e_receipt.json" sha256 "db3250315a88cd70b5244cc9cac208ae48a3b4eb184f58f27b76985b0ab4439e"
+  file "../../../bindings/wasm-signer/dist/playwright_e2e_receipt.json" sha256 "294bb009b3d987b404432e9822479096379c33a31f773a0f1422a43d347300bd"
   trace "../../../bindings/wasm-signer/test/playwright_e2e.mjs"
   x-input.sha256 "72fa840868dea47b444dbce3ea928f2a833014f0bea84e8b6e57c57f8ec2bb41"
   backs WasmSign003P256PrivateKeyGeneration, WasmSign004P256OpaquePersistence, WasmSign005P256SigningandEncoding, WasmSign006TypedKeyEnvelopes, WasmSign007WebAuthnPRFUnlock, WasmSign008ExplicitPassphraseUnlock, WasmSign009EnvelopeValidation, WasmSign011SecretClearingandTeardown, WasmSign012FreshEntropyGate, WasmSign013HedgedECDSANonce, WasmSign014HedgedSchnorrNonce, WasmSign018VerifiedSignatureRelease, WasmSign019ExactSigningProfiles, WasmSign020CrossOriginRequestChecks, WasmSign022SigningOriginPolicy, WasmSign023IsolationPostureReporting, WasmSign027ExplicitEphemeralMode, WasmSign028AdversarialVerificationControls, WasmSign035LocalExecutionOnly, WasmSign036StorageandQuotaFailure, WasmSign037NonceandComponentRejection, WasmSign038ExistingKeyandPermissionFence, WasmSign039ContextCapabilityReport, WasmSign040AuthorizedFrameAncestors, WasmSign041FramedCredentialDelegation, WasmSign042TopLevelApprovalHandoff, WasmSign043SecretBufferOwnership
-  note "Live Playwright Chromium 159.0.8154.6 E2E (5/5 suites across 4 local origins against real MoonBit Wasm, all 6 signing profiles cross-verified independently via Node OpenSSL and textbook BIP-340, plus production worker wal_* rejection, ApprovalRegistry UI wiring, frame allowlist, alias-path 404, and zero-OPFS ephemeral proof) plus Node conformance suite (13/13 suites, RFC 9106 Argon2id bit-identical to OpenSSL, simulated WebAuthn PRF boundary; hardware PRF devices remain device-qualified)."
+  note "Live Playwright Chromium 159.0.8154.6 E2E (6/6 suites across 4 local origins against real MoonBit Wasm, all 6 signing profiles cross-verified independently via Node OpenSSL and textbook BIP-340, plus production worker wal_* rejection, ApprovalRegistry UI wiring, frame allowlist, alias-path 404, and zero-OPFS ephemeral proof) plus Node conformance suite (19/19 suites, RFC 9106 Argon2id bit-identical to OpenSSL, simulated WebAuthn PRF boundary; hardware PRF devices remain device-qualified)."
 end
 
 evidence EvScopedBrowserTiming:
   kind x-wasm-signer.ct-receipt
   label derived
   tool scoped-timing
-  file "../../../bindings/wasm-signer/dist/scoped_timing_receipt.json" sha256 "d376152ce1809743c64711ff5121fa6c2c425324fffed6d0dbd6ec63cb3b4272"
+  file "../../../bindings/wasm-signer/dist/scoped_timing_receipt.json" sha256 "b986dfb8653efb1b124edc9cf62861db58a387638418ce40aad1eb9067f4650f"
   trace "../../../bindings/wasm-signer/test/scoped_timing.mjs"
   x-input.sha256 "18203c99e348fb5960c098ed77eac8fd8baa5ffdede848a5ed9060d977016a2d"
   x-receipt.promotes-to-ct-proof "false"

@@ -5,11 +5,11 @@
   "artifactKind": "moonbit_production_wasm",
   "sourcePath": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm",
   "watSourcePath": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wat",
-  "watSha256": "19507eed7fc17fe3b21d7da2d245b2020759d11b8706d72dc51d20acbabcf2eb",
-  "syncedAt": "2026-12-03T11:04:17.219Z",
+  "watSha256": "915b32f95856196b68cb3084d8bc9b95c24f116d21a62ceb74aa37eafdb64b25",
+  "syncedAt": "2026-12-03T13:25:10.770Z",
   "wasmFile": "dist/crypto_wasm_signer.wasm",
-  "wasmByteLength": 243415,
-  "wasmSha256": "a0f745b75cef2222bc92d9efb0f8a26d23524238cd77e91963671128e91002d0",
+  "wasmByteLength": 251621,
+  "wasmSha256": "6bc0794ada3bae8f9c2166548322ee4b73b7f33237074d1c9977c5d49846e896",
   "memoryPages": 64,
   "memoryBytes": 4194304,
   "sharedMemory": false,
@@ -44,28 +44,28 @@
     "binaryOnlyExemptions": true,
     "binaryToWatVerified": true,
     "reasons": [],
-    "totalFunctions": 518,
+    "totalFunctions": 525,
     "elemTableEntriesCount": 8,
-    "startFuncIndex": 517,
+    "startFuncIndex": 524,
     "unresolvedEdges": [],
     "fixedMemoryImport64PagesUnshared": true,
     "wsClearMemoryFillReachable": true,
     "i64DivRemSites": [],
     "cryptoDivRemSites": [],
     "builtinFormattingDivRemSites": [
-      "func#484:builtin_radix_count32:i32.div_u:b729d5d0725c8771",
-      "func#485:builtin_hex_count32:i32.div_s:0f7037902a8fcea3",
-      "func#487:builtin_int_to_string_dec:i32.div_s:37dab6d68b831dab",
-      "func#487:builtin_int_to_string_dec:i32.div_u:37dab6d68b831dab",
-      "func#487:builtin_int_to_string_dec:i32.rem_s:37dab6d68b831dab",
-      "func#487:builtin_int_to_string_dec:i32.rem_u:37dab6d68b831dab",
-      "func#488:builtin_int_to_string_generic:i32.div_u:cbb7221589314189",
-      "func#489:builtin_int_to_string_hex:i32.div_s:a6f84b9c94036feb",
-      "func#489:builtin_int_to_string_hex:i32.rem_s:a6f84b9c94036feb"
+      "func#491:builtin_radix_count32:i32.div_u:b729d5d0725c8771",
+      "func#492:builtin_hex_count32:i32.div_s:0f7037902a8fcea3",
+      "func#494:builtin_int_to_string_dec:i32.div_s:37dab6d68b831dab",
+      "func#494:builtin_int_to_string_dec:i32.div_u:37dab6d68b831dab",
+      "func#494:builtin_int_to_string_dec:i32.rem_s:37dab6d68b831dab",
+      "func#494:builtin_int_to_string_dec:i32.rem_u:37dab6d68b831dab",
+      "func#495:builtin_int_to_string_generic:i32.div_u:672e41eddc45855b",
+      "func#496:builtin_int_to_string_hex:i32.div_s:c3d5c01e2b39f445",
+      "func#496:builtin_int_to_string_hex:i32.rem_s:c3d5c01e2b39f445"
     ],
     "nonTlsfMemoryGrowSites": [],
     "tlsfMemoryGrowSites": [
-      "func#4:tlsf_initialize:d026555a84990d9e",
+      "func#4:tlsf_initialize:f928ea312a41c8c2",
       "func#6:tlsf_grow_memory:d85ae630faa5d264"
     ],
     "binaryExemptionBindings": [
@@ -74,7 +74,7 @@
         "funcIdx": 4,
         "role": "tlsf_initialize",
         "bodyByteLength": 174,
-        "bodySha256": "d026555a84990d9e12d50d941e4289e1e9e8c3c071c01182fc406303488f614b"
+        "bodySha256": "f928ea312a41c8c2bf1f54c4e2f44d9569ee8e1ab23c8bd0a4f5a47e546c1498"
       },
       {
         "kind": "tlsf_memory_grow",
@@ -85,7 +85,7 @@
       },
       {
         "kind": "builtin_format_i32_div_rem",
-        "funcIdx": 484,
+        "funcIdx": 491,
         "role": "builtin_radix_count32",
         "bodyByteLength": 59,
         "bodySha256": "b729d5d0725c877193cbe6ac69313bdb1384230f17d44f600aacb27249382a8d",
@@ -95,7 +95,7 @@
       },
       {
         "kind": "builtin_format_i32_div_rem",
-        "funcIdx": 485,
+        "funcIdx": 492,
         "role": "builtin_hex_count32",
         "bodyByteLength": 35,
         "bodySha256": "0f7037902a8fcea3cb6f59d87d88bd58cf7fdd6676440726c99b22335265d964",
@@ -105,7 +105,7 @@
       },
       {
         "kind": "builtin_format_i32_div_rem",
-        "funcIdx": 487,
+        "funcIdx": 494,
         "role": "builtin_int_to_string_dec",
         "bodyByteLength": 544,
         "bodySha256": "37dab6d68b831dabe46fcfc9d05458ad9bc073f445b530f1e99ea37c02acaa73",
@@ -118,20 +118,20 @@
       },
       {
         "kind": "builtin_format_i32_div_rem",
-        "funcIdx": 488,
+        "funcIdx": 495,
         "role": "builtin_int_to_string_generic",
         "bodyByteLength": 236,
-        "bodySha256": "cbb72215893141890cd0a1de3ebb99bad8473d665b00567a40a82bdd6867b3e5",
+        "bodySha256": "672e41eddc45855bef596c769075e53c3800e172a8ef386cfedcb399bff7784c",
         "allowedOps": [
           "i32.div_u"
         ]
       },
       {
         "kind": "builtin_format_i32_div_rem",
-        "funcIdx": 489,
+        "funcIdx": 496,
         "role": "builtin_int_to_string_hex",
         "bodyByteLength": 199,
-        "bodySha256": "a6f84b9c94036febbee815b7dbf3e8d9ddd7d6ea823119ae703e5aa983a78c69",
+        "bodySha256": "c3d5c01e2b39f445fd551940c03218377225c8a020a97a11cda79695df32b92e",
         "allowedOps": [
           "i32.div_s",
           "i32.rem_s"
@@ -206,7 +206,7 @@
       "ws_sign_once": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export14ws__sign__once",
         "rootFuncIndex": 57,
-        "reachableFunctions": 449,
+        "reachableFunctions": 456,
         "indirectCallSites": 10,
         "memoryFillSites": 5,
         "memoryGrowSites": 3
@@ -222,7 +222,7 @@
       "ws_derive_pubkey": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export18ws__derive__pubkey",
         "rootFuncIndex": 55,
-        "reachableFunctions": 193,
+        "reachableFunctions": 199,
         "indirectCallSites": 7,
         "memoryFillSites": 5,
         "memoryGrowSites": 3
@@ -230,7 +230,7 @@
       "ws_keygen_secp256k1": {
         "rootFunction": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export21ws__keygen__secp256k1",
         "rootFuncIndex": 54,
-        "reachableFunctions": 197,
+        "reachableFunctions": 203,
         "indirectCallSites": 7,
         "memoryFillSites": 5,
         "memoryGrowSites": 3
@@ -271,10 +271,10 @@
       "dist/crypto_wasm_signer.wasm"
     ],
     "bundlePinAsset": "dist/worker_bundle_pin.mjs",
-    "bundlePinSha256": "a7d4a9a84e97496a26e9d8548d7c32dc3f2a5ce42cabac4b9ec9cf6dceff022a",
+    "bundlePinSha256": "e4f3878690eb31d76b2db3eb7186c93598be512b8555eca640c63ebc3f6ee43c",
     "bundlePinByteLength": 487,
-    "bundleSha256": "5aecf64bebd5dfee5f6180a0716c202e46cf6bd83243b9a5b63dccd8226181bf",
-    "bundleTag": "5aecf64bebd5dfee5f6180a0716c202e46cf6bd83243b9a5b63dccd8226181bf",
+    "bundleSha256": "cf7ba23ec5123f90b6c6a730d1ce449ee0d5651ec5dd5645ed6a0f64be7ff680",
+    "bundleTag": "cf7ba23ec5123f90b6c6a730d1ce449ee0d5651ec5dd5645ed6a0f64be7ff680",
     "checkedEdgesCount": 37,
     "complete": true
   }

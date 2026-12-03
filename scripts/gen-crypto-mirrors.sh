@@ -384,7 +384,7 @@ run_checks() {
   local prod_d17_31264 mirror_d17_31264 prod_d17_977 mirror_d17_977
   prod_d17_31264="$(extract_fn_body_canonical "$FE9_PROD" "fe9_secp_reduce_d17" | count_regex_in_stream '31264UL')"
   mirror_d17_31264="$(extract_fn_body_canonical "$MONT_FE9_PROOF" "fe9_secp256k1_fold_limbs" | count_regex_in_stream '31264UL')"
-  check_equal_int "const_31264_prod_d17" "$prod_d17_31264" 10
+  check_equal_int "const_31264_prod_d17" "$prod_d17_31264" 9
   check_equal_int "const_31264_mirror_d17" "$mirror_d17_31264" "$prod_d17_31264"
 
   prod_d17_977="$(extract_fn_body_canonical "$FE9_PROD" "fe9_secp_reduce_d17" | count_regex_in_stream '977UL')"
@@ -448,10 +448,10 @@ run_checks() {
   check_contains "secp_p8_dec_smt" "$MONT_FE9_PROOF" '16777215UL \+ 1UL == 16777216UL'
 
   local prod_cios_pass mirror_cios_pass
-  prod_cios_pass="$(extract_fn_body_canonical "$MONT_PROD" "mont_mul_u256" | count_regex_in_stream 'for pass = 0; pass < 8; pass = pass [+] 1')"
-  mirror_cios_pass="$(extract_fn_body_canonical "$MONT_FE9_PROOF" "mont_mul_u256_spec" | count_regex_in_stream 'for pass = 0; pass < 8; pass = pass [+] 1')"
-  check_equal_int "cios_pass_count_prod" "$prod_cios_pass" 1
-  check_equal_int "cios_pass_count_mirror" "$mirror_cios_pass" 1
+  prod_cios_pass="$(extract_fn_body_canonical "$MONT_PROD" "mont_mul_u256" | count_regex_in_stream 'let q = [(]u0 [*] m0inv32[)] & mask32')"
+  mirror_cios_pass="$(extract_fn_body_canonical "$MONT_FE9_PROOF" "mont_mul_u256_spec" | count_regex_in_stream 'let q = [(]u0 [*] m0inv32[)] & mask32')"
+  check_equal_int "cios_pass_count_prod" "$prod_cios_pass" 8
+  check_equal_int "cios_pass_count_mirror" "$mirror_cios_pass" 8
 
   # 5. Shift count parity across fe9_secp_reduce_d17 <-> fe9_secp256k1_fold_limbs
   local sh_op sh_prod sh_mirror

@@ -162,8 +162,8 @@ jobs:
       - name: Linear-memory WASM signer source rebuild, tests, artifact inspection & browser conformance
         run: |
           set -euo pipefail
-          (cd libs/crypto_wasm_signer/prove_kernels && moon test --target native --deny-warn)
-          (cd libs/crypto_wasm_signer && moon test --target native --deny-warn && moon test --target wasm --deny-warn)
+          (cd libs/crypto_wasm_signer/prove_kernels && MOON_CC_WRAPPER="${GITHUB_WORKSPACE}/libs/crypto_custody/scripts/test_cc_wrapper.sh" moon test --target native --deny-warn)
+          (cd libs/crypto_wasm_signer && MOON_CC_WRAPPER="${GITHUB_WORKSPACE}/libs/crypto_custody/scripts/test_cc_wrapper.sh" moon test --target native --deny-warn && moon test --target wasm --deny-warn)
           (cd libs/crypto_wasm_signer/wasm_export && moon build --target wasm --release --deny-warn && moon build --target wasm --release --output-wat --deny-warn)
           node libs/crypto_wasm_signer/scripts/inspect_wasm_artifact.mjs
           node bindings/wasm-signer/scripts/sync_wasm.mjs --check
@@ -221,7 +221,7 @@ jobs:
             done
           done
           echo "=== Testing libs/crypto_ecdsa (target=native, incl. custody & Wycheproof) ==="
-          (cd libs/crypto_ecdsa && moon test --target native --deny-warn)
+          (cd libs/crypto_ecdsa && MOON_CC_WRAPPER="${GITHUB_WORKSPACE}/libs/crypto_custody/scripts/test_cc_wrapper.sh" moon test --target native --deny-warn)
           for tgt in js wasm-gc wasm; do
             echo "=== Testing libs/crypto_ecdsa root package (target=${tgt}) ==="
             (cd libs/crypto_ecdsa && moon test -p hoskinson/agentic_crypto_ecdsa --target "${tgt}" --deny-warn)
@@ -236,7 +236,7 @@ jobs:
       - name: Wycheproof v1 full native corpus (1,938 vectors)
         run: |
           set -euo pipefail
-          (cd libs/crypto_ecdsa && moon test -p hoskinson/agentic_crypto_ecdsa/wycheproof_native --target native --deny-warn)
+          (cd libs/crypto_ecdsa && MOON_CC_WRAPPER="${GITHUB_WORKSPACE}/libs/crypto_custody/scripts/test_cc_wrapper.sh" moon test -p hoskinson/agentic_crypto_ecdsa/wycheproof_native --target native --deny-warn)
 
       - name: Reference ECDSA oracle suite
         run: |

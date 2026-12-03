@@ -1,7 +1,7 @@
 mars 1.0
 module SeluneEcdsa version 0.3.0
 source drwatt "requirements.json"
-lean-import EcdsaAlgebraProofs from "../../../spec/ecdsa_algebra_proofs.lean" sha256 "466310566b1fd445fdcb1510f707a70fefdb79e713eac55c4fb8f0d5e1bad1a1"
+lean-import EcdsaAlgebraProofs from "../../../spec/ecdsa_algebra_proofs.lean" sha256 "46442016de22670bff262643a8d948c31fbcfcfaa70524c8536164d7fc609845"
 lean-import WasmSigningAlgebraProofs from "../../../spec/wasm_signing_algebra_proofs.lean" sha256 "5fa6deef35047386b5fe678e592d6a833371caec22d10d6102d6b60881c12537"
 lean-import SilverfireFieldBVStatements from "../../../spec/SilverfireFieldBVStatements.lean" sha256 "1cf054bba2cbf4198943d9ff4259265a02250e16040f2c5631ba951d1c3a0c53"
 lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "df13bbee2681d02233b6573cb86638aca5982f61c0067795bcabb321d584bc4c"
@@ -1432,7 +1432,7 @@ evidence EvLean4AlgebraKernel:
   label derived
   tool lean4
   trace "../../../spec/ecdsa_algebra_proofs.lean"
-  x-input.sha256 "466310566b1fd445fdcb1510f707a70fefdb79e713eac55c4fb8f0d5e1bad1a1"
+  x-input.sha256 "46442016de22670bff262643a8d948c31fbcfcfaa70524c8536164d7fc609845"
   backs Ecdsa005CompleteProjectiveAlg, Ecdsa010MalleabilityAndLowSAlgebra, Ecdsa013SignVerifyAlgebra, Ecdsa023Lean4AlgebraSoundness
   note "Lean 4.35.0 lake build of spec/ecdsa_algebra_proofs.lean, spec/silverfire_field_bv_proofs.lean, spec/EcdsaProofAudit.lean, and spec/ProofAudit.lean checked 117/117 ECDSA declarations (73 EcdsaAlgebra + 44 SilverfireFieldBV; 187/187 total in ProofAudit) with standard axioms [propext, Classical.choice, Quot.sound] and 0 sorry."
 end
@@ -1608,7 +1608,7 @@ evidence EvEcdsaLeanBuildAudit:
   kind x-lean.audit
   label derived
   tool lean
-  file "../../../spec/receipts/lean-build-receipt.json" sha256 "96ef8592ce2f878bce6e46d00b46c6c7d67e1aad48b63732b1861b83fa436eb5"
+  file "../../../spec/receipts/lean-build-receipt.json" sha256 "e40892d4373ecc58b5b39321a0ec9c11c08daf9aa4b72a84d92e3371df0ff602"
   x-receipt.ecdsa-proof-audit "../../../spec/EcdsaProofAudit.lean"
   x-receipt.ecdsa-proof-audit-sha256 "5a4e864778819740913a56b0307a979954629e9ca36193018879ecc26c443df0"
   backs Ecdsa023Lean4AlgebraSoundness

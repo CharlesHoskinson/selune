@@ -966,7 +966,7 @@ pub fn TrustedArtifactRegistry::is_disk_verified(
 pub fn repo_manifest_sha256_hex(source_path : String) -> String {
   match source_path {
     "spec/ecdsa_algebra_proofs.lean" =>
-      "466310566b1fd445fdcb1510f707a70fefdb79e713eac55c4fb8f0d5e1bad1a1"
+      "46442016de22670bff262643a8d948c31fbcfcfaa70524c8536164d7fc609845"
     "models/quint/ecdsa_custody.qnt" =>
       "d692b5e98983a7a1f997278022cba522c18e41754c09378a8cadab48e9e1cdee"
     "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json" =>

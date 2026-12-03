@@ -2886,9 +2886,14 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
   assert.equal(fakeGrowRes.tlsfMemoryGrowSites.length, 0);
   assert.ok(fakeGrowRes.reasons.includes("reachable_non_tlsf_memory_grow_forbidden"));
 
-  // Mismatched binary body at a pinned exempted index (485) with unchanged WAT MUST fail exemption check!
+  // Mismatched binary body at a pinned exempted index (builtin_hex_count32) with unchanged WAT MUST fail exemption check!
+  const hexCountPinEntry = [...PINNED_BUILTIN_FORMAT_I32_DIV_REM_EXEMPTIONS.entries()].find(
+    ([, spec]) => spec.role === "builtin_hex_count32"
+  );
+  assert.ok(hexCountPinEntry, "Expected pinned builtin_hex_count32 exemption entry");
+  const pinnedHexCountIdx = hexCountPinEntry[0];
   const mutatedWasm = new Uint8Array(wasmBytesBin);
-  // Locate code section (id=10) function body #485 and flip a harmless i32.const immediate inside it
+  // Locate code section (id=10) function body #pinnedHexCountIdx and flip a harmless i32.const immediate inside it
   let p = 8;
   const readUlebAt = () => {
     let r = 0;
@@ -2900,7 +2905,7 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
       s += 7;
     }
   };
-  let mutatedFunc485 = false;
+  let mutatedPinnedFunc = false;
   while (p < mutatedWasm.length) {
     const secId = mutatedWasm[p++];
     const secLen = readUlebAt();
@@ -2910,12 +2915,12 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
       for (let fi = 0; fi < cnt; fi += 1) {
         const blen = readUlebAt();
         const bStart = p;
-        if (fi === 485) {
-          // Find i32.const (0x41) opcode inside func 485 and perturb its immediate by 1
+        if (fi === pinnedHexCountIdx) {
+          // Find i32.const (0x41) opcode inside pinned function and perturb its immediate by 1
           for (let k = bStart + 2; k < bStart + blen - 2; k += 1) {
             if (mutatedWasm[k] === 0x41 && (mutatedWasm[k + 1] & 0x80) === 0) {
               mutatedWasm[k + 1] ^= 0x01;
-              mutatedFunc485 = true;
+              mutatedPinnedFunc = true;
               break;
             }
           }
@@ -2927,9 +2932,9 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
     }
     p = secEnd;
   }
-  assert.equal(mutatedFunc485, true, "Expected to locate and perturb binary body of pinned func#485");
+  assert.equal(mutatedPinnedFunc, true, `Expected to locate and perturb binary body of pinned func#${pinnedHexCountIdx}`);
   const reachMutatedPin = analyzeWasmBinaryReachability(mutatedWasm, watText);
-  assert.equal(reachMutatedPin.verified, false, "Perturbed binary body at pinned index 485 MUST fail exemption!");
+  assert.equal(reachMutatedPin.verified, false, `Perturbed binary body at pinned index ${pinnedHexCountIdx} MUST fail exemption!`);
   assert.ok(
     reachMutatedPin.reasons.includes("reachable_crypto_i32_div_rem_forbidden"),
     `Expected reachable_crypto_i32_div_rem_forbidden, got ${JSON.stringify(reachMutatedPin.reasons)}`

@@ -326,7 +326,7 @@ export const PINNED_TLSF_MEMORY_GROW_EXEMPTIONS = new Map([
     Object.freeze({
       role: "tlsf_initialize",
       bodyByteLength: 174,
-      bodySha256: "d026555a84990d9e12d50d941e4289e1e9e8c3c071c01182fc406303488f614b",
+      bodySha256: "f928ea312a41c8c2bf1f54c4e2f44d9569ee8e1ab23c8bd0a4f5a47e546c1498",
     }),
   ],
   [
@@ -340,7 +340,7 @@ export const PINNED_TLSF_MEMORY_GROW_EXEMPTIONS = new Map([
 ]);
 export const PINNED_BUILTIN_FORMAT_I32_DIV_REM_EXEMPTIONS = new Map([
   [
-    484,
+    491,
     Object.freeze({
       role: "builtin_radix_count32",
       bodyByteLength: 59,
@@ -349,7 +349,7 @@ export const PINNED_BUILTIN_FORMAT_I32_DIV_REM_EXEMPTIONS = new Map([
     }),
   ],
   [
-    485,
+    492,
     Object.freeze({
       role: "builtin_hex_count32",
       bodyByteLength: 35,
@@ -358,7 +358,7 @@ export const PINNED_BUILTIN_FORMAT_I32_DIV_REM_EXEMPTIONS = new Map([
     }),
   ],
   [
-    487,
+    494,
     Object.freeze({
       role: "builtin_int_to_string_dec",
       bodyByteLength: 544,
@@ -367,20 +367,20 @@ export const PINNED_BUILTIN_FORMAT_I32_DIV_REM_EXEMPTIONS = new Map([
     }),
   ],
   [
-    488,
+    495,
     Object.freeze({
       role: "builtin_int_to_string_generic",
       bodyByteLength: 236,
-      bodySha256: "cbb72215893141890cd0a1de3ebb99bad8473d665b00567a40a82bdd6867b3e5",
+      bodySha256: "672e41eddc45855bef596c769075e53c3800e172a8ef386cfedcb399bff7784c",
       allowedOps: Object.freeze(["i32.div_u"]),
     }),
   ],
   [
-    489,
+    496,
     Object.freeze({
       role: "builtin_int_to_string_hex",
       bodyByteLength: 199,
-      bodySha256: "a6f84b9c94036febbee815b7dbf3e8d9ddd7d6ea823119ae703e5aa983a78c69",
+      bodySha256: "c3d5c01e2b39f445fd551940c03218377225c8a020a97a11cda79695df32b92e",
       allowedOps: Object.freeze(["i32.div_s", "i32.rem_s"]),
     }),
   ],
