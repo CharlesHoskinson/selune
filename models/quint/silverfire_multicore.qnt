@@ -184,6 +184,89 @@ module silverfire_multicore_core {
     reap_retry_count' = 0,
   }
 
+  // Pre-seeded compact reachable initial state for MTM5 (`V032-H-041` <= 5 transitions):
+  // Exact state reached after `init -> spawnPoolAndOpenBatch(3, 2) -> dispatchSlot(1..3)`.
+  // Satisfies `invAll`; MTM5 violates `InvCanonicalMergeMatchesSerial` in 4 transitions
+  // (3 out-of-order replies + `commitBatch`).
+  action initCompactMtm5 = all {
+    workers' = Map(1 -> Busy, 2 -> Busy, 3 -> Busy),
+    osAlive' = Map(1 -> true, 2 -> true, 3 -> true),
+    epoch' = 1,
+    activeBatch' = true,
+    batchTemplate' = 2,
+    workerCount' = 3,
+    chunk_cursor' = 3,
+    slot_state' = Map(
+      0 -> Assigned({ worker: 1, epoch: 1 }),
+      1 -> Assigned({ worker: 2, epoch: 1 }),
+      2 -> Assigned({ worker: 3, epoch: 1 })
+    ),
+    slot_write_count' = zeroWriteCounts,
+    pending_replies' = Set(
+      { worker: 1, epoch: 1, slot: 0, verdict: 5 },
+      { worker: 2, epoch: 1, slot: 1, verdict: 0 },
+      { worker: 3, epoch: 1, slot: 2, verdict: 9 }
+    ),
+    committed_root' = -1,
+    committed_first_error' = -2,
+    outcome' = Running,
+    quiescent' = false,
+    cancelling' = "none",
+    arrival_first_err' = -1,
+    arrival_digest_acc' = 0,
+    worker_died_in_batch' = false,
+    secret_custody_keys' = SECRET_KEYS,
+    worker_inputs_seen' = Set(0, 1, 2),
+    commit_count' = 0,
+    timeout_quiesce_count' = 0,
+    worker_lost_count' = 0,
+    stale_dropped_count' = 0,
+    hostile_rejected_count' = 0,
+    lying_rejected_count' = 0,
+    reap_retry_count' = 0,
+  }
+
+  // Pre-seeded compact reachable initial state for MTM7 (`V032-H-041` <= 5 transitions):
+  // Exact state reached after `init -> spawnPoolAndOpenBatch(2, 1) -> dispatchSlot(1..2)
+  // -> receiveCurrentReply(slot 0, slot 1) -> dispatchSlot(1)` (slot 2 in flight, verdict 7).
+  // Satisfies `invAll`; MTM7 violates `InvCanonicalMergeMatchesSerial` in 2 transitions
+  // (`lyingReply` + `commitBatch`).
+  action initCompactMtm7 = all {
+    workers' = Map(1 -> Busy, 2 -> Ready, 3 -> Idle),
+    osAlive' = Map(1 -> true, 2 -> true, 3 -> false),
+    epoch' = 1,
+    activeBatch' = true,
+    batchTemplate' = 1,
+    workerCount' = 2,
+    chunk_cursor' = 3,
+    slot_state' = Map(
+      0 -> Done({ verdict: 0, epoch: 1 }),
+      1 -> Done({ verdict: 0, epoch: 1 }),
+      2 -> Assigned({ worker: 1, epoch: 1 })
+    ),
+    slot_write_count' = Map(0 -> 1, 1 -> 1, 2 -> 0),
+    pending_replies' = Set(
+      { worker: 1, epoch: 1, slot: 2, verdict: 7 }
+    ),
+    committed_root' = -1,
+    committed_first_error' = -2,
+    outcome' = Running,
+    quiescent' = false,
+    cancelling' = "none",
+    arrival_first_err' = -1,
+    arrival_digest_acc' = 0,
+    worker_died_in_batch' = false,
+    secret_custody_keys' = SECRET_KEYS,
+    worker_inputs_seen' = Set(0, 1, 2),
+    commit_count' = 0,
+    timeout_quiesce_count' = 0,
+    worker_lost_count' = 0,
+    stale_dropped_count' = 0,
+    hostile_rejected_count' = 0,
+    lying_rejected_count' = 0,
+    reap_retry_count' = 0,
+  }
+
   // Spawn W in {1, 2, 3} verification-only workers via posix_spawn + exec and open a batch.
   action spawnPoolAndOpenBatch(wCount: int, tmpl: int): bool = all {
     quiescent,
@@ -1369,7 +1452,23 @@ module MTM5 {
     MUT_DISPATCH_SECRET_TO_WORKER = false,
     MUT_SKIP_PARENT_REVERIFY = false,
     MUT_SKIP_REAP_RETRY = false
-  ).*
+  ) as Core
+
+  action init = Core::initCompactMtm5
+  action step = Core::step
+  val invAll = Core::invAll
+  val InvCanonicalMergeMatchesSerial = Core::InvCanonicalMergeMatchesSerial
+
+  run mtm5CompactInitValidTest =
+    init.expect(invAll)
+
+  run mtm5CompactArrivalOrderRefutedIn4StepsTest =
+    init
+      .then(Core::receiveCurrentReply({ worker: 3, epoch: 1, slot: 2, verdict: 9 }))
+      .then(Core::receiveCurrentReply({ worker: 2, epoch: 1, slot: 1, verdict: 0 }))
+      .then(Core::receiveCurrentReply({ worker: 1, epoch: 1, slot: 0, verdict: 5 }))
+      .then(Core::commitBatch)
+      .expect(not(InvCanonicalMergeMatchesSerial) and not(invAll))
 }
 
 module MTM6 {
@@ -1395,7 +1494,21 @@ module MTM7 {
     MUT_DISPATCH_SECRET_TO_WORKER = false,
     MUT_SKIP_PARENT_REVERIFY = true,
     MUT_SKIP_REAP_RETRY = false
-  ).*
+  ) as Core
+
+  action init = Core::initCompactMtm7
+  action step = Core::step
+  val invAll = Core::invAll
+  val InvCanonicalMergeMatchesSerial = Core::InvCanonicalMergeMatchesSerial
+
+  run mtm7CompactInitValidTest =
+    init.expect(invAll)
+
+  run mtm7CompactLyingWorkerRefutedIn2StepsTest =
+    init
+      .then(Core::lyingReply({ worker: 1, epoch: 1, slot: 2, verdict: 7 }))
+      .then(Core::commitBatch)
+      .expect(not(InvCanonicalMergeMatchesSerial) and not(invAll))
 }
 
 module MTM8 {

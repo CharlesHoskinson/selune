@@ -219,6 +219,159 @@ test "V032-H-039 WD-DRIFT-001 auto-discovers proof scopes, normalizes length-pre
   let dop = normalize_mbt_fn_body_digest(op_mut, "clamp_epoch", false)
   assert_true(dop.ok)
   assert_true(!body_digests_equal(d1, dop))
+
+  // 10. R2B-N2: Statement-end `let` shadowing and loop-body `for` binding (all 4 shapes)
+  // Shape 1: `let p =\n  p + 1\n  p` — RHS `p` on next line after `=` is still param `$P0`;
+  // following statement `p` IS shadowed and stays `p`.
+  let r2bn2_s1_a =
+    #|pub fn f(p : Int) -> Int {
+    #|  let p =
+    #|    p + 1
+    #|  p
+    #|}
+  let r2bn2_s1_b =
+    #|pub fn f(q : Int) -> Int {
+    #|  let p =
+    #|    q + 1
+    #|  p
+    #|}
+  let r2bn2_s1_global_drift =
+    #|pub fn f(q : Int) -> Int {
+    #|  let p =
+    #|    p + 1
+    #|  p
+    #|}
+  let ds1_a = normalize_mbt_fn_body_digest(r2bn2_s1_a, "f", true)
+  let ds1_b = normalize_mbt_fn_body_digest(r2bn2_s1_b, "f", true)
+  let ds1_drift = normalize_mbt_fn_body_digest(r2bn2_s1_global_drift, "f", true)
+  assert_true(body_digests_equal(ds1_a, ds1_b))
+  assert_true(!body_digests_equal(ds1_a, ds1_drift))
+  assert_true(ds1_a.canonical_tokens.contains("ID:3:$P0\nOP:1:+\nLIT:1:1\nID:1:p\n"))
+
+  // Shape 2: `let p = if c { 1 }\n  else { p }\n  p` — `else` continues initializer,
+  // so `p` inside `else` is still param `$P0`, and `p` on the following line is shadowed.
+  let r2bn2_s2_a =
+    #|pub fn f(p : Int, c : Bool) -> Int {
+    #|  let p = if c { 1 }
+    #|  else { p }
+    #|  p
+    #|}
+  let r2bn2_s2_b =
+    #|pub fn f(q : Int, flag : Bool) -> Int {
+    #|  let p = if flag { 1 }
+    #|  else { q }
+    #|  p
+    #|}
+  let r2bn2_s2_drift =
+    #|pub fn f(q : Int, flag : Bool) -> Int {
+    #|  let p = if flag { 1 }
+    #|  else { p }
+    #|  p
+    #|}
+  let ds2_a = normalize_mbt_fn_body_digest(r2bn2_s2_a, "f", true)
+  let ds2_b = normalize_mbt_fn_body_digest(r2bn2_s2_b, "f", true)
+  let ds2_drift = normalize_mbt_fn_body_digest(r2bn2_s2_drift, "f", true)
+  assert_true(body_digests_equal(ds2_a, ds2_b))
+  assert_true(!body_digests_equal(ds2_a, ds2_drift))
+
+  // Shape 3: closure in `for` header — `for` binder attaches strictly to loop-body `{`,
+  // NEVER to a closure `{ ... }` inside the header (`xs.map(fn(k) { ... })` or bare `fn(k) { ... }`).
+  let r2bn2_s3_a =
+    #|pub fn f(p : Int, xs : Array[Int]) -> Int {
+    #|  let mut acc = 0
+    #|  for p in xs.map(fn(k) { k + p }) {
+    #|    acc = acc + p
+    #|  }
+    #|  acc + p
+    #|}
+  let r2bn2_s3_b =
+    #|pub fn f(q : Int, ys : Array[Int]) -> Int {
+    #|  let mut acc = 0
+    #|  for p in ys.map(fn(k) { k + q }) {
+    #|    acc = acc + p
+    #|  }
+    #|  acc + q
+    #|}
+  let r2bn2_s3_drift =
+    #|pub fn f(q : Int, ys : Array[Int]) -> Int {
+    #|  let mut acc = 0
+    #|  for p in ys.map(fn(k) { k + p }) {
+    #|    acc = acc + p
+    #|  }
+    #|  acc + q
+    #|}
+  let ds3_a = normalize_mbt_fn_body_digest(r2bn2_s3_a, "f", true)
+  let ds3_b = normalize_mbt_fn_body_digest(r2bn2_s3_b, "f", true)
+  let ds3_drift = normalize_mbt_fn_body_digest(r2bn2_s3_drift, "f", true)
+  assert_true(body_digests_equal(ds3_a, ds3_b))
+  assert_true(!body_digests_equal(ds3_a, ds3_drift))
+
+  // Also test C-style `for` with a bare closure expression in clause 1 before `;`
+  let r2bn2_s3c_a =
+    #|pub fn f(p : Int, n : Int) -> Int {
+    #|  let mut acc = 0
+    #|  for p = 0, g = fn(k) { k + p }; p < n; p = p + 1 {
+    #|    acc = acc + g(p)
+    #|  }
+    #|  acc + p
+    #|}
+  let r2bn2_s3c_b =
+    #|pub fn f(q : Int, m : Int) -> Int {
+    #|  let mut acc = 0
+    #|  for p = 0, g = fn(k) { k + q }; p < m; p = p + 1 {
+    #|    acc = acc + g(p)
+    #|  }
+    #|  acc + q
+    #|}
+  assert_true(
+    body_digests_equal(
+      normalize_mbt_fn_body_digest(r2bn2_s3c_a, "f", true),
+      normalize_mbt_fn_body_digest(r2bn2_s3c_b, "f", true),
+    ),
+  )
+
+  // Shape 4: multi-line shadow across binary op, pipe `|>`, method chain `.`, and nested block
+  let r2bn2_s4_a =
+    #|pub fn f(p : Int) -> Int {
+    #|  let p = p +
+    #|    p
+    #|    |> inc
+    #|    .mix(p)
+    #|  let y = {
+    #|    let z = p
+    #|    z
+    #|  }
+    #|  p + y
+    #|}
+  let r2bn2_s4_b =
+    #|pub fn f(q : Int) -> Int {
+    #|  let p = q +
+    #|    q
+    #|    |> inc
+    #|    .mix(q)
+    #|  let y = {
+    #|    let z = p
+    #|    z
+    #|  }
+    #|  p + y
+    #|}
+  let r2bn2_s4_drift =
+    #|pub fn f(q : Int) -> Int {
+    #|  let p = q +
+    #|    q
+    #|    |> inc
+    #|    .mix(q)
+    #|  let y = {
+    #|    let z = q
+    #|    z
+    #|  }
+    #|  p + y
+    #|}
+  let ds4_a = normalize_mbt_fn_body_digest(r2bn2_s4_a, "f", true)
+  let ds4_b = normalize_mbt_fn_body_digest(r2bn2_s4_b, "f", true)
+  let ds4_drift = normalize_mbt_fn_body_digest(r2bn2_s4_drift, "f", true)
+  assert_true(body_digests_equal(ds4_a, ds4_b))
+  assert_true(!body_digests_equal(ds4_a, ds4_drift))
 }
 
 ///|
@@ -516,9 +669,9 @@ test "V032-H-041 WD-QUINT-001 validates exact witness & control sets (incl. comp
     #|        {"module": "MTM2", "seed": "0x22", "refuted": true, "violation_matched": true, "steps": 3, "deterministic_tests_passed": 1},
     #|        {"module": "MTM3", "seed": "0x23", "refuted": true, "violation_matched": true, "steps": 5, "deterministic_tests_passed": 1},
     #|        {"module": "MTM4", "seed": "0x24", "refuted": true, "violation_matched": true, "steps": 4, "deterministic_tests_passed": 1},
-    #|        {"module": "MTM5", "seed": "0x25", "scope": "multi_slot_commit_le_10_transitions", "refuted": true, "violation_matched": true, "steps": 9, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM5", "seed": "0x25", "scope": "le_5_transitions", "refuted": true, "violation_matched": true, "steps": 4, "deterministic_tests_passed": 2},
     #|        {"module": "MTM6", "seed": "0x26", "refuted": true, "violation_matched": true, "steps": 3, "deterministic_tests_passed": 1},
-    #|        {"module": "MTM7", "seed": "0x27", "scope": "multi_slot_commit_le_10_transitions", "refuted": true, "violation_matched": true, "steps": 8, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM7", "seed": "0x27", "scope": "le_5_transitions", "refuted": true, "violation_matched": true, "steps": 2, "deterministic_tests_passed": 2},
     #|        {"module": "MTM8", "seed": "0x28", "refuted": true, "violation_matched": true, "steps": 5, "deterministic_tests_passed": 1}
     #|      ]
     #|    }
@@ -535,6 +688,28 @@ test "V032-H-041 WD-QUINT-001 validates exact witness & control sets (incl. comp
     0,
   )
 
+  // R1-22 negative control: MTM5 or MTM7 exceeding <= 5 transitions MUST FAIL HIGH!
+  let mtm5_gt5 = replace_ascii_substr(
+    valid_rcpt,
+    "\"MTM5\", \"seed\": \"0x25\", \"scope\": \"le_5_transitions\", \"refuted\": true, \"violation_matched\": true, \"steps\": 4",
+    "\"MTM5\", \"seed\": \"0x25\", \"scope\": \"le_5_transitions\", \"refuted\": true, \"violation_matched\": true, \"steps\": 6",
+  )
+  let f_mtm5_gt5 = check_quint_controls_receipt(true, mtm5_gt5, live_hashes, ok_paths)
+  assert_eq(f_mtm5_gt5.length(), 1)
+  assert_eq(f_mtm5_gt5[0].id, "WD-QUINT-001")
+  assert_true(f_mtm5_gt5[0].evidence.contains("MTM5"))
+  assert_true(f_mtm5_gt5[0].evidence.contains("limit <= 5"))
+
+  let mtm7_gt5 = replace_ascii_substr(
+    valid_rcpt,
+    "\"MTM7\", \"seed\": \"0x27\", \"scope\": \"le_5_transitions\", \"refuted\": true, \"violation_matched\": true, \"steps\": 2",
+    "\"MTM7\", \"seed\": \"0x27\", \"scope\": \"le_5_transitions\", \"refuted\": true, \"violation_matched\": true, \"steps\": 8",
+  )
+  let f_mtm7_gt5 = check_quint_controls_receipt(true, mtm7_gt5, live_hashes, ok_paths)
+  assert_eq(f_mtm7_gt5.length(), 1)
+  assert_eq(f_mtm7_gt5[0].id, "WD-QUINT-001")
+  assert_true(f_mtm7_gt5[0].evidence.contains("MTM7"))
+
   // R1-22 negative control: missing live model hash lookup MUST fail closed
   let missing_hash_map : Map[String, String] = Map([])
   missing_hash_map["spec/CustodyWalAnchor.qnt"] = h1
@@ -549,7 +724,7 @@ test "V032-H-041 WD-QUINT-001 validates exact witness & control sets (incl. comp
   // R1-22 negative control: omitting MTM5 or MTM7 fails closed
   let omit_mtm5 = replace_ascii_substr(
     valid_rcpt,
-    "{\"module\": \"MTM5\", \"seed\": \"0x25\", \"scope\": \"multi_slot_commit_le_10_transitions\", \"refuted\": true, \"violation_matched\": true, \"steps\": 9, \"deterministic_tests_passed\": 1},",
+    "{\"module\": \"MTM5\", \"seed\": \"0x25\", \"scope\": \"le_5_transitions\", \"refuted\": true, \"violation_matched\": true, \"steps\": 4, \"deterministic_tests_passed\": 2},",
     "",
   )
   let f_mtm5 = check_quint_controls_receipt(true, omit_mtm5, live_hashes, ok_paths)
@@ -609,6 +784,207 @@ test "V032-H-041 WD-QUINT-001 validates exact witness & control sets (incl. comp
   let f_seed = check_quint_controls_receipt(true, bad_seed, live_hashes, ok_paths)
   assert_eq(f_seed.length(), 1)
   assert_eq(f_seed[0].id, "WD-QUINT-001")
+
+  // R1-22 bound verification: frozen base_sha, exact head/tree, runner_sha256,
+  // clean include_dirty=false, deterministic_file_sha256, and checked_affected_paths!
+  let base_sha = "1111111111111111111111111111111111111111"
+  let head_sha = "0123456789abcdef0123456789abcdef01234567"
+  let tree_sha = "fedcba9876543210fedcba9876543210fedcba98"
+  let runner_sha = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  let bound_rcpt =
+    #|{
+    #|  "schema_version": "selune.quint-controls.v1",
+    #|  "evidence_ceiling": "L1",
+    #|  "quint_version": "0.35.0",
+    #|  "base_ref": "v0.3.1",
+    #|  "base_sha": "1111111111111111111111111111111111111111",
+    #|  "head_ref": "HEAD",
+    #|  "git_head": "0123456789abcdef0123456789abcdef01234567",
+    #|  "git_tree_sha": "fedcba9876543210fedcba9876543210fedcba98",
+    #|  "include_dirty": false,
+    #|  "runner_path": "spec/run_quint_controls.sh",
+    #|  "runner_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    #|  "all_passed": true,
+    #|  "checked_affected_paths": [
+    #|    {"path": "libs/crypto_custody/file_sink_native.mbt", "model_id": "CustodyWalAnchor"},
+    #|    {"path": "libs/crypto_ffi/csrc/mbcrypto.c", "model_id": "VaultSplitFfiProtocol"},
+    #|    {"path": "libs/silverfire_mt/mt_native.mbt", "model_id": "silverfire_multicore"}
+    #|  ],
+    #|  "changed_path_map": [
+    #|    {"scope": "durable_custody", "paths": ["libs/crypto_custody/", "spec/CustodyWalAnchor.qnt"], "model_id": "CustodyWalAnchor"},
+    #|    {"scope": "stateful_ffi", "paths": ["libs/crypto_ffi/", "ffi/c/", "spec/VaultSplitFfiProtocol.qnt"], "model_id": "VaultSplitFfiProtocol"},
+    #|    {"scope": "worker_ownership", "paths": ["libs/silverfire_mt/", "models/quint/silverfire_multicore.qnt"], "model_id": "silverfire_multicore"}
+    #|  ],
+    #|  "models": [
+    #|    {
+    #|      "model_id": "CustodyWalAnchor",
+    #|      "file": "spec/CustodyWalAnchor.qnt",
+    #|      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    #|      "seed": "0x53454c01",
+    #|      "max_samples": 2000,
+    #|      "max_steps": 20,
+    #|      "safe_status": "passed",
+    #|      "witnesses": [
+    #|        {"name": "WitCommitPair", "observed_traces": 400},
+    #|        {"name": "WitTruncateOk", "observed_traces": 900},
+    #|        {"name": "WitTruncateFailFenced", "observed_traces": 1500},
+    #|        {"name": "WitAnchorWriteFailFenced", "observed_traces": 950},
+    #|        {"name": "WitRollbackRejected", "observed_traces": 980},
+    #|        {"name": "WitCleanReopenAfterCrash", "observed_traces": 710},
+    #|        {"name": "WitWindowCrossedAndCompacted", "observed_traces": 120}
+    #|      ],
+    #|      "controls": [
+    #|        {"module": "CustodyWalAnchorBuggyLag", "seed": "0x11", "deterministic_file": "spec/CustodyWalAnchor.qnt", "deterministic_file_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "refuted": true, "violation_matched": true, "steps": 1, "deterministic_tests_passed": 1},
+    #|        {"module": "CustodyWalAnchorBuggyTruncate", "seed": "0x12", "deterministic_file": "spec/CustodyWalAnchor.qnt", "deterministic_file_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "refuted": true, "violation_matched": true, "steps": 2, "deterministic_tests_passed": 1}
+    #|      ]
+    #|    },
+    #|    {
+    #|      "model_id": "VaultSplitFfiProtocol",
+    #|      "file": "spec/VaultSplitFfiProtocol.qnt",
+    #|      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    #|      "seed": "0x53454c02",
+    #|      "max_samples": 2000,
+    #|      "max_steps": 20,
+    #|      "safe_status": "passed",
+    #|      "witnesses": [
+    #|        {"name": "WitHonestRelease", "observed_traces": 1700},
+    #|        {"name": "WitBlockedForgeDigest", "observed_traces": 1960},
+    #|        {"name": "WitBlockedForgeR", "observed_traces": 1950},
+    #|        {"name": "WitBlockedReplayK", "observed_traces": 1830},
+    #|        {"name": "WitBlockedWrongD", "observed_traces": 1960},
+    #|        {"name": "WitAllFourAttacksBlocked", "observed_traces": 1710}
+    #|      ],
+    #|      "controls": [
+    #|        {"module": "VaultSplitFfiBuggyUnbound", "seed": "0x13", "deterministic_file": "spec/VaultSplitFfiProtocol.qnt", "deterministic_file_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "refuted": true, "violation_matched": true, "steps": 4, "deterministic_tests_passed": 2}
+    #|      ]
+    #|    },
+    #|    {
+    #|      "model_id": "silverfire_multicore",
+    #|      "file": "models/quint/silverfire_multicore.qnt",
+    #|      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    #|      "seed": "0x53454c03",
+    #|      "max_samples": 2000,
+    #|      "max_steps": 20,
+    #|      "safe_status": "passed",
+    #|      "witnesses": [
+    #|        {"name": "witnessParallelCanonicalCommit", "observed_traces": 250},
+    #|        {"name": "witnessTimeoutQuiescenceAndStaleDrop", "observed_traces": 1060},
+    #|        {"name": "witnessWorkerCrashFailClosed", "observed_traces": 330},
+    #|        {"name": "witnessWarmPoolMultiBatch", "observed_traces": 90},
+    #|        {"name": "witnessLyingWorkerCaught", "observed_traces": 40},
+    #|        {"name": "witnessReapRetryRecovered", "observed_traces": 420}
+    #|      ],
+    #|      "controls": [
+    #|        {"module": "MTM1", "seed": "0x21", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 2, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM2", "seed": "0x22", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 3, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM3", "seed": "0x23", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 5, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM4", "seed": "0x24", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 4, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM5", "seed": "0x25", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 4, "deterministic_tests_passed": 2},
+    #|        {"module": "MTM6", "seed": "0x26", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 3, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM7", "seed": "0x27", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 2, "deterministic_tests_passed": 2},
+    #|        {"module": "MTM8", "seed": "0x28", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 5, "deterministic_tests_passed": 1}
+    #|      ]
+    #|    }
+    #|  ]
+    #|}
+    #|
+  // Exact bound match passes with 0 findings
+  assert_eq(
+    check_quint_controls_receipt_bound(
+      true,
+      bound_rcpt,
+      live_hashes,
+      ok_paths,
+      base_sha,
+      head_sha,
+      tree_sha,
+      runner_sha,
+      tree_sha,
+      true,
+      [],
+      true,
+      false,
+    ).length(),
+    0,
+  )
+  // Exact head/tree mismatch under require_exact_head=true => HIGH
+  let other_head = "9999999999999999999999999999999999999999"
+  let other_tree = "8888888888888888888888888888888888888888"
+  let f_head_mismatch = check_quint_controls_receipt_bound(
+    true, bound_rcpt, live_hashes, ok_paths, base_sha, other_head, other_tree,
+    runner_sha, tree_sha, true, [], true, false,
+  )
+  assert_eq(f_head_mismatch.length(), 1)
+  assert_true(f_head_mismatch[0].title.contains("git_head/git_tree_sha"))
+
+  // Clean receipt-commit successor (ancestor + matching tree + 0 governed drift) passes when require_exact_head=false
+  assert_eq(
+    check_quint_controls_receipt_bound(
+      true, bound_rcpt, live_hashes, ok_paths, base_sha, other_head, other_tree,
+      runner_sha, tree_sha, true, [], false, false,
+    ).length(),
+    0,
+  )
+  // Stale governed source change since receipt.git_head => HIGH even when require_exact_head=false
+  let f_gov_drift = check_quint_controls_receipt_bound(
+    true, bound_rcpt, live_hashes, ok_paths, base_sha, other_head, other_tree,
+    runner_sha, tree_sha, true, ["libs/crypto_custody/journal.mbt"], false, false,
+  )
+  assert_eq(f_gov_drift.length(), 1)
+  assert_true(f_gov_drift[0].evidence.contains("journal.mbt"))
+
+  // Forged head/tree pair (repo tree != receipt.git_tree_sha) => HIGH
+  let f_forged_tree = check_quint_controls_receipt_bound(
+    true, bound_rcpt, live_hashes, ok_paths, base_sha, other_head, other_tree,
+    runner_sha, other_tree, true, [], false, false,
+  )
+  assert_eq(f_forged_tree.length(), 1)
+  assert_true(f_forged_tree[0].title.contains("git object"))
+
+  // Runner hash drift => HIGH
+  let f_runner_drift = check_quint_controls_receipt_bound(
+    true, bound_rcpt, live_hashes, ok_paths, base_sha, head_sha, tree_sha,
+    "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    tree_sha, true, [], true, false,
+  )
+  assert_eq(f_runner_drift.length(), 1)
+  assert_true(f_runner_drift[0].title.contains("runner_sha256"))
+
+  // Base SHA mismatch => HIGH
+  let f_base_mismatch = check_quint_controls_receipt_bound(
+    true, bound_rcpt, live_hashes, ok_paths, other_head, head_sha, tree_sha,
+    runner_sha, tree_sha, true, [], true, false,
+  )
+  assert_eq(f_base_mismatch.length(), 1)
+  assert_true(f_base_mismatch[0].title.contains("base_sha"))
+
+  // Dirty receipt rejected when allow_dirty=false => HIGH
+  let dirty_rcpt = replace_ascii_substr(bound_rcpt, "\"include_dirty\": false", "\"include_dirty\": true")
+  let f_dirty_rcpt = check_quint_controls_receipt_bound(
+    true, dirty_rcpt, live_hashes, ok_paths, base_sha, head_sha, tree_sha,
+    runner_sha, tree_sha, true, [], true, false,
+  )
+  assert_eq(f_dirty_rcpt.length(), 1)
+  assert_true(f_dirty_rcpt[0].evidence.contains("include_dirty=true"))
+
+  // Frozen range affected path omitted from checked_affected_paths => HIGH
+  let f_unchecked_path = check_quint_controls_receipt_bound(
+    true,
+    bound_rcpt,
+    live_hashes,
+    ["libs/crypto_custody/file_sink_native.mbt", "libs/crypto_custody/journal.mbt"],
+    base_sha,
+    head_sha,
+    tree_sha,
+    runner_sha,
+    tree_sha,
+    true,
+    [],
+    true,
+    false,
+  )
+  assert_eq(f_unchecked_path.length(), 1)
+  assert_true(f_unchecked_path[0].evidence.contains("journal.mbt"))
 }
 
 ///|
@@ -782,6 +1158,131 @@ test "V032-H-043 & V032-H-044 WD-BENCH-001 enforces separated historical vs sche
   let f_miss = check_benchmark_metric_lock(true, lock_open, r_hashes, r_contents, Map([]))
   assert_eq(f_miss.length(), 1)
   assert_eq(f_miss[0].id, "WD-BENCH-001")
+
+  // R1-24 strict release-cut admission & live HEAD^{tree} negative controls
+  let live_tree = "0123456789abcdef0123456789abcdef01234567"
+  let other_tree = "fedcba9876543210fedcba9876543210fedcba98"
+  let lock_open_scoped = replace_ascii_substr(
+    lock_open,
+    "\"metric_id\":\"k1\"",
+    "\"metric_id\":\"k1\",\"release_scope\":\"historical_v031_baseline\"",
+  )
+
+  // R1-24 strict negative control 1: open_pending_rc_cut + empty candidate_receipts[] FAILS HIGH under --strict!
+  let f_strict_pending = check_benchmark_metric_lock_bound(
+    true,
+    lock_open_scoped,
+    r_hashes,
+    r_contents,
+    consumers,
+    true,
+    live_tree,
+  )
+  assert_true(f_strict_pending.length() >= 2)
+  assert_eq(f_strict_pending[0].id, "WD-BENCH-001")
+  assert_eq(f_strict_pending[0].severity, Severity::High)
+  assert_true(f_strict_pending[0].title.contains("pending"))
+
+  // R1-24 strict negative control 2: "pending" candidate_admission_state FAILS HIGH under --strict!
+  let lock_pending_str = replace_ascii_substr(
+    lock_open_scoped,
+    "\"candidate_admission_state\":\"open_pending_rc_cut\"",
+    "\"candidate_admission_state\":\"pending\"",
+  )
+  let f_strict_pending2 = check_benchmark_metric_lock_bound(
+    true,
+    lock_pending_str,
+    r_hashes,
+    r_contents,
+    consumers,
+    true,
+    live_tree,
+  )
+  assert_true(f_strict_pending2.length() >= 2)
+  assert_eq(f_strict_pending2[0].id, "WD-BENCH-001")
+
+  // R1-24 strict negative control 3: candidate_receipts="pending" FAILS HIGH!
+  let lock_rcpts_pending = replace_ascii_substr(
+    lock_open_scoped,
+    "\"candidate_receipts\":[]",
+    "\"candidate_receipts\":\"pending\"",
+  )
+  let f_rcpts_pending = check_benchmark_metric_lock_bound(
+    true,
+    lock_rcpts_pending,
+    r_hashes,
+    r_contents,
+    consumers,
+    true,
+    live_tree,
+  )
+  assert_true(f_rcpts_pending.length() >= 2)
+  assert_eq(f_rcpts_pending[0].id, "WD-BENCH-001")
+
+  // R1-24 strict positive control: admitted schema-3 candidate receipt matching live HEAD^{tree} PASSES!
+  let lock_admitted_scoped = replace_ascii_substr(
+    lock_open_scoped,
+    "\"candidate_admission_state\":\"open_pending_rc_cut\",\"candidate_receipts\":[]",
+    "\"candidate_admission_state\":\"admitted\",\"required_candidate_ids\":[\"cand_arm64\"],\"candidate_receipts\":[{\"id\":\"cand_arm64\",\"path\":\"receipts/cand-v032.json\",\"sha256\":\"" +
+    cand_sha +
+    "\"}]",
+  )
+  assert_eq(
+    check_benchmark_metric_lock_bound(
+      true,
+      lock_admitted_scoped,
+      cand_hashes,
+      cand_contents,
+      consumers,
+      true,
+      live_tree,
+    ).length(),
+    0,
+  )
+
+  // R1-24 strict negative control 4: valid 40-hex tree_sha NOT matching live HEAD^{tree} FAILS HIGH!
+  let f_tree_mismatch = check_benchmark_metric_lock_bound(
+    true,
+    lock_admitted_scoped,
+    cand_hashes,
+    cand_contents,
+    consumers,
+    true,
+    other_tree,
+  )
+  assert_eq(f_tree_mismatch.length(), 1)
+  assert_eq(f_tree_mismatch[0].id, "WD-BENCH-001")
+  assert_eq(f_tree_mismatch[0].severity, Severity::High)
+  assert_true(f_tree_mismatch[0].title.contains("HEAD^{tree}"))
+
+  // Also test direct check_benchmark_receipt_provenance_bound mismatch
+  let f_prov_tree = check_benchmark_receipt_provenance_bound(
+    "receipts/cand-v032.json",
+    valid_v3,
+    other_tree,
+  )
+  assert_eq(f_prov_tree.length(), 1)
+  assert_eq(f_prov_tree[0].id, "WD-BENCH-001")
+  assert_true(f_prov_tree[0].title.contains("HEAD^{tree}"))
+
+  // R1-24 strict negative control 5: historical receipt mis-scoped as candidate_v032 FAILS HIGH!
+  let bad_hist_scope = replace_ascii_substr(
+    lock_admitted_scoped,
+    "\"release_scope\":\"historical_v031_baseline\"",
+    "\"release_scope\":\"candidate_v032\"",
+  )
+  let f_bad_scope = check_benchmark_metric_lock_bound(
+    true,
+    bad_hist_scope,
+    cand_hashes,
+    cand_contents,
+    consumers,
+    true,
+    live_tree,
+  )
+  assert_eq(f_bad_scope.length(), 1)
+  assert_eq(f_bad_scope[0].id, "WD-BENCH-001")
+  assert_true(f_bad_scope[0].title.contains("historical_v031_baseline"))
 }
 
 ///|
@@ -1074,4 +1575,70 @@ test "V032-H-046 WD-BOUNDARY-001 enforces frozen SHA-256 authority, 18-ID set eq
   assert_true(f_self_pin.length() >= 2)
   assert_eq(f_self_pin[0].id, "WD-BOUNDARY-001")
   assert_true(f_self_pin[0].evidence.contains("code_pin"))
+
+  // R2B-N1: Allowlist inversion on is_native_code_pin_path — ONLY canonical
+  // spec/ or models/ paths with explicit proof/model suffix (.lean, .qnt, .v, .tla)
+  // are non-native; EVERY other path or traversal/absolute path is NATIVE!
+  assert_true(!is_native_code_pin_path("spec/V032HardeningProofs.lean"))
+  assert_true(!is_native_code_pin_path("./spec/sub/Proof.v"))
+  assert_true(!is_native_code_pin_path("models/quint/silverfire_multicore.qnt"))
+  assert_true(!is_native_code_pin_path("models/tla/Protocol.tla"))
+
+  for native_cp in [
+    "jasmin/x.jazz",
+    "jasmin/common.jinc",
+    "asm/fe_mul.s",
+    "bindings/client.ts",
+    "crates/signer/src/lib.rs",
+    "csrc/mbcrypto.c",
+    "libs/crypto_ecdsa/sign.mbt",
+    "spec/run_quint_controls.sh",
+    "spec/x.mbt",
+    "models/helper.js",
+    "spec/.lean",
+    "spec/../libs/x.mbt",
+    "./../x",
+    "../spec/V032HardeningProofs.lean",
+    "spec/a/../../../spec/V032HardeningProofs.lean",
+    "/spec/V032HardeningProofs.lean",
+    "",
+  ] {
+    assert_true(is_native_code_pin_path(native_cp))
+  }
+
+  // R2B-N1 end-to-end negative controls: scope model + L3 with .jazz, .jinc, .s,
+  // .ts, spec/../libs/x.mbt, and ./../x MUST fail both scope-model & L2 ceiling!
+  for bad_cp in [
+    "jasmin/x.jazz",
+    "jasmin/x.jinc",
+    "asm/x.s",
+    "src/x.ts",
+    "spec/../libs/x.mbt",
+    "./../x",
+    "/spec/Foo.lean",
+  ] {
+    let bad_pin_ledgers : Map[String, String] = Map([])
+    bad_pin_ledgers["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = block_txt +
+      "\n\nrequirement R2BN1Row:\n  status open\n  scope model\n  owner \"Silverfire\"\n  x-evidence.lane \"lean4\"\n  x-evidence.ceiling \"L3\"\n  code_pin \"" +
+      bad_cp +
+      "\" sha256 \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" symbol \"sym\"\nend\n"
+    let f_r2bn1 = check_permanent_boundaries_core(
+      true, baseline, bad_pin_ledgers, baseline_sha, ["JasminSf023"],
+    )
+    assert_true(f_r2bn1.length() >= 2)
+    assert_eq(f_r2bn1[0].id, "WD-BOUNDARY-001")
+    assert_true(f_r2bn1[0].title.contains("self-declares scope model"))
+    assert_true(f_r2bn1[1].title.contains("exceeds L2 evidence ceiling"))
+  }
+
+  // R2B-N1 positive control: scope model + L3 with canonical spec/*.lean passes
+  let ok_model_pin : Map[String, String] = Map([])
+  ok_model_pin["openspec/changes/selune-jasmin-silverfire/obligations.mars"] = block_txt +
+    "\n\nrequirement ValidModelPinRow:\n  status open\n  scope model\n  owner \"Silverfire\"\n  x-evidence.lane \"lean4\"\n  x-evidence.ceiling \"L3\"\n  code_pin \"spec/V032HardeningProofs.lean\" sha256 \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" symbol \"thm\"\nend\n"
+  assert_eq(
+    check_permanent_boundaries_core(
+      true, baseline, ok_model_pin, baseline_sha, ["JasminSf023"],
+    ).length(),
+    0,
+  )
 }

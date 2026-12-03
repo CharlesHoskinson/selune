@@ -74,14 +74,17 @@ fn is_valid_git_tree_sha(s : String) -> Bool {
 }
 
 ///| V032-H-043 (`R1-24`): Validate mandatory `schema_version >= 3` and full
-/// provenance block on a candidate benchmark receipt. Rejects schema `< 3` or
-/// missing schema, dirty execution tree, missing/invalid tree SHA, missing
-/// executable input digests, missing loaded library SHA-256 digests, missing
-/// compiler/linker flags, missing hardware/toolchain identity, missing blinding
-/// posture, or claimed active backend dispatch without observation.
-pub fn check_benchmark_receipt_provenance(
+/// provenance block on a candidate benchmark receipt, optionally binding
+/// `provenance.tree_sha` to the exact live `HEAD^{tree}` (`expected_tree_sha`).
+/// Rejects schema `< 3` or missing schema, dirty execution tree, missing/invalid
+/// or mismatched `tree_sha`, missing executable input digests, missing loaded
+/// library SHA-256 digests, missing compiler/linker flags, missing hardware/
+/// toolchain identity, missing blinding posture, or claimed active backend
+/// dispatch without observation.
+pub fn check_benchmark_receipt_provenance_bound(
   path : String,
   content : String,
+  expected_tree_sha : String,
 ) -> Array[Finding] {
   let norm = normalize_rel_path(path)
   let findings : Array[Finding] = []
@@ -92,7 +95,7 @@ pub fn check_benchmark_receipt_provenance(
       severity: Severity::High,
       title,
       evidence: norm + ": " + ev,
-      remediation: "Re-run examples/oracles/ecdsa/bench/run_bench.mjs --rc-cut on a clean tree with schema_version >= 3 and full provenance probes enabled.",
+      remediation: "Re-run examples/oracles/ecdsa/bench/run_bench.mjs --rc-cut on a clean tree matching HEAD^{tree} with schema_version >= 3 and full provenance probes enabled.",
     })
   }
   if trim_ascii(content) == "" {
@@ -131,7 +134,23 @@ pub fn check_benchmark_receipt_provenance(
     }
   }
   match wjson_get_str(prov, "tree_sha") {
-    Some(sha) if is_valid_git_tree_sha(sha) => ()
+    Some(sha) if is_valid_git_tree_sha(sha) =>
+      if expected_tree_sha != "" {
+        if !is_valid_git_tree_sha(expected_tree_sha) {
+          fail(
+            "Unable to verify candidate tree_sha against invalid live HEAD^{tree}",
+            "expected_tree_sha=\"" + expected_tree_sha + "\" is invalid",
+          )
+        } else if sha != expected_tree_sha {
+          fail(
+            "Candidate benchmark receipt tree_sha does not match live HEAD^{tree}",
+            "provenance.tree_sha=" +
+            slice_ascii(sha, 0, 12) +
+            " != live HEAD^{tree}=" +
+            slice_ascii(expected_tree_sha, 0, 12),
+          )
+        }
+      }
     _ =>
       fail(
         "Invalid or missing clean execution tree_sha",
@@ -456,18 +475,30 @@ fn extract_receipt_op_median_2dp(
   }
 }
 
+///| Backwards-compatible wrapper for V032-H-043 benchmark receipt provenance check.
+pub fn check_benchmark_receipt_provenance(
+  path : String,
+  content : String,
+) -> Array[Finding] {
+  check_benchmark_receipt_provenance_bound(path, content, "")
+}
+
 ///| V032-H-043 & V032-H-044 (`WD-BENCH-001`, HIGH, `R1-24`):
 /// Enforces separated `historical_baseline_lock` (v0.3.1 published baseline
 /// consumer parity ONLY, `admits_candidate_release == false`) and
 /// `candidate_release_lock` (v0.3.2 candidate release receipts requiring
-/// `schema_version >= 3` and full V032-H-043 provenance — failing closed on
-/// missing, malformed, or schema `< 3` candidate receipts).
-pub fn check_benchmark_metric_lock(
+/// `schema_version >= 3`, full V032-H-043 provenance, and exact `tree_sha`
+/// binding against live `HEAD^{tree}`). Under `release_cut_strict == true`
+/// (`--strict` or `--release-cut`), empty or pending `candidate_receipts[]`
+/// FAIL HIGH closed.
+pub fn check_benchmark_metric_lock_bound(
   lock_exists : Bool,
   lock_content : String,
   live_receipt_hashes : Map[String, String],
   live_receipt_contents : Map[String, String],
   consumers : Map[String, String],
+  release_cut_strict : Bool,
+  expected_tree_sha : String,
 ) -> Array[Finding] {
   let findings : Array[Finding] = []
   let fail = fn(title : String, ev : String) {
@@ -607,6 +638,7 @@ pub fn check_benchmark_metric_lock(
       let adm_state = match wjson_get_str(crl, "candidate_admission_state") {
         Some("admitted") => "admitted"
         Some("open_pending_rc_cut") => "open_pending_rc_cut"
+        Some("pending") => "pending"
         Some(other) => {
           fail(
             "Invalid candidate_admission_state in candidate_release_lock",
@@ -624,15 +656,56 @@ pub fn check_benchmark_metric_lock(
           ""
         }
       }
+      if release_cut_strict {
+        if adm_state != "admitted" {
+          fail(
+            "Release-cut admission rejects non-admitted/pending candidate benchmark lock",
+            "candidate_release_lock.candidate_admission_state=\"" +
+            adm_state +
+            "\" (must be \"admitted\" under --strict / --release-cut)",
+          )
+        }
+        if !is_valid_git_tree_sha(expected_tree_sha) {
+          fail(
+            "Release-cut admission missing live HEAD^{tree} identity",
+            "expected_tree_sha=\"" +
+            expected_tree_sha +
+            "\" must be a valid git tree SHA under --strict / --release-cut",
+          )
+        }
+      }
+      let required_cand_ids : Array[String] = match
+        wjson_get_str_array(crl, "required_candidate_ids") {
+        Some(ids) => ids
+        None => []
+      }
+      let seen_cand_ids : Map[String, Bool] = Map([])
       match wjson_get(crl, "candidate_receipts") {
         Some(JArr(cand_rcpts)) => {
-          if adm_state == "admitted" && cand_rcpts.length() == 0 {
+          if (adm_state == "admitted" || release_cut_strict) &&
+            cand_rcpts.length() == 0 {
             fail(
-              "Candidate benchmark lock claims admitted without schema >= 3 candidate receipts",
-              "candidate_release_lock.candidate_admission_state=\"admitted\" with empty candidate_receipts[]",
+              "Candidate benchmark lock lacks required schema >= 3 candidate receipts",
+              "candidate_release_lock.candidate_receipts[] is empty (admission_state=\"" +
+              adm_state +
+              "\", release_cut_strict=" +
+              release_cut_strict.to_string() +
+              ")",
             )
           }
           for cr in cand_rcpts {
+            match wjson_get_str(cr, "id") {
+              Some(cid) if trim_ascii(cid) != "" =>
+                match seen_cand_ids.get(cid) {
+                  Some(true) =>
+                    fail(
+                      "Duplicate candidate receipt id in candidate_release_lock",
+                      "candidate_receipts[] contains duplicate id '" + cid + "'",
+                    )
+                  _ => seen_cand_ids[cid] = true
+                }
+              _ => ()
+            }
             let cpath = match wjson_get_str(cr, "path") {
               Some(s) if s != "" => normalize_rel_path(s)
               _ => {
@@ -662,6 +735,26 @@ pub fn check_benchmark_metric_lock(
               )
               continue
             }
+            match wjson_get_str(cr, "tree_sha") {
+              Some(entry_tree) =>
+                if !is_valid_git_tree_sha(entry_tree) {
+                  fail(
+                    "Candidate receipt lock entry has invalid tree_sha",
+                    cpath + ": invalid tree_sha=\"" + entry_tree + "\"",
+                  )
+                } else if expected_tree_sha != "" &&
+                  entry_tree != expected_tree_sha {
+                  fail(
+                    "Candidate receipt lock entry tree_sha does not match live HEAD^{tree}",
+                    cpath +
+                    ": lock tree_sha=" +
+                    slice_ascii(entry_tree, 0, 12) +
+                    " != live HEAD^{tree}=" +
+                    slice_ascii(expected_tree_sha, 0, 12),
+                  )
+                }
+              None => ()
+            }
             locked_sha_by_path[cpath] = csha
             candidate_paths[cpath] = true
             match live_receipt_hashes.get(cpath) {
@@ -683,6 +776,7 @@ pub fn check_benchmark_metric_lock(
                 }
             }
             // R1-24: Unconditionally require present, well-formed, schema >= 3 provenance
+            // AND verify provenance.tree_sha against actual live HEAD^{tree}!
             match live_receipt_contents.get(cpath) {
               None =>
                 fail(
@@ -690,9 +784,27 @@ pub fn check_benchmark_metric_lock(
                   cpath + ": missing live receipt content",
                 )
               Some(ctxt) =>
-                for pf in check_benchmark_receipt_provenance(cpath, ctxt) {
+                for pf in check_benchmark_receipt_provenance_bound(
+                  cpath,
+                  ctxt,
+                  expected_tree_sha,
+                ) {
                   findings.push(pf)
                 }
+            }
+          }
+          if adm_state == "admitted" || release_cut_strict {
+            for req_cid in required_cand_ids {
+              match seen_cand_ids.get(req_cid) {
+                Some(true) => ()
+                _ =>
+                  fail(
+                    "Required candidate benchmark receipt id omitted from candidate_release_lock",
+                    "candidate_release_lock.candidate_receipts[] missing required id '" +
+                    req_cid +
+                    "'",
+                  )
+              }
             }
           }
         }
@@ -724,7 +836,11 @@ pub fn check_benchmark_metric_lock(
           _ =>
             match (wjson_get_int(j, "schema_version"), wjson_get(j, "engines")) {
               (Some(sv), Some(_)) if sv >= 3 =>
-                for pf in check_benchmark_receipt_provenance(norm_rp, txt) {
+                for pf in check_benchmark_receipt_provenance_bound(
+                  norm_rp,
+                  txt,
+                  expected_tree_sha,
+                ) {
                   findings.push(pf)
                 }
               _ => ()
@@ -782,6 +898,31 @@ pub fn check_benchmark_metric_lock(
         let lower_side = match wjson_get_str(m, "lower_side") {
           Some(s) => s
           None => ""
+        }
+        // R1-24: Keep historical v0.3.1 receipts strictly scoped to historical claims
+        match historical_paths.get(rpath) {
+          Some(true) =>
+            match wjson_get_str(m, "release_scope") {
+              Some("historical_v031_baseline") => ()
+              Some(bad_scope) =>
+                fail(
+                  "Historical baseline receipt used outside historical_v031_baseline scope",
+                  mid +
+                  " (" +
+                  rpath +
+                  "): release_scope=\"" +
+                  bad_scope +
+                  "\" (must be \"historical_v031_baseline\")",
+                )
+              None =>
+                if release_cut_strict {
+                  fail(
+                    "Historical paired metric missing explicit historical_v031_baseline release_scope",
+                    mid + " (" + rpath + "): missing release_scope",
+                  )
+                }
+            }
+          _ => ()
         }
         if trim_ascii(denom) == "" ||
           (lower_side != "silverfire" && lower_side != "reference") {
@@ -930,4 +1071,23 @@ pub fn check_benchmark_metric_lock(
     _ => fail("Metric lock missing consumers array", "consumers[] missing or empty")
   }
   findings
+}
+
+///| Backwards-compatible wrapper for V032-H-043 & V032-H-044 benchmark metric lock check.
+pub fn check_benchmark_metric_lock(
+  lock_exists : Bool,
+  lock_content : String,
+  live_receipt_hashes : Map[String, String],
+  live_receipt_contents : Map[String, String],
+  consumers : Map[String, String],
+) -> Array[Finding] {
+  check_benchmark_metric_lock_bound(
+    lock_exists,
+    lock_content,
+    live_receipt_hashes,
+    live_receipt_contents,
+    consumers,
+    false,
+    "",
+  )
 }

@@ -488,47 +488,185 @@ int32_t warden_git_structural_head(
 }
 
 MOONBIT_FFI_EXPORT
-int32_t warden_git_changed_paths(
+int32_t warden_git_rev_parse(
     const uint8_t *root_buf, int32_t root_len,
+    const uint8_t *rev_buf, int32_t rev_len,
     uint8_t *out_buf, int32_t out_cap) {
   if (!out_buf || out_cap <= 1) return -1;
   char root[PATH_MAX];
+  char rev[256];
   copy_cstr(root_buf, root_len, root, sizeof(root));
+  copy_cstr(rev_buf, rev_len, rev, sizeof(rev));
+  if (rev[0] == '\0') return -1;
+  char tmp[128];
+  char *argv[] = {
+    "git", "-C", root, "rev-parse", "--verify", "--quiet", rev, NULL
+  };
+  int n = run_git_capture(root, argv, tmp, sizeof(tmp));
+  if (n <= 0) return -1;
+  while (n > 0 && (tmp[n - 1] == '\n' || tmp[n - 1] == '\r' || tmp[n - 1] == ' ')) {
+    n--;
+  }
+  if (n <= 0) return -1;
+  if (n >= out_cap) n = out_cap - 1;
+  memcpy(out_buf, tmp, (size_t)n);
+  out_buf[n] = '\0';
+  return (int32_t)n;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_git_default_base_ref(
+    const uint8_t *root_buf, int32_t root_len,
+    const uint8_t *head_buf, int32_t head_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (!out_buf || out_cap <= 1) return -1;
+  char root[PATH_MAX];
+  char head[256];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  copy_cstr(head_buf, head_len, head, sizeof(head));
+  char head_parent[280];
+  if (head[0] == '\0') {
+    snprintf(head_parent, sizeof(head_parent), "%s", "HEAD^");
+  } else {
+    snprintf(head_parent, sizeof(head_parent), "%s^", head);
+  }
   char base_ref[128];
   char *tag_argv[] = {
-    "git", "-C", root, "describe", "--tags", "--abbrev=0", "HEAD^", NULL
+    "git", "-C", root, "describe", "--tags", "--abbrev=0", head_parent, NULL
   };
   int tn = run_git_capture(root, tag_argv, base_ref, sizeof(base_ref));
   while (tn > 0 && (base_ref[tn - 1] == '\n' || base_ref[tn - 1] == '\r' || base_ref[tn - 1] == ' ')) {
     tn--;
   }
   if (tn <= 0) {
-    snprintf(base_ref, sizeof(base_ref), "%s", "HEAD~1");
-  } else {
-    base_ref[tn] = '\0';
+    if (head[0] == '\0') {
+      tn = snprintf(base_ref, sizeof(base_ref), "%s", "HEAD~1");
+    } else {
+      tn = snprintf(base_ref, sizeof(base_ref), "%s~1", head);
+    }
   }
-  char range_arg[160];
-  snprintf(range_arg, sizeof(range_arg), "%s..HEAD", base_ref);
+  if (tn <= 0) return -1;
+  if (tn >= out_cap) tn = out_cap - 1;
+  memcpy(out_buf, base_ref, (size_t)tn);
+  out_buf[tn] = '\0';
+  return (int32_t)tn;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_git_is_ancestor(
+    const uint8_t *root_buf, int32_t root_len,
+    const uint8_t *anc_buf, int32_t anc_len,
+    const uint8_t *desc_buf, int32_t desc_len) {
+  char root[PATH_MAX];
+  char anc[256];
+  char desc[256];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  copy_cstr(anc_buf, anc_len, anc, sizeof(anc));
+  copy_cstr(desc_buf, desc_len, desc, sizeof(desc));
+  if (anc[0] == '\0' || desc[0] == '\0') return 0;
+  char tmp[64];
+  char *argv[] = {
+    "git", "-C", root, "merge-base", "--is-ancestor", anc, desc, NULL
+  };
+  int n = run_git_capture(root, argv, tmp, sizeof(tmp));
+  return (n >= 0) ? 1 : 0;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_git_diff_names_between(
+    const uint8_t *root_buf, int32_t root_len,
+    const uint8_t *rev_a_buf, int32_t rev_a_len,
+    const uint8_t *rev_b_buf, int32_t rev_b_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (!out_buf || out_cap <= 1) return -1;
+  char root[PATH_MAX];
+  char rev_a[256];
+  char rev_b[256];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  copy_cstr(rev_a_buf, rev_a_len, rev_a, sizeof(rev_a));
+  copy_cstr(rev_b_buf, rev_b_len, rev_b, sizeof(rev_b));
+  if (rev_a[0] == '\0' || rev_b[0] == '\0') return -1;
+  char range_arg[544];
+  snprintf(range_arg, sizeof(range_arg), "%s..%s", rev_a, rev_b);
+  char *argv[] = {
+    "git", "-C", root, "diff", "--name-only", range_arg, NULL
+  };
+  int n = run_git_capture(root, argv, (char *)out_buf, (size_t)out_cap);
+  if (n < 0) return -1;
+  if (n >= out_cap) n = out_cap - 1;
+  out_buf[n] = '\0';
+  return (int32_t)n;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_git_changed_paths_range(
+    const uint8_t *root_buf, int32_t root_len,
+    const uint8_t *base_buf, int32_t base_len,
+    const uint8_t *head_buf, int32_t head_len,
+    int32_t include_dirty,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (!out_buf || out_cap <= 1) return -1;
+  char root[PATH_MAX];
+  char base_ref[256];
+  char head_ref[256];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  copy_cstr(base_buf, base_len, base_ref, sizeof(base_ref));
+  copy_cstr(head_buf, head_len, head_ref, sizeof(head_ref));
+  if (head_ref[0] == '\0') {
+    snprintf(head_ref, sizeof(head_ref), "%s", "HEAD");
+  }
+  if (base_ref[0] == '\0') {
+    char head_parent[280];
+    snprintf(head_parent, sizeof(head_parent), "%s^", head_ref);
+    char *tag_argv[] = {
+      "git", "-C", root, "describe", "--tags", "--abbrev=0", head_parent, NULL
+    };
+    int tn = run_git_capture(root, tag_argv, base_ref, sizeof(base_ref));
+    while (tn > 0 && (base_ref[tn - 1] == '\n' || base_ref[tn - 1] == '\r' || base_ref[tn - 1] == ' ')) {
+      tn--;
+    }
+    if (tn <= 0) {
+      snprintf(base_ref, sizeof(base_ref), "%s~1", head_ref);
+    } else {
+      base_ref[tn] = '\0';
+    }
+  }
+  char range_arg[544];
+  snprintf(range_arg, sizeof(range_arg), "%s..%s", base_ref, head_ref);
   char *diff1_argv[] = {
     "git", "-C", root, "diff", "--diff-filter=ACMR", "--name-only", range_arg, NULL
   };
   int n1 = run_git_capture(root, diff1_argv, (char *)out_buf, (size_t)out_cap);
   if (n1 < 0) n1 = 0;
   size_t pos = (size_t)n1;
-  if (pos > 0 && pos + 1 < (size_t)out_cap && out_buf[pos - 1] != '\n') {
-    out_buf[pos++] = '\n';
-  }
-  if (pos + 2 < (size_t)out_cap) {
-    char *diff2_argv[] = {
-      "git", "-C", root, "diff", "--diff-filter=ACMR", "--name-only", "HEAD", NULL
-    };
-    int n2 = run_git_capture(root, diff2_argv, (char *)(out_buf + pos), (size_t)out_cap - pos);
-    if (n2 > 0) {
-      pos += (size_t)n2;
+  if (include_dirty != 0) {
+    if (pos > 0 && pos + 1 < (size_t)out_cap && out_buf[pos - 1] != '\n') {
+      out_buf[pos++] = '\n';
+    }
+    if (pos + 2 < (size_t)out_cap) {
+      char *diff2_argv[] = {
+        "git", "-C", root, "diff", "--diff-filter=ACMR", "--name-only", "HEAD", NULL
+      };
+      int n2 = run_git_capture(root, diff2_argv, (char *)(out_buf + pos), (size_t)out_cap - pos);
+      if (n2 > 0) {
+        pos += (size_t)n2;
+      }
     }
   }
+  if (pos >= (size_t)out_cap) pos = (size_t)out_cap - 1;
   out_buf[pos] = '\0';
   return (int32_t)pos;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t warden_git_changed_paths(
+    const uint8_t *root_buf, int32_t root_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  const uint8_t empty[1] = { 0 };
+  const uint8_t head_s[] = "HEAD";
+  return warden_git_changed_paths_range(
+    root_buf, root_len, empty, 0, head_s, 4, 0, out_buf, out_cap
+  );
 }
 
 MOONBIT_FFI_EXPORT
