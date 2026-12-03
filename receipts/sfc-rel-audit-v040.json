@@ -29,8 +29,8 @@
   "permanent_boundaries_manifest_sha256": "c3e2b3c3591809d416d22468ec2efc14b9a83bccd9daa3c64640a0d0981bc9f7",
   "measured_at_utc": "2026-12-03T11:43:29Z",
   "git": {
-    "head_sha": "bd0dc3a9cfcb14e79aaf15ab5cf1180a5f491f5e",
-    "tree_sha": "28272c61d8a5dae79e551862be91df32f01132d8",
+    "head_sha": "34261109124b2b3c344d9e87aed6b2b3841a57bf",
+    "tree_sha": "5d88622b4d537aec21c1be95bc2619f6cb89bafa",
     "frozen_baseline_sha": "29dfe2d3e11fc74d1458724cc93e63937b90e5ec",
     "elf_built_at_sha": "097e17d08d6384f2210c8627cfa5e700134e1db4",
     "elf_inputs_byte_identical_to_head": true
@@ -104,8 +104,8 @@
         {
           "name": "selune_mcw.exe",
           "build_flags": "moon build --target native --release libs/silverfire_mt/cmd/selune_mcw",
-          "sha256": "d80b9a430cd38a9b3a3190cadf99bdabeb664d8fa4076489fa0907381a32ed63",
-          "gnu_build_id": "a4da56dc766f8ddbafb412dbc679fe52e301804e",
+          "sha256": "57c5646ad1997864bf6b6ebc217762eb91969e327549370d7811a0ad3ccede18",
+          "gnu_build_id": "733c258dd3e02c3394bc8f4e8998a9f988c35668",
           "status": "pass",
           "matched_markers": 0
         }
@@ -548,8 +548,8 @@
     }
   ],
   "wave_r3_097e17d_delta": {
-    "frozen_head_sha": "bd0dc3a9cfcb14e79aaf15ab5cf1180a5f491f5e",
-    "frozen_tree_sha": "28272c61d8a5dae79e551862be91df32f01132d8",
+    "frozen_head_sha": "34261109124b2b3c344d9e87aed6b2b3841a57bf",
+    "frozen_tree_sha": "5d88622b4d537aec21c1be95bc2619f6cb89bafa",
     "blockers_closed": [
       "B1_stack_chk_fail_plt_eliminated",
       "B2_sigfillset_plt_eliminated"

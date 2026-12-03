@@ -69,8 +69,8 @@
         "id": "quint_controls_v032",
         "role": "protocol_control",
         "path": "receipts/quint-controls-v032.json",
-        "sha256": "1c0e6b926ad114b3cbecac2798a80b1aa0b1bda95eb6a71bad291e4ff0810fcf",
-        "prefix8": "1c0e6b92"
+        "sha256": "4c7bc707893cfb9c04451b34d79b011f2dea09d4697dbf31531cb409415fd65f",
+        "prefix8": "4c7bc707"
       }
     ]
   },
@@ -83,29 +83,29 @@
       "ecdsa_benchmarks_x86_64_v032"
     ],
     "strict_release_cut_requires_admitted": true,
-    "scope_note": "Candidate v0.4.0 Silverfire Closure benchmark evidence admitted via --rc-cut schema 3 receipts on ARM64 (muninn) and x86-64 (huginn) bound to frozen code commit bd0dc3a9cfcb14e79aaf15ab5cf1180a5f491f5e (tree 28272c61d8a5dae79e551862be91df32f01132d8) with full provenance (clean git_dirty=false, loaded_libraries SHA-256s, compiler/linker flags, hardware/toolchain, observed dispatch, and blinding_posture).",
+    "scope_note": "Candidate v0.4.0 Silverfire Closure benchmark evidence admitted via --rc-cut schema 3 receipts on ARM64 (muninn) and x86-64 (huginn) bound to frozen code commit 34261109124b2b3c344d9e87aed6b2b3841a57bf (tree 5d88622b4d537aec21c1be95bc2619f6cb89bafa) with full provenance (clean git_dirty=false, loaded_libraries SHA-256s, compiler/linker flags, hardware/toolchain, observed dispatch, and blinding_posture).",
     "candidate_receipts": [
       {
         "id": "ecdsa_benchmarks_arm64_v032",
         "role": "candidate_release",
         "path": "receipts/v032-rc-bench-muninn.json",
-        "sha256": "3343683946235589ca0aa3a8c1587edba15d923281f43e21edc1f3fd29466243",
-        "prefix8": "33436839",
-        "code_freeze_commit": "bd0dc3a9cfcb14e79aaf15ab5cf1180a5f491f5e",
-        "git_head": "bd0dc3a9cfcb14e79aaf15ab5cf1180a5f491f5e",
-        "tree_sha": "28272c61d8a5dae79e551862be91df32f01132d8",
-        "git_tree_sha": "28272c61d8a5dae79e551862be91df32f01132d8"
+        "sha256": "2b98cb5f60ffd4a414d2fe1f2d140c906d9e82a59097c2108f0d105414cd62e1",
+        "prefix8": "2b98cb5f",
+        "code_freeze_commit": "34261109124b2b3c344d9e87aed6b2b3841a57bf",
+        "git_head": "34261109124b2b3c344d9e87aed6b2b3841a57bf",
+        "tree_sha": "5d88622b4d537aec21c1be95bc2619f6cb89bafa",
+        "git_tree_sha": "5d88622b4d537aec21c1be95bc2619f6cb89bafa"
       },
       {
         "id": "ecdsa_benchmarks_x86_64_v032",
         "role": "candidate_release",
         "path": "receipts/v032-rc-bench-huginn.json",
-        "sha256": "686eba1c4be24d6e49ff58c5745aea8a4c9f76974f8650e897e762fb5df62125",
-        "prefix8": "686eba1c",
-        "code_freeze_commit": "bd0dc3a9cfcb14e79aaf15ab5cf1180a5f491f5e",
-        "git_head": "bd0dc3a9cfcb14e79aaf15ab5cf1180a5f491f5e",
-        "tree_sha": "28272c61d8a5dae79e551862be91df32f01132d8",
-        "git_tree_sha": "28272c61d8a5dae79e551862be91df32f01132d8"
+        "sha256": "bf035801e1688401e37294c5cc0b3911e2989028923b431986c0b95eddd9330e",
+        "prefix8": "bf035801",
+        "code_freeze_commit": "34261109124b2b3c344d9e87aed6b2b3841a57bf",
+        "git_head": "34261109124b2b3c344d9e87aed6b2b3841a57bf",
+        "tree_sha": "5d88622b4d537aec21c1be95bc2619f6cb89bafa",
+        "git_tree_sha": "5d88622b4d537aec21c1be95bc2619f6cb89bafa"
       }
     ]
   },
