@@ -400,7 +400,7 @@ evidence EvMulticoreDualHostScalingAndCtSat:
   x-receipt.web-scaling "../../../selune-ecdsa/receipts/silverfire-mt-web-scaling.json"
   x-receipt.web-scaling-sha256 "0f27be6a1a8bdae5cddbf6612405286b913430c5adc91e88fdcdebde9a28fc54"
   x-receipt.ct-saturated "../../../selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json"
-  x-receipt.ct-saturated-sha256 "432e55e6f27d5662e0a57d7387db33ae4a595a2c9a4019415249c1f0a23ac713"
+  x-receipt.ct-saturated-sha256 "53cee5440d2e009b1aac9652fa8d314068e7133795b6f7ca0d4a4e0075d8fbc1"
   backs Mt008DualHostScalingAndCtSaturationImpl
   note "Dual-host native scaling receipts on muninn (ARMv9 20-core) and huginn (x86_64 24-core), web multi-worker scaling receipt, and 16-worker saturated dudect ConstantTimeEvidenceReceipt (|t| < 4.5 across shipped CT operations)."
 end

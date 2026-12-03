@@ -36,11 +36,11 @@
     },
     "candidate_binary_identity": {
       "native_runner_relpath": "examples/oracles/ecdsa/bench/mbt/_build/native/release/build/hoskinson/ecdsa_bench/native_runner/native_runner.exe",
-      "native_runner_sha256": "44ce8725bc92c1bbe326da542ce2d4ca85fdd4e7c040a059bb64b48ec9a53eb3",
-      "native_runner_bytes": 2260560,
+      "native_runner_sha256": "e5afe9cb3b32dead28b3a4283a4db75b70c1350e6e831a8e9ef0f2b407205639",
+      "native_runner_bytes": 2261040,
       "selune_mcw_relpath": "libs/silverfire_mt/_build/native/release/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe",
-      "selune_mcw_sha256": "2bd07c41b8e53c1f6bb6e1369ecde866da647426631c0f33f71155491e8c9007",
-      "selune_mcw_bytes": 1245032,
+      "selune_mcw_sha256": "af7e5a97acfcad0adcb3f2ba33038550bae64c854577893715ffdf6b9d4bbaf2",
+      "selune_mcw_bytes": 1313536,
       "build_mode": "moon build --target native --release",
       "cc_flags": "-O2 -ffunction-sections -fdata-sections",
       "stub_cc_flags": "-O2 -fno-lto -ffunction-sections -fdata-sections"
@@ -1094,5 +1094,5 @@
     ]
   },
   "canonical_payload_format": "v2 length-prefixed (<len>:<val>|) canonical SHA-256 over FR_HEADER, PROV(candidate_branch,candidate_base_commit,candidate_source_tree_sha256,all 13 sorted candidate_source_sha256 entries,compiler_identity,candidate_binary_identity), PREC(path,file_sha256,matrix_payload_sha256,executed_targets,c_abi_coverage,row_count,c_abi_rows_verified_live,all_precedence_probes_identical), all 5 sorted CORPUS pins, NR(self_check_checksums and 4 corpora timings), all 16 SLICE records (metadata,transcripts,baseline/candidate timings,all baseline+7 candidate stage counters,speedup_ratio), and GATE booleans",
-  "receipt_payload_sha256": "238af4c49f2306054e97e6f1737589b15a5c73efba83503b1ec3f58c8fca93d2"
+  "receipt_payload_sha256": "74945281e5c4d85a8e470135110094112b6d30e80b80b12e54cbb0e68b434640"
 }

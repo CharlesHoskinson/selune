@@ -1541,15 +1541,15 @@ evidence EvNativeCtReceipt:
   kind x-ecdsa.ct-receipt
   label derived
   tool crypto-core-ct
-  file "receipts/ecdsa-native-ct-receipt.json" sha256 "36e2905251a1f4d9e61944be50e8b113bacaac112e8770703f35544cff0933d3"
+  file "receipts/ecdsa-native-ct-receipt.json" sha256 "88f323007df5bac789969b75f693919a29ddd9b0abb9d2cb0d9fe02331770c21"
   trace "receipts/ecdsa-native-ct-receipt.json"
-  x-receipt.sha256 "36e2905251a1f4d9e61944be50e8b113bacaac112e8770703f35544cff0933d3"
+  x-receipt.sha256 "88f323007df5bac789969b75f693919a29ddd9b0abb9d2cb0d9fe02331770c21"
   x-receipt.saturated-receipt "receipts/ecdsa-native-ct-saturated-receipt.json"
-  x-receipt.saturated-sha256 "432e55e6f27d5662e0a57d7387db33ae4a595a2c9a4019415249c1f0a23ac713"
+  x-receipt.saturated-sha256 "53cee5440d2e009b1aac9652fa8d314068e7133795b6f7ca0d4a4e0075d8fbc1"
   x-receipt.huginn-receipt "receipts/ecdsa-native-ct-huginn-receipt.json"
-  x-receipt.huginn-sha256 "9a1ff69204c3c9027e201edda032f9d863c6614d157385323f97eb62ef068307"
+  x-receipt.huginn-sha256 "e4b840bb737ea71a4f4eb94ee4700911b62767dd77e28322c575e095e3d352dc"
   x-receipt.huginn-saturated-receipt "receipts/ecdsa-native-ct-huginn-saturated-receipt.json"
-  x-receipt.huginn-saturated-sha256 "079a73727e78371502393e366b615924b17e9a47918ee67722ce604ddc367cc8"
+  x-receipt.huginn-saturated-sha256 "d385e66876837b2fc64028b02b5619a0f289f50a541bd545daa3efe2bb2c250a"
   x-receipt.verdict "Admitted"
   x-receipt.tier "TargetVerified"
   backs Ecdsa004FermatInversionCt, Ecdsa007FixedWindowScalarMulCt, Ecdsa015NativeFfiSecretArenaZeroization, Ecdsa019NativeSigningCtPosture, Ecdsa024NativeCtReceipt, Cag16BiasedNonceAndMinervaImmunity, Cag18ZeroVarTimeDivModDisassembly, Cag19CompilerBarrierOptimizationResistance, Cag24CompilerSafeExplicitBzeroZeroization

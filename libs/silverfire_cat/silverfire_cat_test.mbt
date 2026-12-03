@@ -43,7 +43,7 @@ test "blackbox 4-target determinism: all 8 presets produce identical canonical J
   let atlas_digest : @ct.Digest32 = @pv.sha256_utf8(atlas_json)
   assert_eq(
     atlas_digest.to_hex(),
-    "4de13503303314efab501a86b6b916f8ac4d341fe1a72b5d078d18b8dafa9225",
+    "e51c8ae86eac64be539f2d9665c5c0bd61eb42c5225c86785d6b98828569a827",
   )
   assert_true(atlas_json.contains("\"count\":9"))
   assert_true(atlas_json.contains("ecdsa-adt-universal"))
@@ -69,8 +69,8 @@ test "blackbox 4-target determinism: all 8 presets produce identical canonical J
     ),
     (
       "ecdsa-assurance-lanes",
-      "0b8b9d82810e9466c57d92823fa0b42558e58a8d202ad7d00b866d0e1f2ac3d8",
-      "89d636d1b13fa2f5d1a785c62d9e669629d90d6988823b0d0d4934c927f86f86",
+      "010065c6602e0eb13e35d00b6562962265a6c5ba7a900f8473005c9ad4e36cac",
+      "dac383b74048a0f70fbd753410d4778e71b7c7127937d673c1eac54f432dc049",
     ),
     (
       "bls-bilinear-pairing",
