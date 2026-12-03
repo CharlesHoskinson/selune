@@ -1,0 +1,902 @@
+{
+  "schema": "silverfire.sfc.latency-attribution.v1",
+  "attribution_receipt_id": "sfc-attr-arm64-c269350822a9-a261694018ac",
+  "requirements": [
+    "SFC-006",
+    "SFC-007",
+    "SFC-036",
+    "CFP-020"
+  ],
+  "evidence_ceiling": "L0",
+  "promotes_to_ct": false,
+  "promotes_to_impl": false,
+  "phase": "wave1_baseline_attribution",
+  "measured_at_utc": "2026-12-03T10:22:24.078Z",
+  "provenance": {
+    "git_head": "c269350822a9ec9bedc52c5863b5ecea81eafa5e",
+    "git_tree_sha": "01774d296aa7a246e725f961ae24663935022ed5",
+    "git_dirty": true,
+    "frozen_code_baseline": "29dfe2d3e11fc74d1458724cc93e63937b90e5ec",
+    "release_baseline": "63d723664c4a32f5f8cb33bbe24c701116adf796",
+    "mbcrypto_c_sha256": "91650ed22bf09edce85eb289f46bc3816aa41358728435db9ac7660de71cb0e9",
+    "compiler": "clang version 23.1.3",
+    "clock": "CLOCK_MONOTONIC_RAW",
+    "clock_calibration_ns": 22.2803,
+    "pthread_sigmask_linked_in_prod": false
+  },
+  "host": {
+    "hostname": "muninn",
+    "arch": "arm64",
+    "uname_m": "aarch64",
+    "kernel": "Linux 7.3.0-3.1-omarchy",
+    "pinned_cpu": 5,
+    "pinned_core_model": "Cortex-X925",
+    "pinned_core_max_mhz": 4004,
+    "taskset_available": true
+  },
+  "production_artifact": {
+    "elf_sha256": "a261694018ac6a889870a9b1878c9962a4d66ff962cd27edb8157caef733abec",
+    "gnu_build_id": "9da5e7fc43f7fccbbe113ee7c899fbc2c1237fcb",
+    "ablation_marker_guard_release_passed": true,
+    "k1_sig_r": "432310e32cb80eb6503a26ce83cc165c783b870845fb8aad6d970889fcd7a6c8",
+    "k1_sig_s": "530128b6b81c548874a6305d93ed071ca6e05074d85863d4056ce89b02bfab69",
+    "p256_sig_r": "f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d38367",
+    "p256_sig_s": "019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083"
+  },
+  "ablation_artifact": {
+    "elf_sha256": "1c69ead44f0e70502fe0931f6ddee4603019c2a7a900f0a39da7d5de1efb4bb5",
+    "gnu_build_id": "82c968f76121ed07ed8ffa362d6db05cdc850a82",
+    "cfp020_marker": "SELUNE_NONPROD_ABLATION_ARTIFACT",
+    "cfp020_section": ".selune_nonprod_ablation",
+    "synthetic_inputs_only": true,
+    "distinct_from_production_sha256": true,
+    "distinct_from_production_build_id": true,
+    "ablation_mode_guard_passed": true,
+    "loader_release_rejection_verified": true,
+    "loader_release_rejection_exit_code": 1,
+    "synthetic_env_refusal_verified": true
+  },
+  "production_invariants": {
+    "measured_elf_sha256": "a261694018ac6a889870a9b1878c9962a4d66ff962cd27edb8157caef733abec",
+    "measured_gnu_build_id": "9da5e7fc43f7fccbbe113ee7c899fbc2c1237fcb",
+    "vault": {
+      "pass": true,
+      "ws_pool_mlocked": true,
+      "cross_curve_rejected": true
+    },
+    "sf02": {
+      "pass": true,
+      "positive_split_match": true,
+      "tampered_r_rejected": true,
+      "replay_k_rejected": true
+    },
+    "dit": {
+      "pass": true,
+      "arm_dit_cap": 1,
+      "vault_ct_available": 1,
+      "posture_k1": 2,
+      "posture_p256": 2,
+      "caller_dit0_preserved": true,
+      "caller_dit1_preserved": true
+    },
+    "wipe_readback": {
+      "pass": true,
+      "wipes_before": 0,
+      "wipes_after": 5,
+      "slots_verified_wiped": true
+    },
+    "stored_key_verify": {
+      "pass": true,
+      "pubkeys_match": true,
+      "k1_kat_match": true,
+      "p256_kat_match": true
+    },
+    "cfp003_withhold": {
+      "pass": true,
+      "blinding_posture": "unblinded_mlocked_comb_v032",
+      "blinded_profile_active": false,
+      "cfp003_blinded_applicable": false,
+      "error_withhold_verified": true
+    }
+  },
+  "cold_mlock_vault_admission": {
+    "fresh_process_runs": 15,
+    "separated_from_hot_stages": true,
+    "vault_admission_mlock_us": {
+      "samples": 15,
+      "median": 114.128,
+      "p95": 122.8864,
+      "min": 93.6,
+      "max": 123.648,
+      "mean": 113.83146666666667,
+      "stddev": 6.971390001454585
+    },
+    "first_sign_cold_us": {
+      "samples": 15,
+      "median": 151.408,
+      "p95": 163.4352,
+      "min": 72.416,
+      "max": 163.872,
+      "mean": 148.23146666666662,
+      "stddev": 21.631758127698223
+    },
+    "cold_total_lifecycle_us": {
+      "samples": 15,
+      "median": 276.688,
+      "p95": 286.0576,
+      "min": 175.328,
+      "max": 286.192,
+      "mean": 270.4266666666666,
+      "stddev": 27.029948202124313
+    }
+  },
+  "cells": {
+    "arm64/secp256k1": {
+      "cell_id": "arm64/secp256k1",
+      "arch": "arm64",
+      "curve": "secp256k1",
+      "pairs": 100,
+      "production_e2e_us": {
+        "samples": 100,
+        "median_us": 39.501467,
+        "p95_us": 39.757186,
+        "mean_us": 39.53148,
+        "stddev_us": 0.088554,
+        "min_us": 39.446267,
+        "max_us": 39.8912,
+        "median_ci95_us": [
+          39.491,
+          39.513467
+        ]
+      },
+      "ablation_e2e_sanity_us": {
+        "samples": 100,
+        "median_us": 39.535466,
+        "p95_us": 39.590194,
+        "mean_us": 39.549239,
+        "stddev_us": 0.131965,
+        "min_us": 39.464,
+        "max_us": 40.798933,
+        "median_ci95_us": [
+          39.521467,
+          39.5444
+        ]
+      },
+      "exclusive_stages": {
+        "vault_hot_lease_and_release": {
+          "samples": 100,
+          "median_us": 0.370516,
+          "p95_us": 0.37146,
+          "mean_us": 0.370608,
+          "stddev_us": 0.000551,
+          "min_us": 0.369532,
+          "max_us": 0.372132,
+          "median_ci95_us": [
+            0.3704,
+            0.370712
+          ],
+          "category": "guard_overhead",
+          "included_in_prod_e2e": true,
+          "description": "Hot typed vault handle/generation resolution, mutex lock/unlock, scratch lease, cancel-state guard, and sfj workspace acquire/release (excludes cold mmap/mlock and wipe)."
+        },
+        "rfc6979_fixed_window_drbg": {
+          "samples": 100,
+          "median_us": 9.2688,
+          "p95_us": 9.300087,
+          "mean_us": 9.270263,
+          "stddev_us": 0.015746,
+          "min_us": 9.240667,
+          "max_us": 9.31,
+          "median_ci95_us": [
+            9.2658,
+            9.272
+          ],
+          "category": "crypto_core",
+          "included_in_prod_e2e": true,
+          "description": "SF-01 fixed-window RFC 6979 HMAC-SHA-256 DRBG inside mlocked workspace (4 init HMACs + 5 fixed rounds x 3 HMACs = 19 HMAC-SHA-256 calls + CT selection + Phase-1 DRBG scrub)."
+        },
+        "dit_enter_readback_restore": {
+          "samples": 100,
+          "median_us": 0.035732,
+          "p95_us": 0.036934,
+          "mean_us": 0.035987,
+          "stddev_us": 0.000441,
+          "min_us": 0.035716,
+          "max_us": 0.03752,
+          "median_ci95_us": [
+            0.035728,
+            0.035736
+          ],
+          "category": "guard_overhead",
+          "included_in_prod_e2e": true,
+          "description": "ARMv8.4 single-outer PSTATE.DIT enter (MSR+ISB), pre/post live bit-24 readbacks (MRS), and saved-token restore (MSR+ISB)."
+        },
+        "point_mul_base_ct": {
+          "samples": 100,
+          "median_us": 25.149667,
+          "p95_us": 25.20472,
+          "mean_us": 25.151973,
+          "stddev_us": 0.030602,
+          "min_us": 25.0992,
+          "max_us": 25.3348,
+          "median_ci95_us": [
+            25.1436,
+            25.1544
+          ],
+          "category": "crypto_core",
+          "included_in_prod_e2e": true,
+          "description": "Exclusive constant-time fixed-base scalar multiplication [k]G and affine conversion inside active DIT frame."
+        },
+        "scalar_arith_and_norm": {
+          "samples": 100,
+          "median_us": 1.8598,
+          "p95_us": 1.90508,
+          "mean_us": 1.857171,
+          "stddev_us": 0.032444,
+          "min_us": 1.674667,
+          "max_us": 1.9264,
+          "median_ci95_us": [
+            1.851,
+            1.866067
+          ],
+          "category": "crypto_core",
+          "included_in_prod_e2e": true,
+          "description": "Exclusive scalar inversion k^-1 mod n, r*d + z mod n, s = k^-1(z + r*d) mod n, and CT low-S normalization (sign_core_in_dit minus point_mul_base_ct; zero double counting)."
+        },
+        "wipe_volatile_readback": {
+          "samples": 100,
+          "median_us": 0.574924,
+          "p95_us": 0.576152,
+          "mean_us": 0.575112,
+          "stddev_us": 0.001222,
+          "min_us": 0.573216,
+          "max_us": 0.58256,
+          "median_ci95_us": [
+            0.574772,
+            0.575092
+          ],
+          "category": "guard_overhead",
+          "included_in_prod_e2e": true,
+          "description": "Explicit volatile zeroization + readback verification of locked sfj_arm64_sign_ws_t (1408 B) and sf_sign_workspace_t (768 B)."
+        },
+        "sf02_r_from_k_check": {
+          "samples": 100,
+          "median_us": 0,
+          "p95_us": 0,
+          "mean_us": 0,
+          "stddev_us": 0,
+          "min_us": 0,
+          "max_us": 0,
+          "median_ci95_us": [
+            0,
+            0
+          ],
+          "category": "guard_overhead",
+          "included_in_prod_e2e": true,
+          "description": "Single-call sign_attempt_rfc6979_ct derives r directly from k inside the vault (structural SF-02 binding = 0.0 us extra recompute; split-API SF-02 recompute cost reported separately under supplementary_stages.sf02_split_recompute_check)."
+        },
+        "pthread_sigmask_guard": {
+          "samples": 100,
+          "median_us": 0.187312,
+          "p95_us": 0.187836,
+          "mean_us": 0.187241,
+          "stddev_us": 0.000468,
+          "min_us": 0.18614,
+          "max_us": 0.189008,
+          "median_ci95_us": [
+            0.18723,
+            0.187376
+          ],
+          "category": "guard_overhead",
+          "included_in_prod_e2e": false,
+          "description": "Standalone measured pthread_sigmask(SIG_BLOCK / SIG_SETMASK) cost; NOT yet linked in frozen baseline production ELF (excluded from baseline sum_exclusive_stages_us, included in projected_v040_guard_overhead_us)."
+        }
+      },
+      "supplementary_stages": {
+        "sf02_split_recompute_check": {
+          "samples": 100,
+          "median_us": 26.336267,
+          "p95_us": 26.392573,
+          "mean_us": 26.353716,
+          "stddev_us": 0.150887,
+          "min_us": 26.2936,
+          "max_us": 27.8192,
+          "median_ci95_us": [
+            26.3312,
+            26.3412
+          ],
+          "included_in_prod_e2e": false,
+          "description": "Explicit SF-02 r-from-k recomputation + CT compare cost on the split sign_scalar_ct API (not executed a second time inside single-call sign_attempt_rfc6979_ct)."
+        },
+        "sign_core_in_dit_combined": {
+          "samples": 100,
+          "median_us": 27.005133,
+          "p95_us": 27.058393,
+          "mean_us": 27.009144,
+          "stddev_us": 0.02631,
+          "min_us": 26.9624,
+          "max_us": 27.072667,
+          "median_ci95_us": [
+            26.999533,
+            27.0122
+          ],
+          "included_in_prod_e2e": false,
+          "description": "Combined [k]G + scalar inversion + low-S normalization inside active DIT; decomposed into exclusive point_mul_base_ct + scalar_arith_and_norm above."
+        }
+      },
+      "sum_exclusive_stages_us": 37.259439,
+      "sum_exclusive_stages_p95_us": 37.394433,
+      "sum_exclusive_per_batch_summary_us": {
+        "samples": 100,
+        "median_us": 37.259814,
+        "p95_us": 37.311717,
+        "mean_us": 37.261114,
+        "stddev_us": 0.029212,
+        "min_us": 37.206943,
+        "max_us": 37.333868,
+        "median_ci95_us": [
+          37.254332,
+          37.264388
+        ]
+      },
+      "guard_overhead_active_us": {
+        "samples": 100,
+        "median_us": 0.981584,
+        "p95_us": 0.983275,
+        "mean_us": 0.981708,
+        "stddev_us": 0.00147,
+        "min_us": 0.97922,
+        "max_us": 0.990492,
+        "median_ci95_us": [
+          0.981332,
+          0.981868
+        ]
+      },
+      "projected_v040_guard_overhead_us": {
+        "samples": 100,
+        "median_us": 1.168924,
+        "p95_us": 1.170487,
+        "mean_us": 1.168949,
+        "stddev_us": 0.00143,
+        "min_us": 1.166668,
+        "max_us": 1.176988,
+        "median_ci95_us": [
+          1.168564,
+          1.169196
+        ]
+      },
+      "unexplained_residual_us": {
+        "median_us": 2.242028,
+        "p95_us": 2.362753,
+        "mean_us": 2.270366,
+        "stddev_us": 0.086183,
+        "per_batch_median_us": 2.250225,
+        "per_batch_p95_us": 2.488078,
+        "residual_pct_of_prod_median": 5.676,
+        "within_ablation_residual_median_us": 2.272657,
+        "within_ablation_residual_pct": 5.748
+      },
+      "cross_elf_prod_vs_ablation_bca_median": {
+        "point_estimate_ratio": 0.99914,
+        "ucb_one_sided": 0.999475,
+        "degenerate": false
+      },
+      "c_reference_budget_preview": {
+        "reference_engine": "libsecp256k1",
+        "reference_source_receipt": "receipts/v032-rc-bench-muninn.json",
+        "c_reference_median_us": 14.1834,
+        "c_reference_p95_us": 14.1939,
+        "measured_guard_overhead_active_median_us": 0.981584,
+        "projected_v040_guard_overhead_median_us": 1.168924,
+        "derived_budget_median_us": 15.65937,
+        "derived_budget_p95_us": 15.671675,
+        "derived_margin_ratio_median": 1.104063,
+        "derived_margin_ratio_p95": 1.104113,
+        "baseline_prod_e2e_median_us": 39.501467,
+        "baseline_prod_e2e_p95_us": 39.757186,
+        "baseline_vs_derived_budget_median_ok": false,
+        "baseline_vs_derived_budget_p95_ok": false,
+        "status": "owed",
+        "note": "Preview derived from baseline attribution against pinned v0.3.2 C-reference. Final SFC-007 closure requires Wave 2 paired interleaved candidate/reference runs on both muninn (arm64) and huginn (x86_64)."
+      },
+      "raw_production_e2e_us": [
+        39.788133,
+        39.8912,
+        39.770133,
+        39.756933,
+        39.803067,
+        39.7124,
+        39.762,
+        39.705067,
+        39.702667,
+        39.734133,
+        39.510933,
+        39.564533,
+        39.525333,
+        39.453867,
+        39.547067,
+        39.498,
+        39.529467,
+        39.569867,
+        39.5692,
+        39.503333,
+        39.532,
+        39.533867,
+        39.499867,
+        39.562133,
+        39.5304,
+        39.533733,
+        39.532,
+        39.461467,
+        39.4688,
+        39.5092,
+        39.534267,
+        39.5172,
+        39.5328,
+        39.4884,
+        39.510133,
+        39.483467,
+        39.466533,
+        39.579733,
+        39.529067,
+        39.449867,
+        39.446267,
+        39.464533,
+        39.477867,
+        39.519333,
+        39.482,
+        39.4788,
+        39.474133,
+        39.4792,
+        39.487867,
+        39.518933,
+        39.460667,
+        39.7052,
+        39.497067,
+        39.468533,
+        39.539733,
+        39.612267,
+        39.496133,
+        39.540267,
+        39.49,
+        39.5928,
+        39.483867,
+        39.4924,
+        39.513467,
+        39.501067,
+        39.478133,
+        39.469733,
+        39.480133,
+        39.518667,
+        39.544267,
+        39.4928,
+        39.501867,
+        39.483733,
+        39.511067,
+        39.495867,
+        39.510533,
+        39.4896,
+        39.474267,
+        39.4716,
+        39.539867,
+        39.487867,
+        39.472533,
+        39.4724,
+        39.4972,
+        39.464933,
+        39.454,
+        39.4852,
+        39.482933,
+        39.4688,
+        39.4896,
+        39.479333,
+        39.492,
+        39.452267,
+        39.5036,
+        39.455333,
+        39.5116,
+        39.486533,
+        39.529467,
+        39.615733,
+        39.488533,
+        39.521333
+      ]
+    },
+    "arm64/p256": {
+      "cell_id": "arm64/p256",
+      "arch": "arm64",
+      "curve": "p256",
+      "pairs": 100,
+      "production_e2e_us": {
+        "samples": 100,
+        "median_us": 40.886867,
+        "p95_us": 41.183033,
+        "mean_us": 40.934124,
+        "stddev_us": 0.174861,
+        "min_us": 40.806667,
+        "max_us": 42.3396,
+        "median_ci95_us": [
+          40.8806,
+          40.8924
+        ]
+      },
+      "ablation_e2e_sanity_us": {
+        "samples": 100,
+        "median_us": 40.891334,
+        "p95_us": 40.963113,
+        "mean_us": 40.897496,
+        "stddev_us": 0.038372,
+        "min_us": 40.8216,
+        "max_us": 41.0788,
+        "median_ci95_us": [
+          40.884934,
+          40.8984
+        ]
+      },
+      "exclusive_stages": {
+        "vault_hot_lease_and_release": {
+          "samples": 100,
+          "median_us": 0.37035,
+          "p95_us": 0.371484,
+          "mean_us": 0.370487,
+          "stddev_us": 0.000557,
+          "min_us": 0.369336,
+          "max_us": 0.372712,
+          "median_ci95_us": [
+            0.370268,
+            0.370512
+          ],
+          "category": "guard_overhead",
+          "included_in_prod_e2e": true,
+          "description": "Hot typed vault handle/generation resolution, mutex lock/unlock, scratch lease, cancel-state guard, and sfj workspace acquire/release (excludes cold mmap/mlock and wipe)."
+        },
+        "rfc6979_fixed_window_drbg": {
+          "samples": 100,
+          "median_us": 9.269934,
+          "p95_us": 9.292193,
+          "mean_us": 9.271439,
+          "stddev_us": 0.01645,
+          "min_us": 9.248533,
+          "max_us": 9.375867,
+          "median_ci95_us": [
+            9.266534,
+            9.272067
+          ],
+          "category": "crypto_core",
+          "included_in_prod_e2e": true,
+          "description": "SF-01 fixed-window RFC 6979 HMAC-SHA-256 DRBG inside mlocked workspace (4 init HMACs + 5 fixed rounds x 3 HMACs = 19 HMAC-SHA-256 calls + CT selection + Phase-1 DRBG scrub)."
+        },
+        "dit_enter_readback_restore": {
+          "samples": 100,
+          "median_us": 0.035728,
+          "p95_us": 0.036617,
+          "mean_us": 0.035915,
+          "stddev_us": 0.000338,
+          "min_us": 0.035716,
+          "max_us": 0.037128,
+          "median_ci95_us": [
+            0.035728,
+            0.035732
+          ],
+          "category": "guard_overhead",
+          "included_in_prod_e2e": true,
+          "description": "ARMv8.4 single-outer PSTATE.DIT enter (MSR+ISB), pre/post live bit-24 readbacks (MRS), and saved-token restore (MSR+ISB)."
+        },
+        "point_mul_base_ct": {
+          "samples": 100,
+          "median_us": 25.868533,
+          "p95_us": 25.931,
+          "mean_us": 25.8741,
+          "stddev_us": 0.030036,
+          "min_us": 25.8248,
+          "max_us": 26.018933,
+          "median_ci95_us": [
+            25.862666,
+            25.8734
+          ],
+          "category": "crypto_core",
+          "included_in_prod_e2e": true,
+          "description": "Exclusive constant-time fixed-base scalar multiplication [k]G and affine conversion inside active DIT frame."
+        },
+        "scalar_arith_and_norm": {
+          "samples": 100,
+          "median_us": 2.439067,
+          "p95_us": 2.492633,
+          "mean_us": 2.452621,
+          "stddev_us": 0.148543,
+          "min_us": 2.360667,
+          "max_us": 3.889467,
+          "median_ci95_us": [
+            2.433067,
+            2.443733
+          ],
+          "category": "crypto_core",
+          "included_in_prod_e2e": true,
+          "description": "Exclusive scalar inversion k^-1 mod n, r*d + z mod n, s = k^-1(z + r*d) mod n, and CT low-S normalization (sign_core_in_dit minus point_mul_base_ct; zero double counting)."
+        },
+        "wipe_volatile_readback": {
+          "samples": 100,
+          "median_us": 0.574764,
+          "p95_us": 0.576129,
+          "mean_us": 0.57484,
+          "stddev_us": 0.000651,
+          "min_us": 0.573552,
+          "max_us": 0.576832,
+          "median_ci95_us": [
+            0.574576,
+            0.574888
+          ],
+          "category": "guard_overhead",
+          "included_in_prod_e2e": true,
+          "description": "Explicit volatile zeroization + readback verification of locked sfj_arm64_sign_ws_t (1408 B) and sf_sign_workspace_t (768 B)."
+        },
+        "sf02_r_from_k_check": {
+          "samples": 100,
+          "median_us": 0,
+          "p95_us": 0,
+          "mean_us": 0,
+          "stddev_us": 0,
+          "min_us": 0,
+          "max_us": 0,
+          "median_ci95_us": [
+            0,
+            0
+          ],
+          "category": "guard_overhead",
+          "included_in_prod_e2e": true,
+          "description": "Single-call sign_attempt_rfc6979_ct derives r directly from k inside the vault (structural SF-02 binding = 0.0 us extra recompute; split-API SF-02 recompute cost reported separately under supplementary_stages.sf02_split_recompute_check)."
+        },
+        "pthread_sigmask_guard": {
+          "samples": 100,
+          "median_us": 0.187184,
+          "p95_us": 0.187697,
+          "mean_us": 0.187163,
+          "stddev_us": 0.000376,
+          "min_us": 0.186376,
+          "max_us": 0.188368,
+          "median_ci95_us": [
+            0.187086,
+            0.187284
+          ],
+          "category": "guard_overhead",
+          "included_in_prod_e2e": false,
+          "description": "Standalone measured pthread_sigmask(SIG_BLOCK / SIG_SETMASK) cost; NOT yet linked in frozen baseline production ELF (excluded from baseline sum_exclusive_stages_us, included in projected_v040_guard_overhead_us)."
+        }
+      },
+      "supplementary_stages": {
+        "sf02_split_recompute_check": {
+          "samples": 100,
+          "median_us": 27.0982,
+          "p95_us": 27.174027,
+          "mean_us": 27.104651,
+          "stddev_us": 0.03553,
+          "min_us": 27.0532,
+          "max_us": 27.208,
+          "median_ci95_us": [
+            27.0884,
+            27.105467
+          ],
+          "included_in_prod_e2e": false,
+          "description": "Explicit SF-02 r-from-k recomputation + CT compare cost on the split sign_scalar_ct API (not executed a second time inside single-call sign_attempt_rfc6979_ct)."
+        },
+        "sign_core_in_dit_combined": {
+          "samples": 100,
+          "median_us": 28.307533,
+          "p95_us": 28.363853,
+          "mean_us": 28.326721,
+          "stddev_us": 0.145922,
+          "min_us": 28.268133,
+          "max_us": 29.7436,
+          "median_ci95_us": [
+            28.3022,
+            28.316
+          ],
+          "included_in_prod_e2e": false,
+          "description": "Combined [k]G + scalar inversion + low-S normalization inside active DIT; decomposed into exclusive point_mul_base_ct + scalar_arith_and_norm above."
+        }
+      },
+      "sum_exclusive_stages_us": 38.558376,
+      "sum_exclusive_stages_p95_us": 38.700056,
+      "sum_exclusive_per_batch_summary_us": {
+        "samples": 100,
+        "median_us": 38.565032,
+        "p95_us": 38.614038,
+        "mean_us": 38.579402,
+        "stddev_us": 0.146444,
+        "min_us": 38.50191,
+        "max_us": 40.001435,
+        "median_ci95_us": [
+          38.557776,
+          38.568351
+        ]
+      },
+      "guard_overhead_active_us": {
+        "samples": 100,
+        "median_us": 0.981208,
+        "p95_us": 0.982553,
+        "mean_us": 0.981242,
+        "stddev_us": 0.000897,
+        "min_us": 0.979036,
+        "max_us": 0.9833,
+        "median_ci95_us": [
+          0.980968,
+          0.981416
+        ]
+      },
+      "projected_v040_guard_overhead_us": {
+        "samples": 100,
+        "median_us": 1.168348,
+        "p95_us": 1.169687,
+        "mean_us": 1.168405,
+        "stddev_us": 0.000857,
+        "min_us": 1.166152,
+        "max_us": 1.1704,
+        "median_ci95_us": [
+          1.168124,
+          1.1687
+        ]
+      },
+      "unexplained_residual_us": {
+        "median_us": 2.328491,
+        "p95_us": 2.482977,
+        "mean_us": 2.354722,
+        "stddev_us": 0.233291,
+        "per_batch_median_us": 2.320313,
+        "per_batch_p95_us": 2.619811,
+        "residual_pct_of_prod_median": 5.695,
+        "within_ablation_residual_median_us": 2.328146,
+        "within_ablation_residual_pct": 5.693
+      },
+      "cross_elf_prod_vs_ablation_bca_median": {
+        "point_estimate_ratio": 0.999891,
+        "ucb_one_sided": 1.000104,
+        "degenerate": false
+      },
+      "c_reference_budget_preview": {
+        "reference_engine": "openssl",
+        "reference_source_receipt": "receipts/v032-rc-bench-muninn.json",
+        "c_reference_median_us": 14.722,
+        "c_reference_p95_us": 14.7423,
+        "measured_guard_overhead_active_median_us": 0.981208,
+        "projected_v040_guard_overhead_median_us": 1.168348,
+        "derived_budget_median_us": 16.208155,
+        "derived_budget_p95_us": 16.230227,
+        "derived_margin_ratio_median": 1.100948,
+        "derived_margin_ratio_p95": 1.100929,
+        "baseline_prod_e2e_median_us": 40.886867,
+        "baseline_prod_e2e_p95_us": 41.183033,
+        "baseline_vs_derived_budget_median_ok": false,
+        "baseline_vs_derived_budget_p95_ok": false,
+        "status": "owed",
+        "note": "Preview derived from baseline attribution against pinned v0.3.2 C-reference. Final SFC-007 closure requires Wave 2 paired interleaved candidate/reference runs on both muninn (arm64) and huginn (x86_64)."
+      },
+      "raw_production_e2e_us": [
+        41.333067,
+        41.156533,
+        41.317333,
+        41.2156,
+        41.182933,
+        41.152533,
+        41.106133,
+        41.092667,
+        41.106667,
+        41.184933,
+        41.012133,
+        40.9016,
+        40.947867,
+        40.882933,
+        40.892533,
+        40.916,
+        40.951333,
+        40.9248,
+        40.9008,
+        40.874933,
+        40.882,
+        40.8964,
+        40.912,
+        40.931333,
+        41.114267,
+        40.8524,
+        40.939867,
+        40.927333,
+        40.912933,
+        40.889867,
+        40.922267,
+        40.880267,
+        40.883067,
+        40.878,
+        40.8324,
+        40.85,
+        40.8856,
+        40.855867,
+        40.874267,
+        40.897467,
+        40.862667,
+        40.876267,
+        40.864533,
+        40.868533,
+        41.003867,
+        40.839333,
+        40.865733,
+        40.8596,
+        40.8924,
+        40.8956,
+        41.054133,
+        40.849067,
+        40.847067,
+        40.848,
+        40.852,
+        40.8832,
+        40.918,
+        40.908933,
+        40.954667,
+        40.936267,
+        40.9448,
+        40.887867,
+        40.875467,
+        40.8852,
+        42.3396,
+        40.8692,
+        40.872533,
+        40.9308,
+        40.853733,
+        40.8672,
+        40.9208,
+        40.855733,
+        40.8908,
+        40.860133,
+        40.886667,
+        40.8716,
+        40.8852,
+        40.8588,
+        40.862933,
+        40.903467,
+        40.837867,
+        40.8524,
+        40.862133,
+        40.887067,
+        40.889467,
+        40.852667,
+        40.878267,
+        40.806667,
+        40.890933,
+        40.924,
+        40.886,
+        40.890933,
+        40.847333,
+        40.855333,
+        40.863733,
+        40.888133,
+        40.855733,
+        40.8888,
+        40.836667,
+        40.844933
+      ]
+    },
+    "x86_64/secp256k1": {
+      "cell_id": "x86_64/secp256k1",
+      "arch": "x86_64",
+      "curve": "secp256k1",
+      "status": "owed",
+      "reason": "pending_wave2_frozen_elf_run_on_x86_64"
+    },
+    "x86_64/p256": {
+      "cell_id": "x86_64/p256",
+      "arch": "x86_64",
+      "curve": "p256",
+      "status": "owed",
+      "reason": "pending_wave2_frozen_elf_run_on_x86_64"
+    }
+  },
+  "sfc007_closure_status": "owed",
+  "owed_cells": [
+    "x86_64/secp256k1",
+    "x86_64/p256"
+  ],
+  "honest_notes": [
+    "Wave 1 baseline attribution measured live on muninn (arm64, pinned CPU 5).",
+    "Host x86_64 cells remain honestly OWED until Wave 2 frozen-ELF qualification runs.",
+    "All latency and timing evidence remains strictly L0 (promotes_to_ct=false) and never targets permanent NonUpgradableEvidence rows."
+  ],
+  "attribution_receipt_sha256": "c126ba7fb6a5aa80b5988e70408a04ae07836907470992ad0b0e587a3a25e35a"
+}

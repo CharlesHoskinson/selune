@@ -13,10 +13,10 @@
   "closes": [],
   "upgrades": [],
   "all_passed": true,
-  "measured_at_utc": "2026-12-03T07:58:11Z",
+  "measured_at_utc": "2026-12-03T10:37:22Z",
   "git": {
-    "head_sha": "4b62e1207bf298d65a5966294db8f7ed1277ef4a",
-    "tree_sha": "e4443402c51ba06cb95859cf8e2329739087f656"
+    "head_sha": "c269350822a9ec9bedc52c5863b5ecea81eafa5e",
+    "tree_sha": "01774d296aa7a246e725f961ae24663935022ed5"
   },
   "host": {
     "fleet_name": "huginn",
@@ -30,9 +30,9 @@
     "clone_autoreap_supported": true
   },
   "bound_sources": {
-    "libs/silverfire_mt/csrc/sfmt_pool.c": "ce9d98635f785440b2d635c2ed2130020e06c30e56442fd528218c896d86d9da",
-    "libs/silverfire_mt/csrc/sfmt_pool.h": "21b59d7a94324c2e2dd21de2c48f4b790fe3217ee5feadbe3f3cb15defd677bd",
-    "libs/silverfire_mt/test/test_sfmt_clone3_isolation.c": "92c839bc52d11b75433dd056070d7d1caef4d67996347260b2de6dae70ed6b63",
+    "libs/silverfire_mt/csrc/sfmt_pool.c": "d7d467132f40e0dfb7f5757fa43f66060f6ac52736f6df997cbb1762c53bb251",
+    "libs/silverfire_mt/csrc/sfmt_pool.h": "846e90e99a4139055218c3f7479cf4e753d49e5a4a1483c4131a3cacd5f3318f",
+    "libs/silverfire_mt/test/test_sfmt_clone3_isolation.c": "2d5b0a10527b734f28658ea7d043e978da20da5da394a229c51c6ffa74532c65",
     "libs/silverfire_mt/test/check_sfmt_symbols.sh": "2c55a1f26202a2d521be2757a147305c684cb700ea9047e1d1241662833a7ceb"
   },
   "symbol_scan_sfc031": {
@@ -40,7 +40,7 @@
     "gcc": {
       "compiler": "gcc (GCC) 16.2.1 20260810",
       "passed": true,
-      "undef_syms": 39,
+      "undef_syms": 38,
       "forbidden_syms": 0,
       "required_syms_present": [
         "syscall",
@@ -48,7 +48,7 @@
         "ioctl"
       ],
       "negative_control_rejected": true,
-      "summary": "[sfmt-sym-scan] PASS sfmt_pool.o (gcc, undef_syms=39, forbidden=0, required={syscall,waitid,ioctl} present); NEGATIVE_CONTROL_PASS (seeded kill()+waitpid() object reliably rejected)"
+      "summary": "[sfmt-sym-scan] PASS sfmt_pool.o (gcc, undef_syms=38, forbidden=0, required={syscall,waitid,ioctl} present); NEGATIVE_CONTROL_PASS (seeded kill()+waitpid() object reliably rejected)"
     },
     "clang": {
       "compiler": "clang version 23.1.3",
@@ -65,13 +65,13 @@
     }
   },
   "clone3_isolation_fixtures": {
-    "subfixtures_expected": 7,
+    "subfixtures_expected": 11,
     "runs": [
       {
         "toolchain": "gcc",
         "flags": "-std=c11 -O2 -Wall -Wextra -Werror -pthread",
         "exit_code": 0,
-        "passed": 7,
+        "passed": 11,
         "failed": 0,
         "fd_count_parity": 3,
         "fixtures": [
@@ -81,7 +81,11 @@
           "FIXTURE_D_PIDFD_SIGNAL_AND_CHURN_PASS (SIGTERM->RETRYABLE->SIGKILL->EXITED, self_pidfd safe, 32-worker churn clean)",
           "FIXTURE_E_SECCOMP_ENOSYS_PASS (rc=-38, class=1, zero_fallback, zero_fd_leak)",
           "FIXTURE_E_SECCOMP_EPERM_PASS (rc=-1, class=2, zero_fallback, zero_fd_leak)",
-          "FIXTURE_E_SECCOMP_EINVAL_PASS (rc=-22, class=3, zero_fallback, zero_fd_leak)"
+          "FIXTURE_E_SECCOMP_EINVAL_PASS (rc=-22, class=3, zero_fallback, zero_fd_leak)",
+          "FIXTURE_F1_ALL_CATCHABLE_SIGNALS_RESET_PASS (SIGHUP/SIGPIPE/SIGALRM/SIGUSR1/SIGUSR2/SIGRTMIN->SIG_DFL)",
+          "FIXTURE_F2_PROCFS_FD_FALLBACK_PASS (close_range=ENOSYS->procfs_cloexec_ok, getdents64=EACCES->fail_closed)",
+          "FIXTURE_F3_FOREIGN_EXITED_PIDFD_INO_PPID_REJECT_PASS (direct + FD-reuse st_ino mismatch -> OWNERSHIP_LOST)",
+          "FIXTURE_F4_LAUNCH_DEADLINE_AND_WORKER_LOST_PASS (monotonic poll + WorkerLost quarantine verified)"
         ],
         "final_marker": "ALL_CLONE3_ISOLATION_FIXTURES_PASS (fd_count=3)"
       },
@@ -89,7 +93,7 @@
         "toolchain": "clang",
         "flags": "-std=c11 -O2 -Wall -Wextra -Werror -pthread",
         "exit_code": 0,
-        "passed": 7,
+        "passed": 11,
         "failed": 0,
         "fd_count_parity": 3,
         "fixtures": [
@@ -99,7 +103,11 @@
           "FIXTURE_D_PIDFD_SIGNAL_AND_CHURN_PASS (SIGTERM->RETRYABLE->SIGKILL->EXITED, self_pidfd safe, 32-worker churn clean)",
           "FIXTURE_E_SECCOMP_ENOSYS_PASS (rc=-38, class=1, zero_fallback, zero_fd_leak)",
           "FIXTURE_E_SECCOMP_EPERM_PASS (rc=-1, class=2, zero_fallback, zero_fd_leak)",
-          "FIXTURE_E_SECCOMP_EINVAL_PASS (rc=-22, class=3, zero_fallback, zero_fd_leak)"
+          "FIXTURE_E_SECCOMP_EINVAL_PASS (rc=-22, class=3, zero_fallback, zero_fd_leak)",
+          "FIXTURE_F1_ALL_CATCHABLE_SIGNALS_RESET_PASS (SIGHUP/SIGPIPE/SIGALRM/SIGUSR1/SIGUSR2/SIGRTMIN->SIG_DFL)",
+          "FIXTURE_F2_PROCFS_FD_FALLBACK_PASS (close_range=ENOSYS->procfs_cloexec_ok, getdents64=EACCES->fail_closed)",
+          "FIXTURE_F3_FOREIGN_EXITED_PIDFD_INO_PPID_REJECT_PASS (direct + FD-reuse st_ino mismatch -> OWNERSHIP_LOST)",
+          "FIXTURE_F4_LAUNCH_DEADLINE_AND_WORKER_LOST_PASS (monotonic poll + WorkerLost quarantine verified)"
         ],
         "final_marker": "ALL_CLONE3_ISOLATION_FIXTURES_PASS (fd_count=3)"
       },
@@ -107,7 +115,7 @@
         "toolchain": "clang_asan_ubsan",
         "flags": "-std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -pthread",
         "exit_code": 0,
-        "passed": 7,
+        "passed": 11,
         "failed": 0,
         "fd_count_parity": 3,
         "sanitizer_errors": 0,
@@ -118,7 +126,11 @@
           "FIXTURE_D_PIDFD_SIGNAL_AND_CHURN_PASS (SIGTERM->RETRYABLE->SIGKILL->EXITED, self_pidfd safe, 32-worker churn clean)",
           "FIXTURE_E_SECCOMP_ENOSYS_PASS (rc=-38, class=1, zero_fallback, zero_fd_leak)",
           "FIXTURE_E_SECCOMP_EPERM_PASS (rc=-1, class=2, zero_fallback, zero_fd_leak)",
-          "FIXTURE_E_SECCOMP_EINVAL_PASS (rc=-22, class=3, zero_fallback, zero_fd_leak)"
+          "FIXTURE_E_SECCOMP_EINVAL_PASS (rc=-22, class=3, zero_fallback, zero_fd_leak)",
+          "FIXTURE_F1_ALL_CATCHABLE_SIGNALS_RESET_PASS (SIGHUP/SIGPIPE/SIGALRM/SIGUSR1/SIGUSR2/SIGRTMIN->SIG_DFL)",
+          "FIXTURE_F2_PROCFS_FD_FALLBACK_PASS (close_range=ENOSYS->procfs_cloexec_ok, getdents64=EACCES->fail_closed)",
+          "FIXTURE_F3_FOREIGN_EXITED_PIDFD_INO_PPID_REJECT_PASS (direct + FD-reuse st_ino mismatch -> OWNERSHIP_LOST)",
+          "FIXTURE_F4_LAUNCH_DEADLINE_AND_WORKER_LOST_PASS (monotonic poll + WorkerLost quarantine verified)"
         ],
         "final_marker": "ALL_CLONE3_ISOLATION_FIXTURES_PASS (fd_count=3)"
       }

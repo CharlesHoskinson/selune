@@ -1,6 +1,6 @@
 {
   "schema": "selune.sfc.rel-audit-wave2a.v1",
-  "phase": "wave2a_frozen_4b62e12_dual_host_rel_audit",
+  "phase": "wave2b_frozen_c269350_post_remediation_dual_host_rel_audit",
   "requirements_covered": [
     "SFC-002",
     "SFC-003",
@@ -22,15 +22,15 @@
   "target_wave2_evidence_ceiling": "L2",
   "promotes_to_ct": false,
   "admitted": false,
-  "status": "owed_pending_bridge_spec_alignment_and_trust_registry",
-  "status_reason": "Frozen 4b62e12 dual-host live BINSEC/Rel 0.11.3 + Bitwuzla 0.11.0 audit verified 8/8 linked Jasmin kernels (4 aarch64 *_in_dit + 4 x86_64 *_x86; >2.52M unrolled instructions total), 4/4 bit-exact ARM64 PSTATE.DIT enter/leave proofs (DIT=0 and DIT=1), ARM64 HWCAP_DIT=0 fail-closed proof, 2/2 ARM64 portable C helpers, 0 ARM64 non-prologue spills (down from 23), 0 ARM64 NZCV carry sysregs (down from 14), 0 variable-latency divs on both hosts, and 6/6 CFP-020 release ablation-marker guard passes. JasminSf018 remains OWED (admitted=false) due to 4 verified fail-closed blockers on the unmodified outer bridge harness: (B1) C02 sigset_t local causes distro Clang -fstack-protector-strong to emit __stack_chk_fail@plt (unresolved_calls=5 on default release ELFs), (B2) unmodified C04 .cfg specs lack replacements for C02 sfj_sigmask_{enter,leave} hitting sigfillset@plt on both hosts, (B3) full outer sfj_vault_sign_core_ct_ws hits Bitwuzla SMT timeout (>45-90s) after traversing 175k-460k straight-line kernel instructions at the nonlinear 256-bit post-kernel exit predicate (whereas compositional kernel + DIT proofs finish in <1.1s), and (B4) production Ed25519 SilverfireReleaseEvidence runner signing keys and external trust registry JSON are not yet provisioned.",
+  "status": "owed_pending_syscall_model_outer_smt_scale_and_trust_registry",
+  "status_reason": "Frozen c269350 post-remediation dual-host live BINSEC/Rel 0.11.3 + Bitwuzla 0.11.0 audit CLOSED Wave 2A blockers B1 (__stack_chk_fail@plt=0) and B2 (sigfillset@plt=0) across BOTH hosts (unresolved_calls_total=0 on both ARM64 and x86-64; GNU_STACK RW_noexec; 0 divs; 0 NZCV sysregs; 4/4 standalone ARM64 leaves guarded; 2 ISBs/sign; locked 2048B workspace jasmin_stack in 3456B sfj_arm64_sign_ws_t). Proved LIVE: 8/8 linked Jasmin kernels (4 ARM64 *_in_dit through sfj_arm64_ws_stack.S in 0.32-0.46s covering 335,377 mem + 21,010 CF checks; 4 x86_64 *_x86 in 0.53-1.07s covering 199,903 mem + 7,558 CF checks), 4/4 dual-host SFC-023 portable helpers (mbcrypto_ct_mont_mul_mod_u256_ws & mbcrypto_sha256_compress_sw_ws on both ARM64 & x86-64), 2/2 ARM64 SFC-025 HWCAP_DIT=0 fail-closed proofs, and CFP-020 release ablation-marker guard PASS. JasminSf018 remains honestly OWED (admitted=false) due to 3 remaining fail-closed blockers: (B2-prime) raw Linux svc #0/syscall SYS_rt_sigprocmask in sfj_sigmask_{enter,leave} is fail-closed uninterpreted by BINSEC/Rel 0.11.3 DBA without an explicit OS-syscall model, (B3) full outer sfj_vault_sign_core_ct_ws nonlinear 256-bit SMT scale vs compositional proofs, and (B4) external production Ed25519 SilverfireReleaseEvidence trust registry not yet provisioned.",
   "closes": [],
   "upgrades": [],
   "permanent_boundaries_manifest_sha256": "c3e2b3c3591809d416d22468ec2efc14b9a83bccd9daa3c64640a0d0981bc9f7",
-  "measured_at_utc": "2026-12-03T08:13:29Z",
+  "measured_at_utc": "2026-12-03T10:37:22Z",
   "git": {
-    "head_sha": "4b62e1207bf298d65a5966294db8f7ed1277ef4a",
-    "tree_sha": "e4443402c51ba06cb95859cf8e2329739087f656",
+    "head_sha": "c269350822a9ec9bedc52c5863b5ecea81eafa5e",
+    "tree_sha": "01774d296aa7a246e725f961ae24663935022ed5",
     "frozen_baseline_sha": "29dfe2d3e11fc74d1458724cc93e63937b90e5ec"
   },
   "analyzer_readiness": {
@@ -58,19 +58,19 @@
     "stage0_checks_passed": "38/38"
   },
   "harness_artifact_sha256": {
-    "tools/binsec/run_linked_rel.sh": "eacad54369ff06fb5ac26d94589af58082ff7c97535e252794ec801ec4ab8012",
-    "tools/binsec/verify_rel_bundle.sh": "daa664554591493dde593607b827268f1090ce6200f576d9d69feb35205957e5",
-    "tools/binsec/test_rel_verifier.sh": "a70ba1f8925f9d6b182b07c82cd032efe0ff3b8f27e9ebbac3acc6a1bf6a0d02",
+    "tools/binsec/run_linked_rel.sh": "7a535aed77f38f6f729dd06fde4c9b4706cdb68c5e2727d4ac15974236c2042f",
+    "tools/binsec/verify_rel_bundle.sh": "52c4dc017001252e84c379fd15627f54cafd77961c93e1863d904c9d6291279c",
+    "tools/binsec/test_rel_verifier.sh": "dba1e0ecb806eb4b5a1c58b28a53efaa696d420212d30056802f1626d48e4a71",
     "tools/bench/ablation_marker_guard.sh": "94cce78ca59f0ee657d1a648906a2bff24051433b61224eb6ffcbe7757b7ceec",
-    "tools/binsec/specs/declassification_register.json": "2303674aeb4a3e5d6d4fca44811a91f40e5868dc675f4ddc5360f7abeb96071b",
-    "tools/binsec/specs/sfc002_trace_equiv_aarch64.cfg": "fc8afdf2a96effeab0aa7760f64f4c52b5ae743728c2f194320dab8bbfb6e110",
+    "tools/binsec/specs/declassification_register.json": "275ae33f6162570b222e77b67915cb68ff16996990a4d66317fb4b15d1aa545d",
+    "tools/binsec/specs/sfc002_trace_equiv_aarch64.cfg": "af22cdd935023e7a2c3308793e5e60ead69d05746cb9c219cd9bfe4179c9ccda",
     "tools/binsec/specs/sfc002_trace_equiv_x86_64.cfg": "ca818760b6e01e93616c2033a0729c625772ed1fd81a604847113cc73443f5d0",
     "tools/binsec/specs/sfc003_stack_erasure_aarch64.cfg": "1b55f740781966ecc258af99d18d2afa2f5b642426d806e8947c4043355a9e0f",
     "tools/binsec/specs/sfc003_stack_erasure_x86_64.cfg": "69529bc8d14f2bcb17acae9169d2b82e5206bfa98b32bcc8ba48ee533bddcadf",
     "tools/binsec/specs/sfc034_register_erasure_aarch64.cfg": "4f74a8b70f07f8bc524a03ec6027a74b891f548396247c09a735c29077980617",
     "tools/binsec/specs/sfc034_register_erasure_x86_64.cfg": "dbf8df108b444a5940e47a36605a58e8bce6c6b6453b2eab89758cc84805a1e6",
-    "tools/binsec/specs/sfc035_workspace_erasure_aarch64.cfg": "25b9f3870948eb1d7aa269f773949dbb5c2e9a5ee489a7c9fd363bd5273dd9fa",
-    "tools/binsec/specs/sfc035_workspace_erasure_x86_64.cfg": "b46792002af6fc6d25a883635829bb5311adb3e7fc3b0f74b1fb559e7166ebc4",
+    "tools/binsec/specs/sfc035_workspace_erasure_aarch64.cfg": "2a9a92d8361d381414d9a3ee4abcca90b66cf6f428c902c517406c6c139b0351",
+    "tools/binsec/specs/sfc035_workspace_erasure_x86_64.cfg": "6787652a689a82ae8eafb7a64c96af66e1a8e5d4e7166f92b7c53f122b76b661",
     "tools/binsec/specs/sfc004_dit_restore_aarch64.cfg": "7300a64db9a080114424a1ac033f1fb74866b74eb0940aacfa0249893c94e6c6",
     "tools/binsec/specs/sfc004_dit_pc_stubs.template.cfg": "94ce230a20f621c1022d3798e008066b07b3d100fa4760f4739911c9e453d39d",
     "tools/binsec/specs/sfc023_portable_helpers_aarch64.cfg": "f6fdd1868a374fb39d728fa68afc12376e1bf00cac938cee4297b54283fb5f17",
@@ -421,7 +421,7 @@
       {
         "symbol": "sfj_k1_scalar_mul_base_ct_x86",
         "status": "proved",
-        "elapsed_s": 0.530,
+        "elapsed_s": 0.53,
         "visited_paths": 1,
         "unrolled_instructions": 143504,
         "static_instructions": 5210,
@@ -552,5 +552,104 @@
       "category": "sfc005_release_trust_registry_not_provisioned",
       "detail": "Production Ed25519 SilverfireReleaseEvidence runner signing keys on muninn and huginn and external release trust registry JSON are not yet provisioned; verify_rel_bundle.sh fails closed as required."
     }
-  ]
+  ],
+  "wave2b_c269350_delta": {
+    "blockers_closed": [
+      "B1_stack_chk_fail_plt_eliminated",
+      "B2_sigfillset_plt_eliminated"
+    ],
+    "remaining_blockers": [
+      "B2_prime_raw_svc0_rt_sigprocmask_dba_unmodeled",
+      "B3_outer_bridge_smt_scale",
+      "B4_external_ed25519_trust_registry"
+    ],
+    "arm64_frozen_elf_sha256": "b48885858bd7a0cc0acbc1a12ca5c801f41ac4f8f3bcd9a5c8366504835f86e0",
+    "arm64_gnu_stack": "RW_noexec",
+    "arm64_unresolved_calls_total": 0,
+    "arm64_stack_chk_fail_plt_calls": 0,
+    "arm64_divs_total": 0,
+    "arm64_workspace_bytes": 3456,
+    "arm64_proved_direct_cells": [
+      "sfc025_hwcap0__k1",
+      "sfc025_hwcap0__p256",
+      "sfc023_helper__mbcrypto_ct_mont_mul_mod_u256_ws",
+      "sfc023_helper__mbcrypto_sha256_compress_sw_ws"
+    ],
+    "arm64_proved_compositional_kernels": [
+      {
+        "symbol": "sfj_k1_scalar_mul_base_ct_arm_in_dit",
+        "status": "secure",
+        "elapsed_s": 0.323,
+        "cf_checks": 4520,
+        "mem_checks": 72272,
+        "div_checks": 0
+      },
+      {
+        "symbol": "sfj_k1_sign_core_ct_arm_in_dit",
+        "status": "secure",
+        "elapsed_s": 0.398,
+        "cf_checks": 5184,
+        "mem_checks": 73816,
+        "div_checks": 0
+      },
+      {
+        "symbol": "sfj_p256_scalar_mul_base_ct_arm_in_dit",
+        "status": "secure",
+        "elapsed_s": 0.394,
+        "cf_checks": 5289,
+        "mem_checks": 93618,
+        "div_checks": 0
+      },
+      {
+        "symbol": "sfj_p256_sign_core_ct_arm_in_dit",
+        "status": "secure",
+        "elapsed_s": 0.455,
+        "cf_checks": 6017,
+        "mem_checks": 95671,
+        "div_checks": 0
+      }
+    ],
+    "x86_64_frozen_elf_sha256": "b18beb71e20ca2f1c1fec9946fb080c7920085a0915fc02bcd3f505fc5c09680",
+    "x86_64_gnu_stack": "RW_noexec",
+    "x86_64_unresolved_calls_total": 0,
+    "x86_64_divs_total": 0,
+    "x86_64_proved_direct_cells": [
+      "sfc023_helper__mbcrypto_ct_mont_mul_mod_u256_ws",
+      "sfc023_helper__mbcrypto_sha256_compress_sw_ws"
+    ],
+    "x86_64_proved_compositional_kernels": [
+      {
+        "symbol": "sfj_k1_scalar_mul_base_ct_x86",
+        "status": "secure",
+        "elapsed_s": 0.529,
+        "cf_checks": 833,
+        "mem_checks": 31261,
+        "div_checks": 0
+      },
+      {
+        "symbol": "sfj_k1_sign_core_ct_x86",
+        "status": "secure",
+        "elapsed_s": 0.711,
+        "cf_checks": 1451,
+        "mem_checks": 32586,
+        "div_checks": 0
+      },
+      {
+        "symbol": "sfj_p256_scalar_mul_base_ct_x86",
+        "status": "secure",
+        "elapsed_s": 0.949,
+        "cf_checks": 2310,
+        "mem_checks": 67255,
+        "div_checks": 0
+      },
+      {
+        "symbol": "sfj_p256_sign_core_ct_x86",
+        "status": "secure",
+        "elapsed_s": 1.066,
+        "cf_checks": 2964,
+        "mem_checks": 68801,
+        "div_checks": 0
+      }
+    ]
+  }
 }
