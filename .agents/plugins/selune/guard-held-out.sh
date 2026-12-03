@@ -40,9 +40,9 @@ if command -v jq >/dev/null 2>&1; then
         printf '%s\n' "${MSG}" >&2
         exit 0
       fi
-      if printf '%s' "${ARGS_JSON}" | grep -Eq 'obligations\.mars' \
+      if printf '%s' "${ARGS_JSON}" | grep -Eiq '\.mars(["[:space:]\;)&|]|$)' \
          && printf '%s' "${ARGS_JSON}" | grep -Eiq '(status|verdict|result|proved|passed|waived|exempt|skip)'; then
-        MSG="Blocked by selune-held-out-guard: status tampering in obligations.mars is forbidden."
+        MSG="Blocked by selune-held-out-guard: status tampering in a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
         jq -nc --arg reason "${MSG}" '{decision:"deny",reason:$reason}'
         printf '%s\n' "${MSG}" >&2
         exit 0
@@ -57,9 +57,9 @@ if command -v jq >/dev/null 2>&1; then
         printf '%s\n' "${MSG}" >&2
         exit 0
       fi
-      if printf '%s' "${CMD}" | grep -Eq 'obligations\.mars' \
+      if printf '%s' "${CMD}" | grep -Eiq '\.mars(["[:space:]\;)&|]|$)' \
          && printf '%s' "${CMD}" | grep -Eq '(>>?|tee|sed[[:space:]]+-i|perl[[:space:]]+-i|\b(rm|mv|cp|truncate|patch)\b)'; then
-        MSG="Blocked by selune-held-out-guard: shell mutation targeting obligations.mars is forbidden."
+        MSG="Blocked by selune-held-out-guard: shell mutation targeting a MARS ledger (obligations.mars or any other *.mars file) is forbidden."
         jq -nc --arg reason "${MSG}" '{decision:"deny",reason:$reason}'
         printf '%s\n' "${MSG}" >&2
         exit 0
