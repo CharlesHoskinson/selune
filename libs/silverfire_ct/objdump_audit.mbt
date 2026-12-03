@@ -798,6 +798,29 @@ fn is_conditional_branch_opcode(op : String) -> Bool {
 }
 
 ///|
+/// x86 conditional branches that read `CF` (Carry Flag) (`R1-18`).
+/// Unary `inc`/`dec` preserve `CF` without defining it from the public induction
+/// counter, so carry-reading branches MUST require untainted `CF` provenance.
+fn is_x86_carry_branch_opcode(op : String) -> Bool {
+  op == "jb" ||
+  op == "jc" ||
+  op == "jnae" ||
+  op == "jae" ||
+  op == "jnb" ||
+  op == "jnc" ||
+  op == "jbe" ||
+  op == "jna" ||
+  op == "ja" ||
+  op == "jnbe"
+}
+
+///|
+/// x86 branches that read BOTH `CF` and `ZF` (`R1-18`).
+fn is_x86_carry_and_zero_branch_opcode(op : String) -> Bool {
+  op == "jbe" || op == "jna" || op == "ja" || op == "jnbe"
+}
+
+///|
 /// Expected counted-loop back-edge predicate for `sg30_invert_ct_core` (`R1-18`, `A2-04`).
 fn is_sg30_counted_loop_branch_opcode(op : String) -> Bool {
   op == "b.ne" ||
@@ -1441,19 +1464,56 @@ fn instruction_written_regs(op : String, operands : String) -> Array[String]? {
 }
 
 ///|
-/// Execute one abstract-interpretation transfer step over `(pub_regs, flags_reg)`
+/// Per-flag provenance for `PublicCountedLoop` def-use tracking (`R1-18`, `A2-04`).
+/// Separates `ZF`/`SF`/`OF` provenance from `CF` (carry) provenance so x86 `inc`/`dec`
+/// (which preserve `CF` without defining it from the public induction counter) NEVER
+/// certify `CF` for carry-reading branches (`jb`, `jc`, `jnae`, `jae`, `jnb`, `jnc`,
+/// `jbe`, `jna`, `ja`, `jnbe`).
+#derive(Eq)
+priv struct Sg30FlagProv {
+  zf_sf_of : String?
+  cf : String?
+}
+
+///|
+fn sg30_flags_tainted() -> Sg30FlagProv {
+  { zf_sf_of: None, cf: None }
+}
+
+///|
+fn sg30_flags_all_from(reg : String) -> Sg30FlagProv {
+  { zf_sf_of: Some(reg), cf: Some(reg) }
+}
+
+///|
+fn sg30_flags_zf_sf_of_only(reg : String) -> Sg30FlagProv {
+  { zf_sf_of: Some(reg), cf: None }
+}
+
+///|
+fn sg30_flags_join(a : Sg30FlagProv, b : Sg30FlagProv) -> Sg30FlagProv {
+  {
+    zf_sf_of: if a.zf_sf_of == b.zf_sf_of { a.zf_sf_of } else { None },
+    cf: if a.cf == b.cf { a.cf } else { None },
+  }
+}
+
+///|
+/// Execute one abstract-interpretation transfer step over `(pub_regs, flags_prov)`
 /// for public counted-loop induction register def-use provenance (`R1-18`, `A2-04`).
 /// A register enters `pub_regs` ONLY via immediate constant initialization (`mov r, #imm`,
 /// `movz r, #imm`, `mov r, wzr|xzr`, x86 `mov $imm, %r`, or `xor %r,%r`), stays in
 /// `pub_regs` across constant-step immediate arithmetic (`subs/adds/sub/add r, r, #imm`
 /// or x86 `sub/add $imm, %r` / `dec/inc %r`), and is IMMEDIATELY tainted on any memory
 /// load, secret/non-immediate register write, or caller-saved call clobber.
+/// Tracks `ZF/SF/OF` separately from `CF`: x86 `inc`/`dec` define `ZF/SF/OF` from
+/// the induction counter while leaving `CF` untrusted (`cf = None`).
 fn step_sg30_defuse_state(
   op : String,
   operands : String,
   pub_regs : Array[String],
-  flags_reg : String?,
-) -> (Array[String], String?) {
+  flags_prov : Sg30FlagProv,
+) -> (Array[String], Sg30FlagProv) {
   let clean = strip_disasm_annotations(operands)
   let ops = split_operands_top_level(clean)
 
@@ -1465,7 +1525,7 @@ fn step_sg30_defuse_state(
         kept.push(r)
       }
     }
-    return (kept, None)
+    return (kept, sg30_flags_tainted())
   }
 
   // 2. Immediate constant initialization (`mov reg, #imm` / `movz reg, #imm` / `mov $imm, %reg` / `xor %r,%r`)
@@ -1474,7 +1534,7 @@ fn step_sg30_defuse_state(
     if is_arm_immediate(ops[1]) || op1_low == "wzr" || op1_low == "xzr" {
       match canonical_reg_name(ops[0]) {
         Some(dst) if is_writable_counter_reg(dst) =>
-          return (pub_regs_add(pub_regs, dst), flags_reg)
+          return (pub_regs_add(pub_regs, dst), flags_prov)
         _ => ()
       }
     }
@@ -1484,36 +1544,36 @@ fn step_sg30_defuse_state(
     is_x86_immediate(ops[0]) {
     match canonical_reg_name(ops[1]) {
       Some(dst) if is_writable_counter_reg(dst) =>
-        return (pub_regs_add(pub_regs, dst), flags_reg)
+        return (pub_regs_add(pub_regs, dst), flags_prov)
       _ => ()
     }
   }
   if (op == "xor" || op == "xorl" || op == "xorq") && ops.length() == 2 {
     match (canonical_reg_name(ops[0]), canonical_reg_name(ops[1])) {
       (Some(s), Some(d)) if s == d && is_writable_counter_reg(d) =>
-        return (pub_regs_add(pub_regs, d), None)
+        return (pub_regs_add(pub_regs, d), sg30_flags_tainted())
       _ => ()
     }
   }
 
   // 3. Constant-step immediate arithmetic on an ALREADY-public induction register
-  //    ARM64 flag-setting `subs`/`adds`
+  //    ARM64 flag-setting `subs`/`adds` (defines N, Z, C, V)
   if (op == "subs" || op == "adds") && ops.length() == 3 {
     match (canonical_reg_name(ops[0]), canonical_reg_name(ops[1])) {
       // ARM64 `subs wzr, reg, #imm` is equivalent to `cmp reg, #imm`
       (Some(d), Some(s)) if d == "arm:zr" && is_arm_immediate(ops[2]) =>
         if array_contains_str(pub_regs, s) {
-          return (pub_regs.copy(), Some(s))
+          return (pub_regs.copy(), sg30_flags_all_from(s))
         } else {
-          return (pub_regs.copy(), None)
+          return (pub_regs.copy(), sg30_flags_tainted())
         }
       (Some(d), Some(s)) if d == s &&
         is_writable_counter_reg(d) &&
         is_arm_nonzero_immediate(ops[2]) &&
         array_contains_str(pub_regs, s) =>
-        return (pub_regs.copy(), Some(d))
-      (Some(d), _) => return (pub_regs_remove(pub_regs, d), None)
-      _ => return ([], None)
+        return (pub_regs.copy(), sg30_flags_all_from(d))
+      (Some(d), _) => return (pub_regs_remove(pub_regs, d), sg30_flags_tainted())
+      _ => return ([], sg30_flags_tainted())
     }
   }
   //    ARM64 non-flag-setting `sub`/`add reg, reg, #nonzero_imm`
@@ -1523,12 +1583,12 @@ fn step_sg30_defuse_state(
         is_writable_counter_reg(d) &&
         is_arm_nonzero_immediate(ops[2]) &&
         array_contains_str(pub_regs, s) =>
-        return (pub_regs.copy(), flags_reg)
-      (Some(d), _) => return (pub_regs_remove(pub_regs, d), flags_reg)
-      _ => return ([], None)
+        return (pub_regs.copy(), flags_prov)
+      (Some(d), _) => return (pub_regs_remove(pub_regs, d), flags_prov)
+      _ => return ([], sg30_flags_tainted())
     }
   }
-  //    x86_64 AT&T flag-setting `sub`/`add $nonzero_imm, %reg`
+  //    x86_64 AT&T flag-setting `sub`/`add $nonzero_imm, %reg` (defines OF, SF, ZF, AF, PF, CF)
   if (
       op == "sub" ||
       op == "subl" ||
@@ -1541,18 +1601,19 @@ fn step_sg30_defuse_state(
     if is_x86_nonzero_immediate(ops[0]) {
       match canonical_reg_name(ops[1]) {
         Some(d) if is_writable_counter_reg(d) && array_contains_str(pub_regs, d) =>
-          return (pub_regs.copy(), Some(d))
-        Some(d) => return (pub_regs_remove(pub_regs, d), None)
-        None => return (pub_regs.copy(), None)
+          return (pub_regs.copy(), sg30_flags_all_from(d))
+        Some(d) => return (pub_regs_remove(pub_regs, d), sg30_flags_tainted())
+        None => return (pub_regs.copy(), sg30_flags_tainted())
       }
     } else {
       match canonical_reg_name(ops[1]) {
-        Some(d) => return (pub_regs_remove(pub_regs, d), None)
-        None => return (pub_regs.copy(), None)
+        Some(d) => return (pub_regs_remove(pub_regs, d), sg30_flags_tainted())
+        None => return (pub_regs.copy(), sg30_flags_tainted())
       }
     }
   }
-  //    x86_64 AT&T unary `dec`/`inc %reg`
+  //    x86_64 AT&T unary `dec`/`inc %reg` (`R1-18`): defines ZF/SF/OF ONLY; preserves CF
+  //    without defining it from the public induction counter, so `cf` MUST become None!
   if (
       op == "dec" ||
       op == "decl" ||
@@ -1564,9 +1625,9 @@ fn step_sg30_defuse_state(
     ops.length() == 1 {
     match canonical_reg_name(ops[0]) {
       Some(d) if is_writable_counter_reg(d) && array_contains_str(pub_regs, d) =>
-        return (pub_regs.copy(), Some(d))
-      Some(d) => return (pub_regs_remove(pub_regs, d), None)
-      None => return (pub_regs.copy(), None)
+        return (pub_regs.copy(), sg30_flags_zf_sf_of_only(d))
+      Some(d) => return (pub_regs_remove(pub_regs, d), sg30_flags_tainted())
+      None => return (pub_regs.copy(), sg30_flags_tainted())
     }
   }
 
@@ -1576,18 +1637,18 @@ fn step_sg30_defuse_state(
     if is_arm_immediate(ops[1]) {
       match canonical_reg_name(ops[0]) {
         Some(r) if array_contains_str(pub_regs, r) =>
-          return (pub_regs.copy(), Some(r))
-        _ => return (pub_regs.copy(), None)
+          return (pub_regs.copy(), sg30_flags_all_from(r))
+        _ => return (pub_regs.copy(), sg30_flags_tainted())
       }
     }
     if is_x86_immediate(ops[0]) {
       match canonical_reg_name(ops[1]) {
         Some(r) if array_contains_str(pub_regs, r) =>
-          return (pub_regs.copy(), Some(r))
-        _ => return (pub_regs.copy(), None)
+          return (pub_regs.copy(), sg30_flags_all_from(r))
+        _ => return (pub_regs.copy(), sg30_flags_tainted())
       }
     }
-    return (pub_regs.copy(), None)
+    return (pub_regs.copy(), sg30_flags_tainted())
   }
 
   // 5. All other instructions: conservatively taint every written register and
@@ -1618,7 +1679,7 @@ fn step_sg30_defuse_state(
   } else {
     is_arm_non_flag_modifying_op(op)
   }
-  let next_flags = if preserves_flags { flags_reg } else { None }
+  let next_flags = if preserves_flags { flags_prov } else { sg30_flags_tainted() }
   (next_regs, next_flags)
 }
 
@@ -1713,13 +1774,17 @@ fn verify_sg30_public_counted_loops(
     }
   }
 
-  // Forward monotone Kleene dataflow fixed-point over (pub_regs, flags_reg).
+  // Forward monotone Kleene dataflow fixed-point over `(pub_regs, Sg30FlagProv)`.
   let in_reached = FixedArray::make(m, false)
   let in_regs : Array[Array[String]] = Array::makei(m, fn(_) { [] })
-  let in_flags : Array[String?] = Array::makei(m, fn(_) { None })
+  let in_flags : Array[Sg30FlagProv] = Array::makei(m, fn(_) {
+    sg30_flags_tainted()
+  })
   let out_reached = FixedArray::make(m, false)
   let out_regs : Array[Array[String]] = Array::makei(m, fn(_) { [] })
-  let out_flags : Array[String?] = Array::makei(m, fn(_) { None })
+  let out_flags : Array[Sg30FlagProv] = Array::makei(m, fn(_) {
+    sg30_flags_tainted()
+  })
 
   let max_iters = m * 8 + 32
   let mut iter = 0
@@ -1730,13 +1795,13 @@ fn verify_sg30_public_counted_loops(
     for i = 0; i < m; i = i + 1 {
       let mut next_in_reached = false
       let mut next_in_regs : Array[String] = []
-      let mut next_in_flags : String? = None
+      let mut next_in_flags : Sg30FlagProv = sg30_flags_tainted()
 
       if i == 0 {
         next_in_reached = true
-        // Function entry: ALL registers start Tainted ([]), flags start Tainted (None).
+        // Function entry: ALL registers start Tainted ([]), all flags start Tainted.
         next_in_regs = []
-        next_in_flags = None
+        next_in_flags = sg30_flags_tainted()
       } else {
         let mut first = true
         for p in preds[i] {
@@ -1750,9 +1815,7 @@ fn verify_sg30_public_counted_loops(
             first = false
           } else {
             next_in_regs = pub_regs_intersect(next_in_regs, out_regs[p])
-            if next_in_flags != out_flags[p] {
-              next_in_flags = None
-            }
+            next_in_flags = sg30_flags_join(next_in_flags, out_flags[p])
           }
         }
       }
@@ -1763,11 +1826,11 @@ fn verify_sg30_public_counted_loops(
       // Reset flag provenance on EVERY CFG join (branch target address), and reset
       // ALL register provenance on any non-backedge CFG join (`R1-18`, `A2-04`).
       if is_branch_target[i] {
-        next_in_flags = None
+        next_in_flags = sg30_flags_tainted()
       }
       if non_backedge_join[i] {
         next_in_regs = []
-        next_in_flags = None
+        next_in_flags = sg30_flags_tainted()
       }
 
       let (_, op, operands) = insns[i]
@@ -1869,9 +1932,25 @@ fn verify_sg30_public_counted_loops(
       )
       continue
     }
-    let counter_reg = match in_flags[i] {
+    let reads_cf = is_x86_carry_branch_opcode(op) || op == "b.lo" || op == "blo"
+    let branch_flag_reg : String? = if is_x86_carry_and_zero_branch_opcode(op) {
+      match (in_flags[i].cf, in_flags[i].zf_sf_of) {
+        (Some(r1), Some(r2)) if r1 == r2 => Some(r1)
+        _ => None
+      }
+    } else if reads_cf {
+      in_flags[i].cf
+    } else {
+      in_flags[i].zf_sf_of
+    }
+    let counter_reg = match branch_flag_reg {
       Some(r) if array_contains_str(in_regs[i], r) => r
       _ => {
+        let detail = if reads_cf {
+          " (carry flag CF tainted, reset across CFG join, or preserved undefined by x86 inc/dec)"
+        } else {
+          " (controlling register/flags tainted or reset across CFG join)"
+        }
         findings.push(
           (
             op,
@@ -1882,7 +1961,7 @@ fn verify_sg30_public_counted_loops(
             format_hex_u64(addr) +
             " in " +
             canonical +
-            " (controlling register/flags tainted or reset across CFG join)",
+            detail,
           ),
         )
         continue

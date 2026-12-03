@@ -2652,6 +2652,7 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
     Ok(Some(state)) => {
       prev_state_opt = Some(state)
       existing_wal_on_disk = state.wal_record_count > 0 ||
+        state.wal_byte_len > 0L ||
         state.has_superseded_wal ||
         self.wal_fd >= 0
       let cur_ext = state.external_anchor
@@ -2932,6 +2933,24 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
   }
 
   if wal_part.length() > 0 {
+    // R1-04: When persisting a full base + WAL bundle would retire or overwrite an
+    // existing or superseded `wal.v3`, require a verified package-private sealed
+    // `AuthenticatedCompactionProof` BEFORE modifying `journal.v3`, `wal.v3`, or
+    // `.anchor` so unverified public full-bundle replacements preserve the existing
+    // `wal.v3` byte-for-byte.
+    if existing_wal_on_disk {
+      match
+        verify_compaction_proof_for_wal_cleanup(
+          compaction_proof_opt,
+          candidate_anchor,
+          candidate_meta,
+          snapshot_bytes,
+          false,
+        ) {
+        Ok(_) => ()
+        Err(err) => return Err(err)
+      }
+    }
     // Full base + WAL bundle write
     let (base_meta, base_sha) = match extract_v3_base_meta_with_sha(base_part) {
       Some(p) => p

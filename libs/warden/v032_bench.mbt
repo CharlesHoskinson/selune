@@ -73,18 +73,234 @@ fn is_valid_git_tree_sha(s : String) -> Bool {
   true
 }
 
+///| Extract declared commit SHA (`code_freeze_commit` or `git_head`) from a JSON object.
+/// Returns `(sha, invalid_or_conflict)`.
+fn extract_commit_sha_from_json(obj : WJson) -> (String, Bool) {
+  let mut invalid = false
+  let cfc = match wjson_get_str(obj, "code_freeze_commit") {
+    Some(s) =>
+      if is_valid_git_tree_sha(s) {
+        s
+      } else {
+        invalid = true
+        ""
+      }
+    None => ""
+  }
+  let gh = match wjson_get_str(obj, "git_head") {
+    Some(s) =>
+      if is_valid_git_tree_sha(s) {
+        s
+      } else {
+        invalid = true
+        ""
+      }
+    None => ""
+  }
+  if cfc != "" && gh != "" && cfc != gh {
+    return ("", true)
+  }
+  let chosen = if cfc != "" { cfc } else { gh }
+  (chosen, invalid)
+}
+
+///| Extract declared `code_freeze_commit` / `git_head` from a benchmark receipt JSON
+/// (checking both `provenance.*` and top-level fields, rejecting any disagreement).
+fn extract_bench_receipt_commit(root : WJson, prov : WJson) -> (String, Bool) {
+  let (p_sha, p_bad) = extract_commit_sha_from_json(prov)
+  let (r_sha, r_bad) = extract_commit_sha_from_json(root)
+  if p_bad || r_bad {
+    return ("", true)
+  }
+  if p_sha != "" && r_sha != "" && p_sha != r_sha {
+    return ("", true)
+  }
+  (if p_sha != "" { p_sha } else { r_sha }, false)
+}
+
+///| Extract all unique candidate commit SHAs declared in `rc-metrics-lock-v032.json`
+/// (`candidate_release_lock.candidate_receipts[]`) and live schema >= 3 benchmark receipts
+/// so the native warden CLI can probe `git rev-parse <c>^{tree}`, `git merge-base --is-ancestor`,
+/// and `git diff --no-renames --name-only <c>..HEAD` (`R1-24`).
+pub fn extract_benchmark_lock_candidate_commits(
+  lock_content : String,
+  live_receipt_contents : Map[String, String],
+) -> Array[String] {
+  let out : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  let add = fn(sha : String) {
+    if is_valid_git_tree_sha(sha) {
+      match seen.get(sha) {
+        Some(true) => ()
+        _ => {
+          seen[sha] = true
+          out.push(sha)
+        }
+      }
+    }
+  }
+  match wjson_parse(lock_content) {
+    Ok(root) =>
+      match wjson_get(root, "candidate_release_lock") {
+        Some(crl) =>
+          match wjson_get(crl, "candidate_receipts") {
+            Some(JArr(rcpts)) =>
+              for cr in rcpts {
+                let (csha, _) = extract_commit_sha_from_json(cr)
+                add(csha)
+              }
+            _ => ()
+          }
+        None => ()
+      }
+    Err(_) => ()
+  }
+  live_receipt_contents.each(fn(_rp, txt) {
+    match wjson_parse(txt) {
+      Ok(j) =>
+        match wjson_get(j, "provenance") {
+          Some(prov) => {
+            let (csha, _) = extract_bench_receipt_commit(j, prov)
+            add(csha)
+          }
+          None => {
+            let (csha, _) = extract_commit_sha_from_json(j)
+            add(csha)
+          }
+        }
+      Err(_) => ()
+    }
+  })
+  out
+}
+
+///| Merkle-safe commit/tree verification for candidate benchmark receipts (`R1-24`).
+/// Accepts EITHER exact live `HEAD^{tree}` match OR a verified ancestor commit such that:
+/// (a) `rec_commit` is an ancestor of `HEAD` (`git merge-base --is-ancestor`),
+/// (b) `rec_tree == git rev-parse <rec_commit>^{tree}`, AND
+/// (c) `git diff --name-only <rec_commit>..HEAD` touches ZERO non-evidence files
+///     (strict allowlist `is_release_evidence_only_path`).
+fn verify_bench_merkle_tree_binding(
+  rec_commit : String,
+  rec_tree : String,
+  expected_head_sha : String,
+  expected_tree_sha : String,
+  ancestor_bindings : Map[String, ReceiptCommitBinding],
+  fail : (String, String) -> Unit,
+  subject : String,
+) -> Unit {
+  if expected_tree_sha == "" {
+    return
+  }
+  if !is_valid_git_tree_sha(expected_tree_sha) {
+    fail(
+      "Unable to verify candidate tree_sha against invalid live HEAD^{tree}",
+      subject + ": expected_tree_sha=\"" + expected_tree_sha + "\" is invalid",
+    )
+    return
+  }
+  let exact_tree = rec_tree == expected_tree_sha
+  let exact_head_ok = rec_commit == "" ||
+    expected_head_sha == "" ||
+    rec_commit == expected_head_sha
+  if exact_tree && exact_head_ok {
+    return
+  }
+  if rec_commit == "" {
+    fail(
+      "Candidate benchmark receipt tree_sha does not match live HEAD^{tree}",
+      subject +
+      ": tree_sha=" +
+      slice_ascii(rec_tree, 0, 12) +
+      " != live HEAD^{tree}=" +
+      slice_ascii(expected_tree_sha, 0, 12),
+    )
+    return
+  }
+  if expected_head_sha != "" && rec_commit == expected_head_sha && !exact_tree {
+    fail(
+      "Candidate benchmark receipt git_head/git_tree_sha pair does not match repo git object",
+      subject +
+      ": commit=" +
+      slice_ascii(rec_commit, 0, 12) +
+      " declared tree=" +
+      slice_ascii(rec_tree, 0, 12) +
+      " != live HEAD^{tree}=" +
+      slice_ascii(expected_tree_sha, 0, 12),
+    )
+    return
+  }
+  match ancestor_bindings.get(rec_commit) {
+    None =>
+      fail(
+        "Candidate benchmark receipt ancestor commit could not be verified against live git repo",
+        subject +
+        ": missing git ancestor/tree proof for commit=" +
+        slice_ascii(rec_commit, 0, 12),
+      )
+    Some(binding) => {
+      if !is_valid_git_tree_sha(binding.resolved_tree_sha) ||
+        binding.resolved_tree_sha != rec_tree {
+        fail(
+          "Candidate benchmark receipt git_head/git_tree_sha pair does not match repo git object",
+          subject +
+          ": commit=" +
+          slice_ascii(rec_commit, 0, 12) +
+          " declared tree=" +
+          slice_ascii(rec_tree, 0, 12) +
+          " != repo tree=" +
+          binding.resolved_tree_sha,
+        )
+      } else if !binding.is_ancestor_of_head {
+        fail(
+          "Candidate benchmark receipt git_head is not an ancestor of audited HEAD",
+          subject +
+          ": commit=" +
+          slice_ascii(rec_commit, 0, 12) +
+          " is not an ancestor of HEAD=" +
+          slice_ascii(expected_head_sha, 0, 12),
+        )
+      } else if !binding.diff_probe_ok {
+        fail(
+          "Unable to verify changed paths between candidate benchmark receipt commit and HEAD",
+          subject +
+          ": git diff probe failed or truncated for " +
+          slice_ascii(rec_commit, 0, 12) +
+          "..HEAD",
+        )
+      } else {
+        let non_evidence = filter_non_evidence_paths(
+          binding.changed_paths_to_head,
+        )
+        if non_evidence.length() > 0 {
+          fail(
+            "Candidate benchmark receipt stale: non-evidence paths changed since receipt.git_head",
+            subject +
+            ": commit=" +
+            slice_ascii(rec_commit, 0, 12) +
+            " -> HEAD changed " +
+            non_evidence.length().to_string() +
+            " non-evidence path(s) (first: " +
+            non_evidence[0] +
+            ")",
+          )
+        }
+      }
+    }
+  }
+}
+
 ///| V032-H-043 (`R1-24`): Validate mandatory `schema_version >= 3` and full
-/// provenance block on a candidate benchmark receipt, optionally binding
-/// `provenance.tree_sha` to the exact live `HEAD^{tree}` (`expected_tree_sha`).
-/// Rejects schema `< 3` or missing schema, dirty execution tree, missing/invalid
-/// or mismatched `tree_sha`, missing executable input digests, missing loaded
-/// library SHA-256 digests, missing compiler/linker flags, missing hardware/
-/// toolchain identity, missing blinding posture, or claimed active backend
-/// dispatch without observation.
-pub fn check_benchmark_receipt_provenance_bound(
+/// provenance block on a candidate benchmark receipt with Merkle-safe ancestor
+/// commit/tree verification (`(a) is-ancestor`, `(b) rev-parse <commit>^{tree}`,
+/// `(c) evidence-only diff allowlist`).
+pub fn check_benchmark_receipt_provenance_merkle(
   path : String,
   content : String,
+  expected_head_sha : String,
   expected_tree_sha : String,
+  ancestor_bindings : Map[String, ReceiptCommitBinding],
+  lock_commit_hint : String,
 ) -> Array[Finding] {
   let norm = normalize_rel_path(path)
   let findings : Array[Finding] = []
@@ -95,7 +311,7 @@ pub fn check_benchmark_receipt_provenance_bound(
       severity: Severity::High,
       title,
       evidence: norm + ": " + ev,
-      remediation: "Re-run examples/oracles/ecdsa/bench/run_bench.mjs --rc-cut on a clean tree matching HEAD^{tree} with schema_version >= 3 and full provenance probes enabled.",
+      remediation: "Re-run examples/oracles/ecdsa/bench/run_bench.mjs --rc-cut on a clean frozen code commit (with schema_version >= 3 and full provenance probes) and commit ONLY allowlisted release-evidence files afterwards.",
     })
   }
   if trim_ascii(content) == "" {
@@ -133,24 +349,91 @@ pub fn check_benchmark_receipt_provenance_bound(
       return findings
     }
   }
-  match wjson_get_str(prov, "tree_sha") {
-    Some(sha) if is_valid_git_tree_sha(sha) =>
-      if expected_tree_sha != "" {
-        if !is_valid_git_tree_sha(expected_tree_sha) {
+  let (parsed_commit, commit_conflict) = extract_bench_receipt_commit(root, prov)
+  if commit_conflict {
+    fail(
+      "Benchmark receipt has invalid or conflicting code_freeze_commit/git_head",
+      "provenance/root code_freeze_commit and git_head must be valid and identical",
+    )
+  }
+  let rec_commit = if parsed_commit != "" {
+    if lock_commit_hint != "" && parsed_commit != lock_commit_hint {
+      fail(
+        "Candidate benchmark receipt commit disagrees with candidate_release_lock entry",
+        "receipt commit=" +
+        slice_ascii(parsed_commit, 0, 12) +
+        " != lock commit=" +
+        slice_ascii(lock_commit_hint, 0, 12),
+      )
+    }
+    parsed_commit
+  } else if is_valid_git_tree_sha(lock_commit_hint) {
+    lock_commit_hint
+  } else {
+    ""
+  }
+  let prov_tree_opt = wjson_get_str(prov, "tree_sha")
+  let explicit_gtree_prov = wjson_get_str(prov, "git_tree_sha")
+  let explicit_gtree_root = wjson_get_str(root, "git_tree_sha")
+  let explicit_gtree = match (explicit_gtree_prov, explicit_gtree_root) {
+    (Some(a), Some(b)) =>
+      if !is_valid_git_tree_sha(a) || !is_valid_git_tree_sha(b) || a != b {
+        fail(
+          "Benchmark receipt has invalid or conflicting git_tree_sha",
+          "provenance.git_tree_sha and root git_tree_sha must be valid and identical",
+        )
+        ""
+      } else {
+        a
+      }
+    (Some(a), None) =>
+      if is_valid_git_tree_sha(a) {
+        a
+      } else {
+        fail(
+          "Invalid or missing clean execution git_tree_sha",
+          "provenance.git_tree_sha invalid",
+        )
+        ""
+      }
+    (None, Some(b)) =>
+      if is_valid_git_tree_sha(b) {
+        b
+      } else {
+        fail(
+          "Invalid or missing clean execution git_tree_sha",
+          "git_tree_sha invalid",
+        )
+        ""
+      }
+    (None, None) => ""
+  }
+  match prov_tree_opt {
+    Some(sha) if is_valid_git_tree_sha(sha) => {
+      let effective_tree = if explicit_gtree != "" {
+        if sha != explicit_gtree && (rec_commit == "" || sha != rec_commit) {
           fail(
-            "Unable to verify candidate tree_sha against invalid live HEAD^{tree}",
-            "expected_tree_sha=\"" + expected_tree_sha + "\" is invalid",
-          )
-        } else if sha != expected_tree_sha {
-          fail(
-            "Candidate benchmark receipt tree_sha does not match live HEAD^{tree}",
+            "Benchmark receipt provenance.tree_sha disagrees with git_tree_sha",
             "provenance.tree_sha=" +
             slice_ascii(sha, 0, 12) +
-            " != live HEAD^{tree}=" +
-            slice_ascii(expected_tree_sha, 0, 12),
+            " != git_tree_sha=" +
+            slice_ascii(explicit_gtree, 0, 12),
           )
         }
+        explicit_gtree
+      } else {
+        sha
       }
+      verify_bench_merkle_tree_binding(
+        rec_commit,
+        effective_tree,
+        expected_head_sha,
+        expected_tree_sha,
+        ancestor_bindings,
+        fail,
+        "provenance.tree_sha",
+      )
+    }
     _ =>
       fail(
         "Invalid or missing clean execution tree_sha",
@@ -475,6 +758,23 @@ fn extract_receipt_op_median_2dp(
   }
 }
 
+///| Backwards-compatible wrapper for V032-H-043 benchmark receipt provenance check
+/// bound directly to live `HEAD^{tree}`.
+pub fn check_benchmark_receipt_provenance_bound(
+  path : String,
+  content : String,
+  expected_tree_sha : String,
+) -> Array[Finding] {
+  check_benchmark_receipt_provenance_merkle(
+    path,
+    content,
+    "",
+    expected_tree_sha,
+    Map([]),
+    "",
+  )
+}
+
 ///| Backwards-compatible wrapper for V032-H-043 benchmark receipt provenance check.
 pub fn check_benchmark_receipt_provenance(
   path : String,
@@ -487,18 +787,21 @@ pub fn check_benchmark_receipt_provenance(
 /// Enforces separated `historical_baseline_lock` (v0.3.1 published baseline
 /// consumer parity ONLY, `admits_candidate_release == false`) and
 /// `candidate_release_lock` (v0.3.2 candidate release receipts requiring
-/// `schema_version >= 3`, full V032-H-043 provenance, and exact `tree_sha`
-/// binding against live `HEAD^{tree}`). Under `release_cut_strict == true`
-/// (`--strict` or `--release-cut`), empty or pending `candidate_receipts[]`
-/// FAIL HIGH closed.
-pub fn check_benchmark_metric_lock_bound(
+/// `schema_version >= 3`, full V032-H-043 provenance, and Merkle-safe
+/// commit/tree binding against live `HEAD` via `(a) is-ancestor`,
+/// `(b) rev-parse <commit>^{tree}`, and `(c) strict evidence-only diff allowlist`).
+/// Under `release_cut_strict == true` (`--strict` or `--release-cut`), empty or
+/// pending `candidate_receipts[]` FAIL HIGH closed.
+pub fn check_benchmark_metric_lock_merkle(
   lock_exists : Bool,
   lock_content : String,
   live_receipt_hashes : Map[String, String],
   live_receipt_contents : Map[String, String],
   consumers : Map[String, String],
   release_cut_strict : Bool,
+  expected_head_sha : String,
   expected_tree_sha : String,
+  ancestor_bindings : Map[String, ReceiptCommitBinding],
 ) -> Array[Finding] {
   let findings : Array[Finding] = []
   let fail = fn(title : String, ev : String) {
@@ -735,22 +1038,58 @@ pub fn check_benchmark_metric_lock_bound(
               )
               continue
             }
-            match wjson_get_str(cr, "tree_sha") {
+            let (entry_commit, entry_commit_bad) = extract_commit_sha_from_json(cr)
+            if entry_commit_bad {
+              fail(
+                "Candidate receipt lock entry has invalid or conflicting code_freeze_commit/git_head",
+                cpath + ": invalid or conflicting code_freeze_commit/git_head",
+              )
+            }
+            let entry_tree_opt = match wjson_get_str(cr, "git_tree_sha") {
+              Some(t) => Some(t)
+              None => wjson_get_str(cr, "tree_sha")
+            }
+            match (wjson_get_str(cr, "git_tree_sha"), wjson_get_str(cr, "tree_sha")) {
+              (Some(gt), Some(ts)) if gt != ts =>
+                fail(
+                  "Candidate receipt lock entry git_tree_sha disagrees with tree_sha",
+                  cpath + ": git_tree_sha != tree_sha",
+                )
+              _ => ()
+            }
+            match entry_tree_opt {
               Some(entry_tree) =>
                 if !is_valid_git_tree_sha(entry_tree) {
                   fail(
                     "Candidate receipt lock entry has invalid tree_sha",
                     cpath + ": invalid tree_sha=\"" + entry_tree + "\"",
                   )
-                } else if expected_tree_sha != "" &&
-                  entry_tree != expected_tree_sha {
-                  fail(
-                    "Candidate receipt lock entry tree_sha does not match live HEAD^{tree}",
-                    cpath +
-                    ": lock tree_sha=" +
-                    slice_ascii(entry_tree, 0, 12) +
-                    " != live HEAD^{tree}=" +
-                    slice_ascii(expected_tree_sha, 0, 12),
+                } else {
+                  // Resolve commit hint from either lock entry or receipt itself for Merkle-safe binding
+                  let effective_entry_commit = if entry_commit != "" {
+                    entry_commit
+                  } else {
+                    match live_receipt_contents.get(cpath) {
+                      Some(ctxt) =>
+                        match wjson_parse(ctxt) {
+                          Ok(rj) =>
+                            match wjson_get(rj, "provenance") {
+                              Some(rprov) => extract_bench_receipt_commit(rj, rprov).0
+                              None => extract_commit_sha_from_json(rj).0
+                            }
+                          Err(_) => ""
+                        }
+                      None => ""
+                    }
+                  }
+                  verify_bench_merkle_tree_binding(
+                    effective_entry_commit,
+                    entry_tree,
+                    expected_head_sha,
+                    expected_tree_sha,
+                    ancestor_bindings,
+                    fail,
+                    cpath + " lock entry",
                   )
                 }
               None => ()
@@ -776,7 +1115,7 @@ pub fn check_benchmark_metric_lock_bound(
                 }
             }
             // R1-24: Unconditionally require present, well-formed, schema >= 3 provenance
-            // AND verify provenance.tree_sha against actual live HEAD^{tree}!
+            // AND verify Merkle-safe commit/tree binding against live HEAD!
             match live_receipt_contents.get(cpath) {
               None =>
                 fail(
@@ -784,10 +1123,13 @@ pub fn check_benchmark_metric_lock_bound(
                   cpath + ": missing live receipt content",
                 )
               Some(ctxt) =>
-                for pf in check_benchmark_receipt_provenance_bound(
+                for pf in check_benchmark_receipt_provenance_merkle(
                   cpath,
                   ctxt,
+                  expected_head_sha,
                   expected_tree_sha,
+                  ancestor_bindings,
+                  entry_commit,
                 ) {
                   findings.push(pf)
                 }
@@ -836,10 +1178,13 @@ pub fn check_benchmark_metric_lock_bound(
           _ =>
             match (wjson_get_int(j, "schema_version"), wjson_get(j, "engines")) {
               (Some(sv), Some(_)) if sv >= 3 =>
-                for pf in check_benchmark_receipt_provenance_bound(
+                for pf in check_benchmark_receipt_provenance_merkle(
                   norm_rp,
                   txt,
+                  expected_head_sha,
                   expected_tree_sha,
+                  ancestor_bindings,
+                  "",
                 ) {
                   findings.push(pf)
                 }
@@ -1071,6 +1416,30 @@ pub fn check_benchmark_metric_lock_bound(
     _ => fail("Metric lock missing consumers array", "consumers[] missing or empty")
   }
   findings
+}
+
+///| Backwards-compatible wrapper for V032-H-043 & V032-H-044 benchmark metric lock check
+/// bound directly to live `HEAD^{tree}`.
+pub fn check_benchmark_metric_lock_bound(
+  lock_exists : Bool,
+  lock_content : String,
+  live_receipt_hashes : Map[String, String],
+  live_receipt_contents : Map[String, String],
+  consumers : Map[String, String],
+  release_cut_strict : Bool,
+  expected_tree_sha : String,
+) -> Array[Finding] {
+  check_benchmark_metric_lock_merkle(
+    lock_exists,
+    lock_content,
+    live_receipt_hashes,
+    live_receipt_contents,
+    consumers,
+    release_cut_strict,
+    "",
+    expected_tree_sha,
+    Map([]),
+  )
 }
 
 ///| Backwards-compatible wrapper for V032-H-043 & V032-H-044 benchmark metric lock check.

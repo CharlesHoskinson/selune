@@ -2398,7 +2398,8 @@ EOF
   fi
   info "CT_GATE NEG-CONTROL 15 PASS: canonical-path --binary override without provenance-bound --verify-built-digest rejected fail-closed"
 
-  # Control 16 (R1-17): Canonical-path override WITH --verify-built-digest but missing/stale build-manifest provenance MUST fail closed!
+  # Control 16 (R1-17): Canonical-path override WITH --verify-built-digest but missing OR forged
+  # (mismatched target_id / git_head / binary_rel_path) build-manifest provenance MUST fail closed!
   local c16_out="" c16_rc=0 c16_rcpt="${neg_work}/c16-receipt.json"
   c16_out="$(cmd_ct_gate --manifest "$canon_pinned_manifest" --binary "$clean_bin" --verify-built-digest "$clean_bin_sha" --receipt "$c16_rcpt" --json 2>&1)" || c16_rc=$?
   if [ "$c16_rc" -eq 0 ] || [ -f "$c16_rcpt" ] || ! printf '%s' "$c16_out" | jq -e '.stages.linked_objdump.passed == false and ((.stages.linked_objdump.gate_errors // []) | any(contains("build-manifest provenance")))' >/dev/null 2>&1; then
@@ -2406,7 +2407,34 @@ EOF
     printf '%s\n' "$c16_out" >&2
     return 1
   fi
-  info "CT_GATE NEG-CONTROL 16 PASS: stale/unprovenanced canonical override with --verify-built-digest rejected fail-closed"
+  local forged_sidecar="${clean_bin}.build-manifest.json"
+  local neg_arch="" neg_moon_s="" neg_gcc_s="" neg_clang_s=""
+  neg_arch="$(uname -m)"
+  neg_moon_s="sha256:$(sha256sum "$(command -v moon)" 2>/dev/null | awk '{print $1}')"
+  neg_gcc_s="sha256:$(sha256sum "$(command -v gcc)" 2>/dev/null | awk '{print $1}')"
+  neg_clang_s="sha256:$(sha256sum "$(command -v clang)" 2>/dev/null | awk '{print $1}')"
+  jq -n \
+    --arg schema "selune.ct-target.build-manifest.v1" \
+    --arg target_id "forged_other_target" \
+    --arg git_head "0000000000000000000000000000000000000000" \
+    --arg host_arch "$neg_arch" \
+    --arg src_cl "$canon_closure" \
+    --arg bin_rel "/forged/path.exe" \
+    --arg bin_sha "$clean_bin_sha" \
+    --arg moon_s "$neg_moon_s" \
+    --arg gcc_s "$neg_gcc_s" \
+    --arg clang_s "$neg_clang_s" \
+    '{schema:$schema,target_id:$target_id,git_head:$git_head,host_arch:$host_arch,source_closure_sha256:$src_cl,binary_rel_path:$bin_rel,binary_sha256:$bin_sha,tool_digests:{moon_sha256:$moon_s,gcc_sha256:$gcc_s,clang_sha256:$clang_s}}' \
+    >"$forged_sidecar"
+  local c16b_out="" c16b_rc=0 c16b_rcpt="${neg_work}/c16b-receipt.json"
+  c16b_out="$(cmd_ct_gate --manifest "$canon_pinned_manifest" --binary "$clean_bin" --verify-built-digest "$clean_bin_sha" --receipt "$c16b_rcpt" --json 2>&1)" || c16b_rc=$?
+  rm -f "${forged_sidecar:?}"
+  if [ "$c16b_rc" -eq 0 ] || [ -f "$c16b_rcpt" ] || ! printf '%s' "$c16b_out" | jq -e '.stages.linked_objdump.passed == false and ((.stages.linked_objdump.gate_errors // []) | any(contains("build-manifest provenance")))' >/dev/null 2>&1; then
+    echo "[selune] CT_GATE NEG-CONTROL 16 FAILED: forged target/path/commit build-manifest sidecar did not fail closed" >&2
+    printf '%s\n' "$c16b_out" >&2
+    return 1
+  fi
+  info "CT_GATE NEG-CONTROL 16 PASS: missing or mismatched target/arch/path/commit build-manifest sidecar rejected fail-closed"
 
   # Control 17 (R1-17): Direct sf_ct_audit (libs/silverfire_ct/cmd) invocation without --expected-sha256 MUST fail closed
   local sfct_mod_dir="$REPO_ROOT/libs/silverfire_ct"
@@ -2558,7 +2586,7 @@ EOF
           while IFS= read -r wf; do
             [ -n "$wf" ] && w_files+=("$wf")
           done < <(find "$wdir_abs" -maxdepth 4 -type f \
-            \( -name '*.mbt' -o -name '*.c' -o -name '*.h' -o -name '*.S' -o -name '*.s' -o -name 'moon.pkg' -o -name 'moon.mod' \) \
+            \( -name '*.mbt' -o -name '*.c' -o -name '*.h' -o -name '*.S' -o -name '*.s' -o -name 'moon.pkg' -o -name 'moon.mod' -o -name 'moon.work' \) \
             -not -name '*_test.mbt' -not -name '*_wbtest.mbt' -not -name 'test_*.c' \
             -not -path '*/_build/*' -not -path '*/.mooncakes/*' 2>/dev/null || true)
         fi
@@ -3055,22 +3083,40 @@ EOF
     build_manifest_file="${canonical_bin}.build-manifest.json"
   fi
 
+  local expected_bin_path_pin="${rel_cfg:-$abs_cfg}"
+
   if [ "${#obj_pre_errs[@]}" -eq 0 ]; then
     if [ -n "$verify_built_sha_cli" ]; then
       provenance_mode="verified_built_digest"
-      if [ -n "$manifest_bin_pin" ]; then
-        audit_expected_sha="$verify_built_sha_cli"
-        expected_bin_pin_source="manifest_and_cli_verify_built_digest"
-      elif [ -n "$build_manifest_file" ] && [ -f "$build_manifest_file" ] && "$jq_bin" -e \
+      local sidecar_valid=false
+      if [ -n "$build_manifest_file" ] && [ -f "$build_manifest_file" ] && "$jq_bin" -e \
+        --arg tid "$target_pin_id" \
+        --arg git_h "$git_head" \
         --arg arch "$host_arch" \
+        --arg bin_rel "$expected_bin_path_pin" \
         --arg man_cl "$man_closure_sha" \
         --arg obs_cl "$observed_closure_sha" \
         --arg v_sha "$verify_built_sha_cli" \
         --arg moon_s "$moon_sha" \
         --arg gcc_s "$gcc_sha" \
         --arg clang_s "$clang_sha" \
-        '.schema == "selune.ct-target.build-manifest.v1" and .host_arch == $arch and ((.source_closure_sha256 // "") | ascii_downcase) == ($man_cl | ascii_downcase) and ((.source_closure_sha256 // "") | ascii_downcase) == ($obs_cl | ascii_downcase) and ((.binary_sha256 // "") | ascii_downcase) == ($v_sha | ascii_downcase) and .tool_digests.moon_sha256 == $moon_s and .tool_digests.gcc_sha256 == $gcc_s and .tool_digests.clang_sha256 == $clang_s' \
+        '.schema == "selune.ct-target.build-manifest.v1" and (.target_id // "") != "" and .target_id == $tid and (.git_head // "") != "" and .git_head != "unknown" and .git_head == $git_h and (.host_arch // "") != "" and .host_arch == $arch and (.binary_rel_path // "") != "" and .binary_rel_path == $bin_rel and ($man_cl == "" or ((.source_closure_sha256 // "") | ascii_downcase) == ($man_cl | ascii_downcase)) and ((.source_closure_sha256 // "") | ascii_downcase) == ($obs_cl | ascii_downcase) and ((.binary_sha256 // "") | ascii_downcase) == ($v_sha | ascii_downcase) and .tool_digests.moon_sha256 == $moon_s and .tool_digests.gcc_sha256 == $gcc_s and .tool_digests.clang_sha256 == $clang_s' \
         "$build_manifest_file" >/dev/null 2>&1; then
+        sidecar_valid=true
+      fi
+      if [ -n "$manifest_bin_pin" ]; then
+        if [ -n "$build_manifest_file" ] && [ -f "$build_manifest_file" ]; then
+          if [ "$sidecar_valid" = "true" ]; then
+            build_manifest_sha="sha256:$("$sha256_bin" "$build_manifest_file" | awk '{print $1}')"
+          else
+            obj_pre_errs+=("--verify-built-digest rejected: sidecar build-manifest target/arch/path/commit provenance mismatch (${build_manifest_file})")
+          fi
+        fi
+        if [ "${#obj_pre_errs[@]}" -eq 0 ]; then
+          audit_expected_sha="$verify_built_sha_cli"
+          expected_bin_pin_source="manifest_and_cli_verify_built_digest"
+        fi
+      elif [ "$sidecar_valid" = "true" ] && [ -n "$man_closure_sha" ]; then
         build_manifest_sha="sha256:$("$sha256_bin" "$build_manifest_file" | awk '{print $1}')"
         audit_expected_sha="$verify_built_sha_cli"
         expected_bin_pin_source="candidate_build_manifest_and_cli_verify_built_digest"
@@ -3104,7 +3150,7 @@ EOF
             --arg git_head "$git_head" \
             --arg host_arch "$host_arch" \
             --arg src_cl "$observed_closure_sha" \
-            --arg bin_rel "$rel_cfg" \
+            --arg bin_rel "$expected_bin_path_pin" \
             --arg bin_sha "$built_bin_sha" \
             --arg moon_s "$moon_sha" \
             --arg gcc_s "$gcc_sha" \
@@ -3176,7 +3222,7 @@ EOF
         if [ -d "$wdir_abs" ]; then
           local newer_src=""
           newer_src="$(find "$wdir_abs" -maxdepth 4 -type f \
-            \( -name '*.mbt' -o -name '*.c' -o -name '*.h' -o -name '*.S' -o -name '*.s' -o -name 'moon.pkg' -o -name 'moon.mod' \) \
+            \( -name '*.mbt' -o -name '*.c' -o -name '*.h' -o -name '*.S' -o -name '*.s' -o -name 'moon.pkg' -o -name 'moon.mod' -o -name 'moon.work' \) \
             -not -name '*_test.mbt' -not -name '*_wbtest.mbt' -not -name 'test_*.c' \
             -not -path '*/_build/*' -not -path '*/.mooncakes/*' \
             -newer "$target_bin" -print -quit 2>/dev/null || true)"

@@ -4256,13 +4256,13 @@ static void test_r1_and_a1_remediation_suite(void) {
                   "R1-01: BIP-340 Vector 0 exact match inside mlocked C vault");
             CHECK(mbcrypto_schnorr_vault_sign_bip340_ct(t1, g1, msg1, 32U, aux1, pk1, sig).code == MBCRYPTO_OK &&
                   memcmp(sig, want_sig1, 64U) == 0,
-                  "R1-01: BIP-340 Vector 1 (odd P.y) exact match inside mlocked C vault");
+                  "R1-01: BIP-340 Vector 1 (even P.y) exact match inside mlocked C vault");
             CHECK(mbcrypto_schnorr_vault_sign_bip340_ct(t2, g2, msg2, 32U, aux2, pk2, sig).code == MBCRYPTO_OK &&
                   memcmp(sig, want_sig2, 64U) == 0,
                   "R1-01: BIP-340 Vector 2 (odd R.y, explicit aux) exact match inside mlocked C vault");
             CHECK(mbcrypto_schnorr_vault_sign_bip340_ct(t3, g3, msg3, 32U, aux3, pk3, sig).code == MBCRYPTO_OK &&
                   memcmp(sig, want_sig3, 64U) == 0,
-                  "R1-01: BIP-340 Vector 3 (all-0xFF aux & msg) exact match inside mlocked C vault");
+                  "R1-01: BIP-340 Vector 3 (odd P.y, all-0xFF aux & msg) exact match inside mlocked C vault");
 
             /* Empty and multi-block 200-byte message */
             uint8_t sig_empty[64], sig_long[64], long_msg[200];

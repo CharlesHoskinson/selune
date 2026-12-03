@@ -1642,3 +1642,375 @@ test "V032-H-046 WD-BOUNDARY-001 enforces frozen SHA-256 authority, 18-ID set eq
     0,
   )
 }
+
+///|
+test "R1-22 & R1-24: Merkle-safe evidence-only successor commit passes WD-QUINT-001 and WD-BENCH-001 under --release-cut, while ANY 1-byte libs/spec/models/bin/bindings/examples edit fails HIGH" {
+  // 1. Strict release-evidence-only allowlist verification
+  for ok_ev in [
+    "receipts/quint-controls-v032.json",
+    "receipts/ecdsa-benchmarks-arm64-v032.json",
+    "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json",
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
+    "openspec/changes/selune-v032-hardening/obligations.mars",
+    "graphify-out/GRAPH_REPORT.md",
+    "graphify-out/graph.json",
+    "docs/architecture/diagram.svg",
+    "docs/warden/WARDEN-LOG.md",
+    "llm-wiki/SIM.md",
+  ] {
+    assert_true(is_release_evidence_only_path(ok_ev))
+  }
+  for bad_ev in [
+    "libs/crypto_field/fe.mbt",
+    "libs/crypto_custody/file_sink_native.mbt",
+    "libs/warden/v032_bench.mbt",
+    "spec/CustodyWalAnchor.qnt",
+    "spec/run_quint_controls.sh",
+    "models/quint/silverfire_multicore.qnt",
+    "bindings/c/selune.h",
+    "bin/selune",
+    "examples/oracles/ecdsa/bench/run_bench.mjs",
+    "ffi/c/selune.c",
+    "proofs/crypto/Main.lean",
+    "docs/crypto-assurance/ct-gate-manifest.json",
+    "openspec/changes/selune-ecdsa/spec.md",
+    "openspec/changes//receipts/x.json",
+    "receipts/../libs/crypto_field/fe.mbt",
+    "/receipts/quint-controls-v032.json",
+    "",
+  ] {
+    assert_false(is_release_evidence_only_path(bad_ev))
+  }
+
+  let freeze_commit = "1111111111111111111111111111111111111111"
+  let freeze_tree = "2222222222222222222222222222222222222222"
+  let followup_head = "3333333333333333333333333333333333333333"
+  let followup_tree = "4444444444444444444444444444444444444444"
+  let base_sha = "0000000000000000000000000000000000000001"
+  let runner_sha = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  let evidence_only_diff : Array[String] = [
+    "receipts/quint-controls-v032.json",
+    "receipts/ecdsa-benchmarks-arm64-v032.json",
+    "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json",
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
+    "openspec/changes/selune-v032-hardening/obligations.mars",
+    "graphify-out/GRAPH_REPORT.md",
+    "docs/architecture/release-map.md",
+    "docs/warden/WARDEN-LOG.md",
+    "llm-wiki/log.md",
+  ]
+
+  // 2. R1-22 WD-QUINT-001 Merkle-safe successor commit positive + negative controls
+  let live_hashes : Map[String, String] = Map([])
+  live_hashes["spec/CustodyWalAnchor.qnt"] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  live_hashes["spec/VaultSplitFfiProtocol.qnt"] = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  live_hashes["models/quint/silverfire_multicore.qnt"] = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  let ok_paths = ["libs/crypto_custody/file_sink_native.mbt"]
+  let quint_rcpt =
+    #|{
+    #|  "schema_version": "selune.quint-controls.v1",
+    #|  "evidence_ceiling": "L1",
+    #|  "quint_version": "0.35.0",
+    #|  "base_sha": "0000000000000000000000000000000000000001",
+    #|  "code_freeze_commit": "1111111111111111111111111111111111111111",
+    #|  "git_head": "1111111111111111111111111111111111111111",
+    #|  "git_tree_sha": "2222222222222222222222222222222222222222",
+    #|  "include_dirty": false,
+    #|  "runner_path": "spec/run_quint_controls.sh",
+    #|  "runner_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    #|  "all_passed": true,
+    #|  "checked_affected_paths": [
+    #|    {"path": "libs/crypto_custody/file_sink_native.mbt", "model_id": "CustodyWalAnchor"}
+    #|  ],
+    #|  "changed_path_map": [
+    #|    {"model_id": "CustodyWalAnchor", "paths": ["libs/crypto_custody/"]},
+    #|    {"model_id": "VaultSplitFfiProtocol", "paths": ["libs/crypto_ffi/"]},
+    #|    {"model_id": "silverfire_multicore", "paths": ["libs/silverfire_mt/"]}
+    #|  ],
+    #|  "models": [
+    #|    {
+    #|      "model_id": "CustodyWalAnchor",
+    #|      "file": "spec/CustodyWalAnchor.qnt",
+    #|      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    #|      "seed": "0x53454c01",
+    #|      "max_samples": 2000,
+    #|      "max_steps": 20,
+    #|      "safe_status": "passed",
+    #|      "witnesses": [
+    #|        {"name": "WitCommitPair", "observed_traces": 400},
+    #|        {"name": "WitTruncateOk", "observed_traces": 900},
+    #|        {"name": "WitTruncateFailFenced", "observed_traces": 1500},
+    #|        {"name": "WitAnchorWriteFailFenced", "observed_traces": 950},
+    #|        {"name": "WitRollbackRejected", "observed_traces": 980},
+    #|        {"name": "WitCleanReopenAfterCrash", "observed_traces": 710},
+    #|        {"name": "WitWindowCrossedAndCompacted", "observed_traces": 120}
+    #|      ],
+    #|      "controls": [
+    #|        {"module": "CustodyWalAnchorBuggyLag", "seed": "0x9", "deterministic_file": "spec/CustodyWalAnchor.qnt", "deterministic_file_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "refuted": true, "violation_matched": true, "steps": 3, "deterministic_tests_passed": 1},
+    #|        {"module": "CustodyWalAnchorBuggyTruncate", "seed": "0xa", "deterministic_file": "spec/CustodyWalAnchor.qnt", "deterministic_file_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "refuted": true, "violation_matched": true, "steps": 4, "deterministic_tests_passed": 1}
+    #|      ]
+    #|    },
+    #|    {
+    #|      "model_id": "VaultSplitFfiProtocol",
+    #|      "file": "spec/VaultSplitFfiProtocol.qnt",
+    #|      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    #|      "seed": "0x53454c02",
+    #|      "max_samples": 2000,
+    #|      "max_steps": 20,
+    #|      "safe_status": "passed",
+    #|      "witnesses": [
+    #|        {"name": "WitHonestRelease", "observed_traces": 1700},
+    #|        {"name": "WitBlockedForgeDigest", "observed_traces": 1960},
+    #|        {"name": "WitBlockedForgeR", "observed_traces": 1950},
+    #|        {"name": "WitBlockedReplayK", "observed_traces": 1830},
+    #|        {"name": "WitBlockedWrongD", "observed_traces": 1960},
+    #|        {"name": "WitAllFourAttacksBlocked", "observed_traces": 1710}
+    #|      ],
+    #|      "controls": [
+    #|        {"module": "VaultSplitFfiBuggyUnbound", "seed": "0x12", "deterministic_file": "spec/VaultSplitFfiProtocol.qnt", "deterministic_file_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "refuted": true, "violation_matched": true, "steps": 2, "deterministic_tests_passed": 1}
+    #|      ]
+    #|    },
+    #|    {
+    #|      "model_id": "silverfire_multicore",
+    #|      "file": "models/quint/silverfire_multicore.qnt",
+    #|      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    #|      "seed": "0x53454c03",
+    #|      "max_samples": 2000,
+    #|      "max_steps": 20,
+    #|      "safe_status": "passed",
+    #|      "witnesses": [
+    #|        {"name": "witnessParallelCanonicalCommit", "observed_traces": 250},
+    #|        {"name": "witnessTimeoutQuiescenceAndStaleDrop", "observed_traces": 1060},
+    #|        {"name": "witnessWorkerCrashFailClosed", "observed_traces": 330},
+    #|        {"name": "witnessWarmPoolMultiBatch", "observed_traces": 90},
+    #|        {"name": "witnessLyingWorkerCaught", "observed_traces": 40},
+    #|        {"name": "witnessReapRetryRecovered", "observed_traces": 420}
+    #|      ],
+    #|      "controls": [
+    #|        {"module": "MTM1", "seed": "0x21", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 2, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM2", "seed": "0x22", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 3, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM3", "seed": "0x23", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 4, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM4", "seed": "0x24", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 5, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM5", "seed": "0x25", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 5, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM6", "seed": "0x26", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 4, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM7", "seed": "0x27", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 5, "deterministic_tests_passed": 1},
+    #|        {"module": "MTM8", "seed": "0x28", "deterministic_file": "models/quint/silverfire_multicore.qnt", "deterministic_file_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "refuted": true, "violation_matched": true, "steps": 5, "deterministic_tests_passed": 1}
+    #|      ]
+    #|    }
+    #|  ]
+    #|}
+    #|
+  assert_eq(extract_quint_receipt_git_head(quint_rcpt), freeze_commit)
+  // Evidence-only successor commit passes WD-QUINT-001 with 0 findings!
+  assert_eq(
+    check_quint_controls_receipt_bound(
+      true,
+      quint_rcpt,
+      live_hashes,
+      ok_paths,
+      base_sha,
+      followup_head,
+      followup_tree,
+      runner_sha,
+      freeze_tree,
+      true,
+      evidence_only_diff,
+      false,
+      false,
+    ).length(),
+    0,
+  )
+  // Single 1-byte edit to ANY libs/*, spec/*, models/*, bindings/*, bin/*, or examples/* path FAILS HIGH!
+  for bad_edit in [
+    "libs/crypto_field/fe.mbt",
+    "spec/CustodyWalAnchor.qnt",
+    "models/quint/silverfire_multicore.qnt",
+    "bindings/c/selune.h",
+    "bin/selune",
+    "examples/oracles/ecdsa/bench/run_bench.mjs",
+  ] {
+    let diff_with_code = evidence_only_diff.copy()
+    diff_with_code.push(bad_edit)
+    let fq = check_quint_controls_receipt_bound(
+      true,
+      quint_rcpt,
+      live_hashes,
+      ok_paths,
+      base_sha,
+      followup_head,
+      followup_tree,
+      runner_sha,
+      freeze_tree,
+      true,
+      diff_with_code,
+      false,
+      false,
+    )
+    assert_eq(fq.length(), 1)
+    assert_eq(fq[0].id, "WD-QUINT-001")
+    assert_eq(fq[0].severity, Severity::High)
+    assert_true(fq[0].evidence.contains(bad_edit))
+  }
+  // Non-ancestor commit FAILS HIGH!
+  let fq_non_anc = check_quint_controls_receipt_bound(
+    true, quint_rcpt, live_hashes, ok_paths, base_sha, followup_head, followup_tree,
+    runner_sha, freeze_tree, false, evidence_only_diff, false, false,
+  )
+  assert_eq(fq_non_anc.length(), 1)
+  assert_true(fq_non_anc[0].title.contains("not an ancestor"))
+
+  // 3. R1-24 WD-BENCH-001 Merkle-safe successor commit positive + negative controls under release_cut_strict=true
+  let hist_rcpt = "{\"schema_version\":2,\"engines\":{\"silverfire_native\":{\"ops\":{\"secp256k1_verify\":{\"median_us\":16.134}}},\"libsecp256k1\":{\"ops\":{\"secp256k1_verify\":{\"median_us\":17.648}}}}}"
+  let hist_sha = sha256_hex(Bytes::from_array(to_fixed_bytes(hist_rcpt)[:]))
+  let cand_rcpt =
+    #|{
+    #|  "schema_version": 3,
+    #|  "code_freeze_commit": "1111111111111111111111111111111111111111",
+    #|  "git_head": "1111111111111111111111111111111111111111",
+    #|  "git_tree_sha": "2222222222222222222222222222222222222222",
+    #|  "provenance": {
+    #|    "code_freeze_commit": "1111111111111111111111111111111111111111",
+    #|    "tree_sha": "2222222222222222222222222222222222222222",
+    #|    "git_dirty": false,
+    #|    "executable_inputs": {"c_bench": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    #|    "loaded_libraries": [{"name": "libcrypto.so.3", "path": "/usr/lib/libcrypto.so.3", "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}],
+    #|    "compiler_flags": {"cc": "clang 20", "cflags": "-O3", "ldflags": "-lcrypto"},
+    #|    "hardware": {"arch": "arm64", "cpu_model": "ARMv9"},
+    #|    "toolchain": {"moon": "0.1.2026", "clang": "20.1"},
+    #|    "dispatch": {"openssl": {"observed": true, "provider": "default"}},
+    #|    "blinding_posture": {"silverfire_native": "unblinded_ct", "openssl": "randomized_default"}
+    #|  },
+    #|  "engines": {"silverfire_native": {"ops": {"secp256k1_verify": {"median_us": 16.00}}}}
+    #|}
+    #|
+  let cand_sha = sha256_hex(Bytes::from_array(to_fixed_bytes(cand_rcpt)[:]))
+  let lock_rc_cut = "{\"schema_version\":\"selune.rc-metrics-lock.v2\",\"historical_baseline_lock\":{\"release\":\"v0.3.1\",\"admits_candidate_release\":false,\"receipts\":[{\"id\":\"r1\",\"path\":\"openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json\",\"sha256\":\"" +
+    hist_sha +
+    "\"}]},\"candidate_release_lock\":{\"release\":\"v0.3.2\",\"required_min_schema_version\":3,\"candidate_admission_state\":\"admitted\",\"required_candidate_ids\":[\"cand_arm64\"],\"candidate_receipts\":[{\"id\":\"cand_arm64\",\"path\":\"receipts/ecdsa-benchmarks-arm64-v032.json\",\"sha256\":\"" +
+    cand_sha +
+    "\",\"code_freeze_commit\":\"" +
+    freeze_commit +
+    "\",\"git_tree_sha\":\"" +
+    freeze_tree +
+    "\"}]},\"paired_metrics\":[{\"metric_id\":\"k1\",\"release_scope\":\"historical_v031_baseline\",\"receipt_path\":\"openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json\",\"op\":\"secp256k1_verify\",\"sf_engine\":\"silverfire_native\",\"ref_engine\":\"libsecp256k1\",\"denominator\":\"libsecp256k1 v0.8.0\",\"sf_median_us\":\"16.13\",\"ref_median_us\":\"17.65\",\"lower_side\":\"silverfire\"}],\"superseded_digests\":[],\"consumers\":[{\"path\":\"README.md\",\"required_full_digests\":[\"openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json\"],\"required_substrings\":[\"16.13\"]}]}"
+  let rcpt_hashes : Map[String, String] = Map([])
+  rcpt_hashes["openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json"] = hist_sha
+  rcpt_hashes["receipts/ecdsa-benchmarks-arm64-v032.json"] = cand_sha
+  let rcpt_contents : Map[String, String] = Map([])
+  rcpt_contents["openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json"] = hist_rcpt
+  rcpt_contents["receipts/ecdsa-benchmarks-arm64-v032.json"] = cand_rcpt
+  let consumers : Map[String, String] = Map([])
+  consumers["README.md"] = "digest=" + hist_sha + " median=16.13"
+
+  // Extract commits helper finds freeze_commit
+  assert_eq(
+    extract_benchmark_lock_candidate_commits(lock_rc_cut, rcpt_contents),
+    [freeze_commit],
+  )
+
+  // Evidence-only successor commit PASSES under release_cut_strict=true (`--release-cut`)!
+  let ok_bindings : Map[String, ReceiptCommitBinding] = Map([])
+  ok_bindings[freeze_commit] = {
+    commit_sha: freeze_commit,
+    resolved_tree_sha: freeze_tree,
+    is_ancestor_of_head: true,
+    changed_paths_to_head: evidence_only_diff,
+    diff_probe_ok: true,
+  }
+  assert_eq(
+    check_benchmark_metric_lock_merkle(
+      true,
+      lock_rc_cut,
+      rcpt_hashes,
+      rcpt_contents,
+      consumers,
+      true,
+      followup_head,
+      followup_tree,
+      ok_bindings,
+    ).length(),
+    0,
+  )
+
+  // Single 1-byte edit to ANY libs/* or spec/* or examples/* file FAILS HIGH under --release-cut!
+  for bad_edit in [
+    "libs/crypto_ecdsa/sign.mbt",
+    "spec/CustodyWalAnchor.qnt",
+    "models/quint/silverfire_multicore.qnt",
+    "bindings/c/selune.h",
+    "bin/selune",
+    "examples/oracles/ecdsa/bench/run_bench.mjs",
+  ] {
+    let diff_with_code = evidence_only_diff.copy()
+    diff_with_code.push(bad_edit)
+    let bad_bindings : Map[String, ReceiptCommitBinding] = Map([])
+    bad_bindings[freeze_commit] = {
+      commit_sha: freeze_commit,
+      resolved_tree_sha: freeze_tree,
+      is_ancestor_of_head: true,
+      changed_paths_to_head: diff_with_code,
+      diff_probe_ok: true,
+    }
+    let fb = check_benchmark_metric_lock_merkle(
+      true,
+      lock_rc_cut,
+      rcpt_hashes,
+      rcpt_contents,
+      consumers,
+      true,
+      followup_head,
+      followup_tree,
+      bad_bindings,
+    )
+    assert_true(fb.length() >= 1)
+    assert_eq(fb[0].id, "WD-BENCH-001")
+    assert_eq(fb[0].severity, Severity::High)
+    assert_true(fb[0].evidence.contains(bad_edit))
+  }
+
+  // Non-ancestor commit, forged tree SHA, and failed diff probe ALL FAIL HIGH under --release-cut!
+  let non_anc_bindings : Map[String, ReceiptCommitBinding] = Map([])
+  non_anc_bindings[freeze_commit] = {
+    commit_sha: freeze_commit,
+    resolved_tree_sha: freeze_tree,
+    is_ancestor_of_head: false,
+    changed_paths_to_head: evidence_only_diff,
+    diff_probe_ok: true,
+  }
+  let fb_non_anc = check_benchmark_metric_lock_merkle(
+    true, lock_rc_cut, rcpt_hashes, rcpt_contents, consumers, true, followup_head,
+    followup_tree, non_anc_bindings,
+  )
+  assert_true(fb_non_anc.length() >= 1)
+  assert_true(fb_non_anc[0].title.contains("not an ancestor"))
+
+  let forged_tree_bindings : Map[String, ReceiptCommitBinding] = Map([])
+  forged_tree_bindings[freeze_commit] = {
+    commit_sha: freeze_commit,
+    resolved_tree_sha: followup_tree,
+    is_ancestor_of_head: true,
+    changed_paths_to_head: evidence_only_diff,
+    diff_probe_ok: true,
+  }
+  let fb_forged = check_benchmark_metric_lock_merkle(
+    true, lock_rc_cut, rcpt_hashes, rcpt_contents, consumers, true, followup_head,
+    followup_tree, forged_tree_bindings,
+  )
+  assert_true(fb_forged.length() >= 1)
+  assert_true(fb_forged[0].title.contains("git object"))
+
+  let diff_err_bindings : Map[String, ReceiptCommitBinding] = Map([])
+  diff_err_bindings[freeze_commit] = {
+    commit_sha: freeze_commit,
+    resolved_tree_sha: freeze_tree,
+    is_ancestor_of_head: true,
+    changed_paths_to_head: [],
+    diff_probe_ok: false,
+  }
+  let fb_diff_err = check_benchmark_metric_lock_merkle(
+    true, lock_rc_cut, rcpt_hashes, rcpt_contents, consumers, true, followup_head,
+    followup_tree, diff_err_bindings,
+  )
+  assert_true(fb_diff_err.length() >= 1)
+  assert_true(fb_diff_err[0].title.contains("Unable to verify changed paths"))
+}

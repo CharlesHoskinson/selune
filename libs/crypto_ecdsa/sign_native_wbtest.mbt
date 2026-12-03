@@ -4011,7 +4011,7 @@ test "R1-01 + A1-01..A1-09: handle-only Schnorr, rotation atomicity, in-vault fp
   assert_true(vault.has_c11_scalar_signer())
   assert_true(vault.has_c11_schnorr_signer())
 
-  // BIP-340 Vector 1 (d has odd P.y -> exercises branchless d negation inside C vault)
+  // BIP-340 Vector 1 (even P.y -> 0x02 compressed prefix; Vector 3 & d=n-1 below exercise odd P.y branchless d negation inside C vault)
   let d_vec1 = must_hex(
     "b7e151628aed2a6abf7158809cf4f3c762e7160f38b4da56a784d9045190cfef",
   )
@@ -4054,6 +4054,7 @@ test "R1-01 + A1-01..A1-09: handle-only Schnorr, rotation atomicity, in-vault fp
   assert_eq(out1.profile_id(), SCHNORR_BIP340_CUSTODY_PROFILE_ID)
   assert_eq(@codec.bytes_to_hex(out1.pubkey_xonly_32()), want_pk1)
   assert_eq(@codec.bytes_to_hex(out1.sig_64()), want_sig1)
+  assert_eq(verify_schnorr_secp256k1(out1.pubkey_xonly_32(), msg_vec1, out1.sig_64()), Valid)
   assert_eq(out1.r_bytes().length(), 32)
   assert_eq(out1.s_bytes().length(), 32)
   assert_true(out1.reservation_key().length() > 0)
@@ -4061,6 +4062,92 @@ test "R1-01 + A1-01..A1-09: handle-only Schnorr, rotation atomicity, in-vault fp
   let out2 = ds1.sign_schnorr_bip340(h2, msg_vec2, aux_policy=ExplicitAux32(aux_vec2)).unwrap()
   assert_eq(@codec.bytes_to_hex(out2.pubkey_xonly_32()), want_pk2)
   assert_eq(@codec.bytes_to_hex(out2.sig_64()), want_sig2)
+  assert_eq(verify_schnorr_secp256k1(out2.pubkey_xonly_32(), msg_vec2, out2.sig_64()), Valid)
+
+  // R1-01-T: Official BIP-340 Vector 3 (odd P.y -> exercises branchless d negation),
+  // Official BIP-340 variable-length KATs 15..18 (0B, 1B, 17B, 100B), and odd-Y key
+  // (d = n - 1 -> P = -G, x-only pk = G.x) variable-length signatures (0B, 1B, 12B, 17B, 32B, 200B),
+  // ALL cryptographically verified with `verify_schnorr_secp256k1`!
+  let d_vec3_buf = wb_bytes_to_fixed(
+    must_hex("0b432b2677937381aef05bb02a66ecd012773062cf3fa2549e44f58ed2401710"),
+  )
+  let h3 = ds1.import_secp256k1_key_wipeable("k-vec3", "phys-vec3", 1L, d_vec3_buf).unwrap()
+  assert_true(wb_fixed_is_all_zero(d_vec3_buf))
+  let msg_vec3 = Bytes::make(32, b'\xff')
+  let aux_vec3 = Bytes::make(32, b'\xff')
+  let out3 = ds1.sign_schnorr_bip340(h3, msg_vec3, aux_policy=ExplicitAux32(aux_vec3)).unwrap()
+  assert_eq(
+    @codec.bytes_to_hex(out3.pubkey_xonly_32()),
+    "25d1dff95105f5253c4022f628a996ad3a0d95fbf21d468a1b33f8c160d8f517",
+  )
+  assert_eq(
+    @codec.bytes_to_hex(out3.sig_64()),
+    "7eb0509757e246f19449885651611cb965ecc1a187dd51b64fda1edc9637d5ec97582b9cb13db3933705b32ba982af5af25fd78881ebb32771fc5922efc66ea3",
+  )
+  assert_eq(verify_schnorr_secp256k1(out3.pubkey_xonly_32(), msg_vec3, out3.sig_64()), Valid)
+
+  let d_var_buf = wb_bytes_to_fixed(
+    must_hex("0340034003400340034003400340034003400340034003400340034003400340"),
+  )
+  let h_var = ds1.import_secp256k1_key_wipeable("k-var", "phys-var", 1L, d_var_buf).unwrap()
+  assert_true(wb_fixed_is_all_zero(d_var_buf))
+  let aux_zero = Bytes::make(32, b'\x00')
+  let v15_out = ds1.sign_schnorr_bip340(h_var, b"", aux_policy=ExplicitAux32(aux_zero)).unwrap()
+  assert_eq(
+    @codec.bytes_to_hex(v15_out.sig_64()),
+    "71535db165ecd9fbbc046e5ffaea61186bb6ad436732fccc25291a55895464cf6069ce26bf03466228f19a3a62db8a649f2d560fac652827d1af0574e427ab63",
+  )
+  assert_eq(verify_schnorr_secp256k1(v15_out.pubkey_xonly_32(), b"", v15_out.sig_64()), Valid)
+  let msg_v16 = must_hex("11")
+  let v16_out = ds1.sign_schnorr_bip340(h_var, msg_v16, aux_policy=ExplicitAux32(aux_zero)).unwrap()
+  assert_eq(
+    @codec.bytes_to_hex(v16_out.sig_64()),
+    "08a20a0afef64124649232e0693c583ab1b9934ae63b4c3511f3ae1134c6a303ea3173bfea6683bd101fa5aa5dbc1996fe7cacfc5a577d33ec14564cec2bacbf",
+  )
+  assert_eq(verify_schnorr_secp256k1(v16_out.pubkey_xonly_32(), msg_v16, v16_out.sig_64()), Valid)
+  let msg_v17 = must_hex("0102030405060708090a0b0c0d0e0f1011")
+  let v17_out = ds1.sign_schnorr_bip340(h_var, msg_v17, aux_policy=ExplicitAux32(aux_zero)).unwrap()
+  assert_eq(
+    @codec.bytes_to_hex(v17_out.sig_64()),
+    "5130f39a4059b43bc7cac09a19ece52b5d8699d1a71e3c52da9afdb6b50ac370c4a482b77bf960f8681540e25b6771ece1e5a37fd80e5a51897c5566a97ea5a5",
+  )
+  assert_eq(verify_schnorr_secp256k1(v17_out.pubkey_xonly_32(), msg_v17, v17_out.sig_64()), Valid)
+  let msg_v18 = Bytes::make(100, b'\x99')
+  let v18_out = ds1.sign_schnorr_bip340(h_var, msg_v18, aux_policy=ExplicitAux32(aux_zero)).unwrap()
+  assert_eq(
+    @codec.bytes_to_hex(v18_out.sig_64()),
+    "403b12b0d8555a344175ea7ec746566303321e5dbfa8be6f091635163eca79a8585ed3e3170807e7c03b720fc54c7b23897fcba0e9d0b4a06894cfd249f22367",
+  )
+  assert_eq(verify_schnorr_secp256k1(v18_out.pubkey_xonly_32(), msg_v18, v18_out.sig_64()), Valid)
+
+  let d_odd_buf = wb_bytes_to_fixed(
+    must_hex("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140"),
+  )
+  let h_odd = ds1.import_secp256k1_key_wipeable("k-odd", "phys-odd", 1L, d_odd_buf).unwrap()
+  assert_true(wb_fixed_is_all_zero(d_odd_buf))
+  let msg_200 = Bytes::make(200, b'\x5a')
+  let odd_cases : Array[(Bytes, Bytes, String)] = [
+    (b"", aux_vec1, "54986e09bbd5ee8730ce6dfd65f6647c2a3b14843dc731c3c76c283c032fed8bd6b6e0d8b0dfb20513cc7ecd02e072309f0f7b261fc97bd7c7953c9c9f8e241e"),
+    (msg_v16, aux_vec1, "8b9eeeea587c4ead2b80ca4abc0313405945bf8d805db9c1920e807a1bb38ef459b3589ccc45908defcde213a2fb1c57061c9eb9431e7ac74a2d2f16dafee2ab"),
+    (b"hello bip340", aux_vec1, "9c419f3db3a992682fd3eb2152e5843015cc230d808256f39bce334c86bb8aad01176a14de50cf231aaa2d603bff96b5bc8c1c07d2dba42ce121f9109d821a1d"),
+    (msg_v17, aux_vec2, "484f043bb7aae050341b84e48fef3579ca71bd87b38d81c66eb977eb5b2f8abafaaea9d1884185e6ccc2cb13d461d3bdebdf65b4c2dc8c437304ab4864a301db"),
+    (msg_vec1, aux_vec2, "959a2d72f08f50c4be0fbee0f890d5752d14ff998dc0b7354964d1691b2b73456e200057171144d55c25d6f591855e4c63a97f0965fd14fd56acfca7f4f91d0b"),
+    (msg_200, aux_vec2, "ccf0d7d4694ee4c78f2504bb7750db2bc7ddedd753448b62188e0bd9b154f4feb7bea09d664d1bf0a61afc529b2f1d55ac04e0786d5554c38c8c5579fbb94c21"),
+  ]
+  for c in odd_cases {
+    let (m, a, want_hex) = c
+    let out = ds1.sign_schnorr_bip340(h_odd, m, aux_policy=ExplicitAux32(a)).unwrap()
+    assert_eq(
+      @codec.bytes_to_hex(out.pubkey_xonly_32()),
+      "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+    )
+    assert_eq(@codec.bytes_to_hex(out.sig_64()), want_hex)
+    assert_eq(verify_schnorr_secp256k1(out.pubkey_xonly_32(), m, out.sig_64()), Valid)
+    assert_true(
+      verify_schnorr_secp256k1(out.pubkey_xonly_32(), b"tampered-msg", out.sig_64())
+        is InvalidSignature(_),
+    )
+  }
 
   // 2. A1-02 + A1-03 + A1-04: Duplicate material rejected via in-vault fingerprint on BOTH curves,
   //    AND wipeable buffer is unconditionally zeroized on EVERY error path!

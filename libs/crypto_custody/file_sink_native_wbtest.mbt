@@ -3737,6 +3737,155 @@ test "R1-04 native: unverified public persist_snapshot replacement preserves WAL
   assert_eq(wal_after_unverified, wal_before)
   assert_eq(sink1.high_water_sequence(), j1.sequence_u64())
 
+  // 2b. R1-04 full-bundle atomic replacement (`wal_part.length() > 0`):
+  //     Construct a valid-ancestor `base_part + wal_part` bundle (both with forged
+  //     key and with legitimate key) and submit directly via public `persist_snapshot`
+  //     WITHOUT `AuthenticatedCompactionProof`. MUST fail closed BEFORE modifying
+  //     disk, preserving `journal.v3`, `wal.v3`, and `journal.v3.anchor` byte-for-byte!
+  let journal_before_bundle = match native_read_all_opt(dir + "/journal.v3") {
+    Some(b) => b
+    None => fail("expected active journal.v3 on disk")
+  }
+  let anchor_before_bundle = match native_read_all_opt(dir + "/journal.v3.anchor") {
+    Some(b) => b
+    None => fail("expected active journal.v3.anchor on disk")
+  }
+  let bundle_base_bytes = forged_j.export_framed_bytes()
+  let bundle_base_dig = sha256_digest32(bundle_base_bytes)
+  let wrong_bundle_key = derive_standalone_journal_auth_key(wb_seed(b'\x99'))
+  let (wb_in, wb_out) = build_hmac_base_states(
+    wrong_bundle_key,
+    @utf8.encode("selune:custody:wal-mac:v3:"),
+  )
+  let forged_bundle_wal = encode_wal_record_fast(
+    digest32_from_hex(forged_j.lineage_id()).unwrap().to_bytes(),
+    wb_in,
+    wb_out,
+    forged_j.sequence_u64() + 2UL,
+    forged_j.revocation_count(),
+    bundle_base_dig,
+    [
+      WalOpRecordPending(
+        {
+          request_id: "r104-forged-bundle-req",
+          intent_digest: wb_wal_digest("r104-bundle", 1),
+          key_id: "k-r104",
+          key_epoch: 1L,
+        },
+        @crypto_types.Sign,
+        Some({ key_id: "k-r104", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(9) }),
+        phys,
+        1L,
+        "ecdsa-custody-signer",
+      ),
+    ],
+  )
+  zeroize_fixed(wrong_bundle_key)
+  let unverified_bundle = Bytes::from_iter(
+    bundle_base_bytes.iter().concat(forged_bundle_wal.iter()),
+  )
+  let unverified_bundle_seq = forged_j.sequence_u64() + 2UL
+  match
+    DurableJournalSink::persist_snapshot(
+      sink1,
+      unverified_bundle,
+      unverified_bundle_seq,
+    ) {
+    Err(CustodyRejected(code~, reason~, ..)) => {
+      assert_eq(code, @crypto_types.UnauthorizedOperation)
+      assert_eq(reason, "wal_cleanup_requires_authenticated_compaction_proof")
+    }
+    _ => fail("unverified public full-bundle persist_snapshot MUST be rejected")
+  }
+  // Verify `wal.v3`, `journal.v3`, and `.anchor` are ALL preserved BYTE-FOR-BYTE!
+  assert_eq(native_read_all_opt(dir + "/wal.v3"), Some(wal_before))
+  assert_eq(native_read_all_opt(dir + "/journal.v3"), Some(journal_before_bundle))
+  assert_eq(native_read_all_opt(dir + "/journal.v3.anchor"), Some(anchor_before_bundle))
+  assert_eq(sink1.high_water_sequence(), j1.sequence_u64())
+
+  // Also test a validly-HMAC'd full bundle without proof -> still rejected, WAL intact;
+  // then verify authenticated `with_authenticated_compaction_proof` admits full-bundle replacement
+  // on a fresh copy sink.
+  let real_bundle_key = derive_standalone_journal_auth_key(seed)
+  let (rb_in, rb_out) = build_hmac_base_states(
+    real_bundle_key,
+    @utf8.encode("selune:custody:wal-mac:v3:"),
+  )
+  let valid_bundle_wal = encode_wal_record_fast(
+    digest32_from_hex(forged_j.lineage_id()).unwrap().to_bytes(),
+    rb_in,
+    rb_out,
+    forged_j.sequence_u64() + 2UL,
+    forged_j.revocation_count(),
+    bundle_base_dig,
+    [
+      WalOpRecordPending(
+        {
+          request_id: "r104-valid-bundle-req",
+          intent_digest: wb_wal_digest("r104-bundle", 2),
+          key_id: "k-r104",
+          key_epoch: 1L,
+        },
+        @crypto_types.Sign,
+        Some({ key_id: "k-r104", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(10) }),
+        phys,
+        1L,
+        "ecdsa-custody-signer",
+      ),
+    ],
+  )
+  zeroize_fixed(real_bundle_key)
+  let valid_bundle = Bytes::from_iter(
+    bundle_base_bytes.iter().concat(valid_bundle_wal.iter()),
+  )
+  match
+    DurableJournalSink::persist_snapshot(
+      sink1,
+      valid_bundle,
+      unverified_bundle_seq,
+    ) {
+    Err(CustodyRejected(code~, reason~, ..)) => {
+      assert_eq(code, @crypto_types.UnauthorizedOperation)
+      assert_eq(reason, "wal_cleanup_requires_authenticated_compaction_proof")
+    }
+    _ => fail("unprovenanced public full-bundle persist_snapshot MUST be rejected even with valid MAC")
+  }
+  assert_eq(native_read_all_opt(dir + "/wal.v3"), Some(wal_before))
+  assert_eq(sink1.high_water_sequence(), j1.sequence_u64())
+
+  // Positive control: sealed `AuthenticatedCompactionProof` permits authenticated full-bundle
+  // replacement on a dedicated scratch dir with existing WAL!
+  let dir_bundle_ok = "/tmp/selune-v030-custody-r104-bundle-proof-ok"
+  cleanup_test_custody_dir(dir_bundle_ok)
+  let init_bundle_dir = FileJournalSink::open(dir_bundle_ok)
+  init_bundle_dir.close()
+  native_atomic_write(dir_bundle_ok + "/journal.v3", journal_before_bundle)
+  native_atomic_write(dir_bundle_ok + "/wal.v3", wal_before)
+  native_atomic_write(dir_bundle_ok + "/journal.v3.anchor", anchor_before_bundle)
+  let sink_bundle_ok = FileJournalSink::open(dir_bundle_ok)
+  let pre_anc = sink_bundle_ok.read_anchor().unwrap()
+  let bundle_proof = j1.verify_and_mint_compaction_proof(
+    valid_bundle,
+    pre_anc,
+    sink_bundle_ok.high_water_sequence(),
+  ) catch {
+    err => fail("bundle_proof failed: " + err.safe_summary())
+  }
+  assert_true(
+    with_authenticated_compaction_proof(bundle_proof, fn() {
+      DurableJournalSink::persist_snapshot(
+        sink_bundle_ok,
+        valid_bundle,
+        unverified_bundle_seq,
+      )
+    })
+      is Ok(_),
+  )
+  assert_eq(sink_bundle_ok.high_water_sequence(), unverified_bundle_seq)
+  assert_eq(native_read_all_opt(dir_bundle_ok + "/wal.v3"), Some(valid_bundle_wal))
+  sink_bundle_ok.close()
+  cleanup_test_custody_dir(dir_bundle_ok)
+
   // 3. Crash-style superseded WAL scenario: write compacted `journal.v3` + `.anchor`
   //    while leaving the superseded `wal.v3` on disk, then verify direct public
   //    `persist_snapshot` (same-seq idempotent cleanup) ALSO fails closed without

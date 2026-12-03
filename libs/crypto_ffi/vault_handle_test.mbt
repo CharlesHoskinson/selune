@@ -251,7 +251,7 @@ test "r1_01_a1_02: VaultHandleSecp256k1 official BIP-340 vectors 0-3, variable-l
     "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
   )
 
-  // Official BIP-340 Vector 1: odd P.y (exercises branchless d negation) + nonzero aux = 1
+  // Official BIP-340 Vector 1: even P.y (0x02 compressed prefix) + nonzero aux = 1
   let d1 = vh_test_hex32(
     "b7e151628aed2a6abf7158809cf4f3c762e7160f38b4da56a784d9045190cfef",
   )
@@ -283,7 +283,8 @@ test "r1_01_a1_02: VaultHandleSecp256k1 official BIP-340 vectors 0-3, variable-l
     "5831aaeed7b44bb74e5eab94ba9d4294c49bcf2a60728d8b4c200f50dd313c1bab745879a5ad954a72c45a91c3a51d3c7adea98d82f8481e0e1e03674a6f3fb7",
   )
 
-  // Official BIP-340 Vector 3: all-0xFF aux_rand & all-0xFF message
+  // Official BIP-340 Vector 3: odd P.y (0x03 compressed prefix, exercises branchless d negation),
+  // all-0xFF aux_rand & all-0xFF message
   let d3 = vh_test_hex32(
     "0b432b2677937381aef05bb02a66ecd012773062cf3fa2549e44f58ed2401710",
   )
@@ -368,8 +369,46 @@ test "r1_01_a1_02: VaultHandleSecp256k1 official BIP-340 vectors 0-3, variable-l
   assert_eq(h2.sign_schnorr_bip340_ct(msg2, aux2, want_pk2).sig64, want_sig2)
   assert_eq(h3.sign_schnorr_bip340_ct(msg3, aux3, want_pk3).sig64, want_sig3)
 
-  // R1-01-T: variable-length messages (0B empty, 12B short, 17B, 200B multi-block)
-  // including odd-Y key negation (d = n - 1 -> P = -G has odd y, x-only pk = G.x)
+  // R1-01-T: official BIP-340 variable-length KAT vectors 15, 16, 17, 18 from
+  // `bip-0340/test-vectors.csv` (0B, 1B, 17B, 100B exact 64-byte signatures)
+  let d_var = vh_test_hex32(
+    "0340034003400340034003400340034003400340034003400340034003400340",
+  )
+  let pk_var = vh_test_hex32(
+    "778caa53b4393ac467774d09497a87224bf9fab6f6e68b23086497324d6fd117",
+  )
+  let h_var = @agentic_crypto_ffi.VaultHandleSecp256k1::alloc_from_bytes(d_var)
+  let var_pub_fp = h_var.derive_pub_and_fp_ct()
+  assert_eq(var_pub_fp.pubkey[0], b'\x02')
+  for i = 0; i < 32; i = i + 1 {
+    assert_eq(var_pub_fp.pubkey[1 + i], pk_var[i])
+  }
+  let msg_v15_0 = b""
+  let msg_v16_1 = vh_test_hex_bytes("11")
+  let msg_v17_17 = vh_test_hex_bytes("0102030405060708090a0b0c0d0e0f1011")
+  let msg_v18_100 = Bytes::make(100, b'\x99')
+  let want_sig15 = vh_test_hex_bytes(
+    "71535db165ecd9fbbc046e5ffaea61186bb6ad436732fccc25291a55895464cf6069ce26bf03466228f19a3a62db8a649f2d560fac652827d1af0574e427ab63",
+  )
+  let want_sig16 = vh_test_hex_bytes(
+    "08a20a0afef64124649232e0693c583ab1b9934ae63b4c3511f3ae1134c6a303ea3173bfea6683bd101fa5aa5dbc1996fe7cacfc5a577d33ec14564cec2bacbf",
+  )
+  let want_sig17 = vh_test_hex_bytes(
+    "5130f39a4059b43bc7cac09a19ece52b5d8699d1a71e3c52da9afdb6b50ac370c4a482b77bf960f8681540e25b6771ece1e5a37fd80e5a51897c5566a97ea5a5",
+  )
+  let want_sig18 = vh_test_hex_bytes(
+    "403b12b0d8555a344175ea7ec746566303321e5dbfa8be6f091635163eca79a8585ed3e3170807e7c03b720fc54c7b23897fcba0e9d0b4a06894cfd249f22367",
+  )
+  assert_eq(h_var.sign_schnorr_bip340_ct(msg_v15_0, aux0, pk_var).sig64, want_sig15)
+  assert_eq(h_var.sign_schnorr_bip340_ct(msg_v16_1, aux0, pk_var).sig64, want_sig16)
+  assert_eq(h_var.sign_schnorr_bip340_ct(msg_v17_17, aux0, pk_var).sig64, want_sig17)
+  assert_eq(h_var.sign_schnorr_bip340_ct(msg_v18_100, aux0, pk_var).sig64, want_sig18)
+  h_var.wipe_and_free()
+
+  // R1-01-T: variable-length messages (0B empty, 1B, 12B short, 17B, 32B, 200B multi-block)
+  // under odd-Y key negation (d = n - 1 -> P = -G has odd y, x-only pk = G.x)
+  // verified against exact independently-verified 64-byte BIP-340 KATs
+  // (also verified via `verify_schnorr_secp256k1` in `libs/crypto_ecdsa/sign_native_wbtest.mbt`)
   let d_odd_neg_g = vh_test_hex32(
     "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140",
   )
@@ -382,22 +421,44 @@ test "r1_01_a1_02: VaultHandleSecp256k1 official BIP-340 vectors 0-3, variable-l
   for i = 0; i < 32; i = i + 1 {
     assert_eq(odd_pub_fp.pubkey[1 + i], pk_g_xonly[i])
   }
-  let zero64 = Bytes::make(64, b'\x00')
   let msg_empty = b""
+  let msg_1 = vh_test_hex_bytes("11")
   let msg_short = b"hello bip340"
   let msg_17 = vh_test_hex_bytes("0102030405060708090a0b0c0d0e0f1011")
+  let msg_32 = msg1
   let msg_200 = Bytes::make(200, b'\x5a')
+  let want_odd_empty = vh_test_hex_bytes(
+    "54986e09bbd5ee8730ce6dfd65f6647c2a3b14843dc731c3c76c283c032fed8bd6b6e0d8b0dfb20513cc7ecd02e072309f0f7b261fc97bd7c7953c9c9f8e241e",
+  )
+  let want_odd_1 = vh_test_hex_bytes(
+    "8b9eeeea587c4ead2b80ca4abc0313405945bf8d805db9c1920e807a1bb38ef459b3589ccc45908defcde213a2fb1c57061c9eb9431e7ac74a2d2f16dafee2ab",
+  )
+  let want_odd_short = vh_test_hex_bytes(
+    "9c419f3db3a992682fd3eb2152e5843015cc230d808256f39bce334c86bb8aad01176a14de50cf231aaa2d603bff96b5bc8c1c07d2dba42ce121f9109d821a1d",
+  )
+  let want_odd_17 = vh_test_hex_bytes(
+    "484f043bb7aae050341b84e48fef3579ca71bd87b38d81c66eb977eb5b2f8abafaaea9d1884185e6ccc2cb13d461d3bdebdf65b4c2dc8c437304ab4864a301db",
+  )
+  let want_odd_32 = vh_test_hex_bytes(
+    "959a2d72f08f50c4be0fbee0f890d5752d14ff998dc0b7354964d1691b2b73456e200057171144d55c25d6f591855e4c63a97f0965fd14fd56acfca7f4f91d0b",
+  )
+  let want_odd_200 = vh_test_hex_bytes(
+    "ccf0d7d4694ee4c78f2504bb7750db2bc7ddedd753448b62188e0bd9b154f4feb7bea09d664d1bf0a61afc529b2f1d55ac04e0786d5554c38c8c5579fbb94c21",
+  )
   let sig_empty = h_odd.sign_schnorr_bip340_ct(msg_empty, aux1, pk_g_xonly).sig64
   let sig_empty_rep = h_odd.sign_schnorr_bip340_ct(msg_empty, aux1, pk_g_xonly).sig64
+  let sig_1 = h_odd.sign_schnorr_bip340_ct(msg_1, aux1, pk_g_xonly).sig64
   let sig_short = h_odd.sign_schnorr_bip340_ct(msg_short, aux1, pk_g_xonly).sig64
   let sig_17 = h_odd.sign_schnorr_bip340_ct(msg_17, aux2, pk_g_xonly).sig64
+  let sig_32 = h_odd.sign_schnorr_bip340_ct(msg_32, aux2, pk_g_xonly).sig64
   let sig_200 = h_odd.sign_schnorr_bip340_ct(msg_200, aux2, pk_g_xonly).sig64
-  assert_eq(sig_empty.length(), 64)
-  assert_true(sig_empty != zero64)
+  assert_eq(sig_empty, want_odd_empty)
   assert_eq(sig_empty, sig_empty_rep)
-  assert_true(sig_short != zero64 && sig_short != sig_empty)
-  assert_true(sig_17 != zero64 && sig_17 != sig_short)
-  assert_true(sig_200 != zero64 && sig_200 != sig_17)
+  assert_eq(sig_1, want_odd_1)
+  assert_eq(sig_short, want_odd_short)
+  assert_eq(sig_17, want_odd_17)
+  assert_eq(sig_32, want_odd_32)
+  assert_eq(sig_200, want_odd_200)
 
   // Mismatched expected_pub_xonly32 fails closed with MBCRYPTO_DETAIL_PUBKEY_MISMATCH
   // (exact 64-byte all-zero output buffer verification also asserted in whitebox FFI test)

@@ -60,13 +60,92 @@ fn required_quint_controls_for(
   }
 }
 
-///| Extract `git_head` from a raw Quint controls receipt JSON string (empty on error).
+///| Live git repository verification proof for a receipt's declared ancestor commit
+/// (`R1-22`, `R1-24`). Solves the Git Merkle self-hash paradox cleanly without
+/// relaxing code/model/runner integrity.
+pub(all) struct ReceiptCommitBinding {
+  commit_sha : String
+  resolved_tree_sha : String
+  is_ancestor_of_head : Bool
+  changed_paths_to_head : Array[String]
+  diff_probe_ok : Bool
+}
+
+///| Strict non-code release-evidence path allowlist (`R1-22`, `R1-24`).
+/// A follow-up receipt/metadata commit (`receipt.git_head..HEAD`) may touch ONLY:
+/// - `receipts/*`
+/// - `docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json`
+/// - `openspec/changes/*/receipts/*`
+/// - `openspec/changes/*/obligations.mars`
+/// - `graphify-out/*`
+/// - `docs/architecture/*`
+/// - `docs/warden/WARDEN-LOG.md`
+/// - `llm-wiki/*`
+/// ANY change to `libs/*`, `spec/*`, `models/*`, `bindings/*`, `bin/*`, `examples/*`,
+/// `ffi/*`, `proofs/*`, or any other path returns `false` and invalidates the receipt!
+pub fn is_release_evidence_only_path(path : String) -> Bool {
+  let norm = normalize_rel_path(path)
+  if norm == "" || norm.has_prefix("/") || norm.contains("..") {
+    return false
+  }
+  if (norm.has_prefix("receipts/") && norm.length() > "receipts/".length()) ||
+    norm == "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json" ||
+    (norm.has_prefix("graphify-out/") && norm.length() > "graphify-out/".length()) ||
+    (norm.has_prefix("docs/architecture/") && norm.length() > "docs/architecture/".length()) ||
+    norm == "docs/warden/WARDEN-LOG.md" ||
+    (norm.has_prefix("llm-wiki/") && norm.length() > "llm-wiki/".length()) {
+    return true
+  }
+  let prefix = "openspec/changes/"
+  if norm.has_prefix(prefix) {
+    let raw = to_fixed_bytes(norm)
+    let plen = prefix.length()
+    let len = raw.length()
+    let mut slash_pos = -1
+    for i = plen; i < len; i = i + 1 {
+      if raw[i] == b'/' {
+        slash_pos = i
+        break
+      }
+    }
+    if slash_pos > plen {
+      let rest = slice_ascii(norm, slash_pos, len)
+      if rest == "/obligations.mars" {
+        return true
+      }
+      if rest.has_prefix("/receipts/") && rest.length() > "/receipts/".length() {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///| Filter a list of git diff paths down to those OUTSIDE the strict release-evidence allowlist.
+pub fn filter_non_evidence_paths(
+  changed_paths : Array[String],
+) -> Array[String] {
+  let out : Array[String] = []
+  for p in changed_paths {
+    let norm = normalize_rel_path(p)
+    if norm != "" && !is_release_evidence_only_path(norm) {
+      out.push(norm)
+    }
+  }
+  out
+}
+
+///| Extract `code_freeze_commit` or `git_head` from a raw Quint controls receipt JSON string (empty on error).
 pub fn extract_quint_receipt_git_head(receipt_content : String) -> String {
   match wjson_parse(receipt_content) {
     Ok(root) =>
-      match wjson_get_str(root, "git_head") {
+      match wjson_get_str(root, "code_freeze_commit") {
         Some(h) if is_valid_git_tree_sha(h) => h
-        _ => ""
+        _ =>
+          match wjson_get_str(root, "git_head") {
+            Some(h) if is_valid_git_tree_sha(h) => h
+            _ => ""
+          }
       }
     Err(_) => ""
   }
@@ -147,15 +226,51 @@ pub fn check_quint_controls_receipt_bound(
       )
   }
 
-  let rec_head = match wjson_get_str(root, "git_head") {
+  let rec_freeze_commit = match wjson_get_str(root, "code_freeze_commit") {
+    Some(h) =>
+      if is_valid_git_tree_sha(h) {
+        h
+      } else {
+        fail(
+          "Bounded protocol controls receipt has invalid code_freeze_commit",
+          "receipts/quint-controls-v032.json: invalid code_freeze_commit",
+        )
+        ""
+      }
+    None => ""
+  }
+  let rec_git_head = match wjson_get_str(root, "git_head") {
     Some(h) if is_valid_git_tree_sha(h) => h
-    _ => {
+    Some(_) => {
       fail(
-        "Bounded protocol controls receipt missing valid git_head",
-        "receipts/quint-controls-v032.json: invalid or missing git_head",
+        "Bounded protocol controls receipt has invalid git_head",
+        "receipts/quint-controls-v032.json: invalid git_head",
       )
       ""
     }
+    None => ""
+  }
+  if rec_freeze_commit != "" &&
+    rec_git_head != "" &&
+    rec_freeze_commit != rec_git_head {
+    fail(
+      "Bounded protocol controls receipt code_freeze_commit disagrees with git_head",
+      "receipts/quint-controls-v032.json: code_freeze_commit=" +
+      slice_ascii(rec_freeze_commit, 0, 12) +
+      " != git_head=" +
+      slice_ascii(rec_git_head, 0, 12),
+    )
+  }
+  let rec_head = if rec_freeze_commit != "" {
+    rec_freeze_commit
+  } else if rec_git_head != "" {
+    rec_git_head
+  } else {
+    fail(
+      "Bounded protocol controls receipt missing valid git_head",
+      "receipts/quint-controls-v032.json: invalid or missing git_head",
+    )
+    ""
   }
   let rec_tree = match wjson_get_str(root, "git_tree_sha") {
     Some(h) if is_valid_git_tree_sha(h) => h
@@ -273,10 +388,27 @@ pub fn check_quint_controls_receipt_bound(
             " tree=" +
             slice_ascii(expected_tree_sha, 0, 12),
           )
+        } else if rec_head == expected_head_sha &&
+          rec_tree != expected_tree_sha {
+          fail(
+            "Quint controls receipt git_head/git_tree_sha pair does not match repo git object",
+            "receipt head=" +
+            slice_ascii(rec_head, 0, 12) +
+            " declared tree=" +
+            slice_ascii(rec_tree, 0, 12) +
+            " != repo tree=" +
+            slice_ascii(expected_tree_sha, 0, 12),
+          )
         } else {
-          // Allow only a verified ancestor commit whose exact git tree matches
-          // receipt.git_tree_sha AND where ZERO governed protocol/model/runner
-          // paths changed between receipt.git_head and expected_head_sha.
+          // Merkle-safe candidate receipt binding (`R1-22`):
+          // Allow ONLY a verified ancestor commit such that:
+          // (a) receipt.git_head is an ancestor of HEAD (`git merge-base --is-ancestor`),
+          // (b) receipt.git_tree_sha == `git rev-parse <receipt.git_head>^{tree}`, AND
+          // (c) `git diff --name-only <receipt.git_head>..HEAD` touches ZERO non-evidence
+          //     files (strict allowlist `is_release_evidence_only_path`).
+          let non_evidence_changed = filter_non_evidence_paths(
+            governed_paths_changed_since_receipt,
+          )
           if !is_valid_git_tree_sha(receipt_head_tree_sha) ||
             receipt_head_tree_sha != rec_tree {
             fail(
@@ -296,17 +428,17 @@ pub fn check_quint_controls_receipt_bound(
               " is not an ancestor of " +
               slice_ascii(expected_head_sha, 0, 12),
             )
-          } else if governed_paths_changed_since_receipt.length() > 0 {
+          } else if non_evidence_changed.length() > 0 {
             fail(
-              "Quint controls receipt stale: governed protocol/model/runner paths changed since receipt.git_head",
+              "Quint controls receipt stale: non-evidence paths changed since receipt.git_head",
               "receipt head=" +
               slice_ascii(rec_head, 0, 12) +
               " -> HEAD=" +
               slice_ascii(expected_head_sha, 0, 12) +
               " changed " +
-              governed_paths_changed_since_receipt.length().to_string() +
-              " governed path(s) (first: " +
-              governed_paths_changed_since_receipt[0] +
+              non_evidence_changed.length().to_string() +
+              " non-evidence path(s) (first: " +
+              non_evidence_changed[0] +
               ")",
             )
           }

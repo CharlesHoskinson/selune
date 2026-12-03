@@ -2121,6 +2121,82 @@ test "R1-18 / A2-04: PublicCountedLoop def-use provenance rejects secret cmp #0,
     )
     is Err(_),
   )
+
+  // Negative control (e1, R1-18): x86 `dec %rcx; jb .loop` MUST FAIL!
+  // On x86, `dec`/`inc` preserve `CF` without defining it from the induction counter,
+  // so `jb` reads a potentially secret-tainted carry flag!
+  let x86_dec_jb_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t41 bc 14 00 00 00    \tmov    $0x14,%r12d\n" +
+    "   26206:\t48 c7 c1 1e 00 00 00 \tmov    $0x1e,%rcx\n" +
+    "   2620d:\t48 39 f7             \tcmp    %rsi,%rdi\n" +
+    "   26210:\t48 ff c9             \tdec    %rcx\n" +
+    "   26213:\t72 f8                \tjb     2620d\n" +
+    "   26215:\te8 a6 8b ff ff       \tcallq  1edc0\n" +
+    "   2621a:\t41 83 ec 01          \tsub    $0x1,%r12d\n" +
+    "   2621e:\t75 e6                \tjne    26206\n" +
+    "   26220:\tc3                   \tretq\n"
+  let x86_dec_jb_scan = @silverfire_ct.parse_objdump_disassembly(
+    x86_dec_jb_inv, "/tmp/sg30_x86_dec_jb.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(x86_dec_jb_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      x86_dec_jb_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Negative control (e2, R1-18): x86 `inc %rcx; jb .loop` (even after an earlier
+  // public `cmp $0x1e, %rcx`) MUST ALSO FAIL because `inc` invalidates CF provenance!
+  let x86_inc_jb_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t41 bc 14 00 00 00    \tmov    $0x14,%r12d\n" +
+    "   26206:\t48 c7 c1 00 00 00 00 \tmov    $0x0,%rcx\n" +
+    "   2620d:\t48 83 f9 1e          \tcmp    $0x1e,%rcx\n" +
+    "   26211:\t48 ff c1             \tinc    %rcx\n" +
+    "   26214:\t72 f7                \tjb     2620d\n" +
+    "   26216:\te8 a5 8b ff ff       \tcallq  1edc0\n" +
+    "   2621b:\t41 83 ec 01          \tsub    $0x1,%r12d\n" +
+    "   2621f:\t75 e5                \tjne    26206\n" +
+    "   26221:\tc3                   \tretq\n"
+  let x86_inc_jb_scan = @silverfire_ct.parse_objdump_disassembly(
+    x86_inc_jb_inv, "/tmp/sg30_x86_inc_jb.exe", SYNTH_BIN_HEX,
+  )
+  assert_true(x86_inc_jb_scan.branch_leak_count > 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      x86_inc_jb_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Err(_),
+  )
+
+  // Positive control (e3, R1-18): x86 `dec %rcx; jne .loop` (reads ZF defined by `dec`)
+  // and `inc %r12; cmp $0x14, %r12; jb .outer` (reads CF freshly defined by `cmp`) MUST PASS!
+  let x86_dec_jne_cmp_jb_inv = helpers +
+    "0000000000026200 <_M0FP29hoskinson22agentic__crypto__field22sg30__invert__ct__core>:\n" +
+    "   26200:\t49 c7 c4 00 00 00 00 \tmov    $0x0,%r12\n" +
+    "   26207:\t48 c7 c1 1e 00 00 00 \tmov    $0x1e,%rcx\n" +
+    "   2620e:\t48 ff c9             \tdec    %rcx\n" +
+    "   26211:\t75 fb                \tjne    2620e\n" +
+    "   26213:\te8 a8 8b ff ff       \tcallq  1edc0\n" +
+    "   26218:\t49 ff c4             \tinc    %r12\n" +
+    "   2621b:\t49 83 fc 14          \tcmp    $0x14,%r12\n" +
+    "   2621f:\t72 e6                \tjb     26207\n" +
+    "   26221:\tc3                   \tretq\n"
+  let x86_dec_jne_cmp_jb_scan = @silverfire_ct.parse_objdump_disassembly(
+    x86_dec_jne_cmp_jb_inv, "/tmp/sg30_x86_dec_jne_cmp_jb.exe", SYNTH_BIN_HEX,
+  )
+  assert_eq(x86_dec_jne_cmp_jb_scan.branch_leak_count, 0)
+  assert_true(
+    @silverfire_ct.verify_safegcd30_objdump_scan_gate(
+      x86_dec_jne_cmp_jb_scan,
+      "sha256:" + SYNTH_BIN_HEX,
+    )
+    is Ok(_),
+  )
 }
 
 ///|

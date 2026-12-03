@@ -589,11 +589,10 @@ int32_t warden_git_diff_names_between(
   char range_arg[544];
   snprintf(range_arg, sizeof(range_arg), "%s..%s", rev_a, rev_b);
   char *argv[] = {
-    "git", "-C", root, "diff", "--name-only", range_arg, NULL
+    "git", "-C", root, "diff", "--no-renames", "--name-only", range_arg, NULL
   };
   int n = run_git_capture(root, argv, (char *)out_buf, (size_t)out_cap);
-  if (n < 0) return -1;
-  if (n >= out_cap) n = out_cap - 1;
+  if (n < 0 || n >= out_cap - 1) return -1;
   out_buf[n] = '\0';
   return (int32_t)n;
 }

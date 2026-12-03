@@ -616,13 +616,13 @@ fn probe_git_is_ancestor(root : String, anc : String, desc : String) -> Bool {
 }
 
 ///|
-fn probe_git_diff_names_between(
+fn probe_git_diff_names_between_checked(
   root : String,
   rev_a : String,
   rev_b : String,
-) -> Array[String] {
+) -> (Array[String], Bool) {
   if rev_a == "" || rev_b == "" {
-    return []
+    return ([], false)
   }
   let cap = 262144
   let buf = FixedArray::make(cap, b'\x00')
@@ -639,14 +639,17 @@ fn probe_git_diff_names_between(
     buf,
     cap,
   )
-  if n <= 0 {
-    return []
+  if n < 0 {
+    return ([], false)
+  }
+  if n == 0 {
+    return ([], true)
   }
   let exact = FixedArray::make(n, b'\x00')
   for i = 0; i < n; i = i + 1 {
     exact[i] = buf[i]
   }
-  split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+  (split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:]))), true)
 }
 
 ///|
@@ -1733,26 +1736,29 @@ fn run_live_tick(
   } else {
     false
   }
-  let governed_changed_since_rec : Array[String] = []
+  let changed_paths_since_rec : Array[String] = []
   if rec_git_head != "" &&
     live_head_sha != "" &&
     rec_git_head != live_head_sha &&
     rec_head_is_ancestor {
-    for changed in probe_git_diff_names_between(
+    let (diff_paths, diff_ok) = probe_git_diff_names_between_checked(
       root,
       rec_git_head,
       live_head_sha,
-    ) {
-      if is_protocol_governed_path(changed) ||
-        changed == runner_rel ||
-        changed.has_prefix("models/quint/silverfire_multicore_mutants/") {
-        governed_changed_since_rec.push(changed)
+    )
+    if !diff_ok {
+      // Fail closed on git diff error or buffer truncation
+      changed_paths_since_rec.push("<git-diff-probe-failed>")
+    } else {
+      for changed in diff_paths {
+        changed_paths_since_rec.push(changed)
       }
     }
   }
-  let require_exact_quint_head = verify_quint_head ||
-    diff_head != "" ||
-    release_cut
+  // R1-22: Under `--release-cut`, use Merkle-safe ancestor admission (`(a) is-ancestor`,
+  // `(b) rev-parse <git_head>^{tree}`, `(c) strict evidence-only diff allowlist`).
+  // Only explicit `--verify-quint-head` / `--diff-head` require exact HEAD equality.
+  let require_exact_quint_head = verify_quint_head || diff_head != ""
   for f in @warden.check_quint_controls_receipt_bound(
     quint_rcpt_exists,
     quint_rcpt_txt,
@@ -1764,7 +1770,7 @@ fn run_live_tick(
     live_runner_sha256,
     rec_head_tree_sha,
     rec_head_is_ancestor,
-    governed_changed_since_rec,
+    changed_paths_since_rec,
     require_exact_quint_head,
     include_dirty,
   ) {
@@ -1923,14 +1929,42 @@ fn run_live_tick(
       }
     }
   }
-  for f in @warden.check_benchmark_metric_lock_bound(
+  let bench_ancestor_bindings : Map[String, @warden.ReceiptCommitBinding] = Map([])
+  for cand_commit in @warden.extract_benchmark_lock_candidate_commits(
+    bench_lock_txt,
+    live_rcpt_contents,
+  ) {
+    let resolved_tree = probe_git_rev_parse(root, cand_commit + "^{tree}")
+    let is_anc = if live_head_sha != "" {
+      probe_git_is_ancestor(root, cand_commit, live_head_sha)
+    } else {
+      false
+    }
+    let (diff_paths, diff_ok) = if cand_commit == live_head_sha {
+      ([], true)
+    } else if is_anc && live_head_sha != "" {
+      probe_git_diff_names_between_checked(root, cand_commit, live_head_sha)
+    } else {
+      ([], false)
+    }
+    bench_ancestor_bindings[cand_commit] = {
+      commit_sha: cand_commit,
+      resolved_tree_sha: resolved_tree,
+      is_ancestor_of_head: is_anc,
+      changed_paths_to_head: diff_paths,
+      diff_probe_ok: diff_ok,
+    }
+  }
+  for f in @warden.check_benchmark_metric_lock_merkle(
     bench_lock_exists,
     bench_lock_txt,
     live_rcpt_hashes,
     live_rcpt_contents,
     bench_consumers,
     strict || release_cut,
+    live_head_sha,
     live_tree_sha,
+    bench_ancestor_bindings,
   ) {
     findings.push(f)
   }

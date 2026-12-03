@@ -26,9 +26,13 @@ pub fn check_benchmark_metric_lock(Bool, String, Map[String, String], Map[String
 
 pub fn check_benchmark_metric_lock_bound(Bool, String, Map[String, String], Map[String, String], Map[String, String], Bool, String) -> Array[Finding]
 
+pub fn check_benchmark_metric_lock_merkle(Bool, String, Map[String, String], Map[String, String], Map[String, String], Bool, String, String, Map[String, ReceiptCommitBinding]) -> Array[Finding]
+
 pub fn check_benchmark_receipt_provenance(String, String) -> Array[Finding]
 
 pub fn check_benchmark_receipt_provenance_bound(String, String, String) -> Array[Finding]
+
+pub fn check_benchmark_receipt_provenance_merkle(String, String, String, String, Map[String, ReceiptCommitBinding], String) -> Array[Finding]
 
 pub fn check_checklist_receipt_presence(Array[ChecklistReceiptRef], Map[String, ReceiptEntry]) -> Array[Finding]
 
@@ -94,6 +98,8 @@ pub fn discover_proof_scope(ProofScopeFile) -> DiscoveredProofScope
 
 pub fn evaluate_mars_checks(MarsFileSummary, Map[String, String]) -> Array[Finding]
 
+pub fn extract_benchmark_lock_candidate_commits(String, Map[String, String]) -> Array[String]
+
 pub fn extract_checklist_receipt_refs(String) -> Array[ChecklistReceiptRef]
 
 pub fn extract_manifest_production_pins(String) -> Map[String, String]
@@ -103,6 +109,8 @@ pub fn extract_mirror_header_sha256(String, String) -> String?
 pub fn extract_quint_receipt_git_head(String) -> String
 
 pub fn filter_findings_by_scope(Array[Finding], String) -> Array[Finding]
+
+pub fn filter_non_evidence_paths(Array[String]) -> Array[String]
 
 pub fn gate_exit_code(TickReport, Bool) -> Int32
 
@@ -115,6 +123,8 @@ pub fn is_crypto_scope_finding(Finding) -> Bool
 pub fn is_exact_sha256_lower_hex(String) -> Bool
 
 pub fn is_openspec_receipt_path(String) -> Bool
+
+pub fn is_release_evidence_only_path(String) -> Bool
 
 pub fn is_strict_deliverable_path(String, PolicyConfig) -> Bool
 
@@ -320,6 +330,14 @@ pub(all) struct ProofScopeFile {
   path : String
   content : String
   pkg_moon_pkg : String
+}
+
+pub(all) struct ReceiptCommitBinding {
+  commit_sha : String
+  resolved_tree_sha : String
+  is_ancestor_of_head : Bool
+  changed_paths_to_head : Array[String]
+  diff_probe_ok : Bool
 }
 
 #derive(Eq, @debug.Debug)
