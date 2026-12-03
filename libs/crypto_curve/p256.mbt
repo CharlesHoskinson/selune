@@ -336,43 +336,78 @@ pub impl Eq for ProjectivePointP256 with equal(self, other) {
 }
 
 ///|
+/// Package-private checked affine recovery helper folding a SafeGCD30 inversion
+/// result `(z_inv, inv_ok)` with `Z != 0` (`ALG-Q2`, `SFC-022`).
+/// Fails closed with `None` if `Z == 0` OR SafeGCD30 reports guard failure.
+fn p256_to_affine_with_inv_checked(
+  pt : ProjectivePointP256,
+  z_inv : @field.FpP256,
+  inv_ok : @core.Choice,
+) -> AffinePointP256? {
+  let z_nonzero = pt.z.is_zero_choice().not()
+  let is_valid = z_nonzero.bit_and(inv_ok)
+  if !is_valid.to_bool() {
+    return None
+  }
+  let x = pt.x.mul(z_inv)
+  let y = pt.y.mul(z_inv)
+  Some({ x, y })
+}
+
+///|
 /// Recover canonical affine coordinates `(X * Z^{-1}, Y * Z^{-1})`.
-/// Strictly checks `Z != 0` BEFORE calling `inv_ct` (`ALG-Q2`).
+/// Strictly checks `Z != 0` BEFORE calling `inv_ct_checked` (`ALG-Q2`, `SFC-022`)
+/// and fails closed (`None`) if SafeGCD30 reports guard failure.
 pub fn ProjectivePointP256::to_affine(
   self : ProjectivePointP256,
 ) -> AffinePointP256? {
   if self.is_identity_choice().to_bool() {
     return None
   }
-  let z_inv = self.z.inv_ct()
-  let x = self.x.mul(z_inv)
-  let y = self.y.mul(z_inv)
-  Some({ x, y })
+  let (z_inv, inv_ok) = self.z.inv_ct_checked()
+  p256_to_affine_with_inv_checked(self, z_inv, inv_ok)
 }
 
 ///|
-/// Constant-time affine recovery returning `CtOption[AffinePointP256]` (`D11`).
-/// Performs zero secret-dependent branches on `Z == 0`: substitutes `1` for `Z`
-/// branchlessly before running constant-time `inv_ct`, selects coordinates via
+/// Package-private branchless helper folding a checked SafeGCD30 inversion
+/// result `(z_inv, inv_ok)` into `CtOption[AffinePointP256]` (`D11`, `SFC-022`).
+/// Combines `Z != 0` and `inv_ok` via `Choice::bit_and`, selects valid
+/// coordinates or dummy `generator_p256()` branchlessly, and pairs any
+/// infinity or guard failure with `Choice::false_()`.
+fn p256_to_affine_ct_with_inv_checked(
+  pt : ProjectivePointP256,
+  z_inv : @field.FpP256,
+  inv_ok : @core.Choice,
+) -> CtOption[AffinePointP256] {
+  let z_nonzero = pt.z.is_zero_choice().not()
+  let is_valid = z_nonzero.bit_and(inv_ok)
+  let cand : AffinePointP256 = {
+    x: pt.x.mul(z_inv),
+    y: pt.y.mul(z_inv),
+  }
+  let aff = AffinePointP256::ct_select(is_valid, cand, generator_p256())
+  CtOption::new(aff, is_valid)
+}
+
+///|
+/// Constant-time affine recovery returning `CtOption[AffinePointP256]` (`D11`, `SFC-022`).
+/// Performs zero secret-dependent branches on `Z == 0` or SafeGCD30 convergence:
+/// substitutes `1` for `Z` branchlessly before running `inv_ct_checked`, folds
+/// `inv_ok` with `Z != 0` via `Choice::bit_and`, selects coordinates via
 /// `AffinePointP256::ct_select`, and guarantees the dummy payload on infinity
-/// remains a valid on-curve point (`generator_p256()`).
+/// or SafeGCD30 guard failure remains a valid on-curve point (`generator_p256()`)
+/// paired with `Choice::false_()`.
 pub fn ProjectivePointP256::to_affine_ct(
   self : ProjectivePointP256,
 ) -> CtOption[AffinePointP256] {
   let z_is_zero = self.z.is_zero_choice()
-  let is_some = z_is_zero.not()
   let z_safe = @field.FpP256::ct_select(
     z_is_zero,
     @field.FpP256::one(),
     self.z,
   )
-  let z_inv = z_safe.inv_ct()
-  let cand : AffinePointP256 = {
-    x: self.x.mul(z_inv),
-    y: self.y.mul(z_inv),
-  }
-  let pt = AffinePointP256::ct_select(is_some, cand, generator_p256())
-  CtOption::new(pt, is_some)
+  let (z_inv, inv_ok) = z_safe.inv_ct_checked()
+  p256_to_affine_ct_with_inv_checked(self, z_inv, inv_ok)
 }
 
 ///|

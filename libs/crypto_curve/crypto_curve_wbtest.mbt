@@ -2222,3 +2222,148 @@ test "V032-H-010: curve stage counters and native 0..3 status dispatch with nega
     assert_eq(p256_stage_infinity_disambig_calls.val, 0)
   }
 }
+
+///|
+test "SFC-022: affine recovery propagates SafeGCD30 checked guard status on secp256k1 and P-256" {
+  // 1. secp256k1: public FpSecp256k1::inv_ct_checked returns (inv, Choice::true_()) on valid Z and 0.
+  let (k1_zero_inv, k1_zero_ok) = @field.FpSecp256k1::zero().inv_ct_checked()
+  assert_eq(k1_zero_inv, @field.FpSecp256k1::zero())
+  assert_true(k1_zero_ok.to_bool())
+
+  let k1_g = ProjectivePointSecp256k1::generator()
+  let k1_2g = k1_g.double()
+  let k1_3g = k1_2g.add(k1_g)
+  let k1_2g_aff = k1_2g.to_affine().unwrap()
+  let k1_3g_aff = k1_3g.to_affine().unwrap()
+  let k1_3g_ct = k1_3g.to_affine_ct()
+  assert_true(k1_3g_ct.is_some())
+  assert_eq(k1_3g_ct.to_option(), Some(k1_3g_aff))
+
+  let (k1_z_inv, k1_z_ok) = k1_3g.z.inv_ct_checked()
+  assert_true(k1_z_ok.to_bool())
+  assert_eq(k1_3g.z.mul(k1_z_inv), @field.FpSecp256k1::one())
+  assert_eq(
+    secp_to_affine_with_inv_checked(k1_3g, k1_z_inv, @core.Choice::true_()),
+    Some(k1_3g_aff),
+  )
+  let k1_ok_ct = secp_to_affine_ct_with_inv_checked(
+    k1_3g,
+    k1_z_inv,
+    @core.Choice::true_(),
+  )
+  assert_true(k1_ok_ct.is_some())
+  assert_eq(k1_ok_ct.to_option(), Some(k1_3g_aff))
+
+  // Forced SafeGCD30 guard failure (inv_ok = false) on nonzero Z MUST fail closed
+  // with None / Choice::false_() both when z_inv is zeroed AND when forged nonzero!
+  for bad_inv in [@field.FpSecp256k1::zero(), k1_z_inv] {
+    assert_eq(
+      secp_to_affine_with_inv_checked(k1_3g, bad_inv, @core.Choice::false_()),
+      None,
+    )
+    let ct_fail = secp_to_affine_ct_with_inv_checked(
+      k1_3g,
+      bad_inv,
+      @core.Choice::false_(),
+    )
+    assert_false(ct_fail.is_some())
+    assert_false(ct_fail.is_some_choice().to_bool())
+    assert_eq(ct_fail.is_some_mask(), 0UL)
+    assert_eq(ct_fail.to_option(), None)
+    assert_eq(ct_fail.unwrap_or(k1_2g_aff), k1_2g_aff)
+    assert_eq(
+      ct_fail.ct_unwrap_or(k1_2g_aff, AffinePointSecp256k1::ct_select),
+      k1_2g_aff,
+    )
+    // Dummy payload stays valid on-curve generator_secp256k1(), never (0, 0) or leaked cand.
+    assert_eq(ct_fail.val, generator_secp256k1())
+  }
+
+  // Z == 0 MUST fail closed regardless of inv_ok (true or false).
+  let k1_inf = ProjectivePointSecp256k1::identity()
+  for ok_flag in [@core.Choice::true_(), @core.Choice::false_()] {
+    assert_eq(
+      secp_to_affine_with_inv_checked(k1_inf, @field.FpSecp256k1::one(), ok_flag),
+      None,
+    )
+    let ct_inf = secp_to_affine_ct_with_inv_checked(
+      k1_inf,
+      @field.FpSecp256k1::one(),
+      ok_flag,
+    )
+    assert_false(ct_inf.is_some())
+    assert_eq(ct_inf.to_option(), None)
+    assert_eq(ct_inf.val, generator_secp256k1())
+  }
+
+  // 2. P-256: public FpP256::inv_ct_checked returns (inv, Choice::true_()) on valid Z and 0.
+  let (p2_zero_inv, p2_zero_ok) = @field.FpP256::zero().inv_ct_checked()
+  assert_eq(p2_zero_inv, @field.FpP256::zero())
+  assert_true(p2_zero_ok.to_bool())
+
+  let p2_g = ProjectivePointP256::generator()
+  let p2_2g = p2_g.double()
+  let p2_3g = p2_2g.add(p2_g)
+  let p2_2g_aff = p2_2g.to_affine().unwrap()
+  let p2_3g_aff = p2_3g.to_affine().unwrap()
+  let p2_3g_ct = p2_3g.to_affine_ct()
+  assert_true(p2_3g_ct.is_some())
+  assert_eq(p2_3g_ct.to_option(), Some(p2_3g_aff))
+
+  let (p2_z_inv, p2_z_ok) = p2_3g.z.inv_ct_checked()
+  assert_true(p2_z_ok.to_bool())
+  assert_eq(p2_3g.z.mul(p2_z_inv), @field.FpP256::one())
+  assert_eq(
+    p256_to_affine_with_inv_checked(p2_3g, p2_z_inv, @core.Choice::true_()),
+    Some(p2_3g_aff),
+  )
+  let p2_ok_ct = p256_to_affine_ct_with_inv_checked(
+    p2_3g,
+    p2_z_inv,
+    @core.Choice::true_(),
+  )
+  assert_true(p2_ok_ct.is_some())
+  assert_eq(p2_ok_ct.to_option(), Some(p2_3g_aff))
+
+  // Forced SafeGCD30 guard failure (inv_ok = false) on nonzero Z MUST fail closed
+  // with None / Choice::false_() both when z_inv is zeroed AND when forged nonzero!
+  for bad_inv in [@field.FpP256::zero(), p2_z_inv] {
+    assert_eq(
+      p256_to_affine_with_inv_checked(p2_3g, bad_inv, @core.Choice::false_()),
+      None,
+    )
+    let ct_fail = p256_to_affine_ct_with_inv_checked(
+      p2_3g,
+      bad_inv,
+      @core.Choice::false_(),
+    )
+    assert_false(ct_fail.is_some())
+    assert_false(ct_fail.is_some_choice().to_bool())
+    assert_eq(ct_fail.is_some_mask(), 0UL)
+    assert_eq(ct_fail.to_option(), None)
+    assert_eq(ct_fail.unwrap_or(p2_2g_aff), p2_2g_aff)
+    assert_eq(
+      ct_fail.ct_unwrap_or(p2_2g_aff, AffinePointP256::ct_select),
+      p2_2g_aff,
+    )
+    // Dummy payload stays valid on-curve generator_p256(), never (0, 0) or leaked cand.
+    assert_eq(ct_fail.val, generator_p256())
+  }
+
+  // Z == 0 MUST fail closed regardless of inv_ok (true or false).
+  let p2_inf = ProjectivePointP256::identity()
+  for ok_flag in [@core.Choice::true_(), @core.Choice::false_()] {
+    assert_eq(
+      p256_to_affine_with_inv_checked(p2_inf, @field.FpP256::one(), ok_flag),
+      None,
+    )
+    let ct_inf = p256_to_affine_ct_with_inv_checked(
+      p2_inf,
+      @field.FpP256::one(),
+      ok_flag,
+    )
+    assert_false(ct_inf.is_some())
+    assert_eq(ct_inf.to_option(), None)
+    assert_eq(ct_inf.val, generator_p256())
+  }
+}

@@ -106,6 +106,10 @@ pub fn default_ct_symbol_substrings() -> Array[String] {
     "sfj_p256_sign_core_ct_",
     "sfj_k1_scalar_mul_base_ct_",
     "sfj_p256_scalar_mul_base_ct_",
+    "sfj_arm_k1_sign_core_ct",
+    "sfj_arm_k1_scalar_mul_base_ct",
+    "sfj_arm_p256_sign_core_ct",
+    "sfj_arm_p256_scalar_mul_base_ct",
     "sfj_vault_sign_core_ct",
     "sfj_vault_scalar_mul_base_ct",
     "moonbit_ecdsa_vault_",
@@ -306,6 +310,10 @@ pub fn default_strict_branchless_substrings() -> Array[String] {
     "mbcrypto_rfc6979_select_candidate_ct",
     "mbcrypto_ct_modinv_u256",
     "mbcrypto_safegcd62_divsteps_ct",
+    "sfj_arm_k1_sign_core_ct_ws_stack",
+    "sfj_arm_k1_scalar_mul_base_ct_ws_stack",
+    "sfj_arm_p256_sign_core_ct_ws_stack",
+    "sfj_arm_p256_scalar_mul_base_ct_ws_stack",
   ]
 }
 
@@ -315,7 +323,9 @@ pub fn default_strict_branchless_substrings() -> Array[String] {
 /// secret register zero/bit test branches (`cbz`/`cbnz`/`tbz`/`tbnz`) and ALL
 /// division opcodes (`udiv`/`sdiv`/`div`/`idiv`) are strictly forbidden.
 /// Includes pure-MoonBit `sg30__invert__ct__core` (fixed 20x30 public divstep loops)
-/// under `V032-H-002`.
+/// under `V032-H-002`, checked SafeGCD30 inversion/signing wrappers (`SFC-022`),
+/// and ARMv8-A Jasmin point/signing kernels (`sfj_arm_*_ct>`, distinct from
+/// `StrictBranchless` `*_ws_stack` trampolines).
 pub fn default_no_zero_bit_branch_substrings() -> Array[String] {
   [
     "ct__lt__",
@@ -324,6 +334,13 @@ pub fn default_no_zero_bit_branch_substrings() -> Array[String] {
     "scalar__mul__base__comb__ct",
     "normalize__low__s",
     "sg30__invert__ct__core",
+    "inv__ct__checked",
+    "ct__sign__s__from__inv",
+    "safegcd30__invert__ct__alloc",
+    "safegcd30__secp__n__inv__ct",
+    "safegcd30__p256__n__inv__ct",
+    "safegcd30__fe9__secp__inv__ct__checked",
+    "safegcd30__fe9__p256__inv__ct__checked",
     "sfj_k1_sign_core_ct_x86",
     "sfj_p256_sign_core_ct_x86",
     "sfj_k1_scalar_mul_base_ct_x86",
@@ -332,6 +349,10 @@ pub fn default_no_zero_bit_branch_substrings() -> Array[String] {
     "sfj_p256_sign_core_ct_arm_in_dit",
     "sfj_k1_scalar_mul_base_ct_arm_in_dit",
     "sfj_p256_scalar_mul_base_ct_arm_in_dit",
+    "sfj_arm_k1_sign_core_ct>",
+    "sfj_arm_k1_scalar_mul_base_ct>",
+    "sfj_arm_p256_sign_core_ct>",
+    "sfj_arm_p256_scalar_mul_base_ct>",
   ]
 }
 

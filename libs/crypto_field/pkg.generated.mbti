@@ -357,6 +357,7 @@ pub fn FpP256::from_be_bytes(Bytes) -> Result[Self, @agentic_crypto_types.Protoc
 pub fn FpP256::from_u256_checked(@agentic_crypto_core.U256) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn FpP256::from_u64(UInt64) -> Self
 pub fn FpP256::inv_ct(Self) -> Self
+pub fn FpP256::inv_ct_checked(Self) -> (Self, @agentic_crypto_core.Choice)
 pub fn FpP256::is_odd_choice(Self) -> @agentic_crypto_core.Choice
 pub fn FpP256::is_zero_choice(Self) -> @agentic_crypto_core.Choice
 pub fn FpP256::mul(Self, Self) -> Self
@@ -382,6 +383,7 @@ pub fn FpSecp256k1::from_be_bytes(Bytes) -> Result[Self, @agentic_crypto_types.P
 pub fn FpSecp256k1::from_u256_checked(@agentic_crypto_core.U256) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn FpSecp256k1::from_u64(UInt64) -> Self
 pub fn FpSecp256k1::inv_ct(Self) -> Self
+pub fn FpSecp256k1::inv_ct_checked(Self) -> (Self, @agentic_crypto_core.Choice)
 pub fn FpSecp256k1::is_odd_choice(Self) -> @agentic_crypto_core.Choice
 pub fn FpSecp256k1::is_zero_choice(Self) -> @agentic_crypto_core.Choice
 pub fn FpSecp256k1::mul(Self, Self) -> Self

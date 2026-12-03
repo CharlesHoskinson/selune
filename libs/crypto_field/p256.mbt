@@ -228,12 +228,12 @@ pub fn FpP256::sqr(self : FpP256) -> FpP256 {
 }
 
 ///|
-/// Package-private checked constant-time modular inverse over `FpP256`
-/// returning `(inv, valid_mask)` (`SFC-022`):
-/// - `0 -> (0, -1)` (legitimate zero convention)
-/// - converged nonzero `x -> (x^{-1}, -1)`
-/// - non-convergent/faulted -> `(0, 0)` (explicit failure distinct from `0 -> 0`).
-fn FpP256::inv_ct_checked(self : FpP256) -> (FpP256, Int) {
+/// Checked constant-time modular inverse over `FpP256` returning
+/// `(inv, valid_choice)` (`SFC-022`):
+/// - `0 -> (0, Choice::true_())` (legitimate zero convention)
+/// - converged nonzero `x -> (x^{-1}, Choice::true_())`
+/// - non-convergent/faulted -> `(0, Choice::false_())` (explicit failure distinct from `0 -> 0`).
+pub fn FpP256::inv_ct_checked(self : FpP256) -> (FpP256, @core.Choice) {
   let a = fe9_p256_zero()
   let out = fe9_p256_zero()
   fe9_p256_from_fp(a, self)
@@ -248,7 +248,7 @@ fn FpP256::inv_ct_checked(self : FpP256) -> (FpP256, Int) {
     l2: raw.mont.l2 & m,
     l3: raw.mont.l3 & m,
   }
-  ({ mont: masked }, valid_mask)
+  ({ mont: masked }, sg30_valid_mask_to_choice(valid_mask))
 }
 
 ///|
@@ -256,7 +256,7 @@ fn FpP256::inv_ct_checked(self : FpP256) -> (FpP256, Int) {
 /// (`ECDSA-004`, `ALG-Q4`). Returns `0` when `self == 0` in constant time; masks
 /// any unverified result to `0` branchlessly (`SFC-022`).
 pub fn FpP256::inv_ct(self : FpP256) -> FpP256 {
-  let (res, _valid_mask) = self.inv_ct_checked()
+  let (res, _valid_choice) = self.inv_ct_checked()
   res
 }
 
