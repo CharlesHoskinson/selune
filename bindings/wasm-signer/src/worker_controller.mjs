@@ -13,10 +13,13 @@
 import {
   CustodyMode,
   ErrorCode,
+  NON_UPGRADABLE_BOUNDARIES,
   SigningError,
   bytesToHex,
   hexToBytes,
+  isAllZero,
 } from "./types.mjs";
+import { ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF } from "./envelope.mjs";
 import { verifyCleanupReceipt } from "./signing_core.mjs";
 import { verifyP256SignatureWithWebCrypto } from "./p256_custody.mjs";
 import { probeIsolationPosture, assertIsolatedSigningAdmitted } from "./posture.mjs";
@@ -234,6 +237,144 @@ function verifyWorkerAttestationPayload(
   return att;
 }
 
+function prepareSingleOwnedBufferTransfer32(value, label, requestId = null) {
+  if (!(value instanceof Uint8Array)) {
+    throw new SigningError(
+      ErrorCode.ERR_WEBAUTHN_PRF_INVALID,
+      `${label} requires a live 32-byte Uint8Array backed by an exclusively owned ArrayBuffer`,
+      { requestId }
+    );
+  }
+  if (typeof SharedArrayBuffer !== "undefined" && value.buffer instanceof SharedArrayBuffer) {
+    throw new SigningError(
+      ErrorCode.ERR_WEBAUTHN_PRF_INVALID,
+      `${label} refuses SharedArrayBuffer; requires a single owned transferable ArrayBuffer`,
+      { requestId }
+    );
+  }
+  if (value.buffer.byteLength === 0) {
+    throw new SigningError(
+      ErrorCode.ERR_WEBAUTHN_PRF_INVALID,
+      `${label} ArrayBuffer is already detached (one-use transfer already consumed)`,
+      { requestId }
+    );
+  }
+  if (value.byteOffset !== 0 || value.byteLength !== 32 || value.buffer.byteLength !== 32) {
+    throw new SigningError(
+      ErrorCode.ERR_WEBAUTHN_PRF_INVALID,
+      `${label} must exclusively own a 32-byte ArrayBuffer (zero-slice, zero-clone transfer)`,
+      { requestId }
+    );
+  }
+  if (isAllZero(value)) {
+    throw new SigningError(ErrorCode.ERR_WEBAUTHN_PRF_INVALID, `${label} must be 32 non-zero bytes`, {
+      requestId,
+    });
+  }
+  return value.buffer;
+}
+
+function prepareVerifiedDirectPrfDelegation({
+  rawPrfOutput,
+  verifiedPrfAssertion,
+  prfEvalInput = null,
+  keySlot = null,
+  requestId = null,
+}) {
+  const zeroIfLive = () => {
+    if (rawPrfOutput instanceof Uint8Array && rawPrfOutput.buffer.byteLength > 0) {
+      rawPrfOutput.fill(0);
+    }
+  };
+  try {
+    const prfBuffer = prepareSingleOwnedBufferTransfer32(rawPrfOutput, "rawPrfOutput", requestId);
+    if (!verifiedPrfAssertion || typeof verifiedPrfAssertion !== "object" || Array.isArray(verifiedPrfAssertion)) {
+      throw new SigningError(
+        ErrorCode.ERR_WEBAUTHN_FAILED,
+        "Direct-PRF v3 worker delegation requires verifiedPrfAssertion",
+        { requestId }
+      );
+    }
+    if (
+      verifiedPrfAssertion.verified !== true ||
+      verifiedPrfAssertion.userPresent !== true ||
+      verifiedPrfAssertion.userVerified !== true
+    ) {
+      throw new SigningError(
+        ErrorCode.ERR_WEBAUTHN_FAILED,
+        "Direct-PRF v3 worker delegation requires verified UP+UV WebAuthn assertion",
+        { requestId }
+      );
+    }
+    if (
+      verifiedPrfAssertion.authenticatorKind === "physical" &&
+      verifiedPrfAssertion.signatureVerified !== true
+    ) {
+      throw new SigningError(
+        ErrorCode.ERR_WEBAUTHN_FAILED,
+        "Physical Direct-PRF v3 worker delegation requires signatureVerified=true",
+        { requestId }
+      );
+    }
+    if (
+      Object.prototype.hasOwnProperty.call(verifiedPrfAssertion, "prfOutput") &&
+      verifiedPrfAssertion.prfOutput !== undefined &&
+      verifiedPrfAssertion.prfOutput !== null
+    ) {
+      const embedded = verifiedPrfAssertion.prfOutput;
+      if (!(embedded instanceof Uint8Array) || embedded.buffer !== prfBuffer) {
+        throw new SigningError(
+          ErrorCode.ERR_WEBAUTHN_PRF_INVALID,
+          "Direct-PRF delegation refuses duplicate live prfOutput buffer on verifiedPrfAssertion",
+          { requestId }
+        );
+      }
+    }
+    if (
+      keySlot !== null &&
+      keySlot !== undefined &&
+      (typeof keySlot !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(keySlot))
+    ) {
+      throw new SigningError(
+        ErrorCode.ERR_ENVELOPE_MALFORMED,
+        `Direct-PRF keySlot must be a canonical string, got ${typeof keySlot}`,
+        { requestId }
+      );
+    }
+    const prfEvalInputHex =
+      prfEvalInput === null || prfEvalInput === undefined
+        ? null
+        : prfEvalInput instanceof Uint8Array
+          ? bytesToHex(prfEvalInput)
+          : prfEvalInput instanceof ArrayBuffer
+            ? bytesToHex(new Uint8Array(prfEvalInput))
+            : typeof prfEvalInput === "string"
+              ? prfEvalInput
+              : bytesToHex(new Uint8Array(prfEvalInput));
+
+    // Strictly metadata-only assertion payload (ZERO secret bytes; rawPrfOutput moves via one owned transfer).
+    const sanitizedAssertion = {
+      verified: true,
+      authenticatorKind: verifiedPrfAssertion.authenticatorKind ?? "simulated",
+      signatureVerified: Boolean(verifiedPrfAssertion.signatureVerified),
+      userPresent: true,
+      userVerified: true,
+      rpId: verifiedPrfAssertion.rpId,
+      origin: verifiedPrfAssertion.origin,
+      credentialIdHex: verifiedPrfAssertion.credentialIdHex,
+    };
+    return {
+      prfBuffer,
+      sanitizedAssertion,
+      prfEvalInputHex,
+      transferables: [prfBuffer],
+    };
+  } catch (err) {
+    zeroIfLive();
+    throw err;
+  }
+}
+
 // Separate probe-only capability for headerless/non-hardened static clients (`R1-11`).
 // Strictly refuses every secret-capable operation (`sign`, `enroll`, `revoke`).
 export class BrowserStaticPostureProbe {
@@ -324,6 +465,13 @@ export class BrowserStaticPostureProbe {
     throw new SigningError(
       ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
       "Probe-only posture capability strictly refuses enrollPersistentP256; use pinned BrowserHardenedWasmSignerController"
+    );
+  }
+
+  async enrollPersistentDirectPrfSecp256k1() {
+    throw new SigningError(
+      ErrorCode.ERR_WASM_MANIFEST_MISMATCH,
+      "Probe-only posture capability strictly refuses enrollPersistentDirectPrfSecp256k1; use pinned BrowserHardenedWasmSignerController"
     );
   }
 
@@ -615,9 +763,19 @@ export class BrowserHardenedWasmSignerController {
       expectedResultType = null,
       signal = null,
       requireWasmSha = true,
+      transferables = [],
     } = {}
   ) {
+    const scrubLiveTransferables = () => {
+      if (!Array.isArray(transferables)) return;
+      for (const buf of transferables) {
+        if (buf instanceof ArrayBuffer && buf.byteLength > 0) {
+          new Uint8Array(buf).fill(0);
+        }
+      }
+    };
     if (signal?.aborted) {
+      scrubLiveTransferables();
       if (existingWorker) {
         try {
           existingWorker.terminate();
@@ -660,6 +818,7 @@ export class BrowserHardenedWasmSignerController {
         if (signal) {
           signal.removeEventListener("abort", onAbort);
         }
+        scrubLiveTransferables();
         // Unconditionally terminate the one-shot worker BEFORE resolving or releasing anything!
         worker.terminate();
         if (err) reject(err);
@@ -710,7 +869,21 @@ export class BrowserHardenedWasmSignerController {
         );
       });
 
-      worker.postMessage(payload);
+      try {
+        if (Array.isArray(transferables) && transferables.length > 0) {
+          worker.postMessage(payload, transferables);
+        } else {
+          worker.postMessage(payload);
+        }
+      } catch (postErr) {
+        finish(
+          new SigningError(
+            ErrorCode.ERR_WORKER_DIED,
+            `Worker postMessage transfer failed: ${String(postErr?.message ?? postErr)}`,
+            { requestId: payload?.requestId ?? null }
+          )
+        );
+      }
     });
   }
 
@@ -810,6 +983,175 @@ export class BrowserHardenedWasmSignerController {
     return data;
   }
 
+  // One-shot persistent Direct-PRF v3 secp256k1 enrollment via pinned Dedicated Worker:
+  // Transfers owned `rawPrfOutput` and `secretScalar32` once (zero clones), seals v3 envelope
+  // inside worker using fixed-memory Wasm HKDF, stages durably into OPFS, initializes WAL with
+  // authenticated `(committedEnvelopeRef, committedEnvelopeDigest, minEnvelopeVersion=3)`, and
+  // unconditionally terminates the worker before returning.
+  async enrollPersistentDirectPrfSecp256k1(params = {}) {
+    if (!params || typeof params !== "object" || Array.isArray(params)) {
+      throw new SigningError(
+        ErrorCode.ERR_INVALID_REQUEST,
+        "enrollPersistentDirectPrfSecp256k1 requires an options object"
+      );
+    }
+    const allowedEnrollKeys = new Set([
+      "posture",
+      "requireStrictTopLevel",
+      "requestId",
+      "vaultId",
+      "keyId",
+      "epoch",
+      "keySlot",
+      "signingProfile",
+      "curve",
+      "algorithm",
+      "publicKeyHex",
+      "secretScalar32",
+      "rawPrfOutput",
+      "verifiedPrfAssertion",
+      "prfEvalInput",
+      "committedEnvelopeRef",
+      "recoveryRoutes",
+      "timeoutMs",
+      "signal",
+    ]);
+    for (const key of Object.keys(params)) {
+      if (!allowedEnrollKeys.has(key)) {
+        throw new SigningError(
+          ErrorCode.ERR_INVALID_REQUEST,
+          `Unsupported controller Direct-PRF enrollment option: ${key}`,
+          { requestId: params.requestId ?? null, details: { unknownKey: key } }
+        );
+      }
+    }
+    const {
+      posture = null,
+      requireStrictTopLevel = true,
+      requestId = generateRandomId128(),
+      vaultId,
+      keyId,
+      epoch = 1,
+      keySlot,
+      signingProfile,
+      curve = "secp256k1",
+      algorithm,
+      publicKeyHex,
+      secretScalar32,
+      rawPrfOutput,
+      verifiedPrfAssertion,
+      prfEvalInput = null,
+      committedEnvelopeRef = "envelope-v3.json",
+      recoveryRoutes = null,
+      timeoutMs = this.workerTimeoutMs,
+      signal = null,
+    } = params;
+
+    const zeroAllLiveInputs = () => {
+      if (rawPrfOutput instanceof Uint8Array && rawPrfOutput.buffer.byteLength > 0) rawPrfOutput.fill(0);
+      if (secretScalar32 instanceof Uint8Array && secretScalar32.buffer.byteLength > 0) secretScalar32.fill(0);
+    };
+
+    try {
+      const { signUrl } = this.#assertPinnedClosureVerified();
+      const activePosture = posture ?? (await this.probePosture({ custodyMode: CustodyMode.PersistentOpfs }));
+      if (requireStrictTopLevel) {
+        assertIsolatedSigningAdmitted(activePosture, {
+          allowFramedPublicOnly: false,
+          custodyMode: CustodyMode.PersistentOpfs,
+        });
+      }
+
+      const delegation = prepareVerifiedDirectPrfDelegation({
+        rawPrfOutput,
+        verifiedPrfAssertion,
+        prfEvalInput,
+        keySlot,
+        requestId,
+      });
+      const scalarBuffer = prepareSingleOwnedBufferTransfer32(secretScalar32, "secretScalar32", requestId);
+      if (scalarBuffer === delegation.prfBuffer) {
+        throw new SigningError(
+          ErrorCode.ERR_WEBAUTHN_PRF_INVALID,
+          "secretScalar32 and rawPrfOutput must occupy distinct owned ArrayBuffers",
+          { requestId }
+        );
+      }
+
+      const workerId = `w-enroll-${generateRandomId128().slice(0, 12)}`;
+      const payload = {
+        type: "enroll_direct_prf_once",
+        workerId,
+        requestId,
+        vaultId,
+        keyId,
+        epoch,
+        keySlot,
+        signingProfile,
+        curve,
+        algorithm,
+        publicKeyHex,
+        secretScalar32: scalarBuffer,
+        rawPrfOutput: delegation.prfBuffer,
+        verifiedPrfAssertion: delegation.sanitizedAssertion,
+        prfEvalInputHex: delegation.prfEvalInputHex,
+        committedEnvelopeRef,
+        recoveryRoutes,
+      };
+      const transferables = [delegation.prfBuffer, scalarBuffer];
+
+      const { data, terminatedBeforeRelease } = await this._runOneShotWorker(signUrl, payload, {
+        timeoutMs,
+        expectedResultType: "enroll_direct_prf_result",
+        signal,
+        requireWasmSha: true,
+        transferables,
+      });
+      if (!terminatedBeforeRelease) {
+        throw new SigningError(
+          ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
+          "Direct-PRF enrollment worker was not terminated before release",
+          { requestId }
+        );
+      }
+      this.terminatedWorkerIds.add(workerId);
+
+      return {
+        ok: true,
+        requestId,
+        vaultId: data.vaultId,
+        keyId: data.keyId,
+        epoch: data.epoch,
+        keySlot: data.keySlot,
+        committedEnvelopeRef: data.committedEnvelopeRef,
+        envelope: data.envelope,
+        envelopeDigest: data.envelopeDigest,
+        keyBindingDigest: data.keyBindingDigest,
+        prfDerivationReceipt: data.prfDerivationReceipt,
+        secretScalarWipeReceipt: data.secretScalarWipeReceipt,
+        walGeneration: data.walGeneration,
+        directPrfWorkerDelegation: Object.freeze({
+          transferredToWorkerCount: 1,
+          senderBufferDetached: rawPrfOutput.buffer.byteLength === 0,
+          scalarBufferDetached: secretScalar32.buffer.byteLength === 0,
+          cloneCount: 0,
+          rawPrfTransitedJs: true,
+          closesWasmSign048: false,
+          erasureBoundary: NON_UPGRADABLE_BOUNDARIES.erasure_beyond_observed_memory,
+        }),
+        rawPrfTransitedJs: true,
+        keyEquivalentDekTransitedJs: true,
+        closesWasmSign048: false,
+        erasureBoundary: NON_UPGRADABLE_BOUNDARIES.erasure_beyond_observed_memory,
+        workerAttestation: data.workerAttestation,
+        terminatedBeforeRelease: true,
+      };
+    } catch (err) {
+      zeroAllLiveInputs();
+      throw err;
+    }
+  }
+
   // Execute one-shot signing in a fresh dedicated worker; verify pinned closure + worker attestation + receipt & terminate BEFORE releasing signature!
   async executeSigningAttempt(params = {}) {
     if (!params || typeof params !== "object" || Array.isArray(params)) {
@@ -831,11 +1173,23 @@ export class BrowserHardenedWasmSignerController {
       "keyBindingDigest",
       "secp256k1Envelope",
       "wrappingKey",
+      "rawPrfOutput",
+      "verifiedPrfAssertion",
+      "prfEvalInput",
+      "keySlot",
+      "allowLegacyV1Migration",
+      "legacyMigrationConsent",
+      "v1OpenerCutoffEnforced",
+      "committedEnvelopeRef",
+      "legacyEnvelopeRef",
       "timeoutMs",
       "signal",
     ]);
     for (const key of Object.keys(params)) {
       if (!allowedControllerKeys.has(key)) {
+        if (params.rawPrfOutput instanceof Uint8Array && params.rawPrfOutput.buffer.byteLength > 0) {
+          params.rawPrfOutput.fill(0);
+        }
         throw new SigningError(
           ErrorCode.ERR_INVALID_REQUEST,
           `Unsupported or removed controller signing option: ${key}`,
@@ -859,22 +1213,71 @@ export class BrowserHardenedWasmSignerController {
       keyBindingDigest = null,
       secp256k1Envelope = null,
       wrappingKey = null,
+      rawPrfOutput = null,
+      verifiedPrfAssertion = null,
+      prfEvalInput = null,
+      keySlot = null,
+      allowLegacyV1Migration = false,
+      legacyMigrationConsent = null,
+      v1OpenerCutoffEnforced = false,
+      committedEnvelopeRef = null,
+      legacyEnvelopeRef = null,
       timeoutMs = this.workerTimeoutMs,
       signal = null,
     } = params;
+    const zeroRawPrfIfLive = () => {
+      if (rawPrfOutput instanceof Uint8Array && rawPrfOutput.buffer.byteLength > 0) {
+        rawPrfOutput.fill(0);
+      }
+    };
+
     // Mandatory pinned closure precondition before ANY secret-capable signing attempt (`R1-11`).
-    const { signUrl } = this.#assertPinnedClosureVerified();
+    let signUrl;
+    let activePosture;
+    let directPrfDelegation = null;
+    try {
+      ({ signUrl } = this.#assertPinnedClosureVerified());
 
-    if (this.fencedRequestIds.has(requestId)) {
-      throw new SigningError(ErrorCode.ERR_REPLAY_DETECTED, `Attempt ${requestId} was previously fenced`, { requestId });
-    }
+      if (this.fencedRequestIds.has(requestId)) {
+        throw new SigningError(ErrorCode.ERR_REPLAY_DETECTED, `Attempt ${requestId} was previously fenced`, {
+          requestId,
+        });
+      }
 
-    const activePosture = posture ?? (await this.probePosture({ custodyMode }));
-    if (requireStrictTopLevel) {
-      assertIsolatedSigningAdmitted(activePosture, {
-        allowFramedPublicOnly: false,
-        custodyMode,
-      });
+      const isDirectPrf = secp256k1Envelope?.schemaVersion === ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF;
+      if (isDirectPrf) {
+        if (wrappingKey !== null) {
+          throw new SigningError(
+            ErrorCode.ERR_INVALID_REQUEST,
+            "Direct-PRF v3 controller signing refuses v2 wrappingKey",
+            { requestId }
+          );
+        }
+        directPrfDelegation = prepareVerifiedDirectPrfDelegation({
+          rawPrfOutput,
+          verifiedPrfAssertion,
+          prfEvalInput,
+          keySlot: keySlot ?? secp256k1Envelope?.keySlot ?? null,
+          requestId,
+        });
+      } else if (rawPrfOutput !== null || verifiedPrfAssertion !== null) {
+        throw new SigningError(
+          ErrorCode.ERR_INVALID_REQUEST,
+          "Direct-PRF delegation options require a schemaVersion=3 envelope",
+          { requestId }
+        );
+      }
+
+      activePosture = posture ?? (await this.probePosture({ custodyMode }));
+      if (requireStrictTopLevel) {
+        assertIsolatedSigningAdmitted(activePosture, {
+          allowFramedPublicOnly: false,
+          custodyMode,
+        });
+      }
+    } catch (err) {
+      zeroRawPrfIfLive();
+      throw err;
     }
 
     const workerId = `w-${generateRandomId128().slice(0, 12)}`;
@@ -908,6 +1311,19 @@ export class BrowserHardenedWasmSignerController {
         keyBindingDigest,
         secp256k1Envelope,
         wrappingKey,
+        ...(directPrfDelegation
+          ? {
+              rawPrfOutput: directPrfDelegation.prfBuffer,
+              verifiedPrfAssertion: directPrfDelegation.sanitizedAssertion,
+              prfEvalInputHex: directPrfDelegation.prfEvalInputHex,
+              keySlot: keySlot ?? secp256k1Envelope.keySlot,
+            }
+          : {}),
+        ...(allowLegacyV1Migration ? { allowLegacyV1Migration: true } : {}),
+        ...(legacyMigrationConsent !== null ? { legacyMigrationConsent } : {}),
+        ...(v1OpenerCutoffEnforced ? { v1OpenerCutoffEnforced: true } : {}),
+        ...(committedEnvelopeRef !== null ? { committedEnvelopeRef } : {}),
+        ...(legacyEnvelopeRef !== null ? { legacyEnvelopeRef } : {}),
       };
 
       const outcome = await this._runOneShotWorker(signUrl, payload, {
@@ -916,10 +1332,12 @@ export class BrowserHardenedWasmSignerController {
         expectedResultType: "sign_once_result",
         signal,
         requireWasmSha: true,
+        transferables: directPrfDelegation ? directPrfDelegation.transferables : [],
       });
       res = outcome.data;
       terminatedBeforeRelease = outcome.terminatedBeforeRelease === true;
     } catch (err) {
+      zeroRawPrfIfLive();
       // Worker died, timed out, cancelled, or failed cleanup -> withhold signature and fence attempt (WASM-SIGN-044)
       this.fencedRequestIds.add(requestId);
       this._scheduleStandbyReplenish();
@@ -975,6 +1393,7 @@ export class BrowserHardenedWasmSignerController {
       publicKeyHex: res.publicKeyHex,
       cleanupReceipt: res.cleanupReceipt,
       migratedEnvelope: res.migratedEnvelope ?? null,
+      walMigrationRetirement: res.walMigrationRetirement ?? null,
       workerAttestation: res.workerAttestation,
       isolation_posture: activePosture.isolation_posture,
       posture: activePosture,
@@ -982,6 +1401,18 @@ export class BrowserHardenedWasmSignerController {
       custodyMode: res.custodyMode,
       ephemeralReport: res.ephemeralReport,
       walCommit: res.walCommit,
+      ...(directPrfDelegation
+        ? {
+            directPrfWorkerDelegation: Object.freeze({
+              transferredToWorkerCount: 1,
+              senderBufferDetached: rawPrfOutput.buffer.byteLength === 0,
+              cloneCount: 0,
+              rawPrfTransitedJs: true,
+              closesWasmSign048: false,
+              erasureBoundary: NON_UPGRADABLE_BOUNDARIES.erasure_beyond_observed_memory,
+            }),
+          }
+        : {}),
       terminatedBeforeRelease: true,
       usedStandbyWorker: fromStandby,
     };

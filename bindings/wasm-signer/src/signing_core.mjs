@@ -961,11 +961,13 @@ export async function executeSingleSigningAttempt(params = {}) {
       let walCommit = null;
       let walMigrationRetirement = null;
       if (custodyMode === CustodyMode.PersistentOpfs) {
+        const effectiveEnvelopeStore = envelopeStore ?? wal?._envelopeStore ?? null;
         const committed = await wal.commitCompletedLocked({
           requestId,
           inputDigest: inputDigestHex,
           reservedAttemptCounter: reservedCounter,
           cleanupReceipt,
+          envelopeStore: effectiveEnvelopeStore,
         });
         walCommit = {
           writtenSlot: committed.writtenSlot,
@@ -974,30 +976,47 @@ export async function executeSingleSigningAttempt(params = {}) {
           state: committed.record.state,
           minEnvelopeVersion: committed.record.minEnvelopeVersion,
           committedEnvelopeDigest: committed.record.committedEnvelopeDigest,
+          committedEnvelopeRef: committed.record.committedEnvelopeRef ?? null,
         };
         if (migratedEnvelope !== null) {
+          if (
+            !effectiveEnvelopeStore ||
+            typeof effectiveEnvelopeStore.stageAndSyncEnvelope !== "function" ||
+            typeof effectiveEnvelopeStore.readAndVerifyEnvelope !== "function"
+          ) {
+            throw new SigningError(
+              ErrorCode.ERR_STORAGE_FAILURE,
+              "Persistent envelope upgrade requires a durable envelopeStore",
+              { requestId }
+            );
+          }
           const targetRef = committedEnvelopeRef ?? "envelope-v2.json";
           const oldRef = legacyEnvelopeRef ?? "envelope-v1.json";
-          if (envelopeStore) {
-            await envelopeStore.stageAndSyncEnvelope(targetRef, migratedEnvelope, migratedEnvelopeDigest, cryptoObj);
-          }
+          await effectiveEnvelopeStore.stageAndSyncEnvelope(
+            targetRef,
+            migratedEnvelope,
+            migratedEnvelopeDigest,
+            cryptoObj
+          );
           const pub = await wal.publishEnvelopeUpgradeLocked({
             targetEnvelope: migratedEnvelope,
             targetEnvelopeDigest: migratedEnvelopeDigest,
             targetEnvelopeRef: targetRef,
-            envelopeStore,
+            envelopeStore: effectiveEnvelopeStore,
           });
           const ret = await wal.retireLegacyAcrossBothSlotsLocked({
-            envelopeStore,
+            envelopeStore: effectiveEnvelopeStore,
             committedEnvelopeRef: targetRef,
             legacyEnvelopeRef: oldRef,
           });
           walCommit.minEnvelopeVersion = ret.minEnvelopeVersion;
           walCommit.committedEnvelopeDigest = ret.committedEnvelopeDigest;
+          walCommit.committedEnvelopeRef = ret.committedEnvelopeRef;
           walCommit.generation = ret.latest.generation.toString();
           walMigrationRetirement = Object.freeze({
             publishedGeneration: pub.record.generation.toString(),
             retiredGeneration: ret.latest.generation.toString(),
+            committedEnvelopeRef: ret.committedEnvelopeRef,
             bothSlotsLegacyFree: ret.bothSlotsLegacyFree,
             logicalRetirementOnly: true,
             opfsRemovalPhysicalErasureCredit: false,
@@ -1062,6 +1081,8 @@ export async function executeSingleSigningAttempt(params = {}) {
       let actualKeyBindingDigest = null;
       let walMinEnvelopeVersion = ENVELOPE_SCHEMA_VERSION_V1;
 
+      const effectiveEnvelopeStore = envelopeStore ?? wal._envelopeStore ?? null;
+
       if (algorithm === KeyAlgorithm.P256Ecdsa) {
         if (!p256HandleStore) {
           throw new SigningError(ErrorCode.ERR_STORAGE_FAILURE, "Missing P-256 IndexedDB handle store", { requestId });
@@ -1102,6 +1123,21 @@ export async function executeSingleSigningAttempt(params = {}) {
               { requestId }
             );
           }
+          if (
+            !verifiedPrfAssertion ||
+            typeof verifiedPrfAssertion !== "object" ||
+            verifiedPrfAssertion.verified !== true ||
+            verifiedPrfAssertion.userPresent !== true ||
+            verifiedPrfAssertion.userVerified !== true ||
+            (verifiedPrfAssertion.authenticatorKind === "physical" &&
+              verifiedPrfAssertion.signatureVerified !== true)
+          ) {
+            throw new SigningError(
+              ErrorCode.ERR_WEBAUTHN_FAILED,
+              "Persistent secp256k1 Direct-PRF v3 signing requires verified WebAuthn UP+UV assertion",
+              { requestId }
+            );
+          }
         } else if (!wrappingKey) {
           throw new SigningError(
             ErrorCode.ERR_ENVELOPE_AUTH_FAILED,
@@ -1124,15 +1160,23 @@ export async function executeSingleSigningAttempt(params = {}) {
             : {}),
         });
 
-        // SFC-010 / SFC-027 / SFC-037: Authenticate WAL floor, committed digest, and explicit
+        // SFC-010 / SFC-027 / SFC-037: Authenticate WAL floor, committed ref/digest, and explicit
         // v1 migration consent STRICTLY BEFORE reserving or calling subtle.decrypt (0 decrypt calls!).
         const preRecovered = await wal._recoverLocked({
-          envelopeStore,
-          committedEnvelopeRef: committedEnvelopeRef ?? undefined,
+          envelopeStore: effectiveEnvelopeStore,
+          committedEnvelopeRef:
+            secp256k1Envelope.schemaVersion === ENVELOPE_SCHEMA_VERSION_V1
+              ? undefined
+              : committedEnvelopeRef ?? undefined,
           legacyEnvelopeRefToRetire: legacyEnvelopeRef ?? undefined,
         });
         walMinEnvelopeVersion = preRecovered.latest.minEnvelopeVersion;
-        await assertEnvelopeAdmittedByWal(preRecovered.latest, secp256k1Envelope, cryptoObj);
+        await assertEnvelopeAdmittedByWal(preRecovered.latest, secp256k1Envelope, cryptoObj, {
+          envelopeRef:
+            secp256k1Envelope.schemaVersion === ENVELOPE_SCHEMA_VERSION_V1
+              ? undefined
+              : committedEnvelopeRef ?? undefined,
+        });
         if (secp256k1Envelope.schemaVersion === ENVELOPE_SCHEMA_VERSION_V1) {
           assertExplicitLegacyV1MigrationConsent({
             allowLegacyV1Migration,
@@ -1143,6 +1187,17 @@ export async function executeSingleSigningAttempt(params = {}) {
             minEnvelopeVersion: walMinEnvelopeVersion,
             v1OpenerCutoffEnforced,
           });
+          if (
+            !effectiveEnvelopeStore ||
+            typeof effectiveEnvelopeStore.stageAndSyncEnvelope !== "function" ||
+            typeof effectiveEnvelopeStore.readAndVerifyEnvelope !== "function"
+          ) {
+            throw new SigningError(
+              ErrorCode.ERR_STORAGE_FAILURE,
+              "Persistent v1->v2 envelope migration requires a durable envelopeStore",
+              { requestId }
+            );
+          }
         }
 
         const actualPubBytes = hexToBytes(secp256k1Envelope.publicKeyHex, "secp256k1Envelope.publicKeyHex");
@@ -1162,6 +1217,7 @@ export async function executeSingleSigningAttempt(params = {}) {
         keyId,
         epoch: keyEpoch,
         keyBindingDigest: actualKeyBindingDigest,
+        envelopeStore: effectiveEnvelopeStore,
       });
       return runCoreAttemptLocked(reserved.record.attemptCounter, null, preloadedP256Identity, walMinEnvelopeVersion);
     });
@@ -1201,14 +1257,29 @@ export async function executeExplicitV1ToV2Migration({
   if (!wal) {
     throw new SigningError(ErrorCode.ERR_STORAGE_FAILURE, "executeExplicitV1ToV2Migration requires an OpfsDualSlotWal");
   }
+  const effectiveEnvelopeStore = envelopeStore ?? wal._envelopeStore ?? null;
+  if (
+    !effectiveEnvelopeStore ||
+    typeof effectiveEnvelopeStore.stageAndSyncEnvelope !== "function" ||
+    typeof effectiveEnvelopeStore.readAndVerifyEnvelope !== "function" ||
+    typeof effectiveEnvelopeStore.hasEnvelope !== "function" ||
+    typeof effectiveEnvelopeStore.deleteEnvelopeLogical !== "function"
+  ) {
+    throw new SigningError(
+      ErrorCode.ERR_STORAGE_FAILURE,
+      "executeExplicitV1ToV2Migration requires a durable envelopeStore"
+    );
+  }
   return wal.withExclusiveVaultLock(async () => {
     const pre = await wal._recoverLocked({
-      envelopeStore,
+      envelopeStore: effectiveEnvelopeStore,
       committedEnvelopeRef: legacyEnvelopeRef,
       autoRetireLegacy: false,
     });
     // SFC-010: WAL floor + digest check strictly BEFORE subtle.decrypt!
-    await assertEnvelopeAdmittedByWal(pre.latest, v1Envelope, cryptoObj);
+    await assertEnvelopeAdmittedByWal(pre.latest, v1Envelope, cryptoObj, {
+      envelopeRef: legacyEnvelopeRef,
+    });
     // SFC-027: Explicit scoped consent check strictly BEFORE subtle.decrypt!
     assertExplicitLegacyV1MigrationConsent({
       allowLegacyV1Migration,
@@ -1241,17 +1312,15 @@ export async function executeExplicitV1ToV2Migration({
       cryptoObj,
     });
     const targetDigest = migrated.envelopeDigest ?? (await computeEnvelopeDigest(migrated.envelope, cryptoObj));
-    if (envelopeStore) {
-      await envelopeStore.stageAndSyncEnvelope(targetEnvelopeRef, migrated.envelope, targetDigest, cryptoObj);
-    }
+    await effectiveEnvelopeStore.stageAndSyncEnvelope(targetEnvelopeRef, migrated.envelope, targetDigest, cryptoObj);
     const published = await wal.publishEnvelopeUpgradeLocked({
       targetEnvelope: migrated.envelope,
       targetEnvelopeDigest: targetDigest,
       targetEnvelopeRef,
-      envelopeStore,
+      envelopeStore: effectiveEnvelopeStore,
     });
     const retired = await wal.retireLegacyAcrossBothSlotsLocked({
-      envelopeStore,
+      envelopeStore: effectiveEnvelopeStore,
       committedEnvelopeRef: targetEnvelopeRef,
       legacyEnvelopeRef,
     });
@@ -1259,6 +1328,7 @@ export async function executeExplicitV1ToV2Migration({
       ok: true,
       envelope: migrated.envelope,
       envelopeDigest: targetDigest,
+      committedEnvelopeRef: retired.committedEnvelopeRef,
       migratedFromVersion: ENVELOPE_SCHEMA_VERSION_V1,
       migratedToVersion: ENVELOPE_SCHEMA_VERSION_V2,
       migrationWipeReceipt: migrated.migrationWipeReceipt,

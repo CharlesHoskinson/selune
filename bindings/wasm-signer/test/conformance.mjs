@@ -23,6 +23,7 @@ import {
   ENVELOPE_SCHEMA_VERSION_V2,
   EphemeralSessionCustody,
   ErrorCode,
+  InMemoryEnvelopeStore,
   InMemoryExclusiveLockManager,
   InMemoryJournalKeyStore,
   InMemoryP256HandleStore,
@@ -2587,10 +2588,33 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
     epoch: v031PersistedFixture.epoch,
   });
 
-  // 1a. Offline recovery on unchanged v0.3.1 v1 fixture succeeds and matches exact scalar.
+  // 1a. Offline recovery on unchanged v0.3.1 v1 fixture requires explicit scoped consent, then matches exact scalar.
+  const v1ExplicitConsent = {
+    explicitMigration: true,
+    vaultId: v031PersistedFixture.vaultId,
+    keyId: v031PersistedFixture.keyId,
+    epoch: v031PersistedFixture.epoch,
+  };
+  await expectErrorCode(
+    () =>
+      openSecp256k1Envelope({
+        envelope: v031PersistedFixture,
+        wrappingKey: v1WrapKey,
+        expected: {
+          vaultId: v031PersistedFixture.vaultId,
+          keyId: v031PersistedFixture.keyId,
+          epoch: v031PersistedFixture.epoch,
+          algorithm: v031PersistedFixture.algorithm,
+          publicKeyHex: v031PersistedFixture.publicKeyHex,
+        },
+      }),
+    ErrorCode.ERR_ENVELOPE_AUTH_FAILED
+  );
   const recoveredV1 = await openSecp256k1Envelope({
     envelope: v031PersistedFixture,
     wrappingKey: v1WrapKey,
+    allowLegacyV1Migration: true,
+    legacyMigrationConsent: v1ExplicitConsent,
     expected: {
       vaultId: v031PersistedFixture.vaultId,
       keyId: v031PersistedFixture.keyId,
@@ -2607,6 +2631,8 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
       migrateSecp256k1EnvelopeV1ToV2({
         envelope: v031PersistedFixture,
         wrappingKey: v1WrapKey,
+        allowLegacyV1Migration: true,
+        legacyMigrationConsent: v1ExplicitConsent,
         expected: { vaultId: "wrong-vault", keyId: v031PersistedFixture.keyId, epoch: v031PersistedFixture.epoch },
       }),
     ErrorCode.ERR_ENVELOPE_AUTH_FAILED
@@ -2616,6 +2642,8 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
       migrateSecp256k1EnvelopeV1ToV2({
         envelope: v031PersistedFixture,
         wrappingKey: v1WrapKey,
+        allowLegacyV1Migration: true,
+        legacyMigrationConsent: v1ExplicitConsent,
         expected: { vaultId: v031PersistedFixture.vaultId, keyId: "wrong-key", epoch: v031PersistedFixture.epoch },
       }),
     ErrorCode.ERR_KEY_MISMATCH
@@ -2625,6 +2653,8 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
       migrateSecp256k1EnvelopeV1ToV2({
         envelope: v031PersistedFixture,
         wrappingKey: v1WrapKey,
+        allowLegacyV1Migration: true,
+        legacyMigrationConsent: v1ExplicitConsent,
         expected: { vaultId: v031PersistedFixture.vaultId, keyId: v031PersistedFixture.keyId, epoch: 99 },
       }),
     ErrorCode.ERR_EPOCH_MISMATCH
@@ -2634,6 +2664,8 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
       migrateSecp256k1EnvelopeV1ToV2({
         envelope: { ...v031PersistedFixture, epoch: 4 },
         wrappingKey: v1WrapKey,
+        allowLegacyV1Migration: true,
+        legacyMigrationConsent: { ...v1ExplicitConsent, epoch: 4 },
       }),
     ErrorCode.ERR_ENVELOPE_AUTH_FAILED
   );
@@ -2642,6 +2674,8 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
       migrateSecp256k1EnvelopeV1ToV2({
         envelope: { ...v031PersistedFixture, wrapIvHex: "11".repeat(12) },
         wrappingKey: v1WrapKey,
+        allowLegacyV1Migration: true,
+        legacyMigrationConsent: v1ExplicitConsent,
       }),
     ErrorCode.ERR_ENVELOPE_MALFORMED
   );
@@ -2650,6 +2684,8 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
   const migRes = await migrateSecp256k1EnvelopeV1ToV2({
     envelope: v031PersistedFixture,
     wrappingKey: v1WrapKey,
+    allowLegacyV1Migration: true,
+    legacyMigrationConsent: v1ExplicitConsent,
     expected: {
       vaultId: v031PersistedFixture.vaultId,
       keyId: v031PersistedFixture.keyId,
@@ -2682,7 +2718,15 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
   const slots = new InMemorySlotBackend();
   const ks = new InMemoryJournalKeyStore();
   const locks = new InMemoryExclusiveLockManager();
-  const wal = new OpfsDualSlotWal({ vaultId: v031PersistedFixture.vaultId, slotBackend: slots, keyStore: ks, locksManager: locks });
+  const envStore = new InMemoryEnvelopeStore();
+  await envStore.stageAndSyncEnvelope("envelope-v1.json", v031PersistedFixture);
+  const wal = new OpfsDualSlotWal({
+    vaultId: v031PersistedFixture.vaultId,
+    slotBackend: slots,
+    keyStore: ks,
+    locksManager: locks,
+    envelopeStore: envStore,
+  });
   const pubDigestHex = bytesToHex(await sha256(hexToBytes(v031PersistedFixture.publicKeyHex)));
   await wal.initializeVault({
     keyId: v031PersistedFixture.keyId,
@@ -2710,12 +2754,10 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
     secp256k1Envelope: v031PersistedFixture,
     wrappingKey: v1WrapKey,
     allowLegacyV1Migration: true,
-    legacyMigrationConsent: {
-      explicitMigration: true,
-      vaultId: v031PersistedFixture.vaultId,
-      keyId: v031PersistedFixture.keyId,
-      epoch: v031PersistedFixture.epoch,
-    },
+    legacyMigrationConsent: v1ExplicitConsent,
+    envelopeStore: envStore,
+    committedEnvelopeRef: "envelope-v2.json",
+    legacyEnvelopeRef: "envelope-v1.json",
     wal,
   });
   assert.equal(directV1Sign.ok, true);
@@ -2742,6 +2784,8 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
     keyBindingDigest: pubDigestHex,
     secp256k1Envelope: directV1Sign.migratedEnvelope,
     wrappingKey: v1WrapKey,
+    envelopeStore: envStore,
+    committedEnvelopeRef: "envelope-v2.json",
     wal,
   });
   assert.equal(v2Sign.ok, true);

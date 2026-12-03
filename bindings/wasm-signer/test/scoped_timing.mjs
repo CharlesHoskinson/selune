@@ -156,12 +156,34 @@ function leakyWorkOperation(secret32, digest32, workUnitsPerSetBit) {
   return acc;
 }
 
+let NODE_DEPS = null;
+
+export function computeRawSamplesSha256(samplesA, samplesB) {
+  if (!NODE_DEPS) return null;
+  const canonical = JSON.stringify({ a: samplesA, b: samplesB });
+  return NODE_DEPS.crypto.createHash("sha256").update(canonical).digest("hex");
+}
+
+function assertValidTimingSamples(samples, label) {
+  if (!Array.isArray(samples) || samples.length < 2) {
+    throw new Error(`${label} requires an array of >= 2 finite nonnegative timing samples`);
+  }
+  for (let i = 0; i < samples.length; i += 1) {
+    const x = samples[i];
+    if (typeof x !== "number" || !Number.isFinite(x) || x < 0) {
+      throw new Error(`${label}[${i}] must be a finite nonnegative number, got ${String(x)}`);
+    }
+  }
+}
+
 export function welchTTest(samplesA, samplesB, threshold = THRESHOLD_T) {
+  assertValidTimingSamples(samplesA, "samplesA");
+  assertValidTimingSamples(samplesB, "samplesB");
+  if (typeof threshold !== "number" || !Number.isFinite(threshold) || threshold <= 0) {
+    throw new Error(`welchTTest requires finite positive threshold, got ${String(threshold)}`);
+  }
   const nA = samplesA.length;
   const nB = samplesB.length;
-  if (nA < 2 || nB < 2) {
-    throw new Error(`welchTTest requires >= 2 samples per class (got nA=${nA}, nB=${nB})`);
-  }
   const meanA = samplesA.reduce((s, x) => s + x, 0) / nA;
   const meanB = samplesB.reduce((s, x) => s + x, 0) / nB;
   const varA = samplesA.reduce((s, x) => s + (x - meanA) ** 2, 0) / (nA - 1);
@@ -193,14 +215,31 @@ export function cropPercentiles(samples, lowPct = CROP_LOW_PCT, highPct = CROP_H
   return sorted.slice(loIdx, Math.max(loIdx + 2, hiIdx));
 }
 
-export function computeRawAndCroppedStats(samplesA, samplesB, threshold = THRESHOLD_T) {
+export function computeRawAndCroppedStats(
+  samplesA,
+  samplesB,
+  threshold = THRESHOLD_T,
+  cropRange = [CROP_LOW_PCT, CROP_HIGH_PCT]
+) {
+  assertValidTimingSamples(samplesA, "samplesA");
+  assertValidTimingSamples(samplesB, "samplesB");
+  if (samplesA.length !== samplesB.length) {
+    throw new Error(`Paired timing classes must have equal sample counts (nA=${samplesA.length}, nB=${samplesB.length})`);
+  }
   const raw = welchTTest(samplesA, samplesB, threshold);
-  const croppedA = cropPercentiles(samplesA);
-  const croppedB = cropPercentiles(samplesB);
+  const croppedA = cropPercentiles(samplesA, cropRange[0], cropRange[1]);
+  const croppedB = cropPercentiles(samplesB, cropRange[0], cropRange[1]);
   const cropped = welchTTest(croppedA, croppedB, threshold);
+  const rawSamplesNs = {
+    a: [...samplesA],
+    b: [...samplesB],
+  };
+  const rawSamplesSha256 = computeRawSamplesSha256(rawSamplesNs.a, rawSamplesNs.b);
   return {
     rawCountPerClass: samplesA.length,
     croppedCountPerClass: Math.min(croppedA.length, croppedB.length),
+    rawSamplesNs,
+    ...(rawSamplesSha256 ? { rawSamplesSha256 } : {}),
     raw,
     cropped,
   };
@@ -508,6 +547,160 @@ function isSha256Hex(value) {
   return typeof value === "string" && SHA256_HEX_RE.test(value);
 }
 
+function isPositiveSafeInt(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function isFiniteNumber(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isFiniteNonNegativeNumber(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function canonicalizeLockValue(val) {
+  if (val === null || typeof val !== "object") return val;
+  if (Array.isArray(val)) return val.map(canonicalizeLockValue);
+  const out = Object.create(null);
+  for (const key of Object.keys(val).sort()) {
+    Object.defineProperty(out, key, {
+      value: canonicalizeLockValue(val[key]),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return out;
+}
+
+function canonicalizeLockJson(lockObj) {
+  return JSON.stringify(canonicalizeLockValue(lockObj));
+}
+
+const WELCH_STAT_FIELDS = [
+  "nA",
+  "nB",
+  "meanA_ns",
+  "meanB_ns",
+  "meanDiff_ns",
+  "stdA_ns",
+  "stdB_ns",
+  "se_ns",
+  "ci95Low_ns",
+  "ci95High_ns",
+  "theoreticalMdeAtThreshold_ns",
+  "welchT",
+  "absT",
+];
+
+function isValidWelchStatsObject(stats) {
+  if (!stats || typeof stats !== "object" || Array.isArray(stats)) return false;
+  if (!isPositiveSafeInt(stats.nA) || !isPositiveSafeInt(stats.nB)) return false;
+  if (
+    !isFiniteNonNegativeNumber(stats.meanA_ns) ||
+    !isFiniteNonNegativeNumber(stats.meanB_ns) ||
+    !isFiniteNonNegativeNumber(stats.stdA_ns) ||
+    !isFiniteNonNegativeNumber(stats.stdB_ns) ||
+    !isFiniteNonNegativeNumber(stats.se_ns) ||
+    !isFiniteNonNegativeNumber(stats.theoreticalMdeAtThreshold_ns) ||
+    !isFiniteNonNegativeNumber(stats.absT)
+  ) {
+    return false;
+  }
+  if (
+    !isFiniteNumber(stats.meanDiff_ns) ||
+    !isFiniteNumber(stats.ci95Low_ns) ||
+    !isFiniteNumber(stats.ci95High_ns) ||
+    !isFiniteNumber(stats.welchT)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function welchStatsMatchExact(reported, recomputed) {
+  for (const field of WELCH_STAT_FIELDS) {
+    if (reported[field] !== recomputed[field]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function validateSamplesAndRecompute({
+  block,
+  label,
+  threshold,
+  cropRange,
+  reasons,
+}) {
+  if (!block || typeof block !== "object" || Array.isArray(block)) {
+    reasons.push(`${label}_missing`);
+    return { valid: false, recomputed: null };
+  }
+  let valid = true;
+  if (!isPositiveSafeInt(block.rawCountPerClass) || !isPositiveSafeInt(block.croppedCountPerClass)) {
+    reasons.push(`${label}_invalid_sample_counts`);
+    valid = false;
+  }
+  if (!isValidWelchStatsObject(block.raw) || !isValidWelchStatsObject(block.cropped)) {
+    reasons.push(`${label}_nonfinite_or_invalid_stats`);
+    valid = false;
+  }
+  if (
+    (block.nA !== undefined && (!isPositiveSafeInt(block.nA) || block.nA !== block.raw?.nA)) ||
+    (block.nB !== undefined && (!isPositiveSafeInt(block.nB) || block.nB !== block.raw?.nB)) ||
+    (block.welchT !== undefined && (!isFiniteNumber(block.welchT) || block.welchT !== block.raw?.welchT)) ||
+    (block.absT !== undefined && (!isFiniteNonNegativeNumber(block.absT) || block.absT !== block.raw?.absT))
+  ) {
+    reasons.push(`${label}_summary_sample_mismatch`);
+    valid = false;
+  }
+
+  const rawSamples = block.rawSamplesNs;
+  if (!rawSamples || typeof rawSamples !== "object" || !Array.isArray(rawSamples.a) || !Array.isArray(rawSamples.b)) {
+    reasons.push(`${label}_raw_samples_missing`);
+    return { valid: false, recomputed: null };
+  }
+  const { a, b } = rawSamples;
+  if (a.length < 2 || b.length < 2 || a.length !== b.length) {
+    reasons.push(`${label}_raw_samples_invalid`);
+    return { valid: false, recomputed: null };
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    if (!isFiniteNonNegativeNumber(a[i]) || !isFiniteNonNegativeNumber(b[i])) {
+      reasons.push(`${label}_raw_samples_invalid`);
+      return { valid: false, recomputed: null };
+    }
+  }
+
+  if (NODE_DEPS) {
+    const expectedSha = computeRawSamplesSha256(a, b);
+    if (!isSha256Hex(block.rawSamplesSha256) || block.rawSamplesSha256 !== expectedSha) {
+      reasons.push(`${label}_raw_samples_digest_mismatch`);
+      valid = false;
+    }
+  } else if (block.rawSamplesSha256 !== undefined && !isSha256Hex(block.rawSamplesSha256)) {
+    reasons.push(`${label}_raw_samples_digest_mismatch`);
+    valid = false;
+  }
+
+  const recomputed = computeRawAndCroppedStats(a, b, threshold, cropRange);
+  if (
+    block.rawCountPerClass !== recomputed.rawCountPerClass ||
+    block.croppedCountPerClass !== recomputed.croppedCountPerClass ||
+    !isValidWelchStatsObject(block.raw) ||
+    !isValidWelchStatsObject(block.cropped) ||
+    !welchStatsMatchExact(block.raw, recomputed.raw) ||
+    !welchStatsMatchExact(block.cropped, recomputed.cropped)
+  ) {
+    reasons.push(`${label}_summary_sample_mismatch`);
+    valid = false;
+  }
+  return { valid, recomputed };
+}
+
 function sameStringArray(a, b) {
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
@@ -684,8 +877,10 @@ function validateCalibrationLadderSection({
   const targetRawN = targetObservation?.rawCountPerClass;
   const targetCroppedN = targetObservation?.croppedCountPerClass;
   if (
-    typeof targetRawN !== "number" ||
-    typeof targetCroppedN !== "number" ||
+    !isPositiveSafeInt(targetRawN) ||
+    !isPositiveSafeInt(targetCroppedN) ||
+    !isPositiveSafeInt(ladder.sampleCountPerClass) ||
+    !isPositiveSafeInt(ladder.croppedCountPerClass) ||
     ladder.sampleCountPerClass !== targetRawN ||
     ladder.croppedCountPerClass !== targetCroppedN
   ) {
@@ -706,6 +901,7 @@ function validateCalibrationLadderSection({
   }
 
   let rungsStructurallyValid = true;
+  const recomputedRungs = [];
   for (let i = 0; i < calPolicy.ladder.length; i += 1) {
     const spec = calPolicy.ladder[i];
     const rung = rungs[i];
@@ -720,37 +916,62 @@ function validateCalibrationLadderSection({
       break;
     }
     if (
+      !isPositiveSafeInt(rung.rawCountPerClass) ||
+      !isPositiveSafeInt(rung.croppedCountPerClass) ||
       rung.rawCountPerClass !== targetRawN ||
       rung.croppedCountPerClass !== targetCroppedN ||
-      rung.raw?.nA !== targetRawN ||
-      rung.raw?.nB !== targetRawN ||
-      typeof rung.cropped?.nA !== "number" ||
-      typeof rung.cropped?.nB !== "number" ||
+      !isPositiveSafeInt(rung.raw?.nA) ||
+      !isPositiveSafeInt(rung.raw?.nB) ||
+      rung.raw.nA !== targetRawN ||
+      rung.raw.nB !== targetRawN ||
+      !isPositiveSafeInt(rung.cropped?.nA) ||
+      !isPositiveSafeInt(rung.cropped?.nB) ||
       rung.cropped.nA < targetCroppedN ||
       rung.cropped.nB < targetCroppedN ||
-      typeof rung.cropped?.se_ns !== "number" ||
-      !Number.isFinite(rung.cropped.se_ns) ||
-      typeof rung.cropped?.ci95Low_ns !== "number" ||
-      !Number.isFinite(rung.cropped.ci95Low_ns) ||
-      typeof rung.cropped?.ci95High_ns !== "number" ||
-      !Number.isFinite(rung.cropped.ci95High_ns)
+      !isFiniteNonNegativeNumber(rung.cropped?.se_ns) ||
+      !isFiniteNumber(rung.cropped?.ci95Low_ns) ||
+      !isFiniteNumber(rung.cropped?.ci95High_ns)
     ) {
       reasons.push(`${prefix}_calibration_rung_sample_count_mismatch:${spec.id}`);
       rungsStructurallyValid = false;
     }
-    const recomputedDetected = isCalibrationRungDetected(rung.cropped, threshold);
-    if (rung.detected !== recomputedDetected) {
+    const sampleCheck = validateSamplesAndRecompute({
+      block: rung,
+      label: `${prefix}_calibration_rung_${spec.id}`,
+      threshold,
+      cropRange: policy.cropPercentileRange,
+      reasons,
+    });
+    const reportedDetected = isCalibrationRungDetected(rung.cropped, threshold);
+    const recomputedDetected = sampleCheck.recomputed
+      ? isCalibrationRungDetected(sampleCheck.recomputed.cropped, threshold)
+      : false;
+    if (rung.detected !== reportedDetected || (sampleCheck.recomputed && rung.detected !== recomputedDetected)) {
       reasons.push(`${prefix}_calibration_rung_detection_tamper:${spec.id}`);
     }
+    recomputedRungs.push({
+      id: spec.id,
+      workUnitsPerSetBit: spec.workUnitsPerSetBit,
+      extraOpsDelta: spec.extraOpsDelta,
+      reportedCropped: rung.cropped,
+      recomputedCropped: sampleCheck.recomputed?.cropped ?? null,
+    });
   }
 
   if (!rungsStructurallyValid) return;
 
-  // Independently verify preregistered minimum control AND every higher rung!
+  // Independently verify preregistered minimum control AND every higher rung across BOTH
+  // reported summaries and sample-recomputed statistics!
   const minControlUnits = calPolicy.preregisteredMinimumControlWorkUnitsPerSetBit;
-  const requiredRungs = rungs.filter((r) => r.workUnitsPerSetBit >= minControlUnits);
+  const requiredRungs = recomputedRungs.filter((r) => r.workUnitsPerSetBit >= minControlUnits);
   const allRequiredDetected =
-    requiredRungs.length > 0 && requiredRungs.every((r) => isCalibrationRungDetected(r.cropped, threshold));
+    requiredRungs.length > 0 &&
+    requiredRungs.every(
+      (r) =>
+        isCalibrationRungDetected(r.reportedCropped, threshold) &&
+        r.recomputedCropped !== null &&
+        isCalibrationRungDetected(r.recomputedCropped, threshold)
+    );
 
   if (!allRequiredDetected || ladder.minimumControlDetected !== true) {
     reasons.push(`${prefix}_minimal_leak_control_not_detected`);
@@ -767,6 +988,12 @@ function validateCalibrationLadderSection({
     mde.smallestDetectedStepId !== smallestMonotonic.id ||
     mde.workUnitsPerSetBit !== smallestMonotonic.workUnitsPerSetBit ||
     mde.extraOpsDelta !== smallestMonotonic.extraOpsDelta ||
+    !isFiniteNumber(mde.observedMeanDiff_ns) ||
+    !isFiniteNonNegativeNumber(mde.uncertaintySe_ns) ||
+    !isFiniteNumber(mde.ci95Low_ns) ||
+    !isFiniteNumber(mde.ci95High_ns) ||
+    !isFiniteNonNegativeNumber(mde.croppedAbsT) ||
+    !isFiniteNonNegativeNumber(mde.targetAnalyticalMde_ns) ||
     mde.observedMeanDiff_ns !== smallestMonotonic.cropped.meanDiff_ns ||
     mde.uncertaintySe_ns !== smallestMonotonic.cropped.se_ns ||
     mde.ci95Low_ns !== smallestMonotonic.cropped.ci95Low_ns ||
@@ -858,11 +1085,54 @@ export function validateScopedTimingReceipt(
     reasons.push("prior_build_timing_inheritance_forbidden");
   }
 
-  // 2. Validate externally supplied Chromium runtime lock (SFC-011)
+  // 2. Validate Chromium runtime lock & INDEPENDENTLY verify approved chromium-runtime-lock.json on disk (SFC-011)
   const lock = expected.chromiumRuntimeLock;
   const lockCheck = validateChromiumRuntimeLock(lock, policy);
   if (!lockCheck.valid) {
     reasons.push(...lockCheck.reasons);
+  }
+  let diskLock = null;
+  let diskLockSha256 = null;
+  if (NODE_DEPS) {
+    try {
+      const diskDigest = sha256File(DEFAULT_CHROMIUM_LOCK_PATH);
+      diskLockSha256 = diskDigest.sha256;
+      const rawDisk = NODE_DEPS.fs.readFileSync(DEFAULT_CHROMIUM_LOCK_PATH, "utf8");
+      const parsedDiskLock = JSON.parse(rawDisk);
+      const diskLockCheck = validateChromiumRuntimeLock(parsedDiskLock, policy);
+      if (!diskLockCheck.valid) {
+        reasons.push("approved_chromium_lock_on_disk_invalid");
+      } else {
+        diskLock = parsedDiskLock;
+      }
+    } catch {
+      reasons.push("approved_chromium_lock_on_disk_unreadable");
+    }
+    if (diskLockSha256) {
+      if (
+        !receipt.chromiumRuntimeLockRef ||
+        !isSha256Hex(receipt.chromiumRuntimeLockRef.sha256) ||
+        receipt.chromiumRuntimeLockRef.sha256 !== diskLockSha256
+      ) {
+        reasons.push("chromium_lock_file_digest_mismatch");
+      }
+      if (
+        expected.chromiumRuntimeLockSha256 !== undefined &&
+        expected.chromiumRuntimeLockSha256 !== diskLockSha256
+      ) {
+        reasons.push("expected_chromium_lock_digest_mismatch");
+      }
+    }
+    if (diskLock && lockCheck.valid && canonicalizeLockJson(lock) !== canonicalizeLockJson(diskLock)) {
+      reasons.push("chromium_lock_binding_differs_from_disk");
+    }
+  } else if (
+    !receipt.chromiumRuntimeLockRef ||
+    !isSha256Hex(receipt.chromiumRuntimeLockRef.sha256) ||
+    !isSha256Hex(expected.chromiumRuntimeLockSha256) ||
+    receipt.chromiumRuntimeLockRef.sha256 !== expected.chromiumRuntimeLockSha256
+  ) {
+    reasons.push("chromium_lock_file_digest_mismatch");
   }
 
   // 3. Wasm artifact & worker closure identity bindings
@@ -874,7 +1144,8 @@ export function validateScopedTimingReceipt(
     receipt.workerIdentity.workerClosureSha256 !== expected.workerClosureSha256 ||
     receipt.workerIdentity.signingWorkerSha256 !== expected.signingWorkerSha256 ||
     receipt.workerIdentity.p256EnrollmentWorkerSha256 !== expected.p256EnrollmentWorkerSha256 ||
-    (lockCheck.valid && receipt.workerIdentity.signingWorkerSha256 !== lock.dedicatedWorkerAsset.signingWorkerSha256)
+    (lockCheck.valid && receipt.workerIdentity.signingWorkerSha256 !== lock.dedicatedWorkerAsset.signingWorkerSha256) ||
+    (diskLock && receipt.workerIdentity.signingWorkerSha256 !== diskLock.dedicatedWorkerAsset.signingWorkerSha256)
   ) {
     reasons.push("worker_digest_mismatch");
   }
@@ -889,7 +1160,10 @@ export function validateScopedTimingReceipt(
     receipt.workerIdentity?.measuredWorkerByteLength !== expected.measuredWorkerByteLength ||
     (lockCheck.valid &&
       (receipt.workerIdentity.measuredWorkerSha256 !== lock.dedicatedWorkerAsset.measuredWorkerSha256 ||
-        receipt.workerIdentity.measuredWorkerByteLength !== lock.dedicatedWorkerAsset.measuredWorkerByteLength))
+        receipt.workerIdentity.measuredWorkerByteLength !== lock.dedicatedWorkerAsset.measuredWorkerByteLength)) ||
+    (diskLock &&
+      (receipt.workerIdentity.measuredWorkerSha256 !== diskLock.dedicatedWorkerAsset.measuredWorkerSha256 ||
+        receipt.workerIdentity.measuredWorkerByteLength !== diskLock.dedicatedWorkerAsset.measuredWorkerByteLength))
   ) {
     reasons.push("measured_worker_digest_mismatch");
   }
@@ -934,24 +1208,24 @@ export function validateScopedTimingReceipt(
       reasons.push("policy_crop_range_mismatch");
     }
     if (
-      typeof sp.rawTargetSamplesPerClass !== "number" ||
-      typeof sp.croppedTargetSamplesPerClass !== "number" ||
+      !isPositiveSafeInt(sp.rawTargetSamplesPerClass) ||
+      !isPositiveSafeInt(sp.croppedTargetSamplesPerClass) ||
       sp.rawTargetSamplesPerClass < policy.minNodeRawTargetSamplesPerClass ||
       sp.croppedTargetSamplesPerClass < policy.minNodeCroppedTargetSamplesPerClass ||
-      typeof sp.rawControlSamplesPerClass !== "number" ||
-      typeof sp.croppedControlSamplesPerClass !== "number" ||
+      !isPositiveSafeInt(sp.rawControlSamplesPerClass) ||
+      !isPositiveSafeInt(sp.croppedControlSamplesPerClass) ||
       sp.rawControlSamplesPerClass < policy.minNodeRawControlSamplesPerClass ||
       sp.croppedControlSamplesPerClass < policy.minNodeCroppedControlSamplesPerClass
     ) {
       reasons.push("insufficient_node_samples");
     }
     if (
-      typeof sp.browserRawTargetSamplesPerClass !== "number" ||
-      typeof sp.browserCroppedTargetSamplesPerClass !== "number" ||
+      !isPositiveSafeInt(sp.browserRawTargetSamplesPerClass) ||
+      !isPositiveSafeInt(sp.browserCroppedTargetSamplesPerClass) ||
       sp.browserRawTargetSamplesPerClass < policy.minBrowserRawTargetSamplesPerClass ||
       sp.browserCroppedTargetSamplesPerClass < policy.minBrowserCroppedTargetSamplesPerClass ||
-      typeof sp.browserRawControlSamplesPerClass !== "number" ||
-      typeof sp.browserCroppedControlSamplesPerClass !== "number" ||
+      !isPositiveSafeInt(sp.browserRawControlSamplesPerClass) ||
+      !isPositiveSafeInt(sp.browserCroppedControlSamplesPerClass) ||
       sp.browserRawControlSamplesPerClass < policy.minBrowserRawControlSamplesPerClass ||
       sp.browserCroppedControlSamplesPerClass < policy.minBrowserCroppedControlSamplesPerClass
     ) {
@@ -960,27 +1234,58 @@ export function validateScopedTimingReceipt(
   }
 
   // 7. Node leaky control, target observation, and calibrated minimal-leak ladder (SFC-030)
+  // Recompute Welch statistics directly from raw sample arrays and enforce finite, integral, nonnegative bounds!
   const threshold = policy.welchTThreshold;
+  const nodeLeakySampleCheck = validateSamplesAndRecompute({
+    block: receipt.leakyControl,
+    label: "node_leaky_control",
+    threshold,
+    cropRange: policy.cropPercentileRange,
+    reasons,
+  });
   const nodeLeakyRaw = receipt.leakyControl?.raw?.absT;
   const nodeLeakyCropped = receipt.leakyControl?.cropped?.absT;
+  const nodeLeakyRecompRaw = nodeLeakySampleCheck.recomputed?.raw?.absT;
+  const nodeLeakyRecompCropped = nodeLeakySampleCheck.recomputed?.cropped?.absT;
   if (
     receipt.leakyControl?.detected !== true ||
-    typeof nodeLeakyRaw !== "number" ||
-    typeof nodeLeakyCropped !== "number" ||
+    !isFiniteNonNegativeNumber(nodeLeakyRaw) ||
+    !isFiniteNonNegativeNumber(nodeLeakyCropped) ||
     nodeLeakyRaw < threshold ||
     nodeLeakyCropped < threshold ||
-    (receipt.leakyControl?.rawCountPerClass ?? 0) < policy.minNodeRawControlSamplesPerClass ||
-    (receipt.leakyControl?.croppedCountPerClass ?? 0) < policy.minNodeCroppedControlSamplesPerClass
+    (nodeLeakySampleCheck.recomputed &&
+      (nodeLeakyRecompRaw < threshold || nodeLeakyRecompCropped < threshold)) ||
+    !isPositiveSafeInt(receipt.leakyControl?.rawCountPerClass) ||
+    !isPositiveSafeInt(receipt.leakyControl?.croppedCountPerClass) ||
+    receipt.leakyControl.rawCountPerClass < policy.minNodeRawControlSamplesPerClass ||
+    receipt.leakyControl.croppedCountPerClass < policy.minNodeCroppedControlSamplesPerClass ||
+    (sp &&
+      (receipt.leakyControl.rawCountPerClass !== sp.rawControlSamplesPerClass ||
+        receipt.leakyControl.croppedCountPerClass !== sp.croppedControlSamplesPerClass))
   ) {
     reasons.push("leaky_control_not_detected");
   }
+  const nodeTargetSampleCheck = validateSamplesAndRecompute({
+    block: receipt.targetObservation,
+    label: "node_target_observation",
+    threshold,
+    cropRange: policy.cropPercentileRange,
+    reasons,
+  });
   const nodeTargetCropped = receipt.targetObservation?.cropped?.absT;
+  const nodeTargetRecompCropped = nodeTargetSampleCheck.recomputed?.cropped?.absT;
   if (
     receipt.targetObservation?.withinThresholdCropped !== true ||
-    typeof nodeTargetCropped !== "number" ||
+    !isFiniteNonNegativeNumber(nodeTargetCropped) ||
     nodeTargetCropped >= threshold ||
-    (receipt.targetObservation?.rawCountPerClass ?? 0) < policy.minNodeRawTargetSamplesPerClass ||
-    (receipt.targetObservation?.croppedCountPerClass ?? 0) < policy.minNodeCroppedTargetSamplesPerClass
+    (nodeTargetSampleCheck.recomputed && nodeTargetRecompCropped >= threshold) ||
+    !isPositiveSafeInt(receipt.targetObservation?.rawCountPerClass) ||
+    !isPositiveSafeInt(receipt.targetObservation?.croppedCountPerClass) ||
+    receipt.targetObservation.rawCountPerClass < policy.minNodeRawTargetSamplesPerClass ||
+    receipt.targetObservation.croppedCountPerClass < policy.minNodeCroppedTargetSamplesPerClass ||
+    (sp &&
+      (receipt.targetObservation.rawCountPerClass !== sp.rawTargetSamplesPerClass ||
+        receipt.targetObservation.croppedCountPerClass !== sp.croppedTargetSamplesPerClass))
   ) {
     reasons.push("target_exceeds_threshold");
   }
@@ -1099,27 +1404,57 @@ export function validateScopedTimingReceipt(
       reasons.push("browser_not_cross_origin_isolated");
     }
 
+    const browserLeakySampleCheck = validateSamplesAndRecompute({
+      block: bp.leakyControl,
+      label: "browser_leaky_control",
+      threshold,
+      cropRange: policy.cropPercentileRange,
+      reasons,
+    });
     const bLeakyRaw = bp.leakyControl?.raw?.absT;
     const bLeakyCropped = bp.leakyControl?.cropped?.absT;
+    const bLeakyRecompRaw = browserLeakySampleCheck.recomputed?.raw?.absT;
+    const bLeakyRecompCropped = browserLeakySampleCheck.recomputed?.cropped?.absT;
     if (
       bp.leakyControl?.detected !== true ||
-      typeof bLeakyRaw !== "number" ||
-      typeof bLeakyCropped !== "number" ||
+      !isFiniteNonNegativeNumber(bLeakyRaw) ||
+      !isFiniteNonNegativeNumber(bLeakyCropped) ||
       bLeakyRaw < threshold ||
       bLeakyCropped < threshold ||
-      (bp.leakyControl?.rawCountPerClass ?? 0) < policy.minBrowserRawControlSamplesPerClass ||
-      (bp.leakyControl?.croppedCountPerClass ?? 0) < policy.minBrowserCroppedControlSamplesPerClass
+      (browserLeakySampleCheck.recomputed &&
+        (bLeakyRecompRaw < threshold || bLeakyRecompCropped < threshold)) ||
+      !isPositiveSafeInt(bp.leakyControl?.rawCountPerClass) ||
+      !isPositiveSafeInt(bp.leakyControl?.croppedCountPerClass) ||
+      bp.leakyControl.rawCountPerClass < policy.minBrowserRawControlSamplesPerClass ||
+      bp.leakyControl.croppedCountPerClass < policy.minBrowserCroppedControlSamplesPerClass ||
+      (sp &&
+        (bp.leakyControl.rawCountPerClass !== sp.browserRawControlSamplesPerClass ||
+          bp.leakyControl.croppedCountPerClass !== sp.browserCroppedControlSamplesPerClass))
     ) {
       reasons.push("browser_leaky_control_not_detected");
     }
 
+    const browserTargetSampleCheck = validateSamplesAndRecompute({
+      block: bp.targetObservation,
+      label: "browser_target_observation",
+      threshold,
+      cropRange: policy.cropPercentileRange,
+      reasons,
+    });
     const bTargetCropped = bp.targetObservation?.cropped?.absT;
+    const bTargetRecompCropped = browserTargetSampleCheck.recomputed?.cropped?.absT;
     if (
       bp.targetObservation?.withinThresholdCropped !== true ||
-      typeof bTargetCropped !== "number" ||
+      !isFiniteNonNegativeNumber(bTargetCropped) ||
       bTargetCropped >= threshold ||
-      (bp.targetObservation?.rawCountPerClass ?? 0) < policy.minBrowserRawTargetSamplesPerClass ||
-      (bp.targetObservation?.croppedCountPerClass ?? 0) < policy.minBrowserCroppedTargetSamplesPerClass
+      (browserTargetSampleCheck.recomputed && bTargetRecompCropped >= threshold) ||
+      !isPositiveSafeInt(bp.targetObservation?.rawCountPerClass) ||
+      !isPositiveSafeInt(bp.targetObservation?.croppedCountPerClass) ||
+      bp.targetObservation.rawCountPerClass < policy.minBrowserRawTargetSamplesPerClass ||
+      bp.targetObservation.croppedCountPerClass < policy.minBrowserCroppedTargetSamplesPerClass ||
+      (sp &&
+        (bp.targetObservation.rawCountPerClass !== sp.browserRawTargetSamplesPerClass ||
+          bp.targetObservation.croppedCountPerClass !== sp.browserCroppedTargetSamplesPerClass))
     ) {
       reasons.push("browser_target_exceeds_threshold");
     }
@@ -1204,7 +1539,7 @@ async function loadNodeDependencies() {
   };
 }
 
-const NODE_DEPS = IS_NODE ? await loadNodeDependencies() : null;
+NODE_DEPS = IS_NODE ? await loadNodeDependencies() : null;
 
 export const DEFAULT_CHROMIUM_LOCK_PATH = NODE_DEPS ? NODE_DEPS.defaultChromiumLockPath : null;
 
@@ -1882,6 +2217,7 @@ async function main() {
     measuredWorkerSha256,
     measuredWorkerByteLength,
     chromiumRuntimeLock: chromiumLock,
+    chromiumRuntimeLockSha256: sha256File(lockPath).sha256,
   };
 
   const positiveAdmission = validateScopedTimingReceipt(receipt, expected);

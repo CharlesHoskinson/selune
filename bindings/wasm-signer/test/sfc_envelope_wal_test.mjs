@@ -24,6 +24,7 @@ import {
   ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF,
   EnvelopeProfile,
   auditSynchronousDekBridgeGate,
+  buildEnvelopeCanonicalAad,
   computeEnvelopeDigest,
   migrateSecp256k1EnvelopeV1ToV2,
   openSecp256k1Envelope,
@@ -31,6 +32,7 @@ import {
   sealSecp256k1Envelope,
   unwrapDirectPrfEnvelopeForWasm,
   unwrapEnvelopeForWasm,
+  validateEnvelopeStructure,
 } from "../src/envelope.mjs";
 import {
   DIRECT_PRF_HKDF_WASM_SHA256,
@@ -57,6 +59,12 @@ import {
   executeSingleSigningAttempt,
   verifyCleanupReceipt,
 } from "../src/signing_core.mjs";
+import {
+  BrowserHardenedWasmSignerController,
+  WORKER_ASSET_BUNDLE_SHA256,
+  WORKER_ASSET_BUNDLE_TAG,
+} from "../src/worker_controller.mjs";
+import { IsolationPosture } from "../src/types.mjs";
 import { WASM_SHA256 } from "../dist/wasm_bytes.mjs";
 import { verifySecp256k1LowSP1363, verifyBip340Schnorr } from "./verify_oracle.mjs";
 
@@ -483,7 +491,15 @@ await test("SFC-008 & SFC-009: Direct-PRF v3 seal -> in-WASM HKDF sign -> oracle
   const slots = new InMemorySlotBackend();
   const ks = new InMemoryJournalKeyStore();
   const locks = new InMemoryExclusiveLockManager();
-  const wal = new OpfsDualSlotWal({ vaultId: "vault-direct-prf", slotBackend: slots, keyStore: ks, locksManager: locks });
+  const directEnvStore = new InMemoryEnvelopeStore();
+  await directEnvStore.stageAndSyncEnvelope("envelope-v3.json", sealed.envelope, sealed.envelopeDigest);
+  const wal = new OpfsDualSlotWal({
+    vaultId: "vault-direct-prf",
+    slotBackend: slots,
+    keyStore: ks,
+    locksManager: locks,
+    envelopeStore: directEnvStore,
+  });
   const pubDigestHex = bytesToHex(await sha256(hexToBytes(ecdsaPubHex)));
   await wal.initializeVault({
     keyId: "key-direct-prf-1",
@@ -491,6 +507,8 @@ await test("SFC-008 & SFC-009: Direct-PRF v3 seal -> in-WASM HKDF sign -> oracle
     keyBindingDigest: pubDigestHex,
     minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF,
     committedEnvelopeDigest: sealed.envelopeDigest,
+    committedEnvelopeRef: "envelope-v3.json",
+    envelopeStore: directEnvStore,
   });
 
   const webAuthnSign = await makeSignedWebAuthnAssertion({
@@ -522,6 +540,8 @@ await test("SFC-008 & SFC-009: Direct-PRF v3 seal -> in-WASM HKDF sign -> oracle
     verifiedPrfAssertion: webAuthnSign.verified,
     prfEvalInput: stableEvalInput,
     keySlot,
+    envelopeStore: directEnvStore,
+    committedEnvelopeRef: "envelope-v3.json",
     wal,
   });
 
@@ -569,11 +589,14 @@ await test("SFC-008 & SFC-009: Direct-PRF v3 seal -> in-WASM HKDF sign -> oracle
     retainedSalts: new Set(),
     retainedIvs: new Set(),
   });
+  const bipEnvStore = new InMemoryEnvelopeStore();
+  await bipEnvStore.stageAndSyncEnvelope("envelope-bip340-v3.json", bipSealed.envelope, bipSealed.envelopeDigest);
   const bipWal = new OpfsDualSlotWal({
     vaultId: "vault-direct-bip340",
     slotBackend: new InMemorySlotBackend(),
     keyStore: ks,
     locksManager: locks,
+    envelopeStore: bipEnvStore,
   });
   const bipPubDigest = bytesToHex(await sha256(hexToBytes(bipPubHex)));
   await bipWal.initializeVault({
@@ -582,6 +605,8 @@ await test("SFC-008 & SFC-009: Direct-PRF v3 seal -> in-WASM HKDF sign -> oracle
     keyBindingDigest: bipPubDigest,
     minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF,
     committedEnvelopeDigest: bipSealed.envelopeDigest,
+    committedEnvelopeRef: "envelope-bip340-v3.json",
+    envelopeStore: bipEnvStore,
   });
   const bipMsg32 = new Uint8Array(32).fill(0x91);
   const bipSigned = await executeSingleSigningAttempt({
@@ -601,6 +626,8 @@ await test("SFC-008 & SFC-009: Direct-PRF v3 seal -> in-WASM HKDF sign -> oracle
     verifiedPrfAssertion: webAuthnSign.verified,
     prfEvalInput: stableEvalInput,
     keySlot,
+    envelopeStore: bipEnvStore,
+    committedEnvelopeRef: "envelope-bip340-v3.json",
     wal: bipWal,
   });
   assert.equal(bipSigned.ok, true);
@@ -977,10 +1004,17 @@ await test("SFC-028 & SFC-037: crash-boundary replay (pre-publish, post-publish/
     legacyEnvelopeRef: "envelope-v1.json",
   });
 
-  // Prepare migrated v2 envelope (do NOT stage yet!)
+  // Prepare migrated v2 envelope (do NOT stage yet!) with explicit scoped consent
   const migrated = await migrateSecp256k1EnvelopeV1ToV2({
     envelope: v1Envelope,
     wrappingKey,
+    allowLegacyV1Migration: true,
+    legacyMigrationConsent: {
+      explicitMigration: true,
+      vaultId: v1Envelope.vaultId,
+      keyId: v1Envelope.keyId,
+      epoch: v1Envelope.epoch,
+    },
     expected: { vaultId: v1Envelope.vaultId, keyId: v1Envelope.keyId, epoch: v1Envelope.epoch },
   });
 
@@ -1158,11 +1192,856 @@ await test("SFC-028 & SFC-037: crash-boundary replay (pre-publish, post-publish/
     keyBindingDigest: pubDigest,
     minEnvelopeVersion: 2,
     committedEnvelopeDigest: tornV2Dig,
+    committedEnvelopeRef: "envelope-v2.json",
   });
   slotsDel.injectRawSlot("A", new Uint8Array(0));
   slotsDel.injectRawSlot("B", new Uint8Array(0));
   await expectErrorCode(() => walDel.recover(), ErrorCode.ERR_WAL_CORRUPT);
   assert.equal(walDel.fenced, true);
+});
+
+// ============================================================================
+// 5. SFC-008 & SFC-009: End-to-End Shipped Dedicated Worker Direct-PRF v3 Enrollment + Signing + Cleanup
+// ============================================================================
+function createMockBrowserOriginEnv() {
+  const opfsRoot = new Map();
+  const idbStores = new Map();
+  const locks = new InMemoryExclusiveLockManager();
+
+  const makeDirHandle = (dirMap) => ({
+    async getDirectoryHandle(name, { create = false } = {}) {
+      if (!dirMap.has(name)) {
+        if (!create) throw new Error(`Missing directory ${name}`);
+        dirMap.set(name, { kind: "dir", entries: new Map() });
+      }
+      const entry = dirMap.get(name);
+      if (entry.kind !== "dir") throw new Error(`${name} is not a directory`);
+      return makeDirHandle(entry.entries);
+    },
+    async getFileHandle(name, { create = false } = {}) {
+      if (!dirMap.has(name)) {
+        if (!create) throw new Error(`Missing file ${name}`);
+        dirMap.set(name, { kind: "file", bytes: new Uint8Array(0) });
+      }
+      const entry = dirMap.get(name);
+      if (entry.kind !== "file") throw new Error(`${name} is not a file`);
+      return {
+        async createSyncAccessHandle() {
+          return {
+            async getSize() {
+              return entry.bytes.byteLength;
+            },
+            async read(buf, { at = 0 } = {}) {
+              const slice = entry.bytes.subarray(at, at + buf.byteLength);
+              buf.set(slice, 0);
+              return slice.byteLength;
+            },
+            async write(buf, { at = 0 } = {}) {
+              const src = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+              const end = at + src.byteLength;
+              const next = new Uint8Array(Math.max(entry.bytes.byteLength, end));
+              next.set(entry.bytes, 0);
+              next.set(src, at);
+              entry.bytes = next;
+              return src.byteLength;
+            },
+            async truncate(size) {
+              const next = new Uint8Array(size);
+              next.set(entry.bytes.subarray(0, Math.min(size, entry.bytes.byteLength)), 0);
+              entry.bytes = next;
+            },
+            flush() {
+              return undefined;
+            },
+            async close() {
+              return undefined;
+            },
+          };
+        },
+      };
+    },
+    async removeEntry(name) {
+      if (!dirMap.has(name)) throw new Error(`Missing entry ${name}`);
+      dirMap.delete(name);
+    },
+  });
+
+  const storage = {
+    async getDirectory() {
+      return makeDirHandle(opfsRoot);
+    },
+  };
+
+  const indexedDB = {
+    open(dbName) {
+      const req = { result: null, onupgradeneeded: null, onsuccess: null, onerror: null };
+      queueMicrotask(() => {
+        if (!idbStores.has(dbName)) {
+          idbStores.set(dbName, new Map());
+        }
+        const storesMap = idbStores.get(dbName);
+        const db = {
+          objectStoreNames: {
+            contains: (s) => storesMap.has(s),
+          },
+          createObjectStore(s) {
+            if (!storesMap.has(s)) storesMap.set(s, new Map());
+            return storesMap.get(s);
+          },
+          transaction(storeName) {
+            const store = storesMap.get(storeName) ?? new Map();
+            storesMap.set(storeName, store);
+            const tx = {
+              oncomplete: null,
+              onerror: null,
+              onabort: null,
+              objectStore() {
+                return {
+                  get(key) {
+                    const r = { result: undefined, onsuccess: null, onerror: null };
+                    queueMicrotask(() => {
+                      r.result = store.get(key);
+                      r.onsuccess?.();
+                    });
+                    return r;
+                  },
+                  put(val, key) {
+                    store.set(key, val);
+                    queueMicrotask(() => tx.oncomplete?.());
+                  },
+                  delete(key) {
+                    store.delete(key);
+                    queueMicrotask(() => tx.oncomplete?.());
+                  },
+                };
+              },
+            };
+            return tx;
+          },
+          close() {},
+        };
+        req.result = db;
+        req.onupgradeneeded?.();
+        req.onsuccess?.();
+      });
+      return req;
+    },
+  };
+
+  let workerRunCounter = 0;
+  const workerScriptBaseUrl = new URL("../src/signing_worker.mjs", import.meta.url).href;
+
+  class MockDedicatedSigningWorker {
+    constructor(url) {
+      this._url = url instanceof URL ? url.href : String(url);
+      this._listeners = { message: new Set(), error: new Set() };
+      this._terminated = false;
+      this._onWorkerMessage = null;
+      this._ready = this._boot();
+    }
+
+    async _boot() {
+      workerRunCounter += 1;
+      const runId = workerRunCounter;
+      const prevSelf = globalThis.self;
+      const workerSelf = {
+        crypto: globalThis.crypto,
+        isSecureContext: true,
+        crossOriginIsolated: true,
+        location: { href: this._url },
+        navigator: { storage, locks },
+        indexedDB,
+        addEventListener: (type, fn) => {
+          if (type === "message") this._onWorkerMessage = fn;
+        },
+        postMessage: (data) => {
+          if (this._terminated) return;
+          const cloned = structuredClone(data);
+          queueMicrotask(() => {
+            if (this._terminated) return;
+            for (const fn of this._listeners.message) {
+              fn({ data: cloned });
+            }
+          });
+        },
+      };
+      globalThis.self = workerSelf;
+      try {
+        await import(`${workerScriptBaseUrl}?directPrfRun=${runId}`);
+      } finally {
+        globalThis.self = prevSelf;
+      }
+      this._workerSelf = workerSelf;
+    }
+
+    addEventListener(type, fn) {
+      this._listeners[type]?.add(fn);
+    }
+
+    removeEventListener(type, fn) {
+      this._listeners[type]?.delete(fn);
+    }
+
+    postMessage(payload, transfer = []) {
+      if (this._terminated) return;
+      // Real structuredClone({ transfer }) genuinely detaches sender ArrayBuffers!
+      const transferredPayload =
+        Array.isArray(transfer) && transfer.length > 0
+          ? structuredClone(payload, { transfer })
+          : structuredClone(payload);
+      this._ready.then(async () => {
+        if (this._terminated || !this._onWorkerMessage) return;
+        const prevSelf = globalThis.self;
+        globalThis.self = this._workerSelf;
+        try {
+          await this._onWorkerMessage({ data: transferredPayload });
+        } finally {
+          globalThis.self = prevSelf;
+        }
+      });
+    }
+
+    terminate() {
+      this._terminated = true;
+    }
+  }
+
+  return {
+    MockDedicatedSigningWorker,
+    async corruptOpfsFile(vaultId, fileName, bytes) {
+      const root = await storage.getDirectory();
+      const base = await root.getDirectoryHandle("selune-wasm-signer-wal", { create: true });
+      const vdir = await base.getDirectoryHandle(`vault-${vaultId}`, { create: true });
+      const fh = await vdir.getFileHandle(fileName, { create: true });
+      const sh = await fh.createSyncAccessHandle();
+      await sh.truncate(0);
+      await sh.write(bytes, { at: 0 });
+      await sh.close();
+    },
+  };
+}
+
+await test("SFC-008 & SFC-009: Shipped Dedicated Worker Direct-PRF v3 enrollment -> signing -> cleanup + single owned transfer & negative controls", async () => {
+  const origin = "https://signer.selune.local";
+  const rpId = "signer.selune.local";
+  const vaultId = "vault-worker-direct-prf";
+  const keyId = "key-worker-direct-prf-1";
+  const keySlot = "slot-worker-0";
+  const customRef = "slot0-direct-prf-v3.json";
+  const scalarBytes = new Uint8Array(32).fill(0x27);
+  const ecdsaPubHex = "0216345bf831164a03758eaea5e8b66fee2be7710b8f190ee880249032a29ed66e";
+  const rawPrfMaster = new Uint8Array(32).fill(0x6d);
+  const credId = new Uint8Array([0x21, 0x32, 0x43, 0x54, 0x65, 0x76, 0x87, 0x98]);
+  const stableEvalInput = await buildStablePrfEvalInput({ credentialId: credId, keySlot });
+
+  const browserEnv = createMockBrowserOriginEnv();
+  const pinnedSignUrl = `${origin}/v/${WORKER_ASSET_BUNDLE_TAG}/src/signing_worker.mjs`;
+  const pinnedEnrollUrl = `${origin}/v/${WORKER_ASSET_BUNDLE_TAG}/src/p256_enrollment_worker.mjs`;
+
+  // Construct controller before installing mock Worker so Node expectedOrigin check holds cleanly.
+  const controller = new BrowserHardenedWasmSignerController({
+    expectedOrigin: origin,
+    signingWorkerUrl: pinnedSignUrl,
+    p256EnrollWorkerUrl: pinnedEnrollUrl,
+    enableStandbyWorker: false,
+  });
+
+  const isolatedPosture = {
+    isolation_posture: IsolationPosture.StrictTopLevelSigner,
+    isSecureContext: true,
+    documentCrossOriginIsolated: true,
+    workerCrossOriginIsolated: true,
+    workerProbeVerified: true,
+    storage: { persistentCustodyReady: true },
+    downgradeReasons: [],
+  };
+
+  const prevWorker = globalThis.Worker;
+  globalThis.Worker = browserEnv.MockDedicatedSigningWorker;
+  try {
+    // 1. One-shot Direct-PRF v3 enrollment through shipped Dedicated Worker (`enroll_direct_prf_once`)
+    const enrollAuth = await makeSignedWebAuthnAssertion({
+      rpId,
+      origin,
+      credentialId: credId,
+      prfOutputBytes: rawPrfMaster,
+    });
+    const enrollPrf = enrollAuth.verified.prfOutput; // Single owned 32-byte ArrayBuffer
+    const enrollScalar = new Uint8Array(scalarBytes);
+
+    const enrollRes = await controller.enrollPersistentDirectPrfSecp256k1({
+      posture: isolatedPosture,
+      vaultId,
+      keyId,
+      epoch: 1,
+      keySlot,
+      signingProfile: SigningProfile.Secp256k1Cip49Digest,
+      algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+      publicKeyHex: ecdsaPubHex,
+      secretScalar32: enrollScalar,
+      rawPrfOutput: enrollPrf,
+      verifiedPrfAssertion: enrollAuth.verified,
+      prfEvalInput: stableEvalInput,
+      committedEnvelopeRef: customRef,
+    });
+
+    assert.equal(enrollRes.ok, true);
+    assert.equal(enrollRes.terminatedBeforeRelease, true);
+    assert.equal(enrollPrf.buffer.byteLength, 0, "Enrollment rawPrfOutput MUST be detached by single owned transfer");
+    assert.equal(enrollScalar.buffer.byteLength, 0, "Enrollment secretScalar32 MUST be detached by single owned transfer");
+    assert.equal(enrollRes.directPrfWorkerDelegation.transferredToWorkerCount, 1);
+    assert.equal(enrollRes.directPrfWorkerDelegation.senderBufferDetached, true);
+    assert.equal(enrollRes.directPrfWorkerDelegation.cloneCount, 0);
+    assert.equal(enrollRes.directPrfWorkerDelegation.rawPrfTransitedJs, true);
+    assert.equal(enrollRes.directPrfWorkerDelegation.closesWasmSign048, false);
+    assert.equal(enrollRes.secretScalarWipeReceipt.orReduction, 0);
+    assert.equal(enrollRes.committedEnvelopeRef, customRef);
+    assert.equal(enrollRes.envelope.schemaVersion, ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF);
+    assert.equal(enrollRes.workerAttestation.workerBundleSha256, WORKER_ASSET_BUNDLE_SHA256);
+    assert.equal(enrollRes.workerAttestation.wasmSha256, WASM_SHA256);
+
+    // 2. End-to-end Direct-PRF v3 signing + cleanup through shipped Dedicated Worker (`sign_once`)
+    const signAuth = await makeSignedWebAuthnAssertion({
+      rpId,
+      origin,
+      credentialId: credId,
+      prfOutputBytes: rawPrfMaster,
+      keyPair: enrollAuth.keyPair,
+    });
+    const signPrf = signAuth.verified.prfOutput;
+    const preimage = TEXT_ENCODER.encode("selune-v040-worker-direct-prf-e2e-tx");
+    const digest32 = await sha256(preimage);
+    const digestHex = bytesToHex(digest32);
+    const reqId = generateRandomId128();
+
+    const signRes = await controller.executeSigningAttempt({
+      posture: isolatedPosture,
+      requestId: reqId,
+      inputDigestHex: digestHex,
+      custodyMode: CustodyMode.PersistentOpfs,
+      profile: SigningProfile.Secp256k1Cip49Digest,
+      canonicalInputBytes: digest32,
+      prehashAuthorized: true,
+      keyId,
+      keyEpoch: 1,
+      vaultId,
+      publicKeyHex: ecdsaPubHex,
+      keyBindingDigest: enrollRes.keyBindingDigest,
+      secp256k1Envelope: enrollRes.envelope,
+      rawPrfOutput: signPrf,
+      verifiedPrfAssertion: signAuth.verified,
+      prfEvalInput: stableEvalInput,
+      keySlot,
+      committedEnvelopeRef: customRef,
+    });
+
+    assert.equal(signRes.ok, true);
+    assert.equal(signRes.terminatedBeforeRelease, true);
+    assert.equal(signPrf.buffer.byteLength, 0, "Signing rawPrfOutput MUST be detached by single owned transfer");
+    assert.equal(verifySecp256k1LowSP1363(hexToBytes(ecdsaPubHex), preimage, signRes.signature).ok, true);
+    assert.equal(verifyCleanupReceipt(signRes.cleanupReceipt, { requestId: reqId, wasmSha256: WASM_SHA256 }), true);
+
+    const inv = signRes.cleanupReceipt.memoryBoundaryInventory;
+    assert.equal(inv.envelopeUnwrapMode, "wasm_direct_prf_hkdf_aes256_gcm_unwrap");
+    assert.equal(inv.envelopeSchemaVersion, 3);
+    assert.equal(inv.rawPrfTransitedJs, true);
+    assert.equal(inv.derivedDekHeldInJs, false);
+    assert.equal(inv.keyEquivalentDekTransitedJs, true);
+    assert.equal(inv.scalarPlaintextHeldInJs, false);
+    assert.equal(inv.prfBridgeWipeVerifiedBeforeUnwrap, true);
+    assert.equal(inv.closesWasmSign048, false);
+    assert.equal(inv.narrowsWasmSign048, false);
+    assert.equal(signRes.walCommit.minEnvelopeVersion, 3);
+    assert.equal(signRes.walCommit.committedEnvelopeRef, customRef);
+    assert.equal(signRes.directPrfWorkerDelegation.transferredToWorkerCount, 1);
+    assert.equal(signRes.directPrfWorkerDelegation.senderBufferDetached, true);
+    assert.equal(signRes.directPrfWorkerDelegation.closesWasmSign048, false);
+
+    // 3. Negative controls on worker Direct-PRF delegation:
+    // (a) Duplicate live prfOutput on verifiedPrfAssertion -> rejected & live buffer wiped!
+    const dupPrf1 = new Uint8Array(rawPrfMaster);
+    const dupPrf2 = new Uint8Array(rawPrfMaster);
+    await expectErrorCode(
+      () =>
+        controller.executeSigningAttempt({
+          posture: isolatedPosture,
+          requestId: generateRandomId128(),
+          inputDigestHex: digestHex,
+          custodyMode: CustodyMode.PersistentOpfs,
+          profile: SigningProfile.Secp256k1Cip49Digest,
+          canonicalInputBytes: digest32,
+          prehashAuthorized: true,
+          keyId,
+          keyEpoch: 1,
+          vaultId,
+          publicKeyHex: ecdsaPubHex,
+          keyBindingDigest: enrollRes.keyBindingDigest,
+          secp256k1Envelope: enrollRes.envelope,
+          rawPrfOutput: dupPrf1,
+          verifiedPrfAssertion: { ...signAuth.verified, prfOutput: dupPrf2 },
+          keySlot,
+          committedEnvelopeRef: customRef,
+        }),
+      ErrorCode.ERR_WEBAUTHN_PRF_INVALID
+    );
+    assert.equal(orReduceRange(dupPrf1, 0, dupPrf1.byteLength), 0, "Rejected delegation must wipe rawPrfOutput");
+
+    // (b) Non-owned subview slice -> rejected & live slice wiped!
+    const bigBuf = new ArrayBuffer(64);
+    const subviewPrf = new Uint8Array(bigBuf, 8, 32);
+    subviewPrf.set(rawPrfMaster);
+    await expectErrorCode(
+      () =>
+        controller.executeSigningAttempt({
+          posture: isolatedPosture,
+          requestId: generateRandomId128(),
+          inputDigestHex: digestHex,
+          custodyMode: CustodyMode.PersistentOpfs,
+          profile: SigningProfile.Secp256k1Cip49Digest,
+          canonicalInputBytes: digest32,
+          prehashAuthorized: true,
+          keyId,
+          keyEpoch: 1,
+          vaultId,
+          publicKeyHex: ecdsaPubHex,
+          keyBindingDigest: enrollRes.keyBindingDigest,
+          secp256k1Envelope: enrollRes.envelope,
+          rawPrfOutput: subviewPrf,
+          verifiedPrfAssertion: {
+            verified: true,
+            authenticatorKind: "physical",
+            signatureVerified: true,
+            userPresent: true,
+            userVerified: true,
+            rpId,
+            origin,
+            credentialIdHex: bytesToHex(credId),
+          },
+          keySlot,
+          committedEnvelopeRef: customRef,
+        }),
+      ErrorCode.ERR_WEBAUTHN_PRF_INVALID
+    );
+    assert.equal(orReduceRange(subviewPrf, 0, subviewPrf.byteLength), 0);
+
+    // (c) Direct raw worker message carrying embedded prfOutput in verifiedPrfAssertion -> rejected & wiped!
+    const rawWorker = new browserEnv.MockDedicatedSigningWorker(pinnedSignUrl);
+    const badWorkerReply = await new Promise((resolve) => {
+      rawWorker.addEventListener("message", (ev) => resolve(ev.data));
+      const directPrf = new Uint8Array(rawPrfMaster);
+      rawWorker.postMessage(
+        {
+          type: "sign_once",
+          requestId: generateRandomId128(),
+          inputDigestHex: digestHex,
+          custodyMode: CustodyMode.PersistentOpfs,
+          profile: SigningProfile.Secp256k1Cip49Digest,
+          canonicalInputHex: bytesToHex(digest32),
+          prehashAuthorized: true,
+          keyId,
+          keyEpoch: 1,
+          vaultId,
+          publicKeyHex: ecdsaPubHex,
+          keyBindingDigest: enrollRes.keyBindingDigest,
+          secp256k1Envelope: enrollRes.envelope,
+          rawPrfOutput: directPrf.buffer,
+          verifiedPrfAssertion: {
+            verified: true,
+            authenticatorKind: "physical",
+            signatureVerified: true,
+            userPresent: true,
+            userVerified: true,
+            rpId,
+            origin,
+            credentialIdHex: bytesToHex(credId),
+            prfOutput: new Uint8Array(32).fill(1),
+          },
+          keySlot,
+          committedEnvelopeRef: customRef,
+        },
+        [directPrf.buffer]
+      );
+    });
+    rawWorker.terminate();
+    assert.equal(badWorkerReply.ok, false);
+    assert.equal(badWorkerReply.code, ErrorCode.ERR_WEBAUTHN_PRF_INVALID);
+
+    // (d) Tampered OPFS envelope at customRef fences worker signing immediately!
+    await browserEnv.corruptOpfsFile(vaultId, customRef, TEXT_ENCODER.encode("{corrupted-opfs"));
+    const signAuthTampered = await makeSignedWebAuthnAssertion({
+      rpId,
+      origin,
+      credentialId: credId,
+      prfOutputBytes: rawPrfMaster,
+      keyPair: enrollAuth.keyPair,
+    });
+    await expectErrorCode(
+      () =>
+        controller.executeSigningAttempt({
+          posture: isolatedPosture,
+          requestId: generateRandomId128(),
+          inputDigestHex: digestHex,
+          custodyMode: CustodyMode.PersistentOpfs,
+          profile: SigningProfile.Secp256k1Cip49Digest,
+          canonicalInputBytes: digest32,
+          prehashAuthorized: true,
+          keyId,
+          keyEpoch: 1,
+          vaultId,
+          publicKeyHex: ecdsaPubHex,
+          keyBindingDigest: enrollRes.keyBindingDigest,
+          secp256k1Envelope: enrollRes.envelope,
+          rawPrfOutput: signAuthTampered.verified.prfOutput,
+          verifiedPrfAssertion: signAuthTampered.verified,
+          prfEvalInput: stableEvalInput,
+          keySlot,
+          committedEnvelopeRef: customRef,
+        }),
+      ErrorCode.ERR_VAULT_FENCED
+    );
+  } finally {
+    globalThis.Worker = prevWorker;
+    controller.dispose();
+  }
+});
+
+// ============================================================================
+// 6. SFC-028 & SFC-037: Mandatory Durable Store + Authenticated Non-Default committedEnvelopeRef + Fencing
+// ============================================================================
+await test("SFC-028 & SFC-037: WAL rejects unstaged commit without durable store, recovers non-default authenticated ref cleanly, and fences tampered/missing ref", async () => {
+  const { v1Envelope, wrappingKey } = await makeV1FixtureWithCiphertext();
+  const spy = createSpyCrypto();
+  const slots = new InMemorySlotBackend();
+  const ks = new InMemoryJournalKeyStore();
+  const locks = new InMemoryExclusiveLockManager();
+  const envStore = new InMemoryEnvelopeStore();
+  const wal = new OpfsDualSlotWal({
+    vaultId: v1Envelope.vaultId,
+    slotBackend: slots,
+    keyStore: ks,
+    locksManager: locks,
+    cryptoObj: spy.cryptoObj,
+  });
+  const pubDigest = bytesToHex(await sha256(hexToBytes(v1Envelope.publicKeyHex)));
+  const v1Digest = await computeEnvelopeDigest(v1Envelope);
+  const v1Ref = "legacy-custom-v1.json";
+  const v2CustomRef = "vault-custom-k1-v2.json";
+  await envStore.stageAndSyncEnvelope(v1Ref, v1Envelope, v1Digest);
+  await wal.initializeVault({
+    keyId: v1Envelope.keyId,
+    epoch: v1Envelope.epoch,
+    keyBindingDigest: pubDigest,
+    minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V1,
+    committedEnvelopeDigest: v1Digest,
+    committedEnvelopeRef: v1Ref,
+    legacyEnvelopeRef: v1Ref,
+    envelopeStore: envStore,
+  });
+
+  const validConsent = {
+    explicitMigration: true,
+    vaultId: v1Envelope.vaultId,
+    keyId: v1Envelope.keyId,
+    epoch: v1Envelope.epoch,
+  };
+  const migrated = await migrateSecp256k1EnvelopeV1ToV2({
+    envelope: v1Envelope,
+    wrappingKey,
+    allowLegacyV1Migration: true,
+    legacyMigrationConsent: validConsent,
+    expected: { vaultId: v1Envelope.vaultId, keyId: v1Envelope.keyId, epoch: v1Envelope.epoch },
+  });
+
+  // (a) Omitting durable envelopeStore on publishEnvelopeUpgradeLocked / commitEnvelopeUpgrade / executeExplicitV1ToV2Migration MUST fail closed!
+  await expectErrorCode(
+    () =>
+      wal.withExclusiveVaultLock(() =>
+        wal.publishEnvelopeUpgradeLocked({
+          targetEnvelope: migrated.envelope,
+          targetEnvelopeDigest: migrated.envelopeDigest,
+          targetEnvelopeRef: v2CustomRef,
+          envelopeStore: null,
+        })
+      ),
+    ErrorCode.ERR_STORAGE_FAILURE
+  );
+  await expectErrorCode(
+    () =>
+      wal.commitEnvelopeUpgrade({
+        targetEnvelope: migrated.envelope,
+        targetEnvelopeDigest: migrated.envelopeDigest,
+        targetEnvelopeRef: v2CustomRef,
+        legacyEnvelopeRef: v1Ref,
+        envelopeStore: null,
+      }),
+    ErrorCode.ERR_STORAGE_FAILURE
+  );
+  spy.resetDecryptCalls();
+  await expectErrorCode(
+    () =>
+      executeExplicitV1ToV2Migration({
+        wal,
+        envelopeStore: null,
+        v1Envelope,
+        wrappingKey,
+        vaultId: v1Envelope.vaultId,
+        keyId: v1Envelope.keyId,
+        epoch: v1Envelope.epoch,
+        allowLegacyV1Migration: true,
+        legacyMigrationConsent: validConsent,
+        targetEnvelopeRef: v2CustomRef,
+        legacyEnvelopeRef: v1Ref,
+        cryptoObj: spy.cryptoObj,
+      }),
+    ErrorCode.ERR_STORAGE_FAILURE
+  );
+  assert.equal(spy.decryptCalls, 0, "Missing durable store on migration must fail BEFORE subtle.decrypt");
+
+  // (b) Non-default authenticated committedEnvelopeRef commits cleanly & recovers WITHOUT false fencing (and without needing caller ref hint)!
+  const commitRes = await wal.commitEnvelopeUpgrade({
+    targetEnvelope: migrated.envelope,
+    targetEnvelopeDigest: migrated.envelopeDigest,
+    targetEnvelopeRef: v2CustomRef,
+    legacyEnvelopeRef: v1Ref,
+    envelopeStore: envStore,
+  });
+  assert.equal(commitRes.committedEnvelopeRef, v2CustomRef);
+  assert.equal(commitRes.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V2);
+  assert.equal(commitRes.bothSlotsLegacyFree, true);
+  assert.equal(await envStore.hasEnvelope(v1Ref), false);
+  assert.equal(await envStore.hasEnvelope(v2CustomRef), true);
+
+  // Fresh WAL instance simulating restart: recovers non-default authenticated ref directly from HMAC-authenticated WAL!
+  const walRestart = new OpfsDualSlotWal({
+    vaultId: v1Envelope.vaultId,
+    slotBackend: slots,
+    keyStore: ks,
+    locksManager: locks,
+  });
+  // Calling recover WITHOUT envelopeStore on a committed-envelope vault MUST fail closed (cannot skip storage verification)!
+  await expectErrorCode(() => walRestart.recover(), ErrorCode.ERR_STORAGE_FAILURE);
+  // Passing a mismatched unauthenticated committedEnvelopeRef hint MUST be rejected!
+  await expectErrorCode(
+    () => walRestart.recover({ envelopeStore: envStore, committedEnvelopeRef: "envelope-v2.json" }),
+    ErrorCode.ERR_ENVELOPE_AUTH_FAILED
+  );
+  // Passing durable store with NO ref hint recovers cleanly using the authenticated WAL committedEnvelopeRef!
+  const recClean = await walRestart.recover({ envelopeStore: envStore });
+  assert.equal(recClean.committedEnvelopeRef, v2CustomRef);
+  assert.equal(recClean.committedEnvelopeDigest, migrated.envelopeDigest);
+  assert.equal(recClean.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V2);
+  assert.equal(recClean.bothSlotsLegacyFree, true);
+  assert.equal(walRestart.fenced, false);
+
+  // (c) Missing or tampered staged envelope at the authenticated non-default ref FENCES recovery!
+  await envStore.deleteEnvelopeLogical(v2CustomRef);
+  await expectErrorCode(
+    () => walRestart.recover({ envelopeStore: envStore }),
+    ErrorCode.ERR_VAULT_FENCED
+  );
+  assert.equal(walRestart.fenced, true);
+
+  // Tampered bytes at authenticated ref also FENCES recovery on a fresh instance!
+  const walTamper = new OpfsDualSlotWal({
+    vaultId: v1Envelope.vaultId,
+    slotBackend: slots,
+    keyStore: ks,
+    locksManager: locks,
+  });
+  envStore.corruptRawEnvelope(
+    v2CustomRef,
+    TEXT_ENCODER.encode(JSON.stringify({ ...migrated.envelope, epoch: migrated.envelope.epoch + 1 }))
+  );
+  await expectErrorCode(
+    () => walTamper.recover({ envelopeStore: envStore }),
+    ErrorCode.ERR_VAULT_FENCED
+  );
+  assert.equal(walTamper.fenced, true);
+});
+
+// ============================================================================
+// 7. SFC-010 & SFC-027: Public v1 Consent, Canonical keySlot, Prototype-Safe Digest, Pre-v3 Validation
+// ============================================================================
+await test("SFC-010 & SFC-027: v1 explicit consent default, canonical string keySlot, prototype-safe canonicalization, pre-v3 identity checks", async () => {
+  const { v1Envelope, wrappingKey, expectedScalar } = await makeV1FixtureWithCiphertext();
+  const spy = createSpyCrypto();
+  const validConsent = {
+    explicitMigration: true,
+    vaultId: v1Envelope.vaultId,
+    keyId: v1Envelope.keyId,
+    epoch: v1Envelope.epoch,
+  };
+
+  // --- Public v1 helpers require explicit scoped consent by default (0 subtle.decrypt calls on refusal) ---
+  spy.resetDecryptCalls();
+  await expectErrorCode(
+    () =>
+      migrateSecp256k1EnvelopeV1ToV2({
+        envelope: v1Envelope,
+        wrappingKey,
+        cryptoObj: spy.cryptoObj,
+      }),
+    ErrorCode.ERR_ENVELOPE_AUTH_FAILED
+  );
+  assert.equal(spy.decryptCalls, 0, "Default migrateSecp256k1EnvelopeV1ToV2 without consent MUST produce 0 decrypt calls");
+
+  await expectErrorCode(
+    () =>
+      migrateSecp256k1EnvelopeV1ToV2({
+        envelope: v1Envelope,
+        wrappingKey,
+        requireExplicitConsent: false,
+        cryptoObj: spy.cryptoObj,
+      }),
+    ErrorCode.ERR_ENVELOPE_AUTH_FAILED
+  );
+  assert.equal(spy.decryptCalls, 0, "requireExplicitConsent=false bypass MUST fail closed with 0 decrypt calls");
+
+  await expectErrorCode(
+    () =>
+      openSecp256k1Envelope({
+        envelope: v1Envelope,
+        wrappingKey,
+        cryptoObj: spy.cryptoObj,
+      }),
+    ErrorCode.ERR_ENVELOPE_AUTH_FAILED
+  );
+  assert.equal(spy.decryptCalls, 0, "Default openSecp256k1Envelope on v1 without consent MUST produce 0 decrypt calls");
+
+  await expectErrorCode(
+    () =>
+      openSecp256k1Envelope({
+        envelope: v1Envelope,
+        wrappingKey,
+        allowLegacyV1Migration: true,
+        legacyMigrationConsent: { ...validConsent, vaultId: "wrong-vault" },
+        cryptoObj: spy.cryptoObj,
+      }),
+    ErrorCode.ERR_ENVELOPE_AUTH_FAILED
+  );
+  assert.equal(spy.decryptCalls, 0);
+
+  await expectErrorCode(
+    () =>
+      openSecp256k1Envelope({
+        envelope: v1Envelope,
+        wrappingKey,
+        minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V2,
+        allowLegacyV1Migration: true,
+        legacyMigrationConsent: validConsent,
+        cryptoObj: spy.cryptoObj,
+      }),
+    ErrorCode.ERR_ENVELOPE_AUTH_FAILED
+  );
+  assert.equal(spy.decryptCalls, 0);
+
+  // With valid explicit scoped consent and floor=1, openSecp256k1Envelope succeeds!
+  const openedV1 = await openSecp256k1Envelope({
+    envelope: v1Envelope,
+    wrappingKey,
+    allowLegacyV1Migration: true,
+    legacyMigrationConsent: validConsent,
+    cryptoObj: spy.cryptoObj,
+  });
+  assert.equal(bytesToHex(openedV1), bytesToHex(expectedScalar));
+
+  // --- Canonical string type required for keySlot at BOTH seal and parse ---
+  const scalar = new Uint8Array(32).fill(0x27);
+  const ecdsaPubHex = "0216345bf831164a03758eaea5e8b66fee2be7710b8f190ee880249032a29ed66e";
+  const rawPrf = new Uint8Array(32).fill(0x51);
+  const credId = new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]);
+  const auth = await makeSignedWebAuthnAssertion({ credentialId: credId, prfOutputBytes: rawPrf });
+
+  // Numeric keySlot: 5 rejected at seal!
+  await expectErrorCode(
+    () =>
+      sealSecp256k1DirectPrfEnvelope({
+        secretScalar32: scalar,
+        verifiedAssertion: auth.verified,
+        prfOutput: new Uint8Array(rawPrf),
+        vaultId: "vault-l1",
+        keyId: "key-l1",
+        epoch: 1,
+        keySlot: 5,
+        signingProfile: SigningProfile.Secp256k1Cip49Digest,
+        algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+        publicKeyHex: ecdsaPubHex,
+        retainedSalts: new Set(),
+        retainedIvs: new Set(),
+      }),
+    ErrorCode.ERR_ENVELOPE_MALFORMED
+  );
+
+  // Canonical string keySlot: "5" succeeds at seal!
+  const sealedStrSlot = await sealSecp256k1DirectPrfEnvelope({
+    secretScalar32: scalar,
+    verifiedAssertion: auth.verified,
+    prfOutput: new Uint8Array(rawPrf),
+    vaultId: "vault-l1",
+    keyId: "key-l1",
+    epoch: 1,
+    keySlot: "5",
+    signingProfile: SigningProfile.Secp256k1Cip49Digest,
+    algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+    publicKeyHex: ecdsaPubHex,
+    retainedSalts: new Set(),
+    retainedIvs: new Set(),
+  });
+  assert.equal(sealedStrSlot.envelope.keySlot, "5");
+
+  // Mutating keySlot to numeric 5 rejected at parse, AAD, and unwrap!
+  const numericSlotEnv = { ...sealedStrSlot.envelope, keySlot: 5 };
+  await expectErrorCode(async () => validateEnvelopeStructure(numericSlotEnv), ErrorCode.ERR_ENVELOPE_MALFORMED);
+  await expectErrorCode(async () => buildEnvelopeCanonicalAad(numericSlotEnv), ErrorCode.ERR_ENVELOPE_MALFORMED);
+  await expectErrorCode(
+    async () => validateEnvelopeStructure(sealedStrSlot.envelope, { keySlot: 5 }),
+    ErrorCode.ERR_ENVELOPE_MALFORMED
+  );
+
+  // --- Prototype-safe Object.create(null) canonicalization + throw on undefined/NaN/Infinity ---
+  const cleanObj = JSON.parse('{"a":1,"b":"ok"}');
+  const protoObj = JSON.parse('{"__proto__":{"polluted":true},"a":1,"b":"ok"}');
+  const cleanDig = await computeEnvelopeDigest(cleanObj);
+  const protoDig = await computeEnvelopeDigest(protoObj);
+  assert.notEqual(
+    cleanDig,
+    protoDig,
+    "Own __proto__ key MUST NOT be dropped by prototype setter during digest canonicalization"
+  );
+  // Envelope structure validation rejects own __proto__ key loudly!
+  const protoEnv = JSON.parse(JSON.stringify(sealedStrSlot.envelope));
+  Object.defineProperty(protoEnv, "__proto__", { value: { x: 1 }, enumerable: true, configurable: true });
+  await expectErrorCode(async () => validateEnvelopeStructure(protoEnv), ErrorCode.ERR_ENVELOPE_MALFORMED);
+
+  // Reject undefined, NaN, Infinity, -Infinity, -0, sparse array, and custom toJSON before hashing!
+  for (const badVal of [
+    { a: undefined },
+    { a: Number.NaN },
+    { a: Number.POSITIVE_INFINITY },
+    { a: Number.NEGATIVE_INFINITY },
+    { a: -0 },
+    { arr: [1, undefined, 2] },
+    { arr: [1, Number.NaN] },
+    { toJSON: () => ({ spoofed: true }) },
+  ]) {
+    await expectErrorCode(() => computeEnvelopeDigest(badVal), ErrorCode.ERR_ENVELOPE_MALFORMED);
+  }
+
+  // --- Validate vaultId, keyId, and integer epoch BEFORE the v3 early return ---
+  for (const badHeader of [
+    { ...sealedStrSlot.envelope, epoch: 1.5 },
+    { ...sealedStrSlot.envelope, epoch: 0 },
+    { ...sealedStrSlot.envelope, epoch: -1 },
+    { ...sealedStrSlot.envelope, epoch: "1" },
+    { ...sealedStrSlot.envelope, epoch: Number.NaN },
+    { ...sealedStrSlot.envelope, vaultId: "" },
+    { ...sealedStrSlot.envelope, vaultId: { toJSON: () => "vault-l1" } },
+    { ...sealedStrSlot.envelope, keyId: "" },
+    { ...sealedStrSlot.envelope, keyId: { toJSON: () => "key-l1" } },
+  ]) {
+    await expectErrorCode(async () => buildEnvelopeCanonicalAad(badHeader), ErrorCode.ERR_ENVELOPE_MALFORMED);
+    await expectErrorCode(async () => validateEnvelopeStructure(badHeader), ErrorCode.ERR_ENVELOPE_MALFORMED);
+  }
 });
 
 console.log(`==> ALL ${passed} Silverfire v0.4.0 Cell C07 checks PASSED (${failed} failures)!`);

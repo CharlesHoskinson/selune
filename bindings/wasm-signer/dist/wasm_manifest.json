@@ -6,7 +6,7 @@
   "sourcePath": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm",
   "watSourcePath": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wat",
   "watSha256": "19507eed7fc17fe3b21d7da2d245b2020759d11b8706d72dc51d20acbabcf2eb",
-  "syncedAt": "2026-12-03T07:43:32.303Z",
+  "syncedAt": "2026-12-03T08:46:42.376Z",
   "wasmFile": "dist/crypto_wasm_signer.wasm",
   "wasmByteLength": 243415,
   "wasmSha256": "a0f745b75cef2222bc92d9efb0f8a26d23524238cd77e91963671128e91002d0",
@@ -271,11 +271,11 @@
       "dist/crypto_wasm_signer.wasm"
     ],
     "bundlePinAsset": "dist/worker_bundle_pin.mjs",
-    "bundlePinSha256": "bb190aa45feb9544ee01a607d9522176e6d44e943ddc4eb8e80ca16aaabd8fcc",
+    "bundlePinSha256": "a3f446b6c7404243a002f174c9086918cbea0b877badd40aa22ca8b143108149",
     "bundlePinByteLength": 487,
-    "bundleSha256": "7b104f3e3331fa446a85d4f7656547aad6beacf869173ea7e535a01db4edbd11",
-    "bundleTag": "7b104f3e3331fa446a85d4f7656547aad6beacf869173ea7e535a01db4edbd11",
-    "checkedEdgesCount": 36,
+    "bundleSha256": "03ad4c16dd2573d591ccd641f1cff85a2d76e03ade02c863bf12606fb1ad0a7b",
+    "bundleTag": "03ad4c16dd2573d591ccd641f1cff85a2d76e03ade02c863bf12606fb1ad0a7b",
+    "checkedEdgesCount": 37,
     "complete": true
   }
 }

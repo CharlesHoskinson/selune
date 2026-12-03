@@ -84,11 +84,11 @@
   "dedicatedWorkerAsset": {
     "measuredWorkerPath": "test/scoped_timing.mjs",
     "measuredWorkerUrl": "/test/scoped_timing.mjs",
-    "measuredWorkerSha256": "1bbe90e3ce97d1ed65d56f21c3bd11964e5f5b70cc51ca0e4f47da799aaaa590",
-    "measuredWorkerByteLength": 82662,
+    "measuredWorkerSha256": "18203c99e348fb5960c098ed77eac8fd8baa5ffdede848a5ed9060d977016a2d",
+    "measuredWorkerByteLength": 95679,
     "signingWorkerPath": "src/signing_worker.mjs",
-    "signingWorkerSha256": "20627ff4a56e98c73c722b5dec99c4383b24c77ae20b4708e56854777c001f2a",
-    "signingWorkerByteLength": 11517
+    "signingWorkerSha256": "c32e789b1047d50115cdcbbb5ccb50a40f88182c9622a22210af6a30567b3cdd",
+    "signingWorkerByteLength": 23231
   },
   "calibrationPolicy": {
     "welchTThreshold": 4.5,
