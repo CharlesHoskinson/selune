@@ -577,21 +577,28 @@ EOF
     echo "PASS [3-lane ARM64 CT negative control] secret if (k[0] & 1) rejected (exit 1 on C, GCC .s, Clang .s, Clang .ll)"
 }
 
-# Pathwise CFG Verifier for ARM64 Single-Outer PSTATE.DIT Ownership (V032-H-022 / R1-19)
+# Pathwise Dataflow-Tracked CFG Verifier for ARM64 Single-Outer PSTATE.DIT Ownership
+# (V032-H-022 / R1-02 / R1-19)
 #
 # Parses ARM64 assembly (.s from GCC/Clang) OR final linked ELF disassembly (`objdump -d`)
-# into per-function control-flow graphs (stitching compiler `.part`/`.cold` splits) and
-# runs finite-state fixed-point reachability proving:
-#   (a) DIT enter + live MRS bit-24 readback (`sfj_arm_dit_is_active`) strictly dominate
+# into per-file, per-function control-flow graphs (stripping `.part`/`.cold`/`.isra`/
+# `.constprop`/`.lto_priv`/`.llvm` suffixes and keying all address/symbol/label maps by
+# `cur_file SUBSEP ...`) and runs abstract dataflow + path-correlated CFG reachability proving:
+#   (a) DIT readback return value (`w0`/`x0` from `sfj_arm_dit_is_active` / `sfj_arm_dit_read_active`
+#       or inline `mrs ... dit` bit 24) flows through exact register/flag operations into the
+#       conditional guard branch (`cbz`/`cbnz`/`tbz`/`tbnz`/`b.eq`/`b.ne`) that strictly dominates
 #       every `*_in_dit` secret kernel call on EVERY reachable entry path;
-#   (b) `sfj_arm_dit_leave` executes on EVERY reachable exit after DIT guard acquisition
-#       (including `!dit_before` and `!dit_after` error exits, `SFJ_RETRY`, and `SFJ_OK`),
-#       and post-secret bit-24 readback executes before leaving after secret work;
-#   (c) `total_isb_per_sign` is computed DYNAMICALLY from the CFG traversal of linked
-#       `sfj_arm_dit_enter`, `sfj_arm_dit_leave`, `sfj_vault_sign_core_ct`, and `*_in_dit`
-#       leaves (never hardcoded text);
-#   (d) Inner `*_in_dit` helpers contain 0 reachable DIT calls, 0 DIT MSRs, and 0 ISBs,
-#       while standalone `*_ct_arm` wrappers guard their `*_in_dit` target on every path.
+#   (b) The exact saved prior DIT token register from `sfj_arm_dit_enter` flows intact into `x0`
+#       of `sfj_arm_dit_leave` on EVERY reachable acquired-guard exit (normal, retry, `!dit_before`,
+#       `!dit_after`, and wipe-failure exits), and post-secret readback is consumed before leaving;
+#   (c) `isb` instructions are counted along the EXACT SAME interprocedural linked paths
+#       (`sfj_arm_dit_enter` outcome-correlated -> bridge -> `*_in_dit` -> `sfj_arm_dit_leave`
+#       outcome-correlated), never merely adding per-callee static minimums;
+#   (d) Every symbol containing `_in_dit` matches one of the 4 verified leaf symbols; inner
+#       `*_in_dit` leaves have 0 DIT calls, 0 DIT MSRs, 0 ISBs, and wipe `ws->scratch` on every exit;
+#       outer bridge paths wipe `ws` inside DIT before `sfj_arm_dit_leave`;
+#   (e) Standalone `*_ct_arm` wrappers guard their `*_in_dit` target and pass exact saved token
+#       into `sfj_arm_dit_leave` on every exit.
 audit_dit_stream() {
     local label="$1"
     awk -v label="$label" '
@@ -610,8 +617,9 @@ audit_dit_stream() {
         b = name
         sub(/@.*$/, "", b)
         sub(/\+.*$/, "", b)
-        sub(/\.(part|cold|isra|constprop)\..*$/, "", b)
-        sub(/\.(cold)$/, "", b)
+        while (b ~ /\.(part|cold|isra|constprop|lto_priv|llvm)(\.[^.]+)?$/) {
+            sub(/\.(part|cold|isra|constprop|lto_priv|llvm)(\.[^.]+)?$/, "", b)
+        }
         return b
     }
     function is_cond_branch_op(op) {
@@ -620,13 +628,138 @@ audit_dit_stream() {
                 op ~ /^bc\.[a-z]+$/ ||
                 op == "cbz" || op == "cbnz" || op == "tbz" || op == "tbnz")
     }
+    function norm_reg(tok,    t) {
+        t = tolower(trim(tok))
+        if (t ~ /^[wx]([0-9]|[12][0-9]|30)$/) {
+            return "r" substr(t, 2)
+        }
+        return ""
+    }
+    function is_xreg(tok,    t) {
+        t = tolower(trim(tok))
+        return (t ~ /^x([0-9]|[12][0-9]|30)$/)
+    }
+    function is_zero_reg(tok,    t) {
+        t = tolower(trim(tok))
+        return (t == "xzr" || t == "wzr")
+    }
+    function is_zero_imm(tok,    t) {
+        t = tolower(trim(tok))
+        return (t ~ /^#?(0|0x0+)$/ || t == "xzr" || t == "wzr")
+    }
+    function is_one_imm(tok,    t) {
+        t = tolower(trim(tok))
+        return (t ~ /^#?(1|0x0*1)$/)
+    }
+    function is_bit24_imm(tok,    t) {
+        t = tolower(trim(tok))
+        return (t ~ /^#?(24|0x0*18)$/)
+    }
+    function is_bit24_mask(tok,    t) {
+        t = tolower(trim(tok))
+        return (t ~ /^#?(16777216|0x0*1000000)$/)
+    }
+    function is_four_imm(tok,    t) {
+        t = tolower(trim(tok))
+        return (t ~ /^#?(4|0x0*4)$/)
+    }
+    function norm_mem_slot(tok,    t, base, off) {
+        t = tolower(trim(tok))
+        sub(/!$/, "", t)
+        if (t !~ /^\[.*\]$/) return ""
+        sub(/^\[/, "", t)
+        sub(/\]$/, "", t)
+        gsub(/[[:space:]]+/, "", t)
+        if (t == "sp") return "sp+0"
+        if (t == "x29") return "fp+0"
+        if (t ~ /^(sp|x29);#?-?(0x[0-9a-f]+|[0-9]+)$/) {
+            split(t, mp, ";")
+            base = (mp[1] == "sp" ? "sp" : "fp")
+            off = mp[2]
+            sub(/^#/, "", off)
+            if (off ~ /^0x/) off = sprintf("%d", strtonum(off))
+            else if (off ~ /^-0x/) off = sprintf("%d", -strtonum(substr(off, 2)))
+            return base "+" off
+        }
+        return ""
+    }
+    function parse_ops(rest, out_ops,    s, i, ch, depth, cur, n) {
+        delete out_ops
+        s = trim(rest)
+        if (s == "") return 0
+        # Strip objdump `<...>` annotations after target addresses
+        sub(/[[:space:]]*<[^>]+>.*$/, "", s)
+        depth = 0
+        cur = ""
+        n = 0
+        for (i = 1; i <= length(s); i++) {
+            ch = substr(s, i, 1)
+            if (ch == "[") { depth++; cur = cur ch }
+            else if (ch == "]") { if (depth > 0) depth--; cur = cur ch }
+            else if (ch == "," && depth == 0) {
+                n++
+                out_ops[n] = trim(cur)
+                cur = ""
+            } else if (ch == "," && depth > 0) {
+                cur = cur ";"
+            } else {
+                cur = cur ch
+            }
+        }
+        if (trim(cur) != "") {
+            n++
+            out_ops[n] = trim(cur)
+        }
+        return n
+    }
+    function set_has(s, elem) {
+        return (elem != "" && index(s, "," elem ",") > 0)
+    }
+    function set_add(s, elem,    n, arr, i, j, tmp, res) {
+        if (elem == "" || set_has(s, elem)) return s
+        if (s == "") return "," elem ","
+        n = split(substr(s, 2, length(s) - 2), arr, ",")
+        arr[++n] = elem
+        for (i = 2; i <= n; i++) {
+            tmp = arr[i]
+            j = i - 1
+            while (j >= 1 && arr[j] > tmp) {
+                arr[j + 1] = arr[j]
+                j--
+            }
+            arr[j + 1] = tmp
+        }
+        res = ","
+        for (i = 1; i <= n; i++) res = res arr[i] ","
+        return res
+    }
+    function set_del(s, elem,    pos) {
+        if (elem == "" || !set_has(s, elem)) return s
+        pos = index(s, "," elem ",")
+        s = substr(s, 1, pos) substr(s, pos + length(elem) + 2)
+        return (s == "," ? "" : s)
+    }
+    function set_kill_caller_saved(s,    n, arr, i, res, e, rnum) {
+        if (s == "") return ""
+        n = split(substr(s, 2, length(s) - 2), arr, ",")
+        res = ""
+        for (i = 1; i <= n; i++) {
+            e = arr[i]
+            if (e ~ /^r[0-9]+$/) {
+                rnum = substr(e, 2) + 0
+                if (rnum <= 18) continue
+            }
+            res = set_add(res, e)
+        }
+        return res
+    }
     function flush_pending_labels(idx,    p) {
         for (p = 1; p <= pending_n; p++) {
             lbl_to_idx[cur_file SUBSEP pending_lbl[p]] = idx
         }
         pending_n = 0
     }
-    function add_insn(is_obj, hex_addr, raw_insn,    low, k) {
+    function add_insn(is_obj, hex_addr, raw_insn,    low, k, fkey) {
         if (cur_sym == "") return
         total_insns++
         k = total_insns
@@ -636,12 +769,20 @@ audit_dit_stream() {
         insn_obj[k] = is_obj
         insn_addr[k] = hex_addr
         insn_raw[k] = trim(raw_insn)
-        if (!(cur_sym in sym_first_idx)) {
-            sym_first_idx[cur_sym] = k
+        fkey = cur_file SUBSEP cur_sym
+        if (!(fkey in sym_first_idx)) {
+            sym_first_idx[fkey] = k
         }
-        sym_last_idx[cur_sym] = k
+        sym_last_idx[fkey] = k
+        if (cur_sym == cur_base && !(cur_base in fn_entry_idx)) {
+            fn_entry_idx[cur_base] = k
+            fn_entry_file[cur_base] = cur_file
+        } else if (!(cur_base in fn_entry_idx)) {
+            fn_entry_idx[cur_base] = k
+            fn_entry_file[cur_base] = cur_file
+        }
         if (is_obj && hex_addr != "") {
-            addr_to_idx[hex_addr] = k
+            addr_to_idx[cur_file SUBSEP hex_addr] = k
         }
         flush_pending_labels(k)
 
@@ -734,15 +875,18 @@ audit_dit_stream() {
         }
     }
 
-    function build_cfg(    k, raw, op, rest, n, tok, tgt_sym, tgt_has_off, tgt_hex, tgt_lbl, tbase, idx) {
+    function build_cfg(    k, raw, op, rest, n, tok, tgt_sym, tgt_has_off, tgt_hex, tgt_lbl, tbase, idx, cf, tmp, m, btok) {
         for (k = 1; k <= total_insns; k++) {
-            fall[k] = (k < total_insns && insn_sym[k + 1] == insn_sym[k]) ? (k + 1) : 0
+            cf = insn_file[k]
+            fall[k] = (k < total_insns && insn_file[k + 1] == cf && insn_sym[k + 1] == insn_sym[k]) ? (k + 1) : 0
             raw = insn_raw[k]
             n = split(raw, tok, /[[:space:]]+/)
             op = tolower(tok[1])
             rest = raw
             sub(/^[^[:space:]]+[[:space:]]*/, "", rest)
 
+            insn_op[k] = op
+            insn_rest[k] = rest
             kind[k] = "SEQ"
             jmp_tgt[k] = 0
             call_tgt[k] = ""
@@ -802,19 +946,19 @@ audit_dit_stream() {
                             kind[k] = "TAILCALL"
                             call_tgt[k] = tbase
                         }
-                    } else if (tgt_hex in addr_to_idx) {
+                    } else if ((cf SUBSEP tgt_hex) in addr_to_idx) {
                         kind[k] = "JMP"
-                        jmp_tgt[k] = addr_to_idx[tgt_hex]
-                    } else if (tgt_sym != "" && (tgt_sym in sym_first_idx)) {
+                        jmp_tgt[k] = addr_to_idx[cf SUBSEP tgt_hex]
+                    } else if (tgt_sym != "" && ((cf SUBSEP tgt_sym) in sym_first_idx)) {
                         kind[k] = "JMP"
-                        jmp_tgt[k] = sym_first_idx[tgt_sym]
+                        jmp_tgt[k] = sym_first_idx[cf SUBSEP tgt_sym]
                     } else {
                         kind[k] = "UNRESOLVED"
                     }
                 } else {
                     tgt_lbl = tok[2]
                     if (tgt_lbl ~ /^\./) {
-                        idx = lbl_to_idx[insn_file[k] SUBSEP tgt_lbl] + 0
+                        idx = lbl_to_idx[cf SUBSEP tgt_lbl] + 0
                         if (idx > 0) {
                             kind[k] = "JMP"
                             jmp_tgt[k] = idx
@@ -823,9 +967,9 @@ audit_dit_stream() {
                         }
                     } else {
                         tbase = base_fn(tgt_lbl)
-                        if (tbase == insn_base[k] && (tgt_lbl in sym_first_idx)) {
+                        if (tbase == insn_base[k] && ((cf SUBSEP tgt_lbl) in sym_first_idx)) {
                             kind[k] = "JMP"
-                            jmp_tgt[k] = sym_first_idx[tgt_lbl]
+                            jmp_tgt[k] = sym_first_idx[cf SUBSEP tgt_lbl]
                         } else if (tbase == "__stack_chk_fail" || tbase == "abort") {
                             kind[k] = "ABORT"
                         } else {
@@ -839,14 +983,13 @@ audit_dit_stream() {
             if (is_cond_branch_op(op)) {
                 kind[k] = "CBR"
                 if (insn_obj[k]) {
-                    # Last operand before `<...>` is the target hex address
                     tmp = rest
                     sub(/<.*$/, "", tmp)
                     tmp = trim(tmp)
                     m = split(tmp, btok, /[[:space:],]+/)
                     tgt_hex = norm_hex(btok[m])
-                    if (tgt_hex in addr_to_idx) {
-                        jmp_tgt[k] = addr_to_idx[tgt_hex]
+                    if ((cf SUBSEP tgt_hex) in addr_to_idx) {
+                        jmp_tgt[k] = addr_to_idx[cf SUBSEP tgt_hex]
                     } else {
                         kind[k] = "UNRESOLVED"
                     }
@@ -854,11 +997,11 @@ audit_dit_stream() {
                     m = split(rest, btok, /[[:space:],]+/)
                     tgt_lbl = btok[m]
                     if (tgt_lbl ~ /^\./) {
-                        idx = lbl_to_idx[insn_file[k] SUBSEP tgt_lbl] + 0
+                        idx = lbl_to_idx[cf SUBSEP tgt_lbl] + 0
                         if (idx > 0) jmp_tgt[k] = idx
                         else kind[k] = "UNRESOLVED"
-                    } else if (tgt_lbl in sym_first_idx) {
-                        jmp_tgt[k] = sym_first_idx[tgt_lbl]
+                    } else if ((cf SUBSEP tgt_lbl) in sym_first_idx) {
+                        jmp_tgt[k] = sym_first_idx[cf SUBSEP tgt_lbl]
                     } else {
                         kind[k] = "UNRESOLVED"
                     }
@@ -869,7 +1012,7 @@ audit_dit_stream() {
     }
 
     function req_fn(fn) {
-        if (!(fn in sym_first_idx)) {
+        if (!(fn in fn_entry_idx)) {
             printf("FAIL [arm64-dit:%s] missing required function %s\n", label, fn) > "/dev/stderr"
             err++
             return 0
@@ -877,28 +1020,333 @@ audit_dit_stream() {
         return 1
     }
 
-    # Pathwise CFG analysis of sfj_arm_dit_enter:
-    # proves MRS/MSR/ISB ordering, trailing ISB after every MSR DIT, and dynamically
-    # computes enter_isb_min (normal acquired path ISB count) from actual instructions.
+    function is_readback_fn(tgt) {
+        return (tgt == "sfj_arm_dit_is_active" || tgt == "sfj_arm_dit_read_active")
+    }
+
+    # Abstract register/flag transfer for one sequential ARM64 instruction (R1-19).
+    # Updates global df_tok, df_tfail, df_rbp, df_rbf, df_mrs, df_flg, df_consumed_rb.
+    function step_df_seq(idx,    op, ops, nops, rd, rs1, rs2, rd2, slot, slot2, cond) {
+        op = insn_op[idx]
+        nops = parse_ops(insn_rest[idx], ops)
+        df_consumed_rb = 0
+
+        if (op == "nop" || op == "isb" || op == "dsb" || op == "dmb" || op == "bti" || op == "hint" || op == "paciasp" || op == "autiasp" || op == "msr") {
+            return
+        }
+
+        # Stack stores: preserve token across spill slots, never modify GPR sets
+        if (op == "str" || op == "stur") {
+            if (nops >= 2) {
+                rs1 = norm_reg(ops[1])
+                slot = norm_mem_slot(ops[2])
+                if (slot != "") {
+                    if (is_xreg(ops[1]) && set_has(df_tok, rs1)) df_tok = set_add(df_tok, slot)
+                    else df_tok = set_del(df_tok, slot)
+                }
+            }
+            return
+        }
+        if (op == "stp") {
+            if (nops >= 3) {
+                rs1 = norm_reg(ops[1]); rs2 = norm_reg(ops[2])
+                slot = norm_mem_slot(ops[3])
+                if (slot != "") {
+                    slot2 = slot "_hi"
+                    if (is_xreg(ops[1]) && set_has(df_tok, rs1)) df_tok = set_add(df_tok, slot)
+                    else df_tok = set_del(df_tok, slot)
+                    if (is_xreg(ops[2]) && set_has(df_tok, rs2)) df_tok = set_add(df_tok, slot2)
+                    else df_tok = set_del(df_tok, slot2)
+                }
+            }
+            return
+        }
+        if (op ~ /^st(rb|rh|lr|lrb|lrh|r|ur|urb|urh|p|np)$/) {
+            return
+        }
+
+        # Compare / test instructions: update df_flg only
+        if (op == "cmp") {
+            rs1 = norm_reg(ops[1])
+            if (nops >= 2 && is_zero_imm(ops[2])) {
+                if (set_has(df_rbp, rs1)) { df_flg = "NZ_ACTIVE"; df_consumed_rb = 1 }
+                else if (set_has(df_rbf, rs1)) { df_flg = "Z_ACTIVE"; df_consumed_rb = 1 }
+                else df_flg = ""
+            } else {
+                df_flg = ""
+            }
+            return
+        }
+        if (op == "tst") {
+            rs1 = norm_reg(ops[1])
+            rs2 = (nops >= 2 ? norm_reg(ops[2]) : "")
+            if (rs1 != "" && rs1 == rs2 && set_has(df_rbp, rs1)) { df_flg = "NZ_ACTIVE"; df_consumed_rb = 1 }
+            else if (rs1 != "" && rs1 == rs2 && set_has(df_rbf, rs1)) { df_flg = "Z_ACTIVE"; df_consumed_rb = 1 }
+            else if (rs1 != "" && set_has(df_tok, rs1) && nops >= 2 && is_one_imm(ops[2])) { df_flg = "TOK_B0" }
+            else if (rs1 != "" && set_has(df_mrs, rs1) && nops >= 2 && is_bit24_mask(ops[2])) { df_flg = "NZ_ACTIVE"; df_consumed_rb = 1 }
+            else df_flg = ""
+            return
+        }
+        if (op == "ccmp") {
+            rs1 = norm_reg(ops[1])
+            if (nops >= 4 && is_zero_imm(ops[2])) {
+                if (is_four_imm(ops[3]) && set_has(df_rbp, rs1)) { df_flg = "NZ_ACTIVE"; df_consumed_rb = 1 }
+                else if (is_zero_imm(ops[3]) && set_has(df_rbf, rs1)) { df_flg = "Z_ACTIVE"; df_consumed_rb = 1 }
+                else df_flg = ""
+            } else {
+                df_flg = ""
+            }
+            return
+        }
+        if (op == "cmn" || op == "ccmn") {
+            df_flg = ""
+            return
+        }
+
+        # Inline MRS DIT readback
+        if (op == "mrs") {
+            rd = norm_reg(ops[1])
+            if (rd != "") {
+                df_tok = set_del(df_tok, rd); df_tfail = set_del(df_tfail, rd)
+                df_rbp = set_del(df_rbp, rd); df_rbf = set_del(df_rbf, rd)
+                if (is_mrs_dit[idx]) df_mrs = set_add(df_mrs, rd)
+                else df_mrs = set_del(df_mrs, rd)
+            }
+            return
+        }
+
+        # Stack reloads
+        if (op == "ldr" || op == "ldur") {
+            rd = norm_reg(ops[1])
+            slot = (nops >= 2 ? norm_mem_slot(ops[2]) : "")
+            if (rd != "") {
+                df_tfail = set_del(df_tfail, rd); df_rbp = set_del(df_rbp, rd)
+                df_rbf = set_del(df_rbf, rd); df_mrs = set_del(df_mrs, rd)
+                if (slot != "" && is_xreg(ops[1]) && set_has(df_tok, slot)) df_tok = set_add(df_tok, rd)
+                else df_tok = set_del(df_tok, rd)
+            }
+            return
+        }
+        if (op == "ldp") {
+            rd = norm_reg(ops[1]); rd2 = norm_reg(ops[2])
+            slot = (nops >= 3 ? norm_mem_slot(ops[3]) : "")
+            slot2 = (slot != "" ? slot "_hi" : "")
+            if (rd != "") {
+                df_tfail = set_del(df_tfail, rd); df_rbp = set_del(df_rbp, rd)
+                df_rbf = set_del(df_rbf, rd); df_mrs = set_del(df_mrs, rd)
+                if (slot != "" && is_xreg(ops[1]) && set_has(df_tok, slot)) df_tok = set_add(df_tok, rd)
+                else df_tok = set_del(df_tok, rd)
+            }
+            if (rd2 != "") {
+                df_tfail = set_del(df_tfail, rd2); df_rbp = set_del(df_rbp, rd2)
+                df_rbf = set_del(df_rbf, rd2); df_mrs = set_del(df_mrs, rd2)
+                if (slot2 != "" && is_xreg(ops[2]) && set_has(df_tok, slot2)) df_tok = set_add(df_tok, rd2)
+                else df_tok = set_del(df_tok, rd2)
+            }
+            return
+        }
+
+        # Register-to-register move (`mov rd, rs` or `orr rd, xzr/wzr, rs`)
+        if (op == "mov" || (op == "orr" && nops >= 3 && is_zero_reg(ops[2]))) {
+            rd = norm_reg(ops[1])
+            rs1 = (op == "mov" ? norm_reg(ops[2]) : norm_reg(ops[3]))
+            if (rd != "") {
+                if (rs1 != "") {
+                    if (is_xreg(ops[1]) && is_xreg(op == "mov" ? ops[2] : ops[3]) && set_has(df_tok, rs1))
+                        df_tok = set_add(df_tok, rd)
+                    else
+                        df_tok = set_del(df_tok, rd)
+                    if (set_has(df_tfail, rs1)) df_tfail = set_add(df_tfail, rd)
+                    else df_tfail = set_del(df_tfail, rd)
+                    if (set_has(df_rbp, rs1)) df_rbp = set_add(df_rbp, rd)
+                    else df_rbp = set_del(df_rbp, rd)
+                    if (set_has(df_rbf, rs1)) df_rbf = set_add(df_rbf, rd)
+                    else df_rbf = set_del(df_rbf, rd)
+                    if (set_has(df_mrs, rs1)) df_mrs = set_add(df_mrs, rd)
+                    else df_mrs = set_del(df_mrs, rd)
+                } else {
+                    df_tok = set_del(df_tok, rd); df_tfail = set_del(df_tfail, rd)
+                    df_rbp = set_del(df_rbp, rd); df_rbf = set_del(df_rbf, rd)
+                    df_mrs = set_del(df_mrs, rd)
+                }
+            }
+            return
+        }
+
+        # Bitwise NOT: `mvn rd, rs` (or `orn rd, xzr/wzr, rs`)
+        if (op == "mvn" || (op == "orn" && nops >= 3 && is_zero_reg(ops[2]))) {
+            rd = norm_reg(ops[1])
+            rs1 = (op == "mvn" ? norm_reg(ops[2]) : norm_reg(ops[3]))
+            if (rd != "") {
+                df_tok = set_del(df_tok, rd); df_rbp = set_del(df_rbp, rd)
+                df_rbf = set_del(df_rbf, rd); df_mrs = set_del(df_mrs, rd)
+                if (rs1 != "" && set_has(df_tok, rs1)) df_tfail = set_add(df_tfail, rd)
+                else df_tfail = set_del(df_tfail, rd)
+            }
+            return
+        }
+
+        # Conditional set (`cset rd, cond` or `csinc rd, wzr/xzr, wzr/xzr, inv_cond`)
+        if (op == "cset" || (op == "csinc" && nops >= 4 && is_zero_reg(ops[2]) && is_zero_reg(ops[3]))) {
+            rd = norm_reg(ops[1])
+            cond = tolower(op == "cset" ? ops[2] : ops[4])
+            if (op == "csinc") {
+                if (cond == "ne") cond = "eq"
+                else if (cond == "eq") cond = "ne"
+            }
+            if (rd != "") {
+                df_tok = set_del(df_tok, rd); df_tfail = set_del(df_tfail, rd)
+                df_rbp = set_del(df_rbp, rd); df_rbf = set_del(df_rbf, rd)
+                df_mrs = set_del(df_mrs, rd)
+                if (cond == "eq") {
+                    if (df_flg == "NZ_ACTIVE") { df_rbf = set_add(df_rbf, rd); df_consumed_rb = 1 }
+                    else if (df_flg == "Z_ACTIVE") { df_rbp = set_add(df_rbp, rd); df_consumed_rb = 1 }
+                    else if (df_flg == "TOK_B0") { df_tfail = set_add(df_tfail, rd) }
+                } else if (cond == "ne") {
+                    if (df_flg == "NZ_ACTIVE") { df_rbp = set_add(df_rbp, rd); df_consumed_rb = 1 }
+                    else if (df_flg == "Z_ACTIVE") { df_rbf = set_add(df_rbf, rd); df_consumed_rb = 1 }
+                }
+            }
+            return
+        }
+
+        # Conditional select (`csel`) consumes flags (e.g. post-secret posture update)
+        if (op == "csel" || op == "csinc" || op == "csinv" || op == "csneg") {
+            rd = norm_reg(ops[1])
+            if (df_flg == "NZ_ACTIVE" || df_flg == "Z_ACTIVE") df_consumed_rb = 1
+            if (rd != "") {
+                df_tok = set_del(df_tok, rd); df_tfail = set_del(df_tfail, rd)
+                df_rbp = set_del(df_rbp, rd); df_rbf = set_del(df_rbf, rd)
+                df_mrs = set_del(df_mrs, rd)
+            }
+            return
+        }
+
+        # Bitwise OR: sound preservation of RB_FAIL and TOK_FAIL only (kills RB_POS!)
+        if (op == "orr") {
+            rd = norm_reg(ops[1])
+            rs1 = norm_reg(ops[2])
+            rs2 = (nops >= 3 ? norm_reg(ops[3]) : "")
+            if (rd != "") {
+                df_tok = set_del(df_tok, rd); df_rbp = set_del(df_rbp, rd); df_mrs = set_del(df_mrs, rd)
+                if (set_has(df_rbf, rs1) || set_has(df_rbf, rs2)) df_rbf = set_add(df_rbf, rd)
+                else df_rbf = set_del(df_rbf, rd)
+                if (set_has(df_tfail, rs1) || set_has(df_tfail, rs2)) df_tfail = set_add(df_tfail, rd)
+                else df_tfail = set_del(df_tfail, rd)
+            }
+            return
+        }
+
+        # Bitwise AND / ANDS: preserves RB_POS, extracts bit 24 of MRS_DIT, preserves TOK_FAIL & 1
+        if (op == "and" || op == "ands") {
+            rd = norm_reg(ops[1])
+            rs1 = norm_reg(ops[2])
+            rs2 = (nops >= 3 ? norm_reg(ops[3]) : "")
+            if (op == "ands") {
+                if (set_has(df_tok, rs1) && nops >= 3 && is_one_imm(ops[3])) df_flg = "TOK_B0"
+                else if (set_has(df_mrs, rs1) && nops >= 3 && is_bit24_mask(ops[3])) { df_flg = "NZ_ACTIVE"; df_consumed_rb = 1 }
+                else if (set_has(df_rbp, rs1) && nops >= 3 && is_one_imm(ops[3])) { df_flg = "NZ_ACTIVE"; df_consumed_rb = 1 }
+                else df_flg = ""
+            }
+            if (rd != "") {
+                df_tok = set_del(df_tok, rd); df_rbf = set_del(df_rbf, rd); df_mrs = set_del(df_mrs, rd)
+                if (set_has(df_tfail, rs1) && nops >= 3 && is_one_imm(ops[3])) df_tfail = set_add(df_tfail, rd)
+                else df_tfail = set_del(df_tfail, rd)
+                if ((set_has(df_rbp, rs1) && (rs2 != "" || is_one_imm(ops[3]))) ||
+                    (set_has(df_rbp, rs2) && rs1 != "") ||
+                    (set_has(df_mrs, rs1) && nops >= 3 && is_bit24_mask(ops[3]))) {
+                    df_rbp = set_add(df_rbp, rd)
+                } else {
+                    df_rbp = set_del(df_rbp, rd)
+                }
+            }
+            return
+        }
+
+        # Bit-24 extraction from MRS DIT (`ubfx rd, rs, #24, #1` or `lsr rd, rs, #24`)
+        if (op == "ubfx" || op == "lsr") {
+            rd = norm_reg(ops[1])
+            rs1 = norm_reg(ops[2])
+            if (rd != "") {
+                df_tok = set_del(df_tok, rd); df_tfail = set_del(df_tfail, rd)
+                df_rbf = set_del(df_rbf, rd); df_mrs = set_del(df_mrs, rd)
+                if (set_has(df_mrs, rs1) && nops >= 3 && is_bit24_imm(ops[3])) df_rbp = set_add(df_rbp, rd)
+                else df_rbp = set_del(df_rbp, rd)
+            }
+            return
+        }
+
+        # XOR with 1 flips boolean RB_POS <-> RB_FAIL and TOK -> TOK_FAIL
+        if (op == "eor") {
+            rd = norm_reg(ops[1])
+            rs1 = norm_reg(ops[2])
+            if (rd != "") {
+                df_tok = set_del(df_tok, rd); df_mrs = set_del(df_mrs, rd)
+                if (nops >= 3 && is_one_imm(ops[3])) {
+                    if (set_has(df_rbp, rs1)) { df_rbf = set_add(df_rbf, rd); df_rbp = set_del(df_rbp, rd) }
+                    else if (set_has(df_rbf, rs1)) { df_rbp = set_add(df_rbp, rd); df_rbf = set_del(df_rbf, rd) }
+                    else { df_rbp = set_del(df_rbp, rd); df_rbf = set_del(df_rbf, rd) }
+                    if (set_has(df_tok, rs1)) df_tfail = set_add(df_tfail, rd)
+                    else df_tfail = set_del(df_tfail, rd)
+                } else {
+                    df_rbp = set_del(df_rbp, rd); df_rbf = set_del(df_rbf, rd); df_tfail = set_del(df_tfail, rd)
+                }
+            }
+            return
+        }
+
+        # Default: kill destination register ops[1] and clear flags on flag-setting ALU
+        if (nops >= 1) {
+            rd = norm_reg(ops[1])
+            if (rd != "") {
+                df_tok = set_del(df_tok, rd); df_tfail = set_del(df_tfail, rd)
+                df_rbp = set_del(df_rbp, rd); df_rbf = set_del(df_rbf, rd)
+                df_mrs = set_del(df_mrs, rd)
+            }
+        }
+        if (op ~ /^(adds|subs|bics|adcs|sbcs|negs|ngcs)$/) {
+            # Special case: `subs wzr/xzr, rS, #0` is identical to `cmp rS, #0`
+            if (op == "subs" && nops >= 3 && is_zero_reg(ops[1]) && is_zero_imm(ops[3])) {
+                rs1 = norm_reg(ops[2])
+                if (set_has(df_rbp, rs1)) { df_flg = "NZ_ACTIVE"; df_consumed_rb = 1 }
+                else if (set_has(df_rbf, rs1)) { df_flg = "Z_ACTIVE"; df_consumed_rb = 1 }
+                else df_flg = ""
+            } else {
+                df_flg = ""
+            }
+        }
+    }
+
+    # Pathwise CFG + dataflow analysis of sfj_arm_dit_enter:
+    # Proves MRS->MSR->ISB->readback(verified) on every acquired return path (`ret_bit0 == 1`),
+    # trailing ISB after every MSR DIT on every exit, and records exact outcome-correlated
+    # path ISB counts in enter_path_isbs[ret_bit0 SUBSEP isb_cnt] = 1.
     function verify_dit_enter(    entry, head, tail, q, vis, st, parts, idx, smrs, smsr, sisb, srb, icnt,
-                                  nsmrs, nsmsr, nsisb, nsrb, nicnt, nxt, succs, sn, s, key) {
-        enter_isb_min = 999
-        enter_isb_max = 0
-        enter_ok_paths = 0
-        entry = sym_first_idx["sfj_arm_dit_enter"]
+                                  rbp, flg, r0b0, nsmrs, nsmsr, nsisb, nsrb, nicnt, nrbp, nflg, nr0b0,
+                                  op, ops, nops, rs1, rd, t_ok, f_ok, t_rb, f_rb, nxt, key, b0, ic) {
+        enter_acq_isb_min = 999
+        enter_acq_isb_max = 0
+        enter_acq_paths = 0
+        delete enter_path_isbs
+        entry = fn_entry_idx["sfj_arm_dit_enter"]
         delete q; delete vis
         head = 1; tail = 1
-        st = entry SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0
+        # state: idx, smrs, smsr, sisb, srb_verified, icnt, rbp, flg, r0_bit0 (0|1|2)
+        st = entry SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP "" SUBSEP "" SUBSEP 2
         q[1] = st; vis[st] = 1
         while (head <= tail) {
             st = q[head++]
             split(st, parts, SUBSEP)
             idx = parts[1] + 0; smrs = parts[2] + 0; smsr = parts[3] + 0
             sisb = parts[4] + 0; srb = parts[5] + 0; icnt = parts[6] + 0
+            rbp = parts[7]; flg = parts[8]; r0b0 = parts[9] + 0
 
             nsmrs = smrs; nsmsr = smsr; nsisb = sisb; nsrb = srb; nicnt = icnt
+            nrbp = rbp; nflg = flg; nr0b0 = r0b0
+            op = insn_op[idx]
+            nops = parse_ops(insn_rest[idx], ops)
+
             if (is_mrs_dit[idx]) {
-                if (nsmsr && nsisb) nsrb = 1
                 nsmrs = 1
             }
             if (is_msr_dit[idx]) {
@@ -909,11 +1357,6 @@ audit_dit_stream() {
                 if (nsmsr) nsisb = 1
                 if (nicnt < 8) nicnt++
             }
-            if (kind[idx] == "CALL" || kind[idx] == "TAILCALL") {
-                if (call_tgt[idx] == "sfj_arm_dit_is_active" && nsmsr && nsisb) {
-                    nsrb = 1
-                }
-            }
             if (kind[idx] == "UNRESOLVED" || kind[idx] == "INDIRECT_BR" || kind[idx] == "INDIRECT_CALL") {
                 printf("FAIL [arm64-dit:%s] sfj_arm_dit_enter has unanalyzable CFG edge at %s (%s)\n",
                        label, insn_addr[idx], insn_raw[idx]) > "/dev/stderr"
@@ -921,123 +1364,248 @@ audit_dit_stream() {
                 continue
             }
             if (kind[idx] == "ABORT") continue
+
+            if (kind[idx] == "CALL" || kind[idx] == "TAILCALL") {
+                nrbp = set_kill_caller_saved(nrbp)
+                nflg = ""
+                nr0b0 = 2
+                if (is_readback_fn(call_tgt[idx]) && nsmsr && nsisb) {
+                    nrbp = set_add(nrbp, "r0")
+                }
+            } else if (kind[idx] == "SEQ") {
+                # Track r0 return bit 0 and readback result register inside sfj_arm_dit_enter
+                rd = (nops >= 1 ? norm_reg(ops[1]) : "")
+                if (op == "mov") {
+                    rs1 = norm_reg(ops[2])
+                    if (rd != "") {
+                        if (rs1 != "" && set_has(nrbp, rs1)) nrbp = set_add(nrbp, rd)
+                        else nrbp = set_del(nrbp, rd)
+                        if (rd == "r0") {
+                            if (is_zero_imm(ops[2])) nr0b0 = 0
+                            else if (is_one_imm(ops[2])) nr0b0 = 1
+                            else nr0b0 = 2
+                        }
+                    }
+                } else if (op == "orr") {
+                    if (rd != "") nrbp = set_del(nrbp, rd)
+                    if (rd == "r0" && nops >= 3 && is_one_imm(ops[3])) nr0b0 = 1
+                    else if (rd == "r0") nr0b0 = 2
+                } else if (op == "cmp") {
+                    rs1 = norm_reg(ops[1])
+                    if (nops >= 2 && is_zero_imm(ops[2]) && set_has(nrbp, rs1)) nflg = "NZ_ACTIVE"
+                    else nflg = ""
+                } else if (op !~ /^(str|stur|stp|ldp|ldr|ldur|nop|isb|msr|mrs)$/) {
+                    if (rd != "") {
+                        nrbp = set_del(nrbp, rd)
+                        if (rd == "r0") nr0b0 = 2
+                    }
+                    if (op ~ /^(adds|subs|ands|bics)$/) nflg = ""
+                } else if (op == "ldr" || op == "ldur") {
+                    if (rd != "") {
+                        nrbp = set_del(nrbp, rd)
+                        if (rd == "r0") nr0b0 = 2
+                    }
+                } else if (op == "mrs") {
+                    if (rd != "") {
+                        nrbp = set_del(nrbp, rd)
+                        if (rd == "r0") nr0b0 = 2
+                    }
+                }
+            }
+
             if (kind[idx] == "RET" || kind[idx] == "TAILCALL") {
                 if (nsmsr && !nsisb) {
                     printf("FAIL [arm64-dit:%s] sfj_arm_dit_enter exits without ISB after MSR DIT\n", label) > "/dev/stderr"
                     err++
                 }
-                if (nsmrs && nsmsr && nsisb && nsrb) {
-                    enter_ok_paths++
-                    if (nicnt < enter_isb_min) enter_isb_min = nicnt
-                    if (nicnt > enter_isb_max) enter_isb_max = nicnt
+                if (nr0b0 == 1) {
+                    if (!(nsmrs && nsmsr && nsisb && nsrb)) {
+                        printf("FAIL [arm64-dit:%s] sfj_arm_dit_enter returns acquired token (bit0=1) without MRS->MSR->ISB->verified-readback (mrs=%d msr=%d isb=%d rb=%d)\n",
+                               label, nsmrs, nsmsr, nsisb, nsrb) > "/dev/stderr"
+                        err++
+                    } else {
+                        enter_acq_paths++
+                        if (nicnt < enter_acq_isb_min) enter_acq_isb_min = nicnt
+                        if (nicnt > enter_acq_isb_max) enter_acq_isb_max = nicnt
+                        enter_path_isbs[1 SUBSEP nicnt] = 1
+                    }
+                } else if (nr0b0 == 0) {
+                    enter_path_isbs[0 SUBSEP nicnt] = 1
+                } else {
+                    # Unknown return bit0 treated conservatively as both 0 and 1 (must satisfy acquired invariants)
+                    if (nsmrs && nsmsr && nsisb && nsrb) {
+                        enter_acq_paths++
+                        if (nicnt < enter_acq_isb_min) enter_acq_isb_min = nicnt
+                        if (nicnt > enter_acq_isb_max) enter_acq_isb_max = nicnt
+                        enter_path_isbs[1 SUBSEP nicnt] = 1
+                    }
+                    enter_path_isbs[0 SUBSEP nicnt] = 1
                 }
                 continue
             }
-            sn = 0
+
             if (kind[idx] == "JMP") {
-                succs[++sn] = jmp_tgt[idx]
+                nxt = jmp_tgt[idx]
+                key = nxt SUBSEP nsmrs SUBSEP nsmsr SUBSEP nsisb SUBSEP nsrb SUBSEP nicnt SUBSEP nrbp SUBSEP nflg SUBSEP nr0b0
+                if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
             } else if (kind[idx] == "CBR") {
-                succs[++sn] = jmp_tgt[idx]
-                if (fall[idx] > 0) succs[++sn] = fall[idx]
-            } else {
-                if (fall[idx] > 0) succs[++sn] = fall[idx]
-            }
-            for (s = 1; s <= sn; s++) {
-                nxt = succs[s]
-                key = nxt SUBSEP nsmrs SUBSEP nsmsr SUBSEP nsisb SUBSEP nsrb SUBSEP nicnt
-                if (!(key in vis)) {
-                    vis[key] = 1
-                    q[++tail] = key
+                t_rb = nsrb; f_rb = nsrb
+                if (op == "cbz") {
+                    rs1 = norm_reg(ops[1])
+                    if (set_has(nrbp, rs1)) f_rb = 1
+                } else if (op == "cbnz") {
+                    rs1 = norm_reg(ops[1])
+                    if (set_has(nrbp, rs1)) t_rb = 1
+                } else if (op == "b.eq" || op == "beq") {
+                    if (nflg == "NZ_ACTIVE") f_rb = 1
+                } else if (op == "b.ne" || op == "bne") {
+                    if (nflg == "NZ_ACTIVE") t_rb = 1
                 }
+                nxt = jmp_tgt[idx]
+                key = nxt SUBSEP nsmrs SUBSEP nsmsr SUBSEP nsisb SUBSEP t_rb SUBSEP nicnt SUBSEP nrbp SUBSEP nflg SUBSEP nr0b0
+                if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
+                if (fall[idx] > 0) {
+                    nxt = fall[idx]
+                    key = nxt SUBSEP nsmrs SUBSEP nsmsr SUBSEP nsisb SUBSEP f_rb SUBSEP nicnt SUBSEP nrbp SUBSEP nflg SUBSEP nr0b0
+                    if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
+                }
+            } else if (fall[idx] > 0) {
+                nxt = fall[idx]
+                key = nxt SUBSEP nsmrs SUBSEP nsmsr SUBSEP nsisb SUBSEP nsrb SUBSEP nicnt SUBSEP nrbp SUBSEP nflg SUBSEP nr0b0
+                if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
             }
         }
-        if (enter_ok_paths < 1 || enter_isb_min >= 999 || enter_isb_min < 1) {
-            printf("FAIL [arm64-dit:%s] sfj_arm_dit_enter lacks valid MRS->MSR->ISB->readback acquire path (ok_paths=%d min_isb=%d)\n",
-                   label, enter_ok_paths, enter_isb_min) > "/dev/stderr"
+        if (enter_acq_paths < 1 || enter_acq_isb_min >= 999 || enter_acq_isb_min < 1) {
+            printf("FAIL [arm64-dit:%s] sfj_arm_dit_enter lacks valid MRS->MSR->ISB->verified-readback acquire path (acq_paths=%d min_isb=%d)\n",
+                   label, enter_acq_paths, enter_acq_isb_min) > "/dev/stderr"
             err++
-            enter_isb_min = 0
+            enter_acq_isb_min = 0
         }
+        enter_isb_min = enter_acq_isb_min
     }
 
-    # Pathwise CFG analysis of sfj_arm_dit_leave:
-    # proves trailing ISB after every MSR DIT and dynamically computes leave_isb_min.
-    function verify_dit_leave(    entry, head, tail, q, vis, st, parts, idx, smsr, sisb, icnt,
-                                  nsmsr, nsisb, nicnt, nxt, succs, sn, s, key) {
-        leave_isb_min = 999
-        leave_isb_max = 0
-        leave_ok_paths = 0
-        entry = sym_first_idx["sfj_arm_dit_leave"]
+    # Pathwise CFG analysis of sfj_arm_dit_leave parametrized by input x0 bit 0 (0 vs 1):
+    # Proves x0_bit0 == 1 ALWAYS executes MSR DIT -> ISB before RET (never skips restore),
+    # and records exact outcome-correlated leave_path_isbs[b0 SUBSEP isb_cnt] = 1.
+    function verify_dit_leave(    b0, entry, head, tail, q, vis, st, parts, idx, smsr, sisb, icnt,
+                                  nsmsr, nsisb, nicnt, op, ops, nops, rs1, take_t, take_f, nxt, key, ok_cnt) {
+        leave_acq_isb_min = 999
+        leave_acq_isb_max = 0
+        delete leave_path_isbs
+        entry = fn_entry_idx["sfj_arm_dit_leave"]
+        for (b0 = 0; b0 <= 1; b0++) {
+            delete q; delete vis
+            head = 1; tail = 1
+            st = entry SUBSEP 0 SUBSEP 0 SUBSEP 0
+            q[1] = st; vis[st] = 1
+            ok_cnt = 0
+            while (head <= tail) {
+                st = q[head++]
+                split(st, parts, SUBSEP)
+                idx = parts[1] + 0; smsr = parts[2] + 0; sisb = parts[3] + 0; icnt = parts[4] + 0
+                nsmsr = smsr; nsisb = sisb; nicnt = icnt
+                if (is_msr_dit[idx]) { nsmsr = 1; nsisb = 0 }
+                if (is_isb[idx]) { if (nsmsr) nsisb = 1; if (nicnt < 8) nicnt++ }
+                if (kind[idx] == "UNRESOLVED" || kind[idx] == "INDIRECT_BR" || kind[idx] == "INDIRECT_CALL") {
+                    printf("FAIL [arm64-dit:%s] sfj_arm_dit_leave has unanalyzable CFG edge (%s)\n", label, insn_raw[idx]) > "/dev/stderr"
+                    err++
+                    continue
+                }
+                if (kind[idx] == "ABORT") continue
+                if (kind[idx] == "RET" || kind[idx] == "TAILCALL") {
+                    if (nsmsr && !nsisb) {
+                        printf("FAIL [arm64-dit:%s] sfj_arm_dit_leave exits without ISB after MSR DIT\n", label) > "/dev/stderr"
+                        err++
+                    }
+                    if (b0 == 1) {
+                        if (!nsmsr || !nsisb) {
+                            printf("FAIL [arm64-dit:%s] sfj_arm_dit_leave with acquired token (bit0=1) exits without MSR->ISB restore\n", label) > "/dev/stderr"
+                            err++
+                        } else {
+                            ok_cnt++
+                            if (nicnt < leave_acq_isb_min) leave_acq_isb_min = nicnt
+                            if (nicnt > leave_acq_isb_max) leave_acq_isb_max = nicnt
+                            leave_path_isbs[1 SUBSEP nicnt] = 1
+                        }
+                    } else {
+                        leave_path_isbs[0 SUBSEP nicnt] = 1
+                    }
+                    continue
+                }
+                if (kind[idx] == "JMP") {
+                    nxt = jmp_tgt[idx]
+                    key = nxt SUBSEP nsmsr SUBSEP nsisb SUBSEP nicnt
+                    if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
+                } else if (kind[idx] == "CBR") {
+                    op = insn_op[idx]
+                    nops = parse_ops(insn_rest[idx], ops)
+                    take_t = 1; take_f = 1
+                    if (op == "tbz" && nops >= 2 && norm_reg(ops[1]) == "r0" && is_zero_imm(ops[2])) {
+                        if (b0 == 1) take_t = 0
+                        else take_f = 0
+                    } else if (op == "tbnz" && nops >= 2 && norm_reg(ops[1]) == "r0" && is_zero_imm(ops[2])) {
+                        if (b0 == 1) take_f = 0
+                        else take_t = 0
+                    }
+                    if (take_t) {
+                        nxt = jmp_tgt[idx]
+                        key = nxt SUBSEP nsmsr SUBSEP nsisb SUBSEP nicnt
+                        if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
+                    }
+                    if (take_f && fall[idx] > 0) {
+                        nxt = fall[idx]
+                        key = nxt SUBSEP nsmsr SUBSEP nsisb SUBSEP nicnt
+                        if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
+                    }
+                } else if (fall[idx] > 0) {
+                    nxt = fall[idx]
+                    key = nxt SUBSEP nsmsr SUBSEP nsisb SUBSEP nicnt
+                    if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
+                }
+            }
+            if (b0 == 1 && (ok_cnt < 1 || leave_acq_isb_min >= 999 || leave_acq_isb_min < 1)) {
+                printf("FAIL [arm64-dit:%s] sfj_arm_dit_leave lacks valid MSR->ISB restore path for acquired token\n", label) > "/dev/stderr"
+                err++
+                leave_acq_isb_min = 0
+            }
+        }
+        leave_isb_min = leave_acq_isb_min
+    }
+
+    # Pathwise reachability check on inner *_in_dit leaves:
+    # 0 DIT calls, 0 MSR DIT, 0 ISBs, AND workspace scratch wipe on every reachable exit (R1-02).
+    function verify_in_dit_leaf(fn,    entry, head, tail, q, vis, st, parts, idx, icnt, wiped,
+                                nicnt, nwiped, succs, sn, s, nxt, key, enters, leaves, msrs, isbs,
+                                unwiped_exits) {
+        entry = fn_entry_idx[fn]
         delete q; delete vis
         head = 1; tail = 1
-        st = entry SUBSEP 0 SUBSEP 0 SUBSEP 0
+        st = entry SUBSEP 0 SUBSEP 0
         q[1] = st; vis[st] = 1
+        enters = 0; leaves = 0; msrs = 0; isbs = 0; unwiped_exits = 0
         while (head <= tail) {
             st = q[head++]
             split(st, parts, SUBSEP)
-            idx = parts[1] + 0; smsr = parts[2] + 0; sisb = parts[3] + 0; icnt = parts[4] + 0
-            nsmsr = smsr; nsisb = sisb; nicnt = icnt
-            if (is_msr_dit[idx]) { nsmsr = 1; nsisb = 0 }
-            if (is_isb[idx]) { if (nsmsr) nsisb = 1; if (nicnt < 8) nicnt++ }
-            if (kind[idx] == "UNRESOLVED" || kind[idx] == "INDIRECT_BR" || kind[idx] == "INDIRECT_CALL") {
-                printf("FAIL [arm64-dit:%s] sfj_arm_dit_leave has unanalyzable CFG edge (%s)\n", label, insn_raw[idx]) > "/dev/stderr"
-                err++
-                continue
-            }
-            if (kind[idx] == "ABORT") continue
-            if (kind[idx] == "RET" || kind[idx] == "TAILCALL") {
-                if (nsmsr && !nsisb) {
-                    printf("FAIL [arm64-dit:%s] sfj_arm_dit_leave exits without ISB after MSR DIT\n", label) > "/dev/stderr"
-                    err++
-                }
-                if (nsmsr && nsisb) {
-                    leave_ok_paths++
-                    if (nicnt < leave_isb_min) leave_isb_min = nicnt
-                    if (nicnt > leave_isb_max) leave_isb_max = nicnt
-                }
-                continue
-            }
-            sn = 0
-            if (kind[idx] == "JMP") {
-                succs[++sn] = jmp_tgt[idx]
-            } else if (kind[idx] == "CBR") {
-                succs[++sn] = jmp_tgt[idx]
-                if (fall[idx] > 0) succs[++sn] = fall[idx]
-            } else {
-                if (fall[idx] > 0) succs[++sn] = fall[idx]
-            }
-            for (s = 1; s <= sn; s++) {
-                nxt = succs[s]
-                key = nxt SUBSEP nsmsr SUBSEP nsisb SUBSEP nicnt
-                if (!(key in vis)) {
-                    vis[key] = 1
-                    q[++tail] = key
-                }
-            }
-        }
-        if (leave_ok_paths < 1 || leave_isb_min >= 999 || leave_isb_min < 1) {
-            printf("FAIL [arm64-dit:%s] sfj_arm_dit_leave lacks valid MSR->ISB restore path\n", label) > "/dev/stderr"
-            err++
-            leave_isb_min = 0
-        }
-    }
-
-    # Pathwise reachability check on inner *_in_dit helpers: 0 DIT calls, 0 MSR DIT, 0 ISBs.
-    function verify_in_dit_leaf(fn,    entry, head, tail, q, vis, idx, succs, sn, s, nxt,
-                                enters, leaves, msrs, isbs) {
-        entry = sym_first_idx[fn]
-        delete q; delete vis
-        head = 1; tail = 1
-        q[1] = entry; vis[entry] = 1
-        enters = 0; leaves = 0; msrs = 0; isbs = 0
-        while (head <= tail) {
-            idx = q[head++]
+            idx = parts[1] + 0; icnt = parts[2] + 0; wiped = parts[3] + 0
+            nicnt = icnt; nwiped = wiped
             if (is_msr_dit[idx]) msrs++
-            if (is_isb[idx]) isbs++
+            if (is_isb[idx]) { isbs++; if (nicnt < 8) nicnt++ }
             if (kind[idx] == "CALL" || kind[idx] == "TAILCALL") {
                 if (call_tgt[idx] == "sfj_arm_dit_enter") enters++
                 if (call_tgt[idx] == "sfj_arm_dit_leave") leaves++
+                if (call_tgt[idx] == "sfj_arm64_ws_wipe_verify_scratch" ||
+                    call_tgt[idx] == "sfj_arm64_ws_wipe_verify_all") {
+                    nwiped = 1
+                }
             }
-            if (kind[idx] == "ABORT" || kind[idx] == "RET" || kind[idx] == "TAILCALL") continue
+            if (kind[idx] == "ABORT") continue
+            if (kind[idx] == "RET" || kind[idx] == "TAILCALL") {
+                leaf_path_isbs[fn SUBSEP nicnt] = 1
+                # Tailcall into an internal leaf helper (e.g. p256_ct_scalar_mul_base_core)
+                # is followed only if present; normal RET must have executed workspace wipe.
+                if (kind[idx] == "RET" && !nwiped) unwiped_exits++
+                continue
+            }
             sn = 0
             if (kind[idx] == "JMP") {
                 succs[++sn] = jmp_tgt[idx]
@@ -1049,50 +1617,89 @@ audit_dit_stream() {
             }
             for (s = 1; s <= sn; s++) {
                 nxt = succs[s]
-                if (nxt > 0 && !(nxt in vis)) {
-                    vis[nxt] = 1
-                    q[++tail] = nxt
+                if (nxt > 0) {
+                    key = nxt SUBSEP nicnt SUBSEP nwiped
+                    if (!(key in vis)) {
+                        vis[key] = 1
+                        q[++tail] = key
+                    }
                 }
             }
         }
-        in_dit_isb[fn] = isbs + enters * enter_isb_min + leaves * leave_isb_min
         if (enters != 0 || leaves != 0 || msrs != 0 || isbs != 0) {
             printf("FAIL [arm64-dit:%s] nested DIT transition inside %s (enter=%d leave=%d msr=%d isb=%d)\n",
                    label, fn, enters, leaves, msrs, isbs) > "/dev/stderr"
             err++
         }
+        if (unwiped_exits > 0) {
+            printf("FAIL [arm64-dit:%s] %s exits without sfj_arm64_ws_wipe_verify_scratch (%d path(s))\n",
+                   label, fn, unwiped_exits) > "/dev/stderr"
+            err++
+        }
     }
 
-    # Full Pathwise CFG Verification of Outer Vault Bridge Entrypoint:
-    # Proves:
-    #   (a) DIT enter + bit-24 readback strictly dominate every secret *_in_dit call on ALL paths
-    #   (b) sfj_arm_dit_leave executes on EVERY acquired-guard exit (including every error exit!)
-    #   (c) post-secret bit-24 readback executes before sfj_arm_dit_leave on every secret path
-    #   (d) dynamic ISB count per signing path is computed strictly from actual CFG disassembly
+    # Full Dataflow-Tracked Pathwise CFG Verification of Outer Vault Bridge Entrypoint (R1-19 + R1-02):
+    # Proves along EVERY reachable interprocedural linked path:
+    #   (a) DIT readback return value (`w0`/`x0` from `sfj_arm_dit_is_active` / inline MRS bit 24)
+    #       flows into the conditional guard branch dominating every `*_in_dit` secret call;
+    #   (b) Saved prior DIT token from `sfj_arm_dit_enter` flows intact into `x0` of
+    #       `sfj_arm_dit_leave` on EVERY acquired-guard exit path (normal, retry, and error exits);
+    #   (c) Post-secret bit-24 readback is executed and consumed before `sfj_arm_dit_leave`;
+    #   (d) Workspace `ws` is wiped + readback-verified inside active DIT before `sfj_arm_dit_leave`;
+    #   (e) Path-correlated ISB counts are computed along the exact same linked paths.
     function verify_outer_bridge_cfg(fn, k1_in_dit, p256_in_dit, k1_outer, p256_outer,
                                      entry, head, tail, q, vis, st, parts, idx,
-                                     g, rbb, sec, rba, pisb,
-                                     ng, nrbb, nsec, nrba, npisb, tgt,
-                                     succs, sn, s, nxt, key,
+                                     g, rbbv, sec, rbat, wsw, pisb,
+                                     tok, tok_b0, tfail, rbp, rbf, mrs, flg,
+                                     ng, nrbbv, nsec, nrbat, nwsw, npisb,
+                                     ntok, ntok_b0, ntfail, nrbp, nrbf, nmrs, nflg,
+                                     tgt, op, ops, nops, rs1, take_t, take_f,
+                                     t_rbbv, f_rbbv, t_rbat, f_rbat,
+                                     nxt, key, ek, b0, eisb, lk, lisb,
                                      seen_k1, seen_p256, secret_exits, early_restore_exits,
-                                     min_isb, max_isb, leaked_reported, dom_reported, post_rb_reported) {
-        entry = sym_first_idx[fn]
+                                     min_isb, max_isb,
+                                     leaked_rep, dom_rep, tok_rep, post_rb_rep, wipe_rep, states_seen) {
+        entry = fn_entry_idx[fn]
         delete q; delete vis
         head = 1; tail = 1
-        st = entry SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0
+        # State tuple:
+        # idx|g|rbb_verified|sec|rba_tested|ws_wiped|pisb|tok|tok_b0|tfail|rbp|rbf|mrs|flg
+        st = entry SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP "" SUBSEP 2 SUBSEP "" SUBSEP "" SUBSEP "" SUBSEP "" SUBSEP ""
         q[1] = st; vis[st] = 1
         seen_k1 = 0; seen_p256 = 0
         secret_exits = 0; early_restore_exits = 0
         min_isb = 999; max_isb = 0
-        leaked_reported = 0; dom_reported = 0; post_rb_reported = 0
+        leaked_rep = 0; dom_rep = 0; tok_rep = 0; post_rb_rep = 0; wipe_rep = 0
+        states_seen = 0
 
         while (head <= tail) {
             st = q[head++]
+            states_seen++
+            if (states_seen > 200000) {
+                printf("FAIL [arm64-dit:%s] %s CFG dataflow state cap exceeded\n", label, fn) > "/dev/stderr"
+                err++
+                return
+            }
             split(st, parts, SUBSEP)
-            idx = parts[1] + 0; g = parts[2] + 0; rbb = parts[3] + 0
-            sec = parts[4] + 0; rba = parts[5] + 0; pisb = parts[6] + 0
+            idx    = parts[1] + 0
+            g      = parts[2] + 0
+            rbbv   = parts[3] + 0
+            sec    = parts[4] + 0
+            rbat   = parts[5] + 0
+            wsw    = parts[6] + 0
+            pisb   = parts[7] + 0
+            tok    = parts[8]
+            tok_b0 = parts[9] + 0
+            tfail  = parts[10]
+            rbp    = parts[11]
+            rbf    = parts[12]
+            mrs    = parts[13]
+            flg    = parts[14]
 
-            ng = g; nrbb = rbb; nsec = sec; nrba = rba; npisb = pisb
+            ng = g; nrbbv = rbbv; nsec = sec; nrbat = rbat; nwsw = wsw; npisb = pisb
+            df_tok = tok; df_tfail = tfail; df_rbp = rbp; df_rbf = rbf; df_mrs = mrs; df_flg = flg
+            ntok_b0 = tok_b0
+
             if (is_isb[idx] && npisb < 16) npisb++
 
             if (kind[idx] == "UNRESOLVED" || kind[idx] == "INDIRECT_BR" || kind[idx] == "INDIRECT_CALL") {
@@ -1103,6 +1710,11 @@ audit_dit_stream() {
             }
             if (kind[idx] == "ABORT") continue
 
+            if (kind[idx] == "SEQ") {
+                step_df_seq(idx)
+                if (ng == 1 && nsec == 1 && df_consumed_rb) nrbat = 1
+            }
+
             if (kind[idx] == "CALL" || kind[idx] == "TAILCALL") {
                 tgt = call_tgt[idx]
                 if (tgt == "sfj_arm_dit_enter") {
@@ -1110,59 +1722,143 @@ audit_dit_stream() {
                         printf("FAIL [arm64-dit:%s] %s re-enters DIT on path where guard=%d\n", label, fn, ng) > "/dev/stderr"
                         err++
                     }
-                    ng = 1; nrbb = 0; nsec = 0; nrba = 0
-                    npisb += enter_isb_min
-                    if (npisb > 16) npisb = 16
-                } else if (tgt == "sfj_arm_dit_is_active") {
-                    if (ng == 1 && nsec == 0) nrbb = 1
-                    else if (ng == 1 && nsec == 1) nrba = 1
+                    # Step interprocedurally over every path-correlated (ret_bit0, enter_isb) outcome
+                    df_tok = set_add(set_kill_caller_saved(""), "r0")
+                    df_tfail = ""; df_rbp = ""; df_rbf = ""; df_mrs = ""; df_flg = ""
+                    if (fall[idx] > 0) {
+                        for (ek in enter_path_isbs) {
+                            split(ek, ep, SUBSEP)
+                            b0 = ep[1] + 0; eisb = ep[2] + 0
+                            nxt_isb = npisb + eisb
+                            if (nxt_isb > 16) nxt_isb = 16
+                            key = fall[idx] SUBSEP 1 SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP 0 SUBSEP nxt_isb SUBSEP df_tok SUBSEP b0 SUBSEP "" SUBSEP "" SUBSEP "" SUBSEP "" SUBSEP ""
+                            if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
+                        }
+                    }
+                    continue
+                } else if (is_readback_fn(tgt)) {
+                    df_tok   = set_kill_caller_saved(df_tok)
+                    df_tfail = set_kill_caller_saved(df_tfail)
+                    df_rbp   = set_add(set_kill_caller_saved(df_rbp), "r0")
+                    df_rbf   = set_kill_caller_saved(df_rbf)
+                    df_mrs   = set_kill_caller_saved(df_mrs)
+                    df_flg   = ""
                 } else if (tgt == k1_in_dit || tgt == p256_in_dit) {
-                    if (ng != 1 || nrbb != 1) {
-                        if (!dom_reported) {
-                            printf("FAIL [arm64-dit:%s] %s reaches secret kernel %s without dominating DIT enter+readback (guard=%d rb_before=%d)\n",
-                                   label, fn, tgt, ng, nrbb) > "/dev/stderr"
-                            dom_reported = 1
+                    if (ng != 1 || ntok_b0 != 1 || nrbbv != 1) {
+                        if (!dom_rep) {
+                            printf("FAIL [arm64-dit:%s] %s reaches secret kernel %s without verified DIT enter(bit0=1)+readback guard branch (guard=%d tok_b0=%d rb_guard_verified=%d)\n",
+                                   label, fn, tgt, ng, ntok_b0, nrbbv) > "/dev/stderr"
+                            dom_rep = 1
                         }
                         err++
                     }
                     if (tgt == k1_in_dit) seen_k1 = 1
                     if (tgt == p256_in_dit) seen_p256 = 1
-                    nsec = 1; nrba = 0
-                    npisb += (tgt in in_dit_isb ? in_dit_isb[tgt] : 0)
-                    if (npisb > 16) npisb = 16
+                    nsec = 1; nrbat = 0
+                    df_tok   = set_kill_caller_saved(df_tok)
+                    df_tfail = ""; df_rbp = ""; df_rbf = ""; df_mrs = ""; df_flg = ""
+                    if (fall[idx] > 0) {
+                        for (lk in leaf_path_isbs) {
+                            split(lk, lp, SUBSEP)
+                            if (lp[1] != tgt) continue
+                            lisb = lp[2] + 0
+                            nxt_isb = npisb + lisb
+                            if (nxt_isb > 16) nxt_isb = 16
+                            key = fall[idx] SUBSEP ng SUBSEP nrbbv SUBSEP nsec SUBSEP nrbat SUBSEP nwsw SUBSEP nxt_isb SUBSEP df_tok SUBSEP ntok_b0 SUBSEP "" SUBSEP "" SUBSEP "" SUBSEP "" SUBSEP ""
+                            if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
+                        }
+                    }
+                    continue
                 } else if (tgt == k1_outer || tgt == p256_outer) {
                     printf("FAIL [arm64-dit:%s] %s calls nested DIT-wrapped kernel %s on reachable path\n",
                            label, fn, tgt) > "/dev/stderr"
                     err++
                     nsec = 1
-                    npisb += enter_isb_min + leave_isb_min
-                    if (npisb > 16) npisb = 16
+                    df_tok = set_kill_caller_saved(df_tok)
+                    df_tfail = ""; df_rbp = ""; df_rbf = ""; df_mrs = ""; df_flg = ""
+                } else if (tgt == "sfj_arm64_ws_wipe_verify_all" || tgt == "sfj_arm64_ws_wipe_verify_scratch") {
+                    if (ng == 1) nwsw = 1
+                    df_tok   = set_kill_caller_saved(df_tok)
+                    df_tfail = set_kill_caller_saved(df_tfail)
+                    df_rbp   = set_kill_caller_saved(df_rbp)
+                    df_rbf   = set_kill_caller_saved(df_rbf)
+                    df_mrs   = set_kill_caller_saved(df_mrs)
+                    df_flg   = ""
                 } else if (tgt == "sfj_arm_dit_leave") {
                     if (ng != 1) {
                         printf("FAIL [arm64-dit:%s] %s calls sfj_arm_dit_leave without active acquired DIT guard (guard=%d)\n",
                                label, fn, ng) > "/dev/stderr"
                         err++
                     }
-                    if (nsec == 1 && nrba != 1) {
-                        if (!post_rb_reported) {
-                            printf("FAIL [arm64-dit:%s] %s leaves DIT after secret call without post-secret bit-24 readback\n",
+                    if (!set_has(df_tok, "r0")) {
+                        if (!tok_rep) {
+                            printf("FAIL [arm64-dit:%s] %s calls sfj_arm_dit_leave WITHOUT saved DIT token from sfj_arm_dit_enter in x0 (tok_locs=%s)\n",
+                                   label, fn, (df_tok == "" ? "<none>" : df_tok)) > "/dev/stderr"
+                            tok_rep = 1
+                        }
+                        err++
+                    }
+                    if (nsec == 1 && nrbat != 1) {
+                        if (!post_rb_rep) {
+                            printf("FAIL [arm64-dit:%s] %s leaves DIT after secret call without consuming post-secret bit-24 readback\n",
                                    label, fn) > "/dev/stderr"
-                            post_rb_reported = 1
+                            post_rb_rep = 1
+                        }
+                        err++
+                    }
+                    if (nsec == 1 && nwsw != 1) {
+                        if (!wipe_rep) {
+                            printf("FAIL [arm64-dit:%s] %s leaves DIT after secret call without in-DIT workspace wipe\n",
+                                   label, fn) > "/dev/stderr"
+                            wipe_rep = 1
                         }
                         err++
                     }
                     ng = 2
-                    npisb += leave_isb_min
-                    if (npisb > 16) npisb = 16
+                    df_tok = ""; df_tfail = ""; df_rbp = ""; df_rbf = ""; df_mrs = ""; df_flg = ""
+                    if (kind[idx] == "TAILCALL") {
+                        for (lk in leave_path_isbs) {
+                            split(lk, lp, SUBSEP)
+                            if ((lp[1] + 0) != ntok_b0) continue
+                            nxt_isb = npisb + (lp[2] + 0)
+                            if (nxt_isb > 16) nxt_isb = 16
+                            if (nsec == 1) {
+                                secret_exits++
+                                if (nxt_isb < min_isb) min_isb = nxt_isb
+                                if (nxt_isb > max_isb) max_isb = nxt_isb
+                            } else {
+                                early_restore_exits++
+                            }
+                        }
+                        continue
+                    }
+                    if (fall[idx] > 0) {
+                        for (lk in leave_path_isbs) {
+                            split(lk, lp, SUBSEP)
+                            if ((lp[1] + 0) != ntok_b0) continue
+                            nxt_isb = npisb + (lp[2] + 0)
+                            if (nxt_isb > 16) nxt_isb = 16
+                            key = fall[idx] SUBSEP ng SUBSEP nrbbv SUBSEP nsec SUBSEP nrbat SUBSEP nwsw SUBSEP nxt_isb SUBSEP "" SUBSEP ntok_b0 SUBSEP "" SUBSEP "" SUBSEP "" SUBSEP "" SUBSEP ""
+                            if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
+                        }
+                    }
+                    continue
+                } else {
+                    df_tok   = set_kill_caller_saved(df_tok)
+                    df_tfail = set_kill_caller_saved(df_tfail)
+                    df_rbp   = set_kill_caller_saved(df_rbp)
+                    df_rbf   = set_kill_caller_saved(df_rbf)
+                    df_mrs   = set_kill_caller_saved(df_mrs)
+                    df_flg   = ""
                 }
             }
 
             if (kind[idx] == "RET" || kind[idx] == "TAILCALL") {
                 if (ng == 1) {
-                    if (!leaked_reported) {
+                    if (!leaked_rep) {
                         printf("FAIL [arm64-dit:%s] %s exits at %s (%s) with acquired DIT guard NOT restored by sfj_arm_dit_leave (secret_done=%d)\n",
                                label, fn, insn_sym[idx], insn_raw[idx], nsec) > "/dev/stderr"
-                        leaked_reported = 1
+                        leaked_rep = 1
                     }
                     err++
                 } else if (ng == 2 && nsec == 1) {
@@ -1175,22 +1871,105 @@ audit_dit_stream() {
                 continue
             }
 
-            sn = 0
             if (kind[idx] == "JMP") {
-                succs[++sn] = jmp_tgt[idx]
+                nxt = jmp_tgt[idx]
+                key = nxt SUBSEP ng SUBSEP nrbbv SUBSEP nsec SUBSEP nrbat SUBSEP nwsw SUBSEP npisb SUBSEP df_tok SUBSEP ntok_b0 SUBSEP df_tfail SUBSEP df_rbp SUBSEP df_rbf SUBSEP df_mrs SUBSEP df_flg
+                if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
             } else if (kind[idx] == "CBR") {
-                succs[++sn] = jmp_tgt[idx]
-                if (fall[idx] > 0) succs[++sn] = fall[idx]
-            } else {
-                if (fall[idx] > 0) succs[++sn] = fall[idx]
-            }
-            for (s = 1; s <= sn; s++) {
-                nxt = succs[s]
-                key = nxt SUBSEP ng SUBSEP nrbb SUBSEP nsec SUBSEP nrba SUBSEP npisb
-                if (!(key in vis)) {
-                    vis[key] = 1
-                    q[++tail] = key
+                op = insn_op[idx]
+                nops = parse_ops(insn_rest[idx], ops)
+                take_t = 1; take_f = 1
+                t_rbbv = nrbbv; f_rbbv = nrbbv
+                t_rbat = nrbat; f_rbat = nrbat
+
+                if (op == "cbz") {
+                    rs1 = norm_reg(ops[1])
+                    if (set_has(df_rbp, rs1)) {
+                        if (ng == 1 && nsec == 0) f_rbbv = 1
+                        if (ng == 1 && nsec == 1) { t_rbat = 1; f_rbat = 1 }
+                    }
+                    if (set_has(df_rbf, rs1)) {
+                        if (ng == 1 && nsec == 0) t_rbbv = 1
+                        if (ng == 1 && nsec == 1) { t_rbat = 1; f_rbat = 1 }
+                    }
+                    if (ntok_b0 == 0 && set_has(df_tfail, rs1)) take_t = 0
+                } else if (op == "cbnz") {
+                    rs1 = norm_reg(ops[1])
+                    if (set_has(df_rbp, rs1)) {
+                        if (ng == 1 && nsec == 0) t_rbbv = 1
+                        if (ng == 1 && nsec == 1) { t_rbat = 1; f_rbat = 1 }
+                    }
+                    if (set_has(df_rbf, rs1)) {
+                        if (ng == 1 && nsec == 0) f_rbbv = 1
+                        if (ng == 1 && nsec == 1) { t_rbat = 1; f_rbat = 1 }
+                    }
+                    if (ntok_b0 == 0 && set_has(df_tfail, rs1)) take_f = 0
+                } else if (op == "tbz") {
+                    rs1 = norm_reg(ops[1])
+                    if (nops >= 2 && is_zero_imm(ops[2]) && set_has(df_tok, rs1)) {
+                        if (ntok_b0 == 0) take_f = 0
+                        else if (ntok_b0 == 1) take_t = 0
+                    }
+                    if (nops >= 2 && is_bit24_imm(ops[2]) && set_has(df_mrs, rs1)) {
+                        if (ng == 1 && nsec == 0) f_rbbv = 1
+                        if (ng == 1 && nsec == 1) { t_rbat = 1; f_rbat = 1 }
+                    }
+                    if (set_has(df_rbp, rs1)) {
+                        if (ng == 1 && nsec == 0) f_rbbv = 1
+                        if (ng == 1 && nsec == 1) { t_rbat = 1; f_rbat = 1 }
+                    }
+                } else if (op == "tbnz") {
+                    rs1 = norm_reg(ops[1])
+                    if (nops >= 2 && is_zero_imm(ops[2]) && set_has(df_tok, rs1)) {
+                        if (ntok_b0 == 0) take_t = 0
+                        else if (ntok_b0 == 1) take_f = 0
+                    }
+                    if (nops >= 2 && is_bit24_imm(ops[2]) && set_has(df_mrs, rs1)) {
+                        if (ng == 1 && nsec == 0) t_rbbv = 1
+                        if (ng == 1 && nsec == 1) { t_rbat = 1; f_rbat = 1 }
+                    }
+                    if (set_has(df_rbp, rs1)) {
+                        if (ng == 1 && nsec == 0) t_rbbv = 1
+                        if (ng == 1 && nsec == 1) { t_rbat = 1; f_rbat = 1 }
+                    }
+                } else if (op == "b.eq" || op == "beq") {
+                    if (df_flg == "NZ_ACTIVE") {
+                        if (ng == 1 && nsec == 0) f_rbbv = 1
+                        if (ng == 1 && nsec == 1) { t_rbat = 1; f_rbat = 1 }
+                    } else if (df_flg == "Z_ACTIVE") {
+                        if (ng == 1 && nsec == 0) t_rbbv = 1
+                        if (ng == 1 && nsec == 1) { t_rbat = 1; f_rbat = 1 }
+                    } else if (df_flg == "TOK_B0") {
+                        if (ntok_b0 == 0) take_f = 0
+                        else if (ntok_b0 == 1) take_t = 0
+                    }
+                } else if (op == "b.ne" || op == "bne") {
+                    if (df_flg == "NZ_ACTIVE") {
+                        if (ng == 1 && nsec == 0) t_rbbv = 1
+                        if (ng == 1 && nsec == 1) { t_rbat = 1; f_rbat = 1 }
+                    } else if (df_flg == "Z_ACTIVE") {
+                        if (ng == 1 && nsec == 0) f_rbbv = 1
+                        if (ng == 1 && nsec == 1) { t_rbat = 1; f_rbat = 1 }
+                    } else if (df_flg == "TOK_B0") {
+                        if (ntok_b0 == 0) take_t = 0
+                        else if (ntok_b0 == 1) take_f = 0
+                    }
                 }
+
+                if (take_t) {
+                    nxt = jmp_tgt[idx]
+                    key = nxt SUBSEP ng SUBSEP t_rbbv SUBSEP nsec SUBSEP t_rbat SUBSEP nwsw SUBSEP npisb SUBSEP df_tok SUBSEP ntok_b0 SUBSEP df_tfail SUBSEP df_rbp SUBSEP df_rbf SUBSEP df_mrs SUBSEP df_flg
+                    if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
+                }
+                if (take_f && fall[idx] > 0) {
+                    nxt = fall[idx]
+                    key = nxt SUBSEP ng SUBSEP f_rbbv SUBSEP nsec SUBSEP f_rbat SUBSEP nwsw SUBSEP npisb SUBSEP df_tok SUBSEP ntok_b0 SUBSEP df_tfail SUBSEP df_rbp SUBSEP df_rbf SUBSEP df_mrs SUBSEP df_flg
+                    if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
+                }
+            } else if (fall[idx] > 0) {
+                nxt = fall[idx]
+                key = nxt SUBSEP ng SUBSEP nrbbv SUBSEP nsec SUBSEP nrbat SUBSEP nwsw SUBSEP npisb SUBSEP df_tok SUBSEP ntok_b0 SUBSEP df_tfail SUBSEP df_rbp SUBSEP df_rbf SUBSEP df_mrs SUBSEP df_flg
+                if (!(key in vis)) { vis[key] = 1; q[++tail] = key }
             }
         }
 
@@ -1200,42 +1979,47 @@ audit_dit_stream() {
             err++
         }
         if (secret_exits < 1 || min_isb >= 999) {
-            printf("FAIL [arm64-dit:%s] %s CFG has no complete enter->readback->secret->readback->leave->ret path\n",
+            printf("FAIL [arm64-dit:%s] %s CFG has no complete enter->readback-guard->secret->wipe->readback->leave(saved_dit)->ret path\n",
                    label, fn) > "/dev/stderr"
             err++
         } else {
             bridge_isb_min[fn] = min_isb
             bridge_isb_max[fn] = max_isb
-            if (min_isb != max_isb || max_isb != (enter_isb_min + leave_isb_min)) {
-                printf("FAIL [arm64-dit:%s] %s dynamic ISB per path inconsistent (min=%d max=%d want=%d)\n",
-                       label, fn, min_isb, max_isb, enter_isb_min + leave_isb_min) > "/dev/stderr"
+            if (min_isb != max_isb || max_isb != (enter_acq_isb_min + leave_acq_isb_min)) {
+                printf("FAIL [arm64-dit:%s] %s path-correlated ISB count inconsistent (min=%d max=%d want=%d)\n",
+                       label, fn, min_isb, max_isb, enter_acq_isb_min + leave_acq_isb_min) > "/dev/stderr"
                 err++
             }
         }
     }
 
-    # Pathwise CFG verification of standalone leaf wrappers (*_ct_arm):
-    # every path to *_in_dit is dominated by sfj_arm_dit_enter and every acquired exit leaves.
+    # Pathwise CFG + token-dataflow verification of standalone leaf wrappers (*_ct_arm):
+    # every path to *_in_dit is dominated by sfj_arm_dit_enter and every acquired exit
+    # passes exact saved token in x0 to sfj_arm_dit_leave.
     function verify_standalone_wrapper_cfg(fn, inner,
                                            entry, head, tail, q, vis, st, parts, idx,
-                                           g, done, ng, ndone, tgt, succs, sn, s, nxt, key, seen_inner) {
-        entry = sym_first_idx[fn]
+                                           g, done, tok, ng, ndone, tgt, succs, sn, s, nxt, key, seen_inner) {
+        entry = fn_entry_idx[fn]
         delete q; delete vis
         head = 1; tail = 1
-        st = entry SUBSEP 0 SUBSEP 0
+        st = entry SUBSEP 0 SUBSEP 0 SUBSEP ""
         q[1] = st; vis[st] = 1
         seen_inner = 0
         while (head <= tail) {
             st = q[head++]
             split(st, parts, SUBSEP)
-            idx = parts[1] + 0; g = parts[2] + 0; done = parts[3] + 0
+            idx = parts[1] + 0; g = parts[2] + 0; done = parts[3] + 0; tok = parts[4]
             ng = g; ndone = done
+            df_tok = tok; df_tfail = ""; df_rbp = ""; df_rbf = ""; df_mrs = ""; df_flg = ""
             if (kind[idx] == "UNRESOLVED" || kind[idx] == "INDIRECT_BR" || kind[idx] == "INDIRECT_CALL") {
                 printf("FAIL [arm64-dit:%s] standalone wrapper %s has unanalyzable CFG edge\n", label, fn) > "/dev/stderr"
                 err++
                 continue
             }
             if (kind[idx] == "ABORT") continue
+            if (kind[idx] == "SEQ") {
+                step_df_seq(idx)
+            }
             if (kind[idx] == "CALL" || kind[idx] == "TAILCALL") {
                 tgt = call_tgt[idx]
                 if (tgt == "sfj_arm_dit_enter") {
@@ -1244,6 +2028,7 @@ audit_dit_stream() {
                         err++
                     }
                     ng = 1
+                    df_tok = set_add(set_kill_caller_saved(""), "r0")
                 } else if (tgt == inner) {
                     if (ng != 1) {
                         printf("FAIL [arm64-dit:%s] standalone wrapper %s calls %s without dominating sfj_arm_dit_enter\n",
@@ -1252,12 +2037,21 @@ audit_dit_stream() {
                     }
                     seen_inner = 1
                     ndone = 1
+                    df_tok = set_kill_caller_saved(df_tok)
                 } else if (tgt == "sfj_arm_dit_leave") {
                     if (ng != 1) {
                         printf("FAIL [arm64-dit:%s] standalone wrapper %s leaves DIT without active guard\n", label, fn) > "/dev/stderr"
                         err++
                     }
+                    if (!set_has(df_tok, "r0")) {
+                        printf("FAIL [arm64-dit:%s] standalone wrapper %s calls sfj_arm_dit_leave WITHOUT saved DIT token in x0\n",
+                               label, fn) > "/dev/stderr"
+                        err++
+                    }
                     ng = 2
+                    df_tok = ""
+                } else {
+                    df_tok = set_kill_caller_saved(df_tok)
                 }
             }
             if (kind[idx] == "RET" || kind[idx] == "TAILCALL") {
@@ -1278,7 +2072,7 @@ audit_dit_stream() {
             }
             for (s = 1; s <= sn; s++) {
                 nxt = succs[s]
-                key = nxt SUBSEP ng SUBSEP ndone
+                key = nxt SUBSEP ng SUBSEP ndone SUBSEP df_tok
                 if (!(key in vis)) {
                     vis[key] = 1
                     q[++tail] = key
@@ -1295,7 +2089,20 @@ audit_dit_stream() {
         err = 0
         build_cfg()
 
-        # 1. Dispatch DIT primitives (CFG + instruction verification + dynamic ISB counts)
+        # 0. Fail closed if ANY symbol containing `_in_dit` is not one of the 4 verified leaves (R1-19)
+        split("sfj_k1_sign_core_ct_arm_in_dit sfj_k1_scalar_mul_base_ct_arm_in_dit sfj_p256_sign_core_ct_arm_in_dit sfj_p256_scalar_mul_base_ct_arm_in_dit", in_dit_fns, " ")
+        for (i = 1; i <= 4; i++) allowed_in_dit[in_dit_fns[i]] = 1
+        for (s in seen_sym) {
+            if (s ~ /_in_dit/) {
+                sb = base_fn(s)
+                if (!(sb in allowed_in_dit)) {
+                    printf("FAIL [arm64-dit:%s] unmatched _in_dit symbol %s (base=%s) not matched as a verified leaf\n", label, s, sb) > "/dev/stderr"
+                    err++
+                }
+            }
+        }
+
+        # 1. Dispatch DIT primitives (CFG + dataflow + outcome-correlated path ISB counts)
         if (req_fn("sfj_arm_dit_is_active")) {
             if ((dit_mrs["sfj_arm_dit_is_active"] + 0) < 1) {
                 printf("FAIL [arm64-dit:%s] sfj_arm_dit_is_active missing MRS DIT readback\n", label) > "/dev/stderr"; err++
@@ -1313,8 +2120,7 @@ audit_dit_stream() {
             verify_dit_leave()
         }
 
-        # 2. Inner *_in_dit helpers: ZERO reachable DIT transitions, ZERO DIT MSRs, ZERO ISBs
-        split("sfj_k1_sign_core_ct_arm_in_dit sfj_k1_scalar_mul_base_ct_arm_in_dit sfj_p256_sign_core_ct_arm_in_dit sfj_p256_scalar_mul_base_ct_arm_in_dit", in_dit_fns, " ")
+        # 2. Inner *_in_dit leaves: ZERO DIT transitions, ZERO MSR DIT, ZERO ISBs, workspace wiped on exit
         for (i = 1; i <= 4; i++) {
             fn = in_dit_fns[i]
             if (req_fn(fn)) {
@@ -1322,9 +2128,16 @@ audit_dit_stream() {
             }
         }
 
-        # 3. Outer vault signing & scalar-mul frames: pathwise CFG verification
+        # 3. Outer vault signing & scalar-mul frames: dataflow-tracked pathwise CFG verification
         if (req_fn("sfj_vault_sign_core_ct")) {
             verify_outer_bridge_cfg("sfj_vault_sign_core_ct",
+                                    "sfj_k1_sign_core_ct_arm_in_dit",
+                                    "sfj_p256_sign_core_ct_arm_in_dit",
+                                    "sfj_k1_sign_core_ct_arm",
+                                    "sfj_p256_sign_core_ct_arm")
+        }
+        if ("sfj_vault_sign_core_ct_ws" in fn_entry_idx) {
+            verify_outer_bridge_cfg("sfj_vault_sign_core_ct_ws",
                                     "sfj_k1_sign_core_ct_arm_in_dit",
                                     "sfj_p256_sign_core_ct_arm_in_dit",
                                     "sfj_k1_sign_core_ct_arm",
@@ -1337,8 +2150,15 @@ audit_dit_stream() {
                                     "sfj_k1_scalar_mul_base_ct_arm",
                                     "sfj_p256_scalar_mul_base_ct_arm")
         }
+        if ("sfj_vault_scalar_mul_base_ct_ws" in fn_entry_idx) {
+            verify_outer_bridge_cfg("sfj_vault_scalar_mul_base_ct_ws",
+                                    "sfj_k1_scalar_mul_base_ct_arm_in_dit",
+                                    "sfj_p256_scalar_mul_base_ct_arm_in_dit",
+                                    "sfj_k1_scalar_mul_base_ct_arm",
+                                    "sfj_p256_scalar_mul_base_ct_arm")
+        }
 
-        # 4. Standalone public leaf wrappers: pathwise CFG guard around *_in_dit
+        # 4. Standalone public leaf wrappers: pathwise CFG + saved-token dataflow around *_in_dit
         split("sfj_k1_sign_core_ct_arm sfj_k1_scalar_mul_base_ct_arm sfj_p256_sign_core_ct_arm sfj_p256_scalar_mul_base_ct_arm", pub_fns, " ")
         for (i = 1; i <= 4; i++) {
             fn = pub_fns[i]
@@ -1350,7 +2170,7 @@ audit_dit_stream() {
         if (err > 0) exit 1
         total_isb_per_sign = bridge_isb_max["sfj_vault_sign_core_ct"] + 0
         total_isb_per_mul  = bridge_isb_max["sfj_vault_scalar_mul_base_ct"] + 0
-        printf("PASS [ARM64 single-outer DIT pathwise-CFG:%s] cfg_readback_dominates_secret=true cfg_all_acquired_exits_restore=true inner_dit_ops=0 standalone_leaves_guarded=4/4 enter_isb=%d leave_isb=%d total_isb_per_sign=%d total_isb_per_mul=%d\n",
+        printf("PASS [ARM64 single-outer DIT dataflow-CFG:%s] df_readback_guard_dominates_secret=true df_saved_token_restored_all_exits=true in_dit_ws_wiped=true inner_dit_ops=0 standalone_leaves_guarded=4/4 path_enter_isb=%d path_leave_isb=%d total_isb_per_sign=%d total_isb_per_mul=%d\n",
                label, enter_isb_min, leave_isb_min, total_isb_per_sign, total_isb_per_mul)
     }
     '
@@ -1417,7 +2237,17 @@ run_dit_neg_control() {
         # Negative Control 1: bridge introduces nested DIT guard by calling outer sfj_k1_sign_core_ct_arm
         local neg1_c="${neg_dir}/neg1_nested_bridge_${cc_name}.c"
         local neg1_s="${neg_dir}/neg1_nested_bridge_${cc_name}.s"
-        sed 's/sfj_k1_sign_core_ct_arm_in_dit(/sfj_k1_sign_core_ct_arm(/' "$bridge_c" > "$neg1_c"
+        awk '
+        /sfj_k1_sign_core_ct_arm_in_dit\(/ {
+            sub(/sfj_k1_sign_core_ct_arm_in_dit\(/, "sfj_k1_sign_core_ct_arm(")
+            in_call = 1
+        }
+        in_call && /, ws\);/ {
+            sub(/, ws\);/, ");")
+            in_call = 0
+        }
+        { print }
+        ' "$bridge_c" > "$neg1_c"
         # shellcheck disable=SC2086
         "$cc_bin" $cflags_common -S "$neg1_c" -o "$neg1_s"
         local rc=0
@@ -1430,9 +2260,9 @@ run_dit_neg_control() {
         awk '
         { gsub(/#include "\.\.\//, "#include \"") }
         /SFJ_P256_CT_IN_DIT_LINKAGE void sfj_p256_scalar_mul_base_ct_arm_in_dit/ { in_fn = 1 }
-        in_fn && /p256_ct_scalar_mul_base_core\(out_x, out_y, k\);/ {
+        in_fn && /p256_ct_scalar_mul_base_core\(out_x, out_y, k, ws\);/ {
             print "    uint64_t nested = sfj_arm_dit_enter();"
-            print "    p256_ct_scalar_mul_base_core(out_x, out_y, k);"
+            print "    p256_ct_scalar_mul_base_core(out_x, out_y, k, ws);"
             print "    sfj_arm_dit_leave(nested);"
             in_fn = 0
             next
@@ -1446,7 +2276,6 @@ run_dit_neg_control() {
         [ "$rc" -eq 1 ] || fail "DIT neg-control 2 (nested leaf DIT, $cc_name) did not fail with exit 1 (rc=$rc)"
 
         # Negative Control 3: outer bridge omits pre-secret readback while keeping >=2 post-secret readbacks
-        # (defeats naive static call-count checks; caught strictly by pathwise CFG dominance)
         local neg3_c="${neg_dir}/neg3_nondom_readback_${cc_name}.c"
         local neg3_s="${neg_dir}/neg3_nondom_readback_${cc_name}.s"
         awk '
@@ -1476,8 +2305,7 @@ run_dit_neg_control() {
         ( audit_dit_ownership "$d_s" "$neg4_s" "$k_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
         [ "$rc" -eq 1 ] || fail "DIT neg-control 4 (omitted restore everywhere, $cc_name) did not fail with exit 1 (rc=$rc)"
 
-        # Negative Control 5 (R1-19): outer bridge omits sfj_arm_dit_leave ONLY on the !dit_before error exit
-        # (happy path STILL calls sfj_arm_dit_leave; defeats static counts, caught by pathwise CFG!)
+        # Negative Control 5: outer bridge omits sfj_arm_dit_leave ONLY on the !dit_before error exit
         local neg5_c="${neg_dir}/neg5_omit_error_exit_restore_${cc_name}.c"
         local neg5_s="${neg_dir}/neg5_omit_error_exit_restore_${cc_name}.s"
         awk '
@@ -1495,14 +2323,14 @@ run_dit_neg_control() {
         ( audit_dit_ownership "$d_s" "$neg5_s" "$k_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
         [ "$rc" -eq 1 ] || fail "DIT neg-control 5 (omitted !dit_before error-exit restore, $cc_name) did not fail with exit 1 (rc=$rc)"
 
-        # Negative Control 6 (R1-19): outer bridge omits sfj_arm_dit_leave ONLY on the !dit_after error exit
-        # (returns early inside `if (!dit_after)` while normal path still calls sfj_arm_dit_leave)
+        # Negative Control 6: outer bridge omits sfj_arm_dit_leave ONLY on the !dit_after error exit
         local neg6_c="${neg_dir}/neg6_omit_post_error_exit_restore_${cc_name}.c"
         local neg6_s="${neg_dir}/neg6_omit_post_error_exit_restore_${cc_name}.s"
         awk '
-        /if \(!dit_after\)/ { in_post = 1 }
+        /if \(!dit_after \|\| wipe_or != 0ULL\)/ { in_post = 1 }
         in_post && /ret = SFJ_ERROR;/ {
-            print "        return SFJ_ERROR; /* R1-19 neg control: leaked DIT on !dit_after error exit */"
+            print "        if (acquired_fb) { sfj_arm64_ws_release_fallback(ws); }"
+            print "        return SFJ_ERROR; /* R1-19 neg control: leaked DIT on !dit_after exit */"
             in_post = 0
             next
         }
@@ -1513,11 +2341,58 @@ run_dit_neg_control() {
         rc=0
         ( audit_dit_ownership "$d_s" "$neg6_s" "$k_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
         [ "$rc" -eq 1 ] || fail "DIT neg-control 6 (omitted !dit_after error-exit restore, $cc_name) did not fail with exit 1 (rc=$rc)"
+
+        # Negative Control 7 (R1-19): outer bridge CALLS sfj_arm_dit_is_active() before secret work
+        # but IGNORES its return value in the guard branch (defeats call-order-only CFG; caught strictly
+        # by readback dataflow tracking!)
+        local neg7_c="${neg_dir}/neg7_ignored_readback_${cc_name}.c"
+        local neg7_s="${neg_dir}/neg7_ignored_readback_${cc_name}.s"
+        awk '
+        /if \(\(saved_dit & 1ULL\) == 0ULL \|\| !dit_before\)/ {
+            print "    (void)dit_before;"
+            print "    if ((saved_dit & 1ULL) == 0ULL) {"
+            next
+        }
+        { print }
+        ' "$bridge_c" > "$neg7_c"
+        # shellcheck disable=SC2086
+        "$cc_bin" $cflags_common -S "$neg7_c" -o "$neg7_s"
+        rc=0
+        ( audit_dit_ownership "$d_s" "$neg7_s" "$k_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
+        [ "$rc" -eq 1 ] || fail "DIT neg-control 7 (ignored readback result before secret dispatch, $cc_name) did not fail with exit 1 (rc=$rc)"
+
+        # Negative Control 8 (R1-19): outer bridge calls sfj_arm_dit_leave with a WRONG/HARDCODED token
+        # instead of saved_dit from sfj_arm_dit_enter (defeats call-presence-only CFG; caught strictly
+        # by token register dataflow tracking!)
+        local neg8_c="${neg_dir}/neg8_wrong_token_leave_${cc_name}.c"
+        local neg8_s="${neg_dir}/neg8_wrong_token_leave_${cc_name}.s"
+        awk '
+        /sfj_arm_dit_leave\(saved_dit\);/ && !done_mut {
+            print "        sfj_arm_dit_leave(1ULL); /* R1-19 neg control: wrong hardcoded token */"
+            done_mut = 1
+            next
+        }
+        { print }
+        ' "$bridge_c" > "$neg8_c"
+        # shellcheck disable=SC2086
+        "$cc_bin" $cflags_common -S "$neg8_c" -o "$neg8_s"
+        rc=0
+        ( audit_dit_ownership "$d_s" "$neg8_s" "$k_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
+        [ "$rc" -eq 1 ] || fail "DIT neg-control 8 (wrong/hardcoded token to sfj_arm_dit_leave, $cc_name) did not fail with exit 1 (rc=$rc)"
+
+        # Negative Control 9 (R1-19): unmatched symbol containing `_in_dit` MUST fail closed
+        local neg9_s="${neg_dir}/neg9_unmatched_in_dit_${cc_name}.s"
+        cp "$k_s" "$neg9_s"
+        printf '\nsfj_rogue_unverified_in_dit:\n\tret\n' >> "$neg9_s"
+        rc=0
+        ( audit_dit_ownership "$d_s" "$b_s" "$neg9_s" "$p_s" ) >/dev/null 2>&1 || rc=$?
+        [ "$rc" -eq 1 ] || fail "DIT neg-control 9 (unmatched _in_dit symbol, $cc_name) did not fail with exit 1 (rc=$rc)"
     done
 
-    # Linked-ELF Negative Control (R1-19): link Neg 5 (omitted error-exit restore) into a real ARM64 ELF
-    # and verify `audit_dit_linked` rejects the final linked binary!
-    local driver_c="${neg_dir}/neg5_driver.c"
+    # Linked-ELF Negative Controls (R1-19): link Neg 5 (omitted error-exit restore),
+    # Neg 7 (ignored readback result), and Neg 8 (wrong/hardcoded token) into real ARM64 ELFs
+    # and verify `audit_dit_linked` rejects all three final linked binaries!
+    local driver_c="${neg_dir}/neg_driver.c"
     cat <<'EOF' > "$driver_c"
 #include <stdint.h>
 #include "sf_jasmin_abi.h"
@@ -1535,9 +2410,12 @@ extern SFJ_HIDDEN void sfj_p256_scalar_mul_base_ct_arm(
     uint64_t[4], uint64_t[4], const uint64_t[4]);
 extern const uint64_t sfj_k1_ct_comb_table[];
 int main(void) {
+    sfj_arm64_sign_ws_t ws;
     uint64_t r[4]={0}, s[4]={0}, rs[8]={0}, d[4]={1,0,0,0}, k[4]={2,0,0,0}, z[4]={3,0,0,0};
     int32_t rc = sfj_vault_sign_core_ct(SFJ_K1_ECDSA, r, s, d, k, z);
+    rc += sfj_vault_sign_core_ct_ws(SFJ_P256_ECDSA, r, s, d, k, z, &ws);
     rc += sfj_vault_scalar_mul_base_ct(SFJ_P256_ECDSA, r, s, k);
+    rc += sfj_vault_scalar_mul_base_ct_ws(SFJ_K1_ECDSA, r, s, k, &ws);
     rc += (int32_t)sfj_k1_sign_core_ct_arm(rs, d, k, z, sfj_k1_ct_comb_table);
     rc += (int32_t)sfj_k1_scalar_mul_base_ct_arm(rs, k, sfj_k1_ct_comb_table);
     rc += sfj_p256_sign_core_ct_arm(r, s, k, d, z);
@@ -1545,14 +2423,20 @@ int main(void) {
     return (rc == 9999) ? 1 : 0;
 }
 EOF
-    local neg5_elf="${neg_dir}/neg5_linked_omit_err_restore"
     local pos_elf="${neg_dir}/pos_linked_clean"
+    local neg5_elf="${neg_dir}/neg5_linked_omit_err_restore"
+    local neg7_elf="${neg_dir}/neg7_linked_ignored_readback"
+    local neg8_elf="${neg_dir}/neg8_linked_wrong_token"
     # shellcheck disable=SC2086
     "$clang_bin" $cflags_common -c "$dispatch_c" -o "${neg_dir}/d.o"
     # shellcheck disable=SC2086
     "$clang_bin" $cflags_common -c "$bridge_c" -o "${neg_dir}/b_pos.o"
     # shellcheck disable=SC2086
     "$clang_bin" $cflags_common -c "${neg_dir}/neg5_omit_error_exit_restore_clang.c" -o "${neg_dir}/b_neg5.o"
+    # shellcheck disable=SC2086
+    "$clang_bin" $cflags_common -c "${neg_dir}/neg7_ignored_readback_clang.c" -o "${neg_dir}/b_neg7.o"
+    # shellcheck disable=SC2086
+    "$clang_bin" $cflags_common -c "${neg_dir}/neg8_wrong_token_leave_clang.c" -o "${neg_dir}/b_neg8.o"
     # shellcheck disable=SC2086
     "$clang_bin" $cflags_arm_ct -c "$k1_c" -o "${neg_dir}/k1.o"
     # shellcheck disable=SC2086
@@ -1568,16 +2452,25 @@ EOF
         "${neg_dir}/k1.o" "${neg_dir}/p256.o" "${neg_dir}/pk1.o" "${neg_dir}/pp256.o" -o "$pos_elf"
     "$clang_bin" -Wl,-z,noexecstack "${neg_dir}/drv.o" "${neg_dir}/d.o" "${neg_dir}/b_neg5.o" \
         "${neg_dir}/k1.o" "${neg_dir}/p256.o" "${neg_dir}/pk1.o" "${neg_dir}/pp256.o" -o "$neg5_elf"
+    "$clang_bin" -Wl,-z,noexecstack "${neg_dir}/drv.o" "${neg_dir}/d.o" "${neg_dir}/b_neg7.o" \
+        "${neg_dir}/k1.o" "${neg_dir}/p256.o" "${neg_dir}/pk1.o" "${neg_dir}/pp256.o" -o "$neg7_elf"
+    "$clang_bin" -Wl,-z,noexecstack "${neg_dir}/drv.o" "${neg_dir}/d.o" "${neg_dir}/b_neg8.o" \
+        "${neg_dir}/k1.o" "${neg_dir}/p256.o" "${neg_dir}/pk1.o" "${neg_dir}/pp256.o" -o "$neg8_elf"
 
     # Positive linked ELF must pass first
     audit_dit_linked "$pos_elf" >/dev/null
-    # Mutated linked ELF omitting DIT restore on !dit_before error exit MUST fail with exit 1
     local lrc=0
     ( audit_dit_linked "$neg5_elf" ) >/dev/null 2>&1 || lrc=$?
-    [ "$lrc" -eq 1 ] || fail "DIT linked-ELF neg-control (omitted error-exit restore) did not fail with exit 1 (rc=$lrc)"
+    [ "$lrc" -eq 1 ] || fail "DIT linked-ELF neg-control 5 (omitted error-exit restore) did not fail with exit 1 (rc=$lrc)"
+    lrc=0
+    ( audit_dit_linked "$neg7_elf" ) >/dev/null 2>&1 || lrc=$?
+    [ "$lrc" -eq 1 ] || fail "DIT linked-ELF neg-control 7 (ignored readback result) did not fail with exit 1 (rc=$lrc)"
+    lrc=0
+    ( audit_dit_linked "$neg8_elf" ) >/dev/null 2>&1 || lrc=$?
+    [ "$lrc" -eq 1 ] || fail "DIT linked-ELF neg-control 8 (wrong/hardcoded token) did not fail with exit 1 (rc=$lrc)"
 
     rm -rf "${neg_dir:?}"
-    echo "PASS [ARM64 DIT pathwise-CFG negative controls] 6/6 defects x2 compilers + linked-ELF omitted-error-exit-restore control rejected exit 1"
+    echo "PASS [ARM64 DIT dataflow-CFG negative controls] 9/9 defects x2 compilers + 3/3 linked-ELF controls (omitted-error-exit-restore, ignored-readback, wrong-token) rejected exit 1"
 }
 
 mode="${1:-}"

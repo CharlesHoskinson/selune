@@ -4,10 +4,30 @@
  * Strictly separated from sf_jasmin_pub_bridge.c: linked ONLY into guarded
  * native vault signing targets (libs/crypto_ffi and libs/crypto_ecdsa vault stub,
  * completely garbage-collected out of verify-only workers like selune_mcw).
+ *
+ * R1-02 Workspace Isolation:
+ * - All transitive ARM64 secret intermediates (nonce inverses, recoded Booth
+ *   comb digits, projective/homogeneous accumulators, RCB temporaries, SafeGCD
+ *   divsteps state, and bridge staging) reside strictly inside caller-supplied
+ *   64-byte aligned sfj_arm64_sign_ws_t workspaces or an internal mlocked,
+ *   MADV_DONTFORK, MADV_DONTDUMP, PROT_NONE-guarded fallback arena — NEVER in
+ *   automatic thread-stack arrays — and are explicitly wiped + readback-verified
+ *   inside the active PSTATE.DIT frame on every exit.
  */
 
+#if !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
+
+#include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+
+#if defined(__linux__) || defined(__unix__)
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 #include "sf_jasmin_abi.h"
 #include "sf_precomp_secp.h"
@@ -15,6 +35,14 @@
 
 #ifndef SFJ_CT_BRIDGE_LINKAGE
 #define SFJ_CT_BRIDGE_LINKAGE SFJ_HIDDEN
+#endif
+
+#if defined(__GNUC__) || defined(__clang__)
+#define SFJ_CT_BRIDGE_NOINLINE __attribute__((noinline))
+#define SFJ_CT_BRIDGE_ALWAYS_INLINE static inline __attribute__((always_inline))
+#else
+#define SFJ_CT_BRIDGE_NOINLINE
+#define SFJ_CT_BRIDGE_ALWAYS_INLINE static inline
 #endif
 
 extern SFJ_HIDDEN int sfj_arm_dit_is_active(void);
@@ -36,6 +64,239 @@ static void sfj_ct_bridge_scrub_u64(uint64_t *p, size_t n)
 #if defined(__GNUC__) || defined(__clang__)
     __asm__ __volatile__("" :: "r"(vp) : "memory");
 #endif
+}
+
+static uint64_t sfj_ct_bridge_scrub_verify_u64(uint64_t *p, size_t n)
+{
+    return sfj_ws_wipe_verify_u64((volatile uint64_t *)p, n);
+}
+
+/* =========================================================================
+ * Guarded, Mlocked, MADV_DONTFORK/MADV_DONTDUMP Fallback Workspace Arena
+ * ========================================================================= */
+
+#define SFJ_ARM64_WS_POOL_SLOTS 8U
+
+struct sfj_ws_pool_s {
+    void *map_base;
+    size_t map_bytes;
+    sfj_arm64_sign_ws_t *slots;
+    size_t data_bytes;
+    int64_t owner_pid;
+    int state;   /* 0 = uninit, 2 = ready, 3 = failed */
+    int mlocked; /* 1 iff mlock() succeeded */
+    int init_lock;
+    uint32_t busy_mask;
+};
+
+static struct sfj_ws_pool_s g_sfj_ws_pool = {
+    NULL, 0U, NULL, 0U, 0LL, 0, 0, 0, 0U
+};
+
+SFJ_CT_BRIDGE_LINKAGE SFJ_CT_BRIDGE_NOINLINE uint64_t
+sfj_arm64_ws_wipe_verify_scratch(sfj_arm64_sign_ws_t *ws)
+{
+    if (ws == NULL) {
+        return ~0ULL;
+    }
+    return sfj_arm64_ws_wipe_verify_scratch_inline(ws);
+}
+
+SFJ_CT_BRIDGE_LINKAGE SFJ_CT_BRIDGE_NOINLINE uint64_t
+sfj_arm64_ws_wipe_verify_all(sfj_arm64_sign_ws_t *ws)
+{
+    if (ws == NULL) {
+        return ~0ULL;
+    }
+    return sfj_arm64_ws_wipe_verify_all_inline(ws);
+}
+
+static int64_t sfj_ws_current_pid(void)
+{
+#if defined(__linux__) || defined(__unix__)
+    return (int64_t)getpid();
+#else
+    return 1LL;
+#endif
+}
+
+static SFJ_CT_BRIDGE_NOINLINE int sfj_arm64_ws_pool_ensure_init(void)
+{
+    int64_t cur_pid = sfj_ws_current_pid();
+    if (__atomic_load_n(&g_sfj_ws_pool.state, __ATOMIC_ACQUIRE) == 2 &&
+        __atomic_load_n(&g_sfj_ws_pool.owner_pid, __ATOMIC_ACQUIRE) == cur_pid &&
+        __atomic_load_n(&g_sfj_ws_pool.mlocked, __ATOMIC_ACQUIRE) == 1) {
+        return 1;
+    }
+
+    while (__atomic_exchange_n(&g_sfj_ws_pool.init_lock, 1, __ATOMIC_ACQUIRE) != 0) {
+        /* Brief spin while another thread maps/locks the fallback arena. */
+    }
+
+    int st = __atomic_load_n(&g_sfj_ws_pool.state, __ATOMIC_RELAXED);
+    int64_t prev_pid = __atomic_load_n(&g_sfj_ws_pool.owner_pid, __ATOMIC_RELAXED);
+    if (st == 2 && prev_pid == cur_pid && g_sfj_ws_pool.mlocked == 1) {
+        __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
+        return 1;
+    }
+
+    /* Fork safety: in a forked child, NEVER touch or unmap parent's MADV_DONTFORK range. */
+    if (st == 2 && prev_pid != cur_pid) {
+        g_sfj_ws_pool.map_base = NULL;
+        g_sfj_ws_pool.map_bytes = 0U;
+        g_sfj_ws_pool.slots = NULL;
+        g_sfj_ws_pool.data_bytes = 0U;
+        g_sfj_ws_pool.mlocked = 0;
+        __atomic_store_n(&g_sfj_ws_pool.busy_mask, 0U, __ATOMIC_RELAXED);
+        __atomic_store_n(&g_sfj_ws_pool.state, 0, __ATOMIC_RELAXED);
+    }
+
+#if defined(__linux__) || defined(__unix__)
+    long ps = sysconf(_SC_PAGESIZE);
+    size_t page_sz = (ps > 0L) ? (size_t)ps : 4096U;
+    size_t raw_bytes = (size_t)SFJ_ARM64_WS_POOL_SLOTS * sizeof(sfj_arm64_sign_ws_t);
+    size_t data_bytes = ((raw_bytes + page_sz - 1U) / page_sz) * page_sz;
+    size_t total_bytes = data_bytes + 2U * page_sz;
+
+    void *base = mmap(NULL, total_bytes, PROT_NONE,
+                      MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (base == MAP_FAILED) {
+        __atomic_store_n(&g_sfj_ws_pool.state, 3, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
+        return 0;
+    }
+
+    void *data = (void *)((uint8_t *)base + page_sz);
+    if (mprotect(data, data_bytes, PROT_READ | PROT_WRITE) != 0) {
+        (void)munmap(base, total_bytes);
+        __atomic_store_n(&g_sfj_ws_pool.state, 3, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
+        return 0;
+    }
+
+#if defined(__linux__)
+#ifndef MADV_DONTFORK
+#error "MADV_DONTFORK is required on Linux for guarded secret scratch arenas"
+#endif
+#ifndef MADV_DONTDUMP
+#error "MADV_DONTDUMP is required on Linux for guarded secret scratch arenas"
+#endif
+    if (madvise(data, data_bytes, MADV_DONTFORK) != 0 ||
+        madvise(data, data_bytes, MADV_DONTDUMP) != 0) {
+        (void)munmap(base, total_bytes);
+        __atomic_store_n(&g_sfj_ws_pool.state, 3, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
+        return 0;
+    }
+#endif
+
+    if (mlock(data, data_bytes) != 0) {
+        (void)munmap(base, total_bytes);
+        __atomic_store_n(&g_sfj_ws_pool.state, 3, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
+        return 0;
+    }
+
+    sfj_arm64_sign_ws_t *slots = (sfj_arm64_sign_ws_t *)data;
+    for (uint32_t i = 0U; i < SFJ_ARM64_WS_POOL_SLOTS; ++i) {
+        if (sfj_arm64_ws_wipe_verify_all(&slots[i]) != 0ULL) {
+            (void)munlock(data, data_bytes);
+            (void)munmap(base, total_bytes);
+            __atomic_store_n(&g_sfj_ws_pool.state, 3, __ATOMIC_RELEASE);
+            __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
+            return 0;
+        }
+    }
+
+    g_sfj_ws_pool.map_base = base;
+    g_sfj_ws_pool.map_bytes = total_bytes;
+    g_sfj_ws_pool.slots = slots;
+    g_sfj_ws_pool.data_bytes = data_bytes;
+    __atomic_store_n(&g_sfj_ws_pool.owner_pid, cur_pid, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_sfj_ws_pool.mlocked, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_sfj_ws_pool.busy_mask, 0U, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_sfj_ws_pool.state, 2, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
+    return 1;
+#else
+    __atomic_store_n(&g_sfj_ws_pool.state, 3, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_sfj_ws_pool.init_lock, 0, __ATOMIC_RELEASE);
+    return 0;
+#endif
+}
+
+static SFJ_CT_BRIDGE_NOINLINE sfj_arm64_sign_ws_t *
+sfj_arm64_ws_try_acquire(void)
+{
+    if (!sfj_arm64_ws_pool_ensure_init()) {
+        return NULL;
+    }
+    for (uint32_t attempt = 0U; attempt < 64U; ++attempt) {
+        uint32_t cur = __atomic_load_n(&g_sfj_ws_pool.busy_mask, __ATOMIC_ACQUIRE);
+        for (uint32_t idx = 0U; idx < SFJ_ARM64_WS_POOL_SLOTS; ++idx) {
+            uint32_t bit = (1U << idx);
+            if ((cur & bit) == 0U) {
+                uint32_t next = cur | bit;
+                if (__atomic_compare_exchange_n(
+                        &g_sfj_ws_pool.busy_mask, &cur, next, 0,
+                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+                    return &g_sfj_ws_pool.slots[idx];
+                }
+                break;
+            }
+        }
+        if ((cur & ((1U << SFJ_ARM64_WS_POOL_SLOTS) - 1U)) ==
+            ((1U << SFJ_ARM64_WS_POOL_SLOTS) - 1U)) {
+            return NULL;
+        }
+    }
+    return NULL;
+}
+
+SFJ_CT_BRIDGE_LINKAGE SFJ_CT_BRIDGE_NOINLINE sfj_arm64_sign_ws_t *
+sfj_arm64_ws_acquire_standalone(void)
+{
+    sfj_arm64_sign_ws_t *ws = sfj_arm64_ws_try_acquire();
+    if (ws == NULL) {
+        abort();
+    }
+    return ws;
+}
+
+SFJ_CT_BRIDGE_LINKAGE SFJ_CT_BRIDGE_NOINLINE void
+sfj_arm64_ws_release_fallback(sfj_arm64_sign_ws_t *ws)
+{
+    if (ws == NULL) {
+        return;
+    }
+    if (__atomic_load_n(&g_sfj_ws_pool.state, __ATOMIC_ACQUIRE) != 2) {
+        return;
+    }
+    sfj_arm64_sign_ws_t *base = g_sfj_ws_pool.slots;
+    if (base == NULL) {
+        return;
+    }
+    uintptr_t p = (uintptr_t)ws;
+    uintptr_t lo = (uintptr_t)base;
+    uintptr_t hi = lo + (uintptr_t)SFJ_ARM64_WS_POOL_SLOTS * sizeof(sfj_arm64_sign_ws_t);
+    if (p < lo || p >= hi) {
+        return;
+    }
+    uintptr_t diff = p - lo;
+    if ((diff % sizeof(sfj_arm64_sign_ws_t)) != 0U) {
+        return;
+    }
+    uint32_t slot = (uint32_t)(diff / sizeof(sfj_arm64_sign_ws_t));
+    uint32_t bit = (1U << slot);
+    __atomic_fetch_and(&g_sfj_ws_pool.busy_mask, ~bit, __ATOMIC_RELEASE);
+}
+
+SFJ_CT_BRIDGE_LINKAGE int32_t sfj_arm64_ws_pool_is_mlocked(void)
+{
+    if (!sfj_arm64_ws_pool_ensure_init()) {
+        return 0;
+    }
+    return (__atomic_load_n(&g_sfj_ws_pool.mlocked, __ATOMIC_ACQUIRE) == 1) ? 1 : 0;
 }
 
 static inline uint64_t sfj_ct_load_be64(const uint8_t p[8])
@@ -97,20 +358,22 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_ct_available(void)
 }
 
 /*
- * Executes one constant-time ECDSA signing attempt ([k]G + r + s) strictly on
- * caller-supplied mlocked vault limb buffers:
- *   curve_id == 1 (secp256k1): calls sfj_k1_sign_core_ct_{x86,arm}(out_rs, d, k, z, comb_tbl)
- *   curve_id == 2 (P-256):     calls sfj_p256_sign_core_ct_{x86,arm}(out_r, out_s, k, d, z[, comb_tbl])
- *
- * Returns SFJ_OK (0), SFJ_RETRY (2), SFJ_ERROR (3), or -1 if CPU lacks required ISA/DIT.
+ * Core implementation of one constant-time ECDSA signing attempt ([k]G + r + s)
+ * strictly on caller-supplied mlocked vault limb buffers and a locked 64-byte
+ * aligned workspace (either caller-supplied or acquired from the internal
+ * mlocked/guarded fallback arena). Always inlined into both legacy
+ * sfj_vault_sign_core_ct and workspace-explicit sfj_vault_sign_core_ct_ws so
+ * every linked entrypoint owns one complete single-outer PSTATE.DIT frame.
  */
-SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct(
+SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_sign_core_ct_impl(
     uint32_t curve_id,
     uint64_t out_r[4],
     uint64_t out_s[4],
     const uint64_t d[4],
     const uint64_t k[4],
-    const uint64_t z[4])
+    const uint64_t z[4],
+    sfj_arm64_sign_ws_t *caller_ws,
+    int keep_attempt_bufs)
 {
     if (out_r == NULL || out_s == NULL || d == NULL || k == NULL || z == NULL) {
         __atomic_store_n(&g_sfj_vault_last_dit_posture,
@@ -130,42 +393,73 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct(
         sfj_ct_bridge_scrub_u64(out_s, 4U);
         return -1;
     }
+    if (curve_id != (uint32_t)SFJ_K1_ECDSA && curve_id != (uint32_t)SFJ_P256_ECDSA) {
+        __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                         SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
+        sfj_ct_bridge_scrub_u64(out_r, 4U);
+        sfj_ct_bridge_scrub_u64(out_s, 4U);
+        return SFJ_ERROR;
+    }
+
+    int acquired_fb = 0;
+    sfj_arm64_sign_ws_t *ws = caller_ws;
+    if (ws != NULL) {
+        if ((((uintptr_t)ws) & 63U) != 0U) {
+            __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                             SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
+            sfj_ct_bridge_scrub_u64(out_r, 4U);
+            sfj_ct_bridge_scrub_u64(out_s, 4U);
+            return SFJ_ERROR;
+        }
+    } else {
+        ws = sfj_arm64_ws_try_acquire();
+        if (ws == NULL) {
+            __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                             SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
+            sfj_ct_bridge_scrub_u64(out_r, 4U);
+            sfj_ct_bridge_scrub_u64(out_s, 4U);
+            return SFJ_ERROR;
+        }
+        acquired_fb = 1;
+    }
 
 #if defined(__x86_64__)
-    if (curve_id != (uint32_t)SFJ_K1_ECDSA && curve_id != (uint32_t)SFJ_P256_ECDSA) {
-        __atomic_store_n(&g_sfj_vault_last_dit_posture,
-                         SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
-        sfj_ct_bridge_scrub_u64(out_r, 4U);
-        sfj_ct_bridge_scrub_u64(out_s, 4U);
-        return SFJ_ERROR;
-    }
     __atomic_store_n(&g_sfj_vault_last_dit_posture,
                      sfj_dit_posture(), __ATOMIC_RELEASE);
+    int32_t ret = SFJ_ERROR;
     if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
-        uint64_t out_rs[8];
         /* Note secp256k1 kernel argument order: (out_rs, d, k, z, comb_tbl). */
-        uint64_t rc = sfj_k1_sign_core_ct_x86(out_rs, d, k, z, sfj_k1_ct_comb_table);
+        uint64_t rc = sfj_k1_sign_core_ct_x86(
+            ws->out_pair, d, k, z, sfj_k1_ct_comb_table);
         for (size_t i = 0U; i < 4U; ++i) {
-            out_r[i] = out_rs[i];
-            out_s[i] = out_rs[4U + i];
+            out_r[i] = ws->out_pair[i];
+            out_s[i] = ws->out_pair[4U + i];
         }
-        sfj_ct_bridge_scrub_u64(out_rs, 8U);
-        return (int32_t)rc;
+        ret = (int32_t)rc;
+    } else {
+        /* Note P-256 kernel argument order: (out_r, out_s, k, d, z, comb_tbl). */
+        ret = sfj_p256_sign_core_ct_x86(
+            out_r, out_s, k, d, z, sfj_p256_precomp_ct_table);
     }
-    /* Note P-256 kernel argument order: (out_r, out_s, k, d, z, comb_tbl). */
-    return sfj_p256_sign_core_ct_x86(out_r, out_s, k, d, z, sfj_p256_precomp_ct_table);
-#elif defined(__aarch64__)
-    if (curve_id != (uint32_t)SFJ_K1_ECDSA && curve_id != (uint32_t)SFJ_P256_ECDSA) {
-        __atomic_store_n(&g_sfj_vault_last_dit_posture,
-                         SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
+    uint64_t wipe_or = keep_attempt_bufs
+        ? (sfj_arm64_ws_wipe_verify_scratch(ws) |
+           sfj_ct_bridge_scrub_verify_u64(ws->out_pair, 8U))
+        : sfj_arm64_ws_wipe_verify_all(ws);
+    if (wipe_or != 0ULL) {
         sfj_ct_bridge_scrub_u64(out_r, 4U);
         sfj_ct_bridge_scrub_u64(out_s, 4U);
-        return SFJ_ERROR;
+        ret = SFJ_ERROR;
     }
-
-    /* Single outer PSTATE.DIT frame (V032-H-022): enter once, verify live bit-24
-     * readback before secret work, call no-nested-DIT *_in_dit leaf helper,
-     * re-verify bit 24 before exit, and restore caller's prior DIT state on every exit. */
+    if (acquired_fb) {
+        sfj_arm64_ws_release_fallback(ws);
+    }
+    return ret;
+#elif defined(__aarch64__)
+    /* Single outer PSTATE.DIT frame (V032-H-022 / R1-02 / R1-19):
+     * enter once, verify live bit-24 readback before secret work, call
+     * no-nested-DIT *_in_dit leaf helper strictly on locked workspace ws,
+     * wipe + verify ws inside DIT, re-verify bit 24 before exit, and restore
+     * caller's prior DIT state with exact saved_dit token on every exit. */
     uint64_t saved_dit = sfj_arm_dit_enter();
     int dit_before = sfj_arm_dit_is_active();
     if ((saved_dit & 1ULL) == 0ULL || !dit_before) {
@@ -173,47 +467,89 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct(
                          SFJ_DIT_UNAVAILABLE, __ATOMIC_RELEASE);
         sfj_ct_bridge_scrub_u64(out_r, 4U);
         sfj_ct_bridge_scrub_u64(out_s, 4U);
+        if (keep_attempt_bufs) {
+            (void)sfj_arm64_ws_wipe_verify_scratch(ws);
+            (void)sfj_ct_bridge_scrub_verify_u64(ws->out_pair, 8U);
+        } else {
+            (void)sfj_arm64_ws_wipe_verify_all(ws);
+        }
         sfj_arm_dit_leave(saved_dit);
+        if (acquired_fb) {
+            sfj_arm64_ws_release_fallback(ws);
+        }
         return -1;
     }
 
     int32_t ret = SFJ_ERROR;
     if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
-        uint64_t out_rs[8];
-        /* Note secp256k1 kernel argument order: (out_rs, d, k, z, comb_tbl). */
+        /* Note secp256k1 kernel argument order: (out_rs, d, k, z, comb_tbl, ws). */
         uint64_t rc = sfj_k1_sign_core_ct_arm_in_dit(
-            out_rs, d, k, z, sfj_k1_ct_comb_table);
+            ws->out_pair, d, k, z, sfj_k1_ct_comb_table, ws);
         for (size_t i = 0U; i < 4U; ++i) {
-            out_r[i] = out_rs[i];
-            out_s[i] = out_rs[4U + i];
+            out_r[i] = ws->out_pair[i];
+            out_s[i] = ws->out_pair[4U + i];
         }
-        sfj_ct_bridge_scrub_u64(out_rs, 8U);
         ret = (int32_t)rc;
     } else {
-        /* Note P-256 kernel argument order: (out_r, out_s, k, d, z). */
-        ret = sfj_p256_sign_core_ct_arm_in_dit(out_r, out_s, k, d, z);
+        /* Note P-256 kernel argument order: (out_r, out_s, k, d, z, ws). */
+        ret = sfj_p256_sign_core_ct_arm_in_dit(out_r, out_s, k, d, z, ws);
     }
+
+    uint64_t wipe_or = keep_attempt_bufs
+        ? (sfj_arm64_ws_wipe_verify_scratch(ws) |
+           sfj_ct_bridge_scrub_verify_u64(ws->out_pair, 8U))
+        : sfj_arm64_ws_wipe_verify_all(ws);
 
     int dit_after = sfj_arm_dit_is_active();
     int verified_posture = (dit_before && dit_after) ? SFJ_DIT_ENFORCED
                                                      : SFJ_DIT_UNAVAILABLE;
     __atomic_store_n(&g_sfj_vault_last_dit_posture,
                      verified_posture, __ATOMIC_RELEASE);
-    if (!dit_after) {
+    if (!dit_after || wipe_or != 0ULL) {
         sfj_ct_bridge_scrub_u64(out_r, 4U);
         sfj_ct_bridge_scrub_u64(out_s, 4U);
         ret = SFJ_ERROR;
     }
     sfj_arm_dit_leave(saved_dit);
+    if (acquired_fb) {
+        sfj_arm64_ws_release_fallback(ws);
+    }
     return ret;
 #else
-    (void)curve_id;
+    (void)keep_attempt_bufs;
     __atomic_store_n(&g_sfj_vault_last_dit_posture,
                      SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
     sfj_ct_bridge_scrub_u64(out_r, 4U);
     sfj_ct_bridge_scrub_u64(out_s, 4U);
+    (void)sfj_arm64_ws_wipe_verify_all(ws);
+    if (acquired_fb) {
+        sfj_arm64_ws_release_fallback(ws);
+    }
     return -1;
 #endif
+}
+
+SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct_ws(
+    uint32_t curve_id,
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t d[4],
+    const uint64_t k[4],
+    const uint64_t z[4],
+    sfj_arm64_sign_ws_t *ws)
+{
+    return sfj_vault_sign_core_ct_impl(curve_id, out_r, out_s, d, k, z, ws, 0);
+}
+
+SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_core_ct(
+    uint32_t curve_id,
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t d[4],
+    const uint64_t k[4],
+    const uint64_t z[4])
+{
+    return sfj_vault_sign_core_ct_impl(curve_id, out_r, out_s, d, k, z, NULL, 0);
 }
 
 /*
@@ -277,11 +613,12 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_sign_s_checked_ct(
     return SFJ_OK;
 }
 
-SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_scalar_mul_base_ct(
+SFJ_CT_BRIDGE_ALWAYS_INLINE int32_t sfj_vault_scalar_mul_base_ct_impl(
     uint32_t curve_id,
     uint64_t out_x[4],
     uint64_t out_y[4],
-    const uint64_t k[4])
+    const uint64_t k[4],
+    sfj_arm64_sign_ws_t *caller_ws)
 {
     if (out_x == NULL || out_y == NULL || k == NULL) {
         __atomic_store_n(&g_sfj_vault_last_dit_posture,
@@ -301,40 +638,64 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_scalar_mul_base_ct(
         sfj_ct_bridge_scrub_u64(out_y, 4U);
         return -1;
     }
+    if (curve_id != (uint32_t)SFJ_K1_ECDSA && curve_id != (uint32_t)SFJ_P256_ECDSA) {
+        __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                         SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
+        sfj_ct_bridge_scrub_u64(out_x, 4U);
+        sfj_ct_bridge_scrub_u64(out_y, 4U);
+        return SFJ_ERROR;
+    }
+
+    int acquired_fb = 0;
+    sfj_arm64_sign_ws_t *ws = caller_ws;
+    if (ws != NULL) {
+        if ((((uintptr_t)ws) & 63U) != 0U) {
+            __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                             SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
+            sfj_ct_bridge_scrub_u64(out_x, 4U);
+            sfj_ct_bridge_scrub_u64(out_y, 4U);
+            return SFJ_ERROR;
+        }
+    } else {
+        ws = sfj_arm64_ws_try_acquire();
+        if (ws == NULL) {
+            __atomic_store_n(&g_sfj_vault_last_dit_posture,
+                             SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
+            sfj_ct_bridge_scrub_u64(out_x, 4U);
+            sfj_ct_bridge_scrub_u64(out_y, 4U);
+            return SFJ_ERROR;
+        }
+        acquired_fb = 1;
+    }
 
 #if defined(__x86_64__)
-    if (curve_id != (uint32_t)SFJ_K1_ECDSA && curve_id != (uint32_t)SFJ_P256_ECDSA) {
-        __atomic_store_n(&g_sfj_vault_last_dit_posture,
-                         SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
-        sfj_ct_bridge_scrub_u64(out_x, 4U);
-        sfj_ct_bridge_scrub_u64(out_y, 4U);
-        return SFJ_ERROR;
-    }
     __atomic_store_n(&g_sfj_vault_last_dit_posture,
                      sfj_dit_posture(), __ATOMIC_RELEASE);
+    int32_t ret = SFJ_INVALID;
     if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
-        uint64_t out_xy[8];
-        uint64_t finite = sfj_k1_scalar_mul_base_ct_x86(out_xy, k, sfj_k1_ct_comb_table);
+        uint64_t finite = sfj_k1_scalar_mul_base_ct_x86(
+            ws->out_pair, k, sfj_k1_ct_comb_table);
         for (size_t i = 0U; i < 4U; ++i) {
-            out_x[i] = out_xy[i];
-            out_y[i] = out_xy[4U + i];
+            out_x[i] = ws->out_pair[i];
+            out_y[i] = ws->out_pair[4U + i];
         }
-        sfj_ct_bridge_scrub_u64(out_xy, 8U);
-        return (finite == 1ULL) ? SFJ_OK : SFJ_INVALID;
+        ret = (finite == 1ULL) ? SFJ_OK : SFJ_INVALID;
+    } else {
+        sfj_p256_scalar_mul_base_ct_x86(out_x, out_y, k, sfj_p256_precomp_ct_table);
+        uint64_t nz = out_x[0] | out_x[1] | out_x[2] | out_x[3] |
+                      out_y[0] | out_y[1] | out_y[2] | out_y[3];
+        ret = (nz != 0ULL) ? SFJ_OK : SFJ_INVALID;
     }
-    sfj_p256_scalar_mul_base_ct_x86(out_x, out_y, k, sfj_p256_precomp_ct_table);
-    uint64_t nz = out_x[0] | out_x[1] | out_x[2] | out_x[3] |
-                  out_y[0] | out_y[1] | out_y[2] | out_y[3];
-    return (nz != 0ULL) ? SFJ_OK : SFJ_INVALID;
-#elif defined(__aarch64__)
-    if (curve_id != (uint32_t)SFJ_K1_ECDSA && curve_id != (uint32_t)SFJ_P256_ECDSA) {
-        __atomic_store_n(&g_sfj_vault_last_dit_posture,
-                         SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
+    if (sfj_arm64_ws_wipe_verify_all(ws) != 0ULL) {
         sfj_ct_bridge_scrub_u64(out_x, 4U);
         sfj_ct_bridge_scrub_u64(out_y, 4U);
-        return SFJ_ERROR;
+        ret = SFJ_ERROR;
     }
-
+    if (acquired_fb) {
+        sfj_arm64_ws_release_fallback(ws);
+    }
+    return ret;
+#elif defined(__aarch64__)
     uint64_t saved_dit = sfj_arm_dit_enter();
     int dit_before = sfj_arm_dit_is_active();
     if ((saved_dit & 1ULL) == 0ULL || !dit_before) {
@@ -342,48 +703,77 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_scalar_mul_base_ct(
                          SFJ_DIT_UNAVAILABLE, __ATOMIC_RELEASE);
         sfj_ct_bridge_scrub_u64(out_x, 4U);
         sfj_ct_bridge_scrub_u64(out_y, 4U);
+        (void)sfj_arm64_ws_wipe_verify_all(ws);
         sfj_arm_dit_leave(saved_dit);
+        if (acquired_fb) {
+            sfj_arm64_ws_release_fallback(ws);
+        }
         return -1;
     }
 
     int32_t ret = SFJ_ERROR;
     if (curve_id == (uint32_t)SFJ_K1_ECDSA) {
-        uint64_t out_xy[8];
         uint64_t finite = sfj_k1_scalar_mul_base_ct_arm_in_dit(
-            out_xy, k, sfj_k1_ct_comb_table);
+            ws->out_pair, k, sfj_k1_ct_comb_table, ws);
         for (size_t i = 0U; i < 4U; ++i) {
-            out_x[i] = out_xy[i];
-            out_y[i] = out_xy[4U + i];
+            out_x[i] = ws->out_pair[i];
+            out_y[i] = ws->out_pair[4U + i];
         }
-        sfj_ct_bridge_scrub_u64(out_xy, 8U);
         ret = (finite == 1ULL) ? SFJ_OK : SFJ_INVALID;
     } else {
-        sfj_p256_scalar_mul_base_ct_arm_in_dit(out_x, out_y, k);
+        sfj_p256_scalar_mul_base_ct_arm_in_dit(out_x, out_y, k, ws);
         uint64_t nz = out_x[0] | out_x[1] | out_x[2] | out_x[3] |
                       out_y[0] | out_y[1] | out_y[2] | out_y[3];
         ret = (nz != 0ULL) ? SFJ_OK : SFJ_INVALID;
     }
+
+    uint64_t wipe_or = sfj_arm64_ws_wipe_verify_all(ws);
 
     int dit_after = sfj_arm_dit_is_active();
     int verified_posture = (dit_before && dit_after) ? SFJ_DIT_ENFORCED
                                                      : SFJ_DIT_UNAVAILABLE;
     __atomic_store_n(&g_sfj_vault_last_dit_posture,
                      verified_posture, __ATOMIC_RELEASE);
-    if (!dit_after) {
+    if (!dit_after || wipe_or != 0ULL) {
         sfj_ct_bridge_scrub_u64(out_x, 4U);
         sfj_ct_bridge_scrub_u64(out_y, 4U);
         ret = SFJ_ERROR;
     }
     sfj_arm_dit_leave(saved_dit);
+    if (acquired_fb) {
+        sfj_arm64_ws_release_fallback(ws);
+    }
     return ret;
 #else
-    (void)curve_id;
     __atomic_store_n(&g_sfj_vault_last_dit_posture,
                      SFJ_DIT_NOT_RUN, __ATOMIC_RELEASE);
     sfj_ct_bridge_scrub_u64(out_x, 4U);
     sfj_ct_bridge_scrub_u64(out_y, 4U);
+    (void)sfj_arm64_ws_wipe_verify_all(ws);
+    if (acquired_fb) {
+        sfj_arm64_ws_release_fallback(ws);
+    }
     return -1;
 #endif
+}
+
+SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_scalar_mul_base_ct_ws(
+    uint32_t curve_id,
+    uint64_t out_x[4],
+    uint64_t out_y[4],
+    const uint64_t k[4],
+    sfj_arm64_sign_ws_t *ws)
+{
+    return sfj_vault_scalar_mul_base_ct_impl(curve_id, out_x, out_y, k, ws);
+}
+
+SFJ_CT_BRIDGE_LINKAGE int32_t sfj_vault_scalar_mul_base_ct(
+    uint32_t curve_id,
+    uint64_t out_x[4],
+    uint64_t out_y[4],
+    const uint64_t k[4])
+{
+    return sfj_vault_scalar_mul_base_ct_impl(curve_id, out_x, out_y, k, NULL);
 }
 
 SFJ_CT_BRIDGE_LINKAGE int32_t sfj_sign_attempt_v1(
@@ -405,16 +795,24 @@ SFJ_CT_BRIDGE_LINKAGE int32_t sfj_sign_attempt_v1(
     memset(frame->out_r_be, 0, 32U);
     memset(frame->out_s_be, 0, 32U);
 
-    uint64_t z_le[4], r_le[4], s_le[4];
-    sfj_ct_be32_to_le4(in->digest, z_le);
-    int32_t rc = sfj_vault_sign_core_ct(
-        in->suite, r_le, s_le, frame->d_le, frame->k_le, z_le);
-    if (rc == SFJ_OK) {
-        sfj_ct_le4_to_be32(r_le, frame->out_r_be);
-        sfj_ct_le4_to_be32(s_le, frame->out_s_be);
+    sfj_arm64_sign_ws_t *ws = sfj_arm64_ws_try_acquire();
+    if (ws == NULL) {
+        return SFJ_ERROR;
     }
-    sfj_ct_bridge_scrub_u64(z_le, 4U);
-    sfj_ct_bridge_scrub_u64(r_le, 4U);
-    sfj_ct_bridge_scrub_u64(s_le, 4U);
+
+    sfj_ct_be32_to_le4(in->digest, ws->attempt_z);
+    int32_t rc = sfj_vault_sign_core_ct_impl(
+        in->suite, ws->attempt_r, ws->attempt_s,
+        frame->d_le, frame->k_le, ws->attempt_z, ws, 1);
+    if (rc == SFJ_OK) {
+        sfj_ct_le4_to_be32(ws->attempt_r, frame->out_r_be);
+        sfj_ct_le4_to_be32(ws->attempt_s, frame->out_s_be);
+    }
+    if (sfj_arm64_ws_wipe_verify_all(ws) != 0ULL) {
+        memset(frame->out_r_be, 0, 32U);
+        memset(frame->out_s_be, 0, 32U);
+        rc = SFJ_ERROR;
+    }
+    sfj_arm64_ws_release_fallback(ws);
     return (rc < 0) ? SFJ_ERROR : rc;
 }

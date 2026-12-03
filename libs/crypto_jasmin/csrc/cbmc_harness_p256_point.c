@@ -20,9 +20,17 @@
 
 #include <stdint.h>
 
-/* DIT stubs for CBMC model checking (hardware MSR is checked on real ARMv8.4-A silicon). */
-uint64_t sfj_arm_dit_enter(void) { return 0ULL; }
+#include "sf_jasmin_abi.h"
+
+/* DIT & workspace stubs for CBMC model checking (hardware MSR/mlock checked on real ARMv8.4-A silicon). */
+static sfj_arm64_sign_ws_t g_cbmc_p256_ws;
+uint64_t sfj_arm_dit_enter(void) { return 1ULL; }
 void sfj_arm_dit_leave(uint64_t saved_dit) { (void)saved_dit; }
+uint64_t sfj_arm64_ws_wipe_verify_scratch(sfj_arm64_sign_ws_t *ws) {
+    return sfj_arm64_ws_wipe_verify_scratch_inline(ws);
+}
+sfj_arm64_sign_ws_t *sfj_arm64_ws_acquire_standalone(void) { return &g_cbmc_p256_ws; }
+void sfj_arm64_ws_release_fallback(sfj_arm64_sign_ws_t *ws) { (void)ws; }
 
 #include "sf_precomp_p256_ct.c"
 #include "aarch64/p256_point_ct.c"
@@ -135,6 +143,7 @@ int main(void) {
     }
 
     /* 4. RCB Algorithm 5 & 6 complete a=-3 projective point ops: concrete completeness identities */
+    sfj_arm64_sign_ws_t ws;
     {
         const uint64_t *gx = sfj_p256_precomp_ct_table;     /* 1*G x_mont */
         const uint64_t *gy = sfj_p256_precomp_ct_table + 4; /* 1*G y_mont */
@@ -156,7 +165,7 @@ int main(void) {
 
         /* O + G == G (projectively: Z != 0, X == Gx*Z, Y == Gy*Z) */
         p256_proj_t r_og;
-        p256_rcb_madd_ct(&r_og, &inf, gx, gy);
+        p256_rcb_madd_ct(&r_og, &inf, gx, gy, ws.scratch.rcb_t);
         __CPROVER_assert(!u256_is_zero(r_og.z), "RCB O + G has Z != 0");
         uint64_t lhs[4], rhs[4];
         p256_ct_fp_mul_in(lhs, gx, r_og.z);
@@ -166,14 +175,14 @@ int main(void) {
 
         /* G + (-G) == O (X == 0, Z == 0, Y != 0) */
         p256_proj_t r_inv;
-        p256_rcb_madd_ct(&r_inv, &pg, gx, gy_neg);
+        p256_rcb_madd_ct(&r_inv, &pg, gx, gy_neg, ws.scratch.rcb_t);
         __CPROVER_assert(u256_is_zero(r_inv.x) && u256_is_zero(r_inv.z) && !u256_is_zero(r_inv.y),
                          "RCB G + (-G) == O");
 
         /* G + G == 2*G (RCB Alg 5 matches RCB Alg 6 projectively) */
         p256_proj_t r_gg, r_2g = pg;
-        p256_rcb_madd_ct(&r_gg, &pg, gx, gy);
-        p256_rcb_dbl_ct(&r_2g);
+        p256_rcb_madd_ct(&r_gg, &pg, gx, gy, ws.scratch.rcb_t);
+        p256_rcb_dbl_ct(&r_2g, ws.scratch.rcb_t);
         __CPROVER_assert(!u256_is_zero(r_gg.z) && !u256_is_zero(r_2g.z), "RCB 2G has Z != 0");
         p256_ct_fp_mul_in(lhs, r_gg.x, r_2g.z);
         p256_ct_fp_mul_in(rhs, r_2g.x, r_gg.z);
@@ -184,7 +193,7 @@ int main(void) {
 
         /* 2 * O == O */
         p256_proj_t r_2o = inf;
-        p256_rcb_dbl_ct(&r_2o);
+        p256_rcb_dbl_ct(&r_2o, ws.scratch.rcb_t);
         __CPROVER_assert(u256_is_zero(r_2o.x) && u256_is_zero(r_2o.z), "RCB 2*O == O");
     }
 
@@ -199,7 +208,7 @@ int main(void) {
         __CPROVER_assert(zeta_out >= -1062LL && zeta_out <= 1062LL, "divsteps zeta range");
     }
 
-    /* 6. SafeGCD62 full 10x62 fail-closed inv(0) == 0 + universal symbolic sign_core retry/zeroing mask */
+    /* 6. SafeGCD62 full 10x62 fail-closed inv(0) == 0 + workspace wipe verification + universal symbolic sign_core retry/zeroing mask */
     {
         uint64_t zero4[4] = { 0ULL, 0ULL, 0ULL, 0ULL };
         uint64_t inv_p[4], inv_n[4];
@@ -207,15 +216,24 @@ int main(void) {
             inv_p, zero4,
             (int64_t)SFJ_P256_PM62_0, (int64_t)SFJ_P256_PM62_1,
             (int64_t)SFJ_P256_PM62_2, (int64_t)SFJ_P256_PM62_3,
-            (int64_t)SFJ_P256_PM62_4, SFJ_P256_P_INV62);
+            (int64_t)SFJ_P256_PM62_4, SFJ_P256_P_INV62,
+            ws.scratch.sg_uvqr_i64);
         __CPROVER_assert(u256_is_zero(inv_p), "SafeGCD62 Fp inv(0) == 0");
 
         p256_ct_safegcd62_modinv(
             inv_n, zero4,
             (int64_t)SFJ_P256_NM62_0, (int64_t)SFJ_P256_NM62_1,
             (int64_t)SFJ_P256_NM62_2, (int64_t)SFJ_P256_NM62_3,
-            (int64_t)SFJ_P256_NM62_4, SFJ_P256_N_INV62);
+            (int64_t)SFJ_P256_NM62_4, SFJ_P256_N_INV62,
+            ws.scratch.sg_uvqr_i64);
         __CPROVER_assert(u256_is_zero(inv_n), "SafeGCD62 Fn inv(0) == 0");
+
+        ws.scratch.k_inv[0] = cbmc_nondet_u64();
+        ws.scratch.rcb_t[59] = cbmc_nondet_u64();
+        ws.scratch.sg_uvqr_i64[0] = cbmc_nondet_i64();
+        __CPROVER_assert(sfj_arm64_ws_wipe_verify_scratch(&ws) == 0ULL, "workspace scratch wipe verifies zero");
+        __CPROVER_assert(ws.scratch.k_inv[0] == 0ULL && ws.scratch.rcb_t[59] == 0ULL && ws.scratch.sg_uvqr_i64[0] == 0LL,
+                         "workspace scratch fields cleared");
 
         /* Universal symbolic k in [1, n-1], r != 0, s != 0 => SFJ_OK; else SFJ_RETRY & zeroed outputs */
         uint64_t kv[4] = { cbmc_nondet_u64(), cbmc_nondet_u64(), cbmc_nondet_u64(), cbmc_nondet_u64() };

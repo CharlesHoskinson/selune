@@ -10,8 +10,10 @@
 
 #if defined(__GNUC__) || defined(__clang__)
 #define SFJ_DISPATCH_WEAK_HIDDEN __attribute__((visibility("hidden"), weak))
+#define SFJ_DISPATCH_NOINLINE __attribute__((noinline))
 #else
 #define SFJ_DISPATCH_WEAK_HIDDEN SFJ_HIDDEN
+#define SFJ_DISPATCH_NOINLINE
 #endif
 
 #if !defined(SFJ_PUB_ONLY) && defined(__linux__) && defined(__aarch64__)
@@ -67,7 +69,7 @@ SFJ_HIDDEN int sfj_cpu_has_adx_bmi2(void)
 }
 
 #ifndef SFJ_PUB_ONLY
-SFJ_HIDDEN int sfj_cpu_has_arm_dit(void)
+SFJ_HIDDEN SFJ_DISPATCH_NOINLINE int sfj_cpu_has_arm_dit(void)
 {
     return 0;
 }
@@ -160,7 +162,7 @@ SFJ_DISPATCH_WEAK_HIDDEN uint64_t sfj_test_get_dit_leave_count(void)
 }
 #endif
 
-SFJ_HIDDEN int sfj_cpu_has_arm_dit(void)
+SFJ_HIDDEN SFJ_DISPATCH_NOINLINE int sfj_cpu_has_arm_dit(void)
 {
 #ifdef SFJ_TEST_HOOKS
     int ov = __atomic_load_n(&g_sfj_arm_dit_override, __ATOMIC_ACQUIRE);
@@ -253,7 +255,7 @@ SFJ_HIDDEN int sfj_cpu_has_adx_bmi2(void)
 }
 
 #ifndef SFJ_PUB_ONLY
-SFJ_HIDDEN int sfj_cpu_has_arm_dit(void)
+SFJ_HIDDEN SFJ_DISPATCH_NOINLINE int sfj_cpu_has_arm_dit(void)
 {
     return 0;
 }
