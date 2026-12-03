@@ -1,7 +1,7 @@
 {
   "name": "@selune/wasm-signer",
-  "version": "0.3.1",
-  "description": "Local single-user browser custody runtime and linear-memory WebAssembly signer for Selune v0.3.1",
+  "version": "0.4.0",
+  "description": "Local single-user browser custody runtime and linear-memory WebAssembly signer for Selune v0.4.0",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./index.mjs",

@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  Latest release: <a href="https://github.com/CharlesHoskinson/selune/releases/tag/v0.3.1">v0.3.1</a>, with <a href="#silverfire">Silverfire</a>
+  Latest release: <a href="https://github.com/CharlesHoskinson/selune/releases/tag/v0.4.0">v0.4.0</a>, with <a href="#silverfire">Silverfire</a>
 </p>
 
 <p align="center">
