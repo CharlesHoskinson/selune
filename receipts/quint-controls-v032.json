@@ -3,110 +3,22 @@
   "requirement_id": "V032-H-041",
   "evidence_ceiling": "L1",
   "quint_version": "0.35.0",
-  "generated_at_utc": "2026-12-03T16:18:54Z",
-  "base_ref": "v0.3.2",
-  "base_sha": "63d723664c4a32f5f8cb33bbe24c701116adf796",
-  "head_ref": "aa478c7572500119d9eef66fd0a40ef5bd547266",
-  "git_head": "aa478c7572500119d9eef66fd0a40ef5bd547266",
-  "git_tree_sha": "2b1e0393b4b6b726e95474c4d6ea0ac561261f66",
+  "generated_at_utc": "2026-12-03T17:07:11Z",
+  "base_ref": "v0.4.0",
+  "base_sha": "7a016daa3ccd5521d8dd8d408219ddcc3cdafd2f",
+  "head_ref": "07b751f17623d71aa72811a76fb5d4867251fc46",
+  "git_head": "07b751f17623d71aa72811a76fb5d4867251fc46",
+  "git_tree_sha": "f3c9a6b4c0e546502ce0ab657a66c753c4e1c292",
   "include_dirty": false,
   "runner_path": "spec/run_quint_controls.sh",
   "runner_sha256": "bd11863d614cff365b9934b5d9df5e87860b2999d9800b4224856e82564dac75",
   "checked_affected_paths": [
     {
-      "path": "libs/crypto_custody/scripts/test_cc_wrapper.sh",
-      "model_id": "CustodyWalAnchor"
-    },
-    {
-      "path": "libs/crypto_ffi/csrc/mbcrypto_build_stamp.h",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/csrc/mbcrypto.c",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/csrc/test_sfc_hardening.c",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/evidence-binding.json",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/sfj_ct_arm_k1.c",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/sfj_ct_arm_p256.c",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/sfj_ct_deps/arm_k1_point_ct_s.h",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/sfj_ct_deps/arm_p256_point_ct_s.h",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/sfj_ct_deps/sfj_arm64_ws_stack_s.h",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/sfj_ct_k1_asm.S",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/sfj_ct_p256_asm.S",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/silverfire_mt/csrc/sfmt_pool.c",
+      "path": "libs/silverfire_mt/cmd/sfmt_bench/bench_audit_stub.c",
       "model_id": "silverfire_multicore"
     },
     {
-      "path": "libs/silverfire_mt/csrc/sfmt_pool.h",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/mt_native.mbt",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/mt_native_wbtest.mbt",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/mt_portable.mbt",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/ops.mbt",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/pkg.generated.mbti",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/silverfire_mt_wbtest.mbt",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/test/check_sfmt_symbols.sh",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/test/test_sfmt_clone3_isolation.c",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/types.mbt",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "models/quint/silverfire_multicore.qnt",
+      "path": "libs/silverfire_mt/cmd/sfmt_bench/main.mbt",
       "model_id": "silverfire_multicore"
     }
   ],
