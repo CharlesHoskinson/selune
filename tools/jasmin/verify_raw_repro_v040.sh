@@ -367,7 +367,120 @@ else
     fi
 fi
 
-# 5. Stage canonical build path & run strict N/N dual-rebuild raw byte parity check
+# 5. Exact unique target inventory check (R1-#12 / SFC-012) BEFORE comparing bytes:
+#    Require exact unique set equality against the pinned baseline 9 target IDs PLUS
+#    all registered ARMv8-A .jazz source targets under ${ROOT_DIR}/jazz/aarch64/
+#    (plus any committed gen/aarch64/*.s or jazz/x86_64/*.jazz sources so dropping
+#    any target from JASMIN-MANIFEST.json ALWAYS fails closed).
+BASELINE_9_IDS_JSON='[
+  "secp256k1_fp_x86_64",
+  "secp256k1_fn_x86_64",
+  "sfj_arm_leaves_armv8a",
+  "p256_fp_mont_x86_64",
+  "p256_fn_mont_x86_64",
+  "secp256k1_point_pub_x86_64",
+  "secp256k1_point_ct_x86_64",
+  "p256_point_pub_x86_64",
+  "p256_point_ct_x86_64"
+]'
+
+DISCOVERED_ARM64_STEMS_JSON="$(
+    shopt -s nullglob
+    for f in "${ROOT_DIR}/jazz/aarch64/"*.jazz; do
+        basename "$f" .jazz
+    done | jq -R -s 'split("\n") | map(select(length > 0)) | sort | unique'
+)"
+
+DISCOVERED_EXTRA_IDS_JSON="$(
+    shopt -s nullglob
+    {
+        for f in "${ROOT_DIR}/jazz/aarch64/"*.jazz; do
+            printf '%s_armv8a\n' "$(basename "$f" .jazz)"
+        done
+        for f in "${ROOT_DIR}/gen/aarch64/"*.s; do
+            printf '%s_armv8a\n' "$(basename "$f" .s)"
+        done
+        for f in "${ROOT_DIR}/jazz/x86_64/"*.jazz; do
+            printf '%s_x86_64\n' "$(basename "$f" .jazz)"
+        done
+    } | jq -R -s 'split("\n") | map(select(length > 0)) | sort | unique'
+)"
+
+EXPECTED_TARGET_IDS_JSON="$(jq -n \
+    --argjson base "$BASELINE_9_IDS_JSON" \
+    --argjson disc "$DISCOVERED_EXTRA_IDS_JSON" \
+    '($base + $disc) | sort | unique')"
+EXPECTED_TOTAL_TARGETS="$(printf '%s' "$EXPECTED_TARGET_IDS_JSON" | jq 'length')"
+
+INVENTORY_EXACT_MATCH=true
+DUP_IDS="$(jq -r '
+    [ .artifacts[].id ] | group_by(.) | map(select(length > 1) | .[0]) | join(",")
+' "$MANIFEST_PATH")"
+if [ -n "$DUP_IDS" ]; then
+    add_failure "TARGET_INVENTORY_MISMATCH" "manifest contains duplicate artifact ID(s): ${DUP_IDS}"
+    INVENTORY_EXACT_MATCH=false
+fi
+
+DUP_SRCS="$(jq -r '
+    [ .artifacts[].source ] | group_by(.) | map(select(length > 1) | .[0]) | join(",")
+' "$MANIFEST_PATH")"
+if [ -n "$DUP_SRCS" ]; then
+    add_failure "TARGET_INVENTORY_MISMATCH" "manifest contains duplicate source path(s): ${DUP_SRCS}"
+    INVENTORY_EXACT_MATCH=false
+fi
+
+DUP_ASMS="$(jq -r '
+    [ .artifacts[].generated_asm ] | group_by(.) | map(select(length > 1) | .[0]) | join(",")
+' "$MANIFEST_PATH")"
+if [ -n "$DUP_ASMS" ]; then
+    add_failure "TARGET_INVENTORY_MISMATCH" "manifest contains duplicate generated_asm path(s): ${DUP_ASMS}"
+    INVENTORY_EXACT_MATCH=false
+fi
+
+MISSING_TARGET_IDS="$(jq -r --argjson want "$EXPECTED_TARGET_IDS_JSON" '
+    ([ .artifacts[].id ] | unique) as $got |
+    ($want - $got) | join(",")
+' "$MANIFEST_PATH")"
+if [ -n "$MISSING_TARGET_IDS" ]; then
+    add_failure "TARGET_INVENTORY_MISMATCH" "manifest missing required target ID(s): ${MISSING_TARGET_IDS} (expected exact unique set of ${EXPECTED_TOTAL_TARGETS} targets = pinned 9 baseline + registered ARMv8-A targets)"
+    INVENTORY_EXACT_MATCH=false
+fi
+
+EXTRA_TARGET_IDS="$(jq -r --argjson want "$EXPECTED_TARGET_IDS_JSON" '
+    ([ .artifacts[].id ] | unique) as $got |
+    ($got - $want) | join(",")
+' "$MANIFEST_PATH")"
+if [ -n "$EXTRA_TARGET_IDS" ]; then
+    add_failure "TARGET_INVENTORY_MISMATCH" "manifest contains unregistered extra target ID(s): ${EXTRA_TARGET_IDS}"
+    INVENTORY_EXACT_MATCH=false
+fi
+
+# Verify every registered ARMv8-A .jazz source binds to exact target_arch/source/generated_asm
+ARM64_BIND_ERR="$(jq -r --argjson stems "$DISCOVERED_ARM64_STEMS_JSON" '
+    [
+        $stems[] as $s |
+        ($s + "_armv8a") as $id |
+        ([ .artifacts[] | select(.id == $id) ]) as $matches |
+        if ($matches | length) != 1 then
+            empty
+        else
+            $matches[0] |
+            if (.target_arch != "armv8a") or
+               (.source != ("jazz/aarch64/" + $s + ".jazz")) or
+               (.generated_asm != ("gen/aarch64/" + $s + ".s")) then
+                "\($id)(arch=\(.target_arch),src=\(.source),asm=\(.generated_asm))"
+            else
+                empty
+            end
+        end
+    ] | join(",")
+' "$MANIFEST_PATH")"
+if [ -n "$ARM64_BIND_ERR" ]; then
+    add_failure "TARGET_INVENTORY_MISMATCH" "ARMv8-A target manifest binding mismatch: ${ARM64_BIND_ERR}"
+    INVENTORY_EXACT_MATCH=false
+fi
+
+# 6. Stage canonical build path & run strict N/N dual-rebuild raw byte parity check
 TOTAL_TARGETS="$(jq -r '.artifacts | length' "$MANIFEST_PATH")"
 STRICT_MATCHED=0
 PER_HOST_DET_MATCHED=0
@@ -391,7 +504,7 @@ cleanup() {
 trap cleanup EXIT
 
 CANONICAL_READY=0
-if [ -n "$JASMINC_REAL" ] && [ -x "$JASMINC_REAL" ]; then
+if [ "$INVENTORY_EXACT_MATCH" = "true" ] && [ -n "$JASMINC_REAL" ] && [ -x "$JASMINC_REAL" ]; then
     case "$CANONICAL_BUILD_PATH" in
         /tmp/selune-jasmin-repro-*|/mnt/ai-scratch/selune-jasmin-repro-*)
             STAGE_ROOT="$(dirname "$CANONICAL_BUILD_PATH")"
@@ -429,6 +542,7 @@ unmask_empty() {
     fi
 }
 
+if [ "$INVENTORY_EXACT_MATCH" = "true" ]; then
 while IFS=$'\t' read -r art_id target_arch src src_sha asm muninn_sha huginn_sha dual_ident flags compile_cmd; do
     muninn_sha="$(unmask_empty "$muninn_sha")"
     huginn_sha="$(unmask_empty "$huginn_sha")"
@@ -608,9 +722,14 @@ done < <(jq -r '.artifacts[] | [
     (if (.flags // "") == "" then "__EMPTY__" else .flags end),
     (if (.compile_cmd // "") == "" then "__EMPTY__" else .compile_cmd end)
 ] | @tsv' "$MANIFEST_PATH")
+fi
 
 VERDICT="FAIL"
-if [ "${#FAILURES[@]}" -eq 0 ] && [ "$STRICT_MATCHED" -eq "$TOTAL_TARGETS" ] && [ "$TOTAL_TARGETS" -ge 9 ]; then
+if [ "${#FAILURES[@]}" -eq 0 ] \
+    && [ "$INVENTORY_EXACT_MATCH" = "true" ] \
+    && [ "$TOTAL_TARGETS" -eq "$EXPECTED_TOTAL_TARGETS" ] \
+    && [ "$STRICT_MATCHED" -eq "$EXPECTED_TOTAL_TARGETS" ] \
+    && [ "$EXPECTED_TOTAL_TARGETS" -ge 9 ]; then
     VERDICT="PASS"
 fi
 
@@ -635,6 +754,9 @@ if [ -n "$RECEIPT_OUT" ]; then
         --arg pinned_opam_lock_sha256 "$PINNED_OPAM_SHA" \
         --arg observed_opam_lock_sha256 "$OPAM_LOCK_SHA_ACTUAL" \
         --arg opam_lock_ocaml_version "$OPAM_LOCK_OCAML_VER" \
+        --argjson expected_targets "$EXPECTED_TOTAL_TARGETS" \
+        --argjson expected_target_ids "$EXPECTED_TARGET_IDS_JSON" \
+        --argjson inventory_exact_match "$INVENTORY_EXACT_MATCH" \
         --argjson total_targets "$TOTAL_TARGETS" \
         --argjson strict_raw_matched "$STRICT_MATCHED" \
         --argjson per_host_deterministic_count "$PER_HOST_DET_MATCHED" \
@@ -666,6 +788,9 @@ if [ -n "$RECEIPT_OUT" ]; then
                 opam_lock_ocaml_version: $opam_lock_ocaml_version
             },
             summary: {
+                expected_targets: $expected_targets,
+                expected_target_ids: $expected_target_ids,
+                inventory_exact_match: $inventory_exact_match,
                 total_targets: $total_targets,
                 strict_raw_matched: $strict_raw_matched,
                 per_host_deterministic_count: $per_host_deterministic_count,
@@ -678,12 +803,12 @@ if [ -n "$RECEIPT_OUT" ]; then
 fi
 
 if [ "$VERDICT" = "PASS" ]; then
-    echo "PASS [SFC-012 strict repro gate] ${STRICT_MATCHED}/${TOTAL_TARGETS} targets byte-identical (OCaml ${OBSERVED_OCAML_VER}, jasminc ${REQ_JASMIN_VER}, canonical path ${CANONICAL_BUILD_PATH}, 0 host exceptions, 0 normalized-diff fallbacks)"
+    echo "PASS [SFC-012 strict repro gate] ${STRICT_MATCHED}/${EXPECTED_TOTAL_TARGETS} targets byte-identical (OCaml ${OBSERVED_OCAML_VER}, jasminc ${REQ_JASMIN_VER}, canonical path ${CANONICAL_BUILD_PATH}, 0 host exceptions, 0 normalized-diff fallbacks)"
     exit 0
 fi
 
 if [ "$DIAG_PER_HOST" -eq 1 ]; then
-    echo "DIAG [SFC-012 per-host determinism] ${PER_HOST_DET_MATCHED}/${TOTAL_TARGETS} deterministic across 2 rebuilds on ${HOST_KEY}; strict parity=${STRICT_MATCHED}/${TOTAL_TARGETS}" >&2
+    echo "DIAG [SFC-012 per-host determinism] ${PER_HOST_DET_MATCHED}/${EXPECTED_TOTAL_TARGETS} deterministic across 2 rebuilds on ${HOST_KEY}; strict parity=${STRICT_MATCHED}/${EXPECTED_TOTAL_TARGETS}" >&2
 fi
-echo "FAIL [SFC-012 strict repro gate] ${STRICT_MATCHED}/${TOTAL_TARGETS} strict raw matches, ${#FAILURES[@]} gate failure(s) on ${HOST_KEY}" >&2
+echo "FAIL [SFC-012 strict repro gate] ${STRICT_MATCHED}/${EXPECTED_TOTAL_TARGETS} strict raw matches, ${#FAILURES[@]} gate failure(s) on ${HOST_KEY}" >&2
 exit 1

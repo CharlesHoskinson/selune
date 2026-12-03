@@ -278,6 +278,8 @@ assert_pass() {
     fi
     jq -e --argjson n "$want_n" '
         .verdict == "PASS" and
+        .summary.inventory_exact_match == true and
+        .summary.expected_targets == $n and
         .summary.total_targets == $n and
         .summary.strict_raw_matched == $n and
         .summary.failure_count == 0
@@ -288,6 +290,12 @@ assert_pass() {
     }
     echo "PASS [SFC-012 positive control] ${label} (${want_n}/${want_n} strict raw byte parity)"
 }
+
+BASE_TARGET_COUNT="$(jq -r '.artifacts | length' "${PASS_BASE}/gen/JASMIN-MANIFEST.json")"
+if [ "$BASE_TARGET_COUNT" -lt 15 ]; then
+    echo "FAIL [setup]: expected >= 15 baseline+ARM64 targets in live manifest, got ${BASE_TARGET_COUNT}" >&2
+    exit 1
+fi
 
 assert_reject() {
     local label="$1"
@@ -319,11 +327,11 @@ assert_reject() {
 }
 
 # --- POSITIVE CONTROLS ---
-# PC-1: 9/9 strict raw byte parity baseline
+# PC-1: N/N strict raw byte parity baseline (9 baseline + all registered ARMv8-A targets)
 clone_pass_base "${STAGE}/pc1"
-assert_pass "pc1_baseline_9_of_9" "${STAGE}/pc1" "$SHIM_530" "$OPAM_530" 9
+assert_pass "pc1_baseline_${BASE_TARGET_COUNT}_of_${BASE_TARGET_COUNT}" "${STAGE}/pc1" "$SHIM_530" "$OPAM_530" "$BASE_TARGET_COUNT"
 
-# PC-2: (9+K)/(9+K) ARMv8-A extensibility control (10/10 for C01 integration)
+# PC-2: (N+1)/(N+1) ARMv8-A extensibility control (C01+ integration)
 clone_pass_base "${STAGE}/pc2"
 cat > "${STAGE}/pc2/jazz/aarch64/c01_ext_probe.jazz" <<'EOF'
 export fn sfj_arm_c01_ext_probe(reg u64 a b) -> reg u64 {
@@ -356,7 +364,8 @@ jq --arg ssha "$c01_src_sha" --arg asha "$c01_asm_sha" '
     }]
 ' "${STAGE}/pc2/gen/JASMIN-MANIFEST.json" > "$tmp_m"
 mv "$tmp_m" "${STAGE}/pc2/gen/JASMIN-MANIFEST.json"
-assert_pass "pc2_arm64_extensible_10_of_10" "${STAGE}/pc2" "$SHIM_530" "$OPAM_530" 10
+EXT_TARGET_COUNT=$((BASE_TARGET_COUNT + 1))
+assert_pass "pc2_arm64_extensible_${EXT_TARGET_COUNT}_of_${EXT_TARGET_COUNT}" "${STAGE}/pc2" "$SHIM_530" "$OPAM_530" "$EXT_TARGET_COUNT"
 
 # PC-3: C03 JSON lock manifest format compatibility
 clone_pass_base "${STAGE}/pc3"
@@ -365,7 +374,7 @@ jq --arg hk "$HOST_KEY" --arg osha "$OPAM_JSON_530_SHA" '
     .repro_closure_v040.required_toolchain.hosts[$hk].pinned_opam_switch_export_sha256 = $osha
 ' "${STAGE}/pc3/gen/JASMIN-MANIFEST.json" > "$tmp_m"
 mv "$tmp_m" "${STAGE}/pc3/gen/JASMIN-MANIFEST.json"
-assert_pass "pc3_c03_json_lock_9_of_9" "${STAGE}/pc3" "$SHIM_530" "$OPAM_JSON_530" 9
+assert_pass "pc3_c03_json_lock_${BASE_TARGET_COUNT}_of_${BASE_TARGET_COUNT}" "${STAGE}/pc3" "$SHIM_530" "$OPAM_JSON_530" "$BASE_TARGET_COUNT"
 
 # --- NEGATIVE CONTROLS (SFC-012) ---
 # NC-1: OCaml version drift 5.2.1 vs 5.3.0 in jasminc binary (even when binary SHA is re-pinned!)
@@ -495,6 +504,39 @@ jq --arg hk "$HOST_KEY" --arg osha "$OPAM_BASE_ONLY_SHA" '
 mv "$tmp_m" "${STAGE}/nc14b/gen/JASMIN-MANIFEST.json"
 assert_reject "nc14b_base_opam_export_missing_jasmin" "${STAGE}/nc14b" "$SHIM_530" "$OPAM_BASE_ONLY" "JASMINC_VERSION_MISMATCH"
 
+# NC-14c (R1-#12): Manifest with a dropped ARM64 target (while jazz/aarch64/*.jazz exists) MUST fail closed
+clone_pass_base "${STAGE}/nc14c"
+tmp_m="$(mktemp)"
+jq '.artifacts |= map(select(.id != "p256_point_ct_armv8a"))' "${STAGE}/nc14c/gen/JASMIN-MANIFEST.json" > "$tmp_m"
+mv "$tmp_m" "${STAGE}/nc14c/gen/JASMIN-MANIFEST.json"
+assert_reject "nc14c_dropped_arm64_target_rejected" "${STAGE}/nc14c" "$SHIM_530" "$OPAM_530" "TARGET_INVENTORY_MISMATCH"
+
+# NC-14d (R1-#12): Manifest dropping a pinned baseline 9 target MUST fail closed
+clone_pass_base "${STAGE}/nc14d"
+tmp_m="$(mktemp)"
+jq '.artifacts |= map(select(.id != "p256_point_pub_x86_64"))' "${STAGE}/nc14d/gen/JASMIN-MANIFEST.json" > "$tmp_m"
+mv "$tmp_m" "${STAGE}/nc14d/gen/JASMIN-MANIFEST.json"
+assert_reject "nc14d_dropped_baseline_target_rejected" "${STAGE}/nc14d" "$SHIM_530" "$OPAM_530" "TARGET_INVENTORY_MISMATCH"
+
+# NC-14e (R1-#12): Manifest duplicating an ID to mask a dropped ARM64 target MUST fail closed
+clone_pass_base "${STAGE}/nc14e"
+tmp_m="$(mktemp)"
+jq '
+    (.artifacts | map(select(.id == "sfj_arm_leaves_armv8a")) | .[0]) as $dup |
+    .artifacts |= (map(select(.id != "p256_point_ct_armv8a")) + [$dup])
+' "${STAGE}/nc14e/gen/JASMIN-MANIFEST.json" > "$tmp_m"
+mv "$tmp_m" "${STAGE}/nc14e/gen/JASMIN-MANIFEST.json"
+assert_reject "nc14e_duplicate_target_id_masking_drop_rejected" "${STAGE}/nc14e" "$SHIM_530" "$OPAM_530" "TARGET_INVENTORY_MISMATCH"
+
+# NC-14f (R1-#12): Unregistered ARMv8-A .jazz source in jazz/aarch64/ missing from manifest MUST fail closed
+clone_pass_base "${STAGE}/nc14f"
+cat > "${STAGE}/nc14f/jazz/aarch64/unregistered_arm64_target.jazz" <<'EOF'
+export fn sfj_arm_unregistered_probe(reg u64 a) -> reg u64 {
+  return a;
+}
+EOF
+assert_reject "nc14f_unregistered_arm64_jazz_source_rejected" "${STAGE}/nc14f" "$SHIM_530" "$OPAM_530" "TARGET_INVENTORY_MISMATCH"
+
 # NC-15: Live repo honest fail-closed verification on current host
 LIVE_RCP="${STAGE}/live_repo_receipt.json"
 if bash "$VERIFY_SCRIPT" \
@@ -503,13 +545,15 @@ if bash "$VERIFY_SCRIPT" \
     --host-key "$HOST_KEY" \
     --allow-per-host-only \
     --receipt-out "$LIVE_RCP" >/dev/null 2>&1; then
-    echo "PASS [SFC-012 live repo] full strict 9/9 parity achieved on ${HOST_KEY}!"
+    echo "PASS [SFC-012 live repo] full strict ${BASE_TARGET_COUNT}/${BASE_TARGET_COUNT} parity achieved on ${HOST_KEY}!"
 else
     if [ "$HOST_KEY" = "muninn_aarch64" ]; then
-        jq -e '
+        jq -e --argjson n "$BASE_TARGET_COUNT" '
             .verdict == "FAIL" and
+            .summary.inventory_exact_match == true and
+            .summary.expected_targets == $n and
             .toolchain.observed_ocaml_version == "5.2.1" and
-            .summary.per_host_deterministic_count == 9 and
+            .summary.per_host_deterministic_count == $n and
             (.failures | any(startswith("OCAML_VERSION_MISMATCH:"))) and
             (.failures | any(startswith("OPAM_LOCK_MISMATCH:"))) and
             (.failures | any(startswith("HOST_EXCEPTION_FORBIDDEN:")))
@@ -518,11 +562,13 @@ else
             jq '{verdict, toolchain, summary, failures}' "$LIVE_RCP" >&2
             exit 1
         }
-        echo "PASS [SFC-012 live host fail-closed] muninn OCaml 5.2.1 + unpinned opam lock + p256_point_pub divergence honestly rejected (9/9 per-host deterministic)"
+        echo "PASS [SFC-012 live host fail-closed] muninn OCaml 5.2.1 + unpinned opam lock + host divergence honestly rejected (${BASE_TARGET_COUNT}/${BASE_TARGET_COUNT} per-host deterministic, inventory exact match)"
     else
-        jq -e '
+        jq -e --argjson n "$BASE_TARGET_COUNT" '
             .verdict == "FAIL" and
-            .summary.per_host_deterministic_count == 9 and
+            .summary.inventory_exact_match == true and
+            .summary.expected_targets == $n and
+            .summary.per_host_deterministic_count == $n and
             (.failures | any(startswith("OPAM_LOCK_MISMATCH:"))) and
             (.failures | any(startswith("HOST_EXCEPTION_FORBIDDEN:")))
         ' "$LIVE_RCP" >/dev/null || {
@@ -530,11 +576,11 @@ else
             jq '{verdict, toolchain, summary, failures}' "$LIVE_RCP" >&2
             exit 1
         }
-        echo "PASS [SFC-012 live host fail-closed] huginn unpinned opam lock + p256_point_pub divergence honestly rejected (9/9 per-host deterministic)"
+        echo "PASS [SFC-012 live host fail-closed] huginn unpinned opam lock + host divergence honestly rejected (${BASE_TARGET_COUNT}/${BASE_TARGET_COUNT} per-host deterministic, inventory exact match)"
     fi
 fi
 
 # --- SFC-013 POSITIVE + NEGATIVE CONTROLS ---
 bash "$P256_SCRIPT" --mode neg-control
 
-echo "PASS [C06 ALL REPRO & FULL-WIRE CONTROLS] SFC-012 (3/3 positive + 16/16 negative/live) + SFC-013 (1/1 positive + 9/9 negative) verified"
+echo "PASS [C06 ALL REPRO & FULL-WIRE CONTROLS] SFC-012 (3/3 positive + 20/20 negative/live) + SFC-013 (1/1 positive + 9/9 negative) verified"
