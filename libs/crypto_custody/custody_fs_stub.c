@@ -6,6 +6,10 @@
 #define _POSIX_C_SOURCE 200809L
 #define _DEFAULT_SOURCE
 
+#if defined(SELUNE_RELEASE_BUILD) && defined(SELUNE_CUSTODY_TEST_HOOKS)
+#error "SELUNE_CUSTODY_TEST_HOOKS is forbidden in SELUNE_RELEASE_BUILD"
+#endif
+
 #include <moonbit.h>
 #include <dirent.h>
 #include <errno.h>
@@ -25,20 +29,22 @@
 #define CUSTODY_FS_MAX_PATH 1024
 #define CUSTODY_FS_MAX_FILE (16 * 1024 * 1024)
 #define CUSTODY_FS_MAX_LOCKS 256
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
 #define CUSTODY_TEST_PREFIX "/tmp/selune-v030-custody-"
+#endif
 
 /*
  * Single canonical return-code enum shared across ALL `custody_fs_*` and `*_at`
- * wrappers (`B-03`). Every negative status code has ONE unambiguous meaning across
- * read, size, write, WAL-open, WAL-append, WAL-unlink, cleanup, and lock checks:
+ * wrappers (`B-03`). Every negative status code has ONE unambiguous meaning:
  *   0  CUSTODY_FS_OK            success (or >= 0 fd/byte-count/removed-count)
- *  -1  CUSTODY_FS_ERR_IO        generic/definite pre-commit I/O error or invalid args
+ *  -1  CUSTODY_FS_ERR_IO        generic/definite pre-commit I/O error or invalid arguments (incl. negative len/cap)
  *  -2  CUSTODY_FS_ERR_AMBIGUOUS ambiguous post-rename/post-write sync or rollback failure (caller MUST fence)
  *  -3  CUSTODY_FS_ERR_NOT_FOUND ENOENT (file absent; ONLY returned by size/read queries)
- *  -4  CUSTODY_FS_ERR_IDENTITY  lock/dir/anchor-dir/wal `(st_dev, st_ino)` or expected WAL size mismatch (ConflictDetected)
+ *  -4  CUSTODY_FS_ERR_IDENTITY  lock/dir/anchor-dir/wal `(st_dev, st_ino)` identity mismatch (ConflictDetected)
  *  -5  CUSTODY_FS_ERR_FORK      called from forked child (`getpid() != owner_pid`) (ForbiddenCapability)
- *  -6  CUSTODY_FS_ERR_TOO_LARGE file/data exceeds `CUSTODY_FS_MAX_FILE` or caller buffer cap
+ *  -6  CUSTODY_FS_ERR_TOO_LARGE file/data exceeds `CUSTODY_FS_MAX_FILE`, or read target exceeds caller `cap` (with `*out_actual_size` set when <= `CUSTODY_FS_MAX_FILE`)
  *  -7  CUSTODY_FS_ERR_LOCKED    exclusive flock held by another instance (EWOULDBLOCK/EAGAIN)
+ *  -8  CUSTODY_FS_ERR_WAL_SIZE  on-disk or open-fd `wal.v3` byte length differs from `expected_wal_size` (ConflictDetected)
  */
 typedef enum {
   CUSTODY_FS_OK = 0,
@@ -49,7 +55,24 @@ typedef enum {
   CUSTODY_FS_ERR_FORK = -5,
   CUSTODY_FS_ERR_TOO_LARGE = -6,
   CUSTODY_FS_ERR_LOCKED = -7,
+  CUSTODY_FS_ERR_WAL_SIZE = -8,
 } custody_fs_rc_t;
+
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_rc_code(int32_t idx) {
+  switch (idx) {
+    case 0: return CUSTODY_FS_OK;
+    case 1: return CUSTODY_FS_ERR_IO;
+    case 2: return CUSTODY_FS_ERR_AMBIGUOUS;
+    case 3: return CUSTODY_FS_ERR_NOT_FOUND;
+    case 4: return CUSTODY_FS_ERR_IDENTITY;
+    case 5: return CUSTODY_FS_ERR_FORK;
+    case 6: return CUSTODY_FS_ERR_TOO_LARGE;
+    case 7: return CUSTODY_FS_ERR_LOCKED;
+    case 8: return CUSTODY_FS_ERR_WAL_SIZE;
+    default: return -999;
+  }
+}
 
 typedef struct {
   int in_use;
@@ -72,19 +95,19 @@ static uint64_t g_custody_mkdir_parent_fsync_count = 0;
 static atomic_flag g_custody_locks_spin = ATOMIC_FLAG_INIT;
 static custody_lock_entry_t g_custody_locks[CUSTODY_FS_MAX_LOCKS];
 
-/* Strictly `/tmp/selune-v030-custody-`-scoped fault-injection counters for native whitebox tests. */
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
+/* Strictly `/tmp/selune-v030-custody-`-scoped fault-injection counters (compiled ONLY with `-DSELUNE_CUSTODY_TEST_HOOKS`, `B-20`). */
 static int32_t g_custody_test_fail_post_rename_fsync = 0;
 static int32_t g_custody_test_fail_pre_rename_write = 0;
 static int32_t g_custody_test_fail_mkdir_parent_fsync = 0;
 static int32_t g_custody_test_fail_file_fsync = 0;
 static int32_t g_custody_test_fail_anchor_write = 0;
-#ifdef SELUNE_CUSTODY_TEST_HOOKS
 static int32_t g_custody_test_fail_anchor_write_nth = 0;
-#endif
 static int32_t g_custody_test_fail_wal_short_write = 0;
 static int32_t g_custody_test_fail_wal_rollback_ftruncate = 0;
 static int32_t g_custody_test_fail_wal_rollback_fdatasync = 0;
 static int32_t g_custody_test_fail_wal_rollback_verify = 0;
+#endif
 
 static int verify_owned_dir_mode(const struct stat *st) {
   if (!st || !S_ISDIR(st->st_mode)) {
@@ -103,13 +126,15 @@ static void close_lock_entry_dups(custody_lock_entry_t *entry) {
   if (!entry) {
     return;
   }
-  if (entry->dir_fd >= 0) {
-    close(entry->dir_fd);
-    entry->dir_fd = -1;
+  int32_t d = entry->dir_fd;
+  int32_t a = entry->anchor_dir_fd;
+  entry->dir_fd = -1;
+  entry->anchor_dir_fd = -1;
+  if (d >= 0) {
+    close(d);
   }
-  if (entry->anchor_dir_fd >= 0) {
-    close(entry->anchor_dir_fd);
-    entry->anchor_dir_fd = -1;
+  if (a >= 0 && a != d) {
+    close(a);
   }
 }
 
@@ -122,12 +147,14 @@ static void locks_spin_unlock(void) {
   atomic_flag_clear_explicit(&g_custody_locks_spin, memory_order_release);
 }
 
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
 static int is_scoped_test_path(const char *path) {
   size_t plen = strlen(CUSTODY_TEST_PREFIX);
   return path != NULL &&
          strncmp(path, CUSTODY_TEST_PREFIX, plen) == 0 &&
          strstr(path, "..") == NULL;
 }
+#endif
 
 static int copy_cpath(const uint8_t *buf, int32_t len, char out[CUSTODY_FS_MAX_PATH]) {
   if (!buf || len <= 0 || len >= CUSTODY_FS_MAX_PATH) {
@@ -202,6 +229,7 @@ int32_t custody_fs_getpid(void) {
   return (int32_t)getpid();
 }
 
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
 MOONBIT_FFI_EXPORT
 void custody_fs_test_set_fail_post_rename_fsync(int32_t count) {
   g_custody_test_fail_post_rename_fsync = count > 0 ? count : 0;
@@ -227,12 +255,10 @@ void custody_fs_test_set_fail_anchor_write(int32_t count) {
   g_custody_test_fail_anchor_write = count > 0 ? count : 0;
 }
 
-#ifdef SELUNE_CUSTODY_TEST_HOOKS
 MOONBIT_FFI_EXPORT
 void custody_fs_test_set_fail_anchor_write_on_nth(int32_t nth) {
   g_custody_test_fail_anchor_write_nth = nth > 0 ? nth : 0;
 }
-#endif
 
 MOONBIT_FFI_EXPORT
 void custody_fs_test_set_fail_wal_short_write(int32_t count) {
@@ -260,6 +286,7 @@ static int has_anchor_suffix(const char *path) {
   size_t slen = strlen(suf);
   return plen >= slen && strcmp(path + plen - slen, suf) == 0;
 }
+#endif
 
 MOONBIT_FFI_EXPORT
 int32_t custody_fs_getrandom(uint8_t *out_buf, int32_t len) {
@@ -304,10 +331,12 @@ static int mkdir_and_fsync_parent(const char *path, mode_t mode, int *out_create
     if (out_created) {
       *out_created = 1;
     }
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
     if (g_custody_test_fail_mkdir_parent_fsync > 0 && is_scoped_test_path(path)) {
       g_custody_test_fail_mkdir_parent_fsync--;
       return -1;
     }
+#endif
     if (fsync_parent_dir(path) != 0) {
       return -1;
     }
@@ -358,9 +387,11 @@ int32_t custody_fs_mkdir_p(const uint8_t *path_buf, int32_t path_len, int32_t mo
   return 0;
 }
 
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
 /*
- * Test-only path-based helpers strictly restricted to `/tmp/selune-v030-custody-`.
- * Production code uses ONLY lock-pinned `dirfd`-anchored `*_at` functions (`B-20`).
+ * Test-only path-based helpers strictly restricted to `/tmp/selune-v030-custody-`
+ * and compiled ONLY when `-DSELUNE_CUSTODY_TEST_HOOKS` is explicitly enabled (`B-20`).
+ * Production code uses ONLY lock-pinned `dirfd`-anchored `*_at` functions.
  */
 MOONBIT_FFI_EXPORT
 int32_t custody_fs_atomic_write(
@@ -371,7 +402,10 @@ int32_t custody_fs_atomic_write(
   if (!data && data_len != 0) {
     return CUSTODY_FS_ERR_IO;
   }
-  if (data_len < 0 || data_len > CUSTODY_FS_MAX_FILE) {
+  if (data_len < 0) {
+    return CUSTODY_FS_ERR_IO;
+  }
+  if (data_len > CUSTODY_FS_MAX_FILE) {
     return CUSTODY_FS_ERR_TOO_LARGE;
   }
   char target[CUSTODY_FS_MAX_PATH];
@@ -523,6 +557,7 @@ int32_t custody_fs_read_file(
   }
   return off;
 }
+#endif /* SELUNE_CUSTODY_TEST_HOOKS */
 
 MOONBIT_FFI_EXPORT
 int32_t custody_fs_acquire_flock(const uint8_t *path_buf, int32_t path_len) {
@@ -752,7 +787,7 @@ int32_t custody_fs_release_flock(int32_t fd) {
     }
   }
   locks_spin_unlock();
-  if (anchor_dir_fd >= 0) {
+  if (anchor_dir_fd >= 0 && anchor_dir_fd != dir_fd) {
     close(anchor_dir_fd);
   }
   if (dir_fd >= 0) {
@@ -998,9 +1033,11 @@ static int fill_stat_fp_at(int dir_fd, const char *rel_or_abs, int64_t out[8]) {
   return 0;
 }
 
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
 static int fill_stat_fp(const char *path, int64_t out[8]) {
   return fill_stat_fp_at(-1, path, out);
 }
+#endif
 
 static int fill_fstat_fp(int fd, int64_t out[8]) {
   struct stat st;
@@ -1179,10 +1216,10 @@ int32_t custody_fs_verify_cache_stat(
   return CUSTODY_FS_OK;
 }
 
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
 /*
- * Opens (or creates + fsyncs parent directory on first creation) the append-only
- * `wal.v3` file with `O_NOFOLLOW | O_CLOEXEC`. Fills `out_wal_stat[0..7]`.
- * Returns fd >= 0 on success, -1 on pre-commit failure (WAL untouched).
+ * Test-only path-based `wal.v3` open/create helper (compiled ONLY with
+ * `-DSELUNE_CUSTODY_TEST_HOOKS`, `B-20`). Production uses `custody_fs_wal_open_at`.
  */
 MOONBIT_FFI_EXPORT
 int32_t custody_fs_wal_open(
@@ -1190,31 +1227,32 @@ int32_t custody_fs_wal_open(
     int32_t wal_path_len,
     int64_t *out_wal_stat) {
   if (!out_wal_stat) {
-    return -1;
+    return CUSTODY_FS_ERR_IO;
   }
   char wal_path[CUSTODY_FS_MAX_PATH];
-  if (copy_cpath(wal_path_buf, wal_path_len, wal_path) != 0) {
-    return -1;
+  if (copy_cpath(wal_path_buf, wal_path_len, wal_path) != 0 ||
+      !is_scoped_test_path(wal_path)) {
+    return CUSTODY_FS_ERR_IO;
   }
   if (g_custody_test_fail_pre_rename_write > 0 && is_scoped_test_path(wal_path)) {
     g_custody_test_fail_pre_rename_write--;
-    return -1;
+    return CUSTODY_FS_ERR_IO;
   }
   int created = 0;
   int fd = open(wal_path, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
   if (fd < 0 && errno == ENOENT) {
     fd = open(wal_path, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) {
-      return -1;
+      return CUSTODY_FS_ERR_IO;
     }
     created = 1;
     if (fsync_parent_dir(wal_path) != 0) {
       close(fd);
       unlink(wal_path);
-      return -1;
+      return CUSTODY_FS_ERR_IO;
     }
   } else if (fd < 0) {
-    return -1;
+    return CUSTODY_FS_ERR_IO;
   }
   int64_t path_st[8];
   if (fill_fstat_fp(fd, out_wal_stat) != 0 ||
@@ -1228,117 +1266,131 @@ int32_t custody_fs_wal_open(
     if (created) {
       unlink(wal_path);
     }
-    return -1;
+    return CUSTODY_FS_ERR_IO;
   }
   return (int32_t)fd;
 }
+#endif /* SELUNE_CUSTODY_TEST_HOOKS */
 
 /*
  * Safely rolls back a failed pre-commit WAL append back to `old_size`.
  * Returns:
- *  -1  definite pre-commit failure ONLY when either:
+ *  CUSTODY_FS_ERR_IO (-1)        definite pre-commit failure ONLY when either:
  *        (a) `bytes_written == 0` AND `fstat(wal_fd)` verifies regular file with
  *            `st_size == old_size`, OR
  *        (b) `ftruncate(wal_fd, old_size) == 0`, THEN `fdatasync(wal_fd) == 0`,
  *            THEN `fstat(wal_fd)` verifies `S_ISREG` and `st_after.st_size == old_size`.
- *  -2  ambiguous failure (any rollback, sync, or size-verification step failed;
- *      caller MUST fence the sink!).
+ *  CUSTODY_FS_ERR_AMBIGUOUS (-2) ambiguous failure (any rollback, sync, or size-verification
+ *      step failed; caller MUST fence the sink!).
  */
 static int32_t wal_rollback_or_fence(
     int32_t wal_fd,
     const char *wal_path,
     off_t old_size,
     int32_t bytes_written) {
+#ifndef SELUNE_CUSTODY_TEST_HOOKS
+  (void)wal_path;
+#endif
   if (bytes_written == 0) {
     struct stat st_zero;
     if (fstat(wal_fd, &st_zero) == 0 &&
         S_ISREG(st_zero.st_mode) &&
         st_zero.st_size == old_size) {
-      return -1;
+      return CUSTODY_FS_ERR_IO;
     }
   }
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
   if (g_custody_test_fail_wal_rollback_ftruncate > 0 &&
       is_scoped_test_path(wal_path)) {
     g_custody_test_fail_wal_rollback_ftruncate--;
-    return -2;
+    return CUSTODY_FS_ERR_AMBIGUOUS;
   }
+#endif
   while (ftruncate(wal_fd, old_size) != 0) {
     if (errno == EINTR) {
       continue;
     }
-    return -2;
+    return CUSTODY_FS_ERR_AMBIGUOUS;
   }
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
   if (g_custody_test_fail_wal_rollback_fdatasync > 0 &&
       is_scoped_test_path(wal_path)) {
     g_custody_test_fail_wal_rollback_fdatasync--;
-    return -2;
+    return CUSTODY_FS_ERR_AMBIGUOUS;
   }
+#endif
   if (fdatasync(wal_fd) != 0) {
-    return -2;
+    return CUSTODY_FS_ERR_AMBIGUOUS;
   }
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
   if (g_custody_test_fail_wal_rollback_verify > 0 &&
       is_scoped_test_path(wal_path)) {
     g_custody_test_fail_wal_rollback_verify--;
-    return -2;
+    return CUSTODY_FS_ERR_AMBIGUOUS;
   }
+#endif
   struct stat st_after;
   if (fstat(wal_fd, &st_after) != 0 ||
       !S_ISREG(st_after.st_mode) ||
       st_after.st_size != old_size) {
-    return -2;
+    return CUSTODY_FS_ERR_AMBIGUOUS;
   }
-  return -1;
+  return CUSTODY_FS_ERR_IO;
 }
 
 /*
- * Appends one self-framing WAL record to `wal_fd` using `pwrite` + single `fdatasync(wal_fd)`
- * and fills `out_wal_stat[0..7]` with the post-sync stat fingerprint.
- * Returns:
- *   0  durable append committed
- *  -1  definite pre-commit failure (zero bytes written with verified unchanged size,
- *      OR durably rolled back via `ftruncate` + `fdatasync` + `fstat` size verification)
- *  -2  ambiguous sync or rollback failure (bytes may have reached media; caller MUST fence sink!)
+ * Internal WAL append core using `pwrite` + single `fdatasync(wal_fd)` and filling
+ * `out_wal_stat[0..7]` with the post-sync stat fingerprint.
  */
-MOONBIT_FFI_EXPORT
-int32_t custody_fs_wal_append(
+static int32_t wal_append_impl(
     int32_t wal_fd,
     const uint8_t *wal_path_buf,
     int32_t wal_path_len,
     const uint8_t *data,
     int32_t data_len,
     int64_t *out_wal_stat) {
-  if (wal_fd < 0 || !data || data_len <= 0 || data_len > CUSTODY_FS_MAX_FILE ||
-      !out_wal_stat) {
-    return -1;
+  if (wal_fd < 0 || !data || data_len <= 0 || !out_wal_stat) {
+    return CUSTODY_FS_ERR_IO;
+  }
+  if (data_len > CUSTODY_FS_MAX_FILE) {
+    return CUSTODY_FS_ERR_TOO_LARGE;
   }
   char wal_path[CUSTODY_FS_MAX_PATH];
   if (copy_cpath(wal_path_buf, wal_path_len, wal_path) != 0) {
-    return -1;
+    return CUSTODY_FS_ERR_IO;
   }
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
   if (g_custody_test_fail_pre_rename_write > 0 && is_scoped_test_path(wal_path)) {
     g_custody_test_fail_pre_rename_write--;
-    return -1;
+    return CUSTODY_FS_ERR_IO;
   }
+#endif
   struct stat st;
-  if (fstat(wal_fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 ||
-      st.st_size > (off_t)CUSTODY_FS_MAX_FILE - (off_t)data_len) {
-    return -1;
+  if (fstat(wal_fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0) {
+    return CUSTODY_FS_ERR_IO;
+  }
+  if (st.st_size > (off_t)CUSTODY_FS_MAX_FILE - (off_t)data_len) {
+    return CUSTODY_FS_ERR_TOO_LARGE;
   }
   off_t old_size = st.st_size;
   int32_t off = 0;
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
   int inject_short_write = (g_custody_test_fail_wal_short_write > 0 &&
                             is_scoped_test_path(wal_path));
   if (inject_short_write) {
     g_custody_test_fail_wal_short_write--;
   }
+#endif
   while (off < data_len) {
     size_t to_write = (size_t)(data_len - off);
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
     if (inject_short_write && off == 0 && data_len > 1) {
       to_write = (size_t)(data_len / 2);
       if (to_write == 0) {
         to_write = 1;
       }
     }
+#endif
     ssize_t w = pwrite(
         wal_fd,
         data + off,
@@ -1354,55 +1406,77 @@ int32_t custody_fs_wal_append(
       return wal_rollback_or_fence(wal_fd, wal_path, old_size, off);
     }
     off += (int32_t)w;
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
     if (inject_short_write && off < data_len) {
       return wal_rollback_or_fence(wal_fd, wal_path, old_size, off);
     }
+#endif
   }
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
   if (g_custody_test_fail_file_fsync > 0 && is_scoped_test_path(wal_path)) {
     g_custody_test_fail_file_fsync--;
     return wal_rollback_or_fence(wal_fd, wal_path, old_size, off);
   }
+#endif
   if (fdatasync(wal_fd) != 0) {
-    return -2;
+    return CUSTODY_FS_ERR_AMBIGUOUS;
   }
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
   if (g_custody_test_fail_post_rename_fsync > 0 && is_scoped_test_path(wal_path)) {
     g_custody_test_fail_post_rename_fsync--;
-    return -2;
+    return CUSTODY_FS_ERR_AMBIGUOUS;
   }
+#endif
   if (fill_fstat_fp(wal_fd, out_wal_stat) != 0) {
-    return -2;
+    return CUSTODY_FS_ERR_AMBIGUOUS;
   }
-  return 0;
+  return CUSTODY_FS_OK;
 }
+
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
+MOONBIT_FFI_EXPORT
+int32_t custody_fs_wal_append(
+    int32_t wal_fd,
+    const uint8_t *wal_path_buf,
+    int32_t wal_path_len,
+    const uint8_t *data,
+    int32_t data_len,
+    int64_t *out_wal_stat) {
+  return wal_append_impl(
+      wal_fd, wal_path_buf, wal_path_len, data, data_len, out_wal_stat);
+}
+#endif /* SELUNE_CUSTODY_TEST_HOOKS */
 
 MOONBIT_FFI_EXPORT
 int32_t custody_fs_wal_close(int32_t wal_fd) {
   if (wal_fd < 0) {
-    return 0;
+    return CUSTODY_FS_OK;
   }
-  return close(wal_fd) == 0 ? 0 : -1;
+  return close(wal_fd) == 0 ? CUSTODY_FS_OK : CUSTODY_FS_ERR_IO;
 }
 
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
 MOONBIT_FFI_EXPORT
 int32_t custody_fs_wal_unlink(const uint8_t *wal_path_buf, int32_t wal_path_len) {
   char wal_path[CUSTODY_FS_MAX_PATH];
-  if (copy_cpath(wal_path_buf, wal_path_len, wal_path) != 0) {
-    return -1;
+  if (copy_cpath(wal_path_buf, wal_path_len, wal_path) != 0 ||
+      !is_scoped_test_path(wal_path)) {
+    return CUSTODY_FS_ERR_IO;
   }
   struct stat st;
   if (lstat(wal_path, &st) == 0) {
     if (S_ISLNK(st.st_mode) || !S_ISREG(st.st_mode)) {
-      return -1;
+      return CUSTODY_FS_ERR_IO;
     }
   } else if (errno == ENOENT) {
-    return 0;
+    return CUSTODY_FS_OK;
   } else {
-    return -1;
+    return CUSTODY_FS_ERR_IO;
   }
   if (unlink(wal_path) != 0 && errno != ENOENT) {
-    return -1;
+    return CUSTODY_FS_ERR_IO;
   }
-  return fsync_parent_dir(wal_path) == 0 ? 0 : -1;
+  return fsync_parent_dir(wal_path) == 0 ? CUSTODY_FS_OK : CUSTODY_FS_ERR_IO;
 }
 
 /* Strictly scoped test file removal restricted to `/tmp/selune-v030-custody-` with zero `..`. */
@@ -1412,15 +1486,13 @@ int32_t custody_fs_remove_test_file(const uint8_t *path_buf, int32_t path_len) {
   if (copy_cpath(path_buf, path_len, path) != 0) {
     return CUSTODY_FS_ERR_IO;
   }
-  const char *prefix = "/tmp/selune-v030-custody-";
-  size_t plen = strlen(prefix);
-  if (strncmp(path, prefix, plen) != 0 || strstr(path, "..") != NULL) {
+  if (!is_scoped_test_path(path)) {
     return CUSTODY_FS_ERR_IO;
   }
   if (unlink(path) != 0 && errno != ENOENT) {
     return CUSTODY_FS_ERR_IO;
   }
-  return fsync_parent_dir(path);
+  return fsync_parent_dir(path) == 0 ? CUSTODY_FS_OK : CUSTODY_FS_ERR_IO;
 }
 
 /* Strictly scoped test cleanup restricted to `/tmp/selune-v030-custody-` with zero `..`. */
@@ -1430,9 +1502,7 @@ int32_t custody_fs_cleanup_test_dir(const uint8_t *path_buf, int32_t path_len) {
   if (copy_cpath(path_buf, path_len, path) != 0) {
     return CUSTODY_FS_ERR_IO;
   }
-  const char *prefix = "/tmp/selune-v030-custody-";
-  size_t plen = strlen(prefix);
-  if (strncmp(path, prefix, plen) != 0 || strstr(path, "..") != NULL) {
+  if (!is_scoped_test_path(path)) {
     return CUSTODY_FS_ERR_IO;
   }
   (void)chmod(path, 0700);
@@ -1454,6 +1524,7 @@ int32_t custody_fs_cleanup_test_dir(const uint8_t *path_buf, int32_t path_len) {
   closedir(d);
   return rmdir(path) == 0 ? CUSTODY_FS_OK : CUSTODY_FS_ERR_IO;
 }
+#endif /* SELUNE_CUSTODY_TEST_HOOKS */
 
 /*
  * Lock-pinned `dirfd`-anchored atomic write (`openat` -> `write` -> `fsync` -> `close`
@@ -1485,7 +1556,10 @@ int32_t custody_fs_atomic_write_at(
   if (!data && data_len != 0) {
     return CUSTODY_FS_ERR_IO;
   }
-  if (data_len < 0 || data_len > CUSTODY_FS_MAX_FILE) {
+  if (data_len < 0) {
+    return CUSTODY_FS_ERR_IO;
+  }
+  if (data_len > CUSTODY_FS_MAX_FILE) {
     return CUSTODY_FS_ERR_TOO_LARGE;
   }
   char lock_path[CUSTODY_FS_MAX_PATH];
@@ -1499,6 +1573,9 @@ int32_t custody_fs_atomic_write_at(
       copy_cpath(full_path_buf, full_path_len, full_path) != 0) {
     return CUSTODY_FS_ERR_IO;
   }
+#ifndef SELUNE_CUSTODY_TEST_HOOKS
+  (void)full_path;
+#endif
   if (!is_safe_rel_filename(rel_name)) {
     return CUSTODY_FS_ERR_IO;
   }
@@ -1527,8 +1604,8 @@ int32_t custody_fs_atomic_write_at(
   if (rrc != CUSTODY_FS_OK) {
     return rrc;
   }
-  if (is_scoped_test_path(full_path) && has_anchor_suffix(full_path)) {
 #ifdef SELUNE_CUSTODY_TEST_HOOKS
+  if (is_scoped_test_path(full_path) && has_anchor_suffix(full_path)) {
     if (g_custody_test_fail_anchor_write_nth > 0) {
       g_custody_test_fail_anchor_write_nth--;
       if (g_custody_test_fail_anchor_write_nth == 0) {
@@ -1536,7 +1613,6 @@ int32_t custody_fs_atomic_write_at(
         return CUSTODY_FS_ERR_IO;
       }
     }
-#endif
     if (g_custody_test_fail_anchor_write > 0) {
       g_custody_test_fail_anchor_write--;
       close_lock_entry_dups(&owned_entry);
@@ -1549,6 +1625,7 @@ int32_t custody_fs_atomic_write_at(
     close_lock_entry_dups(&owned_entry);
     return CUSTODY_FS_ERR_IO;
   }
+#endif
   struct stat st;
   if (fstatat(target_dir_fd, rel_name, &st, AT_SYMLINK_NOFOLLOW) == 0 &&
       S_ISLNK(st.st_mode)) {
@@ -1591,6 +1668,7 @@ int32_t custody_fs_atomic_write_at(
     }
     off += (int32_t)w;
   }
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
   if (g_custody_test_fail_file_fsync > 0 && is_scoped_test_path(full_path) &&
       !has_anchor_suffix(full_path)) {
     g_custody_test_fail_file_fsync--;
@@ -1599,6 +1677,7 @@ int32_t custody_fs_atomic_write_at(
     close_lock_entry_dups(&owned_entry);
     return CUSTODY_FS_ERR_IO;
   }
+#endif
   if (fsync(fd) != 0) {
     close(fd);
     unlinkat(target_dir_fd, tmp_rel, 0);
@@ -1625,11 +1704,13 @@ int32_t custody_fs_atomic_write_at(
     close_lock_entry_dups(&owned_entry);
     return CUSTODY_FS_ERR_IO;
   }
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
   if (g_custody_test_fail_post_rename_fsync > 0 && is_scoped_test_path(full_path)) {
     g_custody_test_fail_post_rename_fsync--;
     close_lock_entry_dups(&owned_entry);
     return CUSTODY_FS_ERR_AMBIGUOUS;
   }
+#endif
   int fsync_rc = fsync(target_dir_fd);
   close_lock_entry_dups(&owned_entry);
   if (fsync_rc != 0) {
@@ -1670,11 +1751,15 @@ int32_t custody_fs_wal_open_at(
     return chk;
   }
   int32_t dir_fd = owned_entry.dir_fd;
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
   if (g_custody_test_fail_pre_rename_write > 0 && is_scoped_test_path(wal_path)) {
     g_custody_test_fail_pre_rename_write--;
     close_lock_entry_dups(&owned_entry);
     return CUSTODY_FS_ERR_IO;
   }
+#else
+  (void)wal_path;
+#endif
   int created = 0;
   int fd = openat(dir_fd, "wal.v3", O_RDWR | O_NOFOLLOW | O_CLOEXEC);
   if (fd < 0 && errno == ENOENT) {
@@ -1720,13 +1805,15 @@ int32_t custody_fs_wal_open_at(
 /*
  * Lock-pinned `dirfd`-checked `wal.v3` append: verifies lock owner, directory `(dev, ino)`,
  * `fstatat(dir_fd, "wal.v3") == fstat(wal_fd)`, AND exact prior file length
- * `expected_wal_size` (`R1-05`) before calling `pwrite` + `fdatasync`.
+ * `expected_wal_size` (`R1-05`, `B-03`) before calling `pwrite` + `fdatasync`.
  * Returns canonical `custody_fs_rc_t`:
  *   CUSTODY_FS_OK            (0)  committed
- *   CUSTODY_FS_ERR_IO        (-1) definite pre-commit rollback
+ *   CUSTODY_FS_ERR_IO        (-1) definite pre-commit rollback or invalid args
  *   CUSTODY_FS_ERR_AMBIGUOUS (-2) ambiguous sync/rollback failure (caller MUST fence)
- *   CUSTODY_FS_ERR_IDENTITY  (-4) dir/lock/wal inode or expected WAL length mismatch
+ *   CUSTODY_FS_ERR_IDENTITY  (-4) dir/lock/wal `(st_dev, st_ino)` identity mismatch
  *   CUSTODY_FS_ERR_FORK      (-5) forked child
+ *   CUSTODY_FS_ERR_TOO_LARGE (-6) data_len or projected WAL size exceeds `CUSTODY_FS_MAX_FILE`
+ *   CUSTODY_FS_ERR_WAL_SIZE  (-8) on-disk or open-fd `wal.v3` byte length != `expected_wal_size`
  */
 MOONBIT_FFI_EXPORT
 int32_t custody_fs_wal_append_at(
@@ -1742,9 +1829,11 @@ int32_t custody_fs_wal_append_at(
     int32_t data_len,
     int64_t expected_wal_size,
     int64_t *out_wal_stat) {
-  if (wal_fd < 0 || !data || data_len <= 0 || data_len > CUSTODY_FS_MAX_FILE ||
-      expected_wal_size < 0 || !out_wal_stat) {
+  if (wal_fd < 0 || !data || data_len <= 0 || expected_wal_size < 0 || !out_wal_stat) {
     return CUSTODY_FS_ERR_IO;
+  }
+  if (data_len > CUSTODY_FS_MAX_FILE) {
+    return CUSTODY_FS_ERR_TOO_LARGE;
   }
   char lock_path[CUSTODY_FS_MAX_PATH];
   char dir_path[CUSTODY_FS_MAX_PATH];
@@ -1764,14 +1853,17 @@ int32_t custody_fs_wal_append_at(
       fill_fstat_fp(wal_fd, fd_wal_st) != 0 ||
       dir_wal_st[0] != 1 ||
       dir_wal_st[1] != fd_wal_st[1] ||
-      dir_wal_st[2] != fd_wal_st[2] ||
-      dir_wal_st[3] != expected_wal_size ||
-      fd_wal_st[3] != expected_wal_size) {
+      dir_wal_st[2] != fd_wal_st[2]) {
     close_lock_entry_dups(&owned_entry);
     return CUSTODY_FS_ERR_IDENTITY;
   }
+  if (dir_wal_st[3] != expected_wal_size ||
+      fd_wal_st[3] != expected_wal_size) {
+    close_lock_entry_dups(&owned_entry);
+    return CUSTODY_FS_ERR_WAL_SIZE;
+  }
   close_lock_entry_dups(&owned_entry);
-  return custody_fs_wal_append(
+  return wal_append_impl(
       wal_fd, wal_full_path_buf, wal_full_path_len, data, data_len, out_wal_stat);
 }
 
@@ -1922,7 +2014,10 @@ int32_t custody_fs_read_file_at(
   if (!out_buf && cap != 0) {
     return CUSTODY_FS_ERR_IO;
   }
-  if (cap < 0 || cap > CUSTODY_FS_MAX_FILE) {
+  if (cap < 0) {
+    return CUSTODY_FS_ERR_IO;
+  }
+  if (cap > CUSTODY_FS_MAX_FILE) {
     return CUSTODY_FS_ERR_TOO_LARGE;
   }
   char lock_path[CUSTODY_FS_MAX_PATH];
@@ -2162,6 +2257,7 @@ int32_t custody_fs_clean_stale_temps_at(
   return removed;
 }
 
+#ifdef SELUNE_CUSTODY_TEST_HOOKS
 /*
  * Strictly `/tmp/selune-v030-custody-`-scoped fork test harness proving:
  * 1. A forked child calling `custody_fs_check_lock_owner` and ALL `*_at` read/write/
@@ -2284,6 +2380,7 @@ int32_t custody_fs_test_rename_path(
   }
   return rename(old_p, new_p) == 0 ? 0 : -1;
 }
+#endif /* SELUNE_CUSTODY_TEST_HOOKS */
 
 /*
  * Reads `/proc/self/mountinfo` via a streaming POSIX `read()` loop (since `/proc`

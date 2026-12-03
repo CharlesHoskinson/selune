@@ -30,7 +30,7 @@ extern "c" fn ffi_sfmt_read_fd_chunk(
 ) -> Int = "sfmt_read_fd_chunk"
 
 ///|
-#borrow(bin_path, out_fd, out_pid)
+#borrow(bin_path, out_fd, out_pid, out_pidfd)
 extern "c" fn ffi_sfmt_spawn_worker_fd(
   exec_fd : Int,
   bin_path : Bytes,
@@ -39,6 +39,7 @@ extern "c" fn ffi_sfmt_spawn_worker_fd(
   pgid_hint : Int,
   out_fd : FixedArray[Int],
   out_pid : FixedArray[Int],
+  out_pidfd : FixedArray[Int],
 ) -> Int = "sfmt_spawn_worker_fd"
 
 ///|
@@ -128,24 +129,26 @@ extern "c" fn ffi_sfmt_close_fd(fd : Int) -> Int = "sfmt_close_fd"
 extern "c" fn ffi_sfmt_validate_owned_liveness_fd(fd : Int) -> Int = "sfmt_validate_owned_liveness_fd"
 
 ///|
-#warnings("-unused_value")
-#borrow(pids)
-extern "c" fn ffi_sfmt_kill_and_reap_group(
-  pids : FixedArray[Int],
-  count : Int,
-  pgid : Int,
-  grace_ms : Int,
-) -> Int = "sfmt_kill_and_reap_group"
+const SFMT_REAP_CONFIRMED_EXITED : Int = 1
 
 ///|
-#borrow(pids, out_confirmed)
-extern "c" fn ffi_sfmt_kill_and_reap_group_tracked(
-  pids : FixedArray[Int],
+const SFMT_REAP_RETRYABLE_STILL_RUNNING : Int = 2
+
+///|
+const SFMT_REAP_OWNERSHIP_LOST : Int = 3
+
+///|
+const SFMT_REAP_FLAG_ALLOW_SIGKILL : Int = 1
+
+///|
+#borrow(pidfds, out_disposition)
+extern "c" fn ffi_sfmt_kill_and_reap_pidfds_tracked(
+  pidfds : FixedArray[Int],
   count : Int,
-  pgid : Int,
   grace_ms : Int,
-  out_confirmed : FixedArray[Int],
-) -> Int = "sfmt_kill_and_reap_group_tracked"
+  flags : Int,
+  out_disposition : FixedArray[Int],
+) -> Int = "sfmt_kill_and_reap_pidfds_tracked"
 
 ///|
 /// Monotonic clock in milliseconds (native `CLOCK_MONOTONIC`).
@@ -431,12 +434,18 @@ fn decode_header_from_fixed(
       None => return Err(ProtocolError("unknown SFMT op_kind"))
       Some(_) => ()
     }
+  } else if op_kind != 0U {
+    return Err(ProtocolError("nonzero op_kind on SFMT control frame"))
   }
   let start_u = read_u32_le_fixed(raw, 20)
   let count_u = read_u32_le_fixed(raw, 24)
   let plen_u = read_u32_le_fixed(raw, 28)
-  if start_u > 0x7FFF_FFFFU || count_u > 0x7FFF_FFFFU {
-    return Err(ProtocolError("start_slot or item_count exceeds Int31 bound"))
+  if start_u > 0x7FFF_FFFFU ||
+    count_u > 0x7FFF_FFFFU ||
+    start_u > 0x7FFF_FFFFU - count_u {
+    return Err(
+      ProtocolError("start_slot + item_count exceeds Int31 bound"),
+    )
   }
   if plen_u > MAX_FRAME_BYTES.reinterpret_as_uint() {
     return Err(ProtocolError("SFMT payload_len exceeds MAX_FRAME_BYTES"))
@@ -1045,12 +1054,15 @@ pub struct MtPool {
   priv mut open : Bool
   priv mut cancelled : Bool
   priv mut quarantined : Bool
+  priv mut ownership_lost : Bool
+  priv mut ownership_lost_count : Int
   priv mut epoch : UInt64
   priv mut pgid : Int
   priv mut last_reap_rc : Int
   priv mut verify_ok_policy : WorkerOkVerifyPolicy
   priv fds : FixedArray[Int]
   priv pids : FixedArray[Int]
+  priv pidfds : FixedArray[Int]
   priv in_flight : FixedArray[Bool]
   priv inflight_start : FixedArray[Int]
   priv inflight_count : FixedArray[Int]
@@ -1067,15 +1079,19 @@ pub struct MtPool {
 }
 
 ///|
-/// Module-level startup quarantine holding any owned worker PIDs whose exit was
-/// not confirmed during a failed startup teardown (`R1-09`).
-let startup_quarantined_pids : Array[Int] = []
+/// Module-level startup quarantine holding ONLY stable Linux `pidfd` handles
+/// whose disposition was `RETRYABLE_STILL_RUNNING` (`R1-09`). `OWNERSHIP_LOST`
+/// slots are NEVER retained here and numeric PIDs are NEVER re-signaled.
+let startup_quarantined_pidfds : Array[Int] = []
 
 ///|
-fn count_unreaped_pids(pids : FixedArray[Int], count : Int) -> Int {
+let startup_ownership_lost_count : Ref[Int] = { val: 0 }
+
+///|
+fn count_active_pidfds(pidfds : FixedArray[Int], count : Int) -> Int {
   let mut n = 0
   for i = 0; i < count; i = i + 1 {
-    if pids[i] > 0 {
+    if pidfds[i] >= 0 {
       n = n + 1
     }
   }
@@ -1084,15 +1100,24 @@ fn count_unreaped_pids(pids : FixedArray[Int], count : Int) -> Int {
 
 ///|
 /// Package-internal helper: inspect whether `pool` is quarantined pending
-/// confirmed exit of retained worker PIDs (`R1-09`).
+/// confirmed exit of retained retryable worker `pidfd`s (`R1-09`).
 #warnings("-unused_value")
 fn MtPool::is_quarantined(self : MtPool) -> Bool {
   self.quarantined
 }
 
 ///|
-/// Package-internal helper: retry reaping any retained unconfirmed worker PIDs
-/// and retire the pool ONLY once every owned worker exit is confirmed (`R1-09`).
+/// Package-internal helper: inspect whether `pool` observed terminal
+/// `OWNERSHIP_LOST` on one or more worker slots (`R1-09`).
+#warnings("-unused_value")
+fn MtPool::has_ownership_lost(self : MtPool) -> Bool {
+  self.ownership_lost
+}
+
+///|
+/// Package-internal helper: retry reaping any retained `RETRYABLE_STILL_RUNNING`
+/// worker `pidfd`s with SIGKILL escalation and distinguish `CONFIRMED_EXITED`,
+/// `RETRYABLE_STILL_RUNNING`, and `OWNERSHIP_LOST` cleanly (`R1-09`).
 #warnings("-unused_value")
 fn MtPool::retry_reap_and_retire(
   self : MtPool,
@@ -1102,7 +1127,14 @@ fn MtPool::retry_reap_and_retire(
   if self.quarantined {
     return Err(
       ProtocolError(
-        "unconfirmed worker reap on teardown (rc=\{self.last_reap_rc}); pool remains quarantined with retained PIDs",
+        "unconfirmed worker reap on teardown (RETRYABLE_STILL_RUNNING, rc=\{self.last_reap_rc}); pool remains quarantined with retained pidfds",
+      ),
+    )
+  }
+  if self.ownership_lost {
+    return Err(
+      ProtocolError(
+        "worker process OWNERSHIP_LOST on teardown (lost=\{self.ownership_lost_count}, rc=\{self.last_reap_rc}); numeric PIDs were NOT re-signaled",
       ),
     )
   }
@@ -1110,40 +1142,61 @@ fn MtPool::retry_reap_and_retire(
 }
 
 ///|
-/// Retry reaping any PIDs held in the startup quarantine table (`R1-09`).
+/// Retry reaping any stable `pidfd`s held in startup quarantine (`R1-09`).
+/// Transitions `CONFIRMED_EXITED` and `OWNERSHIP_LOST` out of quarantine (closing
+/// their `pidfd`s and never blocking future `MtPool::open` permanently on `OWNERSHIP_LOST`),
+/// while continuing to block pool open ONLY while genuinely `RETRYABLE_STILL_RUNNING`
+/// worker `pidfd`s remain alive.
 fn retry_reap_startup_quarantine() -> Result[Int, MtBatchError] {
-  if startup_quarantined_pids.is_empty() {
+  if startup_quarantined_pidfds.is_empty() {
     return Ok(0)
   }
-  let count = startup_quarantined_pids.length()
+  let count = startup_quarantined_pidfds.length()
   let arr : FixedArray[Int] = FixedArray::make(count, -1)
   for i = 0; i < count; i = i + 1 {
-    arr[i] = startup_quarantined_pids[i]
+    arr[i] = startup_quarantined_pidfds[i]
   }
-  let confirmed : FixedArray[Int] = FixedArray::make(count, 0)
-  let rc = ffi_sfmt_kill_and_reap_group_tracked(arr, count, 0, 0, confirmed)
+  let disp : FixedArray[Int] = FixedArray::make(count, 0)
+  let rc = ffi_sfmt_kill_and_reap_pidfds_tracked(
+    arr,
+    count,
+    0,
+    SFMT_REAP_FLAG_ALLOW_SIGKILL,
+    disp,
+  )
   let remaining : Array[Int] = []
+  let mut lost_now = 0
   for i = 0; i < count; i = i + 1 {
-    if arr[i] > 0 && confirmed[i] == 0 {
+    if disp[i] == SFMT_REAP_RETRYABLE_STILL_RUNNING && arr[i] >= 0 {
       remaining.push(arr[i])
+    } else if disp[i] == SFMT_REAP_OWNERSHIP_LOST {
+      lost_now = lost_now + 1
     }
   }
-  startup_quarantined_pids.clear()
-  for p in remaining {
-    startup_quarantined_pids.push(p)
+  startup_quarantined_pidfds.clear()
+  for pfd in remaining {
+    startup_quarantined_pidfds.push(pfd)
   }
-  if rc < 0 || !startup_quarantined_pids.is_empty() {
+  if lost_now > 0 {
+    startup_ownership_lost_count.val = startup_ownership_lost_count.val +
+      lost_now
+  }
+  if !startup_quarantined_pidfds.is_empty() {
     return Err(
       SpawnFailed(
-        "startup quarantine retains \{startup_quarantined_pids.length()} unconfirmed worker PID(s) (rc=\{rc})",
+        "startup quarantine retains \{startup_quarantined_pidfds.length()} RETRYABLE_STILL_RUNNING worker pidfd(s) (rc=\{rc})",
       ),
     )
   }
-  Ok(rc)
+  Ok(if rc >= 0 { rc } else { 0 })
 }
 
 ///|
-fn teardown_and_reap(pool : MtPool, grace_ms : Int) -> Unit {
+fn teardown_and_reap_with_flags(
+  pool : MtPool,
+  grace_ms : Int,
+  flags : Int,
+) -> Unit {
   if !pool.open && !pool.quarantined && pool.pgid == 0 {
     return
   }
@@ -1153,33 +1206,64 @@ fn teardown_and_reap(pool : MtPool, grace_ms : Int) -> Unit {
       pool.fds[i] = -1
     }
   }
-  if pool.pids.length() > 0 {
-    let expected_live = count_unreaped_pids(pool.pids, pool.pids.length())
+  if pool.pidfds.length() > 0 {
+    let expected_live = count_active_pidfds(pool.pidfds, pool.pidfds.length())
     if expected_live > 0 {
-      let confirmed : FixedArray[Int] = FixedArray::make(pool.pids.length(), 0)
-      let reap_rc = ffi_sfmt_kill_and_reap_group_tracked(
-        pool.pids,
-        pool.pids.length(),
-        pool.pgid,
+      let disp : FixedArray[Int] = FixedArray::make(pool.pidfds.length(), 0)
+      let reap_rc = ffi_sfmt_kill_and_reap_pidfds_tracked(
+        pool.pidfds,
+        pool.pidfds.length(),
         grace_ms,
-        confirmed,
+        flags,
+        disp,
       )
-      // R1-09: Clear ONLY PIDs whose exit was confirmed by `waitpid`; RETAIN
-      // unconfirmed PIDs + `pgid` and quarantine the pool until retry confirms exit!
-      let mut unconfirmed_left = 0
-      for i = 0; i < pool.pids.length(); i = i + 1 {
-        if pool.pids[i] > 0 {
-          if confirmed[i] != 0 {
-            pool.pids[i] = -1
-          } else {
-            unconfirmed_left = unconfirmed_left + 1
-          }
+      // R1-09: Distinguish CONFIRMED_EXITED (1), RETRYABLE_STILL_RUNNING (2),
+      // and OWNERSHIP_LOST (3). Retain ONLY live `pidfd`s for retryable slots;
+      // NEVER retain or re-signal numeric PIDs after OWNERSHIP_LOST.
+      let mut retryable_left = 0
+      let mut lost_now = 0
+      for i = 0; i < pool.pidfds.length(); i = i + 1 {
+        if disp[i] == SFMT_REAP_CONFIRMED_EXITED {
+          pool.pids[i] = -1
+          pool.pidfds[i] = -1
+        } else if disp[i] == SFMT_REAP_OWNERSHIP_LOST {
+          pool.pids[i] = -1
+          pool.pidfds[i] = -1
+          lost_now = lost_now + 1
+        } else if disp[i] == SFMT_REAP_RETRYABLE_STILL_RUNNING &&
+          pool.pidfds[i] >= 0 {
+          retryable_left = retryable_left + 1
+        } else {
+          pool.pids[i] = -1
+          pool.pidfds[i] = -1
+          lost_now = lost_now + 1
         }
       }
-      if reap_rc < 0 || reap_rc != expected_live || unconfirmed_left > 0 {
-        pool.last_reap_rc = if reap_rc < 0 { reap_rc } else { -10 }
+      if lost_now > 0 {
+        pool.ownership_lost = true
+        pool.ownership_lost_count = pool.ownership_lost_count + lost_now
+      }
+      if retryable_left > 0 {
+        pool.last_reap_rc = if reap_rc < 0 { reap_rc } else { -11 }
         pool.cancelled = true
         pool.quarantined = true
+        pool.open = false
+        return
+      }
+      if lost_now > 0 {
+        pool.last_reap_rc = if reap_rc < 0 { reap_rc } else { -10 }
+        pool.cancelled = true
+        pool.quarantined = false
+        pool.pgid = 0
+        pool.open = false
+        return
+      }
+      if reap_rc < 0 || reap_rc != expected_live {
+        pool.last_reap_rc = if reap_rc < 0 { reap_rc } else { -10 }
+        pool.ownership_lost = true
+        pool.cancelled = true
+        pool.quarantined = false
+        pool.pgid = 0
         pool.open = false
         return
       }
@@ -1192,75 +1276,129 @@ fn teardown_and_reap(pool : MtPool, grace_ms : Int) -> Unit {
 }
 
 ///|
+fn teardown_and_reap(pool : MtPool, grace_ms : Int) -> Unit {
+  teardown_and_reap_with_flags(pool, grace_ms, SFMT_REAP_FLAG_ALLOW_SIGKILL)
+}
+
+///|
 fn close_and_reap_raw_tracked(
   fds : FixedArray[Int],
   pids : FixedArray[Int],
+  pidfds : FixedArray[Int],
   count : Int,
-  pgid : Int,
   grace_ms : Int,
-) -> (Int, Int) {
+  flags : Int,
+) -> (Int, Int, Int) {
   for i = 0; i < count; i = i + 1 {
     if fds[i] >= 0 {
       let _ = ffi_sfmt_close_fd(fds[i])
       fds[i] = -1
     }
   }
-  let expected_live = count_unreaped_pids(pids, count)
+  let expected_live = count_active_pidfds(pidfds, count)
   if expected_live == 0 {
-    return (0, 0)
+    return (0, 0, 0)
   }
-  let confirmed : FixedArray[Int] = FixedArray::make(count, 0)
-  let rc = ffi_sfmt_kill_and_reap_group_tracked(
-    pids,
+  let disp : FixedArray[Int] = FixedArray::make(count, 0)
+  let rc = ffi_sfmt_kill_and_reap_pidfds_tracked(
+    pidfds,
     count,
-    pgid,
     grace_ms,
-    confirmed,
+    flags,
+    disp,
   )
-  let mut unconfirmed = 0
+  let mut retryable = 0
+  let mut ownership_lost = 0
   for i = 0; i < count; i = i + 1 {
-    if pids[i] > 0 {
-      if confirmed[i] != 0 {
-        pids[i] = -1
-      } else {
-        unconfirmed = unconfirmed + 1
-      }
+    if disp[i] == SFMT_REAP_CONFIRMED_EXITED {
+      pids[i] = -1
+      pidfds[i] = -1
+    } else if disp[i] == SFMT_REAP_OWNERSHIP_LOST {
+      pids[i] = -1
+      pidfds[i] = -1
+      ownership_lost = ownership_lost + 1
+    } else if disp[i] == SFMT_REAP_RETRYABLE_STILL_RUNNING && pidfds[i] >= 0 {
+      retryable = retryable + 1
+    } else {
+      pids[i] = -1
+      pidfds[i] = -1
+      ownership_lost = ownership_lost + 1
     }
   }
-  if rc < 0 || rc != expected_live || unconfirmed > 0 {
-    let err_rc = if rc < 0 { rc } else { -10 }
-    return (err_rc, unconfirmed)
+  if retryable > 0 {
+    return (if rc < 0 { rc } else { -11 }, retryable, ownership_lost)
   }
-  (rc, 0)
+  if ownership_lost > 0 || rc < 0 || rc != expected_live {
+    return (if rc < 0 { rc } else { -10 }, 0, if ownership_lost > 0 { ownership_lost } else { 1 })
+  }
+  (rc, 0, 0)
 }
 
 ///|
-/// Reap spawned workers on startup failure; retry once if unconfirmed, quarantine
-/// any still-unconfirmed owned PIDs, and propagate the reap failure (`R1-09`).
+/// Reap spawned workers on startup failure via stable `pidfd`s (`R1-09`):
+///  - `CONFIRMED_EXITED`: returns `primary_err` cleanly with zero leaked FDs.
+///  - `RETRYABLE_STILL_RUNNING`: retries once with SIGKILL; if still running, retains
+///    ONLY open `pidfd`s in `startup_quarantined_pidfds` (never numeric PIDs) and
+///    propagates `SpawnFailed`.
+///  - `OWNERSHIP_LOST`: closes `pidfd`, increments `startup_ownership_lost_count`,
+///    propagates explicit `SpawnFailed("...OWNERSHIP_LOST...")` for this attempt,
+///    and does NOT permanently wedge `startup_quarantined_pidfds`!
 fn reap_startup_or_propagate(
   fds : FixedArray[Int],
   pids : FixedArray[Int],
+  pidfds : FixedArray[Int],
   count : Int,
-  pgid : Int,
   grace_ms : Int,
   primary_err : MtBatchError,
 ) -> MtBatchError {
-  let (rc1, rem1) = close_and_reap_raw_tracked(fds, pids, count, pgid, grace_ms)
-  if rc1 >= 0 && rem1 == 0 {
+  let (rc1, rem1, lost1) = close_and_reap_raw_tracked(
+    fds,
+    pids,
+    pidfds,
+    count,
+    grace_ms,
+    SFMT_REAP_FLAG_ALLOW_SIGKILL,
+  )
+  if rc1 >= 0 && rem1 == 0 && lost1 == 0 {
     return primary_err
   }
-  // Immediate retry pass on remaining retained PIDs before quarantining
-  let (rc2, rem2) = close_and_reap_raw_tracked(fds, pids, count, pgid, 0)
-  if rc2 >= 0 && rem2 == 0 {
-    return primary_err
-  }
-  for i = 0; i < count; i = i + 1 {
-    if pids[i] > 0 {
-      startup_quarantined_pids.push(pids[i])
+  let mut total_lost = lost1
+  let mut final_rc = rc1
+  let mut final_rem = rem1
+  if rem1 > 0 {
+    let (rc2, rem2, lost2) = close_and_reap_raw_tracked(
+      fds,
+      pids,
+      pidfds,
+      count,
+      0,
+      SFMT_REAP_FLAG_ALLOW_SIGKILL,
+    )
+    total_lost = total_lost + lost2
+    final_rc = rc2
+    final_rem = rem2
+    if rc2 >= 0 && rem2 == 0 && total_lost == 0 {
+      return primary_err
     }
   }
+  if total_lost > 0 {
+    startup_ownership_lost_count.val = startup_ownership_lost_count.val +
+      total_lost
+  }
+  for i = 0; i < count; i = i + 1 {
+    if pidfds[i] >= 0 {
+      startup_quarantined_pidfds.push(pidfds[i])
+      pidfds[i] = -1
+    }
+    pids[i] = -1
+  }
+  if final_rem > 0 {
+    return SpawnFailed(
+      "startup teardown RETRYABLE_STILL_RUNNING reap (rc=\{final_rc}, retryable=\{final_rem}, ownership_lost=\{total_lost}, quarantined_pidfds=\{startup_quarantined_pidfds.length()}); cause=\{primary_err}",
+    )
+  }
   SpawnFailed(
-    "startup teardown unconfirmed reap (rc=\{rc2}, unconfirmed=\{rem2}, quarantined_total=\{startup_quarantined_pids.length()}); cause=\{primary_err}",
+    "startup teardown worker OWNERSHIP_LOST (rc=\{final_rc}, ownership_lost=\{total_lost}); numeric PIDs NOT re-signaled; cause=\{primary_err}",
   )
 }
 
@@ -1272,6 +1410,7 @@ fn reap_startup_or_propagate(
 fn run_ready_handshake_on_fds(
   fds : FixedArray[Int],
   pids : FixedArray[Int],
+  pidfds : FixedArray[Int],
   workers : Int,
   pgid : Int,
   eff_chunk : Int,
@@ -1286,8 +1425,8 @@ fn run_ready_handshake_on_fds(
         reap_startup_or_propagate(
           fds,
           pids,
+          pidfds,
           workers,
-          pgid,
           20,
           SpawnFailed(
             "owned liveness endpoint check failed for worker \{w} (rc=\{vrc})",
@@ -1302,8 +1441,8 @@ fn run_ready_handshake_on_fds(
       reap_startup_or_propagate(
         fds,
         pids,
+        pidfds,
         workers,
-        pgid,
         20,
         ProtocolError("CLOCK_MONOTONIC failed during READY handshake"),
       ),
@@ -1331,8 +1470,8 @@ fn run_ready_handshake_on_fds(
         reap_startup_or_propagate(
           fds,
           pids,
+          pidfds,
           workers,
-          pgid,
           20,
           ProtocolError("CLOCK_MONOTONIC failed during READY handshake"),
         ),
@@ -1343,8 +1482,8 @@ fn run_ready_handshake_on_fds(
         reap_startup_or_propagate(
           fds,
           pids,
+          pidfds,
           workers,
-          pgid,
           20,
           DeadlineExceeded((now - start_ms).to_int()),
         ),
@@ -1367,8 +1506,8 @@ fn run_ready_handshake_on_fds(
         reap_startup_or_propagate(
           fds,
           pids,
+          pidfds,
           workers,
-          pgid,
           20,
           DeadlineExceeded(elapsed),
         ),
@@ -1379,8 +1518,8 @@ fn run_ready_handshake_on_fds(
         reap_startup_or_propagate(
           fds,
           pids,
+          pidfds,
           workers,
-          pgid,
           20,
           ProtocolError("poll error during READY handshake (rc=\{prc})"),
         ),
@@ -1395,8 +1534,8 @@ fn run_ready_handshake_on_fds(
             reap_startup_or_propagate(
               fds,
               pids,
+              pidfds,
               workers,
-              pgid,
               20,
               WorkerLost(w, 0, 0),
             ),
@@ -1425,8 +1564,8 @@ fn run_ready_handshake_on_fds(
             reap_startup_or_propagate(
               fds,
               pids,
+              pidfds,
               workers,
-              pgid,
               20,
               WorkerLost(w, 0, 0),
             ),
@@ -1439,8 +1578,8 @@ fn run_ready_handshake_on_fds(
             reap_startup_or_propagate(
               fds,
               pids,
+              pidfds,
               workers,
-              pgid,
               20,
               WorkerLost(w, 0, 0),
             ),
@@ -1454,7 +1593,7 @@ fn run_ready_handshake_on_fds(
           match decode_header_from_fixed(hdr_bufs[w], SFMT_HEADER_BYTES) {
             Err(e) =>
               return Err(
-                reap_startup_or_propagate(fds, pids, workers, pgid, 20, e),
+                reap_startup_or_propagate(fds, pids, pidfds, workers, 20, e),
               )
             Ok(h) => {
               if h.msg_type != MSG_READY ||
@@ -1463,8 +1602,8 @@ fn run_ready_handshake_on_fds(
                   reap_startup_or_propagate(
                     fds,
                     pids,
+                    pidfds,
                     workers,
-                    pgid,
                     20,
                     HandshakeMismatch("worker \{w} sent non-READY handshake"),
                   ),
@@ -1492,8 +1631,8 @@ fn run_ready_handshake_on_fds(
             reap_startup_or_propagate(
               fds,
               pids,
+              pidfds,
               workers,
-              pgid,
               20,
               WorkerLost(w, 0, 0),
             ),
@@ -1504,7 +1643,7 @@ fn run_ready_handshake_on_fds(
         let ready = match decode_ready_payload(Bytes::from_array(body_bufs[w])) {
           Err(e) =>
             return Err(
-              reap_startup_or_propagate(fds, pids, workers, pgid, 20, e),
+              reap_startup_or_propagate(fds, pids, pidfds, workers, 20, e),
             )
           Ok(r) => r
         }
@@ -1513,8 +1652,8 @@ fn run_ready_handshake_on_fds(
             reap_startup_or_propagate(
               fds,
               pids,
+              pidfds,
               workers,
-              pgid,
               20,
               HandshakeMismatch(
                 "worker \{w} identity mismatch (got wid=\{ready.worker_id} pid=\{ready.pid})",
@@ -1527,8 +1666,8 @@ fn run_ready_handshake_on_fds(
             reap_startup_or_propagate(
               fds,
               pids,
+              pidfds,
               workers,
-              pgid,
               20,
               HandshakeMismatch("worker \{w} build_digest mismatch"),
             ),
@@ -1539,8 +1678,8 @@ fn run_ready_handshake_on_fds(
             reap_startup_or_propagate(
               fds,
               pids,
+              pidfds,
               workers,
-              pgid,
               20,
               HandshakeMismatch("worker \{w} table_digest mismatch"),
             ),
@@ -1552,8 +1691,8 @@ fn run_ready_handshake_on_fds(
             reap_startup_or_propagate(
               fds,
               pids,
+              pidfds,
               workers,
-              pgid,
               20,
               WorkerLost(w, 0, 0),
             ),
@@ -1573,12 +1712,15 @@ fn run_ready_handshake_on_fds(
     open: true,
     cancelled: false,
     quarantined: false,
+    ownership_lost: false,
+    ownership_lost_count: 0,
     epoch: 0UL,
     pgid,
     last_reap_rc: 0,
     verify_ok_policy: TrustWorker,
     fds,
     pids,
+    pidfds,
     in_flight: FixedArray::make(workers, false),
     inflight_start: FixedArray::make(workers, 0),
     inflight_count: FixedArray::make(workers, 0),
@@ -1635,12 +1777,15 @@ fn open_pool_internal(
       open: true,
       cancelled: false,
       quarantined: false,
+      ownership_lost: false,
+      ownership_lost_count: 0,
       epoch: 0UL,
       pgid: 0,
       last_reap_rc: 0,
       verify_ok_policy: TrustWorker,
       fds: [],
       pids: [],
+      pidfds: [],
       in_flight: [],
       inflight_start: [],
       inflight_count: [],
@@ -1697,8 +1842,10 @@ fn open_pool_internal(
 
   let fds : FixedArray[Int] = FixedArray::make(workers, -1)
   let pids : FixedArray[Int] = FixedArray::make(workers, -1)
+  let pidfds : FixedArray[Int] = FixedArray::make(workers, -1)
   let out_fd : FixedArray[Int] = [0]
   let out_pid : FixedArray[Int] = [0]
+  let out_pidfd : FixedArray[Int] = [-1]
   let mut pgid = 0
 
   for w = 0; w < workers; w = w + 1 {
@@ -1710,6 +1857,7 @@ fn open_pool_internal(
       pgid,
       out_fd,
       out_pid,
+      out_pidfd,
     )
     if rc != 0 {
       let _ = ffi_sfmt_close_fd(exec_fd)
@@ -1717,8 +1865,8 @@ fn open_pool_internal(
         reap_startup_or_propagate(
           fds,
           pids,
+          pidfds,
           w,
-          pgid,
           20,
           SpawnFailed("posix_spawn failed for worker \{w} (rc=\{rc})"),
         ),
@@ -1729,12 +1877,13 @@ fn open_pool_internal(
       let _ = ffi_sfmt_close_fd(exec_fd)
       fds[w] = out_fd[0]
       pids[w] = out_pid[0]
+      pidfds[w] = out_pidfd[0]
       return Err(
         reap_startup_or_propagate(
           fds,
           pids,
+          pidfds,
           w + 1,
-          if pgid > 0 { pgid } else { out_pid[0] },
           20,
           SpawnFailed(
             "liveness endpoint ownership rejected for worker \{w} (rc=\{vrc})",
@@ -1744,6 +1893,7 @@ fn open_pool_internal(
     }
     fds[w] = out_fd[0]
     pids[w] = out_pid[0]
+    pidfds[w] = out_pidfd[0]
     if w == 0 {
       pgid = out_pid[0]
     }
@@ -1754,6 +1904,7 @@ fn open_pool_internal(
     run_ready_handshake_on_fds(
       fds,
       pids,
+      pidfds,
       workers,
       pgid,
       eff_chunk,
@@ -1946,7 +2097,14 @@ pub fn MtPool::run_batch(
     teardown_and_reap(self, 20)
     return Err(
       ProtocolError(
-        "MtPool is quarantined after unconfirmed worker reap (rc=\{self.last_reap_rc})",
+        "MtPool is quarantined after RETRYABLE_STILL_RUNNING worker reap (rc=\{self.last_reap_rc})",
+      ),
+    )
+  }
+  if self.ownership_lost {
+    return Err(
+      ProtocolError(
+        "MtPool lost worker process ownership (OWNERSHIP_LOST, rc=\{self.last_reap_rc})",
       ),
     )
   }

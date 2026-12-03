@@ -2,7 +2,10 @@
 // non-upgradable trust boundary declarations for @selune/wasm-signer (v0.3.1).
 
 export const PROTOCOL_VERSION = 1;
-export const ENVELOPE_SCHEMA_VERSION = 1;
+export const ENVELOPE_SCHEMA_VERSION_V1 = 1;
+export const ENVELOPE_SCHEMA_VERSION_V2 = 2;
+export const ENVELOPE_SCHEMA_VERSION = ENVELOPE_SCHEMA_VERSION_V2;
+export const ENVELOPE_VERSION = ENVELOPE_SCHEMA_VERSION_V2;
 export const WAL_FORMAT_VERSION = 1;
 export const CLEANUP_INVENTORY_VERSION = 1;
 

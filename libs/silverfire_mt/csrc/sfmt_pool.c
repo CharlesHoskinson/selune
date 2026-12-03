@@ -20,6 +20,7 @@
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -36,14 +37,21 @@
 #define SFMT_WIRE_READY_PAYLOAD_BYTES 72U
 #define SFMT_WIRE_MIN_OP_KIND 1U
 #define SFMT_WIRE_MAX_OP_KIND 8U
+
+/* Canonical per-worker pidfd reap dispositions (`R1-09`). */
+#define SFMT_REAP_CONFIRMED_EXITED        1
+#define SFMT_REAP_RETRYABLE_STILL_RUNNING 2
+#define SFMT_REAP_OWNERSHIP_LOST          3
+#define SFMT_REAP_FLAG_ALLOW_SIGKILL      1
 #if defined(__GNUC__) || defined(__clang__)
 #define SFMT_PARENT_SEC __attribute__((section(".text.sfmt_parent")))
 #else
 #define SFMT_PARENT_SEC
 #endif
 
-#if !defined(__linux__) || !defined(SO_DOMAIN) || !defined(SO_PEERCRED)
-#error "silverfire_mt requires Linux SO_DOMAIN and SO_PEERCRED for fail-closed AF_UNIX peer credential verification (B-08)"
+#if !defined(__linux__) || !defined(SO_DOMAIN) || !defined(SO_PEERCRED) || \
+    !defined(SYS_pidfd_open) || !defined(SYS_pidfd_send_signal)
+#error "silverfire_mt requires Linux SO_DOMAIN, SO_PEERCRED, pidfd_open, and pidfd_send_signal (B-08, R1-09)"
 #endif
 
 static int32_t sfmt_validate_bootstrap_identity(
@@ -76,12 +84,30 @@ static int32_t sfmt_validate_owned_fd_state(
   return 0;
 }
 
+static int32_t sfmt_classify_pidfd_reap_disposition(
+    int32_t pidfd, int32_t wait_rc, int32_t exited_pid, int32_t wait_errno) {
+  if (pidfd < 0) return SFMT_REAP_OWNERSHIP_LOST;
+  if (wait_rc == 0) {
+    return exited_pid > 0 ? SFMT_REAP_CONFIRMED_EXITED
+                          : SFMT_REAP_RETRYABLE_STILL_RUNNING;
+  }
+  if (wait_errno == EINTR) return SFMT_REAP_RETRYABLE_STILL_RUNNING;
+  if (wait_errno == ECHILD || wait_errno == EBADF ||
+      wait_errno == EINVAL || wait_errno == ESRCH) {
+    return SFMT_REAP_OWNERSHIP_LOST;
+  }
+  return SFMT_REAP_RETRYABLE_STILL_RUNNING;
+}
+
 static int32_t sfmt_validate_reap_summary(
-    int32_t expected_live, int32_t reaped, int32_t echild_seen,
-    int32_t err_seen) {
-  if (expected_live < 0 || reaped < 0) return -EINVAL;
+    int32_t expected_live, int32_t reaped, int32_t ownership_lost,
+    int32_t still_running, int32_t err_seen) {
+  if (expected_live < 0 || reaped < 0 || ownership_lost < 0 || still_running < 0) {
+    return -EINVAL;
+  }
   if (err_seen < 0) return err_seen;
-  if (echild_seen != 0 || reaped != expected_live) return -ECHILD;
+  if (still_running > 0) return -EAGAIN;
+  if (ownership_lost > 0 || reaped != expected_live) return -ECHILD;
   return reaped;
 }
 
@@ -109,13 +135,20 @@ static int32_t sfmt_validate_ipc_header_bounds(
   if (magic != SFMT_WIRE_MAGIC || version != SFMT_WIRE_VERSION) return -1;
   if (msg_type < 1U || msg_type > 5U) return -1;
   if (start_slot > 0x7FFFFFFFU || item_count > 0x7FFFFFFFU) return -1;
+  if (start_slot > 0x7FFFFFFFU - item_count) return -1;
   if (payload_len > max_frame_bytes || payload_len > SFMT_WIRE_MAX_FRAME_BYTES) return -1;
-  if (msg_type == 1U && payload_len != SFMT_WIRE_READY_PAYLOAD_BYTES) return -1;
+  if (msg_type == 1U &&
+      (op_kind != 0U || payload_len != SFMT_WIRE_READY_PAYLOAD_BYTES)) {
+    return -1;
+  }
   if ((msg_type == 2U || msg_type == 3U) &&
       (op_kind < SFMT_WIRE_MIN_OP_KIND || op_kind > SFMT_WIRE_MAX_OP_KIND)) {
     return -1;
   }
-  if (msg_type == 4U && (payload_len != 0U || item_count != 0U)) return -1;
+  if (msg_type == 4U && (op_kind != 0U || payload_len != 0U || item_count != 0U)) {
+    return -1;
+  }
+  if (msg_type == 5U && op_kind != 0U) return -1;
   return 0;
 }
 
@@ -299,7 +332,7 @@ int32_t sfmt_read_file_chunk(
 
 SFMT_PARENT_SEC int32_t sfmt_spawn_worker_fd(
     int32_t exec_fd, const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
-    int32_t pgid_hint, int32_t *out_fd, int32_t *out_pid) {
+    int32_t pgid_hint, int32_t *out_fd, int32_t *out_pid, int32_t *out_pidfd) {
   char path[SFMT_MAX_PATH], wid_buf[32], ppid_buf[32], fd_buf[16];
   char *envp[2], *argv[8];
   struct stat st;
@@ -310,8 +343,8 @@ SFMT_PARENT_SEC int32_t sfmt_spawn_worker_fd(
   sigset_t empty_mask, def_sigs;
   pid_t child = -1;
 
-  if (exec_fd < 0 || !out_fd || !out_pid || worker_id < 0) return -EINVAL;
-  *out_fd = -1; *out_pid = -1;
+  if (exec_fd < 0 || !out_fd || !out_pid || !out_pidfd || worker_id < 0) return -EINVAL;
+  *out_fd = -1; *out_pid = -1; *out_pidfd = -1;
   /* Refuse spawn if host ignores SIGCHLD / SA_NOCLDWAIT (PID reuse hazard). */
   if (sigaction(SIGCHLD, NULL, &chld_act) == 0 &&
       (chld_act.sa_handler == SIG_IGN || (chld_act.sa_flags & SA_NOCLDWAIT))) {
@@ -392,11 +425,27 @@ SFMT_PARENT_SEC int32_t sfmt_spawn_worker_fd(
   rc = posix_spawn(&child, path, &fa, &attr, argv, envp);
 #endif
   if (rc != 0) { rc = -rc; goto fail; }
+  /* R1-09: Immediately bind a stable Linux pidfd to this exact child process
+   * instance (`struct pid`) so teardown/retry signals via `pidfd_send_signal`
+   * and reaps via `waitid(P_PIDFD, ...)` with ZERO numeric PID reuse risk. */
+  int pidfd = (int)syscall(SYS_pidfd_open, child, 0U);
+  if (pidfd < 0) {
+    int saved = errno ? errno : EIO;
+    (void)kill(child, SIGKILL);
+    for (;;) {
+      int st_tmp = 0;
+      pid_t wr = waitpid(child, &st_tmp, 0);
+      if (wr == child || (wr < 0 && errno != EINTR)) break;
+    }
+    rc = -saved;
+    goto fail;
+  }
+  (void)fcntl(pidfd, F_SETFD, FD_CLOEXEC);
   posix_spawnattr_destroy(&attr);
   posix_spawn_file_actions_destroy(&fa);
   if (dup_exec >= 0) close(dup_exec);
   close(sv[1]);
-  *out_fd = sv[0]; *out_pid = (int32_t)child;
+  *out_fd = sv[0]; *out_pid = (int32_t)child; *out_pidfd = (int32_t)pidfd;
   return 0;
 
 fail:
@@ -410,9 +459,9 @@ fail:
 
 SFMT_PARENT_SEC int32_t sfmt_spawn_worker(
     const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
-    int32_t pgid_hint, int32_t *out_fd, int32_t *out_pid) {
-  if (!out_fd || !out_pid || worker_id < 0) return -EINVAL;
-  *out_fd = -1; *out_pid = -1;
+    int32_t pgid_hint, int32_t *out_fd, int32_t *out_pid, int32_t *out_pidfd) {
+  if (!out_fd || !out_pid || !out_pidfd || worker_id < 0) return -EINVAL;
+  *out_fd = -1; *out_pid = -1; *out_pidfd = -1;
   struct sigaction chld_act;
   if (sigaction(SIGCHLD, NULL, &chld_act) == 0 &&
       (chld_act.sa_handler == SIG_IGN || (chld_act.sa_flags & SA_NOCLDWAIT))) {
@@ -421,7 +470,7 @@ SFMT_PARENT_SEC int32_t sfmt_spawn_worker(
   int32_t exec_fd = sfmt_open_exec_fd(bin_path, bin_len);
   if (exec_fd < 0) return exec_fd;
   int32_t rc = sfmt_spawn_worker_fd(
-      exec_fd, bin_path, bin_len, worker_id, pgid_hint, out_fd, out_pid);
+      exec_fd, bin_path, bin_len, worker_id, pgid_hint, out_fd, out_pid, out_pidfd);
   close(exec_fd);
   return rc;
 }
@@ -495,84 +544,113 @@ int32_t sfmt_nb_read(int32_t fd, uint8_t *buf, int32_t cap, int32_t off, int32_t
   }
 }
 
-SFMT_PARENT_SEC static void sfmt_deliver_grp(
-    const int32_t *pids, const int *done, int32_t count, int32_t pgid, int sig) {
-  if (pgid > 0) (void)kill(-(pid_t)pgid, sig);
-  for (int32_t i = 0; i < count; i++) if (!done[i]) (void)kill((pid_t)pids[i], sig);
-}
-
-SFMT_PARENT_SEC static void sfmt_reap_nonblock_pass(
-    const int32_t *pids, int *done, int *confirmed, int32_t count,
-    int32_t *remaining, int32_t *reaped, int *echild_seen, int *err_seen) {
+/*
+ * R1-09: Signal ONLY workers whose stable `pidfd` is still owned and running
+ * via Linux `pidfd_send_signal` (NEVER signaling by numeric PID or PGID!).
+ */
+SFMT_PARENT_SEC static void sfmt_signal_pidfds(
+    const int32_t *pidfds, const int32_t *disp, int32_t count, int sig) {
   for (int32_t i = 0; i < count; i++) {
-    if (done[i]) continue;
-    int status = 0;
-    pid_t w = waitpid((pid_t)pids[i], &status, WNOHANG);
-    if (w == (pid_t)pids[i]) {
-      done[i] = 1;
-      if (confirmed) confirmed[i] = 1;
-      (*remaining)--;
-      (*reaped)++;
-    } else if (w < 0) {
-      if (errno == ECHILD) { *echild_seen = 1; done[i] = 1; (*remaining)--; }
-      else if (errno != EINTR) { *err_seen = -(errno ? errno : EIO); done[i] = 1; (*remaining)--; }
+    if (disp[i] == SFMT_REAP_RETRYABLE_STILL_RUNNING && pidfds[i] >= 0) {
+      (void)syscall(SYS_pidfd_send_signal, pidfds[i], sig, NULL, 0U);
     }
   }
 }
 
-SFMT_PARENT_SEC int32_t sfmt_kill_and_reap_group_tracked(
-    const int32_t *pids, int32_t count, int32_t pgid, int32_t grace_ms,
-    int32_t *out_confirmed) {
-  int done[SFMT_MAX_POLL_FDS], confirmed[SFMT_MAX_POLL_FDS];
-  int echild_seen = 0, err_seen = 0;
-  int32_t remaining = 0, reaped = 0, expected_live = 0;
-  if (!pids || count <= 0 || count > SFMT_MAX_POLL_FDS) return -EINVAL;
+SFMT_PARENT_SEC static void sfmt_reap_pidfd_pass(
+    int32_t *pidfds, int32_t *disp, int32_t count,
+    int32_t *remaining, int32_t *reaped, int32_t *ownership_lost) {
   for (int32_t i = 0; i < count; i++) {
-    done[i] = (pids[i] <= 0);
-    confirmed[i] = (pids[i] <= 0) ? 1 : 0;
-    if (!done[i]) remaining++;
+    if (disp[i] != SFMT_REAP_RETRYABLE_STILL_RUNNING) continue;
+    if (pidfds[i] < 0) {
+      disp[i] = SFMT_REAP_OWNERSHIP_LOST;
+      (*ownership_lost)++;
+      (*remaining)--;
+      continue;
+    }
+    siginfo_t si;
+    memset(&si, 0, sizeof(si));
+    int wrc = waitid(P_PIDFD, (id_t)pidfds[i], &si, WEXITED | WNOHANG);
+    int werr = (wrc < 0) ? errno : 0;
+    int32_t next_d = sfmt_classify_pidfd_reap_disposition(
+        pidfds[i], wrc, (int32_t)si.si_pid, werr);
+    if (next_d == SFMT_REAP_CONFIRMED_EXITED) {
+      (void)close(pidfds[i]);
+      pidfds[i] = -1;
+      disp[i] = SFMT_REAP_CONFIRMED_EXITED;
+      (*reaped)++;
+      (*remaining)--;
+    } else if (next_d == SFMT_REAP_OWNERSHIP_LOST) {
+      (void)close(pidfds[i]);
+      pidfds[i] = -1;
+      disp[i] = SFMT_REAP_OWNERSHIP_LOST;
+      (*ownership_lost)++;
+      (*remaining)--;
+    }
+  }
+}
+
+/*
+ * Stable Linux `pidfd` teardown & reap (`R1-09`):
+ *  - Probes `waitid(P_PIDFD, pidfds[i], ..., WEXITED | WNOHANG)` FIRST before
+ *    sending any signal so ownership-lost slots receive ZERO signals.
+ *  - Signals ONLY via `pidfd_send_signal` (SIGTERM, then SIGKILL when
+ *    `flags & SFMT_REAP_FLAG_ALLOW_SIGKILL`), NEVER signaling numeric PIDs/PGIDs.
+ *  - Distinguishes per-slot dispositions in `out_disposition[i]`:
+ *      1 = SFMT_REAP_CONFIRMED_EXITED        (`pidfds[i]` closed and set to -1)
+ *      2 = SFMT_REAP_RETRYABLE_STILL_RUNNING (`pidfds[i]` kept open for safe pidfd retry)
+ *      3 = SFMT_REAP_OWNERSHIP_LOST          (`pidfds[i]` closed and set to -1; NEVER re-signaled)
+ *  - Returns exact confirmed reap count (>= 0) ONLY when every active slot reached
+ *    `CONFIRMED_EXITED`; `-EAGAIN` if any slot is `RETRYABLE_STILL_RUNNING`;
+ *    `-ECHILD` if any slot hit `OWNERSHIP_LOST`; `-EINVAL` on invalid args.
+ */
+SFMT_PARENT_SEC int32_t sfmt_kill_and_reap_pidfds_tracked(
+    int32_t *pidfds, int32_t count, int32_t grace_ms, int32_t flags,
+    int32_t *out_disposition) {
+  int32_t disp[SFMT_MAX_POLL_FDS];
+  int32_t remaining = 0, reaped = 0, ownership_lost = 0, expected_live = 0;
+  if (!pidfds || !out_disposition || count <= 0 || count > SFMT_MAX_POLL_FDS) {
+    return -EINVAL;
+  }
+  for (int32_t i = 0; i < count; i++) {
+    if (pidfds[i] < 0) {
+      disp[i] = SFMT_REAP_CONFIRMED_EXITED;
+    } else {
+      disp[i] = SFMT_REAP_RETRYABLE_STILL_RUNNING;
+      remaining++;
+    }
   }
   expected_live = remaining;
   if (remaining == 0) {
-    if (out_confirmed) {
-      for (int32_t i = 0; i < count; i++) out_confirmed[i] = 1;
-    }
+    for (int32_t i = 0; i < count; i++) out_disposition[i] = SFMT_REAP_CONFIRMED_EXITED;
     return 0;
   }
-  sfmt_reap_nonblock_pass(pids, done, confirmed, count, &remaining, &reaped, &echild_seen, &err_seen);
+  /* First pass: collect already-exited or already-lost children before any signal. */
+  sfmt_reap_pidfd_pass(pidfds, disp, count, &remaining, &reaped, &ownership_lost);
   if (remaining > 0) {
-    sfmt_deliver_grp(pids, done, count, pgid, SIGTERM);
+    sfmt_signal_pidfds(pidfds, disp, count, SIGTERM);
     int64_t grace_end = sfmt_monotonic_ms() + (grace_ms > 0 ? grace_ms : 0);
-    while (remaining > 0) {
-      sfmt_reap_nonblock_pass(pids, done, confirmed, count, &remaining, &reaped, &echild_seen, &err_seen);
+    for (;;) {
+      sfmt_reap_pidfd_pass(pidfds, disp, count, &remaining, &reaped, &ownership_lost);
       if (remaining == 0 || sfmt_monotonic_ms() >= grace_end) break;
       struct timespec sl = {0, 1000000};
       (void)nanosleep(&sl, NULL);
     }
   }
-  if (remaining > 0) {
-    sfmt_deliver_grp(pids, done, count, pgid, SIGKILL);
-    for (int32_t i = 0; i < count; i++) {
-      if (done[i]) continue;
-      for (;;) {
-        int status = 0;
-        pid_t w = waitpid((pid_t)pids[i], &status, 0);
-        if (w == (pid_t)pids[i]) { done[i] = 1; confirmed[i] = 1; reaped++; break; }
-        if (w < 0 && errno == EINTR) continue;
-        if (w < 0 && errno == ECHILD) { echild_seen = 1; done[i] = 1; break; }
-        err_seen = -(errno ? errno : EIO); done[i] = 1; break;
-      }
+  if (remaining > 0 && (flags & SFMT_REAP_FLAG_ALLOW_SIGKILL) != 0) {
+    sfmt_signal_pidfds(pidfds, disp, count, SIGKILL);
+    int64_t kill_end = sfmt_monotonic_ms() + 500;
+    for (;;) {
+      sfmt_reap_pidfd_pass(pidfds, disp, count, &remaining, &reaped, &ownership_lost);
+      if (remaining == 0 || sfmt_monotonic_ms() >= kill_end) break;
+      struct timespec sl = {0, 1000000};
+      (void)nanosleep(&sl, NULL);
     }
   }
-  if (out_confirmed) {
-    for (int32_t i = 0; i < count; i++) out_confirmed[i] = confirmed[i];
+  for (int32_t i = 0; i < count; i++) {
+    out_disposition[i] = disp[i];
   }
-  return sfmt_validate_reap_summary(expected_live, reaped, echild_seen, err_seen);
-}
-
-SFMT_PARENT_SEC int32_t sfmt_kill_and_reap_group(
-    const int32_t *pids, int32_t count, int32_t pgid, int32_t grace_ms) {
-  return sfmt_kill_and_reap_group_tracked(pids, count, pgid, grace_ms, NULL);
+  return sfmt_validate_reap_summary(expected_live, reaped, ownership_lost, remaining, 0);
 }
 
 SFMT_PARENT_SEC int32_t sfmt_count_open_fds(void) {

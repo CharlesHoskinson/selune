@@ -5,6 +5,8 @@ import {
   ABI_CONSTANTS,
   CLEANUP_INVENTORY_VERSION,
   CustodyMode,
+  ENVELOPE_SCHEMA_VERSION_V1,
+  ENVELOPE_SCHEMA_VERSION_V2,
   ErrorCode,
   KeyAlgorithm,
   NON_UPGRADABLE_BOUNDARIES,
@@ -22,13 +24,42 @@ import {
 } from "./types.mjs";
 import { sha256 } from "./framing.mjs";
 import { PRODUCTION_ARTIFACT_KIND, instantiatePinnedWasmSigner } from "./wasm_loader.mjs";
-import { unwrapEnvelopeForWasm, validateEnvelopeStructure } from "./envelope.mjs";
+import {
+  migrateSecp256k1EnvelopeV1ToV2,
+  unwrapEnvelopeForWasm,
+  validateEnvelopeStructure,
+} from "./envelope.mjs";
 import {
   generateNonExtractableP256KeyPair,
   signP256PreimageWithWebCrypto,
   verifyP256SignatureWithWebCrypto,
 } from "./p256_custody.mjs";
 import { EphemeralSessionCustody } from "./opfs_wal.mjs";
+
+const ALLOWED_SIGNING_ATTEMPT_KEYS = new Set([
+  "workerId",
+  "requestId",
+  "inputDigestHex",
+  "custodyMode",
+  "profile",
+  "canonicalInputBytes",
+  "prehashAuthorized",
+  "keyId",
+  "keyEpoch",
+  "vaultId",
+  "publicKeyHex",
+  "keyBindingDigest",
+  "p256HandleStore",
+  "ephemeralP256PrivateKey",
+  "secp256k1Envelope",
+  "wrappingKey",
+  "wal",
+  "ephemeralCustody",
+  "wasmLoader",
+  "compiledModule",
+  "compiledWasmSha256",
+  "cryptoObj",
+]);
 
 function fillGuaranteedNonZeroSentinel(destView, offset, len, cryptoObj) {
   const tmp = new Uint8Array(len);
@@ -98,11 +129,13 @@ export function verifyCleanupReceipt(receipt, expected = {}) {
   if (
     !inv ||
     typeof inv !== "object" ||
+    Object.prototype.hasOwnProperty.call(inv, "plaintextSecretHeldInJs") ||
     inv.outputGatePassed !== true ||
     inv.preFallbackSecretOr !== 0 ||
     inv.fullMemoryOr !== 0 ||
     inv.authenticatedUnwrapCompletedBeforeUse !== true ||
-    inv.plaintextSecretHeldInJs !== false ||
+    typeof inv.scalarPlaintextHeldInJs !== "boolean" ||
+    typeof inv.keyEquivalentDekTransitedJs !== "boolean" ||
     inv.wasmLinearMemoryRange?.base !== 0 ||
     inv.wasmLinearMemoryRange?.length !== ABI_CONSTANTS.WASM_MEMORY_BYTES ||
     inv.wasmSecretArenaRange?.base !== ABI_CONSTANTS.SECRET_ARENA_PTR ||
@@ -111,6 +144,48 @@ export function verifyCleanupReceipt(receipt, expected = {}) {
     throw new SigningError(
       ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
       "CleanupReceipt missing or invalid memoryBoundaryInventory"
+    );
+  }
+  if (inv.envelopeUnwrapMode === "wasm_in_module_aes256_gcm_unwrap") {
+    if (inv.keyEquivalentDekTransitedJs !== true || inv.dekBridgeWipeVerifiedBeforeUnwrap !== true) {
+      throw new SigningError(
+        ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
+        "CleanupReceipt for v2 in-Wasm unwrap must honestly declare keyEquivalentDekTransitedJs=true and verified DEK bridge wipe"
+      );
+    }
+    if (inv.dekResidualBoundary !== "WasmSign048ErasureBoundary") {
+      throw new SigningError(
+        ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
+        "CleanupReceipt for DEK transit must bind residual tracking to WasmSign048ErasureBoundary"
+      );
+    }
+    if (inv.migratedFromEnvelopeVersion === ENVELOPE_SCHEMA_VERSION_V1) {
+      if (inv.scalarPlaintextHeldInJs !== true || inv.v1MigrationScalarWipedAndVerified !== true) {
+        throw new SigningError(
+          ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
+          "CleanupReceipt for on-the-fly v1->v2 migration must honestly declare scalarPlaintextHeldInJs=true and verified migration wipe"
+        );
+      }
+    } else if (inv.scalarPlaintextHeldInJs !== false || inv.envelopeSchemaVersion !== ENVELOPE_SCHEMA_VERSION_V2) {
+      throw new SigningError(
+        ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
+        "CleanupReceipt for native v2 in-Wasm unwrap requires scalarPlaintextHeldInJs=false and envelopeSchemaVersion=2"
+      );
+    }
+  } else if (
+    inv.envelopeUnwrapMode === "webcrypto_non_extractable_p256" ||
+    inv.envelopeUnwrapMode === "wasm_ephemeral_keygen"
+  ) {
+    if (inv.scalarPlaintextHeldInJs !== false || inv.keyEquivalentDekTransitedJs !== false) {
+      throw new SigningError(
+        ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
+        "CleanupReceipt for non-envelope mode requires scalarPlaintextHeldInJs=false and keyEquivalentDekTransitedJs=false"
+      );
+    }
+  } else {
+    throw new SigningError(
+      ErrorCode.ERR_CLEANUP_VERIFICATION_FAILED,
+      `CleanupReceipt unknown envelopeUnwrapMode: ${String(inv.envelopeUnwrapMode)}`
     );
   }
   if (expected.requestId && receipt.requestId !== expected.requestId) {
@@ -131,36 +206,49 @@ export function verifyCleanupReceipt(receipt, expected = {}) {
   return true;
 }
 
-export async function executeSingleSigningAttempt({
-  workerId,
-  requestId,
-  inputDigestHex,
-  custodyMode,
-  profile,
-  canonicalInputBytes,
-  prehashAuthorized = false,
-  keyId,
-  keyEpoch,
-  vaultId = null,
-  publicKeyHex = null,
-  keyBindingDigest = null,
-  // P-256 dependencies
-  p256HandleStore = null,
-  ephemeralP256PrivateKey = null,
-  // secp256k1 dependencies
-  secp256k1Envelope = null,
-  wrappingKey = null,
-  // Persistent OPFS WAL
-  wal = null,
-  // Ephemeral session tracker
-  ephemeralCustody = null,
-  // Injectable Wasm loader (defaults strictly to pinned production Wasm loader)
-  wasmLoader = instantiatePinnedWasmSigner,
-  // Optional pre-compiled immutable WebAssembly.Module verified locally inside worker
-  compiledModule = null,
-  compiledWasmSha256 = null,
-  cryptoObj = globalThis.crypto,
-}) {
+export async function executeSingleSigningAttempt(params = {}) {
+  if (!params || typeof params !== "object" || Array.isArray(params)) {
+    throw new SigningError(ErrorCode.ERR_INVALID_REQUEST, "executeSingleSigningAttempt requires an options object");
+  }
+  for (const key of Object.keys(params)) {
+    if (!ALLOWED_SIGNING_ATTEMPT_KEYS.has(key)) {
+      throw new SigningError(
+        ErrorCode.ERR_INVALID_REQUEST,
+        `Unsupported or removed signing attempt option: ${key}`,
+        { requestId: params.requestId ?? null, details: { unknownKey: key } }
+      );
+    }
+  }
+  const {
+    workerId,
+    requestId,
+    inputDigestHex,
+    custodyMode,
+    profile,
+    canonicalInputBytes,
+    prehashAuthorized = false,
+    keyId,
+    keyEpoch,
+    vaultId = null,
+    publicKeyHex = null,
+    keyBindingDigest = null,
+    // P-256 dependencies
+    p256HandleStore = null,
+    ephemeralP256PrivateKey = null,
+    // secp256k1 dependencies
+    secp256k1Envelope = null,
+    wrappingKey = null,
+    // Persistent OPFS WAL
+    wal = null,
+    // Ephemeral session tracker
+    ephemeralCustody = null,
+    // Injectable Wasm loader (defaults strictly to pinned production Wasm loader)
+    wasmLoader = instantiatePinnedWasmSigner,
+    // Optional pre-compiled immutable WebAssembly.Module verified locally inside worker
+    compiledModule = null,
+    compiledWasmSha256 = null,
+    cryptoObj = globalThis.crypto,
+  } = params;
   const profileId = ProfileId[profile];
   if (!profileId) {
     throw new SigningError(ErrorCode.ERR_UNSUPPORTED_PROFILE, `Unsupported signing profile: ${String(profile)}`, {
@@ -249,6 +337,13 @@ export async function executeSingleSigningAttempt({
       let pubKeyBytes;
       let envelopeUnwrapMode = "uninitialized";
       let authenticatedUnwrapCompletedBeforeUse = false;
+      let scalarPlaintextHeldInJs = false;
+      let keyEquivalentDekTransitedJs = false;
+      let dekBridgeWipeVerifiedBeforeUnwrap = null;
+      let envelopeSchemaVersion = null;
+      let migratedFromEnvelopeVersion = null;
+      let v1MigrationScalarWipedAndVerified = null;
+      let migratedEnvelope = null;
 
       if (algorithm === KeyAlgorithm.P256Ecdsa) {
         let privateKey;
@@ -309,20 +404,52 @@ export async function executeSingleSigningAttempt({
           // Independent fresh 256-byte signing entropy draw
           writeFreshEntropyIntoWasm("signing_entropy_256_bridge", "signing");
 
-          // In-WASM authenticated AES-256-GCM envelope unwrap (`R1-14`, `V032-H-036`):
-          // WebCrypto unwraps ONLY the 32-byte per-envelope DEK; ciphertext, IV, AAD,
-          // and DEK enter Wasm linear memory, the DEK JS bridge is zeroed & OR-verified
-          // BEFORE `ws_unwrap_secp256k1_envelope(aadLen)` authenticates the GCM tag and
-          // decrypts plaintext `d` SOLELY inside Wasm linear memory `SECRET_KEY_PTR`!
-          // Zero plaintext `d` ArrayBuffer ever exists in JavaScript or WebCrypto.
+          // In-WASM authenticated AES-256-GCM envelope unwrap (`R1-14`, `R2-B01`, `V032-H-036`):
+          // 1. If a persisted unchanged v0.3.1 `schemaVersion=1` envelope is supplied, authenticate
+          //    all v1 bindings (vaultId/keyId/epoch/algorithm/publicKey/tag) and upgrade to v2 via
+          //    `migrateSecp256k1EnvelopeV1ToV2`, wiping the transient v1 scalar immediately with OR
+          //    verification and returning `migratedEnvelope` for caller persistence.
+          // 2. For v2 envelopes, WebCrypto unwraps ONLY the 32-byte per-envelope DEK into an
+          //    inventoried JS Uint8Array bridge; ciphertext, IV, AAD, and DEK enter Wasm linear
+          //    memory and the JS DEK bridge is zeroed & OR-verified BEFORE `ws_unwrap_secp256k1_envelope`
+          //    authenticates the GCM tag and decrypts plaintext scalar `d` inside Wasm linear memory.
+          //    Honest disclosure (`R1-14`): on native v2 signing `scalarPlaintextHeldInJs=false` while
+          //    `keyEquivalentDekTransitedJs=true`, with any transient JS/V8/GC residual of the DEK
+          //    explicitly tracked under permanent non-upgradable boundary `WasmSign048`.
           envelopeUnwrapMode = "wasm_in_module_aes256_gcm_unwrap";
           authenticatedUnwrapCompletedBeforeUse = false;
+          let activeEnvelope = secp256k1Envelope;
+          if (activeEnvelope.schemaVersion === ENVELOPE_SCHEMA_VERSION_V1) {
+            const migrated = await migrateSecp256k1EnvelopeV1ToV2({
+              envelope: activeEnvelope,
+              wrappingKey,
+              expected: {
+                vaultId,
+                keyId,
+                epoch: keyEpoch,
+                algorithm,
+                publicKeyHex: effectivePublicKeyHex ?? undefined,
+              },
+              retainedIvs: new Set([activeEnvelope.ivHex]),
+              cryptoObj,
+            });
+            bridgeReceipts.push(migrated.migrationWipeReceipt);
+            activeEnvelope = migrated.envelope;
+            migratedEnvelope = migrated.envelope;
+            migratedFromEnvelopeVersion = ENVELOPE_SCHEMA_VERSION_V1;
+            scalarPlaintextHeldInJs = true;
+            v1MigrationScalarWipedAndVerified =
+              migrated.migrationWipeReceipt.orReduction === 0 &&
+              migrated.migrationWipeReceipt.cleared === true;
+          }
+          envelopeSchemaVersion = activeEnvelope.schemaVersion;
+          keyEquivalentDekTransitedJs = true;
           let dekBridge = null;
           let dekWipeReceipt = null;
           let aadLen = 0;
           try {
             const unwrapped = await unwrapEnvelopeForWasm({
-              envelope: secp256k1Envelope,
+              envelope: activeEnvelope,
               wrappingKey,
               expected: {
                 vaultId,
@@ -354,6 +481,7 @@ export async function executeSingleSigningAttempt({
               { requestId, details: { dekWipeReceipt } }
             );
           }
+          dekBridgeWipeVerifiedBeforeUnwrap = true;
 
           wasm.assertActive();
           const unwrapRc = wasm.exports.ws_unwrap_secp256k1_envelope(aadLen);
@@ -374,7 +502,7 @@ export async function executeSingleSigningAttempt({
             );
           }
           authenticatedUnwrapCompletedBeforeUse = true;
-          effectivePublicKeyHex = secp256k1Envelope.publicKeyHex;
+          effectivePublicKeyHex = activeEnvelope.publicKeyHex;
           pubKeyBytes = hexToBytes(effectivePublicKeyHex, "publicKeyHex");
         } else {
           // Ephemeral secp256k1: key material generated strictly inside linear-memory Wasm.
@@ -521,8 +649,14 @@ export async function executeSingleSigningAttempt({
           length: ABI_CONSTANTS.ENVELOPE_SCRATCH_END - ABI_CONSTANTS.ENVELOPE_KEY_PTR,
         }),
         envelopeUnwrapMode,
+        envelopeSchemaVersion,
+        migratedFromEnvelopeVersion,
         authenticatedUnwrapCompletedBeforeUse,
-        plaintextSecretHeldInJs: false,
+        scalarPlaintextHeldInJs,
+        v1MigrationScalarWipedAndVerified,
+        keyEquivalentDekTransitedJs,
+        dekBridgeWipeVerifiedBeforeUnwrap,
+        dekResidualBoundary: keyEquivalentDekTransitedJs ? "WasmSign048ErasureBoundary" : null,
         outputGatePassed:
           preFallbackSecretOr === 0 &&
           fullMemoryOr === 0 &&
@@ -531,7 +665,7 @@ export async function executeSingleSigningAttempt({
         fullMemoryOr,
         observedBridgeBufferCount: bridgeReceipts.length,
         hostBoundaryNote:
-          "Observed zeroization covers the fixed 4 MiB Wasm linear memory (including in-Wasm AES-256-GCM envelope unwrap scratch) and inventoried typed-array bridges; engine/GC/JIT/OS copies remain non-upgradable per WasmSign048.",
+          "Observed zeroization covers the fixed 4 MiB Wasm linear memory (including in-Wasm AES-256-GCM envelope unwrap scratch) and inventoried typed-array bridges; for persistent secp256k1 v2 envelopes the 32-byte per-envelope DEK transits an inventoried JS Uint8Array bridge wiped and OR-verified immediately after copying into Wasm linear memory while plaintext scalar d decrypts strictly inside Wasm; engine/GC/JIT/OS copies of any transited bridge remain non-upgradable per WasmSign048.",
       });
       cleanupReceipt = Object.freeze({
         inventoryVersion: CLEANUP_INVENTORY_VERSION,
@@ -575,6 +709,7 @@ export async function executeSingleSigningAttempt({
         signatureHex: bytesToHex(publicSignature),
         publicKeyHex: effectivePublicKeyHex,
         cleanupReceipt,
+        migratedEnvelope,
         artifactKind: wasm.artifactKind,
         custodyMode,
         ephemeralReport,

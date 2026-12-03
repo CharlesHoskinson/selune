@@ -18,6 +18,7 @@
 // preserving WasmSign030/047/048/049 permanent NonUpgradableEvidence boundaries.
 
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -47,6 +48,8 @@ import { deriveSecp256k1PubkeyCompressed } from "./verify_oracle.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(__dirname, "..");
 const DEFAULT_RECEIPT_PATH = path.join(PKG_ROOT, "dist/scoped_timing_receipt.json");
+const MEASURED_TIMING_WORKER_REL_PATH = "test/timing_worker.mjs";
+const MEASURED_TIMING_WORKER_URL = "/test/timing_worker.mjs";
 const THRESHOLD_T = 4.5;
 const CROP_LOW_PCT = 5;
 const CROP_HIGH_PCT = 95;
@@ -75,6 +78,8 @@ export const PINNED_SCOPED_TIMING_POLICY = Object.freeze({
   minBrowserCroppedControlSamplesPerClass: 160,
   requiredBrowser: "chromium",
   requiredBrowserExecutionScope: "dedicated_worker",
+  requiredMeasuredWorkerPath: MEASURED_TIMING_WORKER_REL_PATH,
+  requiredMeasuredWorkerUrl: MEASURED_TIMING_WORKER_URL,
 });
 
 function welchTTest(samplesA, samplesB) {
@@ -263,6 +268,28 @@ async function measureChromiumProfile(samplesPerClass, controlSamplesPerClass) {
     const chromiumVersion = browser.version();
     const context = await browser.newContext();
     const page = await context.newPage();
+
+    // Capture exact HTTP bytes served to Chromium for `/test/timing_worker.mjs` (`R1-15`)
+    // so the receipt binds the ACTUAL executed Dedicated Worker bytes & SHA-256!
+    let servedWorkerSha256 = null;
+    let servedWorkerByteLength = 0;
+    const workerResponseBodies = [];
+    context.on("response", (resp) => {
+      try {
+        const u = new URL(resp.url());
+        if (u.pathname === MEASURED_TIMING_WORKER_URL && resp.status() === 200) {
+          workerResponseBodies.push(
+            resp.body().then((buf) => {
+              servedWorkerSha256 = crypto.createHash("sha256").update(buf).digest("hex");
+              servedWorkerByteLength = buf.byteLength;
+            })
+          );
+        }
+      } catch {
+        // ignore non-HTTP responses
+      }
+    });
+
     await page.goto(`${cluster.signerOrigin}/web/signer.html`, { waitUntil: "networkidle" });
     await page.evaluate(() => window.__SELUNE_SIGNER__.ready);
 
@@ -275,9 +302,9 @@ async function measureChromiumProfile(samplesPerClass, controlSamplesPerClass) {
     const pubHighHw = Array.from(deriveSecp256k1PubkeyCompressed(secretHighHw));
 
     const browserRaw = await page.evaluate(
-      async ({ bundleTag, pubA, pubB, targetN, controlN }) => {
+      async ({ bundleTag, pubA, pubB, targetN, controlN, workerUrl }) => {
         const workerRes = await new Promise((resolve, reject) => {
-          const w = new Worker("/test/timing_worker.mjs", { type: "module" });
+          const w = new Worker(workerUrl, { type: "module" });
           const timer = setTimeout(() => {
             w.terminate();
             reject(new Error("timing_worker timed out"));
@@ -301,6 +328,7 @@ async function measureChromiumProfile(samplesPerClass, controlSamplesPerClass) {
 
         return {
           executionScope: workerRes.executionScope,
+          measuredWorkerUrl: workerRes.measuredWorkerUrl,
           pageCrossOriginIsolated: Boolean(window.crossOriginIsolated),
           crossOriginIsolated: Boolean(window.crossOriginIsolated && workerRes.workerCrossOriginIsolated),
           workerCrossOriginIsolated: Boolean(workerRes.workerCrossOriginIsolated),
@@ -321,8 +349,10 @@ async function measureChromiumProfile(samplesPerClass, controlSamplesPerClass) {
         pubB: pubHighHw,
         targetN: samplesPerClass,
         controlN: controlSamplesPerClass,
+        workerUrl: MEASURED_TIMING_WORKER_URL,
       }
     );
+    await Promise.all(workerResponseBodies);
 
     const target = computeRawAndCroppedStats(browserRaw.targetA, browserRaw.targetB);
     const leakyControl = computeRawAndCroppedStats(browserRaw.ctrlA, browserRaw.ctrlB);
@@ -332,6 +362,10 @@ async function measureChromiumProfile(samplesPerClass, controlSamplesPerClass) {
       executed: true,
       browser: "chromium",
       executionScope: browserRaw.executionScope,
+      measuredWorkerPath: MEASURED_TIMING_WORKER_REL_PATH,
+      measuredWorkerUrl: browserRaw.measuredWorkerUrl,
+      measuredWorkerSha256: servedWorkerSha256,
+      measuredWorkerByteLength: servedWorkerByteLength,
       chromiumVersion,
       userAgent: browserRaw.userAgent,
       pageCrossOriginIsolated: browserRaw.pageCrossOriginIsolated,
@@ -382,6 +416,19 @@ export function validateScopedTimingReceipt(
     receipt.workerIdentity.p256EnrollmentWorkerSha256 !== expected.p256EnrollmentWorkerSha256
   ) {
     reasons.push("worker_digest_mismatch");
+  }
+  // R1-15: Require exact identity binding of the ACTUAL measured Dedicated Worker bytes & SHA-256!
+  if (
+    !expected.measuredWorkerPath ||
+    !expected.measuredWorkerSha256 ||
+    !Number.isSafeInteger(expected.measuredWorkerByteLength) ||
+    expected.measuredWorkerByteLength <= 0 ||
+    receipt.workerIdentity?.measuredWorkerPath !== expected.measuredWorkerPath ||
+    receipt.workerIdentity?.measuredWorkerPath !== policy.requiredMeasuredWorkerPath ||
+    receipt.workerIdentity?.measuredWorkerSha256 !== expected.measuredWorkerSha256 ||
+    receipt.workerIdentity?.measuredWorkerByteLength !== expected.measuredWorkerByteLength
+  ) {
+    reasons.push("measured_worker_digest_mismatch");
   }
   // Enforce externally pinned workload (NEVER trust receipt-chosen workload!)
   const w = receipt.workload;
@@ -469,6 +516,14 @@ export function validateScopedTimingReceipt(
     if (bp.executionScope !== policy.requiredBrowserExecutionScope) {
       reasons.push("browser_execution_scope_mismatch");
     }
+    if (
+      bp.measuredWorkerPath !== expected.measuredWorkerPath ||
+      bp.measuredWorkerUrl !== policy.requiredMeasuredWorkerUrl ||
+      bp.measuredWorkerSha256 !== expected.measuredWorkerSha256 ||
+      bp.measuredWorkerByteLength !== expected.measuredWorkerByteLength
+    ) {
+      reasons.push("browser_measured_worker_identity_mismatch");
+    }
     const expectedPinnedUrl = `/v/${expected.workerClosureTag ?? expected.workerClosureSha256}/src/wasm_loader.mjs`;
     if (bp.pinnedModuleUrl !== expectedPinnedUrl) {
       reasons.push("browser_pinned_module_url_mismatch");
@@ -532,6 +587,11 @@ async function main() {
     `WORKER_ASSET_BUNDLE_SHA256 drift: live=${liveBundleSha256} pinned=${WORKER_ASSET_BUNDLE_SHA256}`
   );
 
+  const measuredWorkerFull = path.join(PKG_ROOT, MEASURED_TIMING_WORKER_REL_PATH);
+  const measuredWorkerBytes = fs.readFileSync(measuredWorkerFull);
+  const measuredWorkerSha256 = crypto.createHash("sha256").update(measuredWorkerBytes).digest("hex");
+  const measuredWorkerByteLength = measuredWorkerBytes.byteLength;
+
   const workerIdentity = {
     workerClosureAssetCount: WORKER_CLOSURE_ASSETS.length,
     workerClosureSha256: liveBundleSha256,
@@ -539,6 +599,9 @@ async function main() {
     signingWorkerSha256: getStaticAssetSha256(path.join(PKG_ROOT, "src/signing_worker.mjs")),
     p256EnrollmentWorkerSha256: getStaticAssetSha256(path.join(PKG_ROOT, "src/p256_enrollment_worker.mjs")),
     signingCoreSha256: getStaticAssetSha256(path.join(PKG_ROOT, "src/signing_core.mjs")),
+    measuredWorkerPath: MEASURED_TIMING_WORKER_REL_PATH,
+    measuredWorkerSha256,
+    measuredWorkerByteLength,
     closureComplete: closureCheck.complete,
   };
 
@@ -655,10 +718,24 @@ async function main() {
     workerClosureTag: WORKER_ASSET_BUNDLE_TAG,
     signingWorkerSha256: workerIdentity.signingWorkerSha256,
     p256EnrollmentWorkerSha256: workerIdentity.p256EnrollmentWorkerSha256,
+    measuredWorkerPath: MEASURED_TIMING_WORKER_REL_PATH,
+    measuredWorkerSha256,
+    measuredWorkerByteLength,
   };
   const positiveAdmission = validateScopedTimingReceipt(receipt, expected);
   const negWrongWorker = validateScopedTimingReceipt(
     { ...receipt, workerIdentity: { ...workerIdentity, workerClosureSha256: "0".repeat(64) } },
+    expected
+  );
+  const negWrongMeasuredWorker = validateScopedTimingReceipt(
+    { ...receipt, workerIdentity: { ...workerIdentity, measuredWorkerSha256: "f".repeat(64) } },
+    expected
+  );
+  const negWrongServedWorker = validateScopedTimingReceipt(
+    {
+      ...receipt,
+      browserProfile: { ...receipt.browserProfile, measuredWorkerSha256: "e".repeat(64) },
+    },
     expected
   );
   const negMissedLeaky = validateScopedTimingReceipt(
@@ -714,6 +791,10 @@ async function main() {
 
   assert.equal(negWrongWorker.admitted, false);
   assert.ok(negWrongWorker.reasons.includes("worker_digest_mismatch"));
+  assert.equal(negWrongMeasuredWorker.admitted, false);
+  assert.ok(negWrongMeasuredWorker.reasons.includes("measured_worker_digest_mismatch"));
+  assert.equal(negWrongServedWorker.admitted, false);
+  assert.ok(negWrongServedWorker.reasons.includes("browser_measured_worker_identity_mismatch"));
   assert.equal(negMissedLeaky.admitted, false);
   assert.ok(negMissedLeaky.reasons.includes("leaky_control_not_detected"));
   assert.equal(negMissingWasm.admitted, false);
@@ -740,6 +821,11 @@ async function main() {
     reasons: positiveAdmission.reasons,
     negativeControls: {
       wrongWorkerDigestRejected: !negWrongWorker.admitted && negWrongWorker.reasons.includes("worker_digest_mismatch"),
+      wrongMeasuredWorkerDigestRejected:
+        !negWrongMeasuredWorker.admitted && negWrongMeasuredWorker.reasons.includes("measured_worker_digest_mismatch"),
+      wrongServedWorkerDigestRejected:
+        !negWrongServedWorker.admitted &&
+        negWrongServedWorker.reasons.includes("browser_measured_worker_identity_mismatch"),
       missedLeakyControlRejected: !negMissedLeaky.admitted && negMissedLeaky.reasons.includes("leaky_control_not_detected"),
       missingWasmIdentityRejected: !negMissingWasm.admitted && negMissingWasm.reasons.includes("wasm_digest_mismatch"),
       unstableTargetRejected: !negUnstableTarget.admitted && negUnstableTarget.reasons.includes("target_exceeds_threshold"),

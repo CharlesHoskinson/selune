@@ -27,6 +27,28 @@ import {
 } from "./opfs_wal.mjs";
 import { IndexedDbP256HandleStore } from "./p256_custody.mjs";
 
+const ALLOWED_SIGN_ONCE_MSG_KEYS = new Set([
+  "type",
+  "workerId",
+  "requestId",
+  "inputDigestHex",
+  "custodyMode",
+  "profile",
+  "canonicalInputBytes",
+  "canonicalInputHex",
+  "prehashAuthorized",
+  "keyId",
+  "keyEpoch",
+  "vaultId",
+  "publicKeyHex",
+  "keyBindingDigest",
+  "secp256k1Envelope",
+  "wrappingKey",
+  "compiledModule",
+  "compiledWasmSha256",
+  "wasmBytes",
+]);
+
 let attemptConsumed = false;
 // Worker identifier uses CSPRNG (`self.crypto.getRandomValues` via generateRandomId128,
 // rejecting all-zero/all-ff), kept strictly separate from request/attempt tokens (`W-04`).
@@ -169,6 +191,15 @@ self.addEventListener("message", async (event) => {
     }
 
     if (msg.type === "sign_once") {
+      for (const key of Object.keys(msg)) {
+        if (!ALLOWED_SIGN_ONCE_MSG_KEYS.has(key)) {
+          throw new SigningError(
+            ErrorCode.ERR_INVALID_REQUEST,
+            `Unsupported or removed sign_once worker field: ${key}`,
+            { requestId: msg.requestId ?? null, details: { unknownKey: key } }
+          );
+        }
+      }
       if (attemptConsumed) {
         throw new SigningError(
           ErrorCode.ERR_SINGLE_ATTEMPT_VIOLATION,
@@ -274,6 +305,7 @@ self.addEventListener("message", async (event) => {
         signature: Array.from(res.signature),
         publicKeyHex: res.publicKeyHex,
         cleanupReceipt: res.cleanupReceipt,
+        migratedEnvelope: res.migratedEnvelope ?? null,
         artifactKind: res.artifactKind,
         custodyMode: res.custodyMode,
         ephemeralReport: res.ephemeralReport,

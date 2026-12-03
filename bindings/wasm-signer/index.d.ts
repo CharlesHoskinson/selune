@@ -1,7 +1,10 @@
 // TypeScript declarations for @selune/wasm-signer (v0.3.1)
 
 export const PROTOCOL_VERSION: 1;
-export const ENVELOPE_SCHEMA_VERSION: 1;
+export const ENVELOPE_SCHEMA_VERSION_V1: 1;
+export const ENVELOPE_SCHEMA_VERSION_V2: 2;
+export const ENVELOPE_SCHEMA_VERSION: 2;
+export const ENVELOPE_VERSION: 2;
 export const WAL_FORMAT_VERSION: 1;
 export const CLEANUP_INVENTORY_VERSION: 1;
 
@@ -182,8 +185,14 @@ export interface CleanupReceipt {
     wasmEntropyRange: Readonly<{ base: number; length: number }>;
     wasmEnvelopeArenaRange: Readonly<{ base: number; length: number }>;
     envelopeUnwrapMode: string;
+    envelopeSchemaVersion: 1 | 2 | null;
+    migratedFromEnvelopeVersion: 1 | null;
     authenticatedUnwrapCompletedBeforeUse: boolean;
-    plaintextSecretHeldInJs: false;
+    scalarPlaintextHeldInJs: boolean;
+    v1MigrationScalarWipedAndVerified: boolean | null;
+    keyEquivalentDekTransitedJs: boolean;
+    dekBridgeWipeVerifiedBeforeUnwrap: boolean | null;
+    dekResidualBoundary: "WasmSign048ErasureBoundary" | null;
     outputGatePassed: boolean;
     preFallbackSecretOr: 0;
     fullMemoryOr: 0;
@@ -344,6 +353,17 @@ export function derivePassphraseWrappingKey(args: Record<string, unknown>): Prom
   kdfParams: Record<string, unknown>;
 }>;
 export function sealSecp256k1Envelope(args: Record<string, unknown>): Promise<Record<string, unknown>>;
+export function migrateSecp256k1EnvelopeV1ToV2(args: Record<string, unknown>): Promise<{
+  readonly envelope: Record<string, unknown>;
+  readonly migratedFromVersion: 1;
+  readonly migratedToVersion: 2;
+  readonly migrationWipeReceipt: {
+    label: string;
+    byteLength: number;
+    orReduction: number;
+    cleared: boolean;
+  };
+}>;
 export function unwrapEnvelopeForWasm(args: Record<string, unknown>): Promise<{
   dek: Uint8Array;
   iv: Uint8Array;

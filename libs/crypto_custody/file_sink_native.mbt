@@ -30,10 +30,17 @@ const CUSTODY_FS_ERR_TOO_LARGE : Int32 = -6
 const CUSTODY_FS_ERR_LOCKED : Int32 = -7
 
 ///|
+const CUSTODY_FS_ERR_WAL_SIZE : Int32 = -8
+
+///|
 const CUSTODY_FS_MAX_FILE_BYTES : Int32 = 16777216
 
 ///|
 const CUSTODY_FS_INITIAL_READ_CAP : Int32 = 65536
+
+///|
+#warnings("-unused_value")
+extern "c" fn ffi_custody_rc_code(idx : Int32) -> Int32 = "custody_fs_rc_code"
 
 ///|
 #borrow(out_buf)
@@ -310,6 +317,27 @@ fn native_read_all_opt_at(
       reason="file_journal_sink_dir_identity_changed",
     )
   }
+  if n == CUSTODY_FS_ERR_LOCKED {
+    raise CustodyRejected(
+      code=@crypto_types.ConflictDetected,
+      key_id="",
+      request_id="",
+      reason="file_journal_sink_locked:" + display_path,
+    )
+  }
+  if n == CUSTODY_FS_ERR_AMBIGUOUS {
+    raise CustodyError::sink_failure(
+      "ambiguous_file_read_failed:" + display_path,
+    )
+  }
+  if n == CUSTODY_FS_ERR_WAL_SIZE {
+    raise CustodyRejected(
+      code=@crypto_types.ConflictDetected,
+      key_id="",
+      request_id="",
+      reason="file_journal_sink_wal_size_mismatch:" + display_path,
+    )
+  }
   if n == CUSTODY_FS_ERR_TOO_LARGE {
     let needed = actual_sz_out[0]
     if needed <= CUSTODY_FS_INITIAL_READ_CAP ||
@@ -351,6 +379,32 @@ fn native_read_all_opt_at(
         key_id="",
         request_id="",
         reason="file_journal_sink_dir_identity_changed",
+      )
+    }
+    if n2 == CUSTODY_FS_ERR_LOCKED {
+      raise CustodyRejected(
+        code=@crypto_types.ConflictDetected,
+        key_id="",
+        request_id="",
+        reason="file_journal_sink_locked:" + display_path,
+      )
+    }
+    if n2 == CUSTODY_FS_ERR_AMBIGUOUS {
+      raise CustodyError::sink_failure(
+        "ambiguous_file_read_failed:" + display_path,
+      )
+    }
+    if n2 == CUSTODY_FS_ERR_TOO_LARGE {
+      raise CustodyError::sink_failure(
+        "file_exceeds_journal_max_bytes:" + display_path,
+      )
+    }
+    if n2 == CUSTODY_FS_ERR_WAL_SIZE {
+      raise CustodyRejected(
+        code=@crypto_types.ConflictDetected,
+        key_id="",
+        request_id="",
+        reason="file_journal_sink_wal_size_mismatch:" + display_path,
       )
     }
     if n2 < 0 || n2 > needed {
@@ -1573,11 +1627,143 @@ fn FileJournalSink::ensure_open_and_owner_bound(
 }
 
 ///|
-/// Unlinks `wal.v3` via the lock-pinned `dirfd` and checks the canonical return code (`R1-05`).
+fn superseded_wal_bindings_equal(
+  a : SupersededWalBinding?,
+  b : SupersededWalBinding?,
+) -> Bool {
+  match (a, b) {
+    (None, None) => true
+    (Some(x), Some(y)) =>
+      x.start_seq == y.start_seq &&
+      x.start_digest_hex == y.start_digest_hex &&
+      x.end_seq == y.end_seq &&
+      x.end_digest_hex == y.end_digest_hex &&
+      x.record_count == y.record_count &&
+      x.byte_len == y.byte_len &&
+      ct_equal_bytes_internal(
+        @utf8.encode(x.raw_sha256_hex),
+        @utf8.encode(y.raw_sha256_hex),
+      )
+    _ => false
+  }
+}
+
+///|
+/// Validates that a package-private sealed `AuthenticatedCompactionProof` matches the
+/// exact replacement snapshot, anchor, revocation count, and superseded-WAL binding (`R1-04`).
+#warnings("-result_error_return")
+fn verify_compaction_proof_for_wal_cleanup(
+  proof_opt : AuthenticatedCompactionProof?,
+  candidate_anchor : DurableAnchor,
+  candidate_meta : SnapshotAnchorMeta,
+  snapshot_bytes : Bytes,
+  require_superseded_binding : Bool,
+) -> Result[AuthenticatedCompactionProof, CustodyError] {
+  match proof_opt {
+    None =>
+      Err(
+        CustodyRejected(
+          code=@crypto_types.UnauthorizedOperation,
+          key_id="",
+          request_id="",
+          reason="wal_cleanup_requires_authenticated_compaction_proof",
+        ),
+      )
+    Some(proof) => {
+      let binding_ok = if require_superseded_binding {
+        proof.superseded_wal is Some(_) &&
+        superseded_wal_bindings_equal(
+          proof.superseded_wal,
+          candidate_meta.superseded_wal,
+        )
+      } else {
+        superseded_wal_bindings_equal(
+          proof.superseded_wal,
+          candidate_meta.superseded_wal,
+        )
+      }
+      if proof.lineage_id != candidate_anchor.lineage_id ||
+        proof.sequence != candidate_anchor.high_water_seq ||
+        proof.revocation_count != candidate_meta.revocation_count ||
+        proof.authenticated_bytes_len != snapshot_bytes.length() ||
+        !ct_equal_bytes_internal(
+          proof.snapshot_digest.to_bytes(),
+          candidate_anchor.last_snapshot_digest.to_bytes(),
+        ) ||
+        !binding_ok {
+        return Err(
+          CustodyRejected(
+            code=@crypto_types.UnauthorizedOperation,
+            key_id="",
+            request_id="",
+            reason="wal_cleanup_compaction_proof_mismatch",
+          ),
+        )
+      }
+      Ok(proof)
+    }
+  }
+}
+
+///|
+/// Unlinks a brand-new uncommitted empty `wal.v3` created in the current failed
+/// `persist_wal_record` attempt (`created_wal_now == true`, pre-commit `CUSTODY_FS_ERR_IO`).
+/// Never callable for cleaning up committed or superseded WAL files.
+#warnings("-result_error_return")
+fn FileJournalSink::unlink_uncommitted_new_wal_or_fence(
+  self : FileJournalSink,
+  prior_state : VerifiedDiskState,
+  fence_reason : String,
+) -> Result[Unit, CustodyError] {
+  if prior_state.wal_byte_len != 0L ||
+    prior_state.wal_record_count != 0 ||
+    prior_state.has_superseded_wal {
+    self.fenced_reason = Some("refused_unauthenticated_existing_wal_unlink")
+    self.invalidate_cache_and_close_wal()
+    return Err(
+      CustodyRejected(
+        code=@crypto_types.UnauthorizedOperation,
+        key_id="",
+        request_id="",
+        reason="wal_cleanup_requires_authenticated_compaction_proof",
+      ),
+    )
+  }
+  self.unlink_wal_fd_raw_or_fence(fence_reason)
+}
+
+///|
+/// Unlinks a committed/superseded `wal.v3` ONLY when presented with a verified
+/// package-private sealed `AuthenticatedCompactionProof` (`R1-04`, `R1-05`).
 /// Fences the sink on ANY unlink failure so no subsequent mutation can append onto an
 /// uncleaned or mismatched WAL file.
 #warnings("-result_error_return")
-fn FileJournalSink::unlink_wal_or_fence(
+fn FileJournalSink::unlink_superseded_wal_with_proof(
+  self : FileJournalSink,
+  proof : AuthenticatedCompactionProof,
+  candidate_anchor : DurableAnchor,
+  candidate_meta : SnapshotAnchorMeta,
+  snapshot_bytes : Bytes,
+  require_superseded_binding : Bool,
+  fence_reason : String,
+) -> Result[Unit, CustodyError] {
+  match
+    verify_compaction_proof_for_wal_cleanup(
+      Some(proof),
+      candidate_anchor,
+      candidate_meta,
+      snapshot_bytes,
+      require_superseded_binding,
+    ) {
+    Err(err) => return Err(err)
+    Ok(_) => ()
+  }
+  self.unlink_wal_fd_raw_or_fence(fence_reason)
+}
+
+///|
+#warnings("-result_error_return")
+fn FileJournalSink::unlink_wal_fd_raw_or_fence(
   self : FileJournalSink,
   fence_reason : String,
 ) -> Result[Unit, CustodyError] {
@@ -2258,9 +2444,31 @@ fn FileJournalSink::persist_wal_record(
       ),
     )
   }
+  if app_rc == CUSTODY_FS_ERR_WAL_SIZE {
+    self.invalidate_cache_and_close_wal()
+    return Err(
+      CustodyRejected(
+        code=@crypto_types.ConflictDetected,
+        key_id="",
+        request_id="",
+        reason="file_journal_sink_wal_size_mismatch",
+      ),
+    )
+  }
+  if app_rc == CUSTODY_FS_ERR_TOO_LARGE {
+    return Err(
+      CustodyError::sink_failure(
+        "file_exceeds_journal_max_bytes:" + self.wal_file_path,
+      ),
+    )
+  }
   if app_rc == CUSTODY_FS_ERR_IO {
     if created_wal_now {
-      match self.unlink_wal_or_fence("wal_rollback_unlink_failed") {
+      match
+        self.unlink_uncommitted_new_wal_or_fence(
+          state,
+          "wal_rollback_unlink_failed",
+        ) {
         Ok(_) => ()
         Err(err) => return Err(err)
       }
@@ -2352,6 +2560,9 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
   snapshot_bytes,
   sequence,
 ) {
+  // R1-04: Consume any package-private single-use `AuthenticatedCompactionProof`
+  // immediately so it can never leak across calls on early error returns.
+  let compaction_proof_opt = take_authenticated_compaction_proof()
   let owner_res : Result[Unit, CustodyError] = try {
     if !self.cache.valid {
       self.ensure_open_and_owner_bound()
@@ -2527,9 +2738,28 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
         }
         if same_seq_idempotent {
           if state.has_superseded_wal {
-            // R1-04 & R1-05: Caller has authenticated the committed replacement;
-            // now perform checked cleanup of the superseded WAL or fence on failure.
-            match self.unlink_wal_or_fence("superseded_wal_unlink_failed") {
+            // R1-04 & R1-05: Require a verified sealed `AuthenticatedCompactionProof`
+            // matching this exact replacement BEFORE unlinking the superseded WAL.
+            let proof = match
+              verify_compaction_proof_for_wal_cleanup(
+                compaction_proof_opt,
+                candidate_anchor,
+                candidate_meta,
+                snapshot_bytes,
+                true,
+              ) {
+              Ok(p) => p
+              Err(err) => return Err(err)
+            }
+            match
+              self.unlink_superseded_wal_with_proof(
+                proof,
+                candidate_anchor,
+                candidate_meta,
+                snapshot_bytes,
+                true,
+                "superseded_wal_unlink_failed",
+              ) {
               Ok(_) => {
                 let cleaned_state : VerifiedDiskState = {
                   ..state,
@@ -2625,6 +2855,23 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
         candidate_anchor.last_snapshot_digest.to_bytes(),
         prev_st.tip_anchor.last_snapshot_digest.to_bytes(),
       ) => {
+      // R1-04: Validate sealed `AuthenticatedCompactionProof` BEFORE touching disk
+      // whenever healing this replacement would unlink a superseded WAL.
+      let verified_heal_proof : AuthenticatedCompactionProof? = if prev_st.has_superseded_wal {
+        match
+          verify_compaction_proof_for_wal_cleanup(
+            compaction_proof_opt,
+            candidate_anchor,
+            candidate_meta,
+            snapshot_bytes,
+            true,
+          ) {
+          Ok(p) => Some(p)
+          Err(err) => return Err(err)
+        }
+      } else {
+        None
+      }
       let awrite_res : Result[Unit, CustodyError] = try {
         native_atomic_write_at(
           self.lock_fd,
@@ -2654,11 +2901,21 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
         }
         Ok(_) => ()
       }
-      if prev_st.has_superseded_wal {
-        match self.unlink_wal_or_fence("superseded_wal_unlink_failed") {
-          Ok(_) => ()
-          Err(err) => return Err(err)
-        }
+      match verified_heal_proof {
+        Some(proof) =>
+          match
+            self.unlink_superseded_wal_with_proof(
+              proof,
+              candidate_anchor,
+              candidate_meta,
+              snapshot_bytes,
+              true,
+              "superseded_wal_unlink_failed",
+            ) {
+            Ok(_) => ()
+            Err(err) => return Err(err)
+          }
+        None => ()
       }
       let healed_state : VerifiedDiskState = {
         ..prev_st,
@@ -2812,6 +3069,25 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
     return Ok(())
   }
 
+  // R1-04: When persisting a base snapshot would replace and unlink an existing or
+  // superseded `wal.v3`, validate the sealed `AuthenticatedCompactionProof` BEFORE
+  // modifying `journal.v3`, `.anchor`, or `wal.v3` so unverified replacements preserve
+  // the existing WAL byte-for-byte.
+  let verified_checkpoint_proof : AuthenticatedCompactionProof? = if existing_wal_on_disk {
+    match
+      verify_compaction_proof_for_wal_cleanup(
+        compaction_proof_opt,
+        candidate_anchor,
+        candidate_meta,
+        snapshot_bytes,
+        false,
+      ) {
+      Ok(p) => Some(p)
+      Err(err) => return Err(err)
+    }
+  } else {
+    None
+  }
   let container = format_journal_file_v3(candidate_anchor, snapshot_bytes)
   let jwrite_res : Result[Unit, CustodyError] = try {
     native_atomic_write_at(
@@ -2868,11 +3144,21 @@ pub impl DurableJournalSink for FileJournalSink with fn persist_snapshot(
     }
     Ok(_) => ()
   }
-  if existing_wal_on_disk {
-    match self.unlink_wal_or_fence("checkpoint_wal_unlink_failed") {
-      Ok(_) => ()
-      Err(err) => return Err(err)
-    }
+  match verified_checkpoint_proof {
+    Some(proof) =>
+      match
+        self.unlink_superseded_wal_with_proof(
+          proof,
+          candidate_anchor,
+          candidate_meta,
+          snapshot_bytes,
+          false,
+          "checkpoint_wal_unlink_failed",
+        ) {
+        Ok(_) => ()
+        Err(err) => return Err(err)
+      }
+    None => ()
   }
   let base_sha = match candidate_base_sha {
     Some(s) => s

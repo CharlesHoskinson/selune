@@ -198,8 +198,8 @@ requirement WasmSign006TypedKeyEnvelopes:
   priority MUST
   owner "envelope"
   role gap
-  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "3039bcf27abf84e93ed12f20338d116048c2a1836b39b2044cf6a195b578b1bd" symbol "sealSecp256k1Envelope"
-  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "3039bcf27abf84e93ed12f20338d116048c2a1836b39b2044cf6a195b578b1bd" symbol "buildEnvelopeCanonicalAad"
+  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "a1fdfb01398c91125d54e4b7a15f7448aeabfb726dcc6e7a903c9243647d2c31" symbol "sealSecp256k1Envelope"
+  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "a1fdfb01398c91125d54e4b7a15f7448aeabfb726dcc6e7a903c9243647d2c31" symbol "buildEnvelopeCanonicalAad"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-006"
   trace "specs/wasm-signing/spec.md#requirement-wasm-sign-006-typed-key-envelopes"
@@ -229,8 +229,8 @@ requirement WasmSign008ExplicitPassphraseUnlock:
   priority MUST
   owner "envelope"
   role gap
-  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "3039bcf27abf84e93ed12f20338d116048c2a1836b39b2044cf6a195b578b1bd" symbol "assertExplicitPassphraseConsent"
-  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "3039bcf27abf84e93ed12f20338d116048c2a1836b39b2044cf6a195b578b1bd" symbol "derivePassphraseWrappingKey"
+  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "a1fdfb01398c91125d54e4b7a15f7448aeabfb726dcc6e7a903c9243647d2c31" symbol "assertExplicitPassphraseConsent"
+  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "a1fdfb01398c91125d54e4b7a15f7448aeabfb726dcc6e7a903c9243647d2c31" symbol "derivePassphraseWrappingKey"
   code_pin "../../../bindings/wasm-signer/src/argon2id.mjs" sha256 "8c834dd09533347a8bb1d6dde9240c21a77709fb60affd4421235c4bf2b3f8f3" symbol "deriveArgon2idKey"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-008"
@@ -245,8 +245,8 @@ requirement WasmSign009EnvelopeValidation:
   priority MUST
   owner "envelope"
   role gap
-  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "3039bcf27abf84e93ed12f20338d116048c2a1836b39b2044cf6a195b578b1bd" symbol "validateEnvelopeStructure"
-  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "3039bcf27abf84e93ed12f20338d116048c2a1836b39b2044cf6a195b578b1bd" symbol "openSecp256k1Envelope"
+  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "a1fdfb01398c91125d54e4b7a15f7448aeabfb726dcc6e7a903c9243647d2c31" symbol "validateEnvelopeStructure"
+  code_pin "../../../bindings/wasm-signer/src/envelope.mjs" sha256 "a1fdfb01398c91125d54e4b7a15f7448aeabfb726dcc6e7a903c9243647d2c31" symbol "openSecp256k1Envelope"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-009"
   trace "specs/wasm-signing/spec.md#requirement-wasm-sign-009-envelope-validation"
@@ -267,7 +267,7 @@ requirement WasmSign010SingleAttemptWorker:
   code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "342ee0a0a4c466772248ab5cebe9cb388f351ccf03563b6227b4905e6fd11b04" symbol "WasmSignerEngine::begin"
   code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "342ee0a0a4c466772248ab5cebe9cb388f351ccf03563b6227b4905e6fd11b04" symbol "WasmSignerEngine::sign_once_with_mem"
   code_pin "../../../libs/crypto_wasm_signer/prove_kernels/kernels.mbt" sha256 "8a31766f9bd87f785817d28db2359c83d6394f5fcedab4dfc85d18c0f1d5ed55" symbol "lifecycle_begin_transition"
-  code_pin "../../../bindings/wasm-signer/src/worker_controller.mjs" sha256 "313aa1826dd7c7d2629ddf94a3b911cb5f0acf89555ac7a31d29a6ef317186aa" symbol "BrowserHardenedWasmSignerController"
+  code_pin "../../../bindings/wasm-signer/src/worker_controller.mjs" sha256 "9886032b8eb44ab7f95625b61ec8a49a80d1c82d585ad687512acc29a256e8e1" symbol "BrowserHardenedWasmSignerController"
   x-evidence.lane "quint"
   x-evidence.control "Live Quint mutant worker_reuse.qnt breaks invSingleAttemptWorker."
   x-release.requirement "WASM-SIGN-010"
@@ -285,7 +285,7 @@ requirement WasmSign011SecretClearingandTeardown:
   code_pin "../../../libs/crypto_wasm_signer/wasm_export/export.mbt" sha256 "ce7670e7981461d7eaf42fd528423f5ec999bb2f002beb258c85b9e8e8375acf" symbol "ws_clear"
   code_pin "../../../libs/crypto_wasm_signer/engine.mbt" sha256 "342ee0a0a4c466772248ab5cebe9cb388f351ccf03563b6227b4905e6fd11b04" symbol "WasmSignerEngine::clear"
   code_pin "../../../libs/crypto_wasm_signer/prove_kernels/kernels.mbt" sha256 "8a31766f9bd87f785817d28db2359c83d6394f5fcedab4dfc85d18c0f1d5ed55" symbol "abi_secret_wipe_range_ok"
-  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "77d0d95e36330e15835d0875fc64f5d07b9f10ba1737f50235ed4f6065fdec37" symbol "verifyCleanupReceipt"
+  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "c5ae5358836432fd2929bc8515b6ea0b581b8b63dc150d400b4259651514a641" symbol "verifyCleanupReceipt"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-011"
   trace "specs/wasm-signing/spec.md#requirement-wasm-sign-011-secret-clearing-and-teardown"
@@ -470,9 +470,9 @@ requirement WasmSign022SigningOriginPolicy:
   priority MUST
   owner "deployment"
   role gap
-  code_pin "../../../bindings/wasm-signer/server/signer_server.mjs" sha256 "3ee914bfd080507a0c125dbc79f0aaa9e32800409ee3bf2736f07be67d0baf91" symbol "buildTopLevelSignerHeaders"
-  code_pin "../../../bindings/wasm-signer/server/signer_server.mjs" sha256 "3ee914bfd080507a0c125dbc79f0aaa9e32800409ee3bf2736f07be67d0baf91" symbol "buildFrameSignerHeaders"
-  code_pin "../../../bindings/wasm-signer/server/signer_server.mjs" sha256 "3ee914bfd080507a0c125dbc79f0aaa9e32800409ee3bf2736f07be67d0baf91" symbol "buildWorkerAndAssetHeaders"
+  code_pin "../../../bindings/wasm-signer/server/signer_server.mjs" sha256 "09196b8501fe31cb802b92af6d6ce18640addc38d9ebdd9220c6ddf58727e7a3" symbol "buildTopLevelSignerHeaders"
+  code_pin "../../../bindings/wasm-signer/server/signer_server.mjs" sha256 "09196b8501fe31cb802b92af6d6ce18640addc38d9ebdd9220c6ddf58727e7a3" symbol "buildFrameSignerHeaders"
+  code_pin "../../../bindings/wasm-signer/server/signer_server.mjs" sha256 "09196b8501fe31cb802b92af6d6ce18640addc38d9ebdd9220c6ddf58727e7a3" symbol "buildWorkerAndAssetHeaders"
   code_pin "../../../bindings/wasm-signer/src/posture.mjs" sha256 "8f55c18e05c72176b4e915edb2e0192e89f62b4745243de31fccaf1fa4b2b56d" symbol "validateTopLevelPolicyHeaders"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-022"
@@ -518,7 +518,7 @@ requirement WasmSign025DurableFinalization:
   priority MUST
   owner "journal"
   role gap
-  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "77d0d95e36330e15835d0875fc64f5d07b9f10ba1737f50235ed4f6065fdec37" symbol "executeSingleSigningAttempt"
+  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "c5ae5358836432fd2929bc8515b6ea0b581b8b63dc150d400b4259651514a641" symbol "executeSingleSigningAttempt"
   code_pin "../../../bindings/wasm-signer/src/opfs_wal.mjs" sha256 "76eff2fee6c3815df2775590a29a5cf37ac1b6391f03681daad78514ced2738c" symbol "OpfsDualSlotWal"
   x-evidence.lane "quint"
   x-evidence.control "Live Quint mutants omitted_wipe.qnt and early_release.qnt break invWipeBeforeCommitAndRelease."
@@ -564,7 +564,7 @@ requirement WasmSign028AdversarialVerificationControls:
   priority MUST
   owner "assurance"
   role gap
-  code_pin "../../../bindings/wasm-signer/test/conformance.mjs" sha256 "8e2628b86af090fda5ff380bfed1e93e7e55236e5d97c479113de176e13eadd3" symbol "expectErrorCode"
+  code_pin "../../../bindings/wasm-signer/test/conformance.mjs" sha256 "dfbb09e4311feeff4271becdf044689a4872f21232fb732fbc2de37b42d5ef30" symbol "expectErrorCode"
   code_pin "../../../libs/crypto_wasm_signer/scripts/inspect_wasm_artifact.mjs" sha256 "fa2a21da8c15ffd9ab61e897e6cd91a829e22aef50eb87925797af8bbcd5a31f" symbol "runCompileFailFixtures"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-028"
@@ -579,7 +579,7 @@ requirement WasmSign029ArtifactandEvidenceBinding:
   priority MUST
   owner "assurance"
   role gap
-  code_pin "../../../bindings/wasm-signer/scripts/sync_wasm.mjs" sha256 "6d9a1765734631b4b98d46f5f76a6ec429b8de9a46a84be9a0d50358a9fe0814" symbol "validateWasmBinary"
+  code_pin "../../../bindings/wasm-signer/scripts/sync_wasm.mjs" sha256 "fc8d9e191ba6682c063ddb0e5a1b44439d5c7adf27bad4779a77ecb6bb2a3209" symbol "validateWasmBinary"
   code_pin "../../../bindings/wasm-signer/src/wasm_loader.mjs" sha256 "cb42c253ff03c8985349a072479705912e073531bc04d9e4cb26f43372d02664" symbol "instantiatePinnedWasmSigner"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-029"
@@ -715,7 +715,7 @@ requirement WasmSign035LocalExecutionOnly:
   owner "deployment"
   role gap
   code_pin "../../../bindings/wasm-signer/src/wasm_loader.mjs" sha256 "cb42c253ff03c8985349a072479705912e073531bc04d9e4cb26f43372d02664" symbol "instantiatePinnedWasmSigner"
-  code_pin "../../../bindings/wasm-signer/server/signer_server.mjs" sha256 "3ee914bfd080507a0c125dbc79f0aaa9e32800409ee3bf2736f07be67d0baf91" symbol "buildTopLevelSignerHeaders"
+  code_pin "../../../bindings/wasm-signer/server/signer_server.mjs" sha256 "09196b8501fe31cb802b92af6d6ce18640addc38d9ebdd9220c6ddf58727e7a3" symbol "buildTopLevelSignerHeaders"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-035"
   trace "specs/wasm-signing/spec.md#requirement-wasm-sign-035-local-execution-only"
@@ -789,7 +789,7 @@ requirement WasmSign040AuthorizedFrameAncestors:
   priority MUST
   owner "deployment"
   role gap
-  code_pin "../../../bindings/wasm-signer/server/signer_server.mjs" sha256 "3ee914bfd080507a0c125dbc79f0aaa9e32800409ee3bf2736f07be67d0baf91" symbol "buildFrameSignerHeaders"
+  code_pin "../../../bindings/wasm-signer/server/signer_server.mjs" sha256 "09196b8501fe31cb802b92af6d6ce18640addc38d9ebdd9220c6ddf58727e7a3" symbol "buildFrameSignerHeaders"
   code_pin "../../../bindings/wasm-signer/src/posture.mjs" sha256 "8f55c18e05c72176b4e915edb2e0192e89f62b4745243de31fccaf1fa4b2b56d" symbol "validateFramePolicyHeaders"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-040"
@@ -835,9 +835,9 @@ requirement WasmSign043SecretBufferOwnership:
   priority MUST
   owner "lifecycle"
   role gap
-  code_pin "../../../bindings/wasm-signer/src/types.mjs" sha256 "9ccfafe6b749bf4ff59e008ffa09312e9c89837da16f3fa883e97b8a88d5389a" symbol "zeroAndVerifyBuffer"
-  code_pin "../../../bindings/wasm-signer/src/types.mjs" sha256 "9ccfafe6b749bf4ff59e008ffa09312e9c89837da16f3fa883e97b8a88d5389a" symbol "orReduceRange"
-  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "77d0d95e36330e15835d0875fc64f5d07b9f10ba1737f50235ed4f6065fdec37" symbol "executeSingleSigningAttempt"
+  code_pin "../../../bindings/wasm-signer/src/types.mjs" sha256 "3ff13dd80d25253bc1f55f45e9d9d48a5ce53455f22e6b08619952aa134be3ac" symbol "zeroAndVerifyBuffer"
+  code_pin "../../../bindings/wasm-signer/src/types.mjs" sha256 "3ff13dd80d25253bc1f55f45e9d9d48a5ce53455f22e6b08619952aa134be3ac" symbol "orReduceRange"
+  code_pin "../../../bindings/wasm-signer/src/signing_core.mjs" sha256 "c5ae5358836432fd2929bc8515b6ea0b581b8b63dc150d400b4259651514a641" symbol "executeSingleSigningAttempt"
   x-evidence.lane "oracle-replay"
   x-release.requirement "WASM-SIGN-043"
   trace "specs/wasm-signing/spec.md#requirement-wasm-sign-043-secret-buffer-ownership"
@@ -851,7 +851,7 @@ requirement WasmSign044InterruptedWorkerFence:
   priority MUST
   owner "lifecycle"
   role gap
-  code_pin "../../../bindings/wasm-signer/src/worker_controller.mjs" sha256 "313aa1826dd7c7d2629ddf94a3b911cb5f0acf89555ac7a31d29a6ef317186aa" symbol "BrowserHardenedWasmSignerController"
+  code_pin "../../../bindings/wasm-signer/src/worker_controller.mjs" sha256 "9886032b8eb44ab7f95625b61ec8a49a80d1c82d585ad687512acc29a256e8e1" symbol "BrowserHardenedWasmSignerController"
   x-evidence.lane "quint"
   x-evidence.control "Quint witness witnessWorkerDeathFenced and invariant invInterruptedWorkerFenced verify dead-worker fencing without signature release."
   x-release.requirement "WASM-SIGN-044"
@@ -986,11 +986,11 @@ requirement WasmSign051ScopedBrowserTiming:
   priority MUST
   owner "assurance"
   role gap
-  code_pin "../../../bindings/wasm-signer/test/scoped_timing.mjs" sha256 "210702d0ffd63e72514564ea355bfd44eb7eb2e8236634447cfa556b281004d5" symbol "welchTTest"
-  code_pin "../../../bindings/wasm-signer/test/scoped_timing.mjs" sha256 "210702d0ffd63e72514564ea355bfd44eb7eb2e8236634447cfa556b281004d5" symbol "measureNodeWasmTarget"
-  code_pin "../../../bindings/wasm-signer/test/scoped_timing.mjs" sha256 "210702d0ffd63e72514564ea355bfd44eb7eb2e8236634447cfa556b281004d5" symbol "measureNodeLeakyControl"
+  code_pin "../../../bindings/wasm-signer/test/scoped_timing.mjs" sha256 "b1e24be5b1f92382cdbd65b426ec5121e38c760b5e9ebe87fd78d165f5747bda" symbol "welchTTest"
+  code_pin "../../../bindings/wasm-signer/test/scoped_timing.mjs" sha256 "b1e24be5b1f92382cdbd65b426ec5121e38c760b5e9ebe87fd78d165f5747bda" symbol "measureNodeWasmTarget"
+  code_pin "../../../bindings/wasm-signer/test/scoped_timing.mjs" sha256 "b1e24be5b1f92382cdbd65b426ec5121e38c760b5e9ebe87fd78d165f5747bda" symbol "measureNodeLeakyControl"
   x-evidence.lane "ct-receipt"
-  x-evidence.control "Scoped browser/Wasm Welch t-test detects leaky Hamming-weight control at |t|=22.6831 while Wasm signing scores |t|=2.2205 (n=80+80); promotesToConstantTimeProof=false."
+  x-evidence.control "Scoped L0 browser/Wasm Welch t-test pinned to test/timing_worker.mjs (sha256=ee6fd13a3ccb0523..., 3906 B): Node leaky raw |t|=24.5129 (cropped 29.0885, n=400/360) vs Wasm target raw |t|=1.7148 (cropped 0.8421, n=100/90); live Chromium 159.0.8154.6 Dedicated Worker (COI=true) leaky raw |t|=19.3409 (cropped 23.8274, n=200/180) vs Wasm target raw |t|=0.7657 (cropped 0.436, n=60/54); promotesToConstantTimeProof=false."
   x-release.requirement "WASM-SIGN-051"
   trace "specs/wasm-signing/spec.md#requirement-wasm-sign-051-scoped-browser-timing"
   intent "When admitting a browser timing receipt, the release SHALL bind it to its exact artifact, runtime and workload with a detectable leaky control."
@@ -1093,7 +1093,7 @@ evidence EvWasmManifestBinding:
   kind conformance
   label derived
   tool sync-wasm
-  file "../../../bindings/wasm-signer/dist/wasm_manifest.json" sha256 "f95d9ce5264d22b85c3df09857d97f081a1956cc9616e5965358283dc7152ad8"
+  file "../../../bindings/wasm-signer/dist/wasm_manifest.json" sha256 "63b431f1edb4f21e20d08dc1eb63511d83fc89ad7aa2ca696544078d1607a363"
   trace "../../../bindings/wasm-signer/dist/crypto_wasm_signer.wasm"
   x-input.sha256 "a0f745b75cef2222bc92d9efb0f8a26d23524238cd77e91963671128e91002d0"
   backs WasmSign029ArtifactandEvidenceBinding
@@ -1104,9 +1104,9 @@ evidence EvBrowserCustodyPlaywrightE2E:
   kind conformance
   label derived
   tool playwright-chromium
-  file "../../../bindings/wasm-signer/dist/playwright_e2e_receipt.json" sha256 "500bbca0c911ae0dc53a82609d18f1c799d97e80c8731666bf193d81add9a4d5"
+  file "../../../bindings/wasm-signer/dist/playwright_e2e_receipt.json" sha256 "db3250315a88cd70b5244cc9cac208ae48a3b4eb184f58f27b76985b0ab4439e"
   trace "../../../bindings/wasm-signer/test/playwright_e2e.mjs"
-  x-input.sha256 "c61144cbb8bf27e300343d747bfcb395096cbb1971df4bbfcb63a81466229953"
+  x-input.sha256 "72fa840868dea47b444dbce3ea928f2a833014f0bea84e8b6e57c57f8ec2bb41"
   backs WasmSign003P256PrivateKeyGeneration, WasmSign004P256OpaquePersistence, WasmSign005P256SigningandEncoding, WasmSign006TypedKeyEnvelopes, WasmSign007WebAuthnPRFUnlock, WasmSign008ExplicitPassphraseUnlock, WasmSign009EnvelopeValidation, WasmSign011SecretClearingandTeardown, WasmSign012FreshEntropyGate, WasmSign013HedgedECDSANonce, WasmSign014HedgedSchnorrNonce, WasmSign018VerifiedSignatureRelease, WasmSign019ExactSigningProfiles, WasmSign020CrossOriginRequestChecks, WasmSign022SigningOriginPolicy, WasmSign023IsolationPostureReporting, WasmSign027ExplicitEphemeralMode, WasmSign028AdversarialVerificationControls, WasmSign035LocalExecutionOnly, WasmSign036StorageandQuotaFailure, WasmSign037NonceandComponentRejection, WasmSign038ExistingKeyandPermissionFence, WasmSign039ContextCapabilityReport, WasmSign040AuthorizedFrameAncestors, WasmSign041FramedCredentialDelegation, WasmSign042TopLevelApprovalHandoff, WasmSign043SecretBufferOwnership
   note "Live Playwright Chromium 159.0.8154.6 E2E (5/5 suites across 4 local origins against real MoonBit Wasm, all 6 signing profiles cross-verified independently via Node OpenSSL and textbook BIP-340, plus production worker wal_* rejection, ApprovalRegistry UI wiring, frame allowlist, alias-path 404, and zero-OPFS ephemeral proof) plus Node conformance suite (13/13 suites, RFC 9106 Argon2id bit-identical to OpenSSL, simulated WebAuthn PRF boundary; hardware PRF devices remain device-qualified)."
 end
@@ -1115,9 +1115,9 @@ evidence EvScopedBrowserTiming:
   kind x-wasm-signer.ct-receipt
   label derived
   tool scoped-timing
-  file "../../../bindings/wasm-signer/dist/scoped_timing_receipt.json" sha256 "f5648a151f50ad9b742ac668048639ab2499ffc0a4a96270ba584faf3866700d"
+  file "../../../bindings/wasm-signer/dist/scoped_timing_receipt.json" sha256 "b7b3920eb460bcd51053f49e7b80c85be42d09948e7c77964423ef77b0f1e0aa"
   trace "../../../bindings/wasm-signer/test/scoped_timing.mjs"
-  x-input.sha256 "210702d0ffd63e72514564ea355bfd44eb7eb2e8236634447cfa556b281004d5"
+  x-input.sha256 "b1e24be5b1f92382cdbd65b426ec5121e38c760b5e9ebe87fd78d165f5747bda"
   x-receipt.promotes-to-ct-proof "false"
   backs WasmSign051ScopedBrowserTiming
   note "Scoped browser/Wasm Welch t-test telemetry receipt (L0, promotesToConstantTimeProof=false): detects intentionally leaky Hamming-weight control in both Node and live Chromium Dedicated Worker (executionScope=dedicated_worker) while production Wasm target stays within |t| < 4.5. Explicitly non-upgradable to native constant-time proof."

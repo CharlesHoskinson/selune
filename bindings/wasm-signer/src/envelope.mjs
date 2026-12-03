@@ -6,6 +6,8 @@
 import {
   ABI_CONSTANTS,
   ENVELOPE_SCHEMA_VERSION,
+  ENVELOPE_SCHEMA_VERSION_V1,
+  ENVELOPE_SCHEMA_VERSION_V2,
   ErrorCode,
   KeyAlgorithm,
   SigningError,
@@ -28,7 +30,7 @@ export const PINNED_PBKDF2_PARAMS = Object.freeze({
   keyBits: 256,
 });
 
-const ALLOWED_ENVELOPE_KEYS = new Set([
+const ALLOWED_ENVELOPE_V1_KEYS = new Set([
   "schemaVersion",
   "wrappingMethod",
   "vaultId",
@@ -40,13 +42,17 @@ const ALLOWED_ENVELOPE_KEYS = new Set([
   "saltHex",
   "ivHex",
   "ciphertextHex",
-  "wrapIvHex",
-  "wrappedKeyHex",
   "recoveryRoutes",
 ]);
 
+const ALLOWED_ENVELOPE_V2_KEYS = new Set([
+  ...ALLOWED_ENVELOPE_V1_KEYS,
+  "wrapIvHex",
+  "wrappedKeyHex",
+]);
+
 function buildEnvelopeDekWrapAad(canonicalAad, ivBytes, ciphertextBytes) {
-  const prefix = TEXT_ENCODER.encode("SELUNE-ENVELOPE-DEK-WRAP-V1\0");
+  const prefix = TEXT_ENCODER.encode("SELUNE-ENVELOPE-DEK-WRAP-V2\0");
   const out = new Uint8Array(prefix.byteLength + canonicalAad.byteLength + ivBytes.byteLength + ciphertextBytes.byteLength);
   let off = 0;
   out.set(prefix, off);
@@ -93,7 +99,10 @@ export function buildEnvelopeCanonicalAad(header) {
   const alg = assertSecp256k1Algorithm(header.algorithm);
   const method = assertEnumValue(WrappingMethod, header.wrappingMethod, "wrappingMethod", ErrorCode.ERR_ENVELOPE_MALFORMED);
   const pubHex = validatePublicKeyForAlgorithm(alg, header.publicKeyHex);
-  if (header.schemaVersion !== ENVELOPE_SCHEMA_VERSION) {
+  if (
+    header.schemaVersion !== ENVELOPE_SCHEMA_VERSION_V1 &&
+    header.schemaVersion !== ENVELOPE_SCHEMA_VERSION_V2
+  ) {
     throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, `Unsupported envelope schemaVersion: ${String(header.schemaVersion)}`);
   }
   if (typeof header.vaultId !== "string" || header.vaultId.length === 0 || header.vaultId.length > 128) {
@@ -112,8 +121,13 @@ export function buildEnvelopeCanonicalAad(header) {
   const normalizedRoutes = rawRoutes.map((route) =>
     assertEnumValue(WrappingMethod, route, "recoveryRoutes[]", ErrorCode.ERR_ENVELOPE_MALFORMED)
   );
+  // Strict domain separation between v0.3.1 v1 direct envelopes and v0.3.2 v2 two-tier in-WASM envelopes (`R2-B01`).
+  const domain =
+    header.schemaVersion === ENVELOPE_SCHEMA_VERSION_V1
+      ? "SELUNE-ENVELOPE-AAD-V1"
+      : "SELUNE-ENVELOPE-AAD-V2";
   const canonicalObj = {
-    domain: "SELUNE-ENVELOPE-AAD-V1",
+    domain,
     schemaVersion: header.schemaVersion,
     wrappingMethod: method,
     vaultId: header.vaultId,
@@ -253,6 +267,116 @@ function drawUniqueFreshBytes(byteLen, retainedHexSet, label, cryptoObj) {
   );
 }
 
+async function sealSecp256k1EnvelopeV2Internal({
+  secretScalar32,
+  wrappingKey,
+  wrappingMethod,
+  vaultId,
+  keyId,
+  epoch,
+  algorithm,
+  kdfParams,
+  publicKeyHex,
+  saltBytes,
+  saltHex,
+  retainedSalts,
+  retainedIvs,
+  recoveryRoutes,
+  recordSaltInRetained,
+  cryptoObj,
+}) {
+  const { bytes: ivBytes, hex: ivHex } = drawUniqueFreshBytes(12, retainedIvs, "iv", cryptoObj);
+  retainedIvs.add(ivHex);
+  const { bytes: wrapIvBytes, hex: wrapIvHex } = drawUniqueFreshBytes(12, retainedIvs, "wrap_iv", cryptoObj);
+
+  const normalizedRoutes = Array.isArray(recoveryRoutes) ? [...recoveryRoutes] : [wrappingMethod];
+  const header = {
+    schemaVersion: ENVELOPE_SCHEMA_VERSION_V2,
+    wrappingMethod,
+    vaultId,
+    keyId,
+    epoch,
+    algorithm,
+    kdfParams: kdfParams ?? null,
+    publicKeyHex: validatePublicKeyForAlgorithm(algorithm, publicKeyHex),
+    recoveryRoutes: normalizedRoutes,
+  };
+  const aad = buildEnvelopeCanonicalAad(header);
+
+  // Two-tier authenticated envelope (`R1-14`, `R2-B01`, schemaVersion=2):
+  // 1. Fresh 32-byte per-envelope DEK seals `secretScalar32` with AES-256-GCM(iv, canonicalAad),
+  //    decrypted strictly inside linear-memory Wasm via `ws_unwrap_secp256k1_envelope`.
+  // 2. Non-extractable WebCrypto `wrappingKey` (KEK) authenticates & wraps ONLY the 32-byte DEK
+  //    bound to `SELUNE-ENVELOPE-DEK-WRAP-V2\0 || canonicalAad || iv || ciphertext`.
+  // Note: the 32-byte per-envelope DEK transits an inventoried JS Uint8Array bridge during seal
+  // and unwrap before immediate zeroization + OR-readback verification; residual host/V8 copies
+  // remain explicitly classified under permanent non-upgradable boundary WasmSign048.
+  const dek = new Uint8Array(32);
+  let ciphertext;
+  let wrappedKey;
+  try {
+    do {
+      cryptoObj.getRandomValues(dek);
+    } while (isAllZero(dek));
+
+    const dekCryptoKey = await cryptoObj.subtle.importKey(
+      "raw",
+      dek,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt"]
+    );
+    const ciphertextBuf = await cryptoObj.subtle.encrypt(
+      { name: "AES-GCM", iv: ivBytes, additionalData: aad, tagLength: 128 },
+      dekCryptoKey,
+      secretScalar32
+    );
+    ciphertext = new Uint8Array(ciphertextBuf);
+    // 32B scalar + 16B GCM tag = 48B ciphertext
+    if (ciphertext.byteLength !== 48) {
+      throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Unexpected AES-256-GCM ciphertext length");
+    }
+
+    const wrapAad = buildEnvelopeDekWrapAad(aad, ivBytes, ciphertext);
+    const wrappedKeyBuf = await cryptoObj.subtle.encrypt(
+      { name: "AES-GCM", iv: wrapIvBytes, additionalData: wrapAad, tagLength: 128 },
+      wrappingKey,
+      dek
+    );
+    wrappedKey = new Uint8Array(wrappedKeyBuf);
+    if (wrappedKey.byteLength !== 48) {
+      throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Unexpected wrapped DEK ciphertext length");
+    }
+  } finally {
+    zeroAndVerifyBuffer(dek, "seal_envelope_dek_ephemeral");
+  }
+
+  const envelope = Object.freeze({
+    ...header,
+    saltHex,
+    ivHex,
+    ciphertextHex: bytesToHex(ciphertext),
+    wrapIvHex,
+    wrappedKeyHex: bytesToHex(wrappedKey),
+    recoveryRoutes: normalizedRoutes,
+  });
+
+  const encodedSize = TEXT_ENCODER.encode(JSON.stringify(envelope)).byteLength;
+  if (encodedSize > ABI_CONSTANTS.MAX_ENVELOPE_BYTES) {
+    throw new SigningError(
+      ErrorCode.ERR_PAYLOAD_TOO_LARGE,
+      `Serialized envelope (${encodedSize} B) exceeds 4 KiB cap (${ABI_CONSTANTS.MAX_ENVELOPE_BYTES})`
+    );
+  }
+
+  if (recordSaltInRetained && retainedSalts instanceof Set) {
+    retainedSalts.add(saltHex);
+  }
+  retainedIvs.add(wrapIvHex);
+
+  return envelope;
+}
+
 export async function sealSecp256k1Envelope({
   secretScalar32,
   wrappingKey,
@@ -302,91 +426,24 @@ export async function sealSecp256k1Envelope({
     saltHex = drawn.hex;
   }
 
-  const { bytes: ivBytes, hex: ivHex } = drawUniqueFreshBytes(12, retainedIvs, "iv", cryptoObj);
-  retainedIvs.add(ivHex);
-  const { bytes: wrapIvBytes, hex: wrapIvHex } = drawUniqueFreshBytes(12, retainedIvs, "wrap_iv", cryptoObj);
-
-  const normalizedRoutes = Array.isArray(recoveryRoutes) ? [...recoveryRoutes] : [wrappingMethod];
-  const header = {
-    schemaVersion: ENVELOPE_SCHEMA_VERSION,
+  return sealSecp256k1EnvelopeV2Internal({
+    secretScalar32: scalar,
+    wrappingKey,
     wrappingMethod,
     vaultId,
     keyId,
     epoch,
     algorithm,
-    kdfParams: kdfParams ?? null,
-    publicKeyHex: validatePublicKeyForAlgorithm(algorithm, publicKeyHex),
-    recoveryRoutes: normalizedRoutes,
-  };
-  const aad = buildEnvelopeCanonicalAad(header);
-
-  // Two-tier authenticated envelope (`R1-14`):
-  // 1. Fresh 32-byte per-envelope DEK seals `secretScalar32` with AES-256-GCM(iv, canonicalAad),
-  //    decrypted strictly inside linear-memory Wasm via `ws_unwrap_secp256k1_envelope`.
-  // 2. Non-extractable WebCrypto `wrappingKey` (KEK) authenticates & wraps ONLY the 32-byte DEK
-  //    bound to `canonicalAad || iv || ciphertext`, so WebCrypto NEVER sees plaintext `d` on sign!
-  const dek = new Uint8Array(32);
-  let ciphertext;
-  let wrappedKey;
-  try {
-    do {
-      cryptoObj.getRandomValues(dek);
-    } while (isAllZero(dek));
-
-    const dekCryptoKey = await cryptoObj.subtle.importKey(
-      "raw",
-      dek,
-      { name: "AES-GCM", length: 256 },
-      false,
-      ["encrypt"]
-    );
-    const ciphertextBuf = await cryptoObj.subtle.encrypt(
-      { name: "AES-GCM", iv: ivBytes, additionalData: aad, tagLength: 128 },
-      dekCryptoKey,
-      scalar
-    );
-    ciphertext = new Uint8Array(ciphertextBuf);
-    // 32B scalar + 16B GCM tag = 48B ciphertext
-    if (ciphertext.byteLength !== 48) {
-      throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Unexpected AES-256-GCM ciphertext length");
-    }
-
-    const wrapAad = buildEnvelopeDekWrapAad(aad, ivBytes, ciphertext);
-    const wrappedKeyBuf = await cryptoObj.subtle.encrypt(
-      { name: "AES-GCM", iv: wrapIvBytes, additionalData: wrapAad, tagLength: 128 },
-      wrappingKey,
-      dek
-    );
-    wrappedKey = new Uint8Array(wrappedKeyBuf);
-    if (wrappedKey.byteLength !== 48) {
-      throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Unexpected wrapped DEK ciphertext length");
-    }
-  } finally {
-    zeroAndVerifyBuffer(dek, "seal_envelope_dek_ephemeral");
-  }
-
-  const envelope = Object.freeze({
-    ...header,
+    kdfParams,
+    publicKeyHex,
+    saltBytes,
     saltHex,
-    ivHex,
-    ciphertextHex: bytesToHex(ciphertext),
-    wrapIvHex,
-    wrappedKeyHex: bytesToHex(wrappedKey),
-    recoveryRoutes: normalizedRoutes,
+    retainedSalts,
+    retainedIvs,
+    recoveryRoutes,
+    recordSaltInRetained: true,
+    cryptoObj,
   });
-
-  const encodedSize = TEXT_ENCODER.encode(JSON.stringify(envelope)).byteLength;
-  if (encodedSize > ABI_CONSTANTS.MAX_ENVELOPE_BYTES) {
-    throw new SigningError(
-      ErrorCode.ERR_PAYLOAD_TOO_LARGE,
-      `Serialized envelope (${encodedSize} B) exceeds 4 KiB cap (${ABI_CONSTANTS.MAX_ENVELOPE_BYTES})`
-    );
-  }
-
-  retainedSalts.add(saltHex);
-  retainedIvs.add(wrapIvHex);
-
-  return envelope;
 }
 
 export function validateEnvelopeStructure(envelope, expected = {}) {
@@ -400,13 +457,15 @@ export function validateEnvelopeStructure(envelope, expected = {}) {
       `Envelope (${encodedSize} B) exceeds 4 KiB cap (${ABI_CONSTANTS.MAX_ENVELOPE_BYTES})`
     );
   }
-  for (const key of Object.keys(envelope)) {
-    if (!ALLOWED_ENVELOPE_KEYS.has(key)) {
-      throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, `Unknown envelope field: ${key}`);
-    }
+  const version = envelope.schemaVersion;
+  if (version !== ENVELOPE_SCHEMA_VERSION_V1 && version !== ENVELOPE_SCHEMA_VERSION_V2) {
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, `Unsupported envelope schemaVersion: ${String(version)}`);
   }
-  if (envelope.schemaVersion !== ENVELOPE_SCHEMA_VERSION) {
-    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, `Unsupported envelope schemaVersion: ${envelope.schemaVersion}`);
+  const allowedKeys = version === ENVELOPE_SCHEMA_VERSION_V1 ? ALLOWED_ENVELOPE_V1_KEYS : ALLOWED_ENVELOPE_V2_KEYS;
+  for (const key of Object.keys(envelope)) {
+    if (!allowedKeys.has(key)) {
+      throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, `Unknown envelope field for v${version}: ${key}`);
+    }
   }
   assertSecp256k1Algorithm(envelope.algorithm);
   assertEnumValue(WrappingMethod, envelope.wrappingMethod, "wrappingMethod", ErrorCode.ERR_ENVELOPE_MALFORMED);
@@ -421,22 +480,27 @@ export function validateEnvelopeStructure(envelope, expected = {}) {
   const salt = hexToBytes(envelope.saltHex, "saltHex");
   const iv = hexToBytes(envelope.ivHex, "ivHex");
   const ciphertext = hexToBytes(envelope.ciphertextHex, "ciphertextHex");
-  const wrapIv = hexToBytes(envelope.wrapIvHex, "wrapIvHex");
-  const wrappedKey = hexToBytes(envelope.wrappedKeyHex, "wrappedKeyHex");
   if (salt.byteLength !== 16 || isAllZero(salt)) {
     throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid envelope salt length or all-zero salt");
   }
   if (iv.byteLength !== 12 || isAllZero(iv)) {
     throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid envelope IV length or all-zero IV");
   }
-  if (wrapIv.byteLength !== 12 || isAllZero(wrapIv) || envelope.wrapIvHex === envelope.ivHex) {
-    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid or collided envelope wrapIv");
-  }
   if (ciphertext.byteLength !== 48) {
     throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid envelope ciphertext length (expected 32B scalar + 16B tag)");
   }
-  if (wrappedKey.byteLength !== 48) {
-    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid wrapped DEK length (expected 32B key + 16B tag)");
+
+  let wrapIv = null;
+  let wrappedKey = null;
+  if (version === ENVELOPE_SCHEMA_VERSION_V2) {
+    wrapIv = hexToBytes(envelope.wrapIvHex, "wrapIvHex");
+    wrappedKey = hexToBytes(envelope.wrappedKeyHex, "wrappedKeyHex");
+    if (wrapIv.byteLength !== 12 || isAllZero(wrapIv) || envelope.wrapIvHex === envelope.ivHex) {
+      throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid or collided envelope wrapIv");
+    }
+    if (wrappedKey.byteLength !== 48) {
+      throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Invalid wrapped DEK length (expected 32B key + 16B tag)");
+    }
   }
 
   if (expected.vaultId !== undefined && envelope.vaultId !== expected.vaultId) {
@@ -458,21 +522,157 @@ export function validateEnvelopeStructure(envelope, expected = {}) {
     throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Envelope publicKeyHex mismatch");
   }
 
-  return { salt, iv, ciphertext, wrapIv, wrappedKey };
+  return { schemaVersion: version, salt, iv, ciphertext, wrapIv, wrappedKey };
 }
 
-// Production in-WASM unwrap helper (`R1-14`): authenticates & unwraps ONLY the 32-byte
-// per-envelope DEK using non-extractable `wrappingKey` while keeping the secp256k1 scalar
-// ciphertext completely encrypted until `ws_unwrap_secp256k1_envelope` runs inside linear
-// WASM memory. Caller MUST copy `dek` into WASM linear memory and zero+OR-verify `dek`
-// BEFORE invoking `ws_unwrap_secp256k1_envelope`.
+async function decryptV1EnvelopeDirect({ envelope, wrappingKey, iv, ciphertext, cryptoObj }) {
+  const aad = buildEnvelopeCanonicalAad(envelope);
+  let plaintextBuf;
+  try {
+    plaintextBuf = await cryptoObj.subtle.decrypt(
+      { name: "AES-GCM", iv, additionalData: aad, tagLength: 128 },
+      wrappingKey,
+      ciphertext
+    );
+  } catch {
+    throw new SigningError(
+      ErrorCode.ERR_ENVELOPE_AUTH_FAILED,
+      "AES-256-GCM v1 envelope authentication failed (wrong wrapping key, tampered AAD, or corrupted tag)"
+    );
+  }
+  const secretScalar = new Uint8Array(plaintextBuf);
+  if (secretScalar.byteLength !== 32 || isAllZero(secretScalar)) {
+    zeroAndVerifyBuffer(secretScalar, "rejected_v1_envelope_plaintext");
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "Decrypted v1 envelope scalar is invalid or zero");
+  }
+  return secretScalar;
+}
+
+// Authenticated v0.3.1 (schemaVersion=1) -> v0.3.2 (schemaVersion=2) envelope migration (`R2-B01`).
+// Verifies all vaultId/keyId/epoch/algorithm/publicKey bindings and authenticates the v1 GCM tag
+// under `wrappingKey` before re-sealing into schemaVersion=2 with fresh non-colliding IVs,
+// preserving saltHex (unless caller supplies a fresh `newWrappingKey` + `newSalt`) and wiping the
+// transient v1 scalar immediately with OR-readback verification.
+export async function migrateSecp256k1EnvelopeV1ToV2({
+  envelope,
+  wrappingKey,
+  expected = {},
+  retainedIvs = null,
+  retainedSalts = null,
+  newWrappingKey = null,
+  newSalt = null,
+  cryptoObj = globalThis.crypto,
+}) {
+  const parsed = validateEnvelopeStructure(envelope, expected);
+  if (parsed.schemaVersion !== ENVELOPE_SCHEMA_VERSION_V1) {
+    throw new SigningError(
+      ErrorCode.ERR_ENVELOPE_MALFORMED,
+      `migrateSecp256k1EnvelopeV1ToV2 requires schemaVersion=1, got ${parsed.schemaVersion}`
+    );
+  }
+  if (!wrappingKey || wrappingKey.extractable !== false) {
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_AUTH_FAILED, "Migration requires a non-extractable AES-GCM CryptoKey");
+  }
+
+  const targetWrappingKey = newWrappingKey ?? wrappingKey;
+  if (!targetWrappingKey || targetWrappingKey.extractable !== false) {
+    throw new SigningError(
+      ErrorCode.ERR_ENVELOPE_MALFORMED,
+      "Migration target wrappingKey must be a non-extractable AES-GCM CryptoKey"
+    );
+  }
+
+  let targetSaltBytes = parsed.salt;
+  let targetSaltHex = envelope.saltHex;
+  let recordSaltInRetained = false;
+  if (newWrappingKey !== null) {
+    if (!(retainedSalts instanceof Set)) {
+      throw new SigningError(
+        ErrorCode.ERR_INVALID_REQUEST,
+        "Migration with newWrappingKey requires retainedSalts Set for collision prevention"
+      );
+    }
+    if (newSalt === null) {
+      throw new SigningError(
+        ErrorCode.ERR_INVALID_REQUEST,
+        "Migration with newWrappingKey requires explicit non-colliding newSalt"
+      );
+    }
+    targetSaltBytes = toUint8Array(newSalt, "newSalt");
+    if (targetSaltBytes.byteLength !== 16 || isAllZero(targetSaltBytes)) {
+      throw new SigningError(ErrorCode.ERR_ENTROPY_INVALID, "Migration newSalt must be 16 non-zero bytes");
+    }
+    targetSaltHex = bytesToHex(targetSaltBytes);
+    if (targetSaltHex === envelope.saltHex || retainedSalts.has(targetSaltHex)) {
+      throw new SigningError(ErrorCode.ERR_ENTROPY_INVALID, "Migration newSalt collides with retained or prior v1 salt");
+    }
+    recordSaltInRetained = true;
+  }
+
+  const effectiveRetainedIvs = retainedIvs instanceof Set ? retainedIvs : new Set();
+  effectiveRetainedIvs.add(envelope.ivHex);
+
+  const scalar = await decryptV1EnvelopeDirect({
+    envelope,
+    wrappingKey,
+    iv: parsed.iv,
+    ciphertext: parsed.ciphertext,
+    cryptoObj,
+  });
+  let migratedEnvelope;
+  let migrationWipeReceipt;
+  try {
+    migratedEnvelope = await sealSecp256k1EnvelopeV2Internal({
+      secretScalar32: scalar,
+      wrappingKey: targetWrappingKey,
+      wrappingMethod: envelope.wrappingMethod,
+      vaultId: envelope.vaultId,
+      keyId: envelope.keyId,
+      epoch: envelope.epoch,
+      algorithm: envelope.algorithm,
+      kdfParams: envelope.kdfParams ?? null,
+      publicKeyHex: envelope.publicKeyHex,
+      saltBytes: targetSaltBytes,
+      saltHex: targetSaltHex,
+      retainedSalts,
+      retainedIvs: effectiveRetainedIvs,
+      recoveryRoutes: envelope.recoveryRoutes,
+      recordSaltInRetained,
+      cryptoObj,
+    });
+  } finally {
+    migrationWipeReceipt = zeroAndVerifyBuffer(scalar, "v1_migration_scalar_ephemeral");
+  }
+
+  return Object.freeze({
+    envelope: migratedEnvelope,
+    migratedFromVersion: ENVELOPE_SCHEMA_VERSION_V1,
+    migratedToVersion: ENVELOPE_SCHEMA_VERSION_V2,
+    migrationWipeReceipt,
+  });
+}
+
+// Production in-WASM unwrap helper (`R1-14`, `R2-B01`): authenticates & unwraps ONLY the 32-byte
+// per-envelope DEK from a schemaVersion=2 envelope using non-extractable `wrappingKey` while
+// keeping the secp256k1 scalar ciphertext encrypted until `ws_unwrap_secp256k1_envelope` runs
+// inside linear WASM memory. Caller MUST copy `dek` into WASM linear memory and zero+OR-verify
+// `dek` BEFORE invoking `ws_unwrap_secp256k1_envelope`.
+// Note: the transient 32-byte DEK is key-equivalent to `d` when paired with ciphertext/IV/AAD
+// and is explicitly tracked under permanent non-upgradable erasure boundary `WasmSign048`.
 export async function unwrapEnvelopeForWasm({
   envelope,
   wrappingKey,
   expected = {},
   cryptoObj = globalThis.crypto,
 }) {
-  const { iv, ciphertext, wrapIv, wrappedKey } = validateEnvelopeStructure(envelope, expected);
+  const parsed = validateEnvelopeStructure(envelope, expected);
+  if (parsed.schemaVersion !== ENVELOPE_SCHEMA_VERSION_V2) {
+    throw new SigningError(
+      ErrorCode.ERR_ENVELOPE_MALFORMED,
+      `unwrapEnvelopeForWasm requires schemaVersion=${ENVELOPE_SCHEMA_VERSION_V2}; migrate v1 envelopes via migrateSecp256k1EnvelopeV1ToV2 first`
+    );
+  }
+  const { iv, ciphertext, wrapIv, wrappedKey } = parsed;
   if (!wrappingKey || wrappingKey.extractable !== false) {
     throw new SigningError(ErrorCode.ERR_ENVELOPE_AUTH_FAILED, "Unwrap requires a non-extractable AES-GCM CryptoKey");
   }
@@ -506,14 +706,28 @@ export async function unwrapEnvelopeForWasm({
 }
 
 // Offline/recovery envelope opener for unit tests and recovery verification.
+// Supports BOTH unchanged v0.3.1 `schemaVersion=1` envelopes AND v0.3.2 `schemaVersion=2` envelopes.
 // Production signing in `signing_core.mjs` MUST NEVER call this helper; it uses
-// `unwrapEnvelopeForWasm` + in-WASM `ws_unwrap_secp256k1_envelope` (`R1-14`).
+// `migrateSecp256k1EnvelopeV1ToV2` (for legacy v1) + `unwrapEnvelopeForWasm` + in-WASM `ws_unwrap_secp256k1_envelope`.
 export async function openSecp256k1Envelope({
   envelope,
   wrappingKey,
   expected = {},
   cryptoObj = globalThis.crypto,
 }) {
+  const parsed = validateEnvelopeStructure(envelope, expected);
+  if (!wrappingKey || wrappingKey.extractable !== false) {
+    throw new SigningError(ErrorCode.ERR_ENVELOPE_AUTH_FAILED, "Unwrap requires a non-extractable AES-GCM CryptoKey");
+  }
+  if (parsed.schemaVersion === ENVELOPE_SCHEMA_VERSION_V1) {
+    return decryptV1EnvelopeDirect({
+      envelope,
+      wrappingKey,
+      iv: parsed.iv,
+      ciphertext: parsed.ciphertext,
+      cryptoObj,
+    });
+  }
   const { dek, iv, ciphertext, aad } = await unwrapEnvelopeForWasm({
     envelope,
     wrappingKey,

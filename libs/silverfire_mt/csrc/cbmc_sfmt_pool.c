@@ -149,15 +149,56 @@ static void check_owned_fd_state(void) {
   }
 }
 
+static void check_pidfd_reap_disposition(void) {
+  int32_t pidfd = nondet_i32();
+  int32_t wait_rc = nondet_i32();
+  int32_t exited_pid = nondet_i32();
+  int32_t wait_errno = nondet_i32();
+
+  int32_t d = sfmt_classify_pidfd_reap_disposition(pidfd, wait_rc, exited_pid, wait_errno);
+  __CPROVER_assert(
+      d == SFMT_REAP_CONFIRMED_EXITED ||
+      d == SFMT_REAP_RETRYABLE_STILL_RUNNING ||
+      d == SFMT_REAP_OWNERSHIP_LOST,
+      "pidfd reap disposition is always one of the 3 canonical states (R1-09)");
+  if (pidfd < 0) {
+    __CPROVER_assert(d == SFMT_REAP_OWNERSHIP_LOST, "negative pidfd -> OWNERSHIP_LOST");
+  } else if (wait_rc == 0) {
+    __CPROVER_assert(
+        (d == SFMT_REAP_CONFIRMED_EXITED) == (exited_pid > 0),
+        "waitid==0 confirms exit iff exited_pid > 0");
+    __CPROVER_assert(
+        (d == SFMT_REAP_RETRYABLE_STILL_RUNNING) == (exited_pid <= 0),
+        "waitid==0 with exited_pid==0 is RETRYABLE_STILL_RUNNING");
+  } else if (wait_errno == ECHILD || wait_errno == EBADF ||
+             wait_errno == EINVAL || wait_errno == ESRCH) {
+    __CPROVER_assert(
+        d == SFMT_REAP_OWNERSHIP_LOST,
+        "ECHILD/EBADF/EINVAL/ESRCH classifies as OWNERSHIP_LOST (never retry numeric PID)");
+  } else {
+    __CPROVER_assert(
+        d == SFMT_REAP_RETRYABLE_STILL_RUNNING,
+        "EINTR or transient error keeps stable pidfd RETRYABLE_STILL_RUNNING");
+  }
+}
+
 static void check_reap_summary(void) {
   int32_t expected_live = nondet_i32();
   int32_t reaped = nondet_i32();
-  int32_t echild_seen = nondet_i32();
+  int32_t ownership_lost = nondet_i32();
+  int32_t still_running = nondet_i32();
   int32_t err_seen = nondet_i32();
 
-  int32_t rc = sfmt_validate_reap_summary(expected_live, reaped, echild_seen, err_seen);
-  if (expected_live < 0 || reaped < 0 || err_seen < 0 || echild_seen != 0 || reaped != expected_live) {
-    __CPROVER_assert(rc < 0, "unconfirmed or erroneous reap always fails closed (< 0)");
+  int32_t rc = sfmt_validate_reap_summary(
+      expected_live, reaped, ownership_lost, still_running, err_seen);
+  if (expected_live < 0 || reaped < 0 || ownership_lost < 0 || still_running < 0) {
+    __CPROVER_assert(rc == -EINVAL, "negative reap counters fail closed with -EINVAL");
+  } else if (err_seen < 0) {
+    __CPROVER_assert(rc == err_seen, "negative err_seen propagates fail-closed");
+  } else if (still_running > 0) {
+    __CPROVER_assert(rc == -EAGAIN, "any RETRYABLE_STILL_RUNNING slot returns -EAGAIN");
+  } else if (ownership_lost > 0 || reaped != expected_live) {
+    __CPROVER_assert(rc == -ECHILD, "any OWNERSHIP_LOST or shortfall returns -ECHILD");
   } else {
     __CPROVER_assert(rc == expected_live && rc >= 0, "confirmed reap returns exact live count");
   }
@@ -213,22 +254,24 @@ static void check_ipc_header_bounds(void) {
       (version == SFMT_WIRE_VERSION) &&
       (msg_type >= 1U && msg_type <= 5U) &&
       (start_slot <= 0x7FFFFFFFU && item_count <= 0x7FFFFFFFU) &&
+      ((uint64_t)start_slot + (uint64_t)item_count <= 0x7FFFFFFFULL) &&
       (payload_len <= max_frame && payload_len <= SFMT_WIRE_MAX_FRAME_BYTES) &&
-      (msg_type != 1U || payload_len == SFMT_WIRE_READY_PAYLOAD_BYTES) &&
+      (msg_type != 1U || (op_kind == 0U && payload_len == SFMT_WIRE_READY_PAYLOAD_BYTES)) &&
       ((msg_type != 2U && msg_type != 3U) ||
        (op_kind >= SFMT_WIRE_MIN_OP_KIND && op_kind <= SFMT_WIRE_MAX_OP_KIND)) &&
-      (msg_type != 4U || (payload_len == 0U && item_count == 0U));
+      (msg_type != 4U || (op_kind == 0U && payload_len == 0U && item_count == 0U)) &&
+      (msg_type != 5U || op_kind == 0U);
 
   __CPROVER_assert(
       (rc == 0) == expected_ok,
-      "live sfmt_validate_ipc_header_raw enforces exact 32-byte SFMT-v1 header framing contract");
+      "live sfmt_validate_ipc_header_raw enforces exact 32-byte SFMT-v1 header framing contract incl. start_slot+item_count<=INT32_MAX and op_kind==0 on control frames (B-06)");
 }
 
 #ifdef CBMC_NEGATIVE_CONTROL
 static void check_seeded_defect_control(void) {
   /* Deliberate negative control: assert that an unconfirmed reap (reaped=0,
    * expected_live=1) is accepted as >= 0. CBMC MUST refute this claim. */
-  int32_t rc = sfmt_validate_reap_summary(1, 0, 0, 0);
+  int32_t rc = sfmt_validate_reap_summary(1, 0, 0, 1, 0);
   __CPROVER_assert(rc >= 0, "NEGATIVE_CONTROL_MUST_FAIL: unconfirmed reap accepted");
 }
 #endif
@@ -238,6 +281,7 @@ int main(void) {
   check_map_revents();
   check_bootstrap_identity();
   check_owned_fd_state();
+  check_pidfd_reap_disposition();
   check_reap_summary();
   check_nb_span();
   check_ipc_header_bounds();

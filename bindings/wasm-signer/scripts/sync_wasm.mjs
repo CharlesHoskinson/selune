@@ -18,6 +18,8 @@ import {
   WORKER_BUNDLE_PIN_ASSET,
   WORKER_CLOSURE_ASSETS,
   computeWorkerAssetBundleSha256,
+  formatCanonicalWorkerBundlePinModule,
+  verifyCanonicalWorkerBundlePinBytes,
   verifyWorkerClosureCompleteness,
 } from "../server/signer_server.mjs";
 
@@ -315,7 +317,74 @@ const DIV_REM_I32_OPCODES = new Map([
   [0x6f, "i32.rem_s"],
   [0x70, "i32.rem_u"],
 ]);
-const BUILTIN_FORMAT_FN_RE = /^\$_M0FPB(?:12hex__count32|14radix__count32|20int__to__string__hex|20int__to__string__dec|24int__to__string__generic)$/;
+// Binary-only instruction exemptions (`R1-13`): strictly keyed by exact binary function
+// index + exact binary function body length + exact binary function body SHA-256 (ZERO
+// reliance on WAT function names for any instruction exemption!).
+export const PINNED_TLSF_MEMORY_GROW_EXEMPTIONS = new Map([
+  [
+    4,
+    Object.freeze({
+      role: "tlsf_initialize",
+      bodyByteLength: 174,
+      bodySha256: "d026555a84990d9e12d50d941e4289e1e9e8c3c071c01182fc406303488f614b",
+    }),
+  ],
+  [
+    6,
+    Object.freeze({
+      role: "tlsf_grow_memory",
+      bodyByteLength: 128,
+      bodySha256: "d85ae630faa5d26425c6e8ccfc900c926b101cf0653737fe4f1442c95716c4e9",
+    }),
+  ],
+]);
+export const PINNED_BUILTIN_FORMAT_I32_DIV_REM_EXEMPTIONS = new Map([
+  [
+    484,
+    Object.freeze({
+      role: "builtin_radix_count32",
+      bodyByteLength: 59,
+      bodySha256: "b729d5d0725c877193cbe6ac69313bdb1384230f17d44f600aacb27249382a8d",
+      allowedOps: Object.freeze(["i32.div_u"]),
+    }),
+  ],
+  [
+    485,
+    Object.freeze({
+      role: "builtin_hex_count32",
+      bodyByteLength: 35,
+      bodySha256: "0f7037902a8fcea3cb6f59d87d88bd58cf7fdd6676440726c99b22335265d964",
+      allowedOps: Object.freeze(["i32.div_s"]),
+    }),
+  ],
+  [
+    487,
+    Object.freeze({
+      role: "builtin_int_to_string_dec",
+      bodyByteLength: 544,
+      bodySha256: "37dab6d68b831dabe46fcfc9d05458ad9bc073f445b530f1e99ea37c02acaa73",
+      allowedOps: Object.freeze(["i32.div_s", "i32.div_u", "i32.rem_s", "i32.rem_u"]),
+    }),
+  ],
+  [
+    488,
+    Object.freeze({
+      role: "builtin_int_to_string_generic",
+      bodyByteLength: 236,
+      bodySha256: "cbb72215893141890cd0a1de3ebb99bad8473d665b00567a40a82bdd6867b3e5",
+      allowedOps: Object.freeze(["i32.div_u"]),
+    }),
+  ],
+  [
+    489,
+    Object.freeze({
+      role: "builtin_int_to_string_hex",
+      bodyByteLength: 199,
+      bodySha256: "a6f84b9c94036febbee815b7dbf3e8d9ddd7d6ea823119ae703e5aa983a78c69",
+      allowedOps: Object.freeze(["i32.div_s", "i32.rem_s"]),
+    }),
+  ],
+]);
 const HEAP_START_MIN_OFFSET = 1310720;
 
 class WasmReader {
@@ -560,8 +629,12 @@ function decodeFunctionBody(bodyBytes, funcIdx) {
     }
   }
 
+  const bodySha256 = crypto.createHash("sha256").update(bodyBytes).digest("hex");
+
   return {
     funcIdx,
+    bodyByteLength: bodyBytes.byteLength,
+    bodySha256,
     directCalls,
     indirectCalls,
     unsupportedEdges,
@@ -934,7 +1007,30 @@ export function analyzeWasmBinaryReachability(
   const i64DivRemSites = new Set();
   const nonTlsfMemoryGrowSites = new Set();
   const tlsfMemoryGrowSites = new Set();
+  const binaryExemptionBindings = new Map();
   let wsClearMemoryFillReachable = false;
+
+  const matchesPinnedTlsfExemption = (fIdx, body) => {
+    const pin = PINNED_TLSF_MEMORY_GROW_EXEMPTIONS.get(fIdx);
+    if (!pin) return null;
+    if (body.bodyByteLength === pin.bodyByteLength && body.bodySha256 === pin.bodySha256) {
+      return pin;
+    }
+    return null;
+  };
+
+  const matchesPinnedFormatDivExemption = (fIdx, body, op) => {
+    const pin = PINNED_BUILTIN_FORMAT_I32_DIV_REM_EXEMPTIONS.get(fIdx);
+    if (!pin) return null;
+    if (
+      body.bodyByteLength === pin.bodyByteLength &&
+      body.bodySha256 === pin.bodySha256 &&
+      pin.allowedOps.includes(op)
+    ) {
+      return pin;
+    }
+    return null;
+  };
 
   const rootSpecs = requiredExports.map((expName) => {
     const exp = mod.exportsMap.get(expName);
@@ -975,20 +1071,41 @@ export function analyzeWasmBinaryReachability(
       }
       if (body.memoryGrowCount > 0) {
         memGrowCount += body.memoryGrowCount;
-        if (binaryToWatVerified && fnLabel.startsWith("$tlsf/")) {
-          tlsfMemoryGrowSites.add(fnLabel);
+        // R1-13: Strictly binary-only exemption by exact (funcIdx, bodyByteLength, bodySha256);
+        // ZERO reliance on WAT function names!
+        const tlsfPin = matchesPinnedTlsfExemption(fIdx, body);
+        if (tlsfPin) {
+          tlsfMemoryGrowSites.add(`func#${fIdx}:${tlsfPin.role}:${body.bodySha256.slice(0, 16)}`);
+          binaryExemptionBindings.set(`memory_grow:${fIdx}`, {
+            kind: "tlsf_memory_grow",
+            funcIdx: fIdx,
+            role: tlsfPin.role,
+            bodyByteLength: body.bodyByteLength,
+            bodySha256: body.bodySha256,
+          });
         } else {
-          nonTlsfMemoryGrowSites.add(fnLabel);
+          nonTlsfMemoryGrowSites.add(`func#${fIdx}:${fnLabel}:${body.bodySha256.slice(0, 16)}`);
         }
       }
       for (const op of body.i64DivRemOps) {
-        i64DivRemSites.add(`${fnLabel}:${op}`);
+        i64DivRemSites.add(`func#${fIdx}:${fnLabel}:${op}`);
       }
       for (const op of body.i32DivRemOps) {
-        if (binaryToWatVerified && BUILTIN_FORMAT_FN_RE.test(fnLabel)) {
-          builtinFormatDivRemSites.add(`${fnLabel}:${op}`);
+        // R1-13: Strictly binary-only exemption by exact (funcIdx, bodyByteLength, bodySha256, op);
+        // ZERO reliance on WAT function names!
+        const fmtPin = matchesPinnedFormatDivExemption(fIdx, body, op);
+        if (fmtPin) {
+          builtinFormatDivRemSites.add(`func#${fIdx}:${fmtPin.role}:${op}:${body.bodySha256.slice(0, 16)}`);
+          binaryExemptionBindings.set(`i32_div_rem:${fIdx}`, {
+            kind: "builtin_format_i32_div_rem",
+            funcIdx: fIdx,
+            role: fmtPin.role,
+            bodyByteLength: body.bodyByteLength,
+            bodySha256: body.bodySha256,
+            allowedOps: [...fmtPin.allowedOps],
+          });
         } else {
-          cryptoDivRemSites.add(`${fnLabel}:${op}`);
+          cryptoDivRemSites.add(`func#${fIdx}:${fnLabel}:${op}:${body.bodySha256.slice(0, 16)}`);
         }
       }
       for (const callee of body.directCalls) {
@@ -1052,6 +1169,7 @@ export function analyzeWasmBinaryReachability(
     verified: reasons.length === 0,
     graphComplete: unresolvedEdges.length === 0,
     binaryDerived: true,
+    binaryOnlyExemptions: true,
     binaryToWatVerified,
     reasons,
     totalFunctions: mod.funcBodies.length,
@@ -1065,6 +1183,7 @@ export function analyzeWasmBinaryReachability(
     builtinFormattingDivRemSites: [...builtinFormatDivRemSites].sort(),
     nonTlsfMemoryGrowSites: [...nonTlsfMemoryGrowSites].sort(),
     tlsfMemoryGrowSites: [...tlsfMemoryGrowSites].sort(),
+    binaryExemptionBindings: [...binaryExemptionBindings.values()].sort((a, b) => a.funcIdx - b.funcIdx),
     perExport,
   };
 }
@@ -1093,7 +1212,9 @@ export function analyzeWatCallGraphReachability(
 }
 
 // Inert negative-control fixture builder (`R1-13`): constructs a minimal valid Wasm module
-// containing an unknown/unsupported edge (`call_indirect` with empty table, or `table.set`).
+// containing an unknown/unsupported edge (`call_indirect` with empty table, or `table.set`),
+// OR an unpinned `i32.div_u` / `memory.grow` paired with deceptive WAT names (`$_M0FPB12hex__count32`
+// / `$tlsf/growMemory`) proving exemptions NEVER trust WAT function names!
 export function assembleUnknownEdgeControlWasm({ mode = "empty_call_indirect" } = {}) {
   const I32 = 0x7f;
   const types = [[0x60, 0x00, 0x01, I32]];
@@ -1101,6 +1222,24 @@ export function assembleUnknownEdgeControlWasm({ mode = "empty_call_indirect" } 
     [...encodeStr("env"), ...encodeStr("memory"), 0x02, 0x01, ...encodeUleb(64), ...encodeUleb(64)],
   ];
   const tables = [[0x70, 0x01, ...encodeUleb(1), ...encodeUleb(1)]];
+  if (mode === "fake_wat_i32_div" || mode === "fake_wat_memory_grow") {
+    const fClear = encodeFuncBody([], [
+      ...i32Const(4096), ...i32Const(0), ...i32Const(8192), 0xfc, 0x0b, 0x00,
+      0x10, 0x01, // call func#1
+    ]);
+    const fTarget =
+      mode === "fake_wat_i32_div"
+        ? encodeFuncBody([], [...i32Const(10), ...i32Const(3), 0x6e]) // i32.div_u
+        : encodeFuncBody([], [...i32Const(0), 0x40, 0x00]); // memory.grow 0
+    return new Uint8Array([
+      0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+      ...encodeSection(1, encodeVec(types)),
+      ...encodeSection(2, encodeVec(imports)),
+      ...encodeSection(3, encodeVec([encodeUleb(0), encodeUleb(0)])),
+      ...encodeSection(7, encodeVec([[...encodeStr("ws_clear"), 0x00, 0x00]])),
+      ...encodeSection(10, encodeVec([fClear, fTarget])),
+    ]);
+  }
   const body =
     mode === "table_set"
       ? encodeFuncBody([], [...i32Const(0), 0xd0, 0x70, 0x26, 0x00, ...i32Const(0)])
@@ -1114,6 +1253,34 @@ export function assembleUnknownEdgeControlWasm({ mode = "empty_call_indirect" } 
     ...encodeSection(7, encodeVec([[...encodeStr("ws_clear"), 0x00, 0x00]])),
     ...encodeSection(10, encodeVec([body])),
   ]);
+}
+
+export function buildDeceptiveWatForFakeControl(mode) {
+  if (mode === "fake_wat_i32_div") {
+    return `(module
+(func $ws_clear (export "ws_clear") (result i32)
+  i32.const 4096
+  i32.const 0
+  i32.const 8192
+  memory.fill
+  call $_M0FPB12hex__count32)
+(func $_M0FPB12hex__count32 (result i32)
+  i32.const 10
+  i32.const 3
+  i32.div_u)
+)`;
+  }
+  return `(module
+(func $ws_clear (export "ws_clear") (result i32)
+  i32.const 4096
+  i32.const 0
+  i32.const 8192
+  memory.fill
+  call $tlsf/growMemory)
+(func $tlsf/growMemory (result i32)
+  i32.const 0
+  memory.grow)
+)`;
 }
 
 async function main() {
@@ -1146,10 +1313,37 @@ async function main() {
     process.exit(1);
   }
 
-  // Built-in negative controls (`R1-13`): crossed-artifact mismatch & unknown indirect/table edges MUST fail closed!
+  // Built-in negative controls (`R1-13`): crossed-artifact mismatch, deceptive WAT naming
+  // on unpinned binary functions, and unknown indirect/table edges MUST fail closed!
   const crossedCheck = analyzeWasmBinaryReachability(mutantBytes, watText, REQUIRED_EXPORTS);
   if (crossedCheck.verified || !crossedCheck.reasons.includes("wasm_wat_correspondence_mismatch")) {
     console.error("ERROR: Crossed-artifact negative control did not fail closed!");
+    process.exit(1);
+  }
+  const fakeDivCheck = analyzeWasmBinaryReachability(
+    assembleUnknownEdgeControlWasm({ mode: "fake_wat_i32_div" }),
+    buildDeceptiveWatForFakeControl("fake_wat_i32_div"),
+    ["ws_clear"]
+  );
+  if (
+    fakeDivCheck.verified ||
+    !fakeDivCheck.reasons.includes("reachable_crypto_i32_div_rem_forbidden") ||
+    fakeDivCheck.builtinFormattingDivRemSites.length !== 0
+  ) {
+    console.error("ERROR: Deceptive WAT i32.div_u name exemption control did not fail closed!");
+    process.exit(1);
+  }
+  const fakeGrowCheck = analyzeWasmBinaryReachability(
+    assembleUnknownEdgeControlWasm({ mode: "fake_wat_memory_grow" }),
+    buildDeceptiveWatForFakeControl("fake_wat_memory_grow"),
+    ["ws_clear"]
+  );
+  if (
+    fakeGrowCheck.verified ||
+    !fakeGrowCheck.reasons.includes("reachable_non_tlsf_memory_grow_forbidden") ||
+    fakeGrowCheck.tlsfMemoryGrowSites.length !== 0
+  ) {
+    console.error("ERROR: Deceptive WAT memory.grow name exemption control did not fail closed!");
     process.exit(1);
   }
   const unknownIndirect = analyzeWasmBinaryReachability(
@@ -1185,7 +1379,9 @@ async function main() {
       console.error("ERROR: dist Wasm artifacts, manifest, worker bundle pin, or test mutant module missing. Run sync_wasm.mjs.");
       process.exit(1);
     }
-    const workerClosureCheck = verifyWorkerClosureCompleteness(WORKER_CLOSURE_ASSETS, PKG_ROOT);
+    const workerClosureCheck = verifyWorkerClosureCompleteness(WORKER_CLOSURE_ASSETS, PKG_ROOT, {
+      verifyCanonicalPin: true,
+    });
     if (!workerClosureCheck.complete) {
       console.error(`ERROR: Worker asset closure check FAILED: ${JSON.stringify(workerClosureCheck)}`);
       process.exit(1);
@@ -1194,7 +1390,7 @@ async function main() {
     const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
     const existingSha = crypto.createHash("sha256").update(fs.readFileSync(TARGET_WASM)).digest("hex");
     const bytesModuleText = fs.readFileSync(BYTES_MODULE_PATH, "utf8");
-    const pinModuleText = fs.readFileSync(WORKER_PIN_MODULE_PATH, "utf8");
+    const pinModuleBytes = fs.readFileSync(WORKER_PIN_MODULE_PATH);
     if (/OMITTED_WIPE_MUTANT|decodeOmittedWipeMutantWasmBytes/.test(bytesModuleText)) {
       console.error("ERROR: Production dist/wasm_bytes.mjs MUST NOT contain omitted-wipe mutant bytes!");
       process.exit(1);
@@ -1203,8 +1399,19 @@ async function main() {
       console.error("ERROR: dist/wasm_bytes.mjs SHA-256 drift detected!");
       process.exit(1);
     }
-    if (!pinModuleText.includes(workerClosureSha256) || !pinModuleText.includes(wasmSha256)) {
-      console.error("ERROR: dist/worker_bundle_pin.mjs SHA-256 drift detected!");
+    // R1-12: Enforce EXACT canonical full-file bytes SHA-256 on dist/worker_bundle_pin.mjs!
+    const pinCheck = verifyCanonicalWorkerBundlePinBytes(pinModuleBytes, workerClosureSha256, wasmSha256);
+    if (!pinCheck.ok) {
+      console.error(
+        `ERROR: dist/worker_bundle_pin.mjs exact canonical digest mismatch (expected=${pinCheck.expectedSha256}, actual=${pinCheck.actualSha256})!`
+      );
+      process.exit(1);
+    }
+    // Built-in negative control (`R1-12`): 1-byte mutation of pin module MUST fail verification!
+    const mutatedPin = Buffer.from(pinModuleBytes);
+    mutatedPin[mutatedPin.length - 1] ^= 0x01;
+    if (verifyCanonicalWorkerBundlePinBytes(mutatedPin, workerClosureSha256, wasmSha256).ok) {
+      console.error("ERROR: R1-12 1-byte pin mutation negative control did not fail closed!");
       process.exit(1);
     }
     if (
@@ -1215,15 +1422,17 @@ async function main() {
       manifest.watReachability?.verified !== true ||
       manifest.watReachability?.graphComplete !== true ||
       manifest.watReachability?.binaryDerived !== true ||
+      manifest.watReachability?.binaryOnlyExemptions !== true ||
       manifest.watReachability?.binaryToWatVerified !== true ||
       manifest.workerClosure?.bundleSha256 !== workerClosureSha256 ||
+      manifest.workerClosure?.bundlePinSha256 !== pinCheck.expectedSha256 ||
       manifest.workerClosure?.assetCount !== WORKER_CLOSURE_ASSETS.length
     ) {
       console.error("ERROR: Wasm manifest, binary reachability, or worker closure SHA-256 drift detected!");
       process.exit(1);
     }
     console.log(
-      `OK: pinned Wasm, binary-derived reachability (${watReachability.totalFunctions} funcs, binaryToWat=true, 0 crypto div/rem, 0 unresolved edges, crossed/unknown-edge controls passed), and 13-file worker closure (${workerClosureSha256.slice(0, 16)}) match!`
+      `OK: pinned Wasm, binary-only exemptions & reachability (${watReachability.totalFunctions} funcs, binaryToWat=true, 0 crypto div/rem, 0 unresolved edges, crossed/deceptive-WAT/unknown-edge/pin-mutation controls passed), and 13-file worker closure (${workerClosureSha256.slice(0, 16)}, pin=${pinCheck.expectedSha256.slice(0, 16)}) match!`
     );
     return;
   }
@@ -1257,19 +1466,24 @@ export function decodeEmbeddedWasmBytes() {
 `;
   fs.writeFileSync(BYTES_MODULE_PATH, bytesModuleSrc, "utf8");
 
-  // 2. Compute live 13-file worker closure SHA-256 and emit leaf attestation pin dist/worker_bundle_pin.mjs
+  // 2. Compute live 13-file worker closure SHA-256 and emit canonical leaf attestation pin dist/worker_bundle_pin.mjs (`R1-12`)
   const workerClosureSha256 = computeWorkerAssetBundleSha256();
-  const pinModuleSrc = `// Auto-generated by scripts/sync_wasm.mjs — leaf 256-bit worker closure attestation pin.
-// Contains ZERO outgoing imports; verified by signer_server.mjs, sync_wasm.mjs, and worker handshakes.
-
-export const ATTESTED_WORKER_BUNDLE_SHA256 = ${JSON.stringify(workerClosureSha256)};
-export const ATTESTED_WORKER_BUNDLE_TAG = ATTESTED_WORKER_BUNDLE_SHA256;
-export const ATTESTED_WASM_SHA256 = ${JSON.stringify(wasmSha256)};
-`;
+  const pinModuleSrc = formatCanonicalWorkerBundlePinModule(workerClosureSha256, wasmSha256);
   fs.writeFileSync(WORKER_PIN_MODULE_PATH, pinModuleSrc, "utf8");
+  const pinCheck = verifyCanonicalWorkerBundlePinBytes(
+    fs.readFileSync(WORKER_PIN_MODULE_PATH),
+    workerClosureSha256,
+    wasmSha256
+  );
+  if (!pinCheck.ok) {
+    console.error("ERROR: Newly emitted dist/worker_bundle_pin.mjs failed canonical self-verification!");
+    process.exit(1);
+  }
 
-  // 3. Verify complete ES-module dependency graph over WORKER_CLOSURE_ASSETS + leaf pin
-  const workerClosureCheck = verifyWorkerClosureCompleteness(WORKER_CLOSURE_ASSETS, PKG_ROOT);
+  // 3. Verify complete ES-module dependency graph + exact canonical pin digest over WORKER_CLOSURE_ASSETS + leaf pin
+  const workerClosureCheck = verifyWorkerClosureCompleteness(WORKER_CLOSURE_ASSETS, PKG_ROOT, {
+    verifyCanonicalPin: true,
+  });
   if (!workerClosureCheck.complete) {
     console.error(`ERROR: Worker asset closure check FAILED: ${JSON.stringify(workerClosureCheck)}`);
     process.exit(1);
@@ -1298,6 +1512,8 @@ export const ATTESTED_WASM_SHA256 = ${JSON.stringify(wasmSha256)};
       assetCount: WORKER_CLOSURE_ASSETS.length,
       assets: [...WORKER_CLOSURE_ASSETS],
       bundlePinAsset: WORKER_BUNDLE_PIN_ASSET,
+      bundlePinSha256: pinCheck.expectedSha256,
+      bundlePinByteLength: pinCheck.expectedByteLength,
       bundleSha256: workerClosureSha256,
       bundleTag: workerClosureSha256,
       checkedEdgesCount: workerClosureCheck.checkedEdgesCount,

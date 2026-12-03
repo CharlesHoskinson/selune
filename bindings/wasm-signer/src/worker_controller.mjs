@@ -811,25 +811,57 @@ export class BrowserHardenedWasmSignerController {
   }
 
   // Execute one-shot signing in a fresh dedicated worker; verify pinned closure + worker attestation + receipt & terminate BEFORE releasing signature!
-  async executeSigningAttempt({
-    posture = null,
-    requireStrictTopLevel = true,
-    requestId,
-    inputDigestHex,
-    custodyMode = CustodyMode.PersistentOpfs,
-    profile,
-    canonicalInputBytes,
-    prehashAuthorized = false,
-    keyId,
-    keyEpoch = 1,
-    vaultId = null,
-    publicKeyHex = null,
-    keyBindingDigest = null,
-    secp256k1Envelope = null,
-    wrappingKey = null,
-    timeoutMs = this.workerTimeoutMs,
-    signal = null,
-  }) {
+  async executeSigningAttempt(params = {}) {
+    if (!params || typeof params !== "object" || Array.isArray(params)) {
+      throw new SigningError(ErrorCode.ERR_INVALID_REQUEST, "executeSigningAttempt requires an options object");
+    }
+    const allowedControllerKeys = new Set([
+      "posture",
+      "requireStrictTopLevel",
+      "requestId",
+      "inputDigestHex",
+      "custodyMode",
+      "profile",
+      "canonicalInputBytes",
+      "prehashAuthorized",
+      "keyId",
+      "keyEpoch",
+      "vaultId",
+      "publicKeyHex",
+      "keyBindingDigest",
+      "secp256k1Envelope",
+      "wrappingKey",
+      "timeoutMs",
+      "signal",
+    ]);
+    for (const key of Object.keys(params)) {
+      if (!allowedControllerKeys.has(key)) {
+        throw new SigningError(
+          ErrorCode.ERR_INVALID_REQUEST,
+          `Unsupported or removed controller signing option: ${key}`,
+          { requestId: params.requestId ?? null, details: { unknownKey: key } }
+        );
+      }
+    }
+    const {
+      posture = null,
+      requireStrictTopLevel = true,
+      requestId,
+      inputDigestHex,
+      custodyMode = CustodyMode.PersistentOpfs,
+      profile,
+      canonicalInputBytes,
+      prehashAuthorized = false,
+      keyId,
+      keyEpoch = 1,
+      vaultId = null,
+      publicKeyHex = null,
+      keyBindingDigest = null,
+      secp256k1Envelope = null,
+      wrappingKey = null,
+      timeoutMs = this.workerTimeoutMs,
+      signal = null,
+    } = params;
     // Mandatory pinned closure precondition before ANY secret-capable signing attempt (`R1-11`).
     const { signUrl } = this.#assertPinnedClosureVerified();
 
@@ -942,6 +974,7 @@ export class BrowserHardenedWasmSignerController {
       signatureHex: res.signatureHex,
       publicKeyHex: res.publicKeyHex,
       cleanupReceipt: res.cleanupReceipt,
+      migratedEnvelope: res.migratedEnvelope ?? null,
       workerAttestation: res.workerAttestation,
       isolation_posture: activePosture.isolation_posture,
       posture: activePosture,

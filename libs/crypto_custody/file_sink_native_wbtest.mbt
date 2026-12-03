@@ -3671,3 +3671,390 @@ test "B-03 & B-11 & B-12 & R1-27: dir swap mid-read ConflictDetected, re-pin ref
   cleanup_test_custody_dir(adir_moved)
   cleanup_test_custody_dir(adir_other)
 }
+
+///|
+/// R1-04 closure control: submitting an unverified replacement snapshot directly through
+/// public `DurableJournalSink::persist_snapshot` MUST fail closed with
+/// `UnauthorizedOperation("wal_cleanup_requires_authenticated_compaction_proof")` BEFORE
+/// modifying disk or unlinking `wal.v3`, preserving the existing/superseded `wal.v3`
+/// byte-for-byte. Legitimate authenticated `restore_from_sink` / `flush_to_sink` mints the
+/// package-private `AuthenticatedCompactionProof` and cleans up cleanly.
+test "R1-04 native: unverified public persist_snapshot replacement preserves WAL byte-for-byte; authenticated restore cleans up" {
+  let dir = "/tmp/selune-v030-custody-r104-compaction-proof"
+  cleanup_test_custody_dir(dir)
+  let seed = wb_seed(b'\x91')
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("R104_COMPACTION_PROOF_KEY_MAT_32"),
+  ).to_hex()
+
+  // 1. Establish base checkpoint + active WAL record on disk.
+  let sink1 = FileJournalSink::open(dir)
+  let j1 = CustodyJournal::new_with_seed(seed)
+  j1.upsert_key_meta("k-r104", phys, 1L, false)
+  j1.flush_to_sink(sink1)
+  j1.record_pending(
+    {
+      request_id: "r104-req-1",
+      intent_digest: wb_wal_digest("r104", 1),
+      key_id: "k-r104",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    Some({ key_id: "k-r104", key_epoch: 1L, nonce_hex: wb_wal_nonce_hex(1) }),
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  j1.flush_to_sink(sink1)
+  let wal_before = match native_read_all_opt(dir + "/wal.v3") {
+    Some(b) => b
+    None => fail("expected active wal.v3 on disk")
+  }
+  assert_true(wal_before.length() > 0)
+
+  // 2. Construct an unverified checkpoint replacement candidate (valid header & anchor
+  //    continuity, but caller bypassed keyed authentication / `AuthenticatedCompactionProof`).
+  let forged_j = j1.fork_detached_copy_for_test()
+  forged_j.upsert_key_meta("k-r104-unverified", phys, 2L, false)
+  let unverified_replacement = forged_j.export_framed_bytes()
+  match
+    DurableJournalSink::persist_snapshot(
+      sink1,
+      unverified_replacement,
+      forged_j.sequence_u64(),
+    ) {
+    Err(CustodyRejected(code~, reason~, ..)) => {
+      assert_eq(code, @crypto_types.UnauthorizedOperation)
+      assert_eq(reason, "wal_cleanup_requires_authenticated_compaction_proof")
+    }
+    _ => fail("unverified public persist_snapshot replacement MUST be rejected")
+  }
+  // Verify `wal.v3` is preserved BYTE-FOR-BYTE and sink anchor did not advance!
+  let wal_after_unverified = match native_read_all_opt(dir + "/wal.v3") {
+    Some(b) => b
+    None => fail("unverified persist_snapshot MUST NOT unlink wal.v3")
+  }
+  assert_eq(wal_after_unverified, wal_before)
+  assert_eq(sink1.high_water_sequence(), j1.sequence_u64())
+
+  // 3. Crash-style superseded WAL scenario: write compacted `journal.v3` + `.anchor`
+  //    while leaving the superseded `wal.v3` on disk, then verify direct public
+  //    `persist_snapshot` (same-seq idempotent cleanup) ALSO fails closed without
+  //    unlinking the superseded `wal.v3`!
+  let j_comp = j1.fork_detached_copy_for_test()
+  let _ = j_comp.mark_resolved("r104-req-1", wb_wal_digest("r104-out", 1))
+  let _ = j_comp.compact()
+  let comp_bytes = j_comp.export_framed_bytes()
+  let comp_meta = extract_snapshot_anchor_meta(comp_bytes).unwrap()
+  let comp_container = format_journal_file_v3(comp_meta.anchor, comp_bytes)
+  let comp_ext_anchor = format_external_anchor_v1({
+    lineage_id: comp_meta.anchor.lineage_id,
+    seq_no: comp_meta.anchor.high_water_seq,
+    chain_head_sha256: comp_meta.anchor.last_snapshot_digest,
+    revocation_count: comp_meta.revocation_count,
+  })
+  sink1.close()
+  native_atomic_write(dir + "/journal.v3", comp_container)
+  native_atomic_write(dir + "/journal.v3.anchor", comp_ext_anchor)
+
+  let sink2 = FileJournalSink::open(dir)
+  // Direct public `persist_snapshot` on the superseded-WAL state MUST fail closed!
+  match
+    DurableJournalSink::persist_snapshot(
+      sink2,
+      comp_bytes,
+      comp_meta.anchor.high_water_seq,
+    ) {
+    Err(CustodyRejected(code~, reason~, ..)) => {
+      assert_eq(code, @crypto_types.UnauthorizedOperation)
+      assert_eq(reason, "wal_cleanup_requires_authenticated_compaction_proof")
+    }
+    _ => fail("direct public persist_snapshot MUST NOT unlink superseded WAL without proof")
+  }
+  let wal_still_intact = match native_read_all_opt(dir + "/wal.v3") {
+    Some(b) => b
+    None => fail("superseded wal.v3 MUST stay byte-for-byte intact without proof")
+  }
+  assert_eq(wal_still_intact, wal_before)
+
+  // 4. Legitimate keyed-authenticated `restore_from_sink` mints `AuthenticatedCompactionProof`
+  //    and cleans up the superseded WAL cleanly!
+  let recovered = CustodyJournal::restore_from_sink(sink2, seed)
+  assert_eq(recovered.sequence_u64(), comp_meta.anchor.high_water_seq)
+  assert_true(native_read_all_opt(dir + "/wal.v3") is None)
+
+  sink2.close()
+  cleanup_test_custody_dir(dir)
+}
+
+///|
+/// R1-06 & B-09 closure control:
+/// - Immutable sealed `RollbackToken` (zero public setters) restores state cleanly,
+///   preserves `has_superseded_wal_binding` across cold backups, and rejects foreign
+///   or stale/already-consumed tokens BEFORE any journal state mutation.
+/// - Same-owner `clone_snapshot()` token rejects public mutators (`set_compaction_threshold`,
+///   `record_holder_transfer`, `upsert_key_meta`, `compact`), marks token tampered, and
+///   causes `restore_snapshot` to reject BEFORE any state mutation on the owner journal.
+/// - Direct scalar tampering on a same-owner token and passing a detached mutable clone
+///   (`is_undo_token == false`) are BOTH rejected BEFORE any state mutation.
+/// - O(1) duplicate-id rollback via `entry_prev_same_id` restores earlier request indices.
+test "R1-06 & B-09 native: sealed immutable RollbackToken, same-owner token integrity rejection, cold backup superseded-WAL flag, and O(1) entry index pop" {
+  let seed = wb_seed(b'\x92')
+  let phys = compute_key_material_fingerprint(
+    @utf8.encode("R106_ROLLBACK_TOKEN_KEY_MATER_32"),
+  ).to_hex()
+
+  // 1. Sealed `RollbackToken` round-trip + cold backup preserving `has_superseded_wal_binding`
+  let j = CustodyJournal::new_with_seed(seed)
+  j.upsert_key_meta("k-r106", phys, 1L, false)
+  j.has_superseded_wal_binding = true
+  let seq_before = j.sequence_u64()
+  let tok = j.capture_rollback_token()
+  assert_eq(tok.sequence_u64(), seq_before)
+  assert_eq(tok.lineage_id(), j.lineage_id())
+  assert_true(tok.export_framed_bytes().length() > 0)
+  // Trigger a cold backup inside the active savepoint and flip `has_superseded_wal_binding`.
+  j.has_superseded_wal_binding = false
+  let _ = j.compact()
+  assert_false(j.has_superseded_wal_binding)
+  assert_true(j.sequence_u64() > seq_before)
+  j.restore_rollback_token(tok)
+  assert_eq(j.sequence_u64(), seq_before)
+  assert_true(j.has_superseded_wal_binding)
+  assert_false(j.is_ambiguous_io_fenced())
+
+  // Reusing the already-consumed `RollbackToken` MUST fail closed BEFORE any state mutation!
+  j.upsert_key_meta("k-r106-after", phys, 1L, false)
+  let seq_after = j.sequence_u64()
+  let keys_after = j.key_metas().length()
+  j.restore_rollback_token(tok)
+  assert_true(j.is_ambiguous_io_fenced())
+  assert_eq(j.sequence_u64(), seq_after)
+  assert_eq(j.key_metas().length(), keys_after)
+
+  // 2. Same-owner `clone_snapshot()` token mutation negative control (`R1-06`):
+  //    calling public mutators on the token fails closed & taints it so `restore_snapshot`
+  //    refuses rollback BEFORE any state change on the owning journal!
+  let j2 = CustodyJournal::new_with_seed(seed)
+  j2.upsert_key_meta("k-owner", phys, 1L, false)
+  let saved_tok = j2.clone_snapshot()
+  let mut mut_rejected = false
+  try {
+    saved_tok.set_compaction_threshold(4096)
+  } catch {
+    CustodyRejected(code~, reason~, ..) =>
+      mut_rejected = code == @crypto_types.ForbiddenCapability &&
+        reason == "rollback_token_is_immutable"
+    _ => ()
+  }
+  assert_true(mut_rejected)
+  let mut transfer_rejected = false
+  try {
+    let _ = saved_tok.record_holder_transfer(99L)
+  } catch {
+    CustodyRejected(code~, reason~, ..) =>
+      transfer_rejected = code == @crypto_types.ForbiddenCapability &&
+        reason == "rollback_token_is_immutable"
+    _ => ()
+  }
+  assert_true(transfer_rejected)
+  // Mutate the owner journal, then attempt rollback with the tainted same-owner token.
+  j2.record_pending(
+    {
+      request_id: "r106-live-req",
+      intent_digest: wb_wal_digest("r106", 2),
+      key_id: "k-owner",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    None,
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  let live_seq = j2.sequence_u64()
+  let live_entries = j2.entry_count()
+  j2.restore_snapshot(saved_tok)
+  assert_true(j2.is_ambiguous_io_fenced())
+  // ZERO state rollback occurred on `j2` before rejection!
+  assert_eq(j2.sequence_u64(), live_seq)
+  assert_eq(j2.entry_count(), live_entries)
+  assert_true(j2.lookup_request("r106-live-req") is Some(_))
+
+  // 3. Direct internal scalar tamper on a same-owner token (without calling a setter)
+  //    MUST ALSO be caught by owner-side `UndoCapturedScalars` integrity check!
+  let j3 = CustodyJournal::new_with_seed(seed)
+  j3.upsert_key_meta("k-owner3", phys, 1L, false)
+  let tok3 = j3.clone_snapshot()
+  tok3.holder_transfer_epoch = 777L
+  j3.record_pending(
+    {
+      request_id: "r106-j3-req",
+      intent_digest: wb_wal_digest("r106", 3),
+      key_id: "k-owner3",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    None,
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  let j3_seq = j3.sequence_u64()
+  j3.restore_snapshot(tok3)
+  assert_true(j3.is_ambiguous_io_fenced())
+  assert_eq(j3.sequence_u64(), j3_seq)
+  assert_eq(j3.current_holder_epoch(), 1L)
+
+  // 4. Detached mutable clone (`is_undo_token == false`) MUST be rejected by `restore_snapshot`!
+  let j4 = CustodyJournal::new_with_seed(seed)
+  j4.upsert_key_meta("k-owner4", phys, 1L, false)
+  let detached = j4.fork_detached_copy_for_test()
+  j4.upsert_key_meta("k-owner4-next", phys, 2L, false)
+  let j4_seq = j4.sequence_u64()
+  j4.restore_snapshot(detached)
+  assert_true(j4.is_ambiguous_io_fenced())
+  assert_eq(j4.sequence_u64(), j4_seq)
+
+  // 5. B-09: O(1) `entry_prev_same_id` index restoration across unique + duplicate request IDs
+  let j5 = CustodyJournal::new_with_seed(seed)
+  j5.upsert_key_meta("k-b09", phys, 1L, false)
+  for k = 0; k < 16; k = k + 1 {
+    j5.record_pending(
+      {
+        request_id: "b09-uniq-" + k.to_string(),
+        intent_digest: wb_wal_digest("b09", k),
+        key_id: "k-b09",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      None,
+      phys,
+      1L,
+      "ecdsa-custody-signer",
+    )
+  }
+  let tok5 = j5.capture_rollback_token()
+  // Push a duplicate-id entry (simulating replay/import edge) + unique entries, then roll back.
+  let dup_idx = j5.entries.length()
+  j5.undo_ops.push(UndoTruncateEntries(dup_idx))
+  j5.entries.push({ ..j5.entries[3], dispatched: true })
+  j5.index_entry_at(dup_idx)
+  assert_eq(j5.entry_prev_same_id[dup_idx], 3)
+  assert_eq(j5.entry_index.get("b09-uniq-3"), Some(dup_idx))
+  j5.record_pending(
+    {
+      request_id: "b09-post-tok",
+      intent_digest: wb_wal_digest("b09", 99),
+      key_id: "k-b09",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    None,
+    phys,
+    1L,
+    "ecdsa-custody-signer",
+  )
+  j5.restore_rollback_token(tok5)
+  assert_eq(j5.entry_count(), 16)
+  assert_eq(j5.entry_prev_same_id.length(), 16)
+  assert_eq(j5.entry_index.get("b09-uniq-3"), Some(3))
+  assert_true(j5.lookup_request("b09-post-tok") is None)
+  assert_eq(j5.lookup_request("b09-uniq-3").unwrap().dispatched, false)
+}
+
+///|
+/// B-03 closure control: mechanically ties every MoonBit `CUSTODY_FS_*` constant to the
+/// C `custody_fs_rc_t` enum (including `-8 CUSTODY_FS_ERR_WAL_SIZE`) and verifies negative
+/// lengths return `CUSTODY_FS_ERR_IO` (-1) while WAL size mismatch returns `-8`.
+test "B-03 native: C enum parity with MoonBit constants, ERR_WAL_SIZE (-8), and negative len -> ERR_IO (-1)" {
+  assert_eq(ffi_custody_rc_code(0), CUSTODY_FS_OK)
+  assert_eq(ffi_custody_rc_code(1), CUSTODY_FS_ERR_IO)
+  assert_eq(ffi_custody_rc_code(2), CUSTODY_FS_ERR_AMBIGUOUS)
+  assert_eq(ffi_custody_rc_code(3), CUSTODY_FS_ERR_NOT_FOUND)
+  assert_eq(ffi_custody_rc_code(4), CUSTODY_FS_ERR_IDENTITY)
+  assert_eq(ffi_custody_rc_code(5), CUSTODY_FS_ERR_FORK)
+  assert_eq(ffi_custody_rc_code(6), CUSTODY_FS_ERR_TOO_LARGE)
+  assert_eq(ffi_custody_rc_code(7), CUSTODY_FS_ERR_LOCKED)
+  assert_eq(ffi_custody_rc_code(8), CUSTODY_FS_ERR_WAL_SIZE)
+  assert_eq(CUSTODY_FS_ERR_WAL_SIZE, -8)
+
+  let dir = "/tmp/selune-v030-custody-b03-parity"
+  cleanup_test_custody_dir(dir)
+  let sink = FileJournalSink::open(dir)
+  let dummy = b"12345678"
+  // Negative data_len on `atomic_write_at` -> `CUSTODY_FS_ERR_IO` (-1), NOT `-6`
+  assert_eq(
+    ffi_custody_atomic_write_at(
+      sink.lock_fd,
+      sink.lock_file_path_bytes,
+      sink.lock_file_path_bytes.length(),
+      sink.dir_path_bytes,
+      sink.dir_path_bytes.length(),
+      sink.journal_rel_bytes,
+      sink.journal_rel_bytes.length(),
+      sink.journal_file_path_bytes,
+      sink.journal_file_path_bytes.length(),
+      0,
+      sink.anchor_dir_bytes,
+      sink.anchor_dir_bytes.length(),
+      dummy,
+      -5,
+    ),
+    CUSTODY_FS_ERR_IO,
+  )
+  // Negative cap on `read_file_at` -> `CUSTODY_FS_ERR_IO` (-1), NOT `-6`
+  let rbuf : FixedArray[Byte] = FixedArray::make(16, b'\x00')
+  let rsz : FixedArray[Int32] = FixedArray::make(1, -1)
+  assert_eq(
+    ffi_custody_read_file_at(
+      sink.lock_fd,
+      sink.lock_file_path_bytes,
+      sink.lock_file_path_bytes.length(),
+      sink.dir_path_bytes,
+      sink.dir_path_bytes.length(),
+      sink.journal_rel_bytes,
+      sink.journal_rel_bytes.length(),
+      0,
+      sink.anchor_dir_bytes,
+      sink.anchor_dir_bytes.length(),
+      rbuf,
+      -2,
+      rsz,
+    ),
+    CUSTODY_FS_ERR_IO,
+  )
+  // WAL expected_wal_size mismatch -> `CUSTODY_FS_ERR_WAL_SIZE` (-8)
+  let wstat : FixedArray[Int64] = FixedArray::make(8, 0L)
+  let wfd = ffi_custody_wal_open_at(
+    sink.lock_fd,
+    sink.lock_file_path_bytes,
+    sink.lock_file_path_bytes.length(),
+    sink.dir_path_bytes,
+    sink.dir_path_bytes.length(),
+    sink.wal_file_path_bytes,
+    sink.wal_file_path_bytes.length(),
+    wstat,
+  )
+  assert_true(wfd >= 0)
+  assert_eq(
+    ffi_custody_wal_append_at(
+      sink.lock_fd,
+      sink.lock_file_path_bytes,
+      sink.lock_file_path_bytes.length(),
+      sink.dir_path_bytes,
+      sink.dir_path_bytes.length(),
+      wfd,
+      sink.wal_file_path_bytes,
+      sink.wal_file_path_bytes.length(),
+      dummy,
+      dummy.length(),
+      42L,
+      wstat,
+    ),
+    CUSTODY_FS_ERR_WAL_SIZE,
+  )
+  let _ = ffi_custody_wal_close(wfd)
+  sink.close()
+  cleanup_test_custody_dir(dir)
+}
