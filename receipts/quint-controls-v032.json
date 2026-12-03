@@ -3,159 +3,125 @@
   "requirement_id": "V032-H-041",
   "evidence_ceiling": "L1",
   "quint_version": "0.35.0",
-  "generated_at_utc": "2026-12-03T03:30:32Z",
-  "base_ref": "v0.3.1",
-  "base_sha": "14a79220d36aee0f6cde6942e8048d939806a0b5",
-  "head_ref": "29dfe2d3e11fc74d1458724cc93e63937b90e5ec",
-  "git_head": "29dfe2d3e11fc74d1458724cc93e63937b90e5ec",
-  "git_tree_sha": "130a995ff0522ceda3823df3238438654398c768",
+  "generated_at_utc": "2026-12-03T08:04:49Z",
+  "base_ref": "v0.3.2",
+  "base_sha": "63d723664c4a32f5f8cb33bbe24c701116adf796",
+  "head_ref": "4b62e1207bf298d65a5966294db8f7ed1277ef4a",
+  "git_head": "4b62e1207bf298d65a5966294db8f7ed1277ef4a",
+  "git_tree_sha": "e4443402c51ba06cb95859cf8e2329739087f656",
   "include_dirty": false,
   "runner_path": "spec/run_quint_controls.sh",
   "runner_sha256": "bd11863d614cff365b9934b5d9df5e87860b2999d9800b4224856e82564dac75",
   "checked_affected_paths": [
     {
-      "path": "libs/crypto_custody/csrc/test_custody_fs_stub.c",
-      "model_id": "CustodyWalAnchor"
-    },
-    {
-      "path": "libs/crypto_custody/custody_fs_stub.c",
-      "model_id": "CustodyWalAnchor"
-    },
-    {
-      "path": "libs/crypto_custody/file_sink_native.mbt",
-      "model_id": "CustodyWalAnchor"
-    },
-    {
-      "path": "libs/crypto_custody/file_sink_native_wbtest.mbt",
-      "model_id": "CustodyWalAnchor"
-    },
-    {
-      "path": "libs/crypto_custody/journal.mbt",
-      "model_id": "CustodyWalAnchor"
-    },
-    {
-      "path": "libs/crypto_custody/pkg.generated.mbti",
-      "model_id": "CustodyWalAnchor"
-    },
-    {
-      "path": "libs/crypto_custody/provider.mbt",
-      "model_id": "CustodyWalAnchor"
-    },
-    {
-      "path": "libs/crypto_custody/scripts/test_cc_wrapper.sh",
-      "model_id": "CustodyWalAnchor"
-    },
-    {
-      "path": "libs/crypto_ffi/csrc/check_ct_asm.sh",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/csrc/Makefile",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
       "path": "libs/crypto_ffi/csrc/mbcrypto_build_stamp.h",
-      "model_id": "VaultSplitFfiProtocol"
+      "model_id": "VaultSplitFfiProtocol",
+      "sha256": "3bc13b08bc3c39ba564b6a4971077f933e99784914b73bd48d1edc38f6490e35"
     },
     {
       "path": "libs/crypto_ffi/csrc/mbcrypto.c",
-      "model_id": "VaultSplitFfiProtocol"
+      "model_id": "VaultSplitFfiProtocol",
+      "sha256": "f5ef31e4174354c4a305248d7d6a817cf1beb26d80a1f45d12fcf012a99d548e"
     },
     {
-      "path": "libs/crypto_ffi/csrc/mbcrypto.h",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/csrc/test_mbcrypto.c",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/ecdsa_vault/ecdsa_vault_test.mbt",
-      "model_id": "VaultSplitFfiProtocol"
+      "path": "libs/crypto_ffi/csrc/test_sfc_hardening.c",
+      "model_id": "VaultSplitFfiProtocol",
+      "sha256": "cb966d4237f38a4556714550574b6f9e24061beaadc6b6edcf3d05af53c22124"
     },
     {
       "path": "libs/crypto_ffi/evidence-binding.json",
-      "model_id": "VaultSplitFfiProtocol"
+      "model_id": "VaultSplitFfiProtocol",
+      "sha256": "50475567dbaf3571d2f2fe5be3c9d9c6a3f764a63fde8a03750328d67541589e"
     },
     {
-      "path": "libs/crypto_ffi/mbcrypto_stub.c",
-      "model_id": "VaultSplitFfiProtocol"
+      "path": "libs/crypto_ffi/sfj_ct_arm_k1.c",
+      "model_id": "VaultSplitFfiProtocol",
+      "sha256": "91711778dc55fc8a94b060ebf449f5f0840d5063e56a03f1bdbc5f1b61799b00"
     },
     {
-      "path": "libs/crypto_ffi/moon.pkg",
-      "model_id": "VaultSplitFfiProtocol"
+      "path": "libs/crypto_ffi/sfj_ct_arm_p256.c",
+      "model_id": "VaultSplitFfiProtocol",
+      "sha256": "f6ac86aaf5344d593175a3640fdf69f16e6c7f6fd06fda6e07ca5a319e901d40"
     },
     {
-      "path": "libs/crypto_ffi/pkg.generated.mbti",
-      "model_id": "VaultSplitFfiProtocol"
+      "path": "libs/crypto_ffi/sfj_ct_deps/arm_k1_point_ct_s.h",
+      "model_id": "VaultSplitFfiProtocol",
+      "sha256": "edbdb4b08ffe95138bb62fc4783c59668f0e8cf63c229b9d1c472ada7c6870fd"
     },
     {
-      "path": "libs/crypto_ffi/secret_arena.mbt",
-      "model_id": "VaultSplitFfiProtocol"
+      "path": "libs/crypto_ffi/sfj_ct_deps/arm_p256_point_ct_s.h",
+      "model_id": "VaultSplitFfiProtocol",
+      "sha256": "a6ba05863297118d2da959edd27f3587559f84c8941c8ec545b7ba3da26b42bb"
     },
     {
-      "path": "libs/crypto_ffi/secret_arena_test.mbt",
-      "model_id": "VaultSplitFfiProtocol"
+      "path": "libs/crypto_ffi/sfj_ct_k1_asm.S",
+      "model_id": "VaultSplitFfiProtocol",
+      "sha256": "2d9058b85ed8a2a323e4d0f056069d81c3137bd7118d20469d3a0d40093b3dec"
     },
     {
-      "path": "libs/crypto_ffi/secret_arena_wbtest.mbt",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/vault_handle.mbt",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/crypto_ffi/vault_handle_test.mbt",
-      "model_id": "VaultSplitFfiProtocol"
-    },
-    {
-      "path": "libs/silverfire_mt/cmd/selune_mcw/main.mbt",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/cmd/sfmt_bench/main.mbt",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/csrc/cbmc_sfmt_pool.c",
-      "model_id": "silverfire_multicore"
+      "path": "libs/crypto_ffi/sfj_ct_p256_asm.S",
+      "model_id": "VaultSplitFfiProtocol",
+      "sha256": "c0774e0d74dea935bd9a5acdef7c7a631fa1824695bd886a6e4f23af61405557"
     },
     {
       "path": "libs/silverfire_mt/csrc/sfmt_pool.c",
-      "model_id": "silverfire_multicore"
+      "model_id": "silverfire_multicore",
+      "sha256": "ce9d98635f785440b2d635c2ed2130020e06c30e56442fd528218c896d86d9da"
     },
     {
-      "path": "libs/silverfire_mt/csrc/test_sfmt_pool.c",
-      "model_id": "silverfire_multicore"
+      "path": "libs/silverfire_mt/csrc/sfmt_pool.h",
+      "model_id": "silverfire_multicore",
+      "sha256": "21b59d7a94324c2e2dd21de2c48f4b790fe3217ee5feadbe3f3cb15defd677bd"
     },
     {
       "path": "libs/silverfire_mt/mt_native.mbt",
-      "model_id": "silverfire_multicore"
+      "model_id": "silverfire_multicore",
+      "sha256": "a30bfc7b43f11cc242f750a1458d45d5a7a4c5c3a6015a5a039c26db13947846"
     },
     {
       "path": "libs/silverfire_mt/mt_native_wbtest.mbt",
-      "model_id": "silverfire_multicore"
+      "model_id": "silverfire_multicore",
+      "sha256": "1bb1ec03a8e18b6daba516466c817edcd7012371d03e957da9543ced2e66e81c"
+    },
+    {
+      "path": "libs/silverfire_mt/mt_portable.mbt",
+      "model_id": "silverfire_multicore",
+      "sha256": "38e17f90dda1338fe69f1d12caae0f5c57bcd15766a228ab5f77016504900ef6"
     },
     {
       "path": "libs/silverfire_mt/ops.mbt",
-      "model_id": "silverfire_multicore"
+      "model_id": "silverfire_multicore",
+      "sha256": "56b80fbbe3124d55b077d68bfb6d79450746e0828c8ddcaed47ff4b08c7baf0b"
+    },
+    {
+      "path": "libs/silverfire_mt/pkg.generated.mbti",
+      "model_id": "silverfire_multicore",
+      "sha256": "0777717f1fbbd76c9092225d034c3d15c676ffbf6d1e42a7c2c3ea8ecfc8f0e4"
+    },
+    {
+      "path": "libs/silverfire_mt/silverfire_mt_wbtest.mbt",
+      "model_id": "silverfire_multicore",
+      "sha256": "4ff4027486a9c15a55000a7fd05041403f6d22af4e5a3a82b65b4250c4d4f571"
+    },
+    {
+      "path": "libs/silverfire_mt/test/check_sfmt_symbols.sh",
+      "model_id": "silverfire_multicore",
+      "sha256": "2c55a1f26202a2d521be2757a147305c684cb700ea9047e1d1241662833a7ceb"
+    },
+    {
+      "path": "libs/silverfire_mt/test/test_sfmt_clone3_isolation.c",
+      "model_id": "silverfire_multicore",
+      "sha256": "92c839bc52d11b75433dd056070d7d1caef4d67996347260b2de6dae70ed6b63"
     },
     {
       "path": "libs/silverfire_mt/types.mbt",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "libs/silverfire_mt/wire.mbt",
-      "model_id": "silverfire_multicore"
+      "model_id": "silverfire_multicore",
+      "sha256": "0657eadb570bd6329e3929ae14f642992f749d923f8f191ac4f7d0893fe070ce"
     },
     {
       "path": "models/quint/silverfire_multicore.qnt",
-      "model_id": "silverfire_multicore"
-    },
-    {
-      "path": "spec/CustodyWalAnchor.qnt",
-      "model_id": "CustodyWalAnchor"
+      "model_id": "silverfire_multicore",
+      "sha256": "30a9f8841b282f36110f58f224ae5b7c5097dd2f7b56f41bbd6bbf9101ddcb56"
     }
   ],
   "sampling_policy": {
@@ -323,7 +289,7 @@
     {
       "model_id": "silverfire_multicore",
       "file": "models/quint/silverfire_multicore.qnt",
-      "sha256": "4cff2742277273f14d7736f410c47d006e5d86377c16db37ad7d9a13f0b2fc34",
+      "sha256": "30a9f8841b282f36110f58f224ae5b7c5097dd2f7b56f41bbd6bbf9101ddcb56",
       "safe_module": "silverfire_multicore",
       "invariant": "invAll",
       "seed": "0x53454c03",
@@ -421,7 +387,7 @@
           "scope": "le_5_transitions",
           "scope_note": "Completion-order merge refutation within <=5 transitions from pre-seeded reachable 3-slot Assigned state (4 transitions)",
           "deterministic_file": "models/quint/silverfire_multicore.qnt",
-          "deterministic_file_sha256": "4cff2742277273f14d7736f410c47d006e5d86377c16db37ad7d9a13f0b2fc34",
+          "deterministic_file_sha256": "30a9f8841b282f36110f58f224ae5b7c5097dd2f7b56f41bbd6bbf9101ddcb56",
           "refuted": true,
           "violation_matched": true,
           "steps": 4,
@@ -449,7 +415,7 @@
           "scope": "le_5_transitions",
           "scope_note": "Skipped parent re-verification refutation within <=5 transitions from pre-seeded reachable slot-2 Assigned state (2 transitions)",
           "deterministic_file": "models/quint/silverfire_multicore.qnt",
-          "deterministic_file_sha256": "4cff2742277273f14d7736f410c47d006e5d86377c16db37ad7d9a13f0b2fc34",
+          "deterministic_file_sha256": "30a9f8841b282f36110f58f224ae5b7c5097dd2f7b56f41bbd6bbf9101ddcb56",
           "refuted": true,
           "violation_matched": true,
           "steps": 2,
@@ -473,5 +439,209 @@
       ]
     }
   ],
-  "all_passed": true
+  "all_passed": true,
+  "v040_extended_quint_controls": {
+    "executed_at_utc": "2026-12-03T08:07:20Z",
+    "quint_version": "0.35.0",
+    "git_head": "4b62e1207bf298d65a5966294db8f7ed1277ef4a",
+    "git_tree_sha": "e4443402c51ba06cb95859cf8e2329739087f656",
+    "all_passed": true,
+    "models": [
+      {
+        "model_id": "wasm_wal_migration",
+        "source_cell": "C07",
+        "requirements": [
+          "SFC-010",
+          "SFC-027",
+          "SFC-028",
+          "SFC-037"
+        ],
+        "file": "models/quint/wasm_signing_custody.qnt",
+        "sha256": "0e7b3817a09102c36e9fbf353cbc93763cad1e363adb1cf3b16fc9a5fd9c3f94",
+        "safe_module": "wasm_wal_migration",
+        "invariant": "invWalMigration",
+        "seed": "0x53454c40",
+        "max_samples": 2000,
+        "max_steps": 25,
+        "safe_status": "passed",
+        "unit_tests_passed": 4,
+        "evidence_tier": "L2_finite_state_tlc_plus_L1_sim",
+        "tlc_exhaustive_verify": {
+          "backend": "tlc",
+          "status": "passed",
+          "states_generated": 194,
+          "distinct_states": 95,
+          "states_left_on_queue": 0,
+          "complete_graph_depth": 10,
+          "elapsed_ms": 827
+        },
+        "witnesses": [
+          {
+            "name": "witnessMigrationRetiredAndV2Admitted",
+            "observed_traces": 756
+          },
+          {
+            "name": "witnessPreCommitCrashRecovered",
+            "observed_traces": 1835
+          },
+          {
+            "name": "witnessPostCommitCrashRecovered",
+            "observed_traces": 1009
+          },
+          {
+            "name": "witnessTornRetirementRecovered",
+            "observed_traces": 482
+          },
+          {
+            "name": "witnessCorruptPairFenced",
+            "observed_traces": 1782
+          }
+        ],
+        "controls": [
+          {
+            "module": "mut_revive_v1_after_floor",
+            "invariant": "invNoV1AfterCommit",
+            "seed": "0x53454c41",
+            "scope": "le_5_transitions",
+            "scope_note": "Legacy v1 admission after WAL floor raise refuted within <=5 transitions",
+            "deterministic_file": "models/quint/wasm_signing_custody.qnt",
+            "deterministic_file_sha256": "0e7b3817a09102c36e9fbf353cbc93763cad1e363adb1cf3b16fc9a5fd9c3f94",
+            "refuted": true,
+            "violation_matched": true,
+            "steps": 5,
+            "max_steps_allowed": 5,
+            "deterministic_tests_passed": 1
+          },
+          {
+            "module": "mut_publish_before_stage",
+            "invariant": "invStageBeforePublish",
+            "seed": "0x53454c42",
+            "scope": "le_5_transitions",
+            "scope_note": "Publishing WAL v2 commit before staging v2 refuted within <=5 transitions",
+            "deterministic_file": "models/quint/wasm_signing_custody.qnt",
+            "deterministic_file_sha256": "0e7b3817a09102c36e9fbf353cbc93763cad1e363adb1cf3b16fc9a5fd9c3f94",
+            "refuted": true,
+            "violation_matched": true,
+            "steps": 3,
+            "max_steps_allowed": 5,
+            "deterministic_tests_passed": 1
+          },
+          {
+            "module": "mut_crash_leaves_both_slots_unretired",
+            "invariant": "invRetiredSlotsNoLegacy",
+            "seed": "0x53454c43",
+            "scope": "le_5_transitions",
+            "scope_note": "Claiming retirement while older v1 slot remains unretired refuted within <=5 transitions",
+            "deterministic_file": "models/quint/wasm_signing_custody.qnt",
+            "deterministic_file_sha256": "0e7b3817a09102c36e9fbf353cbc93763cad1e363adb1cf3b16fc9a5fd9c3f94",
+            "refuted": true,
+            "violation_matched": true,
+            "steps": 4,
+            "max_steps_allowed": 5,
+            "deterministic_tests_passed": 1
+          },
+          {
+            "module": "mut_crash_leaves_neither_slot",
+            "invariant": "invAtomicSlotPreservation",
+            "seed": "0x53454c44",
+            "scope": "le_5_transitions",
+            "scope_note": "Crash overwriting active slot in-place without fencing refuted within <=5 transitions",
+            "deterministic_file": "models/quint/wasm_signing_custody.qnt",
+            "deterministic_file_sha256": "0e7b3817a09102c36e9fbf353cbc93763cad1e363adb1cf3b16fc9a5fd9c3f94",
+            "refuted": true,
+            "violation_matched": true,
+            "steps": 5,
+            "max_steps_allowed": 5,
+            "deterministic_tests_passed": 1
+          }
+        ],
+        "permanent_boundaries_preserved": [
+          "WasmSign048ErasureBoundary",
+          "WasmSign049WholeStoreFreshnessBoundary"
+        ]
+      },
+      {
+        "model_id": "silverfire_worker_ownership",
+        "source_cell": "C09",
+        "requirements": [
+          "SFC-014",
+          "SFC-015",
+          "SFC-016",
+          "SFC-031",
+          "SFC-038"
+        ],
+        "file": "models/quint/silverfire_multicore.qnt",
+        "sha256": "30a9f8841b282f36110f58f224ae5b7c5097dd2f7b56f41bbd6bbf9101ddcb56",
+        "safe_module": "silverfire_worker_ownership",
+        "invariant": "invOwnershipAll",
+        "seed": "0x53454c50",
+        "max_samples": 2000,
+        "max_steps": 25,
+        "safe_status": "passed",
+        "unit_tests_passed": 2,
+        "evidence_tier": "L1_bounded_sim_and_det_controls",
+        "controls": [
+          {
+            "module": "MTM9_SigchldWaitClassSteal",
+            "invariant": "InvExclusiveExitOwnership",
+            "seed": "0x53454c51",
+            "scope": "le_5_transitions",
+            "scope_note": "SIGCHLD wait class steal by competing waitpid(-1) / SIG_IGN autoreap refuted within <=5 transitions",
+            "deterministic_file": "models/quint/silverfire_multicore.qnt",
+            "deterministic_file_sha256": "30a9f8841b282f36110f58f224ae5b7c5097dd2f7b56f41bbd6bbf9101ddcb56",
+            "refuted": true,
+            "violation_matched": true,
+            "steps": 5,
+            "max_steps_allowed": 5,
+            "deterministic_tests_passed": 2
+          },
+          {
+            "module": "MTM10_DelayedPidfdChurn",
+            "invariant": "InvAtomicPidfdIdentity",
+            "seed": "0x53454c52",
+            "scope": "le_5_transitions",
+            "scope_note": "Delayed two-step pidfd_open binding unrelated recycled PID refuted within <=5 transitions",
+            "deterministic_file": "models/quint/silverfire_multicore.qnt",
+            "deterministic_file_sha256": "30a9f8841b282f36110f58f224ae5b7c5097dd2f7b56f41bbd6bbf9101ddcb56",
+            "refuted": true,
+            "violation_matched": true,
+            "steps": 2,
+            "max_steps_allowed": 5,
+            "deterministic_tests_passed": 1
+          },
+          {
+            "module": "MTM11_NumericPidReuseKill",
+            "invariant": "InvPidfdOnlySignaling",
+            "seed": "0x53454c53",
+            "scope": "le_5_transitions",
+            "scope_note": "Numeric-PID kill hitting innocent process on recycled PID refuted within <=5 transitions",
+            "deterministic_file": "models/quint/silverfire_multicore.qnt",
+            "deterministic_file_sha256": "30a9f8841b282f36110f58f224ae5b7c5097dd2f7b56f41bbd6bbf9101ddcb56",
+            "refuted": true,
+            "violation_matched": true,
+            "steps": 4,
+            "max_steps_allowed": 5,
+            "deterministic_tests_passed": 1
+          },
+          {
+            "module": "MTM12_SilentFallbackOnEnosys",
+            "invariant": "InvRouteIsolationFailClosed",
+            "seed": "0x53454c54",
+            "scope": "le_5_transitions",
+            "scope_note": "Silent unconfigured fallback when clone3 returns ENOSYS refuted within <=5 transitions",
+            "deterministic_file": "models/quint/silverfire_multicore.qnt",
+            "deterministic_file_sha256": "30a9f8841b282f36110f58f224ae5b7c5097dd2f7b56f41bbd6bbf9101ddcb56",
+            "refuted": true,
+            "violation_matched": true,
+            "steps": 1,
+            "max_steps_allowed": 5,
+            "deterministic_tests_passed": 1
+          }
+        ],
+        "permanent_boundaries_preserved": [
+          "MulticoreTrustBoundary"
+        ]
+      }
+    ]
+  }
 }
