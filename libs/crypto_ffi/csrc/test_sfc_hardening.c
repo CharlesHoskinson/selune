@@ -21,13 +21,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "mbcrypto.h"
 #include "sf_jasmin_abi.h"
 
 /* External bridge + test-hook declarations (from sf_jasmin_dispatch.c / sf_jasmin_ct_bridge.c). */
-extern SFJ_HIDDEN int sfj_arm_dit_is_active(void);
 extern SFJ_HIDDEN int32_t sfj_vault_ct_available(void);
 extern SFJ_HIDDEN int32_t sfj_vault_last_dit_posture(void);
 extern SFJ_HIDDEN int32_t sfj_vault_sign_core_ct(
@@ -42,6 +42,19 @@ extern SFJ_HIDDEN int32_t sfj_vault_scalar_mul_base_ct(
     uint64_t out_x[4],
     uint64_t out_y[4],
     const uint64_t k[4]);
+#if defined(__aarch64__)
+extern SFJ_HIDDEN const uint64_t sfj_k1_ct_comb_table[];
+extern SFJ_HIDDEN uint64_t sfj_k1_scalar_mul_base_ct_arm(
+    uint64_t out_xy[8], const uint64_t k_in[4], const uint64_t *comb_tbl);
+extern SFJ_HIDDEN uint64_t sfj_k1_sign_core_ct_arm(
+    uint64_t out_rs[8], const uint64_t d_in[4], const uint64_t k_in[4],
+    const uint64_t z_in[4], const uint64_t *comb_tbl);
+extern SFJ_HIDDEN void sfj_p256_scalar_mul_base_ct_arm(
+    uint64_t out_x[4], uint64_t out_y[4], const uint64_t k[4]);
+extern SFJ_HIDDEN int32_t sfj_p256_sign_core_ct_arm(
+    uint64_t out_r[4], uint64_t out_s[4], const uint64_t k[4],
+    const uint64_t d[4], const uint64_t z[4]);
+#endif
 
 #ifdef SFJ_TEST_HOOKS
 extern SFJ_HIDDEN void sfj_test_set_arm_dit_override(int override_val);
@@ -372,8 +385,8 @@ static void test_sfc025_feat_dit_fail_closed(sfj_arm64_sign_ws_t *ws, void *prot
 
     fill_canary_u64(r, 0xaaaa5555aaaa5555ULL);
     fill_canary_u64(s, 0x5555aaaa5555aaaaULL);
-    CHECK(sfj_vault_sign_core_ct_ws(SFJ_K1_ECDSA, r, s, trap_d, trap_k, trap_z, ws) == -1,
-          "SFC-025 neg-B: K1 sign aborts with -1 on failed enter readback before PROT_NONE secret loads");
+    CHECK(sfj_vault_sign_core_ct_ws(SFJ_K1_ECDSA, r, s, trap_d, trap_k, trap_z, ws) == SFJ_ERROR,
+          "SFC-025 neg-B: K1 sign aborts with SFJ_ERROR on failed enter readback before PROT_NONE secret loads");
     CHECK((r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL,
           "SFC-025 neg-B: K1 outputs zeroed");
     CHECK(sfj_vault_last_dit_posture() == SFJ_DIT_UNAVAILABLE,
@@ -383,15 +396,15 @@ static void test_sfc025_feat_dit_fail_closed(sfj_arm64_sign_ws_t *ws, void *prot
 
     fill_canary_u64(r, 0x1111222233334444ULL);
     fill_canary_u64(s, 0x5555666677778888ULL);
-    CHECK(sfj_vault_sign_core_ct_ws(SFJ_P256_ECDSA, r, s, trap_d, trap_k, trap_z, ws) == -1,
-          "SFC-025 neg-B: P-256 sign aborts with -1 on failed enter readback before PROT_NONE secret loads");
+    CHECK(sfj_vault_sign_core_ct_ws(SFJ_P256_ECDSA, r, s, trap_d, trap_k, trap_z, ws) == SFJ_ERROR,
+          "SFC-025 neg-B: P-256 sign aborts with SFJ_ERROR on failed enter readback before PROT_NONE secret loads");
     CHECK((r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL,
           "SFC-025 neg-B: P-256 outputs zeroed");
 
     fill_canary_u64(r, 0x9999aaaabbbbccccULL);
     fill_canary_u64(s, 0xddddeeeeffff0000ULL);
-    CHECK(sfj_vault_scalar_mul_base_ct_ws(SFJ_P256_ECDSA, r, s, trap_k, ws) == -1,
-          "SFC-025 neg-B: scalar_mul_base aborts with -1 on failed enter readback before PROT_NONE k");
+    CHECK(sfj_vault_scalar_mul_base_ct_ws(SFJ_P256_ECDSA, r, s, trap_k, ws) == SFJ_ERROR,
+          "SFC-025 neg-B: scalar_mul_base aborts with SFJ_ERROR on failed enter readback before PROT_NONE k");
     CHECK((r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL,
           "SFC-025 neg-B: scalar_mul_base outputs zeroed");
 
@@ -405,8 +418,8 @@ static void test_sfc025_feat_dit_fail_closed(sfj_arm64_sign_ws_t *ws, void *prot
     sfj_test_reset_dit_counters();
     fill_canary_u64(r, 0x0f0f0f0f0f0f0f0fULL);
     fill_canary_u64(s, 0xf0f0f0f0f0f0f0f0ULL);
-    CHECK(sfj_vault_sign_core_ct_ws(SFJ_K1_ECDSA, r, s, trap_d, trap_k, trap_z, ws) == -1,
-          "SFC-025 neg-C: bridge dit_before failure aborts with -1 before PROT_NONE secret loads");
+    CHECK(sfj_vault_sign_core_ct_ws(SFJ_K1_ECDSA, r, s, trap_d, trap_k, trap_z, ws) == SFJ_ERROR,
+          "SFC-025 neg-C: bridge dit_before failure aborts with SFJ_ERROR before PROT_NONE secret loads");
     CHECK((r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL,
           "SFC-025 neg-C: outputs zeroed");
     CHECK(sfj_vault_last_dit_posture() == SFJ_DIT_UNAVAILABLE,
@@ -637,7 +650,7 @@ static void test_sfc026_signal_masking(sfj_arm64_sign_ws_t *ws, void *prot_none_
         CHECK(g_sigusr1_count == 1,
               "SFC-026: K1 deferred SIGUSR1 delivered immediately upon post-wipe mask restore");
         CHECK(g_handler_saw_ws_nonzero == 0,
-              "SFC-026: K1 SIGUSR1 handler observed ZERO secret residue across all 1408 workspace bytes");
+              "SFC-026: K1 SIGUSR1 handler observed ZERO secret residue across all 3456 workspace bytes");
         CHECK(g_handler_saw_dit_active == 0,
               "SFC-026: K1 SIGUSR1 handler observed PSTATE.DIT already restored");
         assert_caller_mask_intact("SFC-026: K1 caller mask preserved post-sign");
@@ -716,7 +729,7 @@ static void test_sfc026_signal_masking(sfj_arm64_sign_ws_t *ws, void *prot_none_
             (const uint64_t *)prot_none_page,
             (const uint64_t *)prot_none_page, ws);
         sfj_test_set_arm_dit_readback_override(-1);
-        CHECK(rc == -1, "SFC-026 error-path: dit_before failure returns -1");
+        CHECK(rc == SFJ_ERROR, "SFC-026 error-path: dit_before failure returns SFJ_ERROR");
         assert_caller_mask_intact("SFC-026 error-path: dit_before restores caller mask");
 #endif
 
@@ -785,37 +798,349 @@ static void test_sfc026_signal_masking(sfj_arm64_sign_ws_t *ws, void *prot_none_
     (void)sigaction(SIGUSR1, &old_sa, NULL);
 }
 
+/* =========================================================================
+ * SFC-025 / SFC-026: Standalone ARM64 CT Wrapper Parity (sigmask + DIT + wipe)
+ * ========================================================================= */
+
+#if defined(__aarch64__) && defined(SFJ_TEST_HOOKS)
+static void test_standalone_arm64_wrapper_parity(void *prot_none_page)
+{
+    const uint64_t *trap_d = (const uint64_t *)prot_none_page;
+    const uint64_t *trap_k = (const uint64_t *)((const uint8_t *)prot_none_page + 64U);
+    const uint64_t *trap_z = (const uint64_t *)((const uint8_t *)prot_none_page + 128U);
+    uint64_t r[4], s[4], rs[8], xy[8];
+
+    sigset_t orig_mask, caller_mask;
+    sigemptyset(&caller_mask);
+    sigaddset(&caller_mask, SIGUSR2);
+    CHECK(pthread_sigmask(SIG_SETMASK, &caller_mask, &orig_mask) == 0,
+          "standalone parity: install caller baseline mask");
+
+    /* 1. Positive KAT parity for both standalone sign wrappers + DIT/mask restore */
+    CHECK(sfj_p256_sign_core_ct_arm(r, s, KAT_K, KAT_D, KAT_Z) == SFJ_OK,
+          "standalone parity: sfj_p256_sign_core_ct_arm succeeds with active DIT");
+    CHECK(memcmp(r, KAT_P256_R, 32U) == 0 && memcmp(s, KAT_P256_S, 32U) == 0,
+          "standalone parity: sfj_p256_sign_core_ct_arm matches RFC 6979 KAT");
+    CHECK(sfj_arm_dit_is_active() == 0, "standalone parity: P-256 sign restored DIT=0");
+    assert_caller_mask_intact("standalone parity: P-256 sign preserved caller mask");
+
+    CHECK(sfj_k1_sign_core_ct_arm(rs, KAT_D, KAT_K, KAT_Z, sfj_k1_ct_comb_table) == SFJ_OK,
+          "standalone parity: sfj_k1_sign_core_ct_arm succeeds with active DIT");
+    CHECK(memcmp(rs, KAT_K1_R, 32U) == 0 && memcmp(rs + 4, KAT_K1_S, 32U) == 0,
+          "standalone parity: sfj_k1_sign_core_ct_arm matches RFC 6979 KAT");
+    CHECK(sfj_arm_dit_is_active() == 0, "standalone parity: K1 sign restored DIT=0");
+    assert_caller_mask_intact("standalone parity: K1 sign preserved caller mask");
+
+    /* 2. Fail closed when HWCAP_DIT == 0 before touching PROT_NONE secret pointers */
+    sfj_test_set_arm_dit_override(0);
+    fill_canary_u64(r, 0x123456789abcdef0ULL);
+    fill_canary_u64(s, 0x0fedcba987654321ULL);
+    CHECK(sfj_p256_sign_core_ct_arm(r, s, trap_k, trap_d, trap_z) == SFJ_ERROR,
+          "standalone parity: P-256 sign fails closed with HWCAP_DIT=0 before PROT_NONE secrets");
+    CHECK((r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL,
+          "standalone parity: P-256 sign zeroes outputs on HWCAP_DIT=0");
+    assert_caller_mask_intact("standalone parity: P-256 sign restores caller mask on HWCAP_DIT=0");
+
+    fill_canary_u64(r, 0xaaaa1111bbbb2222ULL);
+    fill_canary_u64(s, 0xcccc3333dddd4444ULL);
+    sfj_p256_scalar_mul_base_ct_arm(r, s, trap_k);
+    CHECK((r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL,
+          "standalone parity: P-256 scalar_mul zeroes outputs on HWCAP_DIT=0 before PROT_NONE k");
+    assert_caller_mask_intact("standalone parity: P-256 scalar_mul restores caller mask on HWCAP_DIT=0");
+
+    fill_canary_u64(rs, 0xdeadbeef00001111ULL);
+    fill_canary_u64(rs + 4, 0xfeedface22223333ULL);
+    CHECK(sfj_k1_sign_core_ct_arm(rs, trap_d, trap_k, trap_z, sfj_k1_ct_comb_table) == (uint64_t)SFJ_ERROR,
+          "standalone parity: K1 sign fails closed with HWCAP_DIT=0 before PROT_NONE secrets");
+    CHECK((rs[0] | rs[1] | rs[2] | rs[3] | rs[4] | rs[5] | rs[6] | rs[7]) == 0ULL,
+          "standalone parity: K1 sign zeroes outputs on HWCAP_DIT=0");
+    assert_caller_mask_intact("standalone parity: K1 sign restores caller mask on HWCAP_DIT=0");
+
+    fill_canary_u64(xy, 0x5555666677778888ULL);
+    fill_canary_u64(xy + 4, 0x9999aaaabbbbccccULL);
+    CHECK(sfj_k1_scalar_mul_base_ct_arm(xy, trap_k, sfj_k1_ct_comb_table) == 0ULL,
+          "standalone parity: K1 scalar_mul fails closed with HWCAP_DIT=0 before PROT_NONE k");
+    CHECK((xy[0] | xy[1] | xy[2] | xy[3] | xy[4] | xy[5] | xy[6] | xy[7]) == 0ULL,
+          "standalone parity: K1 scalar_mul zeroes outputs on HWCAP_DIT=0");
+    sfj_test_set_arm_dit_override(-1);
+
+    /* 3. Fail closed when DIT readback fails (mode=0 and mode=1) */
+    sfj_test_set_arm_dit_readback_override(1);
+    fill_canary_u64(r, 0x1111111111111111ULL);
+    fill_canary_u64(s, 0x2222222222222222ULL);
+    CHECK(sfj_p256_sign_core_ct_arm(r, s, trap_k, trap_d, trap_z) == SFJ_ERROR,
+          "standalone parity: P-256 sign fails closed on dit_before readback=0 before PROT_NONE secrets");
+    CHECK((r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL,
+          "standalone parity: P-256 sign zeroes outputs on dit_before readback=0");
+    sfj_test_set_arm_dit_readback_override(-1);
+    CHECK(sfj_arm_dit_is_active() == 0, "standalone parity: DIT restored after dit_before fail");
+    assert_caller_mask_intact("standalone parity: caller mask restored after dit_before fail");
+
+    /* 4. Fail closed when sigmask_enter fails */
+    sfj_test_set_fail_sigmask_enter(1);
+    fill_canary_u64(r, 0x3333333333333333ULL);
+    fill_canary_u64(s, 0x4444444444444444ULL);
+    CHECK(sfj_p256_sign_core_ct_arm(r, s, trap_k, trap_d, trap_z) == SFJ_ERROR,
+          "standalone parity: P-256 sign fails closed when sigmask_enter fails");
+    CHECK((r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL,
+          "standalone parity: P-256 sign zeroes outputs on sigmask_enter failure");
+    fill_canary_u64(rs, 0x5555555555555555ULL);
+    fill_canary_u64(rs + 4, 0x6666666666666666ULL);
+    CHECK(sfj_k1_sign_core_ct_arm(rs, trap_d, trap_k, trap_z, sfj_k1_ct_comb_table) == (uint64_t)SFJ_ERROR,
+          "standalone parity: K1 sign fails closed when sigmask_enter fails");
+    CHECK((rs[0] | rs[1] | rs[2] | rs[3] | rs[4] | rs[5] | rs[6] | rs[7]) == 0ULL,
+          "standalone parity: K1 sign zeroes outputs on sigmask_enter failure");
+    sfj_test_set_fail_sigmask_enter(0);
+    assert_caller_mask_intact("standalone parity: caller mask untouched on sigmask_enter failure");
+
+    (void)pthread_sigmask(SIG_SETMASK, &orig_mask, NULL);
+}
+#endif
+
+/* =========================================================================
+ * SFC-026: Fail-Closed Host Fault-Signal Posture Check
+ * ========================================================================= */
+
+static void synthetic_excluded_sig_handler(int signo)
+{
+    (void)signo;
+}
+
+static void synthetic_excluded_siginfo_handler(int signo, siginfo_t *info, void *ucontext)
+{
+    (void)signo;
+    (void)info;
+    (void)ucontext;
+}
+
+static void test_host_fault_signal_posture(sfj_arm64_sign_ws_t *ws, void *prot_none_page)
+{
+    const uint64_t *trap_d = (const uint64_t *)prot_none_page;
+    const uint64_t *trap_k = (const uint64_t *)((const uint8_t *)prot_none_page + 64U);
+    const uint64_t *trap_z = (const uint64_t *)((const uint8_t *)prot_none_page + 128U);
+    uint64_t r[4], s[4];
+
+    CHECK(sfj_host_signal_posture_check() == SFJ_OK,
+          "SFC-026 posture: baseline host posture (all 7 excluded fault signals SIG_DFL) passes");
+
+    static const int excluded_sigs[7] = {
+        SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGTRAP, SIGSYS, SIGABRT
+    };
+    for (size_t i = 0U; i < 7U; ++i) {
+        struct sigaction sa, old_sa;
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = synthetic_excluded_sig_handler;
+        sigemptyset(&sa.sa_mask);
+        sa.sa_flags = 0;
+        CHECK(sigaction(excluded_sigs[i], &sa, &old_sa) == 0,
+              "SFC-026 posture: install synthetic handler on catchable excluded signal");
+        CHECK(sfj_host_signal_posture_check() == SFJ_ERROR,
+              "SFC-026 posture: non-default user handler on excluded signal rejected by posture check");
+
+        fill_canary_u64(r, 0xabcdef0123456789ULL);
+        fill_canary_u64(s, 0x9876543210fedcbaULL);
+        CHECK(sfj_vault_sign_core_ct_ws(SFJ_K1_ECDSA, r, s, trap_d, trap_k, trap_z, ws) == SFJ_ERROR,
+              "SFC-026 posture: vault sign fails closed with SFJ_ERROR before PROT_NONE secrets when excluded handler installed");
+        CHECK((r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL,
+              "SFC-026 posture: vault sign zeroes outputs when excluded handler installed");
+#if defined(__aarch64__)
+        fill_canary_u64(r, 0x1122334455667788ULL);
+        fill_canary_u64(s, 0x8877665544332211ULL);
+        CHECK(sfj_p256_sign_core_ct_arm(r, s, trap_k, trap_d, trap_z) == SFJ_ERROR,
+              "SFC-026 posture: standalone P-256 sign fails closed when excluded handler installed");
+        CHECK((r[0] | r[1] | r[2] | r[3] | s[0] | s[1] | s[2] | s[3]) == 0ULL,
+              "SFC-026 posture: standalone P-256 sign zeroes outputs when excluded handler installed");
+#endif
+        CHECK(sigaction(excluded_sigs[i], &old_sa, NULL) == 0,
+              "SFC-026 posture: restore SIG_DFL on excluded signal");
+        CHECK(sfj_host_signal_posture_check() == SFJ_OK,
+              "SFC-026 posture: posture check recovers to SFJ_OK after restoring SIG_DFL");
+    }
+
+    /* Also check SA_SIGINFO and SIG_IGN dispositions on SIGABRT */
+    {
+        struct sigaction sa, old_sa;
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_sigaction = synthetic_excluded_siginfo_handler;
+        sigemptyset(&sa.sa_mask);
+        sa.sa_flags = SA_SIGINFO;
+        CHECK(sigaction(SIGABRT, &sa, &old_sa) == 0, "SFC-026 posture: install SA_SIGINFO handler on SIGABRT");
+        CHECK(sfj_host_signal_posture_check() == SFJ_ERROR,
+              "SFC-026 posture: SA_SIGINFO handler on SIGABRT rejected");
+        (void)sigaction(SIGABRT, &old_sa, NULL);
+
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = SIG_IGN;
+        sigemptyset(&sa.sa_mask);
+        CHECK(sigaction(SIGABRT, &sa, &old_sa) == 0, "SFC-026 posture: install SIG_IGN on SIGABRT");
+        CHECK(sfj_host_signal_posture_check() == SFJ_ERROR,
+              "SFC-026 posture: SIG_IGN disposition on SIGABRT rejected");
+        (void)sigaction(SIGABRT, &old_sa, NULL);
+        CHECK(sfj_host_signal_posture_check() == SFJ_OK,
+              "SFC-026 posture: posture check restored after SIG_IGN test");
+    }
+
+    /* Verify normal signing succeeds again after restoring default posture */
+    if (sfj_vault_ct_available()) {
+        CHECK(sfj_vault_sign_core_ct_ws(SFJ_K1_ECDSA, r, s, KAT_D, KAT_K, KAT_Z, ws) == SFJ_OK &&
+              memcmp(r, KAT_K1_R, 32U) == 0 && memcmp(s, KAT_K1_S, 32U) == 0,
+              "SFC-026 posture: signing resumes cleanly once all 7 excluded signals are SIG_DFL");
+    }
+}
+
+/* =========================================================================
+ * B-20 / Release Isolation: Release-Safe test_cc_wrapper.sh Negative Controls
+ * ========================================================================= */
+
+static int run_wrapper_probe(const char *wrapper_path, const char *rel_env,
+                             const char *const argv_extra[], char *out_buf, size_t out_cap)
+{
+    int pipefd[2];
+    if (pipe(pipefd) != 0) {
+        return -1;
+    }
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        close(pipefd[0]);
+        dup2(pipefd[1], STDOUT_FILENO);
+        close(pipefd[1]);
+        if (rel_env != NULL) {
+            setenv("SELUNE_RELEASE_BUILD", rel_env, 1);
+        } else {
+            unsetenv("SELUNE_RELEASE_BUILD");
+        }
+        char *args[16];
+        size_t n = 0U;
+        args[n++] = (char *)wrapper_path;
+        args[n++] = (char *)"/bin/echo";
+        for (size_t i = 0U; argv_extra[i] != NULL && n + 1U < 16U; ++i) {
+            args[n++] = (char *)argv_extra[i];
+        }
+        args[n] = NULL;
+        execv(wrapper_path, args);
+        _exit(127);
+    }
+    close(pipefd[1]);
+    size_t used = 0U;
+    ssize_t rlen;
+    while (used + 1U < out_cap &&
+           (rlen = read(pipefd[0], out_buf + used, out_cap - 1U - used)) > 0) {
+        used += (size_t)rlen;
+    }
+    out_buf[used] = '\0';
+    close(pipefd[0]);
+    int status = 0;
+    if (waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        return -1;
+    }
+    return 0;
+}
+
+static void test_release_cc_wrapper_negative_control(void)
+{
+    char wrapper_path[512];
+    const char *src = __FILE__;
+    const char *slash = strrchr(src, '/');
+    if (slash != NULL) {
+        size_t dirlen = (size_t)(slash - src);
+        snprintf(wrapper_path, sizeof(wrapper_path),
+                 "%.*s/../../crypto_custody/scripts/test_cc_wrapper.sh",
+                 (int)dirlen, src);
+    } else {
+        snprintf(wrapper_path, sizeof(wrapper_path),
+                 "../../crypto_custody/scripts/test_cc_wrapper.sh");
+    }
+    if (access(wrapper_path, X_OK) != 0) {
+        /* Fallback when compiled from repo root */
+        snprintf(wrapper_path, sizeof(wrapper_path),
+                 "libs/crypto_custody/scripts/test_cc_wrapper.sh");
+    }
+    CHECK(access(wrapper_path, X_OK) == 0, "B-20 release guard: locate executable test_cc_wrapper.sh");
+    if (access(wrapper_path, X_OK) != 0) {
+        return;
+    }
+
+    char out[512];
+    /* Case 1: SELUNE_RELEASE_BUILD=1 env + debug test path -> ZERO test hooks! */
+    {
+        const char *extra[] = { "-o", "/repo/_build/native/debug/test/foo.o", "-c", "foo.c", NULL };
+        CHECK(run_wrapper_probe(wrapper_path, "1", extra, out, sizeof(out)) == 0 &&
+              strstr(out, "SELUNE_CUSTODY_TEST_HOOKS") == NULL &&
+              strstr(out, "-DSELUNE_RELEASE_BUILD") != NULL,
+              "B-20 release guard: SELUNE_RELEASE_BUILD=1 blocks test hooks even for _build/*/debug/test/*");
+    }
+    /* Case 2: -DSELUNE_RELEASE_BUILD arg + debug test path -> ZERO test hooks! */
+    {
+        const char *extra[] = { "-DSELUNE_RELEASE_BUILD", "-o", "/repo/_build/native/debug/test/foo.o", "-c", "foo.c", NULL };
+        CHECK(run_wrapper_probe(wrapper_path, NULL, extra, out, sizeof(out)) == 0 &&
+              strstr(out, "SELUNE_CUSTODY_TEST_HOOKS") == NULL,
+              "B-20 release guard: -DSELUNE_RELEASE_BUILD arg blocks test hooks even for _build/*/debug/test/*");
+    }
+    /* Case 3: /release/test/ output path -> ZERO test hooks! */
+    {
+        const char *extra[] = { "-o", "/repo/_build/native/release/test/foo.o", "-c", "foo.c", NULL };
+        CHECK(run_wrapper_probe(wrapper_path, NULL, extra, out, sizeof(out)) == 0 &&
+              strstr(out, "SELUNE_CUSTODY_TEST_HOOKS") == NULL &&
+              strstr(out, "-DSELUNE_RELEASE_BUILD") != NULL,
+              "B-20 release guard: _build/*/release/test/* blocks test hooks and injects -DSELUNE_RELEASE_BUILD");
+    }
+    /* Case 4: checkout under /test/ directory compiling production build -> ZERO test hooks! */
+    {
+        const char *extra[] = { "-o", "/home/user/test/selune/_build/native/debug/build/foo.o", "-c", "foo.c", NULL };
+        CHECK(run_wrapper_probe(wrapper_path, NULL, extra, out, sizeof(out)) == 0 &&
+              strstr(out, "SELUNE_CUSTODY_TEST_HOOKS") == NULL &&
+              strstr(out, "-DSELUNE_RELEASE_BUILD") != NULL,
+              "B-20 path anchor: non-anchored /test/ checkout dir NEVER receives test hooks");
+    }
+    /* Case 5 (positive control): debug _build/<target>/debug/test/ with no release flag DOES inject hooks */
+    {
+        const char *extra[] = { "-o", "/repo/_build/native/debug/test/foo.o", "-c", "foo.c", NULL };
+        CHECK(run_wrapper_probe(wrapper_path, NULL, extra, out, sizeof(out)) == 0 &&
+              strstr(out, "-DSELUNE_CUSTODY_TEST_HOOKS") != NULL,
+              "B-20 path anchor positive: anchored _build/*/debug/test/* in debug mode injects -DSELUNE_CUSTODY_TEST_HOOKS");
+    }
+}
+
 int main(void)
 {
     long ps = sysconf(_SC_PAGESIZE);
     size_t page_sz = (ps > 0L) ? (size_t)ps : 4096U;
+    size_t ws_sz = ((sizeof(sfj_arm64_sign_ws_t) + page_sz - 1U) / page_sz) * page_sz;
 
-    void *ws_mem = mmap(NULL, page_sz, PROT_READ | PROT_WRITE,
+    void *ws_mem = mmap(NULL, ws_sz, PROT_READ | PROT_WRITE,
                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (ws_mem == MAP_FAILED) {
         perror("mmap ws");
         return 1;
     }
-    (void)mlock(ws_mem, page_sz);
-    memset(ws_mem, 0, page_sz);
+    (void)mlock(ws_mem, ws_sz);
+    memset(ws_mem, 0, ws_sz);
     sfj_arm64_sign_ws_t *ws = (sfj_arm64_sign_ws_t *)ws_mem;
 
     void *prot_none_page = mmap(NULL, page_sz, PROT_NONE,
                                 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (prot_none_page == MAP_FAILED) {
         perror("mmap prot_none");
-        munmap(ws_mem, page_sz);
+        munmap(ws_mem, ws_sz);
         return 1;
     }
 
     test_sfc023_portable_helpers();
 #if defined(__aarch64__) && defined(SFJ_TEST_HOOKS)
     test_sfc025_feat_dit_fail_closed(ws, prot_none_page);
+    test_standalone_arm64_wrapper_parity(prot_none_page);
 #endif
     test_sfc026_signal_masking(ws, prot_none_page);
+    test_host_fault_signal_posture(ws, prot_none_page);
+    test_release_cc_wrapper_negative_control();
 
-    (void)munlock(ws_mem, page_sz);
-    (void)munmap(ws_mem, page_sz);
+    (void)munlock(ws_mem, ws_sz);
+    (void)munmap(ws_mem, ws_sz);
     (void)munmap(prot_none_page, page_sz);
 
     printf("SFC_HARDENING_SUMMARY: passed=%d failed=%d total=%d\n",

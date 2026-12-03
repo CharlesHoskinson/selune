@@ -166,6 +166,31 @@ verify_root() {
         return 1
     }
 
+    # 6. Verify sfj_ct_deps ARM64/x86_64 assembly & trampoline mirrors in sibling packages match pinned digests (H2)
+    local dep_pkg
+    for dep_pkg in crypto_ffi crypto_ecdsa; do
+        local dep_dir="${root}/../${dep_pkg}/sfj_ct_deps"
+        [ -d "$dep_dir" ] || continue
+        local pair dep_file orig_file got_dep want_dep
+        for pair in \
+            "arm_k1_point_ct_s.h:gen/aarch64/secp256k1_point_ct.s" \
+            "arm_p256_point_ct_s.h:gen/aarch64/p256_point_ct.s" \
+            "x86_k1_point_ct_s.h:gen/x86_64/secp256k1_point_ct.s" \
+            "x86_p256_point_ct_s.h:gen/x86_64/p256_point_ct.s" \
+            "sfj_arm64_ws_stack_s.h:csrc/aarch64/sfj_arm64_ws_stack.S"; do
+            dep_file="${dep_dir}/${pair%%:*}"
+            orig_file="${root}/${pair#*:}"
+            test -s "$dep_file" || { echo "FAIL: missing ${dep_pkg}/sfj_ct_deps/${pair%%:*}" >&2; cleanup_pinned; return 1; }
+            got_dep="$(file_sha256 "$dep_file")"
+            want_dep="$(file_sha256 "$orig_file")"
+            if [ "$got_dep" != "$want_dep" ]; then
+                echo "FAIL: ${dep_pkg}/sfj_ct_deps/${pair%%:*} digest mismatch vs ${pair#*:}" >&2
+                cleanup_pinned
+                return 1
+            fi
+        done
+    done
+
     local total_pinned
     total_pinned="$(wc -l < "$pinned_list" | tr -d ' ')"
     cleanup_pinned

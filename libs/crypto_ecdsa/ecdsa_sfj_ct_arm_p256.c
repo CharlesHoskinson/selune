@@ -2,6 +2,7 @@
 #if defined(__aarch64__)
 #define SFJ_ARM64_JASMIN_KERNELS 1
 #if defined(__GNUC__) || defined(__clang__)
+#define SFJ_P256_CT_IN_DIT_LINKAGE __attribute__((visibility("hidden"), weak, noinline))
 #pragma weak sfj_p256_scalar_mul_base_ct_arm
 #pragma weak sfj_p256_sign_core_ct_arm
 #endif

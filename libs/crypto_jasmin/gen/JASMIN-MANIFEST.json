@@ -702,25 +702,26 @@
     }
   },
   "c11_sources": {
-    "Makefile": "d41185f300b7cad1fa5a50ca070b750e7607e58ad363872da028db690fbb64a8",
+    "Makefile": "6a7a2a4d09511b2a8f42b06faa5f8931069e7faaa7980e42e2a79193e9c8da06",
     "cbmc/cbmc_harness_schnorr_batch.c": "9e01a1846146691f2197ee5d437b9b3469d22e18b850359444e82bc3bc34a126",
     "csrc/aarch64/p256_field.h": "1a07deb2a5b27455d4ddd9fc981294a0cbc44da898da9a0955b5a83ee8ed8bcd",
     "csrc/aarch64/p256_field_ct.c": "4b4af721b28b8ef9546eb3bcfffe335652ab3de261aa5937675432624ea633c8",
     "csrc/aarch64/p256_field_pub.c": "0d3efc8545fa0f90997305641c643a97dfe3d48a2fe72e1c900f2907244c2892",
-    "csrc/aarch64/p256_point_ct.c": "e88553b252778e68f1a1057f88f8b07521bcc12207eb97797b7052f74fb0639b",
+    "csrc/aarch64/p256_point_ct.c": "fffacac404fc576cc5178dc64024a18c986c2ffc8f213dd5ef0d6b5660bdd550",
     "csrc/aarch64/p256_point_pub.c": "88d0800a0e1b4ce3db3500731cba76a87cd89f2169f555bb349d7122dc1d73c5",
     "csrc/aarch64/secp256k1_field.h": "9e8dd75b9894e13de9545bbb64fdbbbb6840d742ea5d8547928825b99b34d272",
     "csrc/aarch64/secp256k1_field_ct.c": "69a926f02bae1daf3d4aa1435fd407fa436cc94aad9005b19bb6f3a572d7b1c1",
     "csrc/aarch64/secp256k1_field_pub.c": "9e19ae79dd494b381d60d97b18a6cd230e1304c622a009ad15b65789adb60940",
-    "csrc/aarch64/secp256k1_point_ct.c": "e0db42f158c8f7961319f6a680abd101ac73aceaa6aa09308001f481b65ffa26",
+    "csrc/aarch64/secp256k1_point_ct.c": "d494e3d0e1fd931a7e3325fc44088a80a38f498fc7373565ba2a199ebf4f767d",
     "csrc/aarch64/secp256k1_point_pub.c": "f960533a496c9c073adb4f6d8008c6afd0b18cd360f1fb1f580f2ba7dac7cebe",
+    "csrc/aarch64/sfj_arm64_ws_stack.S": "05bd91819610c919b42411314f127d9b6bd4a752f7ee6cb6a9fed5b23d466d64",
     "csrc/cbmc_harness_k1_field.c": "108b536ad02804a1613d75d2cd9b9566256ce1f79af8b690670fd599909bf0f4",
     "csrc/cbmc_harness_k1_point.c": "630666b39d6e090852017be20ecb4f7158014b590affe5792cf523db623c15bd",
     "csrc/cbmc_harness_p256_field.c": "5dbad7fd85adbf2a2d4725f2be2762d058dd3932ffe6f8a4cc4314ad13d848fc",
     "csrc/cbmc_harness_p256_point.c": "ccfb95b6d972b33a72c5f493acf1de8593d997f5679f0ac79bc6491025f509ef",
     "csrc/check_relational_elf.sh": "a902e38254301368488cbcc04f8760b4223d4d135ea00990b4c64347e582ea25",
-    "csrc/sf_jasmin_abi.h": "e9051d9ef7f2aac9490247e1f6b485c2909aa4e57605fe56b47d65afe5b2b521",
-    "csrc/sf_jasmin_ct_bridge.c": "ae698549fab5ec93c5ef7cf908abaaa5e700cd368dfbd4e40e92317cb7b6bd7d",
+    "csrc/sf_jasmin_abi.h": "7c08c2f01502e5d6b0d0f6af3aca9451725d51d1a1295d96aefb536b17ed9857",
+    "csrc/sf_jasmin_ct_bridge.c": "08c4845113121615b76732e3e82debee67cc5323eaf3b0e2cfb16eea8c08b050",
     "csrc/sf_jasmin_dispatch.c": "b27c5fee094517cab0cb2a1487a5869052e586b63c9463ea6e8003ab356e1fc7",
     "csrc/sf_jasmin_pub_bridge.c": "501cbd25becad09b84b8ff25fe20a91d9f2fcca17b072a12ba96cfde5a280eb0",
     "csrc/sf_precomp_p256.h": "26514512632e4edda42cb11523dcae0f6829e33ba1c4de9ab0db56c2b3d86a45",
@@ -735,8 +736,8 @@
     "csrc/test_secp256k1_field.c": "55e0a3738a9b038d62b14e936a936a6545ead576226f53d3050bf30a4480b356",
     "csrc/test_secp256k1_point.c": "d8c03338b349e5c720e9c0682a4ca588c1a928c58fcfd278ba8d93aee4e113af",
     "csrc/verify_arm64_ct_asm.sh": "4c8793ea759d5d05285858514b2119c2d4026315faf7ba1e9b2beb46b75cdcb4",
-    "csrc/verify_manifest.sh": "4386af8dd8452f6fbb89d143571c6a6454f07c5b83a574d0d1c75d102eceb86d",
-    "test/test_arm64_jasmin_abi.c": "d3106c621dc8aa80771615491043ea68f6fa88e5877a6cba019c676a69a8d5d5"
+    "csrc/verify_manifest.sh": "584e4e0e0456a1d53f4f3b91e7bd3f2ca52c9b05561abd362187afdc761d3fad",
+    "test/test_arm64_jasmin_abi.c": "a109af13f06199233fd1d49c6040af8ecd4686118f648d087f2f4dcf7be01c42"
   },
   "assurance_gates": {
     "reproducibility": {
@@ -925,6 +926,9 @@
       "script": "csrc/verify_manifest.sh",
       "transitive_files_pinned": 52,
       "negative_controls": "PASS (6/6 drift, unpinned file, missing CBMC flag, missing RCB safety slice & missing link-closure metadata controls rejected)"
+    },
+    "arm64_single_outer_dit": {
+      "workspace_isolation": "R1-02 / SFC-001: explicit 64-byte aligned sfj_arm64_sign_ws_t (3456B = 1408B scratch/staging + 2048B locked jasmin_stack[256]) + branch-free sfj_arm64_ws_stack.S trampoline + mlocked/MADV_DONTFORK/MADV_DONTDUMP/PROT_NONE-guarded fallback pool eliminate ordinary-stack secret stores and __stack_chk guards across ARM64 CT point & bridge paths; direct Linux SYS_rt_sigprocmask/SYS_rt_sigaction eliminates sigfillset@plt and enforces fail-closed host fault-signal posture; full linked machine-code relational closure remains governed by open JasminSf018"
     }
   }
 }

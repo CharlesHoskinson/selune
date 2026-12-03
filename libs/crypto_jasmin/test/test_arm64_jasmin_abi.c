@@ -153,9 +153,11 @@ static void rand_mod(uint64_t out[4], const uint64_t mod[4]) {
 static void test_workspace_abi_contract(void) {
     if (sizeof(sfj_arm64_proj_t) != 96U ||
         sizeof(sfj_arm64_kernel_scratch_t) != 1216U ||
-        sizeof(sfj_arm64_sign_ws_t) != 1408U ||
+        sizeof(sfj_arm64_sign_ws_t) != 3456U ||
         _Alignof(sfj_arm64_sign_ws_t) != 64U ||
         offsetof(sfj_arm64_sign_ws_t, scratch) != 0U ||
+        offsetof(sfj_arm64_sign_ws_t, jasmin_stack) != 1408U ||
+        sizeof(((sfj_arm64_sign_ws_t *)0)->jasmin_stack) != 2048U ||
         offsetof(sfj_arm64_kernel_scratch_t, acc) != 0U ||
         offsetof(sfj_arm64_kernel_scratch_t, nxt) != 96U ||
         offsetof(sfj_arm64_kernel_scratch_t, px) != 192U ||
@@ -177,7 +179,7 @@ static void test_workspace_abi_contract(void) {
         fprintf(stderr, "FAIL: sfj_arm64_sign_ws_t ABI layout mismatch\n");
         exit(1);
     }
-    printf("PASS [suite 1] sfj_arm64_sign_ws_t ABI contract (1408B, align 64, 18 locked offsets)\n");
+    printf("PASS [suite 1] sfj_arm64_sign_ws_t ABI contract (3456B = 1408B + 2048B jasmin_stack, align 64, 19 locked offsets)\n");
 }
 
 /* ============================================================================
@@ -737,16 +739,29 @@ static void test_p256_point_differential(void) {
 #define PROBE_WORDS    256U /* 2048 bytes below SP */
 
 /*
- * Paint PROBE_WORDS qwords immediately below the frame (excluding the 16-byte
- * x30/ABI link slot of the callee) with PROBE_SENTINEL.
+ * Paint PROBE_WORDS qwords immediately below SP with PROBE_SENTINEL using
+ * inline asm (mirroring stack_probe_scan_nonzero_non_sentinel) so compiler
+ * stack-protector canaries do not pollute the painted probe window.
  */
 __attribute__((noinline))
 static void stack_probe_paint(void) {
-    volatile uint64_t buf[PROBE_WORDS];
-    for (size_t i = 0; i < PROBE_WORDS; ++i) {
-        buf[i] = PROBE_SENTINEL;
-    }
-    __asm__ __volatile__("" : : "r"(buf) : "memory");
+    __asm__ __volatile__(
+        "sub sp, sp, #2048\n\t"
+        "mov x9, #0\n\t"
+        "movz x13, #0xA5A5\n\t"
+        "movk x13, #0xA5A5, lsl #16\n\t"
+        "movk x13, #0xA5A5, lsl #32\n\t"
+        "movk x13, #0xA5A5, lsl #48\n\t"
+        "1:\n\t"
+        "str x13, [sp, x9]\n\t"
+        "add x9, x9, #8\n\t"
+        "cmp x9, #2048\n\t"
+        "b.lt 1b\n\t"
+        "add sp, sp, #2048\n\t"
+        :
+        :
+        : "x9", "x13", "cc", "memory"
+    );
 }
 
 /*
@@ -873,6 +888,22 @@ __attribute__((noinline)) static void probe_p256_sign(void *p) {
     struct probe_ctx *c = (struct probe_ctx *)p;
     (void)sfj_arm_p256_sign_core_ct(c->out, c->out2, c->k, c->d, c->z, sfj_p256_precomp_ct_table, &c->ws);
 }
+__attribute__((noinline)) static void probe_k1_mul_ws_stack(void *p) {
+    struct probe_ctx *c = (struct probe_ctx *)p;
+    (void)sfj_arm_k1_scalar_mul_base_ct_ws_stack(c->out, c->k, sfj_k1_ct_comb_table, &c->ws);
+}
+__attribute__((noinline)) static void probe_k1_sign_ws_stack(void *p) {
+    struct probe_ctx *c = (struct probe_ctx *)p;
+    (void)sfj_arm_k1_sign_core_ct_ws_stack(c->out, c->d, c->k, c->z, sfj_k1_ct_comb_table, &c->ws);
+}
+__attribute__((noinline)) static void probe_p256_mul_ws_stack(void *p) {
+    struct probe_ctx *c = (struct probe_ctx *)p;
+    sfj_arm_p256_scalar_mul_base_ct_ws_stack(c->out, c->out2, c->k, sfj_p256_precomp_ct_table, &c->ws);
+}
+__attribute__((noinline)) static void probe_p256_sign_ws_stack(void *p) {
+    struct probe_ctx *c = (struct probe_ctx *)p;
+    (void)sfj_arm_p256_sign_core_ct_ws_stack(c->out, c->out2, c->k, c->d, c->z, sfj_p256_precomp_ct_table, &c->ws);
+}
 __attribute__((noinline)) static void probe_neg_leak(void *p) {
     struct probe_ctx *c = (struct probe_ctx *)p;
     neg_control_unwiped_stack_leak(c->d);
@@ -917,6 +948,78 @@ static void test_runtime_stack_erasure_and_neg_control(void) {
             exit(1);
         }
         printf("PASS [stack-probe] %-26s residue=0 zeroed_qwords=%zu\n", cases[i].name, zeroed);
+    }
+
+    /* Locked-workspace stack-switch trampoline verification (SFC-001 / R1-02):
+     * Verify ZERO ordinary caller-stack words are touched AND 100% of Jasmin's
+     * stack frame executes inside ws.jasmin_stack[256] and wipes to 0ULL! */
+    struct {
+        const char *name;
+        probe_fn_t fn;
+    } ws_cases[] = {
+        { "sfj_arm_k1_scalar_mul_ws_stack",   probe_k1_mul_ws_stack },
+        { "sfj_arm_k1_sign_core_ws_stack",    probe_k1_sign_ws_stack },
+        { "sfj_arm_p256_scalar_mul_ws_stack", probe_p256_mul_ws_stack },
+        { "sfj_arm_p256_sign_core_ws_stack",  probe_p256_sign_ws_stack }
+    };
+
+    for (size_t i = 0; i < sizeof(ws_cases) / sizeof(ws_cases[0]); ++i) {
+        for (size_t w = 0U; w < SFJ_ARM64_JASMIN_STACK_U64S; ++w) {
+            pctx.ws.jasmin_stack[w] = PROBE_SENTINEL;
+        }
+        size_t caller_zeroed = 0;
+        uint64_t caller_sample = 0;
+        size_t caller_residue = run_under_stack_probe(ws_cases[i].fn, &pctx, &caller_zeroed, &caller_sample);
+
+        /* Inspect locked ws.jasmin_stack BEFORE workspace scrub:
+         * [0 .. 251] (below trampoline's 16B SP/LR save + Jasmin's 16B LR save)
+         * must show zeroed Jasmin frame words and ZERO secret residue. */
+        size_t ws_zeroed = 0U;
+        size_t ws_secret_residue = 0U;
+        for (size_t w = 0U; w < SFJ_ARM64_JASMIN_STACK_U64S - 4U; ++w) {
+            uint64_t v = pctx.ws.jasmin_stack[w];
+            if (v == 0ULL) {
+                ws_zeroed++;
+            } else if (v != PROBE_SENTINEL) {
+                ws_secret_residue++;
+            }
+        }
+
+        /* Now scrub workspace and verify ALL 256 qwords of ws.jasmin_stack == 0ULL. */
+        uint64_t wipe_or = sfj_arm64_ws_wipe_verify_scratch(&pctx.ws);
+        uint64_t post_or = 0ULL;
+        for (size_t w = 0U; w < SFJ_ARM64_JASMIN_STACK_U64S; ++w) {
+            post_or |= pctx.ws.jasmin_stack[w];
+        }
+        if (caller_residue != 0U || caller_zeroed != 0U ||
+            ws_zeroed < 64U || ws_secret_residue != 0U ||
+            wipe_or != 0ULL || post_or != 0ULL) {
+            fprintf(stderr,
+                    "FAIL [ws-stack-probe] %s caller_residue=%zu caller_zeroed=%zu ws_zeroed=%zu ws_residue=%zu wipe_or=0x%" PRIx64 " post_or=0x%" PRIx64 "\n",
+                    ws_cases[i].name, caller_residue, caller_zeroed, ws_zeroed, ws_secret_residue, wipe_or, post_or);
+            exit(1);
+        }
+        printf("PASS [ws-stack-probe] %-32s caller_residue=0 caller_zeroed=0 ws_zeroed=%zu post_ws_residue=0\n",
+               ws_cases[i].name, ws_zeroed);
+    }
+
+    /* Verify exact functional parity between trampoline and direct Jasmin kernels. */
+    {
+        uint64_t direct_rs[8], tramp_rs[8], direct_r[4], direct_s[4], tramp_r[4], tramp_s[4];
+        sfj_arm64_sign_ws_t ws_a, ws_b;
+        memset(&ws_a, 0, sizeof(ws_a));
+        memset(&ws_b, 0, sizeof(ws_b));
+        uint64_t st_d1 = sfj_arm_k1_sign_core_ct(direct_rs, pctx.d, pctx.k, pctx.z, sfj_k1_ct_comb_table, &ws_a);
+        uint64_t st_t1 = sfj_arm_k1_sign_core_ct_ws_stack(tramp_rs, pctx.d, pctx.k, pctx.z, sfj_k1_ct_comb_table, &ws_b);
+        uint64_t st_d2 = sfj_arm_p256_sign_core_ct(direct_r, direct_s, pctx.k, pctx.d, pctx.z, sfj_p256_precomp_ct_table, &ws_a);
+        uint64_t st_t2 = sfj_arm_p256_sign_core_ct_ws_stack(tramp_r, tramp_s, pctx.k, pctx.d, pctx.z, sfj_p256_precomp_ct_table, &ws_b);
+        if (st_d1 != st_t1 || memcmp(direct_rs, tramp_rs, sizeof(direct_rs)) != 0 ||
+            st_d2 != st_t2 || memcmp(direct_r, tramp_r, sizeof(direct_r)) != 0 ||
+            memcmp(direct_s, tramp_s, sizeof(direct_s)) != 0) {
+            fprintf(stderr, "FAIL [ws-stack-parity] trampoline output mismatch vs direct Jasmin kernel\n");
+            exit(1);
+        }
+        printf("PASS [ws-stack-parity] K1 & P-256 trampoline signing outputs identical to direct Jasmin\n");
     }
 
     /* Negative control: unwiped stack leak MUST be caught! */
@@ -1193,7 +1296,40 @@ static void test_static_asm_scan(const char *asm_dir) {
         exit(1);
     }
 
-    printf("PASS [suite 7] static ARMv8-A Jasmin asm scan (7/7 files, 31 exports + 4/4 negative controls rejected)\n");
+    /* Also verify locked-workspace stack-switch trampoline (sfj_arm64_ws_stack.S):
+     * .note.GNU-stack, 4 exports, zero conditional/indirect branches, zero div/sysreg/SIMD. */
+    {
+        char tramp_path[512];
+        snprintf(tramp_path, sizeof(tramp_path), "%s/../../csrc/aarch64/sfj_arm64_ws_stack.S", asm_dir);
+        FILE *fp = fopen(tramp_path, "rb");
+        if (!fp) {
+            fprintf(stderr, "FAIL [asm-scan] cannot open %s\n", tramp_path);
+            exit(1);
+        }
+        fseek(fp, 0, SEEK_END);
+        long sz = ftell(fp);
+        fseek(fp, 0, SEEK_SET);
+        char *buf = (char *)malloc((size_t)sz + 1U);
+        if (!buf || fread(buf, 1, (size_t)sz, fp) != (size_t)sz) {
+            fprintf(stderr, "FAIL [asm-scan] read error %s\n", tramp_path);
+            exit(1);
+        }
+        buf[sz] = '\0';
+        fclose(fp);
+        if (audit_arm64_jasmin_asm_buf("sfj_arm64_ws_stack.S", buf, 0) != 0 ||
+            strstr(buf, "sfj_arm_k1_scalar_mul_base_ct_ws_stack") == NULL ||
+            strstr(buf, "sfj_arm_k1_sign_core_ct_ws_stack") == NULL ||
+            strstr(buf, "sfj_arm_p256_scalar_mul_base_ct_ws_stack") == NULL ||
+            strstr(buf, "sfj_arm_p256_sign_core_ct_ws_stack") == NULL ||
+            strstr(buf, "b.") != NULL || strstr(buf, "blr") != NULL) {
+            fprintf(stderr, "FAIL [asm-scan] sfj_arm64_ws_stack.S audit failed\n");
+            free(buf);
+            exit(1);
+        }
+        free(buf);
+    }
+
+    printf("PASS [suite 7] static ARMv8-A Jasmin asm scan (7/7 files + sfj_arm64_ws_stack.S, 35 exports + 4/4 negative controls rejected)\n");
 }
 
 int main(int argc, char **argv) {

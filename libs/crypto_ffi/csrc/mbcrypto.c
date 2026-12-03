@@ -37,6 +37,9 @@
 #include <unistd.h>
 #if defined(__linux__)
 #include <sys/random.h>
+#if !defined(__CPROVER__) && !defined(CPROVER)
+#include <sys/syscall.h>
+#endif
 #if !defined(__CPROVER__) && !defined(CPROVER) && defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
 #include <sys/auxv.h>
 #ifndef HWCAP_SHA2
@@ -1210,15 +1213,153 @@ static inline void mbcrypto_cancel_restore(int old_state) {
 #endif
 }
 
-/* SFC-026: Mask maskable asynchronous signals across secret signing/derivation
- * regions while leaving fatal synchronous fault signals unmasked (Owner #2). */
-#if !defined(__CPROVER__) && !defined(CPROVER) && (defined(__unix__) || defined(__APPLE__))
-typedef sigset_t mbcrypto_sigmask_saved_t;
+/* SFC-026: Mask maskable signals outside the synchronous fault set
+ * (SIGSEGV/BUS/FPE/ILL/TRAP/SYS/ABRT) across secret signing/derivation regions
+ * using raw Linux SYS_rt_sigprocmask on a scalar 64-bit mask (zero stack
+ * sigset_t array, zero sigfillset@plt, zero __stack_chk_fail@plt), and enforce
+ * fail-closed host signal posture (rejecting non-default dispositions on those
+ * 7 catchable excluded signals outside ASan). */
+#if defined(__clang__)
+#if __has_attribute(no_stack_protector)
+#define MBCRYPTO_NO_SSP __attribute__((no_stack_protector))
+#else
+#define MBCRYPTO_NO_SSP
+#endif
+#elif defined(__GNUC__) && (__GNUC__ >= 11)
+#define MBCRYPTO_NO_SSP __attribute__((no_stack_protector))
+#else
+#define MBCRYPTO_NO_SSP
+#endif
 
-static int mbcrypto_sigmask_enter(mbcrypto_sigmask_saved_t *saved_mask) {
+#if defined(__SANITIZE_ADDRESS__)
+#define MBCRYPTO_ASAN_ACTIVE 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define MBCRYPTO_ASAN_ACTIVE 1
+#endif
+#endif
+
+#if !defined(__CPROVER__) && !defined(CPROVER) && defined(__linux__)
+typedef struct {
+    uint64_t mask;
+    int ok;
+} mbcrypto_sigmask_state_t;
+
+#ifndef MBCRYPTO_ASAN_ACTIVE
+struct mbcrypto_kernel_sigaction {
+    void (*ksa_handler)(int);
+    unsigned long ksa_flags;
+    void (*ksa_restorer)(void);
+    uint64_t ksa_mask;
+};
+#endif
+
+static const uint64_t MBCRYPTO_LINUX_EXCLUDED_SIG_BITS =
+    (1ULL << ((unsigned)SIGSEGV - 1U)) |
+    (1ULL << ((unsigned)SIGBUS  - 1U)) |
+    (1ULL << ((unsigned)SIGFPE  - 1U)) |
+    (1ULL << ((unsigned)SIGILL  - 1U)) |
+    (1ULL << ((unsigned)SIGTRAP - 1U)) |
+    (1ULL << ((unsigned)SIGSYS  - 1U)) |
+    (1ULL << ((unsigned)SIGABRT - 1U)) |
+    (1ULL << ((unsigned)SIGKILL - 1U)) |
+    (1ULL << ((unsigned)SIGSTOP - 1U));
+
+#ifndef MBCRYPTO_ASAN_ACTIVE
+__attribute__((noinline)) MBCRYPTO_NO_SSP
+static int mbcrypto_host_signal_posture_ok(void) {
+    static const int excluded_catchable[7] = {
+        SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGTRAP, SIGSYS, SIGABRT
+    };
+    for (size_t i = 0U; i < 7U; ++i) {
+        struct mbcrypto_kernel_sigaction old_ksa;
+        old_ksa.ksa_handler = SIG_IGN;
+        old_ksa.ksa_flags = 0UL;
+        old_ksa.ksa_restorer = NULL;
+        old_ksa.ksa_mask = 0ULL;
+        long rc = syscall(SYS_rt_sigaction, excluded_catchable[i],
+                          (const void *)NULL, &old_ksa, (size_t)8U);
+        if (rc != 0L) {
+            return 0;
+        }
+        if (old_ksa.ksa_handler != SIG_DFL ||
+            (old_ksa.ksa_flags & (unsigned long)SA_SIGINFO) != 0UL) {
+            return 0;
+        }
+    }
+    return 1;
+}
+#endif
+
+__attribute__((noinline)) MBCRYPTO_NO_SSP
+static mbcrypto_sigmask_state_t mbcrypto_sigmask_enter(void) {
+    mbcrypto_sigmask_state_t st;
+    st.mask = 0ULL;
+    st.ok = 0;
+#ifndef MBCRYPTO_ASAN_ACTIVE
+    if (!mbcrypto_host_signal_posture_ok()) {
+        return st;
+    }
+#endif
+    static const uint64_t block_mask = ~MBCRYPTO_LINUX_EXCLUDED_SIG_BITS;
+    uint64_t old_mask = 0ULL;
+    long rc = syscall(SYS_rt_sigprocmask, SIG_BLOCK,
+                      &block_mask, &old_mask, (size_t)8U);
+    if (rc != 0L) {
+        return st;
+    }
+    st.mask = old_mask;
+    st.ok = 1;
+    return st;
+}
+
+__attribute__((noinline)) MBCRYPTO_NO_SSP
+static void mbcrypto_sigmask_leave(mbcrypto_sigmask_state_t state) {
+    if (!state.ok) {
+        return;
+    }
+    uint64_t restore_mask = state.mask;
+    if (syscall(SYS_rt_sigprocmask, SIG_SETMASK,
+                &restore_mask, (void *)NULL, (size_t)8U) != 0L) {
+        abort();
+    }
+}
+#elif !defined(__CPROVER__) && !defined(CPROVER) && (defined(__unix__) || defined(__APPLE__))
+typedef struct {
+    sigset_t mask;
+    int ok;
+} mbcrypto_sigmask_state_t;
+
+#ifndef MBCRYPTO_ASAN_ACTIVE
+static int mbcrypto_host_signal_posture_ok(void) {
+    static const int excluded_catchable[7] = {
+        SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGTRAP, SIGSYS, SIGABRT
+    };
+    for (size_t i = 0U; i < 7U; ++i) {
+        struct sigaction old_sa;
+        memset(&old_sa, 0, sizeof(old_sa));
+        if (sigaction(excluded_catchable[i], NULL, &old_sa) != 0) {
+            return 0;
+        }
+        if ((old_sa.sa_flags & SA_SIGINFO) != 0 || old_sa.sa_handler != SIG_DFL) {
+            return 0;
+        }
+    }
+    return 1;
+}
+#endif
+
+static mbcrypto_sigmask_state_t mbcrypto_sigmask_enter(void) {
+    mbcrypto_sigmask_state_t st;
+    memset(&st, 0, sizeof(st));
+#ifndef MBCRYPTO_ASAN_ACTIVE
+    if (!mbcrypto_host_signal_posture_ok()) {
+        return st;
+    }
+#endif
     sigset_t block_set;
     if (sigfillset(&block_set) != 0) {
-        return 0;
+        return st;
     }
     (void)sigdelset(&block_set, SIGSEGV);
     (void)sigdelset(&block_set, SIGBUS);
@@ -1229,27 +1370,34 @@ static int mbcrypto_sigmask_enter(mbcrypto_sigmask_saved_t *saved_mask) {
     (void)sigdelset(&block_set, SIGABRT);
     (void)sigdelset(&block_set, SIGKILL);
     (void)sigdelset(&block_set, SIGSTOP);
-    if (pthread_sigmask(SIG_BLOCK, &block_set, saved_mask) != 0) {
-        return 0;
+    if (pthread_sigmask(SIG_BLOCK, &block_set, &st.mask) != 0) {
+        return st;
     }
-    return 1;
+    st.ok = 1;
+    return st;
 }
 
-static void mbcrypto_sigmask_leave(const mbcrypto_sigmask_saved_t *saved_mask) {
-    if (pthread_sigmask(SIG_SETMASK, saved_mask, NULL) != 0) {
+static void mbcrypto_sigmask_leave(mbcrypto_sigmask_state_t state) {
+    if (!state.ok) {
+        return;
+    }
+    if (pthread_sigmask(SIG_SETMASK, &state.mask, NULL) != 0) {
         abort();
     }
 }
 #else
-typedef int mbcrypto_sigmask_saved_t;
+typedef struct {
+    int ok;
+} mbcrypto_sigmask_state_t;
 
-static int mbcrypto_sigmask_enter(mbcrypto_sigmask_saved_t *saved_mask) {
-    *saved_mask = 0;
-    return 1;
+static mbcrypto_sigmask_state_t mbcrypto_sigmask_enter(void) {
+    mbcrypto_sigmask_state_t st;
+    st.ok = 1;
+    return st;
 }
 
-static void mbcrypto_sigmask_leave(const mbcrypto_sigmask_saved_t *saved_mask) {
-    (void)saved_mask;
+static void mbcrypto_sigmask_leave(mbcrypto_sigmask_state_t state) {
+    (void)state;
 }
 #endif
 
@@ -4101,8 +4249,8 @@ mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain(
     mbcrypto_handle_t *out_k_handle)
 {
     int old_cancel = mbcrypto_cancel_disable();
-    mbcrypto_sigmask_saved_t saved_sigmask;
-    if (!mbcrypto_sigmask_enter(&saved_sigmask)) {
+    mbcrypto_sigmask_state_t saved_sigmask = mbcrypto_sigmask_enter();
+    if (!saved_sigmask.ok) {
         if (out_k_handle != NULL) {
             *out_k_handle = 0ULL;
         }
@@ -4111,7 +4259,7 @@ mbcrypto_status_t mbcrypto_rfc6979_sha256_derive_k_domain(
     }
     mbcrypto_status_t st = mbcrypto_rfc6979_sha256_derive_k_domain_impl(
         domain, secret_handle, digest32, order_be32, retry_idx, alloc_flags, out_k_handle);
-    mbcrypto_sigmask_leave(&saved_sigmask);
+    mbcrypto_sigmask_leave(saved_sigmask);
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -5547,8 +5695,8 @@ mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ct(
     int *out_was_high_s)
 {
     int old_cancel = mbcrypto_cancel_disable();
-    mbcrypto_sigmask_saved_t saved_sigmask;
-    if (!mbcrypto_sigmask_enter(&saved_sigmask)) {
+    mbcrypto_sigmask_state_t saved_sigmask = mbcrypto_sigmask_enter();
+    if (!saved_sigmask.ok) {
         if (out_s_be32 != NULL) {
             memset(out_s_be32, 0, 32U);
         }
@@ -5561,7 +5709,7 @@ mbcrypto_status_t sf_ecdsa_vault_sign_scalar_ct(
     mbcrypto_status_t st = sf_ecdsa_vault_sign_scalar_ct_impl(
         domain, curve_id, d_handle, k_handle, r_be32, digest32,
         normalize_low_s, out_s_be32, out_was_high_s);
-    mbcrypto_sigmask_leave(&saved_sigmask);
+    mbcrypto_sigmask_leave(saved_sigmask);
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -6790,8 +6938,8 @@ mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct(
     int *out_was_high_s)
 {
     int old_cancel = mbcrypto_cancel_disable();
-    mbcrypto_sigmask_saved_t saved_sigmask;
-    if (!mbcrypto_sigmask_enter(&saved_sigmask)) {
+    mbcrypto_sigmask_state_t saved_sigmask = mbcrypto_sigmask_enter();
+    if (!saved_sigmask.ok) {
         if (out_r_be32 != NULL) {
             memset(out_r_be32, 0, 32U);
         }
@@ -6807,7 +6955,7 @@ mbcrypto_status_t sf_ecdsa_vault_sign_attempt_rfc6979_ct(
     mbcrypto_status_t st = sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
         domain, curve_id, d_handle, 0, 0ULL, digest32, retry_idx,
         normalize_low_s, out_r_be32, out_s_be32, out_was_high_s);
-    mbcrypto_sigmask_leave(&saved_sigmask);
+    mbcrypto_sigmask_leave(saved_sigmask);
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -6824,8 +6972,8 @@ mbcrypto_status_t mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
     int *out_was_high_s)
 {
     int old_cancel = mbcrypto_cancel_disable();
-    mbcrypto_sigmask_saved_t saved_sigmask;
-    if (!mbcrypto_sigmask_enter(&saved_sigmask)) {
+    mbcrypto_sigmask_state_t saved_sigmask = mbcrypto_sigmask_enter();
+    if (!saved_sigmask.ok) {
         if (out_r_be32 != NULL) {
             memset(out_r_be32, 0, 32U);
         }
@@ -6841,7 +6989,7 @@ mbcrypto_status_t mbcrypto_vault_handle_sign_attempt_rfc6979_ct(
     mbcrypto_status_t st = sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl(
         MBCRYPTO_DOMAIN_ECDSA_VAULT, curve_id, token, 1, expected_generation,
         digest32, retry_idx, normalize_low_s, out_r_be32, out_s_be32, out_was_high_s);
-    mbcrypto_sigmask_leave(&saved_sigmask);
+    mbcrypto_sigmask_leave(saved_sigmask);
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -7143,8 +7291,8 @@ mbcrypto_status_t sf_schnorr_vault_sign_bip340_ct(
     uint8_t out_sig64[64])
 {
     int old_cancel = mbcrypto_cancel_disable();
-    mbcrypto_sigmask_saved_t saved_sigmask;
-    if (!mbcrypto_sigmask_enter(&saved_sigmask)) {
+    mbcrypto_sigmask_state_t saved_sigmask = mbcrypto_sigmask_enter();
+    if (!saved_sigmask.ok) {
         if (out_sig64 != NULL) {
             memset(out_sig64, 0, 64U);
         }
@@ -7153,7 +7301,7 @@ mbcrypto_status_t sf_schnorr_vault_sign_bip340_ct(
     }
     mbcrypto_status_t st = sf_schnorr_vault_sign_bip340_ct_impl(
         domain, d_handle, 0, 0ULL, msg, msg_len, aux32, expected_pub_xonly32, out_sig64);
-    mbcrypto_sigmask_leave(&saved_sigmask);
+    mbcrypto_sigmask_leave(saved_sigmask);
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }
@@ -7168,8 +7316,8 @@ mbcrypto_status_t mbcrypto_schnorr_vault_sign_bip340_ct(
     uint8_t out_sig64[64])
 {
     int old_cancel = mbcrypto_cancel_disable();
-    mbcrypto_sigmask_saved_t saved_sigmask;
-    if (!mbcrypto_sigmask_enter(&saved_sigmask)) {
+    mbcrypto_sigmask_state_t saved_sigmask = mbcrypto_sigmask_enter();
+    if (!saved_sigmask.ok) {
         if (out_sig64 != NULL) {
             memset(out_sig64, 0, 64U);
         }
@@ -7179,7 +7327,7 @@ mbcrypto_status_t mbcrypto_schnorr_vault_sign_bip340_ct(
     mbcrypto_status_t st = sf_schnorr_vault_sign_bip340_ct_impl(
         MBCRYPTO_DOMAIN_ECDSA_VAULT, token, 1, expected_generation,
         msg, msg_len, aux32, expected_pub_xonly32, out_sig64);
-    mbcrypto_sigmask_leave(&saved_sigmask);
+    mbcrypto_sigmask_leave(saved_sigmask);
     mbcrypto_cancel_restore(old_cancel);
     return st;
 }

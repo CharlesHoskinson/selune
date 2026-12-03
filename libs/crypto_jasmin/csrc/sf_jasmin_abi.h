@@ -126,6 +126,11 @@ typedef struct sfj_arm64_kernel_scratch {
     uint32_t _pad[4];
 } sfj_arm64_kernel_scratch_t;
 
+#define SFJ_ARM64_JASMIN_STACK_U64S 256U
+#define SFJ_ARM64_JASMIN_STACK_BYTES 2048U
+#define SFJ_ARM64_WS_JASMIN_STACK_OFFSET 1408U
+#define SFJ_ARM64_WS_JASMIN_STACK_TOP_OFFSET 3456U
+
 typedef struct sfj_arm64_sign_ws {
     _Alignas(64) sfj_arm64_kernel_scratch_t scratch;
     uint64_t out_pair[8];
@@ -133,6 +138,7 @@ typedef struct sfj_arm64_sign_ws {
     uint64_t attempt_r[4];
     uint64_t attempt_s[4];
     uint64_t _ws_pad[4];
+    uint64_t jasmin_stack[SFJ_ARM64_JASMIN_STACK_U64S];
 } sfj_arm64_sign_ws_t;
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
@@ -140,12 +146,19 @@ _Static_assert(sizeof(sfj_arm64_proj_t) == 96U,
                "sfj_arm64_proj_t must be 96 bytes");
 _Static_assert(sizeof(sfj_arm64_kernel_scratch_t) == 1216U,
                "sfj_arm64_kernel_scratch_t must be 1216 bytes");
-_Static_assert(sizeof(sfj_arm64_sign_ws_t) == 1408U,
-               "sfj_arm64_sign_ws_t must be 1408 bytes");
+_Static_assert(sizeof(sfj_arm64_sign_ws_t) == 3456U,
+               "sfj_arm64_sign_ws_t must be 3456 bytes");
 _Static_assert(_Alignof(sfj_arm64_sign_ws_t) == 64U,
                "sfj_arm64_sign_ws_t must be 64-byte aligned");
 _Static_assert(offsetof(sfj_arm64_sign_ws_t, scratch) == 0U,
                "sfj_arm64_sign_ws_t.scratch must start at offset 0");
+_Static_assert(offsetof(sfj_arm64_sign_ws_t, jasmin_stack) == SFJ_ARM64_WS_JASMIN_STACK_OFFSET,
+               "sfj_arm64_sign_ws_t.jasmin_stack offset must be 1408");
+_Static_assert(sizeof(((sfj_arm64_sign_ws_t *)0)->jasmin_stack) == SFJ_ARM64_JASMIN_STACK_BYTES,
+               "sfj_arm64_sign_ws_t.jasmin_stack must be 2048 bytes");
+_Static_assert((offsetof(sfj_arm64_sign_ws_t, jasmin_stack) & 15U) == 0U &&
+               (SFJ_ARM64_WS_JASMIN_STACK_TOP_OFFSET & 15U) == 0U,
+               "sfj_arm64_sign_ws_t.jasmin_stack bounds must be 16-byte aligned");
 /* Locked byte offsets consumed by ARMv8-A Jasmin point kernels (SFC-001). */
 _Static_assert(offsetof(sfj_arm64_kernel_scratch_t, acc) == 0U,
                "ws.scratch.acc offset must be 0");
@@ -265,6 +278,7 @@ static inline uint64_t sfj_arm64_ws_wipe_verify_scratch_inline(sfj_arm64_sign_ws
     acc |= sfj_ws_wipe_verify_i64(ws->scratch.sg_uvqr_i64, 4U);
     acc |= sfj_ws_wipe_verify_u32(ws->scratch.k1_comb_w, 12U);
     acc |= sfj_ws_wipe_verify_u32(ws->scratch._pad, 4U);
+    acc |= sfj_ws_wipe_verify_u64(ws->jasmin_stack, SFJ_ARM64_JASMIN_STACK_U64S);
     return acc;
 }
 
@@ -300,6 +314,34 @@ SFJ_HIDDEN uint64_t sfj_arm64_ws_wipe_verify_all(sfj_arm64_sign_ws_t *ws);
 SFJ_HIDDEN sfj_arm64_sign_ws_t *sfj_arm64_ws_acquire_standalone(void);
 SFJ_HIDDEN void sfj_arm64_ws_release_fallback(sfj_arm64_sign_ws_t *ws);
 SFJ_HIDDEN int32_t sfj_arm64_ws_pool_is_mlocked(void);
+
+typedef struct sfj_sigmask_state {
+#if defined(__linux__)
+    uint64_t mask;
+#else
+    uint64_t mask[16];
+#endif
+    int ok;
+} sfj_sigmask_state_t;
+
+static inline sfj_sigmask_state_t sfj_sigmask_none(void)
+{
+    sfj_sigmask_state_t s;
+#if defined(__linux__)
+    s.mask = 0ULL;
+#else
+    for (size_t i = 0U; i < 16U; ++i) {
+        s.mask[i] = 0ULL;
+    }
+#endif
+    s.ok = 0;
+    return s;
+}
+
+SFJ_HIDDEN int32_t sfj_host_signal_posture_check(void);
+SFJ_HIDDEN sfj_sigmask_state_t sfj_sigmask_enter(void);
+SFJ_HIDDEN void sfj_sigmask_leave(sfj_sigmask_state_t state);
+SFJ_HIDDEN int sfj_arm_dit_is_active(void);
 
 /* =========================================================================
  * ARMv8-A Jasmin Constant-Time Field, Scalar & Point Kernels (SFC-001)
@@ -392,6 +434,34 @@ SFJ_HIDDEN uint64_t sfj_arm_p256_sign_core_ct(uint64_t out_r[4],
                                               const uint64_t z_in[4],
                                               const uint64_t *g_ct_table,
                                               sfj_arm64_sign_ws_t *ws);
+
+/* Locked-workspace stack-switch trampolines (sfj_arm64_ws_stack.S, SFC-001) */
+SFJ_HIDDEN uint64_t sfj_arm_k1_scalar_mul_base_ct_ws_stack(
+    uint64_t out_xy[8],
+    const uint64_t k_in[4],
+    const uint64_t *comb_tbl,
+    sfj_arm64_sign_ws_t *ws);
+SFJ_HIDDEN uint64_t sfj_arm_k1_sign_core_ct_ws_stack(
+    uint64_t out_rs[8],
+    const uint64_t d_in[4],
+    const uint64_t k_in[4],
+    const uint64_t z_in[4],
+    const uint64_t *comb_tbl,
+    sfj_arm64_sign_ws_t *ws);
+SFJ_HIDDEN void sfj_arm_p256_scalar_mul_base_ct_ws_stack(
+    uint64_t out_x[4],
+    uint64_t out_y[4],
+    const uint64_t k_in[4],
+    const uint64_t *g_ct_table,
+    sfj_arm64_sign_ws_t *ws);
+SFJ_HIDDEN uint64_t sfj_arm_p256_sign_core_ct_ws_stack(
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t k_in[4],
+    const uint64_t d_in[4],
+    const uint64_t z_in[4],
+    const uint64_t *g_ct_table,
+    sfj_arm64_sign_ws_t *ws);
 #endif /* !SFJ_PUB_ONLY */
 
 /* Public verify-only chunked batch status codes, profiles & flags (R9). */

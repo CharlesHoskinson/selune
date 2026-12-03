@@ -23,10 +23,12 @@
 
 #if defined(SFJ_ARM64_JASMIN_KERNELS) && !defined(__CPROVER__) && !defined(__CPROVER)
 
+#ifndef SFJ_K1_CT_IN_DIT_LINKAGE
 #if defined(__GNUC__) || defined(__clang__)
-#define SFJ_K1_CT_IN_DIT_LINKAGE __attribute__((visibility("hidden"), weak, noinline))
+#define SFJ_K1_CT_IN_DIT_LINKAGE __attribute__((visibility("hidden"), noinline))
 #else
 #define SFJ_K1_CT_IN_DIT_LINKAGE SFJ_HIDDEN
+#endif
 #endif
 
 SFJ_K1_CT_IN_DIT_LINKAGE uint64_t sfj_k1_scalar_mul_base_ct_arm_in_dit(
@@ -35,7 +37,8 @@ SFJ_K1_CT_IN_DIT_LINKAGE uint64_t sfj_k1_scalar_mul_base_ct_arm_in_dit(
     const uint64_t *comb_tbl,
     sfj_arm64_sign_ws_t *ws)
 {
-    uint64_t is_finite = sfj_arm_k1_scalar_mul_base_ct(out_xy, k_in, comb_tbl, ws);
+    uint64_t is_finite = sfj_arm_k1_scalar_mul_base_ct_ws_stack(
+        out_xy, k_in, comb_tbl, ws);
     uint64_t wipe_or = sfj_arm64_ws_wipe_verify_scratch(ws);
     uint64_t keep = ~sfj_ct_nonzero_mask(wipe_or);
     out_xy[0] &= keep; out_xy[1] &= keep; out_xy[2] &= keep; out_xy[3] &= keep;
@@ -47,11 +50,37 @@ SFJ_HIDDEN uint64_t sfj_k1_scalar_mul_base_ct_arm(uint64_t out_xy[8],
                                                   const uint64_t k_in[4],
                                                   const uint64_t *comb_tbl)
 {
-    sfj_arm64_sign_ws_t *ws = sfj_arm64_ws_acquire_standalone();
-    uint64_t dit = sfj_arm_dit_enter();
-    uint64_t is_finite = sfj_k1_scalar_mul_base_ct_arm_in_dit(out_xy, k_in, comb_tbl, ws);
-    sfj_arm_dit_leave(dit);
-    sfj_arm64_ws_release_fallback(ws);
+    int args_ok = (out_xy != NULL) && (k_in != NULL) && (comb_tbl != NULL);
+    sfj_sigmask_state_t sig = args_ok ? sfj_sigmask_enter() : sfj_sigmask_none();
+    sfj_arm64_sign_ws_t *ws = sig.ok ? sfj_arm64_ws_acquire_standalone() : NULL;
+    uint64_t is_finite = 0ULL;
+    uint64_t saved_dit = 0ULL;
+    int dit_before = 0;
+    int dit_after = 0;
+    uint64_t wipe_or = ~0ULL;
+    uint64_t ok = 0ULL;
+    uint64_t keep = 0ULL;
+    (void)((ws != NULL) ? (
+        saved_dit = sfj_arm_dit_enter(),
+        dit_before = ((saved_dit & 1ULL) != 0ULL) && (sfj_arm_dit_is_active() != 0),
+        is_finite = dit_before
+            ? sfj_k1_scalar_mul_base_ct_arm_in_dit(out_xy, k_in, comb_tbl, ws)
+            : 0ULL,
+        wipe_or = sfj_arm64_ws_wipe_verify_all(ws),
+        dit_after = dit_before ? sfj_arm_dit_is_active() : 0,
+        ok = (uint64_t)(dit_before && dit_after && (wipe_or == 0ULL)),
+        keep = 0ULL - ok,
+        out_xy[0] &= keep, out_xy[1] &= keep, out_xy[2] &= keep, out_xy[3] &= keep,
+        out_xy[4] &= keep, out_xy[5] &= keep, out_xy[6] &= keep, out_xy[7] &= keep,
+        is_finite &= keep,
+        sfj_arm_dit_leave(saved_dit),
+        sfj_arm64_ws_release_fallback(ws),
+        0) : (
+        (void)((out_xy != NULL) ? (
+            out_xy[0] = 0ULL, out_xy[1] = 0ULL, out_xy[2] = 0ULL, out_xy[3] = 0ULL,
+            out_xy[4] = 0ULL, out_xy[5] = 0ULL, out_xy[6] = 0ULL, out_xy[7] = 0ULL, 0) : 0),
+        0));
+    (void)(sig.ok ? (sfj_sigmask_leave(sig), 0) : 0);
     return is_finite;
 }
 
@@ -63,7 +92,8 @@ SFJ_K1_CT_IN_DIT_LINKAGE uint64_t sfj_k1_sign_core_ct_arm_in_dit(
     const uint64_t *comb_tbl,
     sfj_arm64_sign_ws_t *ws)
 {
-    uint64_t status = sfj_arm_k1_sign_core_ct(out_rs, d_in, k_in, z_in, comb_tbl, ws);
+    uint64_t status = sfj_arm_k1_sign_core_ct_ws_stack(
+        out_rs, d_in, k_in, z_in, comb_tbl, ws);
     uint64_t wipe_or = sfj_arm64_ws_wipe_verify_scratch(ws);
     uint64_t wipe_bad = sfj_ct_nonzero_mask(wipe_or);
     uint64_t keep = ~wipe_bad;
@@ -78,11 +108,38 @@ SFJ_HIDDEN uint64_t sfj_k1_sign_core_ct_arm(uint64_t out_rs[8],
                                             const uint64_t z_in[4],
                                             const uint64_t *comb_tbl)
 {
-    sfj_arm64_sign_ws_t *ws = sfj_arm64_ws_acquire_standalone();
-    uint64_t dit = sfj_arm_dit_enter();
-    uint64_t status = sfj_k1_sign_core_ct_arm_in_dit(out_rs, d_in, k_in, z_in, comb_tbl, ws);
-    sfj_arm_dit_leave(dit);
-    sfj_arm64_ws_release_fallback(ws);
+    int args_ok = (out_rs != NULL) && (d_in != NULL) && (k_in != NULL) &&
+                  (z_in != NULL) && (comb_tbl != NULL);
+    sfj_sigmask_state_t sig = args_ok ? sfj_sigmask_enter() : sfj_sigmask_none();
+    sfj_arm64_sign_ws_t *ws = sig.ok ? sfj_arm64_ws_acquire_standalone() : NULL;
+    uint64_t status = (uint64_t)SFJ_ERROR;
+    uint64_t saved_dit = 0ULL;
+    int dit_before = 0;
+    int dit_after = 0;
+    uint64_t wipe_or = ~0ULL;
+    uint64_t ok = 0ULL;
+    uint64_t keep = 0ULL;
+    (void)((ws != NULL) ? (
+        saved_dit = sfj_arm_dit_enter(),
+        dit_before = ((saved_dit & 1ULL) != 0ULL) && (sfj_arm_dit_is_active() != 0),
+        status = dit_before
+            ? sfj_k1_sign_core_ct_arm_in_dit(out_rs, d_in, k_in, z_in, comb_tbl, ws)
+            : (uint64_t)SFJ_ERROR,
+        wipe_or = sfj_arm64_ws_wipe_verify_all(ws),
+        dit_after = dit_before ? sfj_arm_dit_is_active() : 0,
+        ok = (uint64_t)(dit_before && dit_after && (wipe_or == 0ULL)),
+        keep = 0ULL - ok,
+        out_rs[0] &= keep, out_rs[1] &= keep, out_rs[2] &= keep, out_rs[3] &= keep,
+        out_rs[4] &= keep, out_rs[5] &= keep, out_rs[6] &= keep, out_rs[7] &= keep,
+        status = ok ? status : (uint64_t)SFJ_ERROR,
+        sfj_arm_dit_leave(saved_dit),
+        sfj_arm64_ws_release_fallback(ws),
+        0) : (
+        (void)((out_rs != NULL) ? (
+            out_rs[0] = 0ULL, out_rs[1] = 0ULL, out_rs[2] = 0ULL, out_rs[3] = 0ULL,
+            out_rs[4] = 0ULL, out_rs[5] = 0ULL, out_rs[6] = 0ULL, out_rs[7] = 0ULL, 0) : 0),
+        0));
+    (void)(sig.ok ? (sfj_sigmask_leave(sig), 0) : 0);
     return status;
 }
 
@@ -1110,10 +1167,12 @@ static inline void ct_comb_mul_hom(sfj_arm64_sign_ws_t *ws,
  *   retain their own sfj_arm_dit_enter/leave bracket.
  * ========================================================================= */
 
+#ifndef SFJ_K1_CT_IN_DIT_LINKAGE
 #if defined(__GNUC__) || defined(__clang__)
-#define SFJ_K1_CT_IN_DIT_LINKAGE __attribute__((visibility("hidden"), weak, noinline))
+#define SFJ_K1_CT_IN_DIT_LINKAGE __attribute__((visibility("hidden"), noinline))
 #else
 #define SFJ_K1_CT_IN_DIT_LINKAGE SFJ_HIDDEN
+#endif
 #endif
 
 SFJ_K1_CT_IN_DIT_LINKAGE uint64_t sfj_k1_scalar_mul_base_ct_arm_in_dit(

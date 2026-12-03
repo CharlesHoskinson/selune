@@ -11,6 +11,5 @@
 #define global weak
 #include "sfj_ct_deps/arm_p256_point_ct_s.h"
 #undef global
-#else
-    .section ".note.GNU-stack", "", %progbits
 #endif
+    .section ".note.GNU-stack", "", %progbits
