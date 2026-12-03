@@ -611,12 +611,44 @@ if (cand.measurement_boundary === "c_preparsed_limbs_only") {
   );
 }
 
+// Exact all-pass calibration XOR reachability for bench_op_json("p256_verify", warmup=20, init=40, batches=25):
+// Calibration runs up to 10 steps multiplying iters by scale in [2..8] (clamped at 500000); 25 (odd) batches
+// cancel the final calibration iters, leaving acc = 20 ^ a_0 ^ ... ^ a_{m-1} (60 for 2-step calibration,
+// 60 ^ a_1 for 3-step calibration when fast CPUs cross the 6 ms target on step 2, etc.).
+function isValidAllPassP256CalChecksum(checksum, itersPerBatch) {
+  if (!Number.isSafeInteger(checksum) || checksum <= 0) return false;
+  if (itersPerBatch === undefined || itersPerBatch === null) {
+    return checksum === EXPECTED_P256_CHECKSUM;
+  }
+  if (!Number.isSafeInteger(itersPerBatch) || itersPerBatch < 40 || itersPerBatch > 500000) {
+    return false;
+  }
+  const seen = new Set();
+  const stack = [[40, 20, 1]];
+  while (stack.length > 0) {
+    const [cur, accBeforeFinal, step] = stack.pop();
+    if (cur === itersPerBatch && accBeforeFinal === checksum) return true;
+    if (step >= 10 || cur >= itersPerBatch) continue;
+    const nextAcc = accBeforeFinal ^ cur;
+    for (let s = 2; s <= 8; s++) {
+      const nxt = Math.min(500000, cur * s);
+      if (nxt <= cur || nxt > itersPerBatch) continue;
+      const key = `${nxt}:${nextAcc}:${step + 1}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        stack.push([nxt, nextAcc, step + 1]);
+      }
+    }
+  }
+  return false;
+}
+
 // 4. Differential & DCE checksum verification
 if (selfCheck !== EXPECTED_SELF_CHECK) {
   fail("DIFFERENTIAL_CORPUS_MISMATCH", `self_check_checksum=${selfCheck}, expected ${EXPECTED_SELF_CHECK}`);
 }
-if (p256.status !== "ok" || p256.checksum !== EXPECTED_P256_CHECKSUM) {
-  fail("DIFFERENTIAL_CORPUS_MISMATCH", `p256_verify status=${p256.status}, checksum=${p256.checksum} (expected ok / ${EXPECTED_P256_CHECKSUM})`);
+if (p256.status !== "ok" || !isValidAllPassP256CalChecksum(p256.checksum, p256.iters_per_batch)) {
+  fail("DIFFERENTIAL_CORPUS_MISMATCH", `p256_verify status=${p256.status}, checksum=${p256.checksum}, iters=${p256.iters_per_batch ?? "n/a"} (expected ok / reachable all-pass calibration XOR)`);
 }
 if (wpValid.vectors !== EXPECTED_WP_VALID || wpValid.strict_matched !== EXPECTED_WP_VALID) {
   fail("DIFFERENTIAL_CORPUS_MISMATCH", `wycheproof_p256_valid strict_matched=${wpValid.strict_matched}/${wpValid.vectors} (expected ${EXPECTED_WP_VALID}/${EXPECTED_WP_VALID})`);
@@ -1266,6 +1298,46 @@ let lastCand = null;
 const candMeds = [];
 const candP95s = [];
 
+function isValidAllPassP256CalChecksum(checksum, itersPerBatch) {
+  if (!Number.isSafeInteger(checksum) || checksum <= 0) return false;
+  if (!Number.isSafeInteger(itersPerBatch) || itersPerBatch < 40 || itersPerBatch > 500000) return false;
+  const seen = new Set();
+  const stack = [[40, 20, 1]];
+  while (stack.length > 0) {
+    const [cur, accBeforeFinal, step] = stack.pop();
+    if (cur === itersPerBatch && accBeforeFinal === checksum) return true;
+    if (step >= 10 || cur >= itersPerBatch) continue;
+    const nextAcc = accBeforeFinal ^ cur;
+    for (let s = 2; s <= 8; s++) {
+      const nxt = Math.min(500000, cur * s);
+      if (nxt <= cur || nxt > itersPerBatch) continue;
+      const key = `${nxt}:${nextAcc}:${step + 1}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        stack.push([nxt, nextAcc, step + 1]);
+      }
+    }
+  }
+  return false;
+}
+
+function validateRunnerOut(out, label, pairIdx) {
+  const p = out?.ops?.p256_verify;
+  const wpV = out?.corpora?.wycheproof_p256_valid;
+  const wpA = out?.corpora?.wycheproof_p256_all;
+  if (
+    out.self_check_checksum !== 1305428567 ||
+    p?.status !== "ok" ||
+    !isValidAllPassP256CalChecksum(p?.checksum, p?.iters_per_batch) ||
+    wpV?.strict_matched !== 174 ||
+    wpA?.strict_matched !== 484
+  ) {
+    throw new Error(
+      `${label} pair ${pairIdx} failed self-check/differential validation (self_check=${out.self_check_checksum}, status=${p?.status}, checksum=${p?.checksum}, iters=${p?.iters_per_batch}, wpV=${wpV?.strict_matched}, wpA=${wpA?.strict_matched})`
+    );
+  }
+}
+
 for (let i = 0; i < nPairs; i++) {
   const order = nextBit() === 0 ? "AB" : "BA";
   let fOut, cOut;
@@ -1277,12 +1349,8 @@ for (let i = 0; i < nPairs; i++) {
     fOut = runOnce(frozenExe);
   }
   lastCand = cOut;
-  if (fOut.self_check_checksum !== 1305428567 || fOut?.ops?.p256_verify?.status !== "ok" || fOut?.ops?.p256_verify?.checksum !== 60) {
-    throw new Error(`baseline pair ${i} failed self-check/differential validation`);
-  }
-  if (cOut.self_check_checksum !== 1305428567 || cOut?.ops?.p256_verify?.status !== "ok" || cOut?.ops?.p256_verify?.checksum !== 60) {
-    throw new Error(`candidate pair ${i} failed self-check/differential validation`);
-  }
+  validateRunnerOut(fOut, "baseline", i);
+  validateRunnerOut(cOut, "candidate", i);
   const bm = Number(fOut.ops.p256_verify.median_us);
   const bp = Number(fOut.ops.p256_verify.p95_us);
   const cm = Number(cOut.ops.p256_verify.median_us);
