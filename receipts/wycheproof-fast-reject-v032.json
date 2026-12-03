@@ -48,8 +48,15 @@
   },
   "precedence_matrix_receipt": {
     "path": "receipts/verification-precedence-v032.json",
-    "file_sha256": "317da0f622cf93592af9cf9844e073bce5d95053698c6e4d31f46e076729d711",
-    "matrix_payload_sha256": "564cc743fc9148bdf0a28201513f09496b877c11c342cef3757bcb4ad57b9b30",
+    "file_sha256": "22f68ec097e13e29a9e5a40b3074e8ac02afa75806f96233df8ad8d1f2a1073b",
+    "matrix_payload_sha256": "256143745abf6575ed85fa1136e0af01132fbcba86ecd6c8e977c9ce2dc7d97f",
+    "executed_targets": [
+      "native",
+      "wasm-gc",
+      "wasm",
+      "js"
+    ],
+    "c_abi_coverage": "native_only",
     "row_count": 65,
     "c_abi_rows_verified_live": 41,
     "precedence_probes_matched": 65,
@@ -1081,10 +1088,11 @@
     "comparative_claim_allowed": true,
     "notes": [
       "Every Wycheproof vector in the 5 pinned corpora uses a valid compressed 33B SEC1 key, so key-first precedence requires 1 decompression per vector on both baseline and candidate.",
-      "Pre-key invalid inputs (unknown profile, malformed hex, bad SEC1 length/prefix, x >= p, uncompressed off-curve) execute 0 decompressions and 0 native/portable verify calls (verified in libs/crypto_ecdsa/crypto_ecdsa_wbtest.mbt).",
-      "Speedups on invalid-only (1.55x-2.64x) and full-corpus (1.18x-1.33x) slices come exclusively from eliminating the v0.3.1 3-pass native->portable->native->portable re-verification loop while keeping 100% identical per-vector outcomes, error codes, and InfinityResult discrimination."
+      "Pre-key invalid inputs (unknown profile, malformed hex, bad SEC1 length/prefix, x >= p, uncompressed off-curve) execute 0 decompressions and 0 native/portable verify calls (verified across all 4 targets in libs/crypto_ecdsa/verify_precedence_wbtest.mbt).",
+      "Speedups on invalid-only (1.55x-2.64x) and full-corpus (1.18x-1.33x) slices come exclusively from eliminating the v0.3.1 3-pass native->portable->native->portable re-verification loop while keeping 100% identical per-vector outcomes, error codes, and InfinityResult discrimination.",
+      "Throughput receipt admission verifies the actual on-disk SHA-256 digests and exact byte sizes of both evaluated binaries (native_runner.exe and selune_mcw.exe), strictly separated from independent live library verification-equivalence replay."
     ]
   },
-  "canonical_payload_format": "v2 length-prefixed (<len>:<val>|) canonical SHA-256 over FR_HEADER, PROV(candidate_branch,candidate_base_commit,candidate_source_tree_sha256,all 13 sorted candidate_source_sha256 entries,compiler_identity,candidate_binary_identity), PREC, all 5 sorted CORPUS pins, NR(self_check_checksums and 4 corpora timings), all 16 SLICE records (metadata,transcripts,baseline/candidate timings,all baseline+7 candidate stage counters,speedup_ratio), and GATE booleans",
-  "receipt_payload_sha256": "81e58e7a9ff23078732d542d19788c8cdae239842f121bc6159860e7e034f4bd"
+  "canonical_payload_format": "v2 length-prefixed (<len>:<val>|) canonical SHA-256 over FR_HEADER, PROV(candidate_branch,candidate_base_commit,candidate_source_tree_sha256,all 13 sorted candidate_source_sha256 entries,compiler_identity,candidate_binary_identity), PREC(path,file_sha256,matrix_payload_sha256,executed_targets,c_abi_coverage,row_count,c_abi_rows_verified_live,all_precedence_probes_identical), all 5 sorted CORPUS pins, NR(self_check_checksums and 4 corpora timings), all 16 SLICE records (metadata,transcripts,baseline/candidate timings,all baseline+7 candidate stage counters,speedup_ratio), and GATE booleans",
+  "receipt_payload_sha256": "e34963a249c8d55b7b51a55a03dccb9aaf3e7a0ec4fb24f7150898576c396df2"
 }
