@@ -27,36 +27,36 @@
         "id": "proofs_crypto_default",
         "role": "historical_baseline",
         "path": "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
-        "sha256": "6f1c107ac3b101d92b143d3b2f76e671f6cf5b6db45b9c0f5d208df000cfc2e9",
-        "prefix8": "6f1c107a"
+        "sha256": "ccf4bceac01fbf56a0516f4c5cb8bb8347c6df37928741291c3509c21f35427d",
+        "prefix8": "ccf4bcea"
       },
       {
         "id": "ecdsa_native_ct_arm64",
         "role": "historical_baseline",
         "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
-        "sha256": "0d6489dd17c9d8e599622ece93d82df8d6563a782ce4cdec5dae4e319abaaa9e",
-        "prefix8": "0d6489dd"
+        "sha256": "36e2905251a1f4d9e61944be50e8b113bacaac112e8770703f35544cff0933d3",
+        "prefix8": "36e29052"
       },
       {
         "id": "ecdsa_native_ct_x86_64",
         "role": "historical_baseline",
         "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json",
-        "sha256": "0a2992560957dac747afc11ebd53eb6c77a7131eb5876ec74342739564f5dbfa",
-        "prefix8": "0a299256"
+        "sha256": "9a1ff69204c3c9027e201edda032f9d863c6614d157385323f97eb62ef068307",
+        "prefix8": "9a1ff692"
       },
       {
         "id": "ecdsa_native_ct_arm64_saturated",
         "role": "historical_baseline",
         "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json",
-        "sha256": "06eaf8f6787d2ff17faf5c600c4019c74a273913dbd352e20da6c36961a199f8",
-        "prefix8": "06eaf8f6"
+        "sha256": "432e55e6f27d5662e0a57d7387db33ae4a595a2c9a4019415249c1f0a23ac713",
+        "prefix8": "432e55e6"
       },
       {
         "id": "ecdsa_native_ct_x86_64_saturated",
         "role": "historical_baseline",
         "path": "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json",
-        "sha256": "7b58805c4a81204cffc89f035e6962621f3076c811f65ac1bcd200f2494a9bf0",
-        "prefix8": "7b58805c"
+        "sha256": "079a73727e78371502393e366b615924b17e9a47918ee67722ce604ddc367cc8",
+        "prefix8": "079a7372"
       },
       {
         "id": "browserstack_wasm_signing",
@@ -69,22 +69,45 @@
         "id": "quint_controls_v032",
         "role": "protocol_control",
         "path": "receipts/quint-controls-v032.json",
-        "sha256": "e49ec83c7b83d623b9217c992517c2f391ee956cefe320a315e690235a83425b",
-        "prefix8": "e49ec83c"
+        "sha256": "59a885064c62d815b94ef966529eedec0a444017b60fbf95a20c7573243549c7",
+        "prefix8": "59a88506"
       }
     ]
   },
   "candidate_release_lock": {
     "release": "v0.3.2",
     "required_min_schema_version": 3,
-    "candidate_admission_state": "open_pending_rc_cut",
+    "candidate_admission_state": "admitted",
     "required_candidate_ids": [
       "ecdsa_benchmarks_arm64_v032",
       "ecdsa_benchmarks_x86_64_v032"
     ],
     "strict_release_cut_requires_admitted": true,
-    "scope_note": "Candidate v0.3.2 benchmark evidence remains explicitly open until --rc-cut produces schema >= 3 receipts bound to the candidate HEAD^{tree} with full provenance (exact live tree_sha, loaded_libraries SHA-256s, compiler/linker flags, hardware/toolchain, observed dispatch, and blinding_posture). Under --strict or --release-cut, empty or pending candidate_receipts or any tree_sha mismatch FAILS WD-BENCH-001 HIGH.",
-    "candidate_receipts": []
+    "scope_note": "Candidate v0.3.2 benchmark evidence admitted via --rc-cut schema 3 receipts on ARM64 (muninn) and x86-64 (huginn) bound to frozen code commit 29dfe2d3e11fc74d1458724cc93e63937b90e5ec (tree 130a995ff0522ceda3823df3238438654398c768) with full provenance (clean git_dirty=false, loaded_libraries SHA-256s, compiler/linker flags, hardware/toolchain, observed dispatch, and blinding_posture).",
+    "candidate_receipts": [
+      {
+        "id": "ecdsa_benchmarks_arm64_v032",
+        "role": "candidate_release",
+        "path": "receipts/v032-rc-bench-muninn.json",
+        "sha256": "93efe75bc8da42a601735c2e7371f67a35494601c9cb9d1ff836f1e46ec6ee4f",
+        "prefix8": "93efe75b",
+        "code_freeze_commit": "29dfe2d3e11fc74d1458724cc93e63937b90e5ec",
+        "git_head": "29dfe2d3e11fc74d1458724cc93e63937b90e5ec",
+        "tree_sha": "130a995ff0522ceda3823df3238438654398c768",
+        "git_tree_sha": "130a995ff0522ceda3823df3238438654398c768"
+      },
+      {
+        "id": "ecdsa_benchmarks_x86_64_v032",
+        "role": "candidate_release",
+        "path": "receipts/v032-rc-bench-huginn.json",
+        "sha256": "d570db18de54bc028f38e1fb345fe11e8bb4363f971dcd19e7dcb88df82a9059",
+        "prefix8": "d570db18",
+        "code_freeze_commit": "29dfe2d3e11fc74d1458724cc93e63937b90e5ec",
+        "git_head": "29dfe2d3e11fc74d1458724cc93e63937b90e5ec",
+        "tree_sha": "130a995ff0522ceda3823df3238438654398c768",
+        "git_tree_sha": "130a995ff0522ceda3823df3238438654398c768"
+      }
+    ]
   },
   "paired_metrics": [
     {
