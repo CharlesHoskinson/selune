@@ -1,0 +1,282 @@
+{
+  "schema": "selune.sfc.rel-audit-readiness.v1",
+  "phase": "wave1_harness_and_baseline_readiness",
+  "requirements_covered": [
+    "SFC-002",
+    "SFC-003",
+    "SFC-004",
+    "SFC-005",
+    "SFC-021",
+    "SFC-024",
+    "SFC-025",
+    "SFC-033",
+    "SFC-034",
+    "SFC-035"
+  ],
+  "obligation_ledger": "openspec/changes/selune-v040-silverfire-closure/obligations.mars",
+  "closure_target": "JasminSf018 / R1-23 / R1-19",
+  "evidence_ceiling": "L0",
+  "target_wave2_evidence_ceiling": "L2",
+  "promotes_to_ct": false,
+  "admitted": false,
+  "status": "owed_pending_wave2_frozen_elf_closure",
+  "status_reason": "Wave 1 linked-ELF BINSEC/Rel harness, specs, PC-bound ARM64 DIT stub extractor, dual-host Ed25519 bundle verifier, and 28/28 live positive/negative control checks verified on muninn (BINSEC/Rel 0.11.3 + Bitwuzla 0.11.0). JasminSf018 remains OWED pending Wave 2 frozen production ELF builds from C01/C02/C06 on both muninn (aarch64) and huginn (x86_64).",
+  "closes": [],
+  "upgrades": [],
+  "permanent_boundaries_manifest_sha256": "c3e2b3c3591809d416d22468ec2efc14b9a83bccd9daa3c64640a0d0981bc9f7",
+  "measured_at_utc": "2026-12-03T06:35:02Z",
+  "git": {
+    "head_sha": "a9895314d42494b584c8107827d624160bcbfe5a",
+    "tree_sha": "0ce1097eb94c906769334e8041787977646f1ec3",
+    "frozen_baseline_sha": "29dfe2d3e11fc74d1458724cc93e63937b90e5ec"
+  },
+  "analyzer_readiness": {
+    "tool": "BINSEC/Rel",
+    "version": "0.11.3",
+    "unisim_archisec_version": "0.0.14",
+    "solver": "Bitwuzla",
+    "solver_version": "0.11.0",
+    "smt_solver_flag": "bitwuzla:smtlib",
+    "required_flags": [
+      "-sse",
+      "-checkct",
+      "-checkct-features",
+      "control-flow,memory-access,dividend,divisor",
+      "-smt-solver",
+      "bitwuzla:smtlib"
+    ],
+    "muninn_aarch64_binsec_sha256": "a44ef27d294521672b4f11d319ea820bb1d3b7d97009b1a26122b9b962b24279",
+    "muninn_aarch64_bitwuzla_sha256": "93a70162543eb0527988d522f0b8f1940c7002567b7ea9a59729fccb73ab96ef",
+    "huginn_x86_64_binsec_sha256_c03_pin": "28fc32ec664f97ae91e22d220937deece87387812a968a941dae859a0d0ba464",
+    "huginn_x86_64_bitwuzla_sha256_c03_pin": "074849eb2c4092619a5a9d7b0629892e5f7eac1176261e6210b695084a916e66",
+    "c03_stage0_commit": "45ef284175d07d6a5a98f2693f3e6b3f1e47e154",
+    "c03_stage0_checks_passed": "38/38"
+  },
+  "harness_artifact_sha256": {
+    "tools/binsec/run_linked_rel.sh": "eacad54369ff06fb5ac26d94589af58082ff7c97535e252794ec801ec4ab8012",
+    "tools/binsec/verify_rel_bundle.sh": "daa664554591493dde593607b827268f1090ce6200f576d9d69feb35205957e5",
+    "tools/binsec/test_rel_verifier.sh": "a70ba1f8925f9d6b182b07c82cd032efe0ff3b8f27e9ebbac3acc6a1bf6a0d02",
+    "tools/binsec/specs/declassification_register.json": "2303674aeb4a3e5d6d4fca44811a91f40e5868dc675f4ddc5360f7abeb96071b",
+    "tools/binsec/specs/sfc002_trace_equiv_aarch64.cfg": "fc8afdf2a96effeab0aa7760f64f4c52b5ae743728c2f194320dab8bbfb6e110",
+    "tools/binsec/specs/sfc002_trace_equiv_x86_64.cfg": "ca818760b6e01e93616c2033a0729c625772ed1fd81a604847113cc73443f5d0",
+    "tools/binsec/specs/sfc003_stack_erasure_aarch64.cfg": "1b55f740781966ecc258af99d18d2afa2f5b642426d806e8947c4043355a9e0f",
+    "tools/binsec/specs/sfc003_stack_erasure_x86_64.cfg": "69529bc8d14f2bcb17acae9169d2b82e5206bfa98b32bcc8ba48ee533bddcadf",
+    "tools/binsec/specs/sfc034_register_erasure_aarch64.cfg": "4f74a8b70f07f8bc524a03ec6027a74b891f548396247c09a735c29077980617",
+    "tools/binsec/specs/sfc034_register_erasure_x86_64.cfg": "dbf8df108b444a5940e47a36605a58e8bce6c6b6453b2eab89758cc84805a1e6",
+    "tools/binsec/specs/sfc035_workspace_erasure_aarch64.cfg": "25b9f3870948eb1d7aa269f773949dbb5c2e9a5ee489a7c9fd363bd5273dd9fa",
+    "tools/binsec/specs/sfc035_workspace_erasure_x86_64.cfg": "b46792002af6fc6d25a883635829bb5311adb3e7fc3b0f74b1fb559e7166ebc4",
+    "tools/binsec/specs/sfc004_dit_restore_aarch64.cfg": "7300a64db9a080114424a1ac033f1fb74866b74eb0940aacfa0249893c94e6c6",
+    "tools/binsec/specs/sfc004_dit_pc_stubs.template.cfg": "94ce230a20f621c1022d3798e008066b07b3d100fa4760f4739911c9e453d39d",
+    "tools/binsec/specs/sfc023_portable_helpers_aarch64.cfg": "f6fdd1868a374fb39d728fa68afc12376e1bf00cac938cee4297b54283fb5f17",
+    "tools/binsec/specs/sfc023_portable_helpers_x86_64.cfg": "5672b047a1f6f17136fc4fd2b2267b71b3252a0df784078dd6fe8dc2838fbb02"
+  },
+  "verifier_test_suite": {
+    "script": "tools/binsec/test_rel_verifier.sh",
+    "total_checks": 28,
+    "passed": 28,
+    "failed": 0,
+    "live_binsec_dual_arch_positive_control_passed": true,
+    "live_binsec_planted_controls_caught": [
+      "planted_secret_branch_insecure",
+      "planted_unwiped_stack_spill_erasure_failure",
+      "unknown_arm64_sysreg_0xd53fffe0_uninterpreted_fail_closed",
+      "broken_arm64_dit1_restore_assertion_failed"
+    ],
+    "verifier_negative_controls_rejected": 22,
+    "negative_control_categories": [
+      "SFC-033 missing peer arch (huginn x86_64 omitted) and peer artifact reuse",
+      "SFC-005 tampered bundle JSON, tampered raw log, missing signature, untrusted Ed25519 key, revoked key",
+      "SFC-024 timeout/pending paths, unknown status, live uninterpreted sysreg, unapproved stubbed PC, vacuous 0-path fatal parse error, failed postcondition assertion",
+      "SFC-021 permanent boundary closure/upgrade claims (WasmSign048, JasminSf023, A1_ECDLP, WasmSign049, InstA5, L3 ceiling breach)",
+      "SFC-005/002/003/033 ELF digest mismatch, aliased CT/erasure logs, frozen git tree mismatch, planted ARM64 UDIV, planted x86_64 DIVQ"
+    ]
+  },
+  "baseline_disassembly_audit": {
+    "aarch64_muninn": {
+      "elf": {
+        "path_basename": "test_secp256k1_point",
+        "sha256": "be85885c47d8bd71b1e9582d21ef741c5cc5f83f22ceea5358a30d750a098952",
+        "arch": "aarch64",
+        "machine": "AArch64",
+        "class": "ELF64",
+        "gnu_stack": "RW_noexec"
+      },
+      "subject_symbols_expected": 14,
+      "subject_symbols_present": 14,
+      "variable_latency_div_total": 0,
+      "unresolved_calls_total": 0,
+      "non_prologue_stack_spills_total": 23,
+      "dit_audit": {
+        "dit_linked_verifier_passed": true,
+        "dit_linked_verifier_summary": "PASS [ARM64 single-outer DIT dataflow-CFG:linked:test_secp256k1_point] df_readback_guard_dominates_secret=true df_saved_token_restored_all_exits=true in_dit_ws_wiped=true inner_dit_ops=0 standalone_leaves_guarded=4/4 path_enter_isb=1 path_leave_isb=1 total_isb_per_sign=2 total_isb_per_mul=2",
+        "mrs_dit_count": 2,
+        "msr_dit_count": 3,
+        "isb_count": 3,
+        "nzcv_clang_carry_sysreg_count": 14,
+        "unapproved_dit_or_sysreg_count": 0,
+        "pc_bound_stubs_path": "dit_pc_stubs_aarch64.cfg",
+        "pc_bound_stubs_sha256": "d0d39ec0bf9ba27c3d517dc245d7f0c85441119847c9697aac09cf8734aeda03",
+        "pc_bound_stubs": [
+          {
+            "pc": "0x951c",
+            "symbol": "sfj_arm_dit_is_active",
+            "word": "0xd53b42a8",
+            "kind": "mrs_dit",
+            "reg": "x8",
+            "mnemonic": "mrs\tx8, DIT",
+            "approved_owner": true
+          },
+          {
+            "pc": "0x9540",
+            "symbol": "sfj_arm_dit_enter",
+            "word": "0xd53b42b3",
+            "kind": "mrs_dit",
+            "reg": "x19",
+            "mnemonic": "mrs\tx19, DIT",
+            "approved_owner": true
+          },
+          {
+            "pc": "0x9548",
+            "symbol": "sfj_arm_dit_enter",
+            "word": "0xd51b42a8",
+            "kind": "msr_dit_reg",
+            "reg": "x8",
+            "mnemonic": "msr\tDIT, x8",
+            "approved_owner": true
+          },
+          {
+            "pc": "0x954c",
+            "symbol": "sfj_arm_dit_enter",
+            "word": "0xd5033fdf",
+            "kind": "isb_sy",
+            "reg": "",
+            "mnemonic": "isb",
+            "approved_owner": true
+          },
+          {
+            "pc": "0x9574",
+            "symbol": "sfj_arm_dit_enter",
+            "word": "0xd51b42a8",
+            "kind": "msr_dit_reg",
+            "reg": "x8",
+            "mnemonic": "msr\tDIT, x8",
+            "approved_owner": true
+          },
+          {
+            "pc": "0x9578",
+            "symbol": "sfj_arm_dit_enter",
+            "word": "0xd5033fdf",
+            "kind": "isb_sy",
+            "reg": "",
+            "mnemonic": "isb",
+            "approved_owner": true
+          },
+          {
+            "pc": "0x959c",
+            "symbol": "sfj_arm_dit_leave",
+            "word": "0xd51b42a8",
+            "kind": "msr_dit_reg",
+            "reg": "x8",
+            "mnemonic": "msr\tDIT, x8",
+            "approved_owner": true
+          },
+          {
+            "pc": "0x95a0",
+            "symbol": "sfj_arm_dit_leave",
+            "word": "0xd5033fdf",
+            "kind": "isb_sy",
+            "reg": "",
+            "mnemonic": "isb",
+            "approved_owner": true
+          }
+        ]
+      },
+      "portable_helpers_sfc023": {
+        "elf": {
+          "path_basename": "libmbcrypto.so",
+          "sha256": "b6fcc0144a3d6cdfcb48a7fdaea6aff2dcb6c60343f1afa50f91233cf68eaa6c",
+          "arch": "aarch64",
+          "machine": "AArch64",
+          "class": "ELF64",
+          "gnu_stack": "RW_noexec"
+        },
+        "symbols": [
+          {
+            "symbol": "mbcrypto_ct_mont_mul_mod_u256_ws",
+            "present": true,
+            "entry_address": "0x0000000000008da8",
+            "instruction_count": 547,
+            "ret_exit_count": 1,
+            "resolved_tail_exit_count": 0,
+            "unresolved_calls": 0,
+            "variable_latency_div_count": 0,
+            "stack_store_total": 3,
+            "abi_callee_save_stores": 3,
+            "non_prologue_stack_spills": 0,
+            "simd_insn_count": 2,
+            "direct_callees": []
+          },
+          {
+            "symbol": "mbcrypto_sha256_compress_sw_ws",
+            "present": true,
+            "entry_address": "0x0000000000003324",
+            "instruction_count": 247,
+            "ret_exit_count": 1,
+            "resolved_tail_exit_count": 0,
+            "unresolved_calls": 0,
+            "variable_latency_div_count": 0,
+            "stack_store_total": 3,
+            "abi_callee_save_stores": 3,
+            "non_prologue_stack_spills": 0,
+            "simd_insn_count": 14,
+            "direct_callees": []
+          }
+        ]
+      },
+      "wave1_baseline_findings_for_wave2": [
+        "Baseline pre-C01 ARM64 C point kernels contain 23 non-prologue stack spills (notably 15 in sfj_p256_sign_core_ct_arm_in_dit) and 14 Clang carry-chain mrs/msr NZCV instructions (which BINSEC 0.11.3 unisim_archisec cuts as uninterpreted). C01 ARMv8-A Jasmin kernels with -stack-zero loop are expected to eliminate both before Wave 2 freeze.",
+        "Baseline ARM64 DIT ownership passes verify_arm64_ct_asm.sh --dit-linked with 8 verified PC-bound DIT/ISB instructions strictly inside sfj_arm_dit_{enter,is_active,leave} and 0 unapproved sysreg/DIT instructions.",
+        "Baseline Clang-23 -O2 SFC-023 portable helpers (mbcrypto_ct_mont_mul_mod_u256_ws, mbcrypto_sha256_compress_sw_ws) exhibit 0 variable-latency divisions and 0 non-prologue stack spills."
+      ]
+    },
+    "x86_64_baseline_jasmin_ct_asm": {
+      "secp256k1_point_ct_s_sha256": "645c4df9ee2b2aba65681822e53692d897dab476fda931df57e8c510f7de9f77",
+      "p256_point_ct_s_sha256": "561a17f9e628997b52f0be70ae6023a4071c1485a2ba26e7b399c4bbad67cb8c",
+      "symbols": [
+        {
+          "symbol": "sfj_k1_scalar_mul_base_ct_x86",
+          "instruction_count": 6144,
+          "ret_exit_count": 7,
+          "variable_latency_div_count": 0
+        },
+        {
+          "symbol": "sfj_k1_sign_core_ct_x86",
+          "instruction_count": 1105,
+          "ret_exit_count": 1,
+          "variable_latency_div_count": 0
+        },
+        {
+          "symbol": "sfj_p256_scalar_mul_base_ct_x86",
+          "instruction_count": 7947,
+          "ret_exit_count": 5,
+          "variable_latency_div_count": 0
+        },
+        {
+          "symbol": "sfj_p256_sign_core_ct_x86",
+          "instruction_count": 2186,
+          "ret_exit_count": 1,
+          "variable_latency_div_count": 0
+        }
+      ]
+    }
+  },
+  "wave2_execution_readiness": {
+    "preconditions_required_before_wave2_closure": [
+      "Merge Wave 1 C01 (ARMv8-A Jasmin point/field kernels), C02 (portable C helpers + signal masking + SFC-022 guard), C03 (Stage-0 receipt + toolchain locks), and C06 (Jasmin manifest) and cut frozen release commit.",
+      "Build frozen release ELFs on muninn (aarch64) and huginn (x86_64) without SFJ_TEST_HOOKS.",
+      "Provision production Ed25519 SilverfireReleaseEvidence runner signing keys on muninn and huginn and publish external trust registry JSON.",
+      "Run tools/binsec/run_linked_rel.sh on frozen ELFs on both muninn and huginn referencing receipts/sfc024-stage0-tool-qual-v040.json and runner signing keys.",
+      "Run tools/binsec/verify_rel_bundle.sh across both signed host bundles, live ELFs, raw log directories, and trust registry to emit conjunctive L2 JasminSf018 closure verdict."
+    ]
+  }
+}
