@@ -834,3 +834,35 @@ test "R9 BIP-340 exact default vs opt-in probabilistic 128-bit batch MSM: all-va
     eval_op_chunk(Bip340SchnorrBatchProbabilistic, mixed),
   )
 }
+
+///|
+test "SFC-016: explicit serial pool emits route=serial and clone3 failure classes are distinct" {
+  match classify_clone3_spawn_error(-38, SFMT_SPAWN_FAIL_CLONE3_ENOSYS, "enosys") {
+    WorkerRouteUnavailable(SyscallUnavailable, -38, _) => ()
+    other => fail("expected SyscallUnavailable, got \{other}")
+  }
+  match classify_clone3_spawn_error(-1, SFMT_SPAWN_FAIL_CLONE3_EPERM, "eperm") {
+    WorkerRouteUnavailable(PolicyDenied, -1, _) => ()
+    other => fail("expected PolicyDenied, got \{other}")
+  }
+  match classify_clone3_spawn_error(-22, SFMT_SPAWN_FAIL_CLONE3_EINVAL, "einval") {
+    WorkerRouteUnavailable(UnsupportedAbi, -22, _) => ()
+    other => fail("expected UnsupportedAbi, got \{other}")
+  }
+  match classify_clone3_spawn_error(-13, SFMT_SPAWN_FAIL_EXEC, "eacces") {
+    SpawnFailed(_) => ()
+    other => fail("expected SpawnFailed for non-clone3 exec error, got \{other}")
+  }
+
+  let pool = MtPool::open_serial(chunk_size=8, deadline_ms=5000).unwrap()
+  assert_eq(pool.route(), Serial)
+  let rec = pool.run_batch(Sha256, [b"one", b"two"]).unwrap()
+  assert_eq(rec.route, Serial)
+  assert_eq(rec.route_marker(), "route=serial")
+  pool.close()
+
+  let ser = run_batch_serial(Sha256, [b"one", b"two"]).unwrap()
+  assert_eq(ser.route, Serial)
+  assert_eq(ser.route_marker(), "route=serial")
+  assert_eq(ser.canonical_digest, rec.canonical_digest)
+}

@@ -172,10 +172,75 @@ pub(all) struct MtSlotVerdict {
 }
 
 ///|
+/// Typed `clone3` / isolated worker route unavailability reasons (`SFC-016`).
+/// Distinguishes kernel absence or seccomp `ENOSYS`, policy denial `EPERM`, and
+/// unsupported arguments/ABI `EINVAL` (such as missing `CLONE_AUTOREAP`).
+#derive(Eq, Debug)
+pub(all) enum WorkerRouteUnavailableReason {
+  SyscallUnavailable
+  PolicyDenied
+  UnsupportedAbi
+}
+
+///|
+pub impl Show for WorkerRouteUnavailableReason with output(self, logger) {
+  match self {
+    SyscallUnavailable => logger.write_string("SyscallUnavailable(ENOSYS)")
+    PolicyDenied => logger.write_string("PolicyDenied(EPERM)")
+    UnsupportedAbi => logger.write_string("UnsupportedAbi(EINVAL)")
+  }
+}
+
+///|
+/// Explicit execution route recorded on every `MtBatchReceipt` (`SFC-016`).
+/// Serial execution is admitted ONLY when explicitly configured by the caller
+/// and emits `route=serial`.
+#derive(Eq, Debug)
+pub(all) enum MtExecutionRoute {
+  Serial
+  IsolatedClone3
+}
+
+///|
+pub fn MtExecutionRoute::marker(self : MtExecutionRoute) -> String {
+  match self {
+    Serial => "route=serial"
+    IsolatedClone3 => "route=isolated_clone3"
+  }
+}
+
+///|
+pub impl Show for MtExecutionRoute with output(self, logger) {
+  logger.write_string(self.marker())
+}
+
+///|
+pub const SFMT_SPAWN_FAIL_NONE : Int = 0
+
+///|
+pub const SFMT_SPAWN_FAIL_CLONE3_ENOSYS : Int = 1
+
+///|
+pub const SFMT_SPAWN_FAIL_CLONE3_EPERM : Int = 2
+
+///|
+pub const SFMT_SPAWN_FAIL_CLONE3_EINVAL : Int = 3
+
+///|
+pub const SFMT_SPAWN_FAIL_CLONE3_OTHER : Int = 4
+
+///|
+pub const SFMT_SPAWN_FAIL_EXEC : Int = 5
+
+///|
+pub const SFMT_SPAWN_FAIL_ARG : Int = 6
+
+///|
 #derive(Eq, Debug)
 pub(all) enum MtBatchError {
   InvalidConfig(String)
   SpawnFailed(String)
+  WorkerRouteUnavailable(WorkerRouteUnavailableReason, Int, String)
   HandshakeMismatch(String)
   WorkerLost(Int, Int, Int)
   DeadlineExceeded(Int)
@@ -188,11 +253,32 @@ pub impl Show for MtBatchError with output(self, logger) {
   match self {
     InvalidConfig(msg) => logger.write_string("InvalidConfig(\{msg})")
     SpawnFailed(msg) => logger.write_string("SpawnFailed(\{msg})")
+    WorkerRouteUnavailable(reason, rc, msg) =>
+      logger.write_string("WorkerRouteUnavailable(\{reason}, rc=\{rc}, \{msg})")
     HandshakeMismatch(msg) => logger.write_string("HandshakeMismatch(\{msg})")
     WorkerLost(w, s, c) => logger.write_string("WorkerLost(\{w}, \{s}, \{c})")
     DeadlineExceeded(ms) => logger.write_string("DeadlineExceeded(\{ms})")
     ProtocolError(msg) => logger.write_string("ProtocolError(\{msg})")
     Cancelled => logger.write_string("Cancelled")
+  }
+}
+
+///|
+/// Classify a failed worker launch into a distinct typed `WorkerRouteUnavailable`
+/// error for `ENOSYS`/`EPERM`/`EINVAL` from `clone3`, or `SpawnFailed` otherwise (`SFC-016`).
+pub fn classify_clone3_spawn_error(
+  rc : Int,
+  fail_class : Int,
+  detail : String,
+) -> MtBatchError {
+  if fail_class == SFMT_SPAWN_FAIL_CLONE3_ENOSYS {
+    WorkerRouteUnavailable(SyscallUnavailable, rc, detail)
+  } else if fail_class == SFMT_SPAWN_FAIL_CLONE3_EPERM {
+    WorkerRouteUnavailable(PolicyDenied, rc, detail)
+  } else if fail_class == SFMT_SPAWN_FAIL_CLONE3_EINVAL {
+    WorkerRouteUnavailable(UnsupportedAbi, rc, detail)
+  } else {
+    SpawnFailed(detail)
   }
 }
 
@@ -206,6 +292,13 @@ pub(all) struct MtBatchReceipt {
   first_error_slot : Int
   canonical_digest : Bytes
   verdicts : Array[MtSlotVerdict]
+  route : MtExecutionRoute
+}
+
+///|
+/// Return the explicit route marker string (`"route=serial"` or `"route=isolated_clone3"`).
+pub fn MtBatchReceipt::route_marker(self : MtBatchReceipt) -> String {
+  self.route.marker()
 }
 
 ///|

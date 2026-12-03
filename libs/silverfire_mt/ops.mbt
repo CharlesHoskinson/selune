@@ -687,6 +687,7 @@ pub fn finalize_batch_receipt(
   chunk_size : Int,
   epoch : UInt64,
   verdicts : Array[MtSlotVerdict],
+  route? : MtExecutionRoute,
 ) -> MtBatchReceipt {
   let mut first_err = -1
   for i = 0; i < verdicts.length(); i = i + 1 {
@@ -695,6 +696,10 @@ pub fn finalize_batch_receipt(
     }
   }
   let digest = compute_canonical_digest(op, verdicts)
+  let eff_route = match route {
+    Some(r) => r
+    None => if workers_used <= 1 { Serial } else { IsolatedClone3 }
+  }
   {
     workers_used,
     chunk_size,
@@ -703,6 +708,7 @@ pub fn finalize_batch_receipt(
     first_error_slot: first_err,
     canonical_digest: digest,
     verdicts,
+    route: eff_route,
   }
 }
 
@@ -740,7 +746,7 @@ pub fn run_batch_serial_with_meta(
     }
     start = start + cnt
   }
-  Ok(finalize_batch_receipt(op, 1, eff_chunk, epoch, verdicts))
+  Ok(finalize_batch_receipt(op, 1, eff_chunk, epoch, verdicts, route=Serial))
 }
 
 ///|

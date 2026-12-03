@@ -1,8 +1,11 @@
 ///|
-/// Native isolated-heap `posix_spawn` multicore worker pool (`target = native`).
+/// Native isolated-heap `clone3(CLONE_PIDFD | CLONE_AUTOREAP, exit_signal=0)` +
+/// `execveat` multicore worker pool (`target = native`).
 /// Uses nonblocking `AF_UNIX` `SOCK_STREAM` socketpairs, `poll()` with absolute
 /// `CLOCK_MONOTONIC` deadlines, dynamic chunk leasing, poison-initialized slot
-/// merging, and confirmed `waitpid` quiescence on teardown or fault.
+/// merging, pidfd-only `pidfd_send_signal` termination, and confirmed
+/// `waitid(P_PIDFD, ..., WEXITED | WNOHANG | __WALL)` + `PIDFD_GET_INFO` exit
+/// verification on teardown or fault (`SFC-015`, `SFC-016`, `SFC-031`, `SFC-038`).
 
 ///|
 extern "c" fn ffi_sfmt_monotonic_ms() -> Int64 = "sfmt_monotonic_ms"
@@ -41,6 +44,9 @@ extern "c" fn ffi_sfmt_spawn_worker_fd(
   out_pid : FixedArray[Int],
   out_pidfd : FixedArray[Int],
 ) -> Int = "sfmt_spawn_worker_fd"
+
+///|
+extern "c" fn ffi_sfmt_last_spawn_failure_class() -> Int = "sfmt_last_spawn_failure_class"
 
 ///|
 #borrow(fds, want_mask, revents_out)
@@ -1048,6 +1054,7 @@ pub fn WorkerIoSession::serve_once(
 ///|
 pub struct MtPool {
   priv workers : Int
+  priv route : MtExecutionRoute
   priv chunk_size : Int
   priv mut auto_chunk : Bool
   priv deadline_ms : Int
@@ -1706,6 +1713,7 @@ fn run_ready_handshake_on_fds(
 
   Ok({
     workers,
+    route: IsolatedClone3,
     chunk_size: eff_chunk,
     auto_chunk: false,
     deadline_ms: eff_deadline,
@@ -1771,6 +1779,7 @@ fn open_pool_internal(
   if workers == 1 {
     return Ok({
       workers: 1,
+      route: Serial,
       chunk_size: eff_chunk,
       auto_chunk: cfg.chunk_size == 0,
       deadline_ms: eff_deadline,
@@ -1860,7 +1869,13 @@ fn open_pool_internal(
       out_pidfd,
     )
     if rc != 0 {
+      let fail_class = ffi_sfmt_last_spawn_failure_class()
       let _ = ffi_sfmt_close_fd(exec_fd)
+      let primary_err = classify_clone3_spawn_error(
+        rc,
+        fail_class,
+        "clone3 worker launch failed for worker \{w} (rc=\{rc}, class=\{fail_class})",
+      )
       return Err(
         reap_startup_or_propagate(
           fds,
@@ -1868,7 +1883,7 @@ fn open_pool_internal(
           pidfds,
           w,
           20,
-          SpawnFailed("posix_spawn failed for worker \{w} (rc=\{rc})"),
+          primary_err,
         ),
       )
     }
@@ -1921,10 +1936,11 @@ fn open_pool_internal(
 }
 
 ///|
-/// Open a persistent isolated-heap `posix_spawn` worker pool pinned to an explicit
-/// 32-byte operator `expected_build_digest`. The parent opens `cfg.worker_bin` once,
-/// hashes the opened FD directly, verifies it matches `expected_build_digest` BEFORE
-/// spawning any child, and spawns all `W` workers directly from that verified FD.
+/// Open a persistent isolated-heap `clone3(CLONE_PIDFD | CLONE_AUTOREAP, exit_signal=0)`
+/// worker pool pinned to an explicit 32-byte operator `expected_build_digest`.
+/// The parent opens `cfg.worker_bin` once, hashes the opened FD directly, verifies
+/// it matches `expected_build_digest` BEFORE spawning any child, and spawns all `W`
+/// workers directly from that verified FD via `execveat(AT_EMPTY_PATH)`.
 pub fn MtPool::open_pinned(
   cfg : MtBatchConfig,
   expected_build_digest : Bytes,
@@ -1940,11 +1956,14 @@ pub fn MtPool::open_pinned(
 }
 
 ///|
-/// Open a persistent isolated-heap `posix_spawn` worker pool.
-/// When `cfg.workers == 1`, zero worker processes are spawned (direct serial).
+/// Open a persistent isolated-heap `clone3(CLONE_PIDFD | CLONE_AUTOREAP, exit_signal=0)`
+/// worker pool.
+/// When `cfg.workers == 1`, zero worker processes are spawned (explicit serial route,
+/// emitting `route=serial`).
 /// When `cfg.workers > 1`, opens `cfg.worker_bin` once, hashes the FD directly,
-/// spawns all `W` workers from that exact FD (zero path TOCTOU), and verifies
-/// `READY.(build_digest, table_digest)` against the parent-computed digests.
+/// spawns all `W` workers atomically with `clone3(CLONE_PIDFD | CLONE_AUTOREAP, exit_signal=0)`
+/// + `execveat(AT_EMPTY_PATH)`, and verifies `READY.(build_digest, table_digest)` against
+/// parent-computed digests. Never falls back to unisolated spawn or automatic serial mode.
 pub fn MtPool::open(cfg : MtBatchConfig) -> Result[MtPool, MtBatchError] {
   let (_, _, _) = match validate_batch_config(cfg, true) {
     Ok(v) => v
@@ -1955,6 +1974,29 @@ pub fn MtPool::open(cfg : MtBatchConfig) -> Result[MtPool, MtBatchError] {
     Err(e) => return Err(e)
   }
   open_pool_internal(cfg, None, table_digest)
+}
+
+///|
+/// Explicitly open a direct in-process serial verification pool (`SFC-016`).
+/// Emits `route=serial` on every `MtBatchReceipt`.
+pub fn MtPool::open_serial(
+  chunk_size? : Int = 0,
+  deadline_ms? : Int = DEFAULT_DEADLINE_MS,
+) -> Result[MtPool, MtBatchError] {
+  MtPool::open(
+    MtBatchConfig::default(
+      workers=1,
+      chunk_size~,
+      deadline_ms~,
+      worker_bin="",
+    ),
+  )
+}
+
+///|
+/// Return the explicit execution route configured for this pool (`Serial` or `IsolatedClone3`).
+pub fn MtPool::route(self : MtPool) -> MtExecutionRoute {
+  self.route
 }
 
 ///|
@@ -2213,7 +2255,14 @@ pub fn MtPool::run_batch(
       }
     }
     return Ok(
-      finalize_batch_receipt(op, 1, eff_chunk, batch_epoch, verdicts),
+      finalize_batch_receipt(
+        op,
+        1,
+        eff_chunk,
+        batch_epoch,
+        verdicts,
+        route=self.route,
+      ),
     )
   }
 
@@ -2636,6 +2685,13 @@ pub fn MtPool::run_batch(
   }
 
   Ok(
-    finalize_batch_receipt(op, wcount, eff_chunk, batch_epoch, slot_verdicts),
+    finalize_batch_receipt(
+      op,
+      wcount,
+      eff_chunk,
+      batch_epoch,
+      slot_verdicts,
+      route=IsolatedClone3,
+    ),
   )
 }

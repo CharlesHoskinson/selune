@@ -4,7 +4,7 @@ source drwatt "requirements.json"
 
 -- Selune Safe Multicore formal obligation ledger (MARS 1.0).
 -- Covers MT-001..MT-008 (SCR-024..SCR-035):
---   MT-001: posix_spawn + exec worker process isolation
+--   MT-001: Atomic clone3(CLONE_PIDFD | CLONE_AUTOREAP, exit_signal=0) + execveat worker process isolation (Owner Decision #8)
 --   MT-002: MADV_DONTFORK + MADV_DONTDUMP + PROT_NONE guarded page-aligned secret arena
 --   MT-003: Confirmed quiescence on cancel, timeout, or worker loss
 --   MT-004: Stale-epoch rejection and poison-initialized slot integrity
@@ -179,8 +179,8 @@ requirement Mt001To007QuintAll:
   x-evidence.lane "quint"
   x-release.requirement "MT-001"
   trace "models/quint/silverfire_multicore.qnt#invAll"
-  intent "Conjunction invAll holds across bounded simulation traces with 6 positive witnesses and 8/8 single-fault mutants MTM1..MTM8 killed."
-  covers "1f4a8c10-7b21-4d3e-9a11-000000000001" digest "sha256-ears-utf8-v1:b15bb9d2f258d0ae221da862eee6d8ec50e0687bc2eb1339abf05bdd280eec4d"
+  intent "Conjunction invAll (7 batch/epoch invariants) and silverfire_worker_ownership::invOwnershipAll (5 Linux worker process-ownership invariants) hold across bounded simulation and Apalache symbolic verification with 8 positive witnesses and 12/12 single-fault mutants MTM1..MTM12 killed."
+  covers "1f4a8c10-7b21-4d3e-9a11-000000000001" digest "sha256-ears-utf8-v1:66bdf4f2209a4e3a66b1ee33bb1affcde08a9b9e2a70e841551dd25f4837f054"
 end
 
 -- ============================================================================
@@ -193,11 +193,13 @@ requirement Mt001PosixSpawnProcessIsolationImpl:
   priority MUST
   owner "multicore engine"
   role gap
+  code_pin "../../../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "ce9d98635f785440b2d635c2ed2130020e06c30e56442fd528218c896d86d9da" symbol "sfmt_spawn_worker_fd"
+  code_pin "../../../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "ce9d98635f785440b2d635c2ed2130020e06c30e56442fd528218c896d86d9da" symbol "sfmt_reap_pidfd_pass"
   x-evidence.lane "runtime-gate"
   x-release.requirement "MT-001"
   trace "requirements.json#MT-001"
-  intent "The native multicore worker pool spawns selune-mcw via posix_spawn and exec with POSIX_SPAWN_SETPGROUP, O_CLOEXEC AF_UNIX socketpairs verified by bootstrap parent-identity and SO_PEERCRED checks, owned-endpoint EOF lifetime supervision, and confirmed waitpid worker exit on teardown, with zero raw fork without exec and zero pthreads invoking MoonBit runtime code."
-  covers "1f4a8c10-7b21-4d3e-9a11-000000000001" digest "sha256-ears-utf8-v1:b15bb9d2f258d0ae221da862eee6d8ec50e0687bc2eb1339abf05bdd280eec4d"
+  intent "The native multicore worker pool spawns selune-mcw atomically via raw Linux clone3(CLONE_PIDFD | CLONE_AUTOREAP, exit_signal=0) + immediate execveat(AT_EMPTY_PATH) with process-group placement, empty child signal mask, O_CLOEXEC AF_UNIX socketpairs verified by bootstrap parent-identity and SO_PEERCRED checks, owned-endpoint EOF lifetime supervision without PR_SET_PDEATHSIG, exclusive pidfd_send_signal signaling (zero kill/killpg/waitpid symbols in sfmt_pool.o), confirmed waitid(P_PIDFD, WEXITED|WNOHANG|__WALL) + PIDFD_GET_INFO exit ownership on teardown, and typed ENOSYS/EPERM/EINVAL unavailability reporting with explicit route=serial opt-in (zero glibc pidfd_spawn, posix_spawn, unexec'd fork, or pthreads calling MoonBit runtime code)."
+  covers "1f4a8c10-7b21-4d3e-9a11-000000000001" digest "sha256-ears-utf8-v1:66bdf4f2209a4e3a66b1ee33bb1affcde08a9b9e2a70e841551dd25f4837f054"
 end
 
 requirement Mt002GuardedMmapSecretArenaCImpl:
@@ -317,7 +319,7 @@ end
 -- ============================================================================
 
 quint SilverfireMulticore:
-  file "../../../../../models/quint/silverfire_multicore.qnt" sha256 "4cff2742277273f14d7736f410c47d006e5d86377c16db37ad7d9a13f0b2fc34"
+  file "../../../../../models/quint/silverfire_multicore.qnt" sha256 "30a9f8841b282f36110f58f224ae5b7c5097dd2f7b56f41bbd6bbf9101ddcb56"
   main silverfire_multicore
   version "0.35.0"
   checks InvNoSlotLostOrDuplicated, InvStaleEpochRejected, InvConfirmedQuiescenceOnExit, InvWorkerFaultFailClosed, InvCanonicalMergeMatchesSerial, InvSecretIsolation, InvNoOrphanWorkers, invAll
@@ -353,7 +355,7 @@ evidence EvQuintMulticoreSimulation:
   tool quint
   file "../../../selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json" sha256 "4542f7d462e8f497e40bb03ef5647119661649a618f5191765c212ce53f52803"
   trace "../../../../../models/quint/silverfire_multicore.qnt"
-  x-input.sha256 "4cff2742277273f14d7736f410c47d006e5d86377c16db37ad7d9a13f0b2fc34"
+  x-input.sha256 "30a9f8841b282f36110f58f224ae5b7c5097dd2f7b56f41bbd6bbf9101ddcb56"
   x-receipt.mutants-receipt "../../../selune-ecdsa/receipts/ecdsa-quint-mutants-receipt.json"
   x-receipt.mutants-sha256 "4542f7d462e8f497e40bb03ef5647119661649a618f5191765c212ce53f52803"
   checks InvNoSlotLostOrDuplicated, InvStaleEpochRejected, InvConfirmedQuiescenceOnExit, InvWorkerFaultFailClosed, InvCanonicalMergeMatchesSerial, InvSecretIsolation, InvNoOrphanWorkers, invAll
@@ -385,7 +387,7 @@ evidence EvMulticoreRuntimeGate:
   x-receipt.web-scaling "../../../selune-ecdsa/receipts/silverfire-mt-web-scaling.json"
   x-receipt.web-scaling-sha256 "0f27be6a1a8bdae5cddbf6612405286b913430c5adc91e88fdcdebde9a28fc54"
   backs Mt001PosixSpawnProcessIsolationImpl, Mt003ConfirmedQuiescenceImpl, Mt004StaleEpochWireFenceImpl, Mt005WorkerLossFailClosedImpl, Mt006CanonicalWParityImpl, Mt007WorkerBinarySymbolGateImpl
-  note "Native libs/silverfire_mt and libs/silverfire_mt_web runtime gates: posix_spawn+exec isolation, waitpid quiescence, SFMT magic/epoch wire framing, fail-closed worker loss, W-invariant canonical merge parity across native/wasm-gc/js, and nm verify-only worker symbol audit (0 secret/signing symbols), anchored by muninn/huginn/web scaling receipts."
+  note "Native libs/silverfire_mt and libs/silverfire_mt_web runtime gates: atomic clone3(CLONE_PIDFD | CLONE_AUTOREAP, exit_signal=0)+execveat isolation, pidfd-only signaling (0 kill/killpg/waitpid symbols in sfmt_pool.o), waitid(P_PIDFD, WEXITED|WNOHANG|__WALL) + PIDFD_GET_INFO confirmed exit ownership, typed ENOSYS/EPERM/EINVAL unavailability with explicit route=serial opt-in, SFMT magic/epoch wire framing, fail-closed worker loss, W-invariant canonical merge parity across native/wasm-gc/js, and nm verify-only worker symbol audit (0 secret/signing symbols)."
 end
 
 evidence EvMulticoreDualHostScalingAndCtSat:

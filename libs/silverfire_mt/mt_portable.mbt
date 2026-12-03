@@ -44,6 +44,27 @@ pub fn MtPool::open(cfg : MtBatchConfig) -> Result[MtPool, MtBatchError] {
 }
 
 ///|
+pub fn MtPool::open_serial(
+  chunk_size? : Int = 0,
+  deadline_ms? : Int = DEFAULT_DEADLINE_MS,
+) -> Result[MtPool, MtBatchError] {
+  MtPool::open(
+    MtBatchConfig::default(
+      workers=1,
+      chunk_size~,
+      deadline_ms~,
+      worker_bin="",
+    ),
+  )
+}
+
+///|
+pub fn MtPool::route(self : MtPool) -> MtExecutionRoute {
+  ignore(self)
+  Serial
+}
+
+///|
 pub fn MtPool::set_verify_ok_policy(
   self : MtPool,
   policy : WorkerOkVerifyPolicy,
