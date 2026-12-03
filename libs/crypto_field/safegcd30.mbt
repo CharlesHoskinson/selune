@@ -10,11 +10,13 @@
 /// - Constant-time entrypoints (`safegcd30_*_inv_ct`): fixed 20 batches x 30 divsteps = 600
 ///   divsteps (Bernstein-Yang worst-case literature bound is 590 for 256-bit `M`; executed
 ///   schedule is fixed 600 steps. Evidence boundary: implementation replay/timing is `L0`,
-///   compiled disassembly coverage is `L2` (`V032-H-002`), and `V032-H-003` mathematical
-///   convergence/limb-bound theorems remain explicitly model-open with NO SafeGCD30 `L3`
-///   claim in v0.3.2), zero secret-dependent branches, zero secret-dependent indexing,
-///   zero per-iteration heap allocations, fail-closed `0 -> 0`, and best-effort managed-heap
-///   zeroization of transient state (`CAG-25`, `V032-H-007`).
+///   compiled disassembly coverage and `SFC-022` runtime guard are `L2` (`V032-H-002`),
+///   and `SFC-018` full 600-step P3 convergence remains explicitly model-open with NO
+///   L2 downgrade), strictly branch-free terminal convergence guard (`g == 0` and `|f| == 1`
+///   for nonzero input, `g == 0 && f == M && d == 0` for zero input) masking unauthorized
+///   outputs to zero before state wipe, zero secret-dependent branches, zero secret-dependent
+///   indexing, zero per-iteration heap allocations, fail-closed `0 -> 0`, and best-effort
+///   managed-heap zeroization of transient state (`CAG-25`, `V032-H-007`).
 /// - Public verification entrypoints (`safegcd30_*_inv_public`): variable-time `divsteps_30_var`
 ///   with `ctz` jump-ahead, 8-bit modular inverse table, active-limb length shrinking, zero
 ///   per-iteration heap allocations, and early exit on `g == 0` with deterministic cap (`<= 30`).
@@ -636,12 +638,94 @@ fn sg30_normalize_30(r : Signed30, sign : Int, m : ModInfo30) -> Unit {
 }
 
 ///|
+/// Strictly branch-free 32-bit zero test returning `-1` (`0xFFFF_FFFF`) iff `x == 0`,
+/// and `0` iff `x != 0`. Uses unsigned subtraction to avoid signed overflow.
+fn sg30_int_is_zero_mask(x : Int) -> Int {
+  let u = x.reinterpret_as_uint()
+  let nz = (u | (0U - u)) >> 31
+  (0U - (1U ^ nz)).reinterpret_as_int()
+}
+
+///|
+/// Strictly branch-free all-9-limb zero check returning `-1` iff every limb of `x` is `0`.
+fn sg30_signed30_is_zero_mask(x : Signed30) -> Int {
+  let acc = x.v0 | x.v1 | x.v2 | x.v3 | x.v4 | x.v5 | x.v6 | x.v7 | x.v8
+  sg30_int_is_zero_mask(acc)
+}
+
+///|
+/// Strictly branch-free `SFC-022` terminal convergence guard evaluated BEFORE wiping `(e, f, g)`.
+/// Traverses every signed limb of `(d, f, g)` with fixed bitwise operations:
+/// - Nonzero input (`in_is_zero_mask == 0`): authorizes `d` iff `g == 0` AND
+///   (`f == +1` in canonical 9x30-bit limbs `(1, 0, ..., 0)` OR `f == -1` in canonical
+///   signed-top-limb representation `(SG30_M30, ..., SG30_M30, -1)`).
+/// - Zero input (`in_is_zero_mask == -1`): enforces the explicit `0 -> 0` convention,
+///   validates `g == 0 && f == m && d == 0`, and masks `d` to `0`.
+/// On ANY violation, masks all 9 limbs of `d` to `0` (withholding any unverified inverse
+/// or dependent signature) and returns `0` (failure); returns `-1` iff valid.
+fn sg30_apply_convergence_guard(
+  d : Signed30,
+  f : Signed30,
+  g : Signed30,
+  m : ModInfo30,
+  in_is_zero_mask : Int,
+) -> Int {
+  let g_zero_mask = sg30_signed30_is_zero_mask(g)
+  let f_pos1_diff = (f.v0 ^ 1) |
+    f.v1 |
+    f.v2 |
+    f.v3 |
+    f.v4 |
+    f.v5 |
+    f.v6 |
+    f.v7 |
+    f.v8
+  let f_pos1_mask = sg30_int_is_zero_mask(f_pos1_diff)
+  let f_neg1_diff = (f.v0 ^ SG30_M30) |
+    (f.v1 ^ SG30_M30) |
+    (f.v2 ^ SG30_M30) |
+    (f.v3 ^ SG30_M30) |
+    (f.v4 ^ SG30_M30) |
+    (f.v5 ^ SG30_M30) |
+    (f.v6 ^ SG30_M30) |
+    (f.v7 ^ SG30_M30) |
+    (f.v8 ^ -1)
+  let f_neg1_mask = sg30_int_is_zero_mask(f_neg1_diff)
+  let f_unit_mask = f_pos1_mask | f_neg1_mask
+  let f_mod_diff = (f.v0 ^ m.m0) |
+    (f.v1 ^ m.m1) |
+    (f.v2 ^ m.m2) |
+    (f.v3 ^ m.m3) |
+    (f.v4 ^ m.m4) |
+    (f.v5 ^ m.m5) |
+    (f.v6 ^ m.m6) |
+    (f.v7 ^ m.m7) |
+    (f.v8 ^ m.m8)
+  let f_mod_mask = sg30_int_is_zero_mask(f_mod_diff)
+  let d_zero_mask = sg30_signed30_is_zero_mask(d)
+  let nonzero_auth_mask = (in_is_zero_mask ^ -1) & g_zero_mask & f_unit_mask
+  let zero_valid_mask = in_is_zero_mask & g_zero_mask & f_mod_mask & d_zero_mask
+  d.v0 = d.v0 & nonzero_auth_mask
+  d.v1 = d.v1 & nonzero_auth_mask
+  d.v2 = d.v2 & nonzero_auth_mask
+  d.v3 = d.v3 & nonzero_auth_mask
+  d.v4 = d.v4 & nonzero_auth_mask
+  d.v5 = d.v5 & nonzero_auth_mask
+  d.v6 = d.v6 & nonzero_auth_mask
+  d.v7 = d.v7 & nonzero_auth_mask
+  d.v8 = d.v8 & nonzero_auth_mask
+  nonzero_auth_mask | zero_valid_mask
+}
+
+///|
 /// Core constant-time Bernstein-Yang SafeGCD inversion operating strictly on
 /// caller-owned `Signed30` workspaces (`d`, `e`, `f`, `g`) with ZERO heap allocations
 /// and ZERO reference-count drop branches (`R1-18`, `A2-04`), so compiled disassembly
 /// contains ONLY the exact two public counted-loop back-edges (20 outer batches x 30
-/// inner divsteps = 600 divsteps). Returns `0` in `d` when `g == 0` and wipes `e`, `f`,
-/// `g` in place (`CAG-24/25`).
+/// inner divsteps = 600 divsteps). Evaluates the branch-free `SFC-022` convergence
+/// guard (`g == 0` and `|f| == 1` for nonzero inputs; `g == 0 && f == m && d == 0` for
+/// zero inputs), masks `d` to `0` on any violation or zero input, wipes `e`, `f`, `g`
+/// in place (`CAG-24/25`), and returns `-1` iff the terminal invariant held (`0` on failure).
 #inline(never)
 fn sg30_invert_ct_core(
   d : Signed30,
@@ -649,10 +733,11 @@ fn sg30_invert_ct_core(
   f : Signed30,
   g : Signed30,
   m : ModInfo30,
-) -> Unit {
+) -> Int {
+  let in_is_zero_mask = sg30_signed30_is_zero_mask(g)
   let mut zeta = -1
   // 20 batches x 30 divsteps = 600 executed divsteps (literature bound 590 for 256-bit M;
-  // V032-H-003 kernel convergence/limb-bound proof remains explicitly model-open).
+  // SFC-018 full 600-step P3 convergence remains model-open, guarded at runtime by SFC-022).
   for _iter = 0; _iter < 20; _iter = _iter + 1 {
     let mut fl = f.v0.reinterpret_as_uint()
     let mut gl = g.v0.reinterpret_as_uint()
@@ -687,9 +772,11 @@ fn sg30_invert_ct_core(
   }
   let f_sign = f.v8
   sg30_normalize_30(d, f_sign, m)
+  let valid_mask = sg30_apply_convergence_guard(d, f, g, m, in_is_zero_mask)
   e.wipe()
   f.wipe()
   g.wipe()
+  valid_mask
 }
 
 ///|
@@ -729,7 +816,7 @@ fn safegcd30_invert_ct_alloc(g : Signed30, m : ModInfo30) -> Signed30 {
     v7: m.m7,
     v8: m.m8,
   }
-  sg30_invert_ct_core(d, e, f, g, m)
+  let _valid_mask = sg30_invert_ct_core(d, e, f, g, m)
   d
 }
 
