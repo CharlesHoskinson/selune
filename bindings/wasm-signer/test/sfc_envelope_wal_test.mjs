@@ -50,6 +50,9 @@ import {
   InMemoryJournalKeyStore,
   InMemorySlotBackend,
   OpfsDualSlotWal,
+  OpfsEnvelopeStore,
+  OpfsSyncSlotBackend,
+  WAL_SLOT_FILES,
   WalMigrationPhase,
   WalRecordState,
   decodeAndVerifyWalRecord,
@@ -1203,6 +1206,8 @@ await test("SFC-028 & SFC-037: crash-boundary replay (pre-publish, post-publish/
 // ============================================================================
 // 5. SFC-008 & SFC-009: End-to-End Shipped Dedicated Worker Direct-PRF v3 Enrollment + Signing + Cleanup
 // ============================================================================
+let globalMockWorkerRunCounter = 0;
+
 function createMockBrowserOriginEnv() {
   const opfsRoot = new Map();
   const idbStores = new Map();
@@ -1328,7 +1333,6 @@ function createMockBrowserOriginEnv() {
     },
   };
 
-  let workerRunCounter = 0;
   const workerScriptBaseUrl = new URL("../src/signing_worker.mjs", import.meta.url).href;
 
   class MockDedicatedSigningWorker {
@@ -1341,8 +1345,8 @@ function createMockBrowserOriginEnv() {
     }
 
     async _boot() {
-      workerRunCounter += 1;
-      const runId = workerRunCounter;
+      globalMockWorkerRunCounter += 1;
+      const runId = globalMockWorkerRunCounter;
       const prevSelf = globalThis.self;
       const workerSelf = {
         crypto: globalThis.crypto,
@@ -1408,6 +1412,9 @@ function createMockBrowserOriginEnv() {
 
   return {
     MockDedicatedSigningWorker,
+    storage,
+    locks,
+    indexedDB,
     async corruptOpfsFile(vaultId, fileName, bytes) {
       const root = await storage.getDirectory();
       const base = await root.getDirectoryHandle("selune-wasm-signer-wal", { create: true });
@@ -1417,6 +1424,19 @@ function createMockBrowserOriginEnv() {
       await sh.truncate(0);
       await sh.write(bytes, { at: 0 });
       await sh.close();
+    },
+    readOpfsFileBytes(vaultId, fileName) {
+      const base = opfsRoot.get("selune-wasm-signer-wal");
+      const vdir = base?.entries?.get(`vault-${vaultId}`);
+      const entry = vdir?.entries?.get(fileName);
+      if (!entry || entry.kind !== "file") return null;
+      return new Uint8Array(entry.bytes);
+    },
+    listOpfsFiles(vaultId) {
+      const base = opfsRoot.get("selune-wasm-signer-wal");
+      const vdir = base?.entries?.get(`vault-${vaultId}`);
+      if (!vdir || vdir.kind !== "dir") return [];
+      return [...vdir.entries.keys()].sort();
     },
   };
 }
@@ -2041,6 +2061,771 @@ await test("SFC-010 & SFC-027: v1 explicit consent default, canonical string key
   ]) {
     await expectErrorCode(async () => buildEnvelopeCanonicalAad(badHeader), ErrorCode.ERR_ENVELOPE_MALFORMED);
     await expectErrorCode(async () => validateEnvelopeStructure(badHeader), ErrorCode.ERR_ENVELOPE_MALFORMED);
+  }
+});
+
+// ============================================================================
+// 8. Immutable Envelope Staging: Same-Reference v1->v2 Migration Never Clobbers Committed Bytes
+// ============================================================================
+await test("Immutable WAL staging (Test 1): same-reference v1->v2 migration succeeds across commitEnvelopeUpgrade, explicit migration (OPFS store), and signing auto-migration without mutating prior v1 bytes before WAL durability", async () => {
+  // --- 1a. wal.commitEnvelopeUpgrade with identical targetEnvelopeRef === committedEnvelopeRef ---
+  {
+    const { v1Envelope, wrappingKey } = await makeV1FixtureWithCiphertext();
+    const sameRef = "slot0-shared.json";
+    const spy = createSpyCrypto();
+    const slots = new InMemorySlotBackend();
+    const ks = new InMemoryJournalKeyStore();
+    const locks = new InMemoryExclusiveLockManager();
+    const envStore = new InMemoryEnvelopeStore();
+    const wal = new OpfsDualSlotWal({
+      vaultId: v1Envelope.vaultId,
+      slotBackend: slots,
+      keyStore: ks,
+      locksManager: locks,
+      cryptoObj: spy.cryptoObj,
+    });
+    const pubDigest = bytesToHex(await sha256(hexToBytes(v1Envelope.publicKeyHex)));
+    const v1Digest = await computeEnvelopeDigest(v1Envelope);
+    await envStore.stageAndSyncEnvelope(sameRef, v1Envelope, v1Digest);
+    await wal.initializeVault({
+      keyId: v1Envelope.keyId,
+      epoch: v1Envelope.epoch,
+      keyBindingDigest: pubDigest,
+      minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V1,
+      committedEnvelopeDigest: v1Digest,
+      committedEnvelopeRef: sameRef,
+      legacyEnvelopeRef: sameRef,
+      envelopeStore: envStore,
+    });
+
+    const v1RawBefore = bytesToHex(envStore._files.get(sameRef));
+    const migrated = await migrateSecp256k1EnvelopeV1ToV2({
+      envelope: v1Envelope,
+      wrappingKey,
+      allowLegacyV1Migration: true,
+      legacyMigrationConsent: {
+        explicitMigration: true,
+        vaultId: v1Envelope.vaultId,
+        keyId: v1Envelope.keyId,
+        epoch: v1Envelope.epoch,
+      },
+      expected: { vaultId: v1Envelope.vaultId, keyId: v1Envelope.keyId, epoch: v1Envelope.epoch },
+    });
+
+    // Spy wrapper asserting prior v1 bytes stay 100% intact until AFTER WAL commit flush!
+    let v1IntactAtStage = false;
+    let v1IntactAtWalFlush = false;
+    let sawFreshStageRef = null;
+    const origStage = envStore.stageAndSyncEnvelope.bind(envStore);
+    envStore.stageAndSyncEnvelope = async (refName, env, expDigest, cObj) => {
+      sawFreshStageRef = refName;
+      assert.notEqual(refName, sameRef, "Upgrade MUST stage to a fresh immutable ref distinct from active committedEnvelopeRef");
+      const res = await origStage(refName, env, expDigest, cObj);
+      v1IntactAtStage = bytesToHex(envStore._files.get(sameRef)) === v1RawBefore;
+      return res;
+    };
+    const origWriteSlot = slots.writeSlotAtomicFlush.bind(slots);
+    let commitFlushSeen = false;
+    slots.writeSlotAtomicFlush = async (slotName, bytes) => {
+      if (!commitFlushSeen) {
+        commitFlushSeen = true;
+        v1IntactAtWalFlush = bytesToHex(envStore._files.get(sameRef)) === v1RawBefore;
+      }
+      return origWriteSlot(slotName, bytes);
+    };
+
+    // Negative check: revoked/mismatched upgrade must NOT stage any bytes!
+    const stageCountBeforeBad = envStore.stageFlushCount;
+    await expectErrorCode(
+      () =>
+        wal.commitEnvelopeUpgrade({
+          targetEnvelope: { ...migrated.envelope, keyId: "wrong-key-id" },
+          targetEnvelopeRef: sameRef,
+          legacyEnvelopeRef: sameRef,
+          envelopeStore: envStore,
+        }),
+      ErrorCode.ERR_KEY_MISMATCH
+    );
+    assert.equal(envStore.stageFlushCount, stageCountBeforeBad, "Rejected upgrade must stage zero bytes");
+    assert.equal(bytesToHex(envStore._files.get(sameRef)), v1RawBefore);
+
+    // Same-reference v1->v2 upgrade MUST succeed cleanly with zero ERR_VAULT_FENCED!
+    const commitRes = await wal.commitEnvelopeUpgrade({
+      targetEnvelope: migrated.envelope,
+      targetEnvelopeDigest: migrated.envelopeDigest,
+      targetEnvelopeRef: sameRef,
+      legacyEnvelopeRef: sameRef,
+      envelopeStore: envStore,
+    });
+    assert.equal(v1IntactAtStage, true, "Prior committed v1 bytes MUST stay untouched after staging new ref");
+    assert.equal(v1IntactAtWalFlush, true, "Prior committed v1 bytes MUST stay untouched until WAL commit flush");
+    assert.equal(commitRes.committedEnvelopeRef, sawFreshStageRef);
+    assert.notEqual(commitRes.committedEnvelopeRef, sameRef);
+    assert.equal(commitRes.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V2);
+    assert.equal(commitRes.bothSlotsLegacyFree, true);
+    assert.equal(await envStore.hasEnvelope(sameRef), false, "Superseded v1 ref retired AFTER WAL commit durability");
+    assert.equal(await envStore.hasEnvelope(commitRes.committedEnvelopeRef), true);
+
+    const walRestart = new OpfsDualSlotWal({
+      vaultId: v1Envelope.vaultId,
+      slotBackend: slots,
+      keyStore: ks,
+      locksManager: locks,
+    });
+    const rec = await walRestart.recover({ envelopeStore: envStore });
+    assert.equal(walRestart.fenced, false);
+    assert.equal(rec.committedEnvelopeRef, commitRes.committedEnvelopeRef);
+    assert.equal(rec.committedEnvelopeDigest, migrated.envelopeDigest);
+    assert.equal(rec.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V2);
+    assert.equal(rec.bothSlotsLegacyFree, true);
+  }
+
+  // --- 1b. executeExplicitV1ToV2Migration using real OpfsEnvelopeStore + OpfsSyncSlotBackend with same ref ---
+  {
+    const { v1Envelope, wrappingKey } = await makeV1FixtureWithCiphertext();
+    const sameRef = "opfs-slot0.json";
+    const browserEnv = createMockBrowserOriginEnv();
+    const opfsStore = new OpfsEnvelopeStore(v1Envelope.vaultId, browserEnv.storage);
+    const opfsSlots = new OpfsSyncSlotBackend(v1Envelope.vaultId, browserEnv.storage);
+    const ks = new InMemoryJournalKeyStore();
+    const wal = new OpfsDualSlotWal({
+      vaultId: v1Envelope.vaultId,
+      slotBackend: opfsSlots,
+      keyStore: ks,
+      locksManager: browserEnv.locks,
+      envelopeStore: opfsStore,
+    });
+    const pubDigest = bytesToHex(await sha256(hexToBytes(v1Envelope.publicKeyHex)));
+    const v1Digest = await computeEnvelopeDigest(v1Envelope);
+    await opfsStore.stageAndSyncEnvelope(sameRef, v1Envelope, v1Digest);
+    await wal.initializeVault({
+      keyId: v1Envelope.keyId,
+      epoch: v1Envelope.epoch,
+      keyBindingDigest: pubDigest,
+      minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V1,
+      committedEnvelopeDigest: v1Digest,
+      committedEnvelopeRef: sameRef,
+      legacyEnvelopeRef: sameRef,
+      envelopeStore: opfsStore,
+    });
+
+    const v1RawHex = bytesToHex(browserEnv.readOpfsFileBytes(v1Envelope.vaultId, sameRef));
+    let v1IntactBeforeWalPublish = false;
+    const origPublish = wal.publishEnvelopeUpgradeLocked.bind(wal);
+    wal.publishEnvelopeUpgradeLocked = async (args) => {
+      v1IntactBeforeWalPublish =
+        bytesToHex(browserEnv.readOpfsFileBytes(v1Envelope.vaultId, sameRef)) === v1RawHex;
+      return origPublish(args);
+    };
+
+    const validConsent = {
+      explicitMigration: true,
+      vaultId: v1Envelope.vaultId,
+      keyId: v1Envelope.keyId,
+      epoch: v1Envelope.epoch,
+    };
+    const migRes = await executeExplicitV1ToV2Migration({
+      wal,
+      envelopeStore: opfsStore,
+      v1Envelope,
+      wrappingKey,
+      vaultId: v1Envelope.vaultId,
+      keyId: v1Envelope.keyId,
+      epoch: v1Envelope.epoch,
+      allowLegacyV1Migration: true,
+      legacyMigrationConsent: validConsent,
+      targetEnvelopeRef: sameRef,
+      legacyEnvelopeRef: sameRef,
+    });
+    assert.equal(v1IntactBeforeWalPublish, true, "OPFS v1 file MUST NOT be truncated or mutated before WAL publish");
+    assert.equal(migRes.ok, true);
+    assert.notEqual(migRes.committedEnvelopeRef, sameRef);
+    assert.equal(migRes.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V2);
+    assert.equal(migRes.bothSlotsLegacyFree, true);
+    assert.equal(browserEnv.readOpfsFileBytes(v1Envelope.vaultId, sameRef), null, "Prior OPFS v1 retired post-commit");
+    assert.ok(browserEnv.readOpfsFileBytes(v1Envelope.vaultId, migRes.committedEnvelopeRef) !== null);
+
+    // Subsequent signing with migrated v2 envelope & allocated immutable ref succeeds cleanly!
+    const preimage = TEXT_ENCODER.encode("selune-v040-same-ref-opfs-sign");
+    const digest32 = await sha256(preimage);
+    const signRes = await executeSingleSigningAttempt({
+      workerId: "w-same-ref-opfs",
+      requestId: generateRandomId128(),
+      inputDigestHex: bytesToHex(digest32),
+      custodyMode: CustodyMode.PersistentOpfs,
+      profile: SigningProfile.Secp256k1Cip49Digest,
+      canonicalInputBytes: digest32,
+      prehashAuthorized: true,
+      keyId: v1Envelope.keyId,
+      keyEpoch: v1Envelope.epoch,
+      vaultId: v1Envelope.vaultId,
+      publicKeyHex: v1Envelope.publicKeyHex,
+      keyBindingDigest: pubDigest,
+      secp256k1Envelope: migRes.envelope,
+      wrappingKey,
+      wal,
+      envelopeStore: opfsStore,
+      committedEnvelopeRef: migRes.committedEnvelopeRef,
+    });
+    assert.equal(signRes.ok, true);
+    assert.equal(signRes.walCommit.committedEnvelopeRef, migRes.committedEnvelopeRef);
+    assert.equal(verifySecp256k1LowSP1363(hexToBytes(v1Envelope.publicKeyHex), preimage, signRes.signature).ok, true);
+  }
+
+  // --- 1c. executeSingleSigningAttempt auto-migration when caller passes same committedEnvelopeRef === v1 ref ---
+  {
+    const { v1Envelope, wrappingKey } = await makeV1FixtureWithCiphertext();
+    const sameRef = "sign-slot0.json";
+    const slots = new InMemorySlotBackend();
+    const ks = new InMemoryJournalKeyStore();
+    const locks = new InMemoryExclusiveLockManager();
+    const envStore = new InMemoryEnvelopeStore();
+    const wal = new OpfsDualSlotWal({
+      vaultId: v1Envelope.vaultId,
+      slotBackend: slots,
+      keyStore: ks,
+      locksManager: locks,
+      envelopeStore: envStore,
+    });
+    const pubDigest = bytesToHex(await sha256(hexToBytes(v1Envelope.publicKeyHex)));
+    const v1Digest = await computeEnvelopeDigest(v1Envelope);
+    await envStore.stageAndSyncEnvelope(sameRef, v1Envelope, v1Digest);
+    await wal.initializeVault({
+      keyId: v1Envelope.keyId,
+      epoch: v1Envelope.epoch,
+      keyBindingDigest: pubDigest,
+      minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V1,
+      committedEnvelopeDigest: v1Digest,
+      committedEnvelopeRef: sameRef,
+      legacyEnvelopeRef: sameRef,
+      envelopeStore: envStore,
+    });
+
+    const v1RawBefore = bytesToHex(envStore._files.get(sameRef));
+    let v1IntactBeforePublish = false;
+    const origPublish = wal.publishEnvelopeUpgradeLocked.bind(wal);
+    wal.publishEnvelopeUpgradeLocked = async (args) => {
+      v1IntactBeforePublish = bytesToHex(envStore._files.get(sameRef)) === v1RawBefore;
+      return origPublish(args);
+    };
+
+    const preimage = TEXT_ENCODER.encode("selune-v040-same-ref-auto-mig");
+    const digest32 = await sha256(preimage);
+    const signRes = await executeSingleSigningAttempt({
+      workerId: "w-same-ref-automig",
+      requestId: generateRandomId128(),
+      inputDigestHex: bytesToHex(digest32),
+      custodyMode: CustodyMode.PersistentOpfs,
+      profile: SigningProfile.Secp256k1Cip49Digest,
+      canonicalInputBytes: digest32,
+      prehashAuthorized: true,
+      keyId: v1Envelope.keyId,
+      keyEpoch: v1Envelope.epoch,
+      vaultId: v1Envelope.vaultId,
+      publicKeyHex: v1Envelope.publicKeyHex,
+      keyBindingDigest: pubDigest,
+      secp256k1Envelope: v1Envelope,
+      wrappingKey,
+      allowLegacyV1Migration: true,
+      legacyMigrationConsent: {
+        explicitMigration: true,
+        vaultId: v1Envelope.vaultId,
+        keyId: v1Envelope.keyId,
+        epoch: v1Envelope.epoch,
+      },
+      wal,
+      envelopeStore: envStore,
+      committedEnvelopeRef: sameRef,
+      legacyEnvelopeRef: sameRef,
+    });
+    assert.equal(v1IntactBeforePublish, true);
+    assert.equal(signRes.ok, true);
+    assert.equal(signRes.migratedEnvelope.schemaVersion, ENVELOPE_SCHEMA_VERSION_V2);
+    assert.notEqual(signRes.walCommit.committedEnvelopeRef, sameRef);
+    assert.equal(signRes.walCommit.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V2);
+    assert.equal(signRes.walMigrationRetirement.committedEnvelopeRef, signRes.walCommit.committedEnvelopeRef);
+    assert.equal(signRes.walMigrationRetirement.bothSlotsLegacyFree, true);
+    assert.equal(await envStore.hasEnvelope(sameRef), false);
+    assert.equal(await envStore.hasEnvelope(signRes.walCommit.committedEnvelopeRef), true);
+    assert.equal(verifySecp256k1LowSP1363(hexToBytes(v1Envelope.publicKeyHex), preimage, signRes.signature).ok, true);
+
+    const walRestart = new OpfsDualSlotWal({
+      vaultId: v1Envelope.vaultId,
+      slotBackend: slots,
+      keyStore: ks,
+      locksManager: locks,
+    });
+    const rec = await walRestart.recover({ envelopeStore: envStore });
+    assert.equal(walRestart.fenced, false);
+    assert.equal(rec.committedEnvelopeRef, signRes.walCommit.committedEnvelopeRef);
+    assert.equal(rec.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V2);
+  }
+});
+
+// ============================================================================
+// 9. Immutable Envelope Staging: Interrupted Mid-Migration Same-Reference Recovers Clean v1
+// ============================================================================
+await test("Immutable WAL staging (Test 2): interrupted mid-migration same-reference aborts before WAL durability and recovers intact v1 without ERR_VAULT_FENCED", async () => {
+  // --- 2a. Explicit v1->v2 migration aborts on WAL publish flush after staging fresh ref ---
+  {
+    const { v1Envelope, wrappingKey } = await makeV1FixtureWithCiphertext();
+    const sameRef = "slot0-interrupt.json";
+    const slots = new InMemorySlotBackend();
+    const ks = new InMemoryJournalKeyStore();
+    const locks = new InMemoryExclusiveLockManager();
+    const envStore = new InMemoryEnvelopeStore();
+    const wal = new OpfsDualSlotWal({
+      vaultId: v1Envelope.vaultId,
+      slotBackend: slots,
+      keyStore: ks,
+      locksManager: locks,
+      envelopeStore: envStore,
+    });
+    const pubDigest = bytesToHex(await sha256(hexToBytes(v1Envelope.publicKeyHex)));
+    const v1Digest = await computeEnvelopeDigest(v1Envelope);
+    await envStore.stageAndSyncEnvelope(sameRef, v1Envelope, v1Digest);
+    await wal.initializeVault({
+      keyId: v1Envelope.keyId,
+      epoch: v1Envelope.epoch,
+      keyBindingDigest: pubDigest,
+      minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V1,
+      committedEnvelopeDigest: v1Digest,
+      committedEnvelopeRef: sameRef,
+      legacyEnvelopeRef: sameRef,
+      envelopeStore: envStore,
+    });
+
+    const v1RawBefore = bytesToHex(envStore._files.get(sameRef));
+    const validConsent = {
+      explicitMigration: true,
+      vaultId: v1Envelope.vaultId,
+      keyId: v1Envelope.keyId,
+      epoch: v1Envelope.epoch,
+    };
+
+    // Fault 1: stage flush fails BEFORE WAL publish -> v1 bytes untouched, clean recovery!
+    envStore.failNextStageFlush = true;
+    await expectErrorCode(
+      () =>
+        executeExplicitV1ToV2Migration({
+          wal,
+          envelopeStore: envStore,
+          v1Envelope,
+          wrappingKey,
+          vaultId: v1Envelope.vaultId,
+          keyId: v1Envelope.keyId,
+          epoch: v1Envelope.epoch,
+          allowLegacyV1Migration: true,
+          legacyMigrationConsent: validConsent,
+          targetEnvelopeRef: sameRef,
+          legacyEnvelopeRef: sameRef,
+        }),
+      ErrorCode.ERR_STORAGE_FAILURE
+    );
+    assert.equal(bytesToHex(envStore._files.get(sameRef)), v1RawBefore);
+    const recAfterStageFail = await wal.recover({ envelopeStore: envStore });
+    assert.equal(wal.fenced, false);
+    assert.equal(recAfterStageFail.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V1);
+    assert.equal(recAfterStageFail.committedEnvelopeRef, sameRef);
+    assert.equal(recAfterStageFail.committedEnvelopeDigest, v1Digest);
+
+    // Fault 2: staging fresh ref succeeds, then WAL publish flush fails (torn inactive Slot B)!
+    slots.failNextFlush = true;
+    await expectErrorCode(
+      () =>
+        executeExplicitV1ToV2Migration({
+          wal,
+          envelopeStore: envStore,
+          v1Envelope,
+          wrappingKey,
+          vaultId: v1Envelope.vaultId,
+          keyId: v1Envelope.keyId,
+          epoch: v1Envelope.epoch,
+          allowLegacyV1Migration: true,
+          legacyMigrationConsent: validConsent,
+          targetEnvelopeRef: sameRef,
+          legacyEnvelopeRef: sameRef,
+        }),
+      ErrorCode.ERR_STORAGE_FAILURE
+    );
+    assert.equal(bytesToHex(envStore._files.get(sameRef)), v1RawBefore, "Prior v1 bytes MUST remain bit-for-bit intact");
+    const refsAfterAbort = envStore.listRefs();
+    assert.equal(refsAfterAbort.length, 2, "Fresh staged orphan ref exists alongside intact v1 ref");
+    const orphanRef = refsAfterAbort.find((r) => r !== sameRef);
+    assert.ok(orphanRef && orphanRef !== sameRef);
+
+    // Fresh WAL restart recovers intact committed v1 cleanly (ZERO ERR_VAULT_FENCED)!
+    const walRestart = new OpfsDualSlotWal({
+      vaultId: v1Envelope.vaultId,
+      slotBackend: slots,
+      keyStore: ks,
+      locksManager: locks,
+      envelopeStore: envStore,
+    });
+    const rec = await walRestart.recover({ envelopeStore: envStore });
+    assert.equal(walRestart.fenced, false);
+    assert.equal(rec.recoveredFromTornInactiveSlot, true);
+    assert.equal(rec.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V1);
+    assert.equal(rec.committedEnvelopeRef, sameRef);
+    assert.equal(rec.committedEnvelopeDigest, v1Digest);
+
+    // Retrying same-ref migration after recovery allocates a new distinct ref and completes cleanly!
+    const retryRes = await executeExplicitV1ToV2Migration({
+      wal: walRestart,
+      envelopeStore: envStore,
+      v1Envelope,
+      wrappingKey,
+      vaultId: v1Envelope.vaultId,
+      keyId: v1Envelope.keyId,
+      epoch: v1Envelope.epoch,
+      allowLegacyV1Migration: true,
+      legacyMigrationConsent: validConsent,
+      targetEnvelopeRef: sameRef,
+      legacyEnvelopeRef: sameRef,
+    });
+    assert.equal(retryRes.ok, true);
+    assert.notEqual(retryRes.committedEnvelopeRef, sameRef);
+    assert.notEqual(retryRes.committedEnvelopeRef, orphanRef);
+    assert.equal(retryRes.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V2);
+    assert.equal(retryRes.bothSlotsLegacyFree, true);
+    assert.equal(await envStore.hasEnvelope(sameRef), false);
+    assert.equal(await envStore.hasEnvelope(retryRes.committedEnvelopeRef), true);
+  }
+
+  // --- 2b. executeSingleSigningAttempt same-ref auto-migration aborted before WAL upgrade commit ---
+  {
+    const { v1Envelope, wrappingKey } = await makeV1FixtureWithCiphertext();
+    const sameRef = "sign-interrupt.json";
+    const slots = new InMemorySlotBackend();
+    const ks = new InMemoryJournalKeyStore();
+    const locks = new InMemoryExclusiveLockManager();
+    const envStore = new InMemoryEnvelopeStore();
+    const wal = new OpfsDualSlotWal({
+      vaultId: v1Envelope.vaultId,
+      slotBackend: slots,
+      keyStore: ks,
+      locksManager: locks,
+      envelopeStore: envStore,
+    });
+    const pubDigest = bytesToHex(await sha256(hexToBytes(v1Envelope.publicKeyHex)));
+    const v1Digest = await computeEnvelopeDigest(v1Envelope);
+    await envStore.stageAndSyncEnvelope(sameRef, v1Envelope, v1Digest);
+    await wal.initializeVault({
+      keyId: v1Envelope.keyId,
+      epoch: v1Envelope.epoch,
+      keyBindingDigest: pubDigest,
+      minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V1,
+      committedEnvelopeDigest: v1Digest,
+      committedEnvelopeRef: sameRef,
+      legacyEnvelopeRef: sameRef,
+      envelopeStore: envStore,
+    });
+    const v1RawBefore = bytesToHex(envStore._files.get(sameRef));
+
+    // Arm flush failure right when publishEnvelopeUpgradeLocked executes (after commitCompletedLocked).
+    const origPublish = wal.publishEnvelopeUpgradeLocked.bind(wal);
+    wal.publishEnvelopeUpgradeLocked = async (args) => {
+      slots.failNextFlush = true;
+      return origPublish(args);
+    };
+
+    const preimage = TEXT_ENCODER.encode("selune-v040-same-ref-sign-abort");
+    const digest32 = await sha256(preimage);
+    await expectErrorCode(
+      () =>
+        executeSingleSigningAttempt({
+          workerId: "w-same-ref-abort",
+          requestId: generateRandomId128(),
+          inputDigestHex: bytesToHex(digest32),
+          custodyMode: CustodyMode.PersistentOpfs,
+          profile: SigningProfile.Secp256k1Cip49Digest,
+          canonicalInputBytes: digest32,
+          prehashAuthorized: true,
+          keyId: v1Envelope.keyId,
+          keyEpoch: v1Envelope.epoch,
+          vaultId: v1Envelope.vaultId,
+          publicKeyHex: v1Envelope.publicKeyHex,
+          keyBindingDigest: pubDigest,
+          secp256k1Envelope: v1Envelope,
+          wrappingKey,
+          allowLegacyV1Migration: true,
+          legacyMigrationConsent: {
+            explicitMigration: true,
+            vaultId: v1Envelope.vaultId,
+            keyId: v1Envelope.keyId,
+            epoch: v1Envelope.epoch,
+          },
+          wal,
+          envelopeStore: envStore,
+          committedEnvelopeRef: sameRef,
+          legacyEnvelopeRef: sameRef,
+        }),
+      ErrorCode.ERR_STORAGE_FAILURE
+    );
+
+    assert.equal(bytesToHex(envStore._files.get(sameRef)), v1RawBefore);
+    const walRestart = new OpfsDualSlotWal({
+      vaultId: v1Envelope.vaultId,
+      slotBackend: slots,
+      keyStore: ks,
+      locksManager: locks,
+    });
+    const rec = await walRestart.recover({ envelopeStore: envStore });
+    assert.equal(walRestart.fenced, false);
+    assert.equal(rec.recoveredFromTornInactiveSlot, true);
+    assert.equal(rec.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V1);
+    assert.equal(rec.committedEnvelopeRef, sameRef);
+    assert.equal(rec.committedEnvelopeDigest, v1Digest);
+  }
+
+  // --- 2c. Direct write-once immutability on InMemoryEnvelopeStore & OpfsEnvelopeStore + reserved WAL names ---
+  {
+    const { v1Envelope } = await makeV1FixtureWithCiphertext();
+    const v1Digest = await computeEnvelopeDigest(v1Envelope);
+    const memStore = new InMemoryEnvelopeStore();
+    await memStore.stageAndSyncEnvelope("immut.json", v1Envelope, v1Digest);
+    const beforeMem = bytesToHex(memStore._files.get("immut.json"));
+    await expectErrorCode(
+      () => memStore.stageAndSyncEnvelope("immut.json", { ...v1Envelope, epoch: 99 }),
+      ErrorCode.ERR_STORAGE_FAILURE
+    );
+    assert.equal(bytesToHex(memStore._files.get("immut.json")), beforeMem);
+
+    const browserEnv = createMockBrowserOriginEnv();
+    const opfsStore = new OpfsEnvelopeStore(v1Envelope.vaultId, browserEnv.storage);
+    await opfsStore.stageAndSyncEnvelope("immut-opfs.json", v1Envelope, v1Digest);
+    const beforeOpfs = bytesToHex(browserEnv.readOpfsFileBytes(v1Envelope.vaultId, "immut-opfs.json"));
+    await expectErrorCode(
+      () => opfsStore.stageAndSyncEnvelope("immut-opfs.json", { ...v1Envelope, epoch: 99 }),
+      ErrorCode.ERR_STORAGE_FAILURE
+    );
+    assert.equal(bytesToHex(browserEnv.readOpfsFileBytes(v1Envelope.vaultId, "immut-opfs.json")), beforeOpfs);
+
+    // Reserved WAL slot filenames and traversal segments are rejected!
+    for (const badRef of [WAL_SLOT_FILES.A, WAL_SLOT_FILES.B, ".", ".."]) {
+      await expectErrorCode(
+        () => opfsStore.stageAndSyncEnvelope(badRef, v1Envelope, v1Digest),
+        ErrorCode.ERR_WAL_CORRUPT
+      );
+      await expectErrorCode(
+        () => memStore.stageAndSyncEnvelope(badRef, v1Envelope, v1Digest),
+        ErrorCode.ERR_WAL_CORRUPT
+      );
+    }
+  }
+});
+
+// ============================================================================
+// 10. Worker Enrollment Ordering: Duplicate Enrollment Rejects Before Staging Any Bytes
+// ============================================================================
+await test("Enrollment ordering (Test 3): duplicate enroll through signing_worker.mjs fails closed with zero mutation of existing committed bytes or WAL slots", async () => {
+  const origin = "https://signer.selune.local";
+  const rpId = "signer.selune.local";
+  const vaultId = "vault-dup-enroll-guard";
+  const keyId = "key-dup-enroll-orig";
+  const keySlot = "slot-dup-0";
+  const customRef = "dup-guard-v3.json";
+  const origScalar = new Uint8Array(32).fill(0x27);
+  const ecdsaPubHex = "0216345bf831164a03758eaea5e8b66fee2be7710b8f190ee880249032a29ed66e";
+  const origPrfMaster = new Uint8Array(32).fill(0x6d);
+  const credId = new Uint8Array([0x31, 0x42, 0x53, 0x64, 0x75, 0x86, 0x97, 0xa8]);
+  const stableEvalInput = await buildStablePrfEvalInput({ credentialId: credId, keySlot });
+
+  const browserEnv = createMockBrowserOriginEnv();
+  const pinnedSignUrl = `${origin}/v/${WORKER_ASSET_BUNDLE_TAG}/src/signing_worker.mjs`;
+  const pinnedEnrollUrl = `${origin}/v/${WORKER_ASSET_BUNDLE_TAG}/src/p256_enrollment_worker.mjs`;
+  const controller = new BrowserHardenedWasmSignerController({
+    expectedOrigin: origin,
+    signingWorkerUrl: pinnedSignUrl,
+    p256EnrollWorkerUrl: pinnedEnrollUrl,
+    enableStandbyWorker: false,
+  });
+  const isolatedPosture = {
+    isolation_posture: IsolationPosture.StrictTopLevelSigner,
+    isSecureContext: true,
+    documentCrossOriginIsolated: true,
+    workerCrossOriginIsolated: true,
+    workerProbeVerified: true,
+    storage: { persistentCustodyReady: true },
+    downgradeReasons: [],
+  };
+
+  const prevWorker = globalThis.Worker;
+  globalThis.Worker = browserEnv.MockDedicatedSigningWorker;
+  try {
+    // 1. Initial legitimate enrollment succeeds cleanly.
+    const enrollAuth1 = await makeSignedWebAuthnAssertion({
+      rpId,
+      origin,
+      credentialId: credId,
+      prfOutputBytes: origPrfMaster,
+    });
+    const enrollRes1 = await controller.enrollPersistentDirectPrfSecp256k1({
+      posture: isolatedPosture,
+      vaultId,
+      keyId,
+      epoch: 1,
+      keySlot,
+      signingProfile: SigningProfile.Secp256k1Cip49Digest,
+      algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+      publicKeyHex: ecdsaPubHex,
+      secretScalar32: new Uint8Array(origScalar),
+      rawPrfOutput: enrollAuth1.verified.prfOutput,
+      verifiedPrfAssertion: enrollAuth1.verified,
+      prfEvalInput: stableEvalInput,
+      committedEnvelopeRef: customRef,
+    });
+    assert.equal(enrollRes1.ok, true);
+    assert.equal(enrollRes1.committedEnvelopeRef, customRef);
+
+    // Snapshot exact OPFS bytes & directory listing after initial enrollment!
+    const origEnvBytesHex = bytesToHex(browserEnv.readOpfsFileBytes(vaultId, customRef));
+    const origSlotAHex = bytesToHex(browserEnv.readOpfsFileBytes(vaultId, WAL_SLOT_FILES.A));
+    const origSlotB = browserEnv.readOpfsFileBytes(vaultId, WAL_SLOT_FILES.B);
+    const origSlotBHex = origSlotB ? bytesToHex(origSlotB) : null;
+    const origFiles = browserEnv.listOpfsFiles(vaultId);
+    assert.ok(origEnvBytesHex.length > 0);
+    assert.ok(origSlotAHex.length > 0);
+
+    // 2. Duplicate enroll against existing vault using the SAME committedEnvelopeRef -> fail closed, 0 byte mutation!
+    const dupAuthSame = await makeSignedWebAuthnAssertion({
+      rpId,
+      origin,
+      credentialId: credId,
+      prfOutputBytes: new Uint8Array(32).fill(0x9a),
+      keyPair: enrollAuth1.keyPair,
+    });
+    const dupPrfSame = dupAuthSame.verified.prfOutput;
+    const dupScalarSame = new Uint8Array(32).fill(0x55);
+    await expectErrorCode(
+      () =>
+        controller.enrollPersistentDirectPrfSecp256k1({
+          posture: isolatedPosture,
+          vaultId,
+          keyId: "key-dup-attacker",
+          epoch: 2,
+          keySlot,
+          signingProfile: SigningProfile.Secp256k1Cip49Digest,
+          algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+          publicKeyHex: ecdsaPubHex,
+          secretScalar32: dupScalarSame,
+          rawPrfOutput: dupPrfSame,
+          verifiedPrfAssertion: dupAuthSame.verified,
+          prfEvalInput: stableEvalInput,
+          committedEnvelopeRef: customRef,
+        }),
+      ErrorCode.ERR_WAL_CORRUPT
+    );
+    assert.equal(dupPrfSame.buffer.byteLength, 0);
+    assert.equal(dupScalarSame.buffer.byteLength, 0);
+    assert.equal(
+      bytesToHex(browserEnv.readOpfsFileBytes(vaultId, customRef)),
+      origEnvBytesHex,
+      "Duplicate enrollment MUST NOT mutate or truncate existing committed OPFS envelope bytes"
+    );
+    assert.equal(bytesToHex(browserEnv.readOpfsFileBytes(vaultId, WAL_SLOT_FILES.A)), origSlotAHex);
+    const afterSameSlotB = browserEnv.readOpfsFileBytes(vaultId, WAL_SLOT_FILES.B);
+    assert.equal(afterSameSlotB ? bytesToHex(afterSameSlotB) : null, origSlotBHex);
+    assert.deepEqual(browserEnv.listOpfsFiles(vaultId), origFiles);
+
+    // 3. Duplicate enroll against existing vault using a DIFFERENT committedEnvelopeRef -> fail closed, 0 stray files!
+    const dupAuthOther = await makeSignedWebAuthnAssertion({
+      rpId,
+      origin,
+      credentialId: credId,
+      prfOutputBytes: new Uint8Array(32).fill(0x8b),
+      keyPair: enrollAuth1.keyPair,
+    });
+    await expectErrorCode(
+      () =>
+        controller.enrollPersistentDirectPrfSecp256k1({
+          posture: isolatedPosture,
+          vaultId,
+          keyId: "key-dup-other-ref",
+          epoch: 3,
+          keySlot,
+          signingProfile: SigningProfile.Secp256k1Cip49Digest,
+          algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+          publicKeyHex: ecdsaPubHex,
+          secretScalar32: new Uint8Array(32).fill(0x44),
+          rawPrfOutput: dupAuthOther.verified.prfOutput,
+          verifiedPrfAssertion: dupAuthOther.verified,
+          prfEvalInput: stableEvalInput,
+          committedEnvelopeRef: "stray-unwanted-v3.json",
+        }),
+      ErrorCode.ERR_WAL_CORRUPT
+    );
+    assert.equal(
+      browserEnv.readOpfsFileBytes(vaultId, "stray-unwanted-v3.json"),
+      null,
+      "Duplicate enrollment MUST check existing WAL BEFORE staging any new OPFS file"
+    );
+    assert.equal(bytesToHex(browserEnv.readOpfsFileBytes(vaultId, customRef)), origEnvBytesHex);
+    assert.deepEqual(browserEnv.listOpfsFiles(vaultId), origFiles);
+
+    // 4. Original enrolled vault remains 100% healthy and signs cleanly without ERR_VAULT_FENCED!
+    const signAuth = await makeSignedWebAuthnAssertion({
+      rpId,
+      origin,
+      credentialId: credId,
+      prfOutputBytes: origPrfMaster,
+      keyPair: enrollAuth1.keyPair,
+    });
+    const preimage = TEXT_ENCODER.encode("selune-v040-post-dup-enroll-sign");
+    const digest32 = await sha256(preimage);
+    const signRes = await controller.executeSigningAttempt({
+      posture: isolatedPosture,
+      requestId: generateRandomId128(),
+      inputDigestHex: bytesToHex(digest32),
+      custodyMode: CustodyMode.PersistentOpfs,
+      profile: SigningProfile.Secp256k1Cip49Digest,
+      canonicalInputBytes: digest32,
+      prehashAuthorized: true,
+      keyId,
+      keyEpoch: 1,
+      vaultId,
+      publicKeyHex: ecdsaPubHex,
+      keyBindingDigest: enrollRes1.keyBindingDigest,
+      secp256k1Envelope: enrollRes1.envelope,
+      rawPrfOutput: signAuth.verified.prfOutput,
+      verifiedPrfAssertion: signAuth.verified,
+      prfEvalInput: stableEvalInput,
+      keySlot,
+      committedEnvelopeRef: customRef,
+    });
+    assert.equal(signRes.ok, true);
+    assert.equal(signRes.walCommit.committedEnvelopeRef, customRef);
+    assert.equal(verifySecp256k1LowSP1363(hexToBytes(ecdsaPubHex), preimage, signRes.signature).ok, true);
+
+    // 5. Direct initializeVault with committedEnvelope against an existing file (even with empty WAL slots) refuses overwrite!
+    const orphanStore = new InMemoryEnvelopeStore();
+    await orphanStore.stageAndSyncEnvelope(customRef, enrollRes1.envelope, enrollRes1.envelopeDigest);
+    const orphanBefore = bytesToHex(orphanStore._files.get(customRef));
+    const orphanWal = new OpfsDualSlotWal({
+      vaultId: enrollRes1.envelope.vaultId,
+      slotBackend: new InMemorySlotBackend(),
+      keyStore: new InMemoryJournalKeyStore(),
+      locksManager: new InMemoryExclusiveLockManager(),
+      envelopeStore: orphanStore,
+    });
+    await expectErrorCode(
+      () =>
+        orphanWal.initializeVault({
+          keyId: enrollRes1.envelope.keyId,
+          epoch: enrollRes1.envelope.epoch,
+          keyBindingDigest: enrollRes1.keyBindingDigest,
+          minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF,
+          committedEnvelope: enrollRes1.envelope,
+          committedEnvelopeDigest: enrollRes1.envelopeDigest,
+          committedEnvelopeRef: customRef,
+          envelopeStore: orphanStore,
+        }),
+      ErrorCode.ERR_STORAGE_FAILURE
+    );
+    assert.equal(bytesToHex(orphanStore._files.get(customRef)), orphanBefore);
+  } finally {
+    globalThis.Worker = prevWorker;
+    controller.dispose();
   }
 });
 

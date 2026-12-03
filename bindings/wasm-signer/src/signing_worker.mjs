@@ -403,15 +403,16 @@ self.addEventListener("message", async (event) => {
         }
 
         const envelopeStore = new OpfsEnvelopeStore(sealed.envelope.vaultId, self.navigator.storage);
-        await envelopeStore.stageAndSyncEnvelope(targetRef, sealed.envelope, sealed.envelopeDigest, self.crypto);
         const pubBytes = hexToBytes(sealed.envelope.publicKeyHex, "sealed.envelope.publicKeyHex");
         const keyBindingDigest = bytesToHex(await sha256(pubBytes, self.crypto));
         const wal = makeBrowserWal(sealed.envelope.vaultId, 5000, envelopeStore);
+        // Inspect existing WAL state under the exclusive vault lock BEFORE staging any bytes!
         const walInit = await wal.initializeVault({
           keyId: sealed.envelope.keyId,
           epoch: sealed.envelope.epoch,
           keyBindingDigest,
           minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF,
+          committedEnvelope: sealed.envelope,
           committedEnvelopeDigest: sealed.envelopeDigest,
           committedEnvelopeRef: targetRef,
           envelopeStore,
@@ -425,7 +426,7 @@ self.addEventListener("message", async (event) => {
           keyId: sealed.envelope.keyId,
           epoch: sealed.envelope.epoch,
           keySlot: sealed.envelope.keySlot,
-          committedEnvelopeRef: targetRef,
+          committedEnvelopeRef: walInit.record.committedEnvelopeRef,
           envelope: sealed.envelope,
           envelopeDigest: sealed.envelopeDigest,
           keyBindingDigest,

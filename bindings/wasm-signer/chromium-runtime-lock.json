@@ -87,8 +87,8 @@
     "measuredWorkerSha256": "18203c99e348fb5960c098ed77eac8fd8baa5ffdede848a5ed9060d977016a2d",
     "measuredWorkerByteLength": 95679,
     "signingWorkerPath": "src/signing_worker.mjs",
-    "signingWorkerSha256": "c32e789b1047d50115cdcbbb5ccb50a40f88182c9622a22210af6a30567b3cdd",
-    "signingWorkerByteLength": 23231
+    "signingWorkerSha256": "57308c0297a77c09aebbbb5a3b93897ac2df30e5a298a5258b47172fcc068ab3",
+    "signingWorkerByteLength": 23284
   },
   "calibrationPolicy": {
     "welchTThreshold": 4.5,

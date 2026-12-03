@@ -25,7 +25,7 @@ import {
   constantTimeEqual,
   hexToBytes,
 } from "./types.mjs";
-import { sha256 } from "./framing.mjs";
+import { generateRandomId128, sha256 } from "./framing.mjs";
 import { computeEnvelopeDigest } from "./envelope.mjs";
 
 const TEXT_ENCODER = new TextEncoder();
@@ -227,7 +227,38 @@ function normalizeOptionalRef(value, label) {
   if (typeof value !== "string" || !/^[A-Za-z0-9._-]{1,128}$/.test(value)) {
     throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, `Invalid WAL reference name for ${label}`);
   }
+  if (value === "." || value === ".." || value === WAL_SLOT_FILES.A || value === WAL_SLOT_FILES.B) {
+    throw new SigningError(
+      ErrorCode.ERR_WAL_CORRUPT,
+      `Reserved WAL filename '${value}' is forbidden for ${label}`
+    );
+  }
   return value;
+}
+
+function buildFreshImmutableRefCandidate(requestedRef, { epoch, nextGeneration, targetVersion, nonceHex }) {
+  const safeBase = normalizeOptionalRef(requestedRef, "requestedRef") ?? "envelope";
+  const match = /^([A-Za-z0-9._-]+?)(\.[A-Za-z0-9_-]{1,16})$/.exec(safeBase);
+  const stem = match ? match[1] : safeBase;
+  const ext = match ? match[2] : ".bin";
+  const parts = [];
+  if (Number.isSafeInteger(targetVersion) && targetVersion >= 1) {
+    parts.push(`v${targetVersion}`);
+  }
+  if (Number.isSafeInteger(epoch) && epoch >= 1) {
+    parts.push(`e${epoch}`);
+  }
+  if (typeof nextGeneration === "bigint" && nextGeneration >= 1n) {
+    parts.push(`g${nextGeneration.toString()}`);
+  }
+  parts.push(nonceHex);
+  const suffix = `.${parts.join(".")}${ext}`;
+  if (suffix.length >= 127) {
+    return normalizeOptionalRef(`env.${nonceHex}.bin`, "immutableEnvelopeRef");
+  }
+  const maxStemLen = 128 - suffix.length;
+  const clampedStem = stem.slice(0, maxStemLen).replace(/\.+$/, "") || "env";
+  return normalizeOptionalRef(`${clampedStem}${suffix}`, "immutableEnvelopeRef");
 }
 
 function normalizeMigrationPhase(value) {
@@ -521,6 +552,15 @@ export class InMemoryEnvelopeStore {
 
   async stageAndSyncEnvelope(refName, envelope, expectedDigest, cryptoObj = globalThis.crypto) {
     const ref = normalizeOptionalRef(refName, "envelopeRef");
+    if (!ref) {
+      throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "stageAndSyncEnvelope requires a non-empty envelopeRef");
+    }
+    if (this._files.has(ref)) {
+      throw new SigningError(
+        ErrorCode.ERR_STORAGE_FAILURE,
+        `Refusing in-place overwrite of existing immutable envelope ref '${ref}'`
+      );
+    }
     const actualDigest = await computeEnvelopeDigest(envelope, cryptoObj);
     if (expectedDigest && actualDigest !== expectedDigest) {
       throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "Staged envelope digest does not match expectedDigest");
@@ -604,16 +644,38 @@ export class OpfsEnvelopeStore {
 
   async stageAndSyncEnvelope(refName, envelope, expectedDigest, cryptoObj = globalThis.crypto) {
     const ref = normalizeOptionalRef(refName, "envelopeRef");
+    if (!ref) {
+      throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "stageAndSyncEnvelope requires a non-empty envelopeRef");
+    }
     const actualDigest = await computeEnvelopeDigest(envelope, cryptoObj);
     if (expectedDigest && actualDigest !== expectedDigest) {
       throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "Staged envelope digest does not match expectedDigest");
     }
-    const bytes = TEXT_ENCODER.encode(JSON.stringify(envelope));
     const dir = await this._openDir();
+    let alreadyExists = false;
+    try {
+      await dir.getFileHandle(ref, { create: false });
+      alreadyExists = true;
+    } catch {
+      alreadyExists = false;
+    }
+    if (alreadyExists) {
+      throw new SigningError(
+        ErrorCode.ERR_STORAGE_FAILURE,
+        `Refusing in-place overwrite of existing immutable OPFS envelope ref '${ref}'`
+      );
+    }
+    const bytes = TEXT_ENCODER.encode(JSON.stringify(envelope));
     const fh = await dir.getFileHandle(ref, { create: true });
     const handle = await fh.createSyncAccessHandle();
     try {
-      await handle.truncate(0);
+      const existingSize = Number(await handle.getSize());
+      if (existingSize > 0) {
+        throw new SigningError(
+          ErrorCode.ERR_STORAGE_FAILURE,
+          `Refusing in-place truncation of non-empty OPFS envelope ref '${ref}'`
+        );
+      }
       const written = Number(await handle.write(bytes, { at: 0 }));
       if (written !== bytes.byteLength) {
         throw new SigningError(ErrorCode.ERR_STORAGE_FAILURE, `Short OPFS envelope write on ${ref}`);
@@ -925,6 +987,7 @@ export class OpfsDualSlotWal {
     keyBindingDigest,
     initialState = WalRecordState.Active,
     minEnvelopeVersion = ENVELOPE_SCHEMA_VERSION_V1,
+    committedEnvelope = null,
     committedEnvelopeDigest = null,
     committedEnvelopeRef = null,
     legacyEnvelopeRef = null,
@@ -934,7 +997,35 @@ export class OpfsDualSlotWal {
       throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "initializeVault requires a valid 64-hex SHA-256 keyBindingDigest");
     }
     const parsedMinVer = parseMinEnvelopeVersion(minEnvelopeVersion);
-    const parsedDigest = normalizeOptionalSha256Hex(committedEnvelopeDigest, "committedEnvelopeDigest");
+    const hasCommittedEnvelope = committedEnvelope !== null && committedEnvelope !== undefined;
+    let parsedDigest = normalizeOptionalSha256Hex(committedEnvelopeDigest, "committedEnvelopeDigest");
+    if (hasCommittedEnvelope) {
+      if (typeof committedEnvelope !== "object" || Array.isArray(committedEnvelope)) {
+        throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "initializeVault committedEnvelope must be an object");
+      }
+      const computedDigest = await computeEnvelopeDigest(committedEnvelope, this._crypto);
+      if (parsedDigest !== null && parsedDigest !== computedDigest) {
+        throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "initializeVault committedEnvelope digest mismatch");
+      }
+      parsedDigest = computedDigest;
+      const envVer = committedEnvelope.schemaVersion;
+      if (!Number.isSafeInteger(envVer) || envVer < parsedMinVer) {
+        throw new SigningError(
+          ErrorCode.ERR_ENVELOPE_MALFORMED,
+          `initializeVault committedEnvelope schemaVersion=${String(envVer)} below floor ${parsedMinVer}`
+        );
+      }
+      if (
+        committedEnvelope.vaultId !== this.vaultId ||
+        committedEnvelope.keyId !== keyId ||
+        committedEnvelope.epoch !== epoch
+      ) {
+        throw new SigningError(
+          ErrorCode.ERR_KEY_MISMATCH,
+          "initializeVault committedEnvelope vaultId/keyId/epoch does not match WAL initialization parameters"
+        );
+      }
+    }
     const parsedLegacyRef =
       parsedMinVer >= ENVELOPE_SCHEMA_VERSION_V2
         ? null
@@ -962,19 +1053,14 @@ export class OpfsDualSlotWal {
       );
     }
     const store = envelopeStore ?? this._envelopeStore ?? null;
-    if (parsedCommittedRef !== null && store !== null) {
+    if (hasCommittedEnvelope) {
       assertDurableEnvelopeStore(store, "initializeVault");
-      const staged = await store.readAndVerifyEnvelope(parsedCommittedRef, parsedDigest, this._crypto);
-      const envVer = staged.envelope?.schemaVersion;
-      if (!staged.present || !staged.intact || !Number.isSafeInteger(envVer) || envVer < parsedMinVer) {
-        throw new SigningError(
-          ErrorCode.ERR_STORAGE_FAILURE,
-          `initializeVault staged envelope '${parsedCommittedRef}' failed verification (${String(staged.reason ?? "version_below_floor")})`
-        );
-      }
+    } else if (parsedCommittedRef !== null && store !== null) {
+      assertDurableEnvelopeStore(store, "initializeVault");
     }
     return this.withExclusiveVaultLock(async () => {
-      // Fail closed if either slot already contains data (refuse silent vault re-initialization).
+      // Fail closed if either slot already contains data (refuse silent vault re-initialization)
+      // STRICTLY BEFORE staging, verifying, or mutating any envelope bytes or provisioning keys!
       const existingA = await this._slots.readSlot("A");
       const existingB = await this._slots.readSlot("B");
       if (existingA.byteLength > 0 || existingB.byteLength > 0) {
@@ -982,6 +1068,31 @@ export class OpfsDualSlotWal {
           ErrorCode.ERR_WAL_CORRUPT,
           `Vault ${this.vaultId} already initialized (slot A=${existingA.byteLength}B, slot B=${existingB.byteLength}B); refusing overwrite`
         );
+      }
+      if (hasCommittedEnvelope) {
+        if (await store.hasEnvelope(parsedCommittedRef)) {
+          throw new SigningError(
+            ErrorCode.ERR_STORAGE_FAILURE,
+            `initializeVault refusing overwrite of existing immutable envelope '${parsedCommittedRef}'`
+          );
+        }
+        await store.stageAndSyncEnvelope(parsedCommittedRef, committedEnvelope, parsedDigest, this._crypto);
+      }
+      if (parsedCommittedRef !== null && store !== null) {
+        const staged = await store.readAndVerifyEnvelope(parsedCommittedRef, parsedDigest, this._crypto);
+        const envVer = staged.envelope?.schemaVersion;
+        const identityOk =
+          staged.envelope?.vaultId === this.vaultId &&
+          staged.envelope?.keyId === keyId &&
+          staged.envelope?.epoch === epoch;
+        if (!staged.present || !staged.intact || !Number.isSafeInteger(envVer) || envVer < parsedMinVer || !identityOk) {
+          throw new SigningError(
+            ErrorCode.ERR_STORAGE_FAILURE,
+            `initializeVault staged envelope '${parsedCommittedRef}' failed verification (${String(
+              staged.reason ?? (!identityOk ? "identity_mismatch" : "version_below_floor")
+            )})`
+          );
+        }
       }
       const macKey = await this._keyStore.provisionKey(this.vaultId);
       const encoded = await encodeAuthenticatedWalRecord(
@@ -1201,8 +1312,10 @@ export class OpfsDualSlotWal {
     }
     if (
       olderRecord?.committedEnvelopeRef &&
-      olderRecord.minEnvelopeVersion < latest.minEnvelopeVersion &&
-      olderRecord.committedEnvelopeRef !== authCommittedRef
+      olderRecord.committedEnvelopeRef !== authCommittedRef &&
+      (olderRecord.minEnvelopeVersion < latest.minEnvelopeVersion ||
+        latest.migrationPhase === WalMigrationPhase.CommittedPendingRetirement ||
+        latest.legacyRetired !== true)
     ) {
       legacyRefsToCheck.add(olderRecord.committedEnvelopeRef);
     }
@@ -1300,6 +1413,8 @@ export class OpfsDualSlotWal {
       activeSlot,
       inactiveSlot,
       latest,
+      olderCommittedEnvelopeRef: olderRecord?.committedEnvelopeRef ?? null,
+      olderLegacyEnvelopeRef: olderRecord?.legacyEnvelopeRef ?? null,
       recoveredFromTornInactiveSlot,
       unresolvedReserved,
       unresolvedRequestId: unresolvedReserved ? latest.requestId : null,
@@ -1393,6 +1508,88 @@ export class OpfsDualSlotWal {
     };
   }
 
+  _assertUpgradeTargetCompatibleWithWal(latest, targetEnvelope, targetVer) {
+    if (latest.state === WalRecordState.Revoked) {
+      throw new SigningError(ErrorCode.ERR_KEY_REVOKED, "Cannot upgrade envelope on revoked key");
+    }
+    if (
+      targetEnvelope.vaultId !== this.vaultId ||
+      latest.keyId !== targetEnvelope.keyId ||
+      latest.epoch !== targetEnvelope.epoch
+    ) {
+      throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Target envelope vaultId/keyId/epoch does not match WAL");
+    }
+    if (targetVer < latest.minEnvelopeVersion) {
+      throw new SigningError(
+        ErrorCode.ERR_WAL_REGRESSION,
+        `Refusing envelope version downgrade from ${latest.minEnvelopeVersion} to ${targetVer}`
+      );
+    }
+  }
+
+  // Reserve a fresh immutable envelope reference under the exclusive vault lock BEFORE staging any bytes.
+  // Guarantees the returned ref is distinct from the active WAL committed/legacy refs, inactive slot refs,
+  // caller-excluded refs, reserved WAL slot filenames, and any file already present in `envelopeStore`.
+  async reserveFreshImmutableEnvelopeRefLocked({
+    requestedRef = "envelope-v2.json",
+    envelopeStore = null,
+    currentState = null,
+    excludedRefs = [],
+    epoch = null,
+    targetVersion = null,
+  } = {}) {
+    const store = assertDurableEnvelopeStore(
+      envelopeStore ?? this._envelopeStore,
+      "reserveFreshImmutableEnvelopeRefLocked"
+    );
+    const normalizedRequested = normalizeOptionalRef(requestedRef, "requestedRef");
+    if (!normalizedRequested) {
+      throw new SigningError(
+        ErrorCode.ERR_ENVELOPE_MALFORMED,
+        "reserveFreshImmutableEnvelopeRefLocked requires a non-empty requestedRef"
+      );
+    }
+    const state =
+      currentState ??
+      (await this._recoverLocked({
+        envelopeStore: store,
+        autoRetireLegacy: false,
+      }));
+
+    const protectedRefs = new Set([WAL_SLOT_FILES.A, WAL_SLOT_FILES.B]);
+    if (state.latest?.committedEnvelopeRef) protectedRefs.add(state.latest.committedEnvelopeRef);
+    if (state.latest?.legacyEnvelopeRef) protectedRefs.add(state.latest.legacyEnvelopeRef);
+    if (state.olderCommittedEnvelopeRef) protectedRefs.add(state.olderCommittedEnvelopeRef);
+    if (state.olderLegacyEnvelopeRef) protectedRefs.add(state.olderLegacyEnvelopeRef);
+    for (const ref of excludedRefs ?? []) {
+      const normalized = normalizeOptionalRef(ref, "excludedRef");
+      if (normalized) protectedRefs.add(normalized);
+    }
+
+    if (!protectedRefs.has(normalizedRequested) && !(await store.hasEnvelope(normalizedRequested))) {
+      return normalizedRequested;
+    }
+
+    const effectiveEpoch = epoch ?? state.latest?.epoch ?? 1;
+    const nextGeneration = nextU64(state.latest.generation, "generation");
+    for (let attempt = 0; attempt < 16; attempt += 1) {
+      const nonceHex = generateRandomId128(this._crypto).slice(0, 16);
+      const candidate = buildFreshImmutableRefCandidate(normalizedRequested, {
+        epoch: effectiveEpoch,
+        nextGeneration,
+        targetVersion,
+        nonceHex,
+      });
+      if (!protectedRefs.has(candidate) && !(await store.hasEnvelope(candidate))) {
+        return candidate;
+      }
+    }
+    throw new SigningError(
+      ErrorCode.ERR_STORAGE_FAILURE,
+      `Failed to allocate collision-free immutable envelope ref derived from '${normalizedRequested}'`
+    );
+  }
+
   // Phase 2 of crash-atomic v1->v2+ upgrade (SFC-010, SFC-028, SFC-037):
   // Publishes the new minimum envelope version floor, exact committed envelope ref, and digest
   // to the inactive WAL slot ONLY AFTER verifying the target envelope is durably staged & synced.
@@ -1438,16 +1635,11 @@ export class OpfsDualSlotWal {
     }
     return this._appendTransitionLocked(
       (state) => {
-        if (state.latest.state === WalRecordState.Revoked) {
-          throw new SigningError(ErrorCode.ERR_KEY_REVOKED, "Cannot upgrade envelope on revoked key");
-        }
-        if (state.latest.keyId !== targetEnvelope.keyId || state.latest.epoch !== targetEnvelope.epoch) {
-          throw new SigningError(ErrorCode.ERR_KEY_MISMATCH, "Target envelope keyId/epoch does not match WAL");
-        }
-        if (targetVer < state.latest.minEnvelopeVersion) {
+        this._assertUpgradeTargetCompatibleWithWal(state.latest, targetEnvelope, targetVer);
+        if (state.latest.committedEnvelopeRef !== null && committedRef === state.latest.committedEnvelopeRef) {
           throw new SigningError(
-            ErrorCode.ERR_WAL_REGRESSION,
-            `Refusing envelope version downgrade from ${state.latest.minEnvelopeVersion} to ${targetVer}`
+            ErrorCode.ERR_WAL_CORRUPT,
+            `Refusing in-place envelope upgrade publication on active committedEnvelopeRef '${committedRef}'`
           );
         }
         return {
@@ -1489,44 +1681,78 @@ export class OpfsDualSlotWal {
   }
 
   // Full crash-atomic v1->v2+ upgrade under exclusive lock:
-  // (1) stage & sync v2+ durably -> (2) publish new A/B commitment -> (3) logically retire v1 across both slots.
+  // (0) recover & validate active WAL -> (1) reserve fresh immutable ref -> (2) stage & sync v2+ durably
+  // -> (3) publish new A/B commitment -> (4) logically retire superseded ref across both slots.
   async commitEnvelopeUpgrade({
     targetEnvelope,
     targetEnvelopeDigest = null,
     targetEnvelopeRef = "envelope-v2.json",
-    legacyEnvelopeRef = "envelope-v1.json",
+    legacyEnvelopeRef = null,
     envelopeStore = null,
   }) {
+    if (!targetEnvelope || typeof targetEnvelope !== "object") {
+      throw new SigningError(ErrorCode.ERR_ENVELOPE_MALFORMED, "commitEnvelopeUpgrade requires targetEnvelope");
+    }
     const store = assertDurableEnvelopeStore(
       envelopeStore ?? this._envelopeStore,
       "commitEnvelopeUpgrade"
     );
-    const committedRef = normalizeOptionalRef(targetEnvelopeRef, "targetEnvelopeRef");
-    if (!committedRef) {
+    const requestedRef = normalizeOptionalRef(targetEnvelopeRef, "targetEnvelopeRef");
+    if (!requestedRef) {
       throw new SigningError(
         ErrorCode.ERR_ENVELOPE_MALFORMED,
         "commitEnvelopeUpgrade requires non-empty targetEnvelopeRef"
       );
     }
+    const targetVer = parseMinEnvelopeVersion(targetEnvelope.schemaVersion);
+    if (targetVer < ENVELOPE_SCHEMA_VERSION_V2) {
+      throw new SigningError(
+        ErrorCode.ERR_ENVELOPE_MALFORMED,
+        `Upgrade target envelope must have schemaVersion >= 2, got ${targetVer}`
+      );
+    }
+    const computedDigest = await computeEnvelopeDigest(targetEnvelope, this._crypto);
+    if (targetEnvelopeDigest !== null && targetEnvelopeDigest !== computedDigest) {
+      throw new SigningError(ErrorCode.ERR_WAL_CORRUPT, "Target envelope digest mismatch before WAL stage");
+    }
     return this.withExclusiveVaultLock(async () => {
-      const digest = targetEnvelopeDigest ?? (await computeEnvelopeDigest(targetEnvelope, this._crypto));
-      await store.stageAndSyncEnvelope(committedRef, targetEnvelope, digest, this._crypto);
+      // Inspect & validate live WAL state BEFORE staging ANY bytes.
+      const pre = await this._recoverLocked({
+        envelopeStore: store,
+        autoRetireLegacy: false,
+      });
+      this._assertUpgradeTargetCompatibleWithWal(pre.latest, targetEnvelope, targetVer);
+
+      const resolvedLegacyRef =
+        normalizeOptionalRef(legacyEnvelopeRef, "legacyEnvelopeRef") ??
+        pre.latest.legacyEnvelopeRef ??
+        pre.latest.committedEnvelopeRef ??
+        "envelope-v1.json";
+      const stagedRef = await this.reserveFreshImmutableEnvelopeRefLocked({
+        requestedRef,
+        envelopeStore: store,
+        currentState: pre,
+        excludedRefs: [resolvedLegacyRef, pre.latest.committedEnvelopeRef, pre.latest.legacyEnvelopeRef],
+        epoch: targetEnvelope.epoch,
+        targetVersion: targetVer,
+      });
+      await store.stageAndSyncEnvelope(stagedRef, targetEnvelope, computedDigest, this._crypto);
       const published = await this.publishEnvelopeUpgradeLocked({
         targetEnvelope,
-        targetEnvelopeDigest: digest,
-        targetEnvelopeRef: committedRef,
+        targetEnvelopeDigest: computedDigest,
+        targetEnvelopeRef: stagedRef,
         envelopeStore: store,
       });
       const retired = await this.retireLegacyAcrossBothSlotsLocked({
         envelopeStore: store,
-        committedEnvelopeRef: committedRef,
-        legacyEnvelopeRef,
+        committedEnvelopeRef: stagedRef,
+        legacyEnvelopeRef: resolvedLegacyRef,
       });
       return Object.freeze({
         published,
         retired,
-        committedEnvelopeDigest: digest,
-        committedEnvelopeRef: committedRef,
+        committedEnvelopeDigest: computedDigest,
+        committedEnvelopeRef: retired.committedEnvelopeRef,
         minEnvelopeVersion: retired.minEnvelopeVersion,
         bothSlotsLegacyFree: retired.bothSlotsLegacyFree,
         logicalRetirementOnly: true,

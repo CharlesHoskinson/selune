@@ -49,6 +49,7 @@ import {
   assertExactWasmSurface,
   assertIsolatedSigningAdmitted,
   buildCanonicalTranscript,
+  buildEnvelopeCanonicalAad,
   bytesToHex,
   decodeAndMatchPublicHandoffResponse,
   decodeEmbeddedWasmBytes,
@@ -56,6 +57,7 @@ import {
   WORKER_ASSET_BUNDLE_SHA256,
   WORKER_ASSET_BUNDLE_TAG,
   compilePinnedWasmModule,
+  computeEnvelopeDigest,
   deriveArgon2idKey,
   deriveNonExtractableAesKeyFromPrf,
   derivePassphraseWrappingKey,
@@ -65,6 +67,7 @@ import {
   enrollPersistentP256Identity,
   evaluateProfilePrfQualification,
   evaluateWebAuthnPolicy,
+  executeExplicitV1ToV2Migration,
   executeSingleSigningAttempt,
   generateNonExtractableP256KeyPair,
   generateRandomId128,
@@ -2931,6 +2934,137 @@ await test("round3_closure_r2_b01_v1_to_v2_migration_and_r1_12_pin_and_r1_13_bin
     reachMutatedPin.reasons.includes("reachable_crypto_i32_div_rem_forbidden"),
     `Expected reachable_crypto_i32_div_rem_forbidden, got ${JSON.stringify(reachMutatedPin.reasons)}`
   );
+});
+
+await test("opfs_wal_immutable_staging_and_enrollment_ordering: same-ref v1->v2 migration allocates fresh immutable ref, interrupted migration preserves intact v1, and duplicate vault init refuses before staging", async () => {
+  const v1Fixture = Object.freeze({
+    schemaVersion: 1,
+    wrappingMethod: WrappingMethod.WebAuthnPrfV1,
+    vaultId: "vault-conformance-immut",
+    keyId: "key-conformance-immut-1",
+    epoch: 3,
+    algorithm: KeyAlgorithm.Secp256k1Ecdsa,
+    kdfParams: null,
+    publicKeyHex: "0216345bf831164a03758eaea5e8b66fee2be7710b8f190ee880249032a29ed66e",
+    recoveryRoutes: [WrappingMethod.WebAuthnPrfV1],
+    saltHex: "41414141414141414141414141414141",
+    ivHex: "525252525252525252525252",
+    ciphertextHex: "",
+  });
+  const { wrappingKey } = await deriveNonExtractableAesKeyFromPrf({
+    prfOutput: new Uint8Array(32).fill(0x63),
+    salt: hexToBytes(v1Fixture.saltHex),
+    vaultId: v1Fixture.vaultId,
+    keyId: v1Fixture.keyId,
+    epoch: v1Fixture.epoch,
+  });
+  // Seal a genuine v1 ciphertext matching v1Fixture canonical AAD.
+  const aadBytes = buildEnvelopeCanonicalAad(v1Fixture);
+  const ctBuf = await globalThis.crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: hexToBytes(v1Fixture.ivHex), additionalData: aadBytes, tagLength: 128 },
+    wrappingKey,
+    new Uint8Array(32).fill(0x27)
+  );
+  const v1Env = Object.freeze({ ...v1Fixture, ciphertextHex: bytesToHex(new Uint8Array(ctBuf)) });
+  const v1Digest = await computeEnvelopeDigest(v1Env);
+  const pubDigest = bytesToHex(await sha256(hexToBytes(v1Env.publicKeyHex)));
+  const sameRef = "shared-slot0.json";
+
+  const slots = new InMemorySlotBackend();
+  const ks = new InMemoryJournalKeyStore();
+  const locks = new InMemoryExclusiveLockManager();
+  const envStore = new InMemoryEnvelopeStore();
+  const wal = new OpfsDualSlotWal({
+    vaultId: v1Env.vaultId,
+    slotBackend: slots,
+    keyStore: ks,
+    locksManager: locks,
+    envelopeStore: envStore,
+  });
+
+  // 1. Atomic locked initializeVault stages committedEnvelope and rejects duplicate init before touching store.
+  await wal.initializeVault({
+    keyId: v1Env.keyId,
+    epoch: v1Env.epoch,
+    keyBindingDigest: pubDigest,
+    minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V1,
+    committedEnvelope: v1Env,
+    committedEnvelopeDigest: v1Digest,
+    committedEnvelopeRef: sameRef,
+    legacyEnvelopeRef: sameRef,
+    envelopeStore: envStore,
+  });
+  const v1BytesBefore = bytesToHex(envStore._files.get(sameRef));
+  const stageCountBeforeDup = envStore.stageFlushCount;
+  await expectErrorCode(
+    () =>
+      wal.initializeVault({
+        keyId: v1Env.keyId,
+        epoch: v1Env.epoch,
+        keyBindingDigest: pubDigest,
+        minEnvelopeVersion: ENVELOPE_SCHEMA_VERSION_V1,
+        committedEnvelope: v1Env,
+        committedEnvelopeDigest: v1Digest,
+        committedEnvelopeRef: sameRef,
+        legacyEnvelopeRef: sameRef,
+        envelopeStore: envStore,
+      }),
+    ErrorCode.ERR_WAL_CORRUPT
+  );
+  assert.equal(envStore.stageFlushCount, stageCountBeforeDup);
+  assert.equal(bytesToHex(envStore._files.get(sameRef)), v1BytesBefore);
+
+  // 2. Interrupted same-ref migration before WAL publish preserves intact v1 and recovers cleanly.
+  const consent = {
+    explicitMigration: true,
+    vaultId: v1Env.vaultId,
+    keyId: v1Env.keyId,
+    epoch: v1Env.epoch,
+  };
+  slots.failNextFlush = true;
+  await expectErrorCode(
+    () =>
+      executeExplicitV1ToV2Migration({
+        wal,
+        envelopeStore: envStore,
+        v1Envelope: v1Env,
+        wrappingKey,
+        vaultId: v1Env.vaultId,
+        keyId: v1Env.keyId,
+        epoch: v1Env.epoch,
+        allowLegacyV1Migration: true,
+        legacyMigrationConsent: consent,
+        targetEnvelopeRef: sameRef,
+        legacyEnvelopeRef: sameRef,
+      }),
+    ErrorCode.ERR_STORAGE_FAILURE
+  );
+  assert.equal(bytesToHex(envStore._files.get(sameRef)), v1BytesBefore);
+  const recIntact = await wal.recover({ envelopeStore: envStore });
+  assert.equal(wal.fenced, false);
+  assert.equal(recIntact.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V1);
+  assert.equal(recIntact.committedEnvelopeRef, sameRef);
+
+  // 3. Retry same-ref migration succeeds cleanly on a fresh immutable ref and retires superseded ref post-commit.
+  const migRes = await executeExplicitV1ToV2Migration({
+    wal,
+    envelopeStore: envStore,
+    v1Envelope: v1Env,
+    wrappingKey,
+    vaultId: v1Env.vaultId,
+    keyId: v1Env.keyId,
+    epoch: v1Env.epoch,
+    allowLegacyV1Migration: true,
+    legacyMigrationConsent: consent,
+    targetEnvelopeRef: sameRef,
+    legacyEnvelopeRef: sameRef,
+  });
+  assert.equal(migRes.ok, true);
+  assert.notEqual(migRes.committedEnvelopeRef, sameRef);
+  assert.equal(migRes.minEnvelopeVersion, ENVELOPE_SCHEMA_VERSION_V2);
+  assert.equal(migRes.bothSlotsLegacyFree, true);
+  assert.equal(await envStore.hasEnvelope(sameRef), false);
+  assert.equal(await envStore.hasEnvelope(migRes.committedEnvelopeRef), true);
 });
 
 console.log(`==> ALL ${passed} Node conformance checks PASSED (0 failures)!`);

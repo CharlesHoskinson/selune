@@ -45,6 +45,7 @@ import {
 import {
   EphemeralSessionCustody,
   WAL_FRESHNESS_BOUNDARY_NOTE,
+  WalRecordState,
   assertEnvelopeAdmittedByWal,
 } from "./opfs_wal.mjs";
 
@@ -982,7 +983,9 @@ export async function executeSingleSigningAttempt(params = {}) {
           if (
             !effectiveEnvelopeStore ||
             typeof effectiveEnvelopeStore.stageAndSyncEnvelope !== "function" ||
-            typeof effectiveEnvelopeStore.readAndVerifyEnvelope !== "function"
+            typeof effectiveEnvelopeStore.readAndVerifyEnvelope !== "function" ||
+            typeof effectiveEnvelopeStore.hasEnvelope !== "function" ||
+            typeof effectiveEnvelopeStore.deleteEnvelopeLogical !== "function"
           ) {
             throw new SigningError(
               ErrorCode.ERR_STORAGE_FAILURE,
@@ -990,8 +993,19 @@ export async function executeSingleSigningAttempt(params = {}) {
               { requestId }
             );
           }
-          const targetRef = committedEnvelopeRef ?? "envelope-v2.json";
-          const oldRef = legacyEnvelopeRef ?? "envelope-v1.json";
+          const requestedTargetRef = committedEnvelopeRef ?? "envelope-v2.json";
+          const oldRef =
+            legacyEnvelopeRef ??
+            committed.record.legacyEnvelopeRef ??
+            committed.record.committedEnvelopeRef ??
+            "envelope-v1.json";
+          const targetRef = await wal.reserveFreshImmutableEnvelopeRefLocked({
+            requestedRef: requestedTargetRef,
+            envelopeStore: effectiveEnvelopeStore,
+            excludedRefs: [oldRef, committed.record.committedEnvelopeRef, committed.record.legacyEnvelopeRef],
+            epoch: migratedEnvelope.epoch,
+            targetVersion: migratedEnvelope.schemaVersion,
+          });
           await effectiveEnvelopeStore.stageAndSyncEnvelope(
             targetRef,
             migratedEnvelope,
@@ -1190,7 +1204,9 @@ export async function executeSingleSigningAttempt(params = {}) {
           if (
             !effectiveEnvelopeStore ||
             typeof effectiveEnvelopeStore.stageAndSyncEnvelope !== "function" ||
-            typeof effectiveEnvelopeStore.readAndVerifyEnvelope !== "function"
+            typeof effectiveEnvelopeStore.readAndVerifyEnvelope !== "function" ||
+            typeof effectiveEnvelopeStore.hasEnvelope !== "function" ||
+            typeof effectiveEnvelopeStore.deleteEnvelopeLogical !== "function"
           ) {
             throw new SigningError(
               ErrorCode.ERR_STORAGE_FAILURE,
@@ -1247,7 +1263,7 @@ export async function executeExplicitV1ToV2Migration({
   legacyMigrationConsent = null,
   v1OpenerCutoffEnforced = false,
   targetEnvelopeRef = "envelope-v2.json",
-  legacyEnvelopeRef = "envelope-v1.json",
+  legacyEnvelopeRef = null,
   retainedIvs = null,
   retainedSalts = null,
   newWrappingKey = null,
@@ -1273,12 +1289,15 @@ export async function executeExplicitV1ToV2Migration({
   return wal.withExclusiveVaultLock(async () => {
     const pre = await wal._recoverLocked({
       envelopeStore: effectiveEnvelopeStore,
-      committedEnvelopeRef: legacyEnvelopeRef,
+      committedEnvelopeRef: legacyEnvelopeRef ?? undefined,
       autoRetireLegacy: false,
     });
+    if (pre.latest.state === WalRecordState.Revoked) {
+      throw new SigningError(ErrorCode.ERR_KEY_REVOKED, "Cannot migrate envelope on revoked key");
+    }
     // SFC-010: WAL floor + digest check strictly BEFORE subtle.decrypt!
     await assertEnvelopeAdmittedByWal(pre.latest, v1Envelope, cryptoObj, {
-      envelopeRef: legacyEnvelopeRef,
+      envelopeRef: legacyEnvelopeRef ?? undefined,
     });
     // SFC-027: Explicit scoped consent check strictly BEFORE subtle.decrypt!
     assertExplicitLegacyV1MigrationConsent({
@@ -1312,17 +1331,27 @@ export async function executeExplicitV1ToV2Migration({
       cryptoObj,
     });
     const targetDigest = migrated.envelopeDigest ?? (await computeEnvelopeDigest(migrated.envelope, cryptoObj));
-    await effectiveEnvelopeStore.stageAndSyncEnvelope(targetEnvelopeRef, migrated.envelope, targetDigest, cryptoObj);
+    const resolvedLegacyRef =
+      legacyEnvelopeRef ?? pre.latest.legacyEnvelopeRef ?? pre.latest.committedEnvelopeRef ?? "envelope-v1.json";
+    const stagedRef = await wal.reserveFreshImmutableEnvelopeRefLocked({
+      requestedRef: targetEnvelopeRef,
+      envelopeStore: effectiveEnvelopeStore,
+      currentState: pre,
+      excludedRefs: [resolvedLegacyRef, pre.latest.committedEnvelopeRef, pre.latest.legacyEnvelopeRef],
+      epoch: migrated.envelope.epoch,
+      targetVersion: migrated.envelope.schemaVersion,
+    });
+    await effectiveEnvelopeStore.stageAndSyncEnvelope(stagedRef, migrated.envelope, targetDigest, cryptoObj);
     const published = await wal.publishEnvelopeUpgradeLocked({
       targetEnvelope: migrated.envelope,
       targetEnvelopeDigest: targetDigest,
-      targetEnvelopeRef,
+      targetEnvelopeRef: stagedRef,
       envelopeStore: effectiveEnvelopeStore,
     });
     const retired = await wal.retireLegacyAcrossBothSlotsLocked({
       envelopeStore: effectiveEnvelopeStore,
-      committedEnvelopeRef: targetEnvelopeRef,
-      legacyEnvelopeRef,
+      committedEnvelopeRef: stagedRef,
+      legacyEnvelopeRef: resolvedLegacyRef,
     });
     return Object.freeze({
       ok: true,
