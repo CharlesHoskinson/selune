@@ -12,13 +12,16 @@
  *     `exit_signal = SIGCHLD`, exposing workers to ordinary `waitpid(-1, 0)`
  *     reapers and `SIGCHLD = SIG_IGN` / `SA_NOCLDWAIT` autoreaping.
  *   - Plain `clone3(CLONE_PIDFD, exit_signal = 0)` without `CLONE_AUTOREAP` is
- *     likewise insufficient after `execve`/`execveat` because Linux
- *     `kernel/exit.c:exit_notify()` (via the `self_exec_id != parent->self_exec_id`
- *     check) resets a non-autoreap child's exit signal to `SIGCHLD`.
- *     `CLONE_AUTOREAP` (requiring `exit_signal = 0` in the kernel ABI) survives
- *     `execveat` and preserves exclusive pidfd exit ownership (`PIDFD_INFO_EXIT`)
- *     against `waitpid(-1, 0)`, `waitpid(-1, __WALL)`, `SIG_IGN`, and
- *     `SA_NOCLDWAIT`.
+ *     insufficient for exclusive parent exit ownership: in mainline Linux,
+ *     `kernel/signal.c:do_notify_parent()` forces `exit_signal` to `SIGCHLD`
+ *     when `tsk->parent_exec_id != parent->self_exec_id` (when the parent
+ *     exec'd), and a plain non-autoreap child after `execveat` is empirically
+ *     reaped by competing host `waitpid(-1, 0)` / `waitpid(-1, __WALL)` calls.
+ *     `CLONE_AUTOREAP` (`(1ULL << 34)`, enforcing `exit_signal = 0` in the
+ *     kernel ABI, verified empirically on Linux 7.2/7.3) survives `execveat`
+ *     and prevents competing host `waitpid(-1, 0)` and `waitpid(-1, __WALL)`
+ *     reapers (as well as `SIGCHLD = SIG_IGN` and `SA_NOCLDWAIT`) from stealing
+ *     the worker's exit status before `PIDFD_GET_INFO(PIDFD_INFO_EXIT)`.
  *   - Exclusive worker signaling via `pidfd_send_signal`; zero numeric-PID
  *     `kill()`, `killpg()`, or `waitpid()` calls anywhere in `sfmt_pool.o`.
  */
@@ -112,6 +115,9 @@
 #ifndef SFMT_SPAWN_FAIL_WORKER_LOST
 #define SFMT_SPAWN_FAIL_WORKER_LOST       7
 #endif
+#ifndef SFMT_SPAWN_FAIL_TIMEOUT
+#define SFMT_SPAWN_FAIL_TIMEOUT           8
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -153,10 +159,22 @@ int32_t sfmt_spawn_worker_fd_test_inject_errno(
     int32_t exec_fd, const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
     int32_t pgid_hint, int32_t sim_clone3_errno,
     int32_t *out_fd, int32_t *out_pid, int32_t *out_pidfd);
+int32_t sfmt_spawn_worker_fd_test_launch_stall(
+    int32_t exec_fd, const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
+    int32_t pgid_hint, int32_t exec_timeout_ms,
+    int32_t pre_exec_delay_ms, int32_t launch_reap_flags,
+    int32_t *out_fd, int32_t *out_pid, int32_t *out_pidfd);
 int32_t sfmt_spawn_worker(
     const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
     int32_t pgid_hint, int32_t *out_fd, int32_t *out_pid, int32_t *out_pidfd);
+int32_t sfmt_spawn_worker_timed(
+    const uint8_t *bin_path, int32_t bin_len, int32_t worker_id,
+    int32_t pgid_hint, int32_t exec_timeout_ms,
+    int32_t *out_fd, int32_t *out_pid, int32_t *out_pidfd);
 int32_t sfmt_reap_quarantined_spawn_pidfds(int32_t grace_ms, int32_t flags);
+int32_t sfmt_reap_quarantined_spawn_pidfds_detailed(
+    int32_t grace_ms, int32_t flags,
+    int32_t *out_reaped, int32_t *out_still_running, int32_t *out_ownership_lost);
 int32_t sfmt_quarantined_spawn_pidfd_count(void);
 
 int32_t sfmt_poll_fds(

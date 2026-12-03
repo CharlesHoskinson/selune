@@ -1530,3 +1530,295 @@ test "SFC-016/SFC-031/SFC-038: typed clone3 ENOSYS/EPERM/EINVAL refusals and exp
 
   assert_eq(wb_sfmt_count_open_fds(), fd_before)
 }
+
+///|
+test "SFC-015: single absolute startup deadline enforced end-to-end through MtPool::open" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+
+  // 1. Pre-exec stall exceeding a short configured pool startup budget MUST
+  //    abort with DeadlineExceeded well before the stall duration (and well
+  //    below the legacy 5000ms per-child timeout), leaving zero quarantined
+  //    workers and zero leaked FDs.
+  wb_test_pre_exec_delay_ms.val = 800
+  wb_test_launch_reap_flags.val = SFMT_REAP_FLAG_ALLOW_SIGKILL
+  let t0 = monotonic_ms()
+  let res1 = MtPool::open(
+    MtBatchConfig::default(
+      workers=2,
+      chunk_size=8,
+      deadline_ms=80,
+      worker_bin=worker_bin,
+    ),
+  )
+  let t1 = monotonic_ms()
+  wb_test_pre_exec_delay_ms.val = 0
+  match res1 {
+    Err(DeadlineExceeded(elapsed)) => {
+      assert_true(elapsed >= 50)
+      assert_true(t1 - t0 < 500L)
+    }
+    Ok(p) => {
+      p.close()
+      fail("stalled pre-exec launch must not open pool past 80ms startup deadline")
+    }
+    Err(e) => fail("expected DeadlineExceeded on stalled pre-exec launch, got \{e}")
+  }
+  assert_eq(startup_quarantine_total_count(), 0)
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+
+  // 2. Cumulative multi-worker pre-exec stall shares ONE absolute startup
+  //    deadline across workers: 2 workers x 110ms = 220ms > 160ms budget MUST
+  //    fail closed with DeadlineExceeded (a per-worker timeout would have
+  //    wrongly allowed both spawns to succeed in 220ms).
+  wb_test_pre_exec_delay_ms.val = 110
+  wb_test_launch_reap_flags.val = SFMT_REAP_FLAG_ALLOW_SIGKILL
+  let t2 = monotonic_ms()
+  let res2 = MtPool::open(
+    MtBatchConfig::default(
+      workers=2,
+      chunk_size=8,
+      deadline_ms=160,
+      worker_bin=worker_bin,
+    ),
+  )
+  let t3 = monotonic_ms()
+  wb_test_pre_exec_delay_ms.val = 0
+  match res2 {
+    Err(DeadlineExceeded(elapsed)) => {
+      assert_true(elapsed >= 130)
+      assert_true(t3 - t2 < 500L)
+    }
+    Ok(p) => {
+      p.close()
+      fail("cumulative 2x110ms spawn must not succeed under 160ms shared startup deadline")
+    }
+    Err(e) => fail("expected DeadlineExceeded on cumulative spawn stall, got \{e}")
+  }
+  assert_eq(startup_quarantine_total_count(), 0)
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+
+  // 3. Remaining startup budget carries directly from spawn into the READY
+  //    handshake: 2 workers x 100ms pre-exec (~200ms) + silent ELF binary
+  //    under a 250ms total budget MUST time out around ~250ms (NOT 200+250=450ms).
+  let slow_path = "/tmp/sfmt_wb_slow_ready_" +
+    wb_sfmt_getpid().to_string() +
+    ".exe"
+  let mk_cmd = "printf '#include <unistd.h>\\nint main(void){for(;;)pause();}\\n' | cc -x c - -o " +
+    wb_shell_single_quote(slow_path) +
+    " && chmod 700 " +
+    wb_shell_single_quote(slow_path)
+  assert_eq(wb_libc_system(wb_cstr(mk_cmd)), 0)
+  wb_test_pre_exec_delay_ms.val = 100
+  wb_test_launch_reap_flags.val = SFMT_REAP_FLAG_ALLOW_SIGKILL
+  let t4 = monotonic_ms()
+  let res3 = MtPool::open(
+    MtBatchConfig::default(
+      workers=2,
+      chunk_size=8,
+      deadline_ms=250,
+      worker_bin=slow_path,
+    ),
+  )
+  let t5 = monotonic_ms()
+  wb_test_pre_exec_delay_ms.val = 0
+  let _ = wb_libc_system(wb_cstr("rm -f " + wb_shell_single_quote(slow_path)))
+  match res3 {
+    Err(DeadlineExceeded(elapsed)) => {
+      assert_true(elapsed >= 220)
+      assert_true(t5 - t4 < 390L)
+    }
+    Ok(p) => {
+      p.close()
+      fail("silent slow worker must not open pool")
+    }
+    Err(e) => fail("expected DeadlineExceeded across spawn+READY budget, got \{e}")
+  }
+  assert_eq(startup_quarantine_total_count(), 0)
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}
+
+///|
+test "SFC-015/SFC-038: unified C+MoonBit pidfd quarantine retry, confirmed reap, and queue-full reservation" {
+  let worker_bin = resolve_worker_bin()
+  let fd_before = wb_sfmt_count_open_fds()
+  let bin_bytes = @crypto_codec.utf8_encode_strict(worker_bin) catch {
+    _ => fail("worker_bin UTF-8 failed")
+  }
+
+  // 1. Real MtPool::open launch cleanup leaving a RETRYABLE_STILL_RUNNING worker
+  //    MUST retain its pidfd in C quarantine (never closing it), refuse graceful-only
+  //    quarantine retry, and then be drained to CONFIRMED_EXITED by the next MtPool::open!
+  wb_test_pre_exec_delay_ms.val = 5000
+  wb_test_launch_reap_flags.val = 0
+  let q_res = MtPool::open(
+    MtBatchConfig::default(
+      workers=2,
+      chunk_size=8,
+      deadline_ms=30,
+      worker_bin=worker_bin,
+    ),
+  )
+  wb_test_pre_exec_delay_ms.val = 0
+  wb_test_launch_reap_flags.val = SFMT_REAP_FLAG_ALLOW_SIGKILL
+  match q_res {
+    Err(SpawnFailed(msg)) => assert_true(msg.contains("c_quarantined=1"))
+    Ok(p) => {
+      p.close()
+      fail("stalled launch with RETRYABLE_STILL_RUNNING cleanup must not succeed")
+    }
+    Err(e) => fail("expected SpawnFailed reporting c_quarantined=1, got \{e}")
+  }
+  assert_eq(ffi_sfmt_quarantined_spawn_pidfd_count(), 1)
+  assert_eq(startup_quarantine_total_count(), 1)
+  assert_eq(wb_sfmt_count_open_fds(), fd_before + 1)
+
+  // Graceful-only unified retry MUST retain the live pidfd without closing it.
+  match retry_reap_startup_quarantine_with_flags(5, 0) {
+    Err(SpawnFailed(msg)) => assert_true(msg.contains("c=1"))
+    Ok(n) => fail("graceful-only quarantine retry must retain live worker, got Ok(\{n})")
+    Err(e) => fail("expected SpawnFailed from graceful-only retry, got \{e}")
+  }
+  assert_eq(ffi_sfmt_quarantined_spawn_pidfd_count(), 1)
+  assert_eq(wb_sfmt_count_open_fds(), fd_before + 1)
+
+  // Next MtPool::open drains unified quarantine via SIGKILL and succeeds cleanly.
+  let recovered_pool = MtPool::open(
+    MtBatchConfig::default(
+      workers=2,
+      chunk_size=8,
+      deadline_ms=10000,
+      worker_bin=worker_bin,
+    ),
+  ).unwrap()
+  assert_eq(ffi_sfmt_quarantined_spawn_pidfd_count(), 0)
+  assert_eq(startup_quarantine_total_count(), 0)
+  let rec1 = recovered_pool.run_batch(Sha256, [b"quarantine", b"recovered"]).unwrap()
+  assert_eq(rec1.item_count, 2)
+  assert_eq(rec1.route, IsolatedClone3)
+  recovered_pool.close()
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+
+  // 2. Simultaneous MoonBit startup_quarantined_pidfds + C launch quarantine
+  //    entries are both retained on graceful retry and both confirmed reaped together.
+  let out_fd : FixedArray[Int] = [-1]
+  let out_pid : FixedArray[Int] = [-1]
+  let out_pidfd : FixedArray[Int] = [-1]
+  assert_eq(
+    wb_sfmt_spawn_worker(
+      bin_bytes,
+      bin_bytes.length(),
+      0,
+      0,
+      out_fd,
+      out_pid,
+      out_pidfd,
+    ),
+    0,
+  )
+  let mbt_q_pid = out_pid[0]
+  let mbt_q_pfd = out_pidfd[0]
+  assert_eq(wb_sfmt_signal_pidfd(mbt_q_pfd, 19), 0) // SIGSTOP so graceful reap retains it
+  assert_eq(ffi_sfmt_close_fd(out_fd[0]), 0)
+  startup_quarantined_pidfds.push(mbt_q_pfd)
+
+  let exec_fd = ffi_sfmt_open_exec_fd(bin_bytes, bin_bytes.length())
+  assert_true(exec_fd >= 0)
+  let c_rc = ffi_sfmt_spawn_worker_fd_test_launch_stall(
+    exec_fd,
+    bin_bytes,
+    bin_bytes.length(),
+    0,
+    0,
+    15,
+    5000,
+    0,
+    out_fd,
+    out_pid,
+    out_pidfd,
+  )
+  assert_true(c_rc < 0)
+  assert_eq(ffi_sfmt_close_fd(exec_fd), 0)
+  assert_eq(startup_quarantined_pidfds.length(), 1)
+  assert_eq(ffi_sfmt_quarantined_spawn_pidfd_count(), 1)
+  assert_eq(startup_quarantine_total_count(), 2)
+  assert_eq(wb_sfmt_count_open_fds(), fd_before + 2)
+
+  match retry_reap_startup_quarantine_with_flags(5, 0) {
+    Err(SpawnFailed(msg)) => assert_true(msg.contains("mbt=1, c=1"))
+    Ok(n) => fail("expected both quarantines retained on graceful retry, got Ok(\{n})")
+    Err(e) => fail("expected SpawnFailed(mbt=1, c=1), got \{e}")
+  }
+  assert_eq(startup_quarantine_total_count(), 2)
+  assert_eq(wb_sfmt_count_open_fds(), fd_before + 2)
+
+  let reaped_both = retry_reap_startup_quarantine().unwrap()
+  assert_eq(reaped_both, 2)
+  assert_eq(startup_quarantine_total_count(), 0)
+  assert_eq(wb_sfmt_pid_is_alive(mbt_q_pid), 0)
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+
+  // 3. Queue-full (64/64) fail-closed pre-launch reservation: fill all 64 slots,
+  //    confirm 65th launch refuses BEFORE clone3 without closing/dropping any
+  //    retained pidfd, then confirm MtPool::open drains all 64/64 cleanly!
+  let exec_fd2 = ffi_sfmt_open_exec_fd(bin_bytes, bin_bytes.length())
+  assert_true(exec_fd2 >= 0)
+  let fd_qfull_base = wb_sfmt_count_open_fds()
+  for i = 0; i < SFMT_MAX_POLL_FDS; i = i + 1 {
+    let rc_fill = ffi_sfmt_spawn_worker_fd_test_launch_stall(
+      exec_fd2,
+      bin_bytes,
+      bin_bytes.length(),
+      0,
+      0,
+      2,
+      8000,
+      0,
+      out_fd,
+      out_pid,
+      out_pidfd,
+    )
+    assert_true(rc_fill < 0)
+    assert_eq(ffi_sfmt_last_spawn_failure_class(), 7) // SFMT_SPAWN_FAIL_WORKER_LOST
+  }
+  assert_eq(ffi_sfmt_quarantined_spawn_pidfd_count(), SFMT_MAX_POLL_FDS)
+  assert_eq(wb_sfmt_count_open_fds(), fd_qfull_base + SFMT_MAX_POLL_FDS)
+
+  // 65th launch MUST fail closed BEFORE clone3 (-ENOSPC, WORKER_LOST), 0 pidfds dropped/closed!
+  let rc_over = ffi_sfmt_spawn_worker_fd_with_deadline(
+    exec_fd2,
+    bin_bytes,
+    bin_bytes.length(),
+    0,
+    0,
+    5000,
+    out_fd,
+    out_pid,
+    out_pidfd,
+  )
+  assert_true(rc_over < 0)
+  assert_eq(ffi_sfmt_last_spawn_failure_class(), 7) // SFMT_SPAWN_FAIL_WORKER_LOST
+  assert_eq(out_fd[0], -1)
+  assert_eq(out_pid[0], -1)
+  assert_eq(out_pidfd[0], -1)
+  assert_eq(ffi_sfmt_quarantined_spawn_pidfd_count(), SFMT_MAX_POLL_FDS)
+  assert_eq(wb_sfmt_count_open_fds(), fd_qfull_base + SFMT_MAX_POLL_FDS)
+  assert_eq(ffi_sfmt_close_fd(exec_fd2), 0)
+
+  // MtPool::open drains all 64/64 quarantined pidfds cleanly and opens a live pool!
+  let full_recovered = MtPool::open(
+    MtBatchConfig::default(
+      workers=2,
+      chunk_size=8,
+      deadline_ms=10000,
+      worker_bin=worker_bin,
+    ),
+  ).unwrap()
+  assert_eq(ffi_sfmt_quarantined_spawn_pidfd_count(), 0)
+  assert_eq(startup_quarantine_total_count(), 0)
+  let rec2 = full_recovered.run_batch(Sha256, [b"full64", b"clean"]).unwrap()
+  assert_eq(rec2.item_count, 2)
+  assert_eq(rec2.route, IsolatedClone3)
+  full_recovered.close()
+  assert_eq(wb_sfmt_count_open_fds(), fd_before)
+}

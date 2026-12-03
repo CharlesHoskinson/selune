@@ -34,16 +34,46 @@ extern "c" fn ffi_sfmt_read_fd_chunk(
 
 ///|
 #borrow(bin_path, out_fd, out_pid, out_pidfd)
-extern "c" fn ffi_sfmt_spawn_worker_fd(
+extern "c" fn ffi_sfmt_spawn_worker_fd_with_deadline(
   exec_fd : Int,
   bin_path : Bytes,
   bin_len : Int,
   worker_id : Int,
   pgid_hint : Int,
+  exec_timeout_ms : Int,
   out_fd : FixedArray[Int],
   out_pid : FixedArray[Int],
   out_pidfd : FixedArray[Int],
-) -> Int = "sfmt_spawn_worker_fd"
+) -> Int = "sfmt_spawn_worker_fd_with_deadline"
+
+///|
+#borrow(bin_path, out_fd, out_pid, out_pidfd)
+extern "c" fn ffi_sfmt_spawn_worker_fd_test_launch_stall(
+  exec_fd : Int,
+  bin_path : Bytes,
+  bin_len : Int,
+  worker_id : Int,
+  pgid_hint : Int,
+  exec_timeout_ms : Int,
+  pre_exec_delay_ms : Int,
+  launch_reap_flags : Int,
+  out_fd : FixedArray[Int],
+  out_pid : FixedArray[Int],
+  out_pidfd : FixedArray[Int],
+) -> Int = "sfmt_spawn_worker_fd_test_launch_stall"
+
+///|
+#borrow(out_reaped, out_still_running, out_ownership_lost)
+extern "c" fn ffi_sfmt_reap_quarantined_spawn_pidfds_detailed(
+  grace_ms : Int,
+  flags : Int,
+  out_reaped : FixedArray[Int],
+  out_still_running : FixedArray[Int],
+  out_ownership_lost : FixedArray[Int],
+) -> Int = "sfmt_reap_quarantined_spawn_pidfds_detailed"
+
+///|
+extern "c" fn ffi_sfmt_quarantined_spawn_pidfd_count() -> Int = "sfmt_quarantined_spawn_pidfd_count"
 
 ///|
 extern "c" fn ffi_sfmt_last_spawn_failure_class() -> Int = "sfmt_last_spawn_failure_class"
@@ -145,6 +175,21 @@ const SFMT_REAP_OWNERSHIP_LOST : Int = 3
 
 ///|
 const SFMT_REAP_FLAG_ALLOW_SIGKILL : Int = 1
+
+///|
+const SFMT_SPAWN_FAIL_TIMEOUT : Int = 8
+
+///|
+const SFMT_MAX_POLL_FDS : Int = 64
+
+///|
+/// Package-private whitebox test hooks for deterministic pre-exec stall and
+/// graceful-only launch-cleanup quarantine coverage through `MtPool::open`.
+/// Always `0` and `SFMT_REAP_FLAG_ALLOW_SIGKILL` in production calls.
+let wb_test_pre_exec_delay_ms : Ref[Int] = { val: 0 }
+
+///|
+let wb_test_launch_reap_flags : Ref[Int] = { val: SFMT_REAP_FLAG_ALLOW_SIGKILL }
 
 ///|
 #borrow(pidfds, out_disposition)
@@ -1149,53 +1194,88 @@ fn MtPool::retry_reap_and_retire(
 }
 
 ///|
-/// Retry reaping any stable `pidfd`s held in startup quarantine (`R1-09`).
-/// Transitions `CONFIRMED_EXITED` and `OWNERSHIP_LOST` out of quarantine (closing
-/// their `pidfd`s and never blocking future `MtPool::open` permanently on `OWNERSHIP_LOST`),
-/// while continuing to block pool open ONLY while genuinely `RETRYABLE_STILL_RUNNING`
-/// worker `pidfd`s remain alive.
-fn retry_reap_startup_quarantine() -> Result[Int, MtBatchError] {
-  if startup_quarantined_pidfds.is_empty() {
-    return Ok(0)
-  }
-  let count = startup_quarantined_pidfds.length()
-  let arr : FixedArray[Int] = FixedArray::make(count, -1)
-  for i = 0; i < count; i = i + 1 {
-    arr[i] = startup_quarantined_pidfds[i]
-  }
-  let disp : FixedArray[Int] = FixedArray::make(count, 0)
-  let rc = ffi_sfmt_kill_and_reap_pidfds_tracked(
-    arr,
-    count,
-    0,
-    SFMT_REAP_FLAG_ALLOW_SIGKILL,
-    disp,
+/// Package-internal helper: total retained `RETRYABLE_STILL_RUNNING` startup
+/// worker `pidfd`s across both MoonBit and C launch-teardown quarantines.
+#warnings("-unused_value")
+fn startup_quarantine_total_count() -> Int {
+  startup_quarantined_pidfds.length() + ffi_sfmt_quarantined_spawn_pidfd_count()
+}
+
+///|
+/// Unified startup quarantine retry (`R1-09`, `SFC-015`, `SFC-038`):
+/// Drains BOTH the C pre-reserved launch-teardown quarantine (`sfmt_reap_quarantined_spawn_pidfds_detailed`)
+/// AND MoonBit's `startup_quarantined_pidfds` (chunked by `SFMT_MAX_POLL_FDS`).
+/// Transitions `CONFIRMED_EXITED` and `OWNERSHIP_LOST` out of quarantine (never
+/// permanently wedging future `MtPool::open` on `OWNERSHIP_LOST`), while
+/// blocking pool open whenever ANY `RETRYABLE_STILL_RUNNING` worker `pidfd`
+/// remains live in either store.
+fn retry_reap_startup_quarantine_with_flags(
+  grace_ms : Int,
+  flags : Int,
+) -> Result[Int, MtBatchError] {
+  let c_reaped : FixedArray[Int] = [0]
+  let c_still : FixedArray[Int] = [0]
+  let c_lost : FixedArray[Int] = [0]
+  let c_rc = ffi_sfmt_reap_quarantined_spawn_pidfds_detailed(
+    grace_ms, flags, c_reaped, c_still, c_lost,
   )
-  let remaining : Array[Int] = []
-  let mut lost_now = 0
-  for i = 0; i < count; i = i + 1 {
-    if disp[i] == SFMT_REAP_RETRYABLE_STILL_RUNNING && arr[i] >= 0 {
-      remaining.push(arr[i])
-    } else if disp[i] == SFMT_REAP_OWNERSHIP_LOST {
-      lost_now = lost_now + 1
+  let mut reaped_total = c_reaped[0]
+  let mut lost_now = c_lost[0]
+  let mut last_mbt_rc = 0
+  if !startup_quarantined_pidfds.is_empty() {
+    let total = startup_quarantined_pidfds.length()
+    let remaining : Array[Int] = []
+    let mut off = 0
+    while off < total {
+      let chunk = if total - off > SFMT_MAX_POLL_FDS {
+        SFMT_MAX_POLL_FDS
+      } else {
+        total - off
+      }
+      let arr : FixedArray[Int] = FixedArray::make(chunk, -1)
+      for i = 0; i < chunk; i = i + 1 {
+        arr[i] = startup_quarantined_pidfds[off + i]
+      }
+      let disp : FixedArray[Int] = FixedArray::make(chunk, 0)
+      let rc = ffi_sfmt_kill_and_reap_pidfds_tracked(
+        arr, chunk, grace_ms, flags, disp,
+      )
+      last_mbt_rc = rc
+      for i = 0; i < chunk; i = i + 1 {
+        if disp[i] == SFMT_REAP_RETRYABLE_STILL_RUNNING && arr[i] >= 0 {
+          remaining.push(arr[i])
+        } else if disp[i] == SFMT_REAP_CONFIRMED_EXITED {
+          reaped_total = reaped_total + 1
+        } else if disp[i] == SFMT_REAP_OWNERSHIP_LOST {
+          lost_now = lost_now + 1
+        }
+      }
+      off = off + chunk
     }
-  }
-  startup_quarantined_pidfds.clear()
-  for pfd in remaining {
-    startup_quarantined_pidfds.push(pfd)
+    startup_quarantined_pidfds.clear()
+    for pfd in remaining {
+      startup_quarantined_pidfds.push(pfd)
+    }
   }
   if lost_now > 0 {
     startup_ownership_lost_count.val = startup_ownership_lost_count.val +
       lost_now
   }
-  if !startup_quarantined_pidfds.is_empty() {
+  let c_rem = ffi_sfmt_quarantined_spawn_pidfd_count()
+  if !startup_quarantined_pidfds.is_empty() || c_rem > 0 || c_still[0] > 0 {
+    let total_rem = startup_quarantined_pidfds.length() + c_rem
     return Err(
       SpawnFailed(
-        "startup quarantine retains \{startup_quarantined_pidfds.length()} RETRYABLE_STILL_RUNNING worker pidfd(s) (rc=\{rc})",
+        "startup quarantine retains \{total_rem} RETRYABLE_STILL_RUNNING worker pidfd(s) (mbt=\{startup_quarantined_pidfds.length()}, c=\{c_rem}, c_rc=\{c_rc}, mbt_rc=\{last_mbt_rc})",
       ),
     )
   }
-  Ok(if rc >= 0 { rc } else { 0 })
+  Ok(reaped_total)
+}
+
+///|
+fn retry_reap_startup_quarantine() -> Result[Int, MtBatchError] {
+  retry_reap_startup_quarantine_with_flags(0, SFMT_REAP_FLAG_ALLOW_SIGKILL)
 }
 
 ///|
@@ -1366,7 +1446,8 @@ fn reap_startup_or_propagate(
     grace_ms,
     SFMT_REAP_FLAG_ALLOW_SIGKILL,
   )
-  if rc1 >= 0 && rem1 == 0 && lost1 == 0 {
+  let c_q = ffi_sfmt_quarantined_spawn_pidfd_count()
+  if rc1 >= 0 && rem1 == 0 && lost1 == 0 && c_q == 0 {
     return primary_err
   }
   let mut total_lost = lost1
@@ -1384,7 +1465,7 @@ fn reap_startup_or_propagate(
     total_lost = total_lost + lost2
     final_rc = rc2
     final_rem = rem2
-    if rc2 >= 0 && rem2 == 0 && total_lost == 0 {
+    if rc2 >= 0 && rem2 == 0 && total_lost == 0 && c_q == 0 {
       return primary_err
     }
   }
@@ -1399,9 +1480,10 @@ fn reap_startup_or_propagate(
     }
     pids[i] = -1
   }
-  if final_rem > 0 {
+  let c_q_final = ffi_sfmt_quarantined_spawn_pidfd_count()
+  if final_rem > 0 || c_q_final > 0 {
     return SpawnFailed(
-      "startup teardown RETRYABLE_STILL_RUNNING reap (rc=\{final_rc}, retryable=\{final_rem}, ownership_lost=\{total_lost}, quarantined_pidfds=\{startup_quarantined_pidfds.length()}); cause=\{primary_err}",
+      "startup teardown RETRYABLE_STILL_RUNNING reap (rc=\{final_rc}, retryable=\{final_rem}, ownership_lost=\{total_lost}, quarantined_pidfds=\{startup_quarantined_pidfds.length()}, c_quarantined=\{c_q_final}); cause=\{primary_err}",
     )
   }
   SpawnFailed(
@@ -1411,10 +1493,10 @@ fn reap_startup_or_propagate(
 
 ///|
 /// Package-internal parallel nonblocking READY handshake across spawned worker
-/// FDs under an absolute `CLOCK_MONOTONIC` deadline. Watches already-ready
-/// workers for premature `POLLHUP`/`POLLERR`/unsolicited data so a ready-then-dead
-/// worker never busy-spins and never yields `Ok(pool)`.
-fn run_ready_handshake_on_fds(
+/// FDs under a caller-supplied single absolute `CLOCK_MONOTONIC` startup deadline.
+/// Watches already-ready workers for premature `POLLHUP`/`POLLERR`/unsolicited
+/// data so a ready-then-dead worker never busy-spins and never yields `Ok(pool)`.
+fn run_ready_handshake_on_fds_with_deadline(
   fds : FixedArray[Int],
   pids : FixedArray[Int],
   pidfds : FixedArray[Int],
@@ -1422,6 +1504,8 @@ fn run_ready_handshake_on_fds(
   pgid : Int,
   eff_chunk : Int,
   eff_deadline : Int,
+  start_ms : Int64,
+  abs_deadline_ms : Int64,
   expected_build_digest : Bytes,
   expected_table_digest : Bytes,
 ) -> Result[MtPool, MtBatchError] {
@@ -1442,8 +1526,7 @@ fn run_ready_handshake_on_fds(
       )
     }
   }
-  let start_ms = ffi_sfmt_monotonic_ms()
-  if start_ms <= 0L {
+  if start_ms <= 0L || abs_deadline_ms <= 0L {
     return Err(
       reap_startup_or_propagate(
         fds,
@@ -1451,11 +1534,10 @@ fn run_ready_handshake_on_fds(
         pidfds,
         workers,
         20,
-        ProtocolError("CLOCK_MONOTONIC failed during READY handshake"),
+        ProtocolError("invalid CLOCK_MONOTONIC deadline during READY handshake"),
       ),
     )
   }
-  let abs_deadline_ms = start_ms + eff_deadline.to_int64()
   let ready_done : FixedArray[Bool] = FixedArray::make(workers, false)
   let hdr_bufs : Array[FixedArray[Byte]] = Array::makei(workers, fn(_i) {
     FixedArray::make(SFMT_HEADER_BYTES, b'\x00')
@@ -1748,6 +1830,49 @@ fn run_ready_handshake_on_fds(
 }
 
 ///|
+/// Package-internal convenience wrapper computing a fresh monotonic deadline
+/// for direct whitebox READY handshake tests.
+#warnings("-unused_value")
+fn run_ready_handshake_on_fds(
+  fds : FixedArray[Int],
+  pids : FixedArray[Int],
+  pidfds : FixedArray[Int],
+  workers : Int,
+  pgid : Int,
+  eff_chunk : Int,
+  eff_deadline : Int,
+  expected_build_digest : Bytes,
+  expected_table_digest : Bytes,
+) -> Result[MtPool, MtBatchError] {
+  let start_ms = ffi_sfmt_monotonic_ms()
+  if start_ms <= 0L {
+    return Err(
+      reap_startup_or_propagate(
+        fds,
+        pids,
+        pidfds,
+        workers,
+        20,
+        ProtocolError("CLOCK_MONOTONIC failed during READY handshake"),
+      ),
+    )
+  }
+  run_ready_handshake_on_fds_with_deadline(
+    fds,
+    pids,
+    pidfds,
+    workers,
+    pgid,
+    eff_chunk,
+    eff_deadline,
+    start_ms,
+    start_ms + eff_deadline.to_int64(),
+    expected_build_digest,
+    expected_table_digest,
+  )
+}
+
+///|
 /// Open an isolated-heap worker pool from an already-validated config and
 /// expected `(build_digest, table_digest)` pins.
 ///
@@ -1810,10 +1935,32 @@ fn open_pool_internal(
       revents: [],
     })
   }
-  // R1-09: Refuse pool creation while prior unconfirmed startup PIDs remain quarantined.
+  // Single absolute CLOCK_MONOTONIC startup deadline covering quarantine check,
+  // binary open/hash, all worker spawns, liveness checks, and READY handshakes.
+  let startup_start_ms = ffi_sfmt_monotonic_ms()
+  if startup_start_ms <= 0L {
+    return Err(ProtocolError("CLOCK_MONOTONIC failed at pool startup"))
+  }
+  let startup_abs_deadline_ms = startup_start_ms + eff_deadline.to_int64()
+
+  // R1-09: Refuse pool creation while prior unconfirmed startup pidfds remain
+  // quarantined in either MoonBit or C launch-teardown quarantine.
   match retry_reap_startup_quarantine() {
     Ok(_) => ()
     Err(e) => return Err(e)
+  }
+
+  let post_q_now = ffi_sfmt_monotonic_ms()
+  if post_q_now <= 0L {
+    return Err(ProtocolError("CLOCK_MONOTONIC failed after quarantine check"))
+  }
+  if post_q_now >= startup_abs_deadline_ms {
+    let elapsed = if post_q_now > startup_start_ms {
+      (post_q_now - startup_start_ms).to_int()
+    } else {
+      eff_deadline
+    }
+    return Err(DeadlineExceeded(elapsed))
   }
 
   let bin_bytes = @crypto_codec.utf8_encode_strict(cfg.worker_bin) catch {
@@ -1858,24 +2005,90 @@ fn open_pool_internal(
   let mut pgid = 0
 
   for w = 0; w < workers; w = w + 1 {
-    let rc = ffi_sfmt_spawn_worker_fd(
-      exec_fd,
-      bin_bytes,
-      bin_bytes.length(),
-      w,
-      pgid,
-      out_fd,
-      out_pid,
-      out_pidfd,
-    )
+    let now_ms = ffi_sfmt_monotonic_ms()
+    if now_ms <= 0L {
+      let _ = ffi_sfmt_close_fd(exec_fd)
+      return Err(
+        reap_startup_or_propagate(
+          fds,
+          pids,
+          pidfds,
+          w,
+          20,
+          ProtocolError("CLOCK_MONOTONIC failed during worker spawn"),
+        ),
+      )
+    }
+    let rem_ms_64 = startup_abs_deadline_ms - now_ms
+    if rem_ms_64 <= 0L {
+      let _ = ffi_sfmt_close_fd(exec_fd)
+      let elapsed = if now_ms > startup_start_ms {
+        (now_ms - startup_start_ms).to_int()
+      } else {
+        eff_deadline
+      }
+      return Err(
+        reap_startup_or_propagate(
+          fds,
+          pids,
+          pidfds,
+          w,
+          20,
+          DeadlineExceeded(elapsed),
+        ),
+      )
+    }
+    let rem_ms = if rem_ms_64 > 2147483647L {
+      2147483647
+    } else {
+      rem_ms_64.to_int()
+    }
+    let rc = if wb_test_pre_exec_delay_ms.val > 0 ||
+      wb_test_launch_reap_flags.val != SFMT_REAP_FLAG_ALLOW_SIGKILL {
+      ffi_sfmt_spawn_worker_fd_test_launch_stall(
+        exec_fd,
+        bin_bytes,
+        bin_bytes.length(),
+        w,
+        pgid,
+        rem_ms,
+        wb_test_pre_exec_delay_ms.val,
+        wb_test_launch_reap_flags.val,
+        out_fd,
+        out_pid,
+        out_pidfd,
+      )
+    } else {
+      ffi_sfmt_spawn_worker_fd_with_deadline(
+        exec_fd,
+        bin_bytes,
+        bin_bytes.length(),
+        w,
+        pgid,
+        rem_ms,
+        out_fd,
+        out_pid,
+        out_pidfd,
+      )
+    }
     if rc != 0 {
       let fail_class = ffi_sfmt_last_spawn_failure_class()
       let _ = ffi_sfmt_close_fd(exec_fd)
-      let primary_err = classify_clone3_spawn_error(
-        rc,
-        fail_class,
-        "clone3 worker launch failed for worker \{w} (rc=\{rc}, class=\{fail_class})",
-      )
+      let primary_err = if fail_class == SFMT_SPAWN_FAIL_TIMEOUT {
+        let end_ms = ffi_sfmt_monotonic_ms()
+        let elapsed = if end_ms > startup_start_ms {
+          (end_ms - startup_start_ms).to_int()
+        } else {
+          eff_deadline
+        }
+        DeadlineExceeded(elapsed)
+      } else {
+        classify_clone3_spawn_error(
+          rc,
+          fail_class,
+          "clone3 worker launch failed for worker \{w} (rc=\{rc}, class=\{fail_class})",
+        )
+      }
       return Err(
         reap_startup_or_propagate(
           fds,
@@ -1916,7 +2129,7 @@ fn open_pool_internal(
   let _ = ffi_sfmt_close_fd(exec_fd)
 
   match
-    run_ready_handshake_on_fds(
+    run_ready_handshake_on_fds_with_deadline(
       fds,
       pids,
       pidfds,
@@ -1924,6 +2137,8 @@ fn open_pool_internal(
       pgid,
       eff_chunk,
       eff_deadline,
+      startup_start_ms,
+      startup_abs_deadline_ms,
       expected_build_digest,
       expected_table_digest,
     ) {
