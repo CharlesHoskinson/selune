@@ -228,16 +228,35 @@ pub fn FpP256::sqr(self : FpP256) -> FpP256 {
 }
 
 ///|
-/// Constant-time Fermat modular inverse `x^(p - 2) mod p` (`ECDSA-004`, `ALG-Q4`).
-/// Returns `0` when `self == 0` in constant time.
-pub fn FpP256::inv_ct(self : FpP256) -> FpP256 {
+/// Package-private checked constant-time modular inverse over `FpP256`
+/// returning `(inv, valid_mask)` (`SFC-022`):
+/// - `0 -> (0, -1)` (legitimate zero convention)
+/// - converged nonzero `x -> (x^{-1}, -1)`
+/// - non-convergent/faulted -> `(0, 0)` (explicit failure distinct from `0 -> 0`).
+fn FpP256::inv_ct_checked(self : FpP256) -> (FpP256, Int) {
   let a = fe9_p256_zero()
   let out = fe9_p256_zero()
   fe9_p256_from_fp(a, self)
-  fe9_p256_inv_ct(out, a)
-  let res = fe9_p256_to_fp(out)
+  let valid_mask = safegcd30_fe9_p256_inv_ct_checked(out.limbs, a.limbs)
+  let raw = fe9_p256_to_fp(out)
   fe9_p256_wipe(a)
   fe9_p256_wipe(out)
+  let m = sg30_valid_mask_to_u64(valid_mask)
+  let masked : @core.U256 = {
+    l0: raw.mont.l0 & m,
+    l1: raw.mont.l1 & m,
+    l2: raw.mont.l2 & m,
+    l3: raw.mont.l3 & m,
+  }
+  ({ mont: masked }, valid_mask)
+}
+
+///|
+/// Constant-time modular inverse `x^{-1} mod p` via 30-bit Bernstein-Yang SafeGCD
+/// (`ECDSA-004`, `ALG-Q4`). Returns `0` when `self == 0` in constant time; masks
+/// any unverified result to `0` branchlessly (`SFC-022`).
+pub fn FpP256::inv_ct(self : FpP256) -> FpP256 {
+  let (res, _valid_mask) = self.inv_ct_checked()
   res
 }
 
@@ -376,13 +395,32 @@ pub fn FnP256::sqr(self : FnP256) -> FnP256 {
 }
 
 ///|
+/// Package-private checked constant-time modular inverse over `FnP256`
+/// returning `(inv, valid_mask)` (`SFC-022`):
+/// `valid_mask == -1` iff verified (`0 -> (0, -1)`), `0` iff faulted (`(0, 0)`).
+fn FnP256::inv_ct_checked(self : FnP256) -> (FnP256, Int) {
+  let (inv_xr, valid_mask) = safegcd30_p256_n_inv_ct(self.mont)
+  let out_mont = mont_mul_u256(
+    inv_xr, k_p256_n_mont_r3, k_p256_n, P256_N_M0INV,
+  )
+  let m = sg30_valid_mask_to_u64(valid_mask)
+  let masked : @core.U256 = {
+    l0: out_mont.l0 & m,
+    l1: out_mont.l1 & m,
+    l2: out_mont.l2 & m,
+    l3: out_mont.l3 & m,
+  }
+  ({ mont: masked }, valid_mask)
+}
+
+///|
 /// Constant-time modular inverse `x^{-1} mod n` via 30-bit Bernstein-Yang SafeGCD
 /// (`divsteps_30`, fixed 600 steps, zero secret branches/indexing, `ECDSA-004`).
 /// Exploits `(x * R)^{-1} * R^3 * R^{-1} = x^{-1} * R mod n` (single Montgomery mul!).
 /// Returns `0` when `self == 0` in constant time.
 pub fn FnP256::inv_ct(self : FnP256) -> FnP256 {
-  let inv_xr = safegcd30_p256_n_inv_ct(self.mont)
-  { mont: mont_mul_u256(inv_xr, k_p256_n_mont_r3, k_p256_n, P256_N_M0INV) }
+  let (res, _valid_mask) = self.inv_ct_checked()
+  res
 }
 
 ///|
@@ -524,10 +562,21 @@ pub fn SecretScalarP256::from_nonzero(
 }
 
 ///|
+/// Package-private checked constant-time modular inverse returning BOTH the masked
+/// inverse AND the `SFC-022` convergence validity mask (`-1` iff verified, `0` iff faulted).
+fn SecretScalarP256::ct_inv_checked(
+  self : SecretScalarP256,
+) -> (SecretScalarP256, Int) {
+  let (inv, valid_mask) = safegcd30_p256_n_inv_ct(self.inner)
+  ({ inner: inv }, valid_mask)
+}
+
+///|
 /// Constant-time modular inverse `self^{-1} mod n` directly on `SecretScalarP256` (Bone 5a).
 /// Uses constant-time 30-bit Bernstein-Yang SafeGCD ONLY — NEVER `inv_public`.
 pub fn SecretScalarP256::ct_inv(self : SecretScalarP256) -> SecretScalarP256 {
-  { inner: safegcd30_p256_n_inv_ct(self.inner) }
+  let (inv, _valid_mask) = safegcd30_p256_n_inv_ct(self.inner)
+  { inner: inv }
 }
 
 ///|
@@ -626,35 +675,61 @@ pub fn SecretResidueP256::ct_to_secret_scalar(
 }
 
 ///|
-/// Constant-time ECDSA signing core `s = k^{-1} * (z + r * d) mod n` for `P-256` (Bone 5a).
-/// Composes `ct_inv`, `ct_mul_mod_n`, `ct_add_mod_n`, `ct_mul_secret`, and masked
-/// `is_zero_choice` so `k`, `d`, `k^{-1}`, `r * d`, and `z + r * d` remain inside
-/// opaque secret types until the final public signature scalar `s`.
-/// Returns `None` iff `s == 0 mod n` (standard RFC 6979 retry condition).
-pub fn SecretScalarP256::ct_sign_s(
-  k_secret : SecretScalarP256,
+/// Package-private checked signing core folding BOTH `s != 0` AND the `SFC-022`
+/// SafeGCD30 convergence `inv_valid_mask` branchlessly into the terminal status
+/// before declassifying the public signature scalar `s` (`SFC-022`).
+fn SecretScalarP256::ct_sign_s_from_inv(
+  k_inv : SecretScalarP256,
+  inv_valid_mask : Int,
   r_scalar : NonZeroScalarP256,
   d_secret : SecretScalarP256,
   z_scalar : FnP256,
 ) -> NonZeroScalarP256? {
-  let k_inv = k_secret.ct_inv()
   let rd = d_secret.ct_mul_mod_n(r_scalar)
   let z_plus_rd = rd.ct_add_mod_n(z_scalar)
   let s_res = z_plus_rd.ct_mul_secret(k_inv)
-  if s_res.is_zero_choice().to_bool() {
-    None
-  } else {
+  let valid_u64 = sg30_valid_mask_to_u64(inv_valid_mask)
+  let masked_s : @core.U256 = {
+    l0: s_res.inner.l0 & valid_u64,
+    l1: s_res.inner.l1 & valid_u64,
+    l2: s_res.inner.l2 & valid_u64,
+    l3: s_res.inner.l3 & valid_u64,
+  }
+  let inv_ok = sg30_valid_mask_to_choice(inv_valid_mask)
+  let s_nz = @core.ct_is_zero_u256(masked_s).not()
+  let ok = inv_ok.bit_and(s_nz)
+  if ok.to_bool() {
     Some({
       inner: {
         mont: mont_from_normal(
-          s_res.inner,
+          masked_s,
           k_p256_n_mont_r2,
           k_p256_n,
           P256_N_M0INV,
         ),
       },
     })
+  } else {
+    None
   }
+}
+
+///|
+/// Constant-time ECDSA signing core `s = k^{-1} * (z + r * d) mod n` for `P-256` (Bone 5a).
+/// Composes `ct_inv_checked`, `ct_mul_mod_n`, `ct_add_mod_n`, `ct_mul_secret`, and masked
+/// `SFC-022` validity + zero folding so `k`, `d`, `k^{-1}`, `r * d`, and `z + r * d` remain
+/// inside opaque secret types until the final public signature scalar `s`.
+/// Returns `None` iff `s == 0 mod n` OR the `SFC-022` convergence guard rejects `k^{-1}`.
+pub fn SecretScalarP256::ct_sign_s(
+  k_secret : SecretScalarP256,
+  r_scalar : NonZeroScalarP256,
+  d_secret : SecretScalarP256,
+  z_scalar : FnP256,
+) -> NonZeroScalarP256? {
+  let (k_inv, inv_valid_mask) = k_secret.ct_inv_checked()
+  SecretScalarP256::ct_sign_s_from_inv(
+    k_inv, inv_valid_mask, r_scalar, d_secret, z_scalar,
+  )
 }
 
 ///|

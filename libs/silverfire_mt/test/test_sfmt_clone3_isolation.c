@@ -12,7 +12,7 @@
  *       host reapers CANNOT steal the admitted worker (`ECHILD`), while negative
  *       controls prove LIVE that (i) plain `clone3(CLONE_PIDFD, exit_signal = 0)`
  *       WITHOUT `CLONE_AUTOREAP` loses clone-class ownership across `execveat`
- *       (Linux `fs/exec.c:begin_new_exec()` resets `exit_signal = SIGCHLD`), and
+ *       (Linux `kernel/exit.c:exit_notify()` resets `exit_signal = SIGCHLD`), and
  *       (ii) `SIGCHLD`-class launch (matching glibc 2.43 `pidfd_spawn`) is stolen
  *       by `waitpid(-1, 0)` and `CLONE_AUTOREAP` rejects `exit_signal = SIGCHLD`
  *       with `EINVAL`.
@@ -91,6 +91,21 @@ static int read_all_nb(int fd, uint8_t *buf, int len, int64_t deadline_ms) {
 
 /* Mock worker entry invoked when argv[1] == "--sfmt-fd". */
 static int run_mock_worker(int fd, int wid, int ppid) {
+  /* wid == 30: verify ALL inherited catchable signal dispositions (including
+   * SIG_IGN which Linux preserves across execveat unless reset pre-exec!) were
+   * reset to SIG_DFL BEFORE sfmt_worker_bootstrap touches SIGPIPE. */
+  if (wid == 30) {
+    const int check_sigs[] = {
+        SIGHUP, SIGINT, SIGPIPE, SIGALRM, SIGTERM, SIGUSR1, SIGUSR2, SIGCHLD,
+        SIGRTMIN,
+    };
+    for (size_t i = 0; i < sizeof(check_sigs) / sizeof(check_sigs[0]); i++) {
+      struct sigaction cur_sa;
+      memset(&cur_sa, 0, sizeof(cur_sa));
+      if (sigaction(check_sigs[i], NULL, &cur_sa) != 0) _exit(31);
+      if (cur_sa.sa_handler != SIG_DFL) _exit(32 + (int)i);
+    }
+  }
   int32_t my_pid = sfmt_worker_bootstrap(ppid);
   struct rlimit rl;
   if (getrlimit(RLIMIT_CORE, &rl) != 0 || rl.rlim_cur != 0) _exit(11);
@@ -101,12 +116,13 @@ static int run_mock_worker(int fd, int wid, int ppid) {
   sigemptyset(&cur);
   if (sigprocmask(SIG_SETMASK, NULL, &cur) != 0) _exit(13);
   if (sigismember(&cur, SIGTERM) || sigismember(&cur, SIGINT) ||
-      sigismember(&cur, SIGUSR1) || sigismember(&cur, SIGCHLD)) {
+      sigismember(&cur, SIGUSR1) || sigismember(&cur, SIGUSR2) ||
+      sigismember(&cur, SIGHUP) || sigismember(&cur, SIGCHLD)) {
     _exit(14);
   }
 
-  /* wid == 10: immediate exit(0) (tests SFC-015 immediate-exit atomic pidfd). */
-  if (wid == 10) {
+  /* wid == 10 or 30: immediate exit(0). */
+  if (wid == 10 || wid == 30) {
     _exit(0);
   }
   /* wid == 11: immediate exit(42) (tests exact exit status preservation). */
@@ -207,6 +223,109 @@ static void run_seccomp_subtest(
   close(cpfd);
   printf("FIXTURE_E_SECCOMP_%s_PASS (rc=-%u, class=%d, zero_fallback, zero_fd_leak)\n",
          label, (unsigned)inject_err, expected_fail_class);
+}
+
+static int install_close_range_seccomp_filter(
+    uint16_t close_range_err, int block_getdents, uint16_t getdents_err) {
+  struct sock_filter filter[] = {
+      /* Load arch */
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (uint32_t)offsetof(struct seccomp_data, arch)),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SFMT_SECCOMP_ARCH, 1, 0),
+      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+      /* Load syscall nr */
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (uint32_t)offsetof(struct seccomp_data, nr)),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)SYS_close_range, 0, 1),
+      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (uint32_t)close_range_err),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)SYS_getdents64, 0, 1),
+      BPF_STMT(BPF_RET | BPF_K,
+               block_getdents ? (SECCOMP_RET_ERRNO | (uint32_t)getdents_err)
+                              : SECCOMP_RET_ALLOW),
+      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+  };
+  struct sock_fprog prog = {
+      .len = (unsigned short)(sizeof(filter) / sizeof(filter[0])),
+      .filter = filter,
+  };
+  if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) return -1;
+  if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog) != 0) return -1;
+  return 0;
+}
+
+static void run_procfs_fd_fallback_subtests(
+    int32_t exec_fd, const uint8_t *bin_u8, int32_t bin_len) {
+  /* (1) Positive fallback: SYS_close_range returns ENOSYS; child walks /proc/self/fd
+   * via SYS_openat/SYS_getdents64 (testing high FD > 65536 when RLIMIT_NOFILE allows)
+   * and still reaches worker with sfmt_count_open_fds() == 4! */
+  {
+    struct clone_args cl;
+    memset(&cl, 0, sizeof(cl));
+    int cpfd = -1;
+    cl.flags = CLONE_PIDFD | CLONE_AUTOREAP;
+    cl.pidfd = (uint64_t)(uintptr_t)&cpfd;
+    cl.exit_signal = 0ULL;
+    long cpid = syscall(SYS_clone3, &cl, sizeof(cl));
+    assert(cpid >= 0);
+    if (cpid == 0) {
+      int p[2] = {-1, -1};
+      if (pipe(p) != 0) _exit(81);
+      int high_fd = -1;
+      struct rlimit rl;
+      if (getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur > 70010) {
+        high_fd = dup2(p[0], 70000);
+        if (high_fd != 70000) _exit(82);
+      }
+      if (install_close_range_seccomp_filter((uint16_t)ENOSYS, 0, 0) != 0) _exit(83);
+      int32_t wf = -1, wp = -1, wpfd = -1, disp = 0;
+      if (sfmt_spawn_worker_fd(exec_fd, bin_u8, bin_len, 10, 0, &wf, &wp, &wpfd) != 0) _exit(84);
+      struct pollfd pf = {.fd = wpfd, .events = POLLIN, .revents = 0};
+      if (poll(&pf, 1, 5000) != 1) _exit(85);
+      int32_t ec = -1;
+      if (sfmt_pidfd_exit_status(wpfd, &ec) != 1) _exit(86);
+      if (!WIFEXITED(ec) || WEXITSTATUS(ec) != 0) _exit(87);
+      (void)sfmt_close_fd(wf);
+      if (sfmt_kill_and_reap_pidfds_tracked(&wpfd, 1, 50, SFMT_REAP_FLAG_ALLOW_SIGKILL, &disp) != 1) _exit(88);
+      if (disp != SFMT_REAP_CONFIRMED_EXITED || wpfd != -1) _exit(89);
+      if (high_fd >= 0) close(high_fd);
+      close(p[0]);
+      close(p[1]);
+      _exit(0);
+    }
+    struct pollfd pf = {.fd = cpfd, .events = POLLIN, .revents = 0};
+    assert(poll(&pf, 1, 5000) == 1);
+    int32_t ec = -1;
+    assert(sfmt_pidfd_exit_status(cpfd, &ec) == 1);
+    assert(WIFEXITED(ec) && WEXITSTATUS(ec) == 0);
+    close(cpfd);
+  }
+
+  /* (2) Negative fail-closed: SYS_close_range -> ENOSYS AND SYS_getdents64 -> EACCES;
+   * child CANNOT guarantee full descriptor closure, so launch MUST fail closed! */
+  {
+    struct clone_args cl;
+    memset(&cl, 0, sizeof(cl));
+    int cpfd = -1;
+    cl.flags = CLONE_PIDFD | CLONE_AUTOREAP;
+    cl.pidfd = (uint64_t)(uintptr_t)&cpfd;
+    cl.exit_signal = 0ULL;
+    long cpid = syscall(SYS_clone3, &cl, sizeof(cl));
+    assert(cpid >= 0);
+    if (cpid == 0) {
+      if (install_close_range_seccomp_filter((uint16_t)ENOSYS, 1, (uint16_t)EACCES) != 0) _exit(91);
+      int32_t wf = -1, wp = -1, wpfd = -1;
+      int32_t rc = sfmt_spawn_worker_fd(exec_fd, bin_u8, bin_len, 10, 0, &wf, &wp, &wpfd);
+      if (rc != -EACCES) _exit(92);
+      if (sfmt_last_spawn_failure_class() != SFMT_SPAWN_FAIL_EXEC) _exit(93);
+      if (wf != -1 || wp != -1 || wpfd != -1) _exit(94);
+      _exit(0);
+    }
+    struct pollfd pf = {.fd = cpfd, .events = POLLIN, .revents = 0};
+    assert(poll(&pf, 1, 5000) == 1);
+    int32_t ec = -1;
+    assert(sfmt_pidfd_exit_status(cpfd, &ec) == 1);
+    assert(WIFEXITED(ec) && WEXITSTATUS(ec) == 0);
+    close(cpfd);
+  }
+  printf("FIXTURE_F2_PROCFS_FD_FALLBACK_PASS (close_range=ENOSYS->procfs_cloexec_ok, getdents64=EACCES->fail_closed)\n");
 }
 
 int main(int argc, char **argv) {
@@ -331,7 +450,7 @@ int main(int argc, char **argv) {
 
     /* NEGATIVE CONTROL B-NEG1: Plain clone3(CLONE_PIDFD, exit_signal=0) WITHOUT
      * CLONE_AUTOREAP loses clone-class ownership across execveat on Linux
-     * (fs/exec.c:begin_new_exec resets exit_signal=SIGCHLD), so waitpid(-1, 0)
+     * (kernel/exit.c:exit_notify resets exit_signal=SIGCHLD), so waitpid(-1, 0)
      * STEALS it and waitid(P_PIDFD, ..., WEXITED|WNOHANG|__WALL) hits ECHILD! */
     {
       int true_fd = open("/bin/true", O_RDONLY | O_CLOEXEC);
@@ -471,6 +590,9 @@ int main(int argc, char **argv) {
     assert(sfmt_classify_clone3_errno(EPERM) == SFMT_SPAWN_FAIL_CLONE3_EPERM);
     assert(sfmt_classify_clone3_errno(EINVAL) == SFMT_SPAWN_FAIL_CLONE3_EINVAL);
     assert(sfmt_classify_clone3_errno(ENOMEM) == SFMT_SPAWN_FAIL_CLONE3_OTHER);
+    /* SFC-016: INT32_MIN negation UB safety */
+    assert(sfmt_classify_clone3_errno(INT32_MIN) == SFMT_SPAWN_FAIL_CLONE3_OTHER);
+    assert(sfmt_classify_clone3_errno(INT32_MAX) == SFMT_SPAWN_FAIL_CLONE3_OTHER);
 
     /* Simulated fault injection check. */
     int32_t sf = -1, sp = -1, spfd = -1;
@@ -485,6 +607,166 @@ int main(int argc, char **argv) {
     run_seccomp_subtest("ENOSYS", exec_fd, bin_u8, bin_len, (uint16_t)ENOSYS, SFMT_SPAWN_FAIL_CLONE3_ENOSYS);
     run_seccomp_subtest("EPERM", exec_fd, bin_u8, bin_len, (uint16_t)EPERM, SFMT_SPAWN_FAIL_CLONE3_EPERM);
     run_seccomp_subtest("EINVAL", exec_fd, bin_u8, bin_len, (uint16_t)EINVAL, SFMT_SPAWN_FAIL_CLONE3_EINVAL);
+  }
+
+  /* -------------------------------------------------------------------------
+   * (f) R4 Hardening:
+   *     (1) Inherited catchable signal disposition reset (1..NSIG -> SIG_DFL)
+   *     (2) /proc/self/fd fallback on close_range failure + fail-closed control
+   *     (3) Foreign exited pidfd st_ino/ppid rejection on ECHILD + FD reuse
+   *     (4) Launch deadline + WorkerLost cleanup disposition classification
+   * ------------------------------------------------------------------------- */
+  {
+    /* (f.1) Inherited catchable SIG_IGN dispositions MUST be reset to SIG_DFL
+     * via raw SYS_rt_sigaction in pre-exec child (even signals beyond the old 4!). */
+    const int test_sigs[] = {SIGHUP, SIGPIPE, SIGALRM, SIGUSR1, SIGUSR2, SIGRTMIN};
+    struct sigaction saved_sas[sizeof(test_sigs) / sizeof(test_sigs[0])];
+    struct sigaction ign_sa;
+    memset(&ign_sa, 0, sizeof(ign_sa));
+    ign_sa.sa_handler = SIG_IGN;
+    sigemptyset(&ign_sa.sa_mask);
+    for (size_t i = 0; i < sizeof(test_sigs) / sizeof(test_sigs[0]); i++) {
+      assert(sigaction(test_sigs[i], &ign_sa, &saved_sas[i]) == 0);
+    }
+
+    int32_t wf = -1, wp = -1, wpfd = -1, disp = 0;
+    assert(sfmt_spawn_worker_fd(exec_fd, bin_u8, bin_len, 30, 0, &wf, &wp, &wpfd) == 0);
+    struct pollfd pf = {.fd = wpfd, .events = POLLIN, .revents = 0};
+    assert(poll(&pf, 1, 5000) == 1);
+    int32_t exit_code = -1;
+    assert(sfmt_pidfd_exit_status(wpfd, &exit_code) == 1);
+    assert(WIFEXITED(exit_code) && WEXITSTATUS(exit_code) == 0);
+    assert(sfmt_close_fd(wf) == 0);
+    assert(sfmt_kill_and_reap_pidfds_tracked(&wpfd, 1, 50, SFMT_REAP_FLAG_ALLOW_SIGKILL, &disp) == 1);
+    assert(disp == SFMT_REAP_CONFIRMED_EXITED && wpfd == -1);
+
+    /* Confirm parent dispositions were NOT clobbered and restore them cleanly. */
+    for (size_t i = 0; i < sizeof(test_sigs) / sizeof(test_sigs[0]); i++) {
+      struct sigaction cur_sa;
+      assert(sigaction(test_sigs[i], NULL, &cur_sa) == 0);
+      assert(cur_sa.sa_handler == SIG_IGN);
+      assert(sigaction(test_sigs[i], &saved_sas[i], NULL) == 0);
+    }
+    printf("FIXTURE_F1_ALL_CATCHABLE_SIGNALS_RESET_PASS (SIGHUP/SIGPIPE/SIGALRM/SIGUSR1/SIGUSR2/SIGRTMIN->SIG_DFL)\n");
+
+    /* (f.2) /proc/self/fd fallback when close_range returns ENOSYS + fail-closed check. */
+    run_procfs_fd_fallback_subtests(exec_fd, bin_u8, bin_len);
+
+    /* (f.3) SFC-038: Pure classifier AND live foreign EXITED pidfd st_ino/ppid rejection. */
+    int32_t my_pid = (int32_t)getpid();
+    /* ECHILD && has_exit_info MUST require BOTH ino_match != 0 AND info_ppid == self_pid! */
+    assert(sfmt_classify_pidfd_reap_disposition_v2(
+               5, -1, 0, ECHILD, 1, 0, 1, my_pid, my_pid, 0) == SFMT_REAP_OWNERSHIP_LOST);
+    assert(sfmt_classify_pidfd_reap_disposition_v2(
+               5, -1, 0, ECHILD, 1, 0, 1, my_pid + 1, my_pid, 1) == SFMT_REAP_OWNERSHIP_LOST);
+    assert(sfmt_classify_pidfd_reap_disposition_v2(
+               5, -1, 0, ECHILD, 1, 0, 1, 0, my_pid, 1) == SFMT_REAP_OWNERSHIP_LOST);
+    assert(sfmt_classify_pidfd_reap_disposition_v2(
+               5, -1, 0, ECHILD, 1, 0, 1, my_pid, my_pid, 1) == SFMT_REAP_CONFIRMED_EXITED);
+    /* wait_rc == 0 with ioctl failure MUST fail closed (never send blind SIGKILL!). */
+    assert(sfmt_classify_pidfd_reap_disposition_v2(
+               5, 0, 0, 0, 1, -1, 0, my_pid, my_pid, 1) == SFMT_REAP_OWNERSHIP_LOST);
+    assert(sfmt_classify_pidfd_reap_disposition_v2(
+               5, 0, 123, 0, 1, 0, 0, my_pid, my_pid, 0) == SFMT_REAP_OWNERSHIP_LOST);
+    assert(sfmt_classify_pidfd_reap_disposition_v2(
+               5, 0, 123, 0, 1, 0, 0, my_pid + 1, my_pid, 1) == SFMT_REAP_OWNERSHIP_LOST);
+
+    /* Live foreign EXITED pidfd (grandchild process): PIDFD_INFO_EXIT is present and
+     * waitid returns ECHILD, yet sfmt_kill_and_reap_pidfds_tracked MUST reject it
+     * both directly AND when dup2'd onto a previously-owned worker FD number! */
+    int gp_pipe[2] = {-1, -1}, go_pipe[2] = {-1, -1};
+    assert(pipe2(gp_pipe, O_CLOEXEC) == 0 && pipe2(go_pipe, O_CLOEXEC) == 0);
+    struct clone_args hcl;
+    memset(&hcl, 0, sizeof(hcl));
+    int hpfd = -1;
+    hcl.flags = CLONE_PIDFD | CLONE_AUTOREAP;
+    hcl.pidfd = (uint64_t)(uintptr_t)&hpfd;
+    hcl.exit_signal = 0ULL;
+    long hpid = syscall(SYS_clone3, &hcl, sizeof(hcl));
+    assert(hpid >= 0);
+    if (hpid == 0) {
+      close(gp_pipe[0]);
+      close(go_pipe[1]);
+      struct clone_args gcl;
+      memset(&gcl, 0, sizeof(gcl));
+      gcl.exit_signal = (uint64_t)SIGCHLD;
+      long gpid = syscall(SYS_clone3, &gcl, sizeof(gcl));
+      if (gpid == 0) {
+        char b;
+        (void)read(go_pipe[0], &b, 1);
+        _exit(7);
+      }
+      int32_t gp32 = (int32_t)gpid;
+      (void)write(gp_pipe[1], &gp32, sizeof(gp32));
+      int gst = 0;
+      (void)waitpid((pid_t)gpid, &gst, 0);
+      _exit(0);
+    }
+    close(gp_pipe[1]);
+    close(go_pipe[0]);
+    int32_t grand_pid = -1;
+    assert(read(gp_pipe[0], &grand_pid, sizeof(grand_pid)) == (ssize_t)sizeof(grand_pid));
+    close(gp_pipe[0]);
+    assert(grand_pid > 0);
+    int32_t foreign_pfd = (int32_t)syscall(SYS_pidfd_open, (pid_t)grand_pid, 0U);
+    assert(foreign_pfd >= 0);
+    int32_t foreign_pfd_dup = fcntl(foreign_pfd, F_DUPFD_CLOEXEC, 0);
+    assert(foreign_pfd_dup >= 0);
+    close(go_pipe[1]); /* Release grandchild to exit. */
+    struct pollfd fpf = {.fd = foreign_pfd, .events = POLLIN, .revents = 0};
+    assert(poll(&fpf, 1, 5000) == 1);
+    struct pollfd hpf = {.fd = hpfd, .events = POLLIN, .revents = 0};
+    assert(poll(&hpf, 1, 5000) == 1);
+    close(hpfd);
+
+    /* Confirm the kernel really reports PIDFD_INFO_EXIT on this foreign pidfd! */
+    int32_t f_exit = -1;
+    assert(sfmt_pidfd_exit_status(foreign_pfd, &f_exit) == 1);
+    assert(WIFEXITED(f_exit) && WEXITSTATUS(f_exit) == 7);
+
+    /* Direct foreign exited pidfd MUST return -ECHILD / OWNERSHIP_LOST! */
+    int32_t fdisp = 0;
+    assert(sfmt_kill_and_reap_pidfds_tracked(
+               &foreign_pfd, 1, 10, SFMT_REAP_FLAG_ALLOW_SIGKILL, &fdisp) == -ECHILD);
+    assert(fdisp == SFMT_REAP_OWNERSHIP_LOST && foreign_pfd == SFMT_PIDFD_LOST);
+
+    /* Reused FD-number attack: spawn real worker, let it exit & autoreap, then
+     * overwrite its EXACT FD number with foreign_pfd_dup (different st_ino!). */
+    int32_t rw_f = -1, rw_p = -1, rw_pfd = -1;
+    assert(sfmt_spawn_worker_fd(exec_fd, bin_u8, bin_len, 10, 0, &rw_f, &rw_p, &rw_pfd) == 0);
+    struct pollfd rpf = {.fd = rw_pfd, .events = POLLIN, .revents = 0};
+    assert(poll(&rpf, 1, 5000) == 1);
+    assert(sfmt_close_fd(rw_f) == 0);
+    /* Overwrite rw_pfd FD slot directly (bypassing unregister!) with foreign exited pidfd. */
+    assert(dup2(foreign_pfd_dup, rw_pfd) == rw_pfd);
+    close(foreign_pfd_dup);
+    int32_t rdisp = 0;
+    assert(sfmt_kill_and_reap_pidfds_tracked(
+               &rw_pfd, 1, 10, SFMT_REAP_FLAG_ALLOW_SIGKILL, &rdisp) == -ECHILD);
+    assert(rdisp == SFMT_REAP_OWNERSHIP_LOST && rw_pfd == SFMT_PIDFD_LOST);
+    printf("FIXTURE_F3_FOREIGN_EXITED_PIDFD_INO_PPID_REJECT_PASS (direct + FD-reuse st_ino mismatch -> OWNERSHIP_LOST)\n");
+
+    /* (f.4) SFC-015: Launch deadline validation & WorkerLost cleanup classifier. */
+    int32_t fcls = 0, mq = 0;
+    assert(sfmt_classify_launch_cleanup(1, SFMT_REAP_CONFIRMED_EXITED, ENOEXEC, &fcls, &mq) == -ENOEXEC);
+    assert(fcls == SFMT_SPAWN_FAIL_EXEC && mq == 0);
+    assert(sfmt_classify_launch_cleanup(-EAGAIN, SFMT_REAP_RETRYABLE_STILL_RUNNING, ETIMEDOUT, &fcls, &mq) == -EAGAIN);
+    assert(fcls == SFMT_SPAWN_FAIL_WORKER_LOST && mq == 1);
+    assert(sfmt_classify_launch_cleanup(-ECHILD, SFMT_REAP_OWNERSHIP_LOST, ENOEXEC, &fcls, &mq) == -ECHILD);
+    assert(fcls == SFMT_SPAWN_FAIL_WORKER_LOST && mq == 0);
+
+    int32_t df = -1, dp = -1, dpfd = -1;
+    assert(sfmt_spawn_worker_fd_with_deadline(exec_fd, bin_u8, bin_len, 10, 0, -1, &df, &dp, &dpfd) == -EINVAL);
+    assert(sfmt_last_spawn_failure_class() == SFMT_SPAWN_FAIL_ARG);
+    assert(sfmt_spawn_worker_fd_with_deadline(exec_fd, bin_u8, bin_len, 10, 0, 5000, &df, &dp, &dpfd) == 0);
+    struct pollfd dpf = {.fd = dpfd, .events = POLLIN, .revents = 0};
+    assert(poll(&dpf, 1, 5000) == 1);
+    assert(sfmt_close_fd(df) == 0);
+    int32_t ddisp = 0;
+    assert(sfmt_kill_and_reap_pidfds_tracked(&dpfd, 1, 50, SFMT_REAP_FLAG_ALLOW_SIGKILL, &ddisp) == 1);
+    assert(ddisp == SFMT_REAP_CONFIRMED_EXITED && dpfd == -1);
+    assert(sfmt_quarantined_spawn_pidfd_count() == 0);
+    printf("FIXTURE_F4_LAUNCH_DEADLINE_AND_WORKER_LOST_PASS (monotonic poll + WorkerLost quarantine verified)\n");
   }
 
   assert(sfmt_close_fd(exec_fd) == 0);

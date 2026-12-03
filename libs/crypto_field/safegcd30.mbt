@@ -9,14 +9,17 @@
 ///   zero new public API surface (`WD-CAG-004 == 0`).
 /// - Constant-time entrypoints (`safegcd30_*_inv_ct`): fixed 20 batches x 30 divsteps = 600
 ///   divsteps (Bernstein-Yang worst-case literature bound is 590 for 256-bit `M`; executed
-///   schedule is fixed 600 steps. Evidence boundary: implementation replay/timing is `L0`,
-///   compiled disassembly coverage and `SFC-022` runtime guard are `L2` (`V032-H-002`),
-///   and `SFC-018` full 600-step P3 convergence remains explicitly model-open with NO
-///   L2 downgrade), strictly branch-free terminal convergence guard (`g == 0` and `|f| == 1`
-///   for nonzero input, `g == 0 && f == M && d == 0` for zero input) masking unauthorized
-///   outputs to zero before state wipe, zero secret-dependent branches, zero secret-dependent
-///   indexing, zero per-iteration heap allocations, fail-closed `0 -> 0`, and best-effort
-///   managed-heap zeroization of transient state (`CAG-25`, `V032-H-007`).
+///   schedule is fixed 600 steps). Evidence boundary: there is NO SafeGCD30 `L3`
+///   convergence claim — `SFC-018` (600-step mathematical convergence) remains explicitly
+///   model-open (`OWED`); implementation replay/timing is `L0`; `SFC-022` is a runtime
+///   fail-closed guard (masking any unverified inverse to zero and propagating `valid_mask`
+///   to checked consumers before state wipe), and ONLY the branch-freeness / compiled
+///   disassembly coverage of the CT kernels (`sg30_update_de_30`, `sg30_update_fg_30_ct`,
+///   `sg30_normalize_30`, `sg30_invert_ct_core`) is backed at `L2` by disassembly
+///   (`V032-H-002`). Zero secret-dependent branches, zero secret-dependent indexing, zero
+///   per-iteration heap allocations, fail-closed `0 -> 0` (distinct from `valid_mask == 0`
+///   on checked consumers), and best-effort managed-heap zeroization of transient state
+///   (`CAG-25`, `V032-H-007`).
 /// - Public verification entrypoints (`safegcd30_*_inv_public`): variable-time `divsteps_30_var`
 ///   with `ctz` jump-ahead, 8-bit modular inverse table, active-limb length shrinking, zero
 ///   per-iteration heap allocations, and early exit on `g == 0` with deterministic cap (`<= 30`).
@@ -780,9 +783,30 @@ fn sg30_invert_ct_core(
 }
 
 ///|
+/// Branchless conversion of SafeGCD30 `valid_mask` (`-1` iff convergence verified,
+/// `0` iff non-convergent/faulted) into a strict 64-bit mask (`0xFFFF_FFFF_FFFF_FFFFUL`
+/// iff `valid_mask == -1`, else `0UL`).
+fn sg30_valid_mask_to_u64(valid_mask : Int) -> UInt64 {
+  let diff = (valid_mask ^ -1).reinterpret_as_uint()
+  let nz = (diff | (0U - diff)) >> 31
+  let valid_bit = (1U - nz).to_uint64()
+  0UL - valid_bit
+}
+
+///|
+/// Branchless conversion of SafeGCD30 `valid_mask` (`-1` iff verified) into `@core.Choice`.
+fn sg30_valid_mask_to_choice(valid_mask : Int) -> @core.Choice {
+  let diff = (valid_mask ^ -1).reinterpret_as_uint()
+  let nz = (diff | (0U - diff)) >> 31
+  @core.Choice::from_bit((1U - nz).to_uint64())
+}
+
+///|
 /// Workspace allocator wrapper around `sg30_invert_ct_core` keeping all heap
 /// allocations and MoonBit RC drops outside the audited `sg30_invert_ct_core` kernel.
-fn safegcd30_invert_ct_alloc(g : Signed30, m : ModInfo30) -> Signed30 {
+/// Returns BOTH the masked inverse `d` AND the `SFC-022` `valid_mask` (`-1` iff verified,
+/// `0` iff faulted/non-convergent) — NEVER discards `valid_mask` (`SFC-022`).
+fn safegcd30_invert_ct_alloc(g : Signed30, m : ModInfo30) -> (Signed30, Int) {
   let d : Signed30 = {
     v0: 0,
     v1: 0,
@@ -816,8 +840,8 @@ fn safegcd30_invert_ct_alloc(g : Signed30, m : ModInfo30) -> Signed30 {
     v7: m.m7,
     v8: m.m8,
   }
-  let _valid_mask = sg30_invert_ct_core(d, e, f, g, m)
-  d
+  let valid_mask = sg30_invert_ct_core(d, e, f, g, m)
+  (d, valid_mask)
 }
 
 ///|
@@ -988,14 +1012,39 @@ fn sg30_invert_public_core(g : FixedArray[Int], m : ModInfo30) -> Signed30 {
 // ============================================================================
 
 ///|
+fn safegcd30_fe9_secp_inv_ct_checked(
+  out : FixedArray[UInt64],
+  a : FixedArray[UInt64],
+) -> Int {
+  let g = signed30_from_fe9_limbs(a)
+  let (inv, valid_mask) = safegcd30_invert_ct_alloc(g, k_modinfo30_secp_p)
+  signed30_store_fe9_limbs(out, inv)
+  inv.wipe()
+  valid_mask
+}
+
+///|
 fn safegcd30_fe9_secp_inv_ct(
   out : FixedArray[UInt64],
   a : FixedArray[UInt64],
 ) -> Unit {
+  let valid_mask = safegcd30_fe9_secp_inv_ct_checked(out, a)
+  let m = sg30_valid_mask_to_u64(valid_mask)
+  for i = 0; i < 9; i = i + 1 {
+    out.unsafe_set(i, out.unsafe_get(i) & m)
+  }
+}
+
+///|
+fn safegcd30_fe9_p256_inv_ct_checked(
+  out : FixedArray[UInt64],
+  a : FixedArray[UInt64],
+) -> Int {
   let g = signed30_from_fe9_limbs(a)
-  let inv = safegcd30_invert_ct_alloc(g, k_modinfo30_secp_p)
+  let (inv, valid_mask) = safegcd30_invert_ct_alloc(g, k_modinfo30_p256_p)
   signed30_store_fe9_limbs(out, inv)
   inv.wipe()
+  valid_mask
 }
 
 ///|
@@ -1003,10 +1052,11 @@ fn safegcd30_fe9_p256_inv_ct(
   out : FixedArray[UInt64],
   a : FixedArray[UInt64],
 ) -> Unit {
-  let g = signed30_from_fe9_limbs(a)
-  let inv = safegcd30_invert_ct_alloc(g, k_modinfo30_p256_p)
-  signed30_store_fe9_limbs(out, inv)
-  inv.wipe()
+  let valid_mask = safegcd30_fe9_p256_inv_ct_checked(out, a)
+  let m = sg30_valid_mask_to_u64(valid_mask)
+  for i = 0; i < 9; i = i + 1 {
+    out.unsafe_set(i, out.unsafe_get(i) & m)
+  }
 }
 
 ///|
@@ -1030,12 +1080,19 @@ fn safegcd30_fe9_p256_inv_public(
 }
 
 ///|
-fn safegcd30_secp_n_inv_ct(a : @core.U256) -> @core.U256 {
+fn safegcd30_secp_n_inv_ct(a : @core.U256) -> (@core.U256, Int) {
   let g = signed30_from_u256(a)
-  let inv = safegcd30_invert_ct_alloc(g, k_modinfo30_secp_n)
-  let res = signed30_to_u256(inv)
+  let (inv, valid_mask) = safegcd30_invert_ct_alloc(g, k_modinfo30_secp_n)
+  let raw = signed30_to_u256(inv)
   inv.wipe()
-  res
+  let m = sg30_valid_mask_to_u64(valid_mask)
+  let res : @core.U256 = {
+    l0: raw.l0 & m,
+    l1: raw.l1 & m,
+    l2: raw.l2 & m,
+    l3: raw.l3 & m,
+  }
+  (res, valid_mask)
 }
 
 ///|
@@ -1046,12 +1103,19 @@ fn safegcd30_secp_n_inv_public(a : @core.U256) -> @core.U256 {
 }
 
 ///|
-fn safegcd30_p256_n_inv_ct(a : @core.U256) -> @core.U256 {
+fn safegcd30_p256_n_inv_ct(a : @core.U256) -> (@core.U256, Int) {
   let g = signed30_from_u256(a)
-  let inv = safegcd30_invert_ct_alloc(g, k_modinfo30_p256_n)
-  let res = signed30_to_u256(inv)
+  let (inv, valid_mask) = safegcd30_invert_ct_alloc(g, k_modinfo30_p256_n)
+  let raw = signed30_to_u256(inv)
   inv.wipe()
-  res
+  let m = sg30_valid_mask_to_u64(valid_mask)
+  let res : @core.U256 = {
+    l0: raw.l0 & m,
+    l1: raw.l1 & m,
+    l2: raw.l2 & m,
+    l3: raw.l3 & m,
+  }
+  (res, valid_mask)
 }
 
 ///|

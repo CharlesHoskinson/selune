@@ -1,7 +1,7 @@
 mars 1.0
 module SeluneV040SilverfireClosure version 0.4.0
 source drwatt "requirements.json"
-lean-import SafeGcd30Proofs from "../../../spec/SafeGcd30Proofs.lean" sha256 "1f1e2ec63cfe22febdcce27e08981987af1f2d879710ad7010e5bd5a967c0f76"
+lean-import SafeGcd30Proofs from "../../../spec/SafeGcd30Proofs.lean" sha256 "3cb07538b9ceedc9592e4d7baf5cf206394a1a71601285bd92d8364e64dd9663"
 lean-import SilverfireClosureV040Proofs from "../../../spec/SilverfireClosureV040Proofs.lean" sha256 "b80ce7d9a9c775e799b97cff23da4081889ee87503ed70ada364e9b3d046bdc8"
 
 policy NoSorry:
@@ -663,7 +663,7 @@ requirement AtomicWorkerCreation:
   x-evidence.promotes_to_ct "false"
   x-closure.target "Mt001PosixSpawnProcessIsolationImpl / MT-001"
   trust LinuxProcessModel
-  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "ce9d98635f785440b2d635c2ed2130020e06c30e56442fd528218c896d86d9da" symbol "sfmt_spawn_worker_fd"
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d7d467132f40e0dfb7f5757fa43f66060f6ac52736f6df997cbb1762c53bb251" symbol "sfmt_spawn_worker_fd"
   covers "a7955dc3-e1e9-4ca5-a3b3-e6d652e39330" digest "sha256-ears-utf8-v1:6fd429d851f4fa1bf11472b7904f4c8e20c0528df07cac10313d7589c7fbd875"
 end
 
@@ -683,7 +683,7 @@ requirement UnavailableWorkerRoute:
   x-evidence.promotes_to_ct "false"
   x-closure.target "Mt001PosixSpawnProcessIsolationImpl / MT-001"
   trust LinuxProcessModel
-  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "ce9d98635f785440b2d635c2ed2130020e06c30e56442fd528218c896d86d9da" symbol "sfmt_spawn_worker_fd"
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d7d467132f40e0dfb7f5757fa43f66060f6ac52736f6df997cbb1762c53bb251" symbol "sfmt_spawn_worker_fd"
   covers "147733f2-1568-4656-97a6-ebe7332b416b" digest "sha256-ears-utf8-v1:e29b9c9b1703d354a4d37c6256752a33937a59add6463312401f2b603392bee7"
 end
 
@@ -703,7 +703,7 @@ requirement WorkerSignalOwnership:
   x-evidence.promotes_to_ct "false"
   x-closure.target "Mt001PosixSpawnProcessIsolationImpl / MT-001"
   trust LinuxProcessModel
-  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "ce9d98635f785440b2d635c2ed2130020e06c30e56442fd528218c896d86d9da" symbol "sfmt_spawn_worker_fd"
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d7d467132f40e0dfb7f5757fa43f66060f6ac52736f6df997cbb1762c53bb251" symbol "sfmt_spawn_worker_fd"
   covers "2651b8ae-3084-4117-8622-271fbd67a922" digest "sha256-ears-utf8-v1:31c6f98111ed05893f043fd381876701325f3b3afad7641c387fe8ca02f7e14f"
 end
 
@@ -723,8 +723,8 @@ requirement WorkerCloneWaitClass:
   x-evidence.promotes_to_ct "false"
   x-closure.target "Mt001PosixSpawnProcessIsolationImpl / MT-001"
   trust LinuxProcessModel
-  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "ce9d98635f785440b2d635c2ed2130020e06c30e56442fd528218c896d86d9da" symbol "sfmt_spawn_worker_fd"
-  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "ce9d98635f785440b2d635c2ed2130020e06c30e56442fd528218c896d86d9da" symbol "sfmt_reap_pidfd_pass"
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d7d467132f40e0dfb7f5757fa43f66060f6ac52736f6df997cbb1762c53bb251" symbol "sfmt_spawn_worker_fd"
+  code_pin "../../../libs/silverfire_mt/csrc/sfmt_pool.c" sha256 "d7d467132f40e0dfb7f5757fa43f66060f6ac52736f6df997cbb1762c53bb251" symbol "sfmt_reap_pidfd_pass"
   covers "d33a2381-5e42-4d57-a486-2bf7d2478265" digest "sha256-ears-utf8-v1:5be402b4e3b69980fa6c7af6394f88d222642d165c983ba2d320efe284857cd4"
 end
 
@@ -798,24 +798,16 @@ requirement SafeGcdLimbBounds:
   trust LeanKernel
   x-evidence.promotes_to_impl "false"
   x-closure.target "V032-H-003 / mathematical model only"
-  subject carry : `Int`
-  subject u : `Int`
-  subject v : `Int`
-  subject di : `Int`
-  subject ei : `Int`
-  subject mi : `Int`
-  subject md : `Int`
-  WHERE matrix_bound : `(u.natAbs : Int) + (v.natAbs : Int) ≤ SafeGcd30Proofs.B30`
-  WHERE limb_norm : `SafeGcd30Proofs.lowerLimbInRange di ∧ SafeGcd30Proofs.lowerLimbInRange ei ∧ SafeGcd30Proofs.lowerLimbInRange mi`
-  WHERE carry_bound : `(carry.natAbs : Int) ≤ 4 * SafeGcd30Proofs.B30`
-  WHERE md_bound : `(md.natAbs : Int) ≤ 2 * SafeGcd30Proofs.B30 - 1`
-  THE `SafeGcd30Proofs.sfc019BoundsConclusion` SHALL PROVE `SafeGcd30Proofs.sfc019BoundsConclusion carry u v di ei mi md`
-  proof lean `SafeGcd30Proofs.mars_sfc019_limb_bounds`
-  witness `SafeGcd30Proofs.mars_sfc019_limb_bounds_witness`
-  drop matrix_bound `SafeGcd30Proofs.mars_sfc019_limb_bounds_drop_matrix_bound`
-  drop limb_norm `SafeGcd30Proofs.mars_sfc019_limb_bounds_drop_limb_norm`
-  drop carry_bound `SafeGcd30Proofs.mars_sfc019_limb_bounds_drop_carry`
-  drop md_bound `SafeGcd30Proofs.mars_sfc019_limb_bounds_drop_md`
+  subject k : `Nat`
+  subject c : `SafeGcd30Proofs.SafeGcdModulus`
+  subject a : `Int`
+  WHERE a_nonneg : `0 ≤ a`
+  WHERE a_le_mod : `a ≤ SafeGcd30Proofs.modVal c`
+  THE `SafeGcd30Proofs.sfc019ReachableBlockBounds` SHALL PROVE `SafeGcd30Proofs.sfc019ReachableBlockBounds k c a`
+  proof lean `SafeGcd30Proofs.mars_sfc019_reachable_block_bounds`
+  witness `SafeGcd30Proofs.mars_sfc019_reachable_block_bounds_witness`
+  drop a_nonneg `SafeGcd30Proofs.mars_sfc019_reachable_block_bounds_drop_a_nonneg`
+  drop a_le_mod `SafeGcd30Proofs.mars_sfc019_reachable_block_bounds_drop_a_le_mod`
   fidelity exact
   x-baseline.pin "libs/crypto_field/safegcd30.mbt#sg30_invert_ct_core sha256 36e878b2f2a80d9bc33485d210ec167357e561710627818725b029a1f32b06dc"
   covers "ec9057dc-02fa-4095-8f17-37107c8bca84" digest "sha256-ears-utf8-v1:377a17950b33f22cd54815ceefd660385e22b84df098ca28eeddd5ef3dc5b77b"
@@ -867,7 +859,7 @@ requirement SafeGcdRuntimeGuard:
   trace "specs/safegcd30-mathematics/spec.md#requirement-sfc-022-fixed-schedule-runtime-convergence-guard"
   intent "When SafeGCD30 finishes its fixed schedule for a nonzero input, the inverter SHALL enforce g = 0 and |f| = 1 before releasing its result."
   note "A fault leaves g nonzero or f outside ±1. No dependent signature or inverse is released."
-  code_pin "../../../libs/crypto_field/safegcd30.mbt" sha256 "518cb11538facae72a5f9a984292e8eb71936eebf9c87997d7352b3c1d484907" symbol "sg30_invert_ct_core"
+  code_pin "../../../libs/crypto_field/safegcd30.mbt" sha256 "996999c8af36d60de413cadd6f3205afc8e9eab15438071a5e2de1e1050c4a14" symbol "sg30_invert_ct_core"
   covers "3e104f7b-963f-4be5-aecd-cff3e838a78f" digest "sha256-ears-utf8-v1:6755be5bdf4aaa0d2b9d968f9eb06664975e30ecb54408a22370bb9f5bb1e509"
 end
 

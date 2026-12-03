@@ -647,3 +647,191 @@ test "sfc022_end_to_end_signature_withheld_on_zeroed_inverse" {
     SecretScalarP256::ct_sign_s(k_ok_p256, r_p256, d_p256, z_p256) is Some(_),
   )
 }
+
+///|
+test "sfc022_checked_field_and_scalar_mask_propagation" {
+  // 1. Branchless valid_mask converters accept ONLY -1 and fail closed on 0 or corrupted values.
+  assert_eq(sg30_valid_mask_to_u64(-1), 0xFFFF_FFFF_FFFF_FFFFUL)
+  assert_true(sg30_valid_mask_to_choice(-1).to_bool())
+  let bad_masks : Array[Int] = [0, 1, -2, 42, 0x7FFF_FFFF, -0x7FFF_FFFF]
+  for i = 0; i < bad_masks.length(); i = i + 1 {
+    assert_eq(sg30_valid_mask_to_u64(bad_masks[i]), 0UL)
+    assert_false(sg30_valid_mask_to_choice(bad_masks[i]).to_bool())
+  }
+
+  // 2. Legitimate zero convention yields (0, -1) (distinct from faulted valid_mask == 0!).
+  let (fp_k1_z, fp_k1_z_vm) = FpSecp256k1::zero().inv_ct_checked()
+  assert_eq(fp_k1_z, FpSecp256k1::zero())
+  assert_eq(fp_k1_z_vm, -1)
+  let (fp_p2_z, fp_p2_z_vm) = FpP256::zero().inv_ct_checked()
+  assert_eq(fp_p2_z, FpP256::zero())
+  assert_eq(fp_p2_z_vm, -1)
+  let (fn_k1_z, fn_k1_z_vm) = FnSecp256k1::zero().inv_ct_checked()
+  assert_eq(fn_k1_z, FnSecp256k1::zero())
+  assert_eq(fn_k1_z_vm, -1)
+  let (fn_p2_z, fn_p2_z_vm) = FnP256::zero().inv_ct_checked()
+  assert_eq(fn_p2_z, FnP256::zero())
+  assert_eq(fn_p2_z_vm, -1)
+
+  // 3. Valid nonzero inputs return (x^-1, -1) with x * x^-1 == 1 on all 4 field/scalar types.
+  let fp_k1 = FpSecp256k1::from_u64(23UL)
+  let (fp_k1_inv, fp_k1_vm) = fp_k1.inv_ct_checked()
+  assert_eq(fp_k1_vm, -1)
+  assert_eq(fp_k1.mul(fp_k1_inv), FpSecp256k1::one())
+
+  let fp_p2 = FpP256::from_u64(29UL)
+  let (fp_p2_inv, fp_p2_vm) = fp_p2.inv_ct_checked()
+  assert_eq(fp_p2_vm, -1)
+  assert_eq(fp_p2.mul(fp_p2_inv), FpP256::one())
+
+  let fn_k1 = FnSecp256k1::from_u64(31UL)
+  let (fn_k1_inv, fn_k1_vm) = fn_k1.inv_ct_checked()
+  assert_eq(fn_k1_vm, -1)
+  assert_eq(fn_k1.mul(fn_k1_inv), FnSecp256k1::one())
+
+  let fn_p2 = FnP256::from_u64(37UL)
+  let (fn_p2_inv, fn_p2_vm) = fn_p2.inv_ct_checked()
+  assert_eq(fn_p2_vm, -1)
+  assert_eq(fn_p2.mul(fn_p2_inv), FnP256::one())
+
+  // 4. SecretScalar*::ct_inv_checked returns valid_mask == -1 on valid nonzero secrets.
+  let sk_k1 = SecretScalarSecp256k1::from_nonzero(fn_k1.to_nonzero().unwrap())
+  let (_, vm_k1) = sk_k1.ct_inv_checked()
+  assert_eq(vm_k1, -1)
+  let sk_p2 = SecretScalarP256::from_nonzero(fn_p2.to_nonzero().unwrap())
+  let (_, vm_p2) = sk_p2.ct_inv_checked()
+  assert_eq(vm_p2, -1)
+
+  // 5. Out-of-range faulted input g == M on safegcd30_*_n_inv_ct returns (0, valid_mask == 0)
+  //    and Fn*::inv_ct_checked surfaces valid_mask == 0 (distinct from 0 -> (0, -1))!
+  let (bad_k1_inv, bad_k1_vm) = safegcd30_secp_n_inv_ct(k_secp256k1_n)
+  assert_eq(bad_k1_vm, 0)
+  assert_eq(bad_k1_inv, @core.U256::zero())
+  let (bad_p2_inv, bad_p2_vm) = safegcd30_p256_n_inv_ct(k_p256_n)
+  assert_eq(bad_p2_vm, 0)
+  assert_eq(bad_p2_inv, @core.U256::zero())
+  let bad_fn_k1 : FnSecp256k1 = { inner: k_secp256k1_n }
+  let (bad_fn_k1_inv, bad_fn_k1_vm) = bad_fn_k1.inv_ct_checked()
+  assert_eq(bad_fn_k1_inv, FnSecp256k1::zero())
+  assert_eq(bad_fn_k1_vm, 0)
+  let bad_fn_p2 : FnP256 = { mont: k_p256_n }
+  let (bad_fn_p2_inv, bad_fn_p2_vm) = bad_fn_p2.inv_ct_checked()
+  assert_eq(bad_fn_p2_inv, FnP256::zero())
+  assert_eq(bad_fn_p2_vm, 0)
+}
+
+///|
+test "sfc022_forced_nonconvergence_signer_withholds" {
+  // Force non-convergence with < 20 batches (1, 10 batches) on real secp256k1 & P-256
+  // scalar moduli using valid nonzero nonces k, and verify BOTH:
+  //   (a) the faulted inverse returns valid_mask == 0 and ct_sign_s_from_inv withholds (None);
+  //   (b) even with a FORGED NONZERO k_inv paired with valid_mask == 0 (or non-(-1) mask),
+  //       ct_sign_s_from_inv explicitly withholds (None), proving mask folding is active!
+  let r_secp = FnSecp256k1::from_u64(7UL).to_nonzero().unwrap()
+  let d_secp = SecretScalarSecp256k1::from_nonzero(
+    FnSecp256k1::from_u64(11UL).to_nonzero().unwrap(),
+  )
+  let z_secp = FnSecp256k1::from_u64(13UL)
+  let k_u256_secp = sg30_wb_bi_to_u256(
+    u256_to_bi(k_secp256k1_n) - @bigint.BigInt::from_int(2),
+  )
+  let k_secp : SecretScalarSecp256k1 = { inner: k_u256_secp }
+
+  let short_batches : Array[Int] = [1, 10]
+  for bi = 0; bi < short_batches.length(); bi = bi + 1 {
+    let d = sg30_wb_zero()
+    let e = sg30_wb_one()
+    let f = sg30_wb_from_mod(k_modinfo30_secp_n)
+    let g = signed30_from_u256(k_u256_secp)
+    let vm = sg30_wb_run_with_batches(
+      short_batches[bi], d, e, f, g, k_modinfo30_secp_n,
+    )
+    assert_eq(vm, 0)
+    let k_inv_faulted : SecretScalarSecp256k1 = { inner: signed30_to_u256(d) }
+    assert_true(
+      SecretScalarSecp256k1::ct_sign_s_from_inv(
+        k_inv_faulted, vm, r_secp, d_secp, z_secp,
+      )
+      is None,
+    )
+  }
+
+  // Positive control at full 20 batches matches live ct_sign_s bit-identically:
+  let (k_inv_ok_k1, vm_ok_k1) = k_secp.ct_inv_checked()
+  assert_eq(vm_ok_k1, -1)
+  let sig_ok_k1 = SecretScalarSecp256k1::ct_sign_s_from_inv(
+    k_inv_ok_k1, vm_ok_k1, r_secp, d_secp, z_secp,
+  )
+  assert_eq(
+    sig_ok_k1,
+    SecretScalarSecp256k1::ct_sign_s(k_secp, r_secp, d_secp, z_secp),
+  )
+  assert_true(sig_ok_k1 is Some(_))
+
+  // Negative control: forged NONZERO k_inv with valid_mask == 0 or 1 MUST still return None!
+  assert_true(
+    SecretScalarSecp256k1::ct_sign_s_from_inv(
+      k_inv_ok_k1, 0, r_secp, d_secp, z_secp,
+    )
+    is None,
+  )
+  assert_true(
+    SecretScalarSecp256k1::ct_sign_s_from_inv(
+      k_inv_ok_k1, 1, r_secp, d_secp, z_secp,
+    )
+    is None,
+  )
+
+  // Mirror checks for P-256:
+  let r_p256 = FnP256::from_u64(7UL).to_nonzero().unwrap()
+  let d_p256 = SecretScalarP256::from_nonzero(
+    FnP256::from_u64(11UL).to_nonzero().unwrap(),
+  )
+  let z_p256 = FnP256::from_u64(13UL)
+  let k_u256_p256 = sg30_wb_bi_to_u256(
+    u256_to_bi(k_p256_n) - @bigint.BigInt::from_int(2),
+  )
+  let k_p256 : SecretScalarP256 = { inner: k_u256_p256 }
+
+  for bi = 0; bi < short_batches.length(); bi = bi + 1 {
+    let d = sg30_wb_zero()
+    let e = sg30_wb_one()
+    let f = sg30_wb_from_mod(k_modinfo30_p256_n)
+    let g = signed30_from_u256(k_u256_p256)
+    let vm = sg30_wb_run_with_batches(
+      short_batches[bi], d, e, f, g, k_modinfo30_p256_n,
+    )
+    assert_eq(vm, 0)
+    let k_inv_faulted : SecretScalarP256 = { inner: signed30_to_u256(d) }
+    assert_true(
+      SecretScalarP256::ct_sign_s_from_inv(
+        k_inv_faulted, vm, r_p256, d_p256, z_p256,
+      )
+      is None,
+    )
+  }
+
+  let (k_inv_ok_p2, vm_ok_p2) = k_p256.ct_inv_checked()
+  assert_eq(vm_ok_p2, -1)
+  let sig_ok_p2 = SecretScalarP256::ct_sign_s_from_inv(
+    k_inv_ok_p2, vm_ok_p2, r_p256, d_p256, z_p256,
+  )
+  assert_eq(
+    sig_ok_p2,
+    SecretScalarP256::ct_sign_s(k_p256, r_p256, d_p256, z_p256),
+  )
+  assert_true(sig_ok_p2 is Some(_))
+
+  assert_true(
+    SecretScalarP256::ct_sign_s_from_inv(
+      k_inv_ok_p2, 0, r_p256, d_p256, z_p256,
+    )
+    is None,
+  )
+  assert_true(
+    SecretScalarP256::ct_sign_s_from_inv(
+      k_inv_ok_p2, 1, r_p256, d_p256, z_p256,
+    )
+    is None,
+  )
+}

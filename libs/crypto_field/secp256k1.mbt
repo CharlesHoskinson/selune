@@ -277,16 +277,35 @@ pub fn FpSecp256k1::sqr(self : FpSecp256k1) -> FpSecp256k1 {
 }
 
 ///|
-/// Constant-time Fermat modular inverse `x^(p - 2) mod p` (`ECDSA-004`, `ALG-Q4`).
-/// Returns `0` when `self == 0` in constant time.
-pub fn FpSecp256k1::inv_ct(self : FpSecp256k1) -> FpSecp256k1 {
+/// Package-private checked constant-time modular inverse over `FpSecp256k1`
+/// returning `(inv, valid_mask)` (`SFC-022`):
+/// - `0 -> (0, -1)` (legitimate zero convention)
+/// - converged nonzero `x -> (x^{-1}, -1)`
+/// - non-convergent/faulted -> `(0, 0)` (explicit failure distinct from `0 -> 0`).
+fn FpSecp256k1::inv_ct_checked(self : FpSecp256k1) -> (FpSecp256k1, Int) {
   let a = fe9_secp_zero()
   let out = fe9_secp_zero()
   fe9_secp_from_fp(a, self)
-  fe9_secp_inv_ct(out, a)
-  let res = fe9_secp_to_fp(out)
+  let valid_mask = safegcd30_fe9_secp_inv_ct_checked(out.limbs, a.limbs)
+  let raw = fe9_secp_to_fp(out)
   fe9_secp_wipe(a)
   fe9_secp_wipe(out)
+  let m = sg30_valid_mask_to_u64(valid_mask)
+  let masked : @core.U256 = {
+    l0: raw.inner.l0 & m,
+    l1: raw.inner.l1 & m,
+    l2: raw.inner.l2 & m,
+    l3: raw.inner.l3 & m,
+  }
+  ({ inner: masked }, valid_mask)
+}
+
+///|
+/// Constant-time modular inverse `x^{-1} mod p` via 30-bit Bernstein-Yang SafeGCD
+/// (`ECDSA-004`, `ALG-Q4`). Returns `0` when `self == 0` in constant time; masks
+/// any unverified result to `0` branchlessly (`SFC-022`).
+pub fn FpSecp256k1::inv_ct(self : FpSecp256k1) -> FpSecp256k1 {
+  let (res, _valid_mask) = self.inv_ct_checked()
   res
 }
 
@@ -441,11 +460,21 @@ pub fn FnSecp256k1::sqr(self : FnSecp256k1) -> FnSecp256k1 {
 }
 
 ///|
+/// Package-private checked constant-time modular inverse over `FnSecp256k1`
+/// returning `(inv, valid_mask)` (`SFC-022`):
+/// `valid_mask == -1` iff verified (`0 -> (0, -1)`), `0` iff faulted (`(0, 0)`).
+fn FnSecp256k1::inv_ct_checked(self : FnSecp256k1) -> (FnSecp256k1, Int) {
+  let (inv, valid_mask) = safegcd30_secp_n_inv_ct(self.inner)
+  ({ inner: inv }, valid_mask)
+}
+
+///|
 /// Constant-time modular inverse `x^{-1} mod n` via 30-bit Bernstein-Yang SafeGCD
 /// (`divsteps_30`, fixed 600 steps, zero secret branches/indexing, `ECDSA-004`).
 /// Returns `0` when `self == 0` in constant time.
 pub fn FnSecp256k1::inv_ct(self : FnSecp256k1) -> FnSecp256k1 {
-  { inner: safegcd30_secp_n_inv_ct(self.inner) }
+  let (res, _valid_mask) = self.inv_ct_checked()
+  res
 }
 
 ///|
@@ -598,12 +627,23 @@ pub fn SecretScalarSecp256k1::from_nonzero(
 }
 
 ///|
+/// Package-private checked constant-time modular inverse returning BOTH the masked
+/// inverse AND the `SFC-022` convergence validity mask (`-1` iff verified, `0` iff faulted).
+fn SecretScalarSecp256k1::ct_inv_checked(
+  self : SecretScalarSecp256k1,
+) -> (SecretScalarSecp256k1, Int) {
+  let (inv, valid_mask) = safegcd30_secp_n_inv_ct(self.inner)
+  ({ inner: inv }, valid_mask)
+}
+
+///|
 /// Constant-time modular inverse `self^{-1} mod n` directly on `SecretScalarSecp256k1` (Bone 5a).
 /// Uses constant-time 30-bit Bernstein-Yang SafeGCD ONLY — NEVER `inv_public`.
 pub fn SecretScalarSecp256k1::ct_inv(
   self : SecretScalarSecp256k1,
 ) -> SecretScalarSecp256k1 {
-  { inner: safegcd30_secp_n_inv_ct(self.inner) }
+  let (inv, _valid_mask) = safegcd30_secp_n_inv_ct(self.inner)
+  { inner: inv }
 }
 
 ///|
@@ -701,26 +741,52 @@ pub fn SecretResidueSecp256k1::ct_to_secret_scalar(
 }
 
 ///|
+/// Package-private checked signing core folding BOTH `s != 0` AND the `SFC-022`
+/// SafeGCD30 convergence `inv_valid_mask` branchlessly into the terminal status
+/// before declassifying the public signature scalar `s` (`SFC-022`).
+fn SecretScalarSecp256k1::ct_sign_s_from_inv(
+  k_inv : SecretScalarSecp256k1,
+  inv_valid_mask : Int,
+  r_scalar : NonZeroScalarSecp256k1,
+  d_secret : SecretScalarSecp256k1,
+  z_scalar : FnSecp256k1,
+) -> NonZeroScalarSecp256k1? {
+  let rd = d_secret.ct_mul_mod_n(r_scalar)
+  let z_plus_rd = rd.ct_add_mod_n(z_scalar)
+  let s_res = z_plus_rd.ct_mul_secret(k_inv)
+  let valid_u64 = sg30_valid_mask_to_u64(inv_valid_mask)
+  let masked_s : @core.U256 = {
+    l0: s_res.inner.l0 & valid_u64,
+    l1: s_res.inner.l1 & valid_u64,
+    l2: s_res.inner.l2 & valid_u64,
+    l3: s_res.inner.l3 & valid_u64,
+  }
+  let inv_ok = sg30_valid_mask_to_choice(inv_valid_mask)
+  let s_nz = @core.ct_is_zero_u256(masked_s).not()
+  let ok = inv_ok.bit_and(s_nz)
+  if ok.to_bool() {
+    Some({ inner: { inner: masked_s } })
+  } else {
+    None
+  }
+}
+
+///|
 /// Constant-time ECDSA signing core `s = k^{-1} * (z + r * d) mod n` for `secp256k1` (Bone 5a).
-/// Composes `ct_inv`, `ct_mul_mod_n`, `ct_add_mod_n`, `ct_mul_secret`, and masked
-/// `is_zero_choice` so `k`, `d`, `k^{-1}`, `r * d`, and `z + r * d` remain inside
-/// opaque secret types until the final public signature scalar `s`.
-/// Returns `None` iff `s == 0 mod n` (standard RFC 6979 retry condition).
+/// Composes `ct_inv_checked`, `ct_mul_mod_n`, `ct_add_mod_n`, `ct_mul_secret`, and masked
+/// `SFC-022` validity + zero folding so `k`, `d`, `k^{-1}`, `r * d`, and `z + r * d` remain
+/// inside opaque secret types until the final public signature scalar `s`.
+/// Returns `None` iff `s == 0 mod n` OR the `SFC-022` convergence guard rejects `k^{-1}`.
 pub fn SecretScalarSecp256k1::ct_sign_s(
   k_secret : SecretScalarSecp256k1,
   r_scalar : NonZeroScalarSecp256k1,
   d_secret : SecretScalarSecp256k1,
   z_scalar : FnSecp256k1,
 ) -> NonZeroScalarSecp256k1? {
-  let k_inv = k_secret.ct_inv()
-  let rd = d_secret.ct_mul_mod_n(r_scalar)
-  let z_plus_rd = rd.ct_add_mod_n(z_scalar)
-  let s_res = z_plus_rd.ct_mul_secret(k_inv)
-  if s_res.is_zero_choice().to_bool() {
-    None
-  } else {
-    Some({ inner: { inner: s_res.inner } })
-  }
+  let (k_inv, inv_valid_mask) = k_secret.ct_inv_checked()
+  SecretScalarSecp256k1::ct_sign_s_from_inv(
+    k_inv, inv_valid_mask, r_scalar, d_secret, z_scalar,
+  )
 }
 
 ///|
