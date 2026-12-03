@@ -1,0 +1,1307 @@
+// Silverfire secp256k1 Constant-Time Signing & Fixed-Base Scalar Mul ARMv8-A Jasmin Kernel (SFC-001)
+// Target: jasminc 2026.09.0 -arch armv8a -stack-zero loop -wall
+// CT Gate: jasmin-ct --arch=armv8a --doit --slice=<export>
+//
+// STRICT SEPARATION (JASMIN-SF-020 / JASMIN-SF-022):
+// - Secret signing kernel: NEVER linked into verify-only workers.
+// - Locked workspace contract (R1-02 / sf_jasmin_abi.h sfj_arm64_sign_ws_t):
+//   All point accumulators, Booth comb digits, RCB temporaries, wide products,
+//   and SafeGCD intermediates live in caller-provided mlocked `ws` (offsets below).
+// - Any Jasmin kernel stack frame (callee-saved regs + small local scratch) is
+//   provably erased word-by-word by `-stack-zero loop` before return.
+// - Fixed schedules: B=11, t=6, d=4 signed Booth comb (22 KiB L1d-resident table),
+//   Renes-Costello-Batina complete a=0 b3=21 homogeneous addition & doubling,
+//   10x59 = 590 Bernstein-Yang SafeGCD (delta=1/2, zeta=-1, fail-closed inv(0) == 0).
+
+param int K1_P_C     = 0x00000001000003d1;
+param int K1_P0      = 0xfffffffefffffc2f;
+param int K1_P123    = 0xffffffffffffffff;
+
+param int K1_N0      = 0xbfd25e8cd0364141;
+param int K1_N1      = 0xbaaedce6af48a03b;
+param int K1_N2      = 0xfffffffffffffffe;
+param int K1_N3      = 0xffffffffffffffff;
+
+param int K1_CN0     = 0x402da1732fc9bebf;
+param int K1_CN1     = 0x4551231950b75fc4;
+param int K1_CN2     = 0x0000000000000001;
+
+param int K1_SG_M62  = 0x3fffffffffffffff;
+param int K1_PM0     = 0x3ffffffefffffc2f;
+param int K1_PM123   = 0x3fffffffffffffff;
+param int K1_PM4     = 0x00000000000000ff;
+param int K1_PINV62  = 0x27c7f6e22ddacacf;
+
+param int K1_NM0     = 0x3fd25e8cd0364141;
+param int K1_NM1     = 0x2abb739abd2280ee;
+param int K1_NM2     = 0x3fffffffffffffeb;
+param int K1_NM3     = 0x3fffffffffffffff;
+param int K1_NM4     = 0x00000000000000ff;
+param int K1_NINV62  = 0x34f20099aa774ec1;
+
+// Locked byte offsets in sfj_arm64_sign_ws_t (asserted in sf_jasmin_abi.h)
+param int WS_ACC_X    = 0;
+param int WS_ACC_Y    = 32;
+param int WS_ACC_Z    = 64;
+param int WS_PX       = 192;
+param int WS_PY       = 224;
+param int WS_Z_INV    = 288;
+param int WS_RX       = 320;
+param int WS_RY       = 352;
+param int WS_R_SC     = 384;
+param int WS_K_INV    = 416;
+param int WS_RD       = 448;
+param int WS_ZRD      = 480;
+param int WS_S_SC     = 512;
+param int WS_WIDE     = 544;
+param int WS_RCB_T0   = 608;
+param int WS_RCB_T1   = 640;
+param int WS_RCB_T2   = 672;
+param int WS_RCB_T3   = 704;
+param int WS_RCB_T4   = 736;
+param int WS_RCB_X3   = 768;
+param int WS_RCB_Y3   = 800;
+param int WS_RCB_Z3   = 832;
+param int WS_SG_UV_U  = 1088;
+param int WS_K1_COMBW = 1152;
+
+// ============================================================================
+// Core 64-bit / 128-bit Primitives (Stock ARMv8-A Jasmin 2026.09.0)
+// ============================================================================
+
+inline fn mul64_wide(reg u64 a b) -> reg u64, reg u64 {
+  reg u64 mask32 a0 a1 b0 b1 p0 p1 p2 p3 mid t0 t1 lo hi;
+  mask32 = 0xFFFFFFFF;
+  a0 = a & mask32; a1 = a >> 32;
+  b0 = b & mask32; b1 = b >> 32;
+  p0 = a0 * b0; p1 = a0 * b1; p2 = a1 * b0; p3 = a1 * b1;
+  t0 = p0 >> 32; t1 = p1 & mask32; mid = t0 + t1;
+  t1 = p2 & mask32; mid = mid + t1;
+  t0 = p0 & mask32; t1 = mid << 32; lo = t0 | t1;
+  hi = mid >> 32; t0 = p1 >> 32; hi = hi + t0;
+  t0 = p2 >> 32; hi = hi + t0; hi = hi + p3;
+  return hi, lo;
+}
+
+inline fn mul_k1_pc(reg u64 x) -> reg u64, reg u64 {
+  reg u64 mask32 k977 x_lo x_hi p_lo p_hi mid t lo hi;
+  mask32 = 0xFFFFFFFF;
+  k977 = 977;
+  x_lo = x & mask32; x_hi = x >> 32;
+  p_lo = x_lo * k977; p_hi = x_hi * k977;
+  mid = p_lo >> 32; t = p_hi & mask32; mid = mid + t; mid = mid + x_lo;
+  lo = p_lo & mask32; t = mid << 32; lo = lo | t;
+  hi = mid >> 32; t = p_hi >> 32; hi = hi + t; hi = hi + x_hi;
+  return hi, lo;
+}
+
+inline fn smul128_sn(reg u64 a b) -> reg u64, reg u64 {
+  reg u64 hi lo sa corr;
+  hi, lo = mul64_wide(a, b);
+  sa = a >>s 63; corr = b & sa; hi = hi - corr;
+  return hi, lo;
+}
+
+inline fn smul128_ss(reg u64 a b) -> reg u64, reg u64 {
+  reg u64 hi lo sa sb corr;
+  hi, lo = mul64_wide(a, b);
+  sa = a >>s 63; sb = b >>s 63;
+  corr = b & sa; hi = hi - corr;
+  corr = a & sb; hi = hi - corr;
+  return hi, lo;
+}
+
+inline fn add128(reg u64 hi lo ahi alo) -> reg u64, reg u64 {
+  reg bool cf;
+  cf, lo = lo + alo;
+  hi = #ADC(hi, ahi, cf);
+  return hi, lo;
+}
+
+inline fn asr128_62(reg u64 hi lo) -> reg u64, reg u64 {
+  reg u64 t;
+  lo = lo >> 62; t = hi << 2; lo = lo | t;
+  hi = hi >>s 62;
+  return hi, lo;
+}
+
+inline fn k1_fp_canon_regs(reg u64 r0 r1 r2 r3) -> reg u64, reg u64, reg u64, reg u64 {
+  reg u64 t0 t1 t2 t3 pc zero mask c;
+  reg bool cf;
+  pc = K1_P_C; zero = 0;
+  cf, t0 = r0 + pc;
+  cf, t1 = r1 + zero + cf;
+  cf, t2 = r2 + zero + cf;
+  cf, t3 = r3 + zero + cf;
+  c = #ADC(zero, zero, cf);
+  mask = -c;
+  t0 = t0 ^ r0; t0 = t0 & mask; r0 = r0 ^ t0;
+  t1 = t1 ^ r1; t1 = t1 & mask; r1 = r1 ^ t1;
+  t2 = t2 ^ r2; t2 = t2 & mask; r2 = r2 ^ t2;
+  t3 = t3 ^ r3; t3 = t3 & mask; r3 = r3 ^ t3;
+  return r0, r1, r2, r3;
+}
+
+inline fn k1_fn_canon_regs(reg u64 r0 r1 r2 r3) -> reg u64, reg u64, reg u64, reg u64 {
+  reg u64 t0 t1 t2 t3 cn0 cn1 cn2 zero c mask;
+  reg bool cf;
+  cn0 = K1_CN0; cn1 = K1_CN1; cn2 = K1_CN2; zero = 0;
+  cf, t0 = r0 + cn0;
+  cf, t1 = r1 + cn1 + cf;
+  cf, t2 = r2 + cn2 + cf;
+  cf, t3 = r3 + zero + cf;
+  c = #ADC(zero, zero, cf);
+  mask = -c;
+  t0 = t0 ^ r0; t0 = t0 & mask; r0 = r0 ^ t0;
+  t1 = t1 ^ r1; t1 = t1 & mask; r1 = r1 ^ t1;
+  t2 = t2 ^ r2; t2 = t2 & mask; r2 = r2 ^ t2;
+  t3 = t3 ^ r3; t3 = t3 & mask; r3 = r3 ^ t3;
+  return r0, r1, r2, r3;
+}
+
+// ============================================================================
+// Memory-Pointer Field & Scalar Kernels (operating directly on locked ws)
+// ============================================================================
+
+// Full 4x64 * 4x64 -> 8x64 product written into [wp + 0..56] using 9x29 MADD.
+fn mul_4x4_mem(reg u64 wp ap bp) {
+  stack u64[9] su sv;
+  stack u64[18] sc;
+  reg u64 a0 a1 a2 a3 t t2 m29 acc carry;
+  reg u64 ua0 ua1 ua2 ua3 ua4 ua5 ua6 ua7 ua8;
+  reg u64 ub0 ub1 ub2 ub3 ub4 ub5 ub6 ub7 ub8;
+
+  m29 = 0x1FFFFFFF;
+
+  a0 = [ap + 0]; a1 = [ap + 8]; a2 = [ap + 16]; a3 = [ap + 24];
+  t = a0 & m29; su[0] = t;
+  t = a0 >> 29; t = t & m29; su[1] = t;
+  t = a0 >> 58; t2 = a1 << 6; t = t | t2; t = t & m29; su[2] = t;
+  t = a1 >> 23; t = t & m29; su[3] = t;
+  t = a1 >> 52; t2 = a2 << 12; t = t | t2; t = t & m29; su[4] = t;
+  t = a2 >> 17; t = t & m29; su[5] = t;
+  t = a2 >> 46; t2 = a3 << 18; t = t | t2; t = t & m29; su[6] = t;
+  t = a3 >> 11; t = t & m29; su[7] = t;
+  t = a3 >> 40; su[8] = t;
+
+  a0 = [bp + 0]; a1 = [bp + 8]; a2 = [bp + 16]; a3 = [bp + 24];
+  t = a0 & m29; sv[0] = t;
+  t = a0 >> 29; t = t & m29; sv[1] = t;
+  t = a0 >> 58; t2 = a1 << 6; t = t | t2; t = t & m29; sv[2] = t;
+  t = a1 >> 23; t = t & m29; sv[3] = t;
+  t = a1 >> 52; t2 = a2 << 12; t = t | t2; t = t & m29; sv[4] = t;
+  t = a2 >> 17; t = t & m29; sv[5] = t;
+  t = a2 >> 46; t2 = a3 << 18; t = t | t2; t = t & m29; sv[6] = t;
+  t = a3 >> 11; t = t & m29; sv[7] = t;
+  t = a3 >> 40; sv[8] = t;
+
+  ua0 = su[0]; ua1 = su[1]; ua2 = su[2]; ua3 = su[3]; ua4 = su[4];
+  ua5 = su[5]; ua6 = su[6]; ua7 = su[7]; ua8 = su[8];
+  ub0 = sv[0]; ub1 = sv[1]; ub2 = sv[2]; ub3 = sv[3]; ub4 = sv[4];
+  ub5 = sv[5]; ub6 = sv[6]; ub7 = sv[7]; ub8 = sv[8];
+
+  acc = ua0 * ub0;
+  t = acc & m29; sc[0] = t; carry = acc >> 29;
+
+  acc = #MADD(ua0, ub1, carry); acc = #MADD(ua1, ub0, acc);
+  t = acc & m29; sc[1] = t; carry = acc >> 29;
+
+  acc = #MADD(ua0, ub2, carry); acc = #MADD(ua1, ub1, acc); acc = #MADD(ua2, ub0, acc);
+  t = acc & m29; sc[2] = t; carry = acc >> 29;
+
+  acc = #MADD(ua0, ub3, carry); acc = #MADD(ua1, ub2, acc); acc = #MADD(ua2, ub1, acc); acc = #MADD(ua3, ub0, acc);
+  t = acc & m29; sc[3] = t; carry = acc >> 29;
+
+  acc = #MADD(ua0, ub4, carry); acc = #MADD(ua1, ub3, acc); acc = #MADD(ua2, ub2, acc); acc = #MADD(ua3, ub1, acc); acc = #MADD(ua4, ub0, acc);
+  t = acc & m29; sc[4] = t; carry = acc >> 29;
+
+  acc = #MADD(ua0, ub5, carry); acc = #MADD(ua1, ub4, acc); acc = #MADD(ua2, ub3, acc); acc = #MADD(ua3, ub2, acc); acc = #MADD(ua4, ub1, acc); acc = #MADD(ua5, ub0, acc);
+  t = acc & m29; sc[5] = t; carry = acc >> 29;
+
+  acc = #MADD(ua0, ub6, carry); acc = #MADD(ua1, ub5, acc); acc = #MADD(ua2, ub4, acc); acc = #MADD(ua3, ub3, acc); acc = #MADD(ua4, ub2, acc); acc = #MADD(ua5, ub1, acc); acc = #MADD(ua6, ub0, acc);
+  t = acc & m29; sc[6] = t; carry = acc >> 29;
+
+  acc = #MADD(ua0, ub7, carry); acc = #MADD(ua1, ub6, acc); acc = #MADD(ua2, ub5, acc); acc = #MADD(ua3, ub4, acc); acc = #MADD(ua4, ub3, acc); acc = #MADD(ua5, ub2, acc); acc = #MADD(ua6, ub1, acc); acc = #MADD(ua7, ub0, acc);
+  t = acc & m29; sc[7] = t; carry = acc >> 29;
+
+  acc = #MADD(ua0, ub8, carry); acc = #MADD(ua1, ub7, acc); acc = #MADD(ua2, ub6, acc); acc = #MADD(ua3, ub5, acc); acc = #MADD(ua4, ub4, acc); acc = #MADD(ua5, ub3, acc); acc = #MADD(ua6, ub2, acc); acc = #MADD(ua7, ub1, acc); acc = #MADD(ua8, ub0, acc);
+  t = acc & m29; sc[8] = t; carry = acc >> 29;
+
+  acc = #MADD(ua1, ub8, carry); acc = #MADD(ua2, ub7, acc); acc = #MADD(ua3, ub6, acc); acc = #MADD(ua4, ub5, acc); acc = #MADD(ua5, ub4, acc); acc = #MADD(ua6, ub3, acc); acc = #MADD(ua7, ub2, acc); acc = #MADD(ua8, ub1, acc);
+  t = acc & m29; sc[9] = t; carry = acc >> 29;
+
+  acc = #MADD(ua2, ub8, carry); acc = #MADD(ua3, ub7, acc); acc = #MADD(ua4, ub6, acc); acc = #MADD(ua5, ub5, acc); acc = #MADD(ua6, ub4, acc); acc = #MADD(ua7, ub3, acc); acc = #MADD(ua8, ub2, acc);
+  t = acc & m29; sc[10] = t; carry = acc >> 29;
+
+  acc = #MADD(ua3, ub8, carry); acc = #MADD(ua4, ub7, acc); acc = #MADD(ua5, ub6, acc); acc = #MADD(ua6, ub5, acc); acc = #MADD(ua7, ub4, acc); acc = #MADD(ua8, ub3, acc);
+  t = acc & m29; sc[11] = t; carry = acc >> 29;
+
+  acc = #MADD(ua4, ub8, carry); acc = #MADD(ua5, ub7, acc); acc = #MADD(ua6, ub6, acc); acc = #MADD(ua7, ub5, acc); acc = #MADD(ua8, ub4, acc);
+  t = acc & m29; sc[12] = t; carry = acc >> 29;
+
+  acc = #MADD(ua5, ub8, carry); acc = #MADD(ua6, ub7, acc); acc = #MADD(ua7, ub6, acc); acc = #MADD(ua8, ub5, acc);
+  t = acc & m29; sc[13] = t; carry = acc >> 29;
+
+  acc = #MADD(ua6, ub8, carry); acc = #MADD(ua7, ub7, acc); acc = #MADD(ua8, ub6, acc);
+  t = acc & m29; sc[14] = t; carry = acc >> 29;
+
+  acc = #MADD(ua7, ub8, carry); acc = #MADD(ua8, ub7, acc);
+  t = acc & m29; sc[15] = t; carry = acc >> 29;
+
+  acc = #MADD(ua8, ub8, carry);
+  t = acc & m29; sc[16] = t; carry = acc >> 29;
+  sc[17] = carry;
+
+  ua0 = sc[0]; ua1 = sc[1]; ua2 = sc[2]; ua3 = sc[3]; ua4 = sc[4]; ua5 = sc[5];
+  t = ua1 << 29; t = ua0 | t; t2 = ua2 << 58; t = t | t2; [wp + 0] = t;
+  t = ua2 >> 6;  t2 = ua3 << 23; t = t | t2; t2 = ua4 << 52; t = t | t2; [wp + 8] = t;
+  ua6 = sc[6]; ua7 = sc[7]; ua8 = sc[8];
+  t = ua4 >> 12; t2 = ua5 << 17; t = t | t2; t2 = ua6 << 46; t = t | t2; [wp + 16] = t;
+  t = ua6 >> 18; t2 = ua7 << 11; t = t | t2; t2 = ua8 << 40; t = t | t2; [wp + 24] = t;
+  ub0 = sc[9]; ub1 = sc[10]; ub2 = sc[11]; ub3 = sc[12]; ub4 = sc[13];
+  t = ua8 >> 24; t2 = ub0 << 5;  t = t | t2; t2 = ub1 << 34; t = t | t2; t2 = ub2 << 63; t = t | t2; [wp + 32] = t;
+  t = ub2 >> 1;  t2 = ub3 << 28; t = t | t2; t2 = ub4 << 57; t = t | t2; [wp + 40] = t;
+  ub5 = sc[14]; ub6 = sc[15]; ub7 = sc[16]; ub8 = sc[17];
+  t = ub4 >> 7;  t2 = ub5 << 22; t = t | t2; t2 = ub6 << 51; t = t | t2; [wp + 48] = t;
+  t = ub6 >> 13; t2 = ub7 << 16; t = t | t2; t2 = ub8 << 45; t = t | t2; [wp + 56] = t;
+}
+
+// Reduce [wp + 0..56] mod p_k1 -> canonical 4x64 at [outp + 0..24].
+fn k1_fp_reduce512_mem(reg u64 outp wp) {
+  reg u64 s0 s1 s2 s3 s4 hi lo t zero pc mask c2;
+  reg bool cf;
+
+  zero = 0;
+
+  t = [wp + 32]; hi, lo = mul_k1_pc(t);
+  s0 = [wp + 0];
+  cf, s0 = s0 + lo;
+  s4 = #ADC(hi, zero, cf);
+
+  t = [wp + 40]; hi, lo = mul_k1_pc(t);
+  s1 = [wp + 8];
+  cf, s1 = s1 + lo; hi = #ADC(hi, zero, cf);
+  cf, s1 = s1 + s4; s4 = #ADC(hi, zero, cf);
+
+  t = [wp + 48]; hi, lo = mul_k1_pc(t);
+  s2 = [wp + 16];
+  cf, s2 = s2 + lo; hi = #ADC(hi, zero, cf);
+  cf, s2 = s2 + s4; s4 = #ADC(hi, zero, cf);
+
+  t = [wp + 56]; hi, lo = mul_k1_pc(t);
+  s3 = [wp + 24];
+  cf, s3 = s3 + lo; hi = #ADC(hi, zero, cf);
+  cf, s3 = s3 + s4; s4 = #ADC(hi, zero, cf);
+
+  hi, lo = mul_k1_pc(s4);
+  cf, s0 = s0 + lo;
+  cf, s1 = s1 + hi + cf;
+  cf, s2 = s2 + zero + cf;
+  cf, s3 = s3 + zero + cf;
+  c2 = #ADC(zero, zero, cf);
+
+  mask = -c2;
+  pc = K1_P_C; pc = pc & mask;
+  cf, s0 = s0 + pc;
+  s1 = #ADC(s1, zero, cf);
+
+  s0, s1, s2, s3 = k1_fp_canon_regs(s0, s1, s2, s3);
+  [outp + 0] = s0; [outp + 8] = s1; [outp + 16] = s2; [outp + 24] = s3;
+}
+
+inline fn k1_fp_mul_ws(reg u64 outp ap bp ws) {
+  reg u64 wp;
+  wp = ws + WS_WIDE;
+  mul_4x4_mem(wp, ap, bp);
+  wp = ws + WS_WIDE;
+  k1_fp_reduce512_mem(outp, wp);
+}
+
+fn k1_fp_add_mem(reg u64 outp ap bp) {
+  reg u64 a0 a1 a2 a3 b0 b1 b2 b3 c0 c1 pc zero mask;
+  reg bool cf;
+  a0 = [ap + 0]; a1 = [ap + 8]; a2 = [ap + 16]; a3 = [ap + 24];
+  b0 = [bp + 0]; b1 = [bp + 8]; b2 = [bp + 16]; b3 = [bp + 24];
+  zero = 0;
+  cf, a0 = a0 + b0;
+  cf, a1 = a1 + b1 + cf;
+  cf, a2 = a2 + b2 + cf;
+  cf, a3 = a3 + b3 + cf;
+  c0 = #ADC(zero, zero, cf);
+  mask = -c0; pc = K1_P_C; pc = pc & mask;
+  cf, a0 = a0 + pc;
+  cf, a1 = a1 + zero + cf;
+  cf, a2 = a2 + zero + cf;
+  cf, a3 = a3 + zero + cf;
+  c1 = #ADC(zero, zero, cf);
+  mask = -c1; pc = K1_P_C; pc = pc & mask;
+  a0 = a0 + pc;
+  a0, a1, a2, a3 = k1_fp_canon_regs(a0, a1, a2, a3);
+  [outp + 0] = a0; [outp + 8] = a1; [outp + 16] = a2; [outp + 24] = a3;
+}
+
+fn k1_fp_sub_mem(reg u64 outp ap bp) {
+  reg u64 a0 a1 a2 a3 b0 b1 b2 b3 d0 d1 d2 d3 zero one neg1 nc bw mask pc;
+  reg bool cf;
+  a0 = [ap + 0]; a1 = [ap + 8]; a2 = [ap + 16]; a3 = [ap + 24];
+  b0 = [bp + 0]; b1 = [bp + 8]; b2 = [bp + 16]; b3 = [bp + 24];
+  zero = 0; one = 1; neg1 = -1;
+  b0 = !b0; b1 = !b1; b2 = !b2; b3 = !b3;
+  cf, _ = neg1 + one;
+  cf, d0 = a0 + b0 + cf;
+  cf, d1 = a1 + b1 + cf;
+  cf, d2 = a2 + b2 + cf;
+  cf, d3 = a3 + b3 + cf;
+  nc = #ADC(zero, zero, cf);
+  bw = one - nc;
+  mask = -bw; pc = K1_P_C; pc = pc & mask; pc = !pc;
+  cf, _ = neg1 + one;
+  cf, d0 = d0 + pc + cf;
+  cf, d1 = d1 + neg1 + cf;
+  cf, d2 = d2 + neg1 + cf;
+  cf, d3 = d3 + neg1 + cf;
+  nc = #ADC(zero, zero, cf);
+  bw = one - nc;
+  mask = -bw; pc = K1_P_C; pc = pc & mask; pc = !pc;
+  cf, _ = neg1 + one;
+  cf, d0 = d0 + pc + cf;
+  cf, d1 = d1 + neg1 + cf;
+  cf, d2 = d2 + neg1 + cf;
+  _,  d3 = d3 + neg1 + cf;
+  d0, d1, d2, d3 = k1_fp_canon_regs(d0, d1, d2, d3);
+  [outp + 0] = d0; [outp + 8] = d1; [outp + 16] = d2; [outp + 24] = d3;
+}
+
+// Multiply [ap] by small public constant k (k <= 21) mod p_k1 -> [outp].
+fn k1_fp_mul_small_mem(reg u64 outp ap k) {
+  reg u64 a0 a1 a2 a3 s0 s1 s2 s3 hi lo c zero mask pc;
+  reg bool cf;
+  a0 = [ap + 0]; a1 = [ap + 8]; a2 = [ap + 16]; a3 = [ap + 24];
+  zero = 0;
+
+  hi, s0 = mul64_wide(a0, k); c = hi;
+  hi, lo = mul64_wide(a1, k); cf, s1 = lo + c; c = #ADC(hi, zero, cf);
+  hi, lo = mul64_wide(a2, k); cf, s2 = lo + c; c = #ADC(hi, zero, cf);
+  hi, lo = mul64_wide(a3, k); cf, s3 = lo + c; c = #ADC(hi, zero, cf);
+
+  // c <= 21 => c * K1_P_C fits in 64 bits (< 2^38)
+  pc = K1_P_C;
+  lo = c * pc;
+  cf, s0 = s0 + lo;
+  cf, s1 = s1 + zero + cf;
+  cf, s2 = s2 + zero + cf;
+  cf, s3 = s3 + zero + cf;
+  c = #ADC(zero, zero, cf);
+  mask = -c;
+  pc = pc & mask;
+  s0 = s0 + pc;
+
+  s0, s1, s2, s3 = k1_fp_canon_regs(s0, s1, s2, s3);
+  [outp + 0] = s0; [outp + 8] = s1; [outp + 16] = s2; [outp + 24] = s3;
+}
+
+// Helper for Fn 512-bit reduction
+inline fn mac64_fold(reg u64 limb carry x c) -> reg u64, reg u64 {
+  reg u64 hi lo zero;
+  reg bool cf;
+  zero = 0;
+  hi, lo = mul64_wide(x, c);
+  cf, limb = limb + lo; hi = #ADC(hi, zero, cf);
+  cf, limb = limb + carry; hi = #ADC(hi, zero, cf);
+  return hi, limb;
+}
+
+fn k1_fn_reduce512_mem(reg u64 outp wp) {
+  reg u64 t0 t1 t2 t3 t4 t5 t6 h0 h1 h2 u4 c3;
+  reg u64 cn0 cn1 zero c hi lo p0_hi p0_lo p1_hi p1_lo m rv;
+  reg bool cf;
+
+  zero = 0;
+  t0 = [wp + 0]; t1 = [wp + 8]; t2 = [wp + 16]; t3 = [wp + 24];
+  cn0 = K1_CN0; cn1 = K1_CN1;
+
+  c = 0;
+  rv = [wp + 32]; c, t0 = mac64_fold(t0, c, rv, cn0);
+  rv = [wp + 40]; c, t1 = mac64_fold(t1, c, rv, cn0);
+  rv = [wp + 48]; c, t2 = mac64_fold(t2, c, rv, cn0);
+  rv = [wp + 56]; t4, t3 = mac64_fold(t3, c, rv, cn0);
+
+  c = 0;
+  rv = [wp + 32]; c, t1 = mac64_fold(t1, c, rv, cn1);
+  rv = [wp + 40]; c, t2 = mac64_fold(t2, c, rv, cn1);
+  rv = [wp + 48]; c, t3 = mac64_fold(t3, c, rv, cn1);
+  rv = [wp + 56]; t5, t4 = mac64_fold(t4, c, rv, cn1);
+
+  rv = [wp + 32]; cf, t2 = t2 + rv;
+  rv = [wp + 40]; cf, t3 = t3 + rv + cf;
+  rv = [wp + 48]; cf, t4 = t4 + rv + cf;
+  rv = [wp + 56]; cf, t5 = t5 + rv + cf;
+  t6 = #ADC(zero, zero, cf);
+
+  h0 = t4; h1 = t5; h2 = t6; u4 = 0;
+
+  c = 0;
+  c, t0 = mac64_fold(t0, c, h0, cn0);
+  c, t1 = mac64_fold(t1, c, h1, cn0);
+  cf, t2 = t2 + c; cf, t3 = t3 + zero + cf;
+  u4 = #ADC(u4, zero, cf);
+
+  c = 0;
+  c, t1 = mac64_fold(t1, c, h0, cn1);
+  c, t2 = mac64_fold(t2, c, h1, cn1);
+  cf, t3 = t3 + c;
+  u4 = #ADC(u4, zero, cf);
+
+  cf, t2 = t2 + h0; cf, t3 = t3 + h1 + cf;
+  u4 = #ADC(u4, zero, cf);
+
+  m = -h2; lo = cn0 & m; hi = cn1 & m;
+  cf, t2 = t2 + lo; cf, t3 = t3 + hi + cf;
+  u4 = #ADC(u4, h2, cf);
+
+  p0_hi, p0_lo = mul64_wide(u4, cn0);
+  p1_hi, p1_lo = mul64_wide(u4, cn1);
+  cf, t0 = t0 + p0_lo; c = #ADC(zero, zero, cf);
+  cf, t1 = t1 + p0_hi; hi = #ADC(zero, zero, cf);
+  cf, t1 = t1 + p1_lo; hi = #ADC(hi, zero, cf);
+  cf, t1 = t1 + c;     hi = #ADC(hi, zero, cf);
+  cf, t2 = t2 + p1_hi; c = #ADC(zero, zero, cf);
+  cf, t2 = t2 + u4;    c = #ADC(c, zero, cf);
+  cf, t2 = t2 + hi;    c = #ADC(c, zero, cf);
+  cf, t3 = t3 + c;
+  c3 = #ADC(zero, zero, cf);
+
+  m = -c3; lo = cn0 & m; hi = cn1 & m;
+  cf, t0 = t0 + lo;
+  cf, t1 = t1 + hi + cf;
+  cf, t2 = t2 + c3 + cf;
+  _,  t3 = t3 + zero + cf;
+
+  t0, t1, t2, t3 = k1_fn_canon_regs(t0, t1, t2, t3);
+  [outp + 0] = t0; [outp + 8] = t1; [outp + 16] = t2; [outp + 24] = t3;
+}
+
+fn k1_fn_add_mem(reg u64 outp ap bp) {
+  reg u64 a0 a1 a2 a3 b0 b1 b2 b3 c0 c1 cn0 cn1 cn2 zero mask;
+  reg bool cf;
+  a0 = [ap + 0]; a1 = [ap + 8]; a2 = [ap + 16]; a3 = [ap + 24];
+  b0 = [bp + 0]; b1 = [bp + 8]; b2 = [bp + 16]; b3 = [bp + 24];
+  zero = 0;
+  cf, a0 = a0 + b0;
+  cf, a1 = a1 + b1 + cf;
+  cf, a2 = a2 + b2 + cf;
+  cf, a3 = a3 + b3 + cf;
+  c0 = #ADC(zero, zero, cf);
+  mask = -c0;
+  cn0 = K1_CN0; cn0 = cn0 & mask;
+  cn1 = K1_CN1; cn1 = cn1 & mask;
+  cn2 = K1_CN2; cn2 = cn2 & mask;
+  cf, a0 = a0 + cn0;
+  cf, a1 = a1 + cn1 + cf;
+  cf, a2 = a2 + cn2 + cf;
+  cf, a3 = a3 + zero + cf;
+  c1 = #ADC(zero, zero, cf);
+  mask = -c1;
+  cn0 = K1_CN0; cn0 = cn0 & mask;
+  cn1 = K1_CN1; cn1 = cn1 & mask;
+  cn2 = K1_CN2; cn2 = cn2 & mask;
+  cf, a0 = a0 + cn0;
+  cf, a1 = a1 + cn1 + cf;
+  cf, a2 = a2 + cn2 + cf;
+  _,  a3 = a3 + zero + cf;
+  a0, a1, a2, a3 = k1_fn_canon_regs(a0, a1, a2, a3);
+  [outp + 0] = a0; [outp + 8] = a1; [outp + 16] = a2; [outp + 24] = a3;
+}
+
+// ============================================================================
+// Fixed-Step 10x59 = 590 Constant-Time SafeGCD (Fp and Fn)
+// ============================================================================
+
+fn k1_sg59_divsteps(reg u64 zeta f g uvp) -> reg u64 {
+  reg u64 u v q r mask1 mask2 x y z m one i;
+  u = 8; v = 0; q = 0; r = 8; one = 1; i = 0;
+  while (i < 59) {
+    mask1 = zeta >>s 63;
+    mask2 = g & one; mask2 = -mask2;
+    x = f ^ mask1; x = x - mask1;
+    y = u ^ mask1; y = y - mask1;
+    z = v ^ mask1; z = z - mask1;
+    x = x & mask2; g = g + x;
+    y = y & mask2; q = q + y;
+    z = z & mask2; r = r + z;
+    m = mask1 & mask2;
+    zeta = zeta ^ m; zeta = zeta - one;
+    x = g & m; f = f + x;
+    y = q & m; u = u + y;
+    z = r & m; v = v + z;
+    g = g >> 1; u = u << 1; v = v << 1;
+    i = i + 1;
+  }
+  [uvp + 0] = u; [uvp + 8] = v; [uvp + 16] = q; [uvp + 24] = r;
+  return zeta;
+}
+
+fn k1_sg62_de_step_mod(
+  reg ptr u64[5] outp,
+  reg ptr u64[5] dp,
+  reg ptr u64[5] ep,
+  reg ptr u64[5] mp,
+  reg u64 u v md
+) -> reg ptr u64[5] {
+  reg u64 chi clo phi plo m62 mv limb;
+  m62 = K1_SG_M62;
+
+  limb = dp[0]; chi, clo = smul128_sn(u, limb);
+  limb = ep[0]; phi, plo = smul128_sn(v, limb); chi, clo = add128(chi, clo, phi, plo);
+  mv = mp[0];   phi, plo = smul128_sn(md, mv);  chi, clo = add128(chi, clo, phi, plo);
+  chi, clo = asr128_62(chi, clo);
+
+  limb = dp[1]; phi, plo = smul128_sn(u, limb); chi, clo = add128(chi, clo, phi, plo);
+  limb = ep[1]; phi, plo = smul128_sn(v, limb); chi, clo = add128(chi, clo, phi, plo);
+  mv = mp[1];   phi, plo = smul128_sn(md, mv);  chi, clo = add128(chi, clo, phi, plo);
+  limb = clo & m62; outp[0] = limb;
+  chi, clo = asr128_62(chi, clo);
+
+  limb = dp[2]; phi, plo = smul128_sn(u, limb); chi, clo = add128(chi, clo, phi, plo);
+  limb = ep[2]; phi, plo = smul128_sn(v, limb); chi, clo = add128(chi, clo, phi, plo);
+  mv = mp[2];   phi, plo = smul128_sn(md, mv);  chi, clo = add128(chi, clo, phi, plo);
+  limb = clo & m62; outp[1] = limb;
+  chi, clo = asr128_62(chi, clo);
+
+  limb = dp[3]; phi, plo = smul128_sn(u, limb); chi, clo = add128(chi, clo, phi, plo);
+  limb = ep[3]; phi, plo = smul128_sn(v, limb); chi, clo = add128(chi, clo, phi, plo);
+  mv = mp[3];   phi, plo = smul128_sn(md, mv);  chi, clo = add128(chi, clo, phi, plo);
+  limb = clo & m62; outp[2] = limb;
+  chi, clo = asr128_62(chi, clo);
+
+  limb = dp[4]; phi, plo = smul128_ss(u, limb); chi, clo = add128(chi, clo, phi, plo);
+  limb = ep[4]; phi, plo = smul128_ss(v, limb); chi, clo = add128(chi, clo, phi, plo);
+  mv = mp[4];   phi, plo = smul128_sn(md, mv);  chi, clo = add128(chi, clo, phi, plo);
+  limb = clo & m62; outp[3] = limb;
+  _, clo = asr128_62(chi, clo);
+  outp[4] = clo;
+  return outp;
+}
+
+fn k1_sg62_fg_step(
+  reg ptr u64[5] outp,
+  reg ptr u64[5] fp,
+  reg ptr u64[5] gp,
+  reg u64 u v
+) -> reg ptr u64[5] {
+  reg u64 chi clo phi plo m62 limb;
+  m62 = K1_SG_M62;
+
+  limb = fp[0]; chi, clo = smul128_sn(u, limb);
+  limb = gp[0]; phi, plo = smul128_sn(v, limb); chi, clo = add128(chi, clo, phi, plo);
+  chi, clo = asr128_62(chi, clo);
+
+  limb = fp[1]; phi, plo = smul128_sn(u, limb); chi, clo = add128(chi, clo, phi, plo);
+  limb = gp[1]; phi, plo = smul128_sn(v, limb); chi, clo = add128(chi, clo, phi, plo);
+  limb = clo & m62; outp[0] = limb;
+  chi, clo = asr128_62(chi, clo);
+
+  limb = fp[2]; phi, plo = smul128_sn(u, limb); chi, clo = add128(chi, clo, phi, plo);
+  limb = gp[2]; phi, plo = smul128_sn(v, limb); chi, clo = add128(chi, clo, phi, plo);
+  limb = clo & m62; outp[1] = limb;
+  chi, clo = asr128_62(chi, clo);
+
+  limb = fp[3]; phi, plo = smul128_sn(u, limb); chi, clo = add128(chi, clo, phi, plo);
+  limb = gp[3]; phi, plo = smul128_sn(v, limb); chi, clo = add128(chi, clo, phi, plo);
+  limb = clo & m62; outp[2] = limb;
+  chi, clo = asr128_62(chi, clo);
+
+  limb = fp[4]; phi, plo = smul128_ss(u, limb); chi, clo = add128(chi, clo, phi, plo);
+  limb = gp[4]; phi, plo = smul128_ss(v, limb); chi, clo = add128(chi, clo, phi, plo);
+  limb = clo & m62; outp[3] = limb;
+  _, clo = asr128_62(chi, clo);
+  outp[4] = clo;
+  return outp;
+}
+
+// Modular inverse mod m (where mp[0..4] is 5x62 modulus, inv62 = m^-1 mod 2^62).
+// Uses [ws + WS_SG_UV_U] for divsteps uvqr; local stack zeroed by -stack-zero loop.
+fn k1_sg59_inv_mem(reg u64 outp ap ws, reg ptr u64[5] mp, reg u64 inv62_in) {
+  stack u64[5] sf sg sd se snd sne snf sng sm;
+  stack u64 s_outp s_ws s_inv62 s_me;
+  reg ptr u64[5] pf pg pd pe pm pnd pne pnf png;
+  reg u64 x0 x1 x2 x3 m62 zeta u v q r sd_m se_m mdi mei dd ed md me inv62;
+  reg u64 d0 d1 d2 d3 d4 ng0 ng1 ng2 ng3 ng4 f4 m1 fm c t mv zero uvp iter;
+  inline int j;
+
+  s_outp = outp; s_ws = ws; s_inv62 = inv62_in;
+  for j = 0 to 5 { t = mp[j]; sm[j] = t; sf[j] = t; }
+
+  x0 = [ap + 0]; x1 = [ap + 8]; x2 = [ap + 16]; x3 = [ap + 24];
+  m62 = K1_SG_M62;
+  t = x0 & m62; sg[0] = t;
+  t = x0 >> 62; c = x1 << 2; t = t | c; t = t & m62; sg[1] = t;
+  t = x1 >> 60; c = x2 << 4; t = t | c; t = t & m62; sg[2] = t;
+  t = x2 >> 58; c = x3 << 6; t = t | c; t = t & m62; sg[3] = t;
+  t = x3 >> 56; sg[4] = t;
+
+  zero = 0;
+  for j = 0 to 5 { sd[j] = zero; se[j] = zero; }
+  t = 1; se[0] = t;
+  zeta = -1;
+
+  iter = 0;
+  while (iter < 9) {
+    u = sf[0]; v = sg[0];
+    uvp = s_ws; uvp = uvp + WS_SG_UV_U;
+    zeta = k1_sg59_divsteps(zeta, u, v, uvp);
+
+    uvp = s_ws; uvp = uvp + WS_SG_UV_U;
+    u = [uvp + 0]; v = [uvp + 8]; q = [uvp + 16]; r = [uvp + 24];
+    d4 = sd[4]; sd_m = d4 >>s 63;
+    t  = se[4]; se_m = t >>s 63;
+    d0 = sd[0]; t = se[0];
+    inv62 = s_inv62; m62 = K1_SG_M62;
+
+    c = u & sd_m; mdi = v & se_m; mdi = mdi + c;
+    c = q & sd_m; mei = r & se_m; mei = mei + c;
+    dd = u * d0; c = v * t; dd = dd + c; dd = dd * inv62; dd = dd + mdi; dd = dd & m62;
+    ed = q * d0; c = r * t; ed = ed + c; ed = ed * inv62; ed = ed + mei; ed = ed & m62;
+    md = mdi - dd;
+    me = mei - ed;
+    s_me = me;
+
+    pd = sd; pe = se; pm = sm; pnd = snd;
+    pnd = k1_sg62_de_step_mod(pnd, pd, pe, pm, u, v, md);
+    snd = pnd;
+
+    pf = sf; pg = sg; pnf = snf;
+    uvp = s_ws; uvp = uvp + WS_SG_UV_U;
+    u = [uvp + 0]; v = [uvp + 8];
+    pnf = k1_sg62_fg_step(pnf, pf, pg, u, v);
+    snf = pnf;
+
+    pd = sd; pe = se; pm = sm; pne = sne;
+    uvp = s_ws; uvp = uvp + WS_SG_UV_U;
+    u = [uvp + 16]; v = [uvp + 24]; md = s_me;
+    pne = k1_sg62_de_step_mod(pne, pd, pe, pm, u, v, md);
+    sne = pne;
+
+    pf = sf; pg = sg; png = sng;
+    uvp = s_ws; uvp = uvp + WS_SG_UV_U;
+    u = [uvp + 16]; v = [uvp + 24];
+    png = k1_sg62_fg_step(png, pf, pg, u, v);
+    sng = png;
+
+    for j = 0 to 5 {
+      t = snd[j]; sd[j] = t;
+      t = sne[j]; se[j] = t;
+      t = snf[j]; sf[j] = t;
+      t = sng[j]; sg[j] = t;
+    }
+    iter = iter + 1;
+  }
+
+  // Final 10th batch
+  u = sf[0]; v = sg[0];
+  uvp = s_ws; uvp = uvp + WS_SG_UV_U;
+  _ = k1_sg59_divsteps(zeta, u, v, uvp);
+
+  uvp = s_ws; uvp = uvp + WS_SG_UV_U;
+  u = [uvp + 0]; v = [uvp + 8];
+  d4 = sd[4]; sd_m = d4 >>s 63;
+  t  = se[4]; se_m = t >>s 63;
+  d0 = sd[0]; t = se[0];
+  inv62 = s_inv62; m62 = K1_SG_M62;
+
+  c = u & sd_m; mdi = v & se_m; mdi = mdi + c;
+  dd = u * d0; c = v * t; dd = dd + c; dd = dd * inv62; dd = dd + mdi; dd = dd & m62;
+  md = mdi - dd;
+
+  pd = sd; pe = se; pm = sm; pnd = snd;
+  pnd = k1_sg62_de_step_mod(pnd, pd, pe, pm, u, v, md);
+  snd = pnd;
+
+  pf = sf; pg = sg; pnf = snf;
+  uvp = s_ws; uvp = uvp + WS_SG_UV_U;
+  u = [uvp + 0]; v = [uvp + 8];
+  pnf = k1_sg62_fg_step(pnf, pf, pg, u, v);
+  snf = pnf;
+
+  d0 = snd[0]; d1 = snd[1]; d2 = snd[2]; d3 = snd[3]; d4 = snd[4];
+  f4 = snf[4];
+
+  m62 = K1_SG_M62;
+  m1 = d4 >>s 63;
+  mv = sm[0]; t = mv & m1; c = d0 + t; d0 = c & m62; c = c >> 62;
+  mv = sm[1]; t = mv & m1; c = c + d1; c = c + t; d1 = c & m62; c = c >> 62;
+  mv = sm[2]; t = mv & m1; c = c + d2; c = c + t; d2 = c & m62; c = c >> 62;
+  mv = sm[3]; t = mv & m1; c = c + d3; c = c + t; d3 = c & m62; c = c >> 62;
+  mv = sm[4]; t = mv & m1; d4 = d4 + c; d4 = d4 + t;
+
+  fm = f4 >>s 63;
+  c = -d0; ng0 = c & m62; c = c >>s 63;
+  c = c - d1; ng1 = c & m62; c = c >>s 63;
+  c = c - d2; ng2 = c & m62; c = c >>s 63;
+  c = c - d3; ng3 = c & m62; c = c >>s 63;
+  ng4 = c - d4;
+
+  t = d0 ^ ng0; t = t & fm; d0 = d0 ^ t;
+  t = d1 ^ ng1; t = t & fm; d1 = d1 ^ t;
+  t = d2 ^ ng2; t = t & fm; d2 = d2 ^ t;
+  t = d3 ^ ng3; t = t & fm; d3 = d3 ^ t;
+  t = d4 ^ ng4; t = t & fm; d4 = d4 ^ t;
+
+  m1 = d4 >>s 63;
+  mv = sm[0]; t = mv & m1; c = d0 + t; d0 = c & m62; c = c >> 62;
+  mv = sm[1]; t = mv & m1; c = c + d1; c = c + t; d1 = c & m62; c = c >> 62;
+  mv = sm[2]; t = mv & m1; c = c + d2; c = c + t; d2 = c & m62; c = c >> 62;
+  mv = sm[3]; t = mv & m1; c = c + d3; c = c + t; d3 = c & m62; c = c >> 62;
+  mv = sm[4]; t = mv & m1; d4 = d4 + c; d4 = d4 + t;
+
+  t = d1 << 62; x0 = d0 | t;
+  x1 = d1 >> 2; t = d2 << 60; x1 = x1 | t;
+  x2 = d2 >> 4; t = d3 << 58; x2 = x2 | t;
+  x3 = d3 >> 6; t = d4 << 56; x3 = x3 | t;
+
+  outp = s_outp;
+  [outp + 0] = x0; [outp + 8] = x1; [outp + 16] = x2; [outp + 24] = x3;
+}
+
+// ============================================================================
+// Complete RCB Homogeneous Point Doubling & Mixed Addition (a=0, b3=21)
+// All temporaries strictly inside locked [ws + WS_RCB_*].
+// ============================================================================
+
+fn k1_rcb_dbl(reg u64 ws) {
+  stack u64 s_ws;
+  reg u64 p1 p2 p3 k t;
+  inline int i;
+
+  s_ws = ws;
+
+  // t0 = Y^2
+  p1 = ws + WS_RCB_T0; p2 = ws + WS_ACC_Y; p3 = ws + WS_ACC_Y;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  // z3 = 8 * t0
+  ws = s_ws; p1 = ws + WS_RCB_Z3; p2 = ws + WS_RCB_T0; k = 8;
+  k1_fp_mul_small_mem(p1, p2, k);
+
+  // t1 = Y * Z
+  ws = s_ws; p1 = ws + WS_RCB_T1; p2 = ws + WS_ACC_Y; p3 = ws + WS_ACC_Z;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  // t2 = Z^2
+  ws = s_ws; p1 = ws + WS_RCB_T2; p2 = ws + WS_ACC_Z; p3 = ws + WS_ACC_Z;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  // t2 = 21 * t2
+  ws = s_ws; p1 = ws + WS_RCB_T2; p2 = ws + WS_RCB_T2; k = 21;
+  k1_fp_mul_small_mem(p1, p2, k);
+
+  // x3 = t2 * z3
+  ws = s_ws; p1 = ws + WS_RCB_X3; p2 = ws + WS_RCB_T2; p3 = ws + WS_RCB_Z3;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  // y3 = t0 + t2
+  ws = s_ws; p1 = ws + WS_RCB_Y3; p2 = ws + WS_RCB_T0; p3 = ws + WS_RCB_T2;
+  k1_fp_add_mem(p1, p2, p3);
+
+  // z3 = t1 * z3
+  ws = s_ws; p1 = ws + WS_RCB_Z3; p2 = ws + WS_RCB_T1; p3 = ws + WS_RCB_Z3;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  // t2 = 3 * t2 (63*Z^2)
+  ws = s_ws; p1 = ws + WS_RCB_T2; p2 = ws + WS_RCB_T2; k = 3;
+  k1_fp_mul_small_mem(p1, p2, k);
+
+  // t0 = t0 - t2
+  ws = s_ws; p1 = ws + WS_RCB_T0; p2 = ws + WS_RCB_T0; p3 = ws + WS_RCB_T2;
+  k1_fp_sub_mem(p1, p2, p3);
+
+  // y3 = t0 * y3
+  ws = s_ws; p1 = ws + WS_RCB_Y3; p2 = ws + WS_RCB_T0; p3 = ws + WS_RCB_Y3;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  // y3 = x3 + y3
+  ws = s_ws; p1 = ws + WS_RCB_Y3; p2 = ws + WS_RCB_X3; p3 = ws + WS_RCB_Y3;
+  k1_fp_add_mem(p1, p2, p3);
+
+  // t1 = X * Y
+  ws = s_ws; p1 = ws + WS_RCB_T1; p2 = ws + WS_ACC_X; p3 = ws + WS_ACC_Y;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  // x3 = t0 * t1
+  ws = s_ws; p1 = ws + WS_RCB_X3; p2 = ws + WS_RCB_T0; p3 = ws + WS_RCB_T1;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  // acc.x = 2 * x3
+  ws = s_ws; p1 = ws + WS_ACC_X; p2 = ws + WS_RCB_X3; p3 = ws + WS_RCB_X3;
+  k1_fp_add_mem(p1, p2, p3);
+
+  // acc.y = y3; acc.z = z3
+  ws = s_ws;
+  for i = 0 to 4 {
+    t = [ws + WS_RCB_Y3 + 8*i]; [ws + WS_ACC_Y + 8*i] = t;
+    t = [ws + WS_RCB_Z3 + 8*i]; [ws + WS_ACC_Z + 8*i] = t;
+  }
+}
+
+// Mixed addition acc = acc + (px, py, 1) strictly in locked ws.
+fn k1_rcb_add_mixed(reg u64 ws) {
+  stack u64 s_ws;
+  reg u64 p1 p2 p3 k;
+
+  s_ws = ws;
+
+  // t0 = X1 * x2
+  p1 = ws + WS_RCB_T0; p2 = ws + WS_ACC_X; p3 = ws + WS_PX;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  // t1 = Y1 * y2
+  ws = s_ws; p1 = ws + WS_RCB_T1; p2 = ws + WS_ACC_Y; p3 = ws + WS_PY;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  // t3 = x2 + y2; t4 = X1 + Y1; t3 = t3 * t4
+  ws = s_ws; p1 = ws + WS_RCB_T3; p2 = ws + WS_PX; p3 = ws + WS_PY;
+  k1_fp_add_mem(p1, p2, p3);
+  ws = s_ws; p1 = ws + WS_RCB_T4; p2 = ws + WS_ACC_X; p3 = ws + WS_ACC_Y;
+  k1_fp_add_mem(p1, p2, p3);
+  ws = s_ws; p1 = ws + WS_RCB_T3; p2 = ws + WS_RCB_T3; p3 = ws + WS_RCB_T4;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  // t4 = t0 + t1; t3 = t3 - t4
+  ws = s_ws; p1 = ws + WS_RCB_T4; p2 = ws + WS_RCB_T0; p3 = ws + WS_RCB_T1;
+  k1_fp_add_mem(p1, p2, p3);
+  ws = s_ws; p1 = ws + WS_RCB_T3; p2 = ws + WS_RCB_T3; p3 = ws + WS_RCB_T4;
+  k1_fp_sub_mem(p1, p2, p3);
+
+  // t4 = y2 * Z1; t4 = t4 + Y1
+  ws = s_ws; p1 = ws + WS_RCB_T4; p2 = ws + WS_PY; p3 = ws + WS_ACC_Z;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+  ws = s_ws; p1 = ws + WS_RCB_T4; p2 = ws + WS_RCB_T4; p3 = ws + WS_ACC_Y;
+  k1_fp_add_mem(p1, p2, p3);
+
+  // y3 = x2 * Z1; y3 = y3 + X1
+  ws = s_ws; p1 = ws + WS_RCB_Y3; p2 = ws + WS_PX; p3 = ws + WS_ACC_Z;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+  ws = s_ws; p1 = ws + WS_RCB_Y3; p2 = ws + WS_RCB_Y3; p3 = ws + WS_ACC_X;
+  k1_fp_add_mem(p1, p2, p3);
+
+  // t0 = 3 * t0; t2 = 21 * Z1
+  ws = s_ws; p1 = ws + WS_RCB_T0; p2 = ws + WS_RCB_T0; k = 3;
+  k1_fp_mul_small_mem(p1, p2, k);
+  ws = s_ws; p1 = ws + WS_RCB_T2; p2 = ws + WS_ACC_Z; k = 21;
+  k1_fp_mul_small_mem(p1, p2, k);
+
+  // z3 = t1 + t2; t1 = t1 - t2; y3 = 21 * y3
+  ws = s_ws; p1 = ws + WS_RCB_Z3; p2 = ws + WS_RCB_T1; p3 = ws + WS_RCB_T2;
+  k1_fp_add_mem(p1, p2, p3);
+  ws = s_ws; p1 = ws + WS_RCB_T1; p2 = ws + WS_RCB_T1; p3 = ws + WS_RCB_T2;
+  k1_fp_sub_mem(p1, p2, p3);
+  ws = s_ws; p1 = ws + WS_RCB_Y3; p2 = ws + WS_RCB_Y3; k = 21;
+  k1_fp_mul_small_mem(p1, p2, k);
+
+  // x3 = t4 * y3; t2 = t3 * t1; acc.x = t2 - x3
+  ws = s_ws; p1 = ws + WS_RCB_X3; p2 = ws + WS_RCB_T4; p3 = ws + WS_RCB_Y3;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+  ws = s_ws; p1 = ws + WS_RCB_T2; p2 = ws + WS_RCB_T3; p3 = ws + WS_RCB_T1;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+  ws = s_ws; p1 = ws + WS_ACC_X; p2 = ws + WS_RCB_T2; p3 = ws + WS_RCB_X3;
+  k1_fp_sub_mem(p1, p2, p3);
+
+  // y3 = y3 * t0; t1 = t1 * z3; acc.y = t1 + y3
+  ws = s_ws; p1 = ws + WS_RCB_Y3; p2 = ws + WS_RCB_Y3; p3 = ws + WS_RCB_T0;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+  ws = s_ws; p1 = ws + WS_RCB_T1; p2 = ws + WS_RCB_T1; p3 = ws + WS_RCB_Z3;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+  ws = s_ws; p1 = ws + WS_ACC_Y; p2 = ws + WS_RCB_T1; p3 = ws + WS_RCB_Y3;
+  k1_fp_add_mem(p1, p2, p3);
+
+  // t0 = t0 * t3; z3 = z3 * t4; acc.z = z3 + t0
+  ws = s_ws; p1 = ws + WS_RCB_T0; p2 = ws + WS_RCB_T0; p3 = ws + WS_RCB_T3;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+  ws = s_ws; p1 = ws + WS_RCB_Z3; p2 = ws + WS_RCB_Z3; p3 = ws + WS_RCB_T4;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+  ws = s_ws; p1 = ws + WS_ACC_Z; p2 = ws + WS_RCB_Z3; p3 = ws + WS_RCB_T0;
+  k1_fp_add_mem(p1, p2, p3);
+}
+
+// ============================================================================
+// Signed-Binary 264-bit Recoding & Full-Row 32-Entry Constant-Time Scan
+// ============================================================================
+
+fn k1_recode_264_ws(reg u64 ws k_in) {
+  reg u64 k0 k1 k2 k3 m0 m1 m2 m3 m4 b0 b1 b2 b3 b4;
+  reg u64 even_mask n0 n1 n2 n3 t1 t2 w_lo w_hi m24 zero one;
+  reg bool cf;
+
+  k0 = [k_in + 0]; k1 = [k_in + 8]; k2 = [k_in + 16]; k3 = [k_in + 24];
+  k0, k1, k2, k3 = k1_fn_canon_regs(k0, k1, k2, k3);
+
+  one = 1; zero = 0;
+  t1 = k0 & one; t1 = one - t1;
+  even_mask = -t1;
+
+  n0 = K1_N0; n0 = n0 & even_mask;
+  n1 = K1_N1; n1 = n1 & even_mask;
+  n2 = K1_N2; n2 = n2 & even_mask;
+  n3 = K1_N3; n3 = n3 & even_mask;
+
+  cf, m0 = k0 + n0;
+  cf, m1 = k1 + n1 + cf;
+  cf, m2 = k2 + n2 + cf;
+  cf, m3 = k3 + n3 + cf;
+  m4 = #ADC(zero, zero, cf);
+
+  b0 = m0 >> 1; t1 = m1 << 63; b0 = b0 | t1;
+  b1 = m1 >> 1; t1 = m2 << 63; b1 = b1 | t1;
+  b2 = m2 >> 1; t1 = m3 << 63; b2 = b2 | t1;
+  b3 = m3 >> 1; t1 = m4 << 63; b3 = b3 | t1;
+  b4 = 0x80;
+
+  m24 = 0xFFFFFF;
+  // Store eleven 24-bit words packed into 6x u64 matching uint32_t k1_comb_w[12]
+  w_lo = b0 & m24;
+  w_hi = b0 >> 24; w_hi = w_hi & m24; w_hi = w_hi << 32;
+  t1 = w_lo | w_hi; [ws + WS_K1_COMBW + 0] = t1;
+
+  t1 = b0 >> 48; t2 = b1 << 16; w_lo = t1 | t2; w_lo = w_lo & m24;
+  w_hi = b1 >> 8; w_hi = w_hi & m24; w_hi = w_hi << 32;
+  t1 = w_lo | w_hi; [ws + WS_K1_COMBW + 8] = t1;
+
+  w_lo = b1 >> 32; w_lo = w_lo & m24;
+  t1 = b1 >> 56; t2 = b2 << 8; w_hi = t1 | t2; w_hi = w_hi & m24; w_hi = w_hi << 32;
+  t1 = w_lo | w_hi; [ws + WS_K1_COMBW + 16] = t1;
+
+  w_lo = b2 >> 16; w_lo = w_lo & m24;
+  w_hi = b2 >> 40; w_hi = w_hi & m24; w_hi = w_hi << 32;
+  t1 = w_lo | w_hi; [ws + WS_K1_COMBW + 24] = t1;
+
+  w_lo = b3 & m24;
+  w_hi = b3 >> 24; w_hi = w_hi & m24; w_hi = w_hi << 32;
+  t1 = w_lo | w_hi; [ws + WS_K1_COMBW + 32] = t1;
+
+  t1 = b3 >> 48; t2 = b4 << 16; w_lo = t1 | t2; w_lo = w_lo & m24;
+  [ws + WS_K1_COMBW + 40] = w_lo;
+}
+
+// Constant-time full 32-entry scan of one comb row + conditional y negation.
+fn k1_comb_select_row32(reg u64 out_x out_y row_ptr idx neg_mask) {
+  reg u64 x0 x1 x2 x3 y0 y1 y2 y3 ny0 ny1 ny2 ny3;
+  reg u64 i diff neg_d nz eq_mask t p0 p123 one neg1;
+  reg bool cf;
+
+  x0 = 0; x1 = 0; x2 = 0; x3 = 0;
+  y0 = 0; y1 = 0; y2 = 0; y3 = 0;
+
+  i = 0;
+  while (i < 32) {
+    diff = i ^ idx;
+    neg_d = -diff;
+    nz = diff | neg_d;
+    nz = nz >>s 63;
+    eq_mask = !nz;
+
+    t = [row_ptr + 0];  t = t & eq_mask; x0 = x0 | t;
+    t = [row_ptr + 8];  t = t & eq_mask; x1 = x1 | t;
+    t = [row_ptr + 16]; t = t & eq_mask; x2 = x2 | t;
+    t = [row_ptr + 24]; t = t & eq_mask; x3 = x3 | t;
+    t = [row_ptr + 32]; t = t & eq_mask; y0 = y0 | t;
+    t = [row_ptr + 40]; t = t & eq_mask; y1 = y1 | t;
+    t = [row_ptr + 48]; t = t & eq_mask; y2 = y2 | t;
+    t = [row_ptr + 56]; t = t & eq_mask; y3 = y3 | t;
+
+    row_ptr = row_ptr + 64;
+    i = i + 1;
+  }
+
+  [out_x + 0] = x0; [out_x + 8] = x1; [out_x + 16] = x2; [out_x + 24] = x3;
+
+  // Canonical y in (0, p): -y mod p = p - y (using p + (~y) + 1)
+  p0 = K1_P0; p123 = K1_P123;
+  one = 1; neg1 = -1;
+  ny0 = !y0; ny1 = !y1; ny2 = !y2; ny3 = !y3;
+  cf, _ = neg1 + one;
+  cf, ny0 = p0 + ny0 + cf;
+  cf, ny1 = p123 + ny1 + cf;
+  cf, ny2 = p123 + ny2 + cf;
+  _,  ny3 = p123 + ny3 + cf;
+
+  t = y0 ^ ny0; t = t & neg_mask; y0 = y0 ^ t;
+  t = y1 ^ ny1; t = t & neg_mask; y1 = y1 ^ t;
+  t = y2 ^ ny2; t = t & neg_mask; y2 = y2 ^ t;
+  t = y3 ^ ny3; t = t & neg_mask; y3 = y3 ^ t;
+
+  [out_y + 0] = y0; [out_y + 8] = y1; [out_y + 16] = y2; [out_y + 24] = y3;
+}
+
+// Helper: extract (idx, neg_mask) for 24-bit comb word v = w[blk] >> phase.
+inline fn k1_comb_extract_idx_neg(reg u64 v) -> reg u64, reg u64 {
+  reg u64 b5 t c5 neg_mask idx one;
+  one = 1;
+  b5 = v & one;
+  t = v >> 3;  t = t & 2;  b5 = b5 | t;
+  t = v >> 6;  t = t & 4;  b5 = b5 | t;
+  t = v >> 9;  t = t & 8;  b5 = b5 | t;
+  t = v >> 12; t = t & 16; b5 = b5 | t;
+  c5 = v >> 20; c5 = c5 & one;
+  t = one - c5;
+  neg_mask = -t;
+  idx = b5 ^ neg_mask;
+  idx = idx & 31;
+  return idx, neg_mask;
+}
+
+// Core fixed-base signed Booth comb [k]G -> homogeneous [ws + WS_ACC_*].
+fn k1_comb_mul_hom(reg u64 ws k_in comb_tbl) {
+  stack u64 s_ws s_tbl;
+  reg u64 wp row_ptr px py wv v sh idx neg_mask blk phase zero one m32;
+
+  s_ws = ws; s_tbl = comb_tbl;
+  k1_recode_264_ws(ws, k_in);
+
+  // Phase 3, block 0: initialize accumulator directly
+  ws = s_ws; comb_tbl = s_tbl;
+  m32 = 0xFFFFFFFF;
+  wv = [ws + WS_K1_COMBW];
+  wv = wv & m32;
+  v = wv >> 3;
+  idx, neg_mask = k1_comb_extract_idx_neg(v);
+  px = ws + WS_ACC_X; py = ws + WS_ACC_Y;
+  k1_comb_select_row32(px, py, comb_tbl, idx, neg_mask);
+
+  ws = s_ws;
+  one = 1; zero = 0;
+  [ws + WS_ACC_Z + 0] = one;
+  [ws + WS_ACC_Z + 8] = zero;
+  [ws + WS_ACC_Z + 16] = zero;
+  [ws + WS_ACC_Z + 24] = zero;
+
+  // Phase 3, remaining blocks 1..10
+  blk = 1;
+  while (blk < 11) {
+    ws = s_ws; comb_tbl = s_tbl;
+    wp = blk >> 1; wp = wp << 3; wp = wp + WS_K1_COMBW; wp = ws + wp;
+    wv = [wp];
+    sh = blk & 1; sh = sh << 5;
+    wv = wv >> (sh & 63);
+    m32 = 0xFFFFFFFF;
+    wv = wv & m32;
+    v = wv >> 3;
+    idx, neg_mask = k1_comb_extract_idx_neg(v);
+    row_ptr = blk << 11; row_ptr = comb_tbl + row_ptr;
+    px = ws + WS_PX; py = ws + WS_PY;
+    k1_comb_select_row32(px, py, row_ptr, idx, neg_mask);
+    ws = s_ws;
+    k1_rcb_add_mixed(ws);
+    blk = blk + 1;
+  }
+
+  // Phases 2, 1, 0
+  phase = 2;
+  while (phase < 3) {
+    ws = s_ws;
+    k1_rcb_dbl(ws);
+
+    blk = 0;
+    while (blk < 11) {
+      ws = s_ws; comb_tbl = s_tbl;
+      wp = blk >> 1; wp = wp << 3; wp = wp + WS_K1_COMBW; wp = ws + wp;
+      wv = [wp];
+      sh = blk & 1; sh = sh << 5;
+      wv = wv >> (sh & 63);
+      m32 = 0xFFFFFFFF;
+      wv = wv & m32;
+      v = wv >> (phase & 63);
+      idx, neg_mask = k1_comb_extract_idx_neg(v);
+      row_ptr = blk << 11; row_ptr = comb_tbl + row_ptr;
+      px = ws + WS_PX; py = ws + WS_PY;
+      k1_comb_select_row32(px, py, row_ptr, idx, neg_mask);
+      ws = s_ws;
+      k1_rcb_add_mixed(ws);
+      blk = blk + 1;
+    }
+
+    phase = phase - 1;
+  }
+}
+
+// ============================================================================
+// Exported ARMv8-A Constant-Time secp256k1 Point & Signing Entrypoints
+// ============================================================================
+
+#[ct = "public * public * public * public -> secret"]
+export fn sfj_arm_k1_scalar_mul_base_ct(
+  reg u64 out_xy,
+  reg u64 k_in,
+  reg u64 comb_tbl,
+  reg u64 ws
+) -> reg u64 {
+  stack u64[5] spm;
+  stack u64 s_out s_ws s_fin s_fmask;
+  reg ptr u64[5] pm;
+  reg u64 z0 z1 z2 z3 z_or t fin_mask is_fin p1 p2 p3 inv62;
+  inline int i;
+
+  s_out = out_xy; s_ws = ws;
+  k1_comb_mul_hom(ws, k_in, comb_tbl);
+
+  ws = s_ws;
+  z0 = [ws + WS_ACC_Z + 0]; z1 = [ws + WS_ACC_Z + 8];
+  z2 = [ws + WS_ACC_Z + 16]; z3 = [ws + WS_ACC_Z + 24];
+  z0, z1, z2, z3 = k1_fp_canon_regs(z0, z1, z2, z3);
+  [ws + WS_ACC_Z + 0] = z0; [ws + WS_ACC_Z + 8] = z1;
+  [ws + WS_ACC_Z + 16] = z2; [ws + WS_ACC_Z + 24] = z3;
+
+  z_or = z0 | z1; z_or = z_or | z2; z_or = z_or | z3;
+  t = -z_or; fin_mask = z_or | t; fin_mask = fin_mask >>s 63;
+  is_fin = fin_mask & 1;
+  s_fin = is_fin; s_fmask = fin_mask;
+
+  t = K1_PM0;   spm[0] = t;
+  t = K1_PM123; spm[1] = t; spm[2] = t; spm[3] = t;
+  t = K1_PM4;   spm[4] = t;
+  pm = spm; inv62 = K1_PINV62;
+  p1 = ws + WS_Z_INV; p2 = ws + WS_ACC_Z;
+  k1_sg59_inv_mem(p1, p2, ws, pm, inv62);
+
+  ws = s_ws; p1 = ws + WS_RX; p2 = ws + WS_ACC_X; p3 = ws + WS_Z_INV;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  ws = s_ws; p1 = ws + WS_RY; p2 = ws + WS_ACC_Y; p3 = ws + WS_Z_INV;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  ws = s_ws; out_xy = s_out; fin_mask = s_fmask;
+  for i = 0 to 4 {
+    t = [ws + WS_RX + 8*i]; t = t & fin_mask; [out_xy + 8*i] = t;
+    t = [ws + WS_RY + 8*i]; t = t & fin_mask; [out_xy + 32 + 8*i] = t;
+  }
+
+  is_fin = s_fin;
+  return is_fin;
+}
+
+#[ct = "public * public * public * public * public * public -> secret"]
+export fn sfj_arm_k1_sign_core_ct(
+  reg u64 out_rs,
+  reg u64 d_in,
+  reg u64 k_in,
+  reg u64 z_in,
+  reg u64 comb_tbl,
+  reg u64 ws
+) -> reg u64 {
+  stack u64[5] smod;
+  stack u64 s_out s_d s_k s_z s_ws s_znz;
+  reg ptr u64[5] pm;
+  reg u64 t0 t1 t2 t3 or_v t z_nz k_nz r_nz s_nz ok_mask status one p1 p2 p3 inv62;
+  inline int i;
+
+  s_out = out_rs; s_d = d_in; s_k = k_in; s_z = z_in; s_ws = ws;
+
+  k1_comb_mul_hom(ws, k_in, comb_tbl);
+
+  ws = s_ws;
+  t0 = [ws + WS_ACC_Z + 0]; t1 = [ws + WS_ACC_Z + 8];
+  t2 = [ws + WS_ACC_Z + 16]; t3 = [ws + WS_ACC_Z + 24];
+  t0, t1, t2, t3 = k1_fp_canon_regs(t0, t1, t2, t3);
+  [ws + WS_ACC_Z + 0] = t0; [ws + WS_ACC_Z + 8] = t1;
+  [ws + WS_ACC_Z + 16] = t2; [ws + WS_ACC_Z + 24] = t3;
+
+  or_v = t0 | t1; or_v = or_v | t2; or_v = or_v | t3;
+  t = -or_v; z_nz = or_v | t; z_nz = z_nz >>s 63;
+  s_znz = z_nz;
+
+  // z_inv = Z^-1 mod p_k1
+  t = K1_PM0;   smod[0] = t;
+  t = K1_PM123; smod[1] = t; smod[2] = t; smod[3] = t;
+  t = K1_PM4;   smod[4] = t;
+  pm = smod; inv62 = K1_PINV62;
+  p1 = ws + WS_Z_INV; p2 = ws + WS_ACC_Z;
+  k1_sg59_inv_mem(p1, p2, ws, pm, inv62);
+
+  // rx = X * Z^-1 mod p_k1, r_sc = rx mod n_k1
+  ws = s_ws; p1 = ws + WS_RX; p2 = ws + WS_ACC_X; p3 = ws + WS_Z_INV;
+  k1_fp_mul_ws(p1, p2, p3, ws);
+
+  ws = s_ws;
+  t0 = [ws + WS_RX + 0]; t1 = [ws + WS_RX + 8];
+  t2 = [ws + WS_RX + 16]; t3 = [ws + WS_RX + 24];
+  t0, t1, t2, t3 = k1_fn_canon_regs(t0, t1, t2, t3);
+  [ws + WS_R_SC + 0] = t0; [ws + WS_R_SC + 8] = t1;
+  [ws + WS_R_SC + 16] = t2; [ws + WS_R_SC + 24] = t3;
+
+  // Canonicalize k_in mod n_k1 into ws+WS_RY temporarily, invert into ws+WS_K_INV
+  k_in = s_k;
+  t0 = [k_in + 0]; t1 = [k_in + 8]; t2 = [k_in + 16]; t3 = [k_in + 24];
+  t0, t1, t2, t3 = k1_fn_canon_regs(t0, t1, t2, t3);
+  [ws + WS_RY + 0] = t0; [ws + WS_RY + 8] = t1;
+  [ws + WS_RY + 16] = t2; [ws + WS_RY + 24] = t3;
+
+  t = K1_NM0; smod[0] = t;
+  t = K1_NM1; smod[1] = t;
+  t = K1_NM2; smod[2] = t;
+  t = K1_NM3; smod[3] = t;
+  t = K1_NM4; smod[4] = t;
+  pm = smod; inv62 = K1_NINV62;
+  p1 = ws + WS_K_INV; p2 = ws + WS_RY;
+  k1_sg59_inv_mem(p1, p2, ws, pm, inv62);
+
+  // d_c = canon(d_in) -> ws+WS_PX; rd = r_sc * d_c mod n_k1
+  ws = s_ws; d_in = s_d;
+  t0 = [d_in + 0]; t1 = [d_in + 8]; t2 = [d_in + 16]; t3 = [d_in + 24];
+  t0, t1, t2, t3 = k1_fn_canon_regs(t0, t1, t2, t3);
+  [ws + WS_PX + 0] = t0; [ws + WS_PX + 8] = t1;
+  [ws + WS_PX + 16] = t2; [ws + WS_PX + 24] = t3;
+
+  p1 = ws + WS_WIDE; p2 = ws + WS_R_SC; p3 = ws + WS_PX;
+  mul_4x4_mem(p1, p2, p3);
+  ws = s_ws; p1 = ws + WS_RD; p2 = ws + WS_WIDE;
+  k1_fn_reduce512_mem(p1, p2);
+
+  // z_c = canon(z_in) -> ws+WS_PY; zrd = (z_c + rd) mod n_k1
+  ws = s_ws; z_in = s_z;
+  t0 = [z_in + 0]; t1 = [z_in + 8]; t2 = [z_in + 16]; t3 = [z_in + 24];
+  t0, t1, t2, t3 = k1_fn_canon_regs(t0, t1, t2, t3);
+  [ws + WS_PY + 0] = t0; [ws + WS_PY + 8] = t1;
+  [ws + WS_PY + 16] = t2; [ws + WS_PY + 24] = t3;
+
+  p1 = ws + WS_ZRD; p2 = ws + WS_PY; p3 = ws + WS_RD;
+  k1_fn_add_mem(p1, p2, p3);
+
+  // s_sc = k_inv * zrd mod n_k1
+  ws = s_ws; p1 = ws + WS_WIDE; p2 = ws + WS_K_INV; p3 = ws + WS_ZRD;
+  mul_4x4_mem(p1, p2, p3);
+  ws = s_ws; p1 = ws + WS_S_SC; p2 = ws + WS_WIDE;
+  k1_fn_reduce512_mem(p1, p2);
+
+  // Branchless validity mask: z_nz & k_nz & r_nz & s_nz
+  ws = s_ws;
+  t0 = [ws + WS_RY + 0]; t1 = [ws + WS_RY + 8];
+  t2 = [ws + WS_RY + 16]; t3 = [ws + WS_RY + 24];
+  or_v = t0 | t1; or_v = or_v | t2; or_v = or_v | t3;
+  t = -or_v; k_nz = or_v | t; k_nz = k_nz >>s 63;
+
+  t0 = [ws + WS_R_SC + 0]; t1 = [ws + WS_R_SC + 8];
+  t2 = [ws + WS_R_SC + 16]; t3 = [ws + WS_R_SC + 24];
+  or_v = t0 | t1; or_v = or_v | t2; or_v = or_v | t3;
+  t = -or_v; r_nz = or_v | t; r_nz = r_nz >>s 63;
+
+  t0 = [ws + WS_S_SC + 0]; t1 = [ws + WS_S_SC + 8];
+  t2 = [ws + WS_S_SC + 16]; t3 = [ws + WS_S_SC + 24];
+  or_v = t0 | t1; or_v = or_v | t2; or_v = or_v | t3;
+  t = -or_v; s_nz = or_v | t; s_nz = s_nz >>s 63;
+
+  z_nz = s_znz;
+  ok_mask = z_nz & k_nz;
+  ok_mask = ok_mask & r_nz;
+  ok_mask = ok_mask & s_nz;
+
+  out_rs = s_out;
+  for i = 0 to 4 {
+    t = [ws + WS_R_SC + 8*i]; t = t & ok_mask; [out_rs + 8*i] = t;
+    t = [ws + WS_S_SC + 8*i]; t = t & ok_mask; [out_rs + 32 + 8*i] = t;
+  }
+
+  one = 1;
+  t = ok_mask & one;
+  status = one - t;
+  status = status << 1; // 0 (SFJ_OK) or 2 (SFJ_RETRY)
+  return status;
+}

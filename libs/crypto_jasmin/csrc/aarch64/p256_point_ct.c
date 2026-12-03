@@ -19,6 +19,71 @@
 #include "../sf_precomp_p256.h"
 #include "p256_field.h"
 
+#if defined(SFJ_ARM64_JASMIN_KERNELS) && !defined(__CPROVER__) && !defined(__CPROVER)
+
+#if defined(__GNUC__) || defined(__clang__)
+#define SFJ_P256_CT_IN_DIT_LINKAGE __attribute__((visibility("hidden"), weak, noinline))
+#else
+#define SFJ_P256_CT_IN_DIT_LINKAGE SFJ_HIDDEN
+#endif
+
+SFJ_P256_CT_IN_DIT_LINKAGE void sfj_p256_scalar_mul_base_ct_arm_in_dit(
+    uint64_t out_x[4], uint64_t out_y[4], const uint64_t k[4],
+    sfj_arm64_sign_ws_t *ws)
+{
+    sfj_arm_p256_scalar_mul_base_ct(out_x, out_y, k, sfj_p256_precomp_ct_table, ws);
+    uint64_t wipe_or = sfj_arm64_ws_wipe_verify_scratch(ws);
+    uint64_t keep = ~sfj_p256_ct_nonzero_mask(wipe_or);
+    out_x[0] &= keep; out_x[1] &= keep; out_x[2] &= keep; out_x[3] &= keep;
+    out_y[0] &= keep; out_y[1] &= keep; out_y[2] &= keep; out_y[3] &= keep;
+}
+
+SFJ_HIDDEN void sfj_p256_scalar_mul_base_ct_arm(
+    uint64_t out_x[4], uint64_t out_y[4], const uint64_t k[4])
+{
+    sfj_arm64_sign_ws_t *ws = sfj_arm64_ws_acquire_standalone();
+    uint64_t saved_dit = sfj_arm_dit_enter();
+    sfj_p256_scalar_mul_base_ct_arm_in_dit(out_x, out_y, k, ws);
+    sfj_arm_dit_leave(saved_dit);
+    sfj_arm64_ws_release_fallback(ws);
+}
+
+SFJ_P256_CT_IN_DIT_LINKAGE int32_t sfj_p256_sign_core_ct_arm_in_dit(
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t k[4],
+    const uint64_t d[4],
+    const uint64_t z[4],
+    sfj_arm64_sign_ws_t *ws)
+{
+    uint64_t st_base = sfj_arm_p256_sign_core_ct(
+        out_r, out_s, k, d, z, sfj_p256_precomp_ct_table, ws);
+    uint64_t wipe_or = sfj_arm64_ws_wipe_verify_scratch(ws);
+    uint64_t wipe_bad = sfj_p256_ct_nonzero_mask(wipe_or);
+    uint64_t keep = ~wipe_bad;
+    out_r[0] &= keep; out_r[1] &= keep; out_r[2] &= keep; out_r[3] &= keep;
+    out_s[0] &= keep; out_s[1] &= keep; out_s[2] &= keep; out_s[3] &= keep;
+    uint64_t st_final = (st_base & keep) | ((uint64_t)SFJ_ERROR & wipe_bad);
+    return (int32_t)st_final;
+}
+
+SFJ_HIDDEN int32_t sfj_p256_sign_core_ct_arm(
+    uint64_t out_r[4],
+    uint64_t out_s[4],
+    const uint64_t k[4],
+    const uint64_t d[4],
+    const uint64_t z[4])
+{
+    sfj_arm64_sign_ws_t *ws = sfj_arm64_ws_acquire_standalone();
+    uint64_t saved_dit = sfj_arm_dit_enter();
+    int32_t status = sfj_p256_sign_core_ct_arm_in_dit(out_r, out_s, k, d, z, ws);
+    sfj_arm_dit_leave(saved_dit);
+    sfj_arm64_ws_release_fallback(ws);
+    return status;
+}
+
+#else /* C11 reference / CBMC verification path */
+
 typedef __int128 sfj_i128_t;
 
 #if defined(__clang__) && !defined(__CPROVER__)
@@ -1030,3 +1095,4 @@ SFJ_HIDDEN int32_t sfj_p256_sign_core_ct_arm(
     sfj_arm64_ws_release_fallback(ws);
     return status;
 }
+#endif /* SFJ_ARM64_JASMIN_KERNELS */

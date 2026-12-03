@@ -146,6 +146,43 @@ _Static_assert(_Alignof(sfj_arm64_sign_ws_t) == 64U,
                "sfj_arm64_sign_ws_t must be 64-byte aligned");
 _Static_assert(offsetof(sfj_arm64_sign_ws_t, scratch) == 0U,
                "sfj_arm64_sign_ws_t.scratch must start at offset 0");
+/* Locked byte offsets consumed by ARMv8-A Jasmin point kernels (SFC-001). */
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, acc) == 0U,
+               "ws.scratch.acc offset must be 0");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, nxt) == 96U,
+               "ws.scratch.nxt offset must be 96");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, px) == 192U,
+               "ws.scratch.px offset must be 192");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, py) == 224U,
+               "ws.scratch.py offset must be 224");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, z_std) == 256U,
+               "ws.scratch.z_std offset must be 256");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, z_inv) == 288U,
+               "ws.scratch.z_inv offset must be 288");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, rx) == 320U,
+               "ws.scratch.rx offset must be 320");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, ry) == 352U,
+               "ws.scratch.ry offset must be 352");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, r_sc) == 384U,
+               "ws.scratch.r_sc offset must be 384");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, k_inv) == 416U,
+               "ws.scratch.k_inv offset must be 416");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, rd) == 448U,
+               "ws.scratch.rd offset must be 448");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, zrd) == 480U,
+               "ws.scratch.zrd offset must be 480");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, s_sc) == 512U,
+               "ws.scratch.s_sc offset must be 512");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, wide_prod) == 544U,
+               "ws.scratch.wide_prod offset must be 544");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, rcb_t) == 608U,
+               "ws.scratch.rcb_t offset must be 608");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, sg_uvqr_u64) == 1088U,
+               "ws.scratch.sg_uvqr_u64 offset must be 1088");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, sg_uvqr_i64) == 1120U,
+               "ws.scratch.sg_uvqr_i64 offset must be 1120");
+_Static_assert(offsetof(sfj_arm64_kernel_scratch_t, k1_comb_w) == 1152U,
+               "ws.scratch.k1_comb_w offset must be 1152");
 #endif
 
 static inline uint64_t sfj_ws_wipe_verify_u64(volatile uint64_t *p, size_t n)
@@ -263,6 +300,98 @@ SFJ_HIDDEN uint64_t sfj_arm64_ws_wipe_verify_all(sfj_arm64_sign_ws_t *ws);
 SFJ_HIDDEN sfj_arm64_sign_ws_t *sfj_arm64_ws_acquire_standalone(void);
 SFJ_HIDDEN void sfj_arm64_ws_release_fallback(sfj_arm64_sign_ws_t *ws);
 SFJ_HIDDEN int32_t sfj_arm64_ws_pool_is_mlocked(void);
+
+/* =========================================================================
+ * ARMv8-A Jasmin Constant-Time Field, Scalar & Point Kernels (SFC-001)
+ * Compiled with: jasminc 2026.09.0 -arch armv8a -stack-zero loop -wall
+ * Verified with: jasmin-ct --arch=armv8a --doit
+ * NEVER linked into verify-only workers (guarded by !SFJ_PUB_ONLY).
+ * ========================================================================= */
+
+/* secp256k1 Fp & Fn ARMv8-A Jasmin CT kernels */
+SFJ_HIDDEN void sfj_arm_k1_fp_mul(uint64_t out[4],
+                                  const uint64_t a[4],
+                                  const uint64_t b[4]);
+SFJ_HIDDEN void sfj_arm_k1_fp_sqr(uint64_t out[4], const uint64_t a[4]);
+SFJ_HIDDEN void sfj_arm_k1_fp_add(uint64_t out[4],
+                                  const uint64_t a[4],
+                                  const uint64_t b[4]);
+SFJ_HIDDEN void sfj_arm_k1_fp_sub(uint64_t out[4],
+                                  const uint64_t a[4],
+                                  const uint64_t b[4]);
+SFJ_HIDDEN void sfj_arm_k1_fp_neg(uint64_t out[4], const uint64_t a[4]);
+SFJ_HIDDEN void sfj_arm_k1_fp_cselect(uint64_t out[4],
+                                      const uint64_t a[4],
+                                      const uint64_t b[4],
+                                      uint64_t cond);
+SFJ_HIDDEN void sfj_arm_k1_fp_inv_ct(uint64_t out[4], const uint64_t a[4]);
+
+SFJ_HIDDEN void sfj_arm_k1_fn_mul(uint64_t out[4],
+                                  const uint64_t a[4],
+                                  const uint64_t b[4]);
+SFJ_HIDDEN void sfj_arm_k1_fn_add(uint64_t out[4],
+                                  const uint64_t a[4],
+                                  const uint64_t b[4]);
+SFJ_HIDDEN void sfj_arm_k1_fn_sub(uint64_t out[4],
+                                  const uint64_t a[4],
+                                  const uint64_t b[4]);
+SFJ_HIDDEN void sfj_arm_k1_fn_inv_ct(uint64_t out[4], const uint64_t a[4]);
+
+/* NIST P-256 Fp Montgomery & Fn ARMv8-A Jasmin CT kernels */
+SFJ_HIDDEN void sfj_arm_p256_fp_to_mont(uint64_t out[4], const uint64_t a[4]);
+SFJ_HIDDEN void sfj_arm_p256_fp_from_mont(uint64_t out[4], const uint64_t a[4]);
+SFJ_HIDDEN void sfj_arm_p256_fp_mul_mont(uint64_t out[4],
+                                         const uint64_t a[4],
+                                         const uint64_t b[4]);
+SFJ_HIDDEN void sfj_arm_p256_fp_sqr_mont(uint64_t out[4], const uint64_t a[4]);
+SFJ_HIDDEN void sfj_arm_p256_fp_add(uint64_t out[4],
+                                    const uint64_t a[4],
+                                    const uint64_t b[4]);
+SFJ_HIDDEN void sfj_arm_p256_fp_sub(uint64_t out[4],
+                                    const uint64_t a[4],
+                                    const uint64_t b[4]);
+SFJ_HIDDEN void sfj_arm_p256_fp_neg(uint64_t out[4], const uint64_t a[4]);
+SFJ_HIDDEN void sfj_arm_p256_fp_cselect(uint64_t out[4],
+                                        const uint64_t a[4],
+                                        const uint64_t b[4],
+                                        uint64_t cond);
+SFJ_HIDDEN void sfj_arm_p256_fp_inv_ct(uint64_t out[4], const uint64_t a[4]);
+
+SFJ_HIDDEN void sfj_arm_p256_fn_mul(uint64_t out[4],
+                                    const uint64_t a[4],
+                                    const uint64_t b[4]);
+SFJ_HIDDEN void sfj_arm_p256_fn_add(uint64_t out[4],
+                                    const uint64_t a[4],
+                                    const uint64_t b[4]);
+SFJ_HIDDEN void sfj_arm_p256_fn_sub(uint64_t out[4],
+                                    const uint64_t a[4],
+                                    const uint64_t b[4]);
+SFJ_HIDDEN void sfj_arm_p256_fn_inv_ct(uint64_t out[4], const uint64_t a[4]);
+
+/* secp256k1 & NIST P-256 Coarse Point / Signing ARMv8-A Jasmin CT kernels */
+SFJ_HIDDEN uint64_t sfj_arm_k1_scalar_mul_base_ct(uint64_t out_xy[8],
+                                                  const uint64_t k_in[4],
+                                                  const uint64_t *comb_tbl,
+                                                  sfj_arm64_sign_ws_t *ws);
+SFJ_HIDDEN uint64_t sfj_arm_k1_sign_core_ct(uint64_t out_rs[8],
+                                            const uint64_t d_in[4],
+                                            const uint64_t k_in[4],
+                                            const uint64_t z_in[4],
+                                            const uint64_t *comb_tbl,
+                                            sfj_arm64_sign_ws_t *ws);
+
+SFJ_HIDDEN void sfj_arm_p256_scalar_mul_base_ct(uint64_t out_x[4],
+                                                uint64_t out_y[4],
+                                                const uint64_t k_in[4],
+                                                const uint64_t *g_ct_table,
+                                                sfj_arm64_sign_ws_t *ws);
+SFJ_HIDDEN uint64_t sfj_arm_p256_sign_core_ct(uint64_t out_r[4],
+                                              uint64_t out_s[4],
+                                              const uint64_t k_in[4],
+                                              const uint64_t d_in[4],
+                                              const uint64_t z_in[4],
+                                              const uint64_t *g_ct_table,
+                                              sfj_arm64_sign_ws_t *ws);
 #endif /* !SFJ_PUB_ONLY */
 
 /* Public verify-only chunked batch status codes, profiles & flags (R9). */
