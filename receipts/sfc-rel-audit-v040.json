@@ -1,6 +1,6 @@
 {
   "schema": "selune.sfc.rel-audit-wave2a.v1",
-  "phase": "wave2b_frozen_c269350_post_remediation_dual_host_rel_audit",
+  "phase": "wave_r3_frozen_097e17d_post_remediation_dual_host_rel_audit",
   "requirements_covered": [
     "SFC-002",
     "SFC-003",
@@ -22,16 +22,18 @@
   "target_wave2_evidence_ceiling": "L2",
   "promotes_to_ct": false,
   "admitted": false,
-  "status": "owed_pending_syscall_model_outer_smt_scale_and_trust_registry",
-  "status_reason": "Frozen c269350 post-remediation dual-host live BINSEC/Rel 0.11.3 + Bitwuzla 0.11.0 audit CLOSED Wave 2A blockers B1 (__stack_chk_fail@plt=0) and B2 (sigfillset@plt=0) across BOTH hosts (unresolved_calls_total=0 on both ARM64 and x86-64; GNU_STACK RW_noexec; 0 divs; 0 NZCV sysregs; 4/4 standalone ARM64 leaves guarded; 2 ISBs/sign; locked 2048B workspace jasmin_stack in 3456B sfj_arm64_sign_ws_t). Proved LIVE: 8/8 linked Jasmin kernels (4 ARM64 *_in_dit through sfj_arm64_ws_stack.S in 0.32-0.46s covering 335,377 mem + 21,010 CF checks; 4 x86_64 *_x86 in 0.53-1.07s covering 199,903 mem + 7,558 CF checks), 4/4 dual-host SFC-023 portable helpers (mbcrypto_ct_mont_mul_mod_u256_ws & mbcrypto_sha256_compress_sw_ws on both ARM64 & x86-64), 2/2 ARM64 SFC-025 HWCAP_DIT=0 fail-closed proofs, and CFP-020 release ablation-marker guard PASS. JasminSf018 remains honestly OWED (admitted=false) due to 3 remaining fail-closed blockers: (B2-prime) raw Linux svc #0/syscall SYS_rt_sigprocmask in sfj_sigmask_{enter,leave} is fail-closed uninterpreted by BINSEC/Rel 0.11.3 DBA without an explicit OS-syscall model, (B3) full outer sfj_vault_sign_core_ct_ws nonlinear 256-bit SMT scale vs compositional proofs, and (B4) external production Ed25519 SilverfireReleaseEvidence trust registry not yet provisioned.",
+  "status": "owed_pending_syscall_plt_model_outer_smt_scale_and_trust_registry",
+  "status_reason": "Frozen 097e17d post-R2-remediation dual-host live BINSEC/Rel 0.11.3 + Bitwuzla 0.11.0 audit CLOSED Wave 2A blockers B1 (__stack_chk_fail@plt=0) and B2 (sigfillset@plt=0) across BOTH hosts (unresolved_calls_total=0 across all 14 ARM64 and 9 x86-64 subject symbols; GNU_STACK RW_noexec; 0 variable-latency divs; 0 NZCV sysregs; 4/4 standalone ARM64 leaves guarded; 2 ISBs/sign; locked 2048B workspace jasmin_stack in 3456B sfj_arm64_sign_ws_t with per-slot interleaved below-workspace PROT_NONE guard pages and post-return signal posture check). Proved LIVE on 097e17d: 8/8 linked Jasmin kernels (4 ARM64 *_in_dit through sfj_arm64_ws_stack.S in 0.31-0.46s covering 335,377 mem + 21,010 CF checks; 4 x86-64 *_x86 in 0.53-1.23s covering 199,903 mem + 7,558 CF checks), 4/4 dual-host SFC-023 portable helpers (mbcrypto_ct_mont_mul_mod_u256_ws & mbcrypto_sha256_compress_sw_ws on both ARM64 & x86-64), 2/2 ARM64 SFC-025 HWCAP_DIT=0 fail-closed proofs, and CFP-020 release ablation-marker guard PASS. JasminSf018 remains honestly OWED (admitted=false, evidence_ceiling=L0) due to 3 remaining fail-closed blockers: (B2-prime) sfj_sigmask_{enter,leave} (internal callees outside the 14/9 subject-symbol list, hence subject unresolved_calls_total=0) invoke libc syscall@plt with __NR_rt_sigprocmask (ARM64 w0=135 @ 0x1170; x86-64 edi=14 @ 0x1120) plus sfj_host_signal_posture_check and cold abort@plt, causing static BINSEC/Rel 0.11.3 to fail closed on syscall@plt's uninitialized indirect GOT jump without an explicit OS-syscall/PLT model; (B3) full outer sfj_vault_sign_core_ct_ws nonlinear 256-bit SMT scale vs compositional proofs; and (B4) external production Ed25519 SilverfireReleaseEvidence trust registry not yet provisioned.",
   "closes": [],
   "upgrades": [],
   "permanent_boundaries_manifest_sha256": "c3e2b3c3591809d416d22468ec2efc14b9a83bccd9daa3c64640a0d0981bc9f7",
-  "measured_at_utc": "2026-12-03T10:37:22Z",
+  "measured_at_utc": "2026-12-03T11:43:29Z",
   "git": {
-    "head_sha": "c269350822a9ec9bedc52c5863b5ecea81eafa5e",
-    "tree_sha": "01774d296aa7a246e725f961ae24663935022ed5",
-    "frozen_baseline_sha": "29dfe2d3e11fc74d1458724cc93e63937b90e5ec"
+    "head_sha": "bd0dc3a9cfcb14e79aaf15ab5cf1180a5f491f5e",
+    "tree_sha": "28272c61d8a5dae79e551862be91df32f01132d8",
+    "frozen_baseline_sha": "29dfe2d3e11fc74d1458724cc93e63937b90e5ec",
+    "elf_built_at_sha": "097e17d08d6384f2210c8627cfa5e700134e1db4",
+    "elf_inputs_byte_identical_to_head": true
   },
   "analyzer_readiness": {
     "tool": "BINSEC/Rel",
@@ -86,24 +88,24 @@
         {
           "name": "sfj_release_point_aarch64",
           "build_flags": "clang -std=c11 -O2 -fno-lto -DSELUNE_RELEASE_BUILD=1 -DSFJ_ARM64_JASMIN_KERNELS=1 -Wl,-z,noexecstack -Wl,--build-id=sha1 (zero SFJ_TEST_HOOKS)",
-          "sha256": "18fdb63c1961ceee9592a31618d2dad2197e3d3fbfd7808504a55ece9367aa02",
-          "gnu_build_id": "8b8e885dc2df7c66aeb7f02b1be7c9593eafb862",
+          "sha256": "23098f5fde816fe8345adbb5c8d2e499e55c054e4ee7cc7937df6446f289693e",
+          "gnu_build_id": "9b54dcb0b4491a6a072f633c9aa61ab3bb0ef6dc",
           "status": "pass",
           "matched_markers": 0
         },
         {
           "name": "libmbcrypto.so",
           "build_flags": "clang -std=c11 -O2 -fPIC -DSELUNE_RELEASE_BUILD=1 -shared -Wl,-z,noexecstack -Wl,--build-id=sha1",
-          "sha256": "2bfbe8973d5e58fbb0d84fe826a7c216e31622a0ac13ffe5778cee1aa3126f27",
-          "gnu_build_id": "174df0b9b87977174a09fab2f2d3d29c3e9ce57f",
+          "sha256": "2bd7292c09736c8e0b5611085233c205500b3da7adffd1c5ca969dfa4c1a8ddb",
+          "gnu_build_id": "6f17a12f54ba381e74150cad5d26f723b4c7d8d0",
           "status": "pass",
           "matched_markers": 0
         },
         {
           "name": "selune_mcw.exe",
-          "build_flags": "moon build --target native --release cmd/selune_mcw",
-          "sha256": "a39e149ed7780fce0dc7c37cdc3614ce08d9865286c656c6d4e2df741a405452",
-          "gnu_build_id": "0779a3b9ddad9dc49d8ce2b5943ed22aabe1ae75",
+          "build_flags": "moon build --target native --release libs/silverfire_mt/cmd/selune_mcw",
+          "sha256": "d80b9a430cd38a9b3a3190cadf99bdabeb664d8fa4076489fa0907381a32ed63",
+          "gnu_build_id": "a4da56dc766f8ddbafb412dbc679fe52e301804e",
           "status": "pass",
           "matched_markers": 0
         }
@@ -115,24 +117,16 @@
         {
           "name": "sfj_release_point_x86_64",
           "build_flags": "clang -std=c11 -O2 -fno-lto -DSELUNE_RELEASE_BUILD=1 -Wl,-z,noexecstack -Wl,--build-id=sha1 (zero SFJ_TEST_HOOKS)",
-          "sha256": "ba4c399a2aa172ceabe1512c838274b1093c556efd59a2ad615a7aed3a6cf7db",
-          "gnu_build_id": "cc94ebf2c3e6da8e4777c8e8a2af71fadc5fdecc",
-          "status": "pass",
-          "matched_markers": 0
-        },
-        {
-          "name": "sfj_release_point_x86_64_nosp",
-          "build_flags": "clang -std=c11 -O2 -fno-lto -fno-stack-protector -fno-pie -no-pie -DSELUNE_RELEASE_BUILD=1 -Wl,-z,noexecstack -Wl,--build-id=sha1",
-          "sha256": "8555a3d81a0db886cc2e4b3dcf720987261ea733ee38983baf54cb1fcffb3752",
-          "gnu_build_id": "e1242c97cf3e017dc73f4177b3660aba087e9d43",
+          "sha256": "11da4ffd5cb105fd44fd1f97c74fdfaa256a9192dbe42d69a0093523c4381997",
+          "gnu_build_id": "669f8dac4de84f87ad75b4860d5f4daefa1f9489",
           "status": "pass",
           "matched_markers": 0
         },
         {
           "name": "libmbcrypto.so",
           "build_flags": "clang -std=c11 -O2 -fPIC -DSELUNE_RELEASE_BUILD=1 -shared -Wl,-z,noexecstack -Wl,--build-id=sha1",
-          "sha256": "97d7ee9f3f80b7373b3de3d1230993785f907ddb99939f9796fa5d08fd8b227b",
-          "gnu_build_id": "593dfc5c21db767dabcebdc2702e1522d818b0b2",
+          "sha256": "31b496aead49cff55f7d098ebd0496bb39e127c346a4d8b7d587d0dd4517aafe",
+          "gnu_build_id": "de2c2e36ed6c77951f3dad5a10a128fd2b6c15f2",
           "status": "pass",
           "matched_markers": 0
         }
@@ -553,22 +547,29 @@
       "detail": "Production Ed25519 SilverfireReleaseEvidence runner signing keys on muninn and huginn and external release trust registry JSON are not yet provisioned; verify_rel_bundle.sh fails closed as required."
     }
   ],
-  "wave2b_c269350_delta": {
+  "wave_r3_097e17d_delta": {
+    "frozen_head_sha": "bd0dc3a9cfcb14e79aaf15ab5cf1180a5f491f5e",
+    "frozen_tree_sha": "28272c61d8a5dae79e551862be91df32f01132d8",
     "blockers_closed": [
       "B1_stack_chk_fail_plt_eliminated",
       "B2_sigfillset_plt_eliminated"
     ],
     "remaining_blockers": [
-      "B2_prime_raw_svc0_rt_sigprocmask_dba_unmodeled",
+      "B2_prime_libc_syscall_plt_rt_sigprocmask_got_unmodeled",
       "B3_outer_bridge_smt_scale",
       "B4_external_ed25519_trust_registry"
     ],
-    "arm64_frozen_elf_sha256": "b48885858bd7a0cc0acbc1a12ca5c801f41ac4f8f3bcd9a5c8366504835f86e0",
+    "b2_prime_disassembly_note": "Verified via llvm-objdump -d on both frozen 097e17d ELFs: sfj_sigmask_{enter,leave} invoke libc syscall@plt with __NR_rt_sigprocmask (ARM64 w0=135 via bl 0x1170 <syscall@plt>; x86-64 edi=14 via callq 0x1120 <syscall@plt>), plus sfj_host_signal_posture_check and cold abort@plt (not inline svc #0 / syscall). Subject-symbol unresolved_calls_total=0 holds across all 14 ARM64 and 9 x86-64 subject symbols because sfj_sigmask_{enter,leave} are resolved internal ELF callees outside the subject-symbol list, while static BINSEC/Rel 0.11.3 fails closed at syscall@plt's indirect GOT jump (ARM64 0x117c) without an explicit OS-syscall/PLT stub.",
+    "arm64_frozen_elf_sha256": "23098f5fde816fe8345adbb5c8d2e499e55c054e4ee7cc7937df6446f289693e",
+    "arm64_helper_elf_sha256": "2bd7292c09736c8e0b5611085233c205500b3da7adffd1c5ca969dfa4c1a8ddb",
     "arm64_gnu_stack": "RW_noexec",
+    "arm64_subject_symbols_present": "14/14",
     "arm64_unresolved_calls_total": 0,
     "arm64_stack_chk_fail_plt_calls": 0,
     "arm64_divs_total": 0,
     "arm64_workspace_bytes": 3456,
+    "arm64_dit_linked_verifier_passed": true,
+    "arm64_dit_pc_bound_stubs_sha256": "98a0bb32d8a251afaaea3892ea1609f7c195236c0e44c1c6388fbe412de42a4c",
     "arm64_proved_direct_cells": [
       "sfc025_hwcap0__k1",
       "sfc025_hwcap0__p256",
@@ -579,7 +580,7 @@
       {
         "symbol": "sfj_k1_scalar_mul_base_ct_arm_in_dit",
         "status": "secure",
-        "elapsed_s": 0.323,
+        "elapsed_s": 0.314,
         "cf_checks": 4520,
         "mem_checks": 72272,
         "div_checks": 0
@@ -587,7 +588,7 @@
       {
         "symbol": "sfj_k1_sign_core_ct_arm_in_dit",
         "status": "secure",
-        "elapsed_s": 0.398,
+        "elapsed_s": 0.396,
         "cf_checks": 5184,
         "mem_checks": 73816,
         "div_checks": 0
@@ -595,7 +596,7 @@
       {
         "symbol": "sfj_p256_scalar_mul_base_ct_arm_in_dit",
         "status": "secure",
-        "elapsed_s": 0.394,
+        "elapsed_s": 0.391,
         "cf_checks": 5289,
         "mem_checks": 93618,
         "div_checks": 0
@@ -603,14 +604,16 @@
       {
         "symbol": "sfj_p256_sign_core_ct_arm_in_dit",
         "status": "secure",
-        "elapsed_s": 0.455,
+        "elapsed_s": 0.464,
         "cf_checks": 6017,
         "mem_checks": 95671,
         "div_checks": 0
       }
     ],
-    "x86_64_frozen_elf_sha256": "b18beb71e20ca2f1c1fec9946fb080c7920085a0915fc02bcd3f505fc5c09680",
+    "x86_64_frozen_elf_sha256": "11da4ffd5cb105fd44fd1f97c74fdfaa256a9192dbe42d69a0093523c4381997",
+    "x86_64_helper_elf_sha256": "31b496aead49cff55f7d098ebd0496bb39e127c346a4d8b7d587d0dd4517aafe",
     "x86_64_gnu_stack": "RW_noexec",
+    "x86_64_subject_symbols_present": "9/9",
     "x86_64_unresolved_calls_total": 0,
     "x86_64_divs_total": 0,
     "x86_64_proved_direct_cells": [
@@ -621,7 +624,7 @@
       {
         "symbol": "sfj_k1_scalar_mul_base_ct_x86",
         "status": "secure",
-        "elapsed_s": 0.529,
+        "elapsed_s": 0.53,
         "cf_checks": 833,
         "mem_checks": 31261,
         "div_checks": 0
@@ -629,7 +632,7 @@
       {
         "symbol": "sfj_k1_sign_core_ct_x86",
         "status": "secure",
-        "elapsed_s": 0.711,
+        "elapsed_s": 0.709,
         "cf_checks": 1451,
         "mem_checks": 32586,
         "div_checks": 0
@@ -637,7 +640,7 @@
       {
         "symbol": "sfj_p256_scalar_mul_base_ct_x86",
         "status": "secure",
-        "elapsed_s": 0.949,
+        "elapsed_s": 1.092,
         "cf_checks": 2310,
         "mem_checks": 67255,
         "div_checks": 0
@@ -645,7 +648,7 @@
       {
         "symbol": "sfj_p256_sign_core_ct_x86",
         "status": "secure",
-        "elapsed_s": 1.066,
+        "elapsed_s": 1.232,
         "cf_checks": 2964,
         "mem_checks": 68801,
         "div_checks": 0

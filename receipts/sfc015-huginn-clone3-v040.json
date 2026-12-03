@@ -13,10 +13,12 @@
   "closes": [],
   "upgrades": [],
   "all_passed": true,
-  "measured_at_utc": "2026-12-03T10:37:22Z",
+  "measured_at_utc": "2026-12-03T12:08:59Z",
   "git": {
-    "head_sha": "c269350822a9ec9bedc52c5863b5ecea81eafa5e",
-    "tree_sha": "01774d296aa7a246e725f961ae24663935022ed5"
+    "head_sha": "bd0dc3a9cfcb14e79aaf15ab5cf1180a5f491f5e",
+    "tree_sha": "28272c61d8a5dae79e551862be91df32f01132d8",
+    "tested_commit_sha": "21124e1",
+    "tested_sources_byte_identical_to_head": true
   },
   "host": {
     "fleet_name": "huginn",
@@ -30,28 +32,16 @@
     "clone_autoreap_supported": true
   },
   "bound_sources": {
-    "libs/silverfire_mt/csrc/sfmt_pool.c": "d7d467132f40e0dfb7f5757fa43f66060f6ac52736f6df997cbb1762c53bb251",
-    "libs/silverfire_mt/csrc/sfmt_pool.h": "846e90e99a4139055218c3f7479cf4e753d49e5a4a1483c4131a3cacd5f3318f",
-    "libs/silverfire_mt/test/test_sfmt_clone3_isolation.c": "2d5b0a10527b734f28658ea7d043e978da20da5da394a229c51c6ffa74532c65",
-    "libs/silverfire_mt/test/check_sfmt_symbols.sh": "2c55a1f26202a2d521be2757a147305c684cb700ea9047e1d1241662833a7ceb"
+    "libs/silverfire_mt/csrc/sfmt_pool.c": "8bd87787cba75829da012696931ec0eccacd1e2ab2e7cf1a592673397b3ced70",
+    "libs/silverfire_mt/csrc/sfmt_pool.h": "fa211bc5ae7f63e6b687b9aa2c29bfbabe8bee383f917e00e4a21705548e9dc8",
+    "libs/silverfire_mt/test/test_sfmt_clone3_isolation.c": "700fce215e3c9907a01a6dbb8e8710f90e2529acea62bdda61004a043ccbb80a",
+    "libs/silverfire_mt/test/check_sfmt_symbols.sh": "2c55a1f26202a2d521be2757a147305c684cb700ea9047e1d1241662833a7ceb",
+    "libs/silverfire_mt/mt_native.mbt": "849b7616a0fc86839cee44dce61d540057e0160572c32551f7674b04f2f17bbe"
   },
   "symbol_scan_sfc031": {
     "script": "libs/silverfire_mt/test/check_sfmt_symbols.sh --neg-control",
     "gcc": {
       "compiler": "gcc (GCC) 16.2.1 20260810",
-      "passed": true,
-      "undef_syms": 38,
-      "forbidden_syms": 0,
-      "required_syms_present": [
-        "syscall",
-        "waitid",
-        "ioctl"
-      ],
-      "negative_control_rejected": true,
-      "summary": "[sfmt-sym-scan] PASS sfmt_pool.o (gcc, undef_syms=38, forbidden=0, required={syscall,waitid,ioctl} present); NEGATIVE_CONTROL_PASS (seeded kill()+waitpid() object reliably rejected)"
-    },
-    "clang": {
-      "compiler": "clang version 23.1.3",
       "passed": true,
       "undef_syms": 39,
       "forbidden_syms": 0,
@@ -61,7 +51,20 @@
         "ioctl"
       ],
       "negative_control_rejected": true,
-      "summary": "[sfmt-sym-scan] PASS sfmt_pool.o (clang, undef_syms=39, forbidden=0, required={syscall,waitid,ioctl} present); NEGATIVE_CONTROL_PASS (seeded kill()+waitpid() object reliably rejected)"
+      "summary": "[sfmt-sym-scan] PASS sfmt_pool.o (gcc, undef_syms=39, forbidden=0, required={syscall,waitid,ioctl} present); NEGATIVE_CONTROL_PASS (seeded kill()+waitpid() object reliably rejected)"
+    },
+    "clang": {
+      "compiler": "clang version 23.1.3",
+      "passed": true,
+      "undef_syms": 38,
+      "forbidden_syms": 0,
+      "required_syms_present": [
+        "syscall",
+        "waitid",
+        "ioctl"
+      ],
+      "negative_control_rejected": true,
+      "summary": "[sfmt-sym-scan] PASS sfmt_pool.o (clang, undef_syms=38, forbidden=0, required={syscall,waitid,ioctl} present); NEGATIVE_CONTROL_PASS (seeded kill()+waitpid() object reliably rejected)"
     }
   },
   "clone3_isolation_fixtures": {
@@ -85,7 +88,7 @@
           "FIXTURE_F1_ALL_CATCHABLE_SIGNALS_RESET_PASS (SIGHUP/SIGPIPE/SIGALRM/SIGUSR1/SIGUSR2/SIGRTMIN->SIG_DFL)",
           "FIXTURE_F2_PROCFS_FD_FALLBACK_PASS (close_range=ENOSYS->procfs_cloexec_ok, getdents64=EACCES->fail_closed)",
           "FIXTURE_F3_FOREIGN_EXITED_PIDFD_INO_PPID_REJECT_PASS (direct + FD-reuse st_ino mismatch -> OWNERSHIP_LOST)",
-          "FIXTURE_F4_LAUNCH_DEADLINE_AND_WORKER_LOST_PASS (monotonic poll + WorkerLost quarantine verified)"
+          "FIXTURE_F4_LAUNCH_DEADLINE_AND_LOSSLESS_QUARANTINE_PASS (pre-exec timeout + retry/reap + 64/64 full fail-closed + concurrent drain verified)"
         ],
         "final_marker": "ALL_CLONE3_ISOLATION_FIXTURES_PASS (fd_count=3)"
       },
@@ -107,7 +110,7 @@
           "FIXTURE_F1_ALL_CATCHABLE_SIGNALS_RESET_PASS (SIGHUP/SIGPIPE/SIGALRM/SIGUSR1/SIGUSR2/SIGRTMIN->SIG_DFL)",
           "FIXTURE_F2_PROCFS_FD_FALLBACK_PASS (close_range=ENOSYS->procfs_cloexec_ok, getdents64=EACCES->fail_closed)",
           "FIXTURE_F3_FOREIGN_EXITED_PIDFD_INO_PPID_REJECT_PASS (direct + FD-reuse st_ino mismatch -> OWNERSHIP_LOST)",
-          "FIXTURE_F4_LAUNCH_DEADLINE_AND_WORKER_LOST_PASS (monotonic poll + WorkerLost quarantine verified)"
+          "FIXTURE_F4_LAUNCH_DEADLINE_AND_LOSSLESS_QUARANTINE_PASS (pre-exec timeout + retry/reap + 64/64 full fail-closed + concurrent drain verified)"
         ],
         "final_marker": "ALL_CLONE3_ISOLATION_FIXTURES_PASS (fd_count=3)"
       },
@@ -130,15 +133,22 @@
           "FIXTURE_F1_ALL_CATCHABLE_SIGNALS_RESET_PASS (SIGHUP/SIGPIPE/SIGALRM/SIGUSR1/SIGUSR2/SIGRTMIN->SIG_DFL)",
           "FIXTURE_F2_PROCFS_FD_FALLBACK_PASS (close_range=ENOSYS->procfs_cloexec_ok, getdents64=EACCES->fail_closed)",
           "FIXTURE_F3_FOREIGN_EXITED_PIDFD_INO_PPID_REJECT_PASS (direct + FD-reuse st_ino mismatch -> OWNERSHIP_LOST)",
-          "FIXTURE_F4_LAUNCH_DEADLINE_AND_WORKER_LOST_PASS (monotonic poll + WorkerLost quarantine verified)"
+          "FIXTURE_F4_LAUNCH_DEADLINE_AND_LOSSLESS_QUARANTINE_PASS (pre-exec timeout + retry/reap + 64/64 full fail-closed + concurrent drain verified)"
         ],
         "final_marker": "ALL_CLONE3_ISOLATION_FIXTURES_PASS (fd_count=3)"
       }
     ]
   },
   "cleanup_verified": {
-    "huginn_temp_dir_removed": "/tmp/selune-w2a-mt",
+    "huginn_temp_dir_removed": "/tmp/selune-v040-r3-huginn",
     "verified_absent": true
   },
-  "limits_note": "L0 live Linux x86_64 kernel verification (Linux 7.2.15-1-omarchy on huginn) confirming CLONE_PIDFD | CLONE_AUTOREAP with exit_signal=0 survives execveat, blocks competing waitpid(-1, 0) and waitpid(-1, __WALL), preserves exit status under SIG_IGN and SA_NOCLDWAIT, enforces pidfd-only signaling and seccomp ENOSYS/EPERM/EINVAL typed fail-closed refusals, and passes static nm/objdump symbol scans under GCC 16.2.1 and Clang 23.1.3. Does not upgrade permanent MulticoreTrustBoundary or host-kernel assumptions."
+  "limits_note": "L0 live Linux x86_64 kernel verification (Linux 7.2.15-1-omarchy on huginn) confirming CLONE_PIDFD | CLONE_AUTOREAP with exit_signal=0 survives execveat, blocks competing waitpid(-1, 0) and waitpid(-1, __WALL), preserves exit status under SIG_IGN and SA_NOCLDWAIT, enforces pidfd-only signaling, seccomp ENOSYS/EPERM/EINVAL fail-closed refusals, single absolute monotonic startup deadline across open_pool_internal launch + handshake, lossless 64-slot pre-reserved unified pidfd quarantine ownership, libs/silverfire_mt 31/31 native tests, and static nm/objdump symbol scans under GCC 16.2.1 (undef=39, forbidden=0) and Clang 23.1.3 (undef=38, forbidden=0). Does not upgrade permanent MulticoreTrustBoundary or host-kernel assumptions.",
+  "silverfire_mt_native_suite": {
+    "command": "./bin/selune test libs/silverfire_mt -- --target native",
+    "total_tests": 31,
+    "passed": 31,
+    "failed": 0,
+    "covers_r2_2_absolute_startup_deadline_and_lossless_quarantine": true
+  }
 }
