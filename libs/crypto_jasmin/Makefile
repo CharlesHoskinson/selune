@@ -67,9 +67,23 @@ P256_PT_CT_JAZZ := jazz/x86_64/p256_point_ct.jazz
 P256_PT_PUB_ASM := gen/x86_64/p256_point_pub.s
 P256_PT_CT_ASM := gen/x86_64/p256_point_ct.s
 
+# v0.4.0 ARMv8-A Jasmin extensibility hooks (C01 Wave 1 integration, SFC-001 / SFC-012):
+# Append new ARMv8-A generated .s targets to ARM64_EXTRA_ASM (compiled via the
+# gen/aarch64/%.s pattern rule with -arch armv8a -stack-zero loop -wall) and
+# "<jazz_path>:<slice1>,<slice2>" entries to ARM64_EXTRA_CT_SPECS for DOIT checking.
+ARM64_EXTRA_ASM ?=
+ARM64_EXTRA_CT_SPECS ?=
+
+# v0.4.0 Strict Reproducibility & Full-Wire P-256 Gate scripts (SFC-012 / SFC-013)
+REPRO_V040_SCRIPT := ../../tools/jasmin/verify_raw_repro_v040.sh
+HUGINN_P256_SCRIPT := ../../tools/jasmin/run_huginn_full_wire_p256.sh
+REPRO_GATE_TEST_SCRIPT := ../../tools/jasmin/test_jasmin_repro_gate.sh
+JASMIN_OPAM_EXPORT ?=
+P256_FULL_WIRE_MODE ?= ssh
+
 ALL_ASM := $(K1_FP_ASM) $(K1_FN_ASM) $(P256_FP_ASM) $(P256_FN_ASM) \
            $(K1_PT_PUB_ASM) $(K1_PT_CT_ASM) $(P256_PT_PUB_ASM) $(P256_PT_CT_ASM) \
-           $(ARM_LEAVES_ASM)
+           $(ARM_LEAVES_ASM) $(ARM64_EXTRA_ASM)
 
 K1_FP_ALL_SLICES := sfj_k1_fp_mul sfj_k1_fp_sqr sfj_k1_fp_add sfj_k1_fp_sub sfj_k1_fp_neg sfj_k1_fp_cselect sfj_k1_fp_inv_ct sfj_k1_fp_sqrt_pub
 K1_FN_CT_SLICES := sfj_k1_fn_mul sfj_k1_fn_add sfj_k1_fn_sub sfj_k1_fn_inv_ct
@@ -84,10 +98,9 @@ K1_FN_SAFETY_PARAM := sfj_k1_fn_mul>rp,ap,bp;|sfj_k1_fn_add>rp,ap,bp;|sfj_k1_fn_
 P256_FP_SAFETY_PARAM := sfj_p256_fp_to_mont>outp,ap;|sfj_p256_fp_from_mont>outp,ap;|sfj_p256_fp_mul_mont>outp,ap,bp;|sfj_p256_fp_sqr_mont>outp,ap;|sfj_p256_fp_add>outp,ap,bp;|sfj_p256_fp_sub>outp,ap,bp;|sfj_p256_fp_neg>outp,ap;|sfj_p256_fp_cselect>outp,ap,bp;|sfj_p256_fp_inv_ct>outp,ap;|sfj_p256_fp_sqrt_pub>outp,ap;
 P256_FN_SAFETY_PARAM := sfj_p256_fn_mul>outp,ap,bp;|sfj_p256_fn_add>outp,ap,bp;|sfj_p256_fn_sub>outp,ap,bp;|sfj_p256_fn_inv_ct>outp,ap;
 
-P256_PT_PUB_SHA256_AARCH64 := e5f48125ff05ce7344972a3fc4f7838bee402fc4a3b81b55d346f1eee702b8c2
-P256_PT_PUB_SHA256_X86_64 := 356e5a0fbaca830dc2afe23ed365b90e49f86d287a4956b8002aca2f69819908
-
-.PHONY: all gen repro check-repro check-jasmin check-jasmin-x86 check-jasmin-arm \
+.PHONY: all gen repro check-repro check-repro-gate \
+        check-p256-full-wire check-p256-full-wire-smoke check-p256-full-wire-neg \
+        check-jasmin check-jasmin-x86 check-jasmin-arm \
         check-ct-asm-arm64 check-cbmc check-manifest field-check point-check \
         test test-k1 test-p256 nm-check check-elf clean
 
@@ -139,67 +152,38 @@ $(P256_PT_CT_ASM): $(P256_PT_CT_JAZZ)
 	$(JASMINC) -arch x86-64 -stack-zero loopSCT -wall -o $@ $<
 	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
 
-$(ARM_LEAVES_ASM): $(ARM_LEAVES_JAZZ)
+gen/aarch64/%.s: jazz/aarch64/%.jazz
 	@mkdir -p gen/aarch64
 	$(JASMINC) -arch armv8a -stack-zero loop -wall -o $@ $<
 	@grep -q '\.note\.GNU-stack' $@ || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> $@
 
-repro: $(ALL_ASM)
+# SFC-012 strict raw byte parity gate: pins OCaml 5.3.0, opam lock digest,
+# jasminc 2026.09.0 binary SHA-256, identical canonical build path, and strict
+# N/N (9/9 baseline or (9+K)/(9+K) with ARM64 targets) byte parity with ZERO
+# host-pinned exceptions and ZERO normalized-diff fallbacks.
+repro: gen/JASMIN-MANIFEST.json $(REPRO_V040_SCRIPT)
 	@set -euo pipefail; \
-	test -n "$(BUILD_DIR)" || exit 1; \
-	test "$(BUILD_DIR)" != "/" || exit 1; \
-	repro_dir="$(BUILD_DIR)/repro"; \
-	rm -rf "$${repro_dir:?}"; \
-	mkdir -p "$$repro_dir"; \
-	for pair in \
-		"$(K1_FP_JAZZ):$(K1_FP_ASM):-arch x86-64 -stack-zero loopSCT -wall" \
-		"$(K1_FN_JAZZ):$(K1_FN_ASM):-arch x86-64 -stack-zero loopSCT -wall" \
-		"$(P256_FP_JAZZ):$(P256_FP_ASM):-arch x86-64 -stack-zero loopSCT -wall" \
-		"$(P256_FN_JAZZ):$(P256_FN_ASM):-arch x86-64 -stack-zero loopSCT -wall" \
-		"$(K1_PT_PUB_JAZZ):$(K1_PT_PUB_ASM):-arch x86-64 -wall" \
-		"$(K1_PT_CT_JAZZ):$(K1_PT_CT_ASM):-arch x86-64 -stack-zero loopSCT -wall" \
-		"$(P256_PT_CT_JAZZ):$(P256_PT_CT_ASM):-arch x86-64 -stack-zero loopSCT -wall" \
-		"$(ARM_LEAVES_JAZZ):$(ARM_LEAVES_ASM):-arch armv8a -stack-zero loop -wall"; do \
-		src=$${pair%%:*}; rest=$${pair#*:}; dst=$${rest%%:*}; flags=$${rest#*:}; \
-		out="$${repro_dir}/$$(basename "$$dst")"; \
-		rm -f "$${out:?}"; \
-		$(JASMINC) $$flags -o "$$out" "$$src"; \
-		test -s "$$out" || { echo "FAIL: jasminc produced empty output $$out" >&2; exit 1; }; \
-		test -s "$$dst" || { echo "FAIL: missing committed asm $$dst" >&2; exit 1; }; \
-		cmp -s "$$dst" "$$out" || { echo "FAIL: repro mismatch for $$dst" >&2; diff -u "$$dst" "$$out" | head -20 >&2; exit 1; }; \
-		echo "PASS [repro bit-identical] $$dst"; \
-	done; \
-	p256_committed_sha="$$(sha256sum "$(P256_PT_PUB_ASM)" | awk '{print $$1}')"; \
-	if [ "$$p256_committed_sha" != "$(P256_PT_PUB_SHA256_AARCH64)" ]; then \
-		echo "FAIL: committed $(P256_PT_PUB_ASM) SHA-256 mismatch (got=$$p256_committed_sha want=$(P256_PT_PUB_SHA256_AARCH64))" >&2; \
-		exit 1; \
+	args=(--root . --manifest gen/JASMIN-MANIFEST.json --jasminc "$(JASMINC)"); \
+	if [ -n "$(JASMIN_OPAM_EXPORT)" ]; then \
+		args+=(--opam-export "$(JASMIN_OPAM_EXPORT)"); \
 	fi; \
-	p256_out1="$${repro_dir}/p256_point_pub.s"; \
-	p256_out2="$${repro_dir}/p256_point_pub_2.s"; \
-	rm -f "$${p256_out1:?}" "$${p256_out2:?}"; \
-	$(JASMINC) -arch x86-64 -wall -o "$$p256_out1" "$(P256_PT_PUB_JAZZ)"; \
-	$(JASMINC) -arch x86-64 -wall -o "$$p256_out2" "$(P256_PT_PUB_JAZZ)"; \
-	test -s "$$p256_out1" && test -s "$$p256_out2" || { echo "FAIL: empty regenerated p256_point_pub.s" >&2; exit 1; }; \
-	cmp -s "$$p256_out1" "$$p256_out2" || { echo "FAIL: p256_point_pub non-deterministic on $(HOST_ARCH)" >&2; exit 1; }; \
-	p256_regen_sha="$$(sha256sum "$$p256_out1" | awk '{print $$1}')"; \
-	if [ "$(HOST_ARCH)" = "aarch64" ]; then \
-		if [ "$$p256_regen_sha" != "$(P256_PT_PUB_SHA256_AARCH64)" ]; then \
-			echo "FAIL: p256_point_pub aarch64 SHA-256 mismatch (got=$$p256_regen_sha want=$(P256_PT_PUB_SHA256_AARCH64))" >&2; \
-			exit 1; \
-		fi; \
-		cmp -s "$(P256_PT_PUB_ASM)" "$$p256_out1" || { echo "FAIL: p256_point_pub byte mismatch on aarch64" >&2; exit 1; }; \
-		echo "PASS [repro host-pinned aarch64 + committed match] $(P256_PT_PUB_ASM) (sha256=$$p256_regen_sha)"; \
-	elif [ "$(HOST_ARCH)" = "x86_64" ]; then \
-		if [ "$$p256_regen_sha" != "$(P256_PT_PUB_SHA256_X86_64)" ]; then \
-			echo "FAIL: p256_point_pub x86_64 SHA-256 mismatch (got=$$p256_regen_sha want=$(P256_PT_PUB_SHA256_X86_64))" >&2; \
-			exit 1; \
-		fi; \
-		echo "PASS [repro host-pinned x86_64 + committed aarch64 pin verified] $(P256_PT_PUB_ASM) (x86_64_sha256=$$p256_regen_sha committed_sha256=$$p256_committed_sha)"; \
-	else \
-		echo "FAIL: unpinned host architecture $(HOST_ARCH) for $(P256_PT_PUB_ASM)" >&2; \
-		exit 1; \
-	fi; \
-	echo "PASS [repro summary] 8/9 dual-host bit-identical + 1/9 host-pinned exception ($(P256_PT_PUB_ASM))"
+	bash "$(REPRO_V040_SCRIPT)" "$${args[@]}"
+
+check-repro-gate: gen/JASMIN-MANIFEST.json $(REPRO_V040_SCRIPT) $(HUGINN_P256_SCRIPT) $(REPRO_GATE_TEST_SCRIPT)
+	@set -euo pipefail; \
+	bash "$(REPRO_GATE_TEST_SCRIPT)"
+
+check-p256-full-wire: $(HUGINN_P256_SCRIPT)
+	@set -euo pipefail; \
+	bash "$(HUGINN_P256_SCRIPT)" --mode "$(P256_FULL_WIRE_MODE)"
+
+check-p256-full-wire-smoke: $(HUGINN_P256_SCRIPT)
+	@set -euo pipefail; \
+	bash "$(HUGINN_P256_SCRIPT)" --mode smoke
+
+check-p256-full-wire-neg: $(HUGINN_P256_SCRIPT)
+	@set -euo pipefail; \
+	bash "$(HUGINN_P256_SCRIPT)" --mode neg-control
 
 check-jasmin: check-jasmin-x86 check-jasmin-arm
 
@@ -280,10 +264,21 @@ check-jasmin-x86: $(K1_FP_JAZZ) $(K1_FN_JAZZ) $(P256_FP_JAZZ) $(P256_FN_JAZZ) $(
 
 check-jasmin-arm: $(ARM_LEAVES_JAZZ)
 	@set -euo pipefail; \
+	checked=0; \
 	for s in $(ARM_LEAF_SLICES); do \
 		$(JASMIN_CT) --arch=armv8a --doit --slice="$$s" $(ARM_LEAVES_JAZZ); \
-	done
-	@echo "PASS: check-jasmin-arm (3/3 ARMv8-A stock leaves)"
+		checked=$$((checked + 1)); \
+	done; \
+	for spec in $(ARM64_EXTRA_CT_SPECS); do \
+		src=$${spec%%:*}; slices=$${spec#*:}; \
+		IFS=',' read -r -a slice_arr <<< "$$slices"; \
+		for s in "$${slice_arr[@]}"; do \
+			[ -n "$$s" ] || continue; \
+			$(JASMIN_CT) --arch=armv8a --doit --slice="$$s" "$$src"; \
+			checked=$$((checked + 1)); \
+		done; \
+	done; \
+	echo "PASS: check-jasmin-arm ($$checked ARMv8-A slices checked with --arch=armv8a --doit)"
 
 check-ct-asm-arm64: csrc/aarch64/secp256k1_field_ct.c csrc/aarch64/p256_field_ct.c csrc/aarch64/secp256k1_point_ct.c csrc/aarch64/p256_point_ct.c csrc/sf_jasmin_ct_bridge.c csrc/sf_jasmin_dispatch.c csrc/verify_arm64_ct_asm.sh
 	@set -euo pipefail; \
