@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Extract EasyCrypt typing and lowering models from libs/crypto_jasmin/jazz/x86_64/*.jazz,
+# verify bit-identical assembly regeneration, and write repo-relative MANIFEST.txt.
+
+export LC_ALL=C
+export TZ=UTC
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+if [[ -z "${_SELUNE_JASMIN_NIX:-}" ]] && { \
+  ! command -v jasminc >/dev/null 2>&1 \
+  || ! command -v jasmin2ec >/dev/null 2>&1 \
+  || ! command -v easycrypt >/dev/null 2>&1 \
+  || ! command -v z3 >/dev/null 2>&1 \
+  || ! command -v cvc5 >/dev/null 2>&1; \
+}; then
+  if command -v nix >/dev/null 2>&1; then
+    export _SELUNE_JASMIN_NIX=1
+    exec nix shell nixpkgs#jasmin-compiler nixpkgs#easycrypt nixpkgs#z3 nixpkgs#cvc5 -c bash "$0" "$@"
+  fi
+fi
+
+for cmd in jasminc jasmin2ec easycrypt z3 cvc5 sha256sum cmp diff awk; do
+  command -v "$cmd" >/dev/null 2>&1 || {
+    echo "ERROR: required command not found in PATH: $cmd" >&2
+    exit 1
+  }
+done
+
+resolve_eclib() {
+  if [[ -n "${JASMIN_ECLIB:-}" ]]; then
+    [[ -d "$JASMIN_ECLIB" ]] || {
+      echo "ERROR: JASMIN_ECLIB directory does not exist: $JASMIN_ECLIB" >&2
+      exit 1
+    }
+    printf '%s\n' "$JASMIN_ECLIB"
+    return 0
+  fi
+
+  local prefix
+  prefix="$(cd "$(dirname "$(command -v jasmin2ec)")/.." && pwd)"
+  for cand in \
+    "$prefix/lib/easycrypt/jasmin" \
+    "$prefix/share/jasmin/easycrypt" \
+    "$prefix/share/easycrypt/jasmin"; do
+    if [[ -d "$cand" ]]; then
+      printf '%s\n' "$cand"
+      return 0
+    fi
+  done
+
+  if command -v opam >/dev/null 2>&1; then
+    local opam_share
+    opam_share="$(opam var share 2>/dev/null || true)"
+    if [[ -n "$opam_share" ]]; then
+      for cand in "$opam_share/jasmin/easycrypt" "$opam_share/easycrypt/jasmin"; do
+        if [[ -d "$cand" ]]; then
+          printf '%s\n' "$cand"
+          return 0
+        fi
+      done
+    fi
+  fi
+
+  if command -v nix >/dev/null 2>&1; then
+    local nix_lib
+    nix_lib="$(nix build --no-link --print-out-paths nixpkgs#jasmin-compiler.lib 2>/dev/null || true)"
+    if [[ -n "$nix_lib" && -d "$nix_lib/lib/easycrypt/jasmin" ]]; then
+      printf '%s\n' "$nix_lib/lib/easycrypt/jasmin"
+      return 0
+    fi
+  fi
+
+  echo "ERROR: could not locate Jasmin EasyCrypt stdlib; set JASMIN_ECLIB" >&2
+  exit 1
+}
+
+ECLIB="$(resolve_eclib)"
+
+WORKDIR="$(mktemp -d)"
+trap 'rm -rf "${WORKDIR:?}"' EXIT
+mkdir -p "$WORKDIR/asm_regen"
+
+declare -A OUT_EC=(
+  [secp256k1_fp]="Secp256k1_fp"
+  [secp256k1_fn]="Secp256k1_fn"
+  [p256_fp_mont]="P256_fp_mont"
+  [p256_fn_mont]="P256_fn_mont"
+)
+
+declare -A FUNCS=(
+  [secp256k1_fp]="sfj_k1_fp_add,sfj_k1_fp_sub,sfj_k1_fp_neg,sfj_k1_fp_mul,sfj_k1_fp_sqr,sfj_k1_fp_cselect,sfj_k1_fp_inv_ct,sfj_k1_fp_sqrt_pub"
+  [secp256k1_fn]="sfj_k1_fn_add,sfj_k1_fn_sub,sfj_k1_fn_mul,sfj_k1_fn_inv_ct"
+  [p256_fp_mont]="sfj_p256_fp_to_mont,sfj_p256_fp_from_mont,sfj_p256_fp_mul_mont,sfj_p256_fp_sqr_mont,sfj_p256_fp_add,sfj_p256_fp_sub,sfj_p256_fp_neg,sfj_p256_fp_cselect,sfj_p256_fp_inv_ct,sfj_p256_fp_sqrt_pub"
+  [p256_fn_mont]="sfj_p256_fn_add,sfj_p256_fn_sub,sfj_p256_fn_mul,sfj_p256_fn_inv_ct"
+)
+
+mkdir -p "$SCRIPT_DIR/extracted" "$SCRIPT_DIR/extracted_lowering"
+
+for name in secp256k1_fp secp256k1_fn p256_fp_mont p256_fn_mont; do
+  jazz_src="$REPO_ROOT/libs/crypto_jasmin/jazz/x86_64/${name}.jazz"
+  asm_ref="$REPO_ROOT/libs/crypto_jasmin/gen/x86_64/${name}.s"
+  [[ -s "$jazz_src" ]] || { echo "ERROR: missing $jazz_src" >&2; exit 1; }
+  [[ -s "$asm_ref" ]] || { echo "ERROR: missing $asm_ref" >&2; exit 1; }
+
+  jasminc -arch x86-64 -stack-zero loopSCT -wall -o "$WORKDIR/asm_regen/${name}.s" "$jazz_src"
+  cmp -s "$asm_ref" "$WORKDIR/asm_regen/${name}.s" || {
+    echo "ERROR: regenerated ${name}.s differs from committed $asm_ref" >&2
+    exit 1
+  }
+  echo "PASS [repro] libs/crypto_jasmin/gen/x86_64/${name}.s bit-identical"
+
+  fn_args=()
+  IFS=, read -ra fn_list <<< "${FUNCS[$name]}"
+  for fn in "${fn_list[@]}"; do
+    fn_args+=("--function=$fn")
+  done
+
+  ec_base="${OUT_EC[$name]}"
+  jasmin2ec --arch=x86-64 --compile=typing --array-model=warray --global-model=sign=unsigned \
+    "${fn_args[@]}" \
+    --output-array="$SCRIPT_DIR/extracted" \
+    -o "$SCRIPT_DIR/extracted/${ec_base}.ec" \
+    "$jazz_src"
+  echo "PASS [extract typing] proofs/jasmin/extracted/${ec_base}.ec"
+
+  jasmin2ec --arch=x86-64 --compile=lowering --global-model=sign=unsigned \
+    "${fn_args[@]}" \
+    --output-array="$SCRIPT_DIR/extracted_lowering" \
+    -o "$SCRIPT_DIR/extracted_lowering/${ec_base}_low.ec" \
+    "$jazz_src"
+  echo "PASS [extract lowering] proofs/jasmin/extracted_lowering/${ec_base}_low.ec"
+done
+
+for ec in Array4.ec Array5.ec Array8.ec WArray32.ec WArray40.ec WArray64.ec \
+          Secp256k1_fp.ec Secp256k1_fn.ec P256_fp_mont.ec P256_fn_mont.ec; do
+  easycrypt compile -no-eco -I Jasmin:"$ECLIB" -I "$SCRIPT_DIR/extracted" "$SCRIPT_DIR/extracted/$ec" >/dev/null 2>&1
+  echo "PASS [easycrypt compile] proofs/jasmin/extracted/$ec"
+done
+
+for ec in BArray32.ec BArray40.ec \
+          Secp256k1_fp_low.ec Secp256k1_fn_low.ec P256_fp_mont_low.ec P256_fn_mont_low.ec; do
+  easycrypt compile -no-eco -I Jasmin:"$ECLIB" -I "$SCRIPT_DIR/extracted_lowering" "$SCRIPT_DIR/extracted_lowering/$ec" >/dev/null 2>&1
+  echo "PASS [easycrypt compile] proofs/jasmin/extracted_lowering/$ec"
+done
+
+MANIFEST="$SCRIPT_DIR/MANIFEST.txt"
+{
+  echo "Silverfire Jasmin Field & Scalar EasyCrypt Proof Manifest"
+  echo ""
+  echo "Tool versions:"
+  echo "  jasminc:   $(jasminc -version)"
+  echo "  jasmin2ec: $(jasmin2ec --version)"
+  echo "  easycrypt: $(easycrypt config 2>&1 | sed -n 's/^git-hash: //p' || true)"
+  echo "  z3:        $(z3 --version 2>&1 | head -n 1 || true)"
+  echo "  cvc5:      $(cvc5 --version 2>&1 | head -n 1 || true)"
+  echo ""
+  echo "SHA-256 checksums (Jasmin sources & committed asm):"
+  (
+    cd "$REPO_ROOT"
+    for name in secp256k1_fp secp256k1_fn p256_fp_mont p256_fn_mont; do
+      sha256sum "libs/crypto_jasmin/jazz/x86_64/${name}.jazz"
+      sha256sum "libs/crypto_jasmin/gen/x86_64/${name}.s"
+    done
+  )
+  echo ""
+  echo "SHA-256 checksums (extracted EasyCrypt theories):"
+  (
+    cd "$REPO_ROOT"
+    for ec in proofs/jasmin/extracted/*.ec proofs/jasmin/extracted_lowering/*.ec; do
+      sha256sum "$ec"
+    done | LC_ALL=C sort -k 2
+  )
+  echo ""
+  echo "SHA-256 checksums (hand-written EasyCrypt proofs):"
+  (
+    cd "$REPO_ROOT"
+    for ec in proofs/jasmin/proofs/*.ec; do
+      sha256sum "$ec"
+    done | LC_ALL=C sort -k 2
+  )
+  echo ""
+  echo "SHA-256 checksums (Jasmin EasyCrypt stdlib *.ec):"
+  (
+    cd "$ECLIB"
+    for ec in *.ec; do
+      sha256sum "$ec"
+    done | LC_ALL=C sort -k 2
+  )
+} > "$MANIFEST"
+
+echo "Wrote proofs/jasmin/MANIFEST.txt"
