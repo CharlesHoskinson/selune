@@ -85,8 +85,8 @@ pub const EXTRA_KIND_CUTOUT : Int = 6
 pub const EXTRA_KIND_PARTICLE : Int = 7
 
 ///|
-/// Arena byte offset for zero-allocation per-draw `u_model` mat4 (`64` bytes, 4-byte aligned).
-pub const MODEL_MAT4_ARENA_OFF : Int = 320
+/// Arena byte offset for zero-allocation per-draw `u_model` mat4 (`64` bytes, disjoint from VP [256..320) & invVP [320..384)).
+pub const MODEL_MAT4_ARENA_OFF : Int = 384
 
 ///|
 /// Complete pure-MoonBit WebGL2 renderer for SelûneCraft v3 (`SWB3-011`..`SWB3-021`, `SWB3-062`, `SWB3-076`, `SWB3-077`).
@@ -1205,54 +1205,36 @@ pub fn RendererV3::render_live_v3_scene(
             match self.glb_registry.get("CitrineSolarOrb") {
               Some(gpu_asset) => {
                 port.uniform_1f(u_emiss, 0.95)
-                write_model_mat4_to_arena(
-                  self.arena,
-                  MODEL_MAT4_ARENA_OFF,
-                  solar_x,
-                  solar_y,
-                  solar_z,
-                  time_sec * 0.9,
-                  time_sec * 1.3,
-                  0.65,
-                )
-                port.uniform_mat4_from_arena(u_model, MODEL_MAT4_ARENA_OFF)
-                for prim in gpu_asset.primitives {
-                  port.draw_elements_bound(
-                    prim.vao,
-                    @webgl2.GL_TRIANGLES,
-                    prim.index_count,
-                    @webgl2.GL_UNSIGNED_SHORT,
-                    0,
+                total_draws = total_draws +
+                  self.draw_glb_asset_with_nodes(
+                    port,
+                    u_model,
+                    gpu_asset,
+                    solar_x,
+                    solar_y,
+                    solar_z,
+                    time_sec * 0.9,
+                    time_sec * 1.3,
+                    0.65,
                   )
-                  total_draws = total_draws + 1
-                }
               }
               None => ()
             }
             match self.glb_registry.get("BluishWhiteLunarOrb") {
               Some(gpu_asset) => {
                 port.uniform_1f(u_emiss, 0.95)
-                write_model_mat4_to_arena(
-                  self.arena,
-                  MODEL_MAT4_ARENA_OFF,
-                  lunar_x,
-                  lunar_y,
-                  lunar_z,
-                  -time_sec * 0.8,
-                  time_sec * 1.1,
-                  0.65,
-                )
-                port.uniform_mat4_from_arena(u_model, MODEL_MAT4_ARENA_OFF)
-                for prim in gpu_asset.primitives {
-                  port.draw_elements_bound(
-                    prim.vao,
-                    @webgl2.GL_TRIANGLES,
-                    prim.index_count,
-                    @webgl2.GL_UNSIGNED_SHORT,
-                    0,
+                total_draws = total_draws +
+                  self.draw_glb_asset_with_nodes(
+                    port,
+                    u_model,
+                    gpu_asset,
+                    lunar_x,
+                    lunar_y,
+                    lunar_z,
+                    -time_sec * 0.8,
+                    time_sec * 1.1,
+                    0.65,
                   )
-                  total_draws = total_draws + 1
-                }
               }
               None => ()
             }
@@ -1261,27 +1243,18 @@ pub fn RendererV3::render_live_v3_scene(
                 port.uniform_1f(u_emiss, 0.15)
                 for ei = 0; ei < self.extra_len; ei = ei + 1 {
                   if self.extra_kind[ei] == EXTRA_KIND_ENTITY {
-                    write_model_mat4_to_arena(
-                      self.arena,
-                      MODEL_MAT4_ARENA_OFF,
-                      self.extra_x[ei],
-                      self.extra_y[ei],
-                      self.extra_z[ei],
-                      0.0,
-                      0.0,
-                      self.extra_scale[ei],
-                    )
-                    port.uniform_mat4_from_arena(u_model, MODEL_MAT4_ARENA_OFF)
-                    for prim in sheep_gpu.primitives {
-                      port.draw_elements_bound(
-                        prim.vao,
-                        @webgl2.GL_TRIANGLES,
-                        prim.index_count,
-                        @webgl2.GL_UNSIGNED_SHORT,
-                        0,
+                    total_draws = total_draws +
+                      self.draw_glb_asset_with_nodes(
+                        port,
+                        u_model,
+                        sheep_gpu,
+                        self.extra_x[ei],
+                        self.extra_y[ei],
+                        self.extra_z[ei],
+                        0.0,
+                        0.0,
+                        self.extra_scale[ei],
                       )
-                      total_draws = total_draws + 1
-                    }
                   }
                 }
               }
@@ -1296,6 +1269,102 @@ pub fn RendererV3::render_live_v3_scene(
   }
   self.frames_rendered = self.frames_rendered + 1
   (total_draws, packed_draws)
+}
+
+///|
+/// Draws a parsed `GlbGpuAsset` applying each glTF node's hierarchical translation (`Audit P1-4`, `P3-18`),
+/// with zero per-frame allocations.
+fn RendererV3::draw_glb_asset_with_nodes(
+  self : RendererV3,
+  port : @webgl2.BrowserWebGL2Port,
+  u_model : @webgl2.GpuHandle,
+  gpu_asset : @webgl2.GlbGpuAsset,
+  base_x : Double,
+  base_y : Double,
+  base_z : Double,
+  rx : Double,
+  ry : Double,
+  scale : Double,
+) -> Int {
+  let nodes = gpu_asset.asset.nodes
+  let ranges = gpu_asset.asset.mesh_prim_ranges
+  let prims = gpu_asset.primitives
+  let mut draws = 0
+  if nodes.length() > 0 && ranges.length() > 0 {
+    let cy = @math.cos(ry)
+    let sy = @math.sin(ry)
+    for ni = 0; ni < nodes.length(); ni = ni + 1 {
+      let node = nodes[ni]
+      if node.mesh >= 0 && node.mesh < ranges.length() {
+        let mut lx = 0.0
+        let mut ly = 0.0
+        let mut lz = 0.0
+        let mut cur = ni
+        let mut depth = 0
+        while cur >= 0 && cur < nodes.length() && depth < 16 {
+          let (tx, ty, tz) = nodes[cur].translation
+          lx = lx + tx.to_double()
+          ly = ly + ty.to_double()
+          lz = lz + tz.to_double()
+          cur = nodes[cur].parent
+          depth = depth + 1
+        }
+        let wx = base_x + (lx * cy + lz * sy) * scale
+        let wy = base_y + ly * scale
+        let wz = base_z + (-lx * sy + lz * cy) * scale
+        write_model_mat4_to_arena(
+          self.arena,
+          MODEL_MAT4_ARENA_OFF,
+          wx,
+          wy,
+          wz,
+          rx,
+          ry,
+          scale,
+        )
+        port.uniform_mat4_from_arena(u_model, MODEL_MAT4_ARENA_OFF)
+        let (start_idx, prim_cnt) = ranges[node.mesh]
+        for pi = 0; pi < prim_cnt; pi = pi + 1 {
+          let idx = start_idx + pi
+          if idx >= 0 && idx < prims.length() {
+            let prim = prims[idx]
+            port.draw_elements_bound(
+              prim.vao,
+              @webgl2.GL_TRIANGLES,
+              prim.index_count,
+              @webgl2.GL_UNSIGNED_SHORT,
+              0,
+            )
+            draws = draws + 1
+          }
+        }
+      }
+    }
+  }
+  if draws == 0 {
+    write_model_mat4_to_arena(
+      self.arena,
+      MODEL_MAT4_ARENA_OFF,
+      base_x,
+      base_y,
+      base_z,
+      rx,
+      ry,
+      scale,
+    )
+    port.uniform_mat4_from_arena(u_model, MODEL_MAT4_ARENA_OFF)
+    for prim in prims {
+      port.draw_elements_bound(
+        prim.vao,
+        @webgl2.GL_TRIANGLES,
+        prim.index_count,
+        @webgl2.GL_UNSIGNED_SHORT,
+        0,
+      )
+      draws = draws + 1
+    }
+  }
+  draws
 }
 
 ///|

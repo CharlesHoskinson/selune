@@ -119,6 +119,8 @@ pub struct LiveBrowserApp {
   mut pending_dpitch : Double
   mut cur_creative : Bool
   mut cur_slot : Int32
+  mut cur_held_tile : Int32
+  mut idle_tod_frames : Int32
   mut cur_hit : Bool
   mut cur_hit_bx : Int32
   mut cur_hit_by : Int32

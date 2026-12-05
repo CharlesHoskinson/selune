@@ -6,13 +6,20 @@ on:
       - master
     paths:
       - "site/**"
-      - "games/selunecraft/src/launcher/**"
-      - "games/selunecraft/src/web/**"
-      - "games/selunecraft/src/web_v3/**"
-      - "games/selunecraft/web/**"
-      - "games/selunecraft/build_web.sh"
+      - "games/selunecraft/**"
       - "libs/jenevelle/**"
       - "scripts/verify-web-v3.mjs"
+      - "toolchain.lock"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "site/**"
+      - "games/selunecraft/**"
+      - "libs/jenevelle/**"
+      - "scripts/verify-web-v3.mjs"
+      - "toolchain.lock"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -40,8 +47,11 @@ jobs:
       - name: Rebuild SelûneCraft v3 & launcher from source and verify static closure
         run: |
           set -euo pipefail
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          MOONBIT_VERSION="1.0.0-rc1"
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "${MOONBIT_VERSION}"
           export PATH="${HOME}/.moon/bin:${PATH}"
+          moon version --all
+          moonc -v | grep -q "1\.0\.0-rc1" || { echo "MoonBit toolchain mismatch: expected 1.0.0-rc1" >&2; exit 1; }
           ./games/selunecraft/build_web.sh
           node scripts/verify-web-v3.mjs --static --strict-clean
           for req in \
@@ -93,14 +103,17 @@ jobs:
           done
 
       - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
 
       - name: Upload static site artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
   deploy:
+    if: github.event_name != 'pull_request'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

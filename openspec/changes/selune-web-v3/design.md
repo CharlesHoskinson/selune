@@ -52,6 +52,8 @@ The production shell loads one same-origin external ES module. Accept static imp
 
 Walk the generated loader, bridge, and worker-bootstrap graph from the production route. Include manifest-resolved dynamic imports and the worker entry graph. Count each distinct final module URL once per flavor. Count the full file when it mixes bootstrap and compiled application code. Sum the Brotli sizes with Node zlib quality 11 and window 22 on each raw UTF-8 file. Require at most 16,384 bytes per flavor. An exception needs a written numeric limit and exact SHA-256 bundle digest.
 
+The generated glue closure (`selune_wasm_gc_bridge_v3.mjs` and `selunecraft_loader_v3.mjs`) stays within the 16,384-byte per-flavor Brotli limit. The standalone compiled MoonBit worker module (`selunecraft_worker_mbt.mjs`) carries a written exception capped at 24,576 bytes under Node zlib Brotli quality 11 and window 22, pinned to SHA-256 `ebc78318db4869a0ba5ef84c7a3ac4aa3daf5481d533e47b0e923027fb53d4c0`. It spawns directly as a module worker with zero separate bootstrap wrapper (`21,513` Brotli bytes, `164,616` raw bytes).
+
 Keep the inherited `SWB2-006` startup fixture and its 16 KiB incremental bridge glue limit. Fix browser, CPU, and network. Record 30 cold starts per path on the same artifact. Require streaming median and p95 time to first DOM commit within 110 percent of the buffered values. The v3 aggregate byte gate measures the release graph.
 
 Record generator, input digest, and output digest for each generated include. Verify the closure against clean generated or compiled output. An include with unknown origin fails the production build.

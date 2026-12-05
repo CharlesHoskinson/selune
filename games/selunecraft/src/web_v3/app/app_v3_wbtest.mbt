@@ -21,11 +21,15 @@ test "SWB3-065/070: AppV3Core integrates all 8 web_v3 subsystems with 0 frame al
     opened = res is Ok(_)
   })
   assert_eq(opened, true)
-  let sample_hud = "{\"x\":1.0,\"flying\":true,\"health\":14,\"hunger\":9,\"dead\":false}"
+  let sample_hud = "{\"x\":1.0,\"tod\":0.752,\"flying\":true,\"health\":14,\"hunger\":9,\"dead\":false}"
   assert_eq(json_scan_int_after(sample_hud, "\"health\":", 20), 14)
   assert_eq(json_scan_int_after(sample_hud, "\"hunger\":", 20), 9)
   assert_eq(json_scan_bool_after(sample_hud, "\"dead\":", true), false)
   assert_eq(json_scan_bool_after(sample_hud, "\"flying\":", false), true)
+  let scanned_tod = json_scan_double_after(sample_hud, "\"tod\":", 0.25)
+  assert_true((scanned_tod - 0.752).abs() < 0.001)
+  // Stone (blockId=3, slot=1) maps to real stone tile, distinct from Grass (blockId=1, slot=0)
+  assert_true(held_tile_for_block_or_slot(3, 1) != held_tile_for_block_or_slot(1, 0))
 
   // Upload a packed v3 subchunk and run 60 warmed frames verifying 0 arena & port allocs
   app.renderer.set_use_packed_vertices(true)

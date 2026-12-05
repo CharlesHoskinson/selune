@@ -34,7 +34,9 @@ test "SWB3-061 Save->Reload->Resume canonical 24588-byte SC3C round-trip and hyd
   let opened1 : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
     val: None,
   }
-  let _ = store1.open_world("world-save-1", fn(r) { opened1.val = Some(r) })
+  let _ = store1.open_world("world-save-1", create_new=true, fn(r) {
+    opened1.val = Some(r)
+  })
   assert_eq(opened1.val, Some(Ok(OpfsAuthority)))
 
   let payload = make_canonical_sc3c(b'\x5A')
@@ -102,7 +104,9 @@ test "GA Council: persisted authority never silently flips IDB->OPFS or OPFS->ID
   let op1 : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
     val: None,
   }
-  let _ = store1.open_world("world-stay-idb", fn(r) { op1.val = Some(r) })
+  let _ = store1.open_world("world-stay-idb", create_new=true, fn(r) {
+    op1.val = Some(r)
+  })
   assert_eq(op1.val, Some(Ok(IndexedDbAuthority)))
 
   // Now OPFS comes online, and a fresh reload opens with an EMPTY in-memory AuthorityRegistry!
@@ -119,7 +123,9 @@ test "GA Council: persisted authority never silently flips IDB->OPFS or OPFS->ID
   let op3 : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
     val: None,
   }
-  let _ = store3.open_world("world-stay-opfs", fn(r) { op3.val = Some(r) })
+  let _ = store3.open_world("world-stay-opfs", create_new=true, fn(r) {
+    op3.val = Some(r)
+  })
   assert_eq(op3.val, Some(Ok(OpfsAuthority)))
 
   cluster.set_opfs_available(false)
@@ -189,7 +195,9 @@ test "RC13 Audit P0-2 + Audit P2-15: OPFS-restored / IDB-denied fails closed; ne
   let op1 : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
     val: None,
   }
-  let _ = store1.open_world("world-idb-saved", fn(r) { op1.val = Some(r) })
+  let _ = store1.open_world("world-idb-saved", create_new=true, fn(r) {
+    op1.val = Some(r)
+  })
   assert_eq(op1.val, Some(Ok(IndexedDbAuthority)))
 
   let wr1 : Ref[@jopfs.ChunkWriteOutcome?] = { val: None }
@@ -271,7 +279,7 @@ test "GA Council: RejectedConflict reads disk and preserves ConflictSnapshot; su
     idb,
     authorities=auth_reg,
   )
-  let _ = ext_store.open_world("world-rec", fn(_r) { () })
+  let _ = ext_store.open_world("world-rec", create_new=true, fn(_r) { () })
   let _ = ext_store.write_chunk("world-rec", 2, -2, 3UL, b"disk-rev-3", fn(_o) {
     ()
   })
@@ -304,7 +312,18 @@ test "GA Council: RejectedConflict reads disk and preserves ConflictSnapshot; su
   })
   assert_eq(p_res.val, Some(PreservedDiskConflict(4UL)))
   assert_true(sess.is_chunk_pinned_dirty(2, -2))
+  assert_true(sess.has_conflicts())
+  assert_eq(sess.conflict_count(), 1)
+  assert_eq(sess.active_non_conflicted_pending_count(), 0)
   assert_true(sess.unsaved_indicator_visible())
+  // Follow-up persist_edit on conflicted chunk MUST preserve conflict and NOT overwrite disk (`Audit P1-2`, `Audit P1-1`)!
+  let p_res2 : Ref[PersistResult?] = { val: None }
+  let _ = sess.persist_edit(2, -2, b"second-local-attempt", 110L, fn(r) {
+    p_res2.val = Some(r)
+  })
+  assert_eq(p_res2.val, Some(PreservedDiskConflict(4UL)))
+  assert_true(sess.has_conflicts())
+  assert_eq(sess.active_non_conflicted_pending_count(), 0)
   // flush_due_retries MUST skip conflict-blocked edits (0 dispatched!)
   assert_eq(sess.flush_due_retries(999999L, fn(_x, _z, _r) { () }), 0)
   match sess.conflict_snapshot(2, -2) {
@@ -420,7 +439,9 @@ test "SC3-A-013 SWB3-044 IndexedDB fallback retains >= 1024 chunks through V3Reg
   let opened : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
     val: None,
   }
-  let _ = store.open_world("world-idb-only", fn(r) { opened.val = Some(r) })
+  let _ = store.open_world("world-idb-only", create_new=true, fn(r) {
+    opened.val = Some(r)
+  })
   assert_eq(opened.val, Some(Ok(IndexedDbAuthority)))
 
   for i = 0; i < @jidb.CHUNK_V3_MIN_RETENTION; i = i + 1 {
@@ -449,7 +470,7 @@ test "SC3-A-018 D1 atomic staged v2->v3 migration commits chunks + player/invent
     Ok(m) => m.world_id
     Err(e) => fail("unexpected migrate_v2 error: " + e)
   }
-  let _ = store.open_world(wid, fn(_r) { () })
+  let _ = store.open_world(wid, migrate_legacy=true, fn(_r) { () })
 
   // 1. Mid-flight interruption after 2 chunks: metadata NOT committed, source stays intact & prior rev 4 stays active!
   let migrator = V3StagedMigrator::new(save_json, 4UL)
@@ -504,7 +525,7 @@ test "RC13 Audit P1-5 + Audit P2-14: V3StagedMigrator accepts v3_mode snake_case
   let cluster = @jopfs.MockOpfsCluster::new()
   let idb = @jidb.MockIndexedDbPort::new(client_id="sc3-mig-p2-14")
   let store = V3RegionStore::new(cluster.open_handle("tab-mig-v3"), idb)
-  let _ = store.open_world("w-v3", fn(_r) { () })
+  let _ = store.open_world("w-v3", create_new=true, fn(_r) { () })
 
   // V3StagedMigrator skips/refuses already-v3 save (`v3_mode: true`)
   let mig_v3 = V3StagedMigrator::new(v3_snake_json, 1UL)
@@ -551,7 +572,7 @@ test "RC13 Audit P1-5 + Audit P2-14: V3StagedMigrator accepts v3_mode snake_case
   //    c) OPFS open but IDB metadata store goes unavailable before metadata commit ->
   //       MUST fail closed (NEVER verify metadata in a memory-only map!).
   let store_no_idb_meta = V3RegionStore::new(cluster.open_handle("tab-no-meta"), idb)
-  let _ = store_no_idb_meta.open_world(wid, fn(_r) { () })
+  let _ = store_no_idb_meta.open_world(wid, migrate_legacy=true, fn(_r) { () })
   store_no_idb_meta.set_idb_available(false)
   let mig_no_meta = V3StagedMigrator::new(v2_json, 0UL)
   let r_no_meta : Ref[Result[StagedMigrationReceipt, String]?] = { val: None }
@@ -566,4 +587,156 @@ test "RC13 Audit P1-5 + Audit P2-14: V3StagedMigrator accepts v3_mode snake_case
   }
   assert_false(mig_no_meta.destination_validated())
   assert_eq(mig_no_meta.committed_meta(), None)
+}
+
+///|
+test "RC14 Audit P0-1 + Audit P2-6: existing-world reopen fails closed on missing OR malformed authority record" {
+  // 1. Exact "successful missing authority record on reopen" scenario (`Audit P0-1`):
+  //    IDB is healthy and returns Ok(None) (key absent), OPFS is also available,
+  //    create_new=false & migrate_legacy=false -> MUST fail closed leaving BOTH OPFS and IDB untouched!
+  let cluster = @jopfs.MockOpfsCluster::new()
+  let idb = @jidb.MockIndexedDbPort::new(client_id="sc3-p0-1-missing")
+  let store1 = V3RegionStore::new(cluster.open_handle("tab-reopen"), idb)
+  let r_missing : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = store1.open_world("world-missing-auth", fn(r) { r_missing.val = Some(r) })
+  match r_missing.val {
+    Some(Err(AuthorityMetadataUnavailable(_))) => ()
+    other =>
+      fail(
+        "Audit P0-1 violation: expected AuthorityMetadataUnavailable on missing authority record, got " +
+        @debug.to_string(other),
+      )
+  }
+  assert_eq(store1.active_authority(), None)
+  assert_eq(store1.authority_for("world-missing-auth"), None)
+  assert_eq(cluster.recorded_authority("world-missing-auth"), None)
+
+  // Explicit migrate_legacy=true initializes authority cleanly when migrating a legacy v2 world
+  let r_mig : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = store1.open_world("world-missing-auth", migrate_legacy=true, fn(r) {
+    r_mig.val = Some(r)
+  })
+  assert_eq(r_mig.val, Some(Ok(OpfsAuthority)))
+  assert_eq(cluster.recorded_authority("world-missing-auth"), Some(OpfsAuthority))
+
+  // 2. Malformed persisted authority record (`Audit P2-6`):
+  //    Unrecognized TextVal tag -> MUST fail closed with AuthorityMetadataMalformed (never Ok(None)!)
+  let put_bad_tag = @jidb.TxPlan::new(
+    [@jidb.CHUNK_V3_PROBE_STORE_NAME],
+    ReadWrite,
+    [
+      Put(
+        store=@jidb.CHUNK_V3_PROBE_STORE_NAME,
+        key=@jidb.StringKey("authority:world-malformed-tag"),
+        value=@jidb.TextVal("corrupted_backend_v99"),
+      ),
+      Put(
+        store=@jidb.CHUNK_V3_PROBE_STORE_NAME,
+        key=@jidb.StringKey("authority:world-malformed-bin"),
+        value=@jidb.BytesVal(b"not-text"),
+      ),
+    ],
+    durability=StrictDurability,
+  )
+  let _ = @jidb.IndexedDbPort::run_tx(idb, put_bad_tag, fn(_r) { () })
+
+  let store_bad1 = V3RegionStore::new(cluster.open_handle("tab-bad1"), idb)
+  let r_bad1 : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = store_bad1.open_world("world-malformed-tag", create_new=true, fn(r) {
+    r_bad1.val = Some(r)
+  })
+  match r_bad1.val {
+    Some(Err(AuthorityMetadataMalformed(_))) => ()
+    other =>
+      fail(
+        "Audit P2-6 violation: expected AuthorityMetadataMalformed for unrecognized tag, got " +
+        @debug.to_string(other),
+      )
+  }
+  assert_eq(store_bad1.active_authority(), None)
+
+  let store_bad2 = V3RegionStore::new(cluster.open_handle("tab-bad2"), idb)
+  let r_bad2 : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = store_bad2.open_world("world-malformed-bin", fn(r) {
+    r_bad2.val = Some(r)
+  })
+  match r_bad2.val {
+    Some(Err(AuthorityMetadataMalformed(_))) => ()
+    other =>
+      fail(
+        "Audit P2-6 violation: expected AuthorityMetadataMalformed for non-text record, got " +
+        @debug.to_string(other),
+      )
+  }
+  assert_eq(store_bad2.active_authority(), None)
+}
+
+///|
+test "RC14 Audit P1-3: retry cap MAX_RETRY_ATTEMPTS=5 transitions to terminal PersistFailed without hanging idle count" {
+  let cluster = @jopfs.MockOpfsCluster::new()
+  cluster.set_opfs_available(false)
+  let idb = @jidb.MockIndexedDbPort::new(client_id="sc3-retry-cap")
+  let store = V3RegionStore::new(cluster.open_handle("tab-cap"), idb)
+  let sess = V3HydrationSession::new(store, "world-cap")
+  let opened : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = sess.open_active_world(0L, create_new=true, fn(r) {
+    opened.val = Some(r)
+  })
+  assert_eq(opened.val, Some(Ok(IndexedDbAuthority)))
+
+  // Force persistent IDB write failures
+  store.set_idb_available(false)
+
+  let last_res : Ref[PersistResult?] = { val: None }
+  let _ = sess.persist_edit(3, 4, b"doomed-chunk", 100L, fn(r) {
+    last_res.val = Some(r)
+  })
+  match last_res.val {
+    Some(DeferredRetry(retry_count=1, ..)) => ()
+    other => fail("expected DeferredRetry(1), got " + @debug.to_string(other))
+  }
+  assert_eq(sess.active_non_conflicted_pending_count(), 1)
+  assert_false(sess.has_terminal_failures())
+
+  // Pump retries 2..5
+  for attempt = 2; attempt <= @jopfs.MAX_RETRY_ATTEMPTS; attempt = attempt + 1 {
+    last_res.val = None
+    let dispatched = sess.flush_due_retries(
+      100L + attempt.to_int64() * 10000L,
+      fn(_x, _z, r) { last_res.val = Some(r) },
+    )
+    assert_eq(dispatched, 1)
+    if attempt < @jopfs.MAX_RETRY_ATTEMPTS {
+      match last_res.val {
+        Some(DeferredRetry(retry_count=rc, ..)) => assert_eq(rc, attempt)
+        other =>
+          fail("expected DeferredRetry(" + attempt.to_string() + "), got " + @debug.to_string(other))
+      }
+      assert_eq(sess.active_non_conflicted_pending_count(), 1)
+    } else {
+      match last_res.val {
+        Some(PersistFailed(_)) => ()
+        other =>
+          fail("expected terminal PersistFailed on retry 5, got " + @debug.to_string(other))
+      }
+      assert_eq(sess.active_non_conflicted_pending_count(), 0)
+      assert_true(sess.has_terminal_failures())
+      assert_eq(sess.terminal_failure_count(), 1)
+      assert_true(sess.unsaved_indicator_visible())
+      assert_eq(sess.in_flight_persist_count(), 0)
+    }
+  }
+
+  // Subsequent retry ticks dispatch 0 (settled terminally!)
+  assert_eq(sess.flush_due_retries(9999999L, fn(_x, _z, _r) { () }), 0)
 }

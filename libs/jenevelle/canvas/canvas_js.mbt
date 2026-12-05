@@ -415,7 +415,11 @@ extern "js" fn js_host_expose_runtime_bridge(
   #|       loadChunk(cx | 0, cz | 0, (found, rev, bytes) => resolve({ ok: true, found: Boolean(found), revision: rev, byteLength: bytes ? bytes.length : 0, bytes: found ? bytes : null }));
   #|     }),
   #|     saveWorld: () => new Promise((resolve) => {
-  #|       saveWorld((bytes) => resolve({ ok: (bytes | 0) > 0, bytes: bytes | 0 }));
+  #|       saveWorld((bytes) => {
+  #|         const b = bytes | 0;
+  #|         if (b < 0) resolve({ ok: false, bytes: 0, conflict: true });
+  #|         else resolve({ ok: b > 0, bytes: b, conflict: false });
+  #|       });
   #|     }),
   #|     dispatch: callJson,
   #|   };
@@ -442,16 +446,12 @@ extern "js" fn js_host_bind_window_getter(
   op_name : String,
 ) -> Unit =
   #| (g, p, op) => {
-  #|   try {
-  #|     Object.defineProperty(window, p, {
-  #|       configurable: true,
-  #|       enumerable: false,
-  #|       get() {
-  #|         const api = window[g];
-  #|         return api && typeof api.dispatch === "function" ? api.dispatch(op, "") : null;
-  #|       },
-  #|     });
-  #|   } catch (_) {}
+  #|   window[p] = (...args) => {
+  #|     const api = window[g];
+  #|     return api && typeof api.dispatch === "function"
+  #|       ? api.dispatch(op, args.length <= 1 ? args[0] : args)
+  #|       : null;
+  #|   };
   #| }
 
 ///|

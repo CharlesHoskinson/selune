@@ -81,6 +81,7 @@ pub(all) enum PersistResult {
   PersistSuperseded
   PreservedDiskConflict(UInt64)
   DeferredRetry(delay_ms~ : Int64, retry_count~ : Int32)
+  PersistFailed(@opfs.OpfsError)
   QueuedWhileOpening
   PersistRefused(@opfs.OpfsError)
   PersistIgnoredStaleEpoch
@@ -102,9 +103,13 @@ pub(all) struct StagedMigrationReceipt {
 pub struct V3HydrationSession[O, I] {
   // private fields
 }
+pub fn[O, I] V3HydrationSession::active_non_conflicted_pending_count(Self[O, I]) -> Int32
 pub fn[O, I] V3HydrationSession::authority(Self[O, I]) -> @opfs.StorageAuthority
+pub fn[O, I] V3HydrationSession::conflict_count(Self[O, I]) -> Int32
 pub fn[O, I] V3HydrationSession::conflict_snapshot(Self[O, I], Int32, Int32) -> @opfs.ConflictSnapshot?
 pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::flush_due_retries(Self[O, I], Int64, (Int32, Int32, PersistResult) -> Unit) -> Int32
+pub fn[O, I] V3HydrationSession::has_conflicts(Self[O, I]) -> Bool
+pub fn[O, I] V3HydrationSession::has_terminal_failures(Self[O, I]) -> Bool
 pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::hydrate_chunk(Self[O, I], Int32, Int32, (HydrationResult) -> Unit) -> @src.AbortHandle
 pub fn[O, I] V3HydrationSession::in_flight_persist_count(Self[O, I]) -> Int32
 pub fn[O, I] V3HydrationSession::is_chunk_pinned_dirty(Self[O, I], Int32, Int32) -> Bool
@@ -112,12 +117,13 @@ pub fn[O, I] V3HydrationSession::is_edit_in_flight(Self[O, I], Int32, Int32) -> 
 pub fn[O, I] V3HydrationSession::is_store_open(Self[O, I]) -> Bool
 pub fn[O, I] V3HydrationSession::is_writable_refused(Self[O, I]) -> Bool
 pub fn[O, I] V3HydrationSession::new(V3RegionStore[O, I], String, max_reconcile_attempts? : Int32) -> Self[O, I]
-pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::open_active_world(Self[O, I], Int64, create_new? : Bool, (Result[@opfs.StorageAuthority, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::open_active_world(Self[O, I], Int64, create_new? : Bool, migrate_legacy? : Bool, (Result[@opfs.StorageAuthority, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
 pub fn[O, I] V3HydrationSession::pending_count(Self[O, I]) -> Int32
 pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::persist_edit(Self[O, I], Int32, Int32, Bytes, Int64, (PersistResult) -> Unit) -> @src.AbortHandle
 pub fn[O, I] V3HydrationSession::resolve_conflict_keep_disk(Self[O, I], Int32, Int32) -> Bool
 pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::resolve_conflict_overwrite(Self[O, I], Int32, Int32, Int64, (PersistResult) -> Unit) -> @src.AbortHandle
 pub fn[O, I] V3HydrationSession::switch_world(Self[O, I], String) -> UInt64
+pub fn[O, I] V3HydrationSession::terminal_failure_count(Self[O, I]) -> Int32
 pub fn[O, I] V3HydrationSession::unsaved_indicator_visible(Self[O, I]) -> Bool
 pub fn[O, I] V3HydrationSession::when_persists_idle(Self[O, I], () -> Unit) -> Unit
 pub fn[O, I] V3HydrationSession::world_epoch(Self[O, I]) -> UInt64
@@ -132,7 +138,7 @@ pub fn[O, I] V3RegionStore::authority_for(Self[O, I], String) -> @opfs.StorageAu
 pub fn[O : @opfs.OpfsPort, I] V3RegionStore::close(Self[O, I]) -> Unit
 pub fn[O, I : @idb.IndexedDbPort] V3RegionStore::count_idb_chunks(Self[O, I], (Result[Int32, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
 pub fn[O, I] V3RegionStore::new(O, I, authorities? : AuthorityRegistry) -> Self[O, I]
-pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3RegionStore::open_world(Self[O, I], String, create_new? : Bool, (Result[@opfs.StorageAuthority, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3RegionStore::open_world(Self[O, I], String, create_new? : Bool, migrate_legacy? : Bool, (Result[@opfs.StorageAuthority, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
 pub fn[O : @opfs.OpfsPort, I] V3RegionStore::quarantined(Self[O, I], String) -> Array[@opfs.QuarantinedSlot]
 pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3RegionStore::read_chunk(Self[O, I], String, Int32, Int32, (Result[@opfs.ChunkReadOutcome, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
 pub fn[O, I : @idb.IndexedDbPort] V3RegionStore::read_world_meta(Self[O, I], String, (Result[Bytes?, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle

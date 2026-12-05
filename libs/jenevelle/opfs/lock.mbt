@@ -347,6 +347,7 @@ pub(all) struct PendingChunkEdit {
   mut edit_seq : UInt64
   mut in_flight_seq : UInt64
   mut conflict_blocked : Bool
+  mut permanently_failed : Bool
   mut target_revision : UInt64
   mut payload : Bytes
   mut retry_count : Int
@@ -363,6 +364,7 @@ pub(all) enum EditReconcileAction {
   SupersededByNewerEdit(latest_seq~ : UInt64)
   ScheduleImmediateRetry(UInt64)
   ScheduleBackoffRetry(delay_ms~ : Int64, retry_count~ : Int)
+  TerminalFailure(OpfsError)
   PreserveDiskAndWarn(disk_revision~ : UInt64)
   IgnoredStaleEpoch
 }
@@ -518,7 +520,7 @@ pub fn ChunkEditController::resolve_conflict_keep_disk(
       self.hydrated.set(key, true)
       self.conflicts.remove(key)
       self.pending.remove(key)
-      if self.pending.length() == 0 {
+      if self.pending.length() == 0 && self.conflicts.length() == 0 {
         self.has_failed_write = false
       }
       true
@@ -555,6 +557,8 @@ pub fn ChunkEditController::resolve_conflict_overwrite(
       edit.edit_seq = seq
       edit.in_flight_seq = 0UL
       edit.conflict_blocked = false
+      edit.permanently_failed = false
+      edit.retry_count = 0
       edit.target_revision = next_rev
       edit.next_retry_ms = now_ms
       edit.last_error = None
@@ -691,6 +695,19 @@ pub fn ChunkEditController::record_edit(
     )
   }
   let key = chunk_coord_key(cx, cz)
+  // NEVER clear or bypass an unresolved divergent conflict (`Audit P1-2`, `Audit P1-1`)!
+  // Preserve the conflict until explicit `resolve_conflict_keep_disk` / `resolve_conflict_overwrite`.
+  match self.conflicts.get(key) {
+    Some(snap) => return Err(ConflictPreserved(snap.disk_revision))
+    None => ()
+  }
+  match self.pending.get(key) {
+    Some(existing) if existing.conflict_blocked => {
+      let disk_rev = self.known_revs.get(key).unwrap_or(existing.target_revision)
+      return Err(ConflictPreserved(disk_rev))
+    }
+    _ => ()
+  }
   let cur_rev = self.known_revs.get(key).unwrap_or(0UL)
   let next_rev = match
     next_chunk_revision(cur_rev, ceiling=self.revision_ceiling) {
@@ -712,6 +729,7 @@ pub fn ChunkEditController::record_edit(
     edit_seq: seq,
     in_flight_seq: prev_in_flight,
     conflict_blocked: false,
+    permanently_failed: false,
     target_revision: next_rev,
     payload,
     retry_count: 0,
@@ -724,9 +742,9 @@ pub fn ChunkEditController::record_edit(
 
 ///|
 /// Returns all edits ready to dispatch once the store is open (`SWB3-043`).
-/// Skips edits that are already in flight (`in_flight_seq > 0`) or blocked on an
-/// unresolved divergent conflict (`conflict_blocked == true`) to prevent retry storms
-/// and silent overwrites (`Audit P1-8`, `Audit P1-3`).
+/// Skips edits that are already in flight (`in_flight_seq > 0`), blocked on an
+/// unresolved divergent conflict (`conflict_blocked == true`), or permanently
+/// failed after exhausting retries (`permanently_failed == true`).
 pub fn ChunkEditController::ready_edits(
   self : ChunkEditController,
   now_ms : Int64,
@@ -739,6 +757,7 @@ pub fn ChunkEditController::ready_edits(
     if edit.world_epoch == self.world_epoch &&
       edit.in_flight_seq == 0UL &&
       !edit.conflict_blocked &&
+      !edit.permanently_failed &&
       edit.next_retry_ms <= now_ms {
       out.push(edit)
     }
@@ -762,12 +781,68 @@ pub fn ChunkEditController::pending_count(self : ChunkEditController) -> Int {
 }
 
 ///|
+/// Count of active pending edits excluding conflict-blocked and permanently failed edits,
+/// so save/idle waiters never hang on unresolved conflicts or exhausted retries (`Audit P1-3`).
+pub fn ChunkEditController::active_non_conflicted_pending_count(
+  self : ChunkEditController,
+) -> Int {
+  let mut count = 0
+  self.pending.each(fn(_k, edit) {
+    if edit.world_epoch == self.world_epoch &&
+      !edit.conflict_blocked &&
+      !edit.permanently_failed {
+      count = count + 1
+    }
+  })
+  count
+}
+
+///|
+pub fn ChunkEditController::conflict_count(self : ChunkEditController) -> Int {
+  let seen : Map[String, Bool] = Map([])
+  self.conflicts.each(fn(k, _v) { seen.set(k, true) })
+  self.pending.each(fn(k, edit) {
+    if edit.world_epoch == self.world_epoch && edit.conflict_blocked {
+      seen.set(k, true)
+    }
+  })
+  seen.length()
+}
+
+///|
+pub fn ChunkEditController::has_conflicts(self : ChunkEditController) -> Bool {
+  self.conflict_count() > 0
+}
+
+///|
+pub fn ChunkEditController::terminal_failure_count(
+  self : ChunkEditController,
+) -> Int {
+  let mut count = 0
+  self.pending.each(fn(_k, edit) {
+    if edit.world_epoch == self.world_epoch && edit.permanently_failed {
+      count = count + 1
+    }
+  })
+  count
+}
+
+///|
+pub fn ChunkEditController::has_terminal_failures(
+  self : ChunkEditController,
+) -> Bool {
+  self.terminal_failure_count() > 0
+}
+
+///|
 /// Whether the UI must display the unsaved-world indicator (`SWB3-047`).
 pub fn ChunkEditController::unsaved_indicator_visible(
   self : ChunkEditController,
 ) -> Bool {
   self.authority == UnsavedAuthority ||
   self.writable_refused ||
+  self.has_conflicts() ||
+  self.has_terminal_failures() ||
   (self.has_failed_write && self.pending.length() > 0)
 }
 
@@ -890,17 +965,28 @@ pub fn ChunkEditController::on_write_outcome(
       self.has_failed_write = true
       let mut rc = 1
       let mut delay = 500L
+      let mut exhausted = false
       match self.pending.get(key) {
         Some(edit) => {
           edit.retry_count = edit.retry_count + 1
           rc = edit.retry_count
-          delay = retry_backoff_ms(rc)
-          edit.next_retry_ms = now_ms + delay
           edit.last_error = Some(@debug.to_string(err))
+          if rc >= MAX_RETRY_ATTEMPTS {
+            edit.permanently_failed = true
+            edit.in_flight_seq = 0UL
+            exhausted = true
+          } else {
+            delay = retry_backoff_ms(rc)
+            edit.next_retry_ms = now_ms + delay
+          }
         }
         None => ()
       }
-      ScheduleBackoffRetry(delay_ms=delay, retry_count=rc)
+      if exhausted {
+        TerminalFailure(err)
+      } else {
+        ScheduleBackoffRetry(delay_ms=delay, retry_count=rc)
+      }
     }
   }
 }

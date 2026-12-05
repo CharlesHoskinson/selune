@@ -32,6 +32,8 @@ pub const FLAG_NORMAL : UInt32 = 0
 
 pub const FLAG_QUARANTINED : UInt32 = 1
 
+pub const MAX_RETRY_ATTEMPTS : Int32 = 5
+
 pub const REGION_FORMAT_VERSION : UInt32 = 1
 
 pub const REGION_HEADER_BYTES : Int32 = 16
@@ -106,10 +108,14 @@ pub(all) struct ChunkCoord {
 pub struct ChunkEditController {
   // private fields
 }
+pub fn ChunkEditController::active_non_conflicted_pending_count(Self) -> Int32
 pub fn ChunkEditController::authority(Self) -> StorageAuthority
 pub fn ChunkEditController::begin_persist_inflight(Self) -> Unit
+pub fn ChunkEditController::conflict_count(Self) -> Int32
 pub fn ChunkEditController::conflict_snapshot(Self, Int32, Int32) -> ConflictSnapshot?
 pub fn ChunkEditController::end_persist_inflight(Self) -> Unit
+pub fn ChunkEditController::has_conflicts(Self) -> Bool
+pub fn ChunkEditController::has_terminal_failures(Self) -> Bool
 pub fn ChunkEditController::in_flight_persist_count(Self) -> Int32
 pub fn ChunkEditController::is_chunk_pinned_dirty(Self, Int32, Int32) -> Bool
 pub fn ChunkEditController::is_edit_in_flight(Self, Int32, Int32) -> Bool
@@ -129,6 +135,7 @@ pub fn ChunkEditController::resolve_conflict_keep_disk(Self, Int32, Int32) -> Bo
 pub fn ChunkEditController::resolve_conflict_overwrite(Self, Int32, Int32, Int64) -> Result[UInt64, OpfsError]
 pub fn ChunkEditController::set_edit_in_flight(Self, Int32, Int32, UInt64) -> Unit
 pub fn ChunkEditController::switch_world(Self, String) -> UInt64
+pub fn ChunkEditController::terminal_failure_count(Self) -> Int32
 pub fn ChunkEditController::unsaved_indicator_visible(Self) -> Bool
 pub fn ChunkEditController::when_persists_idle(Self, () -> Unit) -> Unit
 pub fn ChunkEditController::world_epoch(Self) -> UInt64
@@ -182,6 +189,7 @@ pub(all) enum EditReconcileAction {
   SupersededByNewerEdit(latest_seq~ : UInt64)
   ScheduleImmediateRetry(UInt64)
   ScheduleBackoffRetry(delay_ms~ : Int64, retry_count~ : Int32)
+  TerminalFailure(OpfsError)
   PreserveDiskAndWarn(disk_revision~ : UInt64)
   IgnoredStaleEpoch
 }
@@ -258,6 +266,8 @@ pub(all) enum OpfsError {
   CorruptRegion(String)
   AuthorityUnavailable(String)
   AuthorityMetadataUnavailable(String)
+  AuthorityMetadataMalformed(String)
+  ConflictPreserved(UInt64)
   RevisionExhausted(UInt64)
   IoFailure(String)
   UnsupportedTarget(String)
@@ -272,6 +282,7 @@ pub(all) struct PendingChunkEdit {
   mut edit_seq : UInt64
   mut in_flight_seq : UInt64
   mut conflict_blocked : Bool
+  mut permanently_failed : Bool
   mut target_revision : UInt64
   mut payload : Bytes
   mut retry_count : Int32

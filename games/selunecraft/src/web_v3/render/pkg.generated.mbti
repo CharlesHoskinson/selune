@@ -30,7 +30,7 @@ pub const MAX_LIVE_EXTRAS : Int32 = 128
 
 pub const MAX_RIG_PARTS : Int32 = 16
 
-pub const MODEL_MAT4_ARENA_OFF : Int32 = 320
+pub const MODEL_MAT4_ARENA_OFF : Int32 = 384
 
 pub const RENDER_INSTANCE_BYTES : Int32 = 64
 

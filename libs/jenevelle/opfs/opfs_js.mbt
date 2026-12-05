@@ -325,8 +325,23 @@ fn BrowserOpfsPort::record_quarantined(
       a
     }
   }
+  // Deduplicate by (cx, cz) and cap per-slot quarantine history to 64 entries (`Audit P2-9`)
   for i = 0; i < list.length(); i = i + 1 {
-    arr.push(list[i])
+    let q = list[i]
+    let mut replaced = false
+    for j = 0; j < arr.length(); j = j + 1 {
+      if arr[j].cx == q.cx && arr[j].cz == q.cz {
+        arr[j] = q
+        replaced = true
+        break
+      }
+    }
+    if !replaced {
+      if arr.length() >= 64 {
+        let _ = arr.remove(0)
+      }
+      arr.push(q)
+    }
   }
 }
 
@@ -359,23 +374,38 @@ fn BrowserOpfsPort::record_whole_quarantine(
 
 ///|
 /// Writes a corrupt whole-region backup once on disk (`<region>.corrupt`) before
-/// rewriting a bad-header region (`Audit P2-16`).
+/// rewriting a bad-header region (`Audit P2-16`, `Audit P2-9`).
+/// Returns `Err(CorruptRegion(_))` if writing the `.corrupt` backup fails so
+/// callers refuse to overwrite the original corrupt region file.
 fn BrowserOpfsPort::persist_corrupt_backup_once(
   _self : BrowserOpfsPort,
   dh : Int,
   file_name : String,
   raw : Bytes,
-  on_done : () -> Unit,
+  on_done : (Result[Unit, OpfsError]) -> Unit,
 ) -> Unit {
   let backup_name = file_name + ".corrupt"
+  let fail_backup = fn(reason : String) {
+    on_done(
+      Err(
+        CorruptRegion(
+          "refused bad-header rewrite: failed to persist " +
+          backup_name +
+          " (" +
+          reason +
+          ")",
+        ),
+      ),
+    )
+  }
   js_opfs_get_file(
     dh,
     backup_name,
     false,
     fn(existing_fh) {
-      // Backup already exists on disk — do not overwrite original corrupt evidence
+      // Backup already exists on disk — preserve original corrupt evidence
       js_opfs_release_handle(existing_fh)
-      on_done()
+      on_done(Ok(()))
     },
     fn() {
       js_opfs_get_file(
@@ -391,22 +421,26 @@ fn BrowserOpfsPort::persist_corrupt_backup_once(
                 wh,
                 raw,
                 fn() {
-                  js_opfs_writable_close(wh, on_done, fn(_e) { on_done() })
+                  js_opfs_writable_close(
+                    wh,
+                    fn() { on_done(Ok(())) },
+                    fn(e) { fail_backup(e) },
+                  )
                 },
-                fn(_e) { js_opfs_writable_abort(wh, on_done) },
+                fn(e) { js_opfs_writable_abort(wh, fn() { fail_backup(e) }) },
               )
             },
-            fn(_e) {
+            fn(e) {
               js_opfs_release_handle(fh)
-              on_done()
+              fail_backup(e)
             },
           )
         },
-        on_done,
-        fn(_e) { on_done() },
+        fn() { fail_backup("unexpected NotFoundError on create=true") },
+        fn(e) { fail_backup(e) },
       )
     },
-    fn(_e) { on_done() },
+    fn(e) { fail_backup(e) },
   )
 }
 
@@ -746,8 +780,11 @@ fn BrowserOpfsPort::read_region_locked(
           match whole_q {
             Some(wq) => {
               self.record_whole_quarantine(world_id, wq)
-              self.persist_corrupt_backup_once(dh, file_name, raw, fn() {
-                on_ok(reg)
+              self.persist_corrupt_backup_once(dh, file_name, raw, fn(bres) {
+                match bres {
+                  Ok(_) => on_ok(reg)
+                  Err(e) => on_err(e)
+                }
               })
             }
             None => on_ok(reg)

@@ -314,10 +314,20 @@ test "SWB3-042 SWB3-043 SWB3-046 SWB3-047 edit controller opening queue, epoch f
   )
   assert_eq(a_conf, PreserveDiskAndWarn(disk_revision=4UL))
   assert_true(ctrl.is_chunk_pinned_dirty(1, 2))
+  assert_true(ctrl.has_conflicts())
+  assert_eq(ctrl.conflict_count(), 1)
+  assert_eq(ctrl.active_non_conflicted_pending_count(), 0)
   assert_eq(ctrl.ready_edits(10000L).length(), 0) // blocked until explicit resolution!
+
+  // Subsequent record_edit on conflicted chunk MUST refuse & preserve conflict (`Audit P1-2`, `Audit P1-1`)!
+  assert_eq(ctrl.record_edit(1, 2, b"silent-bypass", 610L), Err(ConflictPreserved(4UL)))
+  assert_true(ctrl.has_conflicts())
+  assert_eq(ctrl.active_non_conflicted_pending_count(), 0)
 
   // Explicit overwrite resolution advances target rev to 5
   assert_eq(ctrl.resolve_conflict_overwrite(1, 2, 620L), Ok(5UL))
+  assert_false(ctrl.has_conflicts())
+  assert_eq(ctrl.active_non_conflicted_pending_count(), 1)
   assert_eq(ctrl.ready_edits(620L).length(), 1)
 
   // Stale ack (rev 1 < target 5) must NOT release dirty pin (`SWB3-046`)
@@ -328,7 +338,36 @@ test "SWB3-042 SWB3-043 SWB3-046 SWB3-047 edit controller opening queue, epoch f
   let a_ok = ctrl.on_write_outcome(1UL, 1, 2, 5UL, Durable(revision=5UL, unchanged=false), 700L)
   assert_eq(a_ok, AcknowledgedDurable(5UL))
   assert_false(ctrl.is_chunk_pinned_dirty(1, 2))
+  assert_eq(ctrl.active_non_conflicted_pending_count(), 0)
   assert_false(ctrl.unsaved_indicator_visible())
+
+  // Retry cap at MAX_RETRY_ATTEMPTS = 5 transitions to TerminalFailure (`Audit P1-3`)
+  let _ = ctrl.record_edit(9, 9, b"flaky-chunk", 710L)
+  assert_eq(ctrl.active_non_conflicted_pending_count(), 1)
+  for attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt = attempt + 1 {
+    let act = ctrl.on_write_outcome(
+      1UL,
+      9,
+      9,
+      1UL,
+      Failed(IoFailure("disk-err-" + attempt.to_string())),
+      710L + attempt.to_int64() * 5000L,
+    )
+    if attempt < MAX_RETRY_ATTEMPTS {
+      match act {
+        ScheduleBackoffRetry(retry_count~, ..) => assert_eq(retry_count, attempt)
+        other => fail("expected ScheduleBackoffRetry, got " + @debug.to_string(other))
+      }
+      assert_eq(ctrl.active_non_conflicted_pending_count(), 1)
+    } else {
+      assert_eq(act, TerminalFailure(IoFailure("disk-err-5")))
+      assert_eq(ctrl.active_non_conflicted_pending_count(), 0)
+      assert_true(ctrl.has_terminal_failures())
+      assert_eq(ctrl.terminal_failure_count(), 1)
+      assert_true(ctrl.unsaved_indicator_visible())
+      assert_eq(ctrl.ready_edits(999999L).length(), 0)
+    }
+  }
 
   // World switch fences stale-epoch callbacks (`SWB3-043`)
   let ep2 = ctrl.switch_world("world-b")

@@ -21,6 +21,7 @@ pub(all) enum PersistResult {
   PersistSuperseded
   PreservedDiskConflict(UInt64)
   DeferredRetry(delay_ms~ : Int64, retry_count~ : Int)
+  PersistFailed(@jopfs.OpfsError)
   QueuedWhileOpening
   PersistRefused(@jopfs.OpfsError)
   PersistIgnoredStaleEpoch
@@ -95,6 +96,42 @@ pub fn[O, I] V3HydrationSession::pending_count(
   self : V3HydrationSession[O, I],
 ) -> Int {
   self.ctrl.pending_count()
+}
+
+///|
+/// Authoritative count of active non-conflicted, non-terminally-failed pending edits (`Audit P1-3`).
+pub fn[O, I] V3HydrationSession::active_non_conflicted_pending_count(
+  self : V3HydrationSession[O, I],
+) -> Int {
+  self.ctrl.active_non_conflicted_pending_count()
+}
+
+///|
+pub fn[O, I] V3HydrationSession::has_conflicts(
+  self : V3HydrationSession[O, I],
+) -> Bool {
+  self.ctrl.has_conflicts()
+}
+
+///|
+pub fn[O, I] V3HydrationSession::conflict_count(
+  self : V3HydrationSession[O, I],
+) -> Int {
+  self.ctrl.conflict_count()
+}
+
+///|
+pub fn[O, I] V3HydrationSession::has_terminal_failures(
+  self : V3HydrationSession[O, I],
+) -> Bool {
+  self.ctrl.has_terminal_failures()
+}
+
+///|
+pub fn[O, I] V3HydrationSession::terminal_failure_count(
+  self : V3HydrationSession[O, I],
+) -> Int {
+  self.ctrl.terminal_failure_count()
 }
 
 ///|
@@ -201,11 +238,12 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::open_ac
   self : V3HydrationSession[O, I],
   now_ms : Int64,
   create_new? : Bool = false,
+  migrate_legacy? : Bool = false,
   on_done : (Result[@jopfs.StorageAuthority, @jopfs.OpfsError]) -> Unit,
 ) -> @jweb.AbortHandle {
   let my_epoch = self.ctrl.world_epoch()
   let wid = self.ctrl.world_id()
-  self.store.open_world(wid, create_new~, fn(res) {
+  self.store.open_world(wid, create_new~, migrate_legacy~, fn(res) {
     if !self.ctrl.on_store_opened(my_epoch, res) {
       return
     }
@@ -362,6 +400,7 @@ fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::dispatch_wr
         }
       ScheduleBackoffRetry(delay_ms~, retry_count~) =>
         finish(DeferredRetry(delay_ms~, retry_count~))
+      TerminalFailure(err) => finish(PersistFailed(err))
     }
   }
   self.store.write_chunk(wid, cx, cz, rev, payload, fn(outcome) {
@@ -449,6 +488,10 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::persist
   on_done : (PersistResult) -> Unit,
 ) -> @jweb.AbortHandle {
   match self.ctrl.record_edit(cx, cz, payload, now_ms) {
+    Err(ConflictPreserved(disk_rev)) => {
+      on_done(PreservedDiskConflict(disk_rev))
+      @jweb.AbortHandle::noop()
+    }
     Err(e) => {
       on_done(PersistRefused(e))
       @jweb.AbortHandle::noop()

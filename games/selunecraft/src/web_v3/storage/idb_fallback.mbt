@@ -74,13 +74,21 @@ pub fn[I : @jidb.IndexedDbPort] IdbFallbackAdapter::open_and_probe(
 
 ///|
 /// Reads the durably persisted `StorageAuthority` for `world_id` across reloads (`SWB3-044`, `SWB3-045`).
+/// Returns `Ok(None)` ONLY when the key is genuinely absent; unrecognized or non-text
+/// bytes return `Err(AuthorityMetadataMalformed(_))` (`Audit P0-1`, `Audit P2-6`).
 pub fn[I : @jidb.IndexedDbPort] IdbFallbackAdapter::read_persisted_authority(
   self : IdbFallbackAdapter[I],
   world_id : String,
   on_done : (Result[@jopfs.StorageAuthority?, @jopfs.OpfsError]) -> Unit,
 ) -> @jweb.AbortHandle {
   if !self.available || !self.opened {
-    on_done(Ok(None))
+    on_done(
+      Err(
+        AuthorityMetadataUnavailable(
+          "authority metadata store unavailable for " + world_id,
+        ),
+      ),
+    )
     return @jweb.AbortHandle::noop()
   }
   let key = @jidb.StringKey("authority:" + world_id)
@@ -95,9 +103,39 @@ pub fn[I : @jidb.IndexedDbPort] IdbFallbackAdapter::read_persisted_authority(
       Ok(outcome) =>
         if outcome.results.length() > 0 {
           match outcome.results[0] {
+            ValueResult(None) => on_done(Ok(None))
             ValueResult(Some(TextVal(tag))) =>
-              on_done(Ok(decode_storage_authority(tag)))
-            _ => on_done(Ok(None))
+              match decode_storage_authority(tag) {
+                Some(auth) => on_done(Ok(Some(auth)))
+                None =>
+                  on_done(
+                    Err(
+                      AuthorityMetadataMalformed(
+                        "unrecognized persisted authority tag '" +
+                        tag +
+                        "' for world " +
+                        world_id,
+                      ),
+                    ),
+                  )
+              }
+            ValueResult(Some(_)) =>
+              on_done(
+                Err(
+                  AuthorityMetadataMalformed(
+                    "non-text persisted authority record for world " + world_id,
+                  ),
+                ),
+              )
+            _ =>
+              on_done(
+                Err(
+                  AuthorityMetadataMalformed(
+                    "unexpected persisted authority result for world " +
+                    world_id,
+                  ),
+                ),
+              )
           }
         } else {
           on_done(Ok(None))

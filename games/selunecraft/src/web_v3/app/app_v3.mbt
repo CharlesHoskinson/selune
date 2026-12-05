@@ -174,6 +174,8 @@ pub struct LiveBrowserApp {
   mut pending_dpitch : Double
   mut cur_creative : Bool
   mut cur_slot : Int
+  mut cur_held_tile : Int
+  mut idle_tod_frames : Int
   mut cur_hit : Bool
   mut cur_hit_bx : Int
   mut cur_hit_by : Int
@@ -513,6 +515,34 @@ fn hotbar_slot_label(slot : Int) -> String {
 }
 
 ///|
+fn hotbar_slot_block_id(slot : Int) -> Int {
+  match slot {
+    0 => 1
+    1 => 3
+    2 => 2
+    3 => 6
+    4 => 7
+    5 => 10
+    6 => 8
+    7 => 9
+    _ => 11
+  }
+}
+
+///|
+fn held_tile_for_block_or_slot(block_id : Int, slot : Int) -> Int {
+  let bid = if block_id > 0 { block_id } else { hotbar_slot_block_id(slot) }
+  let meta = @atlas_v3.face_meta(bid)
+  if meta.side >= 0 && meta.side < @atlas_v3.TOTAL_TILES {
+    meta.side
+  } else if meta.top >= 0 && meta.top < @atlas_v3.TOTAL_TILES {
+    meta.top
+  } else {
+    3
+  }
+}
+
+///|
 fn hotbar_slot_swatch_color(slot : Int) -> String {
   match slot {
     0 => "linear-gradient(180deg, #52ab4a 0 42%, #805c3b 42% 100%)"
@@ -759,6 +789,56 @@ fn json_scan_bool_after(
 }
 
 ///|
+/// Zero-allocation pure-MoonBit JSON floating-point field scanner for idle `tod` sync (`Audit P2-15`).
+fn json_scan_double_after(
+  raw : String,
+  key_pat : String,
+  fallback : Double,
+) -> Double {
+  let start = json_find_key_value_start(raw, key_pat)
+  if start < 0 {
+    return fallback
+  }
+  let n = raw.length()
+  let mut p = start
+  let mut neg = false
+  if p < n && raw.code_unit_at(p) == 45 {
+    neg = true
+    p = p + 1
+  }
+  let mut whole = 0.0
+  let mut frac = 0.0
+  let mut frac_div = 1.0
+  let mut in_frac = false
+  let mut seen = false
+  while p < n {
+    let c = raw.code_unit_at(p).to_int()
+    if c >= 48 && c <= 57 {
+      seen = true
+      let d = (c - 48).to_double()
+      if in_frac {
+        frac_div = frac_div * 10.0
+        frac = frac + d / frac_div
+      } else {
+        whole = whole * 10.0 + d
+      }
+      p = p + 1
+    } else if c == 46 && !in_frac {
+      in_frac = true
+      p = p + 1
+    } else {
+      break
+    }
+  }
+  if !seen {
+    fallback
+  } else {
+    let v = whole + frac
+    if neg { -v } else { v }
+  }
+}
+
+///|
 fn utf8_bytes_from_string(s : String) -> Bytes {
   let n = s.length()
   let out = FixedArray::make(n, b'\x00')
@@ -817,6 +897,7 @@ fn LiveBrowserApp::update_vitals_dom(self : LiveBrowserApp) -> Unit {
   if self.cur_dead {
     self.close_active_screen()
     self.clear_keys()
+    @canvas.CanvasPort::exit_pointer_lock(self.canvas_port)
     let cause = if self.cur_death_cause.length() > 0 {
       self.cur_death_cause
     } else {
@@ -894,6 +975,8 @@ fn LiveBrowserApp::sync_state_from_json(
         }
         @canvas.host_el_set_text("hotbar-label", hotbar_slot_label(slot))
       }
+      let blk_id = json_num_or(obj, "blockId", 0.0).to_int()
+      self.cur_held_tile = held_tile_for_block_or_slot(blk_id, self.cur_slot)
       let hit = json_bool_or(obj, "hit", false)
       self.cur_hit = hit
       let target_str = if hit {
@@ -995,23 +1078,27 @@ fn LiveBrowserApp::stop_retry_timer(self : LiveBrowserApp) -> Unit {
 }
 
 ///|
-fn LiveBrowserApp::note_persist_done(self : LiveBrowserApp) -> Unit {
-  if self.pending_persists > 0 {
-    self.pending_persists = self.pending_persists - 1
-  }
-  if self.pending_persists == 0 && self.session.pending_count() == 0 {
+/// Non-leaking active persist count sourced strictly from `V3HydrationSession` (`Audit P1-2/3`).
+fn LiveBrowserApp::active_persist_count(self : LiveBrowserApp) -> Int {
+  self.session.active_non_conflicted_pending_count() +
+  self.session.in_flight_persist_count()
+}
+
+///|
+fn LiveBrowserApp::note_persist_settled(self : LiveBrowserApp) -> Unit {
+  let active = self.active_persist_count()
+  self.pending_persists = active
+  if active == 0 {
     self.stop_retry_timer()
-  }
-  if self.pending_persists == 0 &&
-    self.session.pending_count() == 0 &&
-    self.persist_waiters.length() > 0 {
-    let waiters : Array[() -> Unit] = []
-    for cb in self.persist_waiters {
-      waiters.push(cb)
-    }
-    self.persist_waiters.clear()
-    for cb in waiters {
-      cb()
+    if self.persist_waiters.length() > 0 {
+      let waiters : Array[() -> Unit] = []
+      for cb in self.persist_waiters {
+        waiters.push(cb)
+      }
+      self.persist_waiters.clear()
+      for cb in waiters {
+        cb()
+      }
     }
   }
 }
@@ -1025,28 +1112,33 @@ fn LiveBrowserApp::handle_persist_result(
     @storage_v3.PersistedDurable(_)
     | @storage_v3.ReconciledAndPersisted(_, ..)
     | @storage_v3.PersistSuperseded
-    | @storage_v3.PersistIgnoredStaleEpoch => self.note_persist_done()
+    | @storage_v3.PersistIgnoredStaleEpoch => self.note_persist_settled()
     @storage_v3.PersistedUnsaved(_) => {
       self.last_persist_unsaved = true
       if self.session.unsaved_indicator_visible() {
         @canvas.host_el_set_text("status-banner", "Unsaved memory-only mode")
         self.show_toast("Storage unavailable: edit kept in memory only")
       }
-      self.note_persist_done()
+      self.note_persist_settled()
     }
     @storage_v3.PreservedDiskConflict(_) => {
+      self.show_toast("Chunk conflict preserved; use resolveConflictKeepDisk or resolveConflictOverwrite")
+      self.note_persist_settled()
+    }
+    @storage_v3.PersistFailed(_) => {
       self.last_persist_failed = true
-      self.show_toast("Chunk conflict detected; durable disk state preserved")
-      self.note_persist_done()
+      self.show_toast("Chunk save failed after retry cap")
+      self.note_persist_settled()
     }
     @storage_v3.PersistRefused(_) => {
       self.last_persist_failed = true
       self.show_toast("Chunk save refused by storage authority")
-      self.note_persist_done()
+      self.note_persist_settled()
     }
-    @storage_v3.DeferredRetry(..) | @storage_v3.QueuedWhileOpening =>
-      // Do NOT decrement pending_persists yet (`Audit P1-7`): pump retry timer until settled.
+    @storage_v3.DeferredRetry(..) | @storage_v3.QueuedWhileOpening => {
+      self.pending_persists = self.active_persist_count()
       self.ensure_retry_timer()
+    }
   }
 }
 
@@ -1054,16 +1146,16 @@ fn LiveBrowserApp::handle_persist_result(
 fn LiveBrowserApp::ensure_retry_timer(self : LiveBrowserApp) -> Unit {
   if self.retry_timer_id == 0 {
     self.retry_timer_id = @canvas.host_set_interval(50, fn() {
-      if self.pending_persists == 0 && self.session.pending_count() == 0 {
-        self.stop_retry_timer()
+      if self.active_persist_count() == 0 {
+        self.note_persist_settled()
         return
       }
       let _ = self.session.flush_due_retries(
         @canvas.host_now_ms().to_int64(),
         fn(_cx, _cz, res) { self.handle_persist_result(res) },
       )
-      if self.pending_persists == 0 && self.session.pending_count() == 0 {
-        self.stop_retry_timer()
+      if self.active_persist_count() == 0 {
+        self.note_persist_settled()
       }
     })
   }
@@ -1074,7 +1166,7 @@ fn LiveBrowserApp::when_persists_idle(
   self : LiveBrowserApp,
   cb : () -> Unit,
 ) -> Unit {
-  if self.pending_persists == 0 && self.session.pending_count() == 0 {
+  if self.active_persist_count() == 0 {
     self.session.when_persists_idle(cb)
   } else {
     self.ensure_retry_timer()
@@ -1085,33 +1177,69 @@ fn LiveBrowserApp::when_persists_idle(
 ///|
 fn LiveBrowserApp::save_world_durable(
   self : LiveBrowserApp,
-  on_done : (Bool, Int, String) -> Unit,
+  on_done : (Bool, Int, Bool, String) -> Unit,
 ) -> Unit {
   self.drain_dirty_and_evicted(true)
   self.when_persists_idle(fn() {
+    if self.session.has_conflicts() {
+      let cc = self.session.conflict_count()
+      on_done(
+        false,
+        0,
+        true,
+        "Save blocked: \{cc} unresolved chunk conflict(s)",
+      )
+      return
+    }
+    if self.session.has_terminal_failures() || self.last_persist_failed {
+      let fc = self.session.terminal_failure_count()
+      on_done(
+        false,
+        0,
+        false,
+        "Save failed: \{fc} chunk write(s) failed durably",
+      )
+      return
+    }
     let authority_unsaved = self.session.unsaved_indicator_visible() ||
       self.session.authority() == @opfs.UnsavedAuthority ||
       !self.store_open ||
       self.session.is_writable_refused()
-    if authority_unsaved || self.last_persist_unsaved || self.last_persist_failed {
-      on_done(false, 0, "Save failed: durable storage unavailable or conflicted")
+    if authority_unsaved || self.last_persist_unsaved {
+      on_done(
+        false,
+        0,
+        false,
+        "Save failed: durable storage unavailable (Unsaved mode)",
+      )
       return
     }
     let json = @scweb.mc_save()
-    let ls_ok = @canvas.host_storage_set_checked(SAVE_STORAGE_KEY, json)
-    if !ls_ok {
-      on_done(false, 0, "Save failed: browser metadata storage denied or full")
-      return
-    }
     let meta_bytes = utf8_bytes_from_string(json)
+    // Publish LocalStorage Resume key ONLY AFTER durable metadata commit succeeds (`Audit P2-1`)
     let _ = self.store.write_world_meta(self.world_id, meta_bytes, fn(mres) {
       match mres {
         Ok(_) => {
+          let ls_ok = @canvas.host_storage_set_checked(SAVE_STORAGE_KEY, json)
+          if !ls_ok {
+            on_done(
+              false,
+              0,
+              false,
+              "Save failed: browser resume key storage denied or full",
+            )
+            return
+          }
           @canvas.host_el_set_hidden("btn-resume-save", false)
-          on_done(true, json.length(), "World saved (\{json.length()} B)")
+          on_done(true, json.length(), false, "World saved (\{json.length()} B)")
         }
         Err(_) =>
-          on_done(false, 0, "Save failed: durable metadata write rejected")
+          on_done(
+            false,
+            0,
+            false,
+            "Save failed: durable metadata write rejected",
+          )
       }
     })
   })
@@ -1134,6 +1262,7 @@ fn LiveBrowserApp::open_world_storage(
   self : LiveBrowserApp,
   wid : String,
   create_new~ : Bool,
+  migrate_legacy? : Bool = false,
   on_done : () -> Unit,
 ) -> Unit {
   self.world_id = wid
@@ -1167,26 +1296,31 @@ fn LiveBrowserApp::open_world_storage(
   self.when_persists_idle(fn() {
     let _ = self.session.switch_world(wid)
     let now_ms = @canvas.host_now_ms().to_int64()
-    let _ = self.session.open_active_world(now_ms, create_new~, fn(res) {
-      match res {
-        Ok(auth) =>
-          self.store_open = auth != @opfs.UnsavedAuthority
-        Err(_) => self.store_open = false
-      }
-      if self.session.unsaved_indicator_visible() {
-        @canvas.host_el_set_text("status-banner", "Unsaved memory-only mode (storage unavailable)")
-      }
-      self.world_storage_ready = true
-      let waiters : Array[() -> Unit] = []
-      for w in self.world_ready_waiters {
-        waiters.push(w)
-      }
-      self.world_ready_waiters.clear()
-      on_done()
-      for w in waiters {
-        w()
-      }
-    })
+    let _ = self.session.open_active_world(
+      now_ms,
+      create_new~,
+      migrate_legacy~,
+      fn(res) {
+        match res {
+          Ok(auth) =>
+            self.store_open = auth != @opfs.UnsavedAuthority
+          Err(_) => self.store_open = false
+        }
+        if self.session.unsaved_indicator_visible() {
+          @canvas.host_el_set_text("status-banner", "Unsaved memory-only mode (storage unavailable)")
+        }
+        self.world_storage_ready = true
+        let waiters : Array[() -> Unit] = []
+        for w in self.world_ready_waiters {
+          waiters.push(w)
+        }
+        self.world_ready_waiters.clear()
+        on_done()
+        for w in waiters {
+          w()
+        }
+      },
+    )
   })
 }
 
@@ -1210,11 +1344,11 @@ fn LiveBrowserApp::persist_chunk_edit(
   if canonical.length() != 24588 {
     return
   }
-  self.pending_persists = self.pending_persists + 1
   let now_ms = @canvas.host_now_ms().to_int64()
   let _ = self.session.persist_edit(cx, cz, canonical, now_ms, fn(res) {
     self.handle_persist_result(res)
   })
+  self.pending_persists = self.active_persist_count()
 }
 
 ///|
@@ -1620,9 +1754,13 @@ fn LiveBrowserApp::resume_saved_world(self : LiveBrowserApp) -> Unit {
       0,
     ),
   )
-  // Open destination world BEFORE calling V3StagedMigrator::run (`Audit P1-5`, `Audit P2-14`)
-  // Fail-closed reopen (`create_new=false`) ensures missing authority metadata refuses silent OPFS fallback (`Audit P0-2`)
-  self.open_world_storage(@scweb.mc_world_id(), create_new=false, fn() {
+  // Open destination world BEFORE calling V3StagedMigrator::run (`Audit P1-5`, `P2-14`)
+  // Fail-closed reopen (`create_new=false`) unless explicitly migrating a legacy v2 save (`migrate_legacy=needs_v2_migration`)
+  self.open_world_storage(
+    @scweb.mc_world_id(),
+    create_new=false,
+    migrate_legacy=needs_v2_migration,
+    fn() {
     let finish_resume = fn() {
       self.ensure_worker()
       if self.v3_enabled {
@@ -1641,10 +1779,19 @@ fn LiveBrowserApp::resume_saved_world(self : LiveBrowserApp) -> Unit {
       @canvas.host_el_set_hidden("title-overlay", true)
     }
     if needs_v2_migration && self.store_open {
-      let migrator = @storage_v3.V3StagedMigrator::new(
-        parsed_save,
-        self.world_seed,
-      )
+      // Pass validated committed revision from legacy save (or 0UL), NEVER self.world_seed (`Audit P1-2`, `P2-5`)
+      let src_rev : UInt64 = match parsed_save {
+        Object(sobj) => {
+          let r = json_num_or(
+            sobj,
+            "committed_rev",
+            json_num_or(sobj, "committedRev", json_num_or(sobj, "revision", 0.0)),
+          )
+          if r > 0.0 { r.to_int64().reinterpret_as_uint64() } else { 0UL }
+        }
+        _ => 0UL
+      }
+      let migrator = @storage_v3.V3StagedMigrator::new(parsed_save, src_rev)
       migrator.run(self.store, fn(mres) {
         match mres {
           Ok(_) => {
@@ -1804,6 +1951,17 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
         )
       }
     }
+    // Zero-alloc idle-frame tod/sky sync every 15 frames (`Audit P2-15`)
+    self.idle_tod_frames = self.idle_tod_frames + 1
+    if self.idle_tod_frames >= 15 {
+      self.idle_tod_frames = 0
+      self.cur_tod = json_scan_double_after(raw, "\"tod\":", self.cur_tod)
+      let sky_str = sky_phase_label(self.cur_tod)
+      if sky_str != self.hud_last_sky {
+        self.hud_last_sky = sky_str
+        @canvas.host_el_set_text("hud-sky", sky_str)
+      }
+    }
     // Drain engine spatial audio events even while idle (`Audit P2-22`, 0 allocs when "[]")
     if self.audio_unlocked {
       self.drain_engine_audio_events()
@@ -1813,7 +1971,7 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
     let _ = self.audio.step_frame(self.time_sec)
   }
 
-  // Zero-alloc live textured extra passes sampling u_atlas (held item + mining crack decal)
+  // Zero-alloc live textured extra passes sampling u_atlas: held item, crack decal, mobs & dropped items (`Audit P1-4`, `P3-19`)
   self.renderer.begin_live_extras()
   if self.playing {
     let fwd_x = @math.sin(self.cam_yaw) * @math.cos(self.cam_pitch)
@@ -1823,7 +1981,7 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
     let r_z = @math.sin(self.cam_yaw)
     let _ = self.renderer.push_live_textured_extra(
       @render_v3.EXTRA_KIND_HELD_ITEM,
-      self.cur_slot,
+      self.cur_held_tile,
       self.cam_x + fwd_x * 0.55 + r_x * 0.28,
       self.cam_eye_y + fwd_y * 0.55 - 0.22,
       self.cam_z + fwd_z * 0.55 + r_z * 0.28,
@@ -1846,6 +2004,57 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
         0.10,
         0.65,
       )
+    }
+    @scweb.mc_pack_entities(self.time_sec)
+    let mob_buf = @scweb.mc_entity_buf_static(0)
+    let mob_len = @scweb.mc_entity_buf_len(0)
+    let mut mi = 0
+    while mi + 10 < mob_len {
+      let px = mob_buf.get(mi).to_double()
+      let py = mob_buf.get(mi + 1).to_double()
+      let pz = mob_buf.get(mi + 2).to_double()
+      let sx = mob_buf.get(mi + 3).to_double()
+      let sy = mob_buf.get(mi + 4).to_double()
+      let sz = mob_buf.get(mi + 5).to_double()
+      let cr = mob_buf.get(mi + 7).to_double()
+      let cg = mob_buf.get(mi + 8).to_double()
+      let cb = mob_buf.get(mi + 9).to_double()
+      let sc = (sx + sy + sz) / 3.0
+      let _ = self.renderer.push_live_extra(
+        @render_v3.EXTRA_KIND_ENTITY,
+        px,
+        py,
+        pz,
+        if sc > 0.05 { sc } else { 0.6 },
+        cr,
+        cg,
+        cb,
+        1.0,
+      )
+      mi = mi + 11
+    }
+    let item_buf = @scweb.mc_entity_buf_static(1)
+    let item_len = @scweb.mc_entity_buf_len(1)
+    let mut ii = 0
+    while ii + 5 < item_len {
+      let ix = item_buf.get(ii).to_double()
+      let iy = item_buf.get(ii + 1).to_double()
+      let iz = item_buf.get(ii + 2).to_double()
+      let iscale = item_buf.get(ii + 3).to_double()
+      let itile = item_buf.get(ii + 5).to_double().to_int()
+      let _ = self.renderer.push_live_textured_extra(
+        @render_v3.EXTRA_KIND_ITEM,
+        if itile >= 0 && itile < @atlas_v3.TOTAL_TILES { itile } else { 3 },
+        ix,
+        iy,
+        iz,
+        if iscale > 0.05 { iscale } else { 0.35 },
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+      )
+      ii = ii + 6
     }
   }
 
@@ -2058,6 +2267,8 @@ pub fn boot_browser_app() -> Unit {
     pending_dpitch: 0.0,
     cur_creative: false,
     cur_slot: 0,
+    cur_held_tile: held_tile_for_block_or_slot(1, 0),
+    idle_tod_frames: 0,
     cur_hit: false,
     cur_hit_bx: 0,
     cur_hit_by: 0,
@@ -2320,8 +2531,8 @@ pub fn boot_browser_app() -> Unit {
       })
     },
     fn(on_saved) {
-      app.save_world_durable(fn(ok, bytes, _msg) {
-        on_saved(if ok { bytes } else { 0 })
+      app.save_world_durable(fn(ok, bytes, conflict, _msg) {
+        on_saved(if conflict { -1 } else if ok { bytes } else { 0 })
       })
     },
     fn(op, arg) { app.dispatch_bridge_op(op, arg) },

@@ -72,21 +72,24 @@ pub fn[O, I] V3RegionStore::active_authority(
 }
 
 ///|
-/// Opens `world_id` with fail-closed authority verification (`Audit P0-2`, `Audit P2-15`):
-/// - When `create_new=false` (default), if authority metadata cannot be read (`!idb_ok` or
-///   read error) and no prior in-memory authority exists, fails closed with
-///   `Err(AuthorityMetadataUnavailable(...))` instead of silently selecting OPFS!
-/// - When creating a durable world (`OpfsAuthority` or `IndexedDbAuthority`), publishes the
-///   authority in `AuthorityRegistry` ONLY AFTER `write_persisted_authority` commits `Ok(())`.
+/// Opens `world_id` with strict fail-closed authority verification (`Audit P0-1`, `Audit P0-2`, `Audit P2-6`, `Audit P2-15`):
+/// - When `create_new=false` and `migrate_legacy=false` (default existing-world reopen),
+///   if authority metadata is missing (`Ok(None)`), unreadable (`!idb_ok`), or malformed (`Err`),
+///   FAILS CLOSED leaving both OPFS and IDB untouched!
+/// - Only `create_new=true` or explicit `migrate_legacy=true` may initialize a new authority.
+/// - Durable worlds (`OpfsAuthority` or `IndexedDbAuthority`) publish into `AuthorityRegistry`
+///   ONLY AFTER `write_persisted_authority` commits `Ok(())`.
 /// - Only admits `UnsavedAuthority` when `create_new=true` and BOTH OPFS & IDB are unavailable.
 pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::open_world(
   self : V3RegionStore[O, I],
   world_id : String,
   create_new? : Bool = false,
+  migrate_legacy? : Bool = false,
   on_done : (Result[@jopfs.StorageAuthority, @jopfs.OpfsError]) -> Unit,
 ) -> @jweb.AbortHandle {
   self.active_world = world_id
   self.active_authority = None
+  let allow_init = create_new || migrate_legacy
   let finalize_choice = fn(opfs_ok : Bool, idb_ok : Bool) {
     match self.authorities.check_reopen(world_id, opfs_ok, idb_ok) {
       Err(e) => {
@@ -97,6 +100,16 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::open_world(
         if !is_new {
           self.active_authority = Some(chosen)
           on_done(Ok(chosen))
+        } else if !allow_init {
+          self.active_authority = None
+          on_done(
+            Err(
+              AuthorityMetadataUnavailable(
+                "missing persisted authority record on existing-world reopen: " +
+                world_id,
+              ),
+            ),
+          )
         } else {
           match chosen {
             UnsavedAuthority =>
@@ -109,7 +122,7 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::open_world(
                 on_done(
                   Err(
                     AuthorityMetadataUnavailable(
-                      "cannot reopen world without readable authority metadata: " +
+                      "cannot reopen or migrate world without durable storage authority: " +
                       world_id,
                     ),
                   ),
@@ -226,6 +239,10 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::open_world(
     if self.authorities.get(world_id) is None {
       let _ = self.idb.read_persisted_authority(world_id, fn(persisted_res) {
         match persisted_res {
+          Err(AuthorityMetadataMalformed(msg)) => {
+            self.active_authority = None
+            on_done(Err(AuthorityMetadataMalformed(msg)))
+          }
           Err(e) => {
             self.active_authority = None
             on_done(
@@ -241,7 +258,22 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::open_world(
             self.authorities.hydrate_persisted(world_id, saved_auth)
             proceed_with_opfs()
           }
-          Ok(None) => proceed_with_opfs()
+          Ok(None) =>
+            if allow_init {
+              proceed_with_opfs()
+            } else {
+              // Existing-world reopen with missing persisted authority -> FAIL CLOSED (`Audit P0-1`)!
+              // Leaves BOTH OPFS and IDB completely untouched.
+              self.active_authority = None
+              on_done(
+                Err(
+                  AuthorityMetadataUnavailable(
+                    "missing persisted authority record on existing-world reopen: " +
+                    world_id,
+                  ),
+                ),
+              )
+            }
         }
       })
     } else {

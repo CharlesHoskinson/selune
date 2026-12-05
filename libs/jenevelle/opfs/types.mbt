@@ -57,6 +57,10 @@ pub const DEFAULT_APP_NAMESPACE : String = "jenevelle-opfs"
 pub const DEFAULT_REVISION_CEILING : Int = 2147483647
 
 ///|
+/// Maximum transient write retries before transitioning to terminal `PersistFailed` (`Audit P1-3`).
+pub const MAX_RETRY_ATTEMPTS : Int = 5
+
+///|
 #derive(Eq, @debug.Debug)
 pub(all) struct ChunkCoord {
   cx : Int
@@ -97,6 +101,8 @@ pub(all) enum OpfsError {
   CorruptRegion(String)
   AuthorityUnavailable(String)
   AuthorityMetadataUnavailable(String)
+  AuthorityMetadataMalformed(String)
+  ConflictPreserved(UInt64)
   RevisionExhausted(UInt64)
   IoFailure(String)
   UnsupportedTarget(String)
