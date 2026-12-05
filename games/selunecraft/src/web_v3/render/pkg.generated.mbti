@@ -1,0 +1,170 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/web_v3/render"
+
+import {
+  "hoskinson/jenevelle/wasm_bridge/arena",
+  "hoskinson/jenevelle/webgl2",
+  "hoskinson/selunecraft/src/entities",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const MAX_RIG_PARTS : Int32 = 16
+
+pub const RENDER_INSTANCE_BYTES : Int32 = 64
+
+pub const SUBCHUNKS_PER_COLUMN : Int32 = 3
+
+pub fn bind_rig_manifest(@webgl2.GlbAsset, @entities.PartsManifest, pivot_only_parts? : Array[String]) -> Result[BoundRig, @webgl2.GlbError]
+
+pub fn bloom_composite_fs() -> String
+
+pub fn bloom_composite_vs() -> String
+
+pub fn compose_pose_into(@entities.PartsManifest, Int32, Int32, RigPoseScratch) -> Result[Int32, @entities.RigError]
+
+pub fn glb_instanced_fs() -> String
+
+pub fn glb_instanced_vs() -> String
+
+pub fn packed_terrain_v3_fs() -> String
+
+pub fn packed_terrain_v3_vs() -> String
+
+pub fn render_program_catalog() -> Array[RenderProgramDef]
+
+// Errors
+
+// Types and methods
+pub(all) struct BoundRig {
+  asset_id : String
+  part_count : Int32
+  part_node_indices : FixedArray[Int32]
+  part_mesh_indices : FixedArray[Int32]
+  part_parents : FixedArray[Int32]
+  part_pivot_only : FixedArray[Bool]
+}
+
+pub struct LinkedProgram {
+  id : RenderProgramId
+  handle : @webgl2.GpuHandle
+  uniforms : Map[String, @webgl2.GpuHandle]
+}
+
+pub(all) struct RenderFrameInput {
+  tod : Double
+  lunar_phase : Int32
+  daylight : Double
+  cam_x : Double
+  cam_y : Double
+  cam_z : Double
+  in_water : Bool
+  width : Int32
+  height : Int32
+  v3_mode : Bool
+  moonglow_t_s : Double
+  moonglow_cx : Double
+  moonglow_cy : Double
+  moonglow_cz : Double
+  active_entities : Int32
+  active_particles : Int32
+  active_point_lights : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RenderFrameStats {
+  passes_executed : Int32
+  packed_subchunk_draws : Int32
+  instanced_draws : Int32
+  bloom_mode : @webgl2.BloomMode
+  bloom_depth_blitted : Bool
+  additive_glow_drawn : Bool
+  arena_frame_allocs : Int32
+  port_frame_allocs : Int32
+  solar_orb_x : Double
+  lunar_orb_x : Double
+}
+
+pub(all) struct RenderProgramDef {
+  id : RenderProgramId
+  label : String
+  vertex_source : String
+  fragment_source : String
+  uniforms : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RenderProgramId {
+  Sky
+  ChunkOpaque
+  ChunkCutout
+  ChunkPackedV3
+  GlbInstanced
+  Mob
+  Item
+  Gear
+  Particle
+  BloomComposite
+}
+
+pub struct RendererV3 {
+  arena : @arena.StagingArena
+  programs : Array[LinkedProgram]
+  subchunks : @webgl2.SubchunkGpuStore
+  bloom : @webgl2.BloomPipeline
+  glb_registry : @webgl2.GlbGpuRegistry
+  instance_batcher : @webgl2.InstancedBatchSubmitter
+  rig_scratch : RigPoseScratch
+  instance_payload_scratch : FixedArray[Byte]
+  mut upload_scratch : FixedArray[Byte]
+  mut instance_vbo : @webgl2.GpuHandle
+  mut quad_vao : @webgl2.GpuHandle
+  mut width : Int32
+  mut height : Int32
+  mut use_packed_vertices : Bool
+  mut max_frame_allocs : Int32
+  mut frames_rendered : Int32
+  mut draw_vaos : FixedArray[@webgl2.GpuHandle]
+  mut draw_counts : FixedArray[Int32]
+  mut draw_ox : FixedArray[Double]
+  mut draw_oy : FixedArray[Double]
+  mut draw_oz : FixedArray[Double]
+  mut draw_len : Int32
+  mut total_quads : Int32
+  mut wire_vao : @webgl2.GpuHandle?
+  mut orb_vao : @webgl2.GpuHandle?
+}
+pub fn RendererV3::bloom_mode(Self) -> @webgl2.BloomMode
+pub fn[P : @webgl2.WebGL2Port] RendererV3::clear_all_subchunks(Self, P) -> Int32
+pub fn[P : @webgl2.WebGL2Port] RendererV3::evict_v3_chunk(Self, P, Int32, Int32) -> Int32
+pub fn RendererV3::frames_rendered(Self) -> Int32
+pub fn RendererV3::glb_asset_count(Self) -> Int32
+pub fn[P : @webgl2.WebGL2Port] RendererV3::init(P, @arena.StagingArena, Int32, Int32) -> Result[Self, @webgl2.GlError]
+pub fn RendererV3::init_live_primitives(Self, @webgl2.BrowserWebGL2Port) -> Unit
+pub fn RendererV3::max_frame_allocs(Self) -> Int32
+pub fn[P : @webgl2.WebGL2Port] RendererV3::on_context_restored(Self, P) -> Result[Int32, @webgl2.GlError]
+pub fn RendererV3::program_count(Self) -> Int32
+pub fn RendererV3::program_handle(Self, RenderProgramId) -> @webgl2.GpuHandle?
+pub fn[P : @webgl2.WebGL2Port] RendererV3::register_glb_bytes(Self, P, String, Bytes) -> Result[@webgl2.GlbGpuAsset, @webgl2.GlError]
+pub fn[P : @webgl2.WebGL2Port] RendererV3::render_frame(Self, P, RenderFrameInput) -> Result[RenderFrameStats, @webgl2.GlError]
+pub fn RendererV3::render_live_v3_scene(Self, @webgl2.BrowserWebGL2Port, Int32, Int32, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Bool, Int32, Int32, Int32) -> (Int32, Int32)
+pub fn[P : @webgl2.WebGL2Port] RendererV3::resize(Self, P, Int32, Int32) -> @webgl2.BloomMode
+pub fn RendererV3::set_use_packed_vertices(Self, Bool) -> Unit
+pub fn RendererV3::subchunk_count(Self) -> Int32
+pub fn RendererV3::total_quad_count(Self) -> Int32
+pub fn[P : @webgl2.WebGL2Port] RendererV3::upload_v3_subchunk(Self, P, Int32, Int32, Int32, FixedArray[Byte], Int32) -> Result[Unit, @webgl2.GlError]
+pub fn[P : @webgl2.WebGL2Port] RendererV3::upload_v3_subchunk_bytes(Self, P, Int32, Int32, Int32, Bytes) -> Result[Unit, @webgl2.GlError]
+pub fn RendererV3::use_packed_vertices(Self) -> Bool
+
+pub struct RigPoseScratch {
+  local_mats : FixedArray[Double]
+  world_mats : FixedArray[Double]
+  computed : FixedArray[Bool]
+}
+pub fn RigPoseScratch::new() -> Self
+pub fn RigPoseScratch::pack_part_mat4_le(Self, Int32, @webgl2.FrameScratch, Int32) -> Result[Unit, @webgl2.GlError]
+pub fn RigPoseScratch::part_translation(Self, Int32) -> (Double, Double, Double)
+
+// Type aliases
+
+// Traits

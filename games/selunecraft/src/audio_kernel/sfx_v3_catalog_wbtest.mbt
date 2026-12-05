@@ -247,8 +247,8 @@ test "SC3-SFX-004: Moonglow, Forge, Conduit, Environment, and Creature cue routi
 test "SC3-SFX-005: RC2 mix metadata, audition_flag unflagged preference, stalker_telegraph ducking, and zero ui_click boost" {
   let cat = SfxV3Catalog::new()
 
-  // Exact RC2 audition-flag count across all 554 takes
-  assert_eq(cat.flagged_take_count(), 65)
+  // Exact post-RC11 re-master audition-flag count across all 554 takes (down from 65 -> 21)
+  assert_eq(cat.flagged_take_count(), 21)
 
   // UI click has zero x1.45 boost and runtime trim cap <= 0.95
   assert_eq(sfx_v3_ui_click_gain_scale(), 1.0)
@@ -291,7 +291,7 @@ test "SC3-SFX-005: RC2 mix metadata, audition_flag unflagged preference, stalker
   }
   assert_eq(pickup_picks, [1, 3, 1, 3])
 
-  // All-flagged cue `act.mine.stone_break` (3 takes, all flagged) falls back cleanly without repeating
+  // Re-mastered `act.mine.stone_break` now has 2 clean unflagged takes (0:OK, 1:F, 2:OK)
   let break_picks : Array[Int32] = []
   let mut j = 0
   while j < 4 {
@@ -305,7 +305,23 @@ test "SC3-SFX-005: RC2 mix metadata, audition_flag unflagged preference, stalker
     t = t + 200.0
     j = j + 1
   }
-  assert_eq(break_picks, [0, 1, 2, 0])
+  assert_eq(break_picks, [0, 2, 0, 2])
+
+  // All-flagged faint-source cue `act.step.wood` (4 takes, all flagged) falls back cleanly without repeating
+  let wood_picks : Array[Int32] = []
+  let mut k = 0
+  while k < 5 {
+    match cat.request_play("act.step.wood", t) {
+      Admit(idx) => {
+        wood_picks.push(idx)
+        cat.release_voice("act.step.wood")
+      }
+      _ => assert_true(false)
+    }
+    t = t + 200.0
+    k = k + 1
+  }
+  assert_eq(wood_picks, [0, 1, 2, 3, 0])
 }
 
 ///|

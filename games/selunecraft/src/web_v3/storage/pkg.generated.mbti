@@ -1,0 +1,111 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/web_v3/storage"
+
+import {
+  "hoskinson/jenevelle/idb",
+  "hoskinson/jenevelle/opfs",
+  "hoskinson/jenevelle/src",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct AuthorityRegistry {
+  // private fields
+}
+pub fn AuthorityRegistry::check_reopen(Self, String, Bool, Bool) -> Result[@opfs.StorageAuthority, @opfs.OpfsError]
+pub fn AuthorityRegistry::get(Self, String) -> @opfs.StorageAuthority?
+pub fn AuthorityRegistry::new() -> Self
+pub fn AuthorityRegistry::record(Self, String, @opfs.StorageAuthority) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HydrationResult {
+  HydratedFromStorage(@opfs.ChunkRecord)
+  NeedsWorkerGeneration
+  HydrationFailed(@opfs.OpfsError)
+  HydrationIgnoredStaleEpoch
+}
+
+pub struct IdbFallbackAdapter[I] {
+  // private fields
+}
+pub fn[I : @idb.IndexedDbPort] IdbFallbackAdapter::count_all(Self[I], (Result[Int32, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn[I] IdbFallbackAdapter::is_available(Self[I]) -> Bool
+pub fn[I] IdbFallbackAdapter::new(I) -> Self[I]
+pub fn[I : @idb.IndexedDbPort] IdbFallbackAdapter::open_and_probe(Self[I], String, (Result[Unit, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn[I : @idb.IndexedDbPort] IdbFallbackAdapter::read_chunk(Self[I], String, Int32, Int32, (Result[@opfs.ChunkReadOutcome, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn[I] IdbFallbackAdapter::set_available(Self[I], Bool) -> Unit
+pub fn[I : @idb.IndexedDbPort] IdbFallbackAdapter::write_chunk(Self[I], String, Int32, Int32, UInt64, Bytes, (@opfs.ChunkWriteOutcome) -> Unit) -> @src.AbortHandle
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PersistResult {
+  PersistedDurable(UInt64)
+  ReconciledAndPersisted(UInt64, attempts~ : Int32)
+  PreservedDiskConflict(UInt64)
+  DeferredRetry(delay_ms~ : Int64, retry_count~ : Int32)
+  QueuedWhileOpening
+  PersistRefused(@opfs.OpfsError)
+  PersistIgnoredStaleEpoch
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StagedMigrationReceipt {
+  world_id : String
+  committed_rev : UInt64
+  migrated_chunks : Int32
+  verified_readbacks : Int32
+  world_hash : UInt64
+  source_intact : Bool
+  destination_validated : Bool
+}
+
+pub struct V3HydrationSession[O, I] {
+  // private fields
+}
+pub fn[O, I] V3HydrationSession::authority(Self[O, I]) -> @opfs.StorageAuthority
+pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::flush_due_retries(Self[O, I], Int64, (Int32, Int32, PersistResult) -> Unit) -> Int32
+pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::hydrate_chunk(Self[O, I], Int32, Int32, (HydrationResult) -> Unit) -> @src.AbortHandle
+pub fn[O, I] V3HydrationSession::is_chunk_pinned_dirty(Self[O, I], Int32, Int32) -> Bool
+pub fn[O, I] V3HydrationSession::is_store_open(Self[O, I]) -> Bool
+pub fn[O, I] V3HydrationSession::is_writable_refused(Self[O, I]) -> Bool
+pub fn[O, I] V3HydrationSession::new(V3RegionStore[O, I], String, max_reconcile_attempts? : Int32) -> Self[O, I]
+pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::open_active_world(Self[O, I], Int64, (Result[@opfs.StorageAuthority, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn[O, I] V3HydrationSession::pending_count(Self[O, I]) -> Int32
+pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::persist_edit(Self[O, I], Int32, Int32, Bytes, Int64, (PersistResult) -> Unit) -> @src.AbortHandle
+pub fn[O, I] V3HydrationSession::switch_world(Self[O, I], String) -> UInt64
+pub fn[O, I] V3HydrationSession::unsaved_indicator_visible(Self[O, I]) -> Bool
+pub fn[O, I] V3HydrationSession::world_epoch(Self[O, I]) -> UInt64
+pub fn[O, I] V3HydrationSession::world_id(Self[O, I]) -> String
+
+pub struct V3RegionStore[O, I] {
+  // private fields
+}
+pub fn[O, I] V3RegionStore::active_authority(Self[O, I]) -> @opfs.StorageAuthority?
+pub fn[O, I] V3RegionStore::active_world(Self[O, I]) -> String
+pub fn[O, I] V3RegionStore::authority_for(Self[O, I], String) -> @opfs.StorageAuthority?
+pub fn[O : @opfs.OpfsPort, I] V3RegionStore::close(Self[O, I]) -> Unit
+pub fn[O, I : @idb.IndexedDbPort] V3RegionStore::count_idb_chunks(Self[O, I], (Result[Int32, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn[O, I] V3RegionStore::new(O, I, authorities? : AuthorityRegistry) -> Self[O, I]
+pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3RegionStore::open_world(Self[O, I], String, (Result[@opfs.StorageAuthority, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn[O : @opfs.OpfsPort, I] V3RegionStore::quarantined(Self[O, I], String) -> Array[@opfs.QuarantinedSlot]
+pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3RegionStore::read_chunk(Self[O, I], String, Int32, Int32, (Result[@opfs.ChunkReadOutcome, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
+pub fn[O, I] V3RegionStore::set_idb_available(Self[O, I], Bool) -> Unit
+pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3RegionStore::write_chunk(Self[O, I], String, Int32, Int32, UInt64, Bytes, require_canonical? : Bool, (@opfs.ChunkWriteOutcome) -> Unit) -> @src.AbortHandle
+
+pub struct V3StagedMigrator {
+  // private fields
+}
+pub fn V3StagedMigrator::active_committed_rev(Self) -> UInt64
+pub fn V3StagedMigrator::destination_validated(Self) -> Bool
+pub fn V3StagedMigrator::new(@json.Json, UInt64) -> Self
+pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3StagedMigrator::run(Self, V3RegionStore[O, I], interrupt_after_chunks? : Int32, (Result[StagedMigrationReceipt, String]) -> Unit) -> Unit
+pub fn V3StagedMigrator::source_intact(Self) -> Bool
+pub fn V3StagedMigrator::source_save(Self) -> @json.Json
+
+// Type aliases
+
+// Traits

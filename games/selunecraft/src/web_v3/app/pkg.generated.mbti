@@ -1,0 +1,133 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/web_v3/app"
+
+import {
+  "hoskinson/jenevelle/canvas",
+  "hoskinson/jenevelle/idb",
+  "hoskinson/jenevelle/opfs",
+  "hoskinson/jenevelle/webaudio",
+  "hoskinson/jenevelle/webgl2",
+  "hoskinson/selunecraft/src/web_v3/atlas",
+  "hoskinson/selunecraft/src/web_v3/audio",
+  "hoskinson/selunecraft/src/web_v3/hud",
+  "hoskinson/selunecraft/src/web_v3/render",
+  "hoskinson/selunecraft/src/web_v3/shell",
+  "hoskinson/selunecraft/src/web_v3/storage",
+}
+
+// Values
+pub const APP_V3_GEN_VERSION : Int32 = 1
+
+pub const APP_V3_WORKER_DIGEST : String = "selunecraft-v3-worker-entry"
+
+pub const APP_V3_WORKER_URL : String = "./selunecraft_worker_mbt.mjs?v=20261205v3"
+
+pub fn boot_browser_app() -> Unit
+
+// Errors
+
+// Types and methods
+pub struct AppV3Core {
+  shell : @shell.ShellV3
+  renderer : @render.RendererV3
+  audio : @audio.SelunecraftAudioEngine[@webaudio.MockWebAudioPort, @webaudio.MockMediaDeckPort]
+  storage_store : @storage.V3RegionStore[@opfs.MockOpfsPort, @idb.MockIndexedDbPort]
+  storage_session : @storage.V3HydrationSession[@opfs.MockOpfsPort, @idb.MockIndexedDbPort]
+  worker_client : @hoskinson/selunecraft/src/web_v3/worker.V3WorkerClient
+  mock_canvas : @canvas.MockCanvasPort
+  mock_gl : @webgl2.MockWebGL2
+  mock_worker : @hoskinson/jenevelle/worker.MockWorkerPort
+}
+pub fn AppV3Core::new_mock(world_id? : String) -> Result[Self, String]
+
+pub struct LiveBrowserApp {
+  shell : @shell.ShellV3
+  canvas_port : @canvas.BrowserCanvasPort
+  gl_port : @webgl2.BrowserWebGL2Port
+  renderer : @render.RendererV3
+  atlas : @atlas.AtlasV3
+  hud : @hud.HudState
+  opfs_port : @opfs.BrowserOpfsPort
+  idb_port : @idb.BrowserIndexedDb
+  store : @storage.V3RegionStore[@opfs.BrowserOpfsPort, @idb.BrowserIndexedDb]
+  session : @storage.V3HydrationSession[@opfs.BrowserOpfsPort, @idb.BrowserIndexedDb]
+  worker_port : @hoskinson/jenevelle/worker.BrowserWorkerPort
+  worker_client : @hoskinson/selunecraft/src/web_v3/worker.V3WorkerClient
+  audio_port : @webaudio.BrowserWebAudioPort
+  media_port : @webaudio.BrowserMediaDeckPort
+  audio : @audio.SelunecraftAudioEngine[@webaudio.BrowserWebAudioPort, @webaudio.BrowserMediaDeckPort]
+  mut world_id : String
+  mut world_seed_lo : Int32
+  mut world_seed_hi : Int32
+  mut world_seed : UInt64
+  mut store_open : Bool
+  mut world_storage_ready : Bool
+  world_ready_waiters : Array[() -> Unit]
+  mut in_flight_hydrations : Int32
+  mut pending_persists : Int32
+  persist_waiters : Array[() -> Unit]
+  mut worker_started : Bool
+  mut playing : Bool
+  mut v3_enabled : Bool
+  mut last_raw_state : String
+  mut cam_x : Double
+  mut cam_y : Double
+  mut cam_eye_y : Double
+  mut cam_z : Double
+  mut cam_yaw : Double
+  mut cam_pitch : Double
+  mut cur_tod : Double
+  mut cur_lunar : Int32
+  mut cur_daylight : Double
+  mut cur_in_water : Bool
+  mut cur_pending_loads : Int32
+  mut aspect : Double
+  mut time_sec : Double
+  mut last_ts : Double
+  mut warmed_frames : Int32
+  mut alloc_reset_done : Bool
+  mut pump_timer_id : Int32
+  mut key_w : Bool
+  mut key_s : Bool
+  mut key_a : Bool
+  mut key_d : Bool
+  mut key_space : Bool
+  mut key_shift : Bool
+  mut key_i : Bool
+  mut key_j : Bool
+  mut key_k : Bool
+  mut key_l : Bool
+  mut dragging : Bool
+  mut break_held : Bool
+  mut break_dragged : Bool
+  mut drag_start_x : Double
+  mut drag_start_y : Double
+  mut last_mouse_x : Double
+  mut last_mouse_y : Double
+  mut pending_dyaw : Double
+  mut pending_dpitch : Double
+  mut cur_creative : Bool
+  mut cur_slot : Int32
+  mut cur_hit : Bool
+  mut cur_hit_bx : Int32
+  mut cur_hit_by : Int32
+  mut cur_hit_bz : Int32
+  mut cur_broken : Int32
+  mut cur_placed : Int32
+  mut fps_frames : Int32
+  mut fps_accum_ms : Double
+  mut hud_last_fps : Int32
+  mut hud_last_chunks : Int32
+  mut hud_last_quads : Int32
+  mut hud_last_sky : String
+  mut hud_last_lunar : Int32
+  mut hud_last_mode : String
+  mut hud_last_broken : Int32
+  mut hud_last_placed : Int32
+  mut hud_last_pos : String
+  mut hud_last_target : String
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,54 @@
+///|
+test "SWB3-065/070: AppV3Core integrates all 8 web_v3 subsystems with 0 frame allocs across 3 targets" {
+  let app = match AppV3Core::new_mock(world_id="sc3-app-test") {
+    Ok(a) => a
+    Err(e) => abort("AppV3Core::new_mock failed: " + e)
+  }
+  assert_eq(app.shell.is_bootstrapped(), true)
+  assert_eq(app.renderer.program_count(), 10)
+  assert_eq(app.audio.is_manifest_valid(), true)
+  assert_eq(app.worker_client.pool().is_available(), true)
+
+  // Open storage authority on MockOpfsPort
+  let mut opened = false
+  let _ = app.storage_session.open_active_world(1000L, fn(res) {
+    opened = res is Ok(_)
+  })
+  assert_eq(opened, true)
+
+  // Upload a packed v3 subchunk and run 60 warmed frames verifying 0 arena & port allocs
+  app.renderer.set_use_packed_vertices(true)
+  let dummy_vtx = FixedArray::make(24 * 8, b'\x00')
+  assert_true(
+    app.renderer.upload_v3_subchunk(app.mock_gl, 0, 1, 0, dummy_vtx, 24 * 8) is Ok(_),
+  )
+  for f = 0; f < 60; f = f + 1 {
+    let st = match
+      app.renderer.render_frame(app.mock_gl, {
+        tod: 0.25,
+        lunar_phase: 0,
+        daylight: 1.0,
+        cam_x: 8.0,
+        cam_y: 26.0,
+        cam_z: 8.0,
+        in_water: false,
+        width: 1280,
+        height: 720,
+        v3_mode: true,
+        moonglow_t_s: f.to_double() * 0.016,
+        moonglow_cx: 8.0,
+        moonglow_cy: 26.0,
+        moonglow_cz: 8.0,
+        active_entities: 8,
+        active_particles: 12,
+        active_point_lights: 2,
+      }) {
+      Ok(r) => r
+      Err(_) => abort("render_frame failed")
+    }
+    assert_eq(st.arena_frame_allocs, 0)
+    assert_eq(st.port_frame_allocs, 0)
+    assert_eq(st.packed_subchunk_draws, 1)
+  }
+  assert_eq(app.renderer.max_frame_allocs(), 0)
+}

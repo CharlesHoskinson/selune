@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-zCxu1YITSAvaTA2wMDu9NzT3CQBem5yWPMdH9Nt8dBk='; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'" />
-  <title>SelûneCraft v2 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'" />
+  <title>SelûneCraft v3 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>
   <link rel="icon" type="image/png" href="../assets/selunecraft-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261205rc10b" />
+  <link rel="stylesheet" href="./styles.css?v=20261205v3" />
 </head>
 <body>
   <canvas id="gl-canvas" tabindex="-1" aria-label="SelûneCraft v2 3D Voxel Viewport"></canvas>
@@ -466,10 +466,10 @@
       <p id="status-banner" class="status-banner" role="status" aria-live="polite">Loading MoonBit voxel engine…</p>
       <div id="play-error-recovery" class="play-recovery hidden" role="alert">
         <p>WebGL2 or MoonBit engine initialization failed. Playable SelûneCraft requires a browser with WebGL2, a keyboard, and a mouse.</p>
-        <p class="play-recovery-link"><a href="../index.html">Back to SelûneCraft launcher</a></p>
+        <p class="play-recovery-link"><a href="../selunecraft.html">Back to SelûneCraft docs</a></p>
       </div>
       <p class="play-footer-links">
-        Requires WebGL2, keyboard &amp; mouse &middot; <a id="back-docs-link" href="../index.html">Back to SelûneCraft launcher</a>
+        Requires WebGL2, keyboard &amp; mouse &middot; <a id="back-docs-link" href="../selunecraft.html">Back to SelûneCraft docs</a>
       </p>
     </div>
   </div>
@@ -478,19 +478,6 @@
   <div id="sc-menu-root" class="sc-menu-root" data-jenevelle-mount="menu-widgets"></div>
   <div id="sc-toast-portal" class="sc-toast-portal" aria-label="Notifications" data-region="toast-portal"></div>
 
-  <script type="importmap">
-    {
-      "imports": {
-        "./selunecraft_mbt.mjs": "./selunecraft_mbt.mjs?v=20261205rc10b",
-        "./atlas.js": "./atlas.js?v=20261205rc10b",
-        "./audio.js": "./audio.js?v=20261205rc10b",
-        "./ui.js": "./ui.js?v=20261205rc10b",
-        "./webgl.js": "./webgl.js?v=20261205rc10b",
-        "./opfs_regions.js": "./opfs_regions.js?v=20261205rc10b",
-        "./gen_worker.js": "./gen_worker.js?v=20261205rc10b"
-      }
-    }
-  </script>
-  <script type="module" src="./main.js?v=20261205rc10b"></script>
+  <script type="module" src="./selunecraft_app_mbt.mjs?v=20261205v3"></script>
 </body>
 </html>

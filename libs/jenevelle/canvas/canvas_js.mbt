@@ -1,0 +1,471 @@
+///|
+/// JS browser target `BrowserCanvasPort` adapter (`SWB3-001`, identical public `.mbti`).
+
+///|
+pub struct BrowserCanvasPort {
+  priv canvas_id : String
+  priv mut bootstrapped : Bool
+  priv mut disposed : Bool
+}
+
+///|
+extern "js" fn js_canvas_set_size(id : String, w : Int, h : Int) -> Bool =
+  #| (id, w, h) => {
+  #|   if (typeof document === "undefined") return false;
+  #|   const c = document.getElementById(id);
+  #|   if (!c) return false;
+  #|   c.width = w; c.height = h; return true;
+  #| }
+
+///|
+extern "js" fn js_canvas_req_raf(cb : (Double) -> Unit) -> Int =
+  #| (cb) => typeof requestAnimationFrame === "function" ? Number(requestAnimationFrame(cb)) : 0
+
+///|
+extern "js" fn js_canvas_cancel_raf(id : Int) -> Unit =
+  #| (id) => { if (id > 0 && typeof cancelAnimationFrame === "function") cancelAnimationFrame(id); }
+
+///|
+extern "js" fn js_canvas_req_lock(id : String) -> Bool =
+  #| (id) => {
+  #|   try {
+  #|     if (typeof document === "undefined") return false;
+  #|     const c = document.getElementById(id);
+  #|     if (!c || typeof c.requestPointerLock !== "function") return false;
+  #|     c.requestPointerLock(); return true;
+  #|   } catch (_) { return false; }
+  #| }
+
+///|
+extern "js" fn js_canvas_exit_lock() -> Unit =
+  #| () => { try { if (typeof document !== "undefined" && typeof document.exitPointerLock === "function") document.exitPointerLock(); } catch (_) {} }
+
+///|
+pub fn BrowserCanvasPort::new_headless(canvas_id : String) -> BrowserCanvasPort {
+  { canvas_id, bootstrapped: false, disposed: false }
+}
+
+///|
+pub fn BrowserCanvasPort::bootstrap(self : BrowserCanvasPort) -> Unit {
+  if !self.disposed {
+    self.bootstrapped = true
+  }
+}
+
+///|
+pub impl CanvasPort for BrowserCanvasPort with is_live(self) {
+  self.bootstrapped && !self.disposed
+}
+
+///|
+pub impl CanvasPort for BrowserCanvasPort with apply_backing_size(self, w, h) {
+  if self.disposed {
+    return Err(Disposed)
+  }
+  if !self.bootstrapped {
+    return Err(NotBootstrapped)
+  }
+  if js_canvas_set_size(self.canvas_id, w, h) {
+    Ok(())
+  } else {
+    Err(HostUnavailable("canvas element unavailable: " + self.canvas_id))
+  }
+}
+
+///|
+pub impl CanvasPort for BrowserCanvasPort with request_raf(self, cb) {
+  if self.disposed {
+    return Err(Disposed)
+  }
+  if !self.bootstrapped {
+    return Err(NotBootstrapped)
+  }
+  let id = js_canvas_req_raf(cb)
+  if id > 0 {
+    Ok(id)
+  } else {
+    Err(HostUnavailable("requestAnimationFrame unavailable"))
+  }
+}
+
+///|
+pub impl CanvasPort for BrowserCanvasPort with cancel_raf(self, id) {
+  if self.bootstrapped {
+    js_canvas_cancel_raf(id)
+  }
+}
+
+///|
+pub impl CanvasPort for BrowserCanvasPort with request_pointer_lock(self) {
+  if self.disposed {
+    return Err(Disposed)
+  }
+  if !self.bootstrapped {
+    return Err(NotBootstrapped)
+  }
+  if js_canvas_req_lock(self.canvas_id) {
+    Ok(())
+  } else {
+    Err(HostUnavailable("pointer lock unavailable"))
+  }
+}
+
+///|
+pub impl CanvasPort for BrowserCanvasPort with exit_pointer_lock(self) {
+  if self.bootstrapped {
+    js_canvas_exit_lock()
+  }
+}
+
+///|
+pub impl CanvasPort for BrowserCanvasPort with dispose_port(self) {
+  self.disposed = true
+  self.bootstrapped = false
+}
+
+///|
+extern "js" fn js_host_is_browser() -> Bool =
+  #| () => typeof window !== "undefined" && typeof document !== "undefined"
+
+///|
+extern "js" fn js_host_now_ms() -> Double =
+  #| () => Date.now()
+
+///|
+extern "js" fn js_host_win_w() -> Int =
+  #| () => (typeof window !== "undefined" && window.innerWidth) ? (window.innerWidth | 0) : 1280
+
+///|
+extern "js" fn js_host_win_h() -> Int =
+  #| () => (typeof window !== "undefined" && window.innerHeight) ? (window.innerHeight | 0) : 720
+
+///|
+extern "js" fn js_host_win_dpr() -> Double =
+  #| () => (typeof window !== "undefined" && window.devicePixelRatio) ? window.devicePixelRatio : 1.0
+
+///|
+extern "js" fn js_host_query_param(name : String) -> String =
+  #| (n) => { try { return new URLSearchParams(window.location.search).get(n) || ""; } catch (_) { return ""; } }
+
+///|
+extern "js" fn js_host_storage_get(key : String) -> String =
+  #| (k) => { try { return window.localStorage.getItem(k) || ""; } catch (_) { return ""; } }
+
+///|
+extern "js" fn js_host_storage_set(key : String, val : String) -> Unit =
+  #| (k, v) => { try { window.localStorage.setItem(k, v); } catch (_) {} }
+
+///|
+extern "js" fn js_host_el_set_text(id : String, txt : String) -> Unit =
+  #| (id, txt) => { const e = document.getElementById(id); if (e && e.textContent !== txt) e.textContent = txt; }
+
+///|
+extern "js" fn js_host_el_set_hidden(id : String, hidden : Bool) -> Unit =
+  #| (id, h) => { const e = document.getElementById(id); if (!e) return; if (h) e.classList.add("hidden"); else e.classList.remove("hidden"); }
+
+///|
+extern "js" fn js_host_el_set_attr(id : String, attr : String, val : String) -> Unit =
+  #| (id, a, v) => { const e = document.getElementById(id); if (e) e.setAttribute(a, v); }
+
+///|
+extern "js" fn js_host_el_set_disabled(id : String, disabled : Bool) -> Unit =
+  #| (id, d) => { const e = document.getElementById(id); if (!e) return; e.disabled = !!d; if (d) e.setAttribute("aria-disabled", "true"); else e.removeAttribute("aria-disabled"); }
+
+///|
+extern "js" fn js_host_on_click(id : String, cb : () -> Unit) -> Unit =
+  #| (id, cb) => { const e = document.getElementById(id); if (e) e.addEventListener("click", () => cb()); }
+
+///|
+extern "js" fn js_host_on_key_down(cb : (String) -> Unit) -> Unit =
+  #| (cb) => { window.addEventListener("keydown", (e) => cb(String(e.code || ""))); }
+
+///|
+extern "js" fn js_host_on_key_up(cb : (String) -> Unit) -> Unit =
+  #| (cb) => { window.addEventListener("keyup", (e) => cb(String(e.code || ""))); }
+
+///|
+extern "js" fn js_host_on_blur(cb : () -> Unit) -> Unit =
+  #| (cb) => { window.addEventListener("blur", () => cb()); }
+
+///|
+extern "js" fn js_host_on_resize(cb : (Int, Int, Double) -> Unit) -> Unit =
+  #| (cb) => { window.addEventListener("resize", () => cb(window.innerWidth | 0, window.innerHeight | 0, window.devicePixelRatio || 1.0)); }
+
+///|
+extern "js" fn js_host_on_pointer_down(id : String, cb : (Int, Double, Double) -> Unit) -> Unit =
+  #| (id, cb) => { const e = document.getElementById(id); if (e) e.addEventListener("pointerdown", (ev) => cb(ev.button | 0, ev.clientX || 0, ev.clientY || 0)); }
+
+///|
+extern "js" fn js_host_on_pointer_up(cb : () -> Unit) -> Unit =
+  #| (cb) => { window.addEventListener("pointerup", () => cb()); }
+
+///|
+extern "js" fn js_host_on_pointer_move(id : String, cb : (Double, Double, Double, Double, Bool) -> Unit) -> Unit =
+  #| (id, cb) => { const e = document.getElementById(id); window.addEventListener("pointermove", (ev) => cb(ev.clientX || 0, ev.clientY || 0, ev.movementX || 0, ev.movementY || 0, document.pointerLockElement === e)); }
+
+///|
+extern "js" fn js_host_set_interval(ms : Int, cb : () -> Unit) -> Int =
+  #| (ms, cb) => setInterval(() => cb(), ms) | 0
+
+///|
+extern "js" fn js_host_clear_interval(id : Int) -> Unit =
+  #| (id) => { if (id > 0) clearInterval(id); }
+
+///|
+extern "js" fn js_host_update_render_stats(
+  draw_calls : Int,
+  packed_subchunks : Int,
+  packed_draws : Int,
+  use_packed : Bool,
+  frames_rendered : Int,
+) -> Unit =
+  #| (dc, psc, pdc, up, fr) => {
+  #|   const s = globalThis.__jv3_rstats || (globalThis.__jv3_rstats = { drawCalls: 0, packedSubchunkCount: 0, packedDrawCalls: 0, usePackedVertices: false, framesRendered: 0 });
+  #|   s.drawCalls = dc; s.packedSubchunkCount = psc; s.packedDrawCalls = pdc; s.usePackedVertices = !!up; s.framesRendered = fr;
+  #| }
+
+///|
+extern "js" fn js_host_el_append_child(
+  parent_id : String,
+  tag : String,
+  id : String,
+  cls : String,
+  txt : String,
+) -> Unit =
+  #| (pid, tag, id, cls, txt) => {
+  #|   const p = document.getElementById(pid);
+  #|   if (!p) return;
+  #|   const el = document.createElement(tag);
+  #|   if (id) el.id = id;
+  #|   if (cls) el.className = cls;
+  #|   if (txt) el.textContent = txt;
+  #|   if (tag === "button") el.type = "button";
+  #|   p.appendChild(el);
+  #| }
+
+///|
+extern "js" fn js_host_el_set_class(id : String, cls : String, on : Bool) -> Unit =
+  #| (id, cls, on) => { const e = document.getElementById(id); if (!e) return; if (on) e.classList.add(cls); else e.classList.remove(cls); }
+
+///|
+extern "js" fn js_host_el_set_bg(id : String, color : String) -> Unit =
+  #| (id, color) => { const e = document.getElementById(id); if (e) e.style.background = color; }
+
+///|
+extern "js" fn js_host_on_wheel(cb : (Double) -> Unit) -> Unit =
+  #| (cb) => { window.addEventListener("wheel", (e) => cb(Number(e.deltaY || 0)), { passive: true }); }
+
+///|
+extern "js" fn js_host_expose_runtime_bridge(
+  is_playing_fn : () -> Bool,
+  enable_v3_fn : (Bool) -> Bool,
+  get_state_json_fn : () -> String,
+  get_yaw_fn : () -> Double,
+  get_pitch_fn : () -> Double,
+  select_slot_fn : (Int) -> Int,
+  is_chunk_pending_fn : (Int, Int) -> Bool,
+  break_block_fn : () -> Int,
+  place_block_fn : () -> Int,
+  load_chunk_fn : (Int, Int, (Bool, Double, Bytes) -> Unit) -> Unit,
+  save_world_fn : ((Int) -> Unit) -> Unit,
+) -> Unit =
+  #| (isPlaying, enableV3, getStateJson, getYaw, getPitch, selectSlot, isChunkPending, breakBlock, placeBlock, loadChunk, saveWorld) => {
+  #|   const rstats = globalThis.__jv3_rstats || (globalThis.__jv3_rstats = { drawCalls: 0, packedSubchunkCount: 0, packedDrawCalls: 0, usePackedVertices: false, framesRendered: 0 });
+  #|   window.__SELUNECRAFT__ = {
+  #|     ready: true,
+  #|     isPlaying: () => Boolean(isPlaying()),
+  #|     enableV3Mode: (on) => Boolean(enableV3(Boolean(on))),
+  #|     getState: () => { try { return JSON.parse(getStateJson()); } catch (_) { return null; } },
+  #|     getCamera: () => ({ yaw: Number(getYaw()), pitch: Number(getPitch()) }),
+  #|     selectSlot: (s) => selectSlot(s | 0) | 0,
+  #|     getRenderStats: () => rstats,
+  #|     isChunkPending: (cx, cz) => Boolean(isChunkPending(cx | 0, cz | 0)),
+  #|     breakBlock: () => breakBlock() | 0,
+  #|     placeBlock: () => placeBlock() | 0,
+  #|     loadChunkFromOpfs: (cx, cz) => new Promise((resolve) => {
+  #|       loadChunk(cx | 0, cz | 0, (found, rev, bytes) => resolve({ ok: true, found: Boolean(found), revision: rev, byteLength: bytes ? bytes.length : 0, bytes: found ? bytes : null }));
+  #|     }),
+  #|     saveWorld: () => new Promise((resolve) => {
+  #|       saveWorld((bytes) => resolve({ ok: true, bytes: bytes | 0 }));
+  #|     }),
+  #|   };
+  #| }
+
+///|
+pub fn host_is_browser() -> Bool {
+  js_host_is_browser()
+}
+
+///|
+pub fn host_now_ms() -> Double {
+  js_host_now_ms()
+}
+
+///|
+pub fn host_window_width() -> Int {
+  js_host_win_w()
+}
+
+///|
+pub fn host_window_height() -> Int {
+  js_host_win_h()
+}
+
+///|
+pub fn host_window_dpr() -> Double {
+  js_host_win_dpr()
+}
+
+///|
+pub fn host_query_param(name : String) -> String {
+  js_host_query_param(name)
+}
+
+///|
+pub fn host_storage_get(key : String) -> String {
+  js_host_storage_get(key)
+}
+
+///|
+pub fn host_storage_set(key : String, val : String) -> Unit {
+  js_host_storage_set(key, val)
+}
+
+///|
+pub fn host_el_set_text(id : String, text : String) -> Unit {
+  js_host_el_set_text(id, text)
+}
+
+///|
+pub fn host_el_set_hidden(id : String, hidden : Bool) -> Unit {
+  js_host_el_set_hidden(id, hidden)
+}
+
+///|
+pub fn host_el_set_attr(id : String, attr : String, val : String) -> Unit {
+  js_host_el_set_attr(id, attr, val)
+}
+
+///|
+pub fn host_el_set_disabled(id : String, disabled : Bool) -> Unit {
+  js_host_el_set_disabled(id, disabled)
+}
+
+///|
+pub fn host_on_click(id : String, cb : () -> Unit) -> Unit {
+  js_host_on_click(id, cb)
+}
+
+///|
+pub fn host_on_key_down(cb : (String) -> Unit) -> Unit {
+  js_host_on_key_down(cb)
+}
+
+///|
+pub fn host_on_key_up(cb : (String) -> Unit) -> Unit {
+  js_host_on_key_up(cb)
+}
+
+///|
+pub fn host_on_blur(cb : () -> Unit) -> Unit {
+  js_host_on_blur(cb)
+}
+
+///|
+pub fn host_on_resize(cb : (Int, Int, Double) -> Unit) -> Unit {
+  js_host_on_resize(cb)
+}
+
+///|
+pub fn host_on_pointer_down(
+  canvas_id : String,
+  cb : (Int, Double, Double) -> Unit,
+) -> Unit {
+  js_host_on_pointer_down(canvas_id, cb)
+}
+
+///|
+pub fn host_on_pointer_up(cb : () -> Unit) -> Unit {
+  js_host_on_pointer_up(cb)
+}
+
+///|
+pub fn host_on_pointer_move(
+  canvas_id : String,
+  cb : (Double, Double, Double, Double, Bool) -> Unit,
+) -> Unit {
+  js_host_on_pointer_move(canvas_id, cb)
+}
+
+///|
+pub fn host_set_interval(ms : Int, cb : () -> Unit) -> Int {
+  js_host_set_interval(ms, cb)
+}
+
+///|
+pub fn host_clear_interval(id : Int) -> Unit {
+  js_host_clear_interval(id)
+}
+
+///|
+pub fn host_update_render_stats(
+  draw_calls : Int,
+  packed_subchunks : Int,
+  packed_draws : Int,
+  use_packed : Bool,
+  frames_rendered : Int,
+) -> Unit {
+  js_host_update_render_stats(
+    draw_calls, packed_subchunks, packed_draws, use_packed, frames_rendered,
+  )
+}
+
+///|
+pub fn host_el_append_child(
+  parent_id : String,
+  tag : String,
+  id : String,
+  class_name : String,
+  text : String,
+) -> Unit {
+  js_host_el_append_child(parent_id, tag, id, class_name, text)
+}
+
+///|
+pub fn host_el_set_class(
+  id : String,
+  class_name : String,
+  enabled : Bool,
+) -> Unit {
+  js_host_el_set_class(id, class_name, enabled)
+}
+
+///|
+pub fn host_el_set_bg_color(id : String, color : String) -> Unit {
+  js_host_el_set_bg(id, color)
+}
+
+///|
+pub fn host_on_wheel(cb : (Double) -> Unit) -> Unit {
+  js_host_on_wheel(cb)
+}
+
+///|
+pub fn host_expose_runtime_bridge(
+  is_playing_fn : () -> Bool,
+  enable_v3_fn : (Bool) -> Bool,
+  get_state_json_fn : () -> String,
+  get_yaw_fn : () -> Double,
+  get_pitch_fn : () -> Double,
+  select_slot_fn : (Int) -> Int,
+  is_chunk_pending_fn : (Int, Int) -> Bool,
+  break_block_fn : () -> Int,
+  place_block_fn : () -> Int,
+  load_chunk_fn : (Int, Int, (Bool, Double, Bytes) -> Unit) -> Unit,
+  save_world_fn : ((Int) -> Unit) -> Unit,
+) -> Unit {
+  js_host_expose_runtime_bridge(
+    is_playing_fn, enable_v3_fn, get_state_json_fn, get_yaw_fn, get_pitch_fn, select_slot_fn,
+    is_chunk_pending_fn, break_block_fn, place_block_fn, load_chunk_fn, save_world_fn,
+  )
+}

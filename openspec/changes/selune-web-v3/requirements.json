@@ -1,0 +1,1175 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "SWB3-001",
+      "uid": "21467484-c529-4de2-a146-128c8652f496",
+      "statement": "When a Jenevelle v3 package builds for native, js, and wasm-gc, the Jenevelle runtime shall expose identical public package signatures on those targets.",
+      "statement_digest": "sha256-ears-utf8-v1:6e23fccfb99cbacd5601505ccffc766d0bba9eb20d39455378eb8dc77eee88e6",
+      "specification": "specs/canvas-input-raf/spec.md#requirement-swb3-001-target-interface-parity",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-001"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-002",
+      "uid": "76e87ad6-449a-4b23-abc2-0e0e0766b466",
+      "statement": "When a Wasm-GC application lacks an explicit browser bootstrap, the Jenevelle bridge shall expose only the headless host port.",
+      "statement_digest": "sha256-ears-utf8-v1:19604a6feab28655f23ea1322a23ad4bcc16b68a5b004e2b1cfbd64e45cdfadb",
+      "specification": "specs/canvas-input-raf/spec.md#requirement-swb3-002-explicit-browser-bootstrap",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-002"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-003",
+      "uid": "9ac8b4f6-2e05-4367-9085-665ec1f6cf1e",
+      "statement": "If a WebIDL operation has no approved entry in the v3 operation manifest, then the Jenevelle generator shall reject that operation.",
+      "statement_digest": "sha256-ears-utf8-v1:9de6c1cd1411280cca142a56730e7f9a5efe5cfc0a1087ff60260bbb3a2c16ea",
+      "specification": "specs/canvas-input-raf/spec.md#requirement-swb3-003-positive-operation-allowlist",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-003"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-004",
+      "uid": "8875f8b5-0687-46c4-98a1-c500e0d8d8a3",
+      "statement": "If a generated import manifest differs from its pinned v3 ABI digest, then the Jenevelle bootstrap shall refuse to start the application.",
+      "statement_digest": "sha256-ears-utf8-v1:19dc4acbb32d8a9845da80e3c502f2c95d97ecb6cb364163a2542c14496349df",
+      "specification": "specs/canvas-input-raf/spec.md#requirement-swb3-004-bridge-abi-admission",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-004"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-005",
+      "uid": "bbca5d59-31cb-4a04-9621-685efb94072e",
+      "statement": "While the Jenevelle browser runtime executes its strict CSP profile, the runtime shall use only the declared external same-origin modules and resources.",
+      "statement_digest": "sha256-ears-utf8-v1:9340cfc1a905e0df35e591682f77222606528496c7d919b14a1766830c877d93",
+      "specification": "specs/canvas-input-raf/spec.md#requirement-swb3-005-strict-browser-policy",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-005"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-006",
+      "uid": "7844c810-ce2c-414f-b42a-a0057f2cc3e5",
+      "statement": "When a production web flavor is packaged, the Jenevelle build shall limit its reachable generated JavaScript glue to 16384 Brotli bytes.",
+      "statement_digest": "sha256-ears-utf8-v1:cd3fe489ce0c88558a39b343afeaf6a6f4cc4eb1953cbd8ce7ede684de15e7f9",
+      "specification": "specs/canvas-input-raf/spec.md#requirement-swb3-006-generated-glue-byte-budget",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-006"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-007",
+      "uid": "33eb4ec6-d9dd-4a20-a614-53aae06ec70e",
+      "statement": "When a Jenevelle host is disposed, the runtime shall invalidate its owned handles and callbacks.",
+      "statement_digest": "sha256-ears-utf8-v1:9d6f3c0d31133373308d9b7558cc09b4db0e7ff222912fc45a6b87ec157ae2a0",
+      "specification": "specs/canvas-input-raf/spec.md#requirement-swb3-007-host-disposal-and-callback-ownership",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-007"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-008",
+      "uid": "fdf7fd5b-7d0f-485f-a068-92b706b7d37d",
+      "statement": "When the browser schedules a frame, the Jenevelle canvas port shall deliver one monotonic timestamp to the active frame owner.",
+      "statement_digest": "sha256-ears-utf8-v1:dc80fcac4723c8327bc8fd1bd1ff94eb9e975b46afdcfbdd4d6d9c4f5ba52604",
+      "specification": "specs/canvas-input-raf/spec.md#requirement-swb3-008-monotonic-frame-clock",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-008"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-009",
+      "uid": "4faeba9a-ca97-452c-8279-caa75762fb52",
+      "statement": "When a trusted pointer gesture changes canvas input ownership, the Jenevelle canvas port shall commit one transition under the active input epoch.",
+      "statement_digest": "sha256-ears-utf8-v1:6331e754f19336396a42d56ed9017ba59ed7f8379738a7e0288a29f7b8ae793f",
+      "specification": "specs/canvas-input-raf/spec.md#requirement-swb3-009-pointer-and-gesture-arbitration",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-009"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-010",
+      "uid": "d372ca5a-9bcb-4fb6-b51b-3ed9c7b37baf",
+      "statement": "When the canvas viewport or device scale changes, the Jenevelle canvas port shall publish a bounded canonical viewport snapshot.",
+      "statement_digest": "sha256-ears-utf8-v1:918cc7f61c3c3d99a81f53c4e845667657bcbf5b8a52a4e393f2b71eae593802",
+      "specification": "specs/canvas-input-raf/spec.md#requirement-swb3-010-canvas-resize-and-input-bounds",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-010"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-011",
+      "uid": "e8fd2292-1837-4a93-b304-6ae66a5c6beb",
+      "statement": "When the renderer opens its canvas, the Jenevelle WebGL2 port shall request the pinned context attributes.",
+      "statement_digest": "sha256-ears-utf8-v1:0f398a8d96f53405fe7c4e7ff3ad7cb10699b5458a05bcb7849e151ebad3acb8",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-011-webgl2-context-profile",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-011"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-012",
+      "uid": "919f022d-70fc-4c53-8d4b-1bf60abd4455",
+      "statement": "If a graphics handle belongs to a different context or generation, then the Jenevelle WebGL2 port shall refuse its use.",
+      "statement_digest": "sha256-ears-utf8-v1:5662365681a1d977dafa9002acae268ac883ee1150eb13e5ab752e6dd402b15c",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-012-graphics-handle-ownership",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-012"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-013",
+      "uid": "8b3aa57b-482b-453d-b825-c138e4fc67fb",
+      "statement": "When the renderer binds packed v1 terrain, the Jenevelle WebGL2 port shall bind two unsigned integer words per eight-byte vertex.",
+      "statement_digest": "sha256-ears-utf8-v1:945e7ccbfb1c2391c79314805f3c6658d3d5ab0417f414e5c50d8fee0dcf31c8",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-013-packed-terrain-attributes",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-013"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-014",
+      "uid": "8c262a85-176c-42dc-9d3c-4b1632f2bed7",
+      "statement": "When a new mesh supersedes a packed subchunk, the Jenevelle renderer shall replace the prior GPU resources for its signed subchunk key.",
+      "statement_digest": "sha256-ears-utf8-v1:68c3b822117ee61b3bb202dd3a57f51792bd5ffaff58cd2c7c1fe74ac4270417",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-014-subchunk-replacement-and-removal",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-014"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-015",
+      "uid": "26aeab29-5555-41dc-bce2-c0773e26c45e",
+      "statement": "When the application submits a same-kind instance batch, the Jenevelle WebGL2 port shall issue one instanced draw for that batch.",
+      "statement_digest": "sha256-ears-utf8-v1:0caf1dce679e3dbe021eef829b3fe00282994417aa02c7452745d03bb21ce6e0",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-015-instanced-rendering",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-015"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-016",
+      "uid": "f2827bf8-2ec9-4f70-b4a0-bb4bf53113d0",
+      "statement": "When bloom requires depth transfer, the Jenevelle renderer shall blit depth between framebuffer attachments with the pinned depth-stencil format.",
+      "statement_digest": "sha256-ears-utf8-v1:53d60ac8b9e6748fd9b08e058ea1b624f3019a20f7b3e0fc71f77ebcca88d073",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-016-depth-stencil-bloom-transfer",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-016"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-017",
+      "uid": "90b93b88-179c-4e3e-b139-1a4c2ad6e140",
+      "statement": "If float color targets or bloom buffers are unavailable, then the Jenevelle renderer shall select the additive fallback path.",
+      "statement_digest": "sha256-ears-utf8-v1:1738fb517e5535c0b3e89e7f6c3011c4b2f21aefe39e772aad421b26f68cba3a",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-017-bloom-availability-fallback",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-017"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-018",
+      "uid": "9003629f-0815-49ba-9419-d3d08c03cb8d",
+      "statement": "While a warmed render frame runs without uploads or resizes, the Jenevelle renderer shall allocate zero heap objects across application, generated glue, and HUD code.",
+      "statement_digest": "sha256-ears-utf8-v1:530991ad5584faf8c189d9911bea7c8f559581dcf9b7900295d67db08811c330",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-018-warm-render-allocation-bound",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-018"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-019",
+      "uid": "1f1ed6b6-e321-4be8-b905-b4577753b643",
+      "statement": "When a lost WebGL2 context is restored, the Jenevelle renderer shall reconstruct resources from the current immutable scene inputs.",
+      "statement_digest": "sha256-ears-utf8-v1:4760aaa007fbc2813d20a0a7f659b5ae38a49e8b5de66f4faf6a579a142cfc7d",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-019-graphics-recovery-after-context-loss",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-019"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-020",
+      "uid": "f3ea91ba-149f-41a0-8b86-e8e8091d332e",
+      "statement": "If a graphics upload exceeds its declared source or destination range, then the Jenevelle WebGL2 port shall refuse the upload.",
+      "statement_digest": "sha256-ears-utf8-v1:463372a479ab64e705a191ecc969acf0ba8ce0e60bf56e01b25ff6670cdfc5d7",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-020-bounded-submission-buffers",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-020"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-021",
+      "uid": "6bb18692-9a23-4317-b9d3-a6b2016efed5",
+      "statement": "When the game submits the v3 scene fixture, the Jenevelle renderer shall preserve the declared pass outputs.",
+      "statement_digest": "sha256-ears-utf8-v1:7115435c882c2f730847104fc668863d6722161cf85441fcdb29bf70ff31dfa8",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-021-scene-pass-fidelity",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-021"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-022",
+      "uid": "c87d4ce5-34bf-49b8-a54c-45330ef1599d",
+      "statement": "When the player performs a trusted audio gesture, the Jenevelle Web Audio port shall resume one context for the active session.",
+      "statement_digest": "sha256-ears-utf8-v1:bdb4e370a737c369ad50cc61ec8f8283bf5dabc2e9331fbb57aacbc1805d995a",
+      "specification": "specs/webaudio-runtime/spec.md#requirement-swb3-022-web-audio-gesture-admission",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-022"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-023",
+      "uid": "465e0ca7-04d4-4d48-9231-62dd885c12c2",
+      "statement": "When the mixer loads a v3 sound bank, the Jenevelle audio runtime shall verify the declared cue and take inventory.",
+      "statement_digest": "sha256-ears-utf8-v1:8724855f33aae7e09a2d272ea04a528df1088514cbc73285c7f93408868d2ee1",
+      "specification": "specs/webaudio-runtime/spec.md#requirement-swb3-023-sfx-manifest-integrity",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-023"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-024",
+      "uid": "bf6edbdf-394f-457b-a050-524936c01134",
+      "statement": "When a cue has more than one decoded take, the Jenevelle mixer shall choose the next eligible take in deterministic round-robin order.",
+      "statement_digest": "sha256-ears-utf8-v1:8b3f7f0fd6a7425b3e75e307dbb7b5af3e7657cc5ceb3d8fe74095a7ed7048b7",
+      "specification": "specs/webaudio-runtime/spec.md#requirement-swb3-024-decoded-first-variation-selection",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-024"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-025",
+      "uid": "aaa756c8-5890-4d85-9d67-1f96e2bd2b8c",
+      "statement": "When two emitters request the same cue, the Jenevelle mixer shall apply cooldown independently to each emitter identity.",
+      "statement_digest": "sha256-ears-utf8-v1:80d36b487cd7726abc0313220bec48c80c037f6bfa37812bf2b6ef5c2dcd3540",
+      "specification": "specs/webaudio-runtime/spec.md#requirement-swb3-025-per-emitter-cooldown",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-025"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-026",
+      "uid": "9b156daa-c1fa-467f-b68c-b3cc4d76d663",
+      "statement": "When eligible requests with priority at least ten compete with lower-priority audio, the Jenevelle mixer shall apply the four-voice reserved admission policy.",
+      "statement_digest": "sha256-ears-utf8-v1:61b57790a81cde8ddead0b57276eb226f776670421ff589f1de1e372859914d4",
+      "specification": "specs/webaudio-runtime/spec.md#requirement-swb3-026-priority-voice-reservation",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-026"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-027",
+      "uid": "27ccdec2-3e22-497f-9e05-898c38ee205d",
+      "statement": "While a player hurt voice is active, the Jenevelle mixer shall suppress overlapping requests for that cue.",
+      "statement_digest": "sha256-ears-utf8-v1:619726f51d9b147ab1d5522461d873fa08a674e4d00e8660ae3142030089defe",
+      "specification": "specs/webaudio-runtime/spec.md#requirement-swb3-027-per-cue-voice-cap",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-027"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-028",
+      "uid": "43611174-d5bc-4ba3-a0be-b98bb8ee4f7e",
+      "statement": "When an admitted cue displaces an owned voice, the Jenevelle mixer shall schedule a thirty millisecond choke fade.",
+      "statement_digest": "sha256-ears-utf8-v1:b8f29b7055bbc368af9e2aba9e4f3b69e4edc77700023c7e42dd338e38e1bd85",
+      "specification": "specs/webaudio-runtime/spec.md#requirement-swb3-028-thirty-millisecond-choke",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-028"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-029",
+      "uid": "4d4a6475-9f69-47d1-9d47-cfbb1b59ad11",
+      "statement": "When a sound source moves across local or distant world coordinates, the Jenevelle audio runtime shall apply listener-relative spatial positioning with the pinned zero-taper rolloff curve.",
+      "statement_digest": "sha256-ears-utf8-v1:98d0248c158700e4303d5243cae56e5de4a0109c07aa76900095d7c92fc7be62",
+      "specification": "specs/webaudio-runtime/spec.md#requirement-swb3-029-spatial-attenuation",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-029"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-030",
+      "uid": "2683c78b-ca77-4510-a9b7-05d41bc727f0",
+      "statement": "When the world changes its active ambient bed, the Jenevelle mixer shall transfer the loop under the current world epoch.",
+      "statement_digest": "sha256-ears-utf8-v1:3f2cff4790c445fa5c466ff93d8f829e24000221e0f3e5ffd1f51d79656f9d1e",
+      "specification": "specs/webaudio-runtime/spec.md#requirement-swb3-030-ambient-loop-ownership",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-030"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-031",
+      "uid": "847ec511-93c1-4330-b53b-0e454597e24e",
+      "statement": "When a player melee strike damages a mob, the Selunecraft audio router shall emit the combat swing cue for that strike.",
+      "statement_digest": "sha256-ears-utf8-v1:809a801c3b2db610789ce7af426d6635b8fd21560d7dafb561ed18ce82bc7f10",
+      "specification": "specs/webaudio-runtime/spec.md#requirement-swb3-031-gameplay-cue-routing",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-031"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-032",
+      "uid": "5f9d677f-4c8e-44f9-b25c-7f3136ae88cd",
+      "statement": "When an audio buffer finishes or faults, the Jenevelle mixer shall settle its ownership once.",
+      "statement_digest": "sha256-ears-utf8-v1:da3303eda62b6adaaf465c827e73f91138f1c38d93a1b58a4d6bff5bc0c8d02e",
+      "specification": "specs/webaudio-runtime/spec.md#requirement-swb3-032-typed-audio-lifetime",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-032"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-033",
+      "uid": "607a76b2-4201-478e-9719-23df6156fc99",
+      "statement": "When a region file is encoded, the Jenevelle OPFS codec shall produce the versioned canonical chunk records.",
+      "statement_digest": "sha256-ears-utf8-v1:b33d1ae4a47fa245267c799683a6eeb76560f4babb85d2d51ecc6a5467400e67",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-033-canonical-region-codec",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-033"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-034",
+      "uid": "a2818a50-e045-493c-9ece-bb04b0ca38ec",
+      "statement": "When a chunk key is mapped to a region, the Jenevelle storage runtime shall use floor division for signed coordinates.",
+      "statement_digest": "sha256-ears-utf8-v1:ac9f21f14548797c292864a47fe59364410e2723fc4addcc4f86cac8bdfae46d",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-034-signed-region-addressing",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-034"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-035",
+      "uid": "a1a56e8d-99f6-42a5-8fa2-fb0759c35192",
+      "statement": "When a writer opens a region transaction, the Jenevelle OPFS port shall use its canonical world and region lock key.",
+      "statement_digest": "sha256-ears-utf8-v1:98463d1c075959214cc4fe2d1c254edca9a8089a28de34a14b344900a4073206",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-035-canonical-lock-key",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-035"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-036",
+      "uid": "2461e99a-533c-4ef0-b91d-5b047c5c405f",
+      "statement": "If an OPFS writer times out before commit, then the Jenevelle OPFS port shall abort its tentative write.",
+      "statement_digest": "sha256-ears-utf8-v1:26a4afc3f4f3ed5f7aa5a51322d98a4bb3d8e357c5de140b0794c846e1a13e7c",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-036-precommit-timeout-abort",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-036"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-037",
+      "uid": "d41339d8-b3c3-4c75-adb6-548b85216c35",
+      "statement": "While an OPFS write is closing or its durable readback is unresolved, the Jenevelle OPFS port shall hold the region lock asynchronously without blocking the animation frame callback.",
+      "statement_digest": "sha256-ears-utf8-v1:feda41d3b7a03404778de1039d882af91a18d440d8e13f6570256226ada38dec",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-037-commit-phase-lock-barrier",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-037"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-038",
+      "uid": "2fe36506-2b00-42b0-bf04-fc63f3716fe2",
+      "statement": "If an OPFS lock waiter reaches its queue deadline, then the Jenevelle OPFS port shall cancel that waiter.",
+      "statement_digest": "sha256-ears-utf8-v1:57c2704a1615b11246c653fe1296a9f532eeabbb7de6af04e2c754ab266f31ce",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-038-waiter-queue-timeout",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-038"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-039",
+      "uid": "fcd5d81e-e8fb-4f26-9f16-7c2e32e99d9e",
+      "statement": "When OPFS commits a chunk write, the Jenevelle storage runtime shall acknowledge it only after verified durable readback.",
+      "statement_digest": "sha256-ears-utf8-v1:418af5aa036a491a6c62f4c9d4448c28b7cf204a0c198683101cf2c72bfa50d1",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-039-durable-readback",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-039"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-040",
+      "uid": "a3a3d365-dd30-45bb-b227-0d679d8ff271",
+      "statement": "If a chunk write has a revision below the durable revision, then the Jenevelle store shall reject that write as stale.",
+      "statement_digest": "sha256-ears-utf8-v1:f0ac332a1233dbeac5e9a197f063df13dbdfadd4bb3cfe421c9cd593a5a50335",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-040-stale-revision-refusal",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-040"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-041",
+      "uid": "21fb532e-5a5d-41df-8a6b-d114eef7d485",
+      "statement": "When a write repeats the durable revision, the Jenevelle store shall classify it by exact payload equality.",
+      "statement_digest": "sha256-ears-utf8-v1:48dd84794eaf83726227ae8fac1e27169d02a7adf20feeeb5677aaff5ba48825",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-041-same-revision-equality",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-041"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-042",
+      "uid": "4541ae52-bc17-4232-9778-6a3cb44998b4",
+      "statement": "If a chunk write fails or conflicts, then the Selunecraft edit controller shall retain the current edit for retry.",
+      "statement_digest": "sha256-ears-utf8-v1:7c88bc96ff5704007ee89f180cc22eb49647ab0a296e3b85227e24f9206dfab4",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-042-pending-edit-recovery",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-042"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-043",
+      "uid": "f2f1d90d-74a0-47a9-88f3-f037e48984d3",
+      "statement": "While the authoritative store is opening, the Selunecraft edit controller shall retain pending edits for that world epoch.",
+      "statement_digest": "sha256-ears-utf8-v1:fb5dc2e1e63393f64c078f9020d3676a06f58f2486b913375af7213034f140e6",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-043-preopen-edit-queue",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-043"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-044",
+      "uid": "88769cc2-f0da-46d0-b167-a3bf3763d975",
+      "statement": "If a world creation probe rejects OPFS and validates IndexedDB, then the Jenevelle storage runtime shall persist IndexedDB as the authority for that world.",
+      "statement_digest": "sha256-ears-utf8-v1:f2a58c0525f85f260ac918cfb12fe193f40a8ec81b86b418fdb2760461b170e1",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-044-authoritative-store-selection",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-044"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-045",
+      "uid": "678bf649-abf8-4fa2-b3d5-be67969906bd",
+      "statement": "If the recorded world store is unavailable on reopen, then the Selunecraft save controller shall refuse writable access to that world.",
+      "statement_digest": "sha256-ears-utf8-v1:b4ae66cc483e71544cdee95cb6550f04aca24e6860e78c90db81ef95756e9701",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-045-unavailable-recorded-authority",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-045"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-046",
+      "uid": "d1b4a970-751d-4ee4-953a-e49775e683f8",
+      "statement": "While a chunk edit lacks a matching durable acknowledgement, the Selunecraft streamer shall retain that chunk state.",
+      "statement_digest": "sha256-ears-utf8-v1:b4feec91147daec59a24c2065f587f3d2de9e96d1d56d036212e68fe874c76f2",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-046-dirty-residency-gate",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-046"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-047",
+      "uid": "d3b2e9b4-3b15-4d70-a834-81ac8f18d994",
+      "statement": "While an edit remains pending after a write failure, the Selunecraft interface shall show the unsaved world indicator.",
+      "statement_digest": "sha256-ears-utf8-v1:5285ed6f9d20cbaed8d1361858b2751f9566e4200d0e23df7400b2dac5f09c91",
+      "specification": "specs/opfs-storage/spec.md#requirement-swb3-047-unsaved-world-indicator",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-047"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-048",
+      "uid": "333b7c94-39a9-4555-ac89-a31254429c3c",
+      "statement": "When the world generator starts a worker, the Jenevelle worker port shall load its pinned versioned same-origin module.",
+      "statement_digest": "sha256-ears-utf8-v1:edd206a5b3975a1cba62cb6078f0b02b3f210d2529b58d7b20026133f574ce4c",
+      "specification": "specs/web-worker-pool/spec.md#requirement-swb3-048-worker-entry-eligibility",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-048"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-049",
+      "uid": "98f39f60-e250-4540-8e4e-38db6411c16c",
+      "statement": "While chunk generation requests are outstanding, the Jenevelle worker pool shall limit posted requests to four.",
+      "statement_digest": "sha256-ears-utf8-v1:e51cb6b1188790020ce1c56088f56cc3cd25b81b8f6aa5a4b35d2c4848dcc5b6",
+      "specification": "specs/web-worker-pool/spec.md#requirement-swb3-049-worker-dispatch-cap",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-049"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-050",
+      "uid": "f358b5a4-d177-47ec-9344-0cec4ff63da6",
+      "statement": "If a worker request receives no reply within four thousand milliseconds, then the Jenevelle worker pool shall resolve it with a typed timeout.",
+      "statement_digest": "sha256-ears-utf8-v1:f76b2685c406b7aa83c7f655f0999fcd7d08f0c7964e3af2378fcd741cab97fb",
+      "specification": "specs/web-worker-pool/spec.md#requirement-swb3-050-worker-deadline-settlement",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-050"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-051",
+      "uid": "5fb8da26-01f8-4bdb-9227-cedaf10f6aff",
+      "statement": "When the worker reaches three consecutive request timeouts, the Jenevelle worker pool shall report that worker unavailable.",
+      "statement_digest": "sha256-ears-utf8-v1:2af07de7ba4e6673f7256fa5db2b97c96ae20e2d61cb37885adb38a995b40627",
+      "specification": "specs/web-worker-pool/spec.md#requirement-swb3-051-consecutive-timeout-failure",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-051"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-052",
+      "uid": "a8a96992-295c-4403-a3f6-1b3181a81955",
+      "statement": "If a generation reply has a mismatched world epoch, chunk key, residency, or request generation, then the Jenevelle worker pool shall discard that reply.",
+      "statement_digest": "sha256-ears-utf8-v1:842c3aefa381ef6e044ef239fef50b66f39967a81adc56a315072543eaec28fa",
+      "specification": "specs/web-worker-pool/spec.md#requirement-swb3-052-worker-identity-fencing",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-052"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-053",
+      "uid": "5eb8fd28-f6db-4ca3-8daf-23d9f97083f0",
+      "statement": "When one generation request exhausts its retries, the Selunecraft streamer shall send only that live key to synchronous fallback.",
+      "statement_digest": "sha256-ears-utf8-v1:d8f40be574218e8136d058800ba1f03e044376cae569997f3b57e5cceeaec6f6",
+      "specification": "specs/web-worker-pool/spec.md#requirement-swb3-053-targeted-generation-recovery",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-053"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-054",
+      "uid": "aac083e8-9643-473f-bc98-253fa7e751af",
+      "statement": "If a worker payload violates its declared chunk format or residency, then the Selunecraft chunk bridge shall report its actual recovery disposition.",
+      "statement_digest": "sha256-ears-utf8-v1:0b1881ade5747e55180dcbe146d14aa215bf487da820fcd980b27377d05184ba",
+      "specification": "specs/web-worker-pool/spec.md#requirement-swb3-054-worker-packet-admission",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-054"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-055",
+      "uid": "9639aa40-3ba3-4582-8ca9-60a2a07b97b3",
+      "statement": "When a live chunk request has an authoritative stored record, the Selunecraft streamer shall publish that record before considering seed generation.",
+      "statement_digest": "sha256-ears-utf8-v1:ec11b24f50d286bb8ce4369f39dee6602f1d7c107d7136b7d63b5fffdb9d0f85",
+      "specification": "specs/web-worker-pool/spec.md#requirement-swb3-055-authoritative-load-before-generation",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-055"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-056",
+      "uid": "20817cf7-6d3c-4c67-8bfc-86f2c7f51be0",
+      "statement": "When multiple chunks finish generation out of order, the Selunecraft streamer shall publish them through the bounded active-world completion queue.",
+      "statement_digest": "sha256-ears-utf8-v1:43662f995e65c374ecd76ea7a02f13f91bb9ad06af70fdc2eeb3d5bd510d96b6",
+      "specification": "specs/web-worker-pool/spec.md#requirement-swb3-056-deterministic-chunk-publication",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-056"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-057",
+      "uid": "6509ec76-f3ed-409a-b573-9fcfd960bdde",
+      "statement": "When the application replaces a world, the Jenevelle worker port shall settle that world's outstanding requests without publication.",
+      "statement_digest": "sha256-ears-utf8-v1:7f9a840cf835fcb6c75361e151b2973e771542023aa16c3438dc0cb7c17d678d",
+      "specification": "specs/web-worker-pool/spec.md#requirement-swb3-057-worker-shutdown",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-057"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-058",
+      "uid": "cc195992-8d50-4330-97e1-df48279bc36a",
+      "statement": "When the procedural atlas ships through MoonBit, the Selunecraft build shall exclude the hand-written atlas module.",
+      "statement_digest": "sha256-ears-utf8-v1:8c0bb196388bdbae9d1ea45017d84c355bf7848f4b51baabab1137028e1ff89f",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-058-atlas-module-retirement",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-058"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-059",
+      "uid": "e6487ccc-5e16-414b-b748-776bdd77ceae",
+      "statement": "When chunk generation ships through Jenevelle worker ports, the Selunecraft build shall exclude the hand-written generation module.",
+      "statement_digest": "sha256-ears-utf8-v1:1a2e8f4621c2c438f5a91fa843eb3e94b3513c6ce8eb54addddf6157153c3fed",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-059-generator-module-retirement",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-059"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-060",
+      "uid": "3e42c6fa-f9ac-42eb-bb21-f04708aaadef",
+      "statement": "When the HUD and container screens ship through the MoonBit kit alongside MoonBit menus, the Selunecraft build shall exclude the hand-written interface module.",
+      "statement_digest": "sha256-ears-utf8-v1:78933fa4669bb49d731b33cf7556595970f0c7295e0d62d5c101ecbe58af69de",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-060-interface-module-retirement",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-060"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-061",
+      "uid": "952ceaa4-a7fe-494a-930d-2c1020055d25",
+      "statement": "When region storage ships through Jenevelle OPFS and IndexedDB ports, the Selunecraft build shall exclude the hand-written region module.",
+      "statement_digest": "sha256-ears-utf8-v1:d475bba1261772318faaf4e991097bc539246799003e0f1ae8ae74f57a978922",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-061-storage-module-retirement",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-061"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-062",
+      "uid": "23025370-f79d-4340-8921-80e1c9b5c5f1",
+      "statement": "When the v3 renderer ships through the MoonBit WebGL2 port, the Selunecraft build shall exclude the hand-written renderer module.",
+      "statement_digest": "sha256-ears-utf8-v1:22c39f8ffce36ac35290c45e288ee1a230d60e48a2146fc2f15984ebea4e6a0f",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-062-renderer-module-retirement",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-062"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-063",
+      "uid": "734fb240-1bdd-484c-9d29-e159834f6313",
+      "statement": "When the game loop and browser lifecycle ship through MoonBit, the Selunecraft build shall exclude the hand-written main module.",
+      "statement_digest": "sha256-ears-utf8-v1:e5427d9dd353e04433e38316ca15b6ea94f4759282c9e9b218fac7b4009b2b00",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-063-main-module-retirement",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-063"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-064",
+      "uid": "fc5045cb-cd52-4354-923f-70509f651dca",
+      "statement": "When sound ships through the MoonBit mixer and Web Audio port, the Selunecraft build shall exclude the hand-written audio module.",
+      "statement_digest": "sha256-ears-utf8-v1:9e9a891fe222f5d882a33c8a7d1f357e071c24832fa7f2fe8581a56eec9ecb9c",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-064-audio-module-retirement",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-064"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-065",
+      "uid": "ced6d872-1d54-4a6f-8577-f1ff9fa03c34",
+      "statement": "When a MoonBit web candidate is cut, the Selunecraft release gate shall run the mapped SC3 requirement cases.",
+      "statement_digest": "sha256-ears-utf8-v1:a1c3e4953dee516381568f31556de7c789cd4a335ff1b174696c79b236df9b43",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-065-full-game-regression-mapping",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-065"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-066",
+      "uid": "e3ea94d5-1ae8-4cd5-9a0d-7d670dafb754",
+      "statement": "When a player resumes a saved v3 world after reload, the Selunecraft web host shall restore its committed v3 chunk edits.",
+      "statement_digest": "sha256-ears-utf8-v1:b75b47479744b758295ec145d8dc4da4841f47e2f0c7123896a2f952715fb9a4",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-066-menu-save-reload-resume",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-066"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-067",
+      "uid": "c2a58b11-0daf-499c-bcfc-06e4246021db",
+      "statement": "When a player targets a v3 voxel beyond signed 32-bit block coordinates, the Selunecraft web host shall preserve the signed 64-bit target coordinates.",
+      "statement_digest": "sha256-ears-utf8-v1:13b8613f3901e98e09abefd3c1d05a02bf5d6e0f981a1908a4b5a255a2d540b3",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-067-wide-world-interaction",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-067"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-068",
+      "uid": "0ad345f9-29f5-418c-930f-67eee3234a5d",
+      "statement": "When the player edits a v3 world over legacy terrain, the Selunecraft game host shall constrain the interaction to its active world.",
+      "statement_digest": "sha256-ears-utf8-v1:97ccceff77ac9e2d1c41b121f6c11e2f6c341b8106d3c419552de3b5e539fb7f",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-068-v3-gameplay-isolation",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-068"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-069",
+      "uid": "40c96e54-44a7-4b6a-bfac-1818794c31fd",
+      "statement": "Where the v3.1 distant horizon capability is enabled, the Selunecraft renderer shall apply the declared distant chunk detail bands.",
+      "statement_digest": "sha256-ears-utf8-v1:72f6b07d2cea2ba5834fbab9f8907abfbb9cfb261a4bdc61dd336ce5a9e7b585",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-069-distant-horizon-milestone",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-069"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-070",
+      "uid": "2b53f22e-5277-45e7-8521-17b9408852aa",
+      "statement": "When the release runs the warmed Wasm-GC render fixture, the Selunecraft harness shall record zero heap allocations across application, generated glue, and HUD code for six hundred frames.",
+      "statement_digest": "sha256-ears-utf8-v1:33205d2f258e3cec42ab9ec51d68277f6cee27ae359031191c9f551df1318a6e",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-070-wasm-gc-warmed-frame-receipt",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-070"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-071",
+      "uid": "c3fc1e0f-b63b-4466-b681-d4f835e4dbf1",
+      "statement": "When the v3 web release is assembled, the Selunecraft build shall ship zero lines of hand-written production game JavaScript.",
+      "statement_digest": "sha256-ears-utf8-v1:6703ac4a210b04fee9411c6ef67c8cf7edf082c9802aa8cc7073932ae1758bb6",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-071-hand-written-game-javascript-elimination",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-071"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-072",
+      "uid": "c61ec60f-7c83-4437-9c83-611bc2c73bb9",
+      "statement": "When production assets are packaged, the Selunecraft release builder shall produce byte-identical pinned game and site artifacts.",
+      "statement_digest": "sha256-ears-utf8-v1:27d9aba3ad19e455dfc5720b92bcab4900ba849d713b41503d48e6a4fd7c18f5",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-072-static-shell-and-mirror-parity",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-072"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-073",
+      "uid": "1959d6ea-3b0b-4f90-854a-fb09d9e840b2",
+      "statement": "When the MoonBit renderer builds its release inventory, the Selunecraft packager shall retain all declared asset and VFX constraints.",
+      "statement_digest": "sha256-ears-utf8-v1:c52321fb8a5ab3fb6034bc3c62f426fce3de0b0fd7e22aead1b667ade497d10b",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-073-asset-inventory-retention",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-073"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-074",
+      "uid": "b5d44060-6820-4ce0-9d0f-e6a1938654fc",
+      "statement": "When a v3 release browser gate completes, the Selunecraft harness shall emit a receipt bound to the tested code and asset bytes.",
+      "statement_digest": "sha256-ears-utf8-v1:ef34221d5f865fd432a8c8aeda0a6e367485a76acecb428b239c117a102e39b1",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-074-commit-bound-browser-receipt",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-074"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-075",
+      "uid": "285b7800-2f70-4443-a884-c26e07616c5f",
+      "statement": "When a release owner selects rollback, the Selunecraft launcher shall restore the pinned prior release without overwriting source saves.",
+      "statement_digest": "sha256-ears-utf8-v1:cbeb27bcd36b472c1cb1d961177b8b67c3fdf64f52de3104cca4115b70c1b36a",
+      "specification": "specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-075-safe-release-rollback",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-075"
+      ],
+      "timeout": 1800
+    },
+    {
+      "id": "SWB3-076",
+      "uid": "2961d4c4-1c05-4721-9878-6a3f56d805dd",
+      "statement": "When a WebGL2 shader program links, the Jenevelle WebGL2 port shall return a typed error for any declared uniform missing an active location.",
+      "statement_digest": "sha256-ears-utf8-v1:934db13a92d0078aed2802c16433663c8b3321d2f8bc179ceab54cb9c2d4d5f7",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-076-checked-uniform-locations",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-076"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-077",
+      "uid": "431c4393-ccd5-453b-913a-8dea61542925",
+      "statement": "When the renderer loads a declared GLB model asset, the Jenevelle WebGL2 port shall parse and validate the glTF binary mesh inside MoonBit without JavaScript loader code.",
+      "statement_digest": "sha256-ears-utf8-v1:d04484abc0c20aeb692164baffc158b625fcf029622ea500f9a3e11b0108199d",
+      "specification": "specs/webgl2-runtime/spec.md#requirement-swb3-077-pure-moonbit-gltf-binary-loader",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-077"
+      ],
+      "timeout": 900
+    },
+    {
+      "id": "SWB3-078",
+      "uid": "cceb6ef6-b506-4dda-ae8a-9b713439e580",
+      "statement": "When the soundtrack switches tracks, the Jenevelle Web Audio port shall crossfade the outgoing and incoming media elements with equal-power gain curves over four seconds.",
+      "statement_digest": "sha256-ears-utf8-v1:849fcf0e27520e6b2856707d16ea08be8ac827f1364f63589405ca4c7679f343",
+      "specification": "specs/webaudio-runtime/spec.md#requirement-swb3-078-streaming-soundtrack-crossfade",
+      "check": [
+        "sh",
+        "-c",
+        "exec node \"${SELUNE_REPO:?set SELUNE_REPO to the reviewed checkout}/scripts/verify-web-v3.mjs\" --requirement \"$1\"",
+        "verify-web-v3",
+        "SWB3-078"
+      ],
+      "timeout": 900
+    }
+  ]
+}

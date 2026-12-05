@@ -6,19 +6,35 @@ import {
 }
 
 // Values
+pub fn abi_v3_allowlist() -> Array[AbiV3OpSpec]
+
+pub let abi_v3_digest_domain : String
+
+pub let abi_v3_max_glue_brotli_bytes : Int32
+
 pub fn acquire_publish_lock(String) -> Result[String, IoError]
 
 pub fn cli_args() -> Array[String]
 
 pub fn compute_abi_manifest_digest(IdlManifest) -> String
 
+pub fn compute_abi_v3_digest(Array[AbiV3OpSpec]) -> Result[String, AbiV3Error]
+
 pub fn disk_io_supported() -> Bool
+
+pub fn emit_abi_v3_to_disk(String, String) -> Result[GeneratedAbiV3Bridge, AbiV3Error]
 
 pub fn emit_manifest_to_disk(String, String, String) -> Result[GeneratedTargets, IdlError]
 
 pub fn emit_wasm_gc_bridge_to_disk(String, String, String, String) -> Result[GeneratedWasmGcBridge, IdlError]
 
+pub fn encode_abi_v3_preimage(Array[AbiV3OpSpec]) -> Result[Array[Byte], AbiV3Error]
+
 pub fn exit_process(Int32) -> Unit
+
+pub fn generate_abi_v3_artifacts() -> Result[GeneratedAbiV3Bridge, AbiV3Error]
+
+pub fn[S : OutputSink] generate_abi_v3_to_sink(String, String, S) -> Result[GeneratedAbiV3Bridge, AbiV3Error]
 
 pub fn generate_from_source(String, String) -> Result[GeneratedTargets, IdlError]
 
@@ -33,6 +49,8 @@ pub fn generate_wasm_gc_bridge_from_source(String, String) -> Result[GeneratedWa
 pub fn[S : OutputSink] generate_wasm_gc_bridge_to_sink(String, String, String, String, String, S) -> Result[GeneratedWasmGcBridge, IdlError]
 
 pub fn lexical_compare(String, String) -> Int32
+
+pub fn lookup_approved_abi_v3_op(String, String) -> AbiV3OpSpec?
 
 pub fn parse_idl(String, String) -> Result[IdlManifest, IdlError]
 
@@ -52,7 +70,15 @@ pub fn run_with_cleanup(() -> Unit, () -> Unit) -> Unit
 
 pub fn staging_nonce() -> String
 
+pub fn validate_abi_v3_requests(Array[AbiV3OpRequest]) -> Result[Array[AbiV3OpSpec], AbiV3Error]
+
 pub let wasm_gc_abi_module : String
+
+pub let wasm_gc_abi_v3_module : String
+
+pub let wasm_gc_abi_v3_version : Int32
+
+pub let wasm_gc_abi_v3_version_string : String
 
 pub let wasm_gc_abi_version : Int32
 
@@ -67,11 +93,48 @@ pub fn[S : OutputSink] write_wasm_gc_bridge_atomic(String, String, String, Gener
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AbiV3Error {
+  UnlistedOperation(iface~ : String, name~ : String)
+  SignatureMismatch(name~ : String, expected~ : String, actual~ : String)
+  OwnershipMismatch(name~ : String, expected~ : String, actual~ : String)
+  DuplicateKey(kind~ : String, key~ : String)
+}
+pub fn AbiV3Error::format(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AbiV3OpRequest {
+  iface : String
+  name : String
+  wasm_signature : String
+  ownership : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AbiV3OpSpec {
+  kind : String
+  iface : String
+  name : String
+  wasm_signature : String
+  string_mode : String
+  ownership : String
+  callback_rule : String
+  host_binding : String
+}
+
 pub struct DiskOutputSink {
   // private fields
 }
 pub fn DiskOutputSink::new() -> Self
 pub impl OutputSink for DiskOutputSink
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GeneratedAbiV3Bridge {
+  abi_manifest_json : String
+  js_glue_source : String
+  digest_sha256 : String
+  op_count : Int32
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GeneratedTargets {

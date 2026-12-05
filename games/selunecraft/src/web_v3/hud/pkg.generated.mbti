@@ -1,0 +1,77 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/web_v3/hud"
+
+import {
+  "hoskinson/jenevelle/kit",
+  "hoskinson/jenevelle/src",
+  "hoskinson/selunecraft/src/menu_widgets",
+  "hoskinson/selunecraft/src/ui_vm",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const BEARING_PRECISION_RAD : Double = 0.01
+
+pub const HUD_DIRTY_JOURNEY : Int32 = 2048
+
+pub const HUD_DIRTY_TELEMETRY : Int32 = 1024
+
+pub fn format_coord64(HudCoord64) -> String
+
+pub fn quantize_bearing_rad(Double, precision? : Double) -> String
+
+pub fn verify_vnode_no_inner_html(@src.VNode[HudMsg]) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct HudCoord64 {
+  x : Int64
+  y : Int32
+  z : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HudMsg {
+  SelectHotbarSlot(Int32)
+  ClickContainerSlot(zone~ : String, index~ : Int32, right_click~ : Bool)
+  CloseScreen
+  RequestRespawn
+  MenuMsg(@menu_widgets.MenuMsg)
+}
+
+pub struct HudState {
+  // private fields
+}
+pub fn HudState::active_dialog(Self) -> @kit.DialogState?
+pub fn HudState::last_dirty_mask(Self) -> Int32
+pub fn HudState::new() -> Self
+pub fn HudState::update_frame(Self, @ui_vm.UiViewModel, HudTelemetry) -> Int32
+pub fn HudState::view_hud(Self) -> @src.VNode[HudMsg]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HudTelemetry {
+  fps : Int32
+  player_pos : HudCoord64
+  target_pos : HudCoord64?
+  target_name : String
+  chunk_count : Int32
+  quad_count : Int32
+  mode_label : String
+  sky_label : String
+  biome_label : String
+  entity_counts : String
+  journey_visible : Bool
+  journey_title : String
+  journey_hint : String
+  journey_distance : String
+  has_destination : Bool
+  destination_bearing_rad : Double
+  chest_pos_64 : HudCoord64?
+}
+pub fn HudTelemetry::empty() -> Self
+
+// Type aliases
+
+// Traits

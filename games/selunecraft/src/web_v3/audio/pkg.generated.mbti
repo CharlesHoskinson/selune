@@ -1,0 +1,94 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/web_v3/audio"
+
+import {
+  "hoskinson/jenevelle/webaudio",
+  "hoskinson/selunecraft/src/audio_kernel",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const SELUNECRAFT_OST_TRACK_COUNT : Int32 = 10
+
+pub fn build_selunecraft_v3_sound_bank() -> @webaudio.SoundBankManifest
+
+pub fn lookup_ost_track(String) -> OstTrackSpec?
+
+pub fn selunecraft_ost_tracks() -> Array[OstTrackSpec]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct FrameAudioEvent {
+  cue_id : String
+  emitter_id : String
+  pos : @webaudio.Vec3d?
+  gain_scale : Double
+  playback_rate : Double
+  bypass_cooldown : Bool
+}
+pub fn FrameAudioEvent::new(String, emitter_id? : String, pos? : @webaudio.Vec3d?, gain_scale? : Double, playback_rate? : Double, bypass_cooldown? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OstTrackSpec {
+  id : String
+  filename : String
+  looping : Bool
+  target_lufs : Double
+}
+
+pub struct SelunecraftAudioEngine[P, M] {
+  // private fields
+}
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::advance_world_epoch(Self[P, M]) -> Int32
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::consume_events(Self[P, M], Array[FrameAudioEvent], Double) -> Int32
+pub fn[P : @webaudio.WebAudioPort, M : @webaudio.MediaDeckPort] SelunecraftAudioEngine::dispose(Self[P, M]) -> Unit
+pub fn[P, M] SelunecraftAudioEngine::is_manifest_valid(Self[P, M]) -> Bool
+pub fn[P, M] SelunecraftAudioEngine::last_ost_sample(Self[P, M]) -> @webaudio.OstCrossfadeSample
+pub fn[P, M] SelunecraftAudioEngine::new(P, M, base_url? : String, decode_cache_max_bytes? : Int32) -> Self[P, M]
+pub fn[P, M] SelunecraftAudioEngine::ost_track_url(Self[P, M], String) -> String?
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_combat_contact(Self[P, M], Double, pos? : @webaudio.Vec3d?) -> @webaudio.VoiceAdmitDecision
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_combat_critical(Self[P, M], Double, pos? : @webaudio.Vec3d?) -> @webaudio.VoiceAdmitDecision
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_combat_glance(Self[P, M], Double) -> @webaudio.VoiceAdmitDecision
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_combat_swing(Self[P, M], Double) -> @webaudio.VoiceAdmitDecision
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_cue(Self[P, M], String, Double, emitter_id? : String, gain_scale? : Double, playback_rate? : Double, pos? : @webaudio.Vec3d?, bypass_cooldown? : Bool, priority_override? : Int32?) -> @webaudio.VoiceAdmitDecision
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_gameplay_combat_event(Self[P, M], @webaudio.GameplayCombatEvent, Double, pos? : @webaudio.Vec3d?) -> Array[(String, @webaudio.VoiceAdmitDecision)]
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_player_hurt(Self[P, M], Double, bypass_cooldown? : Bool) -> @webaudio.VoiceAdmitDecision
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_slot(Self[P, M], Double) -> @webaudio.VoiceAdmitDecision
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_stalker_telegraph(Self[P, M], Double, @webaudio.Vec3d, emitter_id? : String) -> @webaudio.VoiceAdmitDecision
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_ui_click(Self[P, M], Double) -> @webaudio.VoiceAdmitDecision
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_v3_event(Self[P, M], @audio_kernel.SfxV3GameplayEvent, Double, emitter_id? : String, pos? : @webaudio.Vec3d?) -> @webaudio.VoiceAdmitDecision
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::preload_take(Self[P, M], String, Bytes, (Result[@webaudio.BufferHandle, @webaudio.AudioError]) -> Unit) -> @webaudio.AbortHandle
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::reset(Self[P, M]) -> Unit
+pub fn[P, M] SelunecraftAudioEngine::resolve_cue_id(Self[P, M], String) -> String?
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::set_listener_pose(Self[P, M], Double, Double, Double, Double, Double) -> Unit
+pub fn[P, M] SelunecraftAudioEngine::set_muted(Self[P, M], Bool) -> Unit
+pub fn[P, M] SelunecraftAudioEngine::set_volumes(Self[P, M], master? : Double, music? : Double, ambience? : Double, sfx? : Double) -> Unit
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::snapshot(Self[P, M]) -> SelunecraftAudioSnapshot
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::start_ambient_bed(Self[P, M], String, String, Bytes, world_pos? : @webaudio.Vec3d?, initial_gain? : Double, (Result[@webaudio.VoiceNodeHandle, @webaudio.AudioError]) -> Unit) -> @webaudio.AbortHandle
+pub fn[P, M : @webaudio.MediaDeckPort] SelunecraftAudioEngine::step_frame(Self[P, M], Double) -> @webaudio.OstCrossfadeSample
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::suspend(Self[P, M], (Result[@webaudio.AudioContextPhase, @webaudio.AudioError]) -> Unit) -> Unit
+pub fn[P, M : @webaudio.MediaDeckPort] SelunecraftAudioEngine::switch_ost_track(Self[P, M], String, Double, (Result[Unit, @webaudio.AudioError]) -> Unit) -> @webaudio.AbortHandle
+pub fn[P : @webaudio.WebAudioPort, M : @webaudio.MediaDeckPort] SelunecraftAudioEngine::unlock(Self[P, M], Bool, (Result[@webaudio.AudioContextPhase, @webaudio.AudioError]) -> Unit) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SelunecraftAudioSnapshot {
+  manifest_valid : Bool
+  total_cues : Int32
+  total_takes : Int32
+  ost_track_count : Int32
+  muted : Bool
+  master_vol : Double
+  sfx_vol : Double
+  music_vol : Double
+  ambience_vol : Double
+  last_cue : String
+  last_take_id : String
+  active_ost_track : String
+  telemetry : @webaudio.AudioTelemetry
+}
+
+// Type aliases
+
+// Traits

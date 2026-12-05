@@ -2,7 +2,7 @@ mars 1.0
 module SeluneCraftV3 version 0.2.0
 source drwatt "requirements.json"
 lean-import SelunecraftV3Lemmas from "../../../spec/SelunecraftV3Lemmas.lean" sha256 "855fc62526b337e749355a57dbe62a5d4e3e09c75edc0a375910a982ed885294"
-lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "652abc5a141ac91722b007d8710f11eff094a745275d13767283399bf42bc623"
+lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "9f9bdc952f6087e96350afe0e4988164e3715f88e4bef1bea8e04ce87db9228f"
 
 -- SelûneCraft v3 ledger with pinned Lean 4.35.0 kernels and Quint 0.35.0 IR artifacts.
 -- All 77 obligation rows (5 model, 72 implementation; 79 total MARS rows with 2 quint blocks)

@@ -1,0 +1,22 @@
+import {
+  "hoskinson/jenevelle/opfs" @jopfs,
+  "hoskinson/jenevelle/idb" @jidb,
+  "hoskinson/jenevelle/src" @jweb,
+  "hoskinson/selunecraft/src/web" @scweb,
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonbitlang/core/json",
+} for "wbtest"
+
+options(
+  targets: {
+    "authority.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "idb_fallback.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "region_store.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "hydration.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "migrator_v2_v3.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "storage_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+  },
+)

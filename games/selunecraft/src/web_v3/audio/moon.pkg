@@ -1,0 +1,13 @@
+import {
+  "hoskinson/jenevelle/webaudio" @webaudio,
+  "hoskinson/selunecraft/src/audio_kernel" @audio_kernel,
+  "moonbitlang/core/math",
+}
+
+options(
+  targets: {
+    "manifest_v3.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "selunecraft_audio.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "selunecraft_audio_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+  },
+)

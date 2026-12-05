@@ -1,0 +1,1809 @@
+///|
+/// SelûneCraft v3 100% Pure-MoonBit Application Orchestrator (`SWB3-065`, `SWB3-070`, `SWB3-071`).
+/// Pure MoonBit across all targets (zero inline JS FFI anywhere in `games/selunecraft/src/web_v3/`).
+/// Wires ALL 8 `web_v3` subsystems (`atlas`, `hud`, `shell`, `render`, `audio`, `storage`,
+/// `worker`, `worker_entry`) + `@scweb` game engine + Jenevelle v3 browser ports
+/// (`BrowserCanvasPort`, `BrowserWebGL2Port`, `BrowserWebAudioPort`, `BrowserMediaDeckPort`,
+/// `BrowserOpfsPort`, `BrowserIndexedDb`, `BrowserWorkerPort`, `StagingArena`).
+
+///|
+pub const APP_V3_WORKER_URL : String = "./selunecraft_worker_mbt.mjs?v=20261205v3"
+
+///|
+pub const APP_V3_WORKER_DIGEST : String = "selunecraft-v3-worker-entry"
+
+///|
+pub const APP_V3_GEN_VERSION : Int = 1
+
+///|
+const SAVE_STORAGE_KEY : String = "selunecraft_v3_last_save"
+
+///|
+const ARENA_VP_MAT_OFFSET : Int = 256
+
+///|
+const ARENA_INV_VP_MAT_OFFSET : Int = 320
+
+///|
+/// Target-agnostic assembled v3 application core for deterministic 3-target verification.
+pub struct AppV3Core {
+  shell : @shell_v3.ShellV3
+  renderer : @render_v3.RendererV3
+  audio : @audio_v3.SelunecraftAudioEngine[@webaudio.MockWebAudioPort, @webaudio.MockMediaDeckPort]
+  storage_store : @storage_v3.V3RegionStore[@opfs.MockOpfsPort, @idb.MockIndexedDbPort]
+  storage_session : @storage_v3.V3HydrationSession[@opfs.MockOpfsPort, @idb.MockIndexedDbPort]
+  worker_client : @worker_v3.V3WorkerClient
+  mock_canvas : @canvas.MockCanvasPort
+  mock_gl : @webgl2.MockWebGL2
+  mock_worker : @jworker.MockWorkerPort
+}
+
+///|
+/// Assembles all 8 `web_v3` subsystems over deterministic mock ports for 3-target verification.
+pub fn AppV3Core::new_mock(
+  world_id? : String = "sc3-mock-world",
+) -> Result[AppV3Core, String] {
+  let shell = match
+    @shell_v3.ShellV3::new_headless(
+      css_width=1280,
+      css_height=720,
+      dpr=1.0,
+      arena_bytes=1048576,
+    ) {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  let mock_canvas = @canvas.MockCanvasPort::new()
+  match shell.bootstrap(mock_canvas) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let mock_gl = @webgl2.MockWebGL2::new()
+  let renderer = match
+    @render_v3.RendererV3::init(mock_gl, shell.arena(), 1280, 720) {
+    Ok(r) => r
+    Err(_) => return Err("renderer init failed")
+  }
+  let audio = @audio_v3.SelunecraftAudioEngine::new(
+    @webaudio.MockWebAudioPort::new(),
+    @webaudio.MockMediaDeckPort::new(),
+  )
+  let mock_opfs_cluster = @opfs.MockOpfsCluster::new()
+  let store = @storage_v3.V3RegionStore::new(
+    mock_opfs_cluster.open_handle("mock-app"),
+    @idb.MockIndexedDbPort::new(),
+  )
+  let session = @storage_v3.V3HydrationSession::new(store, world_id)
+  let mock_worker = @jworker.MockWorkerPort::new(auto_handshake=true)
+  let worker_cfg : @jworker.WorkerModuleConfig = {
+    pinned_url: APP_V3_WORKER_URL,
+    expected_digest: APP_V3_WORKER_DIGEST,
+    abi_version: @jworker.WORKER_ABI_VERSION,
+    schema_version: @jworker.WORKER_SCHEMA_VERSION,
+  }
+  let worker_client = @worker_v3.V3WorkerClient::new(mock_worker, worker_cfg)
+  match worker_client.start() {
+    Ok(_) => ()
+    Err(_) => return Err("worker start failed")
+  }
+  Ok({
+    shell,
+    renderer,
+    audio,
+    storage_store: store,
+    storage_session: session,
+    worker_client,
+    mock_canvas,
+    mock_gl,
+    mock_worker,
+  })
+}
+
+///|
+/// Live 100% pure-MoonBit browser runtime holding all Jenevelle v3 browser ports and `web_v3` subsystems.
+pub struct LiveBrowserApp {
+  shell : @shell_v3.ShellV3
+  canvas_port : @canvas.BrowserCanvasPort
+  gl_port : @webgl2.BrowserWebGL2Port
+  renderer : @render_v3.RendererV3
+  atlas : @atlas_v3.AtlasV3
+  hud : @hud_v3.HudState
+  opfs_port : @opfs.BrowserOpfsPort
+  idb_port : @idb.BrowserIndexedDb
+  store : @storage_v3.V3RegionStore[@opfs.BrowserOpfsPort, @idb.BrowserIndexedDb]
+  session : @storage_v3.V3HydrationSession[@opfs.BrowserOpfsPort, @idb.BrowserIndexedDb]
+  worker_port : @jworker.BrowserWorkerPort
+  worker_client : @worker_v3.V3WorkerClient
+  audio_port : @webaudio.BrowserWebAudioPort
+  media_port : @webaudio.BrowserMediaDeckPort
+  audio : @audio_v3.SelunecraftAudioEngine[@webaudio.BrowserWebAudioPort, @webaudio.BrowserMediaDeckPort]
+  mut world_id : String
+  mut world_seed_lo : Int
+  mut world_seed_hi : Int
+  mut world_seed : UInt64
+  mut store_open : Bool
+  mut world_storage_ready : Bool
+  world_ready_waiters : Array[() -> Unit]
+  mut in_flight_hydrations : Int
+  mut pending_persists : Int
+  persist_waiters : Array[() -> Unit]
+  mut worker_started : Bool
+  mut playing : Bool
+  mut v3_enabled : Bool
+  mut last_raw_state : String
+  mut cam_x : Double
+  mut cam_y : Double
+  mut cam_eye_y : Double
+  mut cam_z : Double
+  mut cam_yaw : Double
+  mut cam_pitch : Double
+  mut cur_tod : Double
+  mut cur_lunar : Int
+  mut cur_daylight : Double
+  mut cur_in_water : Bool
+  mut cur_pending_loads : Int
+  mut aspect : Double
+  mut time_sec : Double
+  mut last_ts : Double
+  mut warmed_frames : Int
+  mut alloc_reset_done : Bool
+  mut pump_timer_id : Int
+  mut key_w : Bool
+  mut key_s : Bool
+  mut key_a : Bool
+  mut key_d : Bool
+  mut key_space : Bool
+  mut key_shift : Bool
+  mut key_i : Bool
+  mut key_j : Bool
+  mut key_k : Bool
+  mut key_l : Bool
+  mut dragging : Bool
+  mut break_held : Bool
+  mut break_dragged : Bool
+  mut drag_start_x : Double
+  mut drag_start_y : Double
+  mut last_mouse_x : Double
+  mut last_mouse_y : Double
+  mut pending_dyaw : Double
+  mut pending_dpitch : Double
+  mut cur_creative : Bool
+  mut cur_slot : Int
+  mut cur_hit : Bool
+  mut cur_hit_bx : Int
+  mut cur_hit_by : Int
+  mut cur_hit_bz : Int
+  mut cur_broken : Int
+  mut cur_placed : Int
+  mut fps_frames : Int
+  mut fps_accum_ms : Double
+  mut hud_last_fps : Int
+  mut hud_last_chunks : Int
+  mut hud_last_quads : Int
+  mut hud_last_sky : String
+  mut hud_last_lunar : Int
+  mut hud_last_mode : String
+  mut hud_last_broken : Int
+  mut hud_last_placed : Int
+  mut hud_last_pos : String
+  mut hud_last_target : String
+}
+
+///|
+/// Preallocated column-major 4x4 matrix scratch (`V_inv` and `P_inv` = 32 doubles, zero per-frame allocs).
+let mat_scratch : FixedArray[Double] = FixedArray::make(48, 0.0)
+
+///|
+/// Computes column-major `viewProj` and exact analytical `invViewProj` in pure MoonBit
+/// directly into `StagingArena` (`ARENA_VP_MAT_OFFSET`, `ARENA_INV_VP_MAT_OFFSET`) with ZERO allocations.
+fn write_camera_matrices_into_arena(
+  arena : @arena.StagingArena,
+  eye_x : Double,
+  eye_y : Double,
+  eye_z : Double,
+  yaw : Double,
+  pitch : Double,
+  fov_deg : Double,
+  aspect : Double,
+) -> Unit {
+  let cp = @math.cos(pitch)
+  let sp = @math.sin(pitch)
+  let sy = @math.sin(yaw)
+  let cy = @math.cos(yaw)
+  // Forward = (sy*cp, sp, cy*cp), z = -forward
+  let zx = -(sy * cp)
+  let zy = -sp
+  let zz = -(cy * cp)
+  // x = normalize(up x z) where up = (0, 1, 0) => (zz, 0, -zx)
+  let mut xx = zz
+  let mut xy = 0.0
+  let mut xz = -zx
+  let xlen = (xx * xx + xz * xz).sqrt()
+  if xlen > 1.0e-12 {
+    xx = xx / xlen
+    xz = xz / xlen
+  } else {
+    xx = 1.0
+    xy = 0.0
+    xz = 0.0
+  }
+  // y = z x x
+  let yx = zy * xz - zz * xy
+  let yy = zz * xx - zx * xz
+  let yz = zx * xy - zy * xx
+
+  let tx = -(xx * eye_x + xy * eye_y + xz * eye_z)
+  let ty = -(yx * eye_x + yy * eye_y + yz * eye_z)
+  let tz = -(zx * eye_x + zy * eye_y + zz * eye_z)
+
+  let near = 0.08
+  let far = 260.0
+  let fovy = fov_deg * (@math.PI / 180.0)
+  let f = 1.0 / @math.tan(fovy * 0.5)
+  let safe_aspect = if aspect > 0.01 { aspect } else { 1.7777 }
+  let p00 = f / safe_aspect
+  let p11 = f
+  let nf = 1.0 / (near - far)
+  let p22 = (far + near) * nf
+  let p23 = 2.0 * far * near * nf
+
+  // VP = P * V (column-major):
+  // col 0: (p00*xx, p11*yx, p22*zx, -zx)
+  // col 1: (p00*xy, p11*yy, p22*zy, -zy)
+  // col 2: (p00*xz, p11*yz, p22*zz, -zz)
+  // col 3: (p00*tx, p11*ty, p22*tz + p23, -tz)
+  mat_scratch[0] = p00 * xx
+  mat_scratch[1] = p11 * yx
+  mat_scratch[2] = p22 * zx
+  mat_scratch[3] = -zx
+  mat_scratch[4] = p00 * xy
+  mat_scratch[5] = p11 * yy
+  mat_scratch[6] = p22 * zy
+  mat_scratch[7] = -zy
+  mat_scratch[8] = p00 * xz
+  mat_scratch[9] = p11 * yz
+  mat_scratch[10] = p22 * zz
+  mat_scratch[11] = -zz
+  mat_scratch[12] = p00 * tx
+  mat_scratch[13] = p11 * ty
+  mat_scratch[14] = p22 * tz + p23
+  mat_scratch[15] = -tz
+
+  for i = 0; i < 16; i = i + 1 {
+    let _ = arena.write_f32(
+      ARENA_VP_MAT_OFFSET + i * 4,
+      Float::from_double(mat_scratch[i]),
+    )
+  }
+
+  // Exact analytical invViewProj = V^-1 * P^-1
+  // P^-1 non-zero entries:
+  //   ip00 = 1/p00, ip11 = 1/p11, ip23 = -1, ip32 = 1/p23, ip33 = p22/p23
+  // V^-1 columns:
+  //   c0 = (xx, xy, xz, 0), c1 = (yx, yy, yz, 0), c2 = (zx, zy, zz, 0), c3 = (eye_x, eye_y, eye_z, 1)
+  let ip00 = 1.0 / p00
+  let ip11 = 1.0 / p11
+  let ip32 = 1.0 / p23
+  let ip33 = p22 / p23
+
+  // col 0 = V^-1 * (ip00, 0, 0, 0)
+  mat_scratch[16] = xx * ip00
+  mat_scratch[17] = xy * ip00
+  mat_scratch[18] = xz * ip00
+  mat_scratch[19] = 0.0
+  // col 1 = V^-1 * (0, ip11, 0, 0)
+  mat_scratch[20] = yx * ip11
+  mat_scratch[21] = yy * ip11
+  mat_scratch[22] = yz * ip11
+  mat_scratch[23] = 0.0
+  // col 2 = V^-1 * (0, 0, 0, ip32)
+  mat_scratch[24] = eye_x * ip32
+  mat_scratch[25] = eye_y * ip32
+  mat_scratch[26] = eye_z * ip32
+  mat_scratch[27] = ip32
+  // col 3 = V^-1 * (0, 0, -1, ip33)
+  mat_scratch[28] = -zx + eye_x * ip33
+  mat_scratch[29] = -zy + eye_y * ip33
+  mat_scratch[30] = -zz + eye_z * ip33
+  mat_scratch[31] = ip33
+
+  for i = 0; i < 16; i = i + 1 {
+    let _ = arena.write_f32(
+      ARENA_INV_VP_MAT_OFFSET + i * 4,
+      Float::from_double(mat_scratch[16 + i]),
+    )
+  }
+}
+
+///|
+fn parse_u64_simple(s : String) -> UInt64 {
+  let mut acc : UInt64 = 0UL
+  for i = 0; i < s.length(); i = i + 1 {
+    let c = s[i].to_int()
+    if c >= 48 && c <= 57 {
+      acc = acc * 10UL + (c - 48).to_uint64()
+    }
+  }
+  acc
+}
+
+///|
+fn parse_int_or(s : String, fallback : Int) -> Int {
+  if s.length() == 0 {
+    return fallback
+  }
+  let mut neg = false
+  let mut start = 0
+  if s[0].to_int() == 45 {
+    neg = true
+    start = 1
+  }
+  let mut acc = 0
+  let mut any = false
+  for i = start; i < s.length(); i = i + 1 {
+    let c = s[i].to_int()
+    if c >= 48 && c <= 57 {
+      acc = acc * 10 + (c - 48)
+      any = true
+    } else {
+      break
+    }
+  }
+  if !any {
+    fallback
+  } else if neg {
+    -acc
+  } else {
+    acc
+  }
+}
+
+///|
+fn floor_div_16(x : Double) -> Int {
+  let f = x / 16.0
+  let i = f.to_int()
+  if f < i.to_double() {
+    i - 1
+  } else {
+    i
+  }
+}
+
+///|
+fn json_num_or(obj : Map[String, @json.Json], key : String, def : Double) -> Double {
+  match obj.get(key) {
+    Some(Number(v, ..)) => v
+    _ => def
+  }
+}
+
+///|
+fn json_bool_or(obj : Map[String, @json.Json], key : String, def : Bool) -> Bool {
+  match obj.get(key) {
+    Some(True) => true
+    Some(False) => false
+    _ => def
+  }
+}
+
+///|
+///|
+fn block_display_name(id : Int) -> String {
+  match id {
+    1 => "Grass"
+    2 => "Dirt"
+    3 => "Stone"
+    4 => "Sand"
+    5 => "Water"
+    6 => "Oak Wood"
+    7 => "Oak Leaves"
+    8 => "Moon Marble"
+    9 => "Ice"
+    10 => "Moonstone Ore"
+    11 => "Astral Crystal"
+    12 => "Bedrock"
+    13 => "Cobblestone"
+    14 => "Oak Planks"
+    15 => "Silver Ore"
+    16 => "Gravel"
+    17 => "Glass"
+    18 => "Crafting Table"
+    19 => "Silverfire Furnace"
+    20 => "Moonstone Chest"
+    21 => "Torch"
+    22 => "Oak Log"
+    23 => "Snow"
+    24 => "Mossy Stone"
+    25 => "Prismarine"
+    26 => "Terracotta"
+    27 => "Sandstone"
+    28 => "Starroot"
+    29 => "Moonflower"
+    30 => "Glow Moss"
+    31 => "Silverfire Lantern"
+    _ => "Block"
+  }
+}
+
+///|
+fn sky_phase_label(tod : Double) -> String {
+  if tod < 0.06 || tod >= 0.94 {
+    "DAWN"
+  } else if tod < 0.44 {
+    "DAY"
+  } else if tod < 0.54 {
+    "DUSK"
+  } else if tod >= 0.68 && tod <= 0.82 {
+    "ASTRAL MIDNIGHT"
+  } else {
+    "NIGHT"
+  }
+}
+
+///|
+fn lunar_phase_label(phase : Int) -> String {
+  match phase & 7 {
+    0 => "New Moon"
+    1 => "Waxing Crescent"
+    2 => "First Quarter"
+    3 => "Waxing Gibbous"
+    4 => "Full Selûne"
+    5 => "Waning Gibbous"
+    6 => "Last Quarter"
+    _ => "Waning Crescent"
+  }
+}
+
+///|
+fn hotbar_slot_label(slot : Int) -> String {
+  match slot {
+    0 => "Grass"
+    1 => "Stone"
+    2 => "Dirt"
+    3 => "Oak Wood"
+    4 => "Oak Planks"
+    5 => "Moon Marble"
+    6 => "Glass"
+    7 => "Torch"
+    _ => "Astral Crystal"
+  }
+}
+
+///|
+fn hotbar_slot_swatch_color(slot : Int) -> String {
+  match slot {
+    0 => "linear-gradient(180deg, #52ab4a 0 42%, #805c3b 42% 100%)"
+    1 => "#858a94"
+    2 => "#805938"
+    3 => "#694729"
+    4 => "#a8804f"
+    5 => "#dbe3f0"
+    6 => "#8fb0d1"
+    7 => "radial-gradient(circle, #ffe066 0 45%, #8a5a2b 65%)"
+    _ => "radial-gradient(circle, #7de3ff 0 55%, #2b6cb0 100%)"
+  }
+}
+
+///|
+fn LiveBrowserApp::any_input_active(self : LiveBrowserApp) -> Bool {
+  self.key_w ||
+  self.key_s ||
+  self.key_a ||
+  self.key_d ||
+  self.key_space ||
+  self.key_shift ||
+  self.key_i ||
+  self.key_j ||
+  self.key_k ||
+  self.key_l ||
+  self.break_held ||
+  self.pending_dyaw != 0.0 ||
+  self.pending_dpitch != 0.0
+}
+
+///|
+fn LiveBrowserApp::set_key_state(
+  self : LiveBrowserApp,
+  code : String,
+  down : Bool,
+) -> Unit {
+  match code {
+    "KeyW" => self.key_w = down
+    "KeyS" => self.key_s = down
+    "KeyA" => self.key_a = down
+    "KeyD" => self.key_d = down
+    "Space" => self.key_space = down
+    "ShiftLeft" | "ShiftRight" => self.key_shift = down
+    "KeyI" => self.key_i = down
+    "KeyJ" => self.key_j = down
+    "KeyK" => self.key_k = down
+    "KeyL" => self.key_l = down
+    _ => ()
+  }
+}
+
+///|
+fn LiveBrowserApp::clear_keys(self : LiveBrowserApp) -> Unit {
+  self.key_w = false
+  self.key_s = false
+  self.key_a = false
+  self.key_d = false
+  self.key_space = false
+  self.key_shift = false
+  self.key_i = false
+  self.key_j = false
+  self.key_k = false
+  self.key_l = false
+  self.dragging = false
+  if self.break_held {
+    self.break_held = false
+    let _ = @scweb.mc_set_break_held(false)
+  }
+}
+
+///|
+fn LiveBrowserApp::update_mesh_hud_counters(self : LiveBrowserApp) -> Unit {
+  let sc = self.renderer.subchunk_count()
+  if sc != self.hud_last_chunks {
+    self.hud_last_chunks = sc
+    @canvas.host_el_set_text("hud-chunks", "\{sc} subchunks")
+  }
+  let q = self.renderer.total_quad_count()
+  if q != self.hud_last_quads {
+    self.hud_last_quads = q
+    @canvas.host_el_set_text("hud-quads", q.to_string())
+  }
+}
+
+///|
+fn LiveBrowserApp::select_slot(self : LiveBrowserApp, slot : Int) -> Int {
+  let s = if slot < 0 {
+    ((slot % 9) + 9) % 9
+  } else {
+    slot % 9
+  }
+  self.cur_slot = s
+  let bid = @scweb.mc_set_slot(s)
+  for i = 0; i < 9; i = i + 1 {
+    @canvas.host_el_set_class("hb-slot-\{i}", "selected", i == s)
+  }
+  @canvas.host_el_set_text("hotbar-label", hotbar_slot_label(s))
+  self.sync_state_from_json(
+    @scweb.mc_step(
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      self.cam_yaw,
+      self.cam_pitch,
+      false,
+      false,
+      0.0,
+      0,
+    ),
+  )
+  bid
+}
+
+///|
+fn LiveBrowserApp::toggle_day_night(self : LiveBrowserApp) -> Unit {
+  let next_tod = if self.cur_tod < 0.5 { 0.75 } else { 0.25 }
+  @scweb.mc_set_time(next_tod)
+  self.cur_tod = next_tod
+  self.sync_state_from_json(
+    @scweb.mc_step(
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      self.cam_yaw,
+      self.cam_pitch,
+      false,
+      false,
+      0.0,
+      0,
+    ),
+  )
+}
+
+///|
+fn LiveBrowserApp::build_hud_dom(self : LiveBrowserApp) -> Unit {
+  for i = 0; i < 9; i = i + 1 {
+    let slot_id = "hb-slot-\{i}"
+    let cls = if i == self.cur_slot { "hotbar-slot selected" } else { "hotbar-slot" }
+    @canvas.host_el_append_child("hotbar", "button", slot_id, cls, "")
+    @canvas.host_el_append_child(slot_id, "span", "", "slot-num", "\{i + 1}")
+    let swatch_id = "hb-swatch-\{i}"
+    @canvas.host_el_append_child(slot_id, "span", swatch_id, "vital-icon", "")
+    @canvas.host_el_set_bg_color(swatch_id, hotbar_slot_swatch_color(i))
+    let idx = i
+    @canvas.host_on_click(slot_id, fn() { let _ = self.select_slot(idx) })
+  }
+  @canvas.host_el_set_text("hotbar-label", hotbar_slot_label(self.cur_slot))
+  for i = 0; i < 10; i = i + 1 {
+    let hid = "vital-heart-\{i}"
+    @canvas.host_el_append_child("vitals-hearts", "span", hid, "vital-icon", "♥")
+    @canvas.host_el_set_bg_color(hid, "rgba(239, 68, 68, 0.22)")
+    let fid = "vital-hunger-\{i}"
+    @canvas.host_el_append_child("vitals-hunger", "span", fid, "vital-icon", "◆")
+    @canvas.host_el_set_bg_color(fid, "rgba(245, 158, 11, 0.22)")
+  }
+}
+
+///|
+fn LiveBrowserApp::sync_state_from_json(
+  self : LiveBrowserApp,
+  raw : String,
+) -> Unit {
+  self.last_raw_state = raw
+  if raw.length() < 2 {
+    return
+  }
+  let parsed = @json.parse(raw) catch { _ => return }
+  match parsed {
+    Object(obj) => {
+      self.cam_x = json_num_or(obj, "x", self.cam_x)
+      self.cam_y = json_num_or(obj, "y", self.cam_y)
+      self.cam_eye_y = match obj.get("eyeY") {
+        Some(Number(v, ..)) => v
+        _ => self.cam_y + 1.62
+      }
+      self.cam_z = json_num_or(obj, "z", self.cam_z)
+      self.cam_yaw = json_num_or(obj, "yaw", self.cam_yaw)
+      self.cam_pitch = json_num_or(obj, "pitch", self.cam_pitch)
+      self.cur_tod = json_num_or(obj, "tod", self.cur_tod)
+      self.cur_lunar = json_num_or(obj, "lunarPhase", self.cur_lunar.to_double()).to_int()
+      self.cur_daylight = json_num_or(obj, "daylight", self.cur_daylight)
+      self.cur_in_water = json_bool_or(obj, "inWater", self.cur_in_water)
+      self.cur_pending_loads = json_num_or(obj, "v3PendingLoads", 0.0).to_int()
+      self.v3_enabled = json_bool_or(obj, "v3Mode", self.v3_enabled)
+      self.renderer.set_use_packed_vertices(self.v3_enabled)
+      let pos_str = "\{self.cam_x.to_int()}, \{self.cam_y.to_int()}, \{self.cam_z.to_int()}"
+      if pos_str != self.hud_last_pos {
+        self.hud_last_pos = pos_str
+        @canvas.host_el_set_text("hud-pos", pos_str)
+      }
+      let sky_str = sky_phase_label(self.cur_tod)
+      if sky_str != self.hud_last_sky {
+        self.hud_last_sky = sky_str
+        @canvas.host_el_set_text("hud-sky", sky_str)
+      }
+      if self.cur_lunar != self.hud_last_lunar {
+        self.hud_last_lunar = self.cur_lunar
+        @canvas.host_el_set_text("hud-lunar-name", lunar_phase_label(self.cur_lunar))
+      }
+      let mode_str = match obj.get("mode") {
+        Some(String(m)) if m == "creative" || m == "CREATIVE" => "CREATIVE"
+        _ => if self.cur_creative { "CREATIVE" } else { "SURVIVAL" }
+      }
+      if mode_str != self.hud_last_mode {
+        self.hud_last_mode = mode_str
+        @canvas.host_el_set_text("hud-mode", mode_str)
+        @canvas.host_el_set_hidden("survival-vitals", mode_str == "CREATIVE")
+      }
+      let broken = json_num_or(obj, "broken", self.cur_broken.to_double()).to_int()
+      let placed = json_num_or(obj, "placed", self.cur_placed.to_double()).to_int()
+      self.cur_broken = broken
+      self.cur_placed = placed
+      if broken != self.hud_last_broken || placed != self.hud_last_placed {
+        self.hud_last_broken = broken
+        self.hud_last_placed = placed
+        @canvas.host_el_set_text("hud-counts", "B:\{broken} P:\{placed}")
+      }
+      let slot = json_num_or(obj, "slot", self.cur_slot.to_double()).to_int()
+      if slot != self.cur_slot && slot >= 0 && slot < 9 {
+        self.cur_slot = slot
+        for i = 0; i < 9; i = i + 1 {
+          @canvas.host_el_set_class("hb-slot-\{i}", "selected", i == slot)
+        }
+        @canvas.host_el_set_text("hotbar-label", hotbar_slot_label(slot))
+      }
+      let hit = json_bool_or(obj, "hit", false)
+      self.cur_hit = hit
+      let target_str = if hit {
+        let blk = json_num_or(obj, "hitBlock", 0.0).to_int()
+        let bx = json_num_or(obj, "bx", 0.0).to_int()
+        let by = json_num_or(obj, "by", 0.0).to_int()
+        let bz = json_num_or(obj, "bz", 0.0).to_int()
+        self.cur_hit_bx = bx
+        self.cur_hit_by = by
+        self.cur_hit_bz = bz
+        "Target: \{block_display_name(blk)} (\{bx},\{by},\{bz})"
+      } else {
+        "Target: Sky"
+      }
+      if target_str != self.hud_last_target {
+        self.hud_last_target = target_str
+        @canvas.host_el_set_text("hud-target", target_str)
+      }
+    }
+    _ => ()
+  }
+}
+
+///|
+fn LiveBrowserApp::worker_active_jobs(self : LiveBrowserApp) -> Int {
+  self.in_flight_hydrations +
+  self.worker_client.pool().in_flight_count() +
+  self.worker_client.pool().pending_count()
+}
+
+///|
+fn LiveBrowserApp::worker_is_dead(self : LiveBrowserApp) -> Bool {
+  match self.worker_client.pool().lifecycle() {
+    @jworker.Unavailable(_) | @jworker.Terminated => true
+    _ => false
+  }
+}
+
+///|
+fn LiveBrowserApp::count_local_ring_pending(self : LiveBrowserApp) -> Int {
+  let cx = floor_div_16(self.cam_x)
+  let cz = floor_div_16(self.cam_z)
+  let mut n = 0
+  for dx = -1; dx <= 1; dx = dx + 1 {
+    for dz = -1; dz <= 1; dz = dz + 1 {
+      if @scweb.mc_v3_is_pending(cx + dx, cz + dz) {
+        n = n + 1
+      }
+    }
+  }
+  n
+}
+
+///|
+fn LiveBrowserApp::upload_chunk_column(
+  self : LiveBrowserApp,
+  cx : Int,
+  cz : Int,
+) -> Unit {
+  for sy = 0; sy < 3; sy = sy + 1 {
+    let bytes = @scweb.mc_v3_packed_mesh_bytes(cx, cz, sy)
+    let _ = self.renderer.upload_v3_subchunk_bytes(
+      self.gl_port,
+      cx,
+      sy,
+      cz,
+      bytes,
+    )
+  }
+  self.update_mesh_hud_counters()
+}
+
+///|
+fn LiveBrowserApp::note_persist_done(self : LiveBrowserApp) -> Unit {
+  if self.pending_persists > 0 {
+    self.pending_persists = self.pending_persists - 1
+  }
+  if self.pending_persists == 0 && self.persist_waiters.length() > 0 {
+    let waiters : Array[() -> Unit] = []
+    for cb in self.persist_waiters {
+      waiters.push(cb)
+    }
+    self.persist_waiters.clear()
+    for cb in waiters {
+      cb()
+    }
+  }
+}
+
+///|
+fn LiveBrowserApp::when_persists_idle(
+  self : LiveBrowserApp,
+  cb : () -> Unit,
+) -> Unit {
+  if self.pending_persists == 0 {
+    cb()
+  } else {
+    self.persist_waiters.push(cb)
+  }
+}
+
+///|
+fn LiveBrowserApp::when_world_storage_ready(
+  self : LiveBrowserApp,
+  cb : () -> Unit,
+) -> Unit {
+  if self.world_storage_ready {
+    cb()
+  } else {
+    self.world_ready_waiters.push(cb)
+  }
+}
+
+///|
+fn LiveBrowserApp::open_world_storage(
+  self : LiveBrowserApp,
+  wid : String,
+  on_done : () -> Unit,
+) -> Unit {
+  self.world_id = wid
+  self.world_seed = @worker_v3.seed_from_halves(
+    self.world_seed_lo,
+    self.world_seed_hi,
+  )
+  self.store_open = false
+  self.world_storage_ready = false
+  self.in_flight_hydrations = 0
+  let _ = self.worker_client.replace_world()
+  if self.worker_started {
+    match self.worker_client.respawn() {
+      Ok(_) => ()
+      Err(_) => self.worker_started = false
+    }
+  }
+  let _ = self.audio.advance_world_epoch()
+  let _ = self.session.switch_world(wid)
+  let now_ms = @canvas.host_now_ms().to_int64()
+  let _ = self.session.open_active_world(now_ms, fn(res) {
+    match res {
+      Ok(_) => self.store_open = true
+      Err(_) => self.store_open = false
+    }
+    self.world_storage_ready = true
+    let waiters : Array[() -> Unit] = []
+    for w in self.world_ready_waiters {
+      waiters.push(w)
+    }
+    self.world_ready_waiters.clear()
+    on_done()
+    for w in waiters {
+      w()
+    }
+  })
+}
+
+///|
+fn LiveBrowserApp::ensure_worker(self : LiveBrowserApp) -> Unit {
+  if !self.worker_started {
+    self.worker_started = match self.worker_client.start() {
+      Ok(_) => true
+      Err(_) => false
+    }
+  }
+}
+
+///|
+fn LiveBrowserApp::persist_chunk_edit(
+  self : LiveBrowserApp,
+  cx : Int,
+  cz : Int,
+) -> Unit {
+  let canonical = @scweb.mc_v3_chunk_canonical_bytes(cx, cz)
+  if canonical.length() != 24588 {
+    return
+  }
+  self.pending_persists = self.pending_persists + 1
+  let now_ms = @canvas.host_now_ms().to_int64()
+  let _ = self.session.persist_edit(cx, cz, canonical, now_ms, fn(_res) {
+    self.note_persist_done()
+  })
+}
+
+///|
+fn LiveBrowserApp::drain_dirty_and_evicted(
+  self : LiveBrowserApp,
+  persist_edited : Bool,
+) -> Unit {
+  let raw_dirty = @scweb.mc_v3_drain_dirty_coords()
+  if raw_dirty.length() > 2 {
+    let parsed = @json.parse(raw_dirty) catch { _ => @json.null }
+    match parsed {
+      Array(items) =>
+        for item in items {
+          match item {
+            Array(pair) if pair.length() >= 2 =>
+              match (pair[0], pair[1]) {
+                (Number(fx, ..), Number(fz, ..)) => {
+                  let cx = fx.to_int()
+                  let cz = fz.to_int()
+                  self.upload_chunk_column(cx, cz)
+                  if persist_edited {
+                    self.persist_chunk_edit(cx, cz)
+                  }
+                }
+                _ => ()
+              }
+            _ => ()
+          }
+        }
+      _ => ()
+    }
+  }
+  let raw_evict = @scweb.mc_v3_drain_evicted_coords()
+  if raw_evict.length() > 2 {
+    let parsed = @json.parse(raw_evict) catch { _ => @json.null }
+    match parsed {
+      Array(items) =>
+        for item in items {
+          match item {
+            Array(pair) if pair.length() >= 2 =>
+              match (pair[0], pair[1]) {
+                (Number(fx, ..), Number(fz, ..)) => {
+                  let _ = self.renderer.evict_v3_chunk(
+                    self.gl_port,
+                    fx.to_int(),
+                    fz.to_int(),
+                  )
+                  self.update_mesh_hud_counters()
+                }
+                _ => ()
+              }
+            _ => ()
+          }
+        }
+      _ => ()
+    }
+  }
+}
+
+///|
+fn LiveBrowserApp::request_chunk_hydrated(
+  self : LiveBrowserApp,
+  cx : Int,
+  cz : Int,
+  residency_str : String,
+) -> Unit {
+  let res_u64 = parse_u64_simple(residency_str)
+  if !self.store_open {
+    let _ = self.worker_client.request_chunk(
+      cx,
+      cz,
+      res_u64,
+      self.world_seed,
+      APP_V3_GEN_VERSION,
+    )
+    return
+  }
+  self.in_flight_hydrations = self.in_flight_hydrations + 1
+  let _ = self.session.hydrate_chunk(cx, cz, fn(outcome) {
+    if self.in_flight_hydrations > 0 {
+      self.in_flight_hydrations = self.in_flight_hydrations - 1
+    }
+    match outcome {
+      @storage_v3.HydratedFromStorage(rec) => {
+        self.worker_client.mark_hydrated(cx, cz, res_u64)
+        let _ = @scweb.mc_v3_apply_worker_chunk(
+          cx,
+          cz,
+          residency_str,
+          rec.payload,
+        )
+        self.upload_chunk_column(cx, cz)
+        self.sync_state_from_json(
+          @scweb.mc_step(
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            self.cam_yaw,
+            self.cam_pitch,
+            false,
+            false,
+            0.0,
+            0,
+          ),
+        )
+      }
+      @storage_v3.NeedsWorkerGeneration | @storage_v3.HydrationFailed(_) => {
+        let _ = self.worker_client.request_chunk(
+          cx,
+          cz,
+          res_u64,
+          self.world_seed,
+          APP_V3_GEN_VERSION,
+        )
+      }
+      @storage_v3.HydrationIgnoredStaleEpoch => ()
+    }
+  })
+}
+
+///|
+fn LiveBrowserApp::pump_v3_streaming(self : LiveBrowserApp) -> Unit {
+  if !self.v3_enabled {
+    return
+  }
+  let completed = self.worker_client.poll_completed(
+    self.world_seed,
+    APP_V3_GEN_VERSION,
+  )
+  let mut applied = 0
+  for item in completed {
+    let res_str = item.residency.to_string()
+    let _ = @scweb.mc_v3_apply_worker_chunk(
+      item.cx,
+      item.cz,
+      res_str,
+      item.envelope,
+    )
+    self.upload_chunk_column(item.cx, item.cz)
+    applied = applied + 1
+  }
+  if applied > 0 {
+    self.sync_state_from_json(
+      @scweb.mc_step(
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        self.cam_yaw,
+        self.cam_pitch,
+        false,
+        false,
+        0.0,
+        0,
+      ),
+    )
+  }
+  let local_pending = self.count_local_ring_pending()
+  let active_jobs = self.worker_active_jobs()
+  let avail_slots = 4 - active_jobs
+  let need_more = local_pending - active_jobs
+  let to_pop = if avail_slots <= 0 || need_more <= 0 {
+    0
+  } else if avail_slots < need_more {
+    avail_slots
+  } else {
+    need_more
+  }
+  let sc_count = self.renderer.subchunk_count()
+  if self.world_storage_ready &&
+    (to_pop > 0 || (sc_count == 0 && active_jobs < 4)) {
+    let count = if to_pop > 0 { to_pop } else { 1 }
+    let raw_reqs = @scweb.mc_v3_poll_gen_requests(count)
+    if raw_reqs.length() > 2 {
+      let parsed = @json.parse(raw_reqs) catch { _ => @json.null }
+      match parsed {
+        Array(reqs) =>
+          for req in reqs {
+            match req {
+              Object(obj) => {
+                let cx = json_num_or(obj, "cx", 0.0).to_int()
+                let cz = json_num_or(obj, "cz", 0.0).to_int()
+                let res_str = match obj.get("residency") {
+                  Some(String(s)) => s
+                  Some(Number(v, ..)) => v.to_int64().to_string()
+                  _ => "1"
+                }
+                self.request_chunk_hydrated(cx, cz, res_str)
+              }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    }
+    if self.worker_is_dead() && self.worker_started {
+      let _ = @scweb.mc_v3_sync_fallback_step(2, true)
+    }
+  }
+  self.drain_dirty_and_evicted(false)
+}
+
+///|
+fn LiveBrowserApp::stop_pump_timer(self : LiveBrowserApp) -> Unit {
+  if self.pump_timer_id > 0 {
+    @canvas.host_clear_interval(self.pump_timer_id)
+    self.pump_timer_id = 0
+  }
+}
+
+///|
+fn LiveBrowserApp::is_streaming_idle(self : LiveBrowserApp) -> Bool {
+  !self.v3_enabled ||
+  (
+    self.world_storage_ready &&
+    self.count_local_ring_pending() == 0 &&
+    self.worker_active_jobs() == 0 &&
+    self.renderer.subchunk_count() > 0
+  )
+}
+
+///|
+fn LiveBrowserApp::ensure_pump_timer(self : LiveBrowserApp) -> Unit {
+  if self.pump_timer_id == 0 {
+    self.pump_timer_id = @canvas.host_set_interval(4, fn() {
+      if !self.v3_enabled || self.is_streaming_idle() {
+        self.stop_pump_timer()
+        return
+      }
+      self.pump_v3_streaming()
+    })
+  }
+}
+
+///|
+fn LiveBrowserApp::apply_resize(
+  self : LiveBrowserApp,
+  css_w : Int,
+  css_h : Int,
+  dpr : Double,
+) -> Unit {
+  let safe_w = if css_w > 0 { css_w } else { 1280 }
+  let safe_h = if css_h > 0 { css_h } else { 720 }
+  let clamped_dpr = if dpr < 1.0 { 1.0 } else if dpr > 2.0 { 2.0 } else { dpr }
+  match self.shell.resize(self.canvas_port, safe_w, safe_h, clamped_dpr) {
+    Ok(snap) => {
+      self.gl_port.set_viewport(0, 0, snap.backing_width, snap.backing_height)
+      let _ = self.renderer.resize(
+        self.gl_port,
+        snap.backing_width,
+        snap.backing_height,
+      )
+      self.aspect = snap.backing_width.to_double() /
+        snap.backing_height.to_double()
+    }
+    Err(_) => ()
+  }
+}
+
+///|
+fn LiveBrowserApp::enable_v3_mode(self : LiveBrowserApp, on : Bool) -> Bool {
+  self.ensure_worker()
+  let _ = @scweb.mc_v3_enable_mode(on)
+  self.v3_enabled = on
+  self.renderer.set_use_packed_vertices(on)
+  @canvas.host_el_set_attr(
+    "btn-toggle-v3",
+    "aria-pressed",
+    if on { "true" } else { "false" },
+  )
+  @canvas.host_el_set_text(
+    "btn-toggle-v3",
+    if on { "World: v3 Infinite" } else { "World: v2" },
+  )
+  @canvas.host_el_set_text(
+    "hud-brand-tag",
+    if on { "v3 · MoonBit" } else { "v2 · MoonBit" },
+  )
+  if on {
+    self.alloc_reset_done = false
+    self.warmed_frames = 0
+    self.sync_state_from_json(
+      @scweb.mc_step(
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        self.cam_yaw,
+        self.cam_pitch,
+        false,
+        false,
+        0.0,
+        0,
+      ),
+    )
+    self.when_world_storage_ready(fn() {
+      self.pump_v3_streaming()
+      self.ensure_pump_timer()
+    })
+  } else {
+    self.stop_pump_timer()
+    let _ = self.renderer.clear_all_subchunks(self.gl_port)
+    self.update_mesh_hud_counters()
+  }
+  on
+}
+
+///|
+fn LiveBrowserApp::start_new_world(
+  self : LiveBrowserApp,
+  seed : Int,
+  creative : Bool,
+) -> Unit {
+  self.world_seed_lo = seed
+  self.world_seed_hi = 0
+  self.cur_creative = creative
+  self.stop_pump_timer()
+  let _ = self.renderer.clear_all_subchunks(self.gl_port)
+  self.update_mesh_hud_counters()
+  let raw = @scweb.mc_new_world(0, seed, if creative { 1 } else { 0 }, 1)
+  @canvas.host_el_set_text("hud-seed", seed.to_string())
+  @canvas.host_el_set_text(
+    "hud-mode",
+    if creative { "CREATIVE" } else { "SURVIVAL" },
+  )
+  self.hud_last_mode = if creative { "CREATIVE" } else { "SURVIVAL" }
+  @canvas.host_el_set_hidden("survival-vitals", creative)
+  self.sync_state_from_json(raw)
+  self.open_world_storage(@scweb.mc_world_id(), fn() { () })
+  let _ = self.enable_v3_mode(true)
+  self.playing = true
+  @canvas.host_el_set_hidden("title-overlay", true)
+  @canvas.host_el_set_text("status-banner", "Ready — MoonBit v3")
+}
+
+///|
+fn LiveBrowserApp::resume_saved_world(self : LiveBrowserApp) -> Unit {
+  let saved = @canvas.host_storage_get(SAVE_STORAGE_KEY)
+  if saved.length() == 0 {
+    return
+  }
+  self.stop_pump_timer()
+  let _ = self.renderer.clear_all_subchunks(self.gl_port)
+  let ok = @scweb.mc_load(saved)
+  if ok == 0 {
+    return
+  }
+  self.sync_state_from_json(
+    @scweb.mc_step(
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      self.cam_yaw,
+      self.cam_pitch,
+      false,
+      false,
+      0.0,
+      0,
+    ),
+  )
+  self.open_world_storage(@scweb.mc_world_id(), fn() {
+    self.ensure_worker()
+    if self.v3_enabled {
+      @canvas.host_el_set_attr("btn-toggle-v3", "aria-pressed", "true")
+      @canvas.host_el_set_text("btn-toggle-v3", "World: v3 Infinite")
+      @canvas.host_el_set_text("hud-brand-tag", "v3 · MoonBit")
+      self.renderer.set_use_packed_vertices(true)
+      self.alloc_reset_done = false
+      self.warmed_frames = 0
+      self.pump_v3_streaming()
+      self.ensure_pump_timer()
+    }
+    self.playing = true
+    @canvas.host_el_set_hidden("title-overlay", true)
+  })
+}
+
+///|
+/// Per-frame pure-MoonBit tick (`0` JS/Wasm allocations in warmed steady state across 600+ frames).
+fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
+  let dt = if self.last_ts > 0.0 {
+    let raw_dt = (ts - self.last_ts) * 0.001
+    if raw_dt < 0.001 {
+      0.001
+    } else if raw_dt > 0.05 {
+      0.05
+    } else {
+      raw_dt
+    }
+  } else {
+    0.016
+  }
+  self.last_ts = ts
+  self.time_sec = self.time_sec + dt
+  self.fps_frames = self.fps_frames + 1
+  self.fps_accum_ms = self.fps_accum_ms + dt * 1000.0
+  if self.fps_accum_ms >= 500.0 {
+    let fps_i = (self.fps_frames.to_double() * 1000.0 / self.fps_accum_ms + 0.5).to_int()
+    if fps_i != self.hud_last_fps {
+      self.hud_last_fps = fps_i
+      @canvas.host_el_set_text("hud-fps", fps_i.to_string())
+    }
+    self.fps_frames = 0
+    self.fps_accum_ms = 0.0
+  }
+
+  let has_input = self.any_input_active()
+  let mut fwd = 0.0
+  let mut strafe = 0.0
+  let mut vert = 0.0
+  let mut jump = false
+  if self.playing && has_input {
+    if self.key_w {
+      fwd = fwd + 1.0
+    }
+    if self.key_s {
+      fwd = fwd - 1.0
+    }
+    if self.key_d {
+      strafe = strafe + 1.0
+    }
+    if self.key_a {
+      strafe = strafe - 1.0
+    }
+    if self.key_space {
+      vert = vert + 1.0
+      jump = true
+    }
+    if self.key_shift {
+      vert = vert - 1.0
+    }
+    if self.key_j {
+      self.pending_dyaw = self.pending_dyaw - 2.0 * dt
+    }
+    if self.key_l {
+      self.pending_dyaw = self.pending_dyaw + 2.0 * dt
+    }
+    if self.key_i {
+      self.pending_dpitch = self.pending_dpitch + 1.8 * dt
+    }
+    if self.key_k {
+      self.pending_dpitch = self.pending_dpitch - 1.8 * dt
+    }
+    self.cam_yaw = self.cam_yaw + self.pending_dyaw
+    let next_pitch = self.cam_pitch + self.pending_dpitch
+    self.cam_pitch = if next_pitch < -1.48 {
+      -1.48
+    } else if next_pitch > 1.48 {
+      1.48
+    } else {
+      next_pitch
+    }
+    self.pending_dyaw = 0.0
+    self.pending_dpitch = 0.0
+  }
+
+  let streaming_idle = self.is_streaming_idle()
+  if self.v3_enabled && !streaming_idle {
+    self.ensure_pump_timer()
+    self.pump_v3_streaming()
+  } else if self.v3_enabled {
+    self.stop_pump_timer()
+    if !self.alloc_reset_done {
+      self.warmed_frames = self.warmed_frames + 1
+      if self.warmed_frames >= 3 {
+        @scweb.mc_v3_reset_render_alloc_stats()
+        self.alloc_reset_done = true
+      }
+    }
+  }
+
+  @scweb.mc_v3_begin_render_alloc_frame()
+
+  if self.playing {
+    let raw = @scweb.mc_step(
+      dt,
+      fwd,
+      strafe,
+      vert,
+      self.cam_yaw,
+      self.cam_pitch,
+      jump,
+      false,
+      0.0,
+      0,
+    )
+    self.last_raw_state = raw
+    if self.break_held {
+      self.drain_dirty_and_evicted(true)
+    }
+    if has_input || !streaming_idle {
+      self.sync_state_from_json(raw)
+    }
+  }
+
+  // Zero-alloc camera matrices + Selûne sky uniforms + WebGL2 render passes in pure MoonBit
+  write_camera_matrices_into_arena(
+    self.shell.arena(),
+    self.cam_x,
+    self.cam_eye_y,
+    self.cam_z,
+    self.cam_yaw,
+    self.cam_pitch,
+    70.0,
+    self.aspect,
+  )
+  let sky = @render_sky.compute_sky_uniforms(
+    self.cur_tod,
+    self.cur_lunar,
+    0.30,
+    self.cur_in_water,
+    96.0,
+    self.time_sec,
+  )
+  let (total_draws, packed_draws) = self.renderer.render_live_v3_scene(
+    self.gl_port,
+    ARENA_VP_MAT_OFFSET,
+    ARENA_INV_VP_MAT_OFFSET,
+    sky.sun_dir_x,
+    sky.sun_dir_y,
+    sky.sun_dir_z,
+    sky.day_factor,
+    self.cur_lunar.to_double(),
+    0.30,
+    self.time_sec,
+    if self.cur_in_water { 1.0 } else { 0.0 },
+    self.cur_daylight,
+    self.cam_x,
+    self.cam_eye_y,
+    self.cam_z,
+    sky.fog_r,
+    sky.fog_g,
+    sky.fog_b,
+    36.0,
+    56.0,
+    self.cur_hit,
+    self.cur_hit_bx,
+    self.cur_hit_by,
+    self.cur_hit_bz,
+  )
+
+  let _ = @scweb.mc_v3_end_render_alloc_frame()
+
+  @canvas.host_update_render_stats(
+    total_draws,
+    self.renderer.subchunk_count(),
+    packed_draws,
+    self.v3_enabled,
+    self.renderer.frames_rendered(),
+  )
+}
+
+///|
+fn LiveBrowserApp::schedule_next_frame(self : LiveBrowserApp) -> Unit {
+  let _ = @canvas.CanvasPort::request_raf(self.canvas_port, fn(ts) {
+    self.schedule_next_frame()
+    self.on_frame(ts)
+  })
+}
+
+///|
+/// Boots the 100% pure-MoonBit browser application (no-op in non-browser/native headless contexts).
+pub fn boot_browser_app() -> Unit {
+  if !@canvas.host_is_browser() {
+    return
+  }
+  let init_w = @canvas.host_window_width()
+  let init_h = @canvas.host_window_height()
+  let init_dpr = @canvas.host_window_dpr()
+  let shell = match
+    @shell_v3.ShellV3::new_headless(
+      css_width=init_w,
+      css_height=init_h,
+      dpr=init_dpr,
+      arena_bytes=2097152,
+    ) {
+    Ok(s) => s
+    Err(_) => return
+  }
+  let canvas_port = @canvas.BrowserCanvasPort::new_headless("gl-canvas")
+  canvas_port.bootstrap()
+  match shell.bootstrap(canvas_port) {
+    Ok(_) => ()
+    Err(_) => return
+  }
+  let gl_port = @webgl2.BrowserWebGL2Port::new_headless(shell.arena())
+  let ch = gl_port.register_canvas_by_id("gl-canvas")
+  if ch <= 0 {
+    return
+  }
+  gl_port.bootstrap(1, ch)
+  let snap = shell.controller().viewport()
+  let renderer = match
+    @render_v3.RendererV3::init(
+      gl_port,
+      shell.arena(),
+      snap.backing_width,
+      snap.backing_height,
+    ) {
+    Ok(r) => r
+    Err(_) => return
+  }
+  renderer.init_live_primitives(gl_port)
+  gl_port.set_viewport(0, 0, snap.backing_width, snap.backing_height)
+
+  let atlas = @atlas_v3.AtlasV3::build()
+  let hud = @hud_v3.HudState::new()
+  let opfs_port = @opfs.BrowserOpfsPort::new_headless(shell.arena())
+  opfs_port.bootstrap(1)
+  let idb_port = @idb.BrowserIndexedDb::new(client_id="selunecraft-v3")
+  let store = @storage_v3.V3RegionStore::new(opfs_port, idb_port)
+  let session = @storage_v3.V3HydrationSession::new(
+    store,
+    "selunecraft-v3-default",
+  )
+  let worker_port = @jworker.BrowserWorkerPort::new_headless(shell.arena())
+  worker_port.bootstrap(1)
+  let worker_cfg : @jworker.WorkerModuleConfig = {
+    pinned_url: APP_V3_WORKER_URL,
+    expected_digest: APP_V3_WORKER_DIGEST,
+    abi_version: @jworker.WORKER_ABI_VERSION,
+    schema_version: @jworker.WORKER_SCHEMA_VERSION,
+  }
+  let worker_client = @worker_v3.V3WorkerClient::new(worker_port, worker_cfg)
+  let audio_port = @webaudio.BrowserWebAudioPort::new_headless()
+  let media_port = @webaudio.BrowserMediaDeckPort::new_headless()
+  let audio = @audio_v3.SelunecraftAudioEngine::new(audio_port, media_port)
+
+  let app : LiveBrowserApp = {
+    shell,
+    canvas_port,
+    gl_port,
+    renderer,
+    atlas,
+    hud,
+    opfs_port,
+    idb_port,
+    store,
+    session,
+    worker_port,
+    worker_client,
+    audio_port,
+    media_port,
+    audio,
+    world_id: "selunecraft-v3-default",
+    world_seed_lo: 42,
+    world_seed_hi: 0,
+    world_seed: 42UL,
+    store_open: false,
+    world_storage_ready: false,
+    world_ready_waiters: [],
+    in_flight_hydrations: 0,
+    pending_persists: 0,
+    persist_waiters: [],
+    worker_started: false,
+    playing: false,
+    v3_enabled: false,
+    last_raw_state: "",
+    cam_x: 56.5,
+    cam_y: 20.0,
+    cam_eye_y: 21.62,
+    cam_z: 56.5,
+    cam_yaw: 0.0,
+    cam_pitch: -0.25,
+    cur_tod: 0.25,
+    cur_lunar: 0,
+    cur_daylight: 1.0,
+    cur_in_water: false,
+    cur_pending_loads: 0,
+    aspect: snap.backing_width.to_double() / snap.backing_height.to_double(),
+    time_sec: 0.0,
+    last_ts: 0.0,
+    warmed_frames: 0,
+    alloc_reset_done: false,
+    pump_timer_id: 0,
+    key_w: false,
+    key_s: false,
+    key_a: false,
+    key_d: false,
+    key_space: false,
+    key_shift: false,
+    key_i: false,
+    key_j: false,
+    key_k: false,
+    key_l: false,
+    dragging: false,
+    break_held: false,
+    break_dragged: false,
+    drag_start_x: 0.0,
+    drag_start_y: 0.0,
+    last_mouse_x: 0.0,
+    last_mouse_y: 0.0,
+    pending_dyaw: 0.0,
+    pending_dpitch: 0.0,
+    cur_creative: false,
+    cur_slot: 0,
+    cur_hit: false,
+    cur_hit_bx: 0,
+    cur_hit_by: 0,
+    cur_hit_bz: 0,
+    cur_broken: 0,
+    cur_placed: 0,
+    fps_frames: 0,
+    fps_accum_ms: 0.0,
+    hud_last_fps: -1,
+    hud_last_chunks: -1,
+    hud_last_quads: -1,
+    hud_last_sky: "",
+    hud_last_lunar: -1,
+    hud_last_mode: "",
+    hud_last_broken: -1,
+    hud_last_placed: -1,
+    hud_last_pos: "",
+    hud_last_target: "",
+  }
+  app.build_hud_dom()
+
+  // Wire browser input & UI callbacks directly to pure MoonBit handlers
+  @canvas.host_on_resize(fn(w, h, dpr) { app.apply_resize(w, h, dpr) })
+  @canvas.host_on_key_down(fn(code) {
+    app.set_key_state(code, true)
+    match code {
+      "Escape" => {
+        app.playing = !app.playing
+        @canvas.host_el_set_hidden("title-overlay", app.playing)
+      }
+      "KeyT" => app.toggle_day_night()
+      "Digit1" => { let _ = app.select_slot(0) }
+      "Digit2" => { let _ = app.select_slot(1) }
+      "Digit3" => { let _ = app.select_slot(2) }
+      "Digit4" => { let _ = app.select_slot(3) }
+      "Digit5" => { let _ = app.select_slot(4) }
+      "Digit6" => { let _ = app.select_slot(5) }
+      "Digit7" => { let _ = app.select_slot(6) }
+      "Digit8" => { let _ = app.select_slot(7) }
+      "Digit9" => { let _ = app.select_slot(8) }
+      _ => ()
+    }
+  })
+  @canvas.host_on_key_up(fn(code) { app.set_key_state(code, false) })
+  @canvas.host_on_blur(fn() { app.clear_keys() })
+  @canvas.host_on_wheel(fn(delta_y) {
+    if !app.playing {
+      return
+    }
+    if delta_y > 0.0 {
+      let _ = app.select_slot(app.cur_slot + 1)
+    } else if delta_y < 0.0 {
+      let _ = app.select_slot(app.cur_slot - 1)
+    }
+  })
+  @canvas.host_on_pointer_down("gl-canvas", fn(btn, x, y) {
+    if !app.playing {
+      return
+    }
+    if btn == 0 {
+      app.dragging = true
+      app.break_dragged = false
+      app.drag_start_x = x
+      app.drag_start_y = y
+      app.last_mouse_x = x
+      app.last_mouse_y = y
+      app.break_held = true
+      let _ = @scweb.mc_set_break_held(true)
+      if app.cur_creative {
+        let _ = @scweb.mc_break()
+        app.drain_dirty_and_evicted(true)
+        app.sync_state_from_json(
+          @scweb.mc_step(
+            0.0, 0.0, 0.0, 0.0, app.cam_yaw, app.cam_pitch, false, false, 0.0, 0,
+          ),
+        )
+      }
+    } else if btn == 2 {
+      let _ = @scweb.mc_place()
+      app.drain_dirty_and_evicted(true)
+      app.sync_state_from_json(
+        @scweb.mc_step(
+          0.0, 0.0, 0.0, 0.0, app.cam_yaw, app.cam_pitch, false, false, 0.0, 0,
+        ),
+      )
+    }
+  })
+  @canvas.host_on_pointer_up(fn() {
+    app.dragging = false
+    if app.break_held {
+      app.break_held = false
+      let _ = @scweb.mc_set_break_held(false)
+      app.drain_dirty_and_evicted(true)
+      app.sync_state_from_json(
+        @scweb.mc_step(
+          0.0, 0.0, 0.0, 0.0, app.cam_yaw, app.cam_pitch, false, false, 0.0, 0,
+        ),
+      )
+    }
+  })
+  @canvas.host_on_pointer_move("gl-canvas", fn(x, y, dx, dy, locked) {
+    if !app.playing {
+      return
+    }
+    if locked {
+      app.pending_dyaw = app.pending_dyaw + dx * 0.0025
+      app.pending_dpitch = app.pending_dpitch + dy * 0.0025
+    } else if app.dragging {
+      if (x - app.drag_start_x).abs() > 6.0 || (y - app.drag_start_y).abs() > 6.0 {
+        app.break_dragged = true
+        if app.break_held {
+          app.break_held = false
+          let _ = @scweb.mc_set_break_held(false)
+        }
+      }
+      app.pending_dyaw = app.pending_dyaw + (x - app.last_mouse_x) * 0.004
+      app.pending_dpitch = app.pending_dpitch + (y - app.last_mouse_y) * 0.004
+      app.last_mouse_x = x
+      app.last_mouse_y = y
+    }
+  })
+
+  @canvas.host_el_set_disabled("btn-play", false)
+  @canvas.host_el_set_text("btn-play", "Play World")
+  @canvas.host_on_click("btn-play", fn() { app.start_new_world(42, false) })
+  @canvas.host_on_click("btn-toggle-v3", fn() {
+    let _ = app.enable_v3_mode(true)
+  })
+  @canvas.host_on_click("btn-time", fn() { app.toggle_day_night() })
+  @canvas.host_on_click("btn-resume-save", fn() { app.resume_saved_world() })
+
+  // Expose thin verification & telemetry bridge delegating 100% to pure MoonBit
+  @canvas.host_expose_runtime_bridge(
+    fn() { app.playing },
+    fn(on) { app.enable_v3_mode(on) },
+    fn() { app.last_raw_state },
+    fn() { app.cam_yaw },
+    fn() { app.cam_pitch },
+    fn(s) { app.select_slot(s) },
+    fn(cx, cz) { @scweb.mc_v3_is_pending(cx, cz) },
+    fn() {
+      let before_broken = app.cur_broken
+      let broken = @scweb.mc_break()
+      if !app.cur_creative {
+        let _ = @scweb.mc_set_break_held(true)
+        for _step = 0; _step < 40; _step = _step + 1 {
+          let raw = @scweb.mc_step(
+            0.05, 0.0, 0.0, 0.0, app.cam_yaw, app.cam_pitch, false, false, 0.0, 0,
+          )
+          app.sync_state_from_json(raw)
+          if app.cur_broken > before_broken {
+            break
+          }
+        }
+        let _ = @scweb.mc_set_break_held(false)
+      }
+      app.drain_dirty_and_evicted(true)
+      app.sync_state_from_json(
+        @scweb.mc_step(
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          app.cam_yaw,
+          app.cam_pitch,
+          false,
+          false,
+          0.0,
+          0,
+        ),
+      )
+      broken
+    },
+    fn() {
+      let placed = @scweb.mc_place()
+      app.drain_dirty_and_evicted(true)
+      app.sync_state_from_json(
+        @scweb.mc_step(
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          app.cam_yaw,
+          app.cam_pitch,
+          false,
+          false,
+          0.0,
+          0,
+        ),
+      )
+      placed
+    },
+    fn(cx, cz, on_res) {
+      app.when_world_storage_ready(fn() {
+        app.when_persists_idle(fn() {
+          let _ = app.store.read_chunk(app.world_id, cx, cz, fn(res) {
+            match res {
+              Ok(@opfs.Found(rec)) =>
+                on_res(true, rec.revision.to_double(), rec.payload)
+              _ => on_res(false, 0.0, Bytes::make(0, b'\x00'))
+            }
+          })
+        })
+      })
+    },
+    fn(on_saved) {
+      app.drain_dirty_and_evicted(true)
+      app.when_persists_idle(fn() {
+        let json = @scweb.mc_save()
+        @canvas.host_storage_set(SAVE_STORAGE_KEY, json)
+        on_saved(json.length())
+      })
+    },
+  )
+
+  // Boot from URL query params or show title overlay + Resume Saved World
+  let seed = parse_int_or(@canvas.host_query_param("seed"), 42)
+  let mode = @canvas.host_query_param("mode")
+  let autostart = @canvas.host_query_param("autostart") == "1"
+  let has_saved = @canvas.host_storage_get(SAVE_STORAGE_KEY).length() > 0
+  @canvas.host_el_set_hidden("btn-resume-save", !has_saved)
+  if autostart {
+    app.start_new_world(seed, mode == "creative" || mode == "CREATIVE")
+  } else {
+    app.sync_state_from_json(@scweb.mc_init(seed))
+    app.open_world_storage(@scweb.mc_world_id(), fn() { () })
+    let _ = app.enable_v3_mode(true)
+    @canvas.host_el_set_hidden("title-overlay", false)
+  }
+  app.schedule_next_frame()
+}

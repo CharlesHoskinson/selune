@@ -1,0 +1,663 @@
+///|
+/// JS target thin ABI v3 host adapters for `BrowserWebAudioPort` & `BrowserMediaDeckPort`.
+/// Delegates strictly to allowlisted Web Audio / HTMLMediaElement APIs and ABI v3
+/// bridge handles (zero game/mixer/crossfade logic here; byte-identical `.mbti`).
+
+///|
+extern "js" fn js_audio_supported() -> Bool =
+  #| () => typeof window !== "undefined" && (typeof window.AudioContext === "function" || typeof window.webkitAudioContext === "function")
+
+///|
+extern "js" fn js_media_supported() -> Bool =
+  #| () => typeof Audio === "function"
+
+///|
+extern "js" fn js_audio_ctx_create_raw() -> Int =
+  #| () => {
+  #|   const g = globalThis.__selune_webaudio_reg || (globalThis.__selune_webaudio_reg = { next: 1, map: new Map() });
+  #|   const C = typeof window !== "undefined" ? (window.AudioContext || window.webkitAudioContext) : null;
+  #|   if (typeof C !== "function") return 0;
+  #|   try {
+  #|     const ctx = new C({ latencyHint: "balanced" });
+  #|     const id = g.next++;
+  #|     g.map.set(id, ctx);
+  #|     return id;
+  #|   } catch (_) { return 0; }
+  #| }
+
+///|
+extern "js" fn js_audio_ctx_resume_raw(
+  ctx_id : Int,
+  on_ok : (Int) -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit =
+  #| (ctx_id, on_ok, on_err) => {
+  #|   const c = globalThis.__selune_webaudio_reg?.map?.get(ctx_id);
+  #|   if (!c) { on_err("invalid_context"); return; }
+  #|   try {
+  #|     Promise.resolve(c.resume()).then(() => on_ok(c.state === "running" ? 1 : 2), (e) => on_err(String(e?.message || e)));
+  #|   } catch (e) { on_err(String(e?.message || e)); }
+  #| }
+
+///|
+extern "js" fn js_audio_ctx_suspend_raw(
+  ctx_id : Int,
+  on_ok : () -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit =
+  #| (ctx_id, on_ok, on_err) => {
+  #|   const c = globalThis.__selune_webaudio_reg?.map?.get(ctx_id);
+  #|   if (!c) { on_err("invalid_context"); return; }
+  #|   try {
+  #|     Promise.resolve(c.suspend()).then(() => on_ok(), (e) => on_err(String(e?.message || e)));
+  #|   } catch (e) { on_err(String(e?.message || e)); }
+  #| }
+
+///|
+extern "js" fn js_audio_ctx_close_raw(ctx_id : Int) -> Unit =
+  #| (ctx_id) => {
+  #|   const reg = globalThis.__selune_webaudio_reg?.map;
+  #|   const c = reg?.get(ctx_id);
+  #|   if (c) { try { c.close(); } catch (_) {} reg.delete(ctx_id); }
+  #| }
+
+///|
+extern "js" fn js_audio_ctx_time_raw(ctx_id : Int) -> Double =
+  #| (ctx_id) => {
+  #|   const c = globalThis.__selune_webaudio_reg?.map?.get(ctx_id);
+  #|   return c && typeof c.currentTime === "number" ? c.currentTime : 0.0;
+  #| }
+
+///|
+extern "js" fn js_audio_listener_orient_raw(
+  ctx_id : Int,
+  fx : Double,
+  fy : Double,
+  fz : Double,
+  ux : Double,
+  uy : Double,
+  uz : Double,
+) -> Unit =
+  #| (ctx_id, fx, fy, fz, ux, uy, uz) => {
+  #|   const c = globalThis.__selune_webaudio_reg?.map?.get(ctx_id);
+  #|   if (!c || !c.listener) return;
+  #|   const l = c.listener, now = c.currentTime;
+  #|   try {
+  #|     l.positionX?.setValueAtTime(0, now); l.positionY?.setValueAtTime(0, now); l.positionZ?.setValueAtTime(0, now);
+  #|     l.forwardX?.setValueAtTime(fx, now); l.forwardY?.setValueAtTime(fy, now); l.forwardZ?.setValueAtTime(fz, now);
+  #|     l.upX?.setValueAtTime(ux, now); l.upY?.setValueAtTime(uy, now); l.upZ?.setValueAtTime(uz, now);
+  #|   } catch (_) {}
+  #| }
+
+///|
+extern "js" fn js_audio_release_raw(handle_id : Int) -> Unit =
+  #| (id) => {
+  #|   const reg = globalThis.__selune_webaudio_reg?.map;
+  #|   const obj = reg?.get(id);
+  #|   if (obj) {
+  #|     try { obj.src?.stop?.(); } catch (_) {}
+  #|     try { obj.src?.disconnect?.(); obj.pan?.disconnect?.(); obj.gain?.disconnect?.(); } catch (_) {}
+  #|     try { obj.pause?.(); } catch (_) {}
+  #|     reg.delete(id);
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_audio_decode_raw(
+  ctx_id : Int,
+  bytes : Bytes,
+  on_ok : (Int, Int) -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit =
+  #| (ctx_id, bytes, on_ok, on_err) => {
+  #|   const g = globalThis.__selune_webaudio_reg;
+  #|   const c = g?.map?.get(ctx_id);
+  #|   if (!c) { on_err("invalid_context"); return; }
+  #|   try {
+  #|     const ab = bytes.slice().buffer;
+  #|     Promise.resolve(c.decodeAudioData(ab)).then((buf) => {
+  #|       const id = g.next++;
+  #|       g.map.set(id, buf);
+  #|       const pcmBytes = (buf.length || 0) * (buf.numberOfChannels || 1) * 4;
+  #|       on_ok(id, pcmBytes);
+  #|     }, (e) => on_err(String(e?.message || e)));
+  #|   } catch (e) { on_err(String(e?.message || e)); }
+  #| }
+
+///|
+extern "js" fn js_audio_start_source_raw(
+  ctx_id : Int,
+  buf_id : Int,
+  gain : Double,
+  rate : Double,
+  looping : Bool,
+  has_pos : Bool,
+  rx : Double,
+  ry : Double,
+  rz : Double,
+  ref_dist : Double,
+  max_dist : Double,
+  rolloff : Double,
+  on_ended : (Int) -> Unit,
+) -> Int =
+  #| (ctx_id, buf_id, gain, rate, looping, has_pos, rx, ry, rz, ref_dist, max_dist, rolloff, on_ended) => {
+  #|   const g = globalThis.__selune_webaudio_reg;
+  #|   const c = g?.map?.get(ctx_id), buf = g?.map?.get(buf_id);
+  #|   if (!c || !buf) return 0;
+  #|   try {
+  #|     const now = c.currentTime;
+  #|     const src = c.createBufferSource();
+  #|     const gn = c.createGain();
+  #|     src.buffer = buf;
+  #|     src.loop = !!looping;
+  #|     src.playbackRate.setValueAtTime(rate, now);
+  #|     gn.gain.setValueAtTime(gain, now);
+  #|     let pan = null;
+  #|     if (has_pos) {
+  #|       pan = c.createPanner();
+  #|       pan.panningModel = "equalpower";
+  #|       pan.distanceModel = "inverse";
+  #|       pan.refDistance = ref_dist;
+  #|       pan.maxDistance = max_dist;
+  #|       pan.rolloffFactor = rolloff;
+  #|       pan.positionX?.setValueAtTime(rx, now);
+  #|       pan.positionY?.setValueAtTime(ry, now);
+  #|       pan.positionZ?.setValueAtTime(rz, now);
+  #|       src.connect(pan); pan.connect(gn);
+  #|     } else {
+  #|       src.connect(gn);
+  #|     }
+  #|     gn.connect(c.destination);
+  #|     const id = g.next++;
+  #|     g.map.set(id, { src, gain: gn, pan });
+  #|     src.onended = () => {
+  #|       if (g.map.has(id)) {
+  #|         try { src.disconnect(); pan?.disconnect(); gn.disconnect(); } catch (_) {}
+  #|         g.map.delete(id);
+  #|         on_ended(id);
+  #|       }
+  #|     };
+  #|     src.start(now);
+  #|     return id;
+  #|   } catch (_) { return 0; }
+  #| }
+
+///|
+extern "js" fn js_audio_fade_stop_raw(
+  ctx_id : Int,
+  voice_id : Int,
+  target_gain : Double,
+  end_time_sec : Double,
+) -> Bool =
+  #| (ctx_id, voice_id, target_gain, end_time_sec) => {
+  #|   const g = globalThis.__selune_webaudio_reg?.map;
+  #|   const c = g?.get(ctx_id), v = g?.get(voice_id);
+  #|   if (!c || !v || !v.gain || !v.src) return false;
+  #|   try {
+  #|     const now = c.currentTime;
+  #|     v.gain.gain.cancelScheduledValues(now);
+  #|     v.gain.gain.setValueAtTime(v.gain.gain.value, now);
+  #|     v.gain.gain.linearRampToValueAtTime(target_gain, end_time_sec);
+  #|     v.src.stop(end_time_sec);
+  #|     return true;
+  #|   } catch (_) { return false; }
+  #| }
+
+///|
+extern "js" fn js_audio_set_gain_raw(
+  voice_id : Int,
+  gain : Double,
+  at_time_sec : Double,
+) -> Bool =
+  #| (voice_id, gain, at_time_sec) => {
+  #|   const v = globalThis.__selune_webaudio_reg?.map?.get(voice_id);
+  #|   if (!v || !v.gain) return false;
+  #|   try { v.gain.gain.setValueAtTime(gain, at_time_sec); return true; } catch (_) { return false; }
+  #| }
+
+///|
+extern "js" fn js_media_create_raw() -> Int =
+  #| () => {
+  #|   const g = globalThis.__selune_webaudio_reg || (globalThis.__selune_webaudio_reg = { next: 1, map: new Map() });
+  #|   if (typeof Audio !== "function") return 0;
+  #|   try { const el = new Audio(); el.preload = "auto"; const id = g.next++; g.map.set(id, el); return id; } catch (_) { return 0; }
+  #| }
+
+///|
+extern "js" fn js_media_play_raw(
+  deck_id : Int,
+  url : String,
+  looping : Bool,
+  initial_gain : Double,
+  on_ok : () -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit =
+  #| (deck_id, url, looping, initial_gain, on_ok, on_err) => {
+  #|   const el = globalThis.__selune_webaudio_reg?.map?.get(deck_id);
+  #|   if (!el) { on_err("invalid_deck"); return; }
+  #|   try {
+  #|     el.src = url;
+  #|     el.loop = !!looping;
+  #|     el.volume = Math.max(0, Math.min(1, initial_gain));
+  #|     Promise.resolve(el.play()).then(() => on_ok(), (e) => on_err(String(e?.message || e)));
+  #|   } catch (e) { on_err(String(e?.message || e)); }
+  #| }
+
+///|
+extern "js" fn js_media_set_gain_raw(deck_id : Int, gain : Double) -> Bool =
+  #| (deck_id, gain) => {
+  #|   const el = globalThis.__selune_webaudio_reg?.map?.get(deck_id);
+  #|   if (!el) return false;
+  #|   try { el.volume = Math.max(0, Math.min(1, gain)); return true; } catch (_) { return false; }
+  #| }
+
+///|
+extern "js" fn js_media_pause_raw(deck_id : Int) -> Unit =
+  #| (deck_id) => {
+  #|   const el = globalThis.__selune_webaudio_reg?.map?.get(deck_id);
+  #|   if (el) { try { el.pause(); } catch (_) {} }
+  #| }
+
+///|
+pub struct BrowserWebAudioPort {
+  priv mut inst_id : Int
+  priv mut arena : @arena.StagingArena?
+  priv mut bootstrapped : Bool
+  priv mut disposed : Bool
+  priv mut ctx_id : Int
+  priv mut ctx_gen : Int
+  priv mut next_abort_id : Int
+  priv mut live_nodes : Int
+}
+
+///|
+pub fn BrowserWebAudioPort::new_headless() -> BrowserWebAudioPort {
+  {
+    inst_id: 0,
+    arena: None,
+    bootstrapped: false,
+    disposed: false,
+    ctx_id: 0,
+    ctx_gen: 0,
+    next_abort_id: 0,
+    live_nodes: 0,
+  }
+}
+
+///|
+pub fn BrowserWebAudioPort::bootstrap(
+  self : BrowserWebAudioPort,
+  inst_id : Int,
+  arena : @arena.StagingArena,
+) -> Unit {
+  if !self.disposed {
+    self.inst_id = inst_id
+    self.arena = Some(arena)
+    self.bootstrapped = true
+  }
+}
+
+///|
+pub fn BrowserWebAudioPort::is_bootstrapped(
+  self : BrowserWebAudioPort,
+) -> Bool {
+  self.bootstrapped && !self.disposed && self.inst_id > 0 && self.arena is Some(_)
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with ensure_and_resume(
+  self,
+  trusted_gesture,
+  on_done,
+) {
+  if self.disposed {
+    on_done(Err(ContextDisposed))
+    return
+  }
+  if !self.bootstrapped {
+    on_done(Err(BackendUnavailable("NotBootstrapped")))
+    return
+  }
+  if !trusted_gesture {
+    on_done(Err(GestureRequired))
+    return
+  }
+  if !js_audio_supported() {
+    on_done(Err(BackendUnavailable("AudioContext unavailable")))
+    return
+  }
+  if self.ctx_id == 0 {
+    let cid = js_audio_ctx_create_raw()
+    if cid <= 0 {
+      on_done(Err(BackendUnavailable("AudioContext create failed")))
+      return
+    }
+    self.ctx_id = cid
+    self.ctx_gen = self.ctx_gen + 1
+  }
+  let handle : ContextHandle = { id: self.ctx_id, gen: self.ctx_gen }
+  js_audio_ctx_resume_raw(
+    self.ctx_id,
+    fn(st) {
+      let ph = if st == 1 { Running } else { Suspended }
+      on_done(Ok((handle, ph)))
+    },
+    fn(msg) { on_done(Err(BackendUnavailable(msg))) },
+  )
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with suspend(self, ctx, on_done) {
+  if !self.bootstrapped || self.disposed || ctx.id != self.ctx_id {
+    on_done(Err(InvalidHandle))
+    return
+  }
+  js_audio_ctx_suspend_raw(
+    ctx.id,
+    fn() { on_done(Ok(Suspended)) },
+    fn(msg) { on_done(Err(BackendUnavailable(msg))) },
+  )
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with dispose_context(self, ctx) {
+  if ctx.id > 0 && ctx.id == self.ctx_id {
+    js_audio_ctx_close_raw(ctx.id)
+    self.ctx_id = 0
+    self.live_nodes = 0
+    self.disposed = true
+    self.bootstrapped = false
+  }
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with current_time_sec(self, ctx) {
+  if self.bootstrapped && !self.disposed && ctx.id == self.ctx_id {
+    js_audio_ctx_time_raw(ctx.id)
+  } else {
+    0.0
+  }
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with set_listener_orientation(
+  self,
+  ctx,
+  forward,
+  up,
+) {
+  if self.bootstrapped && !self.disposed && ctx.id == self.ctx_id {
+    js_audio_listener_orient_raw(
+      ctx.id,
+      forward.x,
+      forward.y,
+      forward.z,
+      up.x,
+      up.y,
+      up.z,
+    )
+  }
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with decode_audio(
+  self,
+  ctx,
+  _take_key,
+  encoded_bytes,
+  on_done,
+) {
+  self.next_abort_id = self.next_abort_id + 1
+  let aid = self.next_abort_id
+  if !self.bootstrapped || self.disposed || ctx.id != self.ctx_id {
+    on_done(Err(BackendUnavailable("NotBootstrapped")))
+    return AbortHandle::new(aid, fn() { () })
+  }
+  let cancelled = Ref(false)
+  js_audio_decode_raw(
+    ctx.id,
+    encoded_bytes,
+    fn(bid, pcm_len) {
+      if cancelled.val {
+        js_audio_release_raw(bid)
+      } else {
+        on_done(Ok({ id: bid, gen: ctx.gen, byte_len: pcm_len }))
+      }
+    },
+    fn(msg) {
+      if !cancelled.val {
+        on_done(Err(DecodeFailed(msg)))
+      }
+    },
+  )
+  AbortHandle::new(aid, fn() { cancelled.val = true })
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with release_buffer(
+  self,
+  _ctx,
+  buf,
+) {
+  if self.bootstrapped && buf.id > 0 {
+    js_audio_release_raw(buf.id)
+  }
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with start_buffer_source(
+  self,
+  ctx,
+  buf,
+  gain,
+  playback_rate,
+  looping,
+  relative_pos,
+  ref_distance,
+  max_distance,
+  rolloff_factor,
+  on_ended,
+) {
+  if !self.bootstrapped || self.disposed || ctx.id != self.ctx_id {
+    return Err(BackendUnavailable("NotBootstrapped"))
+  }
+  let (has_pos, rx, ry, rz) = match relative_pos {
+    Some(p) => (true, p.x, p.y, p.z)
+    None => (false, 0.0, 0.0, 0.0)
+  }
+  let vid = js_audio_start_source_raw(
+    ctx.id,
+    buf.id,
+    gain,
+    playback_rate,
+    looping,
+    has_pos,
+    rx,
+    ry,
+    rz,
+    ref_distance,
+    max_distance,
+    rolloff_factor,
+    fn(ended_id) {
+      if self.live_nodes > 0 {
+        self.live_nodes = self.live_nodes - 1
+      }
+      on_ended({ id: ended_id, gen: ctx.gen })
+    },
+  )
+  if vid <= 0 {
+    return Err(BackendUnavailable("start_buffer_source failed"))
+  }
+  self.live_nodes = self.live_nodes + 1
+  Ok({ id: vid, gen: ctx.gen })
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with schedule_fade_and_stop(
+  self,
+  ctx,
+  voice,
+  target_gain,
+  end_time_sec,
+) {
+  if !self.bootstrapped || self.disposed || ctx.id != self.ctx_id {
+    return Err(BackendUnavailable("NotBootstrapped"))
+  }
+  if js_audio_fade_stop_raw(ctx.id, voice.id, target_gain, end_time_sec) {
+    Ok(())
+  } else {
+    Err(InvalidHandle)
+  }
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with set_voice_gain(
+  self,
+  ctx,
+  voice,
+  gain,
+  at_time_sec,
+) {
+  if !self.bootstrapped || self.disposed || ctx.id != self.ctx_id {
+    return Err(BackendUnavailable("NotBootstrapped"))
+  }
+  if js_audio_set_gain_raw(voice.id, gain, at_time_sec) {
+    Ok(())
+  } else {
+    Err(InvalidHandle)
+  }
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with stop_and_release_voice(
+  self,
+  _ctx,
+  voice,
+) {
+  if self.bootstrapped && voice.id > 0 {
+    js_audio_release_raw(voice.id)
+    if self.live_nodes > 0 {
+      self.live_nodes = self.live_nodes - 1
+    }
+  }
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with live_node_count(self) {
+  self.live_nodes
+}
+
+///|
+pub struct BrowserMediaDeckPort {
+  priv mut inst_id : Int
+  priv mut arena : @arena.StagingArena?
+  priv mut bootstrapped : Bool
+  priv disposed : Bool
+  priv mut next_abort_id : Int
+}
+
+///|
+pub fn BrowserMediaDeckPort::new_headless() -> BrowserMediaDeckPort {
+  { inst_id: 0, arena: None, bootstrapped: false, disposed: false, next_abort_id: 0 }
+}
+
+///|
+pub fn BrowserMediaDeckPort::bootstrap(
+  self : BrowserMediaDeckPort,
+  inst_id : Int,
+  arena : @arena.StagingArena,
+) -> Unit {
+  if !self.disposed {
+    self.inst_id = inst_id
+    self.arena = Some(arena)
+    self.bootstrapped = true
+  }
+}
+
+///|
+pub fn BrowserMediaDeckPort::is_bootstrapped(
+  self : BrowserMediaDeckPort,
+) -> Bool {
+  self.bootstrapped && !self.disposed && self.inst_id > 0 && self.arena is Some(_)
+}
+
+///|
+pub impl MediaDeckPort for BrowserMediaDeckPort with create_deck(
+  self,
+  ctx,
+  _slot,
+) {
+  if !self.bootstrapped || self.disposed {
+    return Err(BackendUnavailable("NotBootstrapped"))
+  }
+  if !js_media_supported() {
+    return Err(BackendUnavailable("HTMLMediaElement unavailable"))
+  }
+  let id = js_media_create_raw()
+  if id <= 0 {
+    return Err(MediaDeckError("media_audio_create failed"))
+  }
+  Ok({ id, gen: ctx.gen })
+}
+
+///|
+pub impl MediaDeckPort for BrowserMediaDeckPort with load_and_play(
+  self,
+  deck,
+  _track_id,
+  url,
+  looping,
+  initial_gain,
+  on_ready,
+) {
+  self.next_abort_id = self.next_abort_id + 1
+  let aid = self.next_abort_id
+  if !self.bootstrapped || self.disposed {
+    on_ready(Err(BackendUnavailable("NotBootstrapped")))
+    return AbortHandle::new(aid, fn() { () })
+  }
+  let cancelled = Ref(false)
+  js_media_play_raw(
+    deck.id,
+    url,
+    looping,
+    initial_gain,
+    fn() { if !cancelled.val { on_ready(Ok(())) } },
+    fn(msg) { if !cancelled.val { on_ready(Err(MediaDeckError(msg))) } },
+  )
+  AbortHandle::new(aid, fn() {
+    cancelled.val = true
+    js_media_pause_raw(deck.id)
+  })
+}
+
+///|
+pub impl MediaDeckPort for BrowserMediaDeckPort with set_deck_gain(
+  self,
+  deck,
+  gain,
+  _at_time_sec,
+) {
+  if !self.bootstrapped || self.disposed {
+    return Err(BackendUnavailable("NotBootstrapped"))
+  }
+  if js_media_set_gain_raw(deck.id, gain) {
+    Ok(())
+  } else {
+    Err(InvalidHandle)
+  }
+}
+
+///|
+pub impl MediaDeckPort for BrowserMediaDeckPort with stop_deck(self, deck) {
+  if self.bootstrapped && deck.id > 0 {
+    js_media_pause_raw(deck.id)
+  }
+}
+
+///|
+pub impl MediaDeckPort for BrowserMediaDeckPort with dispose_deck(self, deck) {
+  if self.bootstrapped && deck.id > 0 {
+    js_audio_release_raw(deck.id)
+  }
+}

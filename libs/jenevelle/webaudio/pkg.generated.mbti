@@ -1,0 +1,377 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/webaudio"
+
+import {
+  "hoskinson/jenevelle/wasm_bridge/arena",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const CHOKE_FADE_MS : Int32 = 30
+
+pub const CHOKE_FADE_SEC : Double = 0.030
+
+pub const DEFAULT_DECODE_CACHE_MAX_BYTES : Int32 = 16777216
+
+pub const EXPECTED_V3_CUE_COUNT : Int32 = 206
+
+pub const EXPECTED_V3_TAKE_COUNT : Int32 = 554
+
+pub const MAX_ACTIVE_VOICES : Int32 = 4
+
+pub const MAX_RETIRING_VOICES : Int32 = 4
+
+pub const MAX_RUNTIME_TRIM : Double = 0.95
+
+pub const OST_CROSSFADE_DURATION_MS : Int32 = 4000
+
+pub const OST_CROSSFADE_DURATION_SEC : Double = 4.0
+
+pub const PRIORITY_RESERVATION_THRESHOLD : Int32 = 10
+
+pub fn category_voice_limit(String) -> Int32
+
+pub fn compute_spatial_sample(ListenerPose, Vec3d, Double, Double, Double) -> SpatialSample
+
+pub fn equal_power_crossfade_gains(Double) -> (Double, Double)
+
+pub fn route_gameplay_combat_cues(GameplayCombatEvent) -> Array[String]
+
+pub fn validate_sound_bank_manifest(SoundBankManifest) -> Result[Unit, AudioError]
+
+// Errors
+
+// Types and methods
+pub struct AbortHandle {
+  id : Int32
+  // private fields
+}
+pub fn AbortHandle::abort(Self) -> Unit
+pub fn AbortHandle::is_aborted(Self) -> Bool
+pub fn AbortHandle::new(Int32, () -> Unit) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AudioContextPhase {
+  Uninitialized
+  NeedsGesture
+  Running
+  Suspended
+  Closed
+  Disposed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AudioError {
+  GestureRequired
+  ContextDisposed
+  InvalidManifest(String)
+  DecodeFailed(String)
+  DecodeAborted
+  InvalidHandle
+  MediaDeckError(String)
+  SpatialOutOfRange
+  BackendUnavailable(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AudioTelemetry {
+  phase : AudioContextPhase
+  context_count : Int32
+  world_epoch : Int32
+  active_voices : Int32
+  retiring_voices : Int32
+  active_ambient_beds : Int32
+  cached_buffers : Int32
+  cached_pcm_bytes : Int32
+  live_host_nodes : Int32
+  admitted_count : Int32
+  choked_count : Int32
+  stale_callbacks_ignored : Int32
+  duplicate_end_callbacks_ignored : Int32
+}
+
+pub struct BrowserMediaDeckPort {
+  // private fields
+}
+pub fn BrowserMediaDeckPort::bootstrap(Self, Int32, @arena.StagingArena) -> Unit
+pub fn BrowserMediaDeckPort::is_bootstrapped(Self) -> Bool
+pub fn BrowserMediaDeckPort::new_headless() -> Self
+pub impl MediaDeckPort for BrowserMediaDeckPort
+
+pub struct BrowserWebAudioPort {
+  // private fields
+}
+pub fn BrowserWebAudioPort::bootstrap(Self, Int32, @arena.StagingArena) -> Unit
+pub fn BrowserWebAudioPort::is_bootstrapped(Self) -> Bool
+pub fn BrowserWebAudioPort::new_headless() -> Self
+pub impl WebAudioPort for BrowserWebAudioPort
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BufferHandle {
+  id : Int32
+  gen : Int32
+  byte_len : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContextHandle {
+  id : Int32
+  gen : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CueSpec {
+  cue_id : String
+  category : String
+  replaces_v2 : String?
+  looping : Bool
+  target_lufs : Double
+  cooldown_ms : Int32
+  max_voices : Int32
+  priority : Int32
+  spatial : Bool
+  ref_distance : Double
+  max_distance : Double
+  rolloff_factor : Double
+  duck_eligible : Bool
+  takes : Array[TakeSpec]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GameplayCombatEvent {
+  PlayerMeleeHit
+  PlayerMeleeAirSwing
+  PlayerMeleeGlance
+  PlayerIncomingDamage
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ListenerPose {
+  pos : Vec3d
+  forward : Vec3d
+  up : Vec3d
+}
+pub fn ListenerPose::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MediaDeckHandle {
+  id : Int32
+  gen : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MediaDeckSlot {
+  DeckA
+  DeckB
+}
+
+pub struct MockMediaDeckPort {
+  live_decks : Map[Int32, MediaDeckSlot]
+  gain_log : Array[RecordedDeckGain]
+  stopped_decks : Array[MediaDeckHandle]
+  loaded_tracks : Array[(MediaDeckHandle, String, String)]
+  // private fields
+}
+pub fn MockMediaDeckPort::new() -> Self
+pub impl MediaDeckPort for MockMediaDeckPort
+
+pub struct MockWebAudioPort {
+  mut now_sec : Double
+  mut defer_decodes : Bool
+  mut fail_next_resume : Bool
+  mut fail_next_decode : Bool
+  mut contexts_created : Int32
+  mut buffers_live : Int32
+  mut buffer_bytes_live : Int32
+  mut last_listener_forward : Vec3d
+  mut last_listener_up : Vec3d
+  started_voices : Array[RecordedVoiceStart]
+  choke_ramps : Array[RecordedChokeRamp]
+  pending_decodes : Array[PendingMockDecode]
+  // private fields
+}
+pub fn MockWebAudioPort::advance_time(Self, Double) -> Unit
+pub fn MockWebAudioPort::complete_decode(Self, Int32) -> Bool
+pub fn MockWebAudioPort::fail_decode(Self, Int32, String) -> Bool
+pub fn MockWebAudioPort::fire_duplicate_voice_ended(Self, VoiceNodeHandle) -> Unit
+pub fn MockWebAudioPort::fire_voice_ended(Self, VoiceNodeHandle) -> Unit
+pub fn MockWebAudioPort::force_deliver_stale_decode(Self, Int32) -> Bool
+pub fn MockWebAudioPort::live_nodes(Self) -> Int32
+pub fn MockWebAudioPort::new() -> Self
+pub fn MockWebAudioPort::set_defer_decodes(Self, Bool) -> Unit
+pub fn MockWebAudioPort::set_fail_next_decode(Self, Bool) -> Unit
+pub fn MockWebAudioPort::set_fail_next_resume(Self, Bool) -> Unit
+pub impl WebAudioPort for MockWebAudioPort
+
+pub struct OstCrossfadeDirector[M] {
+  // private fields
+}
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::dispose(Self[M]) -> Unit
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::init_decks(Self[M], ContextHandle) -> Result[Unit, AudioError]
+pub fn[M] OstCrossfadeDirector::new(M, base_volume? : Double) -> Self[M]
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::switch_track(Self[M], String, String, Bool, Double, (Result[Unit, AudioError]) -> Unit) -> AbortHandle
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::tick(Self[M], Double) -> OstCrossfadeSample
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OstCrossfadeSample {
+  active_deck : MediaDeckSlot
+  outgoing_deck : MediaDeckSlot?
+  incoming_gain : Double
+  outgoing_gain : Double
+  progress : Double
+  active : Bool
+}
+
+pub(all) struct PendingMockDecode {
+  id : Int32
+  take_key : String
+  byte_len : Int32
+  mut settled : Bool
+  mut aborted : Bool
+  // private fields
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PlayRequest {
+  cue_id : String
+  emitter_id : String
+  now_ms : Double
+  gain_scale : Double
+  playback_rate : Double
+  world_pos : Vec3d?
+  bypass_cooldown : Bool
+  priority_override : Int32?
+}
+pub fn PlayRequest::new(String, Double, emitter_id? : String, gain_scale? : Double, playback_rate? : Double, world_pos? : Vec3d?, bypass_cooldown? : Bool, priority_override? : Int32?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordedChokeRamp {
+  handle : VoiceNodeHandle
+  target_gain : Double
+  start_time_sec : Double
+  end_time_sec : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordedDeckGain {
+  deck : MediaDeckHandle
+  gain : Double
+  at_time_sec : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordedVoiceStart {
+  handle : VoiceNodeHandle
+  buf : BufferHandle
+  gain : Double
+  playback_rate : Double
+  looping : Bool
+  relative_pos : Vec3d?
+  ref_distance : Double
+  max_distance : Double
+  rolloff_factor : Double
+  started_at_sec : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SoundBankManifest {
+  schema : String
+  expected_cue_count : Int32
+  expected_take_count : Int32
+  cues : Array[CueSpec]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpatialSample {
+  relative_pos : Vec3d
+  distance : Double
+  attenuation_gain : Double
+  audible : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TakeSpec {
+  take_id : String
+  path : String
+  sha256 : String
+  bytes : Int32
+  sample_rate_hz : Int32
+  channels : Int32
+  measured_lufs : Double
+  true_peak_dbtp : Double
+  audition_flag : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec3d {
+  x : Double
+  y : Double
+  z : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceAdmitDecision {
+  Admitted(VoiceNodeHandle, String, Double)
+  RejectedNotUnlocked
+  RejectedUnknownCue
+  RejectedNoDecodedTake
+  RejectedCooldown
+  RejectedCueCap
+  RejectedCategoryCap
+  RejectedLowerPriority
+  RejectedRetiringPoolFull
+  RejectedOutOfRange
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VoiceNodeHandle {
+  id : Int32
+  gen : Int32
+}
+
+pub struct WebAudioMixer[P] {
+  // private fields
+}
+pub fn[P : WebAudioPort] WebAudioMixer::advance_world_epoch(Self[P]) -> Int32
+pub fn[P] WebAudioMixer::context_handle(Self[P]) -> ContextHandle?
+pub fn[P : WebAudioPort] WebAudioMixer::decode_take(Self[P], String, Bytes, (Result[BufferHandle, AudioError]) -> Unit) -> AbortHandle
+pub fn[P : WebAudioPort] WebAudioMixer::dispose(Self[P]) -> Unit
+pub fn[P] WebAudioMixer::load_manifest(Self[P], SoundBankManifest) -> Result[Unit, AudioError]
+pub fn[P] WebAudioMixer::new(P, decode_cache_max_bytes? : Int32) -> Self[P]
+pub fn[P] WebAudioMixer::phase(Self[P]) -> AudioContextPhase
+pub fn[P : WebAudioPort] WebAudioMixer::play(Self[P], PlayRequest) -> VoiceAdmitDecision
+pub fn[P] WebAudioMixer::register_cue(Self[P], CueSpec) -> Unit
+pub fn[P : WebAudioPort] WebAudioMixer::reset(Self[P]) -> Unit
+pub fn[P] WebAudioMixer::resolve_cue_id(Self[P], String) -> String?
+pub fn[P : WebAudioPort] WebAudioMixer::set_listener_pose(Self[P], ListenerPose) -> Unit
+pub fn[P : WebAudioPort] WebAudioMixer::start_ambient_bed(Self[P], String, String, Bytes, world_pos? : Vec3d?, initial_gain? : Double, (Result[VoiceNodeHandle, AudioError]) -> Unit) -> AbortHandle
+pub fn[P : WebAudioPort] WebAudioMixer::suspend(Self[P], (Result[AudioContextPhase, AudioError]) -> Unit) -> Unit
+pub fn[P : WebAudioPort] WebAudioMixer::telemetry(Self[P]) -> AudioTelemetry
+pub fn[P : WebAudioPort] WebAudioMixer::unlock_with_gesture(Self[P], Bool, (Result[AudioContextPhase, AudioError]) -> Unit) -> Unit
+pub fn[P] WebAudioMixer::world_epoch(Self[P]) -> Int32
+
+// Type aliases
+
+// Traits
+pub(open) trait MediaDeckPort {
+  fn create_deck(Self, ContextHandle, MediaDeckSlot) -> Result[MediaDeckHandle, AudioError]
+  fn load_and_play(Self, MediaDeckHandle, String, String, Bool, Double, (Result[Unit, AudioError]) -> Unit) -> AbortHandle
+  fn set_deck_gain(Self, MediaDeckHandle, Double, Double) -> Result[Unit, AudioError]
+  fn stop_deck(Self, MediaDeckHandle) -> Unit
+  fn dispose_deck(Self, MediaDeckHandle) -> Unit
+}
+
+pub(open) trait WebAudioPort {
+  fn ensure_and_resume(Self, Bool, (Result[(ContextHandle, AudioContextPhase), AudioError]) -> Unit) -> Unit
+  fn suspend(Self, ContextHandle, (Result[AudioContextPhase, AudioError]) -> Unit) -> Unit
+  fn dispose_context(Self, ContextHandle) -> Unit
+  fn current_time_sec(Self, ContextHandle) -> Double
+  fn set_listener_orientation(Self, ContextHandle, Vec3d, Vec3d) -> Unit
+  fn decode_audio(Self, ContextHandle, String, Bytes, (Result[BufferHandle, AudioError]) -> Unit) -> AbortHandle
+  fn release_buffer(Self, ContextHandle, BufferHandle) -> Unit
+  fn start_buffer_source(Self, ContextHandle, BufferHandle, Double, Double, Bool, Vec3d?, Double, Double, Double, (VoiceNodeHandle) -> Unit) -> Result[VoiceNodeHandle, AudioError]
+  fn schedule_fade_and_stop(Self, ContextHandle, VoiceNodeHandle, Double, Double) -> Result[Unit, AudioError]
+  fn set_voice_gain(Self, ContextHandle, VoiceNodeHandle, Double, Double) -> Result[Unit, AudioError]
+  fn stop_and_release_voice(Self, ContextHandle, VoiceNodeHandle) -> Unit
+  fn live_node_count(Self) -> Int32
+}

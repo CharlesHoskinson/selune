@@ -347,6 +347,10 @@ fn normalize_slot(slot : Int32) -> Int32 {
 }
 
 ///|
+///|
+let write_int_digits_scratch : FixedArray[Int32] = FixedArray::make(12, 0)
+
+///|
 fn write_nonneg_int(buf : StringBuilder, n : Int32) -> Unit {
   if n < 10 {
     buf.write_char((48 + n).unsafe_to_char())
@@ -364,8 +368,8 @@ fn write_nonneg_int(buf : StringBuilder, n : Int32) -> Unit {
     buf.write_char((48 + n % 10).unsafe_to_char())
     return
   }
-  // General positive Int32 without heap String allocation
-  let digits : FixedArray[Int32] = FixedArray::make(10, 0)
+  // General positive Int32 without heap Array/String allocation
+  let digits = write_int_digits_scratch
   let mut v = n
   let mut k = 0
   while v > 0 {

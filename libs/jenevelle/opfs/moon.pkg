@@ -1,0 +1,19 @@
+import {
+  "hoskinson/jenevelle/src" @web,
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+  "moonbitlang/core/debug",
+}
+
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "codec.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "lock.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "port.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "mock_opfs.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "opfs_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "opfs_js.mbt": [ "js" ],
+    "opfs_wasm_gc.mbt": [ "wasm-gc" ],
+    "opfs_other.mbt": [ "native", "wasm" ],
+  },
+)

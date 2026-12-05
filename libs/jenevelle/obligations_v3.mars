@@ -1,0 +1,1496 @@
+mars 1.0
+module JenevelleV3 version 0.4.0
+source drwatt "../../openspec/changes/selune-web-v3/requirements.json"
+lean-import JenevelleV3Kernels from "../../spec/JenevelleV3Kernels.lean" sha256 "195c8d13026091558eb973abd763ecb04bd5b90cddd1acd1cf9faccb2248e405"
+
+constants V3Policy:
+  math 0, 1, 2, 3, 4, 8, 30, 32, 600, 4000, 16384, 2147483647
+end
+
+quint OpfsRegion:
+  file "../../spec/jenevelle_v3/opfs.qnt" sha256 "739f50d0586ec0e2041f6d528d0f8e4552a87368f78927099fb4b7961bedfed0"
+  main opfs
+  version "0.35.0"
+  checks inv_commit_owner, inv_waiter, inv_readback, inv_all
+  ir "../../spec/jenevelle_v3/ir/opfs.ir.json" sha256 "e6de779e0704ad7e656038f21210a9f2779b4e566d05bbc9de61fca8d6e6ef90"
+  witness wit_close
+  mode simulation
+  bounds { max-steps = 40, max-samples = 2048, seed = 17 }
+  note "Finite reference states. The abstract transition models require separate browser refinement. Liveness requires fair host replies, close settlement, or timer progress."
+  mutant "opfs inv_commit_owner" file "../../spec/jenevelle_v3/mutants/opfs_inv_commit_owner.qnt" sha256 "a508a3eed3b4fd332203a6251b89f5b43c2a73de68080c94f62f517456d4af8d" expect violates inv_commit_owner, inv_all
+  mutant "opfs inv_waiter" file "../../spec/jenevelle_v3/mutants/opfs_inv_waiter.qnt" sha256 "5da5fcdc5ac10eca91dd356563706095a79cd3bb62d9c950806760013337916e" expect violates inv_waiter, inv_all
+  mutant "opfs inv_readback" file "../../spec/jenevelle_v3/mutants/opfs_inv_readback.qnt" sha256 "71d9c704a538537b640436a254f80e3bc8e6092ddfc4c55cf426b49678a3adbf" expect violates inv_readback, inv_all
+  models inv_commit_owner OpfsCommitOwner
+  models inv_waiter OpfsExpiredWaiter
+  models inv_readback OpfsVerifiedClose
+  models inv_all OpfsRegionCombined
+  conjunction inv_all = inv_commit_owner, inv_waiter, inv_readback
+end
+
+requirement OpfsCommitOwner:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_commit_owner` SHALL PROVE "A write retains its region lock through close settlement and verified readback."
+  intent "A write retains its lock through close settlement and verified readback. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_commit_owner. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-037-commit-phase-lock-barrier"
+  x-evidence.drop "spec/jenevelle_v3/mutants/opfs_inv_commit_owner.qnt,opfs_inv_waiter.qnt,opfs_inv_readback.qnt"
+  covers "d41339d8-b3c3-4c75-adb6-548b85216c35" digest "sha256-ears-utf8-v1:feda41d3b7a03404778de1039d882af91a18d440d8e13f6570256226ada38dec"
+end
+
+requirement OpfsExpiredWaiter:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_waiter` SHALL PROVE "A timed-out waiter cannot enter the region critical section."
+  intent "A timed-out waiter cannot enter the region critical section. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_waiter. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-038-waiter-queue-timeout"
+  covers "2fe36506-2b00-42b0-bf04-fc63f3716fe2" digest "sha256-ears-utf8-v1:57c2704a1615b11246c653fe1296a9f532eeabbb7de6af04e2c754ab266f31ce"
+end
+
+requirement OpfsVerifiedClose:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_readback` SHALL PROVE "Durable acknowledgement requires verified readback from the completed close."
+  intent "Acknowledgement implies verified readback from the completed close. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_readback. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-039-durable-readback"
+  covers "fcd5d81e-e8fb-4f26-9f16-7c2e32e99d9e" digest "sha256-ears-utf8-v1:418af5aa036a491a6c62f4c9d4448c28b7cf204a0c198683101cf2c72bfa50d1"
+end
+
+requirement OpfsRegionCombined:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_all` SHALL PROVE "All three OPFS reference invariants hold simultaneously across reachable states."
+  intent "Every named invariant of the bounded reference state holds together. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_all. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-037-commit-phase-lock-barrier"
+  x-evidence.drop "spec/jenevelle_v3/mutants/opfs_inv_commit_owner.qnt,opfs_inv_waiter.qnt,opfs_inv_readback.qnt"
+  covers "d41339d8-b3c3-4c75-adb6-548b85216c35" digest "sha256-ears-utf8-v1:feda41d3b7a03404778de1039d882af91a18d440d8e13f6570256226ada38dec"
+end
+
+quint WorkerPool:
+  file "../../spec/jenevelle_v3/worker.qnt" sha256 "87e8fd7a03ce68a5ab85aa14627bbff29bb2a0cc810a6c4cb9c6b8e765af3600"
+  main worker
+  version "0.35.0"
+  checks inv_cap, inv_dead_drained, inv_epoch, inv_all
+  ir "../../spec/jenevelle_v3/ir/worker.ir.json" sha256 "b2ff58b6a4f3141d1401ffe08c001acf45aefdfc5dd75fc4de4993b40608c8bc"
+  witness wit_timeout
+  mode simulation
+  bounds { max-steps = 40, max-samples = 2048, seed = 17 }
+  note "Finite reference states. The abstract transition models require separate browser refinement. Liveness requires fair host replies, close settlement, or timer progress."
+  mutant "worker inv_cap" file "../../spec/jenevelle_v3/mutants/worker_inv_cap.qnt" sha256 "7d0d961102da9b30087b2f807d631234362cc0725814fd997551df594baeccc6" expect violates inv_cap, inv_all
+  mutant "worker inv_dead_drained" file "../../spec/jenevelle_v3/mutants/worker_inv_dead_drained.qnt" sha256 "847a51cf05973a8a69b85339bb01b3422928f99d3d655769c988c1c1e2b636ba" expect violates inv_dead_drained, inv_all
+  mutant "worker inv_epoch" file "../../spec/jenevelle_v3/mutants/worker_inv_epoch.qnt" sha256 "2ac87a0474ecfdb0b4591769a214a2db86901e06bd12aa66602bb484fe9674f1" expect violates inv_epoch, inv_all
+  models inv_cap WorkerCapacity
+  models inv_dead_drained WorkerDeadDrained
+  models inv_epoch WorkerEpoch
+  models inv_all WorkerPoolCombined
+  conjunction inv_all = inv_cap, inv_dead_drained, inv_epoch
+end
+
+requirement WorkerCapacity:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_cap` SHALL PROVE "Outstanding worker requests never exceed four concurrent slots."
+  intent "Outstanding requests stay within four slots. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_cap. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-049-worker-dispatch-cap"
+  covers "98f39f60-e250-4540-8e4e-38db6411c16c" digest "sha256-ears-utf8-v1:e51cb6b1188790020ce1c56088f56cc3cd25b81b8f6aa5a4b35d2c4848dcc5b6"
+end
+
+requirement WorkerDeadDrained:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_dead_drained` SHALL PROVE "The third consecutive timeout marks the worker unavailable and drains pending slots."
+  intent "The third consecutive timeout drains the unavailable worker. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_dead_drained. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-051-consecutive-timeout-failure"
+  covers "5fb8da26-01f8-4bdb-9227-cedaf10f6aff" digest "sha256-ears-utf8-v1:2af07de7ba4e6673f7256fa5db2b97c96ae20e2d61cb37885adb38a995b40627"
+end
+
+requirement WorkerEpoch:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_epoch` SHALL PROVE "Replies from obsolete world epochs cannot publish into the active world."
+  intent "Old world replies do not publish. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_epoch. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-052-worker-identity-fencing"
+  covers "a8a96992-295c-4403-a3f6-1b3181a81955" digest "sha256-ears-utf8-v1:842c3aefa381ef6e044ef239fef50b66f39967a81adc56a315072543eaec28fa"
+end
+
+requirement WorkerPoolCombined:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_all` SHALL PROVE "All three worker pool reference invariants hold simultaneously across reachable states."
+  intent "Every named invariant of the bounded reference state holds together. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_all. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-049-worker-dispatch-cap"
+  x-evidence.drop "spec/jenevelle_v3/mutants/worker_inv_cap.qnt,worker_inv_dead_drained.qnt,worker_inv_epoch.qnt"
+  covers "98f39f60-e250-4540-8e4e-38db6411c16c" digest "sha256-ears-utf8-v1:e51cb6b1188790020ce1c56088f56cc3cd25b81b8f6aa5a4b35d2c4848dcc5b6"
+end
+
+quint AudioBudget:
+  file "../../spec/jenevelle_v3/audio.qnt" sha256 "7dabb17f37c41a54894c9779064e06a1226afe7e416a4a68b6c36dc90f890121"
+  main audio
+  version "0.35.0"
+  checks inv_reserve, inv_hurt_cap, inv_choke, inv_all
+  ir "../../spec/jenevelle_v3/ir/audio.ir.json" sha256 "c79a147fb53b99e9087863cc1d3a3e9042c4ef3e897394827b4edac403d281ce"
+  witness wit_three
+  mode simulation
+  bounds { max-steps = 40, max-samples = 2048, seed = 17 }
+  note "Finite reference states. The abstract transition models require separate browser refinement. Liveness requires fair host replies, close settlement, or timer progress."
+  mutant "audio inv_reserve" file "../../spec/jenevelle_v3/mutants/audio_inv_reserve.qnt" sha256 "53fe5cdd70f4c55488f51444d983027a6f1e8dddddccf576c85fde3db9f04877" expect violates inv_reserve, inv_all
+  mutant "audio inv_hurt_cap" file "../../spec/jenevelle_v3/mutants/audio_inv_hurt_cap.qnt" sha256 "904c3d0b176c61a21fbca5620e94aa99a0ca99d394529aed159e64d957cff183" expect violates inv_hurt_cap, inv_all
+  mutant "audio inv_choke" file "../../spec/jenevelle_v3/mutants/audio_inv_choke.qnt" sha256 "dbb283701435965903ca5db5d80f7606bf77e47f2008738878013a53bd4bbca5" expect violates inv_choke, inv_all
+  models inv_reserve AudioReservedCapacity
+  models inv_hurt_cap AudioPlayerHurtCap
+  models inv_choke AudioChokeTime
+  models inv_all AudioBudgetCombined
+  conjunction inv_all = inv_reserve, inv_hurt_cap, inv_choke
+end
+
+requirement AudioReservedCapacity:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_reserve` SHALL PROVE "Ordinary, reserved, and player hurt voices remain bounded by four active slots."
+  intent "Ordinary, reserved and hurt voices share four active slots. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_reserve. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-026-priority-voice-reservation"
+  covers "9b156daa-c1fa-467f-b68c-b3cc4d76d663" digest "sha256-ears-utf8-v1:61b57790a81cde8ddead0b57276eb226f776670421ff589f1de1e372859914d4"
+end
+
+requirement AudioPlayerHurtCap:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_hurt_cap` SHALL PROVE "The player hurt cue occupies at most one active voice slot."
+  intent "The player hurt cue owns at most one active slot. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_hurt_cap. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-027-per-cue-voice-cap"
+  covers "27ccdec2-3e22-497f-9e05-898c38ee205d" digest "sha256-ears-utf8-v1:619726f51d9b147ab1d5522461d873fa08a674e4d00e8660ae3142030089defe"
+end
+
+requirement AudioChokeTime:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_choke` SHALL PROVE "Each displaced voice uses a thirty millisecond choke fade within four retiring slots."
+  intent "Each displaced voice uses a thirty millisecond fade and has a bounded retiring slot. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_choke. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-028-thirty-millisecond-choke"
+  covers "43611174-d5bc-4ba3-a0be-b98bb8ee4f7e" digest "sha256-ears-utf8-v1:b8f29b7055bbc368af9e2aba9e4f3b69e4edc77700023c7e42dd338e38e1bd85"
+end
+
+requirement AudioBudgetCombined:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_all` SHALL PROVE "All three audio mixer reference invariants hold simultaneously across reachable states."
+  intent "Every named invariant of the bounded reference state holds together. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_all. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-026-priority-voice-reservation"
+  x-evidence.drop "spec/jenevelle_v3/mutants/audio_inv_reserve.qnt,audio_inv_hurt_cap.qnt,audio_inv_choke.qnt"
+  covers "9b156daa-c1fa-467f-b68c-b3cc4d76d663" digest "sha256-ears-utf8-v1:61b57790a81cde8ddead0b57276eb226f776670421ff589f1de1e372859914d4"
+end
+
+quint RenderLifetime:
+  file "../../spec/jenevelle_v3/render.qnt" sha256 "2bf491144dc46a288d84f34b969ab64c83600f4082eca5207efaace5ad5a7636"
+  main render
+  version "0.35.0"
+  checks inv_handle, inv_preallocated, inv_disposed, inv_all
+  ir "../../spec/jenevelle_v3/ir/render.ir.json" sha256 "0c5db0a44413c42c5c029ff415a4799965437466b2c48e189620361701b5761f"
+  witness wit_submit
+  mode simulation
+  bounds { max-steps = 40, max-samples = 2048, seed = 17 }
+  note "Finite reference states. The abstract transition models require separate browser refinement. Liveness requires fair host replies, close settlement, or timer progress."
+  mutant "render inv_handle" file "../../spec/jenevelle_v3/mutants/render_inv_handle.qnt" sha256 "1500f87dcae84e87704222700e5d30438f50c56535b55e6eecd4944af36e37ad" expect violates inv_handle, inv_all
+  mutant "render inv_preallocated" file "../../spec/jenevelle_v3/mutants/render_inv_preallocated.qnt" sha256 "a7532b7bf3789f317d3cf9756c8cfc50035da1a5b030352a4e6f5b96b4a91202" expect violates inv_preallocated, inv_all
+  mutant "render inv_disposed" file "../../spec/jenevelle_v3/mutants/render_inv_disposed.qnt" sha256 "53706cf270bfc8ab247963ba0b7b72e1c56b9ef0ce460f7864603d908de11cca" expect violates inv_disposed, inv_all
+  models inv_handle RenderHandleGeneration
+  models inv_preallocated RenderPreallocated
+  models inv_disposed RenderDisposal
+  models inv_all RenderLifetimeCombined
+  conjunction inv_all = inv_handle, inv_preallocated, inv_disposed
+end
+
+requirement RenderHandleGeneration:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_handle` SHALL PROVE "Handles from lost or previous WebGL2 context generations cannot submit draws."
+  intent "Old context generations cannot submit after restoration. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_handle. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-012-graphics-handle-ownership"
+  covers "919f022d-70fc-4c53-8d4b-1bf60abd4455" digest "sha256-ears-utf8-v1:5662365681a1d977dafa9002acae268ac883ee1150eb13e5ab752e6dd402b15c"
+end
+
+requirement RenderPreallocated:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_preallocated` SHALL PROVE "A warmed render submission records zero heap allocation events."
+  intent "A warmed submission records zero allocation events. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_preallocated. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-018-warm-render-allocation-bound"
+  covers "9003629f-0815-49ba-9419-d3d08c03cb8d" digest "sha256-ears-utf8-v1:530991ad5584faf8c189d9911bea7c8f559581dcf9b7900295d67db08811c330"
+end
+
+requirement RenderDisposal:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_disposed` SHALL PROVE "A lost WebGL2 context retains zero live bound GPU resources."
+  intent "A lost graphics context has no bound resource. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_disposed. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-019-graphics-recovery-after-context-loss"
+  covers "1f1ed6b6-e321-4be8-b905-b4577753b643" digest "sha256-ears-utf8-v1:4760aaa007fbc2813d20a0a7f659b5ae38a49e8b5de66f4faf6a579a142cfc7d"
+end
+
+requirement RenderLifetimeCombined:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `inv_all` SHALL PROVE "All three render lifetime reference invariants hold simultaneously across reachable states."
+  intent "Every named invariant of the bounded reference state holds together. Discharge by reachability induction and a separate witness under the pinned Lean and Quint bridge."
+  note "Planned Veil theorem: holds% inv_all. Exercise the pinned reference model and its mutants with mars check --exercise --strict-mutants. A bounded result leaves this induction obligation open."
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-012-graphics-handle-ownership"
+  x-evidence.drop "spec/jenevelle_v3/mutants/render_inv_handle.qnt,render_inv_preallocated.qnt,render_inv_disposed.qnt"
+  covers "919f022d-70fc-4c53-8d4b-1bf60abd4455" digest "sha256-ears-utf8-v1:5662365681a1d977dafa9002acae268ac883ee1150eb13e5ab752e6dd402b15c"
+end
+
+requirement WorkerSilentLiveness:
+  status open
+  scope model
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `silentWorkerBecomesUnavailable` SHALL PROVE "A silent worker with sustained outstanding work eventually becomes unavailable under fair timeout delivery during a fixed epoch."
+  trace "../../spec/jenevelle_v3/worker.qnt#silentWorkerBecomesUnavailable"
+  note "After adding the temporal induction proof, run quint verify spec/jenevelle_v3/worker.qnt --backend veil --temporal silentWorkerBecomesUnavailable --proofs spec/jenevelle_v3/WorkerLivenessProof.lean. In the negative control keep the worker available and saturate the streak at three. The fair counterexample replenishes work between timeouts. Bounded simulation checks the safety invariants and the timeout witness."
+  covers "5fb8da26-01f8-4bdb-9227-cedaf10f6aff" digest "sha256-ears-utf8-v1:2af07de7ba4e6673f7256fa5db2b97c96ae20e2d61cb37885adb38a995b40627"
+end
+
+requirement KernelRevisionBounds:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `nextRevisionBounded` SHALL PROVE "A new bounded revision is above the durable revision and at most the ceiling. The production transition must implement the same policy."
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-042-pending-edit-recovery"
+  x-lean.reference "JenevelleV3.nextRevisionBounded"
+  x-reference-moonprove.target "proofs/web_v3_prove.mbt::v3_next_revision"
+  note "Run (cd spec && lake build JenevelleV3Kernels) and inspect the axiom report. Run (cd libs/jenevelle && moon prove --frozen --deny-warn proofs) with each integer prelude. Run node scripts/verify-web-v3.mjs --requirement SWB3-042 against the production binding. Negative control: Authorize revision ceiling plus one from a durable revision at the ceiling."
+end
+
+requirement KernelRevisionExhaustion:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `nextRevisionAtCeiling` SHALL PROVE "At the revision ceiling the next-revision function refuses the increment. The production transition must implement the same policy."
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-042-pending-edit-recovery"
+  x-lean.reference "JenevelleV3.nextRevisionAtCeiling"
+  x-reference-moonprove.target "proofs/web_v3_prove.mbt::v3_next_revision"
+  note "Run (cd spec && lake build JenevelleV3Kernels) and inspect the axiom report. Run (cd libs/jenevelle && moon prove --frozen --deny-warn proofs) with each integer prelude. Run node scripts/verify-web-v3.mjs --requirement SWB3-042 against the production binding. Negative control: Return a wrapped increment when durable equals ceiling."
+end
+
+requirement KernelCurrentAcknowledgement:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `staleAckKeepsIntent` SHALL PROVE "An acknowledgement below the current edit revision cannot clear it. The production transition must implement the same policy."
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-042-pending-edit-recovery"
+  x-lean.reference "JenevelleV3.staleAckKeepsIntent"
+  note "Run (cd spec && lake build JenevelleV3Kernels) and inspect the axiom report. Run node scripts/verify-web-v3.mjs --requirement SWB3-042 against the production binding. Negative control: Clear intent at revision 8 from acknowledgement and durable revision 7."
+end
+
+requirement KernelWorkerAdmission:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `admitWorkerBounded` SHALL PROVE "Admission preserves the four-request bound. The production transition must implement the same policy."
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-049-worker-dispatch-cap"
+  x-lean.reference "JenevelleV3.admitWorkerBounded"
+  x-reference-moonprove.target "proofs/web_v3_prove.mbt::v3_worker_admit"
+  note "Run (cd spec && lake build JenevelleV3Kernels) and inspect the axiom report. Run (cd libs/jenevelle && moon prove --frozen --deny-warn proofs) with each integer prelude. Run node scripts/verify-web-v3.mjs --requirement SWB3-049 against the production binding. Negative control: Admit a fifth outstanding request."
+end
+
+requirement KernelWorkerTimeoutDrain:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `thirdTimeoutDrains` SHALL PROVE "The third consecutive timeout returns unavailable with zero outstanding requests. The production transition must implement the same policy."
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-051-consecutive-timeout-failure"
+  x-lean.reference "JenevelleV3.thirdTimeoutDrains"
+  note "Run (cd spec && lake build JenevelleV3Kernels) and inspect the axiom report. Run node scripts/verify-web-v3.mjs --requirement SWB3-051 against the production binding. Negative control: Retain one outstanding request at the third consecutive timeout."
+end
+
+requirement KernelVoiceAdmission:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `priorityRespectsHurtCap` SHALL PROVE "Priority bypass cannot override the one-voice player hurt cap. The production transition must implement the same policy."
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-027-per-cue-voice-cap"
+  x-lean.reference "JenevelleV3.priorityRespectsHurtCap"
+  x-reference-moonprove.target "proofs/web_v3_prove.mbt::v3_voice_admit"
+  note "Run (cd spec && lake build JenevelleV3Kernels) and inspect the axiom report. Run (cd libs/jenevelle && moon prove --frozen --deny-warn proofs) with each integer prelude. Run node scripts/verify-web-v3.mjs --requirement SWB3-027 against the production binding. Negative control: Let priority bypass admit a second active player hurt voice."
+end
+
+requirement KernelUploadBounds:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `uploadEndBound` SHALL PROVE "Accepted offsets and counts remain within preallocated capacity. The production transition must implement the same policy."
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-020-bounded-submission-buffers"
+  x-lean.reference "JenevelleV3.uploadEndBound"
+  x-reference-moonprove.target "proofs/web_v3_prove.mbt::v3_upload_fits"
+  note "Run (cd spec && lake build JenevelleV3Kernels) and inspect the axiom report. Run (cd libs/jenevelle && moon prove --frozen --deny-warn proofs) with each integer prelude. Run node scripts/verify-web-v3.mjs --requirement SWB3-020 against the production binding. Negative control: Accept an upload at capacity minus one with count two."
+end
+
+requirement KernelStaleHandleRejection:
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle formal verification"
+  THE `staleHandleRefused` SHALL PROVE "A stale generation fails the handle admission predicate. The production transition must implement the same policy."
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-012-graphics-handle-ownership"
+  x-lean.reference "JenevelleV3.staleHandleRefused"
+  note "Run (cd spec && lake build JenevelleV3Kernels) and inspect the axiom report. Run node scripts/verify-web-v3.mjs --requirement SWB3-012 against the production binding. Negative control: Accept a handle from the previous context generation."
+end
+
+requirement SWB3_001 "Target interface parity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/canvas-input-raf/spec.md#requirement-swb3-001-target-interface-parity"
+  THE `canvas_input_raf` SHALL PROVE "When a Jenevelle v3 package builds for native, js, and wasm-gc, the Jenevelle runtime shall expose identical public package signatures on those targets."
+  intent "All three interfaces match. The native browser port emits the same typed results under deterministic fault injection."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-001. Negative control: Compile a target-private host type into the js public interface."
+  covers "21467484-c529-4de2-a146-128c8652f496" digest "sha256-ears-utf8-v1:6e23fccfb99cbacd5601505ccffc766d0bba9eb20d39455378eb8dc77eee88e6"
+end
+
+requirement SWB3_002 "Explicit browser bootstrap":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/canvas-input-raf/spec.md#requirement-swb3-002-explicit-browser-bootstrap"
+  THE `canvas_input_raf` SHALL PROVE "When a Wasm-GC application lacks an explicit browser bootstrap, the Jenevelle bridge shall expose only the headless host port."
+  intent "No DOM, WebGL2, Worker, IndexedDB, or Web Audio effect occurs before admission."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-002. Negative control: Open a live host during module initialization."
+  covers "76e87ad6-449a-4b23-abc2-0e0e0766b466" digest "sha256-ears-utf8-v1:19604a6feab28655f23ea1322a23ad4bcc16b68a5b004e2b1cfbd64e45cdfadb"
+end
+
+requirement SWB3_003 "Positive operation allowlist":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/canvas-input-raf/spec.md#requirement-swb3-003-positive-operation-allowlist"
+  THE `canvas_input_raf` SHALL REFUSE "If a WebIDL operation has no approved entry in the v3 operation manifest, then the Jenevelle generator shall reject that operation."
+  intent "The approved method generates one exact import. The unlisted method fails generation before output publication."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-003. Negative control: Admit every method of an allowlisted interface."
+  covers "9ac8b4f6-2e05-4367-9085-665ec1f6cf1e" digest "sha256-ears-utf8-v1:9de6c1cd1411280cca142a56730e7f9a5efe5cfc0a1087ff60260bbb3a2c16ea"
+end
+
+requirement SWB3_004 "Bridge ABI admission":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/canvas-input-raf/spec.md#requirement-swb3-004-bridge-abi-admission"
+  THE `canvas_input_raf` SHALL REFUSE "If a generated import manifest differs from its pinned v3 ABI digest, then the Jenevelle bootstrap shall refuse to start the application."
+  intent "The bootstrap returns a typed ABI error before start or any user effect. Matched imports start exactly once."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-004. Negative control: Compare only the version or first digest word."
+  covers "8875f8b5-0687-46c4-98a1-c500e0d8d8a3" digest "sha256-ears-utf8-v1:19dc4acbb32d8a9845da80e3c502f2c95d97ecb6cb364163a2542c14496349df"
+end
+
+requirement SWB3_005 "Strict browser policy":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/canvas-input-raf/spec.md#requirement-swb3-005-strict-browser-policy"
+  THE `canvas_input_raf` SHALL PROVE "While the Jenevelle browser runtime executes its strict CSP profile, the runtime shall use only the declared external same-origin modules and resources."
+  intent "Both Wasm-GC string modes and js start with zero policy violations. The shell has zero inline script blocks or event attributes."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-005. Negative control: Use inline bootstrap, eval, new Function, or an undeclared worker origin."
+  covers "bbca5d59-31cb-4a04-9621-685efb94072e" digest "sha256-ears-utf8-v1:9340cfc1a905e0df35e591682f77222606528496c7d919b14a1766830c877d93"
+end
+
+requirement SWB3_006 "Generated glue byte budget":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/canvas-input-raf/spec.md#requirement-swb3-006-generated-glue-byte-budget"
+  THE `canvas_input_raf` SHALL PROVE "When a production web flavor is packaged, the Jenevelle build shall limit its reachable generated JavaScript glue to 16384 Brotli bytes."
+  intent "The sum meets the budget for each flavor. A revised budget requires an approved exact digest and numeric replacement cap."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-006. Negative control: Omit an imported worker module, or collapse separately served URLs with identical bytes."
+  covers "7844c810-ce2c-414f-b42a-a0057f2cc3e5" digest "sha256-ears-utf8-v1:cd3fe489ce0c88558a39b343afeaf6a6f4cc4eb1953cbd8ce7ede684de15e7f9"
+end
+
+requirement SWB3_007 "Host disposal and callback ownership":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/canvas-input-raf/spec.md#requirement-swb3-007-host-disposal-and-callback-ownership"
+  THE `canvas_input_raf` SHALL PROVE "When a Jenevelle host is disposed, the runtime shall invalidate its owned handles and callbacks."
+  intent "Every owned effect is cancelled or ignored exactly once. New host generations work independently."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-007. Negative control: Recycle a host slot while an old callback can still act."
+  covers "33eb4ec6-d9dd-4a20-a614-53aae06ec70e" digest "sha256-ears-utf8-v1:9d6f3c0d31133373308d9b7558cc09b4db0e7ff222912fc45a6b87ec157ae2a0"
+end
+
+requirement SWB3_008 "Monotonic frame clock":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/canvas-input-raf/spec.md#requirement-swb3-008-monotonic-frame-clock"
+  THE `canvas_input_raf` SHALL PROVE "When the browser schedules a frame, the Jenevelle canvas port shall deliver one monotonic timestamp to the active frame owner."
+  intent "There is a single outstanding frame request. Time is clamped at the application boundary and never steps backward."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-008. Negative control: Advance simulation twice from one callback or reissue frames after disposal."
+  covers "fdf7fd5b-7d0f-485f-a068-92b706b7d37d" digest "sha256-ears-utf8-v1:dc80fcac4723c8327bc8fd1bd1ff94eb9e975b46afdcfbdd4d6d9c4f5ba52604"
+end
+
+requirement SWB3_009 "Pointer and gesture arbitration":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/canvas-input-raf/spec.md#requirement-swb3-009-pointer-and-gesture-arbitration"
+  THE `canvas_input_raf` SHALL PROVE "When a trusted pointer gesture changes canvas input ownership, the Jenevelle canvas port shall commit one transition under the active input epoch."
+  intent "The owner, look deltas, button state and gesture outcome match the pinned trace. Late grants have no effect."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-009. Negative control: Let one drag send both locked and unlocked deltas or acquire lock after a menu takes focus."
+  covers "4faeba9a-ca97-452c-8279-caa75762fb52" digest "sha256-ears-utf8-v1:6331e754f19336396a42d56ed9017ba59ed7f8379738a7e0288a29f7b8ae793f"
+end
+
+requirement SWB3_010 "Canvas resize and input bounds":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle host and bridge maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/canvas-input-raf/spec.md#requirement-swb3-010-canvas-resize-and-input-bounds"
+  THE `canvas_input_raf` SHALL PROVE "When the canvas viewport or device scale changes, the Jenevelle canvas port shall publish a bounded canonical viewport snapshot."
+  intent "Backing dimensions and hit coordinates share the same snapshot. Invalid sizes leave the last valid state intact."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-010. Negative control: Compute hit coordinates using a stale backing size."
+  covers "d372ca5a-9bcb-4fb6-b51b-3ed9c7b37baf" digest "sha256-ears-utf8-v1:918cc7f61c3c3d99a81f53c4e845667657bcbf5b8a52a4e393f2b71eae593802"
+end
+
+requirement SWB3_011 "WebGL2 context profile":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-011-webgl2-context-profile"
+  THE `webgl2_runtime` SHALL PROVE "When the renderer opens its canvas, the Jenevelle WebGL2 port shall request the pinned context attributes."
+  intent "The profile requests stencil true. Capability denial returns a typed result before resource creation."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-011. Negative control: Start a WebGL1 or stencil-free context for the v3 path."
+  covers "e8fd2292-1837-4a93-b304-6ae66a5c6beb" digest "sha256-ears-utf8-v1:0f398a8d96f53405fe7c4e7ff3ad7cb10699b5458a05bcb7849e151ebad3acb8"
+end
+
+requirement SWB3_012 "Graphics handle ownership":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-012-graphics-handle-ownership"
+  THE `webgl2_runtime` SHALL REFUSE "If a graphics handle belongs to a different context or generation, then the Jenevelle WebGL2 port shall refuse its use."
+  intent "No stale or cross-context operation reaches WebGL. Release occurs once for every owned resource."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-012. Negative control: Accept a reused slot without comparing its generation."
+  note "Reference model: @row(RenderHandleGeneration). Production refinement and browser evidence remain open."
+  covers "919f022d-70fc-4c53-8d4b-1bf60abd4455" digest "sha256-ears-utf8-v1:5662365681a1d977dafa9002acae268ac883ee1150eb13e5ab752e6dd402b15c"
+end
+
+requirement SWB3_013 "Packed terrain attributes":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-013-packed-terrain-attributes"
+  THE `webgl2_runtime` SHALL PROVE "When the renderer binds packed v1 terrain, the Jenevelle WebGL2 port shall bind two unsigned integer words per eight-byte vertex."
+  intent "The uvec2 path yields the expected attributes at chunk seams and signed positions."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-013. Negative control: Use normalized floating attributes or a stride other than eight."
+  covers "8b3aa57b-482b-453d-b825-c138e4fc67fb" digest "sha256-ears-utf8-v1:945e7ccbfb1c2391c79314805f3c6658d3d5ab0417f414e5c50d8fee0dcf31c8"
+end
+
+requirement SWB3_014 "Subchunk replacement and removal":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-014-subchunk-replacement-and-removal"
+  THE `webgl2_runtime` SHALL PROVE "When a new mesh supersedes a packed subchunk, the Jenevelle renderer shall replace the prior GPU resources for its signed subchunk key."
+  intent "The empty subchunk removes its prior VAO and VBO. Other subchunks remain live until their own release."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-014. Negative control: Skip the replacement call on empty payload."
+  covers "8c262a85-176c-42dc-9d3c-4b1632f2bed7" digest "sha256-ears-utf8-v1:68c3b822117ee61b3bb202dd3a57f51792bd5ffaff58cd2c7c1fe74ac4270417"
+end
+
+requirement SWB3_015 "Instanced rendering":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-015-instanced-rendering"
+  THE `webgl2_runtime` SHALL PROVE "When the application submits a same-kind instance batch, the Jenevelle WebGL2 port shall issue one instanced draw for that batch."
+  intent "Instance counts and identities agree. A batch uses one draw and typed upload offsets match their bounds."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-015. Negative control: Issue one draw per instance or submit trailing capacity as active data."
+  covers "26aeab29-5555-41dc-bce2-c0773e26c45e" digest "sha256-ears-utf8-v1:0caf1dce679e3dbe021eef829b3fe00282994417aa02c7452745d03bb21ce6e0"
+end
+
+requirement SWB3_016 "Depth stencil bloom transfer":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-016-depth-stencil-bloom-transfer"
+  THE `webgl2_runtime` SHALL PROVE "When bloom requires depth transfer, the Jenevelle renderer shall blit depth between framebuffer attachments with the pinned depth-stencil format."
+  intent "Attachments are complete. Depth transfer has zero GL errors and matches the occlusion fixture."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-016. Negative control: Blit from a color-only source or mismatched depth attachment."
+  covers "f2827bf8-2ec9-4f70-b4a0-bb4bf53113d0" digest "sha256-ears-utf8-v1:53d60ac8b9e6748fd9b08e058ea1b624f3019a20f7b3e0fc71f77ebcca88d073"
+end
+
+requirement SWB3_017 "Bloom availability fallback":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-017-bloom-availability-fallback"
+  THE `webgl2_runtime` SHALL PROVE "If float color targets or bloom buffers are unavailable, then the Jenevelle renderer shall select the additive fallback path."
+  intent "No partial bloom graph becomes live. The fallback renders the additive orb glow and releases failed resources."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-017. Negative control: Publish an incomplete framebuffer or omit the glow in fallback."
+  covers "90b93b88-179c-4e3e-b139-1a4c2ad6e140" digest "sha256-ears-utf8-v1:1738fb517e5535c0b3e89e7f6c3011c4b2f21aefe39e772aad421b26f68cba3a"
+end
+
+requirement SWB3_018 "Warm render allocation bound":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-018-warm-render-allocation-bound"
+  THE `webgl2_runtime` SHALL PROVE "While a warmed render frame runs without uploads or resizes, the Jenevelle renderer shall allocate zero heap objects across application, generated glue, and HUD code."
+  intent "Combined Wasm-GC, application, generated glue, and HUD instrumentation reports zero heap allocations and zero per-frame buffer copies."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-018. Negative control: Grow an array at the fifth gear drop or materialize a particle staging array."
+  note "Reference model: @row(RenderPreallocated). Production refinement and browser evidence remain open."
+  covers "9003629f-0815-49ba-9419-d3d08c03cb8d" digest "sha256-ears-utf8-v1:530991ad5584faf8c189d9911bea7c8f559581dcf9b7900295d67db08811c330"
+end
+
+requirement SWB3_019 "Graphics recovery after context loss":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-019-graphics-recovery-after-context-loss"
+  THE `webgl2_runtime` SHALL PROVE "When a lost WebGL2 context is restored, the Jenevelle renderer shall reconstruct resources from the current immutable scene inputs."
+  intent "The rebuilt scene uses current data. Old handles and completions never submit."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-019. Negative control: Reuse a context-loss handle for the replacement generation."
+  note "Reference model: @row(RenderDisposal). Production refinement and browser evidence remain open."
+  covers "1f1ed6b6-e321-4be8-b905-b4577753b643" digest "sha256-ears-utf8-v1:4760aaa007fbc2813d20a0a7f659b5ae38a49e8b5de66f4faf6a579a142cfc7d"
+end
+
+requirement SWB3_020 "Bounded submission buffers":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-020-bounded-submission-buffers"
+  THE `webgl2_runtime` SHALL REFUSE "If a graphics upload exceeds its declared source or destination range, then the Jenevelle WebGL2 port shall refuse the upload."
+  intent "Valid empty and bounded writes preserve capacity and active lengths. The invalid upload causes no partial write."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-020. Negative control: Clamp an invalid source silently or transfer a stale tail."
+  covers "f3ea91ba-149f-41a0-8b86-e8e8091d332e" digest "sha256-ears-utf8-v1:463372a479ab64e705a191ecc969acf0ba8ce0e60bf56e01b25ff6670cdfc5d7"
+end
+
+requirement SWB3_021 "Scene pass fidelity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-021-scene-pass-fidelity"
+  THE `webgl2_runtime` SHALL PROVE "When the game submits the v3 scene fixture, the Jenevelle renderer shall preserve the declared pass outputs."
+  intent "Pass order, occlusion and declared decoded assets match. Unknown portals remain visible."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-021. Negative control: Conflate bloom and lit passes or cull a portal with unknown visibility."
+  covers "6bb18692-9a23-4317-b9d3-a6b2016efed5" digest "sha256-ears-utf8-v1:7115435c882c2f730847104fc668863d6722161cf85441fcdb29bf70ff31dfa8"
+end
+
+requirement SWB3_022 "Web Audio gesture admission":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle Web Audio maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-022-web-audio-gesture-admission"
+  THE `webaudio_runtime` SHALL PROVE "When the player performs a trusted audio gesture, the Jenevelle Web Audio port shall resume one context for the active session."
+  intent "The typed phase and context count match the trace. Disposed contexts stay silent."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-022. Negative control: Create an additional context on each gesture or play before unlock."
+  covers "c87d4ce5-34bf-49b8-a54c-45330ef1599d" digest "sha256-ears-utf8-v1:bdb4e370a737c369ad50cc61ec8f8283bf5dabc2e9331fbb57aacbc1805d995a"
+end
+
+requirement SWB3_023 "SFX manifest integrity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle Web Audio maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-023-sfx-manifest-integrity"
+  THE `webaudio_runtime` SHALL PROVE "When the mixer loads a v3 sound bank, the Jenevelle audio runtime shall verify the declared cue and take inventory."
+  intent "The accepted bank matches the pinned manifest with no missing and no duplicated declared take."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-023. Negative control: Drop a variant or substitute an unpinned audio file."
+  covers "465e0ca7-04d4-4d48-9231-62dd885c12c2" digest "sha256-ears-utf8-v1:8724855f33aae7e09a2d272ea04a528df1088514cbc73285c7f93408868d2ee1"
+end
+
+requirement SWB3_024 "Decoded first variation selection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle Web Audio maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-024-decoded-first-variation-selection"
+  THE `webaudio_runtime` SHALL PROVE "When a cue has more than one decoded take, the Jenevelle mixer shall choose the next eligible take in deterministic round-robin order."
+  intent "Selection uses decoded takes and keeps one cursor per cue. Undecoded takes never stall playback."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-024. Negative control: Wait for an undecoded take before using a ready variant."
+  covers "bf6edbdf-394f-457b-a050-524936c01134" digest "sha256-ears-utf8-v1:8b3f7f0fd6a7425b3e75e307dbb7b5af3e7657cc5ceb3d8fe74095a7ed7048b7"
+end
+
+requirement SWB3_025 "Per emitter cooldown":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle Web Audio maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-025-per-emitter-cooldown"
+  THE `webaudio_runtime` SHALL PROVE "When two emitters request the same cue, the Jenevelle mixer shall apply cooldown independently to each emitter identity."
+  intent "Both distinct emitters play once. The repeated emitter is suppressed without advancing another cursor."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-025. Negative control: Use one cooldown clock per cue or derive source identity by proximity."
+  covers "aaa756c8-5890-4d85-9d67-1f96e2bd2b8c" digest "sha256-ears-utf8-v1:80d36b487cd7726abc0313220bec48c80c037f6bfa37812bf2b6ef5c2dcd3540"
+end
+
+requirement SWB3_026 "Priority voice reservation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle Web Audio maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-026-priority-voice-reservation"
+  THE `webaudio_runtime` SHALL PROVE "When eligible requests with priority at least ten compete with lower-priority audio, the Jenevelle mixer shall apply the four-voice reserved admission policy."
+  intent "All three telegraphs are admitted and reserved active count never exceeds four. Priority nine obeys the ordinary category limit. Priority eleven uses the priority admission path."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-026. Negative control: Enforce category cap before priority reservation or admit a fifth reserved voice."
+  note "Reference model: @row(AudioReservedCapacity). Production refinement and browser evidence remain open."
+  covers "9b156daa-c1fa-467f-b68c-b3cc4d76d663" digest "sha256-ears-utf8-v1:61b57790a81cde8ddead0b57276eb226f776670421ff589f1de1e372859914d4"
+end
+
+requirement SWB3_027 "Per cue voice cap":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle Web Audio maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-027-per-cue-voice-cap"
+  THE `webaudio_runtime` SHALL REFUSE "While a player hurt voice is active, the Jenevelle mixer shall suppress overlapping requests for that cue."
+  intent "Only one player hurt voice is active. Priority bypass applies only to the soft category cap."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-027. Negative control: Apply priority reservation before the hard per-cue cap."
+  note "Reference model: @row(AudioPlayerHurtCap). Production refinement and browser evidence remain open."
+  covers "27ccdec2-3e22-497f-9e05-898c38ee205d" digest "sha256-ears-utf8-v1:619726f51d9b147ab1d5522461d873fa08a674e4d00e8660ae3142030089defe"
+end
+
+requirement SWB3_028 "Thirty millisecond choke":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle Web Audio maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-028-thirty-millisecond-choke"
+  THE `webaudio_runtime` SHALL PROVE "When an admitted cue displaces an owned voice, the Jenevelle mixer shall schedule a thirty millisecond choke fade."
+  intent "One ramp reaches zero at thirty milliseconds before stop and cleanup. A full retiring pool refuses another preemption until a tail releases its slot."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-028. Negative control: Hard-stop the displaced voice or allocate a fifth retiring slot."
+  note "Reference model: @row(AudioChokeTime). Production refinement and browser evidence remain open."
+  covers "43611174-d5bc-4ba3-a0be-b98bb8ee4f7e" digest "sha256-ears-utf8-v1:b8f29b7055bbc368af9e2aba9e4f3b69e4edc77700023c7e42dd338e38e1bd85"
+end
+
+requirement SWB3_029 "Spatial attenuation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle Web Audio maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-029-spatial-attenuation"
+  THE `webaudio_runtime` SHALL PROVE "When a sound source moves across local or distant world coordinates, the Jenevelle audio runtime shall apply listener-relative spatial positioning with the pinned zero-taper rolloff curve."
+  intent "Gain and channel orientation match the reference curve. Gain is zero beyond the maximum."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-029. Negative control: Retain nonzero distant gain or swap listener axes."
+  covers "4d4a6475-9f69-47d1-9d47-cfbb1b59ad11" digest "sha256-ears-utf8-v1:98d0248c158700e4303d5243cae56e5de4a0109c07aa76900095d7c92fc7be62"
+end
+
+requirement SWB3_030 "Ambient loop ownership":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle Web Audio maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-030-ambient-loop-ownership"
+  THE `webaudio_runtime` SHALL PROVE "When the world changes its active ambient bed, the Jenevelle mixer shall transfer the loop under the current world epoch."
+  intent "One permitted loop per bed remains. The old world cannot restart its loop."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-030. Negative control: Start a stale ambient loop when its promise finally resolves."
+  covers "2683c78b-ca77-4510-a9b7-05d41bc727f0" digest "sha256-ears-utf8-v1:3f2cff4790c445fa5c466ff93d8f829e24000221e0f3e5ffd1f51d79656f9d1e"
+end
+
+requirement SWB3_031 "Gameplay cue routing":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle Web Audio maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-031-gameplay-cue-routing"
+  THE `webaudio_runtime` SHALL PROVE "When a player melee strike damages a mob, the Selunecraft audio router shall emit the combat swing cue for that strike."
+  intent "The hit routes to combat_swing, incoming damage routes to player hurt, and glance uses its distinct cue."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-031. Negative control: Route outgoing melee damage to act.player.hurt."
+  covers "847ec511-93c1-4330-b53b-0e454597e24e" digest "sha256-ears-utf8-v1:809a801c3b2db610789ce7af426d6635b8fd21560d7dafb561ed18ce82bc7f10"
+end
+
+requirement SWB3_032 "Typed audio lifetime":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle Web Audio maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-032-typed-audio-lifetime"
+  THE `webaudio_runtime` SHALL PROVE "When an audio buffer finishes or faults, the Jenevelle mixer shall settle its ownership once."
+  intent "The typed port reports the exact failure and all live node and byte counters return to baseline."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-032. Negative control: Release a counted voice twice or retain a detached AudioNode."
+  covers "5f9d677f-4c8e-44f9-b25c-7f3136ae88cd" digest "sha256-ears-utf8-v1:da3303eda62b6adaaf465c827e73f91138f1c38d93a1b58a4d6bff5bc0c8d02e"
+end
+
+requirement SWB3_033 "Canonical region codec":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-033-canonical-region-codec"
+  THE `opfs_storage` SHALL PROVE "When a region file is encoded, the Jenevelle OPFS codec shall produce the versioned canonical chunk records."
+  intent "The existing bytes decode exactly. A canonical chunk remains distinct from the worker envelope with an active residency."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-033. Negative control: Pass a 24588-byte canonical record directly to the 24604-byte worker decoder."
+  covers "607a76b2-4201-478e-9719-23df6156fc99" digest "sha256-ears-utf8-v1:b33d1ae4a47fa245267c799683a6eeb76560f4babb85d2d51ecc6a5467400e67"
+end
+
+requirement SWB3_034 "Signed region addressing":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-034-signed-region-addressing"
+  THE `opfs_storage` SHALL PROVE "When a chunk key is mapped to a region, the Jenevelle storage runtime shall use floor division for signed coordinates."
+  intent "Region and local index match exact signed arithmetic for both axes. Local coordinates stay in 0 through 31."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-034. Negative control: Use truncating division for negative keys."
+  covers "a2818a50-e045-493c-9ece-bb04b0ca38ec" digest "sha256-ears-utf8-v1:ac9f21f14548797c292864a47fe59364410e2723fc4addcc4f86cac8bdfae46d"
+end
+
+requirement SWB3_035 "Canonical lock key":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-035-canonical-lock-key"
+  THE `opfs_storage` SHALL PROVE "When a writer opens a region transaction, the Jenevelle OPFS port shall use its canonical world and region lock key."
+  intent "Only the same key serializes. Each lock name is injective over the admitted key domain."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-035. Negative control: Key locks by per-handle identity or ambiguous string concatenation."
+  covers "a1a56e8d-99f6-42a5-8fa2-fb0759c35192" digest "sha256-ears-utf8-v1:98463d1c075959214cc4fe2d1c254edca9a8089a28de34a14b344900a4073206"
+end
+
+requirement SWB3_036 "Precommit timeout abort":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-036-precommit-timeout-abort"
+  THE `opfs_storage` SHALL PROVE "If an OPFS writer times out before commit, then the Jenevelle OPFS port shall abort its tentative write."
+  intent "The old write never closes or publishes. The next writer can commit and the typed failure is timeout."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-036. Negative control: Let precommit work close after its timeout and overwrite the new bytes."
+  covers "2461e99a-533c-4ef0-b91d-5b047c5c405f" digest "sha256-ears-utf8-v1:26a4afc3f4f3ed5f7aa5a51322d98a4bb3d8e357c5de140b0794c846e1a13e7c"
+end
+
+requirement SWB3_037 "Commit phase lock barrier":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-037-commit-phase-lock-barrier"
+  THE `opfs_storage` SHALL PROVE "While an OPFS write is closing or its durable readback is unresolved, the Jenevelle OPFS port shall hold the region lock asynchronously without blocking the animation frame callback."
+  intent "Tab 2 cannot enter during close or readback. When the lock is released, tab 2 can commit revision 8 and a fresh handle sees revision 8."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-037. Negative control: Release on the old deadline and force revision 7 to publish after revision 8. In a separate mutant release after close but before verified readback."
+  note "Reference model: @row(OpfsCommitOwner). Production refinement and browser evidence remain open."
+  covers "d41339d8-b3c3-4c75-adb6-548b85216c35" digest "sha256-ears-utf8-v1:feda41d3b7a03404778de1039d882af91a18d440d8e13f6570256226ada38dec"
+end
+
+requirement SWB3_038 "Waiter queue timeout":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-038-waiter-queue-timeout"
+  THE `opfs_storage` SHALL PROVE "If an OPFS lock waiter reaches its queue deadline, then the Jenevelle OPFS port shall cancel that waiter."
+  intent "Both expired waiters report queue timeout without entering the critical section. The next eligible waiter can acquire and write."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-038. Negative control: Keep an expired waiter in the local queue or omit cancellation of the pending browser lock request."
+  note "Reference model: @row(OpfsExpiredWaiter). Production refinement and browser evidence remain open."
+  covers "2fe36506-2b00-42b0-bf04-fc63f3716fe2" digest "sha256-ears-utf8-v1:57c2704a1615b11246c653fe1296a9f532eeabbb7de6af04e2c754ab266f31ce"
+end
+
+requirement SWB3_039 "Durable readback":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-039-durable-readback"
+  THE `opfs_storage` SHALL PROVE "When OPFS commits a chunk write, the Jenevelle storage runtime shall acknowledge it only after verified durable readback."
+  intent "Durable acknowledgement includes exact world key, chunk key, revision and bytes. Failure retains pending work. A later writer waits for revalidation of uncertain publication."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-039. Negative control: Acknowledge before close or skip readback identity. In a separate mutant write while the close outcome still needs serialized revalidation."
+  note "Reference model: @row(OpfsVerifiedClose). Production refinement and browser evidence remain open."
+  covers "fcd5d81e-e8fb-4f26-9f16-7c2e32e99d9e" digest "sha256-ears-utf8-v1:418af5aa036a491a6c62f4c9d4448c28b7cf204a0c198683101cf2c72bfa50d1"
+end
+
+requirement SWB3_040 "Stale revision refusal":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-040-stale-revision-refusal"
+  THE `opfs_storage` SHALL REFUSE "If a chunk write has a revision below the durable revision, then the Jenevelle store shall reject that write as stale."
+  intent "Revision 1 leaves durable bytes unchanged and reports revision 7. Revision 8 can commit."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-040. Negative control: Overwrite revision 7 with delayed revision 1."
+  covers "a3a3d365-dd30-45bb-b227-0d679d8ff271" digest "sha256-ears-utf8-v1:f0ac332a1233dbeac5e9a197f063df13dbdfadd4bb3cfe421c9cd593a5a50335"
+end
+
+requirement SWB3_041 "Same revision equality":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-041-same-revision-equality"
+  THE `opfs_storage` SHALL PROVE "When a write repeats the durable revision, the Jenevelle store shall classify it by exact payload equality."
+  intent "Equal bytes yield idempotent acknowledgement. Unequal bytes yield a conflict with the durable revision intact."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-041. Negative control: Treat a conflicting payload at the same revision as idempotent."
+  covers "21fb532e-5a5d-41df-8a6b-d114eef7d485" digest "sha256-ears-utf8-v1:48dd84794eaf83726227ae8fac1e27169d02a7adf20feeeb5677aaff5ba48825"
+end
+
+requirement SWB3_042 "Pending edit recovery":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-042-pending-edit-recovery"
+  THE `opfs_storage` SHALL PROVE "If a chunk write fails or conflicts, then the Selunecraft edit controller shall retain the current edit for retry."
+  intent "Only the current edit can be cleared by its matching acknowledgement. Retry uses the durable revision and session fence. A same-revision conflict requires explicit reconciliation before retry."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-042. Negative control: Drop a same-revision conflict or clear a newer edit on old completion."
+  covers "4541ae52-bc17-4232-9778-6a3cb44998b4" digest "sha256-ears-utf8-v1:7c88bc96ff5704007ee89f180cc22eb49647ab0a296e3b85227e24f9206dfab4"
+end
+
+requirement SWB3_043 "Preopen edit queue":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-043-preopen-edit-queue"
+  THE `opfs_storage` SHALL PROVE "While the authoritative store is opening, the Selunecraft edit controller shall retain pending edits for that world epoch."
+  intent "The current edit flushes after open. The stale world never writes into the replacement store."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-043. Negative control: Discard the pending set on successful open or carry it into another world."
+  covers "f2f1d90d-74a0-47a9-88f3-f037e48984d3" digest "sha256-ears-utf8-v1:fb5dc2e1e63393f64c078f9020d3676a06f58f2486b913375af7213034f140e6"
+end
+
+requirement SWB3_044 "Authoritative store selection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-044-authoritative-store-selection"
+  THE `opfs_storage` SHALL PROVE "If a world creation probe rejects OPFS and validates IndexedDB, then the Jenevelle storage runtime shall persist IndexedDB as the authority for that world."
+  intent "The first world records IndexedDB once and reopens through IndexedDB. The original OPFS world keeps its store. The world with two failed probes is visibly unsaved and has no authority record."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-044. Negative control: Silently switch a world’s authority after creation or record IndexedDB after its creation probe fails."
+  covers "88769cc2-f0da-46d0-b167-a3bf3763d975" digest "sha256-ears-utf8-v1:f2a58c0525f85f260ac918cfb12fe193f40a8ec81b86b418fdb2760461b170e1"
+end
+
+requirement SWB3_045 "Unavailable recorded authority":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-045-unavailable-recorded-authority"
+  THE `opfs_storage` SHALL REFUSE "If the recorded world store is unavailable on reopen, then the Selunecraft save controller shall refuse writable access to that world."
+  intent "The controller provides a typed unavailable state and does not create a substitute authoritative world."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-045. Negative control: Start writable seed terrain under a different storage backend."
+  covers "678bf649-abf8-4fa2-b3d5-be67969906bd" digest "sha256-ears-utf8-v1:b4ae66cc483e71544cdee95cb6550f04aca24e6860e78c90db81ef95756e9701"
+end
+
+requirement SWB3_046 "Dirty residency gate":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-046-dirty-residency-gate"
+  THE `opfs_storage` SHALL PROVE "While a chunk edit lacks a matching durable acknowledgement, the Selunecraft streamer shall retain that chunk state."
+  intent "Revision 7 cannot permit eviction. Once revision 8 is durable, eligible clean state can evict."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-046. Negative control: Evict on any write completion or on mesh dirty drain."
+  covers "d1b4a970-751d-4ee4-953a-e49775e683f8" digest "sha256-ears-utf8-v1:b4feec91147daec59a24c2065f587f3d2de9e96d1d56d036212e68fe874c76f2"
+end
+
+requirement SWB3_047 "Unsaved world indicator":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle storage maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/opfs-storage/spec.md#requirement-swb3-047-unsaved-world-indicator"
+  THE `opfs_storage` SHALL PROVE "While an edit remains pending after a write failure, the Selunecraft interface shall show the unsaved world indicator."
+  intent "The warning remains visible until all current edits are durable. Menu navigation keeps the warning."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-047. Negative control: Clear the warning at write start or on an older acknowledgement."
+  covers "d3b2e9b4-3b15-4d70-a834-81ac8f18d994" digest "sha256-ears-utf8-v1:5285ed6f9d20cbaed8d1361858b2751f9566e4200d0e23df7400b2dac5f09c91"
+end
+
+requirement SWB3_048 "Worker entry eligibility":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle worker maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-048-worker-entry-eligibility"
+  THE `web_worker_pool` SHALL PROVE "When the world generator starts a worker, the Jenevelle worker port shall load its pinned versioned same-origin module."
+  intent "Only declared bootstrap imports execute. The invalid module fails in a typed startup path."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-048. Negative control: Load an old unversioned module or dynamically evaluate worker code."
+  covers "333b7c94-39a9-4555-ac89-a31254429c3c" digest "sha256-ears-utf8-v1:edd206a5b3975a1cba62cb6078f0b02b3f210d2529b58d7b20026133f574ce4c"
+end
+
+requirement SWB3_049 "Worker dispatch cap":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle worker maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-049-worker-dispatch-cap"
+  THE `web_worker_pool` SHALL PROVE "While chunk generation requests are outstanding, the Jenevelle worker pool shall limit posted requests to four."
+  intent "Peak outstanding is four. A responsive worker finishes 289 jobs with zero timeouts and zero synchronous generations."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-049. Negative control: Post a fifth request to a healthy saturated worker."
+  note "Reference model: @row(WorkerCapacity). Production refinement and browser evidence remain open."
+  covers "98f39f60-e250-4540-8e4e-38db6411c16c" digest "sha256-ears-utf8-v1:e51cb6b1188790020ce1c56088f56cc3cd25b81b8f6aa5a4b35d2c4848dcc5b6"
+end
+
+requirement SWB3_050 "Worker deadline settlement":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle worker maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-050-worker-deadline-settlement"
+  THE `web_worker_pool` SHALL PROVE "If a worker request receives no reply within four thousand milliseconds, then the Jenevelle worker pool shall resolve it with a typed timeout."
+  intent "The request settles once at its deadline and releases capacity. Its late reply cannot affect the retry."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-050. Negative control: Leave the request registered or complete the replacement from its late reply."
+  covers "f358b5a4-d177-47ec-9344-0cec4ff63da6" digest "sha256-ears-utf8-v1:f76b2685c406b7aa83c7f655f0999fcd7d08f0c7964e3af2378fcd741cab97fb"
+end
+
+requirement SWB3_051 "Consecutive timeout failure":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle worker maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-051-consecutive-timeout-failure"
+  THE `web_worker_pool` SHALL PROVE "When the worker reaches three consecutive request timeouts, the Jenevelle worker pool shall report that worker unavailable."
+  intent "A valid reply resets the count. On the third consecutive timeout the pool exposes unavailable, settles every outstanding request once, and terminates the worker before any respawn."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-051. Negative control: Keep posting to a dead worker or count nonconsecutive timeouts together."
+  note "Reference model: @row(WorkerDeadDrained). Production refinement and browser evidence remain open."
+  covers "5fb8da26-01f8-4bdb-9227-cedaf10f6aff" digest "sha256-ears-utf8-v1:2af07de7ba4e6673f7256fa5db2b97c96ae20e2d61cb37885adb38a995b40627"
+end
+
+requirement SWB3_052 "Worker identity fencing":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle worker maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-052-worker-identity-fencing"
+  THE `web_worker_pool` SHALL REFUSE "If a generation reply has a mismatched world epoch, chunk key, residency, or request generation, then the Jenevelle worker pool shall discard that reply."
+  intent "Only the current composite identity can publish. Cancelled jobs release their own leases only."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-052. Negative control: Compare only coordinates or accept an old request with the same residency."
+  note "Reference model: @row(WorkerEpoch). Production refinement and browser evidence remain open."
+  covers "a8a96992-295c-4403-a3f6-1b3181a81955" digest "sha256-ears-utf8-v1:842c3aefa381ef6e044ef239fef50b66f39967a81adc56a315072543eaec28fa"
+end
+
+requirement SWB3_053 "Targeted generation recovery":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle worker maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-053-targeted-generation-recovery"
+  THE `web_worker_pool` SHALL PROVE "When one generation request exhausts its retries, the Selunecraft streamer shall send only that live key to synchronous fallback."
+  intent "Exhaustion remains accounted until fallback. Healthy unrelated keys still run off-thread. Dead workers allow bounded general fallback."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-053. Negative control: Enable sticky global synchronous fallback after one corrupt reply."
+  covers "5eb8fd28-f6db-4ca3-8daf-23d9f97083f0" digest "sha256-ears-utf8-v1:d8f40be574218e8136d058800ba1f03e044376cae569997f3b57e5cceeaec6f6"
+end
+
+requirement SWB3_054 "Worker packet admission":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle worker maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-054-worker-packet-admission"
+  THE `web_worker_pool` SHALL PROVE "If a worker payload violates its declared chunk format or residency, then the Selunecraft chunk bridge shall report its actual recovery disposition."
+  intent "Results are requeued, fallback, and ignored as applicable. No partial chunk becomes visible."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-054. Negative control: Report requeued for a loaded duplicate or publish an incomplete payload."
+  covers "aac083e8-9643-473f-bc98-253fa7e751af" digest "sha256-ears-utf8-v1:0b1881ade5747e55180dcbe146d14aa215bf487da820fcd980b27377d05184ba"
+end
+
+requirement SWB3_055 "Authoritative load before generation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle worker maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-055-authoritative-load-before-generation"
+  THE `web_worker_pool` SHALL PROVE "When a live chunk request has an authoritative stored record, the Selunecraft streamer shall publish that record before considering seed generation."
+  intent "The verified record becomes live under current residency. Only an explicit missing record permits seed generation for an existing authority."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-055. Negative control: Bypass storage on worker failure or consume canonical bytes as a worker envelope."
+  covers "9639aa40-3ba3-4582-8ca9-60a2a07b97b3" digest "sha256-ears-utf8-v1:ec11b24f50d286bb8ce4369f39dee6602f1d7c107d7136b7d63b5fffdb9d0f85"
+end
+
+requirement SWB3_056 "Deterministic chunk publication":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle worker maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-056-deterministic-chunk-publication"
+  THE `web_worker_pool` SHALL PROVE "When multiple chunks finish generation out of order, the Selunecraft streamer shall publish them through the bounded active-world completion queue."
+  intent "The published key, revision and residency trace matches the declared deterministic policy. Active local edits survive hydration."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-056. Negative control: Apply directly from a worker callback outside the owner queue."
+  covers "20817cf7-6d3c-4c67-8bfc-86f2c7f51be0" digest "sha256-ears-utf8-v1:43662f995e65c374ecd76ea7a02f13f91bb9ad06af70fdc2eeb3d5bd510d96b6"
+end
+
+requirement SWB3_057 "Worker shutdown":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle worker maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/web-worker-pool/spec.md#requirement-swb3-057-worker-shutdown"
+  THE `web_worker_pool` SHALL PROVE "When the application replaces a world, the Jenevelle worker port shall settle that world's outstanding requests without publication."
+  intent "Old timers and queue entries drain once. Transfer ownership stays valid until a terminal state."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-057. Negative control: Publish an old reply during shutdown or retain its transferred buffer indefinitely."
+  covers "6509ec76-f3ed-409a-b573-9fcfd960bdde" digest "sha256-ears-utf8-v1:7f9a840cf835fcb6c75361e151b2973e771542023aa16c3438dc0cb7c17d678d"
+end
+
+requirement SWB3_058 "Atlas module retirement":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-058-atlas-module-retirement"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When the procedural atlas ships through MoonBit, the Selunecraft build shall exclude the hand-written atlas module."
+  intent "The MoonBit runtime matches the approved atlas fixture and the shipped graph has no atlas.js reference."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-058. Negative control: Shift a material tile or load the retired atlas module through a fallback."
+  covers "cc195992-8d50-4330-97e1-df48279bc36a" digest "sha256-ears-utf8-v1:8c0bb196388bdbae9d1ea45017d84c355bf7848f4b51baabab1137028e1ff89f"
+end
+
+requirement SWB3_059 "Generator module retirement":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-059-generator-module-retirement"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When chunk generation ships through Jenevelle worker ports, the Selunecraft build shall exclude the hand-written generation module."
+  intent "Generation parity and worker failure gates pass on both browser flavors. The shipped graph excludes gen_worker.js."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-059. Negative control: Leave a hidden legacy worker URL for Wasm-GC."
+  covers "e6487ccc-5e16-414b-b748-776bdd77ceae" digest "sha256-ears-utf8-v1:1a2e8f4621c2c438f5a91fa843eb3e94b3513c6ce8eb54addddf6157153c3fed"
+end
+
+requirement SWB3_060 "Interface module retirement":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-060-interface-module-retirement"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When the HUD and container screens ship through the MoonBit kit alongside MoonBit menus, the Selunecraft build shall exclude the hand-written interface module."
+  intent "Rendered state and user actions match approved parity grids. The shipped graph excludes ui.js."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-060. Negative control: Allow stale focus or a hotbar selection update to be lost on resume."
+  covers "3e42c6fa-f9ac-42eb-bb21-f04708aaadef" digest "sha256-ears-utf8-v1:78933fa4669bb49d731b33cf7556595970f0c7295e0d62d5c101ecbe58af69de"
+end
+
+requirement SWB3_061 "Storage module retirement":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-061-storage-module-retirement"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When region storage ships through Jenevelle OPFS and IndexedDB ports, the Selunecraft build shall exclude the hand-written region module."
+  intent "The persisted canonical records and typed results match fixtures. The shipped graph excludes opfs_regions.js."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-061. Negative control: Retain the old module as a hidden authority during fallback."
+  covers "952ceaa4-a7fe-494a-930d-2c1020055d25" digest "sha256-ears-utf8-v1:d475bba1261772318faaf4e991097bc539246799003e0f1ae8ae74f57a978922"
+end
+
+requirement SWB3_062 "Renderer module retirement":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-062-renderer-module-retirement"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When the v3 renderer ships through the MoonBit WebGL2 port, the Selunecraft build shall exclude the hand-written renderer module."
+  intent "All required passes, meshes and counters match. The shipped graph excludes webgl.js."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-062. Negative control: Keep the old renderer active on WebGL2 restoration."
+  covers "23025370-f79d-4340-8921-80e1c9b5c5f1" digest "sha256-ears-utf8-v1:22c39f8ffce36ac35290c45e288ee1a230d60e48a2146fc2f15984ebea4e6a0f"
+end
+
+requirement SWB3_063 "Main module retirement":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-063-main-module-retirement"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When the game loop and browser lifecycle ship through MoonBit, the Selunecraft build shall exclude the hand-written main module."
+  intent "The active epoch and input owner stay consistent across the test matrix. The shipped graph excludes main.js."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-063. Negative control: Retain a legacy listener that starts a second simulation on resume."
+  covers "734fb240-1bdd-484c-9d29-e159834f6313" digest "sha256-ears-utf8-v1:e5427d9dd353e04433e38316ca15b6ea94f4759282c9e9b218fac7b4009b2b00"
+end
+
+requirement SWB3_064 "Audio module retirement":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-064-audio-module-retirement"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When sound ships through the MoonBit mixer and Web Audio port, the Selunecraft build shall exclude the hand-written audio module."
+  intent "Cue routes, active voice limits and loop ownership match. The shipped graph excludes audio.js."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-064. Negative control: Use the retired module to play cues after context loss."
+  covers "fc5045cb-cd52-4354-923f-70509f651dca" digest "sha256-ears-utf8-v1:9e9a891fe222f5d882a33c8a7d1f357e071c24832fa7f2fe8581a56eec9ecb9c"
+end
+
+requirement SWB3_065 "Full game regression mapping":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-065-full-game-regression-mapping"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When a MoonBit web candidate is cut, the Selunecraft release gate shall run the mapped SC3 requirement cases."
+  intent "All 72 IDs have a result or an explicit deferred milestone. The release refuses missing, stale or failed required cases."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-065. Negative control: Hide a missed SC3 case behind a zero-test exit or use a model result as browser parity."
+  covers "ced6d872-1d54-4a6f-8577-f1ff9fa03c34" digest "sha256-ears-utf8-v1:a1c3e4953dee516381568f31556de7c789cd4a335ff1b174696c79b236df9b43"
+end
+
+requirement SWB3_066 "Menu save reload resume":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-066-menu-save-reload-resume"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When a player resumes a saved v3 world after reload, the Selunecraft web host shall restore its committed v3 chunk edits."
+  intent "World ID, mode, chunk revision and both edited voxels match. The loader reads canonical bytes before seed generation."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-066. Negative control: Resume with the original seed chunk or silently reset the recorded store."
+  covers "e3ea94d5-1ae8-4cd5-9a0d-7d670dafb754" digest "sha256-ears-utf8-v1:b75b47479744b758295ec145d8dc4da4841f47e2f0c7123896a2f952715fb9a4"
+end
+
+requirement SWB3_067 "Wide world interaction":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-067-wide-world-interaction"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When a player targets a v3 voxel beyond signed 32-bit block coordinates, the Selunecraft web host shall preserve the signed 64-bit target coordinates."
+  intent "Engine, serialization and rendered target agree. An unloaded origin or stepped chunk returns no hit."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-067. Negative control: Truncate any preview or HUD coordinate to signed 32 bits."
+  covers "c2a58b11-0daf-499c-bcfc-06e4246021db" digest "sha256-ears-utf8-v1:13b8613f3901e98e09abefd3c1d05a02bf5d6e0f981a1908a4b5a255a2d540b3"
+end
+
+requirement SWB3_068 "V3 gameplay isolation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-068-v3-gameplay-isolation"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When the player edits a v3 world over legacy terrain, the Selunecraft game host shall constrain the interaction to its active world."
+  intent "Legacy voxel bytes and container contents stay intact. Active doors change collision and drops land and pick up against v3."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-068. Negative control: Remove legacy chest contents or invoke legacy pickup before active drop integration."
+  covers "0ad345f9-29f5-418c-930f-67eee3234a5d" digest "sha256-ears-utf8-v1:97ccceff77ac9e2d1c41b121f6c11e2f6c341b8106d3c419552de3b5e539fb7f"
+end
+
+requirement SWB3_069 "Distant horizon milestone":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-069-distant-horizon-milestone"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "Where the v3.1 distant horizon capability is enabled, the Selunecraft renderer shall apply the declared distant chunk detail bands."
+  intent "Full detail remains inside eight chunks. Reduced detail covers bands nine through 32 without a visible gap. The v3.0 receipt records the deferral and runs no horizon parity case."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-069. Negative control: Claim horizon coverage from the v3.0 eight-chunk fixture or leave a gap at the band transition in v3.1."
+  covers "40c96e54-44a7-4b6a-bfac-1818794c31fd" digest "sha256-ears-utf8-v1:72f6b07d2cea2ba5834fbab9f8907abfbb9cfb261a4bdc61dd336ce5a9e7b585"
+end
+
+requirement SWB3_070 "Wasm GC warmed frame receipt":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-070-wasm-gc-warmed-frame-receipt"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When the release runs the warmed Wasm-GC render fixture, the Selunecraft harness shall record zero heap allocations across application, generated glue, and HUD code for six hundred frames."
+  intent "Each Wasm-GC module is attestably active. Combined host JS, generated glue, HUD, and Wasm-GC instrumentation agrees on zero heap allocations and zero per-frame copies across 600 frames in each flavor."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-070. Negative control: Measure the JS fallback, or inject an allocation at the fifth gear drop and conceal its frame."
+  covers "2b53f22e-5277-45e7-8521-17b9408852aa" digest "sha256-ears-utf8-v1:33205d2f258e3cec42ab9ec51d68277f6cee27ae359031191c9f551df1318a6e"
+end
+
+requirement SWB3_071 "Hand written game JavaScript elimination":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-071-hand-written-game-javascript-elimination"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When the v3 web release is assembled, the Selunecraft build shall ship zero lines of hand-written production game JavaScript."
+  intent "The seven source modules contribute zero lines. Every JavaScript artifact has generator provenance and a matching digest."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-071. Negative control: Rename a retired module or concatenate its bytes into a generated bundle."
+  covers "c3fc1e0f-b63b-4466-b681-d4f835e4dbf1" digest "sha256-ears-utf8-v1:6703ac4a210b04fee9411c6ef67c8cf7edf082c9802aa8cc7073932ae1758bb6"
+end
+
+requirement SWB3_072 "Static shell and mirror parity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-072-static-shell-and-mirror-parity"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When production assets are packaged, the Selunecraft release builder shall produce byte-identical pinned game and site artifacts."
+  intent "Both build repetitions and both web mirrors match the pinned build manifest. Offline bootstrap stays external."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-072. Negative control: Mirror an older loader digest or allow the site HTML to reference an unversioned entry."
+  covers "c61ec60f-7c83-4437-9c83-611bc2c73bb9" digest "sha256-ears-utf8-v1:27d9aba3ad19e455dfc5720b92bcab4900ba849d713b41503d48e6a4fd7c18f5"
+end
+
+requirement SWB3_073 "Asset inventory retention":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-073-asset-inventory-retention"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When the MoonBit renderer builds its release inventory, the Selunecraft packager shall retain all declared asset and VFX constraints."
+  intent "The release inventory matches authoritative files and limits. Invalid numeric inputs fail before metadata comparison."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-073. Negative control: Accept nonfinite color or a missing member despite a valid manifest."
+  covers "1959d6ea-3b0b-4f90-854a-fb09d9e840b2" digest "sha256-ears-utf8-v1:c52321fb8a5ab3fb6034bc3c62f426fce3de0b0fd7e22aead1b667ade497d10b"
+end
+
+requirement SWB3_074 "Commit bound browser receipt":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-074-commit-bound-browser-receipt"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When a v3 release browser gate completes, the Selunecraft harness shall emit a receipt bound to the tested code and asset bytes."
+  intent "The receipt records each row, the commit, tree, browser profile and digests. Failed and deferred rows remain explicit."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-074. Negative control: Reuse a receipt whose tree or shipped bundle digest differs."
+  covers "b5d44060-6820-4ce0-9d0f-e6a1938654fc" digest "sha256-ears-utf8-v1:ef34221d5f865fd432a8c8aeda0a6e367485a76acecb428b239c117a102e39b1"
+end
+
+requirement SWB3_075 "Safe release rollback":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Selunecraft release maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-075-safe-release-rollback"
+  THE `selunecraft_moonbit_web_migration` SHALL PROVE "When a release owner selects rollback, the Selunecraft launcher shall restore the pinned prior release without overwriting source saves."
+  intent "The prior release opens its preserved source data. Newer v3 revisions stay available for later recovery."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-075. Negative control: Overwrite the source save during migration or let rollback select an unpinned bundle."
+  covers "285b7800-2f70-4443-a884-c26e07616c5f" digest "sha256-ears-utf8-v1:cbeb27bcd36b472c1cb1d961177b8b67c3fdf64f52de3104cca4115b70c1b36a"
+end
+
+requirement SWB3_076 "Checked uniform locations":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-076-checked-uniform-locations"
+  THE `webgl2_runtime` SHALL PROVE "When a WebGL2 shader program links, the Jenevelle WebGL2 port shall return a typed error for any declared uniform missing an active location."
+  intent "Every declared uniform on packed v3 terrain and bloom programs resolves to a valid handle before draw; missing or double-prefixed names return UnknownUniform."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-076. Negative control: Look up u_u_subchunkOrigin or a missing uniform name and verify UnknownUniform before any GL draw."
+  covers "2961d4c4-1c05-4721-9878-6a3f56d805dd" digest "sha256-ears-utf8-v1:934db13a92d0078aed2802c16433663c8b3321d2f8bc179ceab54cb9c2d4d5f7"
+end
+
+requirement SWB3_077 "Pure MoonBit glTF binary loader":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle WebGL2 maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-077-pure-moonbit-gltf-binary-loader"
+  THE `webgl2_runtime` SHALL PROVE "When the renderer loads a declared GLB model asset, the Jenevelle WebGL2 port shall parse and validate the glTF binary mesh inside MoonBit without JavaScript loader code."
+  intent "All 59 Blender GLB assets parse and validate inside MoonBit (libs/jenevelle/webgl2/gltf.mbt, gltf_gpu.mbt, rig_loader.mbt) and upload through the staging arena with zero JavaScript glTF loader code."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-077. Negative control: Import a JS glTF loader, inject a nonfinite vertex, exceed index bounds, or require Draco."
+  covers "431c4393-ccd5-453b-913a-8dea61542925" digest "sha256-ears-utf8-v1:d04484abc0c20aeb692164baffc158b625fcf029622ea500f9a3e11b0108199d"
+end
+
+requirement SWB3_078 "Streaming soundtrack crossfade":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Jenevelle Web Audio maintainers"
+  trace "../../openspec/changes/selune-web-v3/specs/webaudio-runtime/spec.md#requirement-swb3-078-streaming-soundtrack-crossfade"
+  THE `webaudio_runtime` SHALL PROVE "When the soundtrack switches tracks, the Jenevelle Web Audio port shall crossfade the outgoing and incoming media elements with equal-power gain curves over four seconds."
+  intent "MoonBit drives allowlisted HTMLMediaElement and MediaElementAudioSourceNode bindings across a 4.0-second equal-power crossfade with zero hand-written JS music deck code."
+  note "Acceptance: node scripts/verify-web-v3.mjs --requirement SWB3-078. Negative control: Substitute a linear crossfade with midpoint power dip or ship hand-written JS music deck logic."
+  covers "cceb6ef6-b506-4dda-ae8a-9b713439e580" digest "sha256-ears-utf8-v1:849fcf0e27520e6b2856707d16ea08be8ac827f1364f63589405ca4c7679f343"
+end
+
+evidence GlueBudget "Per-flavor Brotli byte counts for the generated module closure":
+  kind test
+  label design
+  tool node
+  backs SWB3_006
+  trace "../../openspec/changes/selune-web-v3/specs/canvas-input-raf/spec.md#requirement-swb3-006-generated-glue-byte-budget"
+end
+
+evidence RenderAllocation "Production-path allocation counter with positive allocation controls":
+  kind test
+  label design
+  tool node
+  backs SWB3_018
+  trace "../../openspec/changes/selune-web-v3/specs/webgl2-runtime/spec.md#requirement-swb3-018-warm-render-allocation-bound"
+end
+
+evidence Sc3Regression "Results for the complete mapped SC3 release fixture":
+  kind test
+  label design
+  tool node
+  backs SWB3_065
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-065-full-game-regression-mapping"
+end
+
+evidence LiveWasmGc "Six hundred warmed active Wasm-GC frames per flavor":
+  kind test
+  label design
+  tool node
+  backs SWB3_070
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-070-wasm-gc-warmed-frame-receipt"
+end
+
+evidence ProductionClosure "Hand-written JavaScript retirement and generated provenance record":
+  kind test
+  label design
+  tool node
+  backs SWB3_071
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-071-hand-written-game-javascript-elimination"
+end
+
+evidence BrowserReceipt "Commit-bound live browser receipt for both production shells":
+  kind test
+  label design
+  tool node
+  backs SWB3_074
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-074-commit-bound-browser-receipt"
+end
+
+evidence RollbackReceipt "Prior artifact and source save rollback rehearsal":
+  kind test
+  label design
+  tool node
+  backs SWB3_075
+  trace "../../openspec/changes/selune-web-v3/specs/selunecraft-moonbit-web-migration/spec.md#requirement-swb3-075-safe-release-rollback"
+end

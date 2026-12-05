@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/selunecraft/src/web_v3/shell"
+
+import {
+  "hoskinson/jenevelle/canvas",
+  "hoskinson/jenevelle/wasm_bridge/arena",
+  "hoskinson/selunecraft/src/web_v3/atlas",
+  "hoskinson/selunecraft/src/web_v3/hud",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct ShellV3 {
+  // private fields
+}
+pub fn ShellV3::arena(Self) -> @arena.StagingArena
+pub fn ShellV3::atlas(Self) -> @atlas.AtlasV3
+pub fn ShellV3::bootstrap(Self, &@canvas.CanvasPort) -> Result[Int32, String]
+pub fn ShellV3::controller(Self) -> @canvas.CanvasController
+pub fn ShellV3::dispatch_input(Self, &@canvas.CanvasPort, @canvas.InputEvent) -> Bool
+pub fn ShellV3::dispose(Self, &@canvas.CanvasPort) -> Unit
+pub fn ShellV3::frame_count(Self) -> Int32
+pub fn ShellV3::hud(Self) -> @hud.HudState
+pub fn ShellV3::is_bootstrapped(Self) -> Bool
+pub fn ShellV3::last_tick(Self) -> @canvas.FrameTick?
+pub fn ShellV3::max_frame_allocs(Self) -> Int32
+pub fn ShellV3::new_headless(css_width? : Int32, css_height? : Int32, dpr? : Double, arena_bytes? : Int32) -> Result[Self, String]
+pub fn ShellV3::resize(Self, &@canvas.CanvasPort, Int32, Int32, Double) -> Result[@canvas.ViewportSnapshot, @canvas.CanvasError]
+pub fn ShellV3::schedule_next_frame(Self, &@canvas.CanvasPort, (@canvas.FrameTick, Double, Double) -> Unit) -> Result[Int32, @canvas.CanvasError]
+
+// Type aliases
+
+// Traits

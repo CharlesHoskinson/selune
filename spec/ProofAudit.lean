@@ -12,10 +12,11 @@ import silverfire_field_bv_proofs
 import SilverfireFieldBVStatements
 import cardano_conway_proofs
 import SelunecraftV3Lemmas
+import JenevelleV3Kernels
 
 /-!
-  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 246 Selûne
-  formal safety, algebra, bitvector-kernel, and SelûneCraft v3 theorems:
+  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 254 Selûne
+  formal safety, algebra, bitvector-kernel, SelûneCraft v3, and Jenevelle v3 theorems:
     - 7 concrete commit-queue theorems (`commit_queue_proofs`)
     - 7 parametric commit-queue theorems (`commit_queue_param_proofs`)
     - 11 parametric worktree-cell lifecycle theorems (`cell_lifecycle_proofs`)
@@ -31,6 +32,7 @@ import SelunecraftV3Lemmas
       bitvector theorems (`silverfire_field_bv_proofs`)
     - 18 Cardano Conway ledger theorems (`cardano_conway_proofs`: C1, C2, C3, C4 + controls)
     - 31 SelûneCraft v3 pure-kernel theorems (`SelunecraftV3Lemmas`: SC3-A-002, B-001, B-004, C-001, C-007)
+    - 8 Jenevelle v3 pure-policy kernel theorems (`JenevelleV3Kernels`: revisions, worker cap, audio caps, arena bounds, handle epoch)
 
   Enforces at elaboration time during `lake build` that every audited Silverfire/ECDSA
   theorem matches its pinned statement in `SilverfireFieldBVStatements`, every theorem
@@ -302,7 +304,16 @@ def auditedTheorems : List Name := [
   `SelunecraftV3Lemmas.chunk_gen_order_independent,
   `SelunecraftV3Lemmas.column_noise_deterministic,
   `SelunecraftV3Lemmas.column_noise_order_independent,
-  `SelunecraftV3Lemmas.column_noise_sensitivity_witness
+  `SelunecraftV3Lemmas.column_noise_sensitivity_witness,
+  -- Jenevelle v3 pure-policy kernels (`spec/JenevelleV3Kernels.lean`, 8 theorems)
+  `JenevelleV3.nextRevisionBounded,
+  `JenevelleV3.nextRevisionAtCeiling,
+  `JenevelleV3.staleAckKeepsIntent,
+  `JenevelleV3.admitWorkerBounded,
+  `JenevelleV3.thirdTimeoutDrains,
+  `JenevelleV3.priorityRespectsHurtCap,
+  `JenevelleV3.uploadEndBound,
+  `JenevelleV3.staleHandleRefused
 ]
 
 -- Pinned statement-signature bindings for ALL 31 SelûneCraft v3 theorems (`LOW-3`/`LOW-6`):
@@ -470,6 +481,45 @@ example :
       SelunecraftV3Lemmas.column_noise 1 SelunecraftV3Lemmas.defaultV3Config 0 1 :=
   SelunecraftV3Lemmas.column_noise_sensitivity_witness
 
+-- Pinned statement-signature bindings for ALL 8 Jenevelle v3 policy-kernel theorems:
+example : ∀ {durable ceiling next : Nat},
+    JenevelleV3.nextRevision durable ceiling = some next →
+    durable < next ∧ next ≤ ceiling :=
+  JenevelleV3.nextRevisionBounded
+
+example : ∀ (ceiling : Nat),
+    JenevelleV3.nextRevision ceiling ceiling = none :=
+  JenevelleV3.nextRevisionAtCeiling
+
+example : ∀ {current completed durable : Nat},
+    completed < current →
+    ¬ JenevelleV3.remainingWriteCanClear current completed durable :=
+  JenevelleV3.staleAckKeepsIntent
+
+example : ∀ {outstanding : Nat},
+    outstanding ≤ 4 →
+    JenevelleV3.admitWorker outstanding ≤ 4 :=
+  JenevelleV3.admitWorkerBounded
+
+example : ∀ (outstanding : Nat),
+    JenevelleV3.timeOutWorker outstanding 2 = (0, false) :=
+  JenevelleV3.thirdTimeoutDrains
+
+example : ∀ {cueActive categoryActive categoryLimit priority : Nat},
+    1 ≤ cueActive →
+    ¬ JenevelleV3.admitVoice cueActive 1 categoryActive categoryLimit priority :=
+  JenevelleV3.priorityRespectsHurtCap
+
+example : ∀ {capacity offset count : Nat},
+    JenevelleV3.uploadFits capacity offset count →
+    offset + count ≤ capacity :=
+  JenevelleV3.uploadEndBound
+
+example : ∀ {host generation incomingHost incomingGeneration : Nat},
+    generation ≠ incomingGeneration →
+    ¬ JenevelleV3.acceptHandle host generation incomingHost incomingGeneration :=
+  JenevelleV3.staleHandleRefused
+
 #eval show MetaM Unit from do
   let env ← getEnv
   for decl in auditedTheorems do
@@ -589,3 +639,11 @@ end SeluneProofAudit
 #print axioms SelunecraftV3Lemmas.effective_seed_default_fast_path
 #print axioms SelunecraftV3Lemmas.splitmix64_injective
 #print axioms SelunecraftV3Lemmas.column_noise_order_independent
+#print axioms JenevelleV3.nextRevisionBounded
+#print axioms JenevelleV3.nextRevisionAtCeiling
+#print axioms JenevelleV3.staleAckKeepsIntent
+#print axioms JenevelleV3.admitWorkerBounded
+#print axioms JenevelleV3.thirdTimeoutDrains
+#print axioms JenevelleV3.priorityRespectsHurtCap
+#print axioms JenevelleV3.uploadEndBound
+#print axioms JenevelleV3.staleHandleRefused

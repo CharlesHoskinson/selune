@@ -29,6 +29,7 @@ defaultTargets = [
   "CardanoLedgerV040Proofs",
   "cardano_conway_proofs",
   "SelunecraftV3Lemmas",
+  "JenevelleV3Kernels",
   "ProofAudit"
 ]
 
@@ -97,6 +98,9 @@ name = "cardano_conway_proofs"
 
 [[lean_lib]]
 name = "SelunecraftV3Lemmas"
+
+[[lean_lib]]
+name = "JenevelleV3Kernels"
 
 [[lean_lib]]
 name = "ProofAudit"

@@ -2,8 +2,8 @@
   "schema": "selunecraft-sfx-v3-manifest/1",
   "cue_count": 206,
   "variant_count": 554,
-  "flagged_take_count": 65,
-  "flagged_cue_count": 38,
+  "flagged_take_count": 21,
+  "flagged_cue_count": 12,
   "total_bytes": 12828856,
   "total_mib": 12.235,
   "voice_budget": {
@@ -377,8 +377,8 @@
       "replaces": null,
       "loop": false,
       "variant_count": 2,
-      "unflagged_variant_count": 1,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 2,
+      "has_audition_flags": false,
       "total_bytes": 28888,
       "variants": [
         {
@@ -394,12 +394,12 @@
         {
           "path": "act.conduit.switch_off/act.conduit.switch_off_v2.mp3",
           "bytes": 16172,
-          "sha256": "36fc65bdd2df02367d4cd65a0a453841b52f498ed70d2f7cf62d3288cb584532",
+          "sha256": "a715bf91094ae46c7ba8324a1488f79e30ec78e5e3e93eb96b9957fa9c7d8e72",
           "duration_s": 0.6,
-          "measured_lufs": -26.33,
-          "true_peak_dbtp": -5.66,
+          "measured_lufs": -22.17,
+          "true_peak_dbtp": -3.16,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         }
       ],
       "mix": {
@@ -499,29 +499,29 @@
       "replaces": "craft_anvil",
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 1,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 28932,
       "variants": [
         {
           "path": "act.craft.complete/act.craft.complete_v1.mp3",
           "bytes": 13868,
-          "sha256": "ab3086df4c6bd04188eb38efee0b09b11aafd56fc7ce7dc4347bfa9dc18e3a74",
+          "sha256": "351b8a75ff8fb52e7f9f8dca0726d748e6104dfa2a31e91e700db8d7a74c7d6c",
           "duration_s": 0.51,
-          "measured_lufs": -24.71,
-          "true_peak_dbtp": -5.18,
+          "measured_lufs": -20.9,
+          "true_peak_dbtp": -3.07,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.craft.complete/act.craft.complete_v2.mp3",
           "bytes": 6380,
-          "sha256": "508e4eb1e29b3a454df7a28c971c22724d9b87a5e5696a6b4c3dab1e6fc7beff",
+          "sha256": "0878159690fe9f57a4661b5024f2b0e5628268148818a8e1fcca4eb2a90fe75a",
           "duration_s": 0.2,
-          "measured_lufs": -28.75,
-          "true_peak_dbtp": -6.28,
+          "measured_lufs": -22.85,
+          "true_peak_dbtp": -3.28,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.craft.complete/act.craft.complete_v3.mp3",
@@ -587,19 +587,19 @@
       "replaces": null,
       "loop": false,
       "variant_count": 2,
-      "unflagged_variant_count": 1,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 2,
+      "has_audition_flags": false,
       "total_bytes": 15832,
       "variants": [
         {
           "path": "act.door.wood_close/act.door.wood_close_v1.mp3",
           "bytes": 7340,
-          "sha256": "797b055ed6007e73b34f225a89835762f19d8f36ae0dde6cf73abc45b1ddd31d",
+          "sha256": "2b9bf39460af75a26a0248e8186b9d5679fa28ec328755b775b1d5071d871919",
           "duration_s": 0.4,
-          "measured_lufs": -26.25,
-          "true_peak_dbtp": -6.29,
+          "measured_lufs": -21.27,
+          "true_peak_dbtp": -3.41,
           "channels": 1,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.door.wood_close/act.door.wood_close_v2.mp3",
@@ -675,8 +675,8 @@
       "replaces": null,
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 2,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 56004,
       "variants": [
         {
@@ -692,12 +692,12 @@
         {
           "path": "act.drink.sip/act.drink.sip_v2.mp3",
           "bytes": 17900,
-          "sha256": "a1fcd4b10edad3722ca237eb28a85c2aca4d89aa786c5b40729e152d8c379543",
+          "sha256": "836fc6b8d45f766ef3dcfc37c62a3fdf0e1cebf62a43ef4dfcd95b95ed037744",
           "duration_s": 0.69,
-          "measured_lufs": -28.12,
-          "true_peak_dbtp": -6.21,
+          "measured_lufs": -21.21,
+          "true_peak_dbtp": -3.24,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.drink.sip/act.drink.sip_v3.mp3",
@@ -793,19 +793,19 @@
       "replaces": null,
       "loop": false,
       "variant_count": 1,
-      "unflagged_variant_count": 0,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 1,
+      "has_audition_flags": false,
       "total_bytes": 16172,
       "variants": [
         {
           "path": "act.forge.blocked/act.forge.blocked_v1.mp3",
           "bytes": 16172,
-          "sha256": "50d23eeaf0efab98001898b3696f168859f8350cde8aeda00dfc5a2dd8912229",
+          "sha256": "73832dad1565104bec61b26287e8d1a1055c7af21b2e98844fece64ac63b0794",
           "duration_s": 0.6,
-          "measured_lufs": -29.42,
-          "true_peak_dbtp": -6.28,
+          "measured_lufs": -24.35,
+          "true_peak_dbtp": -3.27,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         }
       ],
       "mix": {
@@ -1044,12 +1044,12 @@
         {
           "path": "act.item.pickup/act.item.pickup_v1.mp3",
           "bytes": 5228,
-          "sha256": "b46f6aa984bc199645fff17e995ac74e6cce3f03bd748cf843c44cd3fb97ca7e",
+          "sha256": "efef1c18b57eb78eec0da06c57a89bb9bd8e836384e96ae20185524eb23f5541",
           "duration_s": 0.15,
-          "measured_lufs": -35.11,
-          "true_peak_dbtp": -6.29,
+          "measured_lufs": -29.79,
+          "true_peak_dbtp": -3.18,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": "peak-bound, -7.8 dB under"
         },
         {
           "path": "act.item.pickup/act.item.pickup_v2.mp3",
@@ -1189,8 +1189,8 @@
       "replaces": null,
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 2,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 45060,
       "variants": [
         {
@@ -1206,12 +1206,12 @@
         {
           "path": "act.land.hard/act.land.hard_v2.mp3",
           "bytes": 14444,
-          "sha256": "881165f2655c0f6185e2287572e6d1e70ef37939719fec75c0863bd8cd9cf202",
+          "sha256": "a7411a8e41ae313268adb09faf80ab8489cd5cd9583d2422a7992de4726d271f",
           "duration_s": 0.54,
-          "measured_lufs": -24.12,
-          "true_peak_dbtp": -6.26,
+          "measured_lufs": -18.85,
+          "true_peak_dbtp": -3.18,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.land.hard/act.land.hard_v3.mp3",
@@ -1297,19 +1297,19 @@
       "replaces": null,
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 1,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 69252,
       "variants": [
         {
           "path": "act.mine.crystal_break/act.mine.crystal_break_v1.mp3",
           "bytes": 18476,
-          "sha256": "8183af57f2d0240189f7f9aedb64b66b72469751e23d9274a3c1a2bcb38e79f8",
+          "sha256": "d9f405ba829893bc7b5d1dd075e7b5a349da0684171d6b4603af9e25ea135eff",
           "duration_s": 0.71,
-          "measured_lufs": -25.49,
-          "true_peak_dbtp": -5.04,
+          "measured_lufs": -23.12,
+          "true_peak_dbtp": -3.11,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.mine.crystal_break/act.mine.crystal_break_v2.mp3",
@@ -1324,12 +1324,12 @@
         {
           "path": "act.mine.crystal_break/act.mine.crystal_break_v3.mp3",
           "bytes": 25388,
-          "sha256": "21c9ad1579d30cabc90194283fd332c830d50af9acba43b626ccd70695857a4d",
+          "sha256": "4305cdfb564f3fa560ddc2cab915bcb72c5410fdd88fdca51a7e9e9026914a58",
           "duration_s": 1,
-          "measured_lufs": -26.49,
-          "true_peak_dbtp": -4.92,
+          "measured_lufs": -22.5,
+          "true_peak_dbtp": -3.32,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         }
       ],
       "mix": {
@@ -1351,19 +1351,19 @@
       "replaces": "mine_crystal",
       "loop": false,
       "variant_count": 5,
-      "unflagged_variant_count": 4,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 5,
+      "has_audition_flags": false,
       "total_bytes": 66460,
       "variants": [
         {
           "path": "act.mine.crystal_hit/act.mine.crystal_hit_v1.mp3",
           "bytes": 13292,
-          "sha256": "c3dce624934a100007f40c3c70c0532056d3c96fbbf026617fb41af3be406b8c",
+          "sha256": "1d3f90884fad4a4a23fa39e732fbad0138e3f9a5492d3bcf6b403034777f3060",
           "duration_s": 0.48,
-          "measured_lufs": -26.8,
-          "true_peak_dbtp": -5.82,
+          "measured_lufs": -21.35,
+          "true_peak_dbtp": -3.19,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.mine.crystal_hit/act.mine.crystal_hit_v2.mp3",
@@ -1425,8 +1425,8 @@
       "replaces": null,
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 2,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 40452,
       "variants": [
         {
@@ -1442,12 +1442,12 @@
         {
           "path": "act.mine.earth_break/act.mine.earth_break_v2.mp3",
           "bytes": 17900,
-          "sha256": "12b5292a5d5f1e0d0ffea10cd58a5a6ca13145d609b375ae1c0a643364d26d9d",
+          "sha256": "3b6576d7837b6d23037d178df08c6d27f2bc9f528da778febcd25d327214877d",
           "duration_s": 0.68,
-          "measured_lufs": -29.68,
-          "true_peak_dbtp": -6.12,
+          "measured_lufs": -24.58,
+          "true_peak_dbtp": -3.17,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.mine.earth_break/act.mine.earth_break_v3.mp3",
@@ -1695,39 +1695,39 @@
       "replaces": null,
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 0,
+      "unflagged_variant_count": 2,
       "has_audition_flags": true,
       "total_bytes": 34692,
       "variants": [
         {
           "path": "act.mine.stone_break/act.mine.stone_break_v1.mp3",
           "bytes": 12140,
-          "sha256": "49dc828340acc7837e794acec07311c157d885a5fec3d0c947ba0e0d22882878",
+          "sha256": "769930b2e891a6442b3cbf07960b861a501ab28adcd6927559329c7d134caac3",
           "duration_s": 0.45,
-          "measured_lufs": -26.43,
-          "true_peak_dbtp": -6.18,
+          "measured_lufs": -21.58,
+          "true_peak_dbtp": -3.21,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.mine.stone_break/act.mine.stone_break_v2.mp3",
           "bytes": 10412,
-          "sha256": "18f03af2cbcc17d94aae3843158ef539a42f08baee4e9009f2287cc75fa80140",
+          "sha256": "6e1bfa9324416d4a7c0c7fc5ddfeee0da042f374982e870f703a651b1963e83a",
           "duration_s": 0.37,
-          "measured_lufs": -31.08,
-          "true_peak_dbtp": -6.27,
+          "measured_lufs": -25.46,
+          "true_peak_dbtp": -3.2,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": "peak-bound, -7.5 dB under"
         },
         {
           "path": "act.mine.stone_break/act.mine.stone_break_v3.mp3",
           "bytes": 12140,
-          "sha256": "f5031b041e8b33ef914ba6d1dec0834a8600cc2d2f8210c57f031764bdc84697",
+          "sha256": "b9976d8c8177680839ce5c6468a637ecf5b613c4b763ad0e1b510a1a22791618",
           "duration_s": 0.46,
-          "measured_lufs": -26.8,
-          "true_peak_dbtp": -6.23,
+          "measured_lufs": -21.92,
+          "true_peak_dbtp": -3.18,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         }
       ],
       "mix": {
@@ -1823,8 +1823,8 @@
       "replaces": null,
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 1,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 29508,
       "variants": [
         {
@@ -1840,22 +1840,22 @@
         {
           "path": "act.mine.wood_break/act.mine.wood_break_v2.mp3",
           "bytes": 10412,
-          "sha256": "2a6863b401d26e0aa7a87f7b37438720f7b45c3b8b966899811c69f3b6ef26bf",
+          "sha256": "2321e21886109aa2df43786fd39bb8828e4aaa27152bd9507083c1a9f9277e46",
           "duration_s": 0.37,
-          "measured_lufs": -26.48,
-          "true_peak_dbtp": -6.2,
+          "measured_lufs": -20.9,
+          "true_peak_dbtp": -3.2,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.mine.wood_break/act.mine.wood_break_v3.mp3",
           "bytes": 14444,
-          "sha256": "1dff1a940e5365daeac9f3394903c2ee0631cad285286ee21363f347a01735b3",
+          "sha256": "b4856114bf39ae42e07d23c49fbc05003e8ecc60fb984ff253cc7a2c18ccb40c",
           "duration_s": 0.54,
-          "measured_lufs": -26.35,
-          "true_peak_dbtp": -6.09,
+          "measured_lufs": -19.29,
+          "true_peak_dbtp": -3.11,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         }
       ],
       "mix": {
@@ -1877,8 +1877,8 @@
       "replaces": "mine_wood",
       "loop": false,
       "variant_count": 5,
-      "unflagged_variant_count": 3,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 5,
+      "has_audition_flags": false,
       "total_bytes": 43996,
       "variants": [
         {
@@ -1894,22 +1894,22 @@
         {
           "path": "act.mine.wood_hit/act.mine.wood_hit_v2.mp3",
           "bytes": 8108,
-          "sha256": "a362414b0335bcf9751f6b3fe1db5181e296cdfdb604a26eeb70a538ade455e9",
+          "sha256": "fb05e16878eef6f43f860d66f176675305b31e994047928c938af4eda7e2d433",
           "duration_s": 0.28,
-          "measured_lufs": -25.35,
-          "true_peak_dbtp": -6.07,
+          "measured_lufs": -20.75,
+          "true_peak_dbtp": -3.04,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.mine.wood_hit/act.mine.wood_hit_v3.mp3",
           "bytes": 13292,
-          "sha256": "6d9fedbd56a04ed432ebedb07fc4fa231f040a3fd8c0d789c7a8e32d5d8fcf5e",
+          "sha256": "734178ee0a184770d79de1c8b3e1f1c0b59feccc6b434fecbea734543242922b",
           "duration_s": 0.48,
-          "measured_lufs": -27.96,
-          "true_peak_dbtp": -6.08,
+          "measured_lufs": -20.55,
+          "true_peak_dbtp": -3.08,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.mine.wood_hit/act.mine.wood_hit_v4.mp3",
@@ -2083,19 +2083,19 @@
       "replaces": null,
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 2,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 36996,
       "variants": [
         {
           "path": "act.place.earth/act.place.earth_v1.mp3",
           "bytes": 11564,
-          "sha256": "64f969b4874d234d29ff92b1ccc0fceca052714c60757f4198125e07e6578e63",
+          "sha256": "fb389cb4aa0efde81f19ca1cc86b3ce33293b2c46e299b0306d837f4285831e3",
           "duration_s": 0.43,
-          "measured_lufs": -29.34,
-          "true_peak_dbtp": -6.28,
+          "measured_lufs": -23.76,
+          "true_peak_dbtp": -3.26,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.place.earth/act.place.earth_v2.mp3",
@@ -2191,8 +2191,8 @@
       "replaces": "place_block",
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 2,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 34116,
       "variants": [
         {
@@ -2218,12 +2218,12 @@
         {
           "path": "act.place.stone/act.place.stone_v3.mp3",
           "bytes": 13292,
-          "sha256": "16fbace78b6c15cadd52b179fb0c7d4b9768aaa07a86e217c58a82889e911c39",
+          "sha256": "46a2167513b7f404c4ff4f3350b3f77f41e8911d61c33e842a300026612f1d79",
           "duration_s": 0.48,
-          "measured_lufs": -26.06,
-          "true_peak_dbtp": -6.29,
+          "measured_lufs": -21.44,
+          "true_peak_dbtp": -3.27,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         }
       ],
       "mix": {
@@ -2245,39 +2245,39 @@
       "replaces": null,
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 0,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 32388,
       "variants": [
         {
           "path": "act.place.wood/act.place.wood_v1.mp3",
           "bytes": 13292,
-          "sha256": "88314e3924e97a2f97cd68f68e7ea49750499764019b4553054fb9bae155b0e5",
+          "sha256": "a6657195a746da691d7ef870fa4cf218beb9f5b2e65ad91c915b136ea3e22813",
           "duration_s": 0.48,
-          "measured_lufs": -29.45,
-          "true_peak_dbtp": -6.24,
+          "measured_lufs": -22.35,
+          "true_peak_dbtp": -3.29,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.place.wood/act.place.wood_v2.mp3",
           "bytes": 5804,
-          "sha256": "577c78d29604821e9e11e8154ac95616df40065fb68158bca75df65d002051ba",
+          "sha256": "d8f89779a601f0b2c24aff26d752a87b9ba7660e6cb026a252a488d567ce47e2",
           "duration_s": 0.18,
-          "measured_lufs": -27.45,
-          "true_peak_dbtp": -6.29,
+          "measured_lufs": -21.95,
+          "true_peak_dbtp": -3.26,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.place.wood/act.place.wood_v3.mp3",
           "bytes": 13292,
-          "sha256": "af813cf9d3b753cd90e830b700ea0617ae460f3629abffb15049c90174464a91",
+          "sha256": "d1400e902cc6d83274aba84df7d84115b92112d60766c4b4d26ba55a23dd7278",
           "duration_s": 0.48,
-          "measured_lufs": -26.45,
-          "true_peak_dbtp": -6.24,
+          "measured_lufs": -21.35,
+          "true_peak_dbtp": -3.23,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         }
       ],
       "mix": {
@@ -2333,8 +2333,8 @@
       "replaces": "hurt_impact",
       "loop": false,
       "variant_count": 4,
-      "unflagged_variant_count": 3,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 4,
+      "has_audition_flags": false,
       "total_bytes": 52016,
       "variants": [
         {
@@ -2350,12 +2350,12 @@
         {
           "path": "act.player.hurt/act.player.hurt_v2.mp3",
           "bytes": 13292,
-          "sha256": "e5e608bd8018500ccd4b85e05c185d83abab44f7a66830ecb18fc4ebd39b5ef7",
+          "sha256": "afe55f9c083d303bdc3ce00d2f8066404861f6f80dab3e78202ad881bb34f97c",
           "duration_s": 0.48,
-          "measured_lufs": -25.71,
-          "true_peak_dbtp": -6.28,
+          "measured_lufs": -20.14,
+          "true_peak_dbtp": -3.27,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.player.hurt/act.player.hurt_v3.mp3",
@@ -2499,29 +2499,29 @@
       "replaces": "smelt_fire",
       "loop": false,
       "variant_count": 2,
-      "unflagged_variant_count": 0,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 2,
+      "has_audition_flags": false,
       "total_bytes": 44440,
       "variants": [
         {
           "path": "act.smelt.ignite/act.smelt.ignite_v1.mp3",
           "bytes": 13868,
-          "sha256": "b3ea334005976311859c85d76480a3ecf0919d3a717adc9e2b29a9ab57c12e92",
+          "sha256": "6abc3dabd657a666dcb48e4af010e47b63bb1712a98027d612ecfbd94419ac1f",
           "duration_s": 0.53,
-          "measured_lufs": -27.18,
-          "true_peak_dbtp": -6.28,
+          "measured_lufs": -21.08,
+          "true_peak_dbtp": -3.13,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.smelt.ignite/act.smelt.ignite_v2.mp3",
           "bytes": 30572,
-          "sha256": "4c6cc1db9df1d3774fbd0b8eaaa70f4b6b0ca5aeae28ea0ea43c852015fb3267",
+          "sha256": "e8ab607d7b8042846007f6689ef5c14f8033f7c798e9b9148ec369b8b1976387",
           "duration_s": 1.2,
-          "measured_lufs": -28.01,
-          "true_peak_dbtp": -6.21,
+          "measured_lufs": -22.64,
+          "true_peak_dbtp": -3.08,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         }
       ],
       "mix": {
@@ -2607,8 +2607,8 @@
       "replaces": null,
       "loop": false,
       "variant_count": 4,
-      "unflagged_variant_count": 3,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 4,
+      "has_audition_flags": false,
       "total_bytes": 46832,
       "variants": [
         {
@@ -2634,12 +2634,12 @@
         {
           "path": "act.step.dirt/act.step.dirt_v3.mp3",
           "bytes": 11564,
-          "sha256": "d86b12746a15695b00413bb9f76ebac9bbd8c5e280bae9d83c8b3ee4a4cb3056",
+          "sha256": "ee983c018bf44bd323e9c0ee9e656a06a057a7938fb7743ad229bfa388dec485",
           "duration_s": 0.42,
-          "measured_lufs": -30.87,
-          "true_peak_dbtp": -6.28,
+          "measured_lufs": -25.68,
+          "true_peak_dbtp": -3.25,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.step.dirt/act.step.dirt_v4.mp3",
@@ -2745,8 +2745,8 @@
       "replaces": null,
       "loop": false,
       "variant_count": 4,
-      "unflagged_variant_count": 3,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 4,
+      "has_audition_flags": false,
       "total_bytes": 38768,
       "variants": [
         {
@@ -2772,12 +2772,12 @@
         {
           "path": "act.step.leaves/act.step.leaves_v3.mp3",
           "bytes": 10412,
-          "sha256": "39305516c8995e3549d36737aa793937412c98ca8cadb7b7f7076595692d0628",
+          "sha256": "8d22da1b7ce051a95bb618646394a3ae10e787807ddca0f64d42ac67a1391540",
           "duration_s": 0.36,
-          "measured_lufs": -31.92,
-          "true_peak_dbtp": -6.24,
+          "measured_lufs": -25.58,
+          "true_peak_dbtp": -3.47,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.step.leaves/act.step.leaves_v4.mp3",
@@ -2981,8 +2981,8 @@
       "replaces": "step_stone",
       "loop": false,
       "variant_count": 5,
-      "unflagged_variant_count": 3,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 5,
+      "has_audition_flags": false,
       "total_bytes": 47452,
       "variants": [
         {
@@ -2998,22 +2998,22 @@
         {
           "path": "act.step.stone/act.step.stone_v2.mp3",
           "bytes": 9260,
-          "sha256": "e866b5bd99c84a08aae30d4873cb8ad5c7527e66b32bb2962436323d69995d95",
+          "sha256": "4ca4517980b6eb28cd95f75c75409d5cd86e612dd5fd769435f53d135c8ac78c",
           "duration_s": 0.32,
-          "measured_lufs": -30.05,
-          "true_peak_dbtp": -6.27,
+          "measured_lufs": -25.35,
+          "true_peak_dbtp": -3.26,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.step.stone/act.step.stone_v3.mp3",
           "bytes": 9260,
-          "sha256": "16592b8f2fecbadf46d93210f93d34c5440d3335a9edad0e4673be9e7aa59c9f",
+          "sha256": "cc0919d2f56e8203b52aa8a9241e14f1437bba79ea8e93f04781d45868553a2c",
           "duration_s": 0.31,
-          "measured_lufs": -30.69,
-          "true_peak_dbtp": -6.28,
+          "measured_lufs": -24.98,
+          "true_peak_dbtp": -3.27,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "act.step.stone/act.step.stone_v4.mp3",
@@ -3200,12 +3200,12 @@
         {
           "path": "act.tool.break/act.tool.break_v2.mp3",
           "bytes": 22508,
-          "sha256": "64388d23912d673fedc6bfe6114d55c9b01c7a70986ea7b4c73286e7ec9039a1",
+          "sha256": "f24607b20a18dbd434493edb80bc5d5eba01060fd6a4447291ffef15c83fb2bb",
           "duration_s": 0.88,
-          "measured_lufs": -31.93,
-          "true_peak_dbtp": -6.37,
+          "measured_lufs": -26.38,
+          "true_peak_dbtp": -3.44,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": "peak-bound, -8.4 dB under"
         }
       ],
       "mix": {
@@ -5311,7 +5311,7 @@
       "replaces": null,
       "loop": false,
       "variant_count": 5,
-      "unflagged_variant_count": 2,
+      "unflagged_variant_count": 4,
       "has_audition_flags": true,
       "total_bytes": 71644,
       "variants": [
@@ -5338,12 +5338,12 @@
         {
           "path": "fx.combat.contact/fx.combat.contact_v3.mp3",
           "bytes": 16748,
-          "sha256": "022460848c5b743f51d184ceca1a09ae98b5588e5f5f8d7729a722e2107920c4",
+          "sha256": "896bb9f8049fdd343f28fab938b47a6c261baa756ce00bee75b3622dc45d36b5",
           "duration_s": 0.64,
-          "measured_lufs": -24.6,
-          "true_peak_dbtp": -6.27,
+          "measured_lufs": -19.11,
+          "true_peak_dbtp": -3.27,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "fx.combat.contact/fx.combat.contact_v4.mp3",
@@ -5358,12 +5358,12 @@
         {
           "path": "fx.combat.contact/fx.combat.contact_v5.mp3",
           "bytes": 12140,
-          "sha256": "9f8c70ad9e805c51f8488339aba7bce8dfaa6107591136d0b8da4c252c49a688",
+          "sha256": "a8d9f61539a970980023c8b881d4f9377e9185d021016391cda7abcbb8eb30a7",
           "duration_s": 0.45,
-          "measured_lufs": -23.3,
-          "true_peak_dbtp": -6.26,
+          "measured_lufs": -18.22,
+          "true_peak_dbtp": -3.27,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         }
       ],
       "mix": {
@@ -5385,8 +5385,8 @@
       "replaces": null,
       "loop": false,
       "variant_count": 4,
-      "unflagged_variant_count": 3,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 4,
+      "has_audition_flags": false,
       "total_bytes": 94640,
       "variants": [
         {
@@ -5402,12 +5402,12 @@
         {
           "path": "fx.combat.critical/fx.combat.critical_v2.mp3",
           "bytes": 23660,
-          "sha256": "1c478047a011caa9cf409dfb040d303bbacbc52b4aa0a41cd728117d7c6b35a4",
+          "sha256": "d1aa0941a7a4759ca809cd9573f3bf9b29848ac7cc9f107122fe85daaabc501c",
           "duration_s": 0.92,
-          "measured_lufs": -26.03,
-          "true_peak_dbtp": -6.28,
+          "measured_lufs": -20.25,
+          "true_peak_dbtp": -3.27,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "fx.combat.critical/fx.combat.critical_v3.mp3",
@@ -5523,8 +5523,8 @@
       "replaces": null,
       "loop": false,
       "variant_count": 4,
-      "unflagged_variant_count": 2,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 4,
+      "has_audition_flags": false,
       "total_bytes": 49712,
       "variants": [
         {
@@ -5540,22 +5540,22 @@
         {
           "path": "fx.combat.hand_swing/fx.combat.hand_swing_v2.mp3",
           "bytes": 13868,
-          "sha256": "e1a16ff76274c28f8e5f493126d3d73f828c231831a110952e098fa65a2394c7",
+          "sha256": "3bd8264bb325ce140527cd7aec2eff903ddee875f09b19e89781f7c936972d91",
           "duration_s": 0.52,
-          "measured_lufs": -27.39,
-          "true_peak_dbtp": -6.23,
+          "measured_lufs": -22.85,
+          "true_peak_dbtp": -3.07,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "fx.combat.hand_swing/fx.combat.hand_swing_v3.mp3",
           "bytes": 12140,
-          "sha256": "96f18b2ae4b116917992f6cfce5cc3ecca236be4a4902b2bd414a23d10325f0e",
+          "sha256": "daa079de64330b5554f2e5b2347517532338fa0fe362feb10fae760deeba1032",
           "duration_s": 0.45,
-          "measured_lufs": -30.71,
-          "true_peak_dbtp": -6.22,
+          "measured_lufs": -25.42,
+          "true_peak_dbtp": -3.15,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "fx.combat.hand_swing/fx.combat.hand_swing_v4.mp3",
@@ -6109,8 +6109,8 @@
       "replaces": null,
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 2,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 125700,
       "variants": [
         {
@@ -6136,12 +6136,12 @@
         {
           "path": "fx.shrine.beacon/fx.shrine.beacon_v3.mp3",
           "bytes": 41900,
-          "sha256": "4a49d7dfce4b192234de616ad41ab121ba0abe580fcb54f51f2a5b617bf79497",
+          "sha256": "32c1ddbdaf2e338c26a5bb0c8e46e298d0c4ca2291332ecba91b21085c7f031d",
           "duration_s": 2.55,
-          "measured_lufs": -29.6,
-          "true_peak_dbtp": -6.3,
+          "measured_lufs": -24.73,
+          "true_peak_dbtp": -3.17,
           "channels": 1,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         }
       ],
       "mix": {
@@ -6227,7 +6227,7 @@
       "replaces": null,
       "loop": false,
       "variant_count": 4,
-      "unflagged_variant_count": 1,
+      "unflagged_variant_count": 3,
       "has_audition_flags": true,
       "total_bytes": 78128,
       "variants": [
@@ -6254,22 +6254,22 @@
         {
           "path": "fx.solar.impact/fx.solar.impact_v3.mp3",
           "bytes": 17708,
-          "sha256": "05af833055bab695a5acb0b060f3275d87d6b261498bed4d8538d8d75444d08f",
+          "sha256": "849c8d4d9cccb1433c4a65bcadf007603e7d5a589ba60f770c30a1ee9b691a40",
           "duration_s": 1.04,
-          "measured_lufs": -26.08,
-          "true_peak_dbtp": -6.39,
+          "measured_lufs": -20.05,
+          "true_peak_dbtp": -3.22,
           "channels": 1,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "fx.solar.impact/fx.solar.impact_v4.mp3",
           "bytes": 20396,
-          "sha256": "6975ecb65ca6365f869102961a9f934d42682c689aaa1d9ad898e576cc3f32a6",
+          "sha256": "3a64f773e9bb5e312bd54db5a7d9476740aaea15988602fcf53c897363e85834",
           "duration_s": 1.22,
-          "measured_lufs": -25.22,
-          "true_peak_dbtp": -6.45,
+          "measured_lufs": -21.22,
+          "true_peak_dbtp": -3.44,
           "channels": 1,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         }
       ],
       "mix": {
@@ -6291,8 +6291,8 @@
       "replaces": "splash_water",
       "loop": false,
       "variant_count": 5,
-      "unflagged_variant_count": 3,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 5,
+      "has_audition_flags": false,
       "total_bytes": 148252,
       "variants": [
         {
@@ -6318,12 +6318,12 @@
         {
           "path": "fx.water.entry/fx.water.entry_v3.mp3",
           "bytes": 28844,
-          "sha256": "3236dd648728662223dda6cf21d57e941e9dbbbe8cdd9cc40724e45e2b7ac6cb",
+          "sha256": "5a9b5306a98effa16b19038441aa6a63ae92382e296029ce348d94c6426b5da8",
           "duration_s": 1.14,
-          "measured_lufs": -29.15,
-          "true_peak_dbtp": -6.19,
+          "measured_lufs": -22.62,
+          "true_peak_dbtp": -3.18,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "fx.water.entry/fx.water.entry_v4.mp3",
@@ -6338,12 +6338,12 @@
         {
           "path": "fx.water.entry/fx.water.entry_v5.mp3",
           "bytes": 30572,
-          "sha256": "0b70975225d51368d7f2eb7ca9254722a94178237f5b76b333311aa35401cdf7",
+          "sha256": "89bf7a930f2863266d42146fcc32c62462c1af75c9e913c81fa2efac2d2cd2d3",
           "duration_s": 1.2,
-          "measured_lufs": -26.85,
-          "true_peak_dbtp": -6.05,
+          "measured_lufs": -22.62,
+          "true_peak_dbtp": -3.11,
           "channels": 2,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         }
       ],
       "mix": {
@@ -6743,29 +6743,29 @@
       "replaces": null,
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 1,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 41988,
       "variants": [
         {
           "path": "mob.astrolabe_custodian.ward_telegraph/mob.astrolabe_custodian.ward_telegraph_v1.mp3",
           "bytes": 12716,
-          "sha256": "8e8ba472103b3b03767c2aca879a7b1fa6320d1b19731da446ec07a1adcdba9d",
+          "sha256": "a15d91d038fb1e06088b4c0218605af03e5a1cf701562e1a366446f9d03a4e75",
           "duration_s": 0.74,
-          "measured_lufs": -29.19,
-          "true_peak_dbtp": -6.43,
+          "measured_lufs": -24.74,
+          "true_peak_dbtp": -3.3,
           "channels": 1,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "mob.astrolabe_custodian.ward_telegraph/mob.astrolabe_custodian.ward_telegraph_v2.mp3",
           "bytes": 15788,
-          "sha256": "f98828fdcbcd4f185981207d6c318728dcc56dfc8e8b4e24282aaf709dea1f30",
+          "sha256": "77e2fd148b123b610a56d70b47df3bf862d02cb8e95e349cf6a267e8195a0aa9",
           "duration_s": 0.92,
-          "measured_lufs": -28.35,
-          "true_peak_dbtp": -6.46,
+          "measured_lufs": -24.79,
+          "true_peak_dbtp": -3.45,
           "channels": 1,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "mob.astrolabe_custodian.ward_telegraph/mob.astrolabe_custodian.ward_telegraph_v3.mp3",
@@ -9119,29 +9119,29 @@
       "replaces": "mob_stalker",
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 1,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 31236,
       "variants": [
         {
           "path": "mob.shadowstalker.attack/mob.shadowstalker.attack_v1.mp3",
           "bytes": 11180,
-          "sha256": "0e0660d3fbc1a780c4786611aff39b9ae0213010127743e5d97c87674e81e87e",
+          "sha256": "54f18eb23f0a100202b0353be8d46bd0dcadd898f1060d1e13a5c4f6d91a8c99",
           "duration_s": 0.64,
-          "measured_lufs": -31.17,
-          "true_peak_dbtp": -6.47,
+          "measured_lufs": -25.14,
+          "true_peak_dbtp": -3.45,
           "channels": 1,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "mob.shadowstalker.attack/mob.shadowstalker.attack_v2.mp3",
           "bytes": 11180,
-          "sha256": "5d66549a3c3b92a2ff916e8a6baba0ba57658f98d752d4e8b5387321a5efb6be",
+          "sha256": "18c612029135f77e62712761c395b3e0351de06f678f29e61c8182cf7aa45d50",
           "duration_s": 0.64,
-          "measured_lufs": -30.28,
-          "true_peak_dbtp": -6.47,
+          "measured_lufs": -24.5,
+          "true_peak_dbtp": -3.38,
           "channels": 1,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "mob.shadowstalker.attack/mob.shadowstalker.attack_v3.mp3",
@@ -9929,8 +9929,8 @@
       "replaces": null,
       "loop": false,
       "variant_count": 3,
-      "unflagged_variant_count": 2,
-      "has_audition_flags": true,
+      "unflagged_variant_count": 3,
+      "has_audition_flags": false,
       "total_bytes": 33156,
       "variants": [
         {
@@ -9946,12 +9946,12 @@
         {
           "path": "mob.umbraslime_large.hurt/mob.umbraslime_large.hurt_v2.mp3",
           "bytes": 9260,
-          "sha256": "15b174ec9100b6118188b2244b29df7151862b9f5162a258a9169f78d74ba8d2",
+          "sha256": "dbf431ad288db37b66131ab60c3383d5891a31cb0380b07c06749badd5a66b86",
           "duration_s": 0.52,
-          "measured_lufs": -30.2,
-          "true_peak_dbtp": -6.46,
+          "measured_lufs": -25.9,
+          "true_peak_dbtp": -3.44,
           "channels": 1,
-          "audition_flag": "peak-bound-quiet"
+          "audition_flag": null
         },
         {
           "path": "mob.umbraslime_large.hurt/mob.umbraslime_large.hurt_v3.mp3",

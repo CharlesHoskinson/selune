@@ -7,13 +7,18 @@
 fn main {
   let args = @codegen.cli_args()
   let mut emit_wasm_gc = false
+  let mut emit_v3 = false
   let mut emit_v1 = true
   for arg in args {
     if arg == "--wasm-gc-bridge" {
       emit_wasm_gc = true
       emit_v1 = false
+    } else if arg == "--abi-v3" {
+      emit_v3 = true
+      emit_v1 = false
     } else if arg == "--all" {
       emit_wasm_gc = true
+      emit_v3 = true
       emit_v1 = true
     }
   }
@@ -45,6 +50,26 @@ fn main {
         )
       Err(e) => {
         println("wasm-gc bridge codegen error: " + e.format())
+        @codegen.exit_process(1)
+      }
+    }
+  }
+  if emit_v3 {
+    match
+      @codegen.emit_abi_v3_to_disk(
+        "wasm_bridge/glue/abi_v3_manifest.json",
+        "wasm_bridge/glue/selune_wasm_gc_bridge_v3.mjs",
+      ) {
+      Ok(gen) =>
+        println(
+          "generated ABI v3 (" +
+          gen.op_count.to_string() +
+          " ops, sha256=" +
+          gen.digest_sha256 +
+          ")",
+        )
+      Err(e) => {
+        println("abi v3 codegen error: " + e.format())
         @codegen.exit_process(1)
       }
     }

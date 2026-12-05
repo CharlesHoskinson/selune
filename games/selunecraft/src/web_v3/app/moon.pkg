@@ -1,0 +1,32 @@
+import {
+  "moonbitlang/core/json" @json,
+  "moonbitlang/core/math" @math,
+  "hoskinson/jenevelle/canvas" @canvas,
+  "hoskinson/jenevelle/idb" @idb,
+  "hoskinson/jenevelle/opfs" @opfs,
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+  "hoskinson/jenevelle/webaudio" @webaudio,
+  "hoskinson/jenevelle/webgl2" @webgl2,
+  "hoskinson/jenevelle/worker" @jworker,
+  "hoskinson/selunecraft/src/render_sky" @render_sky,
+  "hoskinson/selunecraft/src/web" @scweb,
+  "hoskinson/selunecraft/src/web_v3/atlas" @atlas_v3,
+  "hoskinson/selunecraft/src/web_v3/audio" @audio_v3,
+  "hoskinson/selunecraft/src/web_v3/hud" @hud_v3,
+  "hoskinson/selunecraft/src/web_v3/render" @render_v3,
+  "hoskinson/selunecraft/src/web_v3/shell" @shell_v3,
+  "hoskinson/selunecraft/src/web_v3/storage" @storage_v3,
+  "hoskinson/selunecraft/src/web_v3/worker" @worker_v3,
+}
+
+pkgtype(kind: "executable")
+
+options(
+  link: {
+    "wasm-gc": {
+      "use-js-builtin-string": true,
+      "imported-string-constants": "_",
+      "export-memory-name": "memory",
+    },
+  },
+)
