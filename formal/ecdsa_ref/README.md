@@ -63,8 +63,10 @@ distinct-x addition formulas normalize to the affine tangent and secant
 formulas. `EcdsaRef/NativeBridge.lean` proves that the executable's modular
 subtraction and Jacobian double/add coordinates cast to those field
 polynomials. It also covers zero, same-point, and opposite-point branches of
-the native point operations. This is **partial refinement**: the scalar
-multiplication loop, modular inverse and final normalization, and concrete
+the native point operations. `EcdsaRef/DoubleAndAdd.lean` proves the generic
+group invariant preserved by each binary scalar-multiplication step. This is
+**partial refinement**: the native `while` loop still needs to be linked to
+that invariant, and the modular inverse, final normalization, and concrete
 secp256k1 point-group connection remain unproved. Signing, parsing, and the
 full verification profile are not measured here.
 
