@@ -3,9 +3,32 @@ package "hoskinson/selunecraft/src/mesher"
 
 import {
   "hoskinson/selunecraft/src/world",
+  "moonbitlang/core/debug",
 }
 
 // Values
+pub const PACKED_NORMAL_NEG_X : Int32 = 1
+
+pub const PACKED_NORMAL_NEG_Y : Int32 = 3
+
+pub const PACKED_NORMAL_NEG_Z : Int32 = 5
+
+pub const PACKED_NORMAL_POS_X : Int32 = 0
+
+pub const PACKED_NORMAL_POS_Y : Int32 = 2
+
+pub const PACKED_NORMAL_POS_Z : Int32 = 4
+
+pub const PACKED_VERTEX_BYTES : Int32 = 8
+
+pub const PASS_CUTOUT : Int32 = 1
+
+pub const PASS_OPAQUE : Int32 = 0
+
+pub const PASS_WATER : Int32 = 2
+
+pub const SUBCHUNK_DIM : Int32 = 16
+
 pub const TILE_BEDROCK : Double = 13.0
 
 pub const TILE_CACTUS_SIDE : Double = 39.0
@@ -96,11 +119,31 @@ pub const TILE_WOOD_TOP : Double = 7.0
 
 pub const VERTEX_FLOATS : Int32 = 11
 
+pub fn ao_level_to_factor(Int32) -> Double
+
 pub fn block_face_tile(@world.World, Int32, Int32, Int32, Int32, Int32) -> Double
+
+pub fn greedy_mesh(SubchunkView) -> GreedyMesh
 
 pub fn mesh_chunk(@world.World, Int32) -> ChunkMesh
 
+pub fn pack_vertex(VertexAttrs) -> (UInt32, UInt32)?
+
+pub fn pack_vertex_bytes(VertexAttrs) -> Bytes?
+
+pub fn pack_vertices_bytes(Array[VertexAttrs]) -> Bytes?
+
+pub fn packed_normal_shade(Int32) -> Double
+
+pub fn unmerged_mesh(SubchunkView) -> GreedyMesh
+
+pub fn unpack_vertex(UInt32, UInt32) -> VertexAttrs
+
+pub fn unpack_vertex_bytes(Bytes) -> VertexAttrs?
+
 pub fn vertex_ao(Bool, Bool, Bool) -> Double
+
+pub fn vertex_ao_level(Bool, Bool, Bool) -> Int32
 
 // Errors
 
@@ -116,6 +159,93 @@ pub(all) struct ChunkMesh {
   cutout_quads : Int32
   quad_count : Int32
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FaceSample {
+  pass : Int32
+  material : Int32
+  tiling : Int32
+  shade : Int32
+  emissive : Int32
+  ao00 : Int32
+  ao10 : Int32
+  ao11 : Int32
+  ao01 : Int32
+  block_light : Int32
+  sky_light : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GreedyMesh {
+  opaque_quads : Array[GreedyQuad]
+  cutout_quads : Array[GreedyQuad]
+  water_quads : Array[GreedyQuad]
+}
+pub fn GreedyMesh::all_quads(Self) -> Array[GreedyQuad]
+pub fn GreedyMesh::expand_faces(Self) -> Map[(Int32, Int32, Int32, Int32), FaceSample]?
+pub fn GreedyMesh::pack_pass_bytes(Self, Int32) -> Bytes?
+pub fn GreedyMesh::total_quads(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GreedyQuad {
+  normal : Int32
+  slice : Int32
+  u0 : Int32
+  v0 : Int32
+  width : Int32
+  height : Int32
+  pass : Int32
+  material : Int32
+  tiling : Int32
+  shade : Int32
+  emissive : Int32
+  ao00 : Int32
+  ao10 : Int32
+  ao11 : Int32
+  ao01 : Int32
+  block_light : Int32
+  sky_light : Int32
+}
+pub fn GreedyQuad::triangle_vertices(Self) -> Array[VertexAttrs]
+
+pub struct SubchunkView {
+  cells : FixedArray[VoxelCell]
+  default_sky_light : Int32
+}
+pub fn SubchunkView::get(Self, Int32, Int32, Int32) -> VoxelCell
+pub fn SubchunkView::new(default_sky_light? : Int32) -> Self
+pub fn SubchunkView::set(Self, Int32, Int32, Int32, VoxelCell) -> Unit
+pub fn SubchunkView::set_light(Self, Int32, Int32, Int32, Int32, Int32) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VertexAttrs {
+  x : Int32
+  y : Int32
+  z : Int32
+  normal : Int32
+  ao : Int32
+  u : Int32
+  v : Int32
+  emissive : Int32
+  tile : Int32
+  block_light : Int32
+  sky_light : Int32
+  pass : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VoxelCell {
+  block_id : Int32
+  material : Int32
+  pass : Int32
+  tiling : Int32
+  shade : Int32
+  emissive : Int32
+  block_light : Int32
+  sky_light : Int32
+}
+pub fn VoxelCell::air(block_light? : Int32, sky_light? : Int32) -> Self
+pub fn VoxelCell::block(Int32, Int32, pass? : Int32, tiling? : Int32, shade? : Int32, emissive? : Int32, block_light? : Int32, sky_light? : Int32) -> Self
 
 // Type aliases
 

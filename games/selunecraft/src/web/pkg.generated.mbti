@@ -8,12 +8,43 @@ import {
   "hoskinson/selunecraft/src/menu_widgets",
   "hoskinson/selunecraft/src/world",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
+pub const DEFAULT_DAY_LENGTH_S : Int32 = 1200
+
+pub const DEFAULT_EVICTION_DISTANCE : Int32 = 10
+
+pub const DEFAULT_FULL_DETAIL_DISTANCE : Int32 = 8
+
+pub const DEFAULT_HORIZON_DISTANCE : Int32 = 32
+
+pub const DEFAULT_STREAMING_RADIUS : Int32 = 8
+
 pub const DOUBLE_TAP_W_WINDOW_MS : Double = 280.0
 
 pub const ESCAPE_UNLOCK_GUARD_MS : Double = 220.0
+
+pub const FRAME_GLOW_QUAD_CAPACITY : Int32 = 64
+
+pub const FRAME_GLOW_QUAD_FLOATS : Int32 = 8
+
+pub const FRAME_MOONGLOW_CAPACITY : Int32 = 2
+
+pub const FRAME_TERRAIN_DRAW_CAPACITY : Int32 = 512
+
+pub const FRAME_TERRAIN_DRAW_FLOATS : Int32 = 8
+
+pub const FRAME_UNIFORM_FLOATS : Int32 = 32
+
+pub const GEN_CHUNK_PAYLOAD_BYTES : Int32 = 532
+
+pub const HORIZON_CELLS_PER_AXIS : Int32 = 4
+
+pub const HORIZON_MESH_FLOATS : Int32 = 288
+
+pub const HORIZON_VERTS_PER_AXIS : Int32 = 5
 
 pub const IDB_BACKUP_FORMAT : String = "selunecraft-idb-backup/1"
 
@@ -39,11 +70,59 @@ pub const IDB_WORLD_LOCK_NAME : String = "selunecraft:worlds"
 
 pub const IDB_WORLD_RECORD_SCHEMA : String = "selunecraft-idb-world/1"
 
+pub const INST_GEAR_CAPACITY : Int32 = 256
+
+pub const INST_GEAR_FLOATS : Int32 = 5
+
+pub const INST_ITEM_CAPACITY : Int32 = 384
+
+pub const INST_ITEM_FLOATS : Int32 = 6
+
+pub const INST_MAX_BATCHES : Int32 = 128
+
+pub const INST_MOB_CAPACITY : Int32 = 256
+
+pub const INST_MOB_FLOATS : Int32 = 11
+
+pub const INST_PARTICLE_CAPACITY : Int32 = 2048
+
+pub const INST_PARTICLE_FLOATS : Int32 = 8
+
+pub const INST_PASS_ADDITIVE : Int32 = 3
+
+pub const INST_PASS_CUTOUT : Int32 = 1
+
+pub const INST_PASS_OPAQUE : Int32 = 0
+
+pub const INST_PASS_WATER : Int32 = 2
+
+pub const INST_TOTAL_CAPACITY : Int32 = 2944
+
 pub const LEGACY_SAVE_KEY : String = "selunecraft-save-v2"
+
+pub const MAX_DAY_LENGTH_S : Int32 = 7200
 
 pub const MAX_SLOT_REV : Int32 = 1000000
 
+pub const MIN_DAY_LENGTH_S : Int32 = 120
+
+pub const REGION_DIM : Int32 = 32
+
+pub const REGION_FORMAT_VERSION : Int32 = 1
+
+pub const REGION_HEADER_BYTES : Int32 = 16
+
+pub const REGION_SLOTS : Int32 = 1024
+
+pub const REGION_SLOT_ENTRY_BYTES : Int32 = 24
+
+pub const REGION_TABLE_BYTES : Int32 = 24576
+
 pub const SAVE_SCHEMA : String = "selunecraft-save/2"
+
+pub const STREAM_CHUNK_MAX : Int64 = 2147483647
+
+pub const STREAM_CHUNK_MIN : Int64 = -2147483648
 
 pub const WORLD_CHUNK_BINARY_BYTES : Int32 = 24592
 
@@ -61,7 +140,21 @@ pub fn allocate_unique_world_identity(@browser.StoragePort, String, String) -> (
 
 pub fn allocate_unique_world_identity_with_tag(@browser.StoragePort, String, String, String) -> (String, String)
 
+pub fn apply_live_day_length_edit(Int32, @json.Json) -> (Int32, String?)
+
 pub fn apply_world_snapshot_to_engine(WorldSnapshot) -> Result[UInt64, String]
+
+pub fn batch_key(Int32, Int32, Int32) -> Int32
+
+pub fn batch_key_material(Int32) -> Int32
+
+pub fn batch_key_mesh(Int32) -> Int32
+
+pub fn batch_key_pass(Int32) -> Int32
+
+pub fn bloom_supported(Bool) -> Bool
+
+pub fn bluish_white_lunar_orb_card() -> AssetCard
 
 pub fn browser_host_boot() -> Unit
 
@@ -73,15 +166,41 @@ pub fn capture_active_world_save_request(expected_rev? : Int32, only_changed_chu
 
 pub fn capture_active_world_snapshot(only_changed_chunks? : Bool) -> WorldSnapshot
 
+pub fn check_asset(@json.Json, FixedArray[Float], AssetCard) -> Result[Unit, AssetError]
+
+pub fn check_origin(@json.Json, AssetKind) -> Result[Unit, AssetError]
+
+pub fn check_package(Array[String], AssetKind) -> Result[Unit, AssetError]
+
+pub fn check_palette(Array[Int32], Pole) -> Result[Unit, AssetError]
+
+pub fn check_parts_manifest(@json.Json, Array[String]) -> Result[Unit, AssetError]
+
+pub fn check_release(@json.Json) -> Result[Unit, Array[String]]
+
+pub fn check_texel_density(Array[Double], Array[Double], Int32, Int32) -> Result[Double, AssetError]
+
+pub fn check_viewmodel(FixedArray[Float]) -> Result[Unit, AssetError]
+
+pub fn chunk_key_from_world_pos(Double, Double) -> StreamChunkKey
+
+pub fn citrine_solar_orb_card() -> AssetCard
+
 pub fn classify_host_keydown(@menu_widgets.MenuModel, @src.KeyPayload, String, Bool, Bool, Bool, Bool, now_ms? : Double, escape_guard_until_ms? : Double) -> HostKeyAction
 
 pub fn compute_chunks_sha256(Array[WorldChunkRecord]) -> String
 
 pub fn directory_to_menu_rows(WorldSlotDirectory, String, Bool) -> Array[@menu_widgets.WorldSlotRow]
 
+pub fn edit_blocked_by_pending((Double, Double, Double), (Int32, Int32, Int32), (StreamChunkKey) -> Bool) -> Bool
+
+pub fn emissive_luminance(Double, Double, Double) -> Double
+
 pub fn encode_chunk_binary(@world.Chunk) -> Bytes
 
 pub fn encode_raw_chunk_binary(FixedArray[Byte], FixedArray[Byte]) -> Result[Bytes, String]
+
+pub fn extract_palette_hex(FixedArray[Float]) -> Result[Array[Int32], AssetError]
 
 pub fn float32_buf_empty() -> Float32Buf
 
@@ -97,11 +216,17 @@ pub fn format_stalker_direction_cue(Bool, Double, Double, Double, Double, Double
 
 pub fn format_world_store_error(WorldStoreError) -> String
 
+pub fn gen_chunk_payload_valid(Bytes, Int32, Int32, Int64) -> Bool
+
+pub fn horizon_mesh_edge_heights(Float32Buf, Int32) -> Array[Float]
+
 pub fn is_browser_reserved_shortcut(@src.KeyPayload) -> Bool
 
 pub fn is_escape_guard_active(Double, Double) -> Bool
 
 pub fn is_gameplay_ctrl_action(@src.KeyPayload) -> Bool
+
+pub fn load_day_length(@json.Json) -> (Int32, String?)
 
 pub fn load_or_migrate_world_index(@browser.StoragePort) -> WorldIndex
 
@@ -259,6 +384,8 @@ pub fn mc_gear_mvp_mat4(Int32, Double, Double, Double, Double, Double, Double, I
 
 pub fn mc_gear_shader(String) -> String
 
+pub fn mc_gen_chunk(Int32, Int32, Int64) -> Bytes
+
 pub fn mc_held_gear_id() -> Int32
 
 pub fn mc_host_frame_budget_trace() -> String
@@ -292,6 +419,10 @@ pub fn mc_mesh_buffer(Int32) -> Float32Buf
 pub fn mc_mining_progress() -> String
 
 pub fn mc_model_mvp_mat4(Double, Double, Double) -> Float32Buf
+
+pub fn mc_moonglow_mesh(Int32) -> Float32Buf
+
+pub fn mc_moonmote_mesh(Int32) -> Float32Buf
 
 pub fn mc_nav_epoch() -> Int32
 
@@ -332,6 +463,10 @@ pub fn mc_pop_chunk_mesh_bin() -> Int32
 pub fn mc_recipe_journal(String, String, Int32, Int32, Int32) -> String
 
 pub fn mc_register_outpost(String) -> String
+
+pub fn mc_render_alloc_count() -> Int32
+
+pub fn mc_render_alloc_reset() -> Unit
 
 pub fn mc_reset_guard(Double, Bool, Int32, Double) -> String
 
@@ -393,9 +528,17 @@ pub fn mc_voxel_dirty_gen() -> Int32
 
 pub fn mc_world_id() -> String
 
+pub fn migrate_v2(@json.Json) -> Result[MigratedWorld, String]
+
+pub fn moonglow_mesh_raw(Int32) -> FixedArray[Float]
+
+pub fn movement_blocked_by_pending((Double, Double, Double), (Double, Double, Double), (StreamChunkKey) -> Bool) -> PendingBlockResult
+
 pub fn parse_world_chunk_key(String, String) -> (Int32, Int32)?
 
 pub fn parse_world_index_json(String) -> WorldIndex?
+
+pub fn raycast_blocked_by_pending((Double, Double, Double), (Double, Double, Double), Double, (StreamChunkKey) -> Bool) -> PendingBlockResult
 
 pub fn read_world_slot_payload(@browser.StoragePort, String) -> String?
 
@@ -403,13 +546,37 @@ pub fn read_world_slot_snapshot(@browser.StoragePort, String) -> (String, Int32)
 
 pub fn read_world_slot_snapshot_from_index(@browser.StoragePort, WorldIndex, String) -> (String, Int32)?
 
+pub fn region_crc32(Bytes) -> UInt32
+
+pub fn region_local_slot(Int32, Int32) -> Int32
+
+pub fn region_of(Int32, Int32) -> (Int32, Int32)
+
+pub fn region_payload_offset(Bytes, Int32) -> Int32?
+
+pub fn region_slot_to_chunk_key(Int32, Int32, Int32) -> StoreChunkKey
+
+pub fn render_alloc_begin_scope() -> Unit
+
+pub fn render_alloc_end_scope() -> Unit
+
+pub fn render_alloc_fixed_floats(Int32, Float) -> FixedArray[Float]
+
+pub fn render_alloc_record(Int32) -> Unit
+
 pub fn render_world_list_html(WorldIndex, String) -> String
 
 pub fn resolve_slot_key_action(String, String, Bool) -> SlotKeyAction
 
+pub fn run_worker_job(GenRequest) -> GenReplyEnvelope
+
 pub fn save_active_world_to_port(@browser.StoragePort, expected_rev? : Int32) -> SaveSlotStatus
 
 pub fn save_active_world_with_loaded_rev(@browser.StoragePort) -> SaveSlotStatus
+
+pub fn save_load_lunar_phase_roundtrip(Int32, Int32) -> Result[(Int32, Int32), String]
+
+pub fn save_load_lunar_phase_via_engine(Int32, Double) -> Result[(Int32, Double), String]
 
 pub fn save_world_slot_atomic(@browser.StoragePort, WorldSlotMeta, String, expected_rev? : Int32) -> SaveSlotStatus
 
@@ -431,11 +598,17 @@ pub fn slot_write_buf_key(String, Int32, String) -> String
 
 pub fn storage_status_to_quota_view(StorageStatus, warning_message? : String?, failed_save_world_id? : String?) -> @menu_widgets.StorageQuotaView
 
+pub fn texel_density(Array[Double], Array[Double], Int32, Int32) -> Double
+
 pub fn uint8_buf_empty() -> Uint8Buf
 
 pub fn uint8_buf_from_fixed(FixedArray[Byte]) -> Uint8Buf
 
+pub fn v3_required_inventory() -> Array[(String, String)]
+
 pub fn validate_chunk_binary(Bytes) -> Result[Unit, String]
+
+pub fn verify_batch_instance_ids(InstanceBatcher, Int32, Array[Int32]) -> Bool
 
 pub fn world_chunk_at(Int32, Int32) -> @world.Chunk?
 
@@ -446,11 +619,252 @@ pub fn world_get_restored_block(Int32, Int32, Int32, Int32, Int32) -> (Byte, Byt
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AssetCard {
+  id : String
+  kind : AssetKind
+  max_triangles : Int32
+  min_bounds : (Double, Double, Double)
+  max_bounds : (Double, Double, Double)
+  bounds_tolerance : Double
+  textured : Bool
+}
+pub fn AssetCard::new(String, AssetKind, Int32, (Double, Double, Double), (Double, Double, Double), bounds_tolerance? : Double, textured? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AssetError {
+  NonFinite
+  ColourRange
+  WrongScale
+  WrongAxis
+  TexelDensityOutOfRange
+  OverBudget(Int32, Int32)
+  BadPackage(String)
+  BannedColour(Int32)
+  WrongOrigin(String)
+  MetadataMismatch(String)
+  BadViewmodel(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AssetKind {
+  StaticGround
+  StaticFloating
+  RigidGround
+  RigidFloating
+  Viewmodel
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BloomAllocStatus {
+  NotAttempted
+  Allocated
+  Failed
+  SkippedUnsupported
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BloomMode {
+  FullFloatBloom
+  NoBloomFallback
+}
+
+pub struct BloomState {
+  float_rt_supported : Bool
+  mut alloc_status : BloomAllocStatus
+  mut mode : BloomMode
+  mut bloom_pass_active : Bool
+  mut additive_glow_quads_active : Bool
+  mut companion_orb_glow_active : Bool
+  mut shrine_emissive_glow_active : Bool
+  mut renderer_running : Bool
+  mut frames_drawn : Int32
+  mut last_terrain_luma : Double
+  mut last_emissive_luma : Double
+}
+pub fn BloomState::alloc_status(Self) -> BloomAllocStatus
+pub fn BloomState::draw_frame(Self, Double, Double, Double, Double, Double, Double, Double) -> Bool
+pub fn BloomState::emissives_brightest(Self) -> Bool
+pub fn BloomState::float_rt_supported(Self) -> Bool
+pub fn BloomState::frames_drawn(Self) -> Int32
+pub fn BloomState::init_framebuffer(Self, Bool) -> Bool
+pub fn BloomState::is_additive_glow_active(Self) -> Bool
+pub fn BloomState::is_bloom_pass_active(Self) -> Bool
+pub fn BloomState::is_companion_orb_glow_active(Self) -> Bool
+pub fn BloomState::is_running(Self) -> Bool
+pub fn BloomState::is_shrine_emissive_glow_active(Self) -> Bool
+pub fn BloomState::last_emissive_luma(Self) -> Double
+pub fn BloomState::last_terrain_luma(Self) -> Double
+pub fn BloomState::mode(Self) -> BloomMode
+pub fn BloomState::new(Bool) -> Self
+pub fn BloomState::on_alloc_failure(Self) -> Unit
+pub fn BloomState::resolve_emissive_rgb(Self, Double, Double, Double, Double) -> (Double, Double, Double)
+
+pub struct ChunkStore {
+  world_id : String
+  authority : Persistence
+  // private fields
+}
+pub fn ChunkStore::abort_serialized_step(Self, WriteTicket) -> Array[(Int64, WriteResult)]
+pub fn ChunkStore::begin_write(Self, StoreChunkKey, Int64, Bytes, format_version? : Int32, generator_version? : Int32) -> WriteTicket
+pub fn ChunkStore::commit_staged(Self, WriteTicket) -> WriteResult
+pub fn ChunkStore::create(String, Bool, Bool) -> Self
+pub fn ChunkStore::create_with_backends(String, Bool, Bool, OpfsRegionStore?, IdbChunkStore?) -> Self
+pub fn ChunkStore::durable_revision(Self, StoreChunkKey) -> Int64
+pub fn ChunkStore::enter_serialized_step(Self, WriteTicket) -> Result[Bool, WriteResult]
+pub fn ChunkStore::finish_serialized_step(Self, WriteTicket) -> (WriteResult, Array[(Int64, WriteResult)])
+pub fn ChunkStore::has_pending_retry(Self, StoreChunkKey) -> Bool
+pub fn ChunkStore::is_locked(Self, StoreChunkKey) -> Bool
+pub fn ChunkStore::is_unsaved(Self) -> Bool
+pub fn ChunkStore::open(String, Persistence, Bool, Bool) -> Result[Self, String]
+pub fn ChunkStore::open_with_backends(String, Persistence, Bool, Bool, OpfsRegionStore?, IdbChunkStore?) -> Result[Self, String]
+pub fn ChunkStore::pause_after_validation(Self, StoreChunkKey) -> Unit
+pub fn ChunkStore::persistence(Self) -> Persistence
+pub fn ChunkStore::publish_log(Self, StoreChunkKey) -> Array[Int64]
+pub fn ChunkStore::read(Self, StoreChunkKey) -> DurableChunkRecord?
+pub fn ChunkStore::resume_after_validation(Self, StoreChunkKey) -> Unit
+pub fn ChunkStore::retry_pending(Self) -> Array[(StoreChunkKey, WriteResult)]
+pub fn ChunkStore::retry_queue(Self) -> Array[QueuedChunkWrite]
+pub fn ChunkStore::retry_queue_len(Self) -> Int32
+pub fn ChunkStore::save_menu_status(Self) -> String
+pub fn ChunkStore::set_disconnected(Self, Bool) -> Unit
+pub fn ChunkStore::set_fail_next_write(Self, String?) -> Unit
+pub fn ChunkStore::stored_chunk_count(Self) -> Int32
+pub fn ChunkStore::waiter_count(Self, StoreChunkKey) -> Int32
+pub fn ChunkStore::world_id(Self) -> String
+pub fn ChunkStore::write(Self, StoreChunkKey, Int64, Bytes, format_version? : Int32, generator_version? : Int32) -> WriteResult
+pub fn ChunkStore::write_overlapping(Self, StoreChunkKey, Int64, Bytes, format_version? : Int32, generator_version? : Int32) -> WriteStepOutcome
+
+pub struct ChunkStreamer {
+  // private fields
+}
+pub fn ChunkStreamer::add_dependency(Self, StreamChunkKey) -> Unit
+pub fn ChunkStreamer::dirty_revision(Self, StreamChunkKey) -> Int64
+pub fn ChunkStreamer::durable_revision(Self, StreamChunkKey) -> Int64
+pub fn ChunkStreamer::is_dirty(Self, StreamChunkKey) -> Bool
+pub fn ChunkStreamer::is_loaded(Self, StreamChunkKey) -> Bool
+pub fn ChunkStreamer::is_pending(Self, StreamChunkKey) -> Bool
+pub fn ChunkStreamer::is_resident(Self, StreamChunkKey) -> Bool
+pub fn ChunkStreamer::loaded_count(Self) -> Int32
+pub fn ChunkStreamer::mark_dirty(Self, StreamChunkKey, Int64) -> Unit
+pub fn ChunkStreamer::mark_durable(Self, StreamChunkKey, Int64) -> Unit
+pub fn ChunkStreamer::mark_loaded(Self, StreamChunkKey, Int64) -> Bool
+pub fn ChunkStreamer::new(settings? : StreamSettings) -> Self
+pub fn ChunkStreamer::on_open(Self, StreamChunkKey) -> Array[StreamAction]
+pub fn ChunkStreamer::remove_dependency(Self, StreamChunkKey) -> Unit
+pub fn ChunkStreamer::residency_of(Self, StreamChunkKey) -> Int64?
+pub fn ChunkStreamer::resident_count(Self) -> Int32
+pub fn ChunkStreamer::settings(Self) -> StreamSettings
+pub fn ChunkStreamer::update(Self, StreamChunkKey, StreamSettings) -> Array[StreamAction]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DurableChunkRecord {
+  world_id : String
+  key : StoreChunkKey
+  rev : Int64
+  format_version : Int32
+  generator_version : Int32
+  bytes : Bytes
+}
+
 pub struct Float32Buf {
   data : FixedArray[Float]
 }
 pub fn Float32Buf::get(Self, Int32) -> Float
 pub fn Float32Buf::length(Self) -> Int32
+
+pub struct FrameSubmissionBuffer {
+  uniforms : FixedArray[Float]
+  terrain_draws : FixedArray[Float]
+  mob_instances : FixedArray[Float]
+  item_instances : FixedArray[Float]
+  gear_instances : FixedArray[Float]
+  moonglow_instances : FixedArray[Float]
+  glow_quads : FixedArray[Float]
+  mut terrain_draw_count : Int32
+  mut mob_count : Int32
+  mut item_count : Int32
+  mut gear_count : Int32
+  mut moonglow_count : Int32
+  mut glow_quad_count : Int32
+  mut submitted_frames : Int32
+}
+pub fn FrameSubmissionBuffer::begin_frame(Self) -> Unit
+pub fn FrameSubmissionBuffer::end_frame(Self) -> Int32
+pub fn FrameSubmissionBuffer::gear_count(Self) -> Int32
+pub fn FrameSubmissionBuffer::glow_quad_count(Self) -> Int32
+pub fn FrameSubmissionBuffer::item_count(Self) -> Int32
+pub fn FrameSubmissionBuffer::mob_count(Self) -> Int32
+pub fn FrameSubmissionBuffer::moonglow_count(Self) -> Int32
+pub fn FrameSubmissionBuffer::new() -> Self
+pub fn FrameSubmissionBuffer::push_gear_instance(Self, Float, Float, Float, Float, Float) -> Bool
+pub fn FrameSubmissionBuffer::push_glow_quad(Self, Float, Float, Float, Float, Float, Float, Float, Float) -> Bool
+pub fn FrameSubmissionBuffer::push_item_instance(Self, Float, Float, Float, Float, Float, Float) -> Bool
+pub fn FrameSubmissionBuffer::push_mob_instance(Self, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float) -> Bool
+pub fn FrameSubmissionBuffer::push_moonglow_orb(Self, Float, Float, Float, Float, Float) -> Bool
+pub fn FrameSubmissionBuffer::push_terrain_draw(Self, Float, Float, Float, Float, Float, Float, Float, Float) -> Bool
+pub fn FrameSubmissionBuffer::submitted_frames(Self) -> Int32
+pub fn FrameSubmissionBuffer::terrain_draw_count(Self) -> Int32
+pub fn FrameSubmissionBuffer::uniform_at(Self, Int32) -> Float
+pub fn FrameSubmissionBuffer::write_frame_uniforms(Self, Float, Float, Float, Float, Float, Float, Float) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GenReply {
+  Ok(Bytes)
+  Failed(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GenReplyEnvelope {
+  request : GenRequest
+  reply : GenReply
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct GenRequest {
+  world_id : String
+  key : StreamChunkKey
+  residency : Int64
+}
+
+pub struct GenWorkerCoordinator {
+  // private fields
+}
+pub fn GenWorkerCoordinator::discarded_stale_count(Self) -> Int32
+pub fn GenWorkerCoordinator::dispatch_stream_actions(Self, Array[StreamAction]) -> Array[(GenRequest, String)]
+pub fn GenWorkerCoordinator::enqueue(Self, StreamChunkKey, Int64) -> GenReply?
+pub fn GenWorkerCoordinator::failed_requests(Self) -> Array[(GenRequest, String)]
+pub fn GenWorkerCoordinator::frames_advanced(Self) -> Int32
+pub fn GenWorkerCoordinator::in_flight_count(Self) -> Int32
+pub fn GenWorkerCoordinator::is_in_flight(Self, StreamChunkKey) -> Bool
+pub fn GenWorkerCoordinator::new(String, worker_available? : Bool, create_error? : String) -> Self
+pub fn GenWorkerCoordinator::on_evict(Self, StreamChunkKey) -> Unit
+pub fn GenWorkerCoordinator::on_reply(Self, GenRequest, GenReply) -> ReplyDisposition
+pub fn GenWorkerCoordinator::on_worker_crash(Self, String) -> Array[(GenRequest, String)]
+pub fn GenWorkerCoordinator::published_count(Self) -> Int32
+pub fn GenWorkerCoordinator::published_payload(Self, StreamChunkKey) -> Bytes?
+pub fn GenWorkerCoordinator::published_residency(Self, StreamChunkKey) -> Int64?
+pub fn GenWorkerCoordinator::render_thread_blocking_waits(Self) -> Int32
+pub fn GenWorkerCoordinator::render_thread_gen_calls(Self) -> Int32
+pub fn GenWorkerCoordinator::replace_world(Self, String) -> Unit
+pub fn GenWorkerCoordinator::step_render_frame(Self) -> Int32
+pub fn GenWorkerCoordinator::worker_state(Self) -> WorkerState
+pub fn GenWorkerCoordinator::world_id(Self) -> String
+
+pub struct HorizonCache {
+  // private fields
+}
+pub fn HorizonCache::border_heights_match(Self, StreamChunkKey, StreamChunkKey) -> Bool
+pub fn HorizonCache::cached_count(Self) -> Int32
+pub fn HorizonCache::draw_list_for_frame(Self, StreamChunkKey, (StreamChunkKey) -> Bool) -> Array[(StreamChunkKey, Float32Buf)]
+pub fn HorizonCache::full_detail_distance(Self) -> Int32
+pub fn HorizonCache::horizon_distance(Self) -> Int32
+pub fn HorizonCache::in_horizon_band(Self, StreamChunkKey, StreamChunkKey) -> Bool
+pub fn HorizonCache::mesh_for(Self, StreamChunkKey) -> Float32Buf?
+pub fn HorizonCache::new(full_detail_distance? : Int32, horizon_distance? : Int32) -> Self
+pub fn HorizonCache::prune_beyond_horizon(Self, StreamChunkKey) -> Int32
+pub fn HorizonCache::put_height_grid(Self, StreamChunkKey, Array[Float], grid_size? : Int32) -> Bool
+pub fn HorizonCache::remove(Self, StreamChunkKey) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum HostKeyAction {
@@ -458,6 +872,73 @@ pub(all) enum HostKeyAction {
   SwallowInScope(prevent_default~ : Bool, stop_prop~ : Bool)
   CloseContainerScreen
   RouteGameplay
+}
+
+pub struct IdbChunkStore {
+  // private fields
+}
+pub fn IdbChunkStore::all_for_world(Self, String) -> Array[DurableChunkRecord]
+pub fn IdbChunkStore::committed_count(Self, String) -> Int32
+pub fn IdbChunkStore::new() -> Self
+pub fn IdbChunkStore::read(Self, String, StoreChunkKey) -> DurableChunkRecord?
+pub fn IdbChunkStore::set_auto_commit(Self, Bool) -> Unit
+pub fn IdbChunkStore::set_fail_next_write(Self, String?) -> Unit
+pub fn IdbChunkStore::write_count(Self) -> Int32
+pub fn IdbChunkStore::write_tx(Self, String, StoreChunkKey, Int64, Int32, Int32, Bytes) -> Result[Unit, String]
+
+pub struct InstanceBatcher {
+  mob_buf : FixedArray[Float]
+  item_buf : FixedArray[Float]
+  gear_buf : FixedArray[Float]
+  particle_buf : FixedArray[Float]
+  mut mob_count : Int32
+  mut item_count : Int32
+  mut gear_count : Int32
+  mut particle_count : Int32
+  slot_batch : FixedArray[Int32]
+  slot_instance_id : FixedArray[Int32]
+  mut submitted_total : Int32
+  batch_keys : FixedArray[Int32]
+  batch_counts : FixedArray[Int32]
+  batch_offsets : FixedArray[Int32]
+  batch_write_cursor : FixedArray[Int32]
+  batch_hash_slots : FixedArray[Int32]
+  hash_keys : FixedArray[Int32]
+  hash_batch_idx : FixedArray[Int32]
+  ordered_ids : FixedArray[Int32]
+  mut batch_count : Int32
+  mut finalized : Bool
+}
+pub fn InstanceBatcher::batch_count(Self) -> Int32
+pub fn InstanceBatcher::batch_instance_count(Self, Int32) -> Int32
+pub fn InstanceBatcher::batch_instance_id_at(Self, Int32, Int32) -> Int32
+pub fn InstanceBatcher::batch_key_at(Self, Int32) -> Int32
+pub fn InstanceBatcher::batch_submitted_ids(Self, Int32) -> Array[Int32]
+pub fn InstanceBatcher::begin_frame(Self) -> Unit
+pub fn InstanceBatcher::draw_call_count(Self) -> Int32
+pub fn InstanceBatcher::finalize_batches(Self) -> Int32
+pub fn InstanceBatcher::find_batch(Self, Int32) -> Int32
+pub fn InstanceBatcher::gear_capacity(Self) -> Int32
+pub fn InstanceBatcher::gear_count(Self) -> Int32
+pub fn InstanceBatcher::item_capacity(Self) -> Int32
+pub fn InstanceBatcher::item_count(Self) -> Int32
+pub fn InstanceBatcher::mob_capacity(Self) -> Int32
+pub fn InstanceBatcher::mob_count(Self) -> Int32
+pub fn InstanceBatcher::new() -> Self
+pub fn InstanceBatcher::particle_capacity(Self) -> Int32
+pub fn InstanceBatcher::particle_count(Self) -> Int32
+pub fn InstanceBatcher::submit_gear(Self, Int32, Int32, Int32, Int32, Bool, Float, Float, Float, Float, Float) -> Bool
+pub fn InstanceBatcher::submit_item(Self, Int32, Int32, Int32, Int32, Bool, Float, Float, Float, Float, Float, Float) -> Bool
+pub fn InstanceBatcher::submit_mob(Self, Int32, Int32, Int32, Int32, Bool, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float) -> Bool
+pub fn InstanceBatcher::submit_particle(Self, Int32, Int32, Int32, Int32, Bool, Float, Float, Float, Float, Float, Float, Float, Float) -> Bool
+pub fn InstanceBatcher::submitted_total(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InstanceKind {
+  Mob
+  Item
+  GearOrOrb
+  Particle
 }
 
 pub(all) struct KeyboardPlayState {
@@ -499,6 +980,77 @@ pub(all) struct LegacyUnreadableSlot {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MigratedInvSlot {
+  slot : Int32
+  item_key : String
+  count : Int32
+  durability : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigratedPlayerState {
+  x : Double
+  y : Double
+  z : Double
+  yaw : Double
+  pitch : Double
+  health : Int32
+  hunger : Int32
+  oxygen : Int32
+  difficulty : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MigratedWorld {
+  world_id : String
+  world_name : String
+  seed : UInt64
+  source_save_rev : Int64
+  tod : Double
+  lunar_phase : Int32
+  day_length_s : Int32
+  player : MigratedPlayerState
+  inventory : Array[MigratedInvSlot]
+  chunks : Map[StoreChunkKey, Bytes]
+  world_hash : UInt64
+  validated : Bool
+}
+pub fn MigratedWorld::get_block(Self, Int32, Int32, Int32) -> Int32?
+
+pub struct OpfsRegionStore {
+  world_id : String
+  // private fields
+}
+pub fn OpfsRegionStore::all_entries(Self) -> Array[RegionChunkEntry]
+pub fn OpfsRegionStore::is_quarantined(Self, StoreChunkKey) -> Bool
+pub fn OpfsRegionStore::loaded_chunk_count(Self) -> Int32
+pub fn OpfsRegionStore::new(String) -> Self
+pub fn OpfsRegionStore::put_raw_region_file(Self, Int32, Int32, Bytes) -> Unit
+pub fn OpfsRegionStore::quarantined_entries(Self) -> Array[QuarantinedEntry]
+pub fn OpfsRegionStore::read_chunk(Self, StoreChunkKey) -> RegionChunkEntry?
+pub fn OpfsRegionStore::region_file_bytes(Self, Int32, Int32) -> Bytes?
+pub fn OpfsRegionStore::region_file_count(Self) -> Int32
+pub fn OpfsRegionStore::reload_from_files(Self) -> RegionLoadReport
+pub fn OpfsRegionStore::set_fail_next_write(Self, String?) -> Unit
+pub fn OpfsRegionStore::world_id(Self) -> String
+pub fn OpfsRegionStore::write_chunk(Self, StoreChunkKey, Int64, Int32, Int32, Bytes) -> Result[Unit, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PendingBlockResult {
+  blocked : Bool
+  stop_pos : (Double, Double, Double)
+  blocked_chunk : StreamChunkKey?
+  distance : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Persistence {
+  Opfs
+  Idb
+  Unsaved
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum PersistenceStatus {
   Persisted
   NotPersisted
@@ -526,6 +1078,55 @@ pub(all) struct PlacementPreview {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Pole {
+  Solar
+  Lunar
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuarantinedEntry {
+  world_id : String
+  region_x : Int32
+  region_z : Int32
+  slot : Int32
+  key : StoreChunkKey
+  raw_bytes : Bytes
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueuedChunkWrite {
+  key : StoreChunkKey
+  rev : Int64
+  format_version : Int32
+  generator_version : Int32
+  bytes : Bytes
+  last_error : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RegionChunkEntry {
+  key : StoreChunkKey
+  rev : Int64
+  format_version : Int32
+  generator_version : Int32
+  bytes : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RegionLoadReport {
+  loaded_count : Int32
+  quarantined : Array[QuarantinedEntry]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReplyDisposition {
+  Published(GenRequest, Bytes)
+  ReportedFailed(GenRequest, String)
+  DiscardedStale(GenRequest)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SaveSlotStatus {
   Saved(Int32)
   QuotaError(String)
@@ -545,11 +1146,64 @@ pub(all) struct StorageStatus {
   saves_usable : Bool
 }
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct StoreChunkKey {
+  cx : Int32
+  cz : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StreamAction {
+  Load(StreamChunkKey, Int64)
+  Evict(StreamChunkKey)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct StreamChunkKey {
+  cx : Int32
+  cz : Int32
+}
+pub fn StreamChunkKey::block_origin(Self) -> (Int64, Int64)
+pub fn StreamChunkKey::chebyshev_dist(Self, Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StreamSettings {
+  streaming_radius : Int32
+  eviction_distance : Int32
+}
+pub fn StreamSettings::default() -> Self
+
 pub struct Uint8Buf {
   data : FixedArray[Byte]
 }
 pub fn Uint8Buf::get(Self, Int32) -> Int32
 pub fn Uint8Buf::length(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V2MigrationReceipt {
+  world_id : String
+  committed_rev : Int64
+  migrated_chunks : Int32
+  world_hash : UInt64
+  source_released : Bool
+}
+
+pub struct V2MigrationSession {
+  // private fields
+}
+pub fn V2MigrationSession::active_committed_rev(Self) -> Int64
+pub fn V2MigrationSession::destination_validated(Self) -> Bool
+pub fn V2MigrationSession::new(@json.Json, Int64) -> Self
+pub fn V2MigrationSession::run(Self, ChunkStore, interrupt_after_chunks? : Int32) -> Result[V2MigrationReceipt, String]
+pub fn V2MigrationSession::source_intact(Self) -> Bool
+pub fn V2MigrationSession::source_save(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerState {
+  Ready
+  CreationFailed(String)
+  Crashed(String)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WorldBackupExport {
@@ -725,6 +1379,32 @@ pub fn WorldStoreIdb::save_world(Self, WorldSaveRequest, (Result[WorldSaveOutcom
 pub fn WorldStoreIdb::schema_version(Self) -> Int32
 pub fn WorldStoreIdb::subscribe_revisions(Self, (WorldRevisionEvent) -> Unit) -> @src.AbortHandle
 pub fn WorldStoreIdb::upgraded_from(Self) -> Int32?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WriteResult {
+  Durable
+  RejectedStale
+  RejectedConflict
+  Failed(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WriteStepOutcome {
+  Completed(WriteResult)
+  Waiting(WriteTicket)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WriteTicket {
+  id : Int64
+  world_id : String
+  key : StoreChunkKey
+  rev : Int64
+  format_version : Int32
+  generator_version : Int32
+  bytes : Bytes
+  prelim_ok : Bool
+}
 
 // Type aliases
 

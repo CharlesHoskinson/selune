@@ -1,0 +1,467 @@
+// Formal Quint specification of the SelûneCraft v3 lunar conduit network:
+// bounded topology with a line, a branch, a cycle and dynamic cuts, source
+// strength 8 with decay 1 per hop, and deterministic position-sorted per-tick
+// update application.
+//
+// Authoritative requirements:
+//   - SC3-C-004: Lunar conduit decay (settled strength of each conduit block is
+//     the maximum of 0 and source strength (8) minus path length over all paths
+//     from active sources; range 0..8; cut branches and cycles hold no stale
+//     or excess strength).
+//   - SC3-C-005: Deterministic conduit updates (when two or more conduit blocks
+//     change in one tick, updates apply in canonical position-sorted order,
+//     independent of arrival/insertion order).
+//
+// Scope:
+//   - Covers: 10-node bounded topology (line 0..8 plus branch/cycle node 9
+//     connected to 2 and 4), dynamic place/cut/source-on/source-off edits,
+//     per-tick edit batching, canonical position-sorted application, bounded
+//     propagation queue settling, exact max-over-paths oracle, reachability
+//     witnesses, and all four VERIFICATION-PLAN.md defect mutants.
+//   - Does NOT cover: 3D chunk coordinate hashing, actuator side effects
+//     (SC3-C-013), or save/load serialization.
+
+module selunecraft_lunar_conduit_core {
+
+  // =========================================================================
+  // Model Configuration Constant
+  // =========================================================================
+
+  // Mode selector for safe spec vs negative-control mutants:
+  //   "safe"              - faithful SC3-C-004 + SC3-C-005 specification
+  //   "no_decay"          - mutant: copies neighbour strength without -1 decay
+  //   "settled_overshoot" - mutant: active source settles at strength 9 (> 8)
+  //   "stale_after_cut"   - mutant: fails to clear prior non-source strengths on cut
+  //   "insertion_order"   - mutant: applies queued tick edits in arrival order
+  const MODE: str
+
+  // =========================================================================
+  // Constants & Bounded Topology (Line + Branch + Cycle + Cut)
+  // =========================================================================
+
+  pure val MAX_STRENGTH: int = 8
+
+  pure val NODES: Set[int] = 0.to(9)
+  pure val NODE_ORDER: List[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+  // Edit kinds
+  pure val EDIT_PLACE: int = 1
+  pure val EDIT_CUT: int = 2
+  pure val EDIT_SRC_ON: int = 3
+  pure val EDIT_SRC_OFF: int = 4
+  pure val EDIT_KINDS: Set[int] = Set(EDIT_PLACE, EDIT_CUT, EDIT_SRC_ON, EDIT_SRC_OFF)
+
+  // Undirected adjacency:
+  //   Line:   0 - 1 - 2 - 3 - 4 - 5 - 6 - 7 - 8 (distance 0..8 from node 0)
+  //   Branch / Cycle: node 9 adjacent to 2 and 4 (cycle 2-3-4-9-2; optional source at 9)
+  pure def neighbors(n: int): Set[int] =
+    if (n == 0) Set(1)
+    else if (n == 1) Set(0, 2)
+    else if (n == 2) Set(1, 3, 9)
+    else if (n == 3) Set(2, 4)
+    else if (n == 4) Set(3, 5, 9)
+    else if (n == 5) Set(4, 6)
+    else if (n == 6) Set(5, 7)
+    else if (n == 7) Set(6, 8)
+    else if (n == 8) Set(7)
+    else if (n == 9) Set(2, 4)
+    else Set()
+
+  // =========================================================================
+  // Types & Pure Mathematical Oracles
+  // =========================================================================
+
+  type Edit = {
+    pos: int,
+    kind: int
+  }
+
+  // Canonical position-sorted order (ascending node index 0..9).
+  // Completely determined by the set of per-position edits, independent of arrival order.
+  pure def sortByPos(edits: List[Edit]): List[Edit] =
+    NODE_ORDER.foldl([], (acc, p) => acc.concat(edits.select(e => e.pos == p)))
+
+  pure def hasPos(edits: List[Edit], p: int): bool =
+    edits.select(e => e.pos == p).length() > 0
+
+  pure def minNode(s: Set[int]): int =
+    s.fold(10, (acc, n) => if (n < acc) n else acc)
+
+  // One Bellman-Ford max-path relaxation step (source strength 8, decay 1 per hop).
+  pure def relaxOnce(
+    pr: int -> bool,
+    sr: int -> bool,
+    vals: int -> int
+  ): int -> int =
+    NODES.mapBy(n =>
+      if (not(pr.get(n))) 0
+      else if (sr.get(n)) MAX_STRENGTH
+      else neighbors(n).fold(0, (acc, nb) =>
+        if (pr.get(nb) and (vals.get(nb) - 1 > acc)) vals.get(nb) - 1 else acc
+      )
+    )
+
+  // Exact specification oracle: max(0, 8 - path_length) over all paths from active
+  // sources through present blocks. 8 relaxations suffice because paths > 8 contribute 0.
+  pure def expectedStrengths(pr: int -> bool, sr: int -> bool): int -> int = {
+    val base = NODES.mapBy(n => if (pr.get(n) and sr.get(n)) MAX_STRENGTH else 0)
+    val r1 = relaxOnce(pr, sr, base)
+    val r2 = relaxOnce(pr, sr, r1)
+    val r3 = relaxOnce(pr, sr, r2)
+    val r4 = relaxOnce(pr, sr, r3)
+    val r5 = relaxOnce(pr, sr, r4)
+    val r6 = relaxOnce(pr, sr, r5)
+    val r7 = relaxOnce(pr, sr, r6)
+    relaxOnce(pr, sr, r7)
+  }
+
+  pure def applyEditsPresent(pr: int -> bool, edits: List[Edit]): int -> bool =
+    edits.foldl(pr, (acc, e) =>
+      if (e.kind == EDIT_CUT) acc.set(e.pos, false)
+      else if (e.kind == EDIT_PLACE or e.kind == EDIT_SRC_ON) acc.set(e.pos, true)
+      else acc
+    )
+
+  pure def applyEditsSource(sr: int -> bool, edits: List[Edit]): int -> bool =
+    edits.foldl(sr, (acc, e) =>
+      if (e.kind == EDIT_CUT or e.kind == EDIT_SRC_OFF) acc.set(e.pos, false)
+      else if (e.kind == EDIT_SRC_ON) acc.set(e.pos, true)
+      else acc
+    )
+
+  // =========================================================================
+  // State Variables
+  // =========================================================================
+
+  var present: int -> bool
+  var isSource: int -> bool
+  var strength: int -> int
+  var dirtyQueue: Set[int]
+  var pendingEdits: List[Edit]
+  var lastBatchEdits: List[Edit]
+  var lastAppliedOrder: List[Edit]
+  var everCompetingBatch: bool
+  var everCutSettledZero: bool
+
+  // Settled: the propagation queue is empty and no present neighbour can improve
+  // any node's strength (when settled, strengths are stable).
+  val isSettled: bool = dirtyQueue.size() == 0
+
+  // =========================================================================
+  // Initial State (Settled line + branch + cycle powered from source at 0)
+  // =========================================================================
+
+  pure val initPresent: int -> bool = NODES.mapBy(_ => true)
+  pure val initSource: int -> bool = NODES.mapBy(n => n == 0)
+
+  action init = all {
+    present' = initPresent,
+    isSource' = initSource,
+    strength' = expectedStrengths(initPresent, initSource),
+    dirtyQueue' = Set(),
+    pendingEdits' = [],
+    lastBatchEdits' = [],
+    lastAppliedOrder' = [],
+    everCompetingBatch' = false,
+    everCutSettledZero' = false,
+  }
+
+  // =========================================================================
+  // Transitions
+  // =========================================================================
+
+  // Queue a conduit edit for the current tick (up to 3 distinct positions per tick).
+  action enqueueEdit(pos: int, kind: int): bool = all {
+    NODES.contains(pos),
+    EDIT_KINDS.contains(kind),
+    pendingEdits.length() < 3,
+    not(hasPos(pendingEdits, pos)),
+    pendingEdits' = pendingEdits.append({ pos: pos, kind: kind }),
+    present' = present,
+    isSource' = isSource,
+    strength' = strength,
+    dirtyQueue' = dirtyQueue,
+    lastBatchEdits' = lastBatchEdits,
+    lastAppliedOrder' = lastAppliedOrder,
+    everCompetingBatch' = everCompetingBatch,
+    everCutSettledZero' = everCutSettledZero,
+  }
+
+  // Apply all queued edits for this tick and seed the propagation queue.
+  action applyTick: bool = {
+    val ordered =
+      if (MODE == "insertion_order") pendingEdits
+      else sortByPos(pendingEdits)
+    val nextPresent = applyEditsPresent(present, ordered)
+    val nextSource = applyEditsSource(isSource, ordered)
+    val srcStrength =
+      if (MODE == "settled_overshoot") MAX_STRENGTH + 1
+      else MAX_STRENGTH
+    val nextStrength =
+      if (MODE == "stale_after_cut")
+        NODES.mapBy(n =>
+          if (not(nextPresent.get(n))) 0
+          else if (nextSource.get(n)) MAX_STRENGTH
+          else strength.get(n)
+        )
+      else
+        NODES.mapBy(n =>
+          if (nextPresent.get(n) and nextSource.get(n)) srcStrength
+          else 0
+        )
+    val activeSources = NODES.filter(n => nextPresent.get(n) and nextSource.get(n))
+    all {
+      pendingEdits.length() > 0,
+      present' = nextPresent,
+      isSource' = nextSource,
+      strength' = nextStrength,
+      dirtyQueue' = activeSources,
+      pendingEdits' = [],
+      lastBatchEdits' = pendingEdits,
+      lastAppliedOrder' = ordered,
+      everCompetingBatch' = (everCompetingBatch or (pendingEdits.length() >= 2)),
+      everCutSettledZero' = (
+        everCutSettledZero or
+        (activeSources.size() == 0 and
+         NODES.exists(n => not(nextPresent.get(n))) and
+         NODES.exists(n => nextPresent.get(n) and nextStrength.get(n) == 0))
+      ),
+    }
+  }
+
+  // Propagate conduit strength from the minimum-position node in dirtyQueue.
+  action settleStep: bool = {
+    val u = minNode(dirtyQueue)
+    val su = strength.get(u)
+    val propVal =
+      if (MODE == "no_decay") su
+      else if (su > 0) su - 1
+      else 0
+    val improved = neighbors(u).filter(v =>
+      present.get(v) and not(isSource.get(v)) and propVal > strength.get(v)
+    )
+    val nextStrength = NODES.mapBy(n =>
+      if (improved.contains(n)) propVal else strength.get(n)
+    )
+    val nextDirty = dirtyQueue.exclude(Set(u)).union(improved)
+    val cutZeroNow =
+      nextDirty.size() == 0 and
+      NODES.exists(n => not(present.get(n))) and
+      NODES.exists(n => present.get(n) and not(isSource.get(n)) and nextStrength.get(n) == 0)
+    all {
+      dirtyQueue.size() > 0,
+      present' = present,
+      isSource' = isSource,
+      strength' = nextStrength,
+      dirtyQueue' = nextDirty,
+      pendingEdits' = pendingEdits,
+      lastBatchEdits' = lastBatchEdits,
+      lastAppliedOrder' = lastAppliedOrder,
+      everCompetingBatch' = everCompetingBatch,
+      everCutSettledZero' = (everCutSettledZero or cutZeroNow),
+    }
+  }
+
+  action step = any {
+    {
+      nondet p = NODES.oneOf()
+      nondet k = EDIT_KINDS.oneOf()
+      enqueueEdit(p, k)
+    },
+    applyTick,
+    settleStep,
+  }
+
+  // =========================================================================
+  // Safety Invariants (Parameter-Free Boolean State Predicates)
+  // Order fixed in VERIFICATION-PLAN.md:
+  //   inv_range, inv_max_over_paths, inv_schedule_independent, inv_all
+  // =========================================================================
+
+  // SC3-C-004 (range): Every conduit strength lies in 0..8.
+  val inv_range: bool =
+    NODES.forall(n => strength.get(n) >= 0 and strength.get(n) <= MAX_STRENGTH)
+
+  // SC3-C-004 (exact decay): Whenever settled (empty update queue), every block
+  // holds exactly max(0, 8 - shortest_path_length) over all paths from active sources.
+  val inv_max_over_paths: bool =
+    isSettled implies NODES.forall(n =>
+      strength.get(n) == expectedStrengths(present, isSource).get(n)
+    )
+
+  // SC3-C-005 (determinism): The applied update order for the last tick batch
+  // equals the canonical position-sorted order, independent of arrival order.
+  val inv_schedule_independent: bool =
+    lastAppliedOrder == sortByPos(lastBatchEdits)
+
+  // Conjunction of all three safety invariants.
+  val inv_all: bool =
+    inv_range and inv_max_over_paths and inv_schedule_independent
+
+  // =========================================================================
+  // Non-Vacuity Reachability Witnesses
+  // =========================================================================
+
+  val wit_nonzero_path: bool =
+    isSettled and NODES.exists(n => present.get(n) and not(isSource.get(n)) and strength.get(n) > 0)
+
+  val wit_competing_changes: bool =
+    everCompetingBatch and inv_schedule_independent
+}
+
+// ===========================================================================
+// Main Safe Specification Module (default --main for this file)
+// ===========================================================================
+
+module selunecraft_lunar_conduit {
+  import selunecraft_lunar_conduit_core(MODE = "safe").*
+
+  // Deterministic single settle step (or stutter if already settled).
+  action settleAll: bool =
+    if (dirtyQueue.size() > 0) settleStep
+    else all {
+      present' = present,
+      isSource' = isSource,
+      strength' = strength,
+      dirtyQueue' = dirtyQueue,
+      pendingEdits' = pendingEdits,
+      lastBatchEdits' = lastBatchEdits,
+      lastAppliedOrder' = lastAppliedOrder,
+      everCompetingBatch' = everCompetingBatch,
+      everCutSettledZero' = everCutSettledZero,
+    }
+
+  // Witness run: exercises line decay (8..0), stronger branch join from source 9,
+  // cycle 2-3-4-9-2, cut clearing downstream to 0, and two competing edits
+  // arriving in reverse position order applied in canonical ascending order.
+  run witnessLineBranchCycleCutAndOrderTest =
+    init
+      // Initial line+cycle from source 0: 0->8, 1->7, 2->6, 3->5, 9->5, 4->4, 5->3, 6->2, 7->1, 8->0
+      .expect(
+        inv_all and
+        wit_nonzero_path and
+        strength.get(0) == 8 and
+        strength.get(2) == 6 and
+        strength.get(4) == 4 and
+        strength.get(8) == 0 and
+        strength.get(9) == 5
+      )
+      // Two competing changes in one tick in reverse position order (pos 9 then pos 1):
+      // turn on source at 9 and cut conduit at 1!
+      .then(enqueueEdit(9, EDIT_SRC_ON))
+      .then(enqueueEdit(1, EDIT_CUT))
+      .then(applyTick)
+      .then(settleAll).then(settleAll).then(settleAll).then(settleAll)
+      .then(settleAll).then(settleAll).then(settleAll).then(settleAll)
+      .then(settleAll).then(settleAll)
+      .expect(
+        inv_all and
+        isSettled and
+        wit_competing_changes and
+        lastAppliedOrder == [{ pos: 1, kind: EDIT_CUT }, { pos: 9, kind: EDIT_SRC_ON }] and
+        // Node 1 is cut -> 0; source 9 powers 2 & 4 at 7, 3 at 6, 5 at 6, 6 at 5, 7 at 4, 8 at 3
+        strength.get(0) == 8 and
+        strength.get(1) == 0 and
+        strength.get(9) == 8 and
+        strength.get(4) == 7 and
+        strength.get(2) == 7 and
+        strength.get(3) == 6 and
+        strength.get(8) == 3
+      )
+      // Cut source 9 and node 1 stays cut -> nodes 2..9 must all settle to 0 (no stale cycle!)
+      .then(enqueueEdit(9, EDIT_SRC_OFF))
+      .then(applyTick)
+      .then(settleAll).then(settleAll)
+      .expect(
+        inv_all and
+        isSettled and
+        strength.get(0) == 8 and
+        strength.get(2) == 0 and
+        strength.get(3) == 0 and
+        strength.get(4) == 0 and
+        strength.get(9) == 0
+      )
+}
+
+// ===========================================================================
+// Negative-Control Mutants (Exact Kill Sets from VERIFICATION-PLAN.md)
+// ===========================================================================
+
+// Mutant 1: no-decay copy
+// Exact kill set: {inv_max_over_paths, inv_all}
+module selunecraft_lunar_conduit_mut_no_decay {
+  import selunecraft_lunar_conduit_core(MODE = "no_decay").*
+
+  run killNoDecayTest =
+    init
+      .then(enqueueEdit(8, EDIT_PLACE))
+      .then(applyTick)
+      .then(settleStep).then(settleStep).then(settleStep).then(settleStep)
+      .then(settleStep).then(settleStep).then(settleStep).then(settleStep)
+      .then(settleStep).then(settleStep)
+      .expect(
+        isSettled and
+        inv_range and
+        not(inv_max_over_paths) and
+        inv_schedule_independent and
+        not(inv_all) and
+        strength.get(1) == 8
+      )
+}
+
+// Mutant 2: settled overshoot above 8
+// Exact kill set: {inv_range, inv_max_over_paths, inv_all}
+module selunecraft_lunar_conduit_mut_settled_overshoot {
+  import selunecraft_lunar_conduit_core(MODE = "settled_overshoot").*
+
+  run killSettledOvershootTest =
+    init
+      .then(enqueueEdit(1, EDIT_CUT))
+      .then(applyTick)
+      .then(settleStep)
+      .expect(
+        isSettled and
+        not(inv_range) and
+        not(inv_max_over_paths) and
+        inv_schedule_independent and
+        not(inv_all) and
+        strength.get(0) == 9
+      )
+}
+
+// Mutant 3: stale-after-cut
+// Exact kill set: {inv_max_over_paths, inv_all}
+module selunecraft_lunar_conduit_mut_stale_after_cut {
+  import selunecraft_lunar_conduit_core(MODE = "stale_after_cut").*
+
+  run killStaleAfterCutTest =
+    init
+      .then(enqueueEdit(1, EDIT_CUT))
+      .then(applyTick)
+      .then(settleStep)
+      .expect(
+        isSettled and
+        inv_range and
+        not(inv_max_over_paths) and
+        inv_schedule_independent and
+        not(inv_all) and
+        strength.get(2) == 6
+      )
+}
+
+// Mutant 4: insertion-order application
+// Exact kill set: {inv_schedule_independent, inv_all}
+module selunecraft_lunar_conduit_mut_insertion_order {
+  import selunecraft_lunar_conduit_core(MODE = "insertion_order").*
+
+  run killInsertionOrderTest =
+    init
+      .then(enqueueEdit(7, EDIT_CUT))
+      .then(enqueueEdit(2, EDIT_PLACE))
+      .then(applyTick)
+      .expect(
+        inv_range and
+        not(inv_schedule_independent) and
+        not(inv_all)
+      )
+}

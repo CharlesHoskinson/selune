@@ -77,10 +77,12 @@ MIRROR_FILES=(
   webgl.js
   ui.js
   main.js
+  opfs_regions.js
+  gen_worker.js
   styles.css
 )
 
-for f in atlas.js audio.js webgl.js ui.js main.js styles.css; do
+for f in atlas.js audio.js webgl.js ui.js main.js opfs_regions.js gen_worker.js styles.css; do
   if [[ ! -s "${WEB_DIR}/${f}" ]]; then
     echo "ERROR: missing required web asset: ${WEB_DIR}/${f}" >&2
     exit 1
@@ -115,6 +117,8 @@ STAGED_NODE_CHECK=(
   "${STAGE_DIR}/web/webgl.js"
   "${STAGE_DIR}/web/ui.js"
   "${STAGE_DIR}/web/main.js"
+  "${STAGE_DIR}/web/opfs_regions.js"
+  "${STAGE_DIR}/web/gen_worker.js"
 )
 for mod in "${STAGED_NODE_CHECK[@]}"; do
   node --check "${mod}"

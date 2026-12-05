@@ -157,6 +157,7 @@ pub(all) enum AiState {
   Flee
   Chase
   Attack
+  Follow
 }
 
 ///|

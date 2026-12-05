@@ -74,6 +74,7 @@ priv struct EngineState {
   mining : @survival.BreakProgress
   sky : @survival.SkyState
   entities : @entities.EntityWorld
+  mut moonglows : @entities.Moonglows
   rng : @world.Xorshift64
   mut break_held : Bool
   mut open_screen : String
@@ -670,6 +671,7 @@ fn create_engine_state(
     mining: @survival.BreakProgress::new(),
     sky,
     entities,
+    moonglows: @entities.Moonglows::spawn_at(p.x, p.y, p.z),
     rng: @world.Xorshift64::new(seed ^ 0x5E10EC2AF7000002UL),
     break_held: false,
     open_screen: "",
@@ -1121,9 +1123,38 @@ fn serialize_hud_with_ray(
   buf.write_string(",\"remainingMs\":")
   write_int(buf, st_rem)
   buf.write_char('}')
+  write_moonglow_hud(buf, st)
   write_prospector_hud(buf, st)
   buf.write_char('}')
   buf.to_string()
+}
+
+///|
+fn write_moonglow_hud(buf : StringBuilder, st : EngineState) -> Unit {
+  let ((sox, soy, soz), (lox, loy, loz)) = @render_particles.moonglow_orbit(
+    st.moonglows.phase,
+  )
+  let solar_yaw = wrap_yaw_rad(
+    st.moonglows.phase * @render_particles.MOONGLOW_ORBIT_OMEGA,
+  )
+  let lunar_yaw = wrap_yaw_rad(solar_yaw + PI_RAD)
+  buf.write_string(",\"moonglowSolar\":[")
+  write_json_num3(buf, st.moonglows.cx + sox)
+  buf.write_char(',')
+  write_json_num3(buf, st.moonglows.cy + soy)
+  buf.write_char(',')
+  write_json_num3(buf, st.moonglows.cz + soz)
+  buf.write_string(",1,")
+  write_json_num3(buf, solar_yaw)
+  buf.write_string("],\"moonglowLunar\":[")
+  write_json_num3(buf, st.moonglows.cx + lox)
+  buf.write_char(',')
+  write_json_num3(buf, st.moonglows.cy + loy)
+  buf.write_char(',')
+  write_json_num3(buf, st.moonglows.cz + loz)
+  buf.write_string(",1,")
+  write_json_num3(buf, lunar_yaw)
+  buf.write_char(']')
 }
 
 ///|
@@ -3188,6 +3219,8 @@ pub fn mc_step(
       st.sky,
       dt_ms,
     )
+    // Moonglow companion pair follows player independently of EntityWorld (`SC3-C-017`..`SC3-C-020`)
+    st.moonglows.step(p.x, p.y, p.z, clamped_dt)
     if w.dirty_list.length() > ent_dirty_before {
       for di = ent_dirty_before; di < w.dirty_list.length(); di = di + 1 {
         let idx = w.dirty_list[di]
@@ -4237,6 +4270,11 @@ pub fn mc_respawn() -> String {
     return serialize_hud(st)
   }
   st.vitals.respawn(st.player, st.world)
+  st.moonglows = @entities.Moonglows::spawn_at(
+    st.player.x,
+    st.player.y,
+    st.player.z,
+  )
   st.kbd.cancel_held_input()
   st.mining.reset()
   reset_mining_cue_state(st)

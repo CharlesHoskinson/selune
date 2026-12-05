@@ -10,13 +10,35 @@ pub const AMBIENT_DRAG : Double = 0.85
 
 pub const AMBIENT_GRAVITY : Double = -0.35
 
+pub const BLOOM_LUMINANCE_THRESHOLD : Double = 0.85
+
 pub const BREAK_BOUNCE : Double = 0.35
 
 pub const BREAK_DRAG : Double = 0.65
 
 pub const BREAK_GRAVITY : Double = 14.5
 
+pub const EMISSIVE_AMBIENT : Int32 = 6
+
+pub const EMISSIVE_MOONGLOW_LUNAR : Int32 = 2
+
+pub const EMISSIVE_MOONGLOW_SOLAR : Int32 = 1
+
+pub const EMISSIVE_SHRINE_BEACON : Int32 = 3
+
+pub const EMISSIVE_SHRINE_MOONSTONE : Int32 = 4
+
+pub const EMISSIVE_TERRAIN : Int32 = 0
+
+pub const EMISSIVE_WATER : Int32 = 5
+
 pub const MAX_PARTICLES : Int32 = 512
+
+pub const MOONGLOW_HELICAL_AMP : Double = 0.18
+
+pub const MOONGLOW_ORBIT_OMEGA : Double = 1.6
+
+pub const MOONGLOW_ORBIT_RADIUS : Double = 0.72
 
 pub const PARTICLE_STRIDE : Int32 = 8
 
@@ -28,11 +50,61 @@ pub const SPLASH_DRAG : Double = 1.35
 
 pub const SPLASH_GRAVITY : Double = 12.0
 
+pub const VFX_AMBIENT_MOTE : Int32 = 5
+
+pub const VFX_CRYSTAL_RESONANCE : Int32 = 2
+
+pub const VFX_FAMILY_COUNT : Int32 = 9
+
+pub const VFX_LUNAR_SPELL : Int32 = 3
+
+pub const VFX_MAX_COMBINED_OVERDRAW : Int32 = 8
+
+pub const VFX_MAX_EFFECT_OVERDRAW : Int32 = 4
+
+pub const VFX_MINING_HIT : Int32 = 8
+
+pub const VFX_MOONGLOW_WAKE : Int32 = 0
+
+pub const VFX_SHRINE_BEACON : Int32 = 1
+
+pub const VFX_SOLAR_SPELL : Int32 = 4
+
+pub const VFX_WATER_SPLASH : Int32 = 6
+
+pub const VFX_WEATHER : Int32 = 7
+
+pub const VFX_WEATHER_CAP_DURING_SPELLS : Int32 = 100
+
+pub const VFX_WEATHER_CAP_NORMAL : Int32 = 120
+
 pub fn block_particle_color(Int32) -> (Double, Double, Double)
+
+pub fn emissive_bloom_mask(Int32) -> Bool
+
+pub fn emissive_luminance(Int32) -> Double
+
+pub fn linear_luminance(Double, Double, Double) -> Double
+
+pub fn material_exceeds_bloom(Double, Double, Double, Double) -> Bool
+
+pub fn moonglow_orbit(Double) -> ((Double, Double, Double), (Double, Double, Double))
+
+pub fn orbit_phase_diff_deg((Double, Double, Double), (Double, Double, Double)) -> Double
+
+pub fn vfx_family_cap(Int32, Bool) -> Int32
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct EffectStats {
+  effect : Int32
+  live_count : Int32
+  cap : Int32
+  peak_overdraw : Int32
+}
+
 pub struct Particle {
   mut active : Bool
   mut kind : ParticleKind
@@ -58,6 +130,7 @@ pub struct Particle {
   mut bounce : Double
   mut floor_y : Double
   mut phase : Double
+  mut effect_id : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -72,17 +145,36 @@ pub struct ParticlePool {
   mut write_cursor : Int32
   mut active_count : Int32
   rng : Xorshift64
+  mut frame_demand : Int32
+  mut frame_admitted : Int32
+  mut frame_recycled_live : Int32
+  mut weather_spell_cap_enabled : Bool
+  mut emit_seq : Int32
 }
 pub fn ParticlePool::active_count(Self) -> Int32
+pub fn ParticlePool::begin_frame(Self) -> Unit
 pub fn ParticlePool::capacity(Self) -> Int32
 pub fn ParticlePool::clear(Self) -> Unit
+pub fn ParticlePool::effect_stats(Self, Int32) -> EffectStats
+pub fn ParticlePool::emit_effect(Self, Int32, Int32, Double, Double, Double, Double, enforce_cap? : Bool, spread? : Double) -> Int32
+pub fn ParticlePool::frame_stats(Self) -> PoolStats
+pub fn ParticlePool::has_active_spell(Self) -> Bool
 pub fn ParticlePool::new(UInt64) -> Self
 pub fn ParticlePool::pack_gpu_buffer(Self) -> FixedArray[Double]
 pub fn ParticlePool::pack_gpu_buffer_into(Self, FixedArray[Double]) -> Int32
+pub fn ParticlePool::set_weather_spell_cap(Self, Bool) -> Unit
 pub fn ParticlePool::spawn_ambient_mote(Self, Double, Double, Double, Bool) -> Unit
 pub fn ParticlePool::spawn_break_burst(Self, Double, Double, Double, Int32, Int32) -> Unit
 pub fn ParticlePool::spawn_splash_burst(Self, Double, Double, Double) -> Unit
 pub fn ParticlePool::step(Self, Double) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PoolStats {
+  demand : Int32
+  admitted : Int32
+  recycled_live : Int32
+  combined_overdraw : Int32
+}
 
 pub struct Xorshift64 {
   mut state : UInt64

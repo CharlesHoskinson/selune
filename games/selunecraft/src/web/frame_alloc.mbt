@@ -1,0 +1,394 @@
+///|
+/// Allocation-free warmed frame submission buffers and instrumented render
+/// allocation counter (`SC3-B-009`).
+
+///|
+pub const FRAME_TERRAIN_DRAW_CAPACITY : Int32 = 512
+
+///|
+pub const FRAME_TERRAIN_DRAW_FLOATS : Int32 = 8
+
+///|
+pub const FRAME_MOONGLOW_CAPACITY : Int32 = 2
+
+///|
+pub const FRAME_GLOW_QUAD_CAPACITY : Int32 = 64
+
+///|
+pub const FRAME_GLOW_QUAD_FLOATS : Int32 = 8
+
+///|
+pub const FRAME_UNIFORM_FLOATS : Int32 = 32
+
+///|
+let render_alloc_counter : Ref[Int32] = { val: 0 }
+
+///|
+let render_submission_depth : Ref[Int32] = { val: 0 }
+
+///|
+/// Return the number of instrumented allocations recorded inside the render
+/// submission path since the last reset.
+#export_name("mc_render_alloc_count")
+pub fn mc_render_alloc_count() -> Int32 {
+  render_alloc_counter.val
+}
+
+///|
+/// Reset the instrumented render submission allocation counter to zero.
+#export_name("mc_render_alloc_reset")
+pub fn mc_render_alloc_reset() -> Unit {
+  render_alloc_counter.val = 0
+}
+
+///|
+/// Enter the instrumented render submission scope.
+pub fn render_alloc_begin_scope() -> Unit {
+  render_submission_depth.val = render_submission_depth.val + 1
+}
+
+///|
+/// Exit the instrumented render submission scope.
+pub fn render_alloc_end_scope() -> Unit {
+  if render_submission_depth.val > 0 {
+    render_submission_depth.val = render_submission_depth.val - 1
+  }
+}
+
+///|
+/// Record `count` heap allocations if currently inside render submission.
+pub fn render_alloc_record(count : Int32) -> Unit {
+  if render_submission_depth.val > 0 && count > 0 {
+    render_alloc_counter.val = render_alloc_counter.val + count
+  }
+}
+
+///|
+/// Instrumented `FixedArray[Float]` allocation helper. Any allocation invoked
+/// while inside render submission increments `mc_render_alloc_count()`.
+pub fn render_alloc_fixed_floats(len : Int32, init : Float) -> FixedArray[Float] {
+  render_alloc_record(1)
+  FixedArray::make(len, init)
+}
+
+///|
+/// Preallocated frame submission staging buffer reused across frames with zero
+/// heap allocations in the warmed render submission path.
+pub struct FrameSubmissionBuffer {
+  uniforms : FixedArray[Float]
+  terrain_draws : FixedArray[Float]
+  mob_instances : FixedArray[Float]
+  item_instances : FixedArray[Float]
+  gear_instances : FixedArray[Float]
+  moonglow_instances : FixedArray[Float]
+  glow_quads : FixedArray[Float]
+  mut terrain_draw_count : Int32
+  mut mob_count : Int32
+  mut item_count : Int32
+  mut gear_count : Int32
+  mut moonglow_count : Int32
+  mut glow_quad_count : Int32
+  mut submitted_frames : Int32
+}
+
+///|
+/// Allocate all fixed staging arrays once during initialization / warmup.
+pub fn FrameSubmissionBuffer::new() -> FrameSubmissionBuffer {
+  {
+    uniforms: render_alloc_fixed_floats(FRAME_UNIFORM_FLOATS, 0.0F),
+    terrain_draws: render_alloc_fixed_floats(
+      FRAME_TERRAIN_DRAW_CAPACITY * FRAME_TERRAIN_DRAW_FLOATS,
+      0.0F,
+    ),
+    mob_instances: render_alloc_fixed_floats(
+      INST_MOB_CAPACITY * INST_MOB_FLOATS,
+      0.0F,
+    ),
+    item_instances: render_alloc_fixed_floats(
+      INST_ITEM_CAPACITY * INST_ITEM_FLOATS,
+      0.0F,
+    ),
+    gear_instances: render_alloc_fixed_floats(
+      INST_GEAR_CAPACITY * INST_GEAR_FLOATS,
+      0.0F,
+    ),
+    moonglow_instances: render_alloc_fixed_floats(
+      FRAME_MOONGLOW_CAPACITY * INST_GEAR_FLOATS,
+      0.0F,
+    ),
+    glow_quads: render_alloc_fixed_floats(
+      FRAME_GLOW_QUAD_CAPACITY * FRAME_GLOW_QUAD_FLOATS,
+      0.0F,
+    ),
+    terrain_draw_count: 0,
+    mob_count: 0,
+    item_count: 0,
+    gear_count: 0,
+    moonglow_count: 0,
+    glow_quad_count: 0,
+    submitted_frames: 0,
+  }
+}
+
+///|
+/// Begin a warmed frame submission by resetting cursor indices in place.
+pub fn FrameSubmissionBuffer::begin_frame(
+  self : FrameSubmissionBuffer,
+) -> Unit {
+  render_alloc_begin_scope()
+  self.terrain_draw_count = 0
+  self.mob_count = 0
+  self.item_count = 0
+  self.gear_count = 0
+  self.moonglow_count = 0
+  self.glow_quad_count = 0
+}
+
+///|
+/// Write core per-frame camera/time/bloom uniforms into the preallocated buffer.
+pub fn FrameSubmissionBuffer::write_frame_uniforms(
+  self : FrameSubmissionBuffer,
+  cam_x : Float,
+  cam_y : Float,
+  cam_z : Float,
+  yaw : Float,
+  pitch : Float,
+  time_s : Float,
+  bloom_flag : Float,
+) -> Unit {
+  self.uniforms[0] = cam_x
+  self.uniforms[1] = cam_y
+  self.uniforms[2] = cam_z
+  self.uniforms[3] = yaw
+  self.uniforms[4] = pitch
+  self.uniforms[5] = time_s
+  self.uniforms[6] = bloom_flag
+}
+
+///|
+/// Stage a terrain chunk draw descriptor without allocation.
+pub fn FrameSubmissionBuffer::push_terrain_draw(
+  self : FrameSubmissionBuffer,
+  cx : Float,
+  cy : Float,
+  cz : Float,
+  pass : Float,
+  vert_offset : Float,
+  vert_count : Float,
+  lod : Float,
+  flags : Float,
+) -> Bool {
+  if self.terrain_draw_count >= FRAME_TERRAIN_DRAW_CAPACITY {
+    return false
+  }
+  let off = self.terrain_draw_count * FRAME_TERRAIN_DRAW_FLOATS
+  self.terrain_draws[off] = cx
+  self.terrain_draws[off + 1] = cy
+  self.terrain_draws[off + 2] = cz
+  self.terrain_draws[off + 3] = pass
+  self.terrain_draws[off + 4] = vert_offset
+  self.terrain_draws[off + 5] = vert_count
+  self.terrain_draws[off + 6] = lod
+  self.terrain_draws[off + 7] = flags
+  self.terrain_draw_count = self.terrain_draw_count + 1
+  true
+}
+
+///|
+/// Stage a mob instance (11 floats) into the preallocated mob buffer.
+pub fn FrameSubmissionBuffer::push_mob_instance(
+  self : FrameSubmissionBuffer,
+  x : Float,
+  y : Float,
+  z : Float,
+  sx : Float,
+  sy : Float,
+  sz : Float,
+  yaw : Float,
+  pitch : Float,
+  roll : Float,
+  tint : Float,
+  alpha : Float,
+) -> Bool {
+  if self.mob_count >= INST_MOB_CAPACITY {
+    return false
+  }
+  let off = self.mob_count * INST_MOB_FLOATS
+  self.mob_instances[off] = x
+  self.mob_instances[off + 1] = y
+  self.mob_instances[off + 2] = z
+  self.mob_instances[off + 3] = sx
+  self.mob_instances[off + 4] = sy
+  self.mob_instances[off + 5] = sz
+  self.mob_instances[off + 6] = yaw
+  self.mob_instances[off + 7] = pitch
+  self.mob_instances[off + 8] = roll
+  self.mob_instances[off + 9] = tint
+  self.mob_instances[off + 10] = alpha
+  self.mob_count = self.mob_count + 1
+  true
+}
+
+///|
+/// Stage an item instance (6 floats) into the preallocated item buffer.
+pub fn FrameSubmissionBuffer::push_item_instance(
+  self : FrameSubmissionBuffer,
+  x : Float,
+  y : Float,
+  z : Float,
+  scale : Float,
+  yaw : Float,
+  tile : Float,
+) -> Bool {
+  if self.item_count >= INST_ITEM_CAPACITY {
+    return false
+  }
+  let off = self.item_count * INST_ITEM_FLOATS
+  self.item_instances[off] = x
+  self.item_instances[off + 1] = y
+  self.item_instances[off + 2] = z
+  self.item_instances[off + 3] = scale
+  self.item_instances[off + 4] = yaw
+  self.item_instances[off + 5] = tile
+  self.item_count = self.item_count + 1
+  true
+}
+
+///|
+/// Stage a gear/shard instance (5 floats) into the preallocated gear buffer.
+pub fn FrameSubmissionBuffer::push_gear_instance(
+  self : FrameSubmissionBuffer,
+  x : Float,
+  y : Float,
+  z : Float,
+  scale : Float,
+  yaw : Float,
+) -> Bool {
+  if self.gear_count >= INST_GEAR_CAPACITY {
+    return false
+  }
+  let off = self.gear_count * INST_GEAR_FLOATS
+  self.gear_instances[off] = x
+  self.gear_instances[off + 1] = y
+  self.gear_instances[off + 2] = z
+  self.gear_instances[off + 3] = scale
+  self.gear_instances[off + 4] = yaw
+  self.gear_count = self.gear_count + 1
+  true
+}
+
+///|
+/// Stage a Moonglow twin orb pose (5 floats: x, y, z, scale, yaw).
+pub fn FrameSubmissionBuffer::push_moonglow_orb(
+  self : FrameSubmissionBuffer,
+  x : Float,
+  y : Float,
+  z : Float,
+  scale : Float,
+  yaw : Float,
+) -> Bool {
+  if self.moonglow_count >= FRAME_MOONGLOW_CAPACITY {
+    return false
+  }
+  let off = self.moonglow_count * INST_GEAR_FLOATS
+  self.moonglow_instances[off] = x
+  self.moonglow_instances[off + 1] = y
+  self.moonglow_instances[off + 2] = z
+  self.moonglow_instances[off + 3] = scale
+  self.moonglow_instances[off + 4] = yaw
+  self.moonglow_count = self.moonglow_count + 1
+  true
+}
+
+///|
+/// Stage an additive glow quad (8 floats: x, y, z, radius, r, g, b, intensity).
+pub fn FrameSubmissionBuffer::push_glow_quad(
+  self : FrameSubmissionBuffer,
+  x : Float,
+  y : Float,
+  z : Float,
+  radius : Float,
+  r : Float,
+  g : Float,
+  b : Float,
+  intensity : Float,
+) -> Bool {
+  if self.glow_quad_count >= FRAME_GLOW_QUAD_CAPACITY {
+    return false
+  }
+  let off = self.glow_quad_count * FRAME_GLOW_QUAD_FLOATS
+  self.glow_quads[off] = x
+  self.glow_quads[off + 1] = y
+  self.glow_quads[off + 2] = z
+  self.glow_quads[off + 3] = radius
+  self.glow_quads[off + 4] = r
+  self.glow_quads[off + 5] = g
+  self.glow_quads[off + 6] = b
+  self.glow_quads[off + 7] = intensity
+  self.glow_quad_count = self.glow_quad_count + 1
+  true
+}
+
+///|
+/// Finish the current frame submission and close the allocation scope.
+pub fn FrameSubmissionBuffer::end_frame(self : FrameSubmissionBuffer) -> Int32 {
+  self.submitted_frames = self.submitted_frames + 1
+  render_alloc_end_scope()
+  self.terrain_draw_count +
+  self.mob_count +
+  self.item_count +
+  self.gear_count +
+  self.moonglow_count +
+  self.glow_quad_count
+}
+
+///|
+pub fn FrameSubmissionBuffer::submitted_frames(
+  self : FrameSubmissionBuffer,
+) -> Int32 {
+  self.submitted_frames
+}
+
+///|
+pub fn FrameSubmissionBuffer::terrain_draw_count(
+  self : FrameSubmissionBuffer,
+) -> Int32 {
+  self.terrain_draw_count
+}
+
+///|
+pub fn FrameSubmissionBuffer::mob_count(self : FrameSubmissionBuffer) -> Int32 {
+  self.mob_count
+}
+
+///|
+pub fn FrameSubmissionBuffer::item_count(self : FrameSubmissionBuffer) -> Int32 {
+  self.item_count
+}
+
+///|
+pub fn FrameSubmissionBuffer::gear_count(self : FrameSubmissionBuffer) -> Int32 {
+  self.gear_count
+}
+
+///|
+pub fn FrameSubmissionBuffer::moonglow_count(
+  self : FrameSubmissionBuffer,
+) -> Int32 {
+  self.moonglow_count
+}
+
+///|
+pub fn FrameSubmissionBuffer::glow_quad_count(
+  self : FrameSubmissionBuffer,
+) -> Int32 {
+  self.glow_quad_count
+}
+
+///|
+pub fn FrameSubmissionBuffer::uniform_at(
+  self : FrameSubmissionBuffer,
+  idx : Int32,
+) -> Float {
+  self.uniforms[idx]
+}

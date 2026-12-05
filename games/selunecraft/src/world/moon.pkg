@@ -1,3 +1,5 @@
 import {
   "hoskinson/selunecraft/src/formal_kernels",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
 }

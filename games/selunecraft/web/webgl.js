@@ -5,6 +5,7 @@
  * and particle simulation to compiled pure MoonBit (`./selunecraft_mbt.mjs`).
  */
 
+import * as selunecraftMbt from "./selunecraft_mbt.mjs";
 import {
   mc_shader_source,
   mc_sky_uniforms,
@@ -35,13 +36,101 @@ import {
 
 export const FLOATS_PER_VERTEX = 11;
 const STRIDE_BYTES = FLOATS_PER_VERTEX * 4;
+export const PACKED_VERTEX_BYTES = 8;
+export const PACKED_VERTEX_U32S = 2;
 const MOB_INST_FLOATS = 11;
 const ITEM_INST_FLOATS = 6;
 const GEAR_INST_FLOATS = 5;
+export const MOONGLOW_INST_FLOATS = 5;
+const EMPTY_F32 = new Float32Array(0);
 const GEAR_MODEL_COUNT = mc_gear_model_count();
 const GEAR_GLOVE_ID = mc_gear_glove_id();
 const GEAR_ACTIONS = ["idle", "attack", "mine", "use"];
 export const LUNAR_PHASE_NAMES = Array.from({ length: 8 }, (_, i) => mc_lunar_phase_name(i));
+
+export function getMoonglowMeshData(id) {
+  if (typeof selunecraftMbt.mc_moonglow_mesh === "function") {
+    const data = selunecraftMbt.mc_moonglow_mesh(id);
+    if (data && data.length > 0) return data;
+  }
+  return EMPTY_F32;
+}
+
+export function batchKey(mesh, material, pass) {
+  return ((pass & 0xff) << 20) | ((material & 0x3ff) << 10) | (mesh & 0x3ff);
+}
+
+export function groupInstancesByBatch(instances) {
+  const groups = new Map();
+  if (!instances) return groups;
+  for (let i = 0; i < instances.length; i++) {
+    const inst = instances[i];
+    const key = batchKey(inst.mesh | 0, inst.material | 0, inst.pass | 0);
+    let bucket = groups.get(key);
+    if (!bucket) {
+      bucket = [];
+      groups.set(key, bucket);
+    }
+    bucket.push(inst);
+  }
+  return groups;
+}
+
+export function bloomSupported(floatRt) {
+  return Boolean(floatRt);
+}
+
+export function checkFloatRenderTargetSupport(gl) {
+  if (!gl || typeof gl.getExtension !== "function") return false;
+  return Boolean(
+    gl.getExtension("EXT_color_buffer_float") ||
+    gl.getExtension("EXT_color_buffer_half_float"),
+  );
+}
+
+export function createPackedChunkVao(gl, packedData) {
+  if (!packedData || packedData.byteLength === 0) {
+    return { vao: null, vbo: null, vertCount: 0, strideBytes: PACKED_VERTEX_BYTES, packed: true };
+  }
+  const bytes = packedData instanceof ArrayBuffer
+    ? new Uint32Array(packedData)
+    : ArrayBuffer.isView(packedData)
+      ? (packedData instanceof Uint32Array
+          ? packedData
+          : new Uint32Array(packedData.buffer, packedData.byteOffset, Math.floor(packedData.byteLength / 4)))
+      : new Uint32Array(packedData);
+  if (bytes.byteLength % PACKED_VERTEX_BYTES !== 0) {
+    throw new RangeError(`Packed chunk vertex buffer byteLength (${bytes.byteLength}) must be a multiple of ${PACKED_VERTEX_BYTES}.`);
+  }
+  const vao = gl.createVertexArray();
+  const vbo = gl.createBuffer();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribIPointer(0, 2, gl.UNSIGNED_INT, PACKED_VERTEX_BYTES, 0);
+  gl.bindVertexArray(null);
+  return { vao, vbo, vertCount: bytes.byteLength / PACKED_VERTEX_BYTES, strideBytes: PACKED_VERTEX_BYTES, packed: true };
+}
+
+export function unpackChunkVertex(w0, w1) {
+  const u0 = w0 >>> 0;
+  const u1 = w1 >>> 0;
+  return {
+    x: u0 & 0x1f,
+    y: (u0 >>> 5) & 0x1f,
+    z: (u0 >>> 10) & 0x1f,
+    normal: (u0 >>> 15) & 0x7,
+    ao: (u0 >>> 18) & 0x3,
+    u: (u0 >>> 20) & 0x1f,
+    v: (u0 >>> 25) & 0x1f,
+    emissive: (u0 >>> 30) & 0x1,
+    tile: u1 & 0xfff,
+    blockLight: (u1 >>> 12) & 0xf,
+    skyLight: (u1 >>> 16) & 0xf,
+    pass: (u1 >>> 20) & 0x3,
+  };
+}
 
 function linkProgramSources(gl, vsSrc, fsSrc, label = "program") {
   const compile = (type, src) => {
@@ -152,6 +241,22 @@ export class VoxelRenderer {
     this.viewmodelBuf = null;
     this.renderDistance = 96;
     this.atlasPixels = buildAtlasPixels();
+    this.usePackedVertices = false;
+    this.testMode = false;
+    this.submittedBatches = [];
+    this.submittedMoonglowPoses = [];
+    this.moonglowMeshes = new Map();
+    this.moonglowInst = new Float32Array(MOONGLOW_INST_FLOATS);
+    this.bloomSupported = false;
+    this.bloomEnabled = false;
+    this.bloomFallback = false;
+    this.bloomFallbackReason = null;
+    this.additiveGlowActive = true;
+    this._bloomFbo = null;
+    this._bloomTex = null;
+    this._bloomWidth = 0;
+    this._bloomHeight = 0;
+    this._forceBloomAllocFailure = false;
     this._displayWidth = 0;
     this._displayHeight = 0;
     this._viewportWidth = 0;
@@ -218,6 +323,7 @@ export class VoxelRenderer {
     this.gearProg = linkProgram(gl, "gear_vs", "gear_fs", mc_gear_shader);
     this.gearLoc = getLocs(gl, this.gearProg, ["viewProj", "camPos", "held", "daylight", "fogColor", "fogRange"]);
     this.gearMeshes = new Map();
+    this.moonglowMeshes = new Map();
 
     this.selProg = linkProgram(gl, "wireframe_vs", "wireframe_fs");
     this.selLoc = getLocs(gl, this.selProg, ["mvp", "color"]);
@@ -238,9 +344,128 @@ export class VoxelRenderer {
     this.partVertCount = unitCubeNorm.length / 6;
 
     this._ensureViewmodelMesh(1);
+    this._initBloom(this._viewportWidth || this.canvas?.width || 1, this._viewportHeight || this.canvas?.height || 1);
   }
 
   setRenderDistance(blocks) { this.renderDistance = Math.max(36, Math.min(128, Number(blocks) || 96)); }
+  setUsePackedVertices(enabled) { this.usePackedVertices = Boolean(enabled); }
+  setTestMode(enabled) {
+    this.testMode = Boolean(enabled);
+    this.resetTestCapture();
+  }
+  resetTestCapture() {
+    this.submittedBatches.length = 0;
+    this.submittedMoonglowPoses.length = 0;
+  }
+
+  _disposeBloomResources() {
+    const gl = this.gl;
+    if (this._bloomFbo) { gl.deleteFramebuffer(this._bloomFbo); this._bloomFbo = null; }
+    if (this._bloomTex) { gl.deleteTexture(this._bloomTex); this._bloomTex = null; }
+    this._bloomWidth = 0;
+    this._bloomHeight = 0;
+  }
+
+  onBloomAllocFailure(reason = "alloc-failed") {
+    const gl = this.gl;
+    this._disposeBloomResources();
+    if (gl && typeof gl.bindFramebuffer === "function") {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    this.bloomEnabled = false;
+    this.bloomFallback = true;
+    this.bloomFallbackReason = reason || "alloc-failed";
+    this.additiveGlowActive = true;
+    return false;
+  }
+
+  _initBloom(width, height) {
+    const gl = this.gl;
+    this._disposeBloomResources();
+    const hasFloatRt = checkFloatRenderTargetSupport(gl);
+    this.bloomSupported = bloomSupported(hasFloatRt);
+    if (!this.bloomSupported) {
+      return this.onBloomAllocFailure("no-float-rt");
+    }
+    const w = Math.max(1, Math.floor(Number(width) || 1));
+    const h = Math.max(1, Math.floor(Number(height) || 1));
+    try {
+      if (this._forceBloomAllocFailure) {
+        return this.onBloomAllocFailure("alloc-failed");
+      }
+      if (typeof gl.getError === "function") {
+        while (gl.getError() !== gl.NO_ERROR) { /* drain prior errors */ }
+      }
+      const tex = gl.createTexture();
+      const fbo = gl.createFramebuffer();
+      if (!tex || !fbo) {
+        if (tex) gl.deleteTexture(tex);
+        if (fbo) gl.deleteFramebuffer(fbo);
+        return this.onBloomAllocFailure("alloc-failed");
+      }
+      this._bloomTex = tex;
+      this._bloomFbo = fbo;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+      const err = typeof gl.getError === "function" ? gl.getError() : gl.NO_ERROR;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      if (status !== gl.FRAMEBUFFER_COMPLETE || err !== gl.NO_ERROR) {
+        return this.onBloomAllocFailure("alloc-failed");
+      }
+      this._bloomWidth = w;
+      this._bloomHeight = h;
+      this.bloomEnabled = true;
+      this.bloomFallback = false;
+      this.bloomFallbackReason = null;
+      this.additiveGlowActive = true;
+      return true;
+    } catch (_err) {
+      return this.onBloomAllocFailure("alloc-failed");
+    }
+  }
+
+  getBloomState() {
+    return {
+      supported: this.bloomSupported,
+      enabled: this.bloomEnabled,
+      fallback: this.bloomFallback,
+      reason: this.bloomFallbackReason,
+      additiveGlowActive: this.additiveGlowActive,
+    };
+  }
+
+  _recordBatch(key, mesh, material, pass, count, instanceIds = null) {
+    if (!this.testMode) return;
+    this.submittedBatches.push({
+      key,
+      mesh,
+      material,
+      pass,
+      count,
+      instanceIds: instanceIds ? Array.from(instanceIds) : null,
+    });
+  }
+
+  _recordMoonglowPose(id, pose, timeSec) {
+    if (!this.testMode) return;
+    this.submittedMoonglowPoses.push({
+      id,
+      timeSec,
+      x: pose[0],
+      y: pose[1],
+      z: pose[2],
+      scale: pose[3],
+      yaw: pose[4],
+    });
+  }
 
   _createPosBuf(f32) {
     const gl = this.gl, vao = gl.createVertexArray(), vbo = gl.createBuffer();
@@ -273,6 +498,50 @@ export class VoxelRenderer {
       this.gearMeshes.set(id, mesh);
     }
     return mesh;
+  }
+
+  _moonglowMesh(id) {
+    let mesh = this.moonglowMeshes.get(id);
+    if (!mesh) {
+      const stride = MOONGLOW_INST_FLOATS * 4;
+      const geo = getMoonglowMeshData(id);
+      mesh = makeInstVao(this.gl, geo, [[0, 3, 0], [1, 3, 12]], 2 * stride, {
+        stride, attrs: [[2, 3, 0], [3, 1, 12], [4, 1, 16]],
+      });
+      this.moonglowMeshes.set(id, mesh);
+    }
+    return mesh;
+  }
+
+  _moonmoteMesh(id) { return this._moonglowMesh(id); }
+
+  _submitMoonglowOrb(id, pose, gearProgBound, viewProj, eye, daylight, fogR, fogG, fogB, fogStart, fogEnd, timeSec) {
+    if (!pose) return 0;
+    const gl = this.gl;
+    const mesh = this._moonglowMesh(id);
+    const inst = this.moonglowInst;
+    inst[0] = pose[0];
+    inst[1] = pose[1];
+    inst[2] = pose[2];
+    inst[3] = pose[3];
+    inst[4] = pose[4];
+    if (this.testMode) this._recordMoonglowPose(id, pose, timeSec);
+    if (mesh.vertCount <= 0) return 0;
+    if (!gearProgBound) {
+      gl.useProgram(this.gearProg);
+      gl.uniform1i(this.gearLoc.held, 0);
+      gl.uniformMatrix4fv(this.gearLoc.viewProj, false, viewProj);
+      gl.uniform3fv(this.gearLoc.camPos, eye);
+      gl.uniform1f(this.gearLoc.daylight, daylight);
+      gl.uniform3f(this.gearLoc.fogColor, fogR, fogG, fogB);
+      gl.uniform2f(this.gearLoc.fogRange, fogStart, fogEnd);
+    }
+    gl.bindVertexArray(mesh.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.instVbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.vertCount, 1);
+    if (this.testMode) this._recordBatch(batchKey(200 + id, 2, 5), 200 + id, 2, 5, 1, [id]);
+    return 1;
   }
 
   _setDisplaySize(width, height) {
@@ -319,6 +588,7 @@ export class VoxelRenderer {
   }
 
   dispose() {
+    this._disposeBloomResources();
     if (this._resizeObserver) {
       this._resizeObserver.disconnect();
       this._resizeObserver = null;
@@ -351,6 +621,9 @@ export class VoxelRenderer {
       this._viewportHeight = h;
       this._dpr = dpr;
       this._sizeDirty = false;
+      if (this.bloomEnabled && (this._bloomWidth !== w || this._bloomHeight !== h)) {
+        this._initBloom(w, h);
+      }
     }
     return w / h;
   }
@@ -372,8 +645,15 @@ export class VoxelRenderer {
     if (loc.atlasParams) gl.uniform4f(loc.atlasParams, TILE_CELL / ATLAS_SIZE, TILE_PAD / ATLAS_SIZE, TILE_SIZE / ATLAS_SIZE, TILES_PER_ROW);
   }
 
+  _createPackedMeshBuffer(packedData) {
+    return createPackedChunkVao(this.gl, packedData);
+  }
+
   _createMeshBuffer(floatArray, strideHint = 0) {
     if (!floatArray || floatArray.length === 0) return { vao: null, vbo: null, vertCount: 0 };
+    if (this.usePackedVertices && (floatArray instanceof Uint32Array || strideHint === PACKED_VERTEX_BYTES)) {
+      return this._createPackedMeshBuffer(floatArray);
+    }
     const f32 = normalizeVertexStride11(floatArray, strideHint);
     if (f32.length === 0) return { vao: null, vbo: null, vertCount: 0 };
     const gl = this.gl, vao = gl.createVertexArray(), vbo = gl.createBuffer();
@@ -425,8 +705,11 @@ export class VoxelRenderer {
   stepParticles(dtSec) { this.activeParticles = mc_particles_step(dtSec); }
 
   render(state, timeSec, opts = {}) {
+    if (this.testMode) {
+      this.submittedBatches.length = 0;
+    }
     if (this.contextLost) {
-      return { drawCalls: 0, loadedChunks: this.chunks.size, renderedQuads: 0, renderedTris: 0, glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: 0, renderedItems: 0, renderedGearDrops: 0, heldGearId: 0, gearAction: "idle", lunarPhase: 1, passCount: 9 };
+      return { drawCalls: 0, loadedChunks: this.chunks.size, renderedQuads: 0, renderedTris: 0, glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: 0, renderedItems: 0, renderedGearDrops: 0, renderedMoonglows: 0, heldGearId: 0, gearAction: "idle", lunarPhase: 1, passCount: 9, bloomEnabled: this.bloomEnabled, bloomFallback: this.bloomFallback, additiveGlowActive: this.additiveGlowActive, usePackedVertices: this.usePackedVertices };
     }
     const gl = this.gl;
     const aspect = this.resize();
@@ -514,6 +797,7 @@ export class VoxelRenderer {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.mobMesh.instVbo);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, mobBuf);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.mobMesh.vertCount, mobBoxes);
+      this._recordBatch(batchKey(0, 0, 4), 0, 0, 4, mobBoxes, opts.mobInstanceIds || null);
       drawCalls++;
     }
     if (itemCount > 0) {
@@ -531,6 +815,7 @@ export class VoxelRenderer {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.itemMesh.instVbo);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, itemBuf);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.itemMesh.vertCount, itemCount);
+      this._recordBatch(batchKey(1, 0, 5), 1, 0, 5, itemCount, opts.itemInstanceIds || null);
       drawCalls++;
     }
 
@@ -552,8 +837,46 @@ export class VoxelRenderer {
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.instVbo);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.vertCount, count);
+      this._recordBatch(batchKey(100 + id, 1, 5), 100 + id, 1, 5, count, null);
       renderedGearDrops += count;
       drawCalls++;
+    }
+
+    let gearProgBound = renderedGearDrops > 0;
+    let renderedMoonglows = 0;
+    const solarPose = state.moonglowSolar || opts.moonglowSolar || null;
+    if (solarPose) {
+      const drawn = this._submitMoonglowOrb(1, solarPose, gearProgBound, viewProj, eye, daylight, fogR, fogG, fogB, fogStart, fogEnd, timeSec);
+      if (drawn > 0) {
+        gearProgBound = true;
+        renderedMoonglows += drawn;
+        drawCalls += drawn;
+      }
+    }
+    const lunarPose = state.moonglowLunar || opts.moonglowLunar || null;
+    if (lunarPose) {
+      const drawn = this._submitMoonglowOrb(2, lunarPose, gearProgBound, viewProj, eye, daylight, fogR, fogG, fogB, fogStart, fogEnd, timeSec);
+      if (drawn > 0) {
+        gearProgBound = true;
+        renderedMoonglows += drawn;
+        drawCalls += drawn;
+      }
+    }
+
+    if (Array.isArray(opts.instancedBatches) && opts.instancedBatches.length > 0) {
+      for (let i = 0; i < opts.instancedBatches.length; i++) {
+        const b = opts.instancedBatches[i];
+        if (!b || !b.count || b.count <= 0) continue;
+        const key = typeof b.key === "number" ? b.key : batchKey(b.mesh | 0, b.material | 0, b.pass | 0);
+        if (b.vao && b.instVbo && b.data && b.vertCount > 0) {
+          gl.bindVertexArray(b.vao);
+          gl.bindBuffer(gl.ARRAY_BUFFER, b.instVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, b.data);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, b.vertCount, b.count);
+          drawCalls++;
+        }
+        this._recordBatch(key, b.mesh | 0, b.material | 0, b.pass | 0, b.count, b.instanceIds || null);
+      }
     }
 
     // Pass 6: Selection Cage + 4-Stage Crack Decal + MoonBit Break Particles
@@ -660,6 +983,6 @@ export class VoxelRenderer {
     }
 
     gl.depthMask(true); gl.bindVertexArray(null);
-    return { drawCalls, loadedChunks: this.chunks.size, renderedQuads: Math.floor(renderedVerts / 6), renderedTris: Math.floor(renderedVerts / 3), glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: mobBoxes, renderedItems: itemCount + renderedGearDrops, renderedGearDrops, heldGearId, gearAction: GEAR_ACTIONS[action], lunarPhase, passCount: 9 };
+    return { drawCalls, loadedChunks: this.chunks.size, renderedQuads: Math.floor(renderedVerts / 6), renderedTris: Math.floor(renderedVerts / 3), glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: mobBoxes, renderedItems: itemCount + renderedGearDrops, renderedGearDrops, renderedMoonglows, heldGearId, gearAction: GEAR_ACTIONS[action], lunarPhase, passCount: 9, bloomEnabled: this.bloomEnabled, bloomFallback: this.bloomFallback, additiveGlowActive: this.additiveGlowActive, usePackedVertices: this.usePackedVertices };
   }
 }

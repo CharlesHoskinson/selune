@@ -1431,6 +1431,12 @@ fn decode_engine_state_internal(
     _ => return None
   }
 
+  // SC3-C-017: Spawn Moonglow companion pair within 2 blocks of restored player position on save load.
+  st.moonglows = @entities.Moonglows::spawn_at(
+    st.player.x,
+    st.player.y,
+    st.player.z,
+  )
   Some(st)
 }
 
