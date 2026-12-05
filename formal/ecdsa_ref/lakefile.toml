@@ -1,6 +1,6 @@
 name = "selune-ecdsa-ref"
 version = "0.1.0"
-defaultTargets = ["EcdsaRef", "EcdsaRef.ScalarCrossing", "EcdsaRef.ProjectiveX", "EcdsaRef.ToyOracle"]
+defaultTargets = ["EcdsaRef", "EcdsaRef.ScalarCrossing", "EcdsaRef.ProjectiveX", "EcdsaRef.ToyOracle", "EcdsaRef.Toy79Oracle"]
 
 [[require]]
 name = "mathlib"
@@ -19,3 +19,6 @@ name = "EcdsaRef.ProjectiveX"
 
 [[lean_lib]]
 name = "EcdsaRef.ToyOracle"
+
+[[lean_lib]]
+name = "EcdsaRef.Toy79Oracle"

@@ -43,6 +43,12 @@ Mathlib computes `3G` with x-coordinate 10 and the known example signature
 executable smoke example, not yet an end-to-end proof of the concrete curve
 order or a differential test of MoonBit.
 
+`Toy79Oracle.lean` uses Selûne's existing `Fp79`/`Fn67` test curve. Its pinned
+`d=23`, `k=10`, `z=7` vector produces `(r,s)=(26,27)` and verifies. This
+matches the existing Lean algebraic witness; MoonBit already exercises the
+same `Fp79`/`Fn67` field crossing. A MoonBit ECDSA toy-curve counterpart and
+automated cross-language comparison remain open.
+
 The next executable layer should instantiate the reference on secp256k1,
 emit canonical bytes for point and signature results, and compare identical
 vectors against MoonBit on every supported target. Include zero, infinity,
