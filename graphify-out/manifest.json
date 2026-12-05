@@ -324,9 +324,9 @@
     "semantic_hash": "6845ea35eae77997ba209209b4812328"
   },
   "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json": {
-    "mtime": 1796495716.401285,
-    "seen": 1796500522.3476605,
-    "ast_hash": "9af63598d76193cf75f0ce002a59e6ad",
+    "mtime": 1796500575.1040566,
+    "seen": 1796502951.7127376,
+    "ast_hash": "8d54418537d1e356cdb9b103d520d3b4",
     "semantic_hash": ""
   },
   "docs/crypto-assurance/primitive-manifests/schema.json": {
@@ -1740,9 +1740,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/pages.yml": {
-    "mtime": 1796443853.1917937,
-    "seen": 1796500522.3475766,
-    "ast_hash": "6783e5dbfb1a7bedbea1b7c428805e93",
+    "mtime": 1796502495.6195693,
+    "seen": 1796502951.7112727,
+    "ast_hash": "7859743635fb5889d71e279e9af18a16",
     "semantic_hash": ""
   },
   ".grok/hooks/selune-guard.json": {
@@ -5844,9 +5844,9 @@
     "semantic_hash": ""
   },
   "games/selunecraft/build_web.sh": {
-    "mtime": 1796497772.1207657,
-    "seen": 1796500522.3476858,
-    "ast_hash": "3f933124752956c61c524c5c8d7c9d0f",
+    "mtime": 1796501560.0478072,
+    "seen": 1796502951.7133625,
+    "ast_hash": "ca1ae0203e181a21aa6d510ba9f12e47",
     "semantic_hash": ""
   },
   "games/selunecraft/check_kernel_guard.sh": {
@@ -6090,20 +6090,20 @@
     "semantic_hash": ""
   },
   "games/selunecraft/web/selune_wasm_gc_bridge_v3.mjs": {
-    "mtime": 1796499706.228272,
-    "seen": 1796500522.3477159,
+    "mtime": 1796502105.9458082,
+    "seen": 1796502951.7140806,
     "ast_hash": "6bfa69cc5c8a20021c4b0e5c0f7377e3",
     "semantic_hash": ""
   },
   "libs/jenevelle/wasm_bridge/glue/abi_v3_manifest.json": {
-    "mtime": 1796499704.5802724,
-    "seen": 1796500522.3478,
+    "mtime": 1796502101.0596669,
+    "seen": 1796502951.7164757,
     "ast_hash": "856993aada6d8fd163bd7a2aafa8be60",
     "semantic_hash": ""
   },
   "libs/jenevelle/wasm_bridge/glue/selune_wasm_gc_bridge_v3.mjs": {
-    "mtime": 1796499704.5802724,
-    "seen": 1796500522.3478024,
+    "mtime": 1796502101.0596669,
+    "seen": 1796502951.7164936,
     "ast_hash": "6bfa69cc5c8a20021c4b0e5c0f7377e3",
     "semantic_hash": ""
   },
@@ -6456,9 +6456,9 @@
     "semantic_hash": ""
   },
   "receipts/quint-controls-v032.json": {
-    "mtime": 1796500509.0891767,
-    "seen": 1796500522.3479095,
-    "ast_hash": "7e9db8c3c1057711e7fe184f90b49cbd",
+    "mtime": 1796502944.051455,
+    "seen": 1796502951.7189684,
+    "ast_hash": "c684807b6295a2bb97089466ab9bfcb8",
     "semantic_hash": ""
   },
   "receipts/sfc-latency-attribution-baseline-v040.json": {
@@ -6552,9 +6552,9 @@
     "semantic_hash": ""
   },
   "spec/receipts/lean-build-receipt.json": {
-    "mtime": 1796495842.1732545,
-    "seen": 1796500522.3479414,
-    "ast_hash": "b3bc23ee1d0821ea43cee62e22e485a9",
+    "mtime": 1796502840.4326642,
+    "seen": 1796502951.7196066,
+    "ast_hash": "df97f842156308ebd75d251739145762",
     "semantic_hash": ""
   },
   "vendor/moonbitlang_x/encoding/internal/benchmark/bench.sh": {
@@ -6804,9 +6804,9 @@
     "semantic_hash": ""
   },
   "games/selunecraft/web/index.html": {
-    "mtime": 1796497772.1167655,
-    "seen": 1796500522.4012709,
-    "ast_hash": "6500c7158d3a998932c30a6bdea603c2",
+    "mtime": 1796501560.0238073,
+    "seen": 1796502951.724207,
+    "ast_hash": "0bdfa6d1efe5b372949bf0398489f40f",
     "semantic_hash": ""
   },
   "mars-site/DESIGN-DIRECTION.md": {
@@ -10869,6 +10869,30 @@
     "mtime": 1796443853.7024264,
     "seen": 1796500522.4020042,
     "ast_hash": "3249ab239f5c5397a98275b36780bf16",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/web/assets/models/manifest.json": {
+    "mtime": 1796501295.407875,
+    "seen": 1796502951.714056,
+    "ast_hash": "4795ec06bf1e31f2183b075b3d40c8a1",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/web/selunecraft_loader_v3.mjs": {
+    "mtime": 1796502105.9503045,
+    "seen": 1796502951.7140813,
+    "ast_hash": "41d4443c1bcdb562efe65b60dfdeda11",
+    "semantic_hash": ""
+  },
+  "scripts/verify-web-v3.mjs": {
+    "mtime": 1796502482.1515727,
+    "seen": 1796502951.7195377,
+    "ast_hash": "d10d96b037797624d0aa7e5727999689",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/web/index_wasm_gc.html": {
+    "mtime": 1796502105.954886,
+    "seen": 1796502951.7242076,
+    "ast_hash": "923075140ce3d77fff0aeb6b88851f10",
     "semantic_hash": ""
   }
 }
