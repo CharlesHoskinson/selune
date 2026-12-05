@@ -37,3 +37,9 @@ reference and its 25-sample comparison runner live in
 `formal/ecdsa_ref/scripts/bench-secp256k1-core-verify.sh`. That comparison
 measures core verification; it does not include DER or SEC1 parsing in the
 repeated operation.
+
+`--naive-verify-k1 <count>` uses the existing unbounded-`BigInt` affine oracle
+in `examples/oracles/ecdsa/reference` on the same frozen vector. The paired
+Lean extended-Euclid affine comparison is
+`formal/ecdsa_ref/scripts/bench-naive-secp256k1-verify.sh`. Both modes reject
+the same modified-digest control.

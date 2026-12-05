@@ -1,5 +1,6 @@
 members = [
   ".",
+  "../../reference",
   "../../../../../libs/crypto_types",
   "../../../../../libs/crypto_core",
   "../../../../../libs/crypto_codec",

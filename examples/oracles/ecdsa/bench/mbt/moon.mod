@@ -12,4 +12,5 @@ import {
   "hoskinson/agentic_protocol_vocab@0.3.0",
   "hoskinson/agentic_crypto_ecdsa@0.3.0",
   "hoskinson/agentic_crypto_ffi@0.1.0",
+  "hoskinson/ecdsa_reference_oracle@0.3.0",
 }

@@ -14,6 +14,7 @@ import {
   "hoskinson/agentic_protocol_vocab" @vocab,
   "hoskinson/agentic_crypto_ecdsa" @ecdsa,
   "hoskinson/agentic_crypto_ffi/ecdsa_vault" @ecdsa_vault,
+  "hoskinson/ecdsa_reference_oracle" @ref,
 }
 
 options(

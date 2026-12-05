@@ -551,14 +551,14 @@ fn sign_matt_corallo_json() -> String {
 ///|
 fn main {
   let cli = @env.args()
-  if cli.length() >= 3 && cli[1] == "--core-verify-k1" {
+  if cli.length() >= 3 &&
+    (cli[1] == "--core-verify-k1" || cli[1] == "--naive-verify-k1") {
     let count = @string.parse_int(cli[2]) catch {
       _ => abort("invalid core verification count")
     }
     if count <= 0 {
       abort("core verification count must be positive")
     }
-    let q = @curve.AffinePointSecp256k1::from_sec1_bytes(@bench.k1_pub_comp).unwrap()
     let digest_bytes = if cli.length() >= 4 && cli[3] == "tampered" {
       @codec.hex_to_bytes(
         "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1c0",
@@ -568,6 +568,22 @@ fn main {
     } else {
       @bench.k1_digest
     }
+    if cli[1] == "--naive-verify-k1" {
+      let curve = @ref.secp256k1()
+      let q_ref = @ref.decode_sec1_point(curve, @bench.k1_pub_comp).unwrap()
+      let z_ref = @ref.bytes_to_bigint_be(digest_bytes)
+      let r_ref = @ref.hex_to_bigint(@bench.k1_expected_r_hex)
+      let s_ref = @ref.hex_to_bigint(@bench.k1_expected_s_low_hex)
+      let mut valid_ref = 0
+      for _i = 0; _i < count; _i = _i + 1 {
+        if @ref.verify_z_ref(curve, q_ref, z_ref, r_ref, s_ref, @ref.StrictLowS) {
+          valid_ref = valid_ref + 1
+        }
+      }
+      println(valid_ref.to_string())
+      return
+    }
+    let q = @curve.AffinePointSecp256k1::from_sec1_bytes(@bench.k1_pub_comp).unwrap()
     let digest = @crypto_types.Digest32::from_bytes(digest_bytes).unwrap()
     let r_bytes = @codec.hex_to_bytes(@bench.k1_expected_r_hex) catch {
       _ => abort("invalid pinned r")
@@ -579,8 +595,9 @@ fn main {
     let s = @field.FnSecp256k1::from_be_bytes(s_bytes).unwrap()
     let mut valid = 0
     for _i = 0; _i < count; _i = _i + 1 {
-      if @ecdsa.verify_core_secp256k1(q, digest, r, s, true) ==
-        @ecdsa.EcdsaVerifyOutcome::Valid {
+      let ok = @ecdsa.verify_core_secp256k1(q, digest, r, s, true) ==
+        @ecdsa.EcdsaVerifyOutcome::Valid
+      if ok {
         valid = valid + 1
       }
     }

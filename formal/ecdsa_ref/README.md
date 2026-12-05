@@ -36,26 +36,35 @@ checksums. With 3 warmups and 25 samples, Lean native wall time had median
 with Silverfire's toy-field conversion and must not be used as language or
 production ECDSA performance evidence.
 
-### Production secp256k1 verification comparison
+### secp256k1 verification comparison
 
-`NativeSecpVerify.lean` is a simple affine secp256k1 verifier using the pinned
-public key, digest, and low-S signature from `examples/oracles/ecdsa/bench`.
-The benchmark suite's native runner now has `--core-verify-k1 <count>` mode,
-which prepares typed inputs once and calls Silverfire's production
-`verify_core_secp256k1` for the same vector. Run
-`bash scripts/bench-secp256k1-core-verify.sh` inside this project's flake shell.
-The script checks a valid vector and a modified digest on both sides before
-timing. It defaults to 20 core verifications per process, with 3 warmups and
-25 timed samples.
+`NativeSecpVerify.lean` uses the pinned low-S secp256k1 vector from the existing
+ECDSA suite. `bench-naive-secp256k1-verify.sh` compares its affine path using
+extended Euclid against the repository's existing unbounded-`BigInt` textbook
+MoonBit oracle in `examples/oracles/ecdsa/reference`. Both use binary
+double-and-add and prepare the public key and signature before the repeated
+loop. They accept the pinned signature and reject a modified digest. On the
+i5-13400T, 10-verification batch wall medians were 387 ms for native Lean
+(p95 397 ms) and 261 ms for native MoonBit (p95 269 ms), using 3 warmups and
+25 samples. Their big-integer libraries and exact modular reductions differ,
+so this is a close algorithmic comparison, not an isolated language cost.
 
-On the same i5-13400T, 20-verification native batch wall medians were 1,680 ms
-for Lean (p95 1,704 ms) and 6.41 ms for Silverfire (p95 9.41 ms). The roughly
-262-fold batch difference reflects a deliberately simple affine reference
-with a field inversion during each point addition versus Silverfire's
-optimized projective verification. Process startup and prepared-input work are
-included in both wall times. The Lean executable is not yet proved equivalent
-to the Mathlib model, and this measurement does not cover signing, parsing, or
-the full verification profile.
+`bench-secp256k1-core-verify.sh` checks the two Lean implementations and both
+MoonBit implementations, then times only the Lean affine and Jacobian paths.
+The Jacobian path avoids field inversion during point multiplication. An
+20-verification run measured Lean affine with Fermat inversions at
+1,644 ms (p95 1,710 ms) and Lean Jacobian at 57.0 ms (p95 61.3 ms), across
+25 samples after 3 warmups. This is a within-Lean
+optimisation result. Silverfire's production path uses additional field,
+scalar, and point optimisations and is not part of that timing comparison.
+
+`EcdsaRef/Jacobian.lean` proves that the generic-field Jacobian doubling and
+distinct-x addition formulas normalize to the affine tangent and secant
+formulas. This is an **algebraic proof layer**, not yet a full refinement proof
+of `NativeSecpVerify.lean`: the native `Nat` modular arithmetic, identity and
+inverse cases, scalar multiplication loop, and concrete secp256k1 parameters
+still need to be connected to Mathlib. Signing, parsing, and the full
+verification profile are not measured here.
 
 ## Mathematical structure
 

@@ -16,17 +16,22 @@ fi
 (cd "$moon_suite" && moon build native_runner --release --target native --deny-warn)
 
 lean_result="$(ECDSA_VERIFY_COUNT="$count" "$lean_bin")"
+lean_projective_result="$(ECDSA_VERIFY_COUNT="$count" ECDSA_VERIFY_IMPL=jacobian "$lean_bin")"
 moon_result="$("$moon_bin" --core-verify-k1 "$count")"
-if [[ "$lean_result" != "$count" || "$moon_result" != "$lean_result" ]]; then
-  echo "Pinned secp256k1 verification mismatch: Lean=$lean_result MoonBit=$moon_result" >&2
+naive_result="$("$moon_bin" --naive-verify-k1 "$count")"
+if [[ "$lean_result" != "$count" || "$lean_projective_result" != "$count" || "$moon_result" != "$count" || "$naive_result" != "$count" ]]; then
+  echo "Pinned secp256k1 verification mismatch: Lean=$lean_result ProjectiveLean=$lean_projective_result MoonBit=$moon_result NaiveMoonBit=$naive_result" >&2
   exit 1
 fi
 lean_invalid="$(ECDSA_VERIFY_TAMPERED=1 "$lean_bin")"
+lean_projective_invalid="$(ECDSA_VERIFY_TAMPERED=1 ECDSA_VERIFY_IMPL=jacobian "$lean_bin")"
 moon_invalid="$("$moon_bin" --core-verify-k1 1 tampered)"
-if [[ "$lean_invalid" != "0" || "$moon_invalid" != "0" ]]; then
-  echo "Tampered secp256k1 digest unexpectedly accepted: Lean=$lean_invalid MoonBit=$moon_invalid" >&2
+naive_invalid="$("$moon_bin" --naive-verify-k1 1 tampered)"
+if [[ "$lean_invalid" != "0" || "$lean_projective_invalid" != "0" || "$moon_invalid" != "0" || "$naive_invalid" != "0" ]]; then
+  echo "Tampered secp256k1 digest unexpectedly accepted: Lean=$lean_invalid ProjectiveLean=$lean_projective_invalid MoonBit=$moon_invalid NaiveMoonBit=$naive_invalid" >&2
   exit 1
 fi
 
-echo "Both native executables accepted $count valid signatures and rejected the tampered digest."
-hyperfine --env "ECDSA_VERIFY_COUNT=$count" --warmup 3 --runs 25 --export-json "${1:-/tmp/selune-secp256k1-core-verify.json}" "$lean_bin" "$moon_bin --core-verify-k1 $count"
+echo "All four native paths accepted $count valid signatures and rejected the tampered digest."
+echo "Timing the two Lean representations; MoonBit paths are functional controls."
+hyperfine --env "ECDSA_VERIFY_COUNT=$count" --warmup 3 --runs 25 --export-json "${1:-/tmp/selune-secp256k1-lean-refinement.json}" "$lean_bin" "env ECDSA_VERIFY_IMPL=jacobian $lean_bin"

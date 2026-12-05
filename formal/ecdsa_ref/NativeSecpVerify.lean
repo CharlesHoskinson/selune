@@ -41,6 +41,22 @@ def powMod (a exponent m : Nat) : Nat := Id.run do
 
 def inverse (a m : Nat) : Nat := powMod a (m - 2) m
 
+def inverseEuclid (a m : Nat) : Nat := Id.run do
+  let mut t : Int := 0
+  let mut nextT : Int := 1
+  let mut r : Int := m
+  let mut nextR : Int := a % m
+  while nextR != 0 do
+    let q := r / nextR
+    let newerT := t - q * nextT
+    t := nextT
+    nextT := newerT
+    let newerR := r - q * nextR
+    r := nextR
+    nextR := newerR
+  if r != 1 then return 0
+  return ((t % (m : Int) + m) % m).toNat
+
 def decompressOdd (x : Nat) : Option Point := Id.run do
   if x ≥ p then return none
   let rhs := (x * x % p * x + 7) % p
@@ -49,7 +65,7 @@ def decompressOdd (x : Nat) : Option Point := Id.run do
   let y := if root % 2 == 1 then root else p - root
   return some ⟨x, y⟩
 
-def add (left right : Option Point) : Option Point :=
+def addWith (invFn : Nat → Nat → Nat) (left right : Option Point) : Option Point :=
   match left, right with
   | none, other => other
   | other, none => other
@@ -61,29 +77,104 @@ def add (left right : Option Point) : Option Point :=
       let denominator :=
         if a.x == b.x then (2 * a.y) % p
         else subMod b.x a.x p
-      let slope := numerator * inverse denominator p % p
+      let slope := numerator * invFn denominator p % p
       let x := subMod (subMod (slope * slope % p) a.x p) b.x p
       let y := subMod (slope * subMod a.x x p % p) a.y p
       return some ⟨x, y⟩
 
-def mul (scalar : Nat) (point : Point) : Option Point := Id.run do
+def add := addWith inverse
+
+def mulWith (invFn : Nat → Nat → Nat) (scalar : Nat) (point : Point) : Option Point := Id.run do
   let mut k := scalar
   let mut acc : Option Point := none
   let mut base : Option Point := some point
   while k > 0 do
-    if k % 2 == 1 then acc := add acc base
-    base := add base base
+    if k % 2 == 1 then acc := addWith invFn acc base
+    k := k / 2
+    if k > 0 then base := addWith invFn base base
+  return acc
+
+def mul := mulWith inverse
+
+/-- Jacobian coordinates: affine x = X/Z² and y = Y/Z³ when Z ≠ 0. -/
+structure Jacobian where
+  x : Nat
+  y : Nat
+  z : Nat
+
+def jacobianZero : Jacobian := ⟨0, 1, 0⟩
+def jacobianOfAffine (point : Point) : Jacobian := ⟨point.x, point.y, 1⟩
+
+def jacobianDouble (a : Jacobian) : Jacobian := Id.run do
+  if a.z == 0 || a.y == 0 then return jacobianZero
+  let yy := a.y * a.y % p
+  let yyyy := yy * yy % p
+  let s := 4 * a.x * yy % p
+  let m := 3 * a.x * a.x % p
+  let x := subMod (m * m % p) (2 * s % p) p
+  let y := subMod (m * subMod s x p % p) (8 * yyyy % p) p
+  let z := 2 * a.y * a.z % p
+  return ⟨x, y, z⟩
+
+def jacobianAdd (a b : Jacobian) : Jacobian := Id.run do
+  if a.z == 0 then return b
+  if b.z == 0 then return a
+  let z1z1 := a.z * a.z % p
+  let z2z2 := b.z * b.z % p
+  let u1 := a.x * z2z2 % p
+  let u2 := b.x * z1z1 % p
+  let s1 := a.y * b.z % p * z2z2 % p
+  let s2 := b.y * a.z % p * z1z1 % p
+  if u1 == u2 then
+    if s1 == s2 then return jacobianDouble a
+    else return jacobianZero
+  let h := subMod u2 u1 p
+  let r := subMod s2 s1 p
+  let hh := h * h % p
+  let hhh := hh * h % p
+  let u1hh := u1 * hh % p
+  let x := subMod (subMod (r * r % p) hhh p) (2 * u1hh % p) p
+  let y := subMod (r * subMod u1hh x p % p) (s1 * hhh % p) p
+  let z := h * a.z % p * b.z % p
+  return ⟨x, y, z⟩
+
+def jacobianMul (scalar : Nat) (point : Point) : Jacobian := Id.run do
+  let mut k := scalar
+  let mut acc := jacobianZero
+  let mut base := jacobianOfAffine point
+  while k > 0 do
+    if k % 2 == 1 then acc := jacobianAdd acc base
+    base := jacobianDouble base
     k := k / 2
   return acc
 
-def verify (q : Point) (z : Nat) : Bool := Id.run do
+def jacobianAffineX? (point : Jacobian) : Option Nat :=
+  if point.z == 0 then none
+  else
+    let iz := inverse point.z p
+    some (point.x * iz % p * iz % p)
+
+def verifyWith (invFn : Nat → Nat → Nat) (q : Point) (z : Nat) : Bool := Id.run do
+  if q.x ≥ p || q.y ≥ p || q.y * q.y % p != (q.x * q.x % p * q.x + 7) % p then
+    return false
+  if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
+  let w := invFn sigS n
+  let u₁ := z * w % n
+  let u₂ := sigR * w % n
+  match addWith invFn (mulWith invFn u₁ generator) (mulWith invFn u₂ q) with
+  | none => return false
+  | some result => return result.x % n == sigR
+
+def verify := verifyWith inverse
+
+def verifyJacobian (q : Point) (z : Nat) : Bool := Id.run do
   if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
   let w := inverse sigS n
   let u₁ := z * w % n
   let u₂ := sigR * w % n
-  match add (mul u₁ generator) (mul u₂ q) with
+  match jacobianAffineX? (jacobianAdd (jacobianMul u₁ generator) (jacobianMul u₂ q)) with
   | none => return false
-  | some result => return result.x % n == sigR
+  | some x => return x % n == sigR
 
 end NativeSecpVerify
 
@@ -92,8 +183,15 @@ def main : IO Unit := do
     | throw (IO.userError "invalid pinned public key")
   let count := ((← IO.getEnv "ECDSA_VERIFY_COUNT").getD "1").toNat!
   let tampered := (← IO.getEnv "ECDSA_VERIFY_TAMPERED") == some "1"
+  let impl ← IO.getEnv "ECDSA_VERIFY_IMPL"
+  let projective := impl == some "jacobian"
+  let euclid := impl == some "euclid"
   let z := if tampered then NativeSecpVerify.digest + 1 else NativeSecpVerify.digest
   let mut valid := 0
   for _ in [0:count] do
-    if NativeSecpVerify.verify q z then valid := valid + 1
+    let ok := if projective then NativeSecpVerify.verifyJacobian q z
+      else if euclid then
+        NativeSecpVerify.verifyWith NativeSecpVerify.inverseEuclid q z
+      else NativeSecpVerify.verify q z
+    if ok then valid := valid + 1
   IO.println valid
