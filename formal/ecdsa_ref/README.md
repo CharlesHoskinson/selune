@@ -24,19 +24,20 @@ executables, checks that each returns `227700000` for 7,900,000 conversions,
 then takes 3 warmups and 25 wall-time samples with Hyperfine. This follows the
 sample count in `examples/oracles/ecdsa/bench`; end-to-end ECDSA throughput
 belongs in that existing suite once the Lean implementation can sign and
-verify the same vectors. The two kernels do different surrounding work:
-MoonBit constructs and checks an `Fp79` value on every iteration, while Lean
-passes an already canonical `Nat` to `% 67`. The current measurement is a
-development diagnostic, not a fair language or ECDSA throughput comparison.
+verify the same vectors. Both programs construct their 79 inputs before the
+repeated conversion loop. They still use different algorithms: Lean computes
+`Nat % 67`, while MoonBit calls Silverfire's constant-time toy-field
+conversion and extracts an integer for the checksum. The current measurement
+is a development diagnostic, not a fair language or ECDSA throughput
+comparison.
 
-A quieter rerun on a 13th Gen Intel Core i5-13400T returned matching checksums.
-With 3 warmups and 25 samples, Lean native wall time had median 28.8 ms and
-p95 33.7 ms (CPU median 28.7 ms); MoonBit native release had median 348.5 ms
-and p95 353.9 ms (CPU median 347.8 ms). Host load was below 0.4 on 16 logical
-CPUs and CPU pressure was zero before and after the run. These are still
-preliminary because the kernel boundaries differ; match those boundaries
-before drawing a performance conclusion. The earlier, busier run had medians
-25.1 ms and 350.9 ms respectively.
+On a 13th Gen Intel Core i5-13400T, the corrected-input run returned matching
+checksums. With 3 warmups and 25 samples, Lean native wall time had median
+17.6 ms and p95 24.3 ms (CPU median 17.6 ms); MoonBit native release had median
+186.9 ms and p95 194.6 ms (CPU median 186.5 ms). An earlier benchmark checked
+and constructed `Fp79` on every MoonBit iteration, so its published timings
+were not comparable to this run. The production secp256k1 and ECDSA path is
+not benchmarked here.
 
 ## Mathematical structure
 
