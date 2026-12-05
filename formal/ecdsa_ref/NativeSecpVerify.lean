@@ -207,24 +207,6 @@ def glvFourTable (points : Array Point) : Array Jacobian := Id.run do
     table := table.push entry
   return table
 
-/-- Reuse each lower-bit prefix, requiring 15 Jacobian additions rather than 32. -/
-def glvFourTableDP (points : Array Point) : Array Jacobian := Id.run do
-  let mut table : Array Jacobian := #[jacobianZero]
-  for mask in [1:16] do
-    let (bit, previous) :=
-      if mask ≥ 8 then (3, mask - 8)
-      else if mask ≥ 4 then (2, mask - 4)
-      else if mask ≥ 2 then (1, mask - 2)
-      else (0, 0)
-    let entry := jacobianAdd (table.getD previous jacobianZero)
-      (jacobianOfAffine (points.getD bit generator))
-    table := table.push entry
-  return table
-
-theorem glvFourTableDP_eq_glvFourTable (points : Array Point) :
-    glvFourTableDP points = glvFourTable points := by
-  simp [glvFourTableDP, glvFourTable, List.range', List.forIn_cons]
-
 def jacobianGlvFourLoop (a b c d : Nat) (table : Array Jacobian) : Jacobian :=
   if _h : a + b + c + d = 0 then jacobianZero
   else
@@ -247,23 +229,6 @@ def jacobianJointMulGlv (a b : Nat) (q : Point) : Jacobian :=
   ]
   jacobianGlvFourLoop g1.magnitude g2.magnitude q1.magnitude q2.magnitude
     (glvFourTable points)
-
-def jacobianJointMulGlvDP (a b : Nat) (q : Point) : Jacobian :=
-  let (g1, g2) := glvSplit a
-  let (q1, q2) := glvSplit b
-  let points := #[
-    glvSignedPoint generator g1.negative,
-    glvSignedPoint (glvPhi generator) g2.negative,
-    glvSignedPoint q q1.negative,
-    glvSignedPoint (glvPhi q) q2.negative,
-  ]
-  jacobianGlvFourLoop g1.magnitude g2.magnitude q1.magnitude q2.magnitude
-    (glvFourTableDP points)
-
-theorem jacobianJointMulGlvDP_eq (a b : Nat) (q : Point) :
-    jacobianJointMulGlvDP a b q = jacobianJointMulGlv a b q := by
-  simp [jacobianJointMulGlvDP, jacobianJointMulGlv,
-    glvFourTableDP_eq_glvFourTable]
 
 def jacobianAffineX? (point : Jacobian) : Option Nat :=
   if point.z == 0 then none
@@ -311,19 +276,6 @@ def verifyJointGlv (q : Point) (z : Nat) : Bool := Id.run do
   | none => return false
   | some x => return x % n == sigR
 
-def verifyJointGlvDP (q : Point) (z : Nat) : Bool := Id.run do
-  if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
-  let w := inverse sigS n
-  let u₁ := z * w % n
-  let u₂ := sigR * w % n
-  match jacobianAffineX? (jacobianJointMulGlvDP u₁ u₂ q) with
-  | none => return false
-  | some x => return x % n == sigR
-
-theorem verifyJointGlvDP_eq (q : Point) (z : Nat) :
-    verifyJointGlvDP q z = verifyJointGlv q z := by
-  simp [verifyJointGlvDP, verifyJointGlv, jacobianJointMulGlvDP_eq]
-
 end NativeSecpVerify
 
 def main : IO Unit := do
@@ -339,7 +291,7 @@ def main : IO Unit := do
   let z := if tampered then NativeSecpVerify.digest + 1 else NativeSecpVerify.digest
   let mut valid := 0
   for _ in [0:count] do
-    let ok := if glv then NativeSecpVerify.verifyJointGlvDP q z
+    let ok := if glv then NativeSecpVerify.verifyJointGlv q z
       else if joint then NativeSecpVerify.verifyJointJacobian q z
       else if projective then NativeSecpVerify.verifyJacobian q z
       else if euclid then
