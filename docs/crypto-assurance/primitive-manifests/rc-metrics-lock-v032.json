@@ -69,8 +69,8 @@
         "id": "quint_controls_v032",
         "role": "protocol_control",
         "path": "receipts/quint-controls-v032.json",
-        "sha256": "c5026720c04f4176950fa3bb718c541bfa3ff56b0eb3d9011a527630ba1b56a7",
-        "prefix8": "c5026720"
+        "sha256": "0a765658b1699c1f78b96ef59ae2b4bb8cd045ae369ab038b9dbaef314f70722",
+        "prefix8": "0a765658"
       }
     ]
   },
