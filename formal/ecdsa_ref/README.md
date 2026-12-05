@@ -71,8 +71,11 @@ that it refines scalar multiplication under a valid-point invariant and an
 abstraction map preserving point addition and doubling. The concrete
 canonical-coordinate invariant is proved for native addition, doubling, and
 the full scalar loop when the input point coordinates are below `p`.
-Preservation of the curve equation and the group-operation abstraction still
-need to be proved for the concrete secp256k1 group. This is **partial
+The projective curve equation is proved for generic polynomial doubling and
+for the native secp256k1 doubling function; the pinned generator satisfies
+it. The infinity, equal-point, and opposite-point addition branches preserve
+the curve invariant. Distinct-point addition and the group-operation
+abstraction still need to be proved for the concrete secp256k1 group. This is **partial
 refinement**: modular inverse, final normalization, and the concrete
 secp256k1 point-group connection remain unproved. Signing, parsing, and the
 full verification profile are not measured here.

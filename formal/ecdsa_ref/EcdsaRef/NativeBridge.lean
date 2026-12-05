@@ -2,6 +2,7 @@ module
 
 public import NativeSecpVerify
 public import EcdsaRef.DoubleAndAdd
+public import EcdsaRef.Jacobian
 public import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic
 
@@ -100,6 +101,61 @@ theorem jacobianDouble_zero_of_y_zero (a : NativeSecpVerify.Jacobian)
     NativeSecpVerify.jacobianDouble a = jacobianZero := by
   simp [NativeSecpVerify.jacobianDouble, hy]
 
+/-- The native representation permits the conventional `z = 0` encoding of
+    infinity; finite points must satisfy the secp256k1 projective equation. -/
+def curveValid (a : NativeSecpVerify.Jacobian) : Prop :=
+  canonical a ∧ (a.z = 0 ∨
+    EcdsaRef.Jacobian.onProjectiveCurve (7 : ZMod p)
+      (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p))
+
+theorem curveValid_zero : curveValid jacobianZero :=
+  ⟨canonical_zero, Or.inl rfl⟩
+
+theorem curveValid_ofAffine (point : NativeSecpVerify.Point)
+    (hx : point.x < p) (hy : point.y < p)
+    (hcurve : (point.y : ZMod p) ^ 2 =
+      (point.x : ZMod p) ^ 3 + 7) :
+    curveValid (jacobianOfAffine point) := by
+  refine ⟨canonical_ofAffine point hx hy, Or.inr ?_⟩
+  simpa [EcdsaRef.Jacobian.onProjectiveCurve, jacobianOfAffine] using hcurve
+
+theorem generator_curveValid : curveValid (jacobianOfAffine generator) := by
+  apply curveValid_ofAffine
+  · decide
+  · decide
+  · decide
+
+theorem curveValid_double (a : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) : curveValid (jacobianDouble a) := by
+  refine ⟨canonical_double a ha.1, ?_⟩
+  by_cases hz : a.z = 0
+  · left
+    rw [jacobianDouble_zero_of_z_zero a hz]
+    rfl
+  by_cases hy : a.y = 0
+  · left
+    rw [jacobianDouble_zero_of_y_zero a hy]
+    rfl
+  right
+  have hcurve := ha.2.resolve_left hz
+  have hspec := EcdsaRef.Jacobian.double_onProjectiveCurve
+    (7 : ZMod p) (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p) hcurve
+  have hx : ((jacobianDouble a).x : ZMod p) =
+      EcdsaRef.Jacobian.doubleX (a.x : ZMod p) (a.y : ZMod p) := by
+    rw [jacobianDouble_x_cast a hz hy]
+    unfold EcdsaRef.Jacobian.doubleX
+    ring
+  have hy' : ((jacobianDouble a).y : ZMod p) =
+      EcdsaRef.Jacobian.doubleY (a.x : ZMod p) (a.y : ZMod p) := by
+    rw [jacobianDouble_y_cast a hz hy]
+    simp only [EcdsaRef.Jacobian.doubleY, EcdsaRef.Jacobian.doubleX]
+    ring
+  have hz' : ((jacobianDouble a).z : ZMod p) =
+      EcdsaRef.Jacobian.doubleZ (a.y : ZMod p) (a.z : ZMod p) := by
+    rw [jacobianDouble_z_cast a hz hy]
+    rfl
+  simpa only [curveValid, hx, hy', hz'] using hspec
+
 theorem jacobianAdd_x_cast (a b : NativeSecpVerify.Jacobian)
     (hza : a.z ≠ 0) (hzb : b.z ≠ 0)
     (hu : a.x * b.z ^ 2 % p ≠ b.x * a.z ^ 2 % p) :
@@ -185,6 +241,32 @@ theorem jacobianAdd_same_u_opposite_s (a b : NativeSecpVerify.Jacobian)
   have hs' : a.y * b.z * (b.z * b.z) % p ≠ b.y * a.z * (a.z * a.z) % p := by
     simpa [pow_succ, pow_two, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm] using hs
   simp [NativeSecpVerify.jacobianAdd, hza, hzb, hu', hs']
+
+theorem curveValid_add_left_zero (b : NativeSecpVerify.Jacobian)
+    (hb : curveValid b) : curveValid (jacobianAdd jacobianZero b) := by
+  simpa [jacobianAdd_left_zero] using hb
+
+theorem curveValid_add_right_zero (a : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) : curveValid (jacobianAdd a jacobianZero) := by
+  by_cases hz : a.z = 0
+  · simpa [jacobianAdd_right_zero_of_left_zero a hz] using curveValid_zero
+  · simpa [jacobianAdd_right_zero a hz] using ha
+
+theorem curveValid_add_same_u_same_s (a b : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hza : a.z ≠ 0) (hzb : b.z ≠ 0)
+    (hu : a.x * b.z ^ 2 % p = b.x * a.z ^ 2 % p)
+    (hs : a.y * b.z ^ 3 % p = b.y * a.z ^ 3 % p) :
+    curveValid (jacobianAdd a b) := by
+  rw [jacobianAdd_same_u_same_s a b hza hzb hu hs]
+  exact curveValid_double a ha
+
+theorem curveValid_add_same_u_opposite_s (a b : NativeSecpVerify.Jacobian)
+    (hza : a.z ≠ 0) (hzb : b.z ≠ 0)
+    (hu : a.x * b.z ^ 2 % p = b.x * a.z ^ 2 % p)
+    (hs : a.y * b.z ^ 3 % p ≠ b.y * a.z ^ 3 % p) :
+    curveValid (jacobianAdd a b) := by
+  rw [jacobianAdd_same_u_opposite_s a b hza hzb hu hs]
+  exact curveValid_zero
 
 /-- The executable recursive scalar loop refines ordinary scalar
     multiplication under an abstraction map that respects point addition

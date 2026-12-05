@@ -8,7 +8,12 @@ public import Mathlib.Tactic
 
 namespace EcdsaRef.Jacobian
 
-variable {F : Type*} [Field F]
+section Polynomial
+
+variable {F : Type*} [CommRing F]
+
+def onProjectiveCurve (B X Y Z : F) : Prop :=
+  Y ^ 2 = X ^ 3 + B * Z ^ 6
 
 def doubleX (X Y : F) : F :=
   let yy := Y ^ 2
@@ -25,6 +30,44 @@ def doubleY (X Y : F) : F :=
   m * (s - x) - 8 * yyyy
 
 def doubleZ (Y Z : F) : F := 2 * Y * Z
+
+/-- Polynomial doubling preserves the projective curve equation, including
+    the point at infinity. No inversion or nonzero-coordinate assumption is
+    needed for this algebraic fact. -/
+theorem double_onProjectiveCurve (B X Y Z : F)
+    (hcurve : onProjectiveCurve B X Y Z) :
+    onProjectiveCurve B (doubleX X Y) (doubleY X Y) (doubleZ Y Z) := by
+  unfold onProjectiveCurve at hcurve ⊢
+  simp only [doubleX, doubleY, doubleZ]
+  linear_combination (64 * Y ^ 6) * hcurve
+
+end Polynomial
+
+section Field
+
+variable {F : Type*} [Field F]
+
+def onAffineCurve (B x y : F) : Prop := y ^ 2 = x ^ 3 + B
+
+def affineDoubleX (x y : F) : F :=
+  ((3 * x ^ 2) / (2 * y)) ^ 2 - 2 * x
+
+def affineDoubleY (x y : F) : F :=
+  ((3 * x ^ 2) / (2 * y)) * (x - affineDoubleX x y) - y
+
+/-- The tangent formula preserves every short Weierstrass curve `y²=x³+B`.
+    The identity holds with `B = y²-x³`, so no special property of 7 is used. -/
+theorem affineDouble_onCurve (B x y : F)
+    (hcurve : onAffineCurve B x y) (hy : y ≠ 0) (h2 : (2 : F) ≠ 0) :
+    onAffineCurve B (affineDoubleX x y) (affineDoubleY x y) := by
+  unfold onAffineCurve at hcurve ⊢
+  have hid : (affineDoubleY x y) ^ 2 =
+      (affineDoubleX x y) ^ 3 + (y ^ 2 - x ^ 3) := by
+    simp only [affineDoubleY, affineDoubleX]
+    field_simp [hy, h2]
+    ring
+  rw [hid]
+  linear_combination hcurve
 
 /-- Doubling a Jacobian encoding of `(x,y)` produces the tangent numerator,
     scaled by the eighth power of the input scale. -/
@@ -120,5 +163,7 @@ theorem addY_affine (x₁ y₁ x₂ y₂ t : F)
   rw [addY_scaled]
   field_simp
   ring
+
+end Field
 
 end EcdsaRef.Jacobian
