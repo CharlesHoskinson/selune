@@ -1,7 +1,7 @@
 module
 
 public import EcdsaRef
-public import NativeCrossing
+public import NativeCrossing.Core
 
 @[expose] public section
 

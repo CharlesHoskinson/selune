@@ -17,6 +17,25 @@ no Mathlib code, so that binary builds without compiling Mathlib's C artifacts.
 `ScalarCrossing.native_toy_eq_mathlib` proves that the native kernel's value
 equals the Mathlib reference for every canonical `Fp79` coordinate.
 
+The native field-crossing microbenchmark lives here while the executable Lean
+ECDSA signer and verifier are still being built. Run it inside this project's
+flake shell with `bash scripts/bench-toy79-crossing.sh`. It builds both native
+executables, checks that each returns `227700000` for 7,900,000 conversions,
+then takes 3 warmups and 25 wall-time samples with Hyperfine. This follows the
+sample count in `examples/oracles/ecdsa/bench`; end-to-end ECDSA throughput
+belongs in that existing suite once the Lean implementation can sign and
+verify the same vectors. The two kernels do different surrounding work:
+MoonBit constructs and checks an `Fp79` value on every iteration, while Lean
+passes an already canonical `Nat` to `% 67`. The current measurement is a
+development diagnostic, not a fair language or ECDSA throughput comparison.
+
+An initial run on a 13th Gen Intel Core i5-13400T returned matching checksums.
+The Lean native median was 25.1 ms (p95 32.3 ms); the MoonBit native release
+median was 350.9 ms (p95 375.2 ms). Other work was running on the host, so
+these wall-time figures are preliminary and should be repeated on a quiet host
+with CPU time and matched kernel boundaries before drawing performance
+conclusions.
+
 ## Mathematical structure
 
 1. Coordinates lie in a field `Fp` (eventually `ZMod p`). Mathlib's

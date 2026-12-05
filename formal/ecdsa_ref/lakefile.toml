@@ -23,6 +23,13 @@ name = "EcdsaRef.ToyOracle"
 [[lean_lib]]
 name = "EcdsaRef.Toy79Oracle"
 
+[[lean_lib]]
+name = "NativeCrossing.Core"
+
 [[lean_exe]]
 name = "crossing-oracle"
 root = "NativeCrossing"
+
+[[lean_exe]]
+name = "crossing-bench"
+root = "NativeCrossingBench"
