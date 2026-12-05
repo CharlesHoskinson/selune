@@ -340,7 +340,15 @@
               # on PATH only so `quint veil` picks the nix-native elan instead of
               # downloading the official one (whose binaries need /lib/ld-linux
               # and break on NixOS-style systems).
-              pkgs.elan
+              # lib.lowPrio (meta.priority = 10): elan ships proxy shims for
+              # `lean`/`lake`; without a lower precedence they collide with
+              # lean4's real binaries at the default priority (5) and pkgs.buildEnv
+              # refuses to build `selune-tools` (equal-priority file collision).
+              # (NB: nixpkgs naming is inverted — lower priority number wins, so
+              # `lowPrio` = priority 10 = loses.) lean4 takes `bin/lean`/`bin/lake`
+              # exactly like PATH order does in the devshell, while `elan` itself
+              # stays on PATH — and collision detection stays on for every other path.
+              (lib.lowPrio pkgs.elan)
               (quintFor pkgs)
             ]
             ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
