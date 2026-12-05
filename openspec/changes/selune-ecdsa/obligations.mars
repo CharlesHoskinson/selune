@@ -1608,7 +1608,7 @@ evidence EvEcdsaLeanBuildAudit:
   kind x-lean.audit
   label derived
   tool lean
-  file "../../../spec/receipts/lean-build-receipt.json" sha256 "74a47463a52879558f2910d06c679ddcdfba7084c71b8824b559fb39f65d8b47"
+  file "../../../spec/receipts/lean-build-receipt.json" sha256 "c54667fc01c574750c8404c14e7325c72791ee110ebfddabc9586ebd645c45d8"
   x-receipt.ecdsa-proof-audit "../../../spec/EcdsaProofAudit.lean"
   x-receipt.ecdsa-proof-audit-sha256 "5a4e864778819740913a56b0307a979954629e9ca36193018879ecc26c443df0"
   backs Ecdsa023Lean4AlgebraSoundness
