@@ -188,6 +188,34 @@ theorem doubleY_affine (x y z : F) (hy : y ≠ 0) (hz : z ≠ 0)
   field_simp
   ring
 
+theorem doubleX_normalized (X Y Z : F)
+    (hy : Y ≠ 0) (hz : Z ≠ 0) (h2 : (2 : F) ≠ 0) :
+    doubleX X Y / (doubleZ Y Z) ^ 2 =
+      affineDoubleX (X / Z ^ 2) (Y / Z ^ 3) := by
+  have hxrep : (X / Z ^ 2) * Z ^ 2 = X := by
+    field_simp
+  have hyrep : (Y / Z ^ 3) * Z ^ 3 = Y := by
+    field_simp
+  have hyNorm : Y / Z ^ 3 ≠ 0 :=
+    div_ne_zero hy (pow_ne_zero _ hz)
+  have h := doubleX_affine (X / Z ^ 2) (Y / Z ^ 3) Z hyNorm hz h2
+  rw [hxrep, hyrep] at h
+  simpa only [affineDoubleX] using h
+
+theorem doubleY_normalized (X Y Z : F)
+    (hy : Y ≠ 0) (hz : Z ≠ 0) (h2 : (2 : F) ≠ 0) :
+    doubleY X Y / (doubleZ Y Z) ^ 3 =
+      affineDoubleY (X / Z ^ 2) (Y / Z ^ 3) := by
+  have hxrep : (X / Z ^ 2) * Z ^ 2 = X := by
+    field_simp
+  have hyrep : (Y / Z ^ 3) * Z ^ 3 = Y := by
+    field_simp
+  have hyNorm : Y / Z ^ 3 ≠ 0 :=
+    div_ne_zero hy (pow_ne_zero _ hz)
+  have h := doubleY_affine (X / Z ^ 2) (Y / Z ^ 3) Z hyNorm hz h2
+  rw [hxrep, hyrep] at h
+  simpa only [affineDoubleY, affineDoubleX] using h
+
 /-- The Jacobian addition numerators scale homogeneously when two affine
     points are represented at a common scale `t = z₁*z₂`. -/
 theorem addX_scaled (x₁ y₁ x₂ y₂ t : F) :

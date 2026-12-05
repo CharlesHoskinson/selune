@@ -91,6 +91,29 @@ theorem jacobianDouble_z_cast (a : NativeSecpVerify.Jacobian)
       2 * (a.y : ZMod p) * (a.z : ZMod p) := by
   simp [NativeSecpVerify.jacobianDouble, hz, hy]
 
+theorem jacobianDouble_x_poly (a : NativeSecpVerify.Jacobian)
+    (hz : a.z ≠ 0) (hy : a.y ≠ 0) :
+    ((jacobianDouble a).x : ZMod p) =
+      EcdsaRef.Jacobian.doubleX (a.x : ZMod p) (a.y : ZMod p) := by
+  rw [jacobianDouble_x_cast a hz hy]
+  unfold EcdsaRef.Jacobian.doubleX
+  ring
+
+theorem jacobianDouble_y_poly (a : NativeSecpVerify.Jacobian)
+    (hz : a.z ≠ 0) (hy : a.y ≠ 0) :
+    ((jacobianDouble a).y : ZMod p) =
+      EcdsaRef.Jacobian.doubleY (a.x : ZMod p) (a.y : ZMod p) := by
+  rw [jacobianDouble_y_cast a hz hy]
+  simp only [EcdsaRef.Jacobian.doubleY, EcdsaRef.Jacobian.doubleX]
+  ring
+
+theorem jacobianDouble_z_poly (a : NativeSecpVerify.Jacobian)
+    (hz : a.z ≠ 0) (hy : a.y ≠ 0) :
+    ((jacobianDouble a).z : ZMod p) =
+      EcdsaRef.Jacobian.doubleZ (a.y : ZMod p) (a.z : ZMod p) := by
+  rw [jacobianDouble_z_cast a hz hy]
+  rfl
+
 theorem jacobianDouble_zero_of_z_zero (a : NativeSecpVerify.Jacobian)
     (hz : a.z = 0) :
     NativeSecpVerify.jacobianDouble a = jacobianZero := by
@@ -141,19 +164,14 @@ theorem curveValid_double (a : NativeSecpVerify.Jacobian)
   have hspec := EcdsaRef.Jacobian.double_onProjectiveCurve
     (7 : ZMod p) (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p) hcurve
   have hx : ((jacobianDouble a).x : ZMod p) =
-      EcdsaRef.Jacobian.doubleX (a.x : ZMod p) (a.y : ZMod p) := by
-    rw [jacobianDouble_x_cast a hz hy]
-    unfold EcdsaRef.Jacobian.doubleX
-    ring
+      EcdsaRef.Jacobian.doubleX (a.x : ZMod p) (a.y : ZMod p) :=
+    jacobianDouble_x_poly a hz hy
   have hy' : ((jacobianDouble a).y : ZMod p) =
-      EcdsaRef.Jacobian.doubleY (a.x : ZMod p) (a.y : ZMod p) := by
-    rw [jacobianDouble_y_cast a hz hy]
-    simp only [EcdsaRef.Jacobian.doubleY, EcdsaRef.Jacobian.doubleX]
-    ring
+      EcdsaRef.Jacobian.doubleY (a.x : ZMod p) (a.y : ZMod p) :=
+    jacobianDouble_y_poly a hz hy
   have hz' : ((jacobianDouble a).z : ZMod p) =
-      EcdsaRef.Jacobian.doubleZ (a.y : ZMod p) (a.z : ZMod p) := by
-    rw [jacobianDouble_z_cast a hz hy]
-    rfl
+      EcdsaRef.Jacobian.doubleZ (a.y : ZMod p) (a.z : ZMod p) :=
+    jacobianDouble_z_poly a hz hy
   simpa only [curveValid, hx, hy', hz'] using hspec
 
 theorem jacobianAdd_x_cast (a b : NativeSecpVerify.Jacobian)

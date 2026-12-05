@@ -106,6 +106,36 @@ theorem shortCurve_secantY (B x₁ y₁ x₂ y₂ : F)
   field_simp
   ring
 
+theorem shortCurve_tangentX (B x y : F)
+    (hy : y ≠ 0) (h2 : (2 : F) ≠ 0) :
+    (shortCurve B).addX x x ((shortCurve B).slope x x y y) =
+      EcdsaRef.Jacobian.affineDoubleX x y := by
+  have hyNeg : y ≠ (shortCurve B).negY x y := by
+    simp only [WeierstrassCurve.Affine.negY, shortCurve, zero_mul, sub_zero]
+    intro heq
+    apply mul_ne_zero h2 hy
+    linear_combination heq
+  rw [WeierstrassCurve.Affine.slope_of_Y_ne rfl hyNeg]
+  simp only [WeierstrassCurve.Affine.addX, shortCurve,
+    WeierstrassCurve.Affine.negY, EcdsaRef.Jacobian.affineDoubleX]
+  ring
+
+theorem shortCurve_tangentY (B x y : F)
+    (hy : y ≠ 0) (h2 : (2 : F) ≠ 0) :
+    (shortCurve B).addY x x y ((shortCurve B).slope x x y y) =
+      EcdsaRef.Jacobian.affineDoubleY x y := by
+  have hyNeg : y ≠ (shortCurve B).negY x y := by
+    simp only [WeierstrassCurve.Affine.negY, shortCurve, zero_mul, sub_zero]
+    intro heq
+    apply mul_ne_zero h2 hy
+    linear_combination heq
+  rw [WeierstrassCurve.Affine.slope_of_Y_ne rfl hyNeg]
+  simp only [WeierstrassCurve.Affine.addY, WeierstrassCurve.Affine.addX,
+    WeierstrassCurve.Affine.negAddY, WeierstrassCurve.Affine.negY,
+    shortCurve, EcdsaRef.Jacobian.affineDoubleY,
+    EcdsaRef.Jacobian.affineDoubleX]
+  ring
+
 /-- The affine secant formulas used by the reference are exactly Mathlib's
     group addition for points with different x-coordinates. -/
 theorem shortCurve_secant_groupLaw (B x₁ y₁ x₂ y₂ : F)
@@ -131,6 +161,39 @@ theorem shortCurve_secant_groupLaw (B x₁ y₁ x₂ y₂ : F)
   refine ⟨h₃, ?_⟩
   rw [WeierstrassCurve.Affine.Point.add_of_X_ne hx]
   simp only [hX, hY]
+
+/-- The affine tangent formula used by the reference is Mathlib's doubling
+    operation when the tangent denominator is nonzero. -/
+theorem shortCurve_tangent_groupLaw (B x y : F)
+    (hn : (shortCurve B).Nonsingular x y)
+    (hy : y ≠ 0) (h2 : (2 : F) ≠ 0) :
+    ∃ hn₂ : (shortCurve B).Nonsingular
+        (EcdsaRef.Jacobian.affineDoubleX x y)
+        (EcdsaRef.Jacobian.affineDoubleY x y),
+      (WeierstrassCurve.Affine.Point.some
+        (EcdsaRef.Jacobian.affineDoubleX x y)
+        (EcdsaRef.Jacobian.affineDoubleY x y) hn₂ :
+        (shortCurve B).Point) =
+      .some x y hn + .some x y hn := by
+  let W := shortCurve B
+  have hyNeg : y ≠ W.negY x y := by
+    simp only [W, WeierstrassCurve.Affine.negY, shortCurve,
+      zero_mul, sub_zero]
+    intro heq
+    apply mul_ne_zero h2 hy
+    linear_combination heq
+  have hxy : ¬(x = x ∧ y = W.negY x y) :=
+    fun h => hyNeg h.2
+  have hns := W.nonsingular_add hn hn hxy
+  have hX := shortCurve_tangentX B x y hy h2
+  have hY := shortCurve_tangentY B x y hy h2
+  have hn₂ : W.Nonsingular
+      (EcdsaRef.Jacobian.affineDoubleX x y)
+      (EcdsaRef.Jacobian.affineDoubleY x y) := by
+    simpa only [W, hX, hY] using hns
+  refine ⟨hn₂, ?_⟩
+  rw [WeierstrassCurve.Affine.Point.add_self_of_Y_ne hyNeg]
+  simp only [W, hX, hY]
 
 /-- A finite output with the secant coordinates denotes Mathlib's sum of
     the two finite input points. This isolates the group-law step from the
@@ -179,6 +242,34 @@ theorem toPoint_add_of_secant_coordinates (B : F)
               (X₂ / Z₂ ^ 2 - X₁ / Z₁ ^ 2)) ^ 2 -
               X₁ / Z₁ ^ 2 - X₂ / Z₂ ^ 2)) -
           Y₁ / Z₁ ^ 3)
+        hnSum := by
+    simp [hX, hY]
+  exact hcoords.trans hgroup
+
+theorem toPoint_double_of_tangent_coordinates (B : F)
+    (hΔ : (shortCurve B).Δ ≠ 0)
+    (X Y Z X₂ Y₂ Z₂ : F)
+    (h₁ : Z = 0 ∨ EcdsaRef.Jacobian.onProjectiveCurve B X Y Z)
+    (h₂ : Z₂ = 0 ∨ EcdsaRef.Jacobian.onProjectiveCurve B X₂ Y₂ Z₂)
+    (hz : Z ≠ 0) (hz₂ : Z₂ ≠ 0)
+    (hy : Y / Z ^ 3 ≠ 0) (hchar2 : (2 : F) ≠ 0)
+    (hX : X₂ / Z₂ ^ 2 =
+      EcdsaRef.Jacobian.affineDoubleX (X / Z ^ 2) (Y / Z ^ 3))
+    (hY : Y₂ / Z₂ ^ 3 =
+      EcdsaRef.Jacobian.affineDoubleY (X / Z ^ 2) (Y / Z ^ 3)) :
+    toPoint B hΔ X₂ Y₂ Z₂ h₂ =
+      toPoint B hΔ X Y Z h₁ + toPoint B hΔ X Y Z h₁ := by
+  rcases toPoint_finite B hΔ X Y Z hz h₁ with ⟨hn, he⟩
+  rcases toPoint_finite B hΔ X₂ Y₂ Z₂ hz₂ h₂ with ⟨hn₂, he₂⟩
+  rcases shortCurve_tangent_groupLaw B (X / Z ^ 2) (Y / Z ^ 3)
+    hn hy hchar2 with ⟨hnSum, hgroup⟩
+  rw [he, he₂]
+  have hcoords : (WeierstrassCurve.Affine.Point.some
+      (X₂ / Z₂ ^ 2) (Y₂ / Z₂ ^ 3) hn₂ :
+      (shortCurve B).Point) =
+      .some
+        (EcdsaRef.Jacobian.affineDoubleX (X / Z ^ 2) (Y / Z ^ 3))
+        (EcdsaRef.Jacobian.affineDoubleY (X / Z ^ 2) (Y / Z ^ 3))
         hnSum := by
     simp [hX, hY]
   exact hcoords.trans hgroup
@@ -305,6 +396,23 @@ theorem cast_z_ne_zero_of_curveValid
   rw [hcast] at hval
   exact hz (by simpa using hval.symm)
 
+theorem cast_y_ne_zero_of_curveValid
+    (a : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hy : a.y ≠ 0) :
+    (a.y : ZMod p) ≠ 0 := by
+  intro hcast
+  have hval : ((a.y : ZMod p).val) = a.y :=
+    ZMod.val_cast_of_lt ha.1.2.1
+  rw [hcast] at hval
+  exact hy (by simpa using hval.symm)
+
+theorem secp_two_ne_zero : (2 : ZMod p) ≠ 0 := by
+  intro h
+  have hval : ((2 : ZMod p).val) = 2 :=
+    ZMod.val_cast_of_lt (by decide)
+  rw [h] at hval
+  simp at hval
+
 theorem cast_u_ne_of_native_u_ne
     (a b : NativeSecpVerify.Jacobian)
     (hu : a.x * b.z ^ 2 % p ≠ b.x * a.z ^ 2 % p) :
@@ -315,6 +423,248 @@ theorem cast_u_ne_of_native_u_ne
   exact (ZMod.natCast_eq_natCast_iff'
     (a.x * b.z ^ 2) (b.x * a.z ^ 2) p).mp
     (by simpa only [Nat.cast_mul, Nat.cast_pow] using hcast)
+
+theorem cast_u_eq_of_native_u_eq
+    (a b : NativeSecpVerify.Jacobian)
+    (hu : a.x * b.z ^ 2 % p = b.x * a.z ^ 2 % p) :
+    (a.x : ZMod p) * (b.z : ZMod p) ^ 2 =
+      (b.x : ZMod p) * (a.z : ZMod p) ^ 2 := by
+  have hcast := (ZMod.natCast_eq_natCast_iff'
+    (a.x * b.z ^ 2) (b.x * a.z ^ 2) p).mpr hu
+  simpa only [Nat.cast_mul, Nat.cast_pow] using hcast
+
+theorem cast_s_eq_of_native_s_eq
+    (a b : NativeSecpVerify.Jacobian)
+    (hs : a.y * b.z ^ 3 % p = b.y * a.z ^ 3 % p) :
+    (a.y : ZMod p) * (b.z : ZMod p) ^ 3 =
+      (b.y : ZMod p) * (a.z : ZMod p) ^ 3 := by
+  have hcast := (ZMod.natCast_eq_natCast_iff'
+    (a.y * b.z ^ 3) (b.y * a.z ^ 3) p).mpr hs
+  simpa only [Nat.cast_mul, Nat.cast_pow] using hcast
+
+theorem cast_s_ne_of_native_s_ne
+    (a b : NativeSecpVerify.Jacobian)
+    (hs : a.y * b.z ^ 3 % p ≠ b.y * a.z ^ 3 % p) :
+    (a.y : ZMod p) * (b.z : ZMod p) ^ 3 ≠
+      (b.y : ZMod p) * (a.z : ZMod p) ^ 3 := by
+  intro hcast
+  apply hs
+  exact (ZMod.natCast_eq_natCast_iff'
+    (a.y * b.z ^ 3) (b.y * a.z ^ 3) p).mp
+    (by simpa only [Nat.cast_mul, Nat.cast_pow] using hcast)
+
+theorem nativeToPoint_eq_of_same_u_same_s
+    (a b : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hb : curveValid b)
+    (hza : a.z ≠ 0) (hzb : b.z ≠ 0)
+    (hu : a.x * b.z ^ 2 % p = b.x * a.z ^ 2 % p)
+    (hs : a.y * b.z ^ 3 % p = b.y * a.z ^ 3 % p) :
+    nativeToPoint a ha = nativeToPoint b hb := by
+  have hzaF := cast_z_ne_zero_of_curveValid a ha hza
+  have hzbF := cast_z_ne_zero_of_curveValid b hb hzb
+  have hx : (a.x : ZMod p) / (a.z : ZMod p) ^ 2 =
+      (b.x : ZMod p) / (b.z : ZMod p) ^ 2 := by
+    apply (div_eq_div_iff (pow_ne_zero _ hzaF) (pow_ne_zero _ hzbF)).mpr
+    exact cast_u_eq_of_native_u_eq a b hu
+  have hy : (a.y : ZMod p) / (a.z : ZMod p) ^ 3 =
+      (b.y : ZMod p) / (b.z : ZMod p) ^ 3 := by
+    apply (div_eq_div_iff (pow_ne_zero _ hzaF) (pow_ne_zero _ hzbF)).mpr
+    exact cast_s_eq_of_native_s_eq a b hs
+  have hcurveA := ha.2.resolve_left hza
+  have hcurveB := hb.2.resolve_left hzb
+  change toPoint (7 : ZMod p) secp_discriminant_ne_zero
+    (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p) (Or.inr hcurveA) =
+    toPoint (7 : ZMod p) secp_discriminant_ne_zero
+      (b.x : ZMod p) (b.y : ZMod p) (b.z : ZMod p) (Or.inr hcurveB)
+  exact toPoint_eq_of_normalized_eq (7 : ZMod p) secp_discriminant_ne_zero
+    _ _ _ _ _ _ (Or.inr hcurveA) (Or.inr hcurveB) hzaF hzbF hx hy
+
+theorem nativeToPoint_double_nonzero
+    (a : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hz : a.z ≠ 0) (hy : a.y ≠ 0) :
+    nativeToPoint (jacobianDouble a) (curveValid_double a ha) =
+      nativeToPoint a ha + nativeToPoint a ha := by
+  have hzF := cast_z_ne_zero_of_curveValid a ha hz
+  have hyF := cast_y_ne_zero_of_curveValid a ha hy
+  have hzoutF : ((jacobianDouble a).z : ZMod p) ≠ 0 := by
+    rw [jacobianDouble_z_poly a hz hy]
+    exact mul_ne_zero (mul_ne_zero secp_two_ne_zero hyF) hzF
+  have hzout : (jacobianDouble a).z ≠ 0 := by
+    intro h
+    simp [h] at hzoutF
+  have hcurveA := ha.2.resolve_left hz
+  have hout := curveValid_double a ha
+  have hcurveOut := hout.2.resolve_left hzout
+  have hYnorm : (a.y : ZMod p) / (a.z : ZMod p) ^ 3 ≠ 0 :=
+    div_ne_zero hyF (pow_ne_zero _ hzF)
+  have hX :
+      ((jacobianDouble a).x : ZMod p) /
+        ((jacobianDouble a).z : ZMod p) ^ 2 =
+      EcdsaRef.Jacobian.affineDoubleX
+        ((a.x : ZMod p) / (a.z : ZMod p) ^ 2)
+        ((a.y : ZMod p) / (a.z : ZMod p) ^ 3) := by
+    rw [jacobianDouble_x_poly a hz hy, jacobianDouble_z_poly a hz hy]
+    exact EcdsaRef.Jacobian.doubleX_normalized
+      (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p)
+      hyF hzF secp_two_ne_zero
+  have hY :
+      ((jacobianDouble a).y : ZMod p) /
+        ((jacobianDouble a).z : ZMod p) ^ 3 =
+      EcdsaRef.Jacobian.affineDoubleY
+        ((a.x : ZMod p) / (a.z : ZMod p) ^ 2)
+        ((a.y : ZMod p) / (a.z : ZMod p) ^ 3) := by
+    rw [jacobianDouble_y_poly a hz hy, jacobianDouble_z_poly a hz hy]
+    exact EcdsaRef.Jacobian.doubleY_normalized
+      (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p)
+      hyF hzF secp_two_ne_zero
+  change toPoint (7 : ZMod p) secp_discriminant_ne_zero
+    ((jacobianDouble a).x : ZMod p)
+    ((jacobianDouble a).y : ZMod p)
+    ((jacobianDouble a).z : ZMod p) (Or.inr hcurveOut) =
+    toPoint (7 : ZMod p) secp_discriminant_ne_zero
+      (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p)
+      (Or.inr hcurveA) +
+    toPoint (7 : ZMod p) secp_discriminant_ne_zero
+      (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p)
+      (Or.inr hcurveA)
+  exact toPoint_double_of_tangent_coordinates
+    (7 : ZMod p) secp_discriminant_ne_zero
+    (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p)
+    ((jacobianDouble a).x : ZMod p)
+    ((jacobianDouble a).y : ZMod p)
+    ((jacobianDouble a).z : ZMod p)
+    (Or.inr hcurveA) (Or.inr hcurveOut)
+    hzF hzoutF hYnorm secp_two_ne_zero hX hY
+
+theorem nativeToPoint_of_z_zero
+    (a : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hz : a.z = 0) :
+    nativeToPoint a ha = 0 := by
+  simp [nativeToPoint, toPoint, hz]
+
+theorem nativeToPoint_double_z_zero
+    (a : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hz : a.z = 0) :
+    nativeToPoint (jacobianDouble a) (curveValid_double a ha) =
+      nativeToPoint a ha + nativeToPoint a ha := by
+  have hzDouble : (jacobianDouble a).z = 0 := by
+    simp [jacobianDouble_zero_of_z_zero a hz, jacobianZero]
+  simp [nativeToPoint_of_z_zero a ha hz,
+    nativeToPoint_of_z_zero (jacobianDouble a) (curveValid_double a ha) hzDouble]
+
+theorem nativeToPoint_double_y_zero
+    (a : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hz : a.z ≠ 0) (hy : a.y = 0) :
+    nativeToPoint (jacobianDouble a) (curveValid_double a ha) =
+      nativeToPoint a ha + nativeToPoint a ha := by
+  have hzDouble : (jacobianDouble a).z = 0 := by
+    simp [jacobianDouble_zero_of_y_zero a hy, jacobianZero]
+  have hleft : nativeToPoint (jacobianDouble a) (curveValid_double a ha) = 0 :=
+    nativeToPoint_of_z_zero (jacobianDouble a) (curveValid_double a ha) hzDouble
+  rw [hleft]
+  have hzF := cast_z_ne_zero_of_curveValid a ha hz
+  have hcurve := ha.2.resolve_left hz
+  have he := toPoint_finite (7 : ZMod p) secp_discriminant_ne_zero
+    (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p)
+    hzF (Or.inr hcurve)
+  rcases he with ⟨hn, heq⟩
+  change 0 = toPoint (7 : ZMod p) secp_discriminant_ne_zero
+    (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p)
+    (Or.inr hcurve) +
+    toPoint (7 : ZMod p) secp_discriminant_ne_zero
+      (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p)
+      (Or.inr hcurve)
+  rw [heq]
+  simpa [hy] using (WeierstrassCurve.Affine.Point.add_self_of_Y_eq
+    (x₁ := (a.x : ZMod p) / (a.z : ZMod p) ^ 2)
+    (y₁ := (0 : ZMod p)) (h₁ := by simpa [hy] using hn)
+    (by simp [WeierstrassCurve.Affine.negY, shortCurve])).symm
+
+/-- Native Jacobian doubling denotes Mathlib group doubling for every valid
+    native point, conditional on the pinned modulus primality certificate. -/
+theorem nativeToPoint_double
+    (a : NativeSecpVerify.Jacobian) (ha : curveValid a) :
+    nativeToPoint (jacobianDouble a) (curveValid_double a ha) =
+      nativeToPoint a ha + nativeToPoint a ha := by
+  by_cases hz : a.z = 0
+  · exact nativeToPoint_double_z_zero a ha hz
+  by_cases hy : a.y = 0
+  · exact nativeToPoint_double_y_zero a ha hz hy
+  · exact nativeToPoint_double_nonzero a ha hz hy
+
+theorem nativeToPoint_add_same_u_same_s
+    (a b : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hb : curveValid b)
+    (hza : a.z ≠ 0) (hzb : b.z ≠ 0)
+    (hu : a.x * b.z ^ 2 % p = b.x * a.z ^ 2 % p)
+    (hs : a.y * b.z ^ 3 % p = b.y * a.z ^ 3 % p) :
+    nativeToPoint (jacobianAdd a b) (curveValid_add a b ha hb) =
+      nativeToPoint a ha + nativeToPoint b hb := by
+  have heq := nativeToPoint_eq_of_same_u_same_s a b ha hb hza hzb hu hs
+  have hleft : nativeToPoint (jacobianAdd a b) (curveValid_add a b ha hb) =
+      nativeToPoint (jacobianDouble a) (curveValid_double a ha) := by
+    simp [nativeToPoint, jacobianAdd_same_u_same_s a b hza hzb hu hs]
+  rw [hleft, ← heq]
+  exact nativeToPoint_double a ha
+
+theorem nativeToPoint_add_same_u_opposite_s
+    (a b : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hb : curveValid b)
+    (hza : a.z ≠ 0) (hzb : b.z ≠ 0)
+    (hu : a.x * b.z ^ 2 % p = b.x * a.z ^ 2 % p)
+    (hs : a.y * b.z ^ 3 % p ≠ b.y * a.z ^ 3 % p) :
+    nativeToPoint (jacobianAdd a b) (curveValid_add a b ha hb) =
+      nativeToPoint a ha + nativeToPoint b hb := by
+  have hleft : nativeToPoint (jacobianAdd a b) (curveValid_add a b ha hb) = 0 := by
+    simp [nativeToPoint, jacobianAdd_same_u_opposite_s a b hza hzb hu hs,
+      jacobianZero, toPoint]
+  rw [hleft]
+  have hzaF := cast_z_ne_zero_of_curveValid a ha hza
+  have hzbF := cast_z_ne_zero_of_curveValid b hb hzb
+  have hcurveA := ha.2.resolve_left hza
+  have hcurveB := hb.2.resolve_left hzb
+  rcases toPoint_finite (7 : ZMod p) secp_discriminant_ne_zero
+    (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p) hzaF
+    (Or.inr hcurveA) with ⟨hnA, heqA⟩
+  rcases toPoint_finite (7 : ZMod p) secp_discriminant_ne_zero
+    (b.x : ZMod p) (b.y : ZMod p) (b.z : ZMod p) hzbF
+    (Or.inr hcurveB) with ⟨hnB, heqB⟩
+  have hx : (a.x : ZMod p) / (a.z : ZMod p) ^ 2 =
+      (b.x : ZMod p) / (b.z : ZMod p) ^ 2 := by
+    apply (div_eq_div_iff (pow_ne_zero _ hzaF) (pow_ne_zero _ hzbF)).mpr
+    exact cast_u_eq_of_native_u_eq a b hu
+  have hy : (a.y : ZMod p) / (a.z : ZMod p) ^ 3 ≠
+      (b.y : ZMod p) / (b.z : ZMod p) ^ 3 := by
+    intro heq
+    apply cast_s_ne_of_native_s_ne a b hs
+    exact (div_eq_div_iff (pow_ne_zero _ hzaF) (pow_ne_zero _ hzbF)).mp heq
+  change 0 = toPoint (7 : ZMod p) secp_discriminant_ne_zero
+    (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p) (Or.inr hcurveA) +
+    toPoint (7 : ZMod p) secp_discriminant_ne_zero
+      (b.x : ZMod p) (b.y : ZMod p) (b.z : ZMod p) (Or.inr hcurveB)
+  rw [heqA, heqB]
+  have hrep :
+      (WeierstrassCurve.Affine.Point.some
+        ((a.x : ZMod p) / (a.z : ZMod p) ^ 2)
+        ((a.y : ZMod p) / (a.z : ZMod p) ^ 3) hnA :
+        (shortCurve (7 : ZMod p)).Point).xRep =
+      (WeierstrassCurve.Affine.Point.some
+        ((b.x : ZMod p) / (b.z : ZMod p) ^ 2)
+        ((b.y : ZMod p) / (b.z : ZMod p) ^ 3) hnB :
+        (shortCurve (7 : ZMod p)).Point).xRep := by
+    simp [hx]
+  rcases WeierstrassCurve.Affine.Point.eq_or_eq_neg_of_xRep_eq_xRep hrep with heq | hneg
+  · have hyeq : (a.y : ZMod p) / (a.z : ZMod p) ^ 3 =
+        (b.y : ZMod p) / (b.z : ZMod p) ^ 3 := by
+      have hpair :
+          (a.x : ZMod p) / (a.z : ZMod p) ^ 2 =
+            (b.x : ZMod p) / (b.z : ZMod p) ^ 2 ∧
+          (a.y : ZMod p) / (a.z : ZMod p) ^ 3 =
+            (b.y : ZMod p) / (b.z : ZMod p) ^ 3 := by
+        simpa using heq
+      exact hpair.2
+    exact (hy hyeq).elim
+  · rw [hneg, neg_add_cancel]
 
 /-- Native distinct-point Jacobian addition denotes Mathlib group addition,
     conditional only on the pinned modulus primality certificate. -/
@@ -401,6 +751,89 @@ theorem nativeToPoint_add_distinct
     ((jacobianAdd a b).z : ZMod p)
     (Or.inr hcurveA) (Or.inr hcurveB) (Or.inr hcurveOut)
     hzaF hzbF hzoutF hxnorm hX hY
+
+theorem nativeToPoint_add_left_zero
+    (a b : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hb : curveValid b) (hza : a.z = 0) :
+    nativeToPoint (jacobianAdd a b) (curveValid_add a b ha hb) =
+      nativeToPoint a ha + nativeToPoint b hb := by
+  have hleft : nativeToPoint (jacobianAdd a b) (curveValid_add a b ha hb) =
+      nativeToPoint b hb := by
+    simp [nativeToPoint, jacobianAdd, hza]
+  rw [hleft, nativeToPoint_of_z_zero a ha hza, zero_add]
+
+theorem nativeToPoint_add_right_zero
+    (a b : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hb : curveValid b)
+    (hza : a.z ≠ 0) (hzb : b.z = 0) :
+    nativeToPoint (jacobianAdd a b) (curveValid_add a b ha hb) =
+      nativeToPoint a ha + nativeToPoint b hb := by
+  have hleft : nativeToPoint (jacobianAdd a b) (curveValid_add a b ha hb) =
+      nativeToPoint a ha := by
+    simp [nativeToPoint, jacobianAdd, hza, hzb]
+  rw [hleft, nativeToPoint_of_z_zero b hb hzb, add_zero]
+
+/-- The native Jacobian addition routine denotes Mathlib group addition for
+    every pair of valid points, conditional on primality of the pinned field. -/
+theorem nativeToPoint_add
+    (a b : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hb : curveValid b) :
+    nativeToPoint (jacobianAdd a b) (curveValid_add a b ha hb) =
+      nativeToPoint a ha + nativeToPoint b hb := by
+  by_cases hza : a.z = 0
+  · exact nativeToPoint_add_left_zero a b ha hb hza
+  by_cases hzb : b.z = 0
+  · exact nativeToPoint_add_right_zero a b ha hb hza hzb
+  by_cases hu : a.x * b.z ^ 2 % p = b.x * a.z ^ 2 % p
+  · by_cases hs : a.y * b.z ^ 3 % p = b.y * a.z ^ 3 % p
+    · exact nativeToPoint_add_same_u_same_s a b ha hb hza hzb hu hs
+    · exact nativeToPoint_add_same_u_opposite_s a b ha hb hza hzb hu hs
+  · exact nativeToPoint_add_distinct a b ha hb hza hzb hu
+
+/-- A total abstraction for the generic loop refinement theorem. Invalid
+    triples map to zero; the loop below is proved to stay on valid triples. -/
+noncomputable def nativePoint (a : NativeSecpVerify.Jacobian) :
+    (shortCurve (7 : ZMod p)).Point := by
+  classical
+  exact if ha : curveValid a then nativeToPoint a ha else 0
+
+theorem nativePoint_of_valid (a : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) : nativePoint a = nativeToPoint a ha := by
+  simp [nativePoint, ha]
+
+theorem nativePoint_add (a b : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hb : curveValid b) :
+    nativePoint (jacobianAdd a b) = nativePoint a + nativePoint b := by
+  rw [nativePoint_of_valid _ (curveValid_add a b ha hb),
+    nativePoint_of_valid a ha, nativePoint_of_valid b hb]
+  exact nativeToPoint_add a b ha hb
+
+theorem nativePoint_double (a : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) :
+    nativePoint (jacobianDouble a) = nativePoint a + nativePoint a := by
+  rw [nativePoint_of_valid _ (curveValid_double a ha),
+    nativePoint_of_valid a ha]
+  exact nativeToPoint_double a ha
+
+/-- Executable native scalar multiplication refines Mathlib scalar
+    multiplication for any bounded affine input on the secp256k1 curve. -/
+theorem nativePoint_mul (k : Nat) (point : NativeSecpVerify.Point)
+    (hx : point.x < p) (hy : point.y < p)
+    (hcurve : (point.y : ZMod p) ^ 2 =
+      (point.x : ZMod p) ^ 3 + 7) :
+    nativePoint (jacobianMul k point) =
+      k • nativePoint (jacobianOfAffine point) := by
+  exact jacobianMul_refines_curveValid nativePoint
+    (by simp [nativePoint_of_valid jacobianZero curveValid_zero,
+      nativeToPoint_zero])
+    nativePoint_add nativePoint_double k point hx hy hcurve
+
+theorem nativePoint_generator_mul (k : Nat) :
+    nativePoint (jacobianMul k generator) =
+      k • nativePoint (jacobianOfAffine generator) := by
+  have hcurve := generator_curveValid.2.resolve_left (by decide)
+  exact nativePoint_mul k generator (by decide) (by decide)
+    (by simpa [EcdsaRef.Jacobian.onProjectiveCurve, jacobianOfAffine] using hcurve)
 
 end SecpConditional
 

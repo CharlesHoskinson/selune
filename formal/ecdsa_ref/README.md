@@ -63,10 +63,10 @@ distinct-x addition formulas normalize to the affine tangent and secant
 formulas, including independently scaled inputs. `EcdsaRef/MathlibBridge.lean`
 uses Mathlib's existing Jacobian-to-affine additive equivalence, defines a
 coordinate abstraction for finite points and infinity, and proves that the
-reference affine secant formulas match Mathlib point addition for distinct
-x-coordinates. It also proves the native distinct-addition result maps to the
-Mathlib group sum, conditional on a primality certificate for the pinned
-modulus. `EcdsaRef/NativeBridge.lean` proves that the executable's modular
+reference affine secant and tangent formulas match Mathlib point addition.
+It proves native Jacobian doubling and every addition branch map to the
+Mathlib group operations, conditional on a primality certificate for the
+pinned modulus. `EcdsaRef/NativeBridge.lean` proves that the executable's modular
 subtraction and Jacobian double/add coordinates cast to those field
 polynomials. It also covers zero, same-point, and opposite-point branches of
 the native point operations. `EcdsaRef/DoubleAndAdd.lean` proves the generic
@@ -81,9 +81,9 @@ The projective curve equation is proved for generic polynomial doubling and
 addition and for every branch of the native secp256k1 point operations. The
 pinned generator satisfies it, and the full native scalar loop preserves it.
 The concrete abstraction from native coordinates to Mathlib's secp256k1
-point group now covers distinct-point addition. Doubling and the equal-point
-and infinity branches remain. This is **partial refinement**: modular inverse,
-final normalization, and the complete point-group connection remain unproved.
+point group covers doubling, every addition branch, and the entire native
+scalar loop for valid points. This is **partial refinement**: modular inverse,
+final normalization, and the native verification result remain unproved.
 Mathlib's field instance for `ZMod p` also needs a proof that the pinned
 256-bit `p` is prime; this has not yet been supplied. Signing, parsing, and the
 full verification profile are not measured here.
@@ -92,8 +92,8 @@ full verification profile are not measured here.
 
 1. Coordinates lie in a field `Fp` (eventually `ZMod p`). Mathlib already
    supplies Jacobian and affine elliptic-curve point groups and an additive
-   equivalence between them. The native coordinate representation still
-   needs its own refinement to that group.
+   equivalence between them. The native Jacobian double/add/scalar loop now
+   refines this group, conditional on primality of `p`.
 2. ECDSA uses a prime-order subgroup with generator `G` and order `n`.
    Mathlib's `n`-torsion subgroup has a `ZMod n` module action. A concrete
    secp256k1 instantiation must prove the generator has the claimed order and
