@@ -21,6 +21,9 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
 
 #ifndef PATH_MAX
 #define PATH_MAX 4096
@@ -241,6 +244,7 @@ int32_t mbt_mcp_srv_exec(
     if (out_p[0] >= 0) { close(out_p[0]); close(out_p[1]); }
     free(envp); free(argv); return -2;
   }
+  pid_t parent_pid = getpid();
   pid_t pid = fork();
   if (pid < 0) {
     close(out_p[0]); close(out_p[1]); close(err_p[0]); close(err_p[1]);
@@ -248,6 +252,12 @@ int32_t mbt_mcp_srv_exec(
   }
   if (pid == 0) {
     setsid();
+#ifdef __linux__
+    prctl(PR_SET_PDEATHSIG, SIGTERM);
+    if (getppid() != parent_pid) _exit(143);
+#else
+    (void)parent_pid;
+#endif
     int devnull = open("/dev/null", O_RDONLY);
     if (devnull >= 0) { dup2(devnull, STDIN_FILENO); close(devnull); }
     dup2(out_p[1], STDOUT_FILENO);

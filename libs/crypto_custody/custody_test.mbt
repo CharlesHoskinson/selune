@@ -17,9 +17,9 @@ fn make_policy(
   key_id : String,
   suite : @crypto_types.CryptoSuite,
   allowed_ops : Array[@crypto_types.KeyOperation],
-  exportable? : Bool = false,
-  required_capability? : @agentic_crypto_custody.RequiredCapabilityKind = AnyAuthorized,
-  exclusive_share_epoch? : Bool = false,
+  exportable~ : Bool = false,
+  required_capability~ : @agentic_crypto_custody.RequiredCapabilityKind = AnyAuthorized,
+  exclusive_share_epoch~ : Bool = false,
 ) -> @agentic_crypto_custody.KeyCustodyPolicy {
   {
     policy: {
@@ -399,13 +399,10 @@ test "RB-17: truncated/corrupted snapshots rejected, rollback blocked by high-wa
     assert_true(dup_nonce_rejected)
   }
 
-  for bad_nonce in [
-    "",
-    "0102",
-    "aabbccdd001122334455667",
-    "zzbbccdd0011223344556677",
-    "0xaabbccdd0011223344556677",
-  ] {
+  for
+    bad_nonce in [
+      "", "0102", "aabbccdd001122334455667", "zzbbccdd0011223344556677", "0xaabbccdd0011223344556677",
+    ] {
     let mut bad_rejected = false
     try {
       let _ = @agentic_crypto_custody.canonicalize_nonce_hex(bad_nonce)
@@ -538,13 +535,14 @@ test "RB-18: canonical intent_digest binding rejects payload swap, weak seeds re
     @crypto_types.Sign,
     @crypto_types.Verify,
   ])
-  for bad_seed in [
-    b"",
-    b"short-seed",
-    Bytes::make(31, b'\x01'),
-    Bytes::make(33, b'\x01'),
-    Bytes::make(32, b'\x00'),
-  ] {
+  for
+    bad_seed in [
+      b"",
+      b"short-seed",
+      Bytes::make(31, b'\x01'),
+      Bytes::make(33, b'\x01'),
+      Bytes::make(32, b'\x00'),
+    ] {
     let mut seed_rejected = false
     try {
       let _ = prov.create_key(pol, bad_seed)
@@ -673,7 +671,9 @@ test "RB-18: canonical intent_digest binding rejects payload swap, weak seeds re
   )
   let trust = sim_tok.trust_profile()
   assert_false(trust.is_hardware_backed)
-  assert_true(contains_substring(trust.attestation_trust_root, "no_hardware_hsm"))
+  assert_true(
+    contains_substring(trust.attestation_trust_root, "no_hardware_hsm"),
+  )
   assert_true(sim_tok.session_state() == LoggedOut)
   sim_tok.token_login(true)
   let th = sim_tok.create_key(
@@ -739,7 +739,8 @@ test "SCR-001: opaque KeyHandle isolation, distinct provider import path, and ze
     let _ = prov_a.import_key_material(wrong_auth, env_wrong)
   } catch {
     err =>
-      wrong_auth_rejected = err.error_code() == @crypto_types.ForbiddenCapability
+      wrong_auth_rejected = err.error_code() ==
+        @crypto_types.ForbiddenCapability
   }
   assert_true(wrong_auth_rejected)
 
@@ -792,14 +793,15 @@ test "SCR-001: opaque KeyHandle isolation, distinct provider import path, and ze
   try {
     let _ = prov_b.execute_operation(
       handle,
-      { ..req, request_id: "req-cross-prov" },
+      { ..req, request_id: "req-cross-prov", },
       @crypto_types.Sign,
       msg,
       SoftwareKeyUse,
     )
   } catch {
     err => {
-      cross_prov_rejected = err.error_code() == @crypto_types.ForbiddenCapability
+      cross_prov_rejected = err.error_code() ==
+        @crypto_types.ForbiddenCapability
       cross_prov_summary = err.safe_summary()
     }
   }
@@ -854,16 +856,12 @@ test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, ro
   reg.register("sim-slot-1", SimulatedTokenBackend(tok_prof))
   assert_eq(reg.count(), 2)
   let mut dup_id_denied = false
-  try {
-    reg.register("prov-1", SoftwareSimulated)
-  } catch {
+  reg.register("prov-1", SoftwareSimulated) catch {
     err => dup_id_denied = err.error_code() == @crypto_types.ConflictDetected
   }
   assert_true(dup_id_denied)
   let mut dup_slot_denied = false
-  try {
-    reg.register("sim-slot-1-clone", SimulatedTokenBackend(tok_prof))
-  } catch {
+  reg.register("sim-slot-1-clone", SimulatedTokenBackend(tok_prof)) catch {
     err => dup_slot_denied = err.error_code() == @crypto_types.ConflictDetected
   }
   assert_true(dup_slot_denied)
@@ -892,10 +890,9 @@ test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, ro
   assert_true(logged_out_denied)
 
   let mut bad_pin_denied = false
-  try {
-    tok.token_login(false)
-  } catch {
-    err => bad_pin_denied = err.error_code() == @crypto_types.ForbiddenCapability
+  tok.token_login(false) catch {
+    err =>
+      bad_pin_denied = err.error_code() == @crypto_types.ForbiddenCapability
   }
   assert_true(bad_pin_denied)
   tok.token_login(true)
@@ -934,20 +931,22 @@ test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, ro
     authenticated: true,
   })
   let fido2_cap : @agentic_crypto_custody.CustodyCapability = Fido2Authorization({
-    rp_id: "selune.local",
-    credential_id: "cred-1",
-    user_presence: true,
-    user_verification: true,
-    auth_counter: 1L,
-    challenge_digest: @crypto_types.Digest32::zero(),
-  })
+      rp_id: "selune.local",
+      credential_id: "cred-1",
+      user_presence: true,
+      user_verification: true,
+      auth_counter: 1L,
+      challenge_digest: @crypto_types.Digest32::zero(),
+    },
+  )
   let enclave_cap : @agentic_crypto_custody.CustodyCapability = EnclaveAttested({
-    enclave_measurement: @crypto_types.Digest32::zero(),
-    signer_measurement: @crypto_types.Digest32::zero(),
-    nonce_digest: @crypto_types.Digest32::zero(),
-    quote_version: 3,
-    verified: true,
-  })
+      enclave_measurement: @crypto_types.Digest32::zero(),
+      signer_measurement: @crypto_types.Digest32::zero(),
+      nonce_digest: @crypto_types.Digest32::zero(),
+      quote_version: 3,
+      verified: true,
+    },
+  )
 
   let mut unauth_op_denied = false
   try {
@@ -971,8 +970,7 @@ test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, ro
     )
   } catch {
     err =>
-      unauth_op_denied = err.error_code() ==
-        @crypto_types.UnauthorizedOperation
+      unauth_op_denied = err.error_code() == @crypto_types.UnauthorizedOperation
   }
   assert_true(unauth_op_denied)
 
@@ -983,11 +981,12 @@ test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, ro
     None,
     msg,
   )
-  for wrong_cap in [
-    @agentic_crypto_custody.CustodyCapability::SoftwareKeyUse,
-    fido2_cap,
-    enclave_cap,
-  ] {
+  for
+    wrong_cap in [
+      @agentic_crypto_custody.CustodyCapability::SoftwareKeyUse,
+      fido2_cap,
+      enclave_cap,
+    ] {
     let mut cap_denied = false
     try {
       let _ = tok.execute_operation(
@@ -1176,16 +1175,15 @@ test "SCR-022: export denial, allowed_ops enforcement, distinct capabilities, ro
 test "SCR-035: public-queue saturation isolation, co-location gate, and restored signer clone rejection" {
   let j_seed = test_seed(b'\xE6')
   let mut no_leak_denied = false
-  try {
-    @agentic_crypto_custody.admit_colocation({
-      hardware_id: "muninn-n1x",
-      provider_id: "tok-0",
-      concurrent_leakage_checked: false,
-      availability_checked: true,
-      evidence_digest: "sha256:abc",
-    })
-  } catch {
-    err => no_leak_denied = err.error_code() == @crypto_types.ForbiddenCapability
+  @agentic_crypto_custody.admit_colocation({
+    hardware_id: "muninn-n1x",
+    provider_id: "tok-0",
+    concurrent_leakage_checked: false,
+    availability_checked: true,
+    evidence_digest: "sha256:abc",
+  }) catch {
+    err =>
+      no_leak_denied = err.error_code() == @crypto_types.ForbiddenCapability
   }
   assert_true(no_leak_denied)
   @agentic_crypto_custody.admit_colocation({
@@ -1202,18 +1200,14 @@ test "SCR-035: public-queue saturation isolation, co-location gate, and restored
   sched.submit_public_work("pub-3")
   sched.submit_public_work("pub-4")
   let mut pub_sat = false
-  try {
-    sched.submit_public_work("pub-5")
-  } catch {
+  sched.submit_public_work("pub-5") catch {
     err => pub_sat = err.error_code() == @crypto_types.SizeLimitExceeded
   }
   assert_true(pub_sat)
   sched.retry_public_work("pub-1")
   sched.retry_public_work("pub-1")
   let mut retry_sat = false
-  try {
-    sched.retry_public_work("pub-1")
-  } catch {
+  sched.retry_public_work("pub-1") catch {
     err => retry_sat = err.error_code() == @crypto_types.SizeLimitExceeded
   }
   assert_true(retry_sat)
@@ -1425,7 +1419,7 @@ test "SCR-008: cross-target deterministic custody digest and keyed V3 journal ro
       @crypto_types.Verify,
       @crypto_types.Sign,
       msg,
-      Some({ ..nonce, nonce_hex: "00112233445566778899aabb" }),
+      Some({ ..nonce, nonce_hex: "00112233445566778899aabb", }),
       res,
     ),
   )
@@ -1440,4 +1434,290 @@ test "SCR-008: cross-target deterministic custody digest and keyed V3 journal ro
   )
   assert_eq(prov2.export_journal_snapshot(), snap1)
   assert_eq(prov2.current_anchor(), sink.read_anchor().unwrap())
+}
+
+///|
+test "Finding #3: KeyProvider revocation binds to key-material fingerprint across fresh key_ids, aliases, and restarts" {
+  let j_seed = test_seed(b'\x71')
+  let sink = @agentic_crypto_custody.MemoryJournalSink::new()
+  let prov = @agentic_crypto_custody.KeyProvider::new_software(
+    "rev-prov",
+    "rev-signer",
+    sink,
+    auth_seed=Some(j_seed),
+  )
+  let auth = @agentic_crypto_custody.ProviderImportAuthority::issue(
+    "rev-prov", "ops-rev",
+  )
+  let raw_material = @utf8.encode("REVOKED_KEY_MATERIAL_32BYTES_001")
+  let distinct_material = @utf8.encode("FRESH_UNREVOKED_MATERIAL_32B_002")
+
+  let pol_k1 = make_policy("key-orig-1", @crypto_types.Ed25519Pure, [
+    @crypto_types.Sign,
+    @crypto_types.Verify,
+  ])
+  let h1 = prov.import_key_material(
+    auth,
+    @agentic_crypto_custody.KeyImportEnvelope::seal_for_import(
+      pol_k1, raw_material,
+    ),
+  )
+  let expected_fp = @agentic_crypto_custody.compute_key_material_fingerprint(
+    raw_material,
+  ).to_hex()
+  assert_eq(prov.physical_key_id(h1), expected_fp)
+
+  // Concurrent alias holding the same key material BEFORE revocation
+  let pol_alias = make_policy("key-live-alias", @crypto_types.Ed25519Pure, [
+    @crypto_types.Sign,
+    @crypto_types.Verify,
+  ])
+  let h_alias = prov.import_key_material(
+    auth,
+    @agentic_crypto_custody.KeyImportEnvelope::seal_for_import(
+      pol_alias, raw_material,
+    ),
+  )
+  assert_eq(prov.physical_key_id(h_alias), expected_fp)
+
+  // Revoke h1 -> MUST revoke the key-material fingerprint AND invalidate live alias h_alias
+  prov.revoke_key(h1)
+  let seq_after_revoke = prov.journal_sequence_u64()
+
+  let msg = @utf8.encode("post-revoke-attempt")
+  let mut alias_op_denied = false
+  try {
+    let _ = prov.execute_operation(
+      h_alias,
+      {
+        request_id: "req-alias-after-revoke",
+        intent_digest: @agentic_crypto_custody.compute_operation_intent_digest(
+          @crypto_types.Sign,
+          "key-live-alias",
+          1L,
+          None,
+          msg,
+        ),
+        key_id: "key-live-alias",
+        key_epoch: 1L,
+      },
+      @crypto_types.Sign,
+      msg,
+      SoftwareKeyUse,
+    )
+  } catch {
+    err => alias_op_denied = err.error_code() == @crypto_types.RevokedKey
+  }
+  assert_true(alias_op_denied)
+
+  // Negative test 1: re-importing the SAME raw material under a brand-new key_id MUST fail closed!
+  let pol_k2 = make_policy("key-brand-new-id", @crypto_types.Ed25519Pure, [
+    @crypto_types.Sign,
+  ])
+  let mut reimport_same_prov_denied = false
+  try {
+    let _ = prov.import_key_material(
+      auth,
+      @agentic_crypto_custody.KeyImportEnvelope::seal_for_import(
+        pol_k2, raw_material,
+      ),
+    )
+  } catch {
+    @agentic_crypto_custody.CustodyRejected(code~, reason~, ..) =>
+      reimport_same_prov_denied = code == @crypto_types.RevokedKey &&
+        reason == "key_material_revoked_in_durable_journal"
+    _ => ()
+  }
+  assert_true(reimport_same_prov_denied)
+  assert_eq(prov.journal_sequence_u64(), seq_after_revoke)
+
+  // Negative test 2: after restart from durable journal snapshot, re-import under yet another brand-new key_id MUST fail closed!
+  let restarted = @agentic_crypto_custody.KeyProvider::import_journal_snapshot(
+    "rev-prov",
+    "rev-signer",
+    SoftwareSimulated,
+    sink.latest_snapshot().unwrap(),
+    sink,
+    auth_seed=Some(j_seed),
+  )
+  let pol_k3 = make_policy("key-after-restart-new", @crypto_types.Ed25519Pure, [
+    @crypto_types.Sign,
+  ])
+  let mut reimport_after_restart_denied = false
+  try {
+    let _ = restarted.import_key_material(
+      auth,
+      @agentic_crypto_custody.KeyImportEnvelope::seal_for_import(
+        pol_k3, raw_material,
+      ),
+    )
+  } catch {
+    @agentic_crypto_custody.CustodyRejected(code~, reason~, ..) =>
+      reimport_after_restart_denied = code == @crypto_types.RevokedKey &&
+        reason == "key_material_revoked_in_durable_journal"
+    _ => ()
+  }
+  assert_true(reimport_after_restart_denied)
+
+  // Positive control: distinct unrevoked key material under a fresh key_id STILL succeeds!
+  let pol_fresh = make_policy("key-distinct-ok", @crypto_types.Ed25519Pure, [
+    @crypto_types.Sign,
+  ])
+  let h_fresh = restarted.import_key_material(
+    auth,
+    @agentic_crypto_custody.KeyImportEnvelope::seal_for_import(
+      pol_fresh, distinct_material,
+    ),
+  )
+  let ok_msg = @utf8.encode("fresh-key-signs-ok")
+  let ok_res = restarted.execute_operation(
+    h_fresh,
+    {
+      request_id: "req-fresh-ok",
+      intent_digest: @agentic_crypto_custody.compute_operation_intent_digest(
+        @crypto_types.Sign,
+        "key-distinct-ok",
+        1L,
+        None,
+        ok_msg,
+      ),
+      key_id: "key-distinct-ok",
+      key_epoch: 1L,
+    },
+    @crypto_types.Sign,
+    ok_msg,
+    SoftwareKeyUse,
+  )
+  assert_eq(ok_res.payload.length(), 32)
+}
+
+///|
+test "Finding #5: CustodyJournal persists curve, public_key_hex, and allow_prehashed across restart and fails closed on mismatch" {
+  let seed = test_seed(b'\x72')
+  let sink = @agentic_crypto_custody.MemoryJournalSink::new()
+  let j1 = @agentic_crypto_custody.CustodyJournal::new_with_seed(seed)
+  let phys_a = @agentic_crypto_custody.compute_key_material_fingerprint(
+    @utf8.encode("ECDSA_SECP256K1_SECRET_MATERIAL_"),
+  ).to_hex()
+  let pub_a = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+  let pub_b = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
+
+  j1.upsert_key_meta_with_binding(
+    "ecdsa-k1",
+    phys_a,
+    1L,
+    false,
+    curve=Some("secp256k1"),
+    public_key_hex=Some(pub_a.to_upper()),
+    allow_prehashed=Some(false),
+  )
+  // Legacy upsert_key_meta epoch bump MUST preserve curve/public_key_hex/allow_prehashed
+  j1.upsert_key_meta("ecdsa-k1", phys_a, 2L, false)
+  j1.flush_to_sink(sink)
+
+  // Recover from durable sink and verify all three persisted bindings survive restart
+  let j2 = @agentic_crypto_custody.CustodyJournal::restore_from_sink(sink, seed)
+  let binding = j2.lookup_key_binding("ecdsa-k1").unwrap()
+  assert_eq(binding.current_epoch, 2L)
+  assert_eq(binding.curve, Some("secp256k1"))
+  assert_eq(binding.public_key_hex, Some(pub_a))
+  assert_eq(binding.allow_prehashed, Some(false))
+  assert_eq(j2.key_bindings().length(), 1)
+  assert_eq(j2.lookup_key_binding_by_physical_key(phys_a).length(), 1)
+
+  // Exact match reload succeeds (case-insensitive public_key_hex normalized)
+  let verified = j2.verify_key_reload_binding(
+    "ecdsa-k1",
+    phys_a,
+    "secp256k1",
+    pub_a.to_upper(),
+    false,
+  )
+  assert_eq(verified, binding)
+
+  // Negative 1: cross-curve reload (secp256k1 -> p256) MUST fail closed!
+  let mut wrong_curve_denied = false
+  try {
+    let _ = j2.verify_key_reload_binding(
+      "ecdsa-k1", phys_a, "p256", pub_a, false,
+    )
+  } catch {
+    @agentic_crypto_custody.CustodyRejected(code~, reason~, ..) =>
+      wrong_curve_denied = code == @crypto_types.ConflictDetected &&
+        reason == "reload_curve_mismatch"
+    _ => ()
+  }
+  assert_true(wrong_curve_denied)
+
+  // Negative 2: different public key Q MUST fail closed!
+  let mut wrong_pubkey_denied = false
+  try {
+    let _ = j2.verify_key_reload_binding(
+      "ecdsa-k1", phys_a, "secp256k1", pub_b, false,
+    )
+  } catch {
+    @agentic_crypto_custody.CustodyRejected(code~, reason~, ..) =>
+      wrong_pubkey_denied = code == @crypto_types.ConflictDetected &&
+        reason == "reload_public_key_mismatch"
+    _ => ()
+  }
+  assert_true(wrong_pubkey_denied)
+
+  // Negative 3: escalating standard key to allow_prehashed=true MUST fail closed!
+  let mut prehash_escalation_denied = false
+  try {
+    let _ = j2.verify_key_reload_binding(
+      "ecdsa-k1", phys_a, "secp256k1", pub_a, true,
+    )
+  } catch {
+    @agentic_crypto_custody.CustodyRejected(code~, reason~, ..) =>
+      prehash_escalation_denied = code == @crypto_types.ForbiddenCapability &&
+        reason == "reload_prehash_policy_mismatch"
+    _ => ()
+  }
+  assert_true(prehash_escalation_denied)
+
+  // Negative 4: tampering with persisted curve/prehash in framed bytes fails keyed HMAC!
+  let tampered_text = j2
+    .export_framed_text()
+    .replace(old="|secp256k1|", new="|p256|")
+  let mut tamper_denied = false
+  try {
+    let _ = @agentic_crypto_custody.CustodyJournal::import_framed_bytes(
+      @utf8.encode(tampered_text),
+      seed,
+    )
+  } catch {
+    err => tamper_denied = err.error_code() == @crypto_types.InvalidProof
+  }
+  assert_true(tamper_denied)
+
+  // Negative 5: revoking physical key blocks reload AND blocks upsert_key_meta_with_binding under a new key_id!
+  j2.revoke_physical_key(phys_a)
+  j2.flush_to_sink(sink)
+  let j3 = @agentic_crypto_custody.CustodyJournal::restore_from_sink(sink, seed)
+  assert_true(j3.is_physical_key_revoked(phys_a))
+  assert_eq(j3.revocation_count(), 1)
+  let mut revoked_reload_denied = false
+  try {
+    let _ = j3.verify_key_reload_binding(
+      "ecdsa-k1", phys_a, "secp256k1", pub_a, false,
+    )
+  } catch {
+    err => revoked_reload_denied = err.error_code() == @crypto_types.RevokedKey
+  }
+  assert_true(revoked_reload_denied)
+  let mut rebind_revoked_denied = false
+  j3.upsert_key_meta_with_binding(
+    "ecdsa-k-new-alias",
+    phys_a,
+    1L,
+    false,
+    curve=Some("secp256k1"),
+    public_key_hex=Some(pub_a),
+    allow_prehashed=Some(false),
+  ) catch {
+    err => rebind_revoked_denied = err.error_code() == @crypto_types.RevokedKey
+  }
+  assert_true(rebind_revoked_denied)
 }

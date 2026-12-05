@@ -1,0 +1,27 @@
+{
+  "schema": "selune-wasm-signer-compile-fail-receipt-v1",
+  "timestamp_utc": "2026-12-03T13:22:54.718Z",
+  "toolchain": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "node": "v26.13.1"
+  },
+  "fixtures": {
+    "wasm_gc_reject": {
+      "target": "wasm-gc",
+      "command": "moon check --target wasm-gc",
+      "expected_failure": true,
+      "exit_code": 1,
+      "unresolved_secret_symbol_confirmed": true,
+      "diagnostic_excerpt": "Error: [4024]\n   ╭─[ libs/crypto_wasm_signer/compile_fail_fixtures/wasm_gc_reject/fixture.mbt:8:13 ]\n   │\n 8 │   let eng = @signer.WasmSignerEngine::new()\n   │             ────────────┬───────────  \n   │                         ╰───────────── The type/trait @signer.WasmSignerEngine is not found.\n───╯\nFailed with 0 warnings, 1 errors.\nError: failed when checking project"
+    },
+    "js_reject": {
+      "target": "js",
+      "command": "moon check --target js",
+      "expected_failure": true,
+      "exit_code": 1,
+      "unresolved_secret_symbol_confirmed": true,
+      "diagnostic_excerpt": "Error: [4024]\n   ╭─[ libs/crypto_wasm_signer/compile_fail_fixtures/js_reject/fixture.mbt:8:13 ]\n   │\n 8 │   let eng = @signer.WasmSignerEngine::new()\n   │             ────────────┬───────────  \n   │                         ╰───────────── The type/trait @signer.WasmSignerEngine is not found.\n───╯\nFailed with 0 warnings, 1 errors.\nError: failed when checking project"
+    }
+  },
+  "status": "PASS"
+}

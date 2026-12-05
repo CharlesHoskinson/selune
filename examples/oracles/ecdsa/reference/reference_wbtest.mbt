@@ -415,3 +415,109 @@ test "CRYPTO-Q3: prehashed existential forgery demo verifies WITHOUT knowing pri
     assert_true(verify_z_ref(curve, pub_q, z_forged, r_forged, s_forged, StrictLowS))
   }
 }
+
+///|
+test "FIPS 180-4 SHA-256 classic vectors and 55/56/63/64/112/128-byte block boundaries" {
+  // Empty string (0 bytes, 1 block)
+  assert_eq(
+    bytes_to_hex(sha256_utf8("")),
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  )
+  // Classic FIPS 180-4 short vector "abc" (3 bytes, 1 block)
+  assert_eq(
+    bytes_to_hex(sha256_utf8("abc")),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  )
+  // Exact 55-byte single-block padding boundary (55 + 1 + 0 + 8 = 64 bytes)
+  assert_eq(
+    bytes_to_hex(sha256(Bytes::make(55, b'a'))),
+    "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318",
+  )
+  // Classic FIPS 180-4 56-byte two-block boundary vector
+  assert_eq(
+    bytes_to_hex(
+      sha256_utf8("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+    ),
+    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+  )
+  // 63-byte two-block boundary
+  assert_eq(
+    bytes_to_hex(sha256(Bytes::make(63, b'a'))),
+    "7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34",
+  )
+  // Exact 64-byte full-block multi-block boundary (2 blocks)
+  assert_eq(
+    bytes_to_hex(sha256(Bytes::make(64, b'a'))),
+    "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb",
+  )
+  // Classic FIPS 180-4 112-byte multi-block vector (2 blocks)
+  assert_eq(
+    bytes_to_hex(
+      sha256_utf8(
+        "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu",
+      ),
+    ),
+    "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1",
+  )
+  // 128-byte exact 2-data-block / 3-padded-block multi-block input
+  assert_eq(
+    bytes_to_hex(sha256(Bytes::make(128, b'a'))),
+    "6836cf13bac400e9105071cd6af47084dfacad4e5e302c94bfed24e013afb73e",
+  )
+}
+
+///|
+test "rcb_scalar_mul edge cases: k = 0, 1, -1, n-1, n, n+1 and identity base point across a=0 and a=-3" {
+  for c in [toy_f79_b7(), secp256k1(), secp256r1()] {
+    let g_aff = c.generator()
+    let neg_g_aff = neg_affine(c, g_aff)
+    let g_unit = RefProjPoint::from_affine(g_aff)
+    let g_scaled = g_unit.scale(c, 17N)
+    let inf_unit = RefProjPoint::infinity()
+    let inf_scaled = inf_unit.scale(c, 23N)
+
+    for g_proj in [g_unit, g_scaled] {
+      // k = 0 -> Infinity
+      let p0 = rcb_scalar_mul(c, 0N, g_proj)
+      assert_true(p0.is_valid_on_curve(c))
+      assert_eq(p0.to_affine(c), Some(Infinity))
+
+      // k = 1 -> G
+      let p1 = rcb_scalar_mul(c, 1N, g_proj)
+      assert_true(p1.is_valid_on_curve(c))
+      assert_eq(p1.to_affine(c), Some(g_aff))
+
+      // k = -1 -> -G
+      let pm1 = rcb_scalar_mul(c, -1N, g_proj)
+      assert_true(pm1.is_valid_on_curve(c))
+      assert_eq(pm1.to_affine(c), Some(neg_g_aff))
+
+      // k = n - 1 -> -G, and [n - 1]G + G == Infinity
+      let pnm1 = rcb_scalar_mul(c, c.n - 1N, g_proj)
+      assert_true(pnm1.is_valid_on_curve(c))
+      assert_eq(pnm1.to_affine(c), Some(neg_g_aff))
+      let p_check = rcb_add(c, pnm1, g_proj)
+      assert_true(p_check.is_valid_on_curve(c))
+      assert_eq(p_check.to_affine(c), Some(Infinity))
+
+      // k = n -> Infinity
+      let pn = rcb_scalar_mul(c, c.n, g_proj)
+      assert_true(pn.is_valid_on_curve(c))
+      assert_eq(pn.to_affine(c), Some(Infinity))
+
+      // k = n + 1 -> G
+      let pnp1 = rcb_scalar_mul(c, c.n + 1N, g_proj)
+      assert_true(pnp1.is_valid_on_curve(c))
+      assert_eq(pnp1.to_affine(c), Some(g_aff))
+    }
+
+    // Identity base point (both canonical (0:1:0) and scaled (0:23:0)) stays Infinity for all scalars
+    for inf_proj in [inf_unit, inf_scaled] {
+      for k in [0N, 1N, 2N, 7N, -1N, c.n - 1N, c.n] {
+        let q = rcb_scalar_mul(c, k, inf_proj)
+        assert_true(q.is_valid_on_curve(c))
+        assert_eq(q.to_affine(c), Some(Infinity))
+      }
+    }
+  }
+}

@@ -7,8 +7,35 @@ import {
   "hoskinson/agentic_protocol_vocab" @pv,
 }
 
+#cfg(target="native")
+import {
+  "moonbitlang/x/fs" @fs,
+}
+
 import {
   "hoskinson/agentic_crypto_types" @ct,
   "hoskinson/agentic_crypto_core" @core,
   "hoskinson/agentic_protocol_vocab" @pv,
 } for "test"
+
+#cfg(not(target="native"))
+import {
+  "moonbitlang/x/fs" @fs,
+} for "wbtest"
+
+#cfg(target="native")
+import {
+  "hoskinson/agentic_crypto_codec" @codec,
+  "hoskinson/agentic_crypto_field" @field,
+  "hoskinson/agentic_crypto_custody" @custody,
+  "hoskinson/agentic_crypto_ecdsa" @ecdsa,
+} for "wbtest"
+
+options(
+  targets: {
+    "evidence_disk_native.mbt": [ "native" ],
+    "evidence_disk_nonnative.mbt": [ "js", "wasm", "wasm-gc" ],
+    "evidence_disk_native_wbtest.mbt": [ "native" ],
+    "custody_live_execution_native_wbtest.mbt": [ "native" ],
+  },
+)

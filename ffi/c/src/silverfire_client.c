@@ -11,16 +11,43 @@
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+
+static inline int sf_cancel_disable(void) {
+#ifdef PTHREAD_CANCEL_DISABLE
+  int old_state = PTHREAD_CANCEL_ENABLE;
+  (void)pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &old_state);
+  return old_state;
+#else
+  return 0;
+#endif
+}
+
+static inline void sf_cancel_restore(int old_state) {
+#ifdef PTHREAD_CANCEL_DISABLE
+  (void)pthread_setcancelstate(old_state, NULL);
+#else
+  (void)old_state;
+#endif
+}
+
+static inline int sf_slot_is_forked(const _Atomic pid_t *owner_pid) {
+  pid_t owner = atomic_load_explicit(owner_pid, memory_order_acquire);
+  return (owner != (pid_t)0 && owner != getpid());
+}
 
 /* ========================================================================= */
 /* SFMT v1 Wire Constants (Exact 1:1 Match with libs/silverfire_mt/wire.mbt) */
@@ -31,6 +58,7 @@
 #define SFMT_HEADER_BYTES       32U
 #define SFMT_READY_PAYLOAD_LEN  72U
 #define SFMT_WORKER_FD          3
+#define SFMT_EXEC_STAGE_FD      4
 
 #define SFMT_MSG_READY          1U
 #define SFMT_MSG_CHUNK_REQ      2U
@@ -181,15 +209,22 @@ static void sf_sha256_final(sf_sha256_ctx_t *c, uint8_t out[32]) {
   }
 }
 
-/* Stream-hash the worker executable file (mirrors libs/silverfire_mt/mt_native.mbt). */
-static sf_status_t sf_file_sha256(const char *path, uint8_t out32[32]) {
-  if (!path || path[0] != '/') return SF_ERR_BAD_ARG;
-  if (access(path, X_OK) != 0) return SF_ERR_SPAWN_FAILED;
-  int fd = open(path, O_RDONLY | O_CLOEXEC);
+/* Open the worker executable ONCE (`O_RDONLY | O_CLOEXEC`) and stream-hash its
+ * exact inode bytes via EINTR-safe pread(), keeping the FD open for FD-pinned
+ * spawn (`sf_spawn_and_handshake_worker_fd`) with zero path TOCTOU. */
+static sf_status_t sf_open_and_hash_worker_fd(
+    const char *path, int *out_fd, uint8_t out32[32]) {
+  if (!path || path[0] != '/' || !out_fd || !out32) return SF_ERR_BAD_ARG;
+  *out_fd = -1;
+  int fd;
+  do {
+    fd = open(path, O_RDONLY | O_CLOEXEC);
+  } while (fd < 0 && errno == EINTR);
   if (fd < 0) return SF_ERR_SPAWN_FAILED;
 
   struct stat st;
-  if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) {
+  if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
+      (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) == 0) {
     close(fd);
     return SF_ERR_SPAWN_FAILED;
   }
@@ -197,11 +232,13 @@ static sf_status_t sf_file_sha256(const char *path, uint8_t out32[32]) {
   sf_sha256_ctx_t c;
   sf_sha256_init(&c);
   uint8_t buf[16384];
+  off_t off = 0;
   size_t total = 0U;
   for (;;) {
-    ssize_t n = read(fd, buf, sizeof(buf));
+    ssize_t n = pread(fd, buf, sizeof(buf), off);
     if (n > 0) {
       sf_sha256_update(&c, buf, (size_t)n);
+      off += (off_t)n;
       total += (size_t)n;
       continue;
     }
@@ -210,9 +247,12 @@ static sf_status_t sf_file_sha256(const char *path, uint8_t out32[32]) {
     close(fd);
     return SF_ERR_SPAWN_FAILED;
   }
-  close(fd);
-  if (total == 0U) return SF_ERR_SPAWN_FAILED;
+  if (total == 0U) {
+    close(fd);
+    return SF_ERR_SPAWN_FAILED;
+  }
   sf_sha256_final(&c, out32);
+  *out_fd = fd;
   return SF_OK;
 }
 
@@ -315,10 +355,192 @@ static int sf_verdict_code_to_outcome(uint32_t code, sf_verify_outcome_t *out) {
 typedef struct {
   int fd;
   pid_t pid;
+  int pidfd;
   uint32_t worker_id;
   uint8_t build_digest[32];
   uint8_t table_digest[32];
 } sf_worker_t;
+
+static int sf_open_pidfd(pid_t child) {
+#if defined(__linux__) && defined(SYS_pidfd_open) && defined(SYS_pidfd_send_signal)
+  if (child <= 0) return -1;
+  int pfd = (int)syscall(SYS_pidfd_open, child, 0U);
+  if (pfd >= 0) {
+    int flags = fcntl(pfd, F_GETFD);
+    if (flags >= 0 && (flags & FD_CLOEXEC) == 0) {
+      (void)fcntl(pfd, F_SETFD, flags | FD_CLOEXEC);
+    }
+  }
+  return pfd;
+#else
+  (void)child;
+  return -1;
+#endif
+}
+
+static void sf_worker_close_pidfd(sf_worker_t *w) {
+  if (w && w->pidfd >= 0) {
+    close(w->pidfd);
+    w->pidfd = -1;
+  }
+}
+
+static void sf_worker_send_signal(const sf_worker_t *w, int sig) {
+  if (!w || w->pid <= 0) return;
+#if defined(__linux__) && defined(SYS_pidfd_open) && defined(SYS_pidfd_send_signal)
+  if (w->pidfd >= 0) {
+    (void)syscall(SYS_pidfd_send_signal, w->pidfd, sig, NULL, 0U);
+    return;
+  }
+#endif
+  (void)kill(w->pid, sig);
+}
+
+/* Context-owned persistent supervisor thread so Linux PR_SET_PDEATHSIG binds
+ * spawned workers to the context's lifetime rather than the calling thread. */
+typedef struct sf_supervisor {
+  pthread_mutex_t req_mu;
+  pthread_mutex_t mu;
+  pthread_cond_t job_cv;
+  pthread_cond_t done_cv;
+  pthread_t thread;
+  int stop;
+  int has_job;
+  const char *spawn_path;
+  const posix_spawn_file_actions_t *spawn_fa;
+  const posix_spawnattr_t *spawn_attr;
+  char *const *spawn_argv;
+  char *const *spawn_envp;
+  int result_rc;
+  pid_t result_pid;
+  int result_pidfd;
+} sf_supervisor_t;
+
+static void *sf_supervisor_thread_main(void *arg) {
+  sf_supervisor_t *sup = (sf_supervisor_t *)arg;
+  (void)sf_cancel_disable();
+  pthread_mutex_lock(&sup->mu);
+  for (;;) {
+    while (!sup->has_job && !sup->stop) {
+      pthread_cond_wait(&sup->job_cv, &sup->mu);
+    }
+    if (sup->stop && !sup->has_job) {
+      break;
+    }
+    pid_t child = -1;
+    int rc = posix_spawn(
+        &child, sup->spawn_path, sup->spawn_fa, sup->spawn_attr,
+        sup->spawn_argv, sup->spawn_envp);
+    int pfd = (rc == 0 && child > 0) ? sf_open_pidfd(child) : -1;
+    sup->result_rc = rc;
+    sup->result_pid = (rc == 0) ? child : -1;
+    sup->result_pidfd = pfd;
+    sup->has_job = 0;
+    pthread_cond_signal(&sup->done_cv);
+  }
+  pthread_mutex_unlock(&sup->mu);
+  return NULL;
+}
+
+static sf_supervisor_t *sf_supervisor_create(void) {
+  sf_supervisor_t *sup = (sf_supervisor_t *)calloc(1U, sizeof(*sup));
+  if (!sup) return NULL;
+  sup->result_pid = -1;
+  sup->result_pidfd = -1;
+  if (pthread_mutex_init(&sup->req_mu, NULL) != 0) {
+    free(sup);
+    return NULL;
+  }
+  if (pthread_mutex_init(&sup->mu, NULL) != 0) {
+    pthread_mutex_destroy(&sup->req_mu);
+    free(sup);
+    return NULL;
+  }
+  if (pthread_cond_init(&sup->job_cv, NULL) != 0) {
+    pthread_mutex_destroy(&sup->mu);
+    pthread_mutex_destroy(&sup->req_mu);
+    free(sup);
+    return NULL;
+  }
+  if (pthread_cond_init(&sup->done_cv, NULL) != 0) {
+    pthread_cond_destroy(&sup->job_cv);
+    pthread_mutex_destroy(&sup->mu);
+    pthread_mutex_destroy(&sup->req_mu);
+    free(sup);
+    return NULL;
+  }
+  if (pthread_create(&sup->thread, NULL, sf_supervisor_thread_main, sup) != 0) {
+    pthread_cond_destroy(&sup->done_cv);
+    pthread_cond_destroy(&sup->job_cv);
+    pthread_mutex_destroy(&sup->mu);
+    pthread_mutex_destroy(&sup->req_mu);
+    free(sup);
+    return NULL;
+  }
+  return sup;
+}
+
+static void sf_supervisor_destroy(sf_supervisor_t *sup) {
+  if (!sup) return;
+  pthread_mutex_lock(&sup->mu);
+  sup->stop = 1;
+  pthread_cond_signal(&sup->job_cv);
+  pthread_mutex_unlock(&sup->mu);
+  (void)pthread_join(sup->thread, NULL);
+  pthread_cond_destroy(&sup->done_cv);
+  pthread_cond_destroy(&sup->job_cv);
+  pthread_mutex_destroy(&sup->mu);
+  pthread_mutex_destroy(&sup->req_mu);
+  free(sup);
+}
+
+static int sf_supervisor_posix_spawn(
+    sf_supervisor_t *sup,
+    const char *path,
+    const posix_spawn_file_actions_t *fa,
+    const posix_spawnattr_t *attr,
+    char *const argv[],
+    char *const envp[],
+    pid_t *out_pid,
+    int *out_pidfd) {
+  *out_pid = -1;
+  *out_pidfd = -1;
+  if (!sup) {
+    pid_t child = -1;
+    int rc = posix_spawn(&child, path, fa, attr, argv, envp);
+    if (rc == 0 && child > 0) {
+      *out_pid = child;
+      *out_pidfd = sf_open_pidfd(child);
+    }
+    return rc;
+  }
+  pthread_mutex_lock(&sup->req_mu);
+  pthread_mutex_lock(&sup->mu);
+  if (sup->stop) {
+    pthread_mutex_unlock(&sup->mu);
+    pthread_mutex_unlock(&sup->req_mu);
+    return ESHUTDOWN;
+  }
+  sup->spawn_path = path;
+  sup->spawn_fa = fa;
+  sup->spawn_attr = attr;
+  sup->spawn_argv = argv;
+  sup->spawn_envp = envp;
+  sup->result_rc = -1;
+  sup->result_pid = -1;
+  sup->result_pidfd = -1;
+  sup->has_job = 1;
+  pthread_cond_signal(&sup->job_cv);
+  while (sup->has_job) {
+    pthread_cond_wait(&sup->done_cv, &sup->mu);
+  }
+  int rc = sup->result_rc;
+  *out_pid = sup->result_pid;
+  *out_pidfd = sup->result_pidfd;
+  pthread_mutex_unlock(&sup->mu);
+  pthread_mutex_unlock(&sup->req_mu);
+  return rc;
+}
 
 typedef struct {
   uint16_t version;
@@ -441,12 +663,55 @@ static sf_status_t sf_read_exact_deadline(
   return SF_OK;
 }
 
+static int sf_reap_one_nonblock(
+    sf_worker_t *w, int *done_flag, uint32_t *remaining, int *reap_err) {
+  if (*done_flag) return 1;
+  for (;;) {
+    int wstatus = 0;
+    pid_t r = waitpid(w->pid, &wstatus, WNOHANG);
+    if (r == w->pid) {
+      *done_flag = 1;
+      w->pid = -1;
+      sf_worker_close_pidfd(w);
+      (*remaining)--;
+      return 1;
+    }
+    if (r == 0) {
+      return 0; /* Confirmed still running; safe to signal. */
+    }
+    if (errno == EINTR) continue;
+    if (errno == ECHILD) {
+      /* Already reaped / stolen child: clear PID & pidfd so subsequent
+       * signals can never target a reused PID. */
+      *done_flag = 1;
+      w->pid = -1;
+      sf_worker_close_pidfd(w);
+      (*remaining)--;
+      *reap_err = -1;
+      return 1;
+    }
+    /* Unexpected waitpid error (e.g. EINVAL): leave PID & pidfd intact for retry reap. */
+    return -1;
+  }
+}
+
+static void sf_reap_nonblock_pass(
+    sf_worker_t *workers, int *done, uint32_t count,
+    uint32_t *remaining, int *reap_err) {
+  for (uint32_t i = 0U; i < count; i++) {
+    if (!done[i]) {
+      (void)sf_reap_one_nonblock(&workers[i], &done[i], remaining, reap_err);
+    }
+  }
+}
+
 static int sf_kill_and_reap_workers(
     sf_worker_t *workers, uint32_t count, pid_t pgid, int graceful_shutdown) {
   int done[SF_MAX_WORKERS];
   uint32_t remaining = 0U;
   uint8_t shut_hdr[SFMT_HEADER_BYTES];
   int reap_err = 0;
+  (void)pgid;
 
   if (count == 0U) return 0;
   if (count > SF_MAX_WORKERS) count = SF_MAX_WORKERS;
@@ -455,36 +720,41 @@ static int sf_kill_and_reap_workers(
   for (uint32_t i = 0U; i < count; i++) {
     if (workers[i].fd >= 0) {
       if (graceful_shutdown) {
-        ssize_t ignored = sf_socket_send(workers[i].fd, shut_hdr, SFMT_HEADER_BYTES);
-        (void)ignored;
+        ssize_t n;
+        do {
+          n = sf_socket_send(workers[i].fd, shut_hdr, SFMT_HEADER_BYTES);
+        } while (n < 0 && errno == EINTR);
       }
       close(workers[i].fd);
       workers[i].fd = -1;
     }
     done[i] = (workers[i].pid <= 0);
-    if (!done[i]) remaining++;
+    if (done[i]) {
+      sf_worker_close_pidfd(&workers[i]);
+    } else {
+      remaining++;
+    }
   }
   if (remaining == 0U) return 0;
 
+  /* Reap already-exited workers before delivering any signal. */
+  sf_reap_nonblock_pass(workers, done, count, &remaining, &reap_err);
+  if (remaining == 0U) return reap_err;
+
   if (!graceful_shutdown) {
-    if (pgid > 0) (void)kill(-pgid, SIGTERM);
     for (uint32_t i = 0U; i < count; i++) {
-      if (!done[i]) (void)kill(workers[i].pid, SIGTERM);
+      if (done[i]) continue;
+      /* ALWAYS check waitpid(WNOHANG) immediately before signaling; skip if reaped/ECHILD. */
+      int rr = sf_reap_one_nonblock(&workers[i], &done[i], &remaining, &reap_err);
+      if (rr == 0 || (rr < 0 && workers[i].pidfd >= 0)) {
+        sf_worker_send_signal(&workers[i], SIGTERM);
+      }
     }
   }
 
   int64_t grace_end = sf_monotonic_ms() + SF_SHUTDOWN_GRACE_MS;
   while (remaining > 0U) {
-    for (uint32_t i = 0U; i < count; i++) {
-      if (done[i]) continue;
-      int wstatus = 0;
-      pid_t w = waitpid(workers[i].pid, &wstatus, WNOHANG);
-      if (w == workers[i].pid || (w < 0 && errno == ECHILD)) {
-        done[i] = 1;
-        workers[i].pid = -1;
-        remaining--;
-      }
-    }
+    sf_reap_nonblock_pass(workers, done, count, &remaining, &reap_err);
     if (remaining == 0U || sf_monotonic_ms() >= grace_end) break;
     struct timespec sl;
     sl.tv_sec = 0;
@@ -493,21 +763,33 @@ static int sf_kill_and_reap_workers(
   }
 
   if (remaining > 0U) {
-    if (pgid > 0) (void)kill(-pgid, SIGKILL);
     for (uint32_t i = 0U; i < count; i++) {
-      if (!done[i]) (void)kill(workers[i].pid, SIGKILL);
+      if (done[i]) continue;
+      /* ALWAYS check waitpid(WNOHANG) immediately before SIGKILL; skip if reaped/ECHILD. */
+      int rr = sf_reap_one_nonblock(&workers[i], &done[i], &remaining, &reap_err);
+      if (rr == 0 || (rr < 0 && workers[i].pidfd >= 0)) {
+        sf_worker_send_signal(&workers[i], SIGKILL);
+      }
     }
     for (uint32_t i = 0U; i < count; i++) {
       if (done[i]) continue;
       for (;;) {
         int wstatus = 0;
         pid_t w = waitpid(workers[i].pid, &wstatus, 0);
-        if (w == workers[i].pid || (w < 0 && errno == ECHILD)) {
+        if (w == workers[i].pid) {
           done[i] = 1;
           workers[i].pid = -1;
+          sf_worker_close_pidfd(&workers[i]);
           break;
         }
         if (w < 0 && errno == EINTR) continue;
+        if (w < 0 && errno == ECHILD) {
+          done[i] = 1;
+          workers[i].pid = -1;
+          sf_worker_close_pidfd(&workers[i]);
+          reap_err = -1;
+          break;
+        }
         reap_err = -1;
         break;
       }
@@ -516,7 +798,9 @@ static int sf_kill_and_reap_workers(
   return reap_err;
 }
 
-static sf_status_t sf_spawn_and_handshake_worker(
+static sf_status_t sf_spawn_and_handshake_worker_fd(
+    sf_supervisor_t *sup,
+    int exec_fd,
     const char *worker_bin,
     uint32_t worker_id,
     pid_t pgid_hint,
@@ -526,21 +810,36 @@ static sf_status_t sf_spawn_and_handshake_worker(
     uint32_t deadline_ms,
     sf_worker_t *out_worker) {
   struct stat st;
+  struct sigaction chld_act;
   int sv[2] = {-1, -1};
+  int dup_exec = -1;
   posix_spawn_file_actions_t fa;
   posix_spawnattr_t attr;
+  sigset_t empty_mask, def_sigs;
   int fa_init = 0, attr_init = 0;
   char path_copy[SF_MAX_PATH_LEN];
   char fd_buf[16], wid_buf[32], ppid_buf[32];
   char *argv[8];
   char *envp[2];
   pid_t child = -1;
+  int child_pidfd = -1;
   sf_status_t status = SF_ERR_SPAWN_FAILED;
 
   memset(out_worker, 0, sizeof(*out_worker));
   out_worker->fd = -1;
   out_worker->pid = -1;
+  out_worker->pidfd = -1;
   out_worker->worker_id = worker_id;
+
+  if (exec_fd < 0 || !worker_bin) {
+    return SF_ERR_BAD_ARG;
+  }
+  /* Audit 09 F7: Refuse spawn if host ignores SIGCHLD or sets SA_NOCLDWAIT
+   * (prevents kernel auto-reap / ECHILD / PID reuse hazard matching sfmt_pool.c). */
+  if (sigaction(SIGCHLD, NULL, &chld_act) == 0 &&
+      (chld_act.sa_handler == SIG_IGN || (chld_act.sa_flags & SA_NOCLDWAIT))) {
+    return SF_ERR_SPAWN_FAILED;
+  }
 
   size_t plen = strlen(worker_bin);
   if (plen <= 1U || plen >= SF_MAX_PATH_LEN || worker_bin[0] != '/') {
@@ -548,14 +847,20 @@ static sf_status_t sf_spawn_and_handshake_worker(
   }
   memcpy(path_copy, worker_bin, plen + 1U);
 
-  if (stat(path_copy, &st) != 0 || !S_ISREG(st.st_mode) || access(path_copy, X_OK) != 0) {
+  if (fstat(exec_fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
+      (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) == 0) {
     return SF_ERR_SPAWN_FAILED;
   }
   if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, sv) != 0) {
     return SF_ERR_SPAWN_FAILED;
   }
-  if (sv[1] <= SFMT_WORKER_FD) {
-    int moved = fcntl(sv[1], F_DUPFD_CLOEXEC, SFMT_WORKER_FD + 1);
+#ifdef __linux__
+  const int min_stage_fd = SFMT_EXEC_STAGE_FD + 1;
+#else
+  const int min_stage_fd = SFMT_WORKER_FD + 1;
+#endif
+  if (sv[1] < min_stage_fd) {
+    int moved = fcntl(sv[1], F_DUPFD_CLOEXEC, min_stage_fd);
     if (moved < 0) {
       close(sv[0]);
       close(sv[1]);
@@ -564,6 +869,19 @@ static sf_status_t sf_spawn_and_handshake_worker(
     close(sv[1]);
     sv[1] = moved;
   }
+#ifdef __linux__
+  int use_exec_fd = exec_fd;
+  if (use_exec_fd < min_stage_fd) {
+    dup_exec = fcntl(exec_fd, F_DUPFD_CLOEXEC, min_stage_fd);
+    if (dup_exec < 0) {
+      goto spawn_fail;
+    }
+    use_exec_fd = dup_exec;
+  }
+  char proc_src[64], proc_stage[64];
+  snprintf(proc_src, sizeof(proc_src), "/proc/self/fd/%d", use_exec_fd);
+  snprintf(proc_stage, sizeof(proc_stage), "/proc/self/fd/%d", SFMT_EXEC_STAGE_FD);
+#endif
 
   if (posix_spawn_file_actions_init(&fa) != 0) goto spawn_fail;
   fa_init = 1;
@@ -571,13 +889,33 @@ static sf_status_t sf_spawn_and_handshake_worker(
       posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0) != 0 ||
       posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0) != 0 ||
       posix_spawn_file_actions_adddup2(&fa, sv[1], SFMT_WORKER_FD) != 0 ||
-      posix_spawn_file_actions_addclosefrom_np(&fa, SFMT_WORKER_FD + 1) != 0) {
+#ifdef __linux__
+      /* Finding #20: Stage the verified executable inode onto FD 4 with O_CLOEXEC,
+       * close every inherited FD >= 5, and execute `/proc/self/fd/4` — eliminating
+       * hash/exec path TOCTOU with zero leaked FDs. */
+      posix_spawn_file_actions_addopen(&fa, SFMT_EXEC_STAGE_FD, proc_src, O_RDONLY | O_CLOEXEC, 0) != 0 ||
+      posix_spawn_file_actions_addclosefrom_np(&fa, SFMT_EXEC_STAGE_FD + 1) != 0
+#else
+      posix_spawn_file_actions_addclosefrom_np(&fa, SFMT_WORKER_FD + 1) != 0
+#endif
+  ) {
     goto spawn_fail;
   }
   if (posix_spawnattr_init(&attr) != 0) goto spawn_fail;
   attr_init = 1;
-  if (posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP) != 0 ||
-      posix_spawnattr_setpgroup(&attr, pgid_hint > 0 ? pgid_hint : 0) != 0) {
+  /* Audit 09 F7: Clear inherited signal mask and reset SIGTERM/SIGINT/SIGPIPE/SIGCHLD
+   * to SIG_DFL in the spawned worker (matching libs/silverfire_mt/csrc/sfmt_pool.c). */
+  sigemptyset(&empty_mask);
+  sigemptyset(&def_sigs);
+  sigaddset(&def_sigs, SIGTERM);
+  sigaddset(&def_sigs, SIGINT);
+  sigaddset(&def_sigs, SIGPIPE);
+  sigaddset(&def_sigs, SIGCHLD);
+  if (posix_spawnattr_setflags(
+          &attr, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF) != 0 ||
+      posix_spawnattr_setpgroup(&attr, pgid_hint > 0 ? pgid_hint : 0) != 0 ||
+      posix_spawnattr_setsigmask(&attr, &empty_mask) != 0 ||
+      posix_spawnattr_setsigdefault(&attr, &def_sigs) != 0) {
     goto spawn_fail;
   }
 
@@ -595,18 +933,32 @@ static sf_status_t sf_spawn_and_handshake_worker(
   envp[0] = "LC_ALL=C";
   envp[1] = NULL;
 
-  if (posix_spawn(&child, path_copy, &fa, &attr, argv, envp) != 0) {
+#ifdef __linux__
+  if (sf_supervisor_posix_spawn(
+          sup, proc_stage, &fa, &attr, argv, envp, &child, &child_pidfd) != 0) {
     goto spawn_fail;
   }
+#else
+  if (sf_supervisor_posix_spawn(
+          sup, path_copy, &fa, &attr, argv, envp, &child, &child_pidfd) != 0) {
+    goto spawn_fail;
+  }
+#endif
 
   posix_spawnattr_destroy(&attr);
   posix_spawn_file_actions_destroy(&fa);
+  if (dup_exec >= 0) {
+    close(dup_exec);
+    dup_exec = -1;
+  }
   close(sv[1]);
   sv[1] = -1;
 
   out_worker->fd = sv[0];
   out_worker->pid = child;
+  out_worker->pidfd = child_pidfd;
   sv[0] = -1;
+  child_pidfd = -1;
 
   /* Read and verify 32B READY header + 72B READY payload. */
   int64_t abs_deadline = sf_monotonic_ms() + (int64_t)(deadline_ms > 0U ? deadline_ms : SF_DEFAULT_DEADLINE_MS);
@@ -652,6 +1004,8 @@ static sf_status_t sf_spawn_and_handshake_worker(
 spawn_fail:
   if (attr_init) posix_spawnattr_destroy(&attr);
   if (fa_init) posix_spawn_file_actions_destroy(&fa);
+  if (child_pidfd >= 0) close(child_pidfd);
+  if (dup_exec >= 0) close(dup_exec);
   if (sv[0] >= 0) close(sv[0]);
   if (sv[1] >= 0) close(sv[1]);
   return SF_ERR_SPAWN_FAILED;
@@ -665,6 +1019,7 @@ struct sf_context {
   pthread_mutex_t state_mu;
   pthread_cond_t drain_cv;
   pthread_mutex_t io_mu;
+  _Atomic pid_t owner_pid;
   uint32_t state;
   uint32_t in_flight;
   uint32_t open_pools;
@@ -675,6 +1030,7 @@ struct sf_context {
   char worker_bin[SF_MAX_PATH_LEN];
   uint8_t expected_build_digest[32];
   uint8_t expected_table_digest[32];
+  sf_supervisor_t *supervisor;
   sf_worker_t worker;
   int worker_faulted;
 };
@@ -683,6 +1039,7 @@ struct sf_mt_pool {
   pthread_mutex_t state_mu;
   pthread_cond_t drain_cv;
   pthread_mutex_t batch_mu;
+  _Atomic pid_t owner_pid;
   uint32_t state;
   uint32_t in_flight;
   uint64_t generation;
@@ -724,6 +1081,18 @@ static uint8_t g_builtin_table_digest[32];
 _Static_assert(sizeof(uintptr_t) >= 8, "64-bit pointer width required for tagged handles");
 _Static_assert(SF_HANDLE_SLOTS == 64U, "handle slot index fits in 6 bits");
 
+static void sf_atfork_prepare(void) {
+  pthread_mutex_lock(&g_table_mu);
+}
+
+static void sf_atfork_parent(void) {
+  pthread_mutex_unlock(&g_table_mu);
+}
+
+static void sf_atfork_child(void) {
+  pthread_mutex_unlock(&g_table_mu);
+}
+
 static void sf_global_init(void) {
   /* Canonical KAT-verified warmed public-table digest matching
    * libs/silverfire_mt/ops.mbt::verify_public_tables_and_digest()
@@ -758,22 +1127,27 @@ static void sf_global_init(void) {
     pthread_mutex_init(&g_ctx_slots[i].state_mu, NULL);
     pthread_cond_init(&g_ctx_slots[i].drain_cv, NULL);
     pthread_mutex_init(&g_ctx_slots[i].io_mu, NULL);
+    atomic_init(&g_ctx_slots[i].owner_pid, (pid_t)0);
     g_ctx_slots[i].state = SF_H_UNUSED;
     g_ctx_slots[i].worker.fd = -1;
     g_ctx_slots[i].worker.pid = -1;
+    g_ctx_slots[i].worker.pidfd = -1;
 
     memset(&g_pool_slots[i], 0, sizeof(g_pool_slots[i]));
     pthread_mutex_init(&g_pool_slots[i].state_mu, NULL);
     pthread_cond_init(&g_pool_slots[i].drain_cv, NULL);
     pthread_mutex_init(&g_pool_slots[i].batch_mu, NULL);
+    atomic_init(&g_pool_slots[i].owner_pid, (pid_t)0);
     g_pool_slots[i].state = SF_H_UNUSED;
     g_pool_slots[i].cancel_pipe[0] = -1;
     g_pool_slots[i].cancel_pipe[1] = -1;
     for (uint32_t w = 0U; w < SF_MAX_WORKERS; w++) {
       g_pool_slots[i].workers[w].fd = -1;
       g_pool_slots[i].workers[w].pid = -1;
+      g_pool_slots[i].workers[w].pidfd = -1;
     }
   }
+  (void)pthread_atfork(sf_atfork_prepare, sf_atfork_parent, sf_atfork_child);
 }
 
 static void sf_ensure_init(void) {
@@ -822,7 +1196,15 @@ static sf_status_t sf_ctx_acquire(
     return SF_ERR_BAD_ARG;
   }
   sf_context_t *slot = &g_ctx_slots[idx];
+  /* Fork guard: reject parent-owned handles before touching any lock or socket. */
+  if (sf_slot_is_forked(&slot->owner_pid)) {
+    return SF_ERR_FORKED;
+  }
   pthread_mutex_lock(&slot->state_mu);
+  if (sf_slot_is_forked(&slot->owner_pid)) {
+    pthread_mutex_unlock(&slot->state_mu);
+    return SF_ERR_FORKED;
+  }
   if (slot->state != SF_H_LIVE || slot->generation != gen) {
     pthread_mutex_unlock(&slot->state_mu);
     return SF_ERR_CLOSED;
@@ -851,7 +1233,15 @@ static sf_status_t sf_pool_acquire(sf_mt_pool_t *handle, sf_mt_pool_t **out_slot
     return SF_ERR_BAD_ARG;
   }
   sf_mt_pool_t *slot = &g_pool_slots[idx];
+  /* Fork guard: reject parent-owned handles before touching any lock or socket. */
+  if (sf_slot_is_forked(&slot->owner_pid)) {
+    return SF_ERR_FORKED;
+  }
   pthread_mutex_lock(&slot->state_mu);
+  if (sf_slot_is_forked(&slot->owner_pid)) {
+    pthread_mutex_unlock(&slot->state_mu);
+    return SF_ERR_FORKED;
+  }
   if (slot->state != SF_H_LIVE || slot->generation != gen) {
     pthread_mutex_unlock(&slot->state_mu);
     return SF_ERR_CLOSED;
@@ -875,12 +1265,11 @@ static void sf_pool_release(sf_mt_pool_t *pool) {
 /* Single-Item Context Worker RPC Helper                                     */
 /* ========================================================================= */
 
-static sf_status_t sf_encode_verify_triple_alloc(
+static sf_status_t sf_encoded_triple_len(
     sf_bytes_view_t key,
     sf_bytes_view_t input,
     sf_bytes_view_t sig,
     uint32_t max_frame_bytes,
-    uint8_t **out_buf,
     size_t *out_len) {
   if (!sf_valid_bytes_view(key) || !sf_valid_bytes_view(input) || !sf_valid_bytes_view(sig)) {
     return SF_ERR_BAD_ARG;
@@ -897,16 +1286,38 @@ static sf_status_t sf_encode_verify_triple_alloc(
   total += input.len;
   if (sig.len > limit - total) return SF_ERR_BAD_ARG;
   total += sig.len;
+  *out_len = total;
+  return SF_OK;
+}
+
+static void sf_write_encoded_triple(
+    uint8_t *dst,
+    sf_bytes_view_t key,
+    sf_bytes_view_t input,
+    sf_bytes_view_t sig) {
+  size_t pos = 0U;
+  sf_put_u32_le(dst + pos, (uint32_t)key.len); pos += 4U;
+  if (key.len > 0U) { memcpy(dst + pos, key.data, key.len); pos += key.len; }
+  sf_put_u32_le(dst + pos, (uint32_t)input.len); pos += 4U;
+  if (input.len > 0U) { memcpy(dst + pos, input.data, input.len); pos += input.len; }
+  sf_put_u32_le(dst + pos, (uint32_t)sig.len); pos += 4U;
+  if (sig.len > 0U) { memcpy(dst + pos, sig.data, sig.len); }
+}
+
+static sf_status_t sf_encode_verify_triple_alloc(
+    sf_bytes_view_t key,
+    sf_bytes_view_t input,
+    sf_bytes_view_t sig,
+    uint32_t max_frame_bytes,
+    uint8_t **out_buf,
+    size_t *out_len) {
+  size_t total = 0U;
+  sf_status_t st = sf_encoded_triple_len(key, input, sig, max_frame_bytes, &total);
+  if (st != SF_OK) return st;
 
   uint8_t *buf = (uint8_t *)malloc(total);
   if (!buf) return SF_ERR_WORKER_FAULT;
-  size_t pos = 0U;
-  sf_put_u32_le(buf + pos, (uint32_t)key.len); pos += 4U;
-  if (key.len > 0U) { memcpy(buf + pos, key.data, key.len); pos += key.len; }
-  sf_put_u32_le(buf + pos, (uint32_t)input.len); pos += 4U;
-  if (input.len > 0U) { memcpy(buf + pos, input.data, input.len); pos += input.len; }
-  sf_put_u32_le(buf + pos, (uint32_t)sig.len); pos += 4U;
-  if (sig.len > 0U) { memcpy(buf + pos, sig.data, sig.len); }
+  sf_write_encoded_triple(buf, key, input, sig);
   *out_buf = buf;
   *out_len = total;
   return SF_OK;
@@ -923,6 +1334,10 @@ static sf_status_t sf_ctx_run_single_item(
   *out_code = 0U;
   *out_payload = NULL;
   *out_payload_len = 0U;
+
+  if (sf_slot_is_forked(&ctx->owner_pid)) {
+    return SF_ERR_FORKED;
+  }
 
   /* Overflow-free length bound (closes CR-05 / D3-01 on SIZE_MAX). */
   if (ctx->max_frame_bytes < 4U || item_len > (size_t)(ctx->max_frame_bytes - 4U)) {
@@ -1025,9 +1440,29 @@ static sf_status_t sf_ctx_run_single_item(
 /* ========================================================================= */
 
 static sf_status_t sf_pool_spawn_workers_locked(sf_mt_pool_t *pool) {
+  int exec_fd = -1;
+  uint8_t parent_build[32];
+  sf_status_t hash_st = sf_open_and_hash_worker_fd(pool->worker_bin, &exec_fd, parent_build);
+  if (hash_st != SF_OK) {
+    pool->pgid = 0;
+    pool->workers_alive = 0;
+    return hash_st;
+  }
+  /* Finding #20: Verify parent-computed SHA-256 of the opened executable FD BEFORE
+   * spawning any worker, defeating both path TOCTOU and self-attestation spoofing. */
+  if (!sf_ct_eq32(parent_build, pool->expected_build_digest)) {
+    close(exec_fd);
+    pool->pgid = 0;
+    pool->workers_alive = 0;
+    return SF_ERR_HANDSHAKE_MISMATCH;
+  }
+
+  sf_supervisor_t *sup = pool->parent_ctx ? pool->parent_ctx->supervisor : NULL;
   pool->pgid = 0;
   for (uint32_t i = 0U; i < pool->workers_count; i++) {
-    sf_status_t st = sf_spawn_and_handshake_worker(
+    sf_status_t st = sf_spawn_and_handshake_worker_fd(
+        sup,
+        exec_fd,
         pool->worker_bin,
         i,
         pool->pgid,
@@ -1037,6 +1472,7 @@ static sf_status_t sf_pool_spawn_workers_locked(sf_mt_pool_t *pool) {
         pool->deadline_ms,
         &pool->workers[i]);
     if (st != SF_OK) {
+      close(exec_fd);
       int reap_err = sf_kill_and_reap_workers(pool->workers, i, pool->pgid, 0);
       if (reap_err == 0) {
         pool->pgid = 0;
@@ -1050,6 +1486,7 @@ static sf_status_t sf_pool_spawn_workers_locked(sf_mt_pool_t *pool) {
       pool->pgid = pool->workers[0].pid;
     }
   }
+  close(exec_fd);
   pool->workers_alive = 1;
   return SF_OK;
 }
@@ -1057,8 +1494,10 @@ static sf_status_t sf_pool_spawn_workers_locked(sf_mt_pool_t *pool) {
 static void sf_pool_wake_cancel_pipe(sf_mt_pool_t *pool) {
   if (pool->cancel_pipe[1] >= 0) {
     uint8_t b = 1U;
-    ssize_t ignored = sf_socket_send(pool->cancel_pipe[1], &b, 1U);
-    (void)ignored;
+    ssize_t n;
+    do {
+      n = sf_socket_send(pool->cancel_pipe[1], &b, 1U);
+    } while (n < 0 && errno == EINTR);
   }
 }
 
@@ -1067,12 +1506,20 @@ static void sf_pool_drain_cancel_pipe(sf_mt_pool_t *pool) {
   uint8_t tmp[32];
   for (;;) {
     ssize_t n = read(pool->cancel_pipe[0], tmp, sizeof(tmp));
+    if (n < 0 && errno == EINTR) continue;
     if (n <= 0) break;
   }
 }
 
 static sf_status_t sf_pool_close_impl(sf_mt_pool_t *pool, uint64_t expected_gen) {
+  if (sf_slot_is_forked(&pool->owner_pid)) {
+    return SF_ERR_FORKED;
+  }
   pthread_mutex_lock(&pool->state_mu);
+  if (sf_slot_is_forked(&pool->owner_pid)) {
+    pthread_mutex_unlock(&pool->state_mu);
+    return SF_ERR_FORKED;
+  }
   if (pool->state != SF_H_LIVE || pool->generation != expected_gen) {
     pthread_mutex_unlock(&pool->state_mu);
     return SF_ERR_CLOSED;
@@ -1145,7 +1592,7 @@ SF_API sf_status_t sf_abi_layout_check(const sf_abi_layout_info_t *layout) {
   return SF_OK;
 }
 
-SF_API sf_status_t sf_context_open(
+static sf_status_t sf_context_open_impl(
     const sf_context_config_t *config,
     sf_context_t **out_ctx) {
   sf_ensure_init();
@@ -1182,13 +1629,23 @@ SF_API sf_status_t sf_context_open(
 
   uint8_t exp_build[32];
   uint8_t exp_table[32];
+  uint8_t parent_build[32];
+  int exec_fd = -1;
+  /* Finding #20: Open the pinned worker binary ONCE (`O_RDONLY | O_CLOEXEC`),
+   * compute its SHA-256 directly from the opened FD, verify any configured
+   * `expected_build_digest` BEFORE spawning, and execute from that exact FD! */
+  sf_status_t hash_st = sf_open_and_hash_worker_fd(
+      config->worker_bin_path, &exec_fd, parent_build);
+  if (hash_st != SF_OK) {
+    return hash_st;
+  }
   if (sf_is_zero32(config->expected_build_digest)) {
-    /* R2-01: Stream-hash the pinned worker binary before spawning (mirrors mt_native.mbt). */
-    sf_status_t hash_st = sf_file_sha256(config->worker_bin_path, exp_build);
-    if (hash_st != SF_OK) {
-      return hash_st;
-    }
+    memcpy(exp_build, parent_build, 32U);
   } else {
+    if (!sf_ct_eq32(parent_build, config->expected_build_digest)) {
+      close(exec_fd);
+      return SF_ERR_HANDSHAKE_MISMATCH;
+    }
     memcpy(exp_build, config->expected_build_digest, 32U);
   }
   if (sf_is_zero32(config->expected_table_digest)) {
@@ -1197,11 +1654,21 @@ SF_API sf_status_t sf_context_open(
     memcpy(exp_table, config->expected_table_digest, 32U);
   }
 
-  /* Spawn and verify the context's dedicated verify-only worker first. */
+  /* Start context-owned supervisor thread so Linux PR_SET_PDEATHSIG binds
+   * workers to this context rather than the caller's spawning thread. */
+  sf_supervisor_t *sup = sf_supervisor_create();
+  if (!sup) {
+    close(exec_fd);
+    return SF_ERR_SPAWN_FAILED;
+  }
+
+  /* Spawn and verify the context's dedicated verify-only worker directly from exec_fd. */
   sf_worker_t worker;
-  sf_status_t st = sf_spawn_and_handshake_worker(
-      config->worker_bin_path, 0U, 0, exp_build, exp_table, max_frame, deadline_ms, &worker);
+  sf_status_t st = sf_spawn_and_handshake_worker_fd(
+      sup, exec_fd, config->worker_bin_path, 0U, 0, exp_build, exp_table, max_frame, deadline_ms, &worker);
+  close(exec_fd);
   if (st != SF_OK) {
+    sf_supervisor_destroy(sup);
     return st;
   }
 
@@ -1209,11 +1676,17 @@ SF_API sf_status_t sf_context_open(
   sf_context_t *slot = NULL;
   uint32_t slot_idx = 0U;
   uint64_t slot_gen = 0ULL;
+  pid_t self_pid = getpid();
   pthread_mutex_lock(&g_table_mu);
   if (g_next_gen <= SF_HANDLE_MAX_GEN) {
     for (uint32_t pass = 0U; pass < 2U && !slot; pass++) {
       uint32_t want = (pass == 0U) ? SF_H_UNUSED : SF_H_CLOSED;
       for (uint32_t i = 0U; i < SF_HANDLE_SLOTS; i++) {
+        /* Never lock or reuse a parent-owned slot inherited across fork(). */
+        pid_t s_owner = atomic_load_explicit(&g_ctx_slots[i].owner_pid, memory_order_acquire);
+        if (s_owner != (pid_t)0 && s_owner != self_pid) {
+          continue;
+        }
         pthread_mutex_lock(&g_ctx_slots[i].state_mu);
         if (g_ctx_slots[i].state == want &&
             g_ctx_slots[i].in_flight == 0U &&
@@ -1222,6 +1695,7 @@ SF_API sf_status_t sf_context_open(
           slot = &g_ctx_slots[i];
           slot_idx = i;
           slot_gen = g_next_gen++;
+          atomic_store_explicit(&slot->owner_pid, self_pid, memory_order_release);
           slot->state = SF_H_LIVE;
           slot->generation = slot_gen;
           slot->next_epoch = 0ULL;
@@ -1232,6 +1706,7 @@ SF_API sf_status_t sf_context_open(
           memcpy(slot->worker_bin, config->worker_bin_path, path_len + 1U);
           memcpy(slot->expected_build_digest, exp_build, 32U);
           memcpy(slot->expected_table_digest, exp_table, 32U);
+          slot->supervisor = sup;
           slot->worker = worker;
           slot->worker_faulted = 0;
           pthread_mutex_unlock(&slot->state_mu);
@@ -1245,6 +1720,7 @@ SF_API sf_status_t sf_context_open(
 
   if (!slot) {
     (void)sf_kill_and_reap_workers(&worker, 1U, worker.pid, 1);
+    sf_supervisor_destroy(sup);
     return SF_ERR_WORKER_FAULT;
   }
 
@@ -1252,7 +1728,16 @@ SF_API sf_status_t sf_context_open(
   return SF_OK;
 }
 
-SF_API sf_status_t sf_context_close(sf_context_t *ctx_handle) {
+SF_API sf_status_t sf_context_open(
+    const sf_context_config_t *config,
+    sf_context_t **out_ctx) {
+  int old_cancel = sf_cancel_disable();
+  sf_status_t st = sf_context_open_impl(config, out_ctx);
+  sf_cancel_restore(old_cancel);
+  return st;
+}
+
+static sf_status_t sf_context_close_impl(sf_context_t *ctx_handle) {
   sf_ensure_init();
   uint32_t idx = 0U;
   uint64_t my_gen = 0ULL;
@@ -1261,7 +1746,16 @@ SF_API sf_status_t sf_context_close(sf_context_t *ctx_handle) {
   }
   sf_context_t *ctx = &g_ctx_slots[idx];
 
+  /* Fork guard: never touch parent locks, sockets, supervisor, or PIDs in a child. */
+  if (sf_slot_is_forked(&ctx->owner_pid)) {
+    return SF_ERR_FORKED;
+  }
+
   pthread_mutex_lock(&ctx->state_mu);
+  if (sf_slot_is_forked(&ctx->owner_pid)) {
+    pthread_mutex_unlock(&ctx->state_mu);
+    return SF_ERR_FORKED;
+  }
   if (ctx->state != SF_H_LIVE || ctx->generation != my_gen) {
     pthread_mutex_unlock(&ctx->state_mu);
     return SF_ERR_CLOSED;
@@ -1274,6 +1768,9 @@ SF_API sf_status_t sf_context_close(sf_context_t *ctx_handle) {
   sf_status_t child_err = SF_OK;
   for (uint32_t i = 0U; i < SF_HANDLE_SLOTS; i++) {
     sf_mt_pool_t *p = &g_pool_slots[i];
+    if (sf_slot_is_forked(&p->owner_pid)) {
+      continue;
+    }
     int match = 0;
     uint64_t pgen = 0ULL;
     pthread_mutex_lock(&p->state_mu);
@@ -1299,7 +1796,11 @@ SF_API sf_status_t sf_context_close(sf_context_t *ctx_handle) {
   pthread_mutex_lock(&ctx->io_mu);
   int reap_err = sf_kill_and_reap_workers(&ctx->worker, 1U, ctx->worker.pid, 1);
   ctx->worker_faulted = 1;
+  sf_supervisor_t *sup = ctx->supervisor;
+  ctx->supervisor = NULL;
   pthread_mutex_unlock(&ctx->io_mu);
+
+  sf_supervisor_destroy(sup);
 
   pthread_mutex_lock(&ctx->state_mu);
   ctx->state = SF_H_CLOSED;
@@ -1308,7 +1809,14 @@ SF_API sf_status_t sf_context_close(sf_context_t *ctx_handle) {
   return child_err;
 }
 
-SF_API sf_status_t sf_capabilities(sf_context_t *ctx_handle, uint64_t *out_bits) {
+SF_API sf_status_t sf_context_close(sf_context_t *ctx_handle) {
+  int old_cancel = sf_cancel_disable();
+  sf_status_t st = sf_context_close_impl(ctx_handle);
+  sf_cancel_restore(old_cancel);
+  return st;
+}
+
+static sf_status_t sf_capabilities_impl(sf_context_t *ctx_handle, uint64_t *out_bits) {
   if (!out_bits) return SF_ERR_BAD_ARG;
   *out_bits = 0ULL;
   sf_context_t *ctx = NULL;
@@ -1319,7 +1827,14 @@ SF_API sf_status_t sf_capabilities(sf_context_t *ctx_handle, uint64_t *out_bits)
   return SF_OK;
 }
 
-SF_API sf_status_t sf_get_build_info(
+SF_API sf_status_t sf_capabilities(sf_context_t *ctx_handle, uint64_t *out_bits) {
+  int old_cancel = sf_cancel_disable();
+  sf_status_t st = sf_capabilities_impl(ctx_handle, out_bits);
+  sf_cancel_restore(old_cancel);
+  return st;
+}
+
+static sf_status_t sf_get_build_info_impl(
     sf_context_t *ctx_handle,
     sf_build_info_t *out_info) {
   if (!out_info) return SF_ERR_BAD_ARG;
@@ -1354,7 +1869,16 @@ SF_API sf_status_t sf_get_build_info(
   return SF_OK;
 }
 
-SF_API sf_status_t sf_sha256(
+SF_API sf_status_t sf_get_build_info(
+    sf_context_t *ctx_handle,
+    sf_build_info_t *out_info) {
+  int old_cancel = sf_cancel_disable();
+  sf_status_t st = sf_get_build_info_impl(ctx_handle, out_info);
+  sf_cancel_restore(old_cancel);
+  return st;
+}
+
+static sf_status_t sf_sha256_impl(
     sf_context_t *ctx_handle,
     sf_bytes_view_t message,
     uint8_t out32[32]) {
@@ -1388,7 +1912,17 @@ SF_API sf_status_t sf_sha256(
   return st;
 }
 
-SF_API sf_status_t sf_hmac_sha256(
+SF_API sf_status_t sf_sha256(
+    sf_context_t *ctx_handle,
+    sf_bytes_view_t message,
+    uint8_t out32[32]) {
+  int old_cancel = sf_cancel_disable();
+  sf_status_t st = sf_sha256_impl(ctx_handle, message, out32);
+  sf_cancel_restore(old_cancel);
+  return st;
+}
+
+static sf_status_t sf_hmac_sha256_impl(
     sf_context_t *ctx_handle,
     sf_bytes_view_t key_ref,
     sf_bytes_view_t message,
@@ -1405,7 +1939,18 @@ SF_API sf_status_t sf_hmac_sha256(
   return SF_ERR_UNSUPPORTED;
 }
 
-SF_API sf_status_t sf_ecdsa_verify(
+SF_API sf_status_t sf_hmac_sha256(
+    sf_context_t *ctx_handle,
+    sf_bytes_view_t key_ref,
+    sf_bytes_view_t message,
+    uint8_t out32[32]) {
+  int old_cancel = sf_cancel_disable();
+  sf_status_t st = sf_hmac_sha256_impl(ctx_handle, key_ref, message, out32);
+  sf_cancel_restore(old_cancel);
+  return st;
+}
+
+static sf_status_t sf_ecdsa_verify_impl(
     sf_context_t *ctx_handle,
     sf_profile_t profile,
     sf_bytes_view_t key,
@@ -1447,6 +1992,19 @@ SF_API sf_status_t sf_ecdsa_verify(
   return st;
 }
 
+SF_API sf_status_t sf_ecdsa_verify(
+    sf_context_t *ctx_handle,
+    sf_profile_t profile,
+    sf_bytes_view_t key,
+    sf_bytes_view_t input,
+    sf_bytes_view_t signature,
+    sf_verify_outcome_t *out_outcome) {
+  int old_cancel = sf_cancel_disable();
+  sf_status_t st = sf_ecdsa_verify_impl(ctx_handle, profile, key, input, signature, out_outcome);
+  sf_cancel_restore(old_cancel);
+  return st;
+}
+
 SF_API sf_status_t sf_ecdsa_verify_cip49(
     sf_context_t *ctx_handle,
     const uint8_t key33[33],
@@ -1466,7 +2024,7 @@ SF_API sf_status_t sf_ecdsa_verify_cip49(
 /* Persistent Parallel Multicore Worker Pool (`sf_mt_pool_*`)                */
 /* ========================================================================= */
 
-SF_API sf_status_t sf_mt_pool_open(
+static sf_status_t sf_mt_pool_open_impl(
     sf_context_t *ctx_handle,
     const sf_mt_pool_limits_t *limits,
     sf_mt_pool_t **out_pool) {
@@ -1511,11 +2069,17 @@ SF_API sf_status_t sf_mt_pool_open(
   sf_mt_pool_t *pool = NULL;
   uint32_t pool_idx = 0U;
   uint64_t pool_gen = 0ULL;
+  pid_t self_pid = getpid();
   pthread_mutex_lock(&g_table_mu);
   if (g_next_gen <= SF_HANDLE_MAX_GEN) {
     for (uint32_t pass = 0U; pass < 2U && !pool; pass++) {
       uint32_t want = (pass == 0U) ? SF_H_UNUSED : SF_H_CLOSED;
       for (uint32_t i = 0U; i < SF_HANDLE_SLOTS; i++) {
+        /* Never lock or reuse a parent-owned pool slot inherited across fork(). */
+        pid_t s_owner = atomic_load_explicit(&g_pool_slots[i].owner_pid, memory_order_acquire);
+        if (s_owner != (pid_t)0 && s_owner != self_pid) {
+          continue;
+        }
         pthread_mutex_lock(&g_pool_slots[i].state_mu);
         if (g_pool_slots[i].state == want &&
             g_pool_slots[i].in_flight == 0U &&
@@ -1523,6 +2087,7 @@ SF_API sf_status_t sf_mt_pool_open(
           pool = &g_pool_slots[i];
           pool_idx = i;
           pool_gen = g_next_gen++;
+          atomic_store_explicit(&pool->owner_pid, self_pid, memory_order_release);
           pool->state = SF_H_CLOSING; /* Hold exclusive during worker spawn */
           pool->generation = pool_gen;
           pool->next_epoch = 0ULL;
@@ -1546,6 +2111,7 @@ SF_API sf_status_t sf_mt_pool_open(
           for (uint32_t w = 0U; w < SF_MAX_WORKERS; w++) {
             pool->workers[w].fd = -1;
             pool->workers[w].pid = -1;
+            pool->workers[w].pidfd = -1;
           }
           pthread_mutex_unlock(&pool->state_mu);
           break;
@@ -1627,6 +2193,16 @@ SF_API sf_status_t sf_mt_pool_open(
   return SF_OK;
 }
 
+SF_API sf_status_t sf_mt_pool_open(
+    sf_context_t *ctx_handle,
+    const sf_mt_pool_limits_t *limits,
+    sf_mt_pool_t **out_pool) {
+  int old_cancel = sf_cancel_disable();
+  sf_status_t st = sf_mt_pool_open_impl(ctx_handle, limits, out_pool);
+  sf_cancel_restore(old_cancel);
+  return st;
+}
+
 typedef struct {
   uint32_t start_slot;
   uint32_t count;
@@ -1658,14 +2234,17 @@ static void sf_worker_io_reset(sf_worker_io_t *io) {
 static sf_status_t sf_build_chunk_req_frame(
     uint64_t epoch,
     const sf_chunk_desc_t *ch,
-    uint8_t *const *encoded_items,
-    const size_t *encoded_lens,
+    const sf_mt_verify_item_t *items,
     uint32_t max_frame_bytes,
     uint8_t **out_buf,
     size_t *out_len) {
   size_t plen = 0U;
   for (uint32_t i = 0U; i < ch->count; i++) {
-    size_t ilen = encoded_lens[ch->start_slot + i];
+    const sf_mt_verify_item_t *it = &items[ch->start_slot + i];
+    size_t ilen = 0U;
+    sf_status_t len_st = sf_encoded_triple_len(
+        it->pubkey, it->input, it->signature, max_frame_bytes, &ilen);
+    if (len_st != SF_OK) return len_st;
     if ((size_t)max_frame_bytes < plen ||
         (size_t)max_frame_bytes - plen < 4U ||
         ilen > (size_t)max_frame_bytes - plen - 4U) {
@@ -1679,13 +2258,12 @@ static sf_status_t sf_build_chunk_req_frame(
   sf_encode_hdr(buf, SFMT_MSG_CHUNK_REQ, epoch, ch->op_kind, ch->start_slot, ch->count, (uint32_t)plen);
   size_t pos = SFMT_HEADER_BYTES;
   for (uint32_t i = 0U; i < ch->count; i++) {
-    size_t ilen = encoded_lens[ch->start_slot + i];
+    const sf_mt_verify_item_t *it = &items[ch->start_slot + i];
+    size_t ilen = 12U + it->pubkey.len + it->input.len + it->signature.len;
     sf_put_u32_le(buf + pos, (uint32_t)ilen);
     pos += 4U;
-    if (ilen > 0U) {
-      memcpy(buf + pos, encoded_items[ch->start_slot + i], ilen);
-      pos += ilen;
-    }
+    sf_write_encoded_triple(buf + pos, it->pubkey, it->input, it->signature);
+    pos += ilen;
   }
   *out_buf = buf;
   *out_len = total;
@@ -1724,7 +2302,7 @@ static void sf_compute_canonical_receipt_digest(
   sf_sha256_final(&c, out32);
 }
 
-SF_API sf_status_t sf_mt_verify_batch(
+static sf_status_t sf_mt_verify_batch_impl(
     sf_mt_pool_t *pool_handle,
     uint64_t batch_id,
     const sf_mt_verify_item_t *items,
@@ -1757,54 +2335,52 @@ SF_API sf_status_t sf_mt_verify_batch(
   sf_status_t st = sf_pool_acquire(pool_handle, &pool);
   if (st != SF_OK) return st;
 
-  /* Validate all items and stage encoded triples BEFORE touching any worker. */
-  uint8_t **encoded_items = NULL;
-  size_t *encoded_lens = NULL;
-  uint32_t *item_ops = NULL;
+  /* Zero-allocation validation & hard aggregate byte budget check BEFORE
+   * acquiring pool->batch_mu or allocating any staging buffers. */
   int homogeneous = 1;
   uint32_t first_op = 0U;
-
   if (item_count > 0U) {
-    encoded_items = (uint8_t **)calloc(item_count, sizeof(uint8_t *));
-    encoded_lens = (size_t *)calloc(item_count, sizeof(size_t));
-    item_ops = (uint32_t *)calloc(item_count, sizeof(uint32_t));
-    if (!encoded_items || !encoded_lens || !item_ops) {
-      free(encoded_items); free(encoded_lens); free(item_ops);
-      sf_pool_release(pool);
-      return SF_ERR_WORKER_FAULT;
-    }
+    size_t aggregate_bytes = 0U;
     for (size_t i = 0U; i < item_count; i++) {
-      if (items[i].reserved0 != 0U) { st = SF_ERR_BAD_ARG; break; }
+      if (items[i].reserved0 != 0U) {
+        sf_pool_release(pool);
+        return SF_ERR_BAD_ARG;
+      }
       uint32_t op = sf_profile_to_op(items[i].profile);
-      if (op == 0U) { st = SF_ERR_BAD_ARG; break; }
-      item_ops[i] = op;
+      if (op == 0U) {
+        sf_pool_release(pool);
+        return SF_ERR_BAD_ARG;
+      }
       if (i == 0U) {
         first_op = op;
       } else if (op != first_op) {
         homogeneous = 0;
       }
-      st = sf_encode_verify_triple_alloc(
+      size_t triple_len = 0U;
+      st = sf_encoded_triple_len(
           items[i].pubkey, items[i].input, items[i].signature,
-          pool->max_frame_bytes, &encoded_items[i], &encoded_lens[i]);
-      if (st != SF_OK) break;
-    }
-    if (st != SF_OK) {
-      for (size_t i = 0U; i < item_count; i++) free(encoded_items[i]);
-      free(encoded_items); free(encoded_lens); free(item_ops);
-      sf_pool_release(pool);
-      return st;
+          pool->max_frame_bytes, &triple_len);
+      if (st != SF_OK) {
+        sf_pool_release(pool);
+        return st;
+      }
+      size_t wire_item_bytes = 4U + triple_len;
+      if (wire_item_bytes > (size_t)SF_MAX_AGGREGATE_BATCH_BYTES - aggregate_bytes) {
+        sf_pool_release(pool);
+        return SF_ERR_BAD_ARG;
+      }
+      aggregate_bytes += wire_item_bytes;
     }
   }
 
-  /* Serialize batch admission on this pool while still executing across all W workers. */
+  /* Serialize batch admission on this pool so concurrent submitters cannot
+   * multiply retained staging memory; encode bounded chunks on demand below. */
   pthread_mutex_lock(&pool->batch_mu);
 
   pthread_mutex_lock(&pool->state_mu);
   if (pool->state != SF_H_LIVE) {
     pthread_mutex_unlock(&pool->state_mu);
     pthread_mutex_unlock(&pool->batch_mu);
-    for (size_t i = 0U; i < item_count; i++) free(encoded_items[i]);
-    free(encoded_items); free(encoded_lens); free(item_ops);
     sf_pool_release(pool);
     return SF_ERR_CLOSED;
   }
@@ -1848,8 +2424,6 @@ SF_API sf_status_t sf_mt_verify_batch(
           pool->active_batch_running = 0;
           pthread_mutex_unlock(&pool->state_mu);
           pthread_mutex_unlock(&pool->batch_mu);
-          for (size_t i = 0U; i < item_count; i++) free(encoded_items[i]);
-          free(encoded_items); free(encoded_lens); free(item_ops);
           sf_pool_release(pool);
           return SF_ERR_WORKER_FAULT;
         }
@@ -1866,8 +2440,6 @@ SF_API sf_status_t sf_mt_verify_batch(
       pool->active_batch_running = 0;
       pthread_mutex_unlock(&pool->state_mu);
       pthread_mutex_unlock(&pool->batch_mu);
-      for (size_t i = 0U; i < item_count; i++) free(encoded_items[i]);
-      free(encoded_items); free(encoded_lens); free(item_ops);
       sf_pool_release(pool);
       return st;
     }
@@ -1893,13 +2465,15 @@ SF_API sf_status_t sf_mt_verify_batch(
   size_t num_chunks = 0U;
   size_t cursor = 0U;
   while (cursor < item_count) {
-    uint32_t op = item_ops[cursor];
+    uint32_t op = sf_profile_to_op(items[cursor].profile);
     uint32_t cnt = 0U;
     size_t acc_bytes = 0U;
     while (cursor + cnt < item_count &&
            cnt < pool->chunk_size &&
-           item_ops[cursor + cnt] == op) {
-      size_t need = 4U + encoded_lens[cursor + cnt];
+           sf_profile_to_op(items[cursor + cnt].profile) == op) {
+      const sf_mt_verify_item_t *it = &items[cursor + cnt];
+      size_t triple_len = 12U + it->pubkey.len + it->input.len + it->signature.len;
+      size_t need = 4U + triple_len;
       if (cnt > 0U && need > (size_t)pool->max_frame_bytes - acc_bytes) break;
       acc_bytes += need;
       cnt++;
@@ -1928,12 +2502,12 @@ SF_API sf_status_t sf_mt_verify_batch(
       break;
     }
 
-    /* Lease pending chunks to all idle workers. */
+    /* Lease pending chunks to all idle workers (streamed bounded <= max_frame_bytes). */
     for (uint32_t w = 0U; w < wcount && next_chunk < num_chunks; w++) {
       if (wio[w].busy) continue;
       const sf_chunk_desc_t *ch = &chunks[next_chunk];
       st = sf_build_chunk_req_frame(
-          epoch, ch, encoded_items, encoded_lens, pool->max_frame_bytes,
+          epoch, ch, items, pool->max_frame_bytes,
           &wio[w].req_buf, &wio[w].req_len);
       if (st != SF_OK) break;
       wio[w].busy = 1;
@@ -2194,12 +2768,6 @@ batch_cleanup:
   free(slot_outcomes);
   free(slot_codes);
   free(chunks);
-  if (encoded_items) {
-    for (size_t i = 0U; i < item_count; i++) free(encoded_items[i]);
-  }
-  free(encoded_items);
-  free(encoded_lens);
-  free(item_ops);
 
   pthread_mutex_lock(&pool->state_mu);
   pool->active_batch_running = 0;
@@ -2209,7 +2777,22 @@ batch_cleanup:
   return st;
 }
 
-SF_API sf_status_t sf_mt_pool_cancel(sf_mt_pool_t *pool_handle, uint64_t batch_id) {
+SF_API sf_status_t sf_mt_verify_batch(
+    sf_mt_pool_t *pool_handle,
+    uint64_t batch_id,
+    const sf_mt_verify_item_t *items,
+    size_t item_count,
+    sf_verify_outcome_t *out_outcomes,
+    size_t out_outcomes_cap,
+    sf_mt_batch_receipt_t *out_receipt) {
+  int old_cancel = sf_cancel_disable();
+  sf_status_t st = sf_mt_verify_batch_impl(
+      pool_handle, batch_id, items, item_count, out_outcomes, out_outcomes_cap, out_receipt);
+  sf_cancel_restore(old_cancel);
+  return st;
+}
+
+static sf_status_t sf_mt_pool_cancel_impl(sf_mt_pool_t *pool_handle, uint64_t batch_id) {
   sf_ensure_init();
   uint32_t idx = 0U;
   uint64_t gen = 0ULL;
@@ -2217,7 +2800,14 @@ SF_API sf_status_t sf_mt_pool_cancel(sf_mt_pool_t *pool_handle, uint64_t batch_i
     return SF_ERR_BAD_ARG;
   }
   sf_mt_pool_t *pool = &g_pool_slots[idx];
+  if (sf_slot_is_forked(&pool->owner_pid)) {
+    return SF_ERR_FORKED;
+  }
   pthread_mutex_lock(&pool->state_mu);
+  if (sf_slot_is_forked(&pool->owner_pid)) {
+    pthread_mutex_unlock(&pool->state_mu);
+    return SF_ERR_FORKED;
+  }
   if (pool->state != SF_H_LIVE || pool->generation != gen) {
     pthread_mutex_unlock(&pool->state_mu);
     return SF_ERR_CLOSED;
@@ -2230,14 +2820,26 @@ SF_API sf_status_t sf_mt_pool_cancel(sf_mt_pool_t *pool_handle, uint64_t batch_i
   return SF_OK;
 }
 
+SF_API sf_status_t sf_mt_pool_cancel(sf_mt_pool_t *pool_handle, uint64_t batch_id) {
+  int old_cancel = sf_cancel_disable();
+  sf_status_t st = sf_mt_pool_cancel_impl(pool_handle, batch_id);
+  sf_cancel_restore(old_cancel);
+  return st;
+}
+
 SF_API sf_status_t sf_mt_pool_close(sf_mt_pool_t *pool_handle) {
+  int old_cancel = sf_cancel_disable();
   sf_ensure_init();
   uint32_t idx = 0U;
   uint64_t gen = 0ULL;
+  sf_status_t st;
   if (!sf_decode_handle_token(pool_handle, SF_HANDLE_KIND_POOL, &idx, &gen)) {
-    return SF_ERR_BAD_ARG;
+    st = SF_ERR_BAD_ARG;
+  } else {
+    st = sf_pool_close_impl(&g_pool_slots[idx], gen);
   }
-  return sf_pool_close_impl(&g_pool_slots[idx], gen);
+  sf_cancel_restore(old_cancel);
+  return st;
 }
 
 /* ========================================================================= */
@@ -2249,15 +2851,21 @@ SF_API sf_status_t sf_signer_open(
     sf_bytes_view_t key_ref,
     sf_bytes_view_t purpose,
     sf_signer_t **out_signer) {
-  if (!out_signer) return SF_ERR_BAD_ARG;
+  int old_cancel = sf_cancel_disable();
+  if (!out_signer) { sf_cancel_restore(old_cancel); return SF_ERR_BAD_ARG; }
   *out_signer = NULL;
   if (!sf_valid_bytes_view(key_ref) || !sf_valid_bytes_view(purpose)) {
+    sf_cancel_restore(old_cancel);
     return SF_ERR_BAD_ARG;
   }
   sf_context_t *ctx = NULL;
   sf_status_t st = sf_ctx_acquire(ctx_handle, &ctx, NULL);
-  if (st != SF_OK) return st;
+  if (st != SF_OK) {
+    sf_cancel_restore(old_cancel);
+    return st;
+  }
   sf_ctx_release(ctx);
+  sf_cancel_restore(old_cancel);
   return SF_ERR_UNSUPPORTED;
 }
 
@@ -2286,13 +2894,19 @@ SF_API sf_status_t sf_receipt_read(
     sf_context_t *ctx_handle,
     sf_bytes_view_t receipt_or_op_id,
     sf_bytes_mut_t *out_receipt) {
+  int old_cancel = sf_cancel_disable();
   if (!sf_valid_bytes_view(receipt_or_op_id) || !out_receipt) {
+    sf_cancel_restore(old_cancel);
     return SF_ERR_BAD_ARG;
   }
   out_receipt->out_len = 0U;
   sf_context_t *ctx = NULL;
   sf_status_t st = sf_ctx_acquire(ctx_handle, &ctx, NULL);
-  if (st != SF_OK) return st;
+  if (st != SF_OK) {
+    sf_cancel_restore(old_cancel);
+    return st;
+  }
   sf_ctx_release(ctx);
+  sf_cancel_restore(old_cancel);
   return SF_ERR_UNSUPPORTED;
 }

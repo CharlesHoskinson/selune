@@ -18,6 +18,8 @@ struct CollectWindow {
   target_rev : String?
   use_git_snapshot : Bool
   scope : String
+  insufficient_coverage : Bool
+  coverage_reason : String
 }
 
 ///|
@@ -45,13 +47,15 @@ fn path_has_skipped_segment(rel_path : String) -> Bool {
 }
 
 ///|
-/// Resolve a `--since`/`--until` collection window against git history.
-/// - When both `since` and `until` are absent, measures the live working tree.
-/// - When `since` or `until` is given in a git repo, queries `git log` for commits in
-///   the window (`window_commits`) and compares `until` with `HEAD`'s commit time:
-///   if `until` predates `HEAD` and a snapshot commit exists at or before `until`,
-///   collectors measure that historical git snapshot (`target_rev`); otherwise they
-///   measure the live working tree while still reporting `window_commits`, `since`, `until`.
+/// Resolve a `--since`/`--until` collection window against git history using canonical UTC
+/// instants and a conservative whole-second coverage contract:
+/// - Both endpoints are parsed into full-precision UTC instants so equivalent timestamps with
+///   numeric timezone offsets (`±HH:MM`) select the exact same window.
+/// - Because git commit timestamps have whole-second resolution, a fractional `--since`
+///   rounds UP to `ceil(start)` so commits strictly before `start` are never included, while
+///   `--until` floors to `floor(end)` so commits after `end` are never included.
+/// - If endpoints are malformed, inverted (`end < start`), or collapse to `ceil(start) > floor(end)`
+///   (sub-second window unresolvable by git's 1s clock), returns `insufficient_coverage = true`.
 fn resolve_collect_window(
   repo_root : String,
   since : String?,
@@ -65,16 +69,18 @@ fn resolve_collect_window(
     Some(u) => @core.trim(u).length() > 0
     None => false
   }
+  let git_root_opt = git_toplevel_opt(repo_root)
   if !has_since && !has_until {
-    let head_rev = if fs_exists(@core.path_join(repo_root, ".git")) {
-      let (rc, out, _) = run_git(repo_root, ["rev-parse", "--short", "HEAD"])
-      if rc == 0 && @core.trim(out).length() > 0 {
-        Some(@core.trim(out))
-      } else {
-        None
+    let head_rev = match git_root_opt {
+      Some(groot) => {
+        let (rc, out, _) = run_git(groot, ["rev-parse", "--short", "HEAD"])
+        if rc == 0 && @core.trim(out).length() > 0 {
+          Some(@core.trim(out))
+        } else {
+          None
+        }
       }
-    } else {
-      None
+      None => None
     }
     return {
       since: None,
@@ -83,28 +89,144 @@ fn resolve_collect_window(
       target_rev: head_rev,
       use_git_snapshot: false,
       scope: "working_tree",
+      insufficient_coverage: false,
+      coverage_reason: "",
     }
   }
-  if !fs_exists(@core.path_join(repo_root, ".git")) {
-    return {
-      since,
-      until,
-      window_commits: 0,
-      target_rev: None,
-      use_git_snapshot: false,
-      scope: "working_tree_no_git",
-    }
+  let since_inst : @core.SimInstant? = match since {
+    Some(s) =>
+      if @core.trim(s).length() > 0 {
+        match @core.parse_iso_instant(s) {
+          Some(inst) => Some(inst)
+          None =>
+            return {
+              since,
+              until,
+              window_commits: 0,
+              target_rev: None,
+              use_git_snapshot: false,
+              scope: "insufficient_coverage",
+              insufficient_coverage: true,
+              coverage_reason: "invalid --since timestamp '" +
+              @core.trim(s) +
+              "'",
+            }
+        }
+      } else {
+        None
+      }
+    None => None
+  }
+  let until_inst : @core.SimInstant? = match until {
+    Some(u) =>
+      if @core.trim(u).length() > 0 {
+        match @core.parse_iso_instant(u) {
+          Some(inst) => Some(inst)
+          None =>
+            return {
+              since,
+              until,
+              window_commits: 0,
+              target_rev: None,
+              use_git_snapshot: false,
+              scope: "insufficient_coverage",
+              insufficient_coverage: true,
+              coverage_reason: "invalid --until timestamp '" +
+              @core.trim(u) +
+              "'",
+            }
+        }
+      } else {
+        None
+      }
+    None => None
+  }
+  let since_canon = since_inst.map(fn(i) { i.format_utc_canonical() })
+  let until_canon = until_inst.map(fn(i) { i.format_utc_canonical() })
+  match (since_inst, until_inst) {
+    (Some(si), Some(ui)) =>
+      if @core.compare_iso_instants(ui, si) < 0 {
+        return {
+          since: since_canon,
+          until: until_canon,
+          window_commits: 0,
+          target_rev: None,
+          use_git_snapshot: false,
+          scope: "insufficient_coverage",
+          insufficient_coverage: true,
+          coverage_reason: "window end '" +
+          ui.format_utc_canonical() +
+          "' precedes start '" +
+          si.format_utc_canonical() +
+          "'",
+        }
+      }
+    _ => ()
+  }
+  let git_since_sec_opt : Int64? = match since_inst {
+    Some(si) =>
+      match si.ceil_epoch_sec() {
+        Some(sec) => Some(sec)
+        None =>
+          return {
+            since: since_canon,
+            until: until_canon,
+            window_commits: 0,
+            target_rev: None,
+            use_git_snapshot: false,
+            scope: "insufficient_coverage",
+            insufficient_coverage: true,
+            coverage_reason: "window start '" +
+            si.format_utc_canonical() +
+            "' exceeds supported UTC range",
+          }
+      }
+    None => None
+  }
+  let git_until_sec_opt : Int64? = until_inst.map(fn(ui) { ui.epoch_sec })
+  match (git_since_sec_opt, git_until_sec_opt) {
+    (Some(s_sec), Some(u_sec)) =>
+      if s_sec > u_sec {
+        return {
+          since: since_canon,
+          until: until_canon,
+          window_commits: 0,
+          target_rev: None,
+          use_git_snapshot: false,
+          scope: "insufficient_coverage",
+          insufficient_coverage: true,
+          coverage_reason: "collector whole-second git clock cannot cover sub-second window " +
+          since_canon.unwrap_or("") +
+          ".." +
+          until_canon.unwrap_or(""),
+        }
+      }
+    _ => ()
+  }
+  let git_root = match git_root_opt {
+    Some(r) => r
+    None =>
+      return {
+        since: since_canon,
+        until: until_canon,
+        window_commits: 0,
+        target_rev: None,
+        use_git_snapshot: false,
+        scope: "working_tree_no_git",
+        insufficient_coverage: false,
+        coverage_reason: "",
+      }
   }
   let log_args : Array[String] = ["log", "--format=%H"]
-  match since {
-    Some(s) => if @core.trim(s).length() > 0 { log_args.push("--since=" + s) }
+  match git_since_sec_opt {
+    Some(s_sec) => log_args.push("--since=" + @core.format_epoch_sec_utc(s_sec))
     None => ()
   }
-  match until {
-    Some(u) => if @core.trim(u).length() > 0 { log_args.push("--until=" + u) }
+  match git_until_sec_opt {
+    Some(u_sec) => log_args.push("--until=" + @core.format_epoch_sec_utc(u_sec))
     None => ()
   }
-  let (lrc, lout, _) = run_git(repo_root, log_args)
+  let (lrc, lout, _) = run_git(git_root, log_args)
   let commits : Array[String] = []
   if lrc == 0 {
     for ln in @core.split_lines(lout) {
@@ -120,13 +242,13 @@ fn resolve_collect_window(
   } else {
     None
   }
-  match until {
-    Some(u) =>
-      if @core.trim(u).length() > 0 && snap_rev is None {
-        let (rrc, rout, _) = run_git(repo_root, [
+  match git_until_sec_opt {
+    Some(u_sec) =>
+      if snap_rev is None {
+        let (rrc, rout, _) = run_git(git_root, [
           "rev-list",
           "-1",
-          "--before=" + u,
+          "--before=" + @core.format_epoch_sec_utc(u_sec),
           "HEAD",
         ])
         if rrc == 0 && @core.trim(rout).length() > 0 {
@@ -135,19 +257,16 @@ fn resolve_collect_window(
       }
     None => ()
   }
-  let (hrc, head_full_out, _) = run_git(repo_root, ["rev-parse", "HEAD"])
+  let (hrc, head_full_out, _) = run_git(git_root, ["rev-parse", "HEAD"])
   let head_full = if hrc == 0 { @core.trim(head_full_out) } else { "" }
-  let (htrc, head_ct_out, _) = run_git(repo_root, [
+  let (htrc, head_ct_out, _) = run_git(git_root, [
     "show",
     "-s",
     "--format=%ct",
     "HEAD",
   ])
   let head_epoch_opt : Int64? = if htrc == 0 {
-    match @core.parse_int_opt(@core.trim(head_ct_out)) {
-      Some(v) => Some(v.to_int64())
-      None => None
-    }
+    @core.parse_int64_opt(@core.trim(head_ct_out))
   } else {
     None
   }
@@ -158,12 +277,8 @@ fn resolve_collect_window(
       if head_full.length() > 0 && rev != head_full {
         true
       } else {
-        match (until, head_epoch_opt) {
-          (Some(u), Some(hct)) =>
-            match @core.parse_iso_epoch_sec(u) {
-              Some(ue) => ue < hct - 3600L
-              None => false
-            }
+        match (git_until_sec_opt, head_epoch_opt) {
+          (Some(ue), Some(hct)) => ue < hct - 3600L
           _ => false
         }
       }
@@ -184,12 +299,14 @@ fn resolve_collect_window(
     "window_working_tree"
   }
   {
-    since,
-    until,
+    since: since_canon,
+    until: until_canon,
     window_commits,
     target_rev: if use_snap { snap_rev } else { display_rev },
     use_git_snapshot: use_snap,
     scope,
+    insufficient_coverage: false,
+    coverage_reason: "",
   }
 }
 

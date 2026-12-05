@@ -11,3 +11,38 @@ import {
   "hoskinson/agentic_crypto_core" @core,
   "hoskinson/agentic_crypto_field" @field,
 } for "test"
+
+options(
+  "alert-list": "-vartime",
+  "native-stub": [
+    "sfj_pub_dispatch.c",
+    "sfj_pub_tables.c",
+    "sfj_pub_k1_asm.S",
+    "sfj_pub_p256_asm.S",
+    "sfj_pub_arm_k1.c",
+    "sfj_pub_arm_p256.c",
+    "sfj_pub_stub.c",
+  ],
+  "link": {
+    "native": {
+      "stub-cc": "clang",
+      "stub-cc-flags": "-O2 -fno-lto -ffunction-sections -fdata-sections",
+      "cc-flags": "-O2 -ffunction-sections -fdata-sections",
+    },
+  },
+  targets: {
+    "ct_option.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "secp256k1.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "p256.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "fast_secp256k1.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "fast_secp256k1_native.mbt": [ "native" ],
+    "fast_secp256k1_portable.mbt": [ "wasm", "wasm-gc", "js" ],
+    "fast_p256.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "fast_p256_native.mbt": [ "native" ],
+    "fast_p256_portable.mbt": [ "wasm", "wasm-gc", "js" ],
+    "batch_verify.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "crypto_curve_test.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "crypto_curve_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "order13_exhaustive_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+  },
+)

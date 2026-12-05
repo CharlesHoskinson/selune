@@ -36,7 +36,8 @@ enum class Status : int32_t {
   Unsupported       = SF_ERR_UNSUPPORTED,
   SpawnFailed       = SF_ERR_SPAWN_FAILED,
   HandshakeMismatch = SF_ERR_HANDSHAKE_MISMATCH,
-  Cancelled         = SF_ERR_CANCELLED
+  Cancelled         = SF_ERR_CANCELLED,
+  Forked            = SF_ERR_FORKED
 };
 
 enum class VerifyOutcome : int32_t {
@@ -64,9 +65,21 @@ inline const char *status_name(Status s) noexcept {
     case Status::SpawnFailed:       return "SF_ERR_SPAWN_FAILED";
     case Status::HandshakeMismatch: return "SF_ERR_HANDSHAKE_MISMATCH";
     case Status::Cancelled:         return "SF_ERR_CANCELLED";
+    case Status::Forked:            return "SF_ERR_FORKED";
   }
   return "SF_ERR_UNKNOWN";
 }
+
+static_assert(sizeof(sf_abi_layout_info_t) == 64U, "sf_abi_layout_info_t ABI size frozen at 64 bytes");
+static_assert(offsetof(sf_context_config_t, struct_size) == 0U, "sf_context_config_t.struct_size at offset 0");
+static_assert(offsetof(sf_context_config_t, abi_version) == 4U, "sf_context_config_t.abi_version at offset 4");
+static_assert(offsetof(sf_build_info_t, struct_size) == 0U, "sf_build_info_t.struct_size at offset 0");
+static_assert(offsetof(sf_build_info_t, abi_version) == 4U, "sf_build_info_t.abi_version at offset 4");
+static_assert(offsetof(sf_mt_pool_limits_t, struct_size) == 0U, "sf_mt_pool_limits_t.struct_size at offset 0");
+static_assert(offsetof(sf_mt_pool_limits_t, abi_version) == 4U, "sf_mt_pool_limits_t.abi_version at offset 4");
+static_assert(offsetof(sf_mt_verify_item_t, profile) == 0U, "sf_mt_verify_item_t.profile at offset 0");
+static_assert(offsetof(sf_mt_batch_receipt_t, struct_size) == 0U, "sf_mt_batch_receipt_t.struct_size at offset 0");
+static_assert(offsetof(sf_mt_batch_receipt_t, abi_version) == 4U, "sf_mt_batch_receipt_t.abi_version at offset 4");
 
 class Error final : public std::runtime_error {
  public:
@@ -211,6 +224,12 @@ class Context final {
       uint32_t max_frame_bytes = SF_MAX_FRAME_BYTES,
       const std::array<uint8_t, 32> *expected_build_digest = nullptr,
       const std::array<uint8_t, 32> *expected_table_digest = nullptr) {
+    if (sf_abi_version() != SF_ABI_VERSION) {
+      throw Error(Status::BadAbi, "sf_abi_version");
+    }
+    sf_abi_layout_info_t local_layout = sf_abi_layout_local();
+    detail::throw_if_err(sf_abi_layout_check(&local_layout), "sf_abi_layout_check");
+
     sf_context_config_t cfg{};
     cfg.struct_size = static_cast<uint32_t>(sizeof(cfg));
     cfg.abi_version = SF_ABI_VERSION;

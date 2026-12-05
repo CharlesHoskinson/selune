@@ -1,0 +1,370 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 806" width="1280" height="806" role="img" aria-labelledby="sf-ap-title sf-ap-desc">
+  <title id="sf-ap-title">Silverfire v0.3.1 — 11-Stage Assurance Pipeline</title>
+  <desc id="sf-ap-desc">Layered architecture diagram of the 11-stage assurance pipeline for Selune v0.3.1 Silverfire Crucible (execution commit c4ebcfd, release tag v0.3.1 at 14a7922, CT digest bf99c7a7): Stage 1 EARS/OpenSpec (35 Jasmin, 24 ECDSA, 51 Wasm), Stage 2 MARS 1.0 Ledger (606/606 pins across 7/7 ledgers, 433 requirements / 533 total blocks), Stage 3 Adversarial Quint [L1] (32/32 Silverfire mutants plus 2 glue specs, 8/8 Conway separate), Stage 4 Lean 4.35.0 [L3] (253 audited theorems, 0 sorry, standard axioms only), Stage 5 moon prove [L2] (48/48 dual-prelude crypto goals via Why3/Z3/cvc5), Stage 6 Jasmin v2026.09.0 [L2] (30/30 DOIT/SCT, 26/26 checksafety, 8/9 cross-host byte parity), Stage 7 CBMC+Bitwuzla [L2] (14,289/14,289 C11 properties), Stage 8 Tribble Fuzzer [L0] (2,797,493 executions, 0 crashes), Stage 9 Dual-Host dudect [L0] (4/4 Admitted, bf99c7a7, max |t|=4.284), Stage 10 static disassembly, 3-lane -O2 CT ASM, nm symbol closure, and L2 LLVM-IR relational SMT (0 flagged findings in 114 scanned CT symbols, 31 zero-branch kernels, 0 secret symbols in selune_mcw), and Stage 11 Permanent Warden regression guards plus Lyapunov-bounded external arbitration (0C/0H, 36/36 CAG, T0-T3). Bottom panels separately show the Non-Upgradable L0-L3 Evidence Lattice (L2 release cap), the 3 ordinary Open for v0.3.2 rows (JasminSf002, JasminSf018, WasmSign051), and the 6 Permanent Wall NonUpgradableEvidence rows (JasminSf023, JasminSf024, WasmSign030, WasmSign047, WasmSign048, WasmSign049).</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#434D63"/>
+    </marker>
+  </defs>
+
+  <style>
+    .bg { fill: #FAF8F4; stroke: #DDD7CB; stroke-width: 1; }
+    .sans { font-family: "Liberation Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .mono { font-family: "Liberation Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .ink { fill: #141926; }
+    .sec { fill: #3B4559; }
+    .muted { fill: #58637A; }
+    .open-ink { fill: #854706; }
+    .open-sec { fill: #693B0A; }
+    .wall-ink { fill: #8B1E1E; }
+    .wall-sec { fill: #6B2323; }
+    .rule { stroke: #D8D2C6; stroke-width: 1; }
+    .flow { fill: none; stroke: #434D63; stroke-width: 1.6; }
+
+    /* Stage card fills and strokes by evidence kind/rank */
+    .card-spec   { fill: #FFFFFF; stroke: #647087; stroke-width: 1.3; }
+    .card-l3     { fill: #F4FAF8; stroke: #0F5C52; stroke-width: 1.5; }
+    .card-l2     { fill: #F3F7FC; stroke: #1B4978; stroke-width: 1.6; }
+    .card-l1     { fill: #FDF8EE; stroke: #8C530D; stroke-width: 1.5; }
+    .card-l0     { fill: #F6F7FA; stroke: #4B556B; stroke-width: 1.4; }
+    .card-static { fill: #F4F7F9; stroke: #355670; stroke-width: 1.5; }
+    .card-gate   { fill: #F6F4FA; stroke: #4D367A; stroke-width: 1.6; }
+
+    /* Header strip inside each card */
+    .hdr-spec   { fill: #EEF1F6; }
+    .hdr-l3     { fill: #E1F2EE; }
+    .hdr-l2     { fill: #E2ECF7; }
+    .hdr-l1     { fill: #F8EBD2; }
+    .hdr-l0     { fill: #E8ECF2; }
+    .hdr-static { fill: #E3ECF2; }
+    .hdr-gate   { fill: #EAE4F5; }
+
+    /* Rank / method pill badges */
+    .pill-spec   { fill: #FFFFFF; stroke: #647087; stroke-width: 1; }
+    .pill-l3     { fill: #0F5C52; }
+    .pill-l2     { fill: #1B4978; }
+    .pill-l1     { fill: #8C530D; }
+    .pill-l0     { fill: #434D63; }
+    .pill-static { fill: #355670; }
+    .pill-gate   { fill: #4D367A; }
+    .pill-open   { fill: #A35A0A; }
+    .pill-wall   { fill: #9B2C2C; }
+    .pill-txt    { fill: #FFFFFF; font-weight: 700; }
+
+    /* Bottom panels */
+    .panel-lat  { fill: #FFFFFF; stroke: #B8C2D4; stroke-width: 1.3; }
+    .panel-open { fill: #FFFBF2; stroke: #A35A0A; stroke-width: 1.65; stroke-dasharray: 6 4; }
+    .panel-wall { fill: #FDF6F6; stroke: #9B2C2C; stroke-width: 1.75; stroke-dasharray: 6 4; }
+    .row-l3 { fill: #EEF7F5; stroke: #0F5C52; stroke-width: 1; }
+    .row-l2 { fill: #E6EFF8; stroke: #1B4978; stroke-width: 1.6; }
+    .row-l1 { fill: #FCF3E3; stroke: #8C530D; stroke-width: 1; }
+    .row-l0 { fill: #F1F3F7; stroke: #5E6880; stroke-width: 1; }
+  </style>
+
+  <!-- Celestial Vellum Canvas -->
+  <rect class="bg" x="0.5" y="0.5" width="1279" height="805" rx="8"/>
+
+  <!-- Header -->
+  <text class="sans ink" x="28" y="33" font-size="18.5" font-weight="700">Silverfire v0.3.1 — 11-Stage Assurance Pipeline</text>
+  <text class="sans sec" x="28" y="55" font-size="12">Requirement-to-binary assurance flow, non-upgradable L0–L3 lattice, open v0.3.2 gaps, and permanent trust walls</text>
+
+  <!-- Top-Right Legend Chips -->
+  <g>
+    <rect x="676" y="14" width="74" height="23" rx="4" fill="#E1F2EE" stroke="#0F5C52" stroke-width="1.2"/>
+    <text class="sans" x="713" y="30" font-size="11.5" font-weight="700" fill="#0F5C52" text-anchor="middle">L3 Proof</text>
+
+    <rect x="758" y="14" width="96" height="23" rx="4" fill="#E2ECF7" stroke="#1B4978" stroke-width="1.3"/>
+    <text class="sans" x="806" y="30" font-size="11.5" font-weight="700" fill="#1B4978" text-anchor="middle">L2 Deductive</text>
+
+    <rect x="862" y="14" width="78" height="23" rx="4" fill="#F8EBD2" stroke="#8C530D" stroke-width="1.2"/>
+    <text class="sans" x="901" y="30" font-size="11.5" font-weight="700" fill="#8C530D" text-anchor="middle">L1 Model</text>
+
+    <rect x="948" y="14" width="92" height="23" rx="4" fill="#E8ECF2" stroke="#434D63" stroke-width="1.2"/>
+    <text class="sans" x="994" y="30" font-size="11.5" font-weight="700" fill="#434D63" text-anchor="middle">L0 Empirical</text>
+
+    <rect x="1048" y="14" width="92" height="23" rx="4" fill="#FFFBF2" stroke="#A35A0A" stroke-width="1.3" stroke-dasharray="4 2"/>
+    <text class="sans" x="1094" y="30" font-size="11.5" font-weight="700" fill="#854706" text-anchor="middle">v0.3.2 Open</text>
+
+    <rect x="1148" y="14" width="104" height="23" rx="4" fill="#FDF6F6" stroke="#9B2C2C" stroke-width="1.3" stroke-dasharray="4 2"/>
+    <text class="sans" x="1200" y="30" font-size="11.5" font-weight="700" fill="#9B2C2C" text-anchor="middle">Permanent Wall</text>
+
+    <text class="mono muted" x="1252" y="56" font-size="11.5" text-anchor="end">RC c4ebcfd · Tag v0.3.1 (14a7922) · CT bf99c7a7</text>
+  </g>
+
+  <line class="rule" x1="28" y1="72" x2="1252" y2="72"/>
+
+  <!-- ====================================================================== -->
+  <!-- BAND I: SPECIFICATION & MATHEMATICAL MODEL (STAGES 1 - 4)              -->
+  <!-- ====================================================================== -->
+  <g>
+    <text class="sans ink" x="104" y="130" font-size="12" font-weight="700" text-anchor="end">BAND I</text>
+    <text class="sans sec" x="104" y="148" font-size="12" text-anchor="end">Spec &amp;</text>
+    <text class="sans sec" x="104" y="164" font-size="12" text-anchor="end">Model</text>
+    <text class="mono muted" x="104" y="183" font-size="12" text-anchor="end">S1–S4</text>
+    <line class="rule" x1="114" y1="90" x2="114" y2="214"/>
+  </g>
+
+  <!-- Stage 1 -->
+  <g>
+    <rect class="card-spec" x="124" y="90" width="264" height="124" rx="6"/>
+    <path class="hdr-spec" d="M 130 90.6 L 382 90.6 Q 387.4 90.6 387.4 96 L 387.4 120 L 124.6 120 L 124.6 96 Q 124.6 90.6 130 90.6 Z"/>
+    <text class="sans ink" x="134" y="110" font-size="13" font-weight="700">S1 · EARS / OpenSpec</text>
+    <rect class="pill-spec" x="331" y="95" width="48" height="20" rx="3"/>
+    <text class="sans sec" x="355" y="109.5" font-size="11.5" font-weight="700" text-anchor="middle">SPEC</text>
+    <text class="sans ink" x="134" y="142" font-size="12.5" font-weight="700">35 Jasmin · 24 ECDSA · 51 Wasm</text>
+    <text class="sans sec" x="134" y="166" font-size="12">SHA-256 EARS clauses &amp; boundaries</text>
+    <text class="sans muted" x="134" y="190" font-size="11.5">Catches: scope drift &amp; vague intent</text>
+  </g>
+
+  <line class="flow" x1="388" y1="152" x2="410" y2="152" marker-end="url(#arrow)"/>
+
+  <!-- Stage 2 -->
+  <g>
+    <rect class="card-spec" x="412" y="90" width="264" height="124" rx="6"/>
+    <path class="hdr-spec" d="M 418 90.6 L 670 90.6 Q 675.4 90.6 675.4 96 L 675.4 120 L 412.6 120 L 412.6 96 Q 412.6 90.6 418 90.6 Z"/>
+    <text class="sans ink" x="422" y="110" font-size="13" font-weight="700">S2 · MARS 1.0 Ledger</text>
+    <rect class="pill-spec" x="623" y="95" width="44" height="20" rx="3"/>
+    <text class="sans sec" x="645" y="109.5" font-size="11.5" font-weight="700" text-anchor="middle">PIN</text>
+    <text class="sans ink" x="422" y="142" font-size="12.5" font-weight="700">606/606 pins · 7/7 ledgers</text>
+    <text class="sans sec" x="422" y="166" font-size="12">433 reqs (533 blocks) · 0 diags</text>
+    <text class="sans muted" x="422" y="190" font-size="11.5">Catches: stale pins &amp; vacuous rows</text>
+  </g>
+
+  <line class="flow" x1="676" y1="152" x2="698" y2="152" marker-end="url(#arrow)"/>
+
+  <!-- Stage 3 -->
+  <g>
+    <rect class="card-l1" x="700" y="90" width="264" height="124" rx="6"/>
+    <path class="hdr-l1" d="M 706 90.6 L 958 90.6 Q 963.4 90.6 963.4 96 L 963.4 120 L 700.6 120 L 700.6 96 Q 700.6 90.6 706 90.6 Z"/>
+    <text class="sans ink" x="710" y="110" font-size="13" font-weight="700">S3 · Adversarial Quint</text>
+    <rect class="pill-l1" x="918" y="95" width="37" height="20" rx="3"/>
+    <text class="sans pill-txt" x="936.5" y="109.5" font-size="11.5" text-anchor="middle">L1</text>
+    <text class="sans ink" x="710" y="142" font-size="12.5" font-weight="700">32/32 Silverfire mutants + 2 glue</text>
+    <text class="sans sec" x="710" y="166" font-size="12">16 cust · 8 mcw · 8 wasm (+8 Conway)</text>
+    <text class="sans muted" x="710" y="190" font-size="11.5">Catches: wal.v3 lag &amp; split-FFI leak</text>
+  </g>
+
+  <line class="flow" x1="964" y1="152" x2="986" y2="152" marker-end="url(#arrow)"/>
+
+  <!-- Stage 4 -->
+  <g>
+    <rect class="card-l3" x="988" y="90" width="264" height="124" rx="6"/>
+    <path class="hdr-l3" d="M 994 90.6 L 1246 90.6 Q 1251.4 90.6 1251.4 96 L 1251.4 120 L 988.6 120 L 988.6 96 Q 988.6 90.6 994 90.6 Z"/>
+    <text class="sans ink" x="998" y="110" font-size="13" font-weight="700">S4 · Lean 4.35.0</text>
+    <rect class="pill-l3" x="1206" y="95" width="37" height="20" rx="3"/>
+    <text class="sans pill-txt" x="1224.5" y="109.5" font-size="11.5" text-anchor="middle">L3</text>
+    <text class="sans ink" x="998" y="142" font-size="12.5" font-weight="700">253 theorems (215+38) · 0 sorry</text>
+    <text class="sans sec" x="998" y="166" font-size="12">Std axioms only · model scope</text>
+    <text class="sans muted" x="998" y="190" font-size="11.5">Catches: curve, RCB &amp; blinding bugs</text>
+  </g>
+
+  <!-- Serpentine connector S4 -> S5 -->
+  <path class="flow" d="M 1120 214 L 1120 228 L 256 228 L 256 240" marker-end="url(#arrow)"/>
+
+  <!-- ====================================================================== -->
+  <!-- BAND II: IMPLEMENTATION PROOF, VERIFIED CODEGEN & FUZZING (STAGES 5-8) -->
+  <!-- ====================================================================== -->
+  <g>
+    <text class="sans ink" x="104" y="282" font-size="12" font-weight="700" text-anchor="end">BAND II</text>
+    <text class="sans sec" x="104" y="300" font-size="12" text-anchor="end">Impl &amp;</text>
+    <text class="sans sec" x="104" y="316" font-size="12" text-anchor="end">Dynamic</text>
+    <text class="mono muted" x="104" y="335" font-size="12" text-anchor="end">S5–S8</text>
+    <line class="rule" x1="114" y1="242" x2="114" y2="366"/>
+  </g>
+
+  <!-- Stage 5 (L2 per MARS lattice.mbt & crypto-hard-gate-checklist.json) -->
+  <g>
+    <rect class="card-l2" x="124" y="242" width="264" height="124" rx="6"/>
+    <path class="hdr-l2" d="M 130 242.6 L 382 242.6 Q 387.4 242.6 387.4 248 L 387.4 272 L 124.6 272 L 124.6 248 Q 124.6 242.6 130 242.6 Z"/>
+    <text class="sans ink" x="134" y="262" font-size="13" font-weight="700">S5 · moon prove</text>
+    <rect class="pill-l2" x="342" y="247" width="37" height="20" rx="3"/>
+    <text class="sans pill-txt" x="360.5" y="261.5" font-size="11.5" text-anchor="middle">L2</text>
+    <text class="sans ink" x="134" y="294" font-size="12.5" font-weight="700">48/48 dual-prelude crypto</text>
+    <text class="sans sec" x="134" y="318" font-size="12">default + machine-int · Why3/Z3/cvc5</text>
+    <text class="sans muted" x="134" y="342" font-size="11.5">Catches: Int64 wrap &amp; carry bounds</text>
+  </g>
+
+  <line class="flow" x1="388" y1="304" x2="410" y2="304" marker-end="url(#arrow)"/>
+
+  <!-- Stage 6 -->
+  <g>
+    <rect class="card-l2" x="412" y="242" width="264" height="124" rx="6"/>
+    <path class="hdr-l2" d="M 418 242.6 L 670 242.6 Q 675.4 242.6 675.4 248 L 675.4 272 L 412.6 272 L 412.6 248 Q 412.6 242.6 418 242.6 Z"/>
+    <text class="sans ink" x="422" y="262" font-size="13" font-weight="700">S6 · Jasmin v2026.09.0</text>
+    <rect class="pill-l2" x="630" y="247" width="37" height="20" rx="3"/>
+    <text class="sans pill-txt" x="648.5" y="261.5" font-size="11.5" text-anchor="middle">L2</text>
+    <text class="sans ink" x="422" y="294" font-size="12.5" font-weight="700">30/30 DOIT/SCT · 26/26 safe</text>
+    <text class="sans sec" x="422" y="318" font-size="12">Coq ITree codegen · 8/9 host-parity</text>
+    <text class="sans muted" x="422" y="342" font-size="11.5">Catches: x86 CT breaks &amp; spills</text>
+  </g>
+
+  <line class="flow" x1="676" y1="304" x2="698" y2="304" marker-end="url(#arrow)"/>
+
+  <!-- Stage 7 -->
+  <g>
+    <rect class="card-l2" x="700" y="242" width="264" height="124" rx="6"/>
+    <path class="hdr-l2" d="M 706 242.6 L 958 242.6 Q 963.4 242.6 963.4 248 L 963.4 272 L 700.6 272 L 700.6 248 Q 700.6 242.6 706 242.6 Z"/>
+    <text class="sans ink" x="710" y="262" font-size="13" font-weight="700">S7 · CBMC + Bitwuzla</text>
+    <rect class="pill-l2" x="918" y="247" width="37" height="20" rx="3"/>
+    <text class="sans pill-txt" x="936.5" y="261.5" font-size="11.5" text-anchor="middle">L2</text>
+    <text class="sans ink" x="710" y="294" font-size="12.5" font-weight="700">14,289/14,289 C11 props</text>
+    <text class="sans sec" x="710" y="318" font-size="12">2,536 TCB + 11,753 ARM64 · 0 fail</text>
+    <text class="sans muted" x="710" y="342" font-size="11.5">Catches: C11 UB, OOB &amp; SF-01 order</text>
+  </g>
+
+  <line class="flow" x1="964" y1="304" x2="986" y2="304" marker-end="url(#arrow)"/>
+
+  <!-- Stage 8 -->
+  <g>
+    <rect class="card-l0" x="988" y="242" width="264" height="124" rx="6"/>
+    <path class="hdr-l0" d="M 994 242.6 L 1246 242.6 Q 1251.4 242.6 1251.4 248 L 1251.4 272 L 988.6 272 L 988.6 248 Q 988.6 242.6 994 242.6 Z"/>
+    <text class="sans ink" x="998" y="262" font-size="13" font-weight="700">S8 · Tribble Fuzzer</text>
+    <rect class="pill-l0" x="1206" y="247" width="37" height="20" rx="3"/>
+    <text class="sans pill-txt" x="1224.5" y="261.5" font-size="11.5" text-anchor="middle">L0</text>
+    <text class="sans ink" x="998" y="294" font-size="12.5" font-weight="700">2,797,493 execs · 0 crashes</text>
+    <text class="sans sec" x="998" y="318" font-size="12">5/5 targets · 3/3 neg controls</text>
+    <text class="sans muted" x="998" y="342" font-size="11.5">Catches: parser/ABI &amp; DER traps</text>
+  </g>
+
+  <!-- Serpentine connector S8 -> S9 -->
+  <path class="flow" d="M 1120 366 L 1120 380 L 304 380 L 304 392" marker-end="url(#arrow)"/>
+
+  <!-- ====================================================================== -->
+  <!-- BAND III: SHIPPED-BINARY CT, ISOLATION & GOVERNANCE (STAGES 9 - 11)    -->
+  <!-- ====================================================================== -->
+  <g>
+    <text class="sans ink" x="104" y="434" font-size="12" font-weight="700" text-anchor="end">BAND III</text>
+    <text class="sans sec" x="104" y="452" font-size="12" text-anchor="end">Binary &amp;</text>
+    <text class="sans sec" x="104" y="468" font-size="12" text-anchor="end">Gates</text>
+    <text class="mono muted" x="104" y="487" font-size="12" text-anchor="end">S9–S11</text>
+    <line class="rule" x1="114" y1="394" x2="114" y2="518"/>
+  </g>
+
+  <!-- Stage 9 -->
+  <g>
+    <rect class="card-l0" x="124" y="394" width="360" height="124" rx="6"/>
+    <path class="hdr-l0" d="M 130 394.6 L 478 394.6 Q 483.4 394.6 483.4 400 L 483.4 424 L 124.6 424 L 124.6 400 Q 124.6 394.6 130 394.6 Z"/>
+    <text class="sans ink" x="136" y="414" font-size="13" font-weight="700">S9 · Dual-Host dudect Timing</text>
+    <rect class="pill-l0" x="438" y="399" width="37" height="20" rx="3"/>
+    <text class="sans pill-txt" x="456.5" y="413.5" font-size="11.5" text-anchor="middle">L0</text>
+    <text class="sans ink" x="136" y="446" font-size="12.5" font-weight="700">4/4 Admitted (bf99c7a7) · max |t|=4.284</text>
+    <text class="sans sec" x="136" y="470" font-size="12">ARM64 &amp; x86-64 idle/16w · leaky |t|&gt;89</text>
+    <text class="sans muted" x="136" y="494" font-size="11.5">Catches: live timing &amp; Clang 23 neg_mask drift</text>
+  </g>
+
+  <line class="flow" x1="484" y1="456" x2="506" y2="456" marker-end="url(#arrow)"/>
+
+  <!-- Stage 10 (Static disassembly/symbol scans separated from L2 LLVM-IR SMT) -->
+  <g>
+    <rect class="card-static" x="508" y="394" width="360" height="124" rx="6"/>
+    <path class="hdr-static" d="M 514 394.6 L 862 394.6 Q 867.4 394.6 867.4 400 L 867.4 424 L 508.6 424 L 508.6 400 Q 508.6 394.6 514 394.6 Z"/>
+    <text class="sans ink" x="520" y="414" font-size="13" font-weight="700">S10 · Disasm, CT ASM, nm &amp; IR SMT</text>
+    <rect class="pill-static" x="795" y="399" width="64" height="20" rx="3"/>
+    <text class="sans pill-txt" x="827" y="413.5" font-size="11" text-anchor="middle">SCAN+IR</text>
+    <text class="sans ink" x="520" y="446" font-size="12.5" font-weight="700">0 flagged in 114 CT syms (31 branchless)</text>
+    <text class="sans sec" x="520" y="470" font-size="12">3-lane -O2 ASM/IR · nm 0 mcw · IR SMT [L2]</text>
+    <text class="sans muted" x="520" y="494" font-size="11.5">Catches: secret jne/cbz &amp; verify-worker syms</text>
+  </g>
+
+  <line class="flow" x1="868" y1="456" x2="890" y2="456" marker-end="url(#arrow)"/>
+
+  <!-- Stage 11 -->
+  <g>
+    <rect class="card-gate" x="892" y="394" width="360" height="124" rx="6"/>
+    <path class="hdr-gate" d="M 898 394.6 L 1246 394.6 Q 1251.4 394.6 1251.4 400 L 1251.4 424 L 892.6 424 L 892.6 400 Q 892.6 394.6 898 394.6 Z"/>
+    <text class="sans ink" x="904" y="414" font-size="13" font-weight="700">S11 · Warden + Bounded Audit</text>
+    <rect class="pill-gate" x="1193" y="399" width="50" height="20" rx="3"/>
+    <text class="sans pill-txt" x="1218" y="413.5" font-size="11.5" text-anchor="middle">GATE</text>
+    <text class="sans ink" x="904" y="446" font-size="12.5" font-weight="700">0C/0H Warden · 36/36 CAG · T0–T3</text>
+    <text class="sans sec" x="904" y="470" font-size="12">WD-API/ERR/ARENA/DRIFT · Lyapunov 14/14</text>
+    <text class="sans muted" x="904" y="494" font-size="11.5">Guards: API escape, stack arena &amp; audit loops</text>
+  </g>
+
+  <!-- Clean divider (no completion arrow implying Warden resolves open gaps or walls) -->
+  <line class="rule" x1="28" y1="536" x2="1252" y2="536"/>
+
+  <!-- ====================================================================== -->
+  <!-- BAND IV: L0-L3 LATTICE · OPEN FOR v0.3.2 · PERMANENT WALL              -->
+  <!-- ====================================================================== -->
+
+  <!-- Left Panel: Non-Upgradable L0-L3 Evidence Lattice -->
+  <g>
+    <rect class="panel-lat" x="28" y="550" width="548" height="224" rx="6"/>
+    <text class="sans ink" x="42" y="573" font-size="13" font-weight="700">Non-Upgradable L0–L3 Evidence Lattice</text>
+    <text class="mono muted" x="562" y="573" font-size="11.5" text-anchor="end">no silent promotion</text>
+
+    <!-- L3 -->
+    <rect class="row-l3" x="40" y="585" width="524" height="30" rx="4"/>
+    <rect class="pill-l3" x="45" y="590" width="32" height="20" rx="3"/>
+    <text class="sans pill-txt" x="61" y="604" font-size="11.5" text-anchor="middle">L3</text>
+    <text class="sans ink" x="86" y="604" font-size="11.5"><tspan font-weight="700">Kernel Proof (Model):</tspan> Lean 4.35.0 (253 thms, 0 sorry, std axioms)</text>
+
+    <!-- L2 Ceiling -->
+    <rect class="row-l2" x="40" y="621" width="524" height="30" rx="4"/>
+    <rect class="pill-l2" x="45" y="626" width="32" height="20" rx="3"/>
+    <text class="sans pill-txt" x="61" y="640" font-size="11.5" text-anchor="middle">L2</text>
+    <text class="sans ink" x="86" y="640" font-size="11.5"><tspan font-weight="700" fill="#1B4978">Deductive [CAP]:</tspan> moon prove (48/48) · Jasmin · CBMC · IR SMT</text>
+
+    <!-- L1 -->
+    <rect class="row-l1" x="40" y="657" width="524" height="30" rx="4"/>
+    <rect class="pill-l1" x="45" y="662" width="32" height="20" rx="3"/>
+    <text class="sans pill-txt" x="61" y="676" font-size="11.5" text-anchor="middle">L1</text>
+    <text class="sans ink" x="86" y="676" font-size="11.5"><tspan font-weight="700">Bounded Model:</tspan> Quint (32/32 Silverfire mutants + 2 glue specs)</text>
+
+    <!-- L0 -->
+    <rect class="row-l0" x="40" y="693" width="524" height="30" rx="4"/>
+    <rect class="pill-l0" x="45" y="698" width="32" height="20" rx="3"/>
+    <text class="sans pill-txt" x="61" y="712" font-size="11.5" text-anchor="middle">L0</text>
+    <text class="sans ink" x="86" y="712" font-size="11.5"><tspan font-weight="700">Empirical:</tspan> Tribble (2,797,493) · dudect (4/4) · BrowserStack 6/6</text>
+
+    <text class="sans sec" x="42" y="744" font-size="11.5">Static scans (objdump, 3-lane CT ASM, nm) report scoped disassembly/inspection.</text>
+    <text class="sans muted" x="42" y="761" font-size="11.5">Lower ranks never promote; deterministic hard blocks override arbiter verdicts.</text>
+  </g>
+
+  <!-- Middle Panel: Open for v0.3.2 (Deferred) -->
+  <g>
+    <rect class="panel-open" x="592" y="550" width="312" height="224" rx="6"/>
+    <text class="sans open-ink" x="606" y="573" font-size="13" font-weight="700">Open for v0.3.2</text>
+    <rect class="pill-open" x="832" y="558" width="58" height="21" rx="3"/>
+    <text class="sans pill-txt" x="861" y="572.5" font-size="11" text-anchor="middle">3 OPEN</text>
+
+    <text class="sans open-ink" x="606" y="601" font-size="11.5" font-weight="700">JasminSf002 · native-test</text>
+    <text class="sans open-sec" x="606" y="617" font-size="11.5">p256_point_pub.s byte parity (8/9 identical)</text>
+
+    <text class="sans open-ink" x="606" y="646" font-size="11.5" font-weight="700">JasminSf018 · binsec (L2 cap)</text>
+    <text class="sans open-sec" x="606" y="662" font-size="11.5">Linked BINSEC/Rel on final release ELFs</text>
+
+    <text class="sans open-ink" x="606" y="691" font-size="11.5" font-weight="700">WasmSign051 · ct-receipt (L0)</text>
+    <text class="sans open-sec" x="606" y="707" font-size="11.5">Scoped browser timing empirical follow-up</text>
+
+    <text class="sans open-sec" x="606" y="744" font-size="11.5">Ordinary open rows within the v0.3.1 cap;</text>
+    <text class="sans open-ink" x="606" y="761" font-size="11.5" font-weight="700">deferred to v0.3.2 (zero release credit).</text>
+  </g>
+
+  <!-- Right Panel: Permanent Wall (NonUpgradableEvidence) -->
+  <g>
+    <rect class="panel-wall" x="920" y="550" width="332" height="224" rx="6"/>
+    <text class="sans wall-ink" x="934" y="573" font-size="13" font-weight="700">Permanent Wall</text>
+    <rect class="pill-wall" x="1174" y="558" width="64" height="21" rx="3"/>
+    <text class="sans pill-txt" x="1206" y="572.5" font-size="11" text-anchor="middle">6 WALLS</text>
+
+    <text class="sans wall-ink" x="934" y="599" font-size="11.5" font-weight="700">JasminSf023 · A4 silicon timing</text>
+    <text class="sans wall-sec" x="934" y="615" font-size="11.5">x86 DOITM &amp; ARM64 PSTATE.DIT contracts</text>
+
+    <text class="sans wall-ink" x="934" y="639" font-size="11.5" font-weight="700">JasminSf024 · unlinked Coq CT cone</text>
+    <text class="sans wall-sec" x="934" y="655" font-size="11.5">Jasmin v2026.09.0 CT unlinked (0 credit)</text>
+
+    <text class="sans wall-ink" x="934" y="679" font-size="11.5" font-weight="700">WasmSign030 / 047 · host &amp; isolation</text>
+    <text class="sans wall-sec" x="934" y="695" font-size="11.5">OS/browser/WebCrypto/RNG; process &amp; JIT</text>
+
+    <text class="sans wall-ink" x="934" y="719" font-size="11.5" font-weight="700">WasmSign048 / 049 · wipe &amp; freshness</text>
+    <text class="sans wall-sec" x="934" y="735" font-size="11.5">Off-RAM copies/swap; whole-store rollback</text>
+
+    <text class="sans wall-ink" x="934" y="761" font-size="11.5" font-weight="700">All 6 stay status=open, upgradable=false.</text>
+  </g>
+
+  <!-- Footer -->
+  <text class="sans muted" x="28" y="793" font-size="11.5">Selûne v0.3.1 ("Silverfire Crucible") · Assurance Pipeline · Positive Checks × Negative Invariants</text>
+  <text class="mono muted" x="1252" y="793" font-size="11.5" text-anchor="end">0 sorry · 606/606 MARS · 14,289 CBMC · 0C/0H Warden</text>
+</svg>

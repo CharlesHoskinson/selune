@@ -784,3 +784,169 @@ test "mt_dispatch_empty_and_single_tx_batches_w_invariant" {
     }
   }
 }
+
+///|
+test "Finding #22: verify_checked_tx_bindings fails closed on payload, sender, signer key, nonce, and envelope substitution" {
+  let (ctx, _parent_store, raws, seeds) = mt_test_setup_utxo_fixture(3, false)
+  let base_raw = clone_raw_tx(raws[0])
+
+  // Helper: run `public_precheck_multicore` with a rogue dispatcher that substitutes
+  // `forged_checked` (validly signed for a different tx sharing tx_id & slot) at slot 0.
+  let run_with_dispatch_sub = fn(forged : CheckedTx) -> Result[
+    MulticorePrecheckOutput,
+    MulticoreInfraError,
+  ] {
+    let rogue = PrecheckChunkExecutor::from_dispatch_fn(ctx, fn(
+      epoch,
+      _workers,
+      leases,
+    ) {
+      let replies : Array[PrecheckChunkReply] = []
+      for lease in leases {
+        let outcomes : Array[(Int, PrecheckSlotOutcome)] = []
+        for j = 0; j < lease.items.length(); j = j + 1 {
+          let s = lease.start_slot + j
+          if s == 0 {
+            outcomes.push((s, PrecheckSlotOutcome::Accepted(forged)))
+          } else {
+            outcomes.push(
+              (
+                s,
+                PrecheckSlotOutcome::Accepted(
+                  public_precheck(lease.items[j], ctx).unwrap(),
+                ),
+              ),
+            )
+          }
+        }
+        replies.push({
+          epoch,
+          worker_id: lease.worker_id,
+          start_slot: lease.start_slot,
+          item_count: lease.items.length(),
+          slot_outcomes: outcomes,
+        })
+      }
+      Ok(replies)
+    })
+    public_precheck_multicore(raws, ctx, 2, 2, rogue)
+  }
+
+  let run_with_chunk_sub = fn(forged : CheckedTx) -> Result[
+    MulticorePrecheckOutput,
+    MulticoreInfraError,
+  ] {
+    let rogue_chunk = PrecheckChunkExecutor::from_chunk_fn(fn(
+      start_slot,
+      items,
+    ) {
+      let out : Array[CheckedTx] = []
+      for j = 0; j < items.length(); j = j + 1 {
+        if start_slot + j == 0 {
+          out.push(forged)
+        } else {
+          out.push(public_precheck(items[j], ctx).unwrap())
+        }
+      }
+      Ok(out)
+    })
+    public_precheck_multicore(raws, ctx, 2, 2, rogue_chunk)
+  }
+
+  // Positive control: genuine CheckedTx passes verify_checked_tx_bindings and dispatch.
+  let genuine_checked = public_precheck(base_raw, ctx).unwrap()
+  assert_true(verify_checked_tx_bindings(genuine_checked, base_raw, ctx) is Ok(_))
+  assert_true(run_with_dispatch_sub(genuine_checked) is Ok(_))
+
+  // 1. Payload bytes tamper (same tx_id, slot, sender, auth_key_id, nonce; different payload).
+  let alt_payload_raw = sign_raw_tx(
+    {
+      ..clone_raw_tx(base_raw),
+      payload: TxPayload::Custom(b"substituted-payload-bytes"),
+    },
+    ctx,
+    seeds[0],
+  ).unwrap()
+  let alt_payload_checked = public_precheck(alt_payload_raw, ctx).unwrap()
+  assert_true(
+    verify_checked_tx_bindings(alt_payload_checked, base_raw, ctx)
+    is Err(MulticoreInfraError::ProtocolError(_)),
+  )
+  assert_true(
+    run_with_dispatch_sub(alt_payload_checked)
+    is Err(MulticoreInfraError::ProtocolError(_)),
+  )
+  assert_true(
+    run_with_chunk_sub(alt_payload_checked)
+    is Err(MulticoreInfraError::ProtocolError(_)),
+  )
+
+  // 2. Sender tamper (same tx_id, slot, auth_key_id, nonce, payload; different sender).
+  let alt_sender_raw = sign_raw_tx(
+    { ..clone_raw_tx(base_raw), sender: "mallory_substituted" },
+    ctx,
+    seeds[0],
+  ).unwrap()
+  let alt_sender_checked = public_precheck(alt_sender_raw, ctx).unwrap()
+  assert_true(
+    verify_checked_tx_bindings(alt_sender_checked, base_raw, ctx)
+    is Err(MulticoreInfraError::ProtocolError(_)),
+  )
+  assert_true(
+    run_with_dispatch_sub(alt_sender_checked)
+    is Err(MulticoreInfraError::ProtocolError(_)),
+  )
+
+  // 3. Signer key (`auth_key_id` + `sender_pubkey_hex`) tamper (signed by another registered key k_1).
+  let pk1_hex = bytes_to_hex(ed25519_public_key_from_seed(seeds[1]).unwrap())
+  let alt_signer_raw = sign_raw_tx(
+    {
+      ..clone_raw_tx(base_raw),
+      auth_key_id: "k_1",
+      sender_pubkey_hex: pk1_hex,
+    },
+    ctx,
+    seeds[1],
+  ).unwrap()
+  let alt_signer_checked = public_precheck(alt_signer_raw, ctx).unwrap()
+  assert_true(
+    verify_checked_tx_bindings(alt_signer_checked, base_raw, ctx)
+    is Err(MulticoreInfraError::ProtocolError(_)),
+  )
+  assert_true(
+    run_with_dispatch_sub(alt_signer_checked)
+    is Err(MulticoreInfraError::ProtocolError(_)),
+  )
+
+  // 4. Nonce tamper (same tx_id, slot, sender, auth_key_id, payload; different nonce).
+  let alt_nonce_raw = sign_raw_tx(
+    { ..clone_raw_tx(base_raw), nonce: base_raw.nonce + 1L },
+    ctx,
+    seeds[0],
+  ).unwrap()
+  let alt_nonce_checked = public_precheck(alt_nonce_raw, ctx).unwrap()
+  assert_true(
+    verify_checked_tx_bindings(alt_nonce_checked, base_raw, ctx)
+    is Err(MulticoreInfraError::ProtocolError(_)),
+  )
+  assert_true(
+    run_with_dispatch_sub(alt_nonce_checked)
+    is Err(MulticoreInfraError::ProtocolError(_)),
+  )
+
+  // 5. Envelope (`tx_gas_limit`) tamper (same tx_id, slot, sender, nonce, payload; different gas limit).
+  let alt_gas_raw = sign_raw_tx(
+    { ..clone_raw_tx(base_raw), tx_gas_limit: base_raw.tx_gas_limit + 1L },
+    ctx,
+    seeds[0],
+  ).unwrap()
+  let alt_gas_checked = public_precheck(alt_gas_raw, ctx).unwrap()
+  assert_true(
+    verify_checked_tx_bindings(alt_gas_checked, base_raw, ctx)
+    is Err(MulticoreInfraError::ProtocolError(_)),
+  )
+  assert_true(
+    run_with_dispatch_sub(alt_gas_checked)
+    is Err(MulticoreInfraError::ProtocolError(_)),
+  )
+}

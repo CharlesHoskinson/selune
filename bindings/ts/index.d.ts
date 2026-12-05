@@ -48,6 +48,77 @@ export declare const MtOpKind: {
 };
 export type MtOpKindCode = (typeof MtOpKind)[keyof typeof MtOpKind];
 
+export declare const VERDICT_INVALID_ITEM: 251;
+
+export declare const HostToWorkerMsgType: {
+  readonly INIT: "INIT";
+  readonly CHUNK_REQ: "CHUNK_REQ";
+  readonly DRAIN: "DRAIN";
+  readonly SHUTDOWN: "SHUTDOWN";
+};
+
+export declare const WorkerToHostMsgType: {
+  readonly READY: "READY";
+  readonly CHUNK_RESP: "CHUNK_RESP";
+  readonly DRAINED: "DRAINED";
+  readonly ERROR: "ERROR";
+};
+
+export type HostToWorkerMessage =
+  | {
+      readonly type: "INIT";
+      readonly workerId: number;
+      readonly generation: number;
+      readonly backend: "wasm-gc" | "js";
+      readonly wasmUrl?: string;
+      readonly wasmBytes: Uint8Array | null;
+      readonly jsModuleUrl?: string;
+      readonly verifyModuleUrl: string | null;
+      readonly verifyExportName: string;
+      readonly epoch: bigint;
+    }
+  | {
+      readonly type: "CHUNK_REQ";
+      readonly generation: number | null;
+      readonly epoch: bigint;
+      readonly frame: Uint8Array;
+    }
+  | {
+      readonly type: "DRAIN";
+      readonly generation: number | null;
+    }
+  | {
+      readonly type: "SHUTDOWN";
+      readonly generation: number | null;
+    };
+
+export type WorkerToHostMessage =
+  | {
+      readonly type: "READY";
+      readonly workerId: number;
+      readonly generation: number;
+      readonly frame: Uint8Array;
+    }
+  | {
+      readonly type: "CHUNK_RESP";
+      readonly workerId: number;
+      readonly generation: number;
+      readonly epoch: bigint | null;
+      readonly frame: Uint8Array;
+    }
+  | {
+      readonly type: "DRAINED";
+      readonly workerId: number;
+      readonly generation: number;
+    }
+  | {
+      readonly type: "ERROR";
+      readonly workerId: number;
+      readonly generation: number;
+      readonly code: number;
+      readonly message: string;
+    };
+
 export type VerifyOutcome = "Valid" | "InvalidSignature" | "MalformedInput";
 
 export type ByteInput = Uint8Array | ArrayBuffer | string;
@@ -86,6 +157,10 @@ export interface MtPoolConfig {
   readonly mode?: "sha256" | "ecdsa";
   readonly wasmUrl?: string;
   readonly jsModuleUrl?: string;
+  readonly expectedBuildDigest?: Uint8Array | string;
+  readonly expectedTableDigest?: Uint8Array | string;
+  readonly expectedArtifactDigest?: Uint8Array | string;
+  readonly expectedVerifierDigest?: Uint8Array | string;
   readonly verifyModuleUrl?: string;
   readonly verifyExportName?: string;
 }
@@ -109,6 +184,10 @@ export interface SilverfireMtPool {
   readonly backend: "wasm-gc" | "js";
   readonly runtime: "node" | "browser";
   readonly closed: boolean;
+  readonly buildDigest: Uint8Array;
+  readonly artifactDigest: Uint8Array;
+  readonly tableDigest: Uint8Array;
+  readonly verifierDigest: Uint8Array | null;
   runBatch(
     opKind: MtOpKindCode,
     items: ReadonlyArray<Uint8Array | ArrayBuffer>,
@@ -126,7 +205,7 @@ export interface SilverfireMtPool {
     encodedItems: ReadonlyArray<Uint8Array>,
     options?: MtBatchRunOptions,
   ): Promise<MtBatchReceipt>;
-  cancelActiveBatch(): void;
+  cancelActiveBatch(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -149,6 +228,11 @@ export declare function verifyEcdsaBitcoinDer(
   derSignature: Uint8Array | string,
 ): VerifyResult;
 
+/**
+ * Verify a secp256k1 DER signature under strict low-S canonical DER rules
+ * (`Secp256k1BitcoinDer`), matching `verifyEcdsaBitcoinDer`,
+ * `SfProfile.SECP256K1_BITCOIN_DER`, and batch op 4 (`MtOpKind.EcdsaSecp256k1Der`).
+ */
 export declare function verifyEcdsaSecp256k1Der(
   publicKey: Uint8Array | string,
   digest32: Uint8Array | string,
@@ -174,5 +258,9 @@ export declare function encodeEcdsaBatchItem(
   digest32: Uint8Array | string,
   signature: Uint8Array | string,
 ): Uint8Array;
+
+export declare function decodeHostToWorker(msg: unknown): HostToWorkerMessage;
+export declare function decodeWorkerToHost(msg: unknown): WorkerToHostMessage;
+export declare function normalizeCustomVerdict(slot: number, res: unknown): MtSlotVerdict;
 
 export declare function openMtPool(config?: MtPoolConfig): Promise<SilverfireMtPool>;

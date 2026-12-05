@@ -19,60 +19,135 @@
   font-style: italic;
 }
 
-/* Hero */
+/* Hero (7 cols copy, 5 cols inline ratio SVG) */
 .sf-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
-  gap: 2rem;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 1.75rem 2rem;
   align-items: center;
   margin-top: 0 !important;
-  padding: 2rem;
+  padding: 1.75rem 2rem;
   border-radius: var(--selune-radius-lg);
   background: var(--selune-surface-low);
   border: 1px solid var(--selune-border-subtle);
 }
 
 .sf-kicker {
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.55rem;
   font-family: var(--selune-font-mono);
-  font-size: 0.85rem;
-  letter-spacing: 0.04em;
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--selune-silverfire) !important;
 }
 
 .sf-hero h1 {
-  margin: 0 0 1rem;
+  margin: 0 0 0.9rem;
   font-family: var(--selune-font-display);
-  font-size: clamp(1.7rem, 4vw, 2.6rem);
-  line-height: 1.15;
+  font-size: clamp(1.45rem, 2.75vw, 2.05rem);
+  line-height: 1.18;
+  color: var(--selune-text-primary);
+}
+
+.sf-hero .hero-lead {
+  margin: 0;
+  font-size: 0.96rem;
+  line-height: 1.62;
+  color: var(--selune-text-secondary);
+}
+
+.sf-hero .hero-lead strong {
   color: var(--selune-text-primary);
 }
 
 .sf-cta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
-  margin-top: 1.25rem;
+  gap: 0.55rem;
+  margin-top: 1.15rem;
 }
 
-.sf-hero-media {
+.sf-hero-jump {
+  margin: 0.85rem 0 0;
+  font-family: var(--selune-font-mono);
+  font-size: 0.82rem;
+  color: var(--selune-text-secondary);
+}
+
+.sf-hero-plot {
   margin: 0;
-  display: flex;
-  justify-content: center;
+  padding: 0.85rem 0.95rem 0.65rem;
+  border-radius: var(--selune-radius-md);
+  background: var(--selune-surface);
+  border: 1px solid var(--selune-border-subtle);
+  min-width: 0;
 }
 
-.sf-hero-media img {
-  width: 100%;
-  max-width: 360px;
-  height: auto;
-  border-radius: 50%;
+.sf-hero-plot figcaption {
+  margin-top: 0.45rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--selune-text-secondary);
 }
 
-/* USP strip */
+/* Full-width 4-entry Tufte numeric strip (no cards or glows) */
+.sf-strip-section {
+  margin-top: 1.25rem !important;
+}
+
+.sf-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--selune-border-subtle);
+  border-bottom: 1px solid var(--selune-border-subtle);
+  list-style: none;
+}
+
+.sf-strip li {
+  padding: 0.2rem 1rem;
+  border-left: 1px solid var(--selune-border-subtle);
+}
+
+.sf-strip li:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.sf-strip-val {
+  display: block;
+  font-family: var(--selune-font-mono);
+  font-size: 1.35rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  color: var(--selune-moonglow);
+}
+
+.sf-strip-lbl {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.84rem;
+  color: var(--selune-text-secondary);
+}
+
+.sf-strip-links {
+  margin: 0.55rem 0 0;
+  font-family: var(--selune-font-mono);
+  font-size: 0.82rem;
+  color: var(--selune-text-secondary);
+}
+
+/* USP strip (4 blocks in 2x2; 3-col variant preserved for Jasmin tier cards) */
 .sf-usp {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
+}
+
+.sf-usp.sf-usp-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .sf-usp-card {
@@ -82,15 +157,29 @@
   border-top: 3px solid var(--selune-silverfire);
 }
 
-.sf-usp-card h2 {
+.sf-usp-card h2,
+.sf-usp-card h3 {
   margin: 0 0 0.6rem;
-  font-size: 1.1rem;
+  font-size: 1.08rem;
+  font-family: var(--selune-font-display);
+  color: var(--selune-text-primary);
 }
 
 .sf-usp-card p {
-  margin: 0;
-  font-size: 0.93rem;
+  margin: 0 0 0.65rem;
+  font-size: 0.92rem;
   line-height: 1.6;
+}
+
+.sf-usp-card p:last-child {
+  margin-bottom: 0;
+}
+
+.sf-usp-receipts {
+  font-family: var(--selune-font-mono);
+  font-size: 0.78rem !important;
+  color: var(--selune-text-secondary) !important;
+  overflow-wrap: anywhere;
 }
 
 /* Tier 0 stats */
@@ -233,6 +322,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
+}
+
+.sf-usp + .sf-bones,
+.sf-badges + .sf-bones {
+  margin-top: 1.25rem;
 }
 
 .sf-bone {
@@ -653,19 +747,41 @@
 }
 
 /* Responsive */
-@media (max-width: 1024px) {
+@media (max-width: 1080px) {
+  .sf-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.5rem;
+  }
+  .sf-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 0;
+  }
+  .sf-strip li:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
   .sf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sf-usp,
-  .sf-badges { grid-template-columns: minmax(0, 1fr); }
+  .sf-usp.sf-usp-4,
+  .sf-badges,
+  .sf-schnorr-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 760px) {
   .sf-hero {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 1.25rem;
+    padding: 1.2rem;
   }
-  .sf-hero-media { order: -1; }
-  .sf-hero-media img { max-width: 220px; }
+  .sf-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sf-strip li {
+    padding: 0.45rem 0;
+    border-left: 0;
+    border-top: 1px solid var(--selune-border-subtle);
+  }
+  .sf-strip li:first-child {
+    border-top: 0;
+  }
   .sf-bones,
   .sf-stats { grid-template-columns: minmax(0, 1fr); }
   .cag-gate { grid-template-columns: minmax(0, 1fr); }
@@ -673,40 +789,392 @@
   .sf-cta .btn { width: 100%; }
 }
 
-/* Chart tick labels (HTML, so they never shrink below readable size) */
-.sf-chart-box {
-  position: relative;
-  max-width: 760px;
-  margin: 0 auto 1.8rem 2.6rem;
+/* ==========================================================================
+   Tufte Benchmark Workbench, Inline SVG Plots, Disclosure & Proof Drawer
+   ========================================================================== */
+.sf-plot-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
 }
-@media (min-width: 900px) {
-  .sf-chart-box { margin-left: auto; }
+
+.sf-plot-svg {
+  display: block;
+  flex-shrink: 0;
+  max-width: none;
+  margin: 0 auto;
 }
-.sf-tick span {
-  position: absolute;
+
+.sf-plot-svg text {
+  font-size: 12px;
+  font-family: var(--selune-font-sans);
+  fill: var(--selune-text-primary);
+}
+
+.sf-plot-svg text.sf-svg-mono {
+  font-family: var(--selune-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sf-plot-svg text.sf-svg-muted {
+  fill: var(--selune-text-secondary);
+}
+
+.sf-plot-svg text.sf-svg-accent {
+  fill: var(--selune-moonglow);
+  font-weight: 700;
+}
+
+.sf-plot-svg text.sf-svg-bold {
+  font-weight: 700;
+}
+
+.sf-plot-svg text.sf-svg-warn {
+  fill: var(--selune-waxing);
+  font-weight: 700;
+}
+
+.sf-plot-svg .sf-svg-hairline {
+  stroke: var(--selune-border-subtle);
+  stroke-width: 1;
+}
+
+.sf-plot-svg .sf-svg-refline {
+  stroke: var(--selune-text-secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.sf-plot-svg .sf-svg-gateline {
+  stroke: var(--selune-waxing);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.sf-plot-svg .sf-svg-break {
+  stroke: var(--selune-text-secondary);
+  stroke-width: 1.5;
+}
+
+/* Equal ink weight for wins AND losses left of 1.00x */
+.sf-plot-svg .sf-svg-bar-x86 {
+  fill: var(--selune-silverfire);
+}
+
+.sf-plot-svg .sf-svg-bar-ref {
+  fill: var(--selune-border-strong);
+}
+
+.sf-plot-svg .sf-svg-diamond {
+  fill: var(--selune-surface);
+  stroke: var(--selune-text-primary);
+  stroke-width: 2;
+}
+
+.sf-plot-svg .sf-svg-seg-kernel {
+  fill: var(--selune-silverfire);
+}
+
+.sf-plot-svg .sf-svg-seg-durable {
+  fill: var(--selune-amethyst);
+}
+
+.sf-plot-svg .sf-svg-line-x86 {
+  fill: none;
+  stroke: var(--selune-silverfire);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sf-plot-svg .sf-svg-line-arm {
+  fill: none;
+  stroke: var(--selune-moonglow);
+  stroke-width: 2.5;
+  stroke-dasharray: 7 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sf-plot-svg .sf-svg-pt-x86 {
+  fill: var(--selune-silverfire);
+}
+
+.sf-plot-svg .sf-svg-pt-arm {
+  fill: var(--selune-surface);
+  stroke: var(--selune-moonglow);
+  stroke-width: 2;
+}
+
+.sf-plot-svg .sf-svg-dot {
+  fill: var(--selune-silverfire);
+  fill-opacity: 0.72;
+}
+
+.sf-plot-svg .sf-svg-dot-max {
+  fill: var(--selune-waxing);
+  stroke: var(--selune-text-primary);
+  stroke-width: 1.5;
+}
+
+.sf-plot-svg .sf-svg-dot-ctrl {
+  fill: var(--selune-umbra);
+}
+
+.sf-plot-svg .sf-svg-mark-kernel {
+  fill: var(--selune-moonglow);
+}
+
+.sf-plot-svg .sf-svg-mark-warm {
+  fill: var(--selune-surface);
+  stroke: var(--selune-silverfire);
+  stroke-width: 2;
+}
+
+.sf-plot-svg .sf-svg-mark-cold {
+  fill: var(--selune-amethyst);
+}
+
+.sf-plot-svg .sf-svg-span {
+  stroke: var(--selune-border-strong);
+  stroke-width: 1.5;
+}
+
+.sf-plot-svg .sf-mark {
+  cursor: pointer;
+}
+
+.sf-plot-svg .sf-mark:focus-visible {
+  outline: 2px solid var(--selune-silverfire);
+  outline-offset: 2px;
+}
+
+.sf-plot-svg .sf-mark-hit {
+  fill: transparent;
+}
+
+.sf-plot-svg .sf-mark:hover .sf-mark-hit {
+  fill: var(--selune-surface-high);
+  fill-opacity: 0.45;
+}
+
+/* Workbench controls & panels */
+.sf-wb-panel {
+  margin: 1.25rem 0 1.5rem;
+  padding: 1.1rem 1.25rem;
+  border-radius: var(--selune-radius-md);
+  background: var(--selune-surface);
+  border: 1px solid var(--selune-border-subtle);
+}
+
+.sf-wb-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--selune-border-subtle);
+}
+
+.sf-wb-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: center;
+}
+
+.sf-wb-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.sf-wb-group-label {
   font-family: var(--selune-font-mono);
   font-size: 0.78rem;
-  line-height: 1;
   color: var(--selune-text-secondary);
-  white-space: nowrap;
+  margin-right: 0.15rem;
 }
-.sf-ticks-x span { top: calc(100% + 0.4rem); transform: translateX(-50%); }
-.sf-ticks-y span { right: calc(100% + 0.35rem); transform: translateY(-50%); }
-.sf-tx-1 { left: 6.25%; }
-.sf-tx-2 { left: 10.19%; }
-.sf-tx-4 { left: 18.08%; }
-.sf-tx-8 { left: 33.83%; }
-.sf-tx-16 { left: 65.36%; }
-.sf-tx-24 { left: 96.88%; }
-.sf-ty-0 { top: 93.75%; }
-.sf-ty-4 { top: 79.16%; }
-.sf-ty-8 { top: 64.59%; }
-.sf-ty-12 { top: 50%; }
-.sf-ty-16 { top: 35.41%; }
-.sf-ty-20 { top: 20.84%; }
-.sf-ty-24 { top: 6.25%; }
-.sf-ticks-y .sf-ty-0 { display: none; }
+
+.sf-wb-btn {
+  min-height: 32px;
+  padding: 0.25rem 0.7rem;
+  border-radius: var(--selune-radius-pill);
+  border: 1px solid var(--selune-border-strong);
+  background: var(--selune-surface-low);
+  color: var(--selune-text-primary);
+  font-family: var(--selune-font-mono);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.sf-wb-btn:hover {
+  border-color: var(--selune-silverfire);
+}
+
+.sf-wb-btn[aria-pressed="true"] {
+  background: var(--selune-silverfire-bg);
+  border-color: var(--selune-silverfire);
+  color: var(--selune-sys-color-on-secondary-container);
+  font-weight: 600;
+}
+
+.sf-wb-btn:focus-visible {
+  outline: 2px solid var(--selune-silverfire);
+  outline-offset: 2px;
+}
+
+.sf-wb-caption {
+  margin: 0.65rem 0 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--selune-text-secondary);
+}
+
+/* Proof drawer */
+.sf-proof-drawer {
+  margin-top: 0.9rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--selune-radius-sm);
+  background: var(--selune-surface-low);
+  border-left: 3px solid var(--selune-silverfire);
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.sf-proof-drawer p {
+  margin: 0.25rem 0;
+}
+
+.sf-proof-drawer .sf-proof-title {
+  margin-top: 0;
+  font-family: var(--selune-font-mono);
+  font-weight: 700;
+  color: var(--selune-silverfire);
+}
+
+.sf-table tr[data-proof] {
+  cursor: pointer;
+}
+
+.sf-table tr[data-proof]:hover td,
+.sf-table tr[data-proof]:hover th {
+  background: var(--selune-surface-high);
+}
+
+.sf-table td.num,
+.sf-table th.num {
+  text-align: right;
+  font-family: var(--selune-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 4-line disclosure block (body-size text directly under table) */
+.sf-disclosure {
+  margin: 1.25rem 0 1.75rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--selune-radius-md);
+  background: var(--selune-surface-low);
+  border-left: 3px solid var(--selune-border-strong);
+}
+
+.sf-disclosure ol {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.sf-disclosure li {
+  font-size: 0.93rem;
+  line-height: 1.6;
+  color: var(--selune-text-primary);
+}
+
+/* Schnorr separate panel & BrowserStack text strip */
+.sf-schnorr-panel {
+  margin: 1.5rem 0;
+  padding: 1.15rem 1.25rem;
+  border-radius: var(--selune-radius-md);
+  background: var(--selune-surface);
+  border: 1px solid var(--selune-border-subtle);
+}
+
+.sf-schnorr-panel h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+}
+
+.sf-schnorr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.sf-schnorr-box {
+  padding: 0.9rem 1rem;
+  border-radius: var(--selune-radius-sm);
+  background: var(--selune-surface-low);
+  border-top: 2px solid var(--selune-silverfire);
+}
+
+.sf-schnorr-box.sf-schnorr-opt {
+  border-top-color: var(--selune-amethyst);
+}
+
+.sf-schnorr-box p {
+  margin: 0.35rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.sf-schnorr-kicker {
+  margin: 0 !important;
+  font-family: var(--selune-font-mono);
+  font-size: 0.78rem !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--selune-text-secondary) !important;
+}
+
+.sf-schnorr-num {
+  margin: 0.25rem 0 0 !important;
+  font-family: var(--selune-font-mono);
+  font-size: 1.25rem !important;
+  font-weight: 700;
+  color: var(--selune-moonglow) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.sf-bs-strip {
+  margin: 0.85rem 0 1rem;
+  padding: 0.7rem 1rem;
+  border-radius: var(--selune-radius-sm);
+  background: var(--selune-surface-low);
+  border: 1px solid var(--selune-border-subtle);
+  font-family: var(--selune-font-mono);
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--selune-text-primary);
+}
+
+.sf-bs-footer {
+  margin: 0.75rem 0 1.25rem;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--selune-text-secondary);
+}
+
+.sf-repro-block {
+  margin: 1rem 0;
+}
+
+.sf-repro-block pre {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
 .cag-range { white-space: nowrap; }
-@media (max-width: 480px) {
-  .sf-tx-2 { display: none; }
-}

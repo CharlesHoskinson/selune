@@ -270,8 +270,23 @@ pub fn U256::square_wide(self : U256) -> U512 {
 }
 
 ///|
-/// Constant-time modular addition `(self + other) mod modulus`
-/// for canonical inputs `self < modulus` and `other < modulus`.
+/// Constant-time modular addition `(self + other) mod modulus`.
+///
+/// Precondition (caller-enforced canonical inputs):
+/// - `modulus > 0`
+/// - `self < modulus` and `other < modulus`
+///
+/// Guarantee under precondition:
+/// Because `0 <= self + other < 2 * modulus`, a single constant-time conditional
+/// subtraction of `modulus` always produces the exact canonical residue in
+/// `[0, modulus)`, including when `self + other >= 2^256`.
+///
+/// Out-of-contract non-canonical inputs (`self >= modulus` or `other >= modulus`):
+/// This primitive intentionally performs at most one subtraction of `modulus`
+/// (no multi-step reduction). Unreduced inputs may return a non-canonical value
+/// `>= modulus` (e.g., `add_mod(m, m, m) == m`) or, when `self + other >= 2^256 + modulus`,
+/// a value in a different residue class modulo `modulus`. Callers must reduce inputs
+/// into `[0, modulus)` before calling `add_mod`.
 pub fn U256::add_mod(self : U256, other : U256, modulus : U256) -> U256 {
   let sum = self.adc(other, 0UL)
   let reduced = sum.value.sbb(modulus, 0UL)
@@ -283,8 +298,23 @@ pub fn U256::add_mod(self : U256, other : U256, modulus : U256) -> U256 {
 }
 
 ///|
-/// Constant-time modular subtraction `(self - other) mod modulus`
-/// for canonical inputs `self < modulus` and `other < modulus`.
+/// Constant-time modular subtraction `(self - other) mod modulus`.
+///
+/// Precondition (caller-enforced canonical inputs):
+/// - `modulus > 0`
+/// - `self < modulus` and `other < modulus`
+///
+/// Guarantee under precondition:
+/// Because `-modulus < self - other < modulus`, a single constant-time conditional
+/// addition of `modulus` on borrow always produces the exact canonical residue in
+/// `[0, modulus)`.
+///
+/// Out-of-contract non-canonical inputs (`self >= modulus` or `other >= modulus`):
+/// This primitive intentionally performs at most one conditional addition of `modulus`
+/// (no pre-reduction of operands). Unreduced inputs may return a non-canonical value
+/// `>= modulus` (e.g., `sub_mod(m, 0, m) == m`) or, when `other - self > modulus`,
+/// a value in a different residue class modulo `modulus`. Callers must reduce inputs
+/// into `[0, modulus)` before calling `sub_mod`.
 pub fn U256::sub_mod(self : U256, other : U256, modulus : U256) -> U256 {
   let diff = self.sbb(other, 0UL)
   let adjusted = diff.value.adc(modulus, 0UL)
@@ -411,8 +441,7 @@ pub fn U256::to_hex_be(self : U256) -> String {
 }
 
 ///|
-fn parse_lower_hex_nibble(b : Byte) -> Int {
-  let c = b.to_int()
+fn parse_lower_hex_code_unit(c : Int) -> Int {
   if c >= 48 && c <= 57 {
     c - 48
   } else if c >= 97 && c <= 102 {
@@ -423,21 +452,27 @@ fn parse_lower_hex_nibble(b : Byte) -> Int {
 }
 
 ///|
-/// Decode a strict canonical 64-character lowercase big-endian hex string into `U256`.
-/// Rejects uppercase, non-hex characters, short inputs (`InvalidEncoding`), and
-/// overlong inputs (`TrailingBytes`) identically across all 4 targets (`SCR-008`).
+/// Decode a strict canonical 64-character lowercase big-endian hex string into `U256`
+/// (`SCR-008`, `V032-H-008`).
+///
+/// Documented case policy:
+/// - Accepts ONLY lowercase ASCII `[0-9a-f]` of exact length 64.
+/// - Rejects uppercase `[A-F]`, mixed case, non-hex or non-ASCII characters, and short
+///   inputs (`< 64` code units) with `Err(ProtocolErrorCode::InvalidEncoding)`.
+/// - Rejects overlong inputs (`> 64` code units) with `Err(ProtocolErrorCode::TrailingBytes)`.
+/// - Identical across all 4 targets (`native`, `wasm`, `wasm-gc`, `js`).
 pub fn U256::from_hex_be(hex : String) -> Result[U256, @ct.ProtocolErrorCode] {
-  let raw = @utf8.encode(hex)
-  if raw.length() < 64 {
+  let units = hex.code_units()
+  if units.length() < 64 {
     return Err(@ct.ProtocolErrorCode::InvalidEncoding)
   }
-  if raw.length() > 64 {
+  if units.length() > 64 {
     return Err(@ct.ProtocolErrorCode::TrailingBytes)
   }
   let buf = FixedArray::make(32, b'\x00')
   for i = 0; i < 32; i = i + 1 {
-    let hi = parse_lower_hex_nibble(raw[i * 2])
-    let lo = parse_lower_hex_nibble(raw[i * 2 + 1])
+    let hi = parse_lower_hex_code_unit(units[i * 2].to_int())
+    let lo = parse_lower_hex_code_unit(units[i * 2 + 1].to_int())
     if hi < 0 || lo < 0 {
       return Err(@ct.ProtocolErrorCode::InvalidEncoding)
     }

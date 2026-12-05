@@ -81,9 +81,7 @@ test "ecdsa_vault: volatile EcdsaCustodySigner::new fails closed on signing even
     "vol-auth",
     vault=Some(strict_vault),
   ).unwrap()
-  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
-    @core.U256::one().to_be_bytes(),
-  ).unwrap()
+  let d_k1 = @core.U256::one().to_be_bytes()
   let res_imp = signer.import_secp256k1_key_with_policy(
     "vol-k1",
     "phys-vol-k1",
@@ -107,7 +105,7 @@ test "ecdsa_vault: volatile EcdsaCustodySigner::new fails closed on signing even
     }
     Err(other) => fail("unexpected error on volatile signer: " + other.code().to_string())
   }
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   assert_eq(@ffi.secret_arena_active_count(), 0U)
 }
 
@@ -127,8 +125,6 @@ test "ecdsa_vault: end-to-end native guarded secp256k1 & P-256 signing, RFC 6979
   let p256_priv = try! @codec.hex_to_bytes(
     "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
   )
-  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(k1_priv).unwrap()
-  let d_p2 = @field.SecretScalarP256::from_be_bytes(p256_priv).unwrap()
 
   // Importing each key allocates exactly 1 live slot in the guarded mbcrypto arena
   let h_k1 = signer
@@ -136,7 +132,7 @@ test "ecdsa_vault: end-to-end native guarded secp256k1 & P-256 signing, RFC 6979
       "e2e-k1",
       "phys-e2e-k1",
       1L,
-      d_k1,
+      k1_priv,
       @ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
     )
     .unwrap()
@@ -147,7 +143,7 @@ test "ecdsa_vault: end-to-end native guarded secp256k1 & P-256 signing, RFC 6979
       "e2e-p2",
       "phys-e2e-p2",
       1L,
-      d_p2,
+      p256_priv,
       @ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
     )
     .unwrap()
@@ -239,7 +235,7 @@ test "ecdsa_vault: end-to-end native guarded secp256k1 & P-256 signing, RFC 6979
 
   // 5. close() wipes & frees the remaining P-256 slot -> 0 live slots
   let wipes_before_close = @ffi.secret_arena_wipe_count()
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   assert_eq(@ffi.secret_arena_wipe_count(), wipes_before_close + 1UL)
   assert_eq(@ffi.secret_arena_active_count(), 0U)
   cleanup_journal_dir(dir)
@@ -255,16 +251,12 @@ test "ecdsa_vault: full POSIX durable journal restart recovery with strict guard
     "recover-auth",
   )
 
-  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
-    try! @codec.hex_to_bytes(
-      "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
-    ),
-  ).unwrap()
-  let d_p2 = @field.SecretScalarP256::from_be_bytes(
-    try! @codec.hex_to_bytes(
-      "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
-    ),
-  ).unwrap()
+  let d_k1 = try! @codec.hex_to_bytes(
+    "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
+  )
+  let d_p2 = try! @codec.hex_to_bytes(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  )
 
   let h_k1 = s1
     .import_secp256k1_key_with_policy(
@@ -293,7 +285,7 @@ test "ecdsa_vault: full POSIX durable journal restart recovery with strict guard
 
   let sig1_k1 = s1.sign_prehashed(h_k1, "Secp256k1Cip49", dig1, cap1_k1).unwrap()
   let sig1_p2 = s1.sign_prehashed(h_p2, "P256Der", dig1, cap1_p2).unwrap()
-  s1.close()
+  assert_eq(s1.close(), Ok(()))
   assert_eq(@ffi.secret_arena_active_count(), 0U)
 
   // Recover from the exact same on-disk POSIX journal directory
@@ -354,7 +346,7 @@ test "ecdsa_vault: full POSIX durable journal restart recovery with strict guard
     @ecdsa.verify_p256_der(pk_p2, dig2.to_bytes(), sig2_p2.der_bytes).is_valid(),
   )
 
-  s2.close()
+  assert_eq(s2.close(), Ok(()))
   assert_eq(@ffi.secret_arena_active_count(), 0U)
   cleanup_journal_dir(dir)
 
@@ -377,7 +369,7 @@ test "ecdsa_vault: full POSIX durable journal restart recovery with strict guard
   let h_tr = s_tr.import_secp256k1_key("tr-k1", "phys-tr-k1", 1L, d_k1).unwrap()
   let tr1 = make_transcript("dur-tr-1", b"transcript-before-restart")
   let _ = s_tr.sign_transcript(h_tr, "Secp256k1BitcoinDer", tr1).unwrap()
-  s_tr.close()
+  assert_eq(s_tr.close(), Ok(()))
   assert_eq(@ffi.secret_arena_active_count(), 0U)
 
   let s_tr2 = @ecdsa_vault.recover_durable_signer(dir2, seed).unwrap()
@@ -388,7 +380,86 @@ test "ecdsa_vault: full POSIX durable journal restart recovery with strict guard
   )
   let tr2 = make_transcript("dur-tr-2", b"transcript-after-restart")
   let _ = s_tr2.sign_transcript(h_tr2, "Secp256k1BitcoinDer", tr2).unwrap()
-  s_tr2.close()
+  assert_eq(s_tr2.close(), Ok(()))
   assert_eq(@ffi.secret_arena_active_count(), 0U)
   cleanup_journal_dir(dir2)
+}
+
+///|
+test "ecdsa_vault: isolated ECDSA vault domain & HMAC-before-vault strict policy (#6, #19)" {
+  assert_eq(@ffi.secret_arena_active_count(), 0U)
+  // Allocate an HMAC key BEFORE opening the strict vault (#19)
+  let hk = @ffi.hmac_key_new_utf8("vault-coexistence-hmac-key")
+  let seed = b"sol03-domain-isolation-seed-0003"
+  let (dir, signer, auth) = fresh_dir_and_signer(
+    "selune-ecdsa-vault-iso",
+    seed,
+    "iso-auth",
+  )
+
+  let k1_priv = try! @codec.hex_to_bytes(
+    "0000000000000000000000000000000000000000000000000000000000000001",
+  )
+  let h_k1 = signer
+    .import_secp256k1_key_with_policy(
+      "iso-k1",
+      "phys-iso-k1",
+      1L,
+      k1_priv,
+      @ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
+    )
+    .unwrap()
+
+  // Vault slot lives strictly in MBCRYPTO_DOMAIN_ECDSA_VAULT (NOT MBCRYPTO_DOMAIN_GENERAL)
+  assert_eq(
+    @ffi.secret_arena_domain_active_count(@ffi.MBCRYPTO_DOMAIN_ECDSA_VAULT),
+    1U,
+  )
+  assert_eq(
+    @ffi.secret_arena_domain_active_count(@ffi.MBCRYPTO_DOMAIN_GENERAL),
+    0U,
+  )
+
+  // General crypto_ffi secret buffers occupy MBCRYPTO_DOMAIN_GENERAL independently
+  let gen_buf = @ffi.ScopedSecretBuffer::from_bytes_strict(
+    Bytes::make(32, b'\x55'),
+  )
+  assert_eq(
+    @ffi.secret_arena_domain_active_count(@ffi.MBCRYPTO_DOMAIN_GENERAL),
+    1U,
+  )
+  assert_eq(
+    @ffi.secret_arena_domain_active_count(@ffi.MBCRYPTO_DOMAIN_ECDSA_VAULT),
+    1U,
+  )
+  assert_eq(@ffi.secret_arena_active_count(), 2U)
+  gen_buf.wipe_free()
+  assert_eq(
+    @ffi.secret_arena_domain_active_count(@ffi.MBCRYPTO_DOMAIN_GENERAL),
+    0U,
+  )
+  assert_eq(
+    @ffi.secret_arena_domain_active_count(@ffi.MBCRYPTO_DOMAIN_ECDSA_VAULT),
+    1U,
+  )
+
+  // ECDSA signer signs the exact RFC 6979 KAT undisturbed after general-domain activity
+  let cap = signer.authorize_prehashed_cap(auth, h_k1, "iso-kat").unwrap()
+  let dig_sample = @codec.sha256_digest(b"sample")
+  let sig = signer
+    .sign_prehashed(h_k1, "Secp256k1Cip49", dig_sample, cap)
+    .unwrap()
+  assert_eq(
+    @codec.bytes_to_hex(sig.r_bytes),
+    "58db657bcd631038bea07b4941172f0167aca98f12b55e3176bd1c35435d6501",
+  )
+  assert_eq(
+    @codec.bytes_to_hex(sig.s_bytes),
+    "3a78e73d8ff8ab554e13c10f6390d81a882f91945d6275493882676170b53a57",
+  )
+
+  assert_eq(signer.close(), Ok(()))
+  let _ = hk.free()
+  assert_eq(@ffi.secret_arena_active_count(), 0U)
+  cleanup_journal_dir(dir)
 }

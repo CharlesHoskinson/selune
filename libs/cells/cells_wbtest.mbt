@@ -569,6 +569,8 @@ test "gap25_sandbox_builders_use_unshare_all_rlimits_and_hermetic_audit" {
   assert_true(cell_argv.contains("--die-with-parent"))
   assert_true(cell_argv.contains("--remount-ro"))
   assert_true(cell_argv.contains("/usr/bin/prlimit"))
+  assert_true(cell_argv.contains("--ro-bind-try"))
+  assert_true(cell_argv.contains("/lib64"))
   assert_true(cell_argv.contains("--core=0:0"))
   assert_true(verify_sandbox_argv_hermetic(cell_argv) is Ok(_))
 
@@ -581,6 +583,8 @@ test "gap25_sandbox_builders_use_unshare_all_rlimits_and_hermetic_audit" {
   )
   assert_true(val_argv.contains("--unshare-all"))
   assert_true(val_argv.contains("/usr/bin/prlimit"))
+  assert_true(val_argv.contains("--ro-bind-try"))
+  assert_true(val_argv.contains("/lib64"))
   assert_true(verify_sandbox_argv_hermetic(val_argv) is Ok(_))
 
   // Non-cgroup path enforces RLIMIT_AS via prlimit as well
@@ -599,6 +603,8 @@ test "gap25_sandbox_builders_use_unshare_all_rlimits_and_hermetic_audit" {
   assert_true(verify_sandbox_argv_hermetic(["bwrap", "--unshare-net", "--clearenv"]) is Err(InvalidPath(_)))
   let bad_mount = ["bwrap", "--unshare-all", "--unshare-net", "--die-with-parent", "--clearenv", "--remount-ro", "/", "--ro-bind", "/home/u/.ssh", "/ssh", "--setenv", "LC_ALL", "C", "--setenv", "TZ", "UTC"]
   assert_true(verify_sandbox_argv_hermetic(bad_mount) is Err(InvalidPath(_)))
+  let bad_try_mount = ["bwrap", "--unshare-all", "--unshare-net", "--die-with-parent", "--clearenv", "--remount-ro", "/", "--ro-bind-try", "/home/u/.ssh", "/ssh", "--setenv", "LC_ALL", "C", "--setenv", "TZ", "UTC"]
+  assert_true(verify_sandbox_argv_hermetic(bad_try_mount) is Err(InvalidPath(_)))
 }
 
 ///|

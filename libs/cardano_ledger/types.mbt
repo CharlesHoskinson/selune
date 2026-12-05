@@ -135,23 +135,220 @@ pub(all) enum DatumOption {
 }
 
 ///|
+/// Explicit Cardano Plutus ledger language version (`8.5`, `8.6`, `8.10`).
 #derive(Eq, Debug)
-pub(all) enum ScriptKind {
-  NativeScript
+pub(all) enum PlutusLanguage {
+  PlutusV1
+  PlutusV2
   PlutusV3
 }
 
 ///|
+/// Cardano script-hash language prefix byte (`0x01` = V1, `0x02` = V2, `0x03` = V3).
+pub fn PlutusLanguage::tag_byte(self : PlutusLanguage) -> Byte {
+  match self {
+    PlutusV1 => b'\x01'
+    PlutusV2 => b'\x02'
+    PlutusV3 => b'\x03'
+  }
+}
+
+///|
+pub fn PlutusLanguage::to_cek_version(self : PlutusLanguage) -> @cek.PlutusVersion {
+  match self {
+    PlutusV1 => @cek.PlutusVersion::V1
+    PlutusV2 => @cek.PlutusVersion::V2
+    PlutusV3 => @cek.PlutusVersion::V3
+  }
+}
+
+///|
+pub fn PlutusLanguage::to_script_kind(self : PlutusLanguage) -> ScriptKind {
+  match self {
+    PlutusV1 => ScriptKind::PlutusV1
+    PlutusV2 => ScriptKind::PlutusV2
+    PlutusV3 => ScriptKind::PlutusV3
+  }
+}
+
+///|
+pub fn PlutusLanguage::name(self : PlutusLanguage) -> String {
+  match self {
+    PlutusV1 => "PlutusV1"
+    PlutusV2 => "PlutusV2"
+    PlutusV3 => "PlutusV3"
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum ScriptKind {
+  NativeScript
+  PlutusV1
+  PlutusV2
+  PlutusV3
+}
+
+///|
+pub fn ScriptKind::plutus_language(self : ScriptKind) -> PlutusLanguage? {
+  match self {
+    NativeScript => None
+    PlutusV1 => Some(PlutusLanguage::PlutusV1)
+    PlutusV2 => Some(PlutusLanguage::PlutusV2)
+    PlutusV3 => Some(PlutusLanguage::PlutusV3)
+  }
+}
+
+///|
+/// Purpose-indexed script invocation key (`(ScriptPurpose, index)`, `8.6`, `8-15`).
+#derive(Eq, Debug)
+pub(all) enum ScriptPurpose {
+  Spend(Int)
+  Mint(Int)
+  Cert(Int)
+  Reward(Int)
+  Vote(Int)
+  Propose(Int)
+}
+
+///|
+pub fn ScriptPurpose::to_tag(self : ScriptPurpose) -> String {
+  match self {
+    Spend(i) => "spend:" + i.to_string()
+    Mint(i) => "mint:" + i.to_string()
+    Cert(i) => "cert:" + i.to_string()
+    Reward(i) => "reward:" + i.to_string()
+    Vote(i) => "vote:" + i.to_string()
+    Propose(i) => "propose:" + i.to_string()
+  }
+}
+
+///|
+fn parse_nonneg_decimal(s : StringView) -> Int? {
+  if s.length() == 0 {
+    return None
+  }
+  let mut acc = 0
+  for i = 0; i < s.length(); i = i + 1 {
+    let c = s[i].to_int()
+    if c < 48 || c > 57 {
+      return None
+    }
+    let d = c - 48
+    if acc > (2147483647 - d) / 10 {
+      return None
+    }
+    acc = acc * 10 + d
+  }
+  Some(acc)
+}
+
+///|
+pub fn ScriptPurpose::from_tag(tag : String) -> ScriptPurpose? {
+  match tag.strip_prefix("spend:") {
+    Some(rest) =>
+      match parse_nonneg_decimal(rest) {
+        Some(i) => Some(Spend(i))
+        None => None
+      }
+    None =>
+      match tag.strip_prefix("mint:") {
+        Some(rest) =>
+          match parse_nonneg_decimal(rest) {
+            Some(i) => Some(Mint(i))
+            None => None
+          }
+        None =>
+          match tag.strip_prefix("cert:") {
+            Some(rest) =>
+              match parse_nonneg_decimal(rest) {
+                Some(i) => Some(Cert(i))
+                None => None
+              }
+            None =>
+              match tag.strip_prefix("reward:") {
+                Some(rest) =>
+                  match parse_nonneg_decimal(rest) {
+                    Some(i) => Some(Reward(i))
+                    None => None
+                  }
+                None =>
+                  match tag.strip_prefix("vote:") {
+                    Some(rest) =>
+                      match parse_nonneg_decimal(rest) {
+                        Some(i) => Some(Vote(i))
+                        None => None
+                      }
+                    None =>
+                      match tag.strip_prefix("propose:") {
+                        Some(rest) =>
+                          match parse_nonneg_decimal(rest) {
+                            Some(i) => Some(Propose(i))
+                            None => None
+                          }
+                        None => None
+                      }
+                  }
+              }
+          }
+      }
+  }
+}
+
+///|
+fn bytes_to_hex_lower_ledger(bs : Bytes) -> String {
+  let digits = "0123456789abcdef"
+  let sb = StringBuilder()
+  for b in bs {
+    let v = b.to_int() & 0xff
+    sb.write_char(digits[v >> 4].to_int().unsafe_to_char())
+    sb.write_char(digits[v & 0x0f].to_int().unsafe_to_char())
+  }
+  sb.to_string()
+}
+
+///|
+/// Canonical Cardano language-tagged Plutus script hash:
+/// `Blake2b-224(language_prefix_byte || flat_bytes)`, lowercase hex (56 chars).
+pub fn compute_plutus_script_hash(
+  language : PlutusLanguage,
+  flat_bytes : Bytes,
+) -> String {
+  let tagged = Bytes::makei(flat_bytes.length() + 1, fn(i) {
+    if i == 0 { language.tag_byte() } else { flat_bytes[i - 1] }
+  })
+  bytes_to_hex_lower_ledger(@cek.blake2b_224(tagged))
+}
+
+///|
+/// Construct a hash-bound, size-metered `ScriptRef` for a FLAT-encoded UPLC Plutus script.
+pub fn make_uplc_script_ref(
+  language : PlutusLanguage,
+  flat_bytes : Bytes,
+) -> ScriptRef {
+  {
+    script_hash: compute_plutus_script_hash(language, flat_bytes),
+    kind: language.to_script_kind(),
+    size_bytes: flat_bytes.length(),
+    program: ScriptHookProgram::UplcCekScript(language~, flat_bytes~),
+  }
+}
+
+///|
 /// Metered phase-2 script-hook programs (`CLG-007`, `OOS-02`).
-/// `Cip49VerifyEcdsa(invert=true)` models `not(verifyEcdsaSecp256k1Signature(...))`:
+/// `Cip49VerifyEcdsa(invert=true)` / `Cip49VerifySchnorr(invert=true)` model `not(verify(...))`:
 /// - `Err(_)` (malformed pubkey/digest/sig length or off-curve key) ABORTS script (never inverted!).
 /// - `Ok(false)` (valid format, invalid/high-S signature) is catchable (`not(false) == true`).
+/// `UplcCekScript` carries ONLY explicit `language` and admitted FLAT bytes — NEVER an
+/// embedded budget (`8.6`, `8-15`); CPU/mem budgets come strictly from the validated redeemer.
 #derive(Eq, Debug)
 pub(all) enum ScriptHookProgram {
   AlwaysSucceed
   AlwaysFail
   RequireKeyHash(String)
   Cip49VerifyEcdsa(pubkey~ : Bytes, digest~ : Bytes, sig~ : Bytes, invert~ : Bool)
+  Cip49VerifySchnorr(pubkey~ : Bytes, msg~ : Bytes, sig~ : Bytes, invert~ : Bool)
+  UplcCekScript(language~ : PlutusLanguage, flat_bytes~ : Bytes)
   WasmMeteredScript(wasm_bytes~ : Bytes, entrypoint~ : String, expected_ret~ : Int)
 }
 
@@ -165,6 +362,19 @@ pub(all) struct ScriptRef {
 }
 
 ///|
+/// Validated ledger execution context binding purpose, dual-dimension ExUnits,
+/// optional datum, redeemer Data, ScriptContext Data, and active `PParams` (`8.5`, `8.6`).
+#derive(Eq, Debug)
+pub(all) struct ScriptEvalContext {
+  purpose : ScriptPurpose
+  ex_units : ExUnits
+  datum : Bytes?
+  redeemer_data : @cek.PlutusData
+  script_context : @cek.PlutusData
+  pp : PParams
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct TxOut {
   addr : Addr
@@ -174,22 +384,41 @@ pub(all) struct TxOut {
 }
 
 ///|
-/// Injectable CIP-49 `verifyEcdsaSecp256k1Signature` verifier boundary (`CLG-007`).
+fn default_schnorr_cip49_fn(
+  pubkey : Bytes,
+  msg : Bytes,
+  sig : Bytes,
+) -> Result[Bool, String] {
+  match @ecdsa.verify_schnorr_secp256k1(pubkey, msg, sig) {
+    @ecdsa.SchnorrVerifyOutcome::Valid => Ok(true)
+    @ecdsa.SchnorrVerifyOutcome::InvalidSignature(_) => Ok(false)
+    @ecdsa.SchnorrVerifyOutcome::MalformedInputError(detail) =>
+      Err("MalformedInputError: " + detail.reason_code())
+  }
+}
+
+///|
+/// Injectable CIP-49 secp256k1 verifier boundary (`CLG-007`, `8-16`) covering BOTH
+/// `verifyEcdsaSecp256k1Signature` and `verifySchnorrSecp256k1Signature`.
 /// Distinguishes:
 /// - `Err(detail)` => `MalformedInputError` (Plutus builtin error aborting script)
 /// - `Ok(false)` => valid-format failed verification / high-S / zero component (catchable boolean `false`)
 /// - `Ok(true)` => valid signature under strict CIP-49 rules.
-///
-/// Integration wires `libs/crypto_ecdsa::verify_secp256k1_cip49` directly via `EcdsaCip49Verifier::new(...)`.
 pub struct EcdsaCip49Verifier {
   verify_fn : (Bytes, Bytes, Bytes) -> Result[Bool, String]
+  verify_schnorr_fn : (Bytes, Bytes, Bytes) -> Result[Bool, String]
 }
 
 ///|
 pub fn EcdsaCip49Verifier::new(
   verify_fn : (Bytes, Bytes, Bytes) -> Result[Bool, String],
+  verify_schnorr_fn? : ((Bytes, Bytes, Bytes) -> Result[Bool, String])? = None,
 ) -> EcdsaCip49Verifier {
-  { verify_fn, }
+  let schnorr_fn = match verify_schnorr_fn {
+    Some(f) => f
+    None => default_schnorr_cip49_fn
+  }
+  { verify_fn, verify_schnorr_fn: schnorr_fn }
 }
 
 ///|
@@ -200,6 +429,16 @@ pub fn EcdsaCip49Verifier::verify(
   sig : Bytes,
 ) -> Result[Bool, String] {
   (self.verify_fn)(pubkey, digest, sig)
+}
+
+///|
+pub fn EcdsaCip49Verifier::verify_schnorr(
+  self : EcdsaCip49Verifier,
+  pubkey : Bytes,
+  msg : Bytes,
+  sig : Bytes,
+) -> Result[Bool, String] {
+  (self.verify_schnorr_fn)(pubkey, msg, sig)
 }
 
 ///|
@@ -242,9 +481,11 @@ fn is_zero_u256(a : (UInt64, UInt64, UInt64, UInt64)) -> Bool {
 
 ///|
 /// Strict CIP-49 format & range validator:
-/// - Rejects wrong lengths (`pubkey != 33`, `digest != 32`, `sig != 64`) or bad SEC 1 compressed prefix
-///   (anything other than `0x02` or `0x03`) or `x >= p_secp256k1` with `Err("MalformedInputError: ...")`.
-/// - Returns `Ok(false)` when `r == 0`, `r >= n`, `s == 0`, or `s > floor(n/2)` (strict low-S).
+/// - Rejects wrong lengths (`pubkey != 33`, `digest != 32`, `sig != 64`), bad SEC 1 compressed prefix
+///   (anything other than `0x02` or `0x03`), `x >= p_secp256k1`, or `r >= n` / `s >= n`
+///   (per `libsecp256k1` `secp256k1_ecdsa_signature_parse_compact` and Cardano `builtins3.tex`)
+///   with `Err("MalformedInputError: ...")`.
+/// - Returns `Ok(false)` when `r == 0`, `s == 0`, or `floor(n/2) < s < n` (strict low-S).
 /// - Returns `Ok(true)` when format & low-S bounds are valid (caller-supplied cryptographic check runs next).
 pub fn validate_cip49_inputs(
   pubkey : Bytes,
@@ -290,7 +531,13 @@ pub fn validate_cip49_inputs(
     0x5D57_6E73_57A4_501DUL,
     0xDFE9_2F46_681B_20A0UL,
   )
-  if is_zero_u256(r) || cmp_u256_be(r, n_secp) >= 0 {
+  if cmp_u256_be(r, n_secp) >= 0 {
+    return Err("MalformedInputError: CIP-49 signature r >= n")
+  }
+  if cmp_u256_be(s, n_secp) >= 0 {
+    return Err("MalformedInputError: CIP-49 signature s >= n")
+  }
+  if is_zero_u256(r) {
     return Ok(false)
   }
   if is_zero_u256(s) || cmp_u256_be(s, half_n) > 0 {
@@ -305,14 +552,22 @@ pub fn validate_cip49_inputs(
 /// - `InvalidSignature(_)` => `Ok(false)` (catchable Plutus boolean `false`, e.g. `not(verify(...))`)
 /// - `MalformedInputError(_, detail)` => `Err(...)` (Plutus builtin error aborting script).
 pub fn real_cip49_verifier() -> EcdsaCip49Verifier {
-  EcdsaCip49Verifier::new(fn(pubkey, digest, sig) {
-    match @ecdsa.verify_secp256k1_cip49(pubkey, digest, sig) {
-      @ecdsa.Cip49VerifyOutcome::Valid => Ok(true)
-      @ecdsa.Cip49VerifyOutcome::InvalidSignature(_) => Ok(false)
-      @ecdsa.Cip49VerifyOutcome::MalformedInputError(_, detail) =>
-        Err("MalformedInputError: " + detail)
-    }
-  })
+  EcdsaCip49Verifier::new(
+    fn(pubkey, digest, sig) {
+      match @ecdsa.verify_secp256k1_cip49_typed(pubkey, digest, sig) {
+        @ecdsa.Cip49TypedOutcome::Valid => Ok(true)
+        @ecdsa.Cip49TypedOutcome::MalformedInputError(detail) =>
+          Err("MalformedInputError: " + detail.reason_code())
+        @ecdsa.Cip49TypedOutcome::InvalidSignature(reason) =>
+          match reason {
+            @ecdsa.EcdsaRejectReason::OutOfRangeComponent =>
+              Err("MalformedInputError: OutOfRangeComponent")
+            _ => Ok(false)
+          }
+      }
+    },
+    verify_schnorr_fn=Some(default_schnorr_cip49_fn),
+  )
 }
 
 ///|
@@ -384,6 +639,77 @@ pub(all) struct PParams {
   protocol_version : ProtVer
   drep_thresholds : DRepVotingThresholds
   pool_thresholds : PoolVotingThresholds
+  cost_models : Array[(PlutusLanguage, @cek.CostModel)]
+}
+
+///|
+/// Look up the active CEK `CostModel` for `lang` from `PParams` (returns `None` if absent).
+pub fn PParams::cost_model_for(
+  self : PParams,
+  lang : PlutusLanguage,
+) -> @cek.CostModel? {
+  for entry in self.cost_models {
+    if entry.0 == lang {
+      return Some(entry.1)
+    }
+  }
+  None
+}
+
+///|
+/// Build the canonical language-view tag for `ScriptIntegrityHash` directly from the active
+/// `PParams::cost_models` for `used_languages` (`8.6`, `8-15`). Fails closed if any used
+/// Plutus language has no active cost model in `PParams`.
+pub fn PParams::language_view_tag(
+  self : PParams,
+  used_languages : Array[PlutusLanguage],
+) -> Result[String, String] {
+  if used_languages.length() == 0 {
+    return Ok("PlutusV3-Conway-v1")
+  }
+  let mut has_v1 = false
+  let mut has_v2 = false
+  let mut has_v3 = false
+  for lang in used_languages {
+    match lang {
+      PlutusV1 => has_v1 = true
+      PlutusV2 => has_v2 = true
+      PlutusV3 => has_v3 = true
+    }
+  }
+  if !has_v1 && !has_v2 && has_v3 {
+    return match self.cost_model_for(PlutusV3) {
+      Some(cm) => Ok(cm.language_view_tag())
+      None => Err("missing PlutusV3 cost model in PParams")
+    }
+  }
+  let parts : Array[String] = []
+  if has_v1 {
+    match self.cost_model_for(PlutusV1) {
+      Some(cm) => parts.push(cm.language_view_tag())
+      None => return Err("missing PlutusV1 cost model in PParams")
+    }
+  }
+  if has_v2 {
+    match self.cost_model_for(PlutusV2) {
+      Some(cm) => parts.push(cm.language_view_tag())
+      None => return Err("missing PlutusV2 cost model in PParams")
+    }
+  }
+  if has_v3 {
+    match self.cost_model_for(PlutusV3) {
+      Some(cm) => parts.push(cm.language_view_tag())
+      None => return Err("missing PlutusV3 cost model in PParams")
+    }
+  }
+  let sb = StringBuilder()
+  for i = 0; i < parts.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_string("+")
+    }
+    sb.write_string(parts[i])
+  }
+  Ok(sb.to_string())
 }
 
 ///|
@@ -440,6 +766,11 @@ pub fn PParams::default_conway(
       hard_fork_initiation: { num: 51UL, den: 100UL },
       pp_security_group: { num: 51UL, den: 100UL },
     },
+    cost_models: [
+      (PlutusV1, @cek.CostModel::for_version(@cek.PlutusVersion::V1)),
+      (PlutusV2, @cek.CostModel::for_version(@cek.PlutusVersion::V2)),
+      (PlutusV3, @cek.CostModel::for_version(@cek.PlutusVersion::V3)),
+    ],
   }
 }
 

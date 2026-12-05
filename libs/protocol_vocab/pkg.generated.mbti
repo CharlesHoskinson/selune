@@ -87,6 +87,8 @@ pub fn emit_quint_artifact(BoundedSession, ProjectionContext, String) -> QuintAr
 
 pub fn eval_checked_term(ProtocolInterpretation, ProtocolTerm, ProtocolProfile, PrimitiveRegistry, Array[SemValue], StateView, branch_selector? : (String, StateView) -> Bool) -> StepOutcome
 
+pub fn extract_protocol_term_step_ids(ProtocolTerm) -> Array[String]
+
 pub fn is_valid_sha256_hex(String) -> Bool
 
 pub fn lookup_conway_clause_binding(String) -> ConwayClauseBinding?
@@ -105,6 +107,8 @@ pub fn project_roles(BoundedSession) -> RoleProjection raise ProjectionError
 
 pub fn proof_receipt_digest(@agentic_crypto_types.ProofReceipt) -> @agentic_crypto_types.Digest32
 
+pub fn replay_ecdsa_sign_steps(EcdsaCurve, String, String, Int64, String, String, Array[SignStep], prehashed? : Bool, retry_idx? : Int32, require_released? : Bool) -> TraceVerdict
+
 pub fn sha256_bytes(Bytes) -> @agentic_crypto_types.Digest32
 
 pub fn sha256_utf8(String) -> @agentic_crypto_types.Digest32
@@ -114,6 +118,8 @@ pub fn sha256_utf8_hex(String) -> String
 pub fn sort_strings(Array[String]) -> Array[String]
 
 pub fn suite_label(@agentic_crypto_types.CryptoSuite) -> String
+
+pub fn validate_ecdsa_sign_steps(EcdsaCurve, String, String, Int64, String, String, Array[SignStep], prehashed? : Bool, retry_idx? : Int32, require_released? : Bool) -> Result[StateView, String]
 
 pub fn validate_terminal_use(CheckedProtocol, Array[Port]) -> Unit raise VocabError
 
@@ -445,10 +451,14 @@ pub(all) enum EcdsaCurve {
   Secp256k1
   P256
 }
+pub fn EcdsaCurve::canonical_profile_ids(Self) -> Array[String]
 pub fn EcdsaCurve::crypto_suite(Self) -> @agentic_crypto_types.CryptoSuite
 pub fn EcdsaCurve::curve_id(Self) -> String
 pub fn EcdsaCurve::default_profile_id(Self) -> String
 pub fn EcdsaCurve::domain_tag(Self) -> String
+pub fn EcdsaCurve::from_profile_id(String) -> Self?
+pub fn EcdsaCurve::is_canonical_profile_id(Self, String) -> Bool
+pub fn EcdsaCurve::is_custody_signing_profile_id(Self, String) -> Bool
 pub fn EcdsaCurve::key_use_authority_id(Self) -> String
 pub fn EcdsaCurve::key_use_wire(Self) -> WireKind
 pub fn EcdsaCurve::prehashed_cap_authority_id(Self) -> String
@@ -1100,6 +1110,25 @@ pub(all) enum SerialReferenceOutcome {
   SerialCommitted(StateView, SemValue, Array[(String, SemValue)])
   SerialRejected(StateView, String)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SignStep {
+  Authorize
+  AuthorizePrehashed
+  BindTranscript
+  BindPrehashedDigest
+  Reserve
+  DeriveK
+  SignCore
+  SelfVerify
+  Record
+  Release
+  CrashAfterSign
+  RestartRecover
+  AdvanceRetry
+}
+pub fn SignStep::primitive_id(Self) -> String
+pub fn SignStep::trace_rule_label(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SimulatorRelation {

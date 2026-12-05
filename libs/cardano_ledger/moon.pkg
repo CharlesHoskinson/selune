@@ -1,6 +1,7 @@
 pkgtype(kind: "library")
 
 import {
+  "moonbitlang/core/bigint",
   "moonbitlang/core/encoding/utf8",
   "hoskinson/agentic_crypto_types" @ct,
   "hoskinson/agentic_crypto_core" @ccore,
@@ -10,6 +11,7 @@ import {
   "hoskinson/agentic_crypto_store" @cstore,
   "hoskinson/agentic_crypto_vm" @cvm,
   "hoskinson/selune_cardano_conway/kernels" @ck,
+  "hoskinson/selune_cardano_cek" @cek,
 }
 
 import {

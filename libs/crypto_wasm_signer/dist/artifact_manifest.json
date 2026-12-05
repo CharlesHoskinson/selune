@@ -1,0 +1,153 @@
+{
+  "schema": "selune-wasm-signer-artifact-manifest-v1",
+  "abi_version": 1,
+  "timestamp_utc": "2026-12-03T13:22:54.703Z",
+  "toolchain": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "node": "v26.13.1"
+  },
+  "artifacts": {
+    "wasm": {
+      "path": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm",
+      "bytes": 251621,
+      "sha256": "6bc0794ada3bae8f9c2166548322ee4b73b7f33237074d1c9977c5d49846e896"
+    },
+    "wat": {
+      "path": "libs/crypto_wasm_signer/dist/crypto_wasm_signer.wat",
+      "bytes": 3585467,
+      "sha256": "915b32f95856196b68cb3084d8bc9b95c24f116d21a62ceb74aa37eafdb64b25"
+    }
+  },
+  "imports": [
+    {
+      "module": "env",
+      "name": "memory",
+      "kind": "memory"
+    }
+  ],
+  "exports": [
+    {
+      "name": "memory",
+      "kind": "memory"
+    },
+    {
+      "name": "ws_abi_version",
+      "kind": "function"
+    },
+    {
+      "name": "ws_begin",
+      "kind": "function"
+    },
+    {
+      "name": "ws_clear",
+      "kind": "function"
+    },
+    {
+      "name": "ws_derive_pubkey",
+      "kind": "function"
+    },
+    {
+      "name": "ws_expected_memory_bytes",
+      "kind": "function"
+    },
+    {
+      "name": "ws_keygen_secp256k1",
+      "kind": "function"
+    },
+    {
+      "name": "ws_last_pubkey_len",
+      "kind": "function"
+    },
+    {
+      "name": "ws_last_sig_len",
+      "kind": "function"
+    },
+    {
+      "name": "ws_secret_base",
+      "kind": "function"
+    },
+    {
+      "name": "ws_secret_len",
+      "kind": "function"
+    },
+    {
+      "name": "ws_sign_once",
+      "kind": "function"
+    },
+    {
+      "name": "ws_state",
+      "kind": "function"
+    },
+    {
+      "name": "ws_unwrap_secp256k1_envelope",
+      "kind": "function"
+    },
+    {
+      "name": "ws_verify_candidate",
+      "kind": "function"
+    }
+  ],
+  "wat_inspection": {
+    "memory_import": {
+      "module": "env",
+      "name": "memory",
+      "min_pages": 64,
+      "max_pages": 64,
+      "fixed_equal_limits": true,
+      "shared": false
+    },
+    "data_segment_min_offset": 1310720,
+    "ws_clear_function": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export9ws__clear",
+    "ws_clear_memory_fill_helper": "$_M0FP29hoskinson37agentic__crypto__wasm__signer__export15wasm__mem__fill",
+    "ws_clear_memory_fill_inline_opcode_fn": "$inline$23268",
+    "ws_clear_memory_fill_verified": true,
+    "ws_clear_wipe_args": {
+      "base": 4096,
+      "value": 0,
+      "length": 8192
+    },
+    "user_function_memory_grow_count": 0,
+    "runtime_tlsf_memory_grow_sites": [
+      "$tlsf/initialize",
+      "$tlsf/growMemory"
+    ],
+    "runtime_growth_structurally_impossible": true
+  },
+  "live_runtime_verification": {
+    "rejected_mismatched_small_memory": true,
+    "memory_buffer_identity_invariant": true,
+    "profiles": {
+      "Secp256k1TranscriptP1363": {
+        "passed": true,
+        "sig_len": 64,
+        "secret_arena_or_reduce": 0
+      },
+      "Secp256k1TranscriptStrictDer": {
+        "passed": true,
+        "sig_len": 70,
+        "secret_arena_or_reduce": 0
+      },
+      "Secp256k1Cip49Digest": {
+        "passed": true,
+        "sig_len": 64,
+        "secret_arena_or_reduce": 0
+      },
+      "Bip340Message32": {
+        "passed": true,
+        "sig_len": 64,
+        "secret_arena_or_reduce": 0
+      },
+      "P256TranscriptP1363": {
+        "passed": true,
+        "sig_len": 64,
+        "node_crypto_cross_verified": true
+      },
+      "P256TranscriptStrictDer": {
+        "passed": true,
+        "sig_len": 71,
+        "node_crypto_cross_verified": true
+      }
+    }
+  },
+  "status": "PASS"
+}

@@ -1,8 +1,8 @@
-// Pluggable ESM worker verifier bridging `libs/silverfire_mt_web` worker threads
-// directly to compiled Silverfire ECDSA (`site/ecdsa-lab/ecdsa_mbt.mjs`).
+// Pluggable ESM worker verifier bridging the bundled `mt_web` worker threads
+// directly to compiled Silverfire ECDSA (`./runtime/ecdsa_mbt.mjs`).
 // Zero SharedArrayBuffer, zero signing/custody exports.
 
-import { ecdsa_verify_profile } from "../../site/ecdsa-lab/ecdsa_mbt.mjs";
+import { ecdsa_verify_profile } from "./runtime/ecdsa_mbt.mjs";
 
 const UTF8_ENCODER = new TextEncoder();
 
@@ -28,9 +28,67 @@ function expectedProfileCodeForOp(opKind) {
   return null;
 }
 
+let lastWarmupStatus = Object.freeze({
+  ok: false,
+  warmed: false,
+  status: "NotWarmed",
+  error: null,
+});
+
+export function getWarmupStatus() {
+  return lastWarmupStatus;
+}
+
 export async function warmup() {
-  // Warm MoonBit ECDSA JS kernel tables once per worker.
-  ecdsa_verify_profile("Secp256k1Cip49", "", "", "");
+  // Warm MoonBit ECDSA JS kernel tables once per worker, requiring the EXACT
+  // expected malformed-input self-test rejection (`MalformedInputError`, code 1001,
+  // reason `MalformedPubkey33`) and catching any kernel exception or malformed
+  // response fail-closed while keeping warmup status strictly separate from
+  // per-item signature verification verdicts (`V032-H-036`, `R1-25`, `B-04`).
+  try {
+    const rawText = ecdsa_verify_profile("Secp256k1Cip49", "", "", "");
+    if (typeof rawText !== "string") {
+      lastWarmupStatus = Object.freeze({
+        ok: false,
+        warmed: false,
+        status: "WarmupFailed",
+        error: "NonStringWarmupResponse",
+      });
+      return lastWarmupStatus;
+    }
+    const parsed = JSON.parse(rawText);
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      parsed.outcome !== "MalformedInputError" ||
+      parsed.code !== 1001 ||
+      parsed.reason !== "MalformedPubkey33"
+    ) {
+      lastWarmupStatus = Object.freeze({
+        ok: false,
+        warmed: false,
+        status: "WarmupFailed",
+        error: "UnexpectedWarmupResponse",
+      });
+      return lastWarmupStatus;
+    }
+    lastWarmupStatus = Object.freeze({
+      ok: true,
+      warmed: true,
+      status: "WarmupOk",
+      error: null,
+    });
+    return lastWarmupStatus;
+  } catch (err) {
+    lastWarmupStatus = Object.freeze({
+      ok: false,
+      warmed: false,
+      status: "WarmupFailed",
+      error: String(err?.message ?? "WarmupException"),
+    });
+    return lastWarmupStatus;
+  }
 }
 
 /**
@@ -76,9 +134,17 @@ export function verifyItem(opKind, itemBytes) {
     return { code: 2, payload: UTF8_ENCODER.encode("MalformedBatchItemSpan") };
   }
 
-  const raw = JSON.parse(
-    ecdsa_verify_profile(profileId, toHex(pub), toHex(digest), toHex(sig)),
-  );
+  let raw;
+  try {
+    raw = JSON.parse(
+      ecdsa_verify_profile(profileId, toHex(pub), toHex(digest), toHex(sig)),
+    );
+    if (!raw || typeof raw !== "object") {
+      return { code: 2, payload: UTF8_ENCODER.encode("VerifierInternalError") };
+    }
+  } catch {
+    return { code: 2, payload: UTF8_ENCODER.encode("VerifierInternalError") };
+  }
   const code =
     raw.outcome === "Valid"
       ? 0

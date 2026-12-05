@@ -1,0 +1,39 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+}
+
+#cfg(any(target="native", target="wasm", target="js"))
+import {
+  "moonbitlang/core/async/os_error",
+  "moonbitlang/core/async/io",
+}
+
+import {
+  "moonbitlang/x/encoding",
+  "moonbitlang/core/env",
+  "moonbitlang/core/test",
+} for "test"
+
+options(
+  "allow-experimental-packages": true,
+  "native-stub": [ "fs_native.c", "file_native.c" ],
+  targets: {
+    "file.mbt": [ "native", "wasm", "js" ],
+    "file_read.mbt": [ "native", "wasm", "js" ],
+    "file_native.mbt": [ "native" ],
+    "file_js.mbt": [ "js" ],
+    "file_test.mbt": [ "native", "wasm", "js" ],
+    "file_js_wbtest.mbt": [ "js" ],
+    "stat.mbt": [ "native", "wasm", "js" ],
+    "stat_test.mbt": [ "native", "wasm", "js" ],
+    "stat_native.mbt": [ "native" ],
+    "stat_wasm.mbt": [ "wasm" ],
+    "stat_js.mbt": [ "js" ],
+    "fs_js.mbt": [ "js" ],
+    "fs_native.mbt": [ "native" ],
+    "file_wasm.mbt": [ "wasm" ],
+    "fs_wasm.mbt": [ "wasm", "wasm-gc" ],
+  },
+)
+
+warnings = "-a"

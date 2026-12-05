@@ -1,7 +1,7 @@
 ///|
 /// Dedicated native `--release` multicore scaling & parity benchmark driver
 /// (`libs/silverfire_mt/cmd/sfmt_bench/`).
-/// Measures median-of-10 warm persistent pool latencies across W in {serial,1,2,4,8,16}
+/// Measures median-of-10 warm persistent pool latencies across W in {serial,1,2,4,8,16[,cpu_cores]}
 /// for:
 ///   1. 1,000-sig secp256k1 ECDSA batch (`EcdsaSecp256k1Cip49`),
 ///   2. 1,000-sig P-256 ECDSA batch (`EcdsaP256Der`),
@@ -230,26 +230,25 @@ fn make_secp256k1_1000_corpus() -> Array[Bytes] {
         _ => b""
       },
     )
-    let scalar = @crypto_field.SecretScalarSecp256k1::from_be_bytes(seed).unwrap()
     let kid = "bench-k1-\{k}"
     let h = signer.import_secp256k1_key_with_policy(
       kid,
       "phys-k1-\{k}",
       1L,
-      scalar,
+      seed,
       @crypto_ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
     ).unwrap()
     let pk = match signer.stored_public_key(h).unwrap() {
       @crypto_ecdsa.EcdsaStoredPublicKey::Secp256k1(pt) => pt.to_sec1_compressed()
       _ => abort("unexpected pubkey curve")
     }
-    let cap = signer.authorize_prehashed_cap(auth, h, "bench-cip49").unwrap()
     for m = 0; m < per_key; m = m + 1 {
       let idx = k * per_key + m
       let msg = @crypto_codec.utf8_encode_strict("sfmt-bench-k1-msg-\{idx}") catch {
         _ => b""
       }
       let dig = @crypto_codec.sha256_digest(msg)
+      let cap = signer.authorize_prehashed_cap(auth, h, "bench-cip49").unwrap()
       let signed = signer.sign_prehashed(
         h,
         "Secp256k1Cip49",
@@ -260,7 +259,7 @@ fn make_secp256k1_1000_corpus() -> Array[Bytes] {
         @mt.encode_verify_triple_item(pk, dig.to_bytes(), signed.p1363_bytes),
       )
     }
-    signer.close()
+    signer.close().unwrap()
     cleanup_journal_dir(jdir)
   }
   items
@@ -282,26 +281,27 @@ fn make_p256_1000_corpus() -> Array[Bytes] {
         _ => b""
       },
     )
-    let scalar = @crypto_field.SecretScalarP256::from_be_bytes(seed).unwrap()
     let kid = "bench-p256-\{k}"
     let h = signer.import_p256_key_with_policy(
       kid,
       "phys-p256-\{k}",
       1L,
-      scalar,
+      seed,
       @crypto_ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
     ).unwrap()
     let pk = match signer.stored_public_key(h).unwrap() {
       @crypto_ecdsa.EcdsaStoredPublicKey::P256(pt) => pt.to_sec1_compressed()
       _ => abort("unexpected pubkey curve")
     }
-    let cap = signer.authorize_prehashed_cap(auth, h, "bench-p256-der").unwrap()
     for m = 0; m < per_key; m = m + 1 {
       let idx = k * per_key + m
       let msg = @crypto_codec.utf8_encode_strict("sfmt-bench-p256-msg-\{idx}") catch {
         _ => b""
       }
       let dig = @crypto_codec.sha256_digest(msg)
+      let cap = signer
+        .authorize_prehashed_cap(auth, h, "bench-p256-der")
+        .unwrap()
       let signed = signer.sign_prehashed(
         h,
         "P256Der",
@@ -312,23 +312,121 @@ fn make_p256_1000_corpus() -> Array[Bytes] {
         @mt.encode_verify_triple_item(pk, dig.to_bytes(), signed.der_bytes),
       )
     }
-    signer.close()
+    signer.close().unwrap()
     cleanup_journal_dir(jdir)
   }
   items
 }
 
 ///|
-fn bench_ecdsa_workload(
+fn make_bip340_distinct_corpus(count : Int) -> Array[Bytes] {
+  let items : Array[Bytes] = Array(capacity=count)
+  let aux = Bytes::make(32, b'\x00')
+  for i = 0; i < count; i = i + 1 {
+    let sk = @crypto_codec.sha256_bytes(
+      @crypto_codec.utf8_encode_strict("sfmt-bench-bip340-distinct-sk-\{i}") catch {
+        _ => b""
+      },
+    )
+    let pk = @crypto_ecdsa.bip340_xonly_pubkey_from_seckey(sk).unwrap()
+    let msg = @crypto_codec.sha256_bytes(
+      @crypto_codec.utf8_encode_strict("sfmt-bench-bip340-distinct-msg-\{i}") catch {
+        _ => b""
+      },
+    )
+    let sig = @crypto_ecdsa.sign_schnorr_secp256k1_bip340_with_aux(
+      sk, msg, aux,
+    ).unwrap()
+    items.push(@mt.encode_verify_triple_item(pk, msg, sig))
+  }
+  items
+}
+
+///|
+fn make_bip340_grouped_corpus(num_keys : Int, per_key : Int) -> Array[Bytes] {
+  let items : Array[Bytes] = Array(capacity=num_keys * per_key)
+  let aux = Bytes::make(32, b'\x00')
+  for k = 0; k < num_keys; k = k + 1 {
+    let sk = @crypto_codec.sha256_bytes(
+      @crypto_codec.utf8_encode_strict("sfmt-bench-bip340-grp-sk-\{k}") catch {
+        _ => b""
+      },
+    )
+    let pk = @crypto_ecdsa.bip340_xonly_pubkey_from_seckey(sk).unwrap()
+    for m = 0; m < per_key; m = m + 1 {
+      let idx = k * per_key + m
+      let msg = @crypto_codec.sha256_bytes(
+        @crypto_codec.utf8_encode_strict("sfmt-bench-bip340-grp-msg-\{idx}") catch {
+          _ => b""
+        },
+      )
+      let sig = @crypto_ecdsa.sign_schnorr_secp256k1_bip340_with_aux(
+        sk, msg, aux,
+      ).unwrap()
+      items.push(@mt.encode_verify_triple_item(pk, msg, sig))
+    }
+  }
+  items
+}
+
+///|
+fn repeat_corpus_to(base : Array[Bytes], target : Int) -> Array[Bytes] {
+  let out : Array[Bytes] = Array(capacity=target)
+  let n = base.length()
+  for i = 0; i < target; i = i + 1 {
+    out.push(base[i % n])
+  }
+  out
+}
+
+///|
+fn parse_positive_int(s : String) -> Int {
+  let mut acc = 0
+  for j = 0; j < s.length(); j = j + 1 {
+    let c = s[j].to_int()
+    if c >= 48 && c <= 57 {
+      acc = acc * 10 + (c - 48)
+    } else {
+      return 0
+    }
+  }
+  acc
+}
+
+///|
+fn worker_sweep(cpu_cores : Int, max_w : Int) -> Array[Int] {
+  let ws : Array[Int] = []
+  let limit = if max_w > 0 && max_w < cpu_cores {
+    max_w
+  } else if cpu_cores > @mt.MAX_WORKERS {
+    @mt.MAX_WORKERS
+  } else {
+    cpu_cores
+  }
+  for w in [1, 2, 4, 8, 16] {
+    if w <= limit {
+      ws.push(w)
+    }
+  }
+  if limit > 16 {
+    ws.push(limit)
+  }
+  ws
+}
+
+///|
+fn bench_crypto_workload(
   name : String,
   op : @mt.MtOpKind,
   items : Array[Bytes],
+  chunk_size : Int,
   worker_bin : String,
   runs : Int,
+  ws : Array[Int],
 ) -> String {
   let n = items.length().to_int64()
   // Warmup + serial reference.
-  let ref_rec = @mt.run_batch_serial(op, items).unwrap()
+  let ref_rec = @mt.run_batch_serial_with_meta(op, items, chunk_size, 1UL).unwrap()
   if ref_rec.first_error_slot != -1 {
     abort("\{name}: serial ref had error at slot \{ref_rec.first_error_slot}")
   }
@@ -337,7 +435,7 @@ fn bench_ecdsa_workload(
   let ser_times : Array[Int64] = []
   for _r = 0; _r < runs; _r = _r + 1 {
     let t0 = @mt.monotonic_us()
-    let rec = @mt.run_batch_serial(op, items).unwrap()
+    let rec = @mt.run_batch_serial_with_meta(op, items, chunk_size, 1UL).unwrap()
     let dt = @mt.monotonic_us() - t0
     if rec.canonical_digest != ref_rec.canonical_digest {
       abort("\{name}: serial digest drift")
@@ -354,12 +452,11 @@ fn bench_ecdsa_workload(
     "      {\"mode\": \"serial\", \"workers\": 1, \"median_us\": \{ser_med}, \"min_us\": \{ser_min}, \"max_us\": \{ser_max}, \"median_ms\": \{fmt_us_as_ms(ser_med)}, \"throughput_per_sec\": \{ser_tps}, \"speedup_vs_serial\": 1.00, \"digest_match\": true}",
   )
 
-  let ws : Array[Int] = [1, 2, 4, 8, 16]
   for wi = 0; wi < ws.length(); wi = wi + 1 {
     let w = ws[wi]
     let pool = @mt.MtPool::open({
       workers: w,
-      chunk_size: 16,
+      chunk_size,
       deadline_ms: 120000,
       worker_bin,
     }).unwrap()
@@ -390,8 +487,13 @@ fn bench_ecdsa_workload(
     )
   }
 
+  let semantics = match op {
+    @mt.MtOpKind::Bip340SchnorrBatchProbabilistic =>
+      "probabilistic_128bit_os_csprng_batch_with_exact_fallback"
+    _ => "exact_per_index"
+  }
   let joined = rows.join(",\n")
-  "  \"\{name}\": {\n    \"item_count\": \{items.length()},\n    \"chunk_size\": 16,\n    \"runs_per_point\": \{runs},\n    \"first_error_slot\": -1,\n    \"canonical_digest\": \"\{ref_hex}\",\n    \"parity_all_w\": true,\n    \"measurements\": [\n\{joined}\n    ]\n  }"
+  "  \"\{name}\": {\n    \"op_wire_tag\": \{op.wire_tag()},\n    \"verification_semantics\": \"\{semantics}\",\n    \"item_count\": \{items.length()},\n    \"chunk_size\": \{chunk_size},\n    \"runs_per_point\": \{runs},\n    \"first_error_slot\": -1,\n    \"canonical_digest\": \"\{ref_hex}\",\n    \"parity_all_w\": true,\n    \"measurements\": [\n\{joined}\n    ]\n  }"
 }
 
 ///|
@@ -433,7 +535,11 @@ fn conway_serial_utxo_smt_commit(
 }
 
 ///|
-fn bench_conway_4000(worker_bin : String, runs : Int) -> String {
+fn bench_conway_4000(
+  worker_bin : String,
+  runs : Int,
+  ws : Array[Int],
+) -> String {
   // 4,000 real Conway UTxO precheck payloads: 4,000 Ed25519 witnesses + ~1,000 CIP-49 ECDSA hooks.
   let items = @cardano_ledger.make_conway_precheck_benchmark_items(4000, 25, 7UL)
   let n = items.length().to_int64()
@@ -483,7 +589,6 @@ fn bench_conway_4000(worker_bin : String, runs : Int) -> String {
     @cardano_ledger.in_process_chunk_runner(1, 4),
   ).unwrap()
 
-  let ws : Array[Int] = [1, 2, 4, 8, 16]
   for wi = 0; wi < ws.length(); wi = wi + 1 {
     let w = ws[wi]
     let pool = @mt.MtPool::open({
@@ -553,25 +658,25 @@ fn main {
   let args = @env.args()
   let mut worker_bin = ""
   let mut runs = 10
+  let mut max_w = 0
+  let mut include_conway = true
   let mut i = 1
-  while i + 1 < args.length() {
-    if args[i] == "--worker-bin" {
+  while i < args.length() {
+    if args[i] == "--worker-bin" && i + 1 < args.length() {
       worker_bin = args[i + 1]
       i = i + 2
-    } else if args[i] == "--runs" {
-      // simple positive decimal parse
-      let s = args[i + 1]
-      let mut acc = 0
-      for j = 0; j < s.length(); j = j + 1 {
-        let c = s[j].to_int()
-        if c >= 48 && c <= 57 {
-          acc = acc * 10 + (c - 48)
-        }
-      }
+    } else if args[i] == "--runs" && i + 1 < args.length() {
+      let acc = parse_positive_int(args[i + 1])
       if acc > 0 {
         runs = acc
       }
       i = i + 2
+    } else if args[i] == "--max-w" && i + 1 < args.length() {
+      max_w = parse_positive_int(args[i + 1])
+      i = i + 2
+    } else if args[i] == "--skip-conway" {
+      include_conway = false
+      i = i + 1
     } else {
       i = i + 1
     }
@@ -600,25 +705,101 @@ fn main {
     worker_bin,
   )
   let (hostname, arch, os_release, cpu_cores) = capture_live_host_info()
+  let ws = worker_sweep(parse_positive_int(cpu_cores), max_w)
 
-  let k1_items = make_secp256k1_1000_corpus()
-  let p256_items = make_p256_1000_corpus()
+  let k1_items_1000 = make_secp256k1_1000_corpus()
+  let p256_items_1000 = make_p256_1000_corpus()
+  let k1_items_4096 = repeat_corpus_to(k1_items_1000, 4096)
+  let p256_items_4096 = repeat_corpus_to(p256_items_1000, 4096)
+  let bip340_grouped_8192 = make_bip340_grouped_corpus(64, 128)
+  let bip340_distinct_4096 = make_bip340_distinct_corpus(4096)
 
-  let s_k1 = bench_ecdsa_workload(
+  let s_k1_1000 = bench_crypto_workload(
     "ecdsa_secp256k1_cip49_1000",
     @mt.MtOpKind::EcdsaSecp256k1Cip49,
-    k1_items,
+    k1_items_1000,
+    @mt.DEFAULT_ECDSA_CHUNK_SIZE,
     worker_bin,
     runs,
+    ws,
   )
-  let s_p256 = bench_ecdsa_workload(
+  let s_p256_1000 = bench_crypto_workload(
     "ecdsa_p256_der_1000",
     @mt.MtOpKind::EcdsaP256Der,
-    p256_items,
+    p256_items_1000,
+    @mt.DEFAULT_ECDSA_CHUNK_SIZE,
     worker_bin,
     runs,
+    ws,
   )
-  let s_cw = bench_conway_4000(worker_bin, runs)
+  let s_k1_4096 = bench_crypto_workload(
+    "ecdsa_secp256k1_cip49_4096",
+    @mt.MtOpKind::EcdsaSecp256k1Cip49,
+    k1_items_4096,
+    @mt.DEFAULT_ECDSA_CHUNK_SIZE,
+    worker_bin,
+    runs,
+    ws,
+  )
+  let s_p256_4096 = bench_crypto_workload(
+    "ecdsa_p256_der_4096",
+    @mt.MtOpKind::EcdsaP256Der,
+    p256_items_4096,
+    @mt.DEFAULT_ECDSA_CHUNK_SIZE,
+    worker_bin,
+    runs,
+    ws,
+  )
+  let s_bip340_exact_8192 = bench_crypto_workload(
+    "bip340_schnorr_exact_grouped_8192",
+    @mt.MtOpKind::Bip340SchnorrVerify,
+    bip340_grouped_8192,
+    @mt.DEFAULT_SCHNORR_CHUNK_SIZE,
+    worker_bin,
+    runs,
+    ws,
+  )
+  let s_bip340_exact_distinct_4096 = bench_crypto_workload(
+    "bip340_schnorr_exact_distinct_4096",
+    @mt.MtOpKind::Bip340SchnorrVerify,
+    bip340_distinct_4096,
+    @mt.DEFAULT_SCHNORR_CHUNK_SIZE,
+    worker_bin,
+    runs,
+    ws,
+  )
+  let s_bip340_prob_8192 = bench_crypto_workload(
+    "bip340_schnorr_probabilistic_128bit_batch_grouped_8192",
+    @mt.MtOpKind::Bip340SchnorrBatchProbabilistic,
+    bip340_grouped_8192,
+    @mt.DEFAULT_SCHNORR_CHUNK_SIZE,
+    worker_bin,
+    runs,
+    ws,
+  )
+  let s_bip340_prob_distinct_4096 = bench_crypto_workload(
+    "bip340_schnorr_probabilistic_128bit_batch_distinct_4096",
+    @mt.MtOpKind::Bip340SchnorrBatchProbabilistic,
+    bip340_distinct_4096,
+    @mt.DEFAULT_SCHNORR_CHUNK_SIZE,
+    worker_bin,
+    runs,
+    ws,
+  )
+
+  let sections : Array[String] = [
+    s_k1_1000,
+    s_p256_1000,
+    s_k1_4096,
+    s_p256_4096,
+    s_bip340_exact_8192,
+    s_bip340_exact_distinct_4096,
+    s_bip340_prob_8192,
+    s_bip340_prob_distinct_4096,
+  ]
+  if include_conway {
+    sections.push(bench_conway_4000(worker_bin, runs, ws))
+  }
 
   let bdig = @crypto_codec.bytes_to_hex(worker_bin_sha256_bytes)
   let tdig = @crypto_codec.bytes_to_hex(table_digest_bytes)
@@ -636,8 +817,8 @@ fn main {
   println("    \"os\": \"\{esc_os}\",")
   println("    \"cpu_cores\": \{cpu_cores}")
   println("  },")
-  println("  \"engine\": \"hoskinson/silverfire_mt@0.3.0\",")
-  println("  \"transport\": \"posix_spawn+exec AF_UNIX SOCK_STREAM SFMT-v1 (32B header)\",")
+  println("  \"engine\": \"hoskinson/silverfire_mt@0.4.0\",")
+  println("  \"transport\": \"clone3(CLONE_PIDFD|CLONE_AUTOREAP, exit_signal=0)+execveat AF_UNIX SOCK_STREAM SFMT-v1 (32B header)\",")
   println("  \"worker_bin_path\": \"\{esc_bin}\",")
   println("  \"worker_bin_sha256\": \"\{bdig}\",")
   println("  \"build_digest\": \"\{bdig}\",")
@@ -651,8 +832,6 @@ fn main {
   println("    \"literal_sign_matches\": \{nm_lit_sign},")
   println("    \"passed\": true")
   println("  },")
-  println(s_k1 + ",")
-  println(s_p256 + ",")
-  println(s_cw)
+  println(sections.join(",\n"))
   println("}")
 }

@@ -10,6 +10,10 @@ pub const DEFAULT_CHUNK_SIZE : Int32 = 16
 
 pub const DEFAULT_DEADLINE_MS : Int32 = 30000
 
+pub const DEFAULT_ECDSA_CHUNK_SIZE : Int32 = 64
+
+pub const DEFAULT_SCHNORR_CHUNK_SIZE : Int32 = 128
+
 pub const MAX_CHUNK_SIZE : Int32 = 256
 
 pub const MAX_FRAME_BYTES : Int32 = 4194304
@@ -26,11 +30,27 @@ pub const MSG_READY : Int32 = 1
 
 pub const MSG_SHUTDOWN : Int32 = 4
 
+pub const SFJ_BATCH_FLAG_EXACT_ONLY : Int32 = 1
+
 pub const SFMT_HEADER_BYTES : Int32 = 32
 
 pub const SFMT_MAGIC : UInt32 = 0x53464D54
 
 pub const SFMT_READY_PAYLOAD_BYTES : Int32 = 72
+
+pub const SFMT_SPAWN_FAIL_ARG : Int32 = 6
+
+pub const SFMT_SPAWN_FAIL_CLONE3_EINVAL : Int32 = 3
+
+pub const SFMT_SPAWN_FAIL_CLONE3_ENOSYS : Int32 = 1
+
+pub const SFMT_SPAWN_FAIL_CLONE3_EPERM : Int32 = 2
+
+pub const SFMT_SPAWN_FAIL_CLONE3_OTHER : Int32 = 4
+
+pub const SFMT_SPAWN_FAIL_EXEC : Int32 = 5
+
+pub const SFMT_SPAWN_FAIL_NONE : Int32 = 0
 
 pub const SFMT_VERSION : Int32 = 1
 
@@ -44,6 +64,8 @@ pub const VERDICT_NOT_LINKED_YET : Int32 = 250
 
 pub const VERDICT_OK : Int32 = 0
 
+pub fn classify_clone3_spawn_error(Int32, Int32, String) -> MtBatchError
+
 pub fn compute_canonical_digest(MtOpKind, Array[MtSlotVerdict]) -> Bytes
 
 pub fn decode_chunk_req_payload(Bytes, Int32) -> Result[Array[Bytes], MtBatchError]
@@ -54,9 +76,17 @@ pub fn decode_frame(Bytes) -> Result[SfmtFrame, MtBatchError]
 
 pub fn decode_header(Bytes) -> Result[SfmtHeader, MtBatchError]
 
+pub fn decode_host_to_worker_frame(Bytes) -> Result[HostToWorkerMsg, MtBatchError]
+
+pub fn decode_host_to_worker_parts(SfmtHeader, Bytes) -> Result[HostToWorkerMsg, MtBatchError]
+
 pub fn decode_ready_payload(Bytes) -> Result[SfmtReadyPayload, MtBatchError]
 
 pub fn decode_verify_triple_item(Bytes) -> Result[(Bytes, Bytes, Bytes), MtBatchError]
+
+pub fn decode_worker_to_host_frame(Bytes) -> Result[WorkerToHostMsg, MtBatchError]
+
+pub fn decode_worker_to_host_parts(SfmtHeader, Bytes) -> Result[WorkerToHostMsg, MtBatchError]
 
 pub fn encode_chunk_req_frame(UInt64, UInt32, Array[Bytes], Int32, Int32) -> Result[Bytes, MtBatchError]
 
@@ -68,13 +98,21 @@ pub fn encode_chunk_resp_payload(Array[MtSlotVerdict]) -> Result[Bytes, MtBatchE
 
 pub fn encode_frame(Int32, UInt64, UInt32, Int32, Int32, Bytes) -> Result[Bytes, MtBatchError]
 
+pub fn encode_host_to_worker_msg(HostToWorkerMsg) -> Result[Bytes, MtBatchError]
+
 pub fn encode_ready_payload(Int32, Int32, Bytes, Bytes) -> Result[Bytes, MtBatchError]
 
 pub fn encode_verify_triple_item(Bytes, Bytes, Bytes) -> Bytes
 
+pub fn encode_worker_to_host_msg(WorkerToHostMsg) -> Result[Bytes, MtBatchError]
+
+pub fn eval_op_chunk(MtOpKind, Array[Bytes]) -> Array[(Int32, Bytes)]
+
+pub fn eval_op_chunk_probabilistic_bip340(Array[Bytes]) -> Array[(Int32, Bytes)]
+
 pub fn eval_op_item(MtOpKind, Bytes) -> (Int32, Bytes)
 
-pub fn finalize_batch_receipt(MtOpKind, Int32, Int32, UInt64, Array[MtSlotVerdict]) -> MtBatchReceipt
+pub fn finalize_batch_receipt(MtOpKind, Int32, Int32, UInt64, Array[MtSlotVerdict], route? : MtExecutionRoute) -> MtBatchReceipt
 
 pub fn run_batch_serial(MtOpKind, Array[Bytes]) -> Result[MtBatchReceipt, MtBatchError]
 
@@ -86,11 +124,27 @@ pub fn validate_batch_config(MtBatchConfig, Bool) -> Result[(Int32, Int32, Int32
 
 pub fn verify_public_tables_and_digest() -> Result[Bytes, MtBatchError]
 
+pub fn verify_worker_ok_policy(WorkerOkVerifyPolicy, MtOpKind, UInt64, Array[Bytes], Array[MtSlotVerdict]) -> Result[Unit, MtBatchError]
+
 pub fn warm_public_tables_and_digest() -> Bytes
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum HostToWorkerMsg {
+  ChunkReq(epoch~ : UInt64, op~ : MtOpKind, start_slot~ : Int32, items~ : Array[Bytes])
+  Shutdown(epoch~ : UInt64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostToWorkerTag {
+  ChunkReq
+  Shutdown
+}
+pub fn HostToWorkerTag::from_wire_code(Int32) -> Self?
+pub fn HostToWorkerTag::wire_code(Self) -> Int32
+
 #derive(Eq, @debug.Debug)
 pub(all) struct MtBatchConfig {
   workers : Int32
@@ -104,6 +158,7 @@ pub fn MtBatchConfig::default(workers? : Int32, chunk_size? : Int32, deadline_ms
 pub(all) enum MtBatchError {
   InvalidConfig(String)
   SpawnFailed(String)
+  WorkerRouteUnavailable(WorkerRouteUnavailableReason, Int32, String)
   HandshakeMismatch(String)
   WorkerLost(Int32, Int32, Int32)
   DeadlineExceeded(Int32)
@@ -121,7 +176,17 @@ pub(all) struct MtBatchReceipt {
   first_error_slot : Int32
   canonical_digest : Bytes
   verdicts : Array[MtSlotVerdict]
+  route : MtExecutionRoute
 }
+pub fn MtBatchReceipt::route_marker(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MtExecutionRoute {
+  Serial
+  IsolatedClone3
+}
+pub fn MtExecutionRoute::marker(Self) -> String
+pub impl Show for MtExecutionRoute
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MtOpKind {
@@ -131,7 +196,10 @@ pub(all) enum MtOpKind {
   EcdsaSecp256k1Der
   EcdsaP256Der
   ConwayUtxoPrecheck
+  Bip340SchnorrVerify
+  Bip340SchnorrBatchProbabilistic
 }
+pub fn MtOpKind::default_chunk_size(Self) -> Int32
 pub fn MtOpKind::from_wire_tag(UInt32) -> Self?
 pub fn MtOpKind::wire_tag(Self) -> UInt32
 
@@ -142,7 +210,12 @@ pub fn MtPool::cancel(Self) -> Unit
 pub fn MtPool::close(Self) -> Unit
 pub fn MtPool::is_open(Self) -> Bool
 pub fn MtPool::open(MtBatchConfig) -> Result[Self, MtBatchError]
-pub fn MtPool::run_batch(Self, MtOpKind, Array[Bytes], deadline_ms? : Int32) -> Result[MtBatchReceipt, MtBatchError]
+pub fn MtPool::open_pinned(MtBatchConfig, Bytes) -> Result[Self, MtBatchError]
+pub fn MtPool::open_serial(chunk_size? : Int32, deadline_ms? : Int32) -> Result[Self, MtBatchError]
+pub fn MtPool::route(Self) -> MtExecutionRoute
+pub fn MtPool::run_batch(Self, MtOpKind, Array[Bytes], deadline_ms? : Int32, verify_ok_policy? : WorkerOkVerifyPolicy) -> Result[MtBatchReceipt, MtBatchError]
+pub fn MtPool::set_verify_ok_policy(Self, WorkerOkVerifyPolicy) -> Unit
+pub fn MtPool::verify_ok_policy(Self) -> WorkerOkVerifyPolicy
 pub fn MtPool::worker_pids(Self) -> Array[Int32]
 
 #derive(Eq, @debug.Debug)
@@ -176,6 +249,37 @@ pub(all) struct SfmtReadyPayload {
   build_digest : Bytes
   table_digest : Bytes
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerOkVerifyPolicy {
+  TrustWorker
+  SpotCheckEvery(Int32)
+  FullReverify
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerRouteUnavailableReason {
+  SyscallUnavailable
+  PolicyDenied
+  UnsupportedAbi
+}
+pub impl Show for WorkerRouteUnavailableReason
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerToHostMsg {
+  Ready(epoch~ : UInt64, payload~ : SfmtReadyPayload)
+  ChunkResp(epoch~ : UInt64, op~ : MtOpKind, start_slot~ : Int32, verdicts~ : Array[MtSlotVerdict])
+  Error(epoch~ : UInt64, detail~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerToHostTag {
+  Ready
+  ChunkResp
+  Error
+}
+pub fn WorkerToHostTag::from_wire_code(Int32) -> Self?
+pub fn WorkerToHostTag::wire_code(Self) -> Int32
 
 // Type aliases
 

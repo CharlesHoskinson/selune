@@ -1,6 +1,6 @@
 # SelûneCraft v2 Live Playtest and Spec Conformance Report
 
-Date: 2026-11-28. Tester: Claude Opus 5.5. Build: the working tree of `games/selunecraft/` as of this run (uncommitted).
+Date: 2026-11-28. Tester: Automated QA Harness. Build: the working tree of `games/selunecraft/` as of this run (uncommitted).
 
 Specification under test: `specifications/selunecraft-v2.md` (SC2-001..SC2-016), `V2-FEATURE-GAP.md`, `openspec/changes/selunecraft-v2/`, `obligations.mars`, `audio-cue-sheet.json`.
 

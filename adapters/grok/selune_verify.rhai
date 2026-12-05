@@ -3,8 +3,8 @@
 
 const meta = #{
     name: "selune_verify",
-    description: "Run read-only Selûne verification gates (doctor, MoonBit tests, pure-MoonBit MARS self-test, and wiki lint) with strict 10-value evidence reporting.",
-    version: "1.0.0",
+    description: "Run read-only Selûne verification gates (doctor, MoonBit tests, pure-MoonBit MARS self-test, Warden gate, unified hygiene, and wiki lint) with strict 10-value evidence reporting.",
+    version: "1.1.0",
 };
 
 fn build_verify_prompt(target) {
@@ -15,7 +15,9 @@ Execute these read-only checks from the repository root and do NOT modify any fi
 1. ./bin/selune doctor --json
 2. ./bin/selune test` + (if scope == "all" { "" } else { ` ${scope}` }) + `
 3. ./bin/selune mars self-test
-4. If llm-wiki/ exists: ./bin/selune wiki lint
+4. ./bin/selune warden gate
+5. ./bin/selune hygiene
+6. If llm-wiki/ exists: ./bin/selune wiki lint
 
 Check git status to confirm held_out_tests/ and obligations.mars have no unauthorized edits.
 Report results strictly using the 10-value evidence vocabulary (proved, passed, failed, disproved, counterexample, timeout, unknown, unsupported, cancelled, tool-error). Never upgrade timeout/unknown/unsupported/cancelled to passed.`

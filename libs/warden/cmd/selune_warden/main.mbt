@@ -9,6 +9,16 @@ extern "c" fn ffi_file_exists(path_buf : Bytes, path_len : Int) -> Int = "warden
 extern "c" fn ffi_file_mtime(path_buf : Bytes, path_len : Int) -> Int64 = "warden_file_mtime"
 
 ///|
+#borrow(path_buf)
+extern "c" fn ffi_file_size(path_buf : Bytes, path_len : Int) -> Int64 = "warden_file_size"
+
+///|
+extern "c" fn ffi_last_read_status() -> Int = "warden_last_read_status"
+
+///|
+extern "c" fn ffi_last_walk_status() -> Int = "warden_last_walk_status"
+
+///|
 #borrow(path_buf, out_buf)
 extern "c" fn ffi_read_file(
   path_buf : Bytes,
@@ -68,6 +78,116 @@ extern "c" fn ffi_git_worktree_count(root_buf : Bytes, root_len : Int) -> Int = 
 extern "c" fn ffi_git_dirty_count(root_buf : Bytes, root_len : Int) -> Int = "warden_git_dirty_count"
 
 ///|
+#borrow(root_buf, out_buf)
+extern "c" fn ffi_git_local_branches(
+  root_buf : Bytes,
+  root_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_local_branches"
+
+///|
+#borrow(root_buf, out_buf)
+extern "c" fn ffi_git_worktrees_porcelain(
+  root_buf : Bytes,
+  root_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_worktrees_porcelain"
+
+///|
+#borrow(root_buf, prefix_buf, out_buf)
+extern "c" fn ffi_git_ls_files(
+  root_buf : Bytes,
+  root_len : Int,
+  prefix_buf : Bytes,
+  prefix_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_ls_files"
+
+///|
+#borrow(root_buf, rel_buf)
+extern "c" fn ffi_git_check_ignore(
+  root_buf : Bytes,
+  root_len : Int,
+  rel_buf : Bytes,
+  rel_len : Int,
+) -> Int = "warden_git_check_ignore"
+
+///|
+#borrow(root_buf, out_buf)
+extern "c" fn ffi_git_structural_head(
+  root_buf : Bytes,
+  root_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_structural_head"
+
+///|
+#borrow(root_buf, rev_buf, out_buf)
+extern "c" fn ffi_git_rev_parse(
+  root_buf : Bytes,
+  root_len : Int,
+  rev_buf : Bytes,
+  rev_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_rev_parse"
+
+///|
+#borrow(root_buf, head_buf, out_buf)
+extern "c" fn ffi_git_default_base_ref(
+  root_buf : Bytes,
+  root_len : Int,
+  head_buf : Bytes,
+  head_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_default_base_ref"
+
+///|
+#borrow(root_buf, anc_buf, desc_buf)
+extern "c" fn ffi_git_is_ancestor(
+  root_buf : Bytes,
+  root_len : Int,
+  anc_buf : Bytes,
+  anc_len : Int,
+  desc_buf : Bytes,
+  desc_len : Int,
+) -> Int = "warden_git_is_ancestor"
+
+///|
+#borrow(root_buf, rev_a_buf, rev_b_buf, out_buf)
+extern "c" fn ffi_git_diff_names_between(
+  root_buf : Bytes,
+  root_len : Int,
+  rev_a_buf : Bytes,
+  rev_a_len : Int,
+  rev_b_buf : Bytes,
+  rev_b_len : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_diff_names_between"
+
+///|
+#borrow(root_buf, base_buf, head_buf, out_buf)
+extern "c" fn ffi_git_changed_paths_range(
+  root_buf : Bytes,
+  root_len : Int,
+  base_buf : Bytes,
+  base_len : Int,
+  head_buf : Bytes,
+  head_len : Int,
+  include_dirty : Int,
+  out_buf : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "warden_git_changed_paths_range"
+
+///|
+extern "c" fn ffi_stop_flag_present() -> Int = "warden_stop_flag_present"
+
+///|
 extern "c" fn ffi_exit(code : Int) -> Unit = "warden_exit"
 
 ///|
@@ -83,25 +203,81 @@ fn file_mtime(path : String) -> Int64 {
 }
 
 ///|
-fn read_file_bytes(path : String, max_bytes : Int) -> Bytes? {
-  let pb = @utf8.encode(path)
-  let buf = FixedArray::make(max_bytes, b'\x00')
-  let n = ffi_read_file(pb, pb.length(), buf, max_bytes)
-  if n < 0 {
-    return None
+fn file_size(path : String) -> Int64 {
+  let b = @utf8.encode(path)
+  ffi_file_size(b, b.length())
+}
+
+///|
+enum ReadOutcome {
+  ReadOk(Bytes)
+  ReadTruncated(Bytes)
+  ReadError
+}
+
+///| Read a file using an exact stat-sized buffer capped at `max_bytes`,
+/// distinguishing complete reads from truncation or I/O errors.
+fn read_file_outcome(path : String, max_bytes : Int) -> ReadOutcome {
+  let sz = file_size(path)
+  if sz < 0L {
+    return ReadError
   }
+  let max64 = max_bytes.to_int64()
+  let alloc_len = if sz == 0L {
+    1
+  } else if sz > max64 {
+    max_bytes
+  } else {
+    sz.to_int()
+  }
+  let pb = @utf8.encode(path)
+  let buf = FixedArray::make(alloc_len, b'\x00')
+  let n = ffi_read_file(pb, pb.length(), buf, alloc_len)
+  if n < 0 {
+    return ReadError
+  }
+  let status = ffi_last_read_status()
   let exact = FixedArray::make(n, b'\x00')
   for i = 0; i < n; i = i + 1 {
     exact[i] = buf[i]
   }
-  Some(Bytes::from_array(exact[:]))
+  let data = Bytes::from_array(exact[:])
+  if status == 1 || sz > max64 {
+    ReadTruncated(data)
+  } else if status < 0 {
+    ReadError
+  } else {
+    ReadOk(data)
+  }
+}
+
+///|
+fn read_file_text_checked(
+  path : String,
+  rel_label : String,
+  max_bytes : Int,
+  truncated_reads : Array[String],
+  failed_reads : Array[String],
+) -> String? {
+  match read_file_outcome(path, max_bytes) {
+    ReadOk(b) => Some(@utf8.decode_lossy(b))
+    ReadTruncated(b) => {
+      truncated_reads.push(rel_label)
+      Some(@utf8.decode_lossy(b))
+    }
+    ReadError => {
+      failed_reads.push(rel_label)
+      None
+    }
+  }
 }
 
 ///|
 fn read_file_text(path : String, max_bytes : Int) -> String? {
-  match read_file_bytes(path, max_bytes) {
-    None => None
-    Some(b) => Some(@utf8.decode_lossy(b))
+  match read_file_outcome(path, max_bytes) {
+    ReadOk(b) => Some(@utf8.decode_lossy(b))
+    ReadTruncated(b) => Some(@utf8.decode_lossy(b))
+    ReadError => None
   }
 }
 
@@ -169,38 +345,61 @@ fn split_nl(s : String) -> Array[String] {
 }
 
 ///|
-fn walk_repo_files(root : String) -> Array[String] {
-  let cap = 1024 * 1024
+fn walk_repo_files(root : String) -> (Array[String], Int) {
+  let cap = 4 * 1024 * 1024
   let buf = FixedArray::make(cap, b'\x00')
   let rb = @utf8.encode(root)
   let n = ffi_walk_files(rb, rb.length(), buf, cap)
-  if n <= 0 {
-    return []
+  let flags = ffi_last_walk_status()
+  if n < 0 {
+    return ([], flags | 4)
+  }
+  if n == 0 {
+    return ([], flags)
   }
   let exact = FixedArray::make(n, b'\x00')
   for i = 0; i < n; i = i + 1 {
     exact[i] = buf[i]
   }
-  split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+  (split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:]))), flags)
 }
 
 ///|
-fn probe_host(root : String) -> @warden.HostSnapshot {
-  let stop_flag = file_exists("/run/user/1000/disk-governor/STOP")
+fn probe_host(root : String) -> (@warden.HostSnapshot, Array[String]) {
+  let probe_errors : Array[String] = []
+  let stop_flag = ffi_stop_flag_present() == 1
+  let scratch_exists = file_exists("/mnt/ai-scratch")
   let scratch_b = @utf8.encode("/mnt/ai-scratch")
-  let scratch_pct = {
+  let scratch_pct = if scratch_exists {
     let v = ffi_fs_used_pct(scratch_b, scratch_b.length())
-    if v < 0 { 0 } else { v }
+    if v < 0 {
+      probe_errors.push("/mnt/ai-scratch statvfs failed")
+      0
+    } else {
+      v
+    }
+  } else {
+    0
   }
   let tmp_b = @utf8.encode("/tmp")
   let tmp_mib = {
     let v = ffi_fs_used_mib(tmp_b, tmp_b.length())
-    if v < 0 { 0 } else { v }
+    if v < 0 {
+      probe_errors.push("/tmp statvfs failed")
+      0
+    } else {
+      v
+    }
   }
   let shm_b = @utf8.encode("/dev/shm")
   let shm_mib = {
     let v = ffi_fs_used_mib(shm_b, shm_b.length())
-    if v < 0 { 0 } else { v }
+    if v < 0 {
+      probe_errors.push("/dev/shm statvfs failed")
+      0
+    } else {
+      v
+    }
   }
   let rb = @utf8.encode(root)
   let head_buf = FixedArray::make(64, b'\x00')
@@ -216,35 +415,100 @@ fn probe_host(root : String) -> @warden.HostSnapshot {
   }
   let wt = ffi_git_worktree_count(rb, rb.length())
   let dirty = ffi_git_dirty_count(rb, rb.length())
-  {
-    stop_flag_present: stop_flag,
-    scratch_used_pct: scratch_pct,
-    tmp_used_mib: tmp_mib,
-    shm_used_mib: shm_mib,
-    worktree_count: wt,
-    git_head,
-    dirty_count: dirty,
-  }
+  (
+    {
+      stop_flag_present: stop_flag,
+      scratch_used_pct: scratch_pct,
+      tmp_used_mib: tmp_mib,
+      shm_used_mib: shm_mib,
+      worktree_count: wt,
+      git_head,
+      dirty_count: dirty,
+    },
+    probe_errors,
+  )
 }
 
 ///|
-fn is_scannable_text_path(p : String) -> Bool {
-  (
-    p.has_prefix("libs/") ||
+fn probe_git_branches(root : String) -> (String?, String?) {
+  let rb = @utf8.encode(root)
+  let cap = 262144
+  let b_buf = FixedArray::make(cap, b'\x00')
+  let bn = ffi_git_local_branches(rb, rb.length(), b_buf, cap)
+  let branches_out : String? = if bn >= 0 {
+    let exact = FixedArray::make(bn, b'\x00')
+    for i = 0; i < bn; i = i + 1 {
+      exact[i] = b_buf[i]
+    }
+    Some(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+  } else {
+    None
+  }
+  let w_buf = FixedArray::make(cap, b'\x00')
+  let wn = ffi_git_worktrees_porcelain(rb, rb.length(), w_buf, cap)
+  let wt_out : String? = if wn >= 0 {
+    let exact = FixedArray::make(wn, b'\x00')
+    for i = 0; i < wn; i = i + 1 {
+      exact[i] = w_buf[i]
+    }
+    Some(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+  } else {
+    None
+  }
+  (branches_out, wt_out)
+}
+
+///|
+fn is_scannable_text_path(p : String, cfg : @warden.PolicyConfig) -> Bool {
+  if @warden.is_binary_asset_path(p, cfg) {
+    return false
+  }
+  if p.has_prefix("tools/vendor/") {
+    return false
+  }
+  let in_scope_root = p.has_prefix("libs/") ||
     p.has_prefix("skills/") ||
     p.has_prefix("docs/") ||
+    p.has_prefix("design/") ||
     p.has_prefix("ffi/") ||
     p.has_prefix("bindings/") ||
-    p.has_prefix("openspec/")
-  ) &&
-  (
-    p.has_suffix(".mbt") ||
-    p.has_suffix(".md") ||
-    p.has_suffix(".c") ||
-    p.has_suffix(".h") ||
-    p.has_suffix(".json") ||
-    p.has_suffix(".mars")
-  )
+    p.has_prefix("openspec/") ||
+    p.has_prefix("spec/") ||
+    p.has_prefix("proofs/") ||
+    p.has_prefix("site/") ||
+    p.has_prefix("games/") ||
+    p.has_prefix("adapters/") ||
+    p.has_prefix("plugins/") ||
+    p.has_prefix("schemas/") ||
+    p.has_prefix("scripts/") ||
+    p.has_prefix("llm-wiki/") ||
+    !p.contains("/")
+  if !in_scope_root {
+    return false
+  }
+  p.has_suffix(".mbt") ||
+  p.has_suffix(".md") ||
+  p.has_suffix(".c") ||
+  p.has_suffix(".h") ||
+  p.has_suffix(".cpp") ||
+  p.has_suffix(".hpp") ||
+  p.has_suffix(".rs") ||
+  p.has_suffix(".hs") ||
+  p.has_suffix(".js") ||
+  p.has_suffix(".mjs") ||
+  p.has_suffix(".ts") ||
+  p.has_suffix(".html") ||
+  p.has_suffix(".css") ||
+  p.has_suffix(".json") ||
+  p.has_suffix(".mars") ||
+  p.has_suffix(".lean") ||
+  p.has_suffix(".qnt") ||
+  p.has_suffix(".sh") ||
+  p.has_suffix(".toml") ||
+  p.has_suffix(".yaml") ||
+  p.has_suffix(".yml") ||
+  p.has_suffix(".txt") ||
+  p.has_suffix(".rhai")
 }
 
 ///|
@@ -267,73 +531,363 @@ fn dirname_of(p : String) -> String {
 }
 
 ///|
-fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
+fn probe_git_ls_files(root : String, prefix : String) -> Array[String] {
+  let cap = 2 * 1024 * 1024
+  let buf = FixedArray::make(cap, b'\x00')
+  let rb = @utf8.encode(root)
+  let pb = @utf8.encode(prefix)
+  let n = ffi_git_ls_files(rb, rb.length(), pb, pb.length(), buf, cap)
+  if n <= 0 {
+    return []
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+}
+
+///|
+fn probe_git_is_ignored(root : String, rel : String) -> Bool {
+  let rb = @utf8.encode(root)
+  let pb = @utf8.encode(rel)
+  ffi_git_check_ignore(rb, rb.length(), pb, pb.length()) == 1
+}
+
+///|
+fn probe_git_structural_head(root : String) -> String {
+  let buf = FixedArray::make(128, b'\x00')
+  let rb = @utf8.encode(root)
+  let n = ffi_git_structural_head(rb, rb.length(), buf, 128)
+  if n <= 0 {
+    return ""
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  @utf8.decode_lossy(Bytes::from_array(exact[:]))
+}
+
+///|
+fn probe_git_rev_parse(root : String, rev : String) -> String {
+  if rev == "" {
+    return ""
+  }
+  let buf = FixedArray::make(128, b'\x00')
+  let rb = @utf8.encode(root)
+  let rv = @utf8.encode(rev)
+  let n = ffi_git_rev_parse(rb, rb.length(), rv, rv.length(), buf, 128)
+  if n <= 0 {
+    return ""
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  @utf8.decode_lossy(Bytes::from_array(exact[:]))
+}
+
+///|
+fn probe_git_default_base_ref(root : String, head_ref : String) -> String {
+  let buf = FixedArray::make(128, b'\x00')
+  let rb = @utf8.encode(root)
+  let hb = @utf8.encode(head_ref)
+  let n = ffi_git_default_base_ref(rb, rb.length(), hb, hb.length(), buf, 128)
+  if n <= 0 {
+    return ""
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  @utf8.decode_lossy(Bytes::from_array(exact[:]))
+}
+
+///|
+fn probe_git_is_ancestor(root : String, anc : String, desc : String) -> Bool {
+  if anc == "" || desc == "" {
+    return false
+  }
+  let rb = @utf8.encode(root)
+  let ab = @utf8.encode(anc)
+  let db = @utf8.encode(desc)
+  ffi_git_is_ancestor(rb, rb.length(), ab, ab.length(), db, db.length()) == 1
+}
+
+///|
+fn probe_git_diff_names_between_checked(
+  root : String,
+  rev_a : String,
+  rev_b : String,
+) -> (Array[String], Bool) {
+  if rev_a == "" || rev_b == "" {
+    return ([], false)
+  }
+  let cap = 262144
+  let buf = FixedArray::make(cap, b'\x00')
+  let rb = @utf8.encode(root)
+  let ra = @utf8.encode(rev_a)
+  let rbb = @utf8.encode(rev_b)
+  let n = ffi_git_diff_names_between(
+    rb,
+    rb.length(),
+    ra,
+    ra.length(),
+    rbb,
+    rbb.length(),
+    buf,
+    cap,
+  )
+  if n < 0 {
+    return ([], false)
+  }
+  if n == 0 {
+    return ([], true)
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  (split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:]))), true)
+}
+
+///|
+fn probe_git_changed_paths_range(
+  root : String,
+  base_ref : String,
+  head_ref : String,
+  include_dirty : Bool,
+) -> Array[String] {
+  let cap = 262144
+  let buf = FixedArray::make(cap, b'\x00')
+  let rb = @utf8.encode(root)
+  let bb = @utf8.encode(base_ref)
+  let hb = @utf8.encode(head_ref)
+  let dirty_flag = if include_dirty { 1 } else { 0 }
+  let n = ffi_git_changed_paths_range(
+    rb,
+    rb.length(),
+    bb,
+    bb.length(),
+    hb,
+    hb.length(),
+    dirty_flag,
+    buf,
+    cap,
+  )
+  if n <= 0 {
+    return []
+  }
+  let exact = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    exact[i] = buf[i]
+  }
+  split_nl(@utf8.decode_lossy(Bytes::from_array(exact[:])))
+}
+
+///|
+fn second_segment_dir(rel : String) -> String {
+  let raw = @utf8.encode(rel)
+  let mut slashes = 0
+  for i = 0; i < raw.length(); i = i + 1 {
+    if raw[i] == b'/' {
+      slashes = slashes + 1
+      if slashes == 2 {
+        let seg = FixedArray::make(i, b'\x00')
+        for k = 0; k < i; k = k + 1 {
+          seg[k] = raw[k]
+        }
+        return @utf8.decode_lossy(Bytes::from_array(seg[:]))
+      }
+    }
+  }
+  ""
+}
+
+///|
+fn run_live_tick(
+  root : String,
+  log_path : String,
+  scope : String,
+  strict : Bool,
+  release_cut : Bool,
+  diff_base : String,
+  diff_head : String,
+  include_dirty : Bool,
+  verify_quint_head : Bool,
+) -> @warden.TickReport {
   let cfg = @warden.PolicyConfig::default()
-  let files = walk_repo_files(root)
-  let host = probe_host(root)
+  let crypto_only = scope == "crypto"
+  let (files, walk_flags) = walk_repo_files(root)
+  let (host, host_probe_errors) = probe_host(root)
   let findings : Array[@warden.Finding] = []
+  let truncated_reads : Array[String] = []
+  let failed_reads : Array[String] = []
+  let max_read_bytes = 16 * 1024 * 1024
 
-  // 1. Host safety
-  for f in @warden.check_host_safety(host, cfg) {
-    findings.push(f)
+  // 1. Host safety + stale local git branch guard WD-GIT-001 (skipped in --scope crypto)
+  if !crypto_only {
+    for f in @warden.check_host_safety(host, cfg) {
+      findings.push(f)
+    }
+    match probe_git_branches(root) {
+      (Some(branches_txt), Some(wt_txt)) =>
+        for f in @warden.check_stale_branches_from_git_outputs(
+          branches_txt,
+          wt_txt,
+        ) {
+          findings.push(f)
+        }
+      _ =>
+        if file_exists(join_path(root, ".git")) {
+          host_probe_errors.push("git branch/worktree probe failed")
+        }
+    }
   }
 
-  // 2. Zero-Python check
-  for f in @warden.check_zero_python(files, cfg) {
-    findings.push(f)
+  // 2. Zero-Python check (skipped in --scope crypto)
+  if !crypto_only {
+    for f in @warden.check_zero_python(files, cfg) {
+      findings.push(f)
+    }
   }
 
-  // 3. Attribution leak scan + MARS code_pin / vacuity + .mbti staleness
+  // 3. Attribution leak scan + MARS 64-hex pin / vacuity + .mbti staleness
+  //    + SIM-5 crypto API safety + SIM-6 receipt collection
   let hash_cache : Map[String, String] = Map([])
+  let mars_pinned_hashes : Map[String, String] = Map([])
   let pkg_latest_mbt : Map[String, (String, Int64)] = Map([])
   let pkg_mbti_mtime : Map[String, (String, Int64)] = Map([])
-  let mut attr_critical_files = 0
-  let mut attr_high_files = 0
-  let mut attr_sample = ""
+  let receipt_entries : Array[@warden.ReceiptEntry] = []
+  let attr_high_evidences : Array[String] = []
+  let mut mars_pins_total = 0
+  let mut mars_pins_verified = 0
 
   for rel in files {
     if rel.has_prefix("libs/") &&
       rel.has_suffix(".mbt") &&
       !rel.has_suffix("_test.mbt") &&
       !rel.has_suffix("_wbtest.mbt") {
-      let dir = dirname_of(rel)
-      let mt = file_mtime(join_path(root, rel))
-      match pkg_latest_mbt.get(dir) {
-        None => pkg_latest_mbt[dir] = (rel, mt)
-        Some((_, prev_mt)) =>
-          if mt > prev_mt {
-            pkg_latest_mbt[dir] = (rel, mt)
-          }
+      if !crypto_only {
+        let dir = dirname_of(rel)
+        let mt = file_mtime(join_path(root, rel))
+        match pkg_latest_mbt.get(dir) {
+          None => pkg_latest_mbt[dir] = (rel, mt)
+          Some((_, prev_mt)) =>
+            if mt > prev_mt {
+              pkg_latest_mbt[dir] = (rel, mt)
+            }
+        }
       }
-    } else if rel.has_prefix("libs/") && rel.has_suffix("/pkg.generated.mbti") {
+      if rel.has_prefix("libs/crypto_") {
+        match
+          read_file_text_checked(
+            join_path(root, rel),
+            rel,
+            max_read_bytes,
+            truncated_reads,
+            failed_reads,
+          ) {
+          None => ()
+          Some(src) => {
+            for f in @warden.check_crypto_unsafe_api(rel, src) {
+              findings.push(f)
+            }
+            for f in @warden.check_negative_crypto_api(rel, src) {
+              findings.push(f)
+            }
+            for f in @warden.check_error_discard_and_shell_loops(rel, src) {
+              findings.push(f)
+            }
+          }
+        }
+      }
+    } else if !crypto_only &&
+      rel.has_prefix("libs/") &&
+      rel.has_suffix("/pkg.generated.mbti") {
       let dir = dirname_of(rel)
       let mt = file_mtime(join_path(root, rel))
       pkg_mbti_mtime[dir] = (rel, mt)
     }
 
+    if @warden.is_openspec_receipt_path(rel) {
+      let full_rcpt = join_path(root, rel)
+      let rcpt_exists = file_exists(full_rcpt)
+      let rcpt_txt = if rcpt_exists {
+        match
+          read_file_text_checked(
+            full_rcpt,
+            rel,
+            max_read_bytes,
+            truncated_reads,
+            failed_reads,
+          ) {
+          Some(s) => s
+          None => ""
+        }
+      } else {
+        ""
+      }
+      receipt_entries.push({
+        path: rel,
+        exists: rcpt_exists,
+        content: rcpt_txt,
+      })
+    }
+
     if rel.has_suffix(".mars") && !rel.has_prefix("mars-next/") {
-      match read_file_text(join_path(root, rel), 512 * 1024) {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
         None => ()
         Some(content) => {
           let sum = @warden.parse_mars_file(rel, content)
           let actual : Map[String, String] = Map([])
           for pin in sum.pins {
             let target_rel = pin.resolved_target
+            if @warden.is_exact_sha256_lower_hex(pin.expected_sha256) {
+              match mars_pinned_hashes.get(target_rel) {
+                None => mars_pinned_hashes[target_rel] = pin.expected_sha256
+                Some(_) => ()
+              }
+            }
             match hash_cache.get(target_rel) {
               Some(h) => actual[target_rel] = h
               None => {
                 let full_target = join_path(root, target_rel)
-                match read_file_bytes(full_target, 4 * 1024 * 1024) {
-                  None => ()
-                  Some(raw_bytes) => {
-                    let h = @warden.sha256_hex(raw_bytes)
-                    hash_cache[target_rel] = h
-                    actual[target_rel] = h
+                if file_exists(full_target) {
+                  match read_file_outcome(full_target, max_read_bytes) {
+                    ReadOk(raw_bytes) => {
+                      let h = @warden.sha256_hex(raw_bytes)
+                      hash_cache[target_rel] = h
+                      actual[target_rel] = h
+                    }
+                    ReadTruncated(raw_bytes) => {
+                      truncated_reads.push(target_rel)
+                      let h = @warden.sha256_hex(raw_bytes)
+                      hash_cache[target_rel] = h
+                      actual[target_rel] = h
+                    }
+                    ReadError => failed_reads.push(target_rel)
                   }
                 }
               }
             }
           }
+          for pin in sum.pins {
+            if pin.symbol != "x-input.sha256:historical" ||
+              actual.get(pin.resolved_target) is Some(_) {
+              mars_pins_total = mars_pins_total + 1
+            }
+          }
+          mars_pins_verified = mars_pins_verified +
+            @warden.count_verified_mars_pins(sum, actual)
           for f in @warden.evaluate_mars_checks(sum, actual) {
             findings.push(f)
           }
@@ -341,20 +895,23 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
       }
     }
 
-    if is_scannable_text_path(rel) {
-      match read_file_text(join_path(root, rel), 256 * 1024) {
+    if !crypto_only && is_scannable_text_path(rel, cfg) {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
         None => ()
         Some(txt) => {
           let af = @warden.check_ai_attribution_lines(rel, txt, cfg)
           for f in af {
             if f.severity == @warden.Severity::Critical {
-              attr_critical_files = attr_critical_files + 1
               findings.push(f)
             } else {
-              attr_high_files = attr_high_files + 1
-              if attr_sample == "" {
-                attr_sample = f.evidence
-              }
+              attr_high_evidences.push(f.evidence)
             }
           }
         }
@@ -362,66 +919,228 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
     }
   }
 
-  if attr_high_files > 0 {
+  if !crypto_only && attr_high_evidences.length() > 0 {
+    // Sort deterministically so evidence listing is order-independent
+    let sorted_ev : Array[String] = []
+    for e in attr_high_evidences {
+      sorted_ev.push(e)
+    }
+    for i = 1; i < sorted_ev.length(); i = i + 1 {
+      let key = sorted_ev[i]
+      let mut j = i - 1
+      while j >= 0 && sorted_ev[j] > key {
+        sorted_ev[j + 1] = sorted_ev[j]
+        j = j - 1
+      }
+      sorted_ev[j + 1] = key
+    }
+    let sb = StringBuilder()
+    sb.write_string(sorted_ev.length().to_string())
+    sb.write_string(" file(s): ")
+    let lim = if sorted_ev.length() > 24 { 24 } else { sorted_ev.length() }
+    for i = 0; i < lim; i = i + 1 {
+      if i > 0 {
+        sb.write_string(", ")
+      }
+      sb.write_string(sorted_ev[i])
+    }
+    if sorted_ev.length() > lim {
+      sb.write_string(" (+")
+      sb.write_string((sorted_ev.length() - lim).to_string())
+      sb.write_string(" more)")
+    }
     findings.push({
       id: "WD-ATTR-002",
       category: "ai-attribution",
       severity: @warden.Severity::High,
       title: "Disallowed model/brand attribution tokens detected across repository files",
-      evidence: attr_high_files.to_string() +
-      " file(s); first=" +
-      attr_sample,
+      evidence: sb.to_string(),
       remediation: "Scrub model/brand seat tokens into neutral engineering role IDs before commit.",
     })
   }
 
-  // 4. .mbti staleness & known formal proof-mirror pairs
-  let pairs : Array[@warden.MtimePair] = []
-  pkg_mbti_mtime.each(fn(dir, mbti_pair) {
-    let (mbti_rel, mbti_mt) = mbti_pair
-    match pkg_latest_mbt.get(dir) {
-      None => ()
-      Some((src_rel, src_mt)) =>
-        if src_mt > mbti_mt + 2L {
-          pairs.push({
-            source_path: src_rel,
-            source_mtime: src_mt,
-            derived_path: mbti_rel,
-            derived_mtime: mbti_mt,
-            label: "mbti",
-          })
-        }
+  // 4a. .mbti staleness (skipped in --scope crypto)
+  if !crypto_only {
+    let pairs : Array[@warden.MtimePair] = []
+    pkg_mbti_mtime.each(fn(dir, mbti_pair) {
+      let (mbti_rel, mbti_mt) = mbti_pair
+      match pkg_latest_mbt.get(dir) {
+        None => ()
+        Some((src_rel, src_mt)) =>
+          if src_mt > mbti_mt + 2L {
+            pairs.push({
+              source_path: src_rel,
+              source_mtime: src_mt,
+              derived_path: mbti_rel,
+              derived_mtime: mbti_mt,
+              label: "mbti",
+            })
+          }
+      }
+    })
+    for f in @warden.check_mtime_staleness(pairs) {
+      findings.push(f)
     }
-  })
+  }
 
-  // Known proof-mirror freshness check (crypto_field -> proofs/crypto; cardano_ledger -> proofs/cardano)
-  let mirror_checks : Array[(String, String)] = [
-    ("libs/crypto_field/mont.mbt", "proofs/crypto/ecdsa_kernels.mbt"),
-    ("libs/cardano_ledger/bbody_exec.mbt", "proofs/cardano/conway_kernels.mbt"),
-  ]
+  // 4b. Content-digest formal proof-mirror parity check (B2: mtime-independent SHA-256).
+  // Checks embedded mirror digest markers first, then release-manifest.json production_sources,
+  // then MARS pins so editing a source and running `touch` on the mirror ALWAYS raises HIGH.
+  let manifest_rel = "libs/formal_bridge/fixtures/release-manifest.json"
+  let manifest_full = join_path(root, manifest_rel)
+  let manifest_pins : Map[String, String] = if file_exists(manifest_full) {
+    match
+      read_file_text_checked(
+        manifest_full,
+        manifest_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      Some(txt) => @warden.extract_manifest_production_pins(txt)
+      None => Map([])
+    }
+  } else {
+    Map([])
+  }
+
+  let mirror_checks = @warden.default_mirror_registry()
+  let mirror_pairs : Array[@warden.MirrorDigestPair] = []
   for mc in mirror_checks {
     let (src_rel, mir_rel) = mc
-    let src_mt = file_mtime(join_path(root, src_rel))
-    let mir_mt = file_mtime(join_path(root, mir_rel))
-    if src_mt > 0L && mir_mt > 0L && src_mt > mir_mt + 2L {
-      pairs.push({
+    let src_full = join_path(root, src_rel)
+    if !file_exists(src_full) {
+      continue
+    }
+    let is_coord_fence_pair = src_rel ==
+      "libs/crypto_execution/coordinator.mbt" &&
+      mir_rel == "proofs/crypto/crypto_kernels.mbt"
+    let mut src_content = ""
+    let src_sha = match hash_cache.get(src_rel) {
+      Some(h) => {
+        if is_coord_fence_pair {
+          match
+            read_file_text_checked(
+              src_full,
+              src_rel,
+              max_read_bytes,
+              truncated_reads,
+              failed_reads,
+            ) {
+            Some(s) => src_content = s
+            None => ()
+          }
+        }
+        h
+      }
+      None =>
+        match read_file_outcome(src_full, max_read_bytes) {
+          ReadOk(raw_bytes) => {
+            if is_coord_fence_pair {
+              src_content = @utf8.decode_lossy(raw_bytes[:])
+            }
+            let h = @warden.sha256_hex(raw_bytes)
+            hash_cache[src_rel] = h
+            h
+          }
+          ReadTruncated(raw_bytes) => {
+            truncated_reads.push(src_rel)
+            if is_coord_fence_pair {
+              src_content = @utf8.decode_lossy(raw_bytes[:])
+            }
+            let h = @warden.sha256_hex(raw_bytes)
+            hash_cache[src_rel] = h
+            h
+          }
+          ReadError => {
+            failed_reads.push(src_rel)
+            ""
+          }
+        }
+    }
+    let mir_full = join_path(root, mir_rel)
+    let mir_exists = file_exists(mir_full)
+    let mir_content = if mir_exists {
+      match
+        read_file_text_checked(
+          mir_full,
+          mir_rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
+      }
+    } else {
+      ""
+    }
+    let (exp_sha, origin) = match
+      @warden.extract_mirror_header_sha256(mir_content, src_rel) {
+      Some(h) => (h, "mirror-header")
+      None =>
+        match manifest_pins.get(src_rel) {
+          Some(h) => (h, "release-manifest.json")
+          None =>
+            match mars_pinned_hashes.get(src_rel) {
+              Some(h) => (h, "obligations.mars")
+              None => ("", "unpinned")
+            }
+        }
+    }
+    if is_coord_fence_pair && mir_exists {
+      if origin == "unpinned" {
+        let (guard_prod_sha, guard_proof_sha) = @warden.compute_coordinator_fence_guard_digests(
+          src_content,
+          mir_content,
+        )
+        mirror_pairs.push({
+          source_path: src_rel,
+          source_sha256: guard_prod_sha,
+          mirror_path: mir_rel,
+          mirror_exists: mir_exists,
+          expected_source_sha256: guard_proof_sha,
+          pin_origin: "extracted-guard-body",
+        })
+      } else {
+        mirror_pairs.push({
+          source_path: src_rel,
+          source_sha256: src_sha,
+          mirror_path: mir_rel,
+          mirror_exists: mir_exists,
+          expected_source_sha256: exp_sha,
+          pin_origin: origin,
+        })
+        for f in @warden.check_coordinator_fence_mirror_parity(
+          src_content,
+          mir_content,
+        ) {
+          findings.push(f)
+        }
+      }
+    } else {
+      mirror_pairs.push({
         source_path: src_rel,
-        source_mtime: src_mt,
-        derived_path: mir_rel,
-        derived_mtime: mir_mt,
-        label: "proof-mirror",
+        source_sha256: src_sha,
+        mirror_path: mir_rel,
+        mirror_exists: mir_exists,
+        expected_source_sha256: exp_sha,
+        pin_origin: origin,
       })
     }
   }
-  for f in @warden.check_mtime_staleness(pairs) {
+  let mirror_digests_total = mirror_pairs.length()
+  let mirror_digests_verified = @warden.count_verified_mirror_digests(
+    mirror_pairs,
+  )
+  for f in @warden.check_mirror_digest_parity(mirror_pairs) {
     findings.push(f)
   }
 
   // 5. Permanent 36-gate cryptographic hard-gate checklist presence & completeness (CAG-01..CAG-36)
-  let cag_json_path = join_path(
-    root,
-    "docs/crypto-assurance/crypto-hard-gate-checklist.json",
-  )
+  //    + WD-CAG-005 receipt-presence gate (silverfire_evidence_paths JSON & receipt_paths)
+  let cag_json_rel = "docs/crypto-assurance/crypto-hard-gate-checklist.json"
+  let cag_json_path = join_path(root, cag_json_rel)
   let cag_md_path = join_path(
     root,
     "docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md",
@@ -429,12 +1148,24 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
   let cag_json_exists = file_exists(cag_json_path)
   let cag_md_exists = file_exists(cag_md_path)
   let cag_json_content = if cag_json_exists {
-    match read_file_text(cag_json_path, 512 * 1024) {
+    match
+      read_file_text_checked(
+        cag_json_path,
+        cag_json_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
       Some(s) => s
       None => ""
     }
   } else {
     ""
+  }
+  let cag_ids_present = if cag_json_exists {
+    @warden.count_checklist_valid_ids(cag_json_content)
+  } else {
+    0
   }
   for f in @warden.check_crypto_checklist(
     cag_json_exists,
@@ -443,14 +1174,994 @@ fn run_live_tick(root : String, log_path : String) -> @warden.TickReport {
   ) {
     findings.push(f)
   }
+  let cag_receipt_refs = if cag_json_exists {
+    @warden.extract_checklist_receipt_refs(cag_json_content)
+  } else {
+    []
+  }
+  let cag_receipt_files : Map[String, @warden.ReceiptEntry] = Map([])
+  for r in cag_receipt_refs {
+    match cag_receipt_files.get(r.path) {
+      Some(_) => ()
+      None => {
+        let full_r = join_path(root, r.path)
+        let r_exists = file_exists(full_r)
+        let r_txt = if r_exists {
+          match
+            read_file_text_checked(
+              full_r,
+              r.path,
+              max_read_bytes,
+              truncated_reads,
+              failed_reads,
+            ) {
+            Some(s) => s
+            None => ""
+          }
+        } else {
+          ""
+        }
+        cag_receipt_files[r.path] = {
+          path: r.path,
+          exists: r_exists,
+          content: r_txt,
+        }
+      }
+    }
+  }
+  let (cag_receipts_verified, cag_receipts_total) = @warden.count_verified_checklist_receipts(
+    cag_receipt_refs,
+    cag_receipt_files,
+  )
+  for f in @warden.check_checklist_receipt_presence(
+    cag_receipt_refs,
+    cag_receipt_files,
+  ) {
+    findings.push(f)
+  }
+
+  // 5b. SF-01 (`WD-CAG-006`) + `WD-ARENA-001` on RFC 6979 CT & guarded workspace sources
+  let rfc6979_ct_targets : Array[String] = [
+    "libs/crypto_ffi/csrc/mbcrypto.c",
+    "libs/crypto_field/secret_rfc6979.mbt",
+    "libs/crypto_wasm_signer/hedged_nonce.mbt",
+  ]
+  for ct_rel in rfc6979_ct_targets {
+    let ct_full = join_path(root, ct_rel)
+    if file_exists(ct_full) {
+      match
+        read_file_text_checked(
+          ct_full,
+          ct_rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        None => ()
+        Some(ct_src) => {
+          for f in @warden.check_rfc6979_ct_hygiene(ct_rel, ct_src) {
+            findings.push(f)
+          }
+          if ct_rel == "libs/crypto_ffi/csrc/mbcrypto.c" {
+            for f in @warden.check_secret_workspace_stack_escape(ct_rel, ct_src) {
+              findings.push(f)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 5c. Permanent formalism-hardening gates (`WD-API-001`, `WD-ERR-001`, `WD-ARENA-001`)
+  //     for non-`.mbt` surfaces (`.mbti`, C stubs/headers, Makefiles)
+  let neg_mbti_rel = "libs/crypto_ffi/pkg.generated.mbti"
+  let neg_mbti_full = join_path(root, neg_mbti_rel)
+  if file_exists(neg_mbti_full) {
+    match
+      read_file_text_checked(
+        neg_mbti_full,
+        neg_mbti_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      None => ()
+      Some(mbti_src) =>
+        for f in @warden.check_negative_crypto_api(neg_mbti_rel, mbti_src) {
+          findings.push(f)
+        }
+    }
+  }
+
+  let err_extra_targets : Array[String] = [
+    "libs/crypto_custody/custody_fs_stub.c",
+    "libs/crypto_jasmin/Makefile",
+  ]
+  for err_rel in err_extra_targets {
+    let err_full = join_path(root, err_rel)
+    if file_exists(err_full) {
+      match
+        read_file_text_checked(
+          err_full,
+          err_rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        None => ()
+        Some(err_src) =>
+          for f in @warden.check_error_discard_and_shell_loops(err_rel, err_src) {
+            findings.push(f)
+          }
+      }
+    }
+  }
+
+  let mbcrypto_h_rel = "libs/crypto_ffi/csrc/mbcrypto.h"
+  let mbcrypto_h_full = join_path(root, mbcrypto_h_rel)
+  if file_exists(mbcrypto_h_full) {
+    match
+      read_file_text_checked(
+        mbcrypto_h_full,
+        mbcrypto_h_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      None => ()
+      Some(hdr_src) =>
+        for f in @warden.check_secret_workspace_stack_escape(
+          mbcrypto_h_rel,
+          hdr_src,
+        ) {
+          findings.push(f)
+        }
+    }
+  }
+
+  // 6. SIM-6 (`WD-RCPT-001`): OpenSpec JSON receipt integrity check
+  for f in @warden.check_receipt_integrity(receipt_entries) {
+    findings.push(f)
+  }
+
+  // 7. SIM-4 (`WD-ABI-001`): Silverfire SF_ABI_VERSION & SFMT_MAGIC cross-surface parity
+  let abi_specs : Array[(String, String)] = [
+    ("ffi/c/include/silverfire.h", "abi_version"),
+    ("libs/silverfire_mt/types.mbt", "sfmt_magic"),
+    ("ffi/c/src/silverfire_client.c", "sfmt_magic"),
+    ("libs/silverfire_mt_web/types.mbt", "sfmt_magic"),
+    ("libs/silverfire_mt_web/host/sfmt_codec.mjs", "sfmt_magic"),
+    ("bindings/rust/silverfire-sys/src/lib.rs", "abi_version"),
+    ("bindings/ts/index.mjs", "abi_version"),
+    ("bindings/haskell/src/Silverfire/Cardano/Cip49.hs", "abi_version"),
+  ]
+  let abi_surfaces : Array[@warden.AbiSurface] = []
+  for spec in abi_specs {
+    let (surf_rel, surf_kind) = spec
+    let surf_full = join_path(root, surf_rel)
+    let surf_exists = file_exists(surf_full)
+    let surf_content = if surf_exists {
+      match
+        read_file_text_checked(
+          surf_full,
+          surf_rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
+      }
+    } else {
+      ""
+    }
+    abi_surfaces.push({
+      path: surf_rel,
+      kind: surf_kind,
+      exists: surf_exists,
+      content: surf_content,
+    })
+  }
+  for f in @warden.check_abi_parity(abi_surfaces) {
+    findings.push(f)
+  }
+
+  // 8. V032-H-039..041 & V032-H-043..046 Permanent Formalism Pipeline Automation Gates
+  // 8a. V032-H-039: Proof-mirror auto-registration & normalized body-token parity (WD-DRIFT-001)
+  let moon_pkg_contents : Map[String, String] = Map([])
+  let mars_ledgers : Map[String, String] = Map([])
+  let manifest_files : Array[@warden.ManifestFileInput] = []
+  let crypto_pkgs_set : Map[String, Bool] = Map([])
+  let libs_pkgs_set : Map[String, Bool] = Map([])
+  let existing_paths : Map[String, Bool] = Map([])
+  let manifest_repo_files : Map[String, String] = Map([])
+  let manual_docs : Map[String, String] = Map([])
+
+  for rel in files {
+    existing_paths[rel] = true
+    let mut d = dirname_of(rel)
+    while d != "" {
+      existing_paths[d] = true
+      d = dirname_of(d)
+    }
+    if rel.has_prefix("libs/") {
+      let top_pkg = second_segment_dir(rel)
+      if top_pkg != "" {
+        libs_pkgs_set[top_pkg] = true
+        if top_pkg.has_prefix("libs/crypto_") ||
+          top_pkg == "libs/silverfire_mt" ||
+          top_pkg == "libs/silverfire_mt_web" {
+          crypto_pkgs_set[top_pkg] = true
+        }
+      }
+    }
+    if (rel.has_prefix("proofs/") || rel.has_prefix("libs/")) &&
+      rel.has_suffix("/moon.pkg") {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(txt) => moon_pkg_contents[dirname_of(rel)] = txt
+        None => ()
+      }
+    }
+    if rel.has_suffix(".mars") && !rel.has_prefix("mars-next/") {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(txt) => mars_ledgers[rel] = txt
+        None => ()
+      }
+    }
+    if rel.has_prefix("docs/crypto-assurance/primitive-manifests/") &&
+      rel.has_suffix(".json") &&
+      rel != "docs/crypto-assurance/primitive-manifests/schema.json" &&
+      !rel.contains("permanent-boundaries-") &&
+      !rel.contains("rc-metrics-lock-") {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(txt) => manifest_files.push({ path: rel, content: txt })
+        None => ()
+      }
+    }
+    if (
+        rel.has_prefix("libs/crypto_") ||
+        rel.has_prefix("libs/silverfire_mt/")
+      ) &&
+      (
+        rel.has_suffix(".mbt") ||
+        rel.has_suffix(".mbti") ||
+        rel.has_suffix(".c") ||
+        rel.has_suffix(".h") ||
+        rel.has_suffix("/Makefile")
+      ) &&
+      !rel.has_suffix("_test.mbt") &&
+      !rel.has_suffix("_wbtest.mbt") {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(txt) => manifest_repo_files[rel] = txt
+        None => ()
+      }
+    }
+    if !crypto_only &&
+      rel.has_prefix("docs/silverfire-manual/") &&
+      rel.has_suffix(".md") {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(txt) => manual_docs[rel] = txt
+        None => ()
+      }
+    }
+  }
+
+  let proof_scope_files : Array[@warden.ProofScopeFile] = []
+  let prod_sources : Map[String, String] = Map([])
+  for rel in files {
+    if !rel.has_suffix(".mbt") ||
+      rel.has_suffix("_test.mbt") ||
+      rel.has_suffix("_wbtest.mbt") {
+      continue
+    }
+    let dir = dirname_of(rel)
+    let pkg_txt = match moon_pkg_contents.get(dir) {
+      Some(t) => t
+      None => ""
+    }
+    let in_proof_scope = rel.has_prefix("proofs/") ||
+      dir.has_suffix("/kernels") ||
+      @warden.moon_pkg_is_proof_enabled(pkg_txt)
+    if in_proof_scope {
+      match
+        read_file_text_checked(
+          join_path(root, rel),
+          rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        None => ()
+        Some(ptxt) => {
+          let pf : @warden.ProofScopeFile = {
+            path: rel,
+            content: ptxt,
+            pkg_moon_pkg: pkg_txt,
+          }
+          let disc = @warden.discover_proof_scope(pf)
+          for bm in disc.fn_mirrors {
+            match prod_sources.get(bm.prod_path) {
+              Some(_) => ()
+              None => {
+                let fp = join_path(root, bm.prod_path)
+                if file_exists(fp) {
+                  match
+                    read_file_text_checked(
+                      fp,
+                      bm.prod_path,
+                      max_read_bytes,
+                      truncated_reads,
+                      failed_reads,
+                    ) {
+                    Some(s) => prod_sources[bm.prod_path] = s
+                    None => ()
+                  }
+                }
+              }
+            }
+          }
+          // R1-21: Also collect EVERY discovered file-level MIRROR_SOURCE_SHA256 target
+          for fm in disc.file_mirrors {
+            let prod_p = fm.0
+            if prod_p == "" {
+              continue
+            }
+            match prod_sources.get(prod_p) {
+              Some(_) => ()
+              None => {
+                let fp = join_path(root, prod_p)
+                if file_exists(fp) {
+                  match
+                    read_file_text_checked(
+                      fp,
+                      prod_p,
+                      max_read_bytes,
+                      truncated_reads,
+                      failed_reads,
+                    ) {
+                    Some(s) => prod_sources[prod_p] = s
+                    None => ()
+                  }
+                }
+              }
+            }
+          }
+          proof_scope_files.push(pf)
+        }
+      }
+    }
+  }
+  for f in @warden.check_proof_mirror_auto_registration(
+    proof_scope_files,
+    prod_sources,
+  ) {
+    findings.push(f)
+  }
+
+  // 8b. V032-H-040: Versioned primitive manifests & manifest-driven invariants
+  let schema_rel = "docs/crypto-assurance/primitive-manifests/schema.json"
+  let schema_full = join_path(root, schema_rel)
+  let schema_exists = file_exists(schema_full)
+  let schema_content = if schema_exists {
+    match
+      read_file_text_checked(
+        schema_full,
+        schema_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      Some(s) => s
+      None => ""
+    }
+  } else {
+    ""
+  }
+  let crypto_pkgs_arr : Array[String] = []
+  crypto_pkgs_set.each(fn(k, _) { crypto_pkgs_arr.push(k) })
+  for f in @warden.check_primitive_manifests_and_invariants(
+    schema_exists,
+    schema_content,
+    manifest_files,
+    crypto_pkgs_arr,
+    manifest_repo_files,
+  ) {
+    findings.push(f)
+  }
+
+  // 8c. V032-H-041: Bounded protocol controls Quint receipt (WD-QUINT-001, R1-22)
+  let effective_head_ref = if diff_head == "" { "HEAD" } else { diff_head }
+  let live_head_sha = probe_git_rev_parse(root, effective_head_ref + "^{commit}")
+  let live_tree_sha = probe_git_rev_parse(root, effective_head_ref + "^{tree}")
+  let effective_base_ref = if diff_base == "" {
+    probe_git_default_base_ref(root, effective_head_ref)
+  } else {
+    diff_base
+  }
+  let live_base_sha = probe_git_rev_parse(root, effective_base_ref + "^{commit}")
+
+  let quint_rcpt_rel = "receipts/quint-controls-v032.json"
+  let quint_rcpt_full = join_path(root, quint_rcpt_rel)
+  let quint_rcpt_exists = file_exists(quint_rcpt_full)
+  let quint_rcpt_txt = if quint_rcpt_exists {
+    match
+      read_file_text_checked(
+        quint_rcpt_full,
+        quint_rcpt_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      Some(s) => s
+      None => ""
+    }
+  } else {
+    ""
+  }
+  let quint_model_hashes : Map[String, String] = Map([])
+  for qm in [
+    "spec/CustodyWalAnchor.qnt",
+    "spec/VaultSplitFfiProtocol.qnt",
+    "models/quint/silverfire_multicore.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm1_dup_or_poison_commit.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm2_accept_stale_epoch.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm3_return_before_reap.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm4_worker_dead_fake_reject.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm5_completion_order_merge.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm6_dispatch_secret_to_worker.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm7_skip_parent_reverify.qnt",
+    "models/quint/silverfire_multicore_mutants/mtm8_skip_reap_retry.qnt",
+  ] {
+    let qfull = join_path(root, qm)
+    if file_exists(qfull) {
+      match read_file_outcome(qfull, max_read_bytes) {
+        ReadOk(b) => quint_model_hashes[qm] = @warden.sha256_hex(b)
+        ReadTruncated(b) => {
+          truncated_reads.push(qm)
+          quint_model_hashes[qm] = @warden.sha256_hex(b)
+        }
+        ReadError => failed_reads.push(qm)
+      }
+    }
+  }
+  let runner_rel = "spec/run_quint_controls.sh"
+  let runner_full = join_path(root, runner_rel)
+  let live_runner_sha256 = if file_exists(runner_full) {
+    match read_file_outcome(runner_full, max_read_bytes) {
+      ReadOk(b) => @warden.sha256_hex(b)
+      ReadTruncated(b) => {
+        truncated_reads.push(runner_rel)
+        @warden.sha256_hex(b)
+      }
+      ReadError => {
+        failed_reads.push(runner_rel)
+        ""
+      }
+    }
+  } else {
+    ""
+  }
+  // R1-22: Derive Quint affected paths strictly from frozen base..head git diff
+  // (never mixing uncommitted worktree noise unless --include-dirty is passed).
+  let quint_affected_paths : Array[String] = []
+  let seen_qap : Map[String, Bool] = Map([])
+  let is_protocol_governed_path = fn(p : String) -> Bool {
+    (
+      p.has_prefix("libs/") &&
+      (
+        p.contains("custody/") ||
+        p.contains("ffi/") ||
+        p.contains("_mt/") ||
+        p.contains("_mt_web/")
+      )
+    ) ||
+    p.has_prefix("ffi/c/") ||
+    p == "spec/CustodyWalAnchor.qnt" ||
+    p == "spec/VaultSplitFfiProtocol.qnt" ||
+    p == "models/quint/silverfire_multicore.qnt"
+  }
+  for dp in probe_git_changed_paths_range(
+    root,
+    effective_base_ref,
+    effective_head_ref,
+    include_dirty,
+  ) {
+    if is_protocol_governed_path(dp) {
+      match seen_qap.get(dp) {
+        Some(true) => ()
+        _ => {
+          seen_qap[dp] = true
+          quint_affected_paths.push(dp)
+        }
+      }
+    }
+  }
+  if quint_affected_paths.length() == 0 {
+    // Fallback strictly to live repo paths discovered on disk (zero placeholder paths)
+    for rel in files {
+      if is_protocol_governed_path(rel) {
+        match seen_qap.get(rel) {
+          Some(true) => ()
+          _ => {
+            seen_qap[rel] = true
+            quint_affected_paths.push(rel)
+          }
+        }
+      }
+    }
+  }
+  let rec_git_head = @warden.extract_quint_receipt_git_head(quint_rcpt_txt)
+  let rec_head_tree_sha = if rec_git_head != "" {
+    probe_git_rev_parse(root, rec_git_head + "^{tree}")
+  } else {
+    ""
+  }
+  let rec_head_is_ancestor = if rec_git_head != "" && live_head_sha != "" {
+    probe_git_is_ancestor(root, rec_git_head, live_head_sha)
+  } else {
+    false
+  }
+  let changed_paths_since_rec : Array[String] = []
+  if rec_git_head != "" &&
+    live_head_sha != "" &&
+    rec_git_head != live_head_sha &&
+    rec_head_is_ancestor {
+    let (diff_paths, diff_ok) = probe_git_diff_names_between_checked(
+      root,
+      rec_git_head,
+      live_head_sha,
+    )
+    if !diff_ok {
+      // Fail closed on git diff error or buffer truncation
+      changed_paths_since_rec.push("<git-diff-probe-failed>")
+    } else {
+      for changed in diff_paths {
+        changed_paths_since_rec.push(changed)
+      }
+    }
+  }
+  // R1-22: Under `--release-cut`, use Merkle-safe ancestor admission (`(a) is-ancestor`,
+  // `(b) rev-parse <git_head>^{tree}`, `(c) strict evidence-only diff allowlist`).
+  // Only explicit `--verify-quint-head` / `--diff-head` require exact HEAD equality.
+  let require_exact_quint_head = verify_quint_head || diff_head != ""
+  for f in @warden.check_quint_controls_receipt_bound(
+    quint_rcpt_exists,
+    quint_rcpt_txt,
+    quint_model_hashes,
+    quint_affected_paths,
+    live_base_sha,
+    live_head_sha,
+    live_tree_sha,
+    live_runner_sha256,
+    rec_head_tree_sha,
+    rec_head_is_ancestor,
+    changed_paths_since_rec,
+    require_exact_quint_head,
+    include_dirty,
+  ) {
+    findings.push(f)
+  }
+
+  // 8d. V032-H-043 & V032-H-044: Pre-cut benchmark provenance & canonical metric lock (WD-BENCH-001)
+  let run_bench_rel = "examples/oracles/ecdsa/bench/run_bench.mjs"
+  let c_bench_rel = "examples/oracles/ecdsa/bench/c_bench.c"
+  let run_bench_txt = match
+    read_file_text_checked(
+      join_path(root, run_bench_rel),
+      run_bench_rel,
+      max_read_bytes,
+      truncated_reads,
+      failed_reads,
+    ) {
+    Some(s) => s
+    None => ""
+  }
+  let c_bench_txt = match
+    read_file_text_checked(
+      join_path(root, c_bench_rel),
+      c_bench_rel,
+      max_read_bytes,
+      truncated_reads,
+      failed_reads,
+    ) {
+    Some(s) => s
+    None => ""
+  }
+  for f in @warden.check_bench_harness_provenance_hooks(
+    run_bench_txt,
+    c_bench_txt,
+  ) {
+    findings.push(f)
+  }
+
+  let bench_lock_rel = "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json"
+  let bench_lock_full = join_path(root, bench_lock_rel)
+  let bench_lock_exists = file_exists(bench_lock_full)
+  let bench_lock_txt = if bench_lock_exists {
+    match
+      read_file_text_checked(
+        bench_lock_full,
+        bench_lock_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      Some(s) => s
+      None => ""
+    }
+  } else {
+    ""
+  }
+  let live_rcpt_hashes : Map[String, String] = Map([])
+  let live_rcpt_contents : Map[String, String] = Map([])
+  let locked_rcpt_paths : Array[String] = [
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json",
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
+    "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json",
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json",
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-receipt.json",
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-saturated-receipt.json",
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-huginn-saturated-receipt.json",
+    "openspec/changes/selune-wasm-signing/receipts/browserstack-wasm-signing-benchmarks.json",
+    "receipts/quint-controls-v032.json",
+  ]
+  let seen_rcpt_path : Map[String, Bool] = Map([])
+  for rp in locked_rcpt_paths {
+    seen_rcpt_path[rp] = true
+  }
+  // R1-24: Dynamically discover ANY additional candidate or baseline receipt paths declared in rc-metrics-lock-v032.json
+  for line in split_nl(bench_lock_txt) {
+    if line.contains("\"path\"") && line.contains(".json\"") {
+      let raw_l = @utf8.encode(line)
+      let len_l = raw_l.length()
+      let mut colon = -1
+      for i = 0; i < len_l; i = i + 1 {
+        if raw_l[i] == b':' {
+          colon = i
+          break
+        }
+      }
+      if colon >= 0 {
+        let mut q1 = -1
+        for i = colon + 1; i < len_l; i = i + 1 {
+          if raw_l[i] == b'"' {
+            q1 = i + 1
+            break
+          }
+        }
+        if q1 >= 0 {
+          let mut q2 = q1
+          while q2 < len_l && raw_l[q2] != b'"' {
+            q2 = q2 + 1
+          }
+          if q2 > q1 && q2 < len_l {
+            let seg = FixedArray::make(q2 - q1, b'\x00')
+            for k = q1; k < q2; k = k + 1 {
+              seg[k - q1] = raw_l[k]
+            }
+            let cand_p = @utf8.decode_lossy(Bytes::from_array(seg[:]))
+            if cand_p.has_suffix(".json") {
+              match seen_rcpt_path.get(cand_p) {
+                Some(true) => ()
+                _ => {
+                  seen_rcpt_path[cand_p] = true
+                  locked_rcpt_paths.push(cand_p)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  for rp in locked_rcpt_paths {
+    let rfull = join_path(root, rp)
+    if file_exists(rfull) {
+      match read_file_outcome(rfull, max_read_bytes) {
+        ReadOk(b) => {
+          live_rcpt_hashes[rp] = @warden.sha256_hex(b)
+          live_rcpt_contents[rp] = @utf8.decode_lossy(b)
+        }
+        ReadTruncated(b) => {
+          truncated_reads.push(rp)
+          live_rcpt_hashes[rp] = @warden.sha256_hex(b)
+        }
+        ReadError => failed_reads.push(rp)
+      }
+    }
+  }
+  let bench_consumers : Map[String, String] = Map([])
+  for cp in [
+    "libs/silverfire_cat/errors_evidence.mbt",
+    "libs/silverfire_cat/presets.mbt",
+    "README.md",
+    "site/silverfire/index.html",
+    "docs/silverfire-manual/README.md",
+    "docs/silverfire-manual/manual/reference.md",
+  ] {
+    let cfull = join_path(root, cp)
+    if file_exists(cfull) {
+      match
+        read_file_text_checked(
+          cfull,
+          cp,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => bench_consumers[cp] = s
+        None => ()
+      }
+    }
+  }
+  let bench_ancestor_bindings : Map[String, @warden.ReceiptCommitBinding] = Map([])
+  for cand_commit in @warden.extract_benchmark_lock_candidate_commits(
+    bench_lock_txt,
+    live_rcpt_contents,
+  ) {
+    let resolved_tree = probe_git_rev_parse(root, cand_commit + "^{tree}")
+    let is_anc = if live_head_sha != "" {
+      probe_git_is_ancestor(root, cand_commit, live_head_sha)
+    } else {
+      false
+    }
+    let (diff_paths, diff_ok) = if cand_commit == live_head_sha {
+      ([], true)
+    } else if is_anc && live_head_sha != "" {
+      probe_git_diff_names_between_checked(root, cand_commit, live_head_sha)
+    } else {
+      ([], false)
+    }
+    bench_ancestor_bindings[cand_commit] = {
+      commit_sha: cand_commit,
+      resolved_tree_sha: resolved_tree,
+      is_ancestor_of_head: is_anc,
+      changed_paths_to_head: diff_paths,
+      diff_probe_ok: diff_ok,
+    }
+  }
+  for f in @warden.check_benchmark_metric_lock_merkle(
+    bench_lock_exists,
+    bench_lock_txt,
+    live_rcpt_hashes,
+    live_rcpt_contents,
+    bench_consumers,
+    strict || release_cut,
+    live_head_sha,
+    live_tree_sha,
+    bench_ancestor_bindings,
+  ) {
+    findings.push(f)
+  }
+
+  // 8e. V032-H-045: Release graph, ontology coverage/freshness & Diataxis doc integrity
+  if !crypto_only {
+    let tracked_graph_list = probe_git_ls_files(root, "graphify-out")
+    let graph_files : Array[(String, Int64)] = []
+    if tracked_graph_list.length() > 0 {
+      for gf in tracked_graph_list {
+        let sz = file_size(join_path(root, gf))
+        if sz >= 0L {
+          graph_files.push((gf, sz))
+        }
+      }
+    } else {
+      for rel in files {
+        if rel.has_prefix("graphify-out/") {
+          let sz = file_size(join_path(root, rel))
+          if sz >= 0L {
+            graph_files.push((rel, sz))
+          }
+        }
+      }
+    }
+    let greport_rel = "graphify-out/GRAPH_REPORT.md"
+    let greport_full = join_path(root, greport_rel)
+    let greport_exists = file_exists(greport_full)
+    let greport_txt = if greport_exists {
+      match
+        read_file_text_checked(
+          greport_full,
+          greport_rel,
+          max_read_bytes,
+          truncated_reads,
+          failed_reads,
+        ) {
+        Some(s) => s
+        None => ""
+      }
+    } else {
+      ""
+    }
+    let structural_head = probe_git_structural_head(root)
+    let ontologies : Array[(String, Bool, String)] = []
+    for ont_rel in [
+      "docs/architecture/selune-ontology.json",
+      "docs/jasmin-crypto/jasmin-ontology.json",
+      "docs/audit-governance/audit-ontology.json",
+    ] {
+      let ofull = join_path(root, ont_rel)
+      let oex = file_exists(ofull)
+      let otxt = if oex {
+        match
+          read_file_text_checked(
+            ofull,
+            ont_rel,
+            max_read_bytes,
+            truncated_reads,
+            failed_reads,
+          ) {
+          Some(s) => s
+          None => ""
+        }
+      } else {
+        ""
+      }
+      ontologies.push((ont_rel, oex, otxt))
+    }
+    let libs_pkgs_arr : Array[String] = []
+    libs_pkgs_set.each(fn(k, _) { libs_pkgs_arr.push(k) })
+    for f in @warden.check_graph_and_ontology_integrity(
+      graph_files,
+      greport_exists,
+      greport_txt,
+      structural_head,
+      strict,
+      ontologies,
+      libs_pkgs_arr,
+      existing_paths,
+    ) {
+      findings.push(f)
+    }
+
+    let tracked_manual_map : Map[String, Bool] = Map([])
+    for tm in probe_git_ls_files(root, "docs/silverfire-manual") {
+      tracked_manual_map[tm] = true
+    }
+    let ignored_manual_map : Map[String, Bool] = Map([])
+    manual_docs.each(fn(mp, _) {
+      if probe_git_is_ignored(root, mp) {
+        ignored_manual_map[mp] = true
+      }
+    })
+    let extra_target_docs : Map[String, String] = Map([])
+    for extra_rel in [
+      "docs/diataxis-framework/DIATAXIS-RUBRIC.md",
+      "docs/diataxis-framework/README.md",
+      "docs/crypto-assurance/CRYPTO-AUDIT-CHECKLIST.md",
+      "docs/formal-methods/CLOSING-THE-IMPLEMENTATION-GAP.md",
+      "docs/warden/WARDEN-LOG.md",
+      "libs/mars/src/checker/lattice.mbt",
+      "libs/mars/src/emit/schema_check.mbt",
+      "openspec/changes/selune-jasmin-silverfire/obligations.mars",
+      "openspec/changes/selune-wasm-signing/obligations.mars",
+    ] {
+      let ef = join_path(root, extra_rel)
+      if file_exists(ef) {
+        match read_file_text(ef, max_read_bytes) {
+          Some(s) => extra_target_docs[extra_rel] = s
+          None => ()
+        }
+      }
+    }
+    let diataxis_exists = file_exists(
+      join_path(root, "docs/diataxis-framework/DIATAXIS-RUBRIC.md"),
+    )
+    for f in @warden.check_release_doc_integrity(
+      manual_docs,
+      extra_target_docs,
+      existing_paths,
+      ignored_manual_map,
+      tracked_manual_map,
+      diataxis_exists,
+      strict,
+    ) {
+      findings.push(f)
+    }
+  }
+
+  // 8f. V032-H-046: Mechanical permanent-boundary & native <= L2 ceiling guard (WD-BOUNDARY-001)
+  let boundary_rel = "docs/crypto-assurance/primitive-manifests/permanent-boundaries-v032.json"
+  let boundary_full = join_path(root, boundary_rel)
+  let boundary_exists = file_exists(boundary_full)
+  let boundary_txt = if boundary_exists {
+    match
+      read_file_text_checked(
+        boundary_full,
+        boundary_rel,
+        max_read_bytes,
+        truncated_reads,
+        failed_reads,
+      ) {
+      Some(s) => s
+      None => ""
+    }
+  } else {
+    ""
+  }
+  for f in @warden.check_permanent_boundaries_and_l2_ceiling(
+    boundary_exists,
+    boundary_txt,
+    mars_ledgers,
+  ) {
+    findings.push(f)
+  }
+
+  // 9. Collector completeness & I/O integrity guard (`WD-COLLECT-001..003`)
+  let col_status : @warden.CollectionStatus = {
+    walk_truncated: (walk_flags & 1) != 0,
+    walk_depth_capped: (walk_flags & 2) != 0,
+    walk_io_error: (walk_flags & 4) != 0,
+    truncated_reads,
+    failed_reads,
+    host_probe_errors: if crypto_only { [] } else { host_probe_errors },
+  }
+  for f in @warden.check_collection_integrity(col_status) {
+    findings.push(f)
+  }
+
+  let scoped_findings = @warden.filter_findings_by_scope(findings, scope)
+  let metrics : @warden.AuditMetrics = {
+    scope,
+    cag_ids_present,
+    cag_ids_expected: 36,
+    cag_receipts_verified,
+    cag_receipts_total,
+    mars_pins_verified,
+    mars_pins_total,
+    mirror_digests_verified,
+    mirror_digests_total,
+  }
 
   // Compute next tick number from existing log
   let full_log = join_path(root, log_path)
-  let tick_num = match read_file_text(full_log, 1024 * 1024) {
+  let tick_num = match read_file_text(full_log, max_read_bytes) {
     None => 1
     Some(txt) => @warden.parse_watch_log_status(true, txt).total_ticks + 1
   }
-  @warden.build_tick_report(utc_now(), tick_num, root, host, findings)
+  @warden.build_tick_report_with_metrics(
+    utc_now(),
+    tick_num,
+    root,
+    host,
+    scoped_findings,
+    metrics,
+  )
 }
 
 ///|
@@ -479,13 +2190,15 @@ fn print_help() -> Unit {
     "  selune warden init   [--root DIR] [--log PATH] [--session NAME]",
   )
   println(
-    "  selune warden tick   [--root DIR] [--log PATH] [--json] [--append]",
+    "  selune warden tick   [--root DIR] [--log PATH] [--scope all|crypto] [--base REF] [--head REF] [--include-dirty] [--verify-quint-head] [--strict] [--release-cut] [--json] [--append]",
   )
-  println("  selune warden gate   [--root DIR] [--strict]")
+  println(
+    "  selune warden gate   [--root DIR] [--scope all|crypto] [--base REF] [--head REF] [--include-dirty] [--verify-quint-head] [--strict] [--release-cut]",
+  )
   println("  selune warden status [--root DIR] [--log PATH]")
   println("  selune warden brief  [--root DIR] [--log PATH] [--interval MIN]")
   println("")
-  println("Defaults: --root .  --log docs/warden/WARDEN-LOG.md  --interval 5")
+  println("Defaults: --root .  --log docs/warden/WARDEN-LOG.md  --scope all  --interval 5")
 }
 
 ///|
@@ -503,9 +2216,15 @@ fn main {
   let mut root = "."
   let mut log_path = "docs/warden/WARDEN-LOG.md"
   let mut session_name = "Selune"
+  let mut scope = "all"
   let mut as_json = false
   let mut do_append = false
   let mut strict = false
+  let mut release_cut = false
+  let mut diff_base = ""
+  let mut diff_head = ""
+  let mut include_dirty = false
+  let mut verify_quint_head = false
   let mut interval_min = 5
 
   let mut i = 2
@@ -520,6 +2239,30 @@ fn main {
     } else if a == "--session" && i + 1 < args.length() {
       session_name = args[i + 1]
       i = i + 2
+    } else if a == "--scope" && i + 1 < args.length() {
+      scope = args[i + 1]
+      i = i + 2
+    } else if a == "--scope=all" {
+      scope = "all"
+      i = i + 1
+    } else if a == "--scope=crypto" {
+      scope = "crypto"
+      i = i + 1
+    } else if a == "--base" && i + 1 < args.length() {
+      diff_base = args[i + 1]
+      i = i + 2
+    } else if a == "--head" && i + 1 < args.length() {
+      diff_head = args[i + 1]
+      i = i + 2
+    } else if a == "--include-dirty" {
+      include_dirty = true
+      i = i + 1
+    } else if a == "--verify-quint-head" {
+      verify_quint_head = true
+      i = i + 1
+    } else if a == "--release-cut" {
+      release_cut = true
+      i = i + 1
     } else if a == "--interval" && i + 1 < args.length() {
       interval_min = parse_int_or(args[i + 1], 5)
       i = i + 2
@@ -539,6 +2282,10 @@ fn main {
       println("[warden] ERROR: unknown argument: " + a)
       ffi_exit(2)
     }
+  }
+  if scope != "all" && scope != "crypto" {
+    println("[warden] ERROR: invalid --scope '" + scope + "' (expected 'all' or 'crypto')")
+    ffi_exit(2)
   }
 
   let full_log = join_path(root, log_path)
@@ -568,12 +2315,31 @@ fn main {
       println(@warden.render_log_status(log_path, st))
     }
     "tick" => {
-      let rep = run_live_tick(root, log_path)
+      let rep = run_live_tick(
+        root,
+        log_path,
+        scope,
+        strict,
+        release_cut,
+        diff_base,
+        diff_head,
+        include_dirty,
+        verify_quint_head,
+      )
       if do_append {
         if !file_exists(full_log) {
-          let _ = append_file_text(full_log, @warden.render_init_header(session_name))
+          if !append_file_text(
+              full_log,
+              @warden.render_init_header(session_name),
+            ) {
+            println("[warden] ERROR: failed to initialize log at " + full_log)
+            ffi_exit(1)
+          }
         }
-        let _ = append_file_text(full_log, @warden.render_markdown_tick(rep))
+        if !append_file_text(full_log, @warden.render_markdown_tick(rep)) {
+          println("[warden] ERROR: failed to append tick report to " + full_log)
+          ffi_exit(1)
+        }
       }
       if as_json {
         println(@warden.render_json_report(rep))
@@ -582,7 +2348,17 @@ fn main {
       }
     }
     "gate" => {
-      let rep = run_live_tick(root, log_path)
+      let rep = run_live_tick(
+        root,
+        log_path,
+        scope,
+        strict,
+        release_cut,
+        diff_base,
+        diff_head,
+        include_dirty,
+        verify_quint_head,
+      )
       println(@warden.render_gate_table(rep, strict))
       let code = @warden.gate_exit_code(rep, strict)
       if code != 0 {

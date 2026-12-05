@@ -2,6 +2,7 @@ members = [
   ".",
   "../crypto_types",
   "../crypto_core",
+  "../crypto_proof_kernels",
   "../crypto_codec",
   "../crypto_field",
   "../crypto_curve",
@@ -11,4 +12,5 @@ members = [
   "../crypto_execution",
   "../crypto_store",
   "../crypto_vm",
+  "../cardano_cek",
 ]

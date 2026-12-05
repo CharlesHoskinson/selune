@@ -588,6 +588,7 @@ fn verify_quint_live(
   base_dir : String,
   blk : @syntax.Block,
   override_file : (String, String)?,
+  override_main? : String = "",
 ) -> Result[(String, String, Array[String]), String] {
   let (file_rel, file_sha) = match override_file {
     Some(p) => p
@@ -605,7 +606,11 @@ fn verify_quint_live(
   if actual_fsha != file_sha {
     return Err("stale file: " + file_rel)
   }
-  let main_mod = block_one_scalar(blk, "main")
+  let main_mod = if override_main != "" {
+    override_main
+  } else {
+    block_one_scalar(blk, "main")
+  }
   let version = block_one_scalar(blk, "version")
   if main_mod == "" || version == "" {
     return Err("expected main and version in quint block")
@@ -735,6 +740,161 @@ fn verify_quint_live(
 }
 
 ///|
+/// Parse a Quint `mutant` field's canonical tokens into
+/// `(label, file_path, sha256, explicit_main_or_empty, expected_violated_invs)`.
+/// Supports optional `main <module_name>` either before `file` or before `expect`.
+fn parse_mutant_decl(
+  mtoks : Array[String],
+) -> Result[(String, String, String, String, Array[String]), String] {
+  if mtoks.length() < 5 {
+    return Err("invalid mutant declaration")
+  }
+  let mlabel = mtoks[0]
+  let mut idx = 1
+  let mut explicit_main = ""
+  if idx + 1 < mtoks.length() && mtoks[idx] == "main" {
+    explicit_main = mtoks[idx + 1]
+    idx = idx + 2
+  }
+  let mpath = if idx + 1 < mtoks.length() && mtoks[idx] == "file" {
+    let p = mtoks[idx + 1]
+    idx = idx + 2
+    p
+  } else if idx < mtoks.length() {
+    let p = mtoks[idx]
+    idx = idx + 1
+    p
+  } else {
+    return Err("invalid mutant declaration " + mlabel)
+  }
+  let msha = if idx + 1 < mtoks.length() && mtoks[idx] == "sha256" {
+    let s = mtoks[idx + 1]
+    idx = idx + 2
+    s
+  } else if idx < mtoks.length() {
+    let s = mtoks[idx]
+    idx = idx + 1
+    s
+  } else {
+    return Err("invalid mutant declaration " + mlabel)
+  }
+  if idx + 1 < mtoks.length() && mtoks[idx] == "main" {
+    if explicit_main != "" {
+      return Err("invalid mutant declaration " + mlabel + ": duplicate main")
+    }
+    explicit_main = mtoks[idx + 1]
+    idx = idx + 2
+  }
+  if idx < mtoks.length() && mtoks[idx] == "expect" {
+    idx = idx + 1
+  }
+  if idx >= mtoks.length() || mtoks[idx] != "violates" {
+    return Err("invalid mutant declaration " + mlabel)
+  }
+  idx = idx + 1
+  let invs : Array[String] = []
+  while idx < mtoks.length() {
+    if mtoks[idx] != "," && mtoks[idx] != "" {
+      invs.push(mtoks[idx])
+    }
+    idx = idx + 1
+  }
+  if invs.is_empty() {
+    return Err("invalid mutant declaration " + mlabel + ": empty violates list")
+  }
+  Ok((mlabel, mpath, msha, explicit_main, invs))
+}
+
+///|
+/// Strip Quint `//` and `/* ... */` comments and extract all `module <Name> {` declarations.
+fn detect_quint_module_name(qnt_source : String, fallback_main : String) -> String {
+  let n = qnt_source.length()
+  let sb = StringBuilder(capacity=n)
+  let mut i = 0
+  while i < n {
+    let c = qnt_source.code_unit_at(i).to_int()
+    if c == 47 && i + 1 < n && qnt_source.code_unit_at(i + 1).to_int() == 47 {
+      while i < n && qnt_source.code_unit_at(i).to_int() != 10 {
+        i = i + 1
+      }
+      continue
+    }
+    if c == 47 && i + 1 < n && qnt_source.code_unit_at(i + 1).to_int() == 42 {
+      i = i + 2
+      while i < n {
+        if qnt_source.code_unit_at(i).to_int() == 42 &&
+          i + 1 < n &&
+          qnt_source.code_unit_at(i + 1).to_int() == 47 {
+          i = i + 2
+          break
+        }
+        if qnt_source.code_unit_at(i).to_int() == 10 {
+          sb.write_char('\n')
+        }
+        i = i + 1
+      }
+      continue
+    }
+    sb.write_char(c.unsafe_to_char())
+    i = i + 1
+  }
+  let stripped = sb.to_string()
+  let found : Array[String] = []
+  for raw_line in split_lines_lf(stripped) {
+    let line = trim_str(raw_line)
+    if line.has_prefix("module ") {
+      let rest = trim_str(line[7:].to_owned())
+      let mut end = 0
+      while end < rest.length() {
+        let cc = rest.code_unit_at(end).to_int()
+        let is_id = (cc >= 65 && cc <= 90) ||
+          (cc >= 97 && cc <= 122) ||
+          (cc >= 48 && cc <= 57) ||
+          cc == 95
+        if is_id {
+          end = end + 1
+        } else {
+          break
+        }
+      }
+      if end > 0 {
+        let mod_name = rest[0:end].to_owned()
+        let tail = trim_str(rest[end:].to_owned())
+        if tail.has_prefix("{") || tail == "" {
+          found.push(mod_name)
+        }
+      }
+    }
+  }
+  if found.is_empty() {
+    return fallback_main
+  }
+  for m in found {
+    if m == fallback_main {
+      return fallback_main
+    }
+  }
+  if found.length() == 1 {
+    found[0]
+  } else {
+    found[found.length() - 1]
+  }
+}
+
+///|
+fn resolve_mutant_main_module(
+  abs_file : String,
+  explicit_main : String,
+  fallback_main : String,
+) -> String {
+  if explicit_main != "" {
+    return explicit_main
+  }
+  let src = @fs.read_file_to_string(abs_file) catch { _ => return fallback_main }
+  detect_quint_module_name(src, fallback_main)
+}
+
+///|
 /// Run fast `quint typecheck` on every declared `mutant` `.qnt` file in a `quint` block.
 /// Invoked during `--fresh` checks so broken mutant specs fail immediately without waiting
 /// for full `--exercise` simulation/verification.
@@ -744,13 +904,13 @@ fn verify_quint_mutants_typecheck(
 ) -> Array[String] {
   let errs : Array[String] = []
   for mtoks in block_field_toks(blk, "mutant") {
-    // label file path sha256 digest expect violates inv1 [, inv2 ...]
-    if mtoks.length() < 8 {
-      errs.push("invalid mutant declaration")
-      continue
+    let (mlabel, mpath, _, _, _) = match parse_mutant_decl(mtoks) {
+      Ok(v) => v
+      Err(e) => {
+        errs.push(e)
+        continue
+      }
     }
-    let mlabel = mtoks[0]
-    let mpath = mtoks[2]
     let abs_file = host_realpath(resolve_rel_path(base_dir, mpath))
     let exists = @fs.is_file(abs_file) catch { _ => false }
     if !exists {
@@ -1169,19 +1329,71 @@ fn quint_args_fallback_to_typescript(args : Array[String]) -> Array[String]? {
 }
 
 ///|
-fn quint_observe_once(
-  args : Array[String],
+///|
+/// Extract invariant names reported as violated after `[violation]` in Quint output
+/// (e.g. `  ❌ invSingleDigestPerNonce`).
+fn quint_extract_violated_invariants(log : String) -> Array[String] {
+  let out : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  for raw_line in split_lines_lf(log) {
+    let line = trim_str(raw_line)
+    if line.has_prefix("❌") {
+      let rest = trim_str(line[1:].to_owned())
+      let mut end = 0
+      while end < rest.length() {
+        let cc = rest.code_unit_at(end).to_int()
+        let is_id = (cc >= 65 && cc <= 90) ||
+          (cc >= 97 && cc <= 122) ||
+          (cc >= 48 && cc <= 57) ||
+          cc == 95
+        if is_id {
+          end = end + 1
+        } else {
+          break
+        }
+      }
+      if end > 0 {
+        let name = rest[0:end].to_owned()
+        if !seen.contains(name) {
+          seen[name] = true
+          out.push(name)
+        }
+      }
+    }
+  }
+  out
+}
+
+///|
+fn quint_log_is_tool_error(rc : Int, log : String) -> Bool {
+  rc == 127 ||
+  log.contains("error: [QNT") ||
+  log.contains("error: Argument error") ||
+  log.contains("does not exist") ||
+  log.contains("Main module ")
+}
+
+///|
+/// Classify a Quint run's `(rc, log)` output for invariant or witness checking (`C1`).
+/// - Any `error: [QNT...` / argument / missing-module error is strictly `Err("tool-error: ...")`
+///   and NEVER counted as a violation/kill.
+/// - `rc == 0` with `[ok] No violation found` returns `Ok("holds")`.
+/// - `rc == 1` with `[violation] Found an issue` checks `expected_inv` when violated invariant
+///   names are listed, returning `Ok("violated")` iff `expected_inv` was actually violated.
+fn classify_quint_output(
+  rc : Int,
+  log : String,
+  expected_inv : String,
   witness : String,
-) -> Result[String, (Int, String)] {
-  let cmd : Array[String] = ["quint"]
-  for a in args {
-    cmd.push(a)
+) -> Result[String, String] {
+  let clipped = if log.length() > 900 {
+    log[log.length() - 900:].to_owned()
+  } else {
+    log
   }
-  let (rc, out_b, err_s) = run_capture(cmd, "", [])
-  if rc == 127 {
-    return Err((127, "could not execute 'quint'"))
+  if quint_log_is_tool_error(rc, log) {
+    return Err("tool-error: " + trim_str(clipped))
   }
-  let log = bytes_to_string_lossy(out_b) + "\n" + err_s
   let lines = split_lines_lf(log)
   if witness.length() > 0 {
     let prefix = "[observed] Observed " + witness
@@ -1202,53 +1414,167 @@ fn quint_observe_once(
         }
       }
     }
-  } else {
-    if rc == 0 {
-      for line in lines {
-        if line.has_prefix("[ok] No violation found") {
+    return Err("tool-error: witness '" + witness + "' not observed: " + trim_str(clipped))
+  }
+  if rc == 0 {
+    for line in lines {
+      if line.has_prefix("[ok] No violation found") {
+        return Ok("holds")
+      }
+    }
+    return Err("tool-error: unexpected rc=0 output: " + trim_str(clipped))
+  }
+  if rc == 1 {
+    let mut saw_violation = false
+    for line in lines {
+      if line.has_prefix("[violation]") {
+        saw_violation = true
+        break
+      }
+    }
+    if !saw_violation {
+      return Err("tool-error: non-zero exit without [violation]: " + trim_str(clipped))
+    }
+    if expected_inv != "" {
+      let viols = quint_extract_violated_invariants(log)
+      if !viols.is_empty() {
+        let mut matched_inv = false
+        for v in viols {
+          if v == expected_inv {
+            matched_inv = true
+            break
+          }
+        }
+        if !matched_inv {
           return Ok("holds")
         }
       }
-    } else if rc == 1 {
-      for line in lines {
-        if line.has_prefix("[violation] Found an issue") {
-          return Ok("violated")
+    }
+    return Ok("violated")
+  }
+  Err("tool-error: Quint exited " + rc.to_string() + ": " + trim_str(clipped))
+}
+
+///|
+/// Evaluate a single Quint mutant run against its declared violated invariant list (`C1`):
+/// - `error: [QNT...` -> `Err("tool-error: ...")` (never a kill)
+/// - clean run (`rc == 0` / `[ok]`) -> `Err("survived: ...")`
+/// - real violation (`rc == 1` + `[violation]` + every declared invariant present) -> `Ok("killed")`
+///   (default "at least" semantics; rejects extra violations when `strict_exact = true`).
+pub fn evaluate_mutant_exercise_output(
+  rc : Int,
+  log : String,
+  declared_invs : Array[String],
+  strict_exact : Bool,
+) -> Result[String, String] {
+  if quint_log_is_tool_error(rc, log) {
+    return Err("tool-error: " + trim_str(log))
+  }
+  if rc == 0 {
+    for line in split_lines_lf(log) {
+      if line.has_prefix("[ok] No violation found") {
+        return Err("survived: no invariant violation found")
+      }
+    }
+    return Err("tool-error: unexpected rc=0 output")
+  }
+  if rc != 1 {
+    return Err("tool-error: Quint exited " + rc.to_string())
+  }
+  let mut saw_violation = false
+  for line in split_lines_lf(log) {
+    if line.has_prefix("[violation]") {
+      saw_violation = true
+      break
+    }
+  }
+  if !saw_violation {
+    return Err("tool-error: exit 1 without [violation] banner")
+  }
+  let viols = quint_extract_violated_invariants(log)
+  for exp in declared_invs {
+    let mut found = false
+    for v in viols {
+      if v == exp {
+        found = true
+        break
+      }
+    }
+    if !found && viols.is_empty() && log.contains(exp) {
+      found = true
+    }
+    if !found {
+      return Err("survived: declared invariant '" + exp + "' not violated")
+    }
+  }
+  if strict_exact {
+    for v in viols {
+      let mut is_decl = false
+      for exp in declared_invs {
+        if exp == v {
+          is_decl = true
+          break
         }
+      }
+      if !is_decl {
+        return Err("mutant matrix mismatch: unexpected violation '" + v + "'")
       }
     }
   }
-  Err((rc, log))
+  Ok("killed")
+}
+
+///|
+fn quint_observe_once(
+  args : Array[String],
+  witness : String,
+  expected_inv : String,
+) -> Result[String, (Int, String, Bool)] {
+  let cmd : Array[String] = ["quint"]
+  for a in args {
+    cmd.push(a)
+  }
+  let (rc, out_b, err_s) = run_capture(cmd, "", [])
+  if rc == 127 {
+    return Err((127, "tool-error: could not execute 'quint'", true))
+  }
+  let log = bytes_to_string_lossy(out_b) + "\n" + err_s
+  let is_qnt_err = quint_log_is_tool_error(rc, log)
+  match classify_quint_output(rc, log, expected_inv, witness) {
+    Ok(outcome) => Ok(outcome)
+    Err(msg) => Err((rc, msg, is_qnt_err))
+  }
 }
 
 ///|
 fn quint_observe(
   args : Array[String],
   witness : String,
+  expected_inv? : String = "",
 ) -> Result[String, String] {
-  match quint_observe_once(args, witness) {
+  match quint_observe_once(args, witness, expected_inv) {
     Ok(outcome) => Ok(outcome)
-    Err((rc, log)) => {
+    Err((rc, msg, is_qnt_err)) => {
       if rc == 127 {
-        return Err("Quint search incomplete: could not execute 'quint'")
+        return Err("tool-error: Quint search incomplete: could not execute 'quint'")
       }
-      // Clean fallback from `--backend rust` to `--backend typescript` if the Rust backend
-      // fails/is unsupported on this Quint build (genuine violations already returned Ok("violated")).
+      if is_qnt_err {
+        return Err(msg)
+      }
+      // Clean fallback from `--backend rust` to `--backend typescript` ONLY if the Rust backend
+      // fails/is unsupported on this Quint build (genuine violations already returned Ok("violated"),
+      // and QNT parse/typecheck/module errors never fall back).
       if rc != 0 {
         match quint_args_fallback_to_typescript(args) {
           Some(ts_args) =>
-            match quint_observe_once(ts_args, witness) {
+            match quint_observe_once(ts_args, witness, expected_inv) {
               Ok(outcome) => return Ok(outcome)
               Err(_) => ()
             }
           None => ()
         }
       }
-      let tail = if log.length() > 900 {
-        log[log.length() - 900:].to_owned()
-      } else {
-        log
-      }
-      Err("Quint search incomplete: " + trim_str(tail))
+      Err("Quint search incomplete: " + msg)
     }
   }
 }
@@ -1819,6 +2145,7 @@ fn run_quint_exercise(
   mod_dirs : Map[String, String],
   res : @checker.CheckResult,
   adapter_opts : Array[String],
+  strict_mutants? : Bool = false,
 ) -> Result[String, String] {
   let adapters : Map[String, String] = Map([])
   for opt in adapter_opts {
@@ -1971,44 +2298,50 @@ fn run_quint_exercise(
       None => return Err("missing file pin in quint block")
     }
     let orig_expected : Map[String, Bool] = refuted_map.get(qrb.qualified_id).unwrap_or(Map([]))
-    // models: (label_opt, rel_path, expected_violated_set)
-    let models : Array[(String?, String, Map[String, Bool])] = [(None, orig_file, orig_expected)]
+    // models: (label_opt, rel_path, eff_main_mod, expected_violated_set)
+    let models : Array[(String?, String, String, Map[String, Bool])] = [
+      (None, orig_file, main_mod, orig_expected),
+    ]
     let seen_labels : Map[String, Bool] = Map([])
     for mtoks in block_field_toks(blk, "mutant") {
-      // label file path sha256 digest expect violates inv1 [, inv2 ...]
-      if mtoks.length() < 8 {
-        return Err("invalid mutant declaration")
+      let (mlabel, mpath, msha, explicit_main, inv_list) = match
+        parse_mutant_decl(mtoks) {
+        Ok(v) => v
+        Err(e) => return Err(e)
       }
-      let mlabel = mtoks[0]
-      let mpath = mtoks[2]
-      let msha = mtoks[4]
       if seen_labels.contains(mlabel) {
         return Err("invalid mutant declaration " + mlabel)
       }
       seen_labels[mlabel] = true
       let exp_set : Map[String, Bool] = Map([])
-      for k = 7; k < mtoks.length(); k = k + 1 {
-        if mtoks[k] != "," {
-          if exp_set.contains(mtoks[k]) {
-            return Err("invalid mutant declaration " + mlabel)
-          }
-          let mut in_checks = false
-          for c in checks {
-            if c == mtoks[k] {
-              in_checks = true
-            }
-          }
-          if !in_checks {
-            return Err("invalid mutant declaration " + mlabel)
-          }
-          exp_set[mtoks[k]] = true
+      for inv_name in inv_list {
+        if exp_set.contains(inv_name) {
+          return Err("invalid mutant declaration " + mlabel)
         }
+        let mut in_checks = false
+        for c in checks {
+          if c == inv_name {
+            in_checks = true
+          }
+        }
+        if !in_checks {
+          return Err("invalid mutant declaration " + mlabel)
+        }
+        exp_set[inv_name] = true
       }
-      match verify_quint_live(base_dir, blk, Some((mpath, msha))) {
+      let abs_mfile = host_realpath(resolve_rel_path(base_dir, mpath))
+      let mut_main = resolve_mutant_main_module(abs_mfile, explicit_main, main_mod)
+      match
+        verify_quint_live(
+          base_dir,
+          blk,
+          Some((mpath, msha)),
+          override_main=mut_main,
+        ) {
         Ok(_) => ()
         Err(e) => return Err(e)
       }
-      models.push((Some(mlabel), mpath, exp_set))
+      models.push((Some(mlabel), mpath, mut_main, exp_set))
     }
 
     let matrix : Array[(String?, String, String)] = []
@@ -2017,14 +2350,14 @@ fn run_quint_exercise(
       None => return Err("failed to create temp dir")
     }
     for mdl in models {
-      let (label_opt, rel_path, expected_set) = mdl
+      let (label_opt, rel_path, eff_main, expected_set) = mdl
       let abs_path = host_realpath(resolve_rel_path(base_dir, rel_path))
       let obs_w = match label_opt {
         None => witness
         Some(_) => ""
       }
       let (drv_args, lookup) = match build_quint_driver(
-        scratch, abs_path, main_mod, checks, obs_w, constraints, mode, bounds,
+        scratch, abs_path, eff_main, checks, obs_w, constraints, mode, bounds,
       ) {
         Ok(pair) => pair
         Err(e) => {
@@ -2033,10 +2366,11 @@ fn run_quint_exercise(
         }
       }
       for cname in checks {
+        let lookup_name = lookup.get(cname).unwrap_or(cname)
         let iargs = drv_args.copy()
         iargs.push("--invariants")
-        iargs.push(lookup.get(cname).unwrap_or(cname))
-        let outcome = match quint_observe(iargs, "") {
+        iargs.push(lookup_name)
+        let outcome = match quint_observe(iargs, "", expected_inv=lookup_name) {
           Ok(o) => o
           Err(e) => {
             host_rm_rf(scratch)
@@ -2045,13 +2379,34 @@ fn run_quint_exercise(
         }
         let is_viol = outcome == "violated"
         let exp_viol = expected_set.contains(cname)
-        if is_viol != exp_viol {
-          host_rm_rf(scratch)
-          let who = match label_opt {
-            Some(l) => l
-            None => "original"
-          }
-          return Err(who + ": " + cname + " " + outcome + "; mutant matrix mismatch")
+        match label_opt {
+          None =>
+            if is_viol != exp_viol {
+              host_rm_rf(scratch)
+              return Err(
+                "original: " + cname + " " + outcome + "; mutant matrix mismatch",
+              )
+            }
+          Some(mlabel) =>
+            if exp_viol && !is_viol {
+              host_rm_rf(scratch)
+              return Err(
+                mlabel +
+                ": " +
+                cname +
+                " survived (expected violated)",
+              )
+            } else if !exp_viol && is_viol && strict_mutants {
+              host_rm_rf(scratch)
+              return Err(
+                mlabel +
+                ": " +
+                cname +
+                " " +
+                outcome +
+                "; mutant matrix mismatch",
+              )
+            }
         }
         matrix.push((label_opt, cname, outcome))
       }
@@ -4402,8 +4757,14 @@ fn impl_verify_single_row(
               "'",
             )
           }
-          if ne.status != "refuted" ||
-            (ne.expected_outcome != "" && ne.expected_outcome != "refuted") {
+          let status_is_refuted = ne.status == "refuted" ||
+            ne.status == "counterexample" ||
+            ne.status == "disproved"
+          let expected_is_refuted = ne.expected_outcome == "" ||
+            ne.expected_outcome == "refuted" ||
+            ne.expected_outcome == "counterexample" ||
+            ne.expected_outcome == "disproved"
+          if !status_is_refuted || !expected_is_refuted {
             return Err(
               "drop negative control '" +
               dp.1 +
@@ -5237,23 +5598,46 @@ fn verify_all_moonprove_blocks(
     }
     if sym_opt.length() > 0 && is_f {
       let src_txt = @fs.read_file_to_string(abs_target) catch { _ => "" }
-      if !@checker.source_contains_symbol(src_txt, sym_opt) {
-        errs.push(
-          make_cli_error(
-            sp.file,
-            sp.line,
-            sp.col,
-            "MARS-E057",
-            "x-moonprove.target symbol '" +
-            sym_opt +
-            "' not found in '" +
-            rel_path +
-            "'",
-            rb.qualified_id,
-            "Verify the symbol name in x-moonprove.target matches the MoonBit source file.",
-          ),
-        )
-        continue
+      match @checker.verify_source_symbol_in_file(rel_path, src_txt, sym_opt) {
+        Matched(_) => ()
+        NotFound => {
+          errs.push(
+            make_cli_error(
+              sp.file,
+              sp.line,
+              sp.col,
+              "MARS-E057",
+              "x-moonprove.target symbol '" +
+              sym_opt +
+              "' not found as a declaration in '" +
+              rel_path +
+              "'",
+              rb.qualified_id,
+              "Verify the symbol name in x-moonprove.target matches an actual MoonBit declaration.",
+            ),
+          )
+          continue
+        }
+        Ambiguous(cands) => {
+          errs.push(
+            make_cli_error(
+              sp.file,
+              sp.line,
+              sp.col,
+              "MARS-E057",
+              "x-moonprove.target symbol '" +
+              sym_opt +
+              "' is ambiguous in '" +
+              rel_path +
+              "' (matches: " +
+              join_sep(cands, ", ") +
+              ")",
+              rb.qualified_id,
+              "Disambiguate using a qualified `Type::method` symbol name.",
+            ),
+          )
+          continue
+        }
       }
     }
     let pkg_dir = host_realpath(if is_f { path_dirname(abs_target) } else { abs_target })

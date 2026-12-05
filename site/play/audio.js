@@ -354,7 +354,7 @@ export class SoundMixer {
     this._seedBuiltinSfxManifest();
     this._seedBuiltinOstManifest();
     if (typeof window !== "undefined") {
-      // Read-only telemetry snapshot; zero production fault/mutation hooks exist (`SOL-R1-07`).
+      // Read-only telemetry snapshot; zero production fault/mutation hooks exist (`AUD-R1-07`).
       window.__selunecraftAudioDebug = () => this.getDebugInfo();
     }
     this.preloadManifest();
@@ -566,7 +566,7 @@ export class SoundMixer {
         continue;
       }
       // Steady volume is strictly <= maxDirect (0.28) BEFORE equal-power weight multiplication so
-      // two overlapping crossfade decks satisfy deckA + deckB <= maxDirect * sqrt(2) (`SOL-R1-02`).
+      // two overlapping crossfade decks satisfy deckA + deckB <= maxDirect * sqrt(2) (`AUD-R1-02`).
       const steady = clamp(this._computeOstSteadyVolume(d.trim), 0, maxDirect);
       const w = clamp(d.weight, 0, 1);
       const vol = muted || steady <= 0 ? 0 : clamp(steady * w * duckLinear, 0, maxDirect);
@@ -833,7 +833,7 @@ export class SoundMixer {
         this._ostManifestState = "Ready";
         this.ostManifestFailed = false;
         // If user-activated music intent arrived while manifest was pending (F2), preserve
-        // director attempt-ID ownership (or request a fresh owned attempt if none was issued; SOL-R1-06).
+        // director attempt-ID ownership (or request a fresh owned attempt if none was issued; AUD-R1-06).
         // Never attempt playback passively before user activation (preserves F1 negative control).
         if (this._userActivationSeen && this._ostWantsMusic && this.ostDesiredTrack && !this._isOstDeckActivelyPlaying() && !this._ostStandbyDeck) {
           const d = this.ostDesiredTrack;
@@ -1131,7 +1131,7 @@ export class SoundMixer {
     this._currentEpoch = effEpoch;
     this._sfxEpoch = effEpoch;
 
-    // Validate in MoonBit WITHOUT pre-sanitizing invalid coordinates (SOL-R1-08)
+    // Validate in MoonBit WITHOUT pre-sanitizing invalid coordinates (AUD-R1-08)
     const rawPose = mc_audio_listener_pose_frame(
       typeof x === "number" ? x : NaN,
       typeof eyeY === "number" ? eyeY : NaN,
@@ -1459,7 +1459,7 @@ export class SoundMixer {
       this.ostRetryTimer = null;
       if (this.ostDesiredTrack?.trackId === trackId && !this._isOstDeckActivelyPlaying()) {
         const d = this.ostDesiredTrack;
-        // Request a fresh MoonBit-owned single-flight attempt for this retry (`SOL-R1-06`).
+        // Request a fresh MoonBit-owned single-flight attempt for this retry (`AUD-R1-06`).
         const retryRes = JSON.parse(mc_audio_ost_cmd("request_retry", d.trackId, 0, true, d.crossfadeSec || OST_CROSSFADE_SEC));
         const dirId = retryRes.action?.attemptId | 0;
         if (dirId > 0) {
@@ -1562,7 +1562,7 @@ export class SoundMixer {
     this.ostFailedTrackId = null;
     this.ostBlockedTrackId = null;
 
-    // Require an explicit positive MoonBit director attemptId; never fall back to a stale global ID (`SOL-R1-06`).
+    // Require an explicit positive MoonBit director attemptId; never fall back to a stale global ID (`AUD-R1-06`).
     let directorAttemptId = incomingDirId;
     if (directorAttemptId <= 0) {
       const retryRes = JSON.parse(mc_audio_ost_cmd("request_retry", trackId, 0, true, fadeSec));
@@ -1657,7 +1657,7 @@ export class SoundMixer {
         mc_audio_ost_cmd("mark_stopped", trackId, directorAttemptId, false, nowPerfMs());
       } else {
         // Standby replacement failure: preserve the committed active deck's playing bit while
-        // the outgoing deck is still playing (`SOL-R3-03`) so readiness never flips false.
+        // the outgoing deck is still playing (`AUD-R3-03`) so readiness never flips false.
         if (!activeStillPlaying) {
           this._reduceAudioEvent(4, attemptId);
         }
@@ -1683,7 +1683,7 @@ export class SoundMixer {
       slot.lastObservedTime = el.currentTime || 0;
       slot.stallZeroWindows = 0;
       const stallStartMs = nowPerfMs();
-      // Production P0 stall watchdog routed directly through proved `@formal_kernels.audio_probe_step` (`Fable R-1`).
+      // Production P0 stall watchdog routed directly through proved `@formal_kernels.audio_probe_step` (`AUD-R-1`).
       slot.stallTimer = setInterval(() => {
         if (this._ostActiveDeck !== slot || slot.attemptId !== attemptId) {
           if (slot.stallTimer) { clearInterval(slot.stallTimer); slot.stallTimer = null; }
@@ -1729,7 +1729,7 @@ export class SoundMixer {
         return;
       }
       const commitNowMs = nowPerfMs();
-      // Require strict MoonBit director acceptance BEFORE promoting the new deck owner (`SOL-R1-06`).
+      // Require strict MoonBit director acceptance BEFORE promoting the new deck owner (`AUD-R1-06`).
       const commitRes = JSON.parse(
         mc_audio_ost_cmd("mark_started", trackId, directorAttemptId | 0, false, commitNowMs),
       );
@@ -1770,7 +1770,7 @@ export class SoundMixer {
         this._recordOstSwitch();
       }
 
-      // ALWAYS apply the 4.0 s equal-power crossfade when replacing an outgoing playing deck (SOL-R1-06)
+      // ALWAYS apply the 4.0 s equal-power crossfade when replacing an outgoing playing deck (AUD-R1-06)
       if (prev && prev !== slot && this._isDeckActivelyPlaying(prev)) {
         this._clearDeckTimersAndListeners(prev);
         prev.state = "FadingOut";
@@ -2062,7 +2062,7 @@ export class SoundMixer {
     if (i.muted || (i.volumes?.master ?? this._lastVol.master) <= 0 || (i.volumes?.music ?? this._lastVol.music) <= 0) {
       return false;
     }
-    // Truthful AUD-007 / Fable L-2: DirectUnverified is NEVER reported as verified audible!
+    // Truthful AUD-007 / AUD-L-2: DirectUnverified is NEVER reported as verified audible!
     if (this._ostRouteStatus === "Verified") return true;
     const ost = this.getOstInfo();
     return ost.playbackStatus === "fallback";
@@ -2120,7 +2120,7 @@ export class SoundMixer {
       return { mode: "unrouted_dual_deck", trackId: selectedId, status: this._ostRouteStatus };
     }
 
-    // Retry currently selected track via fresh MoonBit-owned single-flight attempt (SC2-OST-007 / SOL-R1-06)
+    // Retry currently selected track via fresh MoonBit-owned single-flight attempt (SC2-OST-007 / AUD-R1-06)
     if (!this.ostDesiredTrack && initialOstTrack) {
       mc_audio_ost_cmd("seed_track", initialOstTrack, 0, false, 0);
     }
@@ -2179,7 +2179,7 @@ export class SoundMixer {
       }
     }
 
-    // Independent OST gate retry on fresh user gesture (SC2-AUD-002 / F2 / F4 / SOL-R1-06)
+    // Independent OST gate retry on fresh user gesture (SC2-AUD-002 / F2 / F4 / AUD-R1-06)
     const info = this._info();
     const v = info.volumes || this._lastVol;
     if (hasGesture && this._ostWantsMusic && !info.muted && (v.master ?? 1) > 0 && (v.music ?? 0.75) > 0 &&
@@ -2269,7 +2269,7 @@ export class SoundMixer {
   }
 
   _pruneSfxQueue(tNow = nowPerfMs()) {
-    // Single authoritative SFX queue owned by MoonBit @formal_kernels.sfx_queue_step (`SOL-R1-02`).
+    // Single authoritative SFX queue owned by MoonBit @formal_kernels.sfx_queue_step (`AUD-R1-02`).
     const drained = JSON.parse(mc_audio_drain_sfx(tNow, false));
     if (Array.isArray(drained)) {
       for (const item of drained) {
@@ -2296,7 +2296,7 @@ export class SoundMixer {
     }
     const pos = cmd.panner;
     const hasPos = Boolean(!forceNonSpatial && pos && isFiniteInBounds(pos.x) && isFiniteInBounds(pos.y) && isFiniteInBounds(pos.z));
-    // Single authoritative queue admission via MoonBit `mc_audio_admit_sfx` -> `@formal_kernels.sfx_queue_step` (`SOL-R1-02`).
+    // Single authoritative queue admission via MoonBit `mc_audio_admit_sfx` -> `@formal_kernels.sfx_queue_step` (`AUD-R1-02`).
     const admit = JSON.parse(mc_audio_admit_sfx(
       seqId | 0, cmd.cueId, tNow, false,
       1.0, cmd.playbackRate || 1.0,
@@ -2347,7 +2347,7 @@ export class SoundMixer {
     const pendingCsv = this._pendingDecodeCuesCsv();
     // Play EXCLUSIVELY the playable items emitted by MoonBit `mc_audio_drain_sfx_ready`;
     // cues still actively decoding stay inside MoonBit's queue with their ORIGINAL ID and
-    // IMMUTABLE 350 ms deadline (`SOL-R1-02`, `SOL-R3-02`).
+    // IMMUTABLE 350 ms deadline (`AUD-R1-02`, `AUD-R3-02`).
     const drained = JSON.parse(mc_audio_drain_sfx_ready(tNow, true, pendingCsv));
     let played = 0;
     if (Array.isArray(drained)) {
@@ -2387,7 +2387,7 @@ export class SoundMixer {
   _registerActiveSfxVoice(cueId, gainNode, baseGain, stopFn) {
     // Choke any active voice of the same cueId (e.g. rapid mining stages or footsteps) so repeated
     // hits do not self-attenuate by -6 dB against their own decaying tail while strictly keeping
-    // the sum of concurrent voice gains <= single-voice ceiling (`SOL-R1-02`).
+    // the sum of concurrent voice gains <= single-voice ceiling (`AUD-R1-02`).
     for (const existing of Array.from(this._activeSfxVoices)) {
       if (existing.cueId === cueId) {
         this._activeSfxVoices.delete(existing);
@@ -2414,7 +2414,7 @@ export class SoundMixer {
   }
 
   _computeCalibratedCueGain(cmd) {
-    // Single authoritative cue gain computed by MoonBit (lufs_trim_delta + floor + -1.5 dBTP cap; SOL-R1-02)
+    // Single authoritative cue gain computed by MoonBit (lufs_trim_delta + floor + -1.5 dBTP cap; AUD-R1-02)
     return clamp(Number.isFinite(cmd?.gain) && cmd.gain > 0 ? cmd.gain : 0.35, 0.02, 0.95);
   }
 
@@ -2483,7 +2483,7 @@ export class SoundMixer {
     const buf = this.buffers.get(cmd.cueId);
     // If cue is actively decoding during healthy startup (not failed) and this is a fresh
     // unqueued call (`existingSeqId === 0`), admit ONCE into MoonBit's queue with its
-    // immutable 350 ms deadline (`SOL-R3-02`); drained items (`existingSeqId > 0`) NEVER re-enqueue.
+    // immutable 350 ms deadline (`AUD-R3-02`); drained items (`existingSeqId > 0`) NEVER re-enqueue.
     if (existingSeqId === 0 && !buf && !this.failedDecodeIds.has(cmd.cueId) && (this.inFlightDecodes.has(cmd.cueId) || this._decodeQueuedIds.has(cmd.cueId))) {
       return this._enqueueSfx(cmd, forceNonSpatial, seqId);
     }
@@ -2527,7 +2527,7 @@ export class SoundMixer {
       g.connect(normG);
       normG.connect(bus);
       // Pool, choke, normalize, and retire fallback voices through the EXACT SAME 4-voice pool
-      // as decoded SFX while keeping the ADSR envelope intact on `g` (`SOL-R3-01`).
+      // as decoded SFX while keeping the ADSR envelope intact on `g` (`AUD-R3-01`).
       const voiceEntry = this._registerActiveSfxVoice(cmd.cueId, normG, 1.0, () => {
         try { osc.stop(); } catch {}
         try { osc.disconnect(); pan?.disconnect(); g.disconnect(); normG.disconnect(); } catch {}
@@ -2556,7 +2556,7 @@ export class SoundMixer {
     }
     if (pan) { src.connect(pan); pan.connect(cg); } else { src.connect(cg); }
     cg.connect(bus);
-    // Polyphony-normalized voice registration guarantees sum of concurrent SFX voice gains <= single-voice ceiling (`SOL-R1-02`).
+    // Polyphony-normalized voice registration guarantees sum of concurrent SFX voice gains <= single-voice ceiling (`AUD-R1-02`).
     const voiceEntry = this._registerActiveSfxVoice(cmd.cueId, cg, baseGain, () => {
       try { src.stop(); } catch {}
       try { src.disconnect(); pan?.disconnect(); cg.disconnect(); } catch {}

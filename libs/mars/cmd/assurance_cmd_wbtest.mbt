@@ -1,0 +1,319 @@
+///|
+/// Whitebox tests for `C1` (per-mutant Quint exercise module detection, QNT tool-error
+/// classification, clean-model survival failure, real violation kill), `B6.3` + `C4`
+/// (`prove-receipt` solver metadata, `--why3-config`, byte-lexicographic `pr_sort_strings`),
+/// and end-to-end `mars1 check --fresh` / `status --fresh --json` assurance enforcement.
+
+///|
+test "C1: per-mutant module detection, QNT tool-error, survived clean model, and real kill" {
+  // (a1) Explicit `main MTM1` parsed before `expect` and before `file`
+  let mtoks_after = [
+    "MTM1", "file", "silverfire_multicore.qnt", "sha256",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "main", "MTM1", "expect", "violates", "InvNoSlotLostOrDuplicated", ",", "invAll",
+  ]
+  match parse_mutant_decl(mtoks_after) {
+    Ok((lbl, path, _, emain, invs)) => {
+      assert_eq(lbl, "MTM1")
+      assert_eq(path, "silverfire_multicore.qnt")
+      assert_eq(emain, "MTM1")
+      assert_eq(invs, ["InvNoSlotLostOrDuplicated", "invAll"])
+    }
+    Err(e) => fail("expected parse_mutant_decl to succeed, got: " + e)
+  }
+  let mtoks_before = [
+    "MTM2", "main", "MTM2", "file", "silverfire_multicore.qnt", "sha256",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "expect", "violates", "InvStaleEpochRejected",
+  ]
+  match parse_mutant_decl(mtoks_before) {
+    Ok((_, _, _, emain, invs)) => {
+      assert_eq(emain, "MTM2")
+      assert_eq(invs, ["InvStaleEpochRejected"])
+    }
+    Err(e) => fail("expected leading main parse to succeed, got: " + e)
+  }
+
+  // (a2) Auto-detect `module <name> {` when `main` is omitted on mutant row
+  let mutant_qnt =
+    #|// Mutant M1 comment: module fake_comment_mod {
+    #|module m1_omit_digest_binding {
+    #|  import ecdsa_custody_core(MUT_OMIT_DIGEST_BINDING = true).* from "../ecdsa_custody_core"
+    #|}
+  assert_eq(
+    detect_quint_module_name(mutant_qnt, "ecdsa_custody"),
+    "m1_omit_digest_binding",
+  )
+  // Clean file declaring `ecdsa_custody` retains `ecdsa_custody`
+  let clean_qnt = "module ecdsa_custody {\n  val invAll = true\n}\n"
+  assert_eq(detect_quint_module_name(clean_qnt, "ecdsa_custody"), "ecdsa_custody")
+
+  // (b) Quint parse/typecheck/module/argument error -> strictly `tool-error` (NEVER kill!)
+  let qnt404_log = "error: [QNT404] Name 'inv_all' not found (given with --invariant)\nerror: Argument error\n"
+  match classify_quint_output(1, qnt404_log, "inv_all", "") {
+    Err(msg) => assert_true(msg.has_prefix("tool-error:"))
+    Ok(o) => fail("QNT404 must be tool-error, not Ok(" + o + ")")
+  }
+  match evaluate_mutant_exercise_output(1, qnt404_log, ["inv_all"], false) {
+    Err(msg) => assert_true(msg.has_prefix("tool-error:"))
+    Ok(o) => fail("QNT404 must NEVER be counted as a kill, got Ok(" + o + ")")
+  }
+  let qnt405_log = "error: [QNT405] Main module ecdsa_custody not found\n"
+  match evaluate_mutant_exercise_output(1, qnt405_log, ["invAll"], false) {
+    Err(msg) => assert_true(msg.has_prefix("tool-error:"))
+    Ok(o) => fail("QNT405 must be tool-error, got Ok(" + o + ")")
+  }
+
+  // (c) Clean model (`rc == 0` + `[ok] No violation found`) -> `survived` (fails exercise!)
+  let clean_log = "[ok] No violation found (12ms at 1000 traces/second).\n"
+  assert_eq(classify_quint_output(0, clean_log, "invAll", ""), Ok("holds"))
+  match evaluate_mutant_exercise_output(0, clean_log, ["invAll"], false) {
+    Err(msg) => assert_true(msg.has_prefix("survived:"))
+    Ok(o) => fail("clean model must fail as survived, got Ok(" + o + ")")
+  }
+
+  // (d) Real violation (`rc == 1` + `[violation]` + declared invariants) -> `killed`!
+  //     Superset of declared invariants passes under default "at least" semantics,
+  //     and fails under `strict_exact = true`.
+  let viol_log =
+    #|[violation] Found an issue (122ms at 139 traces/second).
+    #|  ❌ invMonotonicRetryIdx
+    #|  ❌ invRecordBeforeRelease
+    #|  ❌ invAll
+    #|error: Invariant violated
+  assert_eq(
+    classify_quint_output(1, viol_log, "invMonotonicRetryIdx", ""),
+    Ok("violated"),
+  )
+  assert_eq(
+    classify_quint_output(1, viol_log, "invKeyBoundToSingleCurve", ""),
+    Ok("holds"),
+  )
+  assert_eq(
+    evaluate_mutant_exercise_output(1, viol_log, ["invMonotonicRetryIdx", "invAll"], false),
+    Ok("killed"),
+  )
+  match evaluate_mutant_exercise_output(1, viol_log, ["invMonotonicRetryIdx", "invAll"], true) {
+    Err(msg) => assert_true(msg.contains("mutant matrix mismatch"))
+    Ok(o) => fail("strict_exact mode must reject extra violations, got Ok(" + o + ")")
+  }
+  // Missing a declared invariant fails as survived!
+  match evaluate_mutant_exercise_output(1, viol_log, ["invKeyBoundToSingleCurve"], false) {
+    Err(msg) => assert_true(msg.has_prefix("survived:"))
+    Ok(o) => fail("missing declared invariant must fail as survived, got Ok(" + o + ")")
+  }
+}
+
+///|
+test "B6.3 + C4: canonical byte-lexicographic pr_sort_strings, why3.conf solver metadata, and JSON fields" {
+  // 1. Canonical byte-lexicographic ordering matching `LC_ALL=C sort`
+  //    (MoonBit's `<` shortlex would put `"b"` before `"aa"` and `ecdsa_kernels.mbt` before `crypto_kernels.mbt`!)
+  assert_eq(pr_sort_strings(["b", "aa"]), ["aa", "b"])
+  assert_eq(
+    pr_sort_strings([
+      "mont_fe9_kernels.mbt", "ecdsa_kernels.mbt", "crypto_kernels.mbt",
+    ]),
+    ["crypto_kernels.mbt", "ecdsa_kernels.mbt", "mont_fe9_kernels.mbt"],
+  )
+
+  // 2. `--why3-config` missing file fails closed with exit 2
+  let (bad_rc, bad_out) = exec_prove_receipt([
+    "mars1", "prove-receipt", "--package", ".", "--why3-config",
+    "/mnt/ai-scratch/no-such-why3-config-assur07.conf",
+  ])
+  assert_eq(bad_rc, 2)
+  assert_true(bad_out.contains("--why3-config"))
+
+  // 3. `pr_extract_solver_from_why3_conf` resolves configured solver path & `pr_receipt_to_json`
+  //    emits `solver_path`, `solver_sha256`, `leaf_goal_count`, `prelude`, and `candidate_digest_order`.
+  let scratch = match host_mkdtemp("mars-assur07-why3-") {
+    Some(d) => d
+    None => fail("failed to allocate scratch dir")
+  }
+  let cfg_path = resolve_rel_path(scratch, "why3.conf")
+  let z3_bin = host_which("z3")
+  let sample_bin = if z3_bin != "" { z3_bin } else { "/bin/sh" }
+  let cfg_txt =
+    $|[partial_prover]
+    $|name = "Z3"
+    $|path = "\{sample_bin}"
+    $|version = "5.3.3"
+    $|
+  ignore(write_text_checked(cfg_path, cfg_txt))
+  let extracted = pr_extract_solver_from_why3_conf(cfg_path)
+  assert_eq(extracted, host_realpath(sample_bin))
+  let cfg_cmd_path = resolve_rel_path(scratch, "why3_cmd.conf")
+  let cfg_cmd_txt =
+    $|[prover]
+    $|name = "Z3"
+    $|command = "\{sample_bin} -smt2 %f"
+    $|
+  ignore(write_text_checked(cfg_cmd_path, cfg_cmd_txt))
+  assert_eq(pr_extract_solver_from_why3_conf(cfg_cmd_path), host_realpath(sample_bin))
+  host_rm_rf(scratch)
+
+  let fake_sha = "4444444444444444444444444444444444444444444444444444444444444444"
+  let sample_out : LiveProofReceiptOutput = {
+    receipt: {
+      package_name: "hoskinson/sample_proofs",
+      package_config_digest: fake_sha,
+      target: @receipts.Native,
+      prelude: @receipts.MachineInt,
+      prelude_digest: fake_sha,
+      toolchain_version: "moonc v1.0.0-rc1",
+      core_library_version: "1.0.0-rc1",
+      why3_driver_version: "why3 1.7.2",
+      solver_version: "z3 5.3.3",
+      whyml_digest: fake_sha,
+      candidate_digest: fake_sha,
+      summary: { valid: 2, failed: 0 },
+      dependencies: [],
+      imported_contracts: [],
+      goals: [
+        {
+          symbol: "k1",
+          goal_id: "k1'vc",
+          source_span: "k.mbt:1-5",
+          contract_digest: fake_sha,
+          verdict: @receipts.Proved,
+          assumptions: [],
+        },
+        {
+          symbol: "k2",
+          goal_id: "k2'vc",
+          source_span: "k.mbt:6-10",
+          contract_digest: fake_sha,
+          verdict: @receipts.Proved,
+          assumptions: [],
+        },
+      ],
+    },
+    prove_exit_code: 0,
+    raw_log: "",
+    solver_path: "/usr/local/bin/z3",
+    solver_sha256: fake_sha,
+    leaf_goal_count: 2,
+  }
+  let jtxt = pr_receipt_to_json(sample_out)
+  assert_true(jtxt.contains("\"solver_path\":\"/usr/local/bin/z3\""))
+  assert_true(jtxt.contains("\"solver_sha256\":\"" + fake_sha + "\""))
+  assert_true(jtxt.contains("\"leaf_goal_count\":2"))
+  assert_true(jtxt.contains("\"prelude\":\"machine-int\""))
+  assert_true(jtxt.contains("\"candidate_digest_order\":\"byte-lexicographic\""))
+}
+
+///|
+test "B5 + C7 end-to-end CLI: mars1 check --fresh & status --fresh --json enforce lattice and pins" {
+  let scratch = match host_mkdtemp("mars-assur07-e2e-") {
+    Some(d) => d
+    None => fail("failed to allocate scratch dir")
+  }
+  let src_path = resolve_rel_path(scratch, "kernel.mbt")
+  let src_body =
+    #|// CIP-49 comment only
+    #|pub fn Fp::inv_ct(x : Int) -> Int { x }
+    #|pub fn Fn::inv_ct(x : Int) -> Int { x }
+    #|pub fn fe9_mul(a : Int, b : Int) -> Int { a * b }
+  ignore(write_text_checked(src_path, src_body))
+  let (_, src_sha) = hash_file_on_disk(src_path)
+
+  let corpus_path = resolve_rel_path(scratch, "corpus.json")
+  ignore(write_text_checked(corpus_path, "{\"vectors\":1}\n"))
+  let (_, corpus_sha) = hash_file_on_disk(corpus_path)
+
+  let rec_path = resolve_rel_path(scratch, "impl-receipt.json")
+  let rec_body =
+    $|{
+    $|  "production_sources": { "kernel.mbt": "\{src_sha}" },
+    $|  "positive_proofs": [
+    $|    { "receipt": { "obligation_id": "SF-BV-FE9-LIMB29-BOUND", "status": "proved" } }
+    $|  ],
+    $|  "negative_controls": [
+    $|    { "receipt": { "obligation_id": "SF-BV-NEG-FE9-LIMB31-OVERFLOW", "status": "refuted" } }
+    $|  ]
+    $|}
+  ignore(write_text_checked(rec_path, rec_body))
+  let (_, rec_sha) = hash_file_on_disk(rec_path)
+
+  let mars_path = resolve_rel_path(scratch, "obligations.mars")
+  let clean_mars =
+    $|mars 1.0
+    $|module Assur07E2E version 1.0.0
+    $|requirement RReplay:
+    $|  status open
+    $|  scope implementation
+    $|  priority MUST
+    $|  code_pin "kernel.mbt" sha256 "\{src_sha}" symbol "Fp::inv_ct"
+    $|  x-evidence.lane "oracle-replay"
+    $|  intent "replay passes"
+    $|end
+    $|requirement RBv:
+    $|  status stubbed
+    $|  scope implementation
+    $|  priority MUST
+    $|  code_pin "kernel.mbt" sha256 "\{src_sha}" symbol "fe9_mul"
+    $|  x-evidence.lane "lean_bv_decide"
+    $|  subject a : `BitVec 64`
+    $|  WHERE ha : `a < (1#64 <<< 29)`
+    $|  THE `fe9_mul` SHALL PROVE `(a * a) < (1#64 <<< 58)`
+    $|  proof lean_bv_decide `SF-BV-FE9-LIMB29-BOUND` receipt "impl-receipt.json" sha256 "\{rec_sha}"
+    $|  witness `SF-BV-FE9-LIMB29-BOUND`
+    $|  drop ha `SF-BV-NEG-FE9-LIMB31-OVERFLOW`
+    $|end
+    $|evidence EvReplay:
+    $|  kind conformance
+    $|  label derived
+    $|  trace "corpus.json"
+    $|  x-input.sha256 "\{corpus_sha}"
+    $|  file "impl-receipt.json" sha256 "\{rec_sha}"
+    $|  backs RReplay
+    $|end
+  ignore(write_text_checked(mars_path, clean_mars))
+
+  // 1. Clean ledger passes `mars1 check --fresh`
+  let (ok_rc, ok_out) = exec_check(["mars1", "check", mars_path, "--fresh"])
+  if ok_rc != 0 {
+    host_rm_rf(scratch)
+    fail("expected clean e2e ledger to pass, got rc=" + ok_rc.to_string() + " out=" + ok_out)
+  }
+
+  // 2. `mars1 status --fresh --json` includes L1 and L2 closure tags
+  let (_, st_out) = exec_status(["mars1", "status", mars_path, "--fresh", "--json"])
+  if !st_out.contains("\"L1\":[\"RReplay\"]") || !st_out.contains("\"L2\":[\"RBv\"]") {
+    host_rm_rf(scratch)
+    fail("expected L1/L2 lattice tags in status JSON, got: " + st_out)
+  }
+
+  // 3. Bogus drop `SF-BV-NO-SUCH-CONTROL` fails `mars1 check --fresh` with MARS-E064
+  ignore(
+    write_text_checked(
+      mars_path,
+      clean_mars.replace(
+        old="SF-BV-NEG-FE9-LIMB31-OVERFLOW",
+        new="SF-BV-NO-SUCH-CONTROL",
+      ),
+    ),
+  )
+  let (drop_rc, drop_out) = exec_check(["mars1", "check", mars_path, "--fresh"])
+  if drop_rc == 0 || !drop_out.contains("MARS-E064") {
+    host_rm_rf(scratch)
+    fail("expected bogus drop ID to fail with MARS-E064, got rc=" + drop_rc.to_string() + " out=" + drop_out)
+  }
+
+  // 4. Hash-only re-pin after mutating `kernel.mbt` without regenerating receipt fails with MARS-E052
+  ignore(write_text_checked(src_path, src_body + "\n// mutated\n"))
+  let (_, new_src_sha) = hash_file_on_disk(src_path)
+  ignore(
+    write_text_checked(
+      mars_path,
+      clean_mars.replace_all(old=src_sha, new=new_src_sha),
+    ),
+  )
+  let (repin_rc, repin_out) = exec_check(["mars1", "check", mars_path, "--fresh"])
+  if repin_rc == 0 || !repin_out.contains("MARS-E052") {
+    host_rm_rf(scratch)
+    fail("expected hash-only re-pin to fail with MARS-E052, got rc=" + repin_rc.to_string() + " out=" + repin_out)
+  }
+
+  host_rm_rf(scratch)
+}

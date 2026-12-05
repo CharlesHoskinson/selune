@@ -257,18 +257,18 @@ let max_combined_save_dom_perf_ms : Ref[Double] = { val: 0.0, }
 
 ///|
 /// Per-frame DOM duration samples in hundredths of a millisecond (0.01 ms units),
-/// capped at 12,000 frames (~120 s at 100 Hz) for exact replay derivation (`SOL-R1-13`).
+/// capped at 12,000 frames (~120 s at 100 Hz) for exact replay derivation (`R1-13`).
 let frame_dom_samples_hundredths : Array[Int32] = []
 
 ///|
 /// Per-slice autosave + DOM combined timing trace `(frame_seq, dom_ms, save_ms, combined_ms, perf_ms)`
-/// capped at 1,024 entries (`SOL-R1-04`, `SOL-R1-13`).
+/// capped at 1,024 entries (`R1-04`, `R1-13`).
 let autosave_slice_trace : Array[(Int32, Double, Double, Double, Double)] = []
 
 ///|
 /// Private module-local yield scheduler override used ONLY by whitebox unit tests
 /// (`world_store_idb_wbtest.mbt`) to drive real multi-frame yields and mid-yield edits.
-/// Never exported to JS (`SOL-R1-07`).
+/// Never exported to JS (`R1-07`).
 let autosave_yield_hook : Ref[((( ) -> Unit) -> Unit)?] = { val: None, }
 
 ///|
@@ -2279,7 +2279,7 @@ fn prepare_world_save_request_budgeted(
   let allow_yield_init = autosave_can_yield(immediate)
 
   // 1. Metadata-only O(1) fast path: ALWAYS admitted through `@formal_kernels.budgeted_slice_admit`
-  //    sharing the exact same `frame_seq` 8000 us foreground budget BEFORE serializing (`SOL-R1-04`).
+  //    sharing the exact same `frame_seq` 8000 us foreground budget BEFORE serializing (`R1-04`).
   if is_incremental &&
     cached_voxel_hash_is_fresh(st) &&
     !has_uncommitted_dirty_chunks(st) {
@@ -2391,7 +2391,7 @@ fn prepare_world_save_request_budgeted(
   }
 
   // 2. True O(dirty_chunks) budgeted slice pass governed by `@formal_kernels.budgeted_slice_admit`
-  //    sharing the 8000 us foreground budget with DOM work (`SC2-NAV-013`, `SOL-R1-04`).
+  //    sharing the 8000 us foreground budget with DOM work (`SC2-NAV-013`, `R1-04`).
   //    Dirty snapshot setup is charged into the current `frame_seq` BEFORE chunk work begins,
   //    and non-incremental base-world generation is admitted inside `step_slice` so cold init
   //    also respects the shared 8 ms frame ceiling.
@@ -2575,7 +2575,7 @@ fn prepare_world_save_request_budgeted(
     let base_used_us_raw = ((frame_dom_ms + frame_prior_save_ms) * 1000.0).to_int()
     let mut used_us = clamp_budget_us(base_used_us_raw)
     let mut done_in_slice = 0
-    // Resumable cold-cache non-incremental baseline generation (`SOL-R1-04`, `SC2-NAV-013`, `Fable R6-1/R6-2`):
+    // Resumable cold-cache non-incremental baseline generation (`R1-04`, `SC2-NAV-013`, `R6-1/R6-2`):
     // O(1) warm hit when resident; on a cold cache, steps `WorldGenStepper` in tiny micro-units (~0.1-0.25 ms)
     // strictly admitted through `@formal_kernels.budgeted_slice_admit` with denial-decay starvation protection
     // so foreground saves both stay <= 8.0 ms AND always complete under sustained DOM load.
@@ -2737,7 +2737,7 @@ fn prepare_world_save_request_budgeted(
       let c = work_chunks[work_idx.val]
       let ch = cur.world.chunks[c]
       let chunk_t0 = @browser.now_ms()
-      // SOL-R7-02: if chunk `c` was mutated across a rAF yield after hashing began,
+      // R7-02: if chunk `c` was mutated across a rAF yield after hashing began,
       // discard the stale partial prefix hash and restart chunk `c` on the new generation
       // so `next_chunk_hashes[c]` and `encode_chunk_binary(ch)` always reflect one exact state.
       if work_voxel_idx.val > 0 &&

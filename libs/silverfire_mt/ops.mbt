@@ -27,14 +27,29 @@ fn flip_first_byte(b : Bytes) -> Bytes {
 }
 
 ///|
-/// Warm up AND strictly self-verify the `secp256k1` and `P-256` public `G`
-/// verification tables ONCE per process by asserting BOTH positive (Valid) AND
-/// negative (InvalidSignature on 1-bit-flipped digest) known-answer vectors on
-/// every ECDSA verifier. Fails closed (`Err(HandshakeMismatch)`) if ANY KAT
-/// disagrees with its expected verdict, rather than hashing failed verdicts.
-pub fn verify_public_tables_and_digest() -> Result[Bytes, MtBatchError] {
-  match cached_table_digest.val {
-    Some(d) => return Ok(d)
+/// Package-internal metadata describing the exact scope of `READY.table_digest`
+/// (`M-04`): distinguishes the 8-KAT pass attestation (`v3` ABI digest retained
+/// for `ffi/c/tests/test_silverfire_c.c` compatibility, plus `v4` extended digest
+/// incorporating `bip340_pub` and all 8 KAT verdict bits) from a raw `192 KiB`
+/// precomputed table image hash.
+priv struct PublicTableIdentityRecord {
+  attestation_scope : String
+  covers_raw_table_image : Bool
+  kat_count : Int
+  v3_wire_digest : Bytes
+  v4_extended_kat_digest : Bytes
+}
+
+///|
+let cached_table_identity : Ref[PublicTableIdentityRecord?] = { val: None }
+
+///|
+fn compute_public_table_identity_record() -> Result[
+  PublicTableIdentityRecord,
+  MtBatchError,
+] {
+  match cached_table_identity.val {
+    Some(rec) => return Ok(rec)
     None => ()
   }
   // Frozen corpus k1-priv1-sample (low-S secp256k1).
@@ -110,14 +125,99 @@ pub fn verify_public_tables_and_digest() -> Result[Bytes, MtBatchError] {
       )
   }
 
+  // Official BIP-340 test vector 0 (positive + 1-bit-flipped negative KAT).
+  let bip340_pub = hex_lit(
+    "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+  )
+  let bip340_msg = hex_lit(
+    "0000000000000000000000000000000000000000000000000000000000000000",
+  )
+  let bip340_sig = hex_lit(
+    "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0",
+  )
+  match @crypto_ecdsa.verify_schnorr_secp256k1(bip340_pub, bip340_msg, bip340_sig) {
+    Valid => ()
+    _ =>
+      return Err(
+        HandshakeMismatch("public-table self-check failed: bip340 positive KAT"),
+      )
+  }
+  let bip340_bad_msg = flip_first_byte(bip340_msg)
+  match
+    @crypto_ecdsa.verify_schnorr_secp256k1(
+      bip340_pub,
+      bip340_bad_msg,
+      bip340_sig,
+    ) {
+    InvalidSignature(_) => ()
+    _ =>
+      return Err(
+        HandshakeMismatch("public-table self-check failed: bip340 negative KAT"),
+      )
+  }
+
   let hasher = @crypto_codec.Sha256Hasher::new()
   hasher.update(b"silverfire_mt:public-tables:v3:k1+p256-kat-verified:")
   hasher.update(k1_pub)
   hasher.update(p256_pub)
   hasher.update(b"\x01\x01\x01\x00\x00\x00")
-  let dig = hasher.finalize_bytes()
-  cached_table_digest.val = Some(dig)
-  Ok(dig)
+  let v3_dig = hasher.finalize_bytes()
+
+  // Extended v4 attestation binds all 8 KAT inputs/verdicts including BIP-340
+  // while explicitly labeling scope as 8-KAT attestation (not raw 192 KiB table hash).
+  let h4 = @crypto_codec.Sha256Hasher::new()
+  h4.update(b"silverfire_mt:public-tables:v4:8-kat-attestation-non-image:")
+  h4.update(k1_pub)
+  h4.update(p256_pub)
+  h4.update(bip340_pub)
+  h4.update(b"\x01\x01\x01\x01\x00\x00\x00\x00")
+  let v4_dig = h4.finalize_bytes()
+
+  let rec : PublicTableIdentityRecord = {
+    attestation_scope: "8-kat-self-check-non-raw-table-image",
+    covers_raw_table_image: false,
+    kat_count: 8,
+    v3_wire_digest: v3_dig,
+    v4_extended_kat_digest: v4_dig,
+  }
+  cached_table_identity.val = Some(rec)
+  cached_table_digest.val = Some(v3_dig)
+  Ok(rec)
+}
+
+///|
+/// Warm up AND strictly self-verify the `secp256k1`, `P-256`, and `BIP-340`
+/// public verification routes ONCE per process by asserting BOTH positive
+/// (Valid) AND negative (InvalidSignature on 1-bit-flipped digest) known-answer
+/// vectors (8 KATs total). Fails closed (`Err(HandshakeMismatch)`) if ANY KAT
+/// disagrees with its expected verdict.
+///
+/// Scope (`M-04`): the returned 32-byte `v3` wire digest (`aa6136bd...`) attests
+/// that all 8 selected KATs passed in this process (preserved for C FFI ABI
+/// compatibility); it is an 8-KAT pass attestation rather than a hash of raw
+/// `192 KiB` precomputed table bytes.
+pub fn verify_public_tables_and_digest() -> Result[Bytes, MtBatchError] {
+  match cached_table_digest.val {
+    Some(d) => return Ok(d)
+    None => ()
+  }
+  match compute_public_table_identity_record() {
+    Ok(rec) => {
+      if rec.kat_count != 8 ||
+        rec.covers_raw_table_image ||
+        rec.attestation_scope.length() == 0 ||
+        rec.v3_wire_digest.length() != 32 ||
+        rec.v4_extended_kat_digest.length() != 32 {
+        return Err(
+          HandshakeMismatch(
+            "public-table identity record invariant mismatch",
+          ),
+        )
+      }
+      Ok(rec.v3_wire_digest)
+    }
+    Err(e) => Err(e)
+  }
 }
 
 ///|
@@ -269,7 +369,289 @@ pub fn eval_op_item(op : MtOpKind, item : Bytes) -> (Int, Bytes) {
       }
       (code, frame)
     }
+    Bip340SchnorrVerify | Bip340SchnorrBatchProbabilistic =>
+      match decode_verify_triple_item(item) {
+        Err(_) => (VERDICT_INVALID_ITEM, b"malformed_verify_item")
+        Ok((pk, msg, sig)) =>
+          match @crypto_ecdsa.verify_schnorr_secp256k1(pk, msg, sig) {
+            Valid => (VERDICT_OK, b"valid")
+            InvalidSignature(_) => (VERDICT_INVALID_SIG, b"bip340_invalid")
+            MalformedInputError(_) =>
+              (VERDICT_MALFORMED_CRYPTO, b"bip340_malformed")
+          }
+      }
   }
+}
+
+///|
+/// Portable 4-target chunked batch evaluator using Montgomery batch inversion
+/// (`@crypto_curve.batch_verify_ecdsa_*`) for ECDSA and exact per-index BIP-340 verification.
+fn eval_chunk_crypto_portable(
+  op : MtOpKind,
+  items : Array[Bytes],
+) -> Array[(Int, Bytes)] {
+  let n = items.length()
+  let out : Array[(Int, Bytes)] = Array::make(n, (VERDICT_INVALID_ITEM, b""))
+  match op {
+    EcdsaSecp256k1Cip49 => {
+      let active_idx : Array[Int] = Array(capacity=n)
+      let lanes : Array[
+        (
+          @crypto_curve.AffinePointSecp256k1,
+          @crypto_field.FnSecp256k1,
+          @crypto_field.NonZeroScalarSecp256k1,
+          @crypto_field.NonZeroScalarSecp256k1,
+        ),
+      ] = Array(capacity=n)
+      for i = 0; i < n; i = i + 1 {
+        let item = items[i]
+        match decode_verify_triple_item(item) {
+          Err(_) => out[i] = (VERDICT_INVALID_ITEM, b"malformed_verify_item")
+          Ok((pk, dig, sig)) => {
+            if pk.length() != 33 ||
+              (pk[0] != b'\x02' && pk[0] != b'\x03') ||
+              dig.length() != 32 ||
+              sig.length() != 64 {
+              out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
+              continue
+            }
+            let q = match @crypto_curve.AffinePointSecp256k1::from_sec1_bytes(pk) {
+              Ok(pt) => pt
+              Err(_) => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
+                continue
+              }
+            }
+            let d32 = match @crypto_types.Digest32::from_bytes(dig) {
+              Some(d) => d
+              None => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
+                continue
+              }
+            }
+            let r_fn = match
+              @crypto_field.FnSecp256k1::from_be_bytes(slice_bytes_safe(sig, 0, 32)) {
+              Ok(v) => v
+              Err(_) => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
+                continue
+              }
+            }
+            let s_fn = match
+              @crypto_field.FnSecp256k1::from_be_bytes(slice_bytes_safe(sig, 32, 32)) {
+              Ok(v) => v
+              Err(_) => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"cip49_malformed")
+                continue
+              }
+            }
+            let r_nz = match r_fn.to_nonzero() {
+              Some(v) => v
+              None => {
+                out[i] = (VERDICT_INVALID_SIG, b"cip49_invalid")
+                continue
+              }
+            }
+            let s_nz = match s_fn.to_nonzero() {
+              Some(v) => v
+              None => {
+                out[i] = (VERDICT_INVALID_SIG, b"cip49_invalid")
+                continue
+              }
+            }
+            if !@crypto_field.is_low_s_secp256k1(s_nz) {
+              out[i] = (VERDICT_INVALID_SIG, b"cip49_invalid")
+              continue
+            }
+            let z_fn = @crypto_field.bits2int_mod_n_secp256k1(d32)
+            active_idx.push(i)
+            lanes.push((q, z_fn, r_nz, s_nz))
+          }
+        }
+      }
+      if lanes.length() > 0 {
+        let outcomes = @crypto_curve.batch_verify_ecdsa_secp256k1(lanes)
+        for j = 0; j < outcomes.length(); j = j + 1 {
+          let idx = active_idx[j]
+          out[idx] = match outcomes[j] {
+            Matches => (VERDICT_OK, k_interned_valid_bytes)
+            InfinityResult | Mismatch => (VERDICT_INVALID_SIG, b"cip49_invalid")
+          }
+        }
+      }
+      out
+    }
+    EcdsaP256Der => {
+      let active_idx : Array[Int] = Array(capacity=n)
+      let lanes : Array[
+        (
+          @crypto_curve.AffinePointP256,
+          @crypto_field.FnP256,
+          @crypto_field.NonZeroScalarP256,
+          @crypto_field.NonZeroScalarP256,
+        ),
+      ] = Array(capacity=n)
+      for i = 0; i < n; i = i + 1 {
+        let item = items[i]
+        match decode_verify_triple_item(item) {
+          Err(_) => out[i] = (VERDICT_INVALID_ITEM, b"malformed_verify_item")
+          Ok((pk, dig, sig)) => {
+            let q = match @crypto_curve.AffinePointP256::from_sec1_bytes(pk) {
+              Ok(pt) => pt
+              Err(_) => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"p256_der_malformed")
+                continue
+              }
+            }
+            let d32 = match @crypto_types.Digest32::from_bytes(dig) {
+              Some(d) => d
+              None => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"p256_der_malformed")
+                continue
+              }
+            }
+            let raw = try {
+              @crypto_codec.decode_ecdsa_der_strict(sig)
+            } catch {
+              _ => {
+                out[i] = (VERDICT_MALFORMED_CRYPTO, b"p256_der_malformed")
+                continue
+              }
+            }
+            let r_fn = match @crypto_field.FnP256::from_be_bytes(raw.r) {
+              Ok(v) => v
+              Err(_) => {
+                out[i] = (VERDICT_INVALID_SIG, b"p256_der_invalid")
+                continue
+              }
+            }
+            let s_fn = match @crypto_field.FnP256::from_be_bytes(raw.s) {
+              Ok(v) => v
+              Err(_) => {
+                out[i] = (VERDICT_INVALID_SIG, b"p256_der_invalid")
+                continue
+              }
+            }
+            let r_nz = match r_fn.to_nonzero() {
+              Some(v) => v
+              None => {
+                out[i] = (VERDICT_INVALID_SIG, b"p256_der_invalid")
+                continue
+              }
+            }
+            let s_nz = match s_fn.to_nonzero() {
+              Some(v) => v
+              None => {
+                out[i] = (VERDICT_INVALID_SIG, b"p256_der_invalid")
+                continue
+              }
+            }
+            let z_fn = @crypto_field.bits2int_mod_n_p256(d32)
+            active_idx.push(i)
+            lanes.push((q, z_fn, r_nz, s_nz))
+          }
+        }
+      }
+      if lanes.length() > 0 {
+        let outcomes = @crypto_curve.batch_verify_ecdsa_p256(lanes)
+        for j = 0; j < outcomes.length(); j = j + 1 {
+          let idx = active_idx[j]
+          out[idx] = match outcomes[j] {
+            Matches => (VERDICT_OK, k_interned_valid_bytes)
+            InfinityResult | Mismatch =>
+              (VERDICT_INVALID_SIG, b"p256_der_invalid")
+          }
+        }
+      }
+      out
+    }
+    _ => {
+      for i = 0; i < n; i = i + 1 {
+        out[i] = eval_op_item(op, items[i])
+      }
+      out
+    }
+  }
+}
+
+///|
+/// Resolve effective C ABI flags for BIP-340 chunk evaluation.
+/// - `Bip340SchnorrVerify` unconditionally ORs in `SFJ_BATCH_FLAG_EXACT_ONLY` (bit 0),
+///   guaranteeing exact per-index verification with zero probabilistic aggregate
+///   shortcut and zero OS CSPRNG dependency across all callers and worker paths.
+/// - `Bip340SchnorrBatchProbabilistic` passes caller `flags` through (`0` enables
+///   128-bit OS-CSPRNG randomized GLV Pippenger MSM with automatic exact serial
+///   fallback; `SFJ_BATCH_FLAG_EXACT_ONLY` forces exact serial fallback for testing).
+fn effective_bip340_flags(op : MtOpKind, flags : Int) -> Int {
+  match op {
+    Bip340SchnorrVerify => flags | SFJ_BATCH_FLAG_EXACT_ONLY
+    Bip340SchnorrBatchProbabilistic => flags
+    _ => flags
+  }
+}
+
+///|
+/// Package-internal chunk evaluator accepting optional BIP-340 control flags
+/// (`flags == SFJ_BATCH_FLAG_EXACT_ONLY` forces unavailable-CSPRNG exact serial
+/// fallback for testing `Bip340SchnorrBatchProbabilistic`; `Bip340SchnorrVerify`
+/// unconditionally forces `SFJ_BATCH_FLAG_EXACT_ONLY`).
+fn eval_op_chunk_with_flags(
+  op : MtOpKind,
+  items : Array[Bytes],
+  flags : Int,
+) -> Array[(Int, Bytes)] {
+  let n = items.length()
+  if n == 0 {
+    return []
+  }
+  match op {
+    EcdsaSecp256k1Cip49
+    | EcdsaSecp256k1Der
+    | EcdsaP256Der => eval_chunk_crypto_accel(op, items, flags)
+    Bip340SchnorrVerify | Bip340SchnorrBatchProbabilistic =>
+      eval_chunk_crypto_accel(op, items, effective_bip340_flags(op, flags))
+    Sha256 | Ed25519Verify | ConwayUtxoPrecheck => {
+      let out : Array[(Int, Bytes)] = Array(capacity=n)
+      for i = 0; i < n; i = i + 1 {
+        out.push(eval_op_item(op, items[i]))
+      }
+      out
+    }
+  }
+}
+
+///|
+/// Evaluate a bounded chunk of public verification items (`R9`).
+/// - ECDSA (`EcdsaSecp256k1Cip49`, `EcdsaSecp256k1Der`, `EcdsaP256Der`): exact
+///   per-index verification accelerated with Montgomery batch inversion (`s_i^-1 mod n`).
+/// - `Bip340SchnorrVerify` (default exact API): 100% unconditionally exact
+///   per-index BIP-340 verification (`SFJ_BATCH_FLAG_EXACT_ONLY`, zero probabilistic
+///   aggregate shortcut, zero OS CSPRNG dependency), identical to serial
+///   `eval_op_item` across all `W` and chunk partitions (`JASMIN-SF-032`).
+/// - `Bip340SchnorrBatchProbabilistic` (opt-in probabilistic API): 128-bit OS-CSPRNG
+///   randomized GLV Pippenger XYZZ MSM batch check (false-accept error bound
+///   `<= 1 / (2^128 - 1)`, strictly `< 2^-127` per chunk) with automatic exact
+///   per-index serial fallback on aggregate failure or unavailable OS entropy.
+pub fn eval_op_chunk(
+  op : MtOpKind,
+  items : Array[Bytes],
+) -> Array[(Int, Bytes)] {
+  eval_op_chunk_with_flags(op, items, 0)
+}
+
+///|
+/// Explicitly opt-in probabilistic BIP-340 Schnorr chunk verifier.
+/// Uses 128-bit non-zero OS CSPRNG weights drawn after fixing the chunk to verify
+/// the randomized GLV Pippenger XYZZ MSM batch equation (false-accept soundness
+/// error bound `<= 1 / (2^128 - 1)`, strictly `< 2^-127` per chunk under the OS
+/// CSPRNG assumption), with automatic exact per-index serial fallback whenever
+/// the aggregate equation fails or OS entropy is unavailable. For 100%
+/// unconditional exact per-index BIP-340 verification without any probabilistic
+/// assumption, use `eval_op_chunk(Bip340SchnorrVerify, items)`.
+pub fn eval_op_chunk_probabilistic_bip340(
+  items : Array[Bytes],
+) -> Array[(Int, Bytes)] {
+  eval_op_chunk(Bip340SchnorrBatchProbabilistic, items)
 }
 
 ///|
@@ -305,6 +687,7 @@ pub fn finalize_batch_receipt(
   chunk_size : Int,
   epoch : UInt64,
   verdicts : Array[MtSlotVerdict],
+  route? : MtExecutionRoute,
 ) -> MtBatchReceipt {
   let mut first_err = -1
   for i = 0; i < verdicts.length(); i = i + 1 {
@@ -313,6 +696,10 @@ pub fn finalize_batch_receipt(
     }
   }
   let digest = compute_canonical_digest(op, verdicts)
+  let eff_route = match route {
+    Some(r) => r
+    None => if workers_used <= 1 { Serial } else { IsolatedClone3 }
+  }
   {
     workers_used,
     chunk_size,
@@ -321,11 +708,14 @@ pub fn finalize_batch_receipt(
     first_error_slot: first_err,
     canonical_digest: digest,
     verdicts,
+    route: eff_route,
   }
 }
 
 ///|
 /// Direct in-process serial reference implementation (zero IPC overhead).
+/// Evaluates in chunks via `eval_op_chunk` so serial and multicore paths share
+/// exact chunk-level batch verification semantics and canonical digests.
 pub fn run_batch_serial_with_meta(
   op : MtOpKind,
   items : Array[Bytes],
@@ -333,12 +723,100 @@ pub fn run_batch_serial_with_meta(
   epoch : UInt64,
 ) -> Result[MtBatchReceipt, MtBatchError] {
   let n = items.length()
-  let verdicts : Array[MtSlotVerdict] = Array(capacity=n)
-  for i = 0; i < n; i = i + 1 {
-    let (code, payload) = eval_op_item(op, items[i])
-    verdicts.push({ slot: i, code, payload })
+  let eff_chunk = if chunk_size <= 0 {
+    op.default_chunk_size()
+  } else if chunk_size > MAX_CHUNK_SIZE {
+    MAX_CHUNK_SIZE
+  } else {
+    chunk_size
   }
-  Ok(finalize_batch_receipt(op, 1, chunk_size, epoch, verdicts))
+  let verdicts : Array[MtSlotVerdict] = Array(capacity=n)
+  let mut start = 0
+  while start < n {
+    let rem = n - start
+    let cnt = if rem < eff_chunk { rem } else { eff_chunk }
+    let chunk : Array[Bytes] = Array(capacity=cnt)
+    for j = 0; j < cnt; j = j + 1 {
+      chunk.push(items[start + j])
+    }
+    let chunk_res = eval_op_chunk(op, chunk)
+    for j = 0; j < cnt; j = j + 1 {
+      let (code, payload) = chunk_res[j]
+      verdicts.push({ slot: start + j, code, payload })
+    }
+    start = start + cnt
+  }
+  Ok(finalize_batch_receipt(op, 1, eff_chunk, epoch, verdicts, route=Serial))
+}
+
+///|
+/// Parent-side verification of worker `VERDICT_OK` replies (`A8` / Quint `lyingReply`).
+///
+/// Under `TrustWorker`, accepts the worker verdicts without re-evaluation.
+/// Under `SpotCheckEvery(stride)` (`stride >= 1`), deterministically re-evaluates
+/// every `VERDICT_OK` slot where `(slot + epoch) % stride == 0` via `eval_op_item`.
+/// Under `FullReverify`, re-evaluates EVERY `VERDICT_OK` slot via `eval_op_item`.
+///
+/// Fails closed with `Err(ProtocolError(...))` if any re-verified worker `OK` reply
+/// disagrees with the parent's independent verdict code or payload.
+pub fn verify_worker_ok_policy(
+  policy : WorkerOkVerifyPolicy,
+  op : MtOpKind,
+  epoch : UInt64,
+  items : Array[Bytes],
+  verdicts : Array[MtSlotVerdict],
+) -> Result[Unit, MtBatchError] {
+  match policy {
+    TrustWorker => Ok(())
+    SpotCheckEvery(stride) => {
+      if stride <= 0 {
+        return Err(InvalidConfig("SpotCheckEvery stride must be >= 1"))
+      }
+      let stride_u = stride.to_uint64()
+      for i = 0; i < verdicts.length(); i = i + 1 {
+        let v = verdicts[i]
+        if v.code == VERDICT_OK {
+          if v.slot < 0 || v.slot >= items.length() {
+            return Err(
+              ProtocolError("worker verdict slot \{v.slot} out of batch range"),
+            )
+          }
+          if (v.slot.to_uint64() + epoch) % stride_u == 0UL {
+            let (exp_code, exp_payload) = eval_op_item(op, items[v.slot])
+            if exp_code != VERDICT_OK || exp_payload != v.payload {
+              return Err(
+                ProtocolError(
+                  "lying worker OK verdict caught by parent spot-check at slot \{v.slot} (expected code=\{exp_code})",
+                ),
+              )
+            }
+          }
+        }
+      }
+      Ok(())
+    }
+    FullReverify => {
+      for i = 0; i < verdicts.length(); i = i + 1 {
+        let v = verdicts[i]
+        if v.code == VERDICT_OK {
+          if v.slot < 0 || v.slot >= items.length() {
+            return Err(
+              ProtocolError("worker verdict slot \{v.slot} out of batch range"),
+            )
+          }
+          let (exp_code, exp_payload) = eval_op_item(op, items[v.slot])
+          if exp_code != VERDICT_OK || exp_payload != v.payload {
+            return Err(
+              ProtocolError(
+                "lying worker OK verdict caught by parent full re-verification at slot \{v.slot} (expected code=\{exp_code})",
+              ),
+            )
+          }
+        }
+      }
+      Ok(())
+    }
+  }
 }
 
 ///|
@@ -347,5 +825,5 @@ pub fn run_batch_serial(
   op : MtOpKind,
   items : Array[Bytes],
 ) -> Result[MtBatchReceipt, MtBatchError] {
-  run_batch_serial_with_meta(op, items, DEFAULT_CHUNK_SIZE, 1UL)
+  run_batch_serial_with_meta(op, items, op.default_chunk_size(), 1UL)
 }

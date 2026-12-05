@@ -22,7 +22,20 @@ fn spec_u512_to_bi(x : SpecU512) -> BigInt {
 }
 
 ///|
-fn spec_fe9_to_bi(a : SpecFe9) -> BigInt {
+fn spec_fe9_secp_to_bi(a : SpecFe9Secp256k1) -> BigInt {
+  BigInt::from_uint64(a.l0) +
+  (BigInt::from_uint64(a.l1) << 29) +
+  (BigInt::from_uint64(a.l2) << 58) +
+  (BigInt::from_uint64(a.l3) << 87) +
+  (BigInt::from_uint64(a.l4) << 116) +
+  (BigInt::from_uint64(a.l5) << 145) +
+  (BigInt::from_uint64(a.l6) << 174) +
+  (BigInt::from_uint64(a.l7) << 203) +
+  (BigInt::from_uint64(a.l8) << 232)
+}
+
+///|
+fn spec_fe9_p256_to_bi(a : SpecFe9P256) -> BigInt {
   BigInt::from_uint64(a.l0) +
   (BigInt::from_uint64(a.l1) << 29) +
   (BigInt::from_uint64(a.l2) << 58) +
@@ -44,7 +57,7 @@ fn d17_to_bi(d : FixedArray[UInt64]) -> BigInt {
 }
 
 ///|
-fn assert_fe9_canonical(x : SpecFe9, p_bi : BigInt) -> Unit raise {
+fn assert_fe9_secp_canonical(x : SpecFe9Secp256k1, p_bi : BigInt) -> Unit raise {
   assert_true(x.l0 < (1UL << 29))
   assert_true(x.l1 < (1UL << 29))
   assert_true(x.l2 < (1UL << 29))
@@ -54,10 +67,27 @@ fn assert_fe9_canonical(x : SpecFe9, p_bi : BigInt) -> Unit raise {
   assert_true(x.l6 < (1UL << 29))
   assert_true(x.l7 < (1UL << 29))
   assert_true(x.l8 < (1UL << 24))
-  let x_bi = spec_fe9_to_bi(x)
+  let x_bi = spec_fe9_secp_to_bi(x)
   assert_true(x_bi >= BigInt::from_int(0))
   assert_true(x_bi < p_bi)
-  assert_eq(spec_u256_to_bi(spec_fe9_to_u256(x)), x_bi)
+  assert_eq(spec_u256_to_bi(spec_fe9_secp_to_u256(x)), x_bi)
+}
+
+///|
+fn assert_fe9_p256_canonical(x : SpecFe9P256, p_bi : BigInt) -> Unit raise {
+  assert_true(x.l0 < (1UL << 29))
+  assert_true(x.l1 < (1UL << 29))
+  assert_true(x.l2 < (1UL << 29))
+  assert_true(x.l3 < (1UL << 29))
+  assert_true(x.l4 < (1UL << 29))
+  assert_true(x.l5 < (1UL << 29))
+  assert_true(x.l6 < (1UL << 29))
+  assert_true(x.l7 < (1UL << 29))
+  assert_true(x.l8 < (1UL << 24))
+  let x_bi = spec_fe9_p256_to_bi(x)
+  assert_true(x_bi >= BigInt::from_int(0))
+  assert_true(x_bi < p_bi)
+  assert_eq(spec_u256_to_bi(spec_fe9_p256_to_u256(x)), x_bi)
 }
 
 ///|
@@ -134,6 +164,29 @@ test "mont_fe9_proved_smt_bounds_boundaries" {
   assert_eq(low_s_canonical_involution_bound(33L, 33L, 67L), (33L, 33L))
   assert_eq(low_s_canonical_involution_bound(34L, 33L, 67L), (33L, 33L))
   assert_eq(low_s_canonical_involution_bound(66L, 33L, 67L), (1L, 1L))
+
+  // 6. Ghost prime/fold261 constant lemma & composed d17 reduction chain (val(w) < 2p)
+  assert_eq(fe9_secp256k1_p_and_fold261_const_lemma(), (977UL, 256UL, 31264UL))
+  let (w8_zero, ge_zero, s8_zero) = fe9_secp256k1_d17_reduce_lt_2p(
+    0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL, 0UL,
+    0UL, 0UL,
+  )
+  assert_eq((w8_zero, ge_zero, s8_zero), (0UL, 0UL, 0UL))
+  let dmax = 2594073375701729289UL
+  let d16max = 281474943156225UL
+  let (w8_max, ge_max, s8_max) = fe9_secp256k1_d17_reduce_lt_2p(
+    dmax, dmax, dmax, dmax, dmax, dmax, dmax, dmax, dmax, dmax, dmax, dmax,
+    dmax, dmax, dmax, dmax, d16max,
+  )
+  assert_true(w8_max <= 16777216UL && ge_max <= 1UL && s8_max < 16777216UL)
+
+  // 7. Fused Stage-3 c_hi = (h8 << 13) + (u8 >> 24) fold bound (split-chain fe9_secp_reduce_d17)
+  assert_eq(fe9_secp256k1_fused_stage3_c_hi_bound(0UL, 0UL, 0UL, 0UL), (0UL, 0UL, 0UL))
+  let (c_hi_max, c0_max, c1_max) = fe9_secp256k1_fused_stage3_c_hi_bound(
+    524319UL, 16383UL, 0x1FFF_FFFFUL, 0x3FFF_FFFFUL,
+  )
+  assert_eq(c_hi_max, 4295237631UL)
+  assert_true(c_hi_max < 8589934592UL && c0_max <= 8192UL && c1_max <= 129UL)
 }
 
 ///|
@@ -155,7 +208,7 @@ test "fe9_secp256k1_fold_limbs_and_carry_bound_vs_bigint" {
   )
 
   // Verify 30-bit carry-saturation corner & overflow rejection control
-  let max30 : SpecFe9 = {
+  let max30 : SpecFe9Secp256k1 = {
     l0: 0x3FFF_FFFFUL,
     l1: 0x3FFF_FFFFUL,
     l2: 0x3FFF_FFFFUL,
@@ -169,9 +222,19 @@ test "fe9_secp256k1_fold_limbs_and_carry_bound_vs_bigint" {
   let (ok30, peak30) = fe9_secp256k1_carry_bound_check(max30, max30)
   assert_true(ok30)
   assert_eq(peak30, 10376293522134269961UL)
-  let bad31 : SpecFe9 = { ..max30, l4: 0x4000_0000UL }
+  let bad31 : SpecFe9Secp256k1 = { ..max30, l4: 0x4000_0000UL }
   let (ok31, _) = fe9_secp256k1_carry_bound_check(bad31, max30)
   assert_false(ok31)
+
+  // Nominal CT masks on SpecFe9Secp256k1
+  let z_secp = spec_fe9_secp_from_u256(spec_u256_zero())
+  let o_secp = spec_fe9_secp_from_u256(spec_u256_one())
+  assert_eq(spec_fe9_secp_is_zero_mask(z_secp), 0xFFFF_FFFF_FFFF_FFFFUL)
+  assert_eq(spec_fe9_secp_is_zero_mask(o_secp), 0UL)
+  assert_eq(spec_fe9_secp_eq_mask(o_secp, o_secp), 0xFFFF_FFFF_FFFF_FFFFUL)
+  assert_eq(spec_fe9_secp_eq_mask(z_secp, o_secp), 0UL)
+  assert_eq(spec_fe9_secp_ct_select(0xFFFF_FFFF_FFFF_FFFFUL, o_secp, z_secp), o_secp)
+  assert_eq(spec_fe9_secp_ct_select(0UL, o_secp, z_secp), z_secp)
 
   // Exhaustive edge values & carry-saturation corners
   let p_m1 = spec_u256_sub1(p_u256)
@@ -203,19 +266,19 @@ test "fe9_secp256k1_fold_limbs_and_carry_bound_vs_bigint" {
     spec_u256_max(),
   ]
   for a_u in edges {
-    let a_fe = spec_fe9_from_u256(a_u)
-    assert_eq(spec_fe9_to_u256(a_fe), a_u)
+    let a_fe = spec_fe9_secp_from_u256(a_u)
+    assert_eq(spec_fe9_secp_to_u256(a_fe), a_u)
     let a_bi = spec_u256_to_bi(a_u)
     for b_u in edges {
-      let b_fe = spec_fe9_from_u256(b_u)
+      let b_fe = spec_fe9_secp_from_u256(b_u)
       let (bound_ok, _) = fe9_secp256k1_carry_bound_check(a_fe, b_fe)
       assert_true(bound_ok)
-      let d = fe9_schoolbook_d17(a_fe, b_fe)
+      let d = fe9_secp_schoolbook_d17(a_fe, b_fe)
       let expected = (a_bi * spec_u256_to_bi(b_u)) % p_bi
       assert_eq(d17_to_bi(d), a_bi * spec_u256_to_bi(b_u))
       let res = fe9_secp256k1_fold_limbs(d)
-      assert_fe9_canonical(res, p_bi)
-      assert_eq(spec_fe9_to_bi(res), expected)
+      assert_fe9_secp_canonical(res, p_bi)
+      assert_eq(spec_fe9_secp_to_bi(res), expected)
       assert_eq(fe9_secp256k1_mul_spec(a_fe, b_fe), res)
     }
   }
@@ -225,8 +288,8 @@ test "fe9_secp256k1_fold_limbs_and_carry_bound_vs_bigint" {
     let d : FixedArray[UInt64] = FixedArray::make(17, 0UL)
     d[k] = if k == 16 { 0x0000_FFFF_FFFF_FFFFUL } else { 0x0FFF_FFFF_FFFF_FFFFUL }
     let res = fe9_secp256k1_fold_limbs(d)
-    assert_fe9_canonical(res, p_bi)
-    assert_eq(spec_fe9_to_bi(res), d17_to_bi(d) % p_bi)
+    assert_fe9_secp_canonical(res, p_bi)
+    assert_eq(spec_fe9_secp_to_bi(res), d17_to_bi(d) % p_bi)
   }
 }
 
@@ -237,6 +300,16 @@ test "fe9_p256_solinas_reduce_edges_and_signed_carry_corners_vs_bigint" {
   let p_m1 = spec_u256_sub1(p_u256)
   let p_m2 = spec_u256_sub1(p_m1)
   let p_p1 = spec_u256_add1(p_u256)
+
+  // Nominal CT masks on SpecFe9P256
+  let z_p256 = spec_fe9_p256_from_u256(spec_u256_zero())
+  let o_p256 = spec_fe9_p256_from_u256(spec_u256_one())
+  assert_eq(spec_fe9_p256_is_zero_mask(z_p256), 0xFFFF_FFFF_FFFF_FFFFUL)
+  assert_eq(spec_fe9_p256_is_zero_mask(o_p256), 0UL)
+  assert_eq(spec_fe9_p256_eq_mask(o_p256, o_p256), 0xFFFF_FFFF_FFFF_FFFFUL)
+  assert_eq(spec_fe9_p256_eq_mask(z_p256, o_p256), 0UL)
+  assert_eq(spec_fe9_p256_ct_select(0xFFFF_FFFF_FFFF_FFFFUL, o_p256, z_p256), o_p256)
+  assert_eq(spec_fe9_p256_ct_select(0UL, o_p256, z_p256), z_p256)
 
   // Edge values & 9x29 schoolbook pairs
   let edges : Array[SpecU256] = [
@@ -270,20 +343,21 @@ test "fe9_p256_solinas_reduce_edges_and_signed_carry_corners_vs_bigint" {
     spec_u256_max(),
   ]
   for a_u in edges {
-    let a_fe = spec_fe9_from_u256(a_u)
+    let a_fe = spec_fe9_p256_from_u256(a_u)
+    assert_eq(spec_fe9_p256_to_u256(a_fe), a_u)
     let a_bi = spec_u256_to_bi(a_u)
     for b_u in edges {
-      let b_fe = spec_fe9_from_u256(b_u)
+      let b_fe = spec_fe9_p256_from_u256(b_u)
       let expected = (a_bi * spec_u256_to_bi(b_u)) % p_bi
       let res = fe9_p256_mul_spec(a_fe, b_fe)
-      assert_fe9_canonical(res, p_bi)
-      assert_eq(spec_fe9_to_bi(res), expected)
+      assert_fe9_p256_canonical(res, p_bi)
+      assert_eq(spec_fe9_p256_to_bi(res), expected)
 
       // Also cross-check direct U512 Solinas reducer on exact wide product
       let prod512 = spec_u256_mul_wide(a_u, b_u)
       assert_eq(spec_u512_to_bi(prod512), a_bi * spec_u256_to_bi(b_u))
       let res512 = fe9_p256_solinas_reduce_u512(prod512)
-      assert_fe9_canonical(res512, p_bi)
+      assert_fe9_p256_canonical(res512, p_bi)
       assert_eq(res512, res)
     }
   }
@@ -341,8 +415,8 @@ test "fe9_p256_solinas_reduce_edges_and_signed_carry_corners_vs_bigint" {
   ]
   for x in u512_corners {
     let res = fe9_p256_solinas_reduce_u512(x)
-    assert_fe9_canonical(res, p_bi)
-    assert_eq(spec_fe9_to_bi(res), spec_u512_to_bi(x) % p_bi)
+    assert_fe9_p256_canonical(res, p_bi)
+    assert_eq(spec_fe9_p256_to_bi(res), spec_u512_to_bi(x) % p_bi)
   }
 }
 

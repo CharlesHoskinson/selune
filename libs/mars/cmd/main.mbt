@@ -793,6 +793,11 @@ fn collect_module_artifacts(
   seen_markdown : Map[String, Bool],
   code_pin_files : Array[@checker.CodePinFile],
   seen_code_pins : Map[String, Bool],
+  receipt_infos : Array[@checker.ReceiptEvidenceInfo],
+  seen_receipt_infos : Map[String, Bool],
+  lean_import_files : Array[@checker.CodePinFile],
+  seen_lean_imports : Map[String, Bool],
+  check_fresh : Bool,
   extra_diags : Array[@syntax.Diagnostic],
 ) -> Unit {
   let base_dir = path_dirname(mars_file)
@@ -900,6 +905,11 @@ fn collect_module_artifacts(
         seen_markdown,
         code_pin_files,
         seen_code_pins,
+        receipt_infos,
+        seen_receipt_infos,
+        lean_import_files,
+        seen_lean_imports,
+        check_fresh,
         extra_diags,
       )
       imported_modules.push({
@@ -940,10 +950,30 @@ fn collect_module_artifacts(
           base_dir, prefix, dir.target_path, seen_markdown, markdown_files,
         )
       }
+    } else if dir.kind == "lean-import" {
+      if dir.target_path.length() > 0 {
+        record_code_pin_file(
+          base_dir, prefix, dir.target_path, seen_lean_imports, lean_import_files,
+        )
+      }
     }
   }
 
   for blk in doc.blocks {
+    for xpair in @checker.extract_x_sha256_pairs(blk) {
+      if xpair.1.length() > 0 {
+        record_file_digest_prefixed(
+          base_dir, prefix, xpair.1, seen_paths, file_digests,
+        )
+      }
+    }
+    if blk.kind == "evidence" {
+      for rp in @checker.extract_evidence_receipt_paths(blk) {
+        record_receipt_evidence_info(
+          base_dir, prefix, rp, check_fresh, seen_receipt_infos, receipt_infos,
+        )
+      }
+    }
     for f in blk.fields {
       if f.key == "file" || f.key == "ir" || f.key == "proofs" || f.key == "itf" {
         if f.raw_args.length() > 0 {
@@ -972,6 +1002,9 @@ fn collect_module_artifacts(
           let rp = f.raw_args[0]
           record_file_digest_prefixed(base_dir, prefix, rp, seen_paths, file_digests)
           record_receipt_trees(base_dir, prefix, rp, seen_receipts, receipt_trees)
+          record_receipt_evidence_info(
+            base_dir, prefix, rp, check_fresh, seen_receipt_infos, receipt_infos,
+          )
         }
       } else if f.key == "code_pin" || f.key == "x-code-pin.file" {
         if f.raw_args.length() > 0 {
@@ -986,6 +1019,14 @@ fn collect_module_artifacts(
           f.raw_args[4] == "sha256" {
           record_file_digest_prefixed(
             base_dir, prefix, f.raw_args[3], seen_paths, file_digests,
+          )
+          record_receipt_evidence_info(
+            base_dir,
+            prefix,
+            f.raw_args[3],
+            check_fresh,
+            seen_receipt_infos,
+            receipt_infos,
           )
         }
       } else if f.key == "BY" {
@@ -1019,6 +1060,10 @@ fn build_check_context_full(
   let seen_markdown : Map[String, Bool] = Map([])
   let code_pin_files : Array[@checker.CodePinFile] = []
   let seen_code_pins : Map[String, Bool] = Map([])
+  let receipt_infos : Array[@checker.ReceiptEvidenceInfo] = []
+  let seen_receipt_infos : Map[String, Bool] = Map([])
+  let lean_import_files : Array[@checker.CodePinFile] = []
+  let seen_lean_imports : Map[String, Bool] = Map([])
   let gates : Array[@checker.GateRecord] = []
   let extra_diagnostics : Array[@syntax.Diagnostic] = []
 
@@ -1040,6 +1085,11 @@ fn build_check_context_full(
     seen_markdown,
     code_pin_files,
     seen_code_pins,
+    receipt_infos,
+    seen_receipt_infos,
+    lean_import_files,
+    seen_lean_imports,
+    check_fresh,
     extra_diagnostics,
   )
 
@@ -1061,6 +1111,9 @@ fn build_check_context_full(
     audited_rows: [],
     gates,
     extra_diagnostics,
+    receipt_infos,
+    lean_import_files,
+    strict_lattice: false,
   }
   (ctx, mod_dirs)
 }
@@ -1366,6 +1419,8 @@ priv struct ParsedCli {
   audit : Bool
   exercise : Bool
   moonprove : Bool
+  strict_lattice : Bool
+  strict_mutants : Bool
   gates : String?
   output : String?
   adapters : Array[String]
@@ -1386,6 +1441,8 @@ fn parse_cli_args_res(
   let mut audit = false
   let mut exercise = false
   let mut moonprove = false
+  let mut strict_lattice = false
+  let mut strict_mutants = false
   let mut gates : String? = None
   let mut output : String? = None
   let adapters : Array[String] = []
@@ -1394,6 +1451,12 @@ fn parse_cli_args_res(
     let a = args[i]
     if a == "--fresh" {
       fresh = true
+      i = i + 1
+    } else if a == "--strict-lattice" {
+      strict_lattice = true
+      i = i + 1
+    } else if a == "--strict-mutants" && allow_exercise {
+      strict_mutants = true
       i = i + 1
     } else if a == "--json" {
       json_mode = true
@@ -1447,7 +1510,19 @@ fn parse_cli_args_res(
       i = i + 1
     }
   }
-  Ok({ pos, fresh, json_mode, audit, exercise, moonprove, gates, output, adapters })
+  Ok({
+    pos,
+    fresh,
+    json_mode,
+    audit,
+    exercise,
+    moonprove,
+    strict_lattice,
+    strict_mutants,
+    gates,
+    output,
+    adapters,
+  })
 }
 
 ///| Shared verification pipeline: parse -> check -> optional live Quint -> optional moon prove -> optional Lean/Veil audit.
@@ -1463,6 +1538,7 @@ fn execute_checked_pipeline_res(
   ordinary_audit : Bool,
   gates : String?,
   allow_stale_continue : Bool,
+  strict_lattice? : Bool = false,
 ) -> Result[
   (
     @checker.CheckResult,
@@ -1476,7 +1552,8 @@ fn execute_checked_pipeline_res(
     Ok(d) => d
     Err(e) => return Err(e)
   }
-  let (ctx, mod_dirs) = build_check_context_full(file, doc, fresh, gates)
+  let (base_ctx, mod_dirs) = build_check_context_full(file, doc, fresh, gates)
+  let ctx : @checker.CheckContext = { ..base_ctx, strict_lattice }
   let mut res = @checker.check_document(doc, ctx)
 
   let all_diags = res.diagnostics.copy()
@@ -1557,7 +1634,14 @@ fn exec_check(args : Array[String]) -> (Int, String) {
   let file = cli.pos[0]
   let (res, mod_dirs, diags, _) = match
     execute_checked_pipeline_res(
-      file, cli.fresh, cli.exercise, false, false, cli.gates, false,
+      file,
+      cli.fresh,
+      cli.exercise,
+      false,
+      false,
+      cli.gates,
+      false,
+      strict_lattice=cli.strict_lattice,
     ) {
     Ok(x) => x
     Err(e) => return (2, e)
@@ -1584,7 +1668,7 @@ fn exec_check(args : Array[String]) -> (Int, String) {
     return (1, out)
   }
   if cli.exercise {
-    match run_quint_exercise(mod_dirs, res, cli.adapters) {
+    match run_quint_exercise(mod_dirs, res, cli.adapters, strict_mutants=cli.strict_mutants) {
       Ok(ex_frag) => (0, "{\"ok\":true,\"diagnostics\":[]," + ex_frag + "}")
       Err(msg) => {
         let d = [

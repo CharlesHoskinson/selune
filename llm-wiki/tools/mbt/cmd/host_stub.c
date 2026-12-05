@@ -249,15 +249,38 @@ int32_t wiki_rm_rf(const uint8_t *path_buf, int32_t path_len) {
 }
 
 MOONBIT_FFI_EXPORT
-int32_t wiki_now_local(uint8_t *out_buf, int32_t out_cap) {
-    time_t now = time(NULL);
-    struct tm lt;
-    if (!localtime_r(&now, &lt)) return -1;
-    char buf[32];
-    int n = snprintf(
-        buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d",
-        lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min
-    );
+int32_t wiki_now_utc(uint8_t *out_buf, int32_t out_cap) {
+    struct timespec ts;
+    time_t secs;
+    long nsec = 0;
+    if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
+        secs = ts.tv_sec;
+        nsec = ts.tv_nsec;
+        if (nsec < 0 || nsec >= 1000000000L) nsec = 0;
+    } else {
+        secs = time(NULL);
+    }
+    struct tm ut;
+    if (!gmtime_r(&secs, &ut)) return -1;
+    char buf[48];
+    int n;
+    if (nsec > 0) {
+        char frac[16];
+        int flen = snprintf(frac, sizeof(frac), "%09ld", nsec);
+        while (flen > 0 && frac[flen - 1] == '0') flen--;
+        frac[flen] = '\0';
+        n = snprintf(
+            buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02d.%sZ",
+            ut.tm_year + 1900, ut.tm_mon + 1, ut.tm_mday,
+            ut.tm_hour, ut.tm_min, ut.tm_sec, frac
+        );
+    } else {
+        n = snprintf(
+            buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02dZ",
+            ut.tm_year + 1900, ut.tm_mon + 1, ut.tm_mday,
+            ut.tm_hour, ut.tm_min, ut.tm_sec
+        );
+    }
     if (n <= 0 || n > out_cap) return -1;
     memcpy(out_buf, buf, (size_t)n);
     return (int32_t)n;

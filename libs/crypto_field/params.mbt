@@ -4,8 +4,10 @@
 /// (`ECDSA-001`, `ECDSA-004`, `ALG-Q4`).
 ///
 /// Pure portable MoonBit: zero `/`, zero `%`, zero FFI, zero ambient I/O.
-/// All constant `U256` moduli/parameters and addition chains are cached in
-/// module-level bindings so getters perform zero heap allocations.
+/// All constant `U256` moduli/parameters are cached in module-level bindings
+/// for zero-allocation getters. Addition chains are cached in package-private
+/// bindings for zero-allocation internal evaluation, while public getters
+/// return detached defensive copies so callers cannot mutate shared schedules.
 
 ///|
 let k_secp256k1_p : @core.U256 = @core.U256::from_limbs(
@@ -186,10 +188,31 @@ pub(all) enum ChainOp {
 
 ///|
 /// Explicit fixed addition-chain schedule (`slots[0]` = input `x`, result in `out_slot`).
+/// Private fields prevent external callers from mutating cached schedules in place.
 #derive(Eq, Debug)
-pub(all) struct AdditionChain {
-  ops : Array[ChainOp]
-  out_slot : Int
+pub struct AdditionChain {
+  priv ops : Array[ChainOp]
+  priv out_slot : Int
+}
+
+///|
+/// Return a detached defensive copy of the addition-chain operations so caller
+/// mutations cannot corrupt either this `AdditionChain` or cached schedules.
+pub fn AdditionChain::ops(self : AdditionChain) -> Array[ChainOp] {
+  self.ops.copy()
+}
+
+///|
+/// Return the output register slot index for this addition-chain schedule.
+pub fn AdditionChain::out_slot(self : AdditionChain) -> Int {
+  self.out_slot
+}
+
+///|
+/// Return a detached defensive copy of a cached `AdditionChain` so caller
+/// mutations to `ops` cannot corrupt the package-private schedules.
+fn clone_addition_chain(chain : AdditionChain) -> AdditionChain {
+  { ops: chain.ops.copy(), out_slot: chain.out_slot }
 }
 
 ///|
@@ -237,8 +260,9 @@ let k_secp256k1_p_inv_chain : AdditionChain = build_secp256k1_p_inv_chain()
 ///|
 /// Fixed-sequence addition chain for `secp256k1 p - 2`
 /// (`fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2d`).
+/// Returns a detached defensive copy so caller mutations cannot corrupt internal schedules.
 pub fn secp256k1_p_inv_chain() -> AdditionChain {
-  k_secp256k1_p_inv_chain
+  clone_addition_chain(k_secp256k1_p_inv_chain)
 }
 
 ///|
@@ -283,8 +307,9 @@ let k_secp256k1_sqrt_chain : AdditionChain = build_secp256k1_sqrt_chain()
 ///|
 /// Fixed-sequence addition chain for `secp256k1 (p + 1) / 4`
 /// (`3fffffffffffffffffffffffffffffffffffffffffffffffffffffffbfffff0c`).
+/// Returns a detached defensive copy so caller mutations cannot corrupt internal schedules.
 pub fn secp256k1_sqrt_chain() -> AdditionChain {
-  k_secp256k1_sqrt_chain
+  clone_addition_chain(k_secp256k1_sqrt_chain)
 }
 
 ///|
@@ -328,8 +353,9 @@ let k_p256_p_inv_chain : AdditionChain = build_p256_p_inv_chain()
 ///|
 /// Fixed-sequence addition chain for `P-256 p - 2`
 /// (`ffffffff00000001000000000000000000000000fffffffffffffffffffffffd`).
+/// Returns a detached defensive copy so caller mutations cannot corrupt internal schedules.
 pub fn p256_p_inv_chain() -> AdditionChain {
-  k_p256_p_inv_chain
+  clone_addition_chain(k_p256_p_inv_chain)
 }
 
 ///|
@@ -362,8 +388,9 @@ let k_p256_sqrt_chain : AdditionChain = build_p256_sqrt_chain()
 ///|
 /// Fixed-sequence addition chain for `P-256 (p + 1) / 4`
 /// (`3fffffffc0000000400000000000000000000000400000000000000000000000`).
+/// Returns a detached defensive copy so caller mutations cannot corrupt internal schedules.
 pub fn p256_sqrt_chain() -> AdditionChain {
-  k_p256_sqrt_chain
+  clone_addition_chain(k_p256_sqrt_chain)
 }
 
 ///|
@@ -435,8 +462,9 @@ let k_secp256k1_n_inv_chain : AdditionChain = build_secp256k1_n_inv_chain()
 ///|
 /// Fixed-sequence addition chain for `secp256k1 n - 2`
 /// (`fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036413f`).
+/// Returns a detached defensive copy so caller mutations cannot corrupt internal schedules.
 pub fn secp256k1_n_inv_chain() -> AdditionChain {
-  k_secp256k1_n_inv_chain
+  clone_addition_chain(k_secp256k1_n_inv_chain)
 }
 
 ///|
@@ -464,6 +492,7 @@ let k_p256_n_inv_chain : AdditionChain = build_p256_n_inv_chain()
 ///|
 /// Fixed-sequence addition chain for `P-256 n - 2`
 /// (`ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc63254f`).
+/// Returns a detached defensive copy so caller mutations cannot corrupt internal schedules.
 pub fn p256_n_inv_chain() -> AdditionChain {
-  k_p256_n_inv_chain
+  clone_addition_chain(k_p256_n_inv_chain)
 }

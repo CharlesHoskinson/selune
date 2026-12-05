@@ -1,0 +1,108 @@
+name: Selûne Standing Mutation Campaign
+
+on:
+  schedule:
+    # Weekly every Sunday at 03:00 UTC
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Campaign mode (fast smoke subset or full matrix)"
+        required: false
+        default: "fast"
+        type: choice
+        options:
+          - fast
+          - full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-campaign-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GIT_NO_LAZY_FETCH: "1"
+
+jobs:
+  mutation-campaign:
+    name: Standing Cryptographic & Assurance Mutation Campaign
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure git identity
+        run: |
+          git config --global user.name "Selune CI"
+          git config --global user.email "selune-ci@example.invalid"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap clang jq sqlite3 unzip
+
+      - name: Install pinned SMT solvers (Z3 5.3.3 & CVC5 1.4.2)
+        run: |
+          set -euo pipefail
+          Z3_ZIP="$(mktemp -t z3.XXXXXX.zip)"
+          CVC5_ZIP="$(mktemp -t cvc5.XXXXXX.zip)"
+          curl -fsSL "https://github.com/Z3Prover/z3/releases/download/z3-5.3.3/z3-5.3.3-x64-glibc-2.39.zip" -o "${Z3_ZIP}"
+          sudo unzip -qo -j "${Z3_ZIP}" "z3-5.3.3-x64-glibc-2.39/bin/z3" -d /usr/local/bin
+          sudo chmod 755 /usr/local/bin/z3
+          curl -fsSL "https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.2/cvc5-Linux-x86_64-static.zip" -o "${CVC5_ZIP}"
+          sudo unzip -qo -j "${CVC5_ZIP}" "cvc5-Linux-x86_64-static/bin/cvc5" -d /usr/local/bin
+          sudo chmod 755 /usr/local/bin/cvc5
+          rm -f "${Z3_ZIP:?}" "${CVC5_ZIP:?}"
+
+      - name: Install pinned Quint CLI (0.35.0)
+        run: npm install -g @informalsystems/quint@0.35.0
+
+      - name: Install elan and pinned Lean 4 toolchain
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "${HOME}/.elan/bin" >> "${GITHUB_PATH}"
+          LEAN_TC="$(cat spec/lean-toolchain)"
+          "${HOME}/.elan/bin/elan" toolchain install "${LEAN_TC}"
+          "${HOME}/.elan/bin/elan" default "${LEAN_TC}"
+
+      - name: Install MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "${HOME}/.moon/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.moon/bin/moon" update
+
+      - name: Run standing mutation campaign
+        env:
+          CAMPAIGN_MODE: ${{ inputs.mode || 'fast' }}
+          SELUNE_NO_SCOPE: "1"
+        run: |
+          set -euo pipefail
+          ./scripts/run-mutation-campaign.sh --self-test
+          ./scripts/run-mutation-campaign.sh --"${CAMPAIGN_MODE}" --out "${RUNNER_TEMP:-/tmp}/mutation-campaign-receipt.json"
+          jq '.summary' "${RUNNER_TEMP:-/tmp}/mutation-campaign-receipt.json"
+
+      - name: Verify zero leftover repository mutations
+        if: always()
+        run: |
+          set -euo pipefail
+          git diff --stat
+          test -z "$(git status --porcelain)"
+
+      - name: Upload mutation kill-matrix receipt artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-campaign-receipt
+          path: ${{ runner.temp }}/mutation-campaign-receipt.json
+          if-no-files-found: warn

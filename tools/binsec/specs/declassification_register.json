@@ -1,0 +1,343 @@
+{
+  "schema": "selune.binsec.declassification-register.v1",
+  "spec_version": "0.4.0",
+  "evidence_ceiling": "L2",
+  "closure_target": "JasminSf018 / R1-23",
+  "owner_decisions_ref": [
+    "openspec/changes/selune-v040-silverfire-closure/OWNER-DECISIONS.md#4",
+    "openspec/changes/selune-v040-silverfire-closure/OWNER-DECISIONS.md#5"
+  ],
+  "requirements": [
+    "SFC-002",
+    "SFC-003",
+    "SFC-004",
+    "SFC-005",
+    "SFC-021",
+    "SFC-023",
+    "SFC-024",
+    "SFC-025",
+    "SFC-033",
+    "SFC-034",
+    "SFC-035"
+  ],
+  "pinned_analyzer": {
+    "tool": "BINSEC/Rel",
+    "version": "0.11.3",
+    "version_prefix": "0.11",
+    "unisim_archisec_version": "0.0.14",
+    "solver": "Bitwuzla",
+    "solver_version": "0.11.0",
+    "smt_solver_flag": "bitwuzla:smtlib",
+    "checkct_features": [
+      "control-flow",
+      "memory-access",
+      "dividend",
+      "divisor"
+    ],
+    "pinned_binaries": {
+      "aarch64": {
+        "host": "muninn",
+        "binsec_path": "~/.local/bin/binsec",
+        "binsec_sha256": "a44ef27d294521672b4f11d319ea820bb1d3b7d97009b1a26122b9b962b24279",
+        "bitwuzla_path": "~/.local/bin/bitwuzla",
+        "bitwuzla_sha256": "93a70162543eb0527988d522f0b8f1940c7002567b7ea9a59729fccb73ab96ef"
+      },
+      "x86_64": {
+        "host": "huginn",
+        "binsec_path": "~/.local/bin/binsec",
+        "binsec_sha256": "28fc32ec664f97ae91e22d220937deece87387812a968a941dae859a0d0ba464",
+        "bitwuzla_path": "~/.local/bin/bitwuzla",
+        "bitwuzla_sha256": "074849eb2c4092619a5a9d7b0629892e5f7eac1176261e6210b695084a916e66"
+      }
+    },
+    "required_flags": [
+      "-sse",
+      "-checkct"
+    ]
+  },
+  "admitted_verdict": "proved",
+  "rejected_verdicts": [
+    "missing_tool",
+    "unsupported",
+    "timeout",
+    "unknown",
+    "incomplete",
+    "failed",
+    "passed",
+    "cancelled",
+    "tool-error",
+    "tool_unavailable",
+    "budget_exceeded",
+    "disproved",
+    "counterexample",
+    "insecure",
+    "not_executed"
+  ],
+  "input_classes": {
+    "class_a": {
+      "description": "Varying secret private key, scalar, ephemeral nonce, RNG/PRF state, scratch, and blinding state across identical public inputs.",
+      "secret_high": [
+        "private_scalar_d_256b",
+        "ephemeral_nonce_k_256b",
+        "rfc6979_hmac_drbg_state",
+        "blinding_and_scalar_mask_state",
+        "locked_workspace_scratch_and_compiler_spills",
+        "stack_secret_limbs_and_comb_indices"
+      ],
+      "public_low": [
+        "curve_id",
+        "suite_profile_id",
+        "message_digest_z_256b",
+        "precomputed_comb_table_base_address",
+        "output_buffer_addresses",
+        "workspace_pointer_address",
+        "cpu_capability_flags"
+      ]
+    },
+    "class_b": {
+      "description": "Public edge cases and matched fault schedules with secret variation within each public fault class: natural RFC 6979 rejection (r==0 or s==0), zero inputs, invalid arguments, unaligned workspace, HWCAP_DIT==0, DIT readback failure, workspace wipe-readback failure, and cleanup exits.",
+      "matched_fault_schedules": [
+        "normal_valid_sign_sfj_ok",
+        "natural_rfc6979_retry_r_zero_sfj_retry",
+        "natural_rfc6979_retry_s_zero_sfj_retry",
+        "invalid_null_or_unaligned_args_sfj_error",
+        "unsupported_curve_id_sfj_error",
+        "hwcap_dit_absent_or_readback_fail_unavailable",
+        "workspace_wipe_readback_nonzero_sfj_error"
+      ]
+    }
+  },
+  "declassifications": [
+    {
+      "id": "rfc6979_retry",
+      "requirement": "SFC-002",
+      "authorized_publication": "Public retry return code SFJ_RETRY (2) when r == 0 mod n or s == 0 mod n, with out_r and out_s wiped to literal zero.",
+      "publication_boundary": [
+        "sfj_vault_sign_core_ct",
+        "sfj_vault_sign_core_ct_ws",
+        "sfj_sign_attempt_v1"
+      ],
+      "pairing_rule": "Compare relational traces strictly up to exit; pair only executions that yield identical public return status (SFJ_OK vs SFJ_RETRY).",
+      "forbidden_leaks": [
+        "raw_ephemeral_nonce_k",
+        "hmac_drbg_v_or_k_state",
+        "private_scalar_d",
+        "intermediate_jacobian_or_homogeneous_coordinates",
+        "early_abort_before_fixed_iteration_completion"
+      ]
+    },
+    {
+      "id": "s_zero_check",
+      "requirement": "SFC-002",
+      "authorized_publication": "Single public boolean outcome indicating whether final canonical s == 0 mod n at signing attempt exit, producing SFJ_RETRY (2) with zeroed outputs.",
+      "publication_boundary": [
+        "sfj_vault_sign_core_ct",
+        "sfj_vault_sign_core_ct_ws",
+        "sfj_sign_attempt_v1"
+      ],
+      "pairing_rule": "Constant-time limb OR reduction completes over all four 64-bit limbs before exit; declassification applies solely to the terminal SFJ_RETRY status code.",
+      "forbidden_leaks": [
+        "partial_limb_short_circuit_branch",
+        "nonzero_s_before_masking_on_error",
+        "k_inverse_value"
+      ]
+    },
+    {
+      "id": "low_s_normalization",
+      "requirement": "SFC-002",
+      "authorized_publication": "Final canonical normalized signature scalar s' = min(s, n - s) written to authorized public output buffer out_s upon SFJ_OK (0) return.",
+      "publication_boundary": [
+        "sfj_vault_sign_core_ct",
+        "sfj_vault_sign_core_ct_ws",
+        "sfj_sign_attempt_v1"
+      ],
+      "pairing_rule": "Both s and (n - s) are computed unconditionally and selected via branchless constant-time mask; the internal half-order comparison bit (s > n/2) MUST NEVER be declassified in control flow or memory access.",
+      "forbidden_leaks": [
+        "branch_on_high_s_predicate",
+        "secret_dependent_subtraction_skip",
+        "internal_comparison_carry_bit"
+      ]
+    }
+  ],
+  "fixed_iteration_bounds": {
+    "secp256k1_comb_mul": {
+      "iterations": 64,
+      "table_scan_entries": 16,
+      "completeness_argument": "16x16 signed Booth comb over 256-bit scalar executes exactly 64 outer slots x 16 constant-time table scans with zero data-dependent loop exits."
+    },
+    "p256_comb_mul": {
+      "iterations": 64,
+      "table_scan_entries": 16,
+      "completeness_argument": "Fixed-window comb over 256-bit scalar executes exact compile-time constant outer and inner bounds with zero data-dependent early exits."
+    },
+    "safegcd_inversion": {
+      "blocks": 20,
+      "steps_per_block": 30,
+      "total_steps": 600,
+      "runtime_guard_requirement": "SFC-022",
+      "completeness_argument": "20 fixed blocks x 30 divsteps = 600 steps (exceeds 590 bound for 256-bit odd moduli); terminal SFC-022 guard checks g == 0 and f in {-1, 1} branchlessly across all limbs before authorization."
+    },
+    "sha256_compress_sw_ws": {
+      "rounds": 64,
+      "completeness_argument": "FIPS 180-4 SHA-256 message schedule expansion and compression execute fixed 64 rounds with zero secret-dependent indexing."
+    },
+    "workspace_wipe_verify": {
+      "workspace_bytes": 3456,
+      "u64_words": 432,
+      "completeness_argument": "sfj_arm64_sign_ws_t has compile-time _Static_assert size 3456 bytes (1408B scratch/attempt fields + 2048B jasmin_stack[256]); volatile store pass plus volatile OR readback traverse all 432 words unconditionally."
+    }
+  },
+  "variable_latency_instruction_ban": {
+    "aarch64": [
+      "udiv",
+      "sdiv"
+    ],
+    "x86_64": [
+      "div",
+      "idiv",
+      "divb",
+      "divw",
+      "divl",
+      "divq",
+      "idivb",
+      "idivw",
+      "idivl",
+      "idivq"
+    ]
+  },
+  "dit_pc_stub_policy": {
+    "requirement": "SFC-004",
+    "capability_requirement": "SFC-025",
+    "allowed_owner_symbols": [
+      "sfj_arm_dit_enter",
+      "sfj_arm_dit_is_active",
+      "sfj_arm_dit_leave"
+    ],
+    "approved_encodings": {
+      "mrs_dit_mask": "0xffffffe0",
+      "mrs_dit_value": "0xd53b42a0",
+      "msr_dit_reg_mask": "0xffffffe0",
+      "msr_dit_reg_value": "0xd51b42a0",
+      "msr_dit_imm1": "0xd503415f",
+      "msr_dit_imm0": "0xd503405f",
+      "isb_sy": "0xd5033fdf"
+    },
+    "forbid_silent_havoc": true,
+    "forbid_blanket_opcode_skip": true,
+    "require_exact_elf_pc_binding": true,
+    "entry_dit_values_required": [
+      0,
+      1
+    ]
+  },
+  "subject_symbols": {
+    "aarch64": {
+      "signing_core": [
+        "sfj_vault_sign_core_ct",
+        "sfj_vault_sign_core_ct_ws",
+        "sfj_vault_scalar_mul_base_ct",
+        "sfj_vault_scalar_mul_base_ct_ws",
+        "sfj_sign_attempt_v1",
+        "sfj_k1_sign_core_ct_arm_in_dit",
+        "sfj_p256_sign_core_ct_arm_in_dit",
+        "sfj_k1_scalar_mul_base_ct_arm_in_dit",
+        "sfj_p256_scalar_mul_base_ct_arm_in_dit",
+        "sfj_k1_sign_core_ct_arm",
+        "sfj_p256_sign_core_ct_arm",
+        "sfj_arm_dit_enter",
+        "sfj_arm_dit_is_active",
+        "sfj_arm_dit_leave"
+      ],
+      "portable_helpers_sfc023": [
+        "mbcrypto_ct_mont_mul_mod_u256_ws",
+        "mbcrypto_sha256_compress_sw_ws"
+      ]
+    },
+    "x86_64": {
+      "signing_core": [
+        "sfj_vault_sign_core_ct",
+        "sfj_vault_sign_core_ct_ws",
+        "sfj_vault_scalar_mul_base_ct",
+        "sfj_vault_scalar_mul_base_ct_ws",
+        "sfj_sign_attempt_v1",
+        "sfj_k1_sign_core_ct_x86",
+        "sfj_p256_sign_core_ct_x86",
+        "sfj_k1_scalar_mul_base_ct_x86",
+        "sfj_p256_scalar_mul_base_ct_x86"
+      ],
+      "portable_helpers_sfc023": [
+        "mbcrypto_ct_mont_mul_mod_u256_ws",
+        "mbcrypto_sha256_compress_sw_ws"
+      ]
+    }
+  },
+  "covered_exits": [
+    "SFJ_OK (0)",
+    "SFJ_RETRY (2, zero r or s, outputs zeroed)",
+    "SFJ_ERROR (3, invalid args, DIT readback failure, or workspace wipe verification failure)",
+    "UNAVAILABLE (-1, HWCAP_DIT == 0 or ADX/BMI2 absent)"
+  ],
+  "permanent_non_upgradable_rows_sfc021": {
+    "manifest_source": "docs/crypto-assurance/primitive-manifests/permanent-boundaries-v032.json",
+    "exact_ids": [
+      "A1_ECDLP",
+      "A2_SHA256_CR",
+      "A2b_SHA256_RO",
+      "A3_HMAC_SHA256_PRF",
+      "A4_HardwareMicroarch",
+      "A5_SingleFaultSelfVerify",
+      "InstA1Ecdlp",
+      "InstA2Sha256Cr",
+      "InstA2bSha256Ro",
+      "InstA3HmacSha256Prf",
+      "InstA4HardwareMicroarch",
+      "InstA5SingleFaultSelfVerify",
+      "JasminSf023",
+      "JasminSf024",
+      "WasmSign030BrowserTrustBoundaries",
+      "WasmSign047ProcessPlacementBoundary",
+      "WasmSign048ErasureBoundary",
+      "WasmSign049WholeStoreFreshnessBoundary",
+      "NonUpgradableAssumptions",
+      "LeanCoreStdlib",
+      "MulticoreTrustBoundary",
+      "A1_KernelMadvDontforkEnforcement",
+      "A2_HostMicroarchUnderSaturation",
+      "InstA1KernelMadvDontfork",
+      "InstA2HostMicroarchSaturation",
+      "A1_ScriptHookFidelity",
+      "A2_CryptoHardnessConway",
+      "InstA1ScriptHookFidelity",
+      "InstA2CryptoHardnessConway",
+      "ClReq041",
+      "ClReq042",
+      "ClReq044",
+      "ClReq045",
+      "ClReq046",
+      "ClReq047",
+      "ClReq048",
+      "ClReq049",
+      "ClReq063",
+      "ClReq065"
+    ],
+    "short_aliases_also_blocked": [
+      "WasmSign030",
+      "WasmSign047",
+      "WasmSign048",
+      "WasmSign049",
+      "A1",
+      "A2",
+      "A2b",
+      "A3",
+      "A4",
+      "A5",
+      "InstA1",
+      "InstA2",
+      "InstA2b",
+      "InstA3",
+      "InstA4",
+      "InstA5",
+      "NonUpgradableEvidence"
+    ]
+  }
+}

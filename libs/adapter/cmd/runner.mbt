@@ -83,6 +83,7 @@ fn build_bwrap_argv(
   repo_abs : String,
   cmd : Array[String],
   resolved_bin : String,
+  use_tmp_overlay? : Bool = true,
 ) -> Array[String] {
   let (bin_dir, bin_base) = split_parent_and_base(resolved_bin)
   let argv : Array[String] = [
@@ -98,11 +99,14 @@ fn build_bwrap_argv(
     "usr/bin",
     "/bin",
     "--symlink",
-    "usr/bin",
+    "usr/sbin",
     "/sbin",
     "--symlink",
     "usr/lib",
     "/lib",
+    "--ro-bind-try",
+    "/lib64",
+    "/lib64",
     "--dir",
     "/etc",
     "--ro-bind-try",
@@ -152,11 +156,17 @@ fn build_bwrap_argv(
     }
     _ => ()
   }
-  // Mount repository read-only with ephemeral tmp-overlay so checks never mutate host repo.
-  argv.push("--overlay-src")
-  argv.push(repo_abs)
-  argv.push("--tmp-overlay")
-  argv.push("/work/src")
+  // Mount repository read-only (with ephemeral tmp-overlay when supported) so checks never mutate host repo.
+  if use_tmp_overlay {
+    argv.push("--overlay-src")
+    argv.push(repo_abs)
+    argv.push("--tmp-overlay")
+    argv.push("/work/src")
+  } else {
+    argv.push("--ro-bind")
+    argv.push(repo_abs)
+    argv.push("/work/src")
+  }
   argv.push("--chdir")
   argv.push("/work/src")
   argv.push("--clearenv")
@@ -256,15 +266,35 @@ fn execute_single_adapter_cmd(
         match host_which("bwrap") {
           Some(bwrap_bin) => {
             let bwrap_argv = build_bwrap_argv(
-              bwrap_bin, repo_abs, cmd, resolved_bin,
+              bwrap_bin,
+              repo_abs,
+              cmd,
+              resolved_bin,
+              use_tmp_overlay=true,
             )
             let br = host_exec_cmd(bwrap_argv, repo_abs, timeout_ms)
-            // If bwrap itself failed to initialize namespaces (not the inner tool failing),
-            // fall back cleanly to direct execution in repo_abs.
+            // If bwrap itself failed (e.g. tmp-overlay unsupported on nested overlayfs),
+            // retry hermetic bwrap with read-only bind before falling back to direct execution.
             if !br.timed_out &&
               br.exit_code != 0 &&
               br.stderr.contains("bwrap:") {
-              ran = false
+              let bwrap_ro_argv = build_bwrap_argv(
+                bwrap_bin,
+                repo_abs,
+                cmd,
+                resolved_bin,
+                use_tmp_overlay=false,
+              )
+              let br_ro = host_exec_cmd(bwrap_ro_argv, repo_abs, timeout_ms)
+              if !br_ro.timed_out &&
+                br_ro.exit_code != 0 &&
+                br_ro.stderr.contains("bwrap:") {
+                ran = false
+              } else {
+                sandbox_policy = "bwrap-unshare-all-net:ro-bind:clearenv:C:UTC"
+                proc_res = br_ro
+                ran = true
+              }
             } else {
               sandbox_policy = "bwrap-unshare-all-net:tmp-overlay:clearenv:C:UTC"
               proc_res = br

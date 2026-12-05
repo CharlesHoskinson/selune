@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'">
+<title>Elliptic Curve · Wonder</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./css/fonts.css">
+<link rel="stylesheet" href="./css/film.css">
+</head>
+<body>
+<main id="film" class="film" aria-label="The elliptic-curve animations, playing in a loop without labels">
+  <canvas aria-hidden="true"></canvas>
+  <div class="labels" aria-hidden="true"></div>
+  <div class="captions" aria-live="off"></div>
+  <nav class="wonder-nav" aria-label="Exhibition navigation">
+    <a href="./index.html">&larr; Explore</a>
+    <span class="film-nav-sep" aria-hidden="true">&middot;</span>
+    <a href="./film.html">Captions</a>
+  </nav>
+  <div class="transport">
+    <button class="tp-play" type="button" aria-label="Play">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path class="ico-play" d="M4 2.5v11l9-5.5z"/><path class="ico-pause" d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg>
+    </button>
+    <div class="tp-track" role="slider" tabindex="0" aria-label="Film position" aria-valuemin="0" aria-valuemax="118" aria-valuenow="0">
+      <div class="tp-rail"></div><div class="tp-fill"></div><div class="tp-marks"></div>
+    </div>
+    <div class="tp-name"></div>
+  </div>
+  <noscript>This film needs JavaScript and WebGL.</noscript>
+</main>
+<script type="module" src="./film/boot-wonder.js"></script>
+</body>
+</html>

@@ -1,7 +1,8 @@
 ///|
 /// Real Git worktree + Real `moon check` / `moon test` End-to-End Integration Tests!
 /// Exercises the REAL `CommitQueue` engine against a real temporary local Git repository
-/// and real MoonBit 1.0 RC1 project in `/mnt/ai-scratch/mbt-work/runtime-queue/git_e2e_lab`.
+/// and real MoonBit 1.0 RC1 project in a portable writable scratch directory
+/// (`TMPDIR` -> `/mnt/ai-scratch` when writable -> `/tmp` fallback).
 
 ///|
 fn sh_ok(
@@ -29,18 +30,32 @@ fn sh_ok(
 }
 
 ///|
+fn mk_portable_e2e_lab(procs : @rt.ProcessService, label : String) -> String {
+  sh_ok(
+    procs,
+    "if [ -n \"${TMPDIR:-}\" ] && [ -d \"${TMPDIR}\" ] && [ -w \"${TMPDIR}\" ]; then base=\"${TMPDIR%/}/selune-runtime-queue\"; elif [ -d /mnt/ai-scratch ] && [ -w /mnt/ai-scratch ]; then base='/mnt/ai-scratch/mbt-work/runtime-queue'; else base='/tmp/selune-runtime-queue'; fi; mkdir -p \"$base\" && mktemp -d \"$base/\{label}-XXXXXX\"",
+  )
+}
+
+///|
+fn rm_portable_e2e_lab(procs : @rt.ProcessService, lab : String) -> Unit {
+  ignore(sh_ok(procs, "LAB=\"\{lab}\"; rm -rf \"${LAB:?}\""))
+}
+
+///|
 test "real Git worktrees + real moon check/test + Passes Alone Fails Together bisection + CAS refusal" {
   let procs = @hp.real_process_service()
-  let lab = "/mnt/ai-scratch/mbt-work/runtime-queue/git_e2e_lab"
+  let lab = mk_portable_e2e_lab(procs, "git_e2e_lab")
+  defer rm_portable_e2e_lab(procs, lab)
   let repo = "\{lab}/repo"
   let wt_root = "\{lab}/worktrees"
-  let moon_bin = sh_ok(procs, "echo \"$HOME/.moon/bin/moon\"")
+  let moon_bin = sh_ok(procs, "command -v moon || echo \"$HOME/.moon/bin/moon\"")
 
   // Set up clean temp MoonBit repo with baseline commit (NO AI attribution)
   ignore(
     sh_ok(
       procs,
-      "rm -rf \"\{lab}\" && mkdir -p \"\{repo}\" \"\{wt_root}\"",
+      "mkdir -p \"\{repo}\" \"\{wt_root}\"",
     ),
   )
   ignore(
@@ -271,20 +286,18 @@ test "real Git worktrees + real moon check/test + Passes Alone Fails Together bi
   assert_eq(q.check_invariants(), [])
   let wt_list = sh_ok(procs, "git worktree list", cwd=Some(repo))
   assert_false(wt_list.contains("cell-"))
-
-  // Clean up temp lab directory completely!
-  ignore(sh_ok(procs, "rm -rf \"\{lab}\""))
 }
 
 ///|
 test "P0-10 & P1-08 regression: unmapped batch members fail closed, validated tree bound at CAS, and real moon prove executes live" {
   let procs = @hp.real_process_service()
-  let lab = "/mnt/ai-scratch/mbt-work/runtime-queue/git_e2e_iter2_lab"
+  let lab = mk_portable_e2e_lab(procs, "git_e2e_iter2_lab")
+  defer rm_portable_e2e_lab(procs, lab)
   let repo = "\{lab}/repo"
   let wt_root = "\{lab}/worktrees"
-  let moon_bin = sh_ok(procs, "echo \"$HOME/.moon/bin/moon\"")
+  let moon_bin = sh_ok(procs, "command -v moon || echo \"$HOME/.moon/bin/moon\"")
 
-  ignore(sh_ok(procs, "rm -rf \"\{lab}\" && mkdir -p \"\{repo}\" \"\{wt_root}\""))
+  ignore(sh_ok(procs, "mkdir -p \"\{repo}\" \"\{wt_root}\""))
   ignore(
     sh_ok(
       procs,
@@ -480,7 +493,4 @@ test "P0-10 & P1-08 regression: unmapped batch members fail closed, validated tr
   })
   assert_eq(empty_proof.status, Unknown)
   ignore((svcs.store.remove_worktree)(cand_wt))
-
-  // Clean up temp lab completely!
-  ignore(sh_ok(procs, "rm -rf \"\{lab}\""))
 }

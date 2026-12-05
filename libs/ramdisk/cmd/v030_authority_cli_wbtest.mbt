@@ -92,7 +92,12 @@ fn v030_wait_exit_code(pid : Int) -> Int {
 
 ///|
 fn v030_rm_tmp_tree(path : String) -> Unit {
-  if str_starts_with(path, "/tmp/selune-v030-cli-wbtest-") {
+  if str_starts_with(path, "/tmp/selune-v030-cli-wbtest-") ||
+    str_starts_with(path, "/dev/shm/selune-v030-cli-wbtest-") ||
+    str_starts_with(path, "/mnt/ai-scratch/selune-v030-cli-wbtest-") ||
+    str_starts_with(path, "/tmp/selune-ux-") ||
+    str_starts_with(path, "/dev/shm/selune-ux-") ||
+    str_starts_with(path, "/mnt/ai-scratch/selune-ux-") {
     ignore(@ramdisk.run_argv(["rm", "-rf", path]))
   }
 }
@@ -765,9 +770,10 @@ test "v030_cli_concurrent_ca_init_two_processes_single_fingerprint" {
 test "v030_cli_kg_ingest_hydrate_atomic_fault_and_complete_post_cutover_guard" {
   let tag = test_unique_tag()
   let root = "/tmp/selune-v030-cli-wbtest-mig-" + tag
+  let tmpfs_base = test_tmpfs_root("selune-v030-cli-wbtest-mig-mnt-" + tag)
   let state_root = root + "/state"
-  let scratch_root = root + "/scratch"
-  let scratch2 = root + "/scratch2"
+  let scratch_root = tmpfs_base + "/scratch"
+  let scratch2 = tmpfs_base + "/scratch2"
   let kg_input1 = root + "/graph1.json"
   let kg_input2 = root + "/graph2.json"
   let stage_src = root + "/stage_src"
@@ -787,6 +793,7 @@ test "v030_cli_kg_ingest_hydrate_atomic_fault_and_complete_post_cutover_guard" {
     cli_mount_stat_override.val = prev_mstat
     cli_kg_hydrate_fail_override.val = prev_hyd_fail
     v030_rm_tmp_tree(root)
+    v030_rm_tmp_tree(tmpfs_base)
   }
 
   @ramdisk.mkdir_p(state_root, mode=0o700).unwrap()
@@ -1056,7 +1063,7 @@ test "v030_cli_sol_concurrent_kg_ingest_hydrate_serializes_matching_pair" {
   let tag = test_unique_tag()
   let root = "/tmp/selune-v030-cli-wbtest-kg-race-" + tag
   let state_root = root + "/state"
-  let scratch_root = root + "/scratch"
+  let scratch_root = test_tmpfs_root("selune-v030-cli-wbtest-kg-race-mnt-" + tag)
   let kg_a = root + "/graph_a.json"
   let kg_b = root + "/graph_b.json"
   let child_out_path = root + "/child_kg.json"
@@ -1072,6 +1079,7 @@ test "v030_cli_sol_concurrent_kg_ingest_hydrate_serializes_matching_pair" {
     cli_scratch_mount_override.val = prev_mount
     cli_mount_stat_override.val = prev_mstat
     v030_rm_tmp_tree(root)
+    v030_rm_tmp_tree(scratch_root)
   }
 
   @ramdisk.mkdir_p(state_root, mode=0o700).unwrap()
@@ -1605,7 +1613,7 @@ test "ux_kg_sync_cell_hydrate_atomic_0400_and_rollback" {
   let tag = test_unique_tag()
   let root = "/tmp/selune-ux-sync-hyd-" + tag
   let sd = root + "/state"
-  let scratch = root + "/scratch"
+  let scratch = test_tmpfs_root("selune-ux-sync-hyd-mnt-" + tag)
   let ws = "ws-sync-hyd"
   let prev_state = cli_state_root_override.val
   let prev_mount = cli_scratch_mount_override.val
@@ -1621,6 +1629,7 @@ test "ux_kg_sync_cell_hydrate_atomic_0400_and_rollback" {
     cli_mount_stat_override.val = prev_mstat
     cli_kg_hydrate_fail_override.val = prev_hyd_fail
     v030_rm_tmp_tree(root)
+    v030_rm_tmp_tree(scratch)
   }
 
   @ramdisk.mkdir_p(sd, mode=0o700).unwrap()

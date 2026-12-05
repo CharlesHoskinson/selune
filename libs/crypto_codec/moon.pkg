@@ -1,5 +1,7 @@
 import {
   "hoskinson/agentic_crypto_types" @ct,
+  "hoskinson/agentic_crypto_proof_kernels" @proof_kernels,
+  "moonbitlang/core/bigint",
 }
 
 import {
@@ -7,3 +9,32 @@ import {
 } for "test"
 
 pkgtype(kind: "library")
+
+options(
+  "native-stub": [ "sha256_hw_stub.c" ],
+  "link": {
+    "native": {
+      "cc-flags": "-O2 -ffunction-sections -fdata-sections",
+    },
+  },
+  targets: {
+    "codec.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "codec_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "crypto_codec_test.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "ecdsa_sig.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "ecdsa_sig_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "error.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "hmac.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "hmac_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "sec1_pubkey.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "sec1_wycheproof_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "sha256.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "sha256_native.mbt": [ "native" ],
+    "sha256_portable.mbt": [ "wasm", "wasm-gc", "js" ],
+    "sha256_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "transcript.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "transcript_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "utf8_strict.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "varint.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+  },
+)

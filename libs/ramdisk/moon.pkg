@@ -7,6 +7,10 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
+import {
+  "moonbitlang/core/env",
+} for "wbtest"
+
 options(
   "native-stub": [ "dreamscape_stub.c" ],
   "link": { "native": { "cc-link-flags": "-lsqlite3 -pthread" } },

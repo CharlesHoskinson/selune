@@ -1,8 +1,11 @@
 // Universal ESM Multicore Worker Pool (`node:worker_threads` + Browser Web Workers).
 // Strictly adheres to SAFE-MULTICORE-SPEC.md:
+// - STRICTLY VERIFY-ONLY workers: zero signing keys, custody secrets, or secret handles
+//   are ever exposed on the Web/JS multicore surface (trust anchor is the operator-pinned
+//   Wasm/JS kernel bundle plus optional `expectedBuildDigest` / `expectedArtifactDigest` pins).
 // - ZERO SharedArrayBuffer / COOP-COEP dependency (transferred ArrayBuffer chunks only)
 // - Clean W = 1 direct in-process serial fast path (zero worker IPC tax)
-// - Persistent warm workers verified by SFMT READY(worker_id, pid, build_digest, table_digest)
+// - Persistent warm workers verified by fail-closed SFMT READY(worker_id, pid, build_digest, table_digest)
 // - Dynamic chunk leasing (chunkSize 1..=256, default 16) + exact slot-coverage validation
 // - Explicit quiescence on timeout/cancel/close:
 //     * Node: awaits `Promise.all(workers.map(w => w.terminate()))` BEFORE returning
@@ -13,6 +16,7 @@
 import {
   DEFAULT_CHUNK_SIZE,
   DEFAULT_DEADLINE_MS,
+  HostToWorkerMsgType,
   MAX_CHUNK_SIZE,
   MAX_WORKERS,
   MIN_CHUNK_SIZE,
@@ -20,22 +24,31 @@ import {
   MtBatchError,
   MtMsgType,
   MtOpKind,
+  VERDICT_INVALID_ITEM,
+  WorkerToHostMsgType,
   asUint8Array,
   bytesEqual,
   decodeBatchReceipt,
+  decodeChunkResponseFrame,
   decodeHeader,
   decodeReadyFrame,
+  decodeWorkerToHost,
   defaultJsModuleUrl,
   defaultWasmUrl,
   encodeChunkRequestFrame,
   encodeChunkResponseFrame,
   encodeMergeBundle,
+  isAllZero32,
   loadMoonBitKernel,
+  loadWasmBytes,
+  normalizeCustomVerdict,
+  parseExpectedDigest32,
 } from "./sfmt_codec.mjs";
 
 export {
   DEFAULT_CHUNK_SIZE,
   DEFAULT_DEADLINE_MS,
+  HostToWorkerMsgType,
   MAX_CHUNK_SIZE,
   MAX_WORKERS,
   MIN_CHUNK_SIZE,
@@ -43,10 +56,22 @@ export {
   MtBatchError,
   MtMsgType,
   MtOpKind,
+  VALID_VERDICT_CODES,
+  VERDICT_INVALID_ITEM,
+  VERDICT_INVALID_SIG,
+  VERDICT_MALFORMED_CRYPTO,
+  VERDICT_NOT_LINKED_YET,
+  VERDICT_OK,
+  WorkerToHostMsgType,
   bytesToHex,
+  computeModuleGraphDigest,
+  decodeChunkResponseFrame,
+  decodeHostToWorker,
+  decodeWorkerToHost,
   defaultJsModuleUrl,
   defaultWasmUrl,
   loadMoonBitKernel,
+  normalizeCustomVerdict,
 } from "./sfmt_codec.mjs";
 
 function isNodeRuntime() {
@@ -102,6 +127,23 @@ function validateConfig(raw = {}) {
     );
   }
 
+  const expectedBuildDigest = parseExpectedDigest32(
+    raw.expectedBuildDigest,
+    "expectedBuildDigest",
+  );
+  const expectedTableDigest = parseExpectedDigest32(
+    raw.expectedTableDigest,
+    "expectedTableDigest",
+  );
+  const expectedArtifactDigest = parseExpectedDigest32(
+    raw.expectedArtifactDigest,
+    "expectedArtifactDigest",
+  );
+  const expectedVerifierDigest = parseExpectedDigest32(
+    raw.expectedVerifierDigest,
+    "expectedVerifierDigest",
+  );
+
   return {
     workers,
     chunkSize,
@@ -111,6 +153,10 @@ function validateConfig(raw = {}) {
     wasmUrl: raw.wasmUrl ?? defaultWasmUrl(),
     wasmBytes: raw.wasmBytes ? asUint8Array(raw.wasmBytes) : null,
     jsModuleUrl: raw.jsModuleUrl ?? defaultJsModuleUrl(),
+    expectedBuildDigest,
+    expectedTableDigest,
+    expectedArtifactDigest,
+    expectedVerifierDigest,
     verifyModuleUrl: raw.verifyModuleUrl ?? null,
     verifyExportName: raw.verifyExportName ?? "verifyItem",
     verifyFn: raw.verifyFn ?? null,
@@ -122,22 +168,171 @@ function validateConfig(raw = {}) {
   };
 }
 
+function assertKernelDigests(kernel, cfg) {
+  const hostBuildDigest = kernel.buildDigest();
+  const hostTableDigest = kernel.tableDigest();
+  if (isAllZero32(hostBuildDigest)) {
+    throw new MtBatchError("HandshakeMismatch", "host kernel build_digest is missing or all-zero");
+  }
+  if (isAllZero32(hostTableDigest)) {
+    throw new MtBatchError("HandshakeMismatch", "host kernel table_digest is missing or all-zero");
+  }
+  if (cfg.expectedArtifactDigest) {
+    const art = typeof kernel.artifactDigest === "function" ? kernel.artifactDigest() : null;
+    if (!art || isAllZero32(art) || !bytesEqual(art, cfg.expectedArtifactDigest)) {
+      throw new MtBatchError(
+        "HandshakeMismatch",
+        "kernel artifact_digest mismatch against expectedArtifactDigest",
+      );
+    }
+  }
+  if (cfg.expectedVerifierDigest) {
+    const vd = typeof kernel.verifierDigest === "function" ? kernel.verifierDigest() : null;
+    if (!vd || isAllZero32(vd) || !bytesEqual(vd, cfg.expectedVerifierDigest)) {
+      throw new MtBatchError(
+        "HandshakeMismatch",
+        "verifier module digest mismatch against expectedVerifierDigest",
+      );
+    }
+  }
+  if (cfg.expectedBuildDigest && !bytesEqual(hostBuildDigest, cfg.expectedBuildDigest)) {
+    throw new MtBatchError(
+      "HandshakeMismatch",
+      "kernel build_digest mismatch against expectedBuildDigest",
+    );
+  }
+  if (cfg.expectedTableDigest && !bytesEqual(hostTableDigest, cfg.expectedTableDigest)) {
+    throw new MtBatchError(
+      "HandshakeMismatch",
+      "kernel table_digest mismatch against expectedTableDigest",
+    );
+  }
+  return {
+    expectedBuildDigest: cfg.expectedBuildDigest ?? hostBuildDigest,
+    expectedTableDigest: cfg.expectedTableDigest ?? hostTableDigest,
+  };
+}
+
+function makeDeadlineError(startTime, deadlineMs) {
+  const elapsedMs = Math.max(1, Math.round(nowMs() - startTime));
+  return new MtBatchError(
+    "DeadlineExceeded",
+    `batch exceeded deadline of ${deadlineMs}ms (elapsed ${elapsedMs}ms)`,
+    { elapsedMs },
+  );
+}
+
+function checkSerialControls(signal, startTime, deadlineMs) {
+  if (signal && signal.aborted) {
+    throw new MtBatchError("Cancelled", "batch cancelled by caller");
+  }
+  if (nowMs() - startTime >= deadlineMs) {
+    throw makeDeadlineError(startTime, deadlineMs);
+  }
+}
+
+function awaitWithSerialControls(maybePromise, signal, startTime, deadlineMs) {
+  if (!maybePromise || typeof maybePromise.then !== "function") {
+    checkSerialControls(signal, startTime, deadlineMs);
+    return maybePromise;
+  }
+  checkSerialControls(signal, startTime, deadlineMs);
+  const remainingMs = Math.max(0, startTime + deadlineMs - nowMs());
+  if (remainingMs <= 0) {
+    Promise.resolve(maybePromise).catch(() => {});
+    throw makeDeadlineError(startTime, deadlineMs);
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer = null;
+    const cleanup = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (signal) {
+        signal.removeEventListener("abort", onAbort);
+      }
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new MtBatchError("Cancelled", "batch cancelled by caller"));
+    };
+    if (signal) {
+      if (signal.aborted) {
+        Promise.resolve(maybePromise).catch(() => {});
+        onAbort();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+    timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(makeDeadlineError(startTime, deadlineMs));
+    }, remainingMs);
+
+    Promise.resolve(maybePromise).then(
+      (val) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        try {
+          checkSerialControls(signal, startTime, deadlineMs);
+          resolve(val);
+        } catch (err) {
+          reject(err);
+        }
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      },
+    );
+  });
+}
+
 /**
- * Direct in-process serial reference execution (`W = 1`, zero worker IPC tax).
+ * Direct in-process serial reference execution (`W = 1`, zero worker IPC tax)
+ * with fail-closed `AbortSignal` cancellation and absolute deadline enforcement
+ * checked before work runs, between items, and before returning a receipt.
  */
 export async function runBatchSerial(opKind, items, options = {}) {
   const cfg = validateConfig({ ...options, workers: 1 });
+  const signal = options.signal ?? null;
+  const startTime = nowMs();
+  const deadlineMs = cfg.deadlineMs;
+  // Fail closed immediately on an already-aborted signal BEFORE loading or running anything.
+  checkSerialControls(signal, startTime, deadlineMs);
+
   const kernel =
     options.kernel ??
-    (await loadMoonBitKernel({
-      backend: cfg.backend,
-      wasmUrl: cfg.wasmUrl,
-      wasmBytes: cfg.wasmBytes,
-      jsModuleUrl: cfg.jsModuleUrl,
-    }));
+    (await awaitWithSerialControls(
+      loadMoonBitKernel({
+        backend: cfg.backend,
+        wasmUrl: cfg.wasmUrl,
+        wasmBytes: cfg.wasmBytes,
+        jsModuleUrl: cfg.jsModuleUrl,
+        verifyModuleUrl: cfg.verifyModuleUrl,
+      }),
+      signal,
+      startTime,
+      deadlineMs,
+    ));
+  assertKernelDigests(kernel, cfg);
   let customFn = cfg.verifyFn;
   if (!customFn && cfg.verifyModuleUrl) {
-    const userMod = await import(cfg.verifyModuleUrl);
+    const userMod = await awaitWithSerialControls(
+      import(cfg.verifyModuleUrl),
+      signal,
+      startTime,
+      deadlineMs,
+    );
     customFn = userMod[cfg.verifyExportName] ?? userMod.default;
     if (typeof customFn !== "function") {
       throw new MtBatchError(
@@ -146,9 +341,10 @@ export async function runBatchSerial(opKind, items, options = {}) {
       );
     }
     if (typeof userMod.warmup === "function") {
-      await userMod.warmup();
+      await awaitWithSerialControls(userMod.warmup(), signal, startTime, deadlineMs);
     }
   }
+  checkSerialControls(signal, startTime, deadlineMs);
   const epoch = BigInt(options.epoch ?? 1);
   const n = items.length;
   const u8Items = new Array(n);
@@ -158,37 +354,47 @@ export async function runBatchSerial(opKind, items, options = {}) {
   const chunkSize = n === 0 ? 1 : Math.min(cfg.chunkSize, n);
   const frames = [];
   for (let start = 0; start < n; start += chunkSize) {
+    checkSerialControls(signal, startTime, deadlineMs);
     const end = Math.min(start + chunkSize, n);
     const slice = u8Items.slice(start, end);
     if (customFn) {
       const verdicts = new Array(slice.length);
       for (let i = 0; i < slice.length; i++) {
-        const res = await customFn(opKind, slice[i]);
-        verdicts[i] = {
-          slot: start + i,
-          code: res.code | 0,
-          payload: asUint8Array(res.payload ?? new Uint8Array(0)),
-        };
+        checkSerialControls(signal, startTime, deadlineMs);
+        const res = await awaitWithSerialControls(
+          customFn(opKind, slice[i]),
+          signal,
+          startTime,
+          deadlineMs,
+        );
+        verdicts[i] = normalizeCustomVerdict(start + i, res);
       }
       frames.push(encodeChunkResponseFrame(epoch, opKind, start, verdicts));
     } else if (opKind === MtOpKind.Sha256) {
       const verdicts = new Array(slice.length);
       for (let i = 0; i < slice.length; i++) {
+        checkSerialControls(signal, startTime, deadlineMs);
+        const digest = kernel.sha256Item(slice[i]);
+        checkSerialControls(signal, startTime, deadlineMs);
         verdicts[i] = {
           slot: start + i,
           code: 0,
-          payload: kernel.sha256Item(slice[i]),
+          payload: digest,
         };
       }
       frames.push(encodeChunkResponseFrame(epoch, opKind, start, verdicts));
     } else {
       const reqFrame = encodeChunkRequestFrame(epoch, opKind, start, slice);
       frames.push(kernel.executeChunkFrame(reqFrame));
+      checkSerialControls(signal, startTime, deadlineMs);
     }
   }
+  checkSerialControls(signal, startTime, deadlineMs);
   const bundle = encodeMergeBundle(epoch, opKind, n, 1, chunkSize, frames);
   const rawReceipt = kernel.mergeResponseBundle(bundle);
-  return decodeBatchReceipt(rawReceipt);
+  const receipt = decodeBatchReceipt(rawReceipt);
+  checkSerialControls(signal, startTime, deadlineMs);
+  return receipt;
 }
 
 export class MtWebPool {
@@ -215,22 +421,30 @@ export class MtWebPool {
     drainedAcksReceived: 0,
   };
 
-  constructor(cfg, kernel, customSerialFn = null) {
+  constructor(cfg, kernel, customSerialFn = null, expectedDigests = null) {
     this.#cfg = cfg;
     this.#kernel = kernel;
-    this.#expectedBuildDigest = kernel.buildDigest();
-    this.#expectedTableDigest = kernel.tableDigest();
+    const digests = expectedDigests ?? assertKernelDigests(kernel, cfg);
+    this.#expectedBuildDigest = digests.expectedBuildDigest;
+    this.#expectedTableDigest = digests.expectedTableDigest;
     this.#customSerialFn = customSerialFn;
   }
 
   static async open(rawConfig = {}) {
     const cfg = validateConfig(rawConfig);
+    // Load wasm bytes ONCE in host so host & all workers verify and instantiate
+    // the exact same snapshot (zero disk/fetch TOCTOU across workers).
+    if (cfg.backend === "wasm-gc" && !cfg.wasmBytes) {
+      cfg.wasmBytes = await loadWasmBytes(cfg.wasmUrl);
+    }
     const kernel = await loadMoonBitKernel({
       backend: cfg.backend,
       wasmUrl: cfg.wasmUrl,
       wasmBytes: cfg.wasmBytes,
       jsModuleUrl: cfg.jsModuleUrl,
+      verifyModuleUrl: cfg.verifyModuleUrl,
     });
+    const expectedDigests = assertKernelDigests(kernel, cfg);
     let customSerialFn = cfg.verifyFn;
     if (cfg.workers === 1 && !customSerialFn && cfg.verifyModuleUrl) {
       const userMod = await import(cfg.verifyModuleUrl);
@@ -245,7 +459,7 @@ export class MtWebPool {
         await userMod.warmup();
       }
     }
-    const pool = new MtWebPool(cfg, kernel, customSerialFn);
+    const pool = new MtWebPool(cfg, kernel, customSerialFn, expectedDigests);
     if (cfg.workers > 1) {
       await pool.#spawnGeneration();
     }
@@ -285,6 +499,24 @@ export class MtWebPool {
 
   get stats() {
     return { ...this.#stats };
+  }
+
+  get buildDigest() {
+    return this.#kernel.buildDigest();
+  }
+
+  get artifactDigest() {
+    return this.#kernel.artifactDigest();
+  }
+
+  get tableDigest() {
+    return this.#kernel.tableDigest();
+  }
+
+  get verifierDigest() {
+    return typeof this.#kernel.verifierDigest === "function"
+      ? this.#kernel.verifierDigest()
+      : null;
   }
 
   #spawnGeneration(externalSignal = null) {
@@ -359,7 +591,7 @@ export class MtWebPool {
             handles.push(handle);
             this.#startingWorkers.add(handle);
             const initMsg = {
-              type: "INIT",
+              type: HostToWorkerMsgType.INIT,
               workerId: i,
               generation: gen,
               backend: this.#cfg.backend,
@@ -462,12 +694,19 @@ export class MtWebPool {
     };
     worker.on("message", (msg) => {
       if (handle.generation !== this.#generation) return;
-      if (msg && msg.type === "DRAINED") {
-        this.#stats.drainedAcksReceived += 1;
-        if (handle.onDrained) handle.onDrained(msg);
+      let decoded;
+      try {
+        decoded = decodeWorkerToHost(msg);
+      } catch (err) {
+        if (handle.onMessage) handle.onMessage(null, err);
         return;
       }
-      if (handle.onMessage) handle.onMessage(msg);
+      if (decoded.type === WorkerToHostMsgType.DRAINED) {
+        this.#stats.drainedAcksReceived += 1;
+        if (handle.onDrained) handle.onDrained(decoded);
+        return;
+      }
+      if (handle.onMessage) handle.onMessage(decoded, null);
     });
     worker.on("error", (err) => {
       if (handle.generation !== this.#generation || handle.terminating || handle.terminated) return;
@@ -529,12 +768,19 @@ export class MtWebPool {
     worker.onmessage = (event) => {
       if (handle.generation !== this.#generation) return;
       const msg = event && typeof event === "object" && "data" in event ? event.data : event;
-      if (msg && msg.type === "DRAINED") {
-        this.#stats.drainedAcksReceived += 1;
-        if (handle.onDrained) handle.onDrained(msg);
+      let decoded;
+      try {
+        decoded = decodeWorkerToHost(msg);
+      } catch (err) {
+        if (handle.onMessage) handle.onMessage(null, err);
         return;
       }
-      if (handle.onMessage) handle.onMessage(msg);
+      if (decoded.type === WorkerToHostMsgType.DRAINED) {
+        this.#stats.drainedAcksReceived += 1;
+        if (handle.onDrained) handle.onDrained(decoded);
+        return;
+      }
+      if (handle.onMessage) handle.onMessage(decoded, null);
     };
     worker.onerror = (err) => {
       if (handle.generation !== this.#generation || handle.terminating || handle.terminated) return;
@@ -599,8 +845,38 @@ export class MtWebPool {
         );
       };
 
-      handle.onMessage = (msg) => {
-        if (done || !msg || msg.type !== "READY") return;
+      handle.onMessage = (msg, decodeErr) => {
+        if (done) return;
+        if (decodeErr) {
+          done = true;
+          cleanup();
+          reject(decodeErr);
+          return;
+        }
+        if (msg.type === WorkerToHostMsgType.ERROR) {
+          done = true;
+          cleanup();
+          reject(
+            new MtBatchError(
+              "ProtocolError",
+              `worker ${handle.workerId} reported ERROR during startup (code=${msg.code}): ${msg.message}`,
+              { verdictCode: msg.code },
+            ),
+          );
+          return;
+        }
+        if (msg.type !== WorkerToHostMsgType.READY) {
+          done = true;
+          cleanup();
+          reject(
+            new MtBatchError(
+              "ProtocolError",
+              `worker ${handle.workerId} sent unexpected '${msg.type}' before READY`,
+              { verdictCode: VERDICT_INVALID_ITEM },
+            ),
+          );
+          return;
+        }
         done = true;
         cleanup();
         try {
@@ -698,7 +974,7 @@ export class MtWebPool {
                   resolve(true);
                 };
                 try {
-                  h.postMessage({ type: "DRAIN", generation: gen });
+                  h.postMessage({ type: HostToWorkerMsgType.DRAIN, generation: gen });
                 } catch {
                   clearTimeout(timer);
                   h.onDrained = null;
@@ -771,17 +1047,56 @@ export class MtWebPool {
     }
 
     // W = 1 direct in-process serial fast path (ZERO worker IPC tax!)
+    // Enforces identical AbortSignal, cancelActiveBatch(), close(), and deadline controls.
     if (this.#cfg.workers === 1 || n === 0) {
-      this.#epoch += 1n;
-      const receipt = await runBatchSerial(opKind, u8Items, {
-        ...this.#cfg,
-        chunkSize: effectiveChunkSize,
-        epoch: this.#epoch,
-        kernel: this.#kernel,
-        verifyFn: this.#customSerialFn,
+      const signal = options.signal ?? null;
+      if (signal && signal.aborted) {
+        this.#epoch += 1n;
+        throw new MtBatchError("Cancelled", "batch cancelled by caller");
+      }
+      const serialAbort = new AbortController();
+      let onExternalAbort = null;
+      if (signal) {
+        onExternalAbort = () => serialAbort.abort();
+        signal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+      let resolveBatchDone;
+      const batchDonePromise = new Promise((r) => {
+        resolveBatchDone = r;
       });
-      this.#stats.batchesCompleted += 1;
-      return receipt;
+      const serialCancel = async () => {
+        serialAbort.abort();
+        await batchDonePromise;
+      };
+      this.#inFlightBatch = { cancel: serialCancel };
+      this.#epoch += 1n;
+      try {
+        const receipt = await runBatchSerial(opKind, u8Items, {
+          ...this.#cfg,
+          chunkSize: effectiveChunkSize,
+          deadlineMs: effectiveDeadlineMs,
+          signal: serialAbort.signal,
+          epoch: this.#epoch,
+          kernel: this.#kernel,
+          verifyFn: this.#customSerialFn,
+        });
+        if (this.#closed || this.#closing || serialAbort.signal.aborted) {
+          throw new MtBatchError("Cancelled", "batch cancelled by caller");
+        }
+        this.#stats.batchesCompleted += 1;
+        return receipt;
+      } catch (err) {
+        this.#epoch += 1n;
+        throw err;
+      } finally {
+        if (signal && onExternalAbort) {
+          signal.removeEventListener("abort", onExternalAbort);
+        }
+        if (this.#inFlightBatch && this.#inFlightBatch.cancel === serialCancel) {
+          this.#inFlightBatch = null;
+        }
+        resolveBatchDone();
+      }
     }
 
     // Reserve `#inFlightBatch` BEFORE awaiting prior termination or replacement-generation
@@ -922,7 +1237,7 @@ export class MtWebPool {
         const reqBuf = toOwnedBuffer(reqBytes);
         handle.postMessage(
           {
-            type: "CHUNK_REQ",
+            type: HostToWorkerMsgType.CHUNK_REQ,
             generation: batchGen,
             epoch: batchEpoch,
             frame: reqBuf,
@@ -947,9 +1262,32 @@ export class MtWebPool {
           );
         };
 
-        handle.onMessage = (msg) => {
+        handle.onMessage = (msg, decodeErr) => {
           if (settled) return;
-          if (!msg || msg.type !== "CHUNK_RESP") return;
+          if (decodeErr) {
+            void failQuiescent(decodeErr);
+            return;
+          }
+          if (msg.type === WorkerToHostMsgType.ERROR) {
+            void failQuiescent(
+              new MtBatchError(
+                "ProtocolError",
+                `worker ${handle.workerId} reported ERROR (code=${msg.code}): ${msg.message}`,
+                { verdictCode: msg.code },
+              ),
+            );
+            return;
+          }
+          if (msg.type !== WorkerToHostMsgType.CHUNK_RESP) {
+            void failQuiescent(
+              new MtBatchError(
+                "ProtocolError",
+                `worker ${handle.workerId} sent unexpected '${msg.type}' during batch`,
+                { verdictCode: VERDICT_INVALID_ITEM },
+              ),
+            );
+            return;
+          }
           if (msg.generation !== batchGen) {
             this.#stats.staleRepliesIgnored += 1;
             return;
@@ -983,6 +1321,21 @@ export class MtWebPool {
           if (hdr.msgType !== MtMsgType.ChunkResp) {
             void failQuiescent(
               new MtBatchError("ProtocolError", `unexpected msgType ${hdr.msgType} in worker reply`),
+            );
+            return;
+          }
+
+          // Strictly validate every verdict code in CHUNK_RESP is in VALID_VERDICT_CODES
+          // ({0, 1, 2, 250, 251}) fail-closed before admitting to the batch merge!
+          try {
+            decodeChunkResponseFrame(respBytes);
+          } catch (err) {
+            void failQuiescent(
+              err instanceof MtBatchError
+                ? err
+                : new MtBatchError("ProtocolError", String(err?.message ?? err), {
+                    verdictCode: VERDICT_INVALID_ITEM,
+                  }),
             );
             return;
           }

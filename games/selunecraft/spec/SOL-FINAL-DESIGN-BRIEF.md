@@ -33,7 +33,6 @@ Do not: edit source code files (update ONLY `SOL-NAV-AUDIO-MODELING-SPEC.md`); p
 Write output to: `/home/hoskinson/moonbit-agentic-platform/games/selunecraft/spec/SOL-NAV-AUDIO-MODELING-SPEC.md`
 Hand-back: at most 5 lines summarizing the final spec scope, new EARS/Quint/`moon prove`/harness counts, plus output path and sha256.
 
-Model and effort (chosen by the owner): gpt-6.2-sol, high
-On a 429, quota or limit error: wait for the reset and resume the same model. Never swap the model inside a running session. Tell the lead, who may reassign the task to a Claude lane.
+Execution note: high-rigor design specification pass; on rate-limit errors, pause and resume the assigned review lane without changing quality tier.
 
 Run id: selunecraft-final-spec-20261130

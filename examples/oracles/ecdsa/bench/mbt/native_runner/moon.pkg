@@ -17,6 +17,10 @@ import {
   "hoskinson/ecdsa_reference_oracle" @ref,
 }
 
+import {
+  "hoskinson/agentic_crypto_custody" @custody,
+} for "wbtest"
+
 options(
   "native-stub": [ "bench_clock.c" ],
 )

@@ -12,7 +12,7 @@ Work moves through six gates in order: `G0 Pin`, `G1 Model`, `G2 Split`, `G3 Bui
 
 G0 pins every external fact by digest. Selûne does not read a constant from memory or from a library header.
 
-`curve-params.json` holds the domain parameters of both curves: p, n, ⌊n/2⌋, a, b, the generator and the cofactor h = 1. It also holds every derived constant the code uses. These are `3b mod p` for the complete formulas, `2^256 mod p` and `2^256 mod n` for the reductions, the Montgomery constants for P-256, and the exponents p − 2, n − 2 and (p + 1)/4. A change to any of them changes the file digest, and the digest change invalidates every receipt built on the old file.
+The file `curve-params.json` holds the domain parameters of both curves: p, n, ⌊n/2⌋, a, b, the generator and the cofactor h = 1. It also holds every derived constant the code uses. These are `3b mod p` for the complete formulas, `2^256 mod p` and `2^256 mod n` for the reductions, the Montgomery constants for P-256, and the exponents p − 2, n − 2 and (p + 1)/4. A change to any of them changes the file digest, and the digest change invalidates every receipt built on the old file.
 
 The oracle corpus `examples/oracles/ecdsa/frozen-corpus.json` holds 16 deterministic signatures, ten on `secp256k1` and six on `P-256`. Each row gives the private key, the message, the SHA-256 digest, both public key encodings, r, the raw RFC 6979 s, its low-S and high-S forms and the strict DER bytes. OpenSSL 3.6.5 and libgcrypt 1.12.4 sign each vector independently and agree on every (r, s). Nettle/Hogweed 4.0 verifies the `P-256` rows. The corpus file has SHA-256 `fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd`.
 
@@ -24,13 +24,13 @@ G0 also writes the out-of-scope ledger. Public-key recovery, threshold ECDSA, co
 
 G1 writes the mathematics down in a form that a machine can check. It produces three things.
 
-The first is a toy curve. `E(F_79): y² = x³ + 7` has the same shape as `secp256k1`, a prime group of order 67 and the generator G = (1, 18). It has 66 affine points plus the point at infinity 𝒪. That makes 4,489 ordered pairs, few enough to check every one. On the toy curve, branches that random tests on the real curves never hit fire on demand. For example, [17]G = (75, 41) has an x-coordinate above n, so r = 75 mod 67 = 8. A verifier that forgets to reduce x mod n rejects that signature. The toy vectors that exercise these branches are pinned next to the real-curve constants.
+The first is a toy curve, `E(F_79): y² = x³ + 7`. The toy curve has the same shape as `secp256k1`, a prime group of order 67 and the generator G = (1, 18). It has 66 affine points plus the point at infinity 𝒪. That makes 4,489 ordered pairs, few enough to check every one. On the toy curve, branches that random tests on the real curves never hit fire on demand. For example, [17]G = (75, 41) has an x-coordinate above n, so r = 75 mod 67 = 8. A verifier that forgets to reduce x mod n rejects that signature. The toy vectors that exercise these branches are pinned next to the real-curve constants.
 
 The second is the Lean statement of the algebra:
 
 - **L1** states signing correctness over any prime-order group: if s = k⁻¹(z + r·d) and R = k·G, then (z·s⁻¹)·G + (r·s⁻¹)·(d·G) = k·G.
 - **L2** states that the verification equation holds for (r, s) exactly when it holds for (r, −s mod n). The low-S admission rule 1 ≤ s ≤ ⌊n/2⌋ is a separate predicate.
-- **L3** states that the complete Renes–Costello–Batina formulas equal the group law on every valid projective representative. This covers P = Q, P = −Q and 𝒪.
+- **L3** states unconditional completeness of the Renes–Costello–Batina formulas on every valid projective representative (excluding the degenerate origin (0, 0, 0)), covering P = Q, P = −Q and 𝒪, instantiated on the real `secp256k1` and `P-256` primes and curves in `spec/ecdsa_algebra_proofs.lean`.
 
 L1 has a concrete witness at n = 67 and a premise-drop control: with s = 0 the hypotheses fail, and the check must refute the conclusion. L2 and L3 carry inhabited witnesses and premise-drop checks as well (ECDSA-023).
 
@@ -49,19 +49,20 @@ G2 gives every atomic claim exactly one primary lane. There are six lanes:
 | `lean4` | algebraic identities over every group element or representative |
 | `oracle-replay` | exact bytes in and verdicts out, on every target and against independent oracles |
 
-The rule exists because one requirement can collect several green receipts while none of them proves its postcondition. A timing pass says nothing about unforgeability, and a bounded custody trace says nothing about limb arithmetic. Each row in `obligations.mars` names its lane, its scope and a falsifier: a deliberate defect that the lane must catch. The falsifier for strict DER decoding is a lenient decoder, which must fail the Wycheproof corpus. The falsifier for complete addition sets `b3 = 7` in place of 21, which the 4,489-pair toy check must catch.
+The rule exists because one requirement can collect several green receipts while none of them proves its postcondition. A timing pass says nothing about unforgeability. A bounded custody trace says nothing about limb arithmetic either. Each row in `obligations.mars` names its lane, its scope and a falsifier: a deliberate defect that the lane must catch. The falsifier for strict DER decoding is a lenient decoder, which must fail the Wycheproof corpus. The falsifier for complete addition sets `b3 = 7` in place of 21, which the 4,489-pair toy check must catch.
 
-Five assumptions sit under the whole construction, and no lane can raise them:
+Five assumptions, with A2 split into A2 and A2b, sit under the whole construction, and no lane can raise them:
 
 - **A1 (ECDLP).** Discrete logarithms are hard in the prime-order groups of both curves.
-- **A2 (SHA-256).** SHA-256 resists collisions and behaves as a pseudorandom function.
+- **A2 (SHA-256 collision resistance).** No feasible search finds two inputs with the same SHA-256 digest, so a digest binds its input.
+- **A2b (random-oracle and preimage model).** SHA-256 is modeled as a random oracle and resists preimage search where a proof binds a message digest.
 - **A3 (HMAC-SHA-256 PRF).** HMAC-SHA-256 is a pseudorandom function, so RFC 6979 nonces are indistinguishable from random.
-- **A4 (hardware).** The attested CPU has no side channel outside the measured branch, address, operand and timing model.
-- **A5 (single-fault scope).** `self_verify` detects a fault that breaks the signature equation. It does not detect key exfiltration, a wrong but valid nonce, a verdict oracle or two coordinated faults.
+- **A4 (hardware timing boundary).** The CPU keeps the data-independent timing that its ISA advertises when the feature is present and enabled: `PSTATE.DIT` on ARM64 and DOITM on x86_64. Transient, speculative and physical side channels outside that ISA scope stay outside the evidence.
+- **A5 (single-fault scope).** The step `self_verify` detects a fault that breaks the signature equation. It does not detect a valid signature made under a forced constant nonce or a repeated nonce. It also does not detect key exfiltration, a verdict oracle or two coordinated faults.
 
-`obligations.mars` records these as `NonUpgradableEvidence`. A test, a model check or a proof never upgrades them.
+The ledger `obligations.mars` records these as `NonUpgradableEvidence`. A test, a model check or a proof never upgrades them.
 
-Some claims are `unsupported`, and the ledger says so. Signing on `wasm`, `wasm-gc` and `js` is `unsupported`, because no target-specific constant-time evidence exists for those runtimes. Zeroization of secret values in MoonBit native heap buffers is `unsupported`, because the language has no wipe primitive with a compiler guarantee. Scoped C buffers in `crypto_ffi` that call `explicit_bzero` are a roadmap item, coming soon.
+Some claims are `unsupported`, and the ledger says so. Signing on `wasm`, `wasm-gc` and `js` is `unsupported` (failing closed with `ForbiddenCapability` via `target_ecdsa_capability`), because no target-specific constant-time evidence exists for those runtimes. Zeroization of secret values in MoonBit native heap buffers is `unsupported`, because the language has no wipe primitive with a compiler guarantee. Scoped C buffers in `crypto_ffi` that call `explicit_bzero` are a roadmap item, coming soon.
 
 ### The interrogation before the code
 
@@ -79,11 +80,11 @@ The formal-methods engineer asks which shipped symbols carry the arithmetic proo
 
 G3 writes the MoonBit code. Every function has a counterpart in the resolutions.
 
-The arithmetic layer has distinct types for base-field elements, scalars and non-zero scalars, so code cannot mix them. Secret scalars live in opaque types without `Debug`, `Eq` or hex output. Every reducer accepts any 512-bit input. The `secp256k1` field reducer folds three times with the 33-bit constant `0x1000003D1` and subtracts p once. The scalar reducer folds three times with a 129-bit constant and subtracts n twice. `P-256` keeps its Montgomery form inside private types and converts only at constructors and serialization.
+The arithmetic layer has distinct types for base-field elements, scalars and non-zero scalars, so code cannot mix them. Secret scalars live in opaque types without `Debug`, `Eq` or hex output. Every reducer accepts any 512-bit input. The `secp256k1` field reducer folds three times with the 33-bit constant `0x1000003D1` and subtracts p once. The scalar reducer folds three times with a 129-bit constant and subtracts n twice. The curve `P-256` keeps its Montgomery form inside private types and converts only at constructors and serialization.
 
 Inversion uses fixed addition chains for p − 2 and n − 2. A test replays each chain through an unbounded interpreter and compares the exponent with the pinned constant. Projective-to-affine conversion checks Z ≠ 0 before it takes any inverse, so 𝒪 can never come out as (0, 0).
 
-Each profile names its curve, encoding, hash framing, low-S policy and zero-component policy. `Secp256k1Cip49` follows Cardano CIP-49. It takes a 33-byte compressed key, a 32-byte prehashed digest and a 64-byte `r || s`. It returns `Valid`, `InvalidSignature` (Plutus `False`) or `MalformedInputError` (a Plutus builtin error). `Secp256k1BitcoinDer` enforces BIP-66 DER and BIP-146 low-S. BIP-146 is relay policy, not Bitcoin consensus, and the profile documentation says so. `P256FipsCustody` accepts high-S on verify, as FIPS 186-5 and ACVP require. It aborts signing on r = 0 or s = 0 without releasing anything.
+Each profile names its curve, encoding, hash framing, low-S policy and zero-component policy. The profile `Secp256k1Cip49` follows Cardano CIP-49. It takes a 33-byte compressed key, a 32-byte prehashed digest and a 64-byte `r || s`. It returns `Valid`, `InvalidSignature` (Plutus `False`) or `MalformedInputError` (a Plutus builtin error). CIP-49 classifies a component `r` or `s` at or above the group order `n` as malformed input, which is a Plutus evaluation error. The libsecp256k1 decoder `secp256k1_ecdsa_signature_parse_compact` rejects that overflow, and the Plutus Core builtin specification `builtins3.tex` requires both components to lie between 0 and `n - 1`. A zero component decodes and verifies to `False`, and a high `s` also returns `False`. The profile `Secp256k1BitcoinDer` enforces BIP-66 DER and BIP-146 low-S. BIP-146 is relay policy, not Bitcoin consensus, and the profile documentation says so. The profile `P256FipsCustody` accepts high-S on verify, as FIPS 186-5 and ACVP require. It aborts signing on r = 0 or s = 0 without releasing anything.
 
 Verification is a pure function with no I/O and no custody dependency. The same code runs on `native`, `wasm`, `wasm-gc` and `js`. Signing runs only on `native`, through `crypto_custody` handles, and the private key never crosses the node boundary.
 
@@ -91,9 +92,9 @@ Verification is a pure function with no I/O and no custody dependency. The same 
 
 G4 runs the lanes that G2 assigned, and each lane writes a receipt bound to the exact tree.
 
-`moon prove` checks the limb kernels, range predicates, low-S selection, DER length guards, table bounds and the retry ceiling. It runs under both preludes. Quint checks the custody invariants and confirms that each mutant breaks its invariant. Lean checks L1 to L3 with mathlib.
+The prover `moon prove` checks 31 standalone crypto mirror and kernel goals in `proofs/crypto`, covering the limb kernels, range predicates, low-S selection, DER length guards, table bounds and the retry ceiling under both preludes. Quint checks the custody invariants and confirms that each mutant breaks its invariant. Lean 4.35.0 checks L1 to L3 in `spec/ecdsa_algebra_proofs.lean` (including unconditional RCB completeness excluding (0, 0, 0) and real `secp256k1` and `P-256` curve and prime instantiations among 128 audited declarations in `ProofAudit.lean`) with zero `sorry` and standard axioms only. The formal bridge command `./bin/selune formal verify --manifest libs/formal_bridge/fixtures/release-manifest.json --replay openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json` replays the Lean proofs and checks the `production_sources` SHA-256 digests of `fe9.mbt`, `mont.mbt`, `verify.mbt`, `sign.mbt` and `mbcrypto.c` alongside the pinned fixtures.
 
-Oracle replay runs the frozen corpus and the Wycheproof files on all four targets. It compares the canonical result digests byte for byte. The adjudication rule maps each Wycheproof file to a profile. The `secp256k1` P1363 file serves two profiles. `Secp256k1P1363` expects `valid`. `Secp256k1Cip49` expects `valid` with s ≤ ⌊n/2⌋, so the high-S valid vectors flip to `InvalidSignature(HighSRejected)`.
+Oracle replay runs the frozen corpus and the Wycheproof files on all four targets. It compares the canonical result digests byte for byte. The adjudication rule maps each Wycheproof file to a profile. The `secp256k1` P1363 file serves two profiles. The profile `Secp256k1P1363` expects `valid`. The profile `Secp256k1Cip49` expects `valid` with s ≤ ⌊n/2⌋, so the high-S valid vectors flip to `InvalidSignature(HighSRejected)`.
 
 The oracles disagree with the strict profiles in a measured way. OpenSSL accepts all ten high-S `secp256k1` signatures and all six high-S `P-256` signatures. Nettle accepts all six high-S `P-256` signatures. Selûne under `StrictLowS` rejects every one. The oracles serve as references. Their leniency is recorded and the strict profile stands.
 

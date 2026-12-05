@@ -1,0 +1,55 @@
+{
+  "schema_version": "selune.primitive-manifest.v1",
+  "manifest_id": "crypto-platform-core",
+  "version": "0.3.2",
+  "primitive_family": "crypto-platform",
+  "evidence_ceiling": "L2",
+  "owned_packages": [
+    "libs/crypto_core",
+    "libs/crypto_codec",
+    "libs/crypto_types",
+    "libs/crypto_execution",
+    "libs/crypto_jobs",
+    "libs/crypto_sessions",
+    "libs/crypto_store",
+    "libs/crypto_vm"
+  ],
+  "secret_api_rules": {
+    "mbti_paths": [],
+    "secret_handle_prefixes": ["VaultHandle", "ScopedSecretBuffer"],
+    "forbidden_return_types": ["Bytes", "String"],
+    "redacted_scalar_files": [],
+    "redacted_scalar_types": [],
+    "immutable_precomp_files": [],
+    "immutable_precomp_structs": [],
+    "immutable_precomp_element_types": []
+  },
+  "error_propagation_rules": {
+    "mbt_no_discard": [],
+    "c_no_discard": [],
+    "makefile_checked_loops": []
+  },
+  "workspace_residency_rules": {
+    "header_path": "",
+    "slot_bytes_macro": "",
+    "min_slot_bytes": 0,
+    "source_path": "",
+    "guarded_c_fns": [],
+    "forbidden_stack_structs": [],
+    "allowed_public_arrays": []
+  },
+  "ct_hygiene_rules": [],
+  "retry_rules": [],
+  "bounds_safe_public_types": {
+    "scan_packages": [
+      "libs/crypto_core",
+      "libs/crypto_codec",
+      "libs/crypto_types"
+    ],
+    "ban_pub_fixed_array": true,
+    "ban_unsafe_indexing": true,
+    "forbidden_pub_types": [
+      "RawSecretBytes"
+    ]
+  }
+}

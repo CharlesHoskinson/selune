@@ -30,7 +30,15 @@ pub fn charge_gas_exact(Int64, Int64) -> (Bool, Int64)
 
 pub fn check_ticket_fence(Int64, Int64, Int64, Int64) -> Bool
 
-pub fn ecdsa_ct_lookup_window_bound(UInt64, UInt64) -> (Bool, UInt64)
+pub fn ecdsa_ct_comb_15_limb_bound(Int32, Int32, Int32, Int32) -> Int32
+
+pub fn ecdsa_ct_comb_window_mask_lookup(UInt64, FixedArray[UInt64], Int32) -> FixedArray[UInt64]
+
+pub fn ecdsa_ct_lookup_window_bound(UInt64, Int32, Int32) -> (Bool, UInt64, UInt64)
+
+pub fn ecdsa_ct_mask_select_u64(UInt64, UInt64, UInt64) -> UInt64
+
+pub fn ecdsa_ct_nibble_extract_mask(UInt64, Int32) -> UInt64
 
 pub fn ecdsa_der_length_cursor_guard(Int32, Int32, Int32) -> (Bool, Int32)
 
@@ -44,31 +52,65 @@ pub fn ecdsa_retry_idx_fence_guard(Int64, Int64) -> (Bool, Int64)
 
 pub fn ecdsa_secp256k1_fold_carry_bound(UInt64) -> (UInt64, UInt64)
 
+pub fn ecdsa_secp256k1_p_complement_lemma() -> (UInt64, UInt64)
+
 pub fn ecdsa_shift_adc_u32_in_u64(UInt64, UInt64, UInt64) -> (UInt64, UInt64)
 
 pub fn ecdsa_shift_mac_u32_in_u64(UInt64, UInt64, UInt64, UInt64) -> (UInt64, UInt64)
 
 pub fn ecdsa_shift_sbb_u32_in_u64(UInt64, UInt64, UInt64) -> (UInt64, UInt64)
 
-pub fn fe9_p256_mul_spec(SpecFe9, SpecFe9) -> SpecFe9
+pub fn fe9_p256_mul_spec(SpecFe9P256, SpecFe9P256) -> SpecFe9P256
+
+pub fn fe9_p256_schoolbook_d17(SpecFe9P256, SpecFe9P256) -> FixedArray[UInt64]
 
 pub fn fe9_p256_solinas_col_bound(Int64, Int64, Int64) -> (Int64, Int64)
 
-pub fn fe9_p256_solinas_reduce(FixedArray[UInt64]) -> SpecFe9
+pub fn fe9_p256_solinas_reduce(FixedArray[UInt64]) -> SpecFe9P256
 
-pub fn fe9_p256_solinas_reduce_u512(SpecU512) -> SpecFe9
+pub fn fe9_p256_solinas_reduce_u512(SpecU512) -> SpecFe9P256
 
-pub fn fe9_schoolbook_d17(SpecFe9, SpecFe9) -> FixedArray[UInt64]
+pub fn fe9_secp256k1_carry_bound_check(SpecFe9Secp256k1, SpecFe9Secp256k1) -> (Bool, UInt64)
 
-pub fn fe9_secp256k1_carry_bound_check(SpecFe9, SpecFe9) -> (Bool, UInt64)
+pub fn fe9_secp256k1_d17_reduce_lt_2p(UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64) -> (UInt64, UInt64, UInt64)
 
 pub fn fe9_secp256k1_fold261_step_bound(UInt64, UInt64, UInt64, UInt64) -> UInt64
 
-pub fn fe9_secp256k1_fold_limbs(FixedArray[UInt64]) -> SpecFe9
+pub fn fe9_secp256k1_fold_limbs(FixedArray[UInt64]) -> SpecFe9Secp256k1
 
-pub fn fe9_secp256k1_mul_spec(SpecFe9, SpecFe9) -> SpecFe9
+pub fn fe9_secp256k1_fused_stage3_c_hi_bound(UInt64, UInt64, UInt64, UInt64) -> (UInt64, UInt64, UInt64)
+
+pub fn fe9_secp256k1_mul_spec(SpecFe9Secp256k1, SpecFe9Secp256k1) -> SpecFe9Secp256k1
+
+pub fn fe9_secp256k1_p_and_fold261_const_lemma() -> (UInt64, UInt64, UInt64)
+
+pub fn fe9_secp256k1_radix29_carry_prop(UInt64, UInt64) -> (UInt64, UInt64)
 
 pub fn fe9_secp256k1_schoolbook_max_bound(UInt64, UInt64) -> UInt64
+
+pub fn fe9_secp256k1_stage1_carry_step(UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage1_top_step(UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage2_fold_step(UInt64, UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage2_top_step(UInt64, UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage3_ov(UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage3_v0(UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage3_v1(UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage4_w0(UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage4_w1(UInt64, UInt64, UInt64) -> (UInt64, UInt64)
+
+pub fn fe9_secp256k1_stage4_w8_and_canon_lt_2p(UInt64, UInt64, UInt64) -> (UInt64, UInt64, UInt64)
+
+pub fn fe9_secp_schoolbook_d17(SpecFe9Secp256k1, SpecFe9Secp256k1) -> FixedArray[UInt64]
+
+pub fn fe9_split_radix29_u64(UInt64, UInt64) -> (UInt64, UInt64)
 
 pub fn low_s_canonical_involution_bound(Int64, Int64, Int64) -> (Int64, Int64)
 
@@ -90,9 +132,25 @@ pub fn reduce_limb26_carry_bound(Int64, Int64) -> (Int64, Int64)
 
 pub fn release_weighted_credit(Int64, Int64) -> (Bool, Int64)
 
-pub fn spec_fe9_from_u256(SpecU256) -> SpecFe9
+pub fn spec_fe9_p256_ct_select(UInt64, SpecFe9P256, SpecFe9P256) -> SpecFe9P256
 
-pub fn spec_fe9_to_u256(SpecFe9) -> SpecU256
+pub fn spec_fe9_p256_eq_mask(SpecFe9P256, SpecFe9P256) -> UInt64
+
+pub fn spec_fe9_p256_from_u256(SpecU256) -> SpecFe9P256
+
+pub fn spec_fe9_p256_is_zero_mask(SpecFe9P256) -> UInt64
+
+pub fn spec_fe9_p256_to_u256(SpecFe9P256) -> SpecU256
+
+pub fn spec_fe9_secp_ct_select(UInt64, SpecFe9Secp256k1, SpecFe9Secp256k1) -> SpecFe9Secp256k1
+
+pub fn spec_fe9_secp_eq_mask(SpecFe9Secp256k1, SpecFe9Secp256k1) -> UInt64
+
+pub fn spec_fe9_secp_from_u256(SpecU256) -> SpecFe9Secp256k1
+
+pub fn spec_fe9_secp_is_zero_mask(SpecFe9Secp256k1) -> UInt64
+
+pub fn spec_fe9_secp_to_u256(SpecFe9Secp256k1) -> SpecU256
 
 pub fn spec_p256_half_n() -> SpecU256
 
@@ -140,7 +198,20 @@ pub fn widening_sbb_limb26(Int64, Int64, Int64) -> (Int64, Int64)
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub(all) struct SpecFe9 {
+pub(all) struct SpecFe9P256 {
+  l0 : UInt64
+  l1 : UInt64
+  l2 : UInt64
+  l3 : UInt64
+  l4 : UInt64
+  l5 : UInt64
+  l6 : UInt64
+  l7 : UInt64
+  l8 : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpecFe9Secp256k1 {
   l0 : UInt64
   l1 : UInt64
   l2 : UInt64

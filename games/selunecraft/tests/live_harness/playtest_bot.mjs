@@ -599,7 +599,7 @@ async function runEnduranceBot(opts) {
           host_pipewire_pcm: {
             status: "OPEN_HOST_REQUIRED",
             scope: "layer1_external_capture",
-            reason: "PCM verification is produced by pw_sink_capture.sh + analyze_pcm.py.",
+            reason: "PCM verification is produced by pw_sink_capture.sh + pure-MoonBit PCM analyzer.",
           },
         },
         preGestureNegativeControl,
@@ -1385,7 +1385,7 @@ async function runEnduranceBot(opts) {
     const invClosedSnap = await sampleDebugSnapshot(page);
     const inventoryClosedCleanly = !invClosedSnap?.isContainerOpen;
 
-    // 5c. Mixed SFX over active OST: enforce clean 680 ms pre-cue stillness so analyze_pcm.py's
+    // 5c. Mixed SFX over active OST: enforce clean 680 ms pre-cue stillness so the pure-MoonBit analyzer's
     //     500 ms pre-cue OST baseline window [t-520, t-20] is uncontaminated by prior SFX.
     await dismissPauseOrDeath(page);
     await page.keyPress("Digit1", { holdMs: 40 });
@@ -1863,7 +1863,7 @@ async function runEnduranceBot(opts) {
       host_pipewire_pcm: {
         status: opts.headless ? "UNSUPPORTED_ENV" : "OPEN_HOST_REQUIRED",
         scope: "layer1_external_capture",
-        reason: "Host PipeWire PCM evidence is evaluated by analyze_pcm.py from pw_sink_capture.sh WAV + cueEvents.json.",
+        reason: "Host PipeWire PCM evidence is evaluated by the pure-MoonBit PCM analyzer from pw_sink_capture.sh WAV + cueEvents.json.",
       },
       physical_host_input: {
         status: "OPEN_HOST_REQUIRED",

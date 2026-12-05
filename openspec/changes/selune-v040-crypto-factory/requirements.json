@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "SCR-003",
+      "uid": "5ef6380f-cee8-4035-9ce3-ce126dc9380e",
+      "statement": "When a secret allocation closes, its native storage owner SHALL erase it before reuse or release.",
+      "statement_digest": "sha256-ears-utf8-v1:ee34ce4f875e77aa607492a3e8b1c50c153ae0de5318af18a83b57603cff1b8d",
+      "specification": "specs/runtime-and-compiler/spec.md#requirement-scr-003-native-secret-storage"
+    },
+    {
+      "id": "SCR-005",
+      "uid": "da90a0aa-9d06-481c-9a15-d428174e3bdf",
+      "statement": "The compiler SHALL preserve the specified unboxed layout of fixed-length limb values on supported targets.",
+      "statement_digest": "sha256-ears-utf8-v1:5616afcf949d0983055d6fb9f13e154d4e1f4e57e8a1f5c891d6a4446fbe6124",
+      "specification": "specs/runtime-and-compiler/spec.md#requirement-scr-005-fixed-limb-layout"
+    },
+    {
+      "id": "SCR-006",
+      "uid": "1036eac9-ec87-4054-9273-25d27e8b0ee2",
+      "statement": "Every enabled SIMD kernel SHALL return the same result as the scalar implementation for identical inputs.",
+      "statement_digest": "sha256-ears-utf8-v1:d13cb47075919effeb49e5ea4e3894f73f7ea55685e4c4aaedd430cbd3a6dcc7",
+      "specification": "specs/runtime-and-compiler/spec.md#requirement-scr-006-scalar-and-vector-parity"
+    },
+    {
+      "id": "SCR-011",
+      "uid": "6cdb6a2d-7f36-478f-9c05-af5ac8b06bf2",
+      "statement": "The compiler SHALL generate verification conditions for the specified machine arithmetic operations.",
+      "statement_digest": "sha256-ears-utf8-v1:ad3bf6b87f8e48f244d9adcbf035ba9d73df7151522f18c4775199bfc655b4c3",
+      "specification": "specs/runtime-and-compiler/spec.md#requirement-scr-011-machine-arithmetic-conditions"
+    },
+    {
+      "id": "SCR-012",
+      "uid": "ccc1a743-ea6d-42e1-bd42-81ed3856509a",
+      "statement": "The compiler SHALL expose slice, endian and loop semantics needed to verify bounded byte parsers.",
+      "statement_digest": "sha256-ears-utf8-v1:18bf753d7d57ebce7e7b3bbd1200f0e47a5910a471d0fe45d5306d6d87d85954",
+      "specification": "specs/runtime-and-compiler/spec.md#requirement-scr-012-bounded-parser-conditions"
+    },
+    {
+      "id": "SCR-013",
+      "uid": "ca9170e6-de7d-4f3e-9597-ec120406bdd3",
+      "statement": "When Selûne claims Lean proof credit, the release gate SHALL require a kernel-audited refinement for the pinned implementation.",
+      "statement_digest": "sha256-ears-utf8-v1:1bba1592fd0f442cf3cdf5233fd2e4b1ae395d209be892ff5b6c9c9b62814730",
+      "specification": "specs/proof-and-protocol/spec.md#requirement-scr-013-pinned-lean-refinement"
+    },
+    {
+      "id": "SCR-019",
+      "uid": "2907e68b-b260-45ff-a0e7-f2b661ad92c4",
+      "statement": "When a verifier receives a proof, it SHALL enforce the registered proof profile and resource bounds before accepting it.",
+      "statement_digest": "sha256-ears-utf8-v1:14513403b25dc846243c5d2d3412b4eede21f140d3581071b5b03f1ce3c5be64",
+      "specification": "specs/proof-and-protocol/spec.md#requirement-scr-019-bounded-public-verifier"
+    },
+    {
+      "id": "SCR-020",
+      "uid": "d5eff8fe-8c37-49c2-b9c2-969b64e5a0f5",
+      "statement": "The threshold signer SHALL enforce session-bound single use of each signing nonce.",
+      "statement_digest": "sha256-ears-utf8-v1:723950bd23c1a60807500911f67bef250d9a02d28a1522ffc85cc3a2464ee7af",
+      "specification": "specs/proof-and-protocol/spec.md#requirement-scr-020-session-bound-nonce"
+    },
+    {
+      "id": "SCR-021",
+      "uid": "d78458da-5325-4297-b30a-e54210a1fe65",
+      "statement": "When peers negotiate a cryptographic suite, the protocol SHALL authenticate the negotiation and enforce its suite policy.",
+      "statement_digest": "sha256-ears-utf8-v1:9542042b43f57f4e2584c4f56fe66a797f276bf2fe0564b24108360ce3f842c4",
+      "specification": "specs/proof-and-protocol/spec.md#requirement-scr-021-authenticated-suite-policy"
+    },
+    {
+      "id": "CFP-001",
+      "uid": "47af11fc-98b7-463a-b157-83855fa09294",
+      "statement": "When comparing signing performance, the benchmark runner SHALL pair rows only where the recorded blinding posture, nonce derivation and measurement boundary of both engines match in the registered mode.",
+      "statement_digest": "sha256-ears-utf8-v1:5a742199439811001494ab84162b586932037128a9c17c7fb2c4fc18d1f1eeaf",
+      "specification": "specs/benchmark-provenance/spec.md#requirement-cfp-001-matched-benchmark-modes"
+    },
+    {
+      "id": "CFP-002",
+      "uid": "8da0da24-e9d7-4806-a364-379f7a6ad7e7",
+      "statement": "When publishing an OpenSSL comparison, the receipt generator SHALL bind the observed provider modules, active backend and SHA-256 of every mapped cryptographic library image, or of the executable when statically linked, to the compared process.",
+      "statement_digest": "sha256-ears-utf8-v1:a0bb171277f814f129fd3872e4618c37b2639c93c2b688a49a1b5404763912d3",
+      "specification": "specs/benchmark-provenance/spec.md#requirement-cfp-002-reference-dispatch-and-library-identity"
+    },
+    {
+      "id": "CFP-003",
+      "uid": "cfac0385-e3c0-4398-88cb-426d075bf566",
+      "statement": "Where a native signing profile enables blinding, the signer SHALL keep its secret state within the qualified guarded workspace and withhold the signature on entropy or wipe failure.",
+      "statement_digest": "sha256-ears-utf8-v1:3105aee70b59bdcad4cdbf213124b21150167050be5fe4c1329d3d4d768b00d7",
+      "specification": "specs/benchmark-provenance/spec.md#requirement-cfp-003-blinded-native-custody-qualification"
+    },
+    {
+      "id": "CFP-004",
+      "uid": "18c9fbf5-4855-4e11-852c-2ce5ebf0d872",
+      "statement": "When enabling a candidate blinded profile or publishing hardened signing measurements, the release gate SHALL require an artifact-bound timing receipt for each registered architecture and load condition of that profile.",
+      "statement_digest": "sha256-ears-utf8-v1:ce67fa07beba52ec74fe250dc85c6a064ebee800657339ad460eb212f2b5f6da",
+      "specification": "specs/benchmark-provenance/spec.md#requirement-cfp-004-blinded-timing-matrix"
+    },
+    {
+      "id": "CFP-005",
+      "uid": "ff4603db-85fe-4641-aaac-6f66b2b1da47",
+      "statement": "When registering a primitive, the factory SHALL declare its nominal types, release profiles, qualified targets, workspace classes, trust boundaries and consumed hash or extendable-output profiles in its versioned primitive manifest.",
+      "statement_digest": "sha256-ears-utf8-v1:f6d6eced5ee69f484ace463457909256db2616b777b7e166351aaf96448e6a48",
+      "specification": "specs/primitive-factory-packs/spec.md#requirement-cfp-005-primitive-manifest-and-workspaces"
+    },
+    {
+      "id": "CFP-006",
+      "uid": "61a4b8ee-15a4-4095-ac5b-b45f665cf1f5",
+      "statement": "Before activating a primitive profile, the release gate SHALL require recorded results for all applicable factory stages and a recorded rationale for every stage the applicability manifest marks inapplicable.",
+      "statement_digest": "sha256-ears-utf8-v1:36ff2cadb5bc6e4a2219b5f6b6664ce36deee1266e100bb4dee4314c69a74648",
+      "specification": "specs/primitive-factory-packs/spec.md#requirement-cfp-006-primitive-qualification-stages"
+    },
+    {
+      "id": "CFP-007",
+      "uid": "29b57904-0a5e-4b54-96dd-69e82ad3f18d",
+      "statement": "When qualifying an Ed25519 profile, the factory SHALL preserve the registered verification profile's acceptance set across its supported single and batch paths.",
+      "statement_digest": "sha256-ears-utf8-v1:f3c5700920ac6a94c98b8b07e7c42e98fe72344dc62b0b11aff34bf6d344329f",
+      "specification": "specs/primitive-factory-packs/spec.md#requirement-cfp-007-ed25519-family-pack"
+    },
+    {
+      "id": "CFP-008",
+      "uid": "9dcffe94-7855-46ae-907e-49be110e1791",
+      "statement": "When qualifying a BLS12-381 profile, the factory SHALL verify the result and input policy of each registered field, group, hash-to-curve, pairing and MSM operation.",
+      "statement_digest": "sha256-ears-utf8-v1:03e00d1c6312ba181ac1d1332628b91e6ff822ea165033c8578f581213afec4d",
+      "specification": "specs/primitive-factory-packs/spec.md#requirement-cfp-008-bls12-381-family-pack"
+    },
+    {
+      "id": "CFP-009",
+      "uid": "8e731130-2f07-4aec-94e7-4a4795070f51",
+      "statement": "When registering an ML-DSA pack, the factory SHALL record an inactive profile with its conformance, workspace and seeded-control acceptance policy until the activation gate admits that profile.",
+      "statement_digest": "sha256-ears-utf8-v1:31ad3c2a9d7536a4423dfe2f0ff114456b8d442041d1702e8aa606eb577ff3e6",
+      "specification": "specs/primitive-factory-packs/spec.md#requirement-cfp-009-ml-dsa-family-pack"
+    },
+    {
+      "id": "CFP-010",
+      "uid": "2548247d-5fd0-43bd-9e75-af853a9e025c",
+      "statement": "When registering an ML-KEM pack, the factory SHALL record an inactive profile with its conformance, workspace and seeded-control acceptance policy until the activation gate admits that profile.",
+      "statement_digest": "sha256-ears-utf8-v1:ab1e42616634a336047cac0da75c044aaeb68d4149d37ea058610c1d44f3b560",
+      "specification": "specs/primitive-factory-packs/spec.md#requirement-cfp-010-ml-kem-family-pack"
+    },
+    {
+      "id": "CFP-011",
+      "uid": "8da7fffd-ec48-425d-83fb-9b9120003e45",
+      "statement": "Where the pinned Jasmin toolchain supports the target safety analysis, the supplementary lane SHALL bind full-loop safety results to each qualified point export and record the checked bounds.",
+      "statement_digest": "sha256-ears-utf8-v1:abe7b39959b82dca96b33b56cb6105a9362ca490fcd8f48060efd19f33ddb904",
+      "specification": "specs/supplementary-evidence/spec.md#requirement-cfp-011-point-loop-safety"
+    },
+    {
+      "id": "CFP-012",
+      "uid": "0ed98286-c3de-4f97-8c2b-3d9fced559cf",
+      "statement": "When evaluating a machine equivalence bridge, the supplementary lane SHALL bind its proposition, source and emitted artifact to the exact pinned toolchain.",
+      "statement_digest": "sha256-ears-utf8-v1:b113596d2e3a55775d58733ffcce1c09218c84ac6573ffbfa29c154a756bde1d",
+      "specification": "specs/supplementary-evidence/spec.md#requirement-cfp-012-machine-equivalence-bindings"
+    },
+    {
+      "id": "CFP-013",
+      "uid": "a7ddcbcf-6d81-47d7-8427-e103dbe51277",
+      "statement": "When a future compiler release supplies a machine-checked constant-time preservation proof linked to its extraction build, the supplementary lane SHALL record each admitted result under a new compiler-pinned proposition.",
+      "statement_digest": "sha256-ears-utf8-v1:c983f6a8ba0fd944cf771e8c63928b7a2d21251e94fbe9b43f38223e03381b65",
+      "specification": "specs/supplementary-evidence/spec.md#requirement-cfp-013-compiler-preservation-proposition"
+    },
+    {
+      "id": "CFP-014",
+      "uid": "07a50eed-15bb-46e6-9dec-1e4ffadde746",
+      "statement": "Where a profile enables supplementary linear Wasm analysis, the lane SHALL record the checked export set, module digest and trap and memory safety scope.",
+      "statement_digest": "sha256-ears-utf8-v1:609e649583cc361676f954f6a85953d4a23af74766604d8c02336fb619d3317d",
+      "specification": "specs/supplementary-evidence/spec.md#requirement-cfp-014-linear-wasm-symbolic-analysis"
+    },
+    {
+      "id": "CFP-015",
+      "uid": "18ecdef0-c8f6-4c59-845c-8ec231decd16",
+      "statement": "When preparing the candidate's queue assurance record, the release gate SHALL publish either exact audited production-transition refinement or an OWED record that excludes implementation refinement credit.",
+      "statement_digest": "sha256-ears-utf8-v1:43b08205b5e90b9931830d4b03df6225df21750930c39b31e51f4b775f355d25",
+      "specification": "specs/owed-carryovers/spec.md#requirement-cfp-015-queue-implementation-refinement"
+    },
+    {
+      "id": "CFP-016",
+      "uid": "cbd7e943-24b7-43bd-93a2-657d010949f4",
+      "statement": "When preparing the candidate's token escrow assurance record, the release gate SHALL list each journal obligation separately and withhold closure for each obligation that lacks admitted evidence.",
+      "statement_digest": "sha256-ears-utf8-v1:27b8d5629f22551b78937a8a66fa57561982d960bad411f2d2af0ea0cb7c4684",
+      "specification": "specs/owed-carryovers/spec.md#requirement-cfp-016-escrow-journal-obligations"
+    },
+    {
+      "id": "CFP-017",
+      "uid": "6a03e912-5e8d-4639-beac-f5e3de6e4033",
+      "statement": "When preparing the candidate's LedgerFlow assurance record, the release gate SHALL identify every public posting path and disclose each unresolved machine-integer overflow obligation as OWED.",
+      "statement_digest": "sha256-ears-utf8-v1:419e730d5a050b9f4dce975d3c95cb108c4ff56fd6c50603f3f4687af12397ed",
+      "specification": "specs/owed-carryovers/spec.md#requirement-cfp-017-ledgerflow-posting-arithmetic"
+    },
+    {
+      "id": "CFP-018",
+      "uid": "f1244982-676a-4858-9b74-ad5d484f6e72",
+      "statement": "When preparing the fleet benchmark release record, the benchmark publisher SHALL bind each measured throughput or operating-cost claim to a live multi-host receipt or mark the unmeasured claim OWED.",
+      "statement_digest": "sha256-ears-utf8-v1:25ccaba504a61272be9ce86c8f16989fb57a9be4c001769c454d40449c6eed25",
+      "specification": "specs/owed-carryovers/spec.md#requirement-cfp-018-live-fleet-benchmarks"
+    },
+    {
+      "id": "CFP-019",
+      "uid": "52758e7a-506e-4e27-b9b0-a9ae8fe14abd",
+      "statement": "When preparing the sandbox release record, the release gate SHALL require independent adversarial sandbox coverage for a sandbox coverage claim and disclose the missing scope as OWED.",
+      "statement_digest": "sha256-ears-utf8-v1:7cf5d87e58800d63958d65900f206a838a3d728198f4eb826e951400275d3666",
+      "specification": "specs/owed-carryovers/spec.md#requirement-cfp-019-sandbox-and-external-mcp-qualification"
+    },
+    {
+      "id": "CFP-020",
+      "uid": "1f4476f6-5457-420e-b516-66333986846e",
+      "statement": "The production signing artifact SHALL exclude every benchmark-only posture switch.",
+      "statement_digest": "sha256-ears-utf8-v1:bfc994021c490d1a9f6a5beb94d38d3f0ba6d2d8463a0fb86ab116c5bbc3968e",
+      "specification": "specs/benchmark-provenance/spec.md#requirement-cfp-020-production-benchmark-switch-isolation"
+    },
+    {
+      "id": "CFP-021",
+      "uid": "21b10e04-4b30-4e49-a2ed-3274929292d3",
+      "statement": "When exporting a primitive profile to an activation manifest, the factory SHALL bind its profile version, artifact hashes and qualification receipts to one release candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:d45d68f1ad0437bd993e23d605dc54770521ca91c4ff0a751b28c71c0f8e2413",
+      "specification": "specs/primitive-factory-packs/spec.md#requirement-cfp-021-factory-activation-export"
+    },
+    {
+      "id": "CFP-022",
+      "uid": "7d8a086b-cae6-4df9-807e-87b97952fc9d",
+      "statement": "When admitting supplementary evidence, the release gate SHALL keep the status, statement digest and admission policy of every registered permanent boundary row unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:8b2c0f2243607ba1b4ac25d873248293220b407c8f9bc6ef5d7fa456e892a526",
+      "specification": "specs/supplementary-evidence/spec.md#requirement-cfp-022-permanent-boundary-guard"
+    },
+    {
+      "id": "CFP-023",
+      "uid": "7d98c15f-4b00-40f7-a646-fcfd6f759537",
+      "statement": "When preparing the MCP release record, the release gate SHALL require an independent client conformance receipt for the pinned protocol revision or disclose the missing coverage as OWED.",
+      "statement_digest": "sha256-ears-utf8-v1:b304d8c73c051a73ec16835db8df3b1b354591d76ac1b07ee7bea15478bb2419",
+      "specification": "specs/owed-carryovers/spec.md#requirement-cfp-023-independent-mcp-client-conformance"
+    }
+  ]
+}

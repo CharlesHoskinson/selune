@@ -13,6 +13,11 @@ module m11_drop_pending_on_restart {
     MUT_CROSS_CURVE_KEY_REUSE = false,
     MUT_DIGEST_TOCTOU = false,
     MUT_DROP_PENDING_ON_RESTART = true,
+    MUT_IDENTITY_FROM_LABEL = false,
+    MUT_ANCHOR_INSIDE_JOURNAL = false,
+    MUT_RELOAD_CURVE_SWAP = false,
+    MUT_DROP_DIGEST_FROM_KINPUT = false,
+    MUT_SKIP_DIR_FSYNC = false,
   ).* from "../ecdsa_custody_core"
 
   run m11CrashBeforeDispatchDropsPendingTest = {

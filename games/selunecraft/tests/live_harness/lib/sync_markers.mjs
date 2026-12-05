@@ -5,7 +5,7 @@
  * Drives `window.__selunecraftFaultHooks.emitSyncPulsePair()` (two UI pulses 500 ms apart)
  * and records aligned game monotonic timestamps, AudioContext timestamps, active music
  * windows, excluded mute/isolated windows, and isolated/mixed SFX cue windows into
- * `cueEvents.json` for `analyze_pcm.py`.
+ * `cueEvents.json` for the pure-MoonBit PCM analyzer (`tests/live_harness/mbt/`).
  */
 
 import fs from "node:fs";

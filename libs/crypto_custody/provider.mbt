@@ -29,6 +29,7 @@ pub struct KeyProvider {
   priv journal : CustodyJournal
   priv sink : &DurableJournalSink?
   priv audit_events : Array[AuditEvent]
+  priv mut fenced_ambiguous_reason : String?
 }
 
 ///|
@@ -195,7 +196,7 @@ pub fn KeyProvider::new_software(
   provider_id : String,
   signer_instance_id : String,
   sink : &DurableJournalSink,
-  auth_seed? : Bytes? = None,
+  auth_seed~ : Bytes? = None,
 ) -> KeyProvider raise CustodyError {
   if provider_id.length() == 0 ||
     signer_instance_id.length() == 0 ||
@@ -227,6 +228,7 @@ pub fn KeyProvider::new_software(
     journal,
     sink: Some(sink),
     audit_events: [],
+    fenced_ambiguous_reason: None,
   }
 }
 
@@ -240,7 +242,7 @@ pub fn KeyProvider::new_simulated_token(
   signer_instance_id : String,
   profile : SimulatedTokenProfile,
   sink : &DurableJournalSink,
-  auth_seed? : Bytes? = None,
+  auth_seed~ : Bytes? = None,
 ) -> KeyProvider raise CustodyError {
   if provider_id.length() == 0 ||
     signer_instance_id.length() == 0 ||
@@ -271,6 +273,7 @@ pub fn KeyProvider::new_simulated_token(
     journal,
     sink: Some(sink),
     audit_events: [],
+    fenced_ambiguous_reason: None,
   }
 }
 
@@ -290,7 +293,7 @@ pub fn KeyProvider::import_journal_snapshot(
   backend : ProviderBackendKind,
   snapshot_bytes : Bytes,
   sink : &DurableJournalSink,
-  auth_seed? : Bytes? = None,
+  auth_seed~ : Bytes? = None,
 ) -> KeyProvider raise CustodyError {
   if provider_id.length() == 0 ||
     signer_instance_id.length() == 0 ||
@@ -329,21 +332,19 @@ pub fn KeyProvider::import_journal_snapshot(
       reason="sink_anchor_missing_with_nonzero_high_water",
     )
   }
-  let journal_res : Result[CustodyJournal, CustodyError] = try {
-    Ok(
-      CustodyJournal::import_framed_bytes_authenticated(
-        snapshot_bytes,
-        auth_key,
-        expected_anchor=sink_anchor,
-        min_high_water_seq=sink_hw,
-      ),
-    )
-  } catch {
+  let journal_res : Result[(CustodyJournal, AuthenticatedCompactionProof), CustodyError] = Ok(
+    CustodyJournal::import_framed_bytes_authenticated_with_proof(
+      snapshot_bytes,
+      auth_key,
+      expected_anchor=sink_anchor,
+      min_high_water_seq=sink_hw,
+    ),
+  ) catch {
     err => Err(err)
   }
   zeroize_fixed(auth_key)
-  let journal = match journal_res {
-    Ok(j) => j
+  let (journal, compaction_proof) = match journal_res {
+    Ok(pair) => pair
     Err(err) => raise err
   }
   let prov : KeyProvider = {
@@ -356,6 +357,7 @@ pub fn KeyProvider::import_journal_snapshot(
     journal,
     sink: Some(sink),
     audit_events: [],
+    fenced_ambiguous_reason: None,
   }
   let promoted = prov.journal.promote_pending_to_unresolved()
   if promoted > 0 {
@@ -363,12 +365,19 @@ pub fn KeyProvider::import_journal_snapshot(
   } else {
     let need_anchor_sync = match sink_anchor {
       None => true
-      Some(a) => prov.journal.sequence_u64() > a.high_water_seq
+      Some(a) =>
+        prov.journal.sequence_u64() > a.high_water_seq ||
+        (sink.is_persistent_storage() &&
+          (!prov.journal.wal_records.is_empty() ||
+            prov.journal.has_superseded_wal_binding))
     }
     if need_anchor_sync {
       let snap_digest = sha256_digest32(snapshot_bytes)
       let seq = prov.journal.sequence_u64()
-      match sink.persist_snapshot(snapshot_bytes, seq) {
+      match
+        with_authenticated_compaction_proof(compaction_proof, fn() {
+          sink.persist_snapshot(snapshot_bytes, seq)
+        }) {
         Ok(_) => ()
         Err(err) => raise err
       }
@@ -438,7 +447,7 @@ pub fn KeyProvider::journal_sequence_u64(self : KeyProvider) -> UInt64 {
 }
 
 ///|
-pub fn KeyProvider::unresolved_count(self : KeyProvider) -> Int {
+pub fn KeyProvider::unresolved_count(self : KeyProvider) -> Int32 {
   self.journal.unresolved_count()
 }
 
@@ -478,13 +487,24 @@ pub fn KeyProvider::audit_log(self : KeyProvider) -> Array[AuditEvent] {
 }
 
 ///|
-/// Persists the next keyed hash-chained snapshot to the mandatory `DurableJournalSink`
-/// and IMMEDIATELY verifies read-back via `sink.read_anchor()` to defeat no-op/lying sinks (`RB-17`).
+/// Persists the next keyed hash-chained WAL delta or checkpoint snapshot through
+/// `CustodyJournal::flush_to_sink` (qualified O(1) WAL path + automatic compaction +
+/// immediate read-back anchor verification, `RB-17`, `V032-H-029`).
 fn KeyProvider::flush_journal_fail_closed(
   self : KeyProvider,
   key_id : String,
   request_id : String,
 ) -> Unit raise CustodyError {
+  match self.fenced_ambiguous_reason {
+    Some(reason) =>
+      raise CustodyRejected(
+        code=@crypto_types.UnresolvedProviderOutcome,
+        key_id~,
+        request_id~,
+        reason="provider_fenced_after_ambiguous_commit:" + reason,
+      )
+    None => ()
+  }
   match self.sink {
     None =>
       raise CustodyRejected(
@@ -494,30 +514,22 @@ fn KeyProvider::flush_journal_fail_closed(
         reason="missing_durable_journal_sink",
       )
     Some(s) => {
-      let bytes = @utf8.encode(self.journal.build_next_snapshot_text())
-      let seq = self.journal.sequence_u64()
-      let digest = sha256_digest32(bytes)
-      match s.persist_snapshot(bytes, seq) {
+      let flush_res : Result[Unit, CustodyError] = try {
+        self.journal.flush_to_sink(s, key_id~, request_id~)
+        Ok(())
+      } catch {
+        err => Err(err)
+      }
+      match flush_res {
         Ok(_) => ()
-        Err(err) => raise err
+        Err(err) => {
+          if is_ambiguous_journal_sink_error(err) ||
+            self.journal.is_ambiguous_io_fenced() {
+            self.fenced_ambiguous_reason = Some(err.safe_summary())
+          }
+          raise err
+        }
       }
-      let expected_anchor : DurableAnchor = {
-        lineage_id: self.journal.lineage_id(),
-        high_water_seq: seq,
-        last_snapshot_digest: digest,
-      }
-      match s.read_anchor() {
-        Ok(Some(actual)) if actual == expected_anchor => ()
-        Ok(_) =>
-          raise CustodyRejected(
-            code=@crypto_types.UnresolvedProviderOutcome,
-            key_id~,
-            request_id~,
-            reason="sink_readback_anchor_mismatch",
-          )
-        Err(err) => raise err
-      }
-      self.journal.commit_persisted_snapshot(bytes, digest)
     }
   }
 }
@@ -696,6 +708,7 @@ fn KeyProvider::ensure_online(
 fn KeyProvider::validate_custody_policy_for_install(
   self : KeyProvider,
   custody_policy : KeyCustodyPolicy,
+  physical_key_hex~ : String? = None,
 ) -> Unit raise CustodyError {
   let pol = custody_policy.policy
   if pol.key_id.length() == 0 || contains_wire_delimiter(pol.key_id) {
@@ -750,7 +763,28 @@ fn KeyProvider::validate_custody_policy_for_install(
         )
       }
   }
-  // Enforce persisted revocation and epoch monotonicity across restart.
+  // Enforce persisted revocation (bound to BOTH key_id AND key-material
+  // cryptographic fingerprint) and epoch monotonicity across restart.
+  match physical_key_hex {
+    Some(phys_hex) =>
+      if self.journal.is_physical_key_revoked(phys_hex) {
+        self.record_audit(
+          "revoked_key_material_rejected",
+          pol.key_id,
+          pol.key_epoch,
+          "",
+          @crypto_types.RevokedKey,
+          "key_material_revoked_in_durable_journal",
+        )
+        raise CustodyRejected(
+          code=@crypto_types.RevokedKey,
+          key_id=pol.key_id,
+          request_id="",
+          reason="key_material_revoked_in_durable_journal",
+        )
+      }
+    None => ()
+  }
   match self.journal.lookup_key_meta(pol.key_id) {
     Some(meta) => {
       if meta.revoked {
@@ -782,7 +816,24 @@ fn KeyProvider::install_slot(
   action_label : String,
 ) -> KeyHandle raise CustodyError {
   let physical_key_hex = physical_key_fingerprint(secret).to_hex()
-  let saved_journal = self.journal.clone_state()
+  if self.journal.is_physical_key_revoked(physical_key_hex) {
+    zeroize_fixed(secret)
+    self.record_audit(
+      "revoked_key_material_rejected",
+      custody_policy.policy.key_id,
+      custody_policy.policy.key_epoch,
+      "",
+      @crypto_types.RevokedKey,
+      "key_material_revoked_in_durable_journal",
+    )
+    raise CustodyRejected(
+      code=@crypto_types.RevokedKey,
+      key_id=custody_policy.policy.key_id,
+      request_id="",
+      reason="key_material_revoked_in_durable_journal",
+    )
+  }
+  let saved_journal = self.journal.capture_rollback_token()
   self.journal.upsert_key_meta(
     custody_policy.policy.key_id,
     physical_key_hex,
@@ -797,7 +848,10 @@ fn KeyProvider::install_slot(
   }
   match persist_res {
     Err(err) => {
-      self.journal.restore_state(saved_journal)
+      if !is_ambiguous_journal_sink_error(err) &&
+        !self.journal.is_ambiguous_io_fenced() {
+        self.journal.restore_rollback_token(saved_journal)
+      }
       zeroize_fixed(secret)
       raise err
     }
@@ -880,10 +934,39 @@ pub fn KeyProvider::import_key_material(
     )
   }
   self.ensure_online(envelope.custody_policy.policy.key_id, "")
-  self.validate_custody_policy_for_install(envelope.custody_policy)
+  let mut nonzero = 0
+  for i = 0; i < envelope.raw_material.length(); i = i + 1 {
+    nonzero = nonzero | envelope.raw_material[i].to_int()
+  }
+  if nonzero == 0 {
+    raise CustodyRejected(
+      code=@crypto_types.InvalidEncoding,
+      key_id=envelope.custody_policy.policy.key_id,
+      request_id="",
+      reason="all_zero_key_material_rejected",
+    )
+  }
+  let candidate_phys = physical_key_fingerprint(envelope.raw_material).to_hex()
+  let validate_res : Result[Unit, CustodyError] = try {
+    self.validate_custody_policy_for_install(
+      envelope.custody_policy,
+      physical_key_hex=Some(candidate_phys),
+    )
+    Ok(())
+  } catch {
+    err => Err(err)
+  }
+  match validate_res {
+    Err(err) => {
+      zeroize_fixed(envelope.raw_material)
+      raise err
+    }
+    Ok(_) => ()
+  }
   for s in self.slots {
     if s.live &&
       s.custody_policy.policy.key_id == envelope.custody_policy.policy.key_id {
+      zeroize_fixed(envelope.raw_material)
       raise CustodyRejected(
         code=@crypto_types.ConflictDetected,
         key_id=envelope.custody_policy.policy.key_id,
@@ -909,7 +992,7 @@ fn KeyProvider::resolve_slot_index(
   self : KeyProvider,
   handle : KeyHandle,
   request_id : String,
-) -> Int raise CustodyError {
+) -> Int32 raise CustodyError {
   if handle.provider_id != self.provider_id {
     self.record_audit(
       "handle_provider_mismatch",
@@ -967,6 +1050,22 @@ fn KeyProvider::resolve_slot_index(
       key_id=handle.key_id,
       request_id~,
       reason="handle_is_stale_or_closed",
+    )
+  }
+  if self.journal.is_physical_key_revoked(slot.physical_key_hex) {
+    self.record_audit(
+      "revoked_key_material_rejected",
+      handle.key_id,
+      handle.key_epoch,
+      request_id,
+      @crypto_types.RevokedKey,
+      "key_material_revoked_in_journal",
+    )
+    raise CustodyRejected(
+      code=@crypto_types.RevokedKey,
+      key_id=handle.key_id,
+      request_id~,
+      reason="key_material_revoked_in_journal",
     )
   }
   match self.journal.lookup_key_meta(handle.key_id) {
@@ -1031,7 +1130,7 @@ pub fn KeyProvider::rotate_key(
   let new_epoch = old_slot.custody_policy.policy.key_epoch + 1L
   let new_policy : KeyCustodyPolicy = {
     ..old_slot.custody_policy,
-    policy: { ..old_slot.custody_policy.policy, key_epoch: new_epoch },
+    policy: { ..old_slot.custody_policy.policy, key_epoch: new_epoch, },
     key_version: old_slot.custody_policy.key_version + 1,
   }
   let derived_input = concat_chunks([
@@ -1055,18 +1154,35 @@ pub fn KeyProvider::rotate_key(
 }
 
 ///|
-/// Permanently revokes a key, persists revocation fail-closed to the durable sink,
-/// and zeroizes its secret bytes (`SCR-022`, `RB-17`).
+/// Permanently revokes a key and its underlying key-material fingerprint, persists
+/// revocation fail-closed to the durable sink, and zeroizes all matching slot secret
+/// bytes (`SCR-022`, `RB-17`).
 pub fn KeyProvider::revoke_key(
   self : KeyProvider,
   handle : KeyHandle,
 ) -> Unit raise CustodyError {
   let idx = self.resolve_slot_index(handle, "")
   let slot = self.slots[idx]
-  let saved_journal = self.journal.clone_state()
+  let revoked_phys = slot.physical_key_hex
+  let saved_journal = self.journal.capture_rollback_token()
+  for prior in self.slots {
+    if prior.custody_policy.policy.key_id == handle.key_id &&
+      prior.physical_key_hex != revoked_phys {
+      self.journal.record_revoked_physical_key_internal(prior.physical_key_hex)
+    }
+    if prior.physical_key_hex == revoked_phys &&
+      prior.custody_policy.policy.key_id != handle.key_id {
+      self.journal.upsert_key_meta(
+        prior.custody_policy.policy.key_id,
+        revoked_phys,
+        prior.custody_policy.policy.key_epoch,
+        true,
+      )
+    }
+  }
   self.journal.upsert_key_meta(
     slot.custody_policy.policy.key_id,
-    slot.physical_key_hex,
+    revoked_phys,
     slot.custody_policy.policy.key_epoch,
     true,
   )
@@ -1078,18 +1194,26 @@ pub fn KeyProvider::revoke_key(
   }
   match persist_res {
     Err(err) => {
-      self.journal.restore_state(saved_journal)
+      if !is_ambiguous_journal_sink_error(err) &&
+        !self.journal.is_ambiguous_io_fenced() {
+        self.journal.restore_rollback_token(saved_journal)
+      }
       raise err
     }
     Ok(_) => ()
   }
-  zeroize_fixed(slot.secret)
-  slot.live = false
-  slot.custody_policy = {
-    ..slot.custody_policy,
-    policy: { ..slot.custody_policy.policy, revoked: true },
+  for s in self.slots {
+    if s.physical_key_hex == revoked_phys ||
+      s.custody_policy.policy.key_id == handle.key_id {
+      zeroize_fixed(s.secret)
+      s.live = false
+      s.custody_policy = {
+        ..s.custody_policy,
+        policy: { ..s.custody_policy.policy, revoked: true, },
+      }
+      s.generation = s.generation + 1L
+    }
   }
-  slot.generation = slot.generation + 1L
   self.record_audit(
     "revoke_key",
     handle.key_id,
@@ -1299,10 +1423,10 @@ pub fn KeyProvider::execute_operation(
   op : @crypto_types.KeyOperation,
   payload : Bytes,
   capability : CustodyCapability,
-  nonce? : @crypto_types.NonceIdentity? = None,
-  holder_epoch? : Int64 = 1L,
-  share_registry? : ExclusiveShareRegistry? = None,
-  scheduler? : IsolatedCapacityScheduler? = None,
+  nonce~ : @crypto_types.NonceIdentity? = None,
+  holder_epoch~ : Int64 = 1L,
+  share_registry~ : ExclusiveShareRegistry? = None,
+  scheduler~ : IsolatedCapacityScheduler? = None,
 ) -> OperationResult raise CustodyError {
   // 1. Check durable journal FIRST so automatic redispatch of any Unresolved
   //    request is rejected deterministically even across restart or key rotation.
@@ -1425,7 +1549,7 @@ pub fn KeyProvider::execute_operation(
         )
       }
       let canon_hex = canonicalize_nonce_hex(n.nonce_hex)
-      Some({ ..n, nonce_hex: canon_hex })
+      Some({ ..n, nonce_hex: canon_hex, })
     }
     None => None
   }
@@ -1456,7 +1580,10 @@ pub fn KeyProvider::execute_operation(
   // 4. Enforce SCR-035 one-use operation serialization under unresolved outcomes,
   //    canonical physical nonce uniqueness, and exclusive threshold share authority.
   if is_one_use_operation(op) {
-    if self.journal.has_unresolved_for_key_epoch(handle.key_id, handle.key_epoch) {
+    if self.journal.has_unresolved_for_key_epoch(
+        handle.key_id,
+        handle.key_epoch,
+      ) {
       self.record_audit(
         "one_use_blocked_by_unresolved",
         handle.key_id,
@@ -1524,7 +1651,7 @@ pub fn KeyProvider::execute_operation(
 
   // 6. RB-17 FAIL-CLOSED pre-dispatch durable journal write + mandatory sink persist
   //    + read-back anchor check BEFORE executing any secret operation.
-  let saved_pre_pending = self.journal.clone_state()
+  let saved_pre_pending = self.journal.capture_rollback_token()
   let pre_dispatch_res : Result[Unit, CustodyError] = try {
     self.journal.record_pending(
       request,
@@ -1541,10 +1668,20 @@ pub fn KeyProvider::execute_operation(
   }
   match pre_dispatch_res {
     Err(err) => {
-      self.journal.restore_state(saved_pre_pending)
-      match scheduler {
-        Some(sched) => sched.release_secret_slot()
-        None => ()
+      let ambiguous = is_ambiguous_journal_sink_error(err) ||
+        self.journal.is_ambiguous_io_fenced()
+      if ambiguous {
+        self.fenced_ambiguous_reason = Some(err.safe_summary())
+        match scheduler {
+          Some(sched) => sched.hold_unresolved_secret_slot(request.request_id)
+          None => ()
+        }
+      } else {
+        self.journal.restore_rollback_token(saved_pre_pending)
+        match scheduler {
+          Some(sched) => sched.release_secret_slot()
+          None => ()
+        }
       }
       self.record_audit(
         "pre_dispatch_persist_failed",
@@ -1552,7 +1689,11 @@ pub fn KeyProvider::execute_operation(
         handle.key_epoch,
         request.request_id,
         err.error_code(),
-        "durable_sink_refused_pre_dispatch_commit",
+        if ambiguous {
+          "durable_sink_ambiguous_pre_dispatch_fenced"
+        } else {
+          "durable_sink_refused_pre_dispatch_commit"
+        },
       )
       raise err
     }
@@ -1576,13 +1717,18 @@ pub fn KeyProvider::execute_operation(
     err => Err(err)
   }
   match post_outcome_res {
-    Err(_) => {
+    Err(err) => {
       // Fail-closed: secret op already executed so keep nonce reserved and entry Unresolved;
       // emit ZERO cryptographic output.
-      let _ = self.journal.mark_unresolved(
-        request.request_id,
-        "post_outcome_persist_failed",
-      )
+      if !is_ambiguous_journal_sink_error(err) &&
+        !self.journal.is_ambiguous_io_fenced() {
+        let _ = self.journal.mark_unresolved(
+          request.request_id,
+          "post_outcome_persist_failed",
+        )
+      } else {
+        self.fenced_ambiguous_reason = Some(err.safe_summary())
+      }
       match scheduler {
         Some(sched) => sched.hold_unresolved_secret_slot(request.request_id)
         None => ()
@@ -1651,7 +1797,7 @@ pub fn KeyProvider::verify_operation_output(
   let canon_nonce : @crypto_types.NonceIdentity? = match nonce {
     Some(n) => {
       let canon_hex = canonicalize_nonce_hex(n.nonce_hex)
-      Some({ ..n, nonce_hex: canon_hex })
+      Some({ ..n, nonce_hex: canon_hex, })
     }
     None => None
   }
@@ -1667,6 +1813,26 @@ pub fn KeyProvider::verify_operation_output(
 }
 
 ///|
+/// Issue a lineage- and MAC-authenticated operator credential for reconciling
+/// `Unresolved` entries on this provider (`D2`).
+pub fn KeyProvider::issue_reconciliation_credential(
+  self : KeyProvider,
+  operator_id : String,
+) -> ReconciliationCredential raise CustodyError {
+  self.journal.issue_reconciliation_credential(operator_id)
+}
+
+///|
+/// Record a monotonic holder-transfer epoch and mint an authenticated
+/// `HolderTransferRecord` bound to this provider's journal (`D2`).
+pub fn KeyProvider::record_holder_transfer(
+  self : KeyProvider,
+  transfer_epoch : Int64,
+) -> HolderTransferRecord raise CustodyError {
+  self.journal.record_holder_transfer(transfer_epoch)
+}
+
+///|
 /// Explicitly reconciles an `Unresolved` journal entry, persists the reconciliation
 /// fail-closed to the durable sink with read-back anchor verification, and releases
 /// its held secret-provider capacity reservation while keeping spent nonces persisted.
@@ -1675,9 +1841,9 @@ pub fn KeyProvider::reconcile_unresolved(
   request_id : String,
   decision : ReconciliationDecision,
   authority : ReconciliationAuthority,
-  scheduler? : IsolatedCapacityScheduler? = None,
+  scheduler~ : IsolatedCapacityScheduler? = None,
 ) -> JournalRecord raise CustodyError {
-  let saved = self.journal.clone_state()
+  let saved = self.journal.capture_rollback_token()
   let updated = self.journal.reconcile_unresolved(
     request_id, decision, authority,
   )
@@ -1689,7 +1855,10 @@ pub fn KeyProvider::reconcile_unresolved(
   }
   match persist_res {
     Err(err) => {
-      self.journal.restore_state(saved)
+      if !is_ambiguous_journal_sink_error(err) &&
+        !self.journal.is_ambiguous_io_fenced() {
+        self.journal.restore_rollback_token(saved)
+      }
       raise err
     }
     Ok(_) => ()

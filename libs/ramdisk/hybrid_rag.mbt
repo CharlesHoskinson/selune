@@ -2737,6 +2737,9 @@ fn HybridIndex::rag_vector_search(
     comparisons = comparisons + 1
 
     let denom = qnorm * vnorm
+    if denom <= 0L {
+      continue
+    }
     let raw_cos = (dot.to_int64() * 10_000_000_000L) / denom
     let cos_fp = if raw_cos > 1_000_000L {
       1_000_000L

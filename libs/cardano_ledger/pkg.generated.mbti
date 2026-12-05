@@ -4,6 +4,7 @@ package "hoskinson/selune_cardano_conway"
 import {
   "hoskinson/agentic_crypto_store",
   "hoskinson/agentic_crypto_types",
+  "hoskinson/selune_cardano_cek",
   "moonbitlang/core/debug",
 }
 
@@ -68,6 +69,8 @@ pub fn build_demo_plutus_wasm_hook(Int32) -> Bytes
 
 pub fn build_ratify_env(Int64, LedgerState) -> RatifyEnv
 
+pub fn build_script_eval_context(ConwayTx, String, ScriptPurpose, Redeemer, Bytes?, PParams) -> ScriptEvalContext
+
 pub fn calc_min_fee(PParams, ConwayTx, Int32) -> Int64?
 
 pub fn calc_ref_script_fee(PParams, Int32) -> Int64?
@@ -104,7 +107,11 @@ pub fn compute_bbody_hash(Array[ConwayTx]) -> String
 
 pub fn compute_bbody_size(Array[ConwayTx]) -> Int32
 
+pub fn compute_plutus_script_hash(PlutusLanguage, Bytes) -> String
+
 pub fn compute_script_integrity_hash(TxWitnessSet, lang_view_tag? : String) -> String?
+
+pub fn compute_script_integrity_hash_for_pparams(TxWitnessSet, PParams, Array[PlutusLanguage]) -> Result[String?, String]
 
 pub fn compute_tx_deposits_and_refunds(PParams, CertState, TxBody) -> (U128, U128)?
 
@@ -152,6 +159,8 @@ pub fn eval_conway_precheck_item(Bytes) -> Bytes
 
 pub fn eval_script_hook(ScriptHookProgram, TxWitnessSet, Int64, EcdsaCip49Verifier) -> Result[Bool, String]
 
+pub fn eval_script_ref_in_context(ScriptRef, TxWitnessSet, ScriptEvalContext, EcdsaCip49Verifier) -> Result[Bool, String]
+
 pub fn fault_injecting_chunk_runner(Int32, Int32, ConwayWorkerFaultKind) -> ConwayChunkRunner
 
 pub fn gov_action_priority(GovAction) -> Int32
@@ -183,6 +192,8 @@ pub fn make_conway_block(Int64, Int64, ProtVer, Array[ConwayTx]) -> ConwayBlock
 pub fn make_conway_block_fixture(Int32, Int32, UInt64, inject_double_spend? : Bool, sign_ed25519? : Bool, cip49_every? : Int32) -> ConwayBlockFixture
 
 pub fn make_conway_precheck_benchmark_items(Int32, Int32, UInt64) -> Array[Bytes]
+
+pub fn make_uplc_script_ref(PlutusLanguage, Bytes) -> ScriptRef
 
 pub fn meets_rational_threshold(UInt64, UInt64, Rational?) -> Bool
 
@@ -624,9 +635,11 @@ pub(all) enum DatumOption {
 
 pub struct EcdsaCip49Verifier {
   verify_fn : (Bytes, Bytes, Bytes) -> Result[Bool, String]
+  verify_schnorr_fn : (Bytes, Bytes, Bytes) -> Result[Bool, String]
 }
-pub fn EcdsaCip49Verifier::new((Bytes, Bytes, Bytes) -> Result[Bool, String]) -> Self
+pub fn EcdsaCip49Verifier::new((Bytes, Bytes, Bytes) -> Result[Bool, String], verify_schnorr_fn? : ((Bytes, Bytes, Bytes) -> Result[Bool, String])?) -> Self
 pub fn EcdsaCip49Verifier::verify(Self, Bytes, Bytes, Bytes) -> Result[Bool, String]
+pub fn EcdsaCip49Verifier::verify_schnorr(Self, Bytes, Bytes, Bytes) -> Result[Bool, String]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EnactState {
@@ -806,8 +819,11 @@ pub(all) struct PParams {
   protocol_version : ProtVer
   drep_thresholds : DRepVotingThresholds
   pool_thresholds : PoolVotingThresholds
+  cost_models : Array[(PlutusLanguage, @selune_cardano_cek.CostModel)]
 }
+pub fn PParams::cost_model_for(Self, PlutusLanguage) -> @selune_cardano_cek.CostModel?
 pub fn PParams::default_conway(protocol_version? : ProtVer) -> Self
+pub fn PParams::language_view_tag(Self, Array[PlutusLanguage]) -> Result[String, String]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PParamsUpdate {
@@ -826,6 +842,17 @@ pub fn PParamsUpdate::empty() -> Self
 pub(all) struct PState {
   pools : Array[PoolState]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlutusLanguage {
+  PlutusV1
+  PlutusV2
+  PlutusV3
+}
+pub fn PlutusLanguage::name(Self) -> String
+pub fn PlutusLanguage::tag_byte(Self) -> Byte
+pub fn PlutusLanguage::to_cek_version(Self) -> @selune_cardano_cek.PlutusVersion
+pub fn PlutusLanguage::to_script_kind(Self) -> ScriptKind
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PoolState {
@@ -911,19 +938,46 @@ pub(all) struct Redeemer {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ScriptEvalContext {
+  purpose : ScriptPurpose
+  ex_units : ExUnits
+  datum : Bytes?
+  redeemer_data : @selune_cardano_cek.PlutusData
+  script_context : @selune_cardano_cek.PlutusData
+  pp : PParams
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ScriptHookProgram {
   AlwaysSucceed
   AlwaysFail
   RequireKeyHash(String)
   Cip49VerifyEcdsa(pubkey~ : Bytes, digest~ : Bytes, sig~ : Bytes, invert~ : Bool)
+  Cip49VerifySchnorr(pubkey~ : Bytes, msg~ : Bytes, sig~ : Bytes, invert~ : Bool)
+  UplcCekScript(language~ : PlutusLanguage, flat_bytes~ : Bytes)
   WasmMeteredScript(wasm_bytes~ : Bytes, entrypoint~ : String, expected_ret~ : Int32)
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ScriptKind {
   NativeScript
+  PlutusV1
+  PlutusV2
   PlutusV3
 }
+pub fn ScriptKind::plutus_language(Self) -> PlutusLanguage?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScriptPurpose {
+  Spend(Int32)
+  Mint(Int32)
+  Cert(Int32)
+  Reward(Int32)
+  Vote(Int32)
+  Propose(Int32)
+}
+pub fn ScriptPurpose::from_tag(String) -> Self?
+pub fn ScriptPurpose::to_tag(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScriptRef {

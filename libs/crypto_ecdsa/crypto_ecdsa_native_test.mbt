@@ -36,12 +36,8 @@ test "F-01 & F-02 blackbox: MemoryJournalSink rejected on all 4 constructors, se
   let seed = @codec.hex_to_bytes(
     "3132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50",
   )
-  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
-    @core.U256::from_u64(5UL).to_be_bytes(),
-  ).unwrap()
-  let d_p2 = @field.SecretScalarP256::from_be_bytes(
-    @core.U256::from_u64(11UL).to_be_bytes(),
-  ).unwrap()
+  let d_k1 = @core.U256::from_u64(5UL).to_be_bytes()
+  let d_p2 = @core.U256::from_u64(11UL).to_be_bytes()
 
   // F-02: open real sealed native strict vault
   let vault = @agentic_crypto_ecdsa.GuardedSecretVault::open_native_strict().unwrap()
@@ -118,7 +114,7 @@ test "F-01 & F-02 blackbox: MemoryJournalSink rejected on all 4 constructors, se
   tr_fs.append_bytes("payload", b"real-file-sink-sign")
   let sig_fs = s_fs1.sign_transcript(h_fs1, "Secp256k1Cip49", tr_fs).unwrap()
   assert_eq(sig_fs.retry_idx, 0)
-  s_fs1.close()
+  assert_eq(s_fs1.close(), Ok(()))
   fsink1.close()
 
   let fsink2 = try! @custody.FileJournalSink::open(dir_sink)
@@ -129,7 +125,7 @@ test "F-01 & F-02 blackbox: MemoryJournalSink rejected on all 4 constructors, se
     vault~,
   ).unwrap()
   assert_eq(s_fs2.journal_entry_count(), 1)
-  s_fs2.close()
+  assert_eq(s_fs2.close(), Ok(()))
   fsink2.close()
   bb_cleanup_dir(dir_sink)
 
@@ -183,7 +179,7 @@ test "F-01 & F-02 blackbox: MemoryJournalSink rejected on all 4 constructors, se
     vol_signer.sign_prehashed(h_vol_p2, "P256FipsCustody", dig, cap_vol_p2),
     Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
   )
-  vol_signer.close()
+  assert_eq(vol_signer.close(), Ok(()))
 }
 
 ///|
@@ -196,15 +192,11 @@ test "CR-02 & CR-07 native blackbox: PrehashAuthority + per-key opt-in + stale/r
   let seed_b = @codec.hex_to_bytes(
     "a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0",
   )
-  let d1 = @field.SecretScalarSecp256k1::from_be_bytes(
-    @core.U256::from_u64(5UL).to_be_bytes(),
-  ).unwrap()
-  let d2 = @field.SecretScalarSecp256k1::from_be_bytes(
-    @core.U256::from_u64(7UL).to_be_bytes(),
-  ).unwrap()
-  let d_p2 = @field.SecretScalarP256::from_be_bytes(
-    @core.U256::from_u64(11UL).to_be_bytes(),
-  ).unwrap()
+  let d_std = @core.U256::from_u64(5UL).to_be_bytes()
+  let d1 = @core.U256::from_u64(7UL).to_be_bytes()
+  let d2 = @core.U256::from_u64(13UL).to_be_bytes()
+  let d_rot = @core.U256::from_u64(17UL).to_be_bytes()
+  let d_p2 = @core.U256::from_u64(11UL).to_be_bytes()
 
   let vault = @agentic_crypto_ecdsa.GuardedSecretVault::open_native_strict().unwrap()
   let dir_a = "/tmp/selune-v030-custody-ecdsa-bb-cr07-a"
@@ -240,7 +232,7 @@ test "CR-02 & CR-07 native blackbox: PrehashAuthority + per-key opt-in + stale/r
   ).unwrap()
 
   // 1. Standard import_secp256k1_key / import_p256_key (allow_prehashed=false) MUST fail closed
-  let h_std_k1 = signer_a.import_secp256k1_key("std-k1", "phys-std-k1", 1L, d1).unwrap()
+  let h_std_k1 = signer_a.import_secp256k1_key("std-k1", "phys-std-k1", 1L, d_std).unwrap()
   let h_std_p2 = signer_a.import_p256_key("std-p2", "phys-std-p2", 1L, d_p2).unwrap()
   assert_true(
     signer_a.authorize_prehashed_cap(auth_a, h_std_k1, "should-fail-std-k1")
@@ -249,6 +241,17 @@ test "CR-02 & CR-07 native blackbox: PrehashAuthority + per-key opt-in + stale/r
   assert_true(
     signer_a.authorize_prehashed_cap(auth_a, h_std_p2, "should-fail-std-p2")
       is Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  // Finding #2: re-importing the same standard key material under a new label with with_prehashed() MUST fail closed
+  assert_eq(
+    signer_a.import_secp256k1_key_with_policy(
+      "std-k1-bypass",
+      "phys-std-k1-bypass",
+      1L,
+      d_std,
+      @agentic_crypto_ecdsa.EcdsaKeyImportPolicy::with_prehashed(),
+    ),
+    Err(@crypto_types.ProtocolErrorCode::ConflictDetected),
   )
 
   // 2. Explicit opt-in key + matching PrehashAuthority succeeds; cross-signer PrehashAuthority fails
@@ -297,18 +300,23 @@ test "CR-02 & CR-07 native blackbox: PrehashAuthority + per-key opt-in + stale/r
     Err(@crypto_types.ProtocolErrorCode::UnauthorizedOperation),
   )
 
-  // Valid cap exercises real sealed native guarded vault & verifies cleanly
+  // Valid cap exercises real sealed native guarded vault & verifies cleanly; D9 single-use rejects replay
+  let cap_a_pre_rot = signer_a.authorize_prehashed_cap(auth_a, h_opt_k1, "cip49-pre-rot").unwrap()
   let sig_out = signer_a.sign_prehashed(h_opt_k1, "Secp256k1Cip49", dig1, cap_a).unwrap()
   assert_eq(sig_out.retry_idx, 0)
-
-  // 3. Rotate key to epoch 2 (standard policy): old epoch-1 handle freed & rejected
-  let h_opt_k1_e2 = signer_a.import_secp256k1_key("opt-k1", "phys-opt-k1", 2L, d2).unwrap()
   assert_eq(
     signer_a.sign_prehashed(h_opt_k1, "Secp256k1Cip49", dig2, cap_a),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+
+  // 3. Rotate key to epoch 2 (standard policy): old epoch-1 handle freed & rejected
+  let h_opt_k1_e2 = signer_a.import_secp256k1_key("opt-k1", "phys-opt-k1", 2L, d_rot).unwrap()
+  assert_eq(
+    signer_a.sign_prehashed(h_opt_k1, "Secp256k1Cip49", dig2, cap_a_pre_rot),
     Err(@crypto_types.ProtocolErrorCode::StaleKeyHandle),
   )
   assert_eq(
-    signer_a.sign_prehashed(h_opt_k1_e2, "Secp256k1Cip49", dig2, cap_a),
+    signer_a.sign_prehashed(h_opt_k1_e2, "Secp256k1Cip49", dig2, cap_a_pre_rot),
     Err(@crypto_types.ProtocolErrorCode::UnauthorizedOperation),
   )
   assert_true(
@@ -336,9 +344,81 @@ test "CR-02 & CR-07 native blackbox: PrehashAuthority + per-key opt-in + stale/r
     Err(@crypto_types.ProtocolErrorCode::RevokedKey),
   )
 
-  signer_a.close()
-  signer_b.close()
+  assert_eq(signer_a.close(), Ok(()))
+  assert_eq(signer_b.close(), Ok(()))
   bb_cleanup_dir(dir_a)
   bb_cleanup_dir(dir_b)
   bb_cleanup_dir(dir_blank)
+}
+
+///|
+test "Bone 5 Part C (D10, native): real EcdsaCustodySigner reservation reuse returns NonceAlreadyReserved across curves and profiles" {
+  let d_k1_bytes = @codec.hex_to_bytes(
+    "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
+  )
+  let d_p2_bytes = @codec.hex_to_bytes(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  )
+  let seed = @codec.hex_to_bytes(
+    "6162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80",
+  )
+  let dir = "/tmp/selune-v030-custody-ecdsa-bb-bone5-d10"
+  bb_cleanup_dir(dir)
+
+  let vault = @agentic_crypto_ecdsa.GuardedSecretVault::open_native_strict().unwrap()
+  let signer = @agentic_crypto_ecdsa.EcdsaCustodySigner::new_durable(
+    dir,
+    seed,
+    vault~,
+  ).unwrap()
+  let h_k1 = signer.import_secp256k1_key(
+    "bone5-d10-k1",
+    "phys-bone5-d10-k1",
+    1L,
+    d_k1_bytes,
+  ).unwrap()
+  let h_p2 = signer.import_p256_key(
+    "bone5-d10-p2",
+    "phys-bone5-d10-p2",
+    1L,
+    d_p2_bytes,
+  ).unwrap()
+
+  let hdr : @crypto_types.TranscriptHeader = {
+    protocol_id: "selune.bone5.d10",
+    version: 1,
+    suite: @crypto_types.CryptoSuite::Sha256,
+    role: "signer",
+    message_type: "nonce-reuse-negative",
+  }
+  let tr_k1 = @codec.Transcript::new(hdr)
+  tr_k1.append_bytes("msg", b"bone5-d10-secp256k1-payload")
+  let out_k1 = signer.sign_transcript(h_k1, "Secp256k1Cip49", tr_k1).unwrap()
+  assert_eq(out_k1.p1363_bytes.length(), 64)
+  // Exact same reservation key MUST fail closed with NonceAlreadyReserved
+  assert_eq(
+    signer.sign_transcript(h_k1, "Secp256k1Cip49", tr_k1),
+    Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+  )
+  // Cross-profile reuse of the same key+digest reservation MUST also fail with NonceAlreadyReserved
+  assert_eq(
+    signer.sign_transcript(h_k1, "Secp256k1BitcoinDer", tr_k1),
+    Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+  )
+
+  let tr_p2 = @codec.Transcript::new(hdr)
+  tr_p2.append_bytes("msg", b"bone5-d10-p256-payload")
+  let out_p2 = signer.sign_transcript(h_p2, "P256Der", tr_p2).unwrap()
+  assert_eq(out_p2.p1363_bytes.length(), 64)
+  assert_eq(
+    signer.sign_transcript(h_p2, "P256Der", tr_p2),
+    Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+  )
+  assert_eq(
+    signer.sign_transcript(h_p2, "P256FipsCustody", tr_p2),
+    Err(@crypto_types.ProtocolErrorCode::NonceAlreadyReserved),
+  )
+
+  assert_eq(signer.close(), Ok(()))
+  bb_cleanup_dir(dir)
 }

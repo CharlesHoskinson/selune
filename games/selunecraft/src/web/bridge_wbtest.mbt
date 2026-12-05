@@ -824,7 +824,7 @@ test "Audit3 P2-1: mc_view_proj_mat4 rejects Float32 overflow from finite 1e39 D
 }
 
 ///|
-test "Sol Seat 3: mc_cam_step applies full raw mouse look immediately with zero lag" {
+test "Audit Seat 3: mc_cam_step applies full raw mouse look immediately with zero lag" {
   mc_cam_set_angles(0.0, 0.0)
   mc_cam_pointer_lock(true, 1000.0)
   // SC2-NAV-012: zero packets do not spend first-nonzero guard; first nonzero in 180 ms grace is dropped, next nonzero accepted
@@ -837,7 +837,7 @@ test "Sol Seat 3: mc_cam_step applies full raw mouse look immediately with zero 
 }
 
 ///|
-test "SOL-R1-01/02/06/08/12: deployed formal kernel exports, headroom plan, attempt-ID commit, and stale-epoch SFX expiry" {
+test "R1-01/02/06/08/12: deployed formal kernel exports, headroom plan, attempt-ID commit, and stale-epoch SFX expiry" {
   // 1. mc_nav_lock_policy -> @formal_kernels.nav_lock_policy
   assert_eq(mc_nav_lock_policy(false, false, false, false, 0, 0), 0)
   assert_eq(mc_nav_lock_policy(true, false, false, true, 0, 0), 0)
@@ -886,7 +886,7 @@ test "SOL-R1-01/02/06/08/12: deployed formal kernel exports, headroom plan, atte
   )
   assert_true(trim_quiet > 0.0 && trim_quiet <= 0.95)
 
-  // 8. Frame/epoch listener validation & stale-epoch SFX queue expiration (`SOL-R1-08`)
+  // 8. Frame/epoch listener validation & stale-epoch SFX queue expiration (`R1-08`)
   let ep = mc_audio_advance_epoch(10)
   mc_audio_begin_frame(42, ep)
   let bad_pose = mc_audio_listener_pose_frame(
@@ -904,7 +904,7 @@ test "SOL-R1-01/02/06/08/12: deployed formal kernel exports, headroom plan, atte
   let drained = mc_audio_drain_sfx(1050.0, true)
   assert_true(drained.contains("\"disposition\":\"Expired\""))
 
-  // 9. Strict attempt-ID ownership (`SOL-R1-06`): unowned (0) & stale attempt IDs MUST be rejected!
+  // 9. Strict attempt-ID ownership (`R1-06`): unowned (0) & stale attempt IDs MUST be rejected!
   let _ = mc_audio_ost_cmd("mark_rendered", "ost_02_sunlit_moonmeadow", 0, false, -16.3)
   let _ = mc_audio_ost_cmd("mark_rendered", "ost_09_ripples_at_the_edge_of_sleep", 0, false, -15.1)
   let _ = mc_audio_ost_cmd("mark_stopped", "", 0, false, 0.0)
@@ -933,13 +933,13 @@ test "SOL-R1-01/02/06/08/12: deployed formal kernel exports, headroom plan, atte
   let ok_stop = mc_audio_ost_cmd("mark_stopped", "ost_02_sunlit_moonmeadow", cur_att, false, 0.0)
   assert_true(ok_stop.contains("\"accepted\":true"))
 
-  // 10. Conservative 2-deck + polyphony-normalized headroom plan fields (`SOL-R1-02`)
+  // 10. Conservative 2-deck + polyphony-normalized headroom plan fields (`R1-02`)
   assert_true(hr.contains("\"sfxMaxConcurrentVoices\":4"))
   assert_true(hr.contains("\"directOstTwoDeckPeakLinear\":0.329"))
   assert_true(hr.contains("\"webaudioWorstCasePeakLinear\":0.547"))
   assert_true(hr.contains("\"combinedPeakLinear\":0.876"))
 
-  // 11. Shared frame_seq DOM accumulation & timestamp tracking (`SOL-R1-04` / `Fable N-3`)
+  // 11. Shared frame_seq DOM accumulation & timestamp tracking (`R1-04` / `N-3`)
   mc_host_reset_pacing_peaks()
   mc_host_report_frame_dom(100, 1.25, 5000.0)
   mc_host_report_frame_dom(100, 2.0, 5002.0)
@@ -949,7 +949,7 @@ test "SOL-R1-01/02/06/08/12: deployed formal kernel exports, headroom plan, atte
   assert_true(tel.contains("\"maxFrameDomPerfMs\":5002"))
   assert_true(tel.contains("\"currentFrameSeq\":101"))
 
-  // 12. Immutable SFX queue ID & 350 ms deadline across decode-in-flight (`SOL-R3-02`)
+  // 12. Immutable SFX queue ID & 350 ms deadline across decode-in-flight (`R3-02`)
   let _ = mc_audio_drain_sfx(900000.0, true)
   let q1 = mc_audio_admit_sfx(7001, "mine_stone", 1000.0, false, 1.0, 1.0, false, 0.0, 0.0, 0.0)
   assert_true(q1.contains("\"disposition\":\"Queued\""))

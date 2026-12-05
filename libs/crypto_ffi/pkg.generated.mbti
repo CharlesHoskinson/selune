@@ -22,7 +22,19 @@ pub const MBCRYPTO_ARENA_FLAG_MLOCK_ACTIVE : UInt32 = 16
 
 pub const MBCRYPTO_ARENA_FLAG_PAGE_ALIGNED : UInt32 = 1
 
+pub const MBCRYPTO_CURVE_P256 : UInt32 = 2
+
+pub const MBCRYPTO_CURVE_SECP256K1 : UInt32 = 1
+
+pub const MBCRYPTO_DETAIL_ARENA_INIT_FAILED : UInt32 = 21
+
+pub const MBCRYPTO_DETAIL_DOMAIN_MISMATCH : UInt32 = 28
+
+pub const MBCRYPTO_DETAIL_ENTROPY_FAILED : UInt32 = 29
+
 pub const MBCRYPTO_DETAIL_FORKED_CHILD : UInt32 = 22
+
+pub const MBCRYPTO_DETAIL_INVALID_CURVE : UInt32 = 31
 
 pub const MBCRYPTO_DETAIL_INVALID_ORDER : UInt32 = 26
 
@@ -32,7 +44,21 @@ pub const MBCRYPTO_DETAIL_MLOCK_REQUIRED : UInt32 = 23
 
 pub const MBCRYPTO_DETAIL_POLICY_REQUIRED : UInt32 = 24
 
+pub const MBCRYPTO_DETAIL_PUBKEY_MISMATCH : UInt32 = 37
+
 pub const MBCRYPTO_DETAIL_RETRY_LIMIT : UInt32 = 25
+
+pub const MBCRYPTO_DETAIL_SHUTTING_DOWN : UInt32 = 30
+
+pub const MBCRYPTO_DETAIL_SOURCE_STAMP_MISMATCH : UInt32 = 33
+
+pub const MBCRYPTO_DETAIL_WIPE_VERIFY_FAILED : UInt32 = 20
+
+pub const MBCRYPTO_DETAIL_ZERO_SCALAR : UInt32 = 32
+
+pub const MBCRYPTO_DOMAIN_ECDSA_VAULT : UInt32 = 2
+
+pub const MBCRYPTO_DOMAIN_GENERAL : UInt32 = 1
 
 pub const MBCRYPTO_ERR_CAPACITY : UInt32 = 4
 
@@ -60,9 +86,11 @@ pub const MBCRYPTO_RFC6979_MAX_RETRIES : UInt32 = 16
 
 pub const MBCRYPTO_SECRET_ARENA_MAX_LEN : Int32 = 256
 
-pub const MBCRYPTO_SECRET_ARENA_MAX_SLOTS : Int32 = 256
+pub const MBCRYPTO_SECRET_ARENA_MAX_SLOTS : Int32 = 128
 
 pub const MBCRYPTO_SECRET_ARENA_MIN_LEN : Int32 = 1
+
+pub const MBCRYPTO_SECRET_DOMAIN_MAX_SLOTS : Int32 = 64
 
 pub fn abi_version() -> UInt32
 
@@ -74,6 +102,8 @@ pub fn bytes_to_hex(FixedArray[Byte]) -> String
 
 pub fn ct_equal32(FixedArray[Byte], FixedArray[Byte]) -> Bool
 
+pub fn global_gen_epoch() -> UInt64
+
 pub fn hmac_key_new(Bytes) -> HmacKeyHandle raise CryptoError
 
 pub fn hmac_key_new_utf8(String) -> HmacKeyHandle raise CryptoError
@@ -82,11 +112,11 @@ pub fn key_arena_policy() -> SecretArenaPolicy
 
 pub fn key_arena_policy_flags() -> UInt32
 
-pub fn rfc6979_sha256_derive_k_guarded(UInt64, Bytes, Bytes, UInt32, alloc_flags? : UInt32) -> UInt64 raise CryptoError
-
-pub fn secret_alloc_strict(Bytes) -> UInt64 raise CryptoError
+pub fn mbcrypto_c_source_sha256() -> String
 
 pub fn secret_arena_active_count() -> UInt32
+
+pub fn secret_arena_domain_active_count(UInt32) -> UInt32
 
 pub fn secret_arena_policy() -> SecretArenaPolicy
 
@@ -94,13 +124,13 @@ pub fn secret_arena_policy_flags() -> UInt32
 
 pub fn secret_arena_read_count() -> UInt64
 
-pub fn secret_arena_wipe_all() -> Unit raise CryptoError
-
 pub fn secret_arena_wipe_count() -> UInt64
 
-pub fn secret_free(UInt64) -> Unit raise CryptoError
+pub fn sf_mbcrypto_build_fingerprint() -> String
 
-pub fn secret_read_u64_le4(UInt64, FixedArray[UInt64]) -> Unit raise CryptoError
+pub fn verify_mbcrypto_source_sha256(String) -> String raise CryptoError
+
+pub fn wipe_byte_array(FixedArray[Byte]) -> Unit
 
 pub fn wipe_u64_array(FixedArray[UInt64]) -> Unit
 
@@ -148,6 +178,23 @@ pub struct CryptoStatus {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct GuardedPubkeyFingerprintResult {
+  pubkey : Bytes
+  fingerprint : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GuardedSchnorrSigResult {
+  sig64 : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GuardedSignScalarResult {
+  s_bytes : Bytes
+  was_high_s : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub struct HmacKeyHandle {
   raw : UInt64
 }
@@ -163,6 +210,10 @@ pub fn ScopedSecretBuffer::alloc(Int32) -> Self raise CryptoError
 pub fn ScopedSecretBuffer::alloc_strict(Int32) -> Self raise CryptoError
 pub fn ScopedSecretBuffer::alloc_with_flags(Int32, UInt32) -> Self raise CryptoError
 pub fn ScopedSecretBuffer::derive_rfc6979_k_strict(Self, Bytes, Bytes, retry_idx? : UInt32) -> Self raise CryptoError
+pub fn ScopedSecretBuffer::ecdsa_sign_s_p256(Self, Self, Bytes, Bytes, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+pub fn ScopedSecretBuffer::ecdsa_sign_s_rfc6979_p256(Self, Bytes, Bytes, retry_idx? : UInt32, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+pub fn ScopedSecretBuffer::ecdsa_sign_s_rfc6979_secp256k1(Self, Bytes, Bytes, retry_idx? : UInt32, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+pub fn ScopedSecretBuffer::ecdsa_sign_s_secp256k1(Self, Self, Bytes, Bytes, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
 pub fn ScopedSecretBuffer::from_bytes(Bytes) -> Self raise CryptoError
 pub fn ScopedSecretBuffer::from_bytes_strict(Bytes) -> Self raise CryptoError
 pub fn ScopedSecretBuffer::is_backing_wiped(Self) -> Bool
@@ -170,10 +221,9 @@ pub fn ScopedSecretBuffer::is_live(Self) -> Bool
 pub fn ScopedSecretBuffer::is_mlocked(Self) -> Bool
 pub fn ScopedSecretBuffer::len(Self) -> Int32
 pub fn ScopedSecretBuffer::load(Self, Bytes) -> Unit raise CryptoError
-pub fn ScopedSecretBuffer::raw_handle(Self) -> UInt64
 pub fn ScopedSecretBuffer::read(Self) -> FixedArray[Byte] raise CryptoError
-pub fn ScopedSecretBuffer::read_bytes(Self) -> Bytes raise CryptoError
 pub fn ScopedSecretBuffer::read_u64_le4(Self, FixedArray[UInt64]) -> Unit raise CryptoError
+pub fn ScopedSecretBuffer::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> GuardedSchnorrSigResult raise CryptoError
 pub fn ScopedSecretBuffer::wipe_free(Self) -> Unit raise CryptoError
 
 #derive(Eq, @debug.Debug)
@@ -184,6 +234,31 @@ pub(all) struct SecretArenaPolicy {
   dontdump_active : Bool
   mlock_active : Bool
 }
+
+pub struct VaultHandleP256 {
+  // private fields
+}
+pub fn VaultHandleP256::alloc_from_bytes(Bytes, strict? : Bool) -> Self raise CryptoError
+pub fn VaultHandleP256::derive_pub_and_fp_ct(Self) -> GuardedPubkeyFingerprintResult raise CryptoError
+pub fn VaultHandleP256::derive_rfc6979_k_strict(Self, Bytes, retry_idx? : UInt32) -> Self raise CryptoError
+pub fn VaultHandleP256::generation(Self) -> UInt64
+pub fn VaultHandleP256::is_live(Self) -> Bool
+pub fn VaultHandleP256::sign_s_rfc6979_ct(Self, Bytes, Bytes, retry_idx? : UInt32, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+pub fn VaultHandleP256::sign_scalar_ct(Self, Self, Bytes, Bytes, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+pub fn VaultHandleP256::wipe_and_free(Self) -> Unit raise CryptoError
+
+pub struct VaultHandleSecp256k1 {
+  // private fields
+}
+pub fn VaultHandleSecp256k1::alloc_from_bytes(Bytes, strict? : Bool) -> Self raise CryptoError
+pub fn VaultHandleSecp256k1::derive_pub_and_fp_ct(Self) -> GuardedPubkeyFingerprintResult raise CryptoError
+pub fn VaultHandleSecp256k1::derive_rfc6979_k_strict(Self, Bytes, retry_idx? : UInt32) -> Self raise CryptoError
+pub fn VaultHandleSecp256k1::generation(Self) -> UInt64
+pub fn VaultHandleSecp256k1::is_live(Self) -> Bool
+pub fn VaultHandleSecp256k1::sign_s_rfc6979_ct(Self, Bytes, Bytes, retry_idx? : UInt32, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+pub fn VaultHandleSecp256k1::sign_scalar_ct(Self, Self, Bytes, Bytes, normalize_low_s? : Bool) -> GuardedSignScalarResult raise CryptoError
+pub fn VaultHandleSecp256k1::sign_schnorr_bip340_ct(Self, Bytes, Bytes, Bytes) -> GuardedSchnorrSigResult raise CryptoError
+pub fn VaultHandleSecp256k1::wipe_and_free(Self) -> Unit raise CryptoError
 
 // Type aliases
 

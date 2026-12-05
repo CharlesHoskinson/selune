@@ -277,15 +277,27 @@ pub fn decode_header(raw : Bytes) -> Result[SfmtHeader, MtBatchError] {
       None => return Err(ProtocolError("unknown SFMT op_kind"))
       Some(_) => ()
     }
+  } else if op_kind != 0U {
+    return Err(ProtocolError("nonzero op_kind on SFMT control frame"))
   }
   let start_u = read_u32_le(raw, 20)
   let count_u = read_u32_le(raw, 24)
   let plen_u = read_u32_le(raw, 28)
-  if start_u > 0x7FFF_FFFFU || count_u > 0x7FFF_FFFFU {
-    return Err(ProtocolError("start_slot or item_count exceeds Int31 bound"))
+  if start_u > 0x7FFF_FFFFU ||
+    count_u > 0x7FFF_FFFFU ||
+    start_u > 0x7FFF_FFFFU - count_u {
+    return Err(
+      ProtocolError("start_slot + item_count exceeds Int31 bound"),
+    )
   }
   if plen_u > MAX_FRAME_BYTES.reinterpret_as_uint() {
     return Err(ProtocolError("SFMT payload_len exceeds MAX_FRAME_BYTES"))
+  }
+  if msg_type == MSG_READY && plen_u != SFMT_READY_PAYLOAD_BYTES.reinterpret_as_uint() {
+    return Err(ProtocolError("invalid SFMT READY payload_len"))
+  }
+  if msg_type == MSG_SHUTDOWN && (plen_u != 0U || count_u != 0U) {
+    return Err(ProtocolError("invalid SFMT SHUTDOWN payload_len or item_count"))
   }
   Ok({
     version,
@@ -494,3 +506,259 @@ pub fn decode_chunk_resp_payload(
   }
   Ok(out)
 }
+
+///|
+/// Direction-indexed Host -> Worker decoded channel message (`E2`).
+/// Only host-emitted frames (`ChunkReq`, `Shutdown`) inhabit this type;
+/// worker-emitted tags (`READY`, `CHUNK_RESP`, `ERROR`) are statically excluded.
+#derive(Eq, Debug)
+pub(all) enum HostToWorkerMsg {
+  ChunkReq(epoch~ : UInt64, op~ : MtOpKind, start_slot~ : Int, items~ : Array[Bytes])
+  Shutdown(epoch~ : UInt64)
+}
+
+///|
+/// Direction-indexed Worker -> Host decoded channel message (`E2`).
+/// Only worker-emitted frames (`Ready`, `ChunkResp`, `Error`) inhabit this type;
+/// host-emitted tags (`CHUNK_REQ`, `SHUTDOWN`) are statically excluded.
+#derive(Eq, Debug)
+pub(all) enum WorkerToHostMsg {
+  Ready(epoch~ : UInt64, payload~ : SfmtReadyPayload)
+  ChunkResp(epoch~ : UInt64, op~ : MtOpKind, start_slot~ : Int, verdicts~ : Array[MtSlotVerdict])
+  Error(epoch~ : UInt64, detail~ : String)
+}
+
+///|
+/// Exhaustively encode a typed `HostToWorkerMsg` onto the SFMT wire format (`E2`).
+pub fn encode_host_to_worker_msg(
+  msg : HostToWorkerMsg,
+) -> Result[Bytes, MtBatchError] {
+  match msg {
+    ChunkReq(epoch~, op~, start_slot~, items~) => {
+      if start_slot < 0 {
+        return Err(ProtocolError("negative start_slot in HostToWorker ChunkReq"))
+      }
+      let payload = match encode_chunk_req_payload(items, 0, items.length()) {
+        Ok(p) => p
+        Err(e) => return Err(e)
+      }
+      encode_frame(
+        HostToWorkerTag::ChunkReq.wire_code(),
+        epoch,
+        op.wire_tag(),
+        start_slot,
+        items.length(),
+        payload,
+      )
+    }
+    Shutdown(epoch~) =>
+      encode_frame(
+        HostToWorkerTag::Shutdown.wire_code(),
+        epoch,
+        0U,
+        0,
+        0,
+        b"",
+      )
+  }
+}
+
+///|
+/// Exhaustively decode a `(SfmtHeader, payload)` pair on the Host -> Worker channel (`E2`).
+/// Rejects wrong-direction worker opcodes (`READY`, `CHUNK_RESP`, `ERROR`) and unknown
+/// opcodes fail-closed.
+pub fn decode_host_to_worker_parts(
+  hdr : SfmtHeader,
+  payload : Bytes,
+) -> Result[HostToWorkerMsg, MtBatchError] {
+  if payload.length() != hdr.payload_len {
+    return Err(ProtocolError("HostToWorker payload length mismatch"))
+  }
+  let tag = match HostToWorkerTag::from_wire_code(hdr.msg_type) {
+    Some(t) => t
+    None =>
+      return Err(
+        ProtocolError(
+          "unexpected or wrong-direction opcode on HostToWorker channel: \{hdr.msg_type}",
+        ),
+      )
+  }
+  match tag {
+    ChunkReq => {
+      let op = match MtOpKind::from_wire_tag(hdr.op_kind) {
+        Some(o) => o
+        None => return Err(ProtocolError("unknown op_kind in HostToWorker ChunkReq"))
+      }
+      let items = match decode_chunk_req_payload(payload, hdr.item_count) {
+        Ok(it) => it
+        Err(e) => return Err(e)
+      }
+      Ok(
+        HostToWorkerMsg::ChunkReq(
+          epoch=hdr.epoch,
+          op~,
+          start_slot=hdr.start_slot,
+          items~,
+        ),
+      )
+    }
+    Shutdown => {
+      if hdr.payload_len != 0 || hdr.item_count != 0 || hdr.start_slot != 0 {
+        return Err(ProtocolError("malformed HostToWorker Shutdown frame"))
+      }
+      Ok(HostToWorkerMsg::Shutdown(epoch=hdr.epoch))
+    }
+  }
+}
+
+///|
+/// Exhaustively decode raw frame bytes on the Host -> Worker channel (`E2`).
+pub fn decode_host_to_worker_frame(
+  raw : Bytes,
+) -> Result[HostToWorkerMsg, MtBatchError] {
+  let frame = match decode_frame(raw) {
+    Ok(f) => f
+    Err(e) => return Err(e)
+  }
+  decode_host_to_worker_parts(frame.header, frame.payload)
+}
+
+///|
+/// Exhaustively encode a typed `WorkerToHostMsg` onto the SFMT wire format (`E2`).
+pub fn encode_worker_to_host_msg(
+  msg : WorkerToHostMsg,
+) -> Result[Bytes, MtBatchError] {
+  match msg {
+    Ready(epoch~, payload~) => {
+      let ready_bytes = match
+        encode_ready_payload(
+          payload.worker_id,
+          payload.pid,
+          payload.build_digest,
+          payload.table_digest,
+        ) {
+        Ok(b) => b
+        Err(e) => return Err(e)
+      }
+      encode_frame(
+        WorkerToHostTag::Ready.wire_code(),
+        epoch,
+        0U,
+        0,
+        0,
+        ready_bytes,
+      )
+    }
+    ChunkResp(epoch~, op~, start_slot~, verdicts~) =>
+      encode_chunk_resp_frame(epoch, op.wire_tag(), start_slot, verdicts)
+    Error(epoch~, detail~) => {
+      let msg_bytes = @crypto_codec.utf8_encode_strict(detail) catch {
+        _ => return Err(ProtocolError("invalid UTF-8 in WorkerToHost Error detail"))
+      }
+      encode_frame(
+        WorkerToHostTag::Error.wire_code(),
+        epoch,
+        0U,
+        0,
+        0,
+        msg_bytes,
+      )
+    }
+  }
+}
+
+///|
+/// Validate that a decoded verdict code is a known SFMT v1 verdict code.
+fn is_valid_verdict_code(code : Int) -> Bool {
+  code == VERDICT_OK ||
+  code == VERDICT_INVALID_SIG ||
+  code == VERDICT_MALFORMED_CRYPTO ||
+  code == VERDICT_NOT_LINKED_YET ||
+  code == VERDICT_INVALID_ITEM
+}
+
+///|
+/// Exhaustively decode a `(SfmtHeader, payload)` pair on the Worker -> Host channel (`E2`).
+/// Rejects wrong-direction host opcodes (`CHUNK_REQ`, `SHUTDOWN`), unknown opcodes,
+/// and unknown verdict status codes fail-closed.
+pub fn decode_worker_to_host_parts(
+  hdr : SfmtHeader,
+  payload : Bytes,
+) -> Result[WorkerToHostMsg, MtBatchError] {
+  if payload.length() != hdr.payload_len {
+    return Err(ProtocolError("WorkerToHost payload length mismatch"))
+  }
+  let tag = match WorkerToHostTag::from_wire_code(hdr.msg_type) {
+    Some(t) => t
+    None =>
+      return Err(
+        ProtocolError(
+          "unexpected or wrong-direction opcode on WorkerToHost channel: \{hdr.msg_type}",
+        ),
+      )
+  }
+  match tag {
+    Ready => {
+      if hdr.payload_len != SFMT_READY_PAYLOAD_BYTES ||
+        hdr.item_count != 0 ||
+        hdr.start_slot != 0 {
+        return Err(ProtocolError("malformed WorkerToHost Ready frame"))
+      }
+      let ready = match decode_ready_payload(payload) {
+        Ok(r) => r
+        Err(e) => return Err(e)
+      }
+      Ok(WorkerToHostMsg::Ready(epoch=hdr.epoch, payload=ready))
+    }
+    ChunkResp => {
+      let op = match MtOpKind::from_wire_tag(hdr.op_kind) {
+        Some(o) => o
+        None =>
+          return Err(ProtocolError("unknown op_kind in WorkerToHost ChunkResp"))
+      }
+      let verdicts = match
+        decode_chunk_resp_payload(payload, hdr.start_slot, hdr.item_count) {
+        Ok(vs) => vs
+        Err(e) => return Err(e)
+      }
+      for i = 0; i < verdicts.length(); i = i + 1 {
+        if !is_valid_verdict_code(verdicts[i].code) {
+          return Err(
+            ProtocolError(
+              "unknown verdict code \{verdicts[i].code} in WorkerToHost ChunkResp",
+            ),
+          )
+        }
+      }
+      Ok(
+        WorkerToHostMsg::ChunkResp(
+          epoch=hdr.epoch,
+          op~,
+          start_slot=hdr.start_slot,
+          verdicts~,
+        ),
+      )
+    }
+    Error => {
+      let detail = @crypto_codec.utf8_decode_strict(payload) catch {
+        _ => ""
+      }
+      Ok(WorkerToHostMsg::Error(epoch=hdr.epoch, detail~))
+    }
+  }
+}
+
+///|
+/// Exhaustively decode raw frame bytes on the Worker -> Host channel (`E2`).
+pub fn decode_worker_to_host_frame(
+  raw : Bytes,
+) -> Result[WorkerToHostMsg, MtBatchError] {
+  let frame = match decode_frame(raw) {
+    Ok(f) => f
+    Err(e) => return Err(e)
+  }
+  decode_worker_to_host_parts(frame.header, frame.payload)
+}
+
+///|
+let k_interned_valid_bytes : Bytes = b"valid"

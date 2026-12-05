@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
-  "measured_at_utc": "2026-12-01T06:24:39.908Z",
+  "measured_at_utc": "2026-12-02T15:28:28.200Z",
   "hardware": {
     "host": "muninn",
     "arch": "arm64",
     "uname": "Linux 7.3.0-3.1-omarchy aarch64 GNU/Linux",
-    "cpu_model": "NVIDIA RTX Spark N1X (ARMv9 Cortex-X925 + Cortex-A725, 20 cores, aarch64)",
+    "cpu_model": "unknown (20 cores, arm64)",
     "hw_crypto_flags_present": [
       "aes",
       "pmull",
@@ -22,6 +22,7 @@
     "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
     "clang": "clang version 23.1.3",
     "node": "v26.13.1",
+    "libsecp256k1": "0.8.0",
     "openssl": "OpenSSL 3.6.5 29 Sep 2026",
     "libgcrypt": "1.12.4",
     "nettle": "4.0"
@@ -54,13 +55,13 @@
     }
   },
   "honest_notes": [
-    "Silverfire is 100% portable constant-time pure MoonBit with zero ARM64/x86_64 assembly, zero NEON/SVE SIMD, and zero hardware SHA-2 instructions.",
-    "OpenSSL 3.6.5, Nettle 4.0, libgcrypt 1.12.4, and Node.js node:crypto (OpenSSL backend) use hand-tuned ARMv8 crypto assembly (sha256-armv8, ecp_nistz256-armv8) and hardware SHA-2 instructions on muninn.",
-    "Silverfire verify_secp256k1_bitcoin_der and verify_p256_der decompress the 33-byte SEC 1 compressed public key and strictly validate DER on every call, whereas OpenSSL/libgcrypt/Nettle/node:crypto steady-state harnesses reuse pre-parsed key handles.",
-    "Silverfire native secp256k1_sign_ct and p256_sign_ct measure full custody-confined EcdsaCustodySigner::sign_prehashed, which includes RFC 6979 CT signing PLUS mandatory stored-Q post-sign self_verify (CRYPTO-Q4) and durable 6-tuple custody journal recording; OpenSSL/libgcrypt/Nettle/node:crypto sign without mandatory post-sign self_verify or custody journal.",
-    "Silverfire wasm-gc, wasm, and js deliberately mark signing as unsupported_custody_policy (ECDSA-015 / CRYPTO-Q2) and never ship browser/Wasm custody signing, while delivering single-source bit-identical verification across native, wasm-gc, wasm, and js.",
-    "Nettle/Hogweed 4.0 does not ship secp256k1 upstream and takes a PRNG callback for P-256 signing (benchmarked with a deterministic SHA-256 counter PRNG); Node.js node:crypto uses OpenSSL randomized ECDSA signing and hashes the message via crypto.verify/sign('sha256', ...).",
-    "On the full Wycheproof v1 valid+invalid DER suites, OpenSSL 3.6.5 and Node.js node:crypto leniently accept high-S / BER-malleable signatures in ecdsa_secp256k1_sha256_bitcoin_test.json (strict_matched < 464), whereas Silverfire enforces strict BIP-66 DER + low-S and achieves 464/464 on secp256k1_bitcoin and 484/484 on secp256r1 across all 4 targets."
+    "Silverfire wasm-gc, wasm, and js are 100% pure MoonBit with zero C/ASM; Silverfire native uses runtime-detected hardware SHA-256 (ARMv8 Crypto sha2 / x86_64 SHA-NI with automatic portable C11 fallback) and constant-time 62-bit Bernstein-Yang SafeGCD scalar inversion inside the mlocked C11 guarded vault arena while keeping bit-identical 4-target parity.",
+    "OpenSSL 3.6.5, Nettle 4.0, libgcrypt 1.12.4, and Node.js node:crypto (OpenSSL backend) use hand-tuned platform crypto assembly (e.g. sha256-armv8, ecp_nistz256-armv8 on ARM64; AVX2/SHA-NI/x86_64 ASM on x86_64); Bitcoin Core libsecp256k1 uses 86 KiB precomputed comb tables, GLV endomorphism + wNAF verification (window=15), C + __int128 5x52-bit field math on ARM64 (and x86_64 ASM on x86_64), and context blinding via secp256k1_context_randomize.",
+    "Silverfire verify_secp256k1_bitcoin_der and verify_p256_der decompress the 33-byte SEC 1 compressed public key and strictly validate DER on every call, whereas Bitcoin Core libsecp256k1, OpenSSL, libgcrypt, Nettle, and node:crypto steady-state harnesses reuse pre-parsed public key handles (with libsecp256k1 and OpenSSL parsing DER signatures on every call).",
+    "Silverfire native splits signing into two explicit measurements: secp256k1_sign_ct / p256_sign_ct measure the raw guarded C11 vault CT signing kernel (mlocked RFC 6979 DRBG + CT [k]G + SafeGCD62 scalar sign + strict DER, apples-to-apples vs libsecp256k1 and OpenSSL), while secp256k1_sign_ct_custody_durable / p256_sign_ct_custody_durable measure full custody-confined EcdsaCustodySigner::sign_prehashed including mandatory stored-Q post-sign self_verify (CRYPTO-Q4) and 2-phase durable FileJournalSink persistence.",
+    "Silverfire wasm-gc, wasm, and js deliberately mark signing as unsupported_custody_policy (ECDSA-015 / CRYPTO-Q2) and never ship browser/Wasm custody signing, while delivering single-source bit-identical verification across native, wasm-gc, wasm, and js (timed after steady-state V8 Liftoff -> Turboshaft/TurboFan tier-up warmup).",
+    "Bitcoin Core libsecp256k1 is specialized for secp256k1 only (no P-256 or standalone SHA-256/HMAC APIs). Nettle/Hogweed 4.0 does not ship secp256k1 upstream and takes a PRNG callback for P-256 signing (benchmarked with a deterministic SHA-256 counter PRNG); Node.js node:crypto uses OpenSSL randomized ECDSA signing and hashes the message via crypto.verify/sign('sha256', ...).",
+    "On the full Wycheproof v1 valid+invalid DER suites, OpenSSL 3.6.5 and Node.js node:crypto leniently accept high-S / BER-malleable signatures in ecdsa_secp256k1_sha256_bitcoin_test.json (strict_matched < 464), whereas both Silverfire (all 4 targets) and Bitcoin Core libsecp256k1 enforce strict BIP-66 DER + low-S and achieve 464/464 on secp256k1_bitcoin (and Silverfire achieves 484/484 on secp256r1)."
   ],
   "engines": {
     "silverfire_native": {
@@ -69,92 +70,127 @@
         "sha256_32b": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 28000,
-          "median_us": 0.11187917857142858,
-          "p95_us": 0.22030692857142858,
-          "ops_per_sec": 8938213.640543992,
+          "iters_per_batch": 128000,
+          "median_us": 0.0479645,
+          "p95_us": 0.0639765859375,
+          "ops_per_sec": 20848752.723368324,
           "checksum": 0,
           "ratio_vs_silverfire_native": 1,
-          "ratio_vs_openssl": 2.269
+          "ratio_vs_openssl": 0.995
         },
         "sha256_1kib": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 4000,
-          "median_us": 1.83265975,
-          "p95_us": 1.8348315,
-          "ops_per_sec": 545655.0240708893,
+          "iters_per_batch": 12000,
+          "median_us": 0.54402125,
+          "p95_us": 0.5445039166666666,
+          "ops_per_sec": 1838163.4908562854,
           "checksum": 0,
           "ratio_vs_silverfire_native": 1,
-          "ratio_vs_openssl": 4.078
+          "ratio_vs_openssl": 1.212
         },
         "hmac_sha256_32b": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 14000,
-          "median_us": 0.43711664285714286,
-          "p95_us": 0.4378092142857143,
-          "ops_per_sec": 2287718.887717613,
+          "iters_per_batch": 48000,
+          "median_us": 0.16498025,
+          "p95_us": 0.16509622916666666,
+          "ops_per_sec": 6061331.58362895,
           "checksum": 0,
           "ratio_vs_silverfire_native": 1,
-          "ratio_vs_openssl": 1.423
+          "ratio_vs_openssl": 0.558
         },
         "secp256k1_verify": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 80,
-          "median_us": 94.17196249999999,
-          "p95_us": 94.290175,
-          "ops_per_sec": 10618.871832473493,
-          "checksum": 60,
+          "iters_per_batch": 640,
+          "median_us": 18.090778125,
+          "p95_us": 18.105853125,
+          "ops_per_sec": 55276.78207595064,
+          "checksum": 380,
           "ratio_vs_silverfire_native": 1,
-          "ratio_vs_openssl": 0.598
+          "ratio_vs_openssl": 0.114,
+          "ratio_vs_libsecp256k1": 0.972
         },
         "p256_verify": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 40,
-          "median_us": 160.6676,
-          "p95_us": 160.976,
-          "ops_per_sec": 6224.030233849264,
-          "checksum": 20,
+          "iters_per_batch": 200,
+          "median_us": 33.839515,
+          "p95_us": 33.90631,
+          "ops_per_sec": 29551.250956167663,
+          "checksum": 60,
           "ratio_vs_silverfire_native": 1,
-          "ratio_vs_openssl": 4.208
+          "ratio_vs_openssl": 0.888
         },
         "secp256k1_sign_ct": {
+          "status": "ok",
+          "includes_self_verify_and_journal": false,
+          "guarded_c11_vault": true,
+          "batches": 25,
+          "iters_per_batch": 480,
+          "median_us": 19.239283333333333,
+          "p95_us": 19.268816666666666,
+          "ops_per_sec": 51976.988054821864,
+          "checksum": 188,
+          "ratio_vs_silverfire_native": 1,
+          "ratio_vs_openssl": 0.112,
+          "ratio_vs_libsecp256k1": 1.356
+        },
+        "p256_sign_ct": {
+          "status": "ok",
+          "includes_self_verify_and_journal": false,
+          "guarded_c11_vault": true,
+          "batches": 25,
+          "iters_per_batch": 480,
+          "median_us": 21.536379166666666,
+          "p95_us": 21.55174375,
+          "ops_per_sec": 46433.060648735634,
+          "checksum": 163,
+          "ratio_vs_silverfire_native": 1,
+          "ratio_vs_openssl": 1.463
+        },
+        "secp256k1_sign_ct_custody_durable": {
           "status": "ok",
           "includes_self_verify_and_journal": true,
           "batches": 25,
           "iters_per_batch": 60,
-          "median_us": 155.79776666666666,
-          "p95_us": 156.25934999999998,
-          "ops_per_sec": 6418.577245330645,
+          "median_us": 103.81146666666667,
+          "p95_us": 105.2096,
+          "ops_per_sec": 9632.847238455353,
           "checksum": 30,
-          "ratio_vs_silverfire_native": 1,
-          "ratio_vs_openssl": 0.902
+          "ratio_vs_silverfire_native": 1
         },
-        "p256_sign_ct": {
+        "p256_sign_ct_custody_durable": {
           "status": "ok",
           "includes_self_verify_and_journal": true,
           "batches": 25,
-          "iters_per_batch": 30,
-          "median_us": 241.07246666666666,
-          "p95_us": 242.2511333333333,
-          "ops_per_sec": 4148.130285582178,
-          "checksum": 150,
-          "ratio_vs_silverfire_native": 1,
-          "ratio_vs_openssl": 16.284
+          "iters_per_batch": 60,
+          "median_us": 121.30128333333333,
+          "p95_us": 122.11221666666667,
+          "ops_per_sec": 8243.935863827766,
+          "checksum": 23,
+          "ratio_vs_silverfire_native": 1
         },
         "rfc6979_a25_p256_verify": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 40,
-          "median_us": 162.31279999999998,
-          "p95_us": 162.4128,
-          "ops_per_sec": 6160.943560828228,
-          "checksum": 20,
+          "iters_per_batch": 200,
+          "median_us": 34.194315,
+          "p95_us": 34.35111,
+          "ops_per_sec": 29244.627359840368,
+          "checksum": 60,
           "ratio_vs_silverfire_native": 1,
-          "ratio_vs_openssl": 4.254
+          "ratio_vs_openssl": 0.897
+        },
+        "bip340_verify": {
+          "status": "ok",
+          "batches": 25,
+          "iters_per_batch": 640,
+          "median_us": 18.7062265625,
+          "p95_us": 18.7197515625,
+          "ops_per_sec": 53458.1358062176,
+          "checksum": 380
         }
       },
       "corpora": {
@@ -163,52 +199,54 @@
           "vectors": 162,
           "strict_matched": 162,
           "batches": 25,
-          "median_suite_ms": 15.06118,
-          "p95_suite_ms": 15.078732,
-          "median_us_per_vec": 92.97024691358025,
-          "vecs_per_sec": 10756.129333823777,
+          "median_suite_ms": 2.895305,
+          "p95_suite_ms": 2.945609,
+          "median_us_per_vec": 17.872253086419754,
+          "vecs_per_sec": 55952.65438356235,
           "checksum": 0,
           "ratio_vs_silverfire_native": 1,
-          "ratio_vs_openssl": 0.605
+          "ratio_vs_openssl": 0.116,
+          "ratio_vs_libsecp256k1": 0.992
         },
         "wycheproof_k1_all": {
           "status": "ok",
           "vectors": 464,
           "strict_matched": 464,
           "batches": 25,
-          "median_suite_ms": 19.248545,
-          "p95_suite_ms": 19.265281,
-          "median_us_per_vec": 41.48393318965517,
-          "vecs_per_sec": 24105.718120512487,
+          "median_suite_ms": 5.084019,
+          "p95_suite_ms": 5.098019,
+          "median_us_per_vec": 10.956937499999999,
+          "vecs_per_sec": 91266.37803674613,
           "checksum": 0,
           "ratio_vs_silverfire_native": 1,
-          "ratio_vs_openssl": 0.687
+          "ratio_vs_openssl": 0.181,
+          "ratio_vs_libsecp256k1": 1.58
         },
         "wycheproof_p256_valid": {
           "status": "ok",
           "vectors": 174,
           "strict_matched": 174,
           "batches": 25,
-          "median_suite_ms": 28.128971,
-          "p95_suite_ms": 28.181371,
-          "median_us_per_vec": 161.66075287356324,
-          "vecs_per_sec": 6185.7932876392815,
+          "median_suite_ms": 5.834833,
+          "p95_suite_ms": 5.854145,
+          "median_us_per_vec": 33.533522988505744,
+          "vecs_per_sec": 29820.904899934583,
           "checksum": 0,
           "ratio_vs_silverfire_native": 1,
-          "ratio_vs_openssl": 4.23
+          "ratio_vs_openssl": 0.88
         },
         "wycheproof_p256_all": {
           "status": "ok",
           "vectors": 484,
           "strict_matched": 484,
           "batches": 25,
-          "median_suite_ms": 34.723291,
-          "p95_suite_ms": 34.737804,
-          "median_us_per_vec": 71.74233677685952,
-          "vecs_per_sec": 13938.770953479034,
+          "median_suite_ms": 10.991556,
+          "p95_suite_ms": 10.999619,
+          "median_us_per_vec": 22.70982644628099,
+          "vecs_per_sec": 44033.801947604145,
           "checksum": 0,
           "ratio_vs_silverfire_native": 1,
-          "ratio_vs_openssl": 4.507
+          "ratio_vs_openssl": 1.43
         }
       }
     },
@@ -220,56 +258,57 @@
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 48000,
-          "median_us": 0.1372,
-          "p95_us": 0.1381,
-          "ops_per_sec": 7289639.24,
+          "median_us": 0.1363,
+          "p95_us": 0.1373,
+          "ops_per_sec": 7338193.97,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 1.226,
-          "ratio_vs_openssl": 2.783
+          "ratio_vs_silverfire_native": 2.842,
+          "ratio_vs_openssl": 2.828
         },
         "sha256_1kib": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 3000,
-          "median_us": 2.3933,
-          "p95_us": 2.4128,
-          "ops_per_sec": 417829.22,
+          "median_us": 2.3944,
+          "p95_us": 2.4022,
+          "ops_per_sec": 417646.86,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 1.306,
-          "ratio_vs_openssl": 5.326
+          "ratio_vs_silverfire_native": 4.401,
+          "ratio_vs_openssl": 5.336
         },
         "hmac_sha256_32b": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 12000,
-          "median_us": 0.5517,
-          "p95_us": 0.5611,
-          "ops_per_sec": 1812544.26,
+          "median_us": 0.5509,
+          "p95_us": 0.5537,
+          "ops_per_sec": 1815277.65,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 1.262,
-          "ratio_vs_openssl": 1.796
+          "ratio_vs_silverfire_native": 3.339,
+          "ratio_vs_openssl": 1.862
         },
         "secp256k1_verify": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 120,
-          "median_us": 89.316,
-          "p95_us": 91.4364,
-          "ops_per_sec": 11196.2,
-          "checksum": 34,
-          "ratio_vs_silverfire_native": 0.948,
-          "ratio_vs_openssl": 0.567
+          "iters_per_batch": 160,
+          "median_us": 63.0597,
+          "p95_us": 63.5903,
+          "ops_per_sec": 15857.98,
+          "checksum": 90,
+          "ratio_vs_silverfire_native": 3.486,
+          "ratio_vs_openssl": 0.398,
+          "ratio_vs_libsecp256k1": 3.39
         },
         "p256_verify": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 40,
-          "median_us": 157.4488,
-          "p95_us": 159.0444,
-          "ops_per_sec": 6351.27,
-          "checksum": 30,
-          "ratio_vs_silverfire_native": 0.98,
-          "ratio_vs_openssl": 4.124
+          "iters_per_batch": 50,
+          "median_us": 130.167,
+          "p95_us": 131.2563,
+          "ops_per_sec": 7682.44,
+          "checksum": 10,
+          "ratio_vs_silverfire_native": 3.847,
+          "ratio_vs_openssl": 3.416
         },
         "secp256k1_sign_ct": {
           "status": "unsupported_custody_policy"
@@ -277,16 +316,22 @@
         "p256_sign_ct": {
           "status": "unsupported_custody_policy"
         },
+        "secp256k1_sign_ct_custody_durable": {
+          "status": "unsupported_custody_policy"
+        },
+        "p256_sign_ct_custody_durable": {
+          "status": "unsupported_custody_policy"
+        },
         "rfc6979_a25_p256_verify": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 40,
-          "median_us": 158.3464,
-          "p95_us": 159.5964,
-          "ops_per_sec": 6315.27,
-          "checksum": 30,
-          "ratio_vs_silverfire_native": 0.976,
-          "ratio_vs_openssl": 4.15
+          "iters_per_batch": 50,
+          "median_us": 131.0061,
+          "p95_us": 132.2649,
+          "ops_per_sec": 7633.23,
+          "checksum": 10,
+          "ratio_vs_silverfire_native": 3.831,
+          "ratio_vs_openssl": 3.437
         }
       },
       "corpora": {
@@ -295,52 +340,54 @@
           "vectors": 162,
           "strict_matched": 162,
           "batches": 25,
-          "median_suite_ms": 14.5903,
-          "p95_suite_ms": 14.6807,
-          "median_us_per_vec": 90.0639,
-          "vecs_per_sec": 11103.23,
+          "median_suite_ms": 9.8759,
+          "p95_suite_ms": 9.9475,
+          "median_us_per_vec": 60.9623,
+          "vecs_per_sec": 16403.58,
           "checksum": 162,
-          "ratio_vs_silverfire_native": 0.969,
-          "ratio_vs_openssl": 0.587
+          "ratio_vs_silverfire_native": 3.411,
+          "ratio_vs_openssl": 0.395,
+          "ratio_vs_libsecp256k1": 3.383
         },
         "wycheproof_k1_all": {
           "status": "ok",
           "vectors": 464,
           "strict_matched": 464,
           "batches": 25,
-          "median_suite_ms": 18.013,
-          "p95_suite_ms": 18.0812,
-          "median_us_per_vec": 38.8211,
-          "vecs_per_sec": 25759.18,
+          "median_suite_ms": 12.7172,
+          "p95_suite_ms": 12.8875,
+          "median_us_per_vec": 27.4077,
+          "vecs_per_sec": 36486.11,
           "checksum": 464,
-          "ratio_vs_silverfire_native": 0.936,
-          "ratio_vs_openssl": 0.643
+          "ratio_vs_silverfire_native": 2.501,
+          "ratio_vs_openssl": 0.452,
+          "ratio_vs_libsecp256k1": 3.951
         },
         "wycheproof_p256_valid": {
           "status": "ok",
           "vectors": 174,
           "strict_matched": 174,
           "batches": 25,
-          "median_suite_ms": 27.5747,
-          "p95_suite_ms": 27.6182,
-          "median_us_per_vec": 158.4755,
-          "vecs_per_sec": 6310.12,
+          "median_suite_ms": 22.2483,
+          "p95_suite_ms": 22.3351,
+          "median_us_per_vec": 127.8638,
+          "vecs_per_sec": 7820.82,
           "checksum": 174,
-          "ratio_vs_silverfire_native": 0.98,
-          "ratio_vs_openssl": 4.147
+          "ratio_vs_silverfire_native": 3.813,
+          "ratio_vs_openssl": 3.354
         },
         "wycheproof_p256_all": {
           "status": "ok",
           "vectors": 484,
           "strict_matched": 484,
           "batches": 25,
-          "median_suite_ms": 33.6887,
-          "p95_suite_ms": 33.758,
-          "median_us_per_vec": 69.6048,
-          "vecs_per_sec": 14366.83,
+          "median_suite_ms": 27.3999,
+          "p95_suite_ms": 27.4694,
+          "median_us_per_vec": 56.6114,
+          "vecs_per_sec": 17664.29,
           "checksum": 484,
-          "ratio_vs_silverfire_native": 0.97,
-          "ratio_vs_openssl": 4.373
+          "ratio_vs_silverfire_native": 2.493,
+          "ratio_vs_openssl": 3.564
         }
       }
     },
@@ -351,57 +398,58 @@
         "sha256_32b": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 64000,
-          "median_us": 0.1534,
-          "p95_us": 0.1539,
-          "ops_per_sec": 6520929.33,
+          "iters_per_batch": 40000,
+          "median_us": 0.1562,
+          "p95_us": 0.1564,
+          "ops_per_sec": 6401344.79,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 1.371,
-          "ratio_vs_openssl": 3.112
+          "ratio_vs_silverfire_native": 3.257,
+          "ratio_vs_openssl": 3.241
         },
         "sha256_1kib": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 4000,
-          "median_us": 2.3577,
-          "p95_us": 2.3853,
-          "ops_per_sec": 424146.09,
+          "iters_per_batch": 3000,
+          "median_us": 2.3561,
+          "p95_us": 2.3703,
+          "ops_per_sec": 424428.16,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 1.286,
-          "ratio_vs_openssl": 5.246
+          "ratio_vs_silverfire_native": 4.331,
+          "ratio_vs_openssl": 5.251
         },
         "hmac_sha256_32b": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 12000,
-          "median_us": 0.5891,
-          "p95_us": 0.6031,
-          "ops_per_sec": 1697505.15,
+          "median_us": 0.5877,
+          "p95_us": 0.5884,
+          "ops_per_sec": 1701595.46,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 1.348,
-          "ratio_vs_openssl": 1.918
+          "ratio_vs_silverfire_native": 3.562,
+          "ratio_vs_openssl": 1.987
         },
         "secp256k1_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 80,
-          "median_us": 104.4631,
-          "p95_us": 110.4739,
-          "ops_per_sec": 9572.75,
-          "checksum": 54,
-          "ratio_vs_silverfire_native": 1.109,
-          "ratio_vs_openssl": 0.663
+          "median_us": 77.43,
+          "p95_us": 77.723,
+          "ops_per_sec": 12914.89,
+          "checksum": 30,
+          "ratio_vs_silverfire_native": 4.28,
+          "ratio_vs_openssl": 0.488,
+          "ratio_vs_libsecp256k1": 4.162
         },
         "p256_verify": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 40,
-          "median_us": 170.098,
-          "p95_us": 171.0064,
-          "ops_per_sec": 5878.96,
-          "checksum": 30,
-          "ratio_vs_silverfire_native": 1.059,
-          "ratio_vs_openssl": 4.455
+          "iters_per_batch": 50,
+          "median_us": 144.0057,
+          "p95_us": 144.1657,
+          "ops_per_sec": 6944.17,
+          "checksum": 10,
+          "ratio_vs_silverfire_native": 4.256,
+          "ratio_vs_openssl": 3.78
         },
         "secp256k1_sign_ct": {
           "status": "unsupported_custody_policy"
@@ -409,16 +457,22 @@
         "p256_sign_ct": {
           "status": "unsupported_custody_policy"
         },
+        "secp256k1_sign_ct_custody_durable": {
+          "status": "unsupported_custody_policy"
+        },
+        "p256_sign_ct_custody_durable": {
+          "status": "unsupported_custody_policy"
+        },
         "rfc6979_a25_p256_verify": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 40,
-          "median_us": 171.1468,
-          "p95_us": 172.232,
-          "ops_per_sec": 5842.94,
-          "checksum": 30,
-          "ratio_vs_silverfire_native": 1.054,
-          "ratio_vs_openssl": 4.485
+          "iters_per_batch": 50,
+          "median_us": 144.5593,
+          "p95_us": 144.6959,
+          "ops_per_sec": 6917.58,
+          "checksum": 10,
+          "ratio_vs_silverfire_native": 4.228,
+          "ratio_vs_openssl": 3.792
         }
       },
       "corpora": {
@@ -427,52 +481,54 @@
           "vectors": 162,
           "strict_matched": 162,
           "batches": 25,
-          "median_suite_ms": 16.4282,
-          "p95_suite_ms": 16.4836,
-          "median_us_per_vec": 101.4085,
-          "vecs_per_sec": 9861.1,
+          "median_suite_ms": 12.1158,
+          "p95_suite_ms": 12.1618,
+          "median_us_per_vec": 74.7886,
+          "vecs_per_sec": 13371.01,
           "checksum": 162,
-          "ratio_vs_silverfire_native": 1.091,
-          "ratio_vs_openssl": 0.66
+          "ratio_vs_silverfire_native": 4.185,
+          "ratio_vs_openssl": 0.484,
+          "ratio_vs_libsecp256k1": 4.15
         },
         "wycheproof_k1_all": {
           "status": "ok",
           "vectors": 464,
           "strict_matched": 464,
           "batches": 25,
-          "median_suite_ms": 20.9903,
-          "p95_suite_ms": 21.0804,
-          "median_us_per_vec": 45.2376,
-          "vecs_per_sec": 22105.48,
+          "median_suite_ms": 15.8565,
+          "p95_suite_ms": 15.9041,
+          "median_us_per_vec": 34.1735,
+          "vecs_per_sec": 29262.41,
           "checksum": 464,
-          "ratio_vs_silverfire_native": 1.09,
-          "ratio_vs_openssl": 0.749
+          "ratio_vs_silverfire_native": 3.119,
+          "ratio_vs_openssl": 0.563,
+          "ratio_vs_libsecp256k1": 4.926
         },
         "wycheproof_p256_valid": {
           "status": "ok",
           "vectors": 174,
           "strict_matched": 174,
           "batches": 25,
-          "median_suite_ms": 29.7265,
-          "p95_suite_ms": 29.8221,
-          "median_us_per_vec": 170.8417,
-          "vecs_per_sec": 5853.37,
+          "median_suite_ms": 24.558,
+          "p95_suite_ms": 24.5772,
+          "median_us_per_vec": 141.1379,
+          "vecs_per_sec": 7085.27,
           "checksum": 174,
-          "ratio_vs_silverfire_native": 1.057,
-          "ratio_vs_openssl": 4.47
+          "ratio_vs_silverfire_native": 4.209,
+          "ratio_vs_openssl": 3.702
         },
         "wycheproof_p256_all": {
           "status": "ok",
           "vectors": 484,
           "strict_matched": 484,
           "batches": 25,
-          "median_suite_ms": 37.1288,
-          "p95_suite_ms": 37.2055,
-          "median_us_per_vec": 76.7124,
-          "vecs_per_sec": 13035.7,
-          "checksum": 484,
-          "ratio_vs_silverfire_native": 1.069,
-          "ratio_vs_openssl": 4.819
+          "median_suite_ms": 31.0094,
+          "p95_suite_ms": 31.0566,
+          "median_us_per_vec": 64.069,
+          "vecs_per_sec": 15608.18,
+          "checksum": 0,
+          "ratio_vs_silverfire_native": 2.821,
+          "ratio_vs_openssl": 4.033
         }
       }
     },
@@ -483,57 +539,58 @@
         "sha256_32b": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 1000,
-          "median_us": 0.9276,
-          "p95_us": 1.0252,
-          "ops_per_sec": 1078034.61,
+          "iters_per_batch": 40000,
+          "median_us": 0.1604,
+          "p95_us": 0.1613,
+          "ops_per_sec": 6234165.22,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 8.291,
-          "ratio_vs_openssl": 18.815
+          "ratio_vs_silverfire_native": 3.344,
+          "ratio_vs_openssl": 3.328
         },
         "sha256_1kib": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 500,
-          "median_us": 2.8365,
-          "p95_us": 12.4149,
-          "ops_per_sec": 352542.43,
+          "iters_per_batch": 2500,
+          "median_us": 2.7229,
+          "p95_us": 2.7442,
+          "ops_per_sec": 367255.72,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 1.548,
-          "ratio_vs_openssl": 6.312
+          "ratio_vs_silverfire_native": 5.005,
+          "ratio_vs_openssl": 6.068
         },
         "hmac_sha256_32b": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 8000,
-          "median_us": 0.616,
-          "p95_us": 0.7637,
-          "ops_per_sec": 1623443.83,
+          "iters_per_batch": 12000,
+          "median_us": 0.64,
+          "p95_us": 0.6464,
+          "ops_per_sec": 1562575.69,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 1.409,
-          "ratio_vs_openssl": 2.006
+          "ratio_vs_silverfire_native": 3.879,
+          "ratio_vs_openssl": 2.164
         },
         "secp256k1_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 10,
-          "median_us": 2648.7296,
-          "p95_us": 3333.9454,
-          "ops_per_sec": 377.54,
+          "median_us": 1903.7247,
+          "p95_us": 2087.2106,
+          "ops_per_sec": 525.29,
           "checksum": 20,
-          "ratio_vs_silverfire_native": 28.127,
-          "ratio_vs_openssl": 16.819
+          "ratio_vs_silverfire_native": 105.232,
+          "ratio_vs_openssl": 12.009,
+          "ratio_vs_libsecp256k1": 102.336
         },
         "p256_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 10,
-          "median_us": 5277.2271,
-          "p95_us": 5717.882,
-          "ops_per_sec": 189.49,
-          "checksum": 20,
-          "ratio_vs_silverfire_native": 32.846,
-          "ratio_vs_openssl": 138.221
+          "median_us": 4481.1228,
+          "p95_us": 4604.8056,
+          "ops_per_sec": 223.16,
+          "checksum": 0,
+          "ratio_vs_silverfire_native": 132.423,
+          "ratio_vs_openssl": 117.613
         },
         "secp256k1_sign_ct": {
           "status": "unsupported_custody_policy"
@@ -541,16 +598,22 @@
         "p256_sign_ct": {
           "status": "unsupported_custody_policy"
         },
+        "secp256k1_sign_ct_custody_durable": {
+          "status": "unsupported_custody_policy"
+        },
+        "p256_sign_ct_custody_durable": {
+          "status": "unsupported_custody_policy"
+        },
         "rfc6979_a25_p256_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 10,
-          "median_us": 5373.2941,
-          "p95_us": 5647.2693,
-          "ops_per_sec": 186.11,
-          "checksum": 20,
-          "ratio_vs_silverfire_native": 33.105,
-          "ratio_vs_openssl": 140.817
+          "median_us": 4461.9164,
+          "p95_us": 4529.7482,
+          "ops_per_sec": 224.12,
+          "checksum": 0,
+          "ratio_vs_silverfire_native": 130.487,
+          "ratio_vs_openssl": 117.05
         }
       },
       "corpora": {
@@ -559,52 +622,131 @@
           "vectors": 162,
           "strict_matched": 162,
           "batches": 25,
-          "median_suite_ms": 368.1167,
-          "p95_suite_ms": 380.6564,
-          "median_us_per_vec": 2272.3253,
-          "vecs_per_sec": 440.08,
+          "median_suite_ms": 280.5368,
+          "p95_suite_ms": 284.0541,
+          "median_us_per_vec": 1731.7085,
+          "vecs_per_sec": 577.46,
           "checksum": 162,
-          "ratio_vs_silverfire_native": 24.441,
-          "ratio_vs_openssl": 14.798
+          "ratio_vs_silverfire_native": 96.894,
+          "ratio_vs_openssl": 11.215,
+          "ratio_vs_libsecp256k1": 96.087
         },
         "wycheproof_k1_all": {
           "status": "ok",
           "vectors": 464,
           "strict_matched": 464,
           "batches": 25,
-          "median_suite_ms": 460.489,
-          "p95_suite_ms": 465.5527,
-          "median_us_per_vec": 992.4333,
-          "vecs_per_sec": 1007.62,
+          "median_suite_ms": 351.3326,
+          "p95_suite_ms": 356.5238,
+          "median_us_per_vec": 757.1823,
+          "vecs_per_sec": 1320.69,
           "checksum": 464,
-          "ratio_vs_silverfire_native": 23.923,
-          "ratio_vs_openssl": 16.439
+          "ratio_vs_silverfire_native": 69.105,
+          "ratio_vs_openssl": 12.477,
+          "ratio_vs_libsecp256k1": 109.154
         },
         "wycheproof_p256_valid": {
           "status": "ok",
           "vectors": 174,
           "strict_matched": 174,
           "batches": 25,
-          "median_suite_ms": 852.9912,
-          "p95_suite_ms": 863.5955,
-          "median_us_per_vec": 4902.248,
-          "vecs_per_sec": 203.99,
+          "median_suite_ms": 756.8365,
+          "p95_suite_ms": 780.4846,
+          "median_us_per_vec": 4349.6348,
+          "vecs_per_sec": 229.9,
           "checksum": 174,
-          "ratio_vs_silverfire_native": 30.324,
-          "ratio_vs_openssl": 128.271
+          "ratio_vs_silverfire_native": 129.71,
+          "ratio_vs_openssl": 114.081
         },
         "wycheproof_p256_all": {
           "status": "ok",
           "vectors": 484,
           "strict_matched": 484,
           "batches": 25,
-          "median_suite_ms": 1052.0665,
-          "p95_suite_ms": 1068.2328,
-          "median_us_per_vec": 2173.691,
-          "vecs_per_sec": 460.05,
+          "median_suite_ms": 931.3239,
+          "p95_suite_ms": 949.3767,
+          "median_us_per_vec": 1924.2229,
+          "vecs_per_sec": 519.69,
           "checksum": 484,
-          "ratio_vs_silverfire_native": 30.299,
-          "ratio_vs_openssl": 136.55
+          "ratio_vs_silverfire_native": 84.731,
+          "ratio_vs_openssl": 121.126
+        }
+      }
+    },
+    "libsecp256k1": {
+      "label": "Bitcoin Core libsecp256k1 (0.8.0)",
+      "ops": {
+        "sha256_32b": {
+          "status": "unsupported_op_upstream"
+        },
+        "sha256_1kib": {
+          "status": "unsupported_op_upstream"
+        },
+        "hmac_sha256_32b": {
+          "status": "unsupported_op_upstream"
+        },
+        "secp256k1_verify": {
+          "status": "ok",
+          "batches": 25,
+          "iters_per_batch": 400,
+          "median_us": 18.6026,
+          "p95_us": 18.6222,
+          "ops_per_sec": 53755.96,
+          "checksum": 220,
+          "ratio_vs_silverfire_native": 1.028,
+          "ratio_vs_openssl": 0.117,
+          "ratio_vs_libsecp256k1": 1
+        },
+        "p256_verify": {
+          "status": "unsupported_curve_upstream"
+        },
+        "secp256k1_sign_ct": {
+          "status": "ok",
+          "batches": 25,
+          "iters_per_batch": 600,
+          "median_us": 14.1904,
+          "p95_us": 14.2221,
+          "ops_per_sec": 70469.96,
+          "checksum": 0,
+          "ratio_vs_silverfire_native": 0.738,
+          "ratio_vs_openssl": 0.082,
+          "ratio_vs_libsecp256k1": 1
+        },
+        "p256_sign_ct": {
+          "status": "unsupported_curve_upstream"
+        },
+        "rfc6979_a25_p256_verify": {
+          "status": "unsupported_curve_upstream"
+        }
+      },
+      "corpora": {
+        "wycheproof_k1_valid": {
+          "status": "ok",
+          "vectors": 162,
+          "strict_matched": 162,
+          "batches": 25,
+          "median_suite_ms": 2.9196,
+          "p95_suite_ms": 2.944,
+          "median_us_per_vec": 18.0225,
+          "vecs_per_sec": 55486.14,
+          "checksum": 0,
+          "ratio_vs_silverfire_native": 1.008,
+          "ratio_vs_openssl": 0.117,
+          "ratio_vs_libsecp256k1": 1
+        },
+        "wycheproof_k1_all": {
+          "status": "ok",
+          "vectors": 464,
+          "strict_matched": 464,
+          "batches": 25,
+          "median_suite_ms": 3.2187,
+          "p95_suite_ms": 3.222,
+          "median_us_per_vec": 6.9369,
+          "vecs_per_sec": 144155.99,
+          "checksum": 0,
+          "ratio_vs_silverfire_native": 0.633,
+          "ratio_vs_openssl": 0.114,
+          "ratio_vs_libsecp256k1": 1
         }
       }
     },
@@ -614,89 +756,91 @@
         "sha256_32b": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 160000,
-          "median_us": 0.0493,
-          "p95_us": 0.0493,
-          "ops_per_sec": 20303050.95,
+          "iters_per_batch": 80000,
+          "median_us": 0.0482,
+          "p95_us": 0.0773,
+          "ops_per_sec": 20732059.38,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 0.441,
+          "ratio_vs_silverfire_native": 1.005,
           "ratio_vs_openssl": 1
         },
         "sha256_1kib": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 20000,
-          "median_us": 0.4494,
-          "p95_us": 0.4501,
-          "ops_per_sec": 2225190.63,
+          "median_us": 0.4487,
+          "p95_us": 0.4493,
+          "ops_per_sec": 2228805.37,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 0.245,
+          "ratio_vs_silverfire_native": 0.825,
           "ratio_vs_openssl": 1
         },
         "hmac_sha256_32b": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 20000,
-          "median_us": 0.3071,
-          "p95_us": 0.3078,
-          "ops_per_sec": 3255741.95,
+          "iters_per_batch": 25000,
+          "median_us": 0.2958,
+          "p95_us": 0.2963,
+          "ops_per_sec": 3380462.84,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 0.703,
+          "ratio_vs_silverfire_native": 1.793,
           "ratio_vs_openssl": 1
         },
         "secp256k1_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 100,
-          "median_us": 157.4841,
-          "p95_us": 157.8561,
-          "ops_per_sec": 6349.85,
+          "median_us": 158.5309,
+          "p95_us": 158.7332,
+          "ops_per_sec": 6307.92,
           "checksum": 20,
-          "ratio_vs_silverfire_native": 1.672,
-          "ratio_vs_openssl": 1
+          "ratio_vs_silverfire_native": 8.763,
+          "ratio_vs_openssl": 1,
+          "ratio_vs_libsecp256k1": 8.522
         },
         "p256_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 200,
-          "median_us": 38.1795,
-          "p95_us": 38.2559,
-          "ops_per_sec": 26192.06,
+          "median_us": 38.1006,
+          "p95_us": 38.1576,
+          "ops_per_sec": 26246.29,
           "checksum": 20,
-          "ratio_vs_silverfire_native": 0.238,
+          "ratio_vs_silverfire_native": 1.126,
           "ratio_vs_openssl": 1
         },
         "secp256k1_sign_ct": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 100,
-          "median_us": 172.7239,
-          "p95_us": 172.9164,
-          "ops_per_sec": 5789.59,
+          "median_us": 172.4304,
+          "p95_us": 172.6138,
+          "ops_per_sec": 5799.44,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 1.109,
-          "ratio_vs_openssl": 1
+          "ratio_vs_silverfire_native": 8.962,
+          "ratio_vs_openssl": 1,
+          "ratio_vs_libsecp256k1": 12.151
         },
         "p256_sign_ct": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 600,
-          "median_us": 14.8039,
-          "p95_us": 14.8394,
-          "ops_per_sec": 67549.96,
+          "median_us": 14.7194,
+          "p95_us": 14.7729,
+          "ops_per_sec": 67937.42,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 0.061,
+          "ratio_vs_silverfire_native": 0.683,
           "ratio_vs_openssl": 1
         },
         "rfc6979_a25_p256_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 200,
-          "median_us": 38.1581,
-          "p95_us": 38.2441,
-          "ops_per_sec": 26206.78,
+          "median_us": 38.1197,
+          "p95_us": 38.2394,
+          "ops_per_sec": 26233.13,
           "checksum": 20,
-          "ratio_vs_silverfire_native": 0.235,
+          "ratio_vs_silverfire_native": 1.115,
           "ratio_vs_openssl": 1
         }
       },
@@ -706,38 +850,40 @@
           "vectors": 162,
           "strict_matched": 162,
           "batches": 25,
-          "median_suite_ms": 24.8755,
-          "p95_suite_ms": 24.9158,
-          "median_us_per_vec": 153.5523,
-          "vecs_per_sec": 6512.44,
+          "median_suite_ms": 25.0149,
+          "p95_suite_ms": 25.0696,
+          "median_us_per_vec": 154.4129,
+          "vecs_per_sec": 6476.14,
           "checksum": 162,
-          "ratio_vs_silverfire_native": 1.652,
-          "ratio_vs_openssl": 1
+          "ratio_vs_silverfire_native": 8.64,
+          "ratio_vs_openssl": 1,
+          "ratio_vs_libsecp256k1": 8.568
         },
         "wycheproof_k1_all": {
           "status": "ok",
           "vectors": 464,
           "strict_matched": 462,
           "batches": 25,
-          "median_suite_ms": 28.0124,
-          "p95_suite_ms": 28.0665,
-          "median_us_per_vec": 60.3715,
-          "vecs_per_sec": 16564.1,
+          "median_suite_ms": 28.1592,
+          "p95_suite_ms": 28.1923,
+          "median_us_per_vec": 60.688,
+          "vecs_per_sec": 16477.73,
           "checksum": 462,
-          "ratio_vs_silverfire_native": 1.455,
-          "ratio_vs_openssl": 1
+          "ratio_vs_silverfire_native": 5.539,
+          "ratio_vs_openssl": 1,
+          "ratio_vs_libsecp256k1": 8.749
         },
         "wycheproof_p256_valid": {
           "status": "ok",
           "vectors": 174,
           "strict_matched": 174,
           "batches": 25,
-          "median_suite_ms": 6.6499,
-          "p95_suite_ms": 6.6604,
-          "median_us_per_vec": 38.2176,
-          "vecs_per_sec": 26165.98,
+          "median_suite_ms": 6.6342,
+          "p95_suite_ms": 6.639,
+          "median_us_per_vec": 38.1276,
+          "vecs_per_sec": 26227.7,
           "checksum": 174,
-          "ratio_vs_silverfire_native": 0.236,
+          "ratio_vs_silverfire_native": 1.137,
           "ratio_vs_openssl": 1
         },
         "wycheproof_p256_all": {
@@ -745,12 +891,12 @@
           "vectors": 484,
           "strict_matched": 484,
           "batches": 25,
-          "median_suite_ms": 7.7046,
-          "p95_suite_ms": 7.7132,
-          "median_us_per_vec": 15.9187,
-          "vecs_per_sec": 62819.31,
+          "median_suite_ms": 7.6889,
+          "p95_suite_ms": 7.6982,
+          "median_us_per_vec": 15.8861,
+          "vecs_per_sec": 62948.21,
           "checksum": 484,
-          "ratio_vs_silverfire_native": 0.222,
+          "ratio_vs_silverfire_native": 0.7,
           "ratio_vs_openssl": 1
         }
       }
@@ -763,88 +909,90 @@
           "batches": 25,
           "iters_per_batch": 160000,
           "median_us": 0.0389,
-          "p95_us": 0.039,
-          "ops_per_sec": 25683234.23,
+          "p95_us": 0.0389,
+          "ops_per_sec": 25731945.18,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 0.348,
-          "ratio_vs_openssl": 0.789
+          "ratio_vs_silverfire_native": 0.811,
+          "ratio_vs_openssl": 0.807
         },
         "sha256_1kib": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 20000,
-          "median_us": 0.4317,
-          "p95_us": 0.4325,
-          "ops_per_sec": 2316253.09,
+          "median_us": 0.4312,
+          "p95_us": 0.4316,
+          "ops_per_sec": 2318922.04,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 0.236,
+          "ratio_vs_silverfire_native": 0.793,
           "ratio_vs_openssl": 0.961
         },
         "hmac_sha256_32b": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 80000,
-          "median_us": 0.0834,
-          "p95_us": 0.0835,
-          "ops_per_sec": 11988109.59,
+          "median_us": 0.083,
+          "p95_us": 0.0831,
+          "ops_per_sec": 12043232.19,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 0.191,
-          "ratio_vs_openssl": 0.272
+          "ratio_vs_silverfire_native": 0.503,
+          "ratio_vs_openssl": 0.281
         },
         "secp256k1_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 40,
-          "median_us": 461.3357,
-          "p95_us": 462.0569,
-          "ops_per_sec": 2167.62,
+          "median_us": 461.4836,
+          "p95_us": 461.9152,
+          "ops_per_sec": 2166.92,
           "checksum": 20,
-          "ratio_vs_silverfire_native": 4.899,
-          "ratio_vs_openssl": 2.929
+          "ratio_vs_silverfire_native": 25.509,
+          "ratio_vs_openssl": 2.911,
+          "ratio_vs_libsecp256k1": 24.807
         },
         "p256_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 40,
-          "median_us": 387.6927,
-          "p95_us": 388.751,
-          "ops_per_sec": 2579.36,
+          "median_us": 387.1422,
+          "p95_us": 387.7346,
+          "ops_per_sec": 2583.03,
           "checksum": 20,
-          "ratio_vs_silverfire_native": 2.413,
-          "ratio_vs_openssl": 10.154
+          "ratio_vs_silverfire_native": 11.441,
+          "ratio_vs_openssl": 10.161
         },
         "secp256k1_sign_ct": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 40,
-          "median_us": 283.6869,
-          "p95_us": 284.1821,
-          "ops_per_sec": 3525.01,
+          "median_us": 283.2557,
+          "p95_us": 283.4785,
+          "ops_per_sec": 3530.38,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 1.821,
-          "ratio_vs_openssl": 1.642
+          "ratio_vs_silverfire_native": 14.723,
+          "ratio_vs_openssl": 1.643,
+          "ratio_vs_libsecp256k1": 19.961
         },
         "p256_sign_ct": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 40,
-          "median_us": 243.3602,
-          "p95_us": 243.7466,
-          "ops_per_sec": 4109.14,
+          "median_us": 243.1282,
+          "p95_us": 243.4098,
+          "ops_per_sec": 4113.06,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 1.009,
-          "ratio_vs_openssl": 16.439
+          "ratio_vs_silverfire_native": 11.289,
+          "ratio_vs_openssl": 16.518
         },
         "rfc6979_a25_p256_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 40,
-          "median_us": 384.1223,
-          "p95_us": 384.8155,
-          "ops_per_sec": 2603.34,
+          "median_us": 383.3718,
+          "p95_us": 383.665,
+          "ops_per_sec": 2608.43,
           "checksum": 20,
-          "ratio_vs_silverfire_native": 2.367,
-          "ratio_vs_openssl": 10.067
+          "ratio_vs_silverfire_native": 11.212,
+          "ratio_vs_openssl": 10.057
         }
       },
       "corpora": {
@@ -853,26 +1001,27 @@
           "vectors": 162,
           "strict_matched": 162,
           "batches": 25,
-          "median_suite_ms": 70.1331,
-          "p95_suite_ms": 70.1856,
-          "median_us_per_vec": 432.9201,
-          "vecs_per_sec": 2309.89,
+          "median_suite_ms": 70.0752,
+          "p95_suite_ms": 70.1221,
+          "median_us_per_vec": 432.5629,
+          "vecs_per_sec": 2311.8,
           "checksum": 162,
-          "ratio_vs_silverfire_native": 4.657,
-          "ratio_vs_openssl": 2.819
+          "ratio_vs_silverfire_native": 24.203,
+          "ratio_vs_openssl": 2.801,
+          "ratio_vs_libsecp256k1": 24.002
         },
         "wycheproof_p256_valid": {
           "status": "ok",
           "vectors": 174,
           "strict_matched": 174,
           "batches": 25,
-          "median_suite_ms": 64.0244,
-          "p95_suite_ms": 64.1278,
-          "median_us_per_vec": 367.9561,
-          "vecs_per_sec": 2717.72,
+          "median_suite_ms": 64.1341,
+          "p95_suite_ms": 64.2195,
+          "median_us_per_vec": 368.587,
+          "vecs_per_sec": 2713.06,
           "checksum": 174,
-          "ratio_vs_silverfire_native": 2.276,
-          "ratio_vs_openssl": 9.628
+          "ratio_vs_silverfire_native": 10.992,
+          "ratio_vs_openssl": 9.667
         }
       }
     },
@@ -882,35 +1031,35 @@
         "sha256_32b": {
           "status": "ok",
           "batches": 25,
-          "iters_per_batch": 240000,
-          "median_us": 0.0371,
-          "p95_us": 0.0372,
-          "ops_per_sec": 26949398.8,
+          "iters_per_batch": 160000,
+          "median_us": 0.0383,
+          "p95_us": 0.0384,
+          "ops_per_sec": 26079087.44,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 0.332,
-          "ratio_vs_openssl": 0.753
+          "ratio_vs_silverfire_native": 0.799,
+          "ratio_vs_openssl": 0.795
         },
         "sha256_1kib": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 20000,
-          "median_us": 0.425,
-          "p95_us": 0.4269,
-          "ops_per_sec": 2352769.84,
+          "median_us": 0.4247,
+          "p95_us": 0.4253,
+          "ops_per_sec": 2354418.64,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 0.232,
-          "ratio_vs_openssl": 0.946
+          "ratio_vs_silverfire_native": 0.781,
+          "ratio_vs_openssl": 0.947
         },
         "hmac_sha256_32b": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 80000,
-          "median_us": 0.1274,
-          "p95_us": 0.1275,
-          "ops_per_sec": 7849473.01,
+          "median_us": 0.1258,
+          "p95_us": 0.1259,
+          "ops_per_sec": 7951105.47,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 0.291,
-          "ratio_vs_openssl": 0.415
+          "ratio_vs_silverfire_native": 0.763,
+          "ratio_vs_openssl": 0.425
         },
         "secp256k1_verify": {
           "status": "unsupported_curve_upstream"
@@ -919,12 +1068,12 @@
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 100,
-          "median_us": 120.5202,
-          "p95_us": 120.6282,
-          "ops_per_sec": 8297.36,
+          "median_us": 126.5605,
+          "p95_us": 126.6701,
+          "ops_per_sec": 7901.36,
           "checksum": 20,
-          "ratio_vs_silverfire_native": 0.75,
-          "ratio_vs_openssl": 3.157
+          "ratio_vs_silverfire_native": 3.74,
+          "ratio_vs_openssl": 3.322
         },
         "secp256k1_sign_ct": {
           "status": "unsupported_curve_upstream"
@@ -933,23 +1082,23 @@
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 200,
-          "median_us": 31.2878,
-          "p95_us": 31.3803,
-          "ops_per_sec": 31961.38,
+          "median_us": 31.1119,
+          "p95_us": 31.1378,
+          "ops_per_sec": 32142.02,
           "checksum": 1794926697,
-          "ratio_vs_silverfire_native": 0.13,
-          "ratio_vs_openssl": 2.113
+          "ratio_vs_silverfire_native": 1.445,
+          "ratio_vs_openssl": 2.114
         },
         "rfc6979_a25_p256_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 100,
-          "median_us": 120.5429,
-          "p95_us": 120.6347,
-          "ops_per_sec": 8295.8,
+          "median_us": 126.5633,
+          "p95_us": 126.6553,
+          "ops_per_sec": 7901.18,
           "checksum": 20,
-          "ratio_vs_silverfire_native": 0.743,
-          "ratio_vs_openssl": 3.159
+          "ratio_vs_silverfire_native": 3.701,
+          "ratio_vs_openssl": 3.32
         }
       },
       "corpora": {
@@ -958,13 +1107,13 @@
           "vectors": 174,
           "strict_matched": 174,
           "batches": 25,
-          "median_suite_ms": 20.9769,
-          "p95_suite_ms": 20.9942,
-          "median_us_per_vec": 120.557,
-          "vecs_per_sec": 8294.83,
+          "median_suite_ms": 22.107,
+          "p95_suite_ms": 22.121,
+          "median_us_per_vec": 127.0514,
+          "vecs_per_sec": 7870.83,
           "checksum": 174,
-          "ratio_vs_silverfire_native": 0.746,
-          "ratio_vs_openssl": 3.154
+          "ratio_vs_silverfire_native": 3.789,
+          "ratio_vs_openssl": 3.332
         }
       }
     },
@@ -976,89 +1125,91 @@
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 10000,
-          "median_us": 0.6167,
-          "p95_us": 8.1806,
-          "ops_per_sec": 1621422.49,
+          "median_us": 0.5912,
+          "p95_us": 7.93,
+          "ops_per_sec": 1691438.06,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 5.512,
-          "ratio_vs_openssl": 12.509
+          "ratio_vs_silverfire_native": 12.326,
+          "ratio_vs_openssl": 12.266
         },
         "sha256_1kib": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 10000,
-          "median_us": 1.0072,
-          "p95_us": 8.6907,
-          "ops_per_sec": 992853.93,
+          "median_us": 0.9799,
+          "p95_us": 8.4061,
+          "ops_per_sec": 1020460.85,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 0.55,
-          "ratio_vs_openssl": 2.241
+          "ratio_vs_silverfire_native": 1.801,
+          "ratio_vs_openssl": 2.184
         },
         "hmac_sha256_32b": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 6000,
-          "median_us": 1.3063,
-          "p95_us": 9.9296,
-          "ops_per_sec": 765533.05,
+          "median_us": 1.3322,
+          "p95_us": 7.7697,
+          "ops_per_sec": 750621.98,
           "checksum": 0,
-          "ratio_vs_silverfire_native": 2.988,
-          "ratio_vs_openssl": 4.254
+          "ratio_vs_silverfire_native": 8.075,
+          "ratio_vs_openssl": 4.504
         },
         "secp256k1_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 100,
-          "median_us": 156.0364,
-          "p95_us": 156.5034,
-          "ops_per_sec": 6408.76,
+          "median_us": 156.2796,
+          "p95_us": 157.1255,
+          "ops_per_sec": 6398.79,
           "checksum": 20,
-          "ratio_vs_silverfire_native": 1.657,
-          "ratio_vs_openssl": 0.991
+          "ratio_vs_silverfire_native": 8.639,
+          "ratio_vs_openssl": 0.986,
+          "ratio_vs_libsecp256k1": 8.401
         },
         "p256_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 200,
-          "median_us": 39.9193,
-          "p95_us": 40.1869,
-          "ops_per_sec": 25050.51,
+          "median_us": 39.9277,
+          "p95_us": 40.3025,
+          "ops_per_sec": 25045.25,
           "checksum": 20,
-          "ratio_vs_silverfire_native": 0.248,
-          "ratio_vs_openssl": 1.046
+          "ratio_vs_silverfire_native": 1.18,
+          "ratio_vs_openssl": 1.048
         },
         "secp256k1_sign_ct": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 100,
-          "median_us": 191.7875,
-          "p95_us": 192.5659,
-          "ops_per_sec": 5214.1,
-          "checksum": 101,
-          "ratio_vs_silverfire_native": 1.231,
-          "ratio_vs_openssl": 1.11
+          "median_us": 191.9949,
+          "p95_us": 193.4451,
+          "ops_per_sec": 5208.47,
+          "checksum": 202,
+          "ratio_vs_silverfire_native": 9.979,
+          "ratio_vs_openssl": 1.113,
+          "ratio_vs_libsecp256k1": 13.53
         },
         "p256_sign_ct": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 600,
-          "median_us": 14.7186,
-          "p95_us": 14.781,
-          "ops_per_sec": 67941.23,
-          "checksum": 118,
-          "ratio_vs_silverfire_native": 0.061,
-          "ratio_vs_openssl": 0.994
+          "median_us": 14.7957,
+          "p95_us": 15.0904,
+          "ops_per_sec": 67586.99,
+          "checksum": 23,
+          "ratio_vs_silverfire_native": 0.687,
+          "ratio_vs_openssl": 1.005
         },
         "rfc6979_a25_p256_verify": {
           "status": "ok",
           "batches": 25,
           "iters_per_batch": 200,
-          "median_us": 39.9602,
-          "p95_us": 40.1577,
-          "ops_per_sec": 25024.89,
+          "median_us": 39.9825,
+          "p95_us": 40.4215,
+          "ops_per_sec": 25010.92,
           "checksum": 20,
-          "ratio_vs_silverfire_native": 0.246,
-          "ratio_vs_openssl": 1.047
+          "ratio_vs_silverfire_native": 1.169,
+          "ratio_vs_openssl": 1.049
         }
       },
       "corpora": {
@@ -1067,52 +1218,54 @@
           "vectors": 162,
           "strict_matched": 162,
           "batches": 25,
-          "median_suite_ms": 24.6085,
-          "p95_suite_ms": 24.6632,
-          "median_us_per_vec": 151.9045,
-          "vecs_per_sec": 6583.08,
+          "median_suite_ms": 24.6672,
+          "p95_suite_ms": 24.8859,
+          "median_us_per_vec": 152.2665,
+          "vecs_per_sec": 6567.43,
           "checksum": 162,
-          "ratio_vs_silverfire_native": 1.634,
-          "ratio_vs_openssl": 0.989
+          "ratio_vs_silverfire_native": 8.52,
+          "ratio_vs_openssl": 0.986,
+          "ratio_vs_libsecp256k1": 8.449
         },
         "wycheproof_k1_all": {
           "status": "ok",
           "vectors": 464,
           "strict_matched": 462,
           "batches": 25,
-          "median_suite_ms": 29.1412,
-          "p95_suite_ms": 29.1918,
-          "median_us_per_vec": 62.8043,
-          "vecs_per_sec": 15922.48,
+          "median_suite_ms": 29.144,
+          "p95_suite_ms": 29.3511,
+          "median_us_per_vec": 62.8102,
+          "vecs_per_sec": 15920.97,
           "checksum": 462,
-          "ratio_vs_silverfire_native": 1.514,
-          "ratio_vs_openssl": 1.04
+          "ratio_vs_silverfire_native": 5.732,
+          "ratio_vs_openssl": 1.035,
+          "ratio_vs_libsecp256k1": 9.055
         },
         "wycheproof_p256_valid": {
           "status": "ok",
           "vectors": 174,
           "strict_matched": 174,
           "batches": 25,
-          "median_suite_ms": 6.9561,
-          "p95_suite_ms": 6.9788,
-          "median_us_per_vec": 39.9776,
-          "vecs_per_sec": 25014.04,
+          "median_suite_ms": 6.968,
+          "p95_suite_ms": 7.1574,
+          "median_us_per_vec": 40.0461,
+          "vecs_per_sec": 24971.25,
           "checksum": 174,
-          "ratio_vs_silverfire_native": 0.247,
-          "ratio_vs_openssl": 1.046
+          "ratio_vs_silverfire_native": 1.194,
+          "ratio_vs_openssl": 1.05
         },
         "wycheproof_p256_all": {
           "status": "ok",
           "vectors": 484,
           "strict_matched": 484,
           "batches": 25,
-          "median_suite_ms": 9.0572,
-          "p95_suite_ms": 9.1166,
-          "median_us_per_vec": 18.7132,
-          "vecs_per_sec": 53438.28,
+          "median_suite_ms": 9.0607,
+          "p95_suite_ms": 9.367,
+          "median_us_per_vec": 18.7205,
+          "vecs_per_sec": 53417.24,
           "checksum": 484,
-          "ratio_vs_silverfire_native": 0.261,
-          "ratio_vs_openssl": 1.176
+          "ratio_vs_silverfire_native": 0.824,
+          "ratio_vs_openssl": 1.178
         }
       }
     }
@@ -1128,6 +1281,7 @@
     "p256_pub_uncompressed_hex": "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
     "rfc6979_bit_for_bit_match": {
       "secp256k1_silverfire_openssl_libgcrypt": true,
+      "secp256k1_low_s_silverfire_libsecp256k1": true,
       "p256_silverfire_openssl_libgcrypt": true
     },
     "signatures": {
@@ -1148,6 +1302,13 @@
           "is_low_s": true,
           "deterministic_rfc6979": true
         },
+        "libsecp256k1_rfc6979_low_s": {
+          "r_hex": "a9844e02b907ba2ce659270475fcb32155e413669affef15a582642a72f66d3e",
+          "s_hex": "2265a3ee148d422a953f3ce53812b5fb379d7def9f39f5df91f7eb4bb65bf3e7",
+          "der_hex": "3045022100a9844e02b907ba2ce659270475fcb32155e413669affef15a582642a72f66d3e02202265a3ee148d422a953f3ce53812b5fb379d7def9f39f5df91f7eb4bb65bf3e7",
+          "is_low_s": true,
+          "deterministic_rfc6979": true
+        },
         "openssl_rfc6979": {
           "r_hex": "a9844e02b907ba2ce659270475fcb32155e413669affef15a582642a72f66d3e",
           "s_hex": "dd9a5c11eb72bdd56ac0c31ac7ed4a0383115ef7100eaa5c2dda734119da4d5a",
@@ -1163,10 +1324,10 @@
           "deterministic_rfc6979": true
         },
         "node_crypto_ecdsa": {
-          "r_hex": "ff2b51f782838f87a2d9bd65b81154de13b517412334bd8e42f81ff7bb9cdd03",
-          "s_hex": "a8386f8ef42f17b06aee8f30188ca987eb57e3f8589ea4e4c2333c815ff379d6",
-          "der_hex": "3046022100ff2b51f782838f87a2d9bd65b81154de13b517412334bd8e42f81ff7bb9cdd03022100a8386f8ef42f17b06aee8f30188ca987eb57e3f8589ea4e4c2333c815ff379d6",
-          "is_low_s": false,
+          "r_hex": "5db4f75ee7dac0aaf996ae89e1c213aafad4ced23e3d67af29b6e7a328c76280",
+          "s_hex": "76db61b94281cb13faa8ed83be0ec8559fe95fbb4bc53183541e1a3305e3ce1d",
+          "der_hex": "304402205db4f75ee7dac0aaf996ae89e1c213aafad4ced23e3d67af29b6e7a328c76280022076db61b94281cb13faa8ed83be0ec8559fe95fbb4bc53183541e1a3305e3ce1d",
+          "is_low_s": true,
           "deterministic_rfc6979": false
         },
         "tamper_1bit_control": {
@@ -1208,10 +1369,10 @@
           "deterministic_rfc6979": false
         },
         "node_crypto_ecdsa": {
-          "r_hex": "889eeaf3d85180413c5ed5633ac45178525c3da5e8e290415c7981041b940ecd",
-          "s_hex": "72a742a0436ac23ae328e18b84dc6829be71d917153ef7e8e630cde45d7ec7ff",
-          "der_hex": "3045022100889eeaf3d85180413c5ed5633ac45178525c3da5e8e290415c7981041b940ecd022072a742a0436ac23ae328e18b84dc6829be71d917153ef7e8e630cde45d7ec7ff",
-          "is_low_s": true,
+          "r_hex": "2f9fc58d75f70d17b9c7ec25dafa7f00b1e6d5c053e2575f9466ef3e1cbba9ae",
+          "s_hex": "d8e1fc803143169ff5169ee1e8675c6fad70a9ec6a7e687fc913082c6aec3074",
+          "der_hex": "304502202f9fc58d75f70d17b9c7ec25dafa7f00b1e6d5c053e2575f9466ef3e1cbba9ae022100d8e1fc803143169ff5169ee1e8675c6fad70a9ec6a7e687fc913082c6aec3074",
+          "is_low_s": false,
           "deterministic_rfc6979": false
         },
         "tamper_1bit_control": {
@@ -1234,6 +1395,7 @@
           "silverfire_wasm_low_s": false,
           "silverfire_js_der": true,
           "silverfire_js_low_s": false,
+          "libsecp256k1": false,
           "openssl": true,
           "libgcrypt": true,
           "nettle": "unsupported_curve_upstream",
@@ -1248,6 +1410,22 @@
           "silverfire_wasm_low_s": true,
           "silverfire_js_der": true,
           "silverfire_js_low_s": true,
+          "libsecp256k1": true,
+          "openssl": true,
+          "libgcrypt": true,
+          "nettle": "unsupported_curve_upstream",
+          "node_crypto": true
+        },
+        "libsecp256k1_rfc6979_low_s": {
+          "silverfire_native_der": true,
+          "silverfire_native_low_s": true,
+          "silverfire_wasm_gc_der": true,
+          "silverfire_wasm_gc_low_s": true,
+          "silverfire_wasm_der": true,
+          "silverfire_wasm_low_s": true,
+          "silverfire_js_der": true,
+          "silverfire_js_low_s": true,
+          "libsecp256k1": true,
           "openssl": true,
           "libgcrypt": true,
           "nettle": "unsupported_curve_upstream",
@@ -1262,6 +1440,7 @@
           "silverfire_wasm_low_s": false,
           "silverfire_js_der": true,
           "silverfire_js_low_s": false,
+          "libsecp256k1": false,
           "openssl": true,
           "libgcrypt": true,
           "nettle": "unsupported_curve_upstream",
@@ -1276,6 +1455,7 @@
           "silverfire_wasm_low_s": false,
           "silverfire_js_der": true,
           "silverfire_js_low_s": false,
+          "libsecp256k1": false,
           "openssl": true,
           "libgcrypt": true,
           "nettle": "unsupported_curve_upstream",
@@ -1283,13 +1463,14 @@
         },
         "node_crypto_ecdsa": {
           "silverfire_native_der": true,
-          "silverfire_native_low_s": false,
+          "silverfire_native_low_s": true,
           "silverfire_wasm_gc_der": true,
-          "silverfire_wasm_gc_low_s": false,
+          "silverfire_wasm_gc_low_s": true,
           "silverfire_wasm_der": true,
-          "silverfire_wasm_low_s": false,
+          "silverfire_wasm_low_s": true,
           "silverfire_js_der": true,
-          "silverfire_js_low_s": false,
+          "silverfire_js_low_s": true,
+          "libsecp256k1": true,
           "openssl": true,
           "libgcrypt": true,
           "nettle": "unsupported_curve_upstream",
@@ -1304,6 +1485,7 @@
           "silverfire_wasm_low_s": false,
           "silverfire_js_der": false,
           "silverfire_js_low_s": false,
+          "libsecp256k1": false,
           "openssl": false,
           "libgcrypt": false,
           "nettle": "unsupported_curve_upstream",
@@ -1316,6 +1498,7 @@
           "silverfire_wasm_gc": true,
           "silverfire_wasm": true,
           "silverfire_js": true,
+          "libsecp256k1": "unsupported_curve_upstream",
           "openssl": true,
           "libgcrypt": true,
           "nettle": true,
@@ -1326,6 +1509,7 @@
           "silverfire_wasm_gc": true,
           "silverfire_wasm": true,
           "silverfire_js": true,
+          "libsecp256k1": "unsupported_curve_upstream",
           "openssl": true,
           "libgcrypt": true,
           "nettle": true,
@@ -1336,6 +1520,7 @@
           "silverfire_wasm_gc": true,
           "silverfire_wasm": true,
           "silverfire_js": true,
+          "libsecp256k1": "unsupported_curve_upstream",
           "openssl": true,
           "libgcrypt": true,
           "nettle": true,
@@ -1346,6 +1531,7 @@
           "silverfire_wasm_gc": true,
           "silverfire_wasm": true,
           "silverfire_js": true,
+          "libsecp256k1": "unsupported_curve_upstream",
           "openssl": true,
           "libgcrypt": true,
           "nettle": true,
@@ -1356,6 +1542,7 @@
           "silverfire_wasm_gc": true,
           "silverfire_wasm": true,
           "silverfire_js": true,
+          "libsecp256k1": "unsupported_curve_upstream",
           "openssl": true,
           "libgcrypt": true,
           "nettle": true,
@@ -1366,6 +1553,7 @@
           "silverfire_wasm_gc": false,
           "silverfire_wasm": false,
           "silverfire_js": false,
+          "libsecp256k1": "unsupported_curve_upstream",
           "openssl": false,
           "libgcrypt": false,
           "nettle": false,

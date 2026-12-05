@@ -32,13 +32,15 @@ fn sort_findings(findings : Array[Finding]) -> Array[Finding] {
   out
 }
 
-///| Construct a canonical TickReport with sorted findings and exact severity counts.
-pub fn build_tick_report(
+///| Construct a canonical TickReport with sorted findings, exact severity counts,
+/// and honest verification metrics.
+pub fn build_tick_report_with_metrics(
   timestamp_utc : String,
   tick_number : Int,
   repo_root : String,
   host : HostSnapshot,
   findings : Array[Finding],
+  metrics : AuditMetrics,
 ) -> TickReport {
   let sorted = sort_findings(findings)
   let mut c = 0
@@ -63,7 +65,26 @@ pub fn build_tick_report(
     high_count: h,
     medium_count: m,
     improvement_count: imp,
+    metrics,
   }
+}
+
+///| Construct a canonical TickReport with sorted findings and exact severity counts.
+pub fn build_tick_report(
+  timestamp_utc : String,
+  tick_number : Int,
+  repo_root : String,
+  host : HostSnapshot,
+  findings : Array[Finding],
+) -> TickReport {
+  build_tick_report_with_metrics(
+    timestamp_utc,
+    tick_number,
+    repo_root,
+    host,
+    findings,
+    AuditMetrics::empty(),
+  )
 }
 
 ///| Exit code for `warden gate`: 0 if no blocking findings, else 1.
@@ -113,6 +134,28 @@ pub fn render_markdown_tick(report : TickReport) -> String {
   sb.write_string(" MiB`, `/dev/shm`=`")
   sb.write_string(report.host.shm_used_mib.to_string())
   sb.write_string(" MiB`\n")
+  sb.write_string("- **Scope:** `")
+  sb.write_string(report.metrics.scope)
+  sb.write_string("`\n")
+  sb.write_string(
+    "- **Assurance Checks (honest counts; CAG ID presence is schema check only, not proof closure):** CAG IDs present=`",
+  )
+  sb.write_string(report.metrics.cag_ids_present.to_string())
+  sb.write_string("/")
+  sb.write_string(report.metrics.cag_ids_expected.to_string())
+  sb.write_string("`, checklist receipts valid JSON=`")
+  sb.write_string(report.metrics.cag_receipts_verified.to_string())
+  sb.write_string("/")
+  sb.write_string(report.metrics.cag_receipts_total.to_string())
+  sb.write_string("`, MARS 64-hex pins matched=`")
+  sb.write_string(report.metrics.mars_pins_verified.to_string())
+  sb.write_string("/")
+  sb.write_string(report.metrics.mars_pins_total.to_string())
+  sb.write_string("`, mirror SHA-256 parity=`")
+  sb.write_string(report.metrics.mirror_digests_verified.to_string())
+  sb.write_string("/")
+  sb.write_string(report.metrics.mirror_digests_total.to_string())
+  sb.write_string("`\n")
   sb.write_string("- **Counts:** critical=`")
   sb.write_string(report.critical_count.to_string())
   sb.write_string("`, high=`")
@@ -196,6 +239,25 @@ pub fn render_json_report(report : TickReport) -> String {
   write_json_escaped(sb, report.host.git_head)
   sb.write_string(",\"dirty_count\":")
   sb.write_string(report.host.dirty_count.to_string())
+  sb.write_string("},\"scope\":")
+  write_json_escaped(sb, report.metrics.scope)
+  sb.write_string(",\"metrics\":{\"cag_ids_present\":")
+  sb.write_string(report.metrics.cag_ids_present.to_string())
+  sb.write_string(",\"cag_ids_expected\":")
+  sb.write_string(report.metrics.cag_ids_expected.to_string())
+  sb.write_string(",\"cag_ids_note\":\"identifier_presence_only_not_proof_status\"")
+  sb.write_string(",\"cag_receipts_verified\":")
+  sb.write_string(report.metrics.cag_receipts_verified.to_string())
+  sb.write_string(",\"cag_receipts_total\":")
+  sb.write_string(report.metrics.cag_receipts_total.to_string())
+  sb.write_string(",\"mars_pins_verified\":")
+  sb.write_string(report.metrics.mars_pins_verified.to_string())
+  sb.write_string(",\"mars_pins_total\":")
+  sb.write_string(report.metrics.mars_pins_total.to_string())
+  sb.write_string(",\"mirror_digests_verified\":")
+  sb.write_string(report.metrics.mirror_digests_verified.to_string())
+  sb.write_string(",\"mirror_digests_total\":")
+  sb.write_string(report.metrics.mirror_digests_total.to_string())
   sb.write_string("},\"counts\":{\"critical\":")
   sb.write_string(report.critical_count.to_string())
   sb.write_string(",\"high\":")
@@ -242,6 +304,8 @@ pub fn render_gate_table(report : TickReport, strict : Bool) -> String {
   sb.write_string(if code == 0 { "PASS" } else { "FAIL" })
   sb.write_string(" (strict=")
   sb.write_string(if strict { "true" } else { "false" })
+  sb.write_string(", scope=")
+  sb.write_string(report.metrics.scope)
   sb.write_string(") — critical=")
   sb.write_string(report.critical_count.to_string())
   sb.write_string(" high=")
@@ -250,7 +314,23 @@ pub fn render_gate_table(report : TickReport, strict : Bool) -> String {
   sb.write_string(report.medium_count.to_string())
   sb.write_string(" improvement=")
   sb.write_string(report.improvement_count.to_string())
-  sb.write_char('\n')
+  sb.write_string(" [cag_ids=")
+  sb.write_string(report.metrics.cag_ids_present.to_string())
+  sb.write_string("/")
+  sb.write_string(report.metrics.cag_ids_expected.to_string())
+  sb.write_string("(id-only) cag_receipts=")
+  sb.write_string(report.metrics.cag_receipts_verified.to_string())
+  sb.write_string("/")
+  sb.write_string(report.metrics.cag_receipts_total.to_string())
+  sb.write_string(" mars_pins=")
+  sb.write_string(report.metrics.mars_pins_verified.to_string())
+  sb.write_string("/")
+  sb.write_string(report.metrics.mars_pins_total.to_string())
+  sb.write_string(" mirrors=")
+  sb.write_string(report.metrics.mirror_digests_verified.to_string())
+  sb.write_string("/")
+  sb.write_string(report.metrics.mirror_digests_total.to_string())
+  sb.write_string("]\n")
   for f in report.findings {
     sb.write_string("  [")
     sb.write_string(f.severity.to_string())
@@ -384,7 +464,7 @@ pub fn render_session_brief(
   sb.write_string(log_path)
   sb.write_string(" --json` (or `--append` to append a structured tick block to `" + log_path + "`).\n")
   sb.write_string(
-    "2. Inspect all six Warden check families: zero-Python hygiene, word-boundary attribution leaks, MARS `code_pin` staleness and `drop=0` vacuity, formal proof-mirror and `.mbti` staleness, host safety (`STOP` flag, `/mnt/ai-scratch`, `/tmp`, `/dev/shm`, worktrees), and active stream liveness.\n",
+    "2. Inspect all Warden check families: zero-Python hygiene, scoped attribution leaks (with CLI adapter & binary exclusions), MARS 64-hex pin equality (`code_pin`, `lean-import`, `file`, `x-input`, `x-receipt`, `proof receipt`) and `drop=0` vacuity, proof-mirror auto-registration & length-prefixed body-token parity (`WD-DRIFT-001`) and `.mbti` staleness, cryptographic checklist (`WD-CAG-001..006` including cited receipt presence, public API safety, and RFC 6979 CT + accelerator hygiene), versioned primitive manifests (`WD-MANIFEST-001`, `WD-API-001`, `WD-ERR-001`, `WD-ARENA-001`), bounded protocol Quint controls (`WD-QUINT-001`), benchmark provenance & canonical metric lock (`WD-BENCH-001`), release graph/ontology/Diataxis doc integrity (`WD-KG-001`, `WD-DOC-001`), permanent-boundary & native <= L2 ceiling guard (`WD-BOUNDARY-001`), `WD-RCPT-001` OpenSpec receipt integrity, `WD-ABI-001` Silverfire ABI/SFMT parity, host safety (`STOP` flag, scratch, `/tmp`, `/dev/shm`, worktrees), and active stream liveness (or pass `--scope crypto`).\n",
   )
   sb.write_string(
     "3. **Immediate escalation:** Message the coordinator immediately whenever any `CRITICAL` or `HIGH` finding appears; log `MEDIUM` and `IMPROVEMENT` items cleanly in `" +

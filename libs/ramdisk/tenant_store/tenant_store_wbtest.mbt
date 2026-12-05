@@ -89,27 +89,50 @@ fn ts_all_tenant_caps() -> UInt64 {
 }
 
 ///|
-/// Creates an isolated test root under `/tmp/selune-v030-cell02/...` and an
-/// optional secondary tmpfs root under `/mnt/ai-scratch/mbt-cells/r1-cell-02/mnt-...`
-/// so multi-tenant tests exercise TWO genuinely distinct Linux tmpfs mounts
-/// with distinct `(dev_id, mnt_id)` (`RB-15`).
+/// Creates an isolated test root under `/tmp/selune-v030-cell02/...` and a
+/// secondary mount root under `/mnt/ai-scratch/...` when writable, else
+/// `/dev/shm/selune-v030-cell02/test-mnts/...` (a distinct Linux tmpfs mount on
+/// hosts without `/mnt/ai-scratch`), else `/tmp/selune-v030-cell02/test-mnts/...`,
+/// so multi-tenant tests exercise two distinct OS mounts with distinct
+/// `(dev_id, mnt_id)` (`RB-15`) portably across developer hosts and CI.
 fn ts_mk_test_root(tag : String) -> (String, String, String) {
   let nonce = @ramdisk.getpid().to_string() +
     "_" +
     @ramdisk.clock_monotonic_ns().to_string()
   let tmp_base = "/tmp/selune-v030-cell02/" + tag + "_" + nonce
   let state_dir = @ramdisk.path_join(tmp_base, "ssd_state")
-  let scratch_mnt_base = "/mnt/ai-scratch/mbt-cells/r4-cell02/test-mnts/" +
-    tag +
-    "_" +
-    nonce
   match @ramdisk.mkdir_p(state_dir, mode=0o700) {
     Err(e) => abort("failed creating test state_dir: " + e.message())
     Ok(_) => ()
   }
-  match @ramdisk.mkdir_p(scratch_mnt_base, mode=0o700) {
-    Err(e) => abort("failed creating scratch_mnt_base: " + e.message())
-    Ok(_) => ()
+  let candidates : Array[String] = [
+    "/mnt/ai-scratch/mbt-cells/r4-cell02/test-mnts/" + tag + "_" + nonce,
+    "/dev/shm/selune-v030-cell02/test-mnts/" + tag + "_" + nonce,
+    "/tmp/selune-v030-cell02/test-mnts/" + tag + "_" + nonce,
+  ]
+  let mut scratch_mnt_base = ""
+  let mut last_err = ""
+  for cand in candidates {
+    let parent_probe = if cand.has_prefix("/mnt/ai-scratch/") {
+      "/mnt/ai-scratch"
+    } else if cand.has_prefix("/dev/shm/") {
+      "/dev/shm"
+    } else {
+      "/tmp"
+    }
+    if !@ramdisk.is_dir(parent_probe) {
+      continue
+    }
+    match @ramdisk.mkdir_p(cand, mode=0o700) {
+      Ok(_) => {
+        scratch_mnt_base = cand
+        break
+      }
+      Err(e) => last_err = e.message()
+    }
+  }
+  if scratch_mnt_base == "" {
+    abort("failed creating scratch_mnt_base: " + last_err)
   }
   (tmp_base, state_dir, scratch_mnt_base)
 }
@@ -118,6 +141,7 @@ fn ts_mk_test_root(tag : String) -> (String, String, String) {
 fn ts_cleanup_dir(path : String) -> Unit {
   if path.length() > 16 &&
     (path.has_prefix("/tmp/selune-v030-cell02/") ||
+    path.has_prefix("/dev/shm/selune-v030-cell02/test-mnts/") ||
     path.has_prefix("/mnt/ai-scratch/mbt-cells/r4-cell02/test-mnts/")) {
     ignore(@ramdisk.run_argv_absolute(["/bin/rm", "-rf", path]))
   }

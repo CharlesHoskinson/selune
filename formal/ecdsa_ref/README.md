@@ -59,14 +59,14 @@ optimisation result. Silverfire's production path uses additional field,
 scalar, and point optimisations and is not part of that timing comparison.
 
 On the local i5-13400T, matched 25-run comparisons of 20 pinned core
-verifications measured these mean wall times:
+verifications on the merged upstream base measured these mean wall times:
 
 | Native path | Mean wall time per 20 verifications |
 | --- | ---: |
-| Naive Lean affine, extended Euclid inverse | 767.7 ms |
-| Lean Jacobian, `Nat.powMod` inverse | 56.7 ms |
-| Naive MoonBit unbounded `BigInt` oracle | 523.8 ms |
-| Optimized Silverfire MoonBit core verifier | 5.7 ms |
+| Naive Lean affine, extended Euclid inverse | 765.6 ms |
+| Lean Jacobian, `Nat.powMod` inverse | 55.9 ms |
+| Naive MoonBit unbounded `BigInt` oracle | 438.1 ms |
+| Optimized Silverfire MoonBit core verifier | 4.2 ms |
 
 Each path accepted the pinned vector and rejected the modified digest. These
 are process-level batch timings for core verification;

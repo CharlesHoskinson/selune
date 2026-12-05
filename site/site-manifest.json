@@ -19,6 +19,11 @@
     "ecdsa-lab/ecdsa-lab.js",
     "ecdsa-lab/ecdsa_mbt.mjs",
     "silverfire/silverfire.js",
+    "silverfire/curve/film/boot-explore.js",
+    "silverfire/curve/film/boot-film.js",
+    "silverfire/curve/film/boot-wonder.js",
+    "silverfire/curve/film/core/engine.js",
+    "silverfire/curve/film/core/explore.js",
     "silverfire-cat/silverfire-cat.js",
     "silverfire-cat/silverfire_cat_mbt.mjs",
     "cardano-lab/cardano-lab.js",
@@ -54,6 +59,11 @@
     "silverfire/silverfire.js",
     "silverfire/assets/silverfire-logo-hero.png",
     "silverfire/assets/silverfire-icon.png",
+    "silverfire/assets/silverfire-curve-poster.webp",
+    "silverfire/curve/index.html",
+    "silverfire/curve/film.html",
+    "silverfire/curve/wonder.html",
+    "silverfire/curve/css/feature.css",
     "silverfire-cat/index.html",
     "silverfire-cat/gallery.html",
     "cardano-lab/index.html"
@@ -67,6 +77,9 @@
     ],
     "entries": [
       "silverfire/index.html",
+      "silverfire/curve/index.html",
+      "silverfire/curve/film.html",
+      "silverfire/curve/wonder.html",
       "ecdsa-lab/index.html",
       "silverfire-cat/index.html",
       "cardano-lab/index.html"

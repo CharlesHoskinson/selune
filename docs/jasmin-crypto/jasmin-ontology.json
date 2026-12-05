@@ -1,0 +1,3331 @@
+{
+  "ontology_version": 1,
+  "source_id": "selune://jasmin-crypto/ontology",
+  "source_rev": "jasmin-crypto-v1-2026-12-01",
+  "classes": [
+    {
+      "class_id": "PrimarySource",
+      "label": "Harvested Jasmin, Jazzline, or Formosa Primary-Source Dossier"
+    },
+    {
+      "class_id": "CompilerTool",
+      "label": "Jasmin, Formosa, or Selune Verification/Compilation Tool"
+    },
+    {
+      "class_id": "CompilerPass",
+      "label": "Jasmin Coq-Verified or Security-Critical Compiler Pass"
+    },
+    {
+      "class_id": "TargetISA",
+      "label": "Target Instruction Set Architecture or Hardware Timing Contract"
+    },
+    {
+      "class_id": "ISAConstraint",
+      "label": "Verified v2026.09.0 Architecture Gap, TCB Limit, or Codegen Constraint"
+    },
+    {
+      "class_id": "HostEnvironment",
+      "label": "Dual-Architecture Fleet Build and Execution Host"
+    },
+    {
+      "class_id": "SelunePackage",
+      "label": "Selune / Silverfire Production Library or Verification Harness Package"
+    },
+    {
+      "class_id": "AssuranceDomain",
+      "label": "Cryptographic Hard-Gate Assurance Domain (D1-D8)"
+    },
+    {
+      "class_id": "CryptoAuditGate",
+      "label": "Primary-Source Hard-Gate Cryptographic Audit Check (CAG-01..CAG-36)"
+    },
+    {
+      "class_id": "EvidenceRank",
+      "label": "Non-Upgradable Implementation-Verification Evidence Lattice Rank (L0-L3)"
+    },
+    {
+      "class_id": "TrustBoundary",
+      "label": "Explicit Non-Discharged Cryptographic or Hardware Trust Boundary (A1-A5)"
+    },
+    {
+      "class_id": "HillclimbLever",
+      "label": "Silverfire Verified Performance and Assurance Hillclimb Lever (L01-L10)"
+    }
+  ],
+  "relations": [
+    {
+      "rel_name": "DOCUMENTS_TOOL",
+      "domain_class": "PrimarySource",
+      "range_class": "CompilerTool"
+    },
+    {
+      "rel_name": "DOCUMENTS_PASS",
+      "domain_class": "PrimarySource",
+      "range_class": "CompilerPass"
+    },
+    {
+      "rel_name": "DOCUMENTS_ISA",
+      "domain_class": "PrimarySource",
+      "range_class": "TargetISA"
+    },
+    {
+      "rel_name": "REVEALS_CONSTRAINT",
+      "domain_class": "PrimarySource",
+      "range_class": "ISAConstraint"
+    },
+    {
+      "rel_name": "INFORMS_LEVER",
+      "domain_class": "PrimarySource",
+      "range_class": "HillclimbLever"
+    },
+    {
+      "rel_name": "EXECUTES_PASS",
+      "domain_class": "CompilerTool",
+      "range_class": "CompilerPass"
+    },
+    {
+      "rel_name": "TARGETS_ISA",
+      "domain_class": "CompilerTool",
+      "range_class": "TargetISA"
+    },
+    {
+      "rel_name": "LIMITED_BY",
+      "domain_class": "CompilerTool",
+      "range_class": "ISAConstraint"
+    },
+    {
+      "rel_name": "CONSTRAINS_ISA",
+      "domain_class": "ISAConstraint",
+      "range_class": "TargetISA"
+    },
+    {
+      "rel_name": "INSTALLED_ON",
+      "domain_class": "CompilerTool",
+      "range_class": "HostEnvironment"
+    },
+    {
+      "rel_name": "RUNS_ISA",
+      "domain_class": "HostEnvironment",
+      "range_class": "TargetISA"
+    },
+    {
+      "rel_name": "QUALIFIES_RANK",
+      "domain_class": "CompilerTool",
+      "range_class": "EvidenceRank"
+    },
+    {
+      "rel_name": "CAPPED_AT_RANK",
+      "domain_class": "TargetISA",
+      "range_class": "EvidenceRank"
+    },
+    {
+      "rel_name": "ENFORCES_GATE",
+      "domain_class": "CompilerTool",
+      "range_class": "CryptoAuditGate"
+    },
+    {
+      "rel_name": "BOUNDED_BY",
+      "domain_class": "TargetISA",
+      "range_class": "TrustBoundary"
+    },
+    {
+      "rel_name": "IN_DOMAIN",
+      "domain_class": "CryptoAuditGate",
+      "range_class": "AssuranceDomain"
+    },
+    {
+      "rel_name": "REQUIRES_RANK",
+      "domain_class": "CryptoAuditGate",
+      "range_class": "EvidenceRank"
+    },
+    {
+      "rel_name": "GOVERNS_PACKAGE",
+      "domain_class": "CryptoAuditGate",
+      "range_class": "SelunePackage"
+    },
+    {
+      "rel_name": "ACCELERATES_PACKAGE",
+      "domain_class": "HillclimbLever",
+      "range_class": "SelunePackage"
+    },
+    {
+      "rel_name": "USES_TOOL",
+      "domain_class": "HillclimbLever",
+      "range_class": "CompilerTool"
+    },
+    {
+      "rel_name": "TARGETS_ISA_LEVER",
+      "domain_class": "HillclimbLever",
+      "range_class": "TargetISA"
+    },
+    {
+      "rel_name": "CONSTRAINED_BY",
+      "domain_class": "HillclimbLever",
+      "range_class": "ISAConstraint"
+    },
+    {
+      "rel_name": "VERIFIED_BY_GATE",
+      "domain_class": "HillclimbLever",
+      "range_class": "CryptoAuditGate"
+    },
+    {
+      "rel_name": "DEPENDS_ON_BOUNDARY",
+      "domain_class": "CryptoAuditGate",
+      "range_class": "TrustBoundary"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "src:01-jasmin-ccs2017",
+      "class_id": "PrimarySource",
+      "label": "Jasmin: High-Assurance and High-Speed Cryptography (ACM CCS 2017)",
+      "props": {
+        "local_path": "docs/jasmin-crypto/sources/01-jasmin-ccs2017.md",
+        "sha256": "f7880d42e9706b02294223a9332373ba389b00ede3e93550f8d722330b99765a",
+        "reference": "10.1145/3133956.3134078",
+        "venue": "CCS 2017",
+        "provenance_note": "HAL gated by Anubis PoW; grounded in arXiv:1904.04606 + OpenAlex + Jasmin v2026.09.0 docs"
+      }
+    },
+    {
+      "id": "src:02-the-last-mile-sp2019",
+      "class_id": "PrimarySource",
+      "label": "The Last Mile: High-Assurance and High-Speed Cryptographic Implementations (S&P 2020 / arXiv 2019)",
+      "props": {
+        "local_path": "docs/jasmin-crypto/sources/02-the-last-mile-sp2019.md",
+        "sha256": "eaf686f2cca338c295931becb92162f72da55ab7d20ed59d7f58453c75e589fc",
+        "reference": "10.1109/SP40000.2020.00028",
+        "venue": "IEEE S&P 2020 / arXiv:1904.04606",
+        "provenance_note": "PDF SHA-256 f7ca3c64981f94779b1030d0498c72fd4c828cca32dd6fd4d5b3ca3b33016324"
+      }
+    },
+    {
+      "id": "src:03-jazzline-ccs2025",
+      "class_id": "PrimarySource",
+      "label": "Jazzline: Composable CryptoLine Functional Correctness Proofs for Jasmin Programs (ACM CCS 2025)",
+      "props": {
+        "local_path": "docs/jasmin-crypto/sources/03-jazzline-ccs2025.md",
+        "sha256": "01df5d05b9758a98c87e84101756065ec8fbf1ccb327a88004f081dd359a6792",
+        "reference": "10.1145/3719027.3744814",
+        "venue": "ACM CCS 2025",
+        "provenance_note": "PDF SHA-256 7d846e955ae6d6079bad984811321d52a57f04dcd84360fa35d5081f1dffe432"
+      }
+    },
+    {
+      "id": "src:04-lets-doit-and-sct-2025",
+      "class_id": "PrimarySource",
+      "label": "Let's DOIT (TCHES 2025), SCT Preservation (POPL 2025), and Spectre-RSB (ASPLOS 2025)",
+      "props": {
+        "local_path": "docs/jasmin-crypto/sources/04-lets-doit-and-speculative-ct-2025.md",
+        "sha256": "b40fbe3c7c6f46f786252a848d830e1916b033b5b8dfa7ab6189c8ced72c145a",
+        "reference": "10.46586/tches.v2025.i3.644-667; 10.1145/3704880; 10.1145/3676641.3716015",
+        "venue": "TCHES/POPL/ASPLOS 2025",
+        "provenance_note": "TCHES gated by Anubis PoW; grounded in OpenAlex + v2026.09.0 Coq DOIT/DIT + POPL25 & ASPLOS25 verified PDFs"
+      }
+    },
+    {
+      "id": "src:05-jasmin-2026-09-armv8a",
+      "class_id": "PrimarySource",
+      "label": "Jasmin v2026.09.0 Compiler, Coq Audit (x86-64 vs ARMv8-A), ABI, and Dual-Host Install",
+      "props": {
+        "local_path": "docs/jasmin-crypto/sources/05-jasmin-2026-09-compiler-and-armv8a.md",
+        "sha256": "b34af01f0d3fffe2d5cf680b3cb3835e3ba90abe35f0bcf1941a829069c60c50",
+        "reference": "jasmin-lang/jasmin@v2026.09.0",
+        "venue": "Release 2026-09-30",
+        "provenance_note": "0 Admitted in proofs/; live verified on muninn (aarch64) & huginn (x86_64)"
+      }
+    },
+    {
+      "id": "src:06-formosa-libjade-ecc",
+      "class_id": "PrimarySource",
+      "label": "Formosa libjade, formosa-25519, libjbn, and Idiomatic Multi-Limb ECC Patterns",
+      "props": {
+        "local_path": "docs/jasmin-crypto/sources/06-formosa-libjade-and-ecc-implementations.md",
+        "sha256": "3af2cbf331929d5f7e94c39cdb09b75d30df68823f50b301b1455b96d344e066",
+        "reference": "formosa-crypto/{formosa-libjade,formosa-25519,libjbn}",
+        "venue": "GitHub Nov 2026",
+        "provenance_note": "4x64 MULX/ADCX/ADOX, Montgomery fp_mont@fp.jinc, C ABI & Makefile patterns"
+      }
+    },
+    {
+      "id": "tool:jasminc",
+      "class_id": "CompilerTool",
+      "label": "jasminc v2026.09.0 (Coq-Verified Cross-Compiler)",
+      "props": {
+        "version": "2026.09.0",
+        "targets": [
+          "x86-64",
+          "armv8a",
+          "arm-m4",
+          "riscv"
+        ],
+        "coq_admitted": 0,
+        "semantics": "Interaction Trees (ITrees)"
+      }
+    },
+    {
+      "id": "tool:jasmin-ct",
+      "class_id": "CompilerTool",
+      "label": "jasmin-ct v2026.09.0 (CT, DOIT/DIT & SCT Type Checker)",
+      "props": {
+        "version": "2026.09.0",
+        "flags": [
+          "--arch",
+          "--doit",
+          "--sct",
+          "--print",
+          "--slice"
+        ],
+        "tcb": "unverified OCaml checker + Coq id_doit metadata"
+      }
+    },
+    {
+      "id": "tool:jasmin-checksafety",
+      "class_id": "CompilerTool",
+      "label": "jasmin-checksafety v2026.09.0 (Apron+PPL Safety Analyzer)",
+      "props": {
+        "version": "2026.09.0",
+        "supported_arches": [
+          "x86-64",
+          "arm-m4",
+          "riscv"
+        ],
+        "armv8a_status": "unimplemented (hard error)"
+      }
+    },
+    {
+      "id": "tool:jasmin2ec",
+      "class_id": "CompilerTool",
+      "label": "jasmin2ec v2026.09.0 (EasyCrypt 2026.07 Extractor)",
+      "props": {
+        "version": "2026.09.0",
+        "models": [
+          "JModel_x86",
+          "JModel_armv8a"
+        ],
+        "ct_mode": "--model=CT"
+      }
+    },
+    {
+      "id": "tool:jazzline",
+      "class_id": "CompilerTool",
+      "label": "Jazzline (Certified Jasmin-to-CryptoLine & EasyCrypt Trace Bridge)",
+      "props": {
+        "venue": "ACM CCS 2025",
+        "branch": "MQuaresma/jasmin@cryptoline-mc",
+        "in_v2026_09": false
+      }
+    },
+    {
+      "id": "tool:cryptoline",
+      "class_id": "CompilerTool",
+      "label": "CryptoLine (cv: Singular CAS + Bitwuzla/Boolector SMT)",
+      "props": {
+        "repo": "fmlab-iis/cryptoline",
+        "role": "256-bit algebraic ideal membership + bitvector range safety"
+      }
+    },
+    {
+      "id": "tool:binsec-rel",
+      "class_id": "CompilerTool",
+      "label": "BINSEC/Rel 0.11 (Binary Relational CT & Secret Erasure)",
+      "props": {
+        "role": "compiled ELF all-input CT & zeroization verification"
+      }
+    },
+    {
+      "id": "tool:cbmc-bitwuzla",
+      "class_id": "CompilerTool",
+      "label": "CBMC 6.11.0 + Bitwuzla 0.11.0 (C11 TCB Bounded/Total Model Checker)",
+      "props": {
+        "role": "C ABI shim, guarded secret arena, and worker pool verification"
+      }
+    },
+    {
+      "id": "tool:tribble",
+      "class_id": "CompilerTool",
+      "label": "Selune Tribble Continuous Fuzzing & Coverage Harness",
+      "props": {
+        "role": "Tier-1 libFuzzer + llvm-cov differential fuzzing with negative controls"
+      }
+    },
+    {
+      "id": "pass:itree-proof",
+      "class_id": "CompilerPass",
+      "label": "ITree End-to-End Semantic Preservation (it_compile_prog_to_asmP)",
+      "props": {
+        "file": "proofs/compiler/it_compiler_proof.v",
+        "admitted": 0,
+        "covers_nontermination": true
+      }
+    },
+    {
+      "id": "pass:lowering",
+      "class_id": "CompilerPass",
+      "label": "Architecture Instruction Lowering (x86_lowering / armv8a_lowering)",
+      "props": {
+        "x86_64": "full MULX/ADCX/ADOX/AVX2",
+        "armv8a": "43 scalar mnemonics; Oaddcarry U64 + Oswap only"
+      }
+    },
+    {
+      "id": "pass:slh-lowering",
+      "class_id": "CompilerPass",
+      "label": "Selective SLH Lowering (slh_lowering)",
+      "props": {
+        "x86_64": "proved (LFENCE + CMOV)",
+        "armv8a": "unimplemented (shp_lower = None)"
+      }
+    },
+    {
+      "id": "pass:stack-alloc",
+      "class_id": "CompilerPass",
+      "label": "Linear Stack Allocation & Array Reuse (stack_alloc)",
+      "props": {
+        "sct_hazard": "POPL 2025 Fig. 3 stack-slot reuse requires uninit=secret typing"
+      }
+    },
+    {
+      "id": "pass:reg-alloc",
+      "class_id": "CompilerPass",
+      "label": "Spill-Free Register Allocation (reg_alloc)",
+      "props": {
+        "predictability": "fails rather than inserting silent spills"
+      }
+    },
+    {
+      "id": "pass:linearization",
+      "class_id": "CompilerPass",
+      "label": "Linearization & ABI Frame Layout (linearization)",
+      "props": {
+        "armv8a_sp_align": "mandatory 16-byte SP alignment + X17 MOV epilogue restore"
+      }
+    },
+    {
+      "id": "pass:stack-zeroization",
+      "class_id": "CompilerPass",
+      "label": "Export Function Stack Zeroization (-stack-zero)",
+      "props": {
+        "x86_64": [
+          "loop",
+          "loopSCT",
+          "unrolled"
+        ],
+        "armv8a": [
+          "loop",
+          "unrolled"
+        ]
+      }
+    },
+    {
+      "id": "pass:asm-gen",
+      "class_id": "CompilerPass",
+      "label": "Assembly Generation & ELF .L Local Labels (asm_gen)",
+      "props": {
+        "pr1576": "internal labels use .L prefix on ELF/COFF"
+      }
+    },
+    {
+      "id": "isa:x86_64-adx-bmi2",
+      "class_id": "TargetISA",
+      "label": "x86-64 System V AMD64 with BMI2/ADX (MULX/ADCX/ADOX/AVX2)",
+      "props": {
+        "call_args": "RDI,RSI,RDX,RCX,R8,R9",
+        "jasmin_202609_maturity": "production",
+        "widening_mul": "MULX/MULX_lo_hi",
+        "dual_carry": "ADCX+ADOX"
+      }
+    },
+    {
+      "id": "isa:x86_64-doitm",
+      "class_id": "TargetISA",
+      "label": "Intel DOITM (Data Operand Independent Timing Mode)",
+      "props": {
+        "jasmin_flag": "jasmin-ct --arch=x86-64 --doit",
+        "non_doit_examples": [
+          "DIV",
+          "IDIV",
+          "LZCNT",
+          "TZCNT",
+          "POPCNT",
+          "PEXT",
+          "PDEP"
+        ]
+      }
+    },
+    {
+      "id": "isa:armv8a-scalar43",
+      "class_id": "TargetISA",
+      "label": "ARMv8-A AArch64 AAPCS64 (43 Scalar Integer Mnemonics in v2026.09.0)",
+      "props": {
+        "call_args": "X0..X7",
+        "omitted_regs": [
+          "XZR",
+          "X18"
+        ],
+        "sp_align_bytes": 16,
+        "silicon_checks": "509 forms / 21442 checks",
+        "missing_ops": [
+          "UMULH",
+          "SMULH",
+          "SBC",
+          "SBCS",
+          "NEON",
+          "SLH"
+        ]
+      }
+    },
+    {
+      "id": "isa:armv8a-dit",
+      "class_id": "TargetISA",
+      "label": "ARMv8-A PSTATE.DIT (Data Independent Timing, FEAT_DIT)",
+      "props": {
+        "jasmin_flag": "jasmin-ct --arch=armv8a --doit",
+        "doit_count": 40,
+        "not_doit": [
+          "SDIV",
+          "UDIV",
+          "ADR"
+        ],
+        "muninn_hw_flag": "dit present"
+      }
+    },
+    {
+      "id": "gap:armv8a-no-umulh",
+      "class_id": "ISAConstraint",
+      "label": "ARMv8-A v2026.09.0 Omits UMULH/SMULH and Omulu Lowering",
+      "props": {
+        "severity": "HardArchitecturalConstraint",
+        "evidence": "armv8a_instr_decl.v (43 mnemonics); probe_armv8a_mulu crashes with unexpected operator mulu_64"
+      }
+    },
+    {
+      "id": "gap:armv8a-no-sbcs",
+      "class_id": "ISAConstraint",
+      "label": "ARMv8-A v2026.09.0 Omits SBC/SBCS and Osubcarry Lowering",
+      "props": {
+        "severity": "Medium",
+        "workaround": "two's-complement MVN + ADDS/ADCS with carry-in 1"
+      }
+    },
+    {
+      "id": "gap:armv8a-no-slh",
+      "class_id": "ISAConstraint",
+      "label": "ARMv8-A v2026.09.0 Has No Selective SLH Lowering",
+      "props": {
+        "severity": "High",
+        "evidence": "armv8a_params.v:274 shp_lower := None"
+      }
+    },
+    {
+      "id": "gap:armv8a-no-checksafety",
+      "class_id": "ISAConstraint",
+      "label": "jasmin-checksafety Unimplemented for ARMv8-A in v2026.09.0",
+      "props": {
+        "severity": "High",
+        "evidence": "compiler/safetylib/safetyMain.ml:68-70 raises HiError"
+      }
+    },
+    {
+      "id": "gap:armv8a-no-neon",
+      "class_id": "ISAConstraint",
+      "label": "ARMv8-A v2026.09.0 Has Zero NEON/AdvSIMD/SHA2 Vector Support",
+      "props": {
+        "severity": "Medium",
+        "evidence": "armv8a_arch_full.ml xreg = empty, max_store_size = U64"
+      }
+    },
+    {
+      "id": "gap:live-ct-pres-unlinked",
+      "class_id": "ISAConstraint",
+      "label": "CT Preservation Not Machine-Checked for Live v2026.09.0 Coq Cone",
+      "props": {
+        "severity": "High",
+        "evidence": "formosa-libjade/docs/assurance.md L103-105; mitigated via jasmin-ct + BINSEC/Rel + objdump + dudect"
+      }
+    },
+    {
+      "id": "gap:x86-mulx-rdx-pin",
+      "class_id": "ISAConstraint",
+      "label": "x86-64 #MULX Pins First Operand to RDX (SysV Arg 3)",
+      "props": {
+        "severity": "Low",
+        "workaround": "commute #MULX(b, a) or copy arg 3 before call/use"
+      }
+    },
+    {
+      "id": "gap:jazzline-not-in-202609",
+      "class_id": "ISAConstraint",
+      "label": "Jazzline Certified .cl Extraction Not Yet Merged into Upstream v2026.09.0",
+      "props": {
+        "severity": "Medium",
+        "evidence": "lives on MQuaresma/jasmin@cryptoline-mc (2025-05-29); run cv directly on asm or bridge branch"
+      }
+    },
+    {
+      "id": "host:muninn-aarch64",
+      "class_id": "HostEnvironment",
+      "label": "muninn (ARMv9 aarch64, NVIDIA RTX Spark N1X, 20 cores, Omarchy)",
+      "props": {
+        "prefix": "~/.local/opt/jasmin-2026.09.0",
+        "method": "native OCaml 5.2.1 / opam source build from jasmin-compiler-v2026.09.0.tar.bz2",
+        "tarball_sha256": "11fec571efb9f7b3a47fea324b4e2a68289e0b73b2248d237eccf139b5218190",
+        "hw_flags": [
+          "aes",
+          "pmull",
+          "sha1",
+          "sha2",
+          "sha3",
+          "sha512",
+          "dit",
+          "sve2"
+        ],
+        "baseline_k1_verify_us": 94.4,
+        "baseline_libsecp_verify_us": 18.64,
+        "baseline_p256_verify_us": 160.67,
+        "baseline_ossl_p256_verify_us": 38.18
+      }
+    },
+    {
+      "id": "host:huginn-x86_64",
+      "class_id": "HostEnvironment",
+      "label": "huginn (x86_64 ADX/BMI2/AVX2, Intel Core Ultra 9 290HX Plus, 24 cores, Omarchy)",
+      "props": {
+        "prefix": "~/.local/opt/jasmin-2026.09.0",
+        "method": "unpacked official Debian Trixie amd64 .deb + libapron + ppl + patchelf",
+        "deb_sha256": "b88a3de88881a7be61bf610e9dbabd75a300d880d9b530f4b9c2cea7f46a2444",
+        "cross_compile_parity_sha256": "bb85f37794aae7d10a3aba2a4f04f486fbbb3d5e43266eadf5dd6b3287683656",
+        "baseline_k1_verify_us": 76.95,
+        "baseline_libsecp_verify_us": 17.83,
+        "baseline_p256_verify_us": 122.81,
+        "baseline_ossl_p256_verify_us": 37.96
+      }
+    },
+    {
+      "id": "pkg:crypto_field",
+      "class_id": "SelunePackage",
+      "label": "libs/crypto_field/ (Fe9 9x29 Field Engine & RFC 6979 Core)",
+      "props": {
+        "path": "libs/crypto_field",
+        "hot_path": "fe9.mbt (9x29-bit), mont.mbt, secret_rfc6979.mbt"
+      }
+    },
+    {
+      "id": "pkg:crypto_curve",
+      "class_id": "SelunePackage",
+      "label": "libs/crypto_curve/ (secp256k1 GLV/Comb & P-256 RCB/Straus)",
+      "props": {
+        "path": "libs/crypto_curve",
+        "hot_path": "fast_secp256k1.mbt, fast_p256.mbt"
+      }
+    },
+    {
+      "id": "pkg:crypto_ecdsa",
+      "class_id": "SelunePackage",
+      "label": "libs/crypto_ecdsa/ (Sign, Verify, BIP-340 Schnorr, ecrecover, Vault)",
+      "props": {
+        "path": "libs/crypto_ecdsa",
+        "hot_path": "sign.mbt, verify.mbt, rfc6979.mbt, schnorr.mbt, ecrecover.mbt"
+      }
+    },
+    {
+      "id": "pkg:crypto_ffi",
+      "class_id": "SelunePackage",
+      "label": "libs/crypto_ffi/ (C11 TCB Shim, Guarded Secret Arena, Static Lib Link)",
+      "props": {
+        "path": "libs/crypto_ffi",
+        "hot_path": "csrc/mbcrypto.c, csrc/mbcrypto.h, csrc/check_ct_asm.sh, csrc/Makefile"
+      }
+    },
+    {
+      "id": "pkg:crypto_wasm_signer",
+      "class_id": "SelunePackage",
+      "label": "libs/crypto_wasm_signer/ (Linear-Memory WASM Single-User Browser Signer)",
+      "props": {
+        "path": "libs/crypto_wasm_signer",
+        "hot_path": "signing.mbt, blinding.mbt, hedged_nonce.mbt (pure portable MoonBit, no native asm)"
+      }
+    },
+    {
+      "id": "pkg:silverfire_mt",
+      "class_id": "SelunePackage",
+      "label": "libs/silverfire_mt/ (posix_spawn+exec Isolated Verify-Only Worker Pool)",
+      "props": {
+        "path": "libs/silverfire_mt",
+        "hot_path": "csrc/sfmt_pool.c, mt_native.mbt, ops.mbt"
+      }
+    },
+    {
+      "id": "pkg:formal_bridge",
+      "class_id": "SelunePackage",
+      "label": "libs/formal_bridge/ (selune.formal-bridge.v1 Proof Receipt & Lattice Gate)",
+      "props": {
+        "path": "libs/formal_bridge",
+        "hot_path": "adapters.mbt, receipt.mbt, llvm_ct.mbt, lean_bv.mbt"
+      }
+    },
+    {
+      "id": "pkg:tools-cbmc",
+      "class_id": "SelunePackage",
+      "label": "tools/cbmc/ (CBMC 6.11 + Bitwuzla 0.11 C11 Verification Harnesses)",
+      "props": {
+        "path": "tools/cbmc",
+        "hot_path": "harness_mbcrypto_arena.c, harness_mbcrypto_sf01.c, harness_sfmt_pool.c, harness_neg_control.c"
+      }
+    },
+    {
+      "id": "pkg:tools-tribble",
+      "class_id": "SelunePackage",
+      "label": "tools/tribble/ (Continuous Tier-1 Fuzzing & Negative Controls)",
+      "props": {
+        "path": "tools/tribble",
+        "hot_path": "run_tribble.sh, targets.tsv, c/, mbt/, wasm/"
+      }
+    },
+    {
+      "id": "dom:d1",
+      "class_id": "AssuranceDomain",
+      "label": "D1 — Algebraic & Curve Soundness (CAG-01..CAG-06)",
+      "props": {}
+    },
+    {
+      "id": "dom:d2",
+      "class_id": "AssuranceDomain",
+      "label": "D2 — Encoding, Parsing & Malleability (CAG-07..CAG-11)",
+      "props": {}
+    },
+    {
+      "id": "dom:d3",
+      "class_id": "AssuranceDomain",
+      "label": "D3 — Nonce, Signing & Fault Resistance (CAG-12..CAG-16)",
+      "props": {}
+    },
+    {
+      "id": "dom:d4",
+      "class_id": "AssuranceDomain",
+      "label": "D4 — Constant-Time & Microarchitectural Side Channels (CAG-17..CAG-21)",
+      "props": {}
+    },
+    {
+      "id": "dom:d5",
+      "class_id": "AssuranceDomain",
+      "label": "D5 — Secret Custody & Memory Hygiene (CAG-22..CAG-25)",
+      "props": {}
+    },
+    {
+      "id": "dom:d6",
+      "class_id": "AssuranceDomain",
+      "label": "D6 — Safe Multicore & Isolation (CAG-26..CAG-29)",
+      "props": {}
+    },
+    {
+      "id": "dom:d7",
+      "class_id": "AssuranceDomain",
+      "label": "D7 — Cross-Target Determinism & Differential Interop (CAG-30..CAG-32)",
+      "props": {}
+    },
+    {
+      "id": "dom:d8",
+      "class_id": "AssuranceDomain",
+      "label": "D8 — Formal & Mechanical Assurance Traceability (CAG-33..CAG-36)",
+      "props": {}
+    },
+    {
+      "id": "lat:L0",
+      "class_id": "EvidenceRank",
+      "label": "L0 — Empirical (open / evidence)",
+      "props": {
+        "closure_tag": "open",
+        "examples": "unit tests, Wycheproof v1, multi-oracle interop, ASan/UBSan, dudect, Tribble"
+      }
+    },
+    {
+      "id": "lat:L1",
+      "class_id": "EvidenceRank",
+      "label": "L1 — Bounded Formal (bounded-verified)",
+      "props": {
+        "closure_tag": "bounded-verified",
+        "examples": "Quint simulation/mutants, bounded CBMC(k), bounded BINSEC traces"
+      }
+    },
+    {
+      "id": "lat:L2",
+      "class_id": "EvidenceRank",
+      "label": "L2 — Implementation Deductive / Binary Exhaustive (implementation-verified)",
+      "props": {
+        "closure_tag": "implementation-verified",
+        "examples": "jasminc Coq semantic preservation + jasmin-ct --doit + CryptoLine + BINSEC/Rel exhaustive + total CBMC + moon prove"
+      }
+    },
+    {
+      "id": "lat:L3",
+      "class_id": "EvidenceRank",
+      "label": "L3 — Kernel-Audited Proof (model-proved / implementation-proved)",
+      "props": {
+        "closure_tag": "implementation-proved",
+        "examples": "Lean 4 kernel proofs (0 sorry, bv_decide) / Coq kernel end-to-end functional proofs"
+      }
+    },
+    {
+      "id": "tb:A1",
+      "class_id": "TrustBoundary",
+      "label": "A1 — ECDLP Hardness (secp256k1 & NIST P-256)",
+      "props": {
+        "discharged": false
+      }
+    },
+    {
+      "id": "tb:A2",
+      "class_id": "TrustBoundary",
+      "label": "A2/A2b — SHA-256 Collision Resistance & Random Oracle",
+      "props": {
+        "discharged": false
+      }
+    },
+    {
+      "id": "tb:A3",
+      "class_id": "TrustBoundary",
+      "label": "A3 — HMAC-SHA256 PRF (RFC 6979)",
+      "props": {
+        "discharged": false
+      }
+    },
+    {
+      "id": "tb:A4",
+      "class_id": "TrustBoundary",
+      "label": "A4 — Hardware Microarchitectural Timing Boundary (PSTATE.DIT / Intel DOITM)",
+      "props": {
+        "discharged": false
+      }
+    },
+    {
+      "id": "tb:A5",
+      "class_id": "TrustBoundary",
+      "label": "A5 — Single-Fault Post-Sign Self-Verify Boundary (vs Forced Constant-k)",
+      "props": {
+        "discharged": false
+      }
+    },
+    {
+      "id": "cag:CAG-01",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-01: Pinned curve domain parameters and rigidity",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L3"
+      }
+    },
+    {
+      "id": "cag:CAG-02",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-02: Bounded limb overflow and carry-chain no-overflow invariants",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-03",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-03: Canonical field reduction [0,p-1]/[0,n-1] and total U512 reduction",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-04",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-04: Projective completeness and exceptional-case immunity",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L3"
+      }
+    },
+    {
+      "id": "cag:CAG-05",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-05: Twist, subgroup, and SEC 1 on-curve public-key validation",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L0"
+      }
+    },
+    {
+      "id": "cag:CAG-06",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-06: GLV Babai bounds, r+n<p verify check, and F_p vs F_n separation",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-07",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-07: Strict ASN.1 DER / BIP-66 decoding",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-08",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-08: Profile-exact low-S non-malleability (BIP-146, CIP-49)",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L3"
+      }
+    },
+    {
+      "id": "cag:CAG-09",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-09: SEC 1 v2.0 public-key encoding strictness",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L0"
+      }
+    },
+    {
+      "id": "cag:CAG-10",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-10: Reject trailing bytes and exact FIPS 186-5 bits2int truncation",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L0"
+      }
+    },
+    {
+      "id": "cag:CAG-11",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-11: Project Wycheproof v1 full ECDSA corpus pass",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L0"
+      }
+    },
+    {
+      "id": "cag:CAG-12",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-12: RFC 6979 HMAC-SHA256 deterministic k and clean retries",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-13",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-13: One-use durable custody nonce journal and crash fence",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L1"
+      }
+    },
+    {
+      "id": "cag:CAG-14",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-14: Mandatory stored-Q post-sign self_verify (CRYPTO-Q4)",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L1"
+      }
+    },
+    {
+      "id": "cag:CAG-15",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-15: Unforgeable PrehashedSignCap gating and digest>=n reduction",
+      "props": {
+        "severity": "Required",
+        "lattice_floor": "L1"
+      }
+    },
+    {
+      "id": "cag:CAG-16",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-16: Biased-nonce, HNP lattice, and Minerva timing immunity",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-17",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-17: Zero secret branches (incl. SF-01 fixed-window RFC 6979), zero secret indexing, allowlist orders",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-18",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-18: Zero udiv/sdiv/div/idiv instructions in shipped secret disassembly",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-19",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-19: Compiler-barrier resistance + multi-compiler/LLVM-IR zero-branch gate",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-20",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-20: Statistical dudect |t|<4.5 idle & 16-worker saturated + SF-01 boundary + leaky control",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L0"
+      }
+    },
+    {
+      "id": "cag:CAG-21",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-21: Honest ARM64 PSTATE.DIT / x86_64 DOITM probing and non-native Unsupported disclosure",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L0"
+      }
+    },
+    {
+      "id": "cag:CAG-22",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-22: Opaque secret types with zero Show/Debug/Eq/JSON serialization",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L0"
+      }
+    },
+    {
+      "id": "cag:CAG-23",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-23: Native ScopedSecretBuffer (mmap, PROT_NONE, mlock, MADV_DONTFORK, MADV_DONTDUMP)",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-24",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-24: Compiler-safe explicit_bzero + volatile readback + Jasmin stack zeroization",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-25",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-25: Honest managed-GC heap and non-native memory zeroization disclosure",
+      "props": {
+        "severity": "Required",
+        "lattice_floor": "L0"
+      }
+    },
+    {
+      "id": "cag:CAG-26",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-26: Verify-only selune_mcw via posix_spawn+exec, nm-audited free of secret symbols",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-27",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-27: Zero raw fork() without exec and zero C pthreads on non-atomic RC heap",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L0"
+      }
+    },
+    {
+      "id": "cag:CAG-28",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-28: Confirmed waitpid worker quiescence and fail-closed WorkerLost/Timeout",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L1"
+      }
+    },
+    {
+      "id": "cag:CAG-29",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-29: Schedule-invariant W-invariant canonical slot-order merge (W=1..16)",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L1"
+      }
+    },
+    {
+      "id": "cag:CAG-30",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-30: Four-target bit-identical determinism (native == wasm-gc == wasm == js)",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L0"
+      }
+    },
+    {
+      "id": "cag:CAG-31",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-31: Multi-oracle cross-sign and N-by-M cross-verify vs OpenSSL/libsecp256k1/libgcrypt/Nettle/node",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L0"
+      }
+    },
+    {
+      "id": "cag:CAG-32",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-32: Dual-architecture native verification on ARM64 (muninn) and x86_64 (huginn)",
+      "props": {
+        "severity": "Required",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-33",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-33: Dual-prelude moon prove contracts with signed receipts and zero mirror drift",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L2"
+      }
+    },
+    {
+      "id": "cag:CAG-34",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-34: Lean 4 zero-sorry standard-axiom proofs plus witness and drop counterexamples",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L3"
+      }
+    },
+    {
+      "id": "cag:CAG-35",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-35: Quint safety models passing clean + 100% killed single-fault mutants",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L1"
+      }
+    },
+    {
+      "id": "cag:CAG-36",
+      "class_id": "CryptoAuditGate",
+      "label": "CAG-36: MARS 1.0 code_pin verification (0 diagnostics) and non-upgradable L0-L3 / A1-A5 lattice",
+      "props": {
+        "severity": "HardBlock",
+        "lattice_floor": "L3"
+      }
+    },
+    {
+      "id": "lever:L01",
+      "class_id": "HillclimbLever",
+      "label": "L01 — x86-64 4x64 Jasmin ADX/BMI2 (MULX/ADCX/ADOX) Field Kernels",
+      "props": {
+        "target": "secp256k1 Solinas + P-256 Montgomery on huginn",
+        "expected_gain": "Replaces 81 Fe9 muls with 16 MULX + dual carry chains (~4x-6x field speedup)"
+      }
+    },
+    {
+      "id": "lever:L02",
+      "class_id": "HillclimbLever",
+      "label": "L02 — ARMv8-A Native Field Strategy (Honest Dual-Path for Missing UMULH)",
+      "props": {
+        "target": "muninn ARM64",
+        "expected_gain": "Stock jasminc -arch armv8a 8x32/MADD + ADCS OR verified C11 __uint128_t (UMULH) + CryptoLine/BINSEC OR upstream UMULH Coq PR"
+      }
+    },
+    {
+      "id": "lever:L03",
+      "class_id": "HillclimbLever",
+      "label": "L03 — NIST P-256 Montgomery Representation (R=2^256, -p^-1 mod 2^64 = 1)",
+      "props": {
+        "target": "P-256 verify & sign",
+        "expected_gain": "Zero-mul Montgomery quotient m_i=t_i; closes 3.2x-4.2x verify & 13x-16x sign gap vs OpenSSL ecp_nistz256"
+      }
+    },
+    {
+      "id": "lever:L04",
+      "class_id": "HillclimbLever",
+      "label": "L04 — Constant-Time Safegcd / Bernstein-Yang (divstep) Modular Inversion",
+      "props": {
+        "target": "F_p and F_n inversions",
+        "expected_gain": "Replaces ~255S+15M Fermat addition chain with branchless 62-bit divstep (~5x-10x faster inverse)"
+      }
+    },
+    {
+      "id": "lever:L05",
+      "class_id": "HillclimbLever",
+      "label": "L05 — Precomputed Signed-Digit Booth/Comb Basepoint Tables ([k]G)",
+      "props": {
+        "target": "secp256k1 & P-256 CT sign",
+        "expected_gain": "Replaces 64-add 16x16 RCB comb with L1-resident signed-digit comb (~37-43 CT mixed adds, matching libsecp256k1/ecp_nistz256)"
+      }
+    },
+    {
+      "id": "lever:L06",
+      "class_id": "HillclimbLever",
+      "label": "L06 — Pre-Parsed Public-Key Handle (VerifyKeyHandle) & GLV 4-Way Straus",
+      "props": {
+        "target": "steady-state verification",
+        "expected_gain": "Eliminates per-call SEC 1 square-root decompression (~255S) in multi-verify workloads"
+      }
+    },
+    {
+      "id": "lever:L07",
+      "class_id": "HillclimbLever",
+      "label": "L07 — Fast Constant-Time Fixed-Window RFC 6979 / SF-01 Nonce & Arena Reuse",
+      "props": {
+        "target": "secp256k1 & P-256 custody signing",
+        "expected_gain": "Separates amortized arena/journal lifecycle from per-sig compute & accelerates SHA-256/HMAC while keeping SF-01 fixed-window <=2^-128 tail"
+      }
+    },
+    {
+      "id": "lever:L08",
+      "class_id": "HillclimbLever",
+      "label": "L08 — Zero-Copy Static ELF Link (Jasmin .s -> libmbcrypto.a) & -stack-zero",
+      "props": {
+        "target": "libs/crypto_ffi C ABI boundary",
+        "expected_gain": "Direct SysV AMD64 / AAPCS64 pointer calls, zero marshaling, automatic stack zeroization, clean .L symbols"
+      }
+    },
+    {
+      "id": "lever:L09",
+      "class_id": "HillclimbLever",
+      "label": "L09 — Multicore Worker Saturation & Montgomery Batch Verification",
+      "props": {
+        "target": "libs/silverfire_mt selune_mcw W=1..24",
+        "expected_gain": "Amortizes Z-inversion across batches while preserving process isolation and W-invariant canonical merge"
+      }
+    },
+    {
+      "id": "lever:L10",
+      "class_id": "HillclimbLever",
+      "label": "L10 — Composable Verification Bridge (jasmin-ct + CryptoLine + BINSEC + CBMC + Tribble + MARS)",
+      "props": {
+        "target": "libs/formal_bridge & CI gates",
+        "expected_gain": "Live SHA-256 code_pin receipts with positive controls across L0-L3 without over-claiming"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "src": "src:01-jasmin-ccs2017",
+      "dst": "tool:jasminc",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:01-jasmin-ccs2017",
+      "dst": "tool:jasmin-ct",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:01-jasmin-ccs2017",
+      "dst": "tool:jasmin-checksafety",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:01-jasmin-ccs2017",
+      "dst": "tool:jasmin2ec",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:01-jasmin-ccs2017",
+      "dst": "pass:reg-alloc",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:01-jasmin-ccs2017",
+      "dst": "pass:stack-alloc",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:01-jasmin-ccs2017",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "DOCUMENTS_ISA"
+    },
+    {
+      "src": "src:02-the-last-mile-sp2019",
+      "dst": "tool:jasminc",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:02-the-last-mile-sp2019",
+      "dst": "tool:jasmin2ec",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:02-the-last-mile-sp2019",
+      "dst": "tool:jasmin-checksafety",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:02-the-last-mile-sp2019",
+      "dst": "pass:lowering",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:02-the-last-mile-sp2019",
+      "dst": "pass:reg-alloc",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:02-the-last-mile-sp2019",
+      "dst": "pass:stack-alloc",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:02-the-last-mile-sp2019",
+      "dst": "pass:asm-gen",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:02-the-last-mile-sp2019",
+      "dst": "gap:live-ct-pres-unlinked",
+      "rel": "REVEALS_CONSTRAINT"
+    },
+    {
+      "src": "src:02-the-last-mile-sp2019",
+      "dst": "lever:L08",
+      "rel": "INFORMS_LEVER"
+    },
+    {
+      "src": "src:03-jazzline-ccs2025",
+      "dst": "tool:jazzline",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:03-jazzline-ccs2025",
+      "dst": "tool:cryptoline",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:03-jazzline-ccs2025",
+      "dst": "tool:jasmin2ec",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:03-jazzline-ccs2025",
+      "dst": "gap:jazzline-not-in-202609",
+      "rel": "REVEALS_CONSTRAINT"
+    },
+    {
+      "src": "src:03-jazzline-ccs2025",
+      "dst": "lever:L01",
+      "rel": "INFORMS_LEVER"
+    },
+    {
+      "src": "src:03-jazzline-ccs2025",
+      "dst": "lever:L10",
+      "rel": "INFORMS_LEVER"
+    },
+    {
+      "src": "src:04-lets-doit-and-sct-2025",
+      "dst": "tool:jasmin-ct",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:04-lets-doit-and-sct-2025",
+      "dst": "pass:slh-lowering",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:04-lets-doit-and-sct-2025",
+      "dst": "pass:stack-alloc",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:04-lets-doit-and-sct-2025",
+      "dst": "pass:stack-zeroization",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:04-lets-doit-and-sct-2025",
+      "dst": "isa:x86_64-doitm",
+      "rel": "DOCUMENTS_ISA"
+    },
+    {
+      "src": "src:04-lets-doit-and-sct-2025",
+      "dst": "isa:armv8a-dit",
+      "rel": "DOCUMENTS_ISA"
+    },
+    {
+      "src": "src:04-lets-doit-and-sct-2025",
+      "dst": "lever:L10",
+      "rel": "INFORMS_LEVER"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "tool:jasminc",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "tool:jasmin-ct",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "tool:jasmin-checksafety",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "tool:jasmin2ec",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "pass:itree-proof",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "pass:lowering",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "pass:slh-lowering",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "pass:linearization",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "pass:stack-zeroization",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "pass:asm-gen",
+      "rel": "DOCUMENTS_PASS"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "DOCUMENTS_ISA"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "isa:x86_64-doitm",
+      "rel": "DOCUMENTS_ISA"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "DOCUMENTS_ISA"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "isa:armv8a-dit",
+      "rel": "DOCUMENTS_ISA"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "gap:armv8a-no-umulh",
+      "rel": "REVEALS_CONSTRAINT"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "gap:armv8a-no-sbcs",
+      "rel": "REVEALS_CONSTRAINT"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "gap:armv8a-no-slh",
+      "rel": "REVEALS_CONSTRAINT"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "gap:armv8a-no-checksafety",
+      "rel": "REVEALS_CONSTRAINT"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "gap:armv8a-no-neon",
+      "rel": "REVEALS_CONSTRAINT"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "gap:live-ct-pres-unlinked",
+      "rel": "REVEALS_CONSTRAINT"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "gap:x86-mulx-rdx-pin",
+      "rel": "REVEALS_CONSTRAINT"
+    },
+    {
+      "src": "src:05-jasmin-2026-09-armv8a",
+      "dst": "lever:L02",
+      "rel": "INFORMS_LEVER"
+    },
+    {
+      "src": "src:06-formosa-libjade-ecc",
+      "dst": "tool:jasminc",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:06-formosa-libjade-ecc",
+      "dst": "tool:jasmin-ct",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:06-formosa-libjade-ecc",
+      "dst": "tool:jasmin2ec",
+      "rel": "DOCUMENTS_TOOL"
+    },
+    {
+      "src": "src:06-formosa-libjade-ecc",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "DOCUMENTS_ISA"
+    },
+    {
+      "src": "src:06-formosa-libjade-ecc",
+      "dst": "gap:live-ct-pres-unlinked",
+      "rel": "REVEALS_CONSTRAINT"
+    },
+    {
+      "src": "src:06-formosa-libjade-ecc",
+      "dst": "lever:L01",
+      "rel": "INFORMS_LEVER"
+    },
+    {
+      "src": "src:06-formosa-libjade-ecc",
+      "dst": "lever:L03",
+      "rel": "INFORMS_LEVER"
+    },
+    {
+      "src": "src:06-formosa-libjade-ecc",
+      "dst": "lever:L08",
+      "rel": "INFORMS_LEVER"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "pass:itree-proof",
+      "rel": "EXECUTES_PASS"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "pass:lowering",
+      "rel": "EXECUTES_PASS"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "pass:slh-lowering",
+      "rel": "EXECUTES_PASS"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "pass:stack-alloc",
+      "rel": "EXECUTES_PASS"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "pass:reg-alloc",
+      "rel": "EXECUTES_PASS"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "pass:linearization",
+      "rel": "EXECUTES_PASS"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "pass:stack-zeroization",
+      "rel": "EXECUTES_PASS"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "pass:asm-gen",
+      "rel": "EXECUTES_PASS"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:jasmin-ct",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:jasmin-ct",
+      "dst": "isa:x86_64-doitm",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:jasmin-ct",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:jasmin-ct",
+      "dst": "isa:armv8a-dit",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:jasmin-checksafety",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:jasmin2ec",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:jasmin2ec",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:jazzline",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:cryptoline",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:binsec-rel",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:cryptoline",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:binsec-rel",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "TARGETS_ISA"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "gap:armv8a-no-umulh",
+      "rel": "LIMITED_BY"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "gap:armv8a-no-sbcs",
+      "rel": "LIMITED_BY"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "gap:armv8a-no-slh",
+      "rel": "LIMITED_BY"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "gap:armv8a-no-neon",
+      "rel": "LIMITED_BY"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "gap:live-ct-pres-unlinked",
+      "rel": "LIMITED_BY"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "gap:x86-mulx-rdx-pin",
+      "rel": "LIMITED_BY"
+    },
+    {
+      "src": "tool:jasmin-checksafety",
+      "dst": "gap:armv8a-no-checksafety",
+      "rel": "LIMITED_BY"
+    },
+    {
+      "src": "tool:jazzline",
+      "dst": "gap:jazzline-not-in-202609",
+      "rel": "LIMITED_BY"
+    },
+    {
+      "src": "gap:armv8a-no-umulh",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "CONSTRAINS_ISA"
+    },
+    {
+      "src": "gap:armv8a-no-sbcs",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "CONSTRAINS_ISA"
+    },
+    {
+      "src": "gap:armv8a-no-slh",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "CONSTRAINS_ISA"
+    },
+    {
+      "src": "gap:armv8a-no-checksafety",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "CONSTRAINS_ISA"
+    },
+    {
+      "src": "gap:armv8a-no-neon",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "CONSTRAINS_ISA"
+    },
+    {
+      "src": "gap:x86-mulx-rdx-pin",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "CONSTRAINS_ISA"
+    },
+    {
+      "src": "gap:live-ct-pres-unlinked",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "CONSTRAINS_ISA"
+    },
+    {
+      "src": "gap:live-ct-pres-unlinked",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "CONSTRAINS_ISA"
+    },
+    {
+      "src": "gap:jazzline-not-in-202609",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "CONSTRAINS_ISA"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "host:muninn-aarch64",
+      "rel": "INSTALLED_ON"
+    },
+    {
+      "src": "tool:jasmin-ct",
+      "dst": "host:muninn-aarch64",
+      "rel": "INSTALLED_ON"
+    },
+    {
+      "src": "tool:jasmin-checksafety",
+      "dst": "host:muninn-aarch64",
+      "rel": "INSTALLED_ON"
+    },
+    {
+      "src": "tool:jasmin2ec",
+      "dst": "host:muninn-aarch64",
+      "rel": "INSTALLED_ON"
+    },
+    {
+      "src": "tool:cbmc-bitwuzla",
+      "dst": "host:muninn-aarch64",
+      "rel": "INSTALLED_ON"
+    },
+    {
+      "src": "tool:tribble",
+      "dst": "host:muninn-aarch64",
+      "rel": "INSTALLED_ON"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "host:huginn-x86_64",
+      "rel": "INSTALLED_ON"
+    },
+    {
+      "src": "tool:jasmin-ct",
+      "dst": "host:huginn-x86_64",
+      "rel": "INSTALLED_ON"
+    },
+    {
+      "src": "tool:jasmin-checksafety",
+      "dst": "host:huginn-x86_64",
+      "rel": "INSTALLED_ON"
+    },
+    {
+      "src": "tool:jasmin2ec",
+      "dst": "host:huginn-x86_64",
+      "rel": "INSTALLED_ON"
+    },
+    {
+      "src": "host:muninn-aarch64",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "RUNS_ISA"
+    },
+    {
+      "src": "host:muninn-aarch64",
+      "dst": "isa:armv8a-dit",
+      "rel": "RUNS_ISA"
+    },
+    {
+      "src": "host:huginn-x86_64",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "RUNS_ISA"
+    },
+    {
+      "src": "host:huginn-x86_64",
+      "dst": "isa:x86_64-doitm",
+      "rel": "RUNS_ISA"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "lat:L2",
+      "rel": "QUALIFIES_RANK"
+    },
+    {
+      "src": "tool:jasmin-ct",
+      "dst": "lat:L2",
+      "rel": "QUALIFIES_RANK"
+    },
+    {
+      "src": "tool:jasmin-checksafety",
+      "dst": "lat:L2",
+      "rel": "QUALIFIES_RANK"
+    },
+    {
+      "src": "tool:jasmin2ec",
+      "dst": "lat:L2",
+      "rel": "QUALIFIES_RANK"
+    },
+    {
+      "src": "tool:jazzline",
+      "dst": "lat:L2",
+      "rel": "QUALIFIES_RANK"
+    },
+    {
+      "src": "tool:cryptoline",
+      "dst": "lat:L2",
+      "rel": "QUALIFIES_RANK"
+    },
+    {
+      "src": "tool:binsec-rel",
+      "dst": "lat:L2",
+      "rel": "QUALIFIES_RANK"
+    },
+    {
+      "src": "tool:cbmc-bitwuzla",
+      "dst": "lat:L2",
+      "rel": "QUALIFIES_RANK"
+    },
+    {
+      "src": "tool:tribble",
+      "dst": "lat:L0",
+      "rel": "QUALIFIES_RANK"
+    },
+    {
+      "src": "isa:x86_64-adx-bmi2",
+      "dst": "lat:L2",
+      "rel": "CAPPED_AT_RANK"
+    },
+    {
+      "src": "isa:armv8a-scalar43",
+      "dst": "lat:L2",
+      "rel": "CAPPED_AT_RANK"
+    },
+    {
+      "src": "isa:x86_64-doitm",
+      "dst": "tb:A4",
+      "rel": "BOUNDED_BY"
+    },
+    {
+      "src": "isa:armv8a-dit",
+      "dst": "tb:A4",
+      "rel": "BOUNDED_BY"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "cag:CAG-02",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "cag:CAG-03",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "cag:CAG-17",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "cag:CAG-18",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "cag:CAG-19",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "cag:CAG-24",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasminc",
+      "dst": "cag:CAG-32",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasmin-ct",
+      "dst": "cag:CAG-16",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasmin-ct",
+      "dst": "cag:CAG-17",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasmin-ct",
+      "dst": "cag:CAG-18",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasmin-ct",
+      "dst": "cag:CAG-19",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasmin-ct",
+      "dst": "cag:CAG-21",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasmin-checksafety",
+      "dst": "cag:CAG-02",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasmin-checksafety",
+      "dst": "cag:CAG-23",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasmin2ec",
+      "dst": "cag:CAG-02",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasmin2ec",
+      "dst": "cag:CAG-03",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasmin2ec",
+      "dst": "cag:CAG-04",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jasmin2ec",
+      "dst": "cag:CAG-34",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jazzline",
+      "dst": "cag:CAG-02",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:cryptoline",
+      "dst": "cag:CAG-02",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jazzline",
+      "dst": "cag:CAG-03",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:cryptoline",
+      "dst": "cag:CAG-03",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:jazzline",
+      "dst": "cag:CAG-06",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:cryptoline",
+      "dst": "cag:CAG-06",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:binsec-rel",
+      "dst": "cag:CAG-17",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:binsec-rel",
+      "dst": "cag:CAG-18",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:binsec-rel",
+      "dst": "cag:CAG-19",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:binsec-rel",
+      "dst": "cag:CAG-24",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:cbmc-bitwuzla",
+      "dst": "cag:CAG-23",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:cbmc-bitwuzla",
+      "dst": "cag:CAG-24",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:cbmc-bitwuzla",
+      "dst": "cag:CAG-28",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:tribble",
+      "dst": "cag:CAG-07",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:tribble",
+      "dst": "cag:CAG-09",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "tool:tribble",
+      "dst": "cag:CAG-10",
+      "rel": "ENFORCES_GATE"
+    },
+    {
+      "src": "cag:CAG-01",
+      "dst": "dom:d1",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-01",
+      "dst": "lat:L3",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-01",
+      "dst": "pkg:crypto_field",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-01",
+      "dst": "pkg:crypto_curve",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-02",
+      "dst": "dom:d1",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-02",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-02",
+      "dst": "pkg:crypto_field",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-03",
+      "dst": "dom:d1",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-03",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-03",
+      "dst": "pkg:crypto_field",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-04",
+      "dst": "dom:d1",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-04",
+      "dst": "lat:L3",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-04",
+      "dst": "pkg:crypto_curve",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-05",
+      "dst": "dom:d1",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-05",
+      "dst": "lat:L0",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-05",
+      "dst": "pkg:crypto_curve",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-05",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-06",
+      "dst": "dom:d1",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-06",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-06",
+      "dst": "pkg:crypto_curve",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-06",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-07",
+      "dst": "dom:d2",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-07",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-07",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-07",
+      "dst": "pkg:tools-tribble",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-08",
+      "dst": "dom:d2",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-08",
+      "dst": "lat:L3",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-08",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-09",
+      "dst": "dom:d2",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-09",
+      "dst": "lat:L0",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-09",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-09",
+      "dst": "pkg:tools-tribble",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-10",
+      "dst": "dom:d2",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-10",
+      "dst": "lat:L0",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-10",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-10",
+      "dst": "pkg:tools-tribble",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-11",
+      "dst": "dom:d2",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-11",
+      "dst": "lat:L0",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-11",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-12",
+      "dst": "dom:d3",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-12",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-12",
+      "dst": "pkg:crypto_field",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-12",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-12",
+      "dst": "pkg:crypto_ffi",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-13",
+      "dst": "dom:d3",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-13",
+      "dst": "lat:L1",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-13",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-14",
+      "dst": "dom:d3",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-14",
+      "dst": "lat:L1",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-14",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-15",
+      "dst": "dom:d3",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-15",
+      "dst": "lat:L1",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-15",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-16",
+      "dst": "dom:d3",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-16",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-16",
+      "dst": "pkg:crypto_field",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-16",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-17",
+      "dst": "dom:d4",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-17",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-17",
+      "dst": "pkg:crypto_field",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-17",
+      "dst": "pkg:crypto_curve",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-17",
+      "dst": "pkg:crypto_ffi",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-17",
+      "dst": "pkg:crypto_wasm_signer",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-18",
+      "dst": "dom:d4",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-18",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-18",
+      "dst": "pkg:crypto_field",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-18",
+      "dst": "pkg:crypto_ffi",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-19",
+      "dst": "dom:d4",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-19",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-19",
+      "dst": "pkg:crypto_ffi",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-20",
+      "dst": "dom:d4",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-20",
+      "dst": "lat:L0",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-20",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-20",
+      "dst": "pkg:crypto_ffi",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-21",
+      "dst": "dom:d4",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-21",
+      "dst": "lat:L0",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-21",
+      "dst": "pkg:crypto_ffi",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-21",
+      "dst": "pkg:crypto_wasm_signer",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-22",
+      "dst": "dom:d5",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-22",
+      "dst": "lat:L0",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-22",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-22",
+      "dst": "pkg:crypto_wasm_signer",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-23",
+      "dst": "dom:d5",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-23",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-23",
+      "dst": "pkg:crypto_ffi",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-23",
+      "dst": "pkg:tools-cbmc",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-24",
+      "dst": "dom:d5",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-24",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-24",
+      "dst": "pkg:crypto_ffi",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-24",
+      "dst": "pkg:tools-cbmc",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-25",
+      "dst": "dom:d5",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-25",
+      "dst": "lat:L0",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-25",
+      "dst": "pkg:crypto_wasm_signer",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-26",
+      "dst": "dom:d6",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-26",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-26",
+      "dst": "pkg:silverfire_mt",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-27",
+      "dst": "dom:d6",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-27",
+      "dst": "lat:L0",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-27",
+      "dst": "pkg:silverfire_mt",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-28",
+      "dst": "dom:d6",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-28",
+      "dst": "lat:L1",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-28",
+      "dst": "pkg:silverfire_mt",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-28",
+      "dst": "pkg:tools-cbmc",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-29",
+      "dst": "dom:d6",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-29",
+      "dst": "lat:L1",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-29",
+      "dst": "pkg:silverfire_mt",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-30",
+      "dst": "dom:d7",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-30",
+      "dst": "lat:L0",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-30",
+      "dst": "pkg:crypto_field",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-30",
+      "dst": "pkg:crypto_curve",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-30",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-30",
+      "dst": "pkg:crypto_wasm_signer",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-31",
+      "dst": "dom:d7",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-31",
+      "dst": "lat:L0",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-31",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-32",
+      "dst": "dom:d7",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-32",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-32",
+      "dst": "pkg:crypto_ffi",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-32",
+      "dst": "pkg:formal_bridge",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-33",
+      "dst": "dom:d8",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-33",
+      "dst": "lat:L2",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-33",
+      "dst": "pkg:formal_bridge",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-34",
+      "dst": "dom:d8",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-34",
+      "dst": "lat:L3",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-34",
+      "dst": "pkg:formal_bridge",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-35",
+      "dst": "dom:d8",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-35",
+      "dst": "lat:L1",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-35",
+      "dst": "pkg:formal_bridge",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-36",
+      "dst": "dom:d8",
+      "rel": "IN_DOMAIN"
+    },
+    {
+      "src": "cag:CAG-36",
+      "dst": "lat:L3",
+      "rel": "REQUIRES_RANK"
+    },
+    {
+      "src": "cag:CAG-36",
+      "dst": "pkg:formal_bridge",
+      "rel": "GOVERNS_PACKAGE"
+    },
+    {
+      "src": "cag:CAG-01",
+      "dst": "tb:A1",
+      "rel": "DEPENDS_ON_BOUNDARY"
+    },
+    {
+      "src": "cag:CAG-10",
+      "dst": "tb:A2",
+      "rel": "DEPENDS_ON_BOUNDARY"
+    },
+    {
+      "src": "cag:CAG-12",
+      "dst": "tb:A3",
+      "rel": "DEPENDS_ON_BOUNDARY"
+    },
+    {
+      "src": "cag:CAG-21",
+      "dst": "tb:A4",
+      "rel": "DEPENDS_ON_BOUNDARY"
+    },
+    {
+      "src": "cag:CAG-14",
+      "dst": "tb:A5",
+      "rel": "DEPENDS_ON_BOUNDARY"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "pkg:crypto_field",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "pkg:crypto_ffi",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "tool:jasminc",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "tool:jasmin-ct",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "tool:jasmin-checksafety",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "tool:cryptoline",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "isa:x86_64-doitm",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "gap:x86-mulx-rdx-pin",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "gap:live-ct-pres-unlinked",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "cag:CAG-02",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "cag:CAG-03",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "cag:CAG-17",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L01",
+      "dst": "cag:CAG-18",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "pkg:crypto_field",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "pkg:crypto_ffi",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "tool:jasminc",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "tool:jasmin-ct",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "tool:cryptoline",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "tool:binsec-rel",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "isa:armv8a-dit",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "gap:armv8a-no-umulh",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "gap:armv8a-no-sbcs",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "gap:armv8a-no-checksafety",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "gap:armv8a-no-slh",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "cag:CAG-02",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "cag:CAG-03",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "cag:CAG-18",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L02",
+      "dst": "cag:CAG-32",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L03",
+      "dst": "pkg:crypto_field",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L03",
+      "dst": "pkg:crypto_curve",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L03",
+      "dst": "tool:jasminc",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L03",
+      "dst": "tool:cryptoline",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L03",
+      "dst": "tool:jazzline",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L03",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L03",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L03",
+      "dst": "gap:armv8a-no-umulh",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L03",
+      "dst": "cag:CAG-02",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L03",
+      "dst": "cag:CAG-03",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L03",
+      "dst": "cag:CAG-30",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L04",
+      "dst": "pkg:crypto_field",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L04",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L04",
+      "dst": "tool:jasminc",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L04",
+      "dst": "tool:jasmin-ct",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L04",
+      "dst": "tool:cryptoline",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L04",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L04",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L04",
+      "dst": "gap:live-ct-pres-unlinked",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L04",
+      "dst": "cag:CAG-02",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L04",
+      "dst": "cag:CAG-03",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L04",
+      "dst": "cag:CAG-17",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L04",
+      "dst": "cag:CAG-18",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L05",
+      "dst": "pkg:crypto_curve",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L05",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L05",
+      "dst": "tool:jasminc",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L05",
+      "dst": "tool:jasmin-ct",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L05",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L05",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L05",
+      "dst": "gap:armv8a-no-slh",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L05",
+      "dst": "cag:CAG-04",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L05",
+      "dst": "cag:CAG-17",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L05",
+      "dst": "cag:CAG-20",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L06",
+      "dst": "pkg:crypto_curve",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L06",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L06",
+      "dst": "tool:tribble",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L06",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L06",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L06",
+      "dst": "cag:CAG-05",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L06",
+      "dst": "cag:CAG-06",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L06",
+      "dst": "cag:CAG-09",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L06",
+      "dst": "cag:CAG-11",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "pkg:crypto_field",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "pkg:crypto_ffi",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "pkg:crypto_wasm_signer",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "tool:cbmc-bitwuzla",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "tool:binsec-rel",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "isa:x86_64-doitm",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "isa:armv8a-dit",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "gap:armv8a-no-neon",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "cag:CAG-12",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "cag:CAG-14",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "cag:CAG-16",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "cag:CAG-17",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "cag:CAG-20",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L07",
+      "dst": "cag:CAG-23",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L08",
+      "dst": "pkg:crypto_ffi",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L08",
+      "dst": "tool:jasminc",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L08",
+      "dst": "tool:cbmc-bitwuzla",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L08",
+      "dst": "tool:binsec-rel",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L08",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L08",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L08",
+      "dst": "gap:live-ct-pres-unlinked",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L08",
+      "dst": "cag:CAG-19",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L08",
+      "dst": "cag:CAG-23",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L08",
+      "dst": "cag:CAG-24",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L08",
+      "dst": "cag:CAG-26",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L09",
+      "dst": "pkg:silverfire_mt",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L09",
+      "dst": "pkg:crypto_ecdsa",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L09",
+      "dst": "tool:cbmc-bitwuzla",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L09",
+      "dst": "isa:x86_64-adx-bmi2",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L09",
+      "dst": "isa:armv8a-scalar43",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L09",
+      "dst": "cag:CAG-26",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L09",
+      "dst": "cag:CAG-27",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L09",
+      "dst": "cag:CAG-28",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L09",
+      "dst": "cag:CAG-29",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "pkg:formal_bridge",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "pkg:tools-cbmc",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "pkg:tools-tribble",
+      "rel": "ACCELERATES_PACKAGE"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "tool:jasmin-ct",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "tool:jasmin-checksafety",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "tool:jazzline",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "tool:cryptoline",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "tool:binsec-rel",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "tool:cbmc-bitwuzla",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "tool:tribble",
+      "rel": "USES_TOOL"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "isa:x86_64-doitm",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "isa:armv8a-dit",
+      "rel": "TARGETS_ISA_LEVER"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "gap:jazzline-not-in-202609",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "gap:armv8a-no-checksafety",
+      "rel": "CONSTRAINED_BY"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "cag:CAG-32",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "cag:CAG-33",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "cag:CAG-34",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "cag:CAG-35",
+      "rel": "VERIFIED_BY_GATE"
+    },
+    {
+      "src": "lever:L10",
+      "dst": "cag:CAG-36",
+      "rel": "VERIFIED_BY_GATE"
+    }
+  ]
+}

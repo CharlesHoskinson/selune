@@ -1774,6 +1774,10 @@ _M0DTPB6ResultGRP29hoskinson15silverfire__cat23VerifiedEvidenceReceiptRP29hoskin
 function _M0TP29hoskinson15silverfire__cat23VerifiedEvidenceReceipt(param0) {
   this.inner = param0;
 }
+function _M0TPB5ArrayGRP29hoskinson15silverfire__cat19PinnedArtifactEntryE(param0, param1) {
+  this.buf = param0;
+  this.len = param1;
+}
 function _M0TP29hoskinson15silverfire__cat19PinnedArtifactEntry(param0, param1, param2, param3, param4, param5, param6, param7) {
   this.lane = param0;
   this.claim_id = param1;
@@ -1784,12 +1788,9 @@ function _M0TP29hoskinson15silverfire__cat19PinnedArtifactEntry(param0, param1, 
   this.trusted_revision_digest = param6;
   this.status_verified = param7;
 }
-function _M0TP29hoskinson15silverfire__cat23TrustedArtifactRegistry(param0) {
+function _M0TP29hoskinson15silverfire__cat23TrustedArtifactRegistry(param0, param1) {
   this.entries = param0;
-}
-function _M0TPB5ArrayGRP29hoskinson15silverfire__cat19PinnedArtifactEntryE(param0, param1) {
-  this.buf = param0;
-  this.len = param1;
+  this.disk_verified = param1;
 }
 function _M0DTPB6ResultGRP29hoskinson15silverfire__cat11EvidenceRefRP29hoskinson15silverfire__cat8CatErrorE3Err(param0) {
   this._0 = param0;
@@ -2010,391 +2011,384 @@ function _M0DTPC16option6OptionGOsE4Some(param0) {
 }
 _M0DTPC16option6OptionGOsE4Some.prototype.$tag = 1;
 var _M0FP092moonbitlang_2fcore_2fbuiltin_2fStringBuilder_24as_24_40moonbitlang_2fcore_2fbuiltin_2eLogger = { method_0: _M0IPB13StringBuilderPB6Logger13write__string, method_1: _M0IP016_24default__implPB6Logger16write__substringGRPB13StringBuilderE, method_2: _M0IPB13StringBuilderPB6Logger11write__view, method_3: _M0IPB13StringBuilderPB6Logger11write__char, method_4: _M0IP016_24default__implPB6Logger28write__string__interpolationGRPB13StringBuilderE, method_5: _M0IP016_24default__implPB6Logger5writeGRPB13StringBuilderE };
-var _M0MP29hoskinson22agentic__crypto__types15ResourceCeiling13default__v030N6recordS4618 = new _M0TP29hoskinson22agentic__crypto__types15ResourceCeiling(256, 1048576, 32, 64, 100000n, 10000000n);
-var _M0MP29hoskinson21agentic__crypto__core6Choice7false__N6recordS4621 = new _M0TP29hoskinson21agentic__crypto__core6Choice(0n);
+var _M0MP29hoskinson22agentic__crypto__types15ResourceCeiling13default__v030N6recordS4650 = new _M0TP29hoskinson22agentic__crypto__types15ResourceCeiling(256, 1048576, 32, 64, 100000n, 10000000n);
+var _M0MP29hoskinson21agentic__crypto__core6Choice7false__N6recordS4653 = new _M0TP29hoskinson21agentic__crypto__core6Choice(0n);
 var _M0FP29hoskinson24agentic__protocol__vocab9sha256__k = [1116352408, 1899447441, -1245643825, -373957723, 961987163, 1508970993, -1841331548, -1424204075, -670586216, 310598401, 607225278, 1426881987, 1925078388, -2132889090, -1680079193, -1046744716, -459576895, -272742522, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, -1740746414, -1473132947, -1341970488, -1084653625, -958395405, -710438585, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, -2117940946, -1838011259, -1564481375, -1474664885, -1035236496, -949202525, -778901479, -694614492, -200395387, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, -2067236844, -1933114872, -1866530822, -1538233109, -1090935817, -965641998];
-var _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7276 = { _0: "sf-stroke-primary", _1: "sf-text-primary", _2: "2.5", _3: "" };
-var _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7277 = { _0: "sf-stroke-secondary", _1: "sf-text-secondary", _2: "1.75", _3: "" };
-var _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7278 = { _0: "sf-stroke-tertiary", _1: "sf-text-tertiary", _2: "1.25", _3: "" };
-var _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7279 = { _0: "sf-stroke-text", _1: "sf-text", _2: "1.25", _3: "" };
-var _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7280 = { _0: "sf-stroke-warning", _1: "sf-text-warning", _2: "1.75", _3: "6 3 2 3" };
-var _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7281 = { _0: "sf-stroke-muted", _1: "sf-muted", _2: "1.25", _3: "" };
-var _M0FP29hoskinson15silverfire__cat12palette__forN6recordS10002 = new _M0TP29hoskinson15silverfire__cat12ThemePalette("#0B1120", "#111A2E", "#16223A", "#2D3F5E", "#F1F5F9", "#94A3B8", "#38E8C6", "#38BDF8", "#B79CFF", "#FBBF24", "#FF758F");
-var _M0FP29hoskinson15silverfire__cat12palette__forN6recordS10003 = new _M0TP29hoskinson15silverfire__cat12ThemePalette("#FAF8F5", "#F2EEE7", "#FFFFFF", "#CBD5E1", "#0F172A", "#475569", "#08665E", "#035E91", "#6324C9", "#8A3B0B", "#AD1237");
-var _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12193 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat14WireDisciplineRP29hoskinson15silverfire__cat8CatErrorE2Ok(0);
-var _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12194 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat14WireDisciplineRP29hoskinson15silverfire__cat8CatErrorE2Ok(1);
-var _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12195 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat14WireDisciplineRP29hoskinson15silverfire__cat8CatErrorE2Ok(2);
-var _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12196 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat14WireDisciplineRP29hoskinson15silverfire__cat8CatErrorE2Ok(3);
-var _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12197 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat14WireDisciplineRP29hoskinson15silverfire__cat8CatErrorE2Ok(4);
-var _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12199 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat12MultiplicityRP29hoskinson15silverfire__cat8CatErrorE2Ok(0);
-var _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12200 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat12MultiplicityRP29hoskinson15silverfire__cat8CatErrorE2Ok(1);
-var _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12201 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat12MultiplicityRP29hoskinson15silverfire__cat8CatErrorE2Ok(2);
-var _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12202 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat12MultiplicityRP29hoskinson15silverfire__cat8CatErrorE2Ok(3);
-var _M0FP29hoskinson15silverfire__cat22parse__visibility__strN6constrS12204 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat10VisibilityRP29hoskinson15silverfire__cat8CatErrorE2Ok(0);
-var _M0FP29hoskinson15silverfire__cat22parse__visibility__strN6constrS12205 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat10VisibilityRP29hoskinson15silverfire__cat8CatErrorE2Ok(1);
-var _M0MP29hoskinson22agentic__crypto__types8Digest327to__hexN3lutS4612 = "0123456789abcdef";
-var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN16sha__ecdsa__leanS10181 = "85a0dc9472cb725e48a0fdaf0860130587670433388da97eb040d63ff850f5a7";
-var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN17sha__ecdsa__quintS10182 = "0ebc952a791360939863204b86316a13b5fc4bf746c66819a41962b62049f5df";
-var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN19sha__moonprove__recS10183 = "eb448ce3be57d1c9cda8fa768d5f11d0c8feda4115844cd2fb8e0e61a98c4553";
-var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN18sha__ecdsa__oracleS10184 = "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd";
-var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN14sha__ecdsa__ctS10185 = "a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562";
-var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN8rev__rcbS10186 = "cbcc317a0d85e522bc8d9c92396be098d37d0b7c35d168ef7b4361cb2232de16";
-var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN11rev__verifyS10187 = "3d38c6559f759f13daa1b0a996ccefa41ddcad6adf8cedcf509b6921ad32e016";
-var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN10rev__assurS10188 = "b6215f23efaf518165e89aa91c6f1a3c41ee731a77bca76cc6ce7036a6ec54cc";
+var _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7308 = { _0: "sf-stroke-primary", _1: "sf-text-primary", _2: "2.5", _3: "" };
+var _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7309 = { _0: "sf-stroke-secondary", _1: "sf-text-secondary", _2: "1.75", _3: "" };
+var _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7310 = { _0: "sf-stroke-tertiary", _1: "sf-text-tertiary", _2: "1.25", _3: "" };
+var _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7311 = { _0: "sf-stroke-text", _1: "sf-text", _2: "1.25", _3: "" };
+var _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7312 = { _0: "sf-stroke-warning", _1: "sf-text-warning", _2: "1.75", _3: "6 3 2 3" };
+var _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7313 = { _0: "sf-stroke-muted", _1: "sf-muted", _2: "1.25", _3: "" };
+var _M0FP29hoskinson15silverfire__cat12palette__forN6recordS10034 = new _M0TP29hoskinson15silverfire__cat12ThemePalette("#0B1120", "#111A2E", "#16223A", "#2D3F5E", "#F1F5F9", "#94A3B8", "#38E8C6", "#38BDF8", "#B79CFF", "#FBBF24", "#FF758F");
+var _M0FP29hoskinson15silverfire__cat12palette__forN6recordS10035 = new _M0TP29hoskinson15silverfire__cat12ThemePalette("#FAF8F5", "#F2EEE7", "#FFFFFF", "#CBD5E1", "#0F172A", "#475569", "#08665E", "#035E91", "#6324C9", "#8A3B0B", "#AD1237");
+var _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12256 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat14WireDisciplineRP29hoskinson15silverfire__cat8CatErrorE2Ok(0);
+var _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12257 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat14WireDisciplineRP29hoskinson15silverfire__cat8CatErrorE2Ok(1);
+var _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12258 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat14WireDisciplineRP29hoskinson15silverfire__cat8CatErrorE2Ok(2);
+var _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12259 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat14WireDisciplineRP29hoskinson15silverfire__cat8CatErrorE2Ok(3);
+var _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12260 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat14WireDisciplineRP29hoskinson15silverfire__cat8CatErrorE2Ok(4);
+var _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12262 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat12MultiplicityRP29hoskinson15silverfire__cat8CatErrorE2Ok(0);
+var _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12263 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat12MultiplicityRP29hoskinson15silverfire__cat8CatErrorE2Ok(1);
+var _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12264 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat12MultiplicityRP29hoskinson15silverfire__cat8CatErrorE2Ok(2);
+var _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12265 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat12MultiplicityRP29hoskinson15silverfire__cat8CatErrorE2Ok(3);
+var _M0FP29hoskinson15silverfire__cat22parse__visibility__strN6constrS12267 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat10VisibilityRP29hoskinson15silverfire__cat8CatErrorE2Ok(0);
+var _M0FP29hoskinson15silverfire__cat22parse__visibility__strN6constrS12268 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat10VisibilityRP29hoskinson15silverfire__cat8CatErrorE2Ok(1);
+var _M0MP29hoskinson22agentic__crypto__types8Digest327to__hexN3lutS4644 = "0123456789abcdef";
+var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverifiedN8rev__rcbS10234 = "cbcc317a0d85e522bc8d9c92396be098d37d0b7c35d168ef7b4361cb2232de16";
+var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverifiedN11rev__verifyS10235 = "3d38c6559f759f13daa1b0a996ccefa41ddcad6adf8cedcf509b6921ad32e016";
+var _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverifiedN10rev__assurS10236 = "b6215f23efaf518165e89aa91c6f1a3c41ee731a77bca76cc6ce7036a6ec54cc";
 var _M0FPB4seed = _M0FPB12random__seed();
-var _M0FP29hoskinson15silverfire__cat36validate__assurance__diagram_2einnerN6recordS10933 = new _M0TPC16string10StringView("lane:", 0, 5);
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11018 = { _0: 0, _1: "moon prove (default pinned; + machine-int)" };
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11019 = { _0: 1, _1: "Quint Custody + 10 Mutants" };
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11020 = { _0: 2, _1: "Lean 4 Mathlib (L1/L2/L3)" };
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11021 = { _0: 3, _1: "Multi-Oracle + Wycheproof (4-target)" };
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11022 = { _0: 4, _1: "Native CT Timing Receipt" };
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11023 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition11PrimaryLane(0);
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11024 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition11PrimaryLane(1);
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11025 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition11PrimaryLane(2);
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11026 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition11PrimaryLane(3);
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11027 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition11PrimaryLane(4);
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11028 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition21NonUpgradableBoundary("Cryptographic hardness & physical fault scope");
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11029 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition17UnsupportedTarget("Native custody only; no pure-MoonBit GC wipe");
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6recordS11030 = new _M0TP29hoskinson15silverfire__cat19AssuranceEntailment("ent_limbs_ok", "row_limbs", "lane:MoonProve", "Discharged by pinned default-prelude moon prove receipt", false);
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6recordS11031 = new _M0TP29hoskinson15silverfire__cat19AssuranceEntailment("ent_illegal_a1_upgrade", "row_assumptions", "lane:Lean4", "False claim that Lean4 discharges ECDLP", true);
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11032 = new _M0DTP29hoskinson15silverfire__cat8CatError17BoundaryViolation("ent_illegal_a1_upgrade", "row_assumptions");
-var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11033 = new _M0DTP29hoskinson15silverfire__cat8CatError27StatusMonotonicityViolation("dep_illegal_upgrade", "Proved", "NonUpgradable");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11538 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("SignInputs");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11539 = new _M0TP29hoskinson15silverfire__cat10CommObject("z_prod", "Z", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11538, 1, 0);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11540 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11541 = new _M0TP29hoskinson15silverfire__cat10CommObject("fn_r", "F_n", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11540, 0, 1);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11542 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11543 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11544 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11545 = new _M0TP29hoskinson15silverfire__cat10CommObject("fn_s", "F_n", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11544, 2, 1);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11546 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ValidBranch");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11547 = new _M0TP29hoskinson15silverfire__cat10CommObject("sig_in", "Sig", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11546, 3, 0);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11548 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("EcdsaVerifyOutcome (1 + String; schematic Sig + Err)");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11549 = new _M0TP29hoskinson15silverfire__cat10CommObject("ver_sum", "Sig + Err", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11548, 4, 0);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11550 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("Invalid(String)");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11551 = new _M0TP29hoskinson15silverfire__cat10CommObject("err_in", "Err", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11550, 5, 0);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11552 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("match outcome");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11553 = new _M0TP29hoskinson15silverfire__cat10CommObject("t_match", "T", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11552, 4, 1);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11554 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("Candidate (x, y) with y^2 o m = (x^3 + ax + b) o m");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11555 = new _M0TP29hoskinson15silverfire__cat10CommObject("z_cand", "Z", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11554, 7, 0);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11556 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("AffinePointSecp256k1 / AffinePointP256");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11557 = new _M0TP29hoskinson15silverfire__cat10CommObject("e_eq", "E_aff(F_p)", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11556, 6, 1);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11558 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11559 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11560 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11561 = new _M0TP29hoskinson15silverfire__cat10CommObject("fp_cod", "F_p", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11560, 8, 1);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11562 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Beta law (Product projection r; schematic Signature / repo RawSignedSecp256k1)");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11563 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Beta law (Product projection s; schematic Signature / repo RawSignedSecp256k1)");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11564 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Beta law (Coproduct Valid branch; repo EcdsaVerifyOutcome::Valid = 1)");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11565 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Beta law (Coproduct Invalid branch; repo EcdsaVerifyOutcome::Invalid(String))");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11566 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Equalizer condition on finite affine locus E_aff(F_p) (full group E(F_p) = E_aff(F_p) U {O})");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11567 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Universal factorization into E_aff(F_p) (requires equalizer premise on m)");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11568 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("Unit");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11569 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("AffinePointSecp256k1");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11570 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11571 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11572 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11573 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("Unit");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11574 = new _M0TP29hoskinson15silverfire__cat10CommObject("pt_01", "1", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11573, 0, 0);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11575 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("AffinePointSecp256k1");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11576 = new _M0TP29hoskinson15silverfire__cat10CommObject("e_eq", "E_aff(F_p)", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11575, 0, 1);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11577 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11578 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11579 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11580 = new _M0TP29hoskinson15silverfire__cat10CommObject("fp_cod", "F_p", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11579, 2, 1);
-var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11581 = new _M0DTP29hoskinson15silverfire__cat8CatError20ContradictoryWitness("cf_eq_fork", "cf_off_curve_01");
-var _M0MPC16string6String4trimN6recordS1891 = new _M0TPC16string10StringView("\t\n\r ", 0, 4);
-var _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6613 = new _M0TPC16string10StringView("", 0, 0);
-var _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6614 = new _M0TPC16string10StringView("", 0, 0);
-var _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6615 = new _M0TPC16string10StringView("", 0, 0);
-var _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6616 = new _M0TPC16string10StringView("", 0, 0);
-var _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6recordS6002 = new _M0TPC16string10StringView("step:", 0, 5);
-var _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6recordS6003 = new _M0TPC16string10StringView("convert:", 0, 8);
-var _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6004 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("checked.declared_effects count disagrees with reconstructed terminal path");
-var _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6005 = new _M0DTPB6ResultGRP29hoskinson24agentic__protocol__vocab12ProtocolTermRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6004);
-var _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6006 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("checked protocol has empty path");
-var _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6007 = new _M0DTPB6ResultGRP29hoskinson24agentic__protocol__vocab12ProtocolTermRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6006);
-var _M0FP29hoskinson15silverfire__cat19extract__curve__tagN6recordS5384 = new _M0TPC16string10StringView("ecdsa.", 0, 6);
-var _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6915 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("CheckedProtocol does not match supplied ProtocolProfile or PrimitiveRegistry digest/revision");
-var _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6916 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat22ValidatedStringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6915);
-var _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6917 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("ProtocolTerm failed elaboration against profile/registry");
-var _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6918 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat22ValidatedStringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6917);
-var _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6919 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("re-elaborated ProtocolTerm does not match CheckedProtocol description_digest, boundary, or declared effects");
-var _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6920 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat22ValidatedStringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6919);
-var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5234 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind14ProviderAction("native_ecdsa_sign_core");
-var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5235 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind9ReadState("stored_authenticated_q");
-var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5236 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind10WriteState("custody_journal");
-var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5237 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind14ProviderAction("native_release_signature");
-var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5238 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind10WriteState("custody_journal");
-var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5239 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind9ReadState("stored_authenticated_q");
-var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5240 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind9ReadState("stored_authenticated_q");
-var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6recordS5241 = new _M0TP29hoskinson24agentic__protocol__vocab18ParallelEffectRule("law.ecdsa_read_stored_q_commute", _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5239, _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5240, true);
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10204 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("failed to build ECDSA secp256k1 profile");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10205 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10204);
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10206 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("failed to elaborate ECDSA signing pipeline");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10207 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10206);
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10208 = "illegal_copy_k";
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10209 = new _M0DTP29hoskinson15silverfire__cat8CatError11IllegalCopy("illegal_copy_k", 0);
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN5tupleS10210 = { _0: "domain", _1: "ecdsa.p256" };
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN5tupleS10211 = { _0: "curve", _1: "p256" };
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10212 = new _M0DTP29hoskinson15silverfire__cat7WireEnd10BoundaryIn(0);
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10213 = new _M0DTP29hoskinson15silverfire__cat7WireEnd11BoundaryOut(0);
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10214 = new _M0DTP29hoskinson15silverfire__cat8CatError9ErasedTag("w_erased_curve", "curve", "secp256k1", "p256");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10775 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("SignDom");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10776 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10777 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10778 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10779 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("<G>");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10780 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ValidPairs");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10781 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ValidPairs");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10782 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr8Quotient(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10781, "C_2");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10783 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("SignDom");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10784 = new _M0TP29hoskinson15silverfire__cat10CommObject("sig_dom", "SignDomain (sk=z+rd)", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10783, 0, 0);
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10785 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10786 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10787 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10788 = new _M0TP29hoskinson15silverfire__cat10CommObject("fn", "F_n (k)", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10787, 0, 1);
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10789 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("<G>");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10790 = new _M0TP29hoskinson15silverfire__cat10CommObject("subg", "<G> (Order-n Subgroup)", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10789, 1, 1);
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10791 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ValidPairs");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10792 = new _M0TP29hoskinson15silverfire__cat10CommObject("x_valid", "X (VerifyEq pairs)", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10791, 2, 0);
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10793 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ValidPairs");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10794 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr8Quotient(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10793, "C_2");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10795 = new _M0TP29hoskinson15silverfire__cat10CommObject("x_quot", "X / C_2 (Orbits)", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10794, 3, 0);
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10796 = new _M0DTP29hoskinson15silverfire__cat13UniversalKind15QuotientSection("StrictLowS canonical section of C_2 malleability quotient");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10797 = new _M0DTP29hoskinson15silverfire__cat8CatError21BrokenPathComposition("bad_broken_path", "fn2 != fn");
-var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN16sha__ecdsa__leanS10798 = "85a0dc9472cb725e48a0fdaf0860130587670433388da97eb040d63ff850f5a7";
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11496 = new _M0DTP29hoskinson15silverfire__cat12CategoryKind15StateTransition("CIP-1694-RATIFY");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11497 = new _M0DTP29hoskinson15silverfire__cat12CategoryKind15StateTransition("CIP-1694-ENACT");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11498 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("GovActionState");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11499 = new _M0TP29hoskinson15silverfire__cat10CommObject("rat_prop", "Ratified Proposal", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11498, 0, 0);
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11500 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("GovQueue");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11501 = new _M0TP29hoskinson15silverfire__cat10CommObject("rat_pruned", "Pruned Lineage Queue", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11500, 0, 1);
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11502 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("RefundDelta");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11503 = new _M0TP29hoskinson15silverfire__cat10CommObject("rat_expired", "Expired Action Refund", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11502, 0, 2);
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11504 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("EnactState");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11505 = new _M0TP29hoskinson15silverfire__cat10CommObject("en_state", "EnactState(t)", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11504, 1, 0);
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11506 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("EnactState");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11507 = new _M0TP29hoskinson15silverfire__cat10CommObject("en_next", "EnactState(t+1)", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11506, 1, 1);
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11508 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("LovelaceDelta");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11509 = new _M0TP29hoskinson15silverfire__cat10CommObject("en_treasury", "Deposit & Refund Pool", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11508, 1, 2);
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11510 = new _M0TP29hoskinson15silverfire__cat13FunctorObjMap("rat_prop", "en_state");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11511 = new _M0TP29hoskinson15silverfire__cat13FunctorObjMap("rat_pruned", "en_next");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11512 = new _M0TP29hoskinson15silverfire__cat13FunctorObjMap("rat_expired", "en_treasury");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11513 = new _M0TP29hoskinson15silverfire__cat15FunctorArrowMap("a_ratify", "t_enact");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11514 = new _M0TP29hoskinson15silverfire__cat15FunctorArrowMap("a_expire", "t_refund");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11515 = new _M0TP29hoskinson15silverfire__cat17NatTransComponent("rat_prop", "eta_prop", "sumDep(t)");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11516 = new _M0TP29hoskinson15silverfire__cat17NatTransComponent("rat_pruned", "eta_pruned", "sumDep(t+1)");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11517 = new _M0TP29hoskinson15silverfire__cat17NatTransComponent("rat_expired", "id_treasury", "id_pool");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11518 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Open [?]: spec/cardano_conway_proofs.lean proves conway_epoch_refund_conserved (L189) & forest_prune_single_refund (L553), not composite sumDep naturality");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11519 = new _M0TP29hoskinson15silverfire__cat13NatSquareDecl("a_ratify", "t_enact", "id_treasury", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11518);
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11520 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Open [?]: expiry generator included honestly; forest_prune_single_refund (L553) partitions prunedOrExpired deposits without claiming functorial naturality");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11521 = new _M0TP29hoskinson15silverfire__cat13NatSquareDecl("a_expire", "t_refund", "id_treasury", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11520);
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN5tupleS11522 = { _0: 2, _1: "Lean 4" };
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11523 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition17UnsupportedTarget("Explicitly out of scope for Conway RATIFY/ENACT functor");
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11524 = new _M0TP29hoskinson15silverfire__cat19AssuranceEntailment("ent_illegal_uplc_claim", "row_uplc_byron", "lane:Lean4", "Attempt to claim full UPLC/Byron coverage", true);
-var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11525 = new _M0DTP29hoskinson15silverfire__cat8CatError17BoundaryViolation("ent_illegal_uplc_claim", "row_uplc_byron");
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11176 = { _0: "era", _1: "conway" };
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11177 = { _0: "conserved", _1: "true" };
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11178 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ConwayEnv");
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11179 = { _0: "era", _1: "conway" };
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11180 = { _0: "stage", _1: "certs" };
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11181 = { _0: "era", _1: "conway" };
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11182 = { _0: "stage", _1: "gov" };
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11183 = { _0: "era", _1: "conway" };
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11184 = { _0: "stage", _1: "utxow" };
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11185 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ConwayBlockDelta");
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11186 = "phase2_drop_collateral";
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11187 = new _M0DTP29hoskinson15silverfire__cat8CatError14IllegalDiscard("phase2_drop_collateral", 0);
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11188 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("GovState");
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11189 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("utxow_node", 0);
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11190 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("gov_node", 0);
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11191 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("gov_node", 0);
-var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11192 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("utxow_node", 0);
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11140 = new _M0DTP29hoskinson15silverfire__cat12CategoryKind3Mod("Z");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11141 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11142 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11143 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11144 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11145 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11146 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11147 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G_T");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6recordS11148 = new _M0TP29hoskinson15silverfire__cat10CommObject("gt", "G_T", _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11147, 1, 1);
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11149 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1_PoP");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11150 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11151 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1_PoP");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11152 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11153 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1_PoP");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11154 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11155 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G_T");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6recordS11156 = new _M0TP29hoskinson15silverfire__cat10CommObject("pop_gt", "G_T", _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11155, 3, 1);
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11157 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Textbook IETF BLS12-381 bilinearity reference (no pinned repo proof artifact yet)");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11158 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Separate key-admission predicate (not a natural transformation); required before multi-key aggregation to block rogue-key cancellation");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11159 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11160 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11161 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G_T");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6recordS11162 = new _M0TP29hoskinson15silverfire__cat10CommObject("gt", "G_T", _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11161, 1, 0);
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11163 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1");
-var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11164 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10728 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("C*(F_p)");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10729 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("C*(F_p)");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10730 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("C*(F_p)");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10731 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("E(F_p)");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10732 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("E(F_p)");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10733 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("E(F_p)");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10734 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("C*(F_p)");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10735 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("C*(F_p)");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10736 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("C*(F_p)");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10737 = new _M0TP29hoskinson15silverfire__cat10CommObject("cx", "C* (Projective)", _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10736, 1, 0);
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10738 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("E(F_p)");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10739 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("E(F_p)");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10740 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("E(F_p)");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10741 = new _M0TP29hoskinson15silverfire__cat10CommObject("e_grp", "E(F_p) (Group)", _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10740, 1, 1);
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10742 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("79");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10743 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("79");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10744 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("79");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10745 = new _M0TP29hoskinson15silverfire__cat10CommObject("fp", "F_79 (Base Field)", _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10744, 3, 0);
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10746 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("67");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10747 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("67");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10748 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("67");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10749 = new _M0TP29hoskinson15silverfire__cat10CommObject("fn", "F_67 (Scalar Field)", _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10748, 3, 1);
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10750 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("79");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10751 = new _M0TP29hoskinson15silverfire__cat10CommObject("fp", "F_79", _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10750, 0, 0);
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10752 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("67");
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10753 = new _M0TP29hoskinson15silverfire__cat10CommObject("fn", "F_67", _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10752, 1, 0);
-var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10754 = new _M0DTP29hoskinson15silverfire__cat8CatError22CharacteristicMismatch("fake_hom_79_67", "79", "67");
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11081 = { _0: "role", _1: "prover" };
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11082 = { _0: "group", _1: "G" };
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11083 = { _0: "role", _1: "ephemeral" };
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11084 = { _0: "group", _1: "G" };
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11085 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("Bytes");
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11086 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("PointG");
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11087 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("q");
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11088 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("q");
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11089 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("Bool");
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11090 = new _M0DTP29hoskinson15silverfire__cat8CellKind10SubDiagram("schnorr-forking-pullback");
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11091 = new _M0DTP29hoskinson15silverfire__cat7WireEnd10BoundaryIn(0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11092 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("respond_z", 0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11093 = new _M0DTP29hoskinson15silverfire__cat7WireEnd10BoundaryIn(1);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11094 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("commit_r", 0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11095 = new _M0DTP29hoskinson15silverfire__cat7WireEnd10BoundaryIn(2);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11096 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("fs_challenge", 1);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11097 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("commit_r", 0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11098 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("respond_z", 1);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11099 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("commit_r", 1);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11100 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("copy_R", 0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11101 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("copy_R", 0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11102 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("fs_challenge", 0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11103 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("copy_R", 1);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11104 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("verify_fork_box", 0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11105 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("fs_challenge", 0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11106 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("copy_c", 0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11107 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("copy_c", 0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11108 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("respond_z", 2);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11109 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("copy_c", 1);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11110 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("verify_fork_box", 1);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11111 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("respond_z", 0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11112 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("verify_fork_box", 2);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11113 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("verify_fork_box", 0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11114 = new _M0DTP29hoskinson15silverfire__cat7WireEnd11BoundaryOut(0);
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11115 = "illegal_delta_r";
-var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11116 = new _M0DTP29hoskinson15silverfire__cat8CatError11IllegalCopy("illegal_delta_r", 0);
-var _M0FP29hoskinson15silverfire__cat23layout__string__diagramN5tupleS9801 = { _0: 195, _1: 92 };
-var _M0FP29hoskinson15silverfire__cat23layout__string__diagramN5tupleS9802 = { _0: 44, _1: 92 };
-var _M0FP29hoskinson15silverfire__cat28layout__commutative__diagramN5tupleS9517 = { _0: 96, _1: 112, _2: 196, _3: 62 };
-var _M0FP29hoskinson15silverfire__cat28layout__commutative__diagramN5tupleS9518 = { _0: 360, _1: 112, _2: 196, _3: 62 };
-var _M0MPC16string10StringView4findN6constrS1313 = 0;
-var _M0FP29hoskinson15silverfire__cat21emit__math__line__xmlN6recordS7142 = new _M0TPC16string10StringView("⊗ℤ", 0, 2);
-var _M0FP29hoskinson15silverfire__cat26emit__comm__universal__rowN6constrS8155 = "(η)  ⟨π₁, π₂⟩ = id_(𝔽ₙ × 𝔽ₙ) — Eta uniqueness law for pairing ⟨f, g⟩";
-var _M0FP29hoskinson15silverfire__cat26emit__comm__universal__rowN6constrS8156 = "(η)  [ι₁, ι₂] = id_(Sig + Err) — Eta uniqueness law for case match [h₁, h₂]";
-var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8122 = new _M0TPC16string10StringView("Beta law", 0, 8);
-var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8123 = { _0: "sf-math sf-text-secondary", _1: "face-universal", _2: "(β)  ", _3: true };
-var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8124 = new _M0TPC16string10StringView("Eta law", 0, 7);
-var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8125 = { _0: "sf-math sf-text-secondary", _1: "face-universal", _2: "(η)  ", _3: true };
-var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8126 = new _M0TPC16string10StringView("Equalizer condition", 0, 19);
-var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8127 = { _0: "sf-math sf-text-secondary", _1: "face-universal", _2: "(Eq)  ", _3: true };
-var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8128 = new _M0TPC16string10StringView("Universal factorization", 0, 23);
-var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8129 = { _0: "sf-math sf-text-secondary", _1: "face-universal", _2: "(Univ)  ", _3: true };
-var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8130 = new _M0TPC16string10StringView("Definitional universal property", 0, 31);
-var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8131 = { _0: "sf-math sf-text-secondary", _1: "face-universal", _2: "(Univ)  ", _3: true };
-var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8132 = { _0: "sf-math sf-muted", _1: "face-unknown", _2: "(?)  ", _3: false };
-var _M0FP29hoskinson15silverfire__cat18render__comm__gridN6recordS8410 = new _M0TPC16string10StringView("exists!", 0, 7);
-var _M0FP29hoskinson15silverfire__cat18render__comm__gridN6recordS8411 = new _M0TPC16string10StringView("∃!", 0, 2);
-var _M0FP29hoskinson15silverfire__cat16parse__wire__endN6constrS12303 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("WireEnd must be a JSON object");
-var _M0FP29hoskinson15silverfire__cat16parse__wire__endN6constrS12304 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat7WireEndRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat16parse__wire__endN6constrS12303);
-var _M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12328 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("feedback_guards entries must be JSON objects");
-var _M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12329 = new _M0DTPB6ResultGRPB5ArrayGUssRP29hoskinson15silverfire__cat8TypeExprEERP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12328);
-var _M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12330 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("field 'feedback_guards' must be an array");
-var _M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12331 = new _M0DTPB6ResultGRPB5ArrayGUssRP29hoskinson15silverfire__cat8TypeExprEERP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12330);
-var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12207 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("field 'type' must be a string");
-var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12208 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat8TypeExprRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12207);
-var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12209 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("field 'ty' must be a string");
-var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12210 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat8TypeExprRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12209);
-var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12211 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("all values in 'tags' object must be strings");
-var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12212 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat8TypeExprRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12211);
-var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12213 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("field 'tags' must be a JSON object");
-var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12214 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat8TypeExprRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12213);
-var _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12236 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("multiplicity must be a string");
-var _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12237 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat7CatPortRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12236);
-var _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12238 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("visibility must be a string");
-var _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12239 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat7CatPortRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12238);
-var _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12240 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("port entry must be a JSON object");
-var _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12241 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat7CatPortRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12240);
-var _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS11997 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("truncated \\uXXXX escape");
-var _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS11998 = new _M0DTPB6ResultGiRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS11997);
-var _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS11999 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("invalid hex digit in \\uXXXX escape");
-var _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS12000 = new _M0DTPB6ResultGiRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS11999);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12010 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("unterminated escape sequence");
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12011 = new _M0DTPB6ResultGsRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12010);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12012 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("unpaired high UTF-16 surrogate");
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12013 = new _M0DTPB6ResultGsRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12012);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12014 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("invalid low UTF-16 surrogate");
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12015 = new _M0DTPB6ResultGsRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12014);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12016 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("unpaired low UTF-16 surrogate");
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12017 = new _M0DTPB6ResultGsRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12016);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12018 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("unterminated string");
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12019 = new _M0DTPB6ResultGsRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12018);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__intN6constrS12046 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("integer overflow in JSON input");
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__intN6constrS12047 = new _M0DTPB6ResultGiRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__intN6constrS12046);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12073 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("unexpected end of JSON");
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12074 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12073);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12075 = 93;
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12076 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("expected ',' or ']' in array");
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12077 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12076);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12078 = 125;
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12079 = 58;
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12080 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("expected ',' or '}' in object");
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12081 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12080);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12082 = new _M0DTP29hoskinson15silverfire__cat4JVal5JBool(true);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12083 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE2Ok(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12082);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12084 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("invalid literal starting with 't'");
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12085 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12084);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12086 = new _M0DTP29hoskinson15silverfire__cat4JVal5JBool(false);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12087 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE2Ok(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12086);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12088 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("invalid literal starting with 'f'");
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12089 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12088);
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12090 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("invalid literal starting with 'n'");
-var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12091 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12090);
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12361 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("root must be a JSON object");
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12362 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12361);
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12363 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("unexpected trailing tokens after JSON root");
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12364 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12363);
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12365 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("box_class must be a string");
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12366 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12365);
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12367 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("cell entry must be an object");
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12368 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12367);
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12369 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("cells must be an array");
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12370 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12369);
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12371 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("wire missing source");
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12372 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12371);
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12373 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("wire missing sink");
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12374 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12373);
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12375 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("wire visibility must be a string");
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12376 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12375);
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12377 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("wire entry must be an object");
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12378 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12377);
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12379 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("wires must be an array");
-var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12380 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12379);
+var _M0FP29hoskinson15silverfire__cat36validate__assurance__diagram_2einnerN6recordS10996 = new _M0TPC16string10StringView("lane:", 0, 5);
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11081 = { _0: 0, _1: "moon prove (default pinned; + machine-int)" };
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11082 = { _0: 1, _1: "Quint Custody + 10 Mutants" };
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11083 = { _0: 2, _1: "Lean 4 Mathlib (L1/L2/L3)" };
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11084 = { _0: 3, _1: "Multi-Oracle + Wycheproof (4-target)" };
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11085 = { _0: 4, _1: "Native CT Timing Receipt" };
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11086 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition11PrimaryLane(0);
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11087 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition11PrimaryLane(1);
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11088 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition11PrimaryLane(2);
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11089 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition11PrimaryLane(3);
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11090 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition11PrimaryLane(4);
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11091 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition21NonUpgradableBoundary("Cryptographic hardness & physical fault scope");
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11092 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition17UnsupportedTarget("Native custody only; no pure-MoonBit GC wipe");
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6recordS11093 = new _M0TP29hoskinson15silverfire__cat19AssuranceEntailment("ent_limbs_ok", "row_limbs", "lane:MoonProve", "Discharged by pinned default-prelude moon prove receipt", false);
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6recordS11094 = new _M0TP29hoskinson15silverfire__cat19AssuranceEntailment("ent_illegal_a1_upgrade", "row_assumptions", "lane:Lean4", "False claim that Lean4 discharges ECDLP", true);
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11095 = new _M0DTP29hoskinson15silverfire__cat8CatError17BoundaryViolation("ent_illegal_a1_upgrade", "row_assumptions");
+var _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11096 = new _M0DTP29hoskinson15silverfire__cat8CatError27StatusMonotonicityViolation("dep_illegal_upgrade", "Proved", "NonUpgradable");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11601 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("SignInputs");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11602 = new _M0TP29hoskinson15silverfire__cat10CommObject("z_prod", "Z", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11601, 1, 0);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11603 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11604 = new _M0TP29hoskinson15silverfire__cat10CommObject("fn_r", "F_n", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11603, 0, 1);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11605 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11606 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11607 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11608 = new _M0TP29hoskinson15silverfire__cat10CommObject("fn_s", "F_n", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11607, 2, 1);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11609 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ValidBranch");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11610 = new _M0TP29hoskinson15silverfire__cat10CommObject("sig_in", "Sig", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11609, 3, 0);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11611 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("EcdsaVerifyOutcome (1 + EcdsaRejectReason; schematic Sig + Err)");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11612 = new _M0TP29hoskinson15silverfire__cat10CommObject("ver_sum", "Sig + Err", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11611, 4, 0);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11613 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("Invalid(EcdsaRejectReason)");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11614 = new _M0TP29hoskinson15silverfire__cat10CommObject("err_in", "Err", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11613, 5, 0);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11615 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("match outcome");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11616 = new _M0TP29hoskinson15silverfire__cat10CommObject("t_match", "T", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11615, 4, 1);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11617 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("Candidate (x, y) with y^2 o m = (x^3 + ax + b) o m");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11618 = new _M0TP29hoskinson15silverfire__cat10CommObject("z_cand", "Z", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11617, 7, 0);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11619 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("AffinePointSecp256k1 / AffinePointP256 (Fe9Secp256k1 / Fe9P256)");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11620 = new _M0TP29hoskinson15silverfire__cat10CommObject("e_eq", "E_aff(F_p)", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11619, 6, 1);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11621 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11622 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11623 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11624 = new _M0TP29hoskinson15silverfire__cat10CommObject("fp_cod", "F_p", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11623, 8, 1);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11625 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Beta law (Product projection r; schematic Signature / repo RawSignedSecp256k1)");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11626 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Beta law (Product projection s; schematic Signature / repo RawSignedSecp256k1)");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11627 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Beta law (Coproduct Valid branch; repo EcdsaVerifyOutcome::Valid = 1)");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11628 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Beta law (Coproduct Invalid branch; repo EcdsaVerifyOutcome::Invalid(EcdsaRejectReason))");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11629 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Equalizer condition on finite affine locus E_aff(F_p) (full group E(F_p) = E_aff(F_p) U {O})");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11630 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Universal factorization into E_aff(F_p) (requires equalizer premise on m)");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11631 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("Unit");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11632 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("AffinePointSecp256k1");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11633 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11634 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11635 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11636 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("Unit");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11637 = new _M0TP29hoskinson15silverfire__cat10CommObject("pt_01", "1", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11636, 0, 0);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11638 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("AffinePointSecp256k1");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11639 = new _M0TP29hoskinson15silverfire__cat10CommObject("e_eq", "E_aff(F_p)", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11638, 0, 1);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11640 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11641 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11642 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("p");
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11643 = new _M0TP29hoskinson15silverfire__cat10CommObject("fp_cod", "F_p", _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11642, 2, 1);
+var _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11644 = new _M0DTP29hoskinson15silverfire__cat8CatError20ContradictoryWitness("cf_eq_fork", "cf_off_curve_01");
+var _M0MPC16string6String4trimN6recordS1923 = new _M0TPC16string10StringView("\t\n\r ", 0, 4);
+var _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6645 = new _M0TPC16string10StringView("", 0, 0);
+var _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6646 = new _M0TPC16string10StringView("", 0, 0);
+var _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6647 = new _M0TPC16string10StringView("", 0, 0);
+var _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6648 = new _M0TPC16string10StringView("", 0, 0);
+var _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6recordS6034 = new _M0TPC16string10StringView("step:", 0, 5);
+var _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6recordS6035 = new _M0TPC16string10StringView("convert:", 0, 8);
+var _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6036 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("checked.declared_effects count disagrees with reconstructed terminal path");
+var _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6037 = new _M0DTPB6ResultGRP29hoskinson24agentic__protocol__vocab12ProtocolTermRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6036);
+var _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6038 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("checked protocol has empty path");
+var _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6039 = new _M0DTPB6ResultGRP29hoskinson24agentic__protocol__vocab12ProtocolTermRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6038);
+var _M0FP29hoskinson15silverfire__cat19extract__curve__tagN6recordS5416 = new _M0TPC16string10StringView("ecdsa.", 0, 6);
+var _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6947 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("CheckedProtocol does not match supplied ProtocolProfile or PrimitiveRegistry digest/revision");
+var _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6948 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat22ValidatedStringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6947);
+var _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6949 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("ProtocolTerm failed elaboration against profile/registry");
+var _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6950 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat22ValidatedStringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6949);
+var _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6951 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("re-elaborated ProtocolTerm does not match CheckedProtocol description_digest, boundary, or declared effects");
+var _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6952 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat22ValidatedStringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6951);
+var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5266 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind14ProviderAction("native_ecdsa_sign_core");
+var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5267 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind9ReadState("stored_authenticated_q");
+var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5268 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind10WriteState("custody_journal");
+var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5269 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind14ProviderAction("native_release_signature");
+var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5270 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind10WriteState("custody_journal");
+var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5271 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind9ReadState("stored_authenticated_q");
+var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5272 = new _M0DTP29hoskinson24agentic__protocol__vocab10EffectKind9ReadState("stored_authenticated_q");
+var _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6recordS5273 = new _M0TP29hoskinson24agentic__protocol__vocab18ParallelEffectRule("law.ecdsa_read_stored_q_commute", _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5271, _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5272, true);
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10258 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("failed to build ECDSA secp256k1 profile");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10259 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10258);
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10260 = new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch("failed to elaborate ECDSA signing pipeline");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10261 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10260);
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10262 = "illegal_copy_k";
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10263 = new _M0DTP29hoskinson15silverfire__cat8CatError11IllegalCopy("illegal_copy_k", 0);
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN5tupleS10264 = { _0: "curve", _1: "p256" };
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10265 = new _M0DTP29hoskinson15silverfire__cat7WireEnd10BoundaryIn(0);
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10266 = new _M0DTP29hoskinson15silverfire__cat7WireEnd11BoundaryOut(0);
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10267 = new _M0DTP29hoskinson15silverfire__cat8CatError9ErasedTag("w_erased_curve", "curve", "secp256k1", "p256");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10838 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("SignDom");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10839 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10840 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10841 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10842 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("<G>");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10843 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ValidPairs");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10844 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ValidPairs");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10845 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr8Quotient(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10844, "C_2");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10846 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("SignDom");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10847 = new _M0TP29hoskinson15silverfire__cat10CommObject("sig_dom", "SignDomain (sk=z+rd)", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10846, 0, 0);
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10848 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10849 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10850 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("n");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10851 = new _M0TP29hoskinson15silverfire__cat10CommObject("fn", "F_n (k)", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10850, 0, 1);
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10852 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("<G>");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10853 = new _M0TP29hoskinson15silverfire__cat10CommObject("subg", "<G> (Order-n Subgroup)", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10852, 1, 1);
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10854 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ValidPairs");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10855 = new _M0TP29hoskinson15silverfire__cat10CommObject("x_valid", "X (VerifyEq pairs)", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10854, 2, 0);
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10856 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ValidPairs");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10857 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr8Quotient(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10856, "C_2");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10858 = new _M0TP29hoskinson15silverfire__cat10CommObject("x_quot", "X / C_2 (Orbits)", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10857, 3, 0);
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10859 = new _M0DTP29hoskinson15silverfire__cat13UniversalKind15QuotientSection("StrictLowS canonical section of C_2 malleability quotient");
+var _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10860 = new _M0DTP29hoskinson15silverfire__cat8CatError21BrokenPathComposition("bad_broken_path", "fn2 != fn");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11559 = new _M0DTP29hoskinson15silverfire__cat12CategoryKind15StateTransition("CIP-1694-RATIFY");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11560 = new _M0DTP29hoskinson15silverfire__cat12CategoryKind15StateTransition("CIP-1694-ENACT");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11561 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("GovActionState");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11562 = new _M0TP29hoskinson15silverfire__cat10CommObject("rat_prop", "Ratified Proposal", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11561, 0, 0);
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11563 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("GovQueue");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11564 = new _M0TP29hoskinson15silverfire__cat10CommObject("rat_pruned", "Pruned Lineage Queue", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11563, 0, 1);
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11565 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("RefundDelta");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11566 = new _M0TP29hoskinson15silverfire__cat10CommObject("rat_expired", "Expired Action Refund", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11565, 0, 2);
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11567 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("EnactState");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11568 = new _M0TP29hoskinson15silverfire__cat10CommObject("en_state", "EnactState(t)", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11567, 1, 0);
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11569 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("EnactState");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11570 = new _M0TP29hoskinson15silverfire__cat10CommObject("en_next", "EnactState(t+1)", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11569, 1, 1);
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11571 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("LovelaceDelta");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11572 = new _M0TP29hoskinson15silverfire__cat10CommObject("en_treasury", "Deposit & Refund Pool", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11571, 1, 2);
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11573 = new _M0TP29hoskinson15silverfire__cat13FunctorObjMap("rat_prop", "en_state");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11574 = new _M0TP29hoskinson15silverfire__cat13FunctorObjMap("rat_pruned", "en_next");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11575 = new _M0TP29hoskinson15silverfire__cat13FunctorObjMap("rat_expired", "en_treasury");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11576 = new _M0TP29hoskinson15silverfire__cat15FunctorArrowMap("a_ratify", "t_enact");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11577 = new _M0TP29hoskinson15silverfire__cat15FunctorArrowMap("a_expire", "t_refund");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11578 = new _M0TP29hoskinson15silverfire__cat17NatTransComponent("rat_prop", "eta_prop", "sumDep(t)");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11579 = new _M0TP29hoskinson15silverfire__cat17NatTransComponent("rat_pruned", "eta_pruned", "sumDep(t+1)");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11580 = new _M0TP29hoskinson15silverfire__cat17NatTransComponent("rat_expired", "id_treasury", "id_pool");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11581 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Open [?]: spec/cardano_conway_proofs.lean proves conway_epoch_refund_conserved (L189) & forest_prune_single_refund (L553), not composite sumDep naturality");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11582 = new _M0TP29hoskinson15silverfire__cat13NatSquareDecl("a_ratify", "t_enact", "id_treasury", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11581);
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11583 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Open [?]: expiry generator included honestly; forest_prune_single_refund (L553) partitions prunedOrExpired deposits without claiming functorial naturality");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11584 = new _M0TP29hoskinson15silverfire__cat13NatSquareDecl("a_expire", "t_refund", "id_treasury", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11583);
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN5tupleS11585 = { _0: 2, _1: "Lean 4" };
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11586 = new _M0DTP29hoskinson15silverfire__cat20AssuranceDisposition17UnsupportedTarget("Explicitly out of scope for Conway RATIFY/ENACT functor");
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11587 = new _M0TP29hoskinson15silverfire__cat19AssuranceEntailment("ent_illegal_uplc_claim", "row_uplc_byron", "lane:Lean4", "Attempt to claim full UPLC/Byron coverage", true);
+var _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11588 = new _M0DTP29hoskinson15silverfire__cat8CatError17BoundaryViolation("ent_illegal_uplc_claim", "row_uplc_byron");
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11239 = { _0: "era", _1: "conway" };
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11240 = { _0: "conserved", _1: "true" };
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11241 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ConwayEnv");
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11242 = { _0: "era", _1: "conway" };
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11243 = { _0: "stage", _1: "certs" };
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11244 = { _0: "era", _1: "conway" };
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11245 = { _0: "stage", _1: "gov" };
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11246 = { _0: "era", _1: "conway" };
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11247 = { _0: "stage", _1: "utxow" };
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11248 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("ConwayBlockDelta");
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11249 = "phase2_drop_collateral";
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11250 = new _M0DTP29hoskinson15silverfire__cat8CatError14IllegalDiscard("phase2_drop_collateral", 0);
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11251 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("GovState");
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11252 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("utxow_node", 0);
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11253 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("gov_node", 0);
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11254 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("gov_node", 0);
+var _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11255 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("utxow_node", 0);
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11203 = new _M0DTP29hoskinson15silverfire__cat12CategoryKind3Mod("Z");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11204 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11205 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11206 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11207 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11208 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11209 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11210 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G_T");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6recordS11211 = new _M0TP29hoskinson15silverfire__cat10CommObject("gt", "G_T", _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11210, 1, 1);
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11212 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1_PoP");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11213 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11214 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1_PoP");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11215 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11216 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1_PoP");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11217 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11218 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G_T");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6recordS11219 = new _M0TP29hoskinson15silverfire__cat10CommObject("pop_gt", "G_T", _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11218, 3, 1);
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11220 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Textbook IETF BLS12-381 bilinearity reference (no pinned repo proof artifact yet)");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11221 = new _M0DTP29hoskinson15silverfire__cat10FaceStatus7Unknown("Separate key-admission predicate (not a natural transformation); required before multi-key aggregation to block rogue-key cancellation");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11222 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11223 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11224 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G_T");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6recordS11225 = new _M0TP29hoskinson15silverfire__cat10CommObject("gt", "G_T", _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11224, 1, 0);
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11226 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G1");
+var _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11227 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("G2");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10791 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("C*(F_p)");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10792 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("C*(F_p)");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10793 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("C*(F_p)");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10794 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("E(F_p)");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10795 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("E(F_p)");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10796 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("E(F_p)");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10797 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("C*(F_p)");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10798 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("C*(F_p)");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10799 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("C*(F_p)");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10800 = new _M0TP29hoskinson15silverfire__cat10CommObject("cx", "C* (Projective)", _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10799, 1, 0);
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10801 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("E(F_p)");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10802 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("E(F_p)");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10803 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("E(F_p)");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10804 = new _M0TP29hoskinson15silverfire__cat10CommObject("e_grp", "E(F_p) (Group)", _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10803, 1, 1);
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10805 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("79");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10806 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("79");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10807 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("79");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10808 = new _M0TP29hoskinson15silverfire__cat10CommObject("fp", "F_79 (Base Field)", _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10807, 3, 0);
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10809 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("67");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10810 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("67");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10811 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("67");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10812 = new _M0TP29hoskinson15silverfire__cat10CommObject("fn", "F_67 (Scalar Field)", _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10811, 3, 1);
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10813 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("79");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10814 = new _M0TP29hoskinson15silverfire__cat10CommObject("fp", "F_79", _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10813, 0, 0);
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10815 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("67");
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10816 = new _M0TP29hoskinson15silverfire__cat10CommObject("fn", "F_67", _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10815, 1, 0);
+var _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10817 = new _M0DTP29hoskinson15silverfire__cat8CatError22CharacteristicMismatch("fake_hom_79_67", "79", "67");
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11144 = { _0: "role", _1: "prover" };
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11145 = { _0: "group", _1: "G" };
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11146 = { _0: "role", _1: "ephemeral" };
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11147 = { _0: "group", _1: "G" };
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11148 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("Bytes");
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11149 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("PointG");
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11150 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("q");
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11151 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr10FieldPrime("q");
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11152 = new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom("Bool");
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11153 = new _M0DTP29hoskinson15silverfire__cat8CellKind10SubDiagram("schnorr-forking-pullback");
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11154 = new _M0DTP29hoskinson15silverfire__cat7WireEnd10BoundaryIn(0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11155 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("respond_z", 0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11156 = new _M0DTP29hoskinson15silverfire__cat7WireEnd10BoundaryIn(1);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11157 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("commit_r", 0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11158 = new _M0DTP29hoskinson15silverfire__cat7WireEnd10BoundaryIn(2);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11159 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("fs_challenge", 1);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11160 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("commit_r", 0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11161 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("respond_z", 1);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11162 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("commit_r", 1);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11163 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("copy_R", 0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11164 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("copy_R", 0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11165 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("fs_challenge", 0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11166 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("copy_R", 1);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11167 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("verify_fork_box", 0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11168 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("fs_challenge", 0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11169 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("copy_c", 0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11170 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("copy_c", 0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11171 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("respond_z", 2);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11172 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("copy_c", 1);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11173 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("verify_fork_box", 1);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11174 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("respond_z", 0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11175 = new _M0DTP29hoskinson15silverfire__cat7WireEnd6CellIn("verify_fork_box", 2);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11176 = new _M0DTP29hoskinson15silverfire__cat7WireEnd7CellOut("verify_fork_box", 0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11177 = new _M0DTP29hoskinson15silverfire__cat7WireEnd11BoundaryOut(0);
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11178 = "illegal_delta_r";
+var _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11179 = new _M0DTP29hoskinson15silverfire__cat8CatError11IllegalCopy("illegal_delta_r", 0);
+var _M0FP29hoskinson15silverfire__cat23layout__string__diagramN5tupleS9833 = { _0: 195, _1: 92 };
+var _M0FP29hoskinson15silverfire__cat23layout__string__diagramN5tupleS9834 = { _0: 44, _1: 92 };
+var _M0FP29hoskinson15silverfire__cat28layout__commutative__diagramN5tupleS9549 = { _0: 96, _1: 112, _2: 196, _3: 62 };
+var _M0FP29hoskinson15silverfire__cat28layout__commutative__diagramN5tupleS9550 = { _0: 360, _1: 112, _2: 196, _3: 62 };
+var _M0MPC16string10StringView4findN6constrS1331 = 0;
+var _M0FP29hoskinson15silverfire__cat21emit__math__line__xmlN6recordS7174 = new _M0TPC16string10StringView("⊗ℤ", 0, 2);
+var _M0FP29hoskinson15silverfire__cat26emit__comm__universal__rowN6constrS8187 = "(η)  ⟨π₁, π₂⟩ = id_(𝔽ₙ × 𝔽ₙ) — Eta uniqueness law for pairing ⟨f, g⟩";
+var _M0FP29hoskinson15silverfire__cat26emit__comm__universal__rowN6constrS8188 = "(η)  [ι₁, ι₂] = id_(Sig + Err) — Eta uniqueness law for case match [h₁, h₂]";
+var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8154 = new _M0TPC16string10StringView("Beta law", 0, 8);
+var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8155 = { _0: "sf-math sf-text-secondary", _1: "face-universal", _2: "(β)  ", _3: true };
+var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8156 = new _M0TPC16string10StringView("Eta law", 0, 7);
+var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8157 = { _0: "sf-math sf-text-secondary", _1: "face-universal", _2: "(η)  ", _3: true };
+var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8158 = new _M0TPC16string10StringView("Equalizer condition", 0, 19);
+var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8159 = { _0: "sf-math sf-text-secondary", _1: "face-universal", _2: "(Eq)  ", _3: true };
+var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8160 = new _M0TPC16string10StringView("Universal factorization", 0, 23);
+var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8161 = { _0: "sf-math sf-text-secondary", _1: "face-universal", _2: "(Univ)  ", _3: true };
+var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8162 = new _M0TPC16string10StringView("Definitional universal property", 0, 31);
+var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8163 = { _0: "sf-math sf-text-secondary", _1: "face-universal", _2: "(Univ)  ", _3: true };
+var _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8164 = { _0: "sf-math sf-muted", _1: "face-unknown", _2: "(?)  ", _3: false };
+var _M0FP29hoskinson15silverfire__cat18render__comm__gridN6recordS8442 = new _M0TPC16string10StringView("exists!", 0, 7);
+var _M0FP29hoskinson15silverfire__cat18render__comm__gridN6recordS8443 = new _M0TPC16string10StringView("∃!", 0, 2);
+var _M0FP29hoskinson15silverfire__cat16parse__wire__endN6constrS12366 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("WireEnd must be a JSON object");
+var _M0FP29hoskinson15silverfire__cat16parse__wire__endN6constrS12367 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat7WireEndRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat16parse__wire__endN6constrS12366);
+var _M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12391 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("feedback_guards entries must be JSON objects");
+var _M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12392 = new _M0DTPB6ResultGRPB5ArrayGUssRP29hoskinson15silverfire__cat8TypeExprEERP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12391);
+var _M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12393 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("field 'feedback_guards' must be an array");
+var _M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12394 = new _M0DTPB6ResultGRPB5ArrayGUssRP29hoskinson15silverfire__cat8TypeExprEERP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12393);
+var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12270 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("field 'type' must be a string");
+var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12271 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat8TypeExprRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12270);
+var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12272 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("field 'ty' must be a string");
+var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12273 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat8TypeExprRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12272);
+var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12274 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("all values in 'tags' object must be strings");
+var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12275 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat8TypeExprRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12274);
+var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12276 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("field 'tags' must be a JSON object");
+var _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12277 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat8TypeExprRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12276);
+var _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12299 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("multiplicity must be a string");
+var _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12300 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat7CatPortRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12299);
+var _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12301 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("visibility must be a string");
+var _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12302 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat7CatPortRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12301);
+var _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12303 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("port entry must be a JSON object");
+var _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12304 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat7CatPortRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12303);
+var _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS12060 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("truncated \\uXXXX escape");
+var _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS12061 = new _M0DTPB6ResultGiRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS12060);
+var _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS12062 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("invalid hex digit in \\uXXXX escape");
+var _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS12063 = new _M0DTPB6ResultGiRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS12062);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12073 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("unterminated escape sequence");
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12074 = new _M0DTPB6ResultGsRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12073);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12075 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("unpaired high UTF-16 surrogate");
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12076 = new _M0DTPB6ResultGsRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12075);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12077 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("invalid low UTF-16 surrogate");
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12078 = new _M0DTPB6ResultGsRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12077);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12079 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("unpaired low UTF-16 surrogate");
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12080 = new _M0DTPB6ResultGsRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12079);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12081 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("unterminated string");
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12082 = new _M0DTPB6ResultGsRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12081);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__intN6constrS12109 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("integer overflow in JSON input");
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__intN6constrS12110 = new _M0DTPB6ResultGiRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__intN6constrS12109);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12136 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("unexpected end of JSON");
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12137 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12136);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12138 = 93;
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12139 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("expected ',' or ']' in array");
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12140 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12139);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12141 = 125;
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12142 = 58;
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12143 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("expected ',' or '}' in object");
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12144 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12143);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12145 = new _M0DTP29hoskinson15silverfire__cat4JVal5JBool(true);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12146 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE2Ok(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12145);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12147 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("invalid literal starting with 't'");
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12148 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12147);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12149 = new _M0DTP29hoskinson15silverfire__cat4JVal5JBool(false);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12150 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE2Ok(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12149);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12151 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("invalid literal starting with 'f'");
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12152 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12151);
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12153 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("invalid literal starting with 'n'");
+var _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12154 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12153);
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12424 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("root must be a JSON object");
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12425 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12424);
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12426 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("unexpected trailing tokens after JSON root");
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12427 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12426);
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12428 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("box_class must be a string");
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12429 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12428);
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12430 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("cell entry must be an object");
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12431 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12430);
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12432 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("cells must be an array");
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12433 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12432);
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12434 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("wire missing source");
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12435 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12434);
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12436 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("wire missing sink");
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12437 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12436);
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12438 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("wire visibility must be a string");
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12439 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12438);
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12440 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("wire entry must be an object");
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12441 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12440);
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12442 = new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson("wires must be an array");
+var _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12443 = new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(_M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12442);
 function _M0FPB13consume4__acc(acc, input) {
   const _p = (acc >>> 0) + ((Math.imul(input, -1028477379) | 0) >>> 0) | 0;
   return Math.imul(_p << 17 | (_p >>> 15 | 0), 668265263) | 0;
@@ -3148,7 +3142,7 @@ function _M0MPC16string10StringView4find(self, str) {
   const pattern_len = str.end - str.start | 0;
   switch (pattern_len) {
     case 0: {
-      return _M0MPC16string10StringView4findN6constrS1313;
+      return _M0MPC16string10StringView4findN6constrS1331;
     }
     case 1: {
       return _M0MPC16string10StringView16find__code__unit(self, str.str.charCodeAt(str.start));
@@ -3185,7 +3179,7 @@ function _M0FPB23array__growth__capacity(current, len, required) {
     }
   }
 }
-function _M0MPC15array5Array8capacityGUiiRPB5ArrayGsEEE(self) {
+function _M0MPC15array5Array8capacityGRP29hoskinson15silverfire__cat10StringCellE(self) {
   return self.buf.length;
 }
 function _M0MPC15array5Array8capacityGcE(self) {
@@ -3194,7 +3188,7 @@ function _M0MPC15array5Array8capacityGcE(self) {
 function _M0MPC15array5Array8capacityGiE(self) {
   return self.buf.length;
 }
-function _M0MPC15array5Array14resize__bufferGUiiRPB5ArrayGsEEE(self, new_capacity) {
+function _M0MPC15array5Array14resize__bufferGRP29hoskinson15silverfire__cat10StringCellE(self, new_capacity) {
   const old_buf = self.buf;
   self.buf = [];
   const len = self.len;
@@ -3218,10 +3212,10 @@ function _M0MPC15array5Array14resize__bufferGiE(self, new_capacity) {
   const new_buf = _M0MPB18UninitializedArray23make__and__blit_2einnerGiE(old_buf, new_capacity, copy_len, 0, 0);
   self.buf = new_buf;
 }
-function _M0MPC15array5Array7reallocGUiiRPB5ArrayGsEEE(self, required) {
-  const old_cap = _M0MPC15array5Array8capacityGUiiRPB5ArrayGsEEE(self);
+function _M0MPC15array5Array7reallocGRP29hoskinson15silverfire__cat10StringCellE(self, required) {
+  const old_cap = _M0MPC15array5Array8capacityGRP29hoskinson15silverfire__cat10StringCellE(self);
   const new_cap = _M0FPB23array__growth__capacity(old_cap, self.len, required);
-  _M0MPC15array5Array14resize__bufferGUiiRPB5ArrayGsEEE(self, new_cap);
+  _M0MPC15array5Array14resize__bufferGRP29hoskinson15silverfire__cat10StringCellE(self, new_cap);
 }
 function _M0MPC15array5Array7reallocGcE(self, required) {
   const old_cap = _M0MPC15array5Array8capacityGcE(self);
@@ -3233,9 +3227,9 @@ function _M0MPC15array5Array7reallocGiE(self, required) {
   const new_cap = _M0FPB23array__growth__capacity(old_cap, self.len, required);
   _M0MPC15array5Array14resize__bufferGiE(self, new_cap);
 }
-function _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(self, value) {
+function _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(self, value) {
   if (self.len === self.buf.length) {
-    _M0MPC15array5Array7reallocGUiiRPB5ArrayGsEEE(self, self.len + 1 | 0);
+    _M0MPC15array5Array7reallocGRP29hoskinson15silverfire__cat10StringCellE(self, self.len + 1 | 0);
   }
   const length = self.len;
   self.buf[length] = value;
@@ -3547,7 +3541,7 @@ function _M0MPC16string6String12trim_2einner(self, chars) {
 function _M0MPC16string6String4trim(self, chars$46$opt) {
   let chars;
   if (chars$46$opt === undefined) {
-    chars = _M0MPC16string6String4trimN6recordS1891;
+    chars = _M0MPC16string6String4trimN6recordS1923;
   } else {
     const _Some = chars$46$opt;
     chars = _Some;
@@ -7471,9 +7465,9 @@ function _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(self) {
     if (i < 32) {
       const _tmp$2 = self.bytes;
       const b = i >>> 0 < _tmp$2.length ? _tmp$2[i] : $oob();
-      const _p = _M0MPC16string6String9get__char(_M0MP29hoskinson22agentic__crypto__types8Digest327to__hexN3lutS4612, b >> 4 & 15);
+      const _p = _M0MPC16string6String9get__char(_M0MP29hoskinson22agentic__crypto__types8Digest327to__hexN3lutS4644, b >> 4 & 15);
       _M0IPB13StringBuilderPB6Logger11write__char(sb, _p === -1 ? $panic() : _p);
-      const _p$2 = _M0MPC16string6String9get__char(_M0MP29hoskinson22agentic__crypto__types8Digest327to__hexN3lutS4612, b & 15);
+      const _p$2 = _M0MPC16string6String9get__char(_M0MP29hoskinson22agentic__crypto__types8Digest327to__hexN3lutS4644, b & 15);
       _M0IPB13StringBuilderPB6Logger11write__char(sb, _p$2 === -1 ? $panic() : _p$2);
       _tmp = i + 1 | 0;
       continue;
@@ -7488,7 +7482,7 @@ function _M0FP29hoskinson21agentic__crypto__core17ct__is__zero__u32(x) {
 }
 function _M0FP29hoskinson21agentic__crypto__core13ct__eq__bytes(a, b) {
   if (a.length !== b.length) {
-    return _M0MP29hoskinson21agentic__crypto__core6Choice7false__N6recordS4621;
+    return _M0MP29hoskinson21agentic__crypto__core6Choice7false__N6recordS4653;
   }
   let acc = 0;
   let _tmp = 0;
@@ -7510,157 +7504,157 @@ function _M0FP29hoskinson21agentic__crypto__core13ct__eq__bytes(a, b) {
 function _M0FP29hoskinson21agentic__crypto__core16ct__eq__digest32(a, b) {
   return _M0FP29hoskinson21agentic__crypto__core13ct__eq__bytes(_M0MP29hoskinson22agentic__crypto__types8Digest329to__bytes(a), _M0MP29hoskinson22agentic__crypto__types8Digest329to__bytes(b));
 }
-function _M0IP29hoskinson24agentic__protocol__vocab8WireKindPB2Eq5equal(_x_2931, _x_2932) {
-  switch (_x_2931.$tag) {
+function _M0IP29hoskinson24agentic__protocol__vocab8WireKindPB2Eq5equal(_x_3015, _x_3016) {
+  switch (_x_3015.$tag) {
     case 0: {
-      if (_x_2932.$tag === 0) {
+      if (_x_3016.$tag === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_2932.$tag === 1) {
+      if (_x_3016.$tag === 1) {
         return true;
       } else {
         return false;
       }
     }
     case 2: {
-      if (_x_2932.$tag === 2) {
+      if (_x_3016.$tag === 2) {
         return true;
       } else {
         return false;
       }
     }
     case 3: {
-      if (_x_2932.$tag === 3) {
+      if (_x_3016.$tag === 3) {
         return true;
       } else {
         return false;
       }
     }
     case 4: {
-      if (_x_2932.$tag === 4) {
+      if (_x_3016.$tag === 4) {
         return true;
       } else {
         return false;
       }
     }
     case 5: {
-      if (_x_2932.$tag === 5) {
+      if (_x_3016.$tag === 5) {
         return true;
       } else {
         return false;
       }
     }
     case 6: {
-      if (_x_2932.$tag === 6) {
+      if (_x_3016.$tag === 6) {
         return true;
       } else {
         return false;
       }
     }
     case 7: {
-      if (_x_2932.$tag === 7) {
+      if (_x_3016.$tag === 7) {
         return true;
       } else {
         return false;
       }
     }
     case 8: {
-      if (_x_2932.$tag === 8) {
+      if (_x_3016.$tag === 8) {
         return true;
       } else {
         return false;
       }
     }
     case 9: {
-      const _Authority = _x_2931;
-      const _$42$x0_2933 = _Authority._0;
-      if (_x_2932.$tag === 9) {
-        const _Authority$2 = _x_2932;
-        const _$42$y0_2934 = _Authority$2._0;
-        return _$42$x0_2933 === _$42$y0_2934;
+      const _Authority = _x_3015;
+      const _$42$x0_3017 = _Authority._0;
+      if (_x_3016.$tag === 9) {
+        const _Authority$2 = _x_3016;
+        const _$42$y0_3018 = _Authority$2._0;
+        return _$42$x0_3017 === _$42$y0_3018;
       } else {
         return false;
       }
     }
     default: {
-      const _Opaque = _x_2931;
-      const _$42$x0_2935 = _Opaque._0;
-      if (_x_2932.$tag === 10) {
-        const _Opaque$2 = _x_2932;
-        const _$42$y0_2936 = _Opaque$2._0;
-        return _$42$x0_2935 === _$42$y0_2936;
+      const _Opaque = _x_3015;
+      const _$42$x0_3019 = _Opaque._0;
+      if (_x_3016.$tag === 10) {
+        const _Opaque$2 = _x_3016;
+        const _$42$y0_3020 = _Opaque$2._0;
+        return _$42$x0_3019 === _$42$y0_3020;
       } else {
         return false;
       }
     }
   }
 }
-function _M0IP29hoskinson24agentic__protocol__vocab10EffectKindPB2Eq5equal(_x_2789, _x_2790) {
-  switch (_x_2789.$tag) {
+function _M0IP29hoskinson24agentic__protocol__vocab10EffectKindPB2Eq5equal(_x_2873, _x_2874) {
+  switch (_x_2873.$tag) {
     case 0: {
-      if (_x_2790.$tag === 0) {
+      if (_x_2874.$tag === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      const _WriteState = _x_2789;
-      const _$42$x0_2791 = _WriteState._0;
-      if (_x_2790.$tag === 1) {
-        const _WriteState$2 = _x_2790;
-        const _$42$y0_2792 = _WriteState$2._0;
-        return _$42$x0_2791 === _$42$y0_2792;
+      const _WriteState = _x_2873;
+      const _$42$x0_2875 = _WriteState._0;
+      if (_x_2874.$tag === 1) {
+        const _WriteState$2 = _x_2874;
+        const _$42$y0_2876 = _WriteState$2._0;
+        return _$42$x0_2875 === _$42$y0_2876;
       } else {
         return false;
       }
     }
     case 2: {
-      const _ReadState = _x_2789;
-      const _$42$x0_2793 = _ReadState._0;
-      if (_x_2790.$tag === 2) {
-        const _ReadState$2 = _x_2790;
-        const _$42$y0_2794 = _ReadState$2._0;
-        return _$42$x0_2793 === _$42$y0_2794;
+      const _ReadState = _x_2873;
+      const _$42$x0_2877 = _ReadState._0;
+      if (_x_2874.$tag === 2) {
+        const _ReadState$2 = _x_2874;
+        const _$42$y0_2878 = _ReadState$2._0;
+        return _$42$x0_2877 === _$42$y0_2878;
       } else {
         return false;
       }
     }
     default: {
-      const _ProviderAction = _x_2789;
-      const _$42$x0_2795 = _ProviderAction._0;
-      if (_x_2790.$tag === 3) {
-        const _ProviderAction$2 = _x_2790;
-        const _$42$y0_2796 = _ProviderAction$2._0;
-        return _$42$x0_2795 === _$42$y0_2796;
+      const _ProviderAction = _x_2873;
+      const _$42$x0_2879 = _ProviderAction._0;
+      if (_x_2874.$tag === 3) {
+        const _ProviderAction$2 = _x_2874;
+        const _$42$y0_2880 = _ProviderAction$2._0;
+        return _$42$x0_2879 === _$42$y0_2880;
       } else {
         return false;
       }
     }
   }
 }
-function _M0IP29hoskinson24agentic__protocol__vocab9UsePolicyPB2Eq5equal(_x_2189, _x_2190) {
-  switch (_x_2189) {
+function _M0IP29hoskinson24agentic__protocol__vocab9UsePolicyPB2Eq5equal(_x_2273, _x_2274) {
+  switch (_x_2273) {
     case 0: {
-      if (_x_2190 === 0) {
+      if (_x_2274 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_2190 === 1) {
+      if (_x_2274 === 1) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_2190 === 2) {
+      if (_x_2274 === 2) {
         return true;
       } else {
         return false;
@@ -7668,11 +7662,11 @@ function _M0IP29hoskinson24agentic__protocol__vocab9UsePolicyPB2Eq5equal(_x_2189
     }
   }
 }
-function _M0IP29hoskinson24agentic__protocol__vocab14DeclaredEffectPB2Eq5equal(_x_2111, _x_2112) {
-  return _x_2111.alias_name === _x_2112.alias_name && _M0IP29hoskinson24agentic__protocol__vocab10EffectKindPB2Eq5equal(_x_2111.kind, _x_2112.kind);
+function _M0IP29hoskinson24agentic__protocol__vocab14DeclaredEffectPB2Eq5equal(_x_2189, _x_2190) {
+  return _x_2189.alias_name === _x_2190.alias_name && _M0IP29hoskinson24agentic__protocol__vocab10EffectKindPB2Eq5equal(_x_2189.kind, _x_2190.kind);
 }
-function _M0IP29hoskinson24agentic__protocol__vocab4PortPB2Eq5equal(_x_1949, _x_1950) {
-  return _M0IP29hoskinson24agentic__protocol__vocab8WireKindPB2Eq5equal(_x_1949.wire, _x_1950.wire) && _M0IP29hoskinson22agentic__crypto__types11CryptoSuitePB2Eq5equal(_x_1949.suite, _x_1950.suite) && _x_1949.domain === _x_1950.domain && _x_1949.role === _x_1950.role && _x_1949.context === _x_1950.context && _M0IP29hoskinson24agentic__protocol__vocab9UsePolicyPB2Eq5equal(_x_1949.use_policy, _x_1950.use_policy) && _M0IPC16option6OptionPB2Eq5equalGsE(_x_1949.authority_id, _x_1950.authority_id);
+function _M0IP29hoskinson24agentic__protocol__vocab4PortPB2Eq5equal(_x_2027, _x_2028) {
+  return _M0IP29hoskinson24agentic__protocol__vocab8WireKindPB2Eq5equal(_x_2027.wire, _x_2028.wire) && _M0IP29hoskinson22agentic__crypto__types11CryptoSuitePB2Eq5equal(_x_2027.suite, _x_2028.suite) && _x_2027.domain === _x_2028.domain && _x_2027.role === _x_2028.role && _x_2027.context === _x_2028.context && _M0IP29hoskinson24agentic__protocol__vocab9UsePolicyPB2Eq5equal(_x_2027.use_policy, _x_2028.use_policy) && _M0IPC16option6OptionPB2Eq5equalGsE(_x_2027.authority_id, _x_2028.authority_id);
 }
 function _M0FP29hoskinson24agentic__protocol__vocab13sha256__bytes(data) {
   const msg_len = data.length;
@@ -8227,7 +8221,7 @@ function _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry6digest(se
       const _p$4 = _p$3;
       const _p$5 = _p$4.key;
       const _p$6 = _p$4.next;
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(keys, _p$5);
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(keys, _p$5);
       _tmp = _p$6;
       continue;
     }
@@ -8329,7 +8323,7 @@ function _M0MP29hoskinson24agentic__protocol__vocab15ProtocolProfile6digest(self
       const _p$4 = _p$3;
       const _p$5 = _p$4.key;
       const _p$6 = _p$4.next;
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(conv_keys, _p$5);
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(conv_keys, _p$5);
       _tmp = _p$6;
       continue;
     }
@@ -8569,7 +8563,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab27derive__one__use__auth__ids
           if (_M0MPC15array5Array8containsGsE(out, _a)) {
             return new _M0DTPC16result6ResultGRPB5ArrayGsERP29hoskinson24agentic__protocol__vocab10VocabErrorE3Err(new _M0DTPC15error5Error76hoskinson_2fagentic__protocol__vocab_2eVocabError_2eDuplicateOneUseAuthority(_a));
           }
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, _a);
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, _a);
         }
       }
       _tmp = _ + 1 | 0;
@@ -8592,7 +8586,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab28merge__disjoint__authoritie
       if (_M0MPC15array5Array8containsGsE(out, a)) {
         return new _M0DTPC16result6ResultGRPB5ArrayGsERP29hoskinson24agentic__protocol__vocab10VocabErrorE3Err(new _M0DTPC15error5Error76hoskinson_2fagentic__protocol__vocab_2eVocabError_2eDuplicateOneUseAuthority(a));
       }
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, a);
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, a);
       _tmp = _ + 1 | 0;
       continue;
     } else {
@@ -8603,7 +8597,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab28merge__disjoint__authoritie
 }
 function _M0FP29hoskinson24agentic__protocol__vocab17push__unique__str(dst, val) {
   if (val.length > 0 && !_M0MPC15array5Array8containsGsE(dst, val)) {
-    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(dst, val);
+    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(dst, val);
     return;
   } else {
     return;
@@ -8769,7 +8763,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab16elaborate__inner(term, prof
             $panic();
           }
           const kind = _bind$3.buf[i];
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(declared, new _M0TP29hoskinson24agentic__protocol__vocab14DeclaredEffect(alias_name, kind));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(declared, new _M0TP29hoskinson24agentic__protocol__vocab14DeclaredEffect(alias_name, kind));
           if (provider === undefined) {
           } else {
             const _Some = provider;
@@ -8791,7 +8785,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab16elaborate__inner(term, prof
                   return new _M0DTPC16result6ResultGRP29hoskinson24agentic__protocol__vocab9ElabStateRP29hoskinson24agentic__protocol__vocab10VocabErrorE3Err(new _M0DTPC15error5Error78hoskinson_2fagentic__protocol__vocab_2eVocabError_2eEffectResourceTypeMismatch(alias_name, kind, _res));
                 }
               }
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(resolved, new _M0TP29hoskinson24agentic__protocol__vocab14ResolvedEffect(alias_name, kind, _res));
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(resolved, new _M0TP29hoskinson24agentic__protocol__vocab14ResolvedEffect(alias_name, kind, _res));
             }
           }
           _tmp$4 = i + 1 | 0;
@@ -8833,7 +8827,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab16elaborate__inner(term, prof
                 const _ = _tmp$5;
                 if (_ < _bind$6) {
                   const a = _bind$7[_];
-                  _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(retired, a);
+                  _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(retired, a);
                   _tmp$5 = _ + 1 | 0;
                   continue;
                 } else {
@@ -8850,9 +8844,9 @@ function _M0FP29hoskinson24agentic__protocol__vocab16elaborate__inner(term, prof
                 const _ = _tmp$6;
                 if (_ < _bind$8) {
                   const a = _bind$9[_];
-                  _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(transferred, a);
+                  _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(transferred, a);
                   if (!_M0MPC15array5Array8containsGsE(in_auth, a)) {
-                    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(minted, a);
+                    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(minted, a);
                   }
                   _tmp$6 = _ + 1 | 0;
                   continue;
@@ -8868,7 +8862,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab16elaborate__inner(term, prof
                 if (_ < _bind$10) {
                   const a = _bind$11[_];
                   if (!_M0MPC15array5Array8containsGsE(out_auth, a)) {
-                    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(consumed, a);
+                    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(consumed, a);
                   }
                   _tmp$7 = _ + 1 | 0;
                   continue;
@@ -8895,7 +8889,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab16elaborate__inner(term, prof
           if (_ < _bind$5) {
             const a = _bind$6[_];
             if (!_M0MPC15array5Array8containsGsE(out_auth, a)) {
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(consumed, a);
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(consumed, a);
             }
             _tmp$5 = _ + 1 | 0;
             continue;
@@ -8911,7 +8905,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab16elaborate__inner(term, prof
           if (_ < _bind$7) {
             const a = _bind$8[_];
             if (!_M0MPC15array5Array8containsGsE(in_auth, a)) {
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(minted, a);
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(minted, a);
             }
             _tmp$6 = _ + 1 | 0;
             continue;
@@ -9203,7 +9197,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab16elaborate__inner(term, prof
                   break;
                 }
               }
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(paths, new _M0TP29hoskinson24agentic__protocol__vocab12TerminalPath(`${lp.path_id};${rp.path_id}`, _M0MPC15array5Array4copyGRP29hoskinson15silverfire__cat13NatSquareDeclE(rp.outputs), cons, ret, xfer, minted$2));
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(paths, new _M0TP29hoskinson24agentic__protocol__vocab12TerminalPath(`${lp.path_id};${rp.path_id}`, _M0MPC15array5Array4copyGRP29hoskinson15silverfire__cat13NatSquareDeclE(rp.outputs), cons, ret, xfer, minted$2));
               _tmp$12 = _$2 + 1 | 0;
               continue;
             } else {
@@ -9429,7 +9423,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab16elaborate__inner(term, prof
               } else {
                 return _bind$45;
               }
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(paths$2, new _M0TP29hoskinson24agentic__protocol__vocab12TerminalPath(`${lp.path_id}||${rp.path_id}`, _M0IPC15array5ArrayPB3Add3addGRP29hoskinson24agentic__protocol__vocab14DeclaredEffectE(lp.outputs, rp.outputs), cons, ret, xfer, minted$2));
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(paths$2, new _M0TP29hoskinson24agentic__protocol__vocab12TerminalPath(`${lp.path_id}||${rp.path_id}`, _M0IPC15array5ArrayPB3Add3addGRP29hoskinson24agentic__protocol__vocab14DeclaredEffectE(lp.outputs, rp.outputs), cons, ret, xfer, minted$2));
               _tmp$15 = _$2 + 1 | 0;
               continue;
             } else {
@@ -9513,7 +9507,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab16elaborate__inner(term, prof
         const _ = _tmp$17;
         if (_ < _bind$46) {
           const ap = _bind$47[_];
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(paths$3, new _M0TP29hoskinson24agentic__protocol__vocab12TerminalPath(`${_label}.left/${ap.path_id}`, ap.outputs, ap.consumed_authorities, ap.retired_authorities, ap.transferred_authorities, ap.minted_authorities));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(paths$3, new _M0TP29hoskinson24agentic__protocol__vocab12TerminalPath(`${_label}.left/${ap.path_id}`, ap.outputs, ap.consumed_authorities, ap.retired_authorities, ap.transferred_authorities, ap.minted_authorities));
           _tmp$17 = _ + 1 | 0;
           continue;
         } else {
@@ -9528,7 +9522,7 @@ function _M0FP29hoskinson24agentic__protocol__vocab16elaborate__inner(term, prof
         const _ = _tmp$18;
         if (_ < _bind$49) {
           const bp = _bind$50[_];
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(paths$3, new _M0TP29hoskinson24agentic__protocol__vocab12TerminalPath(`${_label}.right/${bp.path_id}`, bp.outputs, bp.consumed_authorities, bp.retired_authorities, bp.transferred_authorities, bp.minted_authorities));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(paths$3, new _M0TP29hoskinson24agentic__protocol__vocab12TerminalPath(`${_label}.right/${bp.path_id}`, bp.outputs, bp.consumed_authorities, bp.retired_authorities, bp.transferred_authorities, bp.minted_authorities));
           _tmp$18 = _ + 1 | 0;
           continue;
         } else {
@@ -9595,7 +9589,7 @@ function _M0MP29hoskinson24agentic__protocol__vocab15ProtocolProfile11new_2einne
 function _M0MP29hoskinson24agentic__protocol__vocab15ProtocolProfile3new(profile_id, revision, allowed_primitives, conversions, parallel_rules, ceiling$46$opt) {
   let ceiling;
   if (ceiling$46$opt === undefined) {
-    ceiling = _M0MP29hoskinson22agentic__crypto__types15ResourceCeiling13default__v030N6recordS4618;
+    ceiling = _M0MP29hoskinson22agentic__crypto__types15ResourceCeiling13default__v030N6recordS4650;
   } else {
     const _Some = ceiling$46$opt;
     ceiling = _Some;
@@ -9626,9 +9620,9 @@ function _M0MP29hoskinson24agentic__protocol__vocab10EcdsaCurve29prehashed__cap_
 }
 function _M0MP29hoskinson24agentic__protocol__vocab10EcdsaCurve20default__profile__id(self) {
   if (self === 0) {
-    return "ecdsa.secp256k1.cip49";
+    return "Secp256k1Cip49";
   } else {
-    return "ecdsa.p256.fips_custody";
+    return "P256FipsCustody";
   }
 }
 function _M0MP29hoskinson24agentic__protocol__vocab10EcdsaCurve13crypto__suite(self) {
@@ -9662,18 +9656,18 @@ function _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__prof
   _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("bind_prehashed_digest", "ECDSA-018", 1, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.key_use, p.prehashed_cap, p.authorized_prehashed_digest], 3), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.key_use, p.digest_mod_n], 2), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([], 0)));
   _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("reserve", "ECDSA-016", 0, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.key_use, p.digest_mod_n], 2), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.key_use, p.digest_mod_n, p.nonce_reservation], 3), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([_M0DTP29hoskinson24agentic__protocol__vocab10EffectKind12ReserveNonce__], 1)));
   _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("derive_k", "ECDSA-016", 1, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.key_use, p.digest_mod_n, p.nonce_reservation], 3), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.key_use, p.digest_mod_n, p.ephemeral_k], 3), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([], 0)));
-  _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("sign_core", "ECDSA-015", 1, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.key_use, p.digest_mod_n, p.ephemeral_k], 3), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.digest_mod_n, p.candidate_sig, p.pending_record], 3), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([_M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5234], 1)));
-  _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("self_verify", "ECDSA-017", 0, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.digest_mod_n, p.candidate_sig, p.pending_record], 3), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.verified_sig, p.pending_record], 2), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([_M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5235], 1)));
-  _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("record", "ECDSA-016", 1, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.verified_sig, p.pending_record], 2), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.verified_sig, p.record_receipt], 2), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([_M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5236], 1)));
-  _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("release", "ECDSA-019", 1, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.verified_sig, p.record_receipt], 2), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.released_sig], 1), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([_M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5237], 1)));
+  _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("sign_core", "ECDSA-015", 1, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.key_use, p.digest_mod_n, p.ephemeral_k], 3), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.digest_mod_n, p.candidate_sig, p.pending_record], 3), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([_M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5266], 1)));
+  _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("self_verify", "ECDSA-017", 0, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.digest_mod_n, p.candidate_sig, p.pending_record], 3), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.verified_sig, p.pending_record], 2), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([_M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5267], 1)));
+  _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("record", "ECDSA-016", 1, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.verified_sig, p.pending_record], 2), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.verified_sig, p.record_receipt], 2), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([_M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5268], 1)));
+  _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("release", "ECDSA-019", 1, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.verified_sig, p.record_receipt], 2), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.released_sig], 1), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([_M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5269], 1)));
   _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("retire_key_use", "ECDSA-015", 3, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.key_use], 1), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([], 0), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([], 0)));
-  _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("retire_pending_record", "ECDSA-016", 3, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.pending_record], 1), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([], 0), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([_M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5238], 1)));
+  _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry8register(reg, new _M0TP29hoskinson24agentic__protocol__vocab13PrimitiveDecl("retire_pending_record", "ECDSA-016", 3, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([p.pending_record], 1), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortE([], 0), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab10EffectKindE([_M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6constrS5270], 1)));
   const allowed = new _M0TPB5ArrayGsE(["authorize", "bind_transcript", "reserve", "derive_k", "sign_core", "self_verify", "record", "release", "retire_key_use", "retire_pending_record"], 10);
   if (allow_prehashed) {
-    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(allowed, "authorize_prehashed");
-    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(allowed, "bind_prehashed_digest");
+    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(allowed, "authorize_prehashed");
+    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(allowed, "bind_prehashed_digest");
   }
-  const _bind = _M0MP29hoskinson24agentic__protocol__vocab15ProtocolProfile3new(pid, profile_revision, allowed, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab14ConversionDeclE([], 0), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab18ParallelEffectRuleE([_M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6recordS5241], 1), undefined);
+  const _bind = _M0MP29hoskinson24agentic__protocol__vocab15ProtocolProfile3new(pid, profile_revision, allowed, new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab14ConversionDeclE([], 0), new _M0TPB5ArrayGRP29hoskinson24agentic__protocol__vocab18ParallelEffectRuleE([_M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__profile_2einnerN6recordS5273], 1), undefined);
   let profile;
   if (_bind.$tag === 1) {
     const _ok = _bind;
@@ -9686,87 +9680,87 @@ function _M0FP29hoskinson24agentic__protocol__vocab38build__ecdsa__signing__prof
 function _M0FP29hoskinson24agentic__protocol__vocab38ecdsa__signing__protocol__term_2einner(nonce_alias, sign_alias, stored_q_alias, journal_alias, release_alias) {
   return new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm3Seq(new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm4Step("authorize", new _M0TPB5ArrayGsE([], 0)), new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm3Seq(new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm4Step("bind_transcript", new _M0TPB5ArrayGsE([], 0)), new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm3Seq(new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm4Step("reserve", new _M0TPB5ArrayGsE([nonce_alias], 1)), new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm3Seq(new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm4Step("derive_k", new _M0TPB5ArrayGsE([], 0)), new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm3Seq(new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm4Step("sign_core", new _M0TPB5ArrayGsE([sign_alias], 1)), new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm3Seq(new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm4Step("self_verify", new _M0TPB5ArrayGsE([stored_q_alias], 1)), new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm3Seq(new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm4Step("record", new _M0TPB5ArrayGsE([journal_alias], 1)), new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm4Step("release", new _M0TPB5ArrayGsE([release_alias], 1)))))))));
 }
-function _M0IP29hoskinson15silverfire__cat9ArrowKindPB2Eq5equal(_x_5005, _x_5006) {
-  switch (_x_5005) {
+function _M0IP29hoskinson15silverfire__cat9ArrowKindPB2Eq5equal(_x_5029, _x_5030) {
+  switch (_x_5029) {
     case 0: {
-      if (_x_5006 === 0) {
+      if (_x_5030 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_5006 === 1) {
+      if (_x_5030 === 1) {
         return true;
       } else {
         return false;
       }
     }
     case 2: {
-      if (_x_5006 === 2) {
+      if (_x_5030 === 2) {
         return true;
       } else {
         return false;
       }
     }
     case 3: {
-      if (_x_5006 === 3) {
+      if (_x_5030 === 3) {
         return true;
       } else {
         return false;
       }
     }
     case 4: {
-      if (_x_5006 === 4) {
+      if (_x_5030 === 4) {
         return true;
       } else {
         return false;
       }
     }
     case 5: {
-      if (_x_5006 === 5) {
+      if (_x_5030 === 5) {
         return true;
       } else {
         return false;
       }
     }
     case 6: {
-      if (_x_5006 === 6) {
+      if (_x_5030 === 6) {
         return true;
       } else {
         return false;
       }
     }
     case 7: {
-      if (_x_5006 === 7) {
+      if (_x_5030 === 7) {
         return true;
       } else {
         return false;
       }
     }
     case 8: {
-      if (_x_5006 === 8) {
+      if (_x_5030 === 8) {
         return true;
       } else {
         return false;
       }
     }
     case 9: {
-      if (_x_5006 === 9) {
+      if (_x_5030 === 9) {
         return true;
       } else {
         return false;
       }
     }
     case 10: {
-      if (_x_5006 === 10) {
+      if (_x_5030 === 10) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_5006 === 11) {
+      if (_x_5030 === 11) {
         return true;
       } else {
         return false;
@@ -9774,46 +9768,46 @@ function _M0IP29hoskinson15silverfire__cat9ArrowKindPB2Eq5equal(_x_5005, _x_5006
     }
   }
 }
-function _M0IP29hoskinson15silverfire__cat10VisibilityPB2Eq5equal(_x_4939, _x_4940) {
-  if (_x_4939 === 0) {
-    if (_x_4940 === 0) {
+function _M0IP29hoskinson15silverfire__cat10VisibilityPB2Eq5equal(_x_4963, _x_4964) {
+  if (_x_4963 === 0) {
+    if (_x_4964 === 0) {
       return true;
     } else {
       return false;
     }
   } else {
-    if (_x_4940 === 1) {
+    if (_x_4964 === 1) {
       return true;
     } else {
       return false;
     }
   }
 }
-function _M0IP29hoskinson15silverfire__cat12MultiplicityPB2Eq5equal(_x_4879, _x_4880) {
-  switch (_x_4879) {
+function _M0IP29hoskinson15silverfire__cat12MultiplicityPB2Eq5equal(_x_4903, _x_4904) {
+  switch (_x_4903) {
     case 0: {
-      if (_x_4880 === 0) {
+      if (_x_4904 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_4880 === 1) {
+      if (_x_4904 === 1) {
         return true;
       } else {
         return false;
       }
     }
     case 2: {
-      if (_x_4880 === 2) {
+      if (_x_4904 === 2) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_4880 === 3) {
+      if (_x_4904 === 3) {
         return true;
       } else {
         return false;
@@ -9821,38 +9815,38 @@ function _M0IP29hoskinson15silverfire__cat12MultiplicityPB2Eq5equal(_x_4879, _x_
     }
   }
 }
-function _M0IP29hoskinson15silverfire__cat15AssuranceStatusPB2Eq5equal(_x_4849, _x_4850) {
-  switch (_x_4849) {
+function _M0IP29hoskinson15silverfire__cat15AssuranceStatusPB2Eq5equal(_x_4873, _x_4874) {
+  switch (_x_4873) {
     case 0: {
-      if (_x_4850 === 0) {
+      if (_x_4874 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_4850 === 1) {
+      if (_x_4874 === 1) {
         return true;
       } else {
         return false;
       }
     }
     case 2: {
-      if (_x_4850 === 2) {
+      if (_x_4874 === 2) {
         return true;
       } else {
         return false;
       }
     }
     case 3: {
-      if (_x_4850 === 3) {
+      if (_x_4874 === 3) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_4850 === 4) {
+      if (_x_4874 === 4) {
         return true;
       } else {
         return false;
@@ -9860,161 +9854,161 @@ function _M0IP29hoskinson15silverfire__cat15AssuranceStatusPB2Eq5equal(_x_4849, 
     }
   }
 }
-function _M0IP29hoskinson15silverfire__cat7WireEndPB2Eq5equal(_x_4321, _x_4322) {
-  switch (_x_4321.$tag) {
+function _M0IP29hoskinson15silverfire__cat7WireEndPB2Eq5equal(_x_4345, _x_4346) {
+  switch (_x_4345.$tag) {
     case 0: {
-      const _BoundaryIn = _x_4321;
-      const _$42$x0_4323 = _BoundaryIn._0;
-      if (_x_4322.$tag === 0) {
-        const _BoundaryIn$2 = _x_4322;
-        const _$42$y0_4324 = _BoundaryIn$2._0;
-        return _$42$x0_4323 === _$42$y0_4324;
+      const _BoundaryIn = _x_4345;
+      const _$42$x0_4347 = _BoundaryIn._0;
+      if (_x_4346.$tag === 0) {
+        const _BoundaryIn$2 = _x_4346;
+        const _$42$y0_4348 = _BoundaryIn$2._0;
+        return _$42$x0_4347 === _$42$y0_4348;
       } else {
         return false;
       }
     }
     case 1: {
-      const _CellOut = _x_4321;
-      const _$42$x0_4325 = _CellOut._0;
-      const _$42$x1_4326 = _CellOut._1;
-      if (_x_4322.$tag === 1) {
-        const _CellOut$2 = _x_4322;
-        const _$42$y0_4327 = _CellOut$2._0;
-        const _$42$y1_4328 = _CellOut$2._1;
-        return _$42$x0_4325 === _$42$y0_4327 && _$42$x1_4326 === _$42$y1_4328;
+      const _CellOut = _x_4345;
+      const _$42$x0_4349 = _CellOut._0;
+      const _$42$x1_4350 = _CellOut._1;
+      if (_x_4346.$tag === 1) {
+        const _CellOut$2 = _x_4346;
+        const _$42$y0_4351 = _CellOut$2._0;
+        const _$42$y1_4352 = _CellOut$2._1;
+        return _$42$x0_4349 === _$42$y0_4351 && _$42$x1_4350 === _$42$y1_4352;
       } else {
         return false;
       }
     }
     case 2: {
-      const _BoundaryOut = _x_4321;
-      const _$42$x0_4329 = _BoundaryOut._0;
-      if (_x_4322.$tag === 2) {
-        const _BoundaryOut$2 = _x_4322;
-        const _$42$y0_4330 = _BoundaryOut$2._0;
-        return _$42$x0_4329 === _$42$y0_4330;
+      const _BoundaryOut = _x_4345;
+      const _$42$x0_4353 = _BoundaryOut._0;
+      if (_x_4346.$tag === 2) {
+        const _BoundaryOut$2 = _x_4346;
+        const _$42$y0_4354 = _BoundaryOut$2._0;
+        return _$42$x0_4353 === _$42$y0_4354;
       } else {
         return false;
       }
     }
     default: {
-      const _CellIn = _x_4321;
-      const _$42$x0_4331 = _CellIn._0;
-      const _$42$x1_4332 = _CellIn._1;
-      if (_x_4322.$tag === 3) {
-        const _CellIn$2 = _x_4322;
-        const _$42$y0_4333 = _CellIn$2._0;
-        const _$42$y1_4334 = _CellIn$2._1;
-        return _$42$x0_4331 === _$42$y0_4333 && _$42$x1_4332 === _$42$y1_4334;
+      const _CellIn = _x_4345;
+      const _$42$x0_4355 = _CellIn._0;
+      const _$42$x1_4356 = _CellIn._1;
+      if (_x_4346.$tag === 3) {
+        const _CellIn$2 = _x_4346;
+        const _$42$y0_4357 = _CellIn$2._0;
+        const _$42$y1_4358 = _CellIn$2._1;
+        return _$42$x0_4355 === _$42$y0_4357 && _$42$x1_4356 === _$42$y1_4358;
       } else {
         return false;
       }
     }
   }
 }
-function _M0IP29hoskinson15silverfire__cat8TypeExprPB2Eq5equal(_x_4221, _x_4222) {
-  let _tmp = _x_4221;
-  let _tmp$2 = _x_4222;
+function _M0IP29hoskinson15silverfire__cat8TypeExprPB2Eq5equal(_x_4245, _x_4246) {
+  let _tmp = _x_4245;
+  let _tmp$2 = _x_4246;
   _L: while (true) {
-    const _x_4221$2 = _tmp;
-    const _x_4222$2 = _tmp$2;
-    switch (_x_4221$2.$tag) {
+    const _x_4245$2 = _tmp;
+    const _x_4246$2 = _tmp$2;
+    switch (_x_4245$2.$tag) {
       case 0: {
-        const _Atom = _x_4221$2;
-        const _$42$x0_4223 = _Atom._0;
-        if (_x_4222$2.$tag === 0) {
-          const _Atom$2 = _x_4222$2;
-          const _$42$y0_4224 = _Atom$2._0;
-          return _$42$x0_4223 === _$42$y0_4224;
+        const _Atom = _x_4245$2;
+        const _$42$x0_4247 = _Atom._0;
+        if (_x_4246$2.$tag === 0) {
+          const _Atom$2 = _x_4246$2;
+          const _$42$y0_4248 = _Atom$2._0;
+          return _$42$x0_4247 === _$42$y0_4248;
         } else {
           return false;
         }
       }
       case 1: {
-        const _FieldPrime = _x_4221$2;
-        const _$42$x0_4225 = _FieldPrime._0;
-        if (_x_4222$2.$tag === 1) {
-          const _FieldPrime$2 = _x_4222$2;
-          const _$42$y0_4226 = _FieldPrime$2._0;
-          return _$42$x0_4225 === _$42$y0_4226;
+        const _FieldPrime = _x_4245$2;
+        const _$42$x0_4249 = _FieldPrime._0;
+        if (_x_4246$2.$tag === 1) {
+          const _FieldPrime$2 = _x_4246$2;
+          const _$42$y0_4250 = _FieldPrime$2._0;
+          return _$42$x0_4249 === _$42$y0_4250;
         } else {
           return false;
         }
       }
       case 2: {
-        const _Tagged = _x_4221$2;
-        const _$42$x0_4227 = _Tagged._0;
-        const _$42$x1_4228 = _Tagged._1;
-        if (_x_4222$2.$tag === 2) {
-          const _Tagged$2 = _x_4222$2;
-          const _$42$y0_4229 = _Tagged$2._0;
-          const _$42$y1_4230 = _Tagged$2._1;
-          return _$42$x0_4227 === _$42$y0_4229 && _M0IPC15array5ArrayPB2Eq5equalGUssEE(_$42$x1_4228, _$42$y1_4230);
+        const _Tagged = _x_4245$2;
+        const _$42$x0_4251 = _Tagged._0;
+        const _$42$x1_4252 = _Tagged._1;
+        if (_x_4246$2.$tag === 2) {
+          const _Tagged$2 = _x_4246$2;
+          const _$42$y0_4253 = _Tagged$2._0;
+          const _$42$y1_4254 = _Tagged$2._1;
+          return _$42$x0_4251 === _$42$y0_4253 && _M0IPC15array5ArrayPB2Eq5equalGUssEE(_$42$x1_4252, _$42$y1_4254);
         } else {
           return false;
         }
       }
       case 3: {
-        const _Product = _x_4221$2;
-        const _$42$x0_4231 = _Product._0;
-        if (_x_4222$2.$tag === 3) {
-          const _Product$2 = _x_4222$2;
-          const _$42$y0_4232 = _Product$2._0;
-          return _M0IPC15array5ArrayPB2Eq5equalGRP29hoskinson15silverfire__cat8TypeExprE(_$42$x0_4231, _$42$y0_4232);
+        const _Product = _x_4245$2;
+        const _$42$x0_4255 = _Product._0;
+        if (_x_4246$2.$tag === 3) {
+          const _Product$2 = _x_4246$2;
+          const _$42$y0_4256 = _Product$2._0;
+          return _M0IPC15array5ArrayPB2Eq5equalGRP29hoskinson15silverfire__cat8TypeExprE(_$42$x0_4255, _$42$y0_4256);
         } else {
           return false;
         }
       }
       case 4: {
-        const _Tensor = _x_4221$2;
-        const _$42$x0_4233 = _Tensor._0;
-        if (_x_4222$2.$tag === 4) {
-          const _Tensor$2 = _x_4222$2;
-          const _$42$y0_4234 = _Tensor$2._0;
-          return _M0IPC15array5ArrayPB2Eq5equalGRP29hoskinson15silverfire__cat8TypeExprE(_$42$x0_4233, _$42$y0_4234);
+        const _Tensor = _x_4245$2;
+        const _$42$x0_4257 = _Tensor._0;
+        if (_x_4246$2.$tag === 4) {
+          const _Tensor$2 = _x_4246$2;
+          const _$42$y0_4258 = _Tensor$2._0;
+          return _M0IPC15array5ArrayPB2Eq5equalGRP29hoskinson15silverfire__cat8TypeExprE(_$42$x0_4257, _$42$y0_4258);
         } else {
           return false;
         }
       }
       case 5: {
-        const _MultiDomain = _x_4221$2;
-        const _$42$x0_4235 = _MultiDomain._0;
-        if (_x_4222$2.$tag === 5) {
-          const _MultiDomain$2 = _x_4222$2;
-          const _$42$y0_4236 = _MultiDomain$2._0;
-          return _M0IPC15array5ArrayPB2Eq5equalGRP29hoskinson15silverfire__cat8TypeExprE(_$42$x0_4235, _$42$y0_4236);
+        const _MultiDomain = _x_4245$2;
+        const _$42$x0_4259 = _MultiDomain._0;
+        if (_x_4246$2.$tag === 5) {
+          const _MultiDomain$2 = _x_4246$2;
+          const _$42$y0_4260 = _MultiDomain$2._0;
+          return _M0IPC15array5ArrayPB2Eq5equalGRP29hoskinson15silverfire__cat8TypeExprE(_$42$x0_4259, _$42$y0_4260);
         } else {
           return false;
         }
       }
       case 6: {
-        const _Quotient = _x_4221$2;
-        const _$42$x0_4237 = _Quotient._0;
-        const _$42$x1_4238 = _Quotient._1;
-        if (_x_4222$2.$tag === 6) {
-          const _Quotient$2 = _x_4222$2;
-          const _$42$y0_4239 = _Quotient$2._0;
-          const _$42$y1_4240 = _Quotient$2._1;
-          return _M0IP29hoskinson15silverfire__cat8TypeExprPB2Eq5equal(_$42$x0_4237, _$42$y0_4239) && _$42$x1_4238 === _$42$y1_4240;
+        const _Quotient = _x_4245$2;
+        const _$42$x0_4261 = _Quotient._0;
+        const _$42$x1_4262 = _Quotient._1;
+        if (_x_4246$2.$tag === 6) {
+          const _Quotient$2 = _x_4246$2;
+          const _$42$y0_4263 = _Quotient$2._0;
+          const _$42$y1_4264 = _Quotient$2._1;
+          return _M0IP29hoskinson15silverfire__cat8TypeExprPB2Eq5equal(_$42$x0_4261, _$42$y0_4263) && _$42$x1_4262 === _$42$y1_4264;
         } else {
           return false;
         }
       }
       case 7: {
-        if (_x_4222$2.$tag === 7) {
+        if (_x_4246$2.$tag === 7) {
           return true;
         } else {
           return false;
         }
       }
       default: {
-        const _Dual = _x_4221$2;
-        const _$42$x0_4241 = _Dual._0;
-        if (_x_4222$2.$tag === 8) {
-          const _Dual$2 = _x_4222$2;
-          const _$42$y0_4242 = _Dual$2._0;
-          _tmp = _$42$x0_4241;
-          _tmp$2 = _$42$y0_4242;
+        const _Dual = _x_4245$2;
+        const _$42$x0_4265 = _Dual._0;
+        if (_x_4246$2.$tag === 8) {
+          const _Dual$2 = _x_4246$2;
+          const _$42$y0_4266 = _Dual$2._0;
+          _tmp = _$42$x0_4265;
+          _tmp$2 = _$42$y0_4266;
           continue _L;
         } else {
           return false;
@@ -10023,20 +10017,92 @@ function _M0IP29hoskinson15silverfire__cat8TypeExprPB2Eq5equal(_x_4221, _x_4222)
     }
   }
 }
-function _M0IP29hoskinson15silverfire__cat12FeedbackSpecPB2Eq5equal(_x_4177, _x_4178) {
-  return _x_4177.guard_predicate === _x_4178.guard_predicate && _x_4177.init_state_expr === _x_4178.init_state_expr && _M0IP29hoskinson15silverfire__cat8TypeExprPB2Eq5equal(_x_4177.state_carrier, _x_4178.state_carrier) && _x_4177.return_input_port === _x_4178.return_input_port && _x_4177.feedback_output_port === _x_4178.feedback_output_port;
+function _M0IP29hoskinson15silverfire__cat12FeedbackSpecPB2Eq5equal(_x_4201, _x_4202) {
+  return _x_4201.guard_predicate === _x_4202.guard_predicate && _x_4201.init_state_expr === _x_4202.init_state_expr && _M0IP29hoskinson15silverfire__cat8TypeExprPB2Eq5equal(_x_4201.state_carrier, _x_4202.state_carrier) && _x_4201.return_input_port === _x_4202.return_input_port && _x_4201.feedback_output_port === _x_4202.feedback_output_port;
 }
-function _M0IP29hoskinson15silverfire__cat8CellKindPB2Eq5equal(_x_4145, _x_4146) {
+function _M0IP29hoskinson15silverfire__cat8CellKindPB2Eq5equal(_x_4169, _x_4170) {
+  switch (_x_4169.$tag) {
+    case 0: {
+      const _Morphism = _x_4169;
+      const _$42$x0_4171 = _Morphism._0;
+      const _$42$x1_4172 = _Morphism._1;
+      if (_x_4170.$tag === 0) {
+        const _Morphism$2 = _x_4170;
+        const _$42$y0_4173 = _Morphism$2._0;
+        const _$42$y1_4174 = _Morphism$2._1;
+        return _$42$x0_4171 === _$42$y0_4173 && _M0IPC15array5ArrayPB2Eq5equalGsE(_$42$x1_4172, _$42$y1_4174);
+      } else {
+        return false;
+      }
+    }
+    case 1: {
+      if (_x_4170.$tag === 1) {
+        return true;
+      } else {
+        return false;
+      }
+    }
+    case 2: {
+      if (_x_4170.$tag === 2) {
+        return true;
+      } else {
+        return false;
+      }
+    }
+    case 3: {
+      if (_x_4170.$tag === 3) {
+        return true;
+      } else {
+        return false;
+      }
+    }
+    case 4: {
+      if (_x_4170.$tag === 4) {
+        return true;
+      } else {
+        return false;
+      }
+    }
+    case 5: {
+      const _Dagger = _x_4169;
+      const _$42$x0_4175 = _Dagger._0;
+      if (_x_4170.$tag === 5) {
+        const _Dagger$2 = _x_4170;
+        const _$42$y0_4176 = _Dagger$2._0;
+        return _$42$x0_4175 === _$42$y0_4176;
+      } else {
+        return false;
+      }
+    }
+    case 6: {
+      const _SubDiagram = _x_4169;
+      const _$42$x0_4177 = _SubDiagram._0;
+      if (_x_4170.$tag === 6) {
+        const _SubDiagram$2 = _x_4170;
+        const _$42$y0_4178 = _SubDiagram$2._0;
+        return _$42$x0_4177 === _$42$y0_4178;
+      } else {
+        return false;
+      }
+    }
+    default: {
+      const _Feedback = _x_4169;
+      const _$42$x0_4179 = _Feedback._0;
+      if (_x_4170.$tag === 7) {
+        const _Feedback$2 = _x_4170;
+        const _$42$y0_4180 = _Feedback$2._0;
+        return _M0IP29hoskinson15silverfire__cat12FeedbackSpecPB2Eq5equal(_$42$x0_4179, _$42$y0_4180);
+      } else {
+        return false;
+      }
+    }
+  }
+}
+function _M0IP29hoskinson15silverfire__cat13UniversalKindPB2Eq5equal(_x_4145, _x_4146) {
   switch (_x_4145.$tag) {
     case 0: {
-      const _Morphism = _x_4145;
-      const _$42$x0_4147 = _Morphism._0;
-      const _$42$x1_4148 = _Morphism._1;
       if (_x_4146.$tag === 0) {
-        const _Morphism$2 = _x_4146;
-        const _$42$y0_4149 = _Morphism$2._0;
-        const _$42$y1_4150 = _Morphism$2._1;
-        return _$42$x0_4147 === _$42$y0_4149 && _M0IPC15array5ArrayPB2Eq5equalGsE(_$42$x1_4148, _$42$y1_4150);
+        return true;
       } else {
         return false;
       }
@@ -10070,161 +10136,89 @@ function _M0IP29hoskinson15silverfire__cat8CellKindPB2Eq5equal(_x_4145, _x_4146)
       }
     }
     case 5: {
-      const _Dagger = _x_4145;
-      const _$42$x0_4151 = _Dagger._0;
       if (_x_4146.$tag === 5) {
-        const _Dagger$2 = _x_4146;
-        const _$42$y0_4152 = _Dagger$2._0;
-        return _$42$x0_4151 === _$42$y0_4152;
+        return true;
       } else {
         return false;
       }
     }
     case 6: {
-      const _SubDiagram = _x_4145;
-      const _$42$x0_4153 = _SubDiagram._0;
+      const _QuotientSection = _x_4145;
+      const _$42$x0_4147 = _QuotientSection._0;
       if (_x_4146.$tag === 6) {
-        const _SubDiagram$2 = _x_4146;
-        const _$42$y0_4154 = _SubDiagram$2._0;
-        return _$42$x0_4153 === _$42$y0_4154;
+        const _QuotientSection$2 = _x_4146;
+        const _$42$y0_4148 = _QuotientSection$2._0;
+        return _$42$x0_4147 === _$42$y0_4148;
       } else {
         return false;
       }
     }
     default: {
-      const _Feedback = _x_4145;
-      const _$42$x0_4155 = _Feedback._0;
+      const _Subobject = _x_4145;
+      const _$42$x0_4149 = _Subobject._0;
       if (_x_4146.$tag === 7) {
-        const _Feedback$2 = _x_4146;
-        const _$42$y0_4156 = _Feedback$2._0;
-        return _M0IP29hoskinson15silverfire__cat12FeedbackSpecPB2Eq5equal(_$42$x0_4155, _$42$y0_4156);
+        const _Subobject$2 = _x_4146;
+        const _$42$y0_4150 = _Subobject$2._0;
+        return _$42$x0_4149 === _$42$y0_4150;
       } else {
         return false;
       }
     }
   }
 }
-function _M0IP29hoskinson15silverfire__cat13UniversalKindPB2Eq5equal(_x_4121, _x_4122) {
-  switch (_x_4121.$tag) {
+function _M0IP29hoskinson15silverfire__cat12EvidenceKindPB2Eq5equal(_x_4111, _x_4112) {
+  switch (_x_4111) {
     case 0: {
-      if (_x_4122.$tag === 0) {
+      if (_x_4112 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_4122.$tag === 1) {
+      if (_x_4112 === 1) {
         return true;
       } else {
         return false;
       }
     }
     case 2: {
-      if (_x_4122.$tag === 2) {
+      if (_x_4112 === 2) {
         return true;
       } else {
         return false;
       }
     }
     case 3: {
-      if (_x_4122.$tag === 3) {
+      if (_x_4112 === 3) {
         return true;
       } else {
         return false;
       }
     }
     case 4: {
-      if (_x_4122.$tag === 4) {
+      if (_x_4112 === 4) {
         return true;
       } else {
         return false;
       }
     }
     case 5: {
-      if (_x_4122.$tag === 5) {
+      if (_x_4112 === 5) {
         return true;
       } else {
         return false;
       }
     }
     case 6: {
-      const _QuotientSection = _x_4121;
-      const _$42$x0_4123 = _QuotientSection._0;
-      if (_x_4122.$tag === 6) {
-        const _QuotientSection$2 = _x_4122;
-        const _$42$y0_4124 = _QuotientSection$2._0;
-        return _$42$x0_4123 === _$42$y0_4124;
-      } else {
-        return false;
-      }
-    }
-    default: {
-      const _Subobject = _x_4121;
-      const _$42$x0_4125 = _Subobject._0;
-      if (_x_4122.$tag === 7) {
-        const _Subobject$2 = _x_4122;
-        const _$42$y0_4126 = _Subobject$2._0;
-        return _$42$x0_4125 === _$42$y0_4126;
-      } else {
-        return false;
-      }
-    }
-  }
-}
-function _M0IP29hoskinson15silverfire__cat12EvidenceKindPB2Eq5equal(_x_4087, _x_4088) {
-  switch (_x_4087) {
-    case 0: {
-      if (_x_4088 === 0) {
-        return true;
-      } else {
-        return false;
-      }
-    }
-    case 1: {
-      if (_x_4088 === 1) {
-        return true;
-      } else {
-        return false;
-      }
-    }
-    case 2: {
-      if (_x_4088 === 2) {
-        return true;
-      } else {
-        return false;
-      }
-    }
-    case 3: {
-      if (_x_4088 === 3) {
-        return true;
-      } else {
-        return false;
-      }
-    }
-    case 4: {
-      if (_x_4088 === 4) {
-        return true;
-      } else {
-        return false;
-      }
-    }
-    case 5: {
-      if (_x_4088 === 5) {
-        return true;
-      } else {
-        return false;
-      }
-    }
-    case 6: {
-      if (_x_4088 === 6) {
+      if (_x_4112 === 6) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_4088 === 7) {
+      if (_x_4112 === 7) {
         return true;
       } else {
         return false;
@@ -10232,38 +10226,38 @@ function _M0IP29hoskinson15silverfire__cat12EvidenceKindPB2Eq5equal(_x_4087, _x_
     }
   }
 }
-function _M0IP29hoskinson15silverfire__cat14WireDisciplinePB2Eq5equal(_x_4081, _x_4082) {
-  switch (_x_4081) {
+function _M0IP29hoskinson15silverfire__cat14WireDisciplinePB2Eq5equal(_x_4105, _x_4106) {
+  switch (_x_4105) {
     case 0: {
-      if (_x_4082 === 0) {
+      if (_x_4106 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_4082 === 1) {
+      if (_x_4106 === 1) {
         return true;
       } else {
         return false;
       }
     }
     case 2: {
-      if (_x_4082 === 2) {
+      if (_x_4106 === 2) {
         return true;
       } else {
         return false;
       }
     }
     case 3: {
-      if (_x_4082 === 3) {
+      if (_x_4106 === 3) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_4082 === 4) {
+      if (_x_4106 === 4) {
         return true;
       } else {
         return false;
@@ -10403,7 +10397,7 @@ function _M0FP29hoskinson15silverfire__cat44infer__visibility__from__vocab__port
   }
 }
 function _M0FP29hoskinson15silverfire__cat19extract__curve__tag(domain) {
-  if (_M0MPC16string6String11has__prefix(domain, _M0FP29hoskinson15silverfire__cat19extract__curve__tagN6recordS5384)) {
+  if (_M0MPC16string6String11has__prefix(domain, _M0FP29hoskinson15silverfire__cat19extract__curve__tagN6recordS5416)) {
     const suffix = _M0MPC16string10StringView9to__owned(_M0MPC16string6String21clamped__view_2einner(domain, 6, undefined));
     if (suffix.length > 0) {
       return suffix;
@@ -10513,14 +10507,14 @@ function _M0FP29hoskinson15silverfire__cat29type__expr__from__vocab__port(p) {
   } else {
     const _Some = _bind;
     const _curve = _Some;
-    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(tags, { _0: "curve", _1: _curve });
+    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(tags, { _0: "curve", _1: _curve });
   }
   const _bind$2 = p.authority_id;
   if (_bind$2 === undefined) {
   } else {
     const _Some = _bind$2;
     const _auth = _Some;
-    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(tags, { _0: "authority", _1: _auth });
+    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(tags, { _0: "authority", _1: _auth });
   }
   return new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged(_M0FP29hoskinson15silverfire__cat16wire__base__name(p.wire), _M0FP29hoskinson15silverfire__cat16sort__tag__pairs(tags));
 }
@@ -10985,7 +10979,7 @@ function _M0FP29hoskinson15silverfire__cat21single__cell__diagram(cell, doctrine
       if (i < 0 || i >= ins.len) {
         $panic();
       }
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(_tmp$4, _tmp$5, _tmp$6, _tmp$7, _tmp$8, _tmp$9, ins.buf[i].name));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(_tmp$4, _tmp$5, _tmp$6, _tmp$7, _tmp$8, _tmp$9, ins.buf[i].name));
       _tmp$3 = i + 1 | 0;
       continue;
     } else {
@@ -11014,7 +11008,7 @@ function _M0FP29hoskinson15silverfire__cat21single__cell__diagram(cell, doctrine
       if (i < 0 || i >= outs.len) {
         $panic();
       }
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(_tmp$5, _tmp$6, _tmp$7, _tmp$8, _tmp$9, _tmp$10, outs.buf[i].name));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(_tmp$5, _tmp$6, _tmp$7, _tmp$8, _tmp$9, _tmp$10, outs.buf[i].name));
       _tmp$4 = i + 1 | 0;
       continue;
     } else {
@@ -11174,7 +11168,7 @@ function _M0FP29hoskinson15silverfire__cat21lift__primitive__step(prim_id, alias
       if (i < 0 || i >= _bind$3.len) {
         $panic();
       }
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(ins, _M0FP29hoskinson15silverfire__cat36cat__port__from__vocab__port_2einner(_tmp$2, _bind$3.buf[i], policy));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(ins, _M0FP29hoskinson15silverfire__cat36cat__port__from__vocab__port_2einner(_tmp$2, _bind$3.buf[i], policy));
       _tmp = i + 1 | 0;
       continue;
     } else {
@@ -11195,7 +11189,7 @@ function _M0FP29hoskinson15silverfire__cat21lift__primitive__step(prim_id, alias
       if (i < 0 || i >= _bind$3.len) {
         $panic();
       }
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(outs, _M0FP29hoskinson15silverfire__cat36cat__port__from__vocab__port_2einner(_tmp$3, _bind$3.buf[i], policy));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(outs, _M0FP29hoskinson15silverfire__cat36cat__port__from__vocab__port_2einner(_tmp$3, _bind$3.buf[i], policy));
       _tmp$2 = i + 1 | 0;
       continue;
     } else {
@@ -11220,9 +11214,9 @@ function _M0FP29hoskinson15silverfire__cat21lift__primitive__step(prim_id, alias
       if (i < 0 || i >= aliases.len) {
         $panic();
       }
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(eff_meta, `${_tmp$4}@${aliases.buf[i]}`);
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(eff_meta, `${_tmp$4}@${aliases.buf[i]}`);
       if (!_M0MPC15array5Array8containsGsE(rails, rn)) {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(rails, rn);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(rails, rn);
       }
       _tmp$3 = i + 1 | 0;
       continue;
@@ -11382,7 +11376,7 @@ function _M0FP29hoskinson15silverfire__cat19id__diagram_2einner(ports, doctrine,
         $panic();
       }
       const p = _M0MP29hoskinson15silverfire__cat7CatPort12canonicalize(ports.buf[i]);
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(`id_w_${_M0MPC13int3Int18to__string_2einner(i, 10)}`, new _M0DTP29hoskinson15silverfire__cat7WireEnd10BoundaryIn(i), new _M0DTP29hoskinson15silverfire__cat7WireEnd11BoundaryOut(i), _M0MP29hoskinson15silverfire__cat8TypeExpr11deep__clone(p.ty), p.discipline, p.visibility, p.name));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(`id_w_${_M0MPC13int3Int18to__string_2einner(i, 10)}`, new _M0DTP29hoskinson15silverfire__cat7WireEnd10BoundaryIn(i), new _M0DTP29hoskinson15silverfire__cat7WireEnd11BoundaryOut(i), _M0MP29hoskinson15silverfire__cat8TypeExpr11deep__clone(p.ty), p.discipline, p.visibility, p.name));
       _tmp = i + 1 | 0;
       continue;
     } else {
@@ -11620,7 +11614,7 @@ function _M0FP29hoskinson15silverfire__cat16merge__doctrines(a, b) {
     const _ = _tmp;
     if (_ < _bind$2) {
       const g = _bind$3[_];
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(guards, { _0: g._0, _1: g._1, _2: _M0MP29hoskinson15silverfire__cat8TypeExpr11deep__clone(g._2) });
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(guards, { _0: g._0, _1: g._1, _2: _M0MP29hoskinson15silverfire__cat8TypeExpr11deep__clone(g._2) });
       _tmp = _ + 1 | 0;
       continue;
     } else {
@@ -11654,7 +11648,7 @@ function _M0FP29hoskinson15silverfire__cat16merge__doctrines(a, b) {
         }
       }
       if (!dup) {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(guards, { _0: g._0, _1: g._1, _2: _M0MP29hoskinson15silverfire__cat8TypeExpr11deep__clone(g._2) });
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(guards, { _0: g._0, _1: g._1, _2: _M0MP29hoskinson15silverfire__cat8TypeExpr11deep__clone(g._2) });
       }
       _tmp$2 = _ + 1 | 0;
       continue;
@@ -11773,7 +11767,7 @@ function _M0FP29hoskinson15silverfire__cat11seq_2einner(f, g, binding) {
     if (_ < _bind$4) {
       const c = _bind$5[_];
       _M0MPB3Map3setGsbE(used_cells, c.id, true);
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(cells, _M0MP29hoskinson15silverfire__cat10StringCell11deep__clone(c));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(cells, _M0MP29hoskinson15silverfire__cat10StringCell11deep__clone(c));
       _tmp$2 = _ + 1 | 0;
       continue;
     } else {
@@ -11793,7 +11787,7 @@ function _M0FP29hoskinson15silverfire__cat11seq_2einner(f, g, binding) {
       const nid = _M0FP29hoskinson15silverfire__cat17fresh__unique__id(c.id, used_cells);
       _M0MPB3Map3setGssE(g_cell_map, c.id, nid);
       const _tmp$4 = _M0MP29hoskinson15silverfire__cat10StringCell11deep__clone(c);
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(cells, new _M0TP29hoskinson15silverfire__cat10StringCell(nid, _tmp$4.label, _tmp$4.kind, _tmp$4.box_class, _tmp$4.declassifies, _tmp$4.public_output_deps, _tmp$4.inputs, _tmp$4.outputs, _tmp$4.evidence));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(cells, new _M0TP29hoskinson15silverfire__cat10StringCell(nid, _tmp$4.label, _tmp$4.kind, _tmp$4.box_class, _tmp$4.declassifies, _tmp$4.public_output_deps, _tmp$4.inputs, _tmp$4.outputs, _tmp$4.evidence));
       _tmp$3 = _ + 1 | 0;
       continue;
     } else {
@@ -11817,7 +11811,7 @@ function _M0FP29hoskinson15silverfire__cat11seq_2einner(f, g, binding) {
         const _i = _BoundaryOut._0;
         _M0MPB3Map3setGiURP29hoskinson15silverfire__cat7WireEndsEE(f_out_src, _i, { _0: w.source, _1: w.label });
       } else {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(f_non_out, _M0MP29hoskinson15silverfire__cat10StringWire11deep__clone(w));
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(f_non_out, _M0MP29hoskinson15silverfire__cat10StringWire11deep__clone(w));
       }
       _tmp$4 = _ + 1 | 0;
       continue;
@@ -11844,7 +11838,7 @@ function _M0FP29hoskinson15silverfire__cat11seq_2einner(f, g, binding) {
         const _i = _BoundaryIn._0;
         _M0MPB3Map3setGiURP29hoskinson15silverfire__cat7WireEndsEE(g_in_sink, _i, { _0: remapped.sink, _1: remapped.label });
       } else {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(g_non_in, remapped);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(g_non_in, remapped);
       }
       _tmp$5 = _ + 1 | 0;
       continue;
@@ -11861,7 +11855,7 @@ function _M0FP29hoskinson15silverfire__cat11seq_2einner(f, g, binding) {
     if (_ < _bind$18) {
       const w = _bind$19[_];
       const wid = _M0FP29hoskinson15silverfire__cat17fresh__unique__id(w.id, used_wires);
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(wid, w.source, w.sink, w.ty, w.discipline, w.visibility, w.label));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(wid, w.source, w.sink, w.ty, w.discipline, w.visibility, w.label));
       _tmp$6 = _ + 1 | 0;
       continue;
     } else {
@@ -11876,7 +11870,7 @@ function _M0FP29hoskinson15silverfire__cat11seq_2einner(f, g, binding) {
     if (_ < _bind$20) {
       const w = _bind$21[_];
       const wid = _M0FP29hoskinson15silverfire__cat17fresh__unique__id(w.id, used_wires);
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(wid, w.source, w.sink, w.ty, w.discipline, w.visibility, w.label));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(wid, w.source, w.sink, w.ty, w.discipline, w.visibility, w.label));
       _tmp$7 = _ + 1 | 0;
       continue;
     } else {
@@ -11921,7 +11915,7 @@ function _M0FP29hoskinson15silverfire__cat11seq_2einner(f, g, binding) {
             }
           }
           const wid = _M0FP29hoskinson15silverfire__cat17fresh__unique__id(`seq_w_${_M0MPC13int3Int18to__string_2einner(i, 10)}`, used_wires);
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(wid, _src, _snk, _M0MP29hoskinson15silverfire__cat8TypeExpr11deep__clone(p.ty), p.discipline, p.visibility, lbl));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(wid, _src, _snk, _M0MP29hoskinson15silverfire__cat8TypeExpr11deep__clone(p.ty), p.discipline, p.visibility, lbl));
         }
       }
       _tmp$8 = i + 1 | 0;
@@ -12013,7 +12007,7 @@ function _M0FP29hoskinson15silverfire__cat14tensor_2einner(f, g, binding) {
     const _ = _tmp;
     if (_ < _bind$2) {
       const p = _bind$3[_];
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(inputs, _M0MP29hoskinson15silverfire__cat7CatPort12canonicalize(p));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(inputs, _M0MP29hoskinson15silverfire__cat7CatPort12canonicalize(p));
       _tmp = _ + 1 | 0;
       continue;
     } else {
@@ -12028,7 +12022,7 @@ function _M0FP29hoskinson15silverfire__cat14tensor_2einner(f, g, binding) {
     const _ = _tmp$2;
     if (_ < _bind$5) {
       const p = _bind$6[_];
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(inputs, _M0MP29hoskinson15silverfire__cat7CatPort12canonicalize(p));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(inputs, _M0MP29hoskinson15silverfire__cat7CatPort12canonicalize(p));
       _tmp$2 = _ + 1 | 0;
       continue;
     } else {
@@ -12044,7 +12038,7 @@ function _M0FP29hoskinson15silverfire__cat14tensor_2einner(f, g, binding) {
     const _ = _tmp$3;
     if (_ < _bind$8) {
       const p = _bind$9[_];
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(outputs, _M0MP29hoskinson15silverfire__cat7CatPort12canonicalize(p));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(outputs, _M0MP29hoskinson15silverfire__cat7CatPort12canonicalize(p));
       _tmp$3 = _ + 1 | 0;
       continue;
     } else {
@@ -12059,7 +12053,7 @@ function _M0FP29hoskinson15silverfire__cat14tensor_2einner(f, g, binding) {
     const _ = _tmp$4;
     if (_ < _bind$11) {
       const p = _bind$12[_];
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(outputs, _M0MP29hoskinson15silverfire__cat7CatPort12canonicalize(p));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(outputs, _M0MP29hoskinson15silverfire__cat7CatPort12canonicalize(p));
       _tmp$4 = _ + 1 | 0;
       continue;
     } else {
@@ -12080,7 +12074,7 @@ function _M0FP29hoskinson15silverfire__cat14tensor_2einner(f, g, binding) {
     if (_ < _bind$16) {
       const c = _bind$17[_];
       _M0MPB3Map3setGsbE(used_cells, c.id, true);
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(cells, _M0MP29hoskinson15silverfire__cat10StringCell11deep__clone(c));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(cells, _M0MP29hoskinson15silverfire__cat10StringCell11deep__clone(c));
       _tmp$5 = _ + 1 | 0;
       continue;
     } else {
@@ -12100,7 +12094,7 @@ function _M0FP29hoskinson15silverfire__cat14tensor_2einner(f, g, binding) {
       const nid = _M0FP29hoskinson15silverfire__cat17fresh__unique__id(c.id, used_cells);
       _M0MPB3Map3setGssE(g_cell_map, c.id, nid);
       const _tmp$7 = _M0MP29hoskinson15silverfire__cat10StringCell11deep__clone(c);
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(cells, new _M0TP29hoskinson15silverfire__cat10StringCell(nid, _tmp$7.label, _tmp$7.kind, _tmp$7.box_class, _tmp$7.declassifies, _tmp$7.public_output_deps, _tmp$7.inputs, _tmp$7.outputs, _tmp$7.evidence));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(cells, new _M0TP29hoskinson15silverfire__cat10StringCell(nid, _tmp$7.label, _tmp$7.kind, _tmp$7.box_class, _tmp$7.declassifies, _tmp$7.public_output_deps, _tmp$7.inputs, _tmp$7.outputs, _tmp$7.evidence));
       _tmp$6 = _ + 1 | 0;
       continue;
     } else {
@@ -12118,7 +12112,7 @@ function _M0FP29hoskinson15silverfire__cat14tensor_2einner(f, g, binding) {
       const w = _bind$24[_];
       const wid = _M0FP29hoskinson15silverfire__cat17fresh__unique__id(w.id, used_wires);
       const _tmp$8 = _M0MP29hoskinson15silverfire__cat10StringWire11deep__clone(w);
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(wid, _tmp$8.source, _tmp$8.sink, _tmp$8.ty, _tmp$8.discipline, _tmp$8.visibility, _tmp$8.label));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(wid, _tmp$8.source, _tmp$8.sink, _tmp$8.ty, _tmp$8.discipline, _tmp$8.visibility, _tmp$8.label));
       _tmp$7 = _ + 1 | 0;
       continue;
     } else {
@@ -12153,7 +12147,7 @@ function _M0FP29hoskinson15silverfire__cat14tensor_2einner(f, g, binding) {
         snk = _bind$29;
       }
       const _tmp$9 = _M0MP29hoskinson15silverfire__cat10StringWire11deep__clone(w);
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(wid, src, snk, _tmp$9.ty, _tmp$9.discipline, _tmp$9.visibility, _tmp$9.label));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(wid, src, snk, _tmp$9.ty, _tmp$9.discipline, _tmp$9.visibility, _tmp$9.label));
       _tmp$8 = _ + 1 | 0;
       continue;
     } else {
@@ -12301,7 +12295,7 @@ function _M0FP29hoskinson15silverfire__cat16split__str__char(s, sep) {
         }
       }
       if (_decoded_char === sep) {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, cur.val);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, cur.val);
         cur.val = "";
       } else {
         _M0IPB13StringBuilderPB6Logger11write__char(cur, _decoded_char);
@@ -12312,7 +12306,7 @@ function _M0FP29hoskinson15silverfire__cat16split__str__char(s, sep) {
       break;
     }
   }
-  _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, cur.val);
+  _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, cur.val);
   return out;
 }
 function _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checked(checked, registry) {
@@ -12333,7 +12327,7 @@ function _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checke
     const _ = _tmp;
     if (_ < _bind$2) {
       const seg = _bind$3[_];
-      if (_M0MPC16string6String11has__prefix(seg, _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6recordS6002)) {
+      if (_M0MPC16string6String11has__prefix(seg, _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6recordS6034)) {
         const pid = _M0MPC16string10StringView9to__owned(_M0MPC16string6String21clamped__view_2einner(seg, 5, undefined));
         const _bind$4 = _M0MP29hoskinson24agentic__protocol__vocab17PrimitiveRegistry6lookup(registry, pid);
         let decl;
@@ -12365,7 +12359,7 @@ function _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checke
             if (_M0IP016_24default__implPB2Eq10not__equalGRP29hoskinson24agentic__protocol__vocab10EffectKindE(_tmp$3, _bind$7.buf[slot_i])) {
               return new _M0DTPB6ResultGRP29hoskinson24agentic__protocol__vocab12ProtocolTermRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch(`declared effect kind mismatch on step '${pid}'`));
             }
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(aliases, de.alias_name);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(aliases, de.alias_name);
             eff_cursor = eff_cursor + 1 | 0;
             _tmp$2 = slot_i + 1 | 0;
             continue;
@@ -12373,11 +12367,11 @@ function _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checke
             break;
           }
         }
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(steps, new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm4Step(pid, aliases));
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(steps, new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm4Step(pid, aliases));
       } else {
-        if (_M0MPC16string6String11has__prefix(seg, _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6recordS6003)) {
+        if (_M0MPC16string6String11has__prefix(seg, _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6recordS6035)) {
           const cid = _M0MPC16string10StringView9to__owned(_M0MPC16string6String21clamped__view_2einner(seg, 8, undefined));
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(steps, new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm7Convert(cid));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(steps, new _M0DTP29hoskinson24agentic__protocol__vocab12ProtocolTerm7Convert(cid));
         } else {
           return new _M0DTPB6ResultGRP29hoskinson24agentic__protocol__vocab12ProtocolTermRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError15BindingMismatch(`cannot reconstruct non-sequential path segment '${seg}' without explicit ProtocolTerm`));
         }
@@ -12389,10 +12383,10 @@ function _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checke
     }
   }
   if (eff_cursor !== checked.declared_effects.len) {
-    return _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6005;
+    return _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6037;
   }
   if (steps.len === 0) {
-    return _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6007;
+    return _M0FP29hoskinson15silverfire__cat37reconstruct__seq__term__from__checkedN6constrS6039;
   }
   const _bind$4 = steps.len - 1 | 0;
   if (_bind$4 < 0 || _bind$4 >= steps.len) {
@@ -12456,7 +12450,7 @@ function _M0FP29hoskinson15silverfire__cat10can__reach(start, target, adj) {
           }
           if (!_M0MPB3Map8containsGsbE(visited, nbr)) {
             _M0MPB3Map3setGsbE(visited, nbr, true);
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(queue, nbr);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(queue, nbr);
           }
           _tmp = _ + 1 | 0;
           continue;
@@ -12509,7 +12503,7 @@ function _M0FP29hoskinson15silverfire__cat39build__verified__state__rail__schedu
         if (_$2 < _bind$5) {
           const r = _bind$6[_$2];
           if (!_M0MPC15array5Array8containsGsE(rail_names, r)) {
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(rail_names, r);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(rail_names, r);
             _M0MPB3Map3setGsRPB5ArrayGsEE(rail_to_cells, r, new _M0TPB5ArrayGsE([], 0));
           }
           const _bind$7 = _M0MPB3Map3getGsRPB5ArrayGsEE(rail_to_cells, r);
@@ -12517,7 +12511,7 @@ function _M0FP29hoskinson15silverfire__cat39build__verified__state__rail__schedu
           } else {
             const _Some = _bind$7;
             const _xs = _Some;
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(_xs, c.id);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(_xs, c.id);
           }
           _tmp$2 = _$2 + 1 | 0;
           continue;
@@ -12626,7 +12620,7 @@ function _M0FP29hoskinson15silverfire__cat39build__verified__state__rail__schedu
           break;
         }
       }
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(schedules, new _M0TP29hoskinson15silverfire__cat17StateRailSchedule(r, ordered));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(schedules, new _M0TP29hoskinson15silverfire__cat17StateRailSchedule(r, ordered));
       _tmp$2 = _ + 1 | 0;
       continue;
     } else {
@@ -13124,7 +13118,7 @@ function _M0FP29hoskinson15silverfire__cat32compute__string__diagram__digest(d, 
         }
       }
       _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder11list__field(ce, "ev", _p$22);
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(cell_strs, _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder10to__string(ce));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(cell_strs, _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder10to__string(ce));
       _tmp$3 = _ + 1 | 0;
       continue;
     } else {
@@ -13146,7 +13140,7 @@ function _M0FP29hoskinson15silverfire__cat32compute__string__diagram__digest(d, 
       _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder5field(we, "ty", _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(w.ty));
       _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder5field(we, "disc", _M0MP29hoskinson15silverfire__cat14WireDiscipline5label(w.discipline));
       _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder5field(we, "vis", _M0MP29hoskinson15silverfire__cat10Visibility5label(w.visibility));
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(wire_strs, _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder10to__string(we));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(wire_strs, _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder10to__string(we));
       _tmp$4 = _ + 1 | 0;
       continue;
     } else {
@@ -13165,7 +13159,7 @@ function _M0FP29hoskinson15silverfire__cat32compute__string__diagram__digest(d, 
       const re = _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder3new("rail");
       _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder5field(re, "name", rs.rail_name);
       _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder11list__field(re, "order", rs.ordered_cell_ids);
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(rail_strs, _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder10to__string(re));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(rail_strs, _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder10to__string(re));
       _tmp$5 = _ + 1 | 0;
       continue;
     } else {
@@ -13189,18 +13183,18 @@ function _M0FP29hoskinson15silverfire__cat18is__feedback__cell(c) {
   const _bind = _M0FP29hoskinson15silverfire__cat18feedback__spec__of(c);
   return !(_bind === undefined);
 }
-function _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layerN3dfsS6219(_env, u) {
-  const stack = _env._3;
-  const dag_adj = _env._2;
-  const color = _env._1;
-  const found_cycle = _env._0;
+function _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layerN3dfsS6251(_env, u) {
+  const color = _env._3;
+  const found_cycle = _env._2;
+  const dag_adj = _env._1;
+  const stack = _env._0;
   const _bind = found_cycle.val;
   if (_bind === undefined) {
   } else {
     return undefined;
   }
   _M0MPB3Map3setGsiE(color, u, 1);
-  _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(stack, u);
+  _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(stack, u);
   const nbrs = _M0FP29hoskinson24agentic__protocol__vocab13sort__strings(_M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGsRPB5ArrayGsEE(dag_adj, u), new _M0TPB5ArrayGsE([], 0)));
   const _bind$2 = nbrs.len;
   const _bind$3 = nbrs.buf;
@@ -13224,7 +13218,7 @@ function _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layerN3dfsS6219
               cap = true;
             }
             if (cap) {
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(cyc, s);
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(cyc, s);
             }
             _tmp$2 = _$2 + 1 | 0;
             continue;
@@ -13232,12 +13226,12 @@ function _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layerN3dfsS6219
             break;
           }
         }
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(cyc, v);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(cyc, v);
         found_cycle.val = cyc;
         return undefined;
       } else {
         if (col === 0) {
-          _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layerN3dfsS6219(_env, v);
+          _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layerN3dfsS6251(_env, v);
           const _bind$4 = found_cycle.val;
           if (_bind$4 === undefined) {
           } else {
@@ -13295,7 +13289,7 @@ function _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layer(cells, wi
             const _Some = _bind$9;
             const _nbrs = _Some;
             if (!_M0MPC15array5Array8containsGsE(_nbrs, _v)) {
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(_nbrs, _v);
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(_nbrs, _v);
             }
           }
         }
@@ -13487,7 +13481,7 @@ function _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layer(cells, wi
               const _Some = _bind$15;
               const _nbrs = _Some;
               if (!_M0MPC15array5Array8containsGsE(_nbrs, _v)) {
-                _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(_nbrs, _v);
+                _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(_nbrs, _v);
                 _M0MPB3Map3setGsiE(dag_indeg, _v, _M0MPC16option6Option10unwrap__orGiE(_M0MPB3Map3getGsiE(dag_indeg, _v), 0) + 1 | 0);
               }
             }
@@ -13504,7 +13498,7 @@ function _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layer(cells, wi
   const color = _M0MPB3Map3MapGsiE(new _M0TPB9ArrayViewGUsiEE(_bind$13, 0, 0), undefined);
   const stack = new _M0TPB5ArrayGsE([], 0);
   const found_cycle = new _M0TPB8MutLocalGORPB5ArrayGsEE(undefined);
-  const _env = { _0: found_cycle, _1: color, _2: dag_adj, _3: stack };
+  const _env = { _0: stack, _1: dag_adj, _2: found_cycle, _3: color };
   const _bind$14 = cells.len;
   const _bind$15 = cells.buf;
   let _tmp$5 = 0;
@@ -13513,7 +13507,7 @@ function _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layer(cells, wi
     if (_ < _bind$14) {
       const c = _bind$15[_];
       if (_M0MPC16option6Option10unwrap__orGiE(_M0MPB3Map3getGsiE(color, c.id), 0) === 0) {
-        _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layerN3dfsS6219(_env, c.id);
+        _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layerN3dfsS6251(_env, c.id);
         const _bind$16 = found_cycle.val;
         if (_bind$16 === undefined) {
         } else {
@@ -13538,7 +13532,7 @@ function _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layer(cells, wi
     if (_ < _bind$16) {
       const c = _bind$17[_];
       if (_M0MPC16option6Option10unwrap__orGiE(_M0MPB3Map3getGsiE(dag_indeg, c.id), 0) === 0) {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(ready, c.id);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(ready, c.id);
       }
       _tmp$6 = _ + 1 | 0;
       continue;
@@ -13552,7 +13546,7 @@ function _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layer(cells, wi
     const _p = ready;
     if (!(_p.len === 0)) {
       const cur = ready;
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(layers, cur);
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(layers, cur);
       const next_ready = new _M0TPB5ArrayGsE([], 0);
       const _bind$18 = cur.len;
       const _bind$19 = cur.buf;
@@ -13573,7 +13567,7 @@ function _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layer(cells, wi
               const rem = _M0MPC16option6Option10unwrap__orGiE(_M0MPB3Map3getGsiE(dag_indeg, v), 0) - 1 | 0;
               _M0MPB3Map3setGsiE(dag_indeg, v, rem);
               if (rem === 0) {
-                _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(next_ready, v);
+                _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(next_ready, v);
               }
               _tmp$8 = _$2 + 1 | 0;
               continue;
@@ -13603,7 +13597,7 @@ function _M0FP29hoskinson15silverfire__cat26detect__cycles__and__layer(cells, wi
       if (_ < _bind$18) {
         const c = _bind$19[_];
         if (_M0MPC16option6Option10unwrap__orGiE(_M0MPB3Map3getGsiE(dag_indeg, c.id), 0) > 0) {
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(leftovers, c.id);
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(leftovers, c.id);
         }
         _tmp$7 = _ + 1 | 0;
         continue;
@@ -14623,7 +14617,7 @@ function _M0FP29hoskinson15silverfire__cat25validate__string__diagram(raw_d) {
                 const _$2 = _tmp$7;
                 if (_$2 < _bind$10) {
                   const r = _bind$11[_$2];
-                  if (_M0IPC16string10StringViewPB2Eq5equal(_M0MPC16string6String4trim(r, undefined), _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6613)) {
+                  if (_M0IPC16string10StringViewPB2Eq5equal(_M0MPC16string6String4trim(r, undefined), _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6645)) {
                     return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat22ValidatedStringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidEffectRail(c.id, "rail name must be non-empty"));
                   }
                   if (_M0MPB3Map8containsGsbE(seen_r, r)) {
@@ -14650,7 +14644,7 @@ function _M0FP29hoskinson15silverfire__cat25validate__string__diagram(raw_d) {
                     const _$2 = _tmp$8;
                     if (_$2 < _bind$14) {
                       const eff = _bind$15[_$2];
-                      if (_M0IPC16string10StringViewPB2Eq5equal(_M0MPC16string6String4trim(eff, undefined), _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6614)) {
+                      if (_M0IPC16string10StringViewPB2Eq5equal(_M0MPC16string6String4trim(eff, undefined), _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6646)) {
                         return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat22ValidatedStringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidEffectRail(c.id, "declared Morphism effect must be non-empty"));
                       }
                       if (!_M0MPB3Map8containsGsbE(seen_r, eff)) {
@@ -15141,7 +15135,7 @@ function _M0FP29hoskinson15silverfire__cat25validate__string__diagram(raw_d) {
           if (!d.doctrine.has_feedback) {
             return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat22ValidatedStringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError15UnlicensedCycle(new _M0TPB5ArrayGsE([c.id], 1)));
           }
-          if (_M0IPC16string10StringViewPB2Eq5equal(_M0MPC16string6String4trim(_spec.guard_predicate, undefined), _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6615) || _M0IPC16string10StringViewPB2Eq5equal(_M0MPC16string6String4trim(_spec.init_state_expr, undefined), _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6616)) {
+          if (_M0IPC16string10StringViewPB2Eq5equal(_M0MPC16string6String4trim(_spec.guard_predicate, undefined), _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6647) || _M0IPC16string10StringViewPB2Eq5equal(_M0MPC16string6String4trim(_spec.init_state_expr, undefined), _M0FP29hoskinson15silverfire__cat25validate__string__diagramN6recordS6648)) {
             return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat22ValidatedStringDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError19InvalidFeedbackSpec(c.id, "Feedback requires non-empty guard_predicate and init_state_expr"));
           }
           if (!_M0MP29hoskinson15silverfire__cat15DiagramDoctrine25resolves__feedback__guard(d.doctrine, _spec.guard_predicate, _spec.init_state_expr, _spec.state_carrier)) {
@@ -15588,7 +15582,7 @@ function _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einn
     _tmp = _tmp$2;
   }
   if (_tmp) {
-    return _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6916;
+    return _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6948;
   }
   const binding = _M0FP29hoskinson15silverfire__cat20make__vocab__binding(checked, live_prof_d, live_reg_d, diagram_id, title, subtitle, domain);
   let verified_term;
@@ -15621,10 +15615,10 @@ function _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einn
       }
       break _L;
     }
-    return _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6918;
+    return _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6950;
   }
   if (!_M0FP29hoskinson15silverfire__cat18ct__digests__equal(rechecked.description_digest, checked.description_digest) || (_M0IP016_24default__implPB2Eq10not__equalGRPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortEE(rechecked.inputs, checked.inputs) || (_M0IP016_24default__implPB2Eq10not__equalGRPB5ArrayGRP29hoskinson24agentic__protocol__vocab4PortEE(rechecked.outputs, checked.outputs) || _M0IP016_24default__implPB2Eq10not__equalGRPB5ArrayGRP29hoskinson24agentic__protocol__vocab14DeclaredEffectEE(rechecked.declared_effects, checked.declared_effects)))) {
-    return _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6920;
+    return _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einnerN6constrS6952;
   }
   const _bind = _M0FP29hoskinson15silverfire__cat20lift__protocol__term(verified_term, profile, registry, visibility_policy, binding);
   let raw_diagram;
@@ -15882,7 +15876,7 @@ function _M0FP29hoskinson15silverfire__cat17wrap__text__lines(s, max_chars) {
       const ch = _bind$3[_];
       if (ch === 32 || (ch === 9 || (ch === 10 || ch === 13))) {
         if (cur_len > 0) {
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(words, cur_w.val);
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(words, cur_w.val);
           cur_w.val = "";
           cur_len = 0;
         }
@@ -15897,7 +15891,7 @@ function _M0FP29hoskinson15silverfire__cat17wrap__text__lines(s, max_chars) {
     }
   }
   if (cur_len > 0) {
-    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(words, cur_w.val);
+    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(words, cur_w.val);
   }
   if (words.len === 0) {
     return new _M0TPB5ArrayGsE([], 0);
@@ -15955,7 +15949,7 @@ function _M0FP29hoskinson15silverfire__cat17wrap__text__lines(s, max_chars) {
       const w_len = w_chars.len;
       if (w_len > limit) {
         if (line_len > 0) {
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(lines, line);
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(lines, line);
           line = "";
           line_len = 0;
         }
@@ -15982,7 +15976,7 @@ function _M0FP29hoskinson15silverfire__cat17wrap__text__lines(s, max_chars) {
             }
             const chunk_s = chunk.val;
             if ((idx + take | 0) < w_len) {
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(lines, chunk_s);
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(lines, chunk_s);
             } else {
               line = chunk_s;
               line_len = take;
@@ -16002,7 +15996,7 @@ function _M0FP29hoskinson15silverfire__cat17wrap__text__lines(s, max_chars) {
             line = `${line} ${w}`;
             line_len = (line_len + 1 | 0) + w_len | 0;
           } else {
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(lines, line);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(lines, line);
             line = w;
             line_len = w_len;
           }
@@ -16015,7 +16009,7 @@ function _M0FP29hoskinson15silverfire__cat17wrap__text__lines(s, max_chars) {
     }
   }
   if (line_len > 0) {
-    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(lines, line);
+    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(lines, line);
   }
   return lines;
 }
@@ -16489,7 +16483,7 @@ function _M0FP29hoskinson15silverfire__cat16escape__xml__str(s) {
   return sb.val;
 }
 function _M0FP29hoskinson15silverfire__cat21emit__math__line__xml(sb, line, font_size) {
-  if (font_size >= 14 && _M0MPC16string6String8contains(line, _M0FP29hoskinson15silverfire__cat21emit__math__line__xmlN6recordS7142)) {
+  if (font_size >= 14 && _M0MPC16string6String8contains(line, _M0FP29hoskinson15silverfire__cat21emit__math__line__xmlN6recordS7174)) {
     const chars = new _M0TPB5ArrayGcE([], 0);
     const _bind = line.length;
     let _tmp = 0;
@@ -16857,7 +16851,7 @@ function _M0FP29hoskinson15silverfire__cat21adt__object__subtitle(diagram_id, ob
             return "r : Fn";
           }
           case "sig_prod": {
-            return "Signature { r, s } (schematic; repo: RawSigned)";
+            return "RawSignedSecp256k1 / P256 (LowSScalar*)";
           }
           case "fn_s": {
             return "s : Fn";
@@ -16866,10 +16860,10 @@ function _M0FP29hoskinson15silverfire__cat21adt__object__subtitle(diagram_id, ob
             return "Valid (repo: Valid ≅ 1)";
           }
           case "ver_sum": {
-            return "schematic; repo: 1 + String";
+            return "EcdsaVerifyOutcome (1 + EcdsaRejectReason)";
           }
           case "err_in": {
-            return "Invalid(String)";
+            return "Invalid(EcdsaRejectReason)";
           }
           case "t_match": {
             return "match outcome";
@@ -16878,7 +16872,7 @@ function _M0FP29hoskinson15silverfire__cat21adt__object__subtitle(diagram_id, ob
             return "Candidate (x, y) if y²∘m = (x³+ax+b)∘m";
           }
           case "e_eq": {
-            return "AffinePointSecp256k1 / P256";
+            return "AffinePoint (Fe9Secp256k1 / Fe9P256)";
           }
           case "fp_pair": {
             return "(Fp, Fp)";
@@ -16897,7 +16891,7 @@ function _M0FP29hoskinson15silverfire__cat21adt__object__subtitle(diagram_id, ob
             return "(ProjectivePointSecp256k1)²";
           }
           case "cx": {
-            return "ProjectivePointSecp256k1";
+            return "ProjectivePointSecp256k1 (Fe9Secp256k1 / Fe9P256)";
           }
           case "e_prod": {
             return "E(𝔽ₚ) × E(𝔽ₚ)";
@@ -16934,10 +16928,10 @@ function _M0FP29hoskinson15silverfire__cat21adt__object__subtitle(diagram_id, ob
             return "Fn";
           }
           case "x_valid": {
-            return "fixed (Q,z,r), odd n≥3, 1≤s<n (schematic RawSig)";
+            return "fixed (Q,z,r), odd n≥3, 1≤s<n (RawSigned*)";
           }
           case "x_quot": {
-            return "StrictLowS rep, odd n≥3 (schematic LowSSig)";
+            return "StrictLowS rep, odd n≥3 (LowSScalarSecp256k1 / P256)";
           }
           default: {
             break _L;
@@ -17045,13 +17039,13 @@ function _M0FP29hoskinson15silverfire__cat27comm__panel__header__suffix(diagram_
       case "ecdsa-adt-universal": {
         switch (panel_idx) {
           case 0: {
-            return "  —  Product: struct Signature { r, s } (schematic; repo: RawSigned)";
+            return "  —  Product: RawSignedSecp256k1 / P256 (LowSScalar*)";
           }
           case 1: {
-            return "  —  Coproduct: Sig + Err (repo: EcdsaVerifyOutcome ≅ 1 + String)";
+            return "  —  Coproduct: EcdsaVerifyOutcome ≅ 1 + EcdsaRejectReason";
           }
           case 2: {
-            return "  —  Equalizer: E_aff(𝔽ₚ) (AffinePointSecp256k1 / P256)";
+            return "  —  Equalizer: E_aff(𝔽ₚ) (AffinePoint / Fe9Secp256k1, Fe9P256)";
           }
           default: {
             break _L;
@@ -17136,22 +17130,22 @@ function _M0FP29hoskinson15silverfire__cat24emit__open__math__object(sb, id, kin
 function _M0FP29hoskinson15silverfire__cat16wire__class__for(kind) {
   switch (kind) {
     case "Linear": {
-      return _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7276;
+      return _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7308;
     }
     case "Affine": {
-      return _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7277;
+      return _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7309;
     }
     case "Relevant": {
-      return _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7278;
+      return _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7310;
     }
     case "Cartesian": {
-      return _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7279;
+      return _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7311;
     }
     case "Effect": {
-      return _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7280;
+      return _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7312;
     }
     default: {
-      return _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7281;
+      return _M0FP29hoskinson15silverfire__cat16wire__class__forN5tupleS7313;
     }
   }
 }
@@ -17291,7 +17285,7 @@ function _M0FP29hoskinson15silverfire__cat21render__smc__vertical(vs, svg_id, wi
           } else {
             const _Some = _bind$9;
             const _c = _Some;
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(ordered_cells, _c);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(ordered_cells, _c);
           }
           _tmp$3 = _$2 + 1 | 0;
           continue;
@@ -17316,7 +17310,7 @@ function _M0FP29hoskinson15silverfire__cat21render__smc__vertical(vs, svg_id, wi
       if (_ < _bind$8) {
         const p = _bind$9[_];
         const sec = _M0IP29hoskinson15silverfire__cat10VisibilityPB2Eq5equal(p.visibility, 0) ? " [Secret]" : "";
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(parts, `${_M0FP29hoskinson15silverfire__cat23display__badge__unicode(_M0MP29hoskinson15silverfire__cat14WireDiscipline5badge(p.discipline))} ${_M0FP29hoskinson15silverfire__cat13math__unicode(p.name)}${sec}`);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(parts, `${_M0FP29hoskinson15silverfire__cat23display__badge__unicode(_M0MP29hoskinson15silverfire__cat14WireDiscipline5badge(p.discipline))} ${_M0FP29hoskinson15silverfire__cat13math__unicode(p.name)}${sec}`);
         _tmp$3 = _ + 1 | 0;
         continue;
       } else {
@@ -17401,14 +17395,14 @@ function _M0FP29hoskinson15silverfire__cat21render__smc__vertical(vs, svg_id, wi
                 } else {
                   const _Some$3 = _bind$19;
                   const _xs = _Some$3;
-                  _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(_xs, { _0: tag, _1: w });
+                  _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(_xs, { _0: tag, _1: w });
                 }
                 const _bind$20 = _M0MPB3Map3getGsRPB5ArrayGUsRP29hoskinson15silverfire__cat10StringWireEEE(skip_in, _v);
                 if (_bind$20 === undefined) {
                 } else {
                   const _Some$3 = _bind$20;
                   const _xs = _Some$3;
-                  _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(_xs, { _0: tag, _1: w });
+                  _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(_xs, { _0: tag, _1: w });
                 }
               }
             }
@@ -17587,7 +17581,7 @@ function _M0FP29hoskinson15silverfire__cat21render__smc__vertical(vs, svg_id, wi
             }
             if (from_c && to_next) {
               const sec = _M0IP29hoskinson15silverfire__cat10VisibilityPB2Eq5equal(w.visibility, 0) ? "🔒 " : "";
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(w_labels, `${_M0FP29hoskinson15silverfire__cat23display__badge__unicode(_M0MP29hoskinson15silverfire__cat14WireDiscipline5badge(w.discipline))} ${sec}${_M0FP29hoskinson15silverfire__cat27short__wire__display__label(w.label)}`);
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(w_labels, `${_M0FP29hoskinson15silverfire__cat23display__badge__unicode(_M0MP29hoskinson15silverfire__cat14WireDiscipline5badge(w.discipline))} ${sec}${_M0FP29hoskinson15silverfire__cat27short__wire__display__label(w.label)}`);
               if (_M0IP29hoskinson15silverfire__cat14WireDisciplinePB2Eq5equal(w.discipline, 0)) {
                 primary_disc = "Linear";
               }
@@ -17643,7 +17637,7 @@ function _M0FP29hoskinson15silverfire__cat21render__smc__vertical(vs, svg_id, wi
       if (_ < _bind$16) {
         const p = _bind$17[_];
         const sec = _M0IP29hoskinson15silverfire__cat10VisibilityPB2Eq5equal(p.visibility, 0) ? " [Secret]" : "";
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(parts, `${_M0FP29hoskinson15silverfire__cat23display__badge__unicode(_M0MP29hoskinson15silverfire__cat14WireDiscipline5badge(p.discipline))} ${_M0FP29hoskinson15silverfire__cat13math__unicode(p.name)}${sec}`);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(parts, `${_M0FP29hoskinson15silverfire__cat23display__badge__unicode(_M0MP29hoskinson15silverfire__cat14WireDiscipline5badge(p.discipline))} ${_M0FP29hoskinson15silverfire__cat13math__unicode(p.name)}${sec}`);
         _tmp$7 = _ + 1 | 0;
         continue;
       } else {
@@ -17683,7 +17677,7 @@ function _M0FP29hoskinson15silverfire__cat21render__smc__vertical(vs, svg_id, wi
   }
   return new _M0TP29hoskinson15silverfire__cat12RenderedBody(width_budget, cur_y + 16 | 0, sb.val, anchor, ordered_cells.len > 1);
 }
-function _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__dst__keyS7491(cell_layer, w) {
+function _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__dst__keyS7523(cell_layer, w) {
   const _bind = w.sink;
   switch (_bind.$tag) {
     case 3: {
@@ -17702,7 +17696,7 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__dst__key
     }
   }
 }
-function _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__src__keyS7492(cell_layer, w) {
+function _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__src__keyS7524(cell_layer, w) {
   const _bind = w.source;
   switch (_bind.$tag) {
     case 1: {
@@ -17932,7 +17926,7 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
         break;
       }
     }
-    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(bands, single);
+    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(bands, single);
   } else {
     const b_in_res = d.inputs.len > 0 ? b_stub_w : 48;
     const b_out_res = d.outputs.len > 0 ? b_stub_w : 48;
@@ -17968,7 +17962,7 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
           break;
         }
       }
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(bands, single);
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(bands, single);
     } else {
       let cur_band = new _M0TPB5ArrayGiE([], 0);
       let cur_w = 0;
@@ -17994,7 +17988,7 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
             add_w = gap_w + col_w.buf[li] | 0;
           }
           if (cur_band.len > 0 && (cur_w + add_w | 0) > avail_for_cols) {
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(bands, cur_band);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(bands, cur_band);
             cur_band = new _M0TPB5ArrayGiE([li], 1);
             if (li < 0 || li >= col_w.len) {
               $panic();
@@ -18011,7 +18005,7 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
         }
       }
       if (cur_band.len > 0) {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(bands, cur_band);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(bands, cur_band);
       }
     }
   }
@@ -18058,8 +18052,8 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
   while (true) {
     const _bi = _tmp$5;
     if (_bi < num_bands) {
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(band_out_wires, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringWireE([], 0));
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(band_in_wires, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringWireE([], 0));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(band_out_wires, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringWireE([], 0));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(band_in_wires, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringWireE([], 0));
       _tmp$5 = _bi + 1 | 0;
       continue;
     } else {
@@ -18132,11 +18126,11 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
         if (sb_idx < 0 || sb_idx >= band_out_wires.len) {
           $panic();
         }
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(band_out_wires.buf[sb_idx], w);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(band_out_wires.buf[sb_idx], w);
         if (db_idx < 0 || db_idx >= band_in_wires.len) {
           $panic();
         }
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(band_in_wires.buf[db_idx], w);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(band_in_wires.buf[db_idx], w);
       }
       _tmp$6 = _ + 1 | 0;
       continue;
@@ -18200,11 +18194,11 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
               if (i < 0 || i >= in_ws.len) {
                 $panic();
               }
-              const ka = _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__dst__keyS7491(cell_layer, in_ws.buf[i]);
+              const ka = _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__dst__keyS7523(cell_layer, in_ws.buf[i]);
               if (j < 0 || j >= in_ws.len) {
                 $panic();
               }
-              const kb = _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__dst__keyS7491(cell_layer, in_ws.buf[j]);
+              const kb = _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__dst__keyS7523(cell_layer, in_ws.buf[j]);
               if (kb._0 < ka._0 || (kb._0 === ka._0 && kb._1 < ka._1 || kb._0 === ka._0 && (kb._1 === ka._1 && _M0IP016_24default__implPB7Compare2ltGsE(kb._2, ka._2)))) {
                 if (i < 0 || i >= in_ws.len) {
                   $panic();
@@ -18246,11 +18240,11 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
               if (i < 0 || i >= out_ws.len) {
                 $panic();
               }
-              const ka = _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__src__keyS7492(cell_layer, out_ws.buf[i]);
+              const ka = _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__src__keyS7524(cell_layer, out_ws.buf[i]);
               if (j < 0 || j >= out_ws.len) {
                 $panic();
               }
-              const kb = _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__src__keyS7492(cell_layer, out_ws.buf[j]);
+              const kb = _M0FP29hoskinson15silverfire__cat19render__smc__bandedN14wire__src__keyS7524(cell_layer, out_ws.buf[j]);
               if (kb._0 < ka._0 || (kb._0 === ka._0 && kb._1 < ka._1 || kb._0 === ka._0 && (kb._1 === ka._1 && _M0IP016_24default__implPB7Compare2ltGsE(kb._2, ka._2)))) {
                 if (i < 0 || i >= out_ws.len) {
                   $panic();
@@ -18506,9 +18500,9 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
           const lines = _M0FP29hoskinson15silverfire__cat17wrap__text__lines(full_txt, max_c);
           const _p$5 = (Math.imul(lines.len, 16) | 0) + 14 | 0;
           const ch = 32 >= _p$5 ? 32 : _p$5;
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(in_chip_geom, { _0: in_chip_y, _1: ch, _2: lines });
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(in_chip_geom, { _0: in_chip_y, _1: ch, _2: lines });
           _M0MPB3Map3setGsUiiEE(in_chip_anchor, w.id, { _0: 20 + chip_w | 0, _1: in_chip_y + (ch / 2 | 0) | 0 });
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, { _0: 20, _1: in_chip_y, _2: chip_w, _3: ch });
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, { _0: 20, _1: in_chip_y, _2: chip_w, _3: ch });
           in_chip_y = (in_chip_y + ch | 0) + 8 | 0;
           _tmp$12 = ci + 1 | 0;
           continue;
@@ -18536,9 +18530,9 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
           const _p$5 = (Math.imul(lines.len, 16) | 0) + 14 | 0;
           const ch = 32 >= _p$5 ? 32 : _p$5;
           const x_c = (max_band_w - 20 | 0) - chip_w | 0;
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out_chip_geom, { _0: out_chip_y, _1: ch, _2: lines });
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out_chip_geom, { _0: out_chip_y, _1: ch, _2: lines });
           _M0MPB3Map3setGsUiiEE(out_chip_anchor, w.id, { _0: x_c, _1: out_chip_y + (ch / 2 | 0) | 0 });
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, { _0: x_c, _1: out_chip_y, _2: chip_w, _3: ch });
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, { _0: x_c, _1: out_chip_y, _2: chip_w, _3: ch });
           out_chip_y = (out_chip_y + ch | 0) + 8 | 0;
           _tmp$13 = ci + 1 | 0;
           continue;
@@ -18664,13 +18658,13 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
                   const by = sy - 26 | 0;
                   const sx = cx_col + (cw / 2 | 0) | 0;
                   _M0MPB3Map3setGsUiiiiEE(box_rect, cid, { _0: cx_col, _1: by, _2: cw, _3: 52 });
-                  _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, { _0: sx - 30 | 0, _1: sy - 32 | 0, _2: 60, _3: 44 });
+                  _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, { _0: sx - 30 | 0, _1: sy - 32 | 0, _2: 60, _3: 44 });
                   const ins = new _M0TPB5ArrayGUiiEE([], 0);
                   let _tmp$17 = 0;
                   while (true) {
                     const _pi = _tmp$17;
                     if (_pi < _c.inputs.len) {
-                      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(ins, { _0: sx, _1: sy });
+                      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(ins, { _0: sx, _1: sy });
                       _tmp$17 = _pi + 1 | 0;
                       continue;
                     } else {
@@ -18683,7 +18677,7 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
                   while (true) {
                     const _po = _tmp$18;
                     if (_po < _c.outputs.len) {
-                      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(outs, { _0: sx, _1: sy });
+                      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(outs, { _0: sx, _1: sy });
                       _tmp$18 = _po + 1 | 0;
                       continue;
                     } else {
@@ -18708,7 +18702,7 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
                   const _p$8 = (Math.imul(max_p, 42) | 0) + 36 | 0;
                   const bh = _M0FP29hoskinson15silverfire__cat17box__card__height(tl, sl, 13, 86 >= _p$8 ? 86 : _p$8);
                   _M0MPB3Map3setGsUiiiiEE(box_rect, cid, { _0: cx_col, _1: cy_cell, _2: cw, _3: bh });
-                  _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, { _0: cx_col, _1: cy_cell, _2: cw, _3: bh });
+                  _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, { _0: cx_col, _1: cy_cell, _2: cw, _3: bh });
                   const ins = new _M0TPB5ArrayGUiiEE([], 0);
                   const n_in = _c.inputs.len;
                   let _tmp$18 = 0;
@@ -18716,7 +18710,7 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
                     const pi = _tmp$18;
                     if (pi < n_in) {
                       const py = cy_cell + ((Math.imul(pi + 1 | 0, bh) | 0) / (n_in + 1 | 0) | 0) | 0;
-                      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(ins, { _0: cx_col, _1: py });
+                      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(ins, { _0: cx_col, _1: py });
                       _tmp$18 = pi + 1 | 0;
                       continue;
                     } else {
@@ -18731,7 +18725,7 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
                     const po = _tmp$19;
                     if (po < n_out) {
                       const py = cy_cell + ((Math.imul(po + 1 | 0, bh) | 0) / (n_out + 1 | 0) | 0) | 0;
-                      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(outs, { _0: cx_col + cw | 0, _1: py });
+                      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(outs, { _0: cx_col + cw | 0, _1: py });
                       _tmp$19 = po + 1 | 0;
                       continue;
                     } else {
@@ -19025,7 +19019,7 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
             }
           }
           if (touches) {
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(active_rails, rs);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(active_rails, rs);
           }
           _tmp$16 = _ + 1 | 0;
           continue;
@@ -19385,13 +19379,13 @@ function _M0FP29hoskinson15silverfire__cat19render__smc__banded(vs, svg_id, widt
                   const ph = 20 >= _p$14 ? 20 : _p$14;
                   const pill_y = _M0FP29hoskinson15silverfire__cat20find__clear__pill__y(stub_cx, stub_cy, pw, ph, band_top + 4 | 0, band_cells_bot - 4 | 0, occupied);
                   const rect_p = _M0FP29hoskinson15silverfire__cat22emit__label__pill__cls(sb, stub_cx, pill_y, full_lbl, _t_cls, "sf-mono", false, gap_span);
-                  _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, rect_p);
+                  _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, rect_p);
                   if (_M0IP29hoskinson15silverfire__cat10VisibilityPB2Eq5equal(w.visibility, 0)) {
                     const _p$15 = _x1 + 10 | 0;
                     const _p$16 = rect_p._0 - 8 | 0;
                     const lock_x = _p$15 >= _p$16 ? _p$15 : _p$16;
                     _M0FP29hoskinson15silverfire__cat24render__lock__glyph__cls(sb, lock_x, pill_y + 1 | 0);
-                    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, { _0: lock_x - 6 | 0, _1: pill_y - 9 | 0, _2: 12, _3: 18 });
+                    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, { _0: lock_x - 6 | 0, _1: pill_y - 9 | 0, _2: 12, _3: 18 });
                   }
                   if (_M0IPC16option6OptionPB2Eq5equalGsE(target_elem_id, w.id)) {
                     anchor = { _0: stub_cx, _1: pill_y };
@@ -19653,7 +19647,7 @@ function _M0FP29hoskinson15silverfire__cat20comm__arrow__classes(kind, svg_id) {
   return { _0: "sf-stroke-secondary", _1: "sf-text-secondary", _2: m_plain, _3: m_hook, _4: "" };
 }
 function _M0FP29hoskinson15silverfire__cat23comm__face__role__badge(note) {
-  return _M0MPC16string6String11has__prefix(note, _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8122) ? _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8123 : _M0MPC16string6String11has__prefix(note, _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8124) ? _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8125 : _M0MPC16string6String11has__prefix(note, _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8126) ? _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8127 : _M0MPC16string6String11has__prefix(note, _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8128) ? _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8129 : _M0MPC16string6String11has__prefix(note, _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8130) ? _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8131 : _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8132;
+  return _M0MPC16string6String11has__prefix(note, _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8154) ? _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8155 : _M0MPC16string6String11has__prefix(note, _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8156) ? _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8157 : _M0MPC16string6String11has__prefix(note, _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8158) ? _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8159 : _M0MPC16string6String11has__prefix(note, _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8160) ? _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8161 : _M0MPC16string6String11has__prefix(note, _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN6recordS8162) ? _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8163 : _M0FP29hoskinson15silverfire__cat23comm__face__role__badgeN5tupleS8164;
 }
 function _M0FP29hoskinson15silverfire__cat21emit__comm__face__row(sb, f, width, start_y) {
   const _p = (width - 56 | 0) / 8 | 0;
@@ -19711,11 +19705,11 @@ function _M0FP29hoskinson15silverfire__cat26emit__comm__universal__row(sb, diagr
     let eta_txt_opt;
     switch (_bind.$tag) {
       case 4: {
-        eta_txt_opt = _M0FP29hoskinson15silverfire__cat26emit__comm__universal__rowN6constrS8155;
+        eta_txt_opt = _M0FP29hoskinson15silverfire__cat26emit__comm__universal__rowN6constrS8187;
         break;
       }
       case 5: {
-        eta_txt_opt = _M0FP29hoskinson15silverfire__cat26emit__comm__universal__rowN6constrS8156;
+        eta_txt_opt = _M0FP29hoskinson15silverfire__cat26emit__comm__universal__rowN6constrS8188;
         break;
       }
       default: {
@@ -19948,7 +19942,7 @@ function _M0FP29hoskinson15silverfire__cat28comm__connected__col__groups(cd) {
         _tmp$8 = !gap_connected.buf[ci];
       }
       if (_tmp$8) {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(comp_groups, cur_grp);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(comp_groups, cur_grp);
         cur_grp = new _M0TPB5ArrayGiE([], 0);
       }
       _tmp$6 = ci + 1 | 0;
@@ -20358,7 +20352,7 @@ function _M0FP29hoskinson15silverfire__cat22render__comm__vertical(vc, svg_id, w
         if (_ < _bind$14) {
           const o = _bind$15[_];
           if (_M0MPC16option6Option10unwrap__orGiE(_M0MPB3Map3getGsiE(_obj_grp, o.id), 0) === gi) {
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(p_objs, o);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(p_objs, o);
           }
           _tmp$5 = _ + 1 | 0;
           continue;
@@ -20439,7 +20433,7 @@ function _M0FP29hoskinson15silverfire__cat22render__comm__vertical(vc, svg_id, w
         if (_ < _bind$19) {
           const a = _bind$20[_];
           if (_M0MPC16option6Option10unwrap__orGiE(_M0MPB3Map3getGsiE(_obj_grp, a.source_id), 0) === gi) {
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(p_arrows, a);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(p_arrows, a);
           }
           _tmp$8 = _ + 1 | 0;
           continue;
@@ -20534,12 +20528,12 @@ function _M0FP29hoskinson15silverfire__cat22render__comm__vertical(vc, svg_id, w
   }
   return new _M0TP29hoskinson15silverfire__cat12RenderedBody(width_budget, cur_y + 10 | 0, sb.val, anchor, cd.objects.len > 2);
 }
-function _M0FP29hoskinson15silverfire__cat18render__comm__gridN13collect__pathS8409(_env, path) {
-  const face_pts = _env._4;
-  const all_in_band = _env._3;
+function _M0FP29hoskinson15silverfire__cat18render__comm__gridN13collect__pathS8441(_env, path) {
+  const seen_o = _env._4;
+  const arr_lookup = _env._3;
   const obj_pos = _env._2;
-  const seen_o = _env._1;
-  const arr_lookup = _env._0;
+  const all_in_band = _env._1;
+  const face_pts = _env._0;
   const _bind = path.len;
   const _bind$2 = path.buf;
   let _tmp = 0;
@@ -20574,7 +20568,7 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__gridN13collect__pathS8
                 const _oy = _x._1;
                 const _ow = _x._2;
                 const _oh = _x._3;
-                _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(face_pts, { _0: _ox + (_ow / 2 | 0) | 0, _1: _oy + (_oh / 2 | 0) | 0 });
+                _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(face_pts, { _0: _ox + (_ow / 2 | 0) | 0, _1: _oy + (_oh / 2 | 0) | 0 });
               }
             }
             _tmp$2 = _$2 + 1 | 0;
@@ -20793,7 +20787,7 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
         _tmp$10 = !gap_connected.buf[ci];
       }
       if (_tmp$10) {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(comp_groups, cur_grp);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(comp_groups, cur_grp);
         cur_grp = new _M0TPB5ArrayGiE([], 0);
       }
       _tmp$8 = ci + 1 | 0;
@@ -20811,7 +20805,7 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
     if (_ < _bind$19) {
       const grp = _bind$20[_];
       if (width_budget === 0) {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(col_bands, grp);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(col_bands, grp);
       } else {
         const max_per_band = width_budget >= 860 && grp.len <= 3 ? 3 : width_budget >= 640 ? 2 : 1;
         let i = 0;
@@ -20835,7 +20829,7 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
                 break;
               }
             }
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(col_bands, b);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(col_bands, b);
             i = end;
             continue;
           } else {
@@ -20931,8 +20925,8 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
   while (true) {
     const _bi = _tmp$14;
     if (_bi < col_bands.len) {
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(band_out_arrows, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([], 0));
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(band_in_arrows, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([], 0));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(band_out_arrows, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([], 0));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(band_in_arrows, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([], 0));
       _tmp$14 = _bi + 1 | 0;
       continue;
     } else {
@@ -20956,11 +20950,11 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
         if (b1 < 0 || b1 >= band_out_arrows.len) {
           $panic();
         }
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(band_out_arrows.buf[b1], a);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(band_out_arrows.buf[b1], a);
         if (b2 < 0 || b2 >= band_in_arrows.len) {
           $panic();
         }
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(band_in_arrows.buf[b2], a);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(band_in_arrows.buf[b2], a);
       }
       _tmp$15 = _ + 1 | 0;
       continue;
@@ -21235,7 +21229,7 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
                   const o = _bind$45[_];
                   if (o.grid_col === cval && o.grid_row === rval) {
                     _M0MPB3Map3setGsUiiiiEE(obj_pos, o.id, { _0: bx, _1: cur_row_y, _2: bw, _3: row_h });
-                    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, { _0: bx, _1: cur_row_y, _2: bw, _3: row_h });
+                    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, { _0: bx, _1: cur_row_y, _2: bw, _3: row_h });
                   }
                   _tmp$23 = _ + 1 | 0;
                   continue;
@@ -21274,9 +21268,9 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
           const lines = _M0FP29hoskinson15silverfire__cat17wrap__text__lines(`▸ ${tag} ${_M0FP29hoskinson15silverfire__cat13math__unicode(a.label)}`, 13);
           const _p$5 = (Math.imul(lines.len, 16) | 0) + 14 | 0;
           const ch = 32 >= _p$5 ? 32 : _p$5;
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(in_c_geom, { _0: in_cy, _1: ch, _2: lines });
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(in_c_geom, { _0: in_cy, _1: ch, _2: lines });
           _M0MPB3Map3setGsUiiEE(in_chip_pt, a.id, { _0: 144, _1: in_cy + (ch / 2 | 0) | 0 });
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, { _0: 20, _1: in_cy, _2: 124, _3: ch });
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, { _0: 20, _1: in_cy, _2: 124, _3: ch });
           in_cy = (in_cy + ch | 0) + 8 | 0;
           _tmp$21 = i + 1 | 0;
           continue;
@@ -21300,9 +21294,9 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
           const lines = _M0FP29hoskinson15silverfire__cat17wrap__text__lines(`${tag} ▸ ${_M0FP29hoskinson15silverfire__cat13math__unicode(a.label)}`, 13);
           const _p$5 = (Math.imul(lines.len, 16) | 0) + 14 | 0;
           const ch = 32 >= _p$5 ? 32 : _p$5;
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out_c_geom, { _0: out_cy, _1: ch, _2: lines });
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out_c_geom, { _0: out_cy, _1: ch, _2: lines });
           _M0MPB3Map3setGsUiiEE(out_chip_pt, a.id, { _0: (final_w - 20 | 0) - 124 | 0, _1: out_cy + (ch / 2 | 0) | 0 });
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, { _0: (final_w - 20 | 0) - 124 | 0, _1: out_cy, _2: 124, _3: ch });
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, { _0: (final_w - 20 | 0) - 124 | 0, _1: out_cy, _2: 124, _3: ch });
           out_cy = (out_cy + ch | 0) + 8 | 0;
           _tmp$22 = i + 1 | 0;
           continue;
@@ -21356,7 +21350,7 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
             const _base_m_end = _bind$50._2;
             const _m_start = _bind$50._3;
             const _base_dash = _bind$50._4;
-            const is_mediating = _M0MPC16string6String11has__prefix(a.label, _M0FP29hoskinson15silverfire__cat18render__comm__gridN6recordS8410) || _M0MPC16string6String11has__prefix(a.label, _M0FP29hoskinson15silverfire__cat18render__comm__gridN6recordS8411);
+            const is_mediating = _M0MPC16string6String11has__prefix(a.label, _M0FP29hoskinson15silverfire__cat18render__comm__gridN6recordS8442) || _M0MPC16string6String11has__prefix(a.label, _M0FP29hoskinson15silverfire__cat18render__comm__gridN6recordS8443);
             const s_cls = is_mediating ? "sf-stroke-primary" : _base_s_cls;
             const t_cls = is_mediating ? "sf-text-primary" : _base_t_cls;
             const m_end = is_mediating ? `url(#${svg_id}-arr-primary)` : _base_m_end;
@@ -21408,7 +21402,7 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
                     const lx = _sx + (_sw / 2 | 0) | 0;
                     const ly = is_top ? cy_loop - 4 | 0 : cy_loop + 4 | 0;
                     const rp = _M0FP29hoskinson15silverfire__cat22emit__label__pill__cls(sb, lx, ly, full_lbl, t_cls, "sf-math-italic", true, bw + 40 | 0);
-                    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, rp);
+                    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, rp);
                     if (_M0IPC16option6OptionPB2Eq5equalGsE(target_elem_id, a.id)) {
                       anchor = { _0: lx, _1: ly };
                     }
@@ -21546,7 +21540,7 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
                     const clamped_mx = _p$16 >= _p$18 ? _p$16 : _p$18;
                     const py_c = _M0FP29hoskinson15silverfire__cat20find__clear__pill__y(clamped_mx, my, pw, ph, band_top + 4 | 0, band_bot$2 - 4 | 0, occupied);
                     const rp = _M0FP29hoskinson15silverfire__cat22emit__label__pill__cls(sb, clamped_mx, py_c, full_lbl, t_cls, "sf-math-italic", true, max_pw);
-                    _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, rp);
+                    _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, rp);
                     if (_M0IPC16option6OptionPB2Eq5equalGsE(target_elem_id, a.id)) {
                       anchor = { _0: clamped_mx, _1: py_c };
                     }
@@ -21776,9 +21770,9 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
           const seen_o = _M0MPB3Map3MapGsbE(new _M0TPB9ArrayViewGUsbEE(_bind$63, 0, 0), undefined);
           const face_pts = new _M0TPB5ArrayGUiiEE([], 0);
           const all_in_band = new _M0TPB8MutLocalGbE(true);
-          const _env = { _0: arr_lookup, _1: seen_o, _2: obj_pos, _3: all_in_band, _4: face_pts };
-          _M0FP29hoskinson15silverfire__cat18render__comm__gridN13collect__pathS8409(_env, f.left_path);
-          _M0FP29hoskinson15silverfire__cat18render__comm__gridN13collect__pathS8409(_env, f.right_path);
+          const _env = { _0: face_pts, _1: all_in_band, _2: obj_pos, _3: arr_lookup, _4: seen_o };
+          _M0FP29hoskinson15silverfire__cat18render__comm__gridN13collect__pathS8441(_env, f.left_path);
+          _M0FP29hoskinson15silverfire__cat18render__comm__gridN13collect__pathS8441(_env, f.right_path);
           if (all_in_band.val && face_pts.len >= 3) {
             let sx_sum = 0;
             let sy_sum = 0;
@@ -21834,7 +21828,7 @@ function _M0FP29hoskinson15silverfire__cat18render__comm__grid(vc, svg_id, width
               }
               const _p$9 = `<text class=\"${cls}\" x=\"${_M0MPC13int3Int18to__string_2einner(fcx, 10)}\" y=\"${_M0MPC13int3Int18to__string_2einner(fcy + 6 | 0, 10)}\" text-anchor=\"middle\" font-size=\"18\" font-weight=\"700\">${sym}</text>`;
               sb.val = `${sb.val}${_p$9}`;
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, { _0: fcx - 15 | 0, _1: fcy - 13 | 0, _2: 30, _3: 26 });
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, { _0: fcx - 15 | 0, _1: fcy - 13 | 0, _2: 30, _3: 26 });
             }
           }
           _tmp$30 = _ + 1 | 0;
@@ -22171,7 +22165,7 @@ function _M0FP29hoskinson15silverfire__cat27render__functor__responsive(vf, svg_
           const _$2 = _tmp$7;
           if (_$2 < _bind$16) {
             const l = _bind$17[_$2];
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(map_lines, l);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(map_lines, l);
             _tmp$7 = _$2 + 1 | 0;
             continue;
           } else {
@@ -22397,7 +22391,7 @@ function _M0FP29hoskinson15silverfire__cat27render__functor__responsive(vf, svg_
       const o = src_objs.buf[i];
       const by = (pan_y + hdr_pad | 0) + (Math.imul(i, row_step) | 0) | 0;
       _M0MPB3Map3setGsUiiEE(src_pos, o.id, { _0: 44, _1: by });
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, { _0: 44, _1: by, _2: bw, _3: bh });
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, { _0: 44, _1: by, _2: bw, _3: bh });
       _tmp$5 = i + 1 | 0;
       continue;
     } else {
@@ -22416,7 +22410,7 @@ function _M0FP29hoskinson15silverfire__cat27render__functor__responsive(vf, svg_
       const o = tgt_objs.buf[i];
       const by = (pan_y + hdr_pad | 0) + (Math.imul(i, row_step) | 0) | 0;
       _M0MPB3Map3setGsUiiEE(tgt_pos, o.id, { _0: tgt_bx, _1: by });
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, { _0: tgt_bx, _1: by, _2: bw, _3: bh });
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, { _0: tgt_bx, _1: by, _2: bw, _3: bh });
       _tmp$6 = i + 1 | 0;
       continue;
     } else {
@@ -22450,7 +22444,7 @@ function _M0FP29hoskinson15silverfire__cat27render__functor__responsive(vf, svg_
           sb.val = `${sb.val}${_p$17}`;
           const py_c = _M0FP29hoskinson15silverfire__cat20find__clear__pill__y(ax, (y1 + _ty | 0) / 2 | 0, 128, 20, (pan_y + hdr_pad | 0) - 6 | 0, (pan_y + pan_h | 0) - 10 | 0, occupied);
           const rp = _M0FP29hoskinson15silverfire__cat22emit__label__pill__cls(sb, ax, py_c, _M0FP29hoskinson15silverfire__cat13math__unicode(a.label), "sf-text-secondary", "sf-math-italic", true, bw);
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, rp);
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, rp);
           const _p$18 = "</g>";
           sb.val = `${sb.val}${_p$18}`;
         }
@@ -22496,7 +22490,7 @@ function _M0FP29hoskinson15silverfire__cat27render__functor__responsive(vf, svg_
             const lx = _p$20 <= _p$21 ? _p$20 : _p$21;
             const ly = (y1 + y2 | 0) / 2 | 0;
             const rp = _M0FP29hoskinson15silverfire__cat22emit__label__pill__cls(sb, lx, ly, _M0FP29hoskinson15silverfire__cat13math__unicode(a.label), "sf-text-primary", "sf-math-italic", true, 72);
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, rp);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, rp);
             const _p$22 = "</g>";
             sb.val = `${sb.val}${_p$22}`;
           } else {
@@ -22537,7 +22531,7 @@ function _M0FP29hoskinson15silverfire__cat27render__functor__responsive(vf, svg_
               const pref_y = is_outer ? (_sy + (row_step / 2 | 0) | 0) + 8 | 0 : ((y1 + y2 | 0) / 2 | 0) + 6 | 0;
               const ly = _M0FP29hoskinson15silverfire__cat20find__clear__pill__y(pref_x, pref_y, est_pw, 20, (pan_y + hdr_pad | 0) - 6 | 0, (pan_y + pan_h | 0) - 10 | 0, occupied);
               const rp = _M0FP29hoskinson15silverfire__cat22emit__label__pill__cls(sb, pref_x, ly, lbl_u, "sf-text-tertiary", "sf-math-italic", true, right_room);
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, rp);
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, rp);
               const _p$22 = "</g>";
               sb.val = `${sb.val}${_p$22}`;
             } else {
@@ -22547,7 +22541,7 @@ function _M0FP29hoskinson15silverfire__cat27render__functor__responsive(vf, svg_
               sb.val = `${sb.val}${_p$17}`;
               const py_c = _M0FP29hoskinson15silverfire__cat20find__clear__pill__y(ax, (y1 + _ty | 0) / 2 | 0, 130, 20, pan_y + 30 | 0, (pan_y + pan_h | 0) - 10 | 0, occupied);
               const rp = _M0FP29hoskinson15silverfire__cat22emit__label__pill__cls(sb, ax, py_c, _M0FP29hoskinson15silverfire__cat13math__unicode(a.label), "sf-text-primary", "sf-math-italic", true, bw);
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, rp);
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, rp);
               const _p$18 = "</g>";
               sb.val = `${sb.val}${_p$18}`;
             }
@@ -22590,7 +22584,7 @@ function _M0FP29hoskinson15silverfire__cat27render__functor__responsive(vf, svg_
           sb.val = `${sb.val}${_p$17}`;
           const py_c = _M0FP29hoskinson15silverfire__cat20find__clear__pill__y(mx, (y1 + y2 | 0) / 2 | 0, 86, 20, pan_y + 20 | 0, (pan_y + pan_h | 0) - 10 | 0, occupied);
           const rp = _M0FP29hoskinson15silverfire__cat22emit__label__pill__cls(sb, mx, py_c, fd.functor_name, "sf-text-tertiary", "sf-math-italic", true, mid_gap - 16 | 0);
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(occupied, rp);
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(occupied, rp);
           const _p$18 = "</g>";
           sb.val = `${sb.val}${_p$18}`;
         }
@@ -22872,7 +22866,7 @@ function _M0FP29hoskinson15silverfire__cat29render__assurance__responsive(va, sv
     const _ = _tmp$2;
     if (_ < _bind$3) {
       const r = _bind$4[_];
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(sorted_rows, r);
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(sorted_rows, r);
       _tmp$2 = _ + 1 | 0;
       continue;
     } else {
@@ -23430,7 +23424,7 @@ function _M0FP29hoskinson15silverfire__cat26layout__assurance__diagram(v) {
               const _PrimaryLane = _bind$8;
               const _k = _PrimaryLane._0;
               if (_M0IP29hoskinson15silverfire__cat12EvidenceKindPB2Eq5equal(_k, lk)) {
-                _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(ordered_rows, r);
+                _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(ordered_rows, r);
                 _M0MPB3Map3setGsbE(used_rows, r.id, true);
               }
             }
@@ -23458,7 +23452,7 @@ function _M0FP29hoskinson15silverfire__cat26layout__assurance__diagram(v) {
       if (!_M0MPB3Map8containsGsbE(used_rows, r.id)) {
         const _bind$8 = r.disposition;
         if (_bind$8.$tag === 1) {
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(ordered_rows, r);
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(ordered_rows, r);
           _M0MPB3Map3setGsbE(used_rows, r.id, true);
         }
       }
@@ -23477,7 +23471,7 @@ function _M0FP29hoskinson15silverfire__cat26layout__assurance__diagram(v) {
     if (_ < _bind$9) {
       const r = _bind$10[_];
       if (!_M0MPB3Map8containsGsbE(used_rows, r.id)) {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(ordered_rows, r);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(ordered_rows, r);
         _M0MPB3Map3setGsbE(used_rows, r.id, true);
       }
       _tmp$3 = _ + 1 | 0;
@@ -23582,7 +23576,7 @@ function _M0FP29hoskinson15silverfire__cat26layout__assurance__diagram(v) {
           }
         }
       }
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(boxes, new _M0TP29hoskinson15silverfire__cat9LayoutBox(r.id, kind, frame, `${r.claim_id}: ${r.label}`, _M0FP29hoskinson15silverfire__cat24assurance__row__sublabel(r), 36, y, left_w, 56));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(boxes, new _M0TP29hoskinson15silverfire__cat9LayoutBox(r.id, kind, frame, `${r.claim_id}: ${r.label}`, _M0FP29hoskinson15silverfire__cat24assurance__row__sublabel(r), 36, y, left_w, 56));
       _M0MPB3Map3setGsUiiEE(row_pos, r.id, { _0: 36 + left_w | 0, _1: y + 28 | 0 });
       _tmp$6 = i + 1 | 0;
       continue;
@@ -23613,7 +23607,7 @@ function _M0FP29hoskinson15silverfire__cat26layout__assurance__diagram(v) {
         aligned_y = _ry >= _p$8 ? _ry : _p$8;
       }
       next_free_lane_y = aligned_y + 74 | 0;
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(boxes, new _M0TP29hoskinson15silverfire__cat9LayoutBox(`lane:${_M0MP29hoskinson15silverfire__cat12EvidenceKind5label(_k)}`, "assurance_lane", "double", _lbl, `Primary Lane (${_M0MP29hoskinson15silverfire__cat12EvidenceKind5label(_k)})`, right_x, aligned_y, right_w, 56));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(boxes, new _M0TP29hoskinson15silverfire__cat9LayoutBox(`lane:${_M0MP29hoskinson15silverfire__cat12EvidenceKind5label(_k)}`, "assurance_lane", "double", _lbl, `Primary Lane (${_M0MP29hoskinson15silverfire__cat12EvidenceKind5label(_k)})`, right_x, aligned_y, right_w, 56));
       _M0MPB3Map3setGsUiiEE(lane_pos, _M0MP29hoskinson15silverfire__cat12EvidenceKind5label(_k), { _0: right_x, _1: aligned_y + 28 | 0 });
       _tmp$7 = i + 1 | 0;
       continue;
@@ -23640,15 +23634,15 @@ function _M0FP29hoskinson15silverfire__cat26layout__assurance__diagram(v) {
           const _bind$23 = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGsUiiEE(lane_pos, _M0MP29hoskinson15silverfire__cat12EvidenceKind5label(_k)), { _0: right_x, _1: _ry });
           const _lx = _bind$23._0;
           const _ly = _bind$23._1;
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`assign:${r.id}`, "primary_assignment", _M0MP29hoskinson15silverfire__cat12EvidenceKind5label(_k), _rx, _ry, (_rx + _lx | 0) / 2 | 0, (_ry + _ly | 0) / 2 | 0, _lx, _ly, _M0MP29hoskinson15silverfire__cat15AssuranceStatus5label(_M0MP29hoskinson15silverfire__cat20AssuranceDisposition6status(r.disposition)), false, false));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`assign:${r.id}`, "primary_assignment", _M0MP29hoskinson15silverfire__cat12EvidenceKind5label(_k), _rx, _ry, (_rx + _lx | 0) / 2 | 0, (_ry + _ly | 0) / 2 | 0, _lx, _ly, _M0MP29hoskinson15silverfire__cat15AssuranceStatus5label(_M0MP29hoskinson15silverfire__cat20AssuranceDisposition6status(r.disposition)), false, false));
           break;
         }
         case 1: {
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`wall:${r.id}`, "barred_non_upgradable", "NonUpgradable", _rx, _ry, (_rx + wall_x | 0) / 2 | 0, _ry, wall_x, _ry, "BARRED", false, false));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`wall:${r.id}`, "barred_non_upgradable", "NonUpgradable", _rx, _ry, (_rx + wall_x | 0) / 2 | 0, _ry, wall_x, _ry, "BARRED", false, false));
           break;
         }
         default: {
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`wall:${r.id}`, "barred_unsupported", "Unsupported", _rx, _ry, (_rx + wall_x | 0) / 2 | 0, _ry, wall_x, _ry, "UNSUP", false, false));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`wall:${r.id}`, "barred_unsupported", "Unsupported", _rx, _ry, (_rx + wall_x | 0) / 2 | 0, _ry, wall_x, _ry, "UNSUP", false, false));
         }
       }
       _tmp$8 = _ + 1 | 0;
@@ -23943,7 +23937,7 @@ function _M0FP29hoskinson15silverfire__cat28layout__commutative__diagram(v) {
       }
       const x = col_x.buf[_bind$22];
       const y = 112 + (Math.imul(o.grid_row, 210) | 0) | 0;
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(boxes, new _M0TP29hoskinson15silverfire__cat9LayoutBox(o.id, "object", "hairline", o.label, _M0MP29hoskinson15silverfire__cat8TypeExpr14display__label(o.ty), x, y, nw, 62));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(boxes, new _M0TP29hoskinson15silverfire__cat9LayoutBox(o.id, "object", "hairline", o.label, _M0MP29hoskinson15silverfire__cat8TypeExpr14display__label(o.ty), x, y, nw, 62));
       _M0MPB3Map3setGsUiiiiEE(rects, o.id, { _0: x, _1: y, _2: nw, _3: 62 });
       _tmp$9 = _ + 1 | 0;
       continue;
@@ -23981,12 +23975,12 @@ function _M0FP29hoskinson15silverfire__cat28layout__commutative__diagram(v) {
     if (_ < _bind$27) {
       const a = _bind$28[_];
       _L: {
-        const _bind$29 = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGsUiiiiEE(rects, a.source_id), _M0FP29hoskinson15silverfire__cat28layout__commutative__diagramN5tupleS9517);
+        const _bind$29 = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGsUiiiiEE(rects, a.source_id), _M0FP29hoskinson15silverfire__cat28layout__commutative__diagramN5tupleS9549);
         const _sx0 = _bind$29._0;
         const _sy0 = _bind$29._1;
         const _sw = _bind$29._2;
         const _sh = _bind$29._3;
-        const _bind$30 = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGsUiiiiEE(rects, a.target_id), _M0FP29hoskinson15silverfire__cat28layout__commutative__diagramN5tupleS9518);
+        const _bind$30 = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGsUiiiiEE(rects, a.target_id), _M0FP29hoskinson15silverfire__cat28layout__commutative__diagramN5tupleS9550);
         const _tx0 = _bind$30._0;
         const _ty0 = _bind$30._1;
         const _tw = _bind$30._2;
@@ -23996,7 +23990,7 @@ function _M0FP29hoskinson15silverfire__cat28layout__commutative__diagram(v) {
         const tx = _tx0 + (_tw / 2 | 0) | 0;
         const ty = _ty0 + (_th / 2 | 0) | 0;
         if (a.source_id === a.target_id) {
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(a.id, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(a.kind), a.label, sx - 26 | 0, _sy0 + _sh | 0, sx, (_sy0 + _sh | 0) + 66 | 0, sx + 26 | 0, _sy0 + _sh | 0, _M0FP29hoskinson15silverfire__cat18comm__arrow__badge(a.kind), false, true));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(a.id, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(a.kind), a.label, sx - 26 | 0, _sy0 + _sh | 0, sx, (_sy0 + _sh | 0) + 66 | 0, sx + 26 | 0, _sy0 + _sh | 0, _M0FP29hoskinson15silverfire__cat18comm__arrow__badge(a.kind), false, true));
           break _L;
         }
         const key = _M0IP016_24default__implPB7Compare2leGsE(a.source_id, a.target_id) ? `${a.source_id}|${a.target_id}` : `${a.target_id}|${a.source_id}`;
@@ -24025,7 +24019,7 @@ function _M0FP29hoskinson15silverfire__cat28layout__commutative__diagram(v) {
             break _L$2;
           }
         }
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(a.id, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(a.kind), a.label, x1, y1, cx, cy, x2, y2, _M0FP29hoskinson15silverfire__cat18comm__arrow__badge(a.kind), false, false));
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(a.id, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(a.kind), a.label, x1, y1, cx, cy, x2, y2, _M0FP29hoskinson15silverfire__cat18comm__arrow__badge(a.kind), false, false));
         break _L;
       }
       _tmp$11 = _ + 1 | 0;
@@ -24094,7 +24088,7 @@ function _M0FP29hoskinson15silverfire__cat24layout__functor__diagram(v) {
           } else {
             const _Some$2 = _bind$13;
             const _to = _Some$2;
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(ordered_tgt, _to);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(ordered_tgt, _to);
             _M0MPB3Map3setGsbE(placed_tgt, _tid, true);
           }
         }
@@ -24114,7 +24108,7 @@ function _M0FP29hoskinson15silverfire__cat24layout__functor__diagram(v) {
     if (_ < _bind$13) {
       const to = _bind$14[_];
       if (!_M0MPB3Map8containsGsbE(placed_tgt, to.id)) {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(ordered_tgt, to);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(ordered_tgt, to);
         _M0MPB3Map3setGsbE(placed_tgt, to.id, true);
       }
       _tmp$4 = _ + 1 | 0;
@@ -24201,7 +24195,7 @@ function _M0FP29hoskinson15silverfire__cat24layout__functor__diagram(v) {
       }
       const o = ordered_src.buf[i];
       const y = 118 + (Math.imul(i, 118) | 0) | 0;
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(boxes, new _M0TP29hoskinson15silverfire__cat9LayoutBox(`src:${o.id}`, "functor_source_obj", "double", o.label, _M0MP29hoskinson15silverfire__cat8TypeExpr14display__label(o.ty), src_obj_x, y, max_src_obj_w, 58));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(boxes, new _M0TP29hoskinson15silverfire__cat9LayoutBox(`src:${o.id}`, "functor_source_obj", "double", o.label, _M0MP29hoskinson15silverfire__cat8TypeExpr14display__label(o.ty), src_obj_x, y, max_src_obj_w, 58));
       _M0MPB3Map3setGsUiiiiEE(rects, `src:${o.id}`, { _0: src_obj_x, _1: y, _2: max_src_obj_w, _3: 58 });
       _tmp$7 = i + 1 | 0;
       continue;
@@ -24219,7 +24213,7 @@ function _M0FP29hoskinson15silverfire__cat24layout__functor__diagram(v) {
       }
       const o = ordered_tgt.buf[i];
       const y = 118 + (Math.imul(i, 118) | 0) | 0;
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(boxes, new _M0TP29hoskinson15silverfire__cat9LayoutBox(`tgt:${o.id}`, "functor_target_obj", "double", o.label, _M0MP29hoskinson15silverfire__cat8TypeExpr14display__label(o.ty), tgt_obj_x, y, max_tgt_obj_w, 58));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(boxes, new _M0TP29hoskinson15silverfire__cat9LayoutBox(`tgt:${o.id}`, "functor_target_obj", "double", o.label, _M0MP29hoskinson15silverfire__cat8TypeExpr14display__label(o.ty), tgt_obj_x, y, max_tgt_obj_w, 58));
       _M0MPB3Map3setGsUiiiiEE(rects, `tgt:${o.id}`, { _0: tgt_obj_x, _1: y, _2: max_tgt_obj_w, _3: 58 });
       _tmp$8 = i + 1 | 0;
       continue;
@@ -24247,7 +24241,7 @@ function _M0FP29hoskinson15silverfire__cat24layout__functor__diagram(v) {
       const _w2 = _bind$24._2;
       const sx = _x1 + (_w1 / 2 | 0) | 0;
       const tx = _x2 + (_w2 / 2 | 0) | 0;
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`sa:${a.id}`, "source_arrow", a.label, sx, _y1 + _h1 | 0, sx, ((_y1 + _h1 | 0) + _y2 | 0) / 2 | 0, tx, _y2, "", false, false));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`sa:${a.id}`, "source_arrow", a.label, sx, _y1 + _h1 | 0, sx, ((_y1 + _h1 | 0) + _y2 | 0) / 2 | 0, tx, _y2, "", false, false));
       _tmp$9 = _ + 1 | 0;
       continue;
     } else {
@@ -24277,11 +24271,11 @@ function _M0FP29hoskinson15silverfire__cat24layout__functor__diagram(v) {
         const ry1 = _y1 + (_h1 / 2 | 0) | 0;
         const ry2 = _y2 + (_h2 / 2 | 0) | 0;
         const bulge = (ry2 - ry1 | 0) > 118 ? 96 : 58;
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`ta:${a.id}`, "target_nat_arrow", a.label, rx, ry1, rx + bulge | 0, (ry1 + ry2 | 0) / 2 | 0, _x2 + _w2 | 0, ry2, "", false, false));
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`ta:${a.id}`, "target_nat_arrow", a.label, rx, ry1, rx + bulge | 0, (ry1 + ry2 | 0) / 2 | 0, _x2 + _w2 | 0, ry2, "", false, false));
       } else {
         const sx = _x1 + (_w1 / 2 | 0) | 0;
         const tx = _x2 + (_w2 / 2 | 0) | 0;
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`ta:${a.id}`, "target_arrow", a.label, sx, _y1 + _h1 | 0, sx, ((_y1 + _h1 | 0) + _y2 | 0) / 2 | 0, tx, _y2, "", false, false));
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`ta:${a.id}`, "target_arrow", a.label, sx, _y1 + _h1 | 0, sx, ((_y1 + _h1 | 0) + _y2 | 0) / 2 | 0, tx, _y2, "", false, false));
       }
       _tmp$10 = _ + 1 | 0;
       continue;
@@ -24308,7 +24302,7 @@ function _M0FP29hoskinson15silverfire__cat24layout__functor__diagram(v) {
       const _th = _bind$30._3;
       const y1 = _sy0 + (_sh / 2 | 0) | 0;
       const y2 = _ty0 + (_th / 2 | 0) | 0;
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`fmap:${m.source_obj_id}`, "functor_map", d.functor_name, _sx0 + _sw | 0, y1, ((_sx0 + _sw | 0) + _tx0 | 0) / 2 | 0, (y1 + y2 | 0) / 2 | 0, _tx0, y2, "F", false, false));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(`fmap:${m.source_obj_id}`, "functor_map", d.functor_name, _sx0 + _sw | 0, y1, ((_sx0 + _sw | 0) + _tx0 | 0) / 2 | 0, (y1 + y2 | 0) / 2 | 0, _tx0, y2, "F", false, false));
       _tmp$11 = _ + 1 | 0;
       continue;
     } else {
@@ -24317,12 +24311,12 @@ function _M0FP29hoskinson15silverfire__cat24layout__functor__diagram(v) {
   }
   return new _M0TP29hoskinson15silverfire__cat13DiagramLayout(width, height, 0, panels, boxes, edges, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat15LayoutStateRailE([], 0));
 }
-function _M0FP29hoskinson15silverfire__cat23layout__string__diagramN10anchor__ofS9800(_env, end) {
-  const cell_rect = _env._4;
-  const cell_map = _env._3;
-  const body_bottom = _env._2;
-  const d = _env._1;
-  const right_boundary_x = _env._0;
+function _M0FP29hoskinson15silverfire__cat23layout__string__diagramN10anchor__ofS9832(_env, end) {
+  const right_boundary_x = _env._4;
+  const cell_rect = _env._3;
+  const d = _env._2;
+  const cell_map = _env._1;
+  const body_bottom = _env._0;
   switch (end.$tag) {
     case 0: {
       const _BoundaryIn = end;
@@ -24368,7 +24362,7 @@ function _M0FP29hoskinson15silverfire__cat23layout__string__diagramN10anchor__of
           }
         }
       }
-      return _M0FP29hoskinson15silverfire__cat23layout__string__diagramN5tupleS9802;
+      return _M0FP29hoskinson15silverfire__cat23layout__string__diagramN5tupleS9834;
     }
     default: {
       const _CellOut = end;
@@ -24718,7 +24712,7 @@ function _M0FP29hoskinson15silverfire__cat23layout__string__diagram(v) {
           } else {
             const _Some = _bind$11;
             const _cell = _Some;
-            const _bind$12 = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGsUiiEE(cell_size, cid), _M0FP29hoskinson15silverfire__cat23layout__string__diagramN5tupleS9801);
+            const _bind$12 = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGsUiiEE(cell_size, cid), _M0FP29hoskinson15silverfire__cat23layout__string__diagramN5tupleS9833);
             const _bw = _bind$12._0;
             const _bh = _bind$12._1;
             const bx = lx + ((lw - _bw | 0) / 2 | 0) | 0;
@@ -24730,7 +24724,7 @@ function _M0FP29hoskinson15silverfire__cat23layout__string__diagram(v) {
             } else {
               frame = "hairline";
             }
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(boxes, new _M0TP29hoskinson15silverfire__cat9LayoutBox(_cell.id, _M0MP29hoskinson15silverfire__cat8CellKind5label(_cell.kind), frame, _cell.label, _M0FP29hoskinson15silverfire__cat18smc__box__sublabel(_cell), bx, by, _bw, _bh));
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(boxes, new _M0TP29hoskinson15silverfire__cat9LayoutBox(_cell.id, _M0MP29hoskinson15silverfire__cat8CellKind5label(_cell.kind), frame, _cell.label, _M0FP29hoskinson15silverfire__cat18smc__box__sublabel(_cell), bx, by, _bw, _bh));
             _M0MPB3Map3setGsUiiiiEE(cell_rect, _cell.id, { _0: bx, _1: by, _2: _bw, _3: _bh });
           }
           _tmp$8 = ri + 1 | 0;
@@ -24745,7 +24739,7 @@ function _M0FP29hoskinson15silverfire__cat23layout__string__diagram(v) {
       break;
     }
   }
-  const _env = { _0: right_boundary_x, _1: d, _2: body_bottom, _3: cell_map, _4: cell_rect };
+  const _env = { _0: body_bottom, _1: cell_map, _2: d, _3: cell_rect, _4: right_boundary_x };
   const edges = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10LayoutEdgeE([], 0);
   const _bind$11 = d.wires;
   const _bind$12 = _bind$11.len;
@@ -24755,10 +24749,10 @@ function _M0FP29hoskinson15silverfire__cat23layout__string__diagram(v) {
     const _ = _tmp$8;
     if (_ < _bind$12) {
       const w = _bind$13[_];
-      const _bind$14 = _M0FP29hoskinson15silverfire__cat23layout__string__diagramN10anchor__ofS9800(_env, w.source);
+      const _bind$14 = _M0FP29hoskinson15silverfire__cat23layout__string__diagramN10anchor__ofS9832(_env, w.source);
       const _x1 = _bind$14._0;
       const _y1 = _bind$14._1;
-      const _bind$15 = _M0FP29hoskinson15silverfire__cat23layout__string__diagramN10anchor__ofS9800(_env, w.sink);
+      const _bind$15 = _M0FP29hoskinson15silverfire__cat23layout__string__diagramN10anchor__ofS9832(_env, w.sink);
       const _x2 = _bind$15._0;
       const _y2 = _bind$15._1;
       const mx = (_x1 + _x2 | 0) / 2 | 0;
@@ -24771,7 +24765,7 @@ function _M0FP29hoskinson15silverfire__cat23layout__string__diagram(v) {
       } else {
         lbl = _M0MP29hoskinson15silverfire__cat8TypeExpr14display__label(w.ty);
       }
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(w.id, _M0MP29hoskinson15silverfire__cat14WireDiscipline5label(w.discipline), lbl, _x1, _y1, mx, my, _x2, _y2, _M0MP29hoskinson15silverfire__cat14WireDiscipline5badge(w.discipline), _M0IP29hoskinson15silverfire__cat10VisibilityPB2Eq5equal(w.visibility, 0), false));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(edges, new _M0TP29hoskinson15silverfire__cat10LayoutEdge(w.id, _M0MP29hoskinson15silverfire__cat14WireDiscipline5label(w.discipline), lbl, _x1, _y1, mx, my, _x2, _y2, _M0MP29hoskinson15silverfire__cat14WireDiscipline5badge(w.discipline), _M0IP29hoskinson15silverfire__cat10VisibilityPB2Eq5equal(w.visibility, 0), false));
       _tmp$8 = _ + 1 | 0;
       continue;
     } else {
@@ -24806,7 +24800,7 @@ function _M0FP29hoskinson15silverfire__cat23layout__string__diagram(v) {
             const _by = _x._1;
             const _bw = _x._2;
             const _bh = _x._3;
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(taps, { _0: cid, _1: _bx + (_bw / 2 | 0) | 0, _2: _by + _bh | 0 });
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(taps, { _0: cid, _1: _bx + (_bw / 2 | 0) | 0, _2: _by + _bh | 0 });
           }
           _tmp$10 = _ + 1 | 0;
           continue;
@@ -24814,7 +24808,7 @@ function _M0FP29hoskinson15silverfire__cat23layout__string__diagram(v) {
           break;
         }
       }
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(state_rails, new _M0TP29hoskinson15silverfire__cat15LayoutStateRail(rs.rail_name, ry, 44, width - 44 | 0, taps));
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(state_rails, new _M0TP29hoskinson15silverfire__cat15LayoutStateRail(rs.rail_name, ry, 44, width - 44 | 0, taps));
       _tmp$9 = idx + 1 | 0;
       continue;
     } else {
@@ -24849,9 +24843,9 @@ function _M0FP29hoskinson15silverfire__cat15layout__diagram(diagram) {
 }
 function _M0FP29hoskinson15silverfire__cat12palette__for(theme) {
   if (theme === 0) {
-    return _M0FP29hoskinson15silverfire__cat12palette__forN6recordS10002;
+    return _M0FP29hoskinson15silverfire__cat12palette__forN6recordS10034;
   } else {
-    return _M0FP29hoskinson15silverfire__cat12palette__forN6recordS10003;
+    return _M0FP29hoskinson15silverfire__cat12palette__forN6recordS10035;
   }
 }
 function _M0MP29hoskinson15silverfire__cat8CatError4code(self) {
@@ -25364,21 +25358,165 @@ function _M0FP29hoskinson15silverfire__cat27mint__pinned__repo__receipt(registry
   const ev = _M0FP29hoskinson15silverfire__cat23make__verified__receipt(kind, id, claim_id, target_id, revision_digest, art_digest, statement_digest, source_label, summary);
   return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat23VerifiedEvidenceReceiptRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat23VerifiedEvidenceReceipt(ev));
 }
-function _M0FP29hoskinson15silverfire__cat17mk__pinned__entry(lane, claim_id, target_id, source_path, sha256_hex, statement_digest, trusted_revision_digest) {
-  const _bind = _M0FP29hoskinson15silverfire__cat19digest32__from__hex(sha256_hex);
-  let d;
-  if (_bind === undefined) {
-    d = _M0MP29hoskinson22agentic__crypto__types8Digest324zero();
-  } else {
-    const _Some = _bind;
-    d = _Some;
+function _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex(source_path) {
+  switch (source_path) {
+    case "spec/ecdsa_algebra_proofs.lean": {
+      return "46442016de22670bff262643a8d948c31fbcfcfaa70524c8536164d7fc609845";
+    }
+    case "models/quint/ecdsa_custody.qnt": {
+      return "d692b5e98983a7a1f997278022cba522c18e41754c09378a8cadab48e9e1cdee";
+    }
+    case "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json": {
+      return "ccf4bceac01fbf56a0516f4c5cb8bb8347c6df37928741291c3509c21f35427d";
+    }
+    case "examples/oracles/ecdsa/frozen-corpus.json": {
+      return "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd";
+    }
+    case "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json": {
+      return "8c469f0960637a831e8547e332f247e6250870df712833661ba6a2b138326126";
+    }
+    case "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json": {
+      return "6d5dc6ce21f252b4b6ed86509d59584f07902ebc85304ca4926d07a91a8f522c";
+    }
+    case "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json": {
+      return "c1b61acf3453c1b3026904ab0eed553cf511f3a31f0ba971966f56465322a442";
+    }
+    default: {
+      return "";
+    }
   }
-  return new _M0TP29hoskinson15silverfire__cat19PinnedArtifactEntry(lane, claim_id, target_id, source_path, d, statement_digest, trusted_revision_digest, true);
+}
+function _M0FP29hoskinson15silverfire__cat40platform__build__repo__default__registry(manifest) {
+  const out = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19PinnedArtifactEntryE([], 0);
+  const _bind = manifest.entries;
+  const _bind$2 = _bind.len;
+  const _bind$3 = _bind.buf;
+  let _tmp = 0;
+  while (true) {
+    const _ = _tmp;
+    if (_ < _bind$2) {
+      const e = _bind$3[_];
+      let valid_pin;
+      if (!_M0FP29hoskinson15silverfire__cat18ct__digests__equal(e.artifact_sha256, _M0MP29hoskinson22agentic__crypto__types8Digest324zero())) {
+        const _bind$4 = _M0FP29hoskinson15silverfire__cat19digest32__from__hex(e.statement_digest);
+        let _tmp$2;
+        if (_bind$4 === undefined) {
+          _tmp$2 = false;
+        } else {
+          const _bind$5 = _M0FP29hoskinson15silverfire__cat19digest32__from__hex(e.trusted_revision_digest);
+          if (_bind$5 === undefined) {
+            _tmp$2 = false;
+          } else {
+            const _p = e.claim_id;
+            const _p$2 = "";
+            if (!(_p === _p$2)) {
+              let _tmp$3;
+              const _p$3 = e.target_id;
+              const _p$4 = "";
+              if (!(_p$3 === _p$4)) {
+                const _p$5 = e.source_path;
+                const _p$6 = "";
+                _tmp$3 = !(_p$5 === _p$6);
+              } else {
+                _tmp$3 = false;
+              }
+              _tmp$2 = _tmp$3;
+            } else {
+              _tmp$2 = false;
+            }
+          }
+        }
+        valid_pin = _tmp$2;
+      } else {
+        valid_pin = false;
+      }
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat19PinnedArtifactEntry(e.lane, e.claim_id, e.target_id, e.source_path, e.artifact_sha256, e.statement_digest, e.trusted_revision_digest, valid_pin));
+      _tmp = _ + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return new _M0TP29hoskinson15silverfire__cat23TrustedArtifactRegistry(out, false);
+}
+function _M0FP29hoskinson15silverfire__cat25mk__pinned__entry_2einner(lane, claim_id, target_id, source_path, sha256_hex, statement_digest, trusted_revision_digest, status_verified) {
+  let d;
+  let digest_ok;
+  _L: {
+    const _bind = _M0FP29hoskinson15silverfire__cat19digest32__from__hex(sha256_hex);
+    if (_bind === undefined) {
+      d = _M0MP29hoskinson22agentic__crypto__types8Digest324zero();
+      digest_ok = false;
+      break _L;
+    } else {
+      const _Some = _bind;
+      const _v = _Some;
+      d = _v;
+      digest_ok = !_M0FP29hoskinson15silverfire__cat18ct__digests__equal(_v, _M0MP29hoskinson22agentic__crypto__types8Digest324zero());
+      break _L;
+    }
+  }
+  const _bind = _M0FP29hoskinson15silverfire__cat19digest32__from__hex(statement_digest);
+  const stmt_ok = !(_bind === undefined);
+  const _bind$2 = _M0FP29hoskinson15silverfire__cat19digest32__from__hex(trusted_revision_digest);
+  const rev_ok = !(_bind$2 === undefined);
+  let verified;
+  if (status_verified) {
+    let _tmp;
+    if (digest_ok) {
+      let _tmp$2;
+      if (stmt_ok) {
+        let _tmp$3;
+        if (rev_ok) {
+          let _tmp$4;
+          const _p = "";
+          if (!(claim_id === _p)) {
+            let _tmp$5;
+            const _p$2 = "";
+            if (!(target_id === _p$2)) {
+              const _p$3 = "";
+              _tmp$5 = !(source_path === _p$3);
+            } else {
+              _tmp$5 = false;
+            }
+            _tmp$4 = _tmp$5;
+          } else {
+            _tmp$4 = false;
+          }
+          _tmp$3 = _tmp$4;
+        } else {
+          _tmp$3 = false;
+        }
+        _tmp$2 = _tmp$3;
+      } else {
+        _tmp$2 = false;
+      }
+      _tmp = _tmp$2;
+    } else {
+      _tmp = false;
+    }
+    verified = _tmp;
+  } else {
+    verified = false;
+  }
+  return new _M0TP29hoskinson15silverfire__cat19PinnedArtifactEntry(lane, claim_id, target_id, source_path, d, statement_digest, trusted_revision_digest, verified);
+}
+function _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverified() {
+  const sha_ecdsa_lean = _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex("spec/ecdsa_algebra_proofs.lean");
+  const sha_ecdsa_quint = _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex("models/quint/ecdsa_custody.qnt");
+  const sha_moonprove_rec = _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex("openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json");
+  const sha_ecdsa_oracle = _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex("examples/oracles/ecdsa/frozen-corpus.json");
+  const sha_ecdsa_ct = _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex("openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json");
+  return new _M0TP29hoskinson15silverfire__cat23TrustedArtifactRegistry(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19PinnedArtifactEntryE([_M0FP29hoskinson15silverfire__cat25mk__pinned__entry_2einner(2, "face_rcb_l3", "ecdsa-projective-rcb", "spec/ecdsa_algebra_proofs.lean", sha_ecdsa_lean, "a279f622891b492cffbef32f42e094683d755b5757a0e749362602f0c3c00fda", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverifiedN8rev__rcbS10234, false), _M0FP29hoskinson15silverfire__cat25mk__pinned__entry_2einner(2, "face_l1_verify", "ecdsa-verify-lows", "spec/ecdsa_algebra_proofs.lean", sha_ecdsa_lean, "e59607c6ebf09adb041282f441fd5d41c4cf0a4bddf4b676d5422bc7628b4fc3", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverifiedN11rev__verifyS10235, false), _M0FP29hoskinson15silverfire__cat25mk__pinned__entry_2einner(2, "face_l2_section", "ecdsa-verify-lows", "spec/ecdsa_algebra_proofs.lean", sha_ecdsa_lean, "3c6bede67e8c8d78efca968a211903fa04fb9bb496d69881b81ea250e04ea0dd", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverifiedN11rev__verifyS10235, false), _M0FP29hoskinson15silverfire__cat25mk__pinned__entry_2einner(2, "face_l2_normalize", "ecdsa-verify-lows", "spec/ecdsa_algebra_proofs.lean", sha_ecdsa_lean, "f466f99dff1184efa7f76ae92feeb87746408991ece4b495db700bceea3a4c37", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverifiedN11rev__verifyS10235, false), _M0FP29hoskinson15silverfire__cat25mk__pinned__entry_2einner(0, "ECDSA-021", "all-4-targets", "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json", sha_moonprove_rec, "e978ede48afeb49f93833482a2b033c0959b06b8e94552c900538d63f5fcbccc", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverifiedN10rev__assurS10236, false), _M0FP29hoskinson15silverfire__cat25mk__pinned__entry_2einner(1, "ECDSA-022", "native", "models/quint/ecdsa_custody.qnt", sha_ecdsa_quint, "eff5fc31ab6890c263485b2bf81ca7b9076ba074a8d0686908bbd5318b77dda2", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverifiedN10rev__assurS10236, false), _M0FP29hoskinson15silverfire__cat25mk__pinned__entry_2einner(2, "ECDSA-023", "mathlib-spec", "spec/ecdsa_algebra_proofs.lean", sha_ecdsa_lean, "882518728d428843b55d921374bd4817a287c7ae8523bdd48746bef37ffce9a1", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverifiedN10rev__assurS10236, false), _M0FP29hoskinson15silverfire__cat25mk__pinned__entry_2einner(3, "ECDSA-024", "all-4-targets", "examples/oracles/ecdsa/frozen-corpus.json", sha_ecdsa_oracle, "02a09136b22ba308085562886917985ed448731fc0b0f25b13156433a4271444", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverifiedN10rev__assurS10236, false), _M0FP29hoskinson15silverfire__cat25mk__pinned__entry_2einner(4, "ECDSA-CT", "native-aarch64", "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json", sha_ecdsa_ct, "c08cec51564dda9a5edc883d1370af6807afe7bf3043876fbbe2331c8c1e8b91", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverifiedN10rev__assurS10236, false)], 9), false);
 }
 function _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__default() {
-  return new _M0TP29hoskinson15silverfire__cat23TrustedArtifactRegistry(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19PinnedArtifactEntryE([_M0FP29hoskinson15silverfire__cat17mk__pinned__entry(2, "face_rcb_l3", "ecdsa-projective-rcb", "spec/ecdsa_algebra_proofs.lean", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN16sha__ecdsa__leanS10181, "a279f622891b492cffbef32f42e094683d755b5757a0e749362602f0c3c00fda", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN8rev__rcbS10186), _M0FP29hoskinson15silverfire__cat17mk__pinned__entry(2, "face_l1_verify", "ecdsa-verify-lows", "spec/ecdsa_algebra_proofs.lean", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN16sha__ecdsa__leanS10181, "e59607c6ebf09adb041282f441fd5d41c4cf0a4bddf4b676d5422bc7628b4fc3", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN11rev__verifyS10187), _M0FP29hoskinson15silverfire__cat17mk__pinned__entry(2, "face_l2_section", "ecdsa-verify-lows", "spec/ecdsa_algebra_proofs.lean", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN16sha__ecdsa__leanS10181, "3c6bede67e8c8d78efca968a211903fa04fb9bb496d69881b81ea250e04ea0dd", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN11rev__verifyS10187), _M0FP29hoskinson15silverfire__cat17mk__pinned__entry(2, "face_l2_normalize", "ecdsa-verify-lows", "spec/ecdsa_algebra_proofs.lean", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN16sha__ecdsa__leanS10181, "f466f99dff1184efa7f76ae92feeb87746408991ece4b495db700bceea3a4c37", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN11rev__verifyS10187), _M0FP29hoskinson15silverfire__cat17mk__pinned__entry(0, "ECDSA-021", "all-4-targets", "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN19sha__moonprove__recS10183, "e978ede48afeb49f93833482a2b033c0959b06b8e94552c900538d63f5fcbccc", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN10rev__assurS10188), _M0FP29hoskinson15silverfire__cat17mk__pinned__entry(1, "ECDSA-022", "native", "models/quint/ecdsa_custody.qnt", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN17sha__ecdsa__quintS10182, "eff5fc31ab6890c263485b2bf81ca7b9076ba074a8d0686908bbd5318b77dda2", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN10rev__assurS10188), _M0FP29hoskinson15silverfire__cat17mk__pinned__entry(2, "ECDSA-023", "mathlib-spec", "spec/ecdsa_algebra_proofs.lean", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN16sha__ecdsa__leanS10181, "882518728d428843b55d921374bd4817a287c7ae8523bdd48746bef37ffce9a1", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN10rev__assurS10188), _M0FP29hoskinson15silverfire__cat17mk__pinned__entry(3, "ECDSA-024", "all-4-targets", "examples/oracles/ecdsa/frozen-corpus.json", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN18sha__ecdsa__oracleS10184, "02a09136b22ba308085562886917985ed448731fc0b0f25b13156433a4271444", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN10rev__assurS10188), _M0FP29hoskinson15silverfire__cat17mk__pinned__entry(4, "ECDSA-CT", "native-aarch64", "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN14sha__ecdsa__ctS10185, "c08cec51564dda9a5edc883d1370af6807afe7bf3043876fbbe2331c8c1e8b91", _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__defaultN10rev__assurS10188)], 9));
+  return _M0FP29hoskinson15silverfire__cat40platform__build__repo__default__registry(_M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry26repo__manifest__unverified());
 }
 function _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(kind, id, claim_id, target_id, binding, statement_digest, artifact_sha256_hex, source_path, summary) {
+  const locked_hex = _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex(source_path);
+  if (locked_hex === "" || !(locked_hex === artifact_sha256_hex)) {
+    return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11EvidenceRefRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError18UnverifiedEvidence(claim_id, `preset receipt digest mismatch against repo_manifest_sha256_hex lock for '${source_path}'`));
+  }
   const _bind = _M0FP29hoskinson15silverfire__cat27mint__pinned__repo__receipt(_M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry13repo__default(), kind, id, claim_id, target_id, binding.revision_digest, statement_digest, artifact_sha256_hex, source_path, summary);
   if (_bind.$tag === 0) {
     const _Err = _bind;
@@ -25406,7 +25544,7 @@ function _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custody() {
       }
       break _L;
     }
-    return _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10205;
+    return _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10259;
   }
   const _profile = _bind._0;
   const _reg = _bind._1;
@@ -25426,10 +25564,10 @@ function _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custody() {
       }
       break _L$2;
     }
-    return _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10207;
+    return _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10261;
   }
   const vis_pol = _M0MP29hoskinson15silverfire__cat22BridgeVisibilityPolicy14ecdsa__signing(0);
-  const _bind$2 = _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einner(checked, _profile, _reg, term, vis_pol, "ecdsa-smc-custody", "ECDSA 8-Stage Custody Signing SMC (secp256k1)", "Lifted from protocol_vocab::ecdsa_pipeline — Linear KeyUse & EphemeralK, ordered custody state rails", "ECDSA Cryptography");
+  const _bind$2 = _M0FP29hoskinson15silverfire__cat38string__diagram__from__checked_2einner(checked, _profile, _reg, term, vis_pol, "ecdsa-smc-custody", "ECDSA 8-Stage Custody Signing SMC (secp256k1)", "Lifted from protocol_vocab::ecdsa_pipeline — GuardedSecretVault, FileJournalSink / DurableJournalSink, PrehashedSignCap, Linear KeyUse & EphemeralK", "ECDSA Cryptography");
   let valid;
   if (_bind$2.$tag === 0) {
     const _Err = _bind$2;
@@ -25442,15 +25580,43 @@ function _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custody() {
   const base_d = valid.semantic_digest;
   const ports = _M0FP29hoskinson24agentic__protocol__vocab29ecdsa__signing__ports_2einner(0, "");
   const k_port = _M0FP29hoskinson15silverfire__cat36cat__port__from__vocab__port_2einner("EphemeralK:secp256k1", ports.ephemeral_k, vis_pol);
-  const bad_copy_err = _M0FP29hoskinson15silverfire__cat16expect__cat__err(_M0FP29hoskinson15silverfire__cat25validate__string__diagram(_M0FP29hoskinson15silverfire__cat12copy__spider(k_port, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10208, undefined, undefined)), _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10209);
+  const bad_copy_err = _M0FP29hoskinson15silverfire__cat16expect__cat__err(_M0FP29hoskinson15silverfire__cat25validate__string__diagram(_M0FP29hoskinson15silverfire__cat12copy__spider(k_port, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10262, undefined, undefined)), _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10263);
   const key_secp = _M0FP29hoskinson15silverfire__cat36cat__port__from__vocab__port_2einner("KeyUse:secp256k1", ports.key_use, vis_pol);
   const ports_p256 = _M0FP29hoskinson24agentic__protocol__vocab29ecdsa__signing__ports_2einner(1, "");
   _M0FP29hoskinson15silverfire__cat36cat__port__from__vocab__port_2einner("KeyUse:p256", ports_p256.key_use, _M0MP29hoskinson15silverfire__cat22BridgeVisibilityPolicy14ecdsa__signing(1));
-  const erased_key_ty = new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("KeyUse:secp256k1", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN5tupleS10210, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN5tupleS10211], 2));
-  const bad_tag_diag = new _M0TP29hoskinson15silverfire__cat13StringDiagram(_M0MP29hoskinson15silverfire__cat14DiagramBinding10standalone("bad-tag", "Bad Tag", "Erased curve", "ECDSA"), _M0MP29hoskinson15silverfire__cat15DiagramDoctrine26substructural__smc_2einner("SubstructuralFreydSMC"), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([key_secp], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([new _M0TP29hoskinson15silverfire__cat7CatPort(key_secp.name, erased_key_ty, key_secp.discipline, key_secp.multiplicity, key_secp.visibility)], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringCellE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringWireE([new _M0TP29hoskinson15silverfire__cat10StringWire("w_erased_curve", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10212, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10213, key_secp.ty, 0, 0, "KeyUse")], 1));
-  const bad_tag_err = _M0FP29hoskinson15silverfire__cat16expect__cat__err(_M0FP29hoskinson15silverfire__cat25validate__string__diagram(bad_tag_diag), _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10214);
+  const _bind$3 = key_secp.ty;
+  let erased_key_ty;
+  if (_bind$3.$tag === 2) {
+    const _Tagged = _bind$3;
+    const _base = _Tagged._0;
+    const _tags = _Tagged._1;
+    const mut_tags = new _M0TPB5ArrayGUssEE([], 0);
+    const _bind$4 = _tags.len;
+    const _bind$5 = _tags.buf;
+    let _tmp = 0;
+    while (true) {
+      const _ = _tmp;
+      if (_ < _bind$4) {
+        const kv = _bind$5[_];
+        if (kv._0 === "curve") {
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(mut_tags, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN5tupleS10264);
+        } else {
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(mut_tags, kv);
+        }
+        _tmp = _ + 1 | 0;
+        continue;
+      } else {
+        break;
+      }
+    }
+    erased_key_ty = new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged(_base, mut_tags);
+  } else {
+    erased_key_ty = _bind$3;
+  }
+  const bad_tag_diag = new _M0TP29hoskinson15silverfire__cat13StringDiagram(_M0MP29hoskinson15silverfire__cat14DiagramBinding10standalone("bad-tag", "Bad Tag", "Erased curve", "ECDSA"), _M0MP29hoskinson15silverfire__cat15DiagramDoctrine26substructural__smc_2einner("SubstructuralFreydSMC"), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([key_secp], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([new _M0TP29hoskinson15silverfire__cat7CatPort(key_secp.name, erased_key_ty, key_secp.discipline, key_secp.multiplicity, key_secp.visibility)], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringCellE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringWireE([new _M0TP29hoskinson15silverfire__cat10StringWire("w_erased_curve", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10265, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10266, key_secp.ty, 0, 0, "KeyUse")], 1));
+  const bad_tag_err = _M0FP29hoskinson15silverfire__cat16expect__cat__err(_M0FP29hoskinson15silverfire__cat25validate__string__diagram(bad_tag_diag), _M0FP29hoskinson15silverfire__cat27preset__ecdsa__smc__custodyN6constrS10267);
   const overlays = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat21CounterfactualOverlayE([new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("illegal-copy-k", "Insert illegal Delta on EphemeralK", 0, "derive_k", "Duplicating one-use RFC 6979 ephemeral nonce k leaks private scalar d across two digests (Quint mutant M1: invSingleDigestPerNonce).", bad_copy_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([_M0FP29hoskinson15silverfire__cat14make__evidence(1, "M1:m1_omit_digest_binding", "models/quint/ecdsa_custody_mutants/m1_omit_digest_binding.qnt", "Omitting digest binding breaks invSingleDigestPerNonce")], 1), base_d), new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("erased-curve-tag", "Erase secp256k1 curve tag to P-256", 2, "authorize", "Reusing one scalar d across secp256k1 and P-256 can reproduce RFC 6979 HMAC inputs whenever key and digest encodings agree (including digest reductions) across moduli (Quint mutant M9: invKeyBoundToSingleCurve).", bad_tag_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([_M0FP29hoskinson15silverfire__cat14make__evidence(1, "M9:m9_cross_curve_key_reuse", "models/quint/ecdsa_custody_mutants/m9_cross_curve_key_reuse.qnt", "Cross-curve scalar reuse breaks invKeyBoundToSingleCurve")], 1), base_d)], 2);
-  return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("ecdsa-smc-custody", "ECDSA Cryptography", "ECDSA 8-Stage Custody Signing SMC (secp256k1)", "Checked Freyd/SMC pipeline lifted from protocol_vocab with linear custody rails", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram6String(valid), overlays));
+  return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("ecdsa-smc-custody", "ECDSA Cryptography", "ECDSA 8-Stage Custody Signing SMC (secp256k1)", "Checked Freyd/SMC pipeline lifted from protocol_vocab: GuardedSecretVault, FileJournalSink / DurableJournalSink, PrehashedSignCap, linear custody rails", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram6String(valid), overlays));
 }
 function _M0FP29hoskinson15silverfire__cat32canonical__arrow__step__identity(arrow_id, source_id, source_type, target_id, target_type, kind_label, arrow_label) {
   const enc = _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder3new("sf-cat:arrow-step:v1");
@@ -25503,7 +25669,7 @@ function _M0FP29hoskinson15silverfire__cat47canonical__commutative__face__statem
   }
   return _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder6digest(enc);
 }
-function _M0FP29hoskinson15silverfire__cat44analyze__arrow__graph__cycles__and__max__lenN3dfsS10259(_env, u) {
+function _M0FP29hoskinson15silverfire__cat44analyze__arrow__graph__cycles__and__max__lenN3dfsS10322(_env, u) {
   const memo_len = _env._3;
   const has_cycle = _env._2;
   const color = _env._1;
@@ -25529,7 +25695,7 @@ function _M0FP29hoskinson15silverfire__cat44analyze__arrow__graph__cycles__and__
     const _ = _tmp;
     if (_ < _bind$2) {
       const a = _bind$3[_];
-      const sub = 1 + _M0FP29hoskinson15silverfire__cat44analyze__arrow__graph__cycles__and__max__lenN3dfsS10259(_env, a.target_id) | 0;
+      const sub = 1 + _M0FP29hoskinson15silverfire__cat44analyze__arrow__graph__cycles__and__max__lenN3dfsS10322(_env, a.target_id) | 0;
       if (sub > best) {
         best = sub;
       }
@@ -25575,7 +25741,7 @@ function _M0FP29hoskinson15silverfire__cat44analyze__arrow__graph__cycles__and__
       } else {
         const _p$7 = _p$6;
         const _p$8 = _p$7;
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(_p$8, _p$4);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(_p$8, _p$4);
       }
       _tmp$2 = _p$5;
       continue;
@@ -25595,7 +25761,7 @@ function _M0FP29hoskinson15silverfire__cat44analyze__arrow__graph__cycles__and__
     const _ = _tmp$3;
     if (_ < _bind$6) {
       const o = _bind$7[_];
-      const d = _M0FP29hoskinson15silverfire__cat44analyze__arrow__graph__cycles__and__max__lenN3dfsS10259(_env, o.id);
+      const d = _M0FP29hoskinson15silverfire__cat44analyze__arrow__graph__cycles__and__max__lenN3dfsS10322(_env, o.id);
       if (d > global_max) {
         global_max = d;
       }
@@ -25616,7 +25782,7 @@ function _M0FP29hoskinson15silverfire__cat13concat__paths(a, b) {
     const _ = _tmp;
     if (_ < _bind) {
       const x = _bind$2[_];
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, x);
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, x);
       _tmp = _ + 1 | 0;
       continue;
     } else {
@@ -25667,7 +25833,7 @@ function _M0FP29hoskinson15silverfire__cat11slice__path(p, start, end_excl) {
       if (i < 0 || i >= p.len) {
         $panic();
       }
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, p.buf[i]);
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, p.buf[i]);
       _tmp = i + 1 | 0;
       continue;
     } else {
@@ -25676,7 +25842,7 @@ function _M0FP29hoskinson15silverfire__cat11slice__path(p, start, end_excl) {
   }
   return out;
 }
-function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10320(_env, p) {
+function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10383(_env, p) {
   const all_keys = _env._3;
   const parent = _env._2;
   const key_to_path = _env._1;
@@ -25691,10 +25857,10 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
   }
   _M0MPB3Map3setGssE(parent, k, k);
   _M0MPB3Map3setGsRPB5ArrayGsEE(key_to_path, k, _M0MPC15array5Array4copyGRP29hoskinson15silverfire__cat13NatSquareDeclE(p));
-  _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(all_keys, k);
+  _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(all_keys, k);
   return k;
 }
-function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10321(parent, k) {
+function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10384(parent, k) {
   let cur = k;
   while (true) {
     const p = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGssE(parent, cur), cur);
@@ -25706,9 +25872,9 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
   }
   return cur;
 }
-function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN9uf__unionS10322(parent, a, b) {
-  const ra = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10321(parent, a);
-  const rb = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10321(parent, b);
+function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN9uf__unionS10385(parent, a, b) {
+  const ra = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10384(parent, a);
+  const rb = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10384(parent, b);
   if (ra === rb) {
     return false;
   } else {
@@ -25740,11 +25906,11 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
       const _bind$3 = f.status;
       switch (_bind$3.$tag) {
         case 0: {
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(comm_faces, f);
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(comm_faces, f);
           break;
         }
         case 1: {
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(noncomm_faces, f);
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(noncomm_faces, f);
           break;
         }
       }
@@ -25800,7 +25966,7 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
               while (true) {
                 const j = _tmp$5;
                 if (j <= n) {
-                  _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10320(_env, _M0FP29hoskinson15silverfire__cat11slice__path(p, i, j));
+                  _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10383(_env, _M0FP29hoskinson15silverfire__cat11slice__path(p, i, j));
                   _tmp$5 = j + 1 | 0;
                   continue;
                 } else {
@@ -25862,8 +26028,8 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
     const _ = _tmp$4;
     if (_ < _bind$10) {
       const cf = _bind$11[_];
-      const _bind$12 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10320(_env, cf.left_path);
-      const _bind$13 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10320(_env, cf.right_path);
+      const _bind$12 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10383(_env, cf.left_path);
+      const _bind$13 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10383(_env, cf.right_path);
       if (_bind$12 === undefined) {
       } else {
         const _Some = _bind$12;
@@ -25872,7 +26038,7 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
         } else {
           const _Some$2 = _bind$13;
           const _rk = _Some$2;
-          _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN9uf__unionS10322(parent, _lk, _rk);
+          _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN9uf__unionS10385(parent, _lk, _rk);
         }
       }
       _tmp$4 = _ + 1 | 0;
@@ -25892,7 +26058,7 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
       const _p$3 = _p$2;
       const _p$4 = _p$3.value;
       const _p$5 = _p$3.next;
-      _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(arrows_list, _p$4);
+      _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(arrows_list, _p$4);
       _tmp$5 = _p$5;
       continue;
     }
@@ -25912,7 +26078,7 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
           const nc = _bind$13[_];
           const lk = _M0FP29hoskinson15silverfire__cat17framed__path__key(nc.left_path);
           const rk = _M0FP29hoskinson15silverfire__cat17framed__path__key(nc.right_path);
-          if (_M0MPB3Map8containsGssE(parent, lk) && (_M0MPB3Map8containsGssE(parent, rk) && _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10321(parent, lk) === _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10321(parent, rk))) {
+          if (_M0MPB3Map8containsGssE(parent, lk) && (_M0MPB3Map8containsGssE(parent, rk) && _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10384(parent, lk) === _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10384(parent, rk))) {
             return new _M0DTPB6ResultGuRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError20ContradictoryWitness(first_comm_id, nc.id));
           }
           _tmp$6 = _ + 1 | 0;
@@ -25931,7 +26097,7 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
             $panic();
           }
           const k1 = snapshot.buf[i];
-          const r1 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10321(parent, k1);
+          const r1 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10384(parent, k1);
           const p1 = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGsRPB5ArrayGsEE(key_to_path, k1), new _M0TPB5ArrayGsE([], 0));
           let _tmp$8 = i + 1 | 0;
           while (true) {
@@ -25942,7 +26108,7 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
                   $panic();
                 }
                 const k2 = snapshot.buf[j];
-                const _p = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10321(parent, k2);
+                const _p = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10384(parent, k2);
                 if (!(_p === r1)) {
                   break _L;
                 }
@@ -26012,8 +26178,8 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
                     const arr = _bind$17[_];
                     if (arr.target_id === s1) {
                       if (p1.len < max_len && p2.len < max_len) {
-                        const _bind$18 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10320(_env, _M0FP29hoskinson15silverfire__cat13concat__paths(new _M0TPB5ArrayGsE([arr.id], 1), p1));
-                        const _bind$19 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10320(_env, _M0FP29hoskinson15silverfire__cat13concat__paths(new _M0TPB5ArrayGsE([arr.id], 1), p2));
+                        const _bind$18 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10383(_env, _M0FP29hoskinson15silverfire__cat13concat__paths(new _M0TPB5ArrayGsE([arr.id], 1), p1));
+                        const _bind$19 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10383(_env, _M0FP29hoskinson15silverfire__cat13concat__paths(new _M0TPB5ArrayGsE([arr.id], 1), p2));
                         if (_bind$18 === undefined) {
                         } else {
                           const _Some = _bind$18;
@@ -26022,7 +26188,7 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
                           } else {
                             const _Some$2 = _bind$19;
                             const _c2 = _Some$2;
-                            if (_M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN9uf__unionS10322(parent, _c1, _c2)) {
+                            if (_M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN9uf__unionS10385(parent, _c1, _c2)) {
                               changed = true;
                             }
                           }
@@ -26033,8 +26199,8 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
                     }
                     if (arr.source_id === t1) {
                       if (p1.len < max_len && p2.len < max_len) {
-                        const _bind$18 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10320(_env, _M0FP29hoskinson15silverfire__cat13concat__paths(p1, new _M0TPB5ArrayGsE([arr.id], 1)));
-                        const _bind$19 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10320(_env, _M0FP29hoskinson15silverfire__cat13concat__paths(p2, new _M0TPB5ArrayGsE([arr.id], 1)));
+                        const _bind$18 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10383(_env, _M0FP29hoskinson15silverfire__cat13concat__paths(p1, new _M0TPB5ArrayGsE([arr.id], 1)));
+                        const _bind$19 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10383(_env, _M0FP29hoskinson15silverfire__cat13concat__paths(p2, new _M0TPB5ArrayGsE([arr.id], 1)));
                         if (_bind$18 === undefined) {
                         } else {
                           const _Some = _bind$18;
@@ -26043,7 +26209,7 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
                           } else {
                             const _Some$2 = _bind$19;
                             const _c2 = _Some$2;
-                            if (_M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN9uf__unionS10322(parent, _c1, _c2)) {
+                            if (_M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN9uf__unionS10385(parent, _c1, _c2)) {
                               changed = true;
                             }
                           }
@@ -26096,7 +26262,7 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
                     if (!_M0MPB3Map8containsGssE(parent, sk)) {
                       break _L;
                     }
-                    const sroot = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10321(parent, sk);
+                    const sroot = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10384(parent, sk);
                     const _bind$16 = snap2.len;
                     const _bind$17 = snap2.buf;
                     let _tmp$11 = 0;
@@ -26104,19 +26270,19 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
                       const _$2 = _tmp$11;
                       if (_$2 < _bind$16) {
                         const cand_k = _bind$17[_$2];
-                        if (!(cand_k === sk) && _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10321(parent, cand_k) === sroot) {
+                        if (!(cand_k === sk) && _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10384(parent, cand_k) === sroot) {
                           const repl = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGsRPB5ArrayGsEE(key_to_path, cand_k), new _M0TPB5ArrayGsE([], 0));
                           const new_len = (a + repl.len | 0) + (plen - b | 0) | 0;
                           if (new_len <= max_len) {
                             const prefix = _M0FP29hoskinson15silverfire__cat11slice__path(p, 0, a);
                             const suffix = _M0FP29hoskinson15silverfire__cat11slice__path(p, b, plen);
                             const rebuilt = _M0FP29hoskinson15silverfire__cat13concat__paths(_M0FP29hoskinson15silverfire__cat13concat__paths(prefix, repl), suffix);
-                            const _bind$18 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10320(_env, rebuilt);
+                            const _bind$18 = _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN12ensure__pathS10383(_env, rebuilt);
                             if (_bind$18 === undefined) {
                             } else {
                               const _Some = _bind$18;
                               const _rk = _Some;
-                              if (_M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN9uf__unionS10322(parent, k, _rk)) {
+                              if (_M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN9uf__unionS10385(parent, k, _rk)) {
                                 changed = true;
                               }
                             }
@@ -26164,7 +26330,7 @@ function _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistency
       const nc = _bind$13[_];
       const lk = _M0FP29hoskinson15silverfire__cat17framed__path__key(nc.left_path);
       const rk = _M0FP29hoskinson15silverfire__cat17framed__path__key(nc.right_path);
-      if (_M0MPB3Map8containsGssE(parent, lk) && (_M0MPB3Map8containsGssE(parent, rk) && _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10321(parent, lk) === _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10321(parent, rk))) {
+      if (_M0MPB3Map8containsGssE(parent, lk) && (_M0MPB3Map8containsGssE(parent, rk) && _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10384(parent, lk) === _M0FP29hoskinson15silverfire__cat36check__face__congruence__consistencyN8uf__findS10384(parent, rk))) {
         return new _M0DTPB6ResultGuRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError20ContradictoryWitness(first_comm_id, nc.id));
       }
       _tmp$6 = _ + 1 | 0;
@@ -27187,12 +27353,12 @@ function _M0FP29hoskinson15silverfire__cat30validate__commutative__diagram(raw_d
 }
 function _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcb() {
   const binding = _M0MP29hoskinson15silverfire__cat14DiagramBinding10standalone("ecdsa-projective-rcb", "Projective RCB Refinement (L3) & Two-Field Set-Map Crossing", "Complete homogeneous addition commutes over E(F_p) (prime field char != 2, 3, NoTwoTorsion); canonical mod-n crossing is a SetMap (not additive!)", "ECDSA Algebraic Geometry");
-  const ty_cx_prod = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10728, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10729], 2))));
-  const ty_cx = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10730));
-  const ty_e_prod = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10731, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10732], 2))));
-  const ty_e = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10733));
+  const ty_cx_prod = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10791, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10792], 2))));
+  const ty_cx = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10793));
+  const ty_e_prod = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10794, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10795], 2))));
+  const ty_e = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10796));
   const stmt_l3 = _M0FP29hoskinson15silverfire__cat47canonical__commutative__face__statement__digest(binding.diagram_id, _M0MP29hoskinson15silverfire__cat12CategoryKind17canonical__string(_M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__), "face_rcb_l3", "pi o RCB_add = (+) o (pi x pi)", new _M0TPB5ArrayGsE([_M0FP29hoskinson15silverfire__cat32canonical__arrow__step__identity("rcb_add", "cx_prod", ty_cx_prod, "cx", ty_cx, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(0), "RCB Alg 7/4 add"), _M0FP29hoskinson15silverfire__cat32canonical__arrow__step__identity("pi_out", "cx", ty_cx, "e_grp", ty_e, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(3), "pi (projective class)")], 2), new _M0TPB5ArrayGsE([_M0FP29hoskinson15silverfire__cat32canonical__arrow__step__identity("pi_prod", "cx_prod", ty_cx_prod, "e_prod", ty_e_prod, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(3), "pi x pi"), _M0FP29hoskinson15silverfire__cat32canonical__arrow__step__identity("ec_add", "e_prod", ty_e_prod, "e_grp", ty_e, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(0), "elliptic +")], 2));
-  const _bind = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(2, "L3:rcb_a0_complete_add", "face_rcb_l3", binding.diagram_id, binding, stmt_l3, "85a0dc9472cb725e48a0fdaf0860130587670433388da97eb040d63ff850f5a7", "spec/ecdsa_algebra_proofs.lean", "Complete Renes-Costello-Batina Alg 7/9/4/6 addition equals affine law on P=Q, P=-Q, O (prime field char != 2,3; NoTwoTorsion)");
+  const _bind = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(2, "L3:rcb_a0_complete_add", "face_rcb_l3", binding.diagram_id, binding, stmt_l3, _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex("spec/ecdsa_algebra_proofs.lean"), "spec/ecdsa_algebra_proofs.lean", "Complete Renes-Costello-Batina Alg 7/9/4/6 addition equals affine law on P=Q, P=-Q, O (prime field char != 2,3; NoTwoTorsion)");
   let ev_l3;
   if (_bind.$tag === 0) {
     const _Err = _bind;
@@ -27203,7 +27369,7 @@ function _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcb() {
     ev_l3 = _Ok._0;
   }
   const ev_nonadd = _M0FP29hoskinson15silverfire__cat14make__evidence(3, "TOY-F79-NONADD", "examples/oracles/ecdsa/frozen-corpus.json", "Toy curve E(F_79), n=67: (78 + 1) mod 79 = 0 -> 0 mod 67, while can(78)+can(1) = 11 + 1 = 12 mod 67");
-  const raw = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(binding, _M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([new _M0TP29hoskinson15silverfire__cat10CommObject("cx_prod", "C* x C*", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10734, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10735], 2)), 0, 0), _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10737, new _M0TP29hoskinson15silverfire__cat10CommObject("e_prod", "E(F_p) x E(F_p)", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10738, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10739], 2)), 0, 1), _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10741, new _M0TP29hoskinson15silverfire__cat10CommObject("fp_prod", "F_79 x F_79", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10742, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10743], 2)), 2, 0), _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10745, new _M0TP29hoskinson15silverfire__cat10CommObject("fn_prod", "F_67 x F_67", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10746, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10747], 2)), 2, 1), _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10749], 8), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("rcb_add", "cx_prod", "cx", "RCB Alg 7/4 add", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l3], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pi_prod", "cx_prod", "e_prod", "pi x pi", 3, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l3], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pi_out", "cx", "e_grp", "pi (projective class)", 3, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l3], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("ec_add", "e_prod", "e_grp", "elliptic +", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l3], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("add_fp", "fp_prod", "fp", "+_79", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_nonadd], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("can_prod", "fp_prod", "fn_prod", "(can_p mod n)^2", 6, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_nonadd], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("can_mod_n", "fp", "fn", "can_p mod n", 6, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_nonadd], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("add_fn", "fn_prod", "fn", "+_67", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_nonadd], 1))], 8), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([new _M0TP29hoskinson15silverfire__cat8CommFace("face_rcb_l3", "pi o RCB_add = (+) o (pi x pi)", new _M0TPB5ArrayGsE(["rcb_add", "pi_out"], 2), new _M0TPB5ArrayGsE(["pi_prod", "ec_add"], 2), new _M0DTP29hoskinson15silverfire__cat10FaceStatus8Commutes(ev_l3)), new _M0TP29hoskinson15silverfire__cat8CommFace("face_can_non_additive", "can_p mod n does NOT preserve addition", new _M0TPB5ArrayGsE(["add_fp", "can_mod_n"], 2), new _M0TPB5ArrayGsE(["can_prod", "add_fn"], 2), new _M0DTP29hoskinson15silverfire__cat10FaceStatus12NonCommuting(new _M0TP29hoskinson15silverfire__cat19NonCommutingWitness("p=79, n=67: (78+1) mod 79 = 0 -> 0 mod 67, whereas 11+1 = 12 mod 67", ev_nonadd)))], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([], 0));
+  const raw = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(binding, _M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([new _M0TP29hoskinson15silverfire__cat10CommObject("cx_prod", "C* x C*", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10797, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10798], 2)), 0, 0), _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10800, new _M0TP29hoskinson15silverfire__cat10CommObject("e_prod", "E(F_p) x E(F_p)", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10801, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10802], 2)), 0, 1), _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10804, new _M0TP29hoskinson15silverfire__cat10CommObject("fp_prod", "F_79 x F_79", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10805, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10806], 2)), 2, 0), _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10808, new _M0TP29hoskinson15silverfire__cat10CommObject("fn_prod", "F_67 x F_67", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10809, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10810], 2)), 2, 1), _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10812], 8), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("rcb_add", "cx_prod", "cx", "RCB Alg 7/4 add", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l3], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pi_prod", "cx_prod", "e_prod", "pi x pi", 3, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l3], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pi_out", "cx", "e_grp", "pi (projective class)", 3, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l3], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("ec_add", "e_prod", "e_grp", "elliptic +", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l3], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("add_fp", "fp_prod", "fp", "+_79", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_nonadd], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("can_prod", "fp_prod", "fn_prod", "(can_p mod n)^2", 6, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_nonadd], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("can_mod_n", "fp", "fn", "can_p mod n", 6, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_nonadd], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("add_fn", "fn_prod", "fn", "+_67", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_nonadd], 1))], 8), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([new _M0TP29hoskinson15silverfire__cat8CommFace("face_rcb_l3", "pi o RCB_add = (+) o (pi x pi)", new _M0TPB5ArrayGsE(["rcb_add", "pi_out"], 2), new _M0TPB5ArrayGsE(["pi_prod", "ec_add"], 2), new _M0DTP29hoskinson15silverfire__cat10FaceStatus8Commutes(ev_l3)), new _M0TP29hoskinson15silverfire__cat8CommFace("face_can_non_additive", "can_p mod n does NOT preserve addition", new _M0TPB5ArrayGsE(["add_fp", "can_mod_n"], 2), new _M0TPB5ArrayGsE(["can_prod", "add_fn"], 2), new _M0DTP29hoskinson15silverfire__cat10FaceStatus12NonCommuting(new _M0TP29hoskinson15silverfire__cat19NonCommutingWitness("p=79, n=67: (78+1) mod 79 = 0 -> 0 mod 67, whereas 11+1 = 12 mod 67", ev_nonadd)))], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([], 0));
   const _bind$2 = _M0FP29hoskinson15silverfire__cat30validate__commutative__diagram(raw, undefined);
   let valid;
   if (_bind$2.$tag === 0) {
@@ -27214,18 +27380,19 @@ function _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcb() {
     const _Ok = _bind$2;
     valid = _Ok._0;
   }
-  const bad_hom = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(binding, _M0DTP29hoskinson15silverfire__cat12CategoryKind5Field__, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10751, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10753], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("fake_hom_79_67", "fp", "fn", "can_p mod n", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0))], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([], 0));
-  const bad_hom_err = _M0FP29hoskinson15silverfire__cat17expect__comm__err(_M0FP29hoskinson15silverfire__cat30validate__commutative__diagram(bad_hom, undefined), _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10754);
-  return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("ecdsa-projective-rcb", "ECDSA Algebraic Geometry", "Projective RCB Refinement (L3) & Two-Field Set-Map", "Commuting projective addition square paired with Amethyst non-commuting F_p -> F_n witness", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram11Commutative(valid), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat21CounterfactualOverlayE([new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("fake-field-hom", "Treat can_p mod n as a field Homomorphism", 4, "can_mod_n", "No ring/field homomorphism exists between prime fields of distinct characteristics (79 != 67).", bad_hom_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_nonadd], 1), valid.semantic_digest)], 1)));
+  const bad_hom = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(binding, _M0DTP29hoskinson15silverfire__cat12CategoryKind5Field__, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([_M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10814, _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6recordS10816], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("fake_hom_79_67", "fp", "fn", "can_p mod n", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0))], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([], 0));
+  const bad_hom_err = _M0FP29hoskinson15silverfire__cat17expect__comm__err(_M0FP29hoskinson15silverfire__cat30validate__commutative__diagram(bad_hom, undefined), _M0FP29hoskinson15silverfire__cat30preset__ecdsa__projective__rcbN6constrS10817);
+  return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("ecdsa-projective-rcb", "ECDSA Algebraic Geometry", "Projective RCB Refinement (L3) & Two-Field Set-Map", "Commuting projective addition square over curve-typed Fe9Secp256k1 / Fe9P256 paired with Amethyst non-commuting F_p -> F_n witness", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram11Commutative(valid), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat21CounterfactualOverlayE([new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("fake-field-hom", "Treat can_p mod n as a field Homomorphism", 4, "can_mod_n", "No ring/field homomorphism exists between prime fields of distinct characteristics (79 != 67).", bad_hom_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_nonadd], 1), valid.semantic_digest)], 1)));
 }
 function _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lows() {
   const binding = _M0MP29hoskinson15silverfire__cat14DiagramBinding10standalone("ecdsa-verify-lows", "ECDSA Verification Square (L1) & C_2 Low-S Section (L2)", "Under s != 0 and Q = [d]G, signing sk = z + rd commutes with [z/s]G + [r/s]Q = [k]G; at fixed (Q, z, r) and odd order n >= 3 (1 <= s < n), StrictLowS splits the C_2 malleability quotient", "ECDSA Verification & Malleability");
-  const ty_sig_dom = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10775));
-  const ty_fn2 = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10776, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10777], 2))));
-  const ty_fn = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10778));
-  const ty_subg = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10779));
-  const ty_x_valid = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10780));
-  const ty_x_quot = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10782));
+  const sha_ecdsa_lean = _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex("spec/ecdsa_algebra_proofs.lean");
+  const ty_sig_dom = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10838));
+  const ty_fn2 = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10839, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10840], 2))));
+  const ty_fn = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10841));
+  const ty_subg = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10842));
+  const ty_x_valid = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10843));
+  const ty_x_quot = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10845));
   const step_u12 = _M0FP29hoskinson15silverfire__cat32canonical__arrow__step__identity("u12_map", "sig_dom", ty_sig_dom, "fn2", ty_fn2, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(0), "(z/s, r/s)");
   const step_lin = _M0FP29hoskinson15silverfire__cat32canonical__arrow__step__identity("lin_comb", "fn2", ty_fn2, "subg", ty_subg, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(0), "[u1]G + [u2]Q");
   const step_kp = _M0FP29hoskinson15silverfire__cat32canonical__arrow__step__identity("k_proj", "sig_dom", ty_sig_dom, "fn", ty_fn, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(0), "k");
@@ -27237,7 +27404,7 @@ function _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lows() {
   const stmt_l1 = _M0FP29hoskinson15silverfire__cat47canonical__commutative__face__statement__digest(binding.diagram_id, _M0MP29hoskinson15silverfire__cat12CategoryKind17canonical__string(_M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__), "face_l1_verify", "[z/s]G + [r/s]Q = [k]G", new _M0TPB5ArrayGsE([step_u12, step_lin], 2), new _M0TPB5ArrayGsE([step_kp, step_sg], 2));
   const stmt_l2 = _M0FP29hoskinson15silverfire__cat47canonical__commutative__face__statement__digest(binding.diagram_id, _M0MP29hoskinson15silverfire__cat12CategoryKind17canonical__string(_M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__), "face_l2_section", "q o j = id_(X/C_2)", new _M0TPB5ArrayGsE([step_j, step_q], 2), new _M0TPB5ArrayGsE([step_idq], 1));
   const stmt_l2_norm = _M0FP29hoskinson15silverfire__cat47canonical__commutative__face__statement__digest(binding.diagram_id, _M0MP29hoskinson15silverfire__cat12CategoryKind17canonical__string(_M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__), "face_l2_normalize", "j o q = normalize_low_s", new _M0TPB5ArrayGsE([step_q, step_j], 2), new _M0TPB5ArrayGsE([step_norm], 1));
-  const _bind = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(2, "L1:ecdsa_sign_verify_correct", "face_l1_verify", binding.diagram_id, binding, stmt_l1, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN16sha__ecdsa__leanS10798, "spec/ecdsa_algebra_proofs.lean", "Given d,k,r,s != 0 and s*k = z + r*d, [z/s]G + [r/s]Q = [k]G");
+  const _bind = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(2, "L1:ecdsa_sign_verify_correct", "face_l1_verify", binding.diagram_id, binding, stmt_l1, sha_ecdsa_lean, "spec/ecdsa_algebra_proofs.lean", "Given d,k,r,s != 0 and s*k = z + r*d, [z/s]G + [r/s]Q = [k]G");
   let ev_l1;
   if (_bind.$tag === 0) {
     const _Err = _bind;
@@ -27247,7 +27414,7 @@ function _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lows() {
     const _Ok = _bind;
     ev_l1 = _Ok._0;
   }
-  const _bind$2 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(2, "L2:strict_low_s_exclusive", "face_l2_section", binding.diagram_id, binding, stmt_l2, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN16sha__ecdsa__leanS10798, "spec/ecdsa_algebra_proofs.lean", "ecdsa_malleability_equiv (L614) & strict_low_s_exclusive (L651): at fixed (Q, z, r) and odd n >= 3, 1 <= s < n, exactly one of s, n - s satisfies StrictLowS (q o j = id)");
+  const _bind$2 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(2, "L2:strict_low_s_exclusive", "face_l2_section", binding.diagram_id, binding, stmt_l2, sha_ecdsa_lean, "spec/ecdsa_algebra_proofs.lean", "ecdsa_malleability_equiv (L614) & strict_low_s_exclusive (L651): at fixed (Q, z, r) and odd n >= 3, 1 <= s < n, exactly one of s, n - s satisfies StrictLowS (q o j = id)");
   let ev_l2;
   if (_bind$2.$tag === 0) {
     const _Err = _bind$2;
@@ -27257,7 +27424,7 @@ function _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lows() {
     const _Ok = _bind$2;
     ev_l2 = _Ok._0;
   }
-  const _bind$3 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(2, "L2:normalizeLowS_satisfies_strict_low_s", "face_l2_normalize", binding.diagram_id, binding, stmt_l2_norm, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN16sha__ecdsa__leanS10798, "spec/ecdsa_algebra_proofs.lean", "normalizeLowS_satisfies_strict_low_s (L668) & strict_low_s_iff_not_neg (L660): for odd n >= 3, 1 <= s < n, j o q = normalizeLowS selects unique StrictLowS rep min(s, n - s)");
+  const _bind$3 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(2, "L2:normalizeLowS_satisfies_strict_low_s", "face_l2_normalize", binding.diagram_id, binding, stmt_l2_norm, sha_ecdsa_lean, "spec/ecdsa_algebra_proofs.lean", "normalizeLowS_satisfies_strict_low_s (L668) & strict_low_s_iff_not_neg (L660): for odd n >= 3, 1 <= s < n, j o q = normalizeLowS selects unique StrictLowS rep min(s, n - s)");
   let ev_l2_norm;
   if (_bind$3.$tag === 0) {
     const _Err = _bind$3;
@@ -27268,10 +27435,10 @@ function _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lows() {
     ev_l2_norm = _Ok._0;
   }
   const _bind$4 = _M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__;
-  const _bind$5 = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10784, new _M0TP29hoskinson15silverfire__cat10CommObject("fn2", "F_n^2 (u1, u2)", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10785, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10786], 2)), 1, 0), _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10788, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10790, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10792, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10795], 6);
+  const _bind$5 = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10847, new _M0TP29hoskinson15silverfire__cat10CommObject("fn2", "F_n^2 (u1, u2)", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10848, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10849], 2)), 1, 0), _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10851, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10853, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10855, _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6recordS10858], 6);
   const _bind$6 = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("u12_map", "sig_dom", "fn2", "(z/s, r/s)", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l1], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("k_proj", "sig_dom", "fn", "k", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l1], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("lin_comb", "fn2", "subg", "[u1]G + [u2]Q", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l1], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("scalar_g", "fn", "subg", "[.]G", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l1], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("q_quot", "x_valid", "x_quot", "q (mod C_2)", 3, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l2], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("j_lows", "x_quot", "x_valid", "j (StrictLowS)", 7, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l2], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("id_quot", "x_quot", "x_quot", "id_(X/C_2)", 4, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l2], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("norm_s", "x_valid", "x_valid", "normalize_low_s", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l2], 1))], 8);
   const _bind$7 = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([new _M0TP29hoskinson15silverfire__cat8CommFace("face_l1_verify", "[z/s]G + [r/s]Q = [k]G", new _M0TPB5ArrayGsE(["u12_map", "lin_comb"], 2), new _M0TPB5ArrayGsE(["k_proj", "scalar_g"], 2), new _M0DTP29hoskinson15silverfire__cat10FaceStatus8Commutes(ev_l1)), new _M0TP29hoskinson15silverfire__cat8CommFace("face_l2_section", "q o j = id_(X/C_2)", new _M0TPB5ArrayGsE(["j_lows", "q_quot"], 2), new _M0TPB5ArrayGsE(["id_quot"], 1), new _M0DTP29hoskinson15silverfire__cat10FaceStatus8Commutes(ev_l2)), new _M0TP29hoskinson15silverfire__cat8CommFace("face_l2_normalize", "j o q = normalize_low_s", new _M0TPB5ArrayGsE(["q_quot", "j_lows"], 2), new _M0TPB5ArrayGsE(["norm_s"], 1), new _M0DTP29hoskinson15silverfire__cat10FaceStatus8Commutes(ev_l2_norm))], 3);
-  const _bind$8 = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([new _M0TP29hoskinson15silverfire__cat14UniversalClaim("univ_lows_section", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10796, "x_quot", new _M0TPB5ArrayGsE(["q_quot", "j_lows", "norm_s"], 3), "Unique StrictLowS rep min(s, n-s) at fixed (Q, z, r) for odd order n >= 3, 1 <= s < n", ev_l2)], 1);
+  const _bind$8 = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([new _M0TP29hoskinson15silverfire__cat14UniversalClaim("univ_lows_section", _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10859, "x_quot", new _M0TPB5ArrayGsE(["q_quot", "j_lows", "norm_s"], 3), "Unique StrictLowS rep min(s, n-s) via LowSScalarSecp256k1 / LowSScalarP256 at fixed (Q, z, r) for odd order n >= 3, 1 <= s < n", ev_l2)], 1);
   const raw = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(binding, _bind$4, _bind$5, _bind$6, _bind$7, _bind$8);
   const _bind$9 = _M0FP29hoskinson15silverfire__cat30validate__commutative__diagram(raw, undefined);
   let valid;
@@ -27284,8 +27451,8 @@ function _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lows() {
     valid = _Ok._0;
   }
   const bad_eq = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(binding, _bind$4, _bind$5, _bind$6, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([new _M0TP29hoskinson15silverfire__cat8CommFace("bad_broken_path", "Uncomposable path", new _M0TPB5ArrayGsE(["u12_map", "scalar_g"], 2), new _M0TPB5ArrayGsE(["k_proj", "scalar_g"], 2), new _M0DTP29hoskinson15silverfire__cat10FaceStatus8Commutes(ev_l1))], 1), _bind$8);
-  const bad_path_err = _M0FP29hoskinson15silverfire__cat17expect__comm__err(_M0FP29hoskinson15silverfire__cat30validate__commutative__diagram(bad_eq, undefined), _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10797);
-  return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("ecdsa-verify-lows", "ECDSA Verification & Malleability", "ECDSA Verification Square (L1) & C_2 Low-S Section (L2)", "Commuting verification equation paired with StrictLowS quotient section", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram11Commutative(valid), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat21CounterfactualOverlayE([new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("broken-verify-path", "Skip linear combination u1+d*u2", 4, "u12_map", "Composing (z/s, r/s) directly into [.]G fails head-to-tail domain matching.", bad_path_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l1], 1), valid.semantic_digest)], 1)));
+  const bad_path_err = _M0FP29hoskinson15silverfire__cat17expect__comm__err(_M0FP29hoskinson15silverfire__cat30validate__commutative__diagram(bad_eq, undefined), _M0FP29hoskinson15silverfire__cat27preset__ecdsa__verify__lowsN6constrS10860);
+  return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("ecdsa-verify-lows", "ECDSA Verification & Malleability", "ECDSA Verification Square (L1) & C_2 Low-S Section (L2)", "Commuting verification equation (EcdsaVerifyOutcome / EcdsaRejectReason) paired with LowSScalarSecp256k1 / LowSScalarP256 quotient section", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram11Commutative(valid), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat21CounterfactualOverlayE([new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("broken-verify-path", "Skip linear combination u1+d*u2", 4, "u12_map", "Composing (z/s, r/s) directly into [.]G fails head-to-tail domain matching.", bad_path_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_l1], 1), valid.semantic_digest)], 1)));
 }
 function _M0FP29hoskinson15silverfire__cat44canonical__assurance__row__statement__digest(binding_id, claim_id, obligation_label, tier_tag, lane_tag) {
   const enc = _M0MP29hoskinson24agentic__protocol__vocab16CanonicalEncoder3new("sf-cat:assurance-claim:v1");
@@ -27876,7 +28043,7 @@ function _M0FP29hoskinson15silverfire__cat36validate__assurance__diagram_2einner
         from_row = _Some;
       }
       let dest_is_verification;
-      if (_M0MPC16string6String11has__prefix(ent.to_lane_or_row_id, _M0FP29hoskinson15silverfire__cat36validate__assurance__diagram_2einnerN6recordS10933)) {
+      if (_M0MPC16string6String11has__prefix(ent.to_lane_or_row_id, _M0FP29hoskinson15silverfire__cat36validate__assurance__diagram_2einnerN6recordS10996)) {
         const lane_name = _M0MPC16string10StringView9to__owned(_M0MPC16string6String21clamped__view_2einner(ent.to_lane_or_row_id, 5, undefined));
         if (!_M0MPB3Map8containsGsbE(lane_kinds, lane_name)) {
           return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat25ValidatedAssuranceDiagramRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError16UnknownReference(ent.to_lane_or_row_id));
@@ -27995,7 +28162,7 @@ function _M0FP29hoskinson15silverfire__cat28validate__assurance__diagram(raw_d, 
 function _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanes() {
   const binding = _M0MP29hoskinson15silverfire__cat14DiagramBinding10standalone("ecdsa-assurance-lanes", "ECDSA 5-Lane Assurance Poset & Barred Boundaries", "Monotone poset: Unsupported < NonUpgradable < { Tested, ModelChecked, Proved } (incomparable verification lanes)", "ECDSA Assurance Boundaries");
   const stmt_mp = _M0FP29hoskinson15silverfire__cat44canonical__assurance__row__statement__digest(binding.diagram_id, "ECDSA-021", "Bounded limb arithmetic & DER cursor", _M0MP29hoskinson15silverfire__cat15AssuranceStatus5label(4), _M0MP29hoskinson15silverfire__cat12EvidenceKind5label(0));
-  const _bind = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(0, "ECDSA-021", "ECDSA-021", "all-4-targets", binding, stmt_mp, "eb448ce3be57d1c9cda8fa768d5f11d0c8feda4115844cd2fb8e0e61a98c4553", "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json", "Pinned default-prelude proof receipt (dual-prelude suite also checks --machine-int)");
+  const _bind = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(0, "ECDSA-021", "ECDSA-021", "all-4-targets", binding, stmt_mp, _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex("openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json"), "openspec/changes/selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json", "Pinned default-prelude proof receipt (dual-prelude suite also checks --machine-int)");
   let ev_mp;
   if (_bind.$tag === 0) {
     const _Err = _bind;
@@ -28006,7 +28173,7 @@ function _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanes() {
     ev_mp = _Ok._0;
   }
   const stmt_qt = _M0FP29hoskinson15silverfire__cat44canonical__assurance__row__statement__digest(binding.diagram_id, "ECDSA-022", "6-tuple nonce custody & crash recovery", _M0MP29hoskinson15silverfire__cat15AssuranceStatus5label(3), _M0MP29hoskinson15silverfire__cat12EvidenceKind5label(1));
-  const _bind$2 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(1, "ECDSA-022", "ECDSA-022", "native", binding, stmt_qt, "0ebc952a791360939863204b86316a13b5fc4bf746c66819a41962b62049f5df", "models/quint/ecdsa_custody.qnt", "10 custody invariants + 10 killed mutants M1..M10");
+  const _bind$2 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(1, "ECDSA-022", "ECDSA-022", "native", binding, stmt_qt, _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex("models/quint/ecdsa_custody.qnt"), "models/quint/ecdsa_custody.qnt", "10 custody invariants + 10 killed mutants M1..M10");
   let ev_qt;
   if (_bind$2.$tag === 0) {
     const _Err = _bind$2;
@@ -28017,7 +28184,7 @@ function _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanes() {
     ev_qt = _Ok._0;
   }
   const stmt_ln = _M0FP29hoskinson15silverfire__cat44canonical__assurance__row__statement__digest(binding.diagram_id, "ECDSA-023", "Group correctness, low-S & RCB equivalence", _M0MP29hoskinson15silverfire__cat15AssuranceStatus5label(4), _M0MP29hoskinson15silverfire__cat12EvidenceKind5label(2));
-  const _bind$3 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(2, "ECDSA-023", "ECDSA-023", "mathlib-spec", binding, stmt_ln, "85a0dc9472cb725e48a0fdaf0860130587670433388da97eb040d63ff850f5a7", "spec/ecdsa_algebra_proofs.lean", "Mathlib L1, L2, L3 theorems with witnesses");
+  const _bind$3 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(2, "ECDSA-023", "ECDSA-023", "mathlib-spec", binding, stmt_ln, _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex("spec/ecdsa_algebra_proofs.lean"), "spec/ecdsa_algebra_proofs.lean", "Mathlib L1, L2, L3 theorems with witnesses");
   let ev_ln;
   if (_bind$3.$tag === 0) {
     const _Err = _bind$3;
@@ -28028,7 +28195,7 @@ function _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanes() {
     ev_ln = _Ok._0;
   }
   const stmt_or = _M0FP29hoskinson15silverfire__cat44canonical__assurance__row__statement__digest(binding.diagram_id, "ECDSA-024", "Cross-target Wycheproof & 3-oracle corpus", _M0MP29hoskinson15silverfire__cat15AssuranceStatus5label(2), _M0MP29hoskinson15silverfire__cat12EvidenceKind5label(3));
-  const _bind$4 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(3, "ECDSA-024", "ECDSA-024", "all-4-targets", binding, stmt_or, "fa95f0a8e25e385b49aef8154c8e28345d0679aaae3f0459769c96e54965b4bd", "examples/oracles/ecdsa/frozen-corpus.json", "OpenSSL + libgcrypt + Nettle + 1,938 Wycheproof vectors");
+  const _bind$4 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(3, "ECDSA-024", "ECDSA-024", "all-4-targets", binding, stmt_or, _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex("examples/oracles/ecdsa/frozen-corpus.json"), "examples/oracles/ecdsa/frozen-corpus.json", "OpenSSL + libgcrypt + Nettle + 1,938 Wycheproof vectors");
   let ev_or;
   if (_bind$4.$tag === 0) {
     const _Err = _bind$4;
@@ -28039,7 +28206,7 @@ function _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanes() {
     ev_or = _Ok._0;
   }
   const stmt_ct = _M0FP29hoskinson15silverfire__cat44canonical__assurance__row__statement__digest(binding.diagram_id, "ECDSA-CT", "Constant-time scalar & lookup paths", _M0MP29hoskinson15silverfire__cat15AssuranceStatus5label(2), _M0MP29hoskinson15silverfire__cat12EvidenceKind5label(4));
-  const _bind$5 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(4, "ECDSA-CT", "ECDSA-CT", "native-aarch64", binding, stmt_ct, "a3858b086e339bbbcbba4a704b26d6ed799b419440434ddf94dd919891623562", "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json", "Native aarch64 Dudect receipt + leaky positive control");
+  const _bind$5 = _M0FP29hoskinson15silverfire__cat23preset__pinned__receipt(4, "ECDSA-CT", "ECDSA-CT", "native-aarch64", binding, stmt_ct, _M0FP29hoskinson15silverfire__cat27repo__manifest__sha256__hex("openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json"), "openspec/changes/selune-ecdsa/receipts/ecdsa-native-ct-receipt.json", "Native aarch64 Dudect receipt + leaky positive control");
   let ev_ct;
   if (_bind$5.$tag === 0) {
     const _Err = _bind$5;
@@ -28051,9 +28218,9 @@ function _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanes() {
   }
   const ev_a1 = _M0FP29hoskinson15silverfire__cat14make__evidence(5, "A1-A5", "openspec/changes/selune-ecdsa/obligations.mars", "A1 ECDLP, A2 SHA-256 CR, A2b SHA-256 RO, A3 HMAC-SHA-256 PRF, A4 HW microarch, A5 single-fault self_verify");
   const ev_un = _M0FP29hoskinson15silverfire__cat14make__evidence(6, "ECDSA-019", "openspec/changes/selune-ecdsa/specs/ecdsa/spec.md", "Signing unsupported on wasm/wasm-gc/js; pure-MoonBit GC wipe unsupported");
-  const _bind$6 = new _M0TPB5ArrayGURP29hoskinson15silverfire__cat12EvidenceKindsEE([_M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11018, _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11019, _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11020, _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11021, _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11022], 5);
-  const _bind$7 = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat12AssuranceRowE([new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_limbs", "ECDSA-021", "all-4-targets", "Bounded limb arithmetic & DER cursor", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11023, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_mp], 1)), new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_custody", "ECDSA-022", "native", "6-tuple nonce custody & crash recovery", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11024, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_qt], 1)), new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_algebra", "ECDSA-023", "mathlib-spec", "Group correctness, low-S & RCB equivalence", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11025, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_ln], 1)), new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_oracles", "ECDSA-024", "all-4-targets", "Cross-target Wycheproof & 3-oracle corpus", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11026, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_or], 1)), new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_ct", "ECDSA-CT", "native-aarch64", "Constant-time scalar & lookup paths", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11027, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_ct], 1)), new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_assumptions", "A1..A5", "hardness-boundary", "A1 ECDLP, A2 SHA-256 CR, A2b SHA-256 RO, A3 HMAC-SHA-256 PRF, A4/A5 HW & fault", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11028, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_a1], 1)), new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_non_native_sign", "ECDSA-019", "wasm/wasm-gc/js", "Non-native signing & GC memory zeroization", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11029, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_un], 1))], 7);
-  const _bind$8 = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19AssuranceEntailmentE([_M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6recordS11030], 1);
+  const _bind$6 = new _M0TPB5ArrayGURP29hoskinson15silverfire__cat12EvidenceKindsEE([_M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11081, _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11082, _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11083, _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11084, _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN5tupleS11085], 5);
+  const _bind$7 = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat12AssuranceRowE([new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_limbs", "ECDSA-021", "all-4-targets", "Bounded limb arithmetic & DER cursor", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11086, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_mp], 1)), new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_custody", "ECDSA-022", "native", "6-tuple nonce custody & crash recovery", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11087, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_qt], 1)), new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_algebra", "ECDSA-023", "mathlib-spec", "Group correctness, low-S & RCB equivalence", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11088, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_ln], 1)), new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_oracles", "ECDSA-024", "all-4-targets", "Cross-target Wycheproof & 3-oracle corpus", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11089, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_or], 1)), new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_ct", "ECDSA-CT", "native-aarch64", "Constant-time scalar & lookup paths", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11090, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_ct], 1)), new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_assumptions", "A1..A5", "hardness-boundary", "A1 ECDLP, A2 SHA-256 CR, A2b SHA-256 RO, A3 HMAC-SHA-256 PRF, A4/A5 HW & fault", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11091, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_a1], 1)), new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_non_native_sign", "ECDSA-019", "wasm/wasm-gc/js", "Non-native signing & GC memory zeroization", _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11092, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_un], 1))], 7);
+  const _bind$8 = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19AssuranceEntailmentE([_M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6recordS11093], 1);
   const _bind$9 = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19AssuranceDependencyE([new _M0TP29hoskinson15silverfire__cat19AssuranceDependency("dep_wall_monotonicity", new _M0TPB5ArrayGsE(["row_assumptions", "row_algebra"], 2), "row_assumptions", "NonUpgradable = meet(NonUpgradable, Proved) < Proved — Evidence Wall bars upward upgrading from NonUpgradable / Unsupported to Proved")], 1);
   const raw = new _M0TP29hoskinson15silverfire__cat16AssuranceDiagram(binding, _bind$6, _bind$7, _bind$8, _bind$9);
   const _bind$10 = _M0FP29hoskinson15silverfire__cat28validate__assurance__diagram(raw, undefined);
@@ -28066,21 +28233,21 @@ function _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanes() {
     const _Ok = _bind$10;
     valid = _Ok._0;
   }
-  const bad_cross = new _M0TP29hoskinson15silverfire__cat16AssuranceDiagram(binding, _bind$6, _bind$7, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19AssuranceEntailmentE([_M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6recordS11031], 1), _bind$9);
-  const bad_cross_err = _M0FP29hoskinson15silverfire__cat18expect__assur__err(_M0FP29hoskinson15silverfire__cat28validate__assurance__diagram(bad_cross, undefined), _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11032);
+  const bad_cross = new _M0TP29hoskinson15silverfire__cat16AssuranceDiagram(binding, _bind$6, _bind$7, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19AssuranceEntailmentE([_M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6recordS11094], 1), _bind$9);
+  const bad_cross_err = _M0FP29hoskinson15silverfire__cat18expect__assur__err(_M0FP29hoskinson15silverfire__cat28validate__assurance__diagram(bad_cross, undefined), _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11095);
   const bad_mono = new _M0TP29hoskinson15silverfire__cat16AssuranceDiagram(binding, _bind$6, _bind$7, _bind$8, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19AssuranceDependencyE([new _M0TP29hoskinson15silverfire__cat19AssuranceDependency("dep_illegal_upgrade", new _M0TPB5ArrayGsE(["row_assumptions", "row_algebra"], 2), "row_algebra", "Attempt to derive Proved from NonUpgradable assumption")], 1));
-  const bad_mono_err = _M0FP29hoskinson15silverfire__cat18expect__assur__err(_M0FP29hoskinson15silverfire__cat28validate__assurance__diagram(bad_mono, undefined), _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11033);
+  const bad_mono_err = _M0FP29hoskinson15silverfire__cat18expect__assur__err(_M0FP29hoskinson15silverfire__cat28validate__assurance__diagram(bad_mono, undefined), _M0FP29hoskinson15silverfire__cat31preset__ecdsa__assurance__lanesN6constrS11096);
   return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("ecdsa-assurance-lanes", "ECDSA Assurance Boundaries", "ECDSA 5-Lane Assurance Poset & Barred Boundaries", "Incomparable lane meet-semilattice separating proved/model-checked/tested claims from A1..A5", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram9Assurance(valid), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat21CounterfactualOverlayE([new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("cross-assumption-wall", "Entail ECDLP across NonUpgradableBoundary", 5, "row_assumptions", "Assumptions A1..A5 cannot be upgraded into machine-checked proofs across the barred wall.", bad_cross_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_a1], 1), valid.semantic_digest), new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("violate-poset-monotonicity", "Derive Proved conclusion from NonUpgradable premise", 5, "row_algebra", "Violates status(conclusion) <= meet(status(premises)) in the assurance meet-semilattice.", bad_mono_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_a1, ev_ln], 2), valid.semantic_digest)], 2)));
 }
 function _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__fork() {
   const binding = _M0MP29hoskinson15silverfire__cat14DiagramBinding10standalone("schnorr-sigma-fork", "Schnorr Sigma-Protocol + Fiat-Shamir SMC & Forking Subobject", "Linear Secret nonce r forbids Delta_r; public (R, m) copies via Cartesian Delta into H(R,m) and Verify", "Schnorr / Sigma Protocols");
-  const p_sk = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("x (SecretKey)", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("Scalar", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11081, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11082], 2)), 0, 0);
-  const p_r = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("r (Nonce)", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("Scalar", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11083, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11084], 2)), 0, 0);
-  const p_msg = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("m (Message)", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11085, 3, 1);
-  const p_comm = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("R = [r]G", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11086, 3, 1);
-  const p_chal = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("c = H(R,m)", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11087, 3, 1);
-  const p_resp = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("z = r + cx", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11088, 3, 1);
-  const p_ok = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("Accept : Bool", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11089, 3, 1);
+  const p_sk = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("x (SecretKey)", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("Scalar", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11144, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11145], 2)), 0, 0);
+  const p_r = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("r (Nonce)", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("Scalar", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11146, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN5tupleS11147], 2)), 0, 0);
+  const p_msg = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("m (Message)", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11148, 3, 1);
+  const p_comm = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("R = [r]G", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11149, 3, 1);
+  const p_chal = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("c = H(R,m)", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11150, 3, 1);
+  const p_resp = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("z = r + cx", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11151, 3, 1);
+  const p_ok = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("Accept : Bool", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11152, 3, 1);
   const ev_fs = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "SCHNORR-FS", "silverfire_cat:schnorr_sigma_fork", "Fiat-Shamir non-interactive Schnorr signature with one-use nonce r");
   const ev_pb = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "SCHNORR-PB", "silverfire_cat:schnorr_forking_pullback", "Distinct-challenge Forking Subobject ForkSub(c1 != c2) >-> T x_R T extracts x=(z1-z2)/(c1-c2) if r is ever copied");
   const c_commit = new _M0TP29hoskinson15silverfire__cat10StringCell("commit_r", "commit_r ([r]G)", new _M0DTP29hoskinson15silverfire__cat8CellKind8Morphism("schnorr.commit", new _M0TPB5ArrayGsE([], 0)), _M0DTP29hoskinson15silverfire__cat8BoxClass6Causal__, true, new _M0TPB5ArrayGUiRPB5ArrayGiEEE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_r], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_r, p_comm], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_fs], 1));
@@ -28088,8 +28255,8 @@ function _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__fork() {
   const c_fs = new _M0TP29hoskinson15silverfire__cat10StringCell("fs_challenge", "H_FS(R, m)", new _M0DTP29hoskinson15silverfire__cat8CellKind8Morphism("fiat_shamir.challenge", new _M0TPB5ArrayGsE([], 0)), _M0DTP29hoskinson15silverfire__cat8BoxClass6Causal__, false, new _M0TPB5ArrayGUiRPB5ArrayGiEEE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_comm, p_msg], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_chal], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_fs], 1));
   const c_copy_c = new _M0TP29hoskinson15silverfire__cat10StringCell("copy_c", "Delta_c", _M0DTP29hoskinson15silverfire__cat8CellKind10CopySpider__, _M0DTP29hoskinson15silverfire__cat8BoxClass4Pure__, false, new _M0TPB5ArrayGUiRPB5ArrayGiEEE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_chal], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_chal, p_chal], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_fs], 1));
   const c_resp = new _M0TP29hoskinson15silverfire__cat10StringCell("respond_z", "respond (r + cx)", new _M0DTP29hoskinson15silverfire__cat8CellKind8Morphism("schnorr.respond", new _M0TPB5ArrayGsE(["prover_hsm"], 1)), new _M0DTP29hoskinson15silverfire__cat8BoxClass9Effectful(new _M0TPB5ArrayGsE(["prover_hsm"], 1)), true, new _M0TPB5ArrayGUiRPB5ArrayGiEEE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_sk, p_r, p_chal], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_resp], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_fs], 1));
-  const c_verify = new _M0TP29hoskinson15silverfire__cat10StringCell("verify_fork_box", "Verify & Forking Subobject", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11090, _M0DTP29hoskinson15silverfire__cat8BoxClass4Pure__, false, new _M0TPB5ArrayGUiRPB5ArrayGiEEE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_comm, p_chal, p_resp], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_ok], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_pb], 1));
-  const raw = new _M0TP29hoskinson15silverfire__cat13StringDiagram(binding, _M0MP29hoskinson15silverfire__cat15DiagramDoctrine26substructural__smc_2einner("SubstructuralFreydSMC"), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_sk, p_r, p_msg], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_ok], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringCellE([c_commit, c_copy_r, c_fs, c_copy_c, c_resp, c_verify], 6), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringWireE([new _M0TP29hoskinson15silverfire__cat10StringWire("w_sk", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11091, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11092, p_sk.ty, 0, 0, "x"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_r_in", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11093, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11094, p_r.ty, 0, 0, "r"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_m_in", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11095, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11096, p_msg.ty, 3, 1, "m"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_r_resp", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11097, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11098, p_r.ty, 0, 0, "r (1-use)"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_R_copy", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11099, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11100, p_comm.ty, 3, 1, "R"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_R_fs", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11101, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11102, p_comm.ty, 3, 1, "R"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_R_ver", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11103, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11104, p_comm.ty, 3, 1, "R"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_c_copy", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11105, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11106, p_chal.ty, 3, 1, "c"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_c_resp", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11107, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11108, p_chal.ty, 3, 1, "c"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_c_ver", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11109, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11110, p_chal.ty, 3, 1, "c"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_z_ver", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11111, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11112, p_resp.ty, 3, 1, "z"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_ok_out", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11113, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11114, p_ok.ty, 3, 1, "Accept")], 12));
+  const c_verify = new _M0TP29hoskinson15silverfire__cat10StringCell("verify_fork_box", "Verify & Forking Subobject", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11153, _M0DTP29hoskinson15silverfire__cat8BoxClass4Pure__, false, new _M0TPB5ArrayGUiRPB5ArrayGiEEE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_comm, p_chal, p_resp], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_ok], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_pb], 1));
+  const raw = new _M0TP29hoskinson15silverfire__cat13StringDiagram(binding, _M0MP29hoskinson15silverfire__cat15DiagramDoctrine26substructural__smc_2einner("SubstructuralFreydSMC"), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_sk, p_r, p_msg], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([p_ok], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringCellE([c_commit, c_copy_r, c_fs, c_copy_c, c_resp, c_verify], 6), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringWireE([new _M0TP29hoskinson15silverfire__cat10StringWire("w_sk", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11154, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11155, p_sk.ty, 0, 0, "x"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_r_in", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11156, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11157, p_r.ty, 0, 0, "r"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_m_in", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11158, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11159, p_msg.ty, 3, 1, "m"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_r_resp", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11160, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11161, p_r.ty, 0, 0, "r (1-use)"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_R_copy", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11162, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11163, p_comm.ty, 3, 1, "R"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_R_fs", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11164, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11165, p_comm.ty, 3, 1, "R"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_R_ver", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11166, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11167, p_comm.ty, 3, 1, "R"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_c_copy", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11168, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11169, p_chal.ty, 3, 1, "c"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_c_resp", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11170, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11171, p_chal.ty, 3, 1, "c"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_c_ver", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11172, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11173, p_chal.ty, 3, 1, "c"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_z_ver", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11174, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11175, p_resp.ty, 3, 1, "z"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_ok_out", _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11176, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11177, p_ok.ty, 3, 1, "Accept")], 12));
   const _bind = _M0FP29hoskinson15silverfire__cat25validate__string__diagram(raw);
   let valid;
   if (_bind.$tag === 0) {
@@ -28100,14 +28267,14 @@ function _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__fork() {
     const _Ok = _bind;
     valid = _Ok._0;
   }
-  const bad_copy_r_err = _M0FP29hoskinson15silverfire__cat16expect__cat__err(_M0FP29hoskinson15silverfire__cat25validate__string__diagram(_M0FP29hoskinson15silverfire__cat12copy__spider(p_r, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11115, undefined, undefined)), _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11116);
+  const bad_copy_r_err = _M0FP29hoskinson15silverfire__cat16expect__cat__err(_M0FP29hoskinson15silverfire__cat25validate__string__diagram(_M0FP29hoskinson15silverfire__cat12copy__spider(p_r, _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11178, undefined, undefined)), _M0FP29hoskinson15silverfire__cat28preset__schnorr__sigma__forkN6constrS11179);
   return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("schnorr-sigma-fork", "Schnorr / Sigma Protocols", "Schnorr Sigma-Protocol + Fiat-Shamir SMC & Forking Subobject", "Linear nonce r forbids Delta_r; on distinct-challenge subobject ForkSub(c1 != c2) >-> T x_R T, (c1 - c2)^(-1) in F_q* extracts x = (z1 - z2) / (c1 - c2)", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram6String(valid), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat21CounterfactualOverlayE([new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("illegal-copy-r", "Insert illegal Delta_r on Schnorr nonce r", 0, "commit_r", "Copying Linear Secret nonce r across distinct challenges c1 != c2 (excluding diagonal c1 = c2 in raw pullback T x_R T) makes (c1 - c2)^(-1) in F_q* invert to extract secret key x = (z1 - z2) / (c1 - c2).", bad_copy_r_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_pb], 1), valid.semantic_digest)], 1)));
 }
 function _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairing() {
   const binding = _M0MP29hoskinson15silverfire__cat14DiagramBinding10standalone("bls-bilinear-pairing", "BLS12-381 Bilinear Pairing Square & PoP Key-Admission Check", "Induced Z-linear map e~ : G_1 (x)_Z G_2 -> G_T in Mod(Z); separate PoP(pk) key-admission predicate guards aggregation", "BLS Bilinear Pairings");
   const ev_bilin = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "BLS-BILIN-VERIFY", "IETF draft-irtf-cfrg-bls-signature-05", "Bilinear evaluation on pure tensors: e([sk]H(m), g_2) = e(H(m), g_2)^sk = e(H(m), [sk]g_2) = e(H(m), pk)");
   const ev_pop = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "BLS-POP-ADMIT", "IETF BLS Proof-of-Possession scheme", "PoP(pk) is a separate key-admission predicate e(pi_PoP, g_2) = e(H_PoP(pk), pk) blocking rogue-key cancellation pk_adv = [sk']g_2 - pk_honest");
-  const raw = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(binding, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11140, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([new _M0TP29hoskinson15silverfire__cat10CommObject("hm_g2", "G_1 (x)_Z G_2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tensor(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11141, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11142], 2)), 0, 0), new _M0TP29hoskinson15silverfire__cat10CommObject("sig_g2", "G_1 (x)_Z G_2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tensor(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11143, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11144], 2)), 1, 0), new _M0TP29hoskinson15silverfire__cat10CommObject("hm_pk", "G_1 (x)_Z G_2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tensor(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11145, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11146], 2)), 0, 1), _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6recordS11148, new _M0TP29hoskinson15silverfire__cat10CommObject("pop_base", "G_1 (x)_Z G_2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tensor(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11149, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11150], 2)), 2, 0), new _M0TP29hoskinson15silverfire__cat10CommObject("pop_dom", "G_1 (x)_Z G_2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tensor(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11151, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11152], 2)), 3, 0), new _M0TP29hoskinson15silverfire__cat10CommObject("pop_pk", "G_1 (x)_Z G_2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tensor(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11153, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11154], 2)), 2, 1), _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6recordS11156], 8), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("sign_sk", "hm_g2", "sig_g2", "[sk] (x) id", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_bilin], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pub_sk", "hm_g2", "hm_pk", "id (x) [sk]", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_bilin], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pair_sig", "sig_g2", "gt", "e~", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_bilin], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pair_pk", "hm_pk", "gt", "e~", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_bilin], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pop_sign", "pop_base", "pop_dom", "[sk] (x) id", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_pop], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pop_pub", "pop_base", "pop_pk", "id (x) [sk]", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_pop], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pair_pop", "pop_dom", "pop_gt", "e~", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_pop], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pair_pop_pk", "pop_pk", "pop_gt", "e~", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_pop], 1))], 8), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([new _M0TP29hoskinson15silverfire__cat8CommFace("face_bls_verify", "e~ o ([sk] (x) id) = e~ o (id (x) [sk])  [eval: e(sigma, g_2) = e(H(m), pk)]", new _M0TPB5ArrayGsE(["sign_sk", "pair_sig"], 2), new _M0TPB5ArrayGsE(["pub_sk", "pair_pk"], 2), _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11157), new _M0TP29hoskinson15silverfire__cat8CommFace("face_pop_agg_check", "PoP(pk) admission check: e(pi_PoP, g_2) = e(H_PoP(pk), pk)", new _M0TPB5ArrayGsE(["pop_sign", "pair_pop"], 2), new _M0TPB5ArrayGsE(["pop_pub", "pair_pop_pk"], 2), _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11158)], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([], 0));
+  const raw = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(binding, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11203, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([new _M0TP29hoskinson15silverfire__cat10CommObject("hm_g2", "G_1 (x)_Z G_2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tensor(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11204, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11205], 2)), 0, 0), new _M0TP29hoskinson15silverfire__cat10CommObject("sig_g2", "G_1 (x)_Z G_2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tensor(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11206, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11207], 2)), 1, 0), new _M0TP29hoskinson15silverfire__cat10CommObject("hm_pk", "G_1 (x)_Z G_2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tensor(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11208, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11209], 2)), 0, 1), _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6recordS11211, new _M0TP29hoskinson15silverfire__cat10CommObject("pop_base", "G_1 (x)_Z G_2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tensor(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11212, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11213], 2)), 2, 0), new _M0TP29hoskinson15silverfire__cat10CommObject("pop_dom", "G_1 (x)_Z G_2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tensor(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11214, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11215], 2)), 3, 0), new _M0TP29hoskinson15silverfire__cat10CommObject("pop_pk", "G_1 (x)_Z G_2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tensor(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11216, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11217], 2)), 2, 1), _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6recordS11219], 8), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("sign_sk", "hm_g2", "sig_g2", "[sk] (x) id", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_bilin], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pub_sk", "hm_g2", "hm_pk", "id (x) [sk]", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_bilin], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pair_sig", "sig_g2", "gt", "e~", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_bilin], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pair_pk", "hm_pk", "gt", "e~", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_bilin], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pop_sign", "pop_base", "pop_dom", "[sk] (x) id", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_pop], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pop_pub", "pop_base", "pop_pk", "id (x) [sk]", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_pop], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pair_pop", "pop_dom", "pop_gt", "e~", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_pop], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pair_pop_pk", "pop_pk", "pop_gt", "e~", 1, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_pop], 1))], 8), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([new _M0TP29hoskinson15silverfire__cat8CommFace("face_bls_verify", "e~ o ([sk] (x) id) = e~ o (id (x) [sk])  [eval: e(sigma, g_2) = e(H(m), pk)]", new _M0TPB5ArrayGsE(["sign_sk", "pair_sig"], 2), new _M0TPB5ArrayGsE(["pub_sk", "pair_pk"], 2), _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11220), new _M0TP29hoskinson15silverfire__cat8CommFace("face_pop_agg_check", "PoP(pk) admission check: e(pi_PoP, g_2) = e(H_PoP(pk), pk)", new _M0TPB5ArrayGsE(["pop_sign", "pair_pop"], 2), new _M0TPB5ArrayGsE(["pop_pub", "pair_pop_pk"], 2), _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11221)], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([], 0));
   const _bind = _M0FP29hoskinson15silverfire__cat30validate__commutative__diagram(raw, undefined);
   let valid;
   if (_bind.$tag === 0) {
@@ -28118,19 +28285,19 @@ function _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairing() {
     const _Ok = _bind;
     valid = _Ok._0;
   }
-  const bad_grp_bilin = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(binding, _M0DTP29hoskinson15silverfire__cat12CategoryKind3Grp__, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([new _M0TP29hoskinson15silverfire__cat10CommObject("g1xg2", "G1 x G2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11159, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11160], 2)), 0, 0), _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6recordS11162], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("bad_e_grp", "g1xg2", "gt", "e (wrong Grp product)", 5, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0))], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([], 0));
-  const bad_bilin_err = _M0FP29hoskinson15silverfire__cat17expect__comm__err(_M0FP29hoskinson15silverfire__cat30validate__commutative__diagram(bad_grp_bilin, undefined), new _M0DTP29hoskinson15silverfire__cat8CatError21InvalidBilinearDomain("bad_e_grp", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11163, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11164], 2))));
+  const bad_grp_bilin = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(binding, _M0DTP29hoskinson15silverfire__cat12CategoryKind3Grp__, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([new _M0TP29hoskinson15silverfire__cat10CommObject("g1xg2", "G1 x G2", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11222, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11223], 2)), 0, 0), _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6recordS11225], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("bad_e_grp", "g1xg2", "gt", "e (wrong Grp product)", 5, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0))], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([], 0));
+  const bad_bilin_err = _M0FP29hoskinson15silverfire__cat17expect__comm__err(_M0FP29hoskinson15silverfire__cat30validate__commutative__diagram(bad_grp_bilin, undefined), new _M0DTP29hoskinson15silverfire__cat8CatError21InvalidBilinearDomain("bad_e_grp", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11226, _M0FP29hoskinson15silverfire__cat30preset__bls__bilinear__pairingN6constrS11227], 2))));
   return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("bls-bilinear-pairing", "BLS Bilinear Pairings", "BLS12-381 Bilinear Pairing Square & PoP Key-Admission Check", "Induced Z-linear map e~ : G_1 (x)_Z G_2 -> G_T in Mod(Z) + separate PoP(pk) admission predicate (honest ? faces)", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram11Commutative(valid), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat21CounterfactualOverlayE([new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("invalid-grp-product-bilinear", "Type pairing e on Grp Product G1 x G2", 4, "pair_sig", "A bilinear pairing is NOT a group homomorphism out of Cartesian product G1 x G2 in Grp; it requires Tensor/MultiDomain in Ab/Mod(Z).", bad_bilin_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_bilin], 1), valid.semantic_digest)], 1)));
 }
 function _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__sts() {
   const binding = _M0MP29hoskinson15silverfire__cat14DiagramBinding10standalone("conway-ledger-sts", "Cardano Conway Ledger STS Monoidal Pipeline (Phase2Valid)", "Runtime Phase2Valid order (ledger.mbt:117-174): CERTS -> GOV -> UTXOW/UTXO (pre-CERTS env; settles fees) -> Deposit Reconcile (Phase2Valid only); Phase2Invalid skips CERTS/GOV & reconcile", "Cardano Conway Ledger");
-  const p_tx = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("TxBody", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("ConwayTx", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11176], 1)), 0, 1);
-  const p_fee = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("Fee/Collateral", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("Lovelace", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11177], 1)), 0, 1);
-  const p_slot = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("PreCert/Env", _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11178, 3, 1);
-  const p_cert_ok = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("CertsApplied", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("ConwayTx", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11179, _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11180], 2)), 0, 1);
-  const p_gov_ok = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("GovChecked", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("ConwayTx", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11181, _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11182], 2)), 0, 1);
-  const p_utxo_ok = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("UtxowSettled", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("ConwayTx", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11183, _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11184], 2)), 0, 1);
-  const p_receipt = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("LedgerReceipt", _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11185, 3, 1);
+  const p_tx = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("TxBody", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("ConwayTx", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11239], 1)), 0, 1);
+  const p_fee = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("Fee/Collateral", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("Lovelace", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11240], 1)), 0, 1);
+  const p_slot = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("PreCert/Env", _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11241, 3, 1);
+  const p_cert_ok = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("CertsApplied", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("ConwayTx", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11242, _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11243], 2)), 0, 1);
+  const p_gov_ok = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("GovChecked", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("ConwayTx", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11244, _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11245], 2)), 0, 1);
+  const p_utxo_ok = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("UtxowSettled", new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged("ConwayTx", new _M0TPB5ArrayGUssEE([_M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11246, _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN5tupleS11247], 2)), 0, 1);
+  const p_receipt = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("LedgerReceipt", _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11248, 3, 1);
   const ev_certs = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "CONWAY-CERTS", "libs/cardano_ledger/ledger.mbt", "Step 5 (Phase2Valid): CERTS delegation/pool/DRep transition on cert_rail + utxo_rail; preserves pre_cert_state for UTXOW");
   const ev_gov = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "CONWAY-GOV", "libs/cardano_ledger/ledger.mbt", "Step 6 (Phase2Valid): CIP-1694 GOV receives post-CERTS cs_after on cert_rail + gov_rail");
   const ev_utxow = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "CONWAY-UTXOW", "libs/cardano_ledger/utxo.mbt", "Step 7 (ledger.mbt:158-165, utxo.mbt:1235): UTXOW receives pre_cert_state in UtxoEnv and calls apply_utxo internally to settle fees (or net collateral collateral_inputs - collateral_return on Phase2Invalid, utxo.mbt:443)");
@@ -28179,9 +28346,9 @@ function _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__sts() {
     const _Ok = _bind$4;
     valid = _Ok._0;
   }
-  const bad_discard_err = _M0FP29hoskinson15silverfire__cat16expect__cat__err(_M0FP29hoskinson15silverfire__cat25validate__string__diagram(_M0FP29hoskinson15silverfire__cat15discard__spider(p_fee, _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11186, undefined, undefined)), _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11187);
-  const loop_port = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("GovState", _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11188, 3, 1);
-  const bad_cycle_diag = new _M0TP29hoskinson15silverfire__cat13StringDiagram(binding, _M0MP29hoskinson15silverfire__cat15DiagramDoctrine26substructural__smc_2einner("SubstructuralFreydSMC"), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringCellE([new _M0TP29hoskinson15silverfire__cat10StringCell("utxow_node", "UTXOW", new _M0DTP29hoskinson15silverfire__cat8CellKind8Morphism("conway.utxow", new _M0TPB5ArrayGsE(["utxo_rail"], 1)), new _M0DTP29hoskinson15silverfire__cat8BoxClass9Effectful(new _M0TPB5ArrayGsE(["utxo_rail"], 1)), false, new _M0TPB5ArrayGUiRPB5ArrayGiEEE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([loop_port], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([loop_port], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0)), new _M0TP29hoskinson15silverfire__cat10StringCell("gov_node", "GOV", new _M0DTP29hoskinson15silverfire__cat8CellKind8Morphism("conway.gov", new _M0TPB5ArrayGsE(["gov_rail"], 1)), new _M0DTP29hoskinson15silverfire__cat8BoxClass9Effectful(new _M0TPB5ArrayGsE(["gov_rail"], 1)), false, new _M0TPB5ArrayGUiRPB5ArrayGiEEE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([loop_port], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([loop_port], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0))], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringWireE([new _M0TP29hoskinson15silverfire__cat10StringWire("w_ug", _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11189, _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11190, loop_port.ty, 3, 1, "s"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_gu", _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11191, _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11192, loop_port.ty, 3, 1, "s_back")], 2));
+  const bad_discard_err = _M0FP29hoskinson15silverfire__cat16expect__cat__err(_M0FP29hoskinson15silverfire__cat25validate__string__diagram(_M0FP29hoskinson15silverfire__cat15discard__spider(p_fee, _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11249, undefined, undefined)), _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11250);
+  const loop_port = _M0MP29hoskinson15silverfire__cat7CatPort12make_2einner("GovState", _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11251, 3, 1);
+  const bad_cycle_diag = new _M0TP29hoskinson15silverfire__cat13StringDiagram(binding, _M0MP29hoskinson15silverfire__cat15DiagramDoctrine26substructural__smc_2einner("SubstructuralFreydSMC"), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringCellE([new _M0TP29hoskinson15silverfire__cat10StringCell("utxow_node", "UTXOW", new _M0DTP29hoskinson15silverfire__cat8CellKind8Morphism("conway.utxow", new _M0TPB5ArrayGsE(["utxo_rail"], 1)), new _M0DTP29hoskinson15silverfire__cat8BoxClass9Effectful(new _M0TPB5ArrayGsE(["utxo_rail"], 1)), false, new _M0TPB5ArrayGUiRPB5ArrayGiEEE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([loop_port], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([loop_port], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0)), new _M0TP29hoskinson15silverfire__cat10StringCell("gov_node", "GOV", new _M0DTP29hoskinson15silverfire__cat8CellKind8Morphism("conway.gov", new _M0TPB5ArrayGsE(["gov_rail"], 1)), new _M0DTP29hoskinson15silverfire__cat8BoxClass9Effectful(new _M0TPB5ArrayGsE(["gov_rail"], 1)), false, new _M0TPB5ArrayGUiRPB5ArrayGiEEE([], 0), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([loop_port], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat7CatPortE([loop_port], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0))], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringWireE([new _M0TP29hoskinson15silverfire__cat10StringWire("w_ug", _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11252, _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11253, loop_port.ty, 3, 1, "s"), new _M0TP29hoskinson15silverfire__cat10StringWire("w_gu", _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11254, _M0FP29hoskinson15silverfire__cat27preset__conway__ledger__stsN6constrS11255, loop_port.ty, 3, 1, "s_back")], 2));
   const bad_cycle_err = _M0FP29hoskinson15silverfire__cat16expect__cat__err(_M0FP29hoskinson15silverfire__cat25validate__string__diagram(bad_cycle_diag), new _M0DTP29hoskinson15silverfire__cat8CatError15UnlicensedCycle(new _M0TPB5ArrayGsE(["gov_node", "utxow_node", "gov_node"], 3)));
   return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("conway-ledger-sts", "Cardano Conway Ledger", "Cardano Conway Ledger STS Monoidal Pipeline (Phase2Valid)", "Runtime CERTS -> GOV -> UTXOW/UTXO (pre-CERTS env, fees) -> Deposit Reconcile (Phase2Valid only); Phase2Invalid skips CERTS/GOV & reconcile", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram6String(valid), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat21CounterfactualOverlayE([new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("phase2-collateral-only", "Phase2Invalid: drop Linear collateral without net settlement", 1, "utxow_pre_certs", "On Phase2Invalid (bypassing CERTS, GOV, and Deposit Reconcile), Linear Lovelace collateral cannot be discarded; UTXOW/UTXO settles net collateral (collateral inputs minus collateral return, utxo.mbt:443) to the fee pot.", bad_discard_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_utxow], 1), valid.semantic_digest), new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("unlicensed-gov-cycle", "Unlicensed UTXOW -> GOV intra-tx cycle", 3, "gov_enact_checks", "Intra-transaction feedback from UTXOW back into GOV violates acyclic Freyd STS ordering.", bad_cycle_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_gov], 1), valid.semantic_digest)], 2)));
 }
@@ -29229,7 +29396,7 @@ function _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functor() {
   const binding = _M0MP29hoskinson15silverfire__cat14DiagramBinding10standalone("conway-ratify-functor", "Cardano Conway CIP-1694 RATIFY -> ENACT & Deposit Conservation", "Enactment mapping covering ratification & expiry; Lean 4 proves Ada conservation (L189) & refund partitioning (L553), while categorical naturality squares stay honestly open [?]", "Cardano Conway Governance");
   const ev_rat = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "CIP-1694-RATIFY", "libs/cardano_ledger/ratify_enact", "RATIFY checks DRep/SPO/CC thresholds, prunes conflicting sibling lineages on enactment, and expires stale proposals");
   const ev_conway_lean = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "CONWAY-LEAN-REFUND-LEMMAS", "spec/cardano_conway_proofs.lean", "Proved in Lean 4 (sha256 d0baf49d...): conway_epoch_refund_conserved (L189, totalAda & deposit conservation under enactedWdrl <= treasury and claimed+unclaimed <= deposits) and forest_prune_single_refund (L553, deposit-sum & multiplicity partition across surviving/enacted/prunedOrExpired)");
-  const raw = new _M0TP29hoskinson15silverfire__cat14FunctorDiagram(binding, "Enact", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11496, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11497, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11499, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11501, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11503], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("a_ratify", "rat_prop", "rat_pruned", "ratify_and_prune", 11, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_rat], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("a_expire", "rat_pruned", "rat_expired", "expire_stale", 11, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_rat], 1))], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11505, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11507, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11509], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("t_enact", "en_state", "en_next", "apply_enact_delta", 11, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_rat], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("t_refund", "en_next", "en_treasury", "return_deposits", 11, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_rat], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("eta_prop", "en_state", "en_treasury", "sumDep(t)", 9, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_conway_lean], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("eta_pruned", "en_next", "en_treasury", "sumDep(t+1)", 9, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_conway_lean], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("id_treasury", "en_treasury", "en_treasury", "id_pool", 4, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_conway_lean], 1))], 5), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat13FunctorObjMapE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11510, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11511, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11512], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat15FunctorArrowMapE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11513, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11514], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat25NaturalTransformationDeclE([new _M0TP29hoskinson15silverfire__cat25NaturalTransformationDecl("nt_obligation_conservation", "Deposit & Refund Accounting Squares (ratify & expire; enactedWdrl <= treasury, refunds <= deposits)", new _M0TPB5ArrayGRP29hoskinson15silverfire__cat17NatTransComponentE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11515, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11516, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11517], 3), new _M0TPB5ArrayGsE(["a_ratify", "a_expire"], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat13NatSquareDeclE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11519, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11521], 2), ev_conway_lean)], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_rat, ev_conway_lean], 2));
+  const raw = new _M0TP29hoskinson15silverfire__cat14FunctorDiagram(binding, "Enact", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11559, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11560, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11562, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11564, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11566], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("a_ratify", "rat_prop", "rat_pruned", "ratify_and_prune", 11, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_rat], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("a_expire", "rat_pruned", "rat_expired", "expire_stale", 11, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_rat], 1))], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11568, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11570, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11572], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("t_enact", "en_state", "en_next", "apply_enact_delta", 11, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_rat], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("t_refund", "en_next", "en_treasury", "return_deposits", 11, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_rat], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("eta_prop", "en_state", "en_treasury", "sumDep(t)", 9, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_conway_lean], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("eta_pruned", "en_next", "en_treasury", "sumDep(t+1)", 9, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_conway_lean], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("id_treasury", "en_treasury", "en_treasury", "id_pool", 4, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_conway_lean], 1))], 5), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat13FunctorObjMapE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11573, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11574, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11575], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat15FunctorArrowMapE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11576, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11577], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat25NaturalTransformationDeclE([new _M0TP29hoskinson15silverfire__cat25NaturalTransformationDecl("nt_obligation_conservation", "Deposit & Refund Accounting Squares (ratify & expire; enactedWdrl <= treasury, refunds <= deposits)", new _M0TPB5ArrayGRP29hoskinson15silverfire__cat17NatTransComponentE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11578, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11579, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11580], 3), new _M0TPB5ArrayGsE(["a_ratify", "a_expire"], 2), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat13NatSquareDeclE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11582, _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11584], 2), ev_conway_lean)], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_rat, ev_conway_lean], 2));
   const _bind = _M0FP29hoskinson15silverfire__cat26validate__functor__diagram(raw, undefined);
   let valid;
   if (_bind.$tag === 0) {
@@ -29240,19 +29407,19 @@ function _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functor() {
     const _Ok = _bind;
     valid = _Ok._0;
   }
-  const bad_scope = new _M0TP29hoskinson15silverfire__cat16AssuranceDiagram(binding, new _M0TPB5ArrayGURP29hoskinson15silverfire__cat12EvidenceKindsEE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN5tupleS11522], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat12AssuranceRowE([new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_uplc_byron", "CONWAY-OUT-OF-SCOPE", "uplc-byron", "Full UPLC evaluator & Byron era", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11523, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0))], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19AssuranceEntailmentE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11524], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19AssuranceDependencyE([], 0));
-  const bad_scope_err = _M0FP29hoskinson15silverfire__cat18expect__assur__err(_M0FP29hoskinson15silverfire__cat28validate__assurance__diagram(bad_scope, undefined), _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11525);
+  const bad_scope = new _M0TP29hoskinson15silverfire__cat16AssuranceDiagram(binding, new _M0TPB5ArrayGURP29hoskinson15silverfire__cat12EvidenceKindsEE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN5tupleS11585], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat12AssuranceRowE([new _M0TP29hoskinson15silverfire__cat12AssuranceRow("row_uplc_byron", "CONWAY-OUT-OF-SCOPE", "uplc-byron", "Full UPLC evaluator & Byron era", _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11586, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0))], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19AssuranceEntailmentE([_M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6recordS11587], 1), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19AssuranceDependencyE([], 0));
+  const bad_scope_err = _M0FP29hoskinson15silverfire__cat18expect__assur__err(_M0FP29hoskinson15silverfire__cat28validate__assurance__diagram(bad_scope, undefined), _M0FP29hoskinson15silverfire__cat31preset__conway__ratify__functorN6constrS11588);
   return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("conway-ratify-functor", "Cardano Conway Governance", "Cardano Conway CIP-1694 RATIFY -> ENACT & Deposit Conservation", "Covers ratify & expire generators; Lean 4 proves Ada conservation & refund partitioning (squares honestly open [?]); UPLC/Byron barred", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram7Functor(valid), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat21CounterfactualOverlayE([new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("unsupported-uplc-byron", "Claim full UPLC/Byron coverage across UnsupportedTarget", 5, "src:rat_prop", "Full UPLC VM execution and Byron legacy scripts lie behind a barred UnsupportedTarget boundary.", bad_scope_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_rat], 1), valid.semantic_digest)], 1)));
 }
 function _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry23from__verified__entries(entries) {
-  return new _M0TP29hoskinson15silverfire__cat23TrustedArtifactRegistry(_M0MPC15array5Array4copyGRP29hoskinson15silverfire__cat13NatSquareDeclE(entries));
+  return new _M0TP29hoskinson15silverfire__cat23TrustedArtifactRegistry(_M0MPC15array5Array4copyGRP29hoskinson15silverfire__cat13NatSquareDeclE(entries), false);
 }
 function _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universal() {
   const binding = _M0MP29hoskinson15silverfire__cat14DiagramBinding10standalone("ecdsa-adt-universal", "MoonBit Algebraic Data Types as Universal Diagrams (Silverfire ECDSA)", "Mac Lane universal properties: Product (β/η), Coproduct (β/η), and Affine Curve Equalizer E_aff(F_p) (E(F_p) = E_aff(F_p) U {O})", "ECDSA Algebraic Data Types");
-  const ev_prod = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "ADT-PROD-SIG", "libs/crypto_ecdsa/rfc6979.mbt", "Schematic struct Signature { r : Fn, s : Fn } illustrates F_n x F_n product (beta: pi_i o <f,g> = f_i, eta: <pi_1,pi_2> = id); repo uses RawSignedSecp256k1 / RawSignedP256");
-  const ev_coprod = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "ADT-SUM-VERIFY", "libs/crypto_ecdsa/verify.mbt", "Repo enum EcdsaVerifyOutcome { Valid; Invalid(String) } is 1 + String (illustrated alongside schematic binary coproduct Sig + Err; beta: [h1,h2] o iota_i = h_i, eta: [iota_1,iota_2] = id)");
-  const ev_eq = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "ADT-EQ-CURVE", "libs/crypto_curve/secp256k1.mbt, libs/crypto_curve/p256.mbt", "AffinePointSecp256k1 / AffinePointP256 form the finite affine locus E_aff(F_p), equalizing y^2 and x^3 + ax + b (full group E(F_p) = E_aff(F_p) U {O}); premise y^2 o m = (x^3 + ax + b) o m => exists! u with e o u = m");
-  const raw = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(binding, _M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11539, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11541, new _M0TP29hoskinson15silverfire__cat10CommObject("sig_prod", "F_n x F_n", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11542, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11543], 2)), 1, 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11545, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11547, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11549, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11551, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11553, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11555, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11557, new _M0TP29hoskinson15silverfire__cat10CommObject("fp_pair", "F_p x F_p", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11558, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11559], 2)), 7, 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11561], 12), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("f_r", "z_prod", "fn_r", "f", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_prod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("g_s", "z_prod", "fn_s", "g", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_prod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("u_pair", "z_prod", "sig_prod", "exists! <f, g>", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_prod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pi_1", "sig_prod", "fn_r", "pi_1", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_prod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pi_2", "sig_prod", "fn_s", "pi_2", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_prod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("iota_1", "sig_in", "ver_sum", "iota_1", 2, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_coprod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("iota_2", "err_in", "ver_sum", "iota_2", 2, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_coprod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("h_1", "sig_in", "t_match", "h1", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_coprod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("h_2", "err_in", "t_match", "h2", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_coprod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("u_match", "ver_sum", "t_match", "exists! [h1, h2]", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_coprod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("e_inc", "e_eq", "fp_pair", "e", 2, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_eq], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("lhs_y2", "fp_pair", "fp_cod", "y^2", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_eq], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("rhs_x3", "fp_pair", "fp_cod", "x^3 + ax + b", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_eq], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("m_cand", "z_cand", "fp_pair", "m", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_eq], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("u_eq", "z_cand", "e_eq", "exists! u", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_eq], 1))], 15), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([new _M0TP29hoskinson15silverfire__cat8CommFace("face_prod_left", "pi_1 o <f, g> = f", new _M0TPB5ArrayGsE(["u_pair", "pi_1"], 2), new _M0TPB5ArrayGsE(["f_r"], 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11562), new _M0TP29hoskinson15silverfire__cat8CommFace("face_prod_right", "pi_2 o <f, g> = g", new _M0TPB5ArrayGsE(["u_pair", "pi_2"], 2), new _M0TPB5ArrayGsE(["g_s"], 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11563), new _M0TP29hoskinson15silverfire__cat8CommFace("face_sum_left", "[h1, h2] o iota_1 = h1", new _M0TPB5ArrayGsE(["iota_1", "u_match"], 2), new _M0TPB5ArrayGsE(["h_1"], 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11564), new _M0TP29hoskinson15silverfire__cat8CommFace("face_sum_right", "[h1, h2] o iota_2 = h2", new _M0TPB5ArrayGsE(["iota_2", "u_match"], 2), new _M0TPB5ArrayGsE(["h_2"], 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11565), new _M0TP29hoskinson15silverfire__cat8CommFace("face_eq_fork", "y^2 o e = (x^3 + ax + b) o e", new _M0TPB5ArrayGsE(["e_inc", "lhs_y2"], 2), new _M0TPB5ArrayGsE(["e_inc", "rhs_x3"], 2), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11566), new _M0TP29hoskinson15silverfire__cat8CommFace("face_eq_factor", "y^2 o m = (x^3 + ax + b) o m => exists! u, e o u = m", new _M0TPB5ArrayGsE(["u_eq", "e_inc"], 2), new _M0TPB5ArrayGsE(["m_cand"], 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11567)], 6), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([new _M0TP29hoskinson15silverfire__cat14UniversalClaim("univ_sig_product", _M0DTP29hoskinson15silverfire__cat13UniversalKind7Product__, "sig_prod", new _M0TPB5ArrayGsE(["pi_1", "pi_2", "u_pair", "f_r", "g_s"], 5), "struct Signature { r, s } (schematic; repo: RawSignedSecp256k1 / P256) | eta: <pi_1, pi_2> = id", ev_prod), new _M0TP29hoskinson15silverfire__cat14UniversalClaim("univ_verify_coproduct", _M0DTP29hoskinson15silverfire__cat13UniversalKind9Coproduct__, "ver_sum", new _M0TPB5ArrayGsE(["iota_1", "iota_2", "u_match", "h_1", "h_2"], 5), "Sig + Err (schematic; repo: EcdsaVerifyOutcome = 1 + String) | eta: [iota_1, iota_2] = id", ev_coprod), new _M0TP29hoskinson15silverfire__cat14UniversalClaim("univ_curve_equalizer", _M0DTP29hoskinson15silverfire__cat13UniversalKind9Equalizer__, "e_eq", new _M0TPB5ArrayGsE(["e_inc", "lhs_y2", "rhs_x3", "m_cand", "u_eq"], 5), "E_aff(F_p) (AffinePointSecp256k1 / P256; E(F_p) = E_aff(F_p) U {O}) | y^2 o m = (x^3 + ax + b) o m => exists! u, e o u = m", ev_eq)], 3));
+  const ev_prod = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "ADT-PROD-SIG", "libs/crypto_ecdsa/rfc6979.mbt", "Schematic struct Signature { r : Fn, s : Fn } illustrates F_n x F_n product (beta: pi_i o <f,g> = f_i, eta: <pi_1,pi_2> = id); repo uses RawSignedSecp256k1 / RawSignedP256 and LowSScalarSecp256k1 / LowSScalarP256");
+  const ev_coprod = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "ADT-SUM-VERIFY", "libs/crypto_ecdsa/verify.mbt", "Repo enum EcdsaVerifyOutcome { Valid; Invalid(EcdsaRejectReason) } is 1 + EcdsaRejectReason (illustrated alongside schematic binary coproduct Sig + Err; beta: [h1,h2] o iota_i = h_i, eta: [iota_1,iota_2] = id)");
+  const ev_eq = _M0FP29hoskinson15silverfire__cat14make__evidence(7, "ADT-EQ-CURVE", "libs/crypto_curve/secp256k1.mbt, libs/crypto_curve/p256.mbt", "AffinePointSecp256k1 / AffinePointP256 over curve-typed Fe9Secp256k1 / Fe9P256 base fields form the finite affine locus E_aff(F_p), equalizing y^2 and x^3 + ax + b (full group E(F_p) = E_aff(F_p) U {O}); premise y^2 o m = (x^3 + ax + b) o m => exists! u with e o u = m");
+  const raw = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(binding, _M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11602, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11604, new _M0TP29hoskinson15silverfire__cat10CommObject("sig_prod", "F_n x F_n", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11605, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11606], 2)), 1, 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11608, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11610, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11612, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11614, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11616, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11618, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11620, new _M0TP29hoskinson15silverfire__cat10CommObject("fp_pair", "F_p x F_p", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11621, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11622], 2)), 7, 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11624], 12), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("f_r", "z_prod", "fn_r", "f", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_prod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("g_s", "z_prod", "fn_s", "g", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_prod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("u_pair", "z_prod", "sig_prod", "exists! <f, g>", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_prod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pi_1", "sig_prod", "fn_r", "pi_1", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_prod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("pi_2", "sig_prod", "fn_s", "pi_2", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_prod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("iota_1", "sig_in", "ver_sum", "iota_1", 2, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_coprod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("iota_2", "err_in", "ver_sum", "iota_2", 2, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_coprod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("h_1", "sig_in", "t_match", "h1", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_coprod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("h_2", "err_in", "t_match", "h2", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_coprod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("u_match", "ver_sum", "t_match", "exists! [h1, h2]", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_coprod], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("e_inc", "e_eq", "fp_pair", "e", 2, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_eq], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("lhs_y2", "fp_pair", "fp_cod", "y^2", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_eq], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("rhs_x3", "fp_pair", "fp_cod", "x^3 + ax + b", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_eq], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("m_cand", "z_cand", "fp_pair", "m", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_eq], 1)), new _M0TP29hoskinson15silverfire__cat9CommArrow("u_eq", "z_cand", "e_eq", "exists! u", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_eq], 1))], 15), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([new _M0TP29hoskinson15silverfire__cat8CommFace("face_prod_left", "pi_1 o <f, g> = f", new _M0TPB5ArrayGsE(["u_pair", "pi_1"], 2), new _M0TPB5ArrayGsE(["f_r"], 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11625), new _M0TP29hoskinson15silverfire__cat8CommFace("face_prod_right", "pi_2 o <f, g> = g", new _M0TPB5ArrayGsE(["u_pair", "pi_2"], 2), new _M0TPB5ArrayGsE(["g_s"], 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11626), new _M0TP29hoskinson15silverfire__cat8CommFace("face_sum_left", "[h1, h2] o iota_1 = h1", new _M0TPB5ArrayGsE(["iota_1", "u_match"], 2), new _M0TPB5ArrayGsE(["h_1"], 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11627), new _M0TP29hoskinson15silverfire__cat8CommFace("face_sum_right", "[h1, h2] o iota_2 = h2", new _M0TPB5ArrayGsE(["iota_2", "u_match"], 2), new _M0TPB5ArrayGsE(["h_2"], 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11628), new _M0TP29hoskinson15silverfire__cat8CommFace("face_eq_fork", "y^2 o e = (x^3 + ax + b) o e", new _M0TPB5ArrayGsE(["e_inc", "lhs_y2"], 2), new _M0TPB5ArrayGsE(["e_inc", "rhs_x3"], 2), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11629), new _M0TP29hoskinson15silverfire__cat8CommFace("face_eq_factor", "y^2 o m = (x^3 + ax + b) o m => exists! u, e o u = m", new _M0TPB5ArrayGsE(["u_eq", "e_inc"], 2), new _M0TPB5ArrayGsE(["m_cand"], 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11630)], 6), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([new _M0TP29hoskinson15silverfire__cat14UniversalClaim("univ_sig_product", _M0DTP29hoskinson15silverfire__cat13UniversalKind7Product__, "sig_prod", new _M0TPB5ArrayGsE(["pi_1", "pi_2", "u_pair", "f_r", "g_s"], 5), "struct Signature { r, s } (repo: RawSignedSecp256k1 / P256, LowSScalarSecp256k1 / P256) | eta: <pi_1, pi_2> = id", ev_prod), new _M0TP29hoskinson15silverfire__cat14UniversalClaim("univ_verify_coproduct", _M0DTP29hoskinson15silverfire__cat13UniversalKind9Coproduct__, "ver_sum", new _M0TPB5ArrayGsE(["iota_1", "iota_2", "u_match", "h_1", "h_2"], 5), "Sig + Err (schematic; repo: EcdsaVerifyOutcome = 1 + EcdsaRejectReason) | eta: [iota_1, iota_2] = id", ev_coprod), new _M0TP29hoskinson15silverfire__cat14UniversalClaim("univ_curve_equalizer", _M0DTP29hoskinson15silverfire__cat13UniversalKind9Equalizer__, "e_eq", new _M0TPB5ArrayGsE(["e_inc", "lhs_y2", "rhs_x3", "m_cand", "u_eq"], 5), "E_aff(F_p) (AffinePointSecp256k1 / P256 over Fe9Secp256k1 / Fe9P256; E(F_p) = E_aff(F_p) U {O}) | y^2 o m = (x^3 + ax + b) o m => exists! u, e o u = m", ev_eq)], 3));
   const _bind = _M0FP29hoskinson15silverfire__cat30validate__commutative__diagram(raw, undefined);
   let valid;
   if (_bind.$tag === 0) {
@@ -29265,10 +29432,10 @@ function _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universal() {
   }
   const cf_binding = _M0MP29hoskinson15silverfire__cat14DiagramBinding10standalone("cf-off-curve-secp256k1", "Off-curve (0, 1) secp256k1 equalizer contradiction", "1^2 = 1 != 7 = 0^3 + 7 (mod p)", "ECDSA Algebraic Data Types");
   const cf_art_sha = _M0FP29hoskinson24agentic__protocol__vocab12sha256__utf8("secp256k1-off-curve-witness:(0,1):1^2=1!=7=0^3+7");
-  const ty_unit = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11568));
-  const ty_eaff = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11569));
-  const ty_fp2 = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11570, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11571], 2))));
-  const ty_fp = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11572));
+  const ty_unit = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11631));
+  const ty_eaff = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11632));
+  const ty_fp2 = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11633, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11634], 2))));
+  const ty_fp = _M0MP29hoskinson15silverfire__cat8TypeExpr17canonical__string(_M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11635));
   const s_u = _M0FP29hoskinson15silverfire__cat32canonical__arrow__step__identity("u_bogus", "pt_01", ty_unit, "e_eq", ty_eaff, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(0), "bogus_u(0,1)");
   const s_e = _M0FP29hoskinson15silverfire__cat32canonical__arrow__step__identity("e_inc", "e_eq", ty_eaff, "fp_pair", ty_fp2, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(2), "e");
   const s_m = _M0FP29hoskinson15silverfire__cat32canonical__arrow__step__identity("m_01", "pt_01", ty_unit, "fp_pair", ty_fp2, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(0), "m = (0, 1)");
@@ -29276,13 +29443,13 @@ function _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universal() {
   const s_rhs = _M0FP29hoskinson15silverfire__cat32canonical__arrow__step__identity("rhs_x3_7", "fp_pair", ty_fp2, "fp_cod", ty_fp, _M0MP29hoskinson15silverfire__cat9ArrowKind5label(0), "x^3 + 7");
   const stmt_cf_eq = _M0FP29hoskinson15silverfire__cat47canonical__commutative__face__statement__digest(cf_binding.diagram_id, _M0MP29hoskinson15silverfire__cat12CategoryKind17canonical__string(_M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__), "cf_eq_fork", "y^2 o e = (x^3 + 7) o e", new _M0TPB5ArrayGsE([s_e, s_lhs], 2), new _M0TPB5ArrayGsE([s_e, s_rhs], 2));
   const stmt_cf_fac = _M0FP29hoskinson15silverfire__cat47canonical__commutative__face__statement__digest(cf_binding.diagram_id, _M0MP29hoskinson15silverfire__cat12CategoryKind17canonical__string(_M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__), "cf_bogus_factor", "e o u = (0, 1)", new _M0TPB5ArrayGsE([s_u, s_e], 2), new _M0TPB5ArrayGsE([s_m], 1));
-  const cf_reg = _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry23from__verified__entries(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19PinnedArtifactEntryE([_M0FP29hoskinson15silverfire__cat17mk__pinned__entry(2, "cf_eq_fork", cf_binding.diagram_id, "cf:secp256k1", _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(cf_art_sha), _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(stmt_cf_eq), _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(cf_binding.revision_digest)), _M0FP29hoskinson15silverfire__cat17mk__pinned__entry(2, "cf_bogus_factor", cf_binding.diagram_id, "cf:secp256k1", _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(cf_art_sha), _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(stmt_cf_fac), _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(cf_binding.revision_digest))], 2));
+  const cf_reg = _M0MP29hoskinson15silverfire__cat23TrustedArtifactRegistry23from__verified__entries(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat19PinnedArtifactEntryE([_M0FP29hoskinson15silverfire__cat25mk__pinned__entry_2einner(2, "cf_eq_fork", cf_binding.diagram_id, "cf:secp256k1", _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(cf_art_sha), _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(stmt_cf_eq), _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(cf_binding.revision_digest), true), _M0FP29hoskinson15silverfire__cat25mk__pinned__entry_2einner(2, "cf_bogus_factor", cf_binding.diagram_id, "cf:secp256k1", _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(cf_art_sha), _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(stmt_cf_fac), _M0MP29hoskinson22agentic__crypto__types8Digest327to__hex(cf_binding.revision_digest), true)], 2));
   const ev_cf_eq = _M0FP29hoskinson15silverfire__cat23make__verified__receipt(2, "CF-EQ", "cf_eq_fork", cf_binding.diagram_id, cf_binding.revision_digest, cf_art_sha, stmt_cf_eq, "cf:secp256k1", "Equalizer law on E_aff(F_p)");
   const ev_cf_fac = _M0FP29hoskinson15silverfire__cat23make__verified__receipt(2, "CF-FAC", "cf_bogus_factor", cf_binding.diagram_id, cf_binding.revision_digest, cf_art_sha, stmt_cf_fac, "cf:secp256k1", "Assumed bogus factorization of (0, 1)");
   const ev_cf_nc = _M0FP29hoskinson15silverfire__cat14make__evidence(3, "SECP256K1-OFFCURVE-01", "libs/crypto_curve/secp256k1.mbt", "secp256k1 (0, 1): 1^2 = 1 != 7 = 0^3 + 7 (mod p)");
-  const bad_off_curve_cd = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(cf_binding, _M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11574, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11576, new _M0TP29hoskinson15silverfire__cat10CommObject("fp_pair", "F_p x F_p", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11577, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11578], 2)), 1, 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11580], 4), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("u_bogus", "pt_01", "e_eq", "bogus_u(0,1)", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0)), new _M0TP29hoskinson15silverfire__cat9CommArrow("e_inc", "e_eq", "fp_pair", "e", 2, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0)), new _M0TP29hoskinson15silverfire__cat9CommArrow("m_01", "pt_01", "fp_pair", "m = (0, 1)", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0)), new _M0TP29hoskinson15silverfire__cat9CommArrow("lhs_y2", "fp_pair", "fp_cod", "y^2", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0)), new _M0TP29hoskinson15silverfire__cat9CommArrow("rhs_x3_7", "fp_pair", "fp_cod", "x^3 + 7", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0))], 5), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([new _M0TP29hoskinson15silverfire__cat8CommFace("cf_eq_fork", "y^2 o e = (x^3 + 7) o e", new _M0TPB5ArrayGsE(["e_inc", "lhs_y2"], 2), new _M0TPB5ArrayGsE(["e_inc", "rhs_x3_7"], 2), new _M0DTP29hoskinson15silverfire__cat10FaceStatus8Commutes(ev_cf_eq)), new _M0TP29hoskinson15silverfire__cat8CommFace("cf_bogus_factor", "e o u = (0, 1)", new _M0TPB5ArrayGsE(["u_bogus", "e_inc"], 2), new _M0TPB5ArrayGsE(["m_01"], 1), new _M0DTP29hoskinson15silverfire__cat10FaceStatus8Commutes(ev_cf_fac)), new _M0TP29hoskinson15silverfire__cat8CommFace("cf_off_curve_01", "secp256k1 (0, 1): 1^2 = 1 != 7 = 0^3 + 7", new _M0TPB5ArrayGsE(["m_01", "lhs_y2"], 2), new _M0TPB5ArrayGsE(["m_01", "rhs_x3_7"], 2), new _M0DTP29hoskinson15silverfire__cat10FaceStatus12NonCommuting(new _M0TP29hoskinson15silverfire__cat19NonCommutingWitness("secp256k1 candidate (0, 1) gives 1^2 = 1 != 7 = 0^3 + 7 (mod p)", ev_cf_nc)))], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([], 0));
-  const bad_eq_err = _M0FP29hoskinson15silverfire__cat17expect__comm__err(_M0FP29hoskinson15silverfire__cat38validate__commutative__diagram_2einner(bad_off_curve_cd, cf_reg), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11581);
-  return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("ecdsa-adt-universal", "ECDSA Algebraic Data Types", "MoonBit Algebraic Data Types as Universal Diagrams (Silverfire ECDSA)", "Product (Signature / RawSigned), Coproduct (EcdsaVerifyOutcome = 1 + String; Sig + Err), and Equalizer E_aff(F_p) (AffinePointSecp256k1/P256)", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram11Commutative(valid), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat21CounterfactualOverlayE([new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("bypass-curve-equalizer", "Factor off-curve secp256k1 (0, 1) through E_aff(F_p)", 4, "e_eq", "Candidate m = (0, 1) fails the equalizer premise on secp256k1 (1^2 = 1 != 7 = 0^3 + 7 mod p); assuming e o u = m yields ContradictoryWitness under path congruence.", bad_eq_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_eq, ev_cf_nc], 2), valid.semantic_digest)], 1)));
+  const bad_off_curve_cd = new _M0TP29hoskinson15silverfire__cat18CommutativeDiagram(cf_binding, _M0DTP29hoskinson15silverfire__cat12CategoryKind3Set__, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10CommObjectE([_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11637, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11639, new _M0TP29hoskinson15silverfire__cat10CommObject("fp_pair", "F_p x F_p", new _M0DTP29hoskinson15silverfire__cat8TypeExpr7Product(new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8TypeExprE([_M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11640, _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11641], 2)), 1, 1), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6recordS11643], 4), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowE([new _M0TP29hoskinson15silverfire__cat9CommArrow("u_bogus", "pt_01", "e_eq", "bogus_u(0,1)", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0)), new _M0TP29hoskinson15silverfire__cat9CommArrow("e_inc", "e_eq", "fp_pair", "e", 2, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0)), new _M0TP29hoskinson15silverfire__cat9CommArrow("m_01", "pt_01", "fp_pair", "m = (0, 1)", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0)), new _M0TP29hoskinson15silverfire__cat9CommArrow("lhs_y2", "fp_pair", "fp_cod", "y^2", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0)), new _M0TP29hoskinson15silverfire__cat9CommArrow("rhs_x3_7", "fp_pair", "fp_cod", "x^3 + 7", 0, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0))], 5), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat8CommFaceE([new _M0TP29hoskinson15silverfire__cat8CommFace("cf_eq_fork", "y^2 o e = (x^3 + 7) o e", new _M0TPB5ArrayGsE(["e_inc", "lhs_y2"], 2), new _M0TPB5ArrayGsE(["e_inc", "rhs_x3_7"], 2), new _M0DTP29hoskinson15silverfire__cat10FaceStatus8Commutes(ev_cf_eq)), new _M0TP29hoskinson15silverfire__cat8CommFace("cf_bogus_factor", "e o u = (0, 1)", new _M0TPB5ArrayGsE(["u_bogus", "e_inc"], 2), new _M0TPB5ArrayGsE(["m_01"], 1), new _M0DTP29hoskinson15silverfire__cat10FaceStatus8Commutes(ev_cf_fac)), new _M0TP29hoskinson15silverfire__cat8CommFace("cf_off_curve_01", "secp256k1 (0, 1): 1^2 = 1 != 7 = 0^3 + 7", new _M0TPB5ArrayGsE(["m_01", "lhs_y2"], 2), new _M0TPB5ArrayGsE(["m_01", "rhs_x3_7"], 2), new _M0DTP29hoskinson15silverfire__cat10FaceStatus12NonCommuting(new _M0TP29hoskinson15silverfire__cat19NonCommutingWitness("secp256k1 candidate (0, 1) gives 1^2 = 1 != 7 = 0^3 + 7 (mod p)", ev_cf_nc)))], 3), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat14UniversalClaimE([], 0));
+  const bad_eq_err = _M0FP29hoskinson15silverfire__cat17expect__comm__err(_M0FP29hoskinson15silverfire__cat38validate__commutative__diagram_2einner(bad_off_curve_cd, cf_reg), _M0FP29hoskinson15silverfire__cat29preset__ecdsa__adt__universalN6constrS11644);
+  return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat11AtlasPresetRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat11AtlasPreset("ecdsa-adt-universal", "ECDSA Algebraic Data Types", "MoonBit Algebraic Data Types as Universal Diagrams (Silverfire ECDSA)", "Product (RawSigned / LowSScalar*), Coproduct (EcdsaVerifyOutcome = 1 + EcdsaRejectReason), and Equalizer E_aff(F_p) (AffinePoint over Fe9Secp256k1 / Fe9P256)", new _M0DTP29hoskinson15silverfire__cat16ValidatedDiagram11Commutative(valid), new _M0TPB5ArrayGRP29hoskinson15silverfire__cat21CounterfactualOverlayE([new _M0TP29hoskinson15silverfire__cat21CounterfactualOverlay("bypass-curve-equalizer", "Factor off-curve secp256k1 (0, 1) through E_aff(F_p)", 4, "e_eq", "Candidate m = (0, 1) fails the equalizer premise on secp256k1 (1^2 = 1 != 7 = 0^3 + 7 mod p); assuming e o u = m yields ContradictoryWitness under path congruence.", bad_eq_err, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([ev_eq, ev_cf_nc], 2), valid.semantic_digest)], 1)));
 }
 function _M0FP29hoskinson15silverfire__cat19all__atlas__presets() {
   const out = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11AtlasPresetE([], 0);
@@ -29303,7 +29470,7 @@ function _M0FP29hoskinson15silverfire__cat19all__atlas__presets() {
       } else {
         const _Ok = _bind$3;
         const _p = _Ok._0;
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, _p);
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, _p);
       }
       _tmp = _ + 1 | 0;
       continue;
@@ -29402,7 +29569,7 @@ function _M0FP29hoskinson15silverfire__cat14sort__overlays(xs) {
 function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einner(diagram, overlays) {
   const out = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat18ReadingOutlineItemE([], 0);
   const b = _M0MP29hoskinson15silverfire__cat16ValidatedDiagram7binding(diagram);
-  _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(b.diagram_id, "diagram", b.title, `${b.title} (${_M0MP29hoskinson15silverfire__cat16ValidatedDiagram11kind__label(diagram)}, domain ${b.domain}): ${b.subtitle}.`));
+  _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(b.diagram_id, "diagram", b.title, `${b.title} (${_M0MP29hoskinson15silverfire__cat16ValidatedDiagram11kind__label(diagram)}, domain ${b.domain}): ${b.subtitle}.`));
   switch (diagram.$tag) {
     case 0: {
       const _String = diagram;
@@ -29417,7 +29584,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
             $panic();
           }
           const p = _bind.buf[i];
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(`bin:${_M0MPC13int3Int18to__string_2einner(i, 10)}`, "boundary_in", p.name, `Input port ${_M0MPC13int3Int18to__string_2einner(i, 10)} (${p.name}): ${_M0MP29hoskinson15silverfire__cat8TypeExpr14display__label(p.ty)}, discipline ${_M0MP29hoskinson15silverfire__cat14WireDiscipline5label(p.discipline)}, visibility ${_M0MP29hoskinson15silverfire__cat10Visibility5label(p.visibility)}.`));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(`bin:${_M0MPC13int3Int18to__string_2einner(i, 10)}`, "boundary_in", p.name, `Input port ${_M0MPC13int3Int18to__string_2einner(i, 10)} (${p.name}): ${_M0MP29hoskinson15silverfire__cat8TypeExpr14display__label(p.ty)}, discipline ${_M0MP29hoskinson15silverfire__cat14WireDiscipline5label(p.discipline)}, visibility ${_M0MP29hoskinson15silverfire__cat10Visibility5label(p.visibility)}.`));
           _tmp = i + 1 | 0;
           continue;
         } else {
@@ -29463,7 +29630,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
                 const _Some = _bind$8;
                 const _c = _Some;
                 const dec = _c.declassifies ? " Explicitly declassifies Secret to Public." : "";
-                _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(_c.id, "cell", _c.label, `Stage ${_M0MPC13int3Int18to__string_2einner(li + 1 | 0, 10)} cell '${_c.label}' (${_M0MP29hoskinson15silverfire__cat8BoxClass5label(_c.box_class)}, ${_M0MP29hoskinson15silverfire__cat8CellKind5label(_c.kind)}) with ${_M0MPC13int3Int18to__string_2einner(_c.inputs.len, 10)} inputs and ${_M0MPC13int3Int18to__string_2einner(_c.outputs.len, 10)} outputs.${dec}`));
+                _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(_c.id, "cell", _c.label, `Stage ${_M0MPC13int3Int18to__string_2einner(li + 1 | 0, 10)} cell '${_c.label}' (${_M0MP29hoskinson15silverfire__cat8BoxClass5label(_c.box_class)}, ${_M0MP29hoskinson15silverfire__cat8CellKind5label(_c.kind)}) with ${_M0MPC13int3Int18to__string_2einner(_c.inputs.len, 10)} inputs and ${_M0MPC13int3Int18to__string_2einner(_c.outputs.len, 10)} outputs.${dec}`));
               }
               _tmp$4 = _ + 1 | 0;
               continue;
@@ -29485,7 +29652,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
         const _ = _tmp$4;
         if (_ < _bind$6) {
           const rs = _bind$7[_];
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(`rail:${rs.rail_name}`, "state_rail", rs.rail_name, `Ordered effect state rail '${rs.rail_name}' executes strictly in order: ${_M0FP29hoskinson15silverfire__cat10join__strs(rs.ordered_cell_ids, " -> ")}.`));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(`rail:${rs.rail_name}`, "state_rail", rs.rail_name, `Ordered effect state rail '${rs.rail_name}' executes strictly in order: ${_M0FP29hoskinson15silverfire__cat10join__strs(rs.ordered_cell_ids, " -> ")}.`));
           _tmp$4 = _ + 1 | 0;
           continue;
         } else {
@@ -29501,7 +29668,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
             $panic();
           }
           const p = _bind$8.buf[i];
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(`bout:${_M0MPC13int3Int18to__string_2einner(i, 10)}`, "boundary_out", p.name, `Output port ${_M0MPC13int3Int18to__string_2einner(i, 10)} (${p.name}): ${_M0MP29hoskinson15silverfire__cat8TypeExpr14display__label(p.ty)}, discipline ${_M0MP29hoskinson15silverfire__cat14WireDiscipline5label(p.discipline)}, visibility ${_M0MP29hoskinson15silverfire__cat10Visibility5label(p.visibility)}.`));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(`bout:${_M0MPC13int3Int18to__string_2einner(i, 10)}`, "boundary_out", p.name, `Output port ${_M0MPC13int3Int18to__string_2einner(i, 10)} (${p.name}): ${_M0MP29hoskinson15silverfire__cat8TypeExpr14display__label(p.ty)}, discipline ${_M0MP29hoskinson15silverfire__cat14WireDiscipline5label(p.discipline)}, visibility ${_M0MP29hoskinson15silverfire__cat10Visibility5label(p.visibility)}.`));
           _tmp$5 = i + 1 | 0;
           continue;
         } else {
@@ -29567,7 +29734,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
             if (_ < _bind$18) {
               const o = _bind$19[_];
               if (_M0MPC16option6Option10unwrap__orGiE(_M0MPB3Map3getGsiE(_obj_grp, o.id), 0) === gi) {
-                _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(p_objs, o);
+                _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(p_objs, o);
               }
               _tmp$9 = _ + 1 | 0;
               continue;
@@ -29623,7 +29790,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
               const o = _bind$21[_];
               const lbl_u = _M0FP29hoskinson15silverfire__cat13math__unicode(o.label);
               const ty_u = _M0FP29hoskinson15silverfire__cat13math__unicode(_M0MP29hoskinson15silverfire__cat8TypeExpr14display__label(o.ty));
-              _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(o.id, "object", lbl_u, `${panel_prefix}Object ${lbl_u} (${ty_u}) in ${_M0FP29hoskinson15silverfire__cat13math__unicode(_M0MP29hoskinson15silverfire__cat12CategoryKind5label(d$2.category))}.`));
+              _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(o.id, "object", lbl_u, `${panel_prefix}Object ${lbl_u} (${ty_u}) in ${_M0FP29hoskinson15silverfire__cat13math__unicode(_M0MP29hoskinson15silverfire__cat12CategoryKind5label(d$2.category))}.`));
               _tmp$11 = _ + 1 | 0;
               continue;
             } else {
@@ -29642,7 +29809,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
                 const albl_u = _M0FP29hoskinson15silverfire__cat13math__unicode(a.label);
                 const slbl = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGssE(obj_lbl, a.source_id), a.source_id);
                 const tlbl = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGssE(obj_lbl, a.target_id), a.target_id);
-                _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(a.id, "arrow", albl_u, `${panel_prefix}${_M0MP29hoskinson15silverfire__cat9ArrowKind5label(a.kind)} '${albl_u}': ${slbl} → ${tlbl}.`));
+                _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(a.id, "arrow", albl_u, `${panel_prefix}${_M0MP29hoskinson15silverfire__cat9ArrowKind5label(a.kind)} '${albl_u}': ${slbl} → ${tlbl}.`));
               }
               _tmp$12 = _ + 1 | 0;
               continue;
@@ -29681,7 +29848,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
                     st_desc = `${_M0FP29hoskinson15silverfire__cat13math__unicode(_note)}.`;
                   }
                 }
-                _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(f.id, "face", flbl_u, `${panel_prefix}Equation '${flbl_u}': ${st_desc}`));
+                _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(f.id, "face", flbl_u, `${panel_prefix}Equation '${flbl_u}': ${st_desc}`));
               }
               _tmp$13 = _ + 1 | 0;
               continue;
@@ -29699,7 +29866,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
               const u = _bind$30[_];
               if (_M0MPC16option6Option10unwrap__orGiE(_M0MPB3Map3getGsiE(_obj_grp, u.apex_object_id), 0) === gi) {
                 const ulbl_u = _M0FP29hoskinson15silverfire__cat13math__unicode(u.label);
-                _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(u.id, "universal", `${_M0MP29hoskinson15silverfire__cat13UniversalKind5label(u.kind)}: ${ulbl_u}`, `${panel_prefix}Universal ${_M0MP29hoskinson15silverfire__cat13UniversalKind5label(u.kind)}: ${ulbl_u}.`));
+                _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(u.id, "universal", `${_M0MP29hoskinson15silverfire__cat13UniversalKind5label(u.kind)}: ${ulbl_u}`, `${panel_prefix}Universal ${_M0MP29hoskinson15silverfire__cat13UniversalKind5label(u.kind)}: ${ulbl_u}.`));
               }
               _tmp$14 = _ + 1 | 0;
               continue;
@@ -29763,7 +29930,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
           const m = _bind$27[_];
           const sl = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGssE(src_lbl, m.source_obj_id), m.source_obj_id);
           const tl = _M0MPC16option6Option10unwrap__orGRPB5ArrayGRP29hoskinson15silverfire__cat9CommArrowEE(_M0MPB3Map3getGssE(tgt_lbl, m.target_obj_id), m.target_obj_id);
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(`fmap:${m.source_obj_id}`, "functor_map", `${d$3.functor_name}(${sl})`, `Mapping ${d$3.functor_name} sends ${sl} in ${_M0MP29hoskinson15silverfire__cat12CategoryKind5label(d$3.source_category)} to ${tl} in ${_M0MP29hoskinson15silverfire__cat12CategoryKind5label(d$3.target_category)}.`));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(`fmap:${m.source_obj_id}`, "functor_map", `${d$3.functor_name}(${sl})`, `Mapping ${d$3.functor_name} sends ${sl} in ${_M0MP29hoskinson15silverfire__cat12CategoryKind5label(d$3.source_category)} to ${tl} in ${_M0MP29hoskinson15silverfire__cat12CategoryKind5label(d$3.target_category)}.`));
           _tmp$11 = _ + 1 | 0;
           continue;
         } else {
@@ -29800,7 +29967,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
             }
           }
           const sent = all_commute ? `Proved naturality square '${ntl}' backed by ${nt.evidence.id} (${nt.evidence.summary}).` : `Open naturality square [?] '${ntl}' (Ada & refund accounting backed by Lean 4 lemmas; ${nt.evidence.id}: ${nt.evidence.summary}).`;
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(nt.id, "natural_transformation", ntl, sent));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(nt.id, "natural_transformation", ntl, sent));
           _tmp$12 = _ + 1 | 0;
           continue;
         } else {
@@ -29821,7 +29988,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
         const _ = _tmp$13;
         if (_ < _bind$32) {
           const r = _bind$33[_];
-          _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(r.id, "assurance_row", r.claim_id, `Claim ${r.claim_id} (${r.label}) on target ${r.target_id} has status ${_M0MP29hoskinson15silverfire__cat15AssuranceStatus5label(_M0MP29hoskinson15silverfire__cat20AssuranceDisposition6status(r.disposition))} (${_M0MP29hoskinson15silverfire__cat20AssuranceDisposition17canonical__string(r.disposition)}).`));
+          _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(r.id, "assurance_row", r.claim_id, `Claim ${r.claim_id} (${r.label}) on target ${r.target_id} has status ${_M0MP29hoskinson15silverfire__cat15AssuranceStatus5label(_M0MP29hoskinson15silverfire__cat20AssuranceDisposition6status(r.disposition))} (${_M0MP29hoskinson15silverfire__cat20AssuranceDisposition17canonical__string(r.disposition)}).`));
           _tmp$13 = _ + 1 | 0;
           continue;
         } else {
@@ -29840,7 +30007,7 @@ function _M0FP29hoskinson15silverfire__cat38build__reading__order__outline_2einn
       const ov = _bind$36[_];
       const _bind$37 = _M0FP29hoskinson15silverfire__cat33validate__counterfactual__overlay(diagram, ov);
       if (_bind$37.$tag === 1) {
-        _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(ov.id, "counterfactual", ov.label, `Rejected counterfactual '${ov.label}' fails with ${_M0MP29hoskinson15silverfire__cat8CatError4code(ov.error_witness)}: ${_M0MP29hoskinson15silverfire__cat8CatError7message(ov.error_witness)}.`));
+        _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, new _M0TP29hoskinson15silverfire__cat18ReadingOutlineItem(ov.id, "counterfactual", ov.label, `Rejected counterfactual '${ov.label}' fails with ${_M0MP29hoskinson15silverfire__cat8CatError4code(ov.error_witness)}: ${_M0MP29hoskinson15silverfire__cat8CatError7message(ov.error_witness)}.`));
       }
       _tmp$14 = _ + 1 | 0;
       continue;
@@ -30757,7 +30924,7 @@ function _M0FP29hoskinson15silverfire__cat15hex__digit__val(c) {
 }
 function _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4(self) {
   if ((self.pos + 4 | 0) > self.chars.len) {
-    return _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS11998;
+    return _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS12061;
   }
   let val = 0;
   let _tmp = 0;
@@ -30771,7 +30938,7 @@ function _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4(self) {
       }
       const _bind$3 = _M0FP29hoskinson15silverfire__cat15hex__digit__val(_bind.buf[_bind$2]);
       if (_bind$3 === undefined) {
-        return _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS12000;
+        return _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4N6constrS12063;
       } else {
         const _Some = _bind$3;
         const _d = _Some;
@@ -30821,7 +30988,7 @@ function _M0MP29hoskinson15silverfire__cat7JParser10parse__str(self) {
       }
       if (c === 92) {
         if (self.pos >= self.chars.len) {
-          return _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12011;
+          return _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12074;
         }
         const _bind$3 = self.chars;
         const _bind$4 = self.pos;
@@ -30898,7 +31065,7 @@ function _M0MP29hoskinson15silverfire__cat7JParser10parse__str(self) {
                 _tmp$2 = _tmp$3;
               }
               if (_tmp$2) {
-                return _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12013;
+                return _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12076;
               }
               self.pos = self.pos + 2 | 0;
               const _bind$6 = _M0MP29hoskinson15silverfire__cat7JParser11parse__hex4(self);
@@ -30912,13 +31079,13 @@ function _M0MP29hoskinson15silverfire__cat7JParser10parse__str(self) {
                 low = _Ok._0;
               }
               if (low < 56320 || low > 57343) {
-                return _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12015;
+                return _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12078;
               }
               const scalar = (65536 + (code - 55296 << 10) | 0) + (low - 56320 | 0) | 0;
               _M0IPB13StringBuilderPB6Logger11write__char(sb, scalar);
             } else {
               if (code >= 56320 && code <= 57343) {
-                return _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12017;
+                return _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12080;
               } else {
                 _M0IPB13StringBuilderPB6Logger11write__char(sb, code);
               }
@@ -30937,7 +31104,7 @@ function _M0MP29hoskinson15silverfire__cat7JParser10parse__str(self) {
       break;
     }
   }
-  return _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12019;
+  return _M0MP29hoskinson15silverfire__cat7JParser10parse__strN6constrS12082;
 }
 function _M0MP29hoskinson15silverfire__cat7JParser10parse__int(self) {
   _M0MP29hoskinson15silverfire__cat7JParser8skip__ws(self);
@@ -30971,7 +31138,7 @@ function _M0MP29hoskinson15silverfire__cat7JParser10parse__int(self) {
         const d = BigInt.asUintN(64, BigInt(c - 48 | 0));
         acc = BigInt.asUintN(64, BigInt.asUintN(64, acc * 10n) + d);
         if (BigInt.asIntN(64, acc) > BigInt.asIntN(64, 2147483647n)) {
-          return _M0MP29hoskinson15silverfire__cat7JParser10parse__intN6constrS12047;
+          return _M0MP29hoskinson15silverfire__cat7JParser10parse__intN6constrS12110;
         }
         self.pos = self.pos + 1 | 0;
       } else {
@@ -31050,7 +31217,7 @@ function _M0MP29hoskinson15silverfire__cat7JParser16consume__literal(self, lit) 
 function _M0MP29hoskinson15silverfire__cat7JParser10parse__val(self) {
   const _bind = _M0MP29hoskinson15silverfire__cat7JParser4peek(self);
   if (_bind === -1) {
-    return _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12074;
+    return _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12137;
   } else {
     const _Some = _bind;
     const _x = _Some;
@@ -31070,7 +31237,7 @@ function _M0MP29hoskinson15silverfire__cat7JParser10parse__val(self) {
       case 91: {
         self.pos = self.pos + 1 | 0;
         const arr = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat4JValE([], 0);
-        if (_M0IPC16option6OptionPB2Eq5equalGcE(_M0MP29hoskinson15silverfire__cat7JParser4peek(self), _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12075)) {
+        if (_M0IPC16option6OptionPB2Eq5equalGcE(_M0MP29hoskinson15silverfire__cat7JParser4peek(self), _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12138)) {
           self.pos = self.pos + 1 | 0;
           return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0DTP29hoskinson15silverfire__cat4JVal4JArr(arr));
         }
@@ -31083,7 +31250,7 @@ function _M0MP29hoskinson15silverfire__cat7JParser10parse__val(self) {
           } else {
             const _Ok = _bind$3;
             const _v = _Ok._0;
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(arr, _v);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(arr, _v);
           }
           _L: {
             _L$2: {
@@ -31109,7 +31276,7 @@ function _M0MP29hoskinson15silverfire__cat7JParser10parse__val(self) {
               }
               break _L;
             }
-            return _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12077;
+            return _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12140;
           }
           continue;
         }
@@ -31118,7 +31285,7 @@ function _M0MP29hoskinson15silverfire__cat7JParser10parse__val(self) {
         self.pos = self.pos + 1 | 0;
         const _bind$3 = [];
         const obj = _M0MPB3Map3MapGsRP29hoskinson15silverfire__cat4JValE(new _M0TPB9ArrayViewGUsRP29hoskinson15silverfire__cat4JValEE(_bind$3, 0, 0), undefined);
-        if (_M0IPC16option6OptionPB2Eq5equalGcE(_M0MP29hoskinson15silverfire__cat7JParser4peek(self), _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12078)) {
+        if (_M0IPC16option6OptionPB2Eq5equalGcE(_M0MP29hoskinson15silverfire__cat7JParser4peek(self), _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12141)) {
           self.pos = self.pos + 1 | 0;
           return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0DTP29hoskinson15silverfire__cat4JVal4JObj(obj));
         }
@@ -31133,7 +31300,7 @@ function _M0MP29hoskinson15silverfire__cat7JParser10parse__val(self) {
             const _Ok = _bind$4;
             key = _Ok._0;
           }
-          if (_M0IP016_24default__implPB2Eq10not__equalGOcE(_M0MP29hoskinson15silverfire__cat7JParser4peek(self), _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12079)) {
+          if (_M0IP016_24default__implPB2Eq10not__equalGOcE(_M0MP29hoskinson15silverfire__cat7JParser4peek(self), _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12142)) {
             return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson(`expected ':' after key ${key}`));
           }
           self.pos = self.pos + 1 | 0;
@@ -31172,19 +31339,19 @@ function _M0MP29hoskinson15silverfire__cat7JParser10parse__val(self) {
               }
               break _L;
             }
-            return _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12081;
+            return _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12144;
           }
           continue;
         }
       }
       case 116: {
-        return _M0MP29hoskinson15silverfire__cat7JParser16consume__literal(self, "true") ? _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12083 : _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12085;
+        return _M0MP29hoskinson15silverfire__cat7JParser16consume__literal(self, "true") ? _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12146 : _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12148;
       }
       case 102: {
-        return _M0MP29hoskinson15silverfire__cat7JParser16consume__literal(self, "false") ? _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12087 : _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12089;
+        return _M0MP29hoskinson15silverfire__cat7JParser16consume__literal(self, "false") ? _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12150 : _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12152;
       }
       case 110: {
-        return _M0MP29hoskinson15silverfire__cat7JParser16consume__literal(self, "null") ? new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE2Ok(_M0DTP29hoskinson15silverfire__cat4JVal5JNull__) : _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12091;
+        return _M0MP29hoskinson15silverfire__cat7JParser16consume__literal(self, "null") ? new _M0DTPB6ResultGRP29hoskinson15silverfire__cat4JValRP29hoskinson15silverfire__cat8CatErrorE2Ok(_M0DTP29hoskinson15silverfire__cat4JVal5JNull__) : _M0MP29hoskinson15silverfire__cat7JParser10parse__valN6constrS12154;
       }
       default: {
         if (_x >= 48 && _x <= 57 || _x === 45) {
@@ -31335,7 +31502,7 @@ function _M0FP29hoskinson15silverfire__cat19jobj__opt__str__arr(m, k) {
           if (x.$tag === 3) {
             const _JStr = x;
             const _s = _JStr._0;
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, _s);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, _s);
           } else {
             return new _M0DTPB6ResultGRPB5ArrayGsERP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson(`array field '${k}' must contain strings only`));
           }
@@ -31354,19 +31521,19 @@ function _M0FP29hoskinson15silverfire__cat19jobj__opt__str__arr(m, k) {
 function _M0FP29hoskinson15silverfire__cat22parse__discipline__str(s) {
   switch (s) {
     case "Linear": {
-      return _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12193;
+      return _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12256;
     }
     case "Affine": {
-      return _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12194;
+      return _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12257;
     }
     case "Relevant": {
-      return _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12195;
+      return _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12258;
     }
     case "Cartesian": {
-      return _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12196;
+      return _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12259;
     }
     case "Effect": {
-      return _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12197;
+      return _M0FP29hoskinson15silverfire__cat22parse__discipline__strN6constrS12260;
     }
     default: {
       return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat14WireDisciplineRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson(`unknown WireDiscipline: ${s}`));
@@ -31376,16 +31543,16 @@ function _M0FP29hoskinson15silverfire__cat22parse__discipline__str(s) {
 function _M0FP29hoskinson15silverfire__cat24parse__multiplicity__str(s) {
   switch (s) {
     case "One": {
-      return _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12199;
+      return _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12262;
     }
     case "AtMostOne": {
-      return _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12200;
+      return _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12263;
     }
     case "AtLeastOne": {
-      return _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12201;
+      return _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12264;
     }
     case "Many": {
-      return _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12202;
+      return _M0FP29hoskinson15silverfire__cat24parse__multiplicity__strN6constrS12265;
     }
     default: {
       return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat12MultiplicityRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson(`unknown Multiplicity: ${s}`));
@@ -31395,10 +31562,10 @@ function _M0FP29hoskinson15silverfire__cat24parse__multiplicity__str(s) {
 function _M0FP29hoskinson15silverfire__cat22parse__visibility__str(s) {
   switch (s) {
     case "Secret": {
-      return _M0FP29hoskinson15silverfire__cat22parse__visibility__strN6constrS12204;
+      return _M0FP29hoskinson15silverfire__cat22parse__visibility__strN6constrS12267;
     }
     case "Public": {
-      return _M0FP29hoskinson15silverfire__cat22parse__visibility__strN6constrS12205;
+      return _M0FP29hoskinson15silverfire__cat22parse__visibility__strN6constrS12268;
     }
     default: {
       return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat10VisibilityRP29hoskinson15silverfire__cat8CatErrorE3Err(new _M0DTP29hoskinson15silverfire__cat8CatError17InvalidCustomJson(`unknown Visibility: ${s}`));
@@ -31419,7 +31586,7 @@ function _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobj(m) {
         const _JStr = _x;
         base = _JStr._0;
       } else {
-        return _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12210;
+        return _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12273;
       }
     }
   } else {
@@ -31429,7 +31596,7 @@ function _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobj(m) {
       const _JStr = _x;
       base = _JStr._0;
     } else {
-      return _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12208;
+      return _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12271;
     }
   }
   const _bind$2 = _M0MPB3Map3getGsRP29hoskinson15silverfire__cat4JValE(m, "tags");
@@ -31457,7 +31624,7 @@ function _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobj(m) {
           if (_p$5.$tag === 3) {
             const _p$7 = _p$5;
             const _p$8 = _p$7._0;
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(pairs, { _0: _p$4, _1: _p$8 });
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(pairs, { _0: _p$4, _1: _p$8 });
           } else {
             bad_tag.val = true;
           }
@@ -31466,11 +31633,11 @@ function _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobj(m) {
         }
       }
       if (bad_tag.val) {
-        return _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12212;
+        return _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12275;
       }
       return pairs.len === 0 ? new _M0DTPB6ResultGRP29hoskinson15silverfire__cat8TypeExprRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom(base)) : new _M0DTPB6ResultGRP29hoskinson15silverfire__cat8TypeExprRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0DTP29hoskinson15silverfire__cat8TypeExpr6Tagged(base, _M0FP29hoskinson15silverfire__cat16sort__tag__pairs(pairs)));
     } else {
-      return _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12214;
+      return _M0FP29hoskinson15silverfire__cat23parse__type__expr__jobjN6constrS12277;
     }
   }
 }
@@ -31538,7 +31705,7 @@ function _M0FP29hoskinson15silverfire__cat17parse__port__jval(v) {
           mult = _Ok._0;
         }
       } else {
-        return _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12237;
+        return _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12300;
       }
     }
     const _bind$6 = _M0MPB3Map3getGsRP29hoskinson15silverfire__cat4JValE(_m, "visibility");
@@ -31561,12 +31728,12 @@ function _M0FP29hoskinson15silverfire__cat17parse__port__jval(v) {
           vis = _Ok._0;
         }
       } else {
-        return _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12239;
+        return _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12302;
       }
     }
     return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat7CatPortRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat7CatPort(name, _M0MP29hoskinson15silverfire__cat8TypeExpr12canonicalize(ty), disc, mult, vis));
   } else {
-    return _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12241;
+    return _M0FP29hoskinson15silverfire__cat17parse__port__jvalN6constrS12304;
   }
 }
 function _M0FP29hoskinson15silverfire__cat19parse__ports__field(m, k) {
@@ -31595,7 +31762,7 @@ function _M0FP29hoskinson15silverfire__cat19parse__ports__field(m, k) {
           } else {
             const _Ok = _bind$4;
             const _p = _Ok._0;
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, _p);
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, _p);
           }
           _tmp = _ + 1 | 0;
           continue;
@@ -31669,7 +31836,7 @@ function _M0FP29hoskinson15silverfire__cat16parse__wire__end(v) {
       }
     }
   } else {
-    return _M0FP29hoskinson15silverfire__cat16parse__wire__endN6constrS12304;
+    return _M0FP29hoskinson15silverfire__cat16parse__wire__endN6constrS12367;
   }
 }
 function _M0FP29hoskinson15silverfire__cat23parse__feedback__guards(root) {
@@ -31723,9 +31890,9 @@ function _M0FP29hoskinson15silverfire__cat23parse__feedback__guards(root) {
               const _Ok = _bind$6;
               st_str = _Ok._0;
             }
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(out, { _0: g, _1: init_s, _2: new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom(st_str) });
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(out, { _0: g, _1: init_s, _2: new _M0DTP29hoskinson15silverfire__cat8TypeExpr4Atom(st_str) });
           } else {
-            return _M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12329;
+            return _M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12392;
           }
           _tmp = _ + 1 | 0;
           continue;
@@ -31735,7 +31902,7 @@ function _M0FP29hoskinson15silverfire__cat23parse__feedback__guards(root) {
       }
       return new _M0DTPB6ResultGRPB5ArrayGUssRP29hoskinson15silverfire__cat8TypeExprEERP29hoskinson15silverfire__cat8CatErrorE2Ok(out);
     } else {
-      return _M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12331;
+      return _M0FP29hoskinson15silverfire__cat23parse__feedback__guardsN6constrS12394;
     }
   }
 }
@@ -31760,13 +31927,13 @@ function _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagram(raw_json
       const _JObj = _x;
       root = _JObj._0;
     } else {
-      return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12362;
+      return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12425;
     }
   }
   const _bind$3 = _M0MP29hoskinson15silverfire__cat7JParser4peek(parser);
   if (_bind$3 === -1) {
   } else {
-    return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12364;
+    return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12427;
   }
   const _bind$4 = _M0FP29hoskinson15silverfire__cat14jobj__opt__str(root, "id", "custom-smc");
   let id;
@@ -32074,7 +32241,7 @@ function _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagram(raw_json
                   }
                 }
               } else {
-                return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12366;
+                return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12429;
               }
             }
             const _bind$30 = _M0FP29hoskinson15silverfire__cat19parse__ports__field(_cm, "inputs");
@@ -32107,9 +32274,9 @@ function _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagram(raw_json
               const _Ok = _bind$32;
               declass = _Ok._0;
             }
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(cells, new _M0TP29hoskinson15silverfire__cat10StringCell(cid, label, kind, box_class, declass, new _M0TPB5ArrayGUiRPB5ArrayGiEEE([], 0), cins, couts, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0)));
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(cells, new _M0TP29hoskinson15silverfire__cat10StringCell(cid, label, kind, box_class, declass, new _M0TPB5ArrayGUiRPB5ArrayGiEEE([], 0), cins, couts, new _M0TPB5ArrayGRP29hoskinson15silverfire__cat11EvidenceRefE([], 0)));
           } else {
-            return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12368;
+            return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12431;
           }
           _tmp = _ + 1 | 0;
           continue;
@@ -32118,7 +32285,7 @@ function _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagram(raw_json
         }
       }
     } else {
-      return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12370;
+      return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12433;
     }
   }
   const wires = new _M0TPB5ArrayGRP29hoskinson15silverfire__cat10StringWireE([], 0);
@@ -32153,7 +32320,7 @@ function _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagram(raw_json
             const _bind$19 = _M0MPB3Map3getGsRP29hoskinson15silverfire__cat4JValE(_wm, "source");
             let src;
             if (_bind$19 === undefined) {
-              return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12372;
+              return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12435;
             } else {
               const _Some$2 = _bind$19;
               const _v = _Some$2;
@@ -32170,7 +32337,7 @@ function _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagram(raw_json
             const _bind$20 = _M0MPB3Map3getGsRP29hoskinson15silverfire__cat4JValE(_wm, "sink");
             let snk;
             if (_bind$20 === undefined) {
-              return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12374;
+              return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12437;
             } else {
               const _Some$2 = _bind$20;
               const _v = _Some$2;
@@ -32234,7 +32401,7 @@ function _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagram(raw_json
                   vis = _Ok._0;
                 }
               } else {
-                return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12376;
+                return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12439;
               }
             }
             const _bind$25 = _M0FP29hoskinson15silverfire__cat14jobj__opt__str(_wm, "label", "");
@@ -32247,9 +32414,9 @@ function _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagram(raw_json
               const _Ok = _bind$25;
               wlbl = _Ok._0;
             }
-            _M0MPC15array5Array4pushGUiiRPB5ArrayGsEEE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(wid, src, snk, ty, disc, vis, wlbl));
+            _M0MPC15array5Array4pushGRP29hoskinson15silverfire__cat10StringCellE(wires, new _M0TP29hoskinson15silverfire__cat10StringWire(wid, src, snk, ty, disc, vis, wlbl));
           } else {
-            return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12378;
+            return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12441;
           }
           _tmp = _ + 1 | 0;
           continue;
@@ -32258,7 +32425,7 @@ function _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagram(raw_json
         }
       }
     } else {
-      return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12380;
+      return _M0FP29hoskinson15silverfire__cat27parse__custom__smc__diagramN6constrS12443;
     }
   }
   return new _M0DTPB6ResultGRP29hoskinson15silverfire__cat13StringDiagramRP29hoskinson15silverfire__cat8CatErrorE2Ok(new _M0TP29hoskinson15silverfire__cat13StringDiagram(_M0MP29hoskinson15silverfire__cat14DiagramBinding10standalone(id, title, subtitle, domain), doctrine, inputs, outputs, cells, wires));

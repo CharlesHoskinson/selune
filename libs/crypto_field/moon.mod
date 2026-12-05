@@ -6,4 +6,5 @@ description = "Portable constant-time prime-field and scalar-field arithmetic fo
 import {
   "hoskinson/agentic_crypto_types@0.3.0",
   "hoskinson/agentic_crypto_core@0.3.0",
+  "hoskinson/agentic_crypto_proof_kernels@0.3.0",
 }

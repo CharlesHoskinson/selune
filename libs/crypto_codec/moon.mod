@@ -8,4 +8,5 @@ description = "Strict canonical binary codec, domain-separated versioned transcr
 
 import {
   "hoskinson/agentic_crypto_types@0.3.0",
+  "hoskinson/agentic_crypto_proof_kernels@0.3.0",
 }

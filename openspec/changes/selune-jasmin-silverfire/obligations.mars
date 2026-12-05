@@ -1,0 +1,798 @@
+mars 1.0
+module SeluneJasminSilverfire version 0.3.1
+source drwatt "requirements.json"
+lean-import JasminSilverfireProofAudit from "../../../spec/JasminSilverfireProofAudit.lean" sha256 "bff46f99acf885abef5b1060893950c591800dd0d62689555687b5d8c8ccfbd7"
+
+-- Silverfire v0.3.1 Jasmin v2026.09.0 formal obligation ledger (MARS 1.0).
+-- Implementation rows stay honestly open (capped at L2 ceiling; ZERO false L3 claims)
+-- until full R10 release-check receipts & compiler-level refinement bindings exist.
+-- Permanent trust boundaries (JasminSf023 A4 hardware DOIT/DIT and JasminSf024
+-- unlinked Coq CT preservation) stay permanently open as NonUpgradableEvidence.
+
+policy NoSorry:
+  THE MODULE SHALL NOT USE `sorryAx`
+end
+
+policy NoCustomAxioms:
+  THE MODULE SHALL NOT DECLARE axioms
+end
+
+constants JasminSilverfireNumerals:
+  math 0, 1, 4, 5, 16, 21, 32, 40, 64, 104, 168
+end
+
+trust LeanCoreStdlib:
+  flag extern `Nat.add`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.decLt`
+  flag extern `Nat.div`
+  flag extern `Nat.mod`
+  flag extern `Nat.modCore`
+  flag extern `Nat.mul`
+  flag extern `Nat.pow`
+  flag extern `Nat.pred`
+  flag extern `Nat.sub`
+  flag unsafe `lcProof`
+  note "Lean 4.35.0 core Nat runtime tags referenced by kernel-checked proofs in spec/JasminSilverfireProofAudit.lean (zero sorryAx, zero custom axioms)."
+end
+
+-- ============================================================================
+-- Implementation Obligations (JASMIN-SF-001..035; L2 Ceiling, Permanent A4/Coq Open)
+-- ============================================================================
+
+requirement JasminSf001:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-001"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-001-toolchain-identity"
+  intent "The build SHALL pin the Jasmin v2026.09.0 release assets, executable digests and complete candidate build input closure."
+  gap-waiver "Dual-host Jasmin v2026.09.0 manifest shipped in libs/crypto_jasmin/gen/JASMIN-MANIFEST.json (L2 cap); final R10 closure gate remains open."
+  note "On both hosts, change a tool or included file and require manifest rejection."
+  covers "2a704772-cda9-464a-a957-4419d6caaadc" digest "sha256-ears-utf8-v1:af5a4fd227ed9c64105f15123054e55467a0a9beba0baf3ad3975f3db7d96184"
+end
+
+requirement JasminSf002:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-002"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-002-deterministic-code-generation"
+  intent "When both hosts build the same target from identical pinned inputs, the build SHALL produce byte-identical candidate assembly."
+  gap-waiver "Dual-host assembly SHA-256 parity recorded in JASMIN-MANIFEST.json for 8/9 bit-identical targets + explicit host-pinned public p256_point_pub_x86_64 exception (356e5a0fbaca830dc2afe23ed365b90e49f86d287a4956b8002aca2f69819908 x86_64 vs e5f48125ff05ce7344972a3fc4f7838bee402fc4a3b81b55d346f1eee702b8c2 aarch64, L2 cap); remains open until 9/9 cross-host byte parity is achieved."
+  note "Rebuild each target on ARM64 and x86-64 and compare full assembly digests."
+  covers "820dacd7-5b36-446c-ba11-dc30a8328140" digest "sha256-ears-utf8-v1:395ddaa24b13a896f13588f9e62f8c63962922ccb0b46c67ceb840b23530d97f"
+end
+
+requirement JasminSf003:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz" sha256 "9fb50ff4bc3780f44161423369f71a762e7da8ee6cf50d6dbc844bd7e3ac5777" symbol "sfj_k1_fp_mul"
+  code_pin "../../../libs/crypto_jasmin/jazz/x86_64/secp256k1_fn.jazz" sha256 "ea5f0b2b5efe3022a653e8561828b3bc42f2dfaacf26417816d982a381fb0acb" symbol "sfj_k1_fn_mul"
+  code_pin "../../../libs/crypto_jasmin/jazz/x86_64/p256_fp_mont.jazz" sha256 "d19f8b32289c22aef3421d8662e28c793ca69b03fbac6d66ecd3cb0bee2e93e2" symbol "sfj_p256_fp_mul_mont"
+  code_pin "../../../libs/crypto_jasmin/jazz/x86_64/p256_fn_mont.jazz" sha256 "6ef511b21056e823824e18b485873f2b4426f846ec71f1d3d5ca3a349a3a9937" symbol "sfj_p256_fn_mul"
+  x-evidence.lane "cryptoline"
+  x-release.requirement "JASMIN-SF-003"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-003-x86-64-limb-kernels"
+  intent "While the x86-64 accelerator is active, Silverfire SHALL use ADX/BMI2 Jasmin 4×64 arithmetic for the qualified Fp and Fn kernels on both curves."
+  gap-waiver "x86-64 ADX/BMI2 Jasmin Fp/Fn sources and generated .s shipped (L2 cap); CryptoLine and R10 release qualification remain open."
+  note "Compare against modular reference arithmetic with boundary operands and inspect emitted MULX, ADCX and ADOX."
+  covers "7f59a364-062d-46c8-9636-b47c19b0ff87" digest "sha256-ears-utf8-v1:a89d91b7fa8d7724163dfdd274f652b46a3038e09b7c1222c09a18469a4e6f72"
+end
+
+requirement JasminSf004:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_jasmin/jazz/aarch64/sfj_arm_leaves.jazz" sha256 "721e2e2dcff94cf8c69d3d59f3832e52f1233e421da922c57955678c18da7c99" symbol "sfj_arm_cselect256_ct"
+  code_pin "../../../libs/crypto_jasmin/jazz/aarch64/sfj_arm_leaves.jazz" sha256 "721e2e2dcff94cf8c69d3d59f3832e52f1233e421da922c57955678c18da7c99" symbol "sfj_arm_table_select_ct"
+  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/secp256k1_field_ct.c" sha256 "69a926f02bae1daf3d4aa1435fd407fa436cc94aad9005b19bb6f3a572d7b1c1" symbol "sfj_k1_fp_mul"
+  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/p256_field_ct.c" sha256 "4b4af721b28b8ef9546eb3bcfffe335652ab3de261aa5937675432624ea633c8" symbol "sfj_p256_fp_mul_mont"
+  x-evidence.lane "cbmc"
+  x-release.requirement "JASMIN-SF-004"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-004-armv8-a-hybrid-kernels"
+  intent "While the ARMv8-A accelerator is active, Silverfire SHALL use stock Jasmin addition and table selection with C11 4×64 wide arithmetic."
+  gap-waiver "ARMv8-A hybrid C11 + stock Jasmin leaves shipped (L2 cap); full R10 CBMC/Bitwuzla release receipt remains open."
+  note "Check bounds of C11 unsigned wide products and inspect the linked MUL/UMULH path."
+  covers "6fa15c9d-200a-4931-b0b7-563a95aec5ad" digest "sha256-ears-utf8-v1:8c6069b1b9ee89fadc9180df9374beb4500345fa6b6837ce0bb52278c3180492"
+end
+
+requirement JasminSf005:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_jasmin/jazz/x86_64/secp256k1_point_ct.jazz" sha256 "13438abb33ff55eaa726604ab025dabc03e94e1168a49e0347faf54ea4c347fa" symbol "comb_select_row32"
+  code_pin "../../../libs/crypto_jasmin/jazz/x86_64/p256_point_ct.jazz" sha256 "abda05391c1de6189d9fef76c59deca23a309d619a398553173df1ef3a227fcd" symbol "sfj_p256_scalar_mul_base_ct_x86"
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-005"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-005-jasmin-source-checks"
+  intent "Before enabling x86-64 kernels, the release SHALL pass the pinned Jasmin DOIT, speculative CT and safety checks for each exported slice."
+  gap-waiver "Jasmin DOIT + SCT verified across all 30/30 shipped x86-64 slices; jasmin-checksafety verified across all 4 field files (26/26 R3+R4 slices) + P-256 RCB sub-slices in JASMIN-MANIFEST.json, while full point-loop exports remain verified by DOIT + SCT + CBMC/Bitwuzla (11,753/11,753) + differential parity (L2 cap); remains open."
+  note "Run DOIT and speculative checks separately. Pin annotations, safety parameters and stdout/stderr."
+  covers "5730450c-ad0d-48b9-8418-b58fff55a71c" digest "sha256-ears-utf8-v1:cf19d0d380f99db52b33edadf0d2b6ac3f4f415aa2480b056b5a68b01eacacfb"
+end
+
+requirement JasminSf006:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_jasmin/jazz/aarch64/sfj_arm_leaves.jazz" sha256 "721e2e2dcff94cf8c69d3d59f3832e52f1233e421da922c57955678c18da7c99" symbol "sfj_arm_table_select_ct"
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-006"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-006-armv8-a-source-checks"
+  intent "Before enabling ARMv8-A Jasmin leaves, the release SHALL pass the pinned Jasmin DOIT check for each exported leaf."
+  gap-waiver "ARMv8-A Jasmin DOIT verified for exported leaves in JASMIN-MANIFEST.json (L2 cap); ARM SCT and safety remain unavailable; R10 gate open."
+  note "Check add256 and full-table select. Report ARM speculative checking and Jasmin safety as unavailable."
+  covers "7928c559-2f95-4046-b42a-cfd2f1142470" digest "sha256-ears-utf8-v1:aeae91a9317bb5e9e0a9de5405ee26d19a448751c6104c9c08e7a4c86e993c93"
+end
+
+requirement JasminSf007:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-007"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-007-negative-assurance-controls"
+  intent "When a check receives its in-scope defective control, the assurance suite SHALL detect the defect."
+  gap-waiver "Lean 4 premise-drop negative controls active in spec/JasminSilverfireProofAudit.lean; full R10 C/Jasmin defective-control replay remains open."
+  note "Inject a tainted branch or address, carry defect, omitted wipe and stale dependency in separate fixtures. Run a matched positive control."
+  covers "ab8cf98c-5aa1-4d5b-9f04-c5ff55cb5a23" digest "sha256-ears-utf8-v1:30fd4c02bef9833fb83a15d3481011b394761bef8ab81bf5e80e556769f5471a"
+end
+
+requirement JasminSf008:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-008"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-008-coarse-native-abi"
+  intent "When a caller selects a native accelerator, the bridge SHALL use one native call per complete public verify or guarded signing attempt."
+  gap-waiver "Coarse ABI layout proved at model scope (JasminSfModelAbiV1Layout); sf_jasmin_abi.{h,c} code pins & R10 call-count receipt deferred until R9 lands."
+  note "Scope the call count by operation. Verify sizes, offsets, status codes and pointer lifetime on both ABIs."
+  covers "c82ca275-41ac-47f9-b3b6-43699d8cb488" digest "sha256-ears-utf8-v1:b188e65f8f717ff8bde9b17b6c137fab5e6921cf557164ec1187c85b61f6cd71"
+end
+
+requirement JasminSf009:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_ffi/secret_arena.mbt" sha256 "4ed5e1da36c4d98d31119372be3b3611407e157dccd398a72680b6eb54102917" symbol "secret_arena_policy_flags"
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "VaultHandleSecp256k1::alloc_from_bytes"
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "VaultHandleP256::alloc_from_bytes"
+  x-evidence.lane "c11-asan-canary"
+  x-release.requirement "JASMIN-SF-009"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-009-native-secret-workspace"
+  intent "While a native signing attempt is active, Silverfire SHALL confine secret buffers to the guarded, locked, non-forking, non-dumpable workspace."
+  gap-waiver "Guarded vault handles and arena policy wired (L2 cap); R10 ASan/canary workspace confinement receipt remains open."
+  note "Inspect and test allocations, guarded frame extent, transient spills and invalid-handle rejection."
+  covers "f559ab97-2bfc-4f9e-86f4-10b5bfe90b22" digest "sha256-ears-utf8-v1:10a6eeb471245c18273fbbecb6df306974054989797a5886847e342d99f53409"
+end
+
+requirement JasminSf010:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "c05dc9255c0809b3929491c401176985d7425197da10645b185239d4360182ac" symbol "mbcrypto_secret_arena_slot_is_wiped_domain"
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "VaultHandleSecp256k1::wipe_and_free"
+  x-evidence.lane "binsec"
+  x-release.requirement "JASMIN-SF-010"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-010-stack-and-buffer-erasure"
+  intent "When a native kernel returns on any exit, Silverfire SHALL erase its secret stack slots and guarded scratch before reuse."
+  gap-waiver "Jasmin -stack-zero loopSCT/loop and vault arena erasure wired (L2 cap); R10 BINSEC/epilogue erasure receipt remains open."
+  note "Inspect the actual epilogues, C spills and guarded buffer readback on success and error paths."
+  covers "d32c3b99-4319-4b19-bbb0-d99f7b4ee8b7" digest "sha256-ears-utf8-v1:ebea961b6f9cb2d580606cdbac6f0fdb2fc4033a587ed74e4774737fe3897598"
+end
+
+requirement JasminSf011:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-011"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-011-dispatch-and-fallback"
+  intent "When a candidate lacks a required public capability or release qualification, Silverfire SHALL select its qualified baseline before accessing secrets."
+  gap-waiver "Runtime ADX/BMI2 & ARMv8.4-DIT dispatch shipped (L2 cap); sf_jasmin_dispatch.c code pin & R10 masked-capability receipt remain open."
+  note "Mask ADX and BMI2 separately, disable the ARM profile and force an in-flight failure. Verify selection and absence of a second attempt."
+  covers "34908619-4a03-4c78-91c3-1c65f37e109d" digest "sha256-ears-utf8-v1:844460330a0a990468475bb5c07a9c5e9da2009b9ba11f2c353bc2fbcf4f0f0b"
+end
+
+requirement JasminSf012:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "oracle-replay"
+  x-release.requirement "JASMIN-SF-012"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-012-four-target-oracle-parity"
+  intent "When replaying deterministic fixtures, Silverfire SHALL match the portable MoonBit outputs and statuses across native, wasm, wasm-gc and js."
+  gap-waiver "Candidate implementation and binding evidence are owed. This row grants no release credit."
+  note "Compare supported operations and use test-only signer fixtures for managed verification targets. Include range and encoding failures."
+  covers "81ccc6fc-8507-4466-a5d9-a9fe1110b995" digest "sha256-ears-utf8-v1:1650f9fd7df0a030a6e6a15fbccf219cde26aae3c476121ac23f8502e7c39f28"
+end
+
+requirement JasminSf013:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "oracle-replay"
+  x-release.requirement "JASMIN-SF-013"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-013-reference-suites"
+  intent "Before release, Silverfire SHALL pass both Wycheproof groups and the applicable BIP-340 and Order-13 fixtures."
+  gap-waiver "Candidate implementation and binding evidence are owed. This row grants no release credit."
+  note "Replay the 464/464 and 484/484 groups. Keep Order-13 results scoped to the toy model."
+  covers "77e695a1-3bea-4fd7-88cf-432b7bc8afa8" digest "sha256-ears-utf8-v1:8fe09f5d34895b63e182f4d65b20339430f078192659971da21cffd9524aa496"
+end
+
+requirement JasminSf014:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "VaultHandleSecp256k1::derive_rfc6979_k_strict"
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "VaultHandleP256::derive_rfc6979_k_strict"
+  x-evidence.lane "ct-receipt"
+  x-release.requirement "JASMIN-SF-014"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-014-fixed-window-nonce-derivation"
+  intent "When ECDSA derives a nonce, Silverfire SHALL preserve the SF-01 retry_idx + 5 schedule and its pinned-order exhaustion behavior."
+  gap-waiver "SF-01 schedule proved at model scope (JasminSfModelSf01RetryWindow) and wired in crypto_ffi (L2 cap); R10 CT receipt remains open."
+  note "Check attempt 0 and the retry limit, natural rejection, exhaustion and invalid-order negative controls."
+  covers "0941fc4d-402d-41be-b5ab-fe2706421940" digest "sha256-ears-utf8-v1:051e0fed78a083c3b17bec3924dbb558028e399e0f73c23e2f3cc14f07b2760a"
+end
+
+requirement JasminSf015:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_ffi/ecdsa_vault/vault.mbt" sha256 "b4f59819ec0b7427ec49eeaf5d8180d528b062a6588940ff503111d0fd4ed30f" symbol "new_durable_signer"
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-015"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-015-stored-key-self-verification"
+  intent "When a signing attempt produces a candidate, the vault SHALL verify it against the stored public key before release."
+  gap-waiver "Stored-key self-verify preserved in ecdsa_vault (L2 cap); R10 CRYPTO-Q4 fault-control receipt remains open."
+  note "Use CRYPTO-Q4 stored-Q fault controls. Require withholding and a durable failure on mismatch."
+  covers "efed46ad-286d-4455-a197-cf5900be97ee" digest "sha256-ears-utf8-v1:28d8cb8e421f3fb8b0cc36987c78b6520479a3e9bf8a05740026911fc6975967"
+end
+
+requirement JasminSf016:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_ffi/ecdsa_vault/vault.mbt" sha256 "b4f59819ec0b7427ec49eeaf5d8180d528b062a6588940ff503111d0fd4ed30f" symbol "recover_durable_signer"
+  x-evidence.lane "quint"
+  x-release.requirement "JASMIN-SF-016"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-016-durable-nonce-lifecycle"
+  intent "When a native signing attempt crosses a custody transition, the vault SHALL preserve the existing one-use reservation, terminal flush and crash fence."
+  gap-waiver "O(1) wal.v3 durable custody landed in R8 (L2 cap); R10 Quint/fault-fixture replay receipt remains open."
+  note "Model reserve, sign, verify, terminal flush, restart and compaction. Replay the existing I/O fault fixtures on the implementation."
+  covers "e4552002-2e11-4052-b2b3-7be5d8398b1e" digest "sha256-ears-utf8-v1:b14ea8898e33b52c7552bc3c819ea3f0522651e9b641d1d37c6f65b1817ad274"
+end
+
+requirement JasminSf017:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_jasmin/csrc/cbmc_harness_k1_field.c" sha256 "108b536ad02804a1613d75d2cd9b9566256ce1f79af8b690670fd599909bf0f4" symbol "main"
+  code_pin "../../../libs/crypto_jasmin/csrc/cbmc_harness_p256_field.c" sha256 "5dbad7fd85adbf2a2d4725f2be2762d058dd3932ffe6f8a4cc4314ad13d848fc" symbol "main"
+  code_pin "../../../libs/crypto_jasmin/csrc/cbmc_harness_k1_point.c" sha256 "630666b39d6e090852017be20ecb4f7158014b590affe5792cf523db623c15bd" symbol "main"
+  code_pin "../../../libs/crypto_jasmin/csrc/cbmc_harness_p256_point.c" sha256 "ccfb95b6d972b33a72c5f493acf1de8593d997f5679f0ac79bc6491025f509ef" symbol "main"
+  x-evidence.lane "cbmc"
+  x-release.requirement "JASMIN-SF-017"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-017-c11-bounded-safety"
+  intent "Before enabling the ARMv8-A candidate, the release SHALL pass CBMC with Bitwuzla on the C11 bridge and wide arithmetic."
+  gap-waiver "CBMC/Bitwuzla harnesses shipped for all 4 ARMv8-A suites (L2 cap); R10 release receipt remains open."
+  note "Pin complete targets, safe-argument contracts, unwind completeness, object bounds and arithmetic checks."
+  covers "ce72e506-d147-4d0a-950b-486342656a0f" digest "sha256-ears-utf8-v1:0139fcfaba2751bc0e05b4e5f9810d825b57481309b477c6c5fcd94c0c0f5af5"
+end
+
+requirement JasminSf018:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "binsec"
+  x-release.requirement "JASMIN-SF-018"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-018-machine-code-constant-time-scope"
+  intent "Before enabling a native candidate, the release SHALL pass a scoped relational check of the linked control flow, addresses and erasure."
+  gap-waiver "Candidate implementation and binding evidence are owed. This row grants no release credit."
+  note "Replay bound linked objects, full call coverage and both analyzer input classes. Reject unmodeled instructions or exits."
+  covers "a2bc8a40-84da-4d1e-b81b-47ba5bb5ef1c" digest "sha256-ears-utf8-v1:123ce2bdffa85b49fb852f087a70813db2bf14fe582c4784c015feddd5266543"
+end
+
+requirement JasminSf019:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "llvm-ct-smt"
+  x-release.requirement "JASMIN-SF-019"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-019-three-lane-guard"
+  intent "When assembling a release candidate, the release SHALL check C assembly, C IR and native linked disassembly for applicable secret-path violations."
+  gap-waiver "Candidate implementation and binding evidence are owed. This row grants no release credit."
+  note "Run GCC and Clang at O2 with assembly plus Clang IR. Inspect Jasmin output and linked paths with objdump and exact function maps."
+  covers "8bdf4274-217d-46f6-bf2a-e689277d9809" digest "sha256-ears-utf8-v1:823e5f897c90b92a125f56b962a039f6ec9badcca0fb1ec92a5a2ec2c8a86db6"
+end
+
+requirement JasminSf020:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "dudect"
+  x-release.requirement "JASMIN-SF-020"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-020-dual-host-timing-gate"
+  intent "Before enabling a native candidate, the release SHALL pass the pinned dudect acceptance profiles on ARM64 and x86-64."
+  gap-waiver "Candidate implementation and binding evidence are owed. This row grants no release credit."
+  note "Record idle and 16-worker saturation, fixed/random and natural rejection classes, each |t| < 4.5 and a leaky |t| > 10 control."
+  covers "51e0ad85-305f-42b2-8b88-543572c33f93" digest "sha256-ears-utf8-v1:6af54ea79c72e7c6dfbf986ba99bf5a3a55540eea6f4ff51f307203354053345"
+end
+
+requirement JasminSf021:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "oracle-replay"
+  x-release.requirement "JASMIN-SF-021"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-021-differential-fuzzing"
+  intent "Before release, Silverfire SHALL replay at least 100,000 pinned-seed Tribble differential cases against the portable path and reference implementations."
+  gap-waiver "Candidate implementation and binding evidence are owed. This row grants no release credit."
+  note "Record seed, corpus, curve and operation split, oracle revisions and failures."
+  covers "4500f7e0-b5e3-4648-afcc-b66583b835d4" digest "sha256-ears-utf8-v1:aad0e4eb643cf5cb90c55c4f29ffe642eb9a7eb16f1c62cfb5c2d1071f41f30b"
+end
+
+requirement JasminSf022:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-022"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-022-verify-only-worker-linkage"
+  intent "While the native worker pool runs, Silverfire SHALL use posix_spawn plus exec of a worker with a verify-only link closure."
+  gap-waiver "Candidate implementation and binding evidence are owed. This row grants no release credit."
+  note "Check nm, relocations, worker launch and exit receipts. Check both release ELF and unstripped audit twin."
+  covers "8019eb3a-9753-4960-8ccb-a06e4e4839ab" digest "sha256-ears-utf8-v1:bc342e064903cf0489079213ffef2278d8cc9bdf784c954e832cbe74b6bfeb1a"
+end
+
+requirement JasminSf023:
+  status open
+  scope model
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-release.requirement "JASMIN-SF-023"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-023-a4-hardware-timing-boundary"
+  intent "The release SHALL record hardware DOIT/DIT as a permanently open, non-upgradable trust boundary."
+  gap-waiver "Permanent trust boundary. No release-proof credit is claimed."
+  note "Record CPU, runtime state and policy for DOITM or DIT. A timing or instruction result cannot close A4."
+  covers "3289f2c9-255b-42a7-922a-f02ad2e024b6" digest "sha256-ears-utf8-v1:3dbea8a0fc98388f5e70612c6ba90c40048e27d689929b5a887f4dca7b69edc4"
+end
+
+requirement JasminSf024:
+  status open
+  scope model
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "NonUpgradableEvidence"
+  x-evidence.upgradable "false"
+  x-release.requirement "JASMIN-SF-024"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-024-coq-constant-time-proof-cone"
+  intent "The release SHALL record unlinked Coq constant-time preservation as a permanently open, non-upgradable trust boundary."
+  gap-waiver "Permanent trust boundary. No release-proof credit is claimed."
+  note "Trace the pinned compilation theorem and proof imports. An unlinked CT result receives zero artifact credit."
+  covers "db715d1f-c617-4356-b57f-3c79517ba29b" digest "sha256-ears-utf8-v1:a8ceac54f37b5fa448348ddd041c4c6e61df0fb41298a4066a01067142a750a9"
+end
+
+requirement JasminSf025:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-025"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-025-evidence-ceiling-and-provenance"
+  intent "The release SHALL cap Jasmin implementation evidence at L2 until a kernel-checked functional proof binds the exact shipped implementation."
+  gap-waiver "All Jasmin implementation rows remain capped at L2 (no implementation L3 claims); R10 final provenance audit remains open."
+  note "Review the exact evidence kind, artifact, premises, proof dependencies and code pins. Preserve the evidence classes when a stronger result is added."
+  covers "103d3bb2-1075-4b63-9ccd-176217eb3acf" digest "sha256-ears-utf8-v1:06cfefa8cd50747cc824e34ca20d2c2f18551128e8bca09a472c5e276eece415"
+end
+
+requirement JasminSf026:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-026"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-026-matched-benchmark-scopes"
+  intent "When publishing a latency comparison, the release SHALL compare matching workload scopes and publish per-host configuration, median and p95."
+  gap-waiver "Candidate implementation and binding evidence are owed. This row grants no release credit."
+  note "Separate parsed and end-to-end verify, signing-only and durable custody, and browser startup and kernel timings."
+  covers "74a8eb59-ee47-4627-ab3b-9fd486098f86" digest "sha256-ears-utf8-v1:1044d5b0f9671828012d323a06be2a9f2f6fe1b2e99a02334171de973cc59d5b"
+end
+
+requirement JasminSf027:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_jasmin/jazz/x86_64/secp256k1_fp.jazz" sha256 "9fb50ff4bc3780f44161423369f71a762e7da8ee6cf50d6dbc844bd7e3ac5777" symbol "sfj_k1_fp_inv_ct"
+  code_pin "../../../libs/crypto_jasmin/jazz/x86_64/p256_fp_mont.jazz" sha256 "d19f8b32289c22aef3421d8662e28c793ca69b03fbac6d66ecd3cb0bee2e93e2" symbol "sfj_p256_fp_inv_ct"
+  code_pin "../../../libs/crypto_jasmin/jazz/x86_64/p256_fn_mont.jazz" sha256 "6ef511b21056e823824e18b485873f2b4426f846ec71f1d3d5ca3a349a3a9937" symbol "sfj_p256_fn_inv_ct"
+  code_pin "../../../libs/crypto_ffi/csrc/mbcrypto.c" sha256 "c05dc9255c0809b3929491c401176985d7425197da10645b185239d4360182ac" symbol "mbcrypto_safegcd62_divsteps_ct"
+  x-evidence.lane "cryptoline"
+  x-release.requirement "JASMIN-SF-027"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-027-field-domain-correctness"
+  intent "When operating on Fp or Fn, the kernels SHALL preserve the curve-specific residue representation and return the specified canonical result at the bridge."
+  gap-waiver "Algebraic Montgomery/folding/SafeGCD invariants proved at model scope (L2 implementation cap); CryptoLine and R10 release qualification remain open."
+  note "Cover widened Montgomery subtraction, top carry, separate constants, secp256k1 folding, fixed-step inversion and zero handling."
+  covers "1cb9899b-0cdf-402d-8c46-201f61a7780d" digest "sha256-ears-utf8-v1:b3acd0f38373ca6a1783022c6e8813d2660df7bdd6481df576fc2fdd64bcd223"
+end
+
+requirement JasminSf028:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/secp256k1_point_ct.c" sha256 "d494e3d0e1fd931a7e3325fc44088a80a38f498fc7373565ba2a199ebf4f767d" symbol "sfj_k1_scalar_mul_base_ct_arm"
+  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/p256_point_ct.c" sha256 "fffacac404fc576cc5178dc64024a18c986c2ffc8f213dd5ef0d6b5660bdd550" symbol "sfj_p256_scalar_mul_base_ct_arm"
+  x-evidence.lane "binsec"
+  x-release.requirement "JASMIN-SF-028"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-028-secret-comb-selection"
+  intent "When signing with a fixed-base comb, the kernel SHALL preserve the blinded scalar width and select entries with a full masked scan."
+  gap-waiver "Fixed-base CT comb kernels shipped (L2 cap); R10 BINSEC address-trace receipt remains open."
+  note "Test final carry, zero digit, signed negation, infinity, table digest and the actual emitted address trace."
+  covers "63bc4fa6-328d-4003-b53e-8d91e9665204" digest "sha256-ears-utf8-v1:ca06e2739ba69ee8f3d57b187443af7081f2429dd328b8090db31dacc1a85555"
+end
+
+requirement JasminSf029:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-029"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-029-portable-target-boundaries"
+  intent "While a portable target runs, Silverfire SHALL preserve the existing pure MoonBit crypto path and the target's signing capability boundary."
+  gap-waiver "Candidate implementation and binding evidence are owed. This row grants no release credit."
+  note "Check managed target link manifests, capability surfaces and the separate non-extractable P-256 browser path."
+  covers "57308b1a-5dc5-4cfa-8317-341901e6093b" digest "sha256-ears-utf8-v1:f45e3a03e05cc03f3e532117bb2a876ffc005b28e6eb10c09082a824f5cc1174"
+end
+
+requirement JasminSf030:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-030"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-030-browser-worker-lifecycle"
+  intent "When a browser receives a secp256k1 signing request, the one-shot worker SHALL erase its linear-memory secret state before termination."
+  gap-waiver "R7 one-shot browser worker landed; R10 cross-target verification closure remains open."
+  note "Exercise success, cancellation, error, wipe counterchecks and a zero-secret standby worker."
+  covers "eb259c97-cccf-4f4e-8446-f4defff795e7" digest "sha256-ears-utf8-v1:827c747975736b5280b3af4a922bc035aa48bdf3fc9c95a195419c96b0fd10f3"
+end
+
+requirement JasminSf031:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "sf_mbcrypto_build_fingerprint"
+  code_pin "../../../libs/crypto_ffi/vault_handle.mbt" sha256 "7346744381f22a60d72d4b4a1d5b96c0bdf9fd0d9a5a0da6378caca4f8ee7fac" symbol "verify_mbcrypto_source_sha256"
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-031"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-031-native-dependency-freshness"
+  intent "When a native input changes, the build SHALL invalidate the affected MoonBit native object and release receipt."
+  gap-waiver "Build fingerprint & source SHA-256 checks wired in crypto_ffi (L2 cap); R10 transitive-include invalidation receipt remains open."
+  note "Mutate a transitive include and a generated table. Compare incremental build, clean build and final linked ranges."
+  covers "17d0e61b-42e5-4e30-8f4f-7b055d85361c" digest "sha256-ears-utf8-v1:a704d56e97a4456ae030b582f53968e4ac35cefd2cc4d21f4cf91241ff942bff"
+end
+
+requirement JasminSf032:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-032"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-032-indexed-batch-results"
+  intent "When a multicore verification chunk completes or fails, Silverfire SHALL preserve the exact per-index serial API verdicts."
+  gap-waiver "R9 multicore batch verification in flight; R10 worker-check receipt remains open."
+  note "Test zero s, malformed members, entropy failures, invalid chunks, WorkerLost and deterministic order for W = 1..16."
+  covers "6d77fd74-3751-4eaa-8b73-01e43c2c70ec" digest "sha256-ears-utf8-v1:1ac9835c1ab0c223466f1495ec3a4dd1f13522193ab2bfcc614ee681a27f7560"
+end
+
+requirement JasminSf033:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-033"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-033-release-gates-and-live-pins"
+  intent "Before shipping, the release SHALL pass the Silverfire hard gates with live source and shipped-artifact bindings."
+  gap-waiver "Live source pins & Lean model vacuity controls active; R10 final CAG/Warden/bounded-audit freeze gate remains open."
+  note "Run CAG-01..36, WD-CAG-001..006, the existing receipt checks, MARS check/audit and the bounded audit. Leave unfinished lanes open."
+  covers "d291b797-465c-4730-a405-c69cbb407f74" digest "sha256-ears-utf8-v1:26a3210c718319cc525341e4a37a5a43f9e87ff754a1a14d59523c1afada2a4d"
+end
+
+requirement JasminSf034:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  x-evidence.lane "native-test"
+  x-release.requirement "JASMIN-SF-034"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-034-target-specific-release-claims"
+  intent "When describing an enabled target, the release documentation SHALL identify its backend, fallback, checked artifacts and applicable evidence scope."
+  gap-waiver "R10 documentation publication and target-claim audit remain open."
+  note "Inspect README.md and site/silverfire/. Verify that the ARM labels name the hybrid and the portable labels name the actual capability."
+  covers "8f45d377-c0a5-40e5-b43c-e93bef70d212" digest "sha256-ears-utf8-v1:c5ea160f2030aeef55c531721491116c9a3e7af786efad6f388e8da6be679829"
+end
+
+requirement JasminSf035:
+  status open
+  scope implementation
+  priority MUST
+  owner "Silverfire"
+  role gap
+  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/secp256k1_point_pub.c" sha256 "f960533a496c9c073adb4f6d8008c6afd0b18cd360f1fb1f580f2ba7dac7cebe" symbol "sfj_k1_verify_ecdsa_arm"
+  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/secp256k1_point_pub.c" sha256 "f960533a496c9c073adb4f6d8008c6afd0b18cd360f1fb1f580f2ba7dac7cebe" symbol "sfj_k1_verify_bip340_arm"
+  code_pin "../../../libs/crypto_jasmin/csrc/aarch64/p256_point_pub.c" sha256 "88d0800a0e1b4ce3db3500731cba76a87cd89f2169f555bb349d7122dc1d73c5" symbol "sfj_p256_verify_arm"
+  x-evidence.lane "cryptoline"
+  x-release.requirement "JASMIN-SF-035"
+  trace "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-035-suite-specific-group-verification"
+  intent "When a native verifier accepts an ECDSA or BIP-340 input, it SHALL satisfy the selected suite's group equation and range rules."
+  gap-waiver "Coarse ARMv8-A & x86-64 ECDSA/BIP-340 verify kernels shipped (L2 cap); CryptoLine and R10 release qualification remain open."
+  note "Check complete point formulas and equality cases, including ECDSA r+n and BIP-340 even-y and tagged challenge boundaries."
+  covers "9c8181e4-e105-4a03-b295-e5c90b90bb7d" digest "sha256-ears-utf8-v1:494be2159607b6442f63bd479b4cc1ec4a5b86d68ceed8b14ce53d68b181bbce"
+end
+
+-- ============================================================================
+-- Model-Scope Lean 4.35.0 Algebraic Invariants + Witness & Drop Controls
+-- (Model scope ONLY — never promotes Jasmin implementation rows above L2)
+-- ============================================================================
+
+requirement JasminSfModelMontP256N0Inv:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Silverfire"
+  x-evidence.lane "lean4"
+  x-evidence.control "mars_mont_p256_witness witnesses p_256 with n0'=1; mars_mont_p256_drop_n0inv_valid refutes cancellation when n0' is mutated to 2."
+  trace "../../../spec/JasminSilverfireProofAudit.lean#mars_mont_low_cancel"
+  subject m : `Nat`
+  subject n0inv : `Nat`
+  subject t : `Nat`
+  WHERE n0inv_valid : `(n0inv * m + 1) % JasminSilverfireProofAudit.W64 = 0`
+  THE `JasminSilverfireProofAudit.montLowCancel` SHALL PROVE `JasminSilverfireProofAudit.montLowCancel m n0inv t = 0`
+  proof lean `JasminSilverfireProofAudit.mars_mont_low_cancel`
+  witness `JasminSilverfireProofAudit.mars_mont_p256_witness`
+  drop n0inv_valid `JasminSilverfireProofAudit.mars_mont_p256_drop_n0inv_valid`
+  fidelity exact
+  note "Model-scope algebraic invariant for p_256 === -1 (mod 2^64) -> n0' = 1 and 64-bit Montgomery low-word cancellation; 0 sorry, standard axioms only."
+end
+
+requirement JasminSfModelMontN256N0Inv:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Silverfire"
+  x-evidence.lane "lean4"
+  x-evidence.control "mars_mont_n256_witness witnesses n_256 with n0'=0xccd1c8aaee00bc4f; mars_mont_n256_drop_n0inv_mod_w64 refutes 2^64 divisibility on LSB-corrupted 0xccd1c8aaee00bc4e."
+  trace "../../../spec/JasminSilverfireProofAudit.lean#mars_mont_redc_step64_exact"
+  subject m : `Nat`
+  subject n0inv : `Nat`
+  subject t : `Nat`
+  WHERE n0inv_mod_w64 : `(n0inv * (m % JasminSilverfireProofAudit.W64) + 1) % JasminSilverfireProofAudit.W64 = 0`
+  THE `JasminSilverfireProofAudit.montRedcStep64` SHALL PROVE `∃ u : Nat, JasminSilverfireProofAudit.W64 * u = t + ((t * n0inv) % JasminSilverfireProofAudit.W64) * m`
+  proof lean `JasminSilverfireProofAudit.mars_mont_redc_step64_exact`
+  witness `JasminSilverfireProofAudit.mars_mont_n256_witness`
+  drop n0inv_mod_w64 `JasminSilverfireProofAudit.mars_mont_n256_drop_n0inv_mod_w64`
+  fidelity exact
+  note "Model-scope algebraic invariant for n_256 (n0'=0xccd1c8aaee00bc4f) and n_k1 (n0'=0x4b0dff665588b13f) exact 64-bit Montgomery REDC quotient divisibility & congruence; 0 sorry, standard axioms only."
+end
+
+requirement JasminSfModelSecp256k1Fold:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Silverfire"
+  x-evidence.lane "lean4"
+  x-evidence.control "mars_secp256k1_fold256_witness witnesses k1_p_c = 2^32 + 977; mars_secp256k1_fold256_drop_fold_const refutes folding when 977 is mutated to 976."
+  trace "../../../spec/JasminSilverfireProofAudit.lean#mars_secp256k1_fold256"
+  subject lo : `Nat`
+  subject hi : `Nat`
+  subject c : `Nat`
+  WHERE fold_const : `c = JasminSilverfireProofAudit.k1_p_c`
+  THE `JasminSilverfireProofAudit.k1Fold256` SHALL PROVE `lo + JasminSilverfireProofAudit.R256 * hi = JasminSilverfireProofAudit.k1Fold256 lo hi c + JasminSilverfireProofAudit.p_k1 * hi`
+  proof lean `JasminSilverfireProofAudit.mars_secp256k1_fold256`
+  witness `JasminSilverfireProofAudit.mars_secp256k1_fold256_witness`
+  drop fold_const `JasminSilverfireProofAudit.mars_secp256k1_fold256_drop_fold_const`
+  fidelity exact
+  note "Model-scope exact algebraic folding identity for secp256k1 2^256 === 2^32 + 977 (mod p_k1); 0 sorry, standard axioms only."
+end
+
+requirement JasminSfModelSafeGcd59Bounds:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Silverfire"
+  x-evidence.lane "lean4"
+  x-evidence.control "mars_safegcd59_witness witnesses 10 * 59 = 590 >= 590; mars_safegcd59_drop_schedule and mars_safegcd59_drop_floor refute truncated 9 * 59 = 531."
+  trace "../../../spec/JasminSilverfireProofAudit.lean#mars_safegcd59_bound"
+  subject batch_width : `Nat`
+  subject batches : `Nat`
+  subject min_steps : `Nat`
+  WHERE schedule_covers_min : `min_steps ≤ batch_width * batches`
+  WHERE min_ge_590 : `JasminSilverfireProofAudit.safegcd_half_delta_bound_256 ≤ min_steps`
+  THE `JasminSilverfireProofAudit.safegcdTotalSteps` SHALL PROVE `JasminSilverfireProofAudit.safegcd_half_delta_bound_256 ≤ JasminSilverfireProofAudit.safegcdTotalSteps batch_width batches`
+  proof lean `JasminSilverfireProofAudit.mars_safegcd59_bound`
+  witness `JasminSilverfireProofAudit.mars_safegcd59_witness`
+  drop schedule_covers_min `JasminSilverfireProofAudit.mars_safegcd59_drop_schedule`
+  drop min_ge_590 `JasminSilverfireProofAudit.mars_safegcd59_drop_floor`
+  fidelity exact
+  note "Model-scope step-count bound for x86-64 Jasmin SafeGCD (10 * 59 = 590 >= 590) and portable SafeGCD30 (20 * 30 = 600 >= 590); 0 sorry, standard axioms only."
+end
+
+requirement JasminSfModelSafeGcd62Bounds:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Silverfire"
+  x-evidence.lane "lean4"
+  x-evidence.control "mars_safegcd62_witness witnesses 12 * 62 = 744 >= 741; mars_safegcd62_drop_schedule and mars_safegcd62_drop_floor refute truncated 11 * 62 = 682."
+  trace "../../../spec/JasminSilverfireProofAudit.lean#mars_safegcd62_bound"
+  subject batch_width : `Nat`
+  subject batches : `Nat`
+  subject min_steps : `Nat`
+  WHERE schedule_covers_min : `min_steps ≤ batch_width * batches`
+  WHERE min_ge_741 : `JasminSilverfireProofAudit.safegcd_standard_bound_256 ≤ min_steps`
+  THE `JasminSilverfireProofAudit.safegcdTotalSteps` SHALL PROVE `JasminSilverfireProofAudit.safegcd_standard_bound_256 ≤ JasminSilverfireProofAudit.safegcdTotalSteps batch_width batches`
+  proof lean `JasminSilverfireProofAudit.mars_safegcd62_bound`
+  witness `JasminSilverfireProofAudit.mars_safegcd62_witness`
+  drop schedule_covers_min `JasminSilverfireProofAudit.mars_safegcd62_drop_schedule`
+  drop min_ge_741 `JasminSilverfireProofAudit.mars_safegcd62_drop_floor`
+  fidelity exact
+  note "Model-scope step-count bound for guarded C11 vault SafeGCD62 (12 * 62 = 744 >= 741); 0 sorry, standard axioms only."
+end
+
+requirement JasminSfModelAbiV1Layout:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Silverfire"
+  x-evidence.lane "lean4"
+  x-evidence.control "mars_abi_v1_layout_witness witnesses (4, 4, 32, 64, 64) -> (40, 104, 168, 40); mars_abi_v1_layout_drop_header and mars_abi_v1_layout_drop_payload refute mutated widths."
+  trace "../../../spec/JasminSilverfireProofAudit.lean#mars_abi_v1_layout"
+  subject wAbi : `Nat`
+  subject wSuite : `Nat`
+  subject wDigest : `Nat`
+  subject wPub : `Nat`
+  subject wSig : `Nat`
+  WHERE header_widths : `wAbi = 4 ∧ wSuite = 4 ∧ wDigest = 32`
+  WHERE payload_widths : `wPub = 64 ∧ wSig = 64`
+  THE `JasminSilverfireProofAudit.sfjVerifyTotalSize` SHALL PROVE `JasminSilverfireProofAudit.sfjVerifyPubOffset wAbi wSuite wDigest = 40 ∧ JasminSilverfireProofAudit.sfjVerifySigOffset wAbi wSuite wDigest wPub = 104 ∧ JasminSilverfireProofAudit.sfjVerifyTotalSize wAbi wSuite wDigest wPub wSig = 168 ∧ JasminSilverfireProofAudit.sfjAttemptTotalSize wAbi wSuite wDigest = 40`
+  proof lean `JasminSilverfireProofAudit.mars_abi_v1_layout`
+  witness `JasminSilverfireProofAudit.mars_abi_v1_layout_witness`
+  drop header_widths `JasminSilverfireProofAudit.mars_abi_v1_layout_drop_header`
+  drop payload_widths `JasminSilverfireProofAudit.mars_abi_v1_layout_drop_payload`
+  fidelity exact
+  note "Model-scope ABI v1 struct offset/size arithmetic matching sf_jasmin_abi.h (168/40/104 and 40/8); 0 sorry, standard axioms only."
+end
+
+requirement JasminSfModelSf01RetryWindow:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Silverfire"
+  x-evidence.lane "lean4"
+  x-evidence.control "mars_sf01_retry_window_witness witnesses retry_idx=0, extra_rounds=4 -> window=5 (non-zero); mars_sf01_retry_window_drop_retry (17) and mars_sf01_retry_window_drop_extra (0) refute weakened hypotheses."
+  trace "../../../spec/JasminSilverfireProofAudit.lean#mars_sf01_retry_window"
+  subject retry_idx : `Nat`
+  subject extra_rounds : `Nat`
+  WHERE retry_in_bounds : `retry_idx ≤ 16`
+  WHERE extra_ge_four : `4 ≤ extra_rounds`
+  THE `JasminSilverfireProofAudit.sf01FixedWindow` SHALL PROVE `5 ≤ JasminSilverfireProofAudit.sf01FixedWindow retry_idx extra_rounds ∧ 0 < JasminSilverfireProofAudit.sf01FixedWindow retry_idx extra_rounds ∧ retry_idx < JasminSilverfireProofAudit.sf01FixedWindow retry_idx extra_rounds ∧ JasminSilverfireProofAudit.sf01FixedWindow retry_idx 4 ≤ 21`
+  proof lean `JasminSilverfireProofAudit.mars_sf01_retry_window`
+  witness `JasminSilverfireProofAudit.mars_sf01_retry_window_witness`
+  drop retry_in_bounds `JasminSilverfireProofAudit.mars_sf01_retry_window_drop_retry`
+  drop extra_ge_four `JasminSilverfireProofAudit.mars_sf01_retry_window_drop_extra`
+  fidelity exact
+  note "Model-scope SF-01 RFC 6979 fixed-window schedule (retry_idx + 5 in [5, 21] for retry_idx <= 16); 0 sorry, standard axioms only."
+end
+
+-- ============================================================================
+-- Pinned Shipped Jasmin Manifest & Generated Assembly Evidence (L2 Ceiling)
+-- ============================================================================
+
+evidence EvJasminManifestAndAssembly:
+  kind test
+  label derived
+  tool jasminc
+  file "../../../libs/crypto_jasmin/gen/JASMIN-MANIFEST.json" sha256 "6d224750da6b08ea7ab21e3245a853c97a5bdda32a54fad72e865dea136cdec5"
+  x-receipt.k1-fp-asm "../../../libs/crypto_jasmin/gen/x86_64/secp256k1_fp.s"
+  x-receipt.k1-fp-asm-sha256 "a58c2a7729e6311b6b6fe6fa07ab410008ebfe8e6138f4b92e9058892613820f"
+  x-receipt.k1-fn-asm "../../../libs/crypto_jasmin/gen/x86_64/secp256k1_fn.s"
+  x-receipt.k1-fn-asm-sha256 "30851ca77dde017cd34d6a8301b4eb3230c3e615c86200c2407684a901592923"
+  x-receipt.p256-fp-asm "../../../libs/crypto_jasmin/gen/x86_64/p256_fp_mont.s"
+  x-receipt.p256-fp-asm-sha256 "9a1f11d027f640fdf443a841f8bc4a0d45d592b8a0d472279ce7cbeeecae95d1"
+  x-receipt.p256-fn-asm "../../../libs/crypto_jasmin/gen/x86_64/p256_fn_mont.s"
+  x-receipt.p256-fn-asm-sha256 "81b28905c7980d87cfba8499d19e43ca57ddba0f4509f4b4517123cf0ba9728a"
+  x-receipt.k1-point-pub-asm "../../../libs/crypto_jasmin/gen/x86_64/secp256k1_point_pub.s"
+  x-receipt.k1-point-pub-asm-sha256 "c4599dac5596b791b26b808f3af81caf9b8b58091dff602143306586f106bc73"
+  x-receipt.k1-point-ct-asm "../../../libs/crypto_jasmin/gen/x86_64/secp256k1_point_ct.s"
+  x-receipt.k1-point-ct-asm-sha256 "645c4df9ee2b2aba65681822e53692d897dab476fda931df57e8c510f7de9f77"
+  x-receipt.p256-point-pub-asm "../../../libs/crypto_jasmin/gen/x86_64/p256_point_pub.s"
+  x-receipt.p256-point-pub-asm-sha256 "e5f48125ff05ce7344972a3fc4f7838bee402fc4a3b81b55d346f1eee702b8c2"
+  x-receipt.p256-point-ct-asm "../../../libs/crypto_jasmin/gen/x86_64/p256_point_ct.s"
+  x-receipt.p256-point-ct-asm-sha256 "561a17f9e628997b52f0be70ae6023a4071c1485a2ba26e7b399c4bbad67cb8c"
+  x-receipt.arm-leaves-asm "../../../libs/crypto_jasmin/gen/aarch64/sfj_arm_leaves.s"
+  x-receipt.arm-leaves-asm-sha256 "a23445d3891c0cdc7b6db93a8f5c0e26e8904b1fe872aef45848dbcda64dc625"
+  backs JasminSf001, JasminSf002, JasminSf005, JasminSf006
+  note "Dual-host Jasmin v2026.09.0 manifest and bit-identical generated x86-64/ARMv8-A assembly SHA-256 bindings (L2 cap; discharges no release proof credit)."
+end

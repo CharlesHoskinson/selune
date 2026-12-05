@@ -1761,7 +1761,7 @@ fn engine_legacy_world_hash(st : EngineState) -> UInt64 {
 /// Validates a stored `world_hash` against the current per-chunk-folded digest,
 /// falling back ONLY on mismatch to the exact legacy v0.2.0 (`2aa69a7`) single-pass
 /// digest so pre-upgrade IndexedDB slots and backup files load cleanly and migrate
-/// on next save (`SOL-R2-01` / `Fable N-1`).
+/// on next save (`R2-01` / `N-1`).
 fn matches_engine_world_hash(
   st : EngineState,
   stored : String,

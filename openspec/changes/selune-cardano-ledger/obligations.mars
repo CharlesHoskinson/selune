@@ -2,7 +2,7 @@ mars 1.0
 module SeluneCardanoConway version 0.3.0
 source drwatt "requirements.json"
 lean-import CardanoConwayProofs from "../../../spec/cardano_conway_proofs.lean" sha256 "d0baf49dce335b86797796c2feb6b6e802416199434817782b5cebcbccadcfcf"
-lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "4e37c355310ba3710692b49b15cfe35dcf718dc5e38c6d8326d8436e3dd64fe3"
+lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "df13bbee2681d02233b6573cb86638aca5982f61c0067795bcabb321d584bc4c"
 
 constants ConwayLeanNumerals:
   math 0, 1, 2, 3, 7, 42, 61, 63
@@ -449,7 +449,7 @@ requirement Clg007Cip49CtSelectBvProof:
   subject if_false : `BitVec 64`
   WHERE hc : `c = 0#64 ∨ c = 1#64`
   THE `silverfire_ct_select_u64_sound` SHALL PROVE `(if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) = (if c = 1#64 then if_true else if_false)`
-  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "af960ff4b2a9acb648147d813b4debb303bc77b3620434387cb744db52e5dac8"
+  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt "../selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "7563efbf3cdd5847345354fd5472b89bf03e887b66729506a1a82cc19137ba1f"
   witness `SF-BV-CT-SELECT-U64`
   drop hc `SF-BV-NEG-CT-SELECT-BROKEN-MASK`
   covers "49afce67-ff6f-47a3-a4fd-c807788986d4" digest "sha256-ears-utf8-v1:e4ce275e1ac73d67f8d53afeee7bb746c58f01da500ba36afff9dbd1539fd39e"
@@ -484,7 +484,7 @@ requirement Clg004MinFeeRefScriptKernelProof:
   role gap
   code_pin "../../../proofs/cardano/conway_kernels.mbt" sha256 "ed551ac7b21b33af06df43e654c9c4cf0ee8ba61f680193b2bff10152d45f1a3" symbol "conway_min_fee_checked"
   code_pin "../../../libs/cardano_ledger/kernels/conway_kernels.mbt" sha256 "bd7fc1d364d0bb1d4f986c0f9f5701c3ac4432d02a0519f55e921b5864ce658d" symbol "conway_min_fee_checked"
-  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "calc_min_fee"
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "ee0a4df51d6262baa8f26abead22c75f2ac4d8bb1e603dbdb9d67e4bc4d503f8" symbol "calc_min_fee"
   x-evidence.lane "moon-prove"
   x-evidence.control "Checked min-fee, ExUnits cap, and tiered reference-script fee mirror kernels reject overflow and negative parameters under --machine-int"
   x-release.requirement "CLG-004"
@@ -713,8 +713,8 @@ requirement Clg001CanonicalCborDigestReplay:
   priority MUST
   owner "cardano codec"
   role gap
-  code_pin "../../../libs/cardano_ledger/codec.mbt" sha256 "b495c723f1aaa4be307c91a2f0c0d85af81deb7c9336dff4f915be1128f89ae7" symbol "decode_cbor_exact"
-  code_pin "../../../libs/cardano_ledger/codec.mbt" sha256 "b495c723f1aaa4be307c91a2f0c0d85af81deb7c9336dff4f915be1128f89ae7" symbol "compute_tx_id"
+  code_pin "../../../libs/cardano_ledger/codec.mbt" sha256 "8839bf758a3277e81990691d10af7193eb66746abf6d27972e911fa1c7d37047" symbol "decode_cbor_exact"
+  code_pin "../../../libs/cardano_ledger/codec.mbt" sha256 "8839bf758a3277e81990691d10af7193eb66746abf6d27972e911fa1c7d37047" symbol "compute_tx_id"
   x-evidence.lane "oracle-replay"
   x-provenance.tag "hand_ported_from_haskell_imp"
   x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
@@ -731,7 +731,7 @@ requirement Clg002UtxoPredicatesReplay:
   priority MUST
   owner "cardano utxo"
   role gap
-  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "apply_utxo"
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "ee0a4df51d6262baa8f26abead22c75f2ac4d8bb1e603dbdb9d67e4bc4d503f8" symbol "apply_utxo"
   x-evidence.lane "oracle-replay"
   x-provenance.tag "hand_ported_from_haskell_imp"
   x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
@@ -749,7 +749,7 @@ requirement Clg003AdaConservationReplay:
   owner "cardano utxo"
   role gap
   code_pin "../../../libs/cardano_ledger/value.mbt" sha256 "0017bad5ee9ea7ae1fe240e37ee5461850a0568fc7ac5dc29b3057ff3e206fc2" symbol "checked_add_coin"
-  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "apply_utxo"
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "ee0a4df51d6262baa8f26abead22c75f2ac4d8bb1e603dbdb9d67e4bc4d503f8" symbol "apply_utxo"
   x-evidence.lane "oracle-replay"
   x-provenance.tag "hand_ported_from_haskell_imp"
   x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
@@ -766,8 +766,8 @@ requirement Clg004MinFeeRefScriptReplay:
   priority MUST
   owner "cardano utxo"
   role gap
-  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "calc_min_fee"
-  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "calc_ref_script_fee"
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "ee0a4df51d6262baa8f26abead22c75f2ac4d8bb1e603dbdb9d67e4bc4d503f8" symbol "calc_min_fee"
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "ee0a4df51d6262baa8f26abead22c75f2ac4d8bb1e603dbdb9d67e4bc4d503f8" symbol "calc_ref_script_fee"
   x-evidence.lane "oracle-replay"
   x-provenance.tag "hand_ported_from_haskell_imp"
   x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
@@ -785,7 +785,7 @@ requirement Clg005UtxosCollateralReplay:
   owner "cardano utxo"
   role gap
   code_pin "../../../libs/cardano_ledger/value.mbt" sha256 "0017bad5ee9ea7ae1fe240e37ee5461850a0568fc7ac5dc29b3057ff3e206fc2" symbol "collateral_meets_percentage"
-  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "apply_utxo"
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "ee0a4df51d6262baa8f26abead22c75f2ac4d8bb1e603dbdb9d67e4bc4d503f8" symbol "apply_utxo"
   x-evidence.lane "oracle-replay"
   x-provenance.tag "hand_ported_from_haskell_imp"
   x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
@@ -802,7 +802,7 @@ requirement Clg006UtxowWitnessReplay:
   priority MUST
   owner "cardano utxo"
   role gap
-  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "apply_utxow"
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "ee0a4df51d6262baa8f26abead22c75f2ac4d8bb1e603dbdb9d67e4bc4d503f8" symbol "apply_utxow"
   x-evidence.lane "oracle-replay"
   x-provenance.tag "hand_ported_from_haskell_imp"
   x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
@@ -821,8 +821,8 @@ requirement Clg007Cip49ScriptHookReplay:
   priority MUST
   owner "cardano vm"
   role gap
-  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "02436ea3d9bc7f2b174fa5e9eceaea50ad4e0d230ca06263b56e307019e579e2" symbol "eval_script_hook"
-  code_pin "../../../libs/cardano_ledger/types.mbt" sha256 "114a3e7bc754fc50a782a968945cdf8eb5466b85ba66d4f37eb54fa7b91e7ed6" symbol "real_cip49_verifier"
+  code_pin "../../../libs/cardano_ledger/utxo.mbt" sha256 "ee0a4df51d6262baa8f26abead22c75f2ac4d8bb1e603dbdb9d67e4bc4d503f8" symbol "eval_script_hook"
+  code_pin "../../../libs/cardano_ledger/types.mbt" sha256 "2a16b5dd28648f2d44ea015f6e0c4d966216c785c887c560e0c2e7508033e800" symbol "real_cip49_verifier"
   x-evidence.lane "oracle-replay"
   x-provenance.tag "hand_ported_from_haskell_imp"
   x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
@@ -1055,7 +1055,7 @@ requirement Clg020BbodyIntegrityReplay:
   owner "cardano ledger"
   role gap
   code_pin "../../../libs/cardano_ledger/bbody_exec.mbt" sha256 "5de415c6606f4c0726dc756b1cf2fba28fe6b80ba651b26caffffe06e1824efa" symbol "apply_bbody"
-  code_pin "../../../libs/cardano_ledger/codec.mbt" sha256 "b495c723f1aaa4be307c91a2f0c0d85af81deb7c9336dff4f915be1128f89ae7" symbol "compute_bbody_hash"
+  code_pin "../../../libs/cardano_ledger/codec.mbt" sha256 "8839bf758a3277e81990691d10af7193eb66746abf6d27972e911fa1c7d37047" symbol "compute_bbody_hash"
   x-evidence.lane "oracle-replay"
   x-provenance.tag "hand_ported_from_haskell_imp"
   x-oracle.commit "1aafd91cee9fa83a170cdb44ea5d52003e7cbcb0"
@@ -1172,21 +1172,21 @@ evidence EvMoonProveConwayKernels:
   tool moon-prove
   trace "receipts/proofs-cardano.machine-int.proof-receipt.json"
   x-receipt.machine-int-receipt "receipts/proofs-cardano.machine-int.proof-receipt.json"
-  x-receipt.machine-int-receipt-sha256 "f1efe48a816d23ac008f5c8e5e2c9712952c16a5a7f86632678d63e7466d567e"
+  x-receipt.machine-int-receipt-sha256 "53fb9be76ff5151a387b75301b39f00bd54fb39d82e984cccaad804554d101de"
   x-receipt.machine-int-policy "receipts/proofs-cardano.machine-int.policy.json"
-  x-receipt.machine-int-policy-sha256 "affb2eaa32cb522a2edea41feb227aec697cc8693bfac16647000d584a6f272d"
+  x-receipt.machine-int-policy-sha256 "ab83594a9f739d1db4e4ef70302341a02cd69a16c2ee6eb6129beea9a0d5df6e"
   x-receipt.default-policy "receipts/proofs-cardano.default.policy.json"
-  x-receipt.default-policy-sha256 "908f9788d11bb65559de489bb4f116970982734816c29bcca171e266d4f19414"
+  x-receipt.default-policy-sha256 "f88ec8ec142914bba7af2167ba5a3a48be60b9c3a18fbb3c598029a706f7ace8"
   x-receipt.default-receipt "receipts/proofs-cardano.default.proof-receipt.json"
-  x-receipt.default-receipt-sha256 "3f031ac8c4af1f10d754e5056f9a81fd5a38595774160e2c828eec9b2ccb0668"
+  x-receipt.default-receipt-sha256 "d2b8137e94ee7c46acb327a058492f8daa250a431f46f24eeac6c8c69a1d734d"
   x-receipt.kernels-machine-int-receipt "receipts/cardano-kernels.machine-int.proof-receipt.json"
-  x-receipt.kernels-machine-int-receipt-sha256 "0e37b27f3adae15b5ead4a4ae11c82a2855647ecd34aac2844163476205e7c98"
+  x-receipt.kernels-machine-int-receipt-sha256 "23d82fdb4f83a494dbe3fefe9f895a095b0bc2e4948b30f152cb4c4a5b5160e4"
   x-receipt.kernels-machine-int-policy "receipts/cardano-kernels.machine-int.policy.json"
-  x-receipt.kernels-machine-int-policy-sha256 "b5ebe3f3119ac9fb32ffc5948bfcee96980ac3c3cf8f8d7a50bb18c6b7a53fba"
+  x-receipt.kernels-machine-int-policy-sha256 "d2b654cfd66e9fe7d227e603485bbd9f8ad58da2c3f290cd8f7f8881e8ceff42"
   x-receipt.kernels-default-policy "receipts/cardano-kernels.default.policy.json"
-  x-receipt.kernels-default-policy-sha256 "3ff16b56b0f518bb8fa9d7dc541fa6aba5dd1a13dc3613b66ba88c8e64839d61"
+  x-receipt.kernels-default-policy-sha256 "d53b410731a143f4e316b445df213f502fa2610bfbdc574ec5e0669d2e2c22f0"
   x-receipt.kernels-default-receipt "receipts/cardano-kernels.default.proof-receipt.json"
-  x-receipt.kernels-default-receipt-sha256 "57ea84289ac5697a843151f1b0dd4d4f180458dc5ca0a092a5e01905cae3962c"
+  x-receipt.kernels-default-receipt-sha256 "7d194e67f7f658f770c8f7c7da8b59e99c9607f98da951aaeac0d7eccf003caa"
   backs Clg003CheckedAdaKernelProof, Clg004MinFeeRefScriptKernelProof, Clg005CollateralBoundKernelProof, Clg015RationalThresholdKernelProof, Clg024MoonProveReceipts
   note "Dual-prelude (default and machine-int) moon prove receipts for both libs/cardano_ledger/kernels (cardano-kernels.*) and proofs/cardano (proofs-cardano.*) verified via mars1 verify-proof-receipt with ok=true, 14/14 goals on both preludes (transitive imported contract closure verified), 0 rejections, strict cross-prelude swap rejection, and 5/5 moon test pass on all 4 targets."
 end

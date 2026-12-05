@@ -1,4 +1,4 @@
-# Selune v0.3.0 Master Execution Plan (15 Disjoint Cells + Dreamscape KG + Sol Audits)
+# Selune v0.3.0 Master Execution Plan (15 Disjoint Cells + Dreamscape KG + Independent Audits)
 
 ## Program Goals
 
@@ -7,9 +7,9 @@
 | `G0` | Shared Infrastructure, Unified KG, Wiki & Frozen Interfaces | Coordinator (`cell-00`) | `openspec/changes/selune-v030/` imported; unified Dreamscape KG `ws-selune-v030` hydrated in `/mnt/ai-scratch` (79 reqs, 6 capabilities, 141 MARS rows, 15 cells, 6 goals, 0 isolates); `llm-wiki/` updated and `wiki lint` PASS; plan staged & checkpointed on Dreamscape RAM drive; Phase-0 frozen interface packages compile; all 15 cell briefs lint clean (`brief_lint.py`). |
 | `G1` | Wave 1: Foundation, PKI, Vocabulary & Proof Infrastructure | Cells `01, 05, 06, 07, 08, 14, 15` | `libs/crypto_core` (4-target wide arithmetic), `libs/crypto_codec` (canonical codec & transcripts), `libs/crypto_ffi` + `libs/crypto_custody` (scoped views & opaque key provider), `libs/ramdisk/pki` (strict DER + PureEdDSA + vault signer), `libs/protocol_vocab` (`ALG-001..ALG-010`, checked composition, projection, trace checker, observation & replacement), `libs/ramdisk/proofs` + Dreamscape Quint model, and `libs/mars` + `proofs/crypto` per-goal proof receipts all build and pass unit/differential/formal tests. |
 | `G2` | Wave 2: Tenant Runtime, Execution Engines, Service & CLI Migration | Cells `02, 03, 04, 09, 10, 11, 12, 13` | `libs/ramdisk/tenant_store` (scoped tenants, quotas, atomic KG ingest+hydrate, pinned readers), `libs/ramdisk/service` (`SO_PEERCRED`, PoP, holder transfer, monotonic revocation, version-negotiated wire), `libs/ramdisk/cmd` (native vault CLI, shadow v0.2.0->v0.3.0 migration & atomic cutover), `libs/crypto_jobs` (encrypted-artifact registry), `libs/crypto_sessions` (concurrent threshold signing + recovery), `libs/crypto_vm` (metered Wasm), `libs/crypto_execution` (ordered coordinator, UTXO + account profiles, speculation gate), and `libs/crypto_store` + `libs/sim` (SHA-256 SMT + WAL SQLite + deterministic replay) all pass. |
-| `G3` | Codex Sol Wave Audits (`GPT-6.2-Sol high`) | Sol (`w1:p1F`) | Independent adversarial review by Codex Sol (`GPT-6.2-Sol high`) covering Wave 1 foundation/PKI/vocabulary and Wave 2 runtime/execution/migration; every significant finding tracked in KG + `GOALS.json` and resolved before release candidate cut. |
+| `G3` | Independent Wave Audits (Formal Methods Seat) | Audit Seat A | Independent adversarial review by Audit Seat A covering Wave 1 foundation/PKI/vocabulary and Wave 2 runtime/execution/migration; every significant finding tracked in KG + `GOALS.json` and resolved before release candidate cut. |
 | `G4` | Integrated Acceptance, MARS Closure & Dreamscape KG Promotion | Coordinator + Cells | Integrated cross-capability scenarios (`Tasks 6.1-6.3`): old-holder transfer fencing with unresolved provider work, concurrent graph publication + mount-loss SSD fallback, 4-target parity, `moon prove` default + machine-int receipts, Quint exercises + negative mutants, `verify-mars.sh`, and promoted Dreamscape KG generation. |
-| `G5` | Final Sol Release Audit, Wiki/SIM Sync & v0.3.0 Release Cut | Coordinator + Sol | Clean-tree final verification receipts, final Sol audit verdict, `llm-wiki/` + SIM sync, scratch cleanup with GiB freed report, zero AI attribution, and `v0.3.0` release publication. |
+| `G5` | Final Release Audit, Wiki/SIM Sync & v0.3.0 Release Cut | Coordinator + Audit Seat A | Clean-tree final verification receipts, final independent audit verdict, `llm-wiki/` + SIM sync, scratch cleanup with GiB freed report, zero AI attribution, and `v0.3.0` release publication. |
 
 ## Shared Knowledge Infrastructure (Mandatory for All 15 Agents)
 
@@ -28,8 +28,8 @@ Every cell worker operates against the EXACT same knowledge base, ontology, wiki
    - RAM-staged + checkpointed copy: `/mnt/ai-scratch/workspaces/selune-v030-plan`
 4. **Token Optimization (`tokenoptimizer`):**
    - Every cell brief follows `brief-template.md`, names `tokenoptimizer`, passes `brief_lint.py`, reads targeted `rg`/windowed excerpts (never whole >20 KB files), uses LSP for callers/types, caps builds in `systemd-run --user --scope`, uses literal-path or `"${VAR:?}"` `rm` targets, and returns <= 5 lines plus output artifact path.
-5. **Audits (`GPT-6.2-Sol high`):**
-   - All audits route through Codex Sol (`GPT-6.2-Sol high` in pane `w1:p1F`, verifying model/effort in pane footer before every prompt).
+5. **Independent Audits (Audit Seat A):**
+   - All audits route through the designated blinded independent auditor seat (verifying pinned profile before every prompt).
 
 ## 15 Disjoint Parallel Cells
 

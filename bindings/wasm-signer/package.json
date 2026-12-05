@@ -1,0 +1,26 @@
+{
+  "name": "@selune/wasm-signer",
+  "version": "0.4.0",
+  "description": "Local single-user browser custody runtime and linear-memory WebAssembly signer for Selune v0.4.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    }
+  },
+  "scripts": {
+    "sync-wasm": "node ./scripts/sync_wasm.mjs",
+    "check-wasm": "node ./scripts/sync_wasm.mjs --check",
+    "test:conformance": "node ./test/conformance.mjs",
+    "test:e2e": "node ./test/playwright_e2e.mjs",
+    "test:timing": "node ./test/scoped_timing.mjs",
+    "typecheck": "tsc --noEmit -p ./tsconfig.json"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

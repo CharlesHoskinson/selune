@@ -6,7 +6,6 @@ import {
   "hoskinson/silverfire_mt" @mt,
   "hoskinson/agentic_crypto_types" @crypto_types,
   "hoskinson/agentic_crypto_codec" @crypto_codec,
-  "hoskinson/agentic_crypto_field" @crypto_field,
   "hoskinson/agentic_crypto_ecdsa" @crypto_ecdsa,
   "hoskinson/agentic_crypto_ffi/ecdsa_vault" @ecdsa_vault,
   "hoskinson/agentic_crypto_store" @crypto_store,

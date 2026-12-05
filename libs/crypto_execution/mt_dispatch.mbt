@@ -2000,16 +2000,83 @@ fn verify_checked_tx_bindings(
   if checked.slot() != raw.slot ||
     checked.tx_id() != raw.tx_id ||
     checked.chain_id() != ctx.chain_id ||
+    raw.chain_id != ctx.chain_id ||
     checked.profile_id() != ctx.profile_id ||
+    raw.profile_id != ctx.profile_id ||
     checked.verifier_id() != ctx.verifier_id ||
+    raw.verifier_id != ctx.verifier_id ||
     checked.parent_root() != ctx.parent_root ||
-    checked.block_height() != ctx.block_height {
+    raw.parent_root != ctx.parent_root ||
+    checked.block_height() != ctx.block_height ||
+    checked.suite() != raw.suite {
     return Err(
       MulticoreInfraError::ProtocolError("checked_tx context binding mismatch"),
     )
   }
+  if checked.sender() != raw.sender ||
+    checked.auth_key_id() != raw.auth_key_id {
+    return Err(
+      MulticoreInfraError::ProtocolError("checked_tx signer binding mismatch"),
+    )
+  }
+  let reg_pk = match ctx.registered_keys.get(raw.auth_key_id) {
+    None =>
+      return Err(
+        MulticoreInfraError::ProtocolError(
+          "checked_tx signer key missing from context",
+        ),
+      )
+    Some(pk) => pk
+  }
+  let declared_pk = match hex_to_bytes_strict(raw.sender_pubkey_hex) {
+    None =>
+      return Err(
+        MulticoreInfraError::ProtocolError(
+          "checked_tx raw sender_pubkey_hex malformed",
+        ),
+      )
+    Some(pk) => pk
+  }
+  if !ct_bytes_eq(reg_pk, declared_pk) ||
+    !ct_bytes_eq(checked.sender_pubkey(), reg_pk) ||
+    checked.sender_pubkey_hex() != bytes_to_hex(reg_pk) {
+    return Err(
+      MulticoreInfraError::ProtocolError(
+        "checked_tx sender_pubkey binding mismatch",
+      ),
+    )
+  }
+  if checked.nonce() != raw.nonce {
+    return Err(
+      MulticoreInfraError::ProtocolError("checked_tx nonce binding mismatch"),
+    )
+  }
+  if checked.tx_gas_limit() != raw.tx_gas_limit ||
+    checked.work_units() != raw.work_units ||
+    checked.declared_reads() != raw.declared_reads ||
+    checked.declared_writes() != raw.declared_writes ||
+    checked.uses_range_or_global_read() != raw.uses_range_or_global_read ||
+    checked.state_dependent_auth() != raw.state_dependent_auth ||
+    checked.auth_dependency_keys() != raw.auth_dependency_keys {
+    return Err(
+      MulticoreInfraError::ProtocolError("checked_tx envelope binding mismatch"),
+    )
+  }
+  if checked.payload() != raw.payload {
+    return Err(
+      MulticoreInfraError::ProtocolError("checked_tx payload binding mismatch"),
+    )
+  }
+  let expected_payload_bytes = canonical_encode_tx_signing_bytes(raw, ctx)
+  if checked.payload_bytes() != expected_payload_bytes {
+    return Err(
+      MulticoreInfraError::ProtocolError(
+        "checked_tx payload_bytes binding mismatch",
+      ),
+    )
+  }
   let expected_digest = sha256_domain("selune.v030.tx_payload.v1", [
-    checked.payload_bytes(),
+    expected_payload_bytes,
   ])
   if checked.payload_digest() != expected_digest {
     return Err(

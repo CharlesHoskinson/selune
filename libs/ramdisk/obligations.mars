@@ -1,6 +1,93 @@
 mars 1.0
 module SeluneRamdiskContext version 0.1.0
 source drwatt "../../openspec/changes/selune-ramdisk-context/requirements.json"
+lean-import EscrowFacts from "../../mars-next/examples/token_escrow/EscrowFacts.lean" sha256 "b73e8044333a7f3095b20d2eb52835f874982dc810dfe0479ad4b63e098ef44e"
+
+constants NonVacuityNumerals:
+  math 0, 1
+end
+
+trust LeanRuntime:
+  note "Compiler hooks inspected by the Lean 4.35.0 audit of EscrowFacts.lean. The kernel uses standard logical axioms only."
+  flag extern `Array.emptyWithCapacity`
+  flag extern `Array.getInternal`
+  flag extern `Array.mk`
+  flag extern `Array.push`
+  flag extern `Array.size`
+  flag extern `Array.toList`
+  flag extern `ByteArray.emptyWithCapacity`
+  flag extern `ByteArray.mk`
+  flag extern `ByteArray.push`
+  flag extern `ByteArray.size`
+  flag extern `Char.ofNatAux`
+  flag extern `Int.add`
+  flag extern `Int.decEq`
+  flag extern `Int.decLe`
+  flag extern `Int.decLt`
+  flag extern `Int.decNonneg`
+  flag extern `Int.ediv`
+  flag extern `Int.emod`
+  flag extern `Int.mul`
+  flag extern `Int.natAbs`
+  flag extern `Int.neg`
+  flag extern `Int.negSucc`
+  flag extern `Int.ofNat`
+  flag extern `Int.sub`
+  flag extern `Int.tdiv`
+  flag extern `Nat.add`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.decLt`
+  flag extern `Nat.div`
+  flag extern `Nat.gcd`
+  flag extern `Nat.gcd._unary`
+  flag extern `Nat.land`
+  flag extern `Nat.mod`
+  flag extern `Nat.modCore`
+  flag extern `Nat.mul`
+  flag extern `Nat.pow`
+  flag extern `Nat.pred`
+  flag extern `Nat.shiftRight`
+  flag extern `Nat.sub`
+  flag extern `String.Internal.append`
+  flag extern `String.hash`
+  flag extern `String.ofByteArray`
+  flag extern `String.ofList`
+  flag extern `String.toByteArray`
+  flag extern `String.utf8ByteSize`
+  flag extern `System.Platform.getNumBits`
+  flag extern `UInt32.ofBitVec`
+  flag extern `UInt32.toBitVec`
+  flag extern `UInt32.toNat`
+  flag extern `UInt64.ofBitVec`
+  flag extern `UInt64.ofNatLT`
+  flag extern `UInt8.ofBitVec`
+  flag extern `UInt8.ofNat`
+  flag extern `USize.ofBitVec`
+  flag extern `USize.ofNat`
+  flag extern `USize.ofNatLT`
+  flag extern `USize.repr`
+  flag extern `USize.toBitVec`
+  flag extern `USize.toNat`
+  flag extern `mixHash`
+  flag extern `panicCore`
+  flag implemented_by `Lean.Name.anonymous`
+  flag implemented_by `Lean.Name.casesOn`
+  flag implemented_by `Lean.Name.hash`
+  flag implemented_by `Lean.Name.num`
+  flag implemented_by `Lean.Name.str`
+  flag implemented_by `Nat.repr`
+  flag unsafe `Lean.Name.anonymous._override`
+  flag unsafe `Lean.Name.casesOn._override`
+  flag unsafe `Lean.Name.hash._override`
+  flag unsafe `Lean.Name.num._override`
+  flag unsafe `Lean.Name.str._override`
+  flag unsafe `lcProof`
+  flag unsafe `unsafeCast`
+  flag unsafe `unsafeCast._proof_1`
+end
 
 -- Planned integer decisions. The contracts carry no implementation evidence.
 requirement KernelMemoryAdmission:
@@ -823,4 +910,21 @@ requirement KernelPreviewBudgetReservation:
   owner "Selune native assurance"
   THE `admit_preview_budget` SHALL PROVE "For nonnegative Int64 attempts <= attempt_cap, reserved <= spend_cap and request >= 0, accepts iff attempts < attempt_cap and request <= spend_cap - reserved. On admission returns attempts + 1 and reserved + request within their caps. On refusal returns unchanged counters."
   intent "Planned target proofs/ramdisk_context_prove.mbt::admit_preview_budget. Run moon prove with default and machine-int preludes. SRC-064 separately tests verified permits, durable reservation, runner effects and uncertain reconciliation."
+end
+
+requirement KernelBudgetHeadroomDecrementNonVacuity:
+  trust LeanRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  owner "Selune native assurance"
+  code_pin "proofs/ramdisk_context_prove.mbt" sha256 "7a8c5c6e05235660440bea30b3b9547aeba2460a02d09e914a13e2e292d328c0" symbol "admit_preview_budget"
+  subject amount : `Nat`
+  WHERE funded : `0 < amount`
+  THE `withdraw` SHALL PROVE `amount - 1 < amount`
+  proof lean `Escrow.withdraw`
+  witness `Escrow.fundedWitness`
+  drop funded `Escrow.fundedDrop`
+  fidelity exact
+  note "Pure-kernel Lean 4.35.0 premise-removal non-vacuity control for positive remaining attempt headroom (attempt_cap - attempts > 0 in proofs/ramdisk_context_prove.mbt::admit_preview_budget): dropping 0 < amount admits exhausted headroom amount = 0 where saturating Nat decrement fails strict decrease. Does not claim coverage over open behavioral SRC-001..SRC-070 obligations."
 end

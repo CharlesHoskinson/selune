@@ -2685,7 +2685,7 @@ test "SCR-008 SCR-033: 4-target bit-for-bit canonical state_root parity" {
 }
 
 ///|
-/// RB-24 Round-2 Regression: Reproduces Fable's `probe_alias_test.mbt` verbatim —
+/// RB-24 Round-2 Regression: Reproduces the Round-2 Systems Auditor `probe_alias_test.mbt` verbatim —
 /// mutating nested mutable `Array`s inside EITHER `raw.payload` OR the value
 /// returned by `checked.payload()` after `public_precheck` MUST NOT alter
 /// the executed payload, `state_root`, or gas charged!

@@ -2,5 +2,6 @@ members = [
   ".",
   "../crypto_types",
   "../crypto_core",
+  "../crypto_proof_kernels",
   "../crypto_field",
 ]

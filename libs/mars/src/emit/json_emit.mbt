@@ -1272,6 +1272,10 @@ pub fn emit_status_json(res : @checker.CheckResult) -> String {
   let open_rows : Array[String] = []
   let blocked_rows : Array[String] = []
   let stale_rows : Array[String] = []
+  let l0_rows : Array[String] = []
+  let l1_rows : Array[String] = []
+  let l2_rows : Array[String] = []
+  let l3_rows : Array[String] = []
 
   for rb in rblocks {
     let b = rb.block
@@ -1289,6 +1293,32 @@ pub fn emit_status_json(res : @checker.CheckResult) -> String {
       "blocked" => blocked_rows.push(qid)
       "stale-source" => stale_rows.push(qid)
       _ => ()
+    }
+    if b.kind == "requirement" || b.kind == "statement" || b.kind == "assumption" {
+      let ev_lvl = match rs {
+        Some(r) =>
+          if r.evidence_level != "" {
+            r.evidence_level
+          } else if status_str == "model-proved" ||
+            status_str == "implementation-proved" {
+            "L3"
+          } else {
+            "L0"
+          }
+        None =>
+          if status_str == "model-proved" ||
+            status_str == "implementation-proved" {
+            "L3"
+          } else {
+            "L0"
+          }
+      }
+      match ev_lvl {
+        "L3" => l3_rows.push(qid)
+        "L2" => l2_rows.push(qid)
+        "L1" => l1_rows.push(qid)
+        _ => l0_rows.push(qid)
+      }
     }
     if b.kind != "requirement" {
       continue
@@ -1430,6 +1460,22 @@ pub fn emit_status_json(res : @checker.CheckResult) -> String {
   write_json_string_array(sb, blocked_rows)
   sb.write_string(",\"stale_source\":")
   write_json_string_array(sb, stale_rows)
+  sb.write_string(",\"L0\":")
+  write_json_string_array(sb, l0_rows)
+  sb.write_string(",\"L1\":")
+  write_json_string_array(sb, l1_rows)
+  sb.write_string(",\"L2\":")
+  write_json_string_array(sb, l2_rows)
+  sb.write_string(",\"L3\":")
+  write_json_string_array(sb, l3_rows)
+  sb.write_string("},\"evidence_lattice\":{\"L0\":")
+  write_json_string_array(sb, l0_rows)
+  sb.write_string(",\"L1\":")
+  write_json_string_array(sb, l1_rows)
+  sb.write_string(",\"L2\":")
+  write_json_string_array(sb, l2_rows)
+  sb.write_string(",\"L3\":")
+  write_json_string_array(sb, l3_rows)
   sb.write_string("},\"diagnostic_counts\":{\"error\":")
   sb.write_string(err_cnt.to_string())
   sb.write_string(",\"warning\":")

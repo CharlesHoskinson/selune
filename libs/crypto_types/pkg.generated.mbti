@@ -24,7 +24,7 @@ pub fn CryptoSuite::wire_tag(Self) -> Int32
 
 #derive(@debug.Debug)
 pub struct Digest32 {
-  bytes : FixedArray[Byte]
+  // private fields
 }
 pub fn Digest32::from_bytes(Bytes) -> Self?
 pub fn Digest32::from_fixed(FixedArray[Byte]) -> Self?

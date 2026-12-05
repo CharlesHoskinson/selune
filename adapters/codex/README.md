@@ -47,10 +47,10 @@ Codex 0.134.0 and later no longer read `[profiles.<name>]` tables inside `config
 cp .codex/profiles/selune-*.config.toml ~/.codex/
 
 # Read-only verification lane (ephemeral, no session bloat)
-codex exec -p selune-audit --ephemeral "Verify ./bin/selune mars self-test" < /dev/null
+codex exec -p selune-audit --ephemeral "Verify ./bin/selune mars self-test, ./bin/selune warden gate, and ./bin/selune hygiene" < /dev/null
 
 # Offline implementation lane
-codex exec -p selune-impl --ephemeral "Implement feature X" < /dev/null
+codex exec -p selune-impl --ephemeral "Implement feature X, then run ./bin/selune mbti-refresh and ./bin/selune hygiene" < /dev/null
 ```
 
 ## Rules (`AGENTS.md` 32 KiB limit) and skills (`$selune`)
@@ -58,8 +58,9 @@ codex exec -p selune-impl --ephemeral "Implement feature X" < /dev/null
 - Codex loads `~/.codex/AGENTS.md`, then `AGENTS.md` (or `AGENTS.override.md`) from the repo root down to cwd, and stops at `project_doc_max_bytes = 32768`, the 32 KiB instruction budget. Keep the repository `AGENTS.md` short so the core Selûne invariants are never truncated.
 - Codex scans `.agents/skills/<name>/SKILL.md` from cwd up to `.git` to discover skills. Invoke the Selûne workflow skill explicitly in any prompt with `$selune`.
 
-## Project trust, hook-hash trust and `--ephemeral`
+## Project trust, hook-hash trust, Warden gates and `--ephemeral`
 
 - Codex loads project `.codex/config.toml` and `.codex/hooks.json` only when the repository path is marked `trust_level = "trusted"` under `[projects."<abs-path>"]` in `~/.codex/config.toml`. Trust individual repos, not `$HOME` or `/tmp` as a whole.
 - Codex hashes every non-managed hook in `.codex/hooks.json` and skips it until you review and trust it with `/hooks`. After you edit a hook script or `hooks.json`, stop the running Codex sessions and trust the updated hash again in `/hooks` (or pass `--dangerously-bypass-hook-trust` for vetted one-off CI automation).
+- Keep `.codex/hooks.json` `PreToolUse` fast on `./scripts/selune-guard-held-out.sh`. Before committing or closing a lane, run `./bin/selune mbti-refresh`, `./bin/selune warden gate`, and `./bin/selune hygiene` (add `--full` for Halmos prose linting). If you add an opt-in `Stop` hook running `[ -x ./bin/selune ] && ./bin/selune warden gate`, re-approve the updated `.codex/hooks.json` hash via `/hooks`.
 - Always pass `--ephemeral` on automated or CI lanes so they do not grow `~/.codex/sessions/` and the local thread databases.

@@ -68,11 +68,22 @@ static void sfmt_bench_classify_line(const char *line, int32_t out_stats[5]) {
     "secretscalar",
     "sign_prehashed",
     "sign_raw_",
+    "sfj_sign",
+    "sign_core",
+    "sign_schnorr",
     "mbcrypto_secret",
     "derive__k",
     "ed25519__sign",
     "rfc6979",
     "custody",
+    "comb_table",
+    "ct_comb",
+    "vault",
+    "arm_dit",
+    "dit_enter",
+    "dit_leave",
+    "dit_posture",
+    "scalar_mul_base_ct",
   };
   for (size_t i = 0; i < sizeof(kForbidden) / sizeof(kForbidden[0]); i++) {
     if (sfmt_bench_contains_ci(sym, kForbidden[i])) {
@@ -81,7 +92,17 @@ static void sfmt_bench_classify_line(const char *line, int32_t out_stats[5]) {
     }
   }
   if (sfmt_bench_contains_ci(sym, "sign")) {
-    out_stats[4]++; /* literal_sign_matches */
+    /* Exclude only R2's benign 30-bit signed-integer limb helpers in crypto_field
+     * and exact v0.4.0 POSIX pidfd signal helpers (`sfmt_signal_pidfd`, `sfmt_raise_self_signal`). */
+    int is_benign_signed30 =
+        sfmt_bench_contains_ci(sym, "agentic__crypto__field") &&
+        sfmt_bench_contains_ci(sym, "signed30__");
+    int is_benign_sfmt_signal =
+        strcmp(sym, "sfmt_signal_pidfd") == 0 ||
+        strcmp(sym, "sfmt_raise_self_signal") == 0;
+    if (!is_benign_signed30 && !is_benign_sfmt_signal) {
+      out_stats[4]++; /* literal_sign_matches */
+    }
   }
 }
 

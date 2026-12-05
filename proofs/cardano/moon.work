@@ -4,6 +4,7 @@ members = [
   "../../libs/crypto_core",
   "../../libs/crypto_codec",
   "../../libs/crypto_field",
+  "../../libs/crypto_proof_kernels",
   "../../libs/crypto_curve",
   "../../libs/crypto_custody",
   "../../libs/protocol_vocab",
@@ -11,5 +12,6 @@ members = [
   "../../libs/crypto_execution",
   "../../libs/crypto_store",
   "../../libs/crypto_vm",
+  "../../libs/cardano_cek",
   "../../libs/cardano_ledger",
 ]

@@ -227,6 +227,7 @@ pub fn build_sandbox_exec_args(
   bwrap_args.push("--clearenv")
   bwrap_args.push("--ro-bind"); bwrap_args.push("/usr"); bwrap_args.push("/usr")
   bwrap_args.push("--ro-bind"); bwrap_args.push("/lib"); bwrap_args.push("/lib")
+  bwrap_args.push("--ro-bind-try"); bwrap_args.push("/lib64"); bwrap_args.push("/lib64")
   bwrap_args.push("--ro-bind"); bwrap_args.push("/bin"); bwrap_args.push("/bin")
   bwrap_args.push("--ro-bind"); bwrap_args.push("/etc"); bwrap_args.push("/etc")
   bwrap_args.push("--proc"); bwrap_args.push("/proc")
@@ -351,6 +352,7 @@ pub fn build_validation_sandbox_args(
   bwrap_args.push("--clearenv")
   bwrap_args.push("--ro-bind"); bwrap_args.push("/usr"); bwrap_args.push("/usr")
   bwrap_args.push("--ro-bind"); bwrap_args.push("/lib"); bwrap_args.push("/lib")
+  bwrap_args.push("--ro-bind-try"); bwrap_args.push("/lib64"); bwrap_args.push("/lib64")
   bwrap_args.push("--ro-bind"); bwrap_args.push("/bin"); bwrap_args.push("/bin")
   bwrap_args.push("--ro-bind"); bwrap_args.push("/etc"); bwrap_args.push("/etc")
   bwrap_args.push("--proc"); bwrap_args.push("/proc")
@@ -529,7 +531,7 @@ pub fn verify_sandbox_argv_hermetic(argv : Array[String]) -> Result[Unit, CellEr
       if ek == "LC_ALL" && ev == "C" { has_lc_all = true }
       if ek == "TZ" && ev == "UTC" { has_tz = true }
     }
-    if (tok == "--bind" || tok == "--ro-bind") && k + 1 < argv.length() {
+    if (tok == "--bind" || tok == "--ro-bind" || tok == "--bind-try" || tok == "--ro-bind-try") && k + 1 < argv.length() {
       if is_forbidden_credential_mount(argv[k + 1]) {
         return Err(InvalidPath("sandbox argv forbids credential mount: " + argv[k + 1]))
       }

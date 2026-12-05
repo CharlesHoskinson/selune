@@ -108,6 +108,8 @@ pub fn render_svg(ValidatedDiagram, Theme, overlays? : Array[CounterfactualOverl
 
 pub fn render_svg_ex(ValidatedDiagram, Theme, overlays? : Array[CounterfactualOverlay], show_counterfactual_id? : String?, width_budget? : Int32, instance_prefix? : String, inline_mode? : Bool) -> String
 
+pub fn repo_manifest_sha256_hex(String) -> String
+
 pub fn seq(StringDiagram, StringDiagram, binding? : DiagramBinding?) -> Result[StringDiagram, CatError]
 
 pub fn sort_evidence_refs(Array[EvidenceRef]) -> Array[EvidenceRef]
@@ -702,9 +704,13 @@ pub fn Theme::label(Self) -> String
 pub struct TrustedArtifactRegistry {
   // private fields
 }
+pub fn TrustedArtifactRegistry::entries(Self) -> Array[PinnedArtifactEntry]
 pub fn TrustedArtifactRegistry::from_verified_entries(Array[PinnedArtifactEntry]) -> Self
+pub fn TrustedArtifactRegistry::is_disk_verified(Self) -> Bool
 pub fn TrustedArtifactRegistry::matches_verified_artifact(Self, EvidenceKind, String, String, String, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32, @agentic_crypto_types.Digest32) -> Bool
 pub fn TrustedArtifactRegistry::repo_default() -> Self
+pub fn TrustedArtifactRegistry::repo_manifest_unverified() -> Self
+pub fn TrustedArtifactRegistry::verify_with_reader(Self, (String) -> Result[Bytes, String]) -> Result[Self, CatError]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TypeExpr {

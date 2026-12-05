@@ -916,3 +916,166 @@ test "MC-08 >1024 witnesses and >1024 CIP-49 hooks accepted without artificial P
   assert_eq(bad_cip_v.status, PRECHECK_STATUS_MALFORMED_ITEM)
   assert_eq(bad_cip_v.detail, "invalid_cip49_count")
 }
+
+///|
+/// Finding #1 regression in Conway multicore precheck:
+/// An inverted CIP-49 script (`invert = true`, succeeds on Plutus `False`) with `r >= n` or `s >= n`
+/// MUST abort with `PRECHECK_STATUS_CIP49_ABORT_MALFORMED`, whereas `r == 0` or `s == 0` with
+/// `invert = true` succeeds as catchable Plutus `False` (`PRECHECK_STATUS_OK`).
+test "Finding #1 CIP-49 conway_multicore: r>=n and s>=n with invert=true abort as MalformedInputError while r==0/s==0 invert cleanly" {
+  let (pub_c, _pub_u, dig_b, sig_low, _sig_high) = sample_cip49_vector()
+  let n_k1 = @ccodec.hex_to_bytes("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141") catch {
+    _ => abort("bad n_k1 hex")
+  }
+  let zero32 = Bytes::make(32, b'\x00')
+  let r_valid = Bytes::from_array(Array::makei(32, fn(i) { sig_low[i] }))
+  let s_valid = Bytes::from_array(Array::makei(32, fn(i) { sig_low[32 + i] }))
+  let mk_sig = fn(a : Bytes, b : Bytes) -> Bytes {
+    Bytes::from_array(
+      Array::makei(64, fn(i) { if i < 32 { a[i] } else { b[i - 32] } }),
+    )
+  }
+  let build_single_cip_frame = fn(sig64 : Bytes, inv : Bool) -> Bytes {
+    let buf : Array[Byte] = [b'\x43', b'\x57', b'\x50', b'\x43', b'\x01']
+    mc_put_u32_le(buf, 0)
+    mc_put_len_bytes(buf, @utf8.encode("tx_f1_cip49"))
+    mc_put_u32_le(buf, 1024)
+    mc_put_u32_le(buf, 16384)
+    buf.push(b'\x01') // is_phase2_valid = true
+    mc_put_u32_le(buf, 1)
+    buf.push(b'\x00')
+    mc_put_i64_le(buf, 1_000_000L)
+    mc_put_i64_le(buf, 0L)
+    buf.push(b'\x00')
+    buf.push(b'\x00')
+    buf.push(b'\x00')
+    buf.push(b'\x00')
+    mc_put_u32_le(buf, 0) // ed_count = 0
+    mc_put_u32_le(buf, 1) // cip_count = 1
+    mc_put_len_bytes(buf, @utf8.encode("p"))
+    mc_put_len_bytes(buf, pub_c)
+    mc_put_len_bytes(buf, dig_b)
+    mc_put_len_bytes(buf, sig64)
+    buf.push(if inv { b'\x01' } else { b'\x00' })
+    Bytes::from_array(buf)
+  }
+
+  for oor_sig in [mk_sig(n_k1, s_valid), mk_sig(r_valid, n_k1)] {
+    let v = decode_verdict_frame(
+      0,
+      eval_conway_precheck_item(build_single_cip_frame(oor_sig, true)),
+    ).unwrap()
+    assert_eq(v.status, PRECHECK_STATUS_CIP49_ABORT_MALFORMED)
+    assert_true(v.detail.contains("MalformedInputError"))
+  }
+
+  for zero_sig in [mk_sig(zero32, s_valid), mk_sig(r_valid, zero32)] {
+    let v_inv = decode_verdict_frame(
+      0,
+      eval_conway_precheck_item(build_single_cip_frame(zero_sig, true)),
+    ).unwrap()
+    assert_eq(v_inv.status, PRECHECK_STATUS_OK)
+    let v_plain = decode_verdict_frame(
+      0,
+      eval_conway_precheck_item(build_single_cip_frame(zero_sig, false)),
+    ).unwrap()
+    assert_eq(v_plain.status, PRECHECK_STATUS_CIP49_FALSE)
+    assert_true(v_plain.detail.contains("ZeroComponent"))
+  }
+}
+
+///|
+test "Wave 5B 8-16 conway_multicore Schnorr hook Phase-1/Phase-2 parity" {
+  let pk_ok = @ccodec.hex_to_bytes("dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659") catch {
+    _ => abort("bad pk")
+  }
+  let msg_ok = @ccodec.hex_to_bytes("243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89") catch {
+    _ => abort("bad msg")
+  }
+  let sig_ok = @ccodec.hex_to_bytes("6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a") catch {
+    _ => abort("bad sig")
+  }
+  let sig_bad = @ccodec.hex_to_bytes("6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0b") catch {
+    _ => abort("bad sig_bad")
+  }
+  let pk_offcurve = @ccodec.hex_to_bytes("eefdea4cdb677750a420fee807eacf21eb9898ae79b9768766e4faa04a2d4a34") catch {
+    _ => abort("bad offcurve")
+  }
+  let pp = PParams::default_conway()
+  let alice_kh = "sch_alice"
+  let alice_addr : Addr = { network: Testnet, payment_cred: KeyHash(alice_kh), stake_cred: None }
+
+  let mk_sch_tx = fn(sh : String, pk : Bytes, sig : Bytes, inv : Bool) -> (UTxOState, ConwayTx) {
+    let sc : ScriptRef = {
+      script_hash: sh,
+      kind: PlutusV3,
+      size_bytes: 96,
+      program: Cip49VerifySchnorr(pubkey=pk, msg=msg_ok, sig~, invert=inv),
+    }
+    let sc_addr : Addr = { network: Testnet, payment_cred: ScriptHash(sh), stake_cred: None }
+    let us : UTxOState = {
+      utxos: [
+        {
+          tx_in: { tx_id: "g_sch", tx_ix: 0 },
+          tx_out: { addr: sc_addr, value: Value::ada(20_000_000L), datum: InlineDatum(b"\x01"), ref_script: None },
+        },
+        {
+          tx_in: { tx_id: "g_sch", tx_ix: 1 },
+          tx_out: { addr: alice_addr, value: Value::ada(20_000_000L), datum: NoDatum, ref_script: None },
+        },
+      ],
+      deposited: 0L,
+      fees: 0L,
+      gov_state: mk_empty_gov_state(pp),
+      donation: 0L,
+    }
+    let wits : TxWitnessSet = {
+      vkey_witnesses: [{ key_hash: alice_kh, ed25519_pubkey: None, ed25519_sig: None }],
+      scripts: [sc],
+      datums: [],
+      redeemers: [{ purpose: "spend:0", script_hash: sh, ex_units: { mem: 1000L, steps: 10000L } }],
+    }
+    let body : TxBody = {
+      ..TxBody::empty(),
+      inputs: [{ tx_id: "g_sch", tx_ix: 0 }],
+      collateral_inputs: [{ tx_id: "g_sch", tx_ix: 1 }],
+      outputs: [{ addr: alice_addr, value: Value::ada(18_000_000L), datum: NoDatum, ref_script: None }],
+      collateral_return: Some({ addr: alice_addr, value: Value::ada(17_000_000L), datum: NoDatum, ref_script: None }),
+      total_collateral: Some(3_000_000L),
+      fee: 2_000_000L,
+      script_integrity_hash: compute_script_integrity_hash(wits),
+    }
+    (us, { body, witnesses: wits, is_phase2_valid: true, aux_data: None })
+  }
+
+  // 1. Valid Schnorr -> PRECHECK_STATUS_OK AND multicore/serial BBODY bit-identical!
+  let (us_ok, tx_ok) = mk_sch_tx("sch_ok", pk_ok, sig_ok, false)
+  let blk_ok = make_conway_block(10L, 0L, { major: 10, minor: 0 }, [tx_ok])
+  let item_ok = encode_conway_precheck_items(blk_ok, us_ok, pp)[0]
+  assert_eq(decode_verdict_frame(0, eval_conway_precheck_item(item_ok)).unwrap().status, PRECHECK_STATUS_OK)
+  let cas : ChainAccountState = { treasury: 0L, reserves: 0L }
+  let ls_ok : LedgerState = { utxo_state: us_ok, cert_state: CertState::empty() }
+  let verifier = real_cip49_verifier()
+  let ser_out = apply_bbody(cas, ls_ok, blk_ok, verifier).unwrap()
+  let mc_out = apply_bbody_multicore(cas, ls_ok, blk_ok, verifier, 4, 1, in_process_chunk_runner(4, 1)).unwrap()
+  assert_eq(mc_out.bbody.state_root, ser_out.state_root)
+  assert_eq(mc_out.precheck.first_error_slot, -1)
+
+  // 2. Bad Schnorr sig (invert=false) -> PRECHECK_STATUS_CIP49_FALSE
+  let (us_bad, tx_bad) = mk_sch_tx("sch_bad", pk_ok, sig_bad, false)
+  let blk_bad = make_conway_block(10L, 0L, { major: 10, minor: 0 }, [tx_bad])
+  let v_bad = decode_verdict_frame(0, eval_conway_precheck_item(encode_conway_precheck_items(blk_bad, us_bad, pp)[0])).unwrap()
+  assert_eq(v_bad.status, PRECHECK_STATUS_CIP49_FALSE)
+
+  // 3. Bad Schnorr sig (invert=true) -> catchable False => PRECHECK_STATUS_OK
+  let (us_inv, tx_inv) = mk_sch_tx("sch_inv", pk_ok, sig_bad, true)
+  let blk_inv = make_conway_block(10L, 0L, { major: 10, minor: 0 }, [tx_inv])
+  let v_inv = decode_verdict_frame(0, eval_conway_precheck_item(encode_conway_precheck_items(blk_inv, us_inv, pp)[0])).unwrap()
+  assert_eq(v_inv.status, PRECHECK_STATUS_OK)
+
+  // 4. Off-curve Schnorr pubkey EVEN with invert=true -> PRECHECK_STATUS_CIP49_ABORT_MALFORMED
+  let (us_mal, tx_mal) = mk_sch_tx("sch_mal", pk_offcurve, sig_ok, true)
+  let blk_mal = make_conway_block(10L, 0L, { major: 10, minor: 0 }, [tx_mal])
+  let v_mal = decode_verdict_frame(0, eval_conway_precheck_item(encode_conway_precheck_items(blk_mal, us_mal, pp)[0])).unwrap()
+  assert_eq(v_mal.status, PRECHECK_STATUS_CIP49_ABORT_MALFORMED)
+}

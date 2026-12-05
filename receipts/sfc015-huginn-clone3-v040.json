@@ -1,0 +1,163 @@
+{
+  "schema": "selune.sfc015.huginn-clone3-verification.v1",
+  "requirements_covered": [
+    "SFC-015",
+    "SFC-016",
+    "SFC-031",
+    "SFC-038"
+  ],
+  "obligation_ledger": "openspec/changes/selune-v040-silverfire-closure/obligations.mars",
+  "evidence_level": "L0",
+  "evidence_ceiling": "L0",
+  "promotes_to_ct": false,
+  "closes": [],
+  "upgrades": [],
+  "all_passed": true,
+  "measured_at_utc": "2026-12-03T12:52:24Z",
+  "git": {
+    "head_sha": "34261109124b2b3c344d9e87aed6b2b3841a57bf",
+    "tree_sha": "5d88622b4d537aec21c1be95bc2619f6cb89bafa",
+    "tested_commit_sha": "34261109124b2b3c344d9e87aed6b2b3841a57bf",
+    "tested_sources_byte_identical_to_head": true
+  },
+  "host": {
+    "fleet_name": "huginn",
+    "hostname": "hoskinson",
+    "arch": "x86_64",
+    "kernel_release": "7.2.15-1-omarchy",
+    "uname": "Linux hoskinson 7.2.15-1-omarchy #1 SMP PREEMPT_DYNAMIC Mon, 02 Nov 2026 10:32:17 +0000 x86_64 GNU/Linux",
+    "glibc": "ldd (GNU libc) 2.44",
+    "gcc": "gcc (GCC) 16.2.1 20260810",
+    "clang": "clang version 23.1.3",
+    "clone_autoreap_supported": true
+  },
+  "bound_sources": {
+    "libs/silverfire_mt/csrc/sfmt_pool.c": "d5764e018e9f4d97237de1245d2f5826abd96f588962d5eaea24b449feb8ea75",
+    "libs/silverfire_mt/csrc/sfmt_pool.h": "fa211bc5ae7f63e6b687b9aa2c29bfbabe8bee383f917e00e4a21705548e9dc8",
+    "libs/silverfire_mt/test/test_sfmt_clone3_isolation.c": "a540ae5f271440d2c37478f3d3fea953e7e8e3aa72e6d046c4460bffef73ed0d",
+    "libs/silverfire_mt/test/check_sfmt_symbols.sh": "2c55a1f26202a2d521be2757a147305c684cb700ea9047e1d1241662833a7ceb",
+    "libs/silverfire_mt/mt_native.mbt": "849b7616a0fc86839cee44dce61d540057e0160572c32551f7674b04f2f17bbe"
+  },
+  "symbol_scan_sfc031": {
+    "script": "libs/silverfire_mt/test/check_sfmt_symbols.sh --neg-control",
+    "gcc": {
+      "compiler": "gcc (GCC) 16.2.1 20260810",
+      "passed": true,
+      "undef_syms": 39,
+      "forbidden_syms": 0,
+      "required_syms_present": [
+        "syscall",
+        "waitid",
+        "ioctl"
+      ],
+      "negative_control_rejected": true,
+      "summary": "[sfmt-sym-scan] PASS sfmt_pool.o (gcc, undef_syms=39, forbidden=0, required={syscall,waitid,ioctl} present); NEGATIVE_CONTROL_PASS (seeded kill()+waitpid() object reliably rejected)"
+    },
+    "clang": {
+      "compiler": "clang version 23.1.3",
+      "passed": true,
+      "undef_syms": 38,
+      "forbidden_syms": 0,
+      "required_syms_present": [
+        "syscall",
+        "waitid",
+        "ioctl"
+      ],
+      "negative_control_rejected": true,
+      "summary": "[sfmt-sym-scan] PASS sfmt_pool.o (clang, undef_syms=38, forbidden=0, required={syscall,waitid,ioctl} present); NEGATIVE_CONTROL_PASS (seeded kill()+waitpid() object reliably rejected)"
+    }
+  },
+  "clone3_isolation_fixtures": {
+    "subfixtures_expected": 12,
+    "runs": [
+      {
+        "toolchain": "gcc",
+        "flags": "-std=c11 -O2 -Wall -Wextra -Werror -pthread",
+        "exit_code": 0,
+        "passed": 12,
+        "failed": 0,
+        "fd_count_parity": 3,
+        "fixtures": [
+          "FIXTURE_A_ATOMIC_CLONE3_EXEC_PASS (immediate_exit=42, empty_sigmask, fd_count=4, ENOEXEC_clean, thread_exit_safe)",
+          "FIXTURE_B_COMPETING_REAPER_BLOCKED_PASS (waitpid(-1,0)=ECHILD, waitpid(-1,__WALL)=ECHILD, B-NEG1+B-NEG2 verified)",
+          "FIXTURE_C_SIGCHLD_IGN_AND_NOCLDWAIT_PASS (exact exit_status=42 preserved under both SIG_IGN and SA_NOCLDWAIT)",
+          "FIXTURE_D_PIDFD_SIGNAL_AND_CHURN_PASS (SIGTERM->RETRYABLE->SIGKILL->EXITED, self_pidfd safe, 32-worker churn clean)",
+          "FIXTURE_E_SECCOMP_ENOSYS_PASS (rc=-38, class=1, zero_fallback, zero_fd_leak)",
+          "FIXTURE_E_SECCOMP_EPERM_PASS (rc=-1, class=2, zero_fallback, zero_fd_leak)",
+          "FIXTURE_E_SECCOMP_EINVAL_PASS (rc=-22, class=3, zero_fallback, zero_fd_leak)",
+          "FIXTURE_F1_ALL_CATCHABLE_SIGNALS_RESET_PASS (SIGHUP/SIGPIPE/SIGALRM/SIGUSR1/SIGUSR2/SIGRTMIN->SIG_DFL)",
+          "FIXTURE_F2_PROCFS_FD_FALLBACK_PASS (close_range=ENOSYS->procfs_cloexec_ok, getdents64=EACCES->fail_closed)",
+          "FIXTURE_F3_FOREIGN_EXITED_PIDFD_INO_PPID_REJECT_PASS (direct + FD-reuse st_ino mismatch -> OWNERSHIP_LOST)",
+          "FIXTURE_F4_LAUNCH_DEADLINE_AND_LOSSLESS_QUARANTINE_PASS (pre-exec timeout + retry/reap + 64/64 full fail-closed + concurrent drain verified)",
+          "FIXTURE_F5_UNIDENTIFIED_STARTUP_QUARANTINE_RETAIN_AND_REAP_PASS (missing-fstat retain + identity-recovery + end-to-end spawn failure verified)"
+        ],
+        "final_marker": "ALL_CLONE3_ISOLATION_FIXTURES_PASS (fd_count=3)"
+      },
+      {
+        "toolchain": "clang",
+        "flags": "-std=c11 -O2 -Wall -Wextra -Werror -pthread",
+        "exit_code": 0,
+        "passed": 12,
+        "failed": 0,
+        "fd_count_parity": 3,
+        "fixtures": [
+          "FIXTURE_A_ATOMIC_CLONE3_EXEC_PASS (immediate_exit=42, empty_sigmask, fd_count=4, ENOEXEC_clean, thread_exit_safe)",
+          "FIXTURE_B_COMPETING_REAPER_BLOCKED_PASS (waitpid(-1,0)=ECHILD, waitpid(-1,__WALL)=ECHILD, B-NEG1+B-NEG2 verified)",
+          "FIXTURE_C_SIGCHLD_IGN_AND_NOCLDWAIT_PASS (exact exit_status=42 preserved under both SIG_IGN and SA_NOCLDWAIT)",
+          "FIXTURE_D_PIDFD_SIGNAL_AND_CHURN_PASS (SIGTERM->RETRYABLE->SIGKILL->EXITED, self_pidfd safe, 32-worker churn clean)",
+          "FIXTURE_E_SECCOMP_ENOSYS_PASS (rc=-38, class=1, zero_fallback, zero_fd_leak)",
+          "FIXTURE_E_SECCOMP_EPERM_PASS (rc=-1, class=2, zero_fallback, zero_fd_leak)",
+          "FIXTURE_E_SECCOMP_EINVAL_PASS (rc=-22, class=3, zero_fallback, zero_fd_leak)",
+          "FIXTURE_F1_ALL_CATCHABLE_SIGNALS_RESET_PASS (SIGHUP/SIGPIPE/SIGALRM/SIGUSR1/SIGUSR2/SIGRTMIN->SIG_DFL)",
+          "FIXTURE_F2_PROCFS_FD_FALLBACK_PASS (close_range=ENOSYS->procfs_cloexec_ok, getdents64=EACCES->fail_closed)",
+          "FIXTURE_F3_FOREIGN_EXITED_PIDFD_INO_PPID_REJECT_PASS (direct + FD-reuse st_ino mismatch -> OWNERSHIP_LOST)",
+          "FIXTURE_F4_LAUNCH_DEADLINE_AND_LOSSLESS_QUARANTINE_PASS (pre-exec timeout + retry/reap + 64/64 full fail-closed + concurrent drain verified)",
+          "FIXTURE_F5_UNIDENTIFIED_STARTUP_QUARANTINE_RETAIN_AND_REAP_PASS (missing-fstat retain + identity-recovery + end-to-end spawn failure verified)"
+        ],
+        "final_marker": "ALL_CLONE3_ISOLATION_FIXTURES_PASS (fd_count=3)"
+      },
+      {
+        "toolchain": "clang_asan_ubsan",
+        "flags": "-std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -pthread",
+        "exit_code": 0,
+        "passed": 12,
+        "failed": 0,
+        "fd_count_parity": 3,
+        "sanitizer_errors": 0,
+        "fixtures": [
+          "FIXTURE_A_ATOMIC_CLONE3_EXEC_PASS (immediate_exit=42, empty_sigmask, fd_count=4, ENOEXEC_clean, thread_exit_safe)",
+          "FIXTURE_B_COMPETING_REAPER_BLOCKED_PASS (waitpid(-1,0)=ECHILD, waitpid(-1,__WALL)=ECHILD, B-NEG1+B-NEG2 verified)",
+          "FIXTURE_C_SIGCHLD_IGN_AND_NOCLDWAIT_PASS (exact exit_status=42 preserved under both SIG_IGN and SA_NOCLDWAIT)",
+          "FIXTURE_D_PIDFD_SIGNAL_AND_CHURN_PASS (SIGTERM->RETRYABLE->SIGKILL->EXITED, self_pidfd safe, 32-worker churn clean)",
+          "FIXTURE_E_SECCOMP_ENOSYS_PASS (rc=-38, class=1, zero_fallback, zero_fd_leak)",
+          "FIXTURE_E_SECCOMP_EPERM_PASS (rc=-1, class=2, zero_fallback, zero_fd_leak)",
+          "FIXTURE_E_SECCOMP_EINVAL_PASS (rc=-22, class=3, zero_fallback, zero_fd_leak)",
+          "FIXTURE_F1_ALL_CATCHABLE_SIGNALS_RESET_PASS (SIGHUP/SIGPIPE/SIGALRM/SIGUSR1/SIGUSR2/SIGRTMIN->SIG_DFL)",
+          "FIXTURE_F2_PROCFS_FD_FALLBACK_PASS (close_range=ENOSYS->procfs_cloexec_ok, getdents64=EACCES->fail_closed)",
+          "FIXTURE_F3_FOREIGN_EXITED_PIDFD_INO_PPID_REJECT_PASS (direct + FD-reuse st_ino mismatch -> OWNERSHIP_LOST)",
+          "FIXTURE_F4_LAUNCH_DEADLINE_AND_LOSSLESS_QUARANTINE_PASS (pre-exec timeout + retry/reap + 64/64 full fail-closed + concurrent drain verified)",
+          "FIXTURE_F5_UNIDENTIFIED_STARTUP_QUARANTINE_RETAIN_AND_REAP_PASS (missing-fstat retain + identity-recovery + end-to-end spawn failure verified)"
+        ],
+        "final_marker": "ALL_CLONE3_ISOLATION_FIXTURES_PASS (fd_count=3)"
+      }
+    ]
+  },
+  "cleanup_verified": {
+    "huginn_temp_dir_removed": "/tmp/selune-v040-final-huginn",
+    "verified_absent": true
+  },
+  "limits_note": "L0 live Linux x86_64 kernel verification (Linux 7.2.15-1-omarchy on huginn) confirming CLONE_PIDFD | CLONE_AUTOREAP with exit_signal=0 survives execveat, blocks competing waitpid(-1, 0) and waitpid(-1, __WALL), preserves exit status under SIG_IGN and SA_NOCLDWAIT, enforces pidfd-only signaling, seccomp ENOSYS/EPERM/EINVAL fail-closed refusals, single absolute monotonic startup deadline across open_pool_internal launch + handshake, lossless 64-slot pre-reserved unified pidfd quarantine ownership, libs/silverfire_mt 31/31 native tests, and static nm/objdump symbol scans under GCC 16.2.1 (undef=39, forbidden=0) and Clang 23.1.3 (undef=38, forbidden=0). Does not upgrade permanent MulticoreTrustBoundary or host-kernel assumptions.",
+  "silverfire_mt_native_suite": {
+    "command": "./bin/selune test libs/silverfire_mt -- --target native",
+    "total_tests": 31,
+    "passed": 31,
+    "failed": 0,
+    "covers_r2_2_absolute_startup_deadline_and_lossless_quarantine": true
+  },
+  "cbmc_bitwuzla_sfmt_pool": {
+    "harness": "libs/silverfire_mt/csrc/cbmc_sfmt_pool.c",
+    "properties_checked": 1335,
+    "failed": 0,
+    "negative_control_refuted": true
+  }
+}

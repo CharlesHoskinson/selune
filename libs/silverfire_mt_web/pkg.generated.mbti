@@ -12,7 +12,7 @@ pub const DEFAULT_DEADLINE_MS : Int32 = 30_000
 
 pub const KERNEL_BUILD_TAG : String = "hoskinson/silverfire_mt_web@0.3.0/sfmt-v1"
 
-pub const KERNEL_TABLE_TAG : String = "sfmt-v1/sha256+ecdsa-pure-mbt/tables-warmed"
+pub const KERNEL_TABLE_TAG : String = "sfmt-v1/sha256+ecdsa-pure-mbt/tables-warmed-v2"
 
 pub const MAX_BATCH_ITEMS : Int32 = 1_048_576
 
@@ -44,6 +44,8 @@ pub const VERDICT_INVALID_SIG : Int32 = 1
 
 pub const VERDICT_MALFORMED_CRYPTO : Int32 = 2
 
+pub const VERDICT_NOT_LINKED_YET : Int32 = 250
+
 pub const VERDICT_OK : Int32 = 0
 
 pub fn compute_canonical_digest(MtOpKind, Array[MtSlotVerdict]) -> Bytes
@@ -60,11 +62,15 @@ pub fn decode_error_frame(Bytes) -> Result[WorkerErrorFrame, MtBatchError]
 
 pub fn decode_header(Bytes) -> Result[SfmtHeader, MtBatchError]
 
+pub fn decode_host_to_worker_frame(Bytes) -> Result[HostToWorkerMsg, MtBatchError]
+
 pub fn decode_ready_frame(Bytes) -> Result[ReadyHandshake, MtBatchError]
 
 pub fn decode_shutdown_frame(Bytes) -> Result[UInt64, MtBatchError]
 
 pub fn decode_verify_triple_item(Bytes) -> Result[(Bytes, Bytes, Bytes), MtBatchError]
+
+pub fn decode_worker_to_host_frame(Bytes) -> Result[WorkerToHostMsg, MtBatchError]
 
 pub fn encode_batch_receipt_bytes(MtBatchReceipt) -> Result[Bytes, MtBatchError]
 
@@ -76,11 +82,15 @@ pub fn encode_error_frame(WorkerErrorFrame) -> Result[Bytes, MtBatchError]
 
 pub fn encode_header(SfmtHeader) -> Result[Bytes, MtBatchError]
 
+pub fn encode_host_to_worker_msg(HostToWorkerMsg) -> Result[Bytes, MtBatchError]
+
 pub fn encode_ready_frame(ReadyHandshake) -> Result[Bytes, MtBatchError]
 
 pub fn encode_shutdown_frame(UInt64) -> Bytes
 
 pub fn encode_verify_triple_item(Bytes, Bytes, Bytes) -> Bytes
+
+pub fn encode_worker_to_host_msg(WorkerToHostMsg) -> Result[Bytes, MtBatchError]
 
 pub fn execute_chunk_frame_binary(Bytes) -> Bytes
 
@@ -104,6 +114,8 @@ pub fn run_batch_serial(MtOpKind, Array[Bytes]) -> Result[MtBatchReceipt, MtBatc
 
 pub fn run_batch_serial_with(MtOpKind, Array[Bytes], (MtOpKind, Bytes) -> (Int32, Bytes), epoch? : UInt64) -> Result[MtBatchReceipt, MtBatchError]
 
+pub fn verify_kernel_tables_and_digest() -> Result[Bytes, MtBatchError]
+
 pub fn verify_ready_handshake(ReadyHandshake, Bytes, Bytes) -> Result[Unit, MtBatchError]
 
 pub fn worker_warmup_ready_frame(UInt64, UInt32, UInt32) -> Result[Bytes, MtBatchError]
@@ -126,6 +138,20 @@ pub(all) struct ChunkResponse {
   start_slot : Int32
   verdicts : Array[MtSlotVerdict]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostToWorkerMsg {
+  ChunkReq(ChunkRequest)
+  Shutdown(UInt64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostToWorkerTag {
+  ChunkReq
+  Shutdown
+}
+pub fn HostToWorkerTag::from_wire_u16(UInt16) -> Self?
+pub fn HostToWorkerTag::to_wire_u16(Self) -> UInt16
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MtBatchConfig {
@@ -228,6 +254,22 @@ pub(all) struct WorkerErrorFrame {
   error_code : Int32
   message : String
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerToHostMsg {
+  Ready(ReadyHandshake)
+  ChunkResp(ChunkResponse)
+  Error(WorkerErrorFrame)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkerToHostTag {
+  Ready
+  ChunkResp
+  Error
+}
+pub fn WorkerToHostTag::from_wire_u16(UInt16) -> Self?
+pub fn WorkerToHostTag::to_wire_u16(Self) -> UInt16
 
 // Type aliases
 

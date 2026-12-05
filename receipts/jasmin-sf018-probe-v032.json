@@ -1,0 +1,520 @@
+{
+  "schema": "silverfire.jasmin.sf018.relational-probe.v1",
+  "requirement": "V032-H-025",
+  "obligation": "JasminSf018",
+  "obligation_ledger": "openspec/changes/selune-jasmin-silverfire/obligations.mars",
+  "obligation_status": "open",
+  "evidence_ceiling": "L2",
+  "admitted": false,
+  "status": "missing_tool",
+  "status_reason": "BINSEC/Rel binary (expected v0.11.x with -sse -checkct) is not installed on aarch64 host; failing closed with JasminSf018 open.",
+  "fail_closed_statuses": [
+    "missing_tool",
+    "unsupported",
+    "timeout",
+    "unknown",
+    "failed",
+    "passed"
+  ],
+  "required_admitted_status": "proved",
+  "measured_at_utc": "2026-12-03T00:52:51Z",
+  "host": {
+    "arch": "aarch64",
+    "kernel": "Linux 7.3.0-3.1-omarchy aarch64",
+    "peer_host_probe": "huginn x86_64 probed via ssh: binsec not installed; 8/8 x86_64 subject symbols verified in linked ELF with 0 unresolved calls"
+  },
+  "analyzer": {
+    "tool": "BINSEC/Rel",
+    "pinned_version_prefix": "0.11",
+    "observed_version": "unavailable",
+    "binary_sha256": "unavailable",
+    "timeout_seconds": 300,
+    "required_flags": [
+      "-sse",
+      "-checkct"
+    ],
+    "declared_properties": [
+      "control_flow_constant_time",
+      "memory_address_constant_time",
+      "machine_code_secret_erasure"
+    ],
+    "input_classes": {
+      "secret_high": [
+        "private_scalar_d_256b",
+        "ephemeral_nonce_k_256b",
+        "locked_workspace_scratch_and_compiler_spills",
+        "stack_secret_limbs_and_comb_indices"
+      ],
+      "public_low": [
+        "curve_id",
+        "message_digest_z_256b",
+        "precomputed_comb_table_base_address",
+        "output_buffer_addresses"
+      ]
+    },
+    "covered_exits": [
+      "SFJ_OK (0)",
+      "SFJ_RETRY (2, zero r or s, outputs zeroed)",
+      "SFJ_ERROR (3, invalid args, DIT readback failure, or workspace wipe verification failure)",
+      "UNAVAILABLE (-1, HWCAP_DIT == 0 or ADX/BMI2 absent)"
+    ],
+    "execution": {
+      "executed": false,
+      "ct_result": "missing_tool",
+      "command_line": "unavailable",
+      "coredump_sha256": "unavailable",
+      "dba_script_sha256": "unavailable",
+      "raw_stdout_path": "unavailable",
+      "raw_stdout_sha256": "unavailable",
+      "raw_stdout_bytes": 0,
+      "positive_control_leaky_rejected": false,
+      "positive_control_log_sha256": "unavailable"
+    }
+  },
+  "erasure_check": {
+    "executed": false,
+    "status": "missing_tool",
+    "independent_of_ct_check": true,
+    "verified_buffers": [],
+    "raw_output_path": "unavailable",
+    "raw_output_sha256": "unavailable",
+    "raw_output_bytes": 0,
+    "dead_store_control_rejected": false,
+    "dead_store_control_log_sha256": "unavailable"
+  },
+  "linked_artifact": {
+    "elf_basename": "test_secp256k1_point",
+    "elf_sha256": "be85885c47d8bd71b1e9582d21ef741c5cc5f83f22ceea5358a30d750a098952",
+    "arch": "aarch64",
+    "elf_machine": "AArch64",
+    "elf_class": "ELF64",
+    "gnu_stack": "RW_noexec",
+    "subject_symbols": [
+      {
+        "symbol": "sfj_vault_sign_core_ct",
+        "present_in_elf": true,
+        "entry_address": "0x000000000000a564",
+        "instruction_count": 174,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_arm64_ws_release_fallback",
+          "sfj_arm64_ws_try_acquire",
+          "sfj_arm64_ws_wipe_verify_all",
+          "sfj_arm_dit_enter",
+          "sfj_arm_dit_is_active",
+          "sfj_arm_dit_leave",
+          "sfj_cpu_has_arm_dit",
+          "sfj_k1_sign_core_ct_arm_in_dit",
+          "sfj_p256_sign_core_ct_arm_in_dit"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_vault_sign_core_ct_ws",
+        "present_in_elf": true,
+        "entry_address": "0x000000000000a254",
+        "instruction_count": 196,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_arm64_ws_release_fallback",
+          "sfj_arm64_ws_try_acquire",
+          "sfj_arm64_ws_wipe_verify_all",
+          "sfj_arm_dit_enter",
+          "sfj_arm_dit_is_active",
+          "sfj_arm_dit_leave",
+          "sfj_cpu_has_arm_dit",
+          "sfj_k1_sign_core_ct_arm_in_dit",
+          "sfj_p256_sign_core_ct_arm_in_dit"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_vault_scalar_mul_base_ct",
+        "present_in_elf": true,
+        "entry_address": "0x000000000000ac44",
+        "instruction_count": 178,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_arm64_ws_release_fallback",
+          "sfj_arm64_ws_try_acquire",
+          "sfj_arm64_ws_wipe_verify_all",
+          "sfj_arm_dit_enter",
+          "sfj_arm_dit_is_active",
+          "sfj_arm_dit_leave",
+          "sfj_cpu_has_arm_dit",
+          "sfj_k1_scalar_mul_base_ct_arm_in_dit",
+          "sfj_p256_scalar_mul_base_ct_arm_in_dit"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_vault_scalar_mul_base_ct_ws",
+        "present_in_elf": true,
+        "entry_address": "0x000000000000a924",
+        "instruction_count": 200,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_arm64_ws_release_fallback",
+          "sfj_arm64_ws_try_acquire",
+          "sfj_arm64_ws_wipe_verify_all",
+          "sfj_arm_dit_enter",
+          "sfj_arm_dit_is_active",
+          "sfj_arm_dit_leave",
+          "sfj_cpu_has_arm_dit",
+          "sfj_k1_scalar_mul_base_ct_arm_in_dit",
+          "sfj_p256_scalar_mul_base_ct_arm_in_dit"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_k1_sign_core_ct_arm_in_dit",
+        "present_in_elf": true,
+        "entry_address": "0x000000000003a420",
+        "instruction_count": 742,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "ct_comb_mul_hom",
+          "ct_sg59_inv_core",
+          "sfj_arm64_ws_wipe_verify_scratch",
+          "sfj_k1_fn_reduce512_inline"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_p256_sign_core_ct_arm_in_dit",
+        "present_in_elf": true,
+        "entry_address": "0x000000000004c904",
+        "instruction_count": 1349,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "p256_ct_safegcd62_modinv_limbs",
+          "p256_ct_scalar_mul_base_core",
+          "sfj_arm64_ws_wipe_verify_scratch"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_k1_scalar_mul_base_ct_arm_in_dit",
+        "present_in_elf": true,
+        "entry_address": "0x0000000000038914",
+        "instruction_count": 401,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "ct_comb_mul_hom",
+          "ct_sg59_inv_core",
+          "sfj_arm64_ws_wipe_verify_scratch"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_p256_scalar_mul_base_ct_arm_in_dit",
+        "present_in_elf": true,
+        "entry_address": "0x000000000004c2a4",
+        "instruction_count": 32,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "p256_ct_scalar_mul_base_core",
+          "sfj_arm64_ws_wipe_verify_scratch"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_k1_sign_core_ct_arm",
+        "present_in_elf": true,
+        "entry_address": "0x000000000003afb8",
+        "instruction_count": 34,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_arm64_ws_acquire_standalone",
+          "sfj_arm64_ws_release_fallback",
+          "sfj_arm_dit_enter",
+          "sfj_arm_dit_leave",
+          "sfj_k1_sign_core_ct_arm_in_dit"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_p256_sign_core_ct_arm",
+        "present_in_elf": true,
+        "entry_address": "0x000000000004ea78",
+        "instruction_count": 34,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_arm64_ws_acquire_standalone",
+          "sfj_arm64_ws_release_fallback",
+          "sfj_arm_dit_enter",
+          "sfj_arm_dit_leave",
+          "sfj_p256_sign_core_ct_arm_in_dit"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_arm_dit_enter",
+        "present_in_elf": true,
+        "entry_address": "0x000000000000952c",
+        "instruction_count": 24,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "__aarch64_ldadd8_relax",
+          "sfj_arm_dit_is_active",
+          "sfj_cpu_has_arm_dit"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_arm_dit_is_active",
+        "present_in_elf": true,
+        "entry_address": "0x000000000000950c",
+        "instruction_count": 8,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_cpu_has_arm_dit"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_arm_dit_leave",
+        "present_in_elf": true,
+        "entry_address": "0x000000000000958c",
+        "instruction_count": 12,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "__aarch64_ldadd8_relax"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      }
+    ]
+  },
+  "missing_subject_symbols": 0,
+  "code_pins": {
+    "libs/crypto_jasmin/csrc/sf_jasmin_ct_bridge.c": "94344a96f984221b431e85f30ff7c60c3f4773bccfb8788e3251061219abb3af",
+    "libs/crypto_jasmin/csrc/sf_jasmin_dispatch.c": "47aa08b1f63d41f0b88b2cdaa61c26708aba08e95e2b3b093f6fffda13a8f215",
+    "libs/crypto_jasmin/csrc/sf_jasmin_abi.h": "8c661c7c53183572e17f2d9a49c5cb8c31447848fe23fd3abe7bdb8a21e4dfed",
+    "libs/crypto_jasmin/csrc/aarch64/secp256k1_point_ct.c": "df09650dca38911771e4b24a8ca5975527c38b7b87a993415ec51dc0d29868dc",
+    "libs/crypto_jasmin/csrc/aarch64/p256_point_ct.c": "237dc49f4abba3fcad766c45bf5628319e4576c5061f5daa61451fa2dfb22245",
+    "libs/crypto_jasmin/csrc/verify_arm64_ct_asm.sh": "4c8793ea759d5d05285858514b2119c2d4026315faf7ba1e9b2beb46b75cdcb4",
+    "libs/crypto_jasmin/csrc/check_relational_elf.sh": "a902e38254301368488cbcc04f8760b4223d4d135ea00990b4c64347e582ea25",
+    "libs/crypto_jasmin/gen/x86_64/secp256k1_point_ct.s": "645c4df9ee2b2aba65681822e53692d897dab476fda931df57e8c510f7de9f77",
+    "libs/crypto_jasmin/gen/x86_64/p256_point_ct.s": "561a17f9e628997b52f0be70ae6023a4071c1485a2ba26e7b399c4bbad67cb8c"
+  },
+  "scope_separation": {
+    "static_tu_ct_checks": "independent scope (verify_arm64_ct_asm.sh); grants zero JasminSf018 closure credit",
+    "empirical_dudect_timing": "independent L0 scope (libs/silverfire_ct/); grants zero JasminSf018 closure credit",
+    "arm64_workspace_isolation": "R1-02 eliminates automatic secret stack arrays via locked sfj_arm64_sign_ws_t + in-DIT readback-verified wipes; compiler-generated register spills remain governed by open JasminSf018 machine-code erasure",
+    "permanent_trust_boundaries": [
+      "A1",
+      "A2",
+      "A3",
+      "A4 (JasminSf023)",
+      "A5",
+      "JasminSf024"
+    ]
+  },
+  "negative_controls": {
+    "missing_tool_rejected": true,
+    "unsupported_rejected": true,
+    "timeout_rejected": true,
+    "unknown_rejected": true,
+    "passed_without_proved_rejected": true,
+    "stale_elf_digest_rejected": true,
+    "missing_exit_or_unresolved_call_rejected": true,
+    "empty_or_partial_subjects_rejected": true,
+    "empty_or_partial_code_pins_rejected": true,
+    "stale_code_pin_rejected": true,
+    "missing_input_class_rejected": true,
+    "unexecuted_analyzer_rejected": true,
+    "missing_independent_erasure_rejected": true,
+    "missing_peer_arch_rejected": true,
+    "missing_or_mismatched_raw_ct_log_rejected": true,
+    "missing_or_mismatched_raw_erasure_log_rejected": true,
+    "aliased_ct_and_erasure_logs_rejected": true,
+    "missing_or_mismatched_peer_elf_rejected": true,
+    "tampered_live_elf_metadata_rejected": true,
+    "unbound_or_failing_raw_log_content_rejected": true
+  },
+  "peer_linked_artifact_x86_64": {
+    "elf_basename": "test_secp256k1_point",
+    "elf_sha256": "4ac52a0496cb2471322fcbe2b4fd9aca57599d48abcf99da7d5b90273f6ae929",
+    "arch": "x86_64",
+    "elf_machine": "Advanced Micro Devices X86-64",
+    "elf_class": "ELF64",
+    "gnu_stack": "RW_noexec",
+    "subject_symbols": [
+      {
+        "symbol": "sfj_vault_sign_core_ct",
+        "present_in_elf": true,
+        "entry_address": "0x000000000000b8f0",
+        "instruction_count": 145,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_arm64_ws_release_fallback",
+          "sfj_arm64_ws_try_acquire",
+          "sfj_arm64_ws_wipe_verify_all",
+          "sfj_cpu_has_adx_bmi2",
+          "sfj_dit_posture",
+          "sfj_k1_sign_core_ct_x86",
+          "sfj_p256_sign_core_ct_x86"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_vault_sign_core_ct_ws",
+        "present_in_elf": true,
+        "entry_address": "0x000000000000b5a0",
+        "instruction_count": 163,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_arm64_ws_release_fallback",
+          "sfj_arm64_ws_try_acquire",
+          "sfj_arm64_ws_wipe_verify_all",
+          "sfj_cpu_has_adx_bmi2",
+          "sfj_dit_posture",
+          "sfj_k1_sign_core_ct_x86",
+          "sfj_p256_sign_core_ct_x86"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_vault_scalar_mul_base_ct",
+        "present_in_elf": true,
+        "entry_address": "0x000000000000c090",
+        "instruction_count": 147,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_arm64_ws_release_fallback",
+          "sfj_arm64_ws_try_acquire",
+          "sfj_arm64_ws_wipe_verify_all",
+          "sfj_cpu_has_adx_bmi2",
+          "sfj_dit_posture",
+          "sfj_k1_scalar_mul_base_ct_x86",
+          "sfj_p256_scalar_mul_base_ct_x86"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_vault_scalar_mul_base_ct_ws",
+        "present_in_elf": true,
+        "entry_address": "0x000000000000bd40",
+        "instruction_count": 166,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_arm64_ws_release_fallback",
+          "sfj_arm64_ws_try_acquire",
+          "sfj_arm64_ws_wipe_verify_all",
+          "sfj_cpu_has_adx_bmi2",
+          "sfj_dit_posture",
+          "sfj_k1_scalar_mul_base_ct_x86",
+          "sfj_p256_scalar_mul_base_ct_x86"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_k1_sign_core_ct_x86",
+        "present_in_elf": true,
+        "entry_address": "0x0000000000041fa0",
+        "instruction_count": 1105,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_k1_scalar_mul_base_ct_x86"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_p256_sign_core_ct_x86",
+        "present_in_elf": true,
+        "entry_address": "0x000000000005a260",
+        "instruction_count": 2186,
+        "ret_exit_count": 1,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_p256_scalar_mul_base_ct_x86"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_k1_scalar_mul_base_ct_x86",
+        "present_in_elf": true,
+        "entry_address": "0x000000000004362e",
+        "instruction_count": 6145,
+        "ret_exit_count": 7,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_k1_scalar_mul_base_ct_x86"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      },
+      {
+        "symbol": "sfj_p256_scalar_mul_base_ct_x86",
+        "present_in_elf": true,
+        "entry_address": "0x000000000005ce8c",
+        "instruction_count": 7947,
+        "ret_exit_count": 5,
+        "resolved_tail_exit_count": 0,
+        "unresolved_plt_or_indirect_calls": 0,
+        "direct_callees": [
+          "sfj_p256_scalar_mul_base_ct_x86"
+        ],
+        "relational_ct_status": "not_executed",
+        "erasure_status": "not_executed"
+      }
+    ]
+  }
+}

@@ -1,16 +1,19 @@
 ///|
-/// Zero-allocation flat `9×29-bit` base-field engine (`Fe9 = FixedArray[UInt64]`
-/// of length 9) for `secp256k1` (`2^261 == 256*2^29 + 31264 mod p`) and
-/// `P-256` (`9×29 -> 16×32` + zero-mul FIPS 186-4 Solinas reduction).
+/// Zero-allocation nominal curve-typed flat `9×29-bit` base-field engine
+/// (`Fe9Secp256k1` and `Fe9P256`, each backed by a private `FixedArray[UInt64]`
+/// of length 9) for `secp256k1` (`2^261 == 256*2^29 + 31264 mod p`) and `P-256`
+/// (`9×29 -> 16×32` + zero-mul FIPS 186-4 Solinas reduction).
 ///
 /// Invariants:
 /// - 100% pure portable MoonBit: ZERO C FFI, ZERO `/` or `%`, bit-identical across
 ///   `native`, `wasm`, `wasm-gc`, and `js`.
 /// - ZERO heap allocations inside all field operations (`mul`, `sqr`, `add`, `sub`,
 ///   `neg`, `dbl`, `mul3`, `mul21`, `ct_select`, `is_zero_mask`, `eq_mask`).
-/// - All outputs are strictly canonical in `[0, p - 1]` (`l0..l7 < 2^29`, `l8 < 2^24`).
-/// - All operations are aliasing-safe (`out` may alias `a` or `b`) and constant-time
-///   (zero secret-dependent branches or indexing).
+/// - For canonical same-curve inputs (`l0..l7 < 2^29`, `l8 < 2^24`, `< p`), all outputs
+///   are strictly canonical in `[0, p - 1]` and all operations are aliasing-safe (`out`
+///   may alias `a` or `b`; `Fe9Table*::copy_range_from` handles overlapping same-table
+///   copies with memmove semantics) and constant-time (zero secret-dependent branches or
+///   indexing).
 
 ///|
 const FE9_M29 : UInt64 = 0x1FFF_FFFFUL
@@ -50,67 +53,201 @@ const P256_P7 : Int64 = 0x1FE0_0000L
 const P256_P8 : Int64 = 0x00FF_FFFFL
 
 // ============================================================================
-// Opaque Canonical Fe9 & Fe9Table Types (`CAG-02`, `CAG-03`)
+// Nominal Curve-Typed Opaque Canonical Fe9 & Fe9Table Types (`CAG-02`, Bone 1)
 // ============================================================================
 
 ///|
-/// Opaque canonical `9×29-bit` base-field element (`limbs.length() == 9`,
-/// `l0..l7 < 2^29`, `l8 < 2^24`, canonical `< p`).
-/// Private backing prevents external callers from passing short arrays or unnormalized limbs.
-pub struct Fe9 {
-  priv limbs : FixedArray[UInt64]
-}
-
-///|
-/// Hard upper bound on `Fe9Table` element count (`SOL-01`): guarantees `count * 9`
+/// Hard upper bound on `Fe9Table*` element count (`SOL-01`): guarantees `count * 9`
 /// and Comb group spans `(group_idx + 1) * 15 * 9` can never overflow 32-bit `Int`.
 pub const FE9_TABLE_MAX_COUNT : Int = 65536
 
 ///|
-/// Opaque flat table of `count` canonical `Fe9` elements (`data.length() == count * 9`).
-/// Private backing enforces single bounds checks at table access boundaries (zero native OOB UB).
-pub struct Fe9Table {
+/// Opaque nominal `secp256k1` canonical `9×29-bit` base-field element
+/// (`limbs.length() == 9`, `l0..l7 < 2^29`, `l8 < 2^24`, canonical `< p_secp256k1`).
+/// Separate nominal type from `Fe9P256`: passing a `P-256` element to any
+/// `secp256k1` arithmetic, conversion, copy, select, or table op is a compile-time error.
+pub struct Fe9Secp256k1 {
+  priv limbs : FixedArray[UInt64]
+}
+
+///|
+/// Opaque nominal `P-256` canonical `9×29-bit` base-field element
+/// (`limbs.length() == 9`, `l0..l7 < 2^29`, `l8 < 2^24`, canonical `< p_P256`).
+/// Separate nominal type from `Fe9Secp256k1`: passing a `secp256k1` element to any
+/// `P-256` arithmetic, conversion, copy, select, or table op is a compile-time error.
+pub struct Fe9P256 {
+  priv limbs : FixedArray[UInt64]
+}
+
+///|
+/// Opaque nominal flat table of `count` canonical `Fe9Secp256k1` elements
+/// (`data.length() == count * 9`). Private backing enforces single bounds checks
+/// at table access boundaries (zero native OOB UB) and curve isolation at compile time.
+pub struct Fe9TableSecp256k1 {
   priv data : FixedArray[UInt64]
   priv count : Int
 }
 
 ///|
-/// Checked constructor rejecting negative or oversized counts (`count < 0 || count > FE9_TABLE_MAX_COUNT`)
-/// BEFORE multiplying `count * 9` (`SOL-01`).
-pub fn Fe9Table::new_checked(count : Int) -> Fe9Table? {
-  if count < 0 || count > FE9_TABLE_MAX_COUNT {
-    return None
-  }
-  Some({ data: FixedArray::make(count * 9, 0UL), count })
+/// Opaque nominal flat table of `count` canonical `Fe9P256` elements
+/// (`data.length() == count * 9`). Private backing enforces single bounds checks
+/// at table access boundaries (zero native OOB UB) and curve isolation at compile time.
+pub struct Fe9TableP256 {
+  priv data : FixedArray[UInt64]
+  priv count : Int
+}
+
+// ============================================================================
+// Private shared low-level limb & table storage helpers (never exported)
+// ============================================================================
+
+///|
+fn fe9_limbs_wipe(d : FixedArray[UInt64]) -> Unit {
+  d.unsafe_set(0, 0UL)
+  d.unsafe_set(1, 0UL)
+  d.unsafe_set(2, 0UL)
+  d.unsafe_set(3, 0UL)
+  d.unsafe_set(4, 0UL)
+  d.unsafe_set(5, 0UL)
+  d.unsafe_set(6, 0UL)
+  d.unsafe_set(7, 0UL)
+  d.unsafe_set(8, 0UL)
 }
 
 ///|
-/// Allocate a zero-initialized `Fe9Table` of `count` slots. Aborts on negative or oversized
-/// counts (`count < 0 || count > FE9_TABLE_MAX_COUNT`) rather than silently truncating or overflowing.
-pub fn Fe9Table::new(count : Int) -> Fe9Table {
-  match Fe9Table::new_checked(count) {
-    Some(t) => t
-    None => abort("Fe9Table::new: count out of safe bounds [0, 65536]")
-  }
+fn fe9_limbs_copy(d : FixedArray[UInt64], s : FixedArray[UInt64]) -> Unit {
+  d.unsafe_set(0, s.unsafe_get(0))
+  d.unsafe_set(1, s.unsafe_get(1))
+  d.unsafe_set(2, s.unsafe_get(2))
+  d.unsafe_set(3, s.unsafe_get(3))
+  d.unsafe_set(4, s.unsafe_get(4))
+  d.unsafe_set(5, s.unsafe_get(5))
+  d.unsafe_set(6, s.unsafe_get(6))
+  d.unsafe_set(7, s.unsafe_get(7))
+  d.unsafe_set(8, s.unsafe_get(8))
 }
 
 ///|
-pub fn Fe9Table::len(self : Fe9Table) -> Int {
-  self.count
+fn fe9_limbs_set_u64(d : FixedArray[UInt64], v : UInt64) -> Unit {
+  d.unsafe_set(0, v & FE9_M29)
+  d.unsafe_set(1, (v >> 29) & FE9_M29)
+  d.unsafe_set(2, v >> 58)
+  d.unsafe_set(3, 0UL)
+  d.unsafe_set(4, 0UL)
+  d.unsafe_set(5, 0UL)
+  d.unsafe_set(6, 0UL)
+  d.unsafe_set(7, 0UL)
+  d.unsafe_set(8, 0UL)
 }
 
 ///|
-/// Load element `idx` from `self` into `dst`. Returns `false` cleanly if `idx` is out of range.
-pub fn Fe9Table::load_into(self : Fe9Table, idx : Int, dst : Fe9) -> Bool {
-  if idx < 0 ||
-    self.count < 0 ||
-    self.count > FE9_TABLE_MAX_COUNT ||
-    idx >= self.count {
+/// Internal unpack of already-canonical `< p` `U256` into 9×29-bit `dst`
+/// (`dst[0..7] < 2^29`, `dst[8] < 2^24`).
+fn fe9_from_u256_raw(d : FixedArray[UInt64], x : @core.U256) -> Unit {
+  let l0 = x.l0
+  let l1 = x.l1
+  let l2 = x.l2
+  let l3 = x.l3
+  d.unsafe_set(0, l0 & FE9_M29)
+  d.unsafe_set(1, (l0 >> 29) & FE9_M29)
+  d.unsafe_set(2, ((l0 >> 58) | (l1 << 6)) & FE9_M29)
+  d.unsafe_set(3, (l1 >> 23) & FE9_M29)
+  d.unsafe_set(4, ((l1 >> 52) | (l2 << 12)) & FE9_M29)
+  d.unsafe_set(5, (l2 >> 17) & FE9_M29)
+  d.unsafe_set(6, ((l2 >> 46) | (l3 << 18)) & FE9_M29)
+  d.unsafe_set(7, (l3 >> 11) & FE9_M29)
+  d.unsafe_set(8, l3 >> 40)
+}
+
+///|
+fn fe9_limbs_to_u256(al : FixedArray[UInt64]) -> @core.U256 {
+  let a0 = al.unsafe_get(0)
+  let a1 = al.unsafe_get(1)
+  let a2 = al.unsafe_get(2)
+  let a3 = al.unsafe_get(3)
+  let a4 = al.unsafe_get(4)
+  let a5 = al.unsafe_get(5)
+  let a6 = al.unsafe_get(6)
+  let a7 = al.unsafe_get(7)
+  let a8 = al.unsafe_get(8)
+  let l0 = a0 | (a1 << 29) | (a2 << 58)
+  let l1 = (a2 >> 6) | (a3 << 23) | (a4 << 52)
+  let l2 = (a4 >> 12) | (a5 << 17) | (a6 << 46)
+  let l3 = (a6 >> 18) | (a7 << 11) | (a8 << 40)
+  @core.U256::from_limbs(l0, l1, l2, l3)
+}
+
+///|
+fn fe9_limbs_is_zero_mask(al : FixedArray[UInt64]) -> UInt64 {
+  let d = al.unsafe_get(0) |
+    al.unsafe_get(1) |
+    al.unsafe_get(2) |
+    al.unsafe_get(3) |
+    al.unsafe_get(4) |
+    al.unsafe_get(5) |
+    al.unsafe_get(6) |
+    al.unsafe_get(7) |
+    al.unsafe_get(8)
+  let nz = (d | (0UL - d)) >> 63
+  0UL - (1UL ^ nz)
+}
+
+///|
+fn fe9_limbs_eq_mask(
+  al : FixedArray[UInt64],
+  bl : FixedArray[UInt64],
+) -> UInt64 {
+  let d = (al.unsafe_get(0) ^ bl.unsafe_get(0)) |
+    (al.unsafe_get(1) ^ bl.unsafe_get(1)) |
+    (al.unsafe_get(2) ^ bl.unsafe_get(2)) |
+    (al.unsafe_get(3) ^ bl.unsafe_get(3)) |
+    (al.unsafe_get(4) ^ bl.unsafe_get(4)) |
+    (al.unsafe_get(5) ^ bl.unsafe_get(5)) |
+    (al.unsafe_get(6) ^ bl.unsafe_get(6)) |
+    (al.unsafe_get(7) ^ bl.unsafe_get(7)) |
+    (al.unsafe_get(8) ^ bl.unsafe_get(8))
+  let nz = (d | (0UL - d)) >> 63
+  0UL - (1UL ^ nz)
+}
+
+///|
+fn fe9_limbs_ct_select(
+  d : FixedArray[UInt64],
+  mask : UInt64,
+  t : FixedArray[UInt64],
+  f : FixedArray[UInt64],
+) -> Unit {
+  let f0 = f.unsafe_get(0)
+  d.unsafe_set(0, f0 ^ (mask & (t.unsafe_get(0) ^ f0)))
+  let f1 = f.unsafe_get(1)
+  d.unsafe_set(1, f1 ^ (mask & (t.unsafe_get(1) ^ f1)))
+  let f2 = f.unsafe_get(2)
+  d.unsafe_set(2, f2 ^ (mask & (t.unsafe_get(2) ^ f2)))
+  let f3 = f.unsafe_get(3)
+  d.unsafe_set(3, f3 ^ (mask & (t.unsafe_get(3) ^ f3)))
+  let f4 = f.unsafe_get(4)
+  d.unsafe_set(4, f4 ^ (mask & (t.unsafe_get(4) ^ f4)))
+  let f5 = f.unsafe_get(5)
+  d.unsafe_set(5, f5 ^ (mask & (t.unsafe_get(5) ^ f5)))
+  let f6 = f.unsafe_get(6)
+  d.unsafe_set(6, f6 ^ (mask & (t.unsafe_get(6) ^ f6)))
+  let f7 = f.unsafe_get(7)
+  d.unsafe_set(7, f7 ^ (mask & (t.unsafe_get(7) ^ f7)))
+  let f8 = f.unsafe_get(8)
+  d.unsafe_set(8, f8 ^ (mask & (t.unsafe_get(8) ^ f8)))
+}
+
+///|
+fn fe9_table_load_raw(
+  s : FixedArray[UInt64],
+  count : Int,
+  idx : Int,
+  d : FixedArray[UInt64],
+) -> Bool {
+  if idx < 0 || count < 0 || count > FE9_TABLE_MAX_COUNT || idx >= count {
     return false
   }
   let off = idx * 9
-  let s = self.data
-  let d = dst.limbs
   if off < 0 || off > s.length() - 9 || d.length() < 9 {
     return false
   }
@@ -127,17 +264,16 @@ pub fn Fe9Table::load_into(self : Fe9Table, idx : Int, dst : Fe9) -> Bool {
 }
 
 ///|
-/// Store `src` into slot `idx` of `self`. Returns `false` cleanly if `idx` is out of range.
-pub fn Fe9Table::store_from(self : Fe9Table, idx : Int, src : Fe9) -> Bool {
-  if idx < 0 ||
-    self.count < 0 ||
-    self.count > FE9_TABLE_MAX_COUNT ||
-    idx >= self.count {
+fn fe9_table_store_raw(
+  d : FixedArray[UInt64],
+  count : Int,
+  idx : Int,
+  s : FixedArray[UInt64],
+) -> Bool {
+  if idx < 0 || count < 0 || count > FE9_TABLE_MAX_COUNT || idx >= count {
     return false
   }
   let off = idx * 9
-  let d = self.data
-  let s = src.limbs
   if off < 0 || off > d.length() - 9 || s.length() < 9 {
     return false
   }
@@ -154,35 +290,47 @@ pub fn Fe9Table::store_from(self : Fe9Table, idx : Int, src : Fe9) -> Bool {
 }
 
 ///|
-/// Safely copy `count` elements from `src[src_start..]` into `self[dst_start..]`.
-/// Uses subtraction-based overflow-free span validation against both `.count` and backing `.length()`.
-pub fn Fe9Table::copy_range_from(
-  self : Fe9Table,
+fn fe9_table_copy_range_raw(
+  d : FixedArray[UInt64],
+  d_count : Int,
   dst_start : Int,
-  src : Fe9Table,
+  s : FixedArray[UInt64],
+  s_count : Int,
   src_start : Int,
   count : Int,
 ) -> Bool {
   if count < 0 ||
     dst_start < 0 ||
     src_start < 0 ||
-    self.count < 0 ||
-    src.count < 0 ||
-    self.count > FE9_TABLE_MAX_COUNT ||
-    src.count > FE9_TABLE_MAX_COUNT ||
-    dst_start > self.count ||
-    src_start > src.count ||
-    count > self.count - dst_start ||
-    count > src.count - src_start {
+    d_count < 0 ||
+    s_count < 0 ||
+    d_count > FE9_TABLE_MAX_COUNT ||
+    s_count > FE9_TABLE_MAX_COUNT ||
+    dst_start > d_count ||
+    src_start > s_count ||
+    count > d_count - dst_start ||
+    count > s_count - src_start {
     return false
   }
   let n_words = count * 9
   let d_off = dst_start * 9
   let s_off = src_start * 9
-  let d = self.data
-  let s = src.data
   if d_off > d.length() - n_words || s_off > s.length() - n_words {
     return false
+  }
+  if n_words == 0 {
+    return true
+  }
+  if physical_equal(d, s) {
+    if d_off == s_off {
+      return true
+    }
+    if d_off > s_off {
+      for i = n_words - 1; i >= 0; i = i - 1 {
+        d.unsafe_set(d_off + i, s.unsafe_get(s_off + i))
+      }
+      return true
+    }
   }
   for i = 0; i < n_words; i = i + 1 {
     d.unsafe_set(d_off + i, s.unsafe_get(s_off + i))
@@ -191,36 +339,31 @@ pub fn Fe9Table::copy_range_from(
 }
 
 ///|
-/// Constant-time 15-entry Comb lookup for public group `group_idx` and secret nibble `nib in 0..15`:
-/// initializes `(out_x, out_y)` to `T[group_idx][0]` (`d = 1`) and scans ALL 15 entries linearly
-/// via XOR masks (zero secret branches, zero secret array indexing, overflow-free public bounds check).
-pub fn Fe9Table::ct_lookup_comb_pair(
-  comb_x : Fe9Table,
-  comb_y : Fe9Table,
+fn fe9_table_ct_lookup_comb_pair_raw(
+  cx : FixedArray[UInt64],
+  cx_count : Int,
+  cy : FixedArray[UInt64],
+  cy_count : Int,
   group_idx : Int,
   nib : UInt64,
-  out_x : Fe9,
-  out_y : Fe9,
+  px : FixedArray[UInt64],
+  py : FixedArray[UInt64],
 ) -> Bool {
-  if group_idx < 0 ||
-    group_idx >= FE9_TABLE_MAX_COUNT ||
-    comb_x.count < 0 ||
-    comb_y.count < 0 ||
-    comb_x.count > FE9_TABLE_MAX_COUNT ||
-    comb_y.count > FE9_TABLE_MAX_COUNT {
-    return false
-  }
-  let needed_slots = (group_idx + 1) * 15
-  if needed_slots > comb_x.count || needed_slots > comb_y.count {
-    return false
-  }
-  let g_off = group_idx * 135
-  let cx = comb_x.data
-  let cy = comb_y.data
-  let px = out_x.limbs
-  let py = out_y.limbs
-  if g_off > cx.length() - 135 ||
-    g_off > cy.length() - 135 ||
+  let (group_ok_x, g_off) = @proof_kernels.comb_15_group_bounds_ok(
+    group_idx,
+    cx_count,
+    cx.length(),
+  )
+  let (group_ok_y, g_off_y) = @proof_kernels.comb_15_group_bounds_ok(
+    group_idx,
+    cy_count,
+    cy.length(),
+  )
+  if !group_ok_x ||
+    !group_ok_y ||
+    g_off != g_off_y ||
+    !@proof_kernels.comb_table_15_offset_in_bounds(g_off, cx.length()) ||
+    !@proof_kernels.comb_table_15_offset_in_bounds(g_off, cy.length()) ||
     px.length() < 9 ||
     py.length() < 9 {
     return false
@@ -251,103 +394,248 @@ pub fn Fe9Table::ct_lookup_comb_pair(
 }
 
 ///|
-/// Explicitly zero all words in `self` (best-effort managed-heap scratch wipe).
-pub fn Fe9Table::wipe(self : Fe9Table) -> Unit {
-  let n = self.data.length()
+fn fe9_table_wipe_raw(data : FixedArray[UInt64]) -> Unit {
+  let n = data.length()
   for i = 0; i < n; i = i + 1 {
-    self.data.unsafe_set(i, 0UL)
+    data.unsafe_set(i, 0UL)
   }
 }
 
 // ============================================================================
-// Common Fe9 helpers
+// Fe9TableSecp256k1 & Fe9TableP256 public nominal methods
 // ============================================================================
 
 ///|
-pub fn fe9_zero() -> Fe9 {
+/// Checked constructor rejecting negative or oversized counts
+/// (`count < 0 || count > FE9_TABLE_MAX_COUNT`) BEFORE multiplying `count * 9` (`SOL-01`).
+pub fn Fe9TableSecp256k1::new_checked(count : Int) -> Fe9TableSecp256k1? {
+  if count < 0 || count > FE9_TABLE_MAX_COUNT {
+    return None
+  }
+  Some({ data: FixedArray::make(count * 9, 0UL), count })
+}
+
+///|
+/// Allocate a zero-initialized `secp256k1` table of `count` slots.
+/// Aborts on negative or oversized counts (`count < 0 || count > FE9_TABLE_MAX_COUNT`).
+pub fn Fe9TableSecp256k1::new(count : Int) -> Fe9TableSecp256k1 {
+  match Fe9TableSecp256k1::new_checked(count) {
+    Some(t) => t
+    None =>
+      abort("Fe9TableSecp256k1::new: count out of safe bounds [0, 65536]")
+  }
+}
+
+///|
+pub fn Fe9TableSecp256k1::len(self : Fe9TableSecp256k1) -> Int {
+  self.count
+}
+
+///|
+/// Load element `idx` from `self` into `Fe9Secp256k1` `dst`. Returns `false` if out of range.
+pub fn Fe9TableSecp256k1::load_into(
+  self : Fe9TableSecp256k1,
+  idx : Int,
+  dst : Fe9Secp256k1,
+) -> Bool {
+  fe9_table_load_raw(self.data, self.count, idx, dst.limbs)
+}
+
+///|
+/// Store `Fe9Secp256k1` `src` into slot `idx` of `self`. Returns `false` if out of range.
+pub fn Fe9TableSecp256k1::store_from(
+  self : Fe9TableSecp256k1,
+  idx : Int,
+  src : Fe9Secp256k1,
+) -> Bool {
+  fe9_table_store_raw(self.data, self.count, idx, src.limbs)
+}
+
+///|
+/// Copy `count` elements from `src[src_start..]` into `self[dst_start..]` (same curve).
+/// Overlapping same-table copies are handled safely with `memmove` semantics.
+pub fn Fe9TableSecp256k1::copy_range_from(
+  self : Fe9TableSecp256k1,
+  dst_start : Int,
+  src : Fe9TableSecp256k1,
+  src_start : Int,
+  count : Int,
+) -> Bool {
+  fe9_table_copy_range_raw(
+    self.data,
+    self.count,
+    dst_start,
+    src.data,
+    src.count,
+    src_start,
+    count,
+  )
+}
+
+///|
+/// Constant-time 15-entry Comb lookup for public `group_idx` and secret `nib in 0..15`
+/// over `secp256k1` tables `(comb_x, comb_y)` into `(out_x, out_y)`.
+pub fn Fe9TableSecp256k1::ct_lookup_comb_pair(
+  comb_x : Fe9TableSecp256k1,
+  comb_y : Fe9TableSecp256k1,
+  group_idx : Int,
+  nib : UInt64,
+  out_x : Fe9Secp256k1,
+  out_y : Fe9Secp256k1,
+) -> Bool {
+  fe9_table_ct_lookup_comb_pair_raw(
+    comb_x.data,
+    comb_x.count,
+    comb_y.data,
+    comb_y.count,
+    group_idx,
+    nib,
+    out_x.limbs,
+    out_y.limbs,
+  )
+}
+
+///|
+/// Explicitly zero all words in `self` (best-effort managed-heap scratch wipe).
+pub fn Fe9TableSecp256k1::wipe(self : Fe9TableSecp256k1) -> Unit {
+  fe9_table_wipe_raw(self.data)
+}
+
+///|
+/// Checked constructor rejecting negative or oversized counts
+/// (`count < 0 || count > FE9_TABLE_MAX_COUNT`) BEFORE multiplying `count * 9` (`SOL-01`).
+pub fn Fe9TableP256::new_checked(count : Int) -> Fe9TableP256? {
+  if count < 0 || count > FE9_TABLE_MAX_COUNT {
+    return None
+  }
+  Some({ data: FixedArray::make(count * 9, 0UL), count })
+}
+
+///|
+/// Allocate a zero-initialized `P-256` table of `count` slots.
+/// Aborts on negative or oversized counts (`count < 0 || count > FE9_TABLE_MAX_COUNT`).
+pub fn Fe9TableP256::new(count : Int) -> Fe9TableP256 {
+  match Fe9TableP256::new_checked(count) {
+    Some(t) => t
+    None => abort("Fe9TableP256::new: count out of safe bounds [0, 65536]")
+  }
+}
+
+///|
+pub fn Fe9TableP256::len(self : Fe9TableP256) -> Int {
+  self.count
+}
+
+///|
+/// Load element `idx` from `self` into `Fe9P256` `dst`. Returns `false` if out of range.
+pub fn Fe9TableP256::load_into(
+  self : Fe9TableP256,
+  idx : Int,
+  dst : Fe9P256,
+) -> Bool {
+  fe9_table_load_raw(self.data, self.count, idx, dst.limbs)
+}
+
+///|
+/// Store `Fe9P256` `src` into slot `idx` of `self`. Returns `false` if out of range.
+pub fn Fe9TableP256::store_from(
+  self : Fe9TableP256,
+  idx : Int,
+  src : Fe9P256,
+) -> Bool {
+  fe9_table_store_raw(self.data, self.count, idx, src.limbs)
+}
+
+///|
+/// Copy `count` elements from `src[src_start..]` into `self[dst_start..]` (same curve).
+/// Overlapping same-table copies are handled safely with `memmove` semantics.
+pub fn Fe9TableP256::copy_range_from(
+  self : Fe9TableP256,
+  dst_start : Int,
+  src : Fe9TableP256,
+  src_start : Int,
+  count : Int,
+) -> Bool {
+  fe9_table_copy_range_raw(
+    self.data,
+    self.count,
+    dst_start,
+    src.data,
+    src.count,
+    src_start,
+    count,
+  )
+}
+
+///|
+/// Constant-time 15-entry Comb lookup for public `group_idx` and secret `nib in 0..15`
+/// over `P-256` tables `(comb_x, comb_y)` into `(out_x, out_y)`.
+pub fn Fe9TableP256::ct_lookup_comb_pair(
+  comb_x : Fe9TableP256,
+  comb_y : Fe9TableP256,
+  group_idx : Int,
+  nib : UInt64,
+  out_x : Fe9P256,
+  out_y : Fe9P256,
+) -> Bool {
+  fe9_table_ct_lookup_comb_pair_raw(
+    comb_x.data,
+    comb_x.count,
+    comb_y.data,
+    comb_y.count,
+    group_idx,
+    nib,
+    out_x.limbs,
+    out_y.limbs,
+  )
+}
+
+///|
+/// Explicitly zero all words in `self` (best-effort managed-heap scratch wipe).
+pub fn Fe9TableP256::wipe(self : Fe9TableP256) -> Unit {
+  fe9_table_wipe_raw(self.data)
+}
+
+// ============================================================================
+// Curve-Typed Element Helpers: secp256k1 & P-256
+// ============================================================================
+
+///|
+/// Allocate canonical zero `secp256k1` `Fe9Secp256k1` element.
+pub fn fe9_secp_zero() -> Fe9Secp256k1 {
   { limbs: FixedArray::make(9, 0UL) }
 }
 
 ///|
 /// Explicitly zero all 9 limbs of `dst` (best-effort managed-heap scratch wipe, `CAG-24/25`).
-pub fn fe9_wipe(dst : Fe9) -> Unit {
-  let d = dst.limbs
-  d.unsafe_set(0, 0UL)
-  d.unsafe_set(1, 0UL)
-  d.unsafe_set(2, 0UL)
-  d.unsafe_set(3, 0UL)
-  d.unsafe_set(4, 0UL)
-  d.unsafe_set(5, 0UL)
-  d.unsafe_set(6, 0UL)
-  d.unsafe_set(7, 0UL)
-  d.unsafe_set(8, 0UL)
+pub fn fe9_secp_wipe(dst : Fe9Secp256k1) -> Unit {
+  fe9_limbs_wipe(dst.limbs)
 }
 
 ///|
-pub fn fe9_copy(dst : Fe9, src : Fe9) -> Unit {
-  let d = dst.limbs
-  let s = src.limbs
-  d.unsafe_set(0, s.unsafe_get(0))
-  d.unsafe_set(1, s.unsafe_get(1))
-  d.unsafe_set(2, s.unsafe_get(2))
-  d.unsafe_set(3, s.unsafe_get(3))
-  d.unsafe_set(4, s.unsafe_get(4))
-  d.unsafe_set(5, s.unsafe_get(5))
-  d.unsafe_set(6, s.unsafe_get(6))
-  d.unsafe_set(7, s.unsafe_get(7))
-  d.unsafe_set(8, s.unsafe_get(8))
+pub fn fe9_secp_copy(dst : Fe9Secp256k1, src : Fe9Secp256k1) -> Unit {
+  fe9_limbs_copy(dst.limbs, src.limbs)
 }
 
 ///|
-pub fn fe9_set_u64(dst : Fe9, v : UInt64) -> Unit {
-  let d = dst.limbs
-  d.unsafe_set(0, v & FE9_M29)
-  d.unsafe_set(1, (v >> 29) & FE9_M29)
-  d.unsafe_set(2, v >> 58)
-  d.unsafe_set(3, 0UL)
-  d.unsafe_set(4, 0UL)
-  d.unsafe_set(5, 0UL)
-  d.unsafe_set(6, 0UL)
-  d.unsafe_set(7, 0UL)
-  d.unsafe_set(8, 0UL)
+pub fn fe9_secp_set_u64(dst : Fe9Secp256k1, v : UInt64) -> Unit {
+  fe9_limbs_set_u64(dst.limbs, v)
 }
 
 ///|
-/// Internal unpack of already-canonical `< p` `U256` into 9×29-bit `dst` (`dst[0..7] < 2^29`, `dst[8] < 2^24`).
-fn fe9_from_u256_raw(d : FixedArray[UInt64], x : @core.U256) -> Unit {
-  let l0 = x.l0
-  let l1 = x.l1
-  let l2 = x.l2
-  let l3 = x.l3
-  d.unsafe_set(0, l0 & FE9_M29)
-  d.unsafe_set(1, (l0 >> 29) & FE9_M29)
-  d.unsafe_set(2, ((l0 >> 58) | (l1 << 6)) & FE9_M29)
-  d.unsafe_set(3, (l1 >> 23) & FE9_M29)
-  d.unsafe_set(4, ((l1 >> 52) | (l2 << 12)) & FE9_M29)
-  d.unsafe_set(5, (l2 >> 17) & FE9_M29)
-  d.unsafe_set(6, ((l2 >> 46) | (l3 << 18)) & FE9_M29)
-  d.unsafe_set(7, (l3 >> 11) & FE9_M29)
-  d.unsafe_set(8, l3 >> 40)
-}
-
-///|
-/// Canonical unpack of arbitrary `U256` into `secp256k1` `Fe9` (`< p_secp256k1`).
-pub fn fe9_secp_from_u256(dst : Fe9, x : @core.U256) -> Unit {
+/// Canonical unpack of arbitrary `U256` into `secp256k1` `Fe9Secp256k1` (`< p_secp256k1`).
+pub fn fe9_secp_from_u256(dst : Fe9Secp256k1, x : @core.U256) -> Unit {
   fe9_from_u256_raw(dst.limbs, ct_sub_if_ge_pure(x, k_secp256k1_p))
 }
 
 ///|
-/// Canonical unpack of arbitrary `U256` into `P-256` `Fe9` (`< p_P256`).
-pub fn fe9_p256_from_u256(dst : Fe9, x : @core.U256) -> Unit {
-  fe9_from_u256_raw(dst.limbs, ct_sub_if_ge_pure(x, k_p256_p))
-}
-
-///|
-/// Checked canonical constructor for `secp256k1` `Fe9` from raw 29-bit limb array.
-/// Rejects arrays shorter than 9 or limbs `>= 2^29` returning `None`; reduces any
-/// valid 9×29-bit value (including `>= p`) canonically into `[0, p_secp256k1 - 1]`.
-pub fn fe9_secp_from_raw_limbs(src : FixedArray[UInt64]) -> Fe9? {
-  if src.length() < 9 {
+/// Checked canonical constructor for `secp256k1` `Fe9Secp256k1` from raw 29-bit limb array
+/// (public-input path only). Strictly requires `src.length() == 9` (rejecting both short `< 9`
+/// and overlong `> 9` arrays) and `src[i] <= 0x1FFF_FFFFUL` (`< 2^29`) for all 9 limbs;
+/// canonically reduces any valid 9×29-bit value (including `>= p`) into `[0, p_secp256k1 - 1]`
+/// with `l0..l7 < 2^29` and `l8 < 2^24`.
+pub fn fe9_secp_from_raw_limbs(src : FixedArray[UInt64]) -> Fe9Secp256k1? {
+  if src.length() != 9 {
     return None
   }
   for i = 0; i < 9; i = i + 1 {
@@ -355,7 +643,7 @@ pub fn fe9_secp_from_raw_limbs(src : FixedArray[UInt64]) -> Fe9? {
       return None
     }
   }
-  let out = fe9_zero()
+  let out = fe9_secp_zero()
   fe9_secp_reduce_d17(
     out.limbs,
     src[0],
@@ -380,11 +668,82 @@ pub fn fe9_secp_from_raw_limbs(src : FixedArray[UInt64]) -> Fe9? {
 }
 
 ///|
-/// Checked canonical constructor for `P-256` `Fe9` from raw 29-bit limb array.
-/// Rejects arrays shorter than 9 or limbs `>= 2^29` returning `None`; reduces any
-/// valid 9×29-bit value (including `>= p`) canonically into `[0, p_P256 - 1]`.
-pub fn fe9_p256_from_raw_limbs(src : FixedArray[UInt64]) -> Fe9? {
-  if src.length() < 9 {
+/// Pack canonical `Fe9Secp256k1` (`l0..l7 < 2^29`, `l8 < 2^24`, `< p_secp256k1`) into `U256`.
+/// Explicit domain erasure: converts a `secp256k1` field element to an untyped integer.
+pub fn fe9_secp_to_u256(a : Fe9Secp256k1) -> @core.U256 {
+  fe9_limbs_to_u256(a.limbs)
+}
+
+///|
+/// Branchless CT zero check: returns `0xFFFF_FFFF_FFFF_FFFFUL` if `a == 0`, else `0UL`.
+pub fn fe9_secp_is_zero_mask(a : Fe9Secp256k1) -> UInt64 {
+  fe9_limbs_is_zero_mask(a.limbs)
+}
+
+///|
+pub fn fe9_secp_is_zero(a : Fe9Secp256k1) -> Bool {
+  fe9_secp_is_zero_mask(a) != 0UL
+}
+
+///|
+/// Branchless CT equality mask on `Fe9Secp256k1`: returns `0xFFFF_FFFF_FFFF_FFFFUL` iff `a == b`.
+pub fn fe9_secp_eq_mask(a : Fe9Secp256k1, b : Fe9Secp256k1) -> UInt64 {
+  fe9_limbs_eq_mask(a.limbs, b.limbs)
+}
+
+///|
+pub fn fe9_secp_eq(a : Fe9Secp256k1, b : Fe9Secp256k1) -> Bool {
+  fe9_secp_eq_mask(a, b) != 0UL
+}
+
+///|
+/// Branchless CT select on `Fe9Secp256k1`: sets `dst = if_true` when
+/// `mask == 0xFFFF_FFFF_FFFF_FFFFUL`, else `if_false` when `mask == 0UL`.
+pub fn fe9_secp_ct_select(
+  dst : Fe9Secp256k1,
+  mask : UInt64,
+  if_true : Fe9Secp256k1,
+  if_false : Fe9Secp256k1,
+) -> Unit {
+  fe9_limbs_ct_select(dst.limbs, mask, if_true.limbs, if_false.limbs)
+}
+
+///|
+/// Allocate canonical zero `P-256` `Fe9P256` element.
+pub fn fe9_p256_zero() -> Fe9P256 {
+  { limbs: FixedArray::make(9, 0UL) }
+}
+
+///|
+/// Explicitly zero all 9 limbs of `dst` (best-effort managed-heap scratch wipe, `CAG-24/25`).
+pub fn fe9_p256_wipe(dst : Fe9P256) -> Unit {
+  fe9_limbs_wipe(dst.limbs)
+}
+
+///|
+pub fn fe9_p256_copy(dst : Fe9P256, src : Fe9P256) -> Unit {
+  fe9_limbs_copy(dst.limbs, src.limbs)
+}
+
+///|
+pub fn fe9_p256_set_u64(dst : Fe9P256, v : UInt64) -> Unit {
+  fe9_limbs_set_u64(dst.limbs, v)
+}
+
+///|
+/// Canonical unpack of arbitrary `U256` into `P-256` `Fe9P256` (`< p_P256`).
+pub fn fe9_p256_from_u256(dst : Fe9P256, x : @core.U256) -> Unit {
+  fe9_from_u256_raw(dst.limbs, ct_sub_if_ge_pure(x, k_p256_p))
+}
+
+///|
+/// Checked canonical constructor for `P-256` `Fe9P256` from raw 29-bit limb array
+/// (public-input path only). Strictly requires `src.length() == 9` (rejecting both short `< 9`
+/// and overlong `> 9` arrays) and `src[i] <= 0x1FFF_FFFFUL` (`< 2^29`) for all 9 limbs;
+/// canonically reduces any valid 9×29-bit value (including `>= p`) into `[0, p_P256 - 1]`
+/// with `l0..l7 < 2^29` and `l8 < 2^24`.
+pub fn fe9_p256_from_raw_limbs(src : FixedArray[UInt64]) -> Fe9P256? {
+  if src.length() != 9 {
     return None
   }
   for i = 0; i < 9; i = i + 1 {
@@ -392,7 +751,7 @@ pub fn fe9_p256_from_raw_limbs(src : FixedArray[UInt64]) -> Fe9? {
       return None
     }
   }
-  let out = fe9_zero()
+  let out = fe9_p256_zero()
   fe9_p256_reduce_d17(
     out.limbs,
     src[0],
@@ -417,100 +776,44 @@ pub fn fe9_p256_from_raw_limbs(src : FixedArray[UInt64]) -> Fe9? {
 }
 
 ///|
-/// Pack canonical 9×29-bit `a` (`a[0..7] < 2^29`, `a[8] < 2^24`) into `U256`.
-pub fn fe9_to_u256(a : Fe9) -> @core.U256 {
-  let al = a.limbs
-  let a0 = al.unsafe_get(0)
-  let a1 = al.unsafe_get(1)
-  let a2 = al.unsafe_get(2)
-  let a3 = al.unsafe_get(3)
-  let a4 = al.unsafe_get(4)
-  let a5 = al.unsafe_get(5)
-  let a6 = al.unsafe_get(6)
-  let a7 = al.unsafe_get(7)
-  let a8 = al.unsafe_get(8)
-  let l0 = a0 | (a1 << 29) | (a2 << 58)
-  let l1 = (a2 >> 6) | (a3 << 23) | (a4 << 52)
-  let l2 = (a4 >> 12) | (a5 << 17) | (a6 << 46)
-  let l3 = (a6 >> 18) | (a7 << 11) | (a8 << 40)
-  @core.U256::from_limbs(l0, l1, l2, l3)
+/// Pack canonical `Fe9P256` (`l0..l7 < 2^29`, `l8 < 2^24`, `< p_P256`) into `U256`.
+/// Explicit domain erasure: converts a `P-256` field element to an untyped integer.
+pub fn fe9_p256_to_u256(a : Fe9P256) -> @core.U256 {
+  fe9_limbs_to_u256(a.limbs)
 }
 
 ///|
 /// Branchless CT zero check: returns `0xFFFF_FFFF_FFFF_FFFFUL` if `a == 0`, else `0UL`.
-pub fn fe9_is_zero_mask(a : Fe9) -> UInt64 {
-  let al = a.limbs
-  let d = al.unsafe_get(0) |
-    al.unsafe_get(1) |
-    al.unsafe_get(2) |
-    al.unsafe_get(3) |
-    al.unsafe_get(4) |
-    al.unsafe_get(5) |
-    al.unsafe_get(6) |
-    al.unsafe_get(7) |
-    al.unsafe_get(8)
-  let nz = (d | (0UL - d)) >> 63
-  0UL - (1UL ^ nz)
+pub fn fe9_p256_is_zero_mask(a : Fe9P256) -> UInt64 {
+  fe9_limbs_is_zero_mask(a.limbs)
 }
 
 ///|
-pub fn fe9_is_zero(a : Fe9) -> Bool {
-  fe9_is_zero_mask(a) != 0UL
+pub fn fe9_p256_is_zero(a : Fe9P256) -> Bool {
+  fe9_p256_is_zero_mask(a) != 0UL
 }
 
 ///|
-/// Branchless CT equality mask: returns `0xFFFF_FFFF_FFFF_FFFFUL` iff `a == b`.
-pub fn fe9_eq_mask(a : Fe9, b : Fe9) -> UInt64 {
-  let al = a.limbs
-  let bl = b.limbs
-  let d = (al.unsafe_get(0) ^ bl.unsafe_get(0)) |
-    (al.unsafe_get(1) ^ bl.unsafe_get(1)) |
-    (al.unsafe_get(2) ^ bl.unsafe_get(2)) |
-    (al.unsafe_get(3) ^ bl.unsafe_get(3)) |
-    (al.unsafe_get(4) ^ bl.unsafe_get(4)) |
-    (al.unsafe_get(5) ^ bl.unsafe_get(5)) |
-    (al.unsafe_get(6) ^ bl.unsafe_get(6)) |
-    (al.unsafe_get(7) ^ bl.unsafe_get(7)) |
-    (al.unsafe_get(8) ^ bl.unsafe_get(8))
-  let nz = (d | (0UL - d)) >> 63
-  0UL - (1UL ^ nz)
+/// Branchless CT equality mask on `Fe9P256`: returns `0xFFFF_FFFF_FFFF_FFFFUL` iff `a == b`.
+pub fn fe9_p256_eq_mask(a : Fe9P256, b : Fe9P256) -> UInt64 {
+  fe9_limbs_eq_mask(a.limbs, b.limbs)
 }
 
 ///|
-pub fn fe9_eq(a : Fe9, b : Fe9) -> Bool {
-  fe9_eq_mask(a, b) != 0UL
+pub fn fe9_p256_eq(a : Fe9P256, b : Fe9P256) -> Bool {
+  fe9_p256_eq_mask(a, b) != 0UL
 }
 
 ///|
-/// Branchless CT select: sets `dst = if_true` when `mask == 0xFFFF_FFFF_FFFF_FFFF`,
-/// else `if_false` when `mask == 0UL`.
-pub fn fe9_ct_select(
-  dst : Fe9,
+/// Branchless CT select on `Fe9P256`: sets `dst = if_true` when
+/// `mask == 0xFFFF_FFFF_FFFF_FFFFUL`, else `if_false` when `mask == 0UL`.
+pub fn fe9_p256_ct_select(
+  dst : Fe9P256,
   mask : UInt64,
-  if_true : Fe9,
-  if_false : Fe9,
+  if_true : Fe9P256,
+  if_false : Fe9P256,
 ) -> Unit {
-  let d = dst.limbs
-  let t = if_true.limbs
-  let f = if_false.limbs
-  let f0 = f.unsafe_get(0)
-  d.unsafe_set(0, f0 ^ (mask & (t.unsafe_get(0) ^ f0)))
-  let f1 = f.unsafe_get(1)
-  d.unsafe_set(1, f1 ^ (mask & (t.unsafe_get(1) ^ f1)))
-  let f2 = f.unsafe_get(2)
-  d.unsafe_set(2, f2 ^ (mask & (t.unsafe_get(2) ^ f2)))
-  let f3 = f.unsafe_get(3)
-  d.unsafe_set(3, f3 ^ (mask & (t.unsafe_get(3) ^ f3)))
-  let f4 = f.unsafe_get(4)
-  d.unsafe_set(4, f4 ^ (mask & (t.unsafe_get(4) ^ f4)))
-  let f5 = f.unsafe_get(5)
-  d.unsafe_set(5, f5 ^ (mask & (t.unsafe_get(5) ^ f5)))
-  let f6 = f.unsafe_get(6)
-  d.unsafe_set(6, f6 ^ (mask & (t.unsafe_get(6) ^ f6)))
-  let f7 = f.unsafe_get(7)
-  d.unsafe_set(7, f7 ^ (mask & (t.unsafe_get(7) ^ f7)))
-  let f8 = f.unsafe_get(8)
-  d.unsafe_set(8, f8 ^ (mask & (t.unsafe_get(8) ^ f8)))
+  fe9_limbs_ct_select(dst.limbs, mask, if_true.limbs, if_false.limbs)
 }
 
 // ============================================================================
@@ -518,14 +821,14 @@ pub fn fe9_ct_select(
 // ============================================================================
 
 ///|
-pub fn fe9_secp_from_fp(dst : Fe9, x : FpSecp256k1) -> Unit {
+pub fn fe9_secp_from_fp(dst : Fe9Secp256k1, x : FpSecp256k1) -> Unit {
   fe9_from_u256_raw(dst.limbs, x.inner)
 }
 
 ///|
-/// Convert canonical `Fe9` to `FpSecp256k1`, enforcing canonical `< p` reduction.
-pub fn fe9_secp_to_fp(a : Fe9) -> FpSecp256k1 {
-  { inner: ct_sub_if_ge_pure(fe9_to_u256(a), k_secp256k1_p) }
+/// Convert canonical `Fe9Secp256k1` to `FpSecp256k1`, enforcing canonical `< p` reduction.
+pub fn fe9_secp_to_fp(a : Fe9Secp256k1) -> FpSecp256k1 {
+  { inner: ct_sub_if_ge_pure(fe9_secp_to_u256(a), k_secp256k1_p) }
 }
 
 ///|
@@ -598,7 +901,8 @@ fn fe9_secp_reduce_d17(
   d15 : UInt64,
   d16 : UInt64,
 ) -> Unit {
-  // Stage 1: carry-propagate raw schoolbook sums into 29-bit limbs s0..s8, h0..h8
+  // Stage 1 (split parallel carry chains: d0..d8 || d9..d16):
+  // Cuts serial carry latency from 17 steps down to 9 steps!
   let s0 = d0 & FE9_M29
   let x1 = d1 + (d0 >> 29)
   let s1 = x1 & FE9_M29
@@ -616,79 +920,81 @@ fn fe9_secp_reduce_d17(
   let s7 = x7 & FE9_M29
   let x8 = d8 + (x7 >> 29)
   let s8 = x8 & FE9_M29
-  let x9 = d9 + (x8 >> 29)
-  let h0 = x9 & FE9_M29
-  let x10 = d10 + (x9 >> 29)
-  let h1 = x10 & FE9_M29
-  let x11 = d11 + (x10 >> 29)
-  let h2 = x11 & FE9_M29
-  let x12 = d12 + (x11 >> 29)
-  let h3 = x12 & FE9_M29
-  let x13 = d13 + (x12 >> 29)
-  let h4 = x13 & FE9_M29
-  let x14 = d14 + (x13 >> 29)
-  let h5 = x14 & FE9_M29
-  let x15 = d15 + (x14 >> 29)
-  let h6 = x15 & FE9_M29
-  let x16 = d16 + (x15 >> 29)
-  let h7 = x16 & FE9_M29
-  let h8 = x16 >> 29 // < 2^19
+  let c_mid = x8 >> 29 // weight 2^261 (< 2^33)
 
-  // Stage 2: fold h0..h8 via `2^261 == 256 * 2^29 + 31264 (mod p)`
-  let t0 = s0 + h0 * 31264UL
-  let t1 = s1 + h1 * 31264UL + (h0 << 8) + (t0 >> 29)
-  let t2 = s2 + h2 * 31264UL + (h1 << 8) + (t1 >> 29)
-  let t3 = s3 + h3 * 31264UL + (h2 << 8) + (t2 >> 29)
-  let t4 = s4 + h4 * 31264UL + (h3 << 8) + (t3 >> 29)
-  let t5 = s5 + h5 * 31264UL + (h4 << 8) + (t4 >> 29)
-  let t6 = s6 + h6 * 31264UL + (h5 << 8) + (t5 >> 29)
-  let t7 = s7 + h7 * 31264UL + (h6 << 8) + (t6 >> 29)
-  let t8 = s8 + h8 * 31264UL + (h7 << 8) + (t7 >> 29)
-  let top = (h8 << 8) + (t8 >> 29) // < 2^28
+  let h0 = d9 & FE9_M29
+  let y10 = d10 + (d9 >> 29)
+  let h1 = y10 & FE9_M29
+  let y11 = d11 + (y10 >> 29)
+  let h2 = y11 & FE9_M29
+  let y12 = d12 + (y11 >> 29)
+  let h3 = y12 & FE9_M29
+  let y13 = d13 + (y12 >> 29)
+  let h4 = y13 & FE9_M29
+  let y14 = d14 + (y13 >> 29)
+  let h5 = y14 & FE9_M29
+  let y15 = d15 + (y14 >> 29)
+  let h6 = y15 & FE9_M29
+  let y16 = d16 + (y15 >> 29)
+  let h7 = y16 & FE9_M29
+  let h8 = y16 >> 29 // < 2^19
 
-  // Stage 3: fold `top * 2^261 = top * 31264 + (top << 8) * 2^29`
-  let v0 = (t0 & FE9_M29) + top * 31264UL
-  let v1 = (t1 & FE9_M29) + (top << 8) + (v0 >> 29)
-  let v2 = (t2 & FE9_M29) + (v1 >> 29)
-  let v3 = (t3 & FE9_M29) + (v2 >> 29)
-  let v4 = (t4 & FE9_M29) + (v3 >> 29)
-  let v5 = (t5 & FE9_M29) + (v4 >> 29)
-  let v6 = (t6 & FE9_M29) + (v5 >> 29)
-  let v7 = (t7 & FE9_M29) + (v6 >> 29)
-  let v8 = (t8 & FE9_M29) + (v7 >> 29)
+  // Stage 2 (depth-2 parallel fold of h0..h8 + c_mid via `2^261 == 256 * 2^29 + 31264`):
+  // Zero serial carry dependencies across t0..t8 or u0..u8!
+  let h0_tot = h0 + c_mid
+  let t0 = s0 + h0_tot * 31264UL
+  let t1 = s1 + h1 * 31264UL + (h0_tot << 8)
+  let t2 = s2 + h2 * 31264UL + (h1 << 8)
+  let t3 = s3 + h3 * 31264UL + (h2 << 8)
+  let t4 = s4 + h4 * 31264UL + (h3 << 8)
+  let t5 = s5 + h5 * 31264UL + (h4 << 8)
+  let t6 = s6 + h6 * 31264UL + (h5 << 8)
+  let t7 = s7 + h7 * 31264UL + (h6 << 8)
+  let t8 = s8 + h8 * 31264UL + (h7 << 8)
 
-  // Stage 4: fold overflow above 2^256 (`ov = v8 >> 24 < 64`) via `2^256 == 8 * 2^29 + 977`
-  let ov = v8 >> 24
-  let w0 = (v0 & FE9_M29) + ov * 977UL
-  let w1 = (v1 & FE9_M29) + (ov << 3) + (w0 >> 29)
-  let w2 = (v2 & FE9_M29) + (w1 >> 29)
-  let w3 = (v3 & FE9_M29) + (w2 >> 29)
-  let w4 = (v4 & FE9_M29) + (w3 >> 29)
-  let w5 = (v5 & FE9_M29) + (w4 >> 29)
-  let w6 = (v6 & FE9_M29) + (w5 >> 29)
-  let w7 = (v7 & FE9_M29) + (w6 >> 29)
-  let w8 = (v8 & FE9_M24) + (w7 >> 29)
-  // Guaranteed: val(w0..w8) < 2^256 + 64 * (2^32 + 977) < 2p
+  let u0 = t0 & FE9_M29
+  let u1 = (t1 & FE9_M29) + (t0 >> 29)
+  let u2 = (t2 & FE9_M29) + (t1 >> 29)
+  let u3 = (t3 & FE9_M29) + (t2 >> 29)
+  let u4 = (t4 & FE9_M29) + (t3 >> 29)
+  let u5 = (t5 & FE9_M29) + (t4 >> 29)
+  let u6 = (t6 & FE9_M29) + (t5 >> 29)
+  let u7 = (t7 & FE9_M29) + (t6 >> 29)
+  let u8 = t8 + (t7 >> 29)
+
+  // Stage 3 (fused 2^261 & 2^256 fold + single carry pass):
+  // `c_hi = (h8 << 13) + (u8 >> 24) < 2^33`; fold `c_hi * 2^256 == c_hi * (8 * 2^29 + 977)`.
+  let c_hi = (h8 << 13) + (u8 >> 24)
+  let v0 = u0 + c_hi * 977UL
+  let v1 = u1 + (c_hi << 3) + (v0 >> 29)
+  let v2 = u2 + (v1 >> 29)
+  let v3 = u3 + (v2 >> 29)
+  let v4 = u4 + (v3 >> 29)
+  let v5 = u5 + (v4 >> 29)
+  let v6 = u6 + (v5 >> 29)
+  let v7 = u7 + (v6 >> 29)
+  let v8 = (u8 & FE9_M24) + (v7 >> 29)
+  // Guaranteed: val(v0..v8) < 2^256 + 2^220 < 2p
   fe9_secp_store_canon(
     out,
-    w0 & FE9_M29,
-    w1 & FE9_M29,
-    w2 & FE9_M29,
-    w3 & FE9_M29,
-    w4 & FE9_M29,
-    w5 & FE9_M29,
-    w6 & FE9_M29,
-    w7 & FE9_M29,
-    w8,
+    v0 & FE9_M29,
+    v1 & FE9_M29,
+    v2 & FE9_M29,
+    v3 & FE9_M29,
+    v4 & FE9_M29,
+    v5 & FE9_M29,
+    v6 & FE9_M29,
+    v7 & FE9_M29,
+    v8,
   )
 }
 
 ///|
 /// Zero-allocation `secp256k1` `Fe9` multiplication (`81` `UInt64` muls).
 pub fn fe9_secp_mul(
-  out_fe : Fe9,
-  a_fe : Fe9,
-  b_fe : Fe9,
+  out_fe : Fe9Secp256k1,
+  a_fe : Fe9Secp256k1,
+  b_fe : Fe9Secp256k1,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
@@ -767,8 +1073,8 @@ pub fn fe9_secp_mul(
 ///|
 /// Zero-allocation `secp256k1` `Fe9` squaring (**45** `UInt64` muls exploiting symmetry!).
 pub fn fe9_secp_sqr(
-  out_fe : Fe9,
-  a_fe : Fe9,
+  out_fe : Fe9Secp256k1,
+  a_fe : Fe9Secp256k1,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
@@ -817,9 +1123,9 @@ pub fn fe9_secp_sqr(
 
 ///|
 pub fn fe9_secp_add(
-  out_fe : Fe9,
-  a_fe : Fe9,
-  b_fe : Fe9,
+  out_fe : Fe9Secp256k1,
+  a_fe : Fe9Secp256k1,
+  b_fe : Fe9Secp256k1,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
@@ -849,92 +1155,111 @@ pub fn fe9_secp_add(
 
 ///|
 pub fn fe9_secp_sub(
-  out_fe : Fe9,
-  a_fe : Fe9,
-  b_fe : Fe9,
+  out_fe : Fe9Secp256k1,
+  a_fe : Fe9Secp256k1,
+  b_fe : Fe9Secp256k1,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
   let b = b_fe.limbs
-  let d0 = a.unsafe_get(0).reinterpret_as_int64() +
-    SECP_P0 -
+  let d0 = a.unsafe_get(0).reinterpret_as_int64() -
     b.unsafe_get(0).reinterpret_as_int64()
-  let r0 = (d0 & FE9_M29_I64).reinterpret_as_uint64()
-  let d1 = a.unsafe_get(1).reinterpret_as_int64() +
-    SECP_P1 -
+  let r0 = d0 & FE9_M29_I64
+  let d1 = a.unsafe_get(1).reinterpret_as_int64() -
     b.unsafe_get(1).reinterpret_as_int64() +
     (d0 >> 29)
-  let r1 = (d1 & FE9_M29_I64).reinterpret_as_uint64()
-  let d2 = a.unsafe_get(2).reinterpret_as_int64() +
-    SECP_P2 -
+  let r1 = d1 & FE9_M29_I64
+  let d2 = a.unsafe_get(2).reinterpret_as_int64() -
     b.unsafe_get(2).reinterpret_as_int64() +
     (d1 >> 29)
-  let r2 = (d2 & FE9_M29_I64).reinterpret_as_uint64()
-  let d3 = a.unsafe_get(3).reinterpret_as_int64() +
-    SECP_P3 -
+  let r2 = d2 & FE9_M29_I64
+  let d3 = a.unsafe_get(3).reinterpret_as_int64() -
     b.unsafe_get(3).reinterpret_as_int64() +
     (d2 >> 29)
-  let r3 = (d3 & FE9_M29_I64).reinterpret_as_uint64()
-  let d4 = a.unsafe_get(4).reinterpret_as_int64() +
-    SECP_P4 -
+  let r3 = d3 & FE9_M29_I64
+  let d4 = a.unsafe_get(4).reinterpret_as_int64() -
     b.unsafe_get(4).reinterpret_as_int64() +
     (d3 >> 29)
-  let r4 = (d4 & FE9_M29_I64).reinterpret_as_uint64()
-  let d5 = a.unsafe_get(5).reinterpret_as_int64() +
-    SECP_P5 -
+  let r4 = d4 & FE9_M29_I64
+  let d5 = a.unsafe_get(5).reinterpret_as_int64() -
     b.unsafe_get(5).reinterpret_as_int64() +
     (d4 >> 29)
-  let r5 = (d5 & FE9_M29_I64).reinterpret_as_uint64()
-  let d6 = a.unsafe_get(6).reinterpret_as_int64() +
-    SECP_P6 -
+  let r5 = d5 & FE9_M29_I64
+  let d6 = a.unsafe_get(6).reinterpret_as_int64() -
     b.unsafe_get(6).reinterpret_as_int64() +
     (d5 >> 29)
-  let r6 = (d6 & FE9_M29_I64).reinterpret_as_uint64()
-  let d7 = a.unsafe_get(7).reinterpret_as_int64() +
-    SECP_P7 -
+  let r6 = d6 & FE9_M29_I64
+  let d7 = a.unsafe_get(7).reinterpret_as_int64() -
     b.unsafe_get(7).reinterpret_as_int64() +
     (d6 >> 29)
-  let r7 = (d7 & FE9_M29_I64).reinterpret_as_uint64()
-  let d8 = a.unsafe_get(8).reinterpret_as_int64() +
-    SECP_P8 -
+  let r7 = d7 & FE9_M29_I64
+  let d8 = a.unsafe_get(8).reinterpret_as_int64() -
     b.unsafe_get(8).reinterpret_as_int64() +
     (d7 >> 29)
-  let r8 = d8.reinterpret_as_uint64()
-  fe9_secp_store_canon(out, r0, r1, r2, r3, r4, r5, r6, r7, r8)
+  // borrow = -1L if a < b, 0L if a >= b; conditionally add p = 2^256 - 2^32 - 977
+  let borrow = d8 >> 63
+  let u0 = r0 - (977L & borrow)
+  out.unsafe_set(0, (u0 & FE9_M29_I64).reinterpret_as_uint64())
+  let u1 = r1 - (8L & borrow) + (u0 >> 29)
+  out.unsafe_set(1, (u1 & FE9_M29_I64).reinterpret_as_uint64())
+  let u2 = r2 + (u1 >> 29)
+  out.unsafe_set(2, (u2 & FE9_M29_I64).reinterpret_as_uint64())
+  let u3 = r3 + (u2 >> 29)
+  out.unsafe_set(3, (u3 & FE9_M29_I64).reinterpret_as_uint64())
+  let u4 = r4 + (u3 >> 29)
+  out.unsafe_set(4, (u4 & FE9_M29_I64).reinterpret_as_uint64())
+  let u5 = r5 + (u4 >> 29)
+  out.unsafe_set(5, (u5 & FE9_M29_I64).reinterpret_as_uint64())
+  let u6 = r6 + (u5 >> 29)
+  out.unsafe_set(6, (u6 & FE9_M29_I64).reinterpret_as_uint64())
+  let u7 = r7 + (u6 >> 29)
+  out.unsafe_set(7, (u7 & FE9_M29_I64).reinterpret_as_uint64())
+  let u8 = d8 + (0x0100_0000L & borrow) + (u7 >> 29)
+  out.unsafe_set(8, u8.reinterpret_as_uint64())
 }
 
 ///|
 pub fn fe9_secp_neg(
-  out_fe : Fe9,
-  a_fe : Fe9,
+  out_fe : Fe9Secp256k1,
+  a_fe : Fe9Secp256k1,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
-  let d0 = SECP_P0 - a.unsafe_get(0).reinterpret_as_int64()
-  let r0 = (d0 & FE9_M29_I64).reinterpret_as_uint64()
-  let d1 = SECP_P1 - a.unsafe_get(1).reinterpret_as_int64() + (d0 >> 29)
-  let r1 = (d1 & FE9_M29_I64).reinterpret_as_uint64()
-  let d2 = SECP_P2 - a.unsafe_get(2).reinterpret_as_int64() + (d1 >> 29)
-  let r2 = (d2 & FE9_M29_I64).reinterpret_as_uint64()
-  let d3 = SECP_P3 - a.unsafe_get(3).reinterpret_as_int64() + (d2 >> 29)
-  let r3 = (d3 & FE9_M29_I64).reinterpret_as_uint64()
-  let d4 = SECP_P4 - a.unsafe_get(4).reinterpret_as_int64() + (d3 >> 29)
-  let r4 = (d4 & FE9_M29_I64).reinterpret_as_uint64()
-  let d5 = SECP_P5 - a.unsafe_get(5).reinterpret_as_int64() + (d4 >> 29)
-  let r5 = (d5 & FE9_M29_I64).reinterpret_as_uint64()
-  let d6 = SECP_P6 - a.unsafe_get(6).reinterpret_as_int64() + (d5 >> 29)
-  let r6 = (d6 & FE9_M29_I64).reinterpret_as_uint64()
-  let d7 = SECP_P7 - a.unsafe_get(7).reinterpret_as_int64() + (d6 >> 29)
-  let r7 = (d7 & FE9_M29_I64).reinterpret_as_uint64()
-  let d8 = SECP_P8 - a.unsafe_get(8).reinterpret_as_int64() + (d7 >> 29)
-  let r8 = d8.reinterpret_as_uint64()
-  fe9_secp_store_canon(out, r0, r1, r2, r3, r4, r5, r6, r7, r8)
+  let a0 = a.unsafe_get(0)
+  let a1 = a.unsafe_get(1)
+  let a2 = a.unsafe_get(2)
+  let a3 = a.unsafe_get(3)
+  let a4 = a.unsafe_get(4)
+  let a5 = a.unsafe_get(5)
+  let a6 = a.unsafe_get(6)
+  let a7 = a.unsafe_get(7)
+  let a8 = a.unsafe_get(8)
+  let any_nz = a0 | a1 | a2 | a3 | a4 | a5 | a6 | a7 | a8
+  let nz_mask = 0L - ((any_nz | (0UL - any_nz)) >> 63).reinterpret_as_int64()
+  let d0 = (SECP_P0 & nz_mask) - a0.reinterpret_as_int64()
+  out.unsafe_set(0, (d0 & FE9_M29_I64).reinterpret_as_uint64())
+  let d1 = (SECP_P1 & nz_mask) - a1.reinterpret_as_int64() + (d0 >> 29)
+  out.unsafe_set(1, (d1 & FE9_M29_I64).reinterpret_as_uint64())
+  let d2 = (SECP_P2 & nz_mask) - a2.reinterpret_as_int64() + (d1 >> 29)
+  out.unsafe_set(2, (d2 & FE9_M29_I64).reinterpret_as_uint64())
+  let d3 = (SECP_P3 & nz_mask) - a3.reinterpret_as_int64() + (d2 >> 29)
+  out.unsafe_set(3, (d3 & FE9_M29_I64).reinterpret_as_uint64())
+  let d4 = (SECP_P4 & nz_mask) - a4.reinterpret_as_int64() + (d3 >> 29)
+  out.unsafe_set(4, (d4 & FE9_M29_I64).reinterpret_as_uint64())
+  let d5 = (SECP_P5 & nz_mask) - a5.reinterpret_as_int64() + (d4 >> 29)
+  out.unsafe_set(5, (d5 & FE9_M29_I64).reinterpret_as_uint64())
+  let d6 = (SECP_P6 & nz_mask) - a6.reinterpret_as_int64() + (d5 >> 29)
+  out.unsafe_set(6, (d6 & FE9_M29_I64).reinterpret_as_uint64())
+  let d7 = (SECP_P7 & nz_mask) - a7.reinterpret_as_int64() + (d6 >> 29)
+  out.unsafe_set(7, (d7 & FE9_M29_I64).reinterpret_as_uint64())
+  let d8 = (SECP_P8 & nz_mask) - a8.reinterpret_as_int64() + (d7 >> 29)
+  out.unsafe_set(8, d8.reinterpret_as_uint64())
 }
 
 ///|
 pub fn fe9_secp_dbl(
-  out_fe : Fe9,
-  a_fe : Fe9,
+  out_fe : Fe9Secp256k1,
+  a_fe : Fe9Secp256k1,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
@@ -1003,144 +1328,75 @@ fn fe9_secp_mul_small_bounded(
 
 ///|
 /// Branchless CT `3 * a mod p_secp256k1` (zero branches, zero allocations).
-pub fn fe9_secp_mul3(out_fe : Fe9, a_fe : Fe9) -> Unit {
+pub fn fe9_secp_mul3(out_fe : Fe9Secp256k1, a_fe : Fe9Secp256k1) -> Unit {
   fe9_secp_mul_small_bounded(out_fe.limbs, a_fe.limbs, 3UL)
 }
 
 ///|
 /// Branchless CT `8 * a mod p_secp256k1` (zero branches, zero allocations).
-pub fn fe9_secp_mul8(out_fe : Fe9, a_fe : Fe9) -> Unit {
+pub fn fe9_secp_mul8(out_fe : Fe9Secp256k1, a_fe : Fe9Secp256k1) -> Unit {
   fe9_secp_mul_small_bounded(out_fe.limbs, a_fe.limbs, 8UL)
 }
 
 ///|
 /// Branchless CT `21 * a mod p_secp256k1` (`b3 = 3*7`, zero branches, zero allocations).
-pub fn fe9_secp_mul21(out_fe : Fe9, a_fe : Fe9) -> Unit {
+pub fn fe9_secp_mul21(out_fe : Fe9Secp256k1, a_fe : Fe9Secp256k1) -> Unit {
   fe9_secp_mul_small_bounded(out_fe.limbs, a_fe.limbs, 21UL)
 }
 
 ///|
-/// Multiply canonical `secp256k1` `Fe9` by any `k : UInt64` (`0 <= k <= UInt64::MAX`)
-/// with zero `UInt64` overflow (`CAG-02`). Fast 1-pass fold for `k <= 64UL`; full `Fe9`
+/// Branchless CT `k * a mod p_secp256k1` for small curve constants (`0 <= k <= 63`,
+/// clamped via `k & 63UL` so overflow is structurally impossible with zero branches).
+pub fn fe9_secp_mul_small_ct(
+  out_fe : Fe9Secp256k1,
+  a_fe : Fe9Secp256k1,
+  k : UInt64,
+) -> Unit {
+  fe9_secp_mul_small_bounded(out_fe.limbs, a_fe.limbs, k & 63UL)
+}
+
+///|
+/// Multiply canonical `secp256k1` `Fe9Secp256k1` by any `k : UInt64` (`0 <= k <= UInt64::MAX`)
+/// with zero `UInt64` overflow (`CAG-02`). Fast 1-pass fold for `k <= 64UL`; full `Fe9Secp256k1`
 /// multiplication fallback for `k > 64UL`.
-pub fn fe9_secp_mul_small(out_fe : Fe9, a_fe : Fe9, k : UInt64) -> Unit {
+pub fn fe9_secp_mul_small(
+  out_fe : Fe9Secp256k1,
+  a_fe : Fe9Secp256k1,
+  k : UInt64,
+) -> Unit {
   if k <= 64UL {
     fe9_secp_mul_small_bounded(out_fe.limbs, a_fe.limbs, k)
   } else {
-    let kf = fe9_zero()
-    fe9_set_u64(kf, k)
+    let kf = fe9_secp_zero()
+    fe9_secp_set_u64(kf, k)
     fe9_secp_mul(out_fe, a_fe, kf)
   }
 }
 
 ///|
-/// Constant-time `secp256k1` `a^(p - 2) mod p` on flat `Fe9` scratch (exact pinned chain).
-pub fn fe9_secp_inv_ct(out : Fe9, a : Fe9) -> Unit {
-  let x2 = fe9_zero()
-  let x3 = fe9_zero()
-  let x6 = fe9_zero()
-  let x9 = fe9_zero()
-  let x11 = fe9_zero()
-  let x22 = fe9_zero()
-  let x44 = fe9_zero()
-  let x88 = fe9_zero()
-  let x176 = fe9_zero()
-  let t = fe9_zero()
-
-  fe9_secp_sqr(x2, a)
-  fe9_secp_mul(x2, x2, a)
-
-  fe9_secp_sqr(x3, x2)
-  fe9_secp_mul(x3, x3, a)
-
-  fe9_secp_sqr(x6, x3)
-  fe9_secp_sqr(x6, x6)
-  fe9_secp_sqr(x6, x6)
-  fe9_secp_mul(x6, x6, x3)
-
-  fe9_secp_sqr(x9, x6)
-  fe9_secp_sqr(x9, x9)
-  fe9_secp_sqr(x9, x9)
-  fe9_secp_mul(x9, x9, x3)
-
-  fe9_secp_sqr(x11, x9)
-  fe9_secp_sqr(x11, x11)
-  fe9_secp_mul(x11, x11, x2)
-
-  fe9_copy(x22, x11)
-  for _i = 0; _i < 11; _i = _i + 1 {
-    fe9_secp_sqr(x22, x22)
-  }
-  fe9_secp_mul(x22, x22, x11)
-
-  fe9_copy(x44, x22)
-  for _i = 0; _i < 22; _i = _i + 1 {
-    fe9_secp_sqr(x44, x44)
-  }
-  fe9_secp_mul(x44, x44, x22)
-
-  fe9_copy(x88, x44)
-  for _i = 0; _i < 44; _i = _i + 1 {
-    fe9_secp_sqr(x88, x88)
-  }
-  fe9_secp_mul(x88, x88, x44)
-
-  fe9_copy(x176, x88)
-  for _i = 0; _i < 88; _i = _i + 1 {
-    fe9_secp_sqr(x176, x176)
-  }
-  fe9_secp_mul(x176, x176, x88)
-
-  fe9_copy(t, x176)
-  for _i = 0; _i < 44; _i = _i + 1 {
-    fe9_secp_sqr(t, t)
-  }
-  fe9_secp_mul(t, t, x44)
-  for _i = 0; _i < 3; _i = _i + 1 {
-    fe9_secp_sqr(t, t)
-  }
-  fe9_secp_mul(t, t, x3)
-  for _i = 0; _i < 23; _i = _i + 1 {
-    fe9_secp_sqr(t, t)
-  }
-  fe9_secp_mul(t, t, x22)
-  for _i = 0; _i < 5; _i = _i + 1 {
-    fe9_secp_sqr(t, t)
-  }
-  fe9_secp_mul(t, t, a)
-  for _i = 0; _i < 3; _i = _i + 1 {
-    fe9_secp_sqr(t, t)
-  }
-  fe9_secp_mul(t, t, x2)
-  fe9_secp_sqr(t, t)
-  fe9_secp_sqr(t, t)
-  fe9_secp_mul(out, t, a)
-  fe9_wipe(x2)
-  fe9_wipe(x3)
-  fe9_wipe(x6)
-  fe9_wipe(x9)
-  fe9_wipe(x11)
-  fe9_wipe(x22)
-  fe9_wipe(x44)
-  fe9_wipe(x88)
-  fe9_wipe(x176)
-  fe9_wipe(t)
+/// Constant-time `secp256k1` modular inverse `a^{-1} mod p` via 30-bit Bernstein-Yang
+/// SafeGCD (`divsteps_30`, fixed 600 steps, zero secret branches/indexing, fail-closed `0 -> 0`).
+pub fn fe9_secp_inv_ct(out : Fe9Secp256k1, a : Fe9Secp256k1) -> Unit {
+  safegcd30_fe9_secp_inv_ct(out.limbs, a.limbs)
 }
 
 ///|
-/// Zero-alloc `secp256k1` square root `a^((p + 1) / 4) mod p`, returning `true` iff `out^2 == a`.
-pub fn fe9_secp_sqrt_opt(out : Fe9, a : Fe9) -> Bool {
-  let x2 = fe9_zero()
-  let x3 = fe9_zero()
-  let x6 = fe9_zero()
-  let x9 = fe9_zero()
-  let x11 = fe9_zero()
-  let x22 = fe9_zero()
-  let x44 = fe9_zero()
-  let x88 = fe9_zero()
-  let x176 = fe9_zero()
-  let t = fe9_zero()
-  let check = fe9_zero()
+/// `secp256k1` square root `a^((p + 1) / 4) mod p`, returning `true` iff `out^2 == a`.
+/// Allocates 11 temporary `Fe9Secp256k1` scratch limb arrays (`FixedArray::make(9, 0UL)`)
+/// per call for the fixed addition chain and verification check (no allocations inside
+/// individual `fe9_secp_mul`/`fe9_secp_sqr` steps).
+pub fn fe9_secp_sqrt_opt(out : Fe9Secp256k1, a : Fe9Secp256k1) -> Bool {
+  let x2 = fe9_secp_zero()
+  let x3 = fe9_secp_zero()
+  let x6 = fe9_secp_zero()
+  let x9 = fe9_secp_zero()
+  let x11 = fe9_secp_zero()
+  let x22 = fe9_secp_zero()
+  let x44 = fe9_secp_zero()
+  let x88 = fe9_secp_zero()
+  let x176 = fe9_secp_zero()
+  let t = fe9_secp_zero()
+  let check = fe9_secp_zero()
 
   fe9_secp_sqr(x2, a)
   fe9_secp_mul(x2, x2, a)
@@ -1158,31 +1414,31 @@ pub fn fe9_secp_sqrt_opt(out : Fe9, a : Fe9) -> Bool {
   fe9_secp_sqr(x11, x11)
   fe9_secp_mul(x11, x11, x2)
 
-  fe9_copy(x22, x11)
+  fe9_secp_copy(x22, x11)
   for _i = 0; _i < 11; _i = _i + 1 {
     fe9_secp_sqr(x22, x22)
   }
   fe9_secp_mul(x22, x22, x11)
 
-  fe9_copy(x44, x22)
+  fe9_secp_copy(x44, x22)
   for _i = 0; _i < 22; _i = _i + 1 {
     fe9_secp_sqr(x44, x44)
   }
   fe9_secp_mul(x44, x44, x22)
 
-  fe9_copy(x88, x44)
+  fe9_secp_copy(x88, x44)
   for _i = 0; _i < 44; _i = _i + 1 {
     fe9_secp_sqr(x88, x88)
   }
   fe9_secp_mul(x88, x88, x44)
 
-  fe9_copy(x176, x88)
+  fe9_secp_copy(x176, x88)
   for _i = 0; _i < 88; _i = _i + 1 {
     fe9_secp_sqr(x176, x176)
   }
   fe9_secp_mul(x176, x176, x88)
 
-  fe9_copy(t, x176)
+  fe9_secp_copy(t, x176)
   for _i = 0; _i < 44; _i = _i + 1 {
     fe9_secp_sqr(t, t)
   }
@@ -1203,8 +1459,8 @@ pub fn fe9_secp_sqrt_opt(out : Fe9, a : Fe9) -> Bool {
   fe9_secp_sqr(t, t)
 
   fe9_secp_sqr(check, t)
-  if fe9_eq(check, a) {
-    fe9_copy(out, t)
+  if fe9_secp_eq(check, a) {
+    fe9_secp_copy(out, t)
     true
   } else {
     false
@@ -1216,14 +1472,14 @@ pub fn fe9_secp_sqrt_opt(out : Fe9, a : Fe9) -> Bool {
 // ============================================================================
 
 ///|
-pub fn fe9_p256_from_fp(dst : Fe9, x : FpP256) -> Unit {
+pub fn fe9_p256_from_fp(dst : Fe9P256, x : FpP256) -> Unit {
   fe9_from_u256_raw(dst.limbs, x.to_u256())
 }
 
 ///|
-/// Convert canonical `Fe9` to `FpP256`, enforcing canonical `< p` before Montgomery encoding.
-pub fn fe9_p256_to_fp(a : Fe9) -> FpP256 {
-  let u = ct_sub_if_ge_pure(fe9_to_u256(a), k_p256_p)
+/// Convert canonical `Fe9P256` to `FpP256`, enforcing canonical `< p` before Montgomery encoding.
+pub fn fe9_p256_to_fp(a : Fe9P256) -> FpP256 {
+  let u = ct_sub_if_ge_pure(fe9_p256_to_u256(a), k_p256_p)
   { mont: mont_from_normal(u, k_p256_p_mont_r2, k_p256_p, P256_P_M0INV) }
 }
 
@@ -1349,76 +1605,54 @@ fn fe9_p256_reduce_d17(
   let c14 = (((t15 >> 13) | (t16 << 16)) & FE9_M32).reinterpret_as_int64()
   let c15 = (((t16 >> 16) | (t17 << 13)) & FE9_M32).reinterpret_as_int64()
 
-  // Stage 3: Zero-mul FIPS 186-4 §D.2.3 Solinas reduction (exact verified column sums)
-  let acc0 = c0 + c8 + c9 - c11 - c12 - c13 - c14
-  let acc1 = c1 + c9 + c10 - c12 - c13 - c14 - c15 + (acc0 >> 32)
-  let acc2 = c2 + c10 + c11 - c13 - c14 - c15 + (acc1 >> 32)
-  let acc3 = c3 +
-    (c11 << 1) +
-    (c12 << 1) +
-    c13 -
-    c15 -
-    c8 -
-    c9 +
-    (acc2 >> 32)
-  let acc4 = c4 + (c12 << 1) + (c13 << 1) + c14 - c9 - c10 + (acc3 >> 32)
-  let acc5 = c5 + (c13 << 1) + (c14 << 1) + c15 - c10 - c11 + (acc4 >> 32)
-  let acc6 = c6 +
-    c13 +
-    c14 +
-    (c14 << 1) +
-    (c15 << 1) -
-    c8 -
-    c9 +
-    (acc5 >> 32)
-  let acc7 = c7 +
-    c8 +
-    c15 +
-    (c15 << 1) -
-    c10 -
-    c11 -
-    c12 -
-    c13 +
-    (acc6 >> 32)
+  // Stage 3: Zero-mul FIPS 186-4 §D.2.3 Solinas reduction (parallel column sums, then fast carry!)
+  let col0 = c0 + c8 + c9 - c11 - c12 - c13 - c14
+  let col1 = c1 + c9 + c10 - c12 - c13 - c14 - c15
+  let col2 = c2 + c10 + c11 - c13 - c14 - c15
+  let col3 = c3 + (c11 << 1) + (c12 << 1) + c13 - c15 - c8 - c9
+  let col4 = c4 + (c12 << 1) + (c13 << 1) + c14 - c9 - c10
+  let col5 = c5 + (c13 << 1) + (c14 << 1) + c15 - c10 - c11
+  let col6 = c6 + c13 + c14 + (c14 << 1) + (c15 << 1) - c8 - c9
+  let col7 = c7 + c8 + c15 + (c15 << 1) - c10 - c11 - c12 - c13
 
-  // Stage 4: fold signed carry k in [-4, +6] via `k * 2^256 == k * (2^224 - 2^192 - 2^96 + 1)`
+  let acc0 = col0
+  let acc1 = col1 + (acc0 >> 32)
+  let acc2 = col2 + (acc1 >> 32)
+  let acc3 = col3 + (acc2 >> 32)
+  let acc4 = col4 + (acc3 >> 32)
+  let acc5 = col5 + (acc4 >> 32)
+  let acc6 = col6 + (acc5 >> 32)
+  let acc7 = col7 + (acc6 >> 32)
+
+  // Stage 4 (fused signed carry fold + conditional +p when k < 0):
+  // Since k = acc7 >> 32 is in [-4, +6] and d = 2^256 - p < 2^224:
+  //   - if k < 0:  B' = R + k*d + p  in (p - 4*2^224, 2p - 1]  ⊂ [0, 2p)
+  //   - if k >= 0: B' = R + k*d      in [0, 2^256 + 6*2^224)   ⊂ [0, 2p)
+  // Eliminates Stage 5A completely! top_carry = b7 >> 32 is guaranteed in {0, 1}.
   let k = acc7 >> 32
-  let b0 = (acc0 & FE9_M32_I64) + k
-  let b1 = (acc1 & FE9_M32_I64) + (b0 >> 32)
-  let b2 = (acc2 & FE9_M32_I64) + (b1 >> 32)
+  let kn = k >> 63 // -1L if k < 0 else 0L
+  let pf = kn & FE9_M32_I64 // 0xFFFF_FFFFL if k < 0 else 0L
+  let p1 = kn & 1L
+  let b0 = (acc0 & FE9_M32_I64) + k + pf
+  let b1 = (acc1 & FE9_M32_I64) + pf + (b0 >> 32)
+  let b2 = (acc2 & FE9_M32_I64) + pf + (b1 >> 32)
   let b3 = (acc3 & FE9_M32_I64) - k + (b2 >> 32)
   let b4 = (acc4 & FE9_M32_I64) + (b3 >> 32)
   let b5 = (acc5 & FE9_M32_I64) + (b4 >> 32)
-  let b6 = (acc6 & FE9_M32_I64) - k + (b5 >> 32)
-  let b7 = (acc7 & FE9_M32_I64) + k + (b6 >> 32)
-  // Guaranteed: -p < V < 2p, with k2 = b7 >> 32 in {-1, 0, +1}.
-  let k2 = b7 >> 32
+  let b6 = (acc6 & FE9_M32_I64) - k + p1 + (b5 >> 32)
+  let b7 = (acc7 & FE9_M32_I64) + k + pf + (b6 >> 32)
+  let top_carry = b7 >> 32
 
-  // Stage 5A: if k2 < 0 (k2 == -1), add p branchlessly -> result strictly in [0, 2p - 1]
-  let neg_m = k2 >> 63 // -1L if k2 < 0 else 0L
-  let add_f = neg_m & FE9_M32_I64 // 0xFFFF_FFFFL if negative else 0L
-  let add_1 = neg_m & 1L
-  let n0 = (b0 & FE9_M32_I64) + add_f
-  let n1 = (b1 & FE9_M32_I64) + add_f + (n0 >> 32)
-  let n2 = (b2 & FE9_M32_I64) + add_f + (n1 >> 32)
-  let n3 = (b3 & FE9_M32_I64) + (n2 >> 32)
-  let n4 = (b4 & FE9_M32_I64) + (n3 >> 32)
-  let n5 = (b5 & FE9_M32_I64) + (n4 >> 32)
-  let n6 = (b6 & FE9_M32_I64) + add_1 + (n5 >> 32)
-  let n7 = (b7 & FE9_M32_I64) + add_f + (n6 >> 32)
-  // Top carry word after Step 5A: 1 if k2 == +1, else 0 (since k2 == -1 added +p which carries +1 canceling -1!)
-  let top_carry = (k2 + (n7 >> 32)) & 1L
+  let v0 = b0 & FE9_M32_I64
+  let v1 = b1 & FE9_M32_I64
+  let v2 = b2 & FE9_M32_I64
+  let v3 = b3 & FE9_M32_I64
+  let v4 = b4 & FE9_M32_I64
+  let v5 = b5 & FE9_M32_I64
+  let v6 = b6 & FE9_M32_I64
+  let v7 = b7 & FE9_M32_I64
 
-  let v0 = n0 & FE9_M32_I64
-  let v1 = n1 & FE9_M32_I64
-  let v2 = n2 & FE9_M32_I64
-  let v3 = n3 & FE9_M32_I64
-  let v4 = n4 & FE9_M32_I64
-  let v5 = n5 & FE9_M32_I64
-  let v6 = n6 & FE9_M32_I64
-  let v7 = n7 & FE9_M32_I64
-
-  // Stage 5B: branchless conditional subtraction of p (if V >= p)
+  // Stage 5: branchless conditional subtraction of p (if V >= p)
   let s0 = v0 - FE9_M32_I64
   let s1 = v1 - FE9_M32_I64 + (s0 >> 32)
   let s2 = v2 - FE9_M32_I64 + (s1 >> 32)
@@ -1463,9 +1697,9 @@ fn fe9_p256_reduce_d17(
 ///|
 /// Zero-allocation `P-256` `Fe9` multiplication (`81` `UInt64` muls + zero-mul Solinas).
 pub fn fe9_p256_mul(
-  out_fe : Fe9,
-  a_fe : Fe9,
-  b_fe : Fe9,
+  out_fe : Fe9P256,
+  a_fe : Fe9P256,
+  b_fe : Fe9P256,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
@@ -1544,8 +1778,8 @@ pub fn fe9_p256_mul(
 ///|
 /// Zero-allocation `P-256` `Fe9` squaring (**45** `UInt64` muls + zero-mul Solinas!).
 pub fn fe9_p256_sqr(
-  out_fe : Fe9,
-  a_fe : Fe9,
+  out_fe : Fe9P256,
+  a_fe : Fe9P256,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
@@ -1594,9 +1828,9 @@ pub fn fe9_p256_sqr(
 
 ///|
 pub fn fe9_p256_add(
-  out_fe : Fe9,
-  a_fe : Fe9,
-  b_fe : Fe9,
+  out_fe : Fe9P256,
+  a_fe : Fe9P256,
+  b_fe : Fe9P256,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
@@ -1626,92 +1860,110 @@ pub fn fe9_p256_add(
 
 ///|
 pub fn fe9_p256_sub(
-  out_fe : Fe9,
-  a_fe : Fe9,
-  b_fe : Fe9,
+  out_fe : Fe9P256,
+  a_fe : Fe9P256,
+  b_fe : Fe9P256,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
   let b = b_fe.limbs
-  let d0 = a.unsafe_get(0).reinterpret_as_int64() +
-    P256_P0 -
+  let d0 = a.unsafe_get(0).reinterpret_as_int64() -
     b.unsafe_get(0).reinterpret_as_int64()
-  let r0 = (d0 & FE9_M29_I64).reinterpret_as_uint64()
-  let d1 = a.unsafe_get(1).reinterpret_as_int64() +
-    P256_P1 -
+  let r0 = d0 & FE9_M29_I64
+  let d1 = a.unsafe_get(1).reinterpret_as_int64() -
     b.unsafe_get(1).reinterpret_as_int64() +
     (d0 >> 29)
-  let r1 = (d1 & FE9_M29_I64).reinterpret_as_uint64()
-  let d2 = a.unsafe_get(2).reinterpret_as_int64() +
-    P256_P2 -
+  let r1 = d1 & FE9_M29_I64
+  let d2 = a.unsafe_get(2).reinterpret_as_int64() -
     b.unsafe_get(2).reinterpret_as_int64() +
     (d1 >> 29)
-  let r2 = (d2 & FE9_M29_I64).reinterpret_as_uint64()
-  let d3 = a.unsafe_get(3).reinterpret_as_int64() +
-    P256_P3 -
+  let r2 = d2 & FE9_M29_I64
+  let d3 = a.unsafe_get(3).reinterpret_as_int64() -
     b.unsafe_get(3).reinterpret_as_int64() +
     (d2 >> 29)
-  let r3 = (d3 & FE9_M29_I64).reinterpret_as_uint64()
-  let d4 = a.unsafe_get(4).reinterpret_as_int64() +
-    P256_P4 -
+  let r3 = d3 & FE9_M29_I64
+  let d4 = a.unsafe_get(4).reinterpret_as_int64() -
     b.unsafe_get(4).reinterpret_as_int64() +
     (d3 >> 29)
-  let r4 = (d4 & FE9_M29_I64).reinterpret_as_uint64()
-  let d5 = a.unsafe_get(5).reinterpret_as_int64() +
-    P256_P5 -
+  let r4 = d4 & FE9_M29_I64
+  let d5 = a.unsafe_get(5).reinterpret_as_int64() -
     b.unsafe_get(5).reinterpret_as_int64() +
     (d4 >> 29)
-  let r5 = (d5 & FE9_M29_I64).reinterpret_as_uint64()
-  let d6 = a.unsafe_get(6).reinterpret_as_int64() +
-    P256_P6 -
+  let r5 = d5 & FE9_M29_I64
+  let d6 = a.unsafe_get(6).reinterpret_as_int64() -
     b.unsafe_get(6).reinterpret_as_int64() +
     (d5 >> 29)
-  let r6 = (d6 & FE9_M29_I64).reinterpret_as_uint64()
-  let d7 = a.unsafe_get(7).reinterpret_as_int64() +
-    P256_P7 -
+  let r6 = d6 & FE9_M29_I64
+  let d7 = a.unsafe_get(7).reinterpret_as_int64() -
     b.unsafe_get(7).reinterpret_as_int64() +
     (d6 >> 29)
-  let r7 = (d7 & FE9_M29_I64).reinterpret_as_uint64()
-  let d8 = a.unsafe_get(8).reinterpret_as_int64() +
-    P256_P8 -
+  let r7 = d7 & FE9_M29_I64
+  let d8 = a.unsafe_get(8).reinterpret_as_int64() -
     b.unsafe_get(8).reinterpret_as_int64() +
     (d7 >> 29)
-  let r8 = d8.reinterpret_as_uint64()
-  fe9_p256_store_canon(out, r0, r1, r2, r3, r4, r5, r6, r7, r8)
+  let borrow = d8 >> 63
+  let u0 = r0 + (P256_P0 & borrow)
+  out.unsafe_set(0, (u0 & FE9_M29_I64).reinterpret_as_uint64())
+  let u1 = r1 + (P256_P1 & borrow) + (u0 >> 29)
+  out.unsafe_set(1, (u1 & FE9_M29_I64).reinterpret_as_uint64())
+  let u2 = r2 + (P256_P2 & borrow) + (u1 >> 29)
+  out.unsafe_set(2, (u2 & FE9_M29_I64).reinterpret_as_uint64())
+  let u3 = r3 + (P256_P3 & borrow) + (u2 >> 29)
+  out.unsafe_set(3, (u3 & FE9_M29_I64).reinterpret_as_uint64())
+  let u4 = r4 + (u3 >> 29)
+  out.unsafe_set(4, (u4 & FE9_M29_I64).reinterpret_as_uint64())
+  let u5 = r5 + (u4 >> 29)
+  out.unsafe_set(5, (u5 & FE9_M29_I64).reinterpret_as_uint64())
+  let u6 = r6 + (P256_P6 & borrow) + (u5 >> 29)
+  out.unsafe_set(6, (u6 & FE9_M29_I64).reinterpret_as_uint64())
+  let u7 = r7 + (P256_P7 & borrow) + (u6 >> 29)
+  out.unsafe_set(7, (u7 & FE9_M29_I64).reinterpret_as_uint64())
+  let u8 = d8 + (P256_P8 & borrow) + (u7 >> 29)
+  out.unsafe_set(8, u8.reinterpret_as_uint64())
 }
 
 ///|
 pub fn fe9_p256_neg(
-  out_fe : Fe9,
-  a_fe : Fe9,
+  out_fe : Fe9P256,
+  a_fe : Fe9P256,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
-  let d0 = P256_P0 - a.unsafe_get(0).reinterpret_as_int64()
-  let r0 = (d0 & FE9_M29_I64).reinterpret_as_uint64()
-  let d1 = P256_P1 - a.unsafe_get(1).reinterpret_as_int64() + (d0 >> 29)
-  let r1 = (d1 & FE9_M29_I64).reinterpret_as_uint64()
-  let d2 = P256_P2 - a.unsafe_get(2).reinterpret_as_int64() + (d1 >> 29)
-  let r2 = (d2 & FE9_M29_I64).reinterpret_as_uint64()
-  let d3 = P256_P3 - a.unsafe_get(3).reinterpret_as_int64() + (d2 >> 29)
-  let r3 = (d3 & FE9_M29_I64).reinterpret_as_uint64()
-  let d4 = P256_P4 - a.unsafe_get(4).reinterpret_as_int64() + (d3 >> 29)
-  let r4 = (d4 & FE9_M29_I64).reinterpret_as_uint64()
-  let d5 = P256_P5 - a.unsafe_get(5).reinterpret_as_int64() + (d4 >> 29)
-  let r5 = (d5 & FE9_M29_I64).reinterpret_as_uint64()
-  let d6 = P256_P6 - a.unsafe_get(6).reinterpret_as_int64() + (d5 >> 29)
-  let r6 = (d6 & FE9_M29_I64).reinterpret_as_uint64()
-  let d7 = P256_P7 - a.unsafe_get(7).reinterpret_as_int64() + (d6 >> 29)
-  let r7 = (d7 & FE9_M29_I64).reinterpret_as_uint64()
-  let d8 = P256_P8 - a.unsafe_get(8).reinterpret_as_int64() + (d7 >> 29)
-  let r8 = d8.reinterpret_as_uint64()
-  fe9_p256_store_canon(out, r0, r1, r2, r3, r4, r5, r6, r7, r8)
+  let a0 = a.unsafe_get(0)
+  let a1 = a.unsafe_get(1)
+  let a2 = a.unsafe_get(2)
+  let a3 = a.unsafe_get(3)
+  let a4 = a.unsafe_get(4)
+  let a5 = a.unsafe_get(5)
+  let a6 = a.unsafe_get(6)
+  let a7 = a.unsafe_get(7)
+  let a8 = a.unsafe_get(8)
+  let any_nz = a0 | a1 | a2 | a3 | a4 | a5 | a6 | a7 | a8
+  let nz_mask = 0L - ((any_nz | (0UL - any_nz)) >> 63).reinterpret_as_int64()
+  let d0 = (P256_P0 & nz_mask) - a0.reinterpret_as_int64()
+  out.unsafe_set(0, (d0 & FE9_M29_I64).reinterpret_as_uint64())
+  let d1 = (P256_P1 & nz_mask) - a1.reinterpret_as_int64() + (d0 >> 29)
+  out.unsafe_set(1, (d1 & FE9_M29_I64).reinterpret_as_uint64())
+  let d2 = (P256_P2 & nz_mask) - a2.reinterpret_as_int64() + (d1 >> 29)
+  out.unsafe_set(2, (d2 & FE9_M29_I64).reinterpret_as_uint64())
+  let d3 = (P256_P3 & nz_mask) - a3.reinterpret_as_int64() + (d2 >> 29)
+  out.unsafe_set(3, (d3 & FE9_M29_I64).reinterpret_as_uint64())
+  let d4 = 0L - a4.reinterpret_as_int64() + (d3 >> 29)
+  out.unsafe_set(4, (d4 & FE9_M29_I64).reinterpret_as_uint64())
+  let d5 = 0L - a5.reinterpret_as_int64() + (d4 >> 29)
+  out.unsafe_set(5, (d5 & FE9_M29_I64).reinterpret_as_uint64())
+  let d6 = (P256_P6 & nz_mask) - a6.reinterpret_as_int64() + (d5 >> 29)
+  out.unsafe_set(6, (d6 & FE9_M29_I64).reinterpret_as_uint64())
+  let d7 = (P256_P7 & nz_mask) - a7.reinterpret_as_int64() + (d6 >> 29)
+  out.unsafe_set(7, (d7 & FE9_M29_I64).reinterpret_as_uint64())
+  let d8 = (P256_P8 & nz_mask) - a8.reinterpret_as_int64() + (d7 >> 29)
+  out.unsafe_set(8, d8.reinterpret_as_uint64())
 }
 
 ///|
 pub fn fe9_p256_dbl(
-  out_fe : Fe9,
-  a_fe : Fe9,
+  out_fe : Fe9P256,
+  a_fe : Fe9P256,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
@@ -1740,9 +1992,11 @@ pub fn fe9_p256_dbl(
 
 ///|
 /// Compute `3 * a mod p` for P-256 without heap allocations (safe when `out` aliases `a`).
+/// Computes lazy `3 * a` in one pass (`< 3p`), subtracts `p` once branchlessly (`< 2p`),
+/// and finishes with canonical `fe9_p256_store_canon` (`< p`).
 pub fn fe9_p256_mul3(
-  out_fe : Fe9,
-  a_fe : Fe9,
+  out_fe : Fe9P256,
+  a_fe : Fe9P256,
 ) -> Unit {
   let out = out_fe.limbs
   let a = a_fe.limbs
@@ -1755,61 +2009,78 @@ pub fn fe9_p256_mul3(
   let a6 = a.unsafe_get(6)
   let a7 = a.unsafe_get(7)
   let a8 = a.unsafe_get(8)
-  // Compute 2a mod p first, then add a mod p (both < p -> sum < 2p)
-  let w0 = a0 << 1
-  let w1 = (a1 << 1) + (w0 >> 29)
-  let w2 = (a2 << 1) + (w1 >> 29)
-  let w3 = (a3 << 1) + (w2 >> 29)
-  let w4 = (a4 << 1) + (w3 >> 29)
-  let w5 = (a5 << 1) + (w4 >> 29)
-  let w6 = (a6 << 1) + (w5 >> 29)
-  let w7 = (a7 << 1) + (w6 >> 29)
-  let w8 = (a8 << 1) + (w7 >> 29)
+  let w0 = a0 + (a0 << 1)
+  let w1 = a1 + (a1 << 1) + (w0 >> 29)
+  let w2 = a2 + (a2 << 1) + (w1 >> 29)
+  let w3 = a3 + (a3 << 1) + (w2 >> 29)
+  let w4 = a4 + (a4 << 1) + (w3 >> 29)
+  let w5 = a5 + (a5 << 1) + (w4 >> 29)
+  let w6 = a6 + (a6 << 1) + (w5 >> 29)
+  let w7 = a7 + (a7 << 1) + (w6 >> 29)
+  let w8 = a8 + (a8 << 1) + (w7 >> 29)
+  let r0 = w0 & FE9_M29
+  let r1 = w1 & FE9_M29
+  let r2 = w2 & FE9_M29
+  let r3 = w3 & FE9_M29
+  let r4 = w4 & FE9_M29
+  let r5 = w5 & FE9_M29
+  let r6 = w6 & FE9_M29
+  let r7 = w7 & FE9_M29
+  let r8 = w8
+  // Subtract p once branchlessly -> result strictly in [0, 2p)
+  let d0 = r0.reinterpret_as_int64() - P256_P0
+  let s0 = (d0 & FE9_M29_I64).reinterpret_as_uint64()
+  let d1 = r1.reinterpret_as_int64() - P256_P1 + (d0 >> 29)
+  let s1 = (d1 & FE9_M29_I64).reinterpret_as_uint64()
+  let d2 = r2.reinterpret_as_int64() - P256_P2 + (d1 >> 29)
+  let s2 = (d2 & FE9_M29_I64).reinterpret_as_uint64()
+  let d3 = r3.reinterpret_as_int64() - P256_P3 + (d2 >> 29)
+  let s3 = (d3 & FE9_M29_I64).reinterpret_as_uint64()
+  let d4 = r4.reinterpret_as_int64() + (d3 >> 29)
+  let s4 = (d4 & FE9_M29_I64).reinterpret_as_uint64()
+  let d5 = r5.reinterpret_as_int64() + (d4 >> 29)
+  let s5 = (d5 & FE9_M29_I64).reinterpret_as_uint64()
+  let d6 = r6.reinterpret_as_int64() - P256_P6 + (d5 >> 29)
+  let s6 = (d6 & FE9_M29_I64).reinterpret_as_uint64()
+  let d7 = r7.reinterpret_as_int64() - P256_P7 + (d6 >> 29)
+  let s7 = (d7 & FE9_M29_I64).reinterpret_as_uint64()
+  let d8 = r8.reinterpret_as_int64() - P256_P8 + (d7 >> 29)
+  let bm = (d8 >> 63).reinterpret_as_uint64()
+  let s8 = d8.reinterpret_as_uint64()
   fe9_p256_store_canon(
     out,
-    w0 & FE9_M29,
-    w1 & FE9_M29,
-    w2 & FE9_M29,
-    w3 & FE9_M29,
-    w4 & FE9_M29,
-    w5 & FE9_M29,
-    w6 & FE9_M29,
-    w7 & FE9_M29,
-    w8,
-  )
-  let q0 = out.unsafe_get(0) + a0
-  let q1 = out.unsafe_get(1) + a1 + (q0 >> 29)
-  let q2 = out.unsafe_get(2) + a2 + (q1 >> 29)
-  let q3 = out.unsafe_get(3) + a3 + (q2 >> 29)
-  let q4 = out.unsafe_get(4) + a4 + (q3 >> 29)
-  let q5 = out.unsafe_get(5) + a5 + (q4 >> 29)
-  let q6 = out.unsafe_get(6) + a6 + (q5 >> 29)
-  let q7 = out.unsafe_get(7) + a7 + (q6 >> 29)
-  let q8 = out.unsafe_get(8) + a8 + (q7 >> 29)
-  fe9_p256_store_canon(
-    out,
-    q0 & FE9_M29,
-    q1 & FE9_M29,
-    q2 & FE9_M29,
-    q3 & FE9_M29,
-    q4 & FE9_M29,
-    q5 & FE9_M29,
-    q6 & FE9_M29,
-    q7 & FE9_M29,
-    q8,
+    s0 ^ (bm & (r0 ^ s0)),
+    s1 ^ (bm & (r1 ^ s1)),
+    s2 ^ (bm & (r2 ^ s2)),
+    s3 ^ (bm & (r3 ^ s3)),
+    s4 ^ (bm & (r4 ^ s4)),
+    s5 ^ (bm & (r5 ^ s5)),
+    s6 ^ (bm & (r6 ^ s6)),
+    s7 ^ (bm & (r7 ^ s7)),
+    s8 ^ (bm & (r8 ^ s8)),
   )
 }
 
 ///|
-/// Constant-time `P-256` `a^(p - 2) mod p` on flat `Fe9` scratch (exact pinned chain).
-pub fn fe9_p256_inv_ct(out : Fe9, a : Fe9) -> Unit {
-  let x2 = fe9_zero()
-  let x4 = fe9_zero()
-  let x8 = fe9_zero()
-  let x16 = fe9_zero()
-  let x32 = fe9_zero()
-  let x30 = fe9_zero()
-  let t = fe9_zero()
+/// Constant-time `P-256` modular inverse `a^{-1} mod p` via 30-bit Bernstein-Yang
+/// SafeGCD (`divsteps_30`, fixed 600 steps, zero secret branches/indexing, fail-closed `0 -> 0`).
+pub fn fe9_p256_inv_ct(out : Fe9P256, a : Fe9P256) -> Unit {
+  safegcd30_fe9_p256_inv_ct(out.limbs, a.limbs)
+}
+
+///|
+/// `P-256` square root `a^((p + 1) / 4) mod p`, returning `true` iff `out^2 == a`.
+/// Allocates 7 temporary `Fe9P256` scratch limb arrays (`FixedArray::make(9, 0UL)`)
+/// per call for the fixed addition chain and verification check (no allocations inside
+/// individual `fe9_p256_mul`/`fe9_p256_sqr` steps).
+pub fn fe9_p256_sqrt_opt(out : Fe9P256, a : Fe9P256) -> Bool {
+  let x2 = fe9_p256_zero()
+  let x4 = fe9_p256_zero()
+  let x8 = fe9_p256_zero()
+  let x16 = fe9_p256_zero()
+  let x32 = fe9_p256_zero()
+  let t = fe9_p256_zero()
+  let check = fe9_p256_zero()
 
   fe9_p256_sqr(x2, a)
   fe9_p256_mul(x2, x2, a)
@@ -1818,103 +2089,25 @@ pub fn fe9_p256_inv_ct(out : Fe9, a : Fe9) -> Unit {
   fe9_p256_sqr(x4, x4)
   fe9_p256_mul(x4, x4, x2)
 
-  fe9_copy(x8, x4)
+  fe9_p256_copy(x8, x4)
   for _i = 0; _i < 4; _i = _i + 1 {
     fe9_p256_sqr(x8, x8)
   }
   fe9_p256_mul(x8, x8, x4)
 
-  fe9_copy(x16, x8)
+  fe9_p256_copy(x16, x8)
   for _i = 0; _i < 8; _i = _i + 1 {
     fe9_p256_sqr(x16, x16)
   }
   fe9_p256_mul(x16, x16, x8)
 
-  fe9_copy(x32, x16)
+  fe9_p256_copy(x32, x16)
   for _i = 0; _i < 16; _i = _i + 1 {
     fe9_p256_sqr(x32, x32)
   }
   fe9_p256_mul(x32, x32, x16)
 
-  fe9_copy(x30, x16)
-  for _i = 0; _i < 8; _i = _i + 1 {
-    fe9_p256_sqr(x30, x30)
-  }
-  fe9_p256_mul(x30, x30, x8)
-  for _i = 0; _i < 4; _i = _i + 1 {
-    fe9_p256_sqr(x30, x30)
-  }
-  fe9_p256_mul(x30, x30, x4)
-  fe9_p256_sqr(x30, x30)
-  fe9_p256_sqr(x30, x30)
-  fe9_p256_mul(x30, x30, x2)
-
-  fe9_copy(t, x32)
-  for _i = 0; _i < 32; _i = _i + 1 {
-    fe9_p256_sqr(t, t)
-  }
-  fe9_p256_mul(t, t, a)
-  for _i = 0; _i < 128; _i = _i + 1 {
-    fe9_p256_sqr(t, t)
-  }
-  fe9_p256_mul(t, t, x32)
-  for _i = 0; _i < 32; _i = _i + 1 {
-    fe9_p256_sqr(t, t)
-  }
-  fe9_p256_mul(t, t, x32)
-  for _i = 0; _i < 30; _i = _i + 1 {
-    fe9_p256_sqr(t, t)
-  }
-  fe9_p256_mul(t, t, x30)
-  fe9_p256_sqr(t, t)
-  fe9_p256_sqr(t, t)
-  fe9_p256_mul(out, t, a)
-  fe9_wipe(x2)
-  fe9_wipe(x4)
-  fe9_wipe(x8)
-  fe9_wipe(x16)
-  fe9_wipe(x32)
-  fe9_wipe(x30)
-  fe9_wipe(t)
-}
-
-///|
-/// Zero-alloc `P-256` square root `a^((p + 1) / 4) mod p`, returning `true` iff `out^2 == a`.
-pub fn fe9_p256_sqrt_opt(out : Fe9, a : Fe9) -> Bool {
-  let x2 = fe9_zero()
-  let x4 = fe9_zero()
-  let x8 = fe9_zero()
-  let x16 = fe9_zero()
-  let x32 = fe9_zero()
-  let t = fe9_zero()
-  let check = fe9_zero()
-
-  fe9_p256_sqr(x2, a)
-  fe9_p256_mul(x2, x2, a)
-
-  fe9_p256_sqr(x4, x2)
-  fe9_p256_sqr(x4, x4)
-  fe9_p256_mul(x4, x4, x2)
-
-  fe9_copy(x8, x4)
-  for _i = 0; _i < 4; _i = _i + 1 {
-    fe9_p256_sqr(x8, x8)
-  }
-  fe9_p256_mul(x8, x8, x4)
-
-  fe9_copy(x16, x8)
-  for _i = 0; _i < 8; _i = _i + 1 {
-    fe9_p256_sqr(x16, x16)
-  }
-  fe9_p256_mul(x16, x16, x8)
-
-  fe9_copy(x32, x16)
-  for _i = 0; _i < 16; _i = _i + 1 {
-    fe9_p256_sqr(x32, x32)
-  }
-  fe9_p256_mul(x32, x32, x16)
-
-  fe9_copy(t, x32)
+  fe9_p256_copy(t, x32)
   for _i = 0; _i < 32; _i = _i + 1 {
     fe9_p256_sqr(t, t)
   }
@@ -1928,8 +2121,8 @@ pub fn fe9_p256_sqrt_opt(out : Fe9, a : Fe9) -> Bool {
   }
 
   fe9_p256_sqr(check, t)
-  if fe9_eq(check, a) {
-    fe9_copy(out, t)
+  if fe9_p256_eq(check, a) {
+    fe9_p256_copy(out, t)
     true
   } else {
     false
@@ -1937,21 +2130,19 @@ pub fn fe9_p256_sqrt_opt(out : Fe9, a : Fe9) -> Bool {
 }
 
 ///|
-/// Fast public-input field inversion `a^{-1} mod p_secp256k1` via zero-alloc Binary EGCD.
+/// Fast public-input field inversion `a^{-1} mod p_secp256k1` via 30-bit Bernstein-Yang SafeGCD.
 /// PUBLIC VERIFICATION INPUTS ONLY — never call on secret scalars or secret nonces!
-/// Total & terminating on all inputs: returns canonical zero when `a == 0` or `a mod p == 0`.
-pub fn fe9_secp_inv_public(out : Fe9, a : Fe9) -> Unit {
-  let u = fe9_to_u256(a)
-  let inv = inv_mod_odd_u256_public(u, k_secp256k1_p)
-  fe9_from_u256_raw(out.limbs, inv)
+/// Total & terminating on all inputs: returns canonical zero when `a == 0`.
+#internal(vartime, "variable-time inversion; allowed only for public verification")
+pub fn fe9_secp_inv_public(out : Fe9Secp256k1, a : Fe9Secp256k1) -> Unit {
+  safegcd30_fe9_secp_inv_public(out.limbs, a.limbs)
 }
 
 ///|
-/// Fast public-input field inversion `a^{-1} mod p_P256` via zero-alloc Binary EGCD.
+/// Fast public-input field inversion `a^{-1} mod p_P256` via 30-bit Bernstein-Yang SafeGCD.
 /// PUBLIC VERIFICATION INPUTS ONLY — never call on secret scalars or secret nonces!
-/// Total & terminating on all inputs: returns canonical zero when `a == 0` or `a mod p == 0`.
-pub fn fe9_p256_inv_public(out : Fe9, a : Fe9) -> Unit {
-  let u = fe9_to_u256(a)
-  let inv = inv_mod_odd_u256_public(u, k_p256_p)
-  fe9_from_u256_raw(out.limbs, inv)
+/// Total & terminating on all inputs: returns canonical zero when `a == 0`.
+#internal(vartime, "variable-time inversion; allowed only for public verification")
+pub fn fe9_p256_inv_public(out : Fe9P256, a : Fe9P256) -> Unit {
+  safegcd30_fe9_p256_inv_public(out.limbs, a.limbs)
 }

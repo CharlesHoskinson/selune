@@ -1342,3 +1342,96 @@ test "SCR-002 NEGATIVE CONTROL: reject self-attested permissive receipt threshol
   assert_false(v_bad.is_admitted())
   assert_eq(v_bad.error_code(), @ct.ProtocolErrorCode::InvalidEncoding)
 }
+
+///|
+test "U256::add_mod and sub_mod: canonical boundary guarantees vs non-canonical out-of-contract regime" {
+  let ed25519_p = U256::from_hex_be(
+    "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffed",
+  ).unwrap()
+  let secp256k1_p = U256::from_hex_be(
+    "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
+  ).unwrap()
+  let p256_p = U256::from_hex_be(
+    "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+  ).unwrap()
+
+  // 1. Canonical regime (`m > 0`, `a < m`, `b < m`): exact modular result AND strictly `< m`
+  //    across tiny moduli (1, 2, 3), 255-bit, 256-bit cryptographic primes, and U256::max().
+  let canonical_moduli : Array[U256] = [
+    U256::one(),
+    U256::from_u64(2UL),
+    U256::from_u64(3UL),
+    ed25519_p,
+    secp256k1_p,
+    p256_p,
+    U256::max(),
+  ]
+  for m in canonical_moduli {
+    let bm = u256_to_bigint(m)
+    let m_minus_1 = m.wrapping_sub(U256::one())
+    let edges : Array[U256] = [U256::zero(), m_minus_1]
+    if ct_lt_u256(U256::one(), m).to_bool() {
+      edges.push(U256::one())
+    }
+    if ct_lt_u256(U256::from_u64(2UL), m).to_bool() {
+      edges.push(m.wrapping_sub(U256::from_u64(2UL)))
+    }
+    for a in edges {
+      assert_true(ct_lt_u256(a, m).to_bool())
+      let ba = u256_to_bigint(a)
+      for b in edges {
+        assert_true(ct_lt_u256(b, m).to_bool())
+        let bb = u256_to_bigint(b)
+        let am = a.add_mod(b, m)
+        assert_true(ct_lt_u256(am, m).to_bool())
+        assert_eq(u256_to_bigint(am), (ba + bb) % bm)
+        let sm = a.sub_mod(b, m)
+        assert_true(ct_lt_u256(sm, m).to_bool())
+        assert_eq(u256_to_bigint(sm), (ba - bb + bm) % bm)
+      }
+    }
+  }
+
+  // 2. Non-canonical out-of-contract regime (`a >= m` or `b >= m`):
+  //    Pin why callers MUST canonicalize inputs before invoking single-reduction add_mod/sub_mod.
+  //
+  // 2a. `add_mod(m, m, m)` yields non-canonical `m` (`>= m`), whereas `(m + m) mod m == 0`.
+  assert_eq(ed25519_p.add_mod(ed25519_p, ed25519_p), ed25519_p)
+  assert_false(ct_lt_u256(ed25519_p.add_mod(ed25519_p, ed25519_p), ed25519_p).to_bool())
+  assert_eq(secp256k1_p.add_mod(secp256k1_p, secp256k1_p), secp256k1_p)
+  assert_false(
+    ct_lt_u256(secp256k1_p.add_mod(secp256k1_p, secp256k1_p), secp256k1_p).to_bool(),
+  )
+
+  // 2b. `add_mod(max, max, secp256k1_p)`: since `max + max >= 2^256 + secp256k1_p`,
+  //     single subtraction drops 2^256 and yields a different residue class modulo secp256k1_p.
+  let max_u = U256::max()
+  let bad_add_overflow = max_u.add_mod(max_u, secp256k1_p)
+  let expected_add_mod = (u256_to_bigint(max_u) + u256_to_bigint(max_u)) %
+    u256_to_bigint(secp256k1_p)
+  assert_true(
+    u256_to_bigint(bad_add_overflow) % u256_to_bigint(secp256k1_p) !=
+    expected_add_mod,
+  )
+
+  // 2c. `sub_mod(m, 0, m)` yields non-canonical `m` (`>= m`), whereas `(m - 0) mod m == 0`.
+  assert_eq(ed25519_p.sub_mod(U256::zero(), ed25519_p), ed25519_p)
+  assert_eq(secp256k1_p.sub_mod(U256::zero(), secp256k1_p), secp256k1_p)
+
+  // 2d. `sub_mod(0, m + 1, secp256k1_p)`: `other - self > m` wraps to `U256::max()` (`>= m`
+  //     and wrong residue class compared to `(0 - (m + 1)) mod m == m - 1`).
+  let k1_p_plus_1 = secp256k1_p.adc(U256::one(), 0UL).value
+  let bad_sub_k1 = U256::zero().sub_mod(k1_p_plus_1, secp256k1_p)
+  assert_eq(bad_sub_k1, U256::max())
+  assert_false(ct_lt_u256(bad_sub_k1, secp256k1_p).to_bool())
+  assert_true(
+    u256_to_bigint(bad_sub_k1) % u256_to_bigint(secp256k1_p) !=
+    u256_to_bigint(secp256k1_p.wrapping_sub(U256::one())),
+  )
+
+  // 2e. `sub_mod(0, 2*ed25519_p, ed25519_p)`: non-canonical `> m` and non-zero residue mod m.
+  let two_ed_p = ed25519_p.adc(ed25519_p, 0UL).value
+  let bad_sub_ed = U256::zero().sub_mod(two_ed_p, ed25519_p)
+  assert_false(ct_lt_u256(bad_sub_ed, ed25519_p).to_bool())
+  assert_true(u256_to_bigint(bad_sub_ed) % u256_to_bigint(ed25519_p) != 0N)
+}

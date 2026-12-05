@@ -253,13 +253,16 @@ fn integ_mk_custody_sink_dir(tag : String) -> String {
   let nonce = @ramdisk.getpid().to_string() +
     "_" +
     @ramdisk.clock_monotonic_ns().to_string()
-  let dir = if @ramdisk.path_exists("/mnt/ai-scratch") {
-    "/mnt/ai-scratch/ramdisk-wbtest-" + tag + "_" + nonce
-  } else {
-    "/tmp/selune-v030-integ/ramdisk-wbtest-" + tag + "_" + nonce
+  let primary = "/mnt/ai-scratch/ramdisk-wbtest-" + tag + "_" + nonce
+  if @ramdisk.is_dir("/mnt/ai-scratch") {
+    match @ramdisk.mkdir_p(primary, mode=0o700) {
+      Ok(_) => return primary
+      Err(_) => ()
+    }
   }
-  ignore(@ramdisk.mkdir_p(dir, mode=0o700))
-  dir
+  let fallback = "/tmp/selune-v030-integ/ramdisk-wbtest-" + tag + "_" + nonce
+  ignore(@ramdisk.mkdir_p(fallback, mode=0o700))
+  fallback
 }
 
 ///|
@@ -2016,20 +2019,27 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
   }
   assert_true(physical_nonce_reuse_denied)
 
-  // Unrecalled / stale reconciliation attempt in @custody (fresh_recall_epoch=-1 < holder_epoch=0) MUST be fenced with StaleTicket!
+  // Unrecalled / non-positive holder-transfer epoch (0L / -1L) MUST fail closed — unforgeable ReconciliationAuthority cannot be minted without a positive holder transfer!
   let mut custody_stale_recall_fenced = false
   try {
+    let unrecalled_cred = custody_journal2.issue_reconciliation_credential(
+      "pfm-codex-unrecalled",
+    )
+    let unrecalled_transfer = custody_journal2.record_holder_transfer(-1L)
+    let unrecalled_auth = unrecalled_cred.authorize_reconciliation(
+      unrecalled_transfer,
+      "unrecalled_attempt",
+    )
     let _ = custody_journal2.reconcile_unresolved(
       custody_req.request_id,
       @custody.ConfirmAborted(@crypto_types.UnresolvedProviderOutcome),
-      {
-        operator_id: "pfm-codex-unrecalled",
-        fresh_recall_epoch: -1L,
-        reason: "unrecalled_attempt",
-      },
+      unrecalled_auth,
     )
   } catch {
-    err => custody_stale_recall_fenced = err.error_code() == @crypto_types.StaleTicket
+    err =>
+      custody_stale_recall_fenced = err.error_code() ==
+        @crypto_types.InvalidEncoding ||
+        err.error_code() == @crypto_types.StaleTicket
   }
   assert_true(custody_stale_recall_fenced)
 
@@ -2445,14 +2455,20 @@ test "Task 6.1 integrated (RB-04/RB-05): real PKI chains + real @custody/@sessio
 
   // Reconcile @custody with fresh epoch-1 recall authority (persists to POSIX FileJournalSink,
   // frees secret slot, preserves spent nonce!)
+  let custody_op_cred = custody_journal2.issue_reconciliation_credential(
+    "pfm-muse",
+  )
+  let custody_transfer = custody_journal2.record_holder_transfer(
+    muse_fresh_lease.holder_epoch,
+  )
+  let custody_rec_auth = custody_op_cred.authorize_reconciliation(
+    custody_transfer,
+    "reconciled_after_epoch1_signed_recall",
+  )
   let custody_reconciled = custody_journal2.reconcile_unresolved(
     custody_req.request_id,
     @custody.ConfirmAborted(@crypto_types.UnresolvedProviderOutcome),
-    {
-      operator_id: "pfm-muse",
-      fresh_recall_epoch: muse_fresh_lease.holder_epoch,
-      reason: "reconciled_after_epoch1_signed_recall",
-    },
+    custody_rec_auth,
   )
   custody_journal2.flush_to_sink(
     custody_journal_sink2,

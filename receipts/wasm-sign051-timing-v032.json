@@ -1,0 +1,220 @@
+{
+  "schema": "selune.wasm_signer.scoped_timing_receipt.v2",
+  "obligation": "WASM-SIGN-051",
+  "requirement": "V032-H-037",
+  "closureTarget": "openspec/changes/selune-wasm-signing/obligations.mars / WasmSign051ScopedBrowserTiming",
+  "evidenceLevel": "L0",
+  "promotesToConstantTimeProof": false,
+  "constantTimeClaimDisallowedReason": "Empirical browser/Wasm Welch t-test timing telemetry is L0 empirical evidence and cannot establish constant-time execution or exclude microarchitectural/JIT leakage (WASM-SIGN-030, WASM-SIGN-047, WASM-SIGN-051).",
+  "generatedAt": "2026-12-03T00:14:49.564Z",
+  "artifact": {
+    "artifactKind": "moonbit_production_wasm",
+    "wasmSha256": "a0f745b75cef2222bc92d9efb0f8a26d23524238cd77e91963671128e91002d0",
+    "wasmByteLength": 243415,
+    "abiContract": "selune-wasm-signer-abi-v1"
+  },
+  "workerIdentity": {
+    "workerClosureAssetCount": 13,
+    "workerClosureSha256": "50f8d41d0282c81e286c2f76ad37683957df99350770eeb79b69ec7da3f58a64",
+    "workerClosureTag": "50f8d41d0282c81e286c2f76ad37683957df99350770eeb79b69ec7da3f58a64",
+    "signingWorkerSha256": "20627ff4a56e98c73c722b5dec99c4383b24c77ae20b4708e56854777c001f2a",
+    "p256EnrollmentWorkerSha256": "91ba90246c09b3e5de19af0eb9a491ed0bef1b0ae04418123f8608fdecf996bf",
+    "signingCoreSha256": "c5ae5358836432fd2929bc8515b6ea0b581b8b63dc150d400b4259651514a641",
+    "measuredWorkerPath": "test/timing_worker.mjs",
+    "measuredWorkerSha256": "ee6fd13a3ccb0523327021d5919604a36eba74586b805538baed34ef12639a3a",
+    "measuredWorkerByteLength": 3906,
+    "closureComplete": true
+  },
+  "runtime": {
+    "node": "v26.13.1",
+    "v8": "14.6.202.34-node.40",
+    "platform": "linux",
+    "arch": "arm64",
+    "cpuModel": "unknown"
+  },
+  "workload": {
+    "profile": "Secp256k1Cip49Digest",
+    "classA": "low_hamming_weight_scalar_0x01",
+    "classB": "high_hamming_weight_scalar_0x7fff...ffff",
+    "interleavedSampling": true
+  },
+  "samplingPolicy": {
+    "welchTThreshold": 4.5,
+    "cropPercentileRange": [
+      5,
+      95
+    ],
+    "rawTargetSamplesPerClass": 100,
+    "croppedTargetSamplesPerClass": 90,
+    "rawControlSamplesPerClass": 400,
+    "croppedControlSamplesPerClass": 360,
+    "browserRawTargetSamplesPerClass": 60,
+    "browserCroppedTargetSamplesPerClass": 54
+  },
+  "leakyControl": {
+    "description": "Intentional Hamming-weight-branching variable-time control proving harness sensitivity",
+    "detected": true,
+    "rawCountPerClass": 400,
+    "croppedCountPerClass": 360,
+    "raw": {
+      "nA": 400,
+      "nB": 400,
+      "meanA_ns": 284,
+      "meanB_ns": 8248,
+      "stdA_ns": 174,
+      "stdB_ns": 6496,
+      "welchT": -24.5129,
+      "absT": 24.5129
+    },
+    "cropped": {
+      "nA": 360,
+      "nB": 360,
+      "meanA_ns": 256,
+      "meanB_ns": 7219,
+      "stdA_ns": 96,
+      "stdB_ns": 4541,
+      "welchT": -29.0885,
+      "absT": 29.0885
+    },
+    "nA": 400,
+    "nB": 400,
+    "welchT": -24.5129,
+    "absT": 24.5129
+  },
+  "targetObservation": {
+    "withinThresholdRaw": true,
+    "withinThresholdCropped": true,
+    "withinThresholdAtObservedSampleSize": true,
+    "rawCountPerClass": 100,
+    "croppedCountPerClass": 90,
+    "raw": {
+      "nA": 100,
+      "nB": 100,
+      "meanA_ns": 338285,
+      "meanB_ns": 295690,
+      "stdA_ns": 245962,
+      "stdB_ns": 34699,
+      "welchT": 1.7148,
+      "absT": 1.7148
+    },
+    "cropped": {
+      "nA": 90,
+      "nB": 90,
+      "meanA_ns": 295892,
+      "meanB_ns": 292226,
+      "stdA_ns": 31894,
+      "stdB_ns": 26226,
+      "welchT": 0.8421,
+      "absT": 0.8421
+    },
+    "nA": 100,
+    "nB": 100,
+    "welchT": 1.7148,
+    "absT": 1.7148
+  },
+  "browserProfile": {
+    "executed": true,
+    "browser": "chromium",
+    "executionScope": "dedicated_worker",
+    "measuredWorkerPath": "test/timing_worker.mjs",
+    "measuredWorkerUrl": "/test/timing_worker.mjs",
+    "measuredWorkerSha256": "ee6fd13a3ccb0523327021d5919604a36eba74586b805538baed34ef12639a3a",
+    "measuredWorkerByteLength": 3906,
+    "chromiumVersion": "159.0.8154.6",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+    "pageCrossOriginIsolated": true,
+    "workerCrossOriginIsolated": true,
+    "crossOriginIsolated": true,
+    "isSecureContext": true,
+    "originAgentCluster": true,
+    "pinnedModuleUrl": "/v/50f8d41d0282c81e286c2f76ad37683957df99350770eeb79b69ec7da3f58a64/src/wasm_loader.mjs",
+    "leakyControl": {
+      "detected": true,
+      "rawCountPerClass": 200,
+      "croppedCountPerClass": 180,
+      "raw": {
+        "nA": 200,
+        "nB": 200,
+        "meanA_ns": 800,
+        "meanB_ns": 84175,
+        "stdA_ns": 2720,
+        "stdB_ns": 60904,
+        "welchT": -19.3409,
+        "absT": 19.3409
+      },
+      "cropped": {
+        "nA": 180,
+        "nB": 180,
+        "meanA_ns": 444,
+        "meanB_ns": 74333,
+        "stdA_ns": 1427,
+        "stdB_ns": 41580,
+        "welchT": -23.8274,
+        "absT": 23.8274
+      }
+    },
+    "targetObservation": {
+      "withinThresholdRaw": true,
+      "withinThresholdCropped": true,
+      "withinThreshold": true,
+      "rawCountPerClass": 60,
+      "croppedCountPerClass": 54,
+      "raw": {
+        "nA": 60,
+        "nB": 60,
+        "meanA_ns": 547833,
+        "meanB_ns": 371333,
+        "stdA_ns": 1758443,
+        "stdB_ns": 310127,
+        "welchT": 0.7657,
+        "absT": 0.7657
+      },
+      "cropped": {
+        "nA": 54,
+        "nB": 54,
+        "meanA_ns": 316574,
+        "meanB_ns": 320278,
+        "stdA_ns": 43218,
+        "stdB_ns": 45052,
+        "welchT": -0.436,
+        "absT": 0.436
+      }
+    }
+  },
+  "nonUpgradableBoundaries": {
+    "process_placement": "NonUpgradableEvidence",
+    "erasure_beyond_observed_memory": "NonUpgradableEvidence",
+    "whole_store_freshness": "NonUpgradableEvidence",
+    "browser_os_integrity": "NonUpgradableEvidence",
+    "signer_origin_assets": "NonUpgradableEvidence",
+    "webcrypto_handle_protection": "NonUpgradableEvidence",
+    "authenticator_semantics": "NonUpgradableEvidence",
+    "entropy_quality": "NonUpgradableEvidence",
+    "microarchitectural_leakage": "NonUpgradableEvidence"
+  },
+  "permanentOpenBoundariesPreserved": [
+    "WasmSign030BrowserTrustBoundaries",
+    "WasmSign047ProcessPlacementBoundary",
+    "WasmSign048ErasureBoundary",
+    "WasmSign049WholeStoreFreshnessBoundary"
+  ],
+  "admissionCheck": {
+    "admitted": true,
+    "reasons": [],
+    "negativeControls": {
+      "wrongWorkerDigestRejected": true,
+      "wrongMeasuredWorkerDigestRejected": true,
+      "wrongServedWorkerDigestRejected": true,
+      "missedLeakyControlRejected": true,
+      "missingWasmIdentityRejected": true,
+      "unstableTargetRejected": true,
+      "missingBrowserProfileRejected": true,
+      "browserNotExecutedRejected": true,
+      "policyThresholdTamperRejected": true,
+      "workloadMismatchRejected": true,
+      "insufficientBrowserSamplesRejected": true,
+      "pageScopeMismatchRejected": true,
+      "l1EvidenceLevelRejected": true
+    }
+  }
+}

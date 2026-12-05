@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -171,9 +172,10 @@ int main() {
   CHECK(sha_vecs.size() == 5U);
   CHECK(ec_vecs.size() == 37U);
 
-  /* 1. ABI version, runtime layout check, and D3-14 outcome decoder validation */
+  /* 1. ABI version, runtime layout check, status_name(Forked), and D3-14 outcome decoder validation */
   CHECK(sf::Context::abi_version() == SF_ABI_VERSION);
   CHECK(sf::Context::check_abi_layout() == sf::Status::Ok);
+  CHECK(std::string(sf::status_name(sf::Status::Forked)) == "SF_ERR_FORKED");
   CHECK(sf::detail::decode_verify_outcome(SF_VERIFY_VALID, "t") == sf::VerifyOutcome::Valid);
   CHECK(sf::detail::decode_verify_outcome(SF_VERIFY_INVALID_SIGNATURE, "t") == sf::VerifyOutcome::InvalidSignature);
   CHECK(sf::detail::decode_verify_outcome(SF_VERIFY_MALFORMED_INPUT, "t") == sf::VerifyOutcome::MalformedInput);
@@ -336,7 +338,29 @@ int main() {
     /* ~MtPool() closes C pool first, then releases ContextControl to close C context cleanly! */
   }
 
-  /* 7. Post-close exception check */
+  /* 7. Spawning-thread exit survival: thread A opens Context + MtPool and exits,
+   *    while main thread continues verifying on both without worker death! */
+  {
+    sf::Context cross_ctx;
+    sf::MtPool cross_pool;
+    std::thread opener([&]() {
+      cross_ctx = sf::Context::open(bin);
+      cross_pool = sf::MtPool::open(cross_ctx, 2U, 4U);
+    });
+    opener.join();
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK(cross_ctx.is_open());
+    CHECK(cross_pool.is_open());
+    CHECK(cross_ctx.sha256(mc_msg_bytes) == mc_dig);
+    const sf::BatchResult br = cross_pool.verify_batch(888U, items);
+    CHECK(br.outcomes.size() == 16U);
+    CHECK(br.receipt.first_error_slot == 1);
+    CHECK(br.receipt.canonical_digest == ref_digest);
+    CHECK(cross_pool.close() == sf::Status::Ok);
+    CHECK(cross_ctx.close() == sf::Status::Ok);
+  }
+
+  /* 8. Post-close exception check */
   CHECK(ctx.close() == sf::Status::Ok);
   bool caught_closed = false;
   try {
@@ -346,7 +370,7 @@ int main() {
   }
   CHECK(caught_closed);
 
-  std::cout << "PASS test_silverfire_cpp: 7 suites, " << g_checks
+  std::cout << "PASS test_silverfire_cpp: 8 suites, " << g_checks
             << " assertions, " << sha_vecs.size() << " SHA-256 KATs, "
             << ec_vecs.size() << " ECDSA vectors OK\n";
   return 0;

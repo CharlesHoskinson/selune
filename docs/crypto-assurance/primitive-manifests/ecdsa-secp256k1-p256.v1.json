@@ -1,0 +1,175 @@
+{
+  "schema_version": "selune.primitive-manifest.v1",
+  "manifest_id": "ecdsa-secp256k1-p256",
+  "version": "0.3.2",
+  "primitive_family": "weierstrass-ecdsa",
+  "evidence_ceiling": "L2",
+  "owned_packages": [
+    "libs/crypto_field",
+    "libs/crypto_curve",
+    "libs/crypto_ecdsa",
+    "libs/crypto_ffi",
+    "libs/crypto_jasmin",
+    "libs/crypto_custody",
+    "libs/crypto_proof_kernels"
+  ],
+  "secret_api_rules": {
+    "mbti_paths": [
+      "libs/crypto_ffi/pkg.generated.mbti"
+    ],
+    "secret_handle_prefixes": [
+      "ScopedSecretBuffer",
+      "VaultHandle"
+    ],
+    "forbidden_return_types": [
+      "Bytes",
+      "String"
+    ],
+    "redacted_scalar_files": [
+      "libs/crypto_field/secp256k1.mbt",
+      "libs/crypto_field/p256.mbt"
+    ],
+    "redacted_scalar_types": [
+      "FnSecp256k1",
+      "NonZeroScalarSecp256k1",
+      "FnP256",
+      "NonZeroScalarP256"
+    ],
+    "immutable_precomp_files": [
+      "libs/crypto_field/params.mbt"
+    ],
+    "immutable_precomp_structs": [
+      "AdditionChain"
+    ],
+    "immutable_precomp_element_types": [
+      "ChainOp"
+    ]
+  },
+  "error_propagation_rules": {
+    "mbt_no_discard": [
+      {
+        "path_pattern": "libs/crypto_ffi/secret_arena.mbt",
+        "call_needle": "ffi_secret_wipe",
+        "label": "ffi_secret_wipe* wipe status"
+      },
+      {
+        "path_pattern": "libs/crypto_curve/fast_*.mbt",
+        "call_needle": ".load_into(",
+        "label": ".load_into(...) bounds status"
+      }
+    ],
+    "c_no_discard": [
+      {
+        "path": "libs/crypto_custody/custody_fs_stub.c",
+        "fn_name": "ftruncate"
+      }
+    ],
+    "makefile_checked_loops": [
+      {
+        "path": "libs/crypto_jasmin/Makefile",
+        "target_prefix": "check-"
+      }
+    ]
+  },
+  "workspace_residency_rules": {
+    "header_path": "libs/crypto_ffi/csrc/mbcrypto.h",
+    "slot_bytes_macro": "MBCRYPTO_SECRET_SIGN_SCRATCH_SLOT_BYTES",
+    "min_slot_bytes": 768,
+    "source_path": "libs/crypto_ffi/csrc/mbcrypto.c",
+    "guarded_c_fns": [
+      {
+        "fn_name": "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl",
+        "required": true,
+        "required_ws_calls": ["mbcrypto_hmac_sha256_k32_ws"],
+        "forbidden_calls": ["mbcrypto_hmac_sha256_k32", "sha256_update", "sha256_final"]
+      },
+      {
+        "fn_name": "mbcrypto_hmac_sha256_k32_ws",
+        "required": true,
+        "required_ws_calls": ["sha256_update_ws", "sha256_final_ws"],
+        "forbidden_calls": ["sha256_update", "sha256_final", "sha256_compress_sw"]
+      },
+      {
+        "fn_name": "mbcrypto_rfc6979_sha256_derive_k_domain_impl",
+        "required": true,
+        "required_ws_calls": ["mbcrypto_hmac_sha256_k32_ws"],
+        "forbidden_calls": ["mbcrypto_hmac_sha256_k32", "sha256_update", "sha256_final"]
+      },
+      {
+        "fn_name": "sha256_compress_sw_ws",
+        "required": false,
+        "required_ws_calls": [],
+        "forbidden_calls": []
+      }
+    ],
+    "forbidden_stack_structs": [
+      "sha256_ctx_t",
+      "sf_hmac_k32_scratch_t",
+      "sf_sign_workspace_t"
+    ],
+    "allowed_public_arrays": [
+      "uint64_t order"
+    ]
+  },
+  "ct_hygiene_rules": [
+    {
+      "language": "c11",
+      "path": "libs/crypto_ffi/csrc/mbcrypto.c",
+      "fn_name": "mbcrypto_rfc6979_sha256_derive_k_domain_impl",
+      "required_tokens": ["mbcrypto_rfc6979_select_candidate_ct", "MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS"],
+      "allowlist_tokens": ["CURVE_ORDER_SECP256K1", "CURVE_ORDER_P256"],
+      "allowlist_helper_arg": "order_be32"
+    },
+    {
+      "language": "c11",
+      "path": "libs/crypto_ffi/csrc/mbcrypto.c",
+      "fn_name": "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl",
+      "required_tokens": ["mbcrypto_rfc6979_select_candidate_ct", "MBCRYPTO_RFC6979_FIXED_EXTRA_ROUNDS"],
+      "allowlist_tokens": ["CURVE_ORDER_SECP256K1", "CURVE_ORDER_P256"],
+      "allowlist_helper_arg": "curve_id"
+    },
+    {
+      "language": "moonbit",
+      "path": "libs/crypto_field/secret_rfc6979.mbt",
+      "fn_name": "secret_derive_rfc6979_u256",
+      "required_tokens": ["FIXED_EXTRA_ROUNDS"],
+      "allowlist_tokens": ["k_secp256k1_n", "k_p256_n"],
+      "allowlist_helper_arg": "order"
+    }
+  ],
+  "retry_rules": [
+    {
+      "language": "c11",
+      "path": "libs/crypto_ffi/csrc/mbcrypto.c",
+      "fn_name": "mbcrypto_rfc6979_sha256_derive_k_domain_impl",
+      "bound_tokens": ["MBCRYPTO_RFC6979_MAX_RETRY_IDX"]
+    },
+    {
+      "language": "c11",
+      "path": "libs/crypto_ffi/csrc/mbcrypto.c",
+      "fn_name": "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl",
+      "bound_tokens": ["MBCRYPTO_RFC6979_MAX_RETRY_IDX"]
+    },
+    {
+      "language": "moonbit",
+      "path": "libs/crypto_field/secret_rfc6979.mbt",
+      "fn_name": "secret_derive_rfc6979_u256",
+      "bound_tokens": ["SECRET_RFC6979_MAX_RETRIES"]
+    }
+  ],
+  "bounds_safe_public_types": {
+    "scan_packages": [
+      "libs/crypto_field",
+      "libs/crypto_curve",
+      "libs/crypto_ecdsa",
+      "libs/crypto_ffi",
+      "libs/crypto_custody",
+      "libs/crypto_proof_kernels"
+    ],
+    "ban_pub_fixed_array": true,
+    "ban_unsafe_indexing": true,
+    "forbidden_pub_types": [
+      "RawSecretBytes"
+    ]
+  }
+}

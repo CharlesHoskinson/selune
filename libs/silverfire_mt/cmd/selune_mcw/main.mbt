@@ -1,7 +1,8 @@
 ///|
 /// Dedicated verify-only native worker executable (`selune-mcw`).
 /// Strictly isolated: ZERO signing/secret/custody imports or symbols (`nm` gated).
-/// Bootstraps via `PR_SET_PDEATHSIG=SIGKILL` + `getppid` race check + `RLIMIT_CORE=0`,
+/// Bootstraps via `getppid` orphan check + `RLIMIT_CORE=0` + `SIGPIPE=IGN`
+/// (relying on `SOCK_CLOEXEC` socketpair EOF for parent-process exit lifetime),
 /// warms public tables once, emits `READY`, and serves `MSG_CHUNK_REQ` frames over FD 3.
 
 ///|
@@ -66,6 +67,9 @@ fn main {
     }
   }
 
+  if sock_fd != 3 || expected_ppid <= 0 {
+    return
+  }
   let pid = @mt.worker_bootstrap(expected_ppid)
 
   // Compute live SHA-256 of this running executable (/proc/self/exe) and assert
@@ -99,54 +103,17 @@ fn main {
     Err(_) => return
   }
 
-  // Serve chunk requests until MSG_SHUTDOWN or parent EOF.
+  // Serve typed Host -> Worker channel messages with pre-allocated reusable buffers
+  // and chunk-level batch verification until Shutdown or parent EOF (E2 / R9).
+  let session = @mt.WorkerIoSession::new()
   while true {
-    let frame = match @mt.worker_read_frame(sock_fd) {
-      Ok(None) => return
-      Ok(Some(f)) => f
-      Err(_) => {
-        send_error_best_effort(sock_fd, 0UL, b"malformed_request_frame")
+    match session.serve_once(sock_fd) {
+      Ok(true) => ()
+      Ok(false) => return
+      Err((epoch, _err)) => {
+        send_error_best_effort(sock_fd, epoch, b"invalid_host_to_worker_msg")
         return
       }
-    }
-    let hdr = frame.header
-    if hdr.msg_type == @mt.MSG_SHUTDOWN {
-      return
-    }
-    if hdr.msg_type != @mt.MSG_CHUNK_REQ {
-      send_error_best_effort(sock_fd, hdr.epoch, b"unexpected_msg_type")
-      return
-    }
-    let op = match @mt.MtOpKind::from_wire_tag(hdr.op_kind) {
-      Some(o) => o
-      None => {
-        send_error_best_effort(sock_fd, hdr.epoch, b"unknown_op_kind")
-        return
-      }
-    }
-    let items = match @mt.decode_chunk_req_payload(frame.payload, hdr.item_count) {
-      Ok(it) => it
-      Err(_) => {
-        send_error_best_effort(sock_fd, hdr.epoch, b"bad_chunk_payload")
-        return
-      }
-    }
-    let verdicts : Array[@mt.MtSlotVerdict] = Array(capacity=items.length())
-    for idx = 0; idx < items.length(); idx = idx + 1 {
-      let (code, payload) = @mt.eval_op_item(op, items[idx])
-      verdicts.push({ slot: hdr.start_slot + idx, code, payload })
-    }
-    let resp_frame = match
-      @mt.encode_chunk_resp_frame(hdr.epoch, hdr.op_kind, hdr.start_slot, verdicts) {
-      Ok(f) => f
-      Err(_) => {
-        send_error_best_effort(sock_fd, hdr.epoch, b"encode_resp_failed")
-        return
-      }
-    }
-    match @mt.worker_write_all(sock_fd, resp_frame) {
-      Ok(_) => ()
-      Err(_) => return
     }
   }
 }

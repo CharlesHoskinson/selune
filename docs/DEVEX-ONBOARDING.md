@@ -2,15 +2,15 @@
 
 Welcome to **Selûne** (`CharlesHoskinson/selune`), a reproducible, compiler-backed agentic programming platform wrapping **MoonBit 1.0 RC1**.
 
-A platform that spans 21 MoonBit libraries, a bubblewrap sandbox, a stateless MCP server, a formal-verification stack (`moon prove`, Quint, Veil 2.0, Lean 4), a MARS 1.0 obligation compiler, and a WebAssembly voxel demo can feel intimidating on a first `git clone` if every tool is presented as a day-one prerequisite. This guide solves that with a **3-Tier Progressive-Disclosure Onboarding Architecture** backed by a single self-diagnosing probe (`./scripts/doctor.sh` / `./bin/selune doctor`).
+Selûne spans 21 MoonBit libraries, a bubblewrap sandbox, a stateless MCP server, a formal-verification stack (`moon prove`, Quint, Veil 2.0, Lean 4), a MARS 1.0 obligation compiler and a WebAssembly voxel demo. If every tool looks like a day-one prerequisite, a first `git clone` can feel intimidating. This guide answers that with a **3-Tier Progressive-Disclosure Onboarding Architecture** backed by a single self-diagnosing probe (`./scripts/doctor.sh` / `./bin/selune doctor`).
 
 ---
 
 ## 1. First-Time Developer Friction Audit
 
-Auditing a fresh checkout of Selûne from the perspective of a first-time contributor surfaces eight concrete onboarding cliffs—and the exact DevEx countermeasures now in place:
+A first-time contributor meets eight setup cases in a fresh checkout. The table names each case, its cause in a fresh clone and the fix that Selûne ships for it:
 
-| # | Onboarding Cliff | Observed Cause in Fresh Clone | Fix / Countermeasure |
+| # | Setup case | Cause in a fresh clone | Fix |
 |---|---|---|---|
 | 1 | **12+ external tool sprawl** | `moon`, `git`, `node`, `bwrap`, `sqlite3`, `clang`, `tree-sitter`, `z3`, `cvc5`, `quint`, `lean`, `veil`, `drwatt`, `graphify` look equally mandatory in flat checklists | Split strictly into **Tier 0** (`moon` + `git` — zero Python; portable `--target wasm-gc` / `--target js` packages), **Tier 1** (+ C compiler `clang`/`cc`/`gcc`, `libsqlite3-dev`, `node >= 22`, `bwrap` on Linux for native `./bin/selune test`, SQLite-backed modules, and native CLIs), and **Tier 2** (optional formal stack), enforced by `scripts/doctor.sh` |
 | 2 | **22 libraries with scattered entry points** | Commands live across `libs/cli/bin/agentic`, `libs/mcp/bin/agentic-mcp.mjs`, `libs/cells/cmd`, `libs/toolchain/cmd`, `libs/mars` (`mars1`), `games/selunecraft/play.sh` | Unified single entry point `./bin/selune` + matching `Makefile` & `justfile` recipes (`make help` / `./bin/selune --help`) |
@@ -46,7 +46,7 @@ Unlocks:                             bwrap 0.13.1 (Linux)               + lean 4
 
 **Required tools**: MoonBit 1.0 RC1 (`moon`, `moonc`) + `git` (zero Python).
 
-**Exact Tier 0 vs Tier 1 scope**: Tier 0 (`moon` + `git`) compiles and tests **pure-MoonBit portable packages** (`--target wasm-gc` / `--target js`) with no C compiler, SQLite headers, or Node/sandbox tooling required. Native test runs (`./bin/selune test`, which defaults to `--target native`), SQLite-backed modules (`facts`, `cells`, `export`, `validate`, `knowledge`), and native CLIs (including the `mars` native CLI, `agentic`, `wiki`, and `./bin/selune hello` end-to-end with `mars check`) require **Tier 1** (`clang`/`cc` + `libsqlite3-dev`).
+**Exact Tier 0 vs Tier 1 scope**: Tier 0 (`moon` + `git`) compiles and tests **pure-MoonBit portable packages** (`--target wasm-gc` / `--target js`) with no C compiler, SQLite headers or Node/sandbox tooling required. Native test runs (`./bin/selune test`, which defaults to `--target native`) and SQLite-backed modules (`facts`, `cells`, `export`, `validate`, `knowledge`) require **Tier 1** (`clang`/`cc` + `libsqlite3-dev`). So do native CLIs (including the `mars` native CLI, `agentic`, `wiki` and `./bin/selune hello` end-to-end with `mars check`).
 
 ```bash
 # 1. Install MoonBit 1.0 RC1
@@ -65,9 +65,9 @@ export PATH="$HOME/.moon/bin:$PATH"
 
 ### Tier 1 — Local Agent Workflow (Linux / WSL2 recommended)
 
-**Additional required tools**: a C compiler (`clang`, `cc`, or `gcc`), SQLite development headers and library (`libsqlite3-dev` / `sqlite3.h` + `-lsqlite3`, probed via a compile/link check in `doctor.sh`), `git >= 2.38` (for `git merge-tree --write-tree`), `node >= 22` (pinned `26.13.1` for stateless MCP and site verifiers), and `bwrap` (`0.13.1`, Linux namespace sandbox). Optional helpers: `sqlite3` CLI and `tree-sitter` CLI.
+**Additional required tools**: a C compiler (`clang`, `cc` or `gcc`) and SQLite development headers and library (`libsqlite3-dev` / `sqlite3.h` + `-lsqlite3`, probed via a compile/link check in `doctor.sh`). This tier also requires `git >= 2.38` (for `git merge-tree --write-tree`), `node >= 22` (pinned `26.13.1` for stateless MCP and site verifiers) and `bwrap` (`0.13.1`, Linux namespace sandbox). Optional helpers: `sqlite3` CLI and `tree-sitter` CLI.
 
-Tier 1 unlocks native test runs (`./bin/selune test`), SQLite-backed modules (`facts`, `cells`, `export`, `validate`, `knowledge`), and all native CLIs (`agentic`, `mars`, `wiki`, `cells`, `facts`, `mcp`, `e2e`). Note that `./bin/selune hello` and `./bin/selune mars check <file> --fresh` run cleanly at Tier 1 **without** Lean 4.35.0 or Quint (Tier 2).
+Tier 1 enables native test runs (`./bin/selune test`), SQLite-backed modules (`facts`, `cells`, `export`, `validate`, `knowledge`) and all native CLIs (`agentic`, `mars`, `wiki`, `cells`, `facts`, `mcp`, `e2e`). The commands `./bin/selune hello` and `./bin/selune mars check <file> --fresh` run cleanly at Tier 1 **without** Lean 4.35.0 or Quint (Tier 2).
 
 ```bash
 # 1. Reproducibly fetch pinned vendor grammars/parsers (reads toolchain.lock)
@@ -126,26 +126,26 @@ quint test spec/commit_queue_test.qnt
 ## 4. Developer Journeys (5 Minutes / 30 Minutes / Day 2)
 
 ### First 5 Minutes (Verify & Explore)
-1. `./bin/selune doctor` — confirm Tier 0 green, check `toolchain.lock` SHA-256, and view the non-blocking `llm-wiki` health row.
-2. `./bin/selune hello` — compile, test, prove (when solver installed), and MARS-check `examples/hello-selune/`.
-3. `./bin/selune wiki query "MARS"` (or browse [`llm-wiki/wiki/index.md`](../llm-wiki/wiki/index.md)) — explore Selûne's compiled knowledge base index-first without a vector database.
+1. Run `./bin/selune doctor` to confirm Tier 0 green, check the `toolchain.lock` SHA-256, then view the non-blocking `llm-wiki` health row.
+2. Run `./bin/selune hello` to compile, test, prove (when a solver is installed) and MARS-check `examples/hello-selune/`.
+3. Run `./bin/selune wiki query "MARS"` (or browse [`llm-wiki/wiki/index.md`](../llm-wiki/wiki/index.md)) to explore Selûne's compiled knowledge base index-first without a vector database.
 4. Explore the zero-install interactive web surfaces:
-   - `./bin/selune docs` — local Selûne documentation site (`http://127.0.0.1:8780/`).
-   - `./games/selunecraft/play.sh` (or `./bin/selune play`) — SelûneCraft HTML Website & Launcher (`games/selunecraft/index.html`, configurable seed/time-of-day/mode presets, embedded or fullscreen MoonBit Wasm-GC WebGL2 voxel engine).
-   - `./bin/selune docs` (then open `/mars-3d/`) — interactive Three.js **Celestial Proof Orrery** ([`mars-site/index.html`](../mars-site/index.html)) visualizing MARS 1.0 obligation graphs and proof digests offline.
+   - Run `./bin/selune docs` for the local Selûne documentation site (`http://127.0.0.1:8780/`).
+   - Run `./games/selunecraft/play.sh` (or `./bin/selune play`) for the SelûneCraft HTML Website & Launcher (`games/selunecraft/index.html`, configurable seed/time-of-day/mode presets, embedded or fullscreen MoonBit Wasm-GC WebGL2 voxel engine).
+   - Run `./bin/selune docs` and open `/mars-3d/` for the interactive Three.js **Celestial Proof Orrery** ([`mars-site/index.html`](../mars-site/index.html)). It visualizes MARS 1.0 obligation graphs and proof digests offline.
 
 ### First 30 Minutes (Run Core Platform & Edit a Library)
-1. `./bin/selune setup-vendor` — materialize `tools/vendor/` at exact `toolchain.lock` commits.
-2. `./bin/selune test toolchain` and `./bin/selune test identity` — run multi-target MoonBit tests (`--frozen --deny-warn`).
-3. Read [`CONTRACTS.md`](../CONTRACTS.md), [`docs/TOOLCHAIN-FACTS.md`](TOOLCHAIN-FACTS.md), and [`docs/WIKI-LLM-WORKFLOW.md`](WIKI-LLM-WORKFLOW.md) to learn canonical IDs (`def:`, `if:sha256:`, `body:sha256:`, `tc:sha256:`), per-module `moon.work` isolation, `@utf8.encode` hashing rules, and fail-open knowledge-base boundaries.
+1. Run `./bin/selune setup-vendor` to materialize `tools/vendor/` at exact `toolchain.lock` commits.
+2. Run `./bin/selune test toolchain` and `./bin/selune test identity` for multi-target MoonBit tests (`--frozen --deny-warn`).
+3. Read [`CONTRACTS.md`](../CONTRACTS.md), [`docs/TOOLCHAIN-FACTS.md`](TOOLCHAIN-FACTS.md) and [`docs/WIKI-LLM-WORKFLOW.md`](WIKI-LLM-WORKFLOW.md). They define canonical IDs (`def:`, `if:sha256:`, `body:sha256:`, `tc:sha256:`), per-module `moon.work` isolation, `@utf8.encode` hashing rules and fail-open knowledge-base boundaries.
 4. Run `./bin/selune agentic --help` and inspect `beta-app/ledgerflow/` to see the 7-package beta application.
 
 ### Day 2 (Contribute Code, Proofs, Specs, or Wiki Knowledge)
-1. **Before changing workflow rules, manifests, proof bounds, design tokens, or metric surfaces**, read [`llm-wiki/SIM.md`](../llm-wiki/SIM.md) so you do not repeat a previously recorded root cause.
+1. **Before changing workflow rules, manifests, proof bounds, design tokens or metric surfaces**, read [`llm-wiki/SIM.md`](../llm-wiki/SIM.md) so you do not repeat a previously recorded root cause.
 2. Make a scoped change in one `libs/<name>/` module and verify with `./bin/selune test <name>` (or `make test`).
 3. If you changed a proof obligation or specification, run `./bin/selune prove` and `./bin/selune mars check <file> --fresh`.
-4. After completing a milestone or architecture/doc change, append a chronological entry to `llm-wiki/wiki/log.md` and run `./bin/selune wiki lint` (or `make wiki-lint`) and `./bin/selune wiki sim` (and `./bin/selune wiki index` when adding pages).
-5. Before opening a PR, run `./scripts/doctor.sh --json`, `./scripts/fetch-vendor.sh --verify-only`, `make test`, `make wiki-lint`, and (if docs changed) `./bin/selune verify-site`. See [`CONTRIBUTING.md`](../CONTRIBUTING.md) for PR standards and Apache-2.0 rules.
+4. After a milestone or architecture/doc change, append a chronological entry to `llm-wiki/wiki/log.md`. Then run `./bin/selune wiki lint` (or `make wiki-lint`) and `./bin/selune wiki sim` (and `./bin/selune wiki index` when adding pages).
+5. Before opening a PR, run `./scripts/doctor.sh --json`, `./scripts/fetch-vendor.sh --verify-only`, `make test`, `make wiki-lint` and (if docs changed) `./bin/selune verify-site`. See [`CONTRIBUTING.md`](../CONTRIBUTING.md) for PR standards and Apache-2.0 rules.
 
 ---
 
@@ -187,8 +187,8 @@ quint test spec/commit_queue_test.qnt
   ./scripts/doctor.sh --strict-tier 2
   ```
 - **Troubleshooting common doctor findings**:
-  - `moon: [MISS]` → run the printed `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash` command and add `~/.moon/bin` to your shell profile (`~/.bashrc` / `~/.zshrc`).
-  - `node: [WARN]` (system `/usr/bin/node` shadowing lock version) → put mise/nvm Node `26.13.1` ahead of `/usr/bin` on `PATH`.
-  - `Vendors: 0/3` → run `./scripts/fetch-vendor.sh` (reads commits directly from `toolchain.lock`, zero duplicate pins).
-  - `smt-solvers: [MISS]` → Tier 0 & Tier 1 remain fully usable; install `z3` or `cvc5` into `~/.local/bin` whenever you want live `moon prove` verification.
-  - `llm-wiki: [WARN]` → non-blocking advisory health row; run `./bin/selune wiki lint` or `./bin/selune wiki index` to refresh `llm-wiki/wiki/index.md` and verify 0 failures / 0 orphans.
+  - If doctor prints `moon: [MISS]`, run the printed `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash` command and add `~/.moon/bin` to your shell profile (`~/.bashrc` / `~/.zshrc`).
+  - If doctor prints `node: [WARN]` (system `/usr/bin/node` shadowing lock version), put mise/nvm Node `26.13.1` ahead of `/usr/bin` on `PATH`.
+  - If doctor prints `Vendors: 0/3`, run `./scripts/fetch-vendor.sh` (reads commits directly from `toolchain.lock`, zero duplicate pins).
+  - If doctor prints `smt-solvers: [MISS]`, Tier 0 & Tier 1 remain fully usable. Install `z3` or `cvc5` into `~/.local/bin` whenever you want live `moon prove` verification.
+  - If doctor prints `llm-wiki: [WARN]`, treat it as a non-blocking advisory health row. Run `./bin/selune wiki lint` or `./bin/selune wiki index` to refresh `llm-wiki/wiki/index.md` and verify 0 failures / 0 orphans.

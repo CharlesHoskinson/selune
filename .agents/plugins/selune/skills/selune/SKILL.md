@@ -29,8 +29,12 @@ Submit typed edit plans (`agentic_propose` -> `agentic_validate` -> `agentic_sta
 ```bash
 ./bin/selune test [lib]
 ./bin/selune prove [pkg]
+./bin/selune formal probe --json
 ./bin/selune mars self-test
 ./bin/selune mars check <path/to/obligations.mars> --fresh
+./bin/selune mbti-refresh --dry-run
+./bin/selune warden gate
+./bin/selune hygiene
 ./bin/selune wiki lint
 ```
 

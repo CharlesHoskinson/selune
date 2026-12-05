@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Compiled Kernel Adapter Boundary Replay (JS ESM + Wasm-GC) AND
- * Live Chromium Bypass-Negative Test Suite for SeluneCraft (SOL-R1-09, Fable R-3).
+ * Live Chromium Bypass-Negative Test Suite for SeluneCraft (AUD-R1-09, AUD-R-3).
  *
  * Part 1: Loads BOTH compiled `site/play/selunecraft_mbt.mjs` AND `site/play/selunecraft_wasm_gc.wasm`
  *         and verifies bit-for-bit equivalence across boundary vectors for every proved kernel export,
@@ -209,7 +209,7 @@ async function runPart1AdapterReplay(siteRoot) {
     `directOstTwoDeckPeak=${hr.directOstTwoDeckPeakLinear}, webaudioWorstCase=${hr.webaudioWorstCasePeakLinear}, combined=${hr.combinedPeakLinear}, valid=${hr.valid}`,
   );
 
-  // 8. mc_audio_ost_cmd strict attempt-ID ownership (SOL-R1-06)
+  // 8. mc_audio_ost_cmd strict attempt-ID ownership (AUD-R1-06)
   mbt.mc_audio_init();
   mbt.mc_audio_ost_cmd("mark_rendered", "ost_02_sunlit_moonmeadow", 0, false, -16.0);
   const st0 = JSON.parse(mbt.mc_audio_ost_cmd("request_retry", "ost_02_sunlit_moonmeadow", 0, true, 2.0));
@@ -239,7 +239,7 @@ async function runPart1AdapterReplay(siteRoot) {
   assert(drained.every((x) => x.disposition === "Played"), "all drained live-epoch items must play");
   record("mc_audio_sfx_single_queue_cap_and_drain", "cap=16 enforced, 17th=OverflowDropped, drained=16 Played");
 
-  // 10. mc_host_report_frame_dom shared frame_seq accumulation + per-frame trace export (SOL-R1-04, SOL-R1-13)
+  // 10. mc_host_report_frame_dom shared frame_seq accumulation + per-frame trace export (AUD-R1-04, AUD-R1-13)
   mbt.mc_host_reset_pacing_peaks();
   mbt.mc_host_report_frame_dom(500, 1.5, 10000.0);
   mbt.mc_host_report_frame_dom(500, 2.25, 10002.25);
@@ -320,7 +320,7 @@ async function runPart2LiveBypassNegative(siteRoot) {
   const server = await startFixtureServer({ rootDir: siteRoot });
   const probes = [];
   try {
-    // Control 0 (Fable O-1): Unmutated baseline control proving sfxReady=true, ostDeckPlaying=true, contextState="running"
+    // Control 0 (AUD-O-1): Unmutated baseline control proving sfxReady=true, ostDeckPlaying=true, contextState="running"
     probes.push(
       await runBrowserMutationProbe(
         server.baseUrl,
@@ -653,7 +653,7 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     mixer.initGraph();
     mixer._reduceAudioEvent(1, 0); // mark AudioContext running through proved reducer
 
-    // 1. SOL-R3-01: Fallback oscillator pooling + combined decoded/fallback 4-voice cap + ADSR preserved + clean retirement
+    // 1. AUD-R3-01: Fallback oscillator pooling + combined decoded/fallback 4-voice cap + ADSR preserved + clean retirement
     createdOscs.length = 0;
     createdBufSrcs.length = 0;
     const distinctCues = [
@@ -665,7 +665,7 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
       mixer.failedDecodeIds.add(cid);
       const ok = mixer._executeParsedCue({ cueId: cid, bus: "sfx", gain: 0.7, playbackRate: 1.0 }, true, 0);
       assert.equal(ok, true, `Expected fallback cue ${cid} to play`);
-      assert(mixer._activeSfxVoices.size <= 4, `SOL-R3-01: activeSfxVoices exceeded cap 4: ${mixer._activeSfxVoices.size}`);
+      assert(mixer._activeSfxVoices.size <= 4, `AUD-R3-01: activeSfxVoices exceeded cap 4: ${mixer._activeSfxVoices.size}`);
     }
     assert.equal(mixer._activeSfxVoices.size, 4, `Expected exactly 4 active voices after 8 distinct fallback cues, got ${mixer._activeSfxVoices.size}`);
     // Verify oldest 4 oscillators were immediately choked/stopped AND active 4 have normalized gain = 0.25!
@@ -684,7 +684,7 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     assert.equal(mixer._activeSfxVoices.size, 0, `Expected 0 active voices after retirement, got ${mixer._activeSfxVoices.size}`);
     record("sol_r3_01_fallback_voice_pool_cap", "8 fallback + 1 decoded capped strictly at 4 voices, oldest choked, normG=0.25, retired cleanly to 0");
 
-    // 2. SOL-R3-02: Immutable queue ID & 350 ms deadline across decode-in-flight (NO refresh on drain!)
+    // 2. AUD-R3-02: Immutable queue ID & 350 ms deadline across decode-in-flight (NO refresh on drain!)
     virtualNowMs = 1000.0;
     mixer.buffers.delete("mine_stone");
     mixer.failedDecodeIds.delete("mine_stone");
@@ -702,8 +702,8 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     // Drain at t=1250 while mine_stone is STILL decoding -> MUST stay queued with original ID, NO ID 2 minted!
     virtualNowMs = 1250.0;
     const drainedEarly = mixer._drainSfxQueue();
-    assert.equal(drainedEarly, 0, `SOL-R3-02: expected 0 played while still decoding, got ${drainedEarly}`);
-    assert.equal(mixer._sfxSeq, origSeqId, `SOL-R3-02: queue refreshed/minted new ID ${mixer._sfxSeq} != ${origSeqId}`);
+    assert.equal(drainedEarly, 0, `AUD-R3-02: expected 0 played while still decoding, got ${drainedEarly}`);
+    assert.equal(mixer._sfxSeq, origSeqId, `AUD-R3-02: queue refreshed/minted new ID ${mixer._sfxSeq} != ${origSeqId}`);
     assert.equal(mixer._sfxPendingPayloads.size, 1, "Expected original item retained in queue");
     assert(mixer._sfxPendingPayloads.has(origSeqId), "Expected original seqId preserved");
 
@@ -712,14 +712,14 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     mixer.inFlightDecodes.delete("mine_stone");
     mixer.buffers.set("mine_stone", mixer.ctx.createBuffer(1, 480, 48000));
     const drainedLate = mixer._drainSfxQueue();
-    assert.equal(drainedLate, 0, `SOL-R3-02: stale cue played after 500 ms! drainedLate=${drainedLate}`);
-    assert.equal(mixer._sfxExpiredCount, expBefore + 1, `SOL-R3-02: expected expiry count +1, got ${mixer._sfxExpiredCount - expBefore}`);
-    assert.equal(mixer._sfxDecodedPlays, decPlaysBefore, "SOL-R3-02: stale cue MUST NOT trigger decoded playback");
-    assert.equal(mixer._sfxFallbackPlays, fbPlaysBefore, "SOL-R3-02: stale cue MUST NOT trigger fallback playback");
+    assert.equal(drainedLate, 0, `AUD-R3-02: stale cue played after 500 ms! drainedLate=${drainedLate}`);
+    assert.equal(mixer._sfxExpiredCount, expBefore + 1, `AUD-R3-02: expected expiry count +1, got ${mixer._sfxExpiredCount - expBefore}`);
+    assert.equal(mixer._sfxDecodedPlays, decPlaysBefore, "AUD-R3-02: stale cue MUST NOT trigger decoded playback");
+    assert.equal(mixer._sfxFallbackPlays, fbPlaysBefore, "AUD-R3-02: stale cue MUST NOT trigger fallback playback");
     assert.equal(mixer._sfxPendingPayloads.size, 0, "Expected queue empty after expiry");
     record("sol_r3_02_immutable_decode_deadline", `origId=${origSeqId} held at +250ms (no ID refresh), expired cleanly at +500ms (0 plays)`);
 
-    // 3. SOL-R3-03: Standby deck B failure (NotAllowedError, timeout, superseded) NEVER clears committed active deck A!
+    // 3. AUD-R3-03: Standby deck B failure (NotAllowedError, timeout, superseded) NEVER clears committed active deck A!
     virtualNowMs = 5000.0;
     mixer._ostWantsMusic = true;
     mixer._ostManifestState = "Ready";
@@ -746,21 +746,21 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     mixer._playOstTrack(trackB, 4.0, 0.65, true, 0.1, { force: true });
     await sleep(30);
     dbg = mixer.getDebugInfo();
-    assert.equal(dbg.ostDeckPlaying, true, `SOL-R3-03 (NotAllowedError): active A misreported as stopped! status=${dbg.ostRouteStatus}`);
-    assert.equal(dbg.reducedDeckPlaying, true, "SOL-R3-03 (NotAllowedError): reducedDeckPlaying cleared!");
-    assert.equal(dbg.ostActiveId, trackA, `SOL-R3-03: active deck changed from A to ${dbg.ostActiveId}`);
-    assert.notEqual(dbg.ostRouteStatus, "NeedsGesture", `SOL-R3-03: status flipped to NeedsGesture while A still playing!`);
+    assert.equal(dbg.ostDeckPlaying, true, `AUD-R3-03 (NotAllowedError): active A misreported as stopped! status=${dbg.ostRouteStatus}`);
+    assert.equal(dbg.reducedDeckPlaying, true, "AUD-R3-03 (NotAllowedError): reducedDeckPlaying cleared!");
+    assert.equal(dbg.ostActiveId, trackA, `AUD-R3-03: active deck changed from A to ${dbg.ostActiveId}`);
+    assert.notEqual(dbg.ostRouteStatus, "NeedsGesture", `AUD-R3-03: status flipped to NeedsGesture while A still playing!`);
     assert.equal(dbg.ostStandbyFailedTrackId, trackB, `Expected standby failure published for ${trackB}`);
 
-    // 3b. Non-forced standby B failure (timeout) while A is playing -> A stays playing, no inert retry timer scheduled (Fable F-2)
+    // 3b. Non-forced standby B failure (timeout) while A is playing -> A stays playing, no inert retry timer scheduled (AUD-F-2)
     nextDeckPlayBehavior = () => Promise.reject(new Error("Load timeout"));
     virtualNowMs = 13000.0;
     mixer._playOstTrack(trackB, 4.0, 0.65, true, 0.1, { force: false });
     await sleep(30);
     dbg = mixer.getDebugInfo();
-    assert.equal(dbg.ostDeckPlaying, true, `SOL-R3-03 (timeout): active A misreported as stopped!`);
-    assert.equal(dbg.ostActiveId, trackA, `SOL-R3-03 (timeout): active deck lost!`);
-    assert.equal(mixer.ostRetryTimer, null, `Fable F-2: standby failure while A is playing must not leave an inert retry timer`);
+    assert.equal(dbg.ostDeckPlaying, true, `AUD-R3-03 (timeout): active A misreported as stopped!`);
+    assert.equal(dbg.ostActiveId, trackA, `AUD-R3-03 (timeout): active deck lost!`);
+    assert.equal(mixer.ostRetryTimer, null, `AUD-F-2: standby failure while A is playing must not leave an inert retry timer`);
 
     // 3c. Standby B superseded by valid C while A is playing -> late rejection of B ignored, C commits cleanly!
     let rejectSupersededB = null;
@@ -779,8 +779,8 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     if (rejectSupersededB) rejectSupersededB(new Error("Superseded B failed late"));
     await sleep(30);
     dbg = mixer.getDebugInfo();
-    assert.equal(dbg.ostDeckPlaying, true, `SOL-R3-03 (superseded+retry): C failed to commit cleanly!`);
-    assert.equal(dbg.ostActiveId, trackC, `SOL-R3-03 (superseded+retry): expected active track C, got ${dbg.ostActiveId}`);
+    assert.equal(dbg.ostDeckPlaying, true, `AUD-R3-03 (superseded+retry): C failed to commit cleanly!`);
+    assert.equal(dbg.ostActiveId, trackC, `AUD-R3-03 (superseded+retry): expected active track C, got ${dbg.ostActiveId}`);
     assert.equal(dbg.ostStandbyFailedTrackId, null, "Expected standby failure cleared after C committed");
     mixer._clearOstRetry?.();
     for (const d of mixer._ostDecks || []) mixer._clearDeckTimersAndListeners?.(d);
@@ -792,12 +792,12 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     performance.now = origPerfNow;
   }
 
-  // 4. SOL-R1-04: Real-clock shipped-JS cold-cache WorldGenStepper + budgeted save under 6.0 ms & 7.5 ms DOM load
+  // 4. AUD-R1-04: Real-clock shipped-JS cold-cache WorldGenStepper + budgeted save under 6.0 ms & 7.5 ms DOM load
   const mjsPath = path.join(siteRoot, "play", "selunecraft_mbt.mjs");
   const mjsSrc = fs.readFileSync(mjsPath, "utf8");
   const findSym = (re, label) => {
     const m = mjsSrc.match(re);
-    assert(m && m[1], `SOL-R1-04: failed to locate ${label} in shipped selunecraft_mbt.mjs`);
+    assert(m && m[1], `AUD-R1-04: failed to locate ${label} in shipped selunecraft_mbt.mjs`);
     return m[1];
   };
   const fnPrep = findSym(/function\s+(\w*prepare__world__save__request__budgeted)\(/, "prepare_world_save_request_budgeted");
@@ -828,7 +828,7 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
       { seed: 7070, domFrame1Ms: 6.0, domNextMs: 1.2, maxYields: 5000, label: "s7070@6->1.2" },
       { seed: 171717, domFrame1Ms: 6.0, domNextMs: 1.2, maxYields: 5000, label: "s171717@6->1.2" },
       { seed: 42, domFrame1Ms: 7.5, domNextMs: 1.2, maxYields: 5000, label: "s42@7.5->1.2" },
-      // Fable R6-1/R6-2/R6-4: sustained DOM load on EVERY single frame (admission-bounded <= 8ms AND zero starvation!)
+      // AUD-R6-1/R6-2/R6-4: sustained DOM load on EVERY single frame (admission-bounded <= 8ms AND zero starvation!)
       { seed: 42, domFrame1Ms: 5.5, domNextMs: 5.5, maxYields: 12000, label: "s42@5.5sus" },
       { seed: 42, domFrame1Ms: 5.75, domNextMs: 5.75, maxYields: 12000, label: "s42@5.75sus" },
       { seed: 7070, domFrame1Ms: 6.0, domNextMs: 6.0, maxYields: 15000, label: "s7070@6.0sus" },
@@ -863,7 +863,7 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
       shipped.__bbs.val = 0n;
       shipped.mc_host_reset_pacing_peaks();
 
-      // Fable R7-1: attach Node PerformanceObserver on GC entries so real admission bugs
+      // AUD-R7-1: attach Node PerformanceObserver on GC entries so real admission bugs
       // ALWAYS fail strictly <= 8.0 ms while rare overlapping Node GC pauses are attributed
       // rather than causing host-load nondeterminism.
       const gcEvents = [];
@@ -880,7 +880,7 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
       let done = false;
       let errMsg = null;
       const st = shipped.__st.val;
-      assert(st, `SOL-R1-04: engine_state missing after mc_init(${sc.seed})`);
+      assert(st, `AUD-R1-04: engine_state missing after mc_init(${sc.seed})`);
       const sliceSpans = [];
       const tInit0 = performance.now();
       shipped.__prep(st, 0, false, (res) => {
@@ -904,16 +904,16 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
       await sleep(15);
       gcObs.disconnect();
 
-      assert.equal(done, true, `SOL-R1-04/R6-2: cold-cache prep starved/did not finish for ${sc.label} (yields=${yields})`);
-      assert.equal(errMsg, null, `SOL-R1-04: cold-cache prep returned error for ${sc.label}: ${errMsg}`);
-      assert(yields >= 50, `SOL-R1-04: expected >= 50 incremental yields for ${sc.label}, got ${yields}`);
+      assert.equal(done, true, `AUD-R1-04/R6-2: cold-cache prep starved/did not finish for ${sc.label} (yields=${yields})`);
+      assert.equal(errMsg, null, `AUD-R1-04: cold-cache prep returned error for ${sc.label}: ${errMsg}`);
+      assert(yields >= 50, `AUD-R1-04: expected >= 50 incremental yields for ${sc.label}, got ${yields}`);
 
       const tel = JSON.parse(shipped.mc_autosave_telemetry());
       const trace = JSON.parse(shipped.mc_host_frame_budget_trace());
       const expectedTraceFloor = Math.min(yields, 1024);
       assert(
         Array.isArray(trace.sliceTrace) && trace.sliceTrace.length >= expectedTraceFloor,
-        `SOL-R1-04: sliceTrace (${trace.sliceTrace?.length}) shorter than expected (${expectedTraceFloor})`,
+        `AUD-R1-04: sliceTrace (${trace.sliceTrace?.length}) shorter than expected (${expectedTraceFloor})`,
       );
       let maxNetCombined = 0.0;
       let maxGrossCombined = 0.0;
@@ -932,24 +932,24 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
         if (gross > 8.0) {
           assert(
             gcOverlap > 0.0 && net <= 8.0,
-            `SOL-R1-04/R6-1: ${sc.label} non-GC admission overrun: gross=${gross.toFixed(3)}ms, gcOverlap=${gcOverlap.toFixed(3)}ms, net=${net.toFixed(3)}ms > 8.0ms`,
+            `AUD-R1-04/R6-1: ${sc.label} non-GC admission overrun: gross=${gross.toFixed(3)}ms, gcOverlap=${gcOverlap.toFixed(3)}ms, net=${net.toFixed(3)}ms > 8.0ms`,
           );
           gcCoincidentOverruns += 1;
         }
       }
       assert(
         maxNetCombined <= 8.0,
-        `SOL-R1-04/R6-1: ${sc.label} net (GC-adjusted) maxCombined=${maxNetCombined.toFixed(3)}ms > 8.0ms`,
+        `AUD-R1-04/R6-1: ${sc.label} net (GC-adjusted) maxCombined=${maxNetCombined.toFixed(3)}ms > 8.0ms`,
       );
       assert(
         gcCoincidentOverruns <= 3,
-        `SOL-R1-04/R7-1: ${sc.label} had ${gcCoincidentOverruns} GC-coincident overruns (max 3 allowed)`,
+        `AUD-R1-04/R7-1: ${sc.label} had ${gcCoincidentOverruns} GC-coincident overruns (max 3 allowed)`,
       );
       for (const row of trace.sliceTrace) {
         const [, dms, sms, cms] = row;
         assert(
           Math.abs((dms + sms) - cms) <= 0.05,
-          `SOL-R1-04: sliceTrace row dom+save != combined: ${JSON.stringify(row)}`,
+          `AUD-R1-04: sliceTrace row dom+save != combined: ${JSON.stringify(row)}`,
         );
       }
       summaryParts.push(
@@ -958,7 +958,7 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     }
     record("sol_r1_04_cold_cache_shipped_js_real_clock_8ms_budget", summaryParts.join(", "));
 
-    // 5. SOL-R7-02: Shipped-JS mid-chunk-slice prefix edit produces hash-consistent reloadable rev 1 WITHOUT follow-up save!
+    // 5. AUD-R7-02: Shipped-JS mid-chunk-slice prefix edit produces hash-consistent reloadable rev 1 WITHOUT follow-up save!
     rafQueue.length = 0;
     globalThis.window = undefined;
     globalThis.document = undefined;
@@ -975,7 +975,7 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     };
     globalThis.document = { hidden: false, visibilityState: "visible" };
     const st7 = shipped.__st.val;
-    assert(st7, "SOL-R7-02: engine_state missing after mc_init(42)");
+    assert(st7, "AUD-R7-02: engine_state missing after mc_init(42)");
     // Seed an initial edit in chunk (0,0) outside the first 1,024-voxel slice
     shipped.__setBlock(st7.world, 4, 20, 4, 1);
     const prevMidBlk = shipped.__getBlock(st7.world, 1, 2, 1);
@@ -986,16 +986,16 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
     shipped.mc_host_report_frame_dom(frameSeq, 6.5, performance.now());
     let prepRes7 = null;
     shipped.__prep(st7, 0, false, (res) => { prepRes7 = res; });
-    assert.equal(prepRes7, null, "SOL-R7-02: expected first chunk-hash slice to yield under 6.5 ms DOM");
+    assert.equal(prepRes7, null, "AUD-R7-02: expected first chunk-hash slice to yield under 6.5 ms DOM");
     // Step 2 more slices (still inside chunk (0,0), < 12 slices), then mutate (1,2,1) inside already-hashed [0..1024) prefix!
     for (let s = 0; s < 2; s++) {
       const cb = rafQueue.shift();
-      assert(cb, "SOL-R7-02: expected queued rAF callback during chunk (0,0) slicing");
+      assert(cb, "AUD-R7-02: expected queued rAF callback during chunk (0,0) slicing");
       frameSeq += 1;
       shipped.mc_host_report_frame_dom(frameSeq, 6.5, performance.now());
       cb();
     }
-    assert.equal(prepRes7, null, "SOL-R7-02: expected prep still inside chunk (0,0) slicing");
+    assert.equal(prepRes7, null, "AUD-R7-02: expected prep still inside chunk (0,0) slicing");
     shipped.__setBlock(st7.world, 1, 2, 1, targetMidBlk);
     let y7 = 0;
     while (prepRes7 === null && rafQueue.length > 0 && y7 < 5000) {
@@ -1006,7 +1006,7 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
       cb();
     }
     if (!(prepRes7 && prepRes7.$tag === 1)) {
-      assert.fail(`SOL-R7-02: shipped prep failed: tag=${prepRes7?.$tag} err=${String(prepRes7?._0)}`);
+      assert.fail(`AUD-R7-02: shipped prep failed: tag=${prepRes7?.$tag} err=${String(prepRes7?._0)}`);
     }
     const req7 = prepRes7._0.req;
     // Reload THIS VERY FIRST prepared revision directly (zero follow-up save!) after wiping engine state!
@@ -1020,13 +1020,13 @@ async function runPart3ShippedAudioAdversarial(siteRoot) {
       chunks: req7.changed_chunks,
     });
     if (!(applyRes7 && applyRes7.$tag === 1)) {
-      assert.fail(`SOL-R7-02: first prepared revision after mid-chunk-slice prefix edit failed reload: ${String(applyRes7?._0)}`);
+      assert.fail(`AUD-R7-02: first prepared revision after mid-chunk-slice prefix edit failed reload: ${String(applyRes7?._0)}`);
     }
     const reloaded7 = shipped.__st.val;
     assert.equal(
       shipped.__getBlock(reloaded7.world, 1, 2, 1),
       targetMidBlk,
-      "SOL-R7-02: reloaded first revision did not preserve mid-chunk prefix edit at (1,2,1)",
+      "AUD-R7-02: reloaded first revision did not preserve mid-chunk prefix edit at (1,2,1)",
     );
     record(
       "sol_r7_02_shipped_js_mid_chunk_slice_prefix_edit_reload_integrity",

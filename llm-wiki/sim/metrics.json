@@ -102,5 +102,82 @@
     "reason": "Measured across bounded-audit Step-6 FixThenGateRecheck closures F-01 to F-04 (sealed DurableJournalSink, sealed GuardedSecretVault private fields plus open_native_strict(), release-manifest expected_target_sha256 and expected_theorem_type plus mandatory --manifest, exact-type #mars_audit_impl on receipt-backed L3 Lean targets) and SIM-9 cross-repo CT receipt symbol/registry sync check",
     "unit": "count",
     "description": "Count of failing bounded-audit Step-6 FixThenGateRecheck or SIM-9 CT receipt sync gates after post-arbitration remediation"
+  },
+  "pre_commit_hygiene_violations": {
+    "collector": null,
+    "reason": "Measured by ./bin/selune warden gate and pre-commit hygiene checks scanning WD-PY-001 non-ignored Python files, WD-ATTR-002 model/brand attribution leaks, WD-MARS-001 stale code_pin hashes, and WD-MBTI-001 stale pkg.generated.mbti interfaces",
+    "unit": "count",
+    "description": "Count of pre-commit hygiene violations (tracked Python files, model/brand attribution leaks, stale MARS code_pin digests, and stale pkg.generated.mbti files) detected on commit candidates"
+  },
+  "optimization_cell_pin_drift_count": {
+    "collector": null,
+    "reason": "Measured by ./bin/selune warden tick (WD-DRIFT-001 proof-mirror mtime lag, WD-MARS-001 stale code_pin or evidence digests, WD-MARS-003 drop=0 ledgers) and ./bin/selune mars check after optimization cells complete",
+    "unit": "count",
+    "description": "Count of stale formal proof mirrors, drifted MARS code_pin or evidence digests, and missing drop negative-control ledgers remaining after optimization cell handoffs"
+  },
+  "wave_scratch_cap_violations": {
+    "collector": null,
+    "reason": "Measured by ./bin/selune warden tick host safety checks (WD-HOST-TMP /tmp above 1024 MiB, /mnt/ai-scratch at or above 80 percent cap, and stale closed wave directories under /mnt/ai-scratch)",
+    "unit": "count",
+    "description": "Count of host scratch cap violations (/tmp above 1 GiB RAM/GPU-memory limit, /mnt/ai-scratch at or above 80 percent, or unreaped closed wave scratch directories) persisting across wave boundaries"
+  },
+  "silverfire_abi_parity_failures": {
+    "collector": null,
+    "reason": "Measured by canonical ABI manifest parity checks across libs/silverfire_mt, ffi/c/include/silverfire.h, and bindings/{cpp,rust,haskell,ts} plus live SELUNE_MCW_BIN handshake smoke tests",
+    "unit": "count",
+    "description": "Count of constant, opcode, error-code, or live READY handshake mismatches across the 6 Silverfire ABI surfaces"
+  },
+  "crypto_unsafe_pub_api_count": {
+    "collector": null,
+    "reason": "Measured by static libs/warden rule scanning libs/crypto_* for public functions accepting raw FixedArray parameters or invoking unchecked .unsafe_get/.unsafe_set without opaque validated wrappers",
+    "unit": "count",
+    "description": "Count of public cryptographic APIs in libs/crypto_* exposing raw FixedArray arguments or unchecked unsafe_get/unsafe_set operations outside opaque validated wrappers"
+  },
+  "ci_host_portability_failures": {
+    "collector": null,
+    "reason": "Measured by GitHub Actions CI workflow (.github/workflows/ci.yml) across all 3 jobs (core-tests-and-mars, proofs-and-lean, sim-mcp-wiki-site) plus static scan for hardcoded host scratch/home paths in libs/ and bin/selune test exit propagation",
+    "unit": "count",
+    "description": "Count of CI job failures or silently swallowed library test failures caused by hardcoded host paths, missing CI toolchain dependencies, runner sandbox incompatibilities, or 2-core SMT/stdio timeouts"
+  },
+  "aggregate_runner_swallowed_failures": {
+    "collector": null,
+    "reason": "Measured by stub-child nonzero-exit regression test against bin/selune cmd_test in aggregate mode across native, wasm-gc, and js targets",
+    "unit": "count",
+    "description": "Count of nonzero child test exits silently reported as passed by bin/selune aggregate library test loops"
+  },
+  "receipt_consumer_fanout_drift_count": {
+    "collector": null,
+    "reason": "Measured by deterministic receipt publisher check-only mode and libs/warden cross-repo digest check verifying MARS evidence pins, libs/silverfire_cat registry and presets, and site/silverfire-cat exports against live receipts",
+    "unit": "count",
+    "description": "Count of stale downstream MARS evidence pins, silverfire_cat registry or preset hashes, and generated site export digests diverging from live produced verification receipts"
+  },
+  "rfc6979_secret_branch_or_order_oracle_count": {
+    "collector": null,
+    "reason": "Measured by libs/crypto_ffi/csrc/check_ct_asm.sh (gcc/clang -O2 -S and clang -emit-llvm br i1 checks on mbcrypto_rfc6979_select_candidate_ct), libs/warden WD-CAG-006 static hygiene guard across C11/MoonBit/WASM RFC 6979 paths, and live idle/saturated dudect receipts including p256_sf01_natural_reject",
+    "unit": "count",
+    "description": "Count of secret-dependent RFC 6979 candidate-loop early-break branches or unallowlisted caller-supplied group-order oracles across native C11, MoonBit native, and WASM signer implementations"
+  },
+  "negative_api_and_secret_residency_violations": {
+    "collector": null,
+    "reason": "Measured by ./bin/selune warden tick (WD-API-001 secret-escape and mutable-global checks, WD-ERR-001 fail-closed wipe/load_into/ftruncate/Makefile error-discard checks, WD-ARENA-001 768B mlocked workspace stack-escape check) plus libs/crypto_ffi, libs/crypto_field, libs/crypto_curve, and bindings/ts unit tests",
+    "unit": "count",
+    "description": "Count of negative API-surface secret escapes, unredacted scalar Debug derives, mutable cached addition chains, silent wipe or bounds error discards, or thread-stack secret copies outside the 768B mlocked sf_sign_workspace_t arena"
+  },
+  "adversarial_glue_and_mirror_wiring_gaps": {
+    "collector": null,
+    "reason": "Measured by expanded Warden WD-DRIFT-001 mirror parity (libs/crypto_execution/coordinator.mbt vs proofs/crypto/crypto_kernels.mbt), libs/crypto_execution saturation tests, dual-prelude moon prove proofs/crypto, and executable positive/negative Quint runs on spec/CustodyWalAnchor.qnt and spec/VaultSplitFfiProtocol.qnt",
+    "unit": "count",
+    "description": "Count of unwired proof mirrors in production coordinator counters or unmodeled POSIX WAL/anchor crash-rollback and split-FFI handle-binding glue boundaries lacking executable Quint safety and negative-control checks"
+  },
+  "ct_unrolled_kernel_jump_table_leaks": {
+    "collector": null,
+    "reason": "Measured by ./bin/selune ct-gate (4/4 stages on ARM64 and x86-64, 17/17 negative controls) and dual-host objdump_audit plus dudect CT receipts pinned at sha256:7916034f",
+    "unit": "count",
+    "description": "Count of compiler-introduced indirect jump tables (jmp *%reg) or secret-indexed branch leaks in constant-time field kernels across GCC x86-64 and ARM64 codegen"
+  },
+  "v040_closure_gate_failures": {
+    "description": "Count of failing release-closure gates across Selune v0.4.0 Silverfire Closure",
+    "collector": null,
+    "reason": "Measured across dual-host release-cut gates (Warden strict 0C/0H/0M/0I, 11/11 MARS 0 diagnostics, 4/4 dual-host CT Admitted, live 100-pair huginn SFC-013, 12/12 dual-host clone3 fixtures incl. FIXTURE_F5, CBMC 1335/1335, and Quint 3/3 safe + 11/11 refuted <=5) at milestone audits"
   }
 }

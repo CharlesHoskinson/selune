@@ -676,3 +676,220 @@ impl DurableStorageAdapter for WbFaultingAdapter with atomic_commit(
     _ => mode
   }
 }
+
+///|
+fn make_saturation_test_coordinator(
+  tx_count : Int,
+) -> Coordinator[AccountProfile] {
+  let alice_seed = derive_ed25519_seed("sat-guard-alice")
+  let bob_seed = derive_ed25519_seed("sat-guard-bob")
+  let alice_pk = ed25519_public_key_from_seed(alice_seed).unwrap()
+  let bob_pk = ed25519_public_key_from_seed(bob_seed).unwrap()
+  let alice_pk_hex = bytes_to_hex(alice_pk)
+  let bob_pk_hex = bytes_to_hex(bob_pk)
+  let parent = StateStore::from_entries([
+    (
+      account_key("alice"),
+      encode_account_record({
+        balance: 5000L,
+        nonce: 0L,
+        auth_key_id: "alice-k0",
+        owner_pubkey_hex: alice_pk_hex,
+      }),
+    ),
+  ])
+  let keys : Map[String, Bytes] = Map([])
+  keys["alice-k0"] = alice_pk
+  let ctx : PrecheckContext = {
+    chain_id: "selune-sat-test-1",
+    profile_id: "account-v1",
+    verifier_id: "verifier-v030",
+    parent_root: parent.state_root(),
+    block_height: 10L,
+    active_suites: [{ suite: @ct.CryptoSuite::Ed25519Pure, activation_height: 1L }],
+    registered_keys: keys,
+    max_tx_bytes: 4096,
+    block_gas_cap: 1000L,
+  }
+  let checked : Array[CheckedTx] = []
+  for slot = 0; slot < tx_count; slot = slot + 1 {
+    let raw = make_account_raw_tx(
+      "sat-tx-" + slot.to_string(),
+      slot,
+      ctx,
+      @ct.CryptoSuite::Ed25519Pure,
+      "alice",
+      "alice-k0",
+      alice_seed,
+      20L,
+      2L,
+      AccountTx::Transfer(
+        from="alice",
+        to="bob",
+        to_pubkey_hex=bob_pk_hex,
+        amount=10L,
+        expected_nonce=slot.to_int64(),
+        fee=1L,
+        step_gas_charges=[2L],
+      ),
+    )
+    checked.push(public_precheck(raw, ctx).unwrap())
+  }
+  let limits = SchedulerLimits::from_ceiling(
+    @ct.ResourceCeiling::default_v030(),
+    16,
+    65536,
+    16,
+  )
+  let art = sha256_bytes(b"sat-guard-artifact")
+  Coordinator::new(
+    42L,
+    AccountProfile::new(),
+    ctx,
+    art,
+    parent,
+    checked,
+    limits,
+  ).unwrap()
+}
+
+///|
+test "SCR-025/027: advance_monotonic_counter_checked mirrors proved advance_ticket_fence across Int64 boundaries" {
+  let i64_max : Int64 = 9223372036854775807L
+  let i64_min : Int64 = -9223372036854775807L - 1L
+  assert_eq(advance_monotonic_counter_checked(0L), (true, 1L))
+  assert_eq(advance_monotonic_counter_checked(1L), (true, 2L))
+  assert_eq(advance_monotonic_counter_checked(i64_max - 1L), (true, i64_max))
+  assert_eq(advance_monotonic_counter_checked(i64_max), (false, i64_max))
+  assert_eq(advance_monotonic_counter_checked(-1L), (false, -1L))
+  assert_eq(advance_monotonic_counter_checked(i64_min), (false, i64_min))
+}
+
+///|
+test "SCR-025/027: Coordinator dispatch_speculation fails closed on Int64.max_value counter saturation without wrapping" {
+  let i64_max : Int64 = 9223372036854775807L
+
+  // 1. next_ticket_id == Int64.max_value - 1 succeeds once, then saturates fail-closed
+  let c_step = make_saturation_test_coordinator(2)
+  c_step.next_ticket_id = i64_max - 1L
+  let t0 = c_step.dispatch_speculation(0, "peer-a").unwrap()
+  assert_eq(t0.ticket_id(), i64_max - 1L)
+  assert_eq(c_step.next_ticket_id, i64_max)
+  assert_eq(c_step.next_snapshot_id, 2L)
+  assert_eq(
+    c_step.dispatch_speculation(1, "peer-a"),
+    Err(AdmissionDenial::CounterSaturated),
+  )
+  assert_eq(c_step.next_ticket_id, i64_max)
+  assert_eq(c_step.next_snapshot_id, 2L)
+  assert_eq(c_step.slot_attempt_seq.get(1), None)
+  assert_true(c_step.check_budget_invariants())
+
+  // 2. Direct next_ticket_id == Int64.max_value fails closed without wrapping or partial mutation
+  let c_tid = make_saturation_test_coordinator(1)
+  c_tid.next_ticket_id = i64_max
+  assert_eq(
+    c_tid.dispatch_speculation(0, "peer-a"),
+    Err(AdmissionDenial::CounterSaturated),
+  )
+  assert_eq(c_tid.next_ticket_id, i64_max)
+  assert_eq(c_tid.next_snapshot_id, 1L)
+  assert_eq(c_tid.slot_attempt_seq.get(0), None)
+  assert_eq(c_tid.running.length(), 0)
+  assert_true(c_tid.check_budget_invariants())
+
+  // 3. Direct next_snapshot_id == Int64.max_value fails closed atomically (next_ticket_id untouched)
+  let c_snap = make_saturation_test_coordinator(1)
+  c_snap.next_snapshot_id = i64_max
+  assert_eq(
+    c_snap.dispatch_speculation(0, "peer-a"),
+    Err(AdmissionDenial::CounterSaturated),
+  )
+  assert_eq(c_snap.next_ticket_id, 1L)
+  assert_eq(c_snap.next_snapshot_id, i64_max)
+  assert_eq(c_snap.slot_attempt_seq.get(0), None)
+  assert_eq(c_snap.running.length(), 0)
+  assert_true(c_snap.check_budget_invariants())
+
+  // 4. Direct slot_attempt_seq[slot] == Int64.max_value fails closed atomically
+  let c_att = make_saturation_test_coordinator(1)
+  c_att.slot_attempt_seq[0] = i64_max
+  assert_eq(
+    c_att.dispatch_speculation(0, "peer-a"),
+    Err(AdmissionDenial::CounterSaturated),
+  )
+  assert_eq(c_att.next_ticket_id, 1L)
+  assert_eq(c_att.next_snapshot_id, 1L)
+  assert_eq(c_att.slot_attempt_seq.get(0), Some(i64_max))
+  assert_eq(c_att.running.length(), 0)
+  assert_true(c_att.check_budget_invariants())
+}
+
+///|
+test "SCR-025/027: Coordinator crash_restart fails closed on Int64.max_value epoch saturation without wrapping" {
+  let i64_max : Int64 = 9223372036854775807L
+  let coord = make_saturation_test_coordinator(1)
+  coord.epoch = i64_max
+  let inflight = coord.dispatch_speculation(0, "peer-a").unwrap()
+  assert_eq(inflight.epoch(), i64_max)
+  let late_reply = coord.execute_worker(inflight)
+
+  // Crash/restart at epoch == Int64.max_value must NOT wrap epoch to Int64.min_value;
+  // it must fence/halt the coordinator and drain active workers.
+  coord.crash_restart()
+  assert_eq(coord.epoch(), i64_max)
+  assert_true(coord.epoch() > 0L)
+  assert_eq(
+    coord.phase(),
+    CoordinatorPhase::Rejected(@ct.ProtocolErrorCode::StaleTicket),
+  )
+  assert_eq(coord.running.length(), 0)
+  assert_eq(coord.draining.length(), 1)
+  assert_eq(
+    coord.dispatch_speculation(0, "peer-a"),
+    Err(AdmissionDenial::NotApplying),
+  )
+  assert_eq(coord.advance_cursor(), AdvanceOutcome::BlockNotApplying)
+  assert_eq(coord.seal(), Err(@ct.ProtocolErrorCode::StaleTicket))
+
+  // A repeated crash_restart must remain halted and never resurrect or wrap epoch
+  coord.crash_restart()
+  assert_eq(coord.epoch(), i64_max)
+  assert_eq(
+    coord.phase(),
+    CoordinatorPhase::Rejected(@ct.ProtocolErrorCode::StaleTicket),
+  )
+
+  // Late reply from the pre-crash ticket is drained and discarded cleanly
+  assert_eq(
+    coord.deliver_reply(late_reply),
+    CompletionOutcome::DrainedAndDiscarded(ticket_id=inflight.ticket_id()),
+  )
+  assert_eq(coord.draining.length(), 0)
+  assert_true(coord.check_budget_invariants())
+}
+
+///|
+test "SCR-025: Coordinator seal and operational event seq saturate without wrapping at Int64.max_value" {
+  let i64_max : Int64 = 9223372036854775807L
+  let coord = make_saturation_test_coordinator(1)
+  coord.next_seal_id = i64_max
+  coord.next_event_seq = i64_max
+  match coord.advance_cursor() {
+    AdvanceOutcome::AdvancedInlineFallback(slot=0, ..) => ()
+    _ => fail("expected inline advance for slot 0")
+  }
+  assert_eq(coord.seal(), Err(@ct.ProtocolErrorCode::StaleTicket))
+  assert_eq(coord.next_seal_id, i64_max)
+  assert_eq(
+    coord.phase(),
+    CoordinatorPhase::Rejected(@ct.ProtocolErrorCode::StaleTicket),
+  )
+  coord.record_op_event(
+    0,
+    0L,
+    OperationalEventKind::StaleReplyDiscarded,
+    "sat_check",
+  )
+  assert_eq(coord.next_event_seq, i64_max)
+}

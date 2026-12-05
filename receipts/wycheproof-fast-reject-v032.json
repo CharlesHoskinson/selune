@@ -1,0 +1,1098 @@
+{
+  "schema_version": "selune-wycheproof-fast-reject-v1",
+  "requirement_ids": [
+    "V032-H-010",
+    "V032-H-013"
+  ],
+  "evidence_level": "L0",
+  "baseline_commit": "b68491b799676dd2222e02fe2ded40cd0b3c9cb8",
+  "baseline_tag": "v0.3.1",
+  "candidate_branch": "master",
+  "candidate_provenance": {
+    "candidate_branch": "master",
+    "candidate_base_commit": "ded526772e9d42aede3b39a666b8b6f9e388a413",
+    "candidate_source_sha256": {
+      "examples/oracles/ecdsa/bench/mbt/bench_core.mbt": "f4e03e5d0d8ef8a29d380a61fe98fbf63789947399456d555b5409ac2fbee917",
+      "examples/oracles/ecdsa/bench/mbt/native_runner/main.mbt": "1e83d6fc82e6887ad3a260a215e4db9e10d5321ce327e58770a33b0ddcae306e",
+      "ffi/c/include/silverfire.h": "278dd37c1ea758929f1e74f2a5774e2659587b0b00a520d4dcfaa940884f59d7",
+      "ffi/c/src/silverfire_client.c": "f1efc55229d0cb5ba4ae98fd820795cd762a321ac312716614d42181c2308ec5",
+      "libs/crypto_codec/ecdsa_sig.mbt": "05641b613e0cfb7cb829e6aad60c02c769d2293580c7a2a1fc57e4376b56037c",
+      "libs/crypto_curve/fast_p256.mbt": "f889ca9b17c7d140575915c835901fb6305890abed8a3d62ede803fc56ef6c81",
+      "libs/crypto_curve/fast_p256_native.mbt": "74be84bc99bfbc66af7d45cfb0efe9d2e127c6a8e90f9392ad3caa118e1804b6",
+      "libs/crypto_curve/fast_secp256k1.mbt": "456f33ad2cd34bbbc65b576ebca08b6cafdb25df3e589e0b50e27e4a54397282",
+      "libs/crypto_curve/fast_secp256k1_native.mbt": "dfc16afa1cfab0aea5f0a97690920a7566ae7213399ba486b78f3a4059553adc",
+      "libs/crypto_curve/sfj_pub_stub.c": "afbd8aabce189e49bd6c751a1e056a208c480f4f74016f914051afffb242da34",
+      "libs/crypto_ecdsa/verify.mbt": "4303dfea52e390c6f71b3e9b01a91a0116749a13bf84e32a3bfb8eb991302fca",
+      "libs/crypto_ecdsa/verify_native.mbt": "4340f339921e0c66b16a493a3f0f8965aac7f7bb0ea4e00187d0b52f0ae2ccdf",
+      "libs/crypto_ecdsa/verify_portable.mbt": "7ff5276958088a0124661c26cd7bd41da10522deeaabbc5f289d5c12c9ba453e"
+    },
+    "candidate_source_tree_sha256": "c6b063f2e29881fa9703245f5adb56015c762da67990edf8b9f0da921f5c3aa7",
+    "compiler_identity": {
+      "moon_version": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+      "moonc_version": "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
+      "moon_binary_sha256": "672f854a9c29c2ce654768cc3413065a3e86e3c7fcffe1e519136b96b39cb4d7",
+      "clang_version": "clang version 23.1.3",
+      "clang_binary_sha256": "b6115c34e87325d966c394cc3fdf43507f3a6f1aa0891deb54acd7812189173b"
+    },
+    "candidate_binary_identity": {
+      "native_runner_relpath": "examples/oracles/ecdsa/bench/mbt/_build/native/release/build/hoskinson/ecdsa_bench/native_runner/native_runner.exe",
+      "native_runner_sha256": "ca6fb7172aa14f2aa12224f1dfe56b6d2d8f003dd568987dbf0a038ca25e0f34",
+      "native_runner_bytes": 2261120,
+      "selune_mcw_relpath": "libs/silverfire_mt/_build/native/release/build/hoskinson/silverfire_mt/cmd/selune_mcw/selune_mcw.exe",
+      "selune_mcw_sha256": "57c5646ad1997864bf6b6ebc217762eb91969e327549370d7811a0ad3ccede18",
+      "selune_mcw_bytes": 1313840,
+      "build_mode": "moon build --target native --release",
+      "cc_flags": "-O2 -ffunction-sections -fdata-sections",
+      "stub_cc_flags": "-O2 -fno-lto -ffunction-sections -fdata-sections"
+    }
+  },
+  "precedence_matrix_receipt": {
+    "path": "receipts/verification-precedence-v032.json",
+    "file_sha256": "22f68ec097e13e29a9e5a40b3074e8ac02afa75806f96233df8ad8d1f2a1073b",
+    "matrix_payload_sha256": "256143745abf6575ed85fa1136e0af01132fbcba86ecd6c8e977c9ce2dc7d97f",
+    "executed_targets": [
+      "native",
+      "wasm-gc",
+      "wasm",
+      "js"
+    ],
+    "c_abi_coverage": "native_only",
+    "row_count": 65,
+    "c_abi_rows_verified_live": 41,
+    "precedence_probes_matched": 65,
+    "schnorr_probes_matched": 5,
+    "all_precedence_probes_identical": true
+  },
+  "environment": {
+    "host_os": "Linux 7.3.0-3.1-omarchy aarch64 GNU/Linux",
+    "cpu_architecture": "aarch64",
+    "cpu_models": [
+      "Cortex-X925",
+      "Cortex-A725"
+    ],
+    "cpu_count": 20,
+    "moon_version": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "clang_version": "clang version 23.1.3",
+    "build_mode": "moon build --target native --release",
+    "cc_flags": "-O2 -ffunction-sections -fdata-sections",
+    "stub_cc_flags": "-O2 -fno-lto -ffunction-sections -fdata-sections",
+    "workload_order": "identical fixed slice order; 2 warmup batches + 25 timed batches per slice",
+    "resource_scope": "systemd-run --user --scope -p MemoryMax=16G -p MemorySwapMax=2G"
+  },
+  "pinned_corpora": {
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.json": {
+      "sha256": "d3729ce83ff9740c45e74921009a4061eff6c09185b8dd1225ccd06ac57048a4",
+      "bytes": 305419
+    },
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_p1363_test.json": {
+      "sha256": "7a339efc7134fb2495cd32afdbd692e0f86427d3c24e9073f6a7d858bb8788d2",
+      "bytes": 233029
+    },
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_test.json": {
+      "sha256": "43db761c0a2eae71fb0755d355d5130e28ce64a5b07846cf27e7072082597a81",
+      "bytes": 318933
+    },
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_p1363_test.json": {
+      "sha256": "c60de693930e386c3a5472d08081623ef8504decc54b38ac01ec6b2a2575c986",
+      "bytes": 242550
+    },
+    "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_test.json": {
+      "sha256": "182db4f3e230f6f9fa9f800d2a614dede30284b8e8438bbfe1171905402e9332",
+      "bytes": 327156
+    }
+  },
+  "native_runner_matched": {
+    "runner": "examples/oracles/ecdsa/bench/mbt/native_runner",
+    "self_check_checksum_baseline": 1305428567,
+    "self_check_checksum_candidate": 1305428567,
+    "self_check_checksum_identical": true,
+    "corpora": {
+      "wycheproof_k1_valid": {
+        "vectors": 162,
+        "strict_matched_baseline": 162,
+        "strict_matched_candidate": 162,
+        "batches": 25,
+        "baseline_median_ms": 2.902703,
+        "baseline_p95_ms": 2.941935,
+        "candidate_median_ms": 2.894958,
+        "candidate_p95_ms": 2.934815,
+        "speedup_ratio": 1.0027
+      },
+      "wycheproof_k1_all": {
+        "vectors": 464,
+        "strict_matched_baseline": 464,
+        "strict_matched_candidate": 464,
+        "batches": 25,
+        "baseline_median_ms": 5.078974,
+        "baseline_p95_ms": 5.095758,
+        "candidate_median_ms": 4.296053,
+        "candidate_p95_ms": 4.30591,
+        "speedup_ratio": 1.1822
+      },
+      "wycheproof_p256_valid": {
+        "vectors": 174,
+        "strict_matched_baseline": 174,
+        "strict_matched_candidate": 174,
+        "batches": 25,
+        "baseline_median_ms": 5.829006,
+        "baseline_p95_ms": 5.849598,
+        "candidate_median_ms": 5.829116,
+        "candidate_p95_ms": 5.842076,
+        "speedup_ratio": 1
+      },
+      "wycheproof_p256_all": {
+        "vectors": 484,
+        "strict_matched_baseline": 484,
+        "strict_matched_candidate": 484,
+        "batches": 25,
+        "baseline_median_ms": 10.981724,
+        "baseline_p95_ms": 10.992588,
+        "candidate_median_ms": 8.24883,
+        "candidate_p95_ms": 8.25507,
+        "speedup_ratio": 1.3313
+      }
+    }
+  },
+  "slices": [
+    {
+      "slice_id": "secp256k1_bitcoin_valid",
+      "profile": "Secp256k1BitcoinDer",
+      "curve": "secp256k1",
+      "slice_kind": "valid_only",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.json",
+      "corpus_sha256": "d3729ce83ff9740c45e74921009a4061eff6c09185b8dd1225ccd06ac57048a4",
+      "vectors": 162,
+      "valid": 162,
+      "invalid_signature": 0,
+      "malformed_input": 0,
+      "reason_counts": {
+        "Valid:Valid": 162
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "a2003fd2f8411e9c502f76dc56f99be432bfdcfe8cb3d17f194ff1694c289042",
+      "transcript_sha256_candidate": "a2003fd2f8411e9c502f76dc56f99be432bfdcfe8cb3d17f194ff1694c289042",
+      "baseline": {
+        "median_ms": 2.899403,
+        "p95_ms": 2.938715,
+        "min_ms": 2.880027,
+        "max_ms": 2.939083,
+        "median_us_per_vec": 17.8975,
+        "stage_call_counts": {
+          "decompress_calls": 162,
+          "native_verify_ffi_calls": 162,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 2.889538,
+        "p95_ms": 2.920784,
+        "min_ms": 2.879697,
+        "max_ms": 2.924017,
+        "median_us_per_vec": 17.8367,
+        "stage_call_counts": {
+          "decompress_calls": 162,
+          "native_verify_ffi_calls": 162,
+          "native_valid_calls": 162,
+          "native_reject_calls": 0,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.0034,
+        "latency_reduction_pct": 0.34,
+        "native_ffi_calls_eliminated": 0,
+        "portable_reverify_calls_eliminated": 0
+      }
+    },
+    {
+      "slice_id": "secp256k1_bitcoin_invalid",
+      "profile": "Secp256k1BitcoinDer",
+      "curve": "secp256k1",
+      "slice_kind": "invalid_only",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.json",
+      "corpus_sha256": "d3729ce83ff9740c45e74921009a4061eff6c09185b8dd1225ccd06ac57048a4",
+      "vectors": 302,
+      "valid": 0,
+      "invalid_signature": 65,
+      "malformed_input": 237,
+      "reason_counts": {
+        "MalformedInputError:HighSDerSignature": 5,
+        "MalformedInputError:MalformedDerSignature": 232,
+        "InvalidSignature:VerifyEquationFailed": 11,
+        "InvalidSignature:ZeroComponent": 7,
+        "InvalidSignature:OutOfRangeComponent": 42,
+        "InvalidSignature:InfinityResult": 5
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "b6ed0e689ff192956724c697f98868127d67710026dfa78378746284fd405a67",
+      "transcript_sha256_candidate": "b6ed0e689ff192956724c697f98868127d67710026dfa78378746284fd405a67",
+      "baseline": {
+        "median_ms": 2.188796,
+        "p95_ms": 2.194252,
+        "min_ms": 2.185836,
+        "max_ms": 2.198844,
+        "median_us_per_vec": 7.2477,
+        "stage_call_counts": {
+          "decompress_calls": 302,
+          "native_verify_ffi_calls": 32,
+          "portable_reverify_calls": 16,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 1.420082,
+        "p95_ms": 1.422194,
+        "min_ms": 1.417137,
+        "max_ms": 1.424017,
+        "median_us_per_vec": 4.7023,
+        "stage_call_counts": {
+          "decompress_calls": 302,
+          "native_verify_ffi_calls": 16,
+          "native_valid_calls": 0,
+          "native_reject_calls": 16,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 16
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.5413,
+        "latency_reduction_pct": 35.12,
+        "native_ffi_calls_eliminated": 16,
+        "portable_reverify_calls_eliminated": 16
+      }
+    },
+    {
+      "slice_id": "secp256k1_bitcoin_full",
+      "profile": "Secp256k1BitcoinDer",
+      "curve": "secp256k1",
+      "slice_kind": "full_corpus",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_bitcoin_test.json",
+      "corpus_sha256": "d3729ce83ff9740c45e74921009a4061eff6c09185b8dd1225ccd06ac57048a4",
+      "vectors": 464,
+      "valid": 162,
+      "invalid_signature": 65,
+      "malformed_input": 237,
+      "reason_counts": {
+        "MalformedInputError:HighSDerSignature": 5,
+        "Valid:Valid": 162,
+        "MalformedInputError:MalformedDerSignature": 232,
+        "InvalidSignature:VerifyEquationFailed": 11,
+        "InvalidSignature:ZeroComponent": 7,
+        "InvalidSignature:OutOfRangeComponent": 42,
+        "InvalidSignature:InfinityResult": 5
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "5c72da7763d0a80d18a3388ca36eea84b42ae07f0a42f967cae8a7a6e9f3a5dd",
+      "transcript_sha256_candidate": "5c72da7763d0a80d18a3388ca36eea84b42ae07f0a42f967cae8a7a6e9f3a5dd",
+      "baseline": {
+        "median_ms": 5.095175,
+        "p95_ms": 5.112839,
+        "min_ms": 5.081143,
+        "max_ms": 5.132055,
+        "median_us_per_vec": 10.981,
+        "stage_call_counts": {
+          "decompress_calls": 464,
+          "native_verify_ffi_calls": 194,
+          "portable_reverify_calls": 16,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 4.307587,
+        "p95_ms": 4.319538,
+        "min_ms": 4.301379,
+        "max_ms": 4.345074,
+        "median_us_per_vec": 9.2836,
+        "stage_call_counts": {
+          "decompress_calls": 464,
+          "native_verify_ffi_calls": 178,
+          "native_valid_calls": 162,
+          "native_reject_calls": 16,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 16
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.1828,
+        "latency_reduction_pct": 15.46,
+        "native_ffi_calls_eliminated": 16,
+        "portable_reverify_calls_eliminated": 16
+      }
+    },
+    {
+      "slice_id": "p256_der_valid",
+      "profile": "P256Der",
+      "curve": "p256",
+      "slice_kind": "valid_only",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_test.json",
+      "corpus_sha256": "182db4f3e230f6f9fa9f800d2a614dede30284b8e8438bbfe1171905402e9332",
+      "vectors": 174,
+      "valid": 174,
+      "invalid_signature": 0,
+      "malformed_input": 0,
+      "reason_counts": {
+        "Valid:Valid": 174
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "f880f2614c22b968621b13551d25c93e26149a9adffeee6e9d5f7db21ddcbaca",
+      "transcript_sha256_candidate": "f880f2614c22b968621b13551d25c93e26149a9adffeee6e9d5f7db21ddcbaca",
+      "baseline": {
+        "median_ms": 5.841174,
+        "p95_ms": 5.853317,
+        "min_ms": 5.829654,
+        "max_ms": 5.875733,
+        "median_us_per_vec": 33.57,
+        "stage_call_counts": {
+          "decompress_calls": 174,
+          "native_verify_ffi_calls": 174,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 5.835218,
+        "p95_ms": 5.850961,
+        "min_ms": 5.82597,
+        "max_ms": 5.851074,
+        "median_us_per_vec": 33.5357,
+        "stage_call_counts": {
+          "decompress_calls": 174,
+          "native_verify_ffi_calls": 174,
+          "native_valid_calls": 174,
+          "native_reject_calls": 0,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.001,
+        "latency_reduction_pct": 0.1,
+        "native_ffi_calls_eliminated": 0,
+        "portable_reverify_calls_eliminated": 0
+      }
+    },
+    {
+      "slice_id": "p256_der_invalid",
+      "profile": "P256Der",
+      "curve": "p256",
+      "slice_kind": "invalid_only",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_test.json",
+      "corpus_sha256": "182db4f3e230f6f9fa9f800d2a614dede30284b8e8438bbfe1171905402e9332",
+      "vectors": 310,
+      "valid": 0,
+      "invalid_signature": 59,
+      "malformed_input": 251,
+      "reason_counts": {
+        "MalformedInputError:MalformedDerSignature": 251,
+        "InvalidSignature:VerifyEquationFailed": 18,
+        "InvalidSignature:OutOfRangeComponent": 36,
+        "InvalidSignature:InfinityResult": 5
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "6923a3a2948e62ea4fef4abe6b55148d90f2702ced1a1df77da44981c7813c50",
+      "transcript_sha256_candidate": "6923a3a2948e62ea4fef4abe6b55148d90f2702ced1a1df77da44981c7813c50",
+      "baseline": {
+        "median_ms": 5.166999,
+        "p95_ms": 5.178967,
+        "min_ms": 5.158471,
+        "max_ms": 5.185943,
+        "median_us_per_vec": 16.6677,
+        "stage_call_counts": {
+          "decompress_calls": 310,
+          "native_verify_ffi_calls": 46,
+          "portable_reverify_calls": 23,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 2.419419,
+        "p95_ms": 2.42422,
+        "min_ms": 2.41614,
+        "max_ms": 2.425211,
+        "median_us_per_vec": 7.8046,
+        "stage_call_counts": {
+          "decompress_calls": 310,
+          "native_verify_ffi_calls": 23,
+          "native_valid_calls": 0,
+          "native_reject_calls": 23,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 23
+        }
+      },
+      "delta": {
+        "speedup_ratio": 2.1356,
+        "latency_reduction_pct": 53.18,
+        "native_ffi_calls_eliminated": 23,
+        "portable_reverify_calls_eliminated": 23
+      }
+    },
+    {
+      "slice_id": "p256_der_full",
+      "profile": "P256Der",
+      "curve": "p256",
+      "slice_kind": "full_corpus",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_test.json",
+      "corpus_sha256": "182db4f3e230f6f9fa9f800d2a614dede30284b8e8438bbfe1171905402e9332",
+      "vectors": 484,
+      "valid": 174,
+      "invalid_signature": 59,
+      "malformed_input": 251,
+      "reason_counts": {
+        "Valid:Valid": 174,
+        "MalformedInputError:MalformedDerSignature": 251,
+        "InvalidSignature:VerifyEquationFailed": 18,
+        "InvalidSignature:OutOfRangeComponent": 36,
+        "InvalidSignature:InfinityResult": 5
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "56390e639848dd935c914e1b916e3be67402611df4d4bbeb531a501d55c75843",
+      "transcript_sha256_candidate": "56390e639848dd935c914e1b916e3be67402611df4d4bbeb531a501d55c75843",
+      "baseline": {
+        "median_ms": 11.009325,
+        "p95_ms": 11.023213,
+        "min_ms": 10.99414,
+        "max_ms": 11.024973,
+        "median_us_per_vec": 22.7465,
+        "stage_call_counts": {
+          "decompress_calls": 484,
+          "native_verify_ffi_calls": 220,
+          "portable_reverify_calls": 23,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 8.255981,
+        "p95_ms": 8.268189,
+        "min_ms": 8.24891,
+        "max_ms": 8.271373,
+        "median_us_per_vec": 17.0578,
+        "stage_call_counts": {
+          "decompress_calls": 484,
+          "native_verify_ffi_calls": 197,
+          "native_valid_calls": 174,
+          "native_reject_calls": 23,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 23
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.3335,
+        "latency_reduction_pct": 25.01,
+        "native_ffi_calls_eliminated": 23,
+        "portable_reverify_calls_eliminated": 23
+      }
+    },
+    {
+      "slice_id": "secp256k1_der_valid",
+      "profile": "Secp256k1Der",
+      "curve": "secp256k1",
+      "slice_kind": "valid_only",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_test.json",
+      "corpus_sha256": "43db761c0a2eae71fb0755d355d5130e28ce64a5b07846cf27e7072082597a81",
+      "vectors": 168,
+      "valid": 168,
+      "invalid_signature": 0,
+      "malformed_input": 0,
+      "reason_counts": {
+        "Valid:Valid": 168
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "23574dd514a7878c587c3661caa49742385db8ed41caf6e9cb1cc7f5675e56a7",
+      "transcript_sha256_candidate": "23574dd514a7878c587c3661caa49742385db8ed41caf6e9cb1cc7f5675e56a7",
+      "baseline": {
+        "median_ms": 2.99993,
+        "p95_ms": 3.030107,
+        "min_ms": 2.981835,
+        "max_ms": 3.037418,
+        "median_us_per_vec": 17.8567,
+        "stage_call_counts": {
+          "decompress_calls": 168,
+          "native_verify_ffi_calls": 168,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 2.992863,
+        "p95_ms": 3.033182,
+        "min_ms": 2.979535,
+        "max_ms": 3.042318,
+        "median_us_per_vec": 17.8147,
+        "stage_call_counts": {
+          "decompress_calls": 168,
+          "native_verify_ffi_calls": 168,
+          "native_valid_calls": 168,
+          "native_reject_calls": 0,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.0024,
+        "latency_reduction_pct": 0.24,
+        "native_ffi_calls_eliminated": 0,
+        "portable_reverify_calls_eliminated": 0
+      }
+    },
+    {
+      "slice_id": "secp256k1_der_invalid",
+      "profile": "Secp256k1Der",
+      "curve": "secp256k1",
+      "slice_kind": "invalid_only",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_test.json",
+      "corpus_sha256": "43db761c0a2eae71fb0755d355d5130e28ce64a5b07846cf27e7072082597a81",
+      "vectors": 308,
+      "valid": 0,
+      "invalid_signature": 58,
+      "malformed_input": 250,
+      "reason_counts": {
+        "MalformedInputError:MalformedDerSignature": 250,
+        "InvalidSignature:VerifyEquationFailed": 17,
+        "InvalidSignature:OutOfRangeComponent": 36,
+        "InvalidSignature:InfinityResult": 5
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "50230cc75423572579700ee42706adf71564554bb42a68dd845e91cf5cb9216a",
+      "transcript_sha256_candidate": "50230cc75423572579700ee42706adf71564554bb42a68dd845e91cf5cb9216a",
+      "baseline": {
+        "median_ms": 2.639179,
+        "p95_ms": 2.648636,
+        "min_ms": 2.63182,
+        "max_ms": 2.649132,
+        "median_us_per_vec": 8.5688,
+        "stage_call_counts": {
+          "decompress_calls": 308,
+          "native_verify_ffi_calls": 44,
+          "portable_reverify_calls": 22,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 1.634253,
+        "p95_ms": 1.639485,
+        "min_ms": 1.630541,
+        "max_ms": 1.639996,
+        "median_us_per_vec": 5.306,
+        "stage_call_counts": {
+          "decompress_calls": 308,
+          "native_verify_ffi_calls": 22,
+          "native_valid_calls": 0,
+          "native_reject_calls": 22,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 22
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.6149,
+        "latency_reduction_pct": 38.08,
+        "native_ffi_calls_eliminated": 22,
+        "portable_reverify_calls_eliminated": 22
+      }
+    },
+    {
+      "slice_id": "secp256k1_der_full",
+      "profile": "Secp256k1Der",
+      "curve": "secp256k1",
+      "slice_kind": "full_corpus",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_test.json",
+      "corpus_sha256": "43db761c0a2eae71fb0755d355d5130e28ce64a5b07846cf27e7072082597a81",
+      "vectors": 476,
+      "valid": 168,
+      "invalid_signature": 58,
+      "malformed_input": 250,
+      "reason_counts": {
+        "Valid:Valid": 168,
+        "MalformedInputError:MalformedDerSignature": 250,
+        "InvalidSignature:VerifyEquationFailed": 17,
+        "InvalidSignature:OutOfRangeComponent": 36,
+        "InvalidSignature:InfinityResult": 5
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "4282122c7eabc393ff0ff4cc51773220a5aa6d0d33349e30250014ddc4b74345",
+      "transcript_sha256_candidate": "4282122c7eabc393ff0ff4cc51773220a5aa6d0d33349e30250014ddc4b74345",
+      "baseline": {
+        "median_ms": 5.640262,
+        "p95_ms": 5.653975,
+        "min_ms": 5.629814,
+        "max_ms": 5.665734,
+        "median_us_per_vec": 11.8493,
+        "stage_call_counts": {
+          "decompress_calls": 476,
+          "native_verify_ffi_calls": 212,
+          "portable_reverify_calls": 22,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 4.625036,
+        "p95_ms": 4.632796,
+        "min_ms": 4.611852,
+        "max_ms": 4.641468,
+        "median_us_per_vec": 9.7165,
+        "stage_call_counts": {
+          "decompress_calls": 476,
+          "native_verify_ffi_calls": 190,
+          "native_valid_calls": 168,
+          "native_reject_calls": 22,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 22
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.2195,
+        "latency_reduction_pct": 18,
+        "native_ffi_calls_eliminated": 22,
+        "portable_reverify_calls_eliminated": 22
+      }
+    },
+    {
+      "slice_id": "secp256k1_p1363_valid",
+      "profile": "Secp256k1P1363",
+      "curve": "secp256k1",
+      "slice_kind": "valid_only",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_p1363_test.json",
+      "corpus_sha256": "7a339efc7134fb2495cd32afdbd692e0f86427d3c24e9073f6a7d858bb8788d2",
+      "vectors": 167,
+      "valid": 167,
+      "invalid_signature": 0,
+      "malformed_input": 0,
+      "reason_counts": {
+        "Valid:Valid": 167
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "41a2a44802fe13687ca144bb969b2873fb5296449c251f27ca984dbc24881e84",
+      "transcript_sha256_candidate": "41a2a44802fe13687ca144bb969b2873fb5296449c251f27ca984dbc24881e84",
+      "baseline": {
+        "median_ms": 2.958091,
+        "p95_ms": 2.966426,
+        "min_ms": 2.946987,
+        "max_ms": 2.966923,
+        "median_us_per_vec": 17.7131,
+        "stage_call_counts": {
+          "decompress_calls": 167,
+          "native_verify_ffi_calls": 167,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 2.954208,
+        "p95_ms": 2.968192,
+        "min_ms": 2.944656,
+        "max_ms": 2.968607,
+        "median_us_per_vec": 17.6899,
+        "stage_call_counts": {
+          "decompress_calls": 167,
+          "native_verify_ffi_calls": 167,
+          "native_valid_calls": 167,
+          "native_reject_calls": 0,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.0013,
+        "latency_reduction_pct": 0.13,
+        "native_ffi_calls_eliminated": 0,
+        "portable_reverify_calls_eliminated": 0
+      }
+    },
+    {
+      "slice_id": "secp256k1_p1363_invalid",
+      "profile": "Secp256k1P1363",
+      "curve": "secp256k1",
+      "slice_kind": "invalid_only",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_p1363_test.json",
+      "corpus_sha256": "7a339efc7134fb2495cd32afdbd692e0f86427d3c24e9073f6a7d858bb8788d2",
+      "vectors": 85,
+      "valid": 0,
+      "invalid_signature": 53,
+      "malformed_input": 32,
+      "reason_counts": {
+        "MalformedInputError:MalformedSig64": 32,
+        "InvalidSignature:VerifyEquationFailed": 12,
+        "InvalidSignature:OutOfRangeComponent": 36,
+        "InvalidSignature:InfinityResult": 5
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "b6605df0f7e1e0426a163f69e34de94e9aa47d6e7b6306e33f0c2be4bbd66151",
+      "transcript_sha256_candidate": "b6605df0f7e1e0426a163f69e34de94e9aa47d6e7b6306e33f0c2be4bbd66151",
+      "baseline": {
+        "median_ms": 1.56491,
+        "p95_ms": 1.570061,
+        "min_ms": 1.560189,
+        "max_ms": 1.572366,
+        "median_us_per_vec": 18.4107,
+        "stage_call_counts": {
+          "decompress_calls": 85,
+          "native_verify_ffi_calls": 34,
+          "portable_reverify_calls": 17,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 0.804687,
+        "p95_ms": 0.807918,
+        "min_ms": 0.801375,
+        "max_ms": 0.80979,
+        "median_us_per_vec": 9.4669,
+        "stage_call_counts": {
+          "decompress_calls": 85,
+          "native_verify_ffi_calls": 17,
+          "native_valid_calls": 0,
+          "native_reject_calls": 17,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 17
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.9447,
+        "latency_reduction_pct": 48.58,
+        "native_ffi_calls_eliminated": 17,
+        "portable_reverify_calls_eliminated": 17
+      }
+    },
+    {
+      "slice_id": "secp256k1_p1363_full",
+      "profile": "Secp256k1P1363",
+      "curve": "secp256k1",
+      "slice_kind": "full_corpus",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_p1363_test.json",
+      "corpus_sha256": "7a339efc7134fb2495cd32afdbd692e0f86427d3c24e9073f6a7d858bb8788d2",
+      "vectors": 252,
+      "valid": 167,
+      "invalid_signature": 53,
+      "malformed_input": 32,
+      "reason_counts": {
+        "Valid:Valid": 167,
+        "MalformedInputError:MalformedSig64": 32,
+        "InvalidSignature:VerifyEquationFailed": 12,
+        "InvalidSignature:OutOfRangeComponent": 36,
+        "InvalidSignature:InfinityResult": 5
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "ddf02fa30a6ce3a3f74c9f8cd35f2d9f7082980534eed9fedf98612ec673f6f6",
+      "transcript_sha256_candidate": "ddf02fa30a6ce3a3f74c9f8cd35f2d9f7082980534eed9fedf98612ec673f6f6",
+      "baseline": {
+        "median_ms": 4.527736,
+        "p95_ms": 4.533656,
+        "min_ms": 4.519512,
+        "max_ms": 4.536456,
+        "median_us_per_vec": 17.9672,
+        "stage_call_counts": {
+          "decompress_calls": 252,
+          "native_verify_ffi_calls": 201,
+          "portable_reverify_calls": 17,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 3.760063,
+        "p95_ms": 3.767791,
+        "min_ms": 3.754927,
+        "max_ms": 3.769646,
+        "median_us_per_vec": 14.9209,
+        "stage_call_counts": {
+          "decompress_calls": 252,
+          "native_verify_ffi_calls": 184,
+          "native_valid_calls": 167,
+          "native_reject_calls": 17,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 17
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.2042,
+        "latency_reduction_pct": 16.95,
+        "native_ffi_calls_eliminated": 17,
+        "portable_reverify_calls_eliminated": 17
+      }
+    },
+    {
+      "slice_id": "p256_p1363_valid",
+      "profile": "P256P1363",
+      "curve": "p256",
+      "slice_kind": "valid_only",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_p1363_test.json",
+      "corpus_sha256": "c60de693930e386c3a5472d08081623ef8504decc54b38ac01ec6b2a2575c986",
+      "vectors": 173,
+      "valid": 173,
+      "invalid_signature": 0,
+      "malformed_input": 0,
+      "reason_counts": {
+        "Valid:Valid": 173
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "d737fff1975948f2a1e67970a4e8ba4b10de4af5acbafc911d0fdedf5a841630",
+      "transcript_sha256_candidate": "d737fff1975948f2a1e67970a4e8ba4b10de4af5acbafc911d0fdedf5a841630",
+      "baseline": {
+        "median_ms": 5.801589,
+        "p95_ms": 5.822934,
+        "min_ms": 5.794118,
+        "max_ms": 5.837654,
+        "median_us_per_vec": 33.5352,
+        "stage_call_counts": {
+          "decompress_calls": 173,
+          "native_verify_ffi_calls": 173,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 5.799075,
+        "p95_ms": 5.80749,
+        "min_ms": 5.790323,
+        "max_ms": 5.807635,
+        "median_us_per_vec": 33.5207,
+        "stage_call_counts": {
+          "decompress_calls": 173,
+          "native_verify_ffi_calls": 173,
+          "native_valid_calls": 173,
+          "native_reject_calls": 0,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.0004,
+        "latency_reduction_pct": 0.04,
+        "native_ffi_calls_eliminated": 0,
+        "portable_reverify_calls_eliminated": 0
+      }
+    },
+    {
+      "slice_id": "p256_p1363_invalid",
+      "profile": "P256P1363",
+      "curve": "p256",
+      "slice_kind": "invalid_only",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_p1363_test.json",
+      "corpus_sha256": "c60de693930e386c3a5472d08081623ef8504decc54b38ac01ec6b2a2575c986",
+      "vectors": 89,
+      "valid": 0,
+      "invalid_signature": 54,
+      "malformed_input": 35,
+      "reason_counts": {
+        "MalformedInputError:MalformedSig64": 35,
+        "InvalidSignature:VerifyEquationFailed": 13,
+        "InvalidSignature:OutOfRangeComponent": 36,
+        "InvalidSignature:InfinityResult": 5
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "ae1607ddb042484e0d1acdaa6a360d98b2287584ac4318a03fb70de86bc7e9bd",
+      "transcript_sha256_candidate": "ae1607ddb042484e0d1acdaa6a360d98b2287584ac4318a03fb70de86bc7e9bd",
+      "baseline": {
+        "median_ms": 3.433546,
+        "p95_ms": 3.440906,
+        "min_ms": 3.42561,
+        "max_ms": 3.444474,
+        "median_us_per_vec": 38.5792,
+        "stage_call_counts": {
+          "decompress_calls": 89,
+          "native_verify_ffi_calls": 36,
+          "portable_reverify_calls": 18,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 1.303747,
+        "p95_ms": 1.30658,
+        "min_ms": 1.3013,
+        "max_ms": 1.310708,
+        "median_us_per_vec": 14.6488,
+        "stage_call_counts": {
+          "decompress_calls": 89,
+          "native_verify_ffi_calls": 18,
+          "native_valid_calls": 0,
+          "native_reject_calls": 18,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 18
+        }
+      },
+      "delta": {
+        "speedup_ratio": 2.6336,
+        "latency_reduction_pct": 62.03,
+        "native_ffi_calls_eliminated": 18,
+        "portable_reverify_calls_eliminated": 18
+      }
+    },
+    {
+      "slice_id": "p256_p1363_full",
+      "profile": "P256P1363",
+      "curve": "p256",
+      "slice_kind": "full_corpus",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256r1_sha256_p1363_test.json",
+      "corpus_sha256": "c60de693930e386c3a5472d08081623ef8504decc54b38ac01ec6b2a2575c986",
+      "vectors": 262,
+      "valid": 173,
+      "invalid_signature": 54,
+      "malformed_input": 35,
+      "reason_counts": {
+        "Valid:Valid": 173,
+        "MalformedInputError:MalformedSig64": 35,
+        "InvalidSignature:VerifyEquationFailed": 13,
+        "InvalidSignature:OutOfRangeComponent": 36,
+        "InvalidSignature:InfinityResult": 5
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "f9c03933e9888beea18f64cc93240c889a13c2929e80f29e7db04ec42995988b",
+      "transcript_sha256_candidate": "f9c03933e9888beea18f64cc93240c889a13c2929e80f29e7db04ec42995988b",
+      "baseline": {
+        "median_ms": 9.231792,
+        "p95_ms": 9.255568,
+        "min_ms": 9.225632,
+        "max_ms": 9.274416,
+        "median_us_per_vec": 35.2358,
+        "stage_call_counts": {
+          "decompress_calls": 262,
+          "native_verify_ffi_calls": 209,
+          "portable_reverify_calls": 18,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 7.094551,
+        "p95_ms": 7.10599,
+        "min_ms": 7.08676,
+        "max_ms": 7.108391,
+        "median_us_per_vec": 27.0784,
+        "stage_call_counts": {
+          "decompress_calls": 262,
+          "native_verify_ffi_calls": 191,
+          "native_valid_calls": 173,
+          "native_reject_calls": 18,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 18
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.3013,
+        "latency_reduction_pct": 23.15,
+        "native_ffi_calls_eliminated": 18,
+        "portable_reverify_calls_eliminated": 18
+      }
+    },
+    {
+      "slice_id": "secp256k1_cip49_full",
+      "profile": "Secp256k1Cip49",
+      "curve": "secp256k1",
+      "slice_kind": "full_corpus",
+      "corpus_file": "examples/oracles/ecdsa/wycheproof/ecdsa_secp256k1_sha256_p1363_test.json",
+      "corpus_sha256": "7a339efc7134fb2495cd32afdbd692e0f86427d3c24e9073f6a7d858bb8788d2",
+      "vectors": 252,
+      "valid": 95,
+      "invalid_signature": 95,
+      "malformed_input": 62,
+      "reason_counts": {
+        "InvalidSignature:HighSRejected": 80,
+        "MalformedInputError:MalformedSig64": 62,
+        "InvalidSignature:VerifyEquationFailed": 5,
+        "InvalidSignature:ZeroComponent": 6,
+        "Valid:Valid": 95,
+        "InvalidSignature:InfinityResult": 4
+      },
+      "batches": 25,
+      "warmup_batches": 2,
+      "per_vector_results_identical": true,
+      "transcript_sha256_baseline": "28d1dec5a02fc1702271855d5f5d73fc18909575e113378c7fca78db6ebe4381",
+      "transcript_sha256_candidate": "28d1dec5a02fc1702271855d5f5d73fc18909575e113378c7fca78db6ebe4381",
+      "baseline": {
+        "median_ms": 2.857739,
+        "p95_ms": 2.885147,
+        "min_ms": 2.843707,
+        "max_ms": 2.886923,
+        "median_us_per_vec": 11.3402,
+        "stage_call_counts": {
+          "decompress_calls": 252,
+          "native_verify_ffi_calls": 113,
+          "portable_reverify_calls": 9,
+          "infinity_disambig_calls": 0
+        }
+      },
+      "candidate": {
+        "median_ms": 2.425484,
+        "p95_ms": 2.450987,
+        "min_ms": 2.416524,
+        "max_ms": 2.456907,
+        "median_us_per_vec": 9.6249,
+        "stage_call_counts": {
+          "decompress_calls": 252,
+          "native_verify_ffi_calls": 104,
+          "native_valid_calls": 95,
+          "native_reject_calls": 9,
+          "portable_fallback_calls": 0,
+          "portable_reverify_calls": 0,
+          "infinity_disambig_calls": 9
+        }
+      },
+      "delta": {
+        "speedup_ratio": 1.1782,
+        "latency_reduction_pct": 15.13,
+        "native_ffi_calls_eliminated": 9,
+        "portable_reverify_calls_eliminated": 9
+      }
+    }
+  ],
+  "comparative_claim_gate": {
+    "all_transcripts_identical": true,
+    "all_corpora_matched": true,
+    "all_precedence_probes_identical": true,
+    "native_abi_codes_preserved_0_to_3": true,
+    "sfj_infinity_code_allocated": false,
+    "comparative_claim_allowed": true,
+    "notes": [
+      "Every Wycheproof vector in the 5 pinned corpora uses a valid compressed 33B SEC1 key, so key-first precedence requires 1 decompression per vector on both baseline and candidate.",
+      "Pre-key invalid inputs (unknown profile, malformed hex, bad SEC1 length/prefix, x >= p, uncompressed off-curve) execute 0 decompressions and 0 native/portable verify calls (verified across all 4 targets in libs/crypto_ecdsa/verify_precedence_wbtest.mbt).",
+      "Speedups on invalid-only (1.55x-2.64x) and full-corpus (1.18x-1.33x) slices come exclusively from eliminating the v0.3.1 3-pass native->portable->native->portable re-verification loop while keeping 100% identical per-vector outcomes, error codes, and InfinityResult discrimination.",
+      "Throughput receipt admission verifies the actual on-disk SHA-256 digests and exact byte sizes of both evaluated binaries (native_runner.exe and selune_mcw.exe), strictly separated from independent live library verification-equivalence replay."
+    ]
+  },
+  "canonical_payload_format": "v2 length-prefixed (<len>:<val>|) canonical SHA-256 over FR_HEADER, PROV(candidate_branch,candidate_base_commit,candidate_source_tree_sha256,all 13 sorted candidate_source_sha256 entries,compiler_identity,candidate_binary_identity), PREC(path,file_sha256,matrix_payload_sha256,executed_targets,c_abi_coverage,row_count,c_abi_rows_verified_live,all_precedence_probes_identical), all 5 sorted CORPUS pins, NR(self_check_checksums and 4 corpora timings), all 16 SLICE records (metadata,transcripts,baseline/candidate timings,all baseline+7 candidate stage counters,speedup_ratio), and GATE booleans",
+  "receipt_payload_sha256": "0dcca03566bf8542daeb5f3356539180cdd1a44c2a48f9b024640b1f549c2550"
+}

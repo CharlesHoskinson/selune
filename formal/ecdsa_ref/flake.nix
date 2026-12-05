@@ -38,7 +38,7 @@
       '';
     in {
       devShells.${system}.default = pkgs.mkShell {
-        packages = [ moonbit pkgs.elan pkgs.git pkgs.hyperfine ];
+        packages = [ moonbit pkgs.elan pkgs.git pkgs.hyperfine pkgs.clang ];
         shellHook = ''
           export MOON_CORE_OVERRIDE=${core}/core
           export MOON_TOOLCHAIN_ROOT=${moonbit}

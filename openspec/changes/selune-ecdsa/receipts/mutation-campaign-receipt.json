@@ -1,0 +1,30 @@
+{
+  "schema_version": "selune.mutation_campaign_receipt.v1",
+  "mode": "fast",
+  "generated_utc": "2026-12-01T22:42:03Z",
+  "git_head": "bf3f949",
+  "scoped_execution": true,
+  "summary": {
+    "total_mutants": 13,
+    "killed": 13,
+    "survived": 0,
+    "tool_errors": 0,
+    "kill_rate_pct": 100,
+    "zero_kill_layers": []
+  },
+  "results": [
+    {"id":"10-M01","family":"10-red-team","target_file":"libs/crypto_field/fe9.mbt","description":"fe9_secp_store_canon folds 976 instead of 977","outcome":"killed","killed_by":["unit-field","mirror-diff","warden-crypto"],"restored_sha256_verified":true},
+    {"id":"10-M06","family":"10-red-team","target_file":"libs/crypto_ffi/csrc/mbcrypto.c","description":"C RFC 6979 DRBG reuses first candidate regardless of retry_idx","outcome":"killed","killed_by":["ct-digest","warden-crypto"],"restored_sha256_verified":true},
+    {"id":"10-M09","family":"10-red-team","target_file":"libs/crypto_custody/file_sink_native.mbt","description":"FileJournalSink drops sequence < high_water_seq rollback check","outcome":"killed","killed_by":["unit-custody","ct-digest"],"restored_sha256_verified":true},
+    {"id":"10-M10","family":"10-red-team","target_file":"libs/crypto_codec/ecdsa_sig.mbt","description":"DER accepts redundant leading 0x00 in INTEGER","outcome":"killed","killed_by":["unit-codec","warden-crypto"],"restored_sha256_verified":true},
+    {"id":"02-P1","family":"02-moon-prove","target_file":"libs/crypto_field/fe9.mbt","description":"Stage-2 fold constant 31264UL mutated to 31263UL","outcome":"killed","killed_by":["unit-field","mirror-diff"],"restored_sha256_verified":true},
+    {"id":"02-K1","family":"02-moon-prove","target_file":"proofs/crypto/ecdsa_kernels.mbt","description":"ecdsa_ct_lookup_window_bound ignores byte (idx = 0UL)","outcome":"killed","killed_by":["prove-crypto","unit-proofs-crypto"],"restored_sha256_verified":true},
+    {"id":"06-M4","family":"06-algebraic","target_file":"libs/protocol_vocab/ecdsa_pipeline.mbt","description":"self_verify step removed from signing pipeline model","outcome":"killed","killed_by":["unit-vocab","unit-cat","unit-ecdsa"],"restored_sha256_verified":true},
+    {"id":"07-M1","family":"07-evidence","target_file":"libs/crypto_core/ct.mbt","description":"ct_select_u64 replaced by secret-dependent branch","outcome":"killed","killed_by":["ct-digest","warden-crypto"],"restored_sha256_verified":true},
+    {"id":"07-M5","family":"07-evidence","target_file":"libs/crypto_field/mont.mbt","description":"comment appended to mont.mbt plus touch on proof mirrors","outcome":"killed","killed_by":["warden-crypto","ct-digest"],"restored_sha256_verified":true},
+    {"id":"07-M6","family":"07-evidence","target_file":"openspec/changes/selune-ecdsa/obligations.mars","description":"code_pin SHA-256 truncated to 8-hex prefix","outcome":"killed","killed_by":["warden-crypto","mars-check"],"restored_sha256_verified":true},
+    {"id":"09-E1","family":"09-exhaustive","target_file":"libs/crypto_curve/secp256k1.mbt","description":"ProjectivePointSecp256k1::add_mixed sign flip","outcome":"killed","killed_by":["unit-curve-exh13"],"restored_sha256_verified":true},
+    {"id":"01-L1","family":"01-mars-ledger","target_file":"openspec/changes/selune-ecdsa/obligations.mars","description":"delete EvOracleReplayFourTarget evidence block","outcome":"killed","killed_by":["mars-check"],"restored_sha256_verified":true},
+    {"id":"LEAN-TRUE","family":"lean-soundness","target_file":"spec/silverfire_field_bv_proofs.lean","description":"weaken secp256k1_fe9_mul_no_u64_overflow to True := trivial","outcome":"killed","killed_by":["lean-audit"],"restored_sha256_verified":true}
+  ]
+}

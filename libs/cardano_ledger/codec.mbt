@@ -738,7 +738,26 @@ pub fn compute_script_integrity_hash(
 }
 
 ///|
+/// Compute `ScriptIntegrityHash` directly from active `PParams` cost models for `used_languages` (`8.6`, `8-15`).
+pub fn compute_script_integrity_hash_for_pparams(
+  witnesses : TxWitnessSet,
+  pp : PParams,
+  used_languages : Array[PlutusLanguage],
+) -> Result[String?, String] {
+  if witnesses.redeemers.length() == 0 && witnesses.datums.length() == 0 {
+    return Ok(None)
+  }
+  match pp.language_view_tag(used_languages) {
+    Err(e) => Err(e)
+    Ok(tag) => Ok(compute_script_integrity_hash(witnesses, lang_view_tag=tag))
+  }
+}
+
+///|
 /// Canonical CBOR encoding of a full `ConwayTx` (body + witness summary + phase2 flag + aux).
+/// For `UplcCekScript` witnesses, commits the actual admitted language tag and FLAT script bytes
+/// directly into the serialized transaction so `tx_serialized_size`, fees, and `bbody_hash`
+/// meter the real executed program bytes (`8.6`).
 pub fn encode_tx_cbor(tx : ConwayTx) -> Bytes {
   let body_bytes = encode_tx_body_cbor(tx.body)
   let vk_list : Array[CborValue] = []
@@ -749,7 +768,20 @@ pub fn encode_tx_cbor(tx : ConwayTx) -> Bytes {
   let sc_list : Array[CborValue] = []
   for i = 0; i < tx.witnesses.scripts.length(); i = i + 1 {
     let s = tx.witnesses.scripts[i]
-    sc_list.push(CArray([CText(s.script_hash), CUInt(s.size_bytes.to_uint64())]))
+    match s.program {
+      UplcCekScript(language~, flat_bytes~) =>
+        sc_list.push(
+          CArray([
+            CText(s.script_hash),
+            CUInt(language.tag_byte().to_uint64()),
+            CBytes(flat_bytes),
+          ]),
+        )
+      _ =>
+        sc_list.push(
+          CArray([CText(s.script_hash), CUInt(s.size_bytes.to_uint64())]),
+        )
+    }
   }
   let red_list : Array[CborValue] = []
   for i = 0; i < tx.witnesses.redeemers.length(); i = i + 1 {

@@ -3,6 +3,8 @@ pkgtype(kind: "library")
 import {
   "hoskinson/agentic_crypto_types" @crypto_types,
   "hoskinson/agentic_crypto_core" @core,
+  "hoskinson/agentic_crypto_proof_kernels" @proof_kernels,
+  "moonbitlang/core/debug",
 }
 
 import {
@@ -12,4 +14,5 @@ import {
 import {
   "hoskinson/agentic_crypto_types" @crypto_types,
   "hoskinson/agentic_crypto_core" @core,
+  "moonbitlang/core/debug",
 } for "test"

@@ -58,29 +58,33 @@ When `libs/formal_bridge/` and the `selune formal` CLI drivers (specified in `do
 
 ---
 
-## 2. Layer A & B Direct Engine Commands (Lean 4 `bv_decide`, LLVM-IR CT, CBMC, BINSEC/Rel, CryptoLine)
+## 2. Layer A & B Direct Engine Commands (Lean 4 Kernel Proofs + Native `bv_decide` Negative Controls, LLVM-IR CT, CBMC, BINSEC/Rel, CryptoLine)
 
-### 2.1 Lean 4 Algebraic Proofs, `bv_decide`, and Axiom Audit (`CAG-04`, `CAG-06`, `CAG-34`)
+### 2.1 Lean 4 Algebraic Proofs, Statement-Bound `ProofAudit`, and Axiom Audit (`CAG-04`, `CAG-06`, `CAG-34`)
 
 ```bash
 cd /home/hoskinson/moonbit-agentic-platform/spec
 systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=2G -- bash -s <<'EOF'
 set -euo pipefail
 ./verify_lean.sh
-rg -n '\bsorry\b|axiom ' ecdsa_algebra_proofs.lean ProofAudit.lean || echo "ZERO_SORRY_AND_CUSTOM_AXIOMS"
+# Positive L3 proofs MUST use standard core axioms only (native bv_decide stays in negative-control files only)
+rg -n '\bsorry\b|axiom ' ecdsa_algebra_proofs.lean silverfire_field_bv_proofs.lean ProofAudit.lean || echo "ZERO_SORRY_AND_CUSTOM_AXIOMS"
 EOF
 ```
 
-### 2.2 `moon prove` Dual-Prelude Contracts (`CAG-02`, `CAG-33`)
+### 2.2 `moon prove` Dual-Prelude Contracts with Pinned Solver (`CAG-02`, `CAG-33`)
+
+Use `./bin/selune prove` (which generates the `toolchain.lock`-pinned `--why3-config` and refuses unpinned solvers unless `SELUNE_ALLOW_UNPINNED_SOLVER=1` is set):
 
 ```bash
-cd /home/hoskinson/moonbit-agentic-platform/proofs/crypto
+cd /home/hoskinson/moonbit-agentic-platform
 systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=2G -- bash -s <<'EOF'
 set -euo pipefail
 export PATH="$HOME/.moon/bin:$PATH"
-moon prove --target-dir /mnt/ai-scratch/mbt-crypto-prove
-moon prove --machine-int --target-dir /mnt/ai-scratch/mbt-crypto-prove
-rm -rf /mnt/ai-scratch/mbt-crypto-prove
+./bin/selune prove proofs/crypto
+./bin/selune prove --machine-int proofs/crypto
+# In-place production proof kernels (when libs/crypto_proof_kernels is present):
+test -d libs/crypto_proof_kernels && ./bin/selune prove libs/crypto_proof_kernels && ./bin/selune prove --machine-int libs/crypto_proof_kernels
 EOF
 ```
 
@@ -274,18 +278,32 @@ set -euo pipefail
 export PATH="$HOME/.moon/bin:$PATH"
 # 1. Four-target pure crypto tests (native, wasm-gc, wasm, js)
 for tgt in native wasm-gc wasm js; do
-  (cd libs/crypto_ecdsa && moon test --target "$tgt" --deny-warn --target-dir "/mnt/ai-scratch/mbt-ecdsa-${tgt}")
-  rm -rf "/mnt/ai-scratch/mbt-ecdsa-${tgt}"
+  (cd libs/crypto_ecdsa && moon test --target "${tgt:?}" --deny-warn --target-dir "/mnt/ai-scratch/mbt-ecdsa-${tgt:?}")
+  rm -rf "/mnt/ai-scratch/mbt-ecdsa-${tgt:?}"
 done
 # 2. Native Wycheproof v1 suite
 (cd libs/crypto_ecdsa && moon test --target native --deny-warn --target-dir /mnt/ai-scratch/mbt-wyche wycheproof_native)
 rm -rf /mnt/ai-scratch/mbt-wyche
-# 3. Quint custody clean model + all 10 single-fault mutants (each mutant MUST exit non-zero)
-quint run --invariant=inv_all models/quint/ecdsa_custody.qnt
+# 3. Quint custody clean model + all single-fault mutants
+# A mutant kill requires exit code 1, a `[violation]` line, AND the expected invariant name;
+# any `error: [QNT` line classifies strictly as `tool-error` (NEVER a kill).
+quint run --invariant=invAll models/quint/ecdsa_custody.qnt
 for mut in models/quint/ecdsa_custody_mutants/m*.qnt; do
-  if quint run --invariant=inv_all "$mut" >/dev/null 2>&1; then
+  set +e
+  out="$(quint run --invariant=invAll "$mut" 2>&1)"
+  rc=$?
+  set -e
+  if printf '%s\n' "$out" | rg -q 'error: \[QNT'; then
+    echo "TOOL-ERROR (not a kill): $mut"
+    exit 2
+  fi
+  if [ "$rc" -eq 0 ]; then
     echo "FAIL: mutant survived -> $mut"
     exit 1
+  fi
+  if [ "$rc" -ne 1 ] || ! printf '%s\n' "$out" | rg -q '\[violation\]' || ! printf '%s\n' "$out" | rg -q 'invAll'; then
+    echo "TOOL-ERROR (unexpected exit=$rc or missing [violation]/invAll): $mut"
+    exit 2
   fi
   echo "KILLED: $mut"
 done
@@ -301,6 +319,17 @@ Run this gate before handing a protocol build to three disjoint adversarial audi
 ```bash
 cd /home/hoskinson/moonbit-agentic-platform
 (cd docs/crypto-assurance/sources && sha256sum -c MANIFEST.sha256)
-jq -e '(.gates | length) == 36 and (.domains | length) == 8' docs/crypto-assurance/crypto-hard-gate-checklist.json
+jq -e '
+  (.gates | length) == 36
+  and (.domains | length) == 8
+  and ([.gates[] | select(.severity == "HardBlock" and ((.receipt_paths // []) | length) == 0)] | length) == 0
+  and ([.gates[] | select((.lattice_floor // "") | test("^L[0-3]$") | not)] | length) == 0
+' docs/crypto-assurance/crypto-hard-gate-checklist.json
+jq -r '.gates[].receipt_paths[]' docs/crypto-assurance/crypto-hard-gate-checklist.json | sort -u | while read -r p; do
+  test -s "$p" && jq -e 'type == "object" and (keys | length) > 0' "$p" >/dev/null
+done
 test "$(find docs/crypto-assurance skills/crypto-assurance -name '*.py' | wc -l)" -eq 0
+./bin/selune mbti-refresh --dry-run
+./bin/selune warden gate
+./bin/selune hygiene
 ```

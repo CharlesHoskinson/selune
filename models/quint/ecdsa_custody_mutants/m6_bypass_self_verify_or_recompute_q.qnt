@@ -12,6 +12,11 @@ module m6_bypass_self_verify_or_recompute_q {
     MUT_CROSS_CURVE_KEY_REUSE = false,
     MUT_DIGEST_TOCTOU = false,
     MUT_DROP_PENDING_ON_RESTART = false,
+    MUT_IDENTITY_FROM_LABEL = false,
+    MUT_ANCHOR_INSIDE_JOURNAL = false,
+    MUT_RELOAD_CURVE_SWAP = false,
+    MUT_DROP_DIGEST_FROM_KINPUT = false,
+    MUT_SKIP_DIR_FSYNC = false,
   ).* from "../ecdsa_custody_core"
 
   run m6RecomputeQFromFaultedDBreaksInvTest = {
@@ -22,7 +27,10 @@ module m6_bypass_self_verify_or_recompute_q {
       .then(deriveK("z1"))
       .then(signCore(true))
       .then(selfVerifyBuggyRecomputeQ)
-      .then(record)
+      .then(writePending)
+      .then(fsyncFile)
+      .then(fsyncDir)
+      .then(ackCommit)
       .then(release)
       .expect(not(invSelfVerifyStoredQBeforeRelease))
   }
@@ -34,7 +42,10 @@ module m6_bypass_self_verify_or_recompute_q {
       .then(reserve(0))
       .then(deriveK("z1"))
       .then(signCore(false))
-      .then(record)
+      .then(writePending)
+      .then(fsyncFile)
+      .then(fsyncDir)
+      .then(ackCommit)
       .then(release)
       .expect(not(invSelfVerifyStoredQBeforeRelease))
   }

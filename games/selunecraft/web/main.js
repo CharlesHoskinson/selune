@@ -551,7 +551,7 @@ function getAudioTransportStatus() {
     : routeStatus === "loading" ? 2
     : 1;
   const hasQualifiedSignal = Boolean(verified && (ad?.meters?.musicRms ?? 0) > 0.0005);
-  // Proved prompt-visibility decision routed directly through @formal_kernels.audio_prompt_visible (no JS fallback; Fable R-3)
+  // Proved prompt-visibility decision routed directly through @formal_kernels.audio_prompt_visible (no JS fallback; R-3)
   const promptVisible = Boolean(mbt.mc_audio_prompt_visible(true, muted, statusCode | 0, hasQualifiedSignal));
 
   if (routeStatus === "retry" || pb === "retry" || pb === "blocked" || pb === "failed") {
@@ -1149,7 +1149,7 @@ function armLockTimeout(attemptId) {
     activeLockRequestId = 0;
     lockState = "None";
     timedOutLockExitPending = true;
-    // SOL-R1-03: For non-Promise void-return requestPointerLock APIs, hold the abandoned
+    // R1-03: For non-Promise void-return requestPointerLock APIs, hold the abandoned
     // request latched until DOM pointerlockchange/pointerlockerror settles so a late acquire
     // from A can NEVER be mistaken for a replacement request B (drag/IJKL stays usable).
     if (pendingVoidLock) {
@@ -1171,7 +1171,7 @@ function requestCanvasPointerLock(opts = {}) {
   const pendingNow = isLockPending() || Boolean(pendingBrowserLockPromise) || voidLockAbandonedUntilSettled;
   const wantRawRequested = Boolean(!IS_LINUX_PLATFORM && Boolean(opts.wantRaw));
 
-  // Proved pointer-lock admission policy routed directly through @formal_kernels.nav_lock_policy (SOL-R1-01 / Fable H-1)
+  // Proved pointer-lock admission policy routed directly through @formal_kernels.nav_lock_policy (R1-01 / H-1)
   const policy = mbt.mc_nav_lock_policy(
     hasAct,
     wantRawRequested,
@@ -1210,7 +1210,7 @@ function requestCanvasPointerLock(opts = {}) {
       p.then(() => {
         if (pendingBrowserLockPromise === p) pendingBrowserLockPromise = null;
         if (attemptId !== activeLockRequestId || reqEpoch !== inputEpoch || lockState === "Releasing" || !document.hasFocus()) {
-          // Stale completion A after timeout/cancellation: NEVER exit a newer replacement lock B! (SOL-R1-03)
+          // Stale completion A after timeout/cancellation: NEVER exit a newer replacement lock B! (R1-03)
           const ownedByNewer = activeLockRequestId > attemptId && activeLockEpoch === inputEpoch && document.hasFocus();
           if (!ownedByNewer && document.pointerLockElement === els.canvas) {
             exitCanvasPointerLock("Programmatic");
@@ -1676,7 +1676,7 @@ function bindEvents() {
     const now = performance.now();
     const realDomLocked = document.pointerLockElement === els.canvas;
     if (realDomLocked) {
-      // SOL-R1-03: Untagged DOM acquire MUST correspond to an active current-epoch authorized request
+      // R1-03: Untagged DOM acquire MUST correspond to an active current-epoch authorized request
       // with document focus and no unsettled abandoned void-return request; late/orphan acquires are released!
       const hasAuthorizedRequest = (isLockPending() || lockState === "Confirmed") &&
         activeLockRequestId > 0 &&
@@ -1772,7 +1772,7 @@ function bindEvents() {
     else resetInputOwnership("window_blur");
   });
 
-  // Parent launcher acknowledged save & exit handshake (`SC2-NAV-013`, `SOL-R1-05`)
+  // Parent launcher acknowledged save & exit handshake (`SC2-NAV-013`, `R1-05`)
   window.addEventListener("message", async (e) => {
     const selfOrigin = window.location.origin && window.location.origin !== "null" ? window.location.origin : "";
     if (!selfOrigin || e.origin !== selfOrigin) return;
@@ -2022,7 +2022,7 @@ function stepSimulation(dtSec) {
   mbt.mc_telemetry_push(2, performance.now() - t0);
   state = JSON.parse(raw);
 
-  // SC2-SFX-006 / SOL-R1-08: Publish current-frame listener pose with actual frameSeq & epoch
+  // SC2-SFX-006 / R1-08: Publish current-frame listener pose with actual frameSeq & epoch
   // BEFORE all audio effects and WITHOUT pre-sanitizing invalid coordinates!
   const rawEyeY = typeof state.eyeY === "number" ? state.eyeY : (typeof state.y === "number" ? state.y + 1.62 : NaN);
   audio.updateListener(state.x, rawEyeY, state.z, yaw, pitch, { frameSeq, epoch: inputEpoch });
@@ -2134,7 +2134,7 @@ function tick(now) {
     });
   }
   mbt.mc_telemetry_push(1, Math.max(0.05, performance.now() - cpuStart));
-  // Non-DOM ambient/OST audio scheduling runs outside DOM timing (`SOL-R1-04` / `Fable N-3`)
+  // Non-DOM ambient/OST audio scheduling runs outside DOM timing (`R1-04` / `N-3`)
   updateAmbientAudio(now);
   const domStart = performance.now();
   syncJourney();
@@ -2214,7 +2214,7 @@ function getFrameBudgetTrace() {
 }
 
 function registerDebugReadonly() {
-  // Pure read-only telemetry snapshot; zero production fault/mutation hooks exist (`SOL-R1-07`).
+  // Pure read-only telemetry snapshot; zero production fault/mutation hooks exist (`R1-07`).
   window.__selunecraftInputDebug = getInputDebugInfo;
   window.__selunecraftFrameBudgetTrace = getFrameBudgetTrace;
 }

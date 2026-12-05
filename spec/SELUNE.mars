@@ -2,6 +2,7 @@ mars 1.0
 module Selune version 1.0.0
 source markdown "../specifications/selune-platform.md" ids SEL-001..SEL-012
 source markdown "../specifications/selunecraft-e2e.md" ids SC-001..SC-006
+lean-import EscrowFacts from "../mars-next/examples/token_escrow/EscrowFacts.lean" sha256 "b73e8044333a7f3095b20d2eb52835f874982dc810dfe0479ad4b63e098ef44e"
 
 -- Selune MoonBit 1.0 RC1 Agentic Platform & SeluneCraft formal obligation ledger (MARS 1.0).
 -- Check:    ./bin/selune mars check spec/SELUNE.mars --fresh
@@ -105,6 +106,10 @@ trust LeanRuntime:
   flag unsafe `lcProof`
   flag unsafe `unsafeCast`
   flag unsafe `unsafeCast._proof_1`
+end
+
+constants NonVacuityNumerals:
+  math 0, 1
 end
 
 -- ============================================================================
@@ -662,6 +667,44 @@ requirement SEL_012:
   trace "specifications/selune-platform.md SEL-012; libs/crypto_ffi/; libs/mcp/; libs/cli/"
   THE `cli_mcp_crypto_beta_m8` SHALL PROVE "Pure C libmbcrypto bindings, stateless MCP and CLI tools, and beta-app checks operate end-to-end with zero Python runtime code."
   covers SEL-012
+end
+
+-- ============================================================================
+-- Machine-Checked Non-Vacuity & Negative-Control Obligations (`drop` controls)
+-- ============================================================================
+
+requirement SeluneCryptoCtSelectMaskBvProof:
+  status stubbed
+  scope implementation
+  priority MUST
+  owner "Platform integration maintainers"
+  code_pin "../libs/crypto_core/ct.mbt" sha256 "71815affd740e733d36bc13bb9afb9d949b76760d8ea277706d2f802107317fd" symbol "ct_select_u64"
+  trace "specifications/selune-platform.md SEL-012; ../openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json#SF-BV-CT-SELECT-U64"
+  subject c : `BitVec 64`
+  subject if_true : `BitVec 64`
+  subject if_false : `BitVec 64`
+  WHERE hc : `c = 0#64 ∨ c = 1#64`
+  THE `silverfire_ct_select_u64_sound` SHALL PROVE `(if_false ^^^ ((0#64 - c) &&& (if_true ^^^ if_false))) = (if c = 1#64 then if_true else if_false)`
+  proof lean_bv_decide `SF-BV-CT-SELECT-U64` receipt "../openspec/changes/selune-ecdsa/receipts/formal-bridge-impl-receipt.json" sha256 "7563efbf3cdd5847345354fd5472b89bf03e887b66729506a1a82cc19137ba1f"
+  witness `SF-BV-CT-SELECT-U64`
+  drop hc `SF-BV-NEG-CT-SELECT-BROKEN-MASK`
+  note "Machine-checked L3 Lean 4.35.0 constant-time select sub-obligation for SEL-012 with live-refuted broken-mask negative control. Does not discharge open SEL_012 end-to-end integration obligations."
+end
+
+requirement SelunePositiveBudgetDecrementNonVacuity:
+  trust LeanRuntime
+  status stubbed
+  scope implementation
+  priority MUST
+  owner "Platform formal verification"
+  subject amount : `Nat`
+  WHERE funded : `0 < amount`
+  THE `withdraw` SHALL PROVE `amount - 1 < amount`
+  proof lean `Escrow.withdraw`
+  witness `Escrow.fundedWitness`
+  drop funded `Escrow.fundedDrop`
+  fidelity exact
+  note "Pure-kernel Lean 4.35.0 premise-removal non-vacuity control (EscrowFacts.lean): proves dropping 0 < amount yields counterexample amount = 0 where saturating Nat subtraction fails strict decrement. Does not discharge open QueueImplementation or CellImplementation refinement obligations."
 end
 
 requirement SC_001:

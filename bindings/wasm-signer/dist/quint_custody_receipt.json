@@ -1,0 +1,187 @@
+{
+  "schema": "selune.wasm_signer.quint_custody_receipt.v1",
+  "evidenceLevel": "L1",
+  "generatedAt": "2026-12-02T02:38:11.455Z",
+  "toolchain": {
+    "quint": "0.35.0",
+    "node": "v26.13.1"
+  },
+  "model": {
+    "file": "models/quint/wasm_signing_custody.qnt",
+    "mainModule": "wasm_signing_custody",
+    "sha256": "e166a3b3f9f2ad4bd585b6549ddfa8c7b9544f747e49692daec5737fde2185e7",
+    "bounds": {
+      "maxSamples": 2000,
+      "maxSteps": 40,
+      "workers": 3,
+      "requests": 3,
+      "epochs": 2,
+      "opfsSlots": [
+        "A",
+        "B"
+      ]
+    },
+    "seed": 67,
+    "seedHex": "0x132d4c",
+    "obligationsCovered": [
+      "WASM-SIGN-010",
+      "WASM-SIGN-021",
+      "WASM-SIGN-024",
+      "WASM-SIGN-025",
+      "WASM-SIGN-026",
+      "WASM-SIGN-044",
+      "WASM-SIGN-045",
+      "WASM-SIGN-046"
+    ],
+    "invariantsChecked": [
+      "invSingleAttemptWorker",
+      "invApprovalOneUseAndEpoch",
+      "invDurableReservationBeforeKeyUse",
+      "invWipeBeforeCommitAndRelease",
+      "invInterruptedWorkerFenced",
+      "invExclusiveVaultLock",
+      "invMonotonicRecovery",
+      "invP256RevokeBeforeDelete"
+    ],
+    "cleanSimulationResult": "PASS",
+    "witnesses": {
+      "witnessCleanSignAndRelease": {
+        "observedTraces": 32,
+        "exploredTraces": 2000,
+        "percent": 1.6
+      },
+      "witnessTwoDistinctReleases": {
+        "observedTraces": 3,
+        "exploredTraces": 2000,
+        "percent": 0.15
+      },
+      "witnessWorkerDeathFenced": {
+        "observedTraces": 541,
+        "exploredTraces": 2000,
+        "percent": 27.05
+      },
+      "witnessTornSlotRecovery": {
+        "observedTraces": 1863,
+        "exploredTraces": 2000,
+        "percent": 93.15
+      },
+      "witnessDivergentSlotFenced": {
+        "observedTraces": 2000,
+        "exploredTraces": 2000,
+        "percent": 100
+      },
+      "witnessP256EnrollAndRevoke": {
+        "observedTraces": 1194,
+        "exploredTraces": 2000,
+        "percent": 59.7
+      },
+      "witnessEpochRotation": {
+        "observedTraces": 1893,
+        "exploredTraces": 2000,
+        "percent": 94.65
+      }
+    }
+  },
+  "mutants": {
+    "requiredKilled": 6,
+    "requiredTotal": 6,
+    "totalKilled": 8,
+    "totalMutants": 8,
+    "entries": [
+      {
+        "name": "omitted_wipe",
+        "brokenInvariant": "invWipeBeforeCommitAndRelease",
+        "obligation": "WASM-SIGN-025",
+        "tier": "required",
+        "file": "models/quint/wasm_signing_mutants/omitted_wipe.qnt",
+        "sha256": "9f370491221ae9dd0f0be075b5f34f599e3ff288bb217808c8b73491262c49c6",
+        "status": "KILLED",
+        "killedByDeterministicRunTest": true,
+        "killedBySimulation": true
+      },
+      {
+        "name": "lost_reservation",
+        "brokenInvariant": "invDurableReservationBeforeKeyUse",
+        "obligation": "WASM-SIGN-024",
+        "tier": "required",
+        "file": "models/quint/wasm_signing_mutants/lost_reservation.qnt",
+        "sha256": "619dcce57bceae943d90909cecf47ad3177c05a2b9d5189ada87c0fc5c807137",
+        "status": "KILLED",
+        "killedByDeterministicRunTest": true,
+        "killedBySimulation": true
+      },
+      {
+        "name": "early_release",
+        "brokenInvariant": "invWipeBeforeCommitAndRelease",
+        "obligation": "WASM-SIGN-025",
+        "tier": "required",
+        "file": "models/quint/wasm_signing_mutants/early_release.qnt",
+        "sha256": "f256d7c733db46fae1e6f0d3d492525dc3270d8cb8f6bfeccda5ae1df1c35ec6",
+        "status": "KILLED",
+        "killedByDeterministicRunTest": true,
+        "killedBySimulation": true
+      },
+      {
+        "name": "worker_reuse",
+        "brokenInvariant": "invSingleAttemptWorker",
+        "obligation": "WASM-SIGN-010",
+        "tier": "required",
+        "file": "models/quint/wasm_signing_mutants/worker_reuse.qnt",
+        "sha256": "94fb05588150b6bf687fc04ca0128dd1c107405bb6d44a56b85b6cfead3cb8c9",
+        "status": "KILLED",
+        "killedByDeterministicRunTest": true,
+        "killedBySimulation": true
+      },
+      {
+        "name": "stale_epoch_replay",
+        "brokenInvariant": "invApprovalOneUseAndEpoch",
+        "obligation": "WASM-SIGN-021",
+        "tier": "required",
+        "file": "models/quint/wasm_signing_mutants/stale_epoch_replay.qnt",
+        "sha256": "d7f81943b21a0dbbaee9cb4f1b9fb00d8f0e3848defde6d2fcab0b9ea0340b7d",
+        "status": "KILLED",
+        "killedByDeterministicRunTest": true,
+        "killedBySimulation": true
+      },
+      {
+        "name": "p256_delete_before_revoke",
+        "brokenInvariant": "invP256RevokeBeforeDelete",
+        "obligation": "WASM-SIGN-046",
+        "tier": "required",
+        "file": "models/quint/wasm_signing_mutants/p256_delete_before_revoke.qnt",
+        "sha256": "34ad50b46e822fd40016d76605567c6901efcbe40dc0df981f5e14fba510dede",
+        "status": "KILLED",
+        "killedByDeterministicRunTest": true,
+        "killedBySimulation": true
+      },
+      {
+        "name": "lockless_slot_write",
+        "brokenInvariant": "invExclusiveVaultLock",
+        "obligation": "WASM-SIGN-045",
+        "tier": "additional",
+        "file": "models/quint/wasm_signing_mutants/lockless_slot_write.qnt",
+        "sha256": "5469eb7d969ee83383646a496cc423f03e473ec81d356a52b2c01276fdcddcad",
+        "status": "KILLED",
+        "killedByDeterministicRunTest": true,
+        "killedBySimulation": true
+      },
+      {
+        "name": "accept_divergent_slots",
+        "brokenInvariant": "invMonotonicRecovery",
+        "obligation": "WASM-SIGN-026",
+        "tier": "additional",
+        "file": "models/quint/wasm_signing_mutants/accept_divergent_slots.qnt",
+        "sha256": "504ab380826c5699b12ee30a905669cf0bcf02be02af68d860aa20e355c7442d",
+        "status": "KILLED",
+        "killedByDeterministicRunTest": true,
+        "killedBySimulation": true
+      }
+    ]
+  },
+  "nonUpgradableBoundaries": [
+    "WASM-SIGN-030",
+    "WASM-SIGN-047",
+    "WASM-SIGN-048",
+    "WASM-SIGN-049"
+  ]
+}

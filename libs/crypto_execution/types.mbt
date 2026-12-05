@@ -831,6 +831,7 @@ pub(all) enum AdmissionDenial {
   WorkUnitLimit
   PerPeerItemLimit
   PerPeerByteLimit
+  CounterSaturated
 }
 
 ///|

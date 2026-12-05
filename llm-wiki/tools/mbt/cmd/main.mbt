@@ -6,12 +6,12 @@ fn print_usage() -> Unit {
   println("Usage: wiki-tool [--root <wiki_dir>] <command> [options]")
   println("")
   println("Commands:")
-  println("  lint [--root DIR] [--write-index] [--json]")
+  println("  lint [--root DIR] [--write-index] [--baseline-ref REF] [--require-baseline] [--json]")
   println("  index [--root DIR] [--rebuild|--write-index]")
   println("  status [--root DIR] [--json]")
   println("  query <term...> [--root DIR] [--max-hits N] [--json]")
   println("  log [--tail N] [--root DIR] [--json]")
-  println("  sim lint [--root DIR] [--max-days N] [--json]")
+  println("  sim lint [--root DIR] [--max-days N] [--baseline-ref REF] [--require-baseline] [--json]")
   println("  sim collect [--root DIR] [--metric NAME] [--since ISO] [--until ISO] [--save [PATH]] [--json]")
   println("  sim show [--all] [<id>] [--root DIR] [--json]")
   println("  sim prompt-pack [--root DIR] [--json]")
@@ -69,16 +69,28 @@ fn dispatch_sim(wiki_root : String, args : Array[String]) -> Int {
       0
     }
     "lint" => {
+      let (baseline, lint_args) = match
+        parse_baseline_flags_and_env(sub_args, "sim lint") {
+        Ok(v) => v
+        Err(msg) => {
+          host_eprintln(msg)
+          return 2
+        }
+      }
       let mut max_days = 7
       let mut as_json = false
       let mut i = 0
-      while i < sub_args.length() {
-        let a = sub_args[i]
+      while i < lint_args.length() {
+        let a = lint_args[i]
         if a == "--json" {
           as_json = true
           i = i + 1
-        } else if a == "--max-days" && i + 1 < sub_args.length() {
-          match @core.parse_int_opt(sub_args[i + 1]) {
+        } else if a == "--max-days" {
+          if i + 1 >= lint_args.length() {
+            host_eprintln("sim lint: missing value for --max-days")
+            return 2
+          }
+          match @core.parse_int_opt(lint_args[i + 1]) {
             Some(v) => max_days = v
             None => {
               host_eprintln("sim lint: bad --max-days value")
@@ -90,7 +102,7 @@ fn dispatch_sim(wiki_root : String, args : Array[String]) -> Int {
           i = i + 1
         }
       }
-      run_sim_lint(wiki_root, max_days, as_json)
+      run_sim_lint(wiki_root, max_days, as_json, baseline~)
     }
     "collect" => {
       let mut metric : String? = None
@@ -626,16 +638,24 @@ fn run_cli(raw_args : Array[String]) -> Int {
   }
   match cmd {
     "lint" => {
+      let (baseline, lint_args) = match
+        parse_baseline_flags_and_env(args, "lint") {
+        Ok(v) => v
+        Err(msg) => {
+          host_eprintln(msg)
+          return 2
+        }
+      }
       let mut write_index = false
       let mut as_json = false
-      for a in args {
+      for a in lint_args {
         if a == "--write-index" {
           write_index = true
         } else if a == "--json" {
           as_json = true
         }
       }
-      run_lint(wiki_root, write_index, as_json)
+      run_lint(wiki_root, write_index, as_json, baseline~)
     }
     "index" => {
       let mut rebuild = false

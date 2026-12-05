@@ -1,0 +1,934 @@
+{
+  "schema": "silverfire.jasmin.manifest.v1",
+  "schema_extensions": [
+    "silverfire.jasmin.repro.closure.v040"
+  ],
+  "round": "v0.4.0 Silverfire Closure C06 (SFC-012 Strict Raw Reproducibility Closure + SFC-013 Unconditional Full-Wire P-256 Gate + C01 ARM64 Extensibility)",
+  "scope": "secp256k1 & NIST P-256 Fp/Fn/SafeGCD62 + Coarse Point Verification, Decompression, and Guarded Vault CT Signing (x86-64 ADX/BMI2 Jasmin + ARMv8-A Hybrid C11 + Stock ARMv8-A Jasmin Leaves + Extensible C01 ARMv8-A Targets)",
+  "generated_utc": "2026-12-03T06:15:00Z",
+  "jasmin_version": "2026.09.0",
+  "toolchain": {
+    "muninn_aarch64": {
+      "os": "Omarchy Arch Linux ARM (aarch64)",
+      "cpu": "Cortex-X925 / Cortex-A725 (20 cores, HWCAP_DIT present)",
+      "clang": "clang version 23.1.3",
+      "gcc": "gcc (GCC) 16.1.1 20260430",
+      "ocaml_compiler_required": "5.3.0",
+      "ocaml_compiler_observed": "5.2.1",
+      "opam_version": "2.6.1",
+      "opam_switch_name": "selune-v040-5.3.0",
+      "opam_base_export_sha256": "cb6a3c3550de4a4add8d3c9aad1475c7b656c3b2ef32e5934fddf1f8ce1f8b86",
+      "opam_switch_export_sha256": null,
+      "canonical_build_path": "/tmp/selune-jasmin-repro-v040/libs/crypto_jasmin",
+      "binaries": {
+        "opam": {
+          "version": "2.6.1",
+          "path": "$HOME/.local/bin/opam",
+          "sha256": "8b24ef2f3f44a31763f54878454fb52afa1f2db7e00abed58b8d4e7ee7e290a6"
+        },
+        "ocamlopt_530": {
+          "version": "5.3.0",
+          "path": "$HOME/.opam/selune-v040-5.3.0/bin/ocamlopt.opt",
+          "sha256": "4987e6ab049d3c46c354ccb152841e9288e7a7064b740049ffb0f7fa2fd98809"
+        },
+        "jasminc": {
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasminc",
+          "sha256": "b4ad46491ef006e5916fb2d40070f4c189fa38cc9fcc6e0ab8d41bc78a923b96"
+        },
+        "jasmin-ct": {
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin-ct",
+          "sha256": "19f0358db3a36437b3c6ad0e9b5d2e1b9165b0594b0f5aa115bfdf7641a5905d"
+        },
+        "jasmin-checksafety": {
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin-checksafety",
+          "sha256": "626435f2ccc52f868d1271eb91b9fdcc33bd1968a2b6eadca7103cdadb3c737d"
+        },
+        "jasmin2ec": {
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin2ec",
+          "sha256": "f144394cafb5eb8ca80d11615f337506e2aa9af45ed557a524b15f4ac39ef2f2"
+        },
+        "jasmin2tex": {
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin2tex",
+          "sha256": "9c06f854c1a225db125d6dbb6ef789011184e603ac8437bdf77f4e58c4c02603"
+        },
+        "cbmc": {
+          "version": "6.11.0",
+          "path": "$HOME/.local/bin/cbmc",
+          "sha256": "497c8a37237b90efd05f09f8729159de11280a28bba1c3486677fe875de7f00f"
+        },
+        "bitwuzla": {
+          "version": "0.11.0",
+          "path": "$HOME/.local/bin/bitwuzla",
+          "sha256": "93a70162543eb0527988d522f0b8f1940c7002567b7ea9a59729fccb73ab96ef"
+        },
+        "binsec": {
+          "version": "0.11.3",
+          "path": "$HOME/.local/bin/binsec",
+          "sha256": "a44ef27d294521672b4f11d319ea820bb1d3b7d97009b1a26122b9b962b24279"
+        }
+      }
+    },
+    "huginn_x86_64": {
+      "os": "Omarchy Arch Linux (x86_64)",
+      "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus (24 cores, ADX + BMI2 present)",
+      "clang": "clang version 23.1.3",
+      "gcc": "gcc (GCC) 16.2.1 20260810",
+      "ocaml_compiler_required": "5.3.0",
+      "ocaml_compiler_observed": "5.3.0",
+      "opam_version": "2.6.1",
+      "opam_switch_name": "selune-v040-5.3.0",
+      "opam_base_export_sha256": "cb6a3c3550de4a4add8d3c9aad1475c7b656c3b2ef32e5934fddf1f8ce1f8b86",
+      "opam_switch_export_sha256": null,
+      "canonical_build_path": "/tmp/selune-jasmin-repro-v040/libs/crypto_jasmin",
+      "binaries": {
+        "opam": {
+          "version": "2.6.1",
+          "path": "$HOME/.local/bin/opam",
+          "sha256": "b533d393a6967150d6ef41cb3d71e147e93ecbabeb59e921aa412c0ae79ebe3d"
+        },
+        "ocamlopt_530": {
+          "version": "5.3.0",
+          "path": "$HOME/.opam/selune-v040-5.3.0/bin/ocamlopt.opt",
+          "sha256": "62a0b53763db812c74ee208ab93d8c1f9b853a2cf1f07dbfca408bfddc882455"
+        },
+        "jasminc": {
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasminc",
+          "sha256": "4f4fadf709e2c6dbdd40cac149406cce6b2e5c6e6bb9f8eccd0b16f9db5c92b4"
+        },
+        "jasmin-ct": {
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin-ct",
+          "sha256": "46bfa92b185db53e4fa62dcc6bd42546b23e87c1c3daf61e6d4afd9455edec3d"
+        },
+        "jasmin-checksafety": {
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin-checksafety",
+          "sha256": "3db6c6edbc5191f3ef99802f53bff38d6fb1252dae9d72ce242c9c0e4eb09fe9"
+        },
+        "jasmin2ec": {
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin2ec",
+          "sha256": "fa73151efa9aa1dcf03edeaff24bf0cb3fa3129fcdad4f95311b844c9276d7e5"
+        },
+        "jasmin2tex": {
+          "path": "$HOME/.local/opt/jasmin-2026.09.0/bin/jasmin2tex",
+          "sha256": "57100c52c13971374aa96d2e290094038854878e2201031b3f5ca1bbcc6c291a"
+        },
+        "bitwuzla": {
+          "version": "0.11.0",
+          "path": "$HOME/.local/bin/bitwuzla",
+          "sha256": "074849eb2c4092619a5a9d7b0629892e5f7eac1176261e6210b695084a916e66"
+        },
+        "binsec": {
+          "version": "0.11.3",
+          "path": "$HOME/.local/bin/binsec",
+          "sha256": "28fc32ec664f97ae91e22d220937deece87387812a968a941dae859a0d0ba464"
+        }
+      }
+    }
+  },
+  "artifacts": [
+    {
+      "id": "secp256k1_fp_x86_64",
+      "round": "R3",
+      "target_arch": "x86-64",
+      "isolation_class": "field_shared",
+      "source": "jazz/x86_64/secp256k1_fp.jazz",
+      "source_sha256": "9fb50ff4bc3780f44161423369f71a762e7da8ee6cf50d6dbc844bd7e3ac5777",
+      "generated_asm": "gen/x86_64/secp256k1_fp.s",
+      "generated_sha256_muninn": "a58c2a7729e6311b6b6fe6fa07ab410008ebfe8e6138f4b92e9058892613820f",
+      "generated_sha256_huginn": "a58c2a7729e6311b6b6fe6fa07ab410008ebfe8e6138f4b92e9058892613820f",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -stack-zero loopSCT -wall -o gen/x86_64/secp256k1_fp.s jazz/x86_64/secp256k1_fp.jazz",
+      "exports": [
+        "sfj_k1_fp_mul",
+        "sfj_k1_fp_sqr",
+        "sfj_k1_fp_add",
+        "sfj_k1_fp_sub",
+        "sfj_k1_fp_neg",
+        "sfj_k1_fp_cselect",
+        "sfj_k1_fp_inv_ct",
+        "sfj_k1_fp_sqrt_pub"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (8/8 slices, muninn & huginn)",
+        "jasmin_ct_sct": "PASS (8/8 slices, muninn & huginn)",
+        "jasmin_checksafety": "PASS (8/8 slices, mem_rp/ap/bp in [0; 32], muninn & huginn)",
+        "elf_note_gnu_stack_noexec": true,
+        "disassembly_counts": {
+          "mulx": 599,
+          "adcx": 956,
+          "adox": 445,
+          "div_idiv": 0
+        }
+      },
+      "strict_raw_parity_required": true,
+      "flags": "-arch x86-64 -stack-zero loopSCT -wall"
+    },
+    {
+      "id": "secp256k1_fn_x86_64",
+      "round": "R3",
+      "target_arch": "x86-64",
+      "isolation_class": "field_shared",
+      "source": "jazz/x86_64/secp256k1_fn.jazz",
+      "source_sha256": "ea5f0b2b5efe3022a653e8561828b3bc42f2dfaacf26417816d982a381fb0acb",
+      "generated_asm": "gen/x86_64/secp256k1_fn.s",
+      "generated_sha256_muninn": "30851ca77dde017cd34d6a8301b4eb3230c3e615c86200c2407684a901592923",
+      "generated_sha256_huginn": "30851ca77dde017cd34d6a8301b4eb3230c3e615c86200c2407684a901592923",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -stack-zero loopSCT -wall -o gen/x86_64/secp256k1_fn.s jazz/x86_64/secp256k1_fn.jazz",
+      "exports": [
+        "sfj_k1_fn_mul",
+        "sfj_k1_fn_add",
+        "sfj_k1_fn_sub",
+        "sfj_k1_fn_inv_ct"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (4/4 slices, muninn & huginn)",
+        "jasmin_ct_sct": "PASS (4/4 slices, muninn & huginn)",
+        "jasmin_checksafety": "PASS (4/4 slices, mem_rp/ap/bp in [0; 32], muninn & huginn)",
+        "elf_note_gnu_stack_noexec": true,
+        "disassembly_counts": {
+          "mulx": 80,
+          "adcx": 86,
+          "adox": 31,
+          "div_idiv": 0
+        }
+      },
+      "strict_raw_parity_required": true,
+      "flags": "-arch x86-64 -stack-zero loopSCT -wall"
+    },
+    {
+      "id": "sfj_arm_leaves_armv8a",
+      "round": "R3",
+      "target_arch": "armv8a",
+      "isolation_class": "arm_leaves_ct",
+      "source": "jazz/aarch64/sfj_arm_leaves.jazz",
+      "source_sha256": "721e2e2dcff94cf8c69d3d59f3832e52f1233e421da922c57955678c18da7c99",
+      "generated_asm": "gen/aarch64/sfj_arm_leaves.s",
+      "generated_sha256_muninn": "a23445d3891c0cdc7b6db93a8f5c0e26e8904b1fe872aef45848dbcda64dc625",
+      "generated_sha256_huginn": "a23445d3891c0cdc7b6db93a8f5c0e26e8904b1fe872aef45848dbcda64dc625",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch armv8a -stack-zero loop -wall -o gen/aarch64/sfj_arm_leaves.s jazz/aarch64/sfj_arm_leaves.jazz",
+      "exports": [
+        "sfj_arm_add256_ct",
+        "sfj_arm_cselect256_ct",
+        "sfj_arm_table_select_ct"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (3/3 slices, muninn & huginn)",
+        "elf_note_gnu_stack_noexec": true
+      },
+      "strict_raw_parity_required": true,
+      "flags": "-arch armv8a -stack-zero loop -wall"
+    },
+    {
+      "id": "p256_fp_mont_x86_64",
+      "round": "R4",
+      "target_arch": "x86-64",
+      "isolation_class": "field_shared",
+      "source": "jazz/x86_64/p256_fp_mont.jazz",
+      "source_sha256": "d19f8b32289c22aef3421d8662e28c793ca69b03fbac6d66ecd3cb0bee2e93e2",
+      "generated_asm": "gen/x86_64/p256_fp_mont.s",
+      "generated_sha256_muninn": "9a1f11d027f640fdf443a841f8bc4a0d45d592b8a0d472279ce7cbeeecae95d1",
+      "generated_sha256_huginn": "9a1f11d027f640fdf443a841f8bc4a0d45d592b8a0d472279ce7cbeeecae95d1",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -stack-zero loopSCT -wall -o gen/x86_64/p256_fp_mont.s jazz/x86_64/p256_fp_mont.jazz",
+      "exports": [
+        "sfj_p256_fp_to_mont",
+        "sfj_p256_fp_from_mont",
+        "sfj_p256_fp_mul_mont",
+        "sfj_p256_fp_sqr_mont",
+        "sfj_p256_fp_add",
+        "sfj_p256_fp_sub",
+        "sfj_p256_fp_neg",
+        "sfj_p256_fp_cselect",
+        "sfj_p256_fp_inv_ct",
+        "sfj_p256_fp_sqrt_pub"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (10/10 slices, muninn & huginn)",
+        "jasmin_ct_sct": "PASS (10/10 slices, muninn & huginn)",
+        "jasmin_checksafety": "PASS (10/10 slices, muninn & huginn)",
+        "elf_note_gnu_stack_noexec": true,
+        "disassembly_counts": {
+          "mulx": 96,
+          "adcx": 247,
+          "adox": 40,
+          "cmov": 52,
+          "lfence": 19,
+          "div_idiv": 0
+        }
+      },
+      "strict_raw_parity_required": true,
+      "flags": "-arch x86-64 -stack-zero loopSCT -wall"
+    },
+    {
+      "id": "p256_fn_mont_x86_64",
+      "round": "R4",
+      "target_arch": "x86-64",
+      "isolation_class": "field_shared",
+      "source": "jazz/x86_64/p256_fn_mont.jazz",
+      "source_sha256": "6ef511b21056e823824e18b485873f2b4426f846ec71f1d3d5ca3a349a3a9937",
+      "generated_asm": "gen/x86_64/p256_fn_mont.s",
+      "generated_sha256_muninn": "81b28905c7980d87cfba8499d19e43ca57ddba0f4509f4b4517123cf0ba9728a",
+      "generated_sha256_huginn": "81b28905c7980d87cfba8499d19e43ca57ddba0f4509f4b4517123cf0ba9728a",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -stack-zero loopSCT -wall -o gen/x86_64/p256_fn_mont.s jazz/x86_64/p256_fn_mont.jazz",
+      "exports": [
+        "sfj_p256_fn_mul",
+        "sfj_p256_fn_add",
+        "sfj_p256_fn_sub",
+        "sfj_p256_fn_inv_ct"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (4/4 slices, muninn & huginn)",
+        "jasmin_ct_sct": "PASS (4/4 slices, muninn & huginn)",
+        "jasmin_checksafety": "PASS (4/4 slices, muninn & huginn)",
+        "elf_note_gnu_stack_noexec": true,
+        "disassembly_counts": {
+          "mulx": 64,
+          "adcx": 97,
+          "adox": 56,
+          "cmov": 18,
+          "lfence": 8,
+          "div_idiv": 0
+        }
+      },
+      "strict_raw_parity_required": true,
+      "flags": "-arch x86-64 -stack-zero loopSCT -wall"
+    },
+    {
+      "id": "secp256k1_point_pub_x86_64",
+      "round": "R5",
+      "target_arch": "x86-64",
+      "isolation_class": "public_verify_only",
+      "source": "jazz/x86_64/secp256k1_point_pub.jazz",
+      "source_sha256": "355b4a24e3220e2c4f0c38cc1ac430f0457e5902b63f24d76132e6d317e3bdb6",
+      "generated_asm": "gen/x86_64/secp256k1_point_pub.s",
+      "generated_sha256_muninn": "c4599dac5596b791b26b808f3af81caf9b8b58091dff602143306586f106bc73",
+      "generated_sha256_huginn": "c4599dac5596b791b26b808f3af81caf9b8b58091dff602143306586f106bc73",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -wall -o gen/x86_64/secp256k1_point_pub.s jazz/x86_64/secp256k1_point_pub.jazz",
+      "exports": [
+        "sfj_k1_verify_ecdsa_x86",
+        "sfj_k1_verify_bip340_x86",
+        "sfj_k1_pub_decompress_x86"
+      ],
+      "checks": {
+        "elf_note_gnu_stack_noexec": true,
+        "nm_zero_secret_isolation": "PASS (0 secret/CT/sign/comb/vault/DIT symbols)",
+        "disassembly_counts": {
+          "mulx": 633,
+          "adcx": 1046,
+          "adox": 464,
+          "div_idiv": 0
+        }
+      },
+      "strict_raw_parity_required": true,
+      "flags": "-arch x86-64 -wall"
+    },
+    {
+      "id": "secp256k1_point_ct_x86_64",
+      "round": "R5",
+      "target_arch": "x86-64",
+      "isolation_class": "secret_vault_ct",
+      "source": "jazz/x86_64/secp256k1_point_ct.jazz",
+      "source_sha256": "13438abb33ff55eaa726604ab025dabc03e94e1168a49e0347faf54ea4c347fa",
+      "generated_asm": "gen/x86_64/secp256k1_point_ct.s",
+      "generated_sha256_muninn": "645c4df9ee2b2aba65681822e53692d897dab476fda931df57e8c510f7de9f77",
+      "generated_sha256_huginn": "645c4df9ee2b2aba65681822e53692d897dab476fda931df57e8c510f7de9f77",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -stack-zero loopSCT -wall -o gen/x86_64/secp256k1_point_ct.s jazz/x86_64/secp256k1_point_ct.jazz",
+      "exports": [
+        "sfj_k1_scalar_mul_base_ct_x86",
+        "sfj_k1_sign_core_ct_x86"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (2/2 exports, muninn & huginn)",
+        "jasmin_ct_sct": "PASS (2/2 exports, muninn & huginn)",
+        "elf_note_gnu_stack_noexec": true,
+        "disassembly_counts": {
+          "mulx": 640,
+          "adcx": 942,
+          "adox": 408,
+          "div_idiv": 0
+        }
+      },
+      "strict_raw_parity_required": true,
+      "flags": "-arch x86-64 -stack-zero loopSCT -wall"
+    },
+    {
+      "id": "p256_point_pub_x86_64",
+      "round": "R6",
+      "target_arch": "x86-64",
+      "isolation_class": "public_verify_only",
+      "source": "jazz/x86_64/p256_point_pub.jazz",
+      "source_sha256": "47a6149eadca5c0fd6ed1013592a7bc0e096675132b8bf40faf100423864dc3f",
+      "generated_asm": "gen/x86_64/p256_point_pub.s",
+      "generated_sha256_muninn": "e5f48125ff05ce7344972a3fc4f7838bee402fc4a3b81b55d346f1eee702b8c2",
+      "generated_sha256_huginn": "356e5a0fbaca830dc2afe23ed365b90e49f86d287a4956b8002aca2f69819908",
+      "dual_host_bit_identical": false,
+      "strict_raw_parity_required": true,
+      "flags": "-arch x86-64 -wall",
+      "dual_host_note": "Historical v0.3.2 1/9 host divergence caused by OCaml 5.2.1 (muninn) vs OCaml 5.3.0 (huginn) Hashtbl UID offset (+2). Under v0.4.0 SFC-012, verify_raw_repro_v040.sh / Makefile check-repro REJECTS this divergence fail-closed (zero host-pinned exceptions, zero normalized-diff fallbacks) until both hosts rebuild jasminc 2026.09.0 on pinned OCaml 5.3.0 + opam lock and achieve strict N/N raw byte parity.",
+      "compile_cmd": "jasminc -arch x86-64 -wall -o gen/x86_64/p256_point_pub.s jazz/x86_64/p256_point_pub.jazz",
+      "exports": [
+        "sfj_p256_verify_x86",
+        "sfj_p256_pub_decompress_x86"
+      ],
+      "checks": {
+        "elf_note_gnu_stack_noexec": true,
+        "nm_zero_secret_isolation": "PASS (0 secret/CT/sign/comb/vault/DIT symbols)",
+        "disassembly_counts": {
+          "mulx": 942,
+          "adcx": 2323,
+          "adox": 474,
+          "lfence": 0,
+          "div_idiv": 0
+        }
+      }
+    },
+    {
+      "id": "p256_point_ct_x86_64",
+      "round": "R6",
+      "target_arch": "x86-64",
+      "isolation_class": "secret_vault_ct",
+      "source": "jazz/x86_64/p256_point_ct.jazz",
+      "source_sha256": "abda05391c1de6189d9fef76c59deca23a309d619a398553173df1ef3a227fcd",
+      "generated_asm": "gen/x86_64/p256_point_ct.s",
+      "generated_sha256_muninn": "561a17f9e628997b52f0be70ae6023a4071c1485a2ba26e7b399c4bbad67cb8c",
+      "generated_sha256_huginn": "561a17f9e628997b52f0be70ae6023a4071c1485a2ba26e7b399c4bbad67cb8c",
+      "dual_host_bit_identical": true,
+      "compile_cmd": "jasminc -arch x86-64 -stack-zero loopSCT -wall -o gen/x86_64/p256_point_ct.s jazz/x86_64/p256_point_ct.jazz",
+      "exports": [
+        "sfj_p256_scalar_mul_base_ct_x86",
+        "sfj_p256_sign_core_ct_x86"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (2/2 exports, muninn & huginn)",
+        "jasmin_ct_sct": "PASS (2/2 exports, muninn & huginn)",
+        "jasmin_checksafety_rcb_slices": "PASS (automated in Makefile check-jasmin-x86: rcb_dbl_ct & rcb_madd_ct, *** No Safety Violation)",
+        "elf_note_gnu_stack_noexec": true,
+        "disassembly_counts": {
+          "mulx": 718,
+          "adcx": 1602,
+          "adox": 442,
+          "lfence": 4,
+          "div_idiv": 0
+        }
+      },
+      "strict_raw_parity_required": true,
+      "flags": "-arch x86-64 -stack-zero loopSCT -wall"
+    },
+    {
+      "id": "secp256k1_fp_armv8a",
+      "round": "v0.4.0 SFC-001",
+      "target_arch": "armv8a",
+      "isolation_class": "field_ct",
+      "source": "jazz/aarch64/secp256k1_fp.jazz",
+      "source_sha256": "3b086184d423fda3b5297660a522a989d40fc3df3f2073b6a6d658aeb650e1a2",
+      "generated_asm": "gen/aarch64/secp256k1_fp.s",
+      "generated_sha256_muninn": "b5ecdbec7ec105eac188ae1d12396c9b5143010b49f5bcc35d1ce9482667a203",
+      "generated_sha256_huginn": "b5ecdbec7ec105eac188ae1d12396c9b5143010b49f5bcc35d1ce9482667a203",
+      "dual_host_bit_identical": true,
+      "strict_raw_parity_required": true,
+      "flags": "-arch armv8a -stack-zero loop -wall",
+      "compile_cmd": "jasminc -arch armv8a -stack-zero loop -wall -o gen/aarch64/secp256k1_fp.s jazz/aarch64/secp256k1_fp.jazz",
+      "exports": [
+        "sfj_arm_k1_fp_mul",
+        "sfj_arm_k1_fp_sqr",
+        "sfj_arm_k1_fp_add",
+        "sfj_arm_k1_fp_sub",
+        "sfj_arm_k1_fp_neg",
+        "sfj_arm_k1_fp_cselect",
+        "sfj_arm_k1_fp_inv_ct"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (7/7 slices, muninn)",
+        "elf_note_gnu_stack_noexec": true,
+        "stack_zero_loop_verified": true,
+        "ocaml_521_vs_530_note": "bit-identical"
+      }
+    },
+    {
+      "id": "secp256k1_fn_armv8a",
+      "round": "v0.4.0 SFC-001",
+      "target_arch": "armv8a",
+      "isolation_class": "field_ct",
+      "source": "jazz/aarch64/secp256k1_fn.jazz",
+      "source_sha256": "755b1b9dd86260e9a3f73f1a54480edfa44d4fb418dd041ed08a17f4dc8b56dc",
+      "generated_asm": "gen/aarch64/secp256k1_fn.s",
+      "generated_sha256_muninn": "65453ccce86570c891ba7d64fef210db4fe2e2d87a5bcf1f38389371aaacc778",
+      "generated_sha256_huginn": "b9712e3d468afc61c1e6f370b15be40ebd7208bb9feedec073c9d6f54d5974c5",
+      "dual_host_bit_identical": false,
+      "strict_raw_parity_required": true,
+      "flags": "-arch armv8a -stack-zero loop -wall",
+      "compile_cmd": "jasminc -arch armv8a -stack-zero loop -wall -o gen/aarch64/secp256k1_fn.s jazz/aarch64/secp256k1_fn.jazz",
+      "exports": [
+        "sfj_arm_k1_fn_mul",
+        "sfj_arm_k1_fn_add",
+        "sfj_arm_k1_fn_sub",
+        "sfj_arm_k1_fn_inv_ct"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (4/4 slices, muninn)",
+        "elf_note_gnu_stack_noexec": true,
+        "stack_zero_loop_verified": true,
+        "ocaml_521_vs_530_note": "muninn OCaml 5.2.1 vs huginn OCaml 5.3.0; JasminSf002 remains open until muninn OCaml 5.3.0 rebuild"
+      }
+    },
+    {
+      "id": "p256_fp_mont_armv8a",
+      "round": "v0.4.0 SFC-001",
+      "target_arch": "armv8a",
+      "isolation_class": "field_ct",
+      "source": "jazz/aarch64/p256_fp_mont.jazz",
+      "source_sha256": "3a96105251ba1bb7e061db8722d7e90cf3b4ce612bb3a8e900b29445705ce76d",
+      "generated_asm": "gen/aarch64/p256_fp_mont.s",
+      "generated_sha256_muninn": "c4eb52d1430f60856c00f8c8d74143f0fa966c7dff46f952dc866c6db620d6ff",
+      "generated_sha256_huginn": "5fb3f3198e3e7b30b0c6892fe94c0e4032fa1b0b8bfc3b6135090a91d3576314",
+      "dual_host_bit_identical": false,
+      "strict_raw_parity_required": true,
+      "flags": "-arch armv8a -stack-zero loop -wall",
+      "compile_cmd": "jasminc -arch armv8a -stack-zero loop -wall -o gen/aarch64/p256_fp_mont.s jazz/aarch64/p256_fp_mont.jazz",
+      "exports": [
+        "sfj_arm_p256_fp_to_mont",
+        "sfj_arm_p256_fp_from_mont",
+        "sfj_arm_p256_fp_mul_mont",
+        "sfj_arm_p256_fp_sqr_mont",
+        "sfj_arm_p256_fp_add",
+        "sfj_arm_p256_fp_sub",
+        "sfj_arm_p256_fp_neg",
+        "sfj_arm_p256_fp_cselect",
+        "sfj_arm_p256_fp_inv_ct"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (9/9 slices, muninn)",
+        "elf_note_gnu_stack_noexec": true,
+        "stack_zero_loop_verified": true,
+        "ocaml_521_vs_530_note": "muninn OCaml 5.2.1 vs huginn OCaml 5.3.0; JasminSf002 remains open until muninn OCaml 5.3.0 rebuild"
+      }
+    },
+    {
+      "id": "p256_fn_mont_armv8a",
+      "round": "v0.4.0 SFC-001",
+      "target_arch": "armv8a",
+      "isolation_class": "field_ct",
+      "source": "jazz/aarch64/p256_fn_mont.jazz",
+      "source_sha256": "35c56e1ade81dd548b76c36fa20c434b636eeb476136e171680902dc185c3fab",
+      "generated_asm": "gen/aarch64/p256_fn_mont.s",
+      "generated_sha256_muninn": "5dff38688b52d5c79495df1f4538e1d348076cdc1b061353cf9b9c0a8d35e5fa",
+      "generated_sha256_huginn": "df8ba887ccfe6eebd7ab36fd6dae84830032a803bdf25059a98efe300fea0be2",
+      "dual_host_bit_identical": false,
+      "strict_raw_parity_required": true,
+      "flags": "-arch armv8a -stack-zero loop -wall",
+      "compile_cmd": "jasminc -arch armv8a -stack-zero loop -wall -o gen/aarch64/p256_fn_mont.s jazz/aarch64/p256_fn_mont.jazz",
+      "exports": [
+        "sfj_arm_p256_fn_mul",
+        "sfj_arm_p256_fn_add",
+        "sfj_arm_p256_fn_sub",
+        "sfj_arm_p256_fn_inv_ct"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (4/4 slices, muninn)",
+        "elf_note_gnu_stack_noexec": true,
+        "stack_zero_loop_verified": true,
+        "ocaml_521_vs_530_note": "muninn OCaml 5.2.1 vs huginn OCaml 5.3.0; JasminSf002 remains open until muninn OCaml 5.3.0 rebuild"
+      }
+    },
+    {
+      "id": "secp256k1_point_ct_armv8a",
+      "round": "v0.4.0 SFC-001",
+      "target_arch": "armv8a",
+      "isolation_class": "secret_ct_only",
+      "source": "jazz/aarch64/secp256k1_point_ct.jazz",
+      "source_sha256": "446bbdcda080c2988767f119669d73d8c3f27d7d86959bcc499296f21432d9d6",
+      "generated_asm": "gen/aarch64/secp256k1_point_ct.s",
+      "generated_sha256_muninn": "edbdb4b08ffe95138bb62fc4783c59668f0e8cf63c229b9d1c472ada7c6870fd",
+      "generated_sha256_huginn": "e661754184418fdbc8c0cf4ece1308f7b2c0279e7cdb06b2e359b7537d309077",
+      "dual_host_bit_identical": false,
+      "strict_raw_parity_required": true,
+      "flags": "-arch armv8a -stack-zero loop -wall",
+      "compile_cmd": "jasminc -arch armv8a -stack-zero loop -wall -o gen/aarch64/secp256k1_point_ct.s jazz/aarch64/secp256k1_point_ct.jazz",
+      "exports": [
+        "sfj_arm_k1_scalar_mul_base_ct",
+        "sfj_arm_k1_sign_core_ct"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (2/2 slices, muninn)",
+        "elf_note_gnu_stack_noexec": true,
+        "stack_zero_loop_verified": true,
+        "ocaml_521_vs_530_note": "muninn OCaml 5.2.1 vs huginn OCaml 5.3.0; JasminSf002 remains open until muninn OCaml 5.3.0 rebuild"
+      }
+    },
+    {
+      "id": "p256_point_ct_armv8a",
+      "round": "v0.4.0 SFC-001",
+      "target_arch": "armv8a",
+      "isolation_class": "secret_ct_only",
+      "source": "jazz/aarch64/p256_point_ct.jazz",
+      "source_sha256": "fb7223f819dfbe7615ad7e77210c942cd22be9681f8f2fb4ecfa05ae34f0849d",
+      "generated_asm": "gen/aarch64/p256_point_ct.s",
+      "generated_sha256_muninn": "a6ba05863297118d2da959edd27f3587559f84c8941c8ec545b7ba3da26b42bb",
+      "generated_sha256_huginn": "7929b1f04e7d6bc474a2153fb4a23cca25e96f70d92e8b638c24dc608cd098cf",
+      "dual_host_bit_identical": false,
+      "strict_raw_parity_required": true,
+      "flags": "-arch armv8a -stack-zero loop -wall",
+      "compile_cmd": "jasminc -arch armv8a -stack-zero loop -wall -o gen/aarch64/p256_point_ct.s jazz/aarch64/p256_point_ct.jazz",
+      "exports": [
+        "sfj_arm_p256_scalar_mul_base_ct",
+        "sfj_arm_p256_sign_core_ct"
+      ],
+      "checks": {
+        "jasmin_ct_doit": "PASS (2/2 slices, muninn)",
+        "elf_note_gnu_stack_noexec": true,
+        "stack_zero_loop_verified": true,
+        "ocaml_521_vs_530_note": "muninn OCaml 5.2.1 vs huginn OCaml 5.3.0; JasminSf002 remains open until muninn OCaml 5.3.0 rebuild"
+      }
+    }
+  ],
+  "precomputed_tables": {
+    "sfj_k1_pub_g_table": {
+      "source": "csrc/sf_precomp_secp_pub.c",
+      "isolation_class": "public_verify_only",
+      "geometry": "w=13 odd multiples of G (128 KiB) + phi(G).x (64 KiB) = 192 KiB",
+      "binary_sha256": "0dc32255c9394baa332887b76a323ed852e9ece576913bb53995bbc2c39b0f3c"
+    },
+    "sfj_k1_ct_comb_table": {
+      "source": "csrc/sf_precomp_secp_ct.c",
+      "isolation_class": "secret_vault_ct",
+      "geometry": "B=11, t=6, d=4 signed Booth comb (352 affine points = 22.0 KiB, L1d-resident)",
+      "binary_sha256": "3a9c17206a2795c5e0fddc0f17d1b6b6797571b4adc24b176db824ebb3a7e02d"
+    },
+    "sfj_p256_precomp_pub_table": {
+      "source": "csrc/sf_precomp_p256_pub.c",
+      "isolation_class": "public_verify_only",
+      "geometry": "w=13 wNAF odd multiples of G in Montgomery 4x64 (2048 points = 128 KiB)",
+      "binary_sha256": "797a34f26122debaad1e44632367343b23978afc117783bf3c2e78f316ee5e5e"
+    },
+    "sfj_p256_precomp_ct_table": {
+      "source": "csrc/sf_precomp_p256_ct.c",
+      "isolation_class": "secret_vault_ct",
+      "geometry": "2-phase w=6 signed Booth comb (22 rows x 32 affine Montgomery points = 44.0 KiB, L1d-resident)",
+      "binary_sha256": "b98a1c97ba0a6a3c27ac36006e38ae872febda636da32cdb08bda5ccc7c1a6a0"
+    }
+  },
+  "repro_closure_v040": {
+    "schema": "silverfire.jasmin.repro.closure.v040",
+    "requirement": "SFC-012",
+    "strict_raw_byte_parity_required": true,
+    "allow_host_pinned_exceptions": false,
+    "allow_normalized_diff_fallback": false,
+    "required_rebuilds_per_host": 2,
+    "canonical_build_env": {
+      "canonical_build_path": "/tmp/selune-jasmin-repro-v040/libs/crypto_jasmin",
+      "lc_all": "C",
+      "lang": "C",
+      "tz": "UTC",
+      "source_date_epoch": 1764633600,
+      "ocamlrunparam": ""
+    },
+    "required_toolchain": {
+      "c03_lock_commit": "45ef284175d07d6a5a98f2693f3e6b3f1e47e154",
+      "jasmin_version": "2026.09.0",
+      "jasmin_upstream_tag": "v2026.09.0",
+      "jasmin_source_tarball_sha256": "11fec571efb9f7b3a47fea324b4e2a68289e0b73b2248d237eccf139b5218190",
+      "ocaml_compiler_version": "5.3.0",
+      "ocaml_compiler_package": "ocaml-base-compiler.5.3.0",
+      "opam_version": "2.6.1",
+      "opam_switch_name": "selune-v040-5.3.0",
+      "opam_lock_manifest": "tools/toolchain-locks/jasmin-ocaml-lock.json",
+      "opam_base_export_file": "tools/toolchain-locks/opam-selune-v040-5.3.0.export",
+      "opam_base_export_sha256": "cb6a3c3550de4a4add8d3c9aad1475c7b656c3b2ef32e5934fddf1f8ce1f8b86",
+      "opam_switch_export_required": true,
+      "hosts": {
+        "muninn_aarch64": {
+          "arch": "aarch64",
+          "required_ocaml_version": "5.3.0",
+          "observed_ocaml_version": "5.2.1",
+          "ocaml_switch_530_provisioned": true,
+          "ocamlopt_530_sha256": "4987e6ab049d3c46c354ccb152841e9288e7a7064b740049ffb0f7fa2fd98809",
+          "opam_sha256": "8b24ef2f3f44a31763f54878454fb52afa1f2db7e00abed58b8d4e7ee7e290a6",
+          "opam_base_export_sha256": "cb6a3c3550de4a4add8d3c9aad1475c7b656c3b2ef32e5934fddf1f8ce1f8b86",
+          "observed_jasminc_sha256": "b4ad46491ef006e5916fb2d40070f4c189fa38cc9fcc6e0ab8d41bc78a923b96",
+          "pinned_ocaml530_jasminc_sha256": null,
+          "pinned_opam_switch_export_sha256": null,
+          "status": "fail_closed_blocked_missing_ppl_glpk_headers_for_ocaml_5_3_0_jasmin_rebuild",
+          "rebuild_blocker": "C03 provisioned selune-v040-5.3.0 (OCaml 5.3.0, opam export cb6a3c35...) on muninn, but opam install jasmin.2026.09.0 requires Arch extra/ppl 1.2-7 (/usr/include/ppl_c.h, /usr/include/ppl.hh) + glpk headers for conf-ppl/apron (owner sudo pacman -S --needed ppl glpk)."
+        },
+        "huginn_x86_64": {
+          "arch": "x86_64",
+          "required_ocaml_version": "5.3.0",
+          "observed_ocaml_version": "5.3.0",
+          "ocaml_switch_530_provisioned": true,
+          "ocamlopt_530_sha256": "62a0b53763db812c74ee208ab93d8c1f9b853a2cf1f07dbfca408bfddc882455",
+          "opam_sha256": "b533d393a6967150d6ef41cb3d71e147e93ecbabeb59e921aa412c0ae79ebe3d",
+          "opam_base_export_sha256": "cb6a3c3550de4a4add8d3c9aad1475c7b656c3b2ef32e5934fddf1f8ce1f8b86",
+          "observed_jasminc_sha256": "4f4fadf709e2c6dbdd40cac149406cce6b2e5c6e6bb9f8eccd0b16f9db5c92b4",
+          "pinned_ocaml530_jasminc_sha256": "4f4fadf709e2c6dbdd40cac149406cce6b2e5c6e6bb9f8eccd0b16f9db5c92b4",
+          "pinned_opam_switch_export_sha256": null,
+          "status": "ocaml_5_3_0_present_pending_unified_post_jasmin_opam_export"
+        }
+      }
+    },
+    "arm64_extensibility": {
+      "baseline_target_count": 9,
+      "additional_arm64_targets": [],
+      "required_arm64_jasminc_flags": "-arch armv8a -stack-zero loop -wall",
+      "required_arm64_jasmin_ct_flags": "--arch=armv8a --doit",
+      "c01_makefile_vars": [
+        "ARM64_EXTRA_ASM",
+        "ARM64_EXTRA_CT_SPECS"
+      ],
+      "parity_rule": "strict (9+K)/(9+K) raw byte parity across all .artifacts[] entries with zero host-pinned exceptions and zero normalized-diff fallbacks"
+    },
+    "full_wire_p256_gate": {
+      "requirement": "SFC-013",
+      "owner_decision": "OWNER-DECISIONS.md #10",
+      "host": "huginn",
+      "arch": "x86_64",
+      "unconditional": true,
+      "baseline_receipt": "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks-huginn.json",
+      "baseline_receipt_sha256": "c1b61acf3453c1b3026904ab0eed553cf511f3a31f0ba971966f56465322a442",
+      "baseline_boundary": "full_wire_moonbit_ffi_verify",
+      "forbidden_preparsed_boundary": "c_preparsed_limbs_only",
+      "forbidden_preparsed_reference_us": 25.76,
+      "baseline_median_us": 29.0912,
+      "baseline_p95_us": 29.5201,
+      "non_inferiority_margin_ratio": 1.02,
+      "max_allowed_median_us": 29.673024,
+      "max_allowed_p95_us": 30.110502,
+      "min_paired_samples": 100,
+      "bootstrap_resamples": 10000,
+      "runner_script": "tools/jasmin/run_huginn_full_wire_p256.sh"
+    }
+  },
+  "c11_sources": {
+    "Makefile": "6a7a2a4d09511b2a8f42b06faa5f8931069e7faaa7980e42e2a79193e9c8da06",
+    "cbmc/cbmc_harness_schnorr_batch.c": "9e01a1846146691f2197ee5d437b9b3469d22e18b850359444e82bc3bc34a126",
+    "csrc/aarch64/p256_field.h": "1a07deb2a5b27455d4ddd9fc981294a0cbc44da898da9a0955b5a83ee8ed8bcd",
+    "csrc/aarch64/p256_field_ct.c": "4b4af721b28b8ef9546eb3bcfffe335652ab3de261aa5937675432624ea633c8",
+    "csrc/aarch64/p256_field_pub.c": "0d3efc8545fa0f90997305641c643a97dfe3d48a2fe72e1c900f2907244c2892",
+    "csrc/aarch64/p256_point_ct.c": "fffacac404fc576cc5178dc64024a18c986c2ffc8f213dd5ef0d6b5660bdd550",
+    "csrc/aarch64/p256_point_pub.c": "88d0800a0e1b4ce3db3500731cba76a87cd89f2169f555bb349d7122dc1d73c5",
+    "csrc/aarch64/secp256k1_field.h": "9e8dd75b9894e13de9545bbb64fdbbbb6840d742ea5d8547928825b99b34d272",
+    "csrc/aarch64/secp256k1_field_ct.c": "69a926f02bae1daf3d4aa1435fd407fa436cc94aad9005b19bb6f3a572d7b1c1",
+    "csrc/aarch64/secp256k1_field_pub.c": "9e19ae79dd494b381d60d97b18a6cd230e1304c622a009ad15b65789adb60940",
+    "csrc/aarch64/secp256k1_point_ct.c": "d494e3d0e1fd931a7e3325fc44088a80a38f498fc7373565ba2a199ebf4f767d",
+    "csrc/aarch64/secp256k1_point_pub.c": "f960533a496c9c073adb4f6d8008c6afd0b18cd360f1fb1f580f2ba7dac7cebe",
+    "csrc/aarch64/sfj_arm64_ws_stack.S": "05bd91819610c919b42411314f127d9b6bd4a752f7ee6cb6a9fed5b23d466d64",
+    "csrc/cbmc_harness_k1_field.c": "108b536ad02804a1613d75d2cd9b9566256ce1f79af8b690670fd599909bf0f4",
+    "csrc/cbmc_harness_k1_point.c": "630666b39d6e090852017be20ecb4f7158014b590affe5792cf523db623c15bd",
+    "csrc/cbmc_harness_p256_field.c": "5dbad7fd85adbf2a2d4725f2be2762d058dd3932ffe6f8a4cc4314ad13d848fc",
+    "csrc/cbmc_harness_p256_point.c": "ccfb95b6d972b33a72c5f493acf1de8593d997f5679f0ac79bc6491025f509ef",
+    "csrc/check_relational_elf.sh": "a902e38254301368488cbcc04f8760b4223d4d135ea00990b4c64347e582ea25",
+    "csrc/sf_jasmin_abi.h": "7c08c2f01502e5d6b0d0f6af3aca9451725d51d1a1295d96aefb536b17ed9857",
+    "csrc/sf_jasmin_ct_bridge.c": "2ce8148b3e0d88eeb6cfa5b6d2935af5f37ef79acd646081efc259c18e678743",
+    "csrc/sf_jasmin_dispatch.c": "b27c5fee094517cab0cb2a1487a5869052e586b63c9463ea6e8003ab356e1fc7",
+    "csrc/sf_jasmin_pub_bridge.c": "501cbd25becad09b84b8ff25fe20a91d9f2fcca17b072a12ba96cfde5a280eb0",
+    "csrc/sf_precomp_p256.h": "26514512632e4edda42cb11523dcae0f6829e33ba1c4de9ab0db56c2b3d86a45",
+    "csrc/sf_precomp_p256_ct.c": "e88e6cd07b06083da516254f24f5161b7e5fb0456fe153861b90ba2e908c3610",
+    "csrc/sf_precomp_p256_pub.c": "0c4127d5194cf22c37ea35d9a55304e2232a9f598608cedfc3244daf1d58ad83",
+    "csrc/sf_precomp_secp.h": "1bb99db594d689245c1cc1444b908ff594065b9f2999edc6a49e4aa9e00a590b",
+    "csrc/sf_precomp_secp_ct.c": "dc7cd8129e7e27c8dc319a24da5d7156883c8647f4dacd3dd4fbf672a587cd1d",
+    "csrc/sf_precomp_secp_pub.c": "965ea5bff741b954ddcf0f2b768385e9665f8b140819b88cf5e36ce519c0db7a",
+    "csrc/sf_schnorr_batch_pub.c": "03ce1d9a22c239d4008afce14d411e19e6d8e6dca26349009b6340ef9fcbc6ab",
+    "csrc/test_p256_field.c": "21e684d813bbe85f942867581da346148e5f57d0fa8a4887d92589dcc91ee1cf",
+    "csrc/test_p256_point.c": "2cc8d8d0684d8b0b2621f6a2ac57137e6cf15d6136f839326a3912c58c32bca0",
+    "csrc/test_secp256k1_field.c": "55e0a3738a9b038d62b14e936a936a6545ead576226f53d3050bf30a4480b356",
+    "csrc/test_secp256k1_point.c": "d8c03338b349e5c720e9c0682a4ca588c1a928c58fcfd278ba8d93aee4e113af",
+    "csrc/verify_arm64_ct_asm.sh": "4c8793ea759d5d05285858514b2119c2d4026315faf7ba1e9b2beb46b75cdcb4",
+    "csrc/verify_manifest.sh": "584e4e0e0456a1d53f4f3b91e7bd3f2ca52c9b05561abd362187afdc761d3fad",
+    "test/test_arm64_jasmin_abi.c": "a109af13f06199233fd1d49c6040af8ecd4686118f648d087f2f4dcf7be01c42"
+  },
+  "assurance_gates": {
+    "reproducibility": {
+      "dual_host_bit_identical_count": "8/9",
+      "host_pinned_exception": {
+        "artifact_id": "p256_point_pub_x86_64",
+        "path": "gen/x86_64/p256_point_pub.s",
+        "aarch64_committed_sha256": "e5f48125ff05ce7344972a3fc4f7838bee402fc4a3b81b55d346f1eee702b8c2",
+        "x86_64_regenerated_sha256": "356e5a0fbaca830dc2afe23ed365b90e49f86d287a4956b8002aca2f69819908",
+        "v040_admitted": false
+      },
+      "v040_strict_policy": "SFC-012 requires strict (9+K)/(9+K) raw byte parity across OCaml 5.3.0 + pinned opam lock + jasminc 2026.09.0 SHA-256 + canonical build path with zero host-pinned exceptions and zero normalized-diff fallbacks",
+      "v040_gate_script": "tools/jasmin/verify_raw_repro_v040.sh",
+      "v040_gate_test_script": "tools/jasmin/test_jasmin_repro_gate.sh",
+      "v040_full_wire_p256_script": "tools/jasmin/run_huginn_full_wire_p256.sh",
+      "verdict": "OPEN (v0.4.0 SFC-012 strict gate fail-closed at 8/9 pending C03 OCaml 5.3.0 + opam lock rebuild on muninn; host-pinned exceptions rejected)",
+      "obligation": "JasminSf002",
+      "obligation_status": "open",
+      "receipt": "receipts/jasmin-sf002-repro-v032.json"
+    },
+    "arm64_c11_three_lane_ct_asm": {
+      "verifier": "csrc/verify_arm64_ct_asm.sh",
+      "targets": [
+        "csrc/aarch64/secp256k1_field_ct.c",
+        "csrc/aarch64/p256_field_ct.c",
+        "csrc/aarch64/secp256k1_point_ct.c",
+        "csrc/aarch64/p256_point_ct.c"
+      ],
+      "flags": "-std=c11 -O2 -Wall -Wextra -Werror -fno-lto -mgeneral-regs-only",
+      "verified_branch_inventory": {
+        "secp256k1_field_ct.c": {
+          "gcc_asm_branches": 0,
+          "clang_asm_branches": 0,
+          "clang_ll_br_i1": 0,
+          "secret_branches": 0,
+          "div_ops": 0
+        },
+        "p256_field_ct.c": {
+          "gcc_asm_branches": 0,
+          "clang_asm_branches": 0,
+          "clang_ll_br_i1": 0,
+          "secret_branches": 0,
+          "div_ops": 0
+        },
+        "secp256k1_point_ct.c": {
+          "c_public_for_loops": 3,
+          "gcc_asm_loop_backedges": 3,
+          "gcc_asm_stack_chk_guards": 0,
+          "clang_asm_loop_backedges": 0,
+          "clang_asm_stack_chk_guards": 0,
+          "clang_ll_verified_loop_br_i1": 0,
+          "secret_branches": 0,
+          "div_ops": 0
+        },
+        "p256_point_ct.c": {
+          "c_public_for_loops": 5,
+          "gcc_asm_loop_backedges": 5,
+          "gcc_asm_stack_chk_guards": 0,
+          "clang_asm_loop_backedges": 4,
+          "clang_asm_stack_chk_guards": 0,
+          "clang_ll_verified_loop_br_i1": 4,
+          "clang_ll_loop_bounds": [
+            21,
+            22,
+            9,
+            32
+          ],
+          "secret_branches": 0,
+          "div_ops": 0
+        }
+      },
+      "JasminSf018": "open (linked relational BINSEC/Rel check on release objects remains open; zero release credit claimed from TU-level static check alone)",
+      "verdict": "PASS (3/3 lanes on all 4 CT TUs + 4-lane secret-branch negative control rejected exit 1; 0 __stack_chk guards across GCC & Clang after R1-02 locked workspace isolation; every point branch verified as fixed-bound public loop backedge; JasminSf018 explicitly open)"
+    },
+    "arm64_cbmc_bitwuzla": {
+      "k1_field": {
+        "harness": "csrc/cbmc_harness_k1_field.c",
+        "flags": "--c11 --drop-unused-functions --object-bits 12 --bounds-check --pointer-check --pointer-overflow-check --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions --bitwuzla",
+        "properties_passed": 2540,
+        "properties_failed": 0,
+        "verdict": "PASS"
+      },
+      "p256_field": {
+        "harness": "csrc/cbmc_harness_p256_field.c",
+        "flags": "--c11 --drop-unused-functions --object-bits 12 --bounds-check --pointer-check --pointer-overflow-check --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions --bitwuzla",
+        "properties_passed": 2839,
+        "properties_failed": 0,
+        "verdict": "PASS"
+      },
+      "k1_point": {
+        "harness": "csrc/cbmc_harness_k1_point.c",
+        "flags": "--c11 --drop-unused-functions --object-bits 12 --bounds-check --pointer-check --pointer-overflow-check --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions --bitwuzla",
+        "properties_passed": 5839,
+        "properties_failed": 0,
+        "verdict": "PASS"
+      },
+      "p256_point": {
+        "harness": "csrc/cbmc_harness_p256_point.c",
+        "flags": "--c11 --drop-unused-functions --object-bits 12 --bounds-check --pointer-check --pointer-overflow-check --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions --bitwuzla",
+        "properties_passed": 1786,
+        "properties_failed": 0,
+        "verdict": "PASS"
+      },
+      "schnorr_batch": {
+        "harness": "cbmc/cbmc_harness_schnorr_batch.c",
+        "flags": "--c11 --drop-unused-functions --object-bits 12 --bounds-check --pointer-check --pointer-overflow-check --signed-overflow-check --div-by-zero-check --undefined-shift-check --unwinding-assertions --bitwuzla",
+        "properties_passed": 8013,
+        "properties_failed": 0,
+        "verdict": "PASS"
+      }
+    },
+    "arm64_dit_enforcement": {
+      "requirement": "V032-H-022 / V032-H-026 / F-J03",
+      "vault_gate": "sfj_vault_ct_available() gated on sfj_cpu_has_arm_dit(); returns 0 (-1 baseline fallback) when HWCAP_DIT == 0",
+      "single_outer_ownership": "sfj_vault_sign_core_ct(_ws) & sfj_vault_scalar_mul_base_ct(_ws) own exactly one outer sfj_arm_dit_enter/leave frame (path-correlated total_isb_per_sign=2, total_isb_per_mul=2 vs 4 nested baseline), verify dataflow-tracked live MRS s3_3_c4_c2_5 bit-24 readback guard branch dominating every *_in_dit secret call on all CFG paths, wipe + readback-verify locked sfj_arm64_sign_ws_t workspaces inside DIT on every exit, store not_run posture and zero outputs on early curve/null/alignment errors, and restore caller prior DIT state strictly via saved_dit token dataflow on every acquired-guard exit",
+      "standalone_leaf_guards": "All standalone ARM64 CT entrypoints (sfj_{k1,p256}_{scalar_mul_base,sign_core}_ct_arm and sfj_{k1,p256}_{fp,fn}_inv_ct) remain independently DIT-guarded for direct callers",
+      "compiled_and_linked_gates": "PASS (verify_arm64_ct_asm.sh dataflow-CFG --dit-ownership on GCC & Clang, --dit-linked on test_secp256k1_point & test_p256_point with path-correlated ISB=2 and in-DIT workspace wipe verification, --dit-neg-control 9/9 defects x 2 compilers + 3/3 linked-ELF controls rejected exit 1)",
+      "paired_latency_attribution_receipt": "receipts/arm64-dit-attribution-v032.json",
+      "permanent_hardware_caveat": "A4 (JasminSf023: silicon PSTATE.DIT microarchitectural compliance remains permanently open)",
+      "verdict": "PASS",
+      "workspace_isolation": "R1-02: explicit 64-byte aligned sfj_arm64_sign_ws_t (1408B) + mlocked/MADV_DONTFORK/MADV_DONTDUMP/PROT_NONE-guarded fallback pool eliminate all automatic secret stack arrays and __stack_chk guards across ARM64 CT point & bridge paths; compiler-generated scalar register spills remain governed by open JasminSf018 machine-code erasure"
+    },
+    "schnorr_xyzz_batch_soundness": {
+      "identity_check": "acc.inf != 0 only (zz == 0 shortcut removed in sfb_k1_verify_bip340_single & sfj_pub_verify_bip340_chunk)",
+      "xyzz_self_add": "sfb_xyzz_add(P, P) == 2P verified for affine, same-Z, and distinct-Z projective inputs plus Q + (-Q') == O",
+      "negated_relation_batch": "6-item (>= 4) negated-relation BIP-340 batch returns SFJ_BATCH_INVALID_SIG per index on muninn & huginn",
+      "verdict": "PASS",
+      "bounded_precomp_table_error_handling": "PASS (V032-H-012 / A2-06 / A2-07 / A2-10 / A2-17 / A2-18 / R1-29: named SFB_QTBL_SLOTS=8 + _Static_assert, fail-closed sfb_modinv62_var & Fold 3/wNAF assertions, exhaustive per-write fault controls across all 38 k1 + 23 P-256 stage1 + 14 P-256 stage2 writes, atomic test hook counter with zero sfj_test_ symbols in release objects, 4-lane reachable BIP-340 exact-vs-probabilistic entropy CBMC+Bitwuzla 8,013/8,013)"
+    },
+    "public_secret_link_isolation": {
+      "requirement": "JASMIN-SF-022 / CAG-26",
+      "make_nm_check": "PASS (0 secret/CT/sign/comb/vault/DIT/sfj_test_ symbols in public verify objects incl. sf_schnorr_batch_pub.o, and 0 sfj_test_ symbols in release objects on muninn & huginn)",
+      "selune_mcw_nm_audit": "PASS (0 secret/CT/sign/comb/vault/DIT symbols in selune_mcw.exe on muninn & huginn)"
+    },
+    "negative_ct_controls": {
+      "x86_64_doit_muninn": "REJECTED (exit 1)",
+      "x86_64_sct_muninn": "REJECTED (exit 1)",
+      "armv8a_doit_muninn": "REJECTED (exit 1)",
+      "x86_64_doit_huginn": "REJECTED (exit 1)",
+      "armv8a_doit_huginn": "REJECTED (exit 1)",
+      "arm64_point_secret_branch_muninn": "REJECTED (exit 1 independently on C, GCC .s, Clang .s, Clang .ll)",
+      "makefile_fail_closed_controls": "REJECTED (failing --doit, failing jasminc with stale .s, missing .ll, mutated committed p256_point_pub.s on muninn & huginn)"
+    },
+    "differential_oracle": {
+      "field_suites": "PASS (50,000 random vectors/op vs OpenSSL BIGNUM on muninn & huginn)",
+      "k1_point_suite": "PASS (50,000 random vectors vs Bitcoin Core libsecp256k1 v0.8.0 + edge cases + DIT & Schnorr XYZZ/batch tests on muninn & huginn)",
+      "p256_point_suite": "PASS (10,000+ random vectors vs OpenSSL 3.6.5 + 531 [k]G edges + r+n<p delta=3 + DIT tests on muninn & huginn)"
+    },
+    "arm64_link_closure": {
+      "requirement": "V032-H-023 / F-J05",
+      "production_ct_kernels": [
+        "csrc/aarch64/secp256k1_field_ct.c",
+        "csrc/aarch64/p256_field_ct.c",
+        "csrc/aarch64/secp256k1_point_ct.c",
+        "csrc/aarch64/p256_point_ct.c"
+      ],
+      "production_pub_kernels": [
+        "csrc/aarch64/secp256k1_field_pub.c",
+        "csrc/aarch64/p256_field_pub.c",
+        "csrc/aarch64/secp256k1_point_pub.c",
+        "csrc/aarch64/p256_point_pub.c"
+      ],
+      "sfj_arm_leaves_production_linked": false,
+      "sfj_arm_leaves_role": "standalone_differential_test_only (linked only in test_secp256k1_field; zero production link-closure credit)",
+      "vault_in_dit_leaf_linkage": "hidden weak noinline (*_in_dit) symbols called exclusively from sf_jasmin_ct_bridge.c inside one outer PSTATE.DIT frame; standalone *_ct_arm entrypoints retain self-contained DIT guards"
+    },
+    "cbmc_population_separation": {
+      "requirement": "V032-H-023 / V032-H-033 / F-J02",
+      "crypto_jasmin_harness_count": 5,
+      "crypto_jasmin_total_properties": 21017,
+      "crypto_jasmin_failed_properties": 0,
+      "crypto_ffi_external_scope_separated": true,
+      "external_scope_note": "External tools/cbmc/ harnesses covering libs/crypto_ffi and libs/silverfire_mt are tracked in their own population and never merged into libs/crypto_jasmin/ CBMC counts."
+    },
+    "relational_elf_probe": {
+      "requirement": "V032-H-025",
+      "obligation": "JasminSf018",
+      "obligation_status": "open",
+      "evidence_ceiling": "L2",
+      "script": "csrc/check_relational_elf.sh",
+      "receipt": "receipts/jasmin-sf018-probe-v032.json",
+      "negative_controls": "PASS (18/18 strict R1-23 fail-closed controls rejected on muninn aarch64 & huginn x86_64: missing_tool, unsupported, timeout, unknown, passed!=proved, stale ELF, missing exit, unresolved call, empty/partial subjects, empty/partial/stale code_pins, missing input classes, unexecuted analyzer, missing/non-independent erasure, missing/mismatched/aliased raw CT & erasure logs, unbound/failing log content, missing/mismatched/same-arch peer ELF, tampered live primary & peer ELF metadata)"
+    },
+    "manifest_provenance_gate": {
+      "requirement": "V032-H-023",
+      "script": "csrc/verify_manifest.sh",
+      "transitive_files_pinned": 52,
+      "negative_controls": "PASS (6/6 drift, unpinned file, missing CBMC flag, missing RCB safety slice & missing link-closure metadata controls rejected)"
+    },
+    "arm64_single_outer_dit": {
+      "workspace_isolation": "R1-02 / SFC-001: explicit 64-byte aligned sfj_arm64_sign_ws_t (3456B = 1408B scratch/staging + 2048B locked jasmin_stack[256]) + branch-free sfj_arm64_ws_stack.S trampoline + mlocked/MADV_DONTFORK/MADV_DONTDUMP/PROT_NONE-guarded fallback pool eliminate ordinary-stack secret stores and __stack_chk guards across ARM64 CT point & bridge paths; direct Linux SYS_rt_sigprocmask/SYS_rt_sigaction eliminates sigfillset@plt and enforces fail-closed host fault-signal posture; full linked machine-code relational closure remains governed by open JasminSf018"
+    }
+  }
+}

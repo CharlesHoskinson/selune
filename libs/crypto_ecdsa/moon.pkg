@@ -3,6 +3,7 @@ pkgtype(kind: "library")
 import {
   "hoskinson/agentic_crypto_types" @crypto_types,
   "hoskinson/agentic_crypto_core" @core,
+  "hoskinson/agentic_crypto_proof_kernels" @proof_kernels,
   "hoskinson/agentic_crypto_codec" @codec,
   "hoskinson/agentic_crypto_field" @field,
   "hoskinson/agentic_crypto_curve" @curve,
@@ -20,10 +21,28 @@ import {
   "hoskinson/agentic_protocol_vocab" @vocab,
 } for "test"
 
+#cfg(target="native")
+import {
+  "moonbitlang/x/fs" @fs,
+  "moonbitlang/core/json" @json,
+} for "wbtest"
+
 options(
-  "native-stub": [ "ecdsa_vault_stub.c" ],
+  "alert-list": "-vartime",
+  "native-stub": [
+    "ecdsa_vault_stub.c",
+    "ecdsa_sfj_ct_dispatch.c",
+    "ecdsa_sfj_ct_tables.c",
+    "ecdsa_sfj_ct_k1_asm.S",
+    "ecdsa_sfj_ct_p256_asm.S",
+    "ecdsa_sfj_ct_arm_k1.c",
+    "ecdsa_sfj_ct_arm_p256.c",
+    "ecdsa_sfj_ct_bridge.c",
+  ],
   "link": {
     "native": {
+      "stub-cc": "clang",
+      "stub-cc-flags": "-O2 -fno-lto -ffunction-sections -fdata-sections",
       "cc-flags": "-O2 -ffunction-sections -fdata-sections",
       "cc-link-flags": "-pthread",
     },
@@ -33,11 +52,17 @@ options(
     "target_posture_managed.mbt": [ "wasm", "wasm-gc", "js" ],
     "vault_native.mbt": [ "native" ],
     "vault_managed.mbt": [ "wasm", "wasm-gc", "js" ],
+    "verify_native.mbt": [ "native" ],
+    "verify_portable.mbt": [ "wasm", "wasm-gc", "js" ],
     "rfc6979.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "verify.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "schnorr.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "ecrecover.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "sign.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "crypto_ecdsa_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
+    "schnorr_ecrecover_wbtest.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "sign_native_wbtest.mbt": [ "native" ],
+    "itf_trace_replay_native_wbtest.mbt": [ "native" ],
     "target_posture_managed_wbtest.mbt": [ "wasm", "wasm-gc", "js" ],
     "crypto_ecdsa_test.mbt": [ "native", "wasm", "wasm-gc", "js" ],
     "crypto_ecdsa_native_test.mbt": [ "native" ],

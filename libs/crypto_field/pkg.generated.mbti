@@ -28,87 +28,109 @@ pub fn bits2int_mod_n_p256(@agentic_crypto_types.Digest32) -> FnP256
 
 pub fn bits2int_mod_n_secp256k1(@agentic_crypto_types.Digest32) -> FnSecp256k1
 
-pub fn fe9_copy(Fe9, Fe9) -> Unit
+pub fn fe9_p256_add(Fe9P256, Fe9P256, Fe9P256) -> Unit
 
-pub fn fe9_ct_select(Fe9, UInt64, Fe9, Fe9) -> Unit
+pub fn fe9_p256_copy(Fe9P256, Fe9P256) -> Unit
 
-pub fn fe9_eq(Fe9, Fe9) -> Bool
+pub fn fe9_p256_ct_select(Fe9P256, UInt64, Fe9P256, Fe9P256) -> Unit
 
-pub fn fe9_eq_mask(Fe9, Fe9) -> UInt64
+pub fn fe9_p256_dbl(Fe9P256, Fe9P256) -> Unit
 
-pub fn fe9_is_zero(Fe9) -> Bool
+pub fn fe9_p256_eq(Fe9P256, Fe9P256) -> Bool
 
-pub fn fe9_is_zero_mask(Fe9) -> UInt64
+pub fn fe9_p256_eq_mask(Fe9P256, Fe9P256) -> UInt64
 
-pub fn fe9_p256_add(Fe9, Fe9, Fe9) -> Unit
+pub fn fe9_p256_from_fp(Fe9P256, FpP256) -> Unit
 
-pub fn fe9_p256_dbl(Fe9, Fe9) -> Unit
+pub fn fe9_p256_from_raw_limbs(FixedArray[UInt64]) -> Fe9P256?
 
-pub fn fe9_p256_from_fp(Fe9, FpP256) -> Unit
+pub fn fe9_p256_from_u256(Fe9P256, @agentic_crypto_core.U256) -> Unit
 
-pub fn fe9_p256_from_raw_limbs(FixedArray[UInt64]) -> Fe9?
+pub fn fe9_p256_inv_ct(Fe9P256, Fe9P256) -> Unit
 
-pub fn fe9_p256_from_u256(Fe9, @agentic_crypto_core.U256) -> Unit
+pub fn fe9_p256_inv_public(Fe9P256, Fe9P256) -> Unit
 
-pub fn fe9_p256_inv_ct(Fe9, Fe9) -> Unit
+pub fn fe9_p256_is_zero(Fe9P256) -> Bool
 
-pub fn fe9_p256_inv_public(Fe9, Fe9) -> Unit
+pub fn fe9_p256_is_zero_mask(Fe9P256) -> UInt64
 
-pub fn fe9_p256_mul(Fe9, Fe9, Fe9) -> Unit
+pub fn fe9_p256_mul(Fe9P256, Fe9P256, Fe9P256) -> Unit
 
-pub fn fe9_p256_mul3(Fe9, Fe9) -> Unit
+pub fn fe9_p256_mul3(Fe9P256, Fe9P256) -> Unit
 
-pub fn fe9_p256_neg(Fe9, Fe9) -> Unit
+pub fn fe9_p256_neg(Fe9P256, Fe9P256) -> Unit
 
-pub fn fe9_p256_sqr(Fe9, Fe9) -> Unit
+pub fn fe9_p256_set_u64(Fe9P256, UInt64) -> Unit
 
-pub fn fe9_p256_sqrt_opt(Fe9, Fe9) -> Bool
+pub fn fe9_p256_sqr(Fe9P256, Fe9P256) -> Unit
 
-pub fn fe9_p256_sub(Fe9, Fe9, Fe9) -> Unit
+pub fn fe9_p256_sqrt_opt(Fe9P256, Fe9P256) -> Bool
 
-pub fn fe9_p256_to_fp(Fe9) -> FpP256
+pub fn fe9_p256_sub(Fe9P256, Fe9P256, Fe9P256) -> Unit
 
-pub fn fe9_secp_add(Fe9, Fe9, Fe9) -> Unit
+pub fn fe9_p256_to_fp(Fe9P256) -> FpP256
 
-pub fn fe9_secp_dbl(Fe9, Fe9) -> Unit
+pub fn fe9_p256_to_u256(Fe9P256) -> @agentic_crypto_core.U256
 
-pub fn fe9_secp_from_fp(Fe9, FpSecp256k1) -> Unit
+pub fn fe9_p256_wipe(Fe9P256) -> Unit
 
-pub fn fe9_secp_from_raw_limbs(FixedArray[UInt64]) -> Fe9?
+pub fn fe9_p256_zero() -> Fe9P256
 
-pub fn fe9_secp_from_u256(Fe9, @agentic_crypto_core.U256) -> Unit
+pub fn fe9_secp_add(Fe9Secp256k1, Fe9Secp256k1, Fe9Secp256k1) -> Unit
 
-pub fn fe9_secp_inv_ct(Fe9, Fe9) -> Unit
+pub fn fe9_secp_copy(Fe9Secp256k1, Fe9Secp256k1) -> Unit
 
-pub fn fe9_secp_inv_public(Fe9, Fe9) -> Unit
+pub fn fe9_secp_ct_select(Fe9Secp256k1, UInt64, Fe9Secp256k1, Fe9Secp256k1) -> Unit
 
-pub fn fe9_secp_mul(Fe9, Fe9, Fe9) -> Unit
+pub fn fe9_secp_dbl(Fe9Secp256k1, Fe9Secp256k1) -> Unit
 
-pub fn fe9_secp_mul21(Fe9, Fe9) -> Unit
+pub fn fe9_secp_eq(Fe9Secp256k1, Fe9Secp256k1) -> Bool
 
-pub fn fe9_secp_mul3(Fe9, Fe9) -> Unit
+pub fn fe9_secp_eq_mask(Fe9Secp256k1, Fe9Secp256k1) -> UInt64
 
-pub fn fe9_secp_mul8(Fe9, Fe9) -> Unit
+pub fn fe9_secp_from_fp(Fe9Secp256k1, FpSecp256k1) -> Unit
 
-pub fn fe9_secp_mul_small(Fe9, Fe9, UInt64) -> Unit
+pub fn fe9_secp_from_raw_limbs(FixedArray[UInt64]) -> Fe9Secp256k1?
 
-pub fn fe9_secp_neg(Fe9, Fe9) -> Unit
+pub fn fe9_secp_from_u256(Fe9Secp256k1, @agentic_crypto_core.U256) -> Unit
 
-pub fn fe9_secp_sqr(Fe9, Fe9) -> Unit
+pub fn fe9_secp_inv_ct(Fe9Secp256k1, Fe9Secp256k1) -> Unit
 
-pub fn fe9_secp_sqrt_opt(Fe9, Fe9) -> Bool
+pub fn fe9_secp_inv_public(Fe9Secp256k1, Fe9Secp256k1) -> Unit
 
-pub fn fe9_secp_sub(Fe9, Fe9, Fe9) -> Unit
+pub fn fe9_secp_is_zero(Fe9Secp256k1) -> Bool
 
-pub fn fe9_secp_to_fp(Fe9) -> FpSecp256k1
+pub fn fe9_secp_is_zero_mask(Fe9Secp256k1) -> UInt64
 
-pub fn fe9_set_u64(Fe9, UInt64) -> Unit
+pub fn fe9_secp_mul(Fe9Secp256k1, Fe9Secp256k1, Fe9Secp256k1) -> Unit
 
-pub fn fe9_to_u256(Fe9) -> @agentic_crypto_core.U256
+pub fn fe9_secp_mul21(Fe9Secp256k1, Fe9Secp256k1) -> Unit
 
-pub fn fe9_wipe(Fe9) -> Unit
+pub fn fe9_secp_mul3(Fe9Secp256k1, Fe9Secp256k1) -> Unit
 
-pub fn fe9_zero() -> Fe9
+pub fn fe9_secp_mul8(Fe9Secp256k1, Fe9Secp256k1) -> Unit
+
+pub fn fe9_secp_mul_small(Fe9Secp256k1, Fe9Secp256k1, UInt64) -> Unit
+
+pub fn fe9_secp_mul_small_ct(Fe9Secp256k1, Fe9Secp256k1, UInt64) -> Unit
+
+pub fn fe9_secp_neg(Fe9Secp256k1, Fe9Secp256k1) -> Unit
+
+pub fn fe9_secp_set_u64(Fe9Secp256k1, UInt64) -> Unit
+
+pub fn fe9_secp_sqr(Fe9Secp256k1, Fe9Secp256k1) -> Unit
+
+pub fn fe9_secp_sqrt_opt(Fe9Secp256k1, Fe9Secp256k1) -> Bool
+
+pub fn fe9_secp_sub(Fe9Secp256k1, Fe9Secp256k1, Fe9Secp256k1) -> Unit
+
+pub fn fe9_secp_to_fp(Fe9Secp256k1) -> FpSecp256k1
+
+pub fn fe9_secp_to_u256(Fe9Secp256k1) -> @agentic_crypto_core.U256
+
+pub fn fe9_secp_wipe(Fe9Secp256k1) -> Unit
+
+pub fn fe9_secp_zero() -> Fe9Secp256k1
 
 pub fn fp79_to_fn67(Fp79) -> Fn67
 
@@ -131,6 +153,10 @@ pub fn normalize_low_s_fn67(NonZeroScalar67) -> (NonZeroScalar67, Bool)
 pub fn normalize_low_s_p256(NonZeroScalarP256) -> (NonZeroScalarP256, Bool)
 
 pub fn normalize_low_s_secp256k1(NonZeroScalarSecp256k1) -> (NonZeroScalarSecp256k1, Bool)
+
+pub fn normalize_low_s_typed_p256(NonZeroScalarP256) -> (LowSScalarP256, Bool)
+
+pub fn normalize_low_s_typed_secp256k1(NonZeroScalarSecp256k1) -> (LowSScalarSecp256k1, Bool)
 
 pub fn p256_half_n() -> @agentic_crypto_core.U256
 
@@ -178,10 +204,11 @@ pub fn secp256k1_sqrt_chain() -> AdditionChain
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub(all) struct AdditionChain {
-  ops : Array[ChainOp]
-  out_slot : Int32
+pub struct AdditionChain {
+  // private fields
 }
+pub fn AdditionChain::ops(Self) -> Array[ChainOp]
+pub fn AdditionChain::out_slot(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ChainOp {
@@ -189,21 +216,37 @@ pub(all) enum ChainOp {
   Mul(Int32, Int32, Int32)
 }
 
-pub struct Fe9 {
+pub struct Fe9P256 {
   // private fields
 }
 
-pub struct Fe9Table {
+pub struct Fe9Secp256k1 {
   // private fields
 }
-pub fn Fe9Table::copy_range_from(Self, Int32, Self, Int32, Int32) -> Bool
-pub fn Fe9Table::ct_lookup_comb_pair(Self, Self, Int32, UInt64, Fe9, Fe9) -> Bool
-pub fn Fe9Table::len(Self) -> Int32
-pub fn Fe9Table::load_into(Self, Int32, Fe9) -> Bool
-pub fn Fe9Table::new(Int32) -> Self
-pub fn Fe9Table::new_checked(Int32) -> Self?
-pub fn Fe9Table::store_from(Self, Int32, Fe9) -> Bool
-pub fn Fe9Table::wipe(Self) -> Unit
+
+pub struct Fe9TableP256 {
+  // private fields
+}
+pub fn Fe9TableP256::copy_range_from(Self, Int32, Self, Int32, Int32) -> Bool
+pub fn Fe9TableP256::ct_lookup_comb_pair(Self, Self, Int32, UInt64, Fe9P256, Fe9P256) -> Bool
+pub fn Fe9TableP256::len(Self) -> Int32
+pub fn Fe9TableP256::load_into(Self, Int32, Fe9P256) -> Bool
+pub fn Fe9TableP256::new(Int32) -> Self
+pub fn Fe9TableP256::new_checked(Int32) -> Self?
+pub fn Fe9TableP256::store_from(Self, Int32, Fe9P256) -> Bool
+pub fn Fe9TableP256::wipe(Self) -> Unit
+
+pub struct Fe9TableSecp256k1 {
+  // private fields
+}
+pub fn Fe9TableSecp256k1::copy_range_from(Self, Int32, Self, Int32, Int32) -> Bool
+pub fn Fe9TableSecp256k1::ct_lookup_comb_pair(Self, Self, Int32, UInt64, Fe9Secp256k1, Fe9Secp256k1) -> Bool
+pub fn Fe9TableSecp256k1::len(Self) -> Int32
+pub fn Fe9TableSecp256k1::load_into(Self, Int32, Fe9Secp256k1) -> Bool
+pub fn Fe9TableSecp256k1::new(Int32) -> Self
+pub fn Fe9TableSecp256k1::new_checked(Int32) -> Self?
+pub fn Fe9TableSecp256k1::store_from(Self, Int32, Fe9Secp256k1) -> Bool
+pub fn Fe9TableSecp256k1::wipe(Self) -> Unit
 
 #derive(@debug.Debug)
 pub struct Fn67 {
@@ -228,7 +271,6 @@ pub fn Fn67::to_u64(Self) -> UInt64
 pub fn Fn67::zero() -> Self
 pub impl Eq for Fn67
 
-#derive(@debug.Debug)
 pub struct FnP256 {
   // private fields
 }
@@ -252,8 +294,9 @@ pub fn FnP256::to_nonzero(Self) -> NonZeroScalarP256?
 pub fn FnP256::to_u256(Self) -> @agentic_crypto_core.U256
 pub fn FnP256::zero() -> Self
 pub impl Eq for FnP256
+pub impl Show for FnP256
+pub impl @debug.Debug for FnP256
 
-#derive(@debug.Debug)
 pub struct FnSecp256k1 {
   // private fields
 }
@@ -277,6 +320,8 @@ pub fn FnSecp256k1::to_nonzero(Self) -> NonZeroScalarSecp256k1?
 pub fn FnSecp256k1::to_u256(Self) -> @agentic_crypto_core.U256
 pub fn FnSecp256k1::zero() -> Self
 pub impl Eq for FnSecp256k1
+pub impl Show for FnSecp256k1
+pub impl @debug.Debug for FnSecp256k1
 
 #derive(@debug.Debug)
 pub struct Fp79 {
@@ -312,6 +357,7 @@ pub fn FpP256::from_be_bytes(Bytes) -> Result[Self, @agentic_crypto_types.Protoc
 pub fn FpP256::from_u256_checked(@agentic_crypto_core.U256) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn FpP256::from_u64(UInt64) -> Self
 pub fn FpP256::inv_ct(Self) -> Self
+pub fn FpP256::inv_ct_checked(Self) -> (Self, @agentic_crypto_core.Choice)
 pub fn FpP256::is_odd_choice(Self) -> @agentic_crypto_core.Choice
 pub fn FpP256::is_zero_choice(Self) -> @agentic_crypto_core.Choice
 pub fn FpP256::mul(Self, Self) -> Self
@@ -337,6 +383,7 @@ pub fn FpSecp256k1::from_be_bytes(Bytes) -> Result[Self, @agentic_crypto_types.P
 pub fn FpSecp256k1::from_u256_checked(@agentic_crypto_core.U256) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn FpSecp256k1::from_u64(UInt64) -> Self
 pub fn FpSecp256k1::inv_ct(Self) -> Self
+pub fn FpSecp256k1::inv_ct_checked(Self) -> (Self, @agentic_crypto_core.Choice)
 pub fn FpSecp256k1::is_odd_choice(Self) -> @agentic_crypto_core.Choice
 pub fn FpSecp256k1::is_zero_choice(Self) -> @agentic_crypto_core.Choice
 pub fn FpSecp256k1::mul(Self, Self) -> Self
@@ -350,6 +397,40 @@ pub fn FpSecp256k1::to_hex_be(Self) -> String
 pub fn FpSecp256k1::to_u256(Self) -> @agentic_crypto_core.U256
 pub fn FpSecp256k1::zero() -> Self
 pub impl Eq for FpSecp256k1
+
+#derive(@debug.Debug)
+pub struct LowSScalarP256 {
+  // private fields
+}
+pub fn LowSScalarP256::as_nonzero(Self) -> NonZeroScalarP256
+pub fn LowSScalarP256::ct_eq(Self, Self) -> @agentic_crypto_core.Choice
+pub fn LowSScalarP256::ct_select(@agentic_crypto_core.Choice, Self, Self) -> Self
+pub fn LowSScalarP256::from_be_bytes(Bytes) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
+pub fn LowSScalarP256::from_nonzero_checked(NonZeroScalarP256) -> Self?
+pub fn LowSScalarP256::from_u256_checked(@agentic_crypto_core.U256) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
+pub fn LowSScalarP256::is_low_s(Self) -> Bool
+pub fn LowSScalarP256::to_be_bytes(Self) -> Bytes
+pub fn LowSScalarP256::to_fn(Self) -> FnP256
+pub fn LowSScalarP256::to_hex_be(Self) -> String
+pub fn LowSScalarP256::to_u256(Self) -> @agentic_crypto_core.U256
+pub impl Eq for LowSScalarP256
+
+#derive(@debug.Debug)
+pub struct LowSScalarSecp256k1 {
+  // private fields
+}
+pub fn LowSScalarSecp256k1::as_nonzero(Self) -> NonZeroScalarSecp256k1
+pub fn LowSScalarSecp256k1::ct_eq(Self, Self) -> @agentic_crypto_core.Choice
+pub fn LowSScalarSecp256k1::ct_select(@agentic_crypto_core.Choice, Self, Self) -> Self
+pub fn LowSScalarSecp256k1::from_be_bytes(Bytes) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
+pub fn LowSScalarSecp256k1::from_nonzero_checked(NonZeroScalarSecp256k1) -> Self?
+pub fn LowSScalarSecp256k1::from_u256_checked(@agentic_crypto_core.U256) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
+pub fn LowSScalarSecp256k1::is_low_s(Self) -> Bool
+pub fn LowSScalarSecp256k1::to_be_bytes(Self) -> Bytes
+pub fn LowSScalarSecp256k1::to_fn(Self) -> FnSecp256k1
+pub fn LowSScalarSecp256k1::to_hex_be(Self) -> String
+pub fn LowSScalarSecp256k1::to_u256(Self) -> @agentic_crypto_core.U256
+pub impl Eq for LowSScalarSecp256k1
 
 #derive(@debug.Debug)
 pub struct NonZeroScalar67 {
@@ -366,7 +447,6 @@ pub fn NonZeroScalar67::to_fn(Self) -> Fn67
 pub fn NonZeroScalar67::to_u64(Self) -> UInt64
 pub impl Eq for NonZeroScalar67
 
-#derive(@debug.Debug)
 pub struct NonZeroScalarP256 {
   // private fields
 }
@@ -384,8 +464,9 @@ pub fn NonZeroScalarP256::to_fn(Self) -> FnP256
 pub fn NonZeroScalarP256::to_hex_be(Self) -> String
 pub fn NonZeroScalarP256::to_u256(Self) -> @agentic_crypto_core.U256
 pub impl Eq for NonZeroScalarP256
+pub impl Show for NonZeroScalarP256
+pub impl @debug.Debug for NonZeroScalarP256
 
-#derive(@debug.Debug)
 pub struct NonZeroScalarSecp256k1 {
   // private fields
 }
@@ -403,24 +484,60 @@ pub fn NonZeroScalarSecp256k1::to_fn(Self) -> FnSecp256k1
 pub fn NonZeroScalarSecp256k1::to_hex_be(Self) -> String
 pub fn NonZeroScalarSecp256k1::to_u256(Self) -> @agentic_crypto_core.U256
 pub impl Eq for NonZeroScalarSecp256k1
+pub impl Show for NonZeroScalarSecp256k1
+pub impl @debug.Debug for NonZeroScalarSecp256k1
+
+pub struct SecretResidueP256 {
+  // private fields
+}
+pub fn SecretResidueP256::ct_add_mod_n(Self, FnP256) -> Self
+pub fn SecretResidueP256::ct_eq(Self, Self) -> @agentic_crypto_core.Choice
+pub fn SecretResidueP256::ct_mul_secret(Self, SecretScalarP256) -> Self
+pub fn SecretResidueP256::ct_select(@agentic_crypto_core.Choice, Self, Self) -> Self
+pub fn SecretResidueP256::ct_to_secret_scalar(Self) -> SecretScalarP256?
+pub fn SecretResidueP256::is_zero_choice(Self) -> @agentic_crypto_core.Choice
+
+pub struct SecretResidueSecp256k1 {
+  // private fields
+}
+pub fn SecretResidueSecp256k1::ct_add_mod_n(Self, FnSecp256k1) -> Self
+pub fn SecretResidueSecp256k1::ct_eq(Self, Self) -> @agentic_crypto_core.Choice
+pub fn SecretResidueSecp256k1::ct_mul_secret(Self, SecretScalarSecp256k1) -> Self
+pub fn SecretResidueSecp256k1::ct_select(@agentic_crypto_core.Choice, Self, Self) -> Self
+pub fn SecretResidueSecp256k1::ct_to_secret_scalar(Self) -> SecretScalarSecp256k1?
+pub fn SecretResidueSecp256k1::is_zero_choice(Self) -> @agentic_crypto_core.Choice
 
 pub struct SecretScalarP256 {
   // private fields
 }
+pub fn SecretScalarP256::ct_add_mod_n(Self, FnP256) -> SecretResidueP256
+pub fn SecretScalarP256::ct_comb_lookup(Self, Fe9TableP256, Fe9TableP256, Int32, Int32, Fe9P256, Fe9P256) -> UInt64
 pub fn SecretScalarP256::ct_eq(Self, Self) -> @agentic_crypto_core.Choice
+pub fn SecretScalarP256::ct_inv(Self) -> Self
+pub fn SecretScalarP256::ct_mul_mod_n(Self, NonZeroScalarP256) -> Self
+pub fn SecretScalarP256::ct_mul_secret(Self, Self) -> Self
 pub fn SecretScalarP256::ct_select(@agentic_crypto_core.Choice, Self, Self) -> Self
+pub fn SecretScalarP256::ct_sign_s(Self, NonZeroScalarP256, Self, FnP256) -> NonZeroScalarP256?
+pub fn SecretScalarP256::derive_rfc6979_k(Self, @agentic_crypto_types.Digest32, retry_idx? : Int32) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn SecretScalarP256::from_be_bytes(Bytes) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn SecretScalarP256::from_nonzero(NonZeroScalarP256) -> Self
-pub fn SecretScalarP256::to_nonzero_for_signing(Self) -> NonZeroScalarP256
+pub fn SecretScalarP256::key_material_fingerprint(Self) -> Bytes
 
 pub struct SecretScalarSecp256k1 {
   // private fields
 }
+pub fn SecretScalarSecp256k1::ct_add_mod_n(Self, FnSecp256k1) -> SecretResidueSecp256k1
+pub fn SecretScalarSecp256k1::ct_comb_lookup(Self, Fe9TableSecp256k1, Fe9TableSecp256k1, Int32, Int32, Fe9Secp256k1, Fe9Secp256k1) -> UInt64
 pub fn SecretScalarSecp256k1::ct_eq(Self, Self) -> @agentic_crypto_core.Choice
+pub fn SecretScalarSecp256k1::ct_inv(Self) -> Self
+pub fn SecretScalarSecp256k1::ct_mul_mod_n(Self, NonZeroScalarSecp256k1) -> Self
+pub fn SecretScalarSecp256k1::ct_mul_secret(Self, Self) -> Self
 pub fn SecretScalarSecp256k1::ct_select(@agentic_crypto_core.Choice, Self, Self) -> Self
+pub fn SecretScalarSecp256k1::ct_sign_s(Self, NonZeroScalarSecp256k1, Self, FnSecp256k1) -> NonZeroScalarSecp256k1?
+pub fn SecretScalarSecp256k1::derive_rfc6979_k(Self, @agentic_crypto_types.Digest32, retry_idx? : Int32) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn SecretScalarSecp256k1::from_be_bytes(Bytes) -> Result[Self, @agentic_crypto_types.ProtocolErrorCode]
 pub fn SecretScalarSecp256k1::from_nonzero(NonZeroScalarSecp256k1) -> Self
-pub fn SecretScalarSecp256k1::to_nonzero_for_signing(Self) -> NonZeroScalarSecp256k1
+pub fn SecretScalarSecp256k1::key_material_fingerprint(Self) -> Bytes
 
 // Type aliases
 

@@ -6,27 +6,143 @@ import {
 }
 
 // Values
+pub const EXPECTED_SFMT_MAGIC : UInt32 = 0x53464D54
+
+pub const EXPECTED_SF_ABI_VERSION : UInt32 = 0x00010000
+
+pub const MAX_TRACKED_GRAPHIFY_BYTES : Int64 = 15728640
+
 pub fn build_tick_report(String, Int32, String, HostSnapshot, Array[Finding]) -> TickReport
+
+pub fn build_tick_report_with_metrics(String, Int32, String, HostSnapshot, Array[Finding], AuditMetrics) -> TickReport
+
+pub fn check_abi_parity(Array[AbiSurface]) -> Array[Finding]
 
 pub fn check_ai_attribution_lines(String, String, PolicyConfig) -> Array[Finding]
 
+pub fn check_bench_harness_provenance_hooks(String, String) -> Array[Finding]
+
+pub fn check_benchmark_metric_lock(Bool, String, Map[String, String], Map[String, String], Map[String, String]) -> Array[Finding]
+
+pub fn check_benchmark_metric_lock_bound(Bool, String, Map[String, String], Map[String, String], Map[String, String], Bool, String) -> Array[Finding]
+
+pub fn check_benchmark_metric_lock_merkle(Bool, String, Map[String, String], Map[String, String], Map[String, String], Bool, String, String, Map[String, ReceiptCommitBinding]) -> Array[Finding]
+
+pub fn check_benchmark_receipt_provenance(String, String) -> Array[Finding]
+
+pub fn check_benchmark_receipt_provenance_bound(String, String, String) -> Array[Finding]
+
+pub fn check_benchmark_receipt_provenance_merkle(String, String, String, String, Map[String, ReceiptCommitBinding], String) -> Array[Finding]
+
+pub fn check_checklist_receipt_presence(Array[ChecklistReceiptRef], Map[String, ReceiptEntry]) -> Array[Finding]
+
+pub fn check_collection_integrity(CollectionStatus) -> Array[Finding]
+
+pub fn check_coordinator_fence_mirror_parity(String, String) -> Array[Finding]
+
 pub fn check_crypto_checklist(Bool, Bool, String) -> Array[Finding]
+
+pub fn check_crypto_unsafe_api(String, String) -> Array[Finding]
+
+pub fn check_error_discard_and_shell_loops(String, String) -> Array[Finding]
+
+pub fn check_graph_and_ontology_integrity(Array[(String, Int64)], Bool, String, String, Bool, Array[(String, Bool, String)], Array[String], Map[String, Bool]) -> Array[Finding]
 
 pub fn check_host_safety(HostSnapshot, PolicyConfig) -> Array[Finding]
 
+pub fn check_mirror_digest_parity(Array[MirrorDigestPair]) -> Array[Finding]
+
 pub fn check_mtime_staleness(Array[MtimePair]) -> Array[Finding]
+
+pub fn check_negative_crypto_api(String, String) -> Array[Finding]
+
+pub fn check_permanent_boundaries_and_l2_ceiling(Bool, String, Map[String, String]) -> Array[Finding]
+
+pub fn check_primitive_manifests_and_invariants(Bool, String, Array[ManifestFileInput], Array[String], Map[String, String]) -> Array[Finding]
+
+pub fn check_proof_mirror_auto_registration(Array[ProofScopeFile], Map[String, String]) -> Array[Finding]
+
+pub fn check_quint_controls_receipt(Bool, String, Map[String, String], Array[String]) -> Array[Finding]
+
+pub fn check_quint_controls_receipt_bound(Bool, String, Map[String, String], Array[String], String, String, String, String, String, Bool, Array[String], Bool, Bool) -> Array[Finding]
+
+pub fn check_receipt_integrity(Array[ReceiptEntry]) -> Array[Finding]
+
+pub fn check_release_doc_integrity(Map[String, String], Map[String, String], Map[String, Bool], Map[String, Bool], Map[String, Bool], Bool, Bool) -> Array[Finding]
+
+pub fn check_rfc6979_ct_hygiene(String, String) -> Array[Finding]
+
+pub fn check_secret_workspace_stack_escape(String, String) -> Array[Finding]
+
+pub fn check_stale_branches(Array[String], Array[String]) -> Array[Finding]
+
+pub fn check_stale_branches_from_git_outputs(String, String) -> Array[Finding]
 
 pub fn check_zero_python(Array[String], PolicyConfig) -> Array[Finding]
 
+pub fn compute_coordinator_fence_guard_digests(String, String) -> (String, String)
+
+pub fn count_checklist_valid_ids(String) -> Int32
+
+pub fn count_verified_checklist_receipts(Array[ChecklistReceiptRef], Map[String, ReceiptEntry]) -> (Int32, Int32)
+
+pub fn count_verified_mars_pins(MarsFileSummary, Map[String, String]) -> Int32
+
+pub fn count_verified_mirror_digests(Array[MirrorDigestPair]) -> Int32
+
 pub fn decode_ascii_codes(Array[Int32]) -> String
+
+pub fn default_mirror_registry() -> Array[(String, String)]
+
+pub fn discover_proof_scope(ProofScopeFile) -> DiscoveredProofScope
 
 pub fn evaluate_mars_checks(MarsFileSummary, Map[String, String]) -> Array[Finding]
 
+pub fn extract_benchmark_lock_candidate_commits(String, Map[String, String]) -> Array[String]
+
+pub fn extract_checklist_receipt_refs(String) -> Array[ChecklistReceiptRef]
+
+pub fn extract_manifest_production_pins(String) -> Map[String, String]
+
+pub fn extract_mirror_header_sha256(String, String) -> String?
+
+pub fn extract_quint_receipt_git_head(String) -> String
+
+pub fn filter_findings_by_scope(Array[Finding], String) -> Array[Finding]
+
+pub fn filter_non_evidence_paths(Array[String]) -> Array[String]
+
 pub fn gate_exit_code(TickReport, Bool) -> Int32
+
+pub fn is_binary_asset_path(String, PolicyConfig) -> Bool
+
+pub fn is_cli_adapter_infra_path(String, PolicyConfig) -> Bool
+
+pub fn is_crypto_scope_finding(Finding) -> Bool
+
+pub fn is_exact_sha256_lower_hex(String) -> Bool
+
+pub fn is_openspec_receipt_path(String) -> Bool
+
+pub fn is_release_evidence_only_path(String) -> Bool
+
+pub fn is_strict_deliverable_path(String, PolicyConfig) -> Bool
+
+pub fn is_valid_json_document(String) -> Bool
+
+pub fn is_valid_json_object(String) -> Bool
+
+pub fn moon_pkg_is_proof_enabled(String) -> Bool
+
+pub fn normalize_mbt_fn_body_digest(String, String, Bool) -> BodyTokenDigest
+
+pub fn parse_local_branches(String) -> Array[String]
 
 pub fn parse_mars_file(String, String) -> MarsFileSummary
 
 pub fn parse_watch_log_status(Bool, String) -> LogStatus
+
+pub fn parse_worktree_branches(String) -> Array[String]
 
 pub fn render_gate_table(TickReport, Bool) -> String
 
@@ -49,6 +165,66 @@ pub fn sha256_utf8_hex(String) -> String
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AbiSurface {
+  path : String
+  kind : String
+  exists : Bool
+  content : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditMetrics {
+  scope : String
+  cag_ids_present : Int32
+  cag_ids_expected : Int32
+  cag_receipts_verified : Int32
+  cag_receipts_total : Int32
+  mars_pins_verified : Int32
+  mars_pins_total : Int32
+  mirror_digests_verified : Int32
+  mirror_digests_total : Int32
+}
+pub fn AuditMetrics::empty() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BodyTokenDigest {
+  ok : Bool
+  error_kind : String
+  error_detail : String
+  token_count : Int32
+  canonical_tokens : String
+  sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChecklistReceiptRef {
+  gate_id : String
+  path : String
+  from_receipt_paths : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CollectionStatus {
+  walk_truncated : Bool
+  walk_depth_capped : Bool
+  walk_io_error : Bool
+  truncated_reads : Array[String]
+  failed_reads : Array[String]
+  host_probe_errors : Array[String]
+}
+pub fn CollectionStatus::clean() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DiscoveredProofScope {
+  path : String
+  scope_kind : String
+  has_declaration : Bool
+  file_mirrors : Array[(String, String)]
+  fn_mirrors : Array[ProofMirrorBinding]
+  declaration_errors : Array[String]
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Finding {
   id : String
@@ -83,6 +259,12 @@ pub(all) struct LogStatus {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ManifestFileInput {
+  path : String
+  content : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct MarsCodePin {
   mars_path : String
   line_no : Int32
@@ -102,6 +284,16 @@ pub(all) struct MarsFileSummary {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct MirrorDigestPair {
+  source_path : String
+  source_sha256 : String
+  mirror_path : String
+  mirror_exists : Bool
+  expected_source_sha256 : String
+  pin_origin : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct MtimePair {
   source_path : String
   source_mtime : Int64
@@ -118,8 +310,42 @@ pub(all) struct PolicyConfig {
   max_worktrees : Int32
   ignored_py_prefixes : Array[String]
   excluded_attr_prefixes : Array[String]
+  cli_adapter_attr_prefixes : Array[String]
+  strict_deliverable_prefixes : Array[String]
+  binary_asset_extensions : Array[String]
 }
 pub fn PolicyConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProofMirrorBinding {
+  proof_path : String
+  proof_symbol : String
+  prod_path : String
+  prod_symbol : String
+  alpha_params : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ProofScopeFile {
+  path : String
+  content : String
+  pkg_moon_pkg : String
+}
+
+pub(all) struct ReceiptCommitBinding {
+  commit_sha : String
+  resolved_tree_sha : String
+  is_ancestor_of_head : Bool
+  changed_paths_to_head : Array[String]
+  diff_probe_ok : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReceiptEntry {
+  path : String
+  exists : Bool
+  content : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Severity {
@@ -143,6 +369,7 @@ pub(all) struct TickReport {
   high_count : Int32
   medium_count : Int32
   improvement_count : Int32
+  metrics : AuditMetrics
 }
 
 // Type aliases

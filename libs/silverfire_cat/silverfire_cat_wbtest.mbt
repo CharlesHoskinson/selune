@@ -626,3 +626,351 @@ test "Custom SMC JSON parser/validator and protocol_vocab bridge path reconstruc
     _ => fail("expected BindingMismatch on mismatched profile/registry")
   }
 }
+
+///|
+test "E5 semantic OneUse check: every ECDSA signing port carrying ephemeral_k/EphemeralK and custody authorities MUST be OneUse" {
+  for curve in [@pv.EcdsaCurve::Secp256k1, @pv.EcdsaCurve::P256] {
+    let ports = @pv.ecdsa_signing_ports(curve)
+    // 1. Direct protocol_vocab port use_policy assertions (kills 06 M3 directly!)
+    assert_eq(ports.ephemeral_k.use_policy, @pv.UsePolicy::OneUse)
+    assert_eq(ports.nonce_reservation.use_policy, @pv.UsePolicy::OneUse)
+    assert_eq(ports.key_use.use_policy, @pv.UsePolicy::OneUse)
+    assert_eq(ports.prehashed_cap.use_policy, @pv.UsePolicy::OneUse)
+    assert_eq(ports.pending_record.use_policy, @pv.UsePolicy::OneUse)
+    assert_eq(ports.record_receipt.use_policy, @pv.UsePolicy::OneUse)
+
+    // 2. Lift BOTH ordinary and prehashed ECDSA signing diagrams and verify
+    //    every lifted port/wire carrying EphemeralK is Linear + OneUse + Secret!
+    for prehashed in [false, true] {
+      let (prof, reg) = try {
+        @pv.build_ecdsa_signing_profile(curve, allow_prehashed=prehashed)
+      } catch {
+        _ => fail("E5: failed to build ECDSA signing profile")
+      }
+      let term = if prehashed {
+        @pv.ecdsa_prehashed_signing_protocol_term()
+      } else {
+        @pv.ecdsa_signing_protocol_term()
+      }
+      let checked = try {
+        @pv.elaborate("e5-oneuse-" + curve.curve_id(), term, prof, reg)
+      } catch {
+        _ => fail("E5: failed to elaborate ECDSA signing term")
+      }
+      let lifted = match
+        string_diagram_from_checked(
+          checked,
+          prof,
+          reg,
+          term=Some(term),
+          visibility_policy=BridgeVisibilityPolicy::ecdsa_signing(curve),
+        ) {
+        Ok(v) => v
+        Err(e) => fail("E5: failed to lift ECDSA diagram: " + e.message())
+      }
+      let d = lifted.diagram()
+      let mut found_ephemeral_port = false
+      let mut found_ephemeral_wire = false
+      for cell in d.cells {
+        for p in cell.inputs {
+          if p.ty.canonical_string().contains("EphemeralK") {
+            found_ephemeral_port = true
+            assert_eq(p.discipline, WireDiscipline::Linear)
+            assert_eq(p.multiplicity, Multiplicity::One)
+            assert_eq(p.visibility, Visibility::Secret)
+          }
+        }
+        for p in cell.outputs {
+          if p.ty.canonical_string().contains("EphemeralK") {
+            found_ephemeral_port = true
+            assert_eq(p.discipline, WireDiscipline::Linear)
+            assert_eq(p.multiplicity, Multiplicity::One)
+            assert_eq(p.visibility, Visibility::Secret)
+          }
+        }
+      }
+      for w in d.wires {
+        if w.ty.canonical_string().contains("EphemeralK") {
+          found_ephemeral_wire = true
+          assert_eq(w.discipline, WireDiscipline::Linear)
+          assert_eq(w.visibility, Visibility::Secret)
+        }
+      }
+      assert_true(found_ephemeral_port)
+      assert_true(found_ephemeral_wire)
+    }
+  }
+}
+
+///|
+test "E5 semantic IllegalCopy check: duplicating lifted EphemeralK wire in actual ECDSA signing diagram returns Err(IllegalCopy)" {
+  for curve in [@pv.EcdsaCurve::Secp256k1, @pv.EcdsaCurve::P256] {
+    let (prof, reg) = try {
+      @pv.build_ecdsa_signing_profile(curve)
+    } catch {
+      _ => fail("E5: failed to build ECDSA signing profile")
+    }
+    let term = @pv.ecdsa_signing_protocol_term()
+    let checked = try {
+      @pv.elaborate("e5-illegal-copy-" + curve.curve_id(), term, prof, reg)
+    } catch {
+      _ => fail("E5: failed to elaborate ECDSA term")
+    }
+    let lifted = match
+      string_diagram_from_checked(
+        checked,
+        prof,
+        reg,
+        term=Some(term),
+        visibility_policy=BridgeVisibilityPolicy::ecdsa_signing(curve),
+      ) {
+      Ok(v) => v
+      Err(e) => fail("E5: failed to lift ECDSA diagram: " + e.message())
+    }
+    let orig = lifted.diagram()
+
+    // Find the actual lifted EphemeralK wire (derive_k -> sign_core) and its port
+    let mut k_wire_idx = -1
+    for i = 0; i < orig.wires.length(); i = i + 1 {
+      if orig.wires[i].ty.canonical_string().contains("EphemeralK") {
+        k_wire_idx = i
+        break
+      }
+    }
+    assert_true(k_wire_idx >= 0)
+    let k_wire = orig.wires[k_wire_idx]
+    let k_port : CatPort = {
+      name: "ephemeral_k",
+      ty: k_wire.ty.deep_clone(),
+      discipline: k_wire.discipline,
+      multiplicity: k_wire.discipline.default_multiplicity(),
+      visibility: k_wire.visibility,
+    }
+
+    // 1. Standalone copy_spider on the lifted EphemeralK port MUST return Err(IllegalCopy(_, Linear))
+    match validate_string_diagram(copy_spider(k_port, id="dup_lifted_k")) {
+      Err(IllegalCopy("dup_lifted_k", Linear)) => ()
+      Err(e) =>
+        fail(
+          "E5: expected IllegalCopy(dup_lifted_k, Linear), got " +
+          e.code() +
+          ": " +
+          e.message(),
+        )
+      Ok(_) =>
+        fail(
+          "E5: duplicating lifted EphemeralK port MUST fail with IllegalCopy",
+        )
+    }
+
+    // 2. Splice a CopySpider directly onto the EphemeralK wire inside the ACTUAL
+    //    8-stage ECDSA signing diagram and verify validate_string_diagram returns Err(IllegalCopy)!
+    let mut_cells = orig.cells.map(fn(c) { c.deep_clone() })
+    let mut_outputs = orig.outputs.map(fn(o) { o.deep_clone() })
+    let leak_out_idx = mut_outputs.length()
+    mut_outputs.push({ ..k_port.deep_clone(), name: "leaked_k_copy" })
+    let copy_cell : StringCell = {
+      id: "illegal_dup_ephemeral_k",
+      label: "Delta(k)",
+      kind: CopySpider,
+      box_class: Pure,
+      declassifies: false,
+      public_output_deps: [],
+      inputs: [k_port.deep_clone()],
+      outputs: [k_port.deep_clone(), k_port.deep_clone()],
+      evidence: [],
+    }
+    mut_cells.push(copy_cell)
+    let mut_wires : Array[StringWire] = []
+    for i = 0; i < orig.wires.length(); i = i + 1 {
+      if i == k_wire_idx {
+        mut_wires.push({
+          id: k_wire.id + "_to_copy",
+          source: k_wire.source,
+          sink: CellIn("illegal_dup_ephemeral_k", 0),
+          ty: k_wire.ty.deep_clone(),
+          discipline: k_wire.discipline,
+          visibility: k_wire.visibility,
+          label: k_wire.label,
+        })
+        mut_wires.push({
+          id: k_wire.id + "_copy0_to_sign",
+          source: CellOut("illegal_dup_ephemeral_k", 0),
+          sink: k_wire.sink,
+          ty: k_wire.ty.deep_clone(),
+          discipline: k_wire.discipline,
+          visibility: k_wire.visibility,
+          label: k_wire.label,
+        })
+        mut_wires.push({
+          id: k_wire.id + "_copy1_leak",
+          source: CellOut("illegal_dup_ephemeral_k", 1),
+          sink: BoundaryOut(leak_out_idx),
+          ty: k_wire.ty.deep_clone(),
+          discipline: k_wire.discipline,
+          visibility: k_wire.visibility,
+          label: "leaked_k",
+        })
+      } else {
+        mut_wires.push(orig.wires[i].deep_clone())
+      }
+    }
+    let spliced_ecdsa : StringDiagram = {
+      ..orig,
+      outputs: mut_outputs,
+      cells: mut_cells,
+      wires: mut_wires,
+    }
+    match validate_string_diagram(spliced_ecdsa) {
+      Err(IllegalCopy("illegal_dup_ephemeral_k", Linear)) => ()
+      Err(e) =>
+        fail(
+          "E5: expected spliced ECDSA diagram to fail IllegalCopy(illegal_dup_ephemeral_k, Linear), got " +
+          e.code() +
+          ": " +
+          e.message(),
+        )
+      Ok(_) =>
+        fail(
+          "E5: spliced CopySpider on EphemeralK wire in ECDSA signing diagram MUST fail IllegalCopy",
+        )
+    }
+  }
+}
+
+///|
+test "B3 vocab alignment: canonical EcdsaProfile IDs and SignStep replay validator accept clean traces and refute omitted/reordered/cross-curve faults" {
+  // 1. Canonical default profile IDs match libs/crypto_ecdsa/verify.mbt 1:1
+  assert_eq(@pv.EcdsaCurve::Secp256k1.default_profile_id(), "Secp256k1Cip49")
+  assert_eq(@pv.EcdsaCurve::P256.default_profile_id(), "P256FipsCustody")
+  assert_true(
+    @pv.EcdsaCurve::Secp256k1.is_custody_signing_profile_id("Secp256k1Cip49"),
+  )
+  assert_true(
+    @pv.EcdsaCurve::Secp256k1.is_custody_signing_profile_id("Secp256k1BitcoinDer"),
+  )
+  assert_true(
+    !@pv.EcdsaCurve::Secp256k1.is_custody_signing_profile_id("Rfc6979RawTeachingSecp256k1"),
+  )
+  assert_true(
+    !@pv.EcdsaCurve::Secp256k1.is_custody_signing_profile_id("P256FipsCustody"),
+  )
+  assert_eq(
+    @pv.EcdsaCurve::from_profile_id("P256FipsCustody"),
+    Some(@pv.EcdsaCurve::P256),
+  )
+
+  let q_hex = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+  let digest_hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+  // 2. Clean 8-step transcript signing trace accepted on Secp256k1 & P256
+  let clean_transcript_steps : Array[@pv.SignStep] = [
+    Authorize,
+    BindTranscript,
+    Reserve,
+    DeriveK,
+    SignCore,
+    SelfVerify,
+    Record,
+    Release,
+  ]
+  match
+    @pv.validate_ecdsa_sign_steps(
+      @pv.EcdsaCurve::Secp256k1,
+      "Secp256k1Cip49",
+      "pk-b3-1",
+      1L,
+      q_hex,
+      "tx-payload",
+      clean_transcript_steps,
+    ) {
+    Ok(st) => assert_eq(st.get("phase"), Some(@pv.SemValue::VStr("released")))
+    Err(msg) => fail("B3 clean transcript trace failed: " + msg)
+  }
+
+  // 3. Clean 8-step prehashed signing trace accepted on P256
+  let clean_prehashed_steps : Array[@pv.SignStep] = [
+    AuthorizePrehashed,
+    BindPrehashedDigest,
+    Reserve,
+    DeriveK,
+    SignCore,
+    SelfVerify,
+    Record,
+    Release,
+  ]
+  match
+    @pv.validate_ecdsa_sign_steps(
+      @pv.EcdsaCurve::P256,
+      "P256FipsCustody",
+      "pk-b3-p256",
+      1L,
+      q_hex,
+      digest_hex,
+      clean_prehashed_steps,
+      prehashed=true,
+    ) {
+    Ok(st) => assert_eq(st.get("phase"), Some(@pv.SemValue::VStr("released")))
+    Err(msg) => fail("B3 clean prehashed trace failed: " + msg)
+  }
+
+  // 4. Negative controls: omitting SelfVerify (06 M1), omitting Record (06 M2),
+  //    swapping Release/Record (06 M5), and cross-curve profile ID MUST all fail!
+  let m1_skip_self_verify : Array[@pv.SignStep] = [
+    Authorize, BindTranscript, Reserve, DeriveK, SignCore, Record, Release,
+  ]
+  assert_true(
+    @pv.validate_ecdsa_sign_steps(
+      @pv.EcdsaCurve::Secp256k1,
+      "Secp256k1Cip49",
+      "pk-b3-1",
+      1L,
+      q_hex,
+      "tx-payload",
+      m1_skip_self_verify,
+    )
+    is Err(_),
+  )
+  let m2_skip_record : Array[@pv.SignStep] = [
+    Authorize, BindTranscript, Reserve, DeriveK, SignCore, SelfVerify, Release,
+  ]
+  assert_true(
+    @pv.validate_ecdsa_sign_steps(
+      @pv.EcdsaCurve::Secp256k1,
+      "Secp256k1Cip49",
+      "pk-b3-1",
+      1L,
+      q_hex,
+      "tx-payload",
+      m2_skip_record,
+    )
+    is Err(_),
+  )
+  let m5_release_before_record : Array[@pv.SignStep] = [
+    Authorize, BindTranscript, Reserve, DeriveK, SignCore, SelfVerify, Release, Record,
+  ]
+  assert_true(
+    @pv.validate_ecdsa_sign_steps(
+      @pv.EcdsaCurve::Secp256k1,
+      "Secp256k1Cip49",
+      "pk-b3-1",
+      1L,
+      q_hex,
+      "tx-payload",
+      m5_release_before_record,
+    )
+    is Err(_),
+  )
+  assert_true(
+    @pv.validate_ecdsa_sign_steps(
+      @pv.EcdsaCurve::Secp256k1,
+      "P256FipsCustody",
+      "pk-b3-1",
+      1L,
+      q_hex,
+      "tx-payload",
+      clean_transcript_steps,
+    )
+    is Err(_),
+  )
+}

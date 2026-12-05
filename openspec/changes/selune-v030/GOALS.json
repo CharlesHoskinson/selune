@@ -10,8 +10,8 @@
   "wiki_index": "llm-wiki/wiki/index.md",
   "sim_memory": "llm-wiki/SIM.md",
   "auditors": [
-    "codex:GPT-6.2-Sol-high:w1:p1F",
-    "claude:claude-fable-5-2:high:blinded-r3"
+    "independent-audit-seat-a:formal-methods",
+    "independent-audit-seat-b:systems-auditor"
   ],
   "requirements_total": 79,
   "mars_rows_total": 150,
@@ -43,10 +43,10 @@
     },
     {
       "id": "G3",
-      "title": "Two-Family Blinded Review Gates (Codex Sol high + Claude Fable 5.2 high)",
+      "title": "Two-Family Blinded Review Gates (Formal Methods Seat + Systems Auditor Seat)",
       "status": "in_progress",
-      "owner": "audit:sol+fable-5-2",
-      "checklist": ["audit-sol-r1", "audit-fable-r1", "remediation-r1", "audit-sol-r2", "audit-fable-r2", "remediation-r2", "audit-sol-r3", "audit-fable-r3"]
+      "owner": "audit:seat-a+seat-b",
+      "checklist": ["audit-seat-a-r1", "audit-seat-b-r1", "remediation-r1", "audit-seat-a-r2", "audit-seat-b-r2", "remediation-r2", "audit-seat-a-r3", "audit-seat-b-r3"]
     },
     {
       "id": "G4",

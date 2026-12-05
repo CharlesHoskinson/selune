@@ -128,3 +128,55 @@ test "public API smoke across limbs, CT helpers, U256, and CT evidence gate" {
     ),
   )
 }
+
+///|
+test "V032-H-008: U256::from_hex_be strictly enforces lowercase-only 64-char canonical hex policy" {
+  // Valid canonical lowercase boundary vectors
+  let lower_hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  let parsed = @agentic_crypto_core.U256::from_hex_be(lower_hex).unwrap()
+  assert_eq(parsed.to_hex_be(), lower_hex)
+
+  // Negative controls: uppercase anywhere (all-upper, first char, last char, mixed) -> InvalidEncoding
+  assert_eq(
+    @agentic_crypto_core.U256::from_hex_be(
+      "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF",
+    ),
+    Err(@ct.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    @agentic_crypto_core.U256::from_hex_be(
+      "F000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    Err(@ct.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    @agentic_crypto_core.U256::from_hex_be(
+      "000000000000000000000000000000000000000000000000000000000000000A",
+    ),
+    Err(@ct.ProtocolErrorCode::InvalidEncoding),
+  )
+  // Negative control: 64-code-unit string containing a 2-byte UTF-8 char -> InvalidEncoding (not TrailingBytes)
+  assert_eq(
+    @agentic_crypto_core.U256::from_hex_be(
+      "000000000000000000000000000000000000000000000000000000000000000é",
+    ),
+    Err(@ct.ProtocolErrorCode::InvalidEncoding),
+  )
+  // Negative controls: short (< 64) -> InvalidEncoding; overlong (> 64) -> TrailingBytes
+  assert_eq(
+    @agentic_crypto_core.U256::from_hex_be(""),
+    Err(@ct.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    @agentic_crypto_core.U256::from_hex_be(
+      "000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    Err(@ct.ProtocolErrorCode::InvalidEncoding),
+  )
+  assert_eq(
+    @agentic_crypto_core.U256::from_hex_be(
+      "00000000000000000000000000000000000000000000000000000000000000000",
+    ),
+    Err(@ct.ProtocolErrorCode::TrailingBytes),
+  )
+}

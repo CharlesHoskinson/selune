@@ -1,0 +1,362 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "WASM-SIGN-001",
+      "uid": "d91435e7-7413-45f7-8158-bfb10e703248",
+      "statement": "The release SHALL confine secp256k1 secret signing arithmetic to a dedicated linear-memory wasm worker and exclude its secret entry points from wasm-gc and js.",
+      "statement_digest": "sha256-ears-utf8-v1:45197802387190fc7e864f40beb09bc0b4125a4a023ca5907574db826eb0c589",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-001-separate-signing-package"
+    },
+    {
+      "id": "WASM-SIGN-002",
+      "uid": "77362271-f7f2-4a44-8a7d-464709e15b83",
+      "statement": "The release SHALL preserve the existing native custody path and the verification-only behavior of the existing managed-target packages.",
+      "statement_digest": "sha256-ears-utf8-v1:2d842094dc383e88d469d44e0e0f1122097f2a0ad6f5ed5c1b6953a02763505e",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-002-existing-target-boundaries"
+    },
+    {
+      "id": "WASM-SIGN-003",
+      "uid": "5a510e81-d326-4b91-8a93-a5ec6f94906e",
+      "statement": "When the user enrolls a P-256 key, the signing worker SHALL generate an ECDSA key pair with a non-extractable private signing key.",
+      "statement_digest": "sha256-ears-utf8-v1:a56eeda8b56a56506dae0070df8137aa3e3ca664b06f0b98045204082b80c283",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-003-p256-private-key-generation"
+    },
+    {
+      "id": "WASM-SIGN-004",
+      "uid": "171a68a0-559a-4d37-b485-8dca4d40afcd",
+      "statement": "When persisting a P-256 identity, the signer SHALL activate the non-extractable handle only after a fresh worker reopens and verifies its saved public identity.",
+      "statement_digest": "sha256-ears-utf8-v1:e194177bdd32d170825532e2944a045fbcea459c048d50540d30a6131094569d",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-004-p256-opaque-persistence"
+    },
+    {
+      "id": "WASM-SIGN-005",
+      "uid": "a30445e5-73df-4ce1-8d53-4f5a6c4382d4",
+      "statement": "When the worker signs with WebCrypto P-256, it SHALL pass the canonical message preimage and validate, normalize and encode the 64-byte P1363 output in linear-memory wasm.",
+      "statement_digest": "sha256-ears-utf8-v1:cacff17dec83de016c00ff138c53cc3e9fe069363e4f39f3e837f75ae467cd34",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-005-p256-signing-and-encoding"
+    },
+    {
+      "id": "WASM-SIGN-006",
+      "uid": "4b102809-1705-4375-8558-80424bfbe352",
+      "statement": "When storing a secp256k1 key, the signer SHALL authenticate its versioned envelope context and enforce AES-GCM IV uniqueness under the wrapping key.",
+      "statement_digest": "sha256-ears-utf8-v1:f5c4436754fc09aead0257a3a0ced3e5d3b258ee1550f2ed901f7d559eaae154",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-006-typed-key-envelopes"
+    },
+    {
+      "id": "WASM-SIGN-007",
+      "uid": "266703ce-3607-4aba-9b86-ca4007446fd8",
+      "statement": "When enrolling or unlocking a PRF slot, the signer SHALL require an authenticated assertion with user presence, user verification and exactly 32 PRF bytes from the bound credential.",
+      "statement_digest": "sha256-ears-utf8-v1:d4b242a1f3244b72c70adf6d9da39cce25302ccf45225c0efd467f6b6b18f225",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-007-webauthn-prf-unlock"
+    },
+    {
+      "id": "WASM-SIGN-008",
+      "uid": "d1441ccf-c3cd-4345-b79b-449cb9df5a38",
+      "statement": "Where the user enables passphrase recovery, the signer SHALL require explicit enrollment of a versioned, bounded wrap and separate approval of any managed input exception.",
+      "statement_digest": "sha256-ears-utf8-v1:c32ffe5fceaaf120b5eb4c4ba7d53c33b6c368c7de9abd4a0922071e7ef00131",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-008-explicit-passphrase-unlock"
+    },
+    {
+      "id": "WASM-SIGN-009",
+      "uid": "c2c5daed-77a7-4b0e-acc9-4b96ab7f78b5",
+      "statement": "If the key envelope or unlock result fails validation, then the signer SHALL reject the attempt before signing.",
+      "statement_digest": "sha256-ears-utf8-v1:2710b87f2810be458818e5c7b9acaf9988a2bd8f93cb3cac7eba60e92b854e3b",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-009-envelope-validation"
+    },
+    {
+      "id": "WASM-SIGN-010",
+      "uid": "c3411496-3473-4c47-b9b6-e653069f5851",
+      "statement": "When the signer accepts an approved attempt, it SHALL allocate a fresh dedicated signing worker for exactly one signature attempt.",
+      "statement_digest": "sha256-ears-utf8-v1:ee4e99dad24335fa485da9c851702c29210172a6942ee5c8aeeb6b306f9680ec",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-010-single-attempt-worker"
+    },
+    {
+      "id": "WASM-SIGN-011",
+      "uid": "be565f16-356f-4d45-9456-f1ed9fbf354d",
+      "statement": "When the worker ends a signing attempt normally, it SHALL verify the full cleared linear-memory range and each owned secret buffer before acknowledging cleanup.",
+      "statement_digest": "sha256-ears-utf8-v1:d02ebbead6ff7a5b765f15fcc7e93c2259349fa7010a55ec6b7b59bcf6592ac8",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-011-secret-clearing-and-teardown"
+    },
+    {
+      "id": "WASM-SIGN-012",
+      "uid": "0f9b2e27-6289-473b-a1c5-a7ba795e575e",
+      "statement": "If fresh entropy is unavailable, short or all zero, then the signer SHALL reject the attempt without returning a signature.",
+      "statement_digest": "sha256-ears-utf8-v1:4a93cf5a8b892b769efaf0f14da09446dcc5875554f1a623d23626435115672f",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-012-fresh-entropy-gate"
+    },
+    {
+      "id": "WASM-SIGN-013",
+      "uid": "0571d294-1ba2-4e56-a57e-92c75ccdd360",
+      "statement": "When deriving a secp256k1 ECDSA nonce, the worker SHALL append 32 fresh bytes after the digest encoding in both initial HMAC updates of the pinned RFC 6979 section 3.6 variant.",
+      "statement_digest": "sha256-ears-utf8-v1:ec8248f5009ea4b2c92c4084bec47598cbe52c2e57685d22dc8e0ffb35283ecd",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-013-hedged-ecdsa-nonce"
+    },
+    {
+      "id": "WASM-SIGN-014",
+      "uid": "19096176-6b1c-4dfa-ba9b-3681530f09c0",
+      "statement": "When deriving a BIP-340 nonce, the worker SHALL use 32 fresh auxiliary bytes and select nonce parity from canonical affine Y using the original reduced nonce.",
+      "statement_digest": "sha256-ears-utf8-v1:8e88f02a0bf7bc57def9f6caebd12ae40634651b66e0962857e833e7b5603d74",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-014-hedged-schnorr-nonce"
+    },
+    {
+      "id": "WASM-SIGN-015",
+      "uid": "40e2a025-dfca-4f7f-a9d0-b00eff5ad53f",
+      "statement": "When multiplying by a secret nonce, the worker SHALL process the unreduced sum of the nonce and a fresh nonzero blind times the subgroup order on the full fixed 384-bit schedule.",
+      "statement_digest": "sha256-ears-utf8-v1:fff37c26767d70692da73a799bb121cfd905f67f59f669f37381ab1982f27ec9",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-015-scalar-blinding"
+    },
+    {
+      "id": "WASM-SIGN-016",
+      "uid": "117171aa-4a8b-463f-90f8-2724051b87fe",
+      "statement": "When randomizing a valid homogeneous RCB point, the worker SHALL multiply all three coordinates by one uniformly rejection-sampled nonzero field element.",
+      "statement_digest": "sha256-ears-utf8-v1:9a6a0def856b5a25d26e4d7bb76fd76b524c40a15aba8d9be27d0482942db582",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-016-projective-blinding"
+    },
+    {
+      "id": "WASM-SIGN-017",
+      "uid": "3f5ad4f4-5b3f-40a0-a138-5a7dd7d153c4",
+      "statement": "When computing a secp256k1 ECDSA signature scalar, the worker SHALL use independently sampled inversion and additive private-key masks in the shared equation.",
+      "statement_digest": "sha256-ears-utf8-v1:b800daacb1ae186ee6b837d3a4ff4ad4e40213e1d82d2898112ab50855d11a4a",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-017-inversion-blinding"
+    },
+    {
+      "id": "WASM-SIGN-018",
+      "uid": "5e3e5299-83b0-438f-bc1a-80412ad1a503",
+      "statement": "When a signature candidate is available, the signer SHALL verify the final encoding against the saved public key and approved input before its cleanup, commit and release gates.",
+      "statement_digest": "sha256-ears-utf8-v1:6522ec9ec55c5a99b5ea066f244fcffe3e64cb2349e8cd3bc3fd1b0ddb5ccdce",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-018-verified-signature-release"
+    },
+    {
+      "id": "WASM-SIGN-019",
+      "uid": "ac3c833e-2f8d-479d-b96a-70c553d69d2a",
+      "statement": "When the signer accepts a signing profile, it SHALL bind the exact algorithm, encoding, key and transcript or authorized digest to the attempt.",
+      "statement_digest": "sha256-ears-utf8-v1:b2d0ea21f6a2a1b96cbdc87db22904428b5abdd78cfe61838a4ab16ba4a99abe",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-019-exact-signing-profiles"
+    },
+    {
+      "id": "WASM-SIGN-020",
+      "uid": "f5318ab0-417c-4c53-817f-8e409dfab4cf",
+      "statement": "When receiving a signing message, the signer SHALL validate its exact origin, source window, schema, session, request identity and approved transcript binding before processing it.",
+      "statement_digest": "sha256-ears-utf8-v1:2fb31ebca70c6346755f943d61d166b120f79887860db006756acad5b57c0c52",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-020-cross-origin-request-checks"
+    },
+    {
+      "id": "WASM-SIGN-021",
+      "uid": "5afa6b53-f0c5-4609-9512-126d7f3e1a88",
+      "statement": "When approving a signing request, the top-level signer SHALL bind one-use approval to the originating request, key epoch, profile and canonical input.",
+      "statement_digest": "sha256-ears-utf8-v1:e0aac82c3d71f3243bf6eb9e6b3869e0b99e601b77c2741d8bb11f59a452dc65",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-021-user-approval-capability"
+    },
+    {
+      "id": "WASM-SIGN-022",
+      "uid": "da8a65cf-05be-425c-a50d-6c2bfc151231",
+      "statement": "Where the deployment enables a cross-origin signing frame, it SHALL serve compatible frame and worker policies separately from the top-level signer policy.",
+      "statement_digest": "sha256-ears-utf8-v1:6d1ddb1bfd165981e663fdac00e31aab51316eee4e0bcf7af3d4fcd5879b7472",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-022-signing-origin-policy"
+    },
+    {
+      "id": "WASM-SIGN-023",
+      "uid": "cb0f663c-9c88-46f5-9ae0-c2e605df6418",
+      "statement": "If the signer cannot establish the requested isolation posture, then it SHALL refuse that mode and report the observed capabilities.",
+      "statement_digest": "sha256-ears-utf8-v1:70447d6cb565cd51f93fb14cde691d4e070645a733aa8ebb2b81a3b843b6451d",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-023-isolation-posture-reporting"
+    },
+    {
+      "id": "WASM-SIGN-024",
+      "uid": "32609794-89e0-42e6-9382-873a36ccd346",
+      "statement": "When signing in persistent mode, the worker SHALL write and flush an authenticated reservation before allowing private key use.",
+      "statement_digest": "sha256-ears-utf8-v1:a4334dec4820bd3fe77e43e3a5ee35b2834c97a1f129cdd2527913e0db128761",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-024-durable-reservation"
+    },
+    {
+      "id": "WASM-SIGN-025",
+      "uid": "70f23968-1dc1-4269-ab30-0aac251cc6bb",
+      "statement": "When a persistent signature passes verification and cleanup readback, the worker SHALL flush its authenticated terminal record before allowing release.",
+      "statement_digest": "sha256-ears-utf8-v1:87a788814b5df75709edd4e3f23826060dc98b5bd0d1d7ffe24edba477686379",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-025-durable-finalization"
+    },
+    {
+      "id": "WASM-SIGN-026",
+      "uid": "adee9bb1-136f-45ec-aa89-e49056817ac6",
+      "statement": "If persistent recovery cannot establish an intact and unambiguous retained history, then the signer SHALL refuse persistent key use.",
+      "statement_digest": "sha256-ears-utf8-v1:78222e057c49eae61005625ae941a45ed20dd4af95652d518adaff63d8ba05e6",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-026-monotonic-recovery"
+    },
+    {
+      "id": "WASM-SIGN-027",
+      "uid": "31a3006f-8061-4dfb-a5cb-438a92336387",
+      "statement": "Where the user explicitly selects ephemeral mode, the signer SHALL isolate that one-attempt session from persistent key identities and report its transient scope.",
+      "statement_digest": "sha256-ears-utf8-v1:5dac0fc465be34beb651d9d2c9c639165236e9c47416033cda089d12a4fc3f9c",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-027-explicit-ephemeral-mode"
+    },
+    {
+      "id": "WASM-SIGN-028",
+      "uid": "3027f2ef-1b9a-4621-91a3-56a18e0d8d8c",
+      "statement": "The release SHALL require each designated negative control to fail its named check and each paired positive control to pass.",
+      "statement_digest": "sha256-ears-utf8-v1:33af08a72427e27cd9f75954fb1231f67ea9872dd5a9b791485a028f4f614758",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-028-adversarial-verification-controls"
+    },
+    {
+      "id": "WASM-SIGN-029",
+      "uid": "6739e7da-435d-4ab1-b6ee-44746bcd01d4",
+      "statement": "The release SHALL bind each verification result to its source, shipped artifact, configuration, toolchain and evidence level.",
+      "statement_digest": "sha256-ears-utf8-v1:de3077ac08593015d81b89d96a862f420dcd003f59e2a642a8bc4a1db3a076a5",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-029-artifact-and-evidence-binding"
+    },
+    {
+      "id": "WASM-SIGN-030",
+      "uid": "b1661eca-3b81-4211-9041-5cd70b062599",
+      "statement": "The release SHALL report browser, operating-system, authenticator, randomness and storage assumptions as non-upgradable evidence boundaries.",
+      "statement_digest": "sha256-ears-utf8-v1:cd3f19191b556adef9bef0e6b83dbd722ba9585f951448eba89e35b7a40c0241",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-030-browser-trust-boundaries"
+    },
+    {
+      "id": "WASM-SIGN-031",
+      "uid": "d8c18bad-1887-4be8-8c2c-aa16d9ca3aa0",
+      "statement": "The signing model SHALL establish that adding an integer multiple of the subgroup order to the nonce preserves its base-point multiplication.",
+      "statement_digest": "sha256-ears-utf8-v1:66d6acb4d0bad692a76327edcc5c4493874d91674fc836baa48ff65c90550cd3",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-031-scalar-blind-equality"
+    },
+    {
+      "id": "WASM-SIGN-032",
+      "uid": "9165756f-3115-421a-9446-a2e89df7d91d",
+      "statement": "The signing model SHALL establish that homogeneous scaling by a nonzero field element preserves the affine point or the point at infinity.",
+      "statement_digest": "sha256-ears-utf8-v1:457fac017bb2bf725acaca7da43811e9f02a52b09d403c7146f1e1470eafd80c",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-032-projective-scale-equality"
+    },
+    {
+      "id": "WASM-SIGN-033",
+      "uid": "b89bb840-b302-4b72-8c06-c776cd4e3e2e",
+      "statement": "The signing model SHALL establish that the product of the blind and the inverse of the blinded nonzero nonce equals the original nonce inverse.",
+      "statement_digest": "sha256-ears-utf8-v1:166c7491478d416e95d277da585bf721cd9d36ed6becd1a8a44fb219728b8f9c",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-033-inverse-blind-equality"
+    },
+    {
+      "id": "WASM-SIGN-034",
+      "uid": "5c62a57d-5529-4ae6-92ef-a202cb1bcd33",
+      "statement": "The release SHALL inspect the shipped wasm and trusted worker glue for the declared memory, cleanup, bounds and leakage properties.",
+      "statement_digest": "sha256-ears-utf8-v1:69e79d9049b1a53da7241e36d09367ac94ed7fc6f3e5c5dbbdf06aff9e9d1bab",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-034-artifact-memory-inspection"
+    },
+    {
+      "id": "WASM-SIGN-035",
+      "uid": "704a2aec-64f6-4de0-9fd9-234c6a7eb51b",
+      "statement": "The signer SHALL complete enrollment, unlock, custody and signing with local browser facilities and without a signing or custody service.",
+      "statement_digest": "sha256-ears-utf8-v1:0640e2acb5f76d1144c8ba77f955f999ca0af9f98c2d19053885c4cea71be243",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-035-local-execution-only"
+    },
+    {
+      "id": "WASM-SIGN-036",
+      "uid": "5a311096-25e5-4b7d-8cf9-3c7327a7b953",
+      "statement": "If a storage lock, write, integrity check or flush fails, then the signer SHALL return a typed error without releasing the signature.",
+      "statement_digest": "sha256-ears-utf8-v1:dd5815ddbf739f8826fdc561919bf24d7ec05a7724fa1068d282d5b13f8745e8",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-036-storage-and-quota-failure"
+    },
+    {
+      "id": "WASM-SIGN-037",
+      "uid": "52c65ff7-8ae8-46da-9874-3a6b1d7cc318",
+      "statement": "If a nonce, ECDSA signature component or blinding factor is zero or invalid, then the signer SHALL reject the attempt before release.",
+      "statement_digest": "sha256-ears-utf8-v1:c9b42f42379abe9062fa9dbfab678365d24379df7fae1c267c415c7c5cfd6041",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-037-nonce-and-component-rejection"
+    },
+    {
+      "id": "WASM-SIGN-038",
+      "uid": "660dd535-b4c4-4c10-b250-ba438433119c",
+      "statement": "If the requested key, its epoch or its permission no longer matches the approved request, then the signer SHALL reject the attempt before signing.",
+      "statement_digest": "sha256-ears-utf8-v1:f9ae164189c594f62b1c3bc4ce4f31bc82d389112df28b16d871c87c0bf42f53",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-038-existing-key-and-permission-fence"
+    },
+    {
+      "id": "WASM-SIGN-039",
+      "uid": "bcbbcaa7-9e85-4e20-8bf3-905eeaf67aab",
+      "statement": "When opening a signer context, the signer SHALL report its observed origin, isolation, storage and unlock capabilities.",
+      "statement_digest": "sha256-ears-utf8-v1:16c9e561532d6576df5b6a5b85cb31c1f9517242a310a527414e0531495b7ca1",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-039-context-capability-report"
+    },
+    {
+      "id": "WASM-SIGN-040",
+      "uid": "ce723ad6-42af-4910-b34c-bb69e99ed859",
+      "statement": "When serving the request frame, the signer SHALL restrict all ancestors to the approved origins through its HTTP content policy.",
+      "statement_digest": "sha256-ears-utf8-v1:4284a326f5dd006cc2927c5050d241a42833b4b53b58fc6127ef721af1fe6774",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-040-authorized-frame-ancestors"
+    },
+    {
+      "id": "WASM-SIGN-041",
+      "uid": "21e1a14f-0dc0-49b4-9369-06e038ed95aa",
+      "statement": "When qualifying framed credential creation, the signer SHALL require explicit creation, signer-owned transient activation and effective creation permission.",
+      "statement_digest": "sha256-ears-utf8-v1:fdc27a5ce028073045531951e336b9945dca8a68f46b30616c68714ee2345b41",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-041-framed-credential-delegation"
+    },
+    {
+      "id": "WASM-SIGN-042",
+      "uid": "d2a5e71e-e510-4047-aa92-cef963156492",
+      "statement": "When the delegated path is unavailable, the signer SHALL require a top-level ceremony with renewed approval and an opener-independent public handoff.",
+      "statement_digest": "sha256-ears-utf8-v1:014fc3c17b8f6fbc0aea8626c4bce809df0787d1a2129a51a28fa24c78692794",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-042-top-level-approval-handoff"
+    },
+    {
+      "id": "WASM-SIGN-043",
+      "uid": "3ca621b0-ab8c-4596-9805-e0ecc28e358a",
+      "statement": "When a browser API returns secret bytes, the signer SHALL confine them to inventoried mutable buffers inside the signer boundary.",
+      "statement_digest": "sha256-ears-utf8-v1:06fda7a8ff01a804d4fe37d72b6d37cdcb08b702973588dcb407eb7f69a14fd2",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-043-secret-buffer-ownership"
+    },
+    {
+      "id": "WASM-SIGN-044",
+      "uid": "15d76177-a45e-4342-9af5-6b860e0b9e2d",
+      "statement": "If the worker dies before acknowledging cleanup, then the signer SHALL withhold the signature and fence the interrupted attempt.",
+      "statement_digest": "sha256-ears-utf8-v1:f6a487db34e2929d1ab1fe7d5e94f366fbe96e4c7483aef44567381a1e227a2b",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-044-interrupted-worker-fence"
+    },
+    {
+      "id": "WASM-SIGN-045",
+      "uid": "8ae85822-2d1c-4eeb-9804-569a72682df5",
+      "statement": "When updating a persistent vault, the worker SHALL hold an exclusive vault Web Lock through validated A/B slot writes, flush and handle close.",
+      "statement_digest": "sha256-ears-utf8-v1:c857eae9efe508ce7643c2b60364df16dd810cce00f91544688b65ac8bbfdd11",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-045-authenticated-vault-lock"
+    },
+    {
+      "id": "WASM-SIGN-046",
+      "uid": "f3ea9124-9e5a-42c1-aafe-9ad241ce5277",
+      "statement": "When revoking a persistent P-256 identity, the signer SHALL flush journal revocation before deleting the IndexedDB private handle.",
+      "statement_digest": "sha256-ears-utf8-v1:6fbc344acfe81cda473b1489f018f25a007121b5390b976718a41e45c0dc8639",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-046-p256-revocation-ordering"
+    },
+    {
+      "id": "WASM-SIGN-047",
+      "uid": "87ff9ad3-3f37-468a-8029-342770410e68",
+      "statement": "When reporting an isolation posture, the signer SHALL classify operating-system process placement as a non-upgradable boundary.",
+      "statement_digest": "sha256-ears-utf8-v1:ae79971dc3680d04098f95a23eedff18094ffaf313e5122b5e4311f9435d76ec",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-047-process-placement-boundary"
+    },
+    {
+      "id": "WASM-SIGN-048",
+      "uid": "859a7b19-4035-44de-9677-3293b8c03ced",
+      "statement": "When reporting cleanup, the signer SHALL limit the erasure claim to observed linear memory and verified application-owned buffers.",
+      "statement_digest": "sha256-ears-utf8-v1:3ff283a52a444e14766399d3d9dd64e7d54ef3a5aab0ae3eac58ff1a24e9adc8",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-048-erasure-boundary"
+    },
+    {
+      "id": "WASM-SIGN-049",
+      "uid": "8494dafd-53bb-4580-b2ba-37cde4bf3cb2",
+      "statement": "When reporting durable recovery, the signer SHALL classify whole-store rollback freshness as a non-upgradable boundary.",
+      "statement_digest": "sha256-ears-utf8-v1:06ac1e6b98018d8a7fbf0a083af4a17825ef612c3be8f096dd39d205038b3de5",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-049-whole-store-freshness-boundary"
+    },
+    {
+      "id": "WASM-SIGN-050",
+      "uid": "659ac26d-4449-4662-a849-2ac1f33df227",
+      "statement": "The signing model SHALL establish that the independently masked ECDSA scalar equation equals the unmasked signature scalar over the prime-order field.",
+      "statement_digest": "sha256-ears-utf8-v1:e11b216976a0d8fc4d78abd3ad72b7f41cc2bf899f992c906b020bce3f204214",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-050-masked-ecdsa-equation"
+    },
+    {
+      "id": "WASM-SIGN-051",
+      "uid": "92952de9-26ff-4d20-9048-952841a0b1fc",
+      "statement": "When admitting a browser timing receipt, the release SHALL bind it to its exact artifact, runtime and workload with a detectable leaky control.",
+      "statement_digest": "sha256-ears-utf8-v1:a1a514887aadcaf134c94d01a82a0bc0400cc0f8fea20270f6904ceaa86ed796",
+      "specification": "specs/wasm-signing/spec.md#requirement-wasm-sign-051-scoped-browser-timing"
+    }
+  ]
+}

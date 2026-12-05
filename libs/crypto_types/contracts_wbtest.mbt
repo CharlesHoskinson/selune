@@ -137,3 +137,23 @@ test "crypto_types: suite tags, error codes, digest32, key policy, and strict pr
   // Reject stale candidate digest
   assert_false(good_rcpt.is_strictly_proved(MachineInt, "cand2"))
 }
+
+///|
+test "A4: Digest32 defensive copy prevents external array mutation aliasing" {
+  let src = FixedArray::make(32, b'\x11')
+  let d = Digest32::from_fixed(src).unwrap()
+  // Mutating the source array after construction must not alter Digest32
+  src[0] = b'\xFF'
+  src[31] = b'\xAA'
+  let out = d.to_bytes()
+  assert_eq(out.length(), 32)
+  assert_eq(out[0], b'\x11')
+  assert_eq(out[31], b'\x11')
+  // Round-trip through immutable Bytes produces an equal independent Digest32
+  let d2 = Digest32::from_bytes(out).unwrap()
+  assert_eq(d2, d)
+  assert_eq(
+    d2.to_hex(),
+    "1111111111111111111111111111111111111111111111111111111111111111",
+  )
+}

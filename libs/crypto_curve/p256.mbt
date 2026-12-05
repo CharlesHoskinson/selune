@@ -1,8 +1,8 @@
 ///|
 /// Complete `P-256` (`secp256r1`) elliptic curve group law (`y^2 = x^3 - 3x + b mod p`),
-/// SEC 1 v2.0 §2.3.3/§2.3.4 codecs, Renes–Costello–Batina Algorithms 4–6 (`a = -3`),
-/// and constant-time 4-bit fixed-window base-point multiplication
-/// (`ECDSA-005`, `ECDSA-006`, `ECDSA-007`, `ALG-Q2`, `ALG-F1`, `ALG-Q5`).
+/// SEC 1 v2.0 §2.3.3/§2.3.4 codecs, RCB Theorem 1 formulas at `a = -3` (proved equal to
+/// Renes–Costello–Batina Algorithms 4–6), and constant-time 4-bit fixed-window base-point
+/// multiplication (`ECDSA-005`, `ECDSA-006`, `ECDSA-007`, `ALG-Q2`, `ALG-F1`, `ALG-Q5`).
 
 ///|
 /// Validated finite affine point on `P-256` (`y^2 == x^3 - 3x + b mod p`).
@@ -21,6 +21,17 @@ pub struct ProjectivePointP256 {
   priv x : @field.FpP256
   priv y : @field.FpP256
   priv z : @field.FpP256
+}
+
+///|
+/// Internal curve-parameter bundle for `y^2 = x^3 - 3x + b mod p_P256` (`a = -3`).
+/// Allows exhaustive small-subgroup testing over the real 256-bit base field with
+/// zero runtime overhead on production fast paths (`C6`).
+priv struct CurveParamsP256 {
+  b : @field.FpP256
+  b3 : @field.FpP256
+  g : AffinePointP256
+  n : @core.U256
 }
 
 ///|
@@ -45,23 +56,6 @@ let k_p256_b3 : @field.FpP256 = @field.FpP256::from_u256_checked(
 ).unwrap()
 
 ///|
-fn p256_b() -> @field.FpP256 {
-  k_p256_b
-}
-
-///|
-fn p256_b3() -> @field.FpP256 {
-  k_p256_b3
-}
-
-///|
-fn p256_rhs(x : @field.FpP256) -> @field.FpP256 {
-  let x3 = x.sqr().mul(x)
-  let three_x = x.add(x).add(x)
-  x3.sub(three_x).add(p256_b())
-}
-
-///|
 let k_p256_generator : AffinePointP256 = {
   x: @field.FpP256::from_u256_checked(
     @core.U256::from_limbs(
@@ -82,9 +76,39 @@ let k_p256_generator : AffinePointP256 = {
 }
 
 ///|
+let k_p256_params : CurveParamsP256 = {
+  b: k_p256_b,
+  b3: k_p256_b3,
+  g: k_p256_generator,
+  n: @field.p256_n(),
+}
+
+///|
+fn p256_b() -> @field.FpP256 {
+  k_p256_params.b
+}
+
+///|
+fn p256_b3() -> @field.FpP256 {
+  k_p256_params.b3
+}
+
+///|
+fn p256_rhs_with_b(x : @field.FpP256, b : @field.FpP256) -> @field.FpP256 {
+  let x3 = x.sqr().mul(x)
+  let three_x = x.add(x).add(x)
+  x3.sub(three_x).add(b)
+}
+
+///|
+fn p256_rhs(x : @field.FpP256) -> @field.FpP256 {
+  p256_rhs_with_b(x, p256_b())
+}
+
+///|
 /// Pinned generator `G` of `P-256` (`SEC 2 v2.0 §2.4.2`, `FIPS 186-5`, `curve-params.json`).
 pub fn generator_p256() -> AffinePointP256 {
-  k_p256_generator
+  k_p256_params.g
 }
 
 ///|
@@ -116,6 +140,18 @@ pub fn AffinePointP256::neg(self : AffinePointP256) -> AffinePointP256 {
 }
 
 ///|
+pub fn AffinePointP256::ct_select(
+  choice : @core.Choice,
+  if_true : AffinePointP256,
+  if_false : AffinePointP256,
+) -> AffinePointP256 {
+  {
+    x: @field.FpP256::ct_select(choice, if_true.x, if_false.x),
+    y: @field.FpP256::ct_select(choice, if_true.y, if_false.y),
+  }
+}
+
+///|
 pub fn AffinePointP256::ct_eq(
   self : AffinePointP256,
   other : AffinePointP256,
@@ -126,6 +162,21 @@ pub fn AffinePointP256::ct_eq(
 ///|
 pub impl Eq for AffinePointP256 with equal(self, other) {
   self.ct_eq(other).to_bool()
+}
+
+///|
+fn p256_decompress_y_portable(
+  x : @field.FpP256,
+  y_is_odd : Bool,
+) -> @field.FpP256? {
+  let alpha = p256_rhs(x)
+  let y_cand = match alpha.sqrt_opt() {
+    Some(y) => y
+    None => return None
+  }
+  let want_odd = @core.Choice::from_bit(if y_is_odd { 1UL } else { 0UL })
+  let need_neg = y_cand.is_odd_choice().bit_xor(want_odd)
+  Some(@field.FpP256::ct_select(need_neg, y_cand.neg(), y_cand))
 }
 
 ///|
@@ -151,14 +202,10 @@ pub fn AffinePointP256::from_sec1_bytes(
       Ok(v) => v
       Err(e) => return Err(e)
     }
-    let alpha = p256_rhs(x)
-    let y_cand = match alpha.sqrt_opt() {
-      Some(y) => y
+    let y = match p256_decompress_y_fast(x, tag == b'\x03') {
+      Some(v) => v
       None => return Err(@crypto_types.ProtocolErrorCode::InvalidEncoding)
     }
-    let want_odd = @core.ct_eq_byte(tag, b'\x03')
-    let need_neg = y_cand.is_odd_choice().bit_xor(want_odd)
-    let y = @field.FpP256::ct_select(need_neg, y_cand.neg(), y_cand)
     AffinePointP256::from_coords_checked(x, y)
   } else if tag == b'\x04' {
     if src.length() < 65 {
@@ -208,7 +255,7 @@ pub fn AffinePointP256::to_sec1_uncompressed(self : AffinePointP256) -> Bytes {
 }
 
 // ============================================================================
-// ProjectivePointP256 (Renes–Costello–Batina Algorithms 4, 5, 6 for a = -3)
+// ProjectivePointP256 (RCB Theorem 1 formulas at a = -3, proved equal to Alg 4/5/6)
 // ============================================================================
 
 ///|
@@ -289,18 +336,78 @@ pub impl Eq for ProjectivePointP256 with equal(self, other) {
 }
 
 ///|
+/// Package-private checked affine recovery helper folding a SafeGCD30 inversion
+/// result `(z_inv, inv_ok)` with `Z != 0` (`ALG-Q2`, `SFC-022`).
+/// Fails closed with `None` if `Z == 0` OR SafeGCD30 reports guard failure.
+fn p256_to_affine_with_inv_checked(
+  pt : ProjectivePointP256,
+  z_inv : @field.FpP256,
+  inv_ok : @core.Choice,
+) -> AffinePointP256? {
+  let z_nonzero = pt.z.is_zero_choice().not()
+  let is_valid = z_nonzero.bit_and(inv_ok)
+  if !is_valid.to_bool() {
+    return None
+  }
+  let x = pt.x.mul(z_inv)
+  let y = pt.y.mul(z_inv)
+  Some({ x, y })
+}
+
+///|
 /// Recover canonical affine coordinates `(X * Z^{-1}, Y * Z^{-1})`.
-/// Strictly checks `Z != 0` BEFORE calling `inv_ct` (`ALG-Q2`).
+/// Strictly checks `Z != 0` BEFORE calling `inv_ct_checked` (`ALG-Q2`, `SFC-022`)
+/// and fails closed (`None`) if SafeGCD30 reports guard failure.
 pub fn ProjectivePointP256::to_affine(
   self : ProjectivePointP256,
 ) -> AffinePointP256? {
   if self.is_identity_choice().to_bool() {
     return None
   }
-  let z_inv = self.z.inv_ct()
-  let x = self.x.mul(z_inv)
-  let y = self.y.mul(z_inv)
-  Some({ x, y })
+  let (z_inv, inv_ok) = self.z.inv_ct_checked()
+  p256_to_affine_with_inv_checked(self, z_inv, inv_ok)
+}
+
+///|
+/// Package-private branchless helper folding a checked SafeGCD30 inversion
+/// result `(z_inv, inv_ok)` into `CtOption[AffinePointP256]` (`D11`, `SFC-022`).
+/// Combines `Z != 0` and `inv_ok` via `Choice::bit_and`, selects valid
+/// coordinates or dummy `generator_p256()` branchlessly, and pairs any
+/// infinity or guard failure with `Choice::false_()`.
+fn p256_to_affine_ct_with_inv_checked(
+  pt : ProjectivePointP256,
+  z_inv : @field.FpP256,
+  inv_ok : @core.Choice,
+) -> CtOption[AffinePointP256] {
+  let z_nonzero = pt.z.is_zero_choice().not()
+  let is_valid = z_nonzero.bit_and(inv_ok)
+  let cand : AffinePointP256 = {
+    x: pt.x.mul(z_inv),
+    y: pt.y.mul(z_inv),
+  }
+  let aff = AffinePointP256::ct_select(is_valid, cand, generator_p256())
+  CtOption::new(aff, is_valid)
+}
+
+///|
+/// Constant-time affine recovery returning `CtOption[AffinePointP256]` (`D11`, `SFC-022`).
+/// Performs zero secret-dependent branches on `Z == 0` or SafeGCD30 convergence:
+/// substitutes `1` for `Z` branchlessly before running `inv_ct_checked`, folds
+/// `inv_ok` with `Z != 0` via `Choice::bit_and`, selects coordinates via
+/// `AffinePointP256::ct_select`, and guarantees the dummy payload on infinity
+/// or SafeGCD30 guard failure remains a valid on-curve point (`generator_p256()`)
+/// paired with `Choice::false_()`.
+pub fn ProjectivePointP256::to_affine_ct(
+  self : ProjectivePointP256,
+) -> CtOption[AffinePointP256] {
+  let z_is_zero = self.z.is_zero_choice()
+  let z_safe = @field.FpP256::ct_select(
+    z_is_zero,
+    @field.FpP256::one(),
+    self.z,
+  )
+  let (z_inv, inv_ok) = z_safe.inv_ct_checked()
+  p256_to_affine_ct_with_inv_checked(self, z_inv, inv_ok)
 }
 
 ///|
@@ -309,20 +416,20 @@ fn mul3_p256(x : @field.FpP256) -> @field.FpP256 {
 }
 
 ///|
-/// Complete homogeneous projective addition for `P-256` (`a = -3`, pinned `b3 = 3b mod p`).
-/// Exact Renes–Costello–Batina Algorithm 4 (ePrint 2015/1060): zero exceptional cases
-/// for `P == Q`, `P == -Q`, or `P, Q == O`.
-pub fn ProjectivePointP256::add(
-  self : ProjectivePointP256,
-  other : ProjectivePointP256,
+/// Parameterized complete homogeneous projective addition (`a = -3`, `b3 = 3b mod p`).
+/// RCB Theorem 1 formula at `a = -3`, proved equal to Alg 4/5/6 (specifically Alg 4,
+/// ePrint 2015/1060): zero exceptional cases for `P == Q`, `P == -Q`, or `P, Q == O`.
+fn p256_rcb_add_with_b3(
+  p : ProjectivePointP256,
+  q : ProjectivePointP256,
+  b3 : @field.FpP256,
 ) -> ProjectivePointP256 {
-  let b3 = p256_b3()
-  let x1 = self.x
-  let y1 = self.y
-  let z1 = self.z
-  let x2 = other.x
-  let y2 = other.y
-  let z2 = other.z
+  let x1 = p.x
+  let y1 = p.y
+  let z1 = p.z
+  let x2 = q.x
+  let y2 = q.y
+  let z2 = q.z
 
   let t0 = x1.mul(x2)
   let t1 = y1.mul(y2)
@@ -350,19 +457,30 @@ pub fn ProjectivePointP256::add(
 }
 
 ///|
-/// Complete mixed projective + finite affine addition for `P-256` (`a = -3`, pinned `b3`).
-/// Exact Renes–Costello–Batina Algorithm 5 (ePrint 2015/1060).
-/// Type signature strictly requires validated finite `AffinePointP256` (`Z2 = 1`).
-pub fn ProjectivePointP256::add_mixed(
+/// Complete homogeneous projective addition for `P-256` (`a = -3`, pinned `b3 = 3b mod p`).
+/// RCB Theorem 1 formula at `a = -3`, proved equal to Alg 4/5/6 (specifically Alg 4,
+/// ePrint 2015/1060): zero exceptional cases for `P == Q`, `P == -Q`, or `P, Q == O`.
+pub fn ProjectivePointP256::add(
   self : ProjectivePointP256,
-  other : AffinePointP256,
+  other : ProjectivePointP256,
 ) -> ProjectivePointP256 {
-  let b3 = p256_b3()
-  let x1 = self.x
-  let y1 = self.y
-  let z1 = self.z
-  let x2 = other.x
-  let y2 = other.y
+  p256_rcb_add_with_b3(self, other, p256_b3())
+}
+
+///|
+/// Parameterized complete mixed projective + finite affine addition (`a = -3`, `b3 = 3b mod p`).
+/// RCB Theorem 1 formula at `a = -3`, proved equal to Alg 4/5/6 (specifically Alg 5,
+/// ePrint 2015/1060).
+fn p256_rcb_add_mixed_with_b3(
+  p : ProjectivePointP256,
+  q : AffinePointP256,
+  b3 : @field.FpP256,
+) -> ProjectivePointP256 {
+  let x1 = p.x
+  let y1 = p.y
+  let z1 = p.z
+  let x2 = q.x
+  let y2 = q.y
 
   let t0 = x1.mul(x2)
   let t1 = y1.mul(y2)
@@ -383,15 +501,27 @@ pub fn ProjectivePointP256::add_mixed(
 }
 
 ///|
-/// Complete homogeneous projective doubling for `P-256` (`a = -3`, pinned `b3`).
-/// Exact Renes–Costello–Batina Algorithm 6 (ePrint 2015/1060).
-pub fn ProjectivePointP256::double(
+/// Complete mixed projective + finite affine addition for `P-256` (`a = -3`, pinned `b3`).
+/// RCB Theorem 1 formula at `a = -3`, proved equal to Alg 4/5/6 (specifically Alg 5,
+/// ePrint 2015/1060). Type signature strictly requires validated finite `AffinePointP256` (`Z2 = 1`).
+pub fn ProjectivePointP256::add_mixed(
   self : ProjectivePointP256,
+  other : AffinePointP256,
 ) -> ProjectivePointP256 {
-  let b3 = p256_b3()
-  let x = self.x
-  let y = self.y
-  let z = self.z
+  p256_rcb_add_mixed_with_b3(self, other, p256_b3())
+}
+
+///|
+/// Parameterized complete homogeneous projective doubling (`a = -3`, `b3 = 3b mod p`).
+/// RCB Theorem 1 formula at `a = -3`, proved equal to Alg 4/5/6 (specifically Alg 6,
+/// ePrint 2015/1060).
+fn p256_rcb_double_with_b3(
+  p : ProjectivePointP256,
+  b3 : @field.FpP256,
+) -> ProjectivePointP256 {
+  let x = p.x
+  let y = p.y
+  let z = p.z
 
   let t0 = x.sqr()
   let t1 = y.sqr()
@@ -418,19 +548,31 @@ pub fn ProjectivePointP256::double(
   { x: x3, y: y3, z: z3 }
 }
 
+///|
+/// Complete homogeneous projective doubling for `P-256` (`a = -3`, pinned `b3`).
+/// RCB Theorem 1 formula at `a = -3`, proved equal to Alg 4/5/6 (specifically Alg 6,
+/// ePrint 2015/1060).
+pub fn ProjectivePointP256::double(
+  self : ProjectivePointP256,
+) -> ProjectivePointP256 {
+  p256_rcb_double_with_b3(self, p256_b3())
+}
+
 // ============================================================================
 // Scalar Multiplication & Verification Linear Combination (`ECDSA-007`, `ECDSA-013`)
 // ============================================================================
 
 ///|
-/// Constant-time 16×16 affine Comb base-point multiplication `[k]G` for secret scalars (`ECDSA-007`).
-/// Uses 12 complete RCB Alg 6 doublings + 64 unconditional 15-entry CT linear scans +
-/// 64 complete RCB Alg 5 mixed additions + branchless `fe9_ct_select`: zero secret branches,
+/// Constant-time 16×16 affine Comb base-point multiplication `[k]G` for secret scalars (`ECDSA-007`, Bone 5a).
+/// Consumes `SecretScalarP256` directly via `ct_comb_lookup` (zero raw scalar escape).
+/// Uses 12 complete RCB Theorem 1 (`a = -3`, proved equal to Alg 4/5/6) doublings +
+/// 64 unconditional 15-entry CT linear scans + 64 complete RCB Theorem 1 (`a = -3`,
+/// proved equal to Alg 4/5/6) mixed additions + branchless `fe9_p256_ct_select`: zero secret branches,
 /// zero secret array indexing, zero `udiv`/`sdiv`, zero allocations inside the loop.
 pub fn scalar_mul_base_ct_p256(
   k : @field.SecretScalarP256,
 ) -> ProjectivePointP256 {
-  p256_scalar_mul_base_comb_ct(k.to_nonzero_for_signing().to_u256())
+  p256_scalar_mul_base_comb_ct(k)
 }
 
 ///|
@@ -473,9 +615,9 @@ pub fn verify_linear_comb_p256(
   q : AffinePointP256,
 ) -> ProjectivePointP256 {
   let ws = P256Ws::new()
-  let rx = @field.fe9_zero()
-  let ry = @field.fe9_zero()
-  let rz = @field.fe9_zero()
+  let rx = @field.fe9_p256_zero()
+  let ry = @field.fe9_p256_zero()
+  let rz = @field.fe9_p256_zero()
   p256_verify_linear_comb_jac(u1, u2, q, rx, ry, rz, ws)
   p256_jac_to_projective(rx, ry, rz, ws)
 }

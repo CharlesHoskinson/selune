@@ -1,21 +1,34 @@
 #!/usr/bin/env node
 // Zero-Python reproducible benchmark & cross-verification orchestrator for Silverfire ECDSA
-// across native, wasm-gc, wasm, js vs OpenSSL 3.6.5, libgcrypt 1.12.4, Nettle 4.0, and Node.js node:crypto.
+// across native, wasm-gc, wasm, js vs Bitcoin Core libsecp256k1, OpenSSL 3.6.5, libgcrypt 1.12.4, Nettle 4.0, and Node.js node:crypto.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import os from "node:os";
+import { fileURLToPath } from "node:url";
 
-const REPO_ROOT = "/home/hoskinson/moonbit-agentic-platform";
-const BENCH_DIR = path.join(REPO_ROOT, "examples/oracles/ecdsa/bench");
+const BENCH_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(BENCH_DIR, "../../../..");
+const MBT_DIR = path.join(BENCH_DIR, "mbt");
 const WP_DIR = path.join(REPO_ROOT, "examples/oracles/ecdsa/wycheproof");
-const BUILD_DIR = process.env.BENCH_BUILD_DIR || "/mnt/ai-scratch/mbt-cells/bench-cell-09";
-const RECEIPT_PATH = path.join(
-  REPO_ROOT,
-  "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json"
-);
-const TABLE_MD_PATH = "/mnt/ai-scratch/selune-ecdsa-prep/benchmark-table.md";
+const BUILD_DIR =
+  process.env.BENCH_BUILD_DIR ||
+  path.join(
+    process.env.TMPDIR || os.tmpdir(),
+    "mbt-cells/bench-cell-09"
+  );
+const RC_CUT_MODE =
+  process.argv.includes("--rc-cut") || process.env.BENCH_RC_CUT === "1";
+const RECEIPT_PATH =
+  process.env.BENCH_RECEIPT_PATH ||
+  path.join(
+    REPO_ROOT,
+    "openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json"
+  );
+const TABLE_MD_PATH =
+  process.env.BENCH_TABLE_MD_PATH ||
+  path.join(BUILD_DIR, "benchmark-table.md");
 
 const TARGET_BATCH_NS = 6_000_000n; // 6 ms target (>= 5 ms floor)
 const NUM_BATCHES = 25;
@@ -131,8 +144,32 @@ function first4LeInt32(buf) {
   return buf.readInt32LE(0);
 }
 
-function benchOp(warmup, initIters, fn) {
+function benchOp(warmup, initIters, fn, { steadyTierUp = false } = {}) {
   let acc = fn(warmup) | 0;
+  if (steadyTierUp) {
+    // Allow V8 Liftoff -> Turboshaft/TurboFan tier-up and GC steady-state before calibration
+    // so calibration never locks iters_per_batch onto unoptimized Liftoff latency.
+    const warmStart = process.hrtime.bigint();
+    let prevUs = Infinity;
+    let stableCount = 0;
+    while (true) {
+      const t0 = process.hrtime.bigint();
+      acc = (acc ^ fn(warmup)) | 0;
+      const dt = process.hrtime.bigint() - t0;
+      const us = Number(dt) / 1000.0 / warmup;
+      const elapsedMs = Number(process.hrtime.bigint() - warmStart) / 1e6;
+      if (elapsedMs >= 150) {
+        if (Math.abs(us - prevUs) / Math.max(prevUs, 1e-9) < 0.08) {
+          stableCount++;
+          if (stableCount >= 2) break;
+        } else {
+          stableCount = 0;
+        }
+      }
+      if (elapsedMs >= 600) break;
+      prevUs = us;
+    }
+  }
   let iters = initIters;
   for (let c = 0; c < 10; c++) {
     const t0 = process.hrtime.bigint();
@@ -167,9 +204,17 @@ function benchOp(warmup, initIters, fn) {
   };
 }
 
-function benchCorpus(vectors, fn) {
+function benchCorpus(vectors, fn, { steadyTierUp = false } = {}) {
   const strict_matched = fn(1);
   let acc = strict_matched | 0;
+  if (steadyTierUp) {
+    const warmStart = process.hrtime.bigint();
+    for (let w = 0; w < 6; w++) {
+      acc = (acc ^ fn(1)) | 0;
+      const elapsedMs = Number(process.hrtime.bigint() - warmStart) / 1e6;
+      if (elapsedMs >= 150 && w >= 1) break;
+    }
+  }
   let reps = 1;
   for (let c = 0; c < 6; c++) {
     const t0 = process.hrtime.bigint();
@@ -229,6 +274,138 @@ function loadWycheproofForNode(filename, curve) {
   return { all, valid };
 }
 
+function sha256FileHex(filePath) {
+  const bytes = fs.readFileSync(filePath);
+  return crypto.createHash("sha256").update(bytes).digest("hex");
+}
+
+function collectGitTreeProvenance() {
+  const treeSha = safeExecTrim("git", ["-C", REPO_ROOT, "rev-parse", "HEAD"]) || "unknown";
+  const porcelain = safeExecTrim("git", ["-C", REPO_ROOT, "status", "--porcelain"]);
+  const gitDirty = porcelain.length > 0;
+  return { tree_sha: treeSha, git_dirty: gitDirty };
+}
+
+function collectLoadedLibraryDigests(cBenchExe, nativeExe, cProv) {
+  const seen = new Map();
+  const addLibPath = (rawPath) => {
+    if (!rawPath || typeof rawPath !== "string") return;
+    let resolved = rawPath.trim();
+    if (!resolved || !fs.existsSync(resolved)) return;
+    try {
+      resolved = fs.realpathSync(resolved);
+    } catch {
+      // keep raw path if realpath fails
+    }
+    if (seen.has(resolved)) return;
+    seen.set(resolved, {
+      name: path.basename(resolved),
+      path: resolved,
+      sha256: sha256FileHex(resolved),
+    });
+  };
+  for (const p of cProv?.loaded_library_paths || []) {
+    addLibPath(p);
+  }
+  for (const bin of [cBenchExe, nativeExe]) {
+    const lddOut = safeExecTrim("ldd", [bin]);
+    for (const line of lddOut.split("\n")) {
+      const m = line.match(/=>\s+(\/\S+)\s+\(/);
+      if (m) {
+        const libPath = m[1];
+        if (/(libcrypto|libgcrypt|libhogweed|libnettle|libsecp256k1|libgmp)/.test(libPath)) {
+          addLibPath(libPath);
+        }
+      }
+    }
+  }
+  return Array.from(seen.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function safeExecTrim(cmd, args) {
+  try {
+    return execFileSync(cmd, args, { encoding: "utf8" }).trim();
+  } catch {
+    return "";
+  }
+}
+
+function detectCpuInfo() {
+  const cpus = os.cpus();
+  const cores = cpus.length;
+  const rawModel = cpus[0]?.model?.trim() || "";
+  let cpuModel = process.env.BENCH_CPU_MODEL || "";
+  if (!cpuModel) {
+    if (rawModel) {
+      cpuModel = `${rawModel} (${cores} cores, ${os.arch()})`;
+    } else {
+      cpuModel = `${os.arch()} (${cores} cores)`;
+    }
+  }
+  let hwCryptoFlags = [];
+  if (process.env.BENCH_HW_CRYPTO_FLAGS) {
+    hwCryptoFlags = process.env.BENCH_HW_CRYPTO_FLAGS
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } else {
+    try {
+      const cpuinfo = fs.readFileSync("/proc/cpuinfo", "utf8");
+      const m = cpuinfo.match(/^(?:Features|flags)\s*:\s*(.+)$/m);
+      if (m) {
+        const known = new Set([
+          "aes",
+          "pmull",
+          "pclmulqdq",
+          "sha1",
+          "sha2",
+          "sha3",
+          "sha512",
+          "sha_ni",
+          "dit",
+          "sve2",
+          "avx2",
+          "avx512f",
+        ]);
+        const tokens = m[1].trim().split(/\s+/);
+        hwCryptoFlags = tokens.filter((t) => known.has(t));
+      }
+    } catch {
+      hwCryptoFlags = [];
+    }
+  }
+  return { cpuModel, hwCryptoFlags };
+}
+
+function ensureMbtArtifacts(artifacts) {
+  const forceRebuild = process.env.BENCH_REBUILD === "1";
+  const targets = [
+    { target: "native", pkg: "native_runner", outPath: artifacts.nativeExe },
+    { target: "wasm", pkg: "wasm_js_exports", outPath: artifacts.wasmPath },
+    { target: "wasm-gc", pkg: "wasm_js_exports", outPath: artifacts.wasmGcPath },
+    { target: "js", pkg: "wasm_js_exports", outPath: artifacts.jsPath },
+  ];
+  for (const t of targets) {
+    if (forceRebuild || !fs.existsSync(t.outPath)) {
+      console.error(`[bench] building ${t.pkg} (${t.target})...`);
+      execFileSync(
+        "moon",
+        [
+          "build",
+          "--release",
+          "--target",
+          t.target,
+          "--deny-warn",
+          "--target-dir",
+          BUILD_DIR,
+          t.pkg,
+        ],
+        { cwd: MBT_DIR, stdio: "inherit" }
+      );
+    }
+  }
+}
+
 async function main() {
   const nativeExe = path.join(
     BUILD_DIR,
@@ -248,10 +425,12 @@ async function main() {
     "js/release/build/hoskinson/ecdsa_bench/wasm_js_exports/wasm_js_exports.js"
   );
 
+  ensureMbtArtifacts({ nativeExe, wasmPath, wasmGcPath, jsPath });
+
   // 1. Run Silverfire native & C oracle harnesses
   console.error("[bench] running silverfire_native...");
   const nativeData = JSON.parse(execFileSync(nativeExe, [], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }));
-  console.error("[bench] running c_bench (OpenSSL 3.6.5, libgcrypt 1.12.4, Nettle 4.0)...");
+  console.error("[bench] running c_bench (OpenSSL, libgcrypt, Nettle, libsecp256k1)...");
   const cData = JSON.parse(execFileSync(cBenchExe, [], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }));
 
   if (nativeData.self_check_checksum !== cData.self_check_checksum) {
@@ -286,24 +465,27 @@ async function main() {
     if (info.exp.bench_sign_supported(info.tag) !== 0) {
       throw new Error(`${name} MUST report sign_supported=0 (custody policy)`);
     }
+    const tierOpts = { steadyTierUp: true };
     mbtTargetResults[name] = {
       runtime: info.runtime,
       self_check_checksum: chk,
       ops: {
-        sha256_32b: benchOp(200, 1000, (n) => info.exp.bench_sha256_32b(n)),
-        sha256_1kib: benchOp(200, 500, (n) => info.exp.bench_sha256_1kib(n)),
-        hmac_sha256_32b: benchOp(200, 500, (n) => info.exp.bench_hmac_sha256_32b(n)),
-        secp256k1_verify: benchOp(20, 10, (n) => info.exp.bench_secp256k1_verify(n)),
-        p256_verify: benchOp(20, 10, (n) => info.exp.bench_p256_verify(n)),
+        sha256_32b: benchOp(200, 1000, (n) => info.exp.bench_sha256_32b(n), tierOpts),
+        sha256_1kib: benchOp(200, 500, (n) => info.exp.bench_sha256_1kib(n), tierOpts),
+        hmac_sha256_32b: benchOp(200, 500, (n) => info.exp.bench_hmac_sha256_32b(n), tierOpts),
+        secp256k1_verify: benchOp(20, 10, (n) => info.exp.bench_secp256k1_verify(n), tierOpts),
+        p256_verify: benchOp(20, 10, (n) => info.exp.bench_p256_verify(n), tierOpts),
         secp256k1_sign_ct: { status: "unsupported_custody_policy" },
         p256_sign_ct: { status: "unsupported_custody_policy" },
-        rfc6979_a25_p256_verify: benchOp(20, 10, (n) => info.exp.bench_rfc6979_a25_p256_verify(n)),
+        secp256k1_sign_ct_custody_durable: { status: "unsupported_custody_policy" },
+        p256_sign_ct_custody_durable: { status: "unsupported_custody_policy" },
+        rfc6979_a25_p256_verify: benchOp(20, 10, (n) => info.exp.bench_rfc6979_a25_p256_verify(n), tierOpts),
       },
       corpora: {
-        wycheproof_k1_valid: benchCorpus(162, (r) => info.exp.bench_wycheproof_k1_valid(r)),
-        wycheproof_k1_all: benchCorpus(464, (r) => info.exp.bench_wycheproof_k1_all(r)),
-        wycheproof_p256_valid: benchCorpus(174, (r) => info.exp.bench_wycheproof_p256_valid(r)),
-        wycheproof_p256_all: benchCorpus(484, (r) => info.exp.bench_wycheproof_p256_all(r)),
+        wycheproof_k1_valid: benchCorpus(162, (r) => info.exp.bench_wycheproof_k1_valid(r), tierOpts),
+        wycheproof_k1_all: benchCorpus(464, (r) => info.exp.bench_wycheproof_k1_all(r), tierOpts),
+        wycheproof_p256_valid: benchCorpus(174, (r) => info.exp.bench_wycheproof_p256_valid(r), tierOpts),
+        wycheproof_p256_all: benchCorpus(484, (r) => info.exp.bench_wycheproof_p256_all(r), tierOpts),
       },
     };
   }
@@ -451,7 +633,10 @@ async function main() {
     },
   };
 
-  // Assemble all 8 engines in canonical order
+  const hasLibsecp256k1 = Boolean(cData.engines && cData.engines.libsecp256k1);
+  const libsecpVer = cData.versions?.libsecp256k1 || null;
+
+  // Assemble all engines in canonical order
   const engines = {
     silverfire_native: {
       label: "Silverfire MoonBit (native)",
@@ -476,6 +661,15 @@ async function main() {
       ops: mbtTargetResults.silverfire_js.ops,
       corpora: mbtTargetResults.silverfire_js.corpora,
     },
+    ...(hasLibsecp256k1
+      ? {
+          libsecp256k1: {
+            label: `Bitcoin Core libsecp256k1 (${libsecpVer})`,
+            ops: cData.engines.libsecp256k1.ops,
+            corpora: cData.engines.libsecp256k1.corpora,
+          },
+        }
+      : {}),
     openssl: {
       label: `OpenSSL (${cData.versions.openssl})`,
       ops: cData.engines.openssl.ops,
@@ -499,7 +693,7 @@ async function main() {
     },
   };
 
-  // Annotate relative ratios vs silverfire_native and vs openssl
+  // Annotate relative ratios vs silverfire_native, vs openssl, and vs libsecp256k1
   const OP_NAMES = [
     "sha256_32b",
     "sha256_1kib",
@@ -508,16 +702,30 @@ async function main() {
     "p256_verify",
     "secp256k1_sign_ct",
     "p256_sign_ct",
+    "secp256k1_sign_ct_custody_durable",
+    "p256_sign_ct_custody_durable",
     "rfc6979_a25_p256_verify",
   ];
   for (const op of OP_NAMES) {
-    const sfMed = engines.silverfire_native.ops[op]?.median_us;
-    const osslMed = engines.openssl.ops[op]?.median_us;
+    const sfMed = engines.silverfire_native.ops[op]?.median_us ?? null;
+    const osslMed = engines.openssl.ops[op]?.status === "ok"
+      ? engines.openssl.ops[op].median_us
+      : null;
+    const secpMed = hasLibsecp256k1 && engines.libsecp256k1.ops[op]?.status === "ok"
+      ? engines.libsecp256k1.ops[op].median_us
+      : null;
     for (const eng of Object.values(engines)) {
       const entry = eng.ops[op];
       if (entry && entry.status === "ok") {
-        entry.ratio_vs_silverfire_native = Number((entry.median_us / sfMed).toFixed(3));
-        entry.ratio_vs_openssl = Number((entry.median_us / osslMed).toFixed(3));
+        if (sfMed !== null) {
+          entry.ratio_vs_silverfire_native = Number((entry.median_us / sfMed).toFixed(3));
+        }
+        if (osslMed !== null) {
+          entry.ratio_vs_openssl = Number((entry.median_us / osslMed).toFixed(3));
+        }
+        if (secpMed !== null) {
+          entry.ratio_vs_libsecp256k1 = Number((entry.median_us / secpMed).toFixed(3));
+        }
       }
     }
   }
@@ -530,11 +738,17 @@ async function main() {
   for (const cname of CORPUS_NAMES) {
     const sfMed = engines.silverfire_native.corpora[cname]?.median_suite_ms;
     const osslMed = engines.openssl.corpora[cname]?.median_suite_ms;
+    const secpMed = hasLibsecp256k1 && engines.libsecp256k1.corpora[cname]?.status === "ok"
+      ? engines.libsecp256k1.corpora[cname].median_suite_ms
+      : null;
     for (const eng of Object.values(engines)) {
       const entry = eng.corpora[cname];
       if (entry && entry.status === "ok") {
         entry.ratio_vs_silverfire_native = Number((entry.median_suite_ms / sfMed).toFixed(3));
         entry.ratio_vs_openssl = Number((entry.median_suite_ms / osslMed).toFixed(3));
+        if (secpMed !== null) {
+          entry.ratio_vs_libsecp256k1 = Number((entry.median_suite_ms / secpMed).toFixed(3));
+        }
       }
     }
   }
@@ -569,6 +783,15 @@ async function main() {
       is_low_s: isLowS("secp256k1", nativeData.matt_corallo.secp256k1_low_s.s_hex),
       deterministic_rfc6979: true,
     },
+    ...(hasLibsecp256k1
+      ? {
+          libsecp256k1_rfc6979_low_s: {
+            ...cData.matt_corallo.libsecp256k1_secp256k1,
+            is_low_s: isLowS("secp256k1", cData.matt_corallo.libsecp256k1_secp256k1.s_hex),
+            deterministic_rfc6979: true,
+          },
+        }
+      : {}),
     openssl_rfc6979: {
       ...cData.matt_corallo.openssl_secp256k1,
       is_low_s: isLowS("secp256k1", cData.matt_corallo.openssl_secp256k1.s_hex),
@@ -628,7 +851,7 @@ async function main() {
     },
   };
 
-  // Assert exact bit-for-bit RFC 6979 equality across Silverfire native, OpenSSL 3.6.5, and libgcrypt 1.12.4!
+  // Assert exact bit-for-bit RFC 6979 equality across Silverfire native, OpenSSL 3.6.5, libgcrypt 1.12.4, and libsecp256k1!
   const rfc6979BitMatchK1 =
     mattK1Sigs.silverfire_native_rfc6979_raw.r_hex === mattK1Sigs.openssl_rfc6979.r_hex &&
     mattK1Sigs.silverfire_native_rfc6979_raw.s_hex === mattK1Sigs.openssl_rfc6979.s_hex &&
@@ -636,6 +859,12 @@ async function main() {
     mattK1Sigs.silverfire_native_rfc6979_raw.r_hex === mattK1Sigs.libgcrypt_rfc6979.r_hex &&
     mattK1Sigs.silverfire_native_rfc6979_raw.s_hex === mattK1Sigs.libgcrypt_rfc6979.s_hex &&
     mattK1Sigs.silverfire_native_rfc6979_raw.der_hex === mattK1Sigs.libgcrypt_rfc6979.der_hex;
+
+  const rfc6979BitMatchK1LowS = hasLibsecp256k1
+    ? mattK1Sigs.silverfire_native_low_s.r_hex === mattK1Sigs.libsecp256k1_rfc6979_low_s.r_hex &&
+      mattK1Sigs.silverfire_native_low_s.s_hex === mattK1Sigs.libsecp256k1_rfc6979_low_s.s_hex &&
+      mattK1Sigs.silverfire_native_low_s.der_hex === mattK1Sigs.libsecp256k1_rfc6979_low_s.der_hex
+    : null;
 
   const rfc6979BitMatchP256 =
     mattP256Sigs.silverfire_native_rfc6979.r_hex === mattP256Sigs.openssl_rfc6979.r_hex &&
@@ -645,8 +874,10 @@ async function main() {
     mattP256Sigs.silverfire_native_rfc6979.s_hex === mattP256Sigs.libgcrypt_rfc6979.s_hex &&
     mattP256Sigs.silverfire_native_rfc6979.der_hex === mattP256Sigs.libgcrypt_rfc6979.der_hex;
 
-  if (!rfc6979BitMatchK1 || !rfc6979BitMatchP256) {
-    throw new Error(`RFC 6979 Matt Corallo bit-match FAILED! k1=${rfc6979BitMatchK1} p256=${rfc6979BitMatchP256}`);
+  if (!rfc6979BitMatchK1 || !rfc6979BitMatchP256 || (hasLibsecp256k1 && !rfc6979BitMatchK1LowS)) {
+    throw new Error(
+      `RFC 6979 Matt Corallo bit-match FAILED! k1=${rfc6979BitMatchK1} k1_low_s=${rfc6979BitMatchK1LowS} p256=${rfc6979BitMatchP256}`
+    );
   }
 
   function verifyNative(profileId, pubCompHex, digHex, derHex) {
@@ -671,6 +902,19 @@ async function main() {
       silverfire_wasm_low_s: xverifyViaMbtExports(wasmInst.exports, 0, K1_PUB_COMP_HEX, MATT_DIGEST_HEX, sig.der_hex),
       silverfire_js_der: xverifyViaMbtExports(jsMod, 1, K1_PUB_COMP_HEX, MATT_DIGEST_HEX, sig.der_hex),
       silverfire_js_low_s: xverifyViaMbtExports(jsMod, 0, K1_PUB_COMP_HEX, MATT_DIGEST_HEX, sig.der_hex),
+      ...(hasLibsecp256k1
+        ? {
+            libsecp256k1: verifyC(
+              "libsecp256k1",
+              "secp256k1",
+              K1_PUB_UNCOMP_HEX,
+              MATT_DIGEST_HEX,
+              sig.der_hex,
+              sig.r_hex,
+              sig.s_hex
+            ),
+          }
+        : {}),
       openssl: verifyC("openssl", "secp256k1", K1_PUB_UNCOMP_HEX, MATT_DIGEST_HEX, sig.der_hex, sig.r_hex, sig.s_hex),
       libgcrypt: verifyC("libgcrypt", "secp256k1", K1_PUB_UNCOMP_HEX, MATT_DIGEST_HEX, sig.der_hex, sig.r_hex, sig.s_hex),
       nettle: "unsupported_curve_upstream",
@@ -684,7 +928,14 @@ async function main() {
       for (const k of ["silverfire_native_der", "silverfire_wasm_gc_der", "silverfire_wasm_der", "silverfire_js_der", "openssl", "libgcrypt", "node_crypto"]) {
         if (row[k] !== true) throw new Error(`secp256k1 ${signerName} rejected by ${k}`);
       }
-      for (const k of ["silverfire_native_low_s", "silverfire_wasm_gc_low_s", "silverfire_wasm_low_s", "silverfire_js_low_s"]) {
+      const lowSKeys = [
+        "silverfire_native_low_s",
+        "silverfire_wasm_gc_low_s",
+        "silverfire_wasm_low_s",
+        "silverfire_js_low_s",
+        ...(hasLibsecp256k1 ? ["libsecp256k1"] : []),
+      ];
+      for (const k of lowSKeys) {
         if (row[k] !== sig.is_low_s) throw new Error(`secp256k1 ${signerName} low-S check mismatch on ${k}`);
       }
     }
@@ -699,6 +950,7 @@ async function main() {
       silverfire_wasm_gc: xverifyViaMbtExports(wasmGcInst.exports, 2, P256_PUB_COMP_HEX, MATT_DIGEST_HEX, sig.der_hex),
       silverfire_wasm: xverifyViaMbtExports(wasmInst.exports, 2, P256_PUB_COMP_HEX, MATT_DIGEST_HEX, sig.der_hex),
       silverfire_js: xverifyViaMbtExports(jsMod, 2, P256_PUB_COMP_HEX, MATT_DIGEST_HEX, sig.der_hex),
+      ...(hasLibsecp256k1 ? { libsecp256k1: "unsupported_curve_upstream" } : {}),
       openssl: verifyC("openssl", "p256", P256_PUB_UNCOMP_HEX, MATT_DIGEST_HEX, sig.der_hex, sig.r_hex, sig.s_hex),
       libgcrypt: verifyC("libgcrypt", "p256", P256_PUB_UNCOMP_HEX, MATT_DIGEST_HEX, sig.der_hex, sig.r_hex, sig.s_hex),
       nettle: verifyC("nettle", "p256", P256_PUB_UNCOMP_HEX, MATT_DIGEST_HEX, sig.der_hex, sig.r_hex, sig.s_hex),
@@ -710,33 +962,126 @@ async function main() {
       }
     } else {
       for (const [k, v] of Object.entries(row)) {
+        if (v === "unsupported_curve_upstream") continue;
         if (v !== true) throw new Error(`p256 ${signerName} rejected by ${k}`);
       }
     }
     p256Matrix[signerName] = row;
   }
 
-  // Provenance metadata
-  const moonVer = execFileSync("moon", ["version"], { encoding: "utf8" }).trim();
-  const mooncVer = execFileSync("moonc", ["-v"], { encoding: "utf8" }).trim();
-  const clangVer = execFileSync("clang", ["--version"], { encoding: "utf8" }).split("\n")[0].trim();
-  const unameStr = execFileSync("uname", ["-srmo"], { encoding: "utf8" }).trim();
+  // V032-H-043: Pre-cut benchmark provenance metadata (clean tree, loaded library SHA-256s,
+  // compiler/linker flags, hardware/toolchain identity, dispatch & blinding posture)
+  const gitProv = collectGitTreeProvenance();
+  if (RC_CUT_MODE && gitProv.git_dirty) {
+    throw new Error(
+      `V032-H-043 RC cut aborted: working tree is dirty at ${gitProv.tree_sha}; commit or stash changes before cutting a benchmark receipt.`
+    );
+  }
+  const moonVer = process.env.BENCH_MOON_VER || safeExecTrim("moon", ["version"]) || "unknown";
+  const mooncVer = process.env.BENCH_MOONC_VER || safeExecTrim("moonc", ["-v"]) || "unknown";
+  const clangVer =
+    process.env.BENCH_CC_VER ||
+    safeExecTrim("clang", ["--version"]).split("\n")[0]?.trim() ||
+    safeExecTrim("gcc", ["--version"]).split("\n")[0]?.trim() ||
+    "unknown";
+  const unameStr = safeExecTrim("uname", ["-srmo"]) || `${os.type()} ${os.release()} ${os.arch()}`;
+  const { cpuModel, hwCryptoFlags } = detectCpuInfo();
+  const engineCount = Object.keys(engines).length;
+  const loadedLibraries = collectLoadedLibraryDigests(cBenchExe, nativeExe, cData.provenance);
+  if (RC_CUT_MODE && loadedLibraries.length === 0) {
+    throw new Error("V032-H-043 RC cut aborted: failed to observe any loaded reference library SHA-256 digests.");
+  }
+  const executableInputs = {
+    c_bench_sha256: sha256FileHex(cBenchExe),
+    native_runner_sha256: sha256FileHex(nativeExe),
+    wasm_sha256: sha256FileHex(wasmPath),
+    wasm_gc_sha256: sha256FileHex(wasmGcPath),
+    js_sha256: sha256FileHex(jsPath),
+    wycheproof_corpus_h_sha256: sha256FileHex(path.join(BENCH_DIR, "wycheproof_corpus.h")),
+    frozen_corpus_json_sha256: sha256FileHex(path.join(REPO_ROOT, "examples/oracles/ecdsa/frozen-corpus.json")),
+  };
+  const compilerFlags = {
+    cc: process.env.CC || cData.provenance?.compiler || clangVer,
+    cflags: process.env.CFLAGS || cData.provenance?.cflags || "-std=c11 -O3 -Wall -Wextra -Werror -Wpedantic",
+    ldflags: process.env.LDFLAGS || cData.provenance?.ldflags || "-lcrypto -lgcrypt -lhogweed -lnettle -lgmp",
+  };
+  const dispatchPosture = {
+    silverfire_native: {
+      observed: true,
+      arch: os.arch(),
+      posture: os.arch() === "arm64" ? "arm64_jasmin_hybrid_c11_ct_and_hw_sha2" : "x86_64_jasmin_v2026_09_0_and_shani",
+      hw_crypto_flags_present: hwCryptoFlags,
+    },
+    openssl: cData.provenance?.openssl_dispatch || {
+      observed: false,
+      status: "unavailable_predeclared_probe",
+      claim_excluded: true,
+    },
+    optional_probes: [
+      {
+        probe_id: "openssl_p256_asm_symbol",
+        status: cData.provenance?.openssl_dispatch?.p256_asm_symbol_probe?.status || "unavailable_predeclared_probe",
+        claim_excluded: true,
+      },
+    ],
+  };
+  const blindingPosture = {
+    silverfire_native: "unblinded_mlocked_comb_v032",
+    silverfire_wasm_gc: "verify_only_no_signing",
+    silverfire_wasm: "verify_only_no_signing",
+    silverfire_js: "verify_only_no_signing",
+    ...(cData.provenance?.blinding_posture || {
+      openssl: "openssl_default_ec_blinding",
+      libgcrypt: "libgcrypt_rfc6979_default",
+      nettle: "nettle_deterministic_sha256_prng_no_blinding",
+      ...(hasLibsecp256k1 ? { libsecp256k1: "context_randomized_secp256k1_context_randomize" } : {}),
+    }),
+    node_crypto: "openssl_randomized_ecdsa_default_blinding",
+  };
 
   const receipt = {
-    schema_version: 2,
+    schema_version: 3,
     measured_at_utc: new Date().toISOString(),
+    provenance: {
+      tree_sha: gitProv.tree_sha,
+      git_dirty: gitProv.git_dirty,
+      rc_cut_mode: RC_CUT_MODE,
+      executable_inputs: executableInputs,
+      loaded_libraries: loadedLibraries,
+      compiler_flags: compilerFlags,
+      hardware: {
+        host: os.hostname(),
+        arch: os.arch(),
+        uname: unameStr,
+        cpu_model: cpuModel,
+        hw_crypto_flags_present: hwCryptoFlags,
+      },
+      toolchain: {
+        moon: moonVer,
+        moonc: mooncVer,
+        clang: clangVer,
+        node: process.version,
+        ...(hasLibsecp256k1 ? { libsecp256k1: libsecpVer } : {}),
+        openssl: cData.versions.openssl,
+        libgcrypt: cData.versions.libgcrypt,
+        nettle: cData.versions.nettle,
+      },
+      dispatch: dispatchPosture,
+      blinding_posture: blindingPosture,
+    },
     hardware: {
       host: os.hostname(),
       arch: os.arch(),
       uname: unameStr,
-      cpu_model: "NVIDIA RTX Spark N1X (ARMv9 Cortex-X925 + Cortex-A725, 20 cores, aarch64)",
-      hw_crypto_flags_present: ["aes", "pmull", "sha1", "sha2", "sha3", "sha512", "dit", "sve2"],
+      cpu_model: cpuModel,
+      hw_crypto_flags_present: hwCryptoFlags,
     },
     toolchains: {
       moon: moonVer,
       moonc: mooncVer,
       clang: clangVer,
       node: process.version,
+      ...(hasLibsecp256k1 ? { libsecp256k1: libsecpVer } : {}),
       openssl: cData.versions.openssl,
       libgcrypt: cData.versions.libgcrypt,
       nettle: cData.versions.nettle,
@@ -769,13 +1114,13 @@ async function main() {
       },
     },
     honest_notes: [
-      "Silverfire is 100% portable constant-time pure MoonBit with zero ARM64/x86_64 assembly, zero NEON/SVE SIMD, and zero hardware SHA-2 instructions.",
-      "OpenSSL 3.6.5, Nettle 4.0, libgcrypt 1.12.4, and Node.js node:crypto (OpenSSL backend) use hand-tuned ARMv8 crypto assembly (sha256-armv8, ecp_nistz256-armv8) and hardware SHA-2 instructions on muninn.",
-      "Silverfire verify_secp256k1_bitcoin_der and verify_p256_der decompress the 33-byte SEC 1 compressed public key and strictly validate DER on every call, whereas OpenSSL/libgcrypt/Nettle/node:crypto steady-state harnesses reuse pre-parsed key handles.",
-      "Silverfire native secp256k1_sign_ct and p256_sign_ct measure full custody-confined EcdsaCustodySigner::sign_prehashed, which includes RFC 6979 CT signing PLUS mandatory stored-Q post-sign self_verify (CRYPTO-Q4) and durable 6-tuple custody journal recording; OpenSSL/libgcrypt/Nettle/node:crypto sign without mandatory post-sign self_verify or custody journal.",
-      "Silverfire wasm-gc, wasm, and js deliberately mark signing as unsupported_custody_policy (ECDSA-015 / CRYPTO-Q2) and never ship browser/Wasm custody signing, while delivering single-source bit-identical verification across native, wasm-gc, wasm, and js.",
-      "Nettle/Hogweed 4.0 does not ship secp256k1 upstream and takes a PRNG callback for P-256 signing (benchmarked with a deterministic SHA-256 counter PRNG); Node.js node:crypto uses OpenSSL randomized ECDSA signing and hashes the message via crypto.verify/sign('sha256', ...).",
-      "On the full Wycheproof v1 valid+invalid DER suites, OpenSSL 3.6.5 and Node.js node:crypto leniently accept high-S / BER-malleable signatures in ecdsa_secp256k1_sha256_bitcoin_test.json (strict_matched < 464), whereas Silverfire enforces strict BIP-66 DER + low-S and achieves 464/464 on secp256k1_bitcoin and 484/484 on secp256r1 across all 4 targets.",
+      "Silverfire wasm-gc, wasm, and js are 100% pure MoonBit with zero C/ASM; Silverfire native uses runtime-detected hardware SHA-256 (ARMv8 Crypto sha2 / x86_64 SHA-NI with automatic portable C11 fallback) and constant-time 62-bit Bernstein-Yang SafeGCD scalar inversion inside the mlocked C11 guarded vault arena while keeping bit-identical 4-target parity.",
+      "OpenSSL 3.6.5, Nettle 4.0, libgcrypt 1.12.4, and Node.js node:crypto (OpenSSL backend) use hand-tuned platform crypto assembly (e.g. sha256-armv8, ecp_nistz256-armv8 on ARM64; AVX2/SHA-NI/x86_64 ASM on x86_64); Bitcoin Core libsecp256k1 uses 86 KiB precomputed comb tables, GLV endomorphism + wNAF verification (window=15), C + __int128 5x52-bit field math on ARM64 (and x86_64 ASM on x86_64), and context blinding via secp256k1_context_randomize.",
+      "Silverfire verify_secp256k1_bitcoin_der and verify_p256_der decompress the 33-byte SEC 1 compressed public key and strictly validate DER on every call, whereas Bitcoin Core libsecp256k1, OpenSSL, libgcrypt, Nettle, and node:crypto steady-state harnesses reuse pre-parsed public key handles (with libsecp256k1 and OpenSSL parsing DER signatures on every call).",
+      "Silverfire native splits signing into two explicit measurements: secp256k1_sign_ct / p256_sign_ct measure the raw guarded C11 vault CT signing kernel (mlocked RFC 6979 DRBG + CT [k]G + SafeGCD62 scalar sign + strict DER, apples-to-apples vs libsecp256k1 and OpenSSL), while secp256k1_sign_ct_custody_durable / p256_sign_ct_custody_durable measure full custody-confined EcdsaCustodySigner::sign_prehashed including mandatory stored-Q post-sign self_verify (CRYPTO-Q4) and 2-phase durable FileJournalSink persistence.",
+      "Silverfire wasm-gc, wasm, and js deliberately mark signing as unsupported_custody_policy (ECDSA-015 / CRYPTO-Q2) and never ship browser/Wasm custody signing, while delivering single-source bit-identical verification across native, wasm-gc, wasm, and js (timed after steady-state V8 Liftoff -> Turboshaft/TurboFan tier-up warmup).",
+      "Bitcoin Core libsecp256k1 is specialized for secp256k1 only (no P-256 or standalone SHA-256/HMAC APIs). Nettle/Hogweed 4.0 does not ship secp256k1 upstream and takes a PRNG callback for P-256 signing (benchmarked with a deterministic SHA-256 counter PRNG); Node.js node:crypto uses OpenSSL randomized ECDSA signing and hashes the message via crypto.verify/sign('sha256', ...).",
+      "On the full Wycheproof v1 valid+invalid DER suites, OpenSSL 3.6.5 and Node.js node:crypto leniently accept high-S / BER-malleable signatures in ecdsa_secp256k1_sha256_bitcoin_test.json (strict_matched < 464), whereas both Silverfire (all 4 targets) and Bitcoin Core libsecp256k1 enforce strict BIP-66 DER + low-S and achieve 464/464 on secp256k1_bitcoin (and Silverfire achieves 484/484 on secp256r1).",
     ],
     engines,
     matt_corallo_interop_proof: {
@@ -789,6 +1134,7 @@ async function main() {
       p256_pub_uncompressed_hex: P256_PUB_UNCOMP_HEX,
       rfc6979_bit_for_bit_match: {
         secp256k1_silverfire_openssl_libgcrypt: rfc6979BitMatchK1,
+        ...(hasLibsecp256k1 ? { secp256k1_low_s_silverfire_libsecp256k1: rfc6979BitMatchK1LowS } : {}),
         p256_silverfire_openssl_libgcrypt: rfc6979BitMatchP256,
       },
       signatures: {
@@ -805,11 +1151,12 @@ async function main() {
   fs.mkdirSync(path.dirname(RECEIPT_PATH), { recursive: true });
   fs.writeFileSync(RECEIPT_PATH, JSON.stringify(receipt, null, 2) + "\n");
 
-  // Build crisp Markdown summary table for /mnt/ai-scratch/selune-ecdsa-prep/benchmark-table.md
+  // Build crisp Markdown summary table for TABLE_MD_PATH
   function fmtUs(entry) {
     if (!entry) return "—";
     if (entry.status === "unsupported_custody_policy") return "`unsupported_custody_policy`";
     if (entry.status === "unsupported_curve_upstream") return "`unsupported_curve`";
+    if (entry.status === "unsupported_op_upstream") return "`unsupported_op`";
     return `${entry.median_us.toFixed(2)} µs (${entry.p95_us.toFixed(2)} p95, ${Math.round(entry.ops_per_sec).toLocaleString("en-US")}/s)`;
   }
   function fmtCorpus(entry) {
@@ -817,17 +1164,27 @@ async function main() {
     return `${entry.median_suite_ms.toFixed(2)} ms (${entry.median_us_per_vec.toFixed(1)} µs/vec, ${entry.strict_matched}/${entry.vectors})`;
   }
 
+  const secpColHdr = hasLibsecp256k1 ? ` libsecp256k1 ${libsecpVer} |` : "";
+  const secpColAlign = hasLibsecp256k1 ? " ---: |" : "";
+  const secpColSep = hasLibsecp256k1 ? " --- |" : "";
+
   const md = [];
   md.push("# Silverfire ECDSA Multi-Target Benchmark & Cross-Implementation Interop Report");
   md.push("");
   md.push(`- **Host:** \`${receipt.hardware.host}\` (\`${receipt.hardware.uname}\`, ${receipt.hardware.cpu_model})`);
-  md.push(`- **Toolchains:** \`${moonVer}\`, \`${mooncVer}\`, \`${clangVer}\`, \`Node.js ${process.version}\`, \`${cData.versions.openssl}\`, \`libgcrypt ${cData.versions.libgcrypt}\`, \`Nettle/Hogweed ${cData.versions.nettle}\``);
-  md.push(`- **Methodology:** 25 timed batches (>= 5 ms/batch) after warmup; median µs/op, p95 µs/op, ops/sec; cross-engine checksum \`${EXPECTED_SELF_CHK}\` verified across all 8 engines.`);
+  md.push(
+    `- **Toolchains:** \`${moonVer}\`, \`${mooncVer}\`, \`${clangVer}\`, \`Node.js ${process.version}\`${hasLibsecp256k1 ? `, \`libsecp256k1 ${libsecpVer}\`` : ""}, \`${cData.versions.openssl}\`, \`libgcrypt ${cData.versions.libgcrypt}\`, \`Nettle/Hogweed ${cData.versions.nettle}\``
+  );
+  md.push(
+    `- **Methodology:** 25 timed batches (>= 5 ms/batch) after warmup; median µs/op, p95 µs/op, ops/sec; cross-engine checksum \`${EXPECTED_SELF_CHK}\` verified across all ${engineCount} engines.`
+  );
   md.push("");
   md.push("## 1. Single-Vector Throughput (Median µs/op, p95, ops/sec)");
   md.push("");
-  md.push("| Operation | Silverfire `native` | Silverfire `wasm-gc` | Silverfire `wasm` | Silverfire `js` | OpenSSL 3.6.5 | libgcrypt 1.12.4 | Nettle 4.0 | Node.js `node:crypto` |");
-  md.push("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+  md.push(
+    `| Operation | Silverfire \`native\` | Silverfire \`wasm-gc\` | Silverfire \`wasm\` | Silverfire \`js\` |${secpColHdr} OpenSSL 3.6.5 | libgcrypt 1.12.4 | Nettle 4.0 | Node.js \`node:crypto\` |`
+  );
+  md.push(`| --- | ---: | ---: | ---: | ---: |${secpColAlign} ---: | ---: | ---: | ---: |`);
   for (const op of OP_NAMES) {
     const row = [
       `\`${op}\``,
@@ -835,6 +1192,7 @@ async function main() {
       fmtUs(engines.silverfire_wasm_gc.ops[op]),
       fmtUs(engines.silverfire_wasm.ops[op]),
       fmtUs(engines.silverfire_js.ops[op]),
+      ...(hasLibsecp256k1 ? [fmtUs(engines.libsecp256k1.ops[op])] : []),
       fmtUs(engines.openssl.ops[op]),
       fmtUs(engines.libgcrypt.ops[op]),
       fmtUs(engines.nettle.ops[op]),
@@ -843,33 +1201,58 @@ async function main() {
     md.push(`| ${row.join(" | ")} |`);
   }
   md.push("");
-  md.push("## 2. Relative Latency Ratio vs. Silverfire `native` (and vs. OpenSSL 3.6.5)");
+  md.push("## 2. Relative Latency Ratio vs. Silverfire `native` (and vs. Reference C Engines)");
   md.push("");
-  md.push("| Operation | `wasm-gc` / `native` | `wasm` / `native` | `js` / `native` | `native` / OpenSSL | `native` / libgcrypt | `native` / Nettle | `native` / `node:crypto` |");
-  md.push("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+  md.push(
+    `| Operation | \`wasm-gc\` / \`native\` | \`wasm\` / \`native\` | \`js\` / \`native\` |${hasLibsecp256k1 ? " `native` / `libsecp256k1` |" : ""} \`native\` / OpenSSL | \`native\` / libgcrypt | \`native\` / Nettle | \`native\` / \`node:crypto\` |`
+  );
+  md.push(`| --- | ---: | ---: | ---: |${secpColAlign} ---: | ---: | ---: | ---: |`);
   for (const op of OP_NAMES) {
     const sf = engines.silverfire_native.ops[op]?.median_us;
     const r = (e) => {
-      const v = engines[e].ops[op];
+      const v = engines[e]?.ops[op];
       if (!v || v.status !== "ok") return "—";
       return `${(v.median_us / sf).toFixed(2)}×`;
     };
     const sfOver = (e) => {
-      const v = engines[e].ops[op];
+      const v = engines[e]?.ops[op];
       if (!v || v.status !== "ok") return "—";
       return `${(sf / v.median_us).toFixed(2)}×`;
     };
-    md.push(`| \`${op}\` | ${r("silverfire_wasm_gc")} | ${r("silverfire_wasm")} | ${r("silverfire_js")} | ${sfOver("openssl")} | ${sfOver("libgcrypt")} | ${sfOver("nettle")} | ${sfOver("node_crypto")} |`);
+    const row = [
+      `\`${op}\``,
+      r("silverfire_wasm_gc"),
+      r("silverfire_wasm"),
+      r("silverfire_js"),
+      ...(hasLibsecp256k1 ? [sfOver("libsecp256k1")] : []),
+      sfOver("openssl"),
+      sfOver("libgcrypt"),
+      sfOver("nettle"),
+      sfOver("node_crypto"),
+    ];
+    md.push(`| ${row.join(" | ")} |`);
   }
   md.push("");
   md.push("## 3. Known Public Wycheproof v1 Corpus Benchmark (Suite ms, µs/vector, Strict Pass Score)");
   md.push("");
-  md.push("| Wycheproof v1 Suite | Silverfire `native` | Silverfire `wasm-gc` | Silverfire `wasm` | Silverfire `js` | OpenSSL 3.6.5 | libgcrypt 1.12.4 | Nettle 4.0 | Node.js `node:crypto` |");
-  md.push("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+  md.push(
+    `| Wycheproof v1 Suite | Silverfire \`native\` | Silverfire \`wasm-gc\` | Silverfire \`wasm\` | Silverfire \`js\` |${secpColHdr} OpenSSL 3.6.5 | libgcrypt 1.12.4 | Nettle 4.0 | Node.js \`node:crypto\` |`
+  );
+  md.push(`| --- | ---: | ---: | ---: | ---: |${secpColAlign} ---: | ---: | ---: | ---: |`);
   for (const cname of CORPUS_NAMES) {
-    md.push(
-      `| \`${cname}\` | ${fmtCorpus(engines.silverfire_native.corpora[cname])} | ${fmtCorpus(engines.silverfire_wasm_gc.corpora[cname])} | ${fmtCorpus(engines.silverfire_wasm.corpora[cname])} | ${fmtCorpus(engines.silverfire_js.corpora[cname])} | ${fmtCorpus(engines.openssl.corpora[cname])} | ${fmtCorpus(engines.libgcrypt.corpora[cname])} | ${fmtCorpus(engines.nettle.corpora[cname])} | ${fmtCorpus(engines.node_crypto.corpora[cname])} |`
-    );
+    const row = [
+      `\`${cname}\``,
+      fmtCorpus(engines.silverfire_native.corpora[cname]),
+      fmtCorpus(engines.silverfire_wasm_gc.corpora[cname]),
+      fmtCorpus(engines.silverfire_wasm.corpora[cname]),
+      fmtCorpus(engines.silverfire_js.corpora[cname]),
+      ...(hasLibsecp256k1 ? [fmtCorpus(engines.libsecp256k1.corpora[cname])] : []),
+      fmtCorpus(engines.openssl.corpora[cname]),
+      fmtCorpus(engines.libgcrypt.corpora[cname]),
+      fmtCorpus(engines.nettle.corpora[cname]),
+      fmtCorpus(engines.node_crypto.corpora[cname]),
+    ];
+    md.push(`| ${row.join(" | ")} |`);
   }
   md.push("");
   md.push("## 4. Cross-Implementation Signing & $N \\times M$ Cross-Verification Proof");
@@ -879,18 +1262,34 @@ async function main() {
   md.push(`- **Test private scalar:** \`${PRIV_HEX}\``);
   md.push(`- **\`secp256k1\` compressed pubkey:** \`${K1_PUB_COMP_HEX}\``);
   md.push(`- **\`P-256\` compressed pubkey:** \`${P256_PUB_COMP_HEX}\``);
-  md.push(`- **RFC 6979 bit-for-bit match (Silverfire \`native\` == OpenSSL 3.6.5 == libgcrypt 1.12.4):** \`secp256k1=${rfc6979BitMatchK1}\`, \`P-256=${rfc6979BitMatchP256}\``);
+  md.push(
+    `- **RFC 6979 bit-for-bit match (Silverfire \`native\` == OpenSSL 3.6.5 == libgcrypt 1.12.4):** \`secp256k1=${rfc6979BitMatchK1}\`, \`P-256=${rfc6979BitMatchP256}\`${hasLibsecp256k1 ? `; **low-S RFC 6979 (Silverfire \`native\` == Bitcoin Core \`libsecp256k1\`):** \`secp256k1_low_s=${rfc6979BitMatchK1LowS}\`` : ""}`
+  );
   md.push("");
   md.push("### 4.1 `secp256k1` Signatures & Cross-Verification Matrix");
   md.push("");
-  md.push("| Signer | `r` (hex) | `s` (hex) | Low-S | SF `native` (DER / low-S) | SF `wasm-gc` (DER / low-S) | SF `wasm` (DER / low-S) | SF `js` (DER / low-S) | OpenSSL | libgcrypt | `node:crypto` |");
-  md.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+  md.push(
+    `| Signer | \`r\` (hex) | \`s\` (hex) | Low-S | SF \`native\` (DER / low-S) | SF \`wasm-gc\` (DER / low-S) | SF \`wasm\` (DER / low-S) | SF \`js\` (DER / low-S) |${hasLibsecp256k1 ? " `libsecp256k1` |" : ""} OpenSSL | libgcrypt | \`node:crypto\` |`
+  );
+  md.push(`| --- | --- | --- | --- | --- | --- | --- | --- |${secpColSep} --- | --- | --- |`);
   for (const [sname, sig] of Object.entries(mattK1Sigs)) {
     const m = k1Matrix[sname];
     const b = (v) => (v ? "PASS" : "REJECT");
-    md.push(
-      `| \`${sname}\` | \`${sig.r_hex.slice(0, 16)}…\` | \`${sig.s_hex.slice(0, 16)}…\` | \`${sig.is_low_s}\` | ${b(m.silverfire_native_der)} / ${b(m.silverfire_native_low_s)} | ${b(m.silverfire_wasm_gc_der)} / ${b(m.silverfire_wasm_gc_low_s)} | ${b(m.silverfire_wasm_der)} / ${b(m.silverfire_wasm_low_s)} | ${b(m.silverfire_js_der)} / ${b(m.silverfire_js_low_s)} | ${b(m.openssl)} | ${b(m.libgcrypt)} | ${b(m.node_crypto)} |`
-    );
+    const row = [
+      `\`${sname}\``,
+      `\`${sig.r_hex.slice(0, 16)}…\``,
+      `\`${sig.s_hex.slice(0, 16)}…\``,
+      `\`${sig.is_low_s}\``,
+      `${b(m.silverfire_native_der)} / ${b(m.silverfire_native_low_s)}`,
+      `${b(m.silverfire_wasm_gc_der)} / ${b(m.silverfire_wasm_gc_low_s)}`,
+      `${b(m.silverfire_wasm_der)} / ${b(m.silverfire_wasm_low_s)}`,
+      `${b(m.silverfire_js_der)} / ${b(m.silverfire_js_low_s)}`,
+      ...(hasLibsecp256k1 ? [b(m.libsecp256k1)] : []),
+      b(m.openssl),
+      b(m.libgcrypt),
+      b(m.node_crypto),
+    ];
+    md.push(`| ${row.join(" | ")} |`);
   }
   md.push("");
   md.push("### 4.2 `P-256` Signatures & Cross-Verification Matrix");
@@ -911,7 +1310,9 @@ async function main() {
   md.push(`  - \`r\`: \`${mattK1Sigs.silverfire_native_rfc6979_raw.r_hex}\``);
   md.push(`  - \`s\`: \`${mattK1Sigs.silverfire_native_rfc6979_raw.s_hex}\``);
   md.push(`  - \`der\`: \`${mattK1Sigs.silverfire_native_rfc6979_raw.der_hex}\``);
-  md.push(`- **\`secp256k1\` BIP-66 / CIP-49 low-S (Silverfire \`Secp256k1BitcoinDer\`):**`);
+  md.push(
+    `- **\`secp256k1\` BIP-66 / CIP-49 low-S (Silverfire \`Secp256k1BitcoinDer\`${hasLibsecp256k1 ? " == Bitcoin Core `libsecp256k1`" : ""}):**`
+  );
   md.push(`  - \`r\`: \`${mattK1Sigs.silverfire_native_low_s.r_hex}\``);
   md.push(`  - \`s\`: \`${mattK1Sigs.silverfire_native_low_s.s_hex}\``);
   md.push(`  - \`der\`: \`${mattK1Sigs.silverfire_native_low_s.der_hex}\``);

@@ -1,0 +1,9 @@
+=== milestone_observations 2026-12-02T23:46 | scope=v032_wave2_integration ===
+secp256k1_verify_median_us=18.07
+# Source: native_runner --release on Wave 2 integrated master (secp256k1_verify median 18.0724 us, p256_verify median 33.8593 us, self_check_checksum 1305428567, receipts/wycheproof-fast-reject-v032.json) and ./bin/selune ct-gate (4/4 stages PASS, 11/11 negative controls PASS)
+
+multicore_isolation_gate_failures=0
+# Source: openspec/changes/selune-v030/verification/multicore/obligations.mars (32 rows, 0 diagnostics, 0 stale sources via ./bin/selune mars check --fresh), receipts/quint-controls-v032.json (silverfire_multicore.qnt 2000x20 safe + 8/8 mutants MTM1..MTM8 refuted), libs/silverfire_mt (411/411 native tests), and libs/crypto_ffi (273/273 MoonBit + 2241/2241 C tests)
+
+halmos_twin_lint_failures=0
+# Source: skills/halmos/lint_mbt native tests (6/6 passed, 0 failures) and ./bin/selune warden gate (0 critical, 0 high, WD-DOC-001 PASS)

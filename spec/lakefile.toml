@@ -17,7 +17,16 @@ defaultTargets = [
   "selunecraft_sanctuary_proofs",
   "sqlite_graph_adapter_proofs",
   "ecdsa_algebra_proofs",
+  "wasm_signing_algebra_proofs",
   "silverfire_field_bv_proofs",
+  "SilverfireFieldBVStatements",
+  "EcdsaProofAudit",
+  "JasminSilverfireProofAudit",
+  "V032HardeningProofs",
+  "V040CryptoFactoryProofs",
+  "SilverfireClosureV040Proofs",
+  "SafeGcd30Proofs",
+  "CardanoLedgerV040Proofs",
   "cardano_conway_proofs",
   "ProofAudit"
 ]
@@ -53,7 +62,34 @@ name = "sqlite_graph_adapter_proofs"
 name = "ecdsa_algebra_proofs"
 
 [[lean_lib]]
+name = "wasm_signing_algebra_proofs"
+
+[[lean_lib]]
 name = "silverfire_field_bv_proofs"
+
+[[lean_lib]]
+name = "SilverfireFieldBVStatements"
+
+[[lean_lib]]
+name = "EcdsaProofAudit"
+
+[[lean_lib]]
+name = "JasminSilverfireProofAudit"
+
+[[lean_lib]]
+name = "V032HardeningProofs"
+
+[[lean_lib]]
+name = "V040CryptoFactoryProofs"
+
+[[lean_lib]]
+name = "SilverfireClosureV040Proofs"
+
+[[lean_lib]]
+name = "SafeGcd30Proofs"
+
+[[lean_lib]]
+name = "CardanoLedgerV040Proofs"
 
 [[lean_lib]]
 name = "cardano_conway_proofs"

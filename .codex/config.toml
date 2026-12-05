@@ -10,7 +10,7 @@ network_access = false
 
 [mcp_servers.selune]
 command = "node"
-args = ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio"]
+args = ["libs/mcp/bin/agentic-mcp.mjs", "--transport", "stdio", "--principal-role", "publisher"]
 required = false
 
 [mcp_servers.selune.env]

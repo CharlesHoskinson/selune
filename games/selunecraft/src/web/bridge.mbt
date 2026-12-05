@@ -602,7 +602,7 @@ let cached_base_blocks : Ref[@world.World?] = { val: None, }
 
 ///|
 /// O(1) read-only lookup for a resident baseline world's `blocks` + `meta` without
-/// ever performing synchronous whole-world generation (`SOL-R1-04`).
+/// ever performing synchronous whole-world generation (`R1-04`).
 fn get_cached_base_blocks_fast(seed : UInt64) -> @world.World? {
   match cached_base_world.val {
     Some(w) if cached_base_world_seed.val == seed => Some(w)
@@ -6150,7 +6150,7 @@ pub fn mc_audio_drain_sfx(now_ms : Double, ctx_running : Bool) -> String {
 
 ///|
 /// Audio kernel export 22b: Drain/expire queued SFX events while preserving original IDs
-/// and immutable 350 ms deadlines for cue IDs listed in `pending_cues_csv` (`SOL-R3-02`).
+/// and immutable 350 ms deadlines for cue IDs listed in `pending_cues_csv` (`R3-02`).
 #export_name("mc_audio_drain_sfx_ready")
 pub fn mc_audio_drain_sfx_ready(
   now_ms : Double,
@@ -6179,7 +6179,7 @@ pub fn mc_audio_drain_sfx_ready(
 ///|
 /// Host autosave export 1: Report current-frame DOM update duration (ms) with shared
 /// frame sequence identity and timestamp so budgeted autosave slices share the exact
-/// `8000 us` foreground budget with DOM work (`SC2-NAV-013`, `SOL-R1-04`).
+/// `8000 us` foreground budget with DOM work (`SC2-NAV-013`, `R1-04`).
 #export_name("mc_host_report_frame_dom_ms")
 pub fn mc_host_report_frame_dom_ms(dom_ms : Double) -> Unit {
   record_frame_dom_timing(
@@ -6192,7 +6192,7 @@ pub fn mc_host_report_frame_dom_ms(dom_ms : Double) -> Unit {
 ///|
 /// Host autosave export 1b: Report DOM duration bound to an explicit browser `frame_seq`
 /// and `perf_now_ms` timestamp so multiple DOM passes + autosave slices in the SAME frame
-/// sum against the shared 8 ms ceiling (`SOL-R1-04`, `Fable N-3`).
+/// sum against the shared 8 ms ceiling (`R1-04`, `N-3`).
 #export_name("mc_host_report_frame_dom")
 pub fn mc_host_report_frame_dom(
   frame_seq : Int32,
@@ -6254,7 +6254,7 @@ pub fn mc_autosave_telemetry() -> String {
 
 ///|
 /// Host autosave export 2b: Export per-frame DOM duration samples (0.01 ms ints)
-/// and per-slice autosave + DOM combined timing trace (`SOL-R1-04`, `SOL-R1-13`).
+/// and per-slice autosave + DOM combined timing trace (`R1-04`, `R1-13`).
 /// Read-only snapshot intended to be queried once at the end of a measurement window.
 #export_name("mc_host_frame_budget_trace")
 pub fn mc_host_frame_budget_trace() -> String {

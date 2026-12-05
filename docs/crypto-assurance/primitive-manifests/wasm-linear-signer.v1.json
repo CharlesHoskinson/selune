@@ -1,0 +1,63 @@
+{
+  "schema_version": "selune.primitive-manifest.v1",
+  "manifest_id": "wasm-linear-signer",
+  "version": "0.3.2",
+  "primitive_family": "wasm-linear-signer",
+  "evidence_ceiling": "L2",
+  "owned_packages": [
+    "libs/crypto_wasm_signer",
+    "libs/crypto_wasm_signer/prove_kernels"
+  ],
+  "secret_api_rules": {
+    "mbti_paths": [],
+    "secret_handle_prefixes": ["VaultHandle", "ScopedSecretBuffer"],
+    "forbidden_return_types": ["Bytes", "String"],
+    "redacted_scalar_files": [],
+    "redacted_scalar_types": [],
+    "immutable_precomp_files": [],
+    "immutable_precomp_structs": [],
+    "immutable_precomp_element_types": []
+  },
+  "error_propagation_rules": {
+    "mbt_no_discard": [],
+    "c_no_discard": [],
+    "makefile_checked_loops": []
+  },
+  "workspace_residency_rules": {
+    "header_path": "",
+    "slot_bytes_macro": "",
+    "min_slot_bytes": 0,
+    "source_path": "",
+    "guarded_c_fns": [],
+    "forbidden_stack_structs": [],
+    "allowed_public_arrays": []
+  },
+  "ct_hygiene_rules": [
+    {
+      "language": "moonbit",
+      "path": "libs/crypto_wasm_signer/hedged_nonce.mbt",
+      "fn_name": "rfc6979_sha256_core_internal",
+      "required_tokens": ["FIXED_EXTRA_ROUNDS"],
+      "allowlist_tokens": ["secp256k1_n", "p256_n"],
+      "allowlist_helper_arg": "order"
+    }
+  ],
+  "retry_rules": [
+    {
+      "language": "moonbit",
+      "path": "libs/crypto_wasm_signer/hedged_nonce.mbt",
+      "fn_name": "rfc6979_sha256_core_internal",
+      "bound_tokens": ["retry_idx"]
+    }
+  ],
+  "bounds_safe_public_types": {
+    "scan_packages": [
+      "libs/crypto_wasm_signer"
+    ],
+    "ban_pub_fixed_array": true,
+    "ban_unsafe_indexing": true,
+    "forbidden_pub_types": [
+      "RawSecretBytes"
+    ]
+  }
+}

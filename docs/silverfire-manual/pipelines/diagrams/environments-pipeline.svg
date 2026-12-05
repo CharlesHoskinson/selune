@@ -1,0 +1,313 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 830" width="1320" height="830" role="img" aria-labelledby="title desc">
+  <title id="title">Silverfire Multi-Environment Execution Pipeline (v0.3.1)</title>
+  <desc id="desc">Architectural map organized by execution backend, deployment interface, and permitted operation, showing one MoonBit cryptographic core separated across native guarded signing backends, verify-only multicore and C11 ABI interfaces, portable managed targets, a separate TypeScript worker lane, and an opt-in linear-memory browser Wasm signer, with scoped parity evidence.</desc>
+
+  <defs>
+    <style>
+      .sans { font-family: "Inter", "DejaVu Sans", "Liberation Sans", -apple-system, BlinkMacSystemFont, sans-serif; }
+      .mono { font-family: "JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", monospace; }
+      .title { font-size: 18.5px; font-weight: 700; fill: #141926; }
+      .subtitle { font-size: 12px; font-weight: 400; fill: #4A5568; }
+      .colhdr { font-size: 11.5px; font-weight: 700; fill: #4A5568; letter-spacing: 0.4px; }
+      .core-hdr { font-size: 12.5px; font-weight: 700; fill: #FAF8F4; letter-spacing: 0.5px; }
+      .sub-title { font-size: 12px; font-weight: 700; fill: #141926; }
+      .sub-title-amber { font-size: 12px; font-weight: 700; fill: #8A4B08; }
+      .body { font-size: 11.5px; font-weight: 400; fill: #1E293B; }
+      .body-bold { font-size: 11.5px; font-weight: 700; fill: #141926; }
+      .muted { font-size: 11px; font-weight: 400; fill: #475569; }
+      .env-title { font-size: 12px; font-weight: 700; fill: #141926; }
+      .badge-green { font-size: 11.5px; font-weight: 700; fill: #0F5132; }
+      .badge-blue { font-size: 11.5px; font-weight: 700; fill: #1D4ED8; }
+      .badge-red { font-size: 11.5px; font-weight: 700; fill: #9B1C1C; }
+      .badge-amber { font-size: 11.5px; font-weight: 700; fill: #8A4B08; }
+      .rail-hdr { font-size: 11.5px; font-weight: 700; fill: #141926; letter-spacing: 0.4px; }
+      .legend-lbl { font-size: 11.5px; font-weight: 600; fill: #1E293B; }
+    </style>
+
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0F5132"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1D4ED8"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#8A4B08"/>
+    </marker>
+  </defs>
+
+  <!-- Archival Canvas -->
+  <rect x="0" y="0" width="1320" height="830" fill="#FAF8F4"/>
+
+  <!-- Header Banner -->
+  <text x="24" y="30" class="sans title">Silverfire Multi-Environment Execution Pipeline (v0.3.1)</text>
+  <text x="24" y="50" class="sans subtitle">Three axes: Execution Backend · Deployment Interface · Permitted Operation  |  Native evidence ceiling: L2 (HEAD c4ebcfd)</text>
+
+  <!-- Compact Legend (Top Right) -->
+  <rect x="786" y="16" width="11" height="11" rx="2" fill="#0F5132"/>
+  <text x="802" y="26" class="sans legend-lbl">Verify + Guarded Sign</text>
+  <rect x="952" y="16" width="11" height="11" rx="2" fill="#1D4ED8"/>
+  <text x="968" y="26" class="sans legend-lbl">Verify-Only (Native/ABI)</text>
+  <rect x="1132" y="16" width="11" height="11" rx="2" fill="#0F766E"/>
+  <text x="1148" y="26" class="sans legend-lbl">Verify-Only (Portable/TS)</text>
+
+  <rect x="1132" y="36" width="11" height="11" rx="2" fill="#8A4B08"/>
+  <text x="1148" y="46" class="sans legend-lbl">Opt-In Wasm Signer</text>
+
+  <!-- Header Rule -->
+  <line x1="24" y1="64" x2="1296" y2="64" stroke="#D6D1C4" stroke-width="1.2"/>
+
+  <!-- Column Headers -->
+  <text x="24" y="84" class="sans colhdr">SINGLE SOURCE CORE</text>
+  <text x="322" y="84" class="sans colhdr">BACKEND &amp; DEPLOYMENT INTERFACE</text>
+  <text x="678" y="84" class="sans colhdr">FINAL RC METRICS (HEAD c4ebcfd · LOWER MEDIAN BOLD)</text>
+  <text x="1054" y="84" class="sans colhdr">PERMITTED OP &amp; LIMITS</text>
+
+  <!-- ===================================================================== -->
+  <!-- LEFT COLUMN: ONE MOONBIT CRYPTOGRAPHIC CORE (x=24..252, y=94..690)    -->
+  <!-- ===================================================================== -->
+  <rect x="24" y="94" width="228" height="596" rx="6" fill="#EEF2F7" stroke="#1E3A5F" stroke-width="1.5"/>
+  <path d="M 24 100 Q 24 94 30 94 L 246 94 Q 252 94 252 100 L 252 126 L 24 126 Z" fill="#1E3A5F"/>
+  <text x="138" y="115" text-anchor="middle" class="sans core-hdr">MOONBIT CORE</text>
+
+  <!-- Core Box 1: Field & Curve Algebra -->
+  <rect x="34" y="136" width="208" height="102" rx="4" fill="#FAF8F4" stroke="#94A3B8" stroke-width="1"/>
+  <text x="44" y="156" class="sans sub-title">Algebra &amp; Curves</text>
+  <text x="44" y="176" class="sans body">crypto_field · crypto_curve</text>
+  <text x="44" y="195" class="sans body">Fe9 (9×29) · secp256k1 · P-256</text>
+  <text x="44" y="214" class="sans muted">GLV/Comb · RCB · SafeGCD</text>
+  <text x="44" y="230" class="sans muted">Verify: 192 KiB (vs 1 MiB)</text>
+
+  <!-- Core Box 2: Protocol & Profiles -->
+  <rect x="34" y="248" width="208" height="102" rx="4" fill="#FAF8F4" stroke="#94A3B8" stroke-width="1"/>
+  <text x="44" y="268" class="sans sub-title">Protocol &amp; Profiles</text>
+  <text x="44" y="288" class="sans body">crypto_ecdsa · crypto_codec</text>
+  <text x="44" y="307" class="sans body">CIP-49 · Bitcoin DER · P-256</text>
+  <text x="44" y="326" class="sans muted">BIP-340 Schnorr · ecrecover</text>
+  <text x="44" y="342" class="sans muted">Sign comb: 22 KiB (vs 86 KiB)</text>
+
+  <!-- Core Box 3: Mechanical Build & Link Gates -->
+  <rect x="34" y="360" width="208" height="156" rx="4" fill="#FDF8F0" stroke="#8A4B08" stroke-width="1.2"/>
+  <text x="44" y="380" class="sans sub-title-amber">Build &amp; Link Boundary Gates</text>
+  <text x="44" y="400" class="sans body">1. moon.pkg target maps:</text>
+  <text x="50" y="416" class="sans muted">native → guarded C11 vault</text>
+  <text x="50" y="432" class="sans muted">wasm/gc/js → exclude vault;</text>
+  <text x="50" y="447" class="sans muted">returns Err(ForbiddenCapability)</text>
+  <text x="44" y="467" class="sans body">2. --gc-sections + nm -a</text>
+  <text x="44" y="485" class="sans body">3. C ABI version script (18 sf_*)</text>
+  <text x="44" y="503" class="sans body">4. SHA-256 artifact/table pins</text>
+
+  <!-- Core Box 4: Shared Assurance Roots -->
+  <rect x="34" y="526" width="208" height="154" rx="4" fill="#FAF8F4" stroke="#94A3B8" stroke-width="1"/>
+  <text x="44" y="546" class="sans sub-title">Scoped Assurance Roots</text>
+  <text x="44" y="566" class="sans body">Lean 4: 215 + 38 (L3 model)</text>
+  <text x="44" y="585" class="sans body">moon prove: dual-prelude (L2)</text>
+  <text x="44" y="604" class="sans body">CBMC: 2,536 C11 + 11,753 ARM</text>
+  <text x="44" y="623" class="sans body">dudect (L0): bf99c7a7 (4/4)</text>
+  <text x="44" y="642" class="sans muted">0 flagged / 114 CT symbols</text>
+  <text x="44" y="660" class="sans muted">31 zero-branch CT kernels</text>
+
+  <!-- ===================================================================== -->
+  <!-- ORTHOGONAL FAN-OUT ROUTING BUS (x=252..308)                           -->
+  <!-- ===================================================================== -->
+  <!-- Native Guarded Backends (Emerald -> Bands 1 & 2) -->
+  <circle cx="252" cy="176" r="3.5" fill="#0F5132"/>
+  <path d="M 252 176 L 274 176 L 274 133 L 304 133" fill="none" stroke="#0F5132" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <path d="M 274 176 L 274 219 L 304 219" fill="none" stroke="#0F5132" stroke-width="2" marker-end="url(#arrow-green)"/>
+
+  <!-- Native Verify-Only Pool & C11 ABI (Steel Blue -> Band 3 -> Band 4A) -->
+  <circle cx="252" cy="305" r="3.5" fill="#1D4ED8"/>
+  <path d="M 252 305 L 304 305" fill="none" stroke="#1D4ED8" stroke-width="2" marker-end="url(#arrow-blue)"/>
+  <circle cx="282" cy="305" r="3" fill="#1D4ED8"/>
+  <path d="M 282 305 L 282 391 L 304 391" fill="none" stroke="#1D4ED8" stroke-width="2" stroke-dasharray="4,2" marker-end="url(#arrow-blue)"/>
+
+  <!-- Portable Managed Backend & Separate TS Lane (Teal -> Band 5 -> Band 4B) -->
+  <circle cx="252" cy="477" r="3.5" fill="#0F766E"/>
+  <path d="M 252 477 L 304 477" fill="none" stroke="#0F766E" stroke-width="2" marker-end="url(#arrow-teal)"/>
+  <circle cx="282" cy="477" r="3" fill="#0F766E"/>
+  <path d="M 282 477 L 282 563 L 304 563" fill="none" stroke="#0F766E" stroke-width="2" stroke-dasharray="4,2" marker-end="url(#arrow-teal)"/>
+
+  <!-- Separate Opt-In Linear-Memory Wasm Signer (Amber -> Band 6) -->
+  <circle cx="252" cy="649" r="3.5" fill="#8A4B08"/>
+  <path d="M 252 649 L 304 649" fill="none" stroke="#8A4B08" stroke-width="2" stroke-dasharray="6,3" marker-end="url(#arrow-amber)"/>
+
+  <!-- ===================================================================== -->
+  <!-- BAND 1: LINUX x86-64 NATIVE BACKEND (y=94..172, h=78)                 -->
+  <!-- ===================================================================== -->
+  <rect x="310" y="94" width="986" height="78" rx="5" fill="#F4FAF6" stroke="#B7DFC5" stroke-width="1.2"/>
+  <path d="M 310 99 Q 310 94 315 94 L 317 94 L 317 172 L 315 172 Q 310 172 310 167 Z" fill="#0F5132"/>
+  <line x1="668" y1="102" x2="668" y2="164" stroke="#CBD5E1" stroke-width="1"/>
+  <line x1="1044" y1="102" x2="1044" y2="164" stroke="#CBD5E1" stroke-width="1"/>
+
+  <text x="326" y="114" class="sans env-title">1. Linux x86-64 Native [Backend · Direct MoonBit]</text>
+  <text x="326" y="134" class="sans body">Jasmin v2026.09.0 ADX/BMI2 · 768 B mlocked C11 vault</text>
+  <text x="326" y="154" class="sans muted">x86 DOITM: open / unattested (SFJ_DIT_ASSUMED)</text>
+
+  <text x="678" y="114" class="sans body">Verify win: <tspan font-weight="700" fill="#141926">16.13</tspan> vs 17.65 µs k1 · <tspan font-weight="700" fill="#141926">29.09</tspan> vs 37.98 P-256</text>
+  <text x="678" y="134" class="sans body">Sign loss: 12.99 vs <tspan font-weight="700" fill="#141926">12.40</tspan> µs k1 · 15.73 vs <tspan font-weight="700" fill="#141926">14.81</tspan> P-256</text>
+  <text x="678" y="154" class="sans muted">Durable wal.v3: 71.99/89.40 µs · Full WP k1: 4.66 vs <tspan font-weight="700" fill="#141926">3.18</tspan> ms</text>
+
+  <text x="1054" y="114" class="sans badge-green">VERIFY + GUARDED SIGN</text>
+  <text x="1054" y="134" class="sans body">dudect |t|≤3.607 · v0.3.2: 018, 002</text>
+  <text x="1054" y="154" class="sans muted">Perm: JasminSf023 (A4), 024 (CT)</text>
+
+  <!-- ===================================================================== -->
+  <!-- BAND 2: LINUX ARM64 NATIVE BACKEND (y=180..258, h=78)                 -->
+  <!-- ===================================================================== -->
+  <rect x="310" y="180" width="986" height="78" rx="5" fill="#F4FAF6" stroke="#B7DFC5" stroke-width="1.2"/>
+  <path d="M 310 185 Q 310 180 315 180 L 317 180 L 317 258 L 315 258 Q 310 258 310 253 Z" fill="#0F5132"/>
+  <line x1="668" y1="188" x2="668" y2="250" stroke="#CBD5E1" stroke-width="1"/>
+  <line x1="1044" y1="188" x2="1044" y2="250" stroke="#CBD5E1" stroke-width="1"/>
+
+  <text x="326" y="200" class="sans env-title">2. Linux ARM64 Native [Backend · Direct MoonBit]</text>
+  <text x="326" y="220" class="sans body">Linked C11 __uint128_t hot paths + live PSTATE.DIT</text>
+  <text x="326" y="240" class="sans muted">Standalone stock Jasmin ARM leaves (43-op subset)</text>
+
+  <text x="678" y="200" class="sans body">Verify win: <tspan font-weight="700" fill="#141926">18.09</tspan> vs 18.60 µs k1 · <tspan font-weight="700" fill="#141926">33.84</tspan> vs 38.10 P-256</text>
+  <text x="678" y="220" class="sans body">Sign loss: 19.24 vs <tspan font-weight="700" fill="#141926">14.19</tspan> µs k1 · 21.54 vs <tspan font-weight="700" fill="#141926">14.72</tspan> P-256</text>
+  <text x="678" y="240" class="sans muted">Durable wal.v3: 103.81/121.30 µs · Full WP k1: 5.08 vs <tspan font-weight="700" fill="#141926">3.22</tspan> ms</text>
+
+  <text x="1054" y="200" class="sans badge-green">VERIFY + GUARDED SIGN</text>
+  <text x="1054" y="220" class="sans body">dudect |t|≤4.284 · v0.3.2: 018</text>
+  <text x="1054" y="240" class="sans muted">Perm: JasminSf023 (A4), 024 (CT)</text>
+
+  <!-- ===================================================================== -->
+  <!-- BAND 3: MULTICORE ISOLATED POOL (y=266..344, h=78)                    -->
+  <!-- ===================================================================== -->
+  <rect x="310" y="266" width="986" height="78" rx="5" fill="#F2F7FC" stroke="#BFDBFE" stroke-width="1.2"/>
+  <path d="M 310 271 Q 310 266 315 266 L 317 266 L 317 344 L 315 344 Q 310 344 310 339 Z" fill="#1D4ED8"/>
+  <line x1="668" y1="274" x2="668" y2="336" stroke="#CBD5E1" stroke-width="1"/>
+  <line x1="1044" y1="274" x2="1044" y2="336" stroke="#CBD5E1" stroke-width="1"/>
+
+  <text x="326" y="286" class="sans env-title">3. Multicore Isolated Pool [Interface · Native Verify]</text>
+  <text x="326" y="306" class="sans body">posix_spawn+exec selune_mcw · AF_UNIX SFMT-v1</text>
+  <text x="326" y="326" class="sans muted">Zero shared mutable state · --gc-sections · W-invariant</text>
+
+  <text x="678" y="286" class="sans body-bold">Exact 3U CIP-49: 516,649/s (24w x64) · 518,153/s (16w ARM)</text>
+  <text x="678" y="306" class="sans body">BIP-340 x64 grouped: 553,812/s 7U · 1,671,495/s 8U prob.</text>
+  <text x="678" y="326" class="sans muted">Conway 4k-tx: 8,828 tx/s x64 · 3,715 tx/s ARM64 (8.15× k1)</text>
+
+  <text x="1054" y="286" class="sans badge-red">VERIFY-ONLY</text>
+  <text x="1054" y="306" class="sans body">0 secret symbols (nm -a)</text>
+  <text x="1054" y="326" class="sans muted">table_digest: aa6136bd (x64==ARM)</text>
+
+  <!-- ===================================================================== -->
+  <!-- BAND 4A: FROZEN C11 ABI FANOUT (y=352..430, h=78)                     -->
+  <!-- ===================================================================== -->
+  <rect x="310" y="352" width="986" height="78" rx="5" fill="#F2F7FC" stroke="#BFDBFE" stroke-width="1.2"/>
+  <path d="M 310 357 Q 310 352 315 352 L 317 352 L 317 430 L 315 430 Q 310 430 310 425 Z" fill="#1D4ED8"/>
+  <line x1="668" y1="360" x2="668" y2="422" stroke="#CBD5E1" stroke-width="1"/>
+  <line x1="1044" y1="360" x2="1044" y2="422" stroke="#CBD5E1" stroke-width="1"/>
+
+  <text x="326" y="372" class="sans env-title">4A. Frozen C11 ABI Fanout [Interface · Native SDKs]</text>
+  <text x="326" y="392" class="sans body">C11 · C++20 · Rust · Haskell → libsilverfire.so.1 (18 sf_*)</text>
+  <text x="326" y="412" class="sans muted">Delegates verify to selune_mcw · 0 MoonBit runtime in host</text>
+
+  <text x="678" y="372" class="sans body-bold">18 version-script exports · ASan / UBSan / TSan clean</text>
+  <text x="678" y="392" class="sans body">Exact 3-way verify outcomes · sizeof/alignof layout checks</text>
+  <text x="678" y="412" class="sans muted">Shared conformance: ffi/conformance/vectors.json (v1.0)</text>
+
+  <text x="1054" y="372" class="sans badge-blue">VERIFY-ONLY CLIENT (v1.0)</text>
+  <text x="1054" y="392" class="sans body">sf_signer_* → SF_ERR_UNSUPPORTED</text>
+  <text x="1054" y="412" class="sans muted">Separate from TS/browser lane</text>
+
+  <!-- ===================================================================== -->
+  <!-- BAND 5: PURE PORTABLE MOONBIT BACKEND (y=438..516, h=78)              -->
+  <!-- ===================================================================== -->
+  <rect x="310" y="438" width="986" height="78" rx="5" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.2"/>
+  <path d="M 310 443 Q 310 438 315 438 L 317 438 L 317 516 L 315 516 Q 310 516 310 511 Z" fill="#0F766E"/>
+  <line x1="668" y1="446" x2="668" y2="508" stroke="#CBD5E1" stroke-width="1"/>
+  <line x1="1044" y1="446" x2="1044" y2="508" stroke="#CBD5E1" stroke-width="1"/>
+
+  <text x="326" y="458" class="sans env-title">5. Pure Portable MoonBit [Backend · wasm-gc/wasm/js]</text>
+  <text x="326" y="478" class="sans body">100% pure MoonBit · 0 C/ASM · moon.pkg excludes vault</text>
+  <text x="326" y="498" class="sans muted">vault_managed.mbt → runtime Err(ForbiddenCapability)</text>
+
+  <text x="678" y="458" class="sans body-bold">k1 verify: 55.50/63.06 µs (gc) · 62.79/77.43 µs (wasm)</text>
+  <text x="678" y="478" class="sans body">P-256: 109.27/130.17 µs (gc) · 115.50/144.01 µs (wasm)</text>
+  <text x="678" y="498" class="sans muted">js verify: 2,640/1,904 µs k1 · 6,069/4,481 µs P-256 (x64/ARM)</text>
+
+  <text x="1054" y="458" class="sans badge-red">VERIFY-ONLY (POLICY)</text>
+  <text x="1054" y="478" class="sans body">Runtime Err(ForbiddenCapability)</text>
+  <text x="1054" y="498" class="sans muted">Policy: ECDSA-015 (GC/JIT host)</text>
+
+  <!-- ===================================================================== -->
+  <!-- BAND 4B: SEPARATE TYPESCRIPT WORKER LANE (y=524..602, h=78)           -->
+  <!-- ===================================================================== -->
+  <rect x="310" y="524" width="986" height="78" rx="5" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.2"/>
+  <path d="M 310 529 Q 310 524 315 524 L 317 524 L 317 602 L 315 602 Q 310 602 310 597 Z" fill="#0F766E"/>
+  <line x1="668" y1="532" x2="668" y2="594" stroke="#CBD5E1" stroke-width="1"/>
+  <line x1="1044" y1="532" x2="1044" y2="594" stroke="#CBD5E1" stroke-width="1"/>
+
+  <text x="326" y="544" class="sans env-title">4B. TypeScript Worker Lane [Interface · Web/Node]</text>
+  <text x="326" y="564" class="sans body">@silverfire/crypto · ecdsa_worker_verifier.mjs (mt_web)</text>
+  <text x="326" y="584" class="sans muted">Runs over portable wasm-gc/js · no libsilverfire.so.1</text>
+
+  <text x="678" y="544" class="sans body-bold">Zero SharedArrayBuffer / zero COOP-COEP requirement</text>
+  <text x="678" y="564" class="sans body">Transferable buffers · strict opKind ↔ profileCode check</text>
+  <text x="678" y="584" class="sans muted">Shared conformance: ffi/conformance/vectors.json (verify only)</text>
+
+  <text x="1054" y="544" class="sans badge-blue">VERIFY-ONLY WEB SDK</text>
+  <text x="1054" y="564" class="sans body">CUSTODY_SIGN bit unset; no sign API</text>
+  <text x="1054" y="584" class="sans muted">RC web-pool scaling unpinned</text>
+
+  <!-- ===================================================================== -->
+  <!-- BAND 6: OPT-IN LINEAR-MEMORY WASM SIGNER (y=610..688, h=78)           -->
+  <!-- ===================================================================== -->
+  <rect x="310" y="610" width="986" height="78" rx="5" fill="#FDF8F0" stroke="#E5C08D" stroke-width="1.2"/>
+  <path d="M 310 615 Q 310 610 315 610 L 317 610 L 317 688 L 315 688 Q 310 688 310 683 Z" fill="#8A4B08"/>
+  <line x1="668" y1="618" x2="668" y2="680" stroke="#E2D5BE" stroke-width="1"/>
+  <line x1="1044" y1="618" x2="1044" y2="680" stroke="#E2D5BE" stroke-width="1"/>
+
+  <text x="326" y="630" class="sans env-title">6. Linear-Memory Browser Signer [Separate Opt-In]</text>
+  <text x="326" y="650" class="sans body">231,718 B linear wasm (f487f959) · Worker 9555b74d</text>
+  <text x="326" y="670" class="sans muted">Zero-GC in Wasm module · OPFS A/B WAL · WebCrypto P-256</text>
+
+  <text x="678" y="630" class="sans body-bold">6/6 BrowserStack (4 desktop, 2 real phones) · 90/90 Check F</text>
+  <text x="678" y="650" class="sans body">Kernel: 0.20–0.26 ms Safari · 0.28–0.44 ms iPhone 16 PM</text>
+  <text x="678" y="670" class="sans muted">4 MiB observed linear-memory wipe OR=0 (tail 0x40) · COI Y/Y</text>
+
+  <text x="1054" y="630" class="sans badge-amber">OPT-IN BROWSER SIGN</text>
+  <text x="1054" y="650" class="sans body">Perm: WasmSign030, 047–049</text>
+  <text x="1054" y="670" class="sans muted">Open empirical: WasmSign051</text>
+
+  <!-- ===================================================================== -->
+  <!-- BOTTOM PARITY RAIL: 4-ITEM SCOPED PARITY MAP (y=706..812, h=106)      -->
+  <!-- ===================================================================== -->
+  <rect x="24" y="706" width="1272" height="106" rx="5" fill="#F2EFE8" stroke="#141926" stroke-width="1.2"/>
+  <text x="38" y="726" class="sans rail-hdr">SCOPED PARITY EVIDENCE MAP (EACH ANCHOR COVERS ONLY ITS DECLARED FIXTURE, OPERATION &amp; TARGETS)</text>
+  <line x1="38" y1="734" x2="1282" y2="734" stroke="#D6D1C4" stroke-width="1"/>
+
+  <!-- Parity Col 1 -->
+  <text x="38" y="751" class="sans body-bold">1. Workload Sanity: 1305428567 [1, 2, 5]</text>
+  <text x="38" y="769" class="sans body">4 MoonBit + 5 refs on supported ops</text>
+  <text x="38" y="786" class="sans muted">Headline WP: 464+484=948 strict vectors</text>
+  <text x="38" y="801" class="sans muted">4-target oracle corpus: 1,938/1,938</text>
+
+  <line x1="344" y1="742" x2="344" y2="804" stroke="#CBD5E1" stroke-width="1"/>
+
+  <!-- Parity Col 2 -->
+  <text x="358" y="751" class="sans body-bold">2. Public-Table Identity: aa6136bd [3, 4A]</text>
+  <text x="358" y="769" class="sans body">x86-64 == ARM64 selune_mcw table_digest</text>
+  <text x="358" y="786" class="sans muted">Verified on C11 ABI worker handshake</text>
+  <text x="358" y="801" class="sans muted">Artifact identity (not fixture replay)</text>
+
+  <line x1="664" y1="742" x2="664" y2="804" stroke="#CBD5E1" stroke-width="1"/>
+
+  <!-- Parity Col 3 -->
+  <text x="678" y="751" class="sans body-bold">3. Batch &amp; FFI Conformance [3, 4A, 4B]</text>
+  <text x="678" y="769" class="sans body">parity_all_w=true (W=1..24 x64 / 1..16 ARM)</text>
+  <text x="678" y="786" class="sans muted">Exact 3U/5U/7U vs opt-in prob. 8U receipts</text>
+  <text x="678" y="801" class="sans muted">C11 ABI + TS: ffi/conformance/vectors.json</text>
+
+  <line x1="984" y1="742" x2="984" y2="804" stroke="#CBD5E1" stroke-width="1"/>
+
+  <!-- Parity Col 4 -->
+  <text x="998" y="751" class="sans body-bold">4. Independent Oracle: Check F [6]</text>
+  <text x="998" y="769" class="sans body">90/90 PASS (6 targets × 15 cases)</text>
+  <text x="998" y="786" class="sans muted">verify_oracle.mjs: OpenSSL + pure BIP-340</text>
+  <text x="998" y="801" class="sans muted">Separate: 8/9 .s repro &amp; L0 dudect (bf99c7a7)</text>
+</svg>

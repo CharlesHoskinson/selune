@@ -242,6 +242,7 @@ fn is_singleton_key(kind : String, key : String) -> Bool {
         | "witness"
         | "trivial"
         | "waiver"
+        | "gap-waiver"
         | "pin"
         | "error"
         | "BY"
@@ -751,42 +752,6 @@ fn lookup_code_pin_file(
 }
 
 ///|
-fn is_sym_ident_char(c : Int) -> Bool {
-  (c >= 65 && c <= 90) ||
-  (c >= 97 && c <= 122) ||
-  (c >= 48 && c <= 57) ||
-  c == 95
-}
-
-///|
-/// Identifier-boundary symbol search for `code_pin` / `x-code-pin.symbol` enforcement.
-pub fn source_contains_symbol(content : String, symbol : String) -> Bool {
-  let clen = content.length()
-  let slen = symbol.length()
-  if slen == 0 || slen > clen {
-    return false
-  }
-  for i = 0; i <= clen - slen; i = i + 1 {
-    let mut matched = true
-    for j = 0; j < slen; j = j + 1 {
-      if content.code_unit_at(i + j) != symbol.code_unit_at(j) {
-        matched = false
-        break
-      }
-    }
-    if matched {
-      let left_ok = i == 0 || !is_sym_ident_char(content.code_unit_at(i - 1).to_int())
-      let right_ok = i + slen == clen ||
-        !is_sym_ident_char(content.code_unit_at(i + slen).to_int())
-      if left_ok && right_ok {
-        return true
-      }
-    }
-  }
-  false
-}
-
-///|
 fn is_valid_evidence_vocab(s : String) -> Bool {
   match s {
     "proved"
@@ -1238,6 +1203,13 @@ pub fn check_document(
   let given_by_id : Map[String, Array[String]] = Map([])
   let stmt_status_by_id : Map[String, String] = Map([])
   let non_upgradable_ids : Map[String, Bool] = Map([])
+  let row_lane_by_id : Map[String, String] = Map([])
+  // target qid -> Array[(ev_qid, ev_kind, ev_receipt_paths)]
+  let backed_by_ev : Map[String, Array[(String, String, Array[String])]] = Map([])
+  let quint_modeled_rows : Map[String, Bool] = Map([])
+  // module prefix -> list of A4 / A5 assumption qids declared in that module
+  let a4_by_prefix : Map[String, Array[String]] = Map([])
+  let a5_by_prefix : Map[String, Array[String]] = Map([])
 
   for pair in all_modules {
     let pref = pair.0
@@ -1268,16 +1240,62 @@ pub fn check_document(
       block_by_id[qid] = rb
       if blk.kind == "assumption" {
         non_upgradable_ids[qid] = true
+        let mut is_a4 = blk.id.has_prefix("A4") ||
+          blk.id.contains("HardwareMicroarch")
+        let mut is_a5 = blk.id.has_prefix("A5") ||
+          blk.id.contains("SingleFaultSelfVerify")
+        for f in blk.fields {
+          if f.key == "x-ecdsa.assumption" && !f.raw_args.is_empty() {
+            let tag = strip_delims(f.raw_args[0])
+            if tag == "A4" {
+              is_a4 = true
+            } else if tag == "A5" {
+              is_a5 = true
+            }
+          }
+        }
+        if is_a4 {
+          let arr = a4_by_prefix.get(pref).unwrap_or([])
+          arr.push(qid)
+          a4_by_prefix[pref] = arr
+        }
+        if is_a5 {
+          let arr = a5_by_prefix.get(pref).unwrap_or([])
+          arr.push(qid)
+          a5_by_prefix[pref] = arr
+        }
       } else {
         for f in blk.fields {
           if f.key == "x-evidence.upgradable" &&
             !f.raw_args.is_empty() &&
             strip_delims(f.raw_args[0]) == "false" {
             non_upgradable_ids[qid] = true
-          } else if f.key == "x-evidence.lane" &&
-            !f.raw_args.is_empty() &&
-            strip_delims(f.raw_args[0]) == "NonUpgradableEvidence" {
-            non_upgradable_ids[qid] = true
+          } else if (f.key == "x-evidence.lane" || f.key == "x-lane") &&
+            !f.raw_args.is_empty() {
+            let lv = strip_delims(f.raw_args[0])
+            row_lane_by_id[qid] = lv
+            if lv == "NonUpgradableEvidence" {
+              non_upgradable_ids[qid] = true
+            }
+          }
+        }
+      }
+      if blk.kind == "evidence" {
+        let mut ekind = ""
+        for f in blk.fields {
+          if f.key == "kind" && !f.raw_args.is_empty() {
+            ekind = strip_delims(f.raw_args[0])
+          }
+        }
+        let rec_paths = extract_evidence_receipt_paths(blk)
+        for f in blk.fields {
+          if f.key == "backs" {
+            for tid in extract_id_list(f.raw_args) {
+              let tqid = pref + tid
+              let arr = backed_by_ev.get(tqid).unwrap_or([])
+              arr.push((qid, ekind, rec_paths))
+              backed_by_ev[tqid] = arr
+            }
           }
         }
       }
@@ -1332,6 +1350,7 @@ pub fn check_document(
             let a = clean_args(f.raw_args)
             if a.length() >= 2 {
               q_models.push((a[0], pref + a[1]))
+              quint_modeled_rows[pref + a[1]] = true
             }
           } else if f.key == "conjunction" {
             let a = clean_args(f.raw_args)
@@ -1516,14 +1535,21 @@ pub fn check_document(
     let mut has_q_version = false
     let mut has_q_checks = false
     let notes : Array[(String, @syntax.Span)] = []
-    let code_pins : Array[(String, String, String, @syntax.Span)] = []
+    let code_pins : Array[(String, String, String, String, @syntax.Span)] = []
     let mut x_cp_file = ""
     let mut x_cp_sha = ""
     let mut x_cp_sym = ""
+    let mut x_cp_receipt_input_sha = ""
     let mut x_cp_span = blk.span
     let mut x_mp_status = ""
     let mut x_mp_target = ""
     let mut x_mp_span = blk.span
+    let mut row_lane = ""
+    let mut row_lane_span = blk.span
+    let mut row_has_gap_waiver = false
+    let mut proof_receipt_path = ""
+    let witness_decls : Array[(String, @syntax.Span)] = []
+    let drop_decls : Array[(String, String, @syntax.Span)] = []
 
     for f in blk.fields {
       // 1. Duplicate singleton key check
@@ -1729,6 +1755,7 @@ pub fn check_document(
           let wt = if !args.is_empty() { strip_delims(args[0]) } else { "" }
           if !is_blank(wt) {
             has_witness = true
+            witness_decls.push((wt, f.span))
           }
         }
         "trivial" => {
@@ -1783,6 +1810,7 @@ pub fn check_document(
               )
             } else {
               seen_drops[pname] = true
+              drop_decls.push((pname, dterm, f.span))
             }
           }
         "proof" => {
@@ -1823,6 +1851,7 @@ pub fn check_document(
               !is_blank(strip_delims(args[3])) &&
               is_lower_hex(strip_delims(args[5]), 64) {
               proof_target = strip_delims(args[1])
+              proof_receipt_path = strip_delims(args[3])
             } else {
               if args.length() >= 2 {
                 proof_target = strip_delims(args[1])
@@ -1997,6 +2026,7 @@ pub fn check_document(
             let wid = strip_delims(args[0])
             let qwid = pref + wid
             row_has_waiver = true
+            row_has_gap_waiver = true
             if !ruling_ids.contains(qwid) {
               diags.push(
                 err_diag(
@@ -2008,6 +2038,20 @@ pub fn check_document(
                 ),
               )
             }
+          }
+        "gap-waiver" | "x-gap-waiver" | "x-evidence.gap-waiver" =>
+          if !args.is_empty() && !is_blank(strip_delims(args[0])) {
+            row_has_gap_waiver = true
+          } else {
+            diags.push(
+              err_diag(
+                "MARS-E063",
+                "gap-waiver on '" + qid + "' requires a non-empty rationale or ruling ID",
+                f.span,
+                qid,
+                "provide `gap-waiver \"<reason>\"`",
+              ),
+            )
           }
         "note" =>
           if !args.is_empty() {
@@ -2272,11 +2316,18 @@ pub fn check_document(
         "checks" => has_q_checks = true
         "code_pin" =>
           if args.length() >= 4 && args[2] == "symbol" {
+            let r_in_sha = if args.length() >= 6 &&
+              args[4] == "receipt-input-sha256" {
+              strip_delims(args[5])
+            } else {
+              ""
+            }
             code_pins.push(
               (
                 strip_delims(args[0]),
                 strip_delims(args[1]),
                 strip_delims(args[3]),
+                r_in_sha,
                 f.span,
               ),
             )
@@ -2305,6 +2356,16 @@ pub fn check_document(
           if !args.is_empty() {
             x_cp_sym = strip_delims(args[0])
             x_cp_span = f.span
+          }
+        "x-code-pin.receipt-input-sha256" =>
+          if !args.is_empty() {
+            x_cp_receipt_input_sha = strip_delims(args[0])
+            x_cp_span = f.span
+          }
+        "x-evidence.lane" | "x-lane" =>
+          if !args.is_empty() {
+            row_lane = strip_delims(args[0])
+            row_lane_span = f.span
           }
         "x-moonprove.status" =>
           if !args.is_empty() {
@@ -2953,7 +3014,7 @@ pub fn check_document(
       if decl_scope == "" {
         decl_scope = "implementation"
       }
-      // Code-pin enforcement (`code_pin` and `x-code-pin.{file,sha256,symbol}`) for Level 3 rows
+      // Code-pin enforcement (`code_pin` and `x-code-pin.{file,sha256,symbol,receipt-input-sha256}`) for Level 3 rows
       if x_cp_file != "" || x_cp_sha != "" || x_cp_sym != "" {
         if x_cp_file == "" || x_cp_sha == "" || x_cp_sym == "" {
           diags.push(
@@ -2971,13 +3032,31 @@ pub fn check_document(
           let _ = verify_artifact_freshness_prefixed(
             ctx, pref, x_cp_file, x_cp_sha, x_cp_span, qid, diags,
           )
-          code_pins.push((x_cp_file, x_cp_sha, x_cp_sym, x_cp_span))
+          code_pins.push(
+            (x_cp_file, x_cp_sha, x_cp_sym, x_cp_receipt_input_sha, x_cp_span),
+          )
         }
+      }
+      // Collect receipt paths cited by this row (direct impl proof receipt + backing evidence blocks)
+      let cited_receipt_paths : Array[String] = []
+      if proof_receipt_path != "" {
+        cited_receipt_paths.push(proof_receipt_path)
+      }
+      match backed_by_ev.get(qid) {
+        Some(ev_list) =>
+          for ev in ev_list {
+            for rp in ev.2 {
+              cited_receipt_paths.push(rp)
+            }
+          }
+        None => ()
       }
       for cp in code_pins {
         let cp_path = cp.0
+        let cp_sha = cp.1
         let cp_sym = cp.2
-        let cp_span = cp.3
+        let cp_rec_in_sha = cp.3
+        let cp_span = cp.4
         if decl_scope != "implementation" {
           diags.push(
             err_diag(
@@ -3006,20 +3085,46 @@ pub fn check_document(
           match lookup_code_pin_file(ctx, pref, cp_path) {
             Some(cf) =>
               if cf.exists {
-                if !source_contains_symbol(cf.content, cp_sym) {
-                  diags.push(
-                    err_diag(
-                      "MARS-E056",
-                      "code_pin symbol '" +
-                      cp_sym +
-                      "' not found in pinned file '" +
-                      cp_path +
-                      "'",
-                      cp_span,
-                      qid,
-                      "update the pinned symbol or source file so the named implementation symbol exists",
-                    ),
-                  )
+                match verify_source_symbol_in_file(cp_path, cf.content, cp_sym) {
+                  Matched(_) => ()
+                  NotFound =>
+                    diags.push(
+                      err_diag(
+                        "MARS-E056",
+                        "code_pin symbol '" +
+                        cp_sym +
+                        "' not found as a declaration in pinned file '" +
+                        cp_path +
+                        "'",
+                        cp_span,
+                        qid,
+                        "name an actual function, method, struct, enum, type, let/const, theorem, or def declaration (comments and strings are ignored)",
+                      ),
+                    )
+                  Ambiguous(cands) => {
+                    let sb = StringBuilder()
+                    for ci = 0; ci < cands.length(); ci = ci + 1 {
+                      if ci > 0 {
+                        sb.write_string(", ")
+                      }
+                      sb.write_string(cands[ci])
+                    }
+                    diags.push(
+                      err_diag(
+                        "MARS-E056",
+                        "code_pin symbol '" +
+                        cp_sym +
+                        "' is ambiguous in pinned file '" +
+                        cp_path +
+                        "' (matches: " +
+                        sb.to_string() +
+                        ")",
+                        cp_span,
+                        qid,
+                        "disambiguate using a qualified `Type::method` symbol name",
+                      ),
+                    )
+                  }
                 }
               }
             None =>
@@ -3043,6 +3148,229 @@ pub fn check_document(
                   _ => ()
                 }
               }
+          }
+          // B5 receipt-input-sha256 & cited-receipt source-digest binding
+          if cp_rec_in_sha != "" {
+            if !is_lower_hex(cp_rec_in_sha, 64) {
+              diags.push(
+                err_diag(
+                  "MARS-E052",
+                  "code_pin receipt-input-sha256 for '" +
+                  cp_path +
+                  "' has invalid SHA-256 hex digest",
+                  cp_span,
+                  qid,
+                  "provide exactly 64 lowercase hexadecimal digits",
+                ),
+              )
+            } else {
+              let mut matched_agg = false
+              for rpath in cited_receipt_paths {
+                match lookup_receipt_info(ctx, pref, rpath) {
+                  Some(ri) if ri.exists =>
+                    if (ri.source_digest != "" && cp_rec_in_sha == ri.source_digest) ||
+                      (ri.candidate_digest != "" && cp_rec_in_sha == ri.candidate_digest) {
+                      matched_agg = true
+                    }
+                  _ => ()
+                }
+              }
+              if !matched_agg && cp_rec_in_sha != cp_sha {
+                diags.push(
+                  err_diag(
+                    "MARS-E052",
+                    "code_pin receipt-input-sha256 (" +
+                    cp_rec_in_sha +
+                    ") does not match code_pin sha256 (" +
+                    cp_sha +
+                    ") for '" +
+                    cp_path +
+                    "'; hash-only re-pinning cannot clear a stale receipt",
+                    cp_span,
+                    qid,
+                    "regenerate the backing receipt against the current source bytes and update both digests",
+                  ),
+                )
+              }
+            }
+          }
+          if ctx.check_fresh {
+            for rpath in cited_receipt_paths {
+              match lookup_receipt_info(ctx, pref, rpath) {
+                Some(ri) if ri.exists => {
+                  // 1. Per-file production_sources / files / target_path digest binding
+                  for ps in ri.production_sources {
+                    if paths_refer_to_same_file(cp_path, ps.0) &&
+                      ps.1 != "" &&
+                      ps.1 != cp_sha {
+                      diags.push(
+                        err_diag(
+                          "MARS-E052",
+                          "code_pin digest for '" +
+                          cp_path +
+                          "' (" +
+                          cp_sha +
+                          ") does not match cited receipt '" +
+                          rpath +
+                          "' recorded source digest (" +
+                          ps.1 +
+                          "); hash-only re-pinning cannot clear a stale receipt",
+                          cp_span,
+                          qid,
+                          "regenerate '" + rpath + "' against the updated source file",
+                        ),
+                      )
+                    }
+                  }
+                  // 2. Canonical source_digest manifest binding (e.g. CT receipt covering cp_path)
+                  let mut covers_cp = false
+                  for csf in ri.canonical_source_files {
+                    if paths_refer_to_same_file(cp_path, csf) {
+                      covers_cp = true
+                      break
+                    }
+                  }
+                  if covers_cp &&
+                    ri.source_digest != "" &&
+                    ri.computed_source_digest != "" &&
+                    ri.computed_source_digest != ri.source_digest {
+                    diags.push(
+                      err_diag(
+                        "MARS-E052",
+                        "cited receipt '" +
+                        rpath +
+                        "' source_digest (" +
+                        ri.source_digest +
+                        ") does not match live disk sources (" +
+                        ri.computed_source_digest +
+                        ") covering code_pin '" +
+                        cp_path +
+                        "'",
+                        cp_span,
+                        qid,
+                        "regenerate '" + rpath + "' instead of hash-only re-pinning",
+                      ),
+                    )
+                  }
+                  // 3. ProofReceipt candidate_digest binding when cp_path belongs to that package
+                  let mut in_cand_pkg = ri.candidate_files.is_empty()
+                  for cf_path in ri.candidate_files {
+                    if paths_refer_to_same_file(cp_path, cf_path) {
+                      in_cand_pkg = true
+                      break
+                    }
+                  }
+                  if in_cand_pkg &&
+                    ri.candidate_digest != "" &&
+                    ri.computed_candidate_digest != "" &&
+                    ri.computed_candidate_digest != ri.candidate_digest {
+                    diags.push(
+                      err_diag(
+                        "MARS-E052",
+                        "cited receipt '" +
+                        rpath +
+                        "' candidate_digest (" +
+                        ri.candidate_digest +
+                        ") does not match live package sources (" +
+                        ri.computed_candidate_digest +
+                        ") for code_pin '" +
+                        cp_path +
+                        "'",
+                        cp_span,
+                        qid,
+                        "regenerate proof receipt '" + rpath + "' with `mars1 prove-receipt`",
+                      ),
+                    )
+                  }
+                }
+                _ => ()
+              }
+            }
+          }
+        }
+      }
+      // C7 #3: Unwaived implementation MUST row with no backing evidence, proof, or gap-waiver
+      if decl_scope == "implementation" &&
+        decl_priority == "MUST" &&
+        decl_status != "blocked" &&
+        proof_kind == "" &&
+        !row_has_gap_waiver &&
+        !non_upgradable_ids.contains(qid) {
+        let ev_list = backed_by_ev.get(qid).unwrap_or([])
+        if ev_list.is_empty() && (row_lane != "" || ctx.strict_lattice) {
+          diags.push(
+            err_diag(
+              "MARS-E063",
+              "unwaived implementation MUST row '" +
+              qid +
+              "' has no backing evidence, proof, or gap-waiver",
+              blk.span,
+              qid,
+              "back '" +
+              qid +
+              "' from an evidence block, add a `proof` binding, mark `status blocked`, or record `gap-waiver \"<reason>\"`",
+            ),
+          )
+        }
+      }
+      // C7 #7: Enforce GIVEN A4 on CT rows and GIVEN A5 on self-verify/fault-injection rows
+      if decl_status != "blocked" &&
+        !row_has_gap_waiver &&
+        !non_upgradable_ids.contains(qid) {
+        let a4_list = a4_by_prefix.get(pref).unwrap_or([])
+        if !a4_list.is_empty() &&
+          (row_lane == "ct-receipt" || row_lane == "dudect") {
+          let mut has_a4 = false
+          for g in row_given {
+            for a4 in a4_list {
+              if g == a4 {
+                has_a4 = true
+              }
+            }
+          }
+          if !has_a4 {
+            diags.push(
+              err_diag(
+                "MARS-E065",
+                "constant-time row '" +
+                qid +
+                "' (lane '" +
+                row_lane +
+                "') is missing required `GIVEN` dependency on A4 hardware microarchitectural assumption",
+                blk.span,
+                qid,
+                "add `trust NonUpgradableAssumptions` and `GIVEN " +
+                a4_list[0] +
+                "`",
+              ),
+            )
+          }
+        }
+        let a5_list = a5_by_prefix.get(pref).unwrap_or([])
+        if !a5_list.is_empty() &&
+          (blk.id.contains("SelfVerify") || blk.id.contains("FaultInjection")) {
+          let mut has_a5 = false
+          for g in row_given {
+            for a5 in a5_list {
+              if g == a5 {
+                has_a5 = true
+              }
+            }
+          }
+          if !has_a5 {
+            diags.push(
+              err_diag(
+                "MARS-E065",
+                "self-verify / fault-injection row '" +
+                qid +
+                "' is missing required `GIVEN` dependency on A5 single-fault assumption",
+                blk.span,
+                qid,
+                "add `trust NonUpgradableAssumptions` and `GIVEN " +
+                a5_list[0] +
+                "`",
+              ),
+            )
           }
         }
       }
@@ -3308,6 +3636,59 @@ pub fn check_document(
           }
         }
       }
+      // C7 #2: Evidence kind must be compatible with each backed row's declared lane
+      if has_ev_kind {
+        for pair in ev_backs_ids {
+          let target_qid = pref + pair.0
+          match row_lane_by_id.get(target_qid) {
+            Some(rlane) =>
+              if rlane != "" && is_declared_evidence_lane(rlane) {
+                if rlane == "NonUpgradableEvidence" {
+                  if !is_impl_proof_lane(ev_kind) {
+                    diags.push(
+                      err_diag(
+                        "MARS-E060",
+                        "non-upgradable row '" +
+                        pair.0 +
+                        "' cannot be backed by evidence '" +
+                        qid +
+                        "' (kind '" +
+                        ev_kind +
+                        "')",
+                        pair.1,
+                        qid,
+                        "remove non-upgradable row '" + pair.0 + "' from `backs`",
+                      ),
+                    )
+                  }
+                } else if !is_evidence_kind_compatible_with_lane(ev_kind, rlane) {
+                  diags.push(
+                    err_diag(
+                      "MARS-E062",
+                      "evidence '" +
+                      qid +
+                      "' (kind '" +
+                      ev_kind +
+                      "') is incompatible with row '" +
+                      pair.0 +
+                      "' declared lane '" +
+                      rlane +
+                      "'",
+                      pair.1,
+                      qid,
+                      "back '" +
+                      pair.0 +
+                      "' only from an evidence block whose kind matches lane '" +
+                      rlane +
+                      "'",
+                    ),
+                  )
+                }
+              }
+            None => ()
+          }
+        }
+      }
       if decl_scope == "" {
         decl_scope = "implementation"
       }
@@ -3411,6 +3792,249 @@ pub fn check_document(
       }
     }
 
+    // 6c. C7 #1: Declared evidence-lane enum check (`x-evidence.lane` / `x-lane`)
+    if row_lane != "" && !is_declared_evidence_lane(row_lane) {
+      diags.push(
+        err_diag(
+          "MARS-E061",
+          "undeclared evidence lane '" + row_lane + "' on '" + qid + "'",
+          row_lane_span,
+          qid,
+          "use a declared lane: lean4, moon-prove, quint, llvm-ct-smt, dudect, ct-receipt, oracle-replay, c-asan, c11-asan-canary, native-test, adt-compile-fail, architecture-diagram, cbmc, cryptoline, binsec, saw, lean_bv_decide, NonUpgradableEvidence",
+        ),
+      )
+    }
+
+    // 6d. C7 #4: Verify all `x-*.sha256` / `x-*-sha256` attributes (64-hex + fresh file digest)
+    for xpair in extract_x_sha256_pairs(blk) {
+      let xkey = xpair.0
+      let xpath = xpair.1
+      let xsha = xpair.2
+      let xspan = xpair.3
+      if !is_lower_hex(xsha, 64) {
+        diags.push(
+          err_diag(
+            "MARS-E052",
+            "extension digest '" + xkey + "' on '" + qid + "' has invalid SHA-256 hex digest",
+            xspan,
+            qid,
+            "provide exactly 64 lowercase hexadecimal digits",
+          ),
+        )
+      } else if xpath != "" {
+        let skip_missing_hist = blk.kind == "evidence" &&
+          ev_label == "historical" &&
+          (match lookup_file_digest_prefixed(ctx, pref, xpath) {
+            Some(fd) => !fd.exists
+            None => true
+          })
+        if !skip_missing_hist {
+          let _ = verify_artifact_freshness_prefixed(
+            ctx, pref, xpath, xsha, xspan, qid, diags,
+          )
+        }
+      }
+    }
+
+    // 6e. C7 #6: Resolve witness & drop control IDs against cited receipt / proof policy / Lean files
+    if is_impl_proof_lane(proof_kind) && proof_receipt_path != "" {
+      match lookup_receipt_info(ctx, pref, proof_receipt_path) {
+        Some(ri) if ri.exists &&
+          (!ri.positive_ids.is_empty() || !ri.negative_ids.is_empty()) => {
+          if proof_target != "" {
+            let mut found_pos = false
+            for p in ri.positive_ids {
+              if p.0 == proof_target &&
+                (p.1 == "proved" || p.1 == "passed") {
+                found_pos = true
+                break
+              }
+            }
+            if !found_pos {
+              diags.push(
+                err_diag(
+                  "MARS-E064",
+                  "proof target ID '" +
+                  proof_target +
+                  "' on '" +
+                  qid +
+                  "' not found as a proved positive obligation in receipt '" +
+                  proof_receipt_path +
+                  "'",
+                  proof_span,
+                  qid,
+                  "cite an existing proved obligation_id from '" + proof_receipt_path + "'",
+                ),
+              )
+            }
+          }
+          for wd in witness_decls {
+            let wid = wd.0
+            let wspan = wd.1
+            let mut found_w = false
+            for p in ri.positive_ids {
+              if p.0 == wid && (p.1 == "proved" || p.1 == "passed") {
+                found_w = true
+                break
+              }
+            }
+            if !found_w {
+              diags.push(
+                err_diag(
+                  "MARS-E064",
+                  "witness control ID '" +
+                  wid +
+                  "' on '" +
+                  qid +
+                  "' not found as a proved positive obligation in receipt '" +
+                  proof_receipt_path +
+                  "'",
+                  wspan,
+                  qid,
+                  "cite a real proved obligation_id from '" + proof_receipt_path + "'",
+                ),
+              )
+            }
+          }
+          for dd in drop_decls {
+            let dprem = dd.0
+            let did = dd.1
+            let dspan = dd.2
+            let mut found_d_refuted = false
+            let mut found_d_other_status = ""
+            for n in ri.negative_ids {
+              if n.0 == did {
+                if n.1 == "refuted" ||
+                  n.1 == "counterexample" ||
+                  n.1 == "disproved" {
+                  found_d_refuted = true
+                  break
+                } else {
+                  found_d_other_status = n.1
+                }
+              }
+            }
+            if !found_d_refuted {
+              let msg = if ri.negative_ids.is_empty() {
+                "drop control ID '" +
+                did +
+                "' (premise '" +
+                dprem +
+                "') on '" +
+                qid +
+                "' failed: receipt '" +
+                proof_receipt_path +
+                "' is missing non-empty negative_controls"
+              } else if found_d_other_status != "" {
+                "drop control ID '" +
+                did +
+                "' (premise '" +
+                dprem +
+                "') on '" +
+                qid +
+                "' is not refuted in receipt '" +
+                proof_receipt_path +
+                "' (status='" +
+                found_d_other_status +
+                "')"
+              } else {
+                "drop control ID '" +
+                did +
+                "' (premise '" +
+                dprem +
+                "') on '" +
+                qid +
+                "' not found as a refuted negative control in receipt '" +
+                proof_receipt_path +
+                "'"
+              }
+              diags.push(
+                err_diag(
+                  "MARS-E064",
+                  msg,
+                  dspan,
+                  qid,
+                  "cite a real refuted negative_control obligation_id from '" +
+                  proof_receipt_path +
+                  "'",
+                ),
+              )
+            }
+          }
+        }
+        _ => ()
+      }
+    } else if proof_kind == "lean" && !ctx.lean_import_files.is_empty() {
+      let mut any_lean_exists = false
+      for lf in ctx.lean_import_files {
+        if lf.exists {
+          any_lean_exists = true
+          break
+        }
+      }
+      if any_lean_exists {
+        for wd in witness_decls {
+          let wid = wd.0
+          let wspan = wd.1
+          if !wid.contains(" ") && !wid.contains("(") {
+            let mut found = false
+            for lf in ctx.lean_import_files {
+              if lf.exists && lean_file_declares_symbol(lf.content, wid) {
+                found = true
+                break
+              }
+            }
+            if !found {
+              diags.push(
+                err_diag(
+                  "MARS-E064",
+                  "witness declaration '" +
+                  wid +
+                  "' on '" +
+                  qid +
+                  "' not found in any pinned lean-import file",
+                  wspan,
+                  qid,
+                  "declare '" + wid + "' in a pinned lean-import Lean file",
+                ),
+              )
+            }
+          }
+        }
+        for dd in drop_decls {
+          let dprem = dd.0
+          let did = dd.1
+          let dspan = dd.2
+          if !did.contains(" ") && !did.contains("(") {
+            let mut found = false
+            for lf in ctx.lean_import_files {
+              if lf.exists && lean_file_declares_symbol(lf.content, did) {
+                found = true
+                break
+              }
+            }
+            if !found {
+              diags.push(
+                err_diag(
+                  "MARS-E064",
+                  "drop control declaration '" +
+                  did +
+                  "' (premise '" +
+                  dprem +
+                  "') on '" +
+                  qid +
+                  "' not found in any pinned lean-import file",
+                  dspan,
+                  qid,
+                  "declare '" + did + "' in a pinned lean-import Lean file",
+                ),
+              )
+            }
+          }
+        }
+      }
+    }
+
     // 7. Compute initial row closure label (M1: NEVER grant proof credit without audit!)
     let row_had_errors = count_errors(diags) > err_count_before
     let is_audited = audited_set.contains(qid) &&
@@ -3462,6 +4086,24 @@ pub fn check_document(
       "recorded"
     }
 
+    let backed_ev_kinds : Array[String] = []
+    match backed_by_ev.get(qid) {
+      Some(ev_list) =>
+        for ev in ev_list {
+          backed_ev_kinds.push(ev.1)
+        }
+      None => ()
+    }
+    let evidence_level = compute_row_evidence_level(
+      blk.kind,
+      decl_status,
+      closure,
+      proof_kind,
+      non_upgradable_ids.contains(qid),
+      backed_ev_kinds,
+      quint_modeled_rows.contains(qid),
+    )
+
     let eff_hash = if blk.row_hash != "" {
       blk.row_hash
     } else {
@@ -3478,6 +4120,7 @@ pub fn check_document(
       priority: decl_priority,
       scope: decl_scope,
       closure,
+      evidence_level,
       row_hash: eff_hash,
       covers: row_covers,
       uses: row_uses,
@@ -3526,7 +4169,7 @@ pub fn check_document(
           }
         }
         if dep_unclosed {
-          rows[i] = { ..r, closure: "owed" }
+          rows[i] = { ..r, closure: "owed", evidence_level: "L2" }
           closure_map[r.id] = "owed"
           row_by_id[r.id] = rows[i]
           changed = true

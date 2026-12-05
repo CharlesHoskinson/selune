@@ -17,6 +17,8 @@ pub fn check_log(String) -> (Array[String], Int32, String)
 
 pub fn check_log_append_only(String, String) -> String?
 
+pub fn check_merged_sim_history_preserved(String, String, SimEntry, String) -> Array[String]
+
 pub fn check_moon_manifest_dsl(String, String) -> Int32
 
 pub fn check_open_contradictions(String, String) -> Array[String]
@@ -33,13 +35,19 @@ pub fn check_stale_paths(String, String) -> Array[String]
 
 pub fn check_veil_mc_text(String?) -> Int32
 
+pub fn checked_add_epoch_seconds(Int64, Int64) -> Int64?
+
 pub fn clamp_elapsed_against_window(Int64, Int64, Int32) -> Int32
 
 pub fn clamp_window_sec_i32(Int64) -> Int32
 
+pub fn compare_iso_instants(SimInstant, SimInstant) -> Int32
+
 pub fn contrast_ratio(String, String) -> Double?
 
 pub fn count_non_overlapping(String, String) -> Int32
+
+pub fn elapsed_iso_seconds(String, String) -> Int64?
 
 pub fn eval_prediction(SimPrediction, Double) -> Bool
 
@@ -60,6 +68,8 @@ pub fn extract_wikilinks(String) -> Array[String]
 pub fn extract_written_at(String) -> String
 
 pub fn find_emails_in_line(String) -> Array[String]
+
+pub fn format_epoch_sec_utc(Int64) -> String
 
 pub fn has_em_or_en_dash(String) -> Bool
 
@@ -119,6 +129,8 @@ pub fn missing_front_matter_keys(Map[String, String]?, Bool) -> Array[String]
 
 pub fn norm_cause(String) -> String
 
+pub fn norm_iso_instant(String) -> Result[(String, SimInstant), String]
+
 pub fn norm_ts(String) -> Result[String, String]
 
 pub fn normalize_sha256_hex(String) -> String?
@@ -139,11 +151,15 @@ pub fn parse_front_matter(String) -> (Map[String, String]?, String)
 
 pub fn parse_front_matter_sources(String) -> Array[String]
 
+pub fn parse_int64_opt(String) -> Int64?
+
 pub fn parse_int_opt(String) -> Int32?
 
 pub fn parse_iso_dt(String) -> SimDateTime?
 
 pub fn parse_iso_epoch_sec(String) -> Int64?
+
+pub fn parse_iso_instant(String) -> SimInstant?
 
 pub fn parse_log_header(String) -> (String, String, String)?
 
@@ -211,7 +227,13 @@ pub let sim_fixed_windows : Int32
 
 pub let sim_known_metrics : Array[String]
 
+pub let sim_max_epoch_sec : Int64
+
 pub let sim_max_lines : Int32
+
+pub let sim_max_window_seconds : Int64
+
+pub let sim_min_epoch_sec : Int64
 
 pub let sim_pending : String
 
@@ -346,11 +368,23 @@ pub fn SimEntry::is_monitoring(Self) -> Bool
 pub fn SimEntry::render(Self) -> String
 pub fn SimEntry::status(Self) -> String
 
+#derive(Eq, @debug.Debug)
+pub(all) struct SimInstant {
+  epoch_sec : Int64
+  fraction : String
+}
+pub fn SimInstant::add_seconds(Self, Int64) -> Self?
+pub fn SimInstant::ceil_epoch_sec(Self) -> Int64?
+pub fn SimInstant::elapsed_seconds_since(Self, Self) -> Int64
+pub fn SimInstant::format_utc_canonical(Self) -> String
+pub fn SimInstant::to_minute_floor(Self) -> SimDateTime
+
 pub(all) struct SimLintReport {
   entries_count : Int32
   failures : Array[String]
   warnings : Array[String]
   backfilled_observations : Int32
+  baseline_sha : String
 }
 pub fn SimLintReport::format_text(Self) -> String
 pub fn SimLintReport::to_json(Self) -> @json.Json
@@ -464,6 +498,8 @@ pub(all) struct WikiLintReport {
   orphans : Array[String]
   superseded_claims : Array[String]
   stale_sources : Array[String]
+  mut baseline_sha : String
+  baseline_warnings : Array[String]
 }
 pub fn WikiLintReport::entries_in_order(Self) -> Array[(String, Array[String])]
 pub fn WikiLintReport::failing_categories(Self) -> Array[String]

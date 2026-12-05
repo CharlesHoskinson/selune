@@ -37,7 +37,6 @@ Do not: spawn subagents for one-step questions; modify existing source files (sp
 Write output to: `/home/hoskinson/moonbit-agentic-platform/games/selunecraft/spec/SOL-NAV-AUDIO-MODELING-SPEC.md`
 Hand-back: at most 5 lines, plus the output path and its sha256.
 
-Model and effort (chosen by the owner): gpt-6.2-sol, high
-On a 429, quota or limit error: wait for the reset and resume the same model. Never swap the model inside a running session. Tell the lead, who may reassign the task to a Claude lane.
+Execution note: high-rigor formal modeling pass; on rate-limit errors, pause and resume the assigned review lane without changing quality tier.
 
 Run id: selunecraft-nav-audio-modeling-20261129

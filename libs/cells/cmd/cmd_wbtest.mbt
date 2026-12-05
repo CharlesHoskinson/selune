@@ -1,6 +1,6 @@
 ///|
 /// Native whitebox integration & regression tests for `libs/cells/cmd`.
-/// Verifies canonical lexicographical JSON sorting, live SQLite + Git Opus 01b GC fixes
+/// Verifies canonical lexicographical JSON sorting, live SQLite + Git GC R01b fixes
 /// (W7.3/W5.2, W9.6, W9.4, W7.2, W9.2), and Dogfood #169/#170/#190/#193 fixes.
 
 ///|
@@ -11,10 +11,10 @@ test "lexicographical_json_sorting_not_shortlex" {
 }
 
 ///|
-test "live_opus_01b_all_5_gc_regressions_and_dogfood_fixes" {
+test "live_gc_r01b_all_5_gc_regressions_and_dogfood_fixes" {
   match verify_opus_01b_gc_regressions() {
     Ok(res) => assert_true(str_index_of(res, "\"status\":\"PASS\"") >= 0)
-    Err(e) => fail("Opus 01b GC regressions failed: " + e.tag() + ": " + e.message())
+    Err(e) => fail("GC R01b regressions failed: " + e.tag() + ": " + e.message())
   }
 }
 

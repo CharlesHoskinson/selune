@@ -87,20 +87,67 @@ await check("SHA-256 KATs (empty, 'abc', Matt Corallo 51-byte UTF-8)", async () 
   assert.equal(sf.bytesToHex(rawDigest), MATT_SHA256);
 });
 
-await check("Matt Corallo secp256k1: raw high-S rejected on CIP-49 & Bitcoin DER, accepted on SEC 1 DER", async () => {
+await check("Matt Corallo secp256k1: raw high-S rejected on CIP-49 (InvalidSignature) and BIP-146 DER (MalformedInput)", async () => {
   const highCip49 = sf.verifyEcdsaCip49(MATT_K1_PUB33, MATT_SHA256, MATT_K1_R + MATT_K1_S_HIGH);
   assert.equal(highCip49.outcome, "InvalidSignature");
   assert.equal(highCip49.outcomeCode, sf.SfVerifyOutcome.INVALID_SIGNATURE);
   assert.equal(highCip49.valid, false);
 
   const highBtcDer = sf.verifyEcdsaBitcoinDer(MATT_K1_PUB33, MATT_SHA256, MATT_K1_DER_HIGH);
-  assert.equal(highBtcDer.outcome, "InvalidSignature");
-  assert.equal(highBtcDer.outcomeCode, sf.SfVerifyOutcome.INVALID_SIGNATURE);
+  assert.equal(highBtcDer.outcome, "MalformedInput");
+  assert.equal(highBtcDer.outcomeCode, sf.SfVerifyOutcome.MALFORMED_INPUT);
+  assert.equal(highBtcDer.valid, false);
 
   const highSec1Der = sf.verifyEcdsaSecp256k1Der(MATT_K1_PUB33, MATT_SHA256, MATT_K1_DER_HIGH);
-  assert.equal(highSec1Der.outcome, "Valid");
-  assert.equal(highSec1Der.outcomeCode, sf.SfVerifyOutcome.VALID);
-  assert.equal(highSec1Der.valid, true);
+  assert.equal(highSec1Der.outcome, "MalformedInput");
+  assert.equal(highSec1Der.outcomeCode, sf.SfVerifyOutcome.MALFORMED_INPUT);
+  assert.equal(highSec1Der.valid, false);
+});
+
+await check("Finding #21: single verifyEcdsaSecp256k1Der and batch op 4 (EcdsaSecp256k1Der) reject high-S identically", async () => {
+  const singleHigh = sf.verifyEcdsaSecp256k1Der(MATT_K1_PUB33, MATT_SHA256, MATT_K1_DER_HIGH);
+  const singleLow = sf.verifyEcdsaSecp256k1Der(MATT_K1_PUB33, MATT_SHA256, MATT_K1_DER_LOW);
+  assert.equal(singleHigh.outcome, "MalformedInput");
+  assert.equal(singleHigh.outcomeCode, sf.SfVerifyOutcome.MALFORMED_INPUT);
+  assert.equal(singleHigh.valid, false);
+  assert.equal(singleLow.outcome, "Valid");
+  assert.equal(singleLow.outcomeCode, sf.SfVerifyOutcome.VALID);
+  assert.equal(singleLow.valid, true);
+
+  const itemHigh = sf.encodeEcdsaBatchItem(
+    sf.SfProfile.SECP256K1_BITCOIN_DER,
+    MATT_K1_PUB33,
+    MATT_SHA256,
+    MATT_K1_DER_HIGH,
+  );
+  const itemLow = sf.encodeEcdsaBatchItem(
+    sf.SfProfile.SECP256K1_BITCOIN_DER,
+    MATT_K1_PUB33,
+    MATT_SHA256,
+    MATT_K1_DER_LOW,
+  );
+
+  for (const workers of [1, 2]) {
+    const pool = await sf.openMtPool({
+      workers,
+      chunkSize: 2,
+      backend: "wasm-gc",
+      mode: "ecdsa",
+    });
+    try {
+      const highOnly = await pool.runEcdsaBatch(sf.MtOpKind.EcdsaSecp256k1Der, [itemHigh]);
+      assert.equal(highOnly.firstErrorSlot, 0);
+      assert.equal(highOnly.verdicts[0].code, singleHigh.outcomeCode);
+      assert.equal(highOnly.verdicts[0].code, sf.SfVerifyOutcome.MALFORMED_INPUT);
+
+      const mixed = await pool.runEcdsaBatch(sf.MtOpKind.EcdsaSecp256k1Der, [itemLow, itemHigh]);
+      assert.equal(mixed.firstErrorSlot, 1);
+      assert.equal(mixed.verdicts[0].code, singleLow.outcomeCode);
+      assert.equal(mixed.verdicts[1].code, singleHigh.outcomeCode);
+    } finally {
+      await pool.close();
+    }
+  }
 });
 
 await check("Matt Corallo secp256k1: normalized low-S accepted on CIP-49, Bitcoin DER, and SEC 1 DER + P-256 DER", async () => {
@@ -389,6 +436,504 @@ await check("Multi-worker batch parity (W=1, 2, 4) for SHA-256, homogeneous ECDS
       await pool.close();
       assert.equal(pool.activeWorkers, 0);
     }
+  }
+});
+
+await check("Serial W=1 AbortSignal, expired deadline, and async cancelActiveBatch() quiescence promise", async () => {
+  // 1. Pre-aborted AbortSignal MUST fail closed on W=1 (both SHA-256 and ECDSA, non-empty and empty).
+  const preAc = new AbortController();
+  preAc.abort();
+
+  const shaPool = await sf.openMtPool({ workers: 1, chunkSize: 4, backend: "wasm-gc" });
+  try {
+    await assert.rejects(
+      () => shaPool.runSha256Batch([new TextEncoder().encode("abc")], { signal: preAc.signal }),
+      (err) => err instanceof sf.SilverfireError && err.status === sf.SfStatus.ERR_CANCELLED,
+    );
+    await assert.rejects(
+      () => shaPool.runSha256Batch([], { signal: preAc.signal }),
+      (err) => err instanceof sf.SilverfireError && err.status === sf.SfStatus.ERR_CANCELLED,
+    );
+    // Expired deadline on W=1 heavy SHA-256 batch MUST fail closed with ERR_DEADLINE.
+    const heavy = Array.from({ length: 256 }, () => new Uint8Array(65536));
+    await assert.rejects(
+      () => shaPool.runSha256Batch(heavy, { deadlineMs: 1 }),
+      (err) => err instanceof sf.SilverfireError && err.status === sf.SfStatus.ERR_DEADLINE,
+    );
+    // cancelActiveBatch() MUST return a Promise.
+    const cancelP = shaPool.cancelActiveBatch();
+    assert.equal(typeof cancelP?.then, "function", "cancelActiveBatch must return a Promise");
+    await cancelP;
+  } finally {
+    await shaPool.close();
+  }
+
+  const validCip49 = sf.encodeEcdsaBatchItem(
+    sf.SfProfile.SECP256K1_CIP49,
+    MATT_K1_PUB33,
+    MATT_SHA256,
+    MATT_K1_R + MATT_K1_S_LOW,
+  );
+  const ecdsaPool = await sf.openMtPool({
+    workers: 1,
+    chunkSize: 4,
+    backend: "wasm-gc",
+    mode: "ecdsa",
+  });
+  try {
+    await assert.rejects(
+      () =>
+        ecdsaPool.runEcdsaBatch(sf.MtOpKind.EcdsaSecp256k1Cip49, [validCip49], {
+          signal: preAc.signal,
+        }),
+      (err) => err instanceof sf.SilverfireError && err.status === sf.SfStatus.ERR_CANCELLED,
+    );
+    // Tight 1ms deadline across many ECDSA verifications on W=1 MUST fail closed with ERR_DEADLINE.
+    const manyEcdsa = Array.from({ length: 128 }, () => validCip49);
+    await assert.rejects(
+      () =>
+        ecdsaPool.runEcdsaBatch(sf.MtOpKind.EcdsaSecp256k1Cip49, manyEcdsa, {
+          deadlineMs: 1,
+        }),
+      (err) => err instanceof sf.SilverfireError && err.status === sf.SfStatus.ERR_DEADLINE,
+    );
+  } finally {
+    await ecdsaPool.close();
+  }
+
+  // 2. Parallel pool cancelActiveBatch() propagates quiescence Promise (activeWorkers === 0 upon resolve).
+  const parPool = await sf.openMtPool({ workers: 2, chunkSize: 4, backend: "wasm-gc" });
+  try {
+    const heavyPar = Array.from({ length: 512 }, () => new Uint8Array(65536));
+    const batchP = parPool.runSha256Batch(heavyPar, { deadlineMs: 15_000 });
+    await new Promise((r) => setTimeout(r, 5));
+    const cancelDone = parPool.cancelActiveBatch();
+    assert.equal(typeof cancelDone?.then, "function", "parallel cancelActiveBatch must return a Promise");
+    await cancelDone;
+    assert.equal(parPool.activeWorkers, 0, "parallel cancelActiveBatch must resolve only after worker quiescence");
+    await assert.rejects(
+      () => batchP,
+      (err) => err instanceof sf.SilverfireError && err.status === sf.SfStatus.ERR_CANCELLED,
+    );
+  } finally {
+    await parPool.close();
+    assert.equal(parPool.activeWorkers, 0);
+  }
+});
+
+await check("ECDSA verifier module digest bound in READY artifact fingerprint (swapping verifier fails closed)", async () => {
+  const [{ mkdtemp, rm, writeFile }, { tmpdir }, pathMod, { pathToFileURL }] = await Promise.all([
+    import("node:fs/promises"),
+    import("node:os"),
+    import("node:path"),
+    import("node:url"),
+  ]);
+
+  const shaPool = await sf.openMtPool({ workers: 1, backend: "wasm-gc" });
+  const ecdsaPool = await sf.openMtPool({ workers: 2, backend: "wasm-gc", mode: "ecdsa" });
+  let expectedArt;
+  let expectedBuild;
+  let expectedVerifier;
+  try {
+    assert.equal(shaPool.verifierDigest, null);
+    assert.equal(ecdsaPool.verifierDigest?.byteLength, 32);
+    assert.notDeepEqual(
+      ecdsaPool.artifactDigest,
+      shaPool.artifactDigest,
+      "ECDSA mode artifactDigest must include ecdsa_worker_verifier.mjs digest",
+    );
+    assert.notDeepEqual(
+      ecdsaPool.buildDigest,
+      shaPool.buildDigest,
+      "ECDSA mode READY buildDigest must include ecdsa_worker_verifier.mjs digest",
+    );
+    expectedArt = ecdsaPool.artifactDigest;
+    expectedBuild = ecdsaPool.buildDigest;
+    expectedVerifier = ecdsaPool.verifierDigest;
+  } finally {
+    await shaPool.close();
+    await ecdsaPool.close();
+  }
+
+  // Exact pins succeed on both W=1 and W=2.
+  for (const workers of [1, 2]) {
+    const pinned = await sf.openMtPool({
+      workers,
+      backend: "wasm-gc",
+      mode: "ecdsa",
+      expectedArtifactDigest: expectedArt,
+      expectedBuildDigest: expectedBuild,
+      expectedVerifierDigest: expectedVerifier,
+    });
+    await pinned.close();
+  }
+
+  // Swapping ecdsa_worker_verifier.mjs MUST fail closed against pinned artifact/build/verifier digests!
+  const scratchDir = await mkdtemp(pathMod.join(tmpdir(), "sf-ts-verifier-swap-"));
+  try {
+    const swappedPath = pathMod.join(scratchDir, "swapped_ecdsa_verifier.mjs");
+    const realEcdsaMbtUrl = new URL("../runtime/ecdsa_mbt.mjs", import.meta.url).href;
+    await writeFile(
+      swappedPath,
+      `import { ecdsa_verify_profile } from ${JSON.stringify(realEcdsaMbtUrl)};\n` +
+        `export function verifyItem() { void ecdsa_verify_profile; return { code: 0, payload: new Uint8Array([0x4f, 0x4b]) }; }\n`,
+    );
+    const swappedUrl = pathToFileURL(swappedPath).href;
+
+    for (const workers of [1, 2]) {
+      await assert.rejects(
+        () =>
+          sf.openMtPool({
+            workers,
+            backend: "wasm-gc",
+            mode: "ecdsa",
+            verifyModuleUrl: swappedUrl,
+            expectedArtifactDigest: expectedArt,
+          }),
+        (err) => err instanceof sf.SilverfireError && err.status === sf.SfStatus.ERR_HANDSHAKE_MISMATCH,
+      );
+      await assert.rejects(
+        () =>
+          sf.openMtPool({
+            workers,
+            backend: "wasm-gc",
+            mode: "ecdsa",
+            verifyModuleUrl: swappedUrl,
+            expectedBuildDigest: expectedBuild,
+          }),
+        (err) => err instanceof sf.SilverfireError && err.status === sf.SfStatus.ERR_HANDSHAKE_MISMATCH,
+      );
+      await assert.rejects(
+        () =>
+          sf.openMtPool({
+            workers,
+            backend: "wasm-gc",
+            mode: "ecdsa",
+            verifyModuleUrl: swappedUrl,
+            expectedVerifierDigest: expectedVerifier,
+          }),
+        (err) => err instanceof sf.SilverfireError && err.status === sf.SfStatus.ERR_HANDSHAKE_MISMATCH,
+      );
+    }
+  } finally {
+    await rm(scratchDir, { recursive: true, force: true });
+  }
+});
+
+await check("Self-contained package manifest (no parent-dir runtime imports + js/wasm-gc backend parity)", async () => {
+  const { access } = await import("node:fs/promises");
+  const pkgUrl = new URL("../package.json", import.meta.url);
+  const pkg = JSON.parse(await readFile(pkgUrl, "utf8"));
+  const indexSrc = await readFile(new URL("../index.mjs", import.meta.url), "utf8");
+  const verifierSrc = await readFile(new URL("../ecdsa_worker_verifier.mjs", import.meta.url), "utf8");
+
+  assert.equal(/\.\.\/(?:libs|site)\//.test(indexSrc), false, "index.mjs must not import outside package root");
+  assert.equal(/\.\.\/(?:libs|site)\//.test(verifierSrc), false, "ecdsa_worker_verifier.mjs must not import outside package root");
+
+  const requiredFiles = [
+    "index.mjs",
+    "index.d.ts",
+    "ecdsa_worker_verifier.mjs",
+    "runtime/ecdsa_mbt.mjs",
+    "runtime/mt_web/host/mt_pool.mjs",
+    "runtime/mt_web/host/sfmt_codec.mjs",
+    "runtime/mt_web/host/mt_worker_node.mjs",
+    "runtime/mt_web/host/mt_worker_browser.mjs",
+    "runtime/mt_web/dist/sfmt_kernel.wasm",
+    "runtime/mt_web/dist/sfmt_kernel.mjs",
+  ];
+  for (const rel of requiredFiles) {
+    assert.ok(pkg.files.includes(rel), `package.json files list must include ${rel}`);
+    await access(new URL(`../${rel}`, import.meta.url));
+  }
+
+  // Verify pure-JS backend parity alongside default wasm-gc backend.
+  const validCip49 = sf.encodeEcdsaBatchItem(
+    sf.SfProfile.SECP256K1_CIP49,
+    MATT_K1_PUB33,
+    MATT_SHA256,
+    MATT_K1_R + MATT_K1_S_LOW,
+  );
+  const jsSha = await sf.openMtPool({ workers: 2, chunkSize: 4, backend: "js" });
+  const jsEcdsa = await sf.openMtPool({ workers: 2, chunkSize: 4, backend: "js", mode: "ecdsa" });
+  try {
+    const shaRec = await jsSha.runSha256Batch([new TextEncoder().encode(MATT_MSG)]);
+    assert.equal(shaRec.firstErrorSlot, -1);
+    assert.equal(sf.bytesToHex(shaRec.verdicts[0].payload), MATT_SHA256);
+
+    const ecdsaRec = await jsEcdsa.runEcdsaBatch(sf.MtOpKind.EcdsaSecp256k1Cip49, [validCip49]);
+    assert.equal(ecdsaRec.firstErrorSlot, -1);
+    assert.equal(ecdsaRec.verdicts[0].code, sf.SfVerifyOutcome.VALID);
+  } finally {
+    await jsSha.close();
+    await jsEcdsa.close();
+  }
+});
+
+await check("E2/A8: typed direction-indexed channel decoders & verdict normalization fail closed with code 251", async () => {
+  const frame = new Uint8Array(32).buffer;
+  assert.equal(
+    sf.decodeHostToWorker({ type: sf.HostToWorkerMsgType.INIT, workerId: 0, generation: 1, backend: "wasm-gc", epoch: 0n }).type,
+    "INIT",
+  );
+  assert.equal(
+    sf.decodeHostToWorker({ type: sf.HostToWorkerMsgType.CHUNK_REQ, generation: 1, epoch: 1n, frame }).type,
+    "CHUNK_REQ",
+  );
+  assert.equal(
+    sf.decodeWorkerToHost({ type: sf.WorkerToHostMsgType.READY, workerId: 0, generation: 1, frame }).type,
+    "READY",
+  );
+  assert.equal(
+    sf.decodeWorkerToHost({ type: sf.WorkerToHostMsgType.ERROR, workerId: 0, generation: 1, code: 251, message: "bad" }).code,
+    251,
+  );
+
+  for (const bad of [null, undefined, false, {}, { type: "UNKNOWN" }, { type: "READY", workerId: 0, generation: 1, frame }]) {
+    assert.throws(
+      () => sf.decodeHostToWorker(bad),
+      (err) => err?.kind === "ProtocolError" && err?.details?.verdictCode === sf.VERDICT_INVALID_ITEM,
+    );
+  }
+  for (const bad of [
+    null,
+    undefined,
+    false,
+    {},
+    { type: "UNKNOWN" },
+    { type: "CHUNK_REQ", generation: 1, epoch: 1n, frame },
+    { type: "ERROR", workerId: 0, generation: 1, code: Number.NaN, message: "bad" },
+    { type: "ERROR", workerId: 0, generation: 1, code: Number.POSITIVE_INFINITY, message: "bad" },
+  ]) {
+    assert.throws(
+      () => sf.decodeWorkerToHost(bad),
+      (err) => err?.kind === "ProtocolError" && err?.details?.verdictCode === sf.VERDICT_INVALID_ITEM,
+    );
+  }
+  for (const badVerdict of [{}, false, null, undefined, { code: "0" }, { code: Number.NaN }, { code: Number.POSITIVE_INFINITY }]) {
+    assert.equal(sf.normalizeCustomVerdict(0, badVerdict).code, sf.VERDICT_INVALID_ITEM);
+  }
+});
+
+await check("ecdsa_worker_verifier catches kernel throw/malformed JSON and fails closed as VerifierInternalError", async () => {
+  const { copyFile, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const pathMod = await import("node:path");
+  const { pathToFileURL } = await import("node:url");
+
+  const scratchDir = await mkdtemp(pathMod.join(tmpdir(), "sf-ts-verifier-catch-"));
+  try {
+    await mkdir(pathMod.join(scratchDir, "runtime"), { recursive: true });
+    await copyFile(
+      new URL("../ecdsa_worker_verifier.mjs", import.meta.url),
+      pathMod.join(scratchDir, "ecdsa_worker_verifier.mjs"),
+    );
+    await writeFile(
+      pathMod.join(scratchDir, "runtime", "ecdsa_mbt.mjs"),
+      `export function ecdsa_verify_profile(_profile, pubHex) {\n` +
+        `  if (pubHex === "aa") throw new Error("simulated kernel fault");\n` +
+        `  if (pubHex === "bb") return "{not-valid-json";\n` +
+        `  if (pubHex === "cc") return "null";\n` +
+        `  return JSON.stringify({ outcome: "InvalidSignature", reason: "BadSig" });\n` +
+        `}\n`,
+    );
+
+    const mod = await import(
+      pathToFileURL(pathMod.join(scratchDir, "ecdsa_worker_verifier.mjs")).href
+    );
+    const dec = new TextDecoder();
+
+    for (const pubByte of [0xaa, 0xbb, 0xcc]) {
+      const item = sf.encodeEcdsaBatchItem(
+        sf.SfProfile.SECP256K1_CIP49,
+        new Uint8Array([pubByte]),
+        new Uint8Array(32),
+        new Uint8Array(64),
+      );
+      const res = mod.verifyItem(sf.MtOpKind.EcdsaSecp256k1Cip49, item);
+      assert.equal(res.code, 2, `fault pubByte=0x${pubByte.toString(16)} must return code=2`);
+      assert.equal(
+        dec.decode(res.payload),
+        "VerifierInternalError",
+        `fault pubByte=0x${pubByte.toString(16)} must fail closed with VerifierInternalError`,
+      );
+    }
+
+    const okFallbackItem = sf.encodeEcdsaBatchItem(
+      sf.SfProfile.SECP256K1_CIP49,
+      new Uint8Array([0xdd]),
+      new Uint8Array(32),
+      new Uint8Array(64),
+    );
+    const okRes = mod.verifyItem(sf.MtOpKind.EcdsaSecp256k1Cip49, okFallbackItem);
+    assert.equal(okRes.code, 1);
+    assert.equal(dec.decode(okRes.payload), "BadSig");
+  } finally {
+    await rm(scratchDir, { recursive: true, force: true });
+  }
+});
+
+await check("ecdsa_worker_verifier guards warmup() fail-closed and separates warmup status from verifyItem verdicts (V032-H-036)", async () => {
+  const { copyFile, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const pathMod = await import("node:path");
+  const { pathToFileURL } = await import("node:url");
+
+  // 1. Real verifier warmup succeeds cleanly and reports WarmupOk separately.
+  const realVerifier = await import("../ecdsa_worker_verifier.mjs");
+  const realStatus = await realVerifier.warmup();
+  assert.equal(realStatus.ok, true);
+  assert.equal(realStatus.warmed, true);
+  assert.equal(realStatus.status, "WarmupOk");
+  assert.equal(realStatus.error, null);
+  assert.deepEqual(realVerifier.getWarmupStatus(), realStatus);
+
+  // 2. Fault-injected warmup (throw, bad JSON, bogus Valid, empty {}, array [], wrong outcome/code/reason) fails closed.
+  const cases = [
+    { name: "throw", body: `throw new Error("warmup boom");` },
+    { name: "bad_json", body: `return "{broken";` },
+    { name: "bogus_valid", body: `return JSON.stringify({ outcome: "Valid", reason: "Forged" });` },
+    { name: "empty_obj", body: `return JSON.stringify({});` },
+    { name: "array_resp", body: `return JSON.stringify([]);` },
+    { name: "wrong_outcome", body: `return JSON.stringify({ outcome: "InvalidSignature", code: 1001, reason: "MalformedPubkey33" });` },
+    { name: "wrong_code", body: `return JSON.stringify({ outcome: "MalformedInputError", code: 9999, reason: "MalformedPubkey33" });` },
+    { name: "wrong_reason", body: `return JSON.stringify({ outcome: "MalformedInputError", code: 1001, reason: "OtherReason" });` },
+  ];
+  for (const tc of cases) {
+    const scratchDir = await mkdtemp(pathMod.join(tmpdir(), `sf-ts-warmup-${tc.name}-`));
+    try {
+      await mkdir(pathMod.join(scratchDir, "runtime"), { recursive: true });
+      await copyFile(
+        new URL("../ecdsa_worker_verifier.mjs", import.meta.url),
+        pathMod.join(scratchDir, "ecdsa_worker_verifier.mjs"),
+      );
+      await writeFile(
+        pathMod.join(scratchDir, "runtime", "ecdsa_mbt.mjs"),
+        `export function ecdsa_verify_profile(_p, pubHex) {\n` +
+          `  if (pubHex === "") { ${tc.body} }\n` +
+          `  return JSON.stringify({ outcome: "InvalidSignature", reason: "BadSig" });\n` +
+          `}\n`,
+      );
+      const verifierHref = pathToFileURL(pathMod.join(scratchDir, "ecdsa_worker_verifier.mjs")).href;
+      const mod = await import(verifierHref);
+      const st = await mod.warmup();
+      assert.equal(st.ok, false, `warmup(${tc.name}) must report ok=false`);
+      assert.equal(st.warmed, false, `warmup(${tc.name}) must report warmed=false`);
+      assert.equal(st.status, "WarmupFailed");
+      assert.equal(typeof st.error, "string");
+      assert.deepEqual(mod.getWarmupStatus(), st);
+
+      // Verification verdict path stays independent and deterministic.
+      const item = sf.encodeEcdsaBatchItem(
+        sf.SfProfile.SECP256K1_CIP49,
+        new Uint8Array([0xdd]),
+        new Uint8Array(32),
+        new Uint8Array(64),
+      );
+      const vres = mod.verifyItem(sf.MtOpKind.EcdsaSecp256k1Cip49, item);
+      assert.equal(vres.code, 1);
+
+      // R1-25 & B-04: Both Node worker host AND serial/single-worker fallback MUST propagate warmup failure before READY!
+      if (tc.name === "empty_obj" || tc.name === "throw") {
+        const { MtWebPool, runBatchSerial } = await import("../runtime/mt_web/host/mt_pool.mjs");
+        const jsKernelHref = new URL("../runtime/mt_web/dist/sfmt_kernel.mjs", import.meta.url).href;
+        await assert.rejects(
+          () =>
+            MtWebPool.open({
+              workers: 2,
+              backend: "js",
+              jsModuleUrl: jsKernelHref,
+              verifyModuleUrl: verifierHref,
+              verifyExportName: "verifyItem",
+            }),
+          /warmup failed/i,
+          `Node worker host must reject startup before READY on warmup(${tc.name}) failure`,
+        );
+        await assert.rejects(
+          () =>
+            MtWebPool.open({
+              workers: 1,
+              backend: "js",
+              jsModuleUrl: jsKernelHref,
+              verifyModuleUrl: verifierHref,
+              verifyExportName: "verifyItem",
+            }),
+          /warmup failed/i,
+          `Single-worker pool must reject startup on warmup(${tc.name}) failure`,
+        );
+        await assert.rejects(
+          () =>
+            runBatchSerial(sf.MtOpKind.EcdsaSecp256k1Cip49, [item], {
+              backend: "js",
+              jsModuleUrl: jsKernelHref,
+              verifyModuleUrl: verifierHref,
+              verifyExportName: "verifyItem",
+            }),
+          /warmup failed/i,
+          `Serial fallback must reject batch on warmup(${tc.name}) failure`,
+        );
+      }
+    } finally {
+      await rm(scratchDir, { recursive: true, force: true });
+    }
+  }
+
+  // 3. R1-25: Browser worker host (`mt_worker_browser.mjs`) MUST emit ERROR and NEVER publish READY when warmup fails or throws!
+  const browserScratch = await mkdtemp(pathMod.join(tmpdir(), "sf-ts-browser-warmup-"));
+  try {
+    await writeFile(
+      pathMod.join(browserScratch, "bad_verifier.mjs"),
+      `export async function warmup() { return { ok: false, warmed: false, status: "WarmupFailed", error: "InjectedFail" }; }\n` +
+        `export function getWarmupStatus() { return { ok: false, warmed: false, status: "WarmupFailed", error: "InjectedFail" }; }\n` +
+        `export function verifyItem() { return { code: 2, payload: new Uint8Array() }; }\n`,
+    );
+    await writeFile(
+      pathMod.join(browserScratch, "throw_verifier.mjs"),
+      `export async function warmup() { throw new Error("BrowserWarmupBoom"); }\n` +
+        `export function verifyItem() { return { code: 2, payload: new Uint8Array() }; }\n`,
+    );
+    const prevSelf = globalThis.self;
+    try {
+      const posted = [];
+      globalThis.self = {
+        postMessage(msg) {
+          posted.push(msg);
+        },
+        close() {},
+      };
+      await import("../runtime/mt_web/host/mt_worker_browser.mjs");
+      for (const file of ["bad_verifier.mjs", "throw_verifier.mjs"]) {
+        posted.length = 0;
+        const href = pathToFileURL(pathMod.join(browserScratch, file)).href;
+        await globalThis.self.onmessage({
+          data: {
+            type: "INIT",
+            workerId: 1,
+            generation: 1,
+            epoch: 1n,
+            backend: "js",
+            jsModuleUrl: new URL("../runtime/mt_web/dist/sfmt_kernel.mjs", import.meta.url).href,
+            verifyModuleUrl: href,
+            verifyExportName: "verifyItem",
+          },
+        });
+        assert.equal(
+          posted.some((m) => m.type === "READY"),
+          false,
+          `Browser worker must NEVER post READY for ${file}`,
+        );
+        assert.equal(
+          posted.some((m) => m.type === "ERROR"),
+          true,
+          `Browser worker must post ERROR for ${file}`,
+        );
+      }
+    } finally {
+      if (prevSelf === undefined) delete globalThis.self;
+      else globalThis.self = prevSelf;
+    }
+  } finally {
+    await rm(browserScratch, { recursive: true, force: true });
   }
 });
 

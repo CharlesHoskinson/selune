@@ -1,8 +1,10 @@
 ///|
 /// Native dudect timing runner for Silverfire cryptographic primitives
 /// (`aarch64` `cntvct_el0` / `x86_64` `rdtsc` / POSIX `CLOCK_MONOTONIC_RAW`),
-/// with mandatory clean baseline, built-in leaky positive control, and
-/// automatic `@core.validate_constant_time_receipt` gate verification.
+/// with honest timer-resolution probing, real `objdump -d` binary disassembly
+/// scanning, power-of-two checkerboard pool enforcement, mandatory clean baseline,
+/// built-in leaky positive control, and non-tautological
+/// `@core.validate_constant_time_receipt` gate verification.
 
 ///|
 extern "c" fn ffi_now_ns() -> UInt64 = "sf_ct_now_ns"
@@ -15,6 +17,9 @@ extern "c" fn ffi_read_cycle_counter() -> UInt64 = "sf_ct_read_cycle_counter"
 
 ///|
 extern "c" fn ffi_read_timer_freq() -> UInt64 = "sf_ct_read_timer_freq"
+
+///|
+extern "c" fn ffi_measure_timer_tick_step() -> UInt64 = "sf_ct_measure_timer_tick_step"
 
 ///|
 extern "c" fn ffi_has_hwcap_dit() -> Int = "sf_ct_has_hwcap_dit"
@@ -42,6 +47,34 @@ extern "c" fn ffi_uname_nodename(out_buf : FixedArray[Byte], cap : Int) -> Int =
 extern "c" fn ffi_cpuinfo_features(out_buf : FixedArray[Byte], cap : Int) -> Int = "sf_ct_cpuinfo_features"
 
 ///|
+#borrow(out_buf)
+extern "c" fn ffi_resolve_self_exe(out_buf : FixedArray[Byte], cap : Int) -> Int = "sf_ct_resolve_self_exe"
+
+///|
+#borrow(out_buf)
+extern "c" fn ffi_resolve_objdump_path(
+  out_buf : FixedArray[Byte],
+  cap : Int,
+) -> Int = "sf_ct_resolve_objdump_path"
+
+///|
+#borrow(out_buf)
+extern "c" fn ffi_objdump_version(out_buf : FixedArray[Byte], cap : Int) -> Int = "sf_ct_objdump_version"
+
+///|
+#borrow(path, out_hex)
+extern "c" fn ffi_sha256_file(
+  path : Bytes,
+  path_len : Int,
+  out_hex : FixedArray[Byte],
+  out_cap : Int,
+) -> Int = "sf_ct_sha256_file"
+
+///|
+#borrow(path)
+extern "c" fn ffi_run_objdump_disasm(path : Bytes, path_len : Int) -> Bytes = "sf_ct_run_objdump_disasm"
+
+///|
 extern "c" fn ffi_current_cpu() -> Int = "sf_ct_current_cpu"
 
 ///|
@@ -55,6 +88,17 @@ extern "c" fn ffi_write_file_atomic(
   data : Bytes,
   data_len : Int,
 ) -> Int = "sf_ct_write_file_atomic"
+
+///|
+#borrow(path, tmp_path, data)
+extern "c" fn ffi_write_file_atomic_with_tmp(
+  path : Bytes,
+  path_len : Int,
+  tmp_path : Bytes,
+  tmp_len : Int,
+  data : Bytes,
+  data_len : Int,
+) -> Int = "sf_ct_write_file_atomic_with_tmp"
 
 ///|
 pub fn now_ns() -> UInt64 {
@@ -116,6 +160,29 @@ pub fn write_receipt_file_atomic(path : String, content : String) -> Bool {
 }
 
 ///|
+/// Publish a receipt atomically via an explicit caller-supplied temporary path
+/// using `O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC` + `fsync` + `rename` (`V032-H-006`).
+/// Fails closed (`false`) if `tmp_path` already exists or on any write/rename error.
+pub fn write_receipt_file_atomic_with_tmp(
+  path : String,
+  tmp_path : String,
+  content : String,
+) -> Bool {
+  let path_bytes = @utf8.encode(path)
+  let tmp_bytes = @utf8.encode(tmp_path)
+  let data_bytes = @utf8.encode(content)
+  ffi_write_file_atomic_with_tmp(
+    path_bytes,
+    path_bytes.length(),
+    tmp_bytes,
+    tmp_bytes.length(),
+    data_bytes,
+    data_bytes.length(),
+  ) ==
+  0
+}
+
+///|
 fn read_cstr(fill : (FixedArray[Byte], Int) -> Int, cap : Int) -> String {
   let buf = FixedArray::make(cap, b'\x00')
   let n = fill(buf, cap)
@@ -127,6 +194,119 @@ fn read_cstr(fill : (FixedArray[Byte], Int) -> Int, cap : Int) -> String {
     out.push(buf[i])
   }
   @utf8.decode_lossy(Bytes::from_array(out))
+}
+
+///|
+/// Resolve the canonical filesystem path of the currently executing native binary
+/// (`/proc/self/exe` on Linux).
+pub fn resolve_self_binary_path() -> String {
+  read_cstr(ffi_resolve_self_exe, 1024)
+}
+
+///|
+/// Compute the live lowercase 64-hex SHA-256 digest of a regular file on disk.
+pub fn sha256_file_hex(path : String) -> String? {
+  let path_bytes = @utf8.encode(path)
+  let out_hex = FixedArray::make(64, b'\x00')
+  let n = ffi_sha256_file(path_bytes, path_bytes.length(), out_hex, 64)
+  if n != 64 {
+    return None
+  }
+  let out : Array[Byte] = Array(capacity=64)
+  for i = 0; i < 64; i = i + 1 {
+    out.push(out_hex[i])
+  }
+  Some(@utf8.decode_lossy(Bytes::from_array(out)))
+}
+
+///|
+/// Resolve the canonical absolute path of the pinned `objdump` executable (`A2-09`),
+/// never consulting `PATH`.
+pub fn resolve_objdump_path() -> String {
+  read_cstr(ffi_resolve_objdump_path, 1024)
+}
+
+///|
+/// Compute the live lowercase 64-hex SHA-256 digest of the pinned `objdump` executable (`A2-09`).
+pub fn objdump_sha256_hex() -> String? {
+  let p = resolve_objdump_path()
+  if p.length() == 0 {
+    return None
+  }
+  sha256_file_hex(p)
+}
+
+///|
+/// Query the first line of `<pinned_objdump> --version` (`A2-09`).
+pub fn objdump_version() -> String {
+  read_cstr(ffi_objdump_version, 512)
+}
+
+///|
+/// Execute real `<pinned_objdump> -d -- <binary_path>`, pin `objdump`'s canonical
+/// absolute path, SHA-256, and `--version` (`A2-09`), compute the target binary's
+/// live SHA-256, and parse the disassembly through `@sfct.parse_objdump_disassembly`.
+/// Returns `ObjdumpScanResult::not_run(...)` on any I/O or tool failure (failing closed).
+pub fn run_objdump_scan_binary(
+  binary_path : String,
+  symbol_substrings? : Array[String] = @sfct.default_ct_symbol_substrings(),
+  excluded_substrings? : Array[String] = @sfct.default_non_ct_excluded_substrings(),
+  strict_branchless_substrings? : Array[String] = @sfct.default_strict_branchless_substrings(),
+  no_zero_bit_branch_substrings? : Array[String] = @sfct.default_no_zero_bit_branch_substrings(),
+) -> @sfct.ObjdumpScanResult {
+  if binary_path.length() == 0 {
+    return @sfct.ObjdumpScanResult::not_run("empty binary_path")
+  }
+  let objdump_path = resolve_objdump_path()
+  if objdump_path.length() == 0 || !objdump_path.has_prefix("/") {
+    return @sfct.ObjdumpScanResult::not_run(
+      "failed to resolve absolute pinned objdump executable",
+    )
+  }
+  let objdump_sha = match sha256_file_hex(objdump_path) {
+    Some(h) => h
+    None =>
+      return @sfct.ObjdumpScanResult::not_run(
+        "failed to compute SHA-256 of pinned objdump: " + objdump_path,
+      )
+  }
+  let objdump_ver = objdump_version()
+  if objdump_ver.length() == 0 {
+    return @sfct.ObjdumpScanResult::not_run(
+      "failed to query --version of pinned objdump: " + objdump_path,
+    )
+  }
+  let sha256_hex = match sha256_file_hex(binary_path) {
+    Some(h) => h
+    None =>
+      return @sfct.ObjdumpScanResult::not_run(
+        "failed to compute SHA-256 of target binary: " + binary_path,
+      )
+  }
+  let path_bytes = @utf8.encode(binary_path)
+  let disasm_bytes = ffi_run_objdump_disasm(path_bytes, path_bytes.length())
+  if disasm_bytes.length() == 0 {
+    return @sfct.ObjdumpScanResult::not_run(
+      "objdump -d -- failed or produced empty output for: " + binary_path,
+    )
+  }
+  let disasm = @utf8.decode_lossy(disasm_bytes)
+  let pinned_tool_name = objdump_path +
+    " -d -- (version=" +
+    objdump_ver +
+    "; sha256:" +
+    objdump_sha +
+    ")"
+  @sfct.parse_objdump_disassembly(
+    disasm,
+    binary_path,
+    sha256_hex,
+    symbol_substrings~,
+    excluded_substrings~,
+    strict_branchless_substrings~,
+    no_zero_bit_branch_substrings~,
+    tool_name=pinned_tool_name,
+  )
 }
 
 ///|
@@ -152,7 +332,9 @@ fn split_ascii_tokens(s : String) -> Array[String] {
 }
 
 ///|
-/// Probe live native host hardware, cycle timer source/frequency, and aarch64 DIT state.
+/// Probe live native host hardware, nominal counter frequency, empirical tick
+/// quantization step (`timer_tick_step_ticks`), true effective tick frequency
+/// (`timer_freq_hz = nominal / step`), and aarch64 DIT state.
 pub fn probe_native_hardware(pinned_cpu? : Int = -1) -> @sfct.CtHardwareMetadata {
   let arch = read_cstr(ffi_uname_machine, 128)
   let kernel_release = read_cstr(ffi_uname_release, 256)
@@ -162,7 +344,19 @@ pub fn probe_native_hardware(pinned_cpu? : Int = -1) -> @sfct.CtHardwareMetadata
     2 => "x86_64:rdtsc"
     _ => "posix:clock_monotonic_raw"
   }
-  let timer_freq_hz = ffi_read_timer_freq()
+  let nominal_timer_freq_hz = ffi_read_timer_freq()
+  let timer_tick_step_ticks = ffi_measure_timer_tick_step()
+  let effective_timer_freq_hz = if nominal_timer_freq_hz > 0UL &&
+    timer_tick_step_ticks > 0UL {
+    nominal_timer_freq_hz / timer_tick_step_ticks
+  } else {
+    nominal_timer_freq_hz
+  }
+  let timer_step_ns_milli : Int64 = if effective_timer_freq_hz > 0UL {
+    (1_000_000_000_000UL / effective_timer_freq_hz).reinterpret_as_int64()
+  } else {
+    0L
+  }
   let hwcap_dit = ffi_has_hwcap_dit() == 1
   let pstate_dit = ffi_read_pstate_dit()
   let raw_feats = read_cstr(ffi_cpuinfo_features, 1024)
@@ -171,6 +365,8 @@ pub fn probe_native_hardware(pinned_cpu? : Int = -1) -> @sfct.CtHardwareMetadata
     features.push("arch:" + arch)
   }
   features.push("timer:" + timer_source)
+  features.push("timer_step_ticks:" + timer_tick_step_ticks.to_string())
+  features.push("timer_eff_hz:" + effective_timer_freq_hz.to_string())
   features.push(if hwcap_dit { "hwcap_dit:1" } else { "hwcap_dit:0" })
   features.push(
     if pstate_dit == 1 {
@@ -203,7 +399,10 @@ pub fn probe_native_hardware(pinned_cpu? : Int = -1) -> @sfct.CtHardwareMetadata
     arch,
     kernel_release,
     timer_source,
-    timer_freq_hz,
+    timer_freq_hz: effective_timer_freq_hz,
+    nominal_timer_freq_hz,
+    timer_tick_step_ticks,
+    timer_step_ns_milli,
     hwcap_dit,
     pstate_dit,
     pinned_cpu,
@@ -244,12 +443,78 @@ pub fn CtRunnerWorkload::from_pair(
 }
 
 ///|
+/// Checked constructor for a `CtRunnerWorkload` backed by ONE checkerboard-interleaved
+/// `FixedArray[T]`. Rejects empty or mismatched pool lengths, and accepts arbitrary
+/// positive pool lengths (`n >= 1`, including non-power-of-two lengths such as `3`):
+/// - Even `n` uses checkerboard period `n`; odd `n` uses period `2 * n` (repeating
+///   each entry once with opposite even/odd slot parity) so BOTH classes hit 50% even
+///   and 50% odd array slots.
+/// - Power-of-two periods use branch-free bitmask wrapping (`& (period - 1)`);
+///   non-power-of-two periods use exact modulo wrapping (`% period`) so every slot
+///   in `[0, n)` is visited without skipping entries.
+pub fn[T] CtRunnerWorkload::try_from_shared_pool(
+  name : String,
+  description : String,
+  pool0 : FixedArray[T],
+  pool1 : FixedArray[T],
+  run_one : (T) -> UInt64,
+  inner_reps? : Int = 0,
+  role? : @sfct.CtWorkloadRole = CandidatePrimitive,
+) -> Result[CtRunnerWorkload, String] {
+  let n = match
+    @sfct.validate_shared_pool_size(pool0.length(), pool1.length()) {
+    Ok(v) => v
+    Err(msg) => return Err(msg)
+  }
+  let period = if (n & 1) == 0 { n } else { n * 2 }
+  let combined = FixedArray::make(period * 2, pool0[0])
+  for j = 0; j < period; j = j + 1 {
+    let idx = j % n
+    if (j & 1) == 0 {
+      combined[j * 2] = pool0[idx]
+      combined[j * 2 + 1] = pool1[idx]
+    } else {
+      combined[j * 2] = pool1[idx]
+      combined[j * 2 + 1] = pool0[idx]
+    }
+  }
+  let is_pow2_period = (period & (period - 1)) == 0
+  let run_batch = if is_pow2_period {
+    let mask = period - 1
+    fn(cls : Int, base_idx : Int, reps : Int) -> UInt64 {
+      let c = cls & 1
+      let mut acc : UInt64 = 0UL
+      for r = 0; r < reps; r = r + 1 {
+        let j = (base_idx + r) & mask
+        let slot = (j << 1) | ((j ^ c) & 1)
+        acc = acc ^ run_one(combined[slot])
+      }
+      acc
+    }
+  } else {
+    fn(cls : Int, base_idx : Int, reps : Int) -> UInt64 {
+      let c = cls & 1
+      let mut acc : UInt64 = 0UL
+      for r = 0; r < reps; r = r + 1 {
+        let rem = (base_idx + r) % period
+        let j = if rem < 0 { rem + period } else { rem }
+        let slot = (j << 1) | ((j ^ c) & 1)
+        acc = acc ^ run_one(combined[slot])
+      }
+      acc
+    }
+  }
+  Ok({ spec: { name, description, role, inner_reps }, run_batch })
+}
+
+///|
 /// Build a `CtRunnerWorkload` backed by ONE checkerboard-interleaved `FixedArray[T]`:
-/// - Even `j`: `combined[2*j] = pool0[j]`, `combined[2*j + 1] = pool1[j]`
-/// - Odd  `j`: `combined[2*j] = pool1[j]`, `combined[2*j + 1] = pool0[j]`
-/// Lookup `slot = (j << 1) | ((j ^ cls) & 1)` executes ONE branch-free shared loop
-/// over ONE array where BOTH classes hit exactly 50% even and 50% odd slots,
-/// cancelling cache-line offset, bank/TLB, and closure-layout bias to zero.
+/// - Even `j`: `combined[2*j] = pool0[j % n]`, `combined[2*j + 1] = pool1[j % n]`
+/// - Odd  `j`: `combined[2*j] = pool1[j % n]`, `combined[2*j + 1] = pool0[j % n]`
+/// Lookup `slot = (j << 1) | ((j ^ cls) & 1)` executes ONE shared loop over ONE
+/// array where BOTH classes hit 50% even and 50% odd slots and visit every pool
+/// entry `0 .. n - 1` (for arbitrary positive lengths `n >= 1`).
+/// Aborts if `pool0` and `pool1` are empty or mismatched in length.
 pub fn[T] CtRunnerWorkload::from_shared_pool(
   name : String,
   description : String,
@@ -259,34 +524,18 @@ pub fn[T] CtRunnerWorkload::from_shared_pool(
   inner_reps? : Int = 0,
   role? : @sfct.CtWorkloadRole = CandidatePrimitive,
 ) -> CtRunnerWorkload {
-  let n = if pool0.length() < pool1.length() {
-    pool0.length()
-  } else {
-    pool1.length()
-  }
-  let mask = n - 1
-  let combined = FixedArray::make(n * 2, pool0[0])
-  for j = 0; j < n; j = j + 1 {
-    if (j & 1) == 0 {
-      combined[j * 2] = pool0[j]
-      combined[j * 2 + 1] = pool1[j]
-    } else {
-      combined[j * 2] = pool1[j]
-      combined[j * 2 + 1] = pool0[j]
-    }
-  }
-  {
-    spec: { name, description, role, inner_reps },
-    run_batch: fn(cls : Int, base_idx : Int, reps : Int) -> UInt64 {
-      let c = cls & 1
-      let mut acc : UInt64 = 0UL
-      for r = 0; r < reps; r = r + 1 {
-        let j = (base_idx + r) & mask
-        let slot = (j << 1) | ((j ^ c) & 1)
-        acc = acc ^ run_one(combined[slot])
-      }
-      acc
-    },
+  match
+    CtRunnerWorkload::try_from_shared_pool(
+      name,
+      description,
+      pool0,
+      pool1,
+      run_one,
+      inner_reps~,
+      role~,
+    ) {
+    Ok(w) => w
+    Err(msg) => abort("CtRunnerWorkload::from_shared_pool invalid pool: " + msg)
   }
 }
 
@@ -296,6 +545,7 @@ fn run_dudect_shared_batch(
   cfg : @sfct.CtBatchConfig,
   seed_offset : UInt64,
   min_samples : Int64,
+  timer_step_ticks : UInt64,
 ) -> @sfct.CtMeasurementReport {
   let reps = if w.spec.inner_reps > 0 {
     w.spec.inner_reps
@@ -347,17 +597,19 @@ fn run_dudect_shared_batch(
     ticks,
     crop_percentile=cfg.crop_percentile,
   )
-  let passed = @sfct.evaluate_measurement_passed(
+  let outcome = @sfct.evaluate_measurement_outcome(
     w.spec.role,
     stats,
     cfg,
     min_samples,
+    timer_step_ticks~,
   )
   {
     spec: { ..w.spec, inner_reps: reps },
     wall_ns: wall_end - wall_start,
     stats,
-    passed,
+    outcome,
+    passed: outcome == @sfct.CtTimingOutcome::Pass,
     sink_acc: black_box_u64(sink),
   }
 }
@@ -377,6 +629,7 @@ pub fn run_dudect_workload(
   inner_reps? : Int = 0,
   seed_offset? : UInt64 = 0UL,
   min_samples? : Int64 = @core.ConstantTimeGatePolicy::default_v030().min_samples,
+  timer_step_ticks? : UInt64 = 0UL,
 ) -> @sfct.CtMeasurementReport {
   let reps = if inner_reps > 0 {
     inner_reps
@@ -434,12 +687,19 @@ pub fn run_dudect_workload(
     ticks,
     crop_percentile=cfg.crop_percentile,
   )
-  let passed = @sfct.evaluate_measurement_passed(role, stats, cfg, min_samples)
+  let outcome = @sfct.evaluate_measurement_outcome(
+    role,
+    stats,
+    cfg,
+    min_samples,
+    timer_step_ticks~,
+  )
   {
     spec: { name, description, role, inner_reps: reps },
     wall_ns: wall_end - wall_start,
     stats,
-    passed,
+    outcome,
+    passed: outcome == @sfct.CtTimingOutcome::Pass,
     sink_acc: black_box_u64(sink),
   }
 }
@@ -451,6 +711,7 @@ pub fn run_dudect_workload(
 pub fn run_clean_baseline_control(
   cfg : @sfct.CtBatchConfig,
   min_samples? : Int64 = @core.ConstantTimeGatePolicy::default_v030().min_samples,
+  timer_step_ticks? : UInt64 = 0UL,
 ) -> @sfct.CtMeasurementReport {
   let n = 64
   let pool0 = FixedArray::make(n, 0UL)
@@ -485,7 +746,7 @@ pub fn run_clean_baseline_control(
     inner_reps=cfg.inner_reps,
     role=CleanBaseline,
   )
-  run_dudect_shared_batch(w, cfg, 0x1111_1111UL, min_samples)
+  run_dudect_shared_batch(w, cfg, 0x1111_1111UL, min_samples, timer_step_ticks)
 }
 
 ///|
@@ -495,6 +756,7 @@ pub fn run_clean_baseline_control(
 pub fn run_leaky_positive_control(
   cfg : @sfct.CtBatchConfig,
   min_samples? : Int64 = @core.ConstantTimeGatePolicy::default_v030().min_samples,
+  timer_step_ticks? : UInt64 = 0UL,
 ) -> @sfct.CtMeasurementReport {
   let pool0 = FixedArray::make(64, (1, 0x1234_5678_9ABC_DEF0UL))
   let pool1 = FixedArray::make(64, (48, 0x1234_5678_9ABC_DEF0UL))
@@ -514,22 +776,26 @@ pub fn run_leaky_positive_control(
     inner_reps=if cfg.inner_reps > 16 { 16 } else { cfg.inner_reps },
     role=LeakyPositiveControl,
   )
-  run_dudect_shared_batch(w, cfg, 0x2222_2222UL, min_samples)
+  run_dudect_shared_batch(w, cfg, 0x2222_2222UL, min_samples, timer_step_ticks)
 }
 
 ///|
 /// Run a complete Silverfire native constant-time verification suite:
 /// 1. Optionally pins thread to current CPU core (eliminates heterogeneous core migration jitter),
-/// 2. Probes live host hardware & aarch64 DIT state,
+/// 2. Probes live host hardware, empirical timer quantization step, and aarch64 DIT state,
 /// 3. Automatically runs Built-in Clean Baseline Control (`|t| < 4.500`),
 /// 4. Automatically runs Built-in Leaky Positive Control (`|t| >= 10.000`),
 /// 5. Runs every caller-supplied constant-time candidate workload,
-/// 6. Builds `@core.ConstantTimeEvidenceReceipt` and runs `@core.validate_constant_time_receipt`.
+/// 6. Builds `@core.ConstantTimeEvidenceReceipt` with real `objdump` gate and runs
+///    non-tautological `@core.validate_constant_time_receipt` against `expected_tuple`.
 pub fn run_dudect_suite(
   cfg : @sfct.CtBatchConfig,
   audit : @sfct.CtAuditMetadata,
+  expected_tuple : @core.ConstantTimeTuple,
   workloads : Array[CtRunnerWorkload],
   policy? : @core.ConstantTimeGatePolicy = @core.ConstantTimeGatePolicy::default_v030(),
+  profile? : @sfct.CtReceiptProfile? = None,
+  required_symbol_families? : Array[(String, Array[String])] = [],
 ) -> @sfct.CtSuiteReport {
   let mut pinned_cpu = -1
   if cfg.pin_to_current_cpu {
@@ -542,10 +808,12 @@ pub fn run_dudect_suite(
   let clean_baseline = run_clean_baseline_control(
     cfg,
     min_samples=policy.min_samples,
+    timer_step_ticks=hw.timer_tick_step_ticks,
   )
   let leaky_control = run_leaky_positive_control(
     cfg,
     min_samples=policy.min_samples,
+    timer_step_ticks=hw.timer_tick_step_ticks,
   )
 
   let results : Array[@sfct.CtMeasurementReport] = Array(
@@ -558,6 +826,7 @@ pub fn run_dudect_suite(
       cfg,
       0x3333_0000UL + (i + 1).to_uint64() * 0x101UL,
       policy.min_samples,
+      hw.timer_tick_step_ticks,
     )
     results.push(rep)
   }
@@ -566,15 +835,18 @@ pub fn run_dudect_suite(
     cfg,
     hw,
     audit,
+    expected_tuple,
     clean_baseline,
     leaky_control,
     results,
     policy~,
+    profile~,
+    required_symbol_families~,
   )
 }
 
 ///|
-/// Re-exported canonical JSON serializer for 5-line Silverfire CT receipt writing.
+/// Re-exported canonical JSON serializer for Silverfire CT receipt writing.
 pub fn suite_report_to_json(report : @sfct.CtSuiteReport) -> String {
   @sfct.suite_report_to_json(report)
 }

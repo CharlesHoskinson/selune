@@ -43,7 +43,7 @@ test "blackbox 4-target determinism: all 8 presets produce identical canonical J
   let atlas_digest : @ct.Digest32 = @pv.sha256_utf8(atlas_json)
   assert_eq(
     atlas_digest.to_hex(),
-    "a97bfa2dff56f7c459fdb12598f6dd48fad483d07900fc8f84b141ad43f4a460",
+    "e0880e20b7f0d9b5d88211962d3e202eb4cede40a212d1850f141df05f2a4c61",
   )
   assert_true(atlas_json.contains("\"count\":9"))
   assert_true(atlas_json.contains("ecdsa-adt-universal"))
@@ -54,23 +54,23 @@ test "blackbox 4-target determinism: all 8 presets produce identical canonical J
   let pinned_svg_checks : Array[(String, String, String)] = [
     (
       "ecdsa-adt-universal",
-      "d274dd47c47d1fb4e22bbce8046a187b86a63347192d5d5e0a798fa165100cab",
-      "f455ab9c796a99203ca9ee7bd55b799680b3cd29d6ca561aa5b4b8b5c1fd2652",
+      "6fc2e5dcca67779b8ca2f7e532c01d97c69c57e94157c88e26847096e6db4139",
+      "22c72bfbebbb11db1d9936424e019225152a04886a65d955722104174fdf5bb4",
     ),
     (
       "ecdsa-smc-custody",
-      "e8be301d906ae89c8f4a2b56e895e7cda148028c8d3d18bab3e246b03b67e39e",
-      "2368527825c0de62d280d2d54903a2c7776a9ca59c2d312f445c9b4f200b3da5",
+      "51fd0776896bc25737155b739bad2041c7397704e7873445df43f8bef4b2a101",
+      "d6793f94e8d7ea62b95c2581fe09caf76edfae02d61c8ecf272ec91d0461faea",
     ),
     (
       "ecdsa-projective-rcb",
-      "a1e515c6d3b311db574bee963694b3139970c1d66de6a44a0c843d6779fd89ee",
-      "a8d2395e42f5740e9e51c74bddf4f76f1b124ace182fdc41244e32967be22923",
+      "31afe4d31601be52361454183df16a1892ed18dfdcd1c334b525ab886afeebad",
+      "25ed46e2e9d8cc65c549c3f6ee5333f2274bf5e88918cc6e1b70f11f0352f2ae",
     ),
     (
       "ecdsa-assurance-lanes",
-      "fedf81bb3d4fe5f0c3e80908d17d4c243d7f9e6c9c56cee1d2b050a4decfc0f5",
-      "d18d7fa9c2b580343ddf925e77a462e758a4313a2227518fa4ebda6045262400",
+      "2fded9319bd11cd9dbfc6fe185c293f871a9ad3bdd5e94f7d53a91899152d884",
+      "d0dfca0aa78aa0e46846829a6075745530c00653190e78c7dd3e603f9fd17d9a",
     ),
     (
       "bls-bilinear-pairing",

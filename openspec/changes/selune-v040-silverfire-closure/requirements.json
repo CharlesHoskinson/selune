@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "SFC-001",
+      "uid": "6075b47d-c88b-4bc9-9645-f786b2b36500",
+      "statement": "While executing ARM64 secret point or field kernels, the native signer SHALL confine secret-derived stack writes to declared guarded frames with verified erasure.",
+      "statement_digest": "sha256-ears-utf8-v1:31713e71dc82ad5900b6d1ae60ab32b918638e4d56bbd2b1469800e35129fd8a",
+      "specification": "specs/native-linked-assurance/spec.md#requirement-sfc-001-arm64-point-and-field-spill-containment"
+    },
+    {
+      "id": "SFC-002",
+      "uid": "037bb95b-c6fc-4d97-abaf-33751879906a",
+      "statement": "When qualifying a native release ELF, the relational gate SHALL establish the registered trace relation for all admissible signing paths.",
+      "statement_digest": "sha256-ears-utf8-v1:dcd6f0c5f327bed647251dff472e7221df3fbe53c8345b17ee7b5bc1b3fa45b5",
+      "specification": "specs/native-linked-assurance/spec.md#requirement-sfc-002-linked-trace-equivalence"
+    },
+    {
+      "id": "SFC-003",
+      "uid": "601042d8-5844-4803-bd30-2a3d895fe965",
+      "statement": "When a native signing attempt exits, the linked signer SHALL erase owned transient secret stack slots before releasing their frames.",
+      "statement_digest": "sha256-ears-utf8-v1:4d7ce57e7e10890ea4397b1dab4ce90f9681e7850b357ae1956fa0417432bb19",
+      "specification": "specs/native-linked-assurance/spec.md#requirement-sfc-003-linked-stack-erasure"
+    },
+    {
+      "id": "SFC-004",
+      "uid": "1045e1e9-4926-4a9e-a571-9fc4d54d5157",
+      "statement": "When an ARM64 signing path takes DIT ownership, the linked signer SHALL restore the entry DIT bit exactly before returning.",
+      "statement_digest": "sha256-ears-utf8-v1:fe155a5f225dc2e14691855bae70cfd8dd2b3afaa778587dc0dc85662acb9a09",
+      "specification": "specs/native-linked-assurance/spec.md#requirement-sfc-004-arm64-dit-restoration"
+    },
+    {
+      "id": "SFC-005",
+      "uid": "96e3e0ba-9ae7-4127-9d5b-1d01f2d01525",
+      "statement": "When admitting a linked analysis bundle, the native release gate SHALL verify its signature and live artifact bindings.",
+      "statement_digest": "sha256-ears-utf8-v1:b53d3e9afed969ba3102ce7f482cdf006b75cb17c548d03aa46c54b0aad44ea7",
+      "specification": "specs/native-linked-assurance/spec.md#requirement-sfc-005-authenticated-relational-log-admission"
+    },
+    {
+      "id": "SFC-006",
+      "uid": "dd975ce0-bea9-4c4b-8f07-c5e81bb87b3d",
+      "statement": "When evaluating a guarded signing optimization, the benchmark SHALL report per-stage costs and an end-to-end residual for each native architecture and curve.",
+      "statement_digest": "sha256-ears-utf8-v1:119dc19ff48111e8b7fd5e3ee22f398c644ce36581e094af90b061e9d340689c",
+      "specification": "specs/guarded-signing-latency/spec.md#requirement-sfc-006-guarded-signing-cost-attribution"
+    },
+    {
+      "id": "SFC-007",
+      "uid": "2acfec3e-94a2-44ce-9982-f8621e9bfb97",
+      "statement": "If a guarded signing candidate misses an approved latency budget, then the release gate SHALL withhold latency closure.",
+      "statement_digest": "sha256-ears-utf8-v1:4528d7dcd19cb7566b95b2b9a86035ecdddf088ab0a765b623d3c620365f256f",
+      "specification": "specs/guarded-signing-latency/spec.md#requirement-sfc-007-guarded-latency-budget"
+    },
+    {
+      "id": "SFC-008",
+      "uid": "0e1f5d76-980b-4dd5-b296-ea24a34de23c",
+      "statement": "Where a browser profile supplies qualified raw WebAuthn PRF output, the signer SHALL derive the envelope DEK inside Wasm.",
+      "statement_digest": "sha256-ears-utf8-v1:d5894d39512eefff7d2991abfb1dac05bb0d6ac4a1f7c093639ef3c952c9e494",
+      "specification": "specs/browser-envelope-admission/spec.md#requirement-sfc-008-in-wasm-dek-derivation"
+    },
+    {
+      "id": "SFC-009",
+      "uid": "b13a87d9-81a0-4f1c-88ef-fe90e3f10c2f",
+      "statement": "When admitting a browser cleanup receipt, the verifier SHALL require route-specific disclosure of PRF, derived DEK, and scalar transit.",
+      "statement_digest": "sha256-ears-utf8-v1:4a8ae452563cbfd401732e8960a2bb4709fcd041f88989cf385dcfe8c6154456",
+      "specification": "specs/browser-envelope-admission/spec.md#requirement-sfc-009-envelope-route-disclosure"
+    },
+    {
+      "id": "SFC-010",
+      "uid": "520b0711-cb33-4452-8331-a3985f8d22d5",
+      "statement": "If an envelope version is below the authenticated WAL minimum, then the signer SHALL reject it before decryption.",
+      "statement_digest": "sha256-ears-utf8-v1:d7d50646da94ddadd78da840f39140ba1f06c29c6877fa923db498b75e792d53",
+      "specification": "specs/browser-envelope-admission/spec.md#requirement-sfc-010-authenticated-envelope-version-floor"
+    },
+    {
+      "id": "SFC-011",
+      "uid": "a958bcd6-57d8-4c9c-9550-e0b7d34b79ef",
+      "statement": "When admitting a scoped browser timing receipt, the release gate SHALL match its runtime and execution scope to the approved Chromium manifest.",
+      "statement_digest": "sha256-ears-utf8-v1:70a924d8518addf6503475f01f436eccce005848517049415f084e346300fd50",
+      "specification": "specs/browser-envelope-admission/spec.md#requirement-sfc-011-exact-chromium-build-and-scope-admission"
+    },
+    {
+      "id": "SFC-012",
+      "uid": "3fadace9-27dd-46c3-8fe2-db61c8e9e7b8",
+      "statement": "When both hosts regenerate the locked Jasmin inventory, the reproducibility gate SHALL require byte-identical raw assembly for every target.",
+      "statement_digest": "sha256-ears-utf8-v1:422d00fc0f60eeb3beff7fbaff540c3919aeabb772dbb80fdf8e0c2dd602e31d",
+      "specification": "specs/jasmin-reproducibility/spec.md#requirement-sfc-012-pinned-raw-assembly-parity"
+    },
+    {
+      "id": "SFC-013",
+      "uid": "a8448eca-e039-432b-b347-d26d045a3bab",
+      "statement": "When qualifying a Jasmin release candidate, the release SHALL require a matched full-wire P-256 verification check on huginn.",
+      "statement_digest": "sha256-ears-utf8-v1:f6dc641ec19d944e91d4b572d6e7795642ca607090b43cc80124ee3cea7d6686",
+      "specification": "specs/jasmin-reproducibility/spec.md#requirement-sfc-013-matched-huginn-full-wire-verification"
+    },
+    {
+      "id": "SFC-014",
+      "uid": "a6a7d9fb-234c-4390-9457-e8b13cb0f273",
+      "statement": "While the host uses a default-class child reaper, the worker lifecycle SHALL retain exclusive ownership of each admitted worker exit status.",
+      "statement_digest": "sha256-ears-utf8-v1:d409aabed731b5a76883b07cbde134e643ba96381e059a980eb8d203f1ef6132",
+      "specification": "specs/worker-process-ownership/spec.md#requirement-sfc-014-worker-exit-ownership-model"
+    },
+    {
+      "id": "SFC-015",
+      "uid": "a7955dc3-e1e9-4ca5-a3b3-e6d652e39330",
+      "statement": "When creating an admitted Linux worker, the pool SHALL acquire its pidfd in the same process-creation operation.",
+      "statement_digest": "sha256-ears-utf8-v1:6fd429d851f4fa1bf11472b7904f4c8e20c0528df07cac10313d7589c7fbd875",
+      "specification": "specs/worker-process-ownership/spec.md#requirement-sfc-015-atomic-worker-creation"
+    },
+    {
+      "id": "SFC-016",
+      "uid": "147733f2-1568-4656-97a6-ebe7332b416b",
+      "statement": "If atomic worker ownership is unavailable, then the pool SHALL report the isolated worker route as unavailable.",
+      "statement_digest": "sha256-ears-utf8-v1:e29b9c9b1703d354a4d37c6256752a33937a59add6463312401f2b603392bee7",
+      "specification": "specs/worker-process-ownership/spec.md#requirement-sfc-016-unavailable-worker-route-isolation"
+    },
+    {
+      "id": "SFC-017",
+      "uid": "cc3ab092-71ed-4dca-8335-f4910a5e6256",
+      "statement": "When SafeGCD30 applies a 30-step matrix T from the half-delta recurrence initialized at zeta = -1, the resulting pair SHALL satisfy T·(f,g) = 2^30·(f′,g′).",
+      "statement_digest": "sha256-ears-utf8-v1:3beebe9dc6391a298337ca2c4e63f0791aefd356550dc71c570e57278bdcd8c9",
+      "specification": "specs/safegcd30-mathematics/spec.md#requirement-sfc-017-half-delta-block-refinement"
+    },
+    {
+      "id": "SFC-018",
+      "uid": "734dc23c-51d5-4f3e-89b6-5dcc7fcc6ca5",
+      "statement": "When SafeGCD30 receives a canonical input a for a pinned modulus m, the 600-step schedule SHALL reach g = 0 and |f| = gcd(m,a).",
+      "statement_digest": "sha256-ears-utf8-v1:e6a67c0ff34c1d8d857158cce06edd17da56deccc974d3ca71f7c1184072b017",
+      "specification": "specs/safegcd30-mathematics/spec.md#requirement-sfc-018-fixed-schedule-convergence"
+    },
+    {
+      "id": "SFC-019",
+      "uid": "ec9057dc-02fa-4095-8f17-37107c8bca84",
+      "statement": "While SafeGCD30 executes a reachable block, its limb schedule SHALL preserve nine-limb storage with 30-bit lower limbs, signed Int32 and Int64 bounds, and matrix row norm at most 2^30.",
+      "statement_digest": "sha256-ears-utf8-v1:377a17950b33f22cd54815ceefd660385e22b84df098ca28eeddd5ef3dc5b77b",
+      "specification": "specs/safegcd30-mathematics/spec.md#requirement-sfc-019-signed-limb-and-accumulator-bounds"
+    },
+    {
+      "id": "SFC-020",
+      "uid": "e0c3268b-ed9d-4c6a-935f-b4d574e46427",
+      "statement": "When a canonical nonzero input reaches SafeGCD30 normalization, the mathematical result SHALL equal its canonical inverse for the selected pinned modulus.",
+      "statement_digest": "sha256-ears-utf8-v1:00d9ba39f16abf7f9256eee1882fec9e023ecd03fc9638dcc3a8eb3655e12efc",
+      "specification": "specs/safegcd30-mathematics/spec.md#requirement-sfc-020-canonical-modular-inverse"
+    },
+    {
+      "id": "SFC-021",
+      "uid": "4fc8bfae-d8d3-45eb-ac1f-85ca4436f413",
+      "statement": "If a release module or receipt claims to close or upgrade a permanent evidence boundary, then the admission gate SHALL reject that artifact.",
+      "statement_digest": "sha256-ears-utf8-v1:a2dff0fdffe8748d08a92f9ccc6b1faffde2ad6a31b9326d476a3f4ed39b1646",
+      "specification": "specs/permanent-boundary-preservation/spec.md#requirement-sfc-021-permanent-owner-ledger-guard"
+    },
+    {
+      "id": "SFC-022",
+      "uid": "3e104f7b-963f-4be5-aecd-cff3e838a78f",
+      "statement": "When SafeGCD30 finishes its fixed schedule for a nonzero input, the inverter SHALL enforce g = 0 and |f| = 1 before releasing its result.",
+      "statement_digest": "sha256-ears-utf8-v1:6755be5bdf4aaa0d2b9d968f9eb06664975e30ecb54408a22370bb9f5bb1e509",
+      "specification": "specs/safegcd30-mathematics/spec.md#requirement-sfc-022-fixed-schedule-runtime-convergence-guard"
+    },
+    {
+      "id": "SFC-023",
+      "uid": "a539c704-8668-4d9c-8fb4-78e3faffd124",
+      "statement": "While portable C signing helpers execute, the native signer SHALL keep secret-derived values out of ordinary stack slots.",
+      "statement_digest": "sha256-ears-utf8-v1:33803574422f2621359026f96e0da9e97373afecee4fc8bd826e65340325b556",
+      "specification": "specs/native-linked-assurance/spec.md#requirement-sfc-023-portable-signing-helper-spill-exclusion"
+    },
+    {
+      "id": "SFC-024",
+      "uid": "f112a6df-619d-4872-a856-b98f81f0fcfc",
+      "statement": "When qualifying a linked analyzer build, the release gate SHALL require its pinned stage-zero control suite to pass.",
+      "statement_digest": "sha256-ears-utf8-v1:a88029f82cbf09fb2bd96bf0afc7d6674a8b247d45b3624cce56a4dee14d8711",
+      "specification": "specs/native-linked-assurance/spec.md#requirement-sfc-024-linked-analyzer-qualification"
+    },
+    {
+      "id": "SFC-025",
+      "uid": "e5eff1ae-6d80-4c31-8006-3dc1d9f531b0",
+      "statement": "When entering the hardened ARM64 signing profile, the signer SHALL verify active DIT before accessing secret material.",
+      "statement_digest": "sha256-ears-utf8-v1:1a81dddaed2c299b30fd371464dc75776daff6f07afb59d9f8eb3869225350ce",
+      "specification": "specs/native-linked-assurance/spec.md#requirement-sfc-025-featdit-admission"
+    },
+    {
+      "id": "SFC-026",
+      "uid": "1f7f85d2-ac5c-429c-8217-9bf5e2e31f44",
+      "statement": "When qualifying a native secret region, the release gate SHALL enforce the approved signal-frame exposure policy.",
+      "statement_digest": "sha256-ears-utf8-v1:8e386430642d16bb1f313034931041308f2f1098cd33340d5ec94ca92cb0081e",
+      "specification": "specs/native-linked-assurance/spec.md#requirement-sfc-026-native-signal-frame-admission"
+    },
+    {
+      "id": "SFC-027",
+      "uid": "893a3817-b727-4835-97b5-f757d50f27e1",
+      "statement": "If a v1 envelope lacks explicit migration consent, then the signer SHALL reject it before decryption.",
+      "statement_digest": "sha256-ears-utf8-v1:d7be433caaccf2f0356b24ad5db5e5e791f3f1c780a554952ed0e8b0a528ad13",
+      "specification": "specs/browser-envelope-admission/spec.md#requirement-sfc-027-explicit-legacy-migration-consent"
+    },
+    {
+      "id": "SFC-028",
+      "uid": "008349c6-478f-4796-9cbf-25429ca761ec",
+      "statement": "While a migration commits across WAL A/B slots, the recovery model SHALL admit only the envelope authorized by the committed generation.",
+      "statement_digest": "sha256-ears-utf8-v1:6290a8ec9433349042f88f7d821e60231a318f3b80eac502b92302c2aafa2b82",
+      "specification": "specs/browser-envelope-admission/spec.md#requirement-sfc-028-crash-atomic-wal-migration-model"
+    },
+    {
+      "id": "SFC-029",
+      "uid": "fb5586b3-418f-4282-aa60-109fea0c1b26",
+      "statement": "When WebCrypto returns a wrapped-envelope DEK, the unwrap function SHALL copy and zero-verify the JavaScript bridge before yielding.",
+      "statement_digest": "sha256-ears-utf8-v1:048c177f1bb781cad58391c400fc7cfc582e70d2348cfb962a3001510add9461",
+      "specification": "specs/browser-envelope-admission/spec.md#requirement-sfc-029-synchronous-dek-bridge-wiping"
+    },
+    {
+      "id": "SFC-030",
+      "uid": "876e7b34-a5a0-4f3e-a1fd-590a1c9909b6",
+      "statement": "When admitting a browser timing run, the release gate SHALL require detection of a preregistered minimal-leak control under the measured configuration.",
+      "statement_digest": "sha256-ears-utf8-v1:fd70d069d18ba4692cc031ed8f992b7cb3db82c7e5ef5e2ce6a2aab7d2c5095d",
+      "specification": "specs/browser-envelope-admission/spec.md#requirement-sfc-030-calibrated-browser-leak-control"
+    },
+    {
+      "id": "SFC-031",
+      "uid": "2651b8ae-3084-4117-8622-271fbd67a922",
+      "statement": "When signaling an admitted worker, the pool SHALL use pidfd_send_signal on the owned pidfd.",
+      "statement_digest": "sha256-ears-utf8-v1:31c6f98111ed05893f043fd381876701325f3b3afad7641c387fe8ca02f7e14f",
+      "specification": "specs/worker-process-ownership/spec.md#requirement-sfc-031-worker-pidfd-signaling"
+    },
+    {
+      "id": "SFC-032",
+      "uid": "5465a9ac-f42b-4d84-896b-4dfc667c2bdb",
+      "statement": "When SafeGCD30 receives canonical zero, its mathematical output SHALL equal zero for each pinned modulus.",
+      "statement_digest": "sha256-ears-utf8-v1:3b8271b0406fd6abea66c0e2995b13e97748af26a1f6b1db622d368c4f70d4af",
+      "specification": "specs/safegcd30-mathematics/spec.md#requirement-sfc-032-explicit-zero-inverse-convention"
+    },
+    {
+      "id": "SFC-033",
+      "uid": "a26d4e61-e007-4c1c-94a5-fe228d21ddb2",
+      "statement": "When closing JasminSf018, the release gate SHALL require completed linked analysis for both native architectures.",
+      "statement_digest": "sha256-ears-utf8-v1:6d0b6b1291a700ad3eb5cd9d6ad75160299ddfbe675c153b3296042b57708782",
+      "specification": "specs/native-linked-assurance/spec.md#requirement-sfc-033-peer-architecture-relational-coverage"
+    },
+    {
+      "id": "SFC-034",
+      "uid": "c765f796-d731-459b-869b-410db2467dd8",
+      "statement": "When a native signing path returns, the linked signer SHALL clear owned transient secret registers under the declared ABI postcondition.",
+      "statement_digest": "sha256-ears-utf8-v1:57923fc829e77f2151211044851b2180a6db9dd5ede26c5becb92628d0c4f3d9",
+      "specification": "specs/native-linked-assurance/spec.md#requirement-sfc-034-linked-register-erasure"
+    },
+    {
+      "id": "SFC-035",
+      "uid": "bbd5e44b-3ce5-41aa-bc50-1cf77a30118d",
+      "statement": "When a native signing attempt retires transient workspace, the linked signer SHALL erase its owned secret buffers before reuse.",
+      "statement_digest": "sha256-ears-utf8-v1:9fdac70f0a5c0b0fdc8b380c6892a05aa52999a3184bdb86cf6115bed1f6cd23",
+      "specification": "specs/native-linked-assurance/spec.md#requirement-sfc-035-linked-workspace-erasure"
+    },
+    {
+      "id": "SFC-036",
+      "uid": "fe5d117d-c53c-4070-ad99-7c4ecb7fdb63",
+      "statement": "When qualifying guarded signing latency, the release gate SHALL require the unchanged production protection suite on the measured artifact.",
+      "statement_digest": "sha256-ears-utf8-v1:811ca8cd25fb18789d49eecc975cb63951d2fe759d15d91479bcbc7c91f38275",
+      "specification": "specs/guarded-signing-latency/spec.md#requirement-sfc-036-guarded-latency-qualification-invariants"
+    },
+    {
+      "id": "SFC-037",
+      "uid": "2fe66611-f50f-4c8d-bb42-09d10932220e",
+      "statement": "When recovery observes a committed upgrade, the browser signer SHALL retire legacy envelope references from both authenticated WAL slots.",
+      "statement_digest": "sha256-ears-utf8-v1:eca816ce945469ce19b3442282662d5c393645a56bd07464799141d62000302a",
+      "specification": "specs/browser-envelope-admission/spec.md#requirement-sfc-037-browser-wal-legacy-retirement"
+    },
+    {
+      "id": "SFC-038",
+      "uid": "d33a2381-5e42-4d57-a486-2bf7d2478265",
+      "statement": "While owning an admitted Linux worker, the pool SHALL retain its non-SIGCHLD exit class through confirmed pidfd reaping.",
+      "statement_digest": "sha256-ears-utf8-v1:5be402b4e3b69980fa6c7af6394f88d222642d165c983ba2d320efe284857cd4",
+      "specification": "specs/worker-process-ownership/spec.md#requirement-sfc-038-worker-exit-class-and-reap-ownership"
+    }
+  ]
+}

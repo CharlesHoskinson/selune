@@ -49,11 +49,18 @@ fn ct_sub_if_ge_pure(x : @core.U256, m : @core.U256) -> @core.U256 {
 ///|
 /// Zero-allocation, branchless 8×32-bit CIOS Montgomery multiplication:
 /// computes `a * b * R^{-1} mod m` where `R = 2^256`, `m` is odd with `m < 2^256`,
-/// `m0inv = -m^{-1} mod 2^64`, and `0 <= a, b < m`. Output strictly in `[0, m - 1]`.
+/// `m0inv` is the 64-bit value `-m^{-1} mod 2^64` matching `UInt64` (the 8×32 CIOS
+/// reduction step reads its low 32 bits `m0inv & 0xFFFF_FFFFUL == -m^{-1} mod 2^32`),
+/// and `0 <= a, b < m`. Output strictly in `[0, m - 1]`.
 ///
-/// Bound proof: at every step `t_j <= 2^32 - 1`, `ai <= 2^32 - 1`, `b_j <= 2^32 - 1`,
-/// `carry <= 2^32 - 1`, so `t_j + ai * b_j + carry <= (2^32 - 1)(2^32 + 1) = 2^64 - 1`:
-/// exact zero `UInt64` overflow, zero closures, zero intermediate allocations.
+/// Bound proof: at every step, `t0..t7 <= 2^32 - 1`, `ai <= 2^32 - 1`, `b_j <= 2^32 - 1`,
+/// `m_j <= 2^32 - 1`, `q <= 2^32 - 1`, and `carry <= 2^32 - 1`, so each multiply-accumulate
+/// `t_j + ai * b_j + carry` (and `u_j + q * m_j + carry`) is bounded by
+/// `(2^32 - 1) + (2^32 - 1)^2 + (2^32 - 1) = (2^32 - 1)(2^32 + 1) = 2^64 - 1`: exact zero
+/// `UInt64` overflow. The unmasked overflow word `t8` is never multiplied (`0 <= t8 <= 1`
+/// at loop entry and exit because the partial accumulator stays strictly below `2 * m < 2^257`;
+/// within a pass `p8 = t8 + (p7 >> 32) <= 2^32`), and triggers the final branchless subtraction
+/// of `m` when `t8 == 1`. Zero closures, zero intermediate allocations.
 fn mont_mul_u256(
   a : @core.U256,
   b : @core.U256,
@@ -91,20 +98,11 @@ fn mont_mul_u256(
   let mut t7 = 0UL
   let mut t8 = 0UL
 
-  // Unrolled loop over the 8 32-bit limbs of `a` (index 0..7)
-  for pass = 0; pass < 8; pass = pass + 1 {
-    let ai = match pass {
-      0 => a.l0 & mask32
-      1 => a.l0 >> 32
-      2 => a.l1 & mask32
-      3 => a.l1 >> 32
-      4 => a.l2 & mask32
-      5 => a.l2 >> 32
-      6 => a.l3 & mask32
-      _ => a.l3 >> 32
-    }
-
-    // Multiply-accumulate pass: t += ai * b
+  // Fully unrolled 8-pass CIOS over the 8 32-bit limbs of `a`:
+  // zero loop, zero switch/jump-table (`jmp *%rdx`), zero extra shift-register
+  // state, and identical straight-line execution on both x86-64 and ARM64.
+  {
+    let ai = a.l0 & mask32
     let p0 = t0 + ai * b0
     let p1 = t1 + ai * b1 + (p0 >> 32)
     let p2 = t2 + ai * b2 + (p1 >> 32)
@@ -114,7 +112,6 @@ fn mont_mul_u256(
     let p6 = t6 + ai * b6 + (p5 >> 32)
     let p7 = t7 + ai * b7 + (p6 >> 32)
     let p8 = t8 + (p7 >> 32)
-
     let u0 = p0 & mask32
     let u1 = p1 & mask32
     let u2 = p2 & mask32
@@ -125,8 +122,6 @@ fn mont_mul_u256(
     let u7 = p7 & mask32
     let u8 = p8 & mask32
     let u9 = p8 >> 32
-
-    // Montgomery reduction pass: (u + q * m) / 2^32
     let q = (u0 * m0inv32) & mask32
     let r0 = u0 + q * m0
     let r1 = u1 + q * m1 + (r0 >> 32)
@@ -137,7 +132,293 @@ fn mont_mul_u256(
     let r6 = u6 + q * m6 + (r5 >> 32)
     let r7 = u7 + q * m7 + (r6 >> 32)
     let r8 = u8 + (r7 >> 32)
-
+    t0 = r1 & mask32
+    t1 = r2 & mask32
+    t2 = r3 & mask32
+    t3 = r4 & mask32
+    t4 = r5 & mask32
+    t5 = r6 & mask32
+    t6 = r7 & mask32
+    t7 = r8 & mask32
+    t8 = u9 + (r8 >> 32)
+  }
+  {
+    let ai = a.l0 >> 32
+    let p0 = t0 + ai * b0
+    let p1 = t1 + ai * b1 + (p0 >> 32)
+    let p2 = t2 + ai * b2 + (p1 >> 32)
+    let p3 = t3 + ai * b3 + (p2 >> 32)
+    let p4 = t4 + ai * b4 + (p3 >> 32)
+    let p5 = t5 + ai * b5 + (p4 >> 32)
+    let p6 = t6 + ai * b6 + (p5 >> 32)
+    let p7 = t7 + ai * b7 + (p6 >> 32)
+    let p8 = t8 + (p7 >> 32)
+    let u0 = p0 & mask32
+    let u1 = p1 & mask32
+    let u2 = p2 & mask32
+    let u3 = p3 & mask32
+    let u4 = p4 & mask32
+    let u5 = p5 & mask32
+    let u6 = p6 & mask32
+    let u7 = p7 & mask32
+    let u8 = p8 & mask32
+    let u9 = p8 >> 32
+    let q = (u0 * m0inv32) & mask32
+    let r0 = u0 + q * m0
+    let r1 = u1 + q * m1 + (r0 >> 32)
+    let r2 = u2 + q * m2 + (r1 >> 32)
+    let r3 = u3 + q * m3 + (r2 >> 32)
+    let r4 = u4 + q * m4 + (r3 >> 32)
+    let r5 = u5 + q * m5 + (r4 >> 32)
+    let r6 = u6 + q * m6 + (r5 >> 32)
+    let r7 = u7 + q * m7 + (r6 >> 32)
+    let r8 = u8 + (r7 >> 32)
+    t0 = r1 & mask32
+    t1 = r2 & mask32
+    t2 = r3 & mask32
+    t3 = r4 & mask32
+    t4 = r5 & mask32
+    t5 = r6 & mask32
+    t6 = r7 & mask32
+    t7 = r8 & mask32
+    t8 = u9 + (r8 >> 32)
+  }
+  {
+    let ai = a.l1 & mask32
+    let p0 = t0 + ai * b0
+    let p1 = t1 + ai * b1 + (p0 >> 32)
+    let p2 = t2 + ai * b2 + (p1 >> 32)
+    let p3 = t3 + ai * b3 + (p2 >> 32)
+    let p4 = t4 + ai * b4 + (p3 >> 32)
+    let p5 = t5 + ai * b5 + (p4 >> 32)
+    let p6 = t6 + ai * b6 + (p5 >> 32)
+    let p7 = t7 + ai * b7 + (p6 >> 32)
+    let p8 = t8 + (p7 >> 32)
+    let u0 = p0 & mask32
+    let u1 = p1 & mask32
+    let u2 = p2 & mask32
+    let u3 = p3 & mask32
+    let u4 = p4 & mask32
+    let u5 = p5 & mask32
+    let u6 = p6 & mask32
+    let u7 = p7 & mask32
+    let u8 = p8 & mask32
+    let u9 = p8 >> 32
+    let q = (u0 * m0inv32) & mask32
+    let r0 = u0 + q * m0
+    let r1 = u1 + q * m1 + (r0 >> 32)
+    let r2 = u2 + q * m2 + (r1 >> 32)
+    let r3 = u3 + q * m3 + (r2 >> 32)
+    let r4 = u4 + q * m4 + (r3 >> 32)
+    let r5 = u5 + q * m5 + (r4 >> 32)
+    let r6 = u6 + q * m6 + (r5 >> 32)
+    let r7 = u7 + q * m7 + (r6 >> 32)
+    let r8 = u8 + (r7 >> 32)
+    t0 = r1 & mask32
+    t1 = r2 & mask32
+    t2 = r3 & mask32
+    t3 = r4 & mask32
+    t4 = r5 & mask32
+    t5 = r6 & mask32
+    t6 = r7 & mask32
+    t7 = r8 & mask32
+    t8 = u9 + (r8 >> 32)
+  }
+  {
+    let ai = a.l1 >> 32
+    let p0 = t0 + ai * b0
+    let p1 = t1 + ai * b1 + (p0 >> 32)
+    let p2 = t2 + ai * b2 + (p1 >> 32)
+    let p3 = t3 + ai * b3 + (p2 >> 32)
+    let p4 = t4 + ai * b4 + (p3 >> 32)
+    let p5 = t5 + ai * b5 + (p4 >> 32)
+    let p6 = t6 + ai * b6 + (p5 >> 32)
+    let p7 = t7 + ai * b7 + (p6 >> 32)
+    let p8 = t8 + (p7 >> 32)
+    let u0 = p0 & mask32
+    let u1 = p1 & mask32
+    let u2 = p2 & mask32
+    let u3 = p3 & mask32
+    let u4 = p4 & mask32
+    let u5 = p5 & mask32
+    let u6 = p6 & mask32
+    let u7 = p7 & mask32
+    let u8 = p8 & mask32
+    let u9 = p8 >> 32
+    let q = (u0 * m0inv32) & mask32
+    let r0 = u0 + q * m0
+    let r1 = u1 + q * m1 + (r0 >> 32)
+    let r2 = u2 + q * m2 + (r1 >> 32)
+    let r3 = u3 + q * m3 + (r2 >> 32)
+    let r4 = u4 + q * m4 + (r3 >> 32)
+    let r5 = u5 + q * m5 + (r4 >> 32)
+    let r6 = u6 + q * m6 + (r5 >> 32)
+    let r7 = u7 + q * m7 + (r6 >> 32)
+    let r8 = u8 + (r7 >> 32)
+    t0 = r1 & mask32
+    t1 = r2 & mask32
+    t2 = r3 & mask32
+    t3 = r4 & mask32
+    t4 = r5 & mask32
+    t5 = r6 & mask32
+    t6 = r7 & mask32
+    t7 = r8 & mask32
+    t8 = u9 + (r8 >> 32)
+  }
+  {
+    let ai = a.l2 & mask32
+    let p0 = t0 + ai * b0
+    let p1 = t1 + ai * b1 + (p0 >> 32)
+    let p2 = t2 + ai * b2 + (p1 >> 32)
+    let p3 = t3 + ai * b3 + (p2 >> 32)
+    let p4 = t4 + ai * b4 + (p3 >> 32)
+    let p5 = t5 + ai * b5 + (p4 >> 32)
+    let p6 = t6 + ai * b6 + (p5 >> 32)
+    let p7 = t7 + ai * b7 + (p6 >> 32)
+    let p8 = t8 + (p7 >> 32)
+    let u0 = p0 & mask32
+    let u1 = p1 & mask32
+    let u2 = p2 & mask32
+    let u3 = p3 & mask32
+    let u4 = p4 & mask32
+    let u5 = p5 & mask32
+    let u6 = p6 & mask32
+    let u7 = p7 & mask32
+    let u8 = p8 & mask32
+    let u9 = p8 >> 32
+    let q = (u0 * m0inv32) & mask32
+    let r0 = u0 + q * m0
+    let r1 = u1 + q * m1 + (r0 >> 32)
+    let r2 = u2 + q * m2 + (r1 >> 32)
+    let r3 = u3 + q * m3 + (r2 >> 32)
+    let r4 = u4 + q * m4 + (r3 >> 32)
+    let r5 = u5 + q * m5 + (r4 >> 32)
+    let r6 = u6 + q * m6 + (r5 >> 32)
+    let r7 = u7 + q * m7 + (r6 >> 32)
+    let r8 = u8 + (r7 >> 32)
+    t0 = r1 & mask32
+    t1 = r2 & mask32
+    t2 = r3 & mask32
+    t3 = r4 & mask32
+    t4 = r5 & mask32
+    t5 = r6 & mask32
+    t6 = r7 & mask32
+    t7 = r8 & mask32
+    t8 = u9 + (r8 >> 32)
+  }
+  {
+    let ai = a.l2 >> 32
+    let p0 = t0 + ai * b0
+    let p1 = t1 + ai * b1 + (p0 >> 32)
+    let p2 = t2 + ai * b2 + (p1 >> 32)
+    let p3 = t3 + ai * b3 + (p2 >> 32)
+    let p4 = t4 + ai * b4 + (p3 >> 32)
+    let p5 = t5 + ai * b5 + (p4 >> 32)
+    let p6 = t6 + ai * b6 + (p5 >> 32)
+    let p7 = t7 + ai * b7 + (p6 >> 32)
+    let p8 = t8 + (p7 >> 32)
+    let u0 = p0 & mask32
+    let u1 = p1 & mask32
+    let u2 = p2 & mask32
+    let u3 = p3 & mask32
+    let u4 = p4 & mask32
+    let u5 = p5 & mask32
+    let u6 = p6 & mask32
+    let u7 = p7 & mask32
+    let u8 = p8 & mask32
+    let u9 = p8 >> 32
+    let q = (u0 * m0inv32) & mask32
+    let r0 = u0 + q * m0
+    let r1 = u1 + q * m1 + (r0 >> 32)
+    let r2 = u2 + q * m2 + (r1 >> 32)
+    let r3 = u3 + q * m3 + (r2 >> 32)
+    let r4 = u4 + q * m4 + (r3 >> 32)
+    let r5 = u5 + q * m5 + (r4 >> 32)
+    let r6 = u6 + q * m6 + (r5 >> 32)
+    let r7 = u7 + q * m7 + (r6 >> 32)
+    let r8 = u8 + (r7 >> 32)
+    t0 = r1 & mask32
+    t1 = r2 & mask32
+    t2 = r3 & mask32
+    t3 = r4 & mask32
+    t4 = r5 & mask32
+    t5 = r6 & mask32
+    t6 = r7 & mask32
+    t7 = r8 & mask32
+    t8 = u9 + (r8 >> 32)
+  }
+  {
+    let ai = a.l3 & mask32
+    let p0 = t0 + ai * b0
+    let p1 = t1 + ai * b1 + (p0 >> 32)
+    let p2 = t2 + ai * b2 + (p1 >> 32)
+    let p3 = t3 + ai * b3 + (p2 >> 32)
+    let p4 = t4 + ai * b4 + (p3 >> 32)
+    let p5 = t5 + ai * b5 + (p4 >> 32)
+    let p6 = t6 + ai * b6 + (p5 >> 32)
+    let p7 = t7 + ai * b7 + (p6 >> 32)
+    let p8 = t8 + (p7 >> 32)
+    let u0 = p0 & mask32
+    let u1 = p1 & mask32
+    let u2 = p2 & mask32
+    let u3 = p3 & mask32
+    let u4 = p4 & mask32
+    let u5 = p5 & mask32
+    let u6 = p6 & mask32
+    let u7 = p7 & mask32
+    let u8 = p8 & mask32
+    let u9 = p8 >> 32
+    let q = (u0 * m0inv32) & mask32
+    let r0 = u0 + q * m0
+    let r1 = u1 + q * m1 + (r0 >> 32)
+    let r2 = u2 + q * m2 + (r1 >> 32)
+    let r3 = u3 + q * m3 + (r2 >> 32)
+    let r4 = u4 + q * m4 + (r3 >> 32)
+    let r5 = u5 + q * m5 + (r4 >> 32)
+    let r6 = u6 + q * m6 + (r5 >> 32)
+    let r7 = u7 + q * m7 + (r6 >> 32)
+    let r8 = u8 + (r7 >> 32)
+    t0 = r1 & mask32
+    t1 = r2 & mask32
+    t2 = r3 & mask32
+    t3 = r4 & mask32
+    t4 = r5 & mask32
+    t5 = r6 & mask32
+    t6 = r7 & mask32
+    t7 = r8 & mask32
+    t8 = u9 + (r8 >> 32)
+  }
+  {
+    let ai = a.l3 >> 32
+    let p0 = t0 + ai * b0
+    let p1 = t1 + ai * b1 + (p0 >> 32)
+    let p2 = t2 + ai * b2 + (p1 >> 32)
+    let p3 = t3 + ai * b3 + (p2 >> 32)
+    let p4 = t4 + ai * b4 + (p3 >> 32)
+    let p5 = t5 + ai * b5 + (p4 >> 32)
+    let p6 = t6 + ai * b6 + (p5 >> 32)
+    let p7 = t7 + ai * b7 + (p6 >> 32)
+    let p8 = t8 + (p7 >> 32)
+    let u0 = p0 & mask32
+    let u1 = p1 & mask32
+    let u2 = p2 & mask32
+    let u3 = p3 & mask32
+    let u4 = p4 & mask32
+    let u5 = p5 & mask32
+    let u6 = p6 & mask32
+    let u7 = p7 & mask32
+    let u8 = p8 & mask32
+    let u9 = p8 >> 32
+    let q = (u0 * m0inv32) & mask32
+    let r0 = u0 + q * m0
+    let r1 = u1 + q * m1 + (r0 >> 32)
+    let r2 = u2 + q * m2 + (r1 >> 32)
+    let r3 = u3 + q * m3 + (r2 >> 32)
+    let r4 = u4 + q * m4 + (r3 >> 32)
+    let r5 = u5 + q * m5 + (r4 >> 32)
+    let r6 = u6 + q * m6 + (r5 >> 32)
+    let r7 = u7 + q * m7 + (r6 >> 32)
+    let r8 = u8 + (r7 >> 32)
     t0 = r1 & mask32
     t1 = r2 & mask32
     t2 = r3 & mask32

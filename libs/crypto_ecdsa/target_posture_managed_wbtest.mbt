@@ -13,12 +13,12 @@ test "D1-F3, F-01 & F-02: managed targets refuse open_native_strict, reject Memo
   )
 
   let seed = journal_seed_32()
-  let d_k1 = @field.SecretScalarSecp256k1::from_be_bytes(
-    must_hex("4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f"),
-  ).unwrap()
-  let d_p256 = @field.SecretScalarP256::from_be_bytes(
-    must_hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"),
-  ).unwrap()
+  let d_k1 = must_hex(
+    "4b39c58e2f0a17d4c6b8910e5f23a46798c1d2e3f405162738495a6b7c8d9e0f",
+  )
+  let d_p256 = must_hex(
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  )
 
   // F-01: even with an internal whitebox MockGuardedVault, MemoryJournalSink MUST fail closed
   // with Err(ForbiddenCapability) on ALL 4 public sink-accepting constructors!
@@ -128,6 +128,24 @@ test "D1-F3, F-01 & F-02: managed targets refuse open_native_strict, reject Memo
   // Zero journal reservations and zero RFC 6979 derivations occurred
   assert_eq(signer.journal_entry_count(), 0)
   assert_eq(mv.derive_k_count, 0)
-  signer.close()
+  assert_eq(signer.close(), Ok(()))
   assert_eq(mv.slots.length(), 0)
+
+  // PR #8 8.2/8-2: managed targets MUST also refuse BIP-340 Schnorr raw-key signing & seckey derivation
+  let sk_bip340 = must_hex(
+    "0000000000000000000000000000000000000000000000000000000000000003",
+  )
+  let zero_32 = Bytes::make(32, b'\x00')
+  assert_eq(
+    sign_schnorr_secp256k1_typed(sk_bip340, zero_32, zero_32),
+    Err(UnsupportedTarget),
+  )
+  assert_eq(
+    sign_schnorr_secp256k1_bip340_with_aux(sk_bip340, zero_32, zero_32),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
+  assert_eq(
+    bip340_xonly_pubkey_from_seckey(sk_bip340),
+    Err(@crypto_types.ProtocolErrorCode::ForbiddenCapability),
+  )
 }

@@ -105,13 +105,21 @@ pub fn encode_ecdsa_der(sig : RawEcdsaSignature) -> Bytes raise CodecError {
 }
 
 ///|
+/// Shared proof-enabled ASN.1 DER INTEGER framing kernel (`V032-H-011`, `C02-F03`).
+/// Guards TLV header and payload cursor bounds through `@proof_kernels` (`moon prove`),
+/// while delegating canonical zero-integer admission (`02 01 00`) to the caller profile:
+/// - `allow_canonical_zero == false`: strict non-zero DER (`decode_ecdsa_der_strict`)
+/// - `allow_canonical_zero == true`: Bitcoin BIP-66 DER (`decode_ecdsa_der_bip66`),
+///   leaving `r == 0` / `s == 0`, scalar range `< n`, and BIP-146 low-S checks at the
+///   profile boundary.
 fn decode_der_uint256_at(
   der : Bytes,
   pos : Int32,
   end : Int32,
   label : String,
+  allow_canonical_zero : Bool,
 ) -> (Bytes, Int32) raise CodecError {
-  if pos + 2 > end {
+  if !@proof_kernels.der_header_bounds_ok(pos, end) {
     raise CodecError::invalid_encoding(
       pos,
       "truncated DER INTEGER header for ECDSA " + label,
@@ -124,20 +132,23 @@ fn decode_der_uint256_at(
     )
   }
   let int_len = der[pos + 1].to_int()
-  if int_len >= 0x80 {
-    raise CodecError::non_minimal_length(
-      pos + 1,
-      "ECDSA " + label + " DER INTEGER length must use short form (< 0x80)",
-    )
-  }
-  if int_len == 0 {
-    raise CodecError::invalid_encoding(
-      pos + 1,
-      "ECDSA " + label + " DER INTEGER length must be >= 1",
-    )
-  }
   let val_start = pos + 2
-  if int_len > end - val_start {
+  let (cursor_ok, next_pos) = @proof_kernels.der_uint256_advance_cursor(
+    int_len, val_start, end,
+  )
+  if !cursor_ok || !@proof_kernels.der_uint256_bounds_ok(int_len, val_start, end) {
+    if int_len >= 0x80 {
+      raise CodecError::non_minimal_length(
+        pos + 1,
+        "ECDSA " + label + " DER INTEGER length must use short form (< 0x80)",
+      )
+    }
+    if int_len <= 0 {
+      raise CodecError::invalid_encoding(
+        pos + 1,
+        "ECDSA " + label + " DER INTEGER length must be >= 1",
+      )
+    }
     raise CodecError::invalid_encoding(
       pos + 1,
       "truncated DER INTEGER payload for ECDSA " + label,
@@ -150,13 +161,16 @@ fn decode_der_uint256_at(
       "negative DER INTEGER (MSB >= 0x80) for ECDSA " + label,
     )
   }
-  let unsigned_start = if b0 == 0 {
-    if int_len == 1 {
-      raise CodecError::invalid_encoding(
-        val_start,
-        "ECDSA " + label + " component must be non-zero",
-      )
+  if b0 == 0 && int_len == 1 {
+    if allow_canonical_zero {
+      return (Bytes::make(ECDSA_SCALAR_BYTES, b'\x00'), next_pos)
     }
+    raise CodecError::invalid_encoding(
+      val_start,
+      "ECDSA " + label + " component must be non-zero",
+    )
+  }
+  let unsigned_start = if b0 == 0 {
     let b1 = der[val_start + 1].to_int()
     if (b1 & 0x80) == 0 {
       raise CodecError::non_minimal_length(
@@ -168,7 +182,6 @@ fn decode_der_uint256_at(
   } else {
     val_start
   }
-  let next_pos = val_start + int_len
   let unsigned_len = next_pos - unsigned_start
   if unsigned_len > ECDSA_SCALAR_BYTES {
     raise CodecError::invalid_encoding(
@@ -185,20 +198,12 @@ fn decode_der_uint256_at(
 }
 
 ///|
-/// Strictly decode a BIP-66 ASN.1 DER ECDSA signature into left-padded 32-byte
-/// big-endian `(r, s)`.
-///
-/// Enforces:
-/// - exact `0x30` SEQUENCE tag and short-form exact length (`< 0x80`)
-/// - zero truncation and zero trailing bytes (outside or inside SEQUENCE)
-/// - exact `0x02` INTEGER tags for both `r` and `s`, short-form length `1..=33`
-/// - positive minimal encoding (no MSB >= 0x80, no redundant leading `0x00`)
-/// - non-zero `r` and `s` fitting strictly within 32 unsigned bytes
-pub fn decode_ecdsa_der_strict(
+fn decode_ecdsa_der_framed(
   der : Bytes,
+  allow_canonical_zero : Bool,
 ) -> RawEcdsaSignature raise CodecError {
   let total = der.length()
-  if total < 2 {
+  if !@proof_kernels.der_header_bounds_ok(0, total) {
     raise CodecError::invalid_encoding(0, "truncated ECDSA DER signature")
   }
   if der[0] != ASN1_TAG_SEQUENCE {
@@ -221,9 +226,11 @@ pub fn decode_ecdsa_der_strict(
       expected_total, "trailing bytes after ECDSA DER SEQUENCE",
     )
   }
-  let (r, pos_after_r) = decode_der_uint256_at(der, 2, expected_total, "r")
+  let (r, pos_after_r) = decode_der_uint256_at(
+    der, 2, expected_total, "r", allow_canonical_zero,
+  )
   let (s, pos_after_s) = decode_der_uint256_at(
-    der, pos_after_r, expected_total, "s",
+    der, pos_after_r, expected_total, "s", allow_canonical_zero,
   )
   if pos_after_s != expected_total {
     raise CodecError::trailing_bytes(
@@ -231,6 +238,37 @@ pub fn decode_ecdsa_der_strict(
     )
   }
   { r, s, }
+}
+
+///|
+/// Strictly decode a BIP-66 ASN.1 DER ECDSA signature into left-padded 32-byte
+/// big-endian `(r, s)`.
+///
+/// Enforces:
+/// - exact `0x30` SEQUENCE tag and short-form exact length (`< 0x80`)
+/// - zero truncation and zero trailing bytes (outside or inside SEQUENCE)
+/// - exact `0x02` INTEGER tags for both `r` and `s`, short-form length `1..=33`
+/// - positive minimal encoding (no MSB >= 0x80, no redundant leading `0x00`)
+/// - non-zero `r` and `s` fitting strictly within 32 unsigned bytes
+pub fn decode_ecdsa_der_strict(
+  der : Bytes,
+) -> RawEcdsaSignature raise CodecError {
+  decode_ecdsa_der_framed(der, false)
+}
+
+///|
+/// Decode a Bitcoin Core BIP-66 ASN.1 DER ECDSA signature through the shared
+/// `@proof_kernels`-verified framing kernel (`V032-H-011`, `C02-F03`).
+///
+/// Identical to `decode_ecdsa_der_strict` on all structural BIP-66 framing rules
+/// (tags, short-form lengths, negative MSB, redundant leading `0x00`, trailing bytes,
+/// and 32-byte unsigned width), while admitting canonical zero integers `02 01 00`
+/// so profile-specific scalar range, BIP-146 low-S, and `ZeroComponent` policies
+/// execute at the `BitcoinDerSecp256k1` verification boundary.
+pub fn decode_ecdsa_der_bip66(
+  der : Bytes,
+) -> RawEcdsaSignature raise CodecError {
+  decode_ecdsa_der_framed(der, true)
 }
 
 ///|

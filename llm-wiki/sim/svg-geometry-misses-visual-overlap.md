@@ -13,5 +13,6 @@ Permanent Owner Design Ruling enforces Classic Algebraist (tikz-cd / Mac Lane) t
 - why: Combining deterministic geometry gates with 2x rendered visual inspection and Classic Algebraist typography catches semantic wire/label collisions and prevents UI-box clutter
 - predict: rendered_svg_visual_defects == 0
 - observed: 2026-12-01T07:42 | met | rendered_svg_visual_defects=0 | 2x Chromium visual SVG audit caught and closed Delta_c copy spider / secret r wire overlap, cross-band counterfactual slash, and continuation-chip truncation; Classic Algebraist standard and 2x Retina PNG gallery ruling recorded | written_at=2026-12-01T07:42 | uncommitted_prediction=true | src llm-wiki/sim/observations/2026-12-01-warden-cag-milestones.txt
+- recheck: 2026-12-03T12:56:00Z | met | rendered_svg_visual_defects=0 | window 2026-12-02T12:44:00Z..2026-12-03T12:56:00Z | streak=2 | written_at=2026-12-03T12:56:00Z | src llm-wiki/sim/observations/2026-12-03-v040-release.txt
 - window: 24h
 - evidence: path:openspec/changes/selune-ecdsa/category-diagrams-spec.md@c1ee0eb3a9b766cf59fc6de6f4fd5bf189a2148ad3eed10743706d7fac58ac29

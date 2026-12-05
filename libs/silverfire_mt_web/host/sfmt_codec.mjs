@@ -1,5 +1,8 @@
 // Pure ESM SFMT v1 binary codec & dual-backend MoonBit kernel loader (`wasm-gc` + `js`).
 // Works in both Node.js and Browsers with ZERO SharedArrayBuffer and ZERO external dependencies.
+//
+// SECURITY BOUNDARY: Web/Node `mt_web` kernels and workers are STRICTLY VERIFY-ONLY —
+// zero signing keys, custody arenas, or secret handles are linked or accessible here.
 
 export const SFMT_MAGIC = 0x53464d54;
 export const SFMT_VERSION = 1;
@@ -14,6 +17,21 @@ export const DEFAULT_CHUNK_SIZE = 16;
 export const MIN_CHUNK_SIZE = 1;
 export const MAX_CHUNK_SIZE = 256;
 export const DEFAULT_DEADLINE_MS = 30_000;
+
+export const VERDICT_OK = 0;
+export const VERDICT_INVALID_SIG = 1;
+export const VERDICT_MALFORMED_CRYPTO = 2;
+export const VERDICT_NOT_LINKED_YET = 250;
+export const VERDICT_INVALID_ITEM = 251;
+export const VALID_VERDICT_CODES = Object.freeze(
+  new Set([
+    VERDICT_OK,
+    VERDICT_INVALID_SIG,
+    VERDICT_MALFORMED_CRYPTO,
+    VERDICT_NOT_LINKED_YET,
+    VERDICT_INVALID_ITEM,
+  ]),
+);
 
 export const MtOpKind = Object.freeze({
   Sha256: 1,
@@ -32,10 +50,31 @@ export const MtMsgType = Object.freeze({
   Error: 5,
 });
 
+export const HostToWorkerMsgType = Object.freeze({
+  INIT: "INIT",
+  CHUNK_REQ: "CHUNK_REQ",
+  DRAIN: "DRAIN",
+  SHUTDOWN: "SHUTDOWN",
+});
+
+export const WorkerToHostMsgType = Object.freeze({
+  READY: "READY",
+  CHUNK_RESP: "CHUNK_RESP",
+  DRAINED: "DRAINED",
+  ERROR: "ERROR",
+});
+
 const VALID_OPS = new Set(Object.values(MtOpKind));
 const VALID_MSG_TYPES = new Set(Object.values(MtMsgType));
 const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
 const UTF8_ENCODER = new TextEncoder();
+const MALFORMED_VERDICT_PAYLOAD = UTF8_ENCODER.encode("malformed_verifier_verdict");
+const WEB_BUILD_DIGEST_DOMAIN = UTF8_ENCODER.encode("SFMT-WEB-BUILD-V2\0");
+const WEB_VERIFIER_DIGEST_DOMAIN = UTF8_ENCODER.encode("SFMT-WEB-VERIFIER-V1\0");
+const WEB_ARTIFACT_WITH_VERIFIER_DOMAIN = UTF8_ENCODER.encode(
+  "SFMT-WEB-ARTIFACT-WITH-VERIFIER-V1\0",
+);
+const HEX64_RE = /^[0-9a-fA-F]{64}$/;
 
 export class MtBatchError extends Error {
   constructor(kind, message, details = null) {
@@ -43,6 +82,296 @@ export class MtBatchError extends Error {
     this.name = "MtBatchError";
     this.kind = kind;
     this.details = details;
+  }
+}
+
+export function isAllZero32(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength !== 32) return true;
+  let acc = 0;
+  for (let i = 0; i < 32; i++) {
+    acc |= bytes[i];
+  }
+  return acc === 0;
+}
+
+export function parseExpectedDigest32(value, fieldName) {
+  if (value === undefined || value === null) return null;
+  let bytes;
+  if (typeof value === "string") {
+    const clean =
+      value.startsWith("0x") || value.startsWith("0X") ? value.slice(2) : value;
+    if (!HEX64_RE.test(clean)) {
+      throw new MtBatchError(
+        "InvalidConfig",
+        `${fieldName} must be a 32-byte Uint8Array or 64-char hex string`,
+      );
+    }
+    bytes = new Uint8Array(32);
+    for (let i = 0; i < 32; i++) {
+      bytes[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+    }
+  } else if (value instanceof Uint8Array || value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
+    bytes = asUint8Array(value).slice();
+    if (bytes.byteLength !== 32) {
+      throw new MtBatchError(
+        "InvalidConfig",
+        `${fieldName} must be exactly 32 bytes, got ${bytes.byteLength}`,
+      );
+    }
+  } else {
+    throw new MtBatchError(
+      "InvalidConfig",
+      `${fieldName} must be a 32-byte Uint8Array or 64-char hex string`,
+    );
+  }
+  if (isAllZero32(bytes)) {
+    throw new MtBatchError(
+      "InvalidConfig",
+      `${fieldName} must be a non-zero 32-byte SHA-256 digest`,
+    );
+  }
+  return bytes;
+}
+
+/**
+ * Strictly validate a pluggable custom verifier return value.
+ * Fails closed to `VERDICT_INVALID_ITEM` (`251`) on any non-object, null, array,
+ * non-integer code, or code outside `{0, 1, 2, 250, 251}`, or malformed payload.
+ * Never coerces missing/non-numeric codes to `0` (`VERDICT_OK`).
+ */
+export function normalizeCustomVerdict(slot, res) {
+  let code;
+  let rawPayload;
+  try {
+    if (res === null || typeof res !== "object" || Array.isArray(res)) {
+      return {
+        slot,
+        code: VERDICT_INVALID_ITEM,
+        payload: MALFORMED_VERDICT_PAYLOAD,
+      };
+    }
+    code = res.code;
+    if (
+      typeof code !== "number" ||
+      !Number.isFinite(code) ||
+      !Number.isInteger(code) ||
+      !VALID_VERDICT_CODES.has(code)
+    ) {
+      return {
+        slot,
+        code: VERDICT_INVALID_ITEM,
+        payload: MALFORMED_VERDICT_PAYLOAD,
+      };
+    }
+    rawPayload = res.payload === undefined || res.payload === null
+      ? new Uint8Array(0)
+      : asUint8Array(res.payload);
+  } catch {
+    return {
+      slot,
+      code: VERDICT_INVALID_ITEM,
+      payload: MALFORMED_VERDICT_PAYLOAD,
+    };
+  }
+  return {
+    slot,
+    code: code === 0 ? 0 : code,
+    payload: rawPayload,
+  };
+}
+
+function makeChannelDecodeError(message) {
+  return new MtBatchError("ProtocolError", message, {
+    verdictCode: VERDICT_INVALID_ITEM,
+  });
+}
+
+function requireChannelNonNegInt(value, field, ctx) {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    !Number.isSafeInteger(value) ||
+    value < 0
+  ) {
+    throw makeChannelDecodeError(
+      `${ctx}: ${field} must be a finite non-negative safe integer, got ${String(value)}`,
+    );
+  }
+  return value;
+}
+
+function requireChannelEpoch(value, ctx) {
+  try {
+    return requireValidEpoch(value, ctx);
+  } catch (err) {
+    throw makeChannelDecodeError(String(err?.message ?? `${ctx}: invalid epoch`));
+  }
+}
+
+function requireChannelFrameBytes(value, field, ctx) {
+  if (
+    !(value instanceof Uint8Array) &&
+    !(value instanceof ArrayBuffer) &&
+    !ArrayBuffer.isView(value)
+  ) {
+    throw makeChannelDecodeError(
+      `${ctx}: ${field} must be an ArrayBuffer or Uint8Array view`,
+    );
+  }
+  return asUint8Array(value);
+}
+
+/**
+ * Exhaustive typed decoder for Host -> Worker channel messages (`A8` / `E2`).
+ * Rejects `null`, `undefined`, `false`, `{}`, arrays, reverse-direction worker
+ * messages (`READY`, `CHUNK_RESP`, `DRAINED`, `ERROR`), unknown message types,
+ * missing fields, and non-integer/non-finite numeric fields fail-closed with
+ * `ProtocolError` carrying `details.verdictCode = VERDICT_INVALID_ITEM (251)`.
+ */
+export function decodeHostToWorker(msg) {
+  if (msg === null || typeof msg !== "object" || Array.isArray(msg)) {
+    throw makeChannelDecodeError("decodeHostToWorker: expected non-null message object");
+  }
+  const type = msg.type;
+  if (typeof type !== "string") {
+    throw makeChannelDecodeError("decodeHostToWorker: missing or non-string message type");
+  }
+  switch (type) {
+    case HostToWorkerMsgType.INIT: {
+      const workerId = requireChannelNonNegInt(msg.workerId, "workerId", "decodeHostToWorker(INIT)");
+      const generation = requireChannelNonNegInt(msg.generation, "generation", "decodeHostToWorker(INIT)");
+      const backend = msg.backend === undefined ? "wasm-gc" : msg.backend;
+      if (backend !== "wasm-gc" && backend !== "js") {
+        throw makeChannelDecodeError(`decodeHostToWorker(INIT): invalid backend '${String(backend)}'`);
+      }
+      const epoch = msg.epoch === undefined
+        ? 0n
+        : requireChannelEpoch(msg.epoch, "decodeHostToWorker(INIT)");
+      let wasmBytes = null;
+      if (msg.wasmBytes !== undefined && msg.wasmBytes !== null) {
+        wasmBytes = requireChannelFrameBytes(msg.wasmBytes, "wasmBytes", "decodeHostToWorker(INIT)");
+      }
+      return {
+        type: HostToWorkerMsgType.INIT,
+        workerId,
+        generation,
+        backend,
+        wasmUrl: msg.wasmUrl,
+        wasmBytes,
+        jsModuleUrl: msg.jsModuleUrl,
+        verifyModuleUrl: msg.verifyModuleUrl ?? null,
+        verifyExportName: msg.verifyExportName ?? "verifyItem",
+        epoch,
+      };
+    }
+    case HostToWorkerMsgType.CHUNK_REQ: {
+      const generation = msg.generation === undefined
+        ? null
+        : requireChannelNonNegInt(msg.generation, "generation", "decodeHostToWorker(CHUNK_REQ)");
+      const epoch = requireChannelEpoch(msg.epoch, "decodeHostToWorker(CHUNK_REQ)");
+      const frame = requireChannelFrameBytes(msg.frame, "frame", "decodeHostToWorker(CHUNK_REQ)");
+      return {
+        type: HostToWorkerMsgType.CHUNK_REQ,
+        generation,
+        epoch,
+        frame,
+      };
+    }
+    case HostToWorkerMsgType.DRAIN: {
+      const generation = msg.generation === undefined
+        ? null
+        : requireChannelNonNegInt(msg.generation, "generation", "decodeHostToWorker(DRAIN)");
+      return {
+        type: HostToWorkerMsgType.DRAIN,
+        generation,
+      };
+    }
+    case HostToWorkerMsgType.SHUTDOWN: {
+      const generation = msg.generation === undefined
+        ? null
+        : requireChannelNonNegInt(msg.generation, "generation", "decodeHostToWorker(SHUTDOWN)");
+      return {
+        type: HostToWorkerMsgType.SHUTDOWN,
+        generation,
+      };
+    }
+    default:
+      throw makeChannelDecodeError(
+        `decodeHostToWorker: rejected unknown or wrong-direction message type '${type}'`,
+      );
+  }
+}
+
+/**
+ * Exhaustive typed decoder for Worker -> Host channel messages (`A8` / `E2`).
+ * Rejects `null`, `undefined`, `false`, `{}`, arrays, reverse-direction host
+ * messages (`INIT`, `CHUNK_REQ`, `DRAIN`, `SHUTDOWN`), unknown message types,
+ * missing fields, and non-integer/non-finite numeric fields/codes fail-closed with
+ * `ProtocolError` carrying `details.verdictCode = VERDICT_INVALID_ITEM (251)`.
+ */
+export function decodeWorkerToHost(msg) {
+  if (msg === null || typeof msg !== "object" || Array.isArray(msg)) {
+    throw makeChannelDecodeError("decodeWorkerToHost: expected non-null message object");
+  }
+  const type = msg.type;
+  if (typeof type !== "string") {
+    throw makeChannelDecodeError("decodeWorkerToHost: missing or non-string message type");
+  }
+  switch (type) {
+    case WorkerToHostMsgType.READY: {
+      const workerId = requireChannelNonNegInt(msg.workerId, "workerId", "decodeWorkerToHost(READY)");
+      const generation = requireChannelNonNegInt(msg.generation, "generation", "decodeWorkerToHost(READY)");
+      const frame = requireChannelFrameBytes(msg.frame, "frame", "decodeWorkerToHost(READY)");
+      return {
+        type: WorkerToHostMsgType.READY,
+        workerId,
+        generation,
+        frame,
+      };
+    }
+    case WorkerToHostMsgType.CHUNK_RESP: {
+      const workerId = requireChannelNonNegInt(msg.workerId, "workerId", "decodeWorkerToHost(CHUNK_RESP)");
+      const generation = requireChannelNonNegInt(msg.generation, "generation", "decodeWorkerToHost(CHUNK_RESP)");
+      const epoch = msg.epoch === undefined
+        ? null
+        : requireChannelEpoch(msg.epoch, "decodeWorkerToHost(CHUNK_RESP)");
+      const frame = requireChannelFrameBytes(msg.frame, "frame", "decodeWorkerToHost(CHUNK_RESP)");
+      return {
+        type: WorkerToHostMsgType.CHUNK_RESP,
+        workerId,
+        generation,
+        epoch,
+        frame,
+      };
+    }
+    case WorkerToHostMsgType.DRAINED: {
+      const workerId = requireChannelNonNegInt(msg.workerId, "workerId", "decodeWorkerToHost(DRAINED)");
+      const generation = requireChannelNonNegInt(msg.generation, "generation", "decodeWorkerToHost(DRAINED)");
+      return {
+        type: WorkerToHostMsgType.DRAINED,
+        workerId,
+        generation,
+      };
+    }
+    case WorkerToHostMsgType.ERROR: {
+      const workerId = requireChannelNonNegInt(msg.workerId, "workerId", "decodeWorkerToHost(ERROR)");
+      const generation = requireChannelNonNegInt(msg.generation, "generation", "decodeWorkerToHost(ERROR)");
+      const code = requireChannelNonNegInt(msg.code, "code", "decodeWorkerToHost(ERROR)");
+      if (typeof msg.message !== "string") {
+        throw makeChannelDecodeError("decodeWorkerToHost(ERROR): message must be a string");
+      }
+      return {
+        type: WorkerToHostMsgType.ERROR,
+        workerId,
+        generation,
+        code,
+        message: msg.message,
+      };
+    }
+    default:
+      throw makeChannelDecodeError(
+        `decodeWorkerToHost: rejected unknown or wrong-direction message type '${type}'`,
+      );
   }
 }
 
@@ -378,6 +707,54 @@ export function encodeChunkResponseFrame(epoch, opKind, startSlot, verdicts) {
   return out;
 }
 
+/**
+ * Strictly decode an SFMT `CHUNK_RESP` wire frame, rejecting any verdict status
+ * code outside `VALID_VERDICT_CODES` (`{0, 1, 2, 250, 251}`) fail-closed.
+ */
+export function decodeChunkResponseFrame(rawBytes) {
+  const u8 = asUint8Array(rawBytes);
+  const hdr = decodeHeader(u8);
+  if (hdr.msgType !== MtMsgType.ChunkResp) {
+    throw makeChannelDecodeError("expected SFMT CHUNK_RESP frame");
+  }
+  if (u8.byteLength !== SFMT_HEADER_BYTES + hdr.payloadLen) {
+    throw makeChannelDecodeError("CHUNK_RESP exact length mismatch");
+  }
+  if (!VALID_OPS.has(hdr.opKind)) {
+    throw makeChannelDecodeError(`unknown opKind in CHUNK_RESP: ${hdr.opKind}`);
+  }
+  if (hdr.itemCount < 1 || hdr.itemCount > MAX_CHUNK_SIZE) {
+    throw makeChannelDecodeError(`invalid CHUNK_RESP item_count: ${hdr.itemCount}`);
+  }
+  const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const verdicts = new Array(hdr.itemCount);
+  let pos = SFMT_HEADER_BYTES;
+  for (let i = 0; i < hdr.itemCount; i++) {
+    if (pos + 5 > u8.byteLength) {
+      throw makeChannelDecodeError("truncated verdict header in CHUNK_RESP");
+    }
+    const code = u8[pos++];
+    if (!VALID_VERDICT_CODES.has(code)) {
+      throw makeChannelDecodeError(`unknown verdict code in CHUNK_RESP: ${code}`);
+    }
+    const dlen = view.getUint32(pos, true);
+    pos += 4;
+    if (dlen > MAX_FRAME_BYTES || pos + dlen > u8.byteLength) {
+      throw makeChannelDecodeError("truncated verdict payload in CHUNK_RESP");
+    }
+    verdicts[i] = {
+      slot: hdr.startSlot + i,
+      code,
+      payload: u8.slice(pos, pos + dlen),
+    };
+    pos += dlen;
+  }
+  if (pos !== u8.byteLength) {
+    throw makeChannelDecodeError("trailing bytes in CHUNK_RESP");
+  }
+  return { epoch: hdr.epoch, opKind: hdr.opKind, startSlot: hdr.startSlot, verdicts };
+}
+
 export function decodeErrorFrame(rawBytes) {
   const u8 = asUint8Array(rawBytes);
   const hdr = decodeHeader(u8);
@@ -525,7 +902,7 @@ function splitEpochU64(epoch) {
   return [lo, hi];
 }
 
-async function loadWasmBytes(wasmUrl) {
+export async function loadWasmBytes(wasmUrl) {
   const isNode =
     typeof process === "object" &&
     process !== null &&
@@ -547,15 +924,244 @@ async function loadWasmBytes(wasmUrl) {
   return new Uint8Array(await res.arrayBuffer());
 }
 
+async function loadJsModuleBytes(jsModuleUrl) {
+  const isNode =
+    typeof process === "object" &&
+    process !== null &&
+    process.versions &&
+    typeof process.versions.node === "string";
+  if (isNode && (jsModuleUrl.startsWith("file://") || jsModuleUrl.startsWith("/"))) {
+    const [{ readFile }, { fileURLToPath }] = await Promise.all([
+      import("node:fs/promises"),
+      import("node:url"),
+    ]);
+    const fsPath = jsModuleUrl.startsWith("file://") ? fileURLToPath(jsModuleUrl) : jsModuleUrl;
+    const buf = await readFile(fsPath);
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  }
+  if (typeof fetch === "function") {
+    const res = await fetch(jsModuleUrl);
+    if (!res.ok) {
+      throw new MtBatchError("SpawnFailed", `failed to fetch js kernel (${res.status}): ${jsModuleUrl}`);
+    }
+    return new Uint8Array(await res.arrayBuffer());
+  }
+  throw new MtBatchError(
+    "HandshakeMismatch",
+    `cannot compute artifact SHA-256 for js kernel URL: ${jsModuleUrl}`,
+  );
+}
+
+async function normalizeModuleUrl(moduleUrl) {
+  if (moduleUrl instanceof URL) {
+    return moduleUrl.href;
+  }
+  if (typeof moduleUrl !== "string" || moduleUrl.length === 0) {
+    throw new MtBatchError("InvalidConfig", "module URL must be a non-empty string or URL");
+  }
+  const isNode =
+    typeof process === "object" &&
+    process !== null &&
+    process.versions &&
+    typeof process.versions.node === "string";
+  if (isNode && moduleUrl.startsWith("/")) {
+    const { pathToFileURL } = await import("node:url");
+    return pathToFileURL(moduleUrl).href;
+  }
+  try {
+    return new URL(moduleUrl).href;
+  } catch {
+    throw new MtBatchError("InvalidConfig", `invalid module URL: ${moduleUrl}`);
+  }
+}
+
+function stripJsComments(source) {
+  let out = "";
+  let i = 0;
+  const len = source.length;
+  let quote = 0;
+  while (i < len) {
+    const ch = source.charCodeAt(i);
+    if (quote !== 0) {
+      out += source[i];
+      if (ch === 92 /* \\ */ && i + 1 < len) {
+        out += source[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === quote) {
+        quote = 0;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === 34 /* " */ || ch === 39 /* ' */ || ch === 96 /* ` */) {
+      quote = ch;
+      out += source[i];
+      i += 1;
+      continue;
+    }
+    if (ch === 47 /* / */ && i + 1 < len) {
+      const next = source.charCodeAt(i + 1);
+      if (next === 47 /* // */) {
+        i += 2;
+        while (i < len && source.charCodeAt(i) !== 10 && source.charCodeAt(i) !== 13) {
+          i += 1;
+        }
+        continue;
+      }
+      if (next === 42 /* /* */) {
+        i += 2;
+        while (i + 1 < len && !(source.charCodeAt(i) === 42 && source.charCodeAt(i + 1) === 47)) {
+          i += 1;
+        }
+        i = Math.min(len, i + 2);
+        out += " ";
+        continue;
+      }
+    }
+    out += source[i];
+    i += 1;
+  }
+  return out;
+}
+
+const RELATIVE_STATIC_IMPORT_RE =
+  /(?:^|[;\n\r{}])\s*(?:import|export)\s+(?:[^"'`;]+?\s+from\s+)?["'](\.\.?\/[^"']+)["']/g;
+
+function extractRelativeEsSpecifiers(source) {
+  const cleaned = stripJsComments(source);
+  const specs = new Set();
+  RELATIVE_STATIC_IMPORT_RE.lastIndex = 0;
+  let match;
+  while ((match = RELATIVE_STATIC_IMPORT_RE.exec(cleaned)) !== null) {
+    specs.add(match[1]);
+  }
+  return [...specs].sort();
+}
+
+export async function computeModuleGraphDigest(sha256ItemFn, entryModuleUrl) {
+  const entryUrl = await normalizeModuleUrl(entryModuleUrl);
+  const seen = new Set([entryUrl]);
+  const queue = [{ url: entryUrl, label: "entry" }];
+  const records = [];
+  const textDecoder = new TextDecoder("utf-8", { fatal: false });
+
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    const modBytes = await loadJsModuleBytes(cur.url);
+    const labelBytes = UTF8_ENCODER.encode(cur.label);
+    records.push({ labelBytes, modBytes });
+    const specs = extractRelativeEsSpecifiers(textDecoder.decode(modBytes));
+    for (const spec of specs) {
+      const childUrl = new URL(spec, cur.url).href;
+      if (!seen.has(childUrl)) {
+        seen.add(childUrl);
+        queue.push({ url: childUrl, label: `${cur.label}->${spec}` });
+      }
+    }
+  }
+
+  let totalBytes = WEB_VERIFIER_DIGEST_DOMAIN.byteLength + 4;
+  for (let i = 0; i < records.length; i++) {
+    totalBytes += 4 + records[i].labelBytes.byteLength + 4 + records[i].modBytes.byteLength;
+  }
+  const buf = new ArrayBuffer(totalBytes);
+  const combined = new Uint8Array(buf);
+  const view = new DataView(buf);
+  let pos = 0;
+  combined.set(WEB_VERIFIER_DIGEST_DOMAIN, pos);
+  pos += WEB_VERIFIER_DIGEST_DOMAIN.byteLength;
+  view.setUint32(pos, records.length >>> 0, true);
+  pos += 4;
+  for (let i = 0; i < records.length; i++) {
+    const rec = records[i];
+    view.setUint32(pos, rec.labelBytes.byteLength >>> 0, true);
+    pos += 4;
+    combined.set(rec.labelBytes, pos);
+    pos += rec.labelBytes.byteLength;
+    view.setUint32(pos, rec.modBytes.byteLength >>> 0, true);
+    pos += 4;
+    combined.set(rec.modBytes, pos);
+    pos += rec.modBytes.byteLength;
+  }
+
+  const digest = asUint8Array(sha256ItemFn(combined)).slice();
+  if (isAllZero32(digest)) {
+    throw new MtBatchError("HandshakeMismatch", "derived verifier module digest is invalid");
+  }
+  return digest;
+}
+
+function deriveCompositeArtifactDigest(sha256ItemFn, kernelArtifactDigest, verifierDigest) {
+  if (isAllZero32(kernelArtifactDigest) || isAllZero32(verifierDigest)) {
+    throw new MtBatchError(
+      "HandshakeMismatch",
+      "kernel or verifier artifact digest is empty or all-zero",
+    );
+  }
+  const combined = new Uint8Array(
+    WEB_ARTIFACT_WITH_VERIFIER_DOMAIN.byteLength + 32 + 32,
+  );
+  combined.set(WEB_ARTIFACT_WITH_VERIFIER_DOMAIN, 0);
+  combined.set(kernelArtifactDigest, WEB_ARTIFACT_WITH_VERIFIER_DOMAIN.byteLength);
+  combined.set(verifierDigest, WEB_ARTIFACT_WITH_VERIFIER_DOMAIN.byteLength + 32);
+  const digest = asUint8Array(sha256ItemFn(combined)).slice();
+  if (isAllZero32(digest)) {
+    throw new MtBatchError("HandshakeMismatch", "derived composite artifact_digest is invalid");
+  }
+  return digest;
+}
+
+function deriveArtifactBoundBuildDigest(sha256ItemFn, kernelTagDigest, artifactDigest) {
+  if (isAllZero32(kernelTagDigest) || isAllZero32(artifactDigest)) {
+    throw new MtBatchError(
+      "HandshakeMismatch",
+      "kernel build_digest or artifact_digest is empty or all-zero",
+    );
+  }
+  const combined = new Uint8Array(
+    WEB_BUILD_DIGEST_DOMAIN.byteLength + 32 + 32,
+  );
+  combined.set(WEB_BUILD_DIGEST_DOMAIN, 0);
+  combined.set(kernelTagDigest, WEB_BUILD_DIGEST_DOMAIN.byteLength);
+  combined.set(artifactDigest, WEB_BUILD_DIGEST_DOMAIN.byteLength + 32);
+  const digest = asUint8Array(sha256ItemFn(combined)).slice();
+  if (isAllZero32(digest)) {
+    throw new MtBatchError("HandshakeMismatch", "derived build_digest is invalid");
+  }
+  return digest;
+}
+
+function patchReadyBuildDigest(rawReadyFrame, boundBuildDigest) {
+  const frame = asUint8Array(rawReadyFrame).slice();
+  if (frame.byteLength !== SFMT_HEADER_BYTES + SFMT_READY_PAYLOAD_BYTES) {
+    throw new MtBatchError(
+      "HandshakeMismatch",
+      `worker READY warmup failed closed (unexpected frame length ${frame.byteLength})`,
+    );
+  }
+  frame.set(boundBuildDigest, SFMT_HEADER_BYTES + 8);
+  return frame;
+}
+
 /**
- * Instantiate an isolated MoonBit kernel (`wasm-gc` or `js`) in the current thread/worker.
- * Zero SharedArrayBuffer requirement; operates purely on dedicated Uint8Array / ArrayBuffer frames.
+ * Instantiate an isolated verify-only MoonBit kernel (`wasm-gc` or `js`) in the current
+ * thread/worker. Zero SharedArrayBuffer requirement; operates purely on dedicated
+ * Uint8Array / ArrayBuffer frames with zero signing or custody access.
+ *
+ * Computes the SHA-256 digest over the exact loaded `.wasm` / `.mjs` artifact bytes
+ * (plus any configured `verifyModuleUrl` and its static local ESM import closure,
+ * such as `ecdsa_worker_verifier.mjs` -> `ecdsa_mbt.mjs`), asserts kernel positive+negative
+ * KAT warmup (`tableDigest()`), and binds `buildDigest()`, `artifactDigest()`, and
+ * `warmupReadyFrame()` to the combined artifact fingerprint.
  */
 export async function loadMoonBitKernel({
   backend = "wasm-gc",
   wasmUrl = defaultWasmUrl(),
   wasmBytes = null,
   jsModuleUrl = defaultJsModuleUrl(),
+  verifyModuleUrl = null,
 } = {}) {
   if (backend === "wasm-gc") {
     const rawWasm = wasmBytes ? asUint8Array(wasmBytes) : await loadWasmBytes(wasmUrl);
@@ -640,13 +1246,41 @@ export async function loadMoonBitKernel({
       return res;
     };
 
+    const sha256Item = (itemBytes) => callWithIn(exp.sfmt_sha256_item, itemBytes);
+    const verifiedTableDigest = callNoIn(exp.sfmt_kernel_table_digest);
+    if (isAllZero32(verifiedTableDigest)) {
+      throw new MtBatchError("HandshakeMismatch", "wasm-gc kernel table_digest is invalid");
+    }
+    const rawKernelBuildDigest = callNoIn(exp.sfmt_kernel_build_digest);
+    const kernelArtifactDigest = sha256Item(rawWasm).slice();
+    const verifierDigest = verifyModuleUrl
+      ? await computeModuleGraphDigest(sha256Item, verifyModuleUrl)
+      : null;
+    const artifactDigest = verifierDigest
+      ? deriveCompositeArtifactDigest(sha256Item, kernelArtifactDigest, verifierDigest)
+      : kernelArtifactDigest;
+    const boundBuildDigest = deriveArtifactBoundBuildDigest(
+      sha256Item,
+      rawKernelBuildDigest,
+      artifactDigest,
+    );
+
     return {
       backend: "wasm-gc",
       buildDigest() {
-        return callNoIn(exp.sfmt_kernel_build_digest);
+        return boundBuildDigest.slice();
+      },
+      artifactDigest() {
+        return artifactDigest.slice();
+      },
+      kernelArtifactDigest() {
+        return kernelArtifactDigest.slice();
+      },
+      verifierDigest() {
+        return verifierDigest ? verifierDigest.slice() : null;
       },
       tableDigest() {
-        return callNoIn(exp.sfmt_kernel_table_digest);
+        return verifiedTableDigest.slice();
       },
       warmupReadyFrame(epoch, workerId, pid) {
         const [lo, hi] = splitEpochU64(epoch);
@@ -654,7 +1288,7 @@ export async function loadMoonBitKernel({
         exp.sfmt_worker_warmup_ready(lo, hi, workerId | 0, pid | 0);
         const res = outBuf;
         outBuf = new Uint8Array(0);
-        return res;
+        return patchReadyBuildDigest(res, boundBuildDigest);
       },
       executeChunkFrame(reqBytes) {
         return callWithIn(exp.sfmt_execute_chunk_frame, reqBytes);
@@ -662,27 +1296,58 @@ export async function loadMoonBitKernel({
       mergeResponseBundle(bundleBytes) {
         return callWithIn(exp.sfmt_merge_response_bundle, bundleBytes);
       },
-      sha256Item(itemBytes) {
-        return callWithIn(exp.sfmt_sha256_item, itemBytes);
-      },
+      sha256Item,
     };
   }
 
   if (backend === "js") {
-    const mod = await import(jsModuleUrl);
+    const [mod, jsBytes] = await Promise.all([
+      import(jsModuleUrl),
+      loadJsModuleBytes(jsModuleUrl),
+    ]);
+    const sha256Item = (itemBytes) =>
+      asUint8Array(mod.sfmt_sha256_item(asUint8Array(itemBytes))).slice();
+    const verifiedTableDigest = asUint8Array(mod.sfmt_kernel_table_digest()).slice();
+    if (isAllZero32(verifiedTableDigest)) {
+      throw new MtBatchError("HandshakeMismatch", "js kernel table_digest is invalid");
+    }
+    const rawKernelBuildDigest = asUint8Array(mod.sfmt_kernel_build_digest()).slice();
+    const kernelArtifactDigest = sha256Item(jsBytes).slice();
+    const verifierDigest = verifyModuleUrl
+      ? await computeModuleGraphDigest(sha256Item, verifyModuleUrl)
+      : null;
+    const artifactDigest = verifierDigest
+      ? deriveCompositeArtifactDigest(sha256Item, kernelArtifactDigest, verifierDigest)
+      : kernelArtifactDigest;
+    const boundBuildDigest = deriveArtifactBoundBuildDigest(
+      sha256Item,
+      rawKernelBuildDigest,
+      artifactDigest,
+    );
+
     return {
       backend: "js",
       buildDigest() {
-        return asUint8Array(mod.sfmt_kernel_build_digest()).slice();
+        return boundBuildDigest.slice();
+      },
+      artifactDigest() {
+        return artifactDigest.slice();
+      },
+      kernelArtifactDigest() {
+        return kernelArtifactDigest.slice();
+      },
+      verifierDigest() {
+        return verifierDigest ? verifierDigest.slice() : null;
       },
       tableDigest() {
-        return asUint8Array(mod.sfmt_kernel_table_digest()).slice();
+        return verifiedTableDigest.slice();
       },
       warmupReadyFrame(epoch, workerId, pid) {
         const [lo, hi] = splitEpochU64(epoch);
-        return asUint8Array(
+        const raw = asUint8Array(
           mod.sfmt_worker_warmup_ready(lo, hi, workerId | 0, pid | 0),
         ).slice();
+        return patchReadyBuildDigest(raw, boundBuildDigest);
       },
       executeChunkFrame(reqBytes) {
         const out = asUint8Array(mod.sfmt_execute_chunk_frame(asUint8Array(reqBytes)));
@@ -695,9 +1360,7 @@ export async function loadMoonBitKernel({
           mod.sfmt_merge_response_bundle(asUint8Array(bundleBytes)),
         ).slice();
       },
-      sha256Item(itemBytes) {
-        return asUint8Array(mod.sfmt_sha256_item(asUint8Array(itemBytes))).slice();
-      },
+      sha256Item,
     };
   }
 

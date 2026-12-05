@@ -543,3 +543,553 @@ fn collector_problem_fs(
     }
   }
 }
+
+///|
+/// Resolve the git repository toplevel for `start_dir` via `git rev-parse --show-toplevel`
+/// (compatible with linked git worktrees and subdirectories; walks up if `start_dir` was deleted).
+fn git_toplevel_opt(start_dir : String) -> String? {
+  let mut probe = expand_home(start_dir)
+  for _step = 0; _step < 16; _step = _step + 1 {
+    if fs_is_dir(probe) {
+      break
+    }
+    let parent = @core.path_dirname(probe)
+    if parent == probe || parent.length() == 0 {
+      return None
+    }
+    probe = parent
+  }
+  if !fs_is_dir(probe) {
+    return None
+  }
+  let (rc, out, _) = run_git(probe, ["rev-parse", "--show-toplevel"])
+  let top = @core.trim(out)
+  if rc == 0 && top.length() > 0 {
+    Some(host_realpath(top))
+  } else {
+    None
+  }
+}
+
+///|
+/// Compute a POSIX relative path from `git_root` to `abs_path`, even when `abs_path`
+/// (or its parent directory) has been deleted from the working tree.
+fn git_rel_path(abs_path : String, git_root : String) -> String? {
+  let base = host_realpath(git_root)
+  let mut cur = @core.path_normalize(expand_home(abs_path))
+  let tail : Array[String] = []
+  for _step = 0; _step < 32; _step = _step + 1 {
+    if fs_exists(cur) {
+      cur = host_realpath(cur)
+      break
+    }
+    let parent = @core.path_dirname(cur)
+    let name = @core.path_basename(cur)
+    if parent == cur || name.length() == 0 {
+      break
+    }
+    tail.push(name)
+    cur = parent
+  }
+  let mut resolved = cur
+  for i = tail.length() - 1; i >= 0; i = i - 1 {
+    resolved = @core.path_join(resolved, tail[i])
+  }
+  @core.path_rel_to(resolved, base)
+}
+
+///|
+/// Append-only git baseline configuration for `wiki lint` and `wiki sim lint`.
+struct BaselineConfig {
+  baseline_ref : String?
+  require_baseline : Bool
+}
+
+///|
+fn default_baseline_config() -> BaselineConfig {
+  { baseline_ref: None, require_baseline: false }
+}
+
+///|
+enum BaselineResolution {
+  Resolved(String, String) // (git_root, base_sha)
+  LocalSkip(String?) // optional warning in local non-strict mode
+  Failed(String) // hard failure (strict mode or invalid/non-ancestor baseline)
+}
+
+///|
+enum GitTreeFile {
+  BlobContent(String)
+  AbsentInTree
+  InvalidEntryType(String)
+  GitReadError(String)
+}
+
+///|
+fn is_valid_git_sha(raw : String) -> Bool {
+  let s = @core.trim(raw)
+  let n = s.length()
+  if n != 40 && n != 64 {
+    return false
+  }
+  for i = 0; i < n; i = i + 1 {
+    if @core.hex_val(s.code_unit_at(i).to_int()) < 0 {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn is_all_zeros_sha(raw : String) -> Bool {
+  let s = @core.trim(raw)
+  let n = s.length()
+  if n != 40 && n != 64 {
+    return false
+  }
+  for i = 0; i < n; i = i + 1 {
+    if s.code_unit_at(i).to_int() != 48 {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn validate_baseline_ref_syntax(raw : String) -> Result[String, String] {
+  let s = @core.trim(raw)
+  if s.length() == 0 {
+    return Err("baseline ref must not be empty")
+  }
+  if s.has_prefix("-") {
+    return Err("malformed baseline ref '" + s + "': flag-like ref rejected")
+  }
+  if @core.index_of(s, ":", 0) >= 0 || @core.index_of(s, "..", 0) >= 0 {
+    return Err("malformed baseline ref '" + s + "': disallowed ':' or '..'")
+  }
+  for i = 0; i < s.length(); i = i + 1 {
+    let c = s.code_unit_at(i).to_int()
+    if c <= 32 || c == 127 {
+      return Err(
+        "malformed baseline ref '" +
+        s +
+        "': whitespace or control characters are not allowed",
+      )
+    }
+  }
+  Ok(s)
+}
+
+///|
+/// Parse `--baseline-ref <REF>` (or `--baseline-ref=<REF>`) and `--require-baseline`
+/// along with `SELUNE_WIKI_BASELINE_REF` / `SELUNE_APPEND_ONLY_BASE_REF` and
+/// `SELUNE_WIKI_REQUIRE_BASELINE` environment variables.
+fn parse_baseline_flags_and_env(
+  args : Array[String],
+  cmd_name : String,
+) -> Result[(BaselineConfig, Array[String]), String] {
+  let rest : Array[String] = []
+  let mut cli_ref : String? = None
+  let mut cli_require = false
+  let mut i = 0
+  while i < args.length() {
+    let a = args[i]
+    if a == "--require-baseline" {
+      cli_require = true
+      i = i + 1
+    } else if a == "--baseline-ref" {
+      if i + 1 >= args.length() {
+        return Err(cmd_name + ": missing value for --baseline-ref")
+      }
+      let raw_val = args[i + 1]
+      let valid_val = match validate_baseline_ref_syntax(raw_val) {
+        Ok(v) => v
+        Err(msg) => return Err(cmd_name + ": " + msg)
+      }
+      match cli_ref {
+        Some(prev) =>
+          if prev != valid_val {
+            return Err(
+              cmd_name +
+              ": conflicting --baseline-ref values '" +
+              prev +
+              "' vs '" +
+              valid_val +
+              "'",
+            )
+          }
+        None => cli_ref = Some(valid_val)
+      }
+      i = i + 2
+    } else if a.has_prefix("--baseline-ref=") {
+      let raw_val = @core.slice(a, 15, a.length())
+      let valid_val = match validate_baseline_ref_syntax(raw_val) {
+        Ok(v) => v
+        Err(msg) => return Err(cmd_name + ": " + msg)
+      }
+      match cli_ref {
+        Some(prev) =>
+          if prev != valid_val {
+            return Err(
+              cmd_name +
+              ": conflicting --baseline-ref values '" +
+              prev +
+              "' vs '" +
+              valid_val +
+              "'",
+            )
+          }
+        None => cli_ref = Some(valid_val)
+      }
+      i = i + 1
+    } else {
+      rest.push(a)
+      i = i + 1
+    }
+  }
+  let env_require = match @env.get_env_var("SELUNE_WIKI_REQUIRE_BASELINE") {
+    None => false
+    Some(v) =>
+      match @core.to_lower_ascii(@core.trim(v)) {
+        "" | "0" | "false" | "no" => false
+        "1" | "true" | "yes" => true
+        _ =>
+          return Err(
+            cmd_name +
+            ": invalid SELUNE_WIKI_REQUIRE_BASELINE value '" +
+            v +
+            "' (expected 0 or 1)",
+          )
+      }
+  }
+  let require_baseline = cli_require || env_require
+  let final_ref : String? = match cli_ref {
+    Some(r) => Some(r)
+    None => {
+      let env1 = @env.get_env_var("SELUNE_WIKI_BASELINE_REF")
+      let env2 = @env.get_env_var("SELUNE_APPEND_ONLY_BASE_REF")
+      match (env1, env2) {
+        (Some(a), Some(b)) => {
+          let ta = @core.trim(a)
+          let tb = @core.trim(b)
+          if ta.length() > 0 && tb.length() > 0 && ta != tb {
+            return Err(
+              cmd_name +
+              ": conflicting baseline env vars SELUNE_WIKI_BASELINE_REF ('" +
+              ta +
+              "') and SELUNE_APPEND_ONLY_BASE_REF ('" +
+              tb +
+              "')",
+            )
+          }
+          let chosen = if ta.length() > 0 { ta } else { tb }
+          if chosen.length() == 0 {
+            if require_baseline { Some("") } else { None }
+          } else {
+            match validate_baseline_ref_syntax(chosen) {
+              Ok(v) => Some(v)
+              Err(msg) => return Err(cmd_name + ": " + msg)
+            }
+          }
+        }
+        (Some(a), None) => {
+          let ta = @core.trim(a)
+          if ta.length() == 0 {
+            if require_baseline { Some("") } else { None }
+          } else {
+            match validate_baseline_ref_syntax(ta) {
+              Ok(v) => Some(v)
+              Err(msg) => return Err(cmd_name + ": " + msg)
+            }
+          }
+        }
+        (None, Some(b)) => {
+          let tb = @core.trim(b)
+          if tb.length() == 0 {
+            if require_baseline { Some("") } else { None }
+          } else {
+            match validate_baseline_ref_syntax(tb) {
+              Ok(v) => Some(v)
+              Err(msg) => return Err(cmd_name + ": " + msg)
+            }
+          }
+        }
+        (None, None) => None
+      }
+    }
+  }
+  Ok(({ baseline_ref: final_ref, require_baseline }, rest))
+}
+
+///|
+/// Resolve and validate the trusted append-only git baseline commit once.
+/// Strict mode (`require_baseline = true`) fails closed on missing/empty/all-zero refs,
+/// unresolvable or shallow-missing commits, non-ancestor commits, vacuous `HEAD` baselines,
+/// or git errors.
+fn resolve_git_baseline(
+  wiki_root : String,
+  cfg : BaselineConfig,
+) -> BaselineResolution {
+  let (eff_ref, explicit) = match cfg.baseline_ref {
+    None =>
+      if cfg.require_baseline {
+        return Failed(
+          "append-only baseline required (--require-baseline / SELUNE_WIKI_REQUIRE_BASELINE=1), but neither --baseline-ref nor SELUNE_WIKI_BASELINE_REF was provided",
+        )
+      } else {
+        ("HEAD", false)
+      }
+    Some(raw) => {
+      let s = @core.trim(raw)
+      if s.length() == 0 {
+        return Failed("append-only baseline ref is empty")
+      }
+      if is_all_zeros_sha(s) {
+        if cfg.require_baseline {
+          return Failed(
+            "append-only baseline ref '" +
+            s +
+            "' is the all-zeros sentinel (missing/initial push base); refusing fail-open",
+          )
+        } else {
+          return LocalSkip(
+            Some(
+              "baseline ref '" +
+              s +
+              "' is the all-zeros sentinel; skipping append-only check in non-strict mode",
+            ),
+          )
+        }
+      }
+      match validate_baseline_ref_syntax(s) {
+        Ok(valid) => (valid, true)
+        Err(msg) => return Failed(msg)
+      }
+    }
+  }
+  let git_root = match git_toplevel_opt(wiki_root) {
+    Some(r) => r
+    None =>
+      if cfg.require_baseline {
+        return Failed(
+          "append-only baseline required, but no git repository was found for '" +
+          wiki_root +
+          "'",
+        )
+      } else if explicit {
+        return LocalSkip(
+          Some(
+            "no git repository found for '" +
+            wiki_root +
+            "'; skipping baseline '" +
+            eff_ref +
+            "' in non-strict mode",
+          ),
+        )
+      } else {
+        return LocalSkip(None)
+      }
+  }
+  let (brc, bout, berr) = run_git(git_root, [
+    "rev-parse",
+    "--verify",
+    "--end-of-options",
+    eff_ref + "^{commit}",
+  ])
+  let base_sha = @core.to_lower_ascii(@core.trim(bout))
+  if brc != 0 || !is_valid_git_sha(base_sha) {
+    let reason = @core.one_line(berr)
+    if cfg.require_baseline {
+      return Failed(
+        "cannot resolve trusted baseline commit '" +
+        eff_ref +
+        "' (missing object, shallow clone, or invalid ref)" +
+        (if reason.length() > 0 { ": " + reason } else { "" }),
+      )
+    } else if explicit {
+      return LocalSkip(
+        Some(
+          "cannot resolve baseline ref '" +
+          eff_ref +
+          "'; skipping append-only check in non-strict mode",
+        ),
+      )
+    } else {
+      return LocalSkip(None)
+    }
+  }
+  let (hrc, hout, herr) = run_git(git_root, [
+    "rev-parse",
+    "--verify",
+    "--end-of-options",
+    "HEAD^{commit}",
+  ])
+  let head_sha = @core.to_lower_ascii(@core.trim(hout))
+  if hrc != 0 || !is_valid_git_sha(head_sha) {
+    let reason = @core.one_line(herr)
+    if cfg.require_baseline {
+      return Failed(
+        "cannot resolve HEAD commit in '" +
+        git_root +
+        "'" +
+        (if reason.length() > 0 { ": " + reason } else { "" }),
+      )
+    } else {
+      return LocalSkip(
+        Some("cannot resolve HEAD commit; skipping append-only check"),
+      )
+    }
+  }
+  let (arc, _, _) = run_git(git_root, [
+    "merge-base", "--is-ancestor", base_sha, head_sha,
+  ])
+  if arc != 0 {
+    return Failed(
+      "baseline commit " +
+      base_sha +
+      " ('" +
+      eff_ref +
+      "') is not an ancestor of HEAD " +
+      head_sha +
+      " (non-ancestor branch, force-push, or incomplete history)",
+    )
+  }
+  if cfg.require_baseline && base_sha == head_sha {
+    return Failed(
+      "vacuous append-only baseline: resolved ref '" +
+      eff_ref +
+      "' (" +
+      base_sha +
+      ") equals HEAD (" +
+      head_sha +
+      "); supply a strictly earlier trusted ancestor commit",
+    )
+  }
+  Resolved(git_root, base_sha)
+}
+
+///|
+/// Parse a single `git ls-tree` output line (`<mode> <type> <oid>\t<path>`).
+fn parse_ls_tree_line(line : String) -> (String, String, String, String)? {
+  let (left, has_tab, path) = @core.partition(line, "\t")
+  if !has_tab || path.length() == 0 {
+    return None
+  }
+  let toks = @core.split_whitespace(left)
+  if toks.length() != 3 {
+    return None
+  }
+  Some((toks[0], toks[1], toks[2], path))
+}
+
+///|
+/// Enumerate all git tree entries under `rel_dir` at verified commit `base_sha`.
+fn git_list_tree_entries(
+  git_root : String,
+  base_sha : String,
+  rel_dir : String,
+) -> Result[Array[(String, String, String, String)], String] {
+  let (rc, out, err) = run_git(git_root, [
+    "-c", "core.quotePath=false", "ls-tree", "-r", base_sha, "--", rel_dir,
+  ])
+  if rc != 0 {
+    return Err(
+      "git ls-tree failed for '" +
+      rel_dir +
+      "' at " +
+      base_sha +
+      ": " +
+      @core.one_line(err),
+    )
+  }
+  let entries : Array[(String, String, String, String)] = []
+  for raw in @core.split_lines(out) {
+    if raw.length() == 0 {
+      continue
+    }
+    match parse_ls_tree_line(raw) {
+      Some(item) => entries.push(item)
+      None =>
+        return Err(
+          "unparseable git ls-tree line for '" +
+          rel_dir +
+          "' at " +
+          base_sha +
+          ": " +
+          raw,
+        )
+    }
+  }
+  Ok(entries)
+}
+
+///|
+/// Read a verified regular-file blob from `base_sha` at `rel_path` with three distinct outcomes:
+/// present (`BlobContent`), verified absent (`AbsentInTree`), invalid entry type, or git error.
+fn git_read_blob_checked(
+  git_root : String,
+  base_sha : String,
+  rel_path : String,
+) -> GitTreeFile {
+  let (rc, out, err) = run_git(git_root, [
+    "-c", "core.quotePath=false", "ls-tree", base_sha, "--", rel_path,
+  ])
+  if rc != 0 {
+    return GitReadError(
+      "git ls-tree failed for '" +
+      rel_path +
+      "' at " +
+      base_sha +
+      ": " +
+      @core.one_line(err),
+    )
+  }
+  let trimmed = @core.trim(out)
+  if trimmed.length() == 0 {
+    return AbsentInTree
+  }
+  let lines = @core.split_lines(out)
+  let mut first = ""
+  for ln in lines {
+    if ln.length() > 0 {
+      first = ln
+      break
+    }
+  }
+  match parse_ls_tree_line(first) {
+    None =>
+      GitReadError(
+        "unparseable git ls-tree output for '" +
+        rel_path +
+        "' at " +
+        base_sha,
+      )
+    Some((mode, typ, oid, _path)) => {
+      if typ != "blob" || (mode != "100644" && mode != "100755") {
+        return InvalidEntryType(
+          "baseline path '" +
+          rel_path +
+          "' at " +
+          base_sha +
+          " has non-regular mode/type '" +
+          mode +
+          " " +
+          typ +
+          "'",
+        )
+      }
+      let (crc, content, cerr) = run_git(git_root, ["cat-file", "blob", oid])
+      if crc != 0 {
+        return GitReadError(
+          "git cat-file blob failed for '" +
+          rel_path +
+          "' (" +
+          oid +
+          "): " +
+          @core.one_line(cerr),
+        )
+      }
+      BlobContent(content)
+    }
+  }
+}

@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "JASMIN-SF-001",
+      "uid": "2a704772-cda9-464a-a957-4419d6caaadc",
+      "statement": "The build SHALL pin the Jasmin v2026.09.0 release assets, executable digests and complete candidate build input closure.",
+      "statement_digest": "sha256-ears-utf8-v1:af5a4fd227ed9c64105f15123054e55467a0a9beba0baf3ad3975f3db7d96184",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-001-toolchain-identity"
+    },
+    {
+      "id": "JASMIN-SF-002",
+      "uid": "820dacd7-5b36-446c-ba11-dc30a8328140",
+      "statement": "When both hosts build the same target from identical pinned inputs, the build SHALL produce byte-identical candidate assembly.",
+      "statement_digest": "sha256-ears-utf8-v1:395ddaa24b13a896f13588f9e62f8c63962922ccb0b46c67ceb840b23530d97f",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-002-deterministic-code-generation"
+    },
+    {
+      "id": "JASMIN-SF-003",
+      "uid": "7f59a364-062d-46c8-9636-b47c19b0ff87",
+      "statement": "While the x86-64 accelerator is active, Silverfire SHALL use ADX/BMI2 Jasmin 4×64 arithmetic for the qualified Fp and Fn kernels on both curves.",
+      "statement_digest": "sha256-ears-utf8-v1:a89d91b7fa8d7724163dfdd274f652b46a3038e09b7c1222c09a18469a4e6f72",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-003-x86-64-limb-kernels"
+    },
+    {
+      "id": "JASMIN-SF-004",
+      "uid": "6fa15c9d-200a-4931-b0b7-563a95aec5ad",
+      "statement": "While the ARMv8-A accelerator is active, Silverfire SHALL use stock Jasmin addition and table selection with C11 4×64 wide arithmetic.",
+      "statement_digest": "sha256-ears-utf8-v1:8c6069b1b9ee89fadc9180df9374beb4500345fa6b6837ce0bb52278c3180492",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-004-armv8-a-hybrid-kernels"
+    },
+    {
+      "id": "JASMIN-SF-005",
+      "uid": "5730450c-ad0d-48b9-8418-b58fff55a71c",
+      "statement": "Before enabling x86-64 kernels, the release SHALL pass the pinned Jasmin DOIT, speculative CT and safety checks for each exported slice.",
+      "statement_digest": "sha256-ears-utf8-v1:cf19d0d380f99db52b33edadf0d2b6ac3f4f415aa2480b056b5a68b01eacacfb",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-005-jasmin-source-checks"
+    },
+    {
+      "id": "JASMIN-SF-006",
+      "uid": "7928c559-2f95-4046-b42a-cfd2f1142470",
+      "statement": "Before enabling ARMv8-A Jasmin leaves, the release SHALL pass the pinned Jasmin DOIT check for each exported leaf.",
+      "statement_digest": "sha256-ears-utf8-v1:aeae91a9317bb5e9e0a9de5405ee26d19a448751c6104c9c08e7a4c86e993c93",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-006-armv8-a-source-checks"
+    },
+    {
+      "id": "JASMIN-SF-007",
+      "uid": "ab8cf98c-5aa1-4d5b-9f04-c5ff55cb5a23",
+      "statement": "When a check receives its in-scope defective control, the assurance suite SHALL detect the defect.",
+      "statement_digest": "sha256-ears-utf8-v1:30fd4c02bef9833fb83a15d3481011b394761bef8ab81bf5e80e556769f5471a",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-007-negative-assurance-controls"
+    },
+    {
+      "id": "JASMIN-SF-008",
+      "uid": "c82ca275-41ac-47f9-b3b6-43699d8cb488",
+      "statement": "When a caller selects a native accelerator, the bridge SHALL use one native call per complete public verify or guarded signing attempt.",
+      "statement_digest": "sha256-ears-utf8-v1:b188e65f8f717ff8bde9b17b6c137fab5e6921cf557164ec1187c85b61f6cd71",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-008-coarse-native-abi"
+    },
+    {
+      "id": "JASMIN-SF-009",
+      "uid": "f559ab97-2bfc-4f9e-86f4-10b5bfe90b22",
+      "statement": "While a native signing attempt is active, Silverfire SHALL confine secret buffers to the guarded, locked, non-forking, non-dumpable workspace.",
+      "statement_digest": "sha256-ears-utf8-v1:10a6eeb471245c18273fbbecb6df306974054989797a5886847e342d99f53409",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-009-native-secret-workspace"
+    },
+    {
+      "id": "JASMIN-SF-010",
+      "uid": "d32c3b99-4319-4b19-bbb0-d99f7b4ee8b7",
+      "statement": "When a native kernel returns on any exit, Silverfire SHALL erase its secret stack slots and guarded scratch before reuse.",
+      "statement_digest": "sha256-ears-utf8-v1:ebea961b6f9cb2d580606cdbac6f0fdb2fc4033a587ed74e4774737fe3897598",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-010-stack-and-buffer-erasure"
+    },
+    {
+      "id": "JASMIN-SF-011",
+      "uid": "34908619-4a03-4c78-91c3-1c65f37e109d",
+      "statement": "When a candidate lacks a required public capability or release qualification, Silverfire SHALL select its qualified baseline before accessing secrets.",
+      "statement_digest": "sha256-ears-utf8-v1:844460330a0a990468475bb5c07a9c5e9da2009b9ba11f2c353bc2fbcf4f0f0b",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-011-dispatch-and-fallback"
+    },
+    {
+      "id": "JASMIN-SF-012",
+      "uid": "81ccc6fc-8507-4466-a5d9-a9fe1110b995",
+      "statement": "When replaying deterministic fixtures, Silverfire SHALL match the portable MoonBit outputs and statuses across native, wasm, wasm-gc and js.",
+      "statement_digest": "sha256-ears-utf8-v1:1650f9fd7df0a030a6e6a15fbccf219cde26aae3c476121ac23f8502e7c39f28",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-012-four-target-oracle-parity"
+    },
+    {
+      "id": "JASMIN-SF-013",
+      "uid": "77e695a1-3bea-4fd7-88cf-432b7bc8afa8",
+      "statement": "Before release, Silverfire SHALL pass both Wycheproof groups and the applicable BIP-340 and Order-13 fixtures.",
+      "statement_digest": "sha256-ears-utf8-v1:8fe09f5d34895b63e182f4d65b20339430f078192659971da21cffd9524aa496",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-013-reference-suites"
+    },
+    {
+      "id": "JASMIN-SF-014",
+      "uid": "0941fc4d-402d-41be-b5ab-fe2706421940",
+      "statement": "When ECDSA derives a nonce, Silverfire SHALL preserve the SF-01 retry_idx + 5 schedule and its pinned-order exhaustion behavior.",
+      "statement_digest": "sha256-ears-utf8-v1:051e0fed78a083c3b17bec3924dbb558028e399e0f73c23e2f3cc14f07b2760a",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-014-fixed-window-nonce-derivation"
+    },
+    {
+      "id": "JASMIN-SF-015",
+      "uid": "efed46ad-286d-4455-a197-cf5900be97ee",
+      "statement": "When a signing attempt produces a candidate, the vault SHALL verify it against the stored public key before release.",
+      "statement_digest": "sha256-ears-utf8-v1:28d8cb8e421f3fb8b0cc36987c78b6520479a3e9bf8a05740026911fc6975967",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-015-stored-key-self-verification"
+    },
+    {
+      "id": "JASMIN-SF-016",
+      "uid": "e4552002-2e11-4052-b2b3-7be5d8398b1e",
+      "statement": "When a native signing attempt crosses a custody transition, the vault SHALL preserve the existing one-use reservation, terminal flush and crash fence.",
+      "statement_digest": "sha256-ears-utf8-v1:b14ea8898e33b52c7552bc3c819ea3f0522651e9b641d1d37c6f65b1817ad274",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-016-durable-nonce-lifecycle"
+    },
+    {
+      "id": "JASMIN-SF-017",
+      "uid": "ce72e506-d147-4d0a-950b-486342656a0f",
+      "statement": "Before enabling the ARMv8-A candidate, the release SHALL pass CBMC with Bitwuzla on the C11 bridge and wide arithmetic.",
+      "statement_digest": "sha256-ears-utf8-v1:0139fcfaba2751bc0e05b4e5f9810d825b57481309b477c6c5fcd94c0c0f5af5",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-017-c11-bounded-safety"
+    },
+    {
+      "id": "JASMIN-SF-018",
+      "uid": "a2bc8a40-84da-4d1e-b81b-47ba5bb5ef1c",
+      "statement": "Before enabling a native candidate, the release SHALL pass a scoped relational check of the linked control flow, addresses and erasure.",
+      "statement_digest": "sha256-ears-utf8-v1:123ce2bdffa85b49fb852f087a70813db2bf14fe582c4784c015feddd5266543",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-018-machine-code-constant-time-scope"
+    },
+    {
+      "id": "JASMIN-SF-019",
+      "uid": "8bdf4274-217d-46f6-bf2a-e689277d9809",
+      "statement": "When assembling a release candidate, the release SHALL check C assembly, C IR and native linked disassembly for applicable secret-path violations.",
+      "statement_digest": "sha256-ears-utf8-v1:823e5f897c90b92a125f56b962a039f6ec9badcca0fb1ec92a5a2ec2c8a86db6",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-019-three-lane-guard"
+    },
+    {
+      "id": "JASMIN-SF-020",
+      "uid": "51e0ad85-305f-42b2-8b88-543572c33f93",
+      "statement": "Before enabling a native candidate, the release SHALL pass the pinned dudect acceptance profiles on ARM64 and x86-64.",
+      "statement_digest": "sha256-ears-utf8-v1:6af54ea79c72e7c6dfbf986ba99bf5a3a55540eea6f4ff51f307203354053345",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-020-dual-host-timing-gate"
+    },
+    {
+      "id": "JASMIN-SF-021",
+      "uid": "4500f7e0-b5e3-4648-afcc-b66583b835d4",
+      "statement": "Before release, Silverfire SHALL replay at least 100,000 pinned-seed Tribble differential cases against the portable path and reference implementations.",
+      "statement_digest": "sha256-ears-utf8-v1:aad0e4eb643cf5cb90c55c4f29ffe642eb9a7eb16f1c62cfb5c2d1071f41f30b",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-021-differential-fuzzing"
+    },
+    {
+      "id": "JASMIN-SF-022",
+      "uid": "8019eb3a-9753-4960-8ccb-a06e4e4839ab",
+      "statement": "While the native worker pool runs, Silverfire SHALL use posix_spawn plus exec of a worker with a verify-only link closure.",
+      "statement_digest": "sha256-ears-utf8-v1:bc342e064903cf0489079213ffef2278d8cc9bdf784c954e832cbe74b6bfeb1a",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-022-verify-only-worker-linkage"
+    },
+    {
+      "id": "JASMIN-SF-023",
+      "uid": "3289f2c9-255b-42a7-922a-f02ad2e024b6",
+      "statement": "The release SHALL record hardware DOIT/DIT as a permanently open, non-upgradable trust boundary.",
+      "statement_digest": "sha256-ears-utf8-v1:3dbea8a0fc98388f5e70612c6ba90c40048e27d689929b5a887f4dca7b69edc4",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-023-a4-hardware-timing-boundary"
+    },
+    {
+      "id": "JASMIN-SF-024",
+      "uid": "db715d1f-c617-4356-b57f-3c79517ba29b",
+      "statement": "The release SHALL record unlinked Coq constant-time preservation as a permanently open, non-upgradable trust boundary.",
+      "statement_digest": "sha256-ears-utf8-v1:a8ceac54f37b5fa448348ddd041c4c6e61df0fb41298a4066a01067142a750a9",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-024-coq-constant-time-proof-cone"
+    },
+    {
+      "id": "JASMIN-SF-025",
+      "uid": "103d3bb2-1075-4b63-9ccd-176217eb3acf",
+      "statement": "The release SHALL cap Jasmin implementation evidence at L2 until a kernel-checked functional proof binds the exact shipped implementation.",
+      "statement_digest": "sha256-ears-utf8-v1:06cfefa8cd50747cc824e34ca20d2c2f18551128e8bca09a472c5e276eece415",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-025-evidence-ceiling-and-provenance"
+    },
+    {
+      "id": "JASMIN-SF-026",
+      "uid": "74a8eb59-ee47-4627-ab3b-9fd486098f86",
+      "statement": "When publishing a latency comparison, the release SHALL compare matching workload scopes and publish per-host configuration, median and p95.",
+      "statement_digest": "sha256-ears-utf8-v1:1044d5b0f9671828012d323a06be2a9f2f6fe1b2e99a02334171de973cc59d5b",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-026-matched-benchmark-scopes"
+    },
+    {
+      "id": "JASMIN-SF-027",
+      "uid": "1cb9899b-0cdf-402d-8c46-201f61a7780d",
+      "statement": "When operating on Fp or Fn, the kernels SHALL preserve the curve-specific residue representation and return the specified canonical result at the bridge.",
+      "statement_digest": "sha256-ears-utf8-v1:b3acd0f38373ca6a1783022c6e8813d2660df7bdd6481df576fc2fdd64bcd223",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-027-field-domain-correctness"
+    },
+    {
+      "id": "JASMIN-SF-028",
+      "uid": "63bc4fa6-328d-4003-b53e-8d91e9665204",
+      "statement": "When signing with a fixed-base comb, the kernel SHALL preserve the blinded scalar width and select entries with a full masked scan.",
+      "statement_digest": "sha256-ears-utf8-v1:ca06e2739ba69ee8f3d57b187443af7081f2429dd328b8090db31dacc1a85555",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-028-secret-comb-selection"
+    },
+    {
+      "id": "JASMIN-SF-029",
+      "uid": "57308b1a-5dc5-4cfa-8317-341901e6093b",
+      "statement": "While a portable target runs, Silverfire SHALL preserve the existing pure MoonBit crypto path and the target's signing capability boundary.",
+      "statement_digest": "sha256-ears-utf8-v1:f45e3a03e05cc03f3e532117bb2a876ffc005b28e6eb10c09082a824f5cc1174",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-029-portable-target-boundaries"
+    },
+    {
+      "id": "JASMIN-SF-030",
+      "uid": "eb259c97-cccf-4f4e-8446-f4defff795e7",
+      "statement": "When a browser receives a secp256k1 signing request, the one-shot worker SHALL erase its linear-memory secret state before termination.",
+      "statement_digest": "sha256-ears-utf8-v1:827c747975736b5280b3af4a922bc035aa48bdf3fc9c95a195419c96b0fd10f3",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-030-browser-worker-lifecycle"
+    },
+    {
+      "id": "JASMIN-SF-031",
+      "uid": "17d0e61b-42e5-4e30-8f4f-7b055d85361c",
+      "statement": "When a native input changes, the build SHALL invalidate the affected MoonBit native object and release receipt.",
+      "statement_digest": "sha256-ears-utf8-v1:a704d56e97a4456ae030b582f53968e4ac35cefd2cc4d21f4cf91241ff942bff",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-031-native-dependency-freshness"
+    },
+    {
+      "id": "JASMIN-SF-032",
+      "uid": "6d77fd74-3751-4eaa-8b73-01e43c2c70ec",
+      "statement": "When a multicore verification chunk completes or fails, Silverfire SHALL preserve the exact per-index serial API verdicts.",
+      "statement_digest": "sha256-ears-utf8-v1:1ac9835c1ab0c223466f1495ec3a4dd1f13522193ab2bfcc614ee681a27f7560",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-032-indexed-batch-results"
+    },
+    {
+      "id": "JASMIN-SF-033",
+      "uid": "d291b797-465c-4730-a405-c69cbb407f74",
+      "statement": "Before shipping, the release SHALL pass the Silverfire hard gates with live source and shipped-artifact bindings.",
+      "statement_digest": "sha256-ears-utf8-v1:26a3210c718319cc525341e4a37a5a43f9e87ff754a1a14d59523c1afada2a4d",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-033-release-gates-and-live-pins"
+    },
+    {
+      "id": "JASMIN-SF-034",
+      "uid": "8f45d377-c0a5-40e5-b43c-e93bef70d212",
+      "statement": "When describing an enabled target, the release documentation SHALL identify its backend, fallback, checked artifacts and applicable evidence scope.",
+      "statement_digest": "sha256-ears-utf8-v1:c5ea160f2030aeef55c531721491116c9a3e7af786efad6f388e8da6be679829",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-034-target-specific-release-claims"
+    },
+    {
+      "id": "JASMIN-SF-035",
+      "uid": "9c8181e4-e105-4a03-b295-e5c90b90bb7d",
+      "statement": "When a native verifier accepts an ECDSA or BIP-340 input, it SHALL satisfy the selected suite's group equation and range rules.",
+      "statement_digest": "sha256-ears-utf8-v1:494be2159607b6442f63bd479b4cc1ec4a5b86d68ceed8b14ce53d68b181bbce",
+      "specification": "specs/jasmin-silverfire/spec.md#requirement-jasmin-sf-035-suite-specific-group-verification"
+    }
+  ]
+}

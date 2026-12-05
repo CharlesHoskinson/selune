@@ -1,0 +1,474 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "CL-REQ-001",
+      "uid": "6ce313ed-dc2c-4bdc-9271-90868d2706b5",
+      "statement": "The conformance tool shall pin the Babbage, Conway and Dijkstra CDDL files and their resolved inputs from `IntersectMBO/cardano-ledger`.",
+      "statement_digest": "sha256-ears-utf8-v1:287116ca28cee49d7108b989a692437246cea4489d4f19597bb378d50580ed33",
+      "specification": "specs/upstream-conformance-pins/spec.md#requirement-cl-req-001-cddl-source-closure"
+    },
+    {
+      "id": "CL-REQ-002",
+      "uid": "b0ba1f2e-ae8e-46be-88f0-d3a7d5a9c04d",
+      "statement": "The conformance tool shall pin the Conway and Dijkstra Agda specifications, imports and compiler version from `IntersectMBO/formal-ledger-specifications`.",
+      "statement_digest": "sha256-ears-utf8-v1:2f05d1a73c67eedbfe14ded8aa89843a5bd1f59cff676ade1e29b5d49d1abbd4",
+      "specification": "specs/upstream-conformance-pins/spec.md#requirement-cl-req-002-agda-source-closure"
+    },
+    {
+      "id": "CL-REQ-003",
+      "uid": "be06c535-748f-464f-acd8-b11f0a07c16f",
+      "statement": "The conformance tool shall pin the `cardano-ledger-conformance` source, runner build inputs, and vector corpus or deterministic vector generator.",
+      "statement_digest": "sha256-ears-utf8-v1:f32898ee73ffa81bdbc28dd1ef80d7d0073a49c0aa714530d97dd725a4c30971",
+      "specification": "specs/upstream-conformance-pins/spec.md#requirement-cl-req-003-conformance-runner-and-vectors"
+    },
+    {
+      "id": "CL-REQ-004",
+      "uid": "e9593b58-bef3-492b-9a6c-929eb59d3a51",
+      "statement": "The conformance tool shall verify each pinned file against a manifest that records its repository, full commit ID, path and SHA-256 digest.",
+      "statement_digest": "sha256-ears-utf8-v1:2f8a047e8fa5d916113282a56d8297fe3e13065d320571d68089b11c9c312f40",
+      "specification": "specs/upstream-conformance-pins/spec.md#requirement-cl-req-004-manifest-identity"
+    },
+    {
+      "id": "CL-REQ-005",
+      "uid": "7df8a811-670e-406f-a1e6-466779b32358",
+      "statement": "If an input is missing or its digest differs, then the conformance tool shall fail before generating fixtures or running parity checks.",
+      "statement_digest": "sha256-ears-utf8-v1:86329329110917a087893270d33181c71bdb0ac1825a537159cb324083322261",
+      "specification": "specs/upstream-conformance-pins/spec.md#requirement-cl-req-005-fail-preflight-before-work"
+    },
+    {
+      "id": "CL-REQ-006",
+      "uid": "0c603073-a481-41b4-9e8c-2f1806fb6ac7",
+      "statement": "When an upstream pin changes, the conformance tool shall regenerate derived inputs directly from the verified sources and report semantic differences.",
+      "statement_digest": "sha256-ears-utf8-v1:a4e5748dd20fba431450fc704b3c5455a9ca2716fc4393d603e30009671d448d",
+      "specification": "specs/upstream-conformance-pins/spec.md#requirement-cl-req-006-deterministic-pin-refresh"
+    },
+    {
+      "id": "CL-REQ-007",
+      "uid": "6bb28a35-a575-4a4a-8f41-8004382519c7",
+      "statement": "The conformance tool shall pin the Plutus, node, Cardano base cryptography and native library sources consumed by any parity check.",
+      "statement_digest": "sha256-ears-utf8-v1:f7b000446e3d2cbe4d86c33efaa06079f41a4595805ecf5fded26a4dda90f65f",
+      "specification": "specs/upstream-conformance-pins/spec.md#requirement-cl-req-007-runtime-and-crypto-source-closure"
+    },
+    {
+      "id": "CL-REQ-008",
+      "uid": "8dbdbb89-83c1-47ee-adb9-1b86b2e5979a",
+      "statement": "If pinned executable, formal and wire sources disagree, then the conformance tool shall block the affected scope until a recorded ruling names the governing source.",
+      "statement_digest": "sha256-ears-utf8-v1:179685dc495dd5210be4075c67e779666b68c9119e2063d4d844bb6f63ace54a",
+      "specification": "specs/upstream-conformance-pins/spec.md#requirement-cl-req-008-source-disagreement-blocking"
+    },
+    {
+      "id": "CL-REQ-009",
+      "uid": "07c74402-d69a-4029-9d86-96bc0c646629",
+      "statement": "If a consumed factory receipt is missing, stale or mismatched, then the release gate shall block each dependent Cardano claim.",
+      "statement_digest": "sha256-ears-utf8-v1:1c5774ac015d4ac5f9bd6d8e10945dead2b92cfbfcc4143d0d52436430bc921b",
+      "specification": "specs/upstream-conformance-pins/spec.md#requirement-cl-req-009-factory-receipt-blocking"
+    },
+    {
+      "id": "CL-REQ-010",
+      "uid": "8a0a0037-67ce-4d5d-aac1-5f231dca8488",
+      "statement": "When decoding a wire object, the codec shall enforce the pinned CDDL and decoder rules for its era and protocol version.",
+      "statement_digest": "sha256-ears-utf8-v1:126a509e33a7966e444ecd2d5e6499f2718a458f15e879f9741a1486065394e2",
+      "specification": "specs/cardano-wire-codec/spec.md#requirement-cl-req-010-era-aware-decoding"
+    },
+    {
+      "id": "CL-REQ-011",
+      "uid": "4359dee6-1a50-42e3-b63a-fed454e97272",
+      "statement": "When reading a set or an indefinite-length item, the codec shall apply the pinned rules for tag `258`, lengths, duplicates and termination.",
+      "statement_digest": "sha256-ears-utf8-v1:da8413fc31ef0214443e136780d0fefeaf7e6891f73bf43bcfd16592999e871a",
+      "specification": "specs/cardano-wire-codec/spec.md#requirement-cl-req-011-set-and-indefinite-length-rules"
+    },
+    {
+      "id": "CL-REQ-012",
+      "uid": "62de6ec2-44bc-4134-b550-805feafe8590",
+      "statement": "When accepting a wire object, the codec shall retain the original byte spans required by ledger hash preimages.",
+      "statement_digest": "sha256-ears-utf8-v1:82461ea3769e5e7956e2c2ee46a200f0755367af91ceb2ab023b2dec5487ecc3",
+      "specification": "specs/cardano-wire-codec/spec.md#requirement-cl-req-012-original-byte-spans"
+    },
+    {
+      "id": "CL-REQ-013",
+      "uid": "fd569253-7166-4f27-ae8a-8f0f5c4c731e",
+      "statement": "When deriving a transaction ID, the codec shall compute BLAKE2b-256 over the corresponding original transaction body bytes.",
+      "statement_digest": "sha256-ears-utf8-v1:5c243ae70b990748c413a565ae524308a3ca2c33c48b932bca12112a29deeb81",
+      "specification": "specs/cardano-wire-codec/spec.md#requirement-cl-req-013-transaction-id-preimage"
+    },
+    {
+      "id": "CL-REQ-014",
+      "uid": "f5267db5-84c8-4b6d-8750-c44a2298b775",
+      "statement": "When deriving `script_data_hash`, the codec shall reproduce the pinned preimage for redeemers, datums and the applicable language views.",
+      "statement_digest": "sha256-ears-utf8-v1:0a075db672b2f05b962c451d50e8318784605070cd639fc52cef6ad63a02e2f3",
+      "specification": "specs/cardano-wire-codec/spec.md#requirement-cl-req-014-script-data-preimage"
+    },
+    {
+      "id": "CL-REQ-015",
+      "uid": "b8ddb9ab-b2fe-4f89-aff9-4d3fbea57e93",
+      "statement": "When encoding newly constructed objects, the codec shall emit the pinned era's reference encoding.",
+      "statement_digest": "sha256-ears-utf8-v1:052d5bef825406ab2f4bb3ae1937f157379bf979c48c6e0cf4df236c2b9a63c5",
+      "specification": "specs/cardano-wire-codec/spec.md#requirement-cl-req-015-new-object-reference-encoding"
+    },
+    {
+      "id": "CL-REQ-016",
+      "uid": "ea03d10f-fbf5-4c85-af26-09d6aaa28a0b",
+      "statement": "If decoding fails or exceeds a configured resource limit, then the codec shall return a typed error before exposing a partial object.",
+      "statement_digest": "sha256-ears-utf8-v1:1be2beb0156dce96fb854f34f7aa721285844fc3833a4b782be826a4192d34b1",
+      "specification": "specs/cardano-wire-codec/spec.md#requirement-cl-req-016-bounded-decoder-failures"
+    },
+    {
+      "id": "CL-REQ-017",
+      "uid": "0abcaf7d-1677-4bd6-a9a0-9720fe82b228",
+      "statement": "The conformance runner shall compare acceptance, output bytes and hash preimages against upstream across every supported era and version branch.",
+      "statement_digest": "sha256-ears-utf8-v1:8e4912946e0c180582615f3ccfa41f088354287a038846860e3d1f1a47ed81dd",
+      "specification": "specs/cardano-wire-codec/spec.md#requirement-cl-req-017-wire-differential-matrix"
+    },
+    {
+      "id": "CL-REQ-018",
+      "uid": "665dab6f-c755-48b3-aaa3-7668efb83a6c",
+      "statement": "The codec shall accept every object that is valid under the pinned protocol limits of the claimed scope.",
+      "statement_digest": "sha256-ears-utf8-v1:75840cb1d0e17c3886f7343a034c9a16bb5030f5ad346eebc0493729e23f880f",
+      "specification": "specs/cardano-wire-codec/spec.md#requirement-cl-req-018-protocol-valid-decoder-envelope"
+    },
+    {
+      "id": "CL-REQ-020",
+      "uid": "a95e295d-2673-4f63-a56f-17d51852981e",
+      "statement": "When a slot advances, the ledger shall execute `TICK`, `NEWEPOCH` and `EPOCH` in the order specified by the active era.",
+      "statement_digest": "sha256-ears-utf8-v1:be994a7bda33925d825b911fb209aa65c38098f598a70af6911fca8fd160694f",
+      "specification": "specs/serial-ledger-rewards/spec.md#requirement-cl-req-020-tick-and-epoch-order"
+    },
+    {
+      "id": "CL-REQ-021",
+      "uid": "253a5a1f-3ce7-4f0f-866d-4162ae2b1991",
+      "statement": "When the active era updates stake snapshots, the ledger shall derive and rotate `Mark`, `Set` and `Go` from the specified ledger state.",
+      "statement_digest": "sha256-ears-utf8-v1:9248b9462afdc2ecae1b0038478718d9825efd78e24fc6222494173b9a5bb7df",
+      "specification": "specs/serial-ledger-rewards/spec.md#requirement-cl-req-021-stake-snapshot-rotation"
+    },
+    {
+      "id": "CL-REQ-022",
+      "uid": "f6ec71bf-329f-4446-b0a2-93f5489dab8d",
+      "statement": "When a reward update is due, `RUPD` shall compute the pinned pool and member rewards, pot transfers and rounding.",
+      "statement_digest": "sha256-ears-utf8-v1:9ee82f7f6b02f4246fb6461797a958be9f1f31c70f3dc8b47e4fbc38fe6ba7de",
+      "specification": "specs/serial-ledger-rewards/spec.md#requirement-cl-req-022-reward-arithmetic"
+    },
+    {
+      "id": "CL-REQ-023",
+      "uid": "6b4f84c0-548c-45bc-97ee-d721807a7c3c",
+      "statement": "While a reward computation is in progress, the `PULSER` shall resume from its persisted cursor and produce the reference reward update.",
+      "statement_digest": "sha256-ears-utf8-v1:18a3bee228a077cd16caa55ba655aae891c8963772ec264396939f5b72452ab5",
+      "specification": "specs/serial-ledger-rewards/spec.md#requirement-cl-req-023-pulser-cursor-and-restart"
+    },
+    {
+      "id": "CL-REQ-024",
+      "uid": "fd08e121-38a4-43c8-a268-f04efdbf622e",
+      "statement": "The ledger shall conserve lovelace across Treasury, Reserves, Fees, Deposits, UTxO, Rewards and every other lovelace pot in the active era.",
+      "statement_digest": "sha256-ears-utf8-v1:1e3d1e72bbbba11829bd73ad1aa08b471f7c5b8c0c98282c1d317930bbbdb24e",
+      "specification": "specs/serial-ledger-rewards/spec.md#requirement-cl-req-024-lovelace-conservation"
+    },
+    {
+      "id": "CL-REQ-025",
+      "uid": "073050df-ad85-4817-a48b-30d69de94dfd",
+      "statement": "When applying a transaction, the ledger shall execute the active `LEDGER`, `UTXOW`, `UTXO`, `CERTS` and `GOV` predicates in reference order.",
+      "statement_digest": "sha256-ears-utf8-v1:ee0af0ed704d4e22bc3030d30b46bc3f8f35d89badf6df5ba61c88375dccd853",
+      "specification": "specs/serial-ledger-rewards/spec.md#requirement-cl-req-025-serial-predicate-order"
+    },
+    {
+      "id": "CL-REQ-026",
+      "uid": "5237d60c-161b-4efc-b19c-dd03320c78dc",
+      "statement": "When `UTXOS` settles a phase-2 result, the ledger shall enforce validity-tag agreement and commit exactly the reference state changes.",
+      "statement_digest": "sha256-ears-utf8-v1:0c022568d5d58cff3c351a8751c8995e2cc5744cb87d25b632918839dc83e69c",
+      "specification": "specs/serial-ledger-rewards/spec.md#requirement-cl-req-026-phase-2-settlement"
+    },
+    {
+      "id": "CL-REQ-027",
+      "uid": "8c31f272-2648-4d39-a138-3f5bdbb2de9d",
+      "statement": "When ratification runs, `RATIFY` shall apply the active proposal ordering, lineage, thresholds, voting eligibility and delaying-action rules.",
+      "statement_digest": "sha256-ears-utf8-v1:153f61cce47e63817c9c258e116a5a1476b3079798c4b059e7d606bec07ad274",
+      "specification": "specs/serial-ledger-rewards/spec.md#requirement-cl-req-027-ratification-thresholds-and-ordering"
+    },
+    {
+      "id": "CL-REQ-028",
+      "uid": "b98532ed-f8dc-4d34-8e0e-0ad1f4ac4423",
+      "statement": "When a governance action enters, expires or takes effect, the ledger shall apply the reference `GOV`, `RATIFY` and `ENACT` effects.",
+      "statement_digest": "sha256-ears-utf8-v1:1adc87fe164cbbc9e88d6868c65971c73cdd4fbc5a84f5ceb22b1d15fff2c4af",
+      "specification": "specs/serial-ledger-rewards/spec.md#requirement-cl-req-028-governance-effects"
+    },
+    {
+      "id": "CL-REQ-029",
+      "uid": "4c06b7ef-b48b-4b07-a7aa-e97ff7e7449e",
+      "statement": "When crossing an era boundary, the ledger shall execute every active era translation in the pinned rule set.",
+      "statement_digest": "sha256-ears-utf8-v1:2f0b34b6fb92a346efdfe6b437d37f916c84ca421b5b47c5db68fcf2d4909dd0",
+      "specification": "specs/serial-ledger-rewards/spec.md#requirement-cl-req-029-era-boundary-translation"
+    },
+    {
+      "id": "CL-REQ-030",
+      "uid": "5665a55c-e4c2-4ed0-8d2c-f1a866e8f0fe",
+      "statement": "When loading a Plutus program, the pure-MoonBit parser shall decode its Flat-encoded Untyped Plutus Core (UPLC) under the active version rules.",
+      "statement_digest": "sha256-ears-utf8-v1:7433bdc74313156cae08272b6792f5f277769c7a6c073756974cb5f774319a97",
+      "specification": "specs/plutus-and-safe-multicore/spec.md#requirement-cl-req-030-versioned-flat-uplc-parser"
+    },
+    {
+      "id": "CL-REQ-031",
+      "uid": "331b306b-d588-47e3-976f-0e0235982217",
+      "statement": "When evaluating UPLC, the pure-MoonBit CEK machine shall reproduce the reference result, failure and execution units for Plutus V1, V2 and V3.",
+      "statement_digest": "sha256-ears-utf8-v1:c7f0f69fa56fe089984513467c1ace09663efb05c532761b93e749e9fa6f8016",
+      "specification": "specs/plutus-and-safe-multicore/spec.md#requirement-cl-req-031-cek-outcome-parity"
+    },
+    {
+      "id": "CL-REQ-032",
+      "uid": "886b3fda-7f31-4801-b7cc-8d7d76f5e5e3",
+      "statement": "When a script purpose requires a context, the ledger shall translate inputs into the exact `ScriptContext` representation for the selected Plutus version.",
+      "statement_digest": "sha256-ears-utf8-v1:94be6ab5c52c637d4c6ec8764f1e53c9de235473bba49a0bd6f4e463fc7bc083",
+      "specification": "specs/plutus-and-safe-multicore/spec.md#requirement-cl-req-032-versioned-scriptcontext"
+    },
+    {
+      "id": "CL-REQ-033",
+      "uid": "9466262b-88be-4d77-9433-64740bbb1b99",
+      "statement": "When selecting a cost model, the evaluator shall use the parameter ordering and builtin semantics active at the transaction's protocol version.",
+      "statement_digest": "sha256-ears-utf8-v1:4f443792b1617f999c3c8cf67c2a7768ce8fe57f039c57a529f82d794795ebba",
+      "specification": "specs/plutus-and-safe-multicore/spec.md#requirement-cl-req-033-cost-model-and-activation"
+    },
+    {
+      "id": "CL-REQ-034",
+      "uid": "06097fc6-0c3b-4044-89db-8bc91dcad3ae",
+      "statement": "While evaluating CEK steps and builtins, the evaluator shall enforce the reference CPU and memory ExUnits accounting and exhaustion rules.",
+      "statement_digest": "sha256-ears-utf8-v1:4a795e5404df4a26ff24c9515c78133b8baaac2857c3242021653a2ff399a6c0",
+      "specification": "specs/plutus-and-safe-multicore/spec.md#requirement-cl-req-034-exunits-accounting-and-exhaustion"
+    },
+    {
+      "id": "CL-REQ-035",
+      "uid": "92f2b7e6-fc6b-4c7f-b181-c583c3b0c890",
+      "statement": "When executing phase 2 in parallel, the ledger shall send immutable, versioned script jobs to isolated `selune_mcw` workers.",
+      "statement_digest": "sha256-ears-utf8-v1:b25cdbae9c4cad12d051df7b70f6d866095383b8a1bde042a5440f7140ad172a",
+      "specification": "specs/plutus-and-safe-multicore/spec.md#requirement-cl-req-035-immutable-isolated-script-jobs"
+    },
+    {
+      "id": "CL-REQ-036",
+      "uid": "bdf167a7-0111-4daf-8b2e-aed1595b6d13",
+      "statement": "When committing a parallel result, the ledger shall reproduce the serial state and receipt bytes in canonical ledger order.",
+      "statement_digest": "sha256-ears-utf8-v1:cd3c9a3ff1a3eb1ca4aae84806f2888276a0c09058e649fec06324434a21115d",
+      "specification": "specs/plutus-and-safe-multicore/spec.md#requirement-cl-req-036-serial-commit-parity"
+    },
+    {
+      "id": "CL-REQ-037",
+      "uid": "49144754-09ad-4d38-884d-5e32a0fda553",
+      "statement": "If worker execution fails, is cancelled or returns a stale verdict, then the ledger shall discard that verdict and leave the canonical pre-state unchanged.",
+      "statement_digest": "sha256-ears-utf8-v1:8f0f1ab2e7b308bfe09341ad3a1003141f6ffa124ef3ca9d01f576cf1a3d6f54",
+      "specification": "specs/plutus-and-safe-multicore/spec.md#requirement-cl-req-037-failed-or-stale-worker-verdicts"
+    },
+    {
+      "id": "CL-REQ-038",
+      "uid": "f561d7a0-1cba-4562-bb7a-2fc35fb0252d",
+      "statement": "The conformance runner shall compare serialized contexts, evaluator outcomes and ExUnits against pinned upstream Plutus for each active language and protocol version.",
+      "statement_digest": "sha256-ears-utf8-v1:94f47b6e9d98a950af75f4ed00938d449716f596d6ab2b8d686ab7578e80db01",
+      "specification": "specs/plutus-and-safe-multicore/spec.md#requirement-cl-req-038-plutus-conformance-matrix"
+    },
+    {
+      "id": "CL-REQ-039",
+      "uid": "3e6e2d10-b0f4-433e-8a45-4f8e9e42d3be",
+      "statement": "If a worker verdict is discarded, then the ledger shall preserve the canonical pre-state, obtain that verdict by serial evaluation when the caller still authorizes the work, return a typed cancellation when the caller withdraws the work, and shall not treat a worker fault as a script failure.",
+      "statement_digest": "sha256-ears-utf8-v1:068ec4195ef5ddbf734fb9f3cad15e81ecf619d19a62f14d551b85e60dd2a84e",
+      "specification": "specs/plutus-and-safe-multicore/spec.md#requirement-cl-req-039-serial-recovery-and-cancellation"
+    },
+    {
+      "id": "CL-REQ-040",
+      "uid": "aa7d35f9-f872-4f38-ad09-cbc2b69a3cc9",
+      "statement": "When verifying CIP-49 Schnorr signatures, Silverfire shall enforce BIP-340 x-only key and signature rules with the pinned Plutus error semantics.",
+      "statement_digest": "sha256-ears-utf8-v1:be678a13372f71a5ffca37672133dd619e75edf8dfcad88c10e3768ac71df60f",
+      "specification": "specs/cardano-silverfire-profiles/spec.md#requirement-cl-req-040-cip-49-schnorr-profile"
+    },
+    {
+      "id": "CL-REQ-041",
+      "uid": "3f1a5bc4-1b35-43d7-9d00-211ca5604a7b",
+      "statement": "When performing BLS12-381 operations, Silverfire shall implement the required G1 and G2 codecs, subgroup checks, group arithmetic and hash-to-curve.",
+      "statement_digest": "sha256-ears-utf8-v1:ccee4578594837ef2667c9e1037c1208e36b4bbd9035f4593f9647b4a1e3ba1c",
+      "specification": "specs/cardano-silverfire-profiles/spec.md#requirement-cl-req-041-bls12-381-groups-and-hashing"
+    },
+    {
+      "id": "CL-REQ-042",
+      "uid": "f8b69ab3-fb4c-49e7-bf03-3dc3a79c3371",
+      "statement": "When computing BLS12-381 pairings or multi-scalar multiplication (MSM), Silverfire shall match the reference Miller loop, final exponentiation, pairing checks and MSM results.",
+      "statement_digest": "sha256-ears-utf8-v1:367c0ec16ef6ec5c2277a92340fbf61b7ae6368a57cf599c585df8b0923e08e6",
+      "specification": "specs/cardano-silverfire-profiles/spec.md#requirement-cl-req-042-bls12-381-pairings-and-msm"
+    },
+    {
+      "id": "CL-REQ-043",
+      "uid": "59b06fed-0233-4873-8d7c-adb75a6a4288",
+      "statement": "When hashing ledger data or evaluating hash builtins, Silverfire shall return the reference BLAKE2b-224, BLAKE2b-256 and Keccak-256 digests.",
+      "statement_digest": "sha256-ears-utf8-v1:3333c84bec2948ad2223bea29639994526944d3be32baa5eb8f632f0bd94f4dc",
+      "specification": "specs/cardano-silverfire-profiles/spec.md#requirement-cl-req-043-ledger-hash-profiles"
+    },
+    {
+      "id": "CL-REQ-044",
+      "uid": "af820fe0-64c0-4c0f-82d7-97ceb87a4244",
+      "statement": "When proving or verifying Praos VRF outputs, Silverfire shall implement the Cardano `ECVRF-ED25519-SHA512-Elligator2` construction version, proof encoding and exact proof length fixed at M1 from the pinned Cardano base implementation and vectors.",
+      "statement_digest": "sha256-ears-utf8-v1:203bce6fa3e177992ac286665da4e57e66b55a7cb640e79b4cee9d342c438598",
+      "specification": "specs/cardano-silverfire-profiles/spec.md#requirement-cl-req-044-praos-vrf-profile"
+    },
+    {
+      "id": "CL-REQ-045",
+      "uid": "f0c4fdb9-07e2-4bfa-a056-42e4b6565677",
+      "statement": "When using Sum6 or Sum7 KES keys, Silverfire shall enforce the pinned period bounds and forward-secure key evolution.",
+      "statement_digest": "sha256-ears-utf8-v1:ab7f2045c7d150522e5fc4e2d1718b9f5980c3ca8980fcb0d37fc5be418d07b1",
+      "specification": "specs/cardano-silverfire-profiles/spec.md#requirement-cl-req-045-sum6-and-sum7-kes"
+    },
+    {
+      "id": "CL-REQ-046",
+      "uid": "4c26fec8-cb14-4015-adec-9324530bcbd8",
+      "statement": "The Silverfire release gate shall require evidence for all applicable gates `CAG-01..CAG-36` on the exact shipped artifacts.",
+      "statement_digest": "sha256-ears-utf8-v1:85d3635ec3fe743b42944723421d56225560b2fc6898b70ec06ae00e7ae3b9f7",
+      "specification": "specs/cardano-silverfire-profiles/spec.md#requirement-cl-req-046-artifact-scoped-cag-gates"
+    },
+    {
+      "id": "CL-REQ-047",
+      "uid": "9cf2736f-ff26-4342-87a0-f3f3968dd2e7",
+      "statement": "Where a native cryptographic call handles secrets, Silverfire shall use a guarded custody arena whose pages no child process inherits and verified zeroization, qualified per advertised target or returning a typed unsupported result.",
+      "statement_digest": "sha256-ears-utf8-v1:b25e4b71d23a814b8011387baa8845772edb964f0ad4756d007d6c4f5b4890e7",
+      "specification": "specs/cardano-silverfire-profiles/spec.md#requirement-cl-req-047-guarded-native-custody"
+    },
+    {
+      "id": "CL-REQ-048",
+      "uid": "ece1f509-bc78-4eda-aaa1-06a9e4dfa03c",
+      "statement": "Where a shipped cryptographic path requires constant time, Silverfire shall provide implementation proofs, timing receipts and disassembly showing zero variable-time division.",
+      "statement_digest": "sha256-ears-utf8-v1:a365675f762083683aa312cbd436f4821cf5f629a696e761bbdebc4de9d56e22",
+      "specification": "specs/cardano-silverfire-profiles/spec.md#requirement-cl-req-048-shipped-constant-time-scope"
+    },
+    {
+      "id": "CL-REQ-049",
+      "uid": "52179437-26f7-463a-8d2f-b84d748ffd28",
+      "statement": "Where Silverfire exports a supported operation, its C11, C++20, Rust, TypeScript and Haskell interfaces shall preserve the same profile semantics.",
+      "statement_digest": "sha256-ears-utf8-v1:fa82cf0f8f3a2fce0e409d1e73439fd6a9ec19c99758bbf672946f76ddaefab2",
+      "specification": "specs/cardano-silverfire-profiles/spec.md#requirement-cl-req-049-five-language-operation-parity"
+    },
+    {
+      "id": "CL-REQ-050",
+      "uid": "82551d14-7c71-4cda-bf9b-6698e78122ed",
+      "statement": "The differential runner shall run the pinned `cardano-ledger-conformance` suite and record the upstream outcome and local outcome for each vector.",
+      "statement_digest": "sha256-ears-utf8-v1:2782ad7489465e2d25a3c1f76a75a3f964310030afdd35617ba9b0f29b138b02",
+      "specification": "specs/differential-node-replay/spec.md#requirement-cl-req-050-differential-vector-receipts"
+    },
+    {
+      "id": "CL-REQ-051",
+      "uid": "220bb81a-a795-444c-bb59-6cfed28973d1",
+      "statement": "When importing a node snapshot, the replay runner shall verify network, genesis, chain point, era, snapshot digest and reference tool identity.",
+      "statement_digest": "sha256-ears-utf8-v1:0f3080f0353ad06ec9e75ac50a0544e694e63907582e56e1eee7d16495a121d6",
+      "specification": "specs/differential-node-replay/spec.md#requirement-cl-req-051-snapshot-identity"
+    },
+    {
+      "id": "CL-REQ-052",
+      "uid": "96349c64-268f-4df2-a3ce-33cbf4917dd3",
+      "statement": "Where an eligible live interval exists for a network and era cell in the nonempty M1 scope, the replay runner shall process pinned `cardano-node` snapshots and contiguous block ranges from preview, preprod and mainnet and record any fixture-only or missing live eligibility at M1.",
+      "statement_digest": "sha256-ears-utf8-v1:7fac40ea80b0e2e1d6954ddef98d7f7fe1f536e840dd7217d9966a426dc329df",
+      "specification": "specs/differential-node-replay/spec.md#requirement-cl-req-052-contiguous-network-intervals"
+    },
+    {
+      "id": "CL-REQ-053",
+      "uid": "cc53c07b-3ca7-4e54-9648-76f4e8e74d6d",
+      "statement": "After each accepted replay block, the replay runner shall compare UTxO roots, reward pots, governance state and the remaining ledger state byte for byte.",
+      "statement_digest": "sha256-ears-utf8-v1:1df4d4efd5d9322bf6877e72ec02111c5533fcf677725d05b62a5be3bc71ba80",
+      "specification": "specs/differential-node-replay/spec.md#requirement-cl-req-053-complete-state-projection"
+    },
+    {
+      "id": "CL-REQ-054",
+      "uid": "b4f6d782-8e7e-4fd2-be78-74270a8eed57",
+      "statement": "When a conformance vector is rejected, the differential runner shall compare typed predicate constructors, nesting, order and canonical payload bytes against upstream.",
+      "statement_digest": "sha256-ears-utf8-v1:7fd5ef066b7e3c44d9f5e39236884d233f974416614f9a76816b7f435b2d07d8",
+      "specification": "specs/differential-node-replay/spec.md#requirement-cl-req-054-typed-failure-parity"
+    },
+    {
+      "id": "CL-REQ-055",
+      "uid": "6880d81b-5986-42d7-99bf-1d19de211495",
+      "statement": "When replay resumes or rolls back, the replay runner shall reproduce the reference chain point and state for the selected branch.",
+      "statement_digest": "sha256-ears-utf8-v1:a832d771a97631ab17515029596832700546493bdc158101ee3daf1be8cc886c",
+      "specification": "specs/differential-node-replay/spec.md#requirement-cl-req-055-resume-and-branch-rollback"
+    },
+    {
+      "id": "CL-REQ-056",
+      "uid": "2bf4d0a7-99ca-48f8-818d-e47b71aab29d",
+      "statement": "If a difference occurs, then the differential runner shall retain the first divergent signal, pre-state, expected result and actual result.",
+      "statement_digest": "sha256-ears-utf8-v1:acd851f09e9bd941925c59a4329791e2b885b280a7776286117d1543c8be1fe0",
+      "specification": "specs/differential-node-replay/spec.md#requirement-cl-req-056-first-divergence-capture"
+    },
+    {
+      "id": "CL-REQ-057",
+      "uid": "2db7a165-e7df-4dfe-b9a4-ea003bb001c1",
+      "statement": "When a production parity claim is evaluated, the release gate shall require complete coverage of its pinned era, version, network and target matrix.",
+      "statement_digest": "sha256-ears-utf8-v1:c8a3802b6637936a4d343d9ad8d45ad83f08d238d379dd52bc10195b42657c97",
+      "specification": "specs/differential-node-replay/spec.md#requirement-cl-req-057-release-parity-matrix"
+    },
+    {
+      "id": "CL-REQ-058",
+      "uid": "ed398b1d-7f99-488a-973a-757956da839d",
+      "statement": "The release gate shall evaluate a nonempty parity matrix pinned at M1 per advertised claim, fail any advertised era, version, network or target that has no admissible cell, require live interval evidence for each advertised live cell, and admit fixture-only Dijkstra evidence only within its separately declared pre-activation scope.",
+      "statement_digest": "sha256-ears-utf8-v1:964a90984072aa999d8e5a5efea639243dadbf7f9be8f684479fcee7c43476d1",
+      "specification": "specs/differential-node-replay/spec.md#requirement-cl-req-058-nonempty-m1-parity-matrix"
+    },
+    {
+      "id": "CL-REQ-059",
+      "uid": "f9e1d3ab-756e-4165-9238-e9cce530859b",
+      "statement": "The replay runner shall define its state projection over the consensus ledger state fields admitted by the pinned upstream serializer, ensure that a change to any field in that scope changes the projected bytes, record each excluded derived, index or cache field with its rationale, and pass field-sensitivity controls before any byte-parity claim.",
+      "statement_digest": "sha256-ears-utf8-v1:63eed6726c7a565829d26c843f6df3ea7e173ba32fb02d236679422ff24431e5",
+      "specification": "specs/differential-node-replay/spec.md#requirement-cl-req-059-field-sensitive-state-projection"
+    },
+    {
+      "id": "CL-REQ-060",
+      "uid": "41475213-d5c7-46e6-a301-d5c3e482e4a3",
+      "statement": "The MARS 1.0 requirements ledger shall bind every EARS statement to a stable requirement UID and its canonical statement digest.",
+      "statement_digest": "sha256-ears-utf8-v1:63fa6254c6e0ae552e55b8dd345b1ccc553e617f9f5007c5eda8249c65193301",
+      "specification": "specs/ledger-release-assurance/spec.md#requirement-cl-req-060-stable-ears-identity-binding"
+    },
+    {
+      "id": "CL-REQ-061",
+      "uid": "808074ad-76d0-4a67-b162-d6fa070acd49",
+      "statement": "Where an obligation depends on executable code, its MARS row shall bind the shipped implementation through a fresh `code_pin`.",
+      "statement_digest": "sha256-ears-utf8-v1:6ec401e0307d6fb03eabd8552e4e8f241221d8766de6c091074cc97ff4f79c48",
+      "specification": "specs/ledger-release-assurance/spec.md#requirement-cl-req-061-executable-source-pins"
+    },
+    {
+      "id": "CL-REQ-062",
+      "uid": "bd19edb2-31ec-4e7f-8901-e19b13ea843e",
+      "statement": "Where a proof depends on a critical premise, its MARS obligation shall require a non-vacuity witness and a decisive `drop` negative control.",
+      "statement_digest": "sha256-ears-utf8-v1:7a898456563c2e02d09a5b7f59add457682390a0197ff83e2deea359d1db3ee8",
+      "specification": "specs/ledger-release-assurance/spec.md#requirement-cl-req-062-non-vacuity-and-premise-controls"
+    },
+    {
+      "id": "CL-REQ-063",
+      "uid": "56a50a95-19ba-4d80-b379-a2a6e644b29d",
+      "statement": "The implementation verification gate shall require the pinned proof lanes `lean_bv_decide`, `llvm_ct_smt`, `cbmc`, `binsec_rel`, `cryptoline` and `saw` for their assigned obligations.",
+      "statement_digest": "sha256-ears-utf8-v1:75cde79a143d12f656e2b413832c3874358274fd6898ce406e48961c0eeac15c",
+      "specification": "specs/ledger-release-assurance/spec.md#requirement-cl-req-063-assigned-implementation-lanes"
+    },
+    {
+      "id": "CL-REQ-064",
+      "uid": "6928c911-3164-4644-b833-9a252772ecb3",
+      "statement": "The formal verification gate shall require Lean 4 theorem checks, Quint invariant and mutant checks, and direct proofs of the shipped MoonBit kernels.",
+      "statement_digest": "sha256-ears-utf8-v1:f10fe334d2b0578bb815815c711b9d1edafb189a2b0786cc22f82f37deeeedf1",
+      "specification": "specs/ledger-release-assurance/spec.md#requirement-cl-req-064-theorems-mutants-and-direct-proofs"
+    },
+    {
+      "id": "CL-REQ-065",
+      "uid": "09700ea1-36d7-4a63-bfd3-ea7d65e5d473",
+      "statement": "When admitting an implementation proof receipt, the release gate shall verify its live artifacts and tool provenance through `./bin/selune formal`.",
+      "statement_digest": "sha256-ears-utf8-v1:d705b3142c352898b4094b5ee6b0d7591a72b4851b35da2c1da5fa50bc675fad",
+      "specification": "specs/ledger-release-assurance/spec.md#requirement-cl-req-065-live-proof-receipt-admission"
+    },
+    {
+      "id": "CL-REQ-066",
+      "uid": "7777ab5d-ef43-406a-a8cb-e40726dcd358",
+      "statement": "When a ledger engineering session starts, the engineering workflow shall initialize Selûne Warden and schedule read-only audit ticks every five minutes.",
+      "statement_digest": "sha256-ears-utf8-v1:0219da4b1f0cd9afb33f97b68a55232ea96e1897fb8b9868afdac69db7f84a57",
+      "specification": "specs/ledger-release-assurance/spec.md#requirement-cl-req-066-read-only-warden-tick-schedule"
+    },
+    {
+      "id": "CL-REQ-067",
+      "uid": "280789e4-9f9b-4c7e-951f-8ded65241276",
+      "statement": "When a production release candidate enters review, the release gate shall apply three-family Tier `T3` bounded audit to the pinned candidate.",
+      "statement_digest": "sha256-ears-utf8-v1:fe58c9a39dbe2e56256593d7f9234788f0a81100f7e4292a5669cdf8364a48b5",
+      "specification": "specs/ledger-release-assurance/spec.md#requirement-cl-req-067-bounded-t3-candidate-review"
+    },
+    {
+      "id": "CL-REQ-068",
+      "uid": "e6bbfa6d-8dc7-411a-ad24-774cb32cb185",
+      "statement": "When applying a block, the ledger shall execute every active block predicate in the pinned rule set.",
+      "statement_digest": "sha256-ears-utf8-v1:bb089e2324bfe0641eccca1099de40296f03a1b4986cdc255296e5b2bf89bb38",
+      "specification": "specs/serial-ledger-rewards/spec.md#requirement-cl-req-068-block-predicate-application"
+    }
+  ]
+}

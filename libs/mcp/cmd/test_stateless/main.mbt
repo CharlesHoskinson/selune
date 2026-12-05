@@ -326,12 +326,105 @@ fn locate_mcp_server_bin(platform_root : String) -> String raise TestFail {
 }
 
 ///|
-fn create_unique_run_dir() -> String raise TestFail {
-  let tmpl = if is_dir_writable("/mnt/ai-scratch") {
-    "/mnt/ai-scratch/mbt-mcp-stateless-XXXXXX"
-  } else {
-    "/tmp/mbt-mcp-stateless-XXXXXX"
+fn bound_diag_text(s : String, max_chars : Int) -> String {
+  let trimmed = trim_ascii(s)
+  if trimmed.length() <= max_chars || max_chars <= 0 {
+    return trimmed
   }
+  let buf = StringBuilder()
+  let start = trimmed.length() - max_chars
+  buf.write_string("...[truncated]...")
+  for i = start; i < trimmed.length(); i = i + 1 {
+    buf.write_char(trimmed[i].to_int().unsafe_to_char())
+  }
+  buf.to_string()
+}
+
+///|
+fn trim_trailing_slash(p : String) -> String {
+  let mut end = p.length()
+  while end > 1 && p[end - 1].to_int() == 47 {
+    end = end - 1
+  }
+  if end == p.length() {
+    p
+  } else {
+    let buf = StringBuilder()
+    for i = 0; i < end; i = i + 1 {
+      buf.write_char(p[i].to_int().unsafe_to_char())
+    }
+    buf.to_string()
+  }
+}
+
+///|
+fn ensure_helper_binary(
+  label : String,
+  mod_dir : String,
+  candidates : Array[String],
+) -> (String, Int64) raise TestFail {
+  let t0 = monotonic_ms()
+  for cand in candidates {
+    if path_exists(cand) {
+      return ("cached", monotonic_ms() - t0)
+    }
+  }
+  let build_res = unwrap_res(
+    exec_stdio(
+      ["moon", "build", "--target", "native", "--release"],
+      cwd=mod_dir,
+      timeout_ms=180000L,
+    ),
+  )
+  let elapsed = monotonic_ms() - t0
+  if build_res.timed_out || build_res.exit_code != 0 {
+    let err_tail = bound_diag_text(build_res.stderr, 2048)
+    raise TestFail(
+      "Failed to pre-build \{label} helper binary in \{mod_dir} (rc=\{build_res.exit_code}, timeout=\{build_res.timed_out}, elapsed=\{elapsed}ms): \{err_tail}",
+    )
+  }
+  for cand in candidates {
+    if path_exists(cand) {
+      return ("built", elapsed)
+    }
+  }
+  raise TestFail(
+    "Helper binary \{label} not found after moon build in \{mod_dir} (elapsed=\{elapsed}ms)",
+  )
+}
+
+///|
+fn ensure_mcp_helper_binaries(platform_root : String) -> Unit raise TestFail {
+  let (agentic_state, agentic_ms) = ensure_helper_binary(
+    "agentic",
+    platform_root + "/libs/cli",
+    [
+      platform_root +
+      "/libs/cli/_build/native/release/build/hoskinson/agentic_cli/cmd/cmd.exe",
+      platform_root + "/libs/cli/_build/native/release/build/cmd/cmd.exe",
+    ],
+  )
+  let (wiki_state, wiki_ms) = ensure_helper_binary(
+    "wiki-tool",
+    platform_root + "/llm-wiki/tools/mbt",
+    [
+      platform_root + "/llm-wiki/tools/mbt/_build/native/release/build/cmd/cmd.exe",
+      platform_root +
+      "/llm-wiki/tools/mbt/_build/native/release/build/hoskinson/selune_wiki/cmd/cmd.exe",
+    ],
+  )
+  println(
+    "[PHASE] MCP helper binaries ready (agentic=\{agentic_state}:\{agentic_ms}ms, wiki-tool=\{wiki_state}:\{wiki_ms}ms)",
+  )
+}
+
+///|
+fn create_unique_run_dir() -> String raise TestFail {
+  let base_dir = match @env.get_env_vars().get("TMPDIR") {
+    Some(td) if td.length() > 0 && is_dir_writable(td) => trim_trailing_slash(td)
+    _ => if is_dir_writable("/mnt/ai-scratch") { "/mnt/ai-scratch" } else { "/tmp" }
+  }
+  let tmpl = base_dir + "/mbt-mcp-stateless-XXXXXX"
   let created = unwrap_res(mkdtemp(tmpl))
   unwrap_res(realpath_of(created))
 }
@@ -649,6 +742,15 @@ fn test_stdio(
       ]),
     ),
   ])
+  let req_labels = [
+    "1:server/discover",
+    "2:tools/list",
+    "3:agentic_lock",
+    "4:agentic_find",
+    "5:agentic_wiki_sim_show",
+    "6:agentic_propose(deny)",
+    "7:agentic_commit(deny)",
+  ]
   let stdin_payload = req1.stringify() +
     "\n" +
     req2.stringify() +
@@ -670,19 +772,49 @@ fn test_stdio(
         repo,
       ],
       stdin_text=stdin_payload,
-      timeout_ms=30000L,
+      timeout_ms=60000L,
     ),
   )
+  let raw_lines = split_non_empty_lines(res.stdout)
+  let progress_buf = StringBuilder()
+  for i = 0; i < req_labels.length(); i = i + 1 {
+    if i > 0 {
+      progress_buf.write_string(", ")
+    }
+    progress_buf.write_string(req_labels[i])
+    if i < raw_lines.length() {
+      let t_str = if i < res.frame_times_ms.length() && res.frame_times_ms[i] >= 0L {
+        "\{res.frame_times_ms[i]}ms"
+      } else {
+        "ok"
+      }
+      progress_buf.write_string("=" + t_str)
+    } else {
+      progress_buf.write_string("=PENDING")
+    }
+  }
+  let progress_summary = progress_buf.to_string()
+  let last_completed = if raw_lines.length() == 0 {
+    "none"
+  } else if raw_lines.length() <= req_labels.length() {
+    req_labels[raw_lines.length() - 1]
+  } else {
+    "frame[\{raw_lines.length()}]"
+  }
+  let stalled_on = if raw_lines.length() < req_labels.length() {
+    req_labels[raw_lines.length()]
+  } else {
+    "transport_shutdown_eof"
+  }
   check(
     counters,
     !res.timed_out && res.exit_code == 0,
-    "stdio process failed (rc=\{res.exit_code}, timeout=\{res.timed_out}): \{res.stderr}",
+    "stdio process failed (rc=\{res.exit_code}, timeout=\{res.timed_out}, elapsed=\{res.elapsed_ms}ms, completed=\{raw_lines.length()}/\{req_labels.length()}, last_completed=\{last_completed}, stalled_on=\{stalled_on}, progress=[\{progress_summary}]): stderr=\{bound_diag_text(res.stderr, 2048)} | stdout_tail=\{bound_diag_text(res.stdout, 1024)}",
   )
-  let raw_lines = split_non_empty_lines(res.stdout)
   check(
     counters,
     raw_lines.length() == 7,
-    "Expected 7 stdio JSON-RPC response lines, got \{raw_lines.length()}: \{res.stdout}",
+    "Expected 7 stdio JSON-RPC response lines, got \{raw_lines.length()} (elapsed=\{res.elapsed_ms}ms, progress=[\{progress_summary}]): \{bound_diag_text(res.stdout, 1024)}",
   )
   let l0 = parse_json_or_fail(raw_lines[0], "stdio[0]")
   let l1 = parse_json_or_fail(raw_lines[1], "stdio[1]")
@@ -778,7 +910,7 @@ fn test_stdio(
   )
   counters.groups_passed = counters.groups_passed + 1
   println(
-    "[PASS] MCP stdio stateless round-trip + Gap L7/P1 #4 read_only no-mutation enforcement (discover + 21 sorted tools + unindexed RO no-publish + write -32020 deny)",
+    "[PASS] MCP stdio stateless round-trip + Gap L7/P1 #4 read_only no-mutation enforcement (7/7 requests, elapsed=\{res.elapsed_ms}ms: \{progress_summary})",
   )
 }
 
@@ -856,13 +988,13 @@ fn test_read_only_no_landing_recovery_or_mutation(
     exec_stdio(
       [mcp_bin, "--transport", "stdio", "--repo", ro_repo, "--allow-repo", ro_repo],
       stdin_text=req_find.stringify() + "\n",
-      timeout_ms=30000L,
+      timeout_ms=60000L,
     ),
   )
   check(
     counters,
-    proc.exit_code == 0,
-    "P1 #4 stdio process failed: \{proc.stderr}",
+    !proc.timed_out && proc.exit_code == 0,
+    "P1 #4 stdio process failed (rc=\{proc.exit_code}, timeout=\{proc.timed_out}, elapsed=\{proc.elapsed_ms}ms): \{bound_diag_text(proc.stderr, 2048)}",
   )
   let lines = split_non_empty_lines(proc.stdout)
   check(counters, lines.length() == 1, "Expected 1 stdio response line")
@@ -1589,8 +1721,12 @@ fn run_http_multi_replica_body(
       "drift_count=0\n",
     )
     write_text_file(
+      wdir + "/sim/observations/2026-11-29.txt",
+      "drift_count=0\n",
+    )
+    write_text_file(
       wdir + "/sim/stale-metric-drift.md",
-      "---\nid: stale-metric-drift\nroot_cause: Documentation counts drifted from measured runtime totals\nopened: 2026-11-28\naliases:\n---\n# stale-metric-drift\n\nEnsure counts match measured test outputs without truncation.\n\n## A1 | date=2026-11-28 | audit=r1 | lane=mcp | model=test | state=deployed | recorded=2026-11-28T12:00 | deployed_at=2026-11-28T12:00\n- edit: Wired pure-MoonBit MCP server\n- why: Eliminate Node gateway drift\n- predict: drift_count == 0\n- observed: 2026-11-28T12:05 | met | drift_count=0 | verified | src llm-wiki/sim/observations/2026-11-28.txt\n",
+      "---\nid: stale-metric-drift\nroot_cause: Documentation counts drifted from measured runtime totals\nopened: 2026-11-28\naliases:\n---\n# stale-metric-drift\n\nEnsure counts match measured test outputs without truncation.\n\n## A1 | date=2026-11-28 | audit=r1 | lane=mcp | model=test | state=deployed | recorded=2026-11-28T12:00 | deployed_at=2026-11-28T12:00\n- edit: Wired pure-MoonBit MCP server\n- why: Eliminate Node gateway drift\n- predict: drift_count == 0\n- observed: 2026-11-28T12:05 | met | drift_count=0 | verified | src llm-wiki/sim/observations/2026-11-28.txt\n- recheck: 2026-11-29T12:10 | met | drift_count=0 | window 2026-11-28T12:05..2026-11-29T12:10 | streak=2 | src llm-wiki/sim/observations/2026-11-29.txt\n- window: 24h\n- evidence: commit:HEAD:moon.mod\n",
     )
     let sim_idx_res = unwrap_res(
       exec_stdio(
@@ -2729,6 +2865,7 @@ fn run_all(
   run_dir : String,
 ) -> Unit raise TestFail {
   let mcp_bin = locate_mcp_server_bin(platform_root)
+  ensure_mcp_helper_binaries(platform_root)
   let repo = setup_repo(platform_root, run_dir)
   test_stdio(counters, mcp_bin, repo)
   test_read_only_no_landing_recovery_or_mutation(counters, platform_root, mcp_bin, run_dir)

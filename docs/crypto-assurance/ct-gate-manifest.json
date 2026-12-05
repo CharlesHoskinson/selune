@@ -1,0 +1,188 @@
+{
+  "schema": "selune.ct-gate.manifest.v1",
+  "schema_version": 1,
+  "primitive_family": "silverfire-ecdsa-v032",
+  "evidence_ceiling": "L2",
+  "honest_scope_note": "Observed compiled-code CT verification across GCC assembly, Clang assembly, Clang LLVM IR, and linked objdump disassembly under native L2 ceiling. Hardware timing assumptions (A1-A5) and SafeGCD30 mathematical bounds (V032-H-003) remain explicitly open.",
+  "target_pin": {
+    "target_id": "silverfire-ecdsa-v032-native",
+    "allowed_arches": [
+      "aarch64",
+      "x86_64"
+    ],
+    "compiler_pins": {
+      "gcc_version_prefix": "gcc",
+      "clang_version_prefix": "clang version",
+      "objdump_version_prefix": "GNU objdump",
+      "moon_version_prefix": "moon "
+    }
+  },
+  "required_tools": [
+    "gcc",
+    "clang",
+    "objdump",
+    "jq",
+    "sha256sum"
+  ],
+  "required_stages": [
+    "gcc_asm",
+    "clang_asm",
+    "clang_llvm_ir",
+    "linked_objdump"
+  ],
+  "c_units": [
+    {
+      "id": "mbcrypto_ct_helpers",
+      "source": "libs/crypto_ffi/csrc/mbcrypto.c",
+      "arch": "all",
+      "policy_mode": "symbol_table",
+      "cflags": [
+        "-std=c11",
+        "-O2"
+      ],
+      "include_dirs": [
+        "libs/crypto_ffi/csrc"
+      ],
+      "symbols": [
+        {
+          "name": "mbcrypto_rfc6979_select_candidate_ct",
+          "policy": "zero_branch",
+          "forbid_secret_alloca": true
+        },
+        {
+          "name": "mbcrypto_safegcd62_divsteps_ct",
+          "policy": "zero_branch",
+          "forbid_secret_alloca": true
+        },
+        {
+          "name": "mbcrypto_ct_modinv_u256",
+          "policy": "zero_branch",
+          "forbid_secret_alloca": true
+        }
+      ]
+    },
+    {
+      "id": "jasmin_arm64_secp256k1_field_ct",
+      "source": "libs/crypto_jasmin/csrc/aarch64/secp256k1_field_ct.c",
+      "arch": "aarch64",
+      "policy_mode": "arm64_field",
+      "cflags": [
+        "-std=c11",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fno-lto",
+        "-mgeneral-regs-only"
+      ],
+      "include_dirs": [
+        "libs/crypto_jasmin/csrc",
+        "libs/crypto_jasmin/csrc/aarch64"
+      ],
+      "symbols": []
+    },
+    {
+      "id": "jasmin_arm64_p256_field_ct",
+      "source": "libs/crypto_jasmin/csrc/aarch64/p256_field_ct.c",
+      "arch": "aarch64",
+      "policy_mode": "arm64_field",
+      "cflags": [
+        "-std=c11",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fno-lto",
+        "-mgeneral-regs-only"
+      ],
+      "include_dirs": [
+        "libs/crypto_jasmin/csrc",
+        "libs/crypto_jasmin/csrc/aarch64"
+      ],
+      "symbols": []
+    },
+    {
+      "id": "jasmin_arm64_secp256k1_point_ct",
+      "source": "libs/crypto_jasmin/csrc/aarch64/secp256k1_point_ct.c",
+      "arch": "aarch64",
+      "policy_mode": "arm64_point",
+      "cflags": [
+        "-std=c11",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fno-lto",
+        "-mgeneral-regs-only"
+      ],
+      "include_dirs": [
+        "libs/crypto_jasmin/csrc",
+        "libs/crypto_jasmin/csrc/aarch64"
+      ],
+      "symbols": []
+    },
+    {
+      "id": "jasmin_arm64_p256_point_ct",
+      "source": "libs/crypto_jasmin/csrc/aarch64/p256_point_ct.c",
+      "arch": "aarch64",
+      "policy_mode": "arm64_point",
+      "cflags": [
+        "-std=c11",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fno-lto",
+        "-mgeneral-regs-only"
+      ],
+      "include_dirs": [
+        "libs/crypto_jasmin/csrc",
+        "libs/crypto_jasmin/csrc/aarch64"
+      ],
+      "symbols": []
+    }
+  ],
+  "linked_objdump": {
+    "target_id": "silverfire_ct_target",
+    "allowed_arches": [
+      "aarch64",
+      "x86_64"
+    ],
+    "build_module_dir": "libs/silverfire_ct/ct_target",
+    "build_pkg": ".",
+    "binary_rel_path": "libs/silverfire_ct/ct_target/_build/native/release/build/hoskinson/silverfire_ct_target/silverfire_ct_target.exe",
+    "always_rebuild": true,
+    "reject_alternate_binary": true,
+    "watched_source_dirs": [
+      "libs/crypto_core",
+      "libs/crypto_custody",
+      "libs/crypto_field",
+      "libs/crypto_curve",
+      "libs/crypto_ffi/csrc",
+      "libs/crypto_ecdsa",
+      "libs/crypto_jasmin/csrc",
+      "libs/silverfire_ct/ct_target"
+    ],
+    "provenance_mode": "fresh_build_from_source_closure",
+    "expected_source_closure_sha256": "sha256:bd75c73a2d86a8771f056d5232856efc9157fa52e61bd5aae2387747adccbf8e",
+    "profile": "shipped-signer",
+    "extra_required_families": [
+      {
+        "name": "fe9_secp_mul_small_bounded",
+        "patterns": [
+          "fe9__secp__mul__small__bounded"
+        ]
+      },
+      {
+        "name": "fe9_secp_mul_small_ct",
+        "patterns": [
+          "fe9__secp__mul__small__ct"
+        ]
+      }
+    ],
+    "require_safegcd30": true,
+    "safegcd30_inlined_bindings": [],
+    "safegcd30_model_row_status": "open",
+    "require_fe9_small": true
+  }
+}

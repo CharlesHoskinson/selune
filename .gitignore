@@ -19,6 +19,8 @@ __pycache__/
 *.wasm
 !games/selunecraft/web/selunecraft_wasm_gc.wasm
 !site/play/selunecraft_wasm_gc.wasm
+!libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm
+!bindings/wasm-signer/dist/crypto_wasm_signer.wasm
 !plugins/**/wit/*.wit
 libs/syntax/bridge/mbt-ts-bridge
 libs/crypto_ffi/build/
@@ -48,6 +50,8 @@ docs/smt-solvers-study/raw/
 # Internal workflow briefs, local playtest scratch, and private reference notes
 SHARD-COMMON.md
 audit/
+!docs/silverfire-manual/audit/
+!docs/silverfire-manual/audit/**
 docs/WIKI-LLM-BRIEF.md
 games/selunecraft/*BRIEF.md
 games/selunecraft/playtest/
@@ -68,3 +72,15 @@ mars-site/_verify/
 .env
 .env.*
 libs/syntax/bridge/mbt-ts-bridge-asan
+
+# Fuzzing / Tribble ephemeral artifacts & coverage profiles
+crash-*
+leak-*
+timeout-*
+oom-*
+*.profraw
+*.profdata
+tools/tribble/mbt/_build/
+
+# Optional local external Plutus conformance suites (never committed)
+libs/cardano_cek/conformance/

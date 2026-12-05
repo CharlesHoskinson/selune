@@ -993,3 +993,710 @@ test "native integration: SIM audit hardening S1-S6, S10-S12, S14-S19" {
 
   host_rm_rf(tmp)
 }
+
+///|
+fn make_test_scratch_dir(prefix : String) -> String {
+  if fs_is_dir("/mnt/ai-scratch") {
+    let base = "/mnt/ai-scratch"
+    let (rc, out, _) = run_capture(
+      ["mktemp", "-d", base + "/" + prefix + "XXXXXX"],
+      base,
+    )
+    let p = @core.trim(out)
+    if rc == 0 && p.length() > 0 && fs_is_dir(p) {
+      return p
+    }
+  }
+  match host_mkdtemp(prefix) {
+    Some(d) => d
+    None => "/tmp/" + prefix + "fallback"
+  }
+}
+
+///|
+test "PR #7 integration: canonical UTC instants in observe/recheck/observe-due and conservative collector windows" {
+  let tmp = make_test_scratch_dir("selune-pr7-int-")
+  let repo = tmp
+  let wiki = @core.path_join(repo, "llm-wiki")
+  let sim = @core.path_join(wiki, "sim")
+
+  write_ok(@core.path_join(repo, "libs/pkg1/moon.mod"), "name = \"a/b\"\n")
+  write_ok(@core.path_join(repo, "toolchain.lock"), "quint = \"0.35.0\"\n")
+  let fake_tool = @core.path_join(wiki, "tools/wiki-tool")
+  write_ok(fake_tool, "#!/bin/sh\nexit 0\n")
+  ignore(run_capture(["chmod", "+x", fake_tool], repo))
+  write_ok(
+    @core.path_join(sim, "metrics.json"),
+    "{\"moon_manifest_syntax_errors\":{\"collector\":[\"llm-wiki/tools/wiki-tool\",\"sim\",\"collect\",\"--metric\",\"moon_manifest_syntax_errors\"],\"unit\":\"count\",\"description\":\"full-repo scan\"}}\n",
+  )
+  write_ok(
+    @core.path_join(sim, "observations/2026-11-28-collect.log"),
+    "=== collect 2026-11-28T16:05:00.9Z ===\nmoon_manifest_syntax_errors=0\n",
+  )
+
+  // Commit at exact whole second 16:05:00Z (strictly BEFORE 16:05:00.9Z)
+  ignore(run_capture(["git", "init"], repo))
+  ignore(run_capture(["git", "config", "user.name", "Test"], repo))
+  ignore(run_capture(["git", "config", "user.email", "test@local.invalid"], repo))
+  ignore(run_capture(["git", "add", "."], repo))
+  ignore(
+    run_capture(
+      [
+        "env", "GIT_AUTHOR_DATE=2026-11-28T16:05:00+00:00",
+        "GIT_COMMITTER_DATE=2026-11-28T16:05:00+00:00", "git", "commit", "-m",
+        "commit-at-exact-sec",
+      ],
+      repo,
+    ),
+  )
+
+  // Finding 7.1: Fractional start + negative offset select the exact same normalized UTC window
+  // and conservatively EXCLUDE the commit at 16:05:00Z (< 16:05:00.9Z).
+  let w_utc = resolve_collect_window(
+    repo,
+    Some("2026-11-28T16:05:00.900Z"),
+    Some("2026-11-29T16:05:00.900Z"),
+  )
+  let w_off = resolve_collect_window(
+    repo,
+    Some("2026-11-28 09:05:00.900-07:00"),
+    Some("2026-11-29 09:05:00.900-07:00"),
+  )
+  assert_false(w_utc.insufficient_coverage)
+  assert_false(w_off.insufficient_coverage)
+  assert_eq(w_utc.since, Some("2026-11-28T16:05:00.9Z"))
+  assert_eq(w_off.since, Some("2026-11-28T16:05:00.9Z"))
+  assert_eq(w_utc.until, Some("2026-11-29T16:05:00.9Z"))
+  assert_eq(w_off.until, Some("2026-11-29T16:05:00.9Z"))
+  assert_eq(w_utc.window_commits, 0)
+  assert_eq(w_off.window_commits, 0)
+
+  // Finding 7.1: Sub-second window unresolvable by git's 1s clock returns insufficient_coverage (exit 5)
+  let w_sub = resolve_collect_window(
+    repo,
+    Some("2026-11-28T16:05:00.100Z"),
+    Some("2026-11-28T16:05:00.900Z"),
+  )
+  assert_true(w_sub.insufficient_coverage)
+  assert_eq(
+    run_sim_collect(
+      wiki,
+      Some("moon_manifest_syntax_errors"),
+      Some("2026-11-28T16:05:00.100Z"),
+      Some("2026-11-28T16:05:00.900Z"),
+      None,
+      false,
+    ),
+    5,
+  )
+
+  // Create entry with attempt recorded at 16:05:00.500Z
+  assert_eq(
+    run_sim_new(
+      wiki,
+      "frac-cli-test",
+      "Canonical UTC precision test",
+      None,
+      Some("2026-11-28"),
+    ),
+    0,
+  )
+  assert_eq(
+    run_sim_attempt(
+      wiki,
+      "frac-cli-test",
+      "Enforce fractional instants",
+      "Prevent early window closure",
+      ["moon_manifest_syntax_errors == 0"],
+      "2026-11-28,r1,core,example",
+      false,
+      None,
+      None,
+      Some("toolchain.lock"),
+      Some("24h"),
+      [],
+      false,
+      Some("2026-11-28 09:05:00.500-07:00"),
+      now_override=Some("2026-11-28T16:05:00.500Z"),
+    ),
+    0,
+  )
+
+  // Finding 7.2: Wall-clock fractional comparison rejects .600Z > .500Z (future) and .400Z < .500Z (past without --backfilled)
+  assert_eq(
+    run_sim_observe(
+      wiki,
+      "frac-cli-test",
+      1,
+      "Future fraction",
+      ["0"],
+      "llm-wiki/sim/observations/2026-11-28-collect.log",
+      None,
+      Some("2026-11-28T16:05:00.600Z"),
+      false,
+      allow_uncommitted=true,
+      now_override=Some("2026-11-28T16:05:00.500Z"),
+    ),
+    2,
+  )
+  assert_eq(
+    run_sim_observe(
+      wiki,
+      "frac-cli-test",
+      1,
+      "Past fraction without backfilled",
+      ["0"],
+      "llm-wiki/sim/observations/2026-11-28-collect.log",
+      None,
+      Some("2026-11-28T16:05:00.400Z"),
+      false,
+      allow_uncommitted=true,
+      now_override=Some("2026-11-28T16:05:00.500Z"),
+    ),
+    2,
+  )
+  // Finding 7.2: Even with --backfilled, observation at 16:05:00.400Z precedes recorded 16:05:00.500Z -> REJECTED!
+  assert_eq(
+    run_sim_observe(
+      wiki,
+      "frac-cli-test",
+      1,
+      "Before recorded fraction",
+      ["0"],
+      "llm-wiki/sim/observations/2026-11-28-collect.log",
+      None,
+      Some("2026-11-28T16:05:00.400Z"),
+      false,
+      backfilled=true,
+      allow_uncommitted=true,
+      now_override=Some("2026-11-28T16:05:00.900Z"),
+    ),
+    2,
+  )
+
+  // Findings 7-2 & 7-3: Space-separated negative-offset fractional observe --at MUST write canonical UTC
+  assert_eq(
+    run_sim_observe(
+      wiki,
+      "frac-cli-test",
+      1,
+      "Canonical UTC observe",
+      ["0"],
+      "llm-wiki/sim/observations/2026-11-28-collect.log",
+      None,
+      Some("2026-11-28 09:05:00.900-07:00"),
+      false,
+      allow_uncommitted=true,
+      now_override=Some("2026-11-28T16:05:00.900Z"),
+    ),
+    0,
+  )
+  match load_sim_entry_by_id(wiki, "frac-cli-test") {
+    Ok(e0) => {
+      assert_true(e0.attempts[0].observed().has_prefix("2026-11-28T16:05:00.9Z | "))
+      assert_eq(e0.attempts[0].head_or("recorded", ""), "2026-11-28T16:05:00.5Z")
+    }
+    Err(msg) => {
+      host_rm_rf(tmp)
+      fail(msg)
+    }
+  }
+
+  // Finding 7.2: Recheck earlier within recorded second (16:05:00.400Z < 16:05:00.500Z) MUST fail
+  assert_eq(
+    run_sim_recheck(
+      wiki,
+      "frac-cli-test",
+      Some(1),
+      Some("2026-11-28T16:05:00.400Z"),
+      true,
+      backfilled=true,
+      now_override=Some("2026-11-28T16:06:00Z"),
+    ),
+    2,
+  )
+
+  // Findings 7-1 & 7-3: Space-separated recheck at next-day .120 (86399.22s < 86400s):
+  // MUST canonicalize without space AND keep streak == 1 (NOT close 24h window early)!
+  assert_eq(
+    run_sim_recheck(
+      wiki,
+      "frac-cli-test",
+      Some(1),
+      Some("2026-11-29 16:05:00.120"),
+      false,
+      now_override=Some("2026-11-29T16:05:00.120Z"),
+    ),
+    0,
+  )
+  match load_sim_entry_by_id(wiki, "frac-cli-test") {
+    Ok(e1) => {
+      let rcs = e1.attempts[0].all("recheck")
+      assert_eq(rcs.length(), 1)
+      assert_true(rcs[0].has_prefix("2026-11-29T16:05:00.12Z | "))
+      assert_true(rcs[0].contains("window 2026-11-28T16:05:00.9Z..2026-11-29T16:05:00.12Z"))
+      assert_eq(e1.attempts[0].streak(), 1)
+      assert_eq(e1.status(), "open")
+    }
+    Err(msg) => {
+      host_rm_rf(tmp)
+      fail(msg)
+    }
+  }
+
+  // Exact 24h later expressed via negative offset (-06:00) -> promotes to streak 2 & fixed!
+  assert_eq(
+    run_sim_recheck(
+      wiki,
+      "frac-cli-test",
+      Some(1),
+      Some("2026-11-29T10:05:00.900-06:00"),
+      false,
+      now_override=Some("2026-11-29T16:05:00.900Z"),
+    ),
+    0,
+  )
+  match load_sim_entry_by_id(wiki, "frac-cli-test") {
+    Ok(e2) => {
+      assert_eq(e2.attempts[0].streak(), 2)
+      assert_eq(e2.status(), "fixed")
+    }
+    Err(msg) => {
+      host_rm_rf(tmp)
+      fail(msg)
+    }
+  }
+
+  // Finding 7.2: Scheduled observe-due on pending attempt with fractional negative-offset start:
+  // at 86399.22s MUST stay pending; at 86400.0s observes with canonical UTC stamp!
+  assert_eq(
+    run_sim_new(
+      wiki,
+      "frac-due-test",
+      "Scheduled initial observe-due fractional test",
+      None,
+      Some("2026-11-28"),
+    ),
+    0,
+  )
+  assert_eq(
+    run_sim_attempt(
+      wiki,
+      "frac-due-test",
+      "Deploy fractional pending",
+      "Verify observe-due initial window",
+      ["moon_manifest_syntax_errors == 0"],
+      "2026-11-28,r1,core,example",
+      false,
+      None,
+      None,
+      Some("toolchain.lock"),
+      Some("24h"),
+      [],
+      false,
+      Some("2026-11-28T09:05:00.900-07:00"),
+      now_override=Some("2026-11-28T16:05:00.900Z"),
+    ),
+    0,
+  )
+  assert_eq(
+    run_sim_observe_due(wiki, Some("2026-11-29T16:05:00.120Z"), false),
+    0,
+  )
+  match load_sim_entry_by_id(wiki, "frac-due-test") {
+    Ok(ed1) => assert_true(ed1.attempts[0].is_pending())
+    Err(msg) => {
+      host_rm_rf(tmp)
+      fail(msg)
+    }
+  }
+  assert_eq(
+    run_sim_observe_due(wiki, Some("2026-11-29T10:05:00.900-06:00"), false),
+    0,
+  )
+  match load_sim_entry_by_id(wiki, "frac-due-test") {
+    Ok(ed2) => {
+      assert_false(ed2.attempts[0].is_pending())
+      assert_true(ed2.attempts[0].observed().has_prefix("2026-11-29T16:05:00.9Z | "))
+      assert_true(
+        ed2.attempts[0]
+        .observed()
+        .contains("window 2026-11-28T16:05:00.9Z..2026-11-29T16:05:00.9Z"),
+      )
+    }
+    Err(msg) => {
+      host_rm_rf(tmp)
+      fail(msg)
+    }
+  }
+
+  host_rm_rf(tmp)
+}
+
+///|
+test "Issue #4 integration: trusted append-only git baseline (all 7 regression cases + shallow clone + worktree + CLI flags)" {
+  let tmp = make_test_scratch_dir("selune-issue4-int-")
+  let repo = @core.path_join(tmp, "repo")
+  let wiki = @core.path_join(repo, "llm-wiki")
+  let wdir = @core.path_join(wiki, "wiki")
+  let sim = @core.path_join(wiki, "sim")
+  let long_pad = " This paragraph provides sufficient detail for structural lint."
+
+  // Build a complete, clean wiki + SIM repository for Commit A (trusted baseline)
+  let spec_path = @core.path_join(repo, "SPEC.md")
+  write_ok(spec_path, "# Spec\n")
+  let spec_sha = match sha256_file_hex(spec_path) {
+    Some(h) => h
+    None => {
+      host_rm_rf(tmp)
+      fail("sha256 failed")
+    }
+  }
+  write_ok(@core.path_join(repo, "libs/pkg1/moon.mod"), "name = \"a/b\"\n")
+  write_ok(
+    @core.path_join(@core.path_join(wiki, "raw"), "SOURCES.tsv"),
+    "path\ttype\tdate\tnote\tsha256\nSPEC.md\tspec\t2026-11-28\tSeed\t" +
+    spec_sha +
+    "\n",
+  )
+  write_ok(
+    @core.path_join(wdir, "overview.md"),
+    "---\ntitle: Overview\ntype: overview\ntags: overview\nsources: SPEC.md\nlast_updated: 2026-11-28\n---\n\n# Overview\n\nLinks [[primary-spec]]." +
+    long_pad +
+    "\n",
+  )
+  write_ok(
+    @core.path_join(@core.path_join(wdir, "sources"), "primary-spec.md"),
+    "---\ntitle: Primary Spec\ntype: source\ntags: spec\nsources: SPEC.md\nlast_updated: 2026-11-28\ndate: 2026-11-28\nsource_file: SPEC.md\nsource_url: local\n---\n\n# Primary Spec\n\nPrimary spec summary." +
+    long_pad +
+    "\n",
+  )
+  let log_path = @core.path_join(wdir, "log.md")
+  let log_a = "# Rolling Log\n\n## [2026-11-28 10:00] ingest | Seed\n- Added `primary-spec`.\n"
+  write_ok(log_path, log_a)
+  write_ok(@core.path_join(wiki, "CLAUDE.md"), "# Schema\n\nClean.\n")
+
+  let fake_tool = @core.path_join(wiki, "tools/wiki-tool")
+  write_ok(fake_tool, "#!/bin/sh\nexit 0\n")
+  ignore(run_capture(["chmod", "+x", fake_tool], repo))
+  write_ok(
+    @core.path_join(sim, "metrics.json"),
+    "{\"moon_manifest_syntax_errors\":{\"collector\":[\"llm-wiki/tools/wiki-tool\",\"sim\",\"collect\",\"--metric\",\"moon_manifest_syntax_errors\"],\"unit\":\"count\",\"description\":\"scan\"}}\n",
+  )
+  write_ok(
+    @core.path_join(sim, "observations/2026-11-28-collect.log"),
+    "=== collect 2026-11-28T15:30:00Z ===\nmoon_manifest_syntax_errors=0\n",
+  )
+  let sim_entry_path = @core.path_join(sim, "append-guard.md")
+  let sim_entry_a =
+    #|---
+    #|id: append-guard
+    #|root_cause: Trusted baseline guard test
+    #|opened: 2026-11-28
+    #|aliases:
+    #|---
+    #|# append-guard
+    #|
+    #|## A1 | date=2026-11-28 | audit=r1 | lane=core | model=example | state=deployed | recorded=2026-11-28T15:00:00Z | deployed_at=2026-11-28T15:00:00Z | written_at=2026-11-28T15:00:00Z
+    #|- edit: Enforce trusted baseline
+    #|- why: Prevent committed history rewrites
+    #|- predict: moon_manifest_syntax_errors == 0
+    #|- observed: 2026-11-28T15:30:00Z | met | moon_manifest_syntax_errors=0 | Initial trusted observation | written_at=2026-11-28T15:30:00Z | src llm-wiki/sim/observations/2026-11-28-collect.log
+    #|- recheck: 2026-11-29T15:35:00Z | met | moon_manifest_syntax_errors=0 | window 2026-11-28T15:30:00Z..2026-11-29T15:35:00Z | streak=2 | written_at=2026-11-29T15:35:00Z | src llm-wiki/sim/observations/2026-11-28-collect.log
+    #|- window: 24h
+    #|- evidence: path:SPEC.md
+    #|
+  write_ok(sim_entry_path, sim_entry_a)
+  assert_eq(run_sim_index(wiki), 0)
+  // Generate clean wiki/index.md before Commit A
+  match compute_wiki_lint(wiki, true) {
+    Ok((rep_init, _, _, _)) => assert_eq(rep_init.failing_categories(), [])
+    Err(msg) => {
+      host_rm_rf(tmp)
+      fail("init lint err: " + msg)
+    }
+  }
+
+  ignore(run_capture(["git", "init", "-b", "master"], repo))
+  ignore(run_capture(["git", "config", "user.name", "Test"], repo))
+  ignore(run_capture(["git", "config", "user.email", "test@local.invalid"], repo))
+  ignore(run_capture(["git", "add", "."], repo))
+  ignore(run_capture(["git", "commit", "-m", "commit-A-trusted"], repo))
+  let (_, sha_a_raw, _) = run_git(repo, ["rev-parse", "HEAD"])
+  let sha_a = @core.trim(sha_a_raw)
+
+  // --- CASE 1: Commit B rewrites historical SIM observed: line AND wiki/log.md ---
+  write_ok(
+    log_path,
+    "# Rolling Log\n\n## [2026-11-28 10:00] ingest | Rewritten seed in commit B\n- Rewrote `primary-spec`.\n",
+  )
+  write_ok(
+    sim_entry_path,
+    @core.replace_all(
+      sim_entry_a,
+      "Initial trusted observation",
+      "Rewritten committed observation",
+    ),
+  )
+  assert_eq(run_sim_index(wiki), 0)
+  ignore(run_capture(["git", "add", "."], repo))
+  ignore(run_capture(["git", "commit", "-m", "commit-B-rewrite"], repo))
+  let (_, sha_b_raw, _) = run_git(repo, ["rev-parse", "HEAD"])
+  let sha_b = @core.trim(sha_b_raw)
+
+  let strict_a : BaselineConfig = {
+    baseline_ref: Some(sha_a),
+    require_baseline: true,
+  }
+  match compute_wiki_lint(wiki, false, baseline=strict_a) {
+    Ok((rep_b, _, _, _)) => {
+      assert_true(rep_b.failing_categories().contains("log_format"))
+      assert_true(rep_b.failing_categories().contains("sim"))
+      assert_eq(rep_b.baseline_sha, sha_a)
+    }
+    Err(msg) => {
+      host_rm_rf(tmp)
+      fail(msg)
+    }
+  }
+  let sim_rep_b = compute_sim_lint(wiki, 7, Some("2026-11-29T16:00:00Z"), baseline=strict_a)
+  assert_true(sim_rep_b.failures.length() >= 1)
+  assert_true(sim_rep_b.failures[0].contains("append-only history violation"))
+  assert_eq(
+    run_cli([
+      "wiki-tool", "--root", wiki, "lint", "--baseline-ref", sha_a, "--require-baseline",
+    ]),
+    1,
+  )
+  assert_eq(
+    run_cli([
+      "wiki-tool", "--root", wiki, "sim", "lint", "--baseline-ref", sha_a, "--require-baseline",
+    ]),
+    1,
+  )
+
+  // --- CASE 2: Vacuous self-comparison (HEAD or sha_b in strict mode) MUST FAIL ---
+  let strict_head : BaselineConfig = {
+    baseline_ref: Some("HEAD"),
+    require_baseline: true,
+  }
+  let sim_vac = compute_sim_lint(wiki, 7, Some("2026-11-29T16:00:00Z"), baseline=strict_head)
+  assert_true(sim_vac.failures.length() >= 1)
+  assert_true(sim_vac.failures[0].contains("vacuous append-only baseline"))
+  assert_eq(
+    run_cli([
+      "wiki-tool", "--root", wiki, "lint", "--baseline-ref", "HEAD", "--require-baseline",
+    ]),
+    1,
+  )
+  assert_eq(
+    run_cli([
+      "wiki-tool", "--root", wiki, "sim", "lint", "--baseline-ref", sha_b, "--require-baseline",
+    ]),
+    1,
+  )
+
+  // --- CASE 6 (shallow clone): --depth 1 clone missing Commit A MUST FAIL CLOSED ---
+  let shallow_dir = @core.path_join(tmp, "shallow")
+  ignore(
+    run_capture(
+      ["git", "clone", "--depth", "1", "file://" + repo, shallow_dir],
+      tmp,
+    ),
+  )
+  let shallow_wiki = @core.path_join(shallow_dir, "llm-wiki")
+  let shallow_sim = compute_sim_lint(
+    shallow_wiki,
+    7,
+    Some("2026-11-29T16:00:00Z"),
+    baseline=strict_a,
+  )
+  assert_true(shallow_sim.failures.length() >= 1)
+  assert_true(shallow_sim.failures[0].contains("cannot resolve trusted baseline commit"))
+
+  // --- CASE 6 (linked worktree): git rev-parse --show-toplevel catches commit B rewrite ---
+  let wt_dir = @core.path_join(tmp, "worktree-b")
+  ignore(run_git(repo, ["worktree", "add", "--detach", wt_dir, sha_b]))
+  let wt_wiki = @core.path_join(wt_dir, "llm-wiki")
+  assert_eq(
+    run_cli([
+      "wiki-tool", "--root", wt_wiki, "lint", "--baseline-ref", sha_a, "--require-baseline",
+    ]),
+    1,
+  )
+  ignore(run_git(repo, ["worktree", "remove", "--force", wt_dir]))
+
+  // --- CASE 3: Clean append-only Commit C on A PASSES ---
+  ignore(run_git(repo, ["checkout", "-b", "clean-append", sha_a]))
+  write_ok(
+    log_path,
+    log_a + "\n## [2026-11-29 16:00] build | Clean append\n- Appended entry.\n",
+  )
+  write_ok(
+    @core.path_join(wdir, "overview.md"),
+    "---\ntitle: Overview\ntype: overview\ntags: overview\nsources: SPEC.md\nlast_updated: 2026-11-29\n---\n\n# Overview\n\nLinks [[primary-spec]]." +
+    long_pad +
+    "\n",
+  )
+  write_ok(
+    sim_entry_path,
+    sim_entry_a +
+    "- recheck: 2026-11-30T15:40:00Z | met | moon_manifest_syntax_errors=0 | window 2026-11-29T15:35:00Z..2026-11-30T15:40:00Z | streak=3 | written_at=2026-11-30T15:40:00Z | src llm-wiki/sim/observations/2026-11-28-collect.log\n",
+  )
+  assert_eq(run_sim_index(wiki), 0)
+  ignore(run_capture(["git", "add", "."], repo))
+  ignore(run_capture(["git", "commit", "-m", "commit-C-clean-append"], repo))
+
+  match compute_wiki_lint(wiki, false, baseline=strict_a) {
+    Ok((rep_c, _, _, _)) => {
+      assert_eq(rep_c.failing_categories(), [])
+      assert_eq(rep_c.baseline_sha, sha_a)
+    }
+    Err(msg) => {
+      host_rm_rf(tmp)
+      fail(msg)
+    }
+  }
+  assert_eq(
+    run_cli([
+      "wiki-tool", "--root", wiki, "lint", "--baseline-ref", sha_a, "--require-baseline",
+    ]),
+    0,
+  )
+  assert_eq(
+    run_cli([
+      "wiki-tool", "--root", wiki, "sim", "lint", "--baseline-ref", sha_a, "--require-baseline",
+    ]),
+    0,
+  )
+
+  // --- CASE 6 (non-ancestor): Commit B on master is NOT an ancestor of clean-append HEAD ---
+  let non_anc_cfg : BaselineConfig = {
+    baseline_ref: Some(sha_b),
+    require_baseline: true,
+  }
+  let rep_non_anc = compute_sim_lint(
+    wiki,
+    7,
+    Some("2026-11-30T16:00:00Z"),
+    baseline=non_anc_cfg,
+  )
+  assert_true(rep_non_anc.failures.length() >= 1)
+  assert_true(rep_non_anc.failures[0].contains("not an ancestor of HEAD"))
+
+  // --- CASE 6 (bogus / all-zero / missing in strict vs non-strict mode + malformed CLI flags) ---
+  let zero_sha = "0000000000000000000000000000000000000000"
+  let zero_strict : BaselineConfig = {
+    baseline_ref: Some(zero_sha),
+    require_baseline: true,
+  }
+  let zero_local : BaselineConfig = {
+    baseline_ref: Some(zero_sha),
+    require_baseline: false,
+  }
+  let rep_z_strict = compute_sim_lint(wiki, 7, Some("2026-11-30T16:00:00Z"), baseline=zero_strict)
+  assert_true(rep_z_strict.failures.length() >= 1)
+  assert_true(rep_z_strict.failures[0].contains("all-zeros"))
+  let rep_z_local = compute_sim_lint(wiki, 7, Some("2026-11-30T16:00:00Z"), baseline=zero_local)
+  assert_eq(rep_z_local.failures, [])
+  assert_true(rep_z_local.warnings.length() >= 1)
+
+  let bogus_strict : BaselineConfig = {
+    baseline_ref: Some("nonexistent-baseline-ref-xyz"),
+    require_baseline: true,
+  }
+  let bogus_local : BaselineConfig = {
+    baseline_ref: Some("nonexistent-baseline-ref-xyz"),
+    require_baseline: false,
+  }
+  assert_true(
+    compute_sim_lint(wiki, 7, Some("2026-11-30T16:00:00Z"), baseline=bogus_strict).failures.length() >=
+    1,
+  )
+  let rep_bogus_local = compute_sim_lint(
+    wiki,
+    7,
+    Some("2026-11-30T16:00:00Z"),
+    baseline=bogus_local,
+  )
+  assert_eq(rep_bogus_local.failures, [])
+  assert_true(rep_bogus_local.warnings.length() >= 1)
+
+  let missing_strict : BaselineConfig = {
+    baseline_ref: None,
+    require_baseline: true,
+  }
+  assert_true(
+    compute_sim_lint(wiki, 7, Some("2026-11-30T16:00:00Z"), baseline=missing_strict).failures.length() >=
+    1,
+  )
+
+  // CLI argument rejection: missing value, empty ref, flag-like ref, conflicting refs
+  assert_eq(run_cli(["wiki-tool", "--root", wiki, "lint", "--baseline-ref"]), 2)
+  assert_eq(run_cli(["wiki-tool", "--root", wiki, "lint", "--baseline-ref="]), 2)
+  assert_eq(run_cli(["wiki-tool", "--root", wiki, "lint", "--baseline-ref", "-bad"]), 2)
+  assert_eq(
+    run_cli([
+      "wiki-tool", "--root", wiki, "sim", "lint", "--baseline-ref", sha_a, "--baseline-ref",
+      sha_b,
+    ]),
+    2,
+  )
+
+  // --- CASE 4: Deleting a protected SIM entry OR wiki/log.md FAILS ---
+  ignore(run_git(repo, ["checkout", "-b", "del-sim", sha_a]))
+  fs_remove_file_opt(sim_entry_path)
+  ignore(run_capture(["git", "add", "-A"], repo))
+  ignore(run_capture(["git", "commit", "-m", "commit-D1-delete-sim"], repo))
+  let rep_del_sim = compute_sim_lint(wiki, 7, Some("2026-11-30T16:00:00Z"), baseline=strict_a)
+  assert_true(rep_del_sim.failures.length() >= 1)
+  assert_true(rep_del_sim.failures[0].contains("protected SIM entry deleted"))
+  assert_eq(
+    run_cli([
+      "wiki-tool", "--root", wiki, "lint", "--baseline-ref", sha_a, "--require-baseline",
+    ]),
+    1,
+  )
+  // Deleting wiki/log.md ALSO fails closed naming log.md
+  fs_remove_file_opt(log_path)
+  match compute_wiki_lint(wiki, false, baseline=strict_a) {
+    Err(msg) => assert_true(msg.contains("log.md"))
+    Ok(_) => {
+      host_rm_rf(tmp)
+      fail("expected deleted wiki/log.md to fail")
+    }
+  }
+
+  // --- CASE 5: Duplicate observed: bypass & prepended recheck: in Commit D2 FAIL ---
+  ignore(run_git(repo, ["checkout", "-b", "dup-obs", sha_a]))
+  write_ok(
+    sim_entry_path,
+    @core.replace_all(
+      sim_entry_a,
+      "- observed: 2026-11-28T15:30:00Z",
+      "- observed: 2026-11-28T15:30:00Z | missed | moon_manifest_syntax_errors=9 | Injected fake | src llm-wiki/sim/observations/2026-11-28-collect.log\n- observed: 2026-11-28T15:30:00Z",
+    ),
+  )
+  assert_eq(run_sim_index(wiki), 0)
+  ignore(run_capture(["git", "add", "."], repo))
+  ignore(run_capture(["git", "commit", "-m", "commit-D2-dup-observed"], repo))
+  let rep_dup = compute_sim_lint(wiki, 7, Some("2026-11-30T16:00:00Z"), baseline=strict_a)
+  let mut saw_dup = false
+  for f in rep_dup.failures {
+    if f.contains("duplicate observed:") {
+      saw_dup = true
+    }
+  }
+  assert_true(saw_dup)
+  // Even without baseline (local default), duplicate observed: is structurally rejected!
+  let rep_dup_local = compute_sim_lint(wiki, 7, Some("2026-11-30T16:00:00Z"))
+  let mut saw_dup_local = false
+  for f in rep_dup_local.failures {
+    if f.contains("duplicate observed:") {
+      saw_dup_local = true
+    }
+  }
+  assert_true(saw_dup_local)
+
+  host_rm_rf(tmp)
+}

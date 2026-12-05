@@ -32,6 +32,10 @@ static int64_t monotonic_ms(void) {
   return (int64_t)ts.tv_sec * 1000LL + (int64_t)(ts.tv_nsec / 1000000LL);
 }
 
+int64_t mbt_mcp_monotonic_ms(void) {
+  return monotonic_ms();
+}
+
 /* ---------- Background process tracking + atexit safety net ---------- */
 
 #define MAX_BG_PIDS 64
@@ -185,6 +189,9 @@ int32_t mbt_mcp_exec_stdio(
   out_meta[1] = 0;
   out_meta[2] = 0;
   out_meta[3] = 0;
+  out_meta[4] = 0;
+  out_meta[5] = 0;
+  for (int i = 0; i < 16; i++) out_meta[6 + i] = -1;
 
   char **argv = parse_nul_vec(argv_blob, argv_len, argc);
   if (!argv) return -1;
@@ -267,6 +274,7 @@ int32_t mbt_mcp_exec_stdio(
   int32_t in_pos = 0;
   int32_t out_n = 0;
   int32_t err_n = 0;
+  int32_t frame_n = 0;
   int out_open = 1;
   int err_open = 1;
   int timed_out = 0;
@@ -348,10 +356,19 @@ int32_t mbt_mcp_exec_stdio(
     uint8_t sink[1024];
     if (out_idx >= 0 && (pfds[out_idx].revents & (POLLIN | POLLHUP | POLLERR))) {
       for (;;) {
+        int32_t prev_out = out_n;
         ssize_t n = (out_n < stdout_cap)
                         ? read(out_pipe[0], stdout_buf + out_n, (size_t)(stdout_cap - out_n))
                         : read(out_pipe[0], sink, sizeof(sink));
         if (n > 0) {
+          int64_t now_rel = monotonic_ms() - start_ms;
+          const uint8_t *chunk = (prev_out < stdout_cap) ? (stdout_buf + prev_out) : sink;
+          for (ssize_t k = 0; k < n; k++) {
+            if (chunk[k] == '\n') {
+              if (frame_n < 16) out_meta[6 + frame_n] = now_rel;
+              frame_n++;
+            }
+          }
           if (out_n < stdout_cap) out_n += (int32_t)n;
         } else if (n == 0) {
           out_open = 0;
@@ -425,6 +442,8 @@ int32_t mbt_mcp_exec_stdio(
   out_meta[1] = (int64_t)timed_out;
   out_meta[2] = (int64_t)out_n;
   out_meta[3] = (int64_t)err_n;
+  out_meta[4] = monotonic_ms() - start_ms;
+  out_meta[5] = (int64_t)frame_n;
   return 0;
 }
 

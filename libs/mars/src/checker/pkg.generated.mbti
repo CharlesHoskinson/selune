@@ -15,7 +15,15 @@ pub fn check_document(@syntax.MarsDocument, CheckContext) -> CheckResult
 
 pub fn diff_documents(@syntax.MarsDocument, @syntax.MarsDocument) -> Array[String]
 
+pub fn extract_evidence_receipt_paths(@syntax.Block) -> Array[String]
+
+pub fn extract_x_sha256_pairs(@syntax.Block) -> Array[(String, String, String, @syntax.Span)]
+
 pub fn is_closed_proposition(String, Array[String], Bool) -> String?
+
+pub fn is_declared_evidence_lane(String) -> Bool
+
+pub fn is_evidence_kind_compatible_with_lane(String, String) -> Bool
 
 pub fn is_impl_proof_lane(String) -> Bool
 
@@ -23,11 +31,21 @@ pub fn is_known_proof_lane(String) -> Bool
 
 pub fn is_smt_capped_impl_lane(String) -> Bool
 
+pub fn lean_file_declares_symbol(String, String) -> Bool
+
+pub fn normalize_rel_for_match(String) -> String
+
+pub fn paths_refer_to_same_file(String, String) -> Bool
+
 pub fn proof_lane_tier(String) -> String
 
 pub fn release_blocker_count(CheckResult) -> Int32
 
 pub fn source_contains_symbol(String, String) -> Bool
+
+pub fn verify_source_symbol(String, String) -> SymbolMatchResult
+
+pub fn verify_source_symbol_in_file(String, String, String) -> SymbolMatchResult
 
 // Errors
 
@@ -45,6 +63,9 @@ pub(all) struct CheckContext {
   audited_rows : Array[String]
   gates : Array[GateRecord]
   extra_diagnostics : Array[@syntax.Diagnostic]
+  receipt_infos : Array[ReceiptEvidenceInfo]
+  lean_import_files : Array[CodePinFile]
+  strict_lattice : Bool
 }
 pub fn CheckContext::empty() -> Self
 
@@ -118,6 +139,21 @@ pub(all) struct MarkdownSourceFile {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ReceiptEvidenceInfo {
+  path : String
+  exists : Bool
+  source_digest : String
+  computed_source_digest : String
+  canonical_source_files : Array[String]
+  candidate_digest : String
+  computed_candidate_digest : String
+  candidate_files : Array[String]
+  production_sources : Array[(String, String)]
+  positive_ids : Array[(String, String)]
+  negative_ids : Array[(String, String)]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ReceiptTreeInfo {
   path : String
   exists : Bool
@@ -156,6 +192,7 @@ pub(all) struct RowStatus {
   priority : String
   scope : String
   closure : String
+  evidence_level : String
   row_hash : String
   covers : Array[String]
   uses : Array[String]
@@ -164,6 +201,13 @@ pub(all) struct RowStatus {
   proof_target : String
   stale_source : Bool
   has_waiver : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SymbolMatchResult {
+  Matched(String)
+  NotFound
+  Ambiguous(Array[String])
 }
 
 // Type aliases

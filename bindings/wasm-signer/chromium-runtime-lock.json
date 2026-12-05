@@ -1,0 +1,115 @@
+{
+  "schema": "selune.wasm_signer.chromium_runtime_lock.v1",
+  "requirement": "SFC-011",
+  "calibrationRequirement": "SFC-030",
+  "boundaryPreservationRequirement": "SFC-021",
+  "closureTarget": "openspec/changes/selune-wasm-signing/obligations.mars / WasmSign051ScopedBrowserTiming",
+  "evidenceLevel": "L0",
+  "promotesToConstantTimeProof": false,
+  "admissionAuthority": {
+    "approverRole": "release_security_owner",
+    "ownerDecisionRef": "openspec/changes/selune-v040-silverfire-closure/OWNER-DECISIONS.md#7",
+    "refreshCadence": "every_chromium_build_change",
+    "mismatchPolicy": "unmeasured_no_prior_build_inheritance",
+    "approvedAt": "2026-12-03T06:00:00Z",
+    "targetRelease": "v0.4.0",
+    "freezeDate": "2026-12-09"
+  },
+  "hostPlatform": {
+    "host": "muninn",
+    "platform": "linux",
+    "arch": "arm64"
+  },
+  "chromium": {
+    "browser": "chromium",
+    "releaseChannel": "playwright_chromium_headless_shell",
+    "playwrightPackageVersion": "1.65.1",
+    "playwrightBuildRevision": "1255",
+    "chromiumVersion": "159.0.8154.6",
+    "chromiumProduct": "HeadlessChrome/159.0.8154.6",
+    "chromiumRevision": "@98a2592026af8d673b9fa83b626ac68bdf4ae78a",
+    "chromiumV8Version": "15.9.128.1",
+    "executablePath": "/home/hoskinson/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux-arm64/chrome-headless-shell",
+    "executableRelToPlaywrightCache": "chromium_headless_shell-1255/chrome-headless-shell-linux-arm64/chrome-headless-shell",
+    "executableSha256": "3e818d32e2fe5749b54c65179d282d14d0af39010ed0fbdd24122af1aca22046",
+    "executableByteLength": 204672400,
+    "imageManifestSha256": "bb7699558e7972a14cc73d01a27f5691d93c48955f66260e0d1158c1c6c142eb",
+    "imageFiles": [
+      {
+        "file": "chrome-headless-shell",
+        "byteLength": 204672400,
+        "sha256": "3e818d32e2fe5749b54c65179d282d14d0af39010ed0fbdd24122af1aca22046"
+      },
+      {
+        "file": "v8_context_snapshot.bin",
+        "byteLength": 711296,
+        "sha256": "42b4f4e9e003b6e82cee4896521476304632cc187dafd4331005747e0e4d1afe"
+      },
+      {
+        "file": "icudtl.dat",
+        "byteLength": 10686384,
+        "sha256": "eccdb4c815b98d90dba72c85f156ca3ced5a2625923655f50d8702217951d15c"
+      },
+      {
+        "file": "headless_lib_data.pak",
+        "byteLength": 695214,
+        "sha256": "f31f3ebdb1fe923097ecd65207bc6404fa0975e6fa0f2a7306250fc74c7674a0"
+      },
+      {
+        "file": "headless_lib_strings.pak",
+        "byteLength": 4844130,
+        "sha256": "fd8bd3eaa0238544e927609624603d132ae0941ca7865bdf3127264009ab45d6"
+      },
+      {
+        "file": "headless_command_resources.pak",
+        "byteLength": 2662,
+        "sha256": "5b609ea72566e8951482daf3096cf509509c50eda92989477a7db8a107775146"
+      }
+    ],
+    "launchSettings": {
+      "headless": true,
+      "args": [
+        "--disable-background-timer-throttling",
+        "--disable-renderer-backgrounding"
+      ]
+    }
+  },
+  "executionScope": {
+    "scopeKind": "dedicated_worker",
+    "globalScopeClass": "DedicatedWorkerGlobalScope",
+    "requireCrossOriginIsolated": true,
+    "requireSecureContext": true,
+    "timerSource": "DedicatedWorkerGlobalScope.performance.now"
+  },
+  "dedicatedWorkerAsset": {
+    "measuredWorkerPath": "test/scoped_timing.mjs",
+    "measuredWorkerUrl": "/test/scoped_timing.mjs",
+    "measuredWorkerSha256": "18203c99e348fb5960c098ed77eac8fd8baa5ffdede848a5ed9060d977016a2d",
+    "measuredWorkerByteLength": 95679,
+    "signingWorkerPath": "src/signing_worker.mjs",
+    "signingWorkerSha256": "57308c0297a77c09aebbbb5a3b93897ac2df30e5a298a5258b47172fcc068ab3",
+    "signingWorkerByteLength": 23284
+  },
+  "calibrationPolicy": {
+    "welchTThreshold": 4.5,
+    "cropPercentileRange": [
+      5,
+      95
+    ],
+    "mode": "target_injected_planted_leak",
+    "ladderWorkUnitsPerSetBit": [
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128
+    ],
+    "preregisteredMinimumControlId": "step_64",
+    "preregisteredMinimumControlWorkUnitsPerSetBit": 64,
+    "passCriterion": "cropped.absT >= 4.5 && cropped.meanDiff_ns > 0 && cropped.welchT <= -4.5",
+    "requireExactTargetSampleCountMatch": true,
+    "grossControlAloneInsufficient": true
+  }
+}

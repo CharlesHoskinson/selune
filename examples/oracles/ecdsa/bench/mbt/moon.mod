@@ -6,9 +6,11 @@ description = "Reproducible 4-target Silverfire ECDSA/SHA-256/HMAC benchmark har
 import {
   "moonbitlang/x@0.5.9",
   "hoskinson/agentic_crypto_types@0.3.0",
+  "hoskinson/agentic_crypto_core@0.3.0",
   "hoskinson/agentic_crypto_codec@0.3.0",
   "hoskinson/agentic_crypto_field@0.3.0",
   "hoskinson/agentic_crypto_curve@0.3.0",
+  "hoskinson/agentic_crypto_custody@0.3.0",
   "hoskinson/agentic_protocol_vocab@0.3.0",
   "hoskinson/agentic_crypto_ecdsa@0.3.0",
   "hoskinson/agentic_crypto_ffi@0.1.0",
