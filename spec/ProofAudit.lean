@@ -14,7 +14,7 @@ import cardano_conway_proofs
 import SelunecraftV3Lemmas
 
 /-!
-  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 244 Selûne
+  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 245 Selûne
   formal safety, algebra, bitvector-kernel, and SelûneCraft v3 theorems:
     - 7 concrete commit-queue theorems (`commit_queue_proofs`)
     - 7 parametric commit-queue theorems (`commit_queue_param_proofs`)
@@ -30,7 +30,7 @@ import SelunecraftV3Lemmas
     - 44 Silverfire field, Solinas, CIOS Montgomery, Fe9 reduction, low-S & 64-bit CT
       bitvector theorems (`silverfire_field_bv_proofs`)
     - 18 Cardano Conway ledger theorems (`cardano_conway_proofs`: C1, C2, C3, C4 + controls)
-    - 29 SelûneCraft v3 pure-kernel theorems (`SelunecraftV3Lemmas`: SC3-A-002, B-001, B-004, C-001, C-007)
+    - 30 SelûneCraft v3 pure-kernel theorems (`SelunecraftV3Lemmas`: SC3-A-002, B-001, B-004, C-001, C-007)
 
   Enforces at elaboration time during `lake build` that every audited Silverfire/ECDSA
   theorem matches its pinned statement in `SilverfireFieldBVStatements`, every theorem
@@ -271,7 +271,7 @@ def auditedTheorems : List Name := [
   `CardanoConway.utxo_frame_preserves_pure_refs_valid,
   `CardanoConway.utxo_frame_preserves_pure_refs_collateral,
   `CardanoConway.utxo_frame_drop_disjoint_bug,
-  -- SelûneCraft v3 pure-kernel lemmas (`spec/SelunecraftV3Lemmas.lean`, 29 theorems)
+  -- SelûneCraft v3 pure-kernel lemmas (`spec/SelunecraftV3Lemmas.lean`, 30 theorems)
   `SelunecraftV3Lemmas.bits_for_zero_and_one,
   `SelunecraftV3Lemmas.bits_for_sound,
   `SelunecraftV3Lemmas.bits_for_minimal,
@@ -296,12 +296,61 @@ def auditedTheorems : List Name := [
   `SelunecraftV3Lemmas.clock_tick_midnight_only,
   `SelunecraftV3Lemmas.phase_16_midnights_witness,
   `SelunecraftV3Lemmas.duplicate_transition_on_load_breaks_roundtrip,
+  `SelunecraftV3Lemmas.splitmix64_injective,
   `SelunecraftV3Lemmas.lookup_assoc_map_eq,
   `SelunecraftV3Lemmas.chunk_gen_order_independent,
   `SelunecraftV3Lemmas.column_noise_deterministic,
   `SelunecraftV3Lemmas.column_noise_order_independent,
   `SelunecraftV3Lemmas.column_noise_sensitivity_witness
 ]
+
+-- Pinned statement-signature bindings for SelûneCraft v3 core theorems (`LOW-3`):
+-- ensures none of the audited v3 propositions can be silently weakened.
+example : ∀ (n : Nat), n ≥ 2 →
+    2 ^ SelunecraftV3Lemmas.bits_for n ≥ n ∧ SelunecraftV3Lemmas.bits_for n ≥ 1 :=
+  SelunecraftV3Lemmas.bits_for_sound
+
+example : ∀ (palette : Array SelunecraftV3Lemmas.PaletteEntry) (idxs : List Nat) (k : Nat),
+    palette.size ≥ 2 → ∀ (hk : k < idxs.length)
+    (hvalid : ∀ j (hj : j < idxs.length), idxs[j]'hj < palette.size),
+    SelunecraftV3Lemmas.decode_paletted_voxel palette
+      (SelunecraftV3Lemmas.pack_indices (SelunecraftV3Lemmas.bits_for palette.size) idxs) k =
+      some (palette[idxs[k]'hk]'(hvalid k hk)) :=
+  fun palette idxs k hge hk hvalid =>
+    SelunecraftV3Lemmas.palette_roundtrip palette idxs k hge hk hvalid
+
+example : ∀ (a : SelunecraftV3Lemmas.VertexAttrs), a.Valid →
+    SelunecraftV3Lemmas.pack_vertex a = some (SelunecraftV3Lemmas.pack_word0 a, SelunecraftV3Lemmas.pack_word1 a) ∧
+    SelunecraftV3Lemmas.unpack_vertex (SelunecraftV3Lemmas.pack_word0 a) (SelunecraftV3Lemmas.pack_word1 a) = a :=
+  SelunecraftV3Lemmas.pack_unpack_roundtrip
+
+example :
+    (∀ tool_tier required_tier : Nat,
+      (SelunecraftV3Lemmas.can_drop tool_tier required_tier = true ↔ tool_tier ≥ required_tier)) ∧
+    (∀ t1 t2 req : Nat, t1 ≤ t2 →
+      SelunecraftV3Lemmas.can_drop t1 req = true → SelunecraftV3Lemmas.can_drop t2 req = true) ∧
+    (∀ tool r1 r2 : Nat, r1 ≤ r2 →
+      SelunecraftV3Lemmas.can_drop tool r2 = true → SelunecraftV3Lemmas.can_drop tool r1 = true) :=
+  SelunecraftV3Lemmas.tier_order_monotone
+
+example : ∀ (phase : Nat), phase < SelunecraftV3Lemmas.LUNAR_PHASES →
+    SelunecraftV3Lemmas.advance_phase phase true = (phase + 1) % SelunecraftV3Lemmas.LUNAR_PHASES ∧
+    SelunecraftV3Lemmas.advance_phase phase true < SelunecraftV3Lemmas.LUNAR_PHASES ∧
+    SelunecraftV3Lemmas.advance_phase phase false = phase :=
+  SelunecraftV3Lemmas.phase_clock_mod8
+
+example : ∀ (a b : UInt64),
+    SelunecraftV3Lemmas.splitmix64 a = SelunecraftV3Lemmas.splitmix64 b → a = b :=
+  SelunecraftV3Lemmas.splitmix64_injective
+
+example : ∀ (seed : UInt64) (gen_version : UInt32) (pack_digest_lo : UInt64)
+    (xs ys : List (Int × Int)) (coord : Int × Int),
+    coord ∈ xs → coord ∈ ys →
+    SelunecraftV3Lemmas.lookup_assoc
+      (xs.map (fun c => (c, SelunecraftV3Lemmas.column_noise seed gen_version pack_digest_lo c.1 c.2))) coord =
+    SelunecraftV3Lemmas.lookup_assoc
+      (ys.map (fun c => (c, SelunecraftV3Lemmas.column_noise seed gen_version pack_digest_lo c.1 c.2))) coord :=
+  SelunecraftV3Lemmas.column_noise_order_independent
 
 #eval show MetaM Unit from do
   let env ← getEnv
@@ -419,4 +468,5 @@ end SeluneProofAudit
 #print axioms SelunecraftV3Lemmas.pack_unpack_roundtrip
 #print axioms SelunecraftV3Lemmas.tier_order_monotone
 #print axioms SelunecraftV3Lemmas.phase_clock_mod8
+#print axioms SelunecraftV3Lemmas.splitmix64_injective
 #print axioms SelunecraftV3Lemmas.column_noise_order_independent

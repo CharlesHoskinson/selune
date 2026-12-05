@@ -50,6 +50,9 @@ fn moonglow_spawn_acceptance_holds(
   st : EngineState,
   hud_json : String,
 ) -> Bool {
+  if !st.moonglows.visible {
+    return false
+  }
   if st.moonglows.distance_to(st.player.x, st.player.y, st.player.z) >
     @entities.MOONGLOW_SPAWN_RADIUS {
     return false
@@ -100,17 +103,18 @@ test "SC3-C-017: production new-world, save-load, and respawn place both Moonglo
 }
 
 ///|
-test "SC3-C-017 negative control: removing each of the 3 spawn hooks fails acceptance" {
-  // Hook 1 removed (new-world hook omitted): Moonglows stay at unplaced origin (0,0,0)
-  let _ = mc_new_world(0, 777, 0, 0)
+test "SC3-C-017 negative control: bypassing each of the 3 production spawn hooks fails acceptance" {
+  // Hook 1 bypassed (new-world hook disabled via real hook flag, zero post-hoc overwrite)
+  @entities.moonglow_set_spawn_hook_enabled(false)
+  let hud1 = mc_new_world(0, 777, 0, 0)
+  @entities.moonglow_set_spawn_hook_enabled(true)
   let st1 = get_or_init_state()
-  st1.moonglows = @entities.Moonglows::spawn_at(0.0, 0.0, 0.0)
-  let hud1_no_hook = serialize_hud(st1)
-  assert_false(moonglow_spawn_acceptance_holds(st1, hud1_no_hook))
+  assert_false(st1.moonglows.visible)
+  assert_false(moonglow_spawn_acceptance_holds(st1, hud1))
   match
     (
-      parse_hud_pose(hud1_no_hook, "moonglowSolar"),
-      parse_hud_pose(hud1_no_hook, "moonglowLunar"),
+      parse_hud_pose(hud1, "moonglowSolar"),
+      parse_hud_pose(hud1, "moonglowLunar"),
     ) {
     (Some(s), Some(l)) => {
       assert_true(
@@ -123,22 +127,24 @@ test "SC3-C-017 negative control: removing each of the 3 spawn hooks fails accep
     _ => fail("expected solar and lunar HUD poses in hook-1 negative control")
   }
 
-  // Hook 2 removed (save-load hook omitted): Moonglows remain at stale pre-load position (5,5,5)
-  st1.player.x = 64.5
-  st1.player.y = 40.0
-  st1.player.z = 62.5
+  // Hook 2 bypassed (save-load hook disabled via real hook flag during mc_load)
+  let _ = mc_new_world(0, 777, 0, 0)
+  let st_save = get_or_init_state()
+  st_save.player.x = 64.5
+  st_save.player.y = 40.0
+  st_save.player.z = 62.5
   let saved = mc_save()
+  @entities.moonglow_set_spawn_hook_enabled(false)
   assert_true(mc_load(saved) != 0)
+  @entities.moonglow_set_spawn_hook_enabled(true)
   let st2 = get_or_init_state()
-  st2.moonglows.cx = 5.0
-  st2.moonglows.cy = 5.0
-  st2.moonglows.cz = 5.0
-  let hud2_no_hook = serialize_hud(st2)
-  assert_false(moonglow_spawn_acceptance_holds(st2, hud2_no_hook))
+  let hud2 = mc_step(0.016, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  assert_false(st2.moonglows.visible)
+  assert_false(moonglow_spawn_acceptance_holds(st2, hud2))
   match
     (
-      parse_hud_pose(hud2_no_hook, "moonglowSolar"),
-      parse_hud_pose(hud2_no_hook, "moonglowLunar"),
+      parse_hud_pose(hud2, "moonglowSolar"),
+      parse_hud_pose(hud2, "moonglowLunar"),
     ) {
     (Some(s), Some(l)) => {
       assert_true(
@@ -151,20 +157,21 @@ test "SC3-C-017 negative control: removing each of the 3 spawn hooks fails accep
     _ => fail("expected solar and lunar HUD poses in hook-2 negative control")
   }
 
-  // Hook 3 removed (respawn hook omitted): Moonglows remain at death site (10,10,10) after respawn
-  st2.vitals.dead = true
-  st2.vitals.health = 0
-  let _ = mc_respawn()
+  // Hook 3 bypassed (respawn hook disabled via real hook flag during mc_respawn)
+  let _ = mc_new_world(0, 777, 0, 0)
+  let st_dead = get_or_init_state()
+  st_dead.vitals.dead = true
+  st_dead.vitals.health = 0
+  @entities.moonglow_set_spawn_hook_enabled(false)
+  let hud3 = mc_respawn()
+  @entities.moonglow_set_spawn_hook_enabled(true)
   let st3 = get_or_init_state()
-  st3.moonglows.cx = 10.0
-  st3.moonglows.cy = 10.0
-  st3.moonglows.cz = 10.0
-  let hud3_no_hook = serialize_hud(st3)
-  assert_false(moonglow_spawn_acceptance_holds(st3, hud3_no_hook))
+  assert_false(st3.moonglows.visible)
+  assert_false(moonglow_spawn_acceptance_holds(st3, hud3))
   match
     (
-      parse_hud_pose(hud3_no_hook, "moonglowSolar"),
-      parse_hud_pose(hud3_no_hook, "moonglowLunar"),
+      parse_hud_pose(hud3, "moonglowSolar"),
+      parse_hud_pose(hud3, "moonglowLunar"),
     ) {
     (Some(s), Some(l)) => {
       assert_true(
@@ -376,5 +383,18 @@ test "SC3-C-020: Moonglows are excluded from EntityWorld 64-mob cap, production 
     1.0e-5,
   )
   assert_eq(st_w.world.get_block(wall_x, wall_y, wall_z), @world.BLOCK_STONE)
-  assert_true(!st_w.moonglows.collides_with_block(@world.BLOCK_STONE))
+  assert_false(st_w.moonglows.damageable)
+  assert_false(st_w.moonglows.collides)
+  assert_false(st_w.moonglows.takes_damage(999))
+  assert_false(st_w.moonglows.collides_with_block(@world.BLOCK_STONE))
+
+  // Negative controls on real entity flags (MEDIUM-9): flipping damageable / collides
+  // genuinely flips takes_damage() and collides_with_block() against solid blocks.
+  let mutant_mg = @entities.Moonglows::spawn_at(0.0, 10.0, 0.0)
+  mutant_mg.damageable = true
+  assert_true(mutant_mg.takes_damage(5))
+  assert_false(mutant_mg.takes_damage(0))
+  mutant_mg.collides = true
+  assert_true(mutant_mg.collides_with_block(@world.BLOCK_STONE))
+  assert_false(mutant_mg.collides_with_block(@world.BLOCK_AIR))
 }

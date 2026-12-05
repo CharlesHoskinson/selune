@@ -42,6 +42,32 @@ const MAX_OST_RETRIES = 2;
 
 const SFX_QUEUE_MAX = 16;
 const SFX_QUEUE_TTL_MS = 350;
+const SFX_CHOKE_FADE_SEC = 0.030;
+const SFX_MAX_RUNTIME_TRIM = 0.95;
+
+const SFX_V2_PRIORITY_BY_CUE = {
+  stalker_telegraph: 10,
+  combat_swing: 9,
+  combat_glance: 9,
+  hurt_impact: 8,
+  mob_stalker: 7,
+  mob_slime: 6,
+  eat_food: 6,
+  splash_water: 6,
+  mine_crystal: 5,
+  mine_stone: 5,
+  mine_wood: 5,
+  craft_anvil: 5,
+  smelt_fire: 5,
+  shrine_chime: 5,
+  place_block: 4,
+  chest_open: 4,
+  step_grass: 3,
+  step_stone: 3,
+  step_sand: 3,
+  step_water: 3,
+  ui_click: 3,
+};
 
 const DUCK_DEPTH_DB = -3.0;
 const DUCK_ATTACK_MS = 15;
@@ -164,7 +190,83 @@ const FALLBACK_TONE_BY_CATEGORY = {
   ui: { startHz: 540, endHz: 660, durationSec: 0.04, amplitude: 0.07, waveform: "sine" },
   ambience: { startHz: 196, endHz: 196, durationSec: 0.22, amplitude: 0.04, waveform: "sine" },
   music: { startHz: 261.63, endHz: 293.66, durationSec: 0.22, amplitude: 0.04, waveform: "sine" },
+  item: { startHz: 460, endHz: 680, durationSec: 0.09, amplitude: 0.08, waveform: "sine" },
+  vfx: { startHz: 520, endHz: 840, durationSec: 0.18, amplitude: 0.09, waveform: "sine" },
+  stinger: { startHz: 440, endHz: 660, durationSec: 0.28, amplitude: 0.08, waveform: "sine" },
+  creature: { startHz: 250, endHz: 390, durationSec: 0.16, amplitude: 0.10, waveform: "sawtooth" },
 };
+
+const SFX_V3_CATEGORY_MAX_VOICES = {
+  ui: 2,
+  stinger: 1,
+  footstep: 2,
+  mining: 2,
+  building: 2,
+  crafting: 2,
+  item: 2,
+  survival: 2,
+  combat: 3,
+  world: 3,
+  ambience: 4,
+  vfx: 3,
+  creature: 4,
+};
+
+const SFX_V3_ENV_ALIASES = {
+  "env.wind": "amb.bed.moonmeadow",
+  "env.wind_gust": "amb.emitter.wind_gust",
+  "env.cave": "amb.bed.cave_depths",
+  "env.cave_drip": "amb.emitter.cave_drip",
+  "env.forest": "amb.bed.silverpine",
+  "env.canyon": "amb.bed.starlight_canyon",
+  "env.rain": "amb.weather.rain",
+  "env.river": "amb.water.river",
+  "env.water": "amb.water.river",
+  "env.shrine": "amb.shrine.hum",
+  "env.day": "amb.layer.day",
+  "env.crickets": "amb.emitter.crickets",
+  "env.leaves": "amb.emitter.leaves_rustle",
+  "env.owl": "amb.emitter.owl_far",
+  "env.chimes": "amb.emitter.wind_chimes",
+  "env.horizon": "amb.horizon.far_air",
+};
+
+function resolveSfxV3CueId(rawId, cuesMap) {
+  if (!rawId || typeof rawId !== "string" || !cuesMap || cuesMap.size === 0) return null;
+  const id = rawId.trim();
+  if (!id) return null;
+  if (cuesMap.has(id)) return id;
+  if (Object.prototype.hasOwnProperty.call(SFX_V3_ENV_ALIASES, id)) {
+    const mapped = SFX_V3_ENV_ALIASES[id];
+    if (cuesMap.has(mapped)) return mapped;
+  }
+  const dot = id.indexOf(".");
+  if (dot > 0) {
+    const head = id.slice(0, dot);
+    const rest = id.slice(dot + 1);
+    const candidates = [];
+    if (head === "moonglow") candidates.push(`amb.moonglow.${rest}`);
+    else if (head === "forge") candidates.push(`act.forge.${rest}`);
+    else if (head === "conduit") candidates.push(`act.conduit.${rest}`);
+    else if (head === "env") candidates.push(`amb.${rest}`, `amb.bed.${rest}`, `amb.emitter.${rest}`, `amb.weather.${rest}`, `amb.water.${rest}`);
+    else if (head === "ui") candidates.push(`dir.ui.${rest}`);
+    else if (head === "stinger") candidates.push(`dir.stinger.${rest}`);
+    else if (head === "combat") candidates.push(`fx.combat.${rest}`);
+    else if (head === "lunar") candidates.push(`fx.lunar.${rest}`);
+    else if (head === "solar") candidates.push(`fx.solar.${rest}`);
+    else if (head === "water") candidates.push(`fx.water.${rest}`, `amb.water.${rest}`);
+    else if (head === "shrine") candidates.push(`amb.shrine.${rest}`, `fx.shrine.${rest}`);
+    else if (head === "crystal") candidates.push(`amb.crystal.${rest}`, `fx.crystal.${rest}`);
+    else if (head === "moonlit_door") candidates.push(`act.moonlit_door.${rest}`);
+    else if (head === "lamp") candidates.push(`act.lamp.${rest}`);
+    else if (head === "attune") candidates.push(`act.attune.${rest}`);
+    else if (head === "door") candidates.push(`act.door.${rest}`);
+    for (const cand of candidates) {
+      if (cuesMap.has(cand)) return cand;
+    }
+  }
+  return null;
+}
 
 function isFiniteInBounds(v) {
   return typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= WORLD_COORD_LIMIT;
@@ -333,6 +435,27 @@ export class SoundMixer {
     this._sfxLastCue = "";
     this._sfxDispositions = [];
 
+    // Additive v3 mastered SFX catalog (206 cues, 554 variants; lazy-decoded, non-repeating)
+    this.sfxV3Schema = "selunecraft-sfx-v3-manifest/1";
+    this.sfxV3Promise = null;
+    this.sfxV3Loaded = false;
+    this.sfxV3Cues = new Map();
+    this.sfxV3Replaces = new Map();
+    this.sfxV3Buffers = new Map();
+    this.sfxV3InFlight = new Map();
+    this.sfxV3FailedPaths = new Set();
+    this._sfxV3LastVariant = new Map();
+    this._sfxV3RoundRobin = new Map();
+    this._sfxV3LastPlayedMs = new Map();
+    this._sfxV3ActiveByCue = new Map();
+    this._sfxV3ActiveByCat = new Map();
+    this._sfxV3DecodedPlays = 0;
+    this._sfxV3FallbackPlays = 0;
+    this._sfxV3CooldownSkips = 0;
+    this._sfxV3PolyphonySkips = 0;
+    this._sfxV3LastCue = "";
+    this._sfxV3LastVariantPath = "";
+
     this._resumeInFlight = null;
     this._lastResumeAt = 0;
     this._resumeAttempts = 0;
@@ -359,6 +482,7 @@ export class SoundMixer {
     }
     this.preloadManifest();
     this.preloadOstAlbum();
+    this.preloadSfxV3Manifest();
   }
 
   get ostDirectMode() { return false; }
@@ -792,6 +916,358 @@ export class SoundMixer {
         return this.cueMeta.size;
       });
     return this.manifestPromise;
+  }
+
+  preloadSfxV3Manifest() {
+    if (this.sfxV3Promise || typeof fetch !== "function") {
+      return this.sfxV3Promise || Promise.resolve(this.sfxV3Cues.size);
+    }
+    this.sfxV3Promise = loadAudioAsset(`${this.baseUrl}/sfx_v3/sfx_v3_manifest.json`, (r) => r.json(), OST_MANIFEST_DEADLINE_MS)
+      .then((doc) => {
+        if (!doc || typeof doc !== "object") return this.sfxV3Cues.size;
+        this.sfxV3Schema = doc.schema || "selunecraft-sfx-v3-manifest/1";
+        const entries = Array.isArray(doc.cues) ? doc.cues : Object.values(doc.cues || {});
+        for (const c of entries) {
+          if (!c?.cue_id || !Array.isArray(c.variants) || c.variants.length === 0) continue;
+          this.sfxV3Cues.set(c.cue_id, c);
+          if (c.replaces) this.sfxV3Replaces.set(c.replaces, c.cue_id);
+        }
+        if (doc.replaces_map && typeof doc.replaces_map === "object") {
+          for (const [legacyId, v3Id] of Object.entries(doc.replaces_map)) {
+            if (legacyId && v3Id && this.sfxV3Cues.has(v3Id)) {
+              this.sfxV3Replaces.set(legacyId, v3Id);
+            }
+          }
+        }
+        this.sfxV3Loaded = true;
+        return this.sfxV3Cues.size;
+      })
+      .catch(() => {
+        // Graceful degradation: v2 audio remains completely unaffected if sfx_v3 manifest is unavailable.
+        this.sfxV3Promise = null;
+        return this.sfxV3Cues.size;
+      });
+    return this.sfxV3Promise;
+  }
+
+  resolveV3CueId(id) {
+    return resolveSfxV3CueId(id, this.sfxV3Cues);
+  }
+
+  hasV3Cue(id) {
+    return this.resolveV3CueId(id) !== null;
+  }
+
+  listV3Cues(filter = "") {
+    const out = [];
+    const f = typeof filter === "string" ? filter.trim() : "";
+    for (const [cueId, entry] of this.sfxV3Cues.entries()) {
+      if (!f || cueId.startsWith(f) || entry.category === f) out.push(cueId);
+    }
+    return out.sort();
+  }
+
+  _selectSfxV3Variant(cueId, entry, preferDecoded = false) {
+    const variants = entry?.variants;
+    if (!Array.isArray(variants) || variants.length === 0) return null;
+    const n = variants.length;
+    if (n === 1) {
+      this._sfxV3LastVariant.set(cueId, 0);
+      return { index: 0, variant: variants[0] };
+    }
+    const lastIdx = this._sfxV3LastVariant.has(cueId) ? this._sfxV3LastVariant.get(cueId) : -1;
+    let cursor = this._sfxV3RoundRobin.get(cueId) ?? 0;
+
+    // Prefer unflagged takes (no `audition_flag`) in round-robin, avoiding immediate repeats and failed paths.
+    const pickPass = (requireUnflagged, requireDecoded, allowRepeat) => {
+      for (let step = 0; step < n; step++) {
+        const idx = (cursor + step) % n;
+        if (!allowRepeat && idx === lastIdx) continue;
+        const v = variants[idx];
+        if (!v?.path || this.sfxV3FailedPaths.has(v.path)) continue;
+        if (requireUnflagged && v.audition_flag) continue;
+        if (requireDecoded && !this.sfxV3Buffers.has(v.path)) continue;
+        this._sfxV3LastVariant.set(cueId, idx);
+        this._sfxV3RoundRobin.set(cueId, (idx + 1) % n);
+        return { index: idx, variant: v };
+      }
+      return null;
+    };
+
+    // 1. Unflagged takes first (decoded, then non-repeating fresh, then single unflagged)
+    if (preferDecoded) {
+      const decUnflagged = pickPass(true, true, false);
+      if (decUnflagged) return decUnflagged;
+    }
+    const freshUnflagged = pickPass(true, false, false);
+    if (freshUnflagged) return freshUnflagged;
+    const singleUnflagged = pickPass(true, false, true);
+    if (singleUnflagged) return singleUnflagged;
+
+    // 2. Fallback to flagged takes only when all healthy takes carry audition_flag
+    if (preferDecoded) {
+      const dec = pickPass(false, true, false);
+      if (dec) return dec;
+    }
+    const fresh = pickPass(false, false, false);
+    if (fresh) return fresh;
+
+    // 3. Final fallback if all other variants failed
+    const fallbackIdx = (lastIdx >= 0 && lastIdx < n && !this.sfxV3FailedPaths.has(variants[lastIdx].path)) ? lastIdx : 0;
+    this._sfxV3LastVariant.set(cueId, fallbackIdx);
+    this._sfxV3RoundRobin.set(cueId, (fallbackIdx + 1) % n);
+    return { index: fallbackIdx, variant: variants[fallbackIdx] };
+  }
+
+  _decodeSfxV3Variant(variantPath) {
+    if (!variantPath || this.sfxV3FailedPaths.has(variantPath)) return Promise.resolve(null);
+    if (this.sfxV3Buffers.has(variantPath)) return Promise.resolve(this.sfxV3Buffers.get(variantPath));
+    if (this.sfxV3InFlight.has(variantPath)) return this.sfxV3InFlight.get(variantPath);
+    if (!this.ctx || this.ctx.state === "closed" || typeof fetch !== "function") return Promise.resolve(null);
+
+    const url = `${this.baseUrl}/sfx_v3/${variantPath}`;
+    const p = loadAudioAsset(url, (r) => r.arrayBuffer(), OST_MANIFEST_DEADLINE_MS)
+      .then((ab) => (this.ctx && this.ctx.state !== "closed" ? this.ctx.decodeAudioData(ab) : null))
+      .then((buf) => {
+        if (buf) {
+          this.sfxV3Buffers.set(variantPath, buf);
+          return buf;
+        }
+        this.sfxV3FailedPaths.add(variantPath);
+        return null;
+      })
+      .catch(() => {
+        this.sfxV3FailedPaths.add(variantPath);
+        return null;
+      })
+      .finally(() => {
+        this.sfxV3InFlight.delete(variantPath);
+      });
+    this.sfxV3InFlight.set(variantPath, p);
+    return p;
+  }
+
+  preloadSfxV3Cue(id, { all = false } = {}) {
+    const cueId = this.resolveV3CueId(id);
+    if (!cueId) return Promise.resolve(0);
+    const entry = this.sfxV3Cues.get(cueId);
+    if (!entry?.variants?.length) return Promise.resolve(0);
+    const targets = all ? entry.variants : [entry.variants[0]];
+    return Promise.all(targets.map((v) => this._decodeSfxV3Variant(v.path)))
+      .then((bufs) => bufs.filter(Boolean).length);
+  }
+
+  playV3Cue(id, opts = {}) {
+    const cueId = this.resolveV3CueId(id);
+    if (!cueId) return false;
+    const entry = this.sfxV3Cues.get(cueId);
+    if (!entry) return false;
+
+    const info = this._info();
+    const v = info.volumes || this._lastVol;
+    if (info.muted || (v.master ?? 1) <= 0 || (v.sfx ?? 0.9) <= 0) return false;
+
+    const mix = entry.mix || {};
+    const cat = entry.category || "sfx";
+    const nowMs = nowPerfMs();
+    const cooldownMs = Number.isFinite(mix.cooldown_ms) ? mix.cooldown_ms : 0;
+    const prevMs = this._sfxV3LastPlayedMs.get(cueId) ?? -Infinity;
+    if (cooldownMs > 0 && (nowMs - prevMs) < cooldownMs && !opts?.ignoreCooldown) {
+      this._sfxV3CooldownSkips++;
+      return false;
+    }
+
+    const cueActive = this._sfxV3ActiveByCue.get(cueId) || 0;
+    const cueLimit = Math.max(1, mix.max_voices ?? 2);
+    const catActive = this._sfxV3ActiveByCat.get(cat) || 0;
+    const catLimit = SFX_V3_CATEGORY_MAX_VOICES[cat] ?? 4;
+    if (cueActive >= cueLimit || catActive >= catLimit) {
+      this._sfxV3PolyphonySkips++;
+      return false;
+    }
+
+    if (!this.ctx || this.ctx.state === "closed") {
+      if (opts?.fromGesture) this.initGraph();
+    }
+    const busName = cat === "ambience" ? "ambience" : "sfx";
+    const bus = this.buses[busName] || this.buses.sfx;
+    if (!this._isSfxReady() || !bus) {
+      // Trigger manifest/decode warm-up if context exists, otherwise degrade silently.
+      return false;
+    }
+
+    const picked = this._selectSfxV3Variant(cueId, entry, true);
+    if (!picked?.variant) return false;
+    const variant = picked.variant;
+    const buf = this.sfxV3Buffers.get(variant.path) || null;
+    if (!buf && !this.sfxV3FailedPaths.has(variant.path)) {
+      // Kick off lazy async decode so subsequent plays use the mastered MP3.
+      void this._decodeSfxV3Variant(variant.path);
+    }
+
+    // Pre-warm next variant in round-robin ring when current is already decoded.
+    if (buf && entry.variants.length > 1) {
+      const nextIdx = (picked.index + 1) % entry.variants.length;
+      const nextPath = entry.variants[nextIdx]?.path;
+      if (nextPath && !this.sfxV3Buffers.has(nextPath) && !this.sfxV3FailedPaths.has(nextPath) && !this.sfxV3InFlight.has(nextPath)) {
+        void this._decodeSfxV3Variant(nextPath);
+      }
+    }
+
+    this._sfxV3LastPlayedMs.set(cueId, nowMs);
+    this._sfxV3LastCue = cueId;
+    this._sfxV3LastVariantPath = variant.path;
+    this._sfxLastCue = cueId;
+    this._sfxLastCuePerfMs = nowMs;
+    this._sfxLocalEventsPlayed++;
+
+    if (
+      mix.duck_eligible ||
+      DUCK_ELIGIBLE_CATEGORIES.has(cat) ||
+      cueId === "mob.shadowstalker.telegraph" ||
+      entry.replaces === "stalker_telegraph"
+    ) {
+      this._triggerOstDuck();
+    }
+
+    const hasCoords = typeof opts?.x === "number" && typeof opts?.y === "number" && typeof opts?.z === "number";
+    const validPos = hasCoords && isFiniteInBounds(opts.x) && isFiniteInBounds(opts.y) && isFiniteInBounds(opts.z);
+    let panCfg = null;
+    if (mix.spatial && validPos && !opts?.forceNonSpatial) {
+      const cand = {
+        x: opts.x,
+        y: opts.y,
+        z: opts.z,
+        refDistance: Number.isFinite(mix.ref_distance) ? mix.ref_distance : 4.0,
+        maxDistance: Number.isFinite(mix.max_distance) ? mix.max_distance : 32.0,
+        rolloffFactor: 0.85,
+      };
+      if (validatePannerConfig(cand)) panCfg = cand;
+    }
+
+    const targetLufs = Number.isFinite(mix.target_lufs) ? mix.target_lufs : -18.0;
+    const measuredLufs = Number.isFinite(variant.measured_lufs) ? variant.measured_lufs : targetLufs;
+    const lufsTrim = Math.pow(10, clamp(targetLufs - measuredLufs, -12, 12) / 20);
+    const gainJitterDb = Number.isFinite(mix.gain_jitter_db) ? mix.gain_jitter_db : 0.0;
+    const gainJitter = gainJitterDb > 0 ? Math.pow(10, ((Math.random() * 2 - 1) * gainJitterDb) / 20) : 1.0;
+    const pitchJitterCents = Number.isFinite(mix.pitch_jitter_cents) ? mix.pitch_jitter_cents : 0.0;
+    const pitchJitter = pitchJitterCents > 0 ? Math.pow(2, ((Math.random() * 2 - 1) * pitchJitterCents) / 1200) : 1.0;
+
+    // Leveling lives in mastering; runtime trim is strictly capped at 0.95 with zero x1.45 boost on ui_click.
+    const gainScale = Number.isFinite(opts?.gain) && opts.gain > 0 ? opts.gain : 0.85;
+    const baseGain = clamp(gainScale * lufsTrim * gainJitter, 0.02, SFX_MAX_RUNTIME_TRIM);
+    const rate = clamp((Number.isFinite(opts?.playbackRate) && opts.playbackRate > 0 ? opts.playbackRate : 1.0) * pitchJitter, 0.5, 2.0);
+    const priority = Number.isFinite(mix.priority) ? mix.priority : 5;
+    const now = this.ctx.currentTime;
+
+    const releaseCounts = () => {
+      this._sfxV3ActiveByCue.set(cueId, Math.max(0, (this._sfxV3ActiveByCue.get(cueId) || 1) - 1));
+      this._sfxV3ActiveByCat.set(cat, Math.max(0, (this._sfxV3ActiveByCat.get(cat) || 1) - 1));
+    };
+
+    // Graceful fallback if MP3 buffer is still decoding or failed: prefer mapped v2 decoded cue, else v2 synthesis.
+    const activeBuf = buf || (entry.replaces ? this.buffers.get(entry.replaces) : null);
+    if (!activeBuf) {
+      const tone = (entry.replaces && FALLBACK_TONE_BY_CUE[entry.replaces])
+        || FALLBACK_TONE_BY_CATEGORY[cat]
+        || FALLBACK_TONE_BY_CATEGORY.ui;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const normG = this.ctx.createGain();
+      const dur = clamp(tone.durationSec || 0.1, 0.03, 0.5);
+      osc.type = tone.waveform || "triangle";
+      osc.frequency.setValueAtTime(Math.max(24, (tone.startHz || 220) * rate), now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(24, (tone.endHz || 140) * rate), now + dur);
+      const amp = clamp((tone.amplitude || 0.1) * clamp(baseGain, 0.25, SFX_MAX_RUNTIME_TRIM) * 1.4, 0.02, 0.38);
+      g.gain.setValueAtTime(0.0008, now);
+      g.gain.linearRampToValueAtTime(amp, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      normG.gain.setValueAtTime(1.0, now);
+      const pan = panCfg ? this._createPanner(panCfg) : null;
+      if (pan) { osc.connect(pan); pan.connect(g); } else { osc.connect(g); }
+      g.connect(normG);
+      normG.connect(bus);
+      this._sfxV3ActiveByCue.set(cueId, cueActive + 1);
+      this._sfxV3ActiveByCat.set(cat, catActive + 1);
+      let released = false;
+      const cleanup = () => {
+        if (!released) { released = true; releaseCounts(); }
+        try { osc.disconnect(); pan?.disconnect(); g.disconnect(); normG.disconnect(); } catch {}
+      };
+      const voiceEntry = this._registerActiveSfxVoice(cueId, normG, 1.0, () => {
+        try { osc.stop(); } catch {}
+        cleanup();
+      }, priority);
+      if (!voiceEntry) {
+        this._sfxV3PolyphonySkips++;
+        return false;
+      }
+      this._sfxV3FallbackPlays++;
+      osc.onended = () => {
+        this._unregisterActiveSfxVoice(voiceEntry);
+        cleanup();
+      };
+      osc.start(now);
+      osc.stop(now + dur + 0.015);
+      return true;
+    }
+
+    const src = this.ctx.createBufferSource();
+    const cg = this.ctx.createGain();
+    src.buffer = activeBuf;
+    src.loop = Boolean(opts?.loop ?? entry.loop);
+    if (rate !== 1) src.playbackRate.setValueAtTime(rate, now);
+    cg.gain.setValueAtTime(baseGain, now);
+    const pan = panCfg ? this._createPanner(panCfg) : null;
+    if (pan) { src.connect(pan); pan.connect(cg); } else { src.connect(cg); }
+    cg.connect(bus);
+    this._sfxV3ActiveByCue.set(cueId, cueActive + 1);
+    this._sfxV3ActiveByCat.set(cat, catActive + 1);
+    let released = false;
+    const cleanup = () => {
+      if (!released) { released = true; releaseCounts(); }
+      try { src.disconnect(); pan?.disconnect(); cg.disconnect(); } catch {}
+    };
+    const voiceEntry = this._registerActiveSfxVoice(cueId, cg, baseGain, () => {
+      try { src.stop(); } catch {}
+      cleanup();
+    }, priority);
+    if (!voiceEntry) {
+      this._sfxV3PolyphonySkips++;
+      return false;
+    }
+    if (buf) this._sfxV3DecodedPlays++;
+    else this._sfxV3FallbackPlays++;
+    src.onended = () => {
+      this._unregisterActiveSfxVoice(voiceEntry);
+      cleanup();
+    };
+    src.start(now);
+    return true;
+  }
+
+  playMoonglow(action = "spawn", pos = null, opts = {}) {
+    return this.playV3Cue(`moonglow.${action}`, { ...(pos || {}), ...(opts || {}) });
+  }
+
+  playForge(action = "open", pos = null, opts = {}) {
+    return this.playV3Cue(`forge.${action}`, { ...(pos || {}), ...(opts || {}) });
+  }
+
+  playConduit(action = "power_on", pos = null, opts = {}) {
+    return this.playV3Cue(`conduit.${action}`, { ...(pos || {}), ...(opts || {}) });
+  }
+
+  playCreature(species, action = "idle", pos = null, opts = {}) {
+    return this.playV3Cue(`mob.${species}.${action}`, { ...(pos || {}), ...(opts || {}) });
+  }
+
+  playEnv(name, pos = null, opts = {}) {
+    return this.playV3Cue(`env.${name}`, { ...(pos || {}), ...(opts || {}) });
+  }
+
+  playStinger(name, opts = {}) {
+    return this.playV3Cue(`dir.stinger.${name}`, opts);
   }
 
   preloadOstAlbum() {
@@ -2384,24 +2860,63 @@ export class SoundMixer {
     }
   }
 
-  _registerActiveSfxVoice(cueId, gainNode, baseGain, stopFn) {
-    // Choke any active voice of the same cueId (e.g. rapid mining stages or footsteps) so repeated
-    // hits do not self-attenuate by -6 dB against their own decaying tail while strictly keeping
-    // the sum of concurrent voice gains <= single-voice ceiling (`SOL-R1-02`).
+  _chokeVoiceWithFade(voice) {
+    if (!voice) return;
+    if (voice._choked) return;
+    voice._choked = true;
+    const g = voice.gainNode?.gain;
+    if (this.ctx && this.ctx.state === "running" && g && typeof g.linearRampToValueAtTime === "function") {
+      const now = this.ctx.currentTime;
+      try {
+        if (typeof g.cancelScheduledValues === "function") g.cancelScheduledValues(now);
+        const cur = Number.isFinite(g.value) ? Math.max(0.0001, g.value) : Math.max(0.0001, voice.baseGain || 0.25);
+        g.setValueAtTime(cur, now);
+        g.linearRampToValueAtTime(0.0001, now + SFX_CHOKE_FADE_SEC);
+      } catch {}
+      setTimeout(() => {
+        try { voice.stopFn(); } catch {}
+      }, Math.round(SFX_CHOKE_FADE_SEC * 1000) + 2);
+      return;
+    }
+    try { voice.stopFn(); } catch {}
+  }
+
+  _registerActiveSfxVoice(cueId, gainNode, baseGain, stopFn, priority = null) {
+    const prio = Number.isFinite(priority)
+      ? priority
+      : (this.sfxV3Cues.get(cueId)?.mix?.priority ?? SFX_V2_PRIORITY_BY_CUE[cueId] ?? 5);
+
+    // Choke any active voice of the same cueId with a 30 ms fade instead of a hard cut so repeated
+    // hits do not click or self-attenuate while keeping sum of concurrent gains <= ceiling (`SOL-R1-02`).
     for (const existing of Array.from(this._activeSfxVoices)) {
       if (existing.cueId === cueId) {
         this._activeSfxVoices.delete(existing);
-        try { existing.stopFn(); } catch {}
+        this._chokeVoiceWithFade(existing);
       }
     }
     const maxVoices = Math.max(1, this._headroomPlan?.sfxMaxConcurrentVoices || 4);
     while (this._activeSfxVoices.size >= maxVoices) {
-      const oldest = this._activeSfxVoices.values().next().value;
-      if (!oldest) break;
-      this._activeSfxVoices.delete(oldest);
-      try { oldest.stopFn(); } catch {}
+      // Priority-aware voice stealing: preempt lowest-priority active voice (oldest on tie) with 30 ms fade.
+      let victim = null;
+      for (const candidate of this._activeSfxVoices) {
+        if (
+          !victim ||
+          candidate.priority < victim.priority ||
+          (candidate.priority === victim.priority && candidate.startedAtMs < victim.startedAtMs)
+        ) {
+          victim = candidate;
+        }
+      }
+      if (!victim) break;
+      if (prio < victim.priority) {
+        // Reserve budget for higher-priority combat/telegraph/hurt voices.
+        try { stopFn(); } catch {}
+        return null;
+      }
+      this._activeSfxVoices.delete(victim);
+      this._chokeVoiceWithFade(victim);
     }
-    const entry = { cueId, gainNode, baseGain, stopFn };
+    const entry = { cueId, gainNode, baseGain, stopFn, priority: prio, startedAtMs: nowPerfMs(), _choked: false };
     this._activeSfxVoices.add(entry);
     this._rescaleActiveSfxVoices();
     return entry;
@@ -2450,13 +2965,17 @@ export class SoundMixer {
     const gainScale = Number.isFinite(opts?.gain) && opts.gain > 0 ? opts.gain : 0.85;
     const trim = this.cueGains.get(cueId) ?? 1.0;
     const tone = FALLBACK_TONE_BY_CUE[cueId] || FALLBACK_TONE_BY_CATEGORY[meta.category] || FALLBACK_TONE_BY_CATEGORY.ui;
+    const v3Id = this.sfxV3Replaces.get(cueId);
+    const v3Mix = v3Id ? this.sfxV3Cues.get(v3Id)?.mix : null;
+    const refDistance = Number.isFinite(v3Mix?.ref_distance) ? v3Mix.ref_distance : 4.5;
+    const maxDistance = Number.isFinite(v3Mix?.max_distance) ? v3Mix.max_distance : 48.0;
     return {
       cueId,
       bus,
-      gain: gainScale * trim,
+      gain: clamp(gainScale * trim, 0.02, SFX_MAX_RUNTIME_TRIM),
       playbackRate: Number.isFinite(opts?.playbackRate) && opts.playbackRate > 0 ? opts.playbackRate : 1.0,
       spatial: spatial && hasPos,
-      panner: spatial && hasPos ? { x: opts.x, y: opts.y, z: opts.z, refDistance: 4.5, maxDistance: 48.0, rolloffFactor: 0.85 } : null,
+      panner: spatial && hasPos ? { x: opts.x, y: opts.y, z: opts.z, refDistance, maxDistance, rolloffFactor: 0.85 } : null,
       fallbackTone: tone,
     };
   }
@@ -2494,7 +3013,8 @@ export class SoundMixer {
     const category = meta?.category || "";
     const shouldDuck = Boolean(cmd.duck?.active) || DUCK_ELIGIBLE_CATEGORIES.has(category) ||
       cmd.cueId.startsWith("step_") || cmd.cueId.startsWith("mine_") ||
-      cmd.cueId.startsWith("combat_") || cmd.cueId === "hurt_impact";
+      cmd.cueId.startsWith("combat_") || cmd.cueId === "hurt_impact" ||
+      cmd.cueId === "stalker_telegraph" || cmd.cueId === "mob.shadowstalker.telegraph";
 
     if (shouldDuck) this._triggerOstDuck(cmd.duck?.gainDb);
 
@@ -2532,6 +3052,10 @@ export class SoundMixer {
         try { osc.stop(); } catch {}
         try { osc.disconnect(); pan?.disconnect(); g.disconnect(); normG.disconnect(); } catch {}
       });
+      if (!voiceEntry) {
+        this._recordDisposition(seqId, cmd.cueId, "Suppressed");
+        return false;
+      }
       osc.onended = () => {
         this._unregisterActiveSfxVoice(voiceEntry);
         try { osc.disconnect(); pan?.disconnect(); g.disconnect(); normG.disconnect(); } catch {}
@@ -2542,7 +3066,6 @@ export class SoundMixer {
       return true;
     }
 
-    this._sfxDecodedPlays++;
     const src = this.ctx.createBufferSource();
     const cg = this.ctx.createGain();
     src.buffer = buf;
@@ -2561,6 +3084,11 @@ export class SoundMixer {
       try { src.stop(); } catch {}
       try { src.disconnect(); pan?.disconnect(); cg.disconnect(); } catch {}
     });
+    if (!voiceEntry) {
+      this._recordDisposition(seqId, cmd.cueId, "Suppressed");
+      return false;
+    }
+    this._sfxDecodedPlays++;
     src.onended = () => {
       this._unregisterActiveSfxVoice(voiceEntry);
       try { src.disconnect(); pan?.disconnect(); cg.disconnect(); } catch {}
@@ -2612,13 +3140,18 @@ export class SoundMixer {
     return false;
   }
 
-  playCue(id, opts = {}) { return this._plan("cue", id, 0, opts, false); }
+  playCue(id, opts = {}) {
+    if (id && !this.cueMeta.has(id) && this.hasV3Cue(id)) {
+      return this.playV3Cue(id, opts);
+    }
+    return this._plan("cue", id, 0, opts, false);
+  }
   playBreak(bid, pos = null, opts = null) { this.unlock(true); return this._plan("break", "", bid, { ...(pos || {}), ...(opts || {}) }, true, true); }
   playPlace(bid, pos = null) { this.unlock(true); return this._plan("place", "", bid, pos || {}, true, true); }
   playSplash(entering = true, pos = null) { return this._plan("splash", "", entering ? 1 : 0, pos || {}, false, true); }
   playLand(spd = 5) { return this._plan("land", "", 0, { gain: spd }, false, true); }
-  playSlot() { this.unlock(true); return this._plan("slot", "", 0, {}, true, true); }
-  playUiClick() { this.unlock(true); return this._plan("ui_click", "", 0, {}, true, true); }
+  playSlot() { this.unlock(true); return this._plan("cue", "ui_click", 0, { gain: 1.0 }, true, true); }
+  playUiClick() { this.unlock(true); return this._plan("cue", "ui_click", 0, { gain: 1.0 }, true, true); }
   playCraft() { this.unlock(true); return this._plan("craft", "", 0, {}, true, true); }
   playChestOpen(pos = null) { this.unlock(true); return this._plan("chest_open", "", 0, pos || {}, true, true); }
   playSmelt(pos = null) { this.unlock(true); return this._plan("smelt", "", 0, pos || {}, true, true); }
@@ -2650,7 +3183,12 @@ export class SoundMixer {
     let n = 0;
     if (Array.isArray(list)) {
       for (const ev of list) {
-        if (ev?.cue && this._plan("frame_event", ev.cue, 0, ev, false)) n++;
+        if (!ev?.cue) continue;
+        if (!this.cueMeta.has(ev.cue) && this.hasV3Cue(ev.cue)) {
+          if (this.playV3Cue(ev.cue, ev)) n++;
+        } else if (this._plan("frame_event", ev.cue, 0, ev, false)) {
+          n++;
+        }
       }
     }
     return n;
@@ -2854,6 +3392,19 @@ export class SoundMixer {
       activeSfxVoices: this._activeSfxVoices.size,
       sfxDroppedCount: this._sfxDroppedCount,
       sfxExpiredCount: this._sfxExpiredCount,
+      sfxV3: {
+        schema: this.sfxV3Schema,
+        manifestLoaded: this.sfxV3Loaded,
+        totalCues: this.sfxV3Cues.size,
+        decodedVariants: this.sfxV3Buffers.size,
+        failedVariants: this.sfxV3FailedPaths.size,
+        decodedPlays: this._sfxV3DecodedPlays,
+        fallbackPlays: this._sfxV3FallbackPlays,
+        cooldownSkips: this._sfxV3CooldownSkips,
+        polyphonySkips: this._sfxV3PolyphonySkips,
+        lastCue: this._sfxV3LastCue,
+        lastVariantPath: this._sfxV3LastVariantPath,
+      },
       duckGainDb: Number(this._duckCurrentDb.toFixed(2)),
       duckHoldDb: Number(this._duckLastHoldDb.toFixed(2)),
       duckPeakDb: Number(this._duckPeakDb.toFixed(2)),

@@ -19,12 +19,25 @@ pub const MOONGLOW_CATCHUP : Double = 24.0
 const MOONGLOW_SPAWN_OFFSET_Y : Double = 1.0
 
 ///|
+let moonglow_spawn_hook_enabled : Ref[Bool] = { val: true }
+
+///|
+/// Enables or disables the production `Moonglows::spawn_at` placement hook.
+/// Production defaults to `true`; disabling it genuinely bypasses the spawn,
+/// load, and respawn hooks for `SC3-C-017` negative controls.
+pub fn moonglow_set_spawn_hook_enabled(enabled : Bool) -> Unit {
+  moonglow_spawn_hook_enabled.val = enabled
+}
+
+///|
 pub(all) struct Moonglows {
   mut cx : Double
   mut cy : Double
   mut cz : Double
   mut phase : Double
   mut visible : Bool
+  mut damageable : Bool
+  mut collides : Bool
 }
 
 ///|
@@ -34,12 +47,33 @@ fn is_finite_f64(v : Double) -> Bool {
 
 ///|
 /// Places the Moonglows shared centre within `MOONGLOW_SPAWN_RADIUS` (`<= 2.0` blocks)
-/// of player position `(px, py, pz)` (`SC3-C-017`).
+/// of player position `(px, py, pz)` (`SC3-C-017`). When the spawn hook is disabled
+/// via `moonglow_set_spawn_hook_enabled(false)`, returns an unplaced hidden pair at
+/// the origin so hook-removal negative controls exercise the real call paths.
 pub fn Moonglows::spawn_at(px : Double, py : Double, pz : Double) -> Moonglows {
+  if !moonglow_spawn_hook_enabled.val {
+    return {
+      cx: 0.0,
+      cy: 0.0,
+      cz: 0.0,
+      phase: 0.0,
+      visible: false,
+      damageable: false,
+      collides: false,
+    }
+  }
   let sx = if is_finite_f64(px) { px } else { 0.0 }
   let sy = if is_finite_f64(py) { py + MOONGLOW_SPAWN_OFFSET_Y } else { MOONGLOW_SPAWN_OFFSET_Y }
   let sz = if is_finite_f64(pz) { pz } else { 0.0 }
-  { cx: sx, cy: sy, cz: sz, phase: 0.0, visible: true }
+  {
+    cx: sx,
+    cy: sy,
+    cz: sz,
+    phase: 0.0,
+    visible: true,
+    damageable: false,
+    collides: false,
+  }
 }
 
 ///|
@@ -69,6 +103,9 @@ pub fn Moonglows::step(
   pz : Double,
   dt_s : Double,
 ) -> Unit {
+  if !self.visible {
+    return
+  }
   if !is_finite_f64(px) || !is_finite_f64(py) || !is_finite_f64(pz) {
     return
   }
@@ -108,16 +145,18 @@ pub fn Moonglows::step(
 }
 
 ///|
-/// Moonglows are immune to damage (`SC3-C-020`).
-pub fn Moonglows::takes_damage(_self : Moonglows, _amount : Int32) -> Bool {
-  false
+/// Evaluates damage eligibility against the entity's real `damageable` and
+/// `visible` flags (`SC3-C-020`: `damageable` is `false` for Moonglows).
+pub fn Moonglows::takes_damage(self : Moonglows, amount : Int32) -> Bool {
+  self.damageable && self.visible && amount > 0
 }
 
 ///|
-/// Moonglows pass through all blocks without collision (`SC3-C-020`).
+/// Evaluates block collision against the entity's real `collides` flag and
+/// `@world.block_is_solid(block_id)` (`SC3-C-020`: `collides` is `false` for Moonglows).
 pub fn Moonglows::collides_with_block(
-  _self : Moonglows,
-  _block_id : Int32,
+  self : Moonglows,
+  block_id : Int32,
 ) -> Bool {
-  false
+  self.collides && @world.block_is_solid(block_id)
 }

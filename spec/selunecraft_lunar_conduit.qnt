@@ -44,13 +44,16 @@ module selunecraft_lunar_conduit_core {
   pure val NODES: Set[int] = 0.to(9)
   pure val NODE_ORDER: List[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
-  // Edit kinds (ordered canonically by ascending integer rank 1..4)
-  pure val EDIT_PLACE: int = 1
-  pure val EDIT_CUT: int = 2
-  pure val EDIT_SRC_ON: int = 3
-  pure val EDIT_SRC_OFF: int = 4
-  pure val EDIT_KINDS: Set[int] = Set(EDIT_PLACE, EDIT_CUT, EDIT_SRC_ON, EDIT_SRC_OFF)
-  pure val EDIT_KIND_ORDER: List[int] = [EDIT_PLACE, EDIT_CUT, EDIT_SRC_ON, EDIT_SRC_OFF]
+  // Edit kinds aligned to MoonBit `src/survival/conduit.mbt:132-165` ascending rank order:
+  //   None (CUT=1) < Wire (PLACE=2) < Switch(false) (SRC_OFF=3) < Source (SRC_ON=4)
+  // Higher rank applies last and wins same-position conflicts:
+  //   PLACE + CUT -> Wire; SRC_ON + SRC_OFF -> Source; CUT + SRC_ON -> Source.
+  pure val EDIT_CUT: int = 1
+  pure val EDIT_PLACE: int = 2
+  pure val EDIT_SRC_OFF: int = 3
+  pure val EDIT_SRC_ON: int = 4
+  pure val EDIT_KINDS: Set[int] = Set(EDIT_CUT, EDIT_PLACE, EDIT_SRC_OFF, EDIT_SRC_ON)
+  pure val EDIT_KIND_ORDER: List[int] = [EDIT_CUT, EDIT_PLACE, EDIT_SRC_OFF, EDIT_SRC_ON]
 
   // Undirected adjacency:
   //   Line:   0 - 1 - 2 - 3 - 4 - 5 - 6 - 7 - 8 (distance 0..8 from node 0)
@@ -86,6 +89,12 @@ module selunecraft_lunar_conduit_core {
         accK.concat(edits.select(e => e.pos == p and e.kind == k))
       )
     )
+
+  pure def reverseEdits(edits: List[Edit]): List[Edit] =
+    edits.foldl([], (acc, e) => [e].concat(acc))
+
+  pure def orderForMode(mode: str, edits: List[Edit]): List[Edit] =
+    if (mode == "insertion_order") edits else sortByPos(edits)
 
   pure def minNode(s: Set[int]): int =
     s.fold(10, (acc, n) => if (n < acc) n else acc)
@@ -138,12 +147,13 @@ module selunecraft_lunar_conduit_core {
 
   var present: int -> bool
   var isSource: int -> bool
-  var prevPresent: int -> bool
-  var prevSource: int -> bool
+  // Independent twin state produced by feeding `reverseEdits(pendingEdits)`
+  // through the exact same `orderForMode(MODE, ...)` scheduler on each tick.
+  var revPresent: int -> bool
+  var revSource: int -> bool
   var strength: int -> int
   var dirtyQueue: Set[int]
   var pendingEdits: List[Edit]
-  var lastBatchEdits: List[Edit]
   var everCompetingBatch: bool
   var everCutSettledZero: bool
 
@@ -161,12 +171,11 @@ module selunecraft_lunar_conduit_core {
   action init = all {
     present' = initPresent,
     isSource' = initSource,
-    prevPresent' = initPresent,
-    prevSource' = initSource,
+    revPresent' = initPresent,
+    revSource' = initSource,
     strength' = expectedStrengths(initPresent, initSource),
     dirtyQueue' = Set(),
     pendingEdits' = [],
-    lastBatchEdits' = [],
     everCompetingBatch' = false,
     everCutSettledZero' = false,
   }
@@ -184,22 +193,23 @@ module selunecraft_lunar_conduit_core {
     pendingEdits' = pendingEdits.append({ pos: pos, kind: kind }),
     present' = present,
     isSource' = isSource,
-    prevPresent' = prevPresent,
-    prevSource' = prevSource,
+    revPresent' = revPresent,
+    revSource' = revSource,
     strength' = strength,
     dirtyQueue' = dirtyQueue,
-    lastBatchEdits' = lastBatchEdits,
     everCompetingBatch' = everCompetingBatch,
     everCutSettledZero' = everCutSettledZero,
   }
 
   // Apply all queued edits for this tick and seed the propagation queue.
+  // Simultaneously evaluates the reversed arrival order through the same scheduler.
   action applyTick: bool = {
-    val ordered =
-      if (MODE == "insertion_order") pendingEdits
-      else sortByPos(pendingEdits)
+    val ordered = orderForMode(MODE, pendingEdits)
+    val revOrdered = orderForMode(MODE, reverseEdits(pendingEdits))
     val nextPresent = applyEditsPresent(present, ordered)
     val nextSource = applyEditsSource(isSource, ordered)
+    val nextRevPresent = applyEditsPresent(revPresent, revOrdered)
+    val nextRevSource = applyEditsSource(revSource, revOrdered)
     val srcStrength =
       if (MODE == "settled_overshoot") MAX_STRENGTH + 1
       else MAX_STRENGTH
@@ -220,12 +230,11 @@ module selunecraft_lunar_conduit_core {
       pendingEdits.length() > 0,
       present' = nextPresent,
       isSource' = nextSource,
-      prevPresent' = present,
-      prevSource' = isSource,
+      revPresent' = nextRevPresent,
+      revSource' = nextRevSource,
       strength' = nextStrength,
       dirtyQueue' = activeSources,
       pendingEdits' = [],
-      lastBatchEdits' = pendingEdits,
       everCompetingBatch' = (everCompetingBatch or (pendingEdits.length() >= 2)),
       everCutSettledZero' = (
         everCutSettledZero or
@@ -259,12 +268,11 @@ module selunecraft_lunar_conduit_core {
       dirtyQueue.size() > 0,
       present' = present,
       isSource' = isSource,
-      prevPresent' = prevPresent,
-      prevSource' = prevSource,
+      revPresent' = revPresent,
+      revSource' = revSource,
       strength' = nextStrength,
       dirtyQueue' = nextDirty,
       pendingEdits' = pendingEdits,
-      lastBatchEdits' = lastBatchEdits,
       everCompetingBatch' = everCompetingBatch,
       everCutSettledZero' = (everCutSettledZero or cutZeroNow),
     }
@@ -297,19 +305,14 @@ module selunecraft_lunar_conduit_core {
       strength.get(n) == expectedStrengths(present, isSource).get(n)
     )
 
-  // SC3-C-005 (determinism): The actual resulting topology and equilibrium strength map
-  // after the last tick batch match the canonical (pos, kind)-sorted application of
-  // `lastBatchEdits` from `(prevPresent, prevSource)`, independent of arrival order
-  // (including competing edits at the same position; no ghost applied-order variable).
-  val inv_schedule_independent: bool = {
-    val canonPresent = applyEditsPresent(prevPresent, sortByPos(lastBatchEdits))
-    val canonSource = applyEditsSource(prevSource, sortByPos(lastBatchEdits))
-    (lastBatchEdits.length() > 0) implies (
-      present == canonPresent and
-      isSource == canonSource and
-      expectedStrengths(present, isSource) == expectedStrengths(canonPresent, canonSource)
-    )
-  }
+  // SC3-C-005 (determinism): Genuine arrival-order commutativity (no `sortByPos`
+  // restatement or `prevPresent`/`prevSource` ghost): applying every tick batch in
+  // forward arrival order vs reversed arrival order MUST produce identical topology
+  // and identical settled equilibrium strengths.
+  val inv_schedule_independent: bool =
+    present == revPresent and
+    isSource == revSource and
+    expectedStrengths(present, isSource) == expectedStrengths(revPresent, revSource)
 
   // Conjunction of all three safety invariants.
   val inv_all: bool =
@@ -339,12 +342,11 @@ module selunecraft_lunar_conduit {
     else all {
       present' = present,
       isSource' = isSource,
-      prevPresent' = prevPresent,
-      prevSource' = prevSource,
+      revPresent' = revPresent,
+      revSource' = revSource,
       strength' = strength,
       dirtyQueue' = dirtyQueue,
       pendingEdits' = pendingEdits,
-      lastBatchEdits' = lastBatchEdits,
       everCompetingBatch' = everCompetingBatch,
       everCutSettledZero' = everCutSettledZero,
     }
@@ -399,9 +401,9 @@ module selunecraft_lunar_conduit {
         strength.get(9) == 0
       )
       // Same-position competing edits in non-canonical arrival order:
-      // EDIT_SRC_ON (kind=3) then EDIT_CUT (kind=2) at pos 1.
-      // Canonical order applies EDIT_CUT then EDIT_SRC_ON -> node 1 settles to strength 8!
-      .then(enqueueEdit(1, EDIT_SRC_ON))
+      // 1) EDIT_PLACE (2) then EDIT_CUT (1) at pos 1 -> CUT < PLACE so Wire wins (`present=true`)
+      // 2) EDIT_SRC_ON (4) then EDIT_SRC_OFF (3) at pos 2 -> SRC_OFF < SRC_ON so Source wins (`strength=8`)
+      .then(enqueueEdit(1, EDIT_PLACE))
       .then(enqueueEdit(1, EDIT_CUT))
       .then(applyTick)
       .then(settleAll).then(settleAll).then(settleAll).then(settleAll)
@@ -411,9 +413,22 @@ module selunecraft_lunar_conduit {
         inv_all and
         isSettled and
         present.get(1) == true and
-        isSource.get(1) == true and
-        strength.get(1) == 8 and
-        strength.get(2) == 7
+        isSource.get(1) == false and
+        strength.get(1) == 7
+      )
+      .then(enqueueEdit(2, EDIT_SRC_ON))
+      .then(enqueueEdit(2, EDIT_SRC_OFF))
+      .then(applyTick)
+      .then(settleAll).then(settleAll).then(settleAll).then(settleAll)
+      .then(settleAll).then(settleAll).then(settleAll).then(settleAll)
+      .then(settleAll).then(settleAll)
+      .expect(
+        inv_all and
+        isSettled and
+        present.get(2) == true and
+        isSource.get(2) == true and
+        strength.get(2) == 8 and
+        strength.get(3) == 7
       )
 }
 

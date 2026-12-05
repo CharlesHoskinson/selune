@@ -340,9 +340,12 @@ export function decodeRegion(buffer, expectedRx = null, expectedRz = null) {
 /**
  * Lightweight OPFS-compatible in-memory directory handle for non-browser tests.
  */
+let NEXT_MEMORY_ROOT_ID = 1;
+
 export function createMemoryRegionRoot() {
   const dirs = new Map();
   const files = new Map();
+  const memRootId = NEXT_MEMORY_ROOT_ID++;
 
   function makeDir(name) {
     const subDirs = new Map();
@@ -407,31 +410,53 @@ export function createMemoryRegionRoot() {
   const root = makeDir("root");
   root._allDirs = dirs;
   root._allFiles = files;
+  root._memRootId = memRootId;
   return root;
 }
 
-const SHARED_REGION_LOCKS = new WeakMap();
-const DEFAULT_OPFS_ROOT_KEY = Object.freeze({ kind: "default-opfs-root" });
+const REGION_LOCK_QUEUES = new Map();
+const DEFAULT_LOCK_TIMEOUT_MS = 15000;
 
-function getSharedRegionLocks(rootKey) {
-  const keyObj =
-    rootKey && (typeof rootKey === "object" || typeof rootKey === "function")
-      ? rootKey
-      : DEFAULT_OPFS_ROOT_KEY;
-  let lockMap = SHARED_REGION_LOCKS.get(keyObj);
-  if (!lockMap) {
-    lockMap = new Map();
-    SHARED_REGION_LOCKS.set(keyObj, lockMap);
+function runWithTimeout(promiseFactory, timeoutMs, label) {
+  const ms = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_LOCK_TIMEOUT_MS;
+  const controller = typeof AbortController === "function" ? new AbortController() : { signal: { aborted: false, reason: null, addEventListener() {}, removeEventListener() {} }, abort(r) { this.signal.aborted = true; this.signal.reason = r; } };
+  let timer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error(`OPFS region lock timed out after ${ms}ms (${label})`);
+      controller.abort(err);
+      reject(err);
+    }, ms);
+    if (timer && typeof timer.unref === "function") timer.unref();
+  });
+  let workPromise;
+  try {
+    workPromise = Promise.resolve().then(() => promiseFactory(controller.signal));
+  } catch (err) {
+    if (timer !== null) clearTimeout(timer);
+    return Promise.reject(err);
   }
-  return lockMap;
+  return Promise.race([workPromise, timeoutPromise]).finally(() => {
+    if (timer !== null) clearTimeout(timer);
+  });
 }
 
 export class OpfsRegionStore {
-  constructor(worldId, regionsDir, rootKey = null) {
+  constructor(worldId, regionsDir, opts = {}) {
     this.worldId = String(worldId);
     this.regionsDir = regionsDir;
-    this._rootKey = rootKey || regionsDir || DEFAULT_OPFS_ROOT_KEY;
-    this._regionLocks = getSharedRegionLocks(this._rootKey);
+    const isLegacyRootArg = opts && !("lockScope" in opts) && !("lockTimeoutMs" in opts) && !("useWebLocks" in opts);
+    const memId = isLegacyRootArg ? opts._memRootId : opts.memRootId;
+    this._lockScope = memId ? `mem:${memId}` : "opfs";
+    this._useWebLocks =
+      !memId &&
+      (isLegacyRootArg ? true : opts.useWebLocks !== false) &&
+      typeof navigator !== "undefined" &&
+      Boolean(navigator.locks && typeof navigator.locks.request === "function");
+    this._lockTimeoutMs =
+      !isLegacyRootArg && Number.isFinite(opts.lockTimeoutMs) && opts.lockTimeoutMs > 0
+        ? opts.lockTimeoutMs
+        : DEFAULT_LOCK_TIMEOUT_MS;
     this._durableRevisions = new Map();
     this._quarantined = [];
   }
@@ -440,7 +465,7 @@ export class OpfsRegionStore {
     if (!worldId || typeof worldId !== "string") {
       throw new Error("worldId must be a non-empty string.");
     }
-    const explicitRoot = opts.rootHandle || null;
+    const explicitRoot = opts.rootHandle || opts.root || null;
     let root = explicitRoot;
     if (!root) {
       if (!isOpfsAvailable()) {
@@ -451,23 +476,43 @@ export class OpfsRegionStore {
     const appDir = await root.getDirectoryHandle("selunecraft-v3", { create: true });
     const worldDir = await appDir.getDirectoryHandle(worldId, { create: true });
     const regionsDir = await worldDir.getDirectoryHandle("regions", { create: true });
-    const lockRootKey = explicitRoot || DEFAULT_OPFS_ROOT_KEY;
-    return new OpfsRegionStore(worldId, regionsDir, lockRootKey);
+    return new OpfsRegionStore(worldId, regionsDir, {
+      memRootId: explicitRoot?._memRootId || null,
+      lockTimeoutMs: opts.lockTimeoutMs,
+      useWebLocks: opts.useWebLocks,
+    });
   }
 
   _regionKey(rx, rz) {
-    return JSON.stringify([this.worldId, rx | 0, rz | 0]);
+    return `${this._lockScope}:${this.worldId}:${rx | 0}:${rz | 0}`;
   }
 
   _withRegionLock(rx, rz, fn) {
     const key = this._regionKey(rx, rz);
-    const prev = this._regionLocks.get(key) || Promise.resolve();
-    const run = prev.then(fn, fn);
+    const timeoutMs = this._lockTimeoutMs;
+    const execLocked = () => {
+      if (this._useWebLocks) {
+        return runWithTimeout(
+          (outerSignal) =>
+            navigator.locks.request(key, () => {
+              if (outerSignal?.aborted) {
+                throw outerSignal.reason || new Error(`OPFS region lock aborted (${key})`);
+              }
+              return runWithTimeout((innerSignal) => fn(innerSignal), timeoutMs, key);
+            }),
+          timeoutMs,
+          key,
+        );
+      }
+      return runWithTimeout((signal) => fn(signal), timeoutMs, key);
+    };
+    const prev = REGION_LOCK_QUEUES.get(key) || Promise.resolve();
+    const run = prev.then(execLocked, execLocked);
     const settled = run.then(
-      () => { if (this._regionLocks.get(key) === settled) this._regionLocks.delete(key); },
-      () => { if (this._regionLocks.get(key) === settled) this._regionLocks.delete(key); },
+      () => { if (REGION_LOCK_QUEUES.get(key) === settled) REGION_LOCK_QUEUES.delete(key); },
+      () => { if (REGION_LOCK_QUEUES.get(key) === settled) REGION_LOCK_QUEUES.delete(key); },
     );
-    this._regionLocks.set(key, settled);
+    REGION_LOCK_QUEUES.set(key, settled);
     return run;
   }
 
@@ -490,19 +535,40 @@ export class OpfsRegionStore {
     }
   }
 
-  async _writeRegionFile(rx, rz, chunksMap, quarantined) {
+  async _writeRegionFile(rx, rz, chunksMap, quarantined, signal = null) {
+    const checkAborted = () => {
+      if (signal?.aborted) {
+        throw signal.reason || new Error(`OPFS region write aborted (${rx},${rz})`);
+      }
+    };
+    checkAborted();
     const fileName = regionFileName(rx, rz);
     const encoded = encodeRegion(rx, rz, chunksMap, quarantined);
     const fh = await this.regionsDir.getFileHandle(fileName, { create: true });
+    checkAborted();
     const writable = await fh.createWritable();
+    const onAbort = () => {
+      if (typeof writable.abort === "function") {
+        writable.abort().catch(() => {});
+      }
+    };
+    if (signal && typeof signal.addEventListener === "function") {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
     try {
+      checkAborted();
       await writable.write(encoded);
+      checkAborted();
       await writable.close();
     } catch (err) {
       if (typeof writable.abort === "function") {
         await writable.abort().catch(() => {});
       }
       throw err;
+    } finally {
+      if (signal && typeof signal.removeEventListener === "function") {
+        signal.removeEventListener("abort", onAbort);
+      }
     }
   }
 
@@ -568,9 +634,15 @@ export class OpfsRegionStore {
     const [rx, rz] = regionOf(x, z);
     const key = chunkCoordKey(x, z);
 
-    return this._withRegionLock(rx, rz, async () => {
+    return this._withRegionLock(rx, rz, async (signal) => {
       try {
+        if (signal?.aborted) {
+          throw signal.reason || new Error("OPFS region write aborted before read");
+        }
         const res = await this._readRegionFile(rx, rz);
+        if (signal?.aborted) {
+          throw signal.reason || new Error("OPFS region write aborted after read");
+        }
         if (!res.ok) {
           return { status: "failed", durableRevision: this.durableRevision(x, z), error: res.error };
         }
@@ -584,7 +656,7 @@ export class OpfsRegionStore {
         }
         if (existing && rev === durableRev) {
           if (bytesEqual(existing.bytes, payload)) {
-            this._durableRevisions.set(key, durableRev);
+            if (!signal?.aborted) this._durableRevisions.set(key, durableRev);
             return { status: "durable", durableRevision: durableRev, unchanged: true };
           }
           return { status: "rejected_conflict", durableRevision: durableRev };
@@ -592,7 +664,10 @@ export class OpfsRegionStore {
 
         res.chunks.set(key, { cx: x, cz: z, revision: rev, bytes: payload });
         const keptQuarantined = res.quarantined.filter((q) => !(q.cx === x && q.cz === z));
-        await this._writeRegionFile(rx, rz, res.chunks, keptQuarantined);
+        await this._writeRegionFile(rx, rz, res.chunks, keptQuarantined, signal);
+        if (signal?.aborted) {
+          throw signal.reason || new Error("OPFS region write aborted after publish");
+        }
         this._durableRevisions.set(key, rev);
         return { status: "durable", durableRevision: rev, unchanged: false };
       } catch (err) {

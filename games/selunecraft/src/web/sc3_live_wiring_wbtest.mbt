@@ -77,4 +77,34 @@ test "SC3-V3-LIVE: exported v3 bridge streamer, digest, packed mesh, forge, and 
 
   let conduit_json = mc_v3_conduit_toggle(56, 20, 57)
   assert_true(conduit_json.contains("\"settled\":true"))
+
+  // RC2 live v3 unlimited world across negative & beyond-7x7 coordinates + PortalGraph + pending guard
+  let mode_json = mc_v3_enable_mode(true)
+  assert_true(mode_json.contains("\"v3Mode\":true"))
+  let moved_neg = mc_v3_move_to_chunk(-10, 10)
+  assert_true(moved_neg.contains("\"cx\":-10"))
+  assert_true(moved_neg.contains("\"cz\":10"))
+  assert_true(moved_neg.contains("\"pending\":false"))
+  assert_true(!mc_v3_is_pending(-10, 10))
+  // A far unstreamed chunk is pending (SC3-A-017)
+  assert_true(mc_v3_is_pending(100, -100))
+  assert_true(mc_v3_pending_move_guard(1608.0, -1592.0))
+  let vis_json = mc_v3_visible_subchunks(-10, 4, 10)
+  assert_true(vis_json.contains("\"visibleCount\":"))
+  assert_true(vis_json.contains("\"portalGraphNodes\":"))
+  let canon = mc_v3_chunk_canonical_bytes(-10, 10)
+  assert_true(canon.length() > 0)
+
+  // Progressive queue drain: repeated mc_v3_stream_step advances loaded count without dropping loads
+  let loaded_before = st.v3_streamer.loaded_count()
+  let pending_before = st.v3_streamer.pending_load_count()
+  let _ = mc_v3_stream_step(-152.0, 168.0)
+  let _ = mc_v3_stream_step(-152.0, 168.0)
+  assert_true(st.v3_streamer.loaded_count() > loaded_before)
+  assert_true(st.v3_streamer.pending_load_count() < pending_before)
+
+  // Steady-state frame allocation tracker stays clean across live mc_step ticks
+  let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  assert_true(st.v3_alloc_tracker.is_clean())
+  assert_true(st.v3_alloc_tracker.checked_frames() > 0)
 }

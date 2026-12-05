@@ -76,7 +76,7 @@ function extractSeedParts(src, fallbackLo = 0, fallbackHi = 0) {
  * Execute one chunk generation request and return a tagged reply.
  * Never throws; any validation or generator failure returns { ok: false, error }.
  */
-export async function handleGenRequest(msg, generatorFn = null) {
+export async function handleGenRequest(msg, generatorFn = null, opts = null) {
   const worldId = msg?.worldId ?? null;
   const cx = msg?.cx;
   const cz = msg?.cz;
@@ -99,10 +99,10 @@ export async function handleGenRequest(msg, generatorFn = null) {
   try {
     const gen = typeof generatorFn === "function" ? generatorFn : await loadDefaultGenerator();
     const residencyBig = typeof residency === "bigint" ? residency : BigInt(residency);
-    const raw =
-      typeof generatorFn === "function" && generatorFn.length === 3
-        ? await gen(cx | 0, cz | 0, residency)
-        : await gen(seedLo, seedHi, cx | 0, cz | 0, residencyBig);
+    const useLegacy3Arg = Boolean(opts?.legacy3Arg || gen?.legacy3Arg);
+    const raw = useLegacy3Arg
+      ? await gen(cx | 0, cz | 0, residency)
+      : await gen(seedLo, seedHi, cx | 0, cz | 0, residencyBig);
     const bytes = normalizeChunkBytes(raw);
     if (!bytes) {
       return {

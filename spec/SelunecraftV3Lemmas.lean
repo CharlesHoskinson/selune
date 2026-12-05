@@ -823,23 +823,135 @@ theorem duplicate_transition_on_load_breaks_roundtrip (c : WorldClock) :
 
 -- =========================================================================
 -- 5. SC3-A-002: Pure Column-Noise Determinism & Order Independence
+--    Exact UInt64 transcription of `games/selunecraft/src/world/noise.mbt:39-56`
+--    (`splitmix64`, `hash2d_u64`, `hash3d_u64`) and `chunk_digest.mbt:67-71`.
 -- =========================================================================
 
-/-- Pure 64-bit unsigned column-noise mixing step (modulo `2^64`, no mutable state). -/
-def mix64 (x : Nat) : Nat :=
-  let m := 2 ^ 64
-  let z1 := ((x + 0x9E3779B97F4A7C15) * 0xBF58476D1CE4E5B9) % m
-  let z2 := ((z1 + z1 / 0x40000000) * 0x94D049BB133111EB) % m
-  (z2 + z2 / 0x80000000) % m
+/-- Exact `UInt64` SplitMix64 mixer matching `games/selunecraft/src/world/noise.mbt:39-44`. -/
+def splitmix64 (x0 : UInt64) : UInt64 :=
+  let z1 := x0 + 0x9E3779B97F4A7C15
+  let z2 := (z1 ^^^ (z1 >>> 30)) * 0xBF58476D1CE4E5B9
+  let z3 := (z2 ^^^ (z2 >>> 27)) * 0x94D049BB133111EB
+  z3 ^^^ (z3 >>> 31)
 
-/-- Two's-complement 64-bit unsigned bit pattern of any signed coordinate `i : Int`. -/
-def intToU64Nat (i : Int) : Nat :=
-  (i % (2 ^ 64 : Int)).toNat
+/-- Exact `UInt64` 2D coordinate hash matching `games/selunecraft/src/world/noise.mbt:47-50`. -/
+def hash2d_u64 (seed : UInt64) (x z : Int) : UInt64 :=
+  let h1 := splitmix64 (seed ^^^ (UInt64.ofInt x * 0xD1B54A32D192ED03))
+  splitmix64 (h1 ^^^ (UInt64.ofInt z * 0x94D049BB133111EB))
 
-/-- Pure column-noise hash keyed strictly by `(seed, gen_version, pack_digest_lo, wx, wz)`. -/
-def column_noise (seed gen_version pack_digest_lo : Nat) (wx wz : Int) : Nat :=
-  let eff := mix64 (seed + gen_version * 0x9E3779B97F4A7C15 + pack_digest_lo)
-  mix64 (eff + intToU64Nat wx * 0x517CC1B727220A95 + intToU64Nat wz * 0x9E3779B97F4A7C15)
+/-- Exact `UInt64` 3D coordinate hash matching `games/selunecraft/src/world/noise.mbt:53-56`. -/
+def hash3d_u64 (seed : UInt64) (x y z : Int) : UInt64 :=
+  let h1 := hash2d_u64 seed x z
+  splitmix64 (h1 ^^^ (UInt64.ofInt y * 0xBF58476D1CE4E5B9))
+
+/-- Pure column-noise hash keyed strictly by `(seed, gen_version, pack_digest_lo, wx, wz)`,
+    combining `chunk_digest.mbt:67-71` effective-seed mixing with `noise.mbt:47-50` `hash2d_u64`. -/
+def column_noise (seed : UInt64) (gen_version : UInt32) (pack_digest_lo : UInt64)
+    (wx wz : Int) : UInt64 :=
+  let eff := splitmix64 (seed ^^^ (gen_version.toUInt64 * 0x9E3779B97F4A7C15) ^^^ pack_digest_lo)
+  hash2d_u64 eff wx wz
+
+private theorem uint64_eq_of_testBit (a b : UInt64)
+    (h : ∀ i, i < 64 → a.toNat.testBit i = b.toNat.testBit i) : a = b := by
+  apply UInt64.eq_of_toBitVec_eq
+  apply BitVec.eq_of_toNat_eq
+  apply Nat.eq_of_testBit_eq
+  intro i
+  by_cases hi : i < 64
+  · exact h i hi
+  · have ha : a.toNat < 2 ^ i :=
+      Nat.lt_of_lt_of_le a.toBitVec.isLt (Nat.pow_le_pow_right (by omega) (by omega))
+    have hb : b.toNat < 2 ^ i :=
+      Nat.lt_of_lt_of_le b.toBitVec.isLt (Nat.pow_le_pow_right (by omega) (by omega))
+    simp [Nat.testBit_lt_two_pow ha, Nat.testBit_lt_two_pow hb]
+
+private theorem testBit_uint64_xor (a b : UInt64) (i : Nat) :
+    (a ^^^ b).toNat.testBit i = xor (a.toNat.testBit i) (b.toNat.testBit i) := by
+  simp [UInt64.toNat_xor, Nat.testBit_xor]
+
+private theorem testBit_uint64_shr (a s : UInt64) (hs : s.toNat < 64) (i : Nat) :
+    (a >>> s).toNat.testBit i = a.toNat.testBit (i + s.toNat) := by
+  have hmod : s.toNat % 64 = s.toNat := Nat.mod_eq_of_lt hs
+  rw [UInt64.toNat_shiftRight, hmod, Nat.testBit_shiftRight, Nat.add_comm]
+
+private theorem xor_shr_injective (k : UInt64) (hk0 : 0 < k.toNat) (hk64 : k.toNat < 64) :
+    ∀ a b : UInt64, a ^^^ (a >>> k) = b ^^^ (b >>> k) → a = b := by
+  intro a b heq
+  have hbit : ∀ d : Nat, ∀ i : Nat, i < 64 → 63 - i ≤ d →
+      a.toNat.testBit i = b.toNat.testBit i := by
+    intro d
+    induction d with
+    | zero =>
+      intro i hi hle
+      have hi63 : i = 63 := by omega
+      subst hi63
+      have h63 := congrArg (fun x : UInt64 => x.toNat.testBit 63) heq
+      rw [testBit_uint64_xor, testBit_uint64_xor,
+          testBit_uint64_shr a k hk64, testBit_uint64_shr b k hk64] at h63
+      have hge : 64 ≤ 63 + k.toNat := by omega
+      have ha0 : a.toNat < 2 ^ (63 + k.toNat) :=
+        Nat.lt_of_lt_of_le a.toBitVec.isLt (Nat.pow_le_pow_right (by omega) hge)
+      have hb0 : b.toNat < 2 ^ (63 + k.toNat) :=
+        Nat.lt_of_lt_of_le b.toBitVec.isLt (Nat.pow_le_pow_right (by omega) hge)
+      simp [Nat.testBit_lt_two_pow ha0, Nat.testBit_lt_two_pow hb0] at h63
+      exact h63
+    | succ d' ih =>
+      intro i hi hle
+      have hstep := congrArg (fun x : UInt64 => x.toNat.testBit i) heq
+      rw [testBit_uint64_xor, testBit_uint64_xor,
+          testBit_uint64_shr a k hk64, testBit_uint64_shr b k hk64] at hstep
+      have hshifted : a.toNat.testBit (i + k.toNat) = b.toNat.testBit (i + k.toNat) := by
+        by_cases hlt : i + k.toNat < 64
+        · exact ih (i + k.toNat) hlt (by omega)
+        · have hge : 64 ≤ i + k.toNat := by omega
+          have ha0 : a.toNat < 2 ^ (i + k.toNat) :=
+            Nat.lt_of_lt_of_le a.toBitVec.isLt (Nat.pow_le_pow_right (by omega) hge)
+          have hb0 : b.toNat < 2 ^ (i + k.toNat) :=
+            Nat.lt_of_lt_of_le b.toBitVec.isLt (Nat.pow_le_pow_right (by omega) hge)
+          simp [Nat.testBit_lt_two_pow ha0, Nat.testBit_lt_two_pow hb0]
+      rw [hshifted] at hstep
+      cases ha : a.toNat.testBit i <;> cases hb : b.toNat.testBit i <;>
+        cases hs : b.toNat.testBit (i + k.toNat) <;> simp_all
+  exact uint64_eq_of_testBit a b (fun i hi => hbit 63 i hi (by omega))
+
+private theorem uint64_mul_right_injective (c inv : UInt64) (hinv : c * inv = 1) :
+    ∀ a b : UInt64, a * c = b * c → a = b := by
+  intro a b h
+  have h1 := congrArg (fun x => x * inv) h
+  simpa [UInt64.mul_assoc, hinv] using h1
+
+private theorem uint64_add_right_injective (c : UInt64) :
+    ∀ a b : UInt64, a + c = b + c → a = b := by
+  intro a b h
+  apply UInt64.eq_of_toBitVec_eq
+  apply BitVec.eq_of_toNat_eq
+  have hnat := congrArg UInt64.toNat h
+  simp only [UInt64.toNat_add] at hnat
+  have ha : a.toNat < 2 ^ 64 := a.toBitVec.isLt
+  have hb : b.toNat < 2 ^ 64 := b.toBitVec.isLt
+  have hc : c.toNat < 2 ^ 64 := c.toBitVec.isLt
+  have heq : a.toNat = b.toNat := by omega
+  exact heq
+
+private theorem uint64_xor_right_injective (c : UInt64) :
+    ∀ a b : UInt64, a ^^^ c = b ^^^ c → a = b := by
+  intro a b h
+  apply uint64_eq_of_testBit
+  intro i _
+  have hi := congrArg (fun x : UInt64 => x.toNat.testBit i) h
+  rw [testBit_uint64_xor, testBit_uint64_xor] at hi
+  cases ha : a.toNat.testBit i <;> cases hb : b.toNat.testBit i <;>
+    cases hc : c.toNat.testBit i <;> simp_all
+
+/-- Exact `UInt64` SplitMix64 (`noise.mbt:39-44`) is a bijection (injective on `UInt64`). -/
+theorem splitmix64_injective (a b : UInt64) (h : splitmix64 a = splitmix64 b) : a = b := by
+  unfold splitmix64 at h
+  have h3 := xor_shr_injective 31 (by decide) (by decide) _ _ h
+  have h2m := uint64_mul_right_injective 0x94D049BB133111EB 0x319642B2D24D8EC3 (by decide) _ _ h3
+  have h2 := xor_shr_injective 27 (by decide) (by decide) _ _ h2m
+  have h1m := uint64_mul_right_injective 0xBF58476D1CE4E5B9 0x96DE1B173F119089 (by decide) _ _ h2
+  have h1 := xor_shr_injective 30 (by decide) (by decide) _ _ h1m
+  exact uint64_add_right_injective 0x9E3779B97F4A7C15 _ _ h1
 
 /-- Association-list lookup used to model batch chunk generation results. -/
 def lookup_assoc {α β : Type} [DecidableEq α] : List (α × β) → α → Option β
@@ -876,17 +988,17 @@ theorem chunk_gen_order_independent {α β : Type} [DecidableEq α]
   rw [lookup_assoc_map_eq f xs k hx, lookup_assoc_map_eq f ys k hy]
 
 /-- SC3-A-002 pure column-noise determinism: identical `(seed, gen_version, pack_digest_lo, wx, wz)`
-    inputs always produce identical column-noise outputs. -/
+    inputs always produce bit-identical `UInt64` outputs on the exact `noise.mbt` kernel. -/
 theorem column_noise_deterministic
-    (s1 s2 v1 v2 p1 p2 : Nat) (x1 x2 z1 z2 : Int)
+    (s1 s2 : UInt64) (v1 v2 : UInt32) (p1 p2 : UInt64) (x1 x2 z1 z2 : Int)
     (hs : s1 = s2) (hv : v1 = v2) (hp : p1 = p2) (hx : x1 = x2) (hz : z1 = z2) :
     column_noise s1 v1 p1 x1 z1 = column_noise s2 v2 p2 x2 z2 := by
   subst hs; subst hv; subst hp; subst hx; subst hz; rfl
 
 /-- SC3-A-002 column-noise request-order independence: generating columns in any
-    two request orders `xs` and `ys` yields identical `column_noise` for every shared `(wx, wz)`. -/
+    two request orders `xs` and `ys` yields identical `UInt64` `column_noise` for every shared `(wx, wz)`. -/
 theorem column_noise_order_independent
-    (seed gen_version pack_digest_lo : Nat)
+    (seed : UInt64) (gen_version : UInt32) (pack_digest_lo : UInt64)
     (xs ys : List (Int × Int)) (coord : Int × Int)
     (hx : coord ∈ xs) (hy : coord ∈ ys) :
     lookup_assoc (xs.map (fun c => (c, column_noise seed gen_version pack_digest_lo c.1 c.2))) coord =
@@ -897,15 +1009,49 @@ theorem column_noise_order_independent
     (fun c : Int × Int => column_noise seed gen_version pack_digest_lo c.1 c.2) ys coord hy
   exact h1.trans h2.symm
 
-/-- SC3-A-002 non-vacuity sensitivity witness: changing seed, version, pack digest,
-    or column coordinate (including negative coordinates) changes the column noise output. -/
+/-- SC3-A-002 non-vacuity sensitivity witness on the exact `UInt64` `splitmix64` + `hash2d_u64`
+    kernel: changing seed, version, pack digest, or column coordinate (including negative
+    coordinates) strictly changes the `column_noise` output. Proved algebraically via
+    `splitmix64_injective` (zero `maxRecDepth` override). -/
 theorem column_noise_sensitivity_witness :
     column_noise 1 1 0 0 0 ≠ column_noise 2 1 0 0 0 ∧
     column_noise 1 1 0 0 0 ≠ column_noise 1 2 0 0 0 ∧
     column_noise 1 1 0 0 0 ≠ column_noise 1 1 1 0 0 ∧
     column_noise 1 1 0 0 0 ≠ column_noise 1 1 0 (-1) 0 ∧
     column_noise 1 1 0 0 0 ≠ column_noise 1 1 0 0 1 := by
-  refine ⟨by decide, by decide, by decide, by decide, by decide⟩
+  have h_eff : ∀ a b : UInt64, a ≠ b →
+      hash2d_u64 (splitmix64 a) 0 0 ≠ hash2d_u64 (splitmix64 b) 0 0 := by
+    intro a b hne heq
+    unfold hash2d_u64 at heq
+    have h1 := splitmix64_injective _ _ heq
+    have h2 := uint64_xor_right_injective (UInt64.ofInt 0 * 0x94D049BB133111EB) _ _ h1
+    have h3 := splitmix64_injective _ _ h2
+    have h4 := uint64_xor_right_injective (UInt64.ofInt 0 * 0xD1B54A32D192ED03) _ _ h3
+    exact hne (splitmix64_injective _ _ h4)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · exact h_eff _ _ (by decide)
+  · exact h_eff _ _ (by decide)
+  · exact h_eff _ _ (by decide)
+  · intro heq
+    unfold column_noise hash2d_u64 at heq
+    have h1 := splitmix64_injective _ _ heq
+    have h2 := uint64_xor_right_injective (UInt64.ofInt 0 * 0x94D049BB133111EB) _ _ h1
+    have h3 := splitmix64_injective _ _ h2
+    have h4 : (UInt64.ofInt 0 * 0xD1B54A32D192ED03) = (UInt64.ofInt (-1) * 0xD1B54A32D192ED03) := by
+      have hcomm : ∀ x y z : UInt64, x ^^^ y = x ^^^ z → y = z := by
+        intro x y z hxy
+        have h' : y ^^^ x = z ^^^ x := by rw [UInt64.xor_comm y x, UInt64.xor_comm z x]; exact hxy
+        exact uint64_xor_right_injective x y z h'
+      exact hcomm _ _ _ h3
+    exact absurd h4 (by decide)
+  · intro heq
+    unfold column_noise hash2d_u64 at heq
+    have h1 := splitmix64_injective _ _ heq
+    have hcomm : ∀ x y z : UInt64, x ^^^ y = x ^^^ z → y = z := by
+      intro x y z hxy
+      have h' : y ^^^ x = z ^^^ x := by rw [UInt64.xor_comm y x, UInt64.xor_comm z x]; exact hxy
+      exact uint64_xor_right_injective x y z h'
+    exact absurd (hcomm _ _ _ h1) (by decide)
 
 end SelunecraftV3Lemmas
 
@@ -937,6 +1083,7 @@ end SelunecraftV3Lemmas
 #print axioms SelunecraftV3Lemmas.clock_tick_midnight_only
 #print axioms SelunecraftV3Lemmas.phase_16_midnights_witness
 #print axioms SelunecraftV3Lemmas.duplicate_transition_on_load_breaks_roundtrip
+#print axioms SelunecraftV3Lemmas.splitmix64_injective
 #print axioms SelunecraftV3Lemmas.lookup_assoc_map_eq
 #print axioms SelunecraftV3Lemmas.chunk_gen_order_independent
 #print axioms SelunecraftV3Lemmas.column_noise_deterministic

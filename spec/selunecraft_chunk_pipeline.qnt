@@ -293,6 +293,11 @@ module selunecraft_chunk_pipeline_core {
   // Non-Vacuity Reachability Witnesses
   // =========================================================================
 
+  // Simulation-reachable witness (reaches advanced stages reliably under random
+  // simulation despite 50% eviction hazard; deterministic `witnessFullAndBoundaryFeaturesTest`
+  // reaches `wit_reached_full` and `wit_interior_edge_corner_features`).
+  val wit_reached_carvers: bool =
+    COORDS.exists(p => chunks.get(p).loaded and chunks.get(p).status >= BIOMES)
   val wit_reached_full: bool = everReachedFull
   val wit_features_after_carvers: bool =
     everInteriorFeatures and inv_features_neighbours_ready

@@ -242,6 +242,9 @@ export class VoxelRenderer {
     this.renderDistance = 96;
     this.atlasPixels = buildAtlasPixels();
     this.usePackedVertices = false;
+    this.packedSubchunks = new Map();
+    this.chunkPackedProg = null;
+    this.chunkPackedLoc = null;
     this.testMode = false;
     this.submittedBatches = [];
     this.submittedMoonglowPoses = [];
@@ -254,6 +257,7 @@ export class VoxelRenderer {
     this.additiveGlowActive = true;
     this._bloomFbo = null;
     this._bloomTex = null;
+    this._bloomDepthRbo = null;
     this._bloomProg = null;
     this._bloomVao = null;
     this._bloomLoc = null;
@@ -261,6 +265,32 @@ export class VoxelRenderer {
     this._bloomWidth = 0;
     this._bloomHeight = 0;
     this._forceBloomAllocFailure = false;
+    this._visibleSolidChunks = [];
+    this._renderStats = {
+      drawCalls: 0,
+      loadedChunks: 0,
+      renderedQuads: 0,
+      renderedTris: 0,
+      glassQuads: 0,
+      cutoutQuads: 0,
+      solidBlocks: 0,
+      activeParticles: 0,
+      renderedMobs: 0,
+      renderedItems: 0,
+      renderedGearDrops: 0,
+      renderedMoonglows: 0,
+      heldGearId: 0,
+      gearAction: "idle",
+      lunarPhase: 1,
+      passCount: 9,
+      bloomEnabled: false,
+      bloomActive: false,
+      bloomFallback: false,
+      additiveGlowActive: true,
+      usePackedVertices: false,
+      packedSubchunkCount: 0,
+      packedDrawCalls: 0,
+    };
     this._displayWidth = 0;
     this._displayHeight = 0;
     this._viewportWidth = 0;
@@ -314,6 +344,42 @@ export class VoxelRenderer {
     this.chunkProg = this.chunkCutoutProg;
     this.chunkLoc = this.chunkCutoutLoc;
 
+    const packedVs = `#version 300 es
+precision highp float;
+layout(location = 0) in uvec2 a_packed;
+uniform mat4 viewProj;
+uniform vec3 u_subchunkOrigin;
+out vec3 v_color;
+out float v_light;
+void main() {
+  uint w0 = a_packed.x;
+  uint w1 = a_packed.y;
+  vec3 localPos = vec3(float(w0 & 31u), float((w0 >> 5u) & 31u), float((w0 >> 10u) & 31u));
+  uint nIdx = (w0 >> 15u) & 7u;
+  uint ao = (w0 >> 18u) & 3u;
+  uint tile = w1 & 4095u;
+  uint bLight = (w1 >> 12u) & 15u;
+  uint sLight = (w1 >> 16u) & 15u;
+  float shade = (nIdx == 2u) ? 1.0 : (nIdx == 3u) ? 0.55 : (nIdx <= 1u) ? 0.80 : 0.72;
+  float aoF = 1.0 - float(ao) * 0.16;
+  v_light = max(float(bLight), float(sLight)) / 15.0 * shade * aoF;
+  float h = fract(sin(float(tile) * 12.9898) * 43758.5453);
+  v_color = mix(vec3(0.42, 0.52, 0.60), vec3(0.66, 0.76, 0.84), h);
+  gl_Position = viewProj * vec4(u_subchunkOrigin + localPos, 1.0);
+}`;
+    const packedFs = `#version 300 es
+precision highp float;
+in vec3 v_color;
+in float v_light;
+uniform float daylight;
+out vec4 fragColor;
+void main() {
+  vec3 lit = v_color * max(0.22, v_light * max(0.35, daylight));
+  fragColor = vec4(lit, 1.0);
+}`;
+    this.chunkPackedProg = linkProgramSources(gl, packedVs, packedFs, "chunk_packed_vs/chunk_packed_fs");
+    this.chunkPackedLoc = getLocs(gl, this.chunkPackedProg, ["viewProj", "u_subchunkOrigin", "daylight"]);
+
     const unitCubeNorm = mc_static_mesh(0, 0);
 
     this.mobProg = linkProgram(gl, "mob_vs", "mob_fs");
@@ -353,6 +419,28 @@ export class VoxelRenderer {
 
   setRenderDistance(blocks) { this.renderDistance = Math.max(36, Math.min(128, Number(blocks) || 96)); }
   setUsePackedVertices(enabled) { this.usePackedVertices = Boolean(enabled); }
+  uploadPackedSubchunk(cx, cy, cz, packedBytes) {
+    const key = `${cx | 0},${cy | 0},${cz | 0}`;
+    const prev = this.packedSubchunks.get(key);
+    if (prev) {
+      if (prev.vao) this.gl.deleteVertexArray(prev.vao);
+      if (prev.vbo) this.gl.deleteBuffer(prev.vbo);
+      this.packedSubchunks.delete(key);
+    }
+    if (!packedBytes || packedBytes.byteLength === 0) return 0;
+    const buf = createPackedChunkVao(this.gl, packedBytes);
+    if (buf.vertCount > 0) {
+      this.packedSubchunks.set(key, { cx: cx | 0, cy: cy | 0, cz: cz | 0, ...buf });
+    }
+    return buf.vertCount;
+  }
+  clearPackedSubchunks() {
+    for (const entry of this.packedSubchunks.values()) {
+      if (entry.vao) this.gl.deleteVertexArray(entry.vao);
+      if (entry.vbo) this.gl.deleteBuffer(entry.vbo);
+    }
+    this.packedSubchunks.clear();
+  }
   setTestMode(enabled) {
     this.testMode = Boolean(enabled);
     this.resetTestCapture();
@@ -366,6 +454,7 @@ export class VoxelRenderer {
     const gl = this.gl;
     if (this._bloomFbo) { gl.deleteFramebuffer(this._bloomFbo); this._bloomFbo = null; }
     if (this._bloomTex) { gl.deleteTexture(this._bloomTex); this._bloomTex = null; }
+    if (this._bloomDepthRbo) { gl.deleteRenderbuffer(this._bloomDepthRbo); this._bloomDepthRbo = null; }
     if (this._bloomVao) { gl.deleteVertexArray(this._bloomVao); this._bloomVao = null; }
     if (this._bloomProg) { gl.deleteProgram(this._bloomProg); this._bloomProg = null; }
     this._bloomLoc = null;
@@ -421,6 +510,14 @@ export class VoxelRenderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      const depthRbo = gl.createRenderbuffer();
+      if (depthRbo) {
+        this._bloomDepthRbo = depthRbo;
+        gl.bindRenderbuffer(gl.RENDERBUFFER, depthRbo);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRbo);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+      }
       const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
       const err = typeof gl.getError === "function" ? gl.getError() : gl.NO_ERROR;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -443,15 +540,19 @@ uniform sampler2D u_bloomTex;
 uniform vec2 u_texelSize;
 uniform float u_intensity;
 out vec4 fragColor;
+vec3 extractBright(vec2 uv) {
+  vec3 s = texture(u_bloomTex, uv).rgb;
+  float luma = dot(s, vec3(0.2126, 0.7152, 0.0722));
+  float knee = smoothstep(0.80, 0.90, luma) * step(0.85, luma);
+  return s * knee;
+}
 void main() {
-  vec3 c = texture(u_bloomTex, v_uv).rgb * 0.36;
-  c += texture(u_bloomTex, v_uv + vec2(u_texelSize.x, 0.0)).rgb * 0.16;
-  c += texture(u_bloomTex, v_uv - vec2(u_texelSize.x, 0.0)).rgb * 0.16;
-  c += texture(u_bloomTex, v_uv + vec2(0.0, u_texelSize.y)).rgb * 0.16;
-  c += texture(u_bloomTex, v_uv - vec2(0.0, u_texelSize.y)).rgb * 0.16;
-  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  vec3 bright = max(c - vec3(0.35), vec3(0.0)) * step(0.35, luma);
-  fragColor = vec4(bright * u_intensity, 1.0);
+  vec3 c = extractBright(v_uv) * 0.36;
+  c += extractBright(v_uv + vec2(u_texelSize.x, 0.0)) * 0.16;
+  c += extractBright(v_uv - vec2(u_texelSize.x, 0.0)) * 0.16;
+  c += extractBright(v_uv + vec2(0.0, u_texelSize.y)) * 0.16;
+  c += extractBright(v_uv - vec2(0.0, u_texelSize.y)) * 0.16;
+  fragColor = vec4(c * u_intensity, 1.0);
 }`;
       this._bloomProg = linkProgramSources(gl, bloomVs, bloomFs, "bloom_vs/bloom_fs");
       this._bloomLoc = getLocs(gl, this._bloomProg, ["u_bloomTex", "u_texelSize", "u_intensity"]);
@@ -746,7 +847,15 @@ void main() {
       this.submittedBatches.length = 0;
     }
     if (this.contextLost) {
-      return { drawCalls: 0, loadedChunks: this.chunks.size, renderedQuads: 0, renderedTris: 0, glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: 0, renderedItems: 0, renderedGearDrops: 0, renderedMoonglows: 0, heldGearId: 0, gearAction: "idle", lunarPhase: 1, passCount: 9, bloomEnabled: this.bloomEnabled, bloomActive: false, bloomFallback: this.bloomFallback, additiveGlowActive: this.additiveGlowActive, usePackedVertices: this.usePackedVertices };
+      const s = this._renderStats;
+      s.drawCalls = 0; s.loadedChunks = this.chunks.size; s.renderedQuads = 0; s.renderedTris = 0;
+      s.glassQuads = this.totalGlassQuads; s.cutoutQuads = this.totalCutoutQuads; s.solidBlocks = this.totalSolidBlocks;
+      s.activeParticles = this.activeParticles; s.renderedMobs = 0; s.renderedItems = 0; s.renderedGearDrops = 0;
+      s.renderedMoonglows = 0; s.heldGearId = 0; s.gearAction = "idle"; s.lunarPhase = 1; s.passCount = 9;
+      s.bloomEnabled = this.bloomEnabled; s.bloomActive = false; s.bloomFallback = this.bloomFallback;
+      s.additiveGlowActive = this.additiveGlowActive; s.usePackedVertices = this.usePackedVertices;
+      s.packedSubchunkCount = this.packedSubchunks.size; s.packedDrawCalls = 0;
+      return s;
     }
     const gl = this.gl;
     const aspect = this.resize();
@@ -801,11 +910,13 @@ void main() {
 
     const maxDistSq = (Math.max(40, this.renderDistance) + 24) ** 2;
     const cutoutChunks = [], glassChunks = [], waterChunks = [];
+    const solidChunks = this._visibleSolidChunks;
+    solidChunks.length = 0;
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     for (const c of this.chunks.values()) {
       const distSq = (c.cx * 16 + 8 - eye[0]) ** 2 + (c.cz * 16 + 8 - eye[2]) ** 2;
       if (distSq > maxDistSq || !mc_chunk_visible(c.cx, c.cz, 0, 48)) continue;
-      if (c.solid.vertCount > 0) { gl.bindVertexArray(c.solid.vao); gl.drawArrays(gl.TRIANGLES, 0, c.solid.vertCount); renderedVerts += c.solid.vertCount; drawCalls++; }
+      if (c.solid.vertCount > 0) { gl.bindVertexArray(c.solid.vao); gl.drawArrays(gl.TRIANGLES, 0, c.solid.vertCount); renderedVerts += c.solid.vertCount; drawCalls++; solidChunks.push(c); }
       if (c.cutout.vertCount > 0) cutoutChunks.push(c);
       if (c.glass.vertCount > 0) glassChunks.push({ chunk: c, distSq });
       if (c.water.vertCount > 0) waterChunks.push({ chunk: c, distSq });
@@ -1019,18 +1130,68 @@ void main() {
       }
     }
 
+    // Optional v3 Packed-Vertex Terrain Pass (`SC3-B-004`, 8-byte uvec2 VAOs via vertexAttribIPointer)
+    let packedDrawCalls = 0;
+    if (this.usePackedVertices && this.packedSubchunks.size > 0 && this.chunkPackedProg) {
+      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
+      gl.useProgram(this.chunkPackedProg);
+      gl.uniformMatrix4fv(this.chunkPackedLoc.viewProj, false, viewProj);
+      gl.uniform1f(this.chunkPackedLoc.daylight, daylight);
+      for (const sub of this.packedSubchunks.values()) {
+        if (!sub.vao || sub.vertCount <= 0) continue;
+        gl.uniform3f(this.chunkPackedLoc.u_subchunkOrigin, sub.cx * 16.0, sub.cy * 16.0, sub.cz * 16.0);
+        gl.bindVertexArray(sub.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, sub.vertCount);
+        renderedVerts += sub.vertCount;
+        drawCalls++;
+        packedDrawCalls++;
+      }
+    }
+
     // Real Bloom FBO Pass (`SC3-B-008`, `SC3-B-012`, `SC3-D-008`): bind `_bloomFbo`,
-    // render emissive Moonglow targets into the float RT, and additively composite back.
+    // copy scene depth so emissive orbs are properly occluded by opaque terrain, then additively composite.
     let bloomActive = false;
     if (this.bloomEnabled && this._bloomFbo && this._bloomTex && this._bloomProg && this._bloomVao) {
       try {
+        if (this._bloomDepthRbo && this._bloomWidth === this.canvas.width && this._bloomHeight === this.canvas.height) {
+          gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+          gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this._bloomFbo);
+          gl.blitFramebuffer(
+            0, 0, this.canvas.width, this.canvas.height,
+            0, 0, this._bloomWidth, this._bloomHeight,
+            gl.DEPTH_BUFFER_BIT, gl.NEAREST,
+          );
+        }
         gl.bindFramebuffer(gl.FRAMEBUFFER, this._bloomFbo);
         gl.viewport(0, 0, this._bloomWidth, this._bloomHeight);
         gl.clearColor(0.0, 0.0, 0.0, 0.0);
         gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.disable(gl.DEPTH_TEST);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.LEQUAL);
         gl.depthMask(false);
         gl.disable(gl.BLEND);
+        // Submit luminous shrine/beacon terrain chunks (thresholded >= 0.85 in extractBright)
+        if (solidChunks.length > 0) {
+          gl.useProgram(this.chunkOpaqueProg);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
+          for (let i = 0; i < solidChunks.length; i++) {
+            const c = solidChunks[i];
+            gl.bindVertexArray(c.solid.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, c.solid.vertCount);
+            drawCalls++;
+          }
+        }
+        if (cutoutChunks.length > 0) {
+          ensureCutoutProg();
+          gl.uniform1f(this.chunkCutoutLoc.passMode, 4.0);
+          for (let i = 0; i < cutoutChunks.length; i++) {
+            const c = cutoutChunks[i];
+            gl.bindVertexArray(c.cutout.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, c.cutout.vertCount);
+            drawCalls++;
+          }
+        }
         let bloomProgBound = false;
         if (solarPose) {
           const d1 = this._submitMoonglowOrb(1, solarPose, bloomProgBound, viewProj, eye, daylight, fogR, fogG, fogB, fogStart, fogEnd, timeSec, false);
@@ -1044,6 +1205,7 @@ void main() {
         }
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        gl.disable(gl.DEPTH_TEST);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE);
         gl.useProgram(this._bloomProg);
@@ -1072,6 +1234,18 @@ void main() {
     this._bloomBoundLastFrame = bloomActive;
 
     gl.depthMask(true); gl.bindVertexArray(null);
-    return { drawCalls, loadedChunks: this.chunks.size, renderedQuads: Math.floor(renderedVerts / 6), renderedTris: Math.floor(renderedVerts / 3), glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: mobBoxes, renderedItems: itemCount + renderedGearDrops, renderedGearDrops, renderedMoonglows, heldGearId, gearAction: GEAR_ACTIONS[action], lunarPhase, passCount: 9, bloomEnabled: this.bloomEnabled && bloomActive, bloomActive, bloomFallback: this.bloomFallback, additiveGlowActive: this.additiveGlowActive, usePackedVertices: this.usePackedVertices };
+    const s = this._renderStats;
+    s.drawCalls = drawCalls; s.loadedChunks = this.chunks.size;
+    s.renderedQuads = Math.floor(renderedVerts / 6); s.renderedTris = Math.floor(renderedVerts / 3);
+    s.glassQuads = this.totalGlassQuads; s.cutoutQuads = this.totalCutoutQuads; s.solidBlocks = this.totalSolidBlocks;
+    s.activeParticles = this.activeParticles; s.renderedMobs = mobBoxes;
+    s.renderedItems = itemCount + renderedGearDrops; s.renderedGearDrops = renderedGearDrops;
+    s.renderedMoonglows = renderedMoonglows; s.heldGearId = heldGearId;
+    s.gearAction = GEAR_ACTIONS[action]; s.lunarPhase = lunarPhase; s.passCount = 9;
+    s.bloomEnabled = this.bloomEnabled && bloomActive; s.bloomActive = bloomActive;
+    s.bloomFallback = this.bloomFallback; s.additiveGlowActive = this.additiveGlowActive;
+    s.usePackedVertices = this.usePackedVertices;
+    s.packedSubchunkCount = this.packedSubchunks.size; s.packedDrawCalls = packedDrawCalls;
+    return s;
   }
 }

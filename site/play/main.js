@@ -21,24 +21,62 @@ const SHRINE_X = 56.5, SHRINE_Y = 20.0, SHRINE_Z = 56.5;
 let v3RegionStore = null;
 let v3GenClient = null;
 let v3InstancedBatches = [];
+const _renderOpts = {
+  yaw: 0,
+  pitch: 0,
+  fovDeg: 70,
+  bobX: 0,
+  bobY: 0,
+  landingDip: 0,
+  heldBlockId: 0,
+  actionKind: "mine",
+  swingProgress: 0,
+  slotPop: 0,
+  sky: null,
+  mining: null,
+  instancedBatches: v3InstancedBatches,
+};
 
-async function initV3StreamingAdapters(worldId) {
+async function initV3StreamingAdapters(worldId, seedStr = null) {
   const wid = String(worldId || "default");
   try {
     const root = isOpfsAvailable() ? await navigator.storage.getDirectory() : createMemoryRegionRoot();
-    v3RegionStore = await OpfsRegionStore.open(wid, { root });
+    v3RegionStore = await OpfsRegionStore.open(wid, { rootHandle: root });
   } catch {
-    v3RegionStore = null;
+    try {
+      v3RegionStore = await OpfsRegionStore.open(wid, { rootHandle: createMemoryRegionRoot() });
+    } catch {
+      v3RegionStore = null;
+    }
   }
   try {
     if (typeof Worker === "function") {
+      const seedParts = splitSeedU64(seedStr ?? state?.seed ?? currentSeed ?? "42");
       v3GenClient = new GenWorkerClient({
         workerUrl: new URL("./gen_worker.js", import.meta.url),
+        worldId: wid,
+        seedLo: seedParts.lo,
+        seedHi: seedParts.hi,
       });
     }
   } catch {
     v3GenClient = null;
   }
+  return v3RegionStore;
+}
+
+function uploadV3PackedChunk(cx, cz) {
+  if (!renderer || typeof mbt.mc_v3_packed_mesh_bytes !== "function") return 0;
+  let totalBytes = 0;
+  for (let sy = 0; sy < 8; sy++) {
+    const bytes = mbt.mc_v3_packed_mesh_bytes(cx | 0, cz | 0, sy);
+    if (bytes && bytes.length > 0) {
+      const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      renderer.uploadPackedSubchunk(cx | 0, sy, cz | 0, u8);
+      totalBytes += u8.byteLength;
+    }
+  }
+  return totalBytes;
 }
 const SETTINGS_STORAGE_KEY = "selunecraft-settings-v2";
 const INPUT_SPRINT = 64, INPUT_SNEAK = 128;
@@ -2154,11 +2192,23 @@ function tick(now) {
   streamDirtyChunks(startup ? 6 : 3, startup ? 6.0 : 3.5);
   if (renderer && state) {
     renderer.stepParticles(dtSec);
-    lastRenderStats = renderer.render(state, now * 0.001, {
-      yaw: mbt.mc_cam_yaw(), pitch: mbt.mc_cam_pitch(), fovDeg: camMotion[0], bobX: camMotion[1], bobY: camMotion[2], landingDip: camMotion[3],
-      heldBlockId: getSelectedBlockId(), actionKind, swingProgress: swingTimer > 0 ? 1 - swingTimer : 0, slotPop: slotPopTimer, sky: skyState, mining: miningState,
-      instancedBatches: v3InstancedBatches,
-    });
+    if (state.v3Mode && typeof mbt.mc_v3_stream_step === "function") {
+      mbt.mc_v3_stream_step(state.x, state.z);
+    }
+    _renderOpts.yaw = mbt.mc_cam_yaw();
+    _renderOpts.pitch = mbt.mc_cam_pitch();
+    _renderOpts.fovDeg = camMotion[0];
+    _renderOpts.bobX = camMotion[1];
+    _renderOpts.bobY = camMotion[2];
+    _renderOpts.landingDip = camMotion[3];
+    _renderOpts.heldBlockId = getSelectedBlockId();
+    _renderOpts.actionKind = actionKind;
+    _renderOpts.swingProgress = swingTimer > 0 ? 1 - swingTimer : 0;
+    _renderOpts.slotPop = slotPopTimer;
+    _renderOpts.sky = skyState;
+    _renderOpts.mining = miningState;
+    _renderOpts.instancedBatches = v3InstancedBatches;
+    lastRenderStats = renderer.render(state, now * 0.001, _renderOpts);
   }
   mbt.mc_telemetry_push(1, Math.max(0.05, performance.now() - cpuStart));
   // Non-DOM ambient/OST audio scheduling runs outside DOM timing (`R1-04` / `N-3`)
@@ -2283,7 +2333,7 @@ function bootstrap() {
       },
       onToast: showToast,
     });
-    bindEvents(); initWorld(initialSeed, launch); void initV3StreamingAdapters(state?.worldId || currentSeed); probeShippedWasmGcArtifact(); syncResumeSaveButton();
+    bindEvents(); initWorld(initialSeed, launch); void initV3StreamingAdapters(state?.worldId || currentSeed, state?.seed || currentSeed); probeShippedWasmGcArtifact(); syncResumeSaveButton();
     registerDebugReadonly();
     initialized = true;
     if (els.btnPlay) { els.btnPlay.disabled = false; els.btnPlay.removeAttribute("aria-disabled"); els.btnPlay.textContent = "Enter World"; }
@@ -2332,8 +2382,54 @@ function bootstrap() {
       streamAll: () => streamDirtyChunks(64), enterWorld, showPauseOverlay,
       setUsePackedVertices: (v) => renderer?.setUsePackedVertices?.(Boolean(v)),
       setDayLength: (sec) => (typeof mbt.mc_set_day_length === "function" ? safeJson(mbt.mc_set_day_length(sec | 0), null) : null),
+      enableV3Mode: (on = true) => {
+        const enabled = Boolean(on);
+        renderer?.setUsePackedVertices?.(enabled);
+        const res = typeof mbt.mc_v3_enable_mode === "function" ? safeJson(mbt.mc_v3_enable_mode(enabled), null) : { v3Mode: enabled };
+        let packedBytes = 0;
+        if (enabled && state) {
+          const cx = Math.floor((state.x || 0) / 16);
+          const cz = Math.floor((state.z || 0) / 16);
+          packedBytes = uploadV3PackedChunk(cx, cz);
+        }
+        return { ...(res || {}), packedBytes, usePackedVertices: Boolean(renderer?.usePackedVertices) };
+      },
+      streamStep: (x, z) => {
+        const px = Number.isFinite(x) ? Number(x) : (state?.x ?? 0);
+        const pz = Number.isFinite(z) ? Number(z) : (state?.z ?? 0);
+        const res = typeof mbt.mc_v3_stream_step === "function" ? safeJson(mbt.mc_v3_stream_step(px, pz), null) : null;
+        let packedBytes = 0;
+        if (renderer?.usePackedVertices) {
+          packedBytes = uploadV3PackedChunk(Math.floor(px / 16), Math.floor(pz / 16));
+        }
+        return res ? { ...res, packedBytes } : null;
+      },
       v3StreamStep: (x, z) => (typeof mbt.mc_v3_stream_step === "function" ? safeJson(mbt.mc_v3_stream_step(Number(x) || 0, Number(z) || 0), null) : null),
-      getV3Adapters: () => ({ opfsAvailable: isOpfsAvailable(), regionStoreReady: Boolean(v3RegionStore), genWorkerReady: Boolean(v3GenClient) }),
+      moveToChunk: (cx, cz) => {
+        const icx = cx | 0, icz = cz | 0;
+        const moved = typeof mbt.mc_v3_move_to_chunk === "function" ? safeJson(mbt.mc_v3_move_to_chunk(icx, icz), null) : null;
+        const packedBytes = uploadV3PackedChunk(icx, icz);
+        const vis = typeof mbt.mc_v3_visible_subchunks === "function" ? safeJson(mbt.mc_v3_visible_subchunks(icx, 4, icz), null) : null;
+        return { ...(moved || { cx: icx, cz: icz }), packedBytes, visibleSubchunks: vis };
+      },
+      isChunkPending: (cx, cz) => (typeof mbt.mc_v3_is_pending === "function" ? Boolean(mbt.mc_v3_is_pending(cx | 0, cz | 0)) : false),
+      saveChunkToOpfs: async (cx, cz, rev = 1n) => {
+        if (!v3RegionStore) await initV3StreamingAdapters(state?.worldId || currentSeed);
+        if (!v3RegionStore) return { status: "unavailable" };
+        const raw = typeof mbt.mc_v3_chunk_canonical_bytes === "function" ? mbt.mc_v3_chunk_canonical_bytes(cx | 0, cz | 0) : new Uint8Array(0);
+        const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+        return await v3RegionStore.writeChunk(cx | 0, cz | 0, BigInt(rev), bytes);
+      },
+      loadChunkFromOpfs: async (cx, cz) => {
+        if (!v3RegionStore) await initV3StreamingAdapters(state?.worldId || currentSeed);
+        if (!v3RegionStore) return { found: false };
+        const entry = await v3RegionStore.readChunk(cx | 0, cz | 0);
+        if (!entry) return { found: false };
+        return { found: true, revision: entry.revision, byteLength: entry.bytes?.byteLength ?? 0, bytes: entry.bytes };
+      },
+      getV3Adapters: () => ({ opfsAvailable: isOpfsAvailable(), regionStoreReady: Boolean(v3RegionStore), genWorkerReady: Boolean(v3GenClient), genSeedLo: v3GenClient?.seedLo ?? 0, genSeedHi: v3GenClient?.seedHi ?? 0 }),
+      forgePlaceAndStep: (bx, by, bz, dtMs = 250) => (typeof mbt.mc_v3_forge_place_and_step === "function" ? safeJson(mbt.mc_v3_forge_place_and_step(bx | 0, by | 0, bz | 0, dtMs | 0), null) : null),
+      conduitToggle: (bx, by, bz) => (typeof mbt.mc_v3_conduit_toggle === "function" ? safeJson(mbt.mc_v3_conduit_toggle(bx | 0, by | 0, bz | 0), null) : null),
       setInstancedBatches: (batches) => { v3InstancedBatches = Array.isArray(batches) ? batches : []; },
     };
     mbtHost()?.syncMenuSettings?.(JSON.stringify(settings));

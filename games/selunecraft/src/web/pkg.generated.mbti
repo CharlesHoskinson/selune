@@ -152,6 +152,8 @@ pub fn batch_key_mesh(Int32) -> Int32
 
 pub fn batch_key_pass(Int32) -> Int32
 
+pub fn begin_frame_alloc_check(SteadyStateAllocTracker) -> Unit
+
 pub fn bloom_supported(Bool) -> Bool
 
 pub fn bluish_white_lunar_orb_card() -> AssetCard
@@ -203,6 +205,8 @@ pub fn emissive_luminance(Double, Double, Double) -> Double
 pub fn encode_chunk_binary(@world.Chunk) -> Bytes
 
 pub fn encode_raw_chunk_binary(FixedArray[Byte], FixedArray[Byte]) -> Result[Bytes, String]
+
+pub fn end_frame_alloc_check(SteadyStateAllocTracker) -> Bool
 
 pub fn extract_palette_hex(FixedArray[Float]) -> Result[Array[Int32], AssetError]
 
@@ -532,17 +536,29 @@ pub fn mc_ui_vitals_html(Double, Double, Double, Bool, Bool) -> String
 
 pub fn mc_use() -> Int32
 
+pub fn mc_v3_chunk_canonical_bytes(Int32, Int32) -> Bytes
+
 pub fn mc_v3_conduit_toggle(Int32, Int32, Int32) -> String
+
+pub fn mc_v3_enable_mode(Bool) -> String
 
 pub fn mc_v3_forge_place_and_step(Int32, Int32, Int32, Int32) -> String
 
 pub fn mc_v3_generate_chunk_digest(Int32, Int32) -> String
 
+pub fn mc_v3_is_pending(Int32, Int32) -> Bool
+
+pub fn mc_v3_move_to_chunk(Int32, Int32) -> String
+
 pub fn mc_v3_packed_mesh_bytes(Int32, Int32, Int32) -> Bytes
+
+pub fn mc_v3_pending_move_guard(Double, Double) -> Bool
 
 pub fn mc_v3_set_day_length(Int32) -> String
 
 pub fn mc_v3_stream_step(Double, Double) -> String
+
+pub fn mc_v3_visible_subchunks(Int32, Int32, Int32) -> String
 
 pub fn mc_view_proj_mat4(Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Float32Buf
 
@@ -582,9 +598,13 @@ pub fn region_slot_to_chunk_key(Int32, Int32, Int32) -> StoreChunkKey
 
 pub fn render_alloc_begin_scope() -> Unit
 
+pub fn render_alloc_bytes(Int32) -> FixedArray[Byte]
+
 pub fn render_alloc_end_scope() -> Unit
 
 pub fn render_alloc_fixed_floats(Int32, Float) -> FixedArray[Float]
+
+pub fn render_alloc_fixed_ints(Int32, Int32) -> FixedArray[Int32]
 
 pub fn render_alloc_record(Int32) -> Unit
 
@@ -629,6 +649,8 @@ pub fn texel_density(Array[Double], Array[Double], Int32, Int32) -> Double
 pub fn uint8_buf_empty() -> Uint8Buf
 
 pub fn uint8_buf_from_fixed(FixedArray[Byte]) -> Uint8Buf
+
+pub fn v3_optional_companion_cards() -> Array[(String, String)]
 
 pub fn v3_required_inventory() -> Array[(String, String)]
 
@@ -767,6 +789,8 @@ pub struct ChunkStreamer {
 }
 pub fn ChunkStreamer::add_dependency(Self, StreamChunkKey) -> Unit
 pub fn ChunkStreamer::dirty_revision(Self, StreamChunkKey) -> Int64
+pub fn ChunkStreamer::drain_pending_evicts(Self, Int32) -> Array[StreamChunkKey]
+pub fn ChunkStreamer::drain_pending_loads(Self, Int32) -> Array[(StreamChunkKey, Int64)]
 pub fn ChunkStreamer::durable_revision(Self, StreamChunkKey) -> Int64
 pub fn ChunkStreamer::is_dirty(Self, StreamChunkKey) -> Bool
 pub fn ChunkStreamer::is_loaded(Self, StreamChunkKey) -> Bool
@@ -778,6 +802,8 @@ pub fn ChunkStreamer::mark_durable(Self, StreamChunkKey, Int64) -> Unit
 pub fn ChunkStreamer::mark_loaded(Self, StreamChunkKey, Int64) -> Bool
 pub fn ChunkStreamer::new(settings? : StreamSettings) -> Self
 pub fn ChunkStreamer::on_open(Self, StreamChunkKey) -> Array[StreamAction]
+pub fn ChunkStreamer::pending_evict_count(Self) -> Int32
+pub fn ChunkStreamer::pending_load_count(Self) -> Int32
 pub fn ChunkStreamer::remove_dependency(Self, StreamChunkKey) -> Unit
 pub fn ChunkStreamer::residency_of(Self, StreamChunkKey) -> Int64?
 pub fn ChunkStreamer::resident_count(Self) -> Int32
@@ -1167,6 +1193,20 @@ pub(all) enum SlotKeyAction {
   NoSlotAction
   ActivatePrimary(Bool)
 }
+
+pub struct SteadyStateAllocTracker {
+  submission : FrameSubmissionBuffer
+  // private fields
+}
+pub fn SteadyStateAllocTracker::begin_frame_alloc_check(Self) -> Unit
+pub fn SteadyStateAllocTracker::checked_frames(Self) -> Int32
+pub fn SteadyStateAllocTracker::end_frame_alloc_check(Self) -> Bool
+pub fn SteadyStateAllocTracker::failed_frames(Self) -> Int32
+pub fn SteadyStateAllocTracker::is_clean(Self) -> Bool
+pub fn SteadyStateAllocTracker::last_frame_allocs(Self) -> Int32
+pub fn SteadyStateAllocTracker::max_frame_allocs(Self) -> Int32
+pub fn SteadyStateAllocTracker::new() -> Self
+pub fn SteadyStateAllocTracker::reset_stats(Self) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StorageStatus {

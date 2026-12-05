@@ -300,6 +300,47 @@ test "SC3-A-016 negative control dense 49-chunk indexing rejects negative and ou
 }
 
 ///|
+test "SC3-A-016 progressive drain of pending_loads across ticks leaves zero stuck pending chunks" {
+  // Even when a caller ignores on_open() / update() return values (per-tick budget),
+  // ChunkStreamer retains every queued Load in pending_loads and drains 100% progressively.
+  let settings : StreamSettings = { streaming_radius: 2, eviction_distance: 4 }
+  let streamer = ChunkStreamer::new(settings~)
+  let _ = streamer.on_open({ cx: 0, cz: 0 })
+  assert_eq(streamer.resident_count(), 25)
+  assert_eq(streamer.pending_load_count(), 25)
+  assert_eq(streamer.loaded_count(), 0)
+
+  let mut ticks = 0
+  let mut drained_total = 0
+  while streamer.pending_load_count() > 0 {
+    let batch = streamer.drain_pending_loads(4)
+    assert_true(batch.length() > 0 && batch.length() <= 4)
+    for item in batch {
+      assert_true(streamer.mark_loaded(item.0, item.1))
+      drained_total += 1
+    }
+    ticks += 1
+  }
+  assert_eq(ticks, 7)
+  assert_eq(drained_total, 25)
+  assert_eq(streamer.pending_load_count(), 0)
+  assert_eq(streamer.loaded_count(), 25)
+  assert_eq(streamer.drain_pending_loads(4).length(), 0)
+
+  // Moving far away enqueues both new loads and evictions; unloaded evicted chunks
+  // are removed from pending_loads and recorded in pending_evicts.
+  let _ = streamer.update({ cx: 20, cz: 0 }, settings)
+  assert_eq(streamer.pending_load_count(), 25)
+  assert_eq(streamer.pending_evict_count(), 25)
+  let evicts_batch = streamer.drain_pending_evicts(10)
+  assert_eq(evicts_batch.length(), 10)
+  assert_eq(streamer.pending_evict_count(), 15)
+  let evicts_rest = streamer.drain_pending_evicts(100)
+  assert_eq(evicts_rest.length(), 15)
+  assert_eq(streamer.pending_evict_count(), 0)
+}
+
+///|
 test "SC3-A-017 pending chunk blocks player movement raycasts and edits at first pending boundary" {
   let settings : StreamSettings = { streaming_radius: 2, eviction_distance: 4 }
   let streamer = ChunkStreamer::new(settings~)

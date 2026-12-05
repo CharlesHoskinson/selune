@@ -72,6 +72,20 @@ pub fn render_alloc_fixed_floats(len : Int32, init : Float) -> FixedArray[Float]
 }
 
 ///|
+/// Instrumented `FixedArray[Int32]` allocation helper for steady-state render tracking.
+pub fn render_alloc_fixed_ints(len : Int32, init : Int32) -> FixedArray[Int32] {
+  render_alloc_record(1)
+  FixedArray::make(len, init)
+}
+
+///|
+/// Instrumented `FixedArray[Byte]` allocation helper for steady-state render tracking.
+pub fn render_alloc_bytes(len : Int32) -> FixedArray[Byte] {
+  render_alloc_record(1)
+  FixedArray::make(len, b'\x00')
+}
+
+///|
 /// Preallocated frame submission staging buffer reused across frames with zero
 /// heap allocations in the warmed render submission path.
 pub struct FrameSubmissionBuffer {
@@ -391,4 +405,126 @@ pub fn FrameSubmissionBuffer::uniform_at(
   idx : Int32,
 ) -> Float {
   self.uniforms[idx]
+}
+
+///|
+/// Steady-state frame submission allocation tracker usable directly inside
+/// `EngineState` / `mc_step` (`SC3-B-009`). Reuses a preallocated
+/// `FrameSubmissionBuffer` across frames and fails any checked step in which
+/// an instrumented allocation occurs.
+pub struct SteadyStateAllocTracker {
+  submission : FrameSubmissionBuffer
+  priv mut baseline_allocs : Int32
+  priv mut last_frame_allocs : Int32
+  priv mut max_frame_allocs : Int32
+  priv mut checked_frames : Int32
+  priv mut failed_frames : Int32
+  priv mut active : Bool
+}
+
+///|
+pub fn SteadyStateAllocTracker::new() -> SteadyStateAllocTracker {
+  {
+    submission: FrameSubmissionBuffer::new(),
+    baseline_allocs: 0,
+    last_frame_allocs: 0,
+    max_frame_allocs: 0,
+    checked_frames: 0,
+    failed_frames: 0,
+    active: false,
+  }
+}
+
+///|
+/// Begin a steady-state frame allocation check, opening the instrumented
+/// submission scope and resetting preallocated scratch buffers in place.
+pub fn SteadyStateAllocTracker::begin_frame_alloc_check(
+  self : SteadyStateAllocTracker,
+) -> Unit {
+  self.baseline_allocs = render_alloc_counter.val
+  self.active = true
+  self.submission.begin_frame()
+}
+
+///|
+/// End a steady-state frame allocation check. Returns `true` iff zero
+/// allocations occurred during the checked frame, and `false` (recording a
+/// failed frame) if any allocation was triggered inside the step.
+pub fn SteadyStateAllocTracker::end_frame_alloc_check(
+  self : SteadyStateAllocTracker,
+) -> Bool {
+  if !self.active {
+    return false
+  }
+  let _ = self.submission.end_frame()
+  let delta = render_alloc_counter.val - self.baseline_allocs
+  self.last_frame_allocs = delta
+  if delta > self.max_frame_allocs {
+    self.max_frame_allocs = delta
+  }
+  self.checked_frames = self.checked_frames + 1
+  self.active = false
+  if delta > 0 {
+    self.failed_frames = self.failed_frames + 1
+    false
+  } else {
+    true
+  }
+}
+
+///|
+pub fn SteadyStateAllocTracker::last_frame_allocs(
+  self : SteadyStateAllocTracker,
+) -> Int32 {
+  self.last_frame_allocs
+}
+
+///|
+pub fn SteadyStateAllocTracker::max_frame_allocs(
+  self : SteadyStateAllocTracker,
+) -> Int32 {
+  self.max_frame_allocs
+}
+
+///|
+pub fn SteadyStateAllocTracker::checked_frames(
+  self : SteadyStateAllocTracker,
+) -> Int32 {
+  self.checked_frames
+}
+
+///|
+pub fn SteadyStateAllocTracker::failed_frames(
+  self : SteadyStateAllocTracker,
+) -> Int32 {
+  self.failed_frames
+}
+
+///|
+pub fn SteadyStateAllocTracker::is_clean(
+  self : SteadyStateAllocTracker,
+) -> Bool {
+  self.checked_frames > 0 && self.failed_frames == 0
+}
+
+///|
+pub fn SteadyStateAllocTracker::reset_stats(
+  self : SteadyStateAllocTracker,
+) -> Unit {
+  self.last_frame_allocs = 0
+  self.max_frame_allocs = 0
+  self.checked_frames = 0
+  self.failed_frames = 0
+}
+
+///|
+/// Package-level entry point for entering a steady-state frame allocation check.
+pub fn begin_frame_alloc_check(tracker : SteadyStateAllocTracker) -> Unit {
+  tracker.begin_frame_alloc_check()
+}
+
+///|
+/// Package-level entry point for finishing a steady-state frame allocation check.
+pub fn end_frame_alloc_check(tracker : SteadyStateAllocTracker) -> Bool {
+  tracker.end_frame_alloc_check()
 }

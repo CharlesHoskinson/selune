@@ -77,11 +77,14 @@ priv struct EngineState {
   mut moonglows : @entities.Moonglows
   v3_streamer : ChunkStreamer
   v3_world_chunks : Map[StreamChunkKey, @world.ChunkData]
+  v3_portals : @render_math.PortalGraph
+  mut v3_mode_enabled : Bool
   v3_conduits : @survival.ConduitNetwork
   v3_forges : Map[@survival.BlockPos, @survival.AstralForge]
   v3_spawn_defs : @entities.SpawnDefs
   v3_bloom : BloomState
   v3_batcher : InstanceBatcher
+  v3_alloc_tracker : SteadyStateAllocTracker
   mut last_day_length_error : String
   rng : @world.Xorshift64
   mut break_held : Bool
@@ -684,11 +687,14 @@ fn create_engine_state(
     moonglows: @entities.Moonglows::spawn_at(p.x, p.y, p.z),
     v3_streamer,
     v3_world_chunks: Map([]),
+    v3_portals: @render_math.PortalGraph::new(),
+    v3_mode_enabled: false,
     v3_conduits: @survival.ConduitNetwork::new(),
     v3_forges: Map([]),
     v3_spawn_defs: @entities.default_spawn_defs(),
     v3_bloom: BloomState::new(true),
     v3_batcher: InstanceBatcher::new(),
+    v3_alloc_tracker: SteadyStateAllocTracker::new(),
     last_day_length_error: "",
     rng: @world.Xorshift64::new(seed ^ 0x5E10EC2AF7000002UL),
     break_held: false,
@@ -1050,6 +1056,12 @@ fn serialize_hud_with_ray(
   write_json_str(buf, st.last_day_length_error)
   buf.write_string(",\"v3ResidentChunks\":")
   write_int(buf, st.v3_streamer.resident_count())
+  buf.write_string(",\"v3PendingLoads\":")
+  write_int(buf, st.v3_streamer.pending_load_count())
+  buf.write_string(",\"v3AllocClean\":")
+  buf.write_string(if st.v3_alloc_tracker.is_clean() { "true" } else { "false" })
+  buf.write_string(",\"v3Mode\":")
+  buf.write_string(if st.v3_mode_enabled { "true" } else { "false" })
   buf.write_string(",\"v3BloomActive\":")
   buf.write_string(if st.v3_bloom.is_bloom_pass_active() { "true" } else { "false" })
   buf.write_string(",\"v3BatchDraws\":")
@@ -3023,6 +3035,8 @@ pub fn mc_step(
     // Step physics on the same clock as survival (splitting > 50 ms into <= 50 ms substeps
     // while preserving any landing event for vitals fall-damage accounting, `P1-16`).
     let was_in_water = p.in_water
+    let prev_px = p.x
+    let prev_pz = p.z
     if !st.vitals.dead {
       let c_fwd = clamp_d(fwd, -1.0, 1.0)
       let c_strafe = clamp_d(strafe, -1.0, 1.0)
@@ -3053,6 +3067,15 @@ pub fn mc_step(
         }
       }
       p.last_landed_fall = max_landed
+      if st.v3_mode_enabled {
+        let dest_ck = chunk_key_from_world_pos(p.x, p.z)
+        if st.v3_streamer.is_pending(dest_ck) {
+          p.x = prev_px
+          p.z = prev_pz
+          p.vx = 0.0
+          p.vz = 0.0
+        }
+      }
       if !was_in_water && p.in_water {
         st.push_audio("splash_water", p.x, p.y, p.z)
       }
@@ -3263,8 +3286,10 @@ pub fn mc_step(
       chunk_key_from_world_pos(p.x, p.z),
       st.v3_streamer.settings(),
     )
+    st.v3_alloc_tracker.begin_frame_alloc_check()
     st.v3_batcher.begin_frame()
     let _ = st.v3_batcher.finalize_batches()
+    let _ = st.v3_alloc_tracker.end_frame_alloc_check()
     if w.dirty_list.length() > ent_dirty_before {
       for di = ent_dirty_before; di < w.dirty_list.length(); di = di + 1 {
         let idx = w.dirty_list[di]
@@ -7260,41 +7285,74 @@ pub fn mc_v3_set_day_length(seconds : Int32) -> String {
 }
 
 ///|
+fn update_v3_chunk_portals(
+  st : EngineState,
+  skey : StreamChunkKey,
+  chunk : @world.ChunkData,
+) -> Unit {
+  for sy in 0..<8 {
+    let sub = chunk.subchunk(sy)
+    let mask = @render_math.portal_mask_from_voxels(fn(x, y, z) {
+      let (bid, _) = sub.get(x, y, z)
+      bid.to_int() != @world.BLOCK_AIR
+    })
+    st.v3_portals.set_portal(
+      { cx: skey.cx, cy: sy, cz: skey.cz },
+      Known(mask),
+      meshed=true,
+    )
+  }
+}
+
+///|
+fn ensure_v3_chunk_loaded(
+  st : EngineState,
+  cx : Int32,
+  cz : Int32,
+) -> @world.ChunkData {
+  let skey : StreamChunkKey = { cx, cz }
+  match st.v3_world_chunks.get(skey) {
+    Some(existing) => existing
+    None => {
+      let generated = @world.generate_chunk(
+        @world.GenParams::default(st.world.seed),
+        @world.ChunkKey::new(cx, cz),
+      )
+      st.v3_world_chunks[skey] = generated
+      update_v3_chunk_portals(st, skey, generated)
+      generated
+    }
+  }
+}
+
+///|
 /// Steps the live v3 signed-key `ChunkStreamer`, generates bounded missing chunks into
-/// `st.v3_world_chunks`, evicts out-of-range clean chunks, and returns JSON telemetry.
+/// `st.v3_world_chunks`, populates `st.v3_portals`, evicts out-of-range clean chunks,
+/// and returns JSON telemetry.
 #export_name("mc_v3_stream_step")
 pub fn mc_v3_stream_step(px : Double, pz : Double) -> String {
   let st = get_or_init_state()
   let player_key = chunk_key_from_world_pos(safe_finite(px), safe_finite(pz))
   let actions = st.v3_streamer.update(player_key, st.v3_streamer.settings())
-  let params = @world.GenParams::default(st.world.seed)
   let mut generated = 0
   let mut evicted = 0
-  for act in actions {
-    match act {
-      Load(skey, res) =>
-        if generated < 4 {
-          if !st.v3_world_chunks.contains(skey) {
-            let chunk = @world.generate_chunk(
-              params,
-              @world.ChunkKey::new(skey.cx, skey.cz),
-            )
-            st.v3_world_chunks[skey] = chunk
-          }
-          let _ = st.v3_streamer.mark_loaded(skey, res)
-          generated = generated + 1
-        }
-      Evict(skey) => {
-        st.v3_world_chunks.remove(skey)
-        evicted = evicted + 1
-      }
-    }
+  for item in st.v3_streamer.drain_pending_loads(4) {
+    let (skey, res) = item
+    let _ = ensure_v3_chunk_loaded(st, skey.cx, skey.cz)
+    let _ = st.v3_streamer.mark_loaded(skey, res)
+    generated = generated + 1
   }
-  let buf = StringBuilder(capacity=160)
+  for skey in st.v3_streamer.drain_pending_evicts(64) {
+    st.v3_world_chunks.remove(skey)
+    evicted = evicted + 1
+  }
+  let buf = StringBuilder(capacity=192)
   buf.write_string("{\"resident\":")
   write_int(buf, st.v3_streamer.resident_count())
   buf.write_string(",\"loaded\":")
   write_int(buf, st.v3_streamer.loaded_count())
+  buf.write_string(",\"pendingLoads\":")
+  write_int(buf, st.v3_streamer.pending_load_count())
   buf.write_string(",\"cached\":")
   write_int(buf, st.v3_world_chunks.length())
   buf.write_string(",\"generated\":")
@@ -7312,18 +7370,7 @@ pub fn mc_v3_stream_step(px : Double, pz : Double) -> String {
 #export_name("mc_v3_generate_chunk_digest")
 pub fn mc_v3_generate_chunk_digest(cx : Int32, cz : Int32) -> String {
   let st = get_or_init_state()
-  let skey : StreamChunkKey = { cx, cz }
-  let chunk = match st.v3_world_chunks.get(skey) {
-    Some(existing) => existing
-    None => {
-      let generated = @world.generate_chunk(
-        @world.GenParams::default(st.world.seed),
-        @world.ChunkKey::new(cx, cz),
-      )
-      st.v3_world_chunks[skey] = generated
-      generated
-    }
-  }
+  let chunk = ensure_v3_chunk_loaded(st, cx, cz)
   chunk.canonical_digest()
 }
 
@@ -7335,18 +7382,7 @@ pub fn mc_v3_packed_mesh_bytes(cx : Int32, cz : Int32, sub_y : Int32) -> Bytes {
   if sub_y < 0 || sub_y >= 16 {
     return Bytes::make(0, b'\x00')
   }
-  let skey : StreamChunkKey = { cx, cz }
-  let chunk = match st.v3_world_chunks.get(skey) {
-    Some(existing) => existing
-    None => {
-      let generated = @world.generate_chunk(
-        @world.GenParams::default(st.world.seed),
-        @world.ChunkKey::new(cx, cz),
-      )
-      st.v3_world_chunks[skey] = generated
-      generated
-    }
-  }
+  let chunk = ensure_v3_chunk_loaded(st, cx, cz)
   let sub = chunk.subchunk(sub_y)
   let view = @mesher.SubchunkView::new()
   for y in 0..<16 {
@@ -7370,6 +7406,154 @@ pub fn mc_v3_packed_mesh_bytes(cx : Int32, cz : Int32, sub_y : Int32) -> Bytes {
     Some(bytes) => bytes
     None => Bytes::make(0, b'\x00')
   }
+}
+
+///|
+/// Toggles live v3 unlimited-world streaming & pending-chunk guard mode.
+#export_name("mc_v3_enable_mode")
+pub fn mc_v3_enable_mode(enabled : Bool) -> String {
+  let st = get_or_init_state()
+  st.v3_mode_enabled = enabled
+  let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
+  let _ = st.v3_streamer.update(ck, st.v3_streamer.settings())
+  for item in st.v3_streamer.drain_pending_loads(9) {
+    let (skey, res) = item
+    let _ = ensure_v3_chunk_loaded(st, skey.cx, skey.cz)
+    let _ = st.v3_streamer.mark_loaded(skey, res)
+  }
+  for skey in st.v3_streamer.drain_pending_evicts(64) {
+    st.v3_world_chunks.remove(skey)
+  }
+  let buf = StringBuilder(capacity=192)
+  buf.write_string("{\"v3Mode\":")
+  buf.write_string(if st.v3_mode_enabled { "true" } else { "false" })
+  buf.write_string(",\"resident\":")
+  write_int(buf, st.v3_streamer.resident_count())
+  buf.write_string(",\"loaded\":")
+  write_int(buf, st.v3_streamer.loaded_count())
+  buf.write_string(",\"pendingLoads\":")
+  write_int(buf, st.v3_streamer.pending_load_count())
+  buf.write_string(",\"cached\":")
+  write_int(buf, st.v3_world_chunks.length())
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// Returns true iff signed chunk `(cx, cz)` is currently pending in `st.v3_streamer` (`SC3-A-017`).
+#export_name("mc_v3_is_pending")
+pub fn mc_v3_is_pending(cx : Int32, cz : Int32) -> Bool {
+  let st = get_or_init_state()
+  st.v3_streamer.is_pending({ cx, cz })
+}
+
+///|
+/// Moves the player into any signed chunk `(cx, cz)` (including negative coords and beyond
+/// the v2 `7x7` world), generates & loads the target chunk + neighbors, updates `PortalGraph`,
+/// and returns JSON telemetry.
+#export_name("mc_v3_move_to_chunk")
+pub fn mc_v3_move_to_chunk(cx : Int32, cz : Int32) -> String {
+  let st = get_or_init_state()
+  st.v3_mode_enabled = true
+  let wx = cx.to_int64().to_double() * 16.0 + 8.0
+  let wz = cz.to_int64().to_double() * 16.0 + 8.0
+  st.player.x = wx
+  st.player.z = wz
+  let target_key : StreamChunkKey = { cx, cz }
+  let _ = st.v3_streamer.update(target_key, st.v3_streamer.settings())
+  let target_chunk = ensure_v3_chunk_loaded(st, cx, cz)
+  if st.v3_streamer.residency_of(target_key) is Some(target_res) {
+    let _ = st.v3_streamer.mark_loaded(target_key, target_res)
+  }
+  for item in st.v3_streamer.drain_pending_loads(9) {
+    let (skey, res) = item
+    let _ = ensure_v3_chunk_loaded(st, skey.cx, skey.cz)
+    let _ = st.v3_streamer.mark_loaded(skey, res)
+  }
+  for skey in st.v3_streamer.drain_pending_evicts(64) {
+    st.v3_world_chunks.remove(skey)
+  }
+  let buf = StringBuilder(capacity=256)
+  buf.write_string("{\"cx\":")
+  write_int(buf, cx)
+  buf.write_string(",\"cz\":")
+  write_int(buf, cz)
+  buf.write_string(",\"x\":")
+  write_json_num3(buf, wx)
+  buf.write_string(",\"z\":")
+  write_json_num3(buf, wz)
+  buf.write_string(",\"pending\":")
+  buf.write_string(
+    if st.v3_streamer.is_pending(target_key) { "true" } else { "false" },
+  )
+  buf.write_string(",\"resident\":")
+  write_int(buf, st.v3_streamer.resident_count())
+  buf.write_string(",\"loaded\":")
+  write_int(buf, st.v3_streamer.loaded_count())
+  buf.write_string(",\"cached\":")
+  write_int(buf, st.v3_world_chunks.length())
+  buf.write_string(",\"digest\":")
+  write_json_str(buf, target_chunk.canonical_digest())
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// Runs live `@render_math.visible_subchunks` over `st.v3_portals` from `(cx, cy, cz)`.
+#export_name("mc_v3_visible_subchunks")
+pub fn mc_v3_visible_subchunks(cx : Int32, cy : Int32, cz : Int32) -> String {
+  let st = get_or_init_state()
+  let _ = ensure_v3_chunk_loaded(st, cx, cz)
+  let eye_x = cx.to_int64().to_double() * 16.0 + 8.0
+  let eye_y = cy.to_double() * 16.0 + 8.0
+  let eye_z = cz.to_int64().to_double() * 16.0 + 8.0
+  let proj = @render_math.Mat4::perspective(1.22, 1.6, 0.1, 256.0)
+  let view = @render_math.Mat4::look_at_fps(
+    eye_x,
+    eye_y,
+    eye_z,
+    st.player.yaw,
+    st.player.pitch,
+  )
+  let vp = proj.mul(view)
+  let frustum = @render_math.Frustum::from_view_proj(vp)
+  let vis = @render_math.visible_subchunks(
+    st.v3_portals,
+    { cx, cy, cz },
+    frustum,
+  )
+  let buf = StringBuilder(capacity=160)
+  buf.write_string("{\"camera\":[")
+  write_int(buf, cx)
+  buf.write_char(',')
+  write_int(buf, cy)
+  buf.write_char(',')
+  write_int(buf, cz)
+  buf.write_string("],\"visibleCount\":")
+  write_int(buf, vis.length())
+  buf.write_string(",\"portalGraphNodes\":")
+  write_int(buf, st.v3_portals.states.length())
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// Returns canonical bytes for v3 chunk `(cx, cz)` for live OPFS/IDB region persistence.
+#export_name("mc_v3_chunk_canonical_bytes")
+pub fn mc_v3_chunk_canonical_bytes(cx : Int32, cz : Int32) -> Bytes {
+  let st = get_or_init_state()
+  let chunk = ensure_v3_chunk_loaded(st, cx, cz)
+  chunk.canonical_bytes()
+}
+
+///|
+/// Checks whether moving to world coordinates `(nx, nz)` would enter a pending v3 chunk (`SC3-A-017`).
+#export_name("mc_v3_pending_move_guard")
+pub fn mc_v3_pending_move_guard(nx : Double, nz : Double) -> Bool {
+  let st = get_or_init_state()
+  st.v3_streamer.is_pending(
+    chunk_key_from_world_pos(safe_finite(nx), safe_finite(nz)),
+  )
 }
 
 ///|

@@ -368,5 +368,36 @@ test "SC3-B-009 warmed 600-frame render submission allocates zero objects" {
     let _ = buf.end_frame()
   }
   assert_eq(mc_render_alloc_count(), 600)
+
+  // SteadyStateAllocTracker (EngineState / mc_step steady-state path):
+  // 600 consecutive checked frames reusing preallocated scratch pass with 0 allocs.
+  mc_render_alloc_reset()
+  let tracker = SteadyStateAllocTracker::new()
+  for frame in 0..<600 {
+    let t = Float::from_double(frame.to_double() * 0.016)
+    begin_frame_alloc_check(tracker)
+    tracker.submission.write_frame_uniforms(16.0F, 72.0F, 16.0F, t, 0.0F, t, 1.0F)
+    assert_true(
+      tracker.submission.push_moonglow_orb(15.0F, 73.0F, 15.0F, 0.25F, t),
+    )
+    assert_true(
+      tracker.submission.push_moonglow_orb(17.0F, 73.0F, 17.0F, 0.25F, -t),
+    )
+    assert_true(end_frame_alloc_check(tracker))
+  }
+  assert_true(tracker.is_clean())
+  assert_eq(tracker.checked_frames(), 600)
+  assert_eq(tracker.failed_frames(), 0)
+  assert_eq(tracker.max_frame_allocs(), 0)
+
+  // Negative control: an allocation inside a steady-state checked step causes
+  // end_frame_alloc_check() to return false and marks the tracker dirty.
+  begin_frame_alloc_check(tracker)
+  let leaked_bytes = render_alloc_bytes(64)
+  assert_eq(leaked_bytes.length(), 64)
+  assert_false(end_frame_alloc_check(tracker))
+  assert_false(tracker.is_clean())
+  assert_eq(tracker.failed_frames(), 1)
+  assert_eq(tracker.last_frame_allocs(), 1)
   mc_render_alloc_reset()
 }

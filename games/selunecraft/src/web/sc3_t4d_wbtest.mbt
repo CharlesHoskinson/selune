@@ -807,7 +807,7 @@ test "SC3-D-012 release inventory check" {
     Ok(_) => fail("expected missing file bytes to fail check_release_with_files")
   }
 
-  // Negative control 6: tampered/mismatched file bytes rejected with sha256 mismatch
+  // Negative control 6: tampered/mismatched file bytes (1-byte flip) rejected with sha256 mismatch
   let tampered_map : Map[String, Bytes] = Map([])
   for pair in blender_files {
     if pair.0 == "CitrineSolarOrb.tri6.bin" {
@@ -839,6 +839,133 @@ test "SC3-D-012 release inventory check" {
       assert_true(saw_mismatch)
     }
     Ok(_) => fail("expected tampered file bytes to fail sha256 verification")
+  }
+
+  // Acceptance 3 (MEDIUM-5): Petalhare and SilverWolf are distinct under SC3-DA-006
+  // and coexist cleanly in a complete inventory without false duplicate collision.
+  assert_eq(canonical_release_member_id("petalhare"), "Petalhare")
+  assert_eq(canonical_release_member_id("SilverWolf"), "SilverWolf")
+  assert_true(
+    canonical_release_member_id("petalhare") !=
+    canonical_release_member_id("SilverWolf"),
+  )
+  let (coexist_inv, coexist_files) = build_full_release_inventory_with_files()
+  let petal_bytes = ascii_bytes("blender-v3:SC3-DA-006:Petalhare")
+  let petal_path = "assets/models/Petalhare/Petalhare.glb"
+  coexist_files[petal_path] = petal_bytes
+  let petal_entry = json_obj([
+    ("card_id", Json::string("SC3-DA-006")),
+    ("member_id", Json::string("Petalhare")),
+    ("package", Json::string(petal_path)),
+    ("digest", Json::string("sha256:" + @world.sha256_hex(petal_bytes))),
+    ("provenance", Json::string("original-asset")),
+    ("receipts_passed", Json::boolean(true)),
+    ("bounds_ok", Json::boolean(true)),
+  ])
+  match coexist_inv {
+    Object(m) =>
+      match m.get("entries") {
+        Some(Array(arr)) => {
+          arr.push(petal_entry)
+          assert_eq(check_release_with_files(coexist_inv, coexist_files), Ok(()))
+          // Duplicating Petalhare itself MUST still fail as a duplicate shipping entry
+          arr.push(petal_entry)
+          match check_release_with_files(coexist_inv, coexist_files) {
+            Err(errs) => {
+              let mut saw_dup_petal = false
+              for e in errs {
+                if e.contains("duplicate") && e.contains("Petalhare") {
+                  saw_dup_petal = true
+                }
+              }
+              assert_true(saw_dup_petal)
+            }
+            Ok(_) => fail("expected duplicate Petalhare to fail release check")
+          }
+        }
+        _ => fail("expected entries array")
+      }
+    _ => fail("expected object inventory")
+  }
+
+  // Acceptance 4 (HIGH-3): Validate audited 59-pack metadata (exact SHA-256 & byte sizes
+  // from blender-v3-assets/full_pack/release-inventory-v3-complete.json) + size-mismatch guard.
+  let audited_orbs_files : Map[String, Bytes] = Map([])
+  let solar_le = floats_to_le_bytes(moonglow_mesh_raw(1))
+  let lunar_le = floats_to_le_bytes(moonglow_mesh_raw(2))
+  assert_eq(solar_le.length(), 6912)
+  assert_eq(lunar_le.length(), 7488)
+  assert_eq(
+    @world.sha256_hex(solar_le),
+    "78cda415eb12ebae5795418b6519ee11537af07ee0b2d79af572755d3b90657e",
+  )
+  assert_eq(
+    @world.sha256_hex(lunar_le),
+    "66dcc88161b371e73c5f100c5841ca40e24365b94cb3d98055b3a2de0e42c22d",
+  )
+  // Verify wrong declared size_bytes is rejected even when bytes are present
+  audited_orbs_files["CitrineSolarOrb.tri6.bin"] = solar_le
+  let bad_size_inv = json_obj([
+    ("schema", Json::string("selunecraft-release-inventory-v1")),
+    ("member_count", Json::number(1.0)),
+    (
+      "members",
+      Json::array([
+        json_obj([
+          ("card_id", Json::string("SC3-DA-012")),
+          ("member_id", Json::string("CitrineSolarOrb")),
+          ("triangles", Json::number(96.0)),
+          ("triangle_budget", Json::number(96.0)),
+          (
+            "files",
+            Json::array([
+              json_obj([
+                ("path", Json::string("CitrineSolarOrb.tri6.bin")),
+                ("size_bytes", Json::number(6911.0)),
+                (
+                  "sha256",
+                  Json::string(
+                    "78cda415eb12ebae5795418b6519ee11537af07ee0b2d79af572755d3b90657e",
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+          (
+            "provenance",
+            json_obj([
+              ("original_asset", Json::boolean(true)),
+              ("derived_from_third_party", Json::boolean(false)),
+              ("name_check_clean", Json::boolean(true)),
+            ]),
+          ),
+          (
+            "receipts",
+            json_obj([
+              ("finite_and_range_ok", Json::boolean(true)),
+              ("glb_reimport_triangles", Json::number(96.0)),
+            ]),
+          ),
+        ]),
+      ]),
+    ),
+  ])
+  match
+    check_release_with_files(
+      bad_size_inv,
+      audited_orbs_files,
+      require_full_inventory=false,
+    ) {
+    Err(errs) => {
+      let mut saw_size = false
+      for e in errs {
+        if e.contains("file size mismatch") {
+          saw_size = true
+        }
+      }
+      assert_true(saw_size)
+    }
+    Ok(_) => fail("expected size_bytes mismatch to fail check_release_with_files")
   }
 }
 

@@ -77,6 +77,8 @@ pub fn glow_sheep_manifest() -> PartsManifest
 
 pub fn is_in_shrine_sanctuary(Double, Double) -> Bool
 
+pub fn moonglow_set_spawn_hook_enabled(Bool) -> Unit
+
 pub fn sample_weighted_mob(Int32, @world.Xorshift64) -> MobKind
 
 pub fn select_state(BehaviourDef, Array[Stimulus]) -> Result[AiState, BehaviourError]
@@ -278,6 +280,8 @@ pub(all) struct Moonglows {
   mut cz : Double
   mut phase : Double
   mut visible : Bool
+  mut damageable : Bool
+  mut collides : Bool
 }
 pub fn Moonglows::collides_with_block(Self, Int32) -> Bool
 pub fn Moonglows::distance_to(Self, Double, Double, Double) -> Double

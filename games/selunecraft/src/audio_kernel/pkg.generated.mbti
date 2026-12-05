@@ -164,6 +164,22 @@ pub const SFX_PEAK_CEILING_LINEAR : Double = 0.842
 
 pub const SFX_QUEUE_DEFAULT_CAP : Int32 = 16
 
+pub const SFX_V3_CHOKE_FADE_MS : Int32 = 30
+
+pub const SFX_V3_GLOBAL_VOICE_BUDGET : Int32 = 4
+
+pub const SFX_V3_MAX_RUNTIME_TRIM : Double = 0.95
+
+pub const SFX_V3_TOTAL_CATEGORIES : Int32 = 13
+
+pub const SFX_V3_TOTAL_CUES : Int32 = 206
+
+pub const SFX_V3_TOTAL_SPECIES : Int32 = 12
+
+pub const SFX_V3_TOTAL_VARIANTS : Int32 = 554
+
+pub const SFX_V3_UI_CLICK_GAIN_SCALE : Double = 1.0
+
 pub const SHRINE_PANNER_MAX_DIST : Double = 28.0
 
 pub const SHRINE_PANNER_REF_DIST : Double = 3.5
@@ -259,6 +275,42 @@ pub fn place_cue_for_block(Int32) -> String
 pub fn procedural_fallback_tone(String) -> ProceduralToneSpec
 
 pub fn rms_to_db(Double) -> Double
+
+pub fn sfx_v3_category_budget(SfxV3Category) -> SfxV3CategoryBudget
+
+pub fn sfx_v3_category_from_name(String) -> SfxV3Category?
+
+pub fn sfx_v3_category_name(SfxV3Category) -> String
+
+pub fn sfx_v3_clamp_runtime_trim(Double) -> Double
+
+pub fn sfx_v3_creature_action_name(CreatureAction) -> String
+
+pub fn sfx_v3_creature_cue_id(CreatureSpecies, CreatureAction) -> String
+
+pub fn sfx_v3_is_duck_eligible(SfxV3Catalog, String) -> Bool
+
+pub fn sfx_v3_next_non_repeating_variant(Int32, Int32, Int32) -> (Int32, Int32)
+
+pub fn sfx_v3_next_preferred_variant(Int32, Int32, Int32, Int32) -> (Int32, Int32)
+
+pub fn sfx_v3_plan_voice_budget(Array[SfxV3ActiveVoice], String, Int32, Int32, global_budget? : Int32) -> SfxV3VoiceStealAction
+
+pub fn sfx_v3_resolve_alias(String) -> String
+
+pub fn sfx_v3_route_conduit(ConduitCueKind) -> String
+
+pub fn sfx_v3_route_forge(ForgeCueKind) -> String
+
+pub fn sfx_v3_route_moonglow(MoonglowCueKind) -> String
+
+pub fn sfx_v3_species_name(CreatureSpecies) -> String
+
+pub fn sfx_v3_ui_click_gain_scale() -> Double
+
+pub fn sfx_v3_unflagged_count(Int32, Int32) -> Int32
+
+pub fn sfx_v3_variant_is_flagged(Int32, Int32) -> Bool
 
 pub fn shrine_panner_config() -> SpatialPannerConfig
 
@@ -418,6 +470,49 @@ pub(all) struct BusScalarTable {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ConduitCueKind {
+  Place
+  SwitchOn
+  SwitchOff
+  PowerOn
+  PowerOff
+  WireHum
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CreatureAction {
+  Idle
+  Move
+  Notice
+  Alarm
+  Telegraph
+  WardTelegraph
+  FleeTelegraph
+  Attack
+  Hurt
+  Death
+  Land
+  Rest
+  Split
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CreatureSpecies {
+  AstrolabeCustodian
+  GlintbackSkink
+  Glowsheep
+  Lanternfin
+  Moonwisp
+  NightvigilOwl
+  Petalhare
+  Pinehorn
+  Shadowstalker
+  Silverwolf
+  UmbraslimeLarge
+  UmbraslimeSmall
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CueCommand {
   cue_id : String
   bus : AudioBus
@@ -462,6 +557,15 @@ pub(all) struct FilterTarget {
   q : Double
   tau_sec : Double
   changed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ForgeCueKind {
+  Idle
+  Open
+  Ignite
+  Success
+  Blocked
 }
 
 #derive(Eq, @debug.Debug)
@@ -512,6 +616,15 @@ pub(all) struct ListenerPose {
   up_x : Double
   up_y : Double
   up_z : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MoonglowCueKind {
+  Spawn
+  Catchup
+  OrbitPass
+  SolarShimmer
+  LunarShimmer
 }
 
 #derive(Eq, @debug.Debug)
@@ -713,6 +826,94 @@ pub(all) enum SfxDisposition {
   Queued
   Expired
   OverflowDropped
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SfxV3ActiveVoice {
+  voice_id : Int32
+  cue_id : String
+  category : SfxV3Category
+  priority : Int32
+  started_at_ms : Double
+}
+
+pub struct SfxV3Catalog {
+  // private fields
+}
+pub fn SfxV3Catalog::active_voices_for_category(Self, SfxV3Category) -> Int32
+pub fn SfxV3Catalog::active_voices_for_cue(Self, String) -> Int32
+pub fn SfxV3Catalog::category_cue_count(Self, SfxV3Category) -> Int32
+pub fn SfxV3Catalog::cue_count(Self) -> Int32
+pub fn SfxV3Catalog::flagged_take_count(Self) -> Int32
+pub fn SfxV3Catalog::lookup(Self, String) -> SfxV3CueSpec?
+pub fn SfxV3Catalog::new() -> Self
+pub fn SfxV3Catalog::new_empty() -> Self
+pub fn SfxV3Catalog::register(Self, SfxV3CueSpec) -> Unit
+pub fn SfxV3Catalog::release_voice(Self, String) -> Unit
+pub fn SfxV3Catalog::request_play(Self, String, Double) -> SfxV3PlayDecision
+pub fn SfxV3Catalog::resolve_v2_replacement(Self, String) -> String?
+pub fn SfxV3Catalog::route_creature(Self, CreatureSpecies, CreatureAction) -> SfxV3CueSpec?
+pub fn SfxV3Catalog::total_variant_count(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SfxV3Category {
+  Ui
+  Stinger
+  Footstep
+  Mining
+  Building
+  Crafting
+  Item
+  Survival
+  Combat
+  World
+  Ambience
+  Vfx
+  Creature
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SfxV3CategoryBudget {
+  category : SfxV3Category
+  default_cooldown_ms : Int32
+  max_voices : Int32
+  default_priority : Int32
+  duck_eligible : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SfxV3CueSpec {
+  cue_id : String
+  category : SfxV3Category
+  variant_count : Int32
+  flagged_variant_mask : Int32
+  target_lufs : Double
+  gain_jitter_db : Double
+  pitch_jitter_cents : Double
+  cooldown_ms : Int32
+  max_voices : Int32
+  priority : Int32
+  spatial : Bool
+  ref_distance : Double
+  max_distance : Double
+  looping : Bool
+  duck_eligible : Bool
+  replaces_v2 : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SfxV3PlayDecision {
+  Admit(Int32)
+  SkipCooldown
+  SkipPolyphony
+  UnknownCue
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SfxV3VoiceStealAction {
+  NoSteal
+  ChokeWithFade(Int32, Int32)
+  RejectLowerPriority
 }
 
 #derive(Eq, @debug.Debug)

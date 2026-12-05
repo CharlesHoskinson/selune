@@ -78,18 +78,29 @@ pub fn v3_required_inventory() -> Array[(String, String)] {
 ///|
 /// Maps legacy snake_case aliases onto the canonical member IDs used in the
 /// Blender release inventory so both schemas align on the exact same card IDs.
+/// Keeps `Petalhare` and `SilverWolf` strictly distinct so both can coexist
+/// under `SC3-DA-006` without triggering a false duplicate-entry collision.
 pub fn canonical_release_member_id(raw : String) -> String {
   match raw {
     "glowsheep" | "moon_sheep" | "moonsheep" => "MoonSheep"
     "umbraslime_large" | "umbraslime" => "UmbraSlime"
     "umbraslime_small" | "umbraslimesmall" => "UmbraSlimeSmall"
     "shadowstalker" | "star_stalker" | "starstalker" => "StarStalker"
-    "petalhare" | "silver_wolf" | "silverwolf" => "SilverWolf"
+    "petalhare" | "petal_hare" => "Petalhare"
+    "silver_wolf" | "silverwolf" => "SilverWolf"
     "citrine_solar_orb" | "citrinesolarorb" => "CitrineSolarOrb"
     "bluish_white_lunar_orb" | "bluishwhitelunarorb" => "BluishWhiteLunarOrb"
     "astral_forge" | "astralforge" => "AstralForge"
     _ => raw
   }
+}
+
+///|
+/// Additional recognized companion members that share a design card ID with a
+/// canonical shipping member (e.g. `Petalhare` coexisting alongside `SilverWolf`
+/// on `SC3-DA-006`) without duplicating or replacing it.
+pub fn v3_optional_companion_cards() -> Array[(String, String)] {
+  [("SC3-DA-006", "Petalhare")]
 }
 
 ///|
@@ -435,6 +446,9 @@ fn check_release_impl(
   let required = v3_required_inventory()
   let expected_card : Map[String, String] = Map([])
   for pair in required {
+    expected_card[pair.1] = pair.0
+  }
+  for pair in v3_optional_companion_cards() {
     expected_card[pair.1] = pair.0
   }
 
