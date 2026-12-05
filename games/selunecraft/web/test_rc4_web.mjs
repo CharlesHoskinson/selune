@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { SoundMixer } from "./audio.js";
+import { GenWorkerClient } from "./gen_worker.js";
 import { OpfsRegionStore, createMemoryRegionRoot } from "./opfs_regions.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -367,6 +368,131 @@ await runTest("audio: per-emitter cooldown lets simultaneous mobs sound independ
   assert.equal(m.playV3Cue("mob.glowsheep.hurt", { emitterId: "sheep-2" }), true);
   assert.equal(m._sfxV3CooldownSkips, prevSkips + 1);
   clearVoices(m);
+});
+
+await runTest("audio: consumeEvents with 2 simultaneous mob_slime packets carrying distinct emitterIds plays both", async () => {
+  installAudioMocks();
+  const m = new SoundMixer("./audio");
+  await m.preloadManifest();
+  await m.preloadSfxV3Manifest();
+  m.initGraph();
+  const slimeCueId = m._resolveReplacedV3Cue("mob_slime");
+  assert.ok(slimeCueId, "expected mob_slime to resolve to a mastered v3 cue");
+  await m.preloadSfxV3Cue(slimeCueId, { all: true });
+
+  m._cachedListenerPose = [0, 0, 0, 0, 0];
+  m._lastListenerPose = [0, 0, 0, 0, 0];
+  m._listenerInitialized = true;
+  m._listenerPoseValid = true;
+
+  const prevSkips = m._sfxV3CooldownSkips;
+  const played = m.consumeEvents([
+    { cue: "mob_slime", x: 4.0, y: 0, z: 0, emitterId: "mob_1" },
+    { cue: "mob_slime", x: 4.1, y: 0, z: 0, emitterId: "mob_2" },
+  ]);
+  assert.equal(played, 2, "both nearby mobs with distinct emitterIds must sound simultaneously");
+  assert.equal(m._sfxV3CooldownSkips, prevSkips);
+
+  // Repeating mob_1 immediately within cooldown MUST be suppressed
+  const dupPlayed = m.consumeEvents([
+    { cue: "mob_slime", x: 4.0, y: 0, z: 0, emitterId: "mob_1" },
+  ]);
+  assert.equal(dupPlayed, 0, "same emitterId within cooldown must be suppressed");
+  assert.equal(m._sfxV3CooldownSkips, prevSkips + 1);
+  clearVoices(m);
+});
+
+// --- Part 3: web/gen_worker.js verification ---
+
+await runTest("gen_worker: single timeout resolves { ok: false, error: 'timeout' } and valid reply resets streak", async () => {
+  let fakeWorker = null;
+  const client = new GenWorkerClient({
+    genTimeoutMs: 35,
+    workerFactory: () => {
+      fakeWorker = { onmessage: null, onerror: null, postMessage() {}, terminate() {} };
+      return fakeWorker;
+    },
+  });
+  const keepAlive = setTimeout(() => {}, 1000);
+  try {
+    // 2 timeouts stay below threshold (3) so worker remains available
+    const r1 = await client.requestChunk("w-rc7", 0, 0, 1);
+    assert.equal(r1.ok, false);
+    assert.equal(r1.error, "timeout");
+    assert.equal(client.isAvailable, true);
+
+    const r2 = await client.requestChunk("w-rc7", 1, 0, 2);
+    assert.equal(r2.ok, false);
+    assert.equal(r2.error, "timeout");
+    assert.equal(client.isAvailable, true);
+
+    // Valid reply resets _consecutiveTimeouts back to 0
+    const p3 = client.requestChunk("w-rc7", 2, 0, 3);
+    fakeWorker.onmessage({
+      data: {
+        type: "gen_reply",
+        ok: true,
+        worldId: "w-rc7",
+        cx: 2,
+        cz: 0,
+        residency: 3,
+        bytes: new Uint8Array([1, 2, 3, 4]),
+      },
+    });
+    const r3 = await p3;
+    assert.equal(r3.ok, true);
+    assert.equal(client._consecutiveTimeouts, 0);
+    assert.equal(client.isAvailable, true);
+  } finally {
+    clearTimeout(keepAlive);
+    client.terminate();
+  }
+});
+
+await runTest("gen_worker: 3 consecutive timeouts or onerror marks isAvailable=false and rejects immediately", async () => {
+  const keepAlive = setTimeout(() => {}, 1500);
+  try {
+    // Subcase A: 3 consecutive timeouts mark worker dead
+    const silentClient = new GenWorkerClient({
+      genTimeoutMs: 30,
+      workerFactory: () => ({ onmessage: null, onerror: null, postMessage() {}, terminate() {} }),
+    });
+    assert.equal(silentClient.isAvailable, true);
+    for (let i = 0; i < 3; i++) {
+      const r = await silentClient.requestChunk("w-rc7-dead", i, 0, i + 1);
+      assert.equal(r.ok, false);
+      assert.equal(r.error, "timeout");
+    }
+    assert.equal(silentClient.isAvailable, false, "worker must be marked dead after 3 consecutive timeouts");
+    const t0 = Date.now();
+    const fastFail = await silentClient.requestChunk("w-rc7-dead", 9, 9, 10);
+    assert.equal(fastFail.ok, false);
+    assert.ok(Date.now() - t0 < 25, "dead worker must reject future requests immediately");
+    silentClient.terminate();
+
+    // Subcase B: onerror marks worker dead immediately and rejects in-flight + future requests
+    let errWorker = null;
+    const crashClient = new GenWorkerClient({
+      genTimeoutMs: 500,
+      workerFactory: () => {
+        errWorker = { onmessage: null, onerror: null, postMessage() {}, terminate() {} };
+        return errWorker;
+      },
+    });
+    assert.equal(crashClient.isAvailable, true);
+    const pending = crashClient.requestChunk("w-rc7-err", 3, 4, 1);
+    errWorker.onerror({ message: "worker load failed" });
+    const res = await pending;
+    assert.equal(res.ok, false);
+    assert.match(res.error, /worker load failed/);
+    assert.equal(crashClient.isAvailable, false);
+    const after = await crashClient.requestChunk("w-rc7-err", 5, 6, 2);
+    assert.equal(after.ok, false);
+    assert.match(after.error, /worker load failed/);
+    crashClient.terminate();
+  } finally {
+    clearTimeout(keepAlive);
+  }
 });
 
 // --- Part 2: web/opfs_regions.js verification ---

@@ -79,6 +79,7 @@ priv struct EngineState {
   v3_streamer : ChunkStreamer
   v3_world_chunks : Map[StreamChunkKey, @world.ChunkData]
   v3_recent_evicts : Array[StreamChunkKey]
+  v3_dirty_chunks : Array[StreamChunkKey]
   v3_portals : @render_math.PortalGraph
   mut v3_mode_enabled : Bool
   mut v3_needs_safe_placement : Bool
@@ -713,6 +714,7 @@ fn create_engine_state(
     v3_streamer,
     v3_world_chunks: Map([]),
     v3_recent_evicts: [],
+    v3_dirty_chunks: [],
     v3_portals: @render_math.PortalGraph::new(),
     v3_mode_enabled: false,
     v3_needs_safe_placement: false,
@@ -981,12 +983,44 @@ fn supporting_ground_block(w : @world.World, p : @physics.Player) -> Int32 {
 }
 
 ///|
+fn supporting_ground_block_active(st : EngineState) -> Int32 {
+  if st.v3_mode_enabled {
+    let p = st.player
+    let gy = @math.floor(p.y - 0.05).to_int()
+    if gy >= 0 && gy < @world.CHUNK_H {
+      let gx = @math.floor(p.x).to_int64()
+      let gz = @math.floor(p.z).to_int64()
+      match v3_block_at(st, gx, gy, gz) {
+        Some(bid) => {
+          if @world.block_is_solid(bid) {
+            return bid
+          }
+          let offsets = [
+            (-0.28, -0.28),
+            (0.28, -0.28),
+            (-0.28, 0.28),
+            (0.28, 0.28),
+          ]
+          for off in offsets {
+            let cx = @math.floor(p.x + off.0).to_int64()
+            let cz = @math.floor(p.z + off.1).to_int64()
+            match v3_block_at(st, cx, gy, cz) {
+              Some(ob) if @world.block_is_solid(ob) => return ob
+              _ => ()
+            }
+          }
+          return bid
+        }
+        None => ()
+      }
+    }
+  }
+  supporting_ground_block(st.world, st.player)
+}
+
+///|
 fn serialize_hud(st : EngineState) -> String {
-  let p = st.player
-  let w = st.world
-  let eye_y = p.y + EYE_HEIGHT
-  let (dx, dy, dz) = look_dir(p.yaw, p.pitch)
-  let ray = @physics.raycast_voxel(w, p.x, eye_y, p.z, dx, dy, dz, RAY_MAX_DIST)
+  let ray = raycast_active_world(st, RAY_MAX_DIST)
   let pv = compute_placement_preview_with_ray(st, ray)
   serialize_hud_with_ray(st, ray, pv)
 }
@@ -1128,7 +1162,7 @@ fn serialize_hud_with_ray(
   let (biome_name, effective_biome_name, ost_track, sky_light) = compute_ost_track(
     st,
   )
-  let ground_block = supporting_ground_block(w, p)
+  let ground_block = supporting_ground_block_active(st)
   buf.write_string(",\"biome\":")
   write_json_str(buf, biome_name)
   buf.write_string(",\"effectiveBiome\":")
@@ -2472,7 +2506,7 @@ pub fn mc_keyboard_mine(
     }
   } else {
     st.break_held = true
-    let ray = @physics.raycast_player(st.world, st.player, RAY_MAX_DIST)
+    let ray = raycast_active_world(st, RAY_MAX_DIST)
     if ray.hit && @world.block_is_breakable(ray.block_id) {
       @survival.begin_mining(st.mining, st.inv, st.player.selected_slot, ray)
       emit_mining_progress_cue(
@@ -3181,18 +3215,7 @@ pub fn mc_step(
       0,
     )
     if step_mining_ok != 0 {
-      let eye_y = p.y + EYE_HEIGHT
-      let (dx, dy, dz) = look_dir(p.yaw, p.pitch)
-      let ray = @physics.raycast_voxel(
-        w,
-        p.x,
-        eye_y,
-        p.z,
-        dx,
-        dy,
-        dz,
-        RAY_MAX_DIST,
-      )
+      let ray = raycast_active_world(st, RAY_MAX_DIST)
       if ray.hit &&
         (
           ray.block_id == @world.BLOCK_CHEST ||
@@ -3215,6 +3238,16 @@ pub fn mc_step(
           st.rng,
         )
         if broken > 0 {
+          if st.v3_mode_enabled {
+            let _ = v3_set_block_at(
+              st,
+              ray.bx.to_int64(),
+              ray.by,
+              ray.bz.to_int64(),
+              @world.BLOCK_AIR,
+              0,
+            )
+          }
           mark_voxel_dirty_with_neighbors(st, ray.bx, ray.bz)
           reset_mining_cue_state(st)
           complete_block_break(st, broken, ray.bx, ray.by, ray.bz, drops)
@@ -3394,7 +3427,11 @@ pub fn mc_step(
         h.x,
         h.y,
         h.z,
-        emitter_id=nearest_mob_emitter_id(st, h.x, h.z),
+        emitter_id=if h.entity_id > 0 {
+          h.entity_id
+        } else {
+          nearest_mob_emitter_id(st, h.x, h.z)
+        },
       )
     }
     let (now_stalker_telegraph, st_ox, st_oz, _, _, _) = st.entities.active_stalker_telegraph()
@@ -3422,9 +3459,7 @@ pub fn mc_step(
     }
   }
 
-  let eye_y = p.y + EYE_HEIGHT
-  let (ldx, ldy, ldz) = look_dir(p.yaw, p.pitch)
-  let ray = @physics.raycast_voxel(w, p.x, eye_y, p.z, ldx, ldy, ldz, RAY_MAX_DIST)
+  let ray = raycast_active_world(st, RAY_MAX_DIST)
   let pv = compute_placement_preview_with_ray(st, ray)
   browser_sync_hud_overlays_with_preview(st, pv)
   serialize_hud_with_ray(st, ray, pv)
@@ -3480,7 +3515,7 @@ pub fn mc_break() -> Int32 {
   }
   let p = st.player
   let w = st.world
-  let ray = @physics.raycast_player(w, p, RAY_MAX_DIST)
+  let ray = raycast_active_world(st, RAY_MAX_DIST)
   if !ray.hit || !@world.block_is_breakable(ray.block_id) {
     return 0
   }
@@ -3495,16 +3530,27 @@ pub fn mc_break() -> Int32 {
   }
   if @survival.mode_instant_break(st.mode) {
     let broken = ray.block_id
-    let had_door_above = w.supported_door_above(ray.bx, ray.by, ray.bz)
-    if broken == @world.BLOCK_DOOR {
-      w.break_door_pair(ray.bx, ray.by, ray.bz)
+    if st.v3_mode_enabled {
+      let _ = v3_set_block_at(
+        st,
+        ray.bx.to_int64(),
+        ray.by,
+        ray.bz.to_int64(),
+        @world.BLOCK_AIR,
+        0,
+      )
     } else {
-      let _ = w.set_block(ray.bx, ray.by, ray.bz, @world.BLOCK_AIR)
-      if had_door_above {
-        w.break_door_pair(ray.bx, ray.by + 1, ray.bz)
+      let had_door_above = w.supported_door_above(ray.bx, ray.by, ray.bz)
+      if broken == @world.BLOCK_DOOR {
+        w.break_door_pair(ray.bx, ray.by, ray.bz)
+      } else {
+        let _ = w.set_block(ray.bx, ray.by, ray.bz, @world.BLOCK_AIR)
+        if had_door_above {
+          w.break_door_pair(ray.bx, ray.by + 1, ray.bz)
+        }
       }
+      mark_voxel_dirty_with_neighbors(st, ray.bx, ray.bz)
     }
-    mark_voxel_dirty_with_neighbors(st, ray.bx, ray.bz)
     reset_mining_cue_state(st)
     complete_block_break(st, broken, ray.bx, ray.by, ray.bz, [])
     broken
@@ -3539,7 +3585,16 @@ pub fn mc_place() -> Int32 {
   let slot = normalize_slot(p.selected_slot)
   let bid = pv.block_id
   let facing = player_facing(p.yaw)
-  let placed_ok = if pv.shape == "starroot_cutting" {
+  let placed_ok = if st.v3_mode_enabled {
+    v3_set_block_at(
+      st,
+      pv.target_x.to_int64(),
+      pv.target_y,
+      pv.target_z.to_int64(),
+      bid,
+      pv.half_block_meta,
+    )
+  } else if pv.shape == "starroot_cutting" {
     w.plant_starroot_cutting(pv.target_x, pv.target_y, pv.target_z)
   } else if bid == @world.BLOCK_DOOR {
     w.place_door(pv.target_x, pv.target_y, pv.target_z, facing)
@@ -3574,7 +3629,9 @@ pub fn mc_place() -> Int32 {
   if !placed_ok {
     return 0
   }
-  mark_voxel_dirty(st, pv.target_x, pv.target_z)
+  if !st.v3_mode_enabled {
+    mark_voxel_dirty(st, pv.target_x, pv.target_z)
+  }
   if @survival.mode_consumes_placed(st.mode) {
     let _ = st.inv.consume_one(slot)
   }
@@ -3758,7 +3815,7 @@ pub fn mc_set_break_held(held : Bool) -> Int32 {
     return 0
   }
   if !@survival.mode_instant_break(st.mode) {
-    let ray = @physics.raycast_player(st.world, st.player, RAY_MAX_DIST)
+    let ray = raycast_active_world(st, RAY_MAX_DIST)
     if ray.hit && @world.block_is_breakable(ray.block_id) {
       if (
           ray.block_id == @world.BLOCK_CHEST ||
@@ -3823,7 +3880,7 @@ pub fn mc_use() -> Int32 {
   }
   let p = st.player
   let w = st.world
-  let ray = @physics.raycast_player(w, p, RAY_MAX_DIST)
+  let ray = raycast_active_world(st, RAY_MAX_DIST)
   if ray.hit {
     let bid = ray.block_id
     if bid == @world.BLOCK_DOOR {
@@ -4437,6 +4494,10 @@ pub fn mc_respawn() -> String {
     return serialize_hud(st)
   }
   st.vitals.respawn(st.player, st.world)
+  if st.v3_mode_enabled {
+    st.v3_needs_safe_placement = true
+    apply_v3_safe_placement_if_needed(st)
+  }
   st.moonglows = @entities.Moonglows::spawn_at(
     st.player.x,
     st.player.y,
@@ -5443,6 +5504,29 @@ pub fn mc_particles_pack() -> Float32Buf {
 }
 
 ///|
+let particle_inst_static : Float32Buf = float32_buf_alloc_static(4096)
+
+///|
+let last_particle_inst_len : Ref[Int32] = { val: 0 }
+
+///|
+/// Zero-alloc fixed-capacity particle buffer upload (`RC7`).
+#export_name("mc_particles_pack_static")
+pub fn mc_particles_pack_static() -> Float32Buf {
+  last_particle_inst_len.val = float32_buf_copy_fixed_doubles_into(
+    particle_inst_static,
+    particle_pool.val.pack_gpu_buffer(),
+  )
+  particle_inst_static
+}
+
+///|
+#export_name("mc_particles_pack_len")
+pub fn mc_particles_pack_len() -> Int32 {
+  last_particle_inst_len.val
+}
+
+///|
 /// Particle pool export 4: Clear all active particles.
 #export_name("mc_particles_clear")
 pub fn mc_particles_clear() -> Unit {
@@ -6393,6 +6477,14 @@ pub fn mc_audio_advance_epoch(epoch : Int32) -> Int32 {
 /// Audio kernel export 20: Validate & publish current-frame listener pose without
 /// pre-sanitizing invalid coordinates (`SC2-SFX-006`), returning 10 floats:
 /// `[valid (1.0/0.0), pos(3), fwd(3), up(3)]`.
+let listener_pose_ring : FixedArray[Float32Buf] = FixedArray::makei(8, fn(_) {
+  float32_buf_alloc_static(10)
+})
+
+///|
+let listener_pose_ring_idx : Ref[Int] = { val: 0, }
+
+///|
 #export_name("mc_audio_listener_pose_frame")
 pub fn mc_audio_listener_pose_frame(
   x : Double,
@@ -6414,18 +6506,20 @@ pub fn mc_audio_listener_pose_frame(
     frame=f,
     epoch=e,
   )
-  let out = FixedArray::make(10, 0.0F)
-  out[0] = if valid { 1.0F } else { 0.0F }
-  out[1] = Float::from_double(p.x)
-  out[2] = Float::from_double(p.y)
-  out[3] = Float::from_double(p.z)
-  out[4] = Float::from_double(p.forward_x)
-  out[5] = Float::from_double(p.forward_y)
-  out[6] = Float::from_double(p.forward_z)
-  out[7] = Float::from_double(p.up_x)
-  out[8] = Float::from_double(p.up_y)
-  out[9] = Float::from_double(p.up_z)
-  float32_buf_from_fixed(out)
+  let idx = listener_pose_ring_idx.val
+  listener_pose_ring_idx.val = (idx + 1) & 7
+  let dst = listener_pose_ring[idx]
+  float32_buf_set_double(dst, 0, if valid { 1.0 } else { 0.0 })
+  float32_buf_set_double(dst, 1, p.x)
+  float32_buf_set_double(dst, 2, p.y)
+  float32_buf_set_double(dst, 3, p.z)
+  float32_buf_set_double(dst, 4, p.forward_x)
+  float32_buf_set_double(dst, 5, p.forward_y)
+  float32_buf_set_double(dst, 6, p.forward_z)
+  float32_buf_set_double(dst, 7, p.up_x)
+  float32_buf_set_double(dst, 8, p.up_y)
+  float32_buf_set_double(dst, 9, p.up_z)
+  dst
 }
 
 ///|
@@ -7064,12 +7158,6 @@ pub fn mc_ui_durability_color(ratio : Double) -> String {
 }
 
 ///|
-let last_mob_inst_buf : Ref[Float32Buf] = { val: float32_buf_empty(), }
-
-///|
-let last_item_inst_buf : Ref[Float32Buf] = { val: float32_buf_empty(), }
-
-///|
 fn push_box_tris(
   out : Array[Float],
   x0 : Double,
@@ -7496,19 +7584,64 @@ pub fn mc_pack_entities(time_sec : Double) -> Unit {
       }
     }
   }
-  last_mob_inst_buf.val = float32_buf_copy_floats_pooled(mob_inst_pool, mobs)
-  last_item_inst_buf.val = float32_buf_copy_floats_pooled(item_inst_pool, items)
+  last_mob_inst_len.val = float32_buf_copy_floats_into(mob_inst_static, mobs)
+  last_item_inst_len.val = float32_buf_copy_floats_into(item_inst_static, items)
+}
+
+///|
+let mob_inst_static : Float32Buf = float32_buf_alloc_static(6144)
+
+///|
+let item_inst_static : Float32Buf = float32_buf_alloc_static(2304)
+
+///|
+let last_mob_inst_len : Ref[Int32] = { val: 0 }
+
+///|
+let last_item_inst_len : Ref[Int32] = { val: 0 }
+
+///|
+/// Zero-alloc fixed-capacity GPU instance buffer from last `mc_pack_entities`: `0`=mobs, `1`=items.
+#export_name("mc_entity_buf_static")
+pub fn mc_entity_buf_static(kind : Int32) -> Float32Buf {
+  if kind == 0 {
+    mob_inst_static
+  } else {
+    item_inst_static
+  }
+}
+
+///|
+/// Active float count written into `mc_entity_buf_static(kind)`.
+#export_name("mc_entity_buf_len")
+pub fn mc_entity_buf_len(kind : Int32) -> Int32 {
+  if kind == 0 {
+    last_mob_inst_len.val
+  } else {
+    last_item_inst_len.val
+  }
 }
 
 ///|
 /// Returns packed GPU instance buffer from last `mc_pack_entities`: `0`=mobs, `1`=items.
 #export_name("mc_entity_buf")
 pub fn mc_entity_buf(kind : Int32) -> Float32Buf {
-  if kind == 0 {
-    last_mob_inst_buf.val
+  let (src, n) = if kind == 0 {
+    (mob_inst_static, last_mob_inst_len.val)
   } else {
-    last_item_inst_buf.val
+    (item_inst_static, last_item_inst_len.val)
   }
+  if n <= 0 {
+    return float32_buf_empty()
+  }
+  let arr : Array[Float] = Array(capacity=n)
+  for i in 0..<n {
+    arr.push(src.get(i))
+  }
+  float32_buf_copy_floats_pooled(
+    if kind == 0 { mob_inst_pool } else { item_inst_pool },
+    arr,
+  )
 }
 
 ///|
@@ -7721,6 +7854,215 @@ fn v3_block_at(
       Some(bid.to_int())
     }
   }
+}
+
+///|
+fn v3_set_block_at(
+  st : EngineState,
+  bx : Int64,
+  by : Int32,
+  bz : Int64,
+  bid : Int32,
+  meta : Int32,
+) -> Bool {
+  if by < 0 || by >= @world.CHUNK_H {
+    return false
+  }
+  let cx = @world.floor_div_16(bx).to_int()
+  let cz = @world.floor_div_16(bz).to_int()
+  let skey : StreamChunkKey = { cx, cz }
+  match st.v3_world_chunks.get(skey) {
+    None => false
+    Some(chunk) => {
+      let lx = @world.floor_mod_16(bx)
+      let lz = @world.floor_mod_16(bz)
+      chunk.subchunk(by >> 4).set(lx, by & 15, lz, bid.to_byte(), meta.to_byte())
+      update_v3_chunk_portals(st, skey, chunk)
+      let mut already = false
+      for existing in st.v3_dirty_chunks {
+        if existing == skey {
+          already = true
+          break
+        }
+      }
+      if !already {
+        st.v3_dirty_chunks.push(skey)
+      }
+      st.voxel_dirty_gen = st.voxel_dirty_gen + 1
+      true
+    }
+  }
+}
+
+///|
+/// 3D DDA voxel raycast over loaded `st.v3_world_chunks` skipping air and water (`RC7`).
+fn raycast_v3_world(
+  st : EngineState,
+  ox : Double,
+  oy : Double,
+  oz : Double,
+  dx : Double,
+  dy : Double,
+  dz : Double,
+  max_dist : Double,
+) -> @physics.RayHit {
+  let no_hit : @physics.RayHit = {
+    hit: false,
+    bx: 0,
+    by: 0,
+    bz: 0,
+    px: 0,
+    py: 0,
+    pz: 0,
+    block_id: 0,
+    dist: max_dist,
+  }
+  let mut bx = @math.floor(ox).to_int64()
+  let mut by = @math.floor(oy).to_int()
+  let mut bz = @math.floor(oz).to_int64()
+  let mut px = bx
+  let mut py = by
+  let mut pz = bz
+  let step_x : Int64 = if dx > 0.0 { 1L } else if dx < 0.0 { -1L } else { 0L }
+  let step_y : Int32 = if dy > 0.0 { 1 } else if dy < 0.0 { -1 } else { 0 }
+  let step_z : Int64 = if dz > 0.0 { 1L } else if dz < 0.0 { -1L } else { 0L }
+  let big = 1.0e30
+  let t_delta_x = if dx.abs() > 1.0e-12 { (1.0 / dx).abs() } else { big }
+  let t_delta_y = if dy.abs() > 1.0e-12 { (1.0 / dy).abs() } else { big }
+  let t_delta_z = if dz.abs() > 1.0e-12 { (1.0 / dz).abs() } else { big }
+  let mut t_max_x = if dx > 1.0e-12 {
+    (bx.to_double() + 1.0 - ox) / dx
+  } else if dx < -1.0e-12 {
+    (ox - bx.to_double()) / -dx
+  } else {
+    big
+  }
+  let mut t_max_y = if dy > 1.0e-12 {
+    (by.to_double() + 1.0 - oy) / dy
+  } else if dy < -1.0e-12 {
+    (oy - by.to_double()) / -dy
+  } else {
+    big
+  }
+  let mut t_max_z = if dz > 1.0e-12 {
+    (bz.to_double() + 1.0 - oz) / dz
+  } else if dz < -1.0e-12 {
+    (oz - bz.to_double()) / -dz
+  } else {
+    big
+  }
+  let mut t = 0.0
+  for _ in 0..<128 {
+    if t > max_dist {
+      break
+    }
+    match v3_block_at(st, bx, by, bz) {
+      Some(blk) =>
+        if blk != @world.BLOCK_AIR && blk != @world.BLOCK_WATER {
+          return {
+            hit: true,
+            bx: bx.to_int(),
+            by,
+            bz: bz.to_int(),
+            px: px.to_int(),
+            py,
+            pz: pz.to_int(),
+            block_id: blk,
+            dist: t,
+          }
+        }
+      None => ()
+    }
+    px = bx
+    py = by
+    pz = bz
+    if t_max_x < t_max_y {
+      if t_max_x < t_max_z {
+        bx = bx + step_x
+        t = t_max_x
+        t_max_x = t_max_x + t_delta_x
+      } else {
+        bz = bz + step_z
+        t = t_max_z
+        t_max_z = t_max_z + t_delta_z
+      }
+    } else if t_max_y < t_max_z {
+      by = by + step_y
+      t = t_max_y
+      t_max_y = t_max_y + t_delta_y
+    } else {
+      bz = bz + step_z
+      t = t_max_z
+      t_max_z = t_max_z + t_delta_z
+    }
+  }
+  no_hit
+}
+
+///|
+fn raycast_active_world(st : EngineState, max_dist : Double) -> @physics.RayHit {
+  let p = st.player
+  if st.v3_mode_enabled {
+    let ck = chunk_key_from_world_pos(p.x, p.z)
+    if st.v3_world_chunks.contains(ck) {
+      let eye_y = p.y + EYE_HEIGHT
+      let (dx, dy, dz) = look_dir(p.yaw, p.pitch)
+      return raycast_v3_world(st, p.x, eye_y, p.z, dx, dy, dz, max_dist)
+    }
+  }
+  @physics.raycast_player(st.world, p, max_dist)
+}
+
+///|
+fn v2_player_aabb_collides(w : @world.World, p : @physics.Player) -> Bool {
+  let half_w = 0.28
+  let min_bx = @math.floor(p.x - half_w).to_int()
+  let max_bx = @math.floor(p.x + half_w).to_int()
+  let min_bz = @math.floor(p.z - half_w).to_int()
+  let max_bz = @math.floor(p.z + half_w).to_int()
+  let min_by = @math.floor(p.y + 0.05).to_int()
+  let max_by = @math.floor(p.y + 1.72).to_int()
+  for bx in min_bx..<=max_bx {
+    for bz in min_bz..<=max_bz {
+      for by in min_by..<=max_by {
+        if bx < 0 ||
+          bx >= @world.WORLD_W ||
+          bz < 0 ||
+          bz >= @world.WORLD_D ||
+          by < 0 ||
+          by >= @world.WORLD_H ||
+          w.is_solid_at(bx, by, bz) {
+          return true
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
+fn v2_ground_y_below(
+  w : @world.World,
+  px : Double,
+  py : Double,
+  pz : Double,
+) -> Double? {
+  let bx = @math.floor(px).to_int()
+  let bz = @math.floor(pz).to_int()
+  if bx < 0 || bx >= @world.WORLD_W || bz < 0 || bz >= @world.WORLD_D {
+    return None
+  }
+  let mut by = @math.floor(py).to_int()
+  if by >= @world.WORLD_H {
+    by = @world.WORLD_H - 1
+  }
+  while by >= 0 {
+    if w.is_solid_at(bx, by, bz) {
+      return Some((by + 1).to_double())
+    }
+    by = by - 1
+  }
+  None
 }
 
 ///|
@@ -8264,8 +8606,9 @@ pub fn mc_v3_apply_worker_chunk(
   }
   match decode_sc3c_worker_chunk(cx, cz, residency, bytes) {
     Err(msg) => {
+      let _ = st.v3_streamer.requeue_failed_load(cx, cz, residency, 3)
       let buf = StringBuilder(capacity=128)
-      buf.write_string("{\"applied\":false,\"reason\":")
+      buf.write_string("{\"applied\":false,\"requeued\":true,\"reason\":")
       write_json_str(buf, msg)
       buf.write_char('}')
       buf.to_string()
@@ -8401,6 +8744,33 @@ pub fn mc_v3_resident_chunk_coords() -> String {
 }
 
 ///|
+/// Drains and returns JSON `[[cx,cz],...]` of v3 chunks mutated by mining/placing
+/// so `main.js` immediately re-uploads their packed subchunk meshes.
+#export_name("mc_v3_drain_dirty_coords")
+pub fn mc_v3_drain_dirty_coords() -> String {
+  let st = get_or_init_state()
+  if st.v3_dirty_chunks.is_empty() {
+    return "[]"
+  }
+  let buf = StringBuilder(capacity=128)
+  buf.write_char('[')
+  for i in 0..<st.v3_dirty_chunks.length() {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    let skey = st.v3_dirty_chunks[i]
+    buf.write_char('[')
+    write_int(buf, skey.cx)
+    buf.write_char(',')
+    write_int(buf, skey.cz)
+    buf.write_char(']')
+  }
+  buf.write_char(']')
+  st.v3_dirty_chunks.clear()
+  buf.to_string()
+}
+
+///|
 /// Drains and returns JSON `[[cx,cz],...]` of recently evicted v3 chunks so `webgl.js`
 /// frees their packed subchunk GPU VAOs/VBOs.
 #export_name("mc_v3_drain_evicted_coords")
@@ -8481,15 +8851,26 @@ pub fn mc_v3_enable_mode(enabled : Bool) -> String {
     let bx = @math.floor(st.player.x).to_int()
     let by = @math.floor(st.player.y + 0.1).to_int()
     let bz = @math.floor(st.player.z).to_int()
-    let embedded_in_v2 = !out_of_bounds &&
-      (
-        st.world.is_solid_at(bx, by, bz) ||
-        st.world.is_solid_at(bx, by + 1, bz) ||
-        st.world.get_block(bx, by, bz) == @world.BLOCK_WATER
-      )
-    if out_of_bounds || embedded_in_v2 {
+    let in_v2_water = !out_of_bounds &&
+      st.world.get_block(bx, by, bz) == @world.BLOCK_WATER
+    let aabb_collides = !out_of_bounds &&
+      v2_player_aabb_collides(st.world, st.player)
+    let high_above_v2_ground = if out_of_bounds {
+      false
+    } else {
+      match v2_ground_y_below(st.world, st.player.x, st.player.y, st.player.z) {
+        Some(gy) => st.player.y - gy > 1.5
+        None => true
+      }
+    }
+    if out_of_bounds || aabb_collides || in_v2_water || high_above_v2_ground {
       st.player.reset_to_spawn(st.world)
       relocated = true
+    } else {
+      st.player.vy = 0.0
+      st.player.fall_distance = 0.0
+      st.player.last_landed_fall = 0.0
+      st.player.highest_air_y = st.player.y
     }
   }
   let buf = StringBuilder(capacity=256)

@@ -70,9 +70,7 @@ fn compute_placement_preview(st : EngineState) -> PlacementPreview {
   if st.vitals.dead {
     return empty_preview("dead")
   }
-  let p = st.player
-  let w = st.world
-  let ray = @physics.raycast_player(w, p, RAY_MAX_DIST)
+  let ray = raycast_active_world(st, RAY_MAX_DIST)
   compute_placement_preview_with_ray(st, ray)
 }
 
@@ -170,6 +168,23 @@ fn compute_placement_preview_with_ray(
   }
   if ray.px == ray.bx && ray.py == ray.by && ray.pz == ray.bz {
     return { ..base, valid: false, reason: "occupied", }
+  }
+  if st.v3_mode_enabled {
+    if ray.py < 1 || ray.py >= @world.CHUNK_H {
+      return { ..base, valid: false, reason: "out_of_bounds", }
+    }
+    let existing_v3 = match
+      v3_block_at(st, ray.px.to_int64(), ray.py, ray.pz.to_int64()) {
+      Some(b) => b
+      None => return { ..base, valid: false, reason: "out_of_bounds", }
+    }
+    if existing_v3 != @world.BLOCK_AIR && existing_v3 != @world.BLOCK_WATER {
+      return { ..base, valid: false, reason: "occupied", }
+    }
+    if @physics.voxel_overlaps_player(p, ray.px, ray.py, ray.pz) {
+      return { ..base, valid: false, reason: "player_overlap", }
+    }
+    return { ..base, valid: true, reason: "ok", }
   }
   if ray.px < 0 ||
     ray.px >= @world.WORLD_W ||

@@ -279,6 +279,8 @@ export class VoxelRenderer {
     this._packedList = [];
     this._cutoutUniformsSynced = false;
     this._warmFrameCount = 0;
+    this._v3SettleResetDone = false;
+    this._lastV3Mode = false;
     this._viewProj = new Float32Array(16);
     this._invViewProj = new Float32Array(16);
     this._eye = new Float32Array(3);
@@ -940,6 +942,17 @@ void main() {
     }
     const gl = this.gl;
     const aspect = this.resize();
+    const curV3 = Boolean(state.v3Mode);
+    if (curV3 !== this._lastV3Mode) {
+      this._lastV3Mode = curV3;
+      this._v3SettleResetDone = false;
+    }
+    if (curV3 && !this._v3SettleResetDone && this._packedList.length > 0 && (state.v3PendingLoads | 0) === 0) {
+      this._v3SettleResetDone = true;
+      if (typeof selunecraftMbt.mc_v3_reset_render_alloc_stats === "function") {
+        selunecraftMbt.mc_v3_reset_render_alloc_stats();
+      }
+    }
     if (this._warmFrameCount === 5 && typeof selunecraftMbt.mc_v3_reset_render_alloc_stats === "function") {
       selunecraftMbt.mc_v3_reset_render_alloc_stats();
     }
@@ -1035,11 +1048,15 @@ void main() {
       }
     }
 
-    // Passes 4 & 5: Instanced Mobs & Bobbing Items (packed in pure MoonBit)
+    // Passes 4 & 5: Instanced Mobs & Bobbing Items (packed in pure MoonBit, fixed-capacity zero-alloc upload)
     mc_pack_entities(timeSec);
-    const mobBuf = mc_entity_buf(0), itemBuf = mc_entity_buf(1);
-    const mobBoxes = Math.floor(mobBuf.length / MOB_INST_FLOATS);
-    const itemCount = Math.floor(itemBuf.length / ITEM_INST_FLOATS);
+    const useStaticEnt = typeof selunecraftMbt.mc_entity_buf_static === "function" && typeof selunecraftMbt.mc_entity_buf_len === "function";
+    const mobBuf = useStaticEnt ? selunecraftMbt.mc_entity_buf_static(0) : mc_entity_buf(0);
+    const itemBuf = useStaticEnt ? selunecraftMbt.mc_entity_buf_static(1) : mc_entity_buf(1);
+    const mobLen = useStaticEnt ? selunecraftMbt.mc_entity_buf_len(0) : mobBuf.length;
+    const itemLen = useStaticEnt ? selunecraftMbt.mc_entity_buf_len(1) : itemBuf.length;
+    const mobBoxes = Math.floor(mobLen / MOB_INST_FLOATS);
+    const itemCount = Math.floor(itemLen / ITEM_INST_FLOATS);
     if (mobBoxes > 0) {
       gl.useProgram(this.mobProg);
       gl.uniformMatrix4fv(this.mobLoc.viewProj, false, viewProj);
@@ -1050,7 +1067,7 @@ void main() {
       gl.uniform1f(this.mobLoc.inWater, inWater);
       gl.bindVertexArray(this.mobMesh.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.mobMesh.instVbo);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, mobBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, mobBuf, 0, mobLen);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.mobMesh.vertCount, mobBoxes);
       this._recordBatch(batchKey(0, 0, 4), 0, 0, 4, mobBoxes, opts.mobInstanceIds || null);
       drawCalls++;
@@ -1068,7 +1085,7 @@ void main() {
       gl.uniform1f(this.itemLoc.inWater, inWater);
       gl.bindVertexArray(this.itemMesh.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.itemMesh.instVbo);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, itemBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, itemBuf, 0, itemLen);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.itemMesh.vertCount, itemCount);
       this._recordBatch(batchKey(1, 0, 5), 1, 0, 5, itemCount, opts.itemInstanceIds || null);
       drawCalls++;
@@ -1169,12 +1186,14 @@ void main() {
       gl.disable(gl.BLEND);
     }
 
-    const pBuf = this.activeParticles > 0 ? mc_particles_pack() : null;
-    if (pBuf && pBuf.length >= 8) {
+    const useStaticPart = typeof selunecraftMbt.mc_particles_pack_static === "function" && typeof selunecraftMbt.mc_particles_pack_len === "function";
+    const pBuf = this.activeParticles > 0 ? (useStaticPart ? selunecraftMbt.mc_particles_pack_static() : mc_particles_pack()) : null;
+    const pLen = pBuf ? (useStaticPart ? selunecraftMbt.mc_particles_pack_len() : pBuf.length) : 0;
+    if (pBuf && pLen >= 8) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(this.partProg); gl.uniformMatrix4fv(this.partLoc.viewProj, false, viewProj);
       gl.bindVertexArray(this.partVao);
-      for (let i = 0; i < Math.floor(pBuf.length / 8); i++) {
+      for (let i = 0; i < Math.floor(pLen / 8); i++) {
         const o = i * 8;
         gl.uniform3f(this.partLoc.offset, pBuf[o], pBuf[o + 1], pBuf[o + 2]);
         gl.uniform1f(this.partLoc.scale, pBuf[o + 3]);

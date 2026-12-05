@@ -113,6 +113,7 @@ pub(all) struct AudioHint {
   x : Double
   y : Double
   z : Double
+  entity_id : Int32
 }
 
 #derive(Eq, @debug.Debug)

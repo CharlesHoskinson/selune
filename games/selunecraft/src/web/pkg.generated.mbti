@@ -213,13 +213,21 @@ pub fn extract_palette_hex(FixedArray[Float]) -> Result[Array[Int32], AssetError
 
 pub fn float32_buf_alloc(Int32) -> Float32Buf
 
+pub fn float32_buf_alloc_static(Int32) -> Float32Buf
+
 pub fn float32_buf_copy_fixed(Float32Buf, FixedArray[Float]) -> Float32Buf
 
 pub fn float32_buf_copy_fixed_doubles(Float32Buf, FixedArray[Double]) -> Float32Buf
 
+pub fn float32_buf_copy_fixed_doubles_into(Float32Buf, FixedArray[Double]) -> Int32
+
 pub fn float32_buf_copy_fixed_doubles_pooled(Map[Int32, Float32Buf], FixedArray[Double]) -> Float32Buf
 
+pub fn float32_buf_copy_fixed_into(Float32Buf, FixedArray[Float]) -> Int32
+
 pub fn float32_buf_copy_fixed_ring(FixedArray[Float32Buf], @ref.Ref[Int32], FixedArray[Float]) -> Float32Buf
+
+pub fn float32_buf_copy_floats_into(Float32Buf, Array[Float]) -> Int32
 
 pub fn float32_buf_copy_floats_keyed_pool(Map[(Int32, Int32), Float32Buf], Int32, Array[Float]) -> Float32Buf
 
@@ -409,6 +417,10 @@ pub fn mc_entities() -> Float32Buf
 
 pub fn mc_entity_buf(Int32) -> Float32Buf
 
+pub fn mc_entity_buf_len(Int32) -> Int32
+
+pub fn mc_entity_buf_static(Int32) -> Float32Buf
+
 pub fn mc_escape_guard_active(Double) -> Bool
 
 pub fn mc_expeditions() -> String
@@ -492,6 +504,10 @@ pub fn mc_parse_launch(String) -> String
 pub fn mc_particles_clear() -> Unit
 
 pub fn mc_particles_pack() -> Float32Buf
+
+pub fn mc_particles_pack_len() -> Int32
+
+pub fn mc_particles_pack_static() -> Float32Buf
 
 pub fn mc_particles_spawn_break(Double, Double, Double, Int32, Int32) -> Unit
 
@@ -578,6 +594,8 @@ pub fn mc_v3_begin_render_alloc_frame() -> Unit
 pub fn mc_v3_chunk_canonical_bytes(Int32, Int32) -> Bytes
 
 pub fn mc_v3_conduit_toggle(Int32, Int32, Int32) -> String
+
+pub fn mc_v3_drain_dirty_coords() -> String
 
 pub fn mc_v3_drain_evicted_coords() -> String
 

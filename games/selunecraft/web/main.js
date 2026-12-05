@@ -60,7 +60,7 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
     if (typeof Worker === "function") {
       const seedParts = splitSeedU64(seedStr ?? state?.seed ?? currentSeed ?? "42");
       v3GenClient = new GenWorkerClient({
-        workerUrl: new URL("./gen_worker.js?v=20261205rc6", import.meta.url),
+        workerUrl: new URL("./gen_worker.js?v=20261205rc7", import.meta.url),
         worldId: wid,
         seedLo: seedParts.lo,
         seedHi: seedParts.hi,
@@ -120,24 +120,31 @@ function reuploadAllV3ResidentChunks() {
   return totalBytes;
 }
 
+function drainV3DirtyVaos() {
+  if (!renderer?.usePackedVertices || typeof mbt.mc_v3_drain_dirty_coords !== "function") return 0;
+  const dirty = safeJson(mbt.mc_v3_drain_dirty_coords(), []);
+  if (!Array.isArray(dirty) || dirty.length === 0) return 0;
+  let uploaded = 0;
+  for (let i = 0; i < dirty.length; i++) {
+    const pair = dirty[i];
+    if (Array.isArray(pair) && pair.length >= 2) {
+      uploadV3PackedChunk(pair[0] | 0, pair[1] | 0);
+      uploaded++;
+    }
+  }
+  return uploaded;
+}
+
 function drainV3CompletedQueue(maxPerFrame = 2) {
   if (typeof mbt.mc_v3_apply_worker_chunk !== "function") return 0;
   let appliedCount = 0;
   while (appliedCount < maxPerFrame && v3CompletedQueue.length > 0) {
     const item = v3CompletedQueue.shift();
     if (!item || item.epoch !== v3WorldEpoch || item.wid !== v3ActiveWorldId) continue;
+    // Decode-error requeue is handled directly inside mc_v3_apply_worker_chunk (RC7)
     const applied = safeJson(mbt.mc_v3_apply_worker_chunk(item.cx, item.cz, item.resStr, item.bytes), null);
-    if (applied?.applied) {
-      if (renderer?.usePackedVertices) {
-        uploadV3PackedChunk(item.cx, item.cz);
-      }
-    } else if (
-      applied?.reason &&
-      applied.reason !== "stale_residency" &&
-      typeof mbt.mc_v3_requeue_gen_request === "function"
-    ) {
-      // Decode/header corruption failure: requeue cleanly (RC6-L1)
-      mbt.mc_v3_requeue_gen_request(item.cx, item.cz, item.resStr);
+    if (applied?.applied && renderer?.usePackedVertices) {
+      uploadV3PackedChunk(item.cx, item.cz);
     }
     appliedCount++;
   }
@@ -146,6 +153,7 @@ function drainV3CompletedQueue(maxPerFrame = 2) {
 
 function dispatchV3WorkerLoads(maxCount = 4) {
   drainV3EvictedVaos();
+  drainV3DirtyVaos();
   drainV3CompletedQueue(2);
   const workerDead = !v3GenClient || typeof v3GenClient.requestChunk !== "function" || v3GenClient.isAvailable === false;
   // Drain per-chunk fallback queue (or pending_loads when worker is unavailable/dead)
@@ -161,8 +169,13 @@ function dispatchV3WorkerLoads(maxCount = 4) {
   } else if (workerDead) {
     return 0;
   }
+  // Cap concurrent in-flight worker requests to MAX_IN_FLIGHT = 4 so a single worker is never flooded past its timeout (RC7-H1)
+  const MAX_IN_FLIGHT = 4;
+  const avail = Math.max(0, MAX_IN_FLIGHT - v3InFlightGenKeys.size);
+  if (avail === 0) return 0;
+  const pollLimit = Math.min(avail, Math.max(1, maxCount | 0));
   if (typeof mbt.mc_v3_poll_gen_requests !== "function" || typeof mbt.mc_v3_apply_worker_chunk !== "function") return 0;
-  const reqs = safeJson(mbt.mc_v3_poll_gen_requests(maxCount | 0), []);
+  const reqs = safeJson(mbt.mc_v3_poll_gen_requests(pollLimit), []);
   if (!Array.isArray(reqs) || reqs.length === 0) return 0;
   const myEpoch = v3WorldEpoch;
   const wid = v3ActiveWorldId;
@@ -2654,7 +2667,7 @@ function bootstrap() {
           return { found: false, ok: false, reason: "error", error: String(err?.message || err), worldId: myWorldId };
         }
       },
-      getV3Adapters: () => ({ opfsAvailable: isOpfsAvailable(), regionStoreReady: Boolean(v3RegionStore), worldId: v3ActiveWorldId, worldEpoch: v3WorldEpoch, genWorkerReady: Boolean(v3GenClient), genSeedLo: v3GenClient?.seedLo ?? 0, genSeedHi: v3GenClient?.seedHi ?? 0 }),
+      getV3Adapters: () => ({ opfsAvailable: isOpfsAvailable(), regionStoreReady: Boolean(v3RegionStore), worldId: v3ActiveWorldId, worldEpoch: v3WorldEpoch, genWorkerReady: Boolean(v3GenClient?.isAvailable), genSeedLo: v3GenClient?.seedLo ?? 0, genSeedHi: v3GenClient?.seedHi ?? 0 }),
       forgePlaceAndStep: (bx, by, bz, dtMs = 250) => (typeof mbt.mc_v3_forge_place_and_step === "function" ? safeJson(mbt.mc_v3_forge_place_and_step(bx | 0, by | 0, bz | 0, dtMs | 0), null) : null),
       conduitToggle: (bx, by, bz) => (typeof mbt.mc_v3_conduit_toggle === "function" ? safeJson(mbt.mc_v3_conduit_toggle(bx | 0, by | 0, bz | 0), null) : null),
       setInstancedBatches: (batches) => { v3InstancedBatches = Array.isArray(batches) ? batches : []; },

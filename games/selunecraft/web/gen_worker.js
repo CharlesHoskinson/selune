@@ -160,6 +160,11 @@ export class GenWorkerClient {
     this._workerDead = false;
     this._workerError = null;
     this._terminated = false;
+    this._consecutiveTimeouts = 0;
+    this.maxConsecutiveTimeouts =
+      Number.isFinite(opts.maxConsecutiveTimeouts) && opts.maxConsecutiveTimeouts > 0
+        ? Math.floor(opts.maxConsecutiveTimeouts)
+        : 3;
     this.genTimeoutMs =
       Number.isFinite(opts.genTimeoutMs) && opts.genTimeoutMs > 0
         ? opts.genTimeoutMs
@@ -328,6 +333,12 @@ export class GenWorkerClient {
             residency,
             error: "timeout",
           });
+          this._consecutiveTimeouts += 1;
+          if (this._consecutiveTimeouts >= this.maxConsecutiveTimeouts) {
+            this._workerDead = true;
+            this._workerError = `Generation worker unresponsive after ${this._consecutiveTimeouts} consecutive timeouts.`;
+            this._failAllInFlight(this._workerError);
+          }
         }, reqTimeoutMs);
         if (timer && typeof timer.unref === "function") timer.unref();
       }
@@ -391,6 +402,7 @@ export class GenWorkerClient {
       });
       return;
     }
+    this._consecutiveTimeouts = 0;
     req.resolve({
       ok: true,
       worldId: reply.worldId,

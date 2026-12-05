@@ -198,6 +198,7 @@ pub fn MeleeAttackOutcome::audio_hint(
         x: player.x,
         y: player.y + @physics.PLAYER_EYE_HEIGHT,
         z: player.z,
+        entity_id: 0,
       }
   }
 }
@@ -261,6 +262,7 @@ pub(all) struct AudioHint {
   x : Double
   y : Double
   z : Double
+  entity_id : Int
 }
 
 ///|
@@ -1263,6 +1265,7 @@ pub fn EntityWorld::player_melee_attack_classified(
       x: player.x,
       y: eye_y,
       z: player.z,
+      entity_id: 0,
     }
     self.last_combat_cue = "combat_swing"
     self.last_combat_hint = Some(swing_hint)
@@ -1276,18 +1279,21 @@ pub fn EntityWorld::player_melee_attack_classified(
         x: player.x,
         y: eye_y,
         z: player.z,
+        entity_id: 0,
       }
       self.last_combat_cue = "combat_swing"
       self.last_combat_hint = Some(swing_hint)
       return NoTarget
     }
   }
+  let target_entity_id = best_idx + 1
   if is_invuln {
     let glance_hint : AudioHint = {
       cue: "combat_glance",
       x: mx,
       y: my,
       z: mz,
+      entity_id: target_entity_id,
     }
     self.last_combat_cue = "combat_glance"
     self.last_combat_hint = Some(glance_hint)
@@ -1301,7 +1307,13 @@ pub fn EntityWorld::player_melee_attack_classified(
     enforce_shrine=true,
   )
   if dealt > 0 {
-    let hit_hint : AudioHint = { cue: "hurt_impact", x: mx, y: my, z: mz }
+    let hit_hint : AudioHint = {
+      cue: "hurt_impact",
+      x: mx,
+      y: my,
+      z: mz,
+      entity_id: target_entity_id,
+    }
     self.last_combat_cue = "hurt_impact"
     self.last_combat_hint = Some(hit_hint)
     HitDealt(dealt, hit_hint)
@@ -1311,6 +1323,7 @@ pub fn EntityWorld::player_melee_attack_classified(
       x: mx,
       y: my,
       z: mz,
+      entity_id: target_entity_id,
     }
     self.last_combat_cue = "combat_glance"
     self.last_combat_hint = Some(glance_hint)
@@ -1521,12 +1534,19 @@ pub fn EntityWorld::step(
                 let atk = m.kind.attack_damage(m.is_small)
                 if vitals.damage(atk, "Slain by a Shadow-Stalker", mode) {
                   player_hurt = true
-                  hints.push({ cue: "mob_stalker", x: m.x, y: m.y, z: m.z, })
+                  hints.push({
+                    cue: "mob_stalker",
+                    x: m.x,
+                    y: m.y,
+                    z: m.z,
+                    entity_id: i + 1,
+                  })
                   hints.push({
                     cue: "hurt_impact",
                     x: player.x,
                     y: player.y,
                     z: player.z,
+                    entity_id: 0,
                   })
                 }
               }
@@ -1558,6 +1578,7 @@ pub fn EntityWorld::step(
               x: m.x,
               y: m.y,
               z: m.z,
+              entity_id: i + 1,
             }
             self.last_combat_cue = "stalker_telegraph"
             self.last_combat_hint = Some(telegraph_hint)
@@ -1571,12 +1592,19 @@ pub fn EntityWorld::step(
               let atk = m.kind.attack_damage(m.is_small)
               if vitals.damage(atk, "Slain by an Umbra-Slime", mode) {
                 player_hurt = true
-                hints.push({ cue: "mob_slime", x: m.x, y: m.y, z: m.z, })
+                hints.push({
+                  cue: "mob_slime",
+                  x: m.x,
+                  y: m.y,
+                  z: m.z,
+                  entity_id: i + 1,
+                })
                 hints.push({
                   cue: "hurt_impact",
                   x: player.x,
                   y: player.y,
                   z: player.z,
+                  entity_id: 0,
                 })
               }
               m.attack_cd_ms = 1000
@@ -1609,7 +1637,13 @@ pub fn EntityWorld::step(
               if m.kind == UmbraSlime && m.state_timer_ms <= 0 {
                 m.vy = 5.4
                 m.state_timer_ms = 900
-                hints.push({ cue: "mob_slime", x: m.x, y: m.y, z: m.z, })
+                hints.push({
+                  cue: "mob_slime",
+                  x: m.x,
+                  y: m.y,
+                  z: m.z,
+                  entity_id: i + 1,
+                })
               }
             }
           }

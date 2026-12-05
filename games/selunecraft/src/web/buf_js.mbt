@@ -122,6 +122,64 @@ pub fn float32_buf_alloc(n : Int) -> Float32Buf {
 }
 
 ///|
+/// Allocates a module-init static fixed-capacity `Float32Buf` without recording
+/// a per-frame render allocation (`SC3-B-009`).
+pub fn float32_buf_alloc_static(capacity : Int) -> Float32Buf {
+  if capacity <= 0 {
+    return cached_empty_f32
+  }
+  js_f32_alloc(capacity)
+}
+
+///|
+/// Zero-allocation copy from `Array[Float]` into a preallocated static
+/// `Float32Buf`; returns the exact number of floats written.
+pub fn float32_buf_copy_floats_into(
+  dst : Float32Buf,
+  src : Array[Float],
+) -> Int {
+  let cap = js_f32_len(dst)
+  let raw_n = src.length()
+  let n = if raw_n < cap { raw_n } else { cap }
+  for i in 0..<n {
+    js_f32_set_float(dst, i, src[i])
+  }
+  n
+}
+
+///|
+/// Zero-allocation copy from `FixedArray[Double]` into a preallocated static
+/// `Float32Buf`; returns the exact number of floats written.
+pub fn float32_buf_copy_fixed_doubles_into(
+  dst : Float32Buf,
+  src : FixedArray[Double],
+) -> Int {
+  let cap = js_f32_len(dst)
+  let raw_n = src.length()
+  let n = if raw_n < cap { raw_n } else { cap }
+  for i in 0..<n {
+    js_f32_set_double(dst, i, src[i])
+  }
+  n
+}
+
+///|
+/// Zero-allocation copy from `FixedArray[Float]` into a preallocated static
+/// `Float32Buf`; returns the exact number of floats written.
+pub fn float32_buf_copy_fixed_into(
+  dst : Float32Buf,
+  src : FixedArray[Float],
+) -> Int {
+  let cap = js_f32_len(dst)
+  let raw_n = src.length()
+  let n = if raw_n < cap { raw_n } else { cap }
+  for i in 0..<n {
+    js_f32_set_float(dst, i, src[i])
+  }
+  n
+}
+
+///|
 pub fn float32_buf_set_double(
   buf : Float32Buf,
   idx : Int,

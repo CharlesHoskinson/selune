@@ -304,3 +304,93 @@ test "SC3-RC6: v3 movement sign, seed-42 dry spawn 400-tick survival, edge ceili
   let ev_json = mc_audio_events()
   assert_true(ev_json.contains("\"emitterId\":7"))
 }
+
+///|
+test "SC3-RC7: v3 respawn dry ground, 10-cycle zero-fall toggle-off AABB, v3 raycast/break/place & static zero-alloc uploads" {
+  // 1. V3 Survival respawn on dry v3 ground (never buried)
+  let _ = mc_new_world(0, 42, 0, 0)
+  let st = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
+  let seed_lo = (st.world.seed & 0xFFFFFFFFUL).to_uint().reinterpret_as_int()
+  let seed_hi = ((st.world.seed >> 32) & 0xFFFFFFFFUL)
+    .to_uint()
+    .reinterpret_as_int()
+  let res = match st.v3_streamer.residency_of(ck) {
+    Some(r) => r
+    None => 1L
+  }
+  let payload = mc_gen_chunk(seed_lo, seed_hi, ck.cx, ck.cz, res)
+  let _ = mc_v3_apply_worker_chunk(ck.cx, ck.cz, res.to_string(), payload)
+  st.vitals.dead = true
+  st.vitals.health = 0
+  let _ = mc_respawn()
+  assert_true(!st.vitals.dead)
+  assert_true(!v3_aabb_collides(st, st.player.x, st.player.y, st.player.z))
+  for _ in 0..<100 {
+    let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  }
+  assert_eq(st.vitals.health, 20)
+  assert_eq(st.vitals.oxygen, 10)
+
+  // 2. 10 rapid v3 <-> v2 toggle cycles take 0 fall damage even from y=24 over v2 y=18
+  for _ in 0..<10 {
+    let _ = mc_v3_enable_mode(true)
+    let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+    let _ = mc_v3_enable_mode(false)
+    let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  }
+  assert_eq(st.vitals.health, 20)
+  assert_true(!st.vitals.dead)
+
+  // Side-overlap AABB check on toggle-off (RC7-M2): pillar adjacent at x=53, y=20, z=64
+  let _ = mc_v3_enable_mode(true)
+  st.player.x = 52.85
+  st.player.z = 64.5
+  st.player.y = 20.0
+  let side_off = mc_v3_enable_mode(false)
+  assert_true(side_off.contains("\"relocated\":true"))
+
+  // 3. Real V3 DDA raycast, mining & placement at y=24
+  let _ = mc_new_world(0, 42, 1, 0)
+  let stc = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let flat_ck : StreamChunkKey = { cx: 3, cz: 3 }
+  let flat_chunk = @world.ChunkData::empty(@world.ChunkKey::new(3, 3))
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      flat_chunk.subchunk(1).set(lx, 7, lz, @world.BLOCK_STONE.to_byte(), b'\x00')
+    }
+  }
+  stc.v3_world_chunks[flat_ck] = flat_chunk
+  if stc.v3_streamer.residency_of(flat_ck) is Some(r2) {
+    let _ = stc.v3_streamer.mark_loaded(flat_ck, r2)
+  }
+  stc.v3_needs_safe_placement = false
+  stc.player.x = 56.5
+  stc.player.z = 56.5
+  stc.player.y = 24.0
+  stc.player.yaw = 0.0
+  stc.player.pitch = -1.45
+  let broken_id = mc_break()
+  assert_eq(broken_id, @world.BLOCK_STONE)
+  assert_eq(v3_block_at(stc, 56L, 23, 56L), Some(@world.BLOCK_AIR))
+  assert_true(mc_v3_drain_dirty_coords().contains("[3,3]"))
+  // Place a block on adjacent v3 stone at (56, 23, 57)
+  stc.player.pitch = -1.1
+  let _ = mc_set_slot(0)
+  let placed_id = mc_place()
+  assert_true(placed_id > 0)
+  assert_true(mc_v3_drain_dirty_coords().contains("[3,3]"))
+
+  // 4. Static zero-alloc upload buffers record 0 allocs even when entity/particle counts change
+  mc_v3_reset_render_alloc_stats()
+  mc_v3_begin_render_alloc_frame()
+  mc_pack_entities(1.0)
+  let _ = mc_entity_buf_static(0)
+  let _ = mc_entity_buf_len(0)
+  let _ = mc_particles_pack_static()
+  let _ = mc_particles_pack_len()
+  let _ = mc_audio_listener_pose_frame(56.5, 25.5, 56.5, 0.0, 0.0, 1, 1)
+  assert_true(mc_v3_end_render_alloc_frame())
+}
