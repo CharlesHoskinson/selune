@@ -41,6 +41,76 @@ theorem double_onProjectiveCurve (B X Y Z : F)
   simp only [doubleX, doubleY, doubleZ]
   linear_combination (64 * Y ^ 6) * hcurve
 
+def addX (u₁ h r : F) : F := r ^ 2 - h ^ 3 - 2 * u₁ * h ^ 2
+
+def addY (u₁ s₁ h r : F) : F :=
+  r * (u₁ * h ^ 2 - addX u₁ h r) - s₁ * h ^ 3
+
+def addZ (h z₁ z₂ : F) : F := h * z₁ * z₂
+
+/-- The chord polynomial maps two points on `y²=x³+B` to a point on the
+    same curve, represented with projective scale `x₂-x₁`. -/
+theorem chord_onProjectiveCurve (B x₁ y₁ x₂ y₂ : F)
+    (h₁ : y₁ ^ 2 = x₁ ^ 3 + B)
+    (h₂ : y₂ ^ 2 = x₂ ^ 3 + B) :
+    (addY x₁ y₁ (x₂ - x₁) (y₂ - y₁)) ^ 2 =
+      (addX x₁ (x₂ - x₁) (y₂ - y₁)) ^ 3 + B * (x₂ - x₁) ^ 6 := by
+  simp only [addX, addY]
+  linear_combination
+    ((x₂ - x₁) ^ 3 *
+      ((y₂ - y₁) ^ 2 - (x₂ - x₁) ^ 3 -
+        2 * x₁ * (x₂ - x₁) ^ 2 - x₁ * (x₂ - x₁) ^ 2)) * h₂ +
+    ((x₂ - x₁) ^ 6 -
+      (x₂ - x₁) ^ 3 *
+        ((y₂ - y₁) ^ 2 - (x₂ - x₁) ^ 3 -
+          2 * x₁ * (x₂ - x₁) ^ 2 - x₁ * (x₂ - x₁) ^ 2)) * h₁
+
+/-- Distinct-point Jacobian addition preserves the curve equation. The
+    polynomial identity itself is valid even when the two x-coordinates
+    coincide; the executable selects a different branch in that case. -/
+theorem add_onProjectiveCurve (B X₁ Y₁ Z₁ X₂ Y₂ Z₂ : F)
+    (h₁ : onProjectiveCurve B X₁ Y₁ Z₁)
+    (h₂ : onProjectiveCurve B X₂ Y₂ Z₂) :
+    let u₁ := X₁ * Z₂ ^ 2
+    let u₂ := X₂ * Z₁ ^ 2
+    let s₁ := Y₁ * Z₂ ^ 3
+    let s₂ := Y₂ * Z₁ ^ 3
+    onProjectiveCurve B
+      (addX u₁ (u₂ - u₁) (s₂ - s₁))
+      (addY u₁ s₁ (u₂ - u₁) (s₂ - s₁))
+      (addZ (u₂ - u₁) Z₁ Z₂) := by
+  let u₁ : F := X₁ * Z₂ ^ 2
+  let u₂ : F := X₂ * Z₁ ^ 2
+  let s₁ : F := Y₁ * Z₂ ^ 3
+  let s₂ : F := Y₂ * Z₁ ^ 3
+  change onProjectiveCurve B
+    (addX u₁ (u₂ - u₁) (s₂ - s₁))
+    (addY u₁ s₁ (u₂ - u₁) (s₂ - s₁))
+    (addZ (u₂ - u₁) Z₁ Z₂)
+  have hs₁ : s₁ ^ 2 = u₁ ^ 3 + B * (Z₁ * Z₂) ^ 6 := by
+    dsimp [s₁, u₁]
+    unfold onProjectiveCurve at h₁
+    calc
+      (Y₁ * Z₂ ^ 3) ^ 2 = Y₁ ^ 2 * Z₂ ^ 6 := by ring
+      _ = (X₁ ^ 3 + B * Z₁ ^ 6) * Z₂ ^ 6 := by rw [h₁]
+      _ = (X₁ * Z₂ ^ 2) ^ 3 + B * (Z₁ * Z₂) ^ 6 := by ring
+  have hs₂ : s₂ ^ 2 = u₂ ^ 3 + B * (Z₁ * Z₂) ^ 6 := by
+    dsimp [s₂, u₂]
+    unfold onProjectiveCurve at h₂
+    calc
+      (Y₂ * Z₁ ^ 3) ^ 2 = Y₂ ^ 2 * Z₁ ^ 6 := by ring
+      _ = (X₂ ^ 3 + B * Z₂ ^ 6) * Z₁ ^ 6 := by rw [h₂]
+      _ = (X₂ * Z₁ ^ 2) ^ 3 + B * (Z₁ * Z₂) ^ 6 := by ring
+  have hch := chord_onProjectiveCurve (B * (Z₁ * Z₂) ^ 6)
+    u₁ s₁ u₂ s₂ hs₁ hs₂
+  unfold onProjectiveCurve addZ
+  calc
+    (addY u₁ s₁ (u₂ - u₁) (s₂ - s₁)) ^ 2 =
+      (addX u₁ (u₂ - u₁) (s₂ - s₁)) ^ 3 +
+        (B * (Z₁ * Z₂) ^ 6) * (u₂ - u₁) ^ 6 := hch
+    _ = (addX u₁ (u₂ - u₁) (s₂ - s₁)) ^ 3 +
+      B * ((u₂ - u₁) * Z₁ * Z₂) ^ 6 := by ring
+
 end Polynomial
 
 section Field
@@ -108,13 +178,6 @@ theorem doubleY_affine (x y z : F) (hy : y ≠ 0) (hz : z ≠ 0)
   rw [doubleY_scaled, doubleZ_scaled]
   field_simp
   ring
-
-def addX (u₁ h r : F) : F := r ^ 2 - h ^ 3 - 2 * u₁ * h ^ 2
-
-def addY (u₁ s₁ h r : F) : F :=
-  r * (u₁ * h ^ 2 - addX u₁ h r) - s₁ * h ^ 3
-
-def addZ (h z₁ z₂ : F) : F := h * z₁ * z₂
 
 /-- The Jacobian addition numerators scale homogeneously when two affine
     points are represented at a common scale `t = z₁*z₂`. -/

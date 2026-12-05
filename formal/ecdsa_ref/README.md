@@ -72,12 +72,12 @@ abstraction map preserving point addition and doubling. The concrete
 canonical-coordinate invariant is proved for native addition, doubling, and
 the full scalar loop when the input point coordinates are below `p`.
 The projective curve equation is proved for generic polynomial doubling and
-for the native secp256k1 doubling function; the pinned generator satisfies
-it. The infinity, equal-point, and opposite-point addition branches preserve
-the curve invariant. Distinct-point addition and the group-operation
-abstraction still need to be proved for the concrete secp256k1 group. This is **partial
-refinement**: modular inverse, final normalization, and the concrete
-secp256k1 point-group connection remain unproved. Signing, parsing, and the
+addition and for every branch of the native secp256k1 point operations. The
+pinned generator satisfies it, and the full native scalar loop preserves it.
+The concrete abstraction from native coordinates to Mathlib's secp256k1
+point group still needs to prove preservation of addition and doubling. This
+is **partial refinement**: modular inverse, final normalization, and the
+concrete point-group connection remain unproved. Signing, parsing, and the
 full verification profile are not measured here.
 
 ## Mathematical structure

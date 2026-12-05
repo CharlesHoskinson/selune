@@ -268,6 +268,54 @@ theorem curveValid_add_same_u_opposite_s (a b : NativeSecpVerify.Jacobian)
   rw [jacobianAdd_same_u_opposite_s a b hza hzb hu hs]
   exact curveValid_zero
 
+theorem curveValid_add_distinct (a b : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hb : curveValid b)
+    (hza : a.z ≠ 0) (hzb : b.z ≠ 0)
+    (hu : a.x * b.z ^ 2 % p ≠ b.x * a.z ^ 2 % p) :
+    curveValid (jacobianAdd a b) := by
+  refine ⟨canonical_add a b ha.1 hb.1, Or.inr ?_⟩
+  let u₁ : ZMod p := (a.x : ZMod p) * (b.z : ZMod p) ^ 2
+  let u₂ : ZMod p := (b.x : ZMod p) * (a.z : ZMod p) ^ 2
+  let s₁ : ZMod p := (a.y : ZMod p) * (b.z : ZMod p) ^ 3
+  let s₂ : ZMod p := (b.y : ZMod p) * (a.z : ZMod p) ^ 3
+  have hspec := EcdsaRef.Jacobian.add_onProjectiveCurve
+    (7 : ZMod p) (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p)
+    (b.x : ZMod p) (b.y : ZMod p) (b.z : ZMod p)
+    (ha.2.resolve_left hza) (hb.2.resolve_left hzb)
+  have hx : ((jacobianAdd a b).x : ZMod p) =
+      EcdsaRef.Jacobian.addX u₁ (u₂ - u₁) (s₂ - s₁) := by
+    rw [jacobianAdd_x_cast a b hza hzb hu]
+    unfold EcdsaRef.Jacobian.addX
+    rfl
+  have hy : ((jacobianAdd a b).y : ZMod p) =
+      EcdsaRef.Jacobian.addY u₁ s₁ (u₂ - u₁) (s₂ - s₁) := by
+    rw [jacobianAdd_y_cast a b hza hzb hu]
+    simp only [EcdsaRef.Jacobian.addY, EcdsaRef.Jacobian.addX]
+    rfl
+  have hz : ((jacobianAdd a b).z : ZMod p) =
+      EcdsaRef.Jacobian.addZ (u₂ - u₁) (a.z : ZMod p) (b.z : ZMod p) := by
+    rw [jacobianAdd_z_cast a b hza hzb hu]
+    rfl
+  change EcdsaRef.Jacobian.onProjectiveCurve (7 : ZMod p)
+    ((jacobianAdd a b).x : ZMod p)
+    ((jacobianAdd a b).y : ZMod p)
+    ((jacobianAdd a b).z : ZMod p)
+  rw [hx, hy, hz]
+  exact hspec
+
+theorem curveValid_add (a b : NativeSecpVerify.Jacobian)
+    (ha : curveValid a) (hb : curveValid b) :
+    curveValid (jacobianAdd a b) := by
+  by_cases hza : a.z = 0
+  · simpa [jacobianAdd, hza] using hb
+  by_cases hzb : b.z = 0
+  · simpa [jacobianAdd, hza, hzb] using ha
+  by_cases hu : a.x * b.z ^ 2 % p = b.x * a.z ^ 2 % p
+  · by_cases hs : a.y * b.z ^ 3 % p = b.y * a.z ^ 3 % p
+    · exact curveValid_add_same_u_same_s a b ha hza hzb hu hs
+    · exact curveValid_add_same_u_opposite_s a b hza hzb hu hs
+  · exact curveValid_add_distinct a b ha hb hza hzb hu
+
 /-- The executable recursive scalar loop refines ordinary scalar
     multiplication under an abstraction map that respects point addition
     and doubling. The operation premises are separate proof obligations. -/
@@ -361,5 +409,54 @@ theorem jacobianMul_canonical (k : Nat) (point : NativeSecpVerify.Point)
     canonical (jacobianMul k point) := by
   exact jacobianMulLoop_canonical k jacobianZero (jacobianOfAffine point)
     canonical_zero (canonical_ofAffine point hx hy)
+
+theorem jacobianMulLoop_curveValid (k : Nat)
+    (acc base : NativeSecpVerify.Jacobian)
+    (hacc : curveValid acc) (hbase : curveValid base) :
+    curveValid (jacobianMulLoop k acc base) := by
+  induction k using Nat.strong_induction_on generalizing acc base with
+  | h k ih =>
+    by_cases hk : k = 0
+    · simpa [jacobianMulLoop, hk] using hacc
+    · rw [jacobianMulLoop, dite_eq_right hk]
+      apply ih (k / 2) (Nat.div_lt_self (Nat.pos_of_ne_zero hk) (by decide))
+      · by_cases hbit : k % 2 == 1
+        · simpa [hbit] using curveValid_add acc base hacc hbase
+        · simpa [hbit] using hacc
+      · exact curveValid_double base hbase
+
+theorem jacobianMul_curveValid (k : Nat) (point : NativeSecpVerify.Point)
+    (hx : point.x < p) (hy : point.y < p)
+    (hcurve : (point.y : ZMod p) ^ 2 =
+      (point.x : ZMod p) ^ 3 + 7) :
+    curveValid (jacobianMul k point) := by
+  exact jacobianMulLoop_curveValid k jacobianZero (jacobianOfAffine point)
+    curveValid_zero (curveValid_ofAffine point hx hy hcurve)
+
+theorem generator_mul_curveValid (k : Nat) :
+    curveValid (jacobianMul k generator) := by
+  exact jacobianMulLoop_curveValid k jacobianZero (jacobianOfAffine generator)
+    curveValid_zero generator_curveValid
+
+/-- Curve validity, including all native point-operation branches, is now
+    discharged. The two abstraction-map premises are the remaining group-law
+    obligations for this scalar-multiplication refinement. -/
+theorem jacobianMul_refines_curveValid {E : Type*} [AddCommMonoid E]
+    (abstract : NativeSecpVerify.Jacobian → E)
+    (hzero : abstract jacobianZero = 0)
+    (hadd : ∀ a b, curveValid a → curveValid b →
+      abstract (jacobianAdd a b) = abstract a + abstract b)
+    (hdouble : ∀ a, curveValid a →
+      abstract (jacobianDouble a) = abstract a + abstract a)
+    (k : Nat) (point : NativeSecpVerify.Point)
+    (hx : point.x < p) (hy : point.y < p)
+    (hcurve : (point.y : ZMod p) ^ 2 =
+      (point.x : ZMod p) ^ 3 + 7) :
+    abstract (jacobianMul k point) =
+      k • abstract (jacobianOfAffine point) := by
+  rw [jacobianMul, jacobianMulLoop_refines curveValid abstract curveValid_add
+    curveValid_double hadd hdouble k jacobianZero (jacobianOfAffine point)
+    curveValid_zero (curveValid_ofAffine point hx hy hcurve)]
+  simp [hzero]
 
 end EcdsaRef.NativeBridge
