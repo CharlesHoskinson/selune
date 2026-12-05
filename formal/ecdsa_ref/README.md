@@ -17,27 +17,24 @@ no Mathlib code, so that binary builds without compiling Mathlib's C artifacts.
 `ScalarCrossing.native_toy_eq_mathlib` proves that the native kernel's value
 equals the Mathlib reference for every canonical `Fp79` coordinate.
 
-The native field-crossing microbenchmark lives here while the executable Lean
-ECDSA signer and verifier are still being built. Run it inside this project's
-flake shell with `bash scripts/bench-toy79-crossing.sh`. It builds both native
-executables, checks that each returns `227700000` for 7,900,000 conversions,
-then takes 3 warmups and 25 wall-time samples with Hyperfine. This follows the
-sample count in `examples/oracles/ecdsa/bench`; end-to-end ECDSA throughput
-belongs in that existing suite once the Lean implementation can sign and
-verify the same vectors. Both programs construct their 79 inputs before the
-repeated conversion loop. They still use different algorithms: Lean computes
-`Nat % 67`, while MoonBit calls Silverfire's constant-time toy-field
-conversion and extracts an integer for the checksum. The current measurement
-is a development diagnostic, not a fair language or ECDSA throughput
-comparison.
+The synthetic native microbenchmark lives here while the executable Lean ECDSA
+signer and verifier are still being built. Run it inside this project's flake
+shell with `bash scripts/bench-toy79-crossing.sh`. It builds both native
+executables, checks that each returns `227700000` for 7,900,000 `UInt64 % 67`
+operations, then takes 3 warmups and 25 wall-time samples with Hyperfine.
+Both programs construct the same 79 inputs before their repeated loop, apply
+the same unsigned remainder operation, and sum the results in `UInt64`. This
+compares a matched synthetic operation. It does not exercise Silverfire's
+field conversion or production ECDSA code. End-to-end ECDSA throughput belongs
+in `examples/oracles/ecdsa/bench` once the Lean implementation can sign and
+verify the same vectors.
 
-On a 13th Gen Intel Core i5-13400T, the corrected-input run returned matching
+On a 13th Gen Intel Core i5-13400T, the matched synthetic run returned matching
 checksums. With 3 warmups and 25 samples, Lean native wall time had median
-17.6 ms and p95 24.3 ms (CPU median 17.6 ms); MoonBit native release had median
-186.9 ms and p95 194.6 ms (CPU median 186.5 ms). An earlier benchmark checked
-and constructed `Fp79` on every MoonBit iteration, so its published timings
-were not comparable to this run. The production secp256k1 and ECDSA path is
-not benchmarked here.
+14.1 ms and p95 15.0 ms (CPU median 13.9 ms); MoonBit native release had median
+11.1 ms and p95 12.8 ms (CPU median 10.9 ms). Earlier runs compared `Nat % 67`
+with Silverfire's toy-field conversion and must not be used as language or
+production ECDSA performance evidence.
 
 ## Mathematical structure
 

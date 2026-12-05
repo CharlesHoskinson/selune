@@ -17,5 +17,5 @@ if [[ "$lean_result" != "227700000" || "$moon_result" != "$lean_result" ]]; then
   exit 1
 fi
 
-echo "Both native executables returned $lean_result for 7,900,000 conversions."
+echo "Both native executables returned $lean_result for 7,900,000 UInt64 remainder operations."
 hyperfine --warmup 3 --runs 25 --export-json "${1:-/tmp/selune-crossing-benchmark.json}" "$lean_bin" "$moon_bin"

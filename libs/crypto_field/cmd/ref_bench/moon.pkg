@@ -1,5 +1,1 @@
 pkgtype(kind: "executable")
-
-import {
-  "hoskinson/agentic_crypto_field" @field,
-}
