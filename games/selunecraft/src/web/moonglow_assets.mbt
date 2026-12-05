@@ -2,7 +2,7 @@
 // Layout: non-indexed triangles, 6 Float32 per vertex [x, y, z, r, g, b], +Y up, 1 block = 1.0 m.
 
 ///|
-let moonmote_citrine_solar_orb : Array[Float] = [
+let moonglow_citrine_solar_orb : Array[Float] = [
   -0.20000000298023224F, 0.20000000298023224F, 0.20000000298023224F, 0.5456862449645996F, 0.4960784316062927F, 0.29764705896377563F,
   -0.20000000298023224F, -0.20000000298023224F, -0.20000000298023224F, 0.5456862449645996F, 0.4960784316062927F, 0.29764705896377563F,
   -0.20000000298023224F, -0.20000000298023224F, 0.20000000298023224F, 0.5456862449645996F, 0.4960784316062927F, 0.29764705896377563F,
@@ -558,7 +558,7 @@ let moonmote_citrine_solar_orb : Array[Float] = [
 ]
 
 ///|
-let moonmote_bluish_white_lunar_orb : Array[Float] = [
+let moonglow_bluish_white_lunar_orb : Array[Float] = [
   0.0F, -0.40799999237060547F, -0.0F, 0.40117648243904114F, 0.4960784316062927F, 0.5456862449645996F,
   -0.1697056144475937F, 0.0F, -0.1697056144475937F, 0.40117648243904114F, 0.4960784316062927F, 0.5456862449645996F,
   0.1697056144475937F, -0.0000000253319747400837513851001858711243F, -0.1697056144475937F, 0.40117648243904114F, 0.4960784316062927F, 0.5456862449645996F,
@@ -982,12 +982,12 @@ let moonmote_bluish_white_lunar_orb : Array[Float] = [
 ]
 
 ///|
-/// Twin Moonmote meshes: 1 = Citrine Solar Orb, 2 = Bluish-White Lunar Orb; other ids give an empty buffer.
-#export_name("mc_moonmote_mesh")
-pub fn mc_moonmote_mesh(id : Int32) -> Float32Buf {
+/// Moonglow meshes: 1 = Citrine Solar Orb, 2 = Bluish-White Lunar Orb; other ids give an empty buffer.
+#export_name("mc_moonglow_mesh")
+pub fn mc_moonglow_mesh(id : Int32) -> Float32Buf {
   match id {
-    1 => array_to_f32buf(moonmote_citrine_solar_orb)
-    2 => array_to_f32buf(moonmote_bluish_white_lunar_orb)
+    1 => array_to_f32buf(moonglow_citrine_solar_orb)
+    2 => array_to_f32buf(moonglow_bluish_white_lunar_orb)
     _ => array_to_f32buf([])
   }
 }

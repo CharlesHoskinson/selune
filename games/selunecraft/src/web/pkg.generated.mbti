@@ -293,6 +293,8 @@ pub fn mc_mining_progress() -> String
 
 pub fn mc_model_mvp_mat4(Double, Double, Double) -> Float32Buf
 
+pub fn mc_moonglow_mesh(Int32) -> Float32Buf
+
 pub fn mc_nav_epoch() -> Int32
 
 pub fn mc_nav_lock_policy(Bool, Bool, Bool, Bool, Int32, Int32) -> Int32

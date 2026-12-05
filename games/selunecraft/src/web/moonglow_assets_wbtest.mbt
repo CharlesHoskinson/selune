@@ -1,6 +1,6 @@
 ///|
-fn moonmote_check(id : Int32, tris : Int32) -> Unit raise {
-  let mesh = mc_moonmote_mesh(id)
+fn moonglow_check(id : Int32, tris : Int32) -> Unit raise {
+  let mesh = mc_moonglow_mesh(id)
   let n = mesh.length()
   assert_true(n > 0)
   assert_eq(n % 18, 0)
@@ -34,9 +34,9 @@ fn moonmote_check(id : Int32, tris : Int32) -> Unit raise {
 }
 
 ///|
-test "Blender-exported Twin Moonmote meshes load through the gear mesh layout" {
-  moonmote_check(1, 184)
-  moonmote_check(2, 140)
-  assert_eq(mc_moonmote_mesh(0).length(), 0)
-  assert_eq(mc_moonmote_mesh(3).length(), 0)
+test "Blender-exported Moonglow meshes load through the gear mesh layout" {
+  moonglow_check(1, 184)
+  moonglow_check(2, 140)
+  assert_eq(mc_moonglow_mesh(0).length(), 0)
+  assert_eq(mc_moonglow_mesh(3).length(), 0)
 }
