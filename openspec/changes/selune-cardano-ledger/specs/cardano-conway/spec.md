@@ -6,7 +6,7 @@ Defines the normative Conway-era Cardano ledger transition requirements (`CLG-00
 
 ## ADDED Requirements
 
-## 1. Encoding, UTxO, Fee, Collateral & Script Verification
+<!-- 1. Encoding, UTxO, Fee, Collateral & Script Verification -->
 
 ### Requirement: CLG-001 Canonical CBOR Framing and Domain-Separated Digests
 - **Oracle Reference:** `examples/oracles/cardano-ledger/conway/rules/Utxo.hs`, `Bbody.hs`
@@ -66,7 +66,7 @@ Defines the normative Conway-era Cardano ledger transition requirements (`CLG-00
 - **WHEN** a Plutus script hook invokes `verifyEcdsaSecp256k1Signature` with a valid `secp256k1` signature whose scalar $s > \lfloor n/2 \rfloor$ or with a 65-byte uncompressed key
 - **THEN** `Secp256k1Cip49` returns `false`/error deterministically, triggering `ValidationTagMismatch` (if flagged `Phase2Valid`) or collateral settlement (if flagged `Phase2Invalid`).
 
-## 2. Certificates, Delegation, Pools & Governance Certificates
+<!-- 2. Certificates, Delegation, Pools & Governance Certificates -->
 
 ### Requirement: CLG-008 CERTS and CERT Ordered Left-to-Right Certificate Fold
 - **Oracle Reference:** `examples/oracles/cardano-ledger/conway/rules/Certs.hs` (`conwayCertsTransition`, `ConwayCertsPredFailure`), `examples/oracles/cardano-ledger/conway/rules/Cert.hs` (`ConwayCertPredFailure`), `examples/oracles/cardano-ledger/conway/imp/CertsSpec.hs`
@@ -108,7 +108,7 @@ Defines the normative Conway-era Cardano ledger transition requirements (`CLG-00
 - **WHEN** two epochs pass with zero active governance proposals and a third epoch receives a new proposal
 - **THEN** `updateDormantDRepExpiries` adds `2` epochs to every active DRep's `drepExpiry` and resets `vsNumDormantEpochs` to `0`.
 
-## 3. CIP-1694 Governance: GOV, RATIFY, ENACT & EPOCH
+<!-- 3. CIP-1694 Governance: GOV, RATIFY, ENACT & EPOCH -->
 
 ### Requirement: CLG-013 GOV Proposal Validation, Deposits, Lineage, and Bootstrap Restrictions
 - **Oracle Reference:** `examples/oracles/cardano-ledger/conway/rules/Gov.hs` (`conwayGovTransition`, `ConwayGovPredFailure`), `examples/oracles/cardano-ledger/conway/imp/GovSpec.hs`
@@ -158,7 +158,7 @@ Defines the normative Conway-era Cardano ledger transition requirements (`CLG-00
 - **WHEN** an expired proposal's return account was deregistered before epoch boundary and `utxosDonation > 0`
 - **THEN** `EPOCH` transfers both the unclaimed deposit and `utxosDonation` into `casTreasury`, resets `utxosDonation` to `0`, and reconciles `utxosDeposited == totalObligation certState govState`.
 
-## 4. Ledger Composition, Block Body, Execution Parity & Formal Assurance
+<!-- 4. Ledger Composition, Block Body, Execution Parity & Formal Assurance -->
 
 ### Requirement: CLG-019 LEDGER Phase-2 Gated Composition and Withdrawal Invariants
 - **Oracle Reference:** `examples/oracles/cardano-ledger/conway/rules/Ledger.hs` (`conwayLedgerTransitionTRC`, `ConwayLedgerPredFailure`), `examples/oracles/cardano-ledger/conway/imp/LedgerSpec.hs`, `CertsSpec.hs`

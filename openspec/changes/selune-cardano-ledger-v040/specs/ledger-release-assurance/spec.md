@@ -4,7 +4,7 @@ At M1, bind requirements and assign gates. At M6, revalidate the candidate's rec
 
 ## ADDED Requirements
 
-### Requirement CL-REQ-060: Stable EARS identity binding
+### Requirement: CL-REQ-060 Stable EARS identity binding
 
 The MARS 1.0 requirements ledger shall bind every EARS statement to a stable requirement UID and its canonical statement digest.
 
@@ -20,7 +20,7 @@ The MARS 1.0 requirements ledger shall bind every EARS statement to a stable req
 - **WHEN** a statement changes without a matching canonical digest and covers update
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-061: Executable source pins
+### Requirement: CL-REQ-061 Executable source pins
 
 Where an obligation depends on executable code, its MARS row shall bind the shipped implementation through a fresh `code_pin`.
 
@@ -36,7 +36,7 @@ Where an obligation depends on executable code, its MARS row shall bind the ship
 - **WHEN** the symbol, source bytes or built artifact changed after the pin was collected
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-062: Non-vacuity and premise controls
+### Requirement: CL-REQ-062 Non-vacuity and premise controls
 
 Where a proof depends on a critical premise, its MARS obligation shall require a non-vacuity witness and a decisive `drop` negative control.
 
@@ -52,7 +52,7 @@ Where a proof depends on a critical premise, its MARS obligation shall require a
 - **WHEN** an impossible premise or a surviving drop control is submitted
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-063: Assigned implementation lanes
+### Requirement: CL-REQ-063 Assigned implementation lanes
 
 The implementation verification gate shall require the pinned proof lanes `lean_bv_decide`, `llvm_ct_smt`, `cbmc`, `binsec_rel`, `cryptoline` and `saw` for their assigned obligations.
 
@@ -68,7 +68,7 @@ The implementation verification gate shall require the pinned proof lanes `lean_
 - **WHEN** an assigned lane is missing or a timeout is presented as proof
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-064: Theorems, mutants and direct proofs
+### Requirement: CL-REQ-064 Theorems, mutants and direct proofs
 
 The formal verification gate shall require Lean 4 theorem checks, Quint invariant and mutant checks, and direct proofs of the shipped MoonBit kernels.
 
@@ -84,7 +84,7 @@ The formal verification gate shall require Lean 4 theorem checks, Quint invarian
 - **WHEN** a theorem has an unapproved axiom, an unreviewed compiler-trust dependency is credited at kernel level, a mutant survives or a mirror replaces the required shipped contract
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-065: Live proof receipt admission
+### Requirement: CL-REQ-065 Live proof receipt admission
 
 When admitting an implementation proof receipt, the release gate shall verify its live artifacts and tool provenance through `./bin/selune formal`.
 
@@ -106,7 +106,7 @@ When admitting an implementation proof receipt, the release gate shall verify it
 - **WHEN** the live release verification gate compares the resolved products and receipt scope with the baseline
 - **THEN** it refuses the candidate before the receipt can qualify Cardano. Native implementation claims remain at or below L2
 
-### Requirement CL-REQ-066: Read-only Warden tick schedule
+### Requirement: CL-REQ-066 Read-only Warden tick schedule
 
 When a ledger engineering session starts, the engineering workflow shall initialize Selûne Warden and schedule read-only audit ticks every five minutes.
 
@@ -122,7 +122,7 @@ When a ledger engineering session starts, the engineering workflow shall initial
 - **WHEN** a required tick is absent or the read-only job writes candidate files
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-067: Bounded T3 candidate review
+### Requirement: CL-REQ-067 Bounded T3 candidate review
 
 When a production release candidate enters review, the release gate shall apply three-family Tier `T3` bounded audit to the pinned candidate.
 

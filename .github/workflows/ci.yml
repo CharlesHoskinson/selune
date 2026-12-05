@@ -125,6 +125,9 @@ jobs:
       - name: MARS self-test
         run: ./bin/selune mars self-test
 
+      - name: MARS auditor mirror is byte-identical with the bundled auditor
+        run: cmp libs/mars/lean/MarsAudit.lean mars-next/lean/MarsAudit.lean
+
       - name: MARS fresh check and Quint mutant exercise (ECDSA, multicore & WASM signing)
         run: |
           set -euo pipefail

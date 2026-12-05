@@ -529,8 +529,16 @@ fi
 
 LEAN_BIN="$(command -v lean 2>/dev/null || true)"
 if [ -n "$LEAN_BIN" ]; then
-  LEAN_VER="$(lean --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9.]*\).*/\1/p' | head -n 1 || true)"
-  if [ -n "$PIN_LEAN" ] && [ -n "$LEAN_VER" ] && [ "$LEAN_VER" != "$PIN_LEAN" ] && [ "$STRICT_TIER" -ge 2 ]; then
+  # Ask from spec/ so elan resolves spec/lean-toolchain, the Lean that builds the proofs,
+  # not the elan default.
+  LEAN_DIR="$ROOT"
+  [ -f "$ROOT/spec/lean-toolchain" ] && LEAN_DIR="$ROOT/spec"
+  LEAN_VER="$( (cd "$LEAN_DIR" && lean --version) 2>/dev/null | sed -n 's/.*version \([0-9][0-9.]*\).*/\1/p' | head -n 1 || true)"
+  if [ -n "$PIN_LEAN" ] && [ -n "$LEAN_VER" ] && [ "$LEAN_VER" != "$PIN_LEAN" ] && [ "$STRICT_TIER" -lt 2 ]; then
+    record_check 2 "lean" "required" "warn" "$LEAN_VER" "$LEAN_BIN" "$PIN_LEAN" \
+      "elan toolchain install leanprover/lean4:v$PIN_LEAN" \
+      "Lean $LEAN_VER (from $LEAN_DIR) differs from toolchain.lock pin ($PIN_LEAN)"
+  elif [ -n "$PIN_LEAN" ] && [ -n "$LEAN_VER" ] && [ "$LEAN_VER" != "$PIN_LEAN" ] && [ "$STRICT_TIER" -ge 2 ]; then
     record_check 2 "lean" "required" "fail" "$LEAN_VER" "$LEAN_BIN" "$PIN_LEAN" \
       "elan default leanprover/lean4:v$PIN_LEAN" \
       "Lean $LEAN_VER mismatches toolchain.lock pin ($PIN_LEAN) under --strict-tier $STRICT_TIER"
@@ -545,7 +553,7 @@ fi
 
 DRWATT_BIN="$(command -v drwatt 2>/dev/null || true)"
 if [ -n "$DRWATT_BIN" ]; then
-  DRWATT_VER="$(drwatt --version 2>/dev/null | head -n 1 || echo installed)"
+  DRWATT_VER="$(drwatt version 2>/dev/null | head -n 1 || echo installed)"
   record_check 2 "drwatt" "optional" "ok" "$DRWATT_VER" "$DRWATT_BIN" "optional" "" "EARS / requirements.json governance CLI"
 else
   record_check 2 "drwatt" "optional" "warn" "" "" "optional" \

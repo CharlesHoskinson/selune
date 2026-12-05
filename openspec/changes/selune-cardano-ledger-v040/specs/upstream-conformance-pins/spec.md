@@ -4,7 +4,7 @@ Reference identity includes the full transitive import and build closure. Pin Ca
 
 ## ADDED Requirements
 
-### Requirement CL-REQ-001: CDDL source closure
+### Requirement: CL-REQ-001 CDDL source closure
 
 The conformance tool shall pin the Babbage, Conway and Dijkstra CDDL files and their resolved inputs from `IntersectMBO/cardano-ledger`.
 
@@ -20,7 +20,7 @@ The conformance tool shall pin the Babbage, Conway and Dijkstra CDDL files and t
 - **WHEN** an imported CDDL file is absent
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-002: Agda source closure
+### Requirement: CL-REQ-002 Agda source closure
 
 The conformance tool shall pin the Conway and Dijkstra Agda specifications, imports and compiler version from `IntersectMBO/formal-ledger-specifications`.
 
@@ -36,7 +36,7 @@ The conformance tool shall pin the Conway and Dijkstra Agda specifications, impo
 - **WHEN** an imported module or the compiler bytes differ
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-003: Conformance runner and vectors
+### Requirement: CL-REQ-003 Conformance runner and vectors
 
 The conformance tool shall pin the `cardano-ledger-conformance` source, runner build inputs, and vector corpus or deterministic vector generator.
 
@@ -52,7 +52,7 @@ The conformance tool shall pin the `cardano-ledger-conformance` source, runner b
 - **WHEN** the generator seed or corpus digest is omitted
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-004: Manifest identity
+### Requirement: CL-REQ-004 Manifest identity
 
 The conformance tool shall verify each pinned file against a manifest that records its repository, full commit ID, path and SHA-256 digest.
 
@@ -68,7 +68,7 @@ The conformance tool shall verify each pinned file against a manifest that recor
 - **WHEN** a digest is recalculated for bytes from the wrong declared commit
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-005: Fail preflight before work
+### Requirement: CL-REQ-005 Fail preflight before work
 
 If an input is missing or its digest differs, then the conformance tool shall fail before generating fixtures or running parity checks.
 
@@ -84,7 +84,7 @@ If an input is missing or its digest differs, then the conformance tool shall fa
 - **WHEN** a missing input is accepted by a bypassed preflight
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-006: Deterministic pin refresh
+### Requirement: CL-REQ-006 Deterministic pin refresh
 
 When an upstream pin changes, the conformance tool shall regenerate derived inputs directly from the verified sources and report semantic differences.
 
@@ -100,7 +100,7 @@ When an upstream pin changes, the conformance tool shall regenerate derived inpu
 - **WHEN** a generated file was edited by hand or a semantic change was left unreported
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-007: Runtime and crypto source closure
+### Requirement: CL-REQ-007 Runtime and crypto source closure
 
 The conformance tool shall pin the Plutus, node, Cardano base cryptography and native library sources consumed by any parity check.
 
@@ -116,7 +116,7 @@ The conformance tool shall pin the Plutus, node, Cardano base cryptography and n
 - **WHEN** a parity check consumes an unpinned Plutus, node, Cardano base cryptography or native library artifact
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-008: Source disagreement blocking
+### Requirement: CL-REQ-008 Source disagreement blocking
 
 If pinned executable, formal and wire sources disagree, then the conformance tool shall block the affected scope until a recorded ruling names the governing source.
 
@@ -132,7 +132,7 @@ If pinned executable, formal and wire sources disagree, then the conformance too
 - **WHEN** an unresolved disagreement between executable, formal and wire sources is silently overridden to report parity
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-009: Factory receipt blocking
+### Requirement: CL-REQ-009 Factory receipt blocking
 
 If a consumed factory receipt is missing, stale or mismatched, then the release gate shall block each dependent Cardano claim.
 

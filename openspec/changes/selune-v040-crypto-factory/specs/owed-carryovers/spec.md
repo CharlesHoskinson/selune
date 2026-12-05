@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement CFP-015: Queue implementation refinement
+### Requirement: CFP-015 Queue implementation refinement
 
 When preparing the candidate's queue assurance record, the release gate SHALL publish either exact audited production-transition refinement or an OWED record that excludes implementation refinement credit.
 
@@ -24,7 +24,7 @@ When preparing the candidate's queue assurance record, the release gate SHALL pu
 - **WHEN** the gate prepares the candidate evidence record
 - **THEN** a successful refusal control and a published OWED entry satisfy the disclosure gate. The underlying open item retains its disposition
 
-### Requirement CFP-016: Escrow journal obligations
+### Requirement: CFP-016 Escrow journal obligations
 
 When preparing the candidate's token escrow assurance record, the release gate SHALL list each journal obligation separately and withhold closure for each obligation that lacks admitted evidence.
 
@@ -46,7 +46,7 @@ When preparing the candidate's token escrow assurance record, the release gate S
 - **WHEN** the gate prepares the candidate evidence record
 - **THEN** a successful refusal control and a published OWED entry satisfy the disclosure gate. The underlying open item retains its disposition
 
-### Requirement CFP-017: LedgerFlow posting arithmetic
+### Requirement: CFP-017 LedgerFlow posting arithmetic
 
 When preparing the candidate's LedgerFlow assurance record, the release gate SHALL identify every public posting path and disclose each unresolved machine-integer overflow obligation as OWED.
 
@@ -68,7 +68,7 @@ When preparing the candidate's LedgerFlow assurance record, the release gate SHA
 - **WHEN** the gate prepares the candidate evidence record
 - **THEN** a successful refusal control and a published OWED entry satisfy the disclosure gate. The underlying open item retains its disposition
 
-### Requirement CFP-018: Live fleet benchmarks
+### Requirement: CFP-018 Live fleet benchmarks
 
 When preparing the fleet benchmark release record, the benchmark publisher SHALL bind each measured throughput or operating-cost claim to a live multi-host receipt or mark the unmeasured claim OWED.
 
@@ -90,7 +90,7 @@ When preparing the fleet benchmark release record, the benchmark publisher SHALL
 - **WHEN** the gate prepares the candidate evidence record
 - **THEN** a successful refusal control and a published OWED entry satisfy the disclosure gate. The underlying open item retains its disposition
 
-### Requirement CFP-019: Sandbox and external MCP qualification
+### Requirement: CFP-019 Sandbox and external MCP qualification
 
 When preparing the sandbox release record, the release gate SHALL require independent adversarial sandbox coverage for a sandbox coverage claim and disclose the missing scope as OWED.
 
@@ -106,7 +106,7 @@ When preparing the sandbox release record, the release gate SHALL require indepe
 - **WHEN** the gate prepares the candidate sandbox record
 - **THEN** the gate withholds the adversarial coverage claim and publishes the missing scope as OWED
 
-### Requirement CFP-023: Independent MCP client conformance
+### Requirement: CFP-023 Independent MCP client conformance
 
 When preparing the MCP release record, the release gate SHALL require an independent client conformance receipt for the pinned protocol revision or disclose the missing coverage as OWED.
 

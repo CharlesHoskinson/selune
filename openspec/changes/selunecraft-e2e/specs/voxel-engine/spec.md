@@ -5,7 +5,7 @@ Pure-MoonBit deterministic voxel world generation, face-culled smooth-AO chunk m
 
 ## ADDED Requirements
 
-### Requirement: Deterministic 49-chunk voxel world generation (SC-001)
+### Requirement: SC-001 Deterministic 49-chunk voxel world generation
 When initialized with a 64-bit seed, the SeluneCraft world generator SHALL construct 49 deterministic chunks totaling 602112 voxels across 13 block types and mark adjacent chunks dirty for every boundary block edit.
 
 #### Scenario: Identical seeds yield identical world hashes
@@ -18,7 +18,7 @@ When initialized with a 64-bit seed, the SeluneCraft world generator SHALL const
 - **WHEN** `World::set_block` modifies a voxel at chunk edge `x = 16`
 - **THEN** both chunk `(1, cz)` and neighbor chunk `(0, cz)` are marked dirty
 
-### Requirement: Face-culled chunk mesher with smooth 4-corner AO (SC-002)
+### Requirement: SC-002 Face-culled chunk mesher with smooth 4-corner AO
 When meshing a dirty chunk, the SeluneCraft chunk mesher SHALL emit 9-float vertices into separate solid and water buffers, cull internal opaque neighbor faces, and compute 4-corner smooth ambient occlusion with diagonal flip.
 
 #### Scenario: Internal opaque faces are culled
@@ -31,7 +31,7 @@ When meshing a dirty chunk, the SeluneCraft chunk mesher SHALL emit 9-float vert
 - **WHEN** `mesh_chunk` runs
 - **THEN** top water faces enter the `water` buffer while opaque terrain faces enter the `solid` buffer
 
-### Requirement: Swept AABB physics and 3D DDA voxel raycasting (SC-003)
+### Requirement: SC-003 Swept AABB physics and 3D DDA voxel raycasting
 When stepping player movement or raycasting up to 7.0 blocks, the SeluneCraft physics engine SHALL resolve per-axis swept AABB collisions, reject breaking bedrock block 12, and reject placing a block overlapping the player bounding box.
 
 #### Scenario: Bedrock cannot be broken
@@ -44,7 +44,7 @@ When stepping player movement or raycasting up to 7.0 blocks, the SeluneCraft ph
 - **WHEN** `place_target` attempts to place a solid block inside the player AABB
 - **THEN** the return value is `0` and no block is placed inside the player
 
-### Requirement: MoonBit-to-JavaScript ESM engine bridge (SC-004)
+### Requirement: SC-004 MoonBit-to-JavaScript ESM engine bridge
 When compiled for the browser JavaScript target, the SeluneCraft web bridge SHALL export all 9 engine functions returning JSON HUD state, chunk mesh payloads, and benchmark metrics.
 
 #### Scenario: Bridge lifecycle executes deterministically

@@ -5,7 +5,7 @@ Collapsible real-time frame and engine telemetry drawer (`[B]`) plus interactive
 
 ## ADDED Requirements
 
-### Requirement: Collapsible real-time benchmark drawer (SC-005)
+### Requirement: SC-005 Collapsible real-time benchmark drawer
 When the operator toggles the B benchmark hotkey or button, the SeluneCraft benchmark HUD SHALL display 10 Hz rolling 120-frame FPS, p50/p95/p99 frame time sparkline, MoonBit step and mesh timings, quad counts, culling ratio, draw calls, and verified Selune telemetry.
 
 #### Scenario: Hotkey toggles drawer visibility without interrupting play
@@ -18,7 +18,7 @@ When the operator toggles the B benchmark hotkey or button, the SeluneCraft benc
 - **WHEN** the operator inspects the drawer footer strip
 - **THEN** the strip reports `MoonBit 1.0 RC1`, `19.99M Veil States`, `14/14 Lean Proofs`, `1M DST`, and `-70.7% Cost (M8)`
 
-### Requirement: Interactive MoonBit micro-benchmark kernel (SC-006)
+### Requirement: SC-006 Interactive MoonBit micro-benchmark kernel
 When invoked with a positive iteration count, the SeluneCraft micro-benchmark kernel SHALL execute deterministic raycasts, physics steps, and chunk remeshes in MoonBit and return exact operation and quad counts as JSON.
 
 #### Scenario: Micro-benchmark executes deterministic workload

@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement CFP-001: Matched benchmark modes
+### Requirement: CFP-001 Matched benchmark modes
 
 When comparing signing performance, the benchmark runner SHALL pair rows only where the recorded blinding posture, nonce derivation and measurement boundary of both engines match in the registered mode.
 
@@ -18,7 +18,7 @@ When comparing signing performance, the benchmark runner SHALL pair rows only wh
 - **WHEN** the runner prepares a matched table
 - **THEN** the runner omits that pair from the mode and reports the reason
 
-### Requirement CFP-002: Reference dispatch and library identity
+### Requirement: CFP-002 Reference dispatch and library identity
 
 When publishing an OpenSSL comparison, the receipt generator SHALL bind the observed provider modules, active backend and SHA-256 of every mapped cryptographic library image, or of the executable when statically linked, to the compared process.
 
@@ -34,7 +34,7 @@ When publishing an OpenSSL comparison, the receipt generator SHALL bind the obse
 - **WHEN** the observer checks the controlled configuration and binds the exact run
 - **THEN** the dispatch control detects the backend change and a mismatched digest blocks a qualified comparison
 
-### Requirement CFP-003: Blinded native custody qualification
+### Requirement: CFP-003 Blinded native custody qualification
 
 Where a native signing profile enables blinding, the signer SHALL keep its secret state within the qualified guarded workspace and withhold the signature on entropy or wipe failure.
 
@@ -56,7 +56,7 @@ Where a native signing profile enables blinding, the signer SHALL keep its secre
 - **WHEN** the native wrapper settles the attempt
 - **THEN** the wrapper withholds the signature and returns a typed status
 
-### Requirement CFP-004: Blinded timing matrix
+### Requirement: CFP-004 Blinded timing matrix
 
 When enabling a candidate blinded profile or publishing hardened signing measurements, the release gate SHALL require an artifact-bound timing receipt for each registered architecture and load condition of that profile.
 
@@ -72,7 +72,7 @@ When enabling a candidate blinded profile or publishing hardened signing measure
 - **WHEN** the release evaluates activation or publication
 - **THEN** the gate rejects activation and withholds the hardened claim
 
-### Requirement CFP-020: Production benchmark switch isolation
+### Requirement: CFP-020 Production benchmark switch isolation
 
 The production signing artifact SHALL exclude every benchmark-only posture switch.
 

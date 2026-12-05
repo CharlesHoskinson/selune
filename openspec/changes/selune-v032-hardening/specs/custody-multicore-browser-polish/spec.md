@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement V032-H-027: Authenticated compaction recovery
+### Requirement: V032-H-027 Authenticated compaction recovery
 
 When reopening after journal compaction leaves a superseded WAL, custody SHALL validate its authenticated relation to the replacement, accept a valid history crossing the 31-record boundary and reject any other history.
 
@@ -20,7 +20,7 @@ Evidence ceiling L0. C06-F1. libs/crypto_custody/journal.mbt:2676; libs/crypto_c
 - **WHEN** custody opens the replacement and superseded history
 - **THEN** custody fences the history and publishes no successful recovery or output
 
-### Requirement V032-H-028: Bounded custody hot path
+### Requirement: V032-H-028 Bounded custody hot path
 
 While reserving or settling a native custody attempt, custody SHALL track rollback state with bounded per-attempt work and avoid unmanaged copies of authentication keys.
 
@@ -38,7 +38,7 @@ Evidence ceiling L0. C06-F2. libs/crypto_custody/journal.mbt:2118,2469; libs/cry
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** an unresolved I/O fault fences the route and leaves no unauthenticated rollback path
 
-### Requirement V032-H-029: Provider WAL and directory identity
+### Requirement: V032-H-029 Provider WAL and directory identity
 
 When the filesystem provider changes durable key state, it SHALL use the qualified WAL path and keep file operations bound to the locked directory identity.
 
@@ -56,7 +56,7 @@ Evidence ceiling L0. C06-F3/F5. libs/crypto_custody/provider.mbt:481; libs/crypt
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** an ambiguous commit or directory-identity change returns the declared error or durable fence
 
-### Requirement V032-H-030: Storage-specific custody measurements
+### Requirement: V032-H-030 Storage-specific custody measurements
 
 When reporting durable custody latency, the release SHALL record storage medium, filesystem and mount mode and compare only equivalent flush and anchor semantics.
 
@@ -74,7 +74,7 @@ Evidence ceiling L0. C06-F4. examples/oracles/ecdsa/bench/mbt/native_runner/main
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** unidentified storage or weaker durability blocks the comparison
 
-### Requirement V032-H-031: JasminSf016 custody crash replay
+### Requirement: V032-H-031 JasminSf016 custody crash replay
 
 When qualifying native durable signing, the release SHALL bind modeled one-use reservation, terminal flush and crash-fence checks to implementation fault-replay receipts for the exact candidate.
 
@@ -94,7 +94,7 @@ Evidence ceiling L0. C06-F6. openspec/changes/selune-jasmin-silverfire/obligatio
 
 Closure target. openspec/changes/selune-jasmin-silverfire/obligations.mars / JasminSf016. The owning change records closure after scoped evidence qualifies.
 
-### Requirement V032-H-032: MT-001 worker lifetime and isolation
+### Requirement: V032-H-032 MT-001 worker lifetime and isolation
 
 When a native worker pool starts, the runtime SHALL verify parent identity at bootstrap, use an owned endpoint for lifetime supervision and confirm worker exit on teardown.
 
@@ -114,7 +114,7 @@ Evidence ceiling L0. M-01. libs/silverfire_mt/csrc/sfmt_pool.c:76,84; openspec/c
 
 Closure target. openspec/changes/selune-v030/verification/multicore/obligations.mars / Mt001PosixSpawnProcessIsolationImpl. The owning change records closure after scoped evidence qualifies.
 
-### Requirement V032-H-033: Multicore bounded and release-link checks
+### Requirement: V032-H-033 Multicore bounded and release-link checks
 
 When qualifying the native verification pool, the release SHALL check bounded pool and Schnorr batch properties, exclude test-only command execution from the release TCB and attest the declared public table scope.
 
@@ -132,7 +132,7 @@ Evidence ceiling L2. M-02 through M-05. libs/silverfire_mt/csrc/sfmt_pool.c:426;
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** wrong artifact, test-only export, table digest drift or unmodeled pool property blocks the affected claim
 
-### Requirement V032-H-034: Multicore scheduling qualification
+### Requirement: V032-H-034 Multicore scheduling qualification
 
 When changing multicore scheduling or IPC depth, the release SHALL preserve exact operation results and worker isolation while measuring scheduling changes under matched workload shapes.
 
@@ -150,7 +150,7 @@ Evidence ceiling L0. M-06 and depth-one IPC follow-up. libs/silverfire_mt/mt_nat
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** an exact-result mismatch, lost outcome or teardown fault blocks the change
 
-### Requirement V032-H-035: Pinned browser worker closure
+### Requirement: V032-H-035 Pinned browser worker closure
 
 When a signing or P-256 enrollment worker starts under the hardened profile, the controller SHALL require its complete content-addressed dependency closure and refuse an unpinned worker URL.
 
@@ -170,7 +170,7 @@ Evidence ceiling L0. W-02 through W-04. bindings/wasm-signer/src/worker_controll
 
 Trace. Include p256_enrollment_worker.mjs and its imports in the digest-pinned worker closure.
 
-### Requirement V032-H-036: Browser envelope and wipe scope
+### Requirement: V032-H-036 Browser envelope and wipe scope
 
 When unwrapping a persistent secp256k1 key, the hardened signer SHALL confine plaintext key material to the qualified Wasm memory boundary and finish authenticated unwrap before any signing use.
 
@@ -190,7 +190,7 @@ Evidence ceiling L0. W-01 and status/warm-up follow-ups. bindings/wasm-signer/sr
 
 WasmSign030/047/048/049 remain permanent. This row has no closure or narrowing effect on those host boundaries.
 
-### Requirement V032-H-037: WasmSign051 scoped timing validation
+### Requirement: V032-H-037 WasmSign051 scoped timing validation
 
 When admitting a browser timing record, the release SHALL bind the measurement to the exact Wasm and worker digests, browser profile, workload, sampling policy and detected control.
 
@@ -210,7 +210,7 @@ Evidence ceiling L0. openspec/changes/selune-wasm-signing/obligations.mars:983; 
 
 Closure target. openspec/changes/selune-wasm-signing/obligations.mars / WasmSign051ScopedBrowserTiming. The owning change records closure after scoped evidence qualifies.
 
-### Requirement V032-H-038: Reachability and physical authentication scope
+### Requirement: V032-H-038 Reachability and physical authentication scope
 
 When qualifying a hardened browser profile, the release SHALL verify scoped Wasm instruction reachability, demonstrate the selected deployment can exercise required physical authentication controls and synchronize receipt-derived metadata.
 

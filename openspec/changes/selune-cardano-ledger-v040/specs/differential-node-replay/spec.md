@@ -4,7 +4,7 @@ Compare the same versioned projection on both engines. Keep network and era acti
 
 ## ADDED Requirements
 
-### Requirement CL-REQ-050: Differential vector receipts
+### Requirement: CL-REQ-050 Differential vector receipts
 
 The differential runner shall run the pinned `cardano-ledger-conformance` suite and record the upstream outcome and local outcome for each vector.
 
@@ -20,7 +20,7 @@ The differential runner shall run the pinned `cardano-ledger-conformance` suite 
 - **WHEN** a missing or duplicate ID is hidden by a summary count
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-051: Snapshot identity
+### Requirement: CL-REQ-051 Snapshot identity
 
 When importing a node snapshot, the replay runner shall verify network, genesis, chain point, era, snapshot digest and reference tool identity.
 
@@ -36,7 +36,7 @@ When importing a node snapshot, the replay runner shall verify network, genesis,
 - **WHEN** any one identity field is replaced with a mismatched value
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-052: Contiguous network intervals
+### Requirement: CL-REQ-052 Contiguous network intervals
 
 Where an eligible live interval exists for a network and era cell in the nonempty M1 scope, the replay runner shall process pinned `cardano-node` snapshots and contiguous block ranges from preview, preprod and mainnet and record any fixture-only or missing live eligibility at M1.
 
@@ -52,7 +52,7 @@ Where an eligible live interval exists for a network and era cell in the nonempt
 - **WHEN** a block is missing, an interval crosses networks, an advertised scope is empty, or fixture-only coverage is labeled live
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-053: Complete state projection
+### Requirement: CL-REQ-053 Complete state projection
 
 After each accepted replay block, the replay runner shall compare UTxO roots, reward pots, governance state and the remaining ledger state byte for byte.
 
@@ -68,7 +68,7 @@ After each accepted replay block, the replay runner shall compare UTxO roots, re
 - **WHEN** a valid-looking commitment is produced while a projected component is dropped or changed
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-054: Typed failure parity
+### Requirement: CL-REQ-054 Typed failure parity
 
 When a conformance vector is rejected, the differential runner shall compare typed predicate constructors, nesting, order and canonical payload bytes against upstream.
 
@@ -84,7 +84,7 @@ When a conformance vector is rejected, the differential runner shall compare typ
 - **WHEN** a different payload or ordering is accepted after only the top-level name matches
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-055: Resume and branch rollback
+### Requirement: CL-REQ-055 Resume and branch rollback
 
 When replay resumes or rolls back, the replay runner shall reproduce the reference chain point and state for the selected branch.
 
@@ -100,7 +100,7 @@ When replay resumes or rolls back, the replay runner shall reproduce the referen
 - **WHEN** a checkpoint for a sibling branch is used or orphaned state survives
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-056: First divergence capture
+### Requirement: CL-REQ-056 First divergence capture
 
 If a difference occurs, then the differential runner shall retain the first divergent signal, pre-state, expected result and actual result.
 
@@ -116,7 +116,7 @@ If a difference occurs, then the differential runner shall retain the first dive
 - **WHEN** the report skips the first difference or omits an artifact
 - **THEN** the affected case records a rejection or a detected mismatch and cannot contribute release credit
 
-### Requirement CL-REQ-057: Release parity matrix
+### Requirement: CL-REQ-057 Release parity matrix
 
 When a production parity claim is evaluated, the release gate shall require complete coverage of its pinned era, version, network and target matrix.
 
@@ -138,7 +138,7 @@ When a production parity claim is evaluated, the release gate shall require comp
 - **WHEN** the release gate evaluates the claimed matrix
 - **THEN** the gate refuses to advertise parity for the incomplete scope
 
-### Requirement CL-REQ-058: Nonempty M1 parity matrix
+### Requirement: CL-REQ-058 Nonempty M1 parity matrix
 
 The release gate shall evaluate a nonempty parity matrix pinned at M1 per advertised claim, fail any advertised era, version, network or target that has no admissible cell, require live interval evidence for each advertised live cell, and admit fixture-only Dijkstra evidence only within its separately declared pre-activation scope.
 
@@ -154,7 +154,7 @@ The release gate shall evaluate a nonempty parity matrix pinned at M1 per advert
 - **WHEN** an advertised claim has an empty scope, an advertised era, version, network or target has zero admissible cells, or fixture-only Dijkstra evidence is presented for an advertised live cell
 - **THEN** the release gate fails the affected claim and withholds release credit
 
-### Requirement CL-REQ-059: Field-sensitive state projection
+### Requirement: CL-REQ-059 Field-sensitive state projection
 
 The replay runner shall define its state projection over the consensus ledger state fields admitted by the pinned upstream serializer, ensure that a change to any field in that scope changes the projected bytes, record each excluded derived, index or cache field with its rationale, and pass field-sensitivity controls before any byte-parity claim.
 

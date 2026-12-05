@@ -4,7 +4,7 @@ See the [design](../../design.md) for the admission contract.
 
 ## ADDED Requirements
 
-### Requirement SFC-008: In-Wasm DEK derivation
+### Requirement: SFC-008 In-Wasm DEK derivation
 
 Where a browser profile supplies qualified raw WebAuthn PRF output, the signer SHALL derive the envelope DEK inside Wasm.
 
@@ -20,7 +20,7 @@ Where a browser profile supplies qualified raw WebAuthn PRF output, the signer S
 - **WHEN** the same gate evaluates the control
 - **THEN** A wrong credential or a claim that the route removes key-equivalent JavaScript transit is rejected.
 
-### Requirement SFC-009: Envelope route disclosure
+### Requirement: SFC-009 Envelope route disclosure
 
 When admitting a browser cleanup receipt, the verifier SHALL require route-specific disclosure of PRF, derived DEK, and scalar transit.
 
@@ -36,7 +36,7 @@ When admitting a browser cleanup receipt, the verifier SHALL require route-speci
 - **WHEN** the same gate evaluates the control
 - **THEN** A receipt hides raw PRF transit or attempts to narrow or close WasmSign048. The verifier rejects it.
 
-### Requirement SFC-010: Authenticated envelope version floor
+### Requirement: SFC-010 Authenticated envelope version floor
 
 If an envelope version is below the authenticated WAL minimum, then the signer SHALL reject it before decryption.
 
@@ -52,7 +52,7 @@ If an envelope version is below the authenticated WAL minimum, then the signer S
 - **WHEN** the same gate evaluates the control
 - **THEN** A v1 replay after a committed upgrade produces zero decrypt calls.
 
-### Requirement SFC-011: Exact Chromium build and scope admission
+### Requirement: SFC-011 Exact Chromium build and scope admission
 
 When admitting a scoped browser timing receipt, the release gate SHALL match its runtime and execution scope to the approved Chromium manifest.
 
@@ -68,7 +68,7 @@ When admitting a scoped browser timing receipt, the release gate SHALL match its
 - **WHEN** the same gate evaluates the control
 - **THEN** A changed executable with the same version, page-thread run or permanent boundary upgrade claim leaves the run unmeasured.
 
-### Requirement SFC-027: Explicit legacy migration consent
+### Requirement: SFC-027 Explicit legacy migration consent
 
 If a v1 envelope lacks explicit migration consent, then the signer SHALL reject it before decryption.
 
@@ -84,7 +84,7 @@ If a v1 envelope lacks explicit migration consent, then the signer SHALL reject 
 - **WHEN** the same gate evaluates the control
 - **THEN** Missing consent, an old epoch or use of the default route produces zero legacy decrypt calls.
 
-### Requirement SFC-028: Crash-atomic WAL migration model
+### Requirement: SFC-028 Crash-atomic WAL migration model
 
 While a migration commits across WAL A/B slots, the recovery model SHALL admit only the envelope authorized by the committed generation.
 
@@ -100,7 +100,7 @@ While a migration commits across WAL A/B slots, the recovery model SHALL admit o
 - **WHEN** the same gate evaluates the control
 - **THEN** A mutant publishes before staging or revives v1 after commit. The checker detects the invariant violation.
 
-### Requirement SFC-029: Synchronous DEK bridge wiping
+### Requirement: SFC-029 Synchronous DEK bridge wiping
 
 When WebCrypto returns a wrapped-envelope DEK, the unwrap function SHALL copy and zero-verify the JavaScript bridge before yielding.
 
@@ -116,7 +116,7 @@ When WebCrypto returns a wrapped-envelope DEK, the unwrap function SHALL copy an
 - **WHEN** the same gate evaluates the control
 - **THEN** An inserted await, a returned DEK buffer or an injected copy failure exercises the wipe-before-return gate.
 
-### Requirement SFC-030: Calibrated browser leak control
+### Requirement: SFC-030 Calibrated browser leak control
 
 When admitting a browser timing run, the release gate SHALL require detection of a preregistered minimal-leak control under the measured configuration.
 
@@ -132,7 +132,7 @@ When admitting a browser timing run, the release gate SHALL require detection of
 - **WHEN** the same gate evaluates the control
 - **THEN** A gross control passes while the minimum control survives. The run remains unmeasured.
 
-### Requirement SFC-037: Browser WAL legacy retirement
+### Requirement: SFC-037 Browser WAL legacy retirement
 
 When recovery observes a committed upgrade, the browser signer SHALL retire legacy envelope references from both authenticated WAL slots.
 

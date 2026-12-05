@@ -2,7 +2,7 @@
 
 ## ADDED Requirements
 
-### Requirement V032-H-009: Compound-invalid error precedence
+### Requirement: V032-H-009 Compound-invalid error precedence
 
 When a wire verification input violates multiple checks, Silverfire SHALL return the typed error and C ABI status of the first failing check in the digest-pinned precedence matrix.
 
@@ -20,7 +20,7 @@ Evidence ceiling L0. C02-F01/F02 and C03-R8. libs/crypto_ecdsa/verify.mbt:853,91
 - **WHEN** the candidate result is compared with the matrix
 - **THEN** the changed result blocks the patch release
 
-### Requirement V032-H-010: Early parser and native terminal statuses
+### Requirement: V032-H-010 Early parser and native terminal statuses
 
 When the digest-pinned precedence matrix decides a wire verification result before key use, Silverfire SHALL skip public-key decompression and portable re-verification.
 
@@ -44,7 +44,7 @@ Evidence ceiling L0. C02-F01/F02 and C03-R8. libs/crypto_ecdsa/verify_native.mbt
 - **WHEN** the verifier dispatches each result
 - **THEN** a terminal result returns immediately and an ambiguous result takes at most the single matrix-specified fallback
 
-### Requirement V032-H-011: Shared DER framing kernel
+### Requirement: V032-H-011 Shared DER framing kernel
 
 When parsing DER signatures, Silverfire SHALL use the shared proof-enabled framing kernel and apply each profile's scalar-range, encoding and low-S policy at its defined boundary.
 
@@ -62,7 +62,7 @@ Evidence ceiling L2. C02-F03. libs/crypto_ecdsa/verify.mbt:762,813; libs/crypto_
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** a malformed integer or wrong-profile encoding is rejected with its approved status
 
-### Requirement V032-H-012: Public curve evidence and table errors
+### Requirement: V032-H-012 Public curve evidence and table errors
 
 When qualifying public curve optimizations, Silverfire SHALL check exceptional group cases, scalar decomposition bounds and precomputation construction against their declared independent reference and fail on a rejected table write.
 
@@ -80,7 +80,7 @@ Evidence ceiling L0. C02-F04/F05. libs/crypto_curve/fast_secp256k1.mbt:724; libs
 - **WHEN** the same acceptance check evaluates the control
 - **THEN** a table write or invalid input fault returns an error and leaves the table unavailable
 
-### Requirement V032-H-013: Invalid-input benchmark
+### Requirement: V032-H-013 Invalid-input benchmark
 
 When reporting a verification speed change, the release SHALL publish valid-only, invalid-only and full-corpus timings against a pinned baseline with unchanged per-vector results.
 
