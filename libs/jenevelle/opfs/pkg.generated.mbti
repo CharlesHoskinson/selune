@@ -112,6 +112,7 @@ pub fn ChunkEditController::conflict_snapshot(Self, Int32, Int32) -> ConflictSna
 pub fn ChunkEditController::end_persist_inflight(Self) -> Unit
 pub fn ChunkEditController::in_flight_persist_count(Self) -> Int32
 pub fn ChunkEditController::is_chunk_pinned_dirty(Self, Int32, Int32) -> Bool
+pub fn ChunkEditController::is_edit_in_flight(Self, Int32, Int32) -> Bool
 pub fn ChunkEditController::is_hydrated(Self, Int32, Int32) -> Bool
 pub fn ChunkEditController::is_store_open(Self) -> Bool
 pub fn ChunkEditController::is_writable_refused(Self) -> Bool
@@ -124,6 +125,9 @@ pub fn ChunkEditController::pending_count(Self) -> Int32
 pub fn ChunkEditController::ready_edits(Self, Int64) -> Array[PendingChunkEdit]
 pub fn ChunkEditController::record_conflict_snapshot(Self, ConflictSnapshot) -> Unit
 pub fn ChunkEditController::record_edit(Self, Int32, Int32, Bytes, Int64) -> Result[PendingChunkEdit, OpfsError]
+pub fn ChunkEditController::resolve_conflict_keep_disk(Self, Int32, Int32) -> Bool
+pub fn ChunkEditController::resolve_conflict_overwrite(Self, Int32, Int32, Int64) -> Result[UInt64, OpfsError]
+pub fn ChunkEditController::set_edit_in_flight(Self, Int32, Int32, UInt64) -> Unit
 pub fn ChunkEditController::switch_world(Self, String) -> UInt64
 pub fn ChunkEditController::unsaved_indicator_visible(Self) -> Bool
 pub fn ChunkEditController::when_persists_idle(Self, () -> Unit) -> Unit
@@ -253,6 +257,7 @@ pub(all) enum OpfsError {
   ReadbackMismatch(String)
   CorruptRegion(String)
   AuthorityUnavailable(String)
+  AuthorityMetadataUnavailable(String)
   RevisionExhausted(UInt64)
   IoFailure(String)
   UnsupportedTarget(String)
@@ -265,6 +270,8 @@ pub(all) struct PendingChunkEdit {
   cx : Int32
   cz : Int32
   mut edit_seq : UInt64
+  mut in_flight_seq : UInt64
+  mut conflict_blocked : Bool
   mut target_revision : UInt64
   mut payload : Bytes
   mut retry_count : Int32

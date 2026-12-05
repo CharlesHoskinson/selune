@@ -110,17 +110,27 @@ fn make_glow_sheep_test_glb() -> Bytes {
 }
 
 ///|
-test "SWB3-076 shader catalog has zero u_u_ doubled prefixes, links all 12 programs, uploads AtlasV3, and defers bloom lazily" {
+test "SWB3-076 shader catalog has zero u_u_ doubled prefixes, links all 13 programs, uploads AtlasV3, and defers bloom lazily" {
   let catalog = render_program_catalog()
-  assert_eq(catalog.length(), 12)
+  assert_eq(catalog.length(), 13)
+  let mut has_glb_u_model = false
+  let mut has_atlas_extra_u_atlas = false
   for def in catalog {
     assert_true(!def.vertex_source.is_empty())
     assert_true(!def.fragment_source.is_empty())
     for u in def.uniforms {
       assert_true(u.has_prefix("u_"))
       assert_true(!u.has_prefix("u_u_"))
+      if def.id == RenderProgramId::GlbInstanced && u == "u_model" {
+        has_glb_u_model = true
+      }
+      if def.id == RenderProgramId::AtlasExtra && u == "u_atlas" {
+        has_atlas_extra_u_atlas = true
+      }
     }
   }
+  assert_eq(has_glb_u_model, true)
+  assert_eq(has_atlas_extra_u_atlas, true)
   let arena = match @arena.StagingArena::init(capacity_bytes=1048576) {
     Ok(a) => a
     Err(_) => abort("arena init failed")
@@ -130,7 +140,7 @@ test "SWB3-076 shader catalog has zero u_u_ doubled prefixes, links all 12 progr
     Ok(r) => r
     Err(_) => abort("RendererV3::init failed")
   }
-  assert_eq(renderer.program_count(), 12)
+  assert_eq(renderer.program_count(), 13)
   assert_eq(renderer.atlas_uploaded(), true)
   // Lazy bloom: zero FBOs allocated at init until bloom pass runs (SWB3-017)
   assert_eq(renderer.bloom_is_allocated(), false)
@@ -305,11 +315,20 @@ test "SWB3-077 and SWB3-019 rig_loader matches @entities.compose_pose and surviv
     Some(atex) => assert_eq(atex.ctx_gen, 2)
     None => abort("atlas texture not rebuilt after context restore")
   }
-  // Verify extra live passes enqueue cleanly with bounded capacity
+  // Verify write_model_mat4_to_arena writes a valid non-degenerate TRS matrix (zero alloc)
+  write_model_mat4_to_arena(arena, MODEL_MAT4_ARENA_OFF, 10.0, 20.0, 30.0, 0.0, 0.0, 2.0)
+  assert_eq(arena.read_f32(MODEL_MAT4_ARENA_OFF + 0), Ok((2.0 : Float)))
+  assert_eq(arena.read_f32(MODEL_MAT4_ARENA_OFF + 20), Ok((2.0 : Float)))
+  assert_eq(arena.read_f32(MODEL_MAT4_ARENA_OFF + 40), Ok((2.0 : Float)))
+  assert_eq(arena.read_f32(MODEL_MAT4_ARENA_OFF + 48), Ok((10.0 : Float)))
+  assert_eq(arena.read_f32(MODEL_MAT4_ARENA_OFF + 52), Ok((20.0 : Float)))
+  assert_eq(arena.read_f32(MODEL_MAT4_ARENA_OFF + 56), Ok((30.0 : Float)))
+  assert_eq(arena.read_f32(MODEL_MAT4_ARENA_OFF + 60), Ok((1.0 : Float)))
+  // Verify extra live passes (including textured AtlasExtra tiles) enqueue cleanly
   renderer.begin_live_extras()
   assert_eq(renderer.push_live_extra(EXTRA_KIND_ENTITY, 1.0, 2.0, 3.0, 1.0, 0.9, 0.9, 1.0, 1.0), true)
-  assert_eq(renderer.push_live_extra(EXTRA_KIND_WATER, 4.0, 12.0, 5.0, 1.0, 0.2, 0.5, 0.8, 0.7), true)
-  assert_eq(renderer.push_live_extra(EXTRA_KIND_CRACK_DECAL, 5.0, 12.0, 5.0, 1.01, 0.1, 0.1, 0.1, 0.6), true)
-  assert_eq(renderer.push_live_extra(EXTRA_KIND_HELD_ITEM, 0.4, -0.3, -0.6, 0.3, 0.8, 0.7, 0.4, 1.0), true)
+  assert_eq(renderer.push_live_textured_extra(EXTRA_KIND_WATER, 5, 4.0, 12.0, 5.0, 1.0, 0.2, 0.5, 0.8, 0.7), true)
+  assert_eq(renderer.push_live_textured_extra(EXTRA_KIND_CRACK_DECAL, 62, 5.0, 12.0, 5.0, 1.01, 1.0, 1.0, 1.0, 0.8), true)
+  assert_eq(renderer.push_live_textured_extra(EXTRA_KIND_HELD_ITEM, 3, 0.4, -0.3, -0.6, 0.3, 1.0, 1.0, 1.0, 1.0), true)
   arena.dispose()
 }

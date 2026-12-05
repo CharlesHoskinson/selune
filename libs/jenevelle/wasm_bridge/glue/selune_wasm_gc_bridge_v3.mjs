@@ -291,6 +291,7 @@ export async function loadWasmV3(url, opts = {}) {
   const bridge = createBridgeV3(opts);
   const compileOpts = opts.jsStringBuiltins ? { builtins: ["js-string"], importedStringConstants: "_" } : undefined;
   const res = await fetch(url);
+  if (!res.ok) throw new SeluneBridgeV3Error("WasmFetchFailed", `HTTP ${res.status}`);
   const instObj = (typeof WebAssembly.instantiateStreaming === "function" && res.headers?.get("content-type")?.includes("wasm"))
     ? await WebAssembly.instantiateStreaming(res, bridge.imports, compileOpts)
     : await WebAssembly.instantiate(await res.arrayBuffer(), bridge.imports, compileOpts);

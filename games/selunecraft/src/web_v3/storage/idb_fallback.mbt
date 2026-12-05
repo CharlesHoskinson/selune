@@ -7,11 +7,20 @@ pub struct IdbFallbackAdapter[I] {
   priv port : I
   priv mut opened : Bool
   priv mut available : Bool
+  priv mut fail_next_authority_write : Bool
 }
 
 ///|
 pub fn[I] IdbFallbackAdapter::new(port : I) -> IdbFallbackAdapter[I] {
-  { port, opened: false, available: true }
+  { port, opened: false, available: true, fail_next_authority_write: false }
+}
+
+///|
+pub fn[I] IdbFallbackAdapter::set_fail_next_authority_write(
+  self : IdbFallbackAdapter[I],
+  fail : Bool,
+) -> Unit {
+  self.fail_next_authority_write = fail
 }
 
 ///|
@@ -105,8 +114,25 @@ pub fn[I : @jidb.IndexedDbPort] IdbFallbackAdapter::write_persisted_authority(
   auth : @jopfs.StorageAuthority,
   on_done : (Result[Unit, @jopfs.OpfsError]) -> Unit,
 ) -> @jweb.AbortHandle {
+  if self.fail_next_authority_write {
+    self.fail_next_authority_write = false
+    on_done(
+      Err(
+        AuthorityMetadataUnavailable(
+          "injected authority metadata write failure for " + world_id,
+        ),
+      ),
+    )
+    return @jweb.AbortHandle::noop()
+  }
   if !self.available || !self.opened {
-    on_done(Ok(()))
+    on_done(
+      Err(
+        AuthorityMetadataUnavailable(
+          "authority metadata store unavailable for " + world_id,
+        ),
+      ),
+    )
     return @jweb.AbortHandle::noop()
   }
   let key = @jidb.StringKey("authority:" + world_id)
@@ -120,7 +146,7 @@ pub fn[I : @jidb.IndexedDbPort] IdbFallbackAdapter::write_persisted_authority(
   @jidb.IndexedDbPort::run_tx(self.port, plan, fn(res) {
     match res {
       Ok(_) => on_done(Ok(()))
-      Err(e) => on_done(Err(IoFailure(@debug.to_string(e))))
+      Err(e) => on_done(Err(AuthorityMetadataUnavailable(@debug.to_string(e))))
     }
   })
 }

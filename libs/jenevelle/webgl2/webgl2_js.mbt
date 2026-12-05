@@ -60,6 +60,27 @@ extern "js" fn js_gl_detach_context_listeners(ch : Int) -> Unit =
   #| }
 
 ///|
+extern "js" fn js_gl_release_canvas(ch : Int) -> Unit =
+  #| (ch) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   if (!reg || ch <= 0) return;
+  #|   if (reg.canvases) reg.canvases.delete(ch);
+  #| }
+
+///|
+extern "js" fn js_gl_registry_count_kind(kind : Int) -> Int =
+  #| (kind) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   if (!reg) return 0;
+  #|   if (kind === 0) return reg.canvases ? reg.canvases.size : 0;
+  #|   if (kind === 1) return reg.ctxs ? reg.ctxs.size : 0;
+  #|   if (kind === 2) return reg.objs ? reg.objs.size : 0;
+  #|   if (kind === 3) return reg.progUniforms ? reg.progUniforms.size : 0;
+  #|   if (kind === 4) return reg.ctxListeners ? reg.ctxListeners.size : 0;
+  #|   return 0;
+  #| }
+
+///|
 extern "js" fn js_gl_purge_context_objs(gh : Int, remove_ctx : Bool) -> Unit =
   #| (gh, removeCtx) => {
   #|   const reg = globalThis.__jv3_gl;
@@ -214,6 +235,7 @@ extern "js" fn js_gl_buffer_data(
   #|   const gl = reg && reg.ctxs.get(gh);
   #|   const buf = reg && reg.objs.get(bh);
   #|   if (!gl || !buf) return false;
+  #|   if (target === gl.ELEMENT_ARRAY_BUFFER) gl.bindVertexArray(null);
   #|   gl.bindBuffer(target, buf);
   #|   gl.bufferData(target, src, usage, src_off, byte_len);
   #|   return true;
@@ -234,6 +256,7 @@ extern "js" fn js_gl_buffer_sub_data(
   #|   const gl = reg && reg.ctxs.get(gh);
   #|   const buf = reg && reg.objs.get(bh);
   #|   if (!gl || !buf) return false;
+  #|   if (target === gl.ELEMENT_ARRAY_BUFFER) gl.bindVertexArray(null);
   #|   gl.bindBuffer(target, buf);
   #|   gl.bufferSubData(target, dst_off, src, src_off, byte_len);
   #|   return true;
@@ -258,6 +281,7 @@ extern "js" fn js_gl_bind_packed_uvec2(
   #|   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   #|   gl.enableVertexAttribArray(loc);
   #|   gl.vertexAttribIPointer(loc, 2, gl.UNSIGNED_INT, stride, offset);
+  #|   gl.bindVertexArray(null);
   #|   return true;
   #| }
 
@@ -280,6 +304,7 @@ extern "js" fn js_gl_draw_arrays_instanced(
   #|   gl.useProgram(prog);
   #|   gl.bindVertexArray(vao);
   #|   gl.drawArraysInstanced(mode, first, count, ic);
+  #|   gl.bindVertexArray(null);
   #|   return true;
   #| }
 
@@ -303,6 +328,7 @@ extern "js" fn js_gl_draw_elements_instanced(
   #|   gl.useProgram(prog);
   #|   gl.bindVertexArray(vao);
   #|   gl.drawElementsInstanced(mode, count, idx_type, offset, ic);
+  #|   gl.bindVertexArray(null);
   #|   return true;
   #| }
 
@@ -407,6 +433,7 @@ pub fn BrowserWebGL2Port::is_live(self : BrowserWebGL2Port) -> Bool {
 pub fn BrowserWebGL2Port::dispose_port(self : BrowserWebGL2Port) -> Unit {
   if self.canvas_handle > 0 {
     js_gl_detach_context_listeners(self.canvas_handle)
+    js_gl_release_canvas(self.canvas_handle)
   }
   if self.gl_handle > 0 {
     js_gl_purge_context_objs(self.gl_handle, true)
@@ -414,6 +441,7 @@ pub fn BrowserWebGL2Port::dispose_port(self : BrowserWebGL2Port) -> Unit {
   self.disposed = true
   self.bootstrapped = false
   self.lost = true
+  self.canvas_handle = 0
   self.gl_handle = 0
 }
 
@@ -473,6 +501,19 @@ pub fn BrowserWebGL2Port::registry_object_count(
     js_gl_registry_obj_count(self.gl_handle)
   } else {
     0
+  }
+}
+
+///|
+pub fn BrowserWebGL2Port::registry_counts(
+  _self : BrowserWebGL2Port,
+) -> RegistryCounts {
+  {
+    canvases: js_gl_registry_count_kind(0),
+    contexts: js_gl_registry_count_kind(1),
+    objects: js_gl_registry_count_kind(2),
+    program_uniform_sets: js_gl_registry_count_kind(3),
+    context_listeners: js_gl_registry_count_kind(4),
   }
 }
 
@@ -1239,6 +1280,7 @@ extern "js" fn js_gl_draw_arrays_bound(gh : Int, vh : Int, mode : Int, first : I
   #|   if (!gl || !vao) return;
   #|   gl.bindVertexArray(vao);
   #|   gl.drawArrays(mode, first, count);
+  #|   gl.bindVertexArray(null);
   #| }
 
 ///|
@@ -1410,6 +1452,43 @@ pub fn BrowserWebGL2Port::bind_pos_norm_vao(
 }
 
 ///|
+extern "js" fn js_gl_bind_pos_uv_norm_vao(
+  gh : Int,
+  vh : Int,
+  bh : Int,
+) -> Bool =
+  #| (gh, vh, bh) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   const vao = reg && reg.objs.get(vh);
+  #|   const buf = reg && reg.objs.get(bh);
+  #|   if (!gl || !vao || !buf) return false;
+  #|   gl.bindVertexArray(vao);
+  #|   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  #|   gl.enableVertexAttribArray(0);
+  #|   gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+  #|   gl.enableVertexAttribArray(1);
+  #|   gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 32, 12);
+  #|   gl.enableVertexAttribArray(2);
+  #|   gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 32, 20);
+  #|   gl.bindVertexArray(null);
+  #|   return true;
+  #| }
+
+///|
+pub fn BrowserWebGL2Port::bind_pos_uv_norm_vao(
+  self : BrowserWebGL2Port,
+  vao : GpuHandle,
+  vbo : GpuHandle,
+) -> Bool {
+  if self.gl_handle > 0 {
+    js_gl_bind_pos_uv_norm_vao(self.gl_handle, vao.slot, vbo.slot)
+  } else {
+    false
+  }
+}
+
+///|
 extern "js" fn js_gl_bind_tex_unit(gh : Int, unit : Int, th : Int) -> Unit =
   #| (gh, unit, th) => {
   #|   const reg = globalThis.__jv3_gl;
@@ -1445,6 +1524,7 @@ extern "js" fn js_gl_draw_elements_bound(
   #|   if (!gl || !vao) return;
   #|   gl.bindVertexArray(vao);
   #|   gl.drawElements(mode, count, idxType, off);
+  #|   gl.bindVertexArray(null);
   #| }
 
 ///|

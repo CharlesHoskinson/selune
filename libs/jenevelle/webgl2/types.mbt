@@ -187,6 +187,28 @@ pub(all) enum ScenePass {
 }
 
 ///|
+/// Live host registry entry counts for canvas/context/object/uniform leak checks (`SWB3-012`).
+#derive(Eq, Debug)
+pub(all) struct RegistryCounts {
+  canvases : Int
+  contexts : Int
+  objects : Int
+  program_uniform_sets : Int
+  context_listeners : Int
+}
+
+///|
+pub fn RegistryCounts::zero() -> RegistryCounts {
+  {
+    canvases: 0,
+    contexts: 0,
+    objects: 0,
+    program_uniform_sets: 0,
+    context_listeners: 0,
+  }
+}
+
+///|
 /// Per-frame allocation and draw-call telemetry (`SWB3-015`, `SWB3-018`).
 #derive(Eq, Debug)
 pub(all) struct AllocStats {

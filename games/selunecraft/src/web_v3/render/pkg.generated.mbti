@@ -30,9 +30,15 @@ pub const MAX_LIVE_EXTRAS : Int32 = 128
 
 pub const MAX_RIG_PARTS : Int32 = 16
 
+pub const MODEL_MAT4_ARENA_OFF : Int32 = 320
+
 pub const RENDER_INSTANCE_BYTES : Int32 = 64
 
 pub const SUBCHUNKS_PER_COLUMN : Int32 = 3
+
+pub fn atlas_extra_fs() -> String
+
+pub fn atlas_extra_vs() -> String
 
 pub fn bind_rig_manifest(@webgl2.GlbAsset, @entities.PartsManifest, pivot_only_parts? : Array[String]) -> Result[BoundRig, @webgl2.GlbError]
 
@@ -51,6 +57,8 @@ pub fn packed_terrain_v3_fs() -> String
 pub fn packed_terrain_v3_vs() -> String
 
 pub fn render_program_catalog() -> Array[RenderProgramDef]
+
+pub fn write_model_mat4_to_arena(@arena.StagingArena, Int32, Double, Double, Double, Double, Double, Double) -> Unit
 
 // Errors
 
@@ -121,6 +129,7 @@ pub(all) enum RenderProgramId {
   Water
   CrackDecal
   GlbInstanced
+  AtlasExtra
   Mob
   Item
   Gear
@@ -156,7 +165,9 @@ pub struct RendererV3 {
   mut total_quads : Int32
   mut wire_vao : @webgl2.GpuHandle?
   mut orb_vao : @webgl2.GpuHandle?
+  mut textured_cube_vao : @webgl2.GpuHandle?
   extra_kind : FixedArray[Int32]
+  extra_tile : FixedArray[Int32]
   extra_x : FixedArray[Double]
   extra_y : FixedArray[Double]
   extra_z : FixedArray[Double]
@@ -178,12 +189,14 @@ pub fn RendererV3::frames_rendered(Self) -> Int32
 pub fn RendererV3::glb_asset_count(Self) -> Int32
 pub fn[P : @webgl2.WebGL2Port] RendererV3::init(P, @arena.StagingArena, Int32, Int32) -> Result[Self, @webgl2.GlError]
 pub fn RendererV3::init_live_primitives(Self, @webgl2.BrowserWebGL2Port) -> Unit
+pub fn RendererV3::init_live_primitives_checked(Self, @webgl2.BrowserWebGL2Port) -> Result[Int32, @webgl2.GlError]
 pub fn RendererV3::max_frame_allocs(Self) -> Int32
 pub fn[P : @webgl2.WebGL2Port] RendererV3::on_context_restored(Self, P) -> Result[Int32, @webgl2.GlError]
 pub fn RendererV3::on_context_restored_live(Self, @webgl2.BrowserWebGL2Port) -> Result[Int32, @webgl2.GlError]
 pub fn RendererV3::program_count(Self) -> Int32
 pub fn RendererV3::program_handle(Self, RenderProgramId) -> @webgl2.GpuHandle?
 pub fn RendererV3::push_live_extra(Self, Int32, Double, Double, Double, Double, Double, Double, Double, Double) -> Bool
+pub fn RendererV3::push_live_textured_extra(Self, Int32, Int32, Double, Double, Double, Double, Double, Double, Double, Double) -> Bool
 pub fn[P : @webgl2.WebGL2Port] RendererV3::register_glb_bytes(Self, P, String, Bytes) -> Result[@webgl2.GlbGpuAsset, @webgl2.GlError]
 pub fn[P : @webgl2.WebGL2Port] RendererV3::render_frame(Self, P, RenderFrameInput) -> Result[RenderFrameStats, @webgl2.GlError]
 pub fn RendererV3::render_live_v3_scene(Self, @webgl2.BrowserWebGL2Port, Int32, Int32, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Bool, Int32, Int32, Int32) -> (Int32, Int32)

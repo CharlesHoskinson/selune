@@ -158,6 +158,11 @@ pub fn host_storage_set(_key : String, _val : String) -> Unit {
 }
 
 ///|
+pub fn host_storage_set_checked(_key : String, _val : String) -> Bool {
+  true
+}
+
+///|
 pub fn host_el_set_text(_id : String, _text : String) -> Unit {
   ()
 }
@@ -395,6 +400,15 @@ pub fn host_expose_runtime_bridge(
 pub fn host_bind_api_method(
   _global_name : String,
   _method_name : String,
+  _op_name : String,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn host_bind_window_getter(
+  _global_name : String,
+  _prop_name : String,
   _op_name : String,
 ) -> Unit {
   ()

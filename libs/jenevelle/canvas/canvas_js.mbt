@@ -172,6 +172,10 @@ extern "js" fn js_host_storage_set(key : String, val : String) -> Unit =
   #| (k, v) => { try { window.localStorage.setItem(k, v); } catch (_) {} }
 
 ///|
+extern "js" fn js_host_storage_set_checked(key : String, val : String) -> Bool =
+  #| (k, v) => { try { window.localStorage.setItem(k, v); return true; } catch (_) { return false; } }
+
+///|
 extern "js" fn js_host_el_set_text(id : String, txt : String) -> Unit =
   #| (id, txt) => { const e = document.getElementById(id); if (e && e.textContent !== txt) e.textContent = txt; }
 
@@ -373,7 +377,7 @@ extern "js" fn js_host_on_wheel(cb : (Double) -> Unit) -> Unit =
   #| (cb) => { window.addEventListener("wheel", (e) => cb(Number(e.deltaY || 0)), { passive: true }); }
 
 ///|
-/// App-agnostic global host bridge registration (Codex P2-15: caller supplies `global_name` and method names).
+/// App-agnostic global host bridge registration (Audit P2-15: caller supplies `global_name` and method names).
 extern "js" fn js_host_expose_runtime_bridge(
   global_name : String,
   is_playing_fn : () -> Bool,
@@ -411,7 +415,7 @@ extern "js" fn js_host_expose_runtime_bridge(
   #|       loadChunk(cx | 0, cz | 0, (found, rev, bytes) => resolve({ ok: true, found: Boolean(found), revision: rev, byteLength: bytes ? bytes.length : 0, bytes: found ? bytes : null }));
   #|     }),
   #|     saveWorld: () => new Promise((resolve) => {
-  #|       saveWorld((bytes) => resolve({ ok: true, bytes: bytes | 0 }));
+  #|       saveWorld((bytes) => resolve({ ok: (bytes | 0) > 0, bytes: bytes | 0 }));
   #|     }),
   #|     dispatch: callJson,
   #|   };
@@ -429,6 +433,25 @@ extern "js" fn js_host_bind_api_method(
   #|   if (api && typeof api.dispatch === "function") {
   #|     api[m] = (...args) => api.dispatch(op, args.length <= 1 ? args[0] : args);
   #|   }
+  #| }
+
+///|
+extern "js" fn js_host_bind_window_getter(
+  global_name : String,
+  prop_name : String,
+  op_name : String,
+) -> Unit =
+  #| (g, p, op) => {
+  #|   try {
+  #|     Object.defineProperty(window, p, {
+  #|       configurable: true,
+  #|       enumerable: false,
+  #|       get() {
+  #|         const api = window[g];
+  #|         return api && typeof api.dispatch === "function" ? api.dispatch(op, "") : null;
+  #|       },
+  #|     });
+  #|   } catch (_) {}
   #| }
 
 ///|
@@ -474,6 +497,11 @@ pub fn host_storage_get(key : String) -> String {
 ///|
 pub fn host_storage_set(key : String, val : String) -> Unit {
   js_host_storage_set(key, val)
+}
+
+///|
+pub fn host_storage_set_checked(key : String, val : String) -> Bool {
+  js_host_storage_set_checked(key, val)
 }
 
 ///|
@@ -723,4 +751,13 @@ pub fn host_bind_api_method(
   op_name : String,
 ) -> Unit {
   js_host_bind_api_method(global_name, method_name, op_name)
+}
+
+///|
+pub fn host_bind_window_getter(
+  global_name : String,
+  prop_name : String,
+  op_name : String,
+) -> Unit {
+  js_host_bind_window_getter(global_name, prop_name, op_name)
 }

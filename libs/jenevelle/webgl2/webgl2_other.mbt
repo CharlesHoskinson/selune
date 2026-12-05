@@ -100,6 +100,13 @@ pub fn BrowserWebGL2Port::registry_object_count(
 }
 
 ///|
+pub fn BrowserWebGL2Port::registry_counts(
+  _self : BrowserWebGL2Port,
+) -> RegistryCounts {
+  RegistryCounts::zero()
+}
+
+///|
 fn BrowserWebGL2Port::headless_err(self : BrowserWebGL2Port) -> GlError {
   if self.disposed || self.lost || self.arena.is_disposed() {
     GlError::ContextLost
@@ -518,6 +525,15 @@ pub fn BrowserWebGL2Port::uniform_4f(
 
 ///|
 pub fn BrowserWebGL2Port::bind_pos_norm_vao(
+  _self : BrowserWebGL2Port,
+  _vao : GpuHandle,
+  _vbo : GpuHandle,
+) -> Bool {
+  false
+}
+
+///|
+pub fn BrowserWebGL2Port::bind_pos_uv_norm_vao(
   _self : BrowserWebGL2Port,
   _vao : GpuHandle,
   _vbo : GpuHandle,

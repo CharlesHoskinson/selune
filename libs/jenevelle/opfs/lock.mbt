@@ -345,6 +345,8 @@ pub(all) struct PendingChunkEdit {
   cx : Int
   cz : Int
   mut edit_seq : UInt64
+  mut in_flight_seq : UInt64
+  mut conflict_blocked : Bool
   mut target_revision : UInt64
   mut payload : Bytes
   mut retry_count : Int
@@ -470,6 +472,96 @@ pub fn ChunkEditController::record_conflict_snapshot(
   snap : ConflictSnapshot,
 ) -> Unit {
   self.conflicts.set(chunk_coord_key(snap.cx, snap.cz), snap)
+}
+
+///|
+/// Marks `(cx, cz)` as currently in flight for `seq` (or `0UL` when settled)
+/// so `ready_edits` skips active in-flight edits and avoids 4ms re-dispatch storms (`Audit P1-8`).
+pub fn ChunkEditController::set_edit_in_flight(
+  self : ChunkEditController,
+  cx : Int,
+  cz : Int,
+  seq : UInt64,
+) -> Unit {
+  let key = chunk_coord_key(cx, cz)
+  match self.pending.get(key) {
+    Some(edit) => edit.in_flight_seq = seq
+    None => ()
+  }
+}
+
+///|
+pub fn ChunkEditController::is_edit_in_flight(
+  self : ChunkEditController,
+  cx : Int,
+  cz : Int,
+) -> Bool {
+  let key = chunk_coord_key(cx, cz)
+  match self.pending.get(key) {
+    Some(edit) => edit.in_flight_seq > 0UL
+    None => false
+  }
+}
+
+///|
+/// Explicitly resolves a preserved conflict by adopting the disk revision & dropping the local edit.
+pub fn ChunkEditController::resolve_conflict_keep_disk(
+  self : ChunkEditController,
+  cx : Int,
+  cz : Int,
+) -> Bool {
+  let key = chunk_coord_key(cx, cz)
+  match self.conflicts.get(key) {
+    None => false
+    Some(snap) => {
+      self.known_revs.set(key, snap.disk_revision)
+      self.hydrated.set(key, true)
+      self.conflicts.remove(key)
+      self.pending.remove(key)
+      if self.pending.length() == 0 {
+        self.has_failed_write = false
+      }
+      true
+    }
+  }
+}
+
+///|
+/// Explicitly resolves a preserved conflict by advancing past `disk_revision` so the
+/// local edit can be retried deliberately (NEVER done silently on divergent conflict!).
+pub fn ChunkEditController::resolve_conflict_overwrite(
+  self : ChunkEditController,
+  cx : Int,
+  cz : Int,
+  now_ms : Int64,
+) -> Result[UInt64, OpfsError] {
+  let key = chunk_coord_key(cx, cz)
+  let disk_rev = match self.conflicts.get(key) {
+    Some(snap) => snap.disk_revision
+    None => self.known_revs.get(key).unwrap_or(0UL)
+  }
+  let next_rev = match
+    next_chunk_revision(disk_rev, ceiling=self.revision_ceiling) {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
+  self.hydrated.set(key, true)
+  self.known_revs.set(key, next_rev)
+  self.conflicts.remove(key)
+  match self.pending.get(key) {
+    Some(edit) => {
+      let seq = self.next_edit_seq
+      self.next_edit_seq = self.next_edit_seq + 1UL
+      edit.edit_seq = seq
+      edit.in_flight_seq = 0UL
+      edit.conflict_blocked = false
+      edit.target_revision = next_rev
+      edit.next_retry_ms = now_ms
+      edit.last_error = None
+      Ok(next_rev)
+    }
+    None => Err(IoFailure("no pending edit to overwrite-resolve"))
+  }
 }
 
 ///|
@@ -608,12 +700,18 @@ pub fn ChunkEditController::record_edit(
   self.known_revs.set(key, next_rev)
   let seq = self.next_edit_seq
   self.next_edit_seq = self.next_edit_seq + 1UL
+  let prev_in_flight = match self.pending.get(key) {
+    Some(prev) => prev.in_flight_seq
+    None => 0UL
+  }
   let edit : PendingChunkEdit = {
     world_id: self.world_id,
     world_epoch: self.world_epoch,
     cx,
     cz,
     edit_seq: seq,
+    in_flight_seq: prev_in_flight,
+    conflict_blocked: false,
     target_revision: next_rev,
     payload,
     retry_count: 0,
@@ -626,6 +724,9 @@ pub fn ChunkEditController::record_edit(
 
 ///|
 /// Returns all edits ready to dispatch once the store is open (`SWB3-043`).
+/// Skips edits that are already in flight (`in_flight_seq > 0`) or blocked on an
+/// unresolved divergent conflict (`conflict_blocked == true`) to prevent retry storms
+/// and silent overwrites (`Audit P1-8`, `Audit P1-3`).
 pub fn ChunkEditController::ready_edits(
   self : ChunkEditController,
   now_ms : Int64,
@@ -635,7 +736,10 @@ pub fn ChunkEditController::ready_edits(
     return out
   }
   self.pending.each(fn(_k, edit) {
-    if edit.world_epoch == self.world_epoch && edit.next_retry_ms <= now_ms {
+    if edit.world_epoch == self.world_epoch &&
+      edit.in_flight_seq == 0UL &&
+      !edit.conflict_blocked &&
+      edit.next_retry_ms <= now_ms {
       out.push(edit)
     }
   })
@@ -697,11 +801,18 @@ pub fn ChunkEditController::on_write_outcome(
     return IgnoredStaleEpoch
   }
   let key = chunk_coord_key(cx, cz)
+  // Clear matching in-flight slot now that this attempt settled
+  match self.pending.get(key) {
+    Some(cur) =>
+      if attempted_seq == 0UL || cur.in_flight_seq == attempted_seq {
+        cur.in_flight_seq = 0UL
+      }
+    None => ()
+  }
   // Check if a newer edit superseded this in-flight attempt!
   if attempted_seq > 0UL {
     match self.pending.get(key) {
       Some(latest) if latest.edit_seq > attempted_seq => {
-        // Still advance known_revs if disk moved forward, then drop stale attempt!
         match outcome {
           Durable(revision~, ..) | Unsaved(revision~, ..) => {
             let cur = self.known_revs.get(key).unwrap_or(0UL)
@@ -723,14 +834,15 @@ pub fn ChunkEditController::on_write_outcome(
     }
   }
   match outcome {
-    Durable(revision~, unchanged=_) => {
+    Durable(revision~, unchanged~) => {
       let cur_known = self.known_revs.get(key).unwrap_or(0UL)
       if revision > cur_known {
         self.known_revs.set(key, revision)
       }
+      self.conflicts.remove(key)
       match self.pending.get(key) {
         Some(edit) =>
-          if revision >= edit.target_revision {
+          if revision >= edit.target_revision || unchanged {
             self.pending.remove(key)
           }
         None => ()
@@ -740,15 +852,14 @@ pub fn ChunkEditController::on_write_outcome(
       }
       AcknowledgedDurable(revision)
     }
-    Unsaved(revision~, unchanged=_) => {
-      // Memory-only / UnsavedAuthority: never claim Durable; keep unsaved indicator ON (`SWB3-047`)!
+    Unsaved(revision~, unchanged~) => {
       let cur_known = self.known_revs.get(key).unwrap_or(0UL)
       if revision > cur_known {
         self.known_revs.set(key, revision)
       }
       match self.pending.get(key) {
         Some(edit) =>
-          if revision >= edit.target_revision {
+          if revision >= edit.target_revision || unchanged {
             self.pending.remove(key)
           }
         None => ()
@@ -756,41 +867,24 @@ pub fn ChunkEditController::on_write_outcome(
       AcknowledgedUnsaved(revision)
     }
     RejectedStale(durable_revision~) | RejectedConflict(durable_revision~) => {
+      // NEVER silently bump revision and overwrite another tab's divergent disk edit!
+      // Preserve the conflicting local edit (`conflict_blocked = true`), keep dirty pin
+      // and unsaved indicator ON, and surface `PreserveDiskAndWarn` (`Audit P1-3`, `Audit P2-13`).
       let cur_known = self.known_revs.get(key).unwrap_or(0UL)
       if durable_revision > cur_known {
         self.known_revs.set(key, durable_revision)
       }
-      if !self.hydrated.contains(key) {
-        self.has_failed_write = true
-        match self.pending.get(key) {
-          Some(edit) => {
-            edit.last_error = Some("unhydrated_conflict")
-            edit.next_retry_ms = now_ms + 3000L
-          }
-          None => ()
-        }
-        return PreserveDiskAndWarn(disk_revision=durable_revision)
-      }
-      let next_rev = match
-        next_chunk_revision(durable_revision, ceiling=self.revision_ceiling) {
-        Ok(r) => r
-        Err(_) => {
-          self.has_failed_write = true
-          return PreserveDiskAndWarn(disk_revision=durable_revision)
-        }
-      }
-      self.known_revs.set(key, next_rev)
+      self.has_failed_write = true
       match self.pending.get(key) {
         Some(edit) => {
-          edit.target_revision = next_rev
-          edit.retry_count = edit.retry_count + 1
-          edit.next_retry_ms = now_ms
-          edit.last_error = Some("reconcile_retry")
+          edit.conflict_blocked = true
+          edit.last_error = Some("divergent_disk_conflict")
+          edit.next_retry_ms = now_ms + 3000L
         }
         None => ()
       }
       let _ = attempted_rev
-      ScheduleImmediateRetry(next_rev)
+      PreserveDiskAndWarn(disk_revision=durable_revision)
     }
     Failed(err) => {
       self.has_failed_write = true

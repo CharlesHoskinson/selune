@@ -80,6 +80,13 @@ pub fn BrowserWebGL2Port::registry_object_count(
 }
 
 ///|
+pub fn BrowserWebGL2Port::registry_counts(
+  _self : BrowserWebGL2Port,
+) -> RegistryCounts {
+  RegistryCounts::zero()
+}
+
+///|
 pub fn BrowserWebGL2Port::is_live(self : BrowserWebGL2Port) -> Bool {
   self.bootstrapped &&
   self.inst_id > 0 &&
@@ -1131,6 +1138,32 @@ pub fn BrowserWebGL2Port::bind_pos_norm_vao(
         (b.attrib_pointer)(self.inst_id, self.gl_handle, 0, 3, GL_FLOAT, false, 24, 0)
         (b.enable_attrib)(self.inst_id, self.gl_handle, 1)
         (b.attrib_pointer)(self.inst_id, self.gl_handle, 1, 3, GL_FLOAT, false, 24, 12)
+        (b.bind_vao)(self.inst_id, self.gl_handle, 0)
+        true
+      } else {
+        false
+      }
+    Err(_) => false
+  }
+}
+
+///|
+pub fn BrowserWebGL2Port::bind_pos_uv_norm_vao(
+  self : BrowserWebGL2Port,
+  vao : GpuHandle,
+  vbo : GpuHandle,
+) -> Bool {
+  match self.live_bridge() {
+    Ok(b) =>
+      if vao.ctx_gen == self.ctx_gen && vbo.ctx_gen == self.ctx_gen {
+        (b.bind_vao)(self.inst_id, self.gl_handle, vao.slot)
+        (b.bind_buffer)(self.inst_id, self.gl_handle, GL_ARRAY_BUFFER, vbo.slot)
+        (b.enable_attrib)(self.inst_id, self.gl_handle, 0)
+        (b.attrib_pointer)(self.inst_id, self.gl_handle, 0, 3, GL_FLOAT, false, 32, 0)
+        (b.enable_attrib)(self.inst_id, self.gl_handle, 1)
+        (b.attrib_pointer)(self.inst_id, self.gl_handle, 1, 2, GL_FLOAT, false, 32, 12)
+        (b.enable_attrib)(self.inst_id, self.gl_handle, 2)
+        (b.attrib_pointer)(self.inst_id, self.gl_handle, 2, 3, GL_FLOAT, false, 32, 20)
         (b.bind_vao)(self.inst_id, self.gl_handle, 0)
         true
       } else {

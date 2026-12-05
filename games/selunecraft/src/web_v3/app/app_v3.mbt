@@ -124,11 +124,16 @@ pub struct LiveBrowserApp {
   mut store_open : Bool
   mut world_storage_ready : Bool
   world_ready_waiters : Array[() -> Unit]
+  mut hydration_epoch : Int
   mut in_flight_hydrations : Int
   mut pending_persists : Int
   persist_waiters : Array[() -> Unit]
+  mut retry_timer_id : Int
+  mut last_persist_unsaved : Bool
+  mut last_persist_failed : Bool
   mut worker_started : Bool
   mut playing : Bool
+  mut world_entered_or_loaded : Bool
   mut v3_enabled : Bool
   mut last_raw_state : String
   mut cam_x : Double
@@ -187,10 +192,23 @@ pub struct LiveBrowserApp {
   mut hud_last_placed : Int
   mut hud_last_pos : String
   mut hud_last_target : String
+  mut cur_health : Int
+  mut cur_hunger : Int
+  mut cur_oxygen : Int
+  mut cur_dead : Bool
+  mut cur_death_cause : String
+  mut hud_last_health : Int
+  mut hud_last_hunger : Int
+  mut hud_last_dead : Bool
+  mut vitals_change_gen : Int
   mut last_dirty_gen : Int
   mut active_screen : String
+  mut container_x : Int
+  mut container_y : Int
+  mut container_z : Int
   mut bench_open : Bool
   mut fly_enabled : Bool
+  mut pending_fly_toggle : Bool
   mut selected_mode_creative : Bool
   mut selected_difficulty : Int
   mut mouse_sensitivity : Double
@@ -208,6 +226,10 @@ pub struct LiveBrowserApp {
   mut toast_timer_id : Int
   mut last_reseed_press_ms : Double
   mut glb_manifest_loaded : Bool
+  mut glb_parsed_count : Int
+  mut glb_error_count : Int
+  mut glb_expected_count : Int
+  mut context_restore_errors : Int
 }
 
 ///|
@@ -652,6 +674,159 @@ fn LiveBrowserApp::build_hud_dom(self : LiveBrowserApp) -> Unit {
 }
 
 ///|
+/// Zero-allocation pure-MoonBit JSON field scanner for idle-frame vitals/fly change detection.
+fn json_find_key_value_start(raw : String, key_pat : String) -> Int {
+  let n = raw.length()
+  let m = key_pat.length()
+  if m == 0 || n < m {
+    return -1
+  }
+  let first = key_pat.code_unit_at(0)
+  let limit = n - m
+  let mut i = 0
+  while i <= limit {
+    if raw.code_unit_at(i) == first {
+      let mut j = 1
+      while j < m && raw.code_unit_at(i + j) == key_pat.code_unit_at(j) {
+        j = j + 1
+      }
+      if j == m {
+        let mut p = i + m
+        while p < n &&
+              (raw.code_unit_at(p) == 32 || raw.code_unit_at(p) == 9) {
+          p = p + 1
+        }
+        return p
+      }
+    }
+    i = i + 1
+  }
+  -1
+}
+
+///|
+fn json_scan_int_after(raw : String, key_pat : String, fallback : Int) -> Int {
+  let start = json_find_key_value_start(raw, key_pat)
+  if start < 0 {
+    return fallback
+  }
+  let n = raw.length()
+  let mut p = start
+  let mut neg = false
+  if p < n && raw.code_unit_at(p) == 45 {
+    neg = true
+    p = p + 1
+  }
+  let mut acc = 0
+  let mut seen = false
+  while p < n {
+    let c = raw.code_unit_at(p).to_int()
+    if c >= 48 && c <= 57 {
+      acc = acc * 10 + (c - 48)
+      seen = true
+      p = p + 1
+    } else {
+      break
+    }
+  }
+  if !seen {
+    fallback
+  } else if neg {
+    -acc
+  } else {
+    acc
+  }
+}
+
+///|
+fn json_scan_bool_after(
+  raw : String,
+  key_pat : String,
+  fallback : Bool,
+) -> Bool {
+  let start = json_find_key_value_start(raw, key_pat)
+  if start < 0 || start >= raw.length() {
+    return fallback
+  }
+  let c = raw.code_unit_at(start).to_int()
+  if c == 116 {
+    true
+  } else if c == 102 {
+    false
+  } else {
+    fallback
+  }
+}
+
+///|
+fn utf8_bytes_from_string(s : String) -> Bytes {
+  let n = s.length()
+  let out = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    let cu = s.code_unit_at(i).to_int()
+    out[i] = (if cu <= 127 { cu } else { 63 }).to_byte()
+  }
+  Bytes::from_array(out[:])
+}
+
+///|
+fn LiveBrowserApp::update_vitals_dom(self : LiveBrowserApp) -> Unit {
+  if self.cur_health == self.hud_last_health &&
+    self.cur_hunger == self.hud_last_hunger &&
+    self.cur_dead == self.hud_last_dead {
+    return
+  }
+  self.hud_last_health = self.cur_health
+  self.hud_last_hunger = self.cur_hunger
+  self.hud_last_dead = self.cur_dead
+  self.vitals_change_gen = self.vitals_change_gen + 1
+  @canvas.host_el_set_attr("vitals-hearts", "data-health", self.cur_health.to_string())
+  @canvas.host_el_set_attr("vitals-hunger", "data-hunger", self.cur_hunger.to_string())
+  for i = 0; i < 10; i = i + 1 {
+    let hid = "vital-heart-\{i}"
+    let thresh = (i + 1) * 2
+    if self.cur_health >= thresh {
+      @canvas.host_el_set_text(hid, "♥")
+      @canvas.host_el_set_bg_color(hid, "rgba(239, 68, 68, 0.92)")
+      @canvas.host_el_set_attr(hid, "data-state", "full")
+    } else if self.cur_health == thresh - 1 {
+      @canvas.host_el_set_text(hid, "♥")
+      @canvas.host_el_set_bg_color(hid, "rgba(239, 68, 68, 0.48)")
+      @canvas.host_el_set_attr(hid, "data-state", "half")
+    } else {
+      @canvas.host_el_set_text(hid, "♡")
+      @canvas.host_el_set_bg_color(hid, "rgba(148, 163, 184, 0.16)")
+      @canvas.host_el_set_attr(hid, "data-state", "empty")
+    }
+    let fid = "vital-hunger-\{i}"
+    if self.cur_hunger >= thresh {
+      @canvas.host_el_set_text(fid, "◆")
+      @canvas.host_el_set_bg_color(fid, "rgba(245, 158, 11, 0.92)")
+      @canvas.host_el_set_attr(fid, "data-state", "full")
+    } else if self.cur_hunger == thresh - 1 {
+      @canvas.host_el_set_text(fid, "◆")
+      @canvas.host_el_set_bg_color(fid, "rgba(245, 158, 11, 0.48)")
+      @canvas.host_el_set_attr(fid, "data-state", "half")
+    } else {
+      @canvas.host_el_set_text(fid, "◇")
+      @canvas.host_el_set_bg_color(fid, "rgba(148, 163, 184, 0.16)")
+      @canvas.host_el_set_attr(fid, "data-state", "empty")
+    }
+  }
+  @canvas.host_el_set_hidden("screen-death", !self.cur_dead)
+  if self.cur_dead {
+    self.close_active_screen()
+    self.clear_keys()
+    let cause = if self.cur_death_cause.length() > 0 {
+      self.cur_death_cause
+    } else {
+      "You perished beneath the moonlit sky."
+    }
+    @canvas.host_el_set_text("death-cause", cause)
+  }
+}
+
+///|
 fn LiveBrowserApp::sync_state_from_json(
   self : LiveBrowserApp,
   raw : String,
@@ -737,6 +912,25 @@ fn LiveBrowserApp::sync_state_from_json(
         self.hud_last_target = target_str
         @canvas.host_el_set_text("hud-target", target_str)
       }
+      // Sync engine-authoritative flight & survival vitals/death (`Audit P1-1`, `Audit P0-1/P1-3/P2-23`)
+      let eng_flying = json_bool_or(obj, "flying", self.fly_enabled)
+      if eng_flying != self.fly_enabled {
+        self.fly_enabled = eng_flying
+        @canvas.host_el_set_attr(
+          "btn-fly",
+          "aria-pressed",
+          if eng_flying { "true" } else { "false" },
+        )
+      }
+      self.cur_health = json_num_or(obj, "health", self.cur_health.to_double()).to_int()
+      self.cur_hunger = json_num_or(obj, "hunger", self.cur_hunger.to_double()).to_int()
+      self.cur_oxygen = json_num_or(obj, "oxygen", self.cur_oxygen.to_double()).to_int()
+      self.cur_dead = json_bool_or(obj, "dead", self.cur_dead)
+      match obj.get("deathCause") {
+        Some(String(dc)) => self.cur_death_cause = dc
+        _ => ()
+      }
+      self.update_vitals_dom()
     }
     _ => ()
   }
@@ -792,11 +986,25 @@ fn LiveBrowserApp::upload_chunk_column(
 }
 
 ///|
+///|
+fn LiveBrowserApp::stop_retry_timer(self : LiveBrowserApp) -> Unit {
+  if self.retry_timer_id > 0 {
+    @canvas.host_clear_interval(self.retry_timer_id)
+    self.retry_timer_id = 0
+  }
+}
+
+///|
 fn LiveBrowserApp::note_persist_done(self : LiveBrowserApp) -> Unit {
   if self.pending_persists > 0 {
     self.pending_persists = self.pending_persists - 1
   }
-  if self.pending_persists == 0 && self.persist_waiters.length() > 0 {
+  if self.pending_persists == 0 && self.session.pending_count() == 0 {
+    self.stop_retry_timer()
+  }
+  if self.pending_persists == 0 &&
+    self.session.pending_count() == 0 &&
+    self.persist_waiters.length() > 0 {
     let waiters : Array[() -> Unit] = []
     for cb in self.persist_waiters {
       waiters.push(cb)
@@ -809,15 +1017,104 @@ fn LiveBrowserApp::note_persist_done(self : LiveBrowserApp) -> Unit {
 }
 
 ///|
+fn LiveBrowserApp::handle_persist_result(
+  self : LiveBrowserApp,
+  res : @storage_v3.PersistResult,
+) -> Unit {
+  match res {
+    @storage_v3.PersistedDurable(_)
+    | @storage_v3.ReconciledAndPersisted(_, ..)
+    | @storage_v3.PersistSuperseded
+    | @storage_v3.PersistIgnoredStaleEpoch => self.note_persist_done()
+    @storage_v3.PersistedUnsaved(_) => {
+      self.last_persist_unsaved = true
+      if self.session.unsaved_indicator_visible() {
+        @canvas.host_el_set_text("status-banner", "Unsaved memory-only mode")
+        self.show_toast("Storage unavailable: edit kept in memory only")
+      }
+      self.note_persist_done()
+    }
+    @storage_v3.PreservedDiskConflict(_) => {
+      self.last_persist_failed = true
+      self.show_toast("Chunk conflict detected; durable disk state preserved")
+      self.note_persist_done()
+    }
+    @storage_v3.PersistRefused(_) => {
+      self.last_persist_failed = true
+      self.show_toast("Chunk save refused by storage authority")
+      self.note_persist_done()
+    }
+    @storage_v3.DeferredRetry(..) | @storage_v3.QueuedWhileOpening =>
+      // Do NOT decrement pending_persists yet (`Audit P1-7`): pump retry timer until settled.
+      self.ensure_retry_timer()
+  }
+}
+
+///|
+fn LiveBrowserApp::ensure_retry_timer(self : LiveBrowserApp) -> Unit {
+  if self.retry_timer_id == 0 {
+    self.retry_timer_id = @canvas.host_set_interval(50, fn() {
+      if self.pending_persists == 0 && self.session.pending_count() == 0 {
+        self.stop_retry_timer()
+        return
+      }
+      let _ = self.session.flush_due_retries(
+        @canvas.host_now_ms().to_int64(),
+        fn(_cx, _cz, res) { self.handle_persist_result(res) },
+      )
+      if self.pending_persists == 0 && self.session.pending_count() == 0 {
+        self.stop_retry_timer()
+      }
+    })
+  }
+}
+
+///|
 fn LiveBrowserApp::when_persists_idle(
   self : LiveBrowserApp,
   cb : () -> Unit,
 ) -> Unit {
-  if self.pending_persists == 0 {
-    cb()
+  if self.pending_persists == 0 && self.session.pending_count() == 0 {
+    self.session.when_persists_idle(cb)
   } else {
-    self.persist_waiters.push(cb)
+    self.ensure_retry_timer()
+    self.persist_waiters.push(fn() { self.session.when_persists_idle(cb) })
   }
+}
+
+///|
+fn LiveBrowserApp::save_world_durable(
+  self : LiveBrowserApp,
+  on_done : (Bool, Int, String) -> Unit,
+) -> Unit {
+  self.drain_dirty_and_evicted(true)
+  self.when_persists_idle(fn() {
+    let authority_unsaved = self.session.unsaved_indicator_visible() ||
+      self.session.authority() == @opfs.UnsavedAuthority ||
+      !self.store_open ||
+      self.session.is_writable_refused()
+    if authority_unsaved || self.last_persist_unsaved || self.last_persist_failed {
+      on_done(false, 0, "Save failed: durable storage unavailable or conflicted")
+      return
+    }
+    let json = @scweb.mc_save()
+    let ls_ok = @canvas.host_storage_set_checked(SAVE_STORAGE_KEY, json)
+    if !ls_ok {
+      on_done(false, 0, "Save failed: browser metadata storage denied or full")
+      return
+    }
+    let meta_bytes = utf8_bytes_from_string(json)
+    let _ = self.store.write_world_meta(self.world_id, meta_bytes, fn(mres) {
+      match mres {
+        Ok(_) => {
+          @canvas.host_el_set_hidden("btn-resume-save", false)
+          on_done(true, json.length(), "World saved (\{json.length()} B)")
+        }
+        Err(_) =>
+          on_done(false, 0, "Save failed: durable metadata write rejected")
+      }
+    })
+  })
 }
 
 ///|
@@ -836,6 +1133,7 @@ fn LiveBrowserApp::when_world_storage_ready(
 fn LiveBrowserApp::open_world_storage(
   self : LiveBrowserApp,
   wid : String,
+  create_new~ : Bool,
   on_done : () -> Unit,
 ) -> Unit {
   self.world_id = wid
@@ -845,6 +1143,9 @@ fn LiveBrowserApp::open_world_storage(
   )
   self.store_open = false
   self.world_storage_ready = false
+  self.last_persist_unsaved = false
+  self.last_persist_failed = false
+  self.hydration_epoch = self.hydration_epoch + 1
   self.in_flight_hydrations = 0
   let _ = self.worker_client.replace_world()
   if self.worker_started {
@@ -854,12 +1155,22 @@ fn LiveBrowserApp::open_world_storage(
     }
   }
   let _ = self.audio.advance_world_epoch()
-  self.session.when_persists_idle(fn() {
+  if self.audio_unlocked {
+    let _ = self.audio.start_ambient_bed_url(
+      "wind",
+      "amb_wind_meadow",
+      fn(_) { () },
+    )
+    let ch_id = ost_chapters[self.ost_index]
+    let _ = self.audio.switch_ost_track(ch_id, self.time_sec, fn(_) { () })
+  }
+  self.when_persists_idle(fn() {
     let _ = self.session.switch_world(wid)
     let now_ms = @canvas.host_now_ms().to_int64()
-    let _ = self.session.open_active_world(now_ms, fn(res) {
+    let _ = self.session.open_active_world(now_ms, create_new~, fn(res) {
       match res {
-        Ok(_) => self.store_open = true
+        Ok(auth) =>
+          self.store_open = auth != @opfs.UnsavedAuthority
         Err(_) => self.store_open = false
       }
       if self.session.unsaved_indicator_visible() {
@@ -902,20 +1213,7 @@ fn LiveBrowserApp::persist_chunk_edit(
   self.pending_persists = self.pending_persists + 1
   let now_ms = @canvas.host_now_ms().to_int64()
   let _ = self.session.persist_edit(cx, cz, canonical, now_ms, fn(res) {
-    match res {
-      @storage_v3.PersistedUnsaved(_) => {
-        if self.session.unsaved_indicator_visible() {
-          @canvas.host_el_set_text("status-banner", "Unsaved memory-only mode")
-          self.show_toast("Storage unavailable: edit kept in memory only")
-        }
-      }
-      @storage_v3.PreservedDiskConflict(_) =>
-        self.show_toast("Chunk conflict detected; durable disk state preserved")
-      @storage_v3.PersistRefused(_) =>
-        self.show_toast("Chunk save refused by storage authority")
-      _ => ()
-    }
-    self.note_persist_done()
+    self.handle_persist_result(res)
   })
 }
 
@@ -994,8 +1292,12 @@ fn LiveBrowserApp::request_chunk_hydrated(
     )
     return
   }
+  let my_epoch = self.hydration_epoch
   self.in_flight_hydrations = self.in_flight_hydrations + 1
   let _ = self.session.hydrate_chunk(cx, cz, fn(outcome) {
+    if my_epoch != self.hydration_epoch {
+      return
+    }
     if self.in_flight_hydrations > 0 {
       self.in_flight_hydrations = self.in_flight_hydrations - 1
     }
@@ -1045,7 +1347,7 @@ fn LiveBrowserApp::pump_v3_streaming(self : LiveBrowserApp) -> Unit {
   }
   let _ = self.session.flush_due_retries(
     @canvas.host_now_ms().to_int64(),
-    fn(_cx, _cz, _res) { () },
+    fn(_cx, _cz, res) { self.handle_persist_result(res) },
   )
   let completed = self.worker_client.poll_completed(
     self.world_seed,
@@ -1279,10 +1581,11 @@ fn LiveBrowserApp::start_new_world(
   self.sync_state_from_json(raw)
   let next_wid = @scweb.mc_world_id()
   self.when_persists_idle(fn() {
-    self.open_world_storage(next_wid, fn() { () })
+    self.open_world_storage(next_wid, create_new=true, fn() { () })
     let _ = self.enable_v3_mode(true)
   })
   self.playing = true
+  self.world_entered_or_loaded = true
   @canvas.host_el_set_hidden("btn-quit-title", false)
   @canvas.host_el_set_hidden("title-overlay", true)
   @canvas.host_el_set_text("status-banner", "Ready — MoonBit v3")
@@ -1296,23 +1599,11 @@ fn LiveBrowserApp::resume_saved_world(self : LiveBrowserApp) -> Unit {
   }
   self.stop_pump_timer()
   let _ = self.renderer.clear_all_subchunks(self.gl_port)
-  // Run staged atomic v2->v3 migration when resuming a legacy v2 save without v3Mode
   let parsed_save = @json.parse(saved) catch { _ => @json.null }
-  match parsed_save {
-    Object(sobj) =>
-      if !json_bool_or(sobj, "v3Mode", false) {
-        match sobj.get("chunks") {
-          Some(_) => {
-            let migrator = @storage_v3.V3StagedMigrator::new(parsed_save, 0UL)
-            migrator.run(self.store, fn(_mres) { () })
-          }
-          None => ()
-        }
-      }
-    _ => ()
-  }
+  let needs_v2_migration = @storage_v3.needs_v2_migration(parsed_save)
   let ok = @scweb.mc_load(saved)
   if ok == 0 {
+    self.show_toast("Failed to load saved world")
     return
   }
   self.sync_state_from_json(
@@ -1329,20 +1620,45 @@ fn LiveBrowserApp::resume_saved_world(self : LiveBrowserApp) -> Unit {
       0,
     ),
   )
-  self.open_world_storage(@scweb.mc_world_id(), fn() {
-    self.ensure_worker()
-    if self.v3_enabled {
-      @canvas.host_el_set_attr("btn-toggle-v3", "aria-pressed", "true")
-      @canvas.host_el_set_text("btn-toggle-v3", "World: v3 Infinite")
-      @canvas.host_el_set_text("hud-brand-tag", "v3 · MoonBit")
-      self.renderer.set_use_packed_vertices(true)
-      self.alloc_reset_done = false
-      self.warmed_frames = 0
-      self.pump_v3_streaming()
-      self.ensure_pump_timer()
+  // Open destination world BEFORE calling V3StagedMigrator::run (`Audit P1-5`, `Audit P2-14`)
+  // Fail-closed reopen (`create_new=false`) ensures missing authority metadata refuses silent OPFS fallback (`Audit P0-2`)
+  self.open_world_storage(@scweb.mc_world_id(), create_new=false, fn() {
+    let finish_resume = fn() {
+      self.ensure_worker()
+      if self.v3_enabled {
+        @canvas.host_el_set_attr("btn-toggle-v3", "aria-pressed", "true")
+        @canvas.host_el_set_text("btn-toggle-v3", "World: v3 Infinite")
+        @canvas.host_el_set_text("hud-brand-tag", "v3 · MoonBit")
+        self.renderer.set_use_packed_vertices(true)
+        self.alloc_reset_done = false
+        self.warmed_frames = 0
+        self.pump_v3_streaming()
+        self.ensure_pump_timer()
+      }
+      self.playing = true
+      self.world_entered_or_loaded = true
+      @canvas.host_el_set_hidden("btn-quit-title", false)
+      @canvas.host_el_set_hidden("title-overlay", true)
     }
-    self.playing = true
-    @canvas.host_el_set_hidden("title-overlay", true)
+    if needs_v2_migration && self.store_open {
+      let migrator = @storage_v3.V3StagedMigrator::new(
+        parsed_save,
+        self.world_seed,
+      )
+      migrator.run(self.store, fn(mres) {
+        match mres {
+          Ok(_) => {
+            let _ = self.enable_v3_mode(true)
+            self.show_toast("Migrated legacy v2 save to v3 storage")
+          }
+          Err(err_msg) =>
+            self.show_toast("Legacy save migration deferred: \{err_msg}")
+        }
+        finish_resume()
+      })
+    } else {
+      finish_resume()
+    }
   })
 }
 
@@ -1443,6 +1759,8 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
   @scweb.mc_v3_begin_render_alloc_frame()
 
   if self.playing {
+    let req_fly = self.pending_fly_toggle
+    self.pending_fly_toggle = false
     let raw = @scweb.mc_step(
       dt,
       fwd,
@@ -1451,7 +1769,7 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
       self.cam_yaw,
       self.cam_pitch,
       jump,
-      false,
+      req_fly,
       0.0,
       0,
     )
@@ -1464,7 +1782,17 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
     if dirty_changed {
       self.last_dirty_gen = cur_dirty_gen
     }
-    if has_input || !streaming_idle || dirty_changed {
+    // Zero-alloc idle-frame change scan for vitals/death/flying (`Audit P0-1/P2-23`, `Audit P1-1`)
+    let scanned_health = json_scan_int_after(raw, "\"health\":", self.cur_health)
+    let scanned_hunger = json_scan_int_after(raw, "\"hunger\":", self.cur_hunger)
+    let scanned_dead = json_scan_bool_after(raw, "\"dead\":", self.cur_dead)
+    let scanned_flying = json_scan_bool_after(raw, "\"flying\":", self.fly_enabled)
+    let vitals_or_fly_changed = req_fly ||
+      scanned_health != self.cur_health ||
+      scanned_hunger != self.cur_hunger ||
+      scanned_dead != self.cur_dead ||
+      scanned_flying != self.fly_enabled
+    if has_input || !streaming_idle || dirty_changed || vitals_or_fly_changed {
       self.sync_state_from_json(raw)
       if self.audio_unlocked {
         self.audio.set_listener_pose(
@@ -1474,18 +1802,18 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
           self.cam_yaw,
           self.cam_pitch,
         )
-        self.drain_engine_audio_events()
       }
-      if has_input && !self.glb_manifest_loaded {
-        self.load_all_glb_models()
-      }
+    }
+    // Drain engine spatial audio events even while idle (`Audit P2-22`, 0 allocs when "[]")
+    if self.audio_unlocked {
+      self.drain_engine_audio_events()
     }
   }
   if self.audio_unlocked {
     let _ = self.audio.step_frame(self.time_sec)
   }
 
-  // Zero-alloc live extra passes (held item + mining crack decal when holding LMB)
+  // Zero-alloc live textured extra passes sampling u_atlas (held item + mining crack decal)
   self.renderer.begin_live_extras()
   if self.playing {
     let fwd_x = @math.sin(self.cam_yaw) * @math.cos(self.cam_pitch)
@@ -1493,20 +1821,22 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
     let fwd_z = @math.cos(self.cam_yaw) * @math.cos(self.cam_pitch)
     let r_x = -@math.cos(self.cam_yaw)
     let r_z = @math.sin(self.cam_yaw)
-    let _ = self.renderer.push_live_extra(
+    let _ = self.renderer.push_live_textured_extra(
       @render_v3.EXTRA_KIND_HELD_ITEM,
+      self.cur_slot,
       self.cam_x + fwd_x * 0.55 + r_x * 0.28,
       self.cam_eye_y + fwd_y * 0.55 - 0.22,
       self.cam_z + fwd_z * 0.55 + r_z * 0.28,
       0.16,
-      0.72,
-      0.78,
-      0.86,
+      0.92,
+      0.95,
+      1.0,
       1.0,
     )
     if self.break_held && self.cur_hit {
-      let _ = self.renderer.push_live_extra(
+      let _ = self.renderer.push_live_textured_extra(
         @render_v3.EXTRA_KIND_CRACK_DECAL,
+        @atlas_v3.TILE_CRACK_BASE,
         self.cur_hit_bx.to_double() + 0.5,
         self.cur_hit_by.to_double() + 0.5,
         self.cur_hit_bz.to_double() + 0.5,
@@ -1514,7 +1844,7 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
         0.15,
         0.12,
         0.10,
-        0.55,
+        0.65,
       )
     }
   }
@@ -1627,10 +1957,6 @@ pub fn boot_browser_app() -> Unit {
     Err(_) => return
   }
   renderer.init_live_primitives(gl_port)
-  let _ = gl_port.attach_context_listeners(
-    fn() { () },
-    fn(_gen) { let _ = renderer.on_context_restored_live(gl_port) },
-  )
   gl_port.set_viewport(0, 0, snap.backing_width, snap.backing_height)
 
   let atlas = @atlas_v3.AtlasV3::build()
@@ -1682,11 +2008,16 @@ pub fn boot_browser_app() -> Unit {
     store_open: false,
     world_storage_ready: false,
     world_ready_waiters: [],
+    hydration_epoch: 0,
     in_flight_hydrations: 0,
     pending_persists: 0,
     persist_waiters: [],
+    retry_timer_id: 0,
+    last_persist_unsaved: false,
+    last_persist_failed: false,
     worker_started: false,
     playing: false,
+    world_entered_or_loaded: false,
     v3_enabled: false,
     last_raw_state: "",
     cam_x: 56.5,
@@ -1745,10 +2076,23 @@ pub fn boot_browser_app() -> Unit {
     hud_last_placed: -1,
     hud_last_pos: "",
     hud_last_target: "",
+    cur_health: 20,
+    cur_hunger: 20,
+    cur_oxygen: 10,
+    cur_dead: false,
+    cur_death_cause: "",
+    hud_last_health: -1,
+    hud_last_hunger: -1,
+    hud_last_dead: false,
+    vitals_change_gen: 0,
     last_dirty_gen: -1,
     active_screen: "",
+    container_x: 0,
+    container_y: 0,
+    container_z: 0,
     bench_open: false,
     fly_enabled: false,
+    pending_fly_toggle: false,
     selected_mode_creative: false,
     selected_difficulty: 0,
     mouse_sensitivity: 1.0,
@@ -1766,9 +2110,25 @@ pub fn boot_browser_app() -> Unit {
     toast_timer_id: 0,
     last_reseed_press_ms: 0.0,
     glb_manifest_loaded: false,
+    glb_parsed_count: 0,
+    glb_error_count: 0,
+    glb_expected_count: 59,
+    context_restore_errors: 0,
   }
+  let _ = gl_port.attach_context_listeners(
+    fn() { () },
+    fn(_gen) {
+      match renderer.on_context_restored_live(gl_port) {
+        Ok(_) => ()
+        Err(_) => {
+          app.context_restore_errors = app.context_restore_errors + 1
+          app.show_toast("WebGL context restore error")
+        }
+      }
+    },
+  )
   app.build_hud_dom()
-  app.load_hero_glb_models()
+  app.load_all_glb_models()
 
   // Wire browser input & UI callbacks directly to pure MoonBit handlers
   @canvas.host_on_resize(fn(w, h, dpr) { app.apply_resize(w, h, dpr) })
@@ -1960,11 +2320,8 @@ pub fn boot_browser_app() -> Unit {
       })
     },
     fn(on_saved) {
-      app.drain_dirty_and_evicted(true)
-      app.when_persists_idle(fn() {
-        let json = @scweb.mc_save()
-        @canvas.host_storage_set(SAVE_STORAGE_KEY, json)
-        on_saved(json.length())
+      app.save_world_durable(fn(ok, bytes, _msg) {
+        on_saved(if ok { bytes } else { 0 })
       })
     },
     fn(op, arg) { app.dispatch_bridge_op(op, arg) },
@@ -1981,7 +2338,7 @@ pub fn boot_browser_app() -> Unit {
     app.start_new_world(seed, mode == "creative" || mode == "CREATIVE")
   } else {
     app.sync_state_from_json(@scweb.mc_init(seed))
-    app.open_world_storage(@scweb.mc_world_id(), fn() { () })
+    app.open_world_storage(@scweb.mc_world_id(), create_new=true, fn() { () })
     let _ = app.enable_v3_mode(true)
     @canvas.host_el_set_hidden("title-overlay", false)
   }

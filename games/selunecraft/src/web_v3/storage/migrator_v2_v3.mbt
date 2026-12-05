@@ -35,6 +35,32 @@ pub(all) struct StagedMigrationReceipt {
 }
 
 ///|
+/// Detects whether a save JSON document is already a v3 save (`Audit P1-5`).
+/// Checks snake_case `"v3_mode": true` matching `games/selunecraft/src/web/save.mbt:80`
+/// (with legacy `"v3Mode": true` fallback).
+pub fn is_v3_save_json(save : Json) -> Bool {
+  match save {
+    Object(obj) =>
+      match obj.get("v3_mode") {
+        Some(True) => true
+        Some(False) => false
+        _ =>
+          match obj.get("v3Mode") {
+            Some(True) => true
+            _ => false
+          }
+      }
+    _ => false
+  }
+}
+
+///|
+/// Returns `true` when `save` is a legacy v2 save that requires staged v2->v3 migration.
+pub fn needs_v2_migration(save : Json) -> Bool {
+  !is_v3_save_json(save)
+}
+
+///|
 /// Canonical UTF-8 metadata payload for durable readback verification of
 /// player/inventory/tod/moon/day_length/rev state (`SC3-A-018`).
 pub fn encode_migrated_world_meta(meta : MigratedWorldMeta) -> Bytes {
@@ -43,7 +69,7 @@ pub fn encode_migrated_world_meta(meta : MigratedWorldMeta) -> Bytes {
   sb.write_string(meta.world_id)
   sb.write_string("|")
   sb.write_string(meta.world_name)
-  sb.write_string("|seed=")
+  sb.write_string("|v3_mode=true|seed=")
   sb.write_string(meta.seed.to_string())
   sb.write_string("|rev=")
   sb.write_string(meta.committed_rev.to_string())
@@ -150,6 +176,13 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3StagedMigrator::run(
   interrupt_after_chunks? : Int = -1,
   on_done : (Result[StagedMigrationReceipt, String]) -> Unit,
 ) -> Unit {
+  if is_v3_save_json(self.source_save) {
+    self.source_intact = true
+    self.destination_validated = false
+    self.active_committed_rev = self.source_committed_rev
+    on_done(Err("save already has v3_mode=true; v2->v3 migration skipped"))
+    return
+  }
   let migrated = match @scweb.migrate_v2(self.source_save) {
     Ok(w) => w
     Err(err) => {
@@ -159,6 +192,26 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3StagedMigrator::run(
       on_done(Err(err))
       return
     }
+  }
+  let wid = migrated.world_id
+  let durable_ok = match dest_store.authority_for(wid) {
+    Some(OpfsAuthority) | Some(IndexedDbAuthority) =>
+      match dest_store.active_authority() {
+        Some(OpfsAuthority) | Some(IndexedDbAuthority) => true
+        _ => false
+      }
+    _ => false
+  }
+  if !durable_ok {
+    self.source_intact = true
+    self.destination_validated = false
+    self.active_committed_rev = self.source_committed_rev
+    on_done(
+      Err(
+        "v2->v3 migration requires an opened durable OPFS or IndexedDB destination store",
+      ),
+    )
+    return
   }
   let target_rev = match @jopfs.next_chunk_revision(self.source_committed_rev) {
     Ok(r) => r
@@ -172,7 +225,6 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3StagedMigrator::run(
     let (key, payload) = pair
     items.push((key.cx, key.cz, payload))
   }
-  let wid = migrated.world_id
   let meta : MigratedWorldMeta = {
     world_id: wid,
     world_name: migrated.world_name,

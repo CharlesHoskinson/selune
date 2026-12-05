@@ -283,6 +283,12 @@ test "SWB3-042 SWB3-043 SWB3-046 SWB3-047 edit controller opening queue, epoch f
   assert_false(ctrl.unsaved_indicator_visible())
   assert_eq(ctrl.ready_edits(100L).length(), 1)
 
+  // Marking in-flight prevents ready_edits re-dispatch storm (`Audit P1-8`)
+  ctrl.set_edit_in_flight(1, 2, e1.edit_seq)
+  assert_eq(ctrl.ready_edits(100L).length(), 0)
+  ctrl.set_edit_in_flight(1, 2, 0UL)
+  assert_eq(ctrl.ready_edits(100L).length(), 1)
+
   // Transient write failure -> edit retained for retry & unsaved indicator turns ON (`SWB3-042`, `SWB3-047`)
   let a_fail = ctrl.on_write_outcome(
     1UL,
@@ -296,7 +302,7 @@ test "SWB3-042 SWB3-043 SWB3-046 SWB3-047 edit controller opening queue, epoch f
   assert_true(ctrl.is_chunk_pinned_dirty(1, 2))
   assert_true(ctrl.unsaved_indicator_visible())
 
-  // Hydrate + conflict -> schedules immediate retry with bumped revision (`SWB3-042`)
+  // Hydrate + divergent stale/conflict -> NEVER silently overwrites disk; preserves conflict (`Audit P1-3`, `Audit P2-13`)
   assert_true(ctrl.mark_hydrated(1UL, 1, 2, 4UL))
   let a_conf = ctrl.on_write_outcome(
     1UL,
@@ -306,8 +312,13 @@ test "SWB3-042 SWB3-043 SWB3-046 SWB3-047 edit controller opening queue, epoch f
     RejectedStale(durable_revision=4UL),
     600L,
   )
-  assert_eq(a_conf, ScheduleImmediateRetry(5UL))
+  assert_eq(a_conf, PreserveDiskAndWarn(disk_revision=4UL))
   assert_true(ctrl.is_chunk_pinned_dirty(1, 2))
+  assert_eq(ctrl.ready_edits(10000L).length(), 0) // blocked until explicit resolution!
+
+  // Explicit overwrite resolution advances target rev to 5
+  assert_eq(ctrl.resolve_conflict_overwrite(1, 2, 620L), Ok(5UL))
+  assert_eq(ctrl.ready_edits(620L).length(), 1)
 
   // Stale ack (rev 1 < target 5) must NOT release dirty pin (`SWB3-046`)
   let _ = ctrl.on_write_outcome(1UL, 1, 2, 1UL, Durable(revision=1UL, unchanged=false), 650L)

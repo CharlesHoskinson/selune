@@ -8,19 +8,42 @@ fn main {
   let args = @codegen.cli_args()
   let mut emit_wasm_gc = false
   let mut emit_v3 = false
+  let mut emit_v3_loader = false
+  let mut loader_out = ""
+  let mut loader_bridge_url = "./selune_wasm_gc_bridge_v3.mjs"
+  let mut loader_wasm_url = "./app_wasm_gc.wasm"
+  let mut loader_app_url = "./app_mbt.mjs"
+  let mut loader_boot_export = ""
   let mut emit_v1 = true
-  for arg in args {
+  let mut i = 0
+  while i < args.length() {
+    let arg = args[i]
     if arg == "--wasm-gc-bridge" {
       emit_wasm_gc = true
       emit_v1 = false
     } else if arg == "--abi-v3" {
       emit_v3 = true
       emit_v1 = false
+    } else if arg == "--abi-v3-loader" {
+      emit_v3_loader = true
+      emit_v1 = false
+      if i + 4 < args.length() {
+        loader_out = args[i + 1]
+        loader_bridge_url = args[i + 2]
+        loader_wasm_url = args[i + 3]
+        loader_app_url = args[i + 4]
+        i = i + 4
+        if i + 1 < args.length() && !args[i + 1].has_prefix("--") {
+          loader_boot_export = args[i + 1]
+          i = i + 1
+        }
+      }
     } else if arg == "--all" {
       emit_wasm_gc = true
       emit_v3 = true
       emit_v1 = true
     }
+    i = i + 1
   }
   if emit_v1 {
     match
@@ -70,6 +93,31 @@ fn main {
         )
       Err(e) => {
         println("abi v3 codegen error: " + e.format())
+        @codegen.exit_process(1)
+      }
+    }
+  }
+  if emit_v3_loader {
+    if loader_out.length() == 0 {
+      println(
+        "abi v3 loader codegen error: expected --abi-v3-loader <out> <bridge_url> <wasm_url> <app_url> [boot_export]",
+      )
+      @codegen.exit_process(1)
+    }
+    match
+      @codegen.emit_abi_v3_loader_to_disk(
+        loader_out, loader_bridge_url, loader_wasm_url, loader_app_url, loader_boot_export,
+      ) {
+      Ok(src) =>
+        println(
+          "generated ABI v3 loader " +
+          loader_out +
+          " (" +
+          src.length().to_string() +
+          " bytes)",
+        )
+      Err(e) => {
+        println("abi v3 loader codegen error: " + e.format())
         @codegen.exit_process(1)
       }
     }

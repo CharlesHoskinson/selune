@@ -344,7 +344,70 @@ fn BrowserOpfsPort::record_whole_quarantine(
       a
     }
   }
+  // Deduplicate by (rx, rz) and bound in-memory quarantine history to 64 entries (`Audit P2-16`)
+  for i = 0; i < arr.length(); i = i + 1 {
+    if arr[i].rx == q.rx && arr[i].rz == q.rz {
+      arr[i] = q
+      return
+    }
+  }
+  if arr.length() >= 64 {
+    let _ = arr.remove(0)
+  }
   arr.push(q)
+}
+
+///|
+/// Writes a corrupt whole-region backup once on disk (`<region>.corrupt`) before
+/// rewriting a bad-header region (`Audit P2-16`).
+fn BrowserOpfsPort::persist_corrupt_backup_once(
+  _self : BrowserOpfsPort,
+  dh : Int,
+  file_name : String,
+  raw : Bytes,
+  on_done : () -> Unit,
+) -> Unit {
+  let backup_name = file_name + ".corrupt"
+  js_opfs_get_file(
+    dh,
+    backup_name,
+    false,
+    fn(existing_fh) {
+      // Backup already exists on disk — do not overwrite original corrupt evidence
+      js_opfs_release_handle(existing_fh)
+      on_done()
+    },
+    fn() {
+      js_opfs_get_file(
+        dh,
+        backup_name,
+        true,
+        fn(fh) {
+          js_opfs_create_writable(
+            fh,
+            fn(wh) {
+              js_opfs_release_handle(fh)
+              js_opfs_writable_write(
+                wh,
+                raw,
+                fn() {
+                  js_opfs_writable_close(wh, on_done, fn(_e) { on_done() })
+                },
+                fn(_e) { js_opfs_writable_abort(wh, on_done) },
+              )
+            },
+            fn(_e) {
+              js_opfs_release_handle(fh)
+              on_done()
+            },
+          )
+        },
+        on_done,
+        fn(_e) { on_done() },
+      )
+    },
+    fn(_e) { on_done() },
+  )
 }
 
 ///|
@@ -679,12 +742,16 @@ fn BrowserOpfsPort::read_region_locked(
         fn(raw) {
           js_opfs_release_handle(fh)
           let (reg, whole_q) = decode_region_or_quarantine_whole(raw, rx, rz)
-          match whole_q {
-            Some(wq) => self.record_whole_quarantine(world_id, wq)
-            None => ()
-          }
           self.record_quarantined(world_id, reg.quarantined)
-          on_ok(reg)
+          match whole_q {
+            Some(wq) => {
+              self.record_whole_quarantine(world_id, wq)
+              self.persist_corrupt_backup_once(dh, file_name, raw, fn() {
+                on_ok(reg)
+              })
+            }
+            None => on_ok(reg)
+          }
         },
         fn(msg) {
           js_opfs_release_handle(fh)

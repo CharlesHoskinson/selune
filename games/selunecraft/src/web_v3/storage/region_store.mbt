@@ -1,8 +1,11 @@
 ///|
 /// Unified SelûneCraft v3 Region Store (`SWB3-061`, `SWB3-033`..`SWB3-045`, `SC3-A-013`).
-/// Persists chosen `StorageAuthority` per world across reloads (never silently
-/// switching IDB->OPFS or OPFS->IDB) and returns `Unsaved` (never `Durable`) on
-/// memory-only `UnsavedAuthority` worlds.
+/// Fail-closed authority verification (`Audit P0-2`, `Audit P2-15`):
+/// - Existing-world reopen FAILS CLOSED (`AuthorityMetadataUnavailable`) whenever
+///   authority metadata cannot be read (e.g. OPFS restored + IDB denied NEVER
+///   silently picks OPFS and hides IDB chunks!).
+/// - New-world authority is published ONLY after its durable metadata write commits.
+/// - `UnsavedAuthority` returns `Unsaved` (never `Durable`) and never fakes durable metadata.
 
 ///|
 pub struct V3RegionStore[O, I] {
@@ -12,7 +15,6 @@ pub struct V3RegionStore[O, I] {
   priv mut active_world : String
   priv mut active_authority : @jopfs.StorageAuthority?
   priv unsaved_chunks : Map[String, @jopfs.ChunkRecord]
-  priv mem_meta : Map[String, Bytes]
 }
 
 ///|
@@ -28,7 +30,6 @@ pub fn[O, I] V3RegionStore::new(
     active_world: "",
     active_authority: None,
     unsaved_chunks: {},
-    mem_meta: {},
   }
 }
 
@@ -38,6 +39,14 @@ pub fn[O, I] V3RegionStore::set_idb_available(
   available : Bool,
 ) -> Unit {
   self.idb.set_available(available)
+}
+
+///|
+pub fn[O, I] V3RegionStore::set_fail_next_authority_write(
+  self : V3RegionStore[O, I],
+  fail : Bool,
+) -> Unit {
+  self.idb.set_fail_next_authority_write(fail)
 }
 
 ///|
@@ -63,14 +72,17 @@ pub fn[O, I] V3RegionStore::active_authority(
 }
 
 ///|
-/// Opens `world_id`:
-/// 1. Opens/probes IDB and loads any persisted `StorageAuthority` for `world_id` across reloads.
-/// 2. Probes OPFS (`open_world`) ONLY if authority is unset or recorded as `OpfsAuthority`.
-/// 3. Validates against recorded authority (never silently switching IDB->OPFS or OPFS->IDB)
-///    and durably persists newly chosen authority on creation (`SWB3-044`, `SWB3-045`).
+/// Opens `world_id` with fail-closed authority verification (`Audit P0-2`, `Audit P2-15`):
+/// - When `create_new=false` (default), if authority metadata cannot be read (`!idb_ok` or
+///   read error) and no prior in-memory authority exists, fails closed with
+///   `Err(AuthorityMetadataUnavailable(...))` instead of silently selecting OPFS!
+/// - When creating a durable world (`OpfsAuthority` or `IndexedDbAuthority`), publishes the
+///   authority in `AuthorityRegistry` ONLY AFTER `write_persisted_authority` commits `Ok(())`.
+/// - Only admits `UnsavedAuthority` when `create_new=true` and BOTH OPFS & IDB are unavailable.
 pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::open_world(
   self : V3RegionStore[O, I],
   world_id : String,
+  create_new? : Bool = false,
   on_done : (Result[@jopfs.StorageAuthority, @jopfs.OpfsError]) -> Unit,
 ) -> @jweb.AbortHandle {
   self.active_world = world_id
@@ -81,26 +93,123 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::open_world(
         self.active_authority = None
         on_done(Err(e))
       }
-      Ok((chosen, is_new)) => {
-        self.active_authority = Some(chosen)
-        if is_new && idb_ok {
-          let _ = self.idb.write_persisted_authority(world_id, chosen, fn(_w) {
-            on_done(Ok(chosen))
-          })
-        } else {
+      Ok((chosen, is_new)) =>
+        if !is_new {
+          self.active_authority = Some(chosen)
           on_done(Ok(chosen))
+        } else {
+          match chosen {
+            UnsavedAuthority =>
+              if create_new {
+                self.authorities.record(world_id, UnsavedAuthority)
+                self.active_authority = Some(UnsavedAuthority)
+                on_done(Ok(UnsavedAuthority))
+              } else {
+                self.active_authority = None
+                on_done(
+                  Err(
+                    AuthorityMetadataUnavailable(
+                      "cannot reopen world without readable authority metadata: " +
+                      world_id,
+                    ),
+                  ),
+                )
+              }
+            OpfsAuthority | IndexedDbAuthority => {
+              // Publish durable authority ONLY AFTER metadata commit succeeds (`Audit P2-15`)!
+              let _ = self.idb.write_persisted_authority(world_id, chosen, fn(
+                wres,
+              ) {
+                match wres {
+                  Ok(_) => {
+                    self.authorities.record(world_id, chosen)
+                    self.active_authority = Some(chosen)
+                    on_done(Ok(chosen))
+                  }
+                  Err(err) => {
+                    self.active_authority = None
+                    on_done(Err(err))
+                  }
+                }
+              })
+            }
+          }
         }
-      }
     }
   }
   self.idb.open_and_probe("world:" + world_id, fn(idb_res) {
     let idb_ok = idb_res is Ok(_)
+    if !idb_ok {
+      // Metadata store is unavailable/denied (`Audit P0-2`)!
+      match self.authorities.get(world_id) {
+        Some(UnsavedAuthority) => {
+          self.active_authority = Some(UnsavedAuthority)
+          on_done(Ok(UnsavedAuthority))
+        }
+        Some(IndexedDbAuthority) => {
+          self.active_authority = None
+          on_done(
+            Err(
+              AuthorityUnavailable(
+                "recorded IndexedDB authority unavailable on reopen for " +
+                world_id,
+              ),
+            ),
+          )
+        }
+        Some(OpfsAuthority) => {
+          // Already verified in this session's registry: check OPFS directly
+          let _ = @jopfs.OpfsPort::open_world(self.opfs, world_id, fn(ores) {
+            let opfs_ok = match ores {
+              Ok(OpfsAuthority) => true
+              _ => false
+            }
+            finalize_choice(opfs_ok, false)
+          })
+        }
+        None =>
+          if create_new {
+            // New world creation when IDB is unavailable: probe OPFS; if OPFS is available,
+            // we STILL cannot persist authority metadata (`Audit P2-15`), so fail closed unless
+            // BOTH OPFS and IDB are unavailable (explicit UnsavedAuthority).
+            let _ = @jopfs.OpfsPort::open_world(self.opfs, world_id, fn(ores) {
+              let opfs_ok = match ores {
+                Ok(OpfsAuthority) => true
+                _ => false
+              }
+              if opfs_ok {
+                self.active_authority = None
+                on_done(
+                  Err(
+                    AuthorityMetadataUnavailable(
+                      "cannot persist OPFS authority metadata while IDB metadata store is unavailable: " +
+                      world_id,
+                    ),
+                  ),
+                )
+              } else {
+                finalize_choice(false, false)
+              }
+            })
+          } else {
+            // Existing-world reopen with unreadable authority metadata -> FAIL CLOSED (`Audit P0-2`)!
+            self.active_authority = None
+            on_done(
+              Err(
+                AuthorityMetadataUnavailable(
+                  "cannot verify recorded world authority while metadata store is unavailable: " +
+                  world_id,
+                ),
+              ),
+            )
+          }
+      }
+      return
+    }
     let proceed_with_opfs = fn() {
       match self.authorities.get(world_id) {
-        Some(IndexedDbAuthority) =>
-          // World was created on IDB: NEVER silently switch to OPFS even if OPFS is now available!
-          finalize_choice(false, idb_ok)
-        Some(UnsavedAuthority) => finalize_choice(false, idb_ok)
+        Some(IndexedDbAuthority) => finalize_choice(false, true)
+        Some(UnsavedAuthority) => finalize_choice(false, true)
         _ => {
           let _ = @jopfs.OpfsPort::open_world(self.opfs, world_id, fn(
             opfs_res,
@@ -109,19 +218,31 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::open_world(
               Ok(OpfsAuthority) => true
               _ => false
             }
-            finalize_choice(opfs_ok, idb_ok)
+            finalize_choice(opfs_ok, true)
           })
         }
       }
     }
-    if idb_ok && self.authorities.get(world_id) is None {
+    if self.authorities.get(world_id) is None {
       let _ = self.idb.read_persisted_authority(world_id, fn(persisted_res) {
         match persisted_res {
-          Ok(Some(saved_auth)) =>
+          Err(e) => {
+            self.active_authority = None
+            on_done(
+              Err(
+                AuthorityMetadataUnavailable(
+                  "failed to read persisted authority metadata: " +
+                  @debug.to_string(e),
+                ),
+              ),
+            )
+          }
+          Ok(Some(saved_auth)) => {
             self.authorities.hydrate_persisted(world_id, saved_auth)
-          _ => ()
+            proceed_with_opfs()
+          }
+          Ok(None) => proceed_with_opfs()
         }
-        proceed_with_opfs()
       })
     } else {
       proceed_with_opfs()
@@ -192,7 +313,6 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::write_chunk(
     Some(IndexedDbAuthority) =>
       self.idb.write_chunk(world_id, cx, cz, revision, payload, on_done)
     Some(UnsavedAuthority) => {
-      // Memory-only `UnsavedAuthority` MUST return `Unsaved`, NEVER `Durable`!
       let key = world_id + ":" + @jopfs.chunk_coord_key(cx, cz)
       match self.unsaved_chunks.get(key) {
         Some(existing) =>
@@ -223,34 +343,74 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::write_chunk(
 }
 
 ///|
-/// Writes atomic world metadata (e.g. migrated player/inventory/tod/moon/rev) for `world_id`.
+/// Writes durable world metadata (player/inventory/tod/moon/rev) into IndexedDB.
+/// NEVER fakes durable verification in a memory-only map (`Audit P2-14`)!
 pub fn[O, I : @jidb.IndexedDbPort] V3RegionStore::write_world_meta(
   self : V3RegionStore[O, I],
   world_id : String,
   bytes : Bytes,
   on_done : (Result[Unit, @jopfs.OpfsError]) -> Unit,
 ) -> @jweb.AbortHandle {
-  self.mem_meta.set(world_id, bytes)
-  if self.idb.is_available() {
-    self.idb.write_meta_bytes(world_id, bytes, on_done)
-  } else {
-    on_done(Ok(()))
-    @jweb.AbortHandle::noop()
+  match self.active_authority {
+    Some(OpfsAuthority) | Some(IndexedDbAuthority) =>
+      if self.idb.is_available() {
+        self.idb.write_meta_bytes(world_id, bytes, on_done)
+      } else {
+        on_done(
+          Err(
+            AuthorityMetadataUnavailable(
+              "durable metadata store unavailable for " + world_id,
+            ),
+          ),
+        )
+        @jweb.AbortHandle::noop()
+      }
+    _ => {
+      on_done(
+        Err(
+          AuthorityUnavailable(
+            "durable world metadata requires OPFS or IndexedDB authority: " +
+            world_id,
+          ),
+        ),
+      )
+      @jweb.AbortHandle::noop()
+    }
   }
 }
 
 ///|
-/// Reads world metadata for fresh readback verification.
+/// Reads durable world metadata for fresh readback verification (`Audit P2-14`).
 pub fn[O, I : @jidb.IndexedDbPort] V3RegionStore::read_world_meta(
   self : V3RegionStore[O, I],
   world_id : String,
   on_done : (Result[Bytes?, @jopfs.OpfsError]) -> Unit,
 ) -> @jweb.AbortHandle {
-  if self.idb.is_available() {
-    self.idb.read_meta_bytes(world_id, on_done)
-  } else {
-    on_done(Ok(self.mem_meta.get(world_id)))
-    @jweb.AbortHandle::noop()
+  match self.active_authority {
+    Some(OpfsAuthority) | Some(IndexedDbAuthority) =>
+      if self.idb.is_available() {
+        self.idb.read_meta_bytes(world_id, on_done)
+      } else {
+        on_done(
+          Err(
+            AuthorityMetadataUnavailable(
+              "durable metadata store unavailable for " + world_id,
+            ),
+          ),
+        )
+        @jweb.AbortHandle::noop()
+      }
+    _ => {
+      on_done(
+        Err(
+          AuthorityUnavailable(
+            "durable world metadata requires OPFS or IndexedDB authority: " +
+            world_id,
+          ),
+        ),
+      )
+      @jweb.AbortHandle::noop()
+    }
   }
 }
 

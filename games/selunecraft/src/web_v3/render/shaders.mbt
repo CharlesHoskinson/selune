@@ -5,7 +5,7 @@
 /// `@webgl2.resolve_declared_uniforms`, preventing doubled-prefix `u_u_*` bugs.
 
 ///|
-/// Program identifier for the 12 SelûneCraft v3 WebGL2 shader programs.
+/// Program identifier for the 13 SelûneCraft v3 WebGL2 shader programs.
 #derive(Eq, Debug)
 pub(all) enum RenderProgramId {
   Sky
@@ -15,6 +15,7 @@ pub(all) enum RenderProgramId {
   Water
   CrackDecal
   GlbInstanced
+  AtlasExtra
   Mob
   Item
   Gear
@@ -143,7 +144,7 @@ pub fn packed_terrain_v3_fs() -> String {
 }
 
 ///|
-/// Instanced pure-MoonBit glTF 2.0 vertex shader (`36 B/vert` interleaved `pos/norm/col` + instanced `mat4` model).
+/// Pure-MoonBit glTF 2.0 vertex shader (`36 B/vert` interleaved `pos/norm/col` + checked `u_model` `mat4` uniform).
 pub fn glb_instanced_vs() -> String {
   let src =
     #|#version 300 es
@@ -151,21 +152,63 @@ pub fn glb_instanced_vs() -> String {
     #|layout(location = 0) in vec3 a_pos;
     #|layout(location = 1) in vec3 a_norm;
     #|layout(location = 2) in vec3 a_col;
-    #|layout(location = 3) in vec4 a_m0;
-    #|layout(location = 4) in vec4 a_m1;
-    #|layout(location = 5) in vec4 a_m2;
-    #|layout(location = 6) in vec4 a_m3;
     #|uniform mat4 u_viewProj;
+    #|uniform mat4 u_model;
     #|out vec3 v_norm;
     #|out vec3 v_col;
     #|out vec3 v_worldPos;
     #|void main() {
-    #|  mat4 model = mat4(a_m0, a_m1, a_m2, a_m3);
-    #|  vec4 wp = model * vec4(a_pos, 1.0);
+    #|  vec4 wp = u_model * vec4(a_pos, 1.0);
     #|  v_worldPos = wp.xyz;
-    #|  v_norm = normalize(mat3(model) * a_norm);
+    #|  v_norm = normalize(mat3(u_model) * a_norm);
     #|  v_col = a_col;
     #|  gl_Position = u_viewProj * wp;
+    #|}
+  src
+}
+
+///|
+/// Textured atlas extra-pass vertex shader for water, cutout foliage, dropped items, held items, and crack decals.
+pub fn atlas_extra_vs() -> String {
+  let src =
+    #|#version 300 es
+    #|precision highp float;
+    #|layout(location = 0) in vec3 a_pos;
+    #|layout(location = 1) in vec2 a_uv;
+    #|layout(location = 2) in vec3 a_norm;
+    #|uniform mat4 u_viewProj;
+    #|uniform mat4 u_model;
+    #|out vec2 v_uv;
+    #|out vec3 v_norm;
+    #|void main() {
+    #|  v_uv = a_uv;
+    #|  v_norm = normalize(mat3(u_model) * a_norm);
+    #|  gl_Position = u_viewProj * (u_model * vec4(a_pos, 1.0));
+    #|}
+  src
+}
+
+///|
+/// Textured atlas extra-pass fragment shader sampling `u_atlas` with tile rect, tint, daylight, and alpha cutout.
+pub fn atlas_extra_fs() -> String {
+  let src =
+    #|#version 300 es
+    #|precision highp float;
+    #|in vec2 v_uv;
+    #|in vec3 v_norm;
+    #|uniform sampler2D u_atlas;
+    #|uniform vec4 u_tileRect;
+    #|uniform vec4 u_tint;
+    #|uniform float u_daylight;
+    #|uniform float u_alphaCutout;
+    #|out vec4 fragColor;
+    #|void main() {
+    #|  vec2 uv = u_tileRect.xy + v_uv * u_tileRect.zw;
+    #|  vec4 tex = texture(u_atlas, uv);
+    #|  if (u_alphaCutout > 0.5 && tex.a < 0.5) discard;
+    #|  float ndotl = max(dot(normalize(v_norm), normalize(vec3(0.42, 0.84, 0.34))), 0.0);
+    #|  float lit = mix(0.32, 0.45, clamp(u_daylight, 0.0, 1.0)) + ndotl * 0.55 * mix(0.4, 1.0, clamp(u_daylight, 0.0, 1.0));
+    #|  fragColor = vec4(tex.rgb * u_tint.rgb * lit, tex.a * u_tint.a);
     #|}
   src
 }
@@ -314,8 +357,18 @@ pub fn render_program_catalog() -> Array[RenderProgramDef] {
       vertex_source: glb_instanced_vs(),
       fragment_source: glb_instanced_fs(),
       uniforms: [
-        "u_viewProj", "u_daylight", "u_emissiveBoost", "u_camPos",
+        "u_viewProj", "u_model", "u_daylight", "u_emissiveBoost", "u_camPos",
         "u_fogColor", "u_fogRange",
+      ],
+    },
+    {
+      id: RenderProgramId::AtlasExtra,
+      label: "atlas_extra",
+      vertex_source: atlas_extra_vs(),
+      fragment_source: atlas_extra_fs(),
+      uniforms: [
+        "u_viewProj", "u_model", "u_atlas", "u_tileRect", "u_tint",
+        "u_daylight", "u_alphaCutout",
       ],
     },
     {

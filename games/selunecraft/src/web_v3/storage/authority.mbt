@@ -1,9 +1,8 @@
 ///|
-/// Immutable per-world storage authority registry (`SWB3-044`, `SWB3-045`).
-/// Creation probes `OPFS -> IndexedDB -> Unsaved` once and persists the chosen
-/// authority; reopening reads persisted authority and refuses writable access
-/// whenever the recorded authority is unavailable (never silently switching
-/// IDB -> OPFS or OPFS -> IDB on reload).
+/// Immutable per-world storage authority registry (`SWB3-044`, `SWB3-045`, `Audit P0-2`, `Audit P2-15`).
+/// Resolves world authority WITHOUT publishing a new world's authority until its
+/// durable metadata write commits; existing-world reopens fail closed whenever
+/// authority metadata cannot be verified.
 
 ///|
 pub const SELUNECRAFT_OPFS_NAMESPACE : String = "selunecraft-v3"
@@ -49,6 +48,7 @@ pub fn AuthorityRegistry::get(
 }
 
 ///|
+/// Publishes a newly created world's authority ONLY after metadata commit succeeds (`Audit P2-15`).
 pub fn AuthorityRegistry::record(
   self : AuthorityRegistry,
   world_id : String,
@@ -70,8 +70,8 @@ pub fn AuthorityRegistry::hydrate_persisted(
 }
 
 ///|
-/// Validates a reopen attempt against the recorded authority (`SWB3-044`, `SWB3-045`).
-/// Returns `(authority, is_newly_created)`.
+/// Evaluates a reopen or creation attempt against the recorded authority (`SWB3-044`, `SWB3-045`)
+/// WITHOUT mutating `self.recorded` yet (caller publishes via `record` only after metadata commit!).
 pub fn AuthorityRegistry::check_reopen(
   self : AuthorityRegistry,
   world_id : String,
@@ -87,7 +87,6 @@ pub fn AuthorityRegistry::check_reopen(
       } else {
         UnsavedAuthority
       }
-      self.recorded.set(world_id, chosen)
       Ok((chosen, true))
     }
     Some(OpfsAuthority) =>

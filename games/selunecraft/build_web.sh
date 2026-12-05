@@ -102,25 +102,17 @@ cp -f "${BUILT_WORKER_WASM}" "${STAGE_DIR}/web/selunecraft_worker_wasm_gc.wasm"
 cp -f "${GENERATED_GLUE_V3}" "${STAGE_DIR}/web/selune_wasm_gc_bridge_v3.mjs"
 cp -f "${BUILT_LAUNCHER_JS}" "${STAGE_DIR}/launcher_mbt.mjs"
 
-# Deterministically emit the minimal Wasm-GC loader (SWB3-006 allowlisted, zero game logic)
-cat > "${STAGE_DIR}/web/selunecraft_loader_v3.mjs" <<'EOF'
-// GENERATED FILE — DO NOT EDIT BY HAND.
-// Generator: games/selunecraft/build_web.sh (ABI v3 Wasm-GC bootstrap, SWB3-005/006/070).
-import { loadWasmV3, probeJsStringBuiltins, probeWasmGc } from "./selune_wasm_gc_bridge_v3.mjs?v=20261205v3";
-async function bootWasmGcV3() {
-  if (probeWasmGc()) {
-    const loaded = await loadWasmV3("./selunecraft_app_wasm_gc.wasm?v=20261205v3", {
-      jsStringBuiltins: probeJsStringBuiltins(),
-    });
-    if (typeof loaded.exports.selune_app_wasm_gc_boot === "function") {
-      loaded.exports.selune_app_wasm_gc_boot(loaded.bridge.id, 1);
-    }
-    globalThis.__jv3_wasm_gc_instance = loaded;
-  }
-  await import("./selunecraft_app_mbt.mjs?v=20261205v3");
-}
-bootWasmGcV3();
-EOF
+# Deterministically emit the minimal Wasm-GC ABI v3 Handshake Preview loader via codegen/cli (zero heredoc JS)
+(
+  cd "${JENEVELLE_DIR}"
+  moon run --frozen --target js codegen/cli -- \
+    --abi-v3-loader \
+    "${STAGE_DIR}/web/selunecraft_loader_v3.mjs" \
+    "./selune_wasm_gc_bridge_v3.mjs?v=20261205v3" \
+    "./selunecraft_app_wasm_gc.wasm?v=20261205v3" \
+    "./selunecraft_app_mbt.mjs?v=20261205v3" \
+    "selune_app_wasm_gc_boot"
+)
 
 MIRROR_FILES=(
   selunecraft_mbt.mjs
@@ -144,9 +136,10 @@ for f in styles.css index.html; do
   cp -f "${WEB_DIR}/${f}" "${STAGE_DIR}/web/${f}"
 done
 
-# Deterministically derive index_wasm_gc.html from index.html (strict dual CSP, SWB3-005)
+# Deterministically derive index_wasm_gc.html from index.html (strict dual CSP, SWB3-005, honest Wasm-GC ABI v3 Handshake Preview label)
 sed \
   -e "s|script-src 'self';|script-src 'self' 'wasm-unsafe-eval';|g" \
+  -e 's|<title>SelûneCraft v3 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>|<title>SelûneCraft v3 — Wasm-GC ABI v3 Handshake Preview</title>\n  <meta name="selunecraft-profile" content="wasm_gc_abi_preview" />|g' \
   -e 's|src="./selunecraft_app_mbt.mjs?v=20261205v3"|src="./selunecraft_loader_v3.mjs?v=20261205v3"|g' \
   "${STAGE_DIR}/web/index.html" > "${STAGE_DIR}/web/index_wasm_gc.html"
 

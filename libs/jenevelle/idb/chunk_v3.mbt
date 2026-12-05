@@ -395,7 +395,10 @@ pub fn[P : IndexedDbPort] chunk_v3_write_atomic(
               match rres {
                 Err(e) => on_done(ChunkV3Failed(e))
                 Ok(Some(rec)) =>
-                  if rec.revision == revision &&
+                  if rec.revision > revision {
+                    // Another writer committed a strictly higher revision before fresh readback (`Audit P2-21`)
+                    on_done(ChunkV3RejectedStale(durable_revision=rec.revision))
+                  } else if rec.revision == revision &&
                     chunk_v3_bytes_equal(rec.payload, payload) {
                     on_done(ChunkV3Durable(revision~, unchanged=false))
                   } else {

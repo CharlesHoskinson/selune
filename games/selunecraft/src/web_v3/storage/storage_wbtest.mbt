@@ -133,14 +133,35 @@ test "GA Council: persisted authority never silently flips IDB->OPFS or OPFS->ID
     other => fail("expected AuthorityUnavailable on OPFS reload loss, got " + @debug.to_string(other))
   }
 
-  // 3. UnsavedAuthority (both OPFS and IDB unavailable) MUST return Unsaved (NEVER Durable!) and keep unsaved indicator ON!
+  // 3. Existing-world reopen when BOTH OPFS and IDB are unavailable (create_new=false) FAILS CLOSED (`Audit P0-2`)!
+  let store_closed = V3RegionStore::new(cluster.open_handle("tab-closed"), idb)
+  store_closed.set_idb_available(false)
+  let op_c : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = store_closed.open_world("world-existing-no-meta", fn(r) {
+    op_c.val = Some(r)
+  })
+  match op_c.val {
+    Some(Err(AuthorityMetadataUnavailable(_))) => ()
+    other =>
+      fail(
+        "expected AuthorityMetadataUnavailable on reopen without metadata, got " +
+        @debug.to_string(other),
+      )
+  }
+
+  // 4. Explicit new-world UnsavedAuthority (create_new=true, both OPFS and IDB unavailable)
+  //    MUST return Unsaved (NEVER Durable!) and keep unsaved indicator ON!
   let store_mem = V3RegionStore::new(cluster.open_handle("tab-mem"), idb)
   store_mem.set_idb_available(false)
   let sess_mem = V3HydrationSession::new(store_mem, "world-mem-only")
   let op_m : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
     val: None,
   }
-  let _ = sess_mem.open_active_world(0L, fn(r) { op_m.val = Some(r) })
+  let _ = sess_mem.open_active_world(0L, create_new=true, fn(r) {
+    op_m.val = Some(r)
+  })
   assert_eq(op_m.val, Some(Ok(UnsavedAuthority)))
   assert_true(sess_mem.unsaved_indicator_visible())
 
@@ -154,6 +175,89 @@ test "GA Council: persisted authority never silently flips IDB->OPFS or OPFS->ID
   let _ = sess_mem.persist_edit(1, 0, b"mem-2", 10L, fn(r) { p_mem.val = Some(r) })
   assert_eq(p_mem.val, Some(PersistedUnsaved(1UL)))
   assert_true(sess_mem.unsaved_indicator_visible())
+}
+
+///|
+test "RC13 Audit P0-2 + Audit P2-15: OPFS-restored / IDB-denied fails closed; new-world authority published ONLY after metadata commit" {
+  // Exact inverse scenario (`Audit P0-2`):
+  // 1. Create world on IndexedDbAuthority (OPFS unavailable, IDB ok) and persist chunk (3, -1).
+  let cluster = @jopfs.MockOpfsCluster::new()
+  cluster.set_opfs_available(false)
+  let idb = @jidb.MockIndexedDbPort::new(client_id="sc3-p0-2-inverse")
+
+  let store1 = V3RegionStore::new(cluster.open_handle("tab-1"), idb)
+  let op1 : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = store1.open_world("world-idb-saved", fn(r) { op1.val = Some(r) })
+  assert_eq(op1.val, Some(Ok(IndexedDbAuthority)))
+
+  let wr1 : Ref[@jopfs.ChunkWriteOutcome?] = { val: None }
+  let _ = store1.write_chunk(
+    "world-idb-saved",
+    3,
+    -1,
+    1UL,
+    b"precious-idb-chunk",
+    fn(o) { wr1.val = Some(o) },
+  )
+  assert_eq(wr1.val, Some(Durable(revision=1UL, unchanged=false)))
+
+  // 2. Reload with EMPTY in-memory AuthorityRegistry when OPFS IS restored AND IDB is DENIED!
+  //    MUST fail closed with AuthorityMetadataUnavailable (NEVER silently pick OPFS and return found=false!).
+  cluster.set_opfs_available(true)
+  let store2 = V3RegionStore::new(cluster.open_handle("tab-2"), idb)
+  store2.set_idb_available(false)
+  let op2 : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = store2.open_world("world-idb-saved", fn(r) { op2.val = Some(r) })
+  match op2.val {
+    Some(Err(AuthorityMetadataUnavailable(_))) => ()
+    other =>
+      fail(
+        "Audit P0-2 violation: expected AuthorityMetadataUnavailable when OPFS restored & IDB denied, got " +
+        @debug.to_string(other),
+      )
+  }
+  assert_eq(store2.active_authority(), None)
+  assert_eq(store2.authority_for("world-idb-saved"), None)
+
+  // Attempting to read a chunk through the refused store MUST also fail closed (never Missing/found=false!).
+  let rd2 : Ref[Result[@jopfs.ChunkReadOutcome, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = store2.read_chunk("world-idb-saved", 3, -1, fn(r) { rd2.val = Some(r) })
+  match rd2.val {
+    Some(Err(AuthorityUnavailable(_))) => ()
+    other =>
+      fail(
+        "expected read_chunk refusal on unopened world, got " +
+        @debug.to_string(other),
+      )
+  }
+
+  // 3. New-world creation commit gate (`Audit P2-15`):
+  //    If persisting the new world's authority metadata fails, open_world MUST fail closed
+  //    and MUST NOT publish the authority into AuthorityRegistry!
+  let store3 = V3RegionStore::new(cluster.open_handle("tab-3"), idb)
+  store3.set_fail_next_authority_write(true)
+  let op3 : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = store3.open_world("world-meta-write-fail", create_new=true, fn(r) {
+    op3.val = Some(r)
+  })
+  match op3.val {
+    Some(Err(AuthorityMetadataUnavailable(_))) => ()
+    other =>
+      fail(
+        "Audit P2-15 violation: expected AuthorityMetadataUnavailable on metadata commit failure, got " +
+        @debug.to_string(other),
+      )
+  }
+  assert_eq(store3.authority_for("world-meta-write-fail"), None)
+  assert_eq(store3.active_authority(), None)
 }
 
 ///|
@@ -186,7 +290,8 @@ test "GA Council: RejectedConflict reads disk and preserves ConflictSnapshot; su
   let _ = sess.open_active_world(0L, fn(_r) { () })
 
   // 1. Hydrate (2,-2) at rev 3, then external tab writes DIFFERENT bytes at rev 4 ->
-  //    local edit tries rev 4 -> RejectedConflict -> reads disk rev 4, records ConflictSnapshot, reconciles at rev 5!
+  //    local edit tries rev 4 -> RejectedConflict -> MUST preserve PreservedDiskConflict(4)
+  //    with ConflictSnapshot populated and disk untouched (NEVER silently overwrite!).
   let _ = sess.hydrate_chunk(2, -2, fn(_r) { () })
   let _ = ext_store.write_chunk("world-rec", 2, -2, 4UL, b"ext-conflict-4", fn(
     _o,
@@ -194,20 +299,66 @@ test "GA Council: RejectedConflict reads disk and preserves ConflictSnapshot; su
     ()
   })
   let p_res : Ref[PersistResult?] = { val: None }
-  let _ = sess.persist_edit(2, -2, b"local-reconciled-5", 100L, fn(r) {
+  let _ = sess.persist_edit(2, -2, b"local-divergent-edit", 100L, fn(r) {
     p_res.val = Some(r)
   })
-  assert_eq(p_res.val, Some(ReconciledAndPersisted(5UL, attempts=2)))
+  assert_eq(p_res.val, Some(PreservedDiskConflict(4UL)))
+  assert_true(sess.is_chunk_pinned_dirty(2, -2))
+  assert_true(sess.unsaved_indicator_visible())
+  // flush_due_retries MUST skip conflict-blocked edits (0 dispatched!)
+  assert_eq(sess.flush_due_retries(999999L, fn(_x, _z, _r) { () }), 0)
   match sess.conflict_snapshot(2, -2) {
     Some(snap) => {
       assert_eq(snap.disk_revision, 4UL)
       assert_true(@jopfs.bytes_equal(snap.disk_payload, b"ext-conflict-4"))
-      assert_true(@jopfs.bytes_equal(snap.local_payload, b"local-reconciled-5"))
+      assert_true(@jopfs.bytes_equal(snap.local_payload, b"local-divergent-edit"))
     }
     None => fail("expected ConflictSnapshot preserved after RejectedConflict")
   }
+  // Verify disk bytes were NOT overwritten!
+  let rd_ext : Ref[Result[@jopfs.ChunkReadOutcome, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = ext_store.read_chunk("world-rec", 2, -2, fn(r) { rd_ext.val = Some(r) })
+  match rd_ext.val {
+    Some(Ok(Found(rec))) => {
+      assert_eq(rec.revision, 4UL)
+      assert_true(@jopfs.bytes_equal(rec.payload, b"ext-conflict-4"))
+    }
+    other => fail("expected ext disk bytes untouched, got " + @debug.to_string(other))
+  }
 
-  // 2. Un-hydrated chunk (7,7): disk has rev 4 -> local edit tries rev 1 -> PreservedDiskConflict, disk untouched!
+  // Explicit overwrite resolution deliberately advances to rev 5 and persists cleanly!
+  let ov_res : Ref[PersistResult?] = { val: None }
+  let _ = sess.resolve_conflict_overwrite(2, -2, 150L, fn(r) { ov_res.val = Some(r) })
+  assert_eq(ov_res.val, Some(PersistedDurable(5UL)))
+  assert_eq(sess.conflict_snapshot(2, -2), None)
+
+  // 2. Hydrated RejectedStale (external tab jumped ahead to rev 8) with differing bytes ->
+  //    ALSO preserves PreservedDiskConflict(8) + ConflictSnapshot (`Audit P1-3`, `Audit P2-13`)!
+  let _ = ext_store.write_chunk("world-rec", 2, -2, 8UL, b"ext-jumped-8", fn(
+    _o,
+  ) {
+    ()
+  })
+  let stale_res : Ref[PersistResult?] = { val: None }
+  let _ = sess.persist_edit(2, -2, b"local-stale-6", 170L, fn(r) {
+    stale_res.val = Some(r)
+  })
+  assert_eq(stale_res.val, Some(PreservedDiskConflict(8UL)))
+  match sess.conflict_snapshot(2, -2) {
+    Some(snap) => {
+      assert_eq(snap.disk_revision, 8UL)
+      assert_true(@jopfs.bytes_equal(snap.disk_payload, b"ext-jumped-8"))
+      assert_true(@jopfs.bytes_equal(snap.local_payload, b"local-stale-6"))
+    }
+    None => fail("expected ConflictSnapshot preserved after RejectedStale")
+  }
+  assert_true(sess.resolve_conflict_keep_disk(2, -2))
+  assert_eq(sess.conflict_snapshot(2, -2), None)
+  assert_false(sess.is_chunk_pinned_dirty(2, -2))
+
+  // 3. Un-hydrated chunk (7,7): disk has rev 4 -> local edit tries rev 1 -> PreservedDiskConflict, disk untouched!
   let u_res : Ref[PersistResult?] = { val: None }
   let _ = sess.persist_edit(7, 7, b"blind-overwrite-attempt", 200L, fn(r) {
     u_res.val = Some(r)
@@ -215,12 +366,20 @@ test "GA Council: RejectedConflict reads disk and preserves ConflictSnapshot; su
   assert_eq(u_res.val, Some(PreservedDiskConflict(4UL)))
   assert_true(sess.unsaved_indicator_visible())
 
-  // 3. Superseded edit A paused in OPFS while edit B arrives -> edit A MUST NOT overwrite edit B!
+  // 4. Superseded edit A paused in OPFS while edit B arrives ->
+  //    flush_due_retries skips in-flight edit (`Audit P1-8`), and edit A MUST NOT overwrite edit B!
   let _ = sess.hydrate_chunk(4, 4, fn(_r) { () })
   cluster.pause_next_before_commit(true)
   let res_a : Ref[PersistResult?] = { val: None }
   let _ = sess.persist_edit(4, 4, b"edit-A-older", 300L, fn(r) { res_a.val = Some(r) })
   assert_eq(res_a.val, None)
+  assert_eq(sess.in_flight_persist_count(), 1)
+  assert_true(sess.is_edit_in_flight(4, 4))
+  // Repeated 4ms pump ticks while edit A is in flight MUST dispatch 0 duplicate writes (`Audit P1-8`)!
+  let dispatched_during_flight = sess.flush_due_retries(304L, fn(_x, _z, _r) {
+    ()
+  })
+  assert_eq(dispatched_during_flight, 0)
   assert_eq(sess.in_flight_persist_count(), 1)
 
   let idle_done : Ref[Bool] = { val: false }
@@ -325,4 +484,86 @@ test "SC3-A-018 D1 atomic staged v2->v3 migration commits chunks + player/invent
   assert_true(migrator.destination_validated())
   assert_eq(migrator.active_committed_rev(), 5UL)
   assert_true(migrator.committed_meta() is Some(_))
+}
+
+///|
+test "RC13 Audit P1-5 + Audit P2-14: V3StagedMigrator accepts v3_mode snake_case and refuses non-durable metadata verification" {
+  // 1. Snake-case v3_mode detection (`Audit P1-5`, matching save.mbt:80)
+  let v2_json = sample_v2_save_json()
+  assert_false(is_v3_save_json(v2_json))
+  assert_true(needs_v2_migration(v2_json))
+
+  let v3_snake_json = @json.parse(
+    "{\"schema\":\"selunecraft-save/2\",\"world_id\":\"w-v3\",\"v3_mode\":true}",
+  ) catch {
+    _ => fail("failed to parse v3_mode sample")
+  }
+  assert_true(is_v3_save_json(v3_snake_json))
+  assert_false(needs_v2_migration(v3_snake_json))
+
+  let cluster = @jopfs.MockOpfsCluster::new()
+  let idb = @jidb.MockIndexedDbPort::new(client_id="sc3-mig-p2-14")
+  let store = V3RegionStore::new(cluster.open_handle("tab-mig-v3"), idb)
+  let _ = store.open_world("w-v3", fn(_r) { () })
+
+  // V3StagedMigrator skips/refuses already-v3 save (`v3_mode: true`)
+  let mig_v3 = V3StagedMigrator::new(v3_snake_json, 1UL)
+  let r_v3 : Ref[Result[StagedMigrationReceipt, String]?] = { val: None }
+  mig_v3.run(store, fn(r) { r_v3.val = Some(r) })
+  match r_v3.val {
+    Some(Err(_)) => ()
+    other => fail("expected v3_mode save migration skip, got " + @debug.to_string(other))
+  }
+  assert_false(mig_v3.destination_validated())
+
+  // 2. Durable destination requirement (`Audit P2-14`):
+  //    a) Unopened destination store -> MUST fail closed
+  let unopened = V3RegionStore::new(cluster.open_handle("tab-unopen"), idb)
+  let mig_unopen = V3StagedMigrator::new(v2_json, 0UL)
+  let r_unopen : Ref[Result[StagedMigrationReceipt, String]?] = { val: None }
+  mig_unopen.run(unopened, fn(r) { r_unopen.val = Some(r) })
+  match r_unopen.val {
+    Some(Err(_)) => ()
+    other => fail("expected unopened destination failure, got " + @debug.to_string(other))
+  }
+  assert_false(mig_unopen.destination_validated())
+
+  //    b) UnsavedAuthority destination store -> MUST fail closed (never fake durable readback!)
+  let cluster_off = @jopfs.MockOpfsCluster::new()
+  cluster_off.set_opfs_available(false)
+  let unsaved_store = V3RegionStore::new(cluster_off.open_handle("tab-unsaved"), idb)
+  unsaved_store.set_idb_available(false)
+  let wid = match @scweb.migrate_v2(v2_json) {
+    Ok(m) => m.world_id
+    Err(e) => fail("unexpected migrate_v2 error: " + e)
+  }
+  let _ = unsaved_store.open_world(wid, create_new=true, fn(_r) { () })
+  assert_eq(unsaved_store.active_authority(), Some(UnsavedAuthority))
+  let mig_unsaved = V3StagedMigrator::new(v2_json, 0UL)
+  let r_unsaved : Ref[Result[StagedMigrationReceipt, String]?] = { val: None }
+  mig_unsaved.run(unsaved_store, fn(r) { r_unsaved.val = Some(r) })
+  match r_unsaved.val {
+    Some(Err(_)) => ()
+    other => fail("expected UnsavedAuthority migration refusal, got " + @debug.to_string(other))
+  }
+  assert_false(mig_unsaved.destination_validated())
+
+  //    c) OPFS open but IDB metadata store goes unavailable before metadata commit ->
+  //       MUST fail closed (NEVER verify metadata in a memory-only map!).
+  let store_no_idb_meta = V3RegionStore::new(cluster.open_handle("tab-no-meta"), idb)
+  let _ = store_no_idb_meta.open_world(wid, fn(_r) { () })
+  store_no_idb_meta.set_idb_available(false)
+  let mig_no_meta = V3StagedMigrator::new(v2_json, 0UL)
+  let r_no_meta : Ref[Result[StagedMigrationReceipt, String]?] = { val: None }
+  mig_no_meta.run(store_no_idb_meta, fn(r) { r_no_meta.val = Some(r) })
+  match r_no_meta.val {
+    Some(Err(_)) => ()
+    other =>
+      fail(
+        "Audit P2-14 violation: expected metadata write/readback failure when IDB unavailable, got " +
+        @debug.to_string(other),
+      )
+  }
+  assert_false(mig_no_meta.destination_validated())
+  assert_eq(mig_no_meta.committed_meta(), None)
 }

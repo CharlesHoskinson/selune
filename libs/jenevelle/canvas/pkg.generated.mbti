@@ -26,6 +26,8 @@ pub fn floor_mod_i64(Int64, Int64) -> Int64
 
 pub fn host_bind_api_method(String, String, String) -> Unit
 
+pub fn host_bind_window_getter(String, String, String) -> Unit
+
 pub fn host_clear_interval(Int32) -> Unit
 
 pub fn host_clear_timeout(Int32) -> Unit
@@ -107,6 +109,8 @@ pub fn host_set_timeout(Int32, () -> Unit) -> Int32
 pub fn host_storage_get(String) -> String
 
 pub fn host_storage_set(String, String) -> Unit
+
+pub fn host_storage_set_checked(String, String) -> Bool
 
 pub fn host_trigger_click(String) -> Unit
 

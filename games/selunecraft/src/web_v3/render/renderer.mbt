@@ -85,6 +85,10 @@ pub const EXTRA_KIND_CUTOUT : Int = 6
 pub const EXTRA_KIND_PARTICLE : Int = 7
 
 ///|
+/// Arena byte offset for zero-allocation per-draw `u_model` mat4 (`64` bytes, 4-byte aligned).
+pub const MODEL_MAT4_ARENA_OFF : Int = 320
+
+///|
 /// Complete pure-MoonBit WebGL2 renderer for SelûneCraft v3 (`SWB3-011`..`SWB3-021`, `SWB3-062`, `SWB3-076`, `SWB3-077`).
 pub struct RendererV3 {
   arena : @arena.StagingArena
@@ -114,7 +118,9 @@ pub struct RendererV3 {
   mut total_quads : Int
   mut wire_vao : @webgl2.GpuHandle?
   mut orb_vao : @webgl2.GpuHandle?
+  mut textured_cube_vao : @webgl2.GpuHandle?
   extra_kind : FixedArray[Int]
+  extra_tile : FixedArray[Int]
   extra_x : FixedArray[Double]
   extra_y : FixedArray[Double]
   extra_z : FixedArray[Double]
@@ -287,7 +293,9 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::init(
     total_quads: 0,
     wire_vao: None,
     orb_vao: None,
+    textured_cube_vao: None,
     extra_kind: FixedArray::make(MAX_LIVE_EXTRAS, 0),
+    extra_tile: FixedArray::make(MAX_LIVE_EXTRAS, -1),
     extra_x: FixedArray::make(MAX_LIVE_EXTRAS, 0.0),
     extra_y: FixedArray::make(MAX_LIVE_EXTRAS, 0.0),
     extra_z: FixedArray::make(MAX_LIVE_EXTRAS, 0.0),
@@ -346,11 +354,30 @@ pub fn RendererV3::push_live_extra(
   b : Double,
   a : Double,
 ) -> Bool {
+  self.push_live_textured_extra(kind, -1, x, y, z, scale, r, g, b, a)
+}
+
+///|
+/// Enqueues a textured extra-pass instance referencing `AtlasV3` tile `tile_id` (`0..63`, or `-1` for default).
+pub fn RendererV3::push_live_textured_extra(
+  self : RendererV3,
+  kind : Int,
+  tile_id : Int,
+  x : Double,
+  y : Double,
+  z : Double,
+  scale : Double,
+  r : Double,
+  g : Double,
+  b : Double,
+  a : Double,
+) -> Bool {
   if self.extra_len >= MAX_LIVE_EXTRAS {
     return false
   }
   let i = self.extra_len
   self.extra_kind[i] = kind
+  self.extra_tile[i] = tile_id
   self.extra_x[i] = x
   self.extra_y[i] = y
   self.extra_z[i] = z
@@ -444,12 +471,123 @@ fn push_pos_norm_vert(
   idx.val = idx.val + 1
 }
 
+fn push_pos_uv_norm_vert(
+  dst : FixedArray[Byte],
+  idx : Ref[Int],
+  px : Double,
+  py : Double,
+  pz : Double,
+  u : Double,
+  v : Double,
+  nx : Double,
+  ny : Double,
+  nz : Double,
+) -> Unit {
+  let o = idx.val * 32
+  write_f32_le_bytes(dst, o, px)
+  write_f32_le_bytes(dst, o + 4, py)
+  write_f32_le_bytes(dst, o + 8, pz)
+  write_f32_le_bytes(dst, o + 12, u)
+  write_f32_le_bytes(dst, o + 16, v)
+  write_f32_le_bytes(dst, o + 20, nx)
+  write_f32_le_bytes(dst, o + 24, ny)
+  write_f32_le_bytes(dst, o + 28, nz)
+  idx.val = idx.val + 1
+}
+
 ///|
-/// Allocates static unit-cube wireframe (`24` line verts) & Moonglow orb (`36` tri verts) VAOs once at startup.
-pub fn RendererV3::init_live_primitives(
+/// Writes a non-degenerate column-major 4×4 TRS model matrix (`Ry * Rx * S + T`)
+/// directly into `StagingArena` at `byte_off` (`64` bytes, zero heap allocations).
+pub fn write_model_mat4_to_arena(
+  arena : @arena.StagingArena,
+  byte_off : Int,
+  tx : Double,
+  ty : Double,
+  tz : Double,
+  rx : Double,
+  ry : Double,
+  scale : Double,
+) -> Unit {
+  let cx = @math.cos(rx)
+  let sx = @math.sin(rx)
+  let cy = @math.cos(ry)
+  let sy = @math.sin(ry)
+  // R = Ry * Rx
+  let m00 = cy * scale
+  let m10 = 0.0
+  let m20 = -sy * scale
+  let m01 = sy * sx * scale
+  let m11 = cx * scale
+  let m21 = cy * sx * scale
+  let m02 = sy * cx * scale
+  let m12 = -sx * scale
+  let m22 = cy * cx * scale
+  let _ = arena.write_f32(byte_off + 0, Float::from_double(m00))
+  let _ = arena.write_f32(byte_off + 4, Float::from_double(m10))
+  let _ = arena.write_f32(byte_off + 8, Float::from_double(m20))
+  let _ = arena.write_f32(byte_off + 12, (0.0 : Float))
+  let _ = arena.write_f32(byte_off + 16, Float::from_double(m01))
+  let _ = arena.write_f32(byte_off + 20, Float::from_double(m11))
+  let _ = arena.write_f32(byte_off + 24, Float::from_double(m21))
+  let _ = arena.write_f32(byte_off + 28, (0.0 : Float))
+  let _ = arena.write_f32(byte_off + 32, Float::from_double(m02))
+  let _ = arena.write_f32(byte_off + 36, Float::from_double(m12))
+  let _ = arena.write_f32(byte_off + 40, Float::from_double(m22))
+  let _ = arena.write_f32(byte_off + 44, (0.0 : Float))
+  let _ = arena.write_f32(byte_off + 48, Float::from_double(tx))
+  let _ = arena.write_f32(byte_off + 52, Float::from_double(ty))
+  let _ = arena.write_f32(byte_off + 56, Float::from_double(tz))
+  let _ = arena.write_f32(byte_off + 60, (1.0 : Float))
+}
+
+///|
+fn atlas_tile_rect(tile_id : Int) -> (Double, Double, Double, Double) {
+  let tid = if tile_id < 0 || tile_id >= @atlas_v3.TOTAL_TILES {
+    0
+  } else {
+    tile_id
+  }
+  let col = tid % @atlas_v3.TILES_PER_ROW
+  let row = tid / @atlas_v3.TILES_PER_ROW
+  let inv = 1.0 / @atlas_v3.ATLAS_SIZE.to_double()
+  let cell = @atlas_v3.TILE_CELL.to_double()
+  let pad = @atlas_v3.TILE_PAD.to_double()
+  let span = @atlas_v3.TILE_SIZE.to_double() * inv
+  (
+    (col.to_double() * cell + pad) * inv,
+    (row.to_double() * cell + pad) * inv,
+    span,
+    span,
+  )
+}
+
+///|
+fn default_tile_for_extra_kind(kind : Int) -> Int {
+  if kind == EXTRA_KIND_WATER {
+    5
+  } else if kind == EXTRA_KIND_CUTOUT {
+    7
+  } else if kind == EXTRA_KIND_CRACK_DECAL {
+    @atlas_v3.TILE_CRACK_BASE + 2
+  } else if kind == EXTRA_KIND_ITEM {
+    1
+  } else if kind == EXTRA_KIND_HELD_ITEM {
+    3
+  } else if kind == EXTRA_KIND_GEAR {
+    10
+  } else {
+    2
+  }
+}
+
+///|
+/// Allocates static unit-cube wireframe (`24` line verts), orb (`36` tri verts),
+/// and textured atlas cube (`36` tri verts with UVs + normals) VAOs, surfacing any error.
+pub fn RendererV3::init_live_primitives_checked(
   self : RendererV3,
   port : @webgl2.BrowserWebGL2Port,
-) -> Unit {
+) -> Result[Int, @webgl2.GlError] {
+  let mut built = 0
   // 12 edges of unit cube [-0.5, 0.5]^3 (24 vertices, 576 bytes)
   let wbuf = FixedArray::make(24 * 24, b'\x00')
   let wi : Ref[Int] = { val: 0 }
@@ -472,26 +610,44 @@ pub fn RendererV3::init_live_primitives(
     push_pos_norm_vert(wbuf, wi, x0, y0, z0, 0.0, 1.0, 0.0)
     push_pos_norm_vert(wbuf, wi, x1, y1, z1, 0.0, 1.0, 0.0)
   }
-  match (@webgl2.WebGL2Port::create_vao(port), @webgl2.WebGL2Port::create_buffer(port)) {
-    (Ok(vao), Ok(vbo)) => {
-      let _ = @webgl2.WebGL2Port::buffer_data_bytes(
-        port,
-        vbo,
-        @webgl2.GL_ARRAY_BUFFER,
-        wbuf,
-        0,
-        24 * 24,
-        @webgl2.GL_STATIC_DRAW,
-      )
-      if port.bind_pos_norm_vao(vao, vbo) {
-        self.wire_vao = Some(vao)
-      }
-    }
-    _ => ()
+  let wvao = match @webgl2.WebGL2Port::create_vao(port) {
+    Ok(h) => h
+    Err(e) => return Err(e)
   }
-  // 6 faces x 2 triangles of unit cube [-0.5, 0.5]^3 (36 vertices, 864 bytes) for Twin Moonglows
+  let wvbo = match @webgl2.WebGL2Port::create_buffer(port) {
+    Ok(h) => h
+    Err(e) => {
+      let _ = @webgl2.WebGL2Port::delete_vao(port, wvao)
+      return Err(e)
+    }
+  }
+  match
+    @webgl2.WebGL2Port::buffer_data_bytes(
+      port,
+      wvbo,
+      @webgl2.GL_ARRAY_BUFFER,
+      wbuf,
+      0,
+      24 * 24,
+      @webgl2.GL_STATIC_DRAW,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = @webgl2.WebGL2Port::delete_vao(port, wvao)
+      let _ = @webgl2.WebGL2Port::delete_buffer(port, wvbo)
+      return Err(e)
+    }
+  }
+  if port.bind_pos_norm_vao(wvao, wvbo) {
+    self.wire_vao = Some(wvao)
+    built = built + 1
+  }
+
+  // 6 faces x 2 triangles of unit cube [-0.5, 0.5]^3 (36 vertices) for orb fallback & textured extras
   let obuf = FixedArray::make(36 * 24, b'\x00')
   let oi : Ref[Int] = { val: 0 }
+  let tbuf = FixedArray::make(36 * 32, b'\x00')
+  let ti : Ref[Int] = { val: 0 }
   let push_quad = fn(
     x0 : Double, y0 : Double, z0 : Double,
     x1 : Double, y1 : Double, z1 : Double,
@@ -505,6 +661,12 @@ pub fn RendererV3::init_live_primitives(
     push_pos_norm_vert(obuf, oi, x0, y0, z0, nx, ny, nz)
     push_pos_norm_vert(obuf, oi, x2, y2, z2, nx, ny, nz)
     push_pos_norm_vert(obuf, oi, x3, y3, z3, nx, ny, nz)
+    push_pos_uv_norm_vert(tbuf, ti, x0, y0, z0, 0.0, 0.0, nx, ny, nz)
+    push_pos_uv_norm_vert(tbuf, ti, x1, y1, z1, 0.0, 1.0, nx, ny, nz)
+    push_pos_uv_norm_vert(tbuf, ti, x2, y2, z2, 1.0, 1.0, nx, ny, nz)
+    push_pos_uv_norm_vert(tbuf, ti, x0, y0, z0, 0.0, 0.0, nx, ny, nz)
+    push_pos_uv_norm_vert(tbuf, ti, x2, y2, z2, 1.0, 1.0, nx, ny, nz)
+    push_pos_uv_norm_vert(tbuf, ti, x3, y3, z3, 1.0, 0.0, nx, ny, nz)
   }
   push_quad(-0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 0.0, 1.0, 0.0)
   push_quad(-0.5, -0.5, 0.5, -0.5, -0.5, -0.5, 0.5, -0.5, -0.5, 0.5, -0.5, 0.5, 0.0, -1.0, 0.0)
@@ -512,23 +674,82 @@ pub fn RendererV3::init_live_primitives(
   push_quad(-0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5, -0.5, -0.5, -0.5, -0.5, -1.0, 0.0, 0.0)
   push_quad(-0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5, -0.5, 0.5, 0.5, 0.0, 0.0, 1.0)
   push_quad(0.5, -0.5, -0.5, -0.5, -0.5, -0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.0, 0.0, -1.0)
-  match (@webgl2.WebGL2Port::create_vao(port), @webgl2.WebGL2Port::create_buffer(port)) {
-    (Ok(vao), Ok(vbo)) => {
-      let _ = @webgl2.WebGL2Port::buffer_data_bytes(
-        port,
-        vbo,
-        @webgl2.GL_ARRAY_BUFFER,
-        obuf,
-        0,
-        36 * 24,
-        @webgl2.GL_STATIC_DRAW,
-      )
-      if port.bind_pos_norm_vao(vao, vbo) {
-        self.orb_vao = Some(vao)
-      }
-    }
-    _ => ()
+
+  let ovao = match @webgl2.WebGL2Port::create_vao(port) {
+    Ok(h) => h
+    Err(e) => return Err(e)
   }
+  let ovbo = match @webgl2.WebGL2Port::create_buffer(port) {
+    Ok(h) => h
+    Err(e) => {
+      let _ = @webgl2.WebGL2Port::delete_vao(port, ovao)
+      return Err(e)
+    }
+  }
+  match
+    @webgl2.WebGL2Port::buffer_data_bytes(
+      port,
+      ovbo,
+      @webgl2.GL_ARRAY_BUFFER,
+      obuf,
+      0,
+      36 * 24,
+      @webgl2.GL_STATIC_DRAW,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = @webgl2.WebGL2Port::delete_vao(port, ovao)
+      let _ = @webgl2.WebGL2Port::delete_buffer(port, ovbo)
+      return Err(e)
+    }
+  }
+  if port.bind_pos_norm_vao(ovao, ovbo) {
+    self.orb_vao = Some(ovao)
+    built = built + 1
+  }
+
+  let tvao = match @webgl2.WebGL2Port::create_vao(port) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  let tvbo = match @webgl2.WebGL2Port::create_buffer(port) {
+    Ok(h) => h
+    Err(e) => {
+      let _ = @webgl2.WebGL2Port::delete_vao(port, tvao)
+      return Err(e)
+    }
+  }
+  match
+    @webgl2.WebGL2Port::buffer_data_bytes(
+      port,
+      tvbo,
+      @webgl2.GL_ARRAY_BUFFER,
+      tbuf,
+      0,
+      36 * 32,
+      @webgl2.GL_STATIC_DRAW,
+    ) {
+    Ok(_) => ()
+    Err(e) => {
+      let _ = @webgl2.WebGL2Port::delete_vao(port, tvao)
+      let _ = @webgl2.WebGL2Port::delete_buffer(port, tvbo)
+      return Err(e)
+    }
+  }
+  if port.bind_pos_uv_norm_vao(tvao, tvbo) {
+    self.textured_cube_vao = Some(tvao)
+    built = built + 1
+  }
+  Ok(built)
+}
+
+///|
+/// Allocates static wireframe, orb, and textured-cube VAOs once at startup.
+pub fn RendererV3::init_live_primitives(
+  self : RendererV3,
+  port : @webgl2.BrowserWebGL2Port,
+) -> Unit {
+  let _ = self.init_live_primitives_checked(port)
 }
 
 ///|
@@ -782,7 +1003,17 @@ pub fn RendererV3::render_live_v3_scene(
       None => ()
     }
   }
-  // 3. Target-block 3D wireframe selection box + Twin Orbiting Moonglows (`SC3-D-013`, zero allocations)
+  let ((sx, sy, sz), (lx, ly, lz)) = @render_particles.moonglow_orbit(time_sec)
+  let solar_x = cam_x + sx * 1.4
+  let solar_y = cam_y + 0.35 + sy
+  let solar_z = cam_z + sz * 1.4
+  let lunar_x = cam_x + lx * 1.4
+  let lunar_y = cam_y + 0.35 + ly
+  let lunar_z = cam_z + lz * 1.4
+  let has_solar_glb = self.glb_registry.get("CitrineSolarOrb") is Some(_)
+  let has_lunar_glb = self.glb_registry.get("BluishWhiteLunarOrb") is Some(_)
+
+  // 3. Target-block 3D wireframe selection box + fallback orbs/particles (`SC3-D-013`, zero allocations)
   match self.find_program(RenderProgramId::Particle) {
     Some(part_p) => {
       port.use_program(part_p.handle)
@@ -818,65 +1049,34 @@ pub fn RendererV3::render_live_v3_scene(
           }
           match self.orb_vao {
             Some(ovao) => {
-              let ((sx, sy, sz), (lx, ly, lz)) = @render_particles.moonglow_orbit(
-                time_sec,
-              )
-              // Citrine Solar Moonglow (#FFD966)
-              port.uniform_3f(
-                u_off,
-                cam_x + sx * 1.4,
-                cam_y + 0.35 + sy,
-                cam_z + sz * 1.4,
-              )
-              port.uniform_1f(u_scale, 0.22)
-              port.uniform_3f(u_rot, time_sec * 0.9, time_sec * 1.3, 0.0)
-              port.uniform_4f(u_col, 1.0, 0.85, 0.40, 1.0)
-              port.draw_arrays_bound(ovao, @webgl2.GL_TRIANGLES, 0, 36)
-              // Bluish-White Lunar Moonglow (#D8ECFF)
-              port.uniform_3f(
-                u_off,
-                cam_x + lx * 1.4,
-                cam_y + 0.35 + ly,
-                cam_z + lz * 1.4,
-              )
-              port.uniform_1f(u_scale, 0.22)
-              port.uniform_3f(u_rot, -time_sec * 0.8, time_sec * 1.1, 0.0)
-              port.uniform_4f(u_col, 0.85, 0.93, 1.0, 1.0)
-              port.draw_arrays_bound(ovao, @webgl2.GL_TRIANGLES, 0, 36)
-              total_draws = total_draws + 2
-
-              // 4. Extra live passes (entities, items, dropped gear, held item, crack decals, water, cutout, particles/beacons)
-              for ei = 0; ei < self.extra_len; ei = ei + 1 {
-                let kind = self.extra_kind[ei]
-                if kind == EXTRA_KIND_WATER || kind == EXTRA_KIND_CRACK_DECAL {
-                  port.set_blend_mode(1)
-                } else if kind == EXTRA_KIND_PARTICLE {
-                  port.set_blend_mode(2)
-                } else {
-                  port.set_blend_mode(0)
-                }
-                port.uniform_3f(
-                  u_off,
-                  self.extra_x[ei],
-                  self.extra_y[ei],
-                  self.extra_z[ei],
-                )
-                port.uniform_1f(u_scale, self.extra_scale[ei])
-                let rot_y = if kind == EXTRA_KIND_ITEM || kind == EXTRA_KIND_GEAR {
-                  time_sec * 1.8
-                } else {
-                  0.0
-                }
-                port.uniform_3f(u_rot, 0.0, rot_y, 0.0)
-                port.uniform_4f(
-                  u_col,
-                  self.extra_r[ei],
-                  self.extra_g[ei],
-                  self.extra_b[ei],
-                  self.extra_a[ei],
-                )
+              // Fallback placeholder orbs only while real Blender GLBs are still loading
+              if !has_solar_glb {
+                port.uniform_3f(u_off, solar_x, solar_y, solar_z)
+                port.uniform_1f(u_scale, 0.22)
+                port.uniform_3f(u_rot, time_sec * 0.9, time_sec * 1.3, 0.0)
+                port.uniform_4f(u_col, 1.0, 0.85, 0.40, 1.0)
                 port.draw_arrays_bound(ovao, @webgl2.GL_TRIANGLES, 0, 36)
                 total_draws = total_draws + 1
+              }
+              if !has_lunar_glb {
+                port.uniform_3f(u_off, lunar_x, lunar_y, lunar_z)
+                port.uniform_1f(u_scale, 0.22)
+                port.uniform_3f(u_rot, -time_sec * 0.8, time_sec * 1.1, 0.0)
+                port.uniform_4f(u_col, 0.85, 0.93, 1.0, 1.0)
+                port.draw_arrays_bound(ovao, @webgl2.GL_TRIANGLES, 0, 36)
+                total_draws = total_draws + 1
+              }
+              // Additive particles / shrine beacons
+              for ei = 0; ei < self.extra_len; ei = ei + 1 {
+                if self.extra_kind[ei] == EXTRA_KIND_PARTICLE {
+                  port.set_blend_mode(2)
+                  port.uniform_3f(u_off, self.extra_x[ei], self.extra_y[ei], self.extra_z[ei])
+                  port.uniform_1f(u_scale, self.extra_scale[ei])
+                  port.uniform_3f(u_rot, 0.0, time_sec * 1.5, 0.0)
+                  port.uniform_4f(u_col, self.extra_r[ei], self.extra_g[ei], self.extra_b[ei], self.extra_a[ei])
+                  port.draw_arrays_bound(ovao, @webgl2.GL_TRIANGLES, 0, 36)
+                  total_draws = total_draws + 1
+                }
               }
               port.set_blend_mode(0)
             }
@@ -888,12 +1088,97 @@ pub fn RendererV3::render_live_v3_scene(
     }
     None => ()
   }
-  // 5. Real parsed GLB Twin Moonglow mesh pass when registered (`SWB3-077`)
+
+  // 4. Textured AtlasExtra pass sampling u_atlas (water, cutout, dropped items, held item, crack decals, fallback mobs)
+  if self.extra_len > 0 {
+    match (self.find_program(RenderProgramId::AtlasExtra), self.textured_cube_vao) {
+      (Some(ap), Some(tvao)) => {
+        port.use_program(ap.handle)
+        match ap.uniforms.get("u_viewProj") {
+          Some(loc) => port.uniform_mat4_from_arena(loc, vp_arena_off)
+          None => ()
+        }
+        match ap.uniforms.get("u_atlas") {
+          Some(loc) => port.uniform_1i(loc, 0)
+          None => ()
+        }
+        match ap.uniforms.get("u_daylight") {
+          Some(loc) => port.uniform_1f(loc, daylight)
+          None => ()
+        }
+        match
+          (
+            ap.uniforms.get("u_model"),
+            ap.uniforms.get("u_tileRect"),
+            ap.uniforms.get("u_tint"),
+            ap.uniforms.get("u_alphaCutout"),
+          ) {
+          (Some(u_model), Some(u_rect), Some(u_tint), Some(u_cut)) => {
+            for ei = 0; ei < self.extra_len; ei = ei + 1 {
+              let kind = self.extra_kind[ei]
+              if kind == EXTRA_KIND_PARTICLE {
+                continue
+              }
+              if kind == EXTRA_KIND_ENTITY &&
+                self.glb_registry.get("MoonSheep") is Some(_) {
+                continue
+              }
+              let tid = if self.extra_tile[ei] >= 0 {
+                self.extra_tile[ei]
+              } else {
+                default_tile_for_extra_kind(kind)
+              }
+              let (u0, v0, uw, vh) = atlas_tile_rect(tid)
+              let rot_y = if kind == EXTRA_KIND_ITEM || kind == EXTRA_KIND_GEAR {
+                time_sec * 1.8
+              } else {
+                0.0
+              }
+              write_model_mat4_to_arena(
+                self.arena,
+                MODEL_MAT4_ARENA_OFF,
+                self.extra_x[ei],
+                self.extra_y[ei],
+                self.extra_z[ei],
+                0.0,
+                rot_y,
+                self.extra_scale[ei],
+              )
+              if kind == EXTRA_KIND_WATER || kind == EXTRA_KIND_CRACK_DECAL {
+                port.set_blend_mode(1)
+              } else {
+                port.set_blend_mode(0)
+              }
+              port.uniform_mat4_from_arena(u_model, MODEL_MAT4_ARENA_OFF)
+              port.uniform_4f(u_rect, u0, v0, uw, vh)
+              port.uniform_4f(
+                u_tint,
+                self.extra_r[ei],
+                self.extra_g[ei],
+                self.extra_b[ei],
+                self.extra_a[ei],
+              )
+              port.uniform_1f(
+                u_cut,
+                if kind == EXTRA_KIND_CUTOUT { 1.0 } else { 0.0 },
+              )
+              port.draw_arrays_bound(tvao, @webgl2.GL_TRIANGLES, 0, 36)
+              total_draws = total_draws + 1
+            }
+            port.set_blend_mode(0)
+          }
+          _ => ()
+        }
+      }
+      _ => ()
+    }
+  }
+
+  // 5. Real parsed GLB Twin Moonglow & Creature mesh pass with explicit non-degenerate u_model (`SWB3-077`)
   match self.find_program(RenderProgramId::GlbInstanced) {
     Some(glb_p) => {
-      let has_solar = self.glb_registry.get("CitrineSolarOrb") is Some(_)
-      let has_lunar = self.glb_registry.get("BluishWhiteLunarOrb") is Some(_)
-      if has_solar || has_lunar {
+      let has_sheep_glb = self.glb_registry.get("MoonSheep") is Some(_)
+      if has_solar_glb || has_lunar_glb || (has_sheep_glb && self.extra_len > 0) {
         port.use_program(glb_p.handle)
         match glb_p.uniforms.get("u_viewProj") {
           Some(loc) => port.uniform_mat4_from_arena(loc, vp_arena_off)
@@ -901,10 +1186,6 @@ pub fn RendererV3::render_live_v3_scene(
         }
         match glb_p.uniforms.get("u_daylight") {
           Some(loc) => port.uniform_1f(loc, daylight)
-          None => ()
-        }
-        match glb_p.uniforms.get("u_emissiveBoost") {
-          Some(loc) => port.uniform_1f(loc, 0.95)
           None => ()
         }
         match glb_p.uniforms.get("u_camPos") {
@@ -919,33 +1200,95 @@ pub fn RendererV3::render_live_v3_scene(
           Some(loc) => port.uniform_2f(loc, fog_near, fog_far)
           None => ()
         }
-        match self.glb_registry.get("CitrineSolarOrb") {
-          Some(gpu_asset) =>
-            for prim in gpu_asset.primitives {
-              port.draw_elements_bound(
-                prim.vao,
-                @webgl2.GL_TRIANGLES,
-                prim.index_count,
-                @webgl2.GL_UNSIGNED_SHORT,
-                0,
-              )
-              total_draws = total_draws + 1
+        match (glb_p.uniforms.get("u_model"), glb_p.uniforms.get("u_emissiveBoost")) {
+          (Some(u_model), Some(u_emiss)) => {
+            match self.glb_registry.get("CitrineSolarOrb") {
+              Some(gpu_asset) => {
+                port.uniform_1f(u_emiss, 0.95)
+                write_model_mat4_to_arena(
+                  self.arena,
+                  MODEL_MAT4_ARENA_OFF,
+                  solar_x,
+                  solar_y,
+                  solar_z,
+                  time_sec * 0.9,
+                  time_sec * 1.3,
+                  0.65,
+                )
+                port.uniform_mat4_from_arena(u_model, MODEL_MAT4_ARENA_OFF)
+                for prim in gpu_asset.primitives {
+                  port.draw_elements_bound(
+                    prim.vao,
+                    @webgl2.GL_TRIANGLES,
+                    prim.index_count,
+                    @webgl2.GL_UNSIGNED_SHORT,
+                    0,
+                  )
+                  total_draws = total_draws + 1
+                }
+              }
+              None => ()
             }
-          None => ()
-        }
-        match self.glb_registry.get("BluishWhiteLunarOrb") {
-          Some(gpu_asset) =>
-            for prim in gpu_asset.primitives {
-              port.draw_elements_bound(
-                prim.vao,
-                @webgl2.GL_TRIANGLES,
-                prim.index_count,
-                @webgl2.GL_UNSIGNED_SHORT,
-                0,
-              )
-              total_draws = total_draws + 1
+            match self.glb_registry.get("BluishWhiteLunarOrb") {
+              Some(gpu_asset) => {
+                port.uniform_1f(u_emiss, 0.95)
+                write_model_mat4_to_arena(
+                  self.arena,
+                  MODEL_MAT4_ARENA_OFF,
+                  lunar_x,
+                  lunar_y,
+                  lunar_z,
+                  -time_sec * 0.8,
+                  time_sec * 1.1,
+                  0.65,
+                )
+                port.uniform_mat4_from_arena(u_model, MODEL_MAT4_ARENA_OFF)
+                for prim in gpu_asset.primitives {
+                  port.draw_elements_bound(
+                    prim.vao,
+                    @webgl2.GL_TRIANGLES,
+                    prim.index_count,
+                    @webgl2.GL_UNSIGNED_SHORT,
+                    0,
+                  )
+                  total_draws = total_draws + 1
+                }
+              }
+              None => ()
             }
-          None => ()
+            match self.glb_registry.get("MoonSheep") {
+              Some(sheep_gpu) => {
+                port.uniform_1f(u_emiss, 0.15)
+                for ei = 0; ei < self.extra_len; ei = ei + 1 {
+                  if self.extra_kind[ei] == EXTRA_KIND_ENTITY {
+                    write_model_mat4_to_arena(
+                      self.arena,
+                      MODEL_MAT4_ARENA_OFF,
+                      self.extra_x[ei],
+                      self.extra_y[ei],
+                      self.extra_z[ei],
+                      0.0,
+                      0.0,
+                      self.extra_scale[ei],
+                    )
+                    port.uniform_mat4_from_arena(u_model, MODEL_MAT4_ARENA_OFF)
+                    for prim in sheep_gpu.primitives {
+                      port.draw_elements_bound(
+                        prim.vao,
+                        @webgl2.GL_TRIANGLES,
+                        prim.index_count,
+                        @webgl2.GL_UNSIGNED_SHORT,
+                        0,
+                      )
+                      total_draws = total_draws + 1
+                    }
+                  }
+                }
+              }
+              None => ()
+            }
+          }
+          _ => ()
         }
       }
     }
@@ -1003,10 +1346,14 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::on_context_restored(
   for p in new_progs {
     self.programs.push(p)
   }
-  self.atlas_tex = match upload_atlas_rgba8(port, self.atlas) {
-    Ok(t) => Some(t)
-    Err(_) => None
+  let new_atlas = match upload_atlas_rgba8(port, self.atlas) {
+    Ok(t) => t
+    Err(e) => {
+      self.atlas_tex = None
+      return Err(e)
+    }
   }
+  self.atlas_tex = Some(new_atlas)
   let vbo = match port.create_buffer() {
     Ok(h) => h
     Err(e) => return Err(e)
@@ -1057,19 +1404,22 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::on_context_restored(
 
 ///|
 /// Full browser context-restored handler: rebuilds programs, atlas texture, bloom,
-/// subchunks, GLB assets, AND static live primitives (`wire_vao`/`orb_vao`) (`SWB3-019`).
+/// subchunks, GLB assets, AND always re-initializes static live primitives (`wire_vao`/`orb_vao`/`textured_cube_vao`)
+/// even on partial restore, surfacing any error cleanly (`SWB3-019`).
 pub fn RendererV3::on_context_restored_live(
   self : RendererV3,
   port : @webgl2.BrowserWebGL2Port,
 ) -> Result[Int, @webgl2.GlError] {
   self.wire_vao = None
   self.orb_vao = None
-  let rebuilt = match self.on_context_restored(port) {
-    Ok(n) => n
-    Err(e) => return Err(e)
+  self.textured_cube_vao = None
+  let restore_res = self.on_context_restored(port)
+  let prim_res = self.init_live_primitives_checked(port)
+  match (restore_res, prim_res) {
+    (Ok(n), Ok(_)) => Ok(n)
+    (Err(e), _) => Err(e)
+    (Ok(_), Err(e)) => Err(e)
   }
-  self.init_live_primitives(port)
-  Ok(rebuilt)
 }
 
 ///|

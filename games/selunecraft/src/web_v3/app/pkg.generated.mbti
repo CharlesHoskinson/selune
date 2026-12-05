@@ -69,11 +69,16 @@ pub struct LiveBrowserApp {
   mut store_open : Bool
   mut world_storage_ready : Bool
   world_ready_waiters : Array[() -> Unit]
+  mut hydration_epoch : Int32
   mut in_flight_hydrations : Int32
   mut pending_persists : Int32
   persist_waiters : Array[() -> Unit]
+  mut retry_timer_id : Int32
+  mut last_persist_unsaved : Bool
+  mut last_persist_failed : Bool
   mut worker_started : Bool
   mut playing : Bool
+  mut world_entered_or_loaded : Bool
   mut v3_enabled : Bool
   mut last_raw_state : String
   mut cam_x : Double
@@ -132,10 +137,23 @@ pub struct LiveBrowserApp {
   mut hud_last_placed : Int32
   mut hud_last_pos : String
   mut hud_last_target : String
+  mut cur_health : Int32
+  mut cur_hunger : Int32
+  mut cur_oxygen : Int32
+  mut cur_dead : Bool
+  mut cur_death_cause : String
+  mut hud_last_health : Int32
+  mut hud_last_hunger : Int32
+  mut hud_last_dead : Bool
+  mut vitals_change_gen : Int32
   mut last_dirty_gen : Int32
   mut active_screen : String
+  mut container_x : Int32
+  mut container_y : Int32
+  mut container_z : Int32
   mut bench_open : Bool
   mut fly_enabled : Bool
+  mut pending_fly_toggle : Bool
   mut selected_mode_creative : Bool
   mut selected_difficulty : Int32
   mut mouse_sensitivity : Double
@@ -153,6 +171,10 @@ pub struct LiveBrowserApp {
   mut toast_timer_id : Int32
   mut last_reseed_press_ms : Double
   mut glb_manifest_loaded : Bool
+  mut glb_parsed_count : Int32
+  mut glb_error_count : Int32
+  mut glb_expected_count : Int32
+  mut context_restore_errors : Int32
 }
 
 // Type aliases

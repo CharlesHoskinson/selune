@@ -22,6 +22,10 @@ pub fn compute_abi_v3_digest(Array[AbiV3OpSpec]) -> Result[String, AbiV3Error]
 
 pub fn disk_io_supported() -> Bool
 
+pub fn emit_abi_v3_loader_mjs(String, String, String, String) -> String
+
+pub fn emit_abi_v3_loader_to_disk(String, String, String, String, String) -> Result[String, AbiV3Error]
+
 pub fn emit_abi_v3_to_disk(String, String) -> Result[GeneratedAbiV3Bridge, AbiV3Error]
 
 pub fn emit_manifest_to_disk(String, String, String) -> Result[GeneratedTargets, IdlError]

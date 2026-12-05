@@ -96,6 +96,7 @@ pub(all) enum OpfsError {
   ReadbackMismatch(String)
   CorruptRegion(String)
   AuthorityUnavailable(String)
+  AuthorityMetadataUnavailable(String)
   RevisionExhausted(UInt64)
   IoFailure(String)
   UnsupportedTarget(String)

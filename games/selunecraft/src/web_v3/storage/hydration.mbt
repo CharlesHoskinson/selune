@@ -131,6 +131,62 @@ pub fn[O, I] V3HydrationSession::when_persists_idle(
 }
 
 ///|
+/// Explicitly resolves a preserved divergent conflict by keeping durable disk bytes
+/// and dropping the conflicting local edit (`Audit P1-3`, `Audit P2-13`).
+pub fn[O, I] V3HydrationSession::resolve_conflict_keep_disk(
+  self : V3HydrationSession[O, I],
+  cx : Int,
+  cz : Int,
+) -> Bool {
+  self.ctrl.resolve_conflict_keep_disk(cx, cz)
+}
+
+///|
+/// Explicitly resolves a preserved divergent conflict by advancing past the disk
+/// revision and deliberately persisting the local edit (`Audit P1-3`, `Audit P2-13`).
+pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::resolve_conflict_overwrite(
+  self : V3HydrationSession[O, I],
+  cx : Int,
+  cz : Int,
+  now_ms : Int64,
+  on_done : (PersistResult) -> Unit,
+) -> @jweb.AbortHandle {
+  match self.ctrl.resolve_conflict_overwrite(cx, cz, now_ms) {
+    Err(e) => {
+      on_done(PersistRefused(e))
+      @jweb.AbortHandle::noop()
+    }
+    Ok(_) =>
+      match self.ctrl.latest_pending_edit(cx, cz) {
+        None => {
+          on_done(PersistSuperseded)
+          @jweb.AbortHandle::noop()
+        }
+        Some(edit) =>
+          self.dispatch_write_loop(
+            edit.world_epoch,
+            edit.world_id,
+            cx,
+            cz,
+            edit.edit_seq,
+            now_ms,
+            1,
+            on_done,
+          )
+      }
+  }
+}
+
+///|
+pub fn[O, I] V3HydrationSession::is_edit_in_flight(
+  self : V3HydrationSession[O, I],
+  cx : Int,
+  cz : Int,
+) -> Bool {
+  self.ctrl.is_edit_in_flight(cx, cz)
+}
+
+///|
 /// Switches active world, advancing `world_epoch` and fencing all in-flight callbacks (`SWB3-043`).
 pub fn[O, I] V3HydrationSession::switch_world(
   self : V3HydrationSession[O, I],
@@ -144,11 +200,12 @@ pub fn[O, I] V3HydrationSession::switch_world(
 pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::open_active_world(
   self : V3HydrationSession[O, I],
   now_ms : Int64,
+  create_new? : Bool = false,
   on_done : (Result[@jopfs.StorageAuthority, @jopfs.OpfsError]) -> Unit,
 ) -> @jweb.AbortHandle {
   let my_epoch = self.ctrl.world_epoch()
   let wid = self.ctrl.world_id()
-  self.store.open_world(wid, fn(res) {
+  self.store.open_world(wid, create_new~, fn(res) {
     if !self.ctrl.on_store_opened(my_epoch, res) {
       return
     }
@@ -210,9 +267,13 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::hydrate
 
 ///|
 /// Dispatches a chunk persist using the LATEST pending edit bytes & revision.
-/// Drops superseded stale attempts (`edit_seq`) so edit A never overwrites edit B,
-/// and on `RejectedConflict` reads durable disk bytes + records a `ConflictSnapshot`
-/// BEFORE issuing any reconciled revision!
+/// - Marks the edit in-flight so `flush_due_retries` never re-dispatches an active
+///   write (`Audit P1-8`).
+/// - Drops superseded stale attempts (`edit_seq`) so edit A never overwrites edit B.
+/// - On `RejectedConflict` OR `RejectedStale`, reads durable disk bytes FIRST:
+///   - If disk bytes are already byte-identical, converges cleanly as `Durable(unchanged=true)`.
+///   - If disk bytes differ, preserves `ConflictSnapshot` and surfaces `PreservedDiskConflict`
+///     — NEVER silently increments revision and overwrites another tab's edit (`Audit P1-3`, `Audit P2-13`).
 fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::dispatch_write_loop(
   self : V3HydrationSession[O, I],
   my_epoch : UInt64,
@@ -239,6 +300,10 @@ fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::dispatch_wr
         // Newer edit B already superseded this stale attempt for edit A -> drop A!
         on_done(PersistSuperseded)
         return @jweb.AbortHandle::noop()
+      } else if e.in_flight_seq == e.edit_seq {
+        // Already in-flight for this exact edit_seq -> avoid duplicate storm (`Audit P1-8`).
+        on_done(PersistSuperseded)
+        return @jweb.AbortHandle::noop()
       } else {
         e
       }
@@ -246,6 +311,7 @@ fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::dispatch_wr
   let rev = latest.target_revision
   let payload = latest.payload
   let seq = latest.edit_seq
+  self.ctrl.set_edit_in_flight(cx, cz, seq)
   self.ctrl.begin_persist_inflight()
   let finish = fn(r : PersistResult) {
     self.ctrl.end_persist_inflight()
@@ -304,12 +370,29 @@ fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::dispatch_wr
       return
     }
     match outcome {
-      RejectedConflict(durable_revision=drev) => {
-        // Read durable disk bytes FIRST and preserve a ConflictSnapshot before reconciling!
+      RejectedConflict(durable_revision=drev)
+      | RejectedStale(durable_revision=drev) => {
+        let is_conflict = outcome is RejectedConflict(..)
+        // If superseded by a newer edit already, do not clobber conflict state with stale attempt
+        match self.ctrl.latest_pending_edit(cx, cz) {
+          Some(cur) if cur.edit_seq > seq => {
+            reconcile_outcome(outcome)
+            return
+          }
+          _ => ()
+        }
+        // Read durable disk bytes FIRST and preserve ConflictSnapshot (`Audit P1-3`, `Audit P2-13`)!
         let _ = self.store.read_chunk(wid, cx, cz, fn(rres) {
           if my_epoch != self.ctrl.world_epoch() {
             finish(PersistIgnoredStaleEpoch)
             return
+          }
+          match self.ctrl.latest_pending_edit(cx, cz) {
+            Some(cur) if cur.edit_seq > seq => {
+              reconcile_outcome(outcome)
+              return
+            }
+            _ => ()
           }
           match rres {
             Ok(Found(disk_rec)) => {
@@ -324,19 +407,28 @@ fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::dispatch_wr
                 disk_payload: disk_rec.payload,
                 local_payload: cur_local,
               })
-              // If hydrated and disk already holds identical bytes, accept without redundant rewrite!
-              if self.ctrl.is_hydrated(cx, cz) &&
-                @jopfs.bytes_equal(disk_rec.payload, cur_local) {
+              // Only converge silently if disk ALREADY holds byte-identical bytes!
+              // Divergent disk bytes MUST be preserved as `PreservedDiskConflict`.
+              if @jopfs.bytes_equal(disk_rec.payload, cur_local) {
                 reconcile_outcome(
                   Durable(revision=disk_rec.revision, unchanged=true),
                 )
-              } else {
+              } else if is_conflict {
                 reconcile_outcome(
                   RejectedConflict(durable_revision=disk_rec.revision),
                 )
+              } else {
+                reconcile_outcome(
+                  RejectedStale(durable_revision=disk_rec.revision),
+                )
               }
             }
-            _ => reconcile_outcome(RejectedConflict(durable_revision=drev))
+            _ =>
+              if is_conflict {
+                reconcile_outcome(RejectedConflict(durable_revision=drev))
+              } else {
+                reconcile_outcome(RejectedStale(durable_revision=drev))
+              }
           }
         })
       }

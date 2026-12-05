@@ -2,7 +2,7 @@
 /// Pure-MoonBit UI controls (all 40 `index.html` controls), container screens
 /// (Inventory 2x2, Crafting Table 3x3, Silverfire Furnace, Moonstone Chest),
 /// audio/OST controls, settings, microbench, and 32 runtime debug/harness hooks
-/// (`Claude P0-2`, `P0-3`, `P1-13`, `Codex P1-10`, `P2-15`).
+/// (`Audit P0-2`, `P0-3`, `P1-13`, `Audit P1-10`, `P2-15`).
 
 ///|
 const APP_GLOBAL_BRIDGE_NAME : String = "__SELUNECRAFT__"
@@ -101,12 +101,15 @@ fn LiveBrowserApp::unlock_audio_from_gesture(self : LiveBrowserApp) -> Unit {
   if !self.media_port.is_bootstrapped() {
     self.media_port.bootstrap(1, self.shell.arena())
   }
+  let ch_id = ost_chapters[self.ost_index]
+  let _ = @scweb.mc_audio_ost_cmd("play", ch_id, self.ost_index, self.ost_adaptive, 0.0)
   self.audio.unlock(true, preload_core=true, fn(_res) {
     let _ = self.audio.start_ambient_bed_url(
       "wind",
       "amb_wind_meadow",
       fn(_) { () },
     )
+    let _ = self.audio.switch_ost_track(ch_id, self.time_sec, fn(_) { () })
   })
   self.audio.set_volumes(
     master=self.vol_master,
@@ -119,6 +122,7 @@ fn LiveBrowserApp::unlock_audio_from_gesture(self : LiveBrowserApp) -> Unit {
   @canvas.host_el_set_class("btn-enable-music", "needs-music", false)
   @canvas.host_el_set_text("btn-enable-music-label", "Music On")
   @canvas.host_el_set_text("ost-enable-btn", "Music Active")
+  @canvas.host_el_set_text("ost-now-playing", ost_chapter_title(ch_id))
   @canvas.host_el_set_text("bm-audio", "Unlocked · 29 Core MP3s")
 }
 
@@ -206,41 +210,34 @@ fn LiveBrowserApp::drain_engine_audio_events(self : LiveBrowserApp) -> Unit {
         match item {
           Object(obj) =>
             match obj.get("cue") {
-              Some(String(cue)) if cue.length() > 0 =>
-                evs.push(@audio_v3.FrameAudioEvent::new(cue))
+              Some(String(cue)) if cue.length() > 0 => {
+                let emitter_id = match obj.get("emitterId") {
+                  Some(Number(v, ..)) => v.to_int().to_string()
+                  Some(String(s)) => s
+                  _ => ""
+                }
+                let pos : @webaudio.Vec3d? = match
+                  (obj.get("x"), obj.get("y"), obj.get("z")) {
+                  (Some(Number(x, ..)), Some(Number(y, ..)), Some(Number(z, ..))) =>
+                    Some({ x, y, z })
+                  _ => None
+                }
+                evs.push(
+                  @audio_v3.FrameAudioEvent::new(cue, emitter_id~, pos~),
+                )
+              }
               _ => ()
             }
           _ => ()
         }
       }
       if evs.length() > 0 {
-        let _ = self.audio.consume_events(evs, self.time_sec)
+        // Cooldown engine operates in milliseconds (`Audit P1-5`)
+        let _ = self.audio.consume_events(evs, @canvas.host_now_ms())
       }
     }
     _ => ()
   }
-}
-
-///|
-fn LiveBrowserApp::load_hero_glb_models(self : LiveBrowserApp) -> Unit {
-  @canvas.host_fetch_bytes("./assets/models/CitrineSolarOrb.glb", fn(ok, bytes) {
-    if ok && bytes.length() > 12 {
-      let _ = self.renderer.register_glb_bytes(
-        self.gl_port,
-        "CitrineSolarOrb",
-        bytes,
-      )
-    }
-  })
-  @canvas.host_fetch_bytes("./assets/models/BluishWhiteLunarOrb.glb", fn(ok, bytes) {
-    if ok && bytes.length() > 12 {
-      let _ = self.renderer.register_glb_bytes(
-        self.gl_port,
-        "BluishWhiteLunarOrb",
-        bytes,
-      )
-    }
-  })
 }
 
 ///|
@@ -251,35 +248,51 @@ fn LiveBrowserApp::load_all_glb_models(self : LiveBrowserApp) -> Unit {
   self.glb_manifest_loaded = true
   @canvas.host_fetch_text("./assets/models/manifest.json", fn(ok, text) {
     if !ok || text.length() < 2 {
+      self.glb_error_count = self.glb_error_count + 1
       return
     }
-    let parsed = @json.parse(text) catch { _ => @json.null }
+    let parsed = @json.parse(text) catch {
+      _ => {
+        self.glb_error_count = self.glb_error_count + 1
+        @json.null
+      }
+    }
     match parsed {
       Object(root) =>
         match root.get("models") {
-          Some(Array(models)) =>
+          Some(Array(models)) => {
+            self.glb_expected_count = models.length()
             for m in models {
               match m {
                 Object(mo) =>
                   match (mo.get("member_id"), mo.get("file")) {
                     (Some(String(mid)), Some(String(fname))) =>
                       @canvas.host_fetch_bytes("./assets/models/\{fname}", fn(ok2, bytes) {
-                        if ok2 && bytes.length() > 12 {
-                          let _ = self.renderer.register_glb_bytes(
+                        if !ok2 || bytes.length() <= 12 {
+                          self.glb_error_count = self.glb_error_count + 1
+                          return
+                        }
+                        match
+                          self.renderer.register_glb_bytes(
                             self.gl_port,
                             mid,
                             bytes,
-                          )
+                          ) {
+                          Ok(_) =>
+                            self.glb_parsed_count = self.glb_parsed_count + 1
+                          Err(_) =>
+                            self.glb_error_count = self.glb_error_count + 1
                         }
                       })
-                    _ => ()
+                    _ => self.glb_error_count = self.glb_error_count + 1
                   }
-                _ => ()
+                _ => self.glb_error_count = self.glb_error_count + 1
               }
             }
-          _ => ()
+          }
+          _ => self.glb_error_count = self.glb_error_count + 1
         }
-      _ => ()
+      _ => self.glb_error_count = self.glb_error_count + 1
     }
   })
 }
@@ -299,11 +312,12 @@ fn LiveBrowserApp::close_active_screen(self : LiveBrowserApp) -> Unit {
 }
 
 ///|
-fn LiveBrowserApp::render_inventory_slots(
+fn LiveBrowserApp::render_slot_grid(
   self : LiveBrowserApp,
   grid_id : String,
   start_slot : Int,
   count : Int,
+  on_click_slot : (Int) -> Unit,
 ) -> Unit {
   @canvas.host_el_clear_children(grid_id)
   for i = 0; i < count; i = i + 1 {
@@ -319,10 +333,28 @@ fn LiveBrowserApp::render_inventory_slots(
     )
     let captured = slot_idx
     @canvas.host_on_click(btn_id, fn() {
-      let _ = @scweb.mc_inv_click(captured, 0, false)
+      on_click_slot(captured)
       self.refresh_active_screen()
     })
   }
+}
+
+///|
+fn LiveBrowserApp::render_single_container_slot(
+  self : LiveBrowserApp,
+  mount_id : String,
+  slot_idx : Int,
+  label : String,
+  on_click_slot : (Int) -> Unit,
+) -> Unit {
+  @canvas.host_el_clear_children(mount_id)
+  let btn_id = "\{mount_id}-btn"
+  @canvas.host_el_append_child(mount_id, "button", btn_id, "inv-slot", label)
+  let captured = slot_idx
+  @canvas.host_on_click(btn_id, fn() {
+    on_click_slot(captured)
+    self.refresh_active_screen()
+  })
 }
 
 ///|
@@ -330,9 +362,10 @@ fn LiveBrowserApp::refresh_active_screen(self : LiveBrowserApp) -> Unit {
   let _ = @scweb.mc_inventory()
   match self.active_screen {
     "inventory" => {
-      self.render_inventory_slots("inv-craft-grid", 36, 4)
-      self.render_inventory_slots("inv-backpack-grid", 9, 27)
-      self.render_inventory_slots("inv-hotbar-grid", 0, 9)
+      let inv_cb = fn(slot) { let _ = @scweb.mc_inv_click(slot, 0, false) }
+      self.render_slot_grid("inv-craft-grid", 36, 4, inv_cb)
+      self.render_slot_grid("inv-backpack-grid", 9, 27, inv_cb)
+      self.render_slot_grid("inv-hotbar-grid", 0, 9, inv_cb)
       let preview = @scweb.mc_craft_preview(2)
       @canvas.host_el_set_text(
         "inv-craft-out",
@@ -340,9 +373,10 @@ fn LiveBrowserApp::refresh_active_screen(self : LiveBrowserApp) -> Unit {
       )
     }
     "crafting" => {
-      self.render_inventory_slots("table-craft-grid", 36, 9)
-      self.render_inventory_slots("table-backpack-grid", 9, 27)
-      self.render_inventory_slots("table-hotbar-grid", 0, 9)
+      let craft_cb = fn(slot) { let _ = @scweb.mc_inv_click(slot, 0, false) }
+      self.render_slot_grid("table-craft-grid", 36, 9, craft_cb)
+      self.render_slot_grid("table-backpack-grid", 9, 27, craft_cb)
+      self.render_slot_grid("table-hotbar-grid", 0, 9, craft_cb)
       let preview = @scweb.mc_craft_preview(3)
       @canvas.host_el_set_text(
         "table-craft-out",
@@ -350,27 +384,88 @@ fn LiveBrowserApp::refresh_active_screen(self : LiveBrowserApp) -> Unit {
       )
     }
     "furnace" => {
-      let _ = @scweb.mc_furnace_state(
-        self.cur_hit_bx,
-        self.cur_hit_by,
-        self.cur_hit_bz,
+      let fjson = @scweb.mc_furnace_state(
+        self.container_x,
+        self.container_y,
+        self.container_z,
       )
-      self.render_inventory_slots("furnace-backpack-grid", 9, 27)
-      self.render_inventory_slots("furnace-hotbar-grid", 0, 9)
+      let mut in_lbl = "In"
+      let mut fuel_lbl = "Fuel"
+      let mut out_lbl = "Out"
+      let mut burn_s = 0
+      let mut prog_pct = 0
+      if fjson.length() > 2 {
+        let parsed = @json.parse(fjson) catch { _ => @json.null }
+        match parsed {
+          Object(fobj) => {
+            burn_s = (json_num_or(fobj, "burnRemainingMs", 0.0) / 1000.0).to_int()
+            let prog = json_num_or(fobj, "smeltProgressMs", 0.0)
+            let total = json_num_or(fobj, "smeltDurationMs", 8000.0)
+            prog_pct = if total > 0.0 {
+              (prog * 100.0 / total).to_int()
+            } else {
+              0
+            }
+            match fobj.get("input") {
+              Some(Object(so)) => {
+                let c = json_num_or(so, "count", 0.0).to_int()
+                if c > 0 {
+                  in_lbl = "×\{c}"
+                }
+              }
+              _ => ()
+            }
+            match fobj.get("fuel") {
+              Some(Object(so)) => {
+                let c = json_num_or(so, "count", 0.0).to_int()
+                if c > 0 {
+                  fuel_lbl = "×\{c}"
+                }
+              }
+              _ => ()
+            }
+            match fobj.get("output") {
+              Some(Object(so)) => {
+                let c = json_num_or(so, "count", 0.0).to_int()
+                if c > 0 {
+                  out_lbl = "×\{c}"
+                }
+              }
+              _ => ()
+            }
+          }
+          _ => ()
+        }
+      }
+      @canvas.host_el_set_text(
+        "furnace-status-pill",
+        if burn_s > 0 { "Smelting" } else { "Idle" },
+      )
+      @canvas.host_el_set_text("furnace-burn-label", "\{burn_s}s")
+      @canvas.host_el_set_text("furnace-progress-label", "\{prog_pct}%")
+      // Furnace slot indices (`bridge.mbt:4823`): 0=in, 1=fuel, 2=out, 3..38=player inv (`Audit P1-2`)
+      let furn_cb = fn(slot) { let _ = @scweb.mc_furnace_click(slot, 0, false) }
+      self.render_single_container_slot("furnace-slot-input", 0, in_lbl, furn_cb)
+      self.render_single_container_slot("furnace-slot-fuel", 1, fuel_lbl, furn_cb)
+      self.render_single_container_slot("furnace-slot-output", 2, out_lbl, furn_cb)
+      self.render_slot_grid("furnace-backpack-grid", 12, 27, furn_cb)
+      self.render_slot_grid("furnace-hotbar-grid", 3, 9, furn_cb)
     }
     "chest" => {
       let _ = @scweb.mc_chest_open(
-        self.cur_hit_bx,
-        self.cur_hit_by,
-        self.cur_hit_bz,
+        self.container_x,
+        self.container_y,
+        self.container_z,
       )
       @canvas.host_el_set_text(
         "chest-pos-label",
-        "Position (\{self.cur_hit_bx}, \{self.cur_hit_by}, \{self.cur_hit_bz})",
+        "Position (\{self.container_x}, \{self.container_y}, \{self.container_z})",
       )
-      self.render_inventory_slots("chest-storage-grid", 0, 27)
-      self.render_inventory_slots("chest-backpack-grid", 9, 27)
-      self.render_inventory_slots("chest-hotbar-grid", 0, 9)
+      // Chest slot indices (`bridge.mbt:4737`): 0..26=chest, 27..62=player inv (`Audit P1-2`)
+      let chest_cb = fn(slot) { let _ = @scweb.mc_chest_click(slot, 0, false) }
+      self.render_slot_grid("chest-storage-grid", 0, 27, chest_cb)
+      self.render_slot_grid("chest-backpack-grid", 36, 27, chest_cb)
+      self.render_slot_grid("chest-hotbar-grid", 27, 9, chest_cb)
     }
     _ => ()
   }
@@ -380,6 +475,9 @@ fn LiveBrowserApp::refresh_active_screen(self : LiveBrowserApp) -> Unit {
 fn LiveBrowserApp::open_screen(self : LiveBrowserApp, name : String) -> Unit {
   self.close_active_screen()
   self.active_screen = name
+  self.container_x = self.cur_hit_bx
+  self.container_y = self.cur_hit_by
+  self.container_z = self.cur_hit_bz
   @canvas.host_el_set_hidden("screen-backdrop", false)
   match name {
     "inventory" => @canvas.host_el_set_hidden("screen-inventory", false)
@@ -431,14 +529,37 @@ fn LiveBrowserApp::interact_use_or_place(self : LiveBrowserApp) -> Int {
 }
 
 ///|
+/// Flight toggle strictly backed by engine `mc_step(..., toggle_fly=true, ...)` (`Audit P1-1`, `Audit P1-3`, `Audit P1-1`).
 fn LiveBrowserApp::toggle_fly_mode(self : LiveBrowserApp) -> Bool {
-  self.fly_enabled = !self.fly_enabled
+  self.pending_fly_toggle = true
+  if self.playing {
+    self.pending_fly_toggle = false
+    let raw = @scweb.mc_step(
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      self.cam_yaw,
+      self.cam_pitch,
+      false,
+      true,
+      0.0,
+      0,
+    )
+    self.sync_state_from_json(raw)
+  }
   @canvas.host_el_set_attr(
     "btn-fly",
     "aria-pressed",
     if self.fly_enabled { "true" } else { "false" },
   )
-  self.show_toast(if self.fly_enabled { "Flight enabled" } else { "Flight disabled" })
+  if self.fly_enabled {
+    self.show_toast("Flight enabled")
+  } else if !self.cur_creative {
+    self.show_toast("Flight requires Creative mode")
+  } else {
+    self.show_toast("Flight disabled")
+  }
   self.fly_enabled
 }
 
@@ -516,13 +637,7 @@ fn LiveBrowserApp::wire_all_ui_controls(self : LiveBrowserApp) -> Unit {
     self.resume_saved_world()
   })
   @canvas.host_on_click("btn-save-world", fn() {
-    self.drain_dirty_and_evicted(true)
-    self.when_persists_idle(fn() {
-      let json = @scweb.mc_save()
-      @canvas.host_storage_set(SAVE_STORAGE_KEY, json)
-      @canvas.host_el_set_hidden("btn-resume-save", false)
-      self.show_toast("World saved (\{json.length()} B)")
-    })
+    self.save_world_durable(fn(_ok, _bytes, msg) { self.show_toast(msg) })
   })
   @canvas.host_on_click("btn-export-save", fn() {
     self.drain_dirty_and_evicted(true)
@@ -537,20 +652,24 @@ fn LiveBrowserApp::wire_all_ui_controls(self : LiveBrowserApp) -> Unit {
   })
   @canvas.host_on_file_import("import-save-file", fn(content) {
     if content.length() > 2 {
-      @canvas.host_storage_set(SAVE_STORAGE_KEY, content)
-      @canvas.host_el_set_hidden("btn-resume-save", false)
-      self.resume_saved_world()
-      self.show_toast("Imported saved world")
+      if @canvas.host_storage_set_checked(SAVE_STORAGE_KEY, content) {
+        @canvas.host_el_set_hidden("btn-resume-save", false)
+        self.resume_saved_world()
+        self.show_toast("Imported saved world")
+      } else {
+        self.show_toast("Import failed: browser storage denied or full")
+      }
     }
   })
   @canvas.host_on_click("btn-quit-title", fn() {
-    self.drain_dirty_and_evicted(true)
-    let json = @scweb.mc_save()
-    @canvas.host_storage_set(SAVE_STORAGE_KEY, json)
-    self.playing = false
-    self.close_active_screen()
-    @canvas.host_el_set_hidden("title-overlay", false)
-    @canvas.host_el_set_hidden("btn-resume-save", false)
+    self.save_world_durable(fn(ok, _bytes, msg) {
+      if !ok {
+        self.show_toast(msg)
+      }
+      self.playing = false
+      self.close_active_screen()
+      @canvas.host_el_set_hidden("title-overlay", false)
+    })
   })
 
   // Top-right HUD quick actions
@@ -790,8 +909,10 @@ fn LiveBrowserApp::dispatch_bridge_op(
       "\"\{ch}\""
     }
     "runMicroBench" => "\"\{self.run_microbench()}\""
-    "getWorldStatus" =>
-      "{\"worldId\":\"\{self.world_id}\",\"v3Mode\":\{self.v3_enabled},\"storeOpen\":\{self.store_open},\"subchunks\":\{self.renderer.subchunk_count()},\"quads\":\{self.renderer.total_quad_count()},\"glbModels\":\{self.renderer.glb_asset_count()},\"atlasUploaded\":\{self.renderer.atlas_uploaded()},\"workerActive\":\{self.worker_active_jobs()},\"pendingPersists\":\{self.pending_persists}}"
+    "getWorldStatus" => {
+      let rc = self.gl_port.registry_counts()
+      "{\"worldId\":\"\{self.world_id}\",\"v3Mode\":\{self.v3_enabled},\"storeOpen\":\{self.store_open},\"subchunks\":\{self.renderer.subchunk_count()},\"quads\":\{self.renderer.total_quad_count()},\"glbModels\":\{self.renderer.glb_asset_count()},\"glbParsedCount\":\{self.glb_parsed_count},\"glbErrorCount\":\{self.glb_error_count},\"glbExpectedCount\":\{self.glb_expected_count},\"atlasUploaded\":\{self.renderer.atlas_uploaded()},\"workerActive\":\{self.worker_active_jobs()},\"pendingPersists\":\{self.pending_persists},\"health\":\{self.cur_health},\"hunger\":\{self.cur_hunger},\"dead\":\{self.cur_dead},\"flying\":\{self.fly_enabled},\"vitalsChangeGen\":\{self.vitals_change_gen},\"contextRestoreErrors\":\{self.context_restore_errors},\"glRegistries\":{\"canvases\":\{rc.canvases},\"contexts\":\{rc.contexts},\"objects\":\{rc.objects},\"programUniformSets\":\{rc.program_uniform_sets},\"contextListeners\":\{rc.context_listeners}}}"
+    }
     "loadAllGlbModels" => {
       self.load_all_glb_models()
       "true"
@@ -806,12 +927,94 @@ fn LiveBrowserApp::dispatch_bridge_op(
       @scweb.mc_cancel_held_input()
       "true"
     }
+    // Restored harness hooks backed strictly by MoonBit state (`Audit P1-10`)
+    "buildSavePayload" => @scweb.mc_save()
+    "selectOstTrack" => {
+      let mut chosen = -1
+      for i = 0; i < ost_chapters.length(); i = i + 1 {
+        if ost_chapters[i] == arg ||
+          (arg.length() > 0 && ost_chapters[i].contains(arg)) {
+          chosen = i
+          break
+        }
+      }
+      let idx = if chosen >= 0 { chosen } else { parse_int_or(arg, self.ost_index) }
+      let ch = self.select_ost_chapter(idx)
+      "\"\{ch}\""
+    }
+    "isContainerOpen" =>
+      if self.active_screen.length() > 0 { "true" } else { "false" }
+    "getWorldEnteredOrLoaded" =>
+      if self.world_entered_or_loaded { "true" } else { "false" }
+    "applyHostSettings" => {
+      if arg.length() >= 2 {
+        let parsed = @json.parse(arg) catch { _ => @json.null }
+        match parsed {
+          Object(sobj) => {
+            self.mouse_sensitivity = json_num_or(
+              sobj,
+              "sensitivity",
+              self.mouse_sensitivity,
+            )
+            self.fov_deg = json_num_or(sobj, "fov", self.fov_deg)
+            self.render_dist = json_num_or(sobj, "renderDist", self.render_dist)
+            self.invert_y = json_bool_or(sobj, "invertY", self.invert_y)
+            self.vol_master = json_num_or(sobj, "volMaster", self.vol_master)
+            self.vol_music = json_num_or(sobj, "volMusic", self.vol_music)
+            self.vol_ambience = json_num_or(
+              sobj,
+              "volAmbience",
+              self.vol_ambience,
+            )
+            self.vol_sfx = json_num_or(sobj, "volSfx", self.vol_sfx)
+            self.apply_audio_volumes()
+          }
+          _ => ()
+        }
+      }
+      "{\"sensitivity\":\{self.mouse_sensitivity},\"fov\":\{self.fov_deg},\"renderDist\":\{self.render_dist},\"invertY\":\{self.invert_y},\"volMaster\":\{self.vol_master},\"volMusic\":\{self.vol_music},\"volAmbience\":\{self.vol_ambience},\"volSfx\":\{self.vol_sfx}}"
+    }
+    "setOstMode" => {
+      self.ost_adaptive = if arg == "manual" || arg == "false" {
+        false
+      } else if arg == "adaptive" || arg == "true" {
+        true
+      } else {
+        !self.ost_adaptive
+      }
+      let mode_s = if self.ost_adaptive { "adaptive" } else { "manual" }
+      let _ = @scweb.mc_audio_ost_cmd(
+        "mode",
+        mode_s,
+        self.ost_index,
+        self.ost_adaptive,
+        0.0,
+      )
+      @canvas.host_el_set_text(
+        "ost-mode-btn",
+        if self.ost_adaptive { "Mode: Adaptive" } else { "Mode: Manual" },
+      )
+      "{\"adaptive\":\{self.ost_adaptive},\"mode\":\"\{mode_s}\"}"
+    }
+    "getOstInfo" => {
+      let id = ost_chapters[self.ost_index]
+      let title = ost_chapter_title(id)
+      let mode_s = if self.ost_adaptive { "adaptive" } else { "manual" }
+      "{\"index\":\{self.ost_index},\"id\":\"\{id}\",\"title\":\"\{title}\",\"adaptive\":\{self.ost_adaptive},\"mode\":\"\{mode_s}\",\"trackCount\":\{ost_chapters.length()},\"unlocked\":\{self.audio_unlocked},\"muted\":\{self.audio_muted}}"
+    }
+    "__selunecraftInputDebug" =>
+      "{\"playing\":\{self.playing},\"activeScreen\":\"\{self.active_screen}\",\"flying\":\{self.fly_enabled},\"pendingFlyToggle\":\{self.pending_fly_toggle},\"keys\":{\"w\":\{self.key_w},\"s\":\{self.key_s},\"a\":\{self.key_a},\"d\":\{self.key_d},\"space\":\{self.key_space},\"shift\":\{self.key_shift}},\"dragging\":\{self.dragging},\"breakHeld\":\{self.break_held},\"yaw\":\{self.cam_yaw},\"pitch\":\{self.cam_pitch},\"sensitivity\":\{self.mouse_sensitivity},\"invertY\":\{self.invert_y}}"
+    "__selunecraftAudioDebug" => {
+      let snap = self.audio.snapshot()
+      let id = ost_chapters[self.ost_index]
+      "{\"unlocked\":\{self.audio_unlocked},\"muted\":\{self.audio_muted},\"master\":\{self.vol_master},\"music\":\{self.vol_music},\"ambience\":\{self.vol_ambience},\"sfx\":\{self.vol_sfx},\"ostIndex\":\{self.ost_index},\"ostTrack\":\"\{id}\",\"adaptive\":\{self.ost_adaptive},\"lastCue\":\"\{snap.last_cue}\",\"activeOstTrack\":\"\{snap.active_ost_track}\",\"totalCues\":\{snap.total_cues},\"totalTakes\":\{snap.total_takes}}"
+    }
     _ => "null"
   }
 }
 
 ///|
-/// Registers all 20 extended debug/harness methods onto `window.__SELUNECRAFT__` (32 total methods).
+/// Registers all extended debug/harness methods onto `window.__SELUNECRAFT__` and global debug getters.
 fn bind_extended_debug_methods() -> Unit {
   let ops : Array[String] = [
     "useBlock", "attack", "getInventory", "clickInv", "craftPreview",
@@ -820,8 +1023,21 @@ fn bind_extended_debug_methods() -> Unit {
     "setTime", "setSeed", "exportSave", "importSave", "getAudioState",
     "toggleMute", "unlockAudio", "ostCommand", "runMicroBench",
     "getWorldStatus", "loadAllGlbModels", "setDayLength", "requestPointerLock", "recoverInput",
+    "buildSavePayload", "selectOstTrack", "isContainerOpen", "getWorldEnteredOrLoaded",
+    "applyHostSettings", "setOstMode", "getOstInfo",
+    "__selunecraftInputDebug", "__selunecraftAudioDebug",
   ]
   for op in ops {
     @canvas.host_bind_api_method(APP_GLOBAL_BRIDGE_NAME, op, op)
   }
+  @canvas.host_bind_window_getter(
+    APP_GLOBAL_BRIDGE_NAME,
+    "__selunecraftInputDebug",
+    "__selunecraftInputDebug",
+  )
+  @canvas.host_bind_window_getter(
+    APP_GLOBAL_BRIDGE_NAME,
+    "__selunecraftAudioDebug",
+    "__selunecraftAudioDebug",
+  )
 }

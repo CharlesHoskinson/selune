@@ -5,7 +5,7 @@ test "SWB3-065/070: AppV3Core integrates all 8 web_v3 subsystems with 0 frame al
     Err(e) => abort("AppV3Core::new_mock failed: " + e)
   }
   assert_eq(app.shell.is_bootstrapped(), true)
-  assert_eq(app.renderer.program_count(), 12)
+  assert_eq(app.renderer.program_count(), 13)
   assert_eq(app.renderer.atlas_uploaded(), true)
   assert_eq(app.audio.is_manifest_valid(), true)
   assert_eq(app.worker_client.pool().is_available(), true)
@@ -17,10 +17,15 @@ test "SWB3-065/070: AppV3Core integrates all 8 web_v3 subsystems with 0 frame al
 
   // Open storage authority on MockOpfsPort
   let mut opened = false
-  let _ = app.storage_session.open_active_world(1000L, fn(res) {
+  let _ = app.storage_session.open_active_world(1000L, create_new=true, fn(res) {
     opened = res is Ok(_)
   })
   assert_eq(opened, true)
+  let sample_hud = "{\"x\":1.0,\"flying\":true,\"health\":14,\"hunger\":9,\"dead\":false}"
+  assert_eq(json_scan_int_after(sample_hud, "\"health\":", 20), 14)
+  assert_eq(json_scan_int_after(sample_hud, "\"hunger\":", 20), 9)
+  assert_eq(json_scan_bool_after(sample_hud, "\"dead\":", true), false)
+  assert_eq(json_scan_bool_after(sample_hud, "\"flying\":", false), true)
 
   // Upload a packed v3 subchunk and run 60 warmed frames verifying 0 arena & port allocs
   app.renderer.set_use_packed_vertices(true)

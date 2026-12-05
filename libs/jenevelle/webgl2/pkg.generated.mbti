@@ -118,6 +118,7 @@ pub fn BrowserWebGL2Port::attach_context_listeners(Self, () -> Unit, (Int32) -> 
 pub fn BrowserWebGL2Port::attach_host_bridge(Self, GlHostBridge) -> Unit
 pub fn BrowserWebGL2Port::begin_scene_pass(Self, Double, Double, Double) -> Unit
 pub fn BrowserWebGL2Port::bind_pos_norm_vao(Self, GpuHandle, GpuHandle) -> Bool
+pub fn BrowserWebGL2Port::bind_pos_uv_norm_vao(Self, GpuHandle, GpuHandle) -> Bool
 pub fn BrowserWebGL2Port::bind_texture_unit(Self, Int32, GpuHandle) -> Unit
 pub fn BrowserWebGL2Port::bootstrap(Self, Int32, Int32) -> Unit
 pub fn BrowserWebGL2Port::dispose_port(Self) -> Unit
@@ -128,6 +129,7 @@ pub fn BrowserWebGL2Port::new_headless(@arena.StagingArena) -> Self
 pub fn BrowserWebGL2Port::on_context_lost(Self) -> Unit
 pub fn BrowserWebGL2Port::on_context_restored(Self) -> Int32
 pub fn BrowserWebGL2Port::register_canvas_by_id(Self, String) -> Int32
+pub fn BrowserWebGL2Port::registry_counts(Self) -> RegistryCounts
 pub fn BrowserWebGL2Port::registry_object_count(Self) -> Int32
 pub fn BrowserWebGL2Port::set_blend_mode(Self, Int32) -> Unit
 pub fn BrowserWebGL2Port::set_depth_cull(Self, Bool, Bool) -> Unit
@@ -407,6 +409,16 @@ pub fn MockWebGL2::set_force_incomplete_fbo(Self, Bool) -> Unit
 pub fn MockWebGL2::simulate_context_loss(Self) -> Unit
 pub fn MockWebGL2::simulate_context_restore(Self) -> Int32
 pub impl WebGL2Port for MockWebGL2
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RegistryCounts {
+  canvases : Int32
+  contexts : Int32
+  objects : Int32
+  program_uniform_sets : Int32
+  context_listeners : Int32
+}
+pub fn RegistryCounts::zero() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ScenePass {
