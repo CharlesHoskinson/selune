@@ -1,18 +1,18 @@
 # Graph Report - selune  (2026-12-05)
 
 ## Corpus Check
-- 1098 files · ~2,927,573 words
+- 1098 files · ~2,928,190 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 2193 file(s) not represented in the graph (top: .mbt 1225, .pkg 223, .mbti 182)
 - WARNING: 2193 of 4012 files seen (55%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 14067 nodes · 27261 edges · 906 communities (702 shown, 204 thin omitted)
+- 14073 nodes · 27268 edges · 915 communities (711 shown, 204 thin omitted)
 - Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 1626 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `59690947`
+- Built from commit: `09e37e54`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -20,29 +20,29 @@
 - mars-ui.js
 - ecdsa_algebra_proofs.lean (Lean 4)
 - test_silverfire_c.c
-- stdlib
+- mbt/cmd/sqlite_stub.c
 - Full record
 - Selune Wiki Rolling Log
 - Error
-- diataxis-framework.md
+- test_v032_hardening_c04_r01_and_h014_h019
 - Package libs/crypto_ecdsa
-- stddef
+- signing_core.mjs
 - overview.md
 - silverfire_field_bv_proofs.lean (Lean 4)
 - SelunePlatform.md
-- opfs_wal.mjs
+- signing_worker.mjs
 - mbt_ts_bridge.c
 - createOrrery
 - sf_schnorr_batch_pub.c
-- mars-site/js/mars-ui.js
+- ct_timer.c
 - mbcrypto.c
 - dreamscape_stub.c
 - InMemoryP256HandleStore
 - test_p256_field.c
 - fuzz_wasm_abi.mjs
-- harness_sfmt_pool.c
+- sf_context_t
 - warden/SKILL.md
-- c_bench.c
+- sync_wasm.mjs
 - ref_node_fs
 - verify-web-v3.mjs
 - csrc/aarch64/p256_field.h
@@ -51,18 +51,18 @@
 - mbcrypto_stub.c
 - ADDED Requirements
 - Requirement: WASM-SIGN-007 WebAuthn PRF Unlock
-- ThreeLevelAssurance.md
+- SelfImprovementMemory.md
 - Requirement: WASM-SIGN-031 Scalar Blind Equality
 - Package libs/crypto_jasmin (Silverfire Jasmin)
 - harness_mbcrypto_arena.c
 - custody_fs_stub.c
 - silverfire_client.c
-- SkillsAndAuditGovernance.md
+- signer_server.mjs
 - Package libs/policy
 - run_tribble.sh
 - Package libs/ramdisk
 - types.mjs
-- make_status
+- run_v2_e2e.mjs
 - JasminSilverfireProofAudit.lean (Lean 4)
 - cells_stub.c
 - sfmt_pool.c
@@ -91,14 +91,14 @@
 - sandbox_stub.c
 - ct_timer_stub.c
 - wasm_signing_algebra_proofs.lean (Lean 4)
-- SFB_INLINE
+- crypto_ecdsa/sfj_ct_deps/aarch64/arm_p256_point_ct_c.h
 - ADDED Requirements
 - CdpPage
 - sf_jasmin_ct_bridge.c
 - sfb_k1_fp_mul
-- ecdsa_vault_stub.c
-- custody_ideal.qnt (Quint)
-- cag31_c_oracle.c
+- toolchain-lock.md
+- harness_mbcrypto_sf01.c
+- string
 - ADDED Requirements
 - mcp_test_stub.c
 - ADDED Requirements
@@ -107,14 +107,14 @@
 - csrc/aarch64/p256_field.h
 - mt_web/host/sfmt_codec.mjs
 - initLauncher
-- errno
+- stat
 - The six gates
-- ref_node_url
+- test_kernel_bypass.mjs
 - worker_controller.mjs
 - main
 - facts_stub.c
-- ct_timer.c
-- moonbit/SKILL.md
+- tool_stub.c
+- skills/README.md
 - fault_suite.mjs
 - Quint + Veil + Lean 4 Verification Basis Guide
 - Selune Wiki Schema
@@ -133,13 +133,13 @@
 - proofs-cardano.default.proof-receipt.json
 - proofs-cardano.machine-int.proof-receipt.json
 - veil-mc-state-explosion (fixed)
-- MtBatchError
+- sfc_calibrated_timing_test.mjs
 - verify_sfc_latency_gate.mjs
 - crypto-proof-kernels.default.proof-receipt.json
 - wasm-signer/index.d.ts
 - silverfire.h
 - crypto-proof-kernels.machine-int.proof-receipt.json
-- sfj_arm64_kernel_scratch
+- fixtures_server.mjs
 - selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json
 - MtWebPool
 - selune-ecdsa/receipts/proofs-crypto.machine-int.proof-receipt.json
@@ -156,13 +156,13 @@
 - commit_queue_proofs.lean (Lean 4)
 - sfj_pub_deps/secp256k1_field.h
 - verification/receipts/proofs-crypto.machine-int.proof-receipt.json
-- validate/cmd/sqlite_stub.c
+- fs_native.c
 - Package libs/jenevelle/proofs
 - ProofAudit.lean (Lean 4)
-- skills/README.md
+- Selûne Workflow Skill (Antigravity Native Plugin)
 - fb_proc_stub.c
 - CardanoLedgerV040Proofs.lean (Lean 4)
-- graphify_cmd/proc_stub.c
+- cardano-conway-workflow.md
 - MANIFEST.json
 - Changelog
 - test_p256_point.c
@@ -199,17 +199,17 @@
 - edit/cmd/proc_stub.c
 - glue/selune_wasm_gc_bridge_v3.mjs
 - sync_markers.mjs
-- LLVMFuzzerTestOneInput
+- sfj_pub_stub.c
 - cell_lifecycle_proofs.lean (Lean 4)
 - mars/cmd/proc_stub.c
 - SelûneCraft v2 Feature Gap Analysis and Selûne Framework Coverage Matrix
 - Selûne v0.3.0 implementation and verification tasks
-- silverfire_mt_web/host/mt_pool.mjs
+- silverfire-multicore-obligations.md
 - SelûneCraft v2 Live Playtest and Spec Conformance Report
 - MARS 1.0 rows
 - cell_lifecycle.qnt (Quint)
 - selunecraft_sanctuary_proofs.lean (Lean 4)
-- verify_mt_web.mjs
+- Primary Source: GitHub Issue `moonbitlang/moonbit-docs#1384`
 - sqlite_wal_stub.c
 - selune_wasm_gc_bridge.mjs
 - MtWebPool
@@ -220,14 +220,14 @@
 - OpenSpec Design: selune-cardano-ledger-v040
 - sfj_ws_pool_s
 - sfj_ws_pool_s
-- string
+- host_stub.c
 - ADDED Requirements
 - Package libs/crypto_ffi
 - Part 1. Jenevelle and acceptance fixtures
 - Usage
-- toolchain/cmd/proc_stub.c
+- errno
 - crypto_ecdsa/sfj_ct_deps/sf_jasmin_abi.h
-- sfj_arm64_sign_ws
+- Running WASP
 - MoonBit 1.0 RC1 Toolchain Facts (Empirically Verified)
 - SelûneCraft Playtest Report
 - cardano_conway_core.qnt (Quint)
@@ -237,8 +237,8 @@
 - EARS sentences and OpenSpec changes
 - Quint models and Lean proofs behind MARS rows
 - check_relational_elf.sh
-- val_run_proc
-- Closing the Implementation Gap
+- sfj_p256_precomp_meta
+- AWS LibCrypto Formal Verification
 - B. Rhythm by rule
 - sfj_arm64_sign_ws
 - sfj_arm64_sign_ws
@@ -246,10 +246,10 @@
 - Selûne Web v3 design
 - 4.1 Concrete MoonBit API Blueprint & Implementation Status (Idiomatic 1.0 RC1)
 - Usage
-- Multi-Target Compilation, Perceus Non-Atomic RC, FFI, and Performance
+- Primary Web Source: https://lean-lang.org/
 - Selûne — Dependency Graph & Infrastructure Architecture
 - V040CryptoFactoryProofs.lean (Lean 4)
-- ct_sfj_dispatch.c
+- sf_mt_verify_item
 - 2. Phased Release Roadmap
 - SelûneCraft — MoonBit 1.0 RC1 3D Browser Voxel Sandbox (Minecraft Clone) Contract
 - specifications/README.md
@@ -259,20 +259,20 @@
 - verify_arm64_ct_asm.sh
 - ecdsa_lab_verifier.mjs
 - Package examples/hello-selune
-- WD-MANIFEST-001 (Versioned Primitive Manifest Gate)
+- C. Inflation and borrowed authority
 - Rules
 - Usage
 - Primary Source: GitHub Issue `moonbitlang/moonbit-docs#1384`
-- sfj_verify_v1
+- MoonBit 1.0 RC1 Manifests, Workspaces, `.mbti` Interfaces, and `moon` CLI
 - run_live_playtest.sh
 - MARS 1.0 site
 - Design: SelûneCraft v3
 - Closing the Implementation Gap
 - stdint
 - Verification plan: SelûneCraft v3
-- 12-hardware-ct-and-os-memory-isolation.md
+- AGENTS.md — Selûne (MoonBit 1.0 RC1 Agentic Programming Platform)
 - MoonBit 1.0 RC1 Language, Type System, Errors, Stdlib, and Async
-- sfj_dit_posture_e
+- Selûne Universal Agent Skill
 - WasmReader
 - 01-safecurves-criteria.md
 - Command loop, receipts, gate and report
@@ -280,33 +280,33 @@
 - SeluneCraft End-to-End Validation Target Specification
 - Moonbit/Core Encoding
 - Timezone test data
-- Primary Source: GitHub `GaloisInc/saw-script`
+- SelûneCraft: a MoonBit 1.0 RC1 browser voxel sandbox
 - Selûne Fork Adapter & Language / Library Plugin Adapters
 - manifest.json
 - trap_unmodeled_sysreg.c
 - 09-rfc6979-deterministic-ecdsa.md
 - LedgerFlow: the Selûne beta-test application
-- sfj_arm64_proj
-- sfj_attempt_v1
-- Package libs/validate/cmd
-- Package libs/export
+- sf_ct_sha256_file
+- `moon ide`, `moon-lsp`, Diagnostics, and Token-Cheap Code Intelligence
+- MoonBit Agentic Platform — Workspace Contracts
+- Primary Source: GitHub `fmlab-iis/cryptoline`
 - sfj_verify_v1
-- silverfire_multicore.qnt (Quint)
+- Package libs/crypto_ffi
 - sfj_verify_v1
 - mt_web/host/mt_worker_node.mjs
 - Dreamscape
-- pub_modinv62_var
-- leak_callee_saved_reg.c
+- Primary Source: GitHub `mit-plv/fiat-crypto`
+- Primary Source: Lean 4 `bv_decide` (`leanprover/lean4`)
 - Proposal: SelûneCraft v3
 - Selûne Paired A–E Retrieval & Prepared-Plan Live CLI Landing Benchmark Report
 - spec/SKILL.md
-- Selûne design system, artwork and architecture diagrams
+- Lean-SMT
 - Requirement: WASM-SIGN-001 Separate Signing Package
 - Requirement: WASM-SIGN-008 Explicit Passphrase Unlock
 - sfj_dit_posture_e
-- sfj_vault_frame
+- Primary Web Source: https://binsec.github.io/binsec-tutorial/
 - sfj_dit_posture_e
-- sfj_vault_frame
+- crypto_ffi/sfj_ct_deps/sf_jasmin_ct_bridge_c.h
 - Selûne ECDSA Gate G0–G2 Profile × Operation × Policy Matrix
 - Requirement: WASM-SIGN-009 Envelope Validation
 - Requirement: WASM-SIGN-010 Single Attempt Worker
@@ -337,7 +337,7 @@
 - Requirement: WASM-SIGN-028 Adversarial Verification Controls
 - DrWatt 0.3.0: what it accepts
 - [0.4.31]
-- mbcrypto_secure_zero
+- sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl
 - [0.4.32]
 - Primary Source: GitHub `diffblue/cbmc`
 - [0.4.37]
@@ -348,7 +348,7 @@
 - Moonbit/Core Encoding Benchmarking
 - wasm-signer/test/typecheck.ts
 - moonbitlang_x/README.md
-- [0.4.47]
+- sfj_k1_fp_sqrt_pub
 - Moonbit/Core Time
 - Moonbit/Core UUID
 - build_web.sh
@@ -480,12 +480,21 @@
 - Requirement: WASM-SIGN-044 Interrupted Worker Fence
 - Requirement: WASM-SIGN-047 Process Placement Boundary
 - Requirement: WASM-SIGN-050 Masked ECDSA Equation
+- InMemorySlotBackend
+- Primary Source: GitHub `smackers/smack`
 - FORK-AND-PLUGIN-ADAPTERS.md
+- Primary Web Source: https://bitwuzla.github.io/docs/install.html
 - arm_k1_point_pub_c.h
+- sfj_vault_frame
 - ADDED Requirements
 - `@silverfire/crypto` — TypeScript / Zero-Dependency ESM SDK
+- Transferable Best Practices from Similar Languages
 - EphemeralSessionCustody
 - SigningError
+- sfj_arm64_proj
+- sfj_attempt_v1
+- record_db_err
+- sf_bytes_view
 - Cryptographic Algorithm & Protocol Assurance
 - 4. Local Testing Guide
 - Humanizer: remove AI writing patterns
@@ -705,7 +714,7 @@
 - steps
 - audit-sol-r2.md
 - audit-sol-r3.md
-- Six Concrete Multi-Tenant Patterns & Friction Points Observed Live
+- Package libs/crypto_types
 - ADDED Requirements
 - SelûneCraft survival depth
 - selune-hygiene.sh
@@ -918,21 +927,21 @@
 10. `Package libs/cardano_ledger` - 58 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `[2026-12-02 04:06] qa | Final Hillclimb Round 10 complete: locked dual-host 9-engine benchmarks, 3/3 Admitted CT receipts, 2.79M-exec Tribble, and warden gate PASS` --references--> `mbcrypto_ct_modinv_u256()`  [INFERRED]
-  llm-wiki/wiki/log.md → libs/crypto_ffi/csrc/mbcrypto.c
-- `A.6 Jasmin `2026.09.0` Verified Assembly (`ARMv8-A` and `x86-64`) and 10-Round Hillclimb (`ALL 10 ROUNDS R1 to R10 COMPLETE; warden gate PASS`)` --references--> `mbcrypto_ct_modinv_u256()`  [INFERRED]
-  llm-wiki/wiki/syntheses/v031-readme-and-silverfire-page-plan.md → libs/crypto_ffi/csrc/mbcrypto.c
-- `B.1 Interactive Benchmark Charts and Comparison Tables to Refresh` --references--> `mbcrypto_ct_modinv_u256()`  [INFERRED]
-  llm-wiki/wiki/syntheses/v031-readme-and-silverfire-page-plan.md → libs/crypto_ffi/csrc/mbcrypto.c
 - `Concrete Defences` --references--> `mbcrypto_host_signal_posture_ok()`  [INFERRED]
   docs/crypto-assurance/THREAT-MODEL-INTERFACES.md → libs/crypto_ffi/csrc/mbcrypto.c
 - `2.6 Pure-MoonBit Crypto vs Optional Hand-Written C FFI (Honest Assessment, Sec 16 & 22)` --references--> `mbcrypto_ct_equal32()`  [INFERRED]
   docs/TRUSTED-BASE.md → libs/crypto_ffi/csrc/mbcrypto.c
+- `5. Open Risks & Notes` --references--> `mbcrypto_ct_equal32()`  [INFERRED]
+  shards/cli-mcp-plugins/SHARD-REPORT.md → libs/crypto_ffi/csrc/mbcrypto.c
+- `5.1 Native Guarded Arena Tests, Live `fork()` `SIGSEGV` Canary & ASan/UBSan (`libs/crypto_ffi/csrc/`)` --references--> `test_secret_arena_fork_isolation_and_guards()`  [INFERRED]
+  skills/crypto-assurance/references/toolchain-recipes.md → libs/crypto_ffi/csrc/test_mbcrypto.c
+- `[2026-12-02 04:06] qa | Final Hillclimb Round 10 complete: locked dual-host 9-engine benchmarks, 3/3 Admitted CT receipts, 2.79M-exec Tribble, and warden gate PASS` --references--> `mbcrypto_ct_modinv_u256()`  [INFERRED]
+  llm-wiki/wiki/log.md → libs/crypto_ffi/csrc/mbcrypto.c
 
 ## Import Cycles
 - None detected.
 
-## Communities (906 total, 204 thin omitted)
+## Communities (915 total, 204 thin omitted)
 
 ### Community 0 - "mars-ui.js"
 Cohesion: 0.07
@@ -943,12 +952,12 @@ Cohesion: 0.01
 Nodes (270): add (def), add_cancel_right (theorem), affine_chord_onCurve_poly (theorem), affine_coords_of_cleared (theorem), affine_tangent_onCurve_poly (theorem), audit_drop_no2_identity_fails (theorem), binomial_add_pow (theorem), canonProjF79 (def) (+262 more)
 
 ### Community 2 - "test_silverfire_c.c"
-Cohesion: 0.15
-Nodes (45): sf_cancel_disable(), sf_cancel_restore(), sf_capabilities(), sf_context_close(), sf_context_open(), sf_ecdsa_verify(), sf_ecdsa_verify_cip49(), sf_get_build_info() (+37 more)
+Cohesion: 0.14
+Nodes (44): sf_cancel_disable(), sf_cancel_restore(), sf_capabilities(), sf_context_close(), sf_context_open(), sf_ecdsa_verify(), sf_ecdsa_verify_cip49(), sf_get_build_info() (+36 more)
 
-### Community 3 - "stdlib"
-Cohesion: 0.15
-Nodes (12): get_worker_bin_path(), make_cfg(), reap_residual_pids(), sf_test_kill(), sf_test_waitpid(), find_scip_in_path(), schemas_run_scip_lint(), schemas_sqlite_close() (+4 more)
+### Community 3 - "mbt/cmd/sqlite_stub.c"
+Cohesion: 0.42
+Nodes (7): find_scip_in_path(), schemas_run_scip_lint(), schemas_sqlite_close(), schemas_sqlite_exec(), schemas_sqlite_open_memory(), schemas_sqlite_query_int(), write_err_msg()
 
 ### Community 4 - "Full record"
 Cohesion: 0.25
@@ -962,21 +971,21 @@ Nodes (53): [2026-11-28 11:30] build | Pin MoonBit 1.0 RC1 toolchain and verify 
 Cohesion: 0.09
 Nodes (23): bytes_view(), Context, ContextConfig, Error, BadAbi, BadArg, BufferTooSmall, Cancelled (+15 more)
 
-### Community 7 - "diataxis-framework.md"
-Cohesion: 0.18
-Nodes (9): Connections, Contradictions, Key Claims, Key Quotes, Summary, Connections, Contradictions, Key Quotes (+1 more)
+### Community 7 - "test_v032_hardening_c04_r01_and_h014_h019"
+Cohesion: 0.06
+Nodes (67): ct_stub_c_vault_derive_rfc6979_and_free(), ct_stub_c_vault_derive_rfc6979_bytes(), mbcrypto_global_gen_epoch(), mbcrypto_mbt_wipe_u64_array(), mbcrypto_rfc6979_sha256_derive_k(), mbcrypto_secret_alloc(), mbcrypto_secret_alloc_with_flags(), mbcrypto_secret_arena_active_count() (+59 more)
 
 ### Community 8 - "Package libs/crypto_ecdsa"
-Cohesion: 0.05
-Nodes (87): Algebraic Crypto Skeleton, OpenSpec Design: selune-jasmin-silverfire, OpenSpec Design: selune-v030, CT Gate Manifest (4-Stage, 17 Neg Controls), MARS Ledger: selune-ecdsa, MARS Ledger: selune-v030, Package examples/oracles/ecdsa/bench/mbt, Package examples/oracles/ecdsa/bench/mbt/native_runner (+79 more)
+Cohesion: 0.07
+Nodes (62): Algebraic Crypto Skeleton, WD-DRIFT-001 (4/4 Formal Proof-Mirror Parity Gate), allowedAxioms (def), ecdsaAuditedTheorems (def), EcdsaProofAudit.lean (Lean 4), SilverfireFieldBVStatements.lean (Lean 4), MARS Ledger: selune-ecdsa, Package libs/crypto_curve (+54 more)
 
-### Community 9 - "stddef"
-Cohesion: 0.12
-Nodes (14): main(), stage0_target(), main(), stage0_target(), main(), stage0_target(), main(), stage0_target() (+6 more)
+### Community 9 - "signing_core.mjs"
+Cohesion: 0.08
+Nodes (28): EnvelopeProfile, ALLOWED_REQUEST_FIELDS, ApprovalRegistry, buildCanonicalTranscript(), TEXT_ENCODER, TRANSCRIPT_DOMAIN_PREFIX, writeU16BE(), writeU32BE() (+20 more)
 
 ### Community 10 - "overview.md"
 Cohesion: 0.04
-Nodes (74): Definition, Related Pages, Definition, Related Pages, Definition, Forensic Post-Mortem: Four Structural Root Causes, Related Pages, SIM Memory Links (+66 more)
+Nodes (77): Definition, Related Pages, Definition, Related Pages, Overview, Related Pages, v0.3.0 Verification and Multicore Parity, v0.4.0+ Full Spec-Conformant Roadmap (`CL-REQ-001` to `CL-REQ-067`) (+69 more)
 
 ### Community 11 - "silverfire_field_bv_proofs.lean (Lean 4)"
 Cohesion: 0.01
@@ -984,11 +993,11 @@ Nodes (139): adc_carry_bit_u64_exact (theorem), B24 (def), B29 (def), carry24 (d
 
 ### Community 12 - "SelunePlatform.md"
 Cohesion: 0.04
-Nodes (57): Comparison in Selune, Definition, Integration Boundary, Related Pages, Definition, Mechanics and Safety Invariants, Related Pages, Definition (+49 more)
+Nodes (68): Core Identifiers, Definition, Related Pages, Why It Matters, Definition, Enforcement Across Layers, Related Pages, Definition (+60 more)
 
-### Community 13 - "opfs_wal.mjs"
-Cohesion: 0.04
-Nodes (63): ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF, ALLOWED_REQUEST_FIELDS, generateRandomId128(), TEXT_ENCODER, TRANSCRIPT_DOMAIN_PREFIX, DEFAULT_MAX_REPLAY_FENCE_IDS, EphemeralSessionCustody, generateJournalMacKey() (+55 more)
+### Community 13 - "signing_worker.mjs"
+Cohesion: 0.08
+Nodes (28): ENVELOPE_SCHEMA_VERSION_V3_DIRECT_PRF, generateRandomId128(), IndexedDbJournalKeyStore, OpfsSyncSlotBackend, WalRecordState, assertP256PrivateKeyNotExportable(), enrollPersistentP256Identity(), generateNonExtractableP256KeyPair() (+20 more)
 
 ### Community 14 - "mbt_ts_bridge.c"
 Cohesion: 0.23
@@ -999,16 +1008,16 @@ Cohesion: 0.05
 Nodes (68): 10. Copy rules, 11. Verification gate, 1. North star, 2. Locked facts (the only numbers the site may state), 3. Ownership, 4. Module graph and load order, 5. Data contract: `data/mars-data.js`, 6. Scene contract: `js/mars-scene.js` (+60 more)
 
 ### Community 16 - "sf_schnorr_batch_pub.c"
-Cohesion: 0.14
-Nodes (62): main(), sfb_addc(), sfb_bip340_init_midstate(), sfb_der_parse_int32(), sfb_der_parse_rs(), sfb_extract_bits_128(), sfb_k1_build_globalz_qtable(), sfb_k1_decompress_xy() (+54 more)
+Cohesion: 0.13
+Nodes (67): main(), sfb_addc(), sfb_bip340_challenge_hash(), sfb_bip340_init_midstate(), sfb_der_parse_int32(), sfb_der_parse_rs(), sfb_extract_bits_128(), sfb_k1_build_globalz_qtable() (+59 more)
 
-### Community 17 - "mars-site/js/mars-ui.js"
-Cohesion: 0.25
-Nodes (7): 1. Pin the capability, 2. Enforce target and artifact boundaries, 3. Implement and verify arithmetic, 4. Implement browser custody and release, 5. Verify served routes and recovery, 6. Close the release, Selûne v0.3.1 implementation and verification
+### Community 17 - "ct_timer.c"
+Cohesion: 0.13
+Nodes (32): sf_check_exec_regular(), sf_close_extra_fds(), sf_close_via_proc_self_fd(), sf_copy_cpath(), sf_copy_cstr(), sf_ct_black_box_u64(), sf_ct_cpuinfo_features(), sf_ct_current_cpu() (+24 more)
 
 ### Community 18 - "mbcrypto.c"
-Cohesion: 0.03
-Nodes (102): nettle_det_random(), nettle_sha256_bench(), det_prng_fill(), ct_mul64_full(), load_be32(), mbcrypto_advance_global_epoch(), mbcrypto_arenas_atexit_cleanup(), mbcrypto_assert_invariant() (+94 more)
+Cohesion: 0.06
+Nodes (64): nettle_det_random(), nettle_sha256_bench(), det_prng_fill(), ct_mul64_full(), derive_k0_ws(), load_be32(), mbcrypto_abi_version(), mbcrypto_assert_invariant() (+56 more)
 
 ### Community 19 - "dreamscape_stub.c"
 Cohesion: 0.05
@@ -1019,32 +1028,32 @@ Cohesion: 0.12
 Nodes (40): sfj_i128_asr62(), sfj_p256_fn_add(), sfj_p256_fn_inv_ct(), sfj_p256_fn_mul(), sfj_p256_fn_sub(), sfj_p256_fp_add(), sfj_p256_fp_cselect(), sfj_p256_fp_from_mont() (+32 more)
 
 ### Community 22 - "fuzz_wasm_abi.mjs"
-Cohesion: 0.09
-Nodes (37): WasmAbiErrorCode, bigIntToBytes32(), bytesToBigInt(), deriveBip340PubkeyXOnly(), deriveSecp256k1PubkeyCompressed(), liftX(), mod(), modPow() (+29 more)
+Cohesion: 0.11
+Nodes (23): KeyAlgorithm, WasmAbiErrorCode, EXACT_PRODUCTION_EXPORTS, assertEntropyZeroed(), assertHeaderInvariants(), assertSecretArenaZeroed(), assertValidAbiCode(), BOUNDARY_I32 (+15 more)
 
-### Community 23 - "harness_sfmt_pool.c"
-Cohesion: 0.48
-Nodes (5): check_sf_encoded_triple(), check_sf_enum_decoders(), check_sf_handle_tokens(), check_sfmt_pool_helpers(), main()
+### Community 23 - "sf_context_t"
+Cohesion: 0.14
+Nodes (23): sf_capabilities_impl(), sf_ctx_acquire(), sf_ctx_release(), sf_ecdsa_verify_impl(), sf_encode_verify_triple_alloc(), sf_encoded_triple_len(), sf_get_build_info_impl(), sf_hmac_sha256_impl() (+15 more)
 
 ### Community 24 - "warden/SKILL.md"
 Cohesion: 0.09
 Nodes (19): CLAUDE.md — Selûne (MoonBit 1.0 RC1 Agentic Programming Platform), Non-Negotiable Invariants, Primary Commands, Session-Start Protocol: Launch Persistent Warden, Staged Semantic Workflow, 1. Check Families & Severity Thresholds, 2. False-Positive Guardrails, 3. Gate Exit Semantics (+11 more)
 
-### Community 25 - "c_bench.c"
-Cohesion: 0.07
-Nodes (26): collect_crypto_phdr_cb(), encode_rs_to_der(), first4_le(), gcry_hmac_bench(), gcry_sha256_bench(), gcry_sign_exact_rfc6979(), hex_decode(), hex_encode() (+18 more)
+### Community 25 - "sync_wasm.mjs"
+Cohesion: 0.10
+Nodes (34): analyzeWasmBinaryReachability(), analyzeWatCallGraphReachability(), assembleAbiHarnessWasm(), assembleUnknownEdgeControlWasm(), buildDeceptiveWatForFakeControl(), BYTES_MODULE_PATH, __dirname, DIST_DIR (+26 more)
 
 ### Community 26 - "ref_node_fs"
-Cohesion: 0.08
-Nodes (24): checkOnly, __dirname, ecdsaDst, MT_WEB_ASSETS, pkgRoot, repoRoot, artifact, mbtDir (+16 more)
+Cohesion: 0.05
+Nodes (36): checkOnly, __dirname, ecdsaDst, MT_WEB_ASSETS, pkgRoot, repoRoot, RFC-6979, loadNodeDependencies() (+28 more)
 
 ### Community 27 - "verify-web-v3.mjs"
-Cohesion: 0.06
-Nodes (54): RFC-6455, ABI_MANIFEST_JSON, APP_BASELINE_WASM, APP_FAST_WASM, assert(), BROWSER_E2E_JS, createClientModuleSource(), createServiceWorkerSource() (+46 more)
+Cohesion: 0.11
+Nodes (36): brotliSize(), checkHtmlCspProfile(), checkSwb3005(), checkSwb3006(), checkSwb3070Live(), checkSwb3071(), checkSwb3071b(), checkSwb3072() (+28 more)
 
 ### Community 28 - "csrc/aarch64/p256_field.h"
-Cohesion: 0.18
-Nodes (26): sfj_p256_fp_sqr_n_mont(), sfj_p256_fp_sqrt_pub(), sfj_addc64(), sfj_mul_4x4(), sfj_p256_fn_add_inline(), sfj_p256_fn_mont_reduce512_val(), sfj_p256_fn_mul_inline(), sfj_p256_fn_mul_mont_inline() (+18 more)
+Cohesion: 0.16
+Nodes (33): sfj_p256_fp_sqr_n_mont(), sfj_p256_fp_sqrt_pub(), sfj_addc64(), sfj_mul_4x4(), sfj_p256_ct_barrier_u64(), sfj_p256_ct_bit_mask(), sfj_p256_ct_nonzero_mask(), sfj_p256_fn_add_inline() (+25 more)
 
 ### Community 29 - "ADDED Requirements"
 Cohesion: 0.04
@@ -1055,40 +1064,40 @@ Cohesion: 0.04
 Nodes (46): ADDED Requirements, Requirement: SC3-D-001 Scale and axis contract, Requirement: SC3-D-002 Texel density contract, Requirement: SC3-D-003 Triangle budgets, Requirement: SC3-D-004 Runtime package format, Requirement: SC3-D-005 Creature rigs and clips, Requirement: SC3-D-006 Twin pole colour tokens, Requirement: SC3-D-007 VFX budgets (+38 more)
 
 ### Community 31 - "mbcrypto_stub.c"
-Cohesion: 0.07
-Nodes (52): mbcrypto_abi_version(), mbcrypto_global_gen_epoch(), mbcrypto_mbt_active_scopes_count(), mbcrypto_mbt_secret_alloc(), mbcrypto_mbt_secret_alloc_domain(), mbcrypto_mbt_secret_alloc_with_flags(), moonbit_mbcrypto_abi_version(), moonbit_mbcrypto_active_scopes_count() (+44 more)
+Cohesion: 0.04
+Nodes (96): moonbit_ecdsa_vault_active_count(), moonbit_ecdsa_vault_handle_alloc_strict(), moonbit_ecdsa_vault_handle_alloc_strict_wipeable(), moonbit_ecdsa_vault_handle_derive_pub_and_fp_ct(), moonbit_ecdsa_vault_handle_derive_rfc6979_k(), moonbit_ecdsa_vault_handle_free(), moonbit_ecdsa_vault_handle_is_live(), moonbit_ecdsa_vault_handle_read_u64_le4() (+88 more)
 
 ### Community 32 - "ADDED Requirements"
 Cohesion: 0.04
 Nodes (46): ADDED Requirements, Requirement: SC3-C-001 Tiered tool progression, Requirement: SC3-C-002 Astral forge smelting, Requirement: SC3-C-003 Phase-bound attunement, Requirement: SC3-C-004 Lunar conduit decay, Requirement: SC3-C-005 Deterministic conduit updates, Requirement: SC3-C-006 Data-defined creature spawning, Requirement: SC3-C-008 Full-moon spawn weights (+38 more)
 
-### Community 34 - "ThreeLevelAssurance.md"
-Cohesion: 0.06
-Nodes (32): Core Identifiers, Definition, Related Pages, Why It Matters, Definition, Non-Vacuity and Refinement Discipline, Related Pages, Core Rules (+24 more)
+### Community 34 - "SelfImprovementMemory.md"
+Cohesion: 0.09
+Nodes (24): Comparison in Selune, Definition, Integration Boundary, Related Pages, Active Selune SIM Entries, Definition, Lifecycle Mechanics, Related Pages (+16 more)
 
 ### Community 36 - "Package libs/crypto_jasmin (Silverfire Jasmin)"
-Cohesion: 0.03
-Nodes (40): Silverfire Jasmin Crypto Guide, sfj_p256_fn_add, sfj_p256_fn_inv_ct, sfj_p256_fn_mul, sfj_p256_fn_sub, sfj_p256_fp_add, sfj_p256_fp_cselect, sfj_p256_fp_from_mont (+32 more)
+Cohesion: 0.04
+Nodes (42): Silverfire Jasmin Crypto Guide, OpenSpec Design: selune-jasmin-silverfire, sfj_p256_fn_add, sfj_p256_fn_inv_ct, sfj_p256_fn_mul, sfj_p256_fn_sub, sfj_p256_fp_add, sfj_p256_fp_cselect (+34 more)
 
 ### Community 37 - "harness_mbcrypto_arena.c"
-Cohesion: 0.15
-Nodes (16): mbcrypto_compute_arena_geometry(), mbcrypto_is_declared_region_raw_bytes(), mbcrypto_is_supported_page_size(), mbcrypto_record_retired_token(), mbcrypto_round_up_page(), mbcrypto_secret_retire_slots_on_teardown_locked(), mbcrypto_test_compute_arena_geometry(), check_arena_geometry_and_admission() (+8 more)
+Cohesion: 0.12
+Nodes (23): mbcrypto_advance_global_epoch(), mbcrypto_arenas_atexit_cleanup(), mbcrypto_atfork_child(), mbcrypto_key_retire_slots_on_teardown_locked(), mbcrypto_record_retired_token(), mbcrypto_region_drop_in_child(), mbcrypto_region_teardown_locked(), mbcrypto_secret_retire_slots_on_teardown_locked() (+15 more)
 
 ### Community 38 - "custody_fs_stub.c"
 Cohesion: 0.09
 Nodes (66): main(), check_lock_owner_c(), check_lock_owner_entry_c(), close_lock_entry_dups(), copy_cpath(), custody_fs_acquire_flock(), custody_fs_atomic_write(), custody_fs_atomic_write_at() (+58 more)
 
 ### Community 39 - "silverfire_client.c"
-Cohesion: 0.08
-Nodes (61): sf_build_chunk_req_frame(), sf_capabilities_impl(), sf_compute_canonical_receipt_digest(), sf_context_close_impl(), sf_context_open_impl(), sf_ct_eq32(), sf_ctx_acquire(), sf_ctx_release() (+53 more)
+Cohesion: 0.09
+Nodes (54): sf_build_chunk_req_frame(), sf_compute_canonical_receipt_digest(), sf_context_close_impl(), sf_context_open_impl(), sf_ct_eq32(), sf_ctx_run_single_item(), sf_decode_handle_token(), sf_decode_hdr() (+46 more)
 
-### Community 40 - "SkillsAndAuditGovernance.md"
-Cohesion: 0.07
-Nodes (28): Core Components, Overview, Related Pages, Connections, Contradictions, Key Claims, Key Quotes, Summary (+20 more)
+### Community 40 - "signer_server.mjs"
+Cohesion: 0.12
+Nodes (24): buildFrameSignerHeaders(), buildTopLevelSignerHeaders(), buildWorkerAndAssetHeaders(), computeWorkerAssetBundleSha256(), __dirname, fileHashCache, FRAME_HTML_FILE, getStaticAssetSha256() (+16 more)
 
 ### Community 41 - "Package libs/policy"
-Cohesion: 0.19
-Nodes (19): Bounded Audit Termination Protocol, Package libs/policy, Package libs/policy/cmd, Package libs/policy/mut_sample, Package libs/policy/proofs, assertion_count_monotonic_ok (moon prove), audit_hard_block_dominates (moon prove), audit_lyapunov_measure (moon prove) (+11 more)
+Cohesion: 0.20
+Nodes (18): Package libs/policy, Package libs/policy/cmd, Package libs/policy/mut_sample, Package libs/policy/proofs, assertion_count_monotonic_ok (moon prove), audit_hard_block_dominates (moon prove), audit_lyapunov_measure (moon prove), audit_measure_decreases_arbitrate (moon prove) (+10 more)
 
 ### Community 42 - "run_tribble.sh"
 Cohesion: 0.24
@@ -1099,12 +1108,12 @@ Cohesion: 0.11
 Nodes (42): Package libs/ramdisk, Package libs/ramdisk/authority_contracts, Package libs/ramdisk/cmd, Package libs/ramdisk/migration, Package libs/ramdisk/pki, Package libs/ramdisk/proofs, Package libs/ramdisk/service, Package libs/ramdisk/tenant_store (+34 more)
 
 ### Community 44 - "types.mjs"
-Cohesion: 0.05
-Nodes (47): ALLOWED_HANDOFF_REQ_KEYS, ALLOWED_HANDOFF_RES_KEYS, assertPublicChannelPayload(), decodeAndMatchPublicHandoffResponse(), decodeBase64Url(), decodePublicHandoffRequest(), encodeBase64Url(), encodePublicHandoffRequest() (+39 more)
-
-### Community 45 - "make_status"
 Cohesion: 0.09
-Nodes (69): make_status(), mbcrypto_active_scopes_count(), mbcrypto_cancel_disable(), mbcrypto_cancel_restore(), mbcrypto_ct_equal_slice(), mbcrypto_hmac_sha256_core(), mbcrypto_hmac_sha256_key_new_impl(), mbcrypto_hmac_sha256_slice() (+61 more)
+Nodes (24): ALLOWED_HANDOFF_REQ_KEYS, ALLOWED_HANDOFF_RES_KEYS, assertPublicChannelPayload(), decodeAndMatchPublicHandoffResponse(), decodeBase64Url(), decodePublicHandoffRequest(), encodeBase64Url(), encodePublicHandoffRequest() (+16 more)
+
+### Community 45 - "run_v2_e2e.mjs"
+Cohesion: 0.11
+Nodes (19): RFC-6455, ABI_MANIFEST_JSON, APP_BASELINE_WASM, APP_FAST_WASM, assert(), BROWSER_E2E_JS, createClientModuleSource(), createServiceWorkerSource() (+11 more)
 
 ### Community 46 - "JasminSilverfireProofAudit.lean (Lean 4)"
 Cohesion: 0.03
@@ -1119,16 +1128,16 @@ Cohesion: 0.14
 Nodes (35): sfmt_child_cloexec_via_procfs(), sfmt_child_report_and_exit(), sfmt_classify_pidfd_reap_disposition(), sfmt_classify_pidfd_reap_disposition_v2(), sfmt_commit_pidfd_identity_slot(), sfmt_drain_unidentified_pidfd(), sfmt_eintr_handler(), sfmt_eintr_trap_hits() (+27 more)
 
 ### Community 49 - "wasm_loader.mjs"
-Cohesion: 0.12
-Nodes (20): assertExactWasmSurface(), clonePrivateWasmBytes(), compilePinnedWasmModule(), digestWithRealmSubtle(), EXACT_PRODUCTION_EXPORTS, instantiatePinnedWasmSigner(), instantiateVerifiedWasmBytes(), instantiateVerifiedWasmModule() (+12 more)
+Cohesion: 0.13
+Nodes (19): assertExactWasmSurface(), clonePrivateWasmBytes(), compilePinnedWasmModule(), digestWithRealmSubtle(), instantiatePinnedWasmSigner(), instantiateVerifiedWasmBytes(), instantiateVerifiedWasmModule(), assertActive() (+11 more)
 
 ### Community 50 - "sfc_envelope_wal_test.mjs"
 Cohesion: 0.08
-Nodes (75): deriveArgon2idKey(), validateArgon2idParams(), ALLOWED_ENVELOPE_V1_KEYS, ALLOWED_ENVELOPE_V2_KEYS, ALLOWED_ENVELOPE_V3_DIRECT_PRF_KEYS, ALLOWED_UNWRAP_FOR_WASM_KEYS, assertExplicitLegacyV1MigrationConsent(), assertExplicitPassphraseConsent() (+67 more)
+Nodes (76): deriveArgon2idKey(), validateArgon2idParams(), ALLOWED_ENVELOPE_V1_KEYS, ALLOWED_ENVELOPE_V2_KEYS, ALLOWED_ENVELOPE_V3_DIRECT_PRF_KEYS, ALLOWED_UNWRAP_FOR_WASM_KEYS, assertExplicitLegacyV1MigrationConsent(), assertExplicitPassphraseConsent() (+68 more)
 
 ### Community 51 - "Selune Platform README"
 Cohesion: 0.02
-Nodes (78): 1. Repository Layout & Exclusive Ownership, 2. Module Independence & Compilation, 3. Canonical Data & Schema Versions (Must Match Exactly), 4. Beta-Test Application Contract (`beta-app/ledgerflow`), MoonBit Agentic Platform — Workspace Contracts, Selune Architecture Infrastructure, Selune Platform README, play.sh script (+70 more)
+Nodes (76): Contents, Five-pillar technical convergence plates (`art/five-pillars/`), Related interactive surfaces and knowledge layer, Selûne brand and architecture plates (`art/selune/`), Selûne design system, artwork and architecture diagrams, Selune Architecture Infrastructure, Selune Platform README, play.sh script (+68 more)
 
 ### Community 52 - "ADDED Requirements"
 Cohesion: 0.05
@@ -1136,19 +1145,19 @@ Nodes (43): ADDED Requirements, Requirement: SC3-A-001 Unbounded chunk coordinat
 
 ### Community 53 - "test_mbcrypto.c"
 Cohesion: 0.07
-Nodes (88): ct_stub_c_vault_alloc_secret(), mbcrypto_active_slots_count(), mbcrypto_ct_equal32(), mbcrypto_hmac_sha256(), mbcrypto_hmac_sha256_key_new(), mbcrypto_key_free(), mbcrypto_mbt_wipe_u64_array(), mbcrypto_rfc6979_sha256_derive_k() (+80 more)
+Nodes (72): mbcrypto_active_scopes_count(), mbcrypto_active_slots_count(), mbcrypto_cancel_disable(), mbcrypto_cancel_restore(), mbcrypto_ct_equal32(), mbcrypto_ct_equal_slice(), mbcrypto_curve_id_for_order_be32(), mbcrypto_hmac_sha256() (+64 more)
 
 ### Community 54 - "ADDED Requirements"
 Cohesion: 0.05
 Nodes (41): ADDED Requirements, Requirement: SWB3-011 WebGL2 context profile, Requirement: SWB3-012 Graphics handle ownership, Requirement: SWB3-013 Packed terrain attributes, Requirement: SWB3-014 Subchunk replacement and removal, Requirement: SWB3-015 Instanced rendering, Requirement: SWB3-016 Depth stencil bloom transfer, Requirement: SWB3-017 Bloom availability fallback (+33 more)
 
 ### Community 55 - "crypto_ffi/sfj_ct_deps/aarch64/arm_p256_point_ct_c.h"
-Cohesion: 0.12
-Nodes (40): p256_ct_cselect_mask(), p256_ct_divsteps62_half(), p256_ct_fp_add(), p256_ct_fp_from_mont(), p256_ct_fp_mul(), p256_ct_fp_mul_in(), p256_ct_fp_neg(), p256_ct_fp_sqr_in() (+32 more)
+Cohesion: 0.19
+Nodes (25): p256_ct_booth_scan_row(), p256_ct_cselect_mask(), p256_ct_divsteps62_half(), p256_ct_fp_add(), p256_ct_fp_from_mont(), p256_ct_fp_mul(), p256_ct_fp_mul_in(), p256_ct_fp_neg() (+17 more)
 
 ### Community 56 - "Package libs/cardano_ledger"
-Cohesion: 0.14
-Nodes (33): WD-DRIFT-001 (4/4 Formal Proof-Mirror Parity Gate), Package libs/cardano_ledger, Package libs/cardano_ledger/kernels, Package libs/cardano_ledger/web_export, Package proofs/cardano, collateral_conserves_ada (moon prove), conway_checked_add_i64 (moon prove), conway_collateral_sufficient (moon prove) (+25 more)
+Cohesion: 0.15
+Nodes (32): Package libs/cardano_ledger, Package libs/cardano_ledger/kernels, Package libs/cardano_ledger/web_export, Package proofs/cardano, collateral_conserves_ada (moon prove), conway_checked_add_i64 (moon prove), conway_collateral_sufficient (moon prove), conway_collateral_sufficient_bounded (moon prove) (+24 more)
 
 ### Community 57 - "Components"
 Cohesion: 0.07
@@ -1164,23 +1173,23 @@ Nodes (16): copy_cstr(), copy_file_impl(), copy_tree_impl(), mkdir_p_impl(), mon
 
 ### Community 60 - "index.md"
 Cohesion: 0.05
-Nodes (40): Launcher and Visual Roadmap, Measured Performance and Stability, Overview, Related Pages, Concepts (11), Entities (14), Overview, Sources (26) (+32 more)
+Nodes (38): Definition, Forensic Post-Mortem: Four Structural Root Causes, Related Pages, SIM Memory Links, Launcher and Visual Roadmap, Measured Performance and Stability, Overview, Related Pages (+30 more)
 
 ### Community 61 - "make_status"
-Cohesion: 0.10
-Nodes (71): ct_stub_ecdsa_vault_fallback_begin_k(), ct_adc_u64(), ct_bits2octets_mod_order(), ct_mod_add_u256(), ct_mod_add_u256_ws(), ct_mod_sub_u256_ws(), ct_mont_mul_u256_ws(), ct_sbb_u64() (+63 more)
+Cohesion: 0.12
+Nodes (74): load_u256_be_to_le4(), make_status(), mbcrypto_arena_init_failure_detail(), mbcrypto_curve_order_for_id(), mbcrypto_hmac_sha256_core(), mbcrypto_hmac_sha256_key_new_impl(), mbcrypto_hmac_ws_wipe_and_release(), mbcrypto_key_arena_ensure_init_locked() (+66 more)
 
 ### Community 62 - "sf_jasmin_pub_bridge.c"
-Cohesion: 0.14
-Nodes (34): sfj_decompress_v1(), sfj_k1_pub_decompress_limbs(), sfj_k1_pub_verify_bip340_limbs(), sfj_k1_pub_verify_ecdsa_limbs(), sfj_p256_pub_decompress_limbs(), sfj_p256_pub_verify_ecdsa_limbs(), sfj_pub_backend_ready(), sfj_pub_be32_to_le4() (+26 more)
+Cohesion: 0.18
+Nodes (27): sfj_decompress_v1(), sfj_k1_pub_decompress_limbs(), sfj_k1_pub_verify_bip340_limbs(), sfj_k1_pub_verify_ecdsa_limbs(), sfj_p256_pub_decompress_limbs(), sfj_p256_pub_verify_ecdsa_limbs(), sfj_pub_backend_ready(), sfj_pub_be32_to_le4() (+19 more)
 
 ### Community 63 - "ADDED Requirements"
 Cohesion: 0.05
 Nodes (38): ADDED Requirements, Requirement: SWB3-022 Web Audio gesture admission, Requirement: SWB3-023 SFX manifest integrity, Requirement: SWB3-024 Decoded first variation selection, Requirement: SWB3-025 Per emitter cooldown, Requirement: SWB3-026 Priority voice reservation, Requirement: SWB3-027 Per cue voice cap, Requirement: SWB3-028 Thirty millisecond choke (+30 more)
 
 ### Community 64 - "SigningError"
-Cohesion: 0.09
-Nodes (23): canonicalizeJsonValue(), computeEnvelopeDigest(), assertDurableEnvelopeStore(), assertEnvelopeAdmittedByWal(), buildFreshImmutableRefCandidate(), canonicalRecordPayload(), decodeAndVerifyWalRecord(), encodeAuthenticatedWalRecord() (+15 more)
+Cohesion: 0.07
+Nodes (32): computeEnvelopeDigest(), assertDurableEnvelopeStore(), assertEnvelopeAdmittedByWal(), buildFreshImmutableRefCandidate(), canonicalRecordPayload(), decodeAndVerifyWalRecord(), DEFAULT_MAX_REPLAY_FENCE_IDS, encodeAuthenticatedWalRecord() (+24 more)
 
 ### Community 65 - "design/DESIGN.md"
 Cohesion: 0.22
@@ -1191,20 +1200,20 @@ Cohesion: 0.05
 Nodes (22): cli_cleanup_ro_tmpdir(), cli_copy_fd_to_new_file(), cli_flock_retry(), cli_kill_pgrp(), cli_monotonic_ms(), cli_pread_all(), cli_quick_check_ok(), cli_sql_record_err() (+14 more)
 
 ### Community 68 - "SFB_INLINE"
-Cohesion: 0.19
-Nodes (28): sfj_test_sfb_set_qtable_write_fail_at(), sfb_be32_to_le4(), sfb_p256_decompress_xy(), sfb_p256_fp_add(), sfb_p256_fp_from_mont(), sfb_p256_fp_mul(), sfb_p256_fp_neg(), sfb_p256_fp_sqr() (+20 more)
+Cohesion: 0.17
+Nodes (34): sfb_k1_fp_half(), sfb_le4_to_be32(), sfb_p256_fp_half(), sfb_store_be64(), sfb_be32_to_le4(), sfb_le4_to_be32(), sfb_load_be64(), sfb_modinv62_var() (+26 more)
 
 ### Community 69 - "runEnduranceBot"
 Cohesion: 0.15
 Nodes (17): CueTimelineRecorder, angularDiffRad(), computeCameraStats(), dismissPauseOrDeath(), getBiome(), getPos(), getYaw(), normalizeUrlWithSeed() (+9 more)
 
 ### Community 70 - "wasm-signer/test/conformance.mjs"
-Cohesion: 0.03
-Nodes (88): analyzeWasmBinaryReachability(), analyzeWatCallGraphReachability(), assembleAbiHarnessWasm(), assembleUnknownEdgeControlWasm(), buildDeceptiveWatForFakeControl(), BYTES_MODULE_PATH, __dirname, DIST_DIR (+80 more)
+Cohesion: 0.07
+Nodes (45): PINNED_PBKDF2_PARAMS, revokePersistentP256Identity(), probeIsolationPosture(), readPermissionsPolicyFeature(), validateFramePolicyHeaders(), validateTopLevelPolicyHeaders(), IsolationPosture, NON_UPGRADABLE_BOUNDARIES (+37 more)
 
 ### Community 71 - "sandbox_stub.c"
-Cohesion: 0.10
-Nodes (41): copy_cstr(), monotonic_ns_impl(), rm_rf_impl(), val_abspath(), val_close_fd(), val_getcwd(), val_getenv(), val_getgid() (+33 more)
+Cohesion: 0.06
+Nodes (67): bbuf_append(), bbuf_init(), copy_cstr(), drain_nonblock(), monotonic_ms_impl(), monotonic_ns_impl(), rm_rf_impl(), strip_env_with_prefix() (+59 more)
 
 ### Community 72 - "ct_timer_stub.c"
 Cohesion: 0.10
@@ -1212,11 +1221,11 @@ Nodes (47): ct_harness_set_force_sw_fallback(), copy_cpath(), copy_cstr_to_buf()
 
 ### Community 73 - "wasm_signing_algebra_proofs.lean (Lean 4)"
 Cohesion: 0.04
-Nodes (56): allowedAxioms (def), ecdsaAuditedTheorems (def), bip340_reduced_nonce_parity_invariance (theorem), bip340_reduced_nonce_parity_witness_f79 (theorem), curvePtF79_natSmul_eq_iterAdd (theorem), curvePtF79_natSmul_G (theorem), inverse_blind_drop_b_ne_zero (theorem), inverse_blind_drop_k_ne_zero (theorem) (+48 more)
+Nodes (52): bip340_reduced_nonce_parity_invariance (theorem), bip340_reduced_nonce_parity_witness_f79 (theorem), curvePtF79_natSmul_eq_iterAdd (theorem), curvePtF79_natSmul_G (theorem), inverse_blind_drop_b_ne_zero (theorem), inverse_blind_drop_k_ne_zero (theorem), inverse_blind_equality (theorem), inverse_blind_equality_witness_n67_and_secp256k1 (theorem) (+44 more)
 
-### Community 74 - "SFB_INLINE"
-Cohesion: 0.15
-Nodes (19): sfb_bip340_challenge_hash(), sfb_k1_fp_half(), sfb_le4_to_be32(), sfb_load_be32(), sfb_rotr32(), sfb_sha256_compress(), sfb_store_be32(), sfb_store_be64() (+11 more)
+### Community 74 - "crypto_ecdsa/sfj_ct_deps/aarch64/arm_p256_point_ct_c.h"
+Cohesion: 0.23
+Nodes (18): p256_ct_booth_scan_row(), p256_ct_cselect_mask(), p256_ct_divsteps62_half(), p256_ct_fp_add(), p256_ct_fp_from_mont(), p256_ct_fp_mul(), p256_ct_fp_mul_in(), p256_ct_fp_neg() (+10 more)
 
 ### Community 75 - "ADDED Requirements"
 Cohesion: 0.05
@@ -1224,23 +1233,23 @@ Nodes (37): ADDED Requirements, Requirement: SC3-B-001 Paletted subchunks, Requi
 
 ### Community 77 - "sf_jasmin_ct_bridge.c"
 Cohesion: 0.11
-Nodes (48): sfj_p256_scalar_mul_base_ct_arm(), sfj_p256_sign_core_ct_arm(), sfj_k1_scalar_mul_base_ct_arm(), sfj_k1_sign_core_ct_arm(), sfj_sigmask_none(), sfj_sigmask_state_t, sfj_arm64_ws_acquire_standalone(), sfj_arm64_ws_pool_ensure_init() (+40 more)
+Nodes (44): sfj_p256_scalar_mul_base_ct_arm(), sfj_p256_sign_core_ct_arm(), sfj_k1_scalar_mul_base_ct_arm(), sfj_k1_sign_core_ct_arm(), sfj_sigmask_none(), sfj_arm64_ws_acquire_standalone(), sfj_arm64_ws_pool_ensure_init(), sfj_arm64_ws_pool_is_mlocked() (+36 more)
 
 ### Community 78 - "sfb_k1_fp_mul"
-Cohesion: 0.28
-Nodes (20): sfb_extract_bits_128(), sfb_k1_build_globalz_qtable(), sfb_k1_fp_add(), sfb_k1_fp_dbl(), sfb_k1_fp_is_zero(), sfb_k1_fp_mul(), sfb_k1_fp_sqr(), sfb_k1_fp_sub() (+12 more)
+Cohesion: 0.26
+Nodes (23): sfb_addc(), sfb_k1_build_globalz_qtable(), sfb_k1_fp_add(), sfb_k1_fp_dbl(), sfb_k1_fp_eq(), sfb_k1_fp_is_zero(), sfb_k1_fp_mul(), sfb_k1_fp_reduce512() (+15 more)
 
-### Community 79 - "ecdsa_vault_stub.c"
-Cohesion: 0.14
-Nodes (23): moonbit_ecdsa_vault_active_count(), moonbit_ecdsa_vault_handle_alloc_strict(), moonbit_ecdsa_vault_handle_alloc_strict_wipeable(), moonbit_ecdsa_vault_handle_derive_pub_and_fp_ct(), moonbit_ecdsa_vault_handle_derive_rfc6979_k(), moonbit_ecdsa_vault_handle_free(), moonbit_ecdsa_vault_handle_is_live(), moonbit_ecdsa_vault_handle_read_u64_le4() (+15 more)
+### Community 79 - "toolchain-lock.md"
+Cohesion: 0.11
+Nodes (15): Connections, Contradictions, Key Claims, Key Quotes, Summary, Connections, Contradictions, Key Claims (+7 more)
 
-### Community 80 - "custody_ideal.qnt (Quint)"
-Cohesion: 0.17
-Nodes (12): invIdealAll (Quint inv), invIdealJournalRefinement (Quint inv), invIdealNoRollbackRegression (Quint inv), invIdealOneNoncePerKInput (Quint inv), invIdealParseRefinement (Quint inv), invIdealPrehashedPolicyGated (Quint inv), invIdealRevocationMonotonic (Quint inv), invIdealSignRefinement (Quint inv) (+4 more)
+### Community 80 - "harness_mbcrypto_sf01.c"
+Cohesion: 0.33
+Nodes (15): check_ct_bits2octets_mod_order(), check_ct_mod_add_u256(), check_ct_sub_u256(), check_ct_u256_is_nonzero(), check_rfc6979_select_candidate_ct(), check_supported_curve_order_be32(), fill_nondet_bytes32(), fill_nondet_u256() (+7 more)
 
-### Community 81 - "cag31_c_oracle.c"
-Cohesion: 0.09
-Nodes (35): cmd_sign_batch(), cmd_verify_batch(), compute_pub_openssl(), encode_der_rs(), gcrypt_sign_case(), gcrypt_verify_case(), gmp_pt_clear(), gmp_pt_init() (+27 more)
+### Community 81 - "string"
+Cohesion: 0.04
+Nodes (61): collect_crypto_phdr_cb(), encode_rs_to_der(), first4_le(), gcry_hmac_bench(), gcry_sha256_bench(), gcry_sign_exact_rfc6979(), hex_decode(), hex_encode() (+53 more)
 
 ### Community 82 - "ADDED Requirements"
 Cohesion: 0.06
@@ -1255,16 +1264,16 @@ Cohesion: 0.06
 Nodes (32): ADDED Requirements, Requirement: SWB3-048 Worker entry eligibility, Requirement: SWB3-049 Worker dispatch cap, Requirement: SWB3-050 Worker deadline settlement, Requirement: SWB3-051 Consecutive timeout failure, Requirement: SWB3-052 Worker identity fencing, Requirement: SWB3-053 Targeted generation recovery, Requirement: SWB3-054 Worker packet admission (+24 more)
 
 ### Community 85 - "secp256k1_point_ct.c"
-Cohesion: 0.10
-Nodes (53): sfj_k1_fp_sqr_n_pub(), sfj_k1_fp_sqrt_pub(), sfj_ct_barrier_u64(), sfj_ct_bit_mask(), sfj_ct_nonzero_mask(), sfj_ct_select_u64(), sfj_k1_fn_add_inline(), sfj_k1_fn_canon_limbs() (+45 more)
+Cohesion: 0.12
+Nodes (50): sfj_ct_barrier_u64(), sfj_ct_bit_mask(), sfj_ct_nonzero_mask(), sfj_ct_select_u64(), sfj_k1_fn_add_inline(), sfj_k1_fn_canon_limbs(), sfj_k1_fn_reduce512_inline(), sfj_k1_fn_sub_inline() (+42 more)
 
 ### Community 86 - "cardano_conway_proofs.lean (Lean 4)"
 Cohesion: 0.04
 Nodes (45): cardano_conway_proofs.lean (Lean 4), conway_epoch_refund_conserved (theorem), conway_global_ada_conserved_collateral (theorem), conway_global_ada_conserved_valid (theorem), conway_multiasset_conserved (theorem), conway_valid_drop_donation_breaks_conservation (theorem), ConwayAdaState (structure), countDelaying (def) (+37 more)
 
 ### Community 87 - "csrc/aarch64/p256_field.h"
-Cohesion: 0.12
-Nodes (33): sfj_p256_ct_barrier_u64(), sfj_p256_ct_bit_mask(), sfj_p256_ct_nonzero_mask(), sfj_p256_fp_cselect_inline(), p256_ct_booth_scan_row(), p256_ct_cselect_mask(), p256_ct_divsteps62_half(), p256_ct_fp_add() (+25 more)
+Cohesion: 0.14
+Nodes (25): p256_ct_cselect_mask(), p256_ct_divsteps62_half(), p256_ct_fp_add(), p256_ct_fp_from_mont(), p256_ct_fp_mul(), p256_ct_fp_mul_in(), p256_ct_fp_neg(), p256_ct_fp_sqr_in() (+17 more)
 
 ### Community 88 - "mt_web/host/sfmt_codec.mjs"
 Cohesion: 0.08
@@ -1274,44 +1283,44 @@ Nodes (34): isNodeRuntime(), toOwnedBuffer(), validateConfig(), DEFAULT_CHUNK_SI
 Cohesion: 0.09
 Nodes (28): initLauncher(), onOstFailure(), openEmbeddedStage(), pauseOstPlayer(), readConfig(), renderOstState(), showOstPlayback(), syncLaunchTargets() (+20 more)
 
-### Community 90 - "errno"
-Cohesion: 0.06
-Nodes (37): copy_cstr(), ctx_proc_is_file(), ctx_proc_mkdir_p(), ds_ts_copy_cstr(), ds_ts_stat_confined_reg_dev_ino(), ds_ts_stat_regular_nofollow(), sfmt_bench_classify_line(), sfmt_bench_contains_ci() (+29 more)
+### Community 90 - "stat"
+Cohesion: 0.07
+Nodes (31): adapter_proc_exec(), adapter_proc_rm_rf(), kill_pg(), monotonic_ms(), rm_rf_rec(), copy_cstr(), ctx_proc_is_file(), ctx_proc_mkdir_p() (+23 more)
 
 ### Community 91 - "The six gates"
 Cohesion: 0.20
 Nodes (9): G0 Pin: fix what the code must agree with, G1 Model: state the algebra and the protocol, G2 Split: one claim, one lane of evidence, G3 Build: code against the resolutions, G4 Evidence: run every lane, G5 Release: receipts and demonstrations, Modeling a cryptographic algorithm in Selûne: ECDSA on secp256k1 and P-256, The interrogation before the code (+1 more)
 
-### Community 92 - "ref_node_url"
-Cohesion: 0.13
-Nodes (24): RFC-7233, buildStrictCsp(), cacheControlForExt(), detectEntryPoints(), extractInlineHashes(), MEDIA_CACHE_EXTS, MIME_TYPES, NO_STORE_EXTS (+16 more)
+### Community 92 - "test_kernel_bypass.mjs"
+Cohesion: 0.26
+Nodes (12): DEFAULT_SITE_ROOT, __dirname, main(), parseArgs(), REPO_ROOT, runBrowserMutationProbe(), runPart1AdapterReplay(), runPart2LiveBypassNegative() (+4 more)
 
 ### Community 93 - "worker_controller.mjs"
-Cohesion: 0.11
-Nodes (19): assertIsolatedSigningAdmitted(), assertNoBoundaryClosureOrUpgradeClaim(), verifyCleanupReceipt(), BrowserHardenedWasmSignerController, isAllowedTransportUrl(), isLoopbackHostname(), parseValidatedBaseOrigin(), PLAIN_SIGNING_WORKER_URL (+11 more)
+Cohesion: 0.06
+Nodes (37): verifyP256SignatureWithWebCrypto(), assertIsolatedSigningAdmitted(), CustodyMode, BrowserHardenedWasmSignerController, BrowserStaticPostureProbe, isAllowedTransportUrl(), isLoopbackHostname(), parseValidatedBaseOrigin() (+29 more)
 
 ### Community 94 - "main"
 Cohesion: 0.17
 Nodes (23): sfmt_count_open_fds(), sfmt_map_revents(), sfmt_monotonic_ms(), sfmt_nb_read(), sfmt_nb_write(), sfmt_poll_fds(), sfmt_read_fd_chunk(), sfmt_read_file_chunk() (+15 more)
 
 ### Community 95 - "facts_stub.c"
-Cohesion: 0.12
-Nodes (38): copy_cstr(), facts_atomic_write(), facts_exit(), facts_file_size(), facts_get_self_exe(), facts_is_dir(), facts_is_file(), facts_list_dir() (+30 more)
+Cohesion: 0.13
+Nodes (34): copy_cstr(), facts_atomic_write(), facts_exit(), facts_file_size(), facts_get_self_exe(), facts_is_dir(), facts_is_file(), facts_list_dir() (+26 more)
 
-### Community 96 - "ct_timer.c"
-Cohesion: 0.06
-Nodes (73): clone_tree_preserving_nofollow(), copy_cstr(), is_executable_file(), is_valid_single_component(), mkdir_p_open_nofollow(), open_dir_nofollow(), read_fd_all(), rm_rf_at_nofollow() (+65 more)
+### Community 96 - "tool_stub.c"
+Cohesion: 0.16
+Nodes (35): clone_tree_preserving_nofollow(), copy_cstr(), is_executable_file(), is_valid_single_component(), mkdir_p_open_nofollow(), open_dir_nofollow(), read_fd_all(), rm_rf_at_nofollow() (+27 more)
 
-### Community 97 - "moonbit/SKILL.md"
-Cohesion: 0.06
-Nodes (26): 1. Module Manifest (`moon.mod`), 2. Per-Consumer Workspaces (`moon.work`), 3. Package Manifest (`moon.pkg`), 4. `.mbti` Interface Files and `moon info`, 5. Standalone Scripts (`.mbtx`) and Native Executables, 6. Essential `moon` CLI Commands and Hygiene, MoonBit 1.0 RC1 Manifests, Workspaces, `.mbti` Interfaces, and `moon` CLI, 1. Compiler-First Navigation Hierarchy (+18 more)
+### Community 97 - "skills/README.md"
+Cohesion: 0.08
+Nodes (21): 1. Backend Comparison Matrix, 2. Native Non-Atomic RC (`moonbit.h`) and Multicore Safety, 3. C FFI Best Practices and Ownership Contracts (`native` Backend), 4. JS and Wasm-GC FFI Best Practices, 5. Hot Loops, Constant-Time Codegen, and Linear-Memory Wasm, Multi-Target Compilation, Perceus Non-Atomic RC, FFI, and Performance, 1. Priority Warden Gates (`libs/warden/`), 2. Unified Pre-Commit Hygiene Sequence (+13 more)
 
 ### Community 98 - "fault_suite.mjs"
-Cohesion: 0.28
-Nodes (23): ALL_SCENARIO_IDS, combineFiltered(), DEADLINES, enterGameTrusted(), filterDiagnostics(), gameUrlWithParams(), mergeDiagnostics(), readPageState() (+15 more)
+Cohesion: 0.32
+Nodes (21): ALL_SCENARIO_IDS, combineFiltered(), DEADLINES, enterGameTrusted(), filterDiagnostics(), gameUrlWithParams(), mergeDiagnostics(), readPageState() (+13 more)
 
 ### Community 99 - "Quint + Veil + Lean 4 Verification Basis Guide"
-Cohesion: 0.22
+Cohesion: 0.25
 Nodes (8): 1. Host Readiness (Pinned in `toolchain.lock`), 2. Architecture: Embedding (Not Transpilation), 3. Five Verification Modes & Exact Commands (`quint v0.35.0`), 4. Writing Short, Agent-Friendly Lean Proofs (The `#gen_steps` + `grind` Playbook), 5. Key Quint Spec Authoring Constraints for Smooth Veil/Lean Proofs, 6. Direct Basis for Our MoonBit Agentic Platform Lean Work, How the Pipeline Works Internally (`lean/Quint/*.lean`), Quint + Veil + Lean 4 Verification Basis Guide
 
 ### Community 100 - "Selune Wiki Schema"
@@ -1331,28 +1340,28 @@ Cohesion: 0.08
 Nodes (24): candidate_digest, candidate_digest_order, core_library_version, dependencies, goals, imported_contracts, leaf_goal_count, package_config_digest (+16 more)
 
 ### Community 104 - "sha256_hw_stub.c"
-Cohesion: 0.21
+Cohesion: 0.19
 Nodes (12): sf_codec_load_be32(), sf_codec_rotr32(), sf_codec_sha256_bytes(), sf_codec_sha256_compress_blocks_armv8(), sf_codec_sha256_compress_blocks_impl(), sf_codec_sha256_compress_blocks_slice(), sf_codec_sha256_compress_blocks_x86_shani(), sf_codec_sha256_compress_sw() (+4 more)
 
 ### Community 105 - "secp256k1_point_pub.c"
-Cohesion: 0.16
-Nodes (41): sfj_k1_fn_mul_inline(), pub_addc(), pub_build_q_globalz_8(), pub_dbl_affine(), pub_fn_inv(), pub_fn_neg(), pub_fp_add(), pub_fp_canon() (+33 more)
+Cohesion: 0.13
+Nodes (44): pub_jac_dbl_n(), pub_sg_update_de_62(), pub_sg_update_fg_62(), sfj_k1_fn_mul_inline(), pub_addc(), pub_build_q_globalz_8(), pub_dbl_affine(), pub_fn_inv() (+36 more)
 
 ### Community 106 - "`llm-wiki/tools/mbt`: pure MoonBit 1.0 RC1 wiki and SIM memory CLI"
 Cohesion: 0.40
 Nodes (4): Binary and wrapper paths, Build, test and prove, CLI subcommands, `llm-wiki/tools/mbt`: pure MoonBit 1.0 RC1 wiki and SIM memory CLI
 
 ### Community 107 - "Package libs/crypto_wasm_signer"
-Cohesion: 0.07
-Nodes (37): OpenSpec Design: selune-wasm-signing, MARS Ledger: selune-wasm-signing, Deployment and release, OpenSpec proposal for browser signing in Selûne v0.3.1, Scope, Threat model, Package libs/crypto_wasm_signer, Package libs/crypto_wasm_signer/compile_fail_fixtures/js_reject (+29 more)
+Cohesion: 0.05
+Nodes (44): OpenSpec Design: selune-wasm-signing, MARS Ledger: selune-wasm-signing, Deployment and release, OpenSpec proposal for browser signing in Selûne v0.3.1, Scope, Threat model, 1. Pin the capability, 2. Enforce target and artifact boundaries (+36 more)
 
 ### Community 108 - "run_bench.mjs"
 Cohesion: 0.09
 Nodes (31): BENCH_DIR, benchCorpus(), benchOp(), collectGitTreeProvenance(), collectLoadedLibraryDigests(), detectCpuInfo(), encodeDerInt(), encodeDerRS() (+23 more)
 
 ### Community 109 - "silverfire_mt_web/host/sfmt_codec.mjs"
-Cohesion: 0.13
-Nodes (26): decodeHostToWorker(), decodeWorkerToHost(), encodeErrorFrame(), encodeHeader(), encodeMergeBundle(), makeChannelDecodeError(), MALFORMED_VERDICT_PAYLOAD, MAX_FRAME_BYTES (+18 more)
+Cohesion: 0.06
+Nodes (72): assertKernelDigests(), awaitWithSerialControls(), checkSerialControls(), isNodeRuntime(), makeDeadlineError(), nowMs(), runBatchSerial(), toOwnedBuffer() (+64 more)
 
 ### Community 110 - "ts/index.mjs"
 Cohesion: 0.10
@@ -1360,7 +1369,7 @@ Nodes (31): encodeEcdsaBatchItem(), getDefaultShaKernel(), hexToBytes(), mapMtEr
 
 ### Community 111 - "sf_context_t"
 Cohesion: 0.15
-Nodes (33): copy_cstr(), mkdir_parents(), run_git_capture(), skip_walk_dir(), walk_append_line(), walk_rec(), warden_append_file(), warden_exit() (+25 more)
+Nodes (34): copy_cstr(), mkdir_parents(), run_git_capture(), skip_walk_dir(), walk_append_line(), walk_rec(), warden_append_file(), warden_exit() (+26 more)
 
 ### Community 112 - "Section B: Dedicated Silverfire Page (`site/silverfire/index.html` and `site/silverfire/curve/`) Updates for `v0.3.1`"
 Cohesion: 0.40
@@ -1378,13 +1387,13 @@ Nodes (24): candidate_digest, candidate_digest_order, core_library_version, depe
 Cohesion: 0.67
 Nodes (3): A0 | date=2026-11-28 | audit=round1-astra-audit | lane=formal-proofs | model=gpt-6.2-sol-high | state=deployed | recorded=2026-11-28T15:10 | deployed_at=2026-11-28T15:10 | written_at=2026-11-29T06:50 | commit=975e0a4 | backfilled=true | context=rev=975e0a4 round1-pre-bound, A1 | date=2026-11-28 | audit=round1-astra-audit | lane=formal-proofs | model=gpt-6.2-sol-high | state=deployed | recorded=2026-11-28T15:50 | deployed_at=2026-11-28T15:50, veil-mc-state-explosion (fixed)
 
-### Community 116 - "MtBatchError"
-Cohesion: 0.27
-Nodes (17): awaitWithSerialControls(), checkSerialControls(), makeDeadlineError(), nowMs(), runBatchSerial(), asUint8Array(), decodeBatchReceipt(), decodeChunkRequestFrame() (+9 more)
+### Community 116 - "sfc_calibrated_timing_test.mjs"
+Cohesion: 0.16
+Nodes (12): DEFAULT_CHROMIUM_LOCK_PATH, loadChromiumRuntimeLock(), PINNED_SCOPED_TIMING_POLICY, PREREGISTERED_CALIBRATION_LADDER, REQUIRED_PERMANENT_OPEN_BOUNDARIES_PRESERVED, cloneJson(), __dirname, LIVE_V040_RECEIPT_PATH (+4 more)
 
 ### Community 117 - "verify_sfc_latency_gate.mjs"
-Cohesion: 0.10
-Nodes (39): PREREGISTERED_SFC007_POLICY, AUTHORITATIVE_MBCRYPTO_SHA, BASELINE_RECEIPT_PATH, __dirname, GUARD_SCRIPT, makeCompleteValidBundle(), makeConcreteInvariants(), makePairedSamples() (+31 more)
+Cohesion: 0.08
+Nodes (57): applyFrozenExclusionRule(), computeBcaRatioUcb(), bcaQuantileProb(), createPrng(), nextInt(), nextUint32(), createSplitMix32(), deriveCReferenceBudget() (+49 more)
 
 ### Community 118 - "crypto-proof-kernels.default.proof-receipt.json"
 Cohesion: 0.08
@@ -1395,16 +1404,16 @@ Cohesion: 0.06
 Nodes (32): ABI_CONSTANTS, ApprovedAttempt, BoundSigningRequest, CLEANUP_INVENTORY_VERSION, CleanupReceipt, CustodyMode, CustodyModeValue, ENVELOPE_SCHEMA_VERSION (+24 more)
 
 ### Community 120 - "silverfire.h"
-Cohesion: 0.08
-Nodes (25): sf_build_info_t, sf_bytes_mut_t, sf_bytes_view, data, len, sf_bytes_view_t, sf_context, sf_context_config_t (+17 more)
+Cohesion: 0.13
+Nodes (14): sf_build_info_t, sf_bytes_mut_t, sf_context, sf_context_config_t, sf_context_t, sf_mt_batch_receipt_t, sf_mt_pool, sf_mt_pool_limits_t (+6 more)
 
 ### Community 121 - "crypto-proof-kernels.machine-int.proof-receipt.json"
 Cohesion: 0.08
 Nodes (24): candidate_digest, candidate_digest_order, core_library_version, dependencies, goals, imported_contracts, leaf_goal_count, package_config_digest (+16 more)
 
-### Community 122 - "sfj_arm64_kernel_scratch"
-Cohesion: 0.05
-Nodes (39): sfj_p256_precomp_meta, domain_tag, entries_per_row, generator, point_bytes, rows, sha256, total_bytes (+31 more)
+### Community 122 - "fixtures_server.mjs"
+Cohesion: 0.20
+Nodes (14): RFC-7233, resolveUrls(), runFaultSuite(), buildStrictCsp(), cacheControlForExt(), detectEntryPoints(), extractInlineHashes(), MEDIA_CACHE_EXTS (+6 more)
 
 ### Community 123 - "selune-ecdsa/receipts/proofs-crypto.default.proof-receipt.json"
 Cohesion: 0.08
@@ -1415,8 +1424,8 @@ Cohesion: 0.08
 Nodes (24): candidate_digest, candidate_digest_order, core_library_version, dependencies, goals, imported_contracts, leaf_goal_count, package_config_digest (+16 more)
 
 ### Community 126 - "local_zone_native.c"
-Cohesion: 0.23
-Nodes (21): moonbitlang_x_time_local_zone_error_message(), moonbitlang_x_time_local_zone_path(), moonbitlang_x_time_read_zone_file(), moonbitlang_x_time_windows_bias(), moonbitlang_x_time_windows_current_zone(), moonbitlang_x_time_windows_date_day(), moonbitlang_x_time_windows_date_hour(), moonbitlang_x_time_windows_date_millisecond() (+13 more)
+Cohesion: 0.11
+Nodes (30): moonbitlang_x_file_close(), moonbitlang_x_file_error_message(), moonbitlang_x_file_legacy_length(), moonbitlang_x_file_read(), moonbitlang_x_file_size(), moonbitlang_x_file_stat(), moonbitlang_x_file_sync(), moonbitlang_x_file_write() (+22 more)
 
 ### Community 127 - "cdp_driver.mjs"
 Cohesion: 0.14
@@ -1466,9 +1475,9 @@ Nodes (20): pub_fn_neg(), pub_glv_split(), pub_mul_shift_384(), sfj_ct_barrier_u
 Cohesion: 0.10
 Nodes (20): candidate_digest, core_library_version, dependencies, goals, imported_contracts, package_config_digest, package_name, prelude (+12 more)
 
-### Community 139 - "validate/cmd/sqlite_stub.c"
-Cohesion: 0.21
-Nodes (15): bind_opt_text(), val_sqlite_audit(), val_sqlite_close(), val_sqlite_delete_entry(), val_sqlite_get_entry(), val_sqlite_is_quarantined(), val_sqlite_is_superseded(), val_sqlite_open() (+7 more)
+### Community 139 - "fs_native.c"
+Cohesion: 0.29
+Nodes (9): moonbitlang_x_fs_create_dir_ffi(), moonbitlang_x_fs_is_dir_ffi(), moonbitlang_x_fs_is_file_ffi(), moonbitlang_x_fs_is_null(), moonbitlang_x_fs_read_dir_ffi(), moonbitlang_x_fs_remove_dir_ffi(), moonbitlang_x_fs_remove_file_ffi(), moonbitlang_x_fs_stat_ffi() (+1 more)
 
 ### Community 140 - "Package libs/jenevelle/proofs"
 Cohesion: 0.11
@@ -1478,9 +1487,9 @@ Nodes (26): Package libs/jenevelle/bench, Package libs/jenevelle/browser_e2e, Pa
 Cohesion: 0.11
 Nodes (18): cell_lifecycle_gc_hardened_proofs.lean (Lean 4), collector_ne_zero (theorem), GcCellOk (structure), GcInv (structure), gcInv_init (theorem), gcInv_of_both_put (theorem), gcInv_of_cells_put (theorem), gcInv_reachable (theorem) (+10 more)
 
-### Community 142 - "skills/README.md"
-Cohesion: 0.13
-Nodes (12): 1. Unified CLI (`./bin/selune`) and Fact Discovery, 2. Bounded Semantic Queries & 21 Stateless MCP Tools, 3. `llm-wiki/`, SIM, and Plugin Adapters, 4. Verification, MARS 1.0, and Hygiene Gates, 5. Non-Negotiable Rules, Selûne Workflow Skill (Antigravity Native Plugin), 1. Core Reusable Skills (`skills/`), 2. Platform and Plugin Skills (Tracked Outside `skills/`) (+4 more)
+### Community 142 - "Selûne Workflow Skill (Antigravity Native Plugin)"
+Cohesion: 0.29
+Nodes (6): 1. Unified CLI (`./bin/selune`) and Fact Discovery, 2. Bounded Semantic Queries & 21 Stateless MCP Tools, 3. `llm-wiki/`, SIM, and Plugin Adapters, 4. Verification, MARS 1.0, and Hygiene Gates, 5. Non-Negotiable Rules, Selûne Workflow Skill (Antigravity Native Plugin)
 
 ### Community 143 - "fb_proc_stub.c"
 Cohesion: 0.18
@@ -1490,9 +1499,9 @@ Nodes (13): fb_copy_cstr(), fb_dir_is_writable(), fb_exec_argv(), fb_file_exists
 Cohesion: 0.12
 Nodes (17): CardanoLedgerV040Proofs.lean (Lean 4), applyPotTransfer (def), mars_multipots_drop_pots_sufficient (theorem), mars_multipots_drop_transfer_balanced (theorem), mars_multipots_lovelace_conserved (theorem), mars_multipots_lovelace_conserved_witness (theorem), potsSufficient (def), PotState (structure) (+9 more)
 
-### Community 145 - "graphify_cmd/proc_stub.c"
-Cohesion: 0.33
-Nodes (11): copy_cstr(), know_proc_is_dir(), know_proc_is_file(), know_proc_mkdir_p(), know_proc_mkdtemp(), know_proc_realpath(), know_proc_rm_rf(), know_proc_symlink() (+3 more)
+### Community 145 - "cardano-conway-workflow.md"
+Cohesion: 0.17
+Nodes (10): Connections, Contradictions, Key Claims, Key Quotes, Summary, Connections, Contradictions, Key Claims (+2 more)
 
 ### Community 146 - "MANIFEST.json"
 Cohesion: 0.10
@@ -1507,8 +1516,8 @@ Cohesion: 0.24
 Nodes (21): be_to_u256(), bn_to_u256(), check_cond(), kern_decompress(), kern_mul_base_ct(), kern_sign_core_ct(), kern_verify(), main() (+13 more)
 
 ### Community 149 - "crypto_ffi/sfj_ct_deps/aarch64/arm_p256_point_ct_c.h"
-Cohesion: 0.26
-Nodes (23): sfj_addc64(), sfj_mul_4x4(), sfj_p256_fn_add_inline(), sfj_p256_fn_mont_reduce512_val(), sfj_p256_fn_mul_inline(), sfj_p256_fn_mul_mont_inline(), sfj_p256_fn_red_step(), sfj_p256_fn_sub_inline() (+15 more)
+Cohesion: 0.23
+Nodes (25): p256_ct_fn_add_val(), p256_ct_fn_mul_val(), sfj_addc64(), sfj_mul_4x4(), sfj_p256_fn_add_inline(), sfj_p256_fn_mont_reduce512_val(), sfj_p256_fn_mul_inline(), sfj_p256_fn_mul_mont_inline() (+17 more)
 
 ### Community 150 - "selunecraft_survival_proofs.lean (Lean 4)"
 Cohesion: 0.08
@@ -1524,15 +1533,15 @@ Nodes (18): copy_cstr(), mbt_mcp_srv_exec(), mbt_mcp_srv_is_writable_dir(), mbt_
 
 ### Community 153 - "bench_ecdsa_mt_web.mjs"
 Cohesion: 0.14
-Nodes (22): defaultWasmUrl(), encodeVerifyTripleItem(), assertExpectedVerdictCounts(), assertReceiptsEqual(), benchmarkTrack(), buildWycheproofBatch(), compressUncompressedPubkey(), __dirname (+14 more)
+Nodes (23): defaultJsModuleUrl(), defaultWasmUrl(), encodeVerifyTripleItem(), assertExpectedVerdictCounts(), assertReceiptsEqual(), benchmarkTrack(), buildWycheproofBatch(), compressUncompressedPubkey() (+15 more)
 
 ### Community 154 - "run_sfc_attribution.mjs"
-Cohesion: 0.11
-Nodes (37): applyFrozenExclusionRule(), computeBcaRatioUcb(), bcaQuantileProb(), createPrng(), nextInt(), nextUint32(), createSplitMix32(), deriveCReferenceBudget() (+29 more)
+Cohesion: 0.20
+Nodes (19): compileArtifacts(), detectHostInfo(), __dirname, elfReferencesSymbol(), execQuiet(), generateAblationAttrSource(), generateProdE2eSource(), getGitInfo() (+11 more)
 
 ### Community 155 - "sfj_arm64_kernel_scratch"
 Cohesion: 0.10
-Nodes (21): sfj_arm64_kernel_scratch, acc, k1_comb_w, k_inv, nxt, _pad, px, py (+13 more)
+Nodes (20): sfj_arm64_kernel_scratch, acc, k1_comb_w, k_inv, nxt, _pad, px, py (+12 more)
 
 ### Community 157 - "sfj_arm64_kernel_scratch"
 Cohesion: 0.10
@@ -1544,7 +1553,7 @@ Nodes (39): sfj_k1_fn_add(), sfj_k1_fn_inv_ct(), sfj_k1_fn_mul(), sfj_k1_fn_sub(
 
 ### Community 159 - "test_secp256k1_point.c"
 Cohesion: 0.15
-Nodes (18): be32_to_u64le(), check_table_pins(), compute_bip340_challenge(), init_bip340_tag_hash(), now_sec(), print_stats(), rand_nonzero_scalar(), rng_bytes() (+10 more)
+Nodes (22): append_bip340_item(), be32_to_u64le(), check_table_pins(), compute_bip340_challenge(), init_bip340_tag_hash(), main(), now_sec(), print_stats() (+14 more)
 
 ### Community 160 - "Tasks: SelûneCraft v3"
 Cohesion: 0.10
@@ -1563,8 +1572,8 @@ Cohesion: 0.73
 Nodes (6): decodeHostToWorker(), decodeWorkerToHost(), makeChannelDecodeError(), requireChannelEpoch(), requireChannelFrameBytes(), requireChannelNonNegInt()
 
 ### Community 164 - "LLVMFuzzerTestOneInput"
-Cohesion: 0.13
-Nodes (21): be32_cmp(), be32_is_zero(), be32_sub(), be32_to_le4(), fuzz_select_candidate_kernel(), is_allowlisted_order(), le4_to_be32(), LLVMFuzzerTestOneInput() (+13 more)
+Cohesion: 0.12
+Nodes (20): be32_cmp(), be32_is_zero(), be32_sub(), be32_to_le4(), fuzz_select_candidate_kernel(), is_allowlisted_order(), le4_to_be32(), LLVMFuzzerTestOneInput() (+12 more)
 
 ### Community 165 - "cbmc_sfmt_pool.c"
 Cohesion: 0.23
@@ -1587,8 +1596,8 @@ Cohesion: 0.09
 Nodes (23): AdapterInv (structure), adapterInv_init (theorem), adapterInv_reachable (theorem), adapterInv_step (theorem), compiler_mem_prov (theorem), inv_all_holds (theorem), inv_atomic_ogs_projection_holds (theorem), inv_candidate_lifecycle_no_resurrection_holds (theorem) (+15 more)
 
 ### Community 170 - "Package libs/facts"
-Cohesion: 0.26
-Nodes (14): Package libs/facts, Package libs/facts/cmd, Package libs/facts/proofs, accept_dag_edge (moon prove), canonical_manifest_fingerprint (moon prove), dag_rejects_self_loop (moon prove), dag_rejects_three_cycle (moon prove), dag_rejects_two_cycle (moon prove) (+6 more)
+Cohesion: 0.21
+Nodes (17): Package libs/export, Package libs/export/cmd, Package libs/export/cmd/emit_ogs, Package libs/facts, Package libs/facts/cmd, Package libs/facts/proofs, accept_dag_edge (moon prove), canonical_manifest_fingerprint (moon prove) (+9 more)
 
 ### Community 171 - "main"
 Cohesion: 0.15
@@ -1603,7 +1612,7 @@ Cohesion: 0.10
 Nodes (14): ByteInput, HostToWorkerMessage, MtBatchRunOptions, MtOpKindCode, MtPoolConfig, MtSlotVerdict, SfProfileCode, SfStatusCode (+6 more)
 
 ### Community 174 - "sf_c_abi_bridge.c"
-Cohesion: 0.13
+Cohesion: 0.14
 Nodes (18): Silverfire Rust Bindings (`silverfire-sys` + `silverfire`), Verification, MtBatchReceipt, sf_abi_layout_info_t, sf_abi_layout_local(), sf_abi_layout_check(), sf_abi_version(), test_abi_layout_and_constants() (+10 more)
 
 ### Community 175 - "export_stub.c"
@@ -1623,8 +1632,8 @@ Cohesion: 0.14
 Nodes (18): B2B_IV, B2B_SIGMA, b2bG(), blake2b(), compress(), blake2bLong(), compressBlock(), compressZeroBlock() (+10 more)
 
 ### Community 179 - "Diataxis Editorial Rubric"
-Cohesion: 0.27
-Nodes (21): Diataxis: application, Diataxis: colophon, Diataxis: compass, Diataxis: explanation, Diataxis: foundations, Diataxis: how-to-guides, Diataxis: how-to-use-diataxis, Diataxis: index (+13 more)
+Cohesion: 0.25
+Nodes (22): Diataxis: application, Diataxis: colophon, Diataxis: compass, Diataxis: explanation, Diataxis: foundations, Diataxis: how-to-guides, Diataxis: how-to-use-diataxis, Diataxis: index (+14 more)
 
 ### Community 180 - "edit/cmd/proc_stub.c"
 Cohesion: 0.22
@@ -1638,9 +1647,9 @@ Nodes (12): ABI_DIGEST_DOMAIN, ABI_MANIFEST_DIGEST, ABI_VERSION, ABI_VERSION_STR
 Cohesion: 0.14
 Nodes (12): 1. Pure-Int `@formal_kernels` Contracts (Cells 01 & 02 prove; Cells 03–07 call), 2. Shared Closed 26-Cue Audio Registry (Cells 05, 08, 15), 3. Shared Browser Debug & Fault Hook Contracts (Cells 08, 09, 10, 11, 12, 15), SelûneCraft 15-Cell Shared Interface Contracts (v0.2.1 / v0.3.0), `src/formal_kernels/nav_prove.mbt` (Cell 01 owns & proves), `src/formal_kernels/ost_sfx_prove.mbt` (Cell 02 owns & proves), CUE_TIMELINE_SCHEMA, DEFAULT_CUE_WINDOW_MS (+4 more)
 
-### Community 183 - "LLVMFuzzerTestOneInput"
-Cohesion: 0.27
-Nodes (10): sf_global_init(), sf_open_and_hash_worker_fd(), sf_rotr32(), sf_sha256_compress(), sf_sha256_final(), sf_sha256_init(), sf_sha256_update(), LLVMFuzzerTestOneInput() (+2 more)
+### Community 183 - "sfj_pub_stub.c"
+Cohesion: 0.33
+Nodes (9): sfj_mbt_k1_pub_decompress(), sfj_mbt_k1_verify_bip340(), sfj_mbt_k1_verify_ecdsa(), sfj_mbt_p256_pub_decompress(), sfj_mbt_p256_verify_ecdsa(), sfj_mbt_pub_backend_ready(), sfj_mbt_pub_verify_bip340_chunk(), sfj_mbt_pub_verify_ecdsa_k1_chunk() (+1 more)
 
 ### Community 184 - "cell_lifecycle_proofs.lean (Lean 4)"
 Cohesion: 0.10
@@ -1658,9 +1667,9 @@ Nodes (15): 10. Formal & Selûne Framework Coverage Matrix, 1. Game Modes & Core
 Cohesion: 0.07
 Nodes (25): Integration checks, Requirement fidelity, Selûne v0.3.0 OpenSpec audit, Selûne v0.3.0 evidence obligations, Capabilities, Impact, New Capabilities, Selûne v0.3.0 cryptographic protocols and Dreamscape tenant authority (+17 more)
 
-### Community 188 - "silverfire_mt_web/host/mt_pool.mjs"
-Cohesion: 0.14
-Nodes (15): isNodeRuntime(), toOwnedBuffer(), validateConfig(), DEFAULT_CHUNK_SIZE, DEFAULT_DEADLINE_MS, defaultJsModuleUrl(), MAX_CHUNK_SIZE, MAX_WORKERS (+7 more)
+### Community 188 - "silverfire-multicore-obligations.md"
+Cohesion: 0.20
+Nodes (8): Definition, Related Pages, Why It Matters, Connections, Contradictions, Key Claims, Key Quotes, Summary
 
 ### Community 189 - "SelûneCraft v2 Live Playtest and Spec Conformance Report"
 Cohesion: 0.14
@@ -1678,9 +1687,9 @@ Nodes (29): Package libs/cells, Package libs/cells/cmd, Package libs/cells/proof
 Cohesion: 0.12
 Nodes (16): OpenSpec Design: selunecraft-v2, computeOstTrack_mem (theorem), inv_daytime_spawn_holds (theorem), inv_ost_hysteresis_holds (theorem), inv_ost_valid_track_holds (theorem), inv_sanctuary_ost_all_holds (theorem), inv_shrine_sanctuary_holds (theorem), inv_starter_sword_holds (theorem) (+8 more)
 
-### Community 193 - "verify_mt_web.mjs"
-Cohesion: 0.09
-Nodes (13): RFC-6979, readyBuf, readyBytes, encodeChunkResponseFrame(), HostToWorkerMsgType, MtMsgType, MtOpKind, normalizeCustomVerdict() (+5 more)
+### Community 193 - "Primary Source: GitHub Issue `moonbitlang/moonbit-docs#1384`"
+Cohesion: 0.22
+Nodes (8): Actual Behavior, Environment, Expected Behavior, moonc prove: support unsigned bitwise operators (&, |, ^, <<, >>, lnot) in contracted function bodies, Primary Source: GitHub Issue `moonbitlang/moonbit-docs#1384`, Reproduction, Summary, Workaround
 
 ### Community 194 - "sqlite_wal_stub.c"
 Cohesion: 0.23
@@ -1695,8 +1704,8 @@ Cohesion: 0.15
 Nodes (13): SEL-001 Reproducible Toolchain, SEL-002 Content-Addressed Identity, SEL-003 Structured Semantic Edit Replay, SEL-004 Sandboxed Validation and Non-Upgraded Evidence, SEL-005 Global Commit-Queue Safety Invariants, SEL-006 Worktree Cell Isolation and GC Convergence, SEL-007 Integrity Gates and Weakening Detection, SEL-008 Held-Out Test Isolation (+5 more)
 
 ### Community 198 - "Path Utilities for POSIX Systems"
-Cohesion: 0.11
-Nodes (19): invAliasExclusion (Quint inv), invAll (Quint inv), invCrashUnresolvedRetained (Quint inv), invDigestImmutableAcrossSignAndVerify (Quint inv), invGenerationFence (Quint inv), invKeyBoundToSingleCurve (Quint inv), invMaterialSingleCurve (Quint inv), invMonotonicRetryIdx (Quint inv) (+11 more)
+Cohesion: 0.06
+Nodes (33): WD-ERR-001 (Error-Discard & Shell-Loop Gate), Package libs/crypto_custody, invIdealAll (Quint inv), invIdealJournalRefinement (Quint inv), invIdealNoRollbackRegression (Quint inv), invIdealOneNoncePerKInput (Quint inv), invIdealParseRefinement (Quint inv), invIdealPrehashedPolicyGated (Quint inv) (+25 more)
 
 ### Community 199 - "sfj_u128_t"
 Cohesion: 0.15
@@ -1718,17 +1727,17 @@ Nodes (12): sfj_ws_pool_s, busy_mask, init_lock, map_base, map_bytes, mlocked, o
 Cohesion: 0.17
 Nodes (12): sfj_ws_pool_s, busy_mask, init_lock, map_base, map_bytes, mlocked, owner_pid, page_size (+4 more)
 
-### Community 204 - "string"
-Cohesion: 0.09
-Nodes (21): adapter_proc_exec(), adapter_proc_rm_rf(), kill_pg(), monotonic_ms(), rm_rf_rec(), kill_process_group(), mbt_host_exec(), monotonic_ms() (+13 more)
+### Community 204 - "host_stub.c"
+Cohesion: 0.36
+Nodes (11): copy_cstr(), rm_rf_impl(), wiki_eprintln(), wiki_is_executable(), wiki_mkdir_p(), wiki_mkdtemp(), wiki_now_utc(), wiki_proc_run() (+3 more)
 
 ### Community 205 - "ADDED Requirements"
 Cohesion: 0.17
 Nodes (12): ADDED Requirements, Requirement: SWB3-059 Generator module retirement, Requirement: SWB3-062 Renderer module retirement, Requirement: SWB3-073 Asset inventory retention, SC3 Traceability, Scenario: Acceptance, Scenario: Acceptance, Scenario: Acceptance (+4 more)
 
 ### Community 206 - "Package libs/crypto_ffi"
-Cohesion: 0.09
-Nodes (33): OpenSpec Design: selune-v032-hardening, OpenSpec Tasks: selune-v032-hardening, WD-BENCH-001 (Schema 3 Benchmark Provenance & Merkle Lock Gate), WD-BOUNDARY-001 (18-ID Permanent Boundary & <=L2 Ceiling Gate), allowSymFe9Small (def), exactSymbolMatch (def), fe9_small_ne_bounded (theorem), fe9_small_prefix_shadows_bounded (theorem) (+25 more)
+Cohesion: 0.06
+Nodes (45): OpenSpec Design: selune-v032-hardening, OpenSpec Tasks: selune-v032-hardening, WD-ARENA-001 (768B Guarded Secret Workspace Gate), WD-BENCH-001 (Schema 3 Benchmark Provenance & Merkle Lock Gate), WD-BOUNDARY-001 (18-ID Permanent Boundary & <=L2 Ceiling Gate), WD-CAG-006 (SF-01 RFC 6979 Fixed-Window Gate), WD-DOC-001 (Diataxis Manual Link & Chapter Integrity Gate), WD-KG-001 (Release Graph <=15 MiB & Ontology Freshness Gate) (+37 more)
 
 ### Community 207 - "Part 1. Jenevelle and acceptance fixtures"
 Cohesion: 0.17
@@ -1738,17 +1747,17 @@ Nodes (11): Cell 16. Cutover, Cell 1. Acceptance runner, Cell 2. Generated bound
 Cohesion: 0.17
 Nodes (11): AES, MD4, MD5, moonbitlang/x/crypto, Overview, RIPEMD-160, Security, SHA-1 (+3 more)
 
-### Community 209 - "toolchain/cmd/proc_stub.c"
-Cohesion: 0.36
-Nodes (11): copy_cstr(), ensure_moon_path(), prepend_path_dir(), rm_rf_impl(), tc_proc_getenv(), tc_proc_mkdir_p(), tc_proc_mkdtemp(), tc_proc_realpath() (+3 more)
+### Community 209 - "errno"
+Cohesion: 0.09
+Nodes (22): get_worker_bin_path(), make_cfg(), reap_residual_pids(), sf_test_kill(), sf_test_waitpid(), ds_ts_copy_cstr(), ds_ts_stat_confined_reg_dev_ino(), ds_ts_stat_regular_nofollow() (+14 more)
 
 ### Community 210 - "crypto_ecdsa/sfj_ct_deps/sf_jasmin_abi.h"
-Cohesion: 0.27
-Nodes (11): sfj_arm64_proj_t, sfj_arm64_sign_ws_t, sfj_arm64_ws_wipe_verify_all_inline(), sfj_arm64_ws_wipe_verify_scratch_inline(), sfj_sigmask_state, ok, sfj_sigmask_state_t, sfj_vault_frame (+3 more)
+Cohesion: 0.06
+Nodes (39): sfj_arm64_kernel_scratch_t, sfj_arm64_proj, x, y, z, sfj_arm64_sign_ws, attempt_r, attempt_s (+31 more)
 
-### Community 211 - "sfj_arm64_sign_ws"
+### Community 211 - "Running WASP"
 Cohesion: 0.22
-Nodes (9): sfj_arm64_kernel_scratch_t, sfj_arm64_sign_ws, attempt_r, attempt_s, attempt_z, jasmin_stack, out_pair, scratch (+1 more)
+Nodes (8): Additional Details, Build from source, Command Line Expressions, Converting Modules or Scripts, Primary Source: GitHub `formalsec/wasp`, Running WASP, `wasp: undefined symbol Z3_fixedpoint_pop`, WebAssembly Symbolic Processor (WASP)
 
 ### Community 212 - "MoonBit 1.0 RC1 Toolchain Facts (Empirically Verified)"
 Cohesion: 0.20
@@ -1786,13 +1795,13 @@ Nodes (10): 1. The Quint model, 2. Compile and pin the IR, 3. The `quint` block,
 Cohesion: 0.36
 Nodes (16): assert_rejected(), build_synthetic_peer_elf(), collect_code_pins_json(), expected_code_pin_keys_json(), expected_covered_exits_json(), expected_declared_properties_json(), expected_public_low_json(), expected_secret_high_json() (+8 more)
 
-### Community 221 - "val_run_proc"
-Cohesion: 0.32
-Nodes (7): bbuf_append(), bbuf_init(), drain_nonblock(), monotonic_ms_impl(), strip_env_with_prefix(), val_monotonic_ms(), val_run_proc()
+### Community 221 - "sfj_p256_precomp_meta"
+Cohesion: 0.22
+Nodes (9): sfj_p256_precomp_meta, domain_tag, entries_per_row, generator, point_bytes, rows, sha256, total_bytes (+1 more)
 
-### Community 222 - "Closing the Implementation Gap"
-Cohesion: 0.02
-Nodes (73): Closing the Implementation Gap, AWS LibCrypto Formal Verification, Building and Running, Functions with compiler optimization disabled, Primary Source: GitHub `awslabs/aws-lc-verification`, Recent work, s2n-bignum, and proofs of Post-Quantum Crypto algorithms, Specification, Verified Code (+65 more)
+### Community 222 - "AWS LibCrypto Formal Verification"
+Cohesion: 0.22
+Nodes (8): AWS LibCrypto Formal Verification, Building and Running, Functions with compiler optimization disabled, Primary Source: GitHub `awslabs/aws-lc-verification`, Recent work, s2n-bignum, and proofs of Post-Quantum Crypto algorithms, Specification, Verified Code, What's in this repository
 
 ### Community 223 - "B. Rhythm by rule"
 Cohesion: 0.29
@@ -1822,9 +1831,9 @@ Nodes (14): BENCH_DIR, buildCSuite(), buildMbtChunksDef(), compressPub(), format
 Cohesion: 0.22
 Nodes (8): Conversion, Create and Clear, Length, Overview, Pop and Push, Stack, Traverse, Usage
 
-### Community 230 - "Multi-Target Compilation, Perceus Non-Atomic RC, FFI, and Performance"
-Cohesion: 0.29
-Nodes (6): 1. Backend Comparison Matrix, 2. Native Non-Atomic RC (`moonbit.h`) and Multicore Safety, 3. C FFI Best Practices and Ownership Contracts (`native` Backend), 4. JS and Wasm-GC FFI Best Practices, 5. Hot Loops, Constant-Time Codegen, and Linear-Memory Wasm, Multi-Target Compilation, Perceus Non-Atomic RC, FFI, and Performance
+### Community 230 - "Primary Web Source: https://lean-lang.org/"
+Cohesion: 0.25
+Nodes (7): Browse the full gallery, Extensible, Fermat's Last Theorem, Powerful, Primary Web Source: https://lean-lang.org/, Tau Ceti, Trustworthy
 
 ### Community 231 - "Selûne — Dependency Graph & Infrastructure Architecture"
 Cohesion: 0.25
@@ -1834,9 +1843,9 @@ Nodes (8): 1.1 MoonBit Module & Bridge Dependency DAG, 1.2 Beta Application (`be
 Cohesion: 0.08
 Nodes (34): OpenSpec Proposal: selune-cardano-ledger-v040, OpenSpec Proposal: selune-v032-hardening, OpenSpec Design: selune-v040-crypto-factory, OpenSpec Proposal: selune-v040-crypto-factory, OpenSpec Tasks: selune-v040-crypto-factory, admitSupplementary (def), admitSupplementary_monotone_supp (theorem), boundaryEffectiveCap (def) (+26 more)
 
-### Community 233 - "ct_sfj_dispatch.c"
-Cohesion: 0.40
-Nodes (3): ct_harness_get_force_sw_fallback(), sfj_cpu_has_adx_bmi2(), sfj_cpu_has_arm_dit()
+### Community 233 - "sf_mt_verify_item"
+Cohesion: 0.25
+Nodes (8): sf_bytes_view_t, sf_mt_verify_item, input, profile, pubkey, reserved0, signature, sf_profile_t
 
 ### Community 234 - "2. Phased Release Roadmap"
 Cohesion: 0.25
@@ -1868,15 +1877,15 @@ Nodes (14): audit_dit_linked(), audit_dit_ownership(), audit_dit_stream(), audit
 
 ### Community 241 - "ecdsa_lab_verifier.mjs"
 Cohesion: 0.12
-Nodes (13): bytesToHex(), PAYLOAD_CIP49_INVALID, PAYLOAD_CIP49_MALFORMED, PAYLOAD_K1_DER_INVALID, PAYLOAD_K1_DER_MALFORMED, PAYLOAD_MALFORMED_ITEM, PAYLOAD_P256_DER_INVALID, PAYLOAD_P256_DER_MALFORMED (+5 more)
+Nodes (14): bytesToHex(), decodeVerifyTripleItem(), PAYLOAD_CIP49_INVALID, PAYLOAD_CIP49_MALFORMED, PAYLOAD_K1_DER_INVALID, PAYLOAD_K1_DER_MALFORMED, PAYLOAD_MALFORMED_ITEM, PAYLOAD_P256_DER_INVALID (+6 more)
 
 ### Community 242 - "Package examples/hello-selune"
 Cohesion: 0.40
 Nodes (5): Package examples/hello-selune, checked_add (moon prove), checked_deposit (moon prove), checked_escrow_transfer (moon prove), checked_withdraw (moon prove)
 
-### Community 243 - "WD-MANIFEST-001 (Versioned Primitive Manifest Gate)"
-Cohesion: 0.33
-Nodes (6): WD-MANIFEST-001 (Versioned Primitive Manifest Gate), Primitive Manifest: crypto-platform-core v1, Primitive Manifest: ecdsa-secp256k1-p256 v1, Primitive Manifest Schema v1, Primitive Manifest: silverfire-multicore v1, Primitive Manifest: wasm-linear-signer v1
+### Community 243 - "C. Inflation and borrowed authority"
+Cohesion: 0.25
+Nodes (8): 12. Overused AI words, 13. Inflated significance, 14. Vague connection or association, 15. Shallow -ing riders, 16. Sales language, 17. Borrowed authority, 18. Avoiding is, are, and has, C. Inflation and borrowed authority
 
 ### Community 244 - "Rules"
 Cohesion: 0.25
@@ -1890,9 +1899,9 @@ Nodes (7): Arithmetic Operations, Comparison Operations, Double Operations, Inte
 Cohesion: 0.23
 Nodes (12): declaredIds, __dirname, encodeScipProtoFixture(), ext, pbBytes(), pbInt(), pbStr(), pbTag() (+4 more)
 
-### Community 247 - "sfj_verify_v1"
-Cohesion: 0.33
-Nodes (6): sfj_verify_v1, abi, digest_or_challenge, public_xy_be, sig_rs_be, suite
+### Community 247 - "MoonBit 1.0 RC1 Manifests, Workspaces, `.mbti` Interfaces, and `moon` CLI"
+Cohesion: 0.25
+Nodes (7): 1. Module Manifest (`moon.mod`), 2. Per-Consumer Workspaces (`moon.work`), 3. Package Manifest (`moon.pkg`), 4. `.mbti` Interface Files and `moon info`, 5. Standalone Scripts (`.mbtx`) and Native Executables, 6. Essential `moon` CLI Commands and Hygiene, MoonBit 1.0 RC1 Manifests, Workspaces, `.mbti` Interfaces, and `moon` CLI
 
 ### Community 248 - "run_live_playtest.sh"
 Cohesion: 0.57
@@ -1907,28 +1916,28 @@ Cohesion: 0.29
 Nodes (6): Acceptance commands, Decisions, Design: SelûneCraft v3, Evidence ceiling per requirement, Naming, Owner sign-off (confirmed 2026-12-05T02:47:55-07:00)
 
 ### Community 251 - "Closing the Implementation Gap"
-Cohesion: 0.09
-Nodes (48): Assurance Pipeline SVG Diagram, Environments Pipeline SVG Diagram, Performance Pipeline SVG Diagram, Selune v0.3.1 Unified Architecture and Ontology, 36-Gate Crypto Audit Checklist, Silverfire Audit 01: Core Field and SafeGCD30, Silverfire Audit 02: Curve RCB, DER, CIP-49 and Schnorr, Silverfire Audit 03: ECDSA RFC 6979, Q4 Sign and Verify (+40 more)
+Cohesion: 0.10
+Nodes (39): Assurance Pipeline SVG Diagram, Environments Pipeline SVG Diagram, Performance Pipeline SVG Diagram, Bounded Audit Termination Protocol, 36-Gate Crypto Audit Checklist, Closing the Implementation Gap, Silverfire Audit 01: Core Field and SafeGCD30, Silverfire Audit 02: Curve RCB, DER, CIP-49 and Schnorr (+31 more)
 
 ### Community 252 - "stdint"
-Cohesion: 0.03
-Nodes (49): sfj_verify_v1, sfj_verify_v1, sfj_p256_precomp_meta, domain_tag, entries_per_row, generator, point_bytes, rows (+41 more)
+Cohesion: 0.02
+Nodes (96): sfj_p256_precomp_meta, domain_tag, entries_per_row, generator, point_bytes, rows, sha256, total_bytes (+88 more)
 
 ### Community 253 - "Verification plan: SelûneCraft v3"
 Cohesion: 0.29
 Nodes (6): Gates before any claim, Implementation evidence, Lean lemmas (pure kernels), Quint models (model rows), Row structure, Verification plan: SelûneCraft v3
 
-### Community 254 - "12-hardware-ct-and-os-memory-isolation.md"
-Cohesion: 0.33
-Nodes (5): `MADV_DONTDUMP`, `MADV_DONTFORK`, Part II: ARM64 Data Independent Timing (`HWCAP_DIT` / `PSTATE.DIT` — Linux Kernel Documentation), Part III: Linux `madvise(2)` Secret-Page Isolation (`MADV_DONTFORK`, `MADV_DONTDUMP`), Part IV: Linux `mlock(2)` — Preventing Secret Pages from Swapping
+### Community 254 - "AGENTS.md — Selûne (MoonBit 1.0 RC1 Agentic Programming Platform)"
+Cohesion: 0.29
+Nodes (7): 1. Quick Commands, 2. Semantic-First Agent Workflow, 3. Non-Negotiable Trust & Evidence Invariants, 4. MoonBit 1.0 RC1 Conventions, 5. Session-Start Protocol: Launch Persistent Warden, 6. Key Files & Extensibility, AGENTS.md — Selûne (MoonBit 1.0 RC1 Agentic Programming Platform)
 
 ### Community 255 - "MoonBit 1.0 RC1 Language, Type System, Errors, Stdlib, and Async"
 Cohesion: 0.29
 Nodes (6): 1. Pre-1.0 to 1.0 RC1 Syntax and Migration Table, 2. Program Structure, Types, and Visibility, 3. Traits, Methods, and `#derive`, 4. Checked Errors, `defer`, `errdefer`, and `async`, 5. Standard Library (`core` and `x`) Idioms and Traps, MoonBit 1.0 RC1 Language, Type System, Errors, Stdlib, and Async
 
-### Community 256 - "sfj_dit_posture_e"
-Cohesion: 0.40
-Nodes (5): sfj_dit_posture_e, SFJ_DIT_ASSUMED, SFJ_DIT_ENFORCED, SFJ_DIT_NOT_RUN, SFJ_DIT_UNAVAILABLE
+### Community 256 - "Selûne Universal Agent Skill"
+Cohesion: 0.29
+Nodes (7): 1. Unified CLI (`./bin/selune`), 2. Semantic Workflow (`agentic` & Stateless MCP 2026-07-28), 3. Pure MoonBit MARS 1.0 (`./bin/selune mars`), 4. `llm-wiki/` & Self-Improvement Memory (`SIM.md`), 5. Language & Library Plugin Adapters, 6. Session-Start Warden & Pre-Commit Hygiene Gate, Selûne Universal Agent Skill
 
 ### Community 257 - "WasmReader"
 Cohesion: 0.45
@@ -1958,9 +1967,9 @@ Nodes (6): Decoding, Encoding, Moonbit/Core Encoding, Overview, Supported Encodi
 Cohesion: 0.29
 Nodes (6): Expected clock changes, Provenance and reproduction, Recurring rules after the transition table, Timezone test data, TZif files, Windows annual-rule examples
 
-### Community 264 - "Primary Source: GitHub `GaloisInc/saw-script`"
-Cohesion: 0.33
-Nodes (5): Latest Releases & Binary Assets (Architecture Check), Latest Tags, Primary Source: GitHub `GaloisInc/saw-script`, Repository Metadata, Upstream README Excerpt (first 180 lines)
+### Community 264 - "SelûneCraft: a MoonBit 1.0 RC1 browser voxel sandbox"
+Cohesion: 0.29
+Nodes (6): Architecture, Controls, First survival journey, Quick start, Rebuild the MoonBit targets, SelûneCraft: a MoonBit 1.0 RC1 browser voxel sandbox
 
 ### Community 265 - "Selûne Fork Adapter & Language / Library Plugin Adapters"
 Cohesion: 0.15
@@ -1982,29 +1991,29 @@ Nodes (5): 3.2. Generation of k, 3.3. Alternate Description of the Generation of
 Cohesion: 0.50
 Nodes (3): LedgerFlow: the Selûne beta-test application, Package dependency DAG (7 packages), Verification commands
 
-### Community 270 - "sfj_arm64_proj"
-Cohesion: 0.50
-Nodes (4): sfj_arm64_proj, x, y, z
+### Community 270 - "sf_ct_sha256_file"
+Cohesion: 0.48
+Nodes (6): sf_ct_sha256_file(), sf_rotr32(), sf_sha256_compress(), sf_sha256_final_hex(), sf_sha256_init(), sf_sha256_update()
 
-### Community 271 - "sfj_attempt_v1"
-Cohesion: 0.50
-Nodes (4): sfj_attempt_v1, abi, digest, suite
+### Community 271 - "`moon ide`, `moon-lsp`, Diagnostics, and Token-Cheap Code Intelligence"
+Cohesion: 0.29
+Nodes (6): 1. Compiler-First Navigation Hierarchy, 2. Complete `moon ide` Subcommand Reference (All 10 Commands), 3. `moon-lsp` Integration, 4. Compact Validation Loop and Diagnostic Explanation, 5. High-Frequency Compiler Diagnostics and Fast Fixes, `moon ide`, `moon-lsp`, Diagnostics, and Token-Cheap Code Intelligence
 
-### Community 272 - "Package libs/validate/cmd"
-Cohesion: 1.00
-Nodes (4): Package libs/cache, Package libs/evidence, Package libs/validate, Package libs/validate/cmd
+### Community 272 - "MoonBit Agentic Platform — Workspace Contracts"
+Cohesion: 0.33
+Nodes (5): 1. Repository Layout & Exclusive Ownership, 2. Module Independence & Compilation, 3. Canonical Data & Schema Versions (Must Match Exactly), 4. Beta-Test Application Contract (`beta-app/ledgerflow`), MoonBit Agentic Platform — Workspace Contracts
 
-### Community 273 - "Package libs/export"
-Cohesion: 0.67
-Nodes (3): Package libs/export, Package libs/export/cmd, Package libs/export/cmd/emit_ogs
+### Community 273 - "Primary Source: GitHub `fmlab-iis/cryptoline`"
+Cohesion: 0.33
+Nodes (5): Latest Releases & Binary Assets (Architecture Check), Latest Tags, Primary Source: GitHub `fmlab-iis/cryptoline`, Repository Metadata, Upstream README Excerpt (first 180 lines)
 
 ### Community 274 - "sfj_verify_v1"
 Cohesion: 0.33
 Nodes (6): sfj_verify_v1, abi, digest_or_challenge, public_xy_be, sig_rs_be, suite
 
-### Community 275 - "silverfire_multicore.qnt (Quint)"
-Cohesion: 0.22
-Nodes (9): invAll (Quint inv), InvCanonicalMergeMatchesSerial (Quint inv), InvConfirmedQuiescenceOnExit (Quint inv), InvNoOrphanWorkers (Quint inv), InvNoSlotLostOrDuplicated (Quint inv), InvSecretIsolation (Quint inv), InvStaleEpochRejected (Quint inv), InvWorkerFaultFailClosed (Quint inv) (+1 more)
+### Community 275 - "Package libs/crypto_ffi"
+Cohesion: 0.07
+Nodes (16): ct_harness_get_force_sw_fallback(), sfj_cpu_has_adx_bmi2(), sfj_cpu_has_arm_dit(), WD-API-001 (Negative Crypto API Surface Gate), MARS Ledger: multicore, Package examples/oracles/ecdsa/ct, Package libs/crypto_ffi, invAll (Quint inv) (+8 more)
 
 ### Community 276 - "sfj_verify_v1"
 Cohesion: 0.33
@@ -2018,9 +2027,13 @@ Nodes (7): readyBuf, readyBytes, HostToWorkerMsgType, MtOpKind, normalizeCustomV
 Cohesion: 0.33
 Nodes (5): Dreamscape, Native CLI, Operating limits, Storage, authority, trust boundaries, and what `cmd.exe` executes vs plans, Verification
 
-### Community 279 - "pub_modinv62_var"
-Cohesion: 0.36
-Nodes (7): pub_fn_inv(), pub_modinv62_var(), pub_sg_divsteps_62_var(), pub_sg_update_de_62(), pub_sg_update_fg_62(), pub_sg_update_de_62(), pub_sg_update_fg_62()
+### Community 279 - "Primary Source: GitHub `mit-plv/fiat-crypto`"
+Cohesion: 0.33
+Nodes (5): Latest Releases & Binary Assets (Architecture Check), Latest Tags, Primary Source: GitHub `mit-plv/fiat-crypto`, Repository Metadata, Upstream README Excerpt (first 180 lines)
+
+### Community 280 - "Primary Source: Lean 4 `bv_decide` (`leanprover/lean4`)"
+Cohesion: 0.33
+Nodes (5): Adding a new primitive, Architecture, Axioms, Primary Source: Lean 4 `bv_decide` (`leanprover/lean4`), src/Lean/Elab/Tactic/BVDecide/Frontend/BVDecide.lean (docstring excerpt)
 
 ### Community 281 - "Proposal: SelûneCraft v3"
 Cohesion: 0.33
@@ -2030,26 +2043,26 @@ Nodes (5): Milestones, Non-goals, Proposal: SelûneCraft v3, Scope, Why
 Cohesion: 0.33
 Nodes (6): 1. Provenance Registry, 2. Live Host Baseline Telemetry (`MEASURED_LIVE`), 3. Retrieval Arm Summaries (Arms A–E, `MEASURED_LIVE`), 4. Paired Retrieval Contrasts (`MEASURED_LIVE`, Task-Clustered 95% Bootstrap CI), 5. Prepared-Plan Live CLI Landing Arm (B3), Selûne Paired A–E Retrieval & Prepared-Plan Live CLI Landing Benchmark Report
 
-### Community 284 - "Selûne design system, artwork and architecture diagrams"
-Cohesion: 0.40
-Nodes (5): Contents, Five-pillar technical convergence plates (`art/five-pillars/`), Related interactive surfaces and knowledge layer, Selûne brand and architecture plates (`art/selune/`), Selûne design system, artwork and architecture diagrams
+### Community 284 - "Lean-SMT"
+Cohesion: 0.33
+Nodes (5): Lean-SMT, Primary Source: GitHub `ufmg-smite/lean-smt`, Setup, Supported Theories, Usage
 
 ### Community 287 - "sfj_dit_posture_e"
 Cohesion: 0.40
 Nodes (5): sfj_dit_posture_e, SFJ_DIT_ASSUMED, SFJ_DIT_ENFORCED, SFJ_DIT_NOT_RUN, SFJ_DIT_UNAVAILABLE
 
-### Community 288 - "sfj_vault_frame"
-Cohesion: 0.40
-Nodes (5): sfj_vault_frame, d_le, k_le, out_r_be, out_s_be
+### Community 288 - "Primary Web Source: https://binsec.github.io/binsec-tutorial/"
+Cohesion: 0.33
+Nodes (5): Binary Code, Instruction Set Architecture, Primary Web Source: https://binsec.github.io/binsec-tutorial/, Safety and Security, Symbolic Execution
 
 ### Community 289 - "sfj_dit_posture_e"
 Cohesion: 0.40
 Nodes (5): sfj_dit_posture_e, SFJ_DIT_ASSUMED, SFJ_DIT_ENFORCED, SFJ_DIT_NOT_RUN, SFJ_DIT_UNAVAILABLE
 
-### Community 290 - "sfj_vault_frame"
-Cohesion: 0.14
-Nodes (12): sfj_arm64_sign_ws_t *
-sfj_arm64_ws_try_acquire(void)(), sfj_arm64_ws_pool_ensure_init(), sfj_arm64_ws_pool_is_mlocked(), sfj_kernel_sigaction, ksa_flags, ksa_mask, sfj_vault_frame, d_le (+4 more)
+### Community 290 - "crypto_ffi/sfj_ct_deps/sf_jasmin_ct_bridge_c.h"
+Cohesion: 0.16
+Nodes (35): sfj_p256_scalar_mul_base_ct_arm(), sfj_p256_sign_core_ct_arm(), sfj_k1_scalar_mul_base_ct_arm(), sfj_k1_sign_core_ct_arm(), sfj_sigmask_none(), sfj_arm64_sign_ws_t *
+sfj_arm64_ws_try_acquire(void)(), sfj_arm64_ws_acquire_standalone(), sfj_arm64_ws_pool_ensure_init() (+27 more)
 
 ### Community 291 - "Selûne ECDSA Gate G0–G2 Profile × Operation × Policy Matrix"
 Cohesion: 0.40
@@ -2100,8 +2113,8 @@ Cohesion: 0.50
 Nodes (4): sfj_attempt_v1, abi, digest, suite
 
 ### Community 313 - "crypto_ffi/sfj_ct_deps/sf_jasmin_ct_bridge_c.h"
-Cohesion: 0.08
-Nodes (66): sfj_p256_scalar_mul_base_ct_arm(), sfj_p256_scalar_mul_base_ct_arm_in_dit(), sfj_p256_sign_core_ct_arm(), sfj_k1_scalar_mul_base_ct_arm(), sfj_k1_sign_core_ct_arm(), sfj_sigmask_none(), sfj_arm64_ws_acquire_standalone(), sfj_arm64_ws_release_fallback() (+58 more)
+Cohesion: 0.09
+Nodes (35): sfj_test_midsign_hook_fn, sfj_test_set_fail_sigmask_enter(), sfj_test_set_midsign_hook(), sfj_vault_ct_available(), sfj_vault_sign_core_ct_ws(), sfj_cpu_has_adx_bmi2(), sfj_cpu_has_arm_dit(), sfj_cpuid_query() (+27 more)
 
 ### Community 314 - "[0.5.0]"
 Cohesion: 0.22
@@ -2112,8 +2125,8 @@ Cohesion: 0.39
 Nodes (7): check_asm_file(), check_asm_no_secret_stack_stores(), check_llvm_ir_file(), check_llvm_no_alloca(), check_release_no_test_hooks(), check_ct_asm.sh script, usage()
 
 ### Community 316 - "sfj_p256_precomp_meta"
-Cohesion: 0.14
-Nodes (10): sfj_p256_precomp_meta, domain_tag, entries_per_row, generator, point_bytes, rows, sha256, total_bytes (+2 more)
+Cohesion: 0.22
+Nodes (9): sfj_p256_precomp_meta, domain_tag, entries_per_row, generator, point_bytes, rows, sha256, total_bytes (+1 more)
 
 ### Community 319 - "DrWatt 0.3.0: what it accepts"
 Cohesion: 0.50
@@ -2123,9 +2136,9 @@ Nodes (4): DrWatt 0.3.0: what it accepts, Manifest, Sentences, Which repo manife
 Cohesion: 0.50
 Nodes (4): [0.4.31], Added, Changed, Fixed
 
-### Community 321 - "mbcrypto_secure_zero"
-Cohesion: 0.11
-Nodes (31): ct_sbb_u64_borrow_only(), load_be64(), mbcrypto_is_supported_curve_order_be32(), mbcrypto_rfc6979_select_candidate_ct(), store_be64(), A.1 Community Contributions Credit, A.2 Local Single-User Browser and Linear-Memory Wasm Signing and Custody, A.3 BrowserStack 6/6 Desktop and Real Mobile Phone Verification and Benchmarks (`COMPLETE`) (+23 more)
+### Community 321 - "sf_ecdsa_vault_sign_attempt_rfc6979_ct_impl"
+Cohesion: 0.08
+Nodes (42): ct_adc_u64(), ct_bits2octets_mod_order(), ct_mod_add_u256(), ct_mod_add_u256_ws(), ct_mod_sub_u256_ws(), ct_mont_mul_u256_ws(), ct_sbb_u64(), ct_sbb_u64_borrow_only() (+34 more)
 
 ### Community 322 - "[0.4.32]"
 Cohesion: 0.50
@@ -2167,9 +2180,9 @@ Nodes (6): _AssertTypes, _ctrl, _err, key, _reg, transcript
 Cohesion: 0.50
 Nodes (3): Contributing, MoonBit Experimental, Usage
 
-### Community 332 - "[0.4.47]"
-Cohesion: 0.18
-Nodes (14): assertKernelDigests(), bytesEqual(), computeModuleGraphDigest(), deriveArtifactBoundBuildDigest(), deriveCompositeArtifactDigest(), extractRelativeEsSpecifiers(), isAllZero32(), loadJsModuleBytes() (+6 more)
+### Community 332 - "sfj_k1_fp_sqrt_pub"
+Cohesion: 0.47
+Nodes (3): sfj_k1_fp_sqr_n_pub(), sfj_k1_fp_sqrt_pub(), sfj_k1_fp_sqr_inline()
 
 ### Community 333 - "Moonbit/Core Time"
 Cohesion: 0.50
@@ -2212,8 +2225,8 @@ Cohesion: 0.67
 Nodes (3): Requirement: SWB3-067 Wide world interaction, Scenario: Acceptance, Scenario: Negative control
 
 ### Community 345 - "sf_schnorr_batch_pub_c.h"
-Cohesion: 0.11
-Nodes (69): sfb_addc(), sfb_be32_to_le4(), sfb_bip340_init_midstate(), sfb_der_parse_int32(), sfb_der_parse_rs(), sfb_k1_decompress_xy(), sfb_k1_fn_add(), sfb_k1_fn_canon() (+61 more)
+Cohesion: 0.10
+Nodes (70): sfb_be32_to_le4(), sfb_bip340_challenge_hash(), sfb_bip340_init_midstate(), sfb_der_parse_int32(), sfb_der_parse_rs(), sfb_extract_bits_128(), sfb_k1_decompress_xy(), sfb_k1_fn_add() (+62 more)
 
 ### Community 346 - "Requirement: SWB3-068 V3 gameplay isolation"
 Cohesion: 0.67
@@ -2324,12 +2337,12 @@ Cohesion: 0.67
 Nodes (3): Requirement: SC3-A-012 Off-thread generation, Scenario: Acceptance, Scenario: Negative control
 
 ### Community 377 - "scoped_timing.mjs"
-Cohesion: 0.09
-Nodes (49): assertValidTimingSamples(), canonicalizeLockJson(), canonicalizeLockValue(), computeImageManifestDigest(), computeRawAndCroppedStats(), computeRawSamplesSha256(), cropPercentiles(), DEFAULT_CHROMIUM_LOCK_PATH (+41 more)
+Cohesion: 0.13
+Nodes (37): assertValidTimingSamples(), canonicalizeLockJson(), canonicalizeLockValue(), computeImageManifestDigest(), computeRawAndCroppedStats(), computeRawSamplesSha256(), cropPercentiles(), evaluateCalibrationLadder() (+29 more)
 
 ### Community 378 - "sfj_arm64_kernel_scratch"
 Cohesion: 0.10
-Nodes (20): sfj_arm64_kernel_scratch, acc, k1_comb_w, k_inv, nxt, _pad, px, py (+12 more)
+Nodes (21): sfj_arm64_kernel_scratch, acc, k1_comb_w, k_inv, nxt, _pad, px, py (+13 more)
 
 ### Community 379 - "Requirement: SC3-A-013 IndexedDB storage fallback"
 Cohesion: 0.67
@@ -2400,8 +2413,8 @@ Cohesion: 0.17
 Nodes (26): sfj_addc64(), sfj_mul_4x4(), sfj_p256_ct_barrier_u64(), sfj_p256_ct_bit_mask(), sfj_p256_ct_nonzero_mask(), sfj_p256_fn_add_inline(), sfj_p256_fn_mont_reduce512_val(), sfj_p256_fn_mul_inline() (+18 more)
 
 ### Community 418 - "SFJ_ALWAYS_INLINE"
-Cohesion: 0.15
-Nodes (33): p256_ct_booth_scan_row(), p256_ct_fn_add_val(), p256_ct_fn_mul_val(), p256_ct_scalar_mul_base_core(), sfj_p256_scalar_mul_base_ct_arm_in_dit(), sfj_p256_sign_core_ct_arm_in_dit(), sfj_addc64(), sfj_mul_4x4() (+25 more)
+Cohesion: 0.17
+Nodes (29): p256_ct_fn_add_val(), p256_ct_fn_mul_val(), sfj_p256_sign_core_ct_arm_in_dit(), sfj_addc64(), sfj_mul_4x4(), sfj_p256_ct_barrier_u64(), sfj_p256_ct_bit_mask(), sfj_p256_ct_nonzero_mask() (+21 more)
 
 ### Community 432 - "Selûne adapter for xAI Grok CLI (`grok`)"
 Cohesion: 0.22
@@ -2416,7 +2429,7 @@ Cohesion: 0.14
 Nodes (43): ct_addc(), ct_comb_mul_hom(), ct_comb_select_row32(), ct_fn_inv(), ct_fp_add_lazy(), ct_fp_dbl_lazy(), ct_fp_inv(), ct_fp_mul_lazy() (+35 more)
 
 ### Community 452 - "CT_INLINE"
-Cohesion: 0.13
+Cohesion: 0.12
 Nodes (43): ct_addc(), ct_comb_mul_hom(), ct_comb_select_row32(), ct_fn_inv(), ct_fp_add_lazy(), ct_fp_dbl_lazy(), ct_fp_inv(), ct_fp_mul_lazy() (+35 more)
 
 ### Community 453 - "jenevelle/README.md"
@@ -2424,17 +2437,29 @@ Cohesion: 0.05
 Nodes (39): Architecture & Upstream Attribution, Audited JS Adapter Boundaries, Implementation Status, Jenevelle — `libs/jenevelle` (`hoskinson/jenevelle`), Package Layout, Specifications & Traceability, Verification Commands, 1. Key MoonBit 1.0 RC1 Architectural Decisions (+31 more)
 
 ### Community 462 - "SFJ_CT_BRIDGE_LINKAGE"
-Cohesion: 0.13
-Nodes (44): sfj_p256_scalar_mul_base_ct_arm(), sfj_p256_sign_core_ct_arm(), sfj_k1_scalar_mul_base_ct_arm(), sfj_k1_sign_core_ct_arm(), sfj_sigmask_none(), sfj_arm64_sign_ws_t *
-sfj_arm64_ws_try_acquire(void)(), sfj_arm64_ws_acquire_standalone(), sfj_arm64_ws_pool_ensure_init() (+36 more)
+Cohesion: 0.11
+Nodes (51): sfj_p256_scalar_mul_base_ct_arm(), sfj_p256_scalar_mul_base_ct_arm_in_dit(), sfj_p256_sign_core_ct_arm(), sfj_k1_scalar_mul_base_ct_arm(), sfj_k1_sign_core_ct_arm(), sfj_sigmask_none(), sfj_arm64_sign_ws_t *
+sfj_arm64_ws_try_acquire(void)(), sfj_arm64_ws_acquire_standalone() (+43 more)
+
+### Community 467 - "Primary Source: GitHub `smackers/smack`"
+Cohesion: 0.40
+Nodes (4): Acknowledgements, Primary Source: GitHub `smackers/smack`, Support, Table of Contents
 
 ### Community 468 - "FORK-AND-PLUGIN-ADAPTERS.md"
-Cohesion: 0.07
-Nodes (24): 1. Quick Commands, 2. Semantic-First Agent Workflow, 3. Non-Negotiable Trust & Evidence Invariants, 4. MoonBit 1.0 RC1 Conventions, 5. Session-Start Protocol: Launch Persistent Warden, 6. Key Files & Extensibility, AGENTS.md — Selûne (MoonBit 1.0 RC1 Agentic Programming Platform), 1. Unified CLI (`./bin/selune`) (+16 more)
+Cohesion: 0.13
+Nodes (10): AGENTIC_TELEMETRY_MODE, MCP_PROTOCOL_VERSION, node, selune, Built-in language adapters, Contract rules, Selûne language plugin adapters (`selune-language-adapter/1`), Built-in library adapters (+2 more)
+
+### Community 469 - "Primary Web Source: https://bitwuzla.github.io/docs/install.html"
+Cohesion: 0.40
+Nodes (4): Building without pip[](#building-without-pip "Link to this heading"), Install latest version from PyPi[](#install-latest-version-from-pypi "Link to this heading"), Install latest version from source with pip[](#install-latest-version-from-source-with-pip "Link to this heading"), Primary Web Source: https://bitwuzla.github.io/docs/install.html
 
 ### Community 470 - "arm_k1_point_pub_c.h"
-Cohesion: 0.23
-Nodes (34): pub_addc(), pub_build_q_globalz_8(), pub_dbl_affine(), pub_fp_add(), pub_fp_canon(), pub_fp_dbl(), pub_fp_eq(), pub_fp_half() (+26 more)
+Cohesion: 0.19
+Nodes (38): pub_addc(), pub_build_q_globalz_8(), pub_dbl_affine(), pub_fn_inv(), pub_fp_add(), pub_fp_canon(), pub_fp_dbl(), pub_fp_eq() (+30 more)
+
+### Community 471 - "sfj_vault_frame"
+Cohesion: 0.40
+Nodes (5): sfj_vault_frame, d_le, k_le, out_r_be, out_s_be
 
 ### Community 472 - "ADDED Requirements"
 Cohesion: 0.05
@@ -2443,6 +2468,26 @@ Nodes (41): ADDED Requirements, Purpose, Requirement: Backpack and hotbar invent
 ### Community 473 - "`@silverfire/crypto` — TypeScript / Zero-Dependency ESM SDK"
 Cohesion: 0.50
 Nodes (3): Highlights, `@silverfire/crypto` — TypeScript / Zero-Dependency ESM SDK, Verification
+
+### Community 474 - "Transferable Best Practices from Similar Languages"
+Cohesion: 0.40
+Nodes (4): 1. Cross-Language Transfer Matrix, 2. Ten Architecture Patterns to Adopt in MoonBit, 3. What NOT to Blindly Copy from Neighbor Languages, Transferable Best Practices from Similar Languages
+
+### Community 478 - "sfj_arm64_proj"
+Cohesion: 0.50
+Nodes (4): sfj_arm64_proj, x, y, z
+
+### Community 479 - "sfj_attempt_v1"
+Cohesion: 0.50
+Nodes (4): sfj_attempt_v1, abi, digest, suite
+
+### Community 480 - "record_db_err"
+Cohesion: 0.50
+Nodes (4): facts_sql_exec(), facts_sql_prepare(), facts_sql_step(), record_db_err()
+
+### Community 481 - "sf_bytes_view"
+Cohesion: 0.67
+Nodes (3): sf_bytes_view, data, len
 
 ### Community 482 - "Cryptographic Algorithm & Protocol Assurance"
 Cohesion: 0.09
@@ -2453,8 +2498,8 @@ Cohesion: 0.50
 Nodes (4): 4.1 Test `scripts/selune-guard-held-out.sh` Under a Cleared Environment, 4.2 Test the Local MCP Server Over Stdio, 4.3 Test All 5 Installers Against a Scratch Directory, 4. Local Testing Guide
 
 ### Community 487 - "Humanizer: remove AI writing patterns"
-Cohesion: 0.06
-Nodes (32): 12. Overused AI words, 13. Inflated significance, 14. Vague connection or association, 15. Shallow -ing riders, 16. Sales language, 17. Borrowed authority, 18. Avoiding is, are, and has, 19. Bold as decoration (+24 more)
+Cohesion: 0.08
+Nodes (24): 19. Bold as decoration, 1. Not X but Y, 20. Decorative headings, 21. Curly quotation marks, 22. Chatbot residue, 23. Knowledge-limit disclaimers and guesses, 24. A heading repeated in the first sentence, 25. Writing about the document instead of its subject (+16 more)
 
 ### Community 489 - "Components"
 Cohesion: 0.05
@@ -2465,7 +2510,7 @@ Cohesion: 0.05
 Nodes (38): concurrency, cancel-in-progress, group, env, CAMPAIGN_MODE, GIT_NO_LAZY_FETCH, SELUNE_NO_SCOPE, mode (+30 more)
 
 ### Community 493 - "test_arm64_jasmin_abi.c"
-Cohesion: 0.09
+Cohesion: 0.10
 Nodes (23): audit_arm64_jasmin_asm_buf(), be32_to_u256(), bn_to_u256(), dump_u256(), fail_diff(), main(), neg_control_unwiped_stack_leak(), next_u64() (+15 more)
 
 ### Community 497 - "extension.js"
@@ -2521,8 +2566,8 @@ Cohesion: 0.06
 Nodes (32): ADDED Requirements, Requirement: SWB2-007 Typed HTTP Requests, Requirement: SWB2-008 HTTP Cancellation and Deadline, Requirement: SWB2-009 HTTP Retry Policy, Requirement: SWB2-010 Network Origin and Header Policy, Requirement: SWB2-011 Transfer Progress Capabilities, Requirement: SWB2-012 WebSocket Session and Queue Bounds, Requirement: SWB2-013 WebSocket Heartbeat and Reconnect (+24 more)
 
 ### Community 556 - "pages.yml"
-Cohesion: 0.07
-Nodes (31): runs-on, steps, concurrency, cancel-in-progress, group, environment, needs, runs-on (+23 more)
+Cohesion: 0.06
+Nodes (36): runs-on, steps, concurrency, cancel-in-progress, group, environment, if, needs (+28 more)
 
 ### Community 558 - "ADDED Requirements"
 Cohesion: 0.06
@@ -2545,8 +2590,8 @@ Cohesion: 0.12
 Nodes (26): sfj_arm_dit_enter(), sfj_arm_dit_is_active(), sfj_arm_dit_leave(), sfj_cpu_has_adx_bmi2(), sfj_cpu_has_arm_dit(), sfj_cpuid_query(), sfj_dit_posture(), sfj_dit_posture_name() (+18 more)
 
 ### Community 585 - "bench_stub.c"
-Cohesion: 0.17
-Nodes (25): bench_chmod_exec(), bench_exec(), bench_file_size(), bench_getcwd(), bench_getenv(), bench_is_dir(), bench_is_file(), bench_list_dir() (+17 more)
+Cohesion: 0.11
+Nodes (29): bench_chmod_exec(), bench_exec(), bench_file_size(), bench_getcwd(), bench_getenv(), bench_is_dir(), bench_is_file(), bench_list_dir() (+21 more)
 
 ### Community 586 - "ADDED Requirements"
 Cohesion: 0.07
@@ -2685,8 +2730,8 @@ Cohesion: 0.11
 Nodes (17): description, engines, node, exports, license, main, name, scripts (+9 more)
 
 ### Community 757 - "SAW"
-Cohesion: 0.17
-Nodes (12): Cloning the Repository, Docker Images, Documentation, Downloading Release Sources, Getting Z3, Manual Installation, Notes on Java, Notes on LLVM (+4 more)
+Cohesion: 0.11
+Nodes (17): Cloning the Repository, Docker Images, Documentation, Downloading Release Sources, Getting Z3, Latest Releases & Binary Assets (Architecture Check), Latest Tags, Manual Installation (+9 more)
 
 ### Community 760 - "Silverfire closure design"
 Cohesion: 0.11
@@ -2729,8 +2774,8 @@ Cohesion: 0.12
 Nodes (15): description, engines, node, exports, files, license, main, name (+7 more)
 
 ### Community 833 - "Part I: Intel Data Operand Independent Timing Mode (DOITM)"
-Cohesion: 0.20
-Nodes (10): Data Operand Independent Timing Mode Controls, Data Values vs. Address Values, DOIT Enumeration, IA32\_UARCH\_MISC\_CTL MSR Definition, Instruction Encodings and Immediate Values, Interactions with Intel® Software Guard Extensions (Intel® SGX), Interactions with Intel® Trust Domain Extension (Intel® TDX), Masked Operations (+2 more)
+Cohesion: 0.12
+Nodes (15): Data Operand Independent Timing Mode Controls, Data Values vs. Address Values, DOIT Enumeration, IA32\_UARCH\_MISC\_CTL MSR Definition, Instruction Encodings and Immediate Values, Interactions with Intel® Software Guard Extensions (Intel® SGX), Interactions with Intel® Trust Domain Extension (Intel® TDX), `MADV_DONTDUMP` (+7 more)
 
 ### Community 834 - "gh-wasmcert.md"
 Cohesion: 0.12
@@ -2781,8 +2826,8 @@ Cohesion: 0.13
 Nodes (14): Citing Kani, Contributing, GitHub Action, How to use Kani, Installation, Kani, Latest Releases & Binary Assets (Architecture Check), Latest Tags (+6 more)
 
 ### Community 866 - "2. Trusted Computing Base Inventory"
-Cohesion: 0.12
-Nodes (16): 1. Purpose and Separation of Trust, 2.1 MoonBit 1.0 RC1 Compiler & Semantic Toolchain (`MOONBIT_TCB`), 2.2 Bubblewrap (`bwrap 0.13.1`), Linux Kernel & Cgroups (`OS_GIT_BWRAP_TCB`), 2.3 Authoritative Git Hub (`git`), 2.4 SQLite (`3.54.0`) WAL, Local Storage & Production CLI vs Standalone Library Boundaries, 2.5 Native C FFI & Subprocess Stubs, 2.6 Pure-MoonBit Crypto vs Optional Hand-Written C FFI (Honest Assessment, Sec 16 & 22), 2.7 Symmetric HMAC-SHA256 vs Production Asymmetric Signing Keys (`SHA256_CR`) (+8 more)
+Cohesion: 0.13
+Nodes (15): 1. Purpose and Separation of Trust, 2.1 MoonBit 1.0 RC1 Compiler & Semantic Toolchain (`MOONBIT_TCB`), 2.2 Bubblewrap (`bwrap 0.13.1`), Linux Kernel & Cgroups (`OS_GIT_BWRAP_TCB`), 2.3 Authoritative Git Hub (`git`), 2.4 SQLite (`3.54.0`) WAL, Local Storage & Production CLI vs Standalone Library Boundaries, 2.6 Pure-MoonBit Crypto vs Optional Hand-Written C FFI (Honest Assessment, Sec 16 & 22), 2.7 Symmetric HMAC-SHA256 vs Production Asymmetric Signing Keys (`SHA256_CR`), 2.8 Quint -> Veil -> Lean 4 Formal Verification Boundary (`LEAN_VEIL_TCB`, Sec 15) (+7 more)
 
 ### Community 869 - "cbmc_harness_schnorr_batch.c"
 Cohesion: 0.15
@@ -2865,8 +2910,8 @@ Cohesion: 0.15
 Nodes (13): EVENT, GIT_NO_LAZY_FETCH, PR_BASE, PUSH_BEFORE, R_CORE, R_CRYPTO, R_PROOFS, R_SIM (+5 more)
 
 ### Community 896 - "sfj_pub_deps/sf_jasmin_abi.h"
-Cohesion: 0.14
-Nodes (19): sfj_arm64_proj, x, y, z, sfj_arm64_sign_ws_t, sfj_arm64_ws_wipe_verify_all_inline(), sfj_arm64_ws_wipe_verify_scratch_inline(), sfj_attempt_v1 (+11 more)
+Cohesion: 0.26
+Nodes (12): sfj_arm64_proj_t, sfj_arm64_sign_ws_t, sfj_arm64_ws_wipe_verify_all_inline(), sfj_arm64_ws_wipe_verify_scratch_inline(), sfj_sigmask_none(), sfj_sigmask_state, ok, sfj_sigmask_state_t (+4 more)
 
 ### Community 899 - "ADDED Requirements"
 Cohesion: 0.15
@@ -2977,7 +3022,7 @@ Cohesion: 0.17
 Nodes (11): adapter_id, default_provenance, display_name, extensions, language, manifest_files, notes, $schema (+3 more)
 
 ### Community 929 - "End-to-End Agent Workflow"
-Cohesion: 0.17
+Cohesion: 0.18
 Nodes (11): Core Principles, End-to-End Agent Workflow, MCP Stateless Tool Mapping, MoonBit Agentic Platform Workflow Skill, Step 1: Lock and Index (if repository manifest is missing or stale), Step 2: Discover Target Symbols and Blast Radius, Step 3: Build and Selectively Expand a Context Pack, Step 4: Propose a Typed Edit Plan (+3 more)
 
 ### Community 930 - "selune-halmos-lint.sh"
@@ -3065,8 +3110,8 @@ Cohesion: 0.20
 Nodes (9): concurrency, cancel-in-progress, group, jobs, name, on, workflow_dispatch, permissions (+1 more)
 
 ### Community 963 - "sfb_modinv62_var"
-Cohesion: 0.43
-Nodes (6): sfb_sg_update_de(), sfb_sg_update_fg(), sfb_modinv62_var(), sfb_sg_divsteps_62(), sfb_sg_update_de(), sfb_sg_update_fg()
+Cohesion: 0.36
+Nodes (7): sfb_modinv62_var(), sfb_sg_divsteps_62(), sfb_sg_update_de(), sfb_sg_update_fg(), sfb_sg_divsteps_62(), sfb_sg_update_de(), sfb_sg_update_fg()
 
 ### Community 964 - "DrWatt and OpenSpec interoperability"
 Cohesion: 0.20
@@ -3272,9 +3317,9 @@ Nodes (7): Candidate Verification, Non-Blocking Notes, R2-V030-01 — Public aut
 Cohesion: 0.25
 Nodes (7): Candidate Verification, Non-Blocking Notes, Remaining Release Blockers, Round-2 Residual Closure Matrix, SOL-V030-01 — Concurrent public KG ingest can publish different graphs for one generation, SOL-V030-02 — Independent policy does not establish all required leaf verdicts, SOL-V030-03 — Claim contract digests are still detached from the checked receipt
 
-### Community 1029 - "Six Concrete Multi-Tenant Patterns & Friction Points Observed Live"
-Cohesion: 0.20
-Nodes (8): 1. Coordinator-to-Seat Per-Session Fan-Out (`PFM-COORD-B`), 2. Cross-Coordinator Handoff / Active Holder Transfer (`PFM` Coordinator A -> `PFM-COORD-B`), 3. Four-Step Cold-Start Bootstrapping Wall (`PFM` + `Crypto`), 4. Heavy Concurrent KG Ingestion + Read-Mostly Tmpfs Queries (`Crypto`, `w1:p1S`), 5. Four Co-Resident Workspaces Sharing Flat v0.2.0 State Today, 6. Pure-MoonBit Credential-Vault Signing & Clean Client Interfaces, Live Dreamscape Multi-Swarm Field Observations (2026-11-29), Six Concrete Multi-Tenant Patterns & Friction Points Observed Live
+### Community 1029 - "Package libs/crypto_types"
+Cohesion: 0.08
+Nodes (38): OpenSpec Design: selune-v030, CT Gate Manifest (4-Stage, 17 Neg Controls), MARS Ledger: selune-v030, 1. Coordinator-to-Seat Per-Session Fan-Out (`PFM-COORD-B`), 2. Cross-Coordinator Handoff / Active Holder Transfer (`PFM` Coordinator A -> `PFM-COORD-B`), 3. Four-Step Cold-Start Bootstrapping Wall (`PFM` + `Crypto`), 4. Heavy Concurrent KG Ingestion + Read-Mostly Tmpfs Queries (`Crypto`, `w1:p1S`), 5. Four Co-Resident Workspaces Sharing Flat v0.2.0 State Today (+30 more)
 
 ### Community 1030 - "ADDED Requirements"
 Cohesion: 0.25
@@ -3745,24 +3790,24 @@ Cohesion: 0.67
 Nodes (3): Requirement: SFC-035 Linked workspace erasure, Scenario: Admission, Scenario: Negative control
 
 ## Knowledge Gaps
-- **1387 isolated node(s):** `RFC-6979`, `RFC-6979`, `PATH`, `PKG_CONFIG_PATH`, `BENCH_BUILD_DIR` (+1382 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 6749 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **1387 isolated node(s):** `GIT_NO_LAZY_FETCH`, `PATH`, `LC_ALL`, `TZ`, `abi_version` (+1382 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 6753 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **204 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Package libs/crypto_wasm_signer` connect `Package libs/crypto_wasm_signer` to `Package libs/crypto_ecdsa`, `wasm_signing_algebra_proofs.lean (Lean 4)`, `opfs_wal.mjs`, `Package libs/crypto_ffi`, `wasm_loader.mjs`, `Selune Platform README`, `fuzz_wasm_abi.mjs`, `Closing the Implementation Gap`?**
+- **Why does `Selune Platform README` connect `Selune Platform README` to `Package libs/cli/cmd`, `Package libs/crypto_types`, `Package libs/crypto_ecdsa`, `SelûneCraft: a MoonBit 1.0 RC1 browser voxel sandbox`, `halmos/SKILL.md`, `LedgerFlow: the Selûne beta-test application`, `Package libs/crypto_ffi`, `Dreamscape`, `warden/SKILL.md`, `spec/SKILL.md`, `Cardano ledger requirements for v0.4.0 and later`, `Package libs/crypto_jasmin (Silverfire Jasmin)`, `custody_fs_stub.c`, `MARS Ledger: selune-cardano-ledger`, `Diataxis Editorial Rubric`, `Package libs/cardano_ledger`, `index.md`, `SelûneCraft v2 Live Playtest and Spec Conformance Report`, `cell_lifecycle.qnt (Quint)`, `Selûne RAM disk and context research`, `jenevelle/README.md`, `Path Utilities for POSIX Systems`, `Package libs/queue`, `Package libs/crypto_ffi`, `FORK-AND-PLUGIN-ADAPTERS.md`, `Silverfire Adversary Interface Threat Model`, `docs/MARS.md`, `The six gates`, `adapters/README.md`, `3. Per-CLI Adapter Specifications & Trust Boundaries`, `skills/README.md`, `Cryptographic Algorithm & Protocol Assurance`, `Humanizer: remove AI writing patterns`, `Package libs/crypto_wasm_signer`, `Closing the Implementation Gap`?**
   _High betweenness centrality (0.121) - this node is a cross-community bridge._
-- **What connects `RFC-6979`, `RFC-6979`, `PATH` to the rest of the system?**
+- **What connects `GIT_NO_LAZY_FETCH`, `PATH`, `LC_ALL` to the rest of the system?**
   _1387 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `mars-ui.js` be split into smaller, more focused modules?**
   _Cohesion score 0.06596578025149454 - nodes in this community are weakly interconnected._
-- **Why does `Selune Platform README` connect `Selune Platform README` to `Package libs/cli/cmd`, `Package libs/crypto_ecdsa`, `halmos/SKILL.md`, `LedgerFlow: the Selûne beta-test application`, `skills/README.md`, `Dreamscape`, `warden/SKILL.md`, `spec/SKILL.md`, `Cardano ledger requirements for v0.4.0 and later`, `custody_fs_stub.c`, `MARS Ledger: selune-cardano-ledger`, `Diataxis Editorial Rubric`, `Package libs/cardano_ledger`, `index.md`, `SelûneCraft v2 Live Playtest and Spec Conformance Report`, `cell_lifecycle.qnt (Quint)`, `Selûne RAM disk and context research`, `jenevelle/README.md`, `Package libs/queue`, `FORK-AND-PLUGIN-ADAPTERS.md`, `Silverfire Adversary Interface Threat Model`, `docs/MARS.md`, `The six gates`, `adapters/README.md`, `3. Per-CLI Adapter Specifications & Trust Boundaries`, `moonbit/SKILL.md`, `Cryptographic Algorithm & Protocol Assurance`, `Package libs/crypto_wasm_signer`, `Closing the Implementation Gap`?**
-  _High betweenness centrality (0.115) - this node is a cross-community bridge._
+- **Why does `Package libs/crypto_wasm_signer` connect `Package libs/crypto_wasm_signer` to `Package libs/crypto_types`, `Package libs/crypto_ecdsa`, `wasm_signing_algebra_proofs.lean (Lean 4)`, `signing_worker.mjs`, `Package libs/crypto_ffi`, `wasm_loader.mjs`, `Selune Platform README`, `fuzz_wasm_abi.mjs`, `Closing the Implementation Gap`?**
+  _High betweenness centrality (0.091) - this node is a cross-community bridge._
 - **Should `ecdsa_algebra_proofs.lean (Lean 4)` be split into smaller, more focused modules?**
   _Cohesion score 0.007407407407407408 - nodes in this community are weakly interconnected._
-- **Why does `ecdsa_algebra_proofs.lean (Lean 4)` connect `ecdsa_algebra_proofs.lean (Lean 4)` to `Package libs/crypto_ecdsa`, `wasm_signing_algebra_proofs.lean (Lean 4)`, `Closing the Implementation Gap`, `ProofAudit.lean (Lean 4)`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
-- **Should `stdlib` be split into smaller, more focused modules?**
-  _Cohesion score 0.14736842105263157 - nodes in this community are weakly interconnected._
+- **Why does `ecdsa_algebra_proofs.lean (Lean 4)` connect `ecdsa_algebra_proofs.lean (Lean 4)` to `Package libs/crypto_ecdsa`, `wasm_signing_algebra_proofs.lean (Lean 4)`, `ProofAudit.lean (Lean 4)`, `Path Utilities for POSIX Systems`?**
+  _High betweenness centrality (0.033) - this node is a cross-community bridge._
+- **Should `test_silverfire_c.c` be split into smaller, more focused modules?**
+  _Cohesion score 0.13972431077694236 - nodes in this community are weakly interconnected._
