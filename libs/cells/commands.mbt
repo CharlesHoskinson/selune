@@ -38,7 +38,9 @@ pub fn build_cow_seed_args(
   host_os? : HostOS = Linux,
 ) -> Array[String] {
   match host_os {
-    Darwin => ["cp", "-c", "-a", golden_build_dir, cell_build_dir]
+    // Absolute /bin/cp: BSD cp (supports -c clonefile). A PATH-resolved cp
+    // may be GNU coreutils (e.g. inside the Nix devshell), which has no -c.
+    Darwin => ["/bin/cp", "-c", "-a", golden_build_dir, cell_build_dir]
     Linux => ["cp", "--reflink=auto", "-a", golden_build_dir, cell_build_dir]
   }
 }

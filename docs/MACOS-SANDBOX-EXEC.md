@@ -15,7 +15,7 @@ switch** that selects the native macOS sandbox backend — **Seatbelt
 | Hermetic audit | `verify_sandbox_argv_hermetic` | bwrap flags (`--unshare-all`, `--clearenv`, ...) | profile invariants (`(deny default)`, `(deny network*)`, env `-i`, `LC_ALL=C`, `TZ=UTC`, no credential allows) |
 | Host detection | `libs/cells/cmd/sys_native.mbt` (`cells_host_os`) | compile-time `__linux__` | compile-time `__APPLE__`; `SELUNE_HOST_OS=darwin` forces the backend for argv inspection |
 | Manager wiring | `libs/cells/cmd/manager.mbt` | cgroup gate, `kill_cell_cgroup` | supervisor spawn gate (`cgroup_observed=false`), `CELL_ID=` env-marker kill/observe |
-| Cow seeding | `build_cow_seed_args` | `cp --reflink=auto -a` | `cp -c -a` (APFS `clonefile(2)`) |
+| Cow seeding | `build_cow_seed_args` | `cp --reflink=auto -a` | `/bin/cp -c -a` (APFS `clonefile(2)`; absolute path so a PATH-resolved GNU `cp` cannot shadow BSD `cp`) |
 
 ## Seatbelt profile shape (generated per cell)
 
