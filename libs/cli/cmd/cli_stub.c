@@ -1,4 +1,7 @@
 #define _GNU_SOURCE
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE 1
+#endif
 #include <sqlite3.h>
 #include <dirent.h>
 #include <errno.h>
@@ -670,6 +673,32 @@ static int cli_flock_retry(int fd, int op) {
   return rc;
 }
 
+/* Advisory-lock fd for the SQLite coordination protocol.
+ *
+ * On Darwin, flock() shares its lock domain with fcntl(2) POSIX locks, so an
+ * flock(LOCK_EX) on the database file itself deadlocks against SQLite's own
+ * POSIX locks held by THIS process on the same file (verified on macOS 27:
+ * flock(LOCK_EX) blocks while the process holds an fcntl F_RDLCK). Use a
+ * sidecar `<db>.flock` file there instead; on Linux flock and fcntl locks are
+ * independent domains, so the database file itself is used exactly as before.
+ * `create` is set only on read-write opens (RO opens must not write sidecars
+ * into .agentic/, per P1 #4); when the sidecar is absent and !create, -1 is
+ * returned and callers treat it as "no coordination lock needed". */
+static int cli_open_lock_fd(const char *path, int create) {
+#if defined(__APPLE__)
+  char lock_path[PATH_MAX + 8];
+  if (snprintf(lock_path, sizeof(lock_path), "%s.flock", path) >= (int)sizeof(lock_path)) {
+    return -1;
+  }
+  int flags = O_RDONLY | O_CLOEXEC;
+  if (create) flags |= O_CREAT;
+  return open(lock_path, flags, 0644);
+#else
+  (void)create;
+  return open(path, O_RDONLY | O_CLOEXEC);
+#endif
+}
+
 static int cli_pread_all(int fd, unsigned char *buf, size_t len, off_t off) {
   size_t done = 0;
   while (done < len) {
@@ -751,10 +780,18 @@ static int cli_quick_check_ok(sqlite3 *db) {
 }
 
 static int cli_stat_same(const struct stat *a, const struct stat *b) {
-  return a->st_ino == b->st_ino &&
-         a->st_size == b->st_size &&
-         a->st_mtim.tv_sec == b->st_mtim.tv_sec &&
-         a->st_mtim.tv_nsec == b->st_mtim.tv_nsec;
+#if defined(__APPLE__)
+    /* Darwin spells it st_mtimespec (POSIX st_mtim is glibc-only). */
+    return a->st_ino == b->st_ino &&
+           a->st_size == b->st_size &&
+           a->st_mtimespec.tv_sec == b->st_mtimespec.tv_sec &&
+           a->st_mtimespec.tv_nsec == b->st_mtimespec.tv_nsec;
+#else
+    return a->st_ino == b->st_ino &&
+           a->st_size == b->st_size &&
+           a->st_mtim.tv_sec == b->st_mtim.tv_sec &&
+           a->st_mtim.tv_nsec == b->st_mtim.tv_nsec;
+#endif
 }
 
 int32_t mbt_cli_sql_open(const uint8_t *path_buf, int32_t path_len) {
@@ -782,7 +819,7 @@ int32_t mbt_cli_sql_open(const uint8_t *path_buf, int32_t path_len) {
     if (db) sqlite3_close(db);
     return -1;
   }
-  int lock_fd = open(path, O_RDONLY | O_CLOEXEC);
+  int lock_fd = cli_open_lock_fd(path, /*create=*/1);
   if (lock_fd < 0) {
     sqlite3_close(db);
     return -1;
@@ -826,7 +863,9 @@ int32_t mbt_cli_sql_open_ro(const uint8_t *path_buf, int32_t path_len) {
   for (int attempt = 0; attempt < 8; attempt++) {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return -1;
-    if (cli_flock_retry(fd, LOCK_SH) != 0) {
+    int lock_fd = cli_open_lock_fd(path, /*create=*/0);
+    if (lock_fd >= 0 && cli_flock_retry(lock_fd, LOCK_SH) != 0) {
+      close(lock_fd);
       close(fd);
       return -1;
     }
@@ -834,7 +873,10 @@ int32_t mbt_cli_sql_open_ro(const uint8_t *path_buf, int32_t path_len) {
     struct stat st1, st2, wal1, wal2;
     if (fstat(fd, &st1) != 0 || !S_ISREG(st1.st_mode) ||
         st1.st_size < 100 || st1.st_size > (off_t)(512LL * 1024 * 1024)) {
-      (void)cli_flock_retry(fd, LOCK_UN);
+      if (lock_fd >= 0) {
+        (void)cli_flock_retry(lock_fd, LOCK_UN);
+        close(lock_fd);
+      }
       close(fd);
       return -1;
     }
@@ -844,7 +886,10 @@ int32_t mbt_cli_sql_open_ro(const uint8_t *path_buf, int32_t path_len) {
       size_t db_sz = (size_t)st1.st_size;
       unsigned char *buf = (unsigned char *)sqlite3_malloc64((sqlite3_uint64)db_sz);
       if (!buf) {
-        (void)cli_flock_retry(fd, LOCK_UN);
+        if (lock_fd >= 0) {
+          (void)cli_flock_retry(lock_fd, LOCK_UN);
+          close(lock_fd);
+        }
         close(fd);
         return -1;
       }
@@ -857,7 +902,10 @@ int32_t mbt_cli_sql_open_ro(const uint8_t *path_buf, int32_t path_len) {
                    cli_pread_all(fd, hdr2, sizeof(hdr2), 0) &&
                    memcmp(buf, hdr2, sizeof(hdr2)) == 0 &&
                    !(wal_path_ok && stat(wal_path, &wal2) == 0 && wal2.st_size > 0);
-      (void)cli_flock_retry(fd, LOCK_UN);
+      if (lock_fd >= 0) {
+        (void)cli_flock_retry(lock_fd, LOCK_UN);
+        close(lock_fd);
+      }
       close(fd);
 
       if (!stable) {
@@ -917,7 +965,10 @@ int32_t mbt_cli_sql_open_ro(const uint8_t *path_buf, int32_t path_len) {
       char tdir[PATH_MAX];
       if (snprintf(tdir, sizeof(tdir), "%s/selune-ro-XXXXXX", tmp_base) >= (int)sizeof(tdir) ||
           !mkdtemp(tdir)) {
-        (void)cli_flock_retry(fd, LOCK_UN);
+        if (lock_fd >= 0) {
+          (void)cli_flock_retry(lock_fd, LOCK_UN);
+          close(lock_fd);
+        }
         close(fd);
         return -1;
       }
@@ -940,7 +991,10 @@ int32_t mbt_cli_sql_open_ro(const uint8_t *path_buf, int32_t path_len) {
                    cli_pread_all(wal_fd, wal_hdr2, sizeof(wal_hdr2), 0) &&
                    memcmp(wal_hdr1, wal_hdr2, sizeof(wal_hdr1)) == 0;
       if (wal_fd >= 0) close(wal_fd);
-      (void)cli_flock_retry(fd, LOCK_UN);
+      if (lock_fd >= 0) {
+        (void)cli_flock_retry(lock_fd, LOCK_UN);
+        close(lock_fd);
+      }
       close(fd);
 
       if (!stable) {

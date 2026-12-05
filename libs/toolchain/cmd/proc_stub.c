@@ -143,7 +143,15 @@ int32_t tc_proc_run(
             _exit(126);
         }
         if (clear_env) {
+#if defined(__APPLE__)
+            /* clearenv() is glibc-only; on Darwin clear via environ (see environ(7)). */
+            extern char **environ;
+            while (*environ != NULL) {
+                unsetenv(environ[0]);
+            }
+#else
             clearenv();
+#endif
         } else {
             ensure_moon_path();
         }

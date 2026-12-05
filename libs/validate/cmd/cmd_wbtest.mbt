@@ -166,6 +166,15 @@ test "trust config supports separate keyfiles with hex prefix and writers wrappe
 
 ///|
 test "rlimit-as-nproc fallback mode enforces limits when systemd scope disabled" {
+  // The validate runner is bwrap/Linux-only (documented macOS deviation in
+  // docs/MACOS-SANDBOX-EXEC.md); skip — never fail — where bwrap is absent.
+  if host_which("bwrap") is None {
+    if host_getenv("SELUNE_REQUIRE_BWRAP") == "1" {
+      fail("SELUNE_REQUIRE_BWRAP=1 set, but bwrap binary not found on host")
+    }
+    println("[SKIP] rlimit fallback assertions: bwrap binary not installed (set SELUNE_REQUIRE_BWRAP=1 to fail closed)")
+    return
+  }
   let td = match host_mkdtemp("m3-rlimit-") {
     Some(d) => d
     None => fail("mkdtemp failed")

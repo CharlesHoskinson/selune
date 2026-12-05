@@ -97,6 +97,7 @@ in 512-byte blocks, `RLIMIT_CORE=0`). Exit codes and stdout/stderr propagate unc
 | user/UID remap (`--uid`/`--gid`) | not applicable (sandbox runs as the invoking user) |
 | cgroup-verified death before reclaim | best-effort `CELL_ID` marker scan, fail-closed `ObservationError` |
 | delegate `libs/validate/cmd` runner | still bwrap/Linux-only (`use_validate_runner`); the built-in validation sandbox switches backends |
+| `libs/cli/cmd` facts pipeline (`run_moon_in_bwrap_checked`, `git_sandbox.mbt`) | still bwrap/Linux-only (fail-closed per P0-03): `agentic` snapshot extraction, adapter validation, and their Gap tests abort fail-closed on macOS pending a Seatbelt port of that sandbox (separate from `libs/cells`) |
 
 The audit (`verify_sandbox_argv_hermetic`) enforces the same invariants on both backends:
 default-deny profile, network denied, cleared env with `LC_ALL=C`/`TZ=UTC`, no secret env
