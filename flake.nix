@@ -169,7 +169,66 @@
 
       # ----- Quint (Tier 2, spec verification; official standalone release binaries) -----
       # Quint publishes self-contained executables per platform (bundled JS +
-      # node runtime); no node_modules install is needed at runtime.
+      # node runtime), so no node_modules install is needed for the quint CLI itself.
+      # ONE exception: `selune mars` Veil flows invoke `node <quint-bin-dir>/
+      # veilProofs.js`, which the standalone binary does not embed as a file. The
+      # npm dist's generator closure (veilProofs.js + veilItf.js + jsonHelper.js +
+      # util.js and their 6 runtime deps, versions resolved from quint's own
+      # package-lock.json at v0.35.0) is therefore installed next to the binary.
+      quintNpmDist = {
+        url = "https://registry.npmjs.org/@informalsystems/quint/-/quint-${quintVersion}.tgz";
+        hash = "sha256-E4ymqUR79IVnXphsRDiNG6C/Btm3eRAjIU+vTWPO7X4=";
+      };
+      quintNpmDeps = {
+        "@isaacs/fs-minipass" = {
+          url = "https://registry.npmjs.org/@isaacs/fs-minipass/-/fs-minipass-4.0.1.tgz";
+          hash = "sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==";
+        };
+        "@sweet-monads/either" = {
+          url = "https://registry.npmjs.org/@sweet-monads/either/-/either-3.2.0.tgz";
+          hash = "sha512-n+nR0b60GRTKb+D76qhTf4NEBXU9zfpigYYEtKtSYbV+5+i5gxr9jFd64pYkY2O7hVsb/G7nspbAeFni/i1ltA==";
+        };
+        "@sweet-monads/interfaces" = {
+          url = "https://registry.npmjs.org/@sweet-monads/interfaces/-/interfaces-3.3.0.tgz";
+          hash = "sha512-66akGvjPD4lizQy+w4JSltJilc2w/QPdw8lPAniLJGHwyjmrw9xMJLx76Q/GDnbCU59Werses4aZJLWOlJrL5A==";
+        };
+        "@sweet-monads/maybe" = {
+          url = "https://registry.npmjs.org/@sweet-monads/maybe/-/maybe-3.2.0.tgz";
+          hash = "sha512-/t+K0D/kBfkYOkZaePEsrK868at0M9UIEVgehcM0xscrCSZhKWGteE41vl2XJQqh8WyiFo/mZ5y7eAPSYzS+pg==";
+        };
+        "bignumber.js" = {
+          url = "https://registry.npmjs.org/bignumber.js/-/bignumber.js-9.1.2.tgz";
+          hash = "sha512-2/mKyZH9K85bzOEfhXDBFZTGd1CTs+5IHpeFQo9luiBG7hghdC851Pj2WAhb6E3R6b9tZj/XKhbg4fum+Kepug==";
+        };
+        "chownr" = {
+          url = "https://registry.npmjs.org/chownr/-/chownr-3.0.0.tgz";
+          hash = "sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g==";
+        };
+        "json-bigint" = {
+          url = "https://registry.npmjs.org/json-bigint/-/json-bigint-1.0.0.tgz";
+          hash = "sha512-SiPv/8VpZuWbvLSMtTDU8hEfrZWg/mH/nV/b4o0CYbSxu1UIQPLdwKOCIyLQX+VIPO5vrLX3i8qtqFyhdPSUSQ==";
+        };
+        "lodash" = {
+          url = "https://registry.npmjs.org/lodash/-/lodash-4.17.23.tgz";
+          hash = "sha512-LgVTMpQtIopCi79SJeDiP0TfWi5CNEc/L/aRdTh3yIvmZXTnheWpKjSZhnvMl8iXbC1tFg9gdHHDMLoV7CnG+w==";
+        };
+        "minipass" = {
+          url = "https://registry.npmjs.org/minipass/-/minipass-7.1.3.tgz";
+          hash = "sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==";
+        };
+        "minizlib" = {
+          url = "https://registry.npmjs.org/minizlib/-/minizlib-3.1.0.tgz";
+          hash = "sha512-KZxYo1BUkWD2TVFLr0MQoM8vUUigWD3LlD83a/75BqC+4qE0Hb1Vo5v1FgcfaNXvfXzr+5EhQ6ing/CaBijTlw==";
+        };
+        "tar" = {
+          url = "https://registry.npmjs.org/tar/-/tar-7.5.13.tgz";
+          hash = "sha512-tOG/7GyXpFevhXVh8jOPJrmtRpOTsYqUIkVdVooZYJS/z8WhfQUX8RJILmeuJNinGAMSu1veBr4asSHFt5/hng==";
+        };
+        "yallist" = {
+          url = "https://registry.npmjs.org/yallist/-/yallist-5.0.0.tgz";
+          hash = "sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==";
+        };
+      };
       quintPlatform = {
         x86_64-linux = "linux-amd64";
         aarch64-linux = "linux-arm64";
@@ -184,6 +243,9 @@
         pkgs:
         let
           platform = quintPlatform.${pkgs.stdenv.hostPlatform.system};
+          # npm dist (for the veilProofs.js generator closure) + its 6 runtime deps.
+          npmDist = pkgs.fetchurl quintNpmDist;
+          npmDeps = builtins.mapAttrs (_name: spec: pkgs.fetchurl spec) quintNpmDeps;
         in
         pkgs.stdenv.mkDerivation {
           pname = "quint";
@@ -207,7 +269,33 @@
             ''
               runHook preInstall
               install -m755 -D "$src" "$out/bin/quint"
+              # Veil 2.0 proof generator: the standalone quint binary does not ship
+              # veilProofs.js as a file, so install the npm dist generator closure
+              # next to it (node resolves deps from $out/node_modules walking up
+              # from $out/bin). Mirrors the npm-installed quint layout that
+              # libs/mars expects (bin/veilProofs.js).
+              mkdir -p "$out/npm-dist"
+              tar -xf "${npmDist}" -C "$out/npm-dist"
+              cp "$out/npm-dist/package/dist/src/veilProofs.js" \
+                 "$out/npm-dist/package/dist/src/veil.js" \
+                 "$out/npm-dist/package/dist/src/veilItf.js" \
+                 "$out/npm-dist/package/dist/src/jsonHelper.js" \
+                 "$out/npm-dist/package/dist/src/config.js" \
+                 "$out/npm-dist/package/dist/src/download.js" \
+                 "$out/npm-dist/package/dist/src/util.js" \
+                 "$out/bin/"
+              rm -rf "$out/npm-dist"
             ''
+            + builtins.concatStringsSep "\n" (
+              builtins.attrValues (
+                builtins.mapAttrs (
+                  name: _spec: ''
+                    mkdir -p "$out/node_modules/${name}"
+                    tar -xf "${npmDeps.${name}}" -C "$out/node_modules/${name}" --strip-components=1
+                  ''
+                ) quintNpmDeps
+              )
+            )
             + lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
               patchelf --set-interpreter "$(ls ${pkgs.stdenv.cc.libc}/lib/ld-linux-*.so*)" "$out/bin/quint"
               chmod 0555 "$out/bin/quint"
