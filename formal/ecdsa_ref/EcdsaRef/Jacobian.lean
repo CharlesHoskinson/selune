@@ -139,6 +139,15 @@ theorem affineDouble_onCurve (B x y : F)
   rw [hid]
   linear_combination hcurve
 
+/-- A finite Jacobian triple satisfying the weighted curve equation
+    normalizes to an affine point on the same curve. -/
+theorem normalize_onAffineCurve (B X Y Z : F)
+    (hz : Z ≠ 0) (hcurve : onProjectiveCurve B X Y Z) :
+    onAffineCurve B (X / Z ^ 2) (Y / Z ^ 3) := by
+  unfold onAffineCurve onProjectiveCurve at *
+  field_simp [hz]
+  linear_combination hcurve
+
 /-- Doubling a Jacobian encoding of `(x,y)` produces the tangent numerator,
     scaled by the eighth power of the input scale. -/
 theorem doubleX_scaled (x y z : F) :
@@ -226,6 +235,97 @@ theorem addY_affine (x₁ y₁ x₂ y₂ t : F)
   rw [addY_scaled]
   field_simp
   ring
+
+/-- Normalize the general Jacobian addition formula to the affine secant
+    x-coordinate, allowing independent nonzero input scales. -/
+theorem addX_normalized (X₁ Y₁ Z₁ X₂ Y₂ Z₂ : F)
+    (hz₁ : Z₁ ≠ 0) (hz₂ : Z₂ ≠ 0)
+    (hdx : X₂ / Z₂ ^ 2 - X₁ / Z₁ ^ 2 ≠ 0) :
+    let u₁ := X₁ * Z₂ ^ 2
+    let u₂ := X₂ * Z₁ ^ 2
+    let s₁ := Y₁ * Z₂ ^ 3
+    let s₂ := Y₂ * Z₁ ^ 3
+    addX u₁ (u₂ - u₁) (s₂ - s₁) /
+      (addZ (u₂ - u₁) Z₁ Z₂) ^ 2 =
+      ((Y₂ / Z₂ ^ 3 - Y₁ / Z₁ ^ 3) /
+        (X₂ / Z₂ ^ 2 - X₁ / Z₁ ^ 2)) ^ 2 -
+        X₁ / Z₁ ^ 2 - X₂ / Z₂ ^ 2 := by
+  let x₁ := X₁ / Z₁ ^ 2
+  let y₁ := Y₁ / Z₁ ^ 3
+  let x₂ := X₂ / Z₂ ^ 2
+  let y₂ := Y₂ / Z₂ ^ 3
+  let t := Z₁ * Z₂
+  have ht : t ≠ 0 := mul_ne_zero hz₁ hz₂
+  have hu₁ : X₁ * Z₂ ^ 2 = x₁ * t ^ 2 := by
+    dsimp [x₁, t]
+    field_simp
+  have hu₂ : X₂ * Z₁ ^ 2 = x₂ * t ^ 2 := by
+    dsimp [x₂, t]
+    field_simp
+  have hs₁ : Y₁ * Z₂ ^ 3 = y₁ * t ^ 3 := by
+    dsimp [y₁, t]
+    field_simp
+  have hs₂ : Y₂ * Z₁ ^ 3 = y₂ * t ^ 3 := by
+    dsimp [y₂, t]
+    field_simp
+  change addX (X₁ * Z₂ ^ 2)
+    (X₂ * Z₁ ^ 2 - X₁ * Z₂ ^ 2)
+    (Y₂ * Z₁ ^ 3 - Y₁ * Z₂ ^ 3) /
+    (addZ (X₂ * Z₁ ^ 2 - X₁ * Z₂ ^ 2) Z₁ Z₂) ^ 2 =
+    ((y₂ - y₁) / (x₂ - x₁)) ^ 2 - x₁ - x₂
+  rw [hu₁, hu₂, hs₁, hs₂]
+  rw [show x₂ * t ^ 2 - x₁ * t ^ 2 = (x₂ - x₁) * t ^ 2 by ring,
+    show y₂ * t ^ 3 - y₁ * t ^ 3 = (y₂ - y₁) * t ^ 3 by ring]
+  rw [show addZ ((x₂ - x₁) * t ^ 2) Z₁ Z₂ =
+    (x₂ - x₁) * t ^ 3 by dsimp [addZ, t]; ring]
+  exact addX_affine x₁ y₁ x₂ y₂ t hdx ht
+
+theorem addY_normalized (X₁ Y₁ Z₁ X₂ Y₂ Z₂ : F)
+    (hz₁ : Z₁ ≠ 0) (hz₂ : Z₂ ≠ 0)
+    (hdx : X₂ / Z₂ ^ 2 - X₁ / Z₁ ^ 2 ≠ 0) :
+    let u₁ := X₁ * Z₂ ^ 2
+    let u₂ := X₂ * Z₁ ^ 2
+    let s₁ := Y₁ * Z₂ ^ 3
+    let s₂ := Y₂ * Z₁ ^ 3
+    addY u₁ s₁ (u₂ - u₁) (s₂ - s₁) /
+      (addZ (u₂ - u₁) Z₁ Z₂) ^ 3 =
+      ((Y₂ / Z₂ ^ 3 - Y₁ / Z₁ ^ 3) /
+        (X₂ / Z₂ ^ 2 - X₁ / Z₁ ^ 2)) *
+        (X₁ / Z₁ ^ 2 -
+          (((Y₂ / Z₂ ^ 3 - Y₁ / Z₁ ^ 3) /
+            (X₂ / Z₂ ^ 2 - X₁ / Z₁ ^ 2)) ^ 2 -
+            X₁ / Z₁ ^ 2 - X₂ / Z₂ ^ 2)) -
+        Y₁ / Z₁ ^ 3 := by
+  let x₁ := X₁ / Z₁ ^ 2
+  let y₁ := Y₁ / Z₁ ^ 3
+  let x₂ := X₂ / Z₂ ^ 2
+  let y₂ := Y₂ / Z₂ ^ 3
+  let t := Z₁ * Z₂
+  have ht : t ≠ 0 := mul_ne_zero hz₁ hz₂
+  have hu₁ : X₁ * Z₂ ^ 2 = x₁ * t ^ 2 := by
+    dsimp [x₁, t]
+    field_simp
+  have hu₂ : X₂ * Z₁ ^ 2 = x₂ * t ^ 2 := by
+    dsimp [x₂, t]
+    field_simp
+  have hs₁ : Y₁ * Z₂ ^ 3 = y₁ * t ^ 3 := by
+    dsimp [y₁, t]
+    field_simp
+  have hs₂ : Y₂ * Z₁ ^ 3 = y₂ * t ^ 3 := by
+    dsimp [y₂, t]
+    field_simp
+  change addY (X₁ * Z₂ ^ 2) (Y₁ * Z₂ ^ 3)
+    (X₂ * Z₁ ^ 2 - X₁ * Z₂ ^ 2)
+    (Y₂ * Z₁ ^ 3 - Y₁ * Z₂ ^ 3) /
+    (addZ (X₂ * Z₁ ^ 2 - X₁ * Z₂ ^ 2) Z₁ Z₂) ^ 3 =
+    ((y₂ - y₁) / (x₂ - x₁)) *
+      (x₁ - (((y₂ - y₁) / (x₂ - x₁)) ^ 2 - x₁ - x₂)) - y₁
+  rw [hu₁, hu₂, hs₁, hs₂]
+  rw [show x₂ * t ^ 2 - x₁ * t ^ 2 = (x₂ - x₁) * t ^ 2 by ring,
+    show y₂ * t ^ 3 - y₁ * t ^ 3 = (y₂ - y₁) * t ^ 3 by ring]
+  rw [show addZ ((x₂ - x₁) * t ^ 2) Z₁ Z₂ =
+    (x₂ - x₁) * t ^ 3 by dsimp [addZ, t]; ring]
+  exact addY_affine x₁ y₁ x₂ y₂ t hdx ht
 
 end Field
 
