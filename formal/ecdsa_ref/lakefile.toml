@@ -1,6 +1,6 @@
 name = "selune-ecdsa-ref"
 version = "0.1.0"
-defaultTargets = ["EcdsaRef", "EcdsaRef.ScalarCrossing", "EcdsaRef.ProjectiveX", "EcdsaRef.Jacobian", "EcdsaRef.ToyOracle", "EcdsaRef.Toy79Oracle"]
+defaultTargets = ["EcdsaRef", "EcdsaRef.ScalarCrossing", "EcdsaRef.ProjectiveX", "EcdsaRef.Jacobian", "EcdsaRef.NativeBridge", "EcdsaRef.ToyOracle", "EcdsaRef.Toy79Oracle"]
 
 [[require]]
 name = "mathlib"
@@ -19,6 +19,12 @@ name = "EcdsaRef.ProjectiveX"
 
 [[lean_lib]]
 name = "EcdsaRef.Jacobian"
+
+[[lean_lib]]
+name = "EcdsaRef.NativeBridge"
+
+[[lean_lib]]
+name = "NativeSecpVerify"
 
 [[lean_lib]]
 name = "EcdsaRef.ToyOracle"

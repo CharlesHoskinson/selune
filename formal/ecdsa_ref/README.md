@@ -60,11 +60,13 @@ scalar, and point optimisations and is not part of that timing comparison.
 
 `EcdsaRef/Jacobian.lean` proves that the generic-field Jacobian doubling and
 distinct-x addition formulas normalize to the affine tangent and secant
-formulas. This is an **algebraic proof layer**, not yet a full refinement proof
-of `NativeSecpVerify.lean`: the native `Nat` modular arithmetic, identity and
-inverse cases, scalar multiplication loop, and concrete secp256k1 parameters
-still need to be connected to Mathlib. Signing, parsing, and the full
-verification profile are not measured here.
+formulas. `EcdsaRef/NativeBridge.lean` proves that the executable's modular
+subtraction and Jacobian double/add coordinates cast to those field
+polynomials. It also covers zero, same-point, and opposite-point branches of
+the native point operations. This is **partial refinement**: the scalar
+multiplication loop, modular inverse and final normalization, and concrete
+secp256k1 point-group connection remain unproved. Signing, parsing, and the
+full verification profile are not measured here.
 
 ## Mathematical structure
 
