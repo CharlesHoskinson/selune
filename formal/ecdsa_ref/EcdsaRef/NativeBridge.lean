@@ -22,6 +22,43 @@ theorem subMod_cast (a b : Nat) (hb : b < p) :
 theorem subMod_lt (a b : Nat) : subMod a b p < p :=
   Nat.mod_lt _ (by decide)
 
+/-- Every coordinate is the canonical natural-number representative of its
+    `ZMod p` value. This is a representation invariant, separate from the
+    elliptic-curve equation. -/
+def canonical (a : NativeSecpVerify.Jacobian) : Prop :=
+  a.x < p ∧ a.y < p ∧ a.z < p
+
+theorem canonical_zero : canonical jacobianZero := by
+  simp [canonical, jacobianZero, p]
+
+theorem canonical_ofAffine (point : NativeSecpVerify.Point)
+    (hx : point.x < p) (hy : point.y < p) :
+    canonical (jacobianOfAffine point) := by
+  exact ⟨hx, hy, by simp [jacobianOfAffine, p]⟩
+
+theorem canonical_double (a : NativeSecpVerify.Jacobian)
+    (_ha : canonical a) : canonical (jacobianDouble a) := by
+  unfold jacobianDouble
+  split_ifs
+  · exact canonical_zero
+  · exact ⟨Nat.mod_lt _ (by decide), Nat.mod_lt _ (by decide),
+      Nat.mod_lt _ (by decide)⟩
+
+theorem canonical_add (a b : NativeSecpVerify.Jacobian)
+    (ha : canonical a) (hb : canonical b) :
+    canonical (jacobianAdd a b) := by
+  by_cases hza : a.z = 0
+  · simpa [jacobianAdd, hza] using hb
+  by_cases hzb : b.z = 0
+  · simpa [jacobianAdd, hza, hzb] using ha
+  by_cases hu : a.x * (b.z * b.z) % p = b.x * (a.z * a.z) % p
+  · by_cases hs : a.y * b.z * (b.z * b.z) % p =
+        b.y * a.z * (a.z * a.z) % p
+    · simpa [jacobianAdd, hza, hzb, hu, hs] using canonical_double a ha
+    · simpa [jacobianAdd, hza, hzb, hu, hs] using canonical_zero
+  · simp [jacobianAdd, hza, hzb, hu, canonical]
+    exact ⟨subMod_lt _ _, subMod_lt _ _, Nat.mod_lt _ (by decide)⟩
+
 /-- The executable Jacobian doubling x-coordinate denotes the polynomial
     field formula used by the algebraic refinement proof. -/
 theorem jacobianDouble_x_cast (a : NativeSecpVerify.Jacobian)
@@ -202,5 +239,45 @@ theorem jacobianMul_refines {E : Type*} [AddCommMonoid E]
   rw [jacobianMul, jacobianMulLoop_refines valid abstract haddValid hdoubleValid
     hadd hdouble k jacobianZero (jacobianOfAffine point) hzeroValid (hpointValid point)]
   simp [hzero]
+
+/-- The concrete modular-coordinate bounds close the validity premises of the
+    loop theorem. Only preservation of the group operation by the abstraction
+    map remains as a hypothesis. -/
+theorem jacobianMul_refines_canonical {E : Type*} [AddCommMonoid E]
+    (abstract : NativeSecpVerify.Jacobian → E)
+    (hzero : abstract jacobianZero = 0)
+    (hadd : ∀ a b, canonical a → canonical b →
+      abstract (jacobianAdd a b) = abstract a + abstract b)
+    (hdouble : ∀ a, canonical a →
+      abstract (jacobianDouble a) = abstract a + abstract a)
+    (k : Nat) (point : NativeSecpVerify.Point)
+    (hx : point.x < p) (hy : point.y < p) :
+    abstract (jacobianMul k point) =
+      k • abstract (jacobianOfAffine point) := by
+  rw [jacobianMul, jacobianMulLoop_refines canonical abstract canonical_add
+    canonical_double hadd hdouble k jacobianZero (jacobianOfAffine point)
+    canonical_zero (canonical_ofAffine point hx hy)]
+  simp [hzero]
+
+theorem jacobianMulLoop_canonical (k : Nat)
+    (acc base : NativeSecpVerify.Jacobian)
+    (hacc : canonical acc) (hbase : canonical base) :
+    canonical (jacobianMulLoop k acc base) := by
+  induction k using Nat.strong_induction_on generalizing acc base with
+  | h k ih =>
+    by_cases hk : k = 0
+    · simpa [jacobianMulLoop, hk] using hacc
+    · rw [jacobianMulLoop, dite_eq_right hk]
+      apply ih (k / 2) (Nat.div_lt_self (Nat.pos_of_ne_zero hk) (by decide))
+      · by_cases hbit : k % 2 == 1
+        · simpa [hbit] using canonical_add acc base hacc hbase
+        · simpa [hbit] using hacc
+      · exact canonical_double base hbase
+
+theorem jacobianMul_canonical (k : Nat) (point : NativeSecpVerify.Point)
+    (hx : point.x < p) (hy : point.y < p) :
+    canonical (jacobianMul k point) := by
+  exact jacobianMulLoop_canonical k jacobianZero (jacobianOfAffine point)
+    canonical_zero (canonical_ofAffine point hx hy)
 
 end EcdsaRef.NativeBridge

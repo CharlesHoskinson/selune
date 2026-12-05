@@ -68,8 +68,11 @@ group invariant preserved by each binary scalar-multiplication step and the
 correctness of a recursive mathematical model of the entire loop. The native
 Jacobian scalar loop now uses structural recursion, and `NativeBridge` proves
 that it refines scalar multiplication under a valid-point invariant and an
-abstraction map preserving point addition and doubling. Those premises still
-need to be discharged for the concrete secp256k1 group. This is **partial
+abstraction map preserving point addition and doubling. The concrete
+canonical-coordinate invariant is proved for native addition, doubling, and
+the full scalar loop when the input point coordinates are below `p`.
+Preservation of the curve equation and the group-operation abstraction still
+need to be proved for the concrete secp256k1 group. This is **partial
 refinement**: modular inverse, final normalization, and the concrete
 secp256k1 point-group connection remain unproved. Signing, parsing, and the
 full verification profile are not measured here.
