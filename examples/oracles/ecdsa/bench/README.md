@@ -26,3 +26,14 @@ systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=2G -- ./run_bench.sh
 Outputs:
 - `openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json`
 - `/mnt/ai-scratch/selune-ecdsa-prep/benchmark-table.md`
+
+## Lean reference comparison
+
+The native runner also accepts `--core-verify-k1 <count>` and optionally
+`tampered` after the count. This mode prepares typed inputs from the frozen
+secp256k1 vector once, then calls the production `verify_core_secp256k1`
+function `count` times and prints the number accepted. The paired Lean native
+reference and its 25-sample comparison runner live in
+`formal/ecdsa_ref/scripts/bench-secp256k1-core-verify.sh`. That comparison
+measures core verification; it does not include DER or SEC1 parsing in the
+repeated operation.

@@ -5,6 +5,7 @@ members = [
   "../../../../../libs/crypto_codec",
   "../../../../../libs/crypto_field",
   "../../../../../libs/crypto_curve",
+  "../../../../../libs/crypto_curve",
   "../../../../../libs/crypto_custody",
   "../../../../../libs/protocol_vocab",
   "../../../../../libs/crypto_ecdsa",

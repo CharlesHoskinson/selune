@@ -33,3 +33,7 @@ root = "NativeCrossing"
 [[lean_exe]]
 name = "crossing-bench"
 root = "NativeCrossingBench"
+
+[[lean_exe]]
+name = "secp256k1-verify-ref"
+root = "NativeSecpVerify"

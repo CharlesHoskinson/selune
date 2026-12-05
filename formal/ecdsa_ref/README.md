@@ -36,6 +36,27 @@ checksums. With 3 warmups and 25 samples, Lean native wall time had median
 with Silverfire's toy-field conversion and must not be used as language or
 production ECDSA performance evidence.
 
+### Production secp256k1 verification comparison
+
+`NativeSecpVerify.lean` is a simple affine secp256k1 verifier using the pinned
+public key, digest, and low-S signature from `examples/oracles/ecdsa/bench`.
+The benchmark suite's native runner now has `--core-verify-k1 <count>` mode,
+which prepares typed inputs once and calls Silverfire's production
+`verify_core_secp256k1` for the same vector. Run
+`bash scripts/bench-secp256k1-core-verify.sh` inside this project's flake shell.
+The script checks a valid vector and a modified digest on both sides before
+timing. It defaults to 20 core verifications per process, with 3 warmups and
+25 timed samples.
+
+On the same i5-13400T, 20-verification native batch wall medians were 1,680 ms
+for Lean (p95 1,704 ms) and 6.41 ms for Silverfire (p95 9.41 ms). The roughly
+262-fold batch difference reflects a deliberately simple affine reference
+with a field inversion during each point addition versus Silverfire's
+optimized projective verification. Process startup and prepared-input work are
+included in both wall times. The Lean executable is not yet proved equivalent
+to the Mathlib model, and this measurement does not cover signing, parsing, or
+the full verification profile.
+
 ## Mathematical structure
 
 1. Coordinates lie in a field `Fp` (eventually `ZMod p`). Mathlib's
@@ -81,13 +102,12 @@ matches the existing Lean algebraic witness; MoonBit already exercises the
 same `Fp79`/`Fn67` field crossing. A MoonBit ECDSA toy-curve counterpart and
 an ECDSA-level cross-language comparison remain open.
 
-The next executable layer should instantiate the reference on secp256k1,
-emit canonical bytes for point and signature results, and compare identical
-vectors against MoonBit on every supported target. Include zero, infinity,
-noncanonical encodings, and `x >= n` crossings. Keep functional comparison
-separate from throughput and latency measurements. Benchmark Lean native and
-MoonBit native with identical inputs, warmup, build profile, and machine;
-report medians and variance before selecting the next optimization.
+The next executable layer should connect the secp256k1 native verifier to the
+Mathlib point model, emit canonical bytes for point and signature results, and
+compare broader vectors against MoonBit. Include zero, infinity, noncanonical
+encodings, and `x >= n` crossings. The current native comparison covers only a
+pinned valid vector and one modified digest; signing and full profile behavior
+remain open.
 
 ## Security claims
 
