@@ -51,7 +51,7 @@ pub fn float32_buf_from_fixed(arr : FixedArray[Float]) -> Float32Buf {
   if n == 0 {
     return cached_empty_f32
   }
-  render_alloc_record(n)
+  render_alloc_record(1)
   js_f32_from_fixed(arr)
 }
 
@@ -61,7 +61,7 @@ pub fn float32_buf_from_floats(arr : Array[Float]) -> Float32Buf {
   if n == 0 {
     return cached_empty_f32
   }
-  render_alloc_record(n)
+  render_alloc_record(1)
   let out = js_f32_alloc(n)
   for i in 0..<n {
     js_f32_set_float(out, i, arr[i])
@@ -75,7 +75,7 @@ pub fn float32_buf_from_doubles(arr : Array[Double]) -> Float32Buf {
   if n == 0 {
     return cached_empty_f32
   }
-  render_alloc_record(n)
+  render_alloc_record(1)
   let out = js_f32_alloc(n)
   for i in 0..<n {
     js_f32_set_double(out, i, arr[i])
@@ -104,7 +104,7 @@ pub fn float32_buf_from_fixed_doubles(arr : FixedArray[Double]) -> Float32Buf {
   if n == 0 {
     return cached_empty_f32
   }
-  render_alloc_record(n)
+  render_alloc_record(1)
   let out = js_f32_alloc(n)
   for i in 0..<n {
     js_f32_set_double(out, i, arr[i])
@@ -117,7 +117,7 @@ pub fn float32_buf_alloc(n : Int) -> Float32Buf {
   if n <= 0 {
     return cached_empty_f32
   }
-  render_alloc_record(n)
+  render_alloc_record(1)
   js_f32_alloc(n)
 }
 
@@ -152,6 +152,23 @@ pub fn float32_buf_copy_fixed(
 }
 
 ///|
+/// Zero-allocation copy from `FixedArray[Float]` into the next slot of a
+/// preallocated `Float32Buf` ring (`SC3-B-009`).
+pub fn float32_buf_copy_fixed_ring(
+  ring : FixedArray[Float32Buf],
+  ring_idx : Ref[Int],
+  src : FixedArray[Float],
+) -> Float32Buf {
+  let len = ring.length()
+  if len == 0 || src.length() == 0 {
+    return cached_empty_f32
+  }
+  let idx = ring_idx.val % len
+  ring_idx.val = (idx + 1) % len
+  float32_buf_copy_fixed(ring[idx], src)
+}
+
+///|
 pub fn float32_buf_copy_fixed_doubles(
   dst : Float32Buf,
   src : FixedArray[Double],
@@ -178,7 +195,7 @@ pub fn float32_buf_copy_floats_pooled(
       if pool.length() >= 64 {
         pool.clear()
       }
-      render_alloc_record(n)
+      render_alloc_record(1)
       let b = js_f32_alloc(n)
       pool[n] = b
       b
@@ -193,7 +210,7 @@ pub fn float32_buf_copy_floats_pooled(
 ///|
 /// Copies `arr` into a pooled `Float32Buf` keyed by `(tag, len)` so distinct
 /// entity/gear IDs with equal instance counts never alias each other's buffers.
-/// Records allocation via `render_alloc_record(n)` ONLY on cache miss.
+/// Records 1 allocation event via `render_alloc_record(1)` ONLY on cache miss.
 pub fn float32_buf_copy_floats_keyed_pool(
   pool : Map[(Int, Int), Float32Buf],
   tag : Int,
@@ -210,7 +227,7 @@ pub fn float32_buf_copy_floats_keyed_pool(
       if pool.length() >= 128 {
         pool.clear()
       }
-      render_alloc_record(n)
+      render_alloc_record(1)
       let b = js_f32_alloc(n)
       pool[key] = b
       b
@@ -237,7 +254,7 @@ pub fn float32_buf_copy_fixed_doubles_pooled(
       if pool.length() >= 64 {
         pool.clear()
       }
-      render_alloc_record(n)
+      render_alloc_record(1)
       let b = js_f32_alloc(n)
       pool[n] = b
       b

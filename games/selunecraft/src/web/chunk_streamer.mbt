@@ -121,6 +121,7 @@ pub struct ChunkStreamer {
   priv durable_revs : Map[StreamChunkKey, Int64]
   priv pending_loads : Map[StreamChunkKey, Int64]
   priv in_flight : Map[StreamChunkKey, Int64]
+  priv fallback_sync_queue : Map[StreamChunkKey, Int64]
   priv retry_counts : Map[StreamChunkKey, Int32]
   priv pending_evicts : Map[StreamChunkKey, Int64]
 }
@@ -137,6 +138,7 @@ pub fn ChunkStreamer::new(
     durable_revs: Map([]),
     pending_loads: Map([]),
     in_flight: Map([]),
+    fallback_sync_queue: Map([]),
     retry_counts: Map([]),
     pending_evicts: Map([]),
   }
@@ -237,9 +239,10 @@ pub fn ChunkStreamer::is_dirty(
 
 ///|
 ///|
-/// Returns the number of live, unloaded pending chunk loads, including both
-/// queued `pending_loads` and dispatched `in_flight` requests (excluding stale
-/// entries), so the HUD never hides stranded loads (`SC3-A-012`, `SC3-A-019`).
+/// Returns the number of live, unloaded pending chunk loads, including queued
+/// `pending_loads`, dispatched `in_flight` requests, and exhausted
+/// `fallback_sync_queue` entries (excluding stale entries), so the HUD never
+/// hides stranded loads (`SC3-A-012`, `SC3-A-019`).
 pub fn ChunkStreamer::pending_load_count(self : ChunkStreamer) -> Int32 {
   let mut count = 0
   for key, res in self.pending_loads {
@@ -256,7 +259,91 @@ pub fn ChunkStreamer::pending_load_count(self : ChunkStreamer) -> Int32 {
       }
     }
   }
+  for key, res in self.fallback_sync_queue {
+    if !self.pending_loads.contains(key) && !self.in_flight.contains(key) {
+      match self.entries.get(key) {
+        Some(entry) if !entry.loaded && entry.residency == res => count += 1
+        _ => ()
+      }
+    }
+  }
   count
+}
+
+///|
+/// Returns the number of live exhausted chunks queued for bounded sync fallback.
+pub fn ChunkStreamer::fallback_sync_count(self : ChunkStreamer) -> Int32 {
+  let mut count = 0
+  for key, res in self.fallback_sync_queue {
+    match self.entries.get(key) {
+      Some(entry) if !entry.loaded && entry.residency == res => count += 1
+      _ => ()
+    }
+  }
+  count
+}
+
+///|
+/// Drains up to `max_count` exhausted chunks from `fallback_sync_queue` ordered
+/// nearest-first so ONLY keys that exhausted worker retries run sync fallback.
+pub fn ChunkStreamer::drain_fallback_sync_loads(
+  self : ChunkStreamer,
+  max_count : Int32,
+) -> Array[(StreamChunkKey, Int64)] {
+  if max_count <= 0 || self.fallback_sync_queue.is_empty() {
+    return []
+  }
+  let valid : Array[(StreamChunkKey, Int64)] = []
+  let stale : Array[StreamChunkKey] = []
+  for key, res in self.fallback_sync_queue {
+    match self.entries.get(key) {
+      Some(entry) if !entry.loaded && entry.residency == res =>
+        valid.push((key, res))
+      _ => stale.push(key)
+    }
+  }
+  for key in stale {
+    self.fallback_sync_queue.remove(key)
+  }
+  let player = self.last_player
+  valid.sort_by((a, b) => {
+    let da = a.0.sq_dist(player)
+    let db = b.0.sq_dist(player)
+    if da != db {
+      da.compare(db)
+    } else {
+      Compare::compare(a.0, b.0)
+    }
+  })
+  let take = if valid.length() < max_count { valid.length() } else { max_count }
+  let out : Array[(StreamChunkKey, Int64)] = []
+  for i in 0..<take {
+    let item = valid[i]
+    self.fallback_sync_queue.remove(item.0)
+    self.in_flight[item.0] = item.1
+    out.push(item)
+  }
+  out
+}
+
+///|
+/// Moves an active in-flight chunk back into `pending_loads` without consuming
+/// a retry attempt (e.g. on worker restart or benign cancellation).
+pub fn ChunkStreamer::clear_in_flight_to_pending(
+  self : ChunkStreamer,
+  cx : Int32,
+  cz : Int32,
+  residency : Int64,
+) -> Bool {
+  let key : StreamChunkKey = { cx, cz }
+  self.in_flight.remove(key)
+  match self.entries.get(key) {
+    Some(entry) if !entry.loaded && entry.residency == residency => {
+      self.pending_loads[key] = residency
+      true
+    }
+    _ => false
+  }
 }
 
 ///|
@@ -284,8 +371,8 @@ pub fn ChunkStreamer::retry_count_of(
 ///|
 /// Requeues a failed in-flight chunk load into `pending_loads` if `residency`
 /// still matches the active unloaded entry and its retry count is strictly below
-/// `max_retries`. Returns `false` if the chunk is stale/evicted/loaded or retries
-/// are exhausted (`SC3-A-019`).
+/// `max_retries`. When retries are exhausted for a live entry, moves the key
+/// into `fallback_sync_queue` (never dropping it) and returns `false` (`SC3-A-019`).
 pub fn ChunkStreamer::requeue_failed_load(
   self : ChunkStreamer,
   cx : Int32,
@@ -295,13 +382,11 @@ pub fn ChunkStreamer::requeue_failed_load(
 ) -> Bool {
   let key : StreamChunkKey = { cx, cz }
   self.in_flight.remove(key)
-  if max_retries <= 0 {
-    return false
-  }
   match self.entries.get(key) {
     Some(entry) if !entry.loaded && entry.residency == residency => {
       let prev = self.retry_counts.get(key).unwrap_or(0)
-      if prev >= max_retries {
+      if max_retries <= 0 || prev >= max_retries {
+        self.fallback_sync_queue[key] = residency
         return false
       }
       self.retry_counts[key] = prev + 1
@@ -424,6 +509,7 @@ pub fn ChunkStreamer::mark_loaded(
         entry.loaded = true
         self.pending_loads.remove(key)
         self.in_flight.remove(key)
+        self.fallback_sync_queue.remove(key)
         self.retry_counts.remove(key)
         true
       } else {
@@ -536,6 +622,7 @@ fn ChunkStreamer::schedule_missing_around(
     // Cancel any queued eviction for this key immediately on re-schedule (RC3-H2)
     self.pending_evicts.remove(key)
     self.in_flight.remove(key)
+    self.fallback_sync_queue.remove(key)
     self.retry_counts.remove(key)
     self.pending_loads[key] = residency
     actions.push(Load(key, residency))
@@ -595,6 +682,7 @@ pub fn ChunkStreamer::update(
     self.entries.remove(key)
     self.pending_loads.remove(key)
     self.in_flight.remove(key)
+    self.fallback_sync_queue.remove(key)
     self.retry_counts.remove(key)
     self.pending_evicts[key] = evicted_res
     actions.push(Evict(key))

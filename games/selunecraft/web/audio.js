@@ -1279,7 +1279,8 @@ export class SoundMixer {
     const cat = entry.category || "sfx";
     const nowMs = nowPerfMs();
     const cooldownMs = Number.isFinite(mix.cooldown_ms) ? mix.cooldown_ms : 0;
-    const emitterId = opts?.emitterId ?? opts?.sourceId ?? opts?.entityId ?? null;
+    const rawEmitterId = opts?.emitterId ?? opts?.sourceId ?? opts?.entityId ?? null;
+    const emitterId = rawEmitterId === 0 ? null : rawEmitterId;
     const cooldownKey =
       emitterId !== null && emitterId !== undefined && String(emitterId).length > 0
         ? `${cueId}:${emitterId}`
@@ -3506,12 +3507,13 @@ export class SoundMixer {
     if (Array.isArray(list)) {
       for (const ev of list) {
         if (!ev?.cue) continue;
+        const evOpts = ev.emitterId ? { ...ev, emitterId: ev.emitterId } : ev;
         const v3Repl = this._isSfxReady() ? this._resolveReplacedV3Cue(ev.cue) : null;
         if (v3Repl) {
-          if (this.playV3Cue(v3Repl, ev)) n++;
+          if (this.playV3Cue(v3Repl, evOpts)) n++;
         } else if (!this.cueMeta.has(ev.cue) && this.hasV3Cue(ev.cue)) {
-          if (this.playV3Cue(ev.cue, ev)) n++;
-        } else if (this._plan("frame_event", ev.cue, 0, ev, false)) {
+          if (this.playV3Cue(ev.cue, evOpts)) n++;
+        } else if (this._plan("frame_event", ev.cue, 0, evOpts, false)) {
           n++;
         }
       }

@@ -9,6 +9,7 @@ import {
   "hoskinson/selunecraft/src/world",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonbitlang/core/ref",
 }
 
 // Values
@@ -217,6 +218,8 @@ pub fn float32_buf_copy_fixed(Float32Buf, FixedArray[Float]) -> Float32Buf
 pub fn float32_buf_copy_fixed_doubles(Float32Buf, FixedArray[Double]) -> Float32Buf
 
 pub fn float32_buf_copy_fixed_doubles_pooled(Map[Int32, Float32Buf], FixedArray[Double]) -> Float32Buf
+
+pub fn float32_buf_copy_fixed_ring(FixedArray[Float32Buf], @ref.Ref[Int32], FixedArray[Float]) -> Float32Buf
 
 pub fn float32_buf_copy_floats_keyed_pool(Map[(Int32, Int32), Float32Buf], Int32, Array[Float]) -> Float32Buf
 
@@ -598,13 +601,15 @@ pub fn mc_v3_poll_gen_requests(Int32) -> String
 
 pub fn mc_v3_requeue_gen_request(Int32, Int32, String) -> Bool
 
+pub fn mc_v3_reset_render_alloc_stats() -> Unit
+
 pub fn mc_v3_resident_chunk_coords() -> String
 
 pub fn mc_v3_set_day_length(Int32) -> String
 
 pub fn mc_v3_stream_step(Double, Double) -> String
 
-pub fn mc_v3_sync_fallback_step(Int32) -> String
+pub fn mc_v3_sync_fallback_step(Int32, Bool) -> String
 
 pub fn mc_v3_visible_subchunks(Int32, Int32, Int32) -> String
 
@@ -842,11 +847,14 @@ pub struct ChunkStreamer {
   // private fields
 }
 pub fn ChunkStreamer::add_dependency(Self, StreamChunkKey) -> Unit
+pub fn ChunkStreamer::clear_in_flight_to_pending(Self, Int32, Int32, Int64) -> Bool
 pub fn ChunkStreamer::dirty_revision(Self, StreamChunkKey) -> Int64
+pub fn ChunkStreamer::drain_fallback_sync_loads(Self, Int32) -> Array[(StreamChunkKey, Int64)]
 pub fn ChunkStreamer::drain_pending_evicts(Self, Int32) -> Array[StreamChunkKey]
 pub fn ChunkStreamer::drain_pending_evicts_with_residency(Self, Int32) -> Array[(StreamChunkKey, Int64)]
 pub fn ChunkStreamer::drain_pending_loads(Self, Int32) -> Array[(StreamChunkKey, Int64)]
 pub fn ChunkStreamer::durable_revision(Self, StreamChunkKey) -> Int64
+pub fn ChunkStreamer::fallback_sync_count(Self) -> Int32
 pub fn ChunkStreamer::in_flight_count(Self) -> Int32
 pub fn ChunkStreamer::is_dirty(Self, StreamChunkKey) -> Bool
 pub fn ChunkStreamer::is_loaded(Self, StreamChunkKey) -> Bool

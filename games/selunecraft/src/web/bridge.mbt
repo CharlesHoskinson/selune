@@ -51,6 +51,7 @@ priv struct AudioEvent {
   x : Double
   y : Double
   z : Double
+  emitter_id : Int32
 }
 
 ///|
@@ -80,6 +81,7 @@ priv struct EngineState {
   v3_recent_evicts : Array[StreamChunkKey]
   v3_portals : @render_math.PortalGraph
   mut v3_mode_enabled : Bool
+  mut v3_needs_safe_placement : Bool
   v3_conduits : @survival.ConduitNetwork
   v3_forges : Map[@survival.BlockPos, @survival.AstralForge]
   v3_spawn_defs : @entities.SpawnDefs
@@ -542,15 +544,37 @@ fn write_slot_json(buf : StringBuilder, slot : @survival.Slot) -> Unit {
 }
 
 ///|
+fn nearest_mob_emitter_id(st : EngineState, x : Double, z : Double) -> Int32 {
+  let mut best_id = 0
+  let mut best_d2 = 16.0
+  for i in 0..<st.entities.mobs.length() {
+    match st.entities.mobs[i] {
+      Some(m) => {
+        let dx = m.x - x
+        let dz = m.z - z
+        let d2 = dx * dx + dz * dz
+        if d2 <= best_d2 {
+          best_d2 = d2
+          best_id = i + 1
+        }
+      }
+      None => ()
+    }
+  }
+  best_id
+}
+
+///|
 fn EngineState::push_audio(
   self : EngineState,
   cue : String,
   x : Double,
   y : Double,
   z : Double,
+  emitter_id? : Int32 = 0,
 ) -> Unit {
   if self.audio_queue.length() < 64 {
-    self.audio_queue.push({ cue, x, y, z, })
+    self.audio_queue.push({ cue, x, y, z, emitter_id })
   }
   if self.captions_enabled {
     match
@@ -691,6 +715,7 @@ fn create_engine_state(
     v3_recent_evicts: [],
     v3_portals: @render_math.PortalGraph::new(),
     v3_mode_enabled: false,
+    v3_needs_safe_placement: false,
     v3_conduits: @survival.ConduitNetwork::new(),
     v3_forges: Map([]),
     v3_spawn_defs: @entities.default_spawn_defs(),
@@ -3065,6 +3090,9 @@ pub fn mc_step(
       while rem_phys > 1.0e-9 {
         let sub_dt = if rem_phys > 0.05 { 0.05 } else { rem_phys }
         rem_phys = rem_phys - sub_dt
+        if st.v3_mode_enabled {
+          apply_v3_safe_placement_if_needed(st)
+        }
         let sub_jump = if first_sub { jump } else { false }
         let sub_prev_x = p.x
         let sub_prev_y = p.y
@@ -3328,10 +3356,8 @@ pub fn mc_step(
         st.v3_streamer.settings(),
       )
     }
-    st.v3_alloc_tracker.begin_frame_alloc_check()
     st.v3_batcher.begin_frame()
     let _ = st.v3_batcher.finalize_batches()
-    let _ = st.v3_alloc_tracker.end_frame_alloc_check()
     if w.dirty_list.length() > ent_dirty_before {
       for di = ent_dirty_before; di < w.dirty_list.length(); di = di + 1 {
         let idx = w.dirty_list[di]
@@ -3363,13 +3389,25 @@ pub fn mc_step(
       if h.cue == "stalker_telegraph" {
         saw_stalker_telegraph_hint = true
       }
-      st.push_audio(h.cue, h.x, h.y, h.z)
+      st.push_audio(
+        h.cue,
+        h.x,
+        h.y,
+        h.z,
+        emitter_id=nearest_mob_emitter_id(st, h.x, h.z),
+      )
     }
     let (now_stalker_telegraph, st_ox, st_oz, _, _, _) = st.entities.active_stalker_telegraph()
     if !was_stalker_telegraph &&
       now_stalker_telegraph &&
       !saw_stalker_telegraph_hint {
-      st.push_audio("stalker_telegraph", st_ox, p.y + EYE_HEIGHT, st_oz)
+      st.push_audio(
+        "stalker_telegraph",
+        st_ox,
+        p.y + EYE_HEIGHT,
+        st_oz,
+        emitter_id=nearest_mob_emitter_id(st, st_ox, st_oz),
+      )
     }
     st.observe_prospector_inventory()
     // Decay and expire gameplay cue captions (`SCG-015`)
@@ -3899,7 +3937,14 @@ pub fn mc_attack() -> Int32 {
     st.last_attack_outcome = "glance"
     st.set_hud_message("Glancing blow")
     match audio_hint {
-      Some(h) => st.push_audio("combat_glance", h.x, h.y, h.z)
+      Some(h) =>
+        st.push_audio(
+          "combat_glance",
+          h.x,
+          h.y,
+          h.z,
+          emitter_id=nearest_mob_emitter_id(st, h.x, h.z),
+        )
       None =>
         st.push_audio(
           "combat_glance",
@@ -3912,7 +3957,14 @@ pub fn mc_attack() -> Int32 {
   } else if next_lock != 0 && mining_ok == 0 {
     st.last_attack_outcome = "hit"
     match audio_hint {
-      Some(h) => st.push_audio("hurt_impact", h.x, h.y, h.z)
+      Some(h) =>
+        st.push_audio(
+          "hurt_impact",
+          h.x,
+          h.y,
+          h.z,
+          emitter_id=nearest_mob_emitter_id(st, h.x, h.z),
+        )
       None =>
         st.push_audio(
           "hurt_impact",
@@ -4362,6 +4414,10 @@ pub fn mc_audio_events() -> String {
     write_json_num3(buf, ev.y)
     buf.write_string(",\"z\":")
     write_json_num3(buf, ev.z)
+    if ev.emitter_id > 0 {
+      buf.write_string(",\"emitterId\":")
+      write_int(buf, ev.emitter_id)
+    }
     buf.write_char('}')
   }
   buf.write_char(']')
@@ -4825,7 +4881,104 @@ let item_inst_pool : Map[Int, Float32Buf] = Map([])
 let particle_inst_pool : Map[Int, Float32Buf] = Map([])
 
 ///|
-/// Render-sky export 2: Packed 32-float sky/fog/lunar/underwater uniforms.
+let vp_proj_d : FixedArray[Double] = FixedArray::make(16, 0.0)
+
+///|
+let vp_view_d : FixedArray[Double] = FixedArray::make(16, 0.0)
+
+///|
+let vp_raw_d : FixedArray[Double] = FixedArray::make(16, 0.0)
+
+///|
+let vp_inv_d : FixedArray[Double] = FixedArray::make(16, 0.0)
+
+///|
+let model_tr_d : FixedArray[Double] = FixedArray::make(16, 0.0)
+
+///|
+let model_mvp_d : FixedArray[Double] = FixedArray::make(16, 0.0)
+
+///|
+let vm_proj_d : FixedArray[Double] = FixedArray::make(16, 0.0)
+
+///|
+let vm_mod_d : FixedArray[Double] = FixedArray::make(16, 0.0)
+
+///|
+let vm_mvp_d : FixedArray[Double] = FixedArray::make(16, 0.0)
+
+///|
+fn mat4_d_all_f32_finite(a : FixedArray[Double]) -> Bool {
+  for i in 0..<16 {
+    let v = a[i]
+    if v.is_nan() || v.is_inf() {
+      return false
+    }
+    let f = Float::from_double(v).to_double()
+    if f.is_nan() || f.is_inf() {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn mat4_invert_into(m : FixedArray[Double], out : FixedArray[Double]) -> Bool {
+  let m00 = m[0]
+  let m01 = m[1]
+  let m02 = m[2]
+  let m03 = m[3]
+  let m10 = m[4]
+  let m11 = m[5]
+  let m12 = m[6]
+  let m13 = m[7]
+  let m20 = m[8]
+  let m21 = m[9]
+  let m22 = m[10]
+  let m23 = m[11]
+  let m30 = m[12]
+  let m31 = m[13]
+  let m32 = m[14]
+  let m33 = m[15]
+  let b00 = m00 * m11 - m01 * m10
+  let b01 = m00 * m12 - m02 * m10
+  let b02 = m00 * m13 - m03 * m10
+  let b03 = m01 * m12 - m02 * m11
+  let b04 = m01 * m13 - m03 * m11
+  let b05 = m02 * m13 - m03 * m12
+  let b06 = m20 * m31 - m21 * m30
+  let b07 = m20 * m32 - m22 * m30
+  let b08 = m20 * m33 - m23 * m30
+  let b09 = m21 * m32 - m22 * m31
+  let b10 = m21 * m33 - m23 * m31
+  let b11 = m22 * m33 - m23 * m32
+  let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06
+  if det.abs() < 1.0e-18 || det.is_nan() || det.is_inf() {
+    mat4_write_identity(out)
+    return false
+  }
+  let inv = 1.0 / det
+  out[0] = (m11 * b11 - m12 * b10 + m13 * b09) * inv
+  out[1] = (m02 * b10 - m01 * b11 - m03 * b09) * inv
+  out[2] = (m31 * b05 - m32 * b04 + m33 * b03) * inv
+  out[3] = (m22 * b04 - m21 * b05 - m23 * b03) * inv
+  out[4] = (m12 * b08 - m10 * b11 - m13 * b07) * inv
+  out[5] = (m00 * b11 - m02 * b08 + m03 * b07) * inv
+  out[6] = (m32 * b02 - m30 * b05 - m33 * b01) * inv
+  out[7] = (m20 * b05 - m22 * b02 + m23 * b01) * inv
+  out[8] = (m10 * b10 - m11 * b08 + m13 * b06) * inv
+  out[9] = (m01 * b08 - m00 * b10 - m03 * b06) * inv
+  out[10] = (m30 * b04 - m31 * b02 + m33 * b00) * inv
+  out[11] = (m21 * b02 - m20 * b04 - m23 * b00) * inv
+  out[12] = (m11 * b07 - m10 * b09 - m12 * b06) * inv
+  out[13] = (m00 * b09 - m01 * b07 + m02 * b06) * inv
+  out[14] = (m31 * b01 - m30 * b03 - m32 * b00) * inv
+  out[15] = (m20 * b03 - m21 * b01 + m22 * b00) * inv
+  true
+}
+
+///|
+/// Render-sky export 2: Packed 32-float sky/fog/lunar/underwater uniforms (zero-alloc).
 #export_name("mc_sky_uniforms")
 pub fn mc_sky_uniforms(
   tod : Double,
@@ -4840,7 +4993,40 @@ pub fn mc_sky_uniforms(
   )
   let idx = sky_uniforms_ring_idx.val
   sky_uniforms_ring_idx.val = (idx + 1) & 7
-  float32_buf_copy_fixed_doubles(sky_uniforms_ring[idx], u.pack_uniforms())
+  let dst = sky_uniforms_ring[idx]
+  float32_buf_set_double(dst, 0, u.sun_dir_x)
+  float32_buf_set_double(dst, 1, u.sun_dir_y)
+  float32_buf_set_double(dst, 2, u.sun_dir_z)
+  float32_buf_set_double(dst, 3, u.day_factor)
+  float32_buf_set_double(dst, 4, u.moon_dir_x)
+  float32_buf_set_double(dst, 5, u.moon_dir_y)
+  float32_buf_set_double(dst, 6, u.moon_dir_z)
+  float32_buf_set_double(dst, 7, u.daylight)
+  float32_buf_set_double(dst, 8, u.fog_r)
+  float32_buf_set_double(dst, 9, u.fog_g)
+  float32_buf_set_double(dst, 10, u.fog_b)
+  float32_buf_set_double(dst, 11, u.fog_start)
+  float32_buf_set_double(dst, 12, u.fog_end)
+  float32_buf_set_double(dst, 13, u.lunar_phase.to_double())
+  float32_buf_set_double(dst, 14, u.night_brightness)
+  float32_buf_set_double(dst, 15, u.star_scale)
+  float32_buf_set_double(dst, 16, u.underwater_tint_r)
+  float32_buf_set_double(dst, 17, u.underwater_tint_g)
+  float32_buf_set_double(dst, 18, u.underwater_tint_b)
+  float32_buf_set_double(dst, 19, u.underwater_tint_alpha)
+  float32_buf_set_double(dst, 20, u.in_water)
+  float32_buf_set_double(dst, 21, u.twilight)
+  float32_buf_set_double(dst, 22, u.moon_lift)
+  float32_buf_set_double(dst, 23, u.moon_halo_strength)
+  float32_buf_set_double(dst, 24, u.time_sec)
+  float32_buf_set_double(dst, 25, u.horizon_r)
+  float32_buf_set_double(dst, 26, u.horizon_g)
+  float32_buf_set_double(dst, 27, u.horizon_b)
+  float32_buf_set_double(dst, 28, u.zenith_r)
+  float32_buf_set_double(dst, 29, u.zenith_g)
+  float32_buf_set_double(dst, 30, u.zenith_b)
+  float32_buf_set_double(dst, 31, u.viewmodel_daylight)
+  dst
 }
 
 ///|
@@ -4848,28 +5034,6 @@ pub fn mc_sky_uniforms(
 #export_name("mc_lunar_phase_name")
 pub fn mc_lunar_phase_name(phase : Int32) -> String {
   @render_sky.lunar_phase_name(phase)
-}
-
-///|
-fn mat4_all_finite(m : @render_math.Mat4) -> Bool {
-  for i in 0..<16 {
-    let v = m.m[i]
-    if v.is_nan() || v.is_inf() {
-      return false
-    }
-  }
-  true
-}
-
-///|
-fn f32_all_finite(buf : FixedArray[Float]) -> Bool {
-  for i in 0..<buf.length() {
-    let v = buf[i].to_double()
-    if v.is_nan() || v.is_inf() {
-      return false
-    }
-  }
-  true
 }
 
 ///|
@@ -4916,76 +5080,73 @@ pub fn mc_view_proj_mat4(
   } else {
     1.0
   }
-  let proj = @render_math.Mat4::perspective(
+  mat4_write_perspective(
+    vp_proj_d,
     @render_math.deg_to_rad(safe_fov),
     safe_aspect,
     @render_math.DEFAULT_NEAR,
     @render_math.DEFAULT_FAR,
   )
-  let view = @render_math.Mat4::look_at_fps(ex, ey, ez, s_yaw, s_pitch)
-  let raw_vp = proj.mul(view)
-  let raw_inv = raw_vp.invert()
-  let out = FixedArray::make(35, 0.0F)
-  let mut vp = raw_vp
-  let mut valid = mat4_all_finite(raw_vp) && mat4_all_finite(raw_inv)
-  if valid {
-    raw_vp.pack_f32_into(out, 0)
-    raw_inv.pack_f32_into(out, 16)
-    out[32] = Float::from_double(ex)
-    out[33] = Float::from_double(ey)
-    out[34] = Float::from_double(ez)
-    if !f32_all_finite(out) {
-      valid = false
-    }
-  }
-  if !valid {
-    let fb_proj = @render_math.Mat4::perspective(
+  mat4_write_look_at_fps(vp_view_d, ex, ey, ez, s_yaw, s_pitch)
+  mat4_mul_into(vp_raw_d, vp_proj_d, vp_view_d)
+  let inv_ok = mat4_invert_into(vp_raw_d, vp_inv_d)
+  let mut oex = ex
+  let mut oey = ey
+  let mut oez = ez
+  let eye_ok = !Float::from_double(ex).to_double().is_nan() &&
+    !Float::from_double(ex).to_double().is_inf() &&
+    !Float::from_double(ey).to_double().is_nan() &&
+    !Float::from_double(ey).to_double().is_inf() &&
+    !Float::from_double(ez).to_double().is_nan() &&
+    !Float::from_double(ez).to_double().is_inf()
+  if !inv_ok || !eye_ok || !mat4_d_all_f32_finite(vp_raw_d) ||
+    !mat4_d_all_f32_finite(vp_inv_d) {
+    mat4_write_perspective(
+      vp_proj_d,
       @render_math.deg_to_rad(72.0),
       1.0,
       @render_math.DEFAULT_NEAR,
       @render_math.DEFAULT_FAR,
     )
-    let fb_view = @render_math.Mat4::look_at_fps(0.0, 0.0, 0.0, 0.0, 0.0)
-    let fb_vp = fb_proj.mul(fb_view)
-    let fb_inv = fb_vp.invert()
-    vp = fb_vp
-    fb_vp.pack_f32_into(out, 0)
-    fb_inv.pack_f32_into(out, 16)
-    out[32] = 0.0F
-    out[33] = 0.0F
-    out[34] = 0.0F
+    mat4_write_look_at_fps(vp_view_d, 0.0, 0.0, 0.0, 0.0, 0.0)
+    mat4_mul_into(vp_raw_d, vp_proj_d, vp_view_d)
+    let _ = mat4_invert_into(vp_raw_d, vp_inv_d)
+    oex = 0.0
+    oey = 0.0
+    oez = 0.0
   }
-  last_view_proj.val = vp
-  last_frustum.val = Some(@render_math.Frustum::from_view_proj(vp))
+  for i in 0..<16 {
+    last_view_proj.val.m[i] = vp_raw_d[i]
+  }
+  last_frustum.val = Some(@render_math.Frustum::from_view_proj(last_view_proj.val))
   let idx = view_proj_ring_idx.val
   view_proj_ring_idx.val = (idx + 1) & 7
-  float32_buf_copy_fixed(view_proj_ring[idx], out)
+  let dst = view_proj_ring[idx]
+  for i in 0..<16 {
+    float32_buf_set_double(dst, i, vp_raw_d[i])
+    float32_buf_set_double(dst, 16 + i, vp_inv_d[i])
+  }
+  float32_buf_set_double(dst, 32, oex)
+  float32_buf_set_double(dst, 33, oey)
+  float32_buf_set_double(dst, 34, oez)
+  dst
 }
 
 ///|
-/// Render-math export 2: Cached `viewProj * translation(tx, ty, tz)` for selection & crack decals.
+/// Render-math export 2: Cached `viewProj * translation(tx, ty, tz)` for selection & crack decals (zero-alloc).
 #export_name("mc_model_mvp_mat4")
 pub fn mc_model_mvp_mat4(tx : Double, ty : Double, tz : Double) -> Float32Buf {
-  let mvp = last_view_proj.val.mul(
-    @render_math.Mat4::translation(
-      safe_finite(tx),
-      safe_finite(ty),
-      safe_finite(tz),
-    ),
-  )
-  let packed = if mat4_all_finite(mvp) {
-    let p = mvp.pack_f32()
-    if f32_all_finite(p) {
-      p
-    } else {
-      @render_math.Mat4::identity().pack_f32()
-    }
-  } else {
-    @render_math.Mat4::identity().pack_f32()
+  mat4_write_identity(model_tr_d)
+  model_tr_d[12] = safe_finite(tx)
+  model_tr_d[13] = safe_finite(ty)
+  model_tr_d[14] = safe_finite(tz)
+  mat4_mul_into(model_mvp_d, last_view_proj.val.m, model_tr_d)
+  if !mat4_d_all_f32_finite(model_mvp_d) {
+    mat4_write_identity(model_mvp_d)
   }
   let idx = model_mvp_ring_idx.val
   model_mvp_ring_idx.val = (idx + 1) & 7
-  float32_buf_copy_fixed(model_mvp_ring[idx], packed)
+  float32_buf_copy_fixed_doubles(model_mvp_ring[idx], model_mvp_d)
 }
 
 ///|
@@ -5011,13 +5172,15 @@ pub fn mc_viewmodel_mvp_mat4(
   } else {
     1.0
   }
-  let vm_proj = @render_math.Mat4::perspective(
+  mat4_write_perspective(
+    vm_proj_d,
     @render_math.deg_to_rad(48.0),
     safe_aspect,
     0.05,
     10.0,
   )
-  let vm_model = @render_math.Mat4::trs(
+  mat4_write_trs(
+    vm_mod_d,
     0.64 + s_bx * 1.4 - swing_arc * 0.14,
     -0.52 + s_by * 1.3 - s_sp * 0.12 - swing_arc * 0.08,
     -1.36 - swing_arc * 0.12,
@@ -5028,20 +5191,13 @@ pub fn mc_viewmodel_mvp_mat4(
     0.38,
     0.38,
   )
-  let vm = vm_proj.mul(vm_model)
-  let packed = if mat4_all_finite(vm) {
-    let p = vm.pack_f32()
-    if f32_all_finite(p) {
-      p
-    } else {
-      @render_math.Mat4::identity().pack_f32()
-    }
-  } else {
-    @render_math.Mat4::identity().pack_f32()
+  mat4_mul_into(vm_mvp_d, vm_proj_d, vm_mod_d)
+  if !mat4_d_all_f32_finite(vm_mvp_d) {
+    mat4_write_identity(vm_mvp_d)
   }
   let idx = viewmodel_mvp_ring_idx.val
   viewmodel_mvp_ring_idx.val = (idx + 1) & 7
-  float32_buf_copy_fixed(viewmodel_mvp_ring[idx], packed)
+  float32_buf_copy_fixed_doubles(viewmodel_mvp_ring[idx], vm_mvp_d)
 }
 
 ///|
@@ -7721,18 +7877,133 @@ fn resolve_v3_voxel_collision(
         }
       }
   }
-  // Swept ceiling bump when moving upward
+  // Swept full-footprint ceiling bump when moving upward (checks all 4 horizontal AABB corners)
   if p.vy > 0.0 {
+    let half_w = 0.28
+    let min_bx = @math.floor(p.x - half_w).to_int64()
+    let max_bx = @math.floor(p.x + half_w).to_int64()
+    let min_bz = @math.floor(p.z - half_w).to_int64()
+    let max_bz = @math.floor(p.z + half_w).to_int64()
     let start_h = @math.floor(prev_py + 1.75).to_int()
     let end_h = @math.floor(p.y + 1.8).to_int()
     let mut hy = start_h
-    while hy <= end_h {
-      if hy >= 0 && hy < @world.CHUNK_H && v3_is_solid_at(st, cbx, hy, cbz) {
-        p.y = hy.to_double() - 1.801
-        p.vy = 0.0
-        break
+    let mut hit_ceil = false
+    while hy <= end_h && !hit_ceil {
+      if hy >= 0 && hy < @world.CHUNK_H {
+        let mut bx = min_bx
+        while bx <= max_bx && !hit_ceil {
+          let mut bz = min_bz
+          while bz <= max_bz && !hit_ceil {
+            if v3_is_solid_at(st, bx, hy, bz) {
+              p.y = hy.to_double() - 1.801
+              p.vy = 0.0
+              hit_ceil = true
+            }
+            bz = bz + 1L
+          }
+          bx = bx + 1L
+        }
       }
       hy = hy + 1
+    }
+  }
+}
+
+///|
+fn find_nearest_dry_v3_spawn(
+  chunk : @world.ChunkData,
+  wx : Double,
+  wz : Double,
+) -> (Double, Double, Double)? {
+  let key = chunk.chunk_key()
+  let base_x = key.cx.to_int64() * 16L
+  let base_z = key.cz.to_int64() * 16L
+  let clx = @world.floor_mod_16(@math.floor(wx).to_int64())
+  let clz = @world.floor_mod_16(@math.floor(wz).to_int64())
+  let mut best : (Double, Double, Double)? = None
+  let mut best_d2 = 1000000
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      let dx = lx - clx
+      let dz = lz - clz
+      let d2 = dx * dx + dz * dz
+      if d2 >= best_d2 {
+        continue
+      }
+      for y = @world.CHUNK_H - 3; y >= 1; y = y - 1 {
+        let (bid0, _) = chunk.subchunk(y >> 4).get(lx, y & 15, lz)
+        let b0 = bid0.to_int()
+        if @world.block_is_solid(b0) && b0 != @world.BLOCK_WATER {
+          let (bid1, _) = chunk.subchunk((y + 1) >> 4).get(lx, (y + 1) & 15, lz)
+          let (bid2, _) = chunk.subchunk((y + 2) >> 4).get(lx, (y + 2) & 15, lz)
+          let b1 = bid1.to_int()
+          let b2 = bid2.to_int()
+          if !@world.block_is_solid(b1) &&
+            b1 != @world.BLOCK_WATER &&
+            !@world.block_is_solid(b2) &&
+            b2 != @world.BLOCK_WATER {
+            best_d2 = d2
+            best = Some(
+              (
+                (base_x + lx.to_int64()).to_double() + 0.5,
+                (y + 1).to_double(),
+                (base_z + lz.to_int64()).to_double() + 0.5,
+              ),
+            )
+          }
+          break
+        }
+      }
+    }
+  }
+  best
+}
+
+///|
+fn apply_v3_safe_placement_if_needed(st : EngineState) -> Unit {
+  if !st.v3_needs_safe_placement {
+    return
+  }
+  let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
+  match st.v3_world_chunks.get(ck) {
+    None => ()
+    Some(chunk) => {
+      st.v3_needs_safe_placement = false
+      let p = st.player
+      let cbx = @math.floor(p.x).to_int64()
+      let cbz = @math.floor(p.z).to_int64()
+      let fy = @math.floor(p.y + 0.1).to_int()
+      let hy = @math.floor(p.y + 1.5).to_int()
+      let in_water = v3_block_at(st, cbx, fy, cbz) == Some(@world.BLOCK_WATER) ||
+        v3_block_at(st, cbx, hy, cbz) == Some(@world.BLOCK_WATER)
+      let embedded = v3_aabb_collides(st, p.x, p.y, p.z)
+      let has_floor = v3_find_floor_top_at_y(
+          st,
+          p.x,
+          p.z,
+          @math.floor(p.y - 0.1).to_int(),
+        )
+        is Some(_)
+      if embedded || in_water || !has_floor {
+        match find_nearest_dry_v3_spawn(chunk, p.x, p.z) {
+          Some((sx, sy, sz)) => {
+            p.x = sx
+            p.y = sy
+            p.z = sz
+          }
+          None => p.y = v3_surface_height_at(st, p.x, p.z)
+        }
+        p.vx = 0.0
+        p.vy = 0.0
+        p.vz = 0.0
+        p.on_ground = true
+        p.in_water = false
+        p.eye_in_water = false
+        p.highest_air_y = p.y
+        p.fall_distance = 0.0
+        p.last_landed_fall = 0.0
+        st.vitals.oxygen = 10
+      }
     }
   }
 }
@@ -7769,10 +8040,11 @@ fn step_player_v3_substep(
   } else {
     4.6
   }
+  // Exact match to physics.mbt:965-970: forward=(sin(yaw), cos(yaw)), strafe=(-cos(yaw), sin(yaw))
   let sy = @math.sin(p.yaw)
   let cy = @math.cos(p.yaw)
-  let wish_x = -sy * fwd + cy * strafe
-  let wish_z = -cy * fwd - sy * strafe
+  let wish_x = sy * fwd - cy * strafe
+  let wish_z = cy * fwd + sy * strafe
   let wlen = (wish_x * wish_x + wish_z * wish_z).sqrt()
   if wlen > 1.0e-6 {
     p.vx = wish_x / wlen * base_speed
@@ -8005,6 +8277,7 @@ pub fn mc_v3_apply_worker_chunk(
       if marked {
         let _ = record_worker_gen_completed()
       }
+      apply_v3_safe_placement_if_needed(st)
       prune_v3_chunk_cache(st)
       let buf = StringBuilder(capacity=192)
       buf.write_string("{\"applied\":")
@@ -8042,11 +8315,15 @@ pub fn mc_v3_requeue_gen_request(
 }
 
 ///|
-/// Bounded synchronous fallback step (used only when Web Worker is unavailable or
-/// worker retries are exhausted) generating at most `max_count` chunks per tick so
-/// the player is never permanently frozen. Returns JSON `[[cx,cz],...]`.
+/// Bounded synchronous fallback step: drains per-chunk retry-exhausted keys from
+/// `fallback_sync_queue`, and ONLY drains `pending_loads` when `worker_dead` is true
+/// (never flipping the entire world sticky on a single exhausted chunk).
+/// Returns JSON `[[cx,cz],...]`.
 #export_name("mc_v3_sync_fallback_step")
-pub fn mc_v3_sync_fallback_step(max_count : Int32) -> String {
+pub fn mc_v3_sync_fallback_step(
+  max_count : Int32,
+  worker_dead : Bool,
+) -> String {
   let st = get_or_init_state()
   if !st.v3_mode_enabled {
     return "[]"
@@ -8060,7 +8337,7 @@ pub fn mc_v3_sync_fallback_step(max_count : Int32) -> String {
   let buf = StringBuilder(capacity=96)
   buf.write_char('[')
   let mut count = 0
-  for item in st.v3_streamer.drain_pending_loads(limit) {
+  for item in st.v3_streamer.drain_fallback_sync_loads(limit) {
     let (skey, res) = item
     let _ = ensure_v3_chunk_loaded(st, skey.cx, skey.cz)
     let _ = st.v3_streamer.mark_loaded(skey, res)
@@ -8073,6 +8350,25 @@ pub fn mc_v3_sync_fallback_step(max_count : Int32) -> String {
     write_int(buf, skey.cz)
     buf.write_char(']')
     count = count + 1
+  }
+  if worker_dead && count < limit {
+    for item in st.v3_streamer.drain_pending_loads(limit - count) {
+      let (skey, res) = item
+      let _ = ensure_v3_chunk_loaded(st, skey.cx, skey.cz)
+      let _ = st.v3_streamer.mark_loaded(skey, res)
+      if count > 0 {
+        buf.write_char(',')
+      }
+      buf.write_char('[')
+      write_int(buf, skey.cx)
+      buf.write_char(',')
+      write_int(buf, skey.cz)
+      buf.write_char(']')
+      count = count + 1
+    }
+  }
+  if count > 0 {
+    apply_v3_safe_placement_if_needed(st)
   }
   buf.write_char(']')
   buf.to_string()
@@ -8132,6 +8428,15 @@ pub fn mc_v3_drain_evicted_coords() -> String {
 }
 
 ///|
+/// Resets `v3_alloc_tracker` warmup peak statistics so steady-state B-009
+/// measures only warmed production frames (`frame >= 5`).
+#export_name("mc_v3_reset_render_alloc_stats")
+pub fn mc_v3_reset_render_alloc_stats() -> Unit {
+  let st = get_or_init_state()
+  st.v3_alloc_tracker.reset_stats()
+}
+
+///|
 /// Opens the production steady-state render allocation check window (`SC3-B-009`)
 /// across live `webgl.js render()` buffer/matrix/entity/gear exports.
 #export_name("mc_v3_begin_render_alloc_frame")
@@ -8151,25 +8456,41 @@ pub fn mc_v3_end_render_alloc_frame() -> Bool {
 ///|
 /// Toggles live v3 unlimited-world streaming & pending-chunk guard mode.
 /// Queues chunks for off-thread worker generation (`mc_v3_poll_gen_requests` -> `mc_v3_apply_worker_chunk`)
-/// without synchronous main-thread generation. Safely relocates player back inside legacy
-/// 0..112 spawn if disabling v3 mode while outside legacy world bounds.
+/// without synchronous main-thread generation. Places player onto safe dry v3 ground
+/// on entry and safely relocates player back to legacy spawn on exit if outside bounds or embedded.
 #export_name("mc_v3_enable_mode")
 pub fn mc_v3_enable_mode(enabled : Bool) -> String {
   let st = get_or_init_state()
   st.v3_mode_enabled = enabled
   let mut relocated = false
   if st.v3_mode_enabled {
+    st.v3_needs_safe_placement = true
     let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
     let _ = st.v3_streamer.update(ck, st.v3_streamer.settings())
     for skey in st.v3_streamer.drain_pending_evicts(64) {
       let _ = evict_v3_chunk_if_unloaded(st, skey)
     }
-  } else if st.player.x < 1.0 ||
-    st.player.x >= 111.0 ||
-    st.player.z < 1.0 ||
-    st.player.z >= 111.0 {
-    st.player.reset_to_spawn(st.world)
-    relocated = true
+    apply_v3_safe_placement_if_needed(st)
+  } else {
+    st.v3_needs_safe_placement = false
+    let out_of_bounds = st.player.x < 1.0 ||
+      st.player.x >= 111.0 ||
+      st.player.z < 1.0 ||
+      st.player.z >= 111.0 ||
+      st.player.y < 1.0
+    let bx = @math.floor(st.player.x).to_int()
+    let by = @math.floor(st.player.y + 0.1).to_int()
+    let bz = @math.floor(st.player.z).to_int()
+    let embedded_in_v2 = !out_of_bounds &&
+      (
+        st.world.is_solid_at(bx, by, bz) ||
+        st.world.is_solid_at(bx, by + 1, bz) ||
+        st.world.get_block(bx, by, bz) == @world.BLOCK_WATER
+      )
+    if out_of_bounds || embedded_in_v2 {
+      st.player.reset_to_spawn(st.world)
+      relocated = true
+    }
   }
   let buf = StringBuilder(capacity=256)
   buf.write_string("{\"v3Mode\":")

@@ -438,12 +438,28 @@ test "SC3-A-019 ChunkStreamer tracks in_flight in pending_load_count and requeue
     assert_eq(streamer.in_flight_count(), 1)
   }
 
-  // 4th failure exhausts max_retries=3 and returns false
+  // 4th failure exhausts max_retries=3 -> moves to fallback_sync_queue (never dropped!)
+  // and remains counted in pending_load_count() until drained & loaded.
   assert_false(streamer.requeue_failed_load(k.cx, k.cz, res, 3))
   assert_eq(streamer.in_flight_count(), 0)
-  // Marking loaded clears in_flight and retry_count cleanly
+  assert_eq(streamer.fallback_sync_count(), 1)
+  assert_eq(streamer.pending_load_count(), 9)
+  let fb = streamer.drain_fallback_sync_loads(4)
+  assert_eq(fb, [(k, res)])
+  assert_eq(streamer.fallback_sync_count(), 0)
+  assert_eq(streamer.in_flight_count(), 1)
+  assert_eq(streamer.pending_load_count(), 9)
+
+  // clear_in_flight_to_pending returns an in-flight chunk to pending_loads without incrementing retries
+  assert_true(streamer.clear_in_flight_to_pending(k.cx, k.cz, res))
+  assert_eq(streamer.retry_count_of(k), 3)
+  assert_eq(streamer.in_flight_count(), 0)
+  assert_eq(streamer.pending_load_count(), 9)
+
+  // Marking loaded clears pending_loads, in_flight, fallback_sync_queue, and retry_count cleanly
   assert_true(streamer.mark_loaded(k, res))
   assert_eq(streamer.retry_count_of(k), 0)
+  assert_eq(streamer.fallback_sync_count(), 0)
   assert_eq(streamer.pending_load_count(), 8)
 }
 

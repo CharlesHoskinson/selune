@@ -157,7 +157,13 @@ export class GenWorkerClient {
     this._inFlight = new Map();
     this._worker = null;
     this._startupError = null;
+    this._workerDead = false;
+    this._workerError = null;
     this._terminated = false;
+    this.genTimeoutMs =
+      Number.isFinite(opts.genTimeoutMs) && opts.genTimeoutMs > 0
+        ? opts.genTimeoutMs
+        : 4000;
     this._initWorker();
   }
 
@@ -177,19 +183,27 @@ export class GenWorkerClient {
       this._worker.onmessage = (event) => this._handleMessage(event?.data);
       this._worker.onerror = (event) => {
         const msg = event?.message || "Generation worker crashed.";
-        this._failAllInFlight(`Worker error: ${msg}`);
+        this._workerDead = true;
+        this._workerError = `Worker error: ${msg}`;
+        this._failAllInFlight(this._workerError);
       };
       this._worker.onmessageerror = () => {
         this._failAllInFlight("Generation worker message deserialization error.");
       };
     } catch (err) {
       this._worker = null;
+      this._workerDead = true;
       this._startupError = String(err?.message || err || "Failed to start generation worker.");
     }
   }
 
   get isAvailable() {
-    return !this._terminated && this._worker !== null && this._startupError === null;
+    return (
+      !this._terminated &&
+      !this._workerDead &&
+      this._worker !== null &&
+      this._startupError === null
+    );
   }
 
   get startupError() {
@@ -261,7 +275,7 @@ export class GenWorkerClient {
         cx: x,
         cz: z,
         residency,
-        error: this._startupError || "Generation worker unavailable.",
+        error: this._workerError || this._startupError || "Generation worker unavailable.",
       });
     }
 
@@ -282,8 +296,41 @@ export class GenWorkerClient {
     }
 
     this.activeResidency.set(key, residency);
+    const reqTimeoutMs =
+      opts && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0
+        ? opts.timeoutMs
+        : this.genTimeoutMs;
     return new Promise((resolve) => {
-      this._inFlight.set(key, { worldId, cx: x, cz: z, residency, resolve });
+      let timer = null;
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        resolve(result);
+      };
+      const entry = { worldId, cx: x, cz: z, residency, resolve: finish };
+      this._inFlight.set(key, entry);
+      if (Number.isFinite(reqTimeoutMs) && reqTimeoutMs > 0) {
+        timer = setTimeout(() => {
+          timer = null;
+          if (this._inFlight.get(key) === entry) {
+            this._inFlight.delete(key);
+          }
+          finish({
+            ok: false,
+            worldId,
+            cx: x,
+            cz: z,
+            residency,
+            error: "timeout",
+          });
+        }, reqTimeoutMs);
+        if (timer && typeof timer.unref === "function") timer.unref();
+      }
       try {
         this._worker.postMessage({
           type: "gen_request",
@@ -295,8 +342,10 @@ export class GenWorkerClient {
           residency,
         });
       } catch (err) {
-        this._inFlight.delete(key);
-        resolve({
+        if (this._inFlight.get(key) === entry) {
+          this._inFlight.delete(key);
+        }
+        finish({
           ok: false,
           worldId,
           cx: x,

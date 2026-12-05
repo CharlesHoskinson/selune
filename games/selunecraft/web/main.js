@@ -25,7 +25,6 @@ let v3ActiveWorldId = "default";
 let v3AdapterReadyPromise = Promise.resolve(null);
 const v3InFlightGenKeys = new Set();
 const v3CompletedQueue = [];
-let v3WorkerSyncFallback = false;
 let v3InstancedBatches = [];
 const _renderOpts = {
   yaw: 0,
@@ -51,7 +50,6 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
   v3RegionStore = null;
   v3InFlightGenKeys.clear();
   v3CompletedQueue.length = 0;
-  v3WorkerSyncFallback = false;
   if (v3GenClient && typeof v3GenClient.terminate === "function") {
     try { v3GenClient.terminate(); } catch { /* ignore */ }
   }
@@ -62,7 +60,7 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
     if (typeof Worker === "function") {
       const seedParts = splitSeedU64(seedStr ?? state?.seed ?? currentSeed ?? "42");
       v3GenClient = new GenWorkerClient({
-        workerUrl: new URL("./gen_worker.js?v=20261205rc5", import.meta.url),
+        workerUrl: new URL("./gen_worker.js?v=20261205rc6", import.meta.url),
         worldId: wid,
         seedLo: seedParts.lo,
         seedHi: seedParts.hi,
@@ -129,8 +127,17 @@ function drainV3CompletedQueue(maxPerFrame = 2) {
     const item = v3CompletedQueue.shift();
     if (!item || item.epoch !== v3WorldEpoch || item.wid !== v3ActiveWorldId) continue;
     const applied = safeJson(mbt.mc_v3_apply_worker_chunk(item.cx, item.cz, item.resStr, item.bytes), null);
-    if (applied?.applied && renderer?.usePackedVertices) {
-      uploadV3PackedChunk(item.cx, item.cz);
+    if (applied?.applied) {
+      if (renderer?.usePackedVertices) {
+        uploadV3PackedChunk(item.cx, item.cz);
+      }
+    } else if (
+      applied?.reason &&
+      applied.reason !== "stale_residency" &&
+      typeof mbt.mc_v3_requeue_gen_request === "function"
+    ) {
+      // Decode/header corruption failure: requeue cleanly (RC6-L1)
+      mbt.mc_v3_requeue_gen_request(item.cx, item.cz, item.resStr);
     }
     appliedCount++;
   }
@@ -140,18 +147,18 @@ function drainV3CompletedQueue(maxPerFrame = 2) {
 function dispatchV3WorkerLoads(maxCount = 4) {
   drainV3EvictedVaos();
   drainV3CompletedQueue(2);
-  // No-Worker or exhausted-retry bounded sync fallback (1 chunk/tick so player never freezes)
-  if (!v3GenClient || typeof v3GenClient.requestChunk !== "function" || v3WorkerSyncFallback) {
-    if (typeof mbt.mc_v3_sync_fallback_step === "function") {
-      const done = safeJson(mbt.mc_v3_sync_fallback_step(1), []);
-      if (Array.isArray(done) && renderer?.usePackedVertices) {
-        for (let i = 0; i < done.length; i++) {
-          const pair = done[i];
-          if (Array.isArray(pair) && pair.length >= 2) uploadV3PackedChunk(pair[0] | 0, pair[1] | 0);
-        }
+  const workerDead = !v3GenClient || typeof v3GenClient.requestChunk !== "function" || v3GenClient.isAvailable === false;
+  // Drain per-chunk fallback queue (or pending_loads when worker is unavailable/dead)
+  if (typeof mbt.mc_v3_sync_fallback_step === "function") {
+    const done = safeJson(mbt.mc_v3_sync_fallback_step(1, workerDead), []);
+    if (Array.isArray(done) && done.length > 0 && renderer?.usePackedVertices) {
+      for (let i = 0; i < done.length; i++) {
+        const pair = done[i];
+        if (Array.isArray(pair) && pair.length >= 2) uploadV3PackedChunk(pair[0] | 0, pair[1] | 0);
       }
-      return Array.isArray(done) ? done.length : 0;
     }
+    if (workerDead) return Array.isArray(done) ? done.length : 0;
+  } else if (workerDead) {
     return 0;
   }
   if (typeof mbt.mc_v3_poll_gen_requests !== "function" || typeof mbt.mc_v3_apply_worker_chunk !== "function") return 0;
@@ -164,10 +171,8 @@ function dispatchV3WorkerLoads(maxCount = 4) {
   const handleFailure = (cx, cz, resStr) => {
     if (myEpoch !== v3WorldEpoch || wid !== v3ActiveWorldId) return;
     if (typeof mbt.mc_v3_requeue_gen_request === "function") {
-      const requeued = Boolean(mbt.mc_v3_requeue_gen_request(cx, cz, resStr));
-      if (!requeued) v3WorkerSyncFallback = true;
-    } else {
-      v3WorkerSyncFallback = true;
+      // Moves exhausted key into per-chunk fallback_sync_queue without flipping the whole world sticky
+      mbt.mc_v3_requeue_gen_request(cx, cz, resStr);
     }
   };
   for (let i = 0; i < reqs.length; i++) {

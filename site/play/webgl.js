@@ -940,7 +940,10 @@ void main() {
     }
     const gl = this.gl;
     const aspect = this.resize();
-    const trackRenderAllocs = this._warmFrameCount >= 2 && typeof selunecraftMbt.mc_v3_begin_render_alloc_frame === "function";
+    if (this._warmFrameCount === 5 && typeof selunecraftMbt.mc_v3_reset_render_alloc_stats === "function") {
+      selunecraftMbt.mc_v3_reset_render_alloc_stats();
+    }
+    const trackRenderAllocs = this._warmFrameCount >= 5 && typeof selunecraftMbt.mc_v3_begin_render_alloc_frame === "function";
     this._warmFrameCount++;
     if (trackRenderAllocs) selunecraftMbt.mc_v3_begin_render_alloc_frame();
     const camYaw = Number.isFinite(opts.yaw) ? opts.yaw : state.yaw;

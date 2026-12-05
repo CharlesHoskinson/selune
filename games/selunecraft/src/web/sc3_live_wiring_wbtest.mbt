@@ -103,8 +103,15 @@ test "SC3-V3-LIVE: exported v3 bridge streamer, digest, packed mesh, forge, and 
   assert_true(st.v3_streamer.loaded_count() > loaded_before)
   assert_true(st.v3_streamer.pending_load_count() < pending_before)
 
-  // Steady-state frame allocation tracker stays clean across live mc_step ticks
+  // Steady-state frame allocation tracker stays clean across live render exports
   let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  let _ = mc_view_proj_mat4(56.5, 22.0, 56.5, 0.0, 0.0, 72.0, 1.6, 0.0, 0.0)
+  let _ = mc_sky_uniforms(0.25, 0, -1.0, false, 96.0, 1.0)
+  mc_v3_reset_render_alloc_stats()
+  mc_v3_begin_render_alloc_frame()
+  let _ = mc_view_proj_mat4(56.5, 22.0, 56.5, 0.0, 0.0, 72.0, 1.6, 0.0, 0.0)
+  let _ = mc_sky_uniforms(0.25, 0, -1.0, false, 96.0, 1.0)
+  assert_true(mc_v3_end_render_alloc_frame())
   assert_true(st.v3_alloc_tracker.is_clean())
   assert_true(st.v3_alloc_tracker.checked_frames() > 0)
 }
@@ -200,7 +207,7 @@ test "SC3-RC5: mc_step swept dt=0.1s fall, inside-7x7 v3 floor, shrine mask=15, 
   assert_true(mc_v3_resident_chunk_coords().contains("[3,3]"))
   // 2. Worker failure requeue & bounded sync fallback
   let _ = mc_v3_poll_gen_requests(1)
-  let _ = mc_v3_sync_fallback_step(1)
+  let _ = mc_v3_sync_fallback_step(1, true)
   // 3. Safe toggle-off relocation when player is outside legacy 0..112
   st.player.x = -240.0
   st.player.z = 320.0
@@ -221,4 +228,79 @@ test "SC3-RC5: mc_step swept dt=0.1s fall, inside-7x7 v3 floor, shrine mask=15, 
   mc_pack_entities(1.0)
   let _ = mc_gear_mvp_mat4(12, 1.6, 0.0, 0.0, 0.0, 0.0, 1.0, 0)
   assert_true(mc_v3_end_render_alloc_frame())
+}
+
+///|
+test "SC3-RC6: v3 movement sign, seed-42 dry spawn 400-tick survival, edge ceiling sweep, per-chunk fallback & emitterId" {
+  // 1. Seed-42 Survival mode: enter v3, feed real center chunk, run 400 idle ticks -> alive with hp=20, oxygen=10
+  let _ = mc_new_world(0, 42, 0, 0)
+  let st = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
+  let seed_lo = (st.world.seed & 0xFFFFFFFFUL).to_uint().reinterpret_as_int()
+  let seed_hi = ((st.world.seed >> 32) & 0xFFFFFFFFUL)
+    .to_uint()
+    .reinterpret_as_int()
+  let res = match st.v3_streamer.residency_of(ck) {
+    Some(r) => r
+    None => 1L
+  }
+  let payload = mc_gen_chunk(seed_lo, seed_hi, ck.cx, ck.cz, res)
+  let applied = mc_v3_apply_worker_chunk(ck.cx, ck.cz, res.to_string(), payload)
+  assert_true(applied.contains("\"applied\":true"))
+  for _ in 0..<400 {
+    let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  }
+  assert_true(!st.vitals.dead)
+  assert_eq(st.vitals.health, 20)
+  assert_eq(st.vitals.oxygen, 10)
+
+  // 2. V3 movement sign matches v2 physics.mbt: at yaw=0, fwd=1 -> dz > 0; strafe=1 -> dx < 0
+  let flat_ck : StreamChunkKey = { cx: 5, cz: 5 }
+  let flat_chunk = @world.ChunkData::empty(@world.ChunkKey::new(5, 5))
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      flat_chunk.subchunk(1).set(lx, 4, lz, @world.BLOCK_STONE.to_byte(), b'\x00')
+    }
+  }
+  st.v3_world_chunks[flat_ck] = flat_chunk
+  if st.v3_streamer.residency_of(flat_ck) is Some(fr) {
+    let _ = st.v3_streamer.mark_loaded(flat_ck, fr)
+  }
+  st.player.x = 88.0
+  st.player.z = 88.0
+  st.player.y = 21.0
+  st.player.yaw = 0.0
+  st.player.vy = 0.0
+  st.player.on_ground = true
+  let z0 = st.player.z
+  let _ = mc_step(0.05, 1.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  assert_true(st.player.z > z0)
+  let x0 = st.player.x
+  let _ = mc_step(0.05, 0.0, 1.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  assert_true(st.player.x < x0)
+
+  // 3. Full-footprint edge-overlap upward ceiling check: block at (9, 23, 8) overlaps right edge of x=88.85
+  flat_chunk.subchunk(1).set(9, 7, 8, @world.BLOCK_STONE.to_byte(), b'\x00')
+  st.player.x = 88.85
+  st.player.z = 88.5
+  st.player.y = 21.35
+  st.player.vy = 8.0
+  st.player.on_ground = false
+  resolve_v3_voxel_collision(st, st.player, 88.85, 88.5, prev_py=21.0)
+  assert_eq(st.player.vy, 0.0)
+  assert_true(st.player.y < 21.25)
+
+  // 4. Safe toggle-off relocation when embedded in solid v2 stone INSIDE 1..111
+  st.player.x = 56.5
+  st.player.z = 56.5
+  st.player.y = 5.0
+  let off_in = mc_v3_enable_mode(false)
+  assert_true(off_in.contains("\"relocated\":true"))
+  assert_true(st.player.y > 10.0)
+
+  // 5. Live per-emitter emitterId serialized in mc_audio_events
+  st.push_audio("hurt_impact", 56.5, 20.0, 56.5, emitter_id=7)
+  let ev_json = mc_audio_events()
+  assert_true(ev_json.contains("\"emitterId\":7"))
 }
