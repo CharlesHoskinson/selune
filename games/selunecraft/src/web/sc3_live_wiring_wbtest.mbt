@@ -531,3 +531,227 @@ test "SC3-RC8: v3 survival mining isolation, overlay persistence, 64-bit DDA, dr
   assert_true(mc_v3_end_render_alloc_frame())
   assert_eq(plen, 24 * 8)
 }
+
+///|
+test "SC3-RC9: v3 chest/door isolation, 64-bit preview/HUD JSON, unloaded-origin no-hit, v3 drops, 0.30 toggle, 1->10->1 gear zero-alloc" {
+  // 1. V3 chest & door isolation from legacy v2 containers & door metadata
+  let _ = mc_new_world(0, 42, 1, 0) // Creative
+  let st = get_or_init_state()
+  let leg_chest_pos : @survival.BlockPos = { x: 56, y: 23, z: 56 }
+  let _ = st.world.set_block(56, 23, 56, @world.BLOCK_CHEST)
+  let leg_chest = st.chests.get_or_create(leg_chest_pos)
+  let _ = leg_chest.add_item(@survival.ItemId::MoonsteelSword, 1)
+  let _ = st.world.set_block(57, 23, 56, @world.BLOCK_DOOR)
+  let _ = st.world.set_meta(57, 23, 56, 0)
+
+  let _ = mc_v3_enable_mode(true)
+  let flat_ck : StreamChunkKey = { cx: 3, cz: 3 }
+  let flat_chunk = @world.ChunkData::empty(@world.ChunkKey::new(3, 3))
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      flat_chunk.subchunk(1).set(lx, 6, lz, @world.BLOCK_STONE.to_byte(), b'\x00')
+    }
+  }
+  flat_chunk.subchunk(1).set(8, 7, 8, @world.BLOCK_CHEST.to_byte(), b'\x00') // (56, 23, 56)
+  flat_chunk.subchunk(1).set(9, 7, 8, @world.BLOCK_DOOR.to_byte(), b'\x00') // (57, 23, 56)
+  st.v3_world_chunks[flat_ck] = flat_chunk
+  st.v3_needs_safe_placement = false
+
+  // Toggle v3 door at (57, 23, 56) -> updates v3_door_open, leaves v2 door meta untouched
+  st.player.x = 57.5
+  st.player.z = 56.5
+  st.player.y = 24.0
+  st.player.yaw = 0.0
+  st.player.pitch = -1.45
+  assert_eq(mc_use(), @world.BLOCK_DOOR)
+  let v3_door_pos : V3BlockPos = { x: 57L, y: 23, z: 56L }
+  assert_eq(st.v3_door_open.get(v3_door_pos), Some(true))
+  assert_eq(st.world.get_meta(57, 23, 56), 0)
+
+  // Open & break v3 chest at (56, 23, 56) -> legacy v2 chest & sword stay 100% intact
+  st.player.x = 56.5
+  st.player.z = 56.5
+  st.player.y = 24.0
+  st.player.pitch = -1.45
+  assert_eq(mc_use(), @world.BLOCK_CHEST)
+  assert_eq(mc_break(), @world.BLOCK_CHEST)
+  match st.chests.chests.get(leg_chest_pos) {
+    Some(c) => assert_eq(c.total_count(@survival.ItemId::MoonsteelSword), 1)
+    None => fail("legacy v2 chest was deleted by v3 chest break")
+  }
+
+  // 2. Full 64-bit Int64 preview & HUD JSON at x = 2147483656
+  let far_cx = 134217728
+  let far_ck : StreamChunkKey = { cx: far_cx, cz: 0 }
+  let far_chunk = @world.ChunkData::empty(@world.ChunkKey::new(far_cx, 0))
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      far_chunk.subchunk(1).set(lx, 7, lz, @world.BLOCK_STONE.to_byte(), b'\x00')
+    }
+  }
+  st.v3_world_chunks[far_ck] = far_chunk
+  st.player.x = 2147483656.5
+  st.player.z = 8.5
+  st.player.y = 24.0
+  let _ = mc_set_slot(0)
+  let hud64 = mc_step(0.02, 0.0, 0.0, 0.0, 0.0, -1.45, false, false, 0.0, 0)
+  assert_true(hud64.contains("\"bx\":2147483656"))
+  assert_true(hud64.contains("\"hitX\":2147483656"))
+  assert_true(hud64.contains("\"x\":2147483656"))
+
+  // 3. Unloaded-origin NO-HIT even when neighboring chunk has a solid wall 0.5 blocks away
+  let wall_ck : StreamChunkKey = { cx: 4, cz: 3 }
+  let wall_chunk = @world.ChunkData::empty(@world.ChunkKey::new(4, 3))
+  for y in 20..<28 {
+    wall_chunk.subchunk(y >> 4).set(0, y & 15, 8, @world.BLOCK_STONE.to_byte(), b'\x00')
+  }
+  st.v3_world_chunks[wall_ck] = wall_chunk
+  st.v3_world_chunks.remove(flat_ck)
+  st.player.x = 63.5
+  st.player.z = 56.5
+  st.player.y = 23.0
+  st.player.yaw = -@math.PI / 2.0 // look +X into chunk (4,3)
+  st.player.pitch = 0.0
+  let (origin_vh, origin_ray) = raycast_active_world_v3(st, RAY_MAX_DIST)
+  assert_true(!origin_vh.hit)
+  assert_true(!origin_ray.hit)
+
+  // 4. V3 dropped item falls through conflicting legacy v2 marble to v3 floor y=24, and suspends in unloaded v3 chunk
+  let _ = mc_new_world(0, 42, 0, 0) // Survival
+  let std = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let floor_chunk = @world.ChunkData::empty(@world.ChunkKey::new(3, 3))
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      floor_chunk.subchunk(1).set(lx, 7, lz, @world.BLOCK_STONE.to_byte(), b'\x00') // y=23
+    }
+  }
+  std.v3_world_chunks[flat_ck] = floor_chunk
+  std.v3_needs_safe_placement = false
+  // Conflicting legacy v2 marble at y=25 directly below drop spawn y=26.2
+  let _ = std.world.set_block(56, 25, 56, @world.BLOCK_MARBLE)
+  std.player.x = 50.5
+  std.player.z = 50.5
+  std.player.y = 24.0
+  let drop_idx = std.entities.spawn_item(
+    {
+      item: @survival.ItemId::Dirt,
+      count: 1,
+      durability: 0,
+      x: 56.5,
+      y: 26.2,
+      z: 56.5,
+    },
+    pickup_delay_ms=10000,
+  )
+  match std.entities.items[drop_idx] {
+    Some(it) => {
+      it.vx = 0.0
+      it.vy = 0.0
+      it.vz = 0.0
+    }
+    None => fail("failed to spawn v3 test drop")
+  }
+  for _ in 0..<40 {
+    let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  }
+  match std.entities.items[drop_idx] {
+    Some(it) => assert_true(it.y >= 23.9 && it.y <= 24.2)
+    None => fail("v3 drop vanished unexpectedly")
+  }
+  // Suspend over unloaded v3 chunk
+  std.v3_world_chunks.remove(flat_ck)
+  match std.entities.items[drop_idx] {
+    Some(it) => {
+      it.y = 27.0
+      it.vy = -5.0
+    }
+    None => ()
+  }
+  for _ in 0..<10 {
+    let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  }
+  match std.entities.items[drop_idx] {
+    Some(it) => assert_true((it.y - 27.0).abs() < 0.01)
+    None => fail("suspended drop vanished unexpectedly")
+  }
+
+  // 5. Exact legacy 0.30 half-width toggle-off at x=34.71 against pillar at x=35
+  let _ = mc_new_world(0, 42, 0, 0)
+  let st35 = get_or_init_state()
+  for y in 18..<23 {
+    let _ = st35.world.set_block(35, y, 64, @world.BLOCK_STONE)
+  }
+  let _ = mc_v3_enable_mode(true)
+  st35.player.x = 34.71
+  st35.player.z = 64.5
+  st35.player.y = 20.0
+  let off35 = mc_v3_enable_mode(false)
+  assert_true(off35.contains("\"relocated\":true"))
+
+  // 6. Varying dropped-gear counts (1 -> 10 -> 1) inside render alloc frame record 0 allocs
+  let _ = mc_new_world(0, 42, 0, 0)
+  let stg = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let _ = stg.entities.spawn_item(
+    {
+      item: @survival.ItemId::MoonsteelSword,
+      count: 1,
+      durability: 100,
+      x: 56.5,
+      y: 24.0,
+      z: 56.5,
+    },
+    pickup_delay_ms=10000,
+  )
+  let gid = gear_id(@survival.ItemId::MoonsteelSword)
+  assert_true(gid > 0)
+  mc_v3_reset_render_alloc_stats()
+  mc_v3_begin_render_alloc_frame()
+  mc_pack_entities(1.0)
+  let _ = mc_gear_instances_static(gid)
+  let len1 = mc_gear_instances_len(gid)
+  assert_true(mc_v3_end_render_alloc_frame())
+  assert_eq(len1, 5)
+
+  for k in 0..<9 {
+    let _ = stg.entities.spawn_item(
+      {
+        item: @survival.ItemId::MoonsteelSword,
+        count: 1,
+        durability: 100,
+        x: 56.5 + k.to_double() * 0.2,
+        y: 24.0,
+        z: 56.5,
+      },
+      pickup_delay_ms=10000,
+    )
+  }
+  mc_v3_begin_render_alloc_frame()
+  mc_pack_entities(1.0)
+  let _ = mc_gear_instances_static(gid)
+  let len10 = mc_gear_instances_len(gid)
+  assert_true(mc_v3_end_render_alloc_frame())
+  assert_eq(len10, 50)
+
+  // Drop back to 1 gear item
+  let mut kept = 0
+  for i in 0..<stg.entities.items.length() {
+    if stg.entities.items[i] is Some(_) {
+      if kept == 0 {
+        kept = 1
+      } else {
+        stg.entities.items[i] = None
+        if stg.entities.item_count > 0 {
+          stg.entities.item_count = stg.entities.item_count - 1
+        }
+      }
+    }
+  }
+  mc_v3_begin_render_alloc_frame()
+  mc_pack_entities(1.0)
+  let _ = mc_gear_instances_static(gid)
+  let len_back = mc_gear_instances_len(gid)
+  assert_true(mc_v3_end_render_alloc_frame())
+  assert_eq(len_back, len1)
+}

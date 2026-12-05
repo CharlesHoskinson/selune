@@ -292,11 +292,8 @@ let gear_inst_lens : FixedArray[Int32] = FixedArray::make(
 let gear_inst_pool : Map[(Int, Int), Float32Buf] = Map([])
 
 ///|
-/// Preallocated per-gear-id scratch arrays reused across frames (zero `Array::make`).
-let gear_batch_scratch : FixedArray[Array[Float]] = FixedArray::makei(
-  GEAR_MOONBERRY + 1,
-  fn(_) { Array(capacity=20) },
-)
+/// Single max-capacity scratch array used only by legacy `mc_gear_instances(id)`.
+let gear_legacy_scratch : Array[Float] = Array(capacity=GEAR_INST_MAX_FLOATS)
 
 ///|
 let gear_instances_nonempty : Ref[Bool] = { val: false, }
@@ -317,8 +314,10 @@ fn pack_item_models(
     }
     return 0
   }
-  for id in 1..<=GEAR_MOONBERRY {
-    gear_batch_scratch[id].clear()
+  if gear_instances_nonempty.val {
+    for id in 1..<=GEAR_MOONBERRY {
+      gear_inst_lens[id] = 0
+    }
   }
   let time = safe_finite(time_sec)
   let mut item_n = 0
@@ -340,28 +339,20 @@ fn pack_item_models(
         cube_items.push(Float::from_double(item.item.tile_id().to_double()))
       }
     } else {
-      any_gear = true
-      let instances = gear_batch_scratch[id]
-      if instances.length() + GEAR_INST_FLOATS <= GEAR_INST_MAX_FLOATS {
-        instances.push(Float::from_double(item.x))
-        instances.push(Float::from_double(item.y + 0.38 + bob))
-        instances.push(Float::from_double(item.z))
-        instances.push(0.50F)
-        instances.push(Float::from_double(yaw))
+      let off = gear_inst_lens[id]
+      if off + GEAR_INST_FLOATS <= GEAR_INST_MAX_FLOATS {
+        let dst = gear_inst_static[id]
+        float32_buf_set_double(dst, off, item.x)
+        float32_buf_set_double(dst, off + 1, item.y + 0.38 + bob)
+        float32_buf_set_double(dst, off + 2, item.z)
+        float32_buf_set_float(dst, off + 3, 0.50F)
+        float32_buf_set_double(dst, off + 4, yaw)
+        gear_inst_lens[id] = off + GEAR_INST_FLOATS
+        any_gear = true
       }
     }
   }
-  if any_gear || gear_instances_nonempty.val {
-    for id in 1..<=GEAR_MOONBERRY {
-      let data = gear_batch_scratch[id]
-      gear_inst_lens[id] = if data.length() > 0 {
-        float32_buf_copy_floats_into(gear_inst_static[id], data)
-      } else {
-        0
-      }
-    }
-    gear_instances_nonempty.val = any_gear
-  }
+  gear_instances_nonempty.val = any_gear
   item_n
 }
 
@@ -400,12 +391,11 @@ pub fn mc_gear_instances(id : Int32) -> Float32Buf {
     return gear_inst_static[0]
   }
   let src = gear_inst_static[id]
-  let scratch = gear_batch_scratch[id]
-  scratch.clear()
+  gear_legacy_scratch.clear()
   for i in 0..<n {
-    scratch.push(src.get(i))
+    gear_legacy_scratch.push(src.get(i))
   }
-  float32_buf_copy_floats_keyed_pool(gear_inst_pool, id, scratch)
+  float32_buf_copy_floats_keyed_pool(gear_inst_pool, id, gear_legacy_scratch)
 }
 
 ///|

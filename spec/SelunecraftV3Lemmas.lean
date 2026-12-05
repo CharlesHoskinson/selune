@@ -184,7 +184,8 @@ theorem pack_4bit_loses_index_16 :
 -- =========================================================================
 
 /-- Terrain vertex attributes packed into two little-endian `UInt32` words (8 bytes)
-    per `IMPLEMENTATION-SPEC-PACKET.md` Section 3 (`SC3-B-004`):
+    per `openspec/changes/selunecraft-v3/specs/voxel-engine-v3/spec.md` and
+    `games/selunecraft/src/mesher/packed_vertex.mbt` (`SC3-B-004`, layout v1):
       Word 0: x[0..4] (0..16), y[5..9] (0..16), z[10..14] (0..16),
               normal[15..17] (0..5), ao[18..19] (0..3),
               u[20..24] (0..16), v[25..29] (0..16), emissive[30] (0..1), res[31]=0

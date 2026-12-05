@@ -423,6 +423,18 @@ await runTest("audio: per-cue max_voices=1 is enforced even for priority>=8 (act
   assert.equal(m._sfxV3ActiveByCue.get("act.player.hurt"), 1);
   assert.equal(m._sfxV3PolyphonySkips, prevPolySkips + 1);
   clearVoices(m);
+
+  // Priority-10 telegraphs MUST still allow 3 simultaneous voices using their 4-voice reserved pool
+  await m.preloadSfxV3Cue("mob.shadowstalker.telegraph", { all: true });
+  m._cachedListenerPose = [0, 0, 0, 0, 0];
+  m._lastListenerPose = [0, 0, 0, 0, 0];
+  m._listenerInitialized = true;
+  m._listenerPoseValid = true;
+  assert.equal(m.playV3Cue("mob.shadowstalker.telegraph", { x: 3, y: 0, z: 0, ignoreCooldown: true }), true);
+  assert.equal(m.playV3Cue("mob.shadowstalker.telegraph", { x: 4, y: 0, z: 0, ignoreCooldown: true }), true);
+  assert.equal(m.playV3Cue("mob.shadowstalker.telegraph", { x: 5, y: 0, z: 0, ignoreCooldown: true }), true);
+  assert.equal(m._sfxV3ActiveByCue.get("mob.shadowstalker.telegraph"), 3);
+  clearVoices(m);
 });
 
 // --- Part 3: web/gen_worker.js verification ---

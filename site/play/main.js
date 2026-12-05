@@ -26,6 +26,7 @@ let v3AdapterReadyPromise = Promise.resolve(null);
 const v3InFlightGenKeys = new Set();
 const v3CompletedQueue = [];
 const v3OpfsEditRevs = new Map();
+const v3PendingOpfsSaves = new Set();
 let v3InstancedBatches = [];
 const _renderOpts = {
   yaw: 0,
@@ -52,6 +53,7 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
   v3InFlightGenKeys.clear();
   v3CompletedQueue.length = 0;
   v3OpfsEditRevs.clear();
+  v3PendingOpfsSaves.clear();
   if (v3GenClient && typeof v3GenClient.terminate === "function") {
     try { v3GenClient.terminate(); } catch { /* ignore */ }
   }
@@ -62,7 +64,7 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
     if (typeof Worker === "function") {
       const seedParts = splitSeedU64(seedStr ?? state?.seed ?? currentSeed ?? "42");
       v3GenClient = new GenWorkerClient({
-        workerUrl: new URL("./gen_worker.js?v=20261205rc8", import.meta.url),
+        workerUrl: new URL("./gen_worker.js?v=20261205rc9", import.meta.url),
         worldId: wid,
         seedLo: seedParts.lo,
         seedHi: seedParts.hi,
@@ -88,6 +90,9 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
     }
     if (myEpoch !== v3WorldEpoch) return null;
     v3RegionStore = opened;
+    if (opened && v3PendingOpfsSaves.size > 0) {
+      flushPendingV3OpfsSaves();
+    }
     return opened;
   })();
   v3AdapterReadyPromise = readyP;
@@ -122,22 +127,53 @@ function reuploadAllV3ResidentChunks() {
   return totalBytes;
 }
 
+function flushPendingV3OpfsSaves() {
+  if (!v3RegionStore || v3RegionStore.worldId !== v3ActiveWorldId) return;
+  const keys = Array.from(v3PendingOpfsSaves);
+  for (let i = 0; i < keys.length; i++) {
+    const parts = keys[i].split(",");
+    if (parts.length === 2) {
+      persistEditedV3ChunkToOpfs(Number(parts[0]) | 0, Number(parts[1]) | 0);
+    }
+  }
+}
+
 function persistEditedV3ChunkToOpfs(cx, cz) {
   const icx = cx | 0, icz = cz | 0;
-  if (!v3RegionStore || v3RegionStore.worldId !== v3ActiveWorldId) return;
   if (typeof mbt.mc_v3_chunk_canonical_bytes !== "function") return;
+  const key = `${icx},${icz}`;
+  v3PendingOpfsSaves.add(key);
+  if (!v3RegionStore || v3RegionStore.worldId !== v3ActiveWorldId) return;
   const myEpoch = v3WorldEpoch;
   const myWorldId = v3ActiveWorldId;
   const store = v3RegionStore;
-  const key = `${icx},${icz}`;
-  const nextRev = (v3OpfsEditRevs.get(key) ?? 0n) + 1n;
-  v3OpfsEditRevs.set(key, nextRev);
-  const raw = mbt.mc_v3_chunk_canonical_bytes(icx, icz);
-  const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
-  if (bytes.byteLength === 0) return;
-  void store.writeChunk(icx, icz, nextRev, bytes).then(() => {
-    if (myEpoch !== v3WorldEpoch || myWorldId !== v3ActiveWorldId) return;
-  }).catch(() => {});
+  void (async () => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (myEpoch !== v3WorldEpoch || myWorldId !== v3ActiveWorldId) return;
+      const nextRev = (v3OpfsEditRevs.get(key) ?? 0n) + 1n;
+      v3OpfsEditRevs.set(key, nextRev);
+      const raw = mbt.mc_v3_chunk_canonical_bytes(icx, icz);
+      const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+      if (bytes.byteLength === 0) return;
+      let res = null;
+      try {
+        res = await store.writeChunk(icx, icz, nextRev, bytes);
+      } catch {
+        return;
+      }
+      if (myEpoch !== v3WorldEpoch || myWorldId !== v3ActiveWorldId) return;
+      if (res && res.status === "durable") {
+        v3PendingOpfsSaves.delete(key);
+        return;
+      }
+      if (res && res.status === "rejected_stale") {
+        const durableRev = BigInt(res.durableRevision ?? 0);
+        v3OpfsEditRevs.set(key, durableRev);
+        continue;
+      }
+      return;
+    }
+  })();
 }
 
 function drainV3DirtyVaos() {
@@ -223,19 +259,51 @@ function dispatchV3WorkerLoads(maxCount = 4) {
     dispatched++;
     let resBig = 1n;
     try { resBig = BigInt(resStr); } catch { resBig = 1n; }
-    void client.requestChunk(wid, cx, cz, resBig).then((reply) => {
-      v3InFlightGenKeys.delete(flightKey);
-      if (myEpoch !== v3WorldEpoch || wid !== v3ActiveWorldId) return;
-      if (!reply || !reply.ok || !reply.bytes) {
+    const coordKey = `${cx},${cz}`;
+    void (async () => {
+      try {
+        let store = v3RegionStore;
+        if (!store) {
+          store = await v3AdapterReadyPromise;
+        }
+        if (myEpoch !== v3WorldEpoch || wid !== v3ActiveWorldId) {
+          v3InFlightGenKeys.delete(flightKey);
+          return;
+        }
+        if (store && store.worldId === wid && typeof store.readChunk === "function") {
+          try {
+            const entry = await store.readChunk(cx, cz);
+            if (myEpoch !== v3WorldEpoch || wid !== v3ActiveWorldId) {
+              v3InFlightGenKeys.delete(flightKey);
+              return;
+            }
+            if (entry && entry.ok && entry.found && entry.bytes && entry.bytes.length > 0) {
+              const diskRev = BigInt(entry.revision || 0);
+              const curRev = v3OpfsEditRevs.get(coordKey) ?? 0n;
+              if (diskRev > curRev) v3OpfsEditRevs.set(coordKey, diskRev);
+              const bytes = entry.bytes instanceof Uint8Array ? entry.bytes : new Uint8Array(entry.bytes);
+              v3InFlightGenKeys.delete(flightKey);
+              v3CompletedQueue.push({ epoch: myEpoch, wid, cx, cz, resStr, bytes });
+              return;
+            }
+          } catch {
+            // Fall back to worker seed generation if OPFS read fails
+          }
+        }
+        const reply = await client.requestChunk(wid, cx, cz, resBig);
+        v3InFlightGenKeys.delete(flightKey);
+        if (myEpoch !== v3WorldEpoch || wid !== v3ActiveWorldId) return;
+        if (!reply || !reply.ok || !reply.bytes) {
+          handleFailure(cx, cz, resStr);
+          return;
+        }
+        const bytes = reply.bytes instanceof Uint8Array ? reply.bytes : new Uint8Array(reply.bytes);
+        v3CompletedQueue.push({ epoch: myEpoch, wid, cx, cz, resStr, bytes });
+      } catch {
+        v3InFlightGenKeys.delete(flightKey);
         handleFailure(cx, cz, resStr);
-        return;
       }
-      const bytes = reply.bytes instanceof Uint8Array ? reply.bytes : new Uint8Array(reply.bytes);
-      v3CompletedQueue.push({ epoch: myEpoch, wid, cx, cz, resStr, bytes });
-    }).catch(() => {
-      v3InFlightGenKeys.delete(flightKey);
-      handleFailure(cx, cz, resStr);
-    });
+    })();
   }
   return dispatched;
 }
