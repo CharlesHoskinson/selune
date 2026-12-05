@@ -178,7 +178,7 @@ pub fn EntityWorld::spawn_falling_block(Self, @world.FallingBlockSpawn) -> Bool
 pub fn EntityWorld::spawn_item(Self, @survival.ItemDrop, pickup_delay_ms? : Int32) -> Int32
 pub fn EntityWorld::spawn_item_or_merge(Self, @survival.ItemDrop, pickup_delay_ms? : Int32) -> Int32
 pub fn EntityWorld::spawn_mob(Self, MobKind, Double, Double, Double, health? : Int32, is_small? : Bool) -> Int32
-pub fn EntityWorld::step(Self, @world.World, @physics.Player, @survival.Vitals, @survival.Inventory, @survival.GameMode, @survival.SkyState, Int32) -> (Bool, Array[AudioHint])
+pub fn EntityWorld::step(Self, @world.World, @physics.Player, @survival.Vitals, @survival.Inventory, @survival.GameMode, @survival.SkyState, Int32, skip_items? : Bool) -> (Bool, Array[AudioHint])
 pub fn EntityWorld::world_item_count(Self, @survival.ItemId) -> Int32
 
 pub(all) struct FallingBlock {

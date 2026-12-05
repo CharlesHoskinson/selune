@@ -1398,6 +1398,7 @@ pub fn EntityWorld::step(
   mode : @survival.GameMode,
   sky : @survival.SkyState,
   dt_ms : Int32,
+  skip_items? : Bool = false,
 ) -> (Bool, Array[AudioHint]) {
   let hints : Array[AudioHint] = []
   let mut player_hurt = false
@@ -1827,44 +1828,46 @@ pub fn EntityWorld::step(
           self.item_count = self.item_count - 1
           continue
         }
-        // Simple settling gravity
-        ent.vy = ent.vy + @physics.GRAVITY * dt
-        if ent.vy < -20.0 {
-          ent.vy = -20.0
-        }
-        let nx = ent.x + ent.vx * dt
-        let nz = ent.z + ent.vz * dt
-        let ny = ent.y + ent.vy * dt
-        let bx = @math.floor(ent.x).to_int()
-        let bz = @math.floor(ent.z).to_int()
-        let by = @math.floor(ny).to_int()
-        if by >= 0 && world.is_solid_at(bx, by, bz) {
-          ent.y = (by + 1).to_double() + 0.05
-          ent.vy = 0.0
-          ent.vx = ent.vx * 0.7
-          ent.vz = ent.vz * 0.7
-        } else {
-          ent.y = ny
-          ent.x = nx
-          ent.z = nz
-        }
-        // Manual drops get enough time to settle before pickup.
-        if !vitals.dead && ent.pickup_delay_ms == 0 {
-          let dx = ent.x - player.x
-          let dy = ent.y - (player.y + 0.7)
-          let dz = ent.z - player.z
-          if dx * dx + dy * dy + dz * dz <=
-            ITEM_PICKUP_RADIUS * ITEM_PICKUP_RADIUS {
-            let left = inv.add_item(
-              ent.item,
-              ent.count,
-              durability=ent.durability,
-            )
-            if left == 0 {
-              self.items[i] = None
-              self.item_count = self.item_count - 1
-            } else if left < ent.count {
-              ent.count = left
+        if !skip_items {
+          // Simple settling gravity
+          ent.vy = ent.vy + @physics.GRAVITY * dt
+          if ent.vy < -20.0 {
+            ent.vy = -20.0
+          }
+          let nx = ent.x + ent.vx * dt
+          let nz = ent.z + ent.vz * dt
+          let ny = ent.y + ent.vy * dt
+          let bx = @math.floor(ent.x).to_int()
+          let bz = @math.floor(ent.z).to_int()
+          let by = @math.floor(ny).to_int()
+          if by >= 0 && world.is_solid_at(bx, by, bz) {
+            ent.y = (by + 1).to_double() + 0.05
+            ent.vy = 0.0
+            ent.vx = ent.vx * 0.7
+            ent.vz = ent.vz * 0.7
+          } else {
+            ent.y = ny
+            ent.x = nx
+            ent.z = nz
+          }
+          // Manual drops get enough time to settle before pickup.
+          if !vitals.dead && ent.pickup_delay_ms == 0 {
+            let dx = ent.x - player.x
+            let dy = ent.y - (player.y + 0.7)
+            let dz = ent.z - player.z
+            if dx * dx + dy * dy + dz * dz <=
+              ITEM_PICKUP_RADIUS * ITEM_PICKUP_RADIUS {
+              let left = inv.add_item(
+                ent.item,
+                ent.count,
+                durability=ent.durability,
+              )
+              if left == 0 {
+                self.items[i] = None
+                self.item_count = self.item_count - 1
+              } else if left < ent.count {
+                ent.count = left
+              }
             }
           }
         }

@@ -581,3 +581,45 @@ test "RC7-AUDIO-001: adjacent mobs emit distinct non-zero AudioHint.entity_id" {
   assert_eq(miss_hint.cue, "combat_swing")
   assert_eq(miss_hint.entity_id, 0)
 }
+
+///|
+test "RC10-ENT-001: EntityWorld::step skip_items=true leaves dropped item physics & pickup untouched" {
+  let w = @world.World::generate(42UL)
+  let p = @physics.Player::spawn(w)
+  p.x = 40.5
+  p.y = 31.0
+  p.z = 40.5
+  let ew = EntityWorld::new(808UL)
+  let idx = ew.restore_item(
+    Cobblestone,
+    3,
+    0,
+    40.5,
+    31.5,
+    40.5,
+    0,
+    pickup_delay_ms=0,
+  )
+  assert_true(idx >= 0)
+  let v = @survival.Vitals::new()
+  let inv = @survival.Inventory::new()
+  let day = @survival.SkyState::new(tod=0.25)
+
+  // With skip_items=true, neither legacy gravity nor pickup touches the item
+  let _ = ew.step(w, p, v, inv, Survival, day, 50, skip_items=true)
+  assert_eq(ew.item_count, 1)
+  assert_eq(inv.total_count(Cobblestone), 0)
+  match ew.items[idx] {
+    Some(it) => {
+      assert_eq(it.y, 31.5)
+      assert_eq(it.vy, 0.0)
+      assert_eq(it.age_ms, 50)
+    }
+    None => abort("expected item to remain unpicked when skip_items=true")
+  }
+
+  // With default skip_items=false, legacy step picks up the item at player's feet
+  let _ = ew.step(w, p, v, inv, Survival, day, 50)
+  assert_eq(ew.item_count, 0)
+  assert_eq(inv.total_count(Cobblestone), 3)
+}

@@ -77,6 +77,9 @@ fn serialize_engine_state_json(
   buf.write_string(st.sky.lunar_phase.to_string())
   buf.write_string(",\"day_length_s\":")
   buf.write_string(st.sky.day_length_s.to_string())
+  if st.v3_mode_enabled {
+    buf.write_string(",\"v3_mode\":true")
+  }
   if st.prospector_journey is Some(journey) {
     buf.write_string(",\"prospector_journey\":[")
     buf.write_string(journey.floor_y.to_string())
@@ -237,6 +240,41 @@ fn serialize_engine_state_json(
     buf.write_string("]]")
   }
   buf.write_char(']')
+
+  // Optional v3 chests (64-bit coordinates; omitted in v2 saves for backwards compatibility)
+  if !st.v3_chests.is_empty() {
+    buf.write_string(",\"v3_chests\":[")
+    let mut first_vc = true
+    for entry in st.v3_chests {
+      let (pos, cont) = entry
+      if !first_vc {
+        buf.write_char(',')
+      }
+      first_vc = false
+      buf.write_string("{\"bx\":\"")
+      buf.write_string(pos.x.to_string())
+      buf.write_string("\",\"by\":")
+      buf.write_string(pos.y.to_string())
+      buf.write_string(",\"bz\":\"")
+      buf.write_string(pos.z.to_string())
+      buf.write_string("\",\"slots\":[")
+      let mut first_vcs = true
+      for i in 0..<@survival.CHEST_SLOTS {
+        match cont.slots[i] {
+          Empty => ()
+          slot => {
+            if !first_vcs {
+              buf.write_char(',')
+            }
+            let _ = write_save_slot_tuple(buf, i, slot)
+            first_vcs = false
+          }
+        }
+      }
+      buf.write_string("]}")
+    }
+    buf.write_char(']')
+  }
 
   // Furnaces: [[[x, y, z], {input, fuel, output, burn_left_ms, progress_ms, alloy_primed}]]
   buf.write_string(",\"furnaces\":[")
@@ -515,19 +553,104 @@ fn json_exact_int(j : Json) -> Int32? {
 }
 
 ///|
-fn is_valid_save_coord(x : Double, y : Double, z : Double) -> Bool {
-  !x.is_nan() &&
-  !x.is_inf() &&
-  !y.is_nan() &&
-  !y.is_inf() &&
-  !z.is_nan() &&
-  !z.is_inf() &&
-  x >= SAVE_MIN_XZ &&
-  x <= SAVE_MAX_X &&
-  z >= SAVE_MIN_XZ &&
-  z <= SAVE_MAX_Z &&
-  y >= SAVE_MIN_Y &&
-  y <= SAVE_MAX_Y
+const SAVE_V3_MAX_ABS_XZ : Double = 1000000000000.0
+
+///|
+const SAVE_V3_MIN_Y : Double = -64.0
+
+///|
+const SAVE_V3_MAX_Y : Double = 512.0
+
+///|
+fn parse_i64_decimal(s : String) -> Int64? {
+  let len = s.length()
+  if len == 0 {
+    return None
+  }
+  let mut neg = false
+  let mut start = 0
+  if s[0].to_int() == 45 { // '-'
+    neg = true
+    start = 1
+    if len == 1 {
+      return None
+    }
+  }
+  let mut acc : UInt64 = 0UL
+  for i = start; i < len; i = i + 1 {
+    let ch = s[i].to_int()
+    if ch < 48 || ch > 57 {
+      return None
+    }
+    let digit = (ch - 48).to_uint64()
+    if acc > U64_MAX_DIV_10 || (acc == U64_MAX_DIV_10 && digit > U64_MAX_MOD_10) {
+      return None
+    }
+    acc = acc * 10UL + digit
+  }
+  if neg {
+    if acc > 9223372036854775808UL {
+      None
+    } else if acc == 9223372036854775808UL {
+      Some(-9223372036854775808L)
+    } else {
+      Some(-acc.reinterpret_as_int64())
+    }
+  } else if acc > 9223372036854775807UL {
+    None
+  } else {
+    Some(acc.reinterpret_as_int64())
+  }
+}
+
+///|
+fn json_exact_i64(j : Json) -> Int64? {
+  match j {
+    String(s) => parse_i64_decimal(s)
+    Number(n, ..) =>
+      if n.is_nan() ||
+        n.is_inf() ||
+        @math.floor(n) != n ||
+        n < -9007199254740991.0 ||
+        n > 9007199254740991.0 {
+        None
+      } else {
+        Some(n.to_int64())
+      }
+    _ => None
+  }
+}
+
+///|
+fn is_valid_save_coord(
+  x : Double,
+  y : Double,
+  z : Double,
+  v3_mode? : Bool = false,
+) -> Bool {
+  if x.is_nan() ||
+    x.is_inf() ||
+    y.is_nan() ||
+    y.is_inf() ||
+    z.is_nan() ||
+    z.is_inf() {
+    return false
+  }
+  if v3_mode {
+    x >= -SAVE_V3_MAX_ABS_XZ &&
+    x <= SAVE_V3_MAX_ABS_XZ &&
+    z >= -SAVE_V3_MAX_ABS_XZ &&
+    z <= SAVE_V3_MAX_ABS_XZ &&
+    y >= SAVE_V3_MIN_Y &&
+    y <= SAVE_V3_MAX_Y
+  } else {
+    x >= SAVE_MIN_XZ &&
+    x <= SAVE_MAX_X &&
+    z >= SAVE_MIN_XZ &&
+    z <= SAVE_MAX_Z &&
+    y >= SAVE_MIN_Y &&
+    y <= SAVE_MAX_Y
+  }
 }
 
 ///|
@@ -922,6 +1045,14 @@ fn decode_engine_state_internal(
     None => st.last_day_length_error = ""
   }
 
+  // Restore optional v3_mode flag (backwards-compatible when omitted)
+  let v3_mode = match root.get("v3_mode") {
+    Some(True) => true
+    Some(False) | None => false
+    _ => return None
+  }
+  st.v3_mode_enabled = v3_mode
+
   // Restore & validate player & vitals (`P0-1`)
   match root.get("player") {
     Some(Object(pm)) => {
@@ -949,7 +1080,7 @@ fn decode_engine_state_internal(
           }
         None => st.player.z
       }
-      if !is_valid_save_coord(px, py, pz) {
+      if !is_valid_save_coord(px, py, pz, v3_mode=v3_mode) {
         return None
       }
       st.player.x = px
@@ -1116,6 +1247,72 @@ fn decode_engine_state_internal(
     _ => return None
   }
 
+  // Restore optional v3_chests (64-bit coordinates; backwards-compatible when omitted)
+  match root.get("v3_chests") {
+    Some(Array(list)) =>
+      for entry in list {
+        match entry {
+          Object(cm) => {
+            let bx = match cm.get("bx") {
+              Some(j) =>
+                match json_exact_i64(j) {
+                  Some(v) => v
+                  None => return None
+                }
+              None => return None
+            }
+            let by = match cm.get("by") {
+              Some(j) =>
+                match json_exact_int(j) {
+                  Some(v) if v >= 0 && v < @world.CHUNK_H => v
+                  _ => return None
+                }
+              None => return None
+            }
+            let bz = match cm.get("bz") {
+              Some(j) =>
+                match json_exact_i64(j) {
+                  Some(v) => v
+                  None => return None
+                }
+              None => return None
+            }
+            let pos : V3BlockPos = { x: bx, y: by, z: bz }
+            let cont = @survival.Container::new()
+            match cm.get("slots") {
+              Some(Array(slots)) =>
+                for s_entry in slots {
+                  match s_entry {
+                    Array(arr) if arr.length() == 3 || arr.length() == 4 => {
+                      let idx = match json_exact_int(arr[0]) {
+                        Some(v) if v >= 0 && v < @survival.CHEST_SLOTS => v
+                        _ => return None
+                      }
+                      let dur_j : Json? = if arr.length() == 4 {
+                        Some(arr[3])
+                      } else {
+                        None
+                      }
+                      match decode_validated_stack(arr[1], arr[2], dur_j) {
+                        Some(slot) => cont.slots[idx] = slot
+                        None => return None
+                      }
+                    }
+                    _ => return None
+                  }
+                }
+              None => ()
+              _ => return None
+            }
+            st.v3_chests[pos] = cont
+          }
+          _ => return None
+        }
+      }
+    None => ()
+    _ => return None
+  }
+
   // Restore furnaces (`P1-1`, `P1-2`)
   match root.get("furnaces") {
     Some(Array(list)) =>
@@ -1208,7 +1405,7 @@ fn decode_engine_state_internal(
                       Some(v) => v
                       None => return None
                     }
-                    if !is_valid_save_coord(mx, my, mz) {
+                    if !is_valid_save_coord(mx, my, mz, v3_mode=v3_mode) {
                       return None
                     }
                     // Enforce Moonstone Shrine sanctuary exclusion on save restore (`Audit3 P0-3`):
@@ -1306,7 +1503,7 @@ fn decode_engine_state_internal(
               Some(v) => v
               None => return None
             }
-            if !is_valid_save_coord(ix, iy, iz) {
+            if !is_valid_save_coord(ix, iy, iz, v3_mode=v3_mode) {
               return None
             }
             let age_ms = if arr.length() >= 7 {
@@ -1374,7 +1571,7 @@ fn decode_engine_state_internal(
               Some(v) => v
               None => return None
             }
-            if !is_valid_save_coord(ix, iy, iz) {
+            if !is_valid_save_coord(ix, iy, iz, v3_mode=v3_mode) {
               return None
             }
             match slot {

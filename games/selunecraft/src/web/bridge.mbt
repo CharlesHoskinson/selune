@@ -88,6 +88,7 @@ priv struct EngineState {
   v3_world_chunks : Map[StreamChunkKey, @world.ChunkData]
   v3_edit_overlay : Map[StreamChunkKey, Map[Int32, Int32]]
   v3_chests : Map[V3BlockPos, @survival.Container]
+  v3_furnaces : Map[V3BlockPos, @survival.Furnace]
   v3_door_open : Map[V3BlockPos, Bool]
   mut v3_open_pos : V3BlockPos?
   v3_recent_evicts : Array[StreamChunkKey]
@@ -727,6 +728,7 @@ fn create_engine_state(
     v3_world_chunks: Map([]),
     v3_edit_overlay: Map([]),
     v3_chests: Map([]),
+    v3_furnaces: Map([]),
     v3_door_open: Map([]),
     v3_open_pos: None,
     v3_recent_evicts: [],
@@ -1334,6 +1336,14 @@ fn has_active_crafting_table(st : EngineState) -> Bool {
   if st.vitals.dead || st.open_screen != "crafting" {
     return false
   }
+  if st.v3_mode_enabled {
+    return match st.v3_open_pos {
+      Some(vpos) =>
+        v3_has_valid_block_at(st, vpos, @world.BLOCK_CRAFTING_TABLE) &&
+        v3_is_within_reach(st.player, vpos)
+      None => false
+    }
+  }
   match st.open_pos {
     Some(pos) =>
       has_valid_block_at(st, pos, @world.BLOCK_CRAFTING_TABLE) &&
@@ -1613,8 +1623,30 @@ fn collect_container_break_drops(
       if include_block_drop {
         drops.push({ item: @survival.Chest, count: 1, durability: 0, x, y, z, })
       }
-    } else if block_id == @world.BLOCK_FURNACE && include_block_drop {
-      drops.push({ item: @survival.Furnace, count: 1, durability: 0, x, y, z, })
+    } else if block_id == @world.BLOCK_FURNACE {
+      match st.v3_furnaces.get(vpos) {
+        Some(f) => {
+          match f.input {
+            Stack(it, cnt, dur) if cnt > 0 =>
+              drops.push({ item: it, count: cnt, durability: dur, x, y, z, })
+            _ => ()
+          }
+          match f.fuel {
+            Stack(it, cnt, dur) if cnt > 0 =>
+              drops.push({ item: it, count: cnt, durability: dur, x, y, z, })
+            _ => ()
+          }
+          match f.output {
+            Stack(it, cnt, dur) if cnt > 0 =>
+              drops.push({ item: it, count: cnt, durability: dur, x, y, z, })
+            _ => ()
+          }
+        }
+        None => ()
+      }
+      if include_block_drop {
+        drops.push({ item: @survival.Furnace, count: 1, durability: 0, x, y, z, })
+      }
     }
     return drops
   }
@@ -1870,6 +1902,21 @@ fn v3_get_or_create_chest(
 }
 
 ///|
+fn v3_get_or_create_furnace(
+  st : EngineState,
+  pos : V3BlockPos,
+) -> @survival.Furnace {
+  match st.v3_furnaces.get(pos) {
+    Some(f) => f
+    None => {
+      let f = @survival.Furnace::new()
+      st.v3_furnaces[pos] = f
+      f
+    }
+  }
+}
+
+///|
 fn v3_has_valid_block_at(
   st : EngineState,
   pos : V3BlockPos,
@@ -1940,10 +1987,30 @@ fn handle_broken_container_drops(
         }
         _ => ()
       }
+    } else if broken_id == @world.BLOCK_FURNACE {
+      match st.v3_furnaces.get(vpos) {
+        Some(f) => {
+          st.v3_furnaces.remove(vpos)
+          let drops = f.drain_as_drops(
+            vpos.x.to_double() + 0.5,
+            vpos.y.to_double() + 0.5,
+            vpos.z.to_double() + 0.5,
+          )
+          let _ = emit_drops_inv_first(st, drops)
+        }
+        None => ()
+      }
+      match st.v3_open_pos {
+        Some(op) if op == vpos => {
+          st.open_screen = ""
+          st.open_pos = None
+          st.v3_open_pos = None
+        }
+        _ => ()
+      }
     } else if broken_id == @world.BLOCK_DOOR {
       st.v3_door_open.remove(vpos)
-    } else if broken_id == @world.BLOCK_CRAFTING_TABLE ||
-      broken_id == @world.BLOCK_FURNACE {
+    } else if broken_id == @world.BLOCK_CRAFTING_TABLE {
       match st.v3_open_pos {
         Some(op) if op == vpos => {
           st.open_screen = ""
@@ -3492,32 +3559,51 @@ pub fn mc_step(
     }
 
     // Furnaces tick while world runs (`SC2-008`), only for real Furnace blocks (`P1-2`)
-    for entry in st.furnaces.furnaces {
-      let (pos, furn) = entry
-      if !has_valid_block_at(st, pos, @world.BLOCK_FURNACE) {
-        continue
-      }
-      if furn.tick(dt_ms, false) {
-        let cur_meta = w.get_meta(pos.x, pos.y, pos.z)
-        let next_meta = if furn.state == Burning {
-          cur_meta | 1
-        } else {
-          cur_meta & 0xFE
+    if st.v3_mode_enabled {
+      for entry in st.v3_furnaces {
+        let (vpos, furn) = entry
+        if !v3_has_valid_block_at(st, vpos, @world.BLOCK_FURNACE) {
+          continue
         }
-        if next_meta != cur_meta {
-          if w.set_meta(pos.x, pos.y, pos.z, next_meta) {
-            mark_voxel_dirty(st, pos.x, pos.z)
+        if furn.tick(dt_ms, false) {
+          if furn.state == Burning {
+            st.push_audio(
+              "smelt_fire",
+              vpos.x.to_double() + 0.5,
+              vpos.y.to_double() + 0.5,
+              vpos.z.to_double() + 0.5,
+            )
           }
-        } else {
-          let _ = w.set_meta(pos.x, pos.y, pos.z, next_meta)
         }
-        if furn.state == Burning {
-          st.push_audio(
-            "smelt_fire",
-            pos.x.to_double() + 0.5,
-            pos.y.to_double() + 0.5,
-            pos.z.to_double() + 0.5,
-          )
+      }
+    } else {
+      for entry in st.furnaces.furnaces {
+        let (pos, furn) = entry
+        if !has_valid_block_at(st, pos, @world.BLOCK_FURNACE) {
+          continue
+        }
+        if furn.tick(dt_ms, false) {
+          let cur_meta = w.get_meta(pos.x, pos.y, pos.z)
+          let next_meta = if furn.state == Burning {
+            cur_meta | 1
+          } else {
+            cur_meta & 0xFE
+          }
+          if next_meta != cur_meta {
+            if w.set_meta(pos.x, pos.y, pos.z, next_meta) {
+              mark_voxel_dirty(st, pos.x, pos.z)
+            }
+          } else {
+            let _ = w.set_meta(pos.x, pos.y, pos.z, next_meta)
+          }
+          if furn.state == Burning {
+            st.push_audio(
+              "smelt_fire",
+              pos.x.to_double() + 0.5,
+              pos.y.to_double() + 0.5,
+              pos.z.to_double() + 0.5,
+            )
+          }
         }
       }
     }
@@ -3554,16 +3640,6 @@ pub fn mc_step(
     let (was_stalker_telegraph, _, _, _, _, _) = st.entities.active_stalker_telegraph()
     let prev_falling_count = st.entities.falling_count
     let ent_dirty_before = w.dirty_list.length()
-    let saved_v3_items : Array[(Int, Double, Double, Double, Double, Double, Double)] = []
-    if st.v3_mode_enabled {
-      for i in 0..<st.entities.items.length() {
-        match st.entities.items[i] {
-          Some(it) =>
-            saved_v3_items.push((i, it.x, it.y, it.z, it.vx, it.vy, it.vz))
-          None => ()
-        }
-      }
-    }
     let (mob_hurt, hints) = st.entities.step(
       w,
       p,
@@ -3572,9 +3648,10 @@ pub fn mc_step(
       entity_mode,
       st.sky,
       dt_ms,
+      skip_items=st.v3_mode_enabled,
     )
     if st.v3_mode_enabled {
-      resolve_v3_dropped_items(st, saved_v3_items, clamped_dt)
+      resolve_v3_dropped_items(st, clamped_dt)
     }
     // Moonglow companion pair follows player independently of EntityWorld (`SC3-C-017`..`SC3-C-020`)
     st.moonglows.step(p.x, p.y, p.z, clamped_dt)
@@ -4118,7 +4195,16 @@ pub fn mc_use() -> Int32 {
         if is_open && v3_voxel_overlaps_player(p, vpos.x, vpos.y, vpos.z) {
           return 0
         }
-        st.v3_door_open[vpos] = !is_open
+        let next_open = !is_open
+        st.v3_door_open[vpos] = next_open
+        let _ = v3_set_block_at(
+          st,
+          vpos.x,
+          vpos.y,
+          vpos.z,
+          @world.BLOCK_DOOR,
+          if next_open { 1 } else { 0 },
+        )
         st.push_audio(
           "ui_click",
           vpos.x.to_double() + 0.5,
@@ -4152,8 +4238,20 @@ pub fn mc_use() -> Int32 {
         )
         return bid
       }
-    }
-    if bid == @world.BLOCK_DOOR {
+      if bid == @world.BLOCK_FURNACE {
+        let _ = v3_get_or_create_furnace(st, vpos)
+        st.open_screen = "furnace"
+        st.v3_open_pos = Some(vpos)
+        st.open_pos = Some({ x: ray.bx, y: ray.by, z: ray.bz })
+        st.push_audio(
+          "ui_click",
+          vpos.x.to_double() + 0.5,
+          vpos.y.to_double() + 0.5,
+          vpos.z.to_double() + 0.5,
+        )
+        return bid
+      }
+    } else if bid == @world.BLOCK_DOOR {
       let dmeta = w.get_meta(ray.bx, ray.by, ray.bz)
       let is_open = (dmeta & 1) != 0
       if is_open {
@@ -4668,6 +4766,26 @@ pub fn mc_chest_click(slot : Int32, button : Int32, shift : Bool) -> Int32 {
 #export_name("mc_furnace_state")
 pub fn mc_furnace_state(x : Int32, y : Int32, z : Int32) -> String {
   let st = get_or_init_state()
+  if st.v3_mode_enabled {
+    let vpos : V3BlockPos = { x: x.to_int64(), y, z: z.to_int64(), }
+    if v3_has_valid_block_at(st, vpos, @world.BLOCK_FURNACE) {
+      if !st.vitals.dead && v3_is_within_reach(st.player, vpos) {
+        let furn = v3_get_or_create_furnace(st, vpos)
+        st.open_screen = "furnace"
+        st.v3_open_pos = Some(vpos)
+        st.open_pos = Some({ x, y, z, })
+        return serialize_furnace_json(x, y, z, furn)
+      }
+      match st.v3_furnaces.get(vpos) {
+        Some(furn) => return serialize_furnace_json(x, y, z, furn)
+        None => return ""
+      }
+    }
+    match st.v3_furnaces.get(vpos) {
+      Some(furn) => return serialize_furnace_json(x, y, z, furn)
+      None => return ""
+    }
+  }
   let pos : @survival.BlockPos = { x, y, z, }
   if has_valid_block_at(st, pos, @world.BLOCK_FURNACE) {
     if !st.vitals.dead && is_within_reach(st.player, pos) {
@@ -4696,6 +4814,21 @@ pub fn mc_furnace_click(slot : Int32, button : Int32, shift : Bool) -> Int32 {
   let st = get_or_init_state()
   if st.vitals.dead || st.open_screen != "furnace" {
     return 0
+  }
+  if st.v3_mode_enabled {
+    match st.v3_open_pos {
+      Some(vpos) if v3_has_valid_block_at(st, vpos, @world.BLOCK_FURNACE) &&
+        v3_is_within_reach(st.player, vpos) => {
+        let furn = v3_get_or_create_furnace(st, vpos)
+        if furn.click_slot(slot, st.inv, button, shift) {
+          st.observe_prospector_inventory()
+          st.push_audio("ui_click", st.player.x, st.player.y, st.player.z)
+          return 1
+        }
+        return 0
+      }
+      _ => return 0
+    }
   }
   match st.open_pos {
     Some(pos) if has_valid_block_at(st, pos, @world.BLOCK_FURNACE) &&
@@ -7415,8 +7548,16 @@ pub fn mc_ui_frame_vm(
   }
   let pos : @survival.BlockPos = { x: cx, y: cy, z: cz, }
   let furnace : @ui_vm.FurnaceInput? = match screen {
-    Furnace =>
-      match st.furnaces.furnaces.get(pos) {
+    Furnace => {
+      let opt_f = if st.v3_mode_enabled {
+        match st.v3_open_pos {
+          Some(vpos) => st.v3_furnaces.get(vpos)
+          None => None
+        }
+      } else {
+        st.furnaces.furnaces.get(pos)
+      }
+      match opt_f {
         Some(furn) => {
           let state_name = match furn.state {
             Burning => "Burning"
@@ -7438,6 +7579,7 @@ pub fn mc_ui_frame_vm(
         }
         None => Some(@ui_vm.FurnaceInput::idle(pos_x=cx, pos_y=cy, pos_z=cz))
       }
+    }
     _ => None
   }
   let chest : @ui_vm.ChestInput? = match screen {
@@ -8170,6 +8312,57 @@ fn parse_int64_decimal(s : String) -> Int64? {
 }
 
 ///|
+fn decode_sc3c_canonical_chunk(
+  cx : Int32,
+  cz : Int32,
+  bytes : Bytes,
+) -> Result[@world.ChunkData, String] {
+  let expected_len = 12 + @world.CHUNK_VOXEL_COUNT * 2
+  if bytes.length() != expected_len {
+    return Err("invalid SC3C canonical chunk length")
+  }
+  if bytes[0] != b'S' ||
+    bytes[1] != b'C' ||
+    bytes[2] != b'3' ||
+    bytes[3] != b'C' {
+    return Err("invalid SC3C canonical chunk magic")
+  }
+  let hdr_cx = (
+      (bytes[4].to_uint() << 24) |
+      (bytes[5].to_uint() << 16) |
+      (bytes[6].to_uint() << 8) |
+      bytes[7].to_uint()
+    ).reinterpret_as_int()
+  let hdr_cz = (
+      (bytes[8].to_uint() << 24) |
+      (bytes[9].to_uint() << 16) |
+      (bytes[10].to_uint() << 8) |
+      bytes[11].to_uint()
+    ).reinterpret_as_int()
+  if hdr_cx != cx || hdr_cz != cz {
+    return Err("SC3C canonical chunk coordinate mismatch")
+  }
+  let chunk = @world.ChunkData::empty(@world.ChunkKey::new(cx, cz))
+  let mut pos = 12
+  for y in 0..<@world.CHUNK_H {
+    let sy = y >> 4
+    let ly = y & 15
+    let sub = chunk.subchunk(sy)
+    for lz in 0..<@world.CHUNK_D {
+      for lx in 0..<@world.CHUNK_W {
+        let id = bytes[pos]
+        let meta = bytes[pos + 1]
+        if id != b'\x00' || meta != b'\x00' {
+          sub.set(lx, ly, lz, id, meta)
+        }
+        pos = pos + 2
+      }
+    }
+  }
+  Ok(chunk)
+}
+
+///|
 fn decode_sc3c_worker_chunk(
   cx : Int32,
   cz : Int32,
@@ -8455,32 +8648,18 @@ fn raycast_active_world(st : EngineState, max_dist : Double) -> @physics.RayHit 
 }
 
 ///|
-/// Resolves dropped item entity gravity, floor collision & pickup directly against loaded v3
-/// voxels (restoring pre-v2 kinematics so legacy v2 blocks never hold drops at stale heights,
-/// and suspending drops over unloaded v3 chunks so they never fall into buried v2 terrain).
-fn resolve_v3_dropped_items(
-  st : EngineState,
-  saved : Array[(Int, Double, Double, Double, Double, Double, Double)],
-  dt : Double,
-) -> Unit {
+/// Single-pass swept v3 dropped item gravity, floor collision & pickup directly against
+/// loaded v3 voxels (legacy entity step runs with `skip_items=true` in v3 mode, so legacy
+/// v2 blocks never touch item positions or steal pickup; drops over unloaded v3 chunks
+/// gently suspend until the chunk finishes streaming).
+fn resolve_v3_dropped_items(st : EngineState, dt : Double) -> Unit {
   let p = st.player
   let ents = st.entities
   let step_dt = clamp_d(dt, 0.0, MAX_DT)
-  for rec in saved {
-    let (idx, sx, sy, sz, svx, svy, svz) = rec
-    if idx < 0 || idx >= ents.items.length() {
-      continue
-    }
-    match ents.items[idx] {
+  for i in 0..<ents.items.length() {
+    match ents.items[i] {
       None => ()
       Some(it) => {
-        // Restore pre-v2 position/velocity so legacy v2 terrain never intercepts v3 drops
-        it.x = sx
-        it.y = sy
-        it.z = sz
-        it.vx = svx
-        it.vy = svy
-        it.vz = svz
         let ck = chunk_key_from_world_pos(it.x, it.z)
         if !st.v3_world_chunks.contains(ck) {
           // Gently suspend drop until its v3 chunk finishes streaming
@@ -8503,13 +8682,26 @@ fn resolve_v3_dropped_items(
           }
           let bx = @math.floor(it.x).to_int64()
           let bz = @math.floor(it.z).to_int64()
+          let start_by = @math.floor(it.y).to_int()
           let ny = it.y + it.vy * step_dt
           let nby = @math.floor(ny).to_int()
-          if it.vy <= 0.0 && v3_is_solid_at(st, bx, nby, bz) {
-            it.y = (nby + 1).to_double()
-            it.vy = 0.0
-            it.vx = it.vx * 0.6
-            it.vz = it.vz * 0.6
+          if it.vy <= 0.0 {
+            let mut landed = false
+            let mut cy = start_by
+            while cy >= nby {
+              if v3_is_solid_at(st, bx, cy, bz) {
+                it.y = (cy + 1).to_double()
+                it.vy = 0.0
+                it.vx = it.vx * 0.6
+                it.vz = it.vz * 0.6
+                landed = true
+                break
+              }
+              cy = cy - 1
+            }
+            if !landed {
+              it.y = ny
+            }
           } else if v3_is_solid_at(st, bx, nby, bz) {
             let mut probe = nby + 1
             while probe < @world.CHUNK_H - 1 &&
@@ -8522,13 +8714,6 @@ fn resolve_v3_dropped_items(
             it.y = ny
           }
         }
-      }
-    }
-  }
-  for i in 0..<ents.items.length() {
-    match ents.items[i] {
-      None => ()
-      Some(it) =>
         if !st.vitals.dead && it.pickup_delay_ms <= 0 {
           let dx = it.x - p.x
           let dy = it.y - (p.y + 0.6)
@@ -8552,6 +8737,7 @@ fn resolve_v3_dropped_items(
             }
           }
         }
+      }
     }
   }
 }
@@ -8616,7 +8802,15 @@ fn v3_is_solid_at(
   bz : Int64,
 ) -> Bool {
   match v3_block_at(st, bx, by, bz) {
-    Some(bid) => @world.block_is_solid(bid)
+    Some(bid) => {
+      if bid == @world.BLOCK_DOOR {
+        let vpos : V3BlockPos = { x: bx, y: by, z: bz }
+        if st.v3_door_open.get(vpos) == Some(true) {
+          return false
+        }
+      }
+      @world.block_is_solid(bid)
+    }
     None => false
   }
 }
@@ -9147,7 +9341,13 @@ pub fn mc_v3_apply_worker_chunk(
   if st.v3_streamer.residency_of(skey) != Some(residency) {
     return "{\"applied\":false,\"reason\":\"stale_residency\"}"
   }
-  match decode_sc3c_worker_chunk(cx, cz, residency, bytes) {
+  let canonical_len = 12 + @world.CHUNK_VOXEL_COUNT * 2
+  let decoded = if bytes.length() == canonical_len {
+    decode_sc3c_canonical_chunk(cx, cz, bytes)
+  } else {
+    decode_sc3c_worker_chunk(cx, cz, residency, bytes)
+  }
+  match decoded {
     Err(msg) => {
       let fb_before = st.v3_streamer.fallback_sync_count()
       let requeued = st.v3_streamer.requeue_failed_load(cx, cz, residency, 3)

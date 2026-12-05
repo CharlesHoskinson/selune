@@ -755,3 +755,142 @@ test "SC3-RC9: v3 chest/door isolation, 64-bit preview/HUD JSON, unloaded-origin
   assert_true(mc_v3_end_render_alloc_frame())
   assert_eq(len_back, len1)
 }
+
+///|
+test "SC3-RC10: 24588B OPFS canonical chunk apply, v3 save/load, open v3 door passability, v3 furnace/craft, swept dt=0.1 drops" {
+  // 1. 24,588-byte canonical durable chunk applies cleanly via mc_v3_apply_worker_chunk (0 requeues, 0 render-thread gen)
+  let _ = mc_new_world(0, 42, 1, 0)
+  let st = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let ck : StreamChunkKey = { cx: 3, cz: 3 }
+  let edited = @world.ChunkData::empty(@world.ChunkKey::new(3, 3))
+  edited.subchunk(1).set(8, 7, 8, @world.BLOCK_MARBLE.to_byte(), b'\x00') // (56, 23, 56)
+  st.v3_world_chunks[ck] = edited
+  let canonical = mc_v3_chunk_canonical_bytes(3, 3)
+  assert_eq(canonical.length(), 24588)
+
+  // Simulate fresh reload on same world: clear cache + overlay, re-request (3,3), apply canonical bytes
+  let _ = mc_new_world(0, 42, 1, 0)
+  let st2 = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let res2 = match st2.v3_streamer.residency_of(ck) {
+    Some(r) => r
+    None => 1L
+  }
+  let gen_before = live_render_thread_gen_count()
+  let apply_res = mc_v3_apply_worker_chunk(3, 3, res2.to_string(), canonical)
+  assert_true(apply_res.contains("\"applied\":true"))
+  assert_eq(live_render_thread_gen_count(), gen_before)
+  assert_eq(v3_block_at(st2, 56L, 23, 56L), Some(@world.BLOCK_MARBLE))
+
+  // 2. v3_chests + v3_mode + chunk (100,100) save/load round-trip
+  let far_vpos : V3BlockPos = { x: 1608L, y: 24, z: 1608L }
+  let far_chest = v3_get_or_create_chest(st2, far_vpos)
+  let _ = far_chest.add_item(@survival.ItemId::MoonsteelSword, 1)
+  st2.player.x = 1608.5
+  st2.player.y = 25.0
+  st2.player.z = 1608.5
+  let saved_json = mc_save()
+  let _ = mc_new_world(0, 99, 0, 0)
+  assert_true(mc_load(saved_json) > 0)
+  let st_loaded = get_or_init_state()
+  assert_true(st_loaded.v3_mode_enabled)
+  assert_true((st_loaded.player.x - 1608.5).abs() < 0.01)
+  assert_true((st_loaded.player.z - 1608.5).abs() < 0.01)
+  match st_loaded.v3_chests.get(far_vpos) {
+    Some(c) => assert_eq(c.total_count(@survival.ItemId::MoonsteelSword), 1)
+    None => fail("v3 chest did not survive mc_save -> mc_load")
+  }
+
+  // 3. Open v3 door passability + dirty chunk marking + v3 furnace + 3x3 crafting table isolation
+  let _ = mc_new_world(0, 42, 0, 0)
+  let st3 = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let room_chunk = @world.ChunkData::empty(@world.ChunkKey::new(3, 3))
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      room_chunk.subchunk(1).set(lx, 6, lz, @world.BLOCK_STONE.to_byte(), b'\x00')
+    }
+  }
+  room_chunk.subchunk(1).set(8, 7, 8, @world.BLOCK_DOOR.to_byte(), b'\x00') // (56, 23, 56)
+  room_chunk.subchunk(1).set(9, 7, 8, @world.BLOCK_FURNACE.to_byte(), b'\x00') // (57, 23, 56)
+  room_chunk.subchunk(1).set(10, 7, 8, @world.BLOCK_CRAFTING_TABLE.to_byte(), b'\x00') // (58, 23, 56)
+  st3.v3_world_chunks[ck] = room_chunk
+  st3.v3_needs_safe_placement = false
+
+  // Closed v3 door is solid; opening via mc_use makes it passable & marks chunk dirty
+  assert_true(v3_is_solid_at(st3, 56L, 23, 56L))
+  let _ = mc_v3_drain_dirty_coords()
+  st3.player.x = 56.5
+  st3.player.z = 56.5
+  st3.player.y = 24.0
+  st3.player.yaw = 0.0
+  st3.player.pitch = -1.45
+  assert_eq(mc_use(), @world.BLOCK_DOOR)
+  assert_true(!v3_is_solid_at(st3, 56L, 23, 56L))
+  assert_true(mc_v3_drain_dirty_coords().contains("[3,3]"))
+
+  // Open v3 furnace -> creates v3_furnaces entry, leaves legacy st3.furnaces untouched
+  let leg_furn_before = st3.furnaces.furnaces.length()
+  st3.player.x = 57.5
+  st3.player.z = 56.5
+  st3.player.y = 24.0
+  st3.player.pitch = -1.45
+  assert_eq(mc_use(), @world.BLOCK_FURNACE)
+  assert_eq(st3.open_screen, "furnace")
+  assert_eq(st3.furnaces.furnaces.length(), leg_furn_before)
+  assert_true(st3.v3_furnaces.contains({ x: 57L, y: 23, z: 56L }))
+
+  // Open v3 crafting table -> has_active_crafting_table(st3) is true
+  st3.player.x = 58.5
+  st3.player.z = 56.5
+  st3.player.y = 24.0
+  st3.player.pitch = -1.45
+  assert_eq(mc_use(), @world.BLOCK_CRAFTING_TABLE)
+  assert_eq(st3.open_screen, "crafting")
+  assert_true(has_active_crafting_table(st3))
+
+  // 4. Swept dt=0.1 v3 drop from y=48 with vy=-24 lands cleanly on single-block floor y=23 -> y=24.0
+  let _ = mc_new_world(0, 42, 0, 0)
+  let st4 = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let thin_floor = @world.ChunkData::empty(@world.ChunkKey::new(3, 3))
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      thin_floor.subchunk(1).set(lx, 7, lz, @world.BLOCK_STONE.to_byte(), b'\x00') // 1-block thick floor at y=23
+    }
+  }
+  st4.v3_world_chunks[ck] = thin_floor
+  st4.v3_needs_safe_placement = false
+  // Legacy marble at y=25 directly below drop should NOT intercept or steal pickup
+  let _ = st4.world.set_block(56, 25, 56, @world.BLOCK_MARBLE)
+  st4.player.x = 50.5
+  st4.player.z = 50.5
+  st4.player.y = 24.0
+  let drop_i = st4.entities.spawn_item(
+    {
+      item: @survival.ItemId::Dirt,
+      count: 1,
+      durability: 0,
+      x: 56.5,
+      y: 48.0,
+      z: 56.5,
+    },
+    pickup_delay_ms=10000,
+  )
+  match st4.entities.items[drop_i] {
+    Some(it) => {
+      it.vx = 0.0
+      it.vy = -24.0
+      it.vz = 0.0
+    }
+    None => fail("failed to spawn swept drop")
+  }
+  for _ in 0..<25 {
+    let _ = mc_step(0.1, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  }
+  match st4.entities.items[drop_i] {
+    Some(it) => assert_true(it.y >= 23.9 && it.y <= 24.1)
+    None => fail("swept v3 drop vanished")
+  }
+}

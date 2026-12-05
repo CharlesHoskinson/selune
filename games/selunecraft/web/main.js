@@ -27,6 +27,9 @@ const v3InFlightGenKeys = new Set();
 const v3CompletedQueue = [];
 const v3OpfsEditRevs = new Map();
 const v3PendingOpfsSaves = new Set();
+const v3OpfsHydratedKeys = new Set();
+const v3OpfsRetryTimers = new Map();
+const v3OpfsRetryCounts = new Map();
 let v3InstancedBatches = [];
 const _renderOpts = {
   yaw: 0,
@@ -54,6 +57,10 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
   v3CompletedQueue.length = 0;
   v3OpfsEditRevs.clear();
   v3PendingOpfsSaves.clear();
+  v3OpfsHydratedKeys.clear();
+  for (const tid of v3OpfsRetryTimers.values()) clearTimeout(tid);
+  v3OpfsRetryTimers.clear();
+  v3OpfsRetryCounts.clear();
   if (v3GenClient && typeof v3GenClient.terminate === "function") {
     try { v3GenClient.terminate(); } catch { /* ignore */ }
   }
@@ -64,7 +71,7 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
     if (typeof Worker === "function") {
       const seedParts = splitSeedU64(seedStr ?? state?.seed ?? currentSeed ?? "42");
       v3GenClient = new GenWorkerClient({
-        workerUrl: new URL("./gen_worker.js?v=20261205rc9", import.meta.url),
+        workerUrl: new URL("./gen_worker.js?v=20261205rc10", import.meta.url),
         worldId: wid,
         seedLo: seedParts.lo,
         seedHi: seedParts.hi,
@@ -138,6 +145,27 @@ function flushPendingV3OpfsSaves() {
   }
 }
 
+function scheduleV3OpfsRetry(cx, cz, key, myEpoch, myWorldId) {
+  const prevCount = v3OpfsRetryCounts.get(key) ?? 0;
+  if (prevCount >= 3) {
+    v3OpfsRetryCounts.delete(key);
+    showToast("Warning: failed to persist v3 chunk edits to storage", 3200, "warn", "v3-opfs-write-fail");
+    return;
+  }
+  const nextCount = prevCount + 1;
+  v3OpfsRetryCounts.set(key, nextCount);
+  if (v3OpfsRetryTimers.has(key)) return;
+  const delayMs = nextCount === 1 ? 500 : (nextCount === 2 ? 1500 : 3000);
+  const tid = setTimeout(() => {
+    v3OpfsRetryTimers.delete(key);
+    if (myEpoch !== v3WorldEpoch || myWorldId !== v3ActiveWorldId) return;
+    if (v3PendingOpfsSaves.has(key)) {
+      persistEditedV3ChunkToOpfs(cx, cz);
+    }
+  }, delayMs);
+  v3OpfsRetryTimers.set(key, tid);
+}
+
 function persistEditedV3ChunkToOpfs(cx, cz) {
   const icx = cx | 0, icz = cz | 0;
   if (typeof mbt.mc_v3_chunk_canonical_bytes !== "function") return;
@@ -159,19 +187,43 @@ function persistEditedV3ChunkToOpfs(cx, cz) {
       try {
         res = await store.writeChunk(icx, icz, nextRev, bytes);
       } catch {
+        if (myEpoch !== v3WorldEpoch || myWorldId !== v3ActiveWorldId) return;
+        scheduleV3OpfsRetry(icx, icz, key, myEpoch, myWorldId);
         return;
       }
       if (myEpoch !== v3WorldEpoch || myWorldId !== v3ActiveWorldId) return;
       if (res && res.status === "durable") {
         v3PendingOpfsSaves.delete(key);
+        v3OpfsRetryCounts.delete(key);
+        if (v3OpfsRetryTimers.has(key)) {
+          clearTimeout(v3OpfsRetryTimers.get(key));
+          v3OpfsRetryTimers.delete(key);
+        }
         return;
       }
-      if (res && res.status === "rejected_stale") {
+      if (res && (res.status === "rejected_stale" || res.status === "rejected_conflict")) {
+        if (!v3OpfsHydratedKeys.has(key)) {
+          // Un-hydrated chunk: inspect disk state and warn rather than blindly overwriting!
+          try {
+            const disk = await store.readChunk(icx, icz);
+            if (myEpoch !== v3WorldEpoch || myWorldId !== v3ActiveWorldId) return;
+            if (disk && disk.ok && disk.found) {
+              v3OpfsEditRevs.set(key, BigInt(disk.revision || 0));
+            }
+          } catch { /* ignore */ }
+          v3PendingOpfsSaves.delete(key);
+          showToast("Warning: v3 chunk save conflict on un-hydrated chunk (disk preserved)", 3200, "warn", "v3-opfs-conflict");
+          return;
+        }
         const durableRev = BigInt(res.durableRevision ?? 0);
         v3OpfsEditRevs.set(key, durableRev);
         continue;
       }
+      scheduleV3OpfsRetry(icx, icz, key, myEpoch, myWorldId);
       return;
+    }
+    if (myEpoch === v3WorldEpoch && myWorldId === v3ActiveWorldId && v3PendingOpfsSaves.has(key)) {
+      scheduleV3OpfsRetry(icx, icz, key, myEpoch, myWorldId);
     }
   })();
 }
@@ -277,14 +329,17 @@ function dispatchV3WorkerLoads(maxCount = 4) {
               v3InFlightGenKeys.delete(flightKey);
               return;
             }
-            if (entry && entry.ok && entry.found && entry.bytes && entry.bytes.length > 0) {
-              const diskRev = BigInt(entry.revision || 0);
-              const curRev = v3OpfsEditRevs.get(coordKey) ?? 0n;
-              if (diskRev > curRev) v3OpfsEditRevs.set(coordKey, diskRev);
-              const bytes = entry.bytes instanceof Uint8Array ? entry.bytes : new Uint8Array(entry.bytes);
-              v3InFlightGenKeys.delete(flightKey);
-              v3CompletedQueue.push({ epoch: myEpoch, wid, cx, cz, resStr, bytes });
-              return;
+            if (entry && entry.ok) {
+              v3OpfsHydratedKeys.add(coordKey);
+              if (entry.found && entry.bytes && entry.bytes.length > 0) {
+                const diskRev = BigInt(entry.revision || 0);
+                const curRev = v3OpfsEditRevs.get(coordKey) ?? 0n;
+                if (diskRev > curRev) v3OpfsEditRevs.set(coordKey, diskRev);
+                const bytes = entry.bytes instanceof Uint8Array ? entry.bytes : new Uint8Array(entry.bytes);
+                v3InFlightGenKeys.delete(flightKey);
+                v3CompletedQueue.push({ epoch: myEpoch, wid, cx, cz, resStr, bytes });
+                return;
+              }
             }
           } catch {
             // Fall back to worker seed generation if OPFS read fails
