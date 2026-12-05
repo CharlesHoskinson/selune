@@ -1,0 +1,60 @@
+# ECDSA reference and refinement project
+
+This separate Lean/Mathlib project is pinned to Lean 4.35.0 and Mathlib v4.35.0.
+Run `lake build` in this directory. It is developed on `fm/ecdsa-reference` so
+the security bug hunt can proceed independently.
+
+## Mathematical structure
+
+1. Coordinates lie in a field `Fp` (eventually `ZMod p`). Mathlib's
+   `WeierstrassCurve.Affine.Point Fp` supplies the elliptic-curve abelian group.
+2. ECDSA uses a prime-order subgroup with generator `G` and order `n`.
+   Mathlib's `n`-torsion subgroup has a `ZMod n` module action. A concrete
+   secp256k1 instantiation must prove the generator has the claimed order and
+   that its coordinate curve has the pinned parameters.
+3. Scalars `d`, `k`, `z`, `r`, and `s` live modulo `n`. The point x-coordinate
+   lives modulo `p`; `coordToScalar` names the crossing `x mod n`.
+4. `sign`, `verificationPoint`, and `verify` are the simple reference equations.
+   `verificationPoint_sign` and `verify_sign` prove honest-signing correctness
+   under their stated nonzero and coordinate premises.
+
+## Refinement ladder
+
+Each rung should state an abstraction map, a value-equivalence theorem, and
+its range and overflow premises. A proof about mathematical values does not
+by itself establish equivalence with MoonBit machine code or constant-time
+behavior.
+
+| Rung | Optimized code | Current proof state |
+| --- | --- | --- |
+| Coordinate `x mod n` | `crypto_field::fp_to_fn_secp256k1`, one subtraction | `ScalarCrossing.subtractOnce_eq_reference` and canonical range proved in Lean; MoonBit limb bridge open |
+| Base-field arithmetic | `Fe9` 9×29 limbs and secp256k1 folding | Existing `spec/silverfire_field_bv_proofs.lean` proves mathematical identities and bounds; implementation refinement open |
+| Scalar arithmetic | 4×64 limbs and Montgomery multiplication | Existing field proof covers Montgomery identities; implementation refinement open |
+| Point addition | Jacobian coordinates and complete RCB formulas | Existing `spec/ecdsa_algebra_proofs.lean` covers formulas; code refinement open |
+| Base-point multiplication | constant-time comb | algorithm and table refinement open |
+| Public verification combination | GLV and joint Straus/wNAF | decomposition and implementation refinement open |
+| Final `r` check | inversion-free projective x comparison | `ProjectiveX` proves the field equality and two-candidate modular split; code refinement open |
+
+## Differential oracle and speed
+
+`ToyOracle.lean` now runs the reference on the small curve over `ZMod 17`.
+Mathlib computes `3G` with x-coordinate 10 and the known example signature
+`(6,3)` for `d=3`, `k=2`, `z=7`; verification returns true. This is an
+executable smoke example, not yet an end-to-end proof of the concrete curve
+order or a differential test of MoonBit.
+
+The next executable layer should instantiate the reference on secp256k1,
+emit canonical bytes for point and signature results, and compare identical
+vectors against MoonBit on every supported target. Include zero, infinity,
+noncanonical encodings, and `x >= n` crossings. Keep functional comparison
+separate from throughput and latency measurements. Benchmark Lean native and
+MoonBit native with identical inputs, warmup, build profile, and machine;
+report medians and variance before selecting the next optimization.
+
+## Security claims
+
+Functional refinement can carry correctness and exact acceptance behavior.
+Unforgeability additionally needs a security model for the hash, nonce, and
+caller-controlled signing/verification interfaces. Key protection additionally
+needs custody and side-channel arguments. Neither follows from this reference
+equation alone.

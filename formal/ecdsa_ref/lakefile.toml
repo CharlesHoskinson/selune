@@ -1,0 +1,21 @@
+name = "selune-ecdsa-ref"
+version = "0.1.0"
+defaultTargets = ["EcdsaRef", "EcdsaRef.ScalarCrossing", "EcdsaRef.ProjectiveX", "EcdsaRef.ToyOracle"]
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.35.0"
+
+[[lean_lib]]
+name = "EcdsaRef"
+
+[[lean_lib]]
+name = "EcdsaRef.ScalarCrossing"
+
+[[lean_lib]]
+name = "EcdsaRef.ProjectiveX"
+
+[[lean_lib]]
+name = "EcdsaRef.ToyOracle"
