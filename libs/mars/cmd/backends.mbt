@@ -2645,6 +2645,70 @@ fn run_tool_strict(
 }
 
 ///|
+/// Lean 4.35.0 argv prefix pinned to toolchain.lock. `+leanprover/lean4:v4.35.0`
+/// is an elan toolchain selector: only an elan-shimmed `lean` accepts it, while a
+/// direct Lean binary (e.g. the Nix flake's pinned lean4, deliberately resolved
+/// ahead of elan) rejects it as a second file name. Probe the shim once (cached);
+/// without elan, fail closed unless `lean --version` reports exactly 4.35.0.
+let lean_prefix_cache : Ref[Array[String]?] = { val: None }
+
+///|
+fn lean_pinned_prefix(cwd : String) -> Result[Array[String], String] {
+  match lean_prefix_cache.val {
+    Some(p) => return Ok(p)
+    None => ()
+  }
+  let pinned = "+leanprover/lean4:v4.35.0"
+  // Probe the exact call shape the audit lanes use (selector + ONE file): elan
+  // shims accept the `+toolchain` selector, while a direct Lean binary rejects
+  // it as a second file name. (--version alone is NOT a discriminator: Lean
+  // ignores the stray positional and still exits 0.)
+  let tmp = match host_mkdtemp("mars-lean-probe-") {
+    Some(d) => d
+    None => return Err("failed to create Lean selector probe directory")
+  }
+  @fs.write_string_to_file(tmp + "/probe.lean", "def leanProbe : Nat := 0\n") catch {
+    _ => {
+      host_rm_rf(tmp)
+      return Err("failed to write Lean selector probe")
+    }
+  }
+  let (rc, out_b, _err) = run_capture(["lean", pinned, tmp + "/probe.lean"], tmp, [])
+  host_rm_rf(tmp)
+  let out = bytes_to_string_lossy(out_b)
+  let prefix : Array[String] = if rc == 0 && !out.contains("Expected exactly one file name") {
+    ["lean", pinned]
+  } else {
+    // Direct Lean binary: selector unsupported — verify the exact pinned version.
+    let (rc2, out2_b, _e2) = run_capture(["lean", "--version"], cwd, [])
+    let out2 = bytes_to_string_lossy(out2_b)
+    if rc2 != 0 || !out2.contains("4.35.0") {
+      return Err("Lean 4.35.0 (toolchain.lock pin) not found on PATH: " + trim_str(out2))
+    }
+    ["lean"]
+  }
+  lean_prefix_cache.val = Some(prefix)
+  Ok(prefix)
+}
+
+///|
+fn lean_pinned_argv(
+  rest : Array[String],
+  cwd : String,
+) -> Result[Array[String], String] {
+  match lean_pinned_prefix(cwd) {
+    Err(e) => Err(e)
+    Ok(prefix) => {
+      let argv = prefix.copy()
+      for a in rest {
+        argv.push(a)
+      }
+      Ok(argv)
+    }
+  }
+}
+
+///|
 fn resolve_veil_workspace(base_dir : String) -> Result[String, String] {
   let out = match run_tool_strict(["quint", "veil", "status"], base_dir, []) {
     Ok(s) => s
@@ -3637,17 +3701,11 @@ fn impl_stage_lean_workspace(
         }
       }
     }
-    let cmd = [
-      "lean",
-      "+leanprover/lean4:v4.35.0",
-      "-DwarningAsError=true",
-      "--root",
-      work,
-      "-o",
-      dst_olean,
-      dst_lean,
-    ]
-    match run_tool_strict(cmd, work, [("LEAN_PATH", lean_path)]) {
+  let lean_argv = match lean_pinned_argv(["-DwarningAsError=true", "--root", work, "-o", dst_olean, dst_lean], work) {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  match run_tool_strict(lean_argv, work, [("LEAN_PATH", lean_path)]) {
       Err(e) => return Err(e)
       Ok(_) => ()
     }
@@ -3895,18 +3953,11 @@ fn impl_verify_lean_l3_target(
       return Err("failed to write Lean L3 target audit driver")
     }
   }
-  let res = run_tool_strict(
-    [
-      "lean",
-      "+leanprover/lean4:v4.35.0",
-      "-DwarningAsError=true",
-      "--root",
-      work,
-      check_path,
-    ],
-    work,
-    [("LEAN_PATH", lean_path)],
-  )
+  let lean_argv = match lean_pinned_argv(["-DwarningAsError=true", "--root", work, check_path], work) {
+    Ok(a) => a
+    Err(e) => { host_rm_rf(work); return Err(e) }
+  }
+  let res = run_tool_strict(lean_argv, work, [("LEAN_PATH", lean_path)])
   host_rm_rf(work)
   match res {
     Err(e) =>
@@ -3924,12 +3975,11 @@ fn impl_verify_lean_negative_control_refuted(
   neg_path : String,
   neg_id : String,
 ) -> Result[Unit, String] {
-  match
-    run_tool_strict(
-      ["lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", abs_neg],
-      path_dirname(abs_neg),
-      [],
-    ) {
+  let lean_argv = match lean_pinned_argv(["-DwarningAsError=true", abs_neg], path_dirname(abs_neg)) {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  match run_tool_strict(lean_argv, path_dirname(abs_neg), []) {
     Ok(_) =>
       Err(
         "drop negative control '" +
@@ -4310,18 +4360,11 @@ fn impl_verify_lean_artifact(
       return Err("failed to write Lean semantic audit driver for '" + art_path + "'")
     }
   }
-  let res = run_tool_strict(
-    [
-      "lean",
-      "+leanprover/lean4:v4.35.0",
-      "-DwarningAsError=true",
-      "--root",
-      work,
-      check_path,
-    ],
-    work,
-    [("LEAN_PATH", lean_path)],
-  )
+  let lean_argv = match lean_pinned_argv(["-DwarningAsError=true", "--root", work, check_path], work) {
+    Ok(a) => a
+    Err(e) => { host_rm_rf(work); return Err(e) }
+  }
+  let res = run_tool_strict(lean_argv, work, [("LEAN_PATH", lean_path)])
   host_rm_rf(work)
   match res {
     Err(e) =>
@@ -5092,13 +5135,10 @@ fn run_lean_and_veil_audit(
       None => return Err("failed to create Lean scratch directory")
     }
     let mut cwd = work
-    let mut lean_cmd : Array[String] = [
-      "lean",
-      "+leanprover/lean4:v4.35.0",
-      "-DwarningAsError=true",
-      "--root",
-      work,
-    ]
+    let mut lean_cmd = match lean_pinned_argv(["-DwarningAsError=true", "--root", work], work) {
+      Ok(a) => a
+      Err(e) => { host_rm_rf(work); return Err(e) }
+    }
     let mut lean_path = work
     let mut lake_ws_dir = ""
 

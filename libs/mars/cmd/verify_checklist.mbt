@@ -1624,14 +1624,11 @@ fn run_verify_checklist(
     Ok(d) => d
     Err(e) => return finish_fail("Step 6: " + e)
   }
-  let (rp_rc, rp_out_b, rp_err) = run_capture(
-    [
-      "lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true",
-      cfg.remove_premise.file,
-    ],
-    rp_dir,
-    [],
-  )
+  let lean_argv = match lean_pinned_argv(["-DwarningAsError=true", cfg.remove_premise.file], rp_dir) {
+    Ok(a) => a
+    Err(e) => return finish_fail("Step 6: " + e)
+  }
+  let (rp_rc, rp_out_b, rp_err) = run_capture(lean_argv, rp_dir, [])
   let rp_comb = bytes_to_string_lossy(rp_out_b) + rp_err
   if rp_rc == 0 {
     return finish_fail("Step 6: remove_premise unexpectedly succeeded in Lean")
@@ -1649,14 +1646,11 @@ fn run_verify_checklist(
     Ok(d) => d
     Err(e) => return finish_fail("Step 6: " + e)
   }
-  let (dc_lrc, dc_lout_b, dc_lerr) = run_capture(
-    [
-      "lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true",
-      cfg.drop_certificate.file,
-    ],
-    dc_dir,
-    [],
-  )
+  let lean_argv = match lean_pinned_argv(["-DwarningAsError=true", cfg.drop_certificate.file], dc_dir) {
+    Ok(a) => a
+    Err(e) => return finish_fail("Step 6: " + e)
+  }
+  let (dc_lrc, dc_lout_b, dc_lerr) = run_capture(lean_argv, dc_dir, [])
   if dc_lrc != 0 {
     return finish_fail(
       "Step 6: weakened drop certificate did not typecheck standalone in Lean: " +

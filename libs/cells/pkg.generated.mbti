@@ -34,17 +34,25 @@ pub fn build_cas_land_args(String, String, String) -> Array[String]
 
 pub fn build_cell_completion_record(CellRecord, ScratchAccounting, Int64) -> Result[CellCompletionRecord, CellError]
 
-pub fn build_cow_seed_args(String, String) -> Array[String]
+pub fn build_cow_seed_args(String, String, host_os? : HostOS) -> Array[String]
+
+pub fn build_macos_cell_sandbox_argv(HubConfig, SandboxPolicy, String, String, Array[String]) -> Result[Array[String], CellError]
+
+pub fn build_macos_sandbox_exec_argv(String, Array[String], Array[String], rlimits? : MacSandboxRlimits?) -> Result[Array[String], CellError]
+
+pub fn build_macos_sandbox_profile(Array[MacSandboxRule]) -> Result[String, CellError]
+
+pub fn build_macos_validation_sandbox_argv(String, String, Array[String], policy? : SandboxPolicy) -> Result[Array[String], CellError]
 
 pub fn build_merge_tree_args(String, String, String) -> Array[String]
 
 pub fn build_publish_candidate_args(String, String, String, expected_old_oid? : String) -> Array[String]
 
-pub fn build_sandbox_exec_args(HubConfig, SandboxPolicy, String, String, Array[String], unit_namespace? : String, use_userns? : Bool, worker_uid? : Int32, worker_gid? : Int32, use_cgroup? : Bool) -> Array[String]
+pub fn build_sandbox_exec_args(HubConfig, SandboxPolicy, String, String, Array[String], unit_namespace? : String, use_userns? : Bool, worker_uid? : Int32, worker_gid? : Int32, use_cgroup? : Bool, host_os? : HostOS) -> Array[String]
 
 pub fn build_validate_cli_job_args(String, String, Array[String], timeout_s? : Int32, memory_mb? : Int32, moon_home? : String?, overlay_candidate? : Bool) -> Array[String]
 
-pub fn build_validation_sandbox_args(String, String, String, Array[String], policy? : SandboxPolicy, use_userns? : Bool, worker_uid? : Int32, worker_gid? : Int32, use_cgroup? : Bool) -> Array[String]
+pub fn build_validation_sandbox_args(String, String, String, Array[String], policy? : SandboxPolicy, use_userns? : Bool, worker_uid? : Int32, worker_gid? : Int32, use_cgroup? : Bool, host_os? : HostOS) -> Array[String]
 
 pub fn build_worktree_add_args(String, String, String, String) -> Array[String]
 
@@ -101,6 +109,8 @@ pub fn validate_rm_command(String) -> Result[Unit, CellError]
 pub fn validate_tasks_max(Int32) -> Result[Int32, CellError]
 
 pub fn validate_timeout_ms(Int32) -> Result[Int32, CellError]
+
+pub fn verify_macos_sandbox_argv_hermetic(Array[String]) -> Result[Unit, CellError]
 
 pub fn verify_sandbox_argv_hermetic(Array[String]) -> Result[Unit, CellError]
 
@@ -308,6 +318,14 @@ pub(all) struct HostInventory {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum HostOS {
+  Linux
+  Darwin
+}
+pub fn HostOS::as_wire_string(Self) -> String
+pub fn HostOS::from_wire_string(String) -> Self?
+
+#derive(Eq, @debug.Debug)
 pub(all) struct HubConfig {
   hub_path : String
   cells_root : String
@@ -336,6 +354,22 @@ pub(all) struct LiveRoots {
 }
 pub fn LiveRoots::is_cell_protected(Self, String) -> Bool
 pub fn LiveRoots::is_ref_protected(Self, String) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MacSandboxRlimits {
+  nofile : Int32
+  fsize_mb : Int32
+  core_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MacSandboxRule {
+  AllowRead(String)
+  DenyRead(String)
+  AllowWrite(String)
+  DenyWrite(String)
+  AllowExec(String)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MaterializedScopeScript {

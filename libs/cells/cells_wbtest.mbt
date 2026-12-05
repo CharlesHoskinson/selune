@@ -1299,3 +1299,251 @@ test "scratch_accounting_invariants_json_and_cell_completion_integration" {
   assert_eq(tot_freed, 104_845_312L + 4096L)
   assert_eq(tot_retained, 12_288L)
 }
+
+///|
+fn argv_index_of(argv : Array[String], tok : String) -> Int {
+  let mut i = 0
+  while i < argv.length() {
+    if argv[i] == tok {
+      return i
+    }
+    i = i + 1
+  }
+  -1
+}
+
+///|
+test "macos_sandbox_exec_os_switch_cell_builder_and_hermetic_audit" {
+  let cfg = HubConfig::default("/lab/hub.git", "/lab/cells", "/lab/cells/.trash")
+  let cell_path = "/lab/cells/c-mac1"
+  let argv = build_sandbox_exec_args(
+    cfg,
+    SandboxPolicy::default(),
+    "c-mac1",
+    cell_path,
+    ["git", "status"],
+    use_userns=true,
+    host_os=Darwin,
+  )
+  // Seatbelt backend shape: absolute entrypoint + inline profile + env -i
+  assert_eq(argv[0], "/usr/bin/sandbox-exec")
+  assert_eq(argv[1], "-p")
+  let profile = argv[2]
+  assert_true(profile.length() > 0)
+  assert_true(!argv.contains("bwrap"))
+  assert_true(!argv.contains("systemd-run"))
+  assert_true(verify_sandbox_argv_hermetic(argv) is Ok(_))
+  // Cleared-environment parity with bwrap --clearenv/--setenv
+  let env_idx = argv_index_of(argv, "/usr/bin/env")
+  assert_true(env_idx > 0)
+  assert_eq(argv[env_idx + 1], "-i")
+  assert_true(argv.contains("LC_ALL=C"))
+  assert_true(argv.contains("TZ=UTC"))
+  assert_true(argv.contains("CELL_ID=c-mac1"))
+  assert_true(argv.contains("CELL_ROLE=agent"))
+  assert_true(argv.contains("HOME=" + cell_path + "/.cell_home"))
+  assert_true(argv.contains("TMPDIR=" + cell_path + "/.cell_tmp"))
+  assert_true(argv.contains("GIT_OBJECT_DIRECTORY=" + cell_path + "/.cell_objects"))
+  assert_true(
+    argv.contains("GIT_ALTERNATE_OBJECT_DIRECTORIES=/lab/hub.git/objects"),
+  )
+  // ulimit wrapper (prlimit parity): NOFILE/FSIZE/CORE=0
+  let mut has_ulimit_n = false
+  let mut has_ulimit_c = false
+  let mut ui = 0
+  while ui < argv.length() {
+    if contains_substring(argv[ui], "ulimit -n 1024") {
+      has_ulimit_n = true
+    }
+    if contains_substring(argv[ui], "ulimit -c 0") {
+      has_ulimit_c = true
+    }
+    ui = ui + 1
+  }
+  assert_true(has_ulimit_n)
+  assert_true(has_ulimit_c)
+  // Profile hermetic invariants
+  assert_true(contains_substring(profile, "(version 1)"))
+  assert_true(contains_substring(profile, "(deny default)"))
+  assert_true(contains_substring(profile, "(deny network*)"))
+  assert_true(!contains_substring(profile, "(allow network"))
+  assert_true(!contains_substring(profile, "(allow default)"))
+  // Writes confined to this cell + own worktree only
+  assert_true(
+    contains_substring(profile, "(allow file-write* (subpath \"" + cell_path + "\"))"),
+  )
+  assert_true(
+    contains_substring(
+      profile,
+      "(allow file-write* (subpath \"/lab/hub.git/worktrees/c-mac1\"))",
+    ),
+  )
+  assert_true(
+    !contains_substring(profile, "(allow file-write* (subpath \"/lab/hub.git\"))"),
+  )
+  // Sibling worktrees hidden AFTER the hub read allow (last match wins)
+  let hub_allow = contains_substring(profile, "(allow file-read* (subpath \"/lab/hub.git\"))")
+  let wt_deny = contains_substring(
+    profile,
+    "(deny file-read* (subpath \"/lab/hub.git/worktrees\"))",
+  )
+  let own_wt_allow = contains_substring(
+    profile,
+    "(allow file-read* (subpath \"/lab/hub.git/worktrees/c-mac1\"))",
+  )
+  assert_true(hub_allow)
+  assert_true(wt_deny)
+  assert_true(own_wt_allow)
+  assert_true(
+    index_of_substring(profile, "(allow file-read* (subpath \"/lab/hub.git\"))", 0) <
+    index_of_substring(profile, "(deny file-read* (subpath \"/lab/hub.git/worktrees\"))", 0),
+  )
+  assert_true(
+    index_of_substring(profile, "(deny file-read* (subpath \"/lab/hub.git/worktrees\"))", 0) <
+    index_of_substring(
+      profile,
+      "(allow file-read* (subpath \"/lab/hub.git/worktrees/c-mac1\"))",
+      0,
+    ),
+  )
+  // Gap L5: held_out_tests denied AFTER the cell read allow
+  assert_true(
+    index_of_substring(profile, "(allow file-read* (subpath \"" + cell_path + "\"))", 0) <
+    index_of_substring(
+      profile,
+      "(deny file-read* (subpath \"" + cell_path + "/held_out_tests\"))",
+      0,
+    ),
+  )
+  assert_true(
+    contains_substring(
+      profile,
+      "(deny file-write* (subpath \"" + cell_path + "/held_out_tests\"))",
+    ),
+  )
+  // Sibling cells hidden via cells_root deny before the cell allow
+  assert_true(
+    index_of_substring(profile, "(deny file-read* (subpath \"/lab/cells\"))", 0) <
+    index_of_substring(profile, "(allow file-read* (subpath \"" + cell_path + "\"))", 0),
+  )
+  // Exec restricted to system prefixes + cell-built artifacts
+  assert_true(contains_substring(profile, "(allow process-exec (subpath \"/usr/bin\"))"))
+  assert_true(contains_substring(profile, "(allow process-exec (subpath \"" + cell_path + "\"))"))
+  assert_true(!contains_substring(profile, "(allow process-exec*)"))
+
+  // HostOS default stays Linux (bwrap pipeline untouched)
+  let linux_argv = build_sandbox_exec_args(
+    cfg,
+    SandboxPolicy::default(),
+    "c-mac1",
+    cell_path,
+    ["git", "status"],
+  )
+  assert_true(linux_argv.contains("bwrap"))
+  assert_true(linux_argv.contains("systemd-run"))
+  assert_true(verify_sandbox_argv_hermetic(linux_argv) is Ok(_))
+}
+
+///|
+test "macos_sandbox_exec_os_switch_validation_builder_and_audit_rejections" {
+  let val_argv = build_validation_sandbox_args(
+    "/lab/hub.git",
+    "/lab/validation/slot-0",
+    "val-mac-0",
+    ["moon", "test"],
+    host_os=Darwin,
+  )
+  assert_eq(val_argv[0], "/usr/bin/sandbox-exec")
+  assert_true(!val_argv.contains("bwrap"))
+  assert_true(!val_argv.contains("systemd-run"))
+  assert_true(verify_sandbox_argv_hermetic(val_argv) is Ok(_))
+  let profile = val_argv[2]
+  // Validation slot is the ONLY write root; worktrees are hidden
+  assert_true(
+    contains_substring(profile, "(allow file-write* (subpath \"/lab/validation/slot-0\"))"),
+  )
+  assert_true(
+    contains_substring(
+      profile,
+      "(deny file-read* (subpath \"/lab/hub.git/worktrees\"))",
+    ),
+  )
+  // Validator keeps held_out_tests readable (executes them): no deny rule
+  assert_true(!contains_substring(profile, "held_out_tests"))
+  // Sibling validation slots hidden after the parent deny
+  assert_true(
+    contains_substring(profile, "(deny file-read* (subpath \"/lab/validation\"))"),
+  )
+  assert_true(
+    index_of_substring(profile, "(deny file-read* (subpath \"/lab/validation\"))", 0) <
+    index_of_substring(
+      profile,
+      "(allow file-read* (subpath \"/lab/validation/slot-0\"))",
+      0,
+    ),
+  )
+
+  // Audit rejects: sandbox-exec not first (no wrapper allowed on Darwin)
+  let wrapped : Array[String] = [
+    "systemd-run", "--user", "--scope", "--",
+    "/usr/bin/sandbox-exec", "-p", "(version 1)(deny default)", "/usr/bin/env", "-i", "LC_ALL=C", "TZ=UTC", "true",
+  ]
+  assert_true(verify_sandbox_argv_hermetic(wrapped) is Err(InvalidPath(_)))
+  // Audit rejects: profile allowing network
+  let net_profile = "(version 1)\n(deny default)\n(allow network-outbound)\n(deny network*)\n"
+  let net_argv : Array[String] = [
+    "/usr/bin/sandbox-exec", "-p", net_profile, "/usr/bin/env", "-i", "LC_ALL=C", "TZ=UTC", "true",
+  ]
+  assert_true(verify_sandbox_argv_hermetic(net_argv) is Err(InvalidPath(_)))
+  // Audit rejects: missing env -i (clearenv parity)
+  let no_env : Array[String] = [
+    "/usr/bin/sandbox-exec", "-p", "(version 1)(deny default)(deny network*)", "true",
+  ]
+  assert_true(verify_sandbox_argv_hermetic(no_env) is Err(InvalidPath(_)))
+  // Audit rejects: secret env key
+  let secret_argv = build_macos_sandbox_exec_argv(
+    "(version 1)(deny default)(deny network*)",
+    ["LC_ALL=C", "TZ=UTC", "GITHUB_TOKEN=leak"],
+    ["true"],
+  ).unwrap()
+  assert_true(verify_sandbox_argv_hermetic(secret_argv) is Err(InvalidPath(_)))
+  // Audit rejects: missing LC_ALL=C / TZ=UTC
+  let no_lc : Array[String] = [
+    "/usr/bin/sandbox-exec", "-p", "(version 1)(deny default)(deny network*)", "/usr/bin/env", "-i", "TZ=UTC", "true",
+  ]
+  assert_true(verify_sandbox_argv_hermetic(no_lc) is Err(InvalidPath(_)))
+  // Audit rejects: credential allow in profile (e.g. /home/u/.ssh)
+  let cred_profile = "(version 1)\n(deny default)\n(deny network*)\n(allow file-read* (subpath \"/home/u/.ssh\"))\n"
+  let cred_argv : Array[String] = [
+    "/usr/bin/sandbox-exec", "-p", cred_profile, "/usr/bin/env", "-i", "LC_ALL=C", "TZ=UTC", "true",
+  ]
+  assert_true(verify_sandbox_argv_hermetic(cred_argv) is Err(InvalidPath(_)))
+  // Audit rejects: non-absolute sandbox-exec (PATH hijack)
+  let rel : Array[String] = [
+    "sandbox-exec", "-p", "(version 1)(deny default)(deny network*)", "/usr/bin/env", "-i", "LC_ALL=C", "TZ=UTC", "true",
+  ]
+  assert_true(verify_sandbox_argv_hermetic(rel) is Err(InvalidPath(_)))
+
+  // Fail-closed builder: unsafe profile path characters (quote injection)
+  let bad_policy : SandboxPolicy = {
+    ..SandboxPolicy::default(),
+    extra_ro_binds: ["/lab/ok\", \") (allow default)"],
+  }
+  let bad_argv = build_sandbox_exec_args(
+    HubConfig::default("/lab/hub.git", "/lab/cells", "/lab/cells/.trash"),
+    bad_policy,
+    "c-mac-bad",
+    "/lab/cells/c-mac-bad",
+    ["true"],
+    host_os=Darwin,
+  )
+  assert_eq(bad_argv[0], "/usr/bin/false")
+  assert_true(verify_sandbox_argv_hermetic(bad_argv) is Err(InvalidPath(_)))
+
+  // HostOS wire round-trip
+  assert_eq(HostOS::from_wire_string("darwin"), Some(Darwin))
+  assert_eq(HostOS::from_wire_string("linux"), Some(Linux))
+  assert_eq(HostOS::from_wire_string("plan9"), None)
+  assert_eq(HostOS::Darwin.as_wire_string(), "darwin")
+  assert_eq(HostOS::Linux.as_wire_string(), "linux")
+}

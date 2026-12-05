@@ -5,6 +5,10 @@
 
 #define _POSIX_C_SOURCE 200809L
 #define _DEFAULT_SOURCE
+#if defined(__APPLE__)
+/* Darwin: mkdtemp and friends are declared under _DARWIN_C_SOURCE. */
+#define _DARWIN_C_SOURCE 1
+#endif
 
 #include <moonbit.h>
 #include <dirent.h>
@@ -139,7 +143,15 @@ int32_t tc_proc_run(
             _exit(126);
         }
         if (clear_env) {
+#if defined(__APPLE__)
+            /* clearenv() is glibc-only; on Darwin clear via environ (see environ(7)). */
+            extern char **environ;
+            while (*environ != NULL) {
+                unsetenv(environ[0]);
+            }
+#else
             clearenv();
+#endif
         } else {
             ensure_moon_path();
         }
