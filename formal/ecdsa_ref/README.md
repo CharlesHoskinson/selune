@@ -1,8 +1,15 @@
 # ECDSA reference and refinement project
 
 This separate Lean/Mathlib project is pinned to Lean 4.35.0 and Mathlib v4.35.0.
-Run `lake build` in this directory. It is developed on `fm/ecdsa-reference` so
-the security bug hunt can proceed independently.
+Run `lake build` in this directory. The branch-local `flake.nix` pins the
+MoonBit 1.0 RC1 x86_64-linux toolchain and core for local comparisons; it does
+not replace Lean's `lean-toolchain` pin. It is developed on
+`fm/ecdsa-reference` so the security bug hunt can proceed independently.
+
+For a local MoonBit field smoke test from the repository root, run
+`nix develop ./formal/ecdsa_ref --command sh -c 'cd libs/crypto_field && moon test --frozen --deny-warn'`.
+The initial run passed 24 of 24 tests. A cross-language differential runner
+has not yet been built.
 
 ## Mathematical structure
 
