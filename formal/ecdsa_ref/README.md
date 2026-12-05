@@ -9,7 +9,10 @@ not replace Lean's `lean-toolchain` pin. It is developed on
 For a local MoonBit field smoke test from the repository root, run
 `nix develop ./formal/ecdsa_ref --command sh -c 'cd libs/crypto_field && moon test --frozen --deny-warn'`.
 The initial run passed 24 of 24 tests. A cross-language differential runner
-has not yet been built.
+for the first crossing is available as
+`bash formal/ecdsa_ref/scripts/diff-toy79-crossing.sh`; its initial run found
+79 of 79 matching `Fp79 -> Fn67` outputs. The runner invokes the Lean oracle
+through `lean --run`, so it does not build Mathlib's native C artifacts.
 
 ## Mathematical structure
 
@@ -54,7 +57,7 @@ order or a differential test of MoonBit.
 `d=23`, `k=10`, `z=7` vector produces `(r,s)=(26,27)` and verifies. This
 matches the existing Lean algebraic witness; MoonBit already exercises the
 same `Fp79`/`Fn67` field crossing. A MoonBit ECDSA toy-curve counterpart and
-automated cross-language comparison remain open.
+an ECDSA-level cross-language comparison remain open.
 
 The next executable layer should instantiate the reference on secp256k1,
 emit canonical bytes for point and signature results, and compare identical

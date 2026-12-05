@@ -41,6 +41,7 @@
         packages = [ moonbit pkgs.elan pkgs.git ];
         shellHook = ''
           export MOON_CORE_OVERRIDE=${core}/core
+          export MOON_TOOLCHAIN_ROOT=${moonbit}
         '';
       };
     };
