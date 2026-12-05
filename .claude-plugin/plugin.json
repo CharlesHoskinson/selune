@@ -22,6 +22,12 @@
   "mcpServers": "./.mcp.json",
   "lspServers": "./.lsp.json",
   "skills": [
-    "./.agents/skills/selune"
+    "./.agents/skills/selune",
+    "./skills/crypto-assurance",
+    "./skills/halmos",
+    "./skills/humanizer",
+    "./skills/moonbit",
+    "./skills/spec",
+    "./skills/warden"
   ]
 }

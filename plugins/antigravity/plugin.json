@@ -14,7 +14,13 @@
   "license": "Apache-2.0",
   "rules": "../../AGENTS.md",
   "skills": [
-    "../../.agents/skills/selune"
+    "../../.agents/skills/selune",
+    "../../skills/crypto-assurance",
+    "../../skills/halmos",
+    "../../skills/humanizer",
+    "../../skills/moonbit",
+    "../../skills/spec",
+    "../../skills/warden"
   ],
   "mcpConfig": "../../.mcp.json",
   "lspConfig": "../../.lsp.json",

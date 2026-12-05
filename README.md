@@ -1471,11 +1471,14 @@ The verifiers do not play the game, and they do not decode or play the audio fil
 
 ## Reusable skills
 
-The [skills/](skills/) folder holds skills that any agent CLI can load, and each one brings its own deterministic check.
+The [skills/](skills/) folder holds reusable engineering skills indexed in [skills/MANIFEST.json](skills/MANIFEST.json) and [skills/README.md](skills/README.md), and each one brings its own deterministic check:
 
-The `crypto-assurance` skill holds the 36-gate cryptographic checklist, the three-layer ladder from specification to binary and the evidence lattice that never upgrades a test into a proof. It is the standard every Silverfire primitive meets before release.
-
-The `warden` skill starts the Warden watcher at the beginning of a session and runs it on its five-minute tick, and the `humanizer` skill rewrites stilted or inflated prose into plain statements without changing a technical fact.
+- `moonbit` ([skills/moonbit/SKILL.md](skills/moonbit/SKILL.md)): MoonBit 1.0 RC1 compiler-first navigation, DSL manifests, testing, `moon prove`, runtime/FFI boundaries, and Warden hygiene.
+- `spec` ([skills/spec/SKILL.md](skills/spec/SKILL.md)): EARS (`requirements.json`), OpenSpec changes, MARS 1.0 obligation ledgers, and Quint/Lean/Veil proof chains.
+- `crypto-assurance` ([skills/crypto-assurance/SKILL.md](skills/crypto-assurance/SKILL.md)): The 36-gate cryptographic checklist, three-layer specification-to-binary ladder, and non-upgradable L0–L3 evidence lattice.
+- `halmos` ([skills/halmos/SKILL.md](skills/halmos/SKILL.md)): Mathematical exposition craft with the bundled pure-MoonBit `./bin/selune halmos-lint` checker.
+- `warden` ([skills/warden/SKILL.md](skills/warden/SKILL.md)): Persistent read-only Warden process watcher (`./bin/selune warden init|tick|gate`) and `./bin/selune hygiene`.
+- `humanizer` ([skills/humanizer/SKILL.md](skills/humanizer/SKILL.md)): Rewrites stilted or inflated prose into plain statements without changing technical facts.
 
 ## Repository map
 

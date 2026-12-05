@@ -16,6 +16,8 @@
 
 - [AGENTS.md](AGENTS.md): Universal Linux Foundation AAIF agent instructions, commands, and trust-boundary rules
 - [Selûne Universal Skill](.agents/skills/selune/SKILL.md): Portable `agentskills.io` skill for Claude Code, Codex, Antigravity, Cursor, and OpenCode
+- [Skill Manifest & Index](skills/MANIFEST.json): Machine-readable index of all core, plugin, and vendored skills ([human index](skills/README.md))
+- [MoonBit 1.0 RC1 Development Skill](skills/moonbit/SKILL.md): Compiler-first navigation, 1.0 RC1 syntax/manifests, `moon prove`, FFI/runtime boundaries, and Selûne Warden gates
 - [Fork & Plugin Adapters Guide](docs/FORK-AND-PLUGIN-ADAPTERS.md): 30-second fork bootstrap, per-agent setup matrix, Language/Library adapter contracts, and Wasm WIT extensibility
 - [Workspace Contracts](CONTRACTS.md): Frozen Sec 5–17 data contracts, identifier grammar, 10-value Sec 8 evidence vocabulary, and 5 global commit invariants
 - [Architecture & Infrastructure](docs/ARCHITECTURE-INFRASTRUCTURE.md): Complete map of `libs/` modules, host bridges, and execution architecture

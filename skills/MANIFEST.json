@@ -1,0 +1,487 @@
+{
+  "schema_version": "selune-skill-manifest.v1",
+  "generated_on": "2026-12-04",
+  "repository_root": ".",
+  "summary": {
+    "tracked_skills": 9,
+    "core_skills": 6,
+    "plugin_skills": 3,
+    "vendored_skills": 5,
+    "excluded_lake_dependency_skills": 4,
+    "tracked_py_files_in_skills": 0,
+    "tracked_broken_links": 0,
+    "tracked_orphan_references": 0
+  },
+  "skills": [
+    {
+      "id": "crypto-assurance",
+      "frontmatter_name": "crypto-assurance",
+      "tier": "core",
+      "status": "active",
+      "path": "skills/crypto-assurance/SKILL.md",
+      "dir": "skills/crypto-assurance",
+      "summary": "Use when designing, implementing, verifying, or auditing any cryptographic algorithm, signature scheme, curve arithmetic, hash or MAC primitive, custody engine, multicore batch verifier, or ledger protocol (ECDSA, Schnorr, Ed25519, BLS12-381, ZK/SNARKs, Cardano eras, Midnight). Enforces the 36-gate Cryptographic Hard-Gate Checklist (CAG-01 to CAG-36), the 3-layer Implementation-Verification Framework Ladder (MARS 1.0, Quint, Lean 4 kernel proofs plus native bv_decide negative controls, moon prove, LLVM-IR CT, CBMC+Bitwuzla, BINSEC/Rel, CryptoLine, SAW, Wycheproof, dudect, ASan/UBSan, MADV_DONTFORK, nm), the non-upgradable L0-L3 evidence lattice, adversary interface threat model, and pre-audit KG plus 3-family bounded-audit review.",
+      "lines": 121,
+      "bytes": 21879,
+      "sha256": "184a4d9c21a2af621e1f2ff15f58452fe5e1292981dcbe5cdb63610940306f30",
+      "references": [
+        "skills/crypto-assurance/references/hard-gates-summary.md",
+        "skills/crypto-assurance/references/toolchain-recipes.md"
+      ],
+      "supporting_file_count": 0,
+      "deterministic_checks": [
+        "./bin/selune prove <pkg>",
+        "./bin/selune formal verify",
+        "./bin/selune warden tick --json",
+        "./bin/selune mars verify-checklist",
+        "./bin/selune hygiene"
+      ],
+      "plugin_registered_in": [
+        "top-level plugin manifest",
+        "top-level marketplace manifest",
+        "plugins/antigravity/plugin.json",
+        "README.md",
+        "skills/MANIFEST.json"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "WARN",
+        "halmos_errors": 0,
+        "halmos_warnings": 8,
+        "notes": "36-gate cryptographic assurance workflow (CAG-01..CAG-36) and L0-L3 evidence lattice. Zero Halmos errors (8 long-sentence warnings)."
+      }
+    },
+    {
+      "id": "halmos",
+      "frontmatter_name": "halmos",
+      "tier": "core",
+      "status": "active",
+      "path": "skills/halmos/SKILL.md",
+      "dir": "skills/halmos",
+      "summary": "Use when writing, narrating, or reviewing mathematical prose, category theory diagrams, cryptographic proofs, ledger transition rules, or companion HTML/SVG exposition cards in the craft of Paul R. Halmos (How to Write Mathematics, 1970). Enforces the 6-Beat Halmos Spiral, Rule Zero for diagrams, a mandatory fresh-context Twin-Agent workflow (halmos-drafter + halmos-editor) capped at 2 cycles, a 15-point Red-Pencil Rubric, and deterministic linting (skills/halmos/lint_mbt in MoonBit repos; scripts/halmos_lint.py in fleet skills). Supports both halmos write and halmos review.",
+      "lines": 123,
+      "bytes": 15651,
+      "sha256": "5e86c63e9569dff35d3f67d206a796cf1e508bcfdc26ccafaac5430977352f60",
+      "references": [
+        "skills/halmos/references/diagram-exposition-patterns.md",
+        "skills/halmos/references/halmos-style-bible.md",
+        "skills/halmos/references/twin-agent-rubric.md"
+      ],
+      "supporting_file_count": 15,
+      "deterministic_checks": [
+        "./bin/selune halmos-lint --strict <paths...>"
+      ],
+      "plugin_registered_in": [
+        "top-level plugin manifest",
+        "top-level marketplace manifest",
+        "plugins/antigravity/plugin.json",
+        "README.md",
+        "skills/MANIFEST.json"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "PASS",
+        "halmos_errors": 0,
+        "halmos_warnings": 0,
+        "notes": "Mathematical prose and diagram exposition workflow with bundled pure-MoonBit linter (skills/halmos/lint_mbt/) and 10-file reference corpus. Strict Halmos PASS."
+      }
+    },
+    {
+      "id": "humanizer",
+      "frontmatter_name": "humanizer",
+      "tier": "core",
+      "status": "active",
+      "path": "skills/humanizer/SKILL.md",
+      "dir": "skills/humanizer",
+      "summary": "Rewrite AI-sounding text so it reads like the writer without changing what it says. Use when editing or reviewing prose for AI tells: not-X-but-Y contrasts, one-line closers, staged openers, forced triads, dashes everywhere, inflated claims, sales language, stock AI words, bold labels, or filler. Based on Wikipedia's \"Signs of AI writing.\"",
+      "lines": 399,
+      "bytes": 32543,
+      "sha256": "e2109c65f78b9d518dd51d811b9686bf506848ca1d53f58358bfe5e6dac350c7",
+      "references": [],
+      "supporting_file_count": 5,
+      "deterministic_checks": [
+        "./bin/selune halmos-lint <paths...>"
+      ],
+      "plugin_registered_in": [
+        "top-level plugin manifest",
+        "top-level marketplace manifest",
+        "plugins/antigravity/plugin.json",
+        "README.md",
+        "skills/MANIFEST.json"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "FAIL",
+        "halmos_errors": 9,
+        "halmos_warnings": 10,
+        "notes": "Vendored MIT v3.1.0 prose de-slopping skill kept aligned with upstream. Uses YAML block scalar description (|)."
+      }
+    },
+    {
+      "id": "moonbit",
+      "frontmatter_name": "moonbit",
+      "tier": "core",
+      "status": "active",
+      "path": "skills/moonbit/SKILL.md",
+      "dir": "skills/moonbit",
+      "summary": "Use when reading, writing, refactoring, testing, proving, or reviewing MoonBit 1.0 RC1 code (.mbt, .mbti, .mbtx, moon.mod, moon.pkg, moon.work) in Selûne or standalone MoonBit modules. Routes to compiler-first navigation, 1.0 RC1 syntax and manifests, testing and moon prove, runtime/FFI boundaries, and Selûne Warden gates.",
+      "lines": 89,
+      "bytes": 7992,
+      "sha256": "ce427b3bb986cc93aea1c6f8b68a83a108a82a4b42416d012cd10f3222a3879e",
+      "references": [
+        "skills/moonbit/references/01-language-types-errors-async.md",
+        "skills/moonbit/references/02-manifests-workspaces-cli.md",
+        "skills/moonbit/references/03-ide-navigation-diagnostics.md",
+        "skills/moonbit/references/04-testing-proving-contracts.md",
+        "skills/moonbit/references/05-targets-ffi-memory-perf.md",
+        "skills/moonbit/references/06-cross-language-transfer.md",
+        "skills/moonbit/references/07-selune-warden-hygiene.md"
+      ],
+      "supporting_file_count": 0,
+      "deterministic_checks": [
+        "moon check --frozen --deny-warn --diagnostic-limit 1",
+        "moon test --frozen --deny-warn --target all",
+        "moon prove --frozen --deny-warn --jobs 4 --target-dir _build/prove-math <pkg_dir>",
+        "./bin/selune mbti-refresh --dry-run --libs-only",
+        "./bin/selune halmos-lint --strict skills/moonbit/SKILL.md skills/moonbit/references/*.md",
+        "./bin/selune warden gate --strict"
+      ],
+      "plugin_registered_in": [
+        "top-level plugin manifest",
+        "top-level marketplace manifest",
+        "plugins/antigravity/plugin.json",
+        "README.md",
+        "skills/MANIFEST.json",
+        "AGENTS.md",
+        "llms.txt"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "PASS",
+        "halmos_errors": 0,
+        "halmos_warnings": 0,
+        "notes": "Canonical MoonBit 1.0 RC1 development skill with 7 topic reference sheets. Cross-audited against live moonc v1.0.0-rc1 and Why3 1.7.2; 8/8 strict Halmos PASS."
+      }
+    },
+    {
+      "id": "spec",
+      "frontmatter_name": "spec",
+      "tier": "core",
+      "status": "active",
+      "path": "skills/spec/SKILL.md",
+      "dir": "skills/spec",
+      "summary": "Use when you write, change, review or audit a Selûne requirement chain - EARS sentences in a DrWatt requirements.json, OpenSpec change folders (proposal, design, tasks, specs/<capability>/spec.md), MARS 1.0 obligation ledgers (obligations.mars, spec/SELUNE.mars), and the Quint models, compiled IR, mutants and Lean 4 / Veil proofs that back MARS rows. Also use when mars check reports stale-source, when a digest, uid or anchor must change, when drwatt rejects a manifest, when you report what is proved, or before you mark a lint, check or proof task done.",
+      "lines": 83,
+      "bytes": 11619,
+      "sha256": "0b10965feff7524300903b6595f38cc4ff1153ed61a66fd2eabaffaaf4416fbe",
+      "references": [
+        "skills/spec/references/ears-openspec.md",
+        "skills/spec/references/external-practice.md",
+        "skills/spec/references/gates-and-reporting.md",
+        "skills/spec/references/known-gaps-2026-12-04.md",
+        "skills/spec/references/mars-rows.md",
+        "skills/spec/references/quint-lean.md"
+      ],
+      "supporting_file_count": 0,
+      "deterministic_checks": [
+        "drwatt validate <requirements.json>",
+        "./bin/selune mars check <obligations.mars> --fresh",
+        "./bin/selune mars audit <obligations.mars> --fresh",
+        "./bin/selune mars coverage <obligations.mars> --fresh --json"
+      ],
+      "plugin_registered_in": [
+        "top-level plugin manifest",
+        "top-level marketplace manifest",
+        "plugins/antigravity/plugin.json",
+        "README.md",
+        "skills/MANIFEST.json"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "PASS",
+        "halmos_errors": 0,
+        "halmos_warnings": 0,
+        "notes": "Four-layer specification chain (EARS DrWatt, OpenSpec, MARS 1.0, Quint/Lean/Veil). SKILL.md passes strict Halmos lint."
+      }
+    },
+    {
+      "id": "warden",
+      "frontmatter_name": "warden",
+      "tier": "core",
+      "status": "active",
+      "path": "skills/warden/SKILL.md",
+      "dir": "skills/warden",
+      "summary": "Use at the start of every multi-cell or long engineering session to launch Selune's built-in persistent Warden process watcher. Runs `./bin/selune warden init`, schedules 5-minute read-only audit ticks via `./bin/selune warden tick --json`, appends structured findings to `docs/warden/WARDEN-LOG.md`, escalates `CRITICAL` or `HIGH` defects immediately, enforces `./bin/selune warden gate` and `./bin/selune hygiene` before freeze, refreshes stale interfaces via `./bin/selune mbti-refresh`, and promotes recurring workflow improvements into `llm-wiki/SIM.md`.",
+      "lines": 61,
+      "bytes": 6486,
+      "sha256": "945560dacccb693b0ff4b957c82c7a3816c5d3eefc40af78d1af6dfa2c66597b",
+      "references": [
+        "skills/warden/references/check-catalog.md",
+        "skills/warden/references/session-start-brief.md"
+      ],
+      "supporting_file_count": 0,
+      "deterministic_checks": [
+        "./bin/selune warden init --session <name>",
+        "./bin/selune warden tick --json",
+        "./bin/selune warden gate --strict",
+        "./bin/selune hygiene"
+      ],
+      "plugin_registered_in": [
+        "top-level plugin manifest",
+        "top-level marketplace manifest",
+        "plugins/antigravity/plugin.json",
+        "README.md",
+        "skills/MANIFEST.json",
+        "AGENTS.md"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "PASS",
+        "halmos_errors": 0,
+        "halmos_warnings": 0,
+        "notes": "Persistent read-only Warden process watcher and release gate skill. SKILL.md and both reference sheets pass strict Halmos lint."
+      }
+    },
+    {
+      "id": "selune",
+      "frontmatter_name": "selune",
+      "tier": "plugin",
+      "status": "active",
+      "path": ".agents/skills/selune/SKILL.md",
+      "dir": ".agents/skills/selune",
+      "summary": "Canonical universal agentskills.io workflow skill for operating inside Selune or bootstrapped repositories across host CLIs. Covers ./bin/selune, the 21 stateless MCP 2026-07-28 tools, pure-MoonBit MARS 1.0, Warden/hygiene, mbti-refresh, llm-wiki + SIM, and Language/Library Adapters.",
+      "lines": 116,
+      "bytes": 8431,
+      "sha256": "1718fdcfe749d7a9a29670d865aa3a8b0ee9561ceed7220e94ac1b6e682ed21e",
+      "references": [],
+      "supporting_file_count": 0,
+      "deterministic_checks": [
+        "./bin/selune doctor",
+        "./bin/selune test",
+        "./bin/selune mars check spec/SELUNE.mars --fresh",
+        "./bin/selune adapter validate-dir plugins/language-adapters",
+        "./bin/selune hygiene"
+      ],
+      "plugin_registered_in": [
+        "top-level plugin manifest",
+        "top-level marketplace manifest",
+        "plugins/antigravity/plugin.json",
+        "scripts/selune-init.sh",
+        "AGENTS.md",
+        "llms.txt"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "PASS",
+        "halmos_errors": 0,
+        "halmos_warnings": 0,
+        "notes": "Canonical platform skill; strict Halmos PASS."
+      }
+    },
+    {
+      "id": "selune-native-plugin",
+      "frontmatter_name": "selune",
+      "tier": "plugin",
+      "status": "active",
+      "path": ".agents/plugins/selune/skills/selune/SKILL.md",
+      "dir": ".agents/plugins/selune/skills/selune",
+      "summary": "Host-specific native plugin mirror of .agents/skills/selune/SKILL.md covering ./bin/selune, the 21 stateless MCP tools, MARS 1.0, moon ide, llm-wiki + SIM, adapters, Warden/hygiene, and held_out_tests immutability.",
+      "lines": 57,
+      "bytes": 3722,
+      "sha256": "6450e6b0240ea772a2e9bf2810ea6e50f3f952063ccd02c822e002484f8d5f29",
+      "references": [],
+      "supporting_file_count": 0,
+      "deterministic_checks": [
+        "./bin/selune doctor --json",
+        "./bin/selune mars self-test",
+        "./bin/selune warden gate",
+        "./bin/selune hygiene"
+      ],
+      "plugin_registered_in": [
+        "adapters/agy/adapter.json",
+        "adapters/agy/install.sh"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "PASS",
+        "halmos_errors": 0,
+        "halmos_warnings": 0,
+        "notes": "Synchronized with .agents/skills/selune/SKILL.md; covers all 21 MCP tools, llm-wiki, adapters, cells, and dreamscape; strict Halmos PASS."
+      }
+    },
+    {
+      "id": "moonbit-agentic",
+      "frontmatter_name": "moonbit-agentic",
+      "tier": "plugin",
+      "status": "active",
+      "path": "plugins/moonbit-agentic-skill/SKILL.md",
+      "dir": "plugins/moonbit-agentic-skill",
+      "summary": "Standalone agentic CLI and stateless MCP workflow skill (./bin/selune agentic context build, find/impact, propose, validate, status, commit/revert) paired with moon ide, llm-wiki upkeep, and all 21 MCP tools.",
+      "lines": 135,
+      "bytes": 8957,
+      "sha256": "3df2fe9c4384d3de092337ef45dc91ae343cf582347d8964cd81884052fe1eb9",
+      "references": [],
+      "supporting_file_count": 0,
+      "deterministic_checks": [
+        "./bin/selune agentic lock --repo .",
+        "./bin/selune agentic publish --repo .",
+        "./bin/selune wiki lint"
+      ],
+      "plugin_registered_in": [
+        "skills/MANIFEST.json"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "PASS",
+        "halmos_errors": 0,
+        "halmos_warnings": 0,
+        "notes": "Updated to ./bin/selune agentic commands, all 21 MCP tools (including agentic_wiki_sim_show), and cross-links to .agents/skills/selune and skills/moonbit; strict Halmos PASS."
+      }
+    }
+  ],
+  "vendored_skills": [
+    {
+      "id": "moonbit-agent-guide",
+      "path": "tools/vendor/moonbit-agent-guide/moonbit-agent-guide/SKILL.md",
+      "source": "tools/vendor/moonbit-agent-guide (pinned in toolchain.lock, fetched via scripts/fetch-vendor.sh)",
+      "git_tracked": false,
+      "lines": 1501,
+      "bytes": 59893,
+      "py_files": 0,
+      "broken_links": [],
+      "notes": "Upstream pinned vendor reference; excluded from git to keep repo Apache-2.0 clean and excluded from WD-PY-001 via tools/vendor/ prefix."
+    },
+    {
+      "id": "moonbit-c-binding",
+      "path": "tools/vendor/moonbit-agent-guide/moonbit-c-binding/SKILL.md",
+      "source": "tools/vendor/moonbit-agent-guide (pinned in toolchain.lock, fetched via scripts/fetch-vendor.sh)",
+      "git_tracked": false,
+      "lines": 328,
+      "bytes": 12154,
+      "py_files": 1,
+      "broken_links": [],
+      "notes": "Upstream pinned vendor reference; excluded from git to keep repo Apache-2.0 clean and excluded from WD-PY-001 via tools/vendor/ prefix."
+    },
+    {
+      "id": "moonbit-proof",
+      "path": "tools/vendor/moonbit-agent-guide/moonbit-proof/SKILL.md",
+      "source": "tools/vendor/moonbit-agent-guide (pinned in toolchain.lock, fetched via scripts/fetch-vendor.sh)",
+      "git_tracked": false,
+      "lines": 513,
+      "bytes": 15123,
+      "py_files": 0,
+      "broken_links": [],
+      "notes": "Upstream pinned vendor reference; excluded from git to keep repo Apache-2.0 clean and excluded from WD-PY-001 via tools/vendor/ prefix."
+    },
+    {
+      "id": "moonbit-refactoring",
+      "path": "tools/vendor/moonbit-agent-guide/moonbit-refactoring/SKILL.md",
+      "source": "tools/vendor/moonbit-agent-guide (pinned in toolchain.lock, fetched via scripts/fetch-vendor.sh)",
+      "git_tracked": false,
+      "lines": 323,
+      "bytes": 8950,
+      "py_files": 0,
+      "broken_links": [],
+      "notes": "Upstream pinned vendor reference; excluded from git to keep repo Apache-2.0 clean and excluded from WD-PY-001 via tools/vendor/ prefix."
+    },
+    {
+      "id": "ocaml2moonbit-migration",
+      "path": "tools/vendor/moonbit-agent-guide/ocaml2moonbit-migration/SKILL.md",
+      "source": "tools/vendor/moonbit-agent-guide (pinned in toolchain.lock, fetched via scripts/fetch-vendor.sh)",
+      "git_tracked": false,
+      "lines": 672,
+      "bytes": 36605,
+      "py_files": 0,
+      "broken_links": [
+        "..."
+      ],
+      "notes": "Upstream pinned vendor reference; excluded from git to keep repo Apache-2.0 clean and excluded from WD-PY-001 via tools/vendor/ prefix."
+    }
+  ],
+  "excluded_build_dependency_skills": {
+    "location": "spec/.lake/packages/",
+    "count": 4,
+    "names": [
+      "quint-lang",
+      "quint-modeling",
+      "quint-verification",
+      "tla-to-veil"
+    ],
+    "reason": "Untracked Lean Lake dependency cache, not Selune repository deliverables."
+  },
+  "audit_findings": [
+    {
+      "id": "SK-AUD-001",
+      "severity": "MEDIUM",
+      "status": "resolved",
+      "title": "Top-level docs and plugin manifests register all six core skills and manifest",
+      "evidence": [
+        "README.md, AGENTS.md, llms.txt, top-level plugin/marketplace manifests, and plugins/antigravity/plugin.json now register skills/* and skills/MANIFEST.json"
+      ]
+    },
+    {
+      "id": "SK-AUD-002",
+      "severity": "MEDIUM",
+      "status": "resolved",
+      "title": "Native plugin selune skill synchronized with canonical universal skill",
+      "evidence": [
+        ".agents/plugins/selune/skills/selune/SKILL.md updated to mirror all 21 MCP tools, llm-wiki, adapters, cells, and dreamscape; strict Halmos PASS"
+      ]
+    },
+    {
+      "id": "SK-AUD-003",
+      "severity": "MEDIUM",
+      "status": "resolved",
+      "title": "plugins/moonbit-agentic-skill/SKILL.md aligned to ./bin/selune agentic and 21 MCP tools",
+      "evidence": [
+        "Replaced bare agentic commands with ./bin/selune agentic, added agentic_wiki_sim_show, cross-linked canonical skills; strict Halmos PASS"
+      ]
+    },
+    {
+      "id": "SK-AUD-004",
+      "severity": "LOW",
+      "status": "partially_resolved",
+      "title": "All first-party SKILL.md entry files pass Halmos without errors",
+      "evidence": [
+        "Strict Halmos PASS on skills/moonbit/SKILL.md (8/8), skills/halmos/SKILL.md, skills/spec/SKILL.md, skills/warden/SKILL.md, .agents/skills/selune/SKILL.md, .agents/plugins/selune/skills/selune/SKILL.md, plugins/moonbit-agentic-skill/SKILL.md",
+        "Remaining debt: skills/spec/references/*.md (HLM-001) and upstream vendored skills/humanizer/SKILL.md"
+      ]
+    },
+    {
+      "id": "SK-AUD-005",
+      "severity": "LOW",
+      "status": "open_info",
+      "title": "Multiline YAML frontmatter description in skills/humanizer/SKILL.md",
+      "evidence": [
+        "skills/humanizer/SKILL.md uses 'description: |' block scalar; discovery scripts should parse YAML frontmatter properly"
+      ]
+    },
+    {
+      "id": "SK-AUD-006",
+      "severity": "INFO",
+      "status": "clean",
+      "title": "Zero-Python, link integrity, and reference coverage clean across all 9 tracked skills",
+      "evidence": [
+        "0 .py files, 0 broken relative Markdown links, and 0 orphan reference files across all 9 tracked skills"
+      ]
+    }
+  ]
+}
