@@ -77,6 +77,7 @@ priv struct EngineState {
   mut moonglows : @entities.Moonglows
   v3_streamer : ChunkStreamer
   v3_world_chunks : Map[StreamChunkKey, @world.ChunkData]
+  v3_recent_evicts : Array[StreamChunkKey]
   v3_portals : @render_math.PortalGraph
   mut v3_mode_enabled : Bool
   v3_conduits : @survival.ConduitNetwork
@@ -687,6 +688,7 @@ fn create_engine_state(
     moonglows: @entities.Moonglows::spawn_at(p.x, p.y, p.z),
     v3_streamer,
     v3_world_chunks: Map([]),
+    v3_recent_evicts: [],
     v3_portals: @render_math.PortalGraph::new(),
     v3_mode_enabled: false,
     v3_conduits: @survival.ConduitNetwork::new(),
@@ -1065,10 +1067,19 @@ fn serialize_hud_with_ray(
   write_int(buf, live_render_thread_gen_count())
   buf.write_string(",\"v3WorkerGenCompletions\":")
   write_int(buf, live_worker_gen_completed_count())
+  let (shrine_mask, shrine_beacon_y) = compute_shrine_pillar_info(w)
   buf.write_string(",\"shrinePillarMask\":")
-  write_int(buf, compute_shrine_pillar_mask(w))
+  write_int(buf, shrine_mask)
+  buf.write_string(",\"shrineBeaconY\":")
+  write_json_num3(buf, shrine_beacon_y)
   buf.write_string(",\"v3AllocClean\":")
   buf.write_string(if st.v3_alloc_tracker.is_clean() { "true" } else { "false" })
+  buf.write_string(",\"v3LastFrameAllocs\":")
+  write_int(buf, st.v3_alloc_tracker.last_frame_allocs())
+  buf.write_string(",\"v3MaxFrameAllocs\":")
+  write_int(buf, st.v3_alloc_tracker.max_frame_allocs())
+  buf.write_string(",\"v3CheckedFrames\":")
+  write_int(buf, st.v3_alloc_tracker.checked_frames())
   buf.write_string(",\"v3Mode\":")
   buf.write_string(if st.v3_mode_enabled { "true" } else { "false" })
   buf.write_string(",\"v3BloomActive\":")
@@ -3044,8 +3055,6 @@ pub fn mc_step(
     // Step physics on the same clock as survival (splitting > 50 ms into <= 50 ms substeps
     // while preserving any landing event for vitals fall-damage accounting, `P1-16`).
     let was_in_water = p.in_water
-    let prev_px = p.x
-    let prev_pz = p.z
     if !st.vitals.dead {
       let c_fwd = clamp_d(fwd, -1.0, 1.0)
       let c_strafe = clamp_d(strafe, -1.0, 1.0)
@@ -3056,37 +3065,57 @@ pub fn mc_step(
       while rem_phys > 1.0e-9 {
         let sub_dt = if rem_phys > 0.05 { 0.05 } else { rem_phys }
         rem_phys = rem_phys - sub_dt
-        @physics.step_player(
-          w,
-          p,
-          sub_dt,
-          c_fwd,
-          c_strafe,
-          c_vert,
-          if first_sub {
-            jump
-          } else {
-            false
-          },
-          input_mask=mask,
-        )
+        let sub_jump = if first_sub { jump } else { false }
+        let sub_prev_x = p.x
+        let sub_prev_y = p.y
+        let sub_prev_z = p.z
+        let cur_ck = chunk_key_from_world_pos(p.x, p.z)
+        if st.v3_mode_enabled && st.v3_world_chunks.contains(cur_ck) {
+          step_player_v3_substep(
+            st, p, sub_dt, c_fwd, c_strafe, c_vert, sub_jump, mask,
+          )
+          let dest_ck = chunk_key_from_world_pos(p.x, p.z)
+          if st.v3_streamer.is_pending(dest_ck) {
+            p.x = sub_prev_x
+            p.z = sub_prev_z
+            p.vx = 0.0
+            p.vz = 0.0
+          }
+        } else {
+          @physics.step_player(
+            w,
+            p,
+            sub_dt,
+            c_fwd,
+            c_strafe,
+            c_vert,
+            sub_jump,
+            input_mask=mask,
+          )
+          if st.v3_mode_enabled {
+            let dest_ck = chunk_key_from_world_pos(p.x, p.z)
+            if st.v3_streamer.is_pending(dest_ck) {
+              p.x = sub_prev_x
+              p.z = sub_prev_z
+              p.vx = 0.0
+              p.vz = 0.0
+            } else if p.x < 0.0 || p.x >= 112.0 || p.z < 0.0 || p.z >= 112.0 {
+              resolve_v3_voxel_collision(
+                st,
+                p,
+                sub_prev_x,
+                sub_prev_z,
+                prev_py=sub_prev_y,
+              )
+            }
+          }
+        }
         first_sub = false
         if p.last_landed_fall > max_landed {
           max_landed = p.last_landed_fall
         }
       }
       p.last_landed_fall = max_landed
-      if st.v3_mode_enabled {
-        let dest_ck = chunk_key_from_world_pos(p.x, p.z)
-        if st.v3_streamer.is_pending(dest_ck) {
-          p.x = prev_px
-          p.z = prev_pz
-          p.vx = 0.0
-          p.vz = 0.0
-        } else if p.x < 0.0 || p.x >= 112.0 || p.z < 0.0 || p.z >= 112.0 {
-          resolve_v3_voxel_collision(st, p, prev_px, prev_pz)
-        }
-      }
       if !was_in_water && p.in_water {
         st.push_audio("splash_water", p.x, p.y, p.z)
       }
@@ -7380,21 +7409,28 @@ fn update_v3_chunk_portals(
 }
 
 ///|
-fn compute_shrine_pillar_mask(w : @world.World) -> Int32 {
+fn compute_shrine_pillar_info(w : @world.World) -> (Int32, Double) {
+  // Real Moonstone Shrine pillar coordinates from worldgen.mbt:105-152:
+  // center (56, 67), pillar offsets (-3,-3), (3,-3), (-3,3), (3,3) -> (53,64), (59,64), (53,70), (59,70)
   let coords : FixedArray[(Int32, Int32)] = [
-    (54, 54),
-    (58, 54),
-    (54, 58),
-    (58, 58),
+    (53, 64),
+    (59, 64),
+    (53, 70),
+    (59, 70),
   ]
   let mut mask = 0
+  let mut beacon_y = 20.0
+  let mut found_y = false
   for i in 0..<4 {
     let (px, pz) = coords[i]
     let mut intact = false
-    for py in 18..<=22 {
-      let bid = w.get_block(px, py, pz)
-      if bid != @world.BLOCK_AIR && bid != @world.BLOCK_WATER {
+    for py in 8..<48 {
+      if w.get_block(px, py, pz) == @world.BLOCK_LANTERN {
         intact = true
+        if !found_y {
+          beacon_y = py.to_double() + 0.5
+          found_y = true
+        }
         break
       }
     }
@@ -7402,7 +7438,7 @@ fn compute_shrine_pillar_mask(w : @world.World) -> Int32 {
       mask = mask | (1 << i)
     }
   }
-  mask
+  (mask, beacon_y)
 }
 
 ///|
@@ -7575,11 +7611,41 @@ fn v3_aabb_collides(
 }
 
 ///|
+fn v3_find_floor_top_at_y(
+  st : EngineState,
+  px : Double,
+  pz : Double,
+  by : Int32,
+) -> Int32? {
+  if by < 0 || by >= @world.CHUNK_H {
+    return None
+  }
+  let half_w = 0.28
+  let min_bx = @math.floor(px - half_w).to_int64()
+  let max_bx = @math.floor(px + half_w).to_int64()
+  let min_bz = @math.floor(pz - half_w).to_int64()
+  let max_bz = @math.floor(pz + half_w).to_int64()
+  let mut bx = min_bx
+  while bx <= max_bx {
+    let mut bz = min_bz
+    while bz <= max_bz {
+      if v3_is_solid_at(st, bx, by, bz) && !v3_is_solid_at(st, bx, by + 1, bz) {
+        return Some(by + 1)
+      }
+      bz = bz + 1L
+    }
+    bx = bx + 1L
+  }
+  None
+}
+
+///|
 fn resolve_v3_voxel_collision(
   st : EngineState,
   p : @physics.Player,
   prev_px : Double,
   prev_pz : Double,
+  prev_py? : Double = p.y,
 ) -> Unit {
   let ck = chunk_key_from_world_pos(p.x, p.z)
   if !st.v3_world_chunks.contains(ck) {
@@ -7593,11 +7659,11 @@ fn resolve_v3_voxel_collision(
     return
   }
   // Horizontal axis-separated AABB collision against real v3 solid voxels (allows caves/cliffs)
-  if v3_aabb_collides(st, p.x, p.y, prev_pz) {
+  if v3_aabb_collides(st, p.x, prev_py, prev_pz) {
     p.x = prev_px
     p.vx = 0.0
   }
-  if v3_aabb_collides(st, p.x, p.y, p.z) {
+  if v3_aabb_collides(st, p.x, prev_py, p.z) {
     p.z = prev_pz
     p.vz = 0.0
   }
@@ -7606,59 +7672,141 @@ fn resolve_v3_voxel_collision(
   let cbz = @math.floor(p.z).to_int64()
   let feet_by = @math.floor(p.y + 0.1).to_int()
   let chest_by = @math.floor(p.y + 1.0).to_int()
+  let eye_by = @math.floor(p.y + 1.62).to_int()
   let in_w = v3_block_at(st, cbx, feet_by, cbz) == Some(@world.BLOCK_WATER) ||
     v3_block_at(st, cbx, chest_by, cbz) == Some(@world.BLOCK_WATER)
   p.in_water = in_w
-  // Ground collision at feet (resolves onto exact solid voxel beneath feet, preserving caves!)
-  let half_w = 0.28
-  let min_bx = @math.floor(p.x - half_w).to_int64()
-  let max_bx = @math.floor(p.x + half_w).to_int64()
-  let min_bz = @math.floor(p.z - half_w).to_int64()
-  let max_bz = @math.floor(p.z + half_w).to_int64()
-  let probe_by = @math.floor(p.y - 0.02).to_int()
+  p.eye_in_water = v3_block_at(st, cbx, eye_by, cbz) == Some(@world.BLOCK_WATER)
+  // Swept vertical floor collision: check EVERY integer Y layer crossed from prev_py down to p.y
+  // so high downward velocity or large dt substeps never tunnel through 1-block-thick floors!
   let mut landed_top : Int32? = None
-  if probe_by >= 0 && probe_by < @world.CHUNK_H {
-    let mut bx = min_bx
-    while bx <= max_bx {
-      let mut bz = min_bz
-      while bz <= max_bz {
-        if v3_is_solid_at(st, bx, probe_by, bz) &&
-          !v3_is_solid_at(st, bx, probe_by + 1, bz) {
-          let top = probe_by + 1
-          match landed_top {
-            None => landed_top = Some(top)
-            Some(prev) => if top > prev { landed_top = Some(top) }
-          }
+  if p.vy <= 0.0 {
+    let start_by = @math.floor(prev_py - 0.01).to_int()
+    let end_by = @math.floor(p.y - 0.02).to_int()
+    let hi_by = if start_by >= end_by { start_by } else { end_by }
+    let lo_by = if end_by <= start_by { end_by } else { start_by }
+    let mut by = hi_by
+    while by >= lo_by {
+      if v3_find_floor_top_at_y(st, p.x, p.z, by) is Some(top) {
+        let top_d = top.to_double()
+        if prev_py >= top_d - 0.05 && p.y <= top_d + 0.05 {
+          landed_top = Some(top)
+          break
         }
-        bz = bz + 1L
       }
-      bx = bx + 1L
+      by = by - 1
     }
   }
   match landed_top {
     Some(top_y) => {
       let fy = top_y.to_double()
-      if p.y <= fy + 0.05 && p.vy <= 0.0 {
-        p.y = fy
-        p.vy = 0.0
-        p.on_ground = true
+      if !p.on_ground && p.highest_air_y > fy {
+        p.last_landed_fall = p.highest_air_y - fy
       }
+      p.y = fy
+      p.vy = 0.0
+      p.on_ground = true
+      p.highest_air_y = fy
+      p.fall_distance = 0.0
     }
     None =>
       if p.y < 1.0 {
-        // Bedrock safety floor at bottom of v3 world
         p.y = 1.0
         p.vy = 0.0
         p.on_ground = true
+      } else {
+        p.on_ground = false
+        if p.y > p.highest_air_y {
+          p.highest_air_y = p.y
+        }
       }
   }
-  // Ceiling bump
-  let head_by = @math.floor(p.y + 1.8).to_int()
-  if p.vy > 0.0 && head_by >= 0 && head_by < @world.CHUNK_H {
-    if v3_is_solid_at(st, cbx, head_by, cbz) {
-      p.vy = 0.0
+  // Swept ceiling bump when moving upward
+  if p.vy > 0.0 {
+    let start_h = @math.floor(prev_py + 1.75).to_int()
+    let end_h = @math.floor(p.y + 1.8).to_int()
+    let mut hy = start_h
+    while hy <= end_h {
+      if hy >= 0 && hy < @world.CHUNK_H && v3_is_solid_at(st, cbx, hy, cbz) {
+        p.y = hy.to_double() - 1.801
+        p.vy = 0.0
+        break
+      }
+      hy = hy + 1
     }
   }
+}
+
+///|
+/// Unified single-substep player physics against real v3 chunks (used everywhere when
+/// `v3_mode_enabled` and the player's v3 chunk is loaded — both inside and outside 0..112).
+fn step_player_v3_substep(
+  st : EngineState,
+  p : @physics.Player,
+  dt : Double,
+  fwd : Double,
+  strafe : Double,
+  vert : Double,
+  jump : Bool,
+  input_mask : Int32,
+) -> Unit {
+  let prev_px = p.x
+  let prev_py = p.y
+  let prev_pz = p.z
+  p.last_landed_fall = 0.0
+  let sprinting = (input_mask & 64) != 0 && fwd > 0.1
+  let sneaking = (input_mask & 128) != 0
+  p.sprinting = sprinting
+  p.sneaking = sneaking
+  let base_speed = if p.flying {
+    10.8
+  } else if p.in_water {
+    3.1
+  } else if sneaking {
+    2.2
+  } else if sprinting {
+    6.2
+  } else {
+    4.6
+  }
+  let sy = @math.sin(p.yaw)
+  let cy = @math.cos(p.yaw)
+  let wish_x = -sy * fwd + cy * strafe
+  let wish_z = -cy * fwd - sy * strafe
+  let wlen = (wish_x * wish_x + wish_z * wish_z).sqrt()
+  if wlen > 1.0e-6 {
+    p.vx = wish_x / wlen * base_speed
+    p.vz = wish_z / wlen * base_speed
+  } else {
+    p.vx = 0.0
+    p.vz = 0.0
+  }
+  if p.flying {
+    p.vy = vert * 7.5
+  } else if p.in_water {
+    if jump || vert > 0.1 {
+      p.vy = 3.2
+    } else {
+      p.vy = p.vy - 9.0 * dt
+      if p.vy < -3.5 {
+        p.vy = -3.5
+      }
+    }
+  } else {
+    if jump && p.on_ground {
+      p.vy = 8.4
+      p.on_ground = false
+      p.highest_air_y = p.y
+    }
+    p.vy = p.vy - 24.0 * dt
+    if p.vy < -42.0 {
+      p.vy = -42.0
+    }
+  }
+  p.x = p.x + p.vx * dt
+  p.z = p.z + p.vz * dt
+  p.y = p.y + p.vy * dt
+  resolve_v3_voxel_collision(st, p, prev_px, prev_pz, prev_py=prev_py)
 }
 
 ///|
@@ -7671,6 +7819,7 @@ fn evict_v3_chunk_if_unloaded(
     return false
   }
   st.v3_world_chunks.remove(skey)
+  st.v3_recent_evicts.push(skey)
   for sy in 0..<8 {
     let pkey : @render_math.SubchunkKey = { cx: skey.cx, cy: sy, cz: skey.cz }
     st.v3_portals.states.remove(pkey)
@@ -7877,29 +8026,171 @@ pub fn mc_v3_apply_worker_chunk(
 }
 
 ///|
+/// Requeues a failed off-thread worker chunk load up to 3 retries (`SC3-A-019`).
+/// Returns `false` when the residency is stale or retries are exhausted.
+#export_name("mc_v3_requeue_gen_request")
+pub fn mc_v3_requeue_gen_request(
+  cx : Int32,
+  cz : Int32,
+  residency_str : String,
+) -> Bool {
+  let st = get_or_init_state()
+  match parse_int64_decimal(residency_str) {
+    Some(res) => st.v3_streamer.requeue_failed_load(cx, cz, res, 3)
+    None => false
+  }
+}
+
+///|
+/// Bounded synchronous fallback step (used only when Web Worker is unavailable or
+/// worker retries are exhausted) generating at most `max_count` chunks per tick so
+/// the player is never permanently frozen. Returns JSON `[[cx,cz],...]`.
+#export_name("mc_v3_sync_fallback_step")
+pub fn mc_v3_sync_fallback_step(max_count : Int32) -> String {
+  let st = get_or_init_state()
+  if !st.v3_mode_enabled {
+    return "[]"
+  }
+  let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
+  let _ = st.v3_streamer.update(ck, st.v3_streamer.settings())
+  for skey in st.v3_streamer.drain_pending_evicts(64) {
+    let _ = evict_v3_chunk_if_unloaded(st, skey)
+  }
+  let limit = if max_count > 0 && max_count <= 2 { max_count } else { 1 }
+  let buf = StringBuilder(capacity=96)
+  buf.write_char('[')
+  let mut count = 0
+  for item in st.v3_streamer.drain_pending_loads(limit) {
+    let (skey, res) = item
+    let _ = ensure_v3_chunk_loaded(st, skey.cx, skey.cz)
+    let _ = st.v3_streamer.mark_loaded(skey, res)
+    if count > 0 {
+      buf.write_char(',')
+    }
+    buf.write_char('[')
+    write_int(buf, skey.cx)
+    buf.write_char(',')
+    write_int(buf, skey.cz)
+    buf.write_char(']')
+    count = count + 1
+  }
+  buf.write_char(']')
+  buf.to_string()
+}
+
+///|
+/// Returns JSON `[[cx,cz],...]` of all currently loaded resident v3 chunks so
+/// re-enabling v3 mode (`v3 -> v2 -> v3`) immediately restores packed subchunk VAOs.
+#export_name("mc_v3_resident_chunk_coords")
+pub fn mc_v3_resident_chunk_coords() -> String {
+  let st = get_or_init_state()
+  let buf = StringBuilder(capacity=256)
+  buf.write_char('[')
+  let mut first = true
+  for skey, _ in st.v3_world_chunks {
+    if st.v3_streamer.is_loaded(skey) || st.v3_streamer.is_resident(skey) {
+      if !first {
+        buf.write_char(',')
+      }
+      first = false
+      buf.write_char('[')
+      write_int(buf, skey.cx)
+      buf.write_char(',')
+      write_int(buf, skey.cz)
+      buf.write_char(']')
+    }
+  }
+  buf.write_char(']')
+  buf.to_string()
+}
+
+///|
+/// Drains and returns JSON `[[cx,cz],...]` of recently evicted v3 chunks so `webgl.js`
+/// frees their packed subchunk GPU VAOs/VBOs.
+#export_name("mc_v3_drain_evicted_coords")
+pub fn mc_v3_drain_evicted_coords() -> String {
+  let st = get_or_init_state()
+  if st.v3_recent_evicts.is_empty() {
+    return "[]"
+  }
+  let buf = StringBuilder(capacity=128)
+  buf.write_char('[')
+  for i in 0..<st.v3_recent_evicts.length() {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    let skey = st.v3_recent_evicts[i]
+    buf.write_char('[')
+    write_int(buf, skey.cx)
+    buf.write_char(',')
+    write_int(buf, skey.cz)
+    buf.write_char(']')
+  }
+  buf.write_char(']')
+  st.v3_recent_evicts.clear()
+  buf.to_string()
+}
+
+///|
+/// Opens the production steady-state render allocation check window (`SC3-B-009`)
+/// across live `webgl.js render()` buffer/matrix/entity/gear exports.
+#export_name("mc_v3_begin_render_alloc_frame")
+pub fn mc_v3_begin_render_alloc_frame() -> Unit {
+  let st = get_or_init_state()
+  st.v3_alloc_tracker.begin_frame_alloc_check()
+}
+
+///|
+/// Closes the production steady-state render allocation check window (`SC3-B-009`).
+#export_name("mc_v3_end_render_alloc_frame")
+pub fn mc_v3_end_render_alloc_frame() -> Bool {
+  let st = get_or_init_state()
+  st.v3_alloc_tracker.end_frame_alloc_check()
+}
+
+///|
 /// Toggles live v3 unlimited-world streaming & pending-chunk guard mode.
 /// Queues chunks for off-thread worker generation (`mc_v3_poll_gen_requests` -> `mc_v3_apply_worker_chunk`)
-/// without synchronous main-thread generation.
+/// without synchronous main-thread generation. Safely relocates player back inside legacy
+/// 0..112 spawn if disabling v3 mode while outside legacy world bounds.
 #export_name("mc_v3_enable_mode")
 pub fn mc_v3_enable_mode(enabled : Bool) -> String {
   let st = get_or_init_state()
   st.v3_mode_enabled = enabled
+  let mut relocated = false
   if st.v3_mode_enabled {
     let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
     let _ = st.v3_streamer.update(ck, st.v3_streamer.settings())
     for skey in st.v3_streamer.drain_pending_evicts(64) {
       let _ = evict_v3_chunk_if_unloaded(st, skey)
     }
+  } else if st.player.x < 1.0 ||
+    st.player.x >= 111.0 ||
+    st.player.z < 1.0 ||
+    st.player.z >= 111.0 {
+    st.player.reset_to_spawn(st.world)
+    relocated = true
   }
-  let buf = StringBuilder(capacity=192)
+  let buf = StringBuilder(capacity=256)
   buf.write_string("{\"v3Mode\":")
   buf.write_string(if st.v3_mode_enabled { "true" } else { "false" })
+  buf.write_string(",\"relocated\":")
+  buf.write_string(if relocated { "true" } else { "false" })
+  buf.write_string(",\"x\":")
+  write_json_num3(buf, st.player.x)
+  buf.write_string(",\"y\":")
+  write_json_num3(buf, st.player.y)
+  buf.write_string(",\"z\":")
+  write_json_num3(buf, st.player.z)
   buf.write_string(",\"resident\":")
   write_int(buf, st.v3_streamer.resident_count())
   buf.write_string(",\"loaded\":")
   write_int(buf, st.v3_streamer.loaded_count())
   buf.write_string(",\"pendingLoads\":")
-  write_int(buf, st.v3_streamer.pending_load_count())
+  write_int(
+    buf,
+    if st.v3_mode_enabled { st.v3_streamer.pending_load_count() } else { 0 },
+  )
   buf.write_string(",\"cached\":")
   write_int(buf, st.v3_world_chunks.length())
   buf.write_char('}')

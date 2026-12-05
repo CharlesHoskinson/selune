@@ -120,6 +120,8 @@ pub struct ChunkStreamer {
   priv entries : Map[StreamChunkKey, ChunkEntry]
   priv durable_revs : Map[StreamChunkKey, Int64]
   priv pending_loads : Map[StreamChunkKey, Int64]
+  priv in_flight : Map[StreamChunkKey, Int64]
+  priv retry_counts : Map[StreamChunkKey, Int32]
   priv pending_evicts : Map[StreamChunkKey, Int64]
 }
 
@@ -134,6 +136,8 @@ pub fn ChunkStreamer::new(
     entries: Map([]),
     durable_revs: Map([]),
     pending_loads: Map([]),
+    in_flight: Map([]),
+    retry_counts: Map([]),
     pending_evicts: Map([]),
   }
 }
@@ -233,10 +237,33 @@ pub fn ChunkStreamer::is_dirty(
 
 ///|
 ///|
-/// Returns the number of live, unloaded pending chunk loads (excluding any stale entries).
+/// Returns the number of live, unloaded pending chunk loads, including both
+/// queued `pending_loads` and dispatched `in_flight` requests (excluding stale
+/// entries), so the HUD never hides stranded loads (`SC3-A-012`, `SC3-A-019`).
 pub fn ChunkStreamer::pending_load_count(self : ChunkStreamer) -> Int32 {
   let mut count = 0
   for key, res in self.pending_loads {
+    match self.entries.get(key) {
+      Some(entry) if !entry.loaded && entry.residency == res => count += 1
+      _ => ()
+    }
+  }
+  for key, res in self.in_flight {
+    if !self.pending_loads.contains(key) {
+      match self.entries.get(key) {
+        Some(entry) if !entry.loaded && entry.residency == res => count += 1
+        _ => ()
+      }
+    }
+  }
+  count
+}
+
+///|
+/// Returns the number of live in-flight chunk loads currently awaiting completion.
+pub fn ChunkStreamer::in_flight_count(self : ChunkStreamer) -> Int32 {
+  let mut count = 0
+  for key, res in self.in_flight {
     match self.entries.get(key) {
       Some(entry) if !entry.loaded && entry.residency == res => count += 1
       _ => ()
@@ -246,10 +273,51 @@ pub fn ChunkStreamer::pending_load_count(self : ChunkStreamer) -> Int32 {
 }
 
 ///|
+/// Returns the retry count recorded for `key` under its current residency.
+pub fn ChunkStreamer::retry_count_of(
+  self : ChunkStreamer,
+  key : StreamChunkKey,
+) -> Int32 {
+  self.retry_counts.get(key).unwrap_or(0)
+}
+
+///|
+/// Requeues a failed in-flight chunk load into `pending_loads` if `residency`
+/// still matches the active unloaded entry and its retry count is strictly below
+/// `max_retries`. Returns `false` if the chunk is stale/evicted/loaded or retries
+/// are exhausted (`SC3-A-019`).
+pub fn ChunkStreamer::requeue_failed_load(
+  self : ChunkStreamer,
+  cx : Int32,
+  cz : Int32,
+  residency : Int64,
+  max_retries : Int32,
+) -> Bool {
+  let key : StreamChunkKey = { cx, cz }
+  self.in_flight.remove(key)
+  if max_retries <= 0 {
+    return false
+  }
+  match self.entries.get(key) {
+    Some(entry) if !entry.loaded && entry.residency == residency => {
+      let prev = self.retry_counts.get(key).unwrap_or(0)
+      if prev >= max_retries {
+        return false
+      }
+      self.retry_counts[key] = prev + 1
+      self.pending_loads[key] = residency
+      true
+    }
+    _ => false
+  }
+}
+
+///|
 /// Drains up to `max_count` queued chunk loads ordered **nearest-first** by
 /// squared distance to the latest player chunk (`last_player`), breaking ties
 /// deterministically by coordinate order (`SC3-A-016`). Enqueue/cancel are O(1)
-/// map updates and drain sorts the pending set nearest-first.
+/// map updates and drain sorts the pending set nearest-first, recording drained
+/// items in `in_flight` until `mark_loaded`, `requeue_failed_load`, or eviction.
 pub fn ChunkStreamer::drain_pending_loads(
   self : ChunkStreamer,
   max_count : Int32,
@@ -284,6 +352,7 @@ pub fn ChunkStreamer::drain_pending_loads(
   for i in 0..<take {
     let item = valid[i]
     self.pending_loads.remove(item.0)
+    self.in_flight[item.0] = item.1
     out.push(item)
   }
   out
@@ -354,6 +423,8 @@ pub fn ChunkStreamer::mark_loaded(
       if entry.residency == residency {
         entry.loaded = true
         self.pending_loads.remove(key)
+        self.in_flight.remove(key)
+        self.retry_counts.remove(key)
         true
       } else {
         false
@@ -464,6 +535,8 @@ fn ChunkStreamer::schedule_missing_around(
     }
     // Cancel any queued eviction for this key immediately on re-schedule (RC3-H2)
     self.pending_evicts.remove(key)
+    self.in_flight.remove(key)
+    self.retry_counts.remove(key)
     self.pending_loads[key] = residency
     actions.push(Load(key, residency))
   }
@@ -521,6 +594,8 @@ pub fn ChunkStreamer::update(
     }
     self.entries.remove(key)
     self.pending_loads.remove(key)
+    self.in_flight.remove(key)
+    self.retry_counts.remove(key)
     self.pending_evicts[key] = evicted_res
     actions.push(Evict(key))
   }

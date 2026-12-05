@@ -399,5 +399,41 @@ test "SC3-B-009 warmed 600-frame render submission allocates zero objects" {
   assert_false(tracker.is_clean())
   assert_eq(tracker.failed_frames(), 1)
   assert_eq(tracker.last_frame_allocs(), 1)
+
+  // Real production Float32Buf pool allocation instrumentation (RC5 HIGH-4) +
+  // keyed gear pool non-aliasing check (RC5 MEDIUM-4):
+  // 1. Two distinct gear IDs with equal instance counts (5 floats each) MUST get
+  //    distinct Float32Buf instances carrying their own transforms.
+  let test_pool : Map[(Int, Int), Float32Buf] = Map([])
+  let gear_a_data : Array[Float] = [1.0F, 2.0F, 3.0F, 0.5F, 0.25F]
+  let gear_b_data : Array[Float] = [9.0F, 8.0F, 7.0F, 0.5F, 1.75F]
+  let buf_a = float32_buf_copy_floats_keyed_pool(test_pool, 1, gear_a_data)
+  let buf_b = float32_buf_copy_floats_keyed_pool(test_pool, 2, gear_b_data)
+  assert_eq(buf_a.get(0), 1.0F)
+  assert_eq(buf_a.get(2), 3.0F)
+  assert_eq(buf_b.get(0), 9.0F)
+  assert_eq(buf_b.get(2), 7.0F)
+
+  // 2. Warmed steady-state reuse of keyed pool & mc_gear_mvp_mat4 records ZERO
+  //    allocations, while a cache-miss allocation inside begin_frame_alloc_check
+  //    genuinely fails end_frame_alloc_check()!
+  tracker.reset_stats()
+  mc_render_alloc_reset()
+  for _ in 0..<60 {
+    begin_frame_alloc_check(tracker)
+    let _ = float32_buf_copy_floats_keyed_pool(test_pool, 1, gear_a_data)
+    let _ = float32_buf_copy_floats_keyed_pool(test_pool, 2, gear_b_data)
+    let mvp = mc_gear_mvp_mat4(1, 1.77, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
+    assert_eq(mvp.length(), 16)
+    assert_true(end_frame_alloc_check(tracker))
+  }
+  assert_true(tracker.is_clean())
+  assert_eq(mc_render_alloc_count(), 0)
+
+  // Cache miss inside steady-state check MUST fail end_frame_alloc_check()
+  begin_frame_alloc_check(tracker)
+  let _ = float32_buf_copy_floats_keyed_pool(test_pool, 3, gear_a_data)
+  assert_false(end_frame_alloc_check(tracker))
+  assert_true(mc_render_alloc_count() > 0)
   mc_render_alloc_reset()
 }

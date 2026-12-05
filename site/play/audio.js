@@ -968,6 +968,7 @@ export class SoundMixer {
       clearTimeout(this._sfxV3ManifestRetryTimer);
       this._sfxV3ManifestRetryTimer = null;
     }
+    this._sfxV3LastPlayedMs.clear();
     this.sfxV3Promise = loadAudioAsset(`${this.baseUrl}/sfx_v3/sfx_v3_manifest.json`, (r) => r.json(), OST_MANIFEST_DEADLINE_MS)
       .then((doc) => {
         if (!doc || typeof doc !== "object") return this.sfxV3Cues.size;
@@ -1278,7 +1279,12 @@ export class SoundMixer {
     const cat = entry.category || "sfx";
     const nowMs = nowPerfMs();
     const cooldownMs = Number.isFinite(mix.cooldown_ms) ? mix.cooldown_ms : 0;
-    const prevMs = this._sfxV3LastPlayedMs.get(cueId) ?? -Infinity;
+    const emitterId = opts?.emitterId ?? opts?.sourceId ?? opts?.entityId ?? null;
+    const cooldownKey =
+      emitterId !== null && emitterId !== undefined && String(emitterId).length > 0
+        ? `${cueId}:${emitterId}`
+        : cueId;
+    const prevMs = this._sfxV3LastPlayedMs.get(cooldownKey) ?? -Infinity;
     if (cooldownMs > 0 && (nowMs - prevMs) < cooldownMs && !opts?.ignoreCooldown) {
       this._sfxV3CooldownSkips++;
       return false;
@@ -1327,7 +1333,12 @@ export class SoundMixer {
       }
     }
 
-    this._sfxV3LastPlayedMs.set(cueId, nowMs);
+    if (this._sfxV3LastPlayedMs.size > 512) {
+      for (const [k, ts] of this._sfxV3LastPlayedMs.entries()) {
+        if (nowMs - ts > 120000) this._sfxV3LastPlayedMs.delete(k);
+      }
+    }
+    this._sfxV3LastPlayedMs.set(cooldownKey, nowMs);
     this._sfxV3LastCue = cueId;
     this._sfxV3LastVariantPath = variant.path;
     this._sfxLastCue = cueId;
@@ -1411,7 +1422,7 @@ export class SoundMixer {
       const voiceEntry = this._registerActiveSfxVoice(cueId, normG, 1.0, () => {
         try { osc.stop(); } catch {}
         cleanup();
-      }, priority);
+      }, priority, cooldownKey);
       if (!voiceEntry) {
         this._sfxV3PolyphonySkips++;
         return false;
@@ -1446,7 +1457,7 @@ export class SoundMixer {
     const voiceEntry = this._registerActiveSfxVoice(cueId, cg, baseGain, () => {
       try { src.stop(); } catch {}
       cleanup();
-    }, priority);
+    }, priority, cooldownKey);
     if (!voiceEntry) {
       this._sfxV3PolyphonySkips++;
       return false;
@@ -1591,6 +1602,7 @@ export class SoundMixer {
       clearTimeout(this._sfxV3ManifestRetryTimer);
       this._sfxV3ManifestRetryTimer = null;
     }
+    this._sfxV3LastPlayedMs.clear();
     if (this.ctx) {
       try { this.ctx.onstatechange = null; } catch {}
       try { if (this.ctx.state !== "closed") this.ctx.close?.(); } catch {}
@@ -3134,15 +3146,16 @@ export class SoundMixer {
     try { voice.stopFn(); } catch {}
   }
 
-  _registerActiveSfxVoice(cueId, gainNode, baseGain, stopFn, priority = null) {
+  _registerActiveSfxVoice(cueId, gainNode, baseGain, stopFn, priority = null, emitterKey = null) {
     const prio = Number.isFinite(priority)
       ? priority
       : (this.sfxV3Cues.get(cueId)?.mix?.priority ?? SFX_V2_PRIORITY_BY_CUE[cueId] ?? 5);
+    const voiceKey = emitterKey || cueId;
 
-    // Choke any active voice of the same cueId with a 30 ms fade instead of a hard cut so repeated
-    // hits do not click or self-attenuate while keeping sum of concurrent gains <= ceiling (`SOL-R1-02`).
+    // Choke any active voice of the same emitter (or same cue when no distinct emitterId is given)
+    // with a 30 ms fade instead of a hard cut so repeated hits do not click or self-attenuate (`SOL-R1-02`).
     for (const existing of Array.from(this._activeSfxVoices)) {
-      if (existing.cueId === cueId) {
+      if ((existing.emitterKey || existing.cueId) === voiceKey) {
         this._activeSfxVoices.delete(existing);
         this._chokeVoiceWithFade(existing);
       }
@@ -3169,7 +3182,7 @@ export class SoundMixer {
       this._activeSfxVoices.delete(victim);
       this._chokeVoiceWithFade(victim);
     }
-    const entry = { cueId, gainNode, baseGain, stopFn, priority: prio, startedAtMs: nowPerfMs(), _choked: false };
+    const entry = { cueId, emitterKey: voiceKey, gainNode, baseGain, stopFn, priority: prio, startedAtMs: nowPerfMs(), _choked: false };
     this._activeSfxVoices.add(entry);
     this._rescaleActiveSfxVoices();
     return entry;

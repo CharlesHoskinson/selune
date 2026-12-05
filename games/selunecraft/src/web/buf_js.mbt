@@ -47,9 +47,11 @@ let cached_empty_f32 : Float32Buf = js_f32_empty()
 
 ///|
 pub fn float32_buf_from_fixed(arr : FixedArray[Float]) -> Float32Buf {
-  if arr.length() == 0 {
+  let n = arr.length()
+  if n == 0 {
     return cached_empty_f32
   }
+  render_alloc_record(n)
   js_f32_from_fixed(arr)
 }
 
@@ -59,6 +61,7 @@ pub fn float32_buf_from_floats(arr : Array[Float]) -> Float32Buf {
   if n == 0 {
     return cached_empty_f32
   }
+  render_alloc_record(n)
   let out = js_f32_alloc(n)
   for i in 0..<n {
     js_f32_set_float(out, i, arr[i])
@@ -72,6 +75,7 @@ pub fn float32_buf_from_doubles(arr : Array[Double]) -> Float32Buf {
   if n == 0 {
     return cached_empty_f32
   }
+  render_alloc_record(n)
   let out = js_f32_alloc(n)
   for i in 0..<n {
     js_f32_set_double(out, i, arr[i])
@@ -100,6 +104,7 @@ pub fn float32_buf_from_fixed_doubles(arr : FixedArray[Double]) -> Float32Buf {
   if n == 0 {
     return cached_empty_f32
   }
+  render_alloc_record(n)
   let out = js_f32_alloc(n)
   for i in 0..<n {
     js_f32_set_double(out, i, arr[i])
@@ -112,6 +117,7 @@ pub fn float32_buf_alloc(n : Int) -> Float32Buf {
   if n <= 0 {
     return cached_empty_f32
   }
+  render_alloc_record(n)
   js_f32_alloc(n)
 }
 
@@ -172,8 +178,41 @@ pub fn float32_buf_copy_floats_pooled(
       if pool.length() >= 64 {
         pool.clear()
       }
+      render_alloc_record(n)
       let b = js_f32_alloc(n)
       pool[n] = b
+      b
+    }
+  }
+  for i in 0..<n {
+    js_f32_set_float(dst, i, arr[i])
+  }
+  dst
+}
+
+///|
+/// Copies `arr` into a pooled `Float32Buf` keyed by `(tag, len)` so distinct
+/// entity/gear IDs with equal instance counts never alias each other's buffers.
+/// Records allocation via `render_alloc_record(n)` ONLY on cache miss.
+pub fn float32_buf_copy_floats_keyed_pool(
+  pool : Map[(Int, Int), Float32Buf],
+  tag : Int,
+  arr : Array[Float],
+) -> Float32Buf {
+  let n = arr.length()
+  if n == 0 {
+    return cached_empty_f32
+  }
+  let key = (tag, n)
+  let dst = match pool.get(key) {
+    Some(b) => b
+    None => {
+      if pool.length() >= 128 {
+        pool.clear()
+      }
+      render_alloc_record(n)
+      let b = js_f32_alloc(n)
+      pool[key] = b
       b
     }
   }
@@ -198,6 +237,7 @@ pub fn float32_buf_copy_fixed_doubles_pooled(
       if pool.length() >= 64 {
         pool.clear()
       }
+      render_alloc_record(n)
       let b = js_f32_alloc(n)
       pool[n] = b
       b

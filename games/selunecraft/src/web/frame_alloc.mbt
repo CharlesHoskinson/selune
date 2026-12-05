@@ -528,3 +528,204 @@ pub fn begin_frame_alloc_check(tracker : SteadyStateAllocTracker) -> Unit {
 pub fn end_frame_alloc_check(tracker : SteadyStateAllocTracker) -> Bool {
   tracker.end_frame_alloc_check()
 }
+
+///|
+/// Zero-allocation in-place 4x4 identity matrix writer (`SC3-B-009`).
+pub fn mat4_write_identity(out : FixedArray[Double]) -> Unit {
+  for i in 0..<16 {
+    out[i] = 0.0
+  }
+  out[0] = 1.0
+  out[5] = 1.0
+  out[10] = 1.0
+  out[15] = 1.0
+}
+
+///|
+/// Zero-allocation in-place perspective projection matrix matching
+/// `@render_math.Mat4::perspective` bit-for-bit without allocating a temporary array.
+pub fn mat4_write_perspective(
+  out : FixedArray[Double],
+  fovy_rad : Double,
+  aspect : Double,
+  near : Double,
+  far : Double,
+) -> Unit {
+  if fovy_rad.is_nan() ||
+    fovy_rad.is_inf() ||
+    aspect.is_nan() ||
+    aspect.is_inf() ||
+    near.is_nan() ||
+    near.is_inf() ||
+    far.is_nan() ||
+    far.is_inf() ||
+    fovy_rad <= 0.0 ||
+    fovy_rad >= @math.PI ||
+    aspect <= 0.0 ||
+    near <= 0.0 ||
+    far <= near {
+    mat4_write_identity(out)
+    return
+  }
+  let tan_half = @math.tan(fovy_rad * 0.5)
+  if tan_half.abs() < 1.0e-12 || (near - far).abs() < 1.0e-12 {
+    mat4_write_identity(out)
+    return
+  }
+  let f = 1.0 / tan_half
+  let nf = 1.0 / (near - far)
+  for i in 0..<16 {
+    out[i] = 0.0
+  }
+  out[0] = f / aspect
+  out[5] = f
+  out[10] = (far + near) * nf
+  out[11] = -1.0
+  out[14] = 2.0 * far * near * nf
+}
+
+///|
+/// Zero-allocation in-place analytical FPS view matrix matching
+/// `@render_math.Mat4::look_at_fps` bit-for-bit.
+pub fn mat4_write_look_at_fps(
+  out : FixedArray[Double],
+  eye_x : Double,
+  eye_y : Double,
+  eye_z : Double,
+  yaw : Double,
+  pitch : Double,
+) -> Unit {
+  let sy = @math.sin(yaw)
+  let cy = @math.cos(yaw)
+  let sp = @math.sin(pitch)
+  let cp = @math.cos(pitch)
+  let xx = -cy
+  let xz = sy
+  let yx = -sy * sp
+  let yy = cp
+  let yz = -cy * sp
+  let zx = -sy * cp
+  let zy = -sp
+  let zz = -cy * cp
+  out[0] = xx
+  out[1] = yx
+  out[2] = zx
+  out[3] = 0.0
+  out[4] = 0.0
+  out[5] = yy
+  out[6] = zy
+  out[7] = 0.0
+  out[8] = xz
+  out[9] = yz
+  out[10] = zz
+  out[11] = 0.0
+  out[12] = -(xx * eye_x + xz * eye_z)
+  out[13] = -(yx * eye_x + yy * eye_y + yz * eye_z)
+  out[14] = -(zx * eye_x + zy * eye_y + zz * eye_z)
+  out[15] = 1.0
+}
+
+///|
+/// Zero-allocation in-place TRS (YXZ) matrix matching `@render_math.Mat4::trs`.
+pub fn mat4_write_trs(
+  out : FixedArray[Double],
+  tx : Double,
+  ty : Double,
+  tz : Double,
+  rx : Double,
+  ry : Double,
+  rz : Double,
+  sx : Double,
+  sy : Double,
+  sz : Double,
+) -> Unit {
+  let cx = @math.cos(rx)
+  let sxr = @math.sin(rx)
+  let cy = @math.cos(ry)
+  let syr = @math.sin(ry)
+  let cz = @math.cos(rz)
+  let szr = @math.sin(rz)
+  let r00 = cy * cz + syr * sxr * szr
+  let r01 = cz * syr * sxr - cy * szr
+  let r02 = cx * syr
+  let r10 = cx * szr
+  let r11 = cx * cz
+  let r12 = -sxr
+  let r20 = cy * sxr * szr - cz * syr
+  let r21 = syr * szr + cy * cz * sxr
+  let r22 = cy * cx
+  out[0] = r00 * sx
+  out[1] = r10 * sx
+  out[2] = r20 * sx
+  out[3] = 0.0
+  out[4] = r01 * sy
+  out[5] = r11 * sy
+  out[6] = r21 * sy
+  out[7] = 0.0
+  out[8] = r02 * sz
+  out[9] = r12 * sz
+  out[10] = r22 * sz
+  out[11] = 0.0
+  out[12] = tx
+  out[13] = ty
+  out[14] = tz
+  out[15] = 1.0
+}
+
+///|
+/// Zero-allocation 4x4 matrix multiplication `a * b` writing directly into
+/// a preallocated `Float32Buf` (eliminates temporary JS `Array` allocations).
+pub fn mat4_mul_into_f32buf(
+  dst : Float32Buf,
+  a : FixedArray[Double],
+  b : FixedArray[Double],
+) -> Float32Buf {
+  for col in 0..<4 {
+    let c = col * 4
+    let b0 = b[c]
+    let b1 = b[c + 1]
+    let b2 = b[c + 2]
+    let b3 = b[c + 3]
+    float32_buf_set_double(
+      dst,
+      c,
+      a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3,
+    )
+    float32_buf_set_double(
+      dst,
+      c + 1,
+      a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3,
+    )
+    float32_buf_set_double(
+      dst,
+      c + 2,
+      a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3,
+    )
+    float32_buf_set_double(
+      dst,
+      c + 3,
+      a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3,
+    )
+  }
+  dst
+}
+
+///|
+/// Zero-allocation 4x4 matrix multiplication `a * b` writing into `out`.
+pub fn mat4_mul_into(
+  out : FixedArray[Double],
+  a : FixedArray[Double],
+  b : FixedArray[Double],
+) -> Unit {
+  for col in 0..<4 {
+    let c = col * 4
+    let b0 = b[c]
+    let b1 = b[c + 1]
+    let b2 = b[c + 2]
+    let b3 = b[c + 3]
+    out[c] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3
+    out[c + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3
+    out[c + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3
+    out[c + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3
+  }
+}

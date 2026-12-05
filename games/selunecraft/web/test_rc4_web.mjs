@@ -173,10 +173,15 @@ function wrapRootWithHooks(baseRoot, hooks) {
   return wrapDir(baseRoot);
 }
 
-const results = [];
+const passed = [];
+const failed = [];
 async function runTest(name, fn) {
-  await fn();
-  results.push(name);
+  try {
+    await fn();
+    passed.push(name);
+  } catch (err) {
+    failed.push({ name, error: err?.stack || String(err) });
+  }
 }
 
 // --- Part 1: web/audio.js verification ---
@@ -327,7 +332,7 @@ await runTest("audio: high-priority telegraph reservation checked BEFORE categor
   clearVoices(m);
 });
 
-await runTest("audio: manifest fetch retries with backoff on transient 503", async () => {
+await runTest("audio: manifest fetch retries with backoff on transient timeout", async () => {
   installAudioMocks({ failFirstManifest: true });
   const m = new SoundMixer("./audio");
   await m.manifestPromise;
@@ -338,6 +343,30 @@ await runTest("audio: manifest fetch retries with backoff on transient 503", asy
   if (m.sfxV3Promise) await m.sfxV3Promise;
   assert.equal(m.sfxV3Loaded, true);
   assert.equal(m.sfxV3Cues.size, 206);
+});
+
+await runTest("audio: per-emitter cooldown lets simultaneous mobs sound independently", async () => {
+  installAudioMocks();
+  const m = new SoundMixer("./audio");
+  await m.preloadManifest();
+  await m.preloadSfxV3Manifest();
+  m.initGraph();
+  await m.preloadSfxV3Cue("mob.glowsheep.hurt", { all: true });
+
+  // mob.glowsheep.hurt has cooldown_ms > 0 and max_voices >= 2 (check manifest or ensure > 0)
+  const hurtCue = m.sfxV3Cues.get("mob.glowsheep.hurt");
+  assert.ok(hurtCue && hurtCue.mix.cooldown_ms > 0, "expected mob.glowsheep.hurt to have positive cooldown_ms");
+  const prevSkips = m._sfxV3CooldownSkips;
+
+  // Mob A plays cleanly
+  assert.equal(m.playV3Cue("mob.glowsheep.hurt", { emitterId: "sheep-1" }), true);
+  // Same mob A within cooldown is suppressed
+  assert.equal(m.playV3Cue("mob.glowsheep.hurt", { emitterId: "sheep-1" }), false);
+  assert.equal(m._sfxV3CooldownSkips, prevSkips + 1);
+  // Distinct simultaneous mob B with its own emitterId MUST NOT be silenced by mob A's cooldown
+  assert.equal(m.playV3Cue("mob.glowsheep.hurt", { emitterId: "sheep-2" }), true);
+  assert.equal(m._sfxV3CooldownSkips, prevSkips + 1);
+  clearVoices(m);
 });
 
 // --- Part 2: web/opfs_regions.js verification ---
@@ -467,6 +496,101 @@ await runTest("opfs: close-phase barrier holds lock + waiter-queue timeout yield
   assert.deepEqual(Array.from(finalRead.bytes), [30, 40, 50]);
 });
 
-console.log(`RC4 WEB TEST SUITE PASS: ${results.length}/${results.length} tests passed`);
-for (const name of results) console.log(`  PASS: ${name}`);
-process.exit(0);
+await runTest("opfs: useWebLocks=true serializes across separate handles via navigator.locks.request", async () => {
+  const baseRoot = createMemoryRegionRoot();
+  const write1Entered = createGate();
+  const write1Release = createGate();
+  let calls = 0;
+
+  // Wrap root WITHOUT exposing _memRootId so OpfsRegionStore enables Web Locks (`_lockScope === "opfs"`).
+  function stripMemId(dir) {
+    return {
+      async getDirectoryHandle(name, opts) {
+        return stripMemId(await dir.getDirectoryHandle(name, opts));
+      },
+      async getFileHandle(name, opts) {
+        const fh = await dir.getFileHandle(name, opts);
+        return {
+          async getFile() { return fh.getFile(); },
+          async createWritable() {
+            const w = await fh.createWritable();
+            const callIdx = ++calls;
+            return {
+              async write(data) {
+                if (callIdx === 1) {
+                  write1Entered.open();
+                  await write1Release.promise;
+                }
+                return w.write(data);
+              },
+              async close() { return w.close(); },
+              async abort() { if (typeof w.abort === "function") return w.abort(); },
+            };
+          },
+        };
+      },
+    };
+  }
+  const opfsLikeRoot = stripMemId(baseRoot);
+
+  // Install deterministic exclusive navigator.locks mock
+  const lockChains = new Map();
+  const lockKeysSeen = [];
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    writable: true,
+    value: {
+      locks: {
+        request(name, optsOrCb, maybeCb) {
+          const cb = typeof optsOrCb === "function" ? optsOrCb : maybeCb;
+          lockKeysSeen.push(name);
+          const prev = lockChains.get(name) || Promise.resolve();
+          let release;
+          const next = new Promise((r) => { release = r; });
+          lockChains.set(name, prev.then(() => next));
+          return prev.then(async () => {
+            try {
+              return await cb({ name, mode: "exclusive" });
+            } finally {
+              release();
+            }
+          });
+        },
+      },
+    },
+  });
+
+  try {
+    const h1 = await OpfsRegionStore.open("w-rc5-weblocks", { rootHandle: opfsLikeRoot, lockTimeoutMs: 2000, useWebLocks: true });
+    const h2 = await OpfsRegionStore.open("w-rc5-weblocks", { rootHandle: opfsLikeRoot, lockTimeoutMs: 2000, useWebLocks: true });
+    assert.equal(h1._useWebLocks, true);
+    assert.equal(h2._useWebLocks, true);
+
+    const p1 = h1.writeChunk(0, 0, 1n, new Uint8Array([7, 7]));
+    await write1Entered.promise;
+    const p2 = h2.writeChunk(0, 0, 2n, new Uint8Array([8, 8, 8]));
+    write1Release.open();
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    assert.equal(r1.status, "durable");
+    assert.equal(r2.status, "durable");
+    assert.ok(lockKeysSeen.filter((k) => k === "opfs:w-rc5-weblocks:0:0").length >= 2);
+
+    const finalRead = await h2.readChunk(0, 0);
+    assert.equal(finalRead.ok, true);
+    assert.equal(finalRead.revision, 2n);
+    assert.deepEqual(Array.from(finalRead.bytes), [8, 8, 8]);
+  } finally {
+    if (prevNavDesc) Object.defineProperty(globalThis, "navigator", prevNavDesc);
+    else delete globalThis.navigator;
+  }
+});
+
+const total = passed.length + failed.length;
+console.log(`RC4/RC5 WEB TEST SUITE: ${passed.length}/${total} passed, ${failed.length} failed`);
+for (const name of passed) console.log(`  PASS: ${name}`);
+for (const f of failed) {
+  console.error(`  FAIL: ${f.name}\n${f.error}`);
+}
+process.exit(failed.length === 0 ? 0 : 1);

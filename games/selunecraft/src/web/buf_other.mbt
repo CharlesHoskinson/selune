@@ -6,12 +6,18 @@ pub struct Float32Buf {
 
 ///|
 pub fn float32_buf_from_fixed(arr : FixedArray[Float]) -> Float32Buf {
+  if arr.length() > 0 {
+    render_alloc_record(arr.length())
+  }
   { data: arr }
 }
 
 ///|
 pub fn float32_buf_from_floats(arr : Array[Float]) -> Float32Buf {
   let n = arr.length()
+  if n > 0 {
+    render_alloc_record(n)
+  }
   let out = FixedArray::make(n, 0.0F)
   for i in 0..<n {
     out[i] = arr[i]
@@ -22,6 +28,9 @@ pub fn float32_buf_from_floats(arr : Array[Float]) -> Float32Buf {
 ///|
 pub fn float32_buf_from_doubles(arr : Array[Double]) -> Float32Buf {
   let n = arr.length()
+  if n > 0 {
+    render_alloc_record(n)
+  }
   let out = FixedArray::make(n, 0.0F)
   for i in 0..<n {
     out[i] = Float::from_double(arr[i])
@@ -47,6 +56,9 @@ pub fn Float32Buf::get(self : Float32Buf, idx : Int) -> Float {
 ///|
 pub fn float32_buf_from_fixed_doubles(arr : FixedArray[Double]) -> Float32Buf {
   let n = arr.length()
+  if n > 0 {
+    render_alloc_record(n)
+  }
   let out = FixedArray::make(n, 0.0F)
   for i in 0..<n {
     out[i] = Float::from_double(arr[i])
@@ -59,6 +71,7 @@ pub fn float32_buf_alloc(n : Int) -> Float32Buf {
   if n <= 0 {
     return float32_buf_empty()
   }
+  render_alloc_record(n)
   { data: FixedArray::make(n, 0.0F) }
 }
 
@@ -119,8 +132,41 @@ pub fn float32_buf_copy_floats_pooled(
       if pool.length() >= 64 {
         pool.clear()
       }
+      render_alloc_record(n)
       let b : Float32Buf = { data: FixedArray::make(n, 0.0F) }
       pool[n] = b
+      b
+    }
+  }
+  for i in 0..<n {
+    dst.data[i] = arr[i]
+  }
+  dst
+}
+
+///|
+/// Copies `arr` into a pooled `Float32Buf` keyed by `(tag, len)` so distinct
+/// entity/gear IDs with equal instance counts never alias each other's buffers.
+/// Records allocation via `render_alloc_record(n)` ONLY on cache miss.
+pub fn float32_buf_copy_floats_keyed_pool(
+  pool : Map[(Int, Int), Float32Buf],
+  tag : Int,
+  arr : Array[Float],
+) -> Float32Buf {
+  let n = arr.length()
+  if n == 0 {
+    return float32_buf_empty()
+  }
+  let key = (tag, n)
+  let dst = match pool.get(key) {
+    Some(b) => b
+    None => {
+      if pool.length() >= 128 {
+        pool.clear()
+      }
+      render_alloc_record(n)
+      let b : Float32Buf = { data: FixedArray::make(n, 0.0F) }
+      pool[key] = b
       b
     }
   }
@@ -145,6 +191,7 @@ pub fn float32_buf_copy_fixed_doubles_pooled(
       if pool.length() >= 64 {
         pool.clear()
       }
+      render_alloc_record(n)
       let b : Float32Buf = { data: FixedArray::make(n, 0.0F) }
       pool[n] = b
       b

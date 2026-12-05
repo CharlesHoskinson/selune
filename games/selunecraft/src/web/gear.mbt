@@ -217,13 +217,15 @@ pub fn mc_gear_mvp_mat4(
   } else {
     0.34
   }
-  let proj = @render_math.Mat4::perspective(
+  mat4_write_perspective(
+    gear_proj_scratch,
     @render_math.deg_to_rad(48.0),
     aspect,
     0.05,
     10.0,
   )
-  let model = @render_math.Mat4::trs(
+  mat4_write_trs(
+    gear_model_scratch,
     aspect * 0.27 +
     clamp_d(safe_finite(bob_x), -0.15, 0.15) * 1.32 +
     dx * view_width,
@@ -242,8 +244,14 @@ pub fn mc_gear_mvp_mat4(
   )
   let idx = gear_mvp_ring_idx.val
   gear_mvp_ring_idx.val = (idx + 1) & 7
-  float32_buf_copy_fixed(gear_mvp_ring[idx], proj.mul(model).pack_f32())
+  mat4_mul_into_f32buf(gear_mvp_ring[idx], gear_proj_scratch, gear_model_scratch)
 }
+
+///|
+let gear_proj_scratch : FixedArray[Double] = FixedArray::make(16, 0.0)
+
+///|
+let gear_model_scratch : FixedArray[Double] = FixedArray::make(16, 0.0)
 
 ///|
 let gear_mvp_ring : FixedArray[Float32Buf] = FixedArray::makei(8, fn(_) {
@@ -260,8 +268,16 @@ let gear_instances : FixedArray[Float32Buf] = FixedArray::make(
 )
 
 ///|
+/// Keyed by `(gear_id, len)` so distinct gear models with equal instance counts
+/// never alias each other's transforms (RC5-M4).
+let gear_inst_pool : Map[(Int, Int), Float32Buf] = Map([])
+
 ///|
-let gear_inst_pool : Map[Int, Float32Buf] = Map([])
+/// Preallocated per-gear-id scratch arrays reused across frames (zero `Array::make`).
+let gear_batch_scratch : FixedArray[Array[Float]] = FixedArray::makei(
+  GEAR_MOONBERRY + 1,
+  fn(_) { Array(capacity=20) },
+)
 
 ///|
 let gear_instances_nonempty : Ref[Bool] = { val: false, }
@@ -282,7 +298,9 @@ fn pack_item_models(
     }
     return 0
   }
-  let batches : Array[Array[Float]?] = Array::make(GEAR_MOONBERRY + 1, None)
+  for id in 1..<=GEAR_MOONBERRY {
+    gear_batch_scratch[id].clear()
+  }
   let time = safe_finite(time_sec)
   let mut item_n = 0
   let mut any_gear = false
@@ -304,14 +322,7 @@ fn pack_item_models(
       }
     } else {
       any_gear = true
-      let instances = match batches[id] {
-        Some(data) => data
-        None => {
-          let data : Array[Float] = Array(capacity=20)
-          batches[id] = Some(data)
-          data
-        }
-      }
+      let instances = gear_batch_scratch[id]
       instances.push(Float::from_double(item.x))
       instances.push(Float::from_double(item.y + 0.38 + bob))
       instances.push(Float::from_double(item.z))
@@ -321,9 +332,11 @@ fn pack_item_models(
   }
   if any_gear || gear_instances_nonempty.val {
     for id in 1..<=GEAR_MOONBERRY {
-      gear_instances[id] = match batches[id] {
-        Some(data) => float32_buf_copy_floats_pooled(gear_inst_pool, data)
-        None => gear_instances[0]
+      let data = gear_batch_scratch[id]
+      gear_instances[id] = if data.length() > 0 {
+        float32_buf_copy_floats_keyed_pool(gear_inst_pool, id, data)
+      } else {
+        gear_instances[0]
       }
     }
     gear_instances_nonempty.val = any_gear

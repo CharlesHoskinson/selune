@@ -218,6 +218,8 @@ pub fn float32_buf_copy_fixed_doubles(Float32Buf, FixedArray[Double]) -> Float32
 
 pub fn float32_buf_copy_fixed_doubles_pooled(Map[Int32, Float32Buf], FixedArray[Double]) -> Float32Buf
 
+pub fn float32_buf_copy_floats_keyed_pool(Map[(Int32, Int32), Float32Buf], Int32, Array[Float]) -> Float32Buf
+
 pub fn float32_buf_copy_floats_pooled(Map[Int32, Float32Buf], Array[Float]) -> Float32Buf
 
 pub fn float32_buf_empty() -> Float32Buf
@@ -261,6 +263,18 @@ pub fn load_or_migrate_world_index(@browser.StoragePort) -> WorldIndex
 pub fn make_key_payload(String, String, Bool, Bool, Bool, Bool, Bool, Bool) -> @src.KeyPayload
 
 pub fn map_store_persistence_status(PersistenceStatus) -> @menu_widgets.PersistenceStatus
+
+pub fn mat4_mul_into(FixedArray[Double], FixedArray[Double], FixedArray[Double]) -> Unit
+
+pub fn mat4_mul_into_f32buf(Float32Buf, FixedArray[Double], FixedArray[Double]) -> Float32Buf
+
+pub fn mat4_write_identity(FixedArray[Double]) -> Unit
+
+pub fn mat4_write_look_at_fps(FixedArray[Double], Double, Double, Double, Double, Double) -> Unit
+
+pub fn mat4_write_perspective(FixedArray[Double], Double, Double, Double, Double) -> Unit
+
+pub fn mat4_write_trs(FixedArray[Double], Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Unit
 
 pub fn mc_arm_escape_guard(Double) -> Double
 
@@ -556,11 +570,17 @@ pub fn mc_use() -> Int32
 
 pub fn mc_v3_apply_worker_chunk(Int32, Int32, String, Bytes) -> String
 
+pub fn mc_v3_begin_render_alloc_frame() -> Unit
+
 pub fn mc_v3_chunk_canonical_bytes(Int32, Int32) -> Bytes
 
 pub fn mc_v3_conduit_toggle(Int32, Int32, Int32) -> String
 
+pub fn mc_v3_drain_evicted_coords() -> String
+
 pub fn mc_v3_enable_mode(Bool) -> String
+
+pub fn mc_v3_end_render_alloc_frame() -> Bool
 
 pub fn mc_v3_forge_place_and_step(Int32, Int32, Int32, Int32) -> String
 
@@ -576,9 +596,15 @@ pub fn mc_v3_pending_move_guard(Double, Double) -> Bool
 
 pub fn mc_v3_poll_gen_requests(Int32) -> String
 
+pub fn mc_v3_requeue_gen_request(Int32, Int32, String) -> Bool
+
+pub fn mc_v3_resident_chunk_coords() -> String
+
 pub fn mc_v3_set_day_length(Int32) -> String
 
 pub fn mc_v3_stream_step(Double, Double) -> String
+
+pub fn mc_v3_sync_fallback_step(Int32) -> String
 
 pub fn mc_v3_visible_subchunks(Int32, Int32, Int32) -> String
 
@@ -821,6 +847,7 @@ pub fn ChunkStreamer::drain_pending_evicts(Self, Int32) -> Array[StreamChunkKey]
 pub fn ChunkStreamer::drain_pending_evicts_with_residency(Self, Int32) -> Array[(StreamChunkKey, Int64)]
 pub fn ChunkStreamer::drain_pending_loads(Self, Int32) -> Array[(StreamChunkKey, Int64)]
 pub fn ChunkStreamer::durable_revision(Self, StreamChunkKey) -> Int64
+pub fn ChunkStreamer::in_flight_count(Self) -> Int32
 pub fn ChunkStreamer::is_dirty(Self, StreamChunkKey) -> Bool
 pub fn ChunkStreamer::is_loaded(Self, StreamChunkKey) -> Bool
 pub fn ChunkStreamer::is_pending(Self, StreamChunkKey) -> Bool
@@ -834,8 +861,10 @@ pub fn ChunkStreamer::on_open(Self, StreamChunkKey) -> Array[StreamAction]
 pub fn ChunkStreamer::pending_evict_count(Self) -> Int32
 pub fn ChunkStreamer::pending_load_count(Self) -> Int32
 pub fn ChunkStreamer::remove_dependency(Self, StreamChunkKey) -> Unit
+pub fn ChunkStreamer::requeue_failed_load(Self, Int32, Int32, Int64, Int32) -> Bool
 pub fn ChunkStreamer::residency_of(Self, StreamChunkKey) -> Int64?
 pub fn ChunkStreamer::resident_count(Self) -> Int32
+pub fn ChunkStreamer::retry_count_of(Self, StreamChunkKey) -> Int32
 pub fn ChunkStreamer::settings(Self) -> StreamSettings
 pub fn ChunkStreamer::update(Self, StreamChunkKey, StreamSettings) -> Array[StreamAction]
 

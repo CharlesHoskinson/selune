@@ -278,6 +278,7 @@ export class VoxelRenderer {
     this._chunkList = [];
     this._packedList = [];
     this._cutoutUniformsSynced = false;
+    this._warmFrameCount = 0;
     this._viewProj = new Float32Array(16);
     this._invViewProj = new Float32Array(16);
     this._eye = new Float32Array(3);
@@ -285,10 +286,10 @@ export class VoxelRenderer {
     this._heldGearIds = [0, GEAR_GLOVE_ID];
     this._emptySkyInfo = Object.freeze({});
     this._shrineBloomInst = new Float32Array([
-      54.5, 20.0, 54.5, 0.55, 0.0,
-      58.5, 20.0, 54.5, 0.55, 0.0,
-      54.5, 20.0, 58.5, 0.55, 0.0,
-      58.5, 20.0, 58.5, 0.55, 0.0,
+      53.5, 20.0, 64.5, 0.55, 0.0,
+      59.5, 20.0, 64.5, 0.55, 0.0,
+      53.5, 20.0, 70.5, 0.55, 0.0,
+      59.5, 20.0, 70.5, 0.55, 0.0,
     ]);
     this._shrineBloomActiveInst = new Float32Array(20);
     this._renderStats = {
@@ -468,6 +469,26 @@ void main() {
       this._packedList.push(entry);
     }
     return buf.vertCount;
+  }
+  removePackedSubchunk(cx, cz) {
+    const icx = cx | 0, icz = cz | 0;
+    let removed = 0;
+    for (let sy = 0; sy < 8; sy++) {
+      const key = `${icx},${sy},${icz}`;
+      const prev = this.packedSubchunks.get(key);
+      if (prev) {
+        if (prev.vao) this.gl.deleteVertexArray(prev.vao);
+        if (prev.vbo) this.gl.deleteBuffer(prev.vbo);
+        this.packedSubchunks.delete(key);
+        const pidx = this._packedList.indexOf(prev);
+        if (pidx >= 0) {
+          const last = this._packedList.pop();
+          if (pidx < this._packedList.length) this._packedList[pidx] = last;
+        }
+        removed++;
+      }
+    }
+    return removed;
   }
   clearPackedSubchunks() {
     for (let i = 0; i < this._packedList.length; i++) {
@@ -919,6 +940,9 @@ void main() {
     }
     const gl = this.gl;
     const aspect = this.resize();
+    const trackRenderAllocs = this._warmFrameCount >= 2 && typeof selunecraftMbt.mc_v3_begin_render_alloc_frame === "function";
+    this._warmFrameCount++;
+    if (trackRenderAllocs) selunecraftMbt.mc_v3_begin_render_alloc_frame();
     const camYaw = Number.isFinite(opts.yaw) ? opts.yaw : state.yaw;
     const camPitch = Number.isFinite(opts.pitch) ? opts.pitch : state.pitch;
     const mats = mc_view_proj_mat4(state.x, state.eyeY, state.z, camYaw, camPitch, opts.fovDeg || 72, aspect, opts.bobX || 0, (opts.bobY || 0) + (opts.landingDip || 0));
@@ -973,26 +997,29 @@ void main() {
     solidChunks.length = 0;
     let glassCount = 0, waterCount = 0;
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+    const skipLegacyV2Terrain = Boolean(state.v3Mode && this.usePackedVertices && this._packedList.length > 0);
     const chunkList = this._chunkList;
-    for (let ci = 0; ci < chunkList.length; ci++) {
-      const c = chunkList[ci];
-      const distSq = (c.cx * 16 + 8 - eye[0]) ** 2 + (c.cz * 16 + 8 - eye[2]) ** 2;
-      if (distSq > maxDistSq || !mc_chunk_visible(c.cx, c.cz, 0, 48)) continue;
-      if (c.solid.vertCount > 0) { gl.bindVertexArray(c.solid.vao); gl.drawArrays(gl.TRIANGLES, 0, c.solid.vertCount); renderedVerts += c.solid.vertCount; drawCalls++; solidChunks.push(c); }
-      if (c.cutout.vertCount > 0) cutoutChunks.push(c);
-      if (c.glass.vertCount > 0) {
-        let slot = this._glassPool[glassCount];
-        if (!slot) { slot = { chunk: c, distSq }; this._glassPool[glassCount] = slot; }
-        else { slot.chunk = c; slot.distSq = distSq; }
-        glassChunks.push(slot);
-        glassCount++;
-      }
-      if (c.water.vertCount > 0) {
-        let slot = this._waterPool[waterCount];
-        if (!slot) { slot = { chunk: c, distSq }; this._waterPool[waterCount] = slot; }
-        else { slot.chunk = c; slot.distSq = distSq; }
-        waterChunks.push(slot);
-        waterCount++;
+    if (!skipLegacyV2Terrain) {
+      for (let ci = 0; ci < chunkList.length; ci++) {
+        const c = chunkList[ci];
+        const distSq = (c.cx * 16 + 8 - eye[0]) ** 2 + (c.cz * 16 + 8 - eye[2]) ** 2;
+        if (distSq > maxDistSq || !mc_chunk_visible(c.cx, c.cz, 0, 48)) continue;
+        if (c.solid.vertCount > 0) { gl.bindVertexArray(c.solid.vao); gl.drawArrays(gl.TRIANGLES, 0, c.solid.vertCount); renderedVerts += c.solid.vertCount; drawCalls++; solidChunks.push(c); }
+        if (c.cutout.vertCount > 0) cutoutChunks.push(c);
+        if (c.glass.vertCount > 0) {
+          let slot = this._glassPool[glassCount];
+          if (!slot) { slot = { chunk: c, distSq }; this._glassPool[glassCount] = slot; }
+          else { slot.chunk = c; slot.distSq = distSq; }
+          glassChunks.push(slot);
+          glassCount++;
+        }
+        if (c.water.vertCount > 0) {
+          let slot = this._waterPool[waterCount];
+          if (!slot) { slot = { chunk: c, distSq }; this._waterPool[waterCount] = slot; }
+          else { slot.chunk = c; slot.distSq = distSq; }
+          waterChunks.push(slot);
+          waterCount++;
+        }
       }
     }
     gl.disable(gl.CULL_FACE);
@@ -1255,9 +1282,10 @@ void main() {
           if (d2 > 0) bloomProgBound = true;
           drawCalls += d2;
         }
-        // 1 instanced draw call for intact Moonstone Shrine beacon emitters (Y=20.0, hides mined pillars)
+        // 1 instanced draw call for intact Moonstone Shrine beacon emitters (actual (56±3, base+6.5, 67±3), hides mined pillars)
         const shrineMesh = this._moonglowMesh(2);
         const pillarMask = typeof state.shrinePillarMask === "number" ? (state.shrinePillarMask | 0) : 0xF;
+        const beaconY = typeof state.shrineBeaconY === "number" && Number.isFinite(state.shrineBeaconY) ? state.shrineBeaconY : 20.0;
         let activePillars = 0;
         if (shrineMesh.vertCount > 0 && pillarMask !== 0) {
           const src = this._shrineBloomInst;
@@ -1265,7 +1293,7 @@ void main() {
           for (let pi = 0; pi < 4; pi++) {
             if ((pillarMask & (1 << pi)) !== 0) {
               const so = pi * 5, d = activePillars * 5;
-              dst[d] = src[so]; dst[d + 1] = src[so + 1]; dst[d + 2] = src[so + 2];
+              dst[d] = src[so]; dst[d + 1] = beaconY; dst[d + 2] = src[so + 2];
               dst[d + 3] = src[so + 3]; dst[d + 4] = src[so + 4];
               activePillars++;
             }
@@ -1359,6 +1387,9 @@ void main() {
     }
 
     gl.depthMask(true); gl.bindVertexArray(null);
+    if (trackRenderAllocs && typeof selunecraftMbt.mc_v3_end_render_alloc_frame === "function") {
+      selunecraftMbt.mc_v3_end_render_alloc_frame();
+    }
     const s = this._renderStats;
     s.drawCalls = drawCalls; s.loadedChunks = this.chunks.size;
     s.renderedQuads = Math.floor(renderedVerts / 6); s.renderedTris = Math.floor(renderedVerts / 3);

@@ -409,6 +409,45 @@ test "SC3-A-016 reload-after-evict cancels stale queued eviction and drain_pendi
 }
 
 ///|
+test "SC3-A-019 ChunkStreamer tracks in_flight in pending_load_count and requeues failed loads up to max_retries" {
+  let settings : StreamSettings = { streaming_radius: 1, eviction_distance: 4 }
+  let streamer = ChunkStreamer::new(settings~)
+  let _ = streamer.on_open({ cx: 0, cz: 0 })
+  assert_eq(streamer.pending_load_count(), 9)
+  assert_eq(streamer.in_flight_count(), 0)
+
+  // Draining 1 load moves it to in_flight: pending_load_count MUST remain 9 (never hides stranded loads)
+  let first = streamer.drain_pending_loads(1)
+  assert_eq(first.length(), 1)
+  let (k, res) = first[0]
+  assert_eq(streamer.in_flight_count(), 1)
+  assert_eq(streamer.pending_load_count(), 9)
+
+  // Stale residency is rejected without requeuing
+  assert_false(streamer.requeue_failed_load(k.cx, k.cz, res + 999L, 3))
+
+  // Retry 1, 2, 3 succeed and put the chunk back into pending_loads
+  for attempt in 1..<=3 {
+    assert_true(streamer.requeue_failed_load(k.cx, k.cz, res, 3))
+    assert_eq(streamer.retry_count_of(k), attempt)
+    assert_eq(streamer.in_flight_count(), 0)
+    assert_eq(streamer.pending_load_count(), 9)
+    let again = streamer.drain_pending_loads(1)
+    assert_eq(again.length(), 1)
+    assert_eq(again[0], (k, res))
+    assert_eq(streamer.in_flight_count(), 1)
+  }
+
+  // 4th failure exhausts max_retries=3 and returns false
+  assert_false(streamer.requeue_failed_load(k.cx, k.cz, res, 3))
+  assert_eq(streamer.in_flight_count(), 0)
+  // Marking loaded clears in_flight and retry_count cleanly
+  assert_true(streamer.mark_loaded(k, res))
+  assert_eq(streamer.retry_count_of(k), 0)
+  assert_eq(streamer.pending_load_count(), 8)
+}
+
+///|
 test "SC3-A-017 pending chunk blocks player movement raycasts and edits at first pending boundary" {
   let settings : StreamSettings = { streaming_radius: 2, eviction_distance: 4 }
   let streamer = ChunkStreamer::new(settings~)

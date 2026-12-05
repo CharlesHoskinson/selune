@@ -166,3 +166,59 @@ test "SC3-RC4: worker-fed v3 chunk poll/apply zero main-thread gen & v3 voxel co
   resolve_v3_voxel_collision(st, st.player, -27.5, -27.5)
   assert_true(st.player.in_water)
 }
+
+///|
+test "SC3-RC5: mc_step swept dt=0.1s fall, inside-7x7 v3 floor, shrine mask=15, retry & toggle-off relocation" {
+  let hud0 = mc_new_world(0, 42, 1, 0)
+  // Real Moonstone Shrine pillars at (56±3, base+6, 67±3) report all 4 intact (mask=15)
+  assert_true(hud0.contains("\"shrinePillarMask\":15"))
+  let st = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  // 1. Inside legacy 0..112 (chunk 3, 3): place a thin 1-block v3 stone floor at y=30
+  let in_ck : StreamChunkKey = { cx: 3, cz: 3 }
+  let in_chunk = @world.ChunkData::empty(@world.ChunkKey::new(3, 3))
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      in_chunk.subchunk(1).set(lx, 14, lz, @world.BLOCK_STONE.to_byte(), b'\x00')
+    }
+  }
+  st.v3_world_chunks[in_ck] = in_chunk
+  if st.v3_streamer.residency_of(in_ck) is Some(r) {
+    let _ = st.v3_streamer.mark_loaded(in_ck, r)
+  }
+  st.player.x = 56.5
+  st.player.z = 56.5
+  st.player.y = 32.2
+  st.player.vy = -22.0
+  st.player.on_ground = false
+  st.player.flying = false
+  // Single mc_step with large dt=0.1s must NOT tunnel past y=31.0!
+  let _ = mc_step(0.1, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  assert_eq(st.player.y, 31.0)
+  assert_true(st.player.on_ground)
+  // Resident coords list includes (3, 3) for v3 -> v2 -> v3 re-upload
+  assert_true(mc_v3_resident_chunk_coords().contains("[3,3]"))
+  // 2. Worker failure requeue & bounded sync fallback
+  let _ = mc_v3_poll_gen_requests(1)
+  let _ = mc_v3_sync_fallback_step(1)
+  // 3. Safe toggle-off relocation when player is outside legacy 0..112
+  st.player.x = -240.0
+  st.player.z = 320.0
+  st.player.y = 22.0
+  let off_json = mc_v3_enable_mode(false)
+  assert_true(off_json.contains("\"relocated\":true"))
+  assert_true(st.player.x >= 1.0 && st.player.x < 111.0)
+  assert_true(st.player.z >= 1.0 && st.player.z < 111.0)
+  assert_true(st.player.y >= 1.0)
+  // 4. Truthful B-009 production render alloc window stays clean on warmed calls
+  let _ = mc_view_proj_mat4(56.5, 22.0, 56.5, 0.0, 0.0, 72.0, 1.6, 0.0, 0.0)
+  let _ = mc_sky_uniforms(0.25, 0, -1.0, false, 96.0, 1.0)
+  mc_pack_entities(1.0)
+  let _ = mc_gear_mvp_mat4(12, 1.6, 0.0, 0.0, 0.0, 0.0, 1.0, 0)
+  mc_v3_begin_render_alloc_frame()
+  let _ = mc_view_proj_mat4(56.5, 22.0, 56.5, 0.0, 0.0, 72.0, 1.6, 0.0, 0.0)
+  let _ = mc_sky_uniforms(0.25, 0, -1.0, false, 96.0, 1.0)
+  mc_pack_entities(1.0)
+  let _ = mc_gear_mvp_mat4(12, 1.6, 0.0, 0.0, 0.0, 0.0, 1.0, 0)
+  assert_true(mc_v3_end_render_alloc_frame())
+}

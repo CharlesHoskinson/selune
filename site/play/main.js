@@ -24,6 +24,8 @@ let v3WorldEpoch = 0;
 let v3ActiveWorldId = "default";
 let v3AdapterReadyPromise = Promise.resolve(null);
 const v3InFlightGenKeys = new Set();
+const v3CompletedQueue = [];
+let v3WorkerSyncFallback = false;
 let v3InstancedBatches = [];
 const _renderOpts = {
   yaw: 0,
@@ -48,6 +50,8 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
   // Synchronously fence off previous world's store & worker before async rebind (RC4-H1)
   v3RegionStore = null;
   v3InFlightGenKeys.clear();
+  v3CompletedQueue.length = 0;
+  v3WorkerSyncFallback = false;
   if (v3GenClient && typeof v3GenClient.terminate === "function") {
     try { v3GenClient.terminate(); } catch { /* ignore */ }
   }
@@ -58,7 +62,7 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
     if (typeof Worker === "function") {
       const seedParts = splitSeedU64(seedStr ?? state?.seed ?? currentSeed ?? "42");
       v3GenClient = new GenWorkerClient({
-        workerUrl: new URL("./gen_worker.js?v=20261205rc4", import.meta.url),
+        workerUrl: new URL("./gen_worker.js?v=20261205rc5", import.meta.url),
         worldId: wid,
         seedLo: seedParts.lo,
         seedHi: seedParts.hi,
@@ -90,8 +94,66 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
   return readyP;
 }
 
+function drainV3EvictedVaos() {
+  if (!renderer || typeof mbt.mc_v3_drain_evicted_coords !== "function") return 0;
+  const evicted = safeJson(mbt.mc_v3_drain_evicted_coords(), []);
+  if (!Array.isArray(evicted) || evicted.length === 0) return 0;
+  let removed = 0;
+  for (let i = 0; i < evicted.length; i++) {
+    const pair = evicted[i];
+    if (Array.isArray(pair) && pair.length >= 2) {
+      removed += renderer.removePackedSubchunk(pair[0] | 0, pair[1] | 0);
+    }
+  }
+  return removed;
+}
+
+function reuploadAllV3ResidentChunks() {
+  if (!renderer?.usePackedVertices || typeof mbt.mc_v3_resident_chunk_coords !== "function") return 0;
+  const coords = safeJson(mbt.mc_v3_resident_chunk_coords(), []);
+  if (!Array.isArray(coords) || coords.length === 0) return 0;
+  let totalBytes = 0;
+  for (let i = 0; i < coords.length; i++) {
+    const pair = coords[i];
+    if (Array.isArray(pair) && pair.length >= 2) {
+      totalBytes += uploadV3PackedChunk(pair[0] | 0, pair[1] | 0);
+    }
+  }
+  return totalBytes;
+}
+
+function drainV3CompletedQueue(maxPerFrame = 2) {
+  if (typeof mbt.mc_v3_apply_worker_chunk !== "function") return 0;
+  let appliedCount = 0;
+  while (appliedCount < maxPerFrame && v3CompletedQueue.length > 0) {
+    const item = v3CompletedQueue.shift();
+    if (!item || item.epoch !== v3WorldEpoch || item.wid !== v3ActiveWorldId) continue;
+    const applied = safeJson(mbt.mc_v3_apply_worker_chunk(item.cx, item.cz, item.resStr, item.bytes), null);
+    if (applied?.applied && renderer?.usePackedVertices) {
+      uploadV3PackedChunk(item.cx, item.cz);
+    }
+    appliedCount++;
+  }
+  return appliedCount;
+}
+
 function dispatchV3WorkerLoads(maxCount = 4) {
-  if (!v3GenClient || typeof v3GenClient.requestChunk !== "function") return 0;
+  drainV3EvictedVaos();
+  drainV3CompletedQueue(2);
+  // No-Worker or exhausted-retry bounded sync fallback (1 chunk/tick so player never freezes)
+  if (!v3GenClient || typeof v3GenClient.requestChunk !== "function" || v3WorkerSyncFallback) {
+    if (typeof mbt.mc_v3_sync_fallback_step === "function") {
+      const done = safeJson(mbt.mc_v3_sync_fallback_step(1), []);
+      if (Array.isArray(done) && renderer?.usePackedVertices) {
+        for (let i = 0; i < done.length; i++) {
+          const pair = done[i];
+          if (Array.isArray(pair) && pair.length >= 2) uploadV3PackedChunk(pair[0] | 0, pair[1] | 0);
+        }
+      }
+      return Array.isArray(done) ? done.length : 0;
+    }
+    return 0;
+  }
   if (typeof mbt.mc_v3_poll_gen_requests !== "function" || typeof mbt.mc_v3_apply_worker_chunk !== "function") return 0;
   const reqs = safeJson(mbt.mc_v3_poll_gen_requests(maxCount | 0), []);
   if (!Array.isArray(reqs) || reqs.length === 0) return 0;
@@ -99,6 +161,15 @@ function dispatchV3WorkerLoads(maxCount = 4) {
   const wid = v3ActiveWorldId;
   const client = v3GenClient;
   let dispatched = 0;
+  const handleFailure = (cx, cz, resStr) => {
+    if (myEpoch !== v3WorldEpoch || wid !== v3ActiveWorldId) return;
+    if (typeof mbt.mc_v3_requeue_gen_request === "function") {
+      const requeued = Boolean(mbt.mc_v3_requeue_gen_request(cx, cz, resStr));
+      if (!requeued) v3WorkerSyncFallback = true;
+    } else {
+      v3WorkerSyncFallback = true;
+    }
+  };
   for (let i = 0; i < reqs.length; i++) {
     const req = reqs[i];
     if (!req || typeof req.cx !== "number" || typeof req.cz !== "number") continue;
@@ -113,14 +184,15 @@ function dispatchV3WorkerLoads(maxCount = 4) {
     void client.requestChunk(wid, cx, cz, resBig).then((reply) => {
       v3InFlightGenKeys.delete(flightKey);
       if (myEpoch !== v3WorldEpoch || wid !== v3ActiveWorldId) return;
-      if (!reply || !reply.ok || !reply.bytes) return;
-      const u8 = reply.bytes instanceof Uint8Array ? reply.bytes : new Uint8Array(reply.bytes);
-      const applied = safeJson(mbt.mc_v3_apply_worker_chunk(cx, cz, resStr, u8), null);
-      if (applied?.applied && renderer?.usePackedVertices) {
-        uploadV3PackedChunk(cx, cz);
+      if (!reply || !reply.ok || !reply.bytes) {
+        handleFailure(cx, cz, resStr);
+        return;
       }
+      const bytes = reply.bytes instanceof Uint8Array ? reply.bytes : new Uint8Array(reply.bytes);
+      v3CompletedQueue.push({ epoch: myEpoch, wid, cx, cz, resStr, bytes });
     }).catch(() => {
       v3InFlightGenKeys.delete(flightKey);
+      handleFailure(cx, cz, resStr);
     });
   }
   return dispatched;
@@ -142,10 +214,16 @@ function toggleV3WorldMode(forceVal = null) {
   const next = forceVal === null ? !Boolean(state?.v3Mode) : Boolean(forceVal);
   if (typeof mbt.mc_v3_enable_mode !== "function") return null;
   const res = safeJson(mbt.mc_v3_enable_mode(next), { v3Mode: next });
-  if (state) state.v3Mode = Boolean(res?.v3Mode ?? next);
+  if (state) {
+    state.v3Mode = Boolean(res?.v3Mode ?? next);
+    if (typeof res?.x === "number") state.x = res.x;
+    if (typeof res?.y === "number") state.y = res.y;
+    if (typeof res?.z === "number") state.z = res.z;
+  }
   renderer?.setUsePackedVertices?.(Boolean(state?.v3Mode));
   syncV3ModeUi(Boolean(state?.v3Mode));
   if (state?.v3Mode) {
+    reuploadAllV3ResidentChunks();
     dispatchV3WorkerLoads(4);
     showToast("Infinite v3 world streaming active", 1800);
   } else {
@@ -2509,12 +2587,10 @@ function bootstrap() {
         let packedBytes = 0;
         let dispatched = 0;
         if (enabled && state) {
+          packedBytes = reuploadAllV3ResidentChunks();
           dispatched = dispatchV3WorkerLoads(4);
-          const cx = Math.floor((state.x || 0) / 16);
-          const cz = Math.floor((state.z || 0) / 16);
-          if (typeof mbt.mc_v3_is_pending === "function" && !mbt.mc_v3_is_pending(cx, cz)) {
-            packedBytes = uploadV3PackedChunk(cx, cz);
-          }
+        } else {
+          renderer?.clearPackedSubchunks?.();
         }
         return { ...(res || {}), packedBytes, dispatched, usePackedVertices: Boolean(renderer?.usePackedVertices) };
       },
@@ -2540,30 +2616,37 @@ function bootstrap() {
       isChunkPending: (cx, cz) => (typeof mbt.mc_v3_is_pending === "function" ? Boolean(mbt.mc_v3_is_pending(cx | 0, cz | 0)) : false),
       saveChunkToOpfs: async (cx, cz, rev = 1n) => {
         const myEpoch = v3WorldEpoch;
+        const myWorldId = v3ActiveWorldId;
         await v3AdapterReadyPromise;
-        if (myEpoch !== v3WorldEpoch) return { status: "failed", reason: "world_switched" };
-        if (!v3RegionStore || v3RegionStore.worldId !== v3ActiveWorldId) return { status: "unavailable" };
+        if (myEpoch !== v3WorldEpoch || myWorldId !== v3ActiveWorldId) return { status: "failed", reason: "stale_world_epoch", worldId: myWorldId };
+        if (!v3RegionStore || v3RegionStore.worldId !== myWorldId) return { status: "unavailable", worldId: myWorldId };
         try {
           const raw = typeof mbt.mc_v3_chunk_canonical_bytes === "function" ? mbt.mc_v3_chunk_canonical_bytes(cx | 0, cz | 0) : new Uint8Array(0);
           const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
-          return await v3RegionStore.writeChunk(cx | 0, cz | 0, BigInt(rev), bytes);
+          const res = await v3RegionStore.writeChunk(cx | 0, cz | 0, BigInt(rev), bytes);
+          if (myEpoch !== v3WorldEpoch || myWorldId !== v3ActiveWorldId) return { status: "failed", reason: "stale_world_epoch", worldId: myWorldId };
+          return { ...res, worldId: myWorldId };
         } catch (err) {
-          return { status: "failed", reason: "error", error: String(err?.message || err) };
+          return { status: "failed", reason: "error", error: String(err?.message || err), worldId: myWorldId };
         }
       },
       loadChunkFromOpfs: async (cx, cz) => {
         const myEpoch = v3WorldEpoch;
+        const myWorldId = v3ActiveWorldId;
         await v3AdapterReadyPromise;
-        if (myEpoch !== v3WorldEpoch) return { found: false, ok: false, reason: "world_switched" };
-        if (!v3RegionStore || v3RegionStore.worldId !== v3ActiveWorldId) return { found: false, ok: false, reason: "unavailable" };
+        if (myEpoch !== v3WorldEpoch || myWorldId !== v3ActiveWorldId) return { found: false, ok: false, reason: "stale_world_epoch", worldId: myWorldId };
+        if (!v3RegionStore || v3RegionStore.worldId !== myWorldId) return { found: false, ok: false, reason: "unavailable", worldId: myWorldId };
         try {
           const entry = await v3RegionStore.readChunk(cx | 0, cz | 0);
-          if (!entry || entry.ok === false) {
-            return { found: false, ok: false, reason: entry?.reason || "not_found", error: entry?.error || null };
+          if (myEpoch !== v3WorldEpoch || myWorldId !== v3ActiveWorldId) {
+            return { found: false, ok: false, reason: "stale_world_epoch", worldId: myWorldId };
           }
-          return { found: true, ok: true, revision: entry.revision, byteLength: entry.bytes?.byteLength ?? 0, bytes: entry.bytes };
+          if (!entry || entry.ok === false || entry.found === false) {
+            return { found: false, ok: entry?.ok !== false, reason: entry?.reason || "not_found", error: entry?.error || null, worldId: myWorldId };
+          }
+          return { found: Boolean(entry.found ?? true), ok: true, worldId: myWorldId, revision: entry.revision, byteLength: entry.bytes?.byteLength ?? 0, bytes: entry.bytes };
         } catch (err) {
-          return { found: false, ok: false, reason: "error", error: String(err?.message || err) };
+          return { found: false, ok: false, reason: "error", error: String(err?.message || err), worldId: myWorldId };
         }
       },
       getV3Adapters: () => ({ opfsAvailable: isOpfsAvailable(), regionStoreReady: Boolean(v3RegionStore), worldId: v3ActiveWorldId, worldEpoch: v3WorldEpoch, genWorkerReady: Boolean(v3GenClient), genSeedLo: v3GenClient?.seedLo ?? 0, genSeedHi: v3GenClient?.seedHi ?? 0 }),
