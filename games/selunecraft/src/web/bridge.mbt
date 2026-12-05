@@ -75,6 +75,14 @@ priv struct EngineState {
   sky : @survival.SkyState
   entities : @entities.EntityWorld
   mut moonglows : @entities.Moonglows
+  v3_streamer : ChunkStreamer
+  v3_world_chunks : Map[StreamChunkKey, @world.ChunkData]
+  v3_conduits : @survival.ConduitNetwork
+  v3_forges : Map[@survival.BlockPos, @survival.AstralForge]
+  v3_spawn_defs : @entities.SpawnDefs
+  v3_bloom : BloomState
+  v3_batcher : InstanceBatcher
+  mut last_day_length_error : String
   rng : @world.Xorshift64
   mut break_held : Bool
   mut open_screen : String
@@ -659,6 +667,8 @@ fn create_engine_state(
     seed.to_string(),
     mode.to_name(),
   )
+  let v3_streamer = ChunkStreamer::new(settings=StreamSettings::default())
+  let _ = v3_streamer.on_open(chunk_key_from_world_pos(p.x, p.z))
   {
     world: w,
     player: p,
@@ -672,6 +682,14 @@ fn create_engine_state(
     sky,
     entities,
     moonglows: @entities.Moonglows::spawn_at(p.x, p.y, p.z),
+    v3_streamer,
+    v3_world_chunks: Map([]),
+    v3_conduits: @survival.ConduitNetwork::new(),
+    v3_forges: Map([]),
+    v3_spawn_defs: @entities.default_spawn_defs(),
+    v3_bloom: BloomState::new(true),
+    v3_batcher: InstanceBatcher::new(),
+    last_day_length_error: "",
     rng: @world.Xorshift64::new(seed ^ 0x5E10EC2AF7000002UL),
     break_held: false,
     open_screen: "",
@@ -1026,6 +1044,18 @@ fn serialize_hud_with_ray(
   write_json_str(buf, v.death_cause)
   buf.write_string(",\"lunarPhase\":")
   write_int(buf, st.sky.lunar_phase)
+  buf.write_string(",\"dayLengthS\":")
+  write_int(buf, st.sky.day_length_s)
+  buf.write_string(",\"dayLengthError\":")
+  write_json_str(buf, st.last_day_length_error)
+  buf.write_string(",\"v3ResidentChunks\":")
+  write_int(buf, st.v3_streamer.resident_count())
+  buf.write_string(",\"v3BloomActive\":")
+  buf.write_string(if st.v3_bloom.is_bloom_pass_active() { "true" } else { "false" })
+  buf.write_string(",\"v3BatchDraws\":")
+  write_int(buf, st.v3_batcher.draw_call_count())
+  buf.write_string(",\"v3SpawnRuleCount\":")
+  write_int(buf, st.v3_spawn_defs.rules.length())
   buf.write_string(",\"breakStage\":")
   write_int(buf, st.mining.stage)
   buf.write_string(",\"selectedItem\":")
@@ -3221,6 +3251,20 @@ pub fn mc_step(
     )
     // Moonglow companion pair follows player independently of EntityWorld (`SC3-C-017`..`SC3-C-020`)
     st.moonglows.step(p.x, p.y, p.z, clamped_dt)
+
+    // Step live SelûneCraft v3 subsystems (Astral Forges, Lunar Conduits, signed-key ChunkStreamer)
+    for _, forge in st.v3_forges {
+      forge.step(dt_ms)
+    }
+    if !st.v3_conduits.is_settled() {
+      st.v3_conduits.apply_tick([])
+    }
+    let _ = st.v3_streamer.update(
+      chunk_key_from_world_pos(p.x, p.z),
+      st.v3_streamer.settings(),
+    )
+    st.v3_batcher.begin_frame()
+    let _ = st.v3_batcher.finalize_batches()
     if w.dirty_list.length() > ent_dirty_before {
       for di = ent_dirty_before; di < w.dirty_list.length(); di = di + 1 {
         let idx = w.dirty_list[di]
@@ -7180,4 +7224,205 @@ pub fn mc_entity_buf(kind : Int32) -> Float32Buf {
   } else {
     last_item_inst_buf.val
   }
+}
+
+///|
+/// Sets live configurable day length in seconds (`120..=7200`, `SC3-C-010`, `SC3-C-016`).
+/// Rejects invalid values without mutating the current day length.
+#export_name("mc_set_day_length")
+pub fn mc_set_day_length(seconds : Int32) -> String {
+  let st = get_or_init_state()
+  let buf = StringBuilder(capacity=160)
+  match st.sky.set_day_length(seconds) {
+    Ok(_) => {
+      st.last_day_length_error = ""
+      buf.write_string("{\"ok\":true,\"dayLengthS\":")
+      write_int(buf, st.sky.day_length_s)
+      buf.write_string(",\"error\":\"\"}")
+    }
+    Err(err) => {
+      st.last_day_length_error = err
+      buf.write_string("{\"ok\":false,\"dayLengthS\":")
+      write_int(buf, st.sky.day_length_s)
+      buf.write_string(",\"error\":")
+      write_json_str(buf, err)
+      buf.write_char('}')
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// Alias for `mc_set_day_length` under the `mc_v3_*` live bridge namespace.
+#export_name("mc_v3_set_day_length")
+pub fn mc_v3_set_day_length(seconds : Int32) -> String {
+  mc_set_day_length(seconds)
+}
+
+///|
+/// Steps the live v3 signed-key `ChunkStreamer`, generates bounded missing chunks into
+/// `st.v3_world_chunks`, evicts out-of-range clean chunks, and returns JSON telemetry.
+#export_name("mc_v3_stream_step")
+pub fn mc_v3_stream_step(px : Double, pz : Double) -> String {
+  let st = get_or_init_state()
+  let player_key = chunk_key_from_world_pos(safe_finite(px), safe_finite(pz))
+  let actions = st.v3_streamer.update(player_key, st.v3_streamer.settings())
+  let params = @world.GenParams::default(st.world.seed)
+  let mut generated = 0
+  let mut evicted = 0
+  for act in actions {
+    match act {
+      Load(skey, res) =>
+        if generated < 4 {
+          if !st.v3_world_chunks.contains(skey) {
+            let chunk = @world.generate_chunk(
+              params,
+              @world.ChunkKey::new(skey.cx, skey.cz),
+            )
+            st.v3_world_chunks[skey] = chunk
+          }
+          let _ = st.v3_streamer.mark_loaded(skey, res)
+          generated = generated + 1
+        }
+      Evict(skey) => {
+        st.v3_world_chunks.remove(skey)
+        evicted = evicted + 1
+      }
+    }
+  }
+  let buf = StringBuilder(capacity=160)
+  buf.write_string("{\"resident\":")
+  write_int(buf, st.v3_streamer.resident_count())
+  buf.write_string(",\"loaded\":")
+  write_int(buf, st.v3_streamer.loaded_count())
+  buf.write_string(",\"cached\":")
+  write_int(buf, st.v3_world_chunks.length())
+  buf.write_string(",\"generated\":")
+  write_int(buf, generated)
+  buf.write_string(",\"evicted\":")
+  write_int(buf, evicted)
+  buf.write_string(",\"actions\":")
+  write_int(buf, actions.length())
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// Generates (or reuses cached) v3 chunk at signed `(cx, cz)` and returns its SHA-256 hex digest.
+#export_name("mc_v3_generate_chunk_digest")
+pub fn mc_v3_generate_chunk_digest(cx : Int32, cz : Int32) -> String {
+  let st = get_or_init_state()
+  let skey : StreamChunkKey = { cx, cz }
+  let chunk = match st.v3_world_chunks.get(skey) {
+    Some(existing) => existing
+    None => {
+      let generated = @world.generate_chunk(
+        @world.GenParams::default(st.world.seed),
+        @world.ChunkKey::new(cx, cz),
+      )
+      st.v3_world_chunks[skey] = generated
+      generated
+    }
+  }
+  chunk.canonical_digest()
+}
+
+///|
+/// Greedily meshes a v3 subchunk `(cx, cz, sub_y)` into 8-byte packed terrain vertices (`SC3-B-003`/`B-004`).
+#export_name("mc_v3_packed_mesh_bytes")
+pub fn mc_v3_packed_mesh_bytes(cx : Int32, cz : Int32, sub_y : Int32) -> Bytes {
+  let st = get_or_init_state()
+  if sub_y < 0 || sub_y >= 16 {
+    return Bytes::make(0, b'\x00')
+  }
+  let skey : StreamChunkKey = { cx, cz }
+  let chunk = match st.v3_world_chunks.get(skey) {
+    Some(existing) => existing
+    None => {
+      let generated = @world.generate_chunk(
+        @world.GenParams::default(st.world.seed),
+        @world.ChunkKey::new(cx, cz),
+      )
+      st.v3_world_chunks[skey] = generated
+      generated
+    }
+  }
+  let sub = chunk.subchunk(sub_y)
+  let view = @mesher.SubchunkView::new()
+  for y in 0..<16 {
+    for z in 0..<16 {
+      for x in 0..<16 {
+        let (bid, _meta) = sub.get(x, y, z)
+        let bid_i = bid.to_int()
+        if bid_i != @world.BLOCK_AIR {
+          view.set(
+            x,
+            y,
+            z,
+            @mesher.VoxelCell::block(bid_i, bid_i, pass=0, sky_light=15),
+          )
+        }
+      }
+    }
+  }
+  let mesh = @mesher.greedy_mesh(view)
+  match mesh.pack_pass_bytes(0) {
+    Some(bytes) => bytes
+    None => Bytes::make(0, b'\x00')
+  }
+}
+
+///|
+/// Places or steps a live v3 `AstralForge` at `(bx, by, bz)` for `dt_ms` ms (`SC3-C-002`/`C-012`).
+#export_name("mc_v3_forge_place_and_step")
+pub fn mc_v3_forge_place_and_step(
+  bx : Int32,
+  by : Int32,
+  bz : Int32,
+  dt_ms : Int32,
+) -> String {
+  let st = get_or_init_state()
+  let pos : @survival.BlockPos = { x: bx, y: by, z: bz }
+  let forge = match st.v3_forges.get(pos) {
+    Some(f) => f
+    None => {
+      let f = @survival.AstralForge::new()
+      st.v3_forges[pos] = f
+      f
+    }
+  }
+  if dt_ms > 0 {
+    forge.step(dt_ms)
+  }
+  let buf = StringBuilder(capacity=128)
+  buf.write_string("{\"count\":")
+  write_int(buf, st.v3_forges.length())
+  buf.write_string(",\"progressMs\":")
+  write_int(buf, forge.progress_ms)
+  buf.write_string(",\"burnLeftMs\":")
+  write_int(buf, forge.burn_left_ms)
+  buf.write_string(",\"active\":")
+  buf.write_string(if forge.burn_left_ms > 0 { "true" } else { "false" })
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+/// Toggles a live v3 lunar conduit switch at `(bx, by, bz)` and returns settled network telemetry (`SC3-C-004`/`C-013`).
+#export_name("mc_v3_conduit_toggle")
+pub fn mc_v3_conduit_toggle(bx : Int32, by : Int32, bz : Int32) -> String {
+  let st = get_or_init_state()
+  let x64 = bx.to_int64()
+  let z64 = bz.to_int64()
+  let events = st.v3_conduits.toggle_switch(x64, by, z64)
+  let strength = st.v3_conduits.strength_at(x64, by, z64)
+  let buf = StringBuilder(capacity=128)
+  buf.write_string("{\"events\":")
+  write_int(buf, events.length())
+  buf.write_string(",\"strength\":")
+  write_int(buf, strength)
+  buf.write_string(",\"settled\":")
+  buf.write_string(if st.v3_conduits.is_settled() { "true" } else { "false" })
+  buf.write_char('}')
+  buf.to_string()
 }

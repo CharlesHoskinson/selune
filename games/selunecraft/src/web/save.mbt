@@ -72,9 +72,11 @@ fn serialize_engine_state_json(
   buf.write_string("\",\"mode\":")
   write_json_str(buf, st.mode.to_name())
   buf.write_string(",\"tod\":")
-  write_json_num3(buf, st.sky.tod)
+  buf.write_string(safe_finite(st.sky.tod).to_string())
   buf.write_string(",\"lunar_phase\":")
   buf.write_string(st.sky.lunar_phase.to_string())
+  buf.write_string(",\"day_length_s\":")
+  buf.write_string(st.sky.day_length_s.to_string())
   if st.prospector_journey is Some(journey) {
     buf.write_string(",\"prospector_journey\":[")
     buf.write_string(journey.floor_y.to_string())
@@ -909,6 +911,15 @@ fn decode_engine_state_internal(
         None => return None
       }
     None => ()
+  }
+  let (loaded_day_len, day_len_err) = load_day_length(Json::object(root))
+  let _ = st.sky.set_day_length(loaded_day_len)
+  match day_len_err {
+    Some(err) => {
+      st.last_day_length_error = err
+      st.set_hud_message(err)
+    }
+    None => st.last_day_length_error = ""
   }
 
   // Restore & validate player & vitals (`P0-1`)

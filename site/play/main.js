@@ -11,9 +11,35 @@ import { BLOCK_NAMES, HOTBAR_ITEMS } from "./atlas.js";
 import { SoundMixer } from "./audio.js";
 import { VoxelRenderer, LUNAR_PHASE_NAMES } from "./webgl.js";
 import { GameUI } from "./ui.js";
+import { OpfsRegionStore, isOpfsAvailable, createMemoryRegionRoot } from "./opfs_regions.js";
+import { GenWorkerClient } from "./gen_worker.js";
 
 const TOTAL_CHUNKS = 49, WORLD_CHUNKS_X = 7, RING_SIZE = 120, TIME_SPEED = 1.0 / 1200.0;
 const SHRINE_X = 56.5, SHRINE_Y = 20.0, SHRINE_Z = 56.5;
+
+// Live v3 streaming / OPFS / Worker / instancing host state (graceful fallback in headless hosts)
+let v3RegionStore = null;
+let v3GenClient = null;
+let v3InstancedBatches = [];
+
+async function initV3StreamingAdapters(worldId) {
+  const wid = String(worldId || "default");
+  try {
+    const root = isOpfsAvailable() ? await navigator.storage.getDirectory() : createMemoryRegionRoot();
+    v3RegionStore = await OpfsRegionStore.open(wid, { root });
+  } catch {
+    v3RegionStore = null;
+  }
+  try {
+    if (typeof Worker === "function") {
+      v3GenClient = new GenWorkerClient({
+        workerUrl: new URL("./gen_worker.js", import.meta.url),
+      });
+    }
+  } catch {
+    v3GenClient = null;
+  }
+}
 const SETTINGS_STORAGE_KEY = "selunecraft-settings-v2";
 const INPUT_SPRINT = 64, INPUT_SNEAK = 128;
 
@@ -2131,6 +2157,7 @@ function tick(now) {
     lastRenderStats = renderer.render(state, now * 0.001, {
       yaw: mbt.mc_cam_yaw(), pitch: mbt.mc_cam_pitch(), fovDeg: camMotion[0], bobX: camMotion[1], bobY: camMotion[2], landingDip: camMotion[3],
       heldBlockId: getSelectedBlockId(), actionKind, swingProgress: swingTimer > 0 ? 1 - swingTimer : 0, slotPop: slotPopTimer, sky: skyState, mining: miningState,
+      instancedBatches: v3InstancedBatches,
     });
   }
   mbt.mc_telemetry_push(1, Math.max(0.05, performance.now() - cpuStart));
@@ -2256,7 +2283,7 @@ function bootstrap() {
       },
       onToast: showToast,
     });
-    bindEvents(); initWorld(initialSeed, launch); probeShippedWasmGcArtifact(); syncResumeSaveButton();
+    bindEvents(); initWorld(initialSeed, launch); void initV3StreamingAdapters(state?.worldId || currentSeed); probeShippedWasmGcArtifact(); syncResumeSaveButton();
     registerDebugReadonly();
     initialized = true;
     if (els.btnPlay) { els.btnPlay.disabled = false; els.btnPlay.removeAttribute("aria-disabled"); els.btnPlay.textContent = "Enter World"; }
@@ -2303,6 +2330,11 @@ function bootstrap() {
         return { ...settings };
       },
       streamAll: () => streamDirtyChunks(64), enterWorld, showPauseOverlay,
+      setUsePackedVertices: (v) => renderer?.setUsePackedVertices?.(Boolean(v)),
+      setDayLength: (sec) => (typeof mbt.mc_set_day_length === "function" ? safeJson(mbt.mc_set_day_length(sec | 0), null) : null),
+      v3StreamStep: (x, z) => (typeof mbt.mc_v3_stream_step === "function" ? safeJson(mbt.mc_v3_stream_step(Number(x) || 0, Number(z) || 0), null) : null),
+      getV3Adapters: () => ({ opfsAvailable: isOpfsAvailable(), regionStoreReady: Boolean(v3RegionStore), genWorkerReady: Boolean(v3GenClient) }),
+      setInstancedBatches: (batches) => { v3InstancedBatches = Array.isArray(batches) ? batches : []; },
     };
     mbtHost()?.syncMenuSettings?.(JSON.stringify(settings));
     mbtHost()?.syncInitialHost?.();

@@ -291,21 +291,24 @@ pub fn portal_mask_from_voxels(
 
 ///|
 /// Frustum-visibility check for a 16×16×16 subchunk at `key`.
+/// Uses `Int64` before multiplying by 16 so signed chunk coordinates past `±2^27`
+/// do not wrap in `Int32`.
 pub fn subchunk_visible(f : Frustum, key : SubchunkKey) -> Bool {
-  let x0 = (key.cx * 16).to_double()
-  let y0 = (key.cy * 16).to_double()
-  let z0 = (key.cz * 16).to_double()
+  let x0 = (key.cx.to_int64() * 16L).to_double()
+  let y0 = (key.cy.to_int64() * 16L).to_double()
+  let z0 = (key.cz.to_int64() * 16L).to_double()
   aabb_visible(f, x0, y0, z0, x0 + 16.0, y0 + 16.0, z0 + 16.0)
 }
 
 ///|
 /// Computes the sorted list of visible meshed subchunks from `camera` against
-/// frustum `f` using BFS over known portals (`SC3-B-005`).
+/// frustum `f` using BFS over portals (`SC3-B-005`, `SC3-B-011`).
 ///
 /// Any subchunk provably unreachable through known closed portals is skipped.
-/// Whenever BFS reaches a visible portal whose target connectivity is `Unknown`
-/// (`SC3-B-011`), remaining already-meshed subchunks stay in the candidate set
-/// and are filtered solely by the frustum check.
+/// Whenever BFS reaches an `Unknown` portal (`SC3-B-011`), that subchunk is
+/// treated locally as conservatively open (`PORTAL_ALL_OPEN`) within the graph
+/// bounds so affected in-frustum subchunks remain visible without disabling
+/// portal culling for sealed regions behind known closed portals.
 pub fn visible_subchunks(
   g : PortalGraph,
   camera : SubchunkKey,
@@ -315,79 +318,131 @@ pub fn visible_subchunks(
     return []
   }
 
+  let mut min_cx = camera.cx
+  let mut max_cx = camera.cx
+  let mut min_cy = camera.cy
+  let mut max_cy = camera.cy
+  let mut min_cz = camera.cz
+  let mut max_cz = camera.cz
+  for key, _ in g.states {
+    if key.cx < min_cx {
+      min_cx = key.cx
+    }
+    if key.cx > max_cx {
+      max_cx = key.cx
+    }
+    if key.cy < min_cy {
+      min_cy = key.cy
+    }
+    if key.cy > max_cy {
+      max_cy = key.cy
+    }
+    if key.cz < min_cz {
+      min_cz = key.cz
+    }
+    if key.cz > max_cz {
+      max_cz = key.cz
+    }
+  }
+  for key, _ in g.meshed {
+    if key.cx < min_cx {
+      min_cx = key.cx
+    }
+    if key.cx > max_cx {
+      max_cx = key.cx
+    }
+    if key.cy < min_cy {
+      min_cy = key.cy
+    }
+    if key.cy > max_cy {
+      max_cy = key.cy
+    }
+    if key.cz < min_cz {
+      min_cz = key.cz
+    }
+    if key.cz > max_cz {
+      max_cz = key.cz
+    }
+  }
+
   let reachable : Map[SubchunkKey, Bool] = Map([])
   let visited_enter : Map[SubchunkKey, UInt32] = Map([])
   let queue : Array[(SubchunkKey, Int32)] = []
   let mut head = 0
-  let mut hit_unknown_portal = false
 
   reachable.set(camera, true)
   match g.state_of(camera) {
-    Unknown => hit_unknown_portal = true
+    Unknown => {
+      visited_enter.set(camera, 0x7FU)
+      queue.push((camera, -1))
+    }
     Known(_) => {
       visited_enter.set(camera, 1U << 6)
       queue.push((camera, -1))
     }
   }
 
-  while head < queue.length() && !hit_unknown_portal {
+  while head < queue.length() {
     let (cur, enter_face) = queue[head]
     head = head + 1
-    match g.state_of(cur) {
-      Unknown => {
-        hit_unknown_portal = true
-        break
+    let mask = match g.state_of(cur) {
+      Unknown => PORTAL_ALL_OPEN
+      Known(m) => m
+    }
+    for exit_face = 0; exit_face < 6; exit_face = exit_face + 1 {
+      let can_exit = if enter_face < 0 {
+        portal_mask_face_open(mask, exit_face)
+      } else {
+        exit_face != enter_face &&
+        portal_mask_can_pass(mask, enter_face, exit_face)
       }
-      Known(mask) =>
-        for exit_face = 0; exit_face < 6; exit_face = exit_face + 1 {
-          let can_exit = if enter_face < 0 {
-            portal_mask_face_open(mask, exit_face)
-          } else {
-            exit_face != enter_face &&
-            portal_mask_can_pass(mask, enter_face, exit_face)
+      if !can_exit {
+        continue
+      }
+      let nb = neighbor_subchunk(cur, exit_face)
+      if nb.cx < min_cx ||
+        nb.cx > max_cx ||
+        nb.cy < min_cy ||
+        nb.cy > max_cy ||
+        nb.cz < min_cz ||
+        nb.cz > max_cz {
+        continue
+      }
+      if !subchunk_visible(f, nb) {
+        continue
+      }
+      reachable.set(nb, true)
+      match g.state_of(nb) {
+        Unknown => {
+          let prev_bits = match visited_enter.get(nb) {
+            Some(b) => b
+            None => 0U
           }
-          if !can_exit {
-            continue
-          }
-          let nb = neighbor_subchunk(cur, exit_face)
-          if !subchunk_visible(f, nb) {
-            continue
-          }
-          reachable.set(nb, true)
-          match g.state_of(nb) {
-            Unknown => {
-              hit_unknown_portal = true
-              break
-            }
-            Known(_) => {
-              let nb_enter = opposite_face(exit_face)
-              let prev_bits = match visited_enter.get(nb) {
-                Some(b) => b
-                None => 0U
-              }
-              let bit = 1U << nb_enter
-              if (prev_bits & bit) == 0U {
-                visited_enter.set(nb, prev_bits | bit)
-                queue.push((nb, nb_enter))
-              }
-            }
+          if (prev_bits & (1U << 6)) == 0U {
+            visited_enter.set(nb, 0x7FU)
+            queue.push((nb, -1))
           }
         }
+        Known(_) => {
+          let nb_enter = opposite_face(exit_face)
+          let prev_bits = match visited_enter.get(nb) {
+            Some(b) => b
+            None => 0U
+          }
+          let bit = 1U << nb_enter
+          if (prev_bits & bit) == 0U {
+            visited_enter.set(nb, prev_bits | bit)
+            queue.push((nb, nb_enter))
+          }
+        }
+      }
     }
   }
 
   let out : Array[SubchunkKey] = []
-  if hit_unknown_portal {
-    for key, is_m in g.meshed {
-      if is_m && subchunk_visible(f, key) {
-        out.push(key)
-      }
-    }
-  } else {
-    for key, _ in reachable {
-      if g.is_meshed(key) && subchunk_visible(f, key) {
-        out.push(key)
-      }
+  for key, _ in reachable {
+    if g.is_meshed(key) && subchunk_visible(f, key) {
+      out.push(key)
     }
   }
   out.sort()

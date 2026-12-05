@@ -84,39 +84,63 @@ test "SC3-A-010 dirty chunk waits for current edit revision durability before ev
 
 ///|
 test "SC3-A-010 negative control evicting on older acknowledgement loses edit" {
-  // Simulate a defective policy that evicts on any durability ack (rev >= 1)
-  // even when dirty_rev == 2, verifying our acceptance predicate catches the data loss.
-  let dirty_rev = 2L
-  let acked_rev = 1L
-  let naive_evict = acked_rev > 0L
-  let durable_edit_preserved = !naive_evict || acked_rev >= dirty_rev
-  assert_true(naive_evict)
-  assert_false(durable_edit_preserved)
-
-  // Contrast with real ChunkStreamer: refuses eviction until acked_rev >= dirty_rev.
+  // Real behavioral negative control comparing ChunkStreamer + ChunkStore:
+  // Suppose ChunkStore only persisted revision 1 while live edits reached revision 2.
   let settings : StreamSettings = { streaming_radius: 0, eviction_distance: 1 }
-  let streamer = ChunkStreamer::new(settings~)
   let key : StreamChunkKey = { cx: 0, cz: 0 }
-  ignore(streamer.on_open(key))
-  streamer.mark_dirty(key, dirty_rev)
-  streamer.mark_durable(key, acked_rev)
-  let evictions = streamer.update({ cx: 5, cz: 0 }, settings)
-  assert_eq(count_evicts(evictions, key), 0)
-  assert_true(streamer.is_resident(key))
+  let store_key : StoreChunkKey = { cx: 0, cz: 0 }
+  let store = ChunkStore::create("world-a010-neg", true, true)
+  assert_eq(store.write(store_key, 1L, b"rev1"), Durable)
+
+  // Compliant streamer: receives ack for rev 1 while dirty at rev 2 -> refuses eviction.
+  let safe_streamer = ChunkStreamer::new(settings~)
+  ignore(safe_streamer.on_open(key))
+  safe_streamer.mark_dirty(key, 2L)
+  safe_streamer.mark_durable(key, store.durable_revision(store_key))
+  let safe_evictions = safe_streamer.update({ cx: 5, cz: 0 }, settings)
+  assert_eq(count_evicts(safe_evictions, key), 0)
+  assert_true(safe_streamer.is_resident(key))
+
+  // Defective policy: prematurely marks dirty rev 2 durable on a rev 1 ack -> evicts
+  // the chunk while ChunkStore still holds rev 1, losing the uncommitted rev 2 edit.
+  let premature_streamer = ChunkStreamer::new(settings~)
+  ignore(premature_streamer.on_open(key))
+  premature_streamer.mark_dirty(key, 2L)
+  premature_streamer.mark_durable(key, 2L) // buggy premature ack before rev 2 persisted
+  let premature_evictions = premature_streamer.update({ cx: 5, cz: 0 }, settings)
+  assert_eq(count_evicts(premature_evictions, key), 1)
+  assert_false(premature_streamer.is_resident(key))
+  assert_true(store.durable_revision(store_key) < 2L)
 }
 
 ///|
 test "SC3-A-012 off-thread generation payload is deterministic and frames continue without render-thread blocking" {
-  // Deterministic off-thread worker output for signed coordinates.
-  let a = mc_gen_chunk(-12345, 67890, 42L)
-  let b = mc_gen_chunk(-12345, 67890, 42L)
+  // Deterministic off-thread worker output backed by @world.generate_chunk for signed coordinates + seed.
+  let seed_lo : Int32 = 123456
+  let seed_hi : Int32 = 789
+  let a = mc_gen_chunk(seed_lo, seed_hi, -12345, 67890, 42L)
+  let b = mc_gen_chunk(seed_lo, seed_hi, -12345, 67890, 42L)
   assert_eq(a, b)
   assert_true(gen_chunk_payload_valid(a, -12345, 67890, 42L))
-  let c = mc_gen_chunk(-12344, 67890, 42L)
-  assert_true(a != c)
+  assert_eq(gen_chunk_payload_seed(a), Some((seed_lo, seed_hi)))
+  // Changing coordinates OR seed changes the generated chunk payload
+  let diff_coord = mc_gen_chunk(seed_lo, seed_hi, -12344, 67890, 42L)
+  assert_true(a != diff_coord)
+  let diff_seed = mc_gen_chunk(seed_lo + 1, seed_hi, -12345, 67890, 42L)
+  assert_true(a != diff_seed)
+  // Verify exact parity with @world.generate_chunk canonical bytes
+  let full_seed = (seed_hi.reinterpret_as_uint().to_uint64() << 32) |
+    seed_lo.reinterpret_as_uint().to_uint64()
+  let expected_canonical = @world.generate_chunk(
+    @world.GenParams::default(full_seed),
+    { cx: -12345, cz: 67890 },
+  ).canonical_bytes()
+  for i in 0..<(@world.CHUNK_VOXEL_COUNT * 2) {
+    assert_eq(a[28 + i], expected_canonical[12 + i])
+  }
 
   // Enqueue chunks while flying through ungenerated terrain; hold one worker reply back.
-  let coord = GenWorkerCoordinator::new("world-flight")
+  let coord = GenWorkerCoordinator::new("world-flight", seed_lo~, seed_hi~)
   let held_key : StreamChunkKey = { cx: 1, cz: 0 }
   let fast_key : StreamChunkKey = { cx: 2, cz: 0 }
   assert_eq(coord.enqueue(held_key, 1L), None)
@@ -133,11 +157,11 @@ test "SC3-A-012 off-thread generation payload is deterministic and frames contin
   assert_true(coord.is_in_flight(held_key))
 
   // Deliver off-thread job for fast_key while held_key remains held back.
-  let fast_env = run_worker_job({
-    world_id: "world-flight",
-    key: fast_key,
-    residency: 2L,
-  })
+  let fast_env = run_worker_job_with_seed(
+    { world_id: "world-flight", key: fast_key, residency: 2L },
+    seed_lo,
+    seed_hi,
+  )
   let disp = coord.on_reply(fast_env.request, fast_env.reply)
   assert_true(disp is Published(_, _))
   assert_true(coord.published_payload(fast_key) is Some(_))
@@ -147,13 +171,27 @@ test "SC3-A-012 off-thread generation payload is deterministic and frames contin
 
 ///|
 test "SC3-A-012 negative control render-thread generation violates zero-call invariant" {
-  let mut render_thread_calls = 0
-  // Defective synchronous build calls generation on the render thread.
-  ignore(mc_gen_chunk(0, 0, 1L))
-  render_thread_calls += 1
-  assert_true(render_thread_calls > 0)
+  // Real production negative control 1: coordinator misconfigured with synchronous
+  // render-thread fallback runs mc_gen_chunk on enqueue and increments the real counter.
+  let sync_coord = GenWorkerCoordinator::new(
+    "world-sync-mutant",
+    allow_render_thread_fallback=true,
+    seed_lo=42,
+    seed_hi=0,
+  )
+  let sync_reply = sync_coord.enqueue({ cx: 0, cz: 0 }, 1L)
+  assert_true(sync_reply is Some(Ok(_)))
+  assert_eq(sync_coord.render_thread_gen_calls(), 1)
 
-  // Real coordinator never invokes generation on enqueue or frame step.
+  // Real production negative control 2: blocking on in-flight worker requests
+  // increments both real render_thread_blocking_waits and render_thread_gen_calls.
+  let blocking_coord = GenWorkerCoordinator::new("world-blocking-mutant")
+  assert_eq(blocking_coord.enqueue({ cx: 1, cz: 0 }, 2L), None)
+  assert_eq(blocking_coord.block_on_in_flight(), 1)
+  assert_eq(blocking_coord.render_thread_blocking_waits(), 1)
+  assert_eq(blocking_coord.render_thread_gen_calls(), 1)
+
+  // Real off-thread coordinator never invokes generation or blocks on enqueue/frame step.
   let coord = GenWorkerCoordinator::new("world-ok")
   assert_eq(coord.enqueue({ cx: 0, cz: 0 }, 1L), None)
   ignore(coord.step_render_frame())
@@ -233,25 +271,32 @@ test "SC3-A-016 streams missing in-domain chunks by signed key across negative c
 }
 
 ///|
-test "SC3-A-016 negative control dense 49-chunk indexing collides in negative coordinates" {
-  // Dense 7x7 (0..48) indexing wraps negative coordinates onto wrong keys.
-  let dense_idx = (cx : Int32, cz : Int32) => {
-    let mx = (cx % 7 + 7) % 7
-    let mz = (cz % 7 + 7) % 7
-    mz * 7 + mx
-  }
-  assert_eq(dense_idx(-1, 0), dense_idx(6, 0))
+test "SC3-A-016 negative control dense 49-chunk indexing rejects negative and out-of-edge coordinates" {
+  // Real v2 dense 7x7 World rejects negative chunk (-1, 0) and beyond-edge chunk (7, 0):
+  // writes are silently dropped and reads collapse to AIR.
+  let legacy_world = @world.World::generate(1UL)
+  assert_false(legacy_world.set_block(-16, 20, 0, @world.BLOCK_STONE))
+  assert_false(
+    legacy_world.set_block(@world.WORLD_W, 20, 0, @world.BLOCK_STONE),
+  )
+  assert_eq(legacy_world.get_block(-16, 20, 0), @world.BLOCK_AIR)
+  assert_eq(legacy_world.get_block(@world.WORLD_W, 20, 0), @world.BLOCK_AIR)
 
-  // Real ChunkStreamer keeps (-1, 0) and (6, 0) completely distinct.
+  // Real ChunkStreamer schedules and keeps (-1, 0) and (7, 0) distinct by signed key.
   let k_neg : StreamChunkKey = { cx: -1, cz: 0 }
-  let k_pos : StreamChunkKey = { cx: 6, cz: 0 }
-  assert_true(k_neg != k_pos)
+  let k_edge : StreamChunkKey = { cx: 7, cz: 0 }
+  assert_true(k_neg != k_edge)
   let streamer = ChunkStreamer::new(
     settings={ streaming_radius: 1, eviction_distance: 10 },
   )
   let actions = streamer.on_open({ cx: 0, cz: 0 })
   assert_true(load_residency_for(actions, k_neg) is Some(_))
-  assert_true(load_residency_for(actions, k_pos) is None)
+  assert_true(load_residency_for(actions, k_edge) is None)
+  let edge_actions = streamer.update({ cx: 7, cz: 0 }, {
+    streaming_radius: 1,
+    eviction_distance: 10,
+  })
+  assert_true(load_residency_for(edge_actions, k_edge) is Some(_))
 }
 
 ///|
@@ -405,7 +450,7 @@ test "SC3-A-020 discards stale replies across eviction reload and world replacem
   }
   let d1 = coord.on_reply(
     old_evict_req,
-    Ok(mc_gen_chunk(k_evict.cx, k_evict.cz, 100L)),
+    Ok(mc_gen_chunk(0, 0, k_evict.cx, k_evict.cz, 100L)),
   )
   assert_eq(d1, DiscardedStale(old_evict_req))
   assert_true(coord.published_payload(k_evict) is None)
@@ -426,12 +471,12 @@ test "SC3-A-020 discards stale replies across eviction reload and world replacem
   }
   let d2 = coord.on_reply(
     old_reload_req,
-    Ok(mc_gen_chunk(k_reload.cx, k_reload.cz, 200L)),
+    Ok(mc_gen_chunk(0, 0, k_reload.cx, k_reload.cz, 200L)),
   )
   assert_eq(d2, DiscardedStale(old_reload_req))
   assert_true(coord.published_payload(k_reload) is None)
 
-  let new_bytes = mc_gen_chunk(k_reload.cx, k_reload.cz, 201L)
+  let new_bytes = mc_gen_chunk(0, 0, k_reload.cx, k_reload.cz, 201L)
   let d3 = coord.on_reply(new_reload_req, Ok(new_bytes))
   assert_eq(d3, Published(new_reload_req, new_bytes))
   assert_eq(coord.published_residency(k_reload), Some(201L))
@@ -446,7 +491,7 @@ test "SC3-A-020 discards stale replies across eviction reload and world replacem
   }
   let d4 = coord.on_reply(
     old_world_req,
-    Ok(mc_gen_chunk(k_world.cx, k_world.cz, 300L)),
+    Ok(mc_gen_chunk(0, 0, k_world.cx, k_world.cz, 300L)),
   )
   assert_eq(d4, DiscardedStale(old_world_req))
   assert_true(coord.published_payload(k_world) is None)
@@ -462,8 +507,8 @@ test "SC3-A-020 negative control accepting stale replies overwrites live chunk" 
   assert_eq(coord.enqueue(key, 200L), None)
   coord.on_evict(key)
   assert_eq(coord.enqueue(key, 201L), None)
-  let fresh_bytes = mc_gen_chunk(5, 5, 201L)
-  let stale_bytes = mc_gen_chunk(5, 5, 200L)
+  let fresh_bytes = mc_gen_chunk(0, 0, 5, 5, 201L)
+  let stale_bytes = mc_gen_chunk(0, 0, 5, 5, 200L)
   assert_true(
     coord.on_reply(
       { world_id: "world-live", key, residency: 201L },
@@ -557,14 +602,25 @@ test "SC3-A-023 evicts all eligible clean distant chunks after 100-chunk travel 
 
 ///|
 test "SC3-A-023 negative control retaining clean distant chunks fails bound check" {
-  // A streamer that never evicts would accumulate (100 + 5) * 5 = 525 resident chunks.
-  let accumulated_without_eviction = 105 * 5
   let settings : StreamSettings = { streaming_radius: 2, eviction_distance: 4 }
   let max_window = (settings.eviction_distance * 2 + 1) *
     (settings.eviction_distance * 2 + 1)
-  assert_true(accumulated_without_eviction > max_window)
 
-  // Real streamer stays strictly within the eviction window.
+  // Real behavioral negative control: a streamer configured without distant eviction
+  // (eviction_distance = 1000) accumulates all 525 traversed chunks and breaches max_window.
+  let no_evict_settings : StreamSettings = {
+    streaming_radius: 2,
+    eviction_distance: 1000,
+  }
+  let leaky_streamer = ChunkStreamer::new(settings=no_evict_settings)
+  ignore(leaky_streamer.on_open({ cx: 0, cz: 0 }))
+  for step in 1..<=100 {
+    ignore(leaky_streamer.update({ cx: step, cz: 0 }, no_evict_settings))
+  }
+  assert_eq(leaky_streamer.resident_count(), 525)
+  assert_true(leaky_streamer.resident_count() > max_window)
+
+  // Real compliant streamer stays strictly within the eviction window.
   let streamer = ChunkStreamer::new(settings~)
   ignore(streamer.on_open({ cx: 0, cz: 0 }))
   for step in 1..<=100 {

@@ -48,13 +48,33 @@ test "SC3-A-001 unbounded chunk coordinates endpoints and floor division" {
   assert_eq(c_max.chunk_key(), ChunkKey::new(2147483647, 2147483647))
   assert_true(c_min.canonical_digest() != c_max.canonical_digest())
 
-  // Negative control: clamping to old 7x7 bounds collapses distinct out-of-bounds keys
-  fn clamped_legacy_key(cx : Int32, cz : Int32) -> ChunkKey {
-    let clx = if cx < 0 { 0 } else if cx > 6 { 6 } else { cx }
-    let clz = if cz < 0 { 0 } else if cz > 6 { 6 } else { cz }
-    ChunkKey::new(clx, clz)
-  }
-  assert_eq(clamped_legacy_key(100, 100), clamped_legacy_key(6, 6))
+  // Domain-checked conversion accepts endpoints and explicitly rejects out-of-range block coords
+  let min_wx = CHUNK_COORD_MIN_I64 * 16L
+  let max_wx = CHUNK_COORD_MAX_I64 * 16L + 15L
+  assert_true(block_coords_in_domain(min_wx, min_wx))
+  assert_true(block_coords_in_domain(max_wx, max_wx))
+  assert_eq(
+    try_chunk_of_block(min_wx, min_wx),
+    Ok(ChunkKey::new(CHUNK_COORD_MIN, CHUNK_COORD_MIN)),
+  )
+  assert_eq(
+    try_chunk_of_block(max_wx, max_wx),
+    Ok(ChunkKey::new(CHUNK_COORD_MAX, CHUNK_COORD_MAX)),
+  )
+
+  // Negative control: out-of-range 64-bit block coordinates are rejected by try_chunk_of_block
+  // (unlike silent clamping which collapses distinct out-of-domain coordinates to the boundary).
+  let below_min_wx = min_wx - 1L
+  let above_max_wx = max_wx + 1L
+  assert_false(block_coords_in_domain(below_min_wx, 0L))
+  assert_false(block_coords_in_domain(0L, above_max_wx))
+  assert_true(try_chunk_of_block(below_min_wx, 0L) is Err(_))
+  assert_true(try_chunk_of_block(above_max_wx, 0L) is Err(_))
+  assert_true(try_chunk_of_block(0L, above_max_wx) is Err(_))
+  assert_eq(
+    chunk_of_block(above_max_wx, 0L),
+    ChunkKey::new(CHUNK_COORD_MAX, 0),
+  )
   assert_true(ChunkKey::new(100, 100) != ChunkKey::new(6, 6))
 }
 
@@ -142,6 +162,26 @@ test "SC3-A-002 seed-deterministic chunk data across pinned 64 coords and orders
   assert_true(d_base != generate_chunk(p_ver2, origin).canonical_digest())
   let p_pack2 : GenParams = { ..params, datapack_digest: "custom-pack-v2" }
   assert_true(d_base != generate_chunk(p_pack2, origin).canonical_digest())
+
+  // Folding control (SC3-A-002): mutating density graph or cave/tunnel/aquifer flags
+  // MUST change effective_digest() and effective_seed() even if datapack_digest stays default.
+  let base_eff_digest = params.effective_digest()
+  let base_eff_seed = params.effective_seed()
+  let p_no_caves : GenParams = { ..params, enable_noise_caves: false }
+  let p_no_tunnels : GenParams = { ..params, enable_tunnels: false }
+  let p_no_aquifers : GenParams = { ..params, enable_aquifers: false }
+  let p_flat_density : GenParams = {
+    ..params,
+    density: DensityGraph::flat_plane(20),
+  }
+  assert_true(p_no_caves.effective_digest() != base_eff_digest)
+  assert_true(p_no_tunnels.effective_digest() != base_eff_digest)
+  assert_true(p_no_aquifers.effective_digest() != base_eff_digest)
+  assert_true(p_flat_density.effective_digest() != base_eff_digest)
+  assert_true(p_no_caves.effective_seed() != base_eff_seed)
+  assert_true(p_no_tunnels.effective_seed() != base_eff_seed)
+  assert_true(p_no_aquifers.effective_seed() != base_eff_seed)
+  assert_true(p_flat_density.effective_seed() != base_eff_seed)
 }
 
 ///|
@@ -244,7 +284,10 @@ test "SC3-A-003 six-parameter climate router surface cave and tie-break" {
     }
   }
   let grid_digest = sha256_utf8_hex(sb.to_string())
-  assert_eq(grid_digest.length(), 64)
+  assert_eq(
+    grid_digest,
+    "e0d8c0f8f9d8ffde034f92002c9ec7da5d927e50057e57264c613f18d712ca67",
+  )
   // Re-sampling the grid produces the exact same digest
   let c0 = climate_at_v3(params, -34359738368L, 2, 34359738352L)
   let c1 = climate_at_v3(params, -34359738368L, 2, 34359738352L)
@@ -407,7 +450,7 @@ test "SC3-A-005 noise caves carve 3D volumes independently of tunnel carvers" {
             if id_on == BLOCK_AIR.to_byte() {
               assert_true(
                 noise_cave_open_at(
-                  with_noise.seed,
+                  with_noise.effective_seed(),
                   ox + lx.to_int64(),
                   y,
                   oz + lz.to_int64(),
@@ -742,9 +785,26 @@ test "SC3-B-001 paletted subchunks minimal bit width 2 5 17 entries and round-tr
     }
   }
 
-  // Negative control: a 4-bit encoder cannot faithfully encode a 17-entry palette
-  // 1) 4-bit masking collides palette index 16 with index 0
-  assert_eq(16 & 0xF, 0)
+  // Negative control: a 4-bit encoder cannot faithfully round-trip a 17-entry palette
+  // 1) Real 4-bit bit-packed round-trip on 17 distinct entries loses index 16 and reads back wrong voxels
+  let pal17 : Array[(Byte, Byte)] = []
+  for k in 0..<17 {
+    pal17.push(((k % 12).to_byte(), (k / 12 + (k % 3)).to_byte()))
+  }
+  let buf4 = FixedArray::make(subchunk_byte_len(4), b'\x00')
+  for i in 0..<SUBCHUNK_VOXELS {
+    let expected_idx = i % 17
+    write_packed_bits(buf4, i * 4, 4, expected_idx)
+  }
+  let mut mismatches = 0
+  for i in 0..<SUBCHUNK_VOXELS {
+    let expected_idx = i % 17
+    let decoded_idx = read_packed_bits(buf4, i * 4, 4)
+    if pal17[decoded_idx] != pal17[expected_idx] {
+      mismatches = mismatches + 1
+    }
+  }
+  assert_true(mismatches > 200)
   // 2) PalettedSubchunk::decode rejects a payload claiming 17 entries with 4-bit width
   let bad_hdr = FixedArray::make(3 + 17 * 2 + 2048, b'\x00')
   bad_hdr[0] = b'\x00'

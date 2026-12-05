@@ -38,7 +38,7 @@ pub const FRAME_TERRAIN_DRAW_FLOATS : Int32 = 8
 
 pub const FRAME_UNIFORM_FLOATS : Int32 = 32
 
-pub const GEN_CHUNK_PAYLOAD_BYTES : Int32 = 532
+pub const GEN_CHUNK_PAYLOAD_BYTES : Int32 = 24604
 
 pub const HORIZON_CELLS_PER_AXIS : Int32 = 4
 
@@ -162,6 +162,8 @@ pub fn browser_host_remount() -> Unit
 
 pub fn browser_host_unmount() -> Unit
 
+pub fn canonical_release_member_id(String) -> String
+
 pub fn capture_active_world_save_request(expected_rev? : Int32, only_changed_chunks? : Bool, replace_all_chunks? : Bool, set_active? : Bool) -> WorldSaveRequest
 
 pub fn capture_active_world_snapshot(only_changed_chunks? : Bool) -> WorldSnapshot
@@ -177,6 +179,8 @@ pub fn check_palette(Array[Int32], Pole) -> Result[Unit, AssetError]
 pub fn check_parts_manifest(@json.Json, Array[String]) -> Result[Unit, AssetError]
 
 pub fn check_release(@json.Json) -> Result[Unit, Array[String]]
+
+pub fn check_release_with_files(@json.Json, Map[String, Bytes], require_full_inventory? : Bool) -> Result[Unit, Array[String]]
 
 pub fn check_texel_density(Array[Double], Array[Double], Int32, Int32) -> Result[Double, AssetError]
 
@@ -215,6 +219,8 @@ pub fn float32_buf_from_floats(Array[Float]) -> Float32Buf
 pub fn format_stalker_direction_cue(Bool, Double, Double, Double, Double, Double) -> (Bool, String, String, String)
 
 pub fn format_world_store_error(WorldStoreError) -> String
+
+pub fn gen_chunk_payload_seed(Bytes) -> (Int32, Int32)?
 
 pub fn gen_chunk_payload_valid(Bytes, Int32, Int32, Int64) -> Bool
 
@@ -384,7 +390,11 @@ pub fn mc_gear_mvp_mat4(Int32, Double, Double, Double, Double, Double, Double, I
 
 pub fn mc_gear_shader(String) -> String
 
-pub fn mc_gen_chunk(Int32, Int32, Int64) -> Bytes
+pub fn mc_gen_chunk(Int32, Int32, Int32, Int32, Int64) -> Bytes
+
+pub fn mc_gen_chunk_default_seed(Int32, Int32, Int64) -> Bytes
+
+pub fn mc_gen_chunk_with_params(@world.GenParams, Int32, Int32, Int64) -> Bytes
 
 pub fn mc_held_gear_id() -> Int32
 
@@ -484,6 +494,8 @@ pub fn mc_set_break_held(Bool) -> Int32
 
 pub fn mc_set_captions_enabled(Bool) -> Bool
 
+pub fn mc_set_day_length(Int32) -> String
+
 pub fn mc_set_slot(Int32) -> Int32
 
 pub fn mc_set_time(Double) -> Unit
@@ -519,6 +531,18 @@ pub fn mc_ui_mining_vm(Bool, Int32, Int32, Int32) -> String
 pub fn mc_ui_vitals_html(Double, Double, Double, Bool, Bool) -> String
 
 pub fn mc_use() -> Int32
+
+pub fn mc_v3_conduit_toggle(Int32, Int32, Int32) -> String
+
+pub fn mc_v3_forge_place_and_step(Int32, Int32, Int32, Int32) -> String
+
+pub fn mc_v3_generate_chunk_digest(Int32, Int32) -> String
+
+pub fn mc_v3_packed_mesh_bytes(Int32, Int32, Int32) -> Bytes
+
+pub fn mc_v3_set_day_length(Int32) -> String
+
+pub fn mc_v3_stream_step(Double, Double) -> String
 
 pub fn mc_view_proj_mat4(Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Float32Buf
 
@@ -569,6 +593,8 @@ pub fn render_world_list_html(WorldIndex, String) -> String
 pub fn resolve_slot_key_action(String, String, Bool) -> SlotKeyAction
 
 pub fn run_worker_job(GenRequest) -> GenReplyEnvelope
+
+pub fn run_worker_job_with_seed(GenRequest, Int32, Int32) -> GenReplyEnvelope
 
 pub fn save_active_world_to_port(@browser.StoragePort, expected_rev? : Int32) -> SaveSlotStatus
 
@@ -719,6 +745,7 @@ pub fn ChunkStore::is_unsaved(Self) -> Bool
 pub fn ChunkStore::open(String, Persistence, Bool, Bool) -> Result[Self, String]
 pub fn ChunkStore::open_with_backends(String, Persistence, Bool, Bool, OpfsRegionStore?, IdbChunkStore?) -> Result[Self, String]
 pub fn ChunkStore::pause_after_validation(Self, StoreChunkKey) -> Unit
+pub fn ChunkStore::paused_ticket(Self, StoreChunkKey) -> WriteTicket?
 pub fn ChunkStore::persistence(Self) -> Persistence
 pub fn ChunkStore::publish_log(Self, StoreChunkKey) -> Array[Int64]
 pub fn ChunkStore::read(Self, StoreChunkKey) -> DurableChunkRecord?
@@ -830,6 +857,7 @@ pub(all) struct GenRequest {
 pub struct GenWorkerCoordinator {
   // private fields
 }
+pub fn GenWorkerCoordinator::block_on_in_flight(Self) -> Int32
 pub fn GenWorkerCoordinator::discarded_stale_count(Self) -> Int32
 pub fn GenWorkerCoordinator::dispatch_stream_actions(Self, Array[StreamAction]) -> Array[(GenRequest, String)]
 pub fn GenWorkerCoordinator::enqueue(Self, StreamChunkKey, Int64) -> GenReply?
@@ -837,7 +865,7 @@ pub fn GenWorkerCoordinator::failed_requests(Self) -> Array[(GenRequest, String)
 pub fn GenWorkerCoordinator::frames_advanced(Self) -> Int32
 pub fn GenWorkerCoordinator::in_flight_count(Self) -> Int32
 pub fn GenWorkerCoordinator::is_in_flight(Self, StreamChunkKey) -> Bool
-pub fn GenWorkerCoordinator::new(String, worker_available? : Bool, create_error? : String) -> Self
+pub fn GenWorkerCoordinator::new(String, worker_available? : Bool, create_error? : String, allow_render_thread_fallback? : Bool, seed_lo? : Int32, seed_hi? : Int32) -> Self
 pub fn GenWorkerCoordinator::on_evict(Self, StreamChunkKey) -> Unit
 pub fn GenWorkerCoordinator::on_reply(Self, GenRequest, GenReply) -> ReplyDisposition
 pub fn GenWorkerCoordinator::on_worker_crash(Self, String) -> Array[(GenRequest, String)]
@@ -847,6 +875,7 @@ pub fn GenWorkerCoordinator::published_residency(Self, StreamChunkKey) -> Int64?
 pub fn GenWorkerCoordinator::render_thread_blocking_waits(Self) -> Int32
 pub fn GenWorkerCoordinator::render_thread_gen_calls(Self) -> Int32
 pub fn GenWorkerCoordinator::replace_world(Self, String) -> Unit
+pub fn GenWorkerCoordinator::run_sync_on_render_thread(Self, StreamChunkKey, Int64) -> Bytes
 pub fn GenWorkerCoordinator::step_render_frame(Self) -> Int32
 pub fn GenWorkerCoordinator::worker_state(Self) -> WorkerState
 pub fn GenWorkerCoordinator::world_id(Self) -> String

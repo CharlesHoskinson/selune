@@ -609,6 +609,69 @@ test "SC3-A-024 serialized chunk publication: pre-step pause stale rejection, in
     Some(e) => assert_eq(e.rev, 1L)
     None => abort("expected unserialized write to demonstrate overwrite defect")
   }
+
+  // Regression (M2): write() hitting pause_after_validation must track its ticket
+  // so resume_after_validation releases the lock, and commit_staged while locked
+  // must enqueue a retry so edits are never silently dropped.
+  let opfs_p = OpfsRegionStore::new("world-paused-retry")
+  let store_p = ChunkStore::create_with_backends(
+    "world-paused-retry",
+    true,
+    true,
+    Some(opfs_p),
+    None,
+  )
+  store_p.pause_after_validation(key)
+  match store_p.write(key, 1L, bytes_v1) {
+    Failed(_) => ()
+    _ => abort("expected paused write to return Failed while paused")
+  }
+  assert_true(store_p.is_locked(key))
+  assert_true(store_p.paused_ticket(key) is Some(_))
+
+  // Staged rev 2 arriving while locked fails immediately AND is queued for retry
+  let staged_v2 = store_p.begin_write(key, 2L, bytes_v2)
+  match store_p.commit_staged(staged_v2) {
+    Failed(_) => ()
+    _ => abort("expected commit_staged while locked to fail and enqueue retry")
+  }
+  assert_true(store_p.has_pending_retry(key))
+
+  // Resume completes paused rev 1 and releases the lock (zero lock leak)
+  store_p.resume_after_validation(key)
+  assert_true(!store_p.is_locked(key))
+  assert_true(store_p.paused_ticket(key) is None)
+  assert_eq(store_p.durable_revision(key), 1L)
+
+  // Retry commits queued rev 2 cleanly
+  assert_eq(store_p.retry_pending(), [(key, Durable)])
+  assert_eq(store_p.retry_queue_len(), 0)
+  assert_eq(store_p.durable_revision(key), 2L)
+  assert_eq(store_p.publish_log(key), [1L, 2L])
+
+  // Abort path on a write()-paused ticket also releases the lock without publishing
+  let opfs_pa = OpfsRegionStore::new("world-paused-abort")
+  let store_pa = ChunkStore::create_with_backends(
+    "world-paused-abort",
+    true,
+    true,
+    Some(opfs_pa),
+    None,
+  )
+  store_pa.pause_after_validation(key)
+  let _ = store_pa.write(key, 1L, bytes_v1)
+  assert_true(store_pa.is_locked(key))
+  let paused_t = match store_pa.paused_ticket(key) {
+    Some(t) => t
+    None => abort("expected paused ticket to be tracked")
+  }
+  let _ = store_pa.abort_serialized_step(paused_t)
+  assert_true(!store_pa.is_locked(key))
+  assert_true(store_pa.paused_ticket(key) is None)
+  assert_eq(store_pa.durable_revision(key), 0L)
+  store_pa.resume_after_validation(key)
+  assert_eq(store_pa.write(key, 2L, bytes_v2), Durable)
+  assert_eq(store_pa.durable_revision(key), 2L)
 }
 
 ///|

@@ -155,6 +155,8 @@ pub fn biome_at(UInt64, Int32, Int32) -> Biome
 
 pub fn bits_for(Int32) -> Int32
 
+pub fn block_coords_in_domain(Int64, Int64) -> Bool
+
 pub fn block_emission(Int32) -> Int32
 
 pub fn block_emission_with_meta(Int32, Int32) -> Int32
@@ -268,6 +270,8 @@ pub fn structure_starts(GenParams, ChunkKey) -> Array[StructureStart]
 pub fn terrain_height(UInt64, Int32, Int32, Double, Double) -> Int32
 
 pub fn torch_support_offset(Int32) -> (Int32, Int32, Int32)?
+
+pub fn try_chunk_of_block(Int64, Int64) -> Result[ChunkKey, String]
 
 pub fn unpack_voxel_index(Int32) -> (Int32, Int32, Int32)
 
@@ -486,6 +490,7 @@ pub(all) struct GenParams {
 }
 pub fn GenParams::climate_at(Self, Int64, Int32, Int64) -> Climate
 pub fn GenParams::default(UInt64) -> Self
+pub fn GenParams::effective_digest(Self) -> String
 pub fn GenParams::effective_seed(Self) -> UInt64
 pub fn GenParams::from_datapack(UInt64, DataPack) -> Self
 

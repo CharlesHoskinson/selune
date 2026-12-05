@@ -87,6 +87,78 @@ test "SC3-B-005 portal_mask_from_voxels detects straight tunnel connectivity acc
 }
 
 ///|
+test "SC3-B-005 localized unknown portal keeps behind-unknown visible while sealed region stays culled and negative controls work" {
+  // Camera at (0,0,0) looking along +Z/+Y so both marker_in and sealed_vault are in frustum.
+  let f = make_test_frustum(8.0, 8.0, 8.0, 8.0, 24.0, 80.0)
+  let cam : SubchunkKey = { cx: 0, cy: 0, cz: 0 }
+  let unloaded : SubchunkKey = { cx: 0, cy: 0, cz: 1 }
+  let behind_unknown : SubchunkKey = { cx: 0, cy: 0, cz: 2 }
+  let sealed_vault : SubchunkKey = { cx: 0, cy: 2, cz: 2 }
+
+  assert_true(subchunk_visible(f, behind_unknown))
+  assert_true(subchunk_visible(f, sealed_vault))
+
+  let g = PortalGraph::new()
+  g.set_portal(cam, Known(portal_mask_open_face(PORTAL_NONE, FACE_POS_Z)))
+  g.set_portal(unloaded, Unknown, meshed=false)
+  g.set_portal(behind_unknown, Known(PORTAL_ALL_OPEN))
+  // Sealed vault enclosed on all 6 faces by Known(PORTAL_NONE) solid rock
+  g.set_portal(sealed_vault, Known(PORTAL_ALL_OPEN))
+  g.set_portal({ cx: 1, cy: 2, cz: 2 }, Known(PORTAL_NONE))
+  g.set_portal({ cx: -1, cy: 2, cz: 2 }, Known(PORTAL_NONE))
+  g.set_portal({ cx: 0, cy: 3, cz: 2 }, Known(PORTAL_NONE))
+  g.set_portal({ cx: 0, cy: 1, cz: 2 }, Known(PORTAL_NONE))
+  g.set_portal({ cx: 0, cy: 2, cz: 3 }, Known(PORTAL_NONE))
+  g.set_portal({ cx: 0, cy: 2, cz: 1 }, Known(PORTAL_NONE))
+
+  let vis = visible_subchunks(g, cam, f)
+  assert_true(contains_subchunk(vis, cam))
+  assert_true(contains_subchunk(vis, behind_unknown))
+  assert_false(contains_subchunk(vis, sealed_vault))
+
+  // Negative control 1 inside SC3-B-005*: treating the unknown portal as closed hides behind_unknown.
+  g.set_portal(unloaded, Known(PORTAL_NONE), meshed=false)
+  let vis_closed = visible_subchunks(g, cam, f)
+  assert_false(contains_subchunk(vis_closed, behind_unknown))
+  assert_false(contains_subchunk(vis_closed, sealed_vault))
+
+  // Negative control 2 inside SC3-B-005*: breaching one known wall of the sealed vault makes it visible.
+  g.set_portal(unloaded, Unknown, meshed=false)
+  g.set_portal({ cx: 0, cy: 1, cz: 2 }, Known(PORTAL_ALL_OPEN))
+  let vis_breached = visible_subchunks(g, cam, f)
+  assert_true(contains_subchunk(vis_breached, sealed_vault))
+}
+
+///|
+test "SC3-B-005 subchunk_visible avoids Int32 overflow past 2^27" {
+  let far_cx : Int32 = 200000000
+  let base_x = (far_cx.to_int64() * 16L).to_double()
+  let f_pos = make_test_frustum(
+    base_x + 8.0,
+    8.0,
+    8.0,
+    base_x + 8.0,
+    8.0,
+    80.0,
+  )
+  assert_true(subchunk_visible(f_pos, { cx: far_cx, cy: 0, cz: 1 }))
+  assert_false(subchunk_visible(f_pos, { cx: far_cx, cy: 0, cz: -3 }))
+
+  let neg_cx : Int32 = -200000000
+  let neg_base_x = (neg_cx.to_int64() * 16L).to_double()
+  let f_neg = make_test_frustum(
+    neg_base_x + 8.0,
+    8.0,
+    8.0,
+    neg_base_x + 8.0,
+    8.0,
+    80.0,
+  )
+  assert_true(subchunk_visible(f_neg, { cx: neg_cx, cy: 0, cz: 1 }))
+  assert_false(subchunk_visible(f_neg, { cx: neg_cx, cy: 0, cz: -3 }))
+}
+
+///|
 test "SC3-B-011 unknown portal next to unloaded neighbour keeps in-frustum subchunks and frustum-culls out-of-frustum ones" {
   // Camera in (0,0,0) looking along +Z
   let f = make_test_frustum(8.0, 8.0, 8.0, 8.0, 8.0, 80.0)

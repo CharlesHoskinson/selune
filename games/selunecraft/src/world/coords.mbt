@@ -80,3 +80,23 @@ pub fn chunk_coords_in_domain(cx : Int64, cz : Int64) -> Bool {
   cz >= CHUNK_COORD_MIN_I64 &&
   cz <= CHUNK_COORD_MAX_I64
 }
+
+///|
+/// Check whether 64-bit world block coordinates `(x, z)` map into the signed 32-bit chunk domain.
+pub fn block_coords_in_domain(x : Int64, z : Int64) -> Bool {
+  chunk_coords_in_domain(floor_div_16(x), floor_div_16(z))
+}
+
+///|
+/// Domain-checked mapping from 64-bit world block coordinates `(x, z)` to `ChunkKey`.
+/// Explicitly rejects out-of-range block coordinates instead of silently clamping.
+pub fn try_chunk_of_block(x : Int64, z : Int64) -> Result[ChunkKey, String] {
+  let cx = floor_div_16(x)
+  let cz = floor_div_16(z)
+  if !chunk_coords_in_domain(cx, cz) {
+    return Err(
+      "block coordinates (\{x}, \{z}) map outside signed 32-bit chunk domain: (\{cx}, \{cz})",
+    )
+  }
+  Ok({ cx: cx.to_int(), cz: cz.to_int() })
+}

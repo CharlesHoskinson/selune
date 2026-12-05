@@ -410,11 +410,28 @@ export function createMemoryRegionRoot() {
   return root;
 }
 
+const SHARED_REGION_LOCKS = new WeakMap();
+const DEFAULT_OPFS_ROOT_KEY = Object.freeze({ kind: "default-opfs-root" });
+
+function getSharedRegionLocks(rootKey) {
+  const keyObj =
+    rootKey && (typeof rootKey === "object" || typeof rootKey === "function")
+      ? rootKey
+      : DEFAULT_OPFS_ROOT_KEY;
+  let lockMap = SHARED_REGION_LOCKS.get(keyObj);
+  if (!lockMap) {
+    lockMap = new Map();
+    SHARED_REGION_LOCKS.set(keyObj, lockMap);
+  }
+  return lockMap;
+}
+
 export class OpfsRegionStore {
-  constructor(worldId, regionsDir) {
+  constructor(worldId, regionsDir, rootKey = null) {
     this.worldId = String(worldId);
     this.regionsDir = regionsDir;
-    this._regionLocks = new Map();
+    this._rootKey = rootKey || regionsDir || DEFAULT_OPFS_ROOT_KEY;
+    this._regionLocks = getSharedRegionLocks(this._rootKey);
     this._durableRevisions = new Map();
     this._quarantined = [];
   }
@@ -423,7 +440,8 @@ export class OpfsRegionStore {
     if (!worldId || typeof worldId !== "string") {
       throw new Error("worldId must be a non-empty string.");
     }
-    let root = opts.rootHandle || null;
+    const explicitRoot = opts.rootHandle || null;
+    let root = explicitRoot;
     if (!root) {
       if (!isOpfsAvailable()) {
         throw new Error("OPFS authoritative storage is unavailable in this environment.");
@@ -433,11 +451,12 @@ export class OpfsRegionStore {
     const appDir = await root.getDirectoryHandle("selunecraft-v3", { create: true });
     const worldDir = await appDir.getDirectoryHandle(worldId, { create: true });
     const regionsDir = await worldDir.getDirectoryHandle("regions", { create: true });
-    return new OpfsRegionStore(worldId, regionsDir);
+    const lockRootKey = explicitRoot || DEFAULT_OPFS_ROOT_KEY;
+    return new OpfsRegionStore(worldId, regionsDir, lockRootKey);
   }
 
   _regionKey(rx, rz) {
-    return `${rx | 0},${rz | 0}`;
+    return JSON.stringify([this.worldId, rx | 0, rz | 0]);
   }
 
   _withRegionLock(rx, rz, fn) {

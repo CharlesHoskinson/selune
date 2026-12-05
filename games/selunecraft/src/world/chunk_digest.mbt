@@ -53,13 +53,115 @@ pub fn GenParams::from_datapack(seed : UInt64, pack : DataPack) -> GenParams {
 }
 
 ///|
-/// Effective seed incorporating `seed`, `generator_version`, and UTF-8 SHA-256 of `datapack_digest`.
+fn write_density_fingerprint(sb : StringBuilder, d : DensityGraph) -> Unit {
+  sb.write_string("root=")
+  sb.write_string(d.root.to_string())
+  sb.write_string(";nodes=")
+  for node in d.nodes {
+    match node {
+      Constant(v) => {
+        sb.write_string("C:")
+        sb.write_string(v.reinterpret_as_uint64().to_string())
+      }
+      Noise(i) => {
+        sb.write_string("N:")
+        sb.write_string(i.to_string())
+      }
+      Spline(i) => {
+        sb.write_string("S:")
+        sb.write_string(i.to_string())
+      }
+      Add(a, b) => {
+        sb.write_string("A:")
+        sb.write_string(a.to_string())
+        sb.write_string(",")
+        sb.write_string(b.to_string())
+      }
+      Mul(a, b) => {
+        sb.write_string("M:")
+        sb.write_string(a.to_string())
+        sb.write_string(",")
+        sb.write_string(b.to_string())
+      }
+      Clamp(n, lo, hi) => {
+        sb.write_string("K:")
+        sb.write_string(n.to_string())
+        sb.write_string(",")
+        sb.write_string(lo.reinterpret_as_uint64().to_string())
+        sb.write_string(",")
+        sb.write_string(hi.reinterpret_as_uint64().to_string())
+      }
+      YGradient(y0, y1) => {
+        sb.write_string("Y:")
+        sb.write_string(y0.to_string())
+        sb.write_string(",")
+        sb.write_string(y1.to_string())
+      }
+      Cache(n) => {
+        sb.write_string("H:")
+        sb.write_string(n.to_string())
+      }
+    }
+    sb.write_string("|")
+  }
+  sb.write_string(";noises=")
+  for nc in d.noises {
+    sb.write_string(nc.salt.to_string())
+    sb.write_string(",")
+    sb.write_string(nc.cell_shift.to_string())
+    sb.write_string(",")
+    sb.write_string(nc.octaves.to_string())
+    sb.write_string(",")
+    sb.write_string(if nc.is_3d { "1" } else { "0" })
+    sb.write_string("|")
+  }
+  sb.write_string(";splines=")
+  for sp in d.splines {
+    sb.write_string(sp.input_node.to_string())
+    sb.write_string("[")
+    for pt in sp.points {
+      sb.write_string(pt.location.reinterpret_as_uint64().to_string())
+      sb.write_string(":")
+      sb.write_string(pt.value.reinterpret_as_uint64().to_string())
+      sb.write_string(",")
+    }
+    sb.write_string("]|")
+  }
+}
+
+///|
+/// Canonical SHA-256 hex digest of `GenParams` configuration, folding
+/// `datapack_digest`, the structural `density` graph, and the cave/tunnel/aquifer
+/// feature flags so mutating any generator parameter changes the effective digest.
+pub fn GenParams::effective_digest(self : GenParams) -> String {
+  let sb = StringBuilder()
+  sb.write_string("pack=")
+  sb.write_string(self.datapack_digest)
+  sb.write_string(";caves=")
+  sb.write_string(if self.enable_noise_caves { "1" } else { "0" })
+  sb.write_string(";tunnels=")
+  sb.write_string(if self.enable_tunnels { "1" } else { "0" })
+  sb.write_string(";aquifers=")
+  sb.write_string(if self.enable_aquifers { "1" } else { "0" })
+  sb.write_string(";density=")
+  write_density_fingerprint(sb, self.density)
+  sha256_utf8_hex(sb.to_string())
+}
+
+///|
+/// Effective seed incorporating `seed`, `generator_version`, `datapack_digest`,
+/// `density` graph structure, and cave/tunnel/aquifer feature flags.
 pub fn GenParams::effective_seed(self : GenParams) -> UInt64 {
+  let eff_digest = self.effective_digest()
   if self.generator_version == GEN_VERSION_V3 &&
-    self.datapack_digest == DEFAULT_DATAPACK_DIGEST {
+    self.datapack_digest == DEFAULT_DATAPACK_DIGEST &&
+    self.enable_noise_caves &&
+    self.enable_tunnels &&
+    self.enable_aquifers &&
+    eff_digest == GenParams::default(0UL).effective_digest() {
     return self.seed
   }
-  let digest = sha256_bytes(@utf8.encode(self.datapack_digest))
+  let digest = sha256_bytes(@utf8.encode(eff_digest))
   let mut d_lo = 0UL
   for i in 0..<8 {
     d_lo = (d_lo << 8) | digest[i].to_int().to_uint64()

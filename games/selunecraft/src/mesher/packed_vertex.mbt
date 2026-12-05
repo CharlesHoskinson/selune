@@ -20,6 +20,9 @@
 ///   - bits 22..31 : reserved `0`
 
 ///|
+pub const PACKED_VERTEX_LAYOUT_VERSION : Int32 = 1
+
+///|
 pub const PACKED_VERTEX_BYTES : Int32 = 8
 
 ///|

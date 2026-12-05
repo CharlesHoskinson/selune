@@ -11,10 +11,11 @@ import wasm_signing_algebra_proofs
 import silverfire_field_bv_proofs
 import SilverfireFieldBVStatements
 import cardano_conway_proofs
+import SelunecraftV3Lemmas
 
 /-!
-  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 215 Selûne
-  formal safety, algebra, and bitvector-kernel theorems:
+  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 244 Selûne
+  formal safety, algebra, bitvector-kernel, and SelûneCraft v3 theorems:
     - 7 concrete commit-queue theorems (`commit_queue_proofs`)
     - 7 parametric commit-queue theorems (`commit_queue_param_proofs`)
     - 11 parametric worktree-cell lifecycle theorems (`cell_lifecycle_proofs`)
@@ -29,6 +30,7 @@ import cardano_conway_proofs
     - 44 Silverfire field, Solinas, CIOS Montgomery, Fe9 reduction, low-S & 64-bit CT
       bitvector theorems (`silverfire_field_bv_proofs`)
     - 18 Cardano Conway ledger theorems (`cardano_conway_proofs`: C1, C2, C3, C4 + controls)
+    - 29 SelûneCraft v3 pure-kernel theorems (`SelunecraftV3Lemmas`: SC3-A-002, B-001, B-004, C-001, C-007)
 
   Enforces at elaboration time during `lake build` that every audited Silverfire/ECDSA
   theorem matches its pinned statement in `SilverfireFieldBVStatements`, every theorem
@@ -268,7 +270,37 @@ def auditedTheorems : List Name := [
   `CardanoConway.forest_prune_single_refund,
   `CardanoConway.utxo_frame_preserves_pure_refs_valid,
   `CardanoConway.utxo_frame_preserves_pure_refs_collateral,
-  `CardanoConway.utxo_frame_drop_disjoint_bug
+  `CardanoConway.utxo_frame_drop_disjoint_bug,
+  -- SelûneCraft v3 pure-kernel lemmas (`spec/SelunecraftV3Lemmas.lean`, 29 theorems)
+  `SelunecraftV3Lemmas.bits_for_zero_and_one,
+  `SelunecraftV3Lemmas.bits_for_sound,
+  `SelunecraftV3Lemmas.bits_for_minimal,
+  `SelunecraftV3Lemmas.bits_for_index_fits,
+  `SelunecraftV3Lemmas.bits_for_witness_2_5_17,
+  `SelunecraftV3Lemmas.four_bits_insufficient_for_17,
+  `SelunecraftV3Lemmas.unpack_pack_index,
+  `SelunecraftV3Lemmas.palette_roundtrip,
+  `SelunecraftV3Lemmas.pack_4bit_loses_index_16,
+  `SelunecraftV3Lemmas.VertexAttrs.inRange_iff_Valid,
+  `SelunecraftV3Lemmas.pack_unpack_roundtrip,
+  `SelunecraftV3Lemmas.pack_rejects_out_of_range,
+  `SelunecraftV3Lemmas.pack_reserved_bits_zero,
+  `SelunecraftV3Lemmas.tier_order_monotone,
+  `SelunecraftV3Lemmas.starter_drops_for_all_tools,
+  `SelunecraftV3Lemmas.wood_cannot_drop_stone,
+  `SelunecraftV3Lemmas.wood_cannot_drop_moonsteel,
+  `SelunecraftV3Lemmas.phase_clock_mod8,
+  `SelunecraftV3Lemmas.phase_step,
+  `SelunecraftV3Lemmas.phase_period_8,
+  `SelunecraftV3Lemmas.phase_roundtrip,
+  `SelunecraftV3Lemmas.clock_tick_midnight_only,
+  `SelunecraftV3Lemmas.phase_16_midnights_witness,
+  `SelunecraftV3Lemmas.duplicate_transition_on_load_breaks_roundtrip,
+  `SelunecraftV3Lemmas.lookup_assoc_map_eq,
+  `SelunecraftV3Lemmas.chunk_gen_order_independent,
+  `SelunecraftV3Lemmas.column_noise_deterministic,
+  `SelunecraftV3Lemmas.column_noise_order_independent,
+  `SelunecraftV3Lemmas.column_noise_sensitivity_witness
 ]
 
 #eval show MetaM Unit from do
@@ -382,3 +414,9 @@ end SeluneProofAudit
 #print axioms WasmSigningAlgebra.inverse_blind_equality
 #print axioms WasmSigningAlgebra.masked_ecdsa_equation
 #print axioms WasmSigningAlgebra.bip340_reduced_nonce_parity_invariance
+#print axioms SelunecraftV3Lemmas.bits_for_sound
+#print axioms SelunecraftV3Lemmas.palette_roundtrip
+#print axioms SelunecraftV3Lemmas.pack_unpack_roundtrip
+#print axioms SelunecraftV3Lemmas.tier_order_monotone
+#print axioms SelunecraftV3Lemmas.phase_clock_mod8
+#print axioms SelunecraftV3Lemmas.column_noise_order_independent

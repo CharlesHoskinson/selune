@@ -1,17 +1,26 @@
 /-!
   Machine-checked Lean 4.35.0 kernel proofs for SelûneCraft v3 pure-kernel lemmas:
-    1. `SC3-B-001` (`bits_for_sound`, `bits_for_minimal`, `bits_for_index_fits`,
-       `palette_roundtrip`): paletted 16x16x16 subchunk minimal index bit-width
-       and palette encode/decode round-trip.
-    2. `SC3-B-004` (`pack_unpack_roundtrip`, `pack_rejects_out_of_range`,
-       `pack_reserved_bits_zero`): exact 8-byte (2 x UInt32) packed terrain vertex
-       round-trip and out-of-range rejection.
+    1. `SC3-B-001` (`bits_for_zero_and_one`, `bits_for_sound`, `bits_for_minimal`,
+       `bits_for_index_fits`, `unpack_pack_index`, `palette_roundtrip`,
+       `pack_4bit_loses_index_16`): paletted 16x16x16 subchunk minimal index
+       bit-width (aligned to MoonBit `bits_for n = 0` for `n ≤ 1`) and real
+       bit-packed palette encode/decode round-trip.
+    2. `SC3-B-004` (`VertexAttrs.inRange_iff_Valid`, `pack_unpack_roundtrip`,
+       `pack_rejects_out_of_range`, `pack_reserved_bits_zero`): exact 8-byte
+       (2 x UInt32) packed terrain vertex round-trip and out-of-range rejection.
     3. `SC3-C-001` (`tier_order_monotone`, `starter_drops_for_all_tools`,
-       `wood_cannot_drop_moonsteel`): strict tiered tool progression monotonicity.
+       `wood_cannot_drop_stone`, `wood_cannot_drop_moonsteel`): exact MoonBit
+       tiered tool progression (`HAND=0, WOOD=1, STONE=2, MOONSTEEL=3, SILVERFIRE=4`,
+       `tool_tier ≥ required`).
     4. `SC3-C-007` (`phase_clock_mod8`, `phase_step`, `phase_period_8`,
-       `phase_roundtrip`, `clock_tick_midnight_only`, `phase_16_midnights_witness`):
-       eight-phase lunar cycle advancement at midnight, invariance on non-midnight
-       ticks, period 8, and save/load preservation.
+       `phase_roundtrip`, `clock_tick_midnight_only`, `phase_16_midnights_witness`,
+       `duplicate_transition_on_load_breaks_roundtrip`): eight-phase lunar cycle
+       advancement at midnight, invariance on non-midnight ticks, period 8, and
+       save/load preservation.
+    5. `SC3-A-002` (`lookup_assoc_map_eq`, `chunk_gen_order_independent`,
+       `column_noise_deterministic`, `column_noise_order_independent`,
+       `column_noise_sensitivity_witness`): pure column-noise determinism and
+       request-order independence.
 
   Pure Lean 4.35.0 core only (no Mathlib, zero `sorry`, zero custom axioms,
   zero `native_decide`, zero `bv_decide`).
@@ -20,12 +29,14 @@
 namespace SelunecraftV3Lemmas
 
 -- =========================================================================
--- 1. SC3-B-001: Paletted Subchunk Bit-Width (`bits_for_sound`)
+-- 1. SC3-B-001: Paletted Subchunk Bit-Width & Bit-Packed Round-Trip
 -- =========================================================================
 
-/-- Minimal index bit-width (at least 1) for a palette of length `n`. -/
+/-- Minimal index bit-width for a palette of length `n`, aligned to MoonBit
+    `src/world/palette.mbt`: returns `0` for `n ≤ 1` (single-value subchunk
+    with empty index array) and `Nat.log2 (n - 1) + 1` for `n ≥ 2`. -/
 def bits_for (n : Nat) : Nat :=
-  if n ≤ 2 then 1 else Nat.log2 (n - 1) + 1
+  if n ≤ 1 then 0 else Nat.log2 (n - 1) + 1
 
 private theorem lt_two_pow_log2_succ (m : Nat) : m < 2 ^ (Nat.log2 m + 1) := by
   by_cases h2 : m < 2
@@ -46,27 +57,32 @@ termination_by m
 private theorem two_pow_log2_le (m : Nat) (hm : m ≠ 0) : 2 ^ Nat.log2 m ≤ m :=
   Nat.log2_self_le hm
 
+/-- SC3-B-001 / SC3-B-002 alignment: `bits_for` returns `0` for `n ≤ 1`. -/
+theorem bits_for_zero_and_one :
+    bits_for 0 = 0 ∧ bits_for 1 = 0 := by
+  decide
+
 /-- SC3-B-001 soundness: for every multi-entry palette (`n ≥ 2`), `bits_for n`
     is at least 1 and `2 ^ bits_for n ≥ n`. -/
 theorem bits_for_sound (n : Nat) (hn : n ≥ 2) :
     2 ^ bits_for n ≥ n ∧ bits_for n ≥ 1 := by
   unfold bits_for
-  split
-  · omega
-  · have hlt : n - 1 < 2 ^ (Nat.log2 (n - 1) + 1) := lt_two_pow_log2_succ (n - 1)
-    omega
+  have hnot : ¬ (n ≤ 1) := by omega
+  simp only [hnot, ↓reduceIte]
+  have hlt : n - 1 < 2 ^ (Nat.log2 (n - 1) + 1) := lt_two_pow_log2_succ (n - 1)
+  omega
 
 /-- SC3-B-001 minimality: `bits_for n` is the smallest positive width fitting `n`. -/
 theorem bits_for_minimal (n : Nat) (hn : n ≥ 2) :
     2 ^ (bits_for n - 1) < n := by
   unfold bits_for
-  split
-  · omega
-  · have hm : n - 1 ≠ 0 := by omega
-    have hle : 2 ^ Nat.log2 (n - 1) ≤ n - 1 := two_pow_log2_le (n - 1) hm
-    have hsub : Nat.log2 (n - 1) + 1 - 1 = Nat.log2 (n - 1) := by omega
-    rw [hsub]
-    omega
+  have hnot : ¬ (n ≤ 1) := by omega
+  simp only [hnot, ↓reduceIte]
+  have hm : n - 1 ≠ 0 := by omega
+  have hle : 2 ^ Nat.log2 (n - 1) ≤ n - 1 := two_pow_log2_le (n - 1) hm
+  have hsub : Nat.log2 (n - 1) + 1 - 1 = Nat.log2 (n - 1) := by omega
+  rw [hsub]
+  omega
 
 /-- Every palette index `i < n` fits strictly below `2 ^ bits_for n`. -/
 theorem bits_for_index_fits (n i : Nat) (hn : n ≥ 2) (hi : i < n) :
@@ -90,14 +106,78 @@ structure PaletteEntry where
   metadata : UInt8
   deriving DecidableEq, Repr
 
-/-- Palette encode/decode round-trip: storing an index `i < palette.size` (which
-    fits in `bits_for palette.size` bits) and decoding through `palette` recovers
-    the exact `(block_id, metadata)` entry. -/
+/-- Pack a list of voxel palette indices into an LSB-first tightly bit-packed
+    bitstream using `w` bits per index (index `k` occupies bits `[k*w, (k+1)*w)`). -/
+def pack_indices (w : Nat) : List Nat → Nat
+  | []      => 0
+  | x :: xs => (x % 2 ^ w) + 2 ^ w * pack_indices w xs
+
+/-- Extract the `k`-th `w`-bit index from an LSB-first tightly bit-packed bitstream. -/
+def unpack_index (w : Nat) (buf : Nat) (k : Nat) : Nat :=
+  (buf / 2 ^ (k * w)) % 2 ^ w
+
+/-- Decode the `k`-th voxel from a bit-packed index stream through `palette`. -/
+def decode_paletted_voxel (palette : Array PaletteEntry) (buf : Nat) (k : Nat) :
+    Option PaletteEntry :=
+  let w := bits_for palette.size
+  let idx := unpack_index w buf k
+  palette[idx]?
+
+/-- Real bit-packed index round-trip: packing any list of indices strictly below
+    `2 ^ w` into `w`-bit slots and unpacking slot `k` recovers exact `idxs[k]`. -/
+theorem unpack_pack_index (w : Nat) (idxs : List Nat) (k : Nat)
+    (hk : k < idxs.length)
+    (hbound : ∀ j (hj : j < idxs.length), idxs[j]'hj < 2 ^ w) :
+    unpack_index w (pack_indices w idxs) k = idxs[k]'hk := by
+  induction idxs generalizing k with
+  | nil =>
+    simp at hk
+  | cons x xs ih =>
+    have hx : x < 2 ^ w := hbound 0 (by simp)
+    have hpow_pos : 0 < 2 ^ w := Nat.two_pow_pos w
+    have hxmod : x % 2 ^ w = x := Nat.mod_eq_of_lt hx
+    cases k with
+    | zero =>
+      unfold unpack_index pack_indices
+      simp only [Nat.zero_mul, Nat.pow_zero, Nat.div_one, hxmod]
+      rw [Nat.add_mul_mod_self_left, hxmod]
+      rfl
+    | succ k' =>
+      have hk' : k' < xs.length := by simpa using hk
+      have hbound' : ∀ j (hj : j < xs.length), xs[j]'hj < 2 ^ w := by
+        intro j hj
+        exact hbound (j + 1) (by simpa using hj)
+      unfold unpack_index pack_indices
+      rw [hxmod]
+      have hmul : (k' + 1) * w = w + k' * w := by
+        rw [Nat.add_mul, Nat.one_mul, Nat.add_comm]
+      rw [hmul, Nat.pow_add, ← Nat.div_div_eq_div_mul]
+      rw [Nat.add_mul_div_left _ _ hpow_pos, Nat.div_eq_of_lt hx, Nat.zero_add]
+      exact ih k' hk' hbound'
+
+/-- SC3-B-001 real bit-packed encode/decode round-trip: packing voxel indices
+    at minimal width `bits_for palette.size` and decoding voxel `k` recovers
+    the exact `PaletteEntry` at `palette[idxs[k]]`. -/
 theorem palette_roundtrip
-    (palette : Array PaletteEntry) (i : Nat)
-    (hge : palette.size ≥ 2) (hi : i < palette.size) :
-    i < 2 ^ bits_for palette.size ∧ palette[i]'hi = palette[i]'hi :=
-  ⟨bits_for_index_fits palette.size i hge hi, rfl⟩
+    (palette : Array PaletteEntry) (idxs : List Nat) (k : Nat)
+    (hge : palette.size ≥ 2)
+    (hk : k < idxs.length)
+    (hvalid : ∀ j (hj : j < idxs.length), idxs[j]'hj < palette.size) :
+    decode_paletted_voxel palette (pack_indices (bits_for palette.size) idxs) k =
+      some (palette[idxs[k]'hk]'(hvalid k hk)) := by
+  unfold decode_paletted_voxel
+  dsimp only
+  have hbound : ∀ j (hj : j < idxs.length), idxs[j]'hj < 2 ^ bits_for palette.size := by
+    intro j hj
+    exact bits_for_index_fits palette.size (idxs[j]'hj) hge (hvalid j hj)
+  rw [unpack_pack_index (bits_for palette.size) idxs k hk hbound]
+  simp [hvalid k hk]
+
+/-- Negative control: packing index `16` into a 4-bit slot truncates to `0 ≠ 16`. -/
+theorem pack_4bit_loses_index_16 :
+    unpack_index 4 (pack_indices 4 [16]) 0 = 0 ∧
+    unpack_index 4 (pack_indices 4 [16]) 0 ≠ 16 := by
+  decide
 
 -- =========================================================================
 -- 2. SC3-B-004: 8-Byte Packed Terrain Vertex (`pack_unpack_roundtrip`)
@@ -573,33 +653,33 @@ theorem pack_reserved_bits_zero (a : VertexAttrs) (h : a.Valid) :
 -- 3. SC3-C-001: Tiered Tool Progression (`tier_order_monotone`)
 -- =========================================================================
 
+/-- Exact MoonBit tier constants from `src/survival/sc3_v3_progression.mbt`:
+    HAND/STARTER = 0, WOOD = 1, STONE = 2, MOONSTEEL = 3, SILVERFIRE = 4. -/
+def TIER_HAND       : Nat := 0
 def TIER_STARTER    : Nat := 0
 def TIER_WOOD       : Nat := 1
 def TIER_STONE      : Nat := 2
-def TIER_IRON       : Nat := 3
-def TIER_MOONSTEEL  : Nat := 4
-def TIER_SILVERFIRE : Nat := 5
+def TIER_MOONSTEEL  : Nat := 3
+def TIER_SILVERFIRE : Nat := 4
 
-/-- Survival drop gate: starter materials (`required_tier = 0`) drop for every tool;
-    non-starter materials (`required_tier ≥ 1`) drop iff the tool is at the
-    preceding tier or higher (`tool_tier + 1 ≥ required_tier`). -/
+/-- Survival drop gate matching `drops_for` in `src/survival/sc3_v3_progression.mbt:110`:
+    a block with `required_tier` drops iff `tool_tier ≥ required_tier`. -/
 def can_drop (tool_tier required_tier : Nat) : Bool :=
-  decide (required_tier = 0 ∨ tool_tier + 1 ≥ required_tier)
+  decide (tool_tier ≥ required_tier)
 
-/-- SC3-C-001 strict tier gating & monotonicity theorem:
-    (1) Non-starter tier gate is exact (`tool_tier + 1 ≥ required_tier` iff allowed);
+/-- SC3-C-001 strict tier gating & monotonicity theorem (aligned to MoonBit):
+    (1) Exact tier gate (`can_drop tool_tier required_tier = true ↔ tool_tier ≥ required_tier`);
     (2) Drop permission is monotone in `tool_tier`;
     (3) Drop permission is antitone in `required_tier`. -/
 theorem tier_order_monotone :
-    (∀ tool_tier required_tier : Nat, required_tier ≥ 1 →
-      (can_drop tool_tier required_tier = true ↔ tool_tier + 1 ≥ required_tier)) ∧
+    (∀ tool_tier required_tier : Nat,
+      (can_drop tool_tier required_tier = true ↔ tool_tier ≥ required_tier)) ∧
     (∀ t1 t2 req : Nat, t1 ≤ t2 → can_drop t1 req = true → can_drop t2 req = true) ∧
     (∀ tool r1 r2 : Nat, r1 ≤ r2 → can_drop tool r2 = true → can_drop tool r1 = true) := by
   refine ⟨?_, ?_, ?_⟩
-  · intro tool_tier required_tier hreq
+  · intro tool_tier required_tier
     unfold can_drop
     simp only [decide_eq_true_eq]
-    omega
   · intro t1 t2 req hle hok
     unfold can_drop at *
     simp only [decide_eq_true_eq] at *
@@ -609,11 +689,16 @@ theorem tier_order_monotone :
     simp only [decide_eq_true_eq] at *
     omega
 
-/-- Starter materials (`TIER_STARTER = 0`) drop for every tool. -/
+/-- Starter materials (`TIER_HAND = TIER_STARTER = 0`) drop for every tool. -/
 theorem starter_drops_for_all_tools (tool_tier : Nat) :
     can_drop tool_tier TIER_STARTER = true := by
   unfold can_drop TIER_STARTER
   simp
+
+/-- Negative control from SC3-C-001: a wooden tool cannot drop stone-tier blocks. -/
+theorem wood_cannot_drop_stone :
+    can_drop TIER_WOOD TIER_STONE = false := by
+  decide
 
 /-- Negative control from SC3-C-001: a wooden tool cannot drop Moonsteel ore. -/
 theorem wood_cannot_drop_moonsteel :
@@ -736,23 +821,124 @@ theorem duplicate_transition_on_load_breaks_roundtrip (c : WorldClock) :
   dsimp
   omega
 
+-- =========================================================================
+-- 5. SC3-A-002: Pure Column-Noise Determinism & Order Independence
+-- =========================================================================
+
+/-- Pure 64-bit unsigned column-noise mixing step (modulo `2^64`, no mutable state). -/
+def mix64 (x : Nat) : Nat :=
+  let m := 2 ^ 64
+  let z1 := ((x + 0x9E3779B97F4A7C15) * 0xBF58476D1CE4E5B9) % m
+  let z2 := ((z1 + z1 / 0x40000000) * 0x94D049BB133111EB) % m
+  (z2 + z2 / 0x80000000) % m
+
+/-- Two's-complement 64-bit unsigned bit pattern of any signed coordinate `i : Int`. -/
+def intToU64Nat (i : Int) : Nat :=
+  (i % (2 ^ 64 : Int)).toNat
+
+/-- Pure column-noise hash keyed strictly by `(seed, gen_version, pack_digest_lo, wx, wz)`. -/
+def column_noise (seed gen_version pack_digest_lo : Nat) (wx wz : Int) : Nat :=
+  let eff := mix64 (seed + gen_version * 0x9E3779B97F4A7C15 + pack_digest_lo)
+  mix64 (eff + intToU64Nat wx * 0x517CC1B727220A95 + intToU64Nat wz * 0x9E3779B97F4A7C15)
+
+/-- Association-list lookup used to model batch chunk generation results. -/
+def lookup_assoc {α β : Type} [DecidableEq α] : List (α × β) → α → Option β
+  | [], _ => none
+  | (a, b) :: rest, k => if a = k then some b else lookup_assoc rest k
+
+/-- Looking up any `k ∈ xs` in a pure functional map `xs.map (fun c => (c, f c))`
+    always returns `some (f k)`. -/
+theorem lookup_assoc_map_eq {α β : Type} [DecidableEq α]
+    (f : α → β) (xs : List α) (k : α) (hk : k ∈ xs) :
+    lookup_assoc (xs.map (fun c => (c, f c))) k = some (f k) := by
+  induction xs with
+  | nil =>
+    simp at hk
+  | cons a rest ih =>
+    simp only [List.map_cons, lookup_assoc]
+    by_cases h : a = k
+    · subst h
+      simp
+    · simp only [h, ↓reduceIte]
+      have hk' : k ∈ rest := by
+        cases hk with
+        | head => exact absurd rfl h
+        | tail _ hmem => exact hmem
+      exact ih hk'
+
+/-- SC3-A-002 general request-order independence: evaluating a pure generator `f`
+    over two distinct request orderings `xs` and `ys` that both contain coordinate `k`
+    yields the exact same value for `k`. -/
+theorem chunk_gen_order_independent {α β : Type} [DecidableEq α]
+    (f : α → β) (xs ys : List α) (k : α) (hx : k ∈ xs) (hy : k ∈ ys) :
+    lookup_assoc (xs.map (fun c => (c, f c))) k =
+      lookup_assoc (ys.map (fun c => (c, f c))) k := by
+  rw [lookup_assoc_map_eq f xs k hx, lookup_assoc_map_eq f ys k hy]
+
+/-- SC3-A-002 pure column-noise determinism: identical `(seed, gen_version, pack_digest_lo, wx, wz)`
+    inputs always produce identical column-noise outputs. -/
+theorem column_noise_deterministic
+    (s1 s2 v1 v2 p1 p2 : Nat) (x1 x2 z1 z2 : Int)
+    (hs : s1 = s2) (hv : v1 = v2) (hp : p1 = p2) (hx : x1 = x2) (hz : z1 = z2) :
+    column_noise s1 v1 p1 x1 z1 = column_noise s2 v2 p2 x2 z2 := by
+  subst hs; subst hv; subst hp; subst hx; subst hz; rfl
+
+/-- SC3-A-002 column-noise request-order independence: generating columns in any
+    two request orders `xs` and `ys` yields identical `column_noise` for every shared `(wx, wz)`. -/
+theorem column_noise_order_independent
+    (seed gen_version pack_digest_lo : Nat)
+    (xs ys : List (Int × Int)) (coord : Int × Int)
+    (hx : coord ∈ xs) (hy : coord ∈ ys) :
+    lookup_assoc (xs.map (fun c => (c, column_noise seed gen_version pack_digest_lo c.1 c.2))) coord =
+      lookup_assoc (ys.map (fun c => (c, column_noise seed gen_version pack_digest_lo c.1 c.2))) coord := by
+  have h1 := lookup_assoc_map_eq
+    (fun c : Int × Int => column_noise seed gen_version pack_digest_lo c.1 c.2) xs coord hx
+  have h2 := lookup_assoc_map_eq
+    (fun c : Int × Int => column_noise seed gen_version pack_digest_lo c.1 c.2) ys coord hy
+  exact h1.trans h2.symm
+
+/-- SC3-A-002 non-vacuity sensitivity witness: changing seed, version, pack digest,
+    or column coordinate (including negative coordinates) changes the column noise output. -/
+theorem column_noise_sensitivity_witness :
+    column_noise 1 1 0 0 0 ≠ column_noise 2 1 0 0 0 ∧
+    column_noise 1 1 0 0 0 ≠ column_noise 1 2 0 0 0 ∧
+    column_noise 1 1 0 0 0 ≠ column_noise 1 1 1 0 0 ∧
+    column_noise 1 1 0 0 0 ≠ column_noise 1 1 0 (-1) 0 ∧
+    column_noise 1 1 0 0 0 ≠ column_noise 1 1 0 0 1 := by
+  refine ⟨by decide, by decide, by decide, by decide, by decide⟩
+
 end SelunecraftV3Lemmas
 
 -- =========================================================================
--- Standard-Core Axiom Audit (no custom axioms, no sorryAx, no native_decide)
+-- Standard-Core Axiom Audit (EVERY theorem printed; 0 sorry, 0 custom axioms)
 -- =========================================================================
 
+#print axioms SelunecraftV3Lemmas.bits_for_zero_and_one
 #print axioms SelunecraftV3Lemmas.bits_for_sound
 #print axioms SelunecraftV3Lemmas.bits_for_minimal
 #print axioms SelunecraftV3Lemmas.bits_for_index_fits
+#print axioms SelunecraftV3Lemmas.bits_for_witness_2_5_17
+#print axioms SelunecraftV3Lemmas.four_bits_insufficient_for_17
+#print axioms SelunecraftV3Lemmas.unpack_pack_index
 #print axioms SelunecraftV3Lemmas.palette_roundtrip
+#print axioms SelunecraftV3Lemmas.pack_4bit_loses_index_16
+#print axioms SelunecraftV3Lemmas.VertexAttrs.inRange_iff_Valid
 #print axioms SelunecraftV3Lemmas.pack_unpack_roundtrip
 #print axioms SelunecraftV3Lemmas.pack_rejects_out_of_range
 #print axioms SelunecraftV3Lemmas.pack_reserved_bits_zero
 #print axioms SelunecraftV3Lemmas.tier_order_monotone
 #print axioms SelunecraftV3Lemmas.starter_drops_for_all_tools
+#print axioms SelunecraftV3Lemmas.wood_cannot_drop_stone
+#print axioms SelunecraftV3Lemmas.wood_cannot_drop_moonsteel
 #print axioms SelunecraftV3Lemmas.phase_clock_mod8
 #print axioms SelunecraftV3Lemmas.phase_step
 #print axioms SelunecraftV3Lemmas.phase_period_8
 #print axioms SelunecraftV3Lemmas.phase_roundtrip
 #print axioms SelunecraftV3Lemmas.clock_tick_midnight_only
+#print axioms SelunecraftV3Lemmas.phase_16_midnights_witness
+#print axioms SelunecraftV3Lemmas.duplicate_transition_on_load_breaks_roundtrip
+#print axioms SelunecraftV3Lemmas.lookup_assoc_map_eq
+#print axioms SelunecraftV3Lemmas.chunk_gen_order_independent
+#print axioms SelunecraftV3Lemmas.column_noise_deterministic
+#print axioms SelunecraftV3Lemmas.column_noise_order_independent
+#print axioms SelunecraftV3Lemmas.column_noise_sensitivity_witness

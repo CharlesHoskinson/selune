@@ -54,6 +54,24 @@ export function isReplyCurrent(reply, activeWorldId, activeResidencyByChunk) {
   return reply.residency === expectedResidency;
 }
 
+function extractSeedParts(src, fallbackLo = 0, fallbackHi = 0) {
+  if (src && (Number.isInteger(src.seedLo) || Number.isInteger(src.seedHi))) {
+    return [(src.seedLo ?? 0) | 0, (src.seedHi ?? 0) | 0];
+  }
+  if (src && typeof src.seed === "bigint") {
+    const lo = Number(BigInt.asIntN(32, src.seed & 0xffffffffn));
+    const hi = Number(BigInt.asIntN(32, (src.seed >> 32n) & 0xffffffffn));
+    return [lo, hi];
+  }
+  if (src && Number.isSafeInteger(src.seed)) {
+    const big = BigInt(src.seed);
+    const lo = Number(BigInt.asIntN(32, big & 0xffffffffn));
+    const hi = Number(BigInt.asIntN(32, (big >> 32n) & 0xffffffffn));
+    return [lo, hi];
+  }
+  return [fallbackLo | 0, fallbackHi | 0];
+}
+
 /**
  * Execute one chunk generation request and return a tagged reply.
  * Never throws; any validation or generator failure returns { ok: false, error }.
@@ -63,6 +81,7 @@ export async function handleGenRequest(msg, generatorFn = null) {
   const cx = msg?.cx;
   const cz = msg?.cz;
   const residency = msg?.residency ?? null;
+  const [seedLo, seedHi] = extractSeedParts(msg);
 
   if (typeof worldId !== "string" || worldId.length === 0) {
     return { type: "gen_reply", ok: false, worldId, cx, cz, residency, error: "Invalid or missing worldId." };
@@ -79,7 +98,11 @@ export async function handleGenRequest(msg, generatorFn = null) {
 
   try {
     const gen = typeof generatorFn === "function" ? generatorFn : await loadDefaultGenerator();
-    const raw = await gen(cx | 0, cz | 0, residency);
+    const residencyBig = typeof residency === "bigint" ? residency : BigInt(residency);
+    const raw =
+      typeof generatorFn === "function" && generatorFn.length === 3
+        ? await gen(cx | 0, cz | 0, residency)
+        : await gen(seedLo, seedHi, cx | 0, cz | 0, residencyBig);
     const bytes = normalizeChunkBytes(raw);
     if (!bytes) {
       return {
@@ -123,6 +146,9 @@ export class GenWorkerClient {
     this.workerUrl = opts.workerUrl || new URL("./gen_worker.js", import.meta.url);
     this.workerFactory = opts.workerFactory || null;
     this.activeWorldId = opts.worldId ?? null;
+    const [seedLo, seedHi] = extractSeedParts(opts);
+    this.seedLo = seedLo;
+    this.seedHi = seedHi;
     this.activeResidency = new Map();
     this._inFlight = new Map();
     this._worker = null;
@@ -170,8 +196,13 @@ export class GenWorkerClient {
     return this._inFlight.size;
   }
 
-  setWorld(worldId) {
+  setWorld(worldId, opts = null) {
     this.activeWorldId = worldId;
+    if (opts) {
+      const [seedLo, seedHi] = extractSeedParts(opts, this.seedLo, this.seedHi);
+      this.seedLo = seedLo;
+      this.seedHi = seedHi;
+    }
     this.activeResidency.clear();
     for (const [key, req] of this._inFlight.entries()) {
       req.resolve({
@@ -205,9 +236,10 @@ export class GenWorkerClient {
     }
   }
 
-  requestChunk(worldId, cx, cz, residency) {
+  requestChunk(worldId, cx, cz, residency, opts = null) {
     const x = cx | 0;
     const z = cz | 0;
+    const [seedLo, seedHi] = extractSeedParts(opts, this.seedLo, this.seedHi);
     if (this._terminated) {
       return Promise.resolve({
         ok: false,
@@ -249,7 +281,15 @@ export class GenWorkerClient {
     return new Promise((resolve) => {
       this._inFlight.set(key, { worldId, cx: x, cz: z, residency, resolve });
       try {
-        this._worker.postMessage({ type: "gen_request", worldId, cx: x, cz: z, residency });
+        this._worker.postMessage({
+          type: "gen_request",
+          worldId,
+          seedLo,
+          seedHi,
+          cx: x,
+          cz: z,
+          residency,
+        });
       } catch (err) {
         this._inFlight.delete(key);
         resolve({

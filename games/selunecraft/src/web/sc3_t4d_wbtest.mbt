@@ -118,13 +118,37 @@ fn remove_one_triangle(src : FixedArray[Float]) -> FixedArray[Float] {
 }
 
 ///|
-fn build_full_release_inventory(
+fn ascii_bytes(s : String) -> Bytes {
+  let out = FixedArray::make(s.length(), b'\x00')
+  for i in 0..<s.length() {
+    out[i] = (s[i].to_int() & 0xFF).to_byte()
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn floats_to_le_bytes(src : FixedArray[Float]) -> Bytes {
+  let out = FixedArray::make(src.length() * 4, b'\x00')
+  for i in 0..<src.length() {
+    let bits = src[i].reinterpret_as_uint()
+    let base = i * 4
+    out[base] = (bits & 0xFFU).to_byte()
+    out[base + 1] = ((bits >> 8) & 0xFFU).to_byte()
+    out[base + 2] = ((bits >> 16) & 0xFFU).to_byte()
+    out[base + 3] = ((bits >> 24) & 0xFFU).to_byte()
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn build_full_release_inventory_with_files(
   omit_member? : String = "",
   duplicate_member? : String = "",
   bad_provenance_member? : String = "",
-) -> Json {
-  let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  zero_hash_member? : String = "",
+) -> (Json, Map[String, Bytes]) {
   let entries : Array[Json] = []
+  let file_map : Map[String, Bytes] = Map([])
   let req = v3_required_inventory()
   for pair in req {
     let card_id = pair.0
@@ -145,15 +169,28 @@ fn build_full_release_inventory(
       card_id == "SC3-DA-019" ||
       card_id == "SC3-DA-020"
     let def_key = if is_vfx { "effect_def" } else { "package" }
-    let def_val = if is_vfx {
-      Json::string("vfx/" + member_id + ".json")
+    let path = if is_vfx {
+      "vfx/" + member_id + ".json"
     } else {
-      Json::string("assets/models/" + member_id + "/" + member_id + ".glb")
+      "assets/models/" + member_id + "/" + member_id + ".glb"
+    }
+    let payload_bytes : Bytes = if member_id == "CitrineSolarOrb" {
+      floats_to_le_bytes(moonglow_mesh_raw(1))
+    } else if member_id == "BluishWhiteLunarOrb" {
+      floats_to_le_bytes(moonglow_mesh_raw(2))
+    } else {
+      ascii_bytes("selunecraft-v3:" + card_id + ":" + member_id)
+    }
+    file_map[path] = payload_bytes
+    let digest = if zero_hash_member == member_id {
+      "0000000000000000000000000000000000000000000000000000000000000000"
+    } else {
+      @world.sha256_hex(payload_bytes)
     }
     let entry = json_obj([
       ("card_id", Json::string(card_id)),
       ("member_id", Json::string(member_id)),
-      (def_key, def_val),
+      (def_key, Json::string(path)),
       ("digest", Json::string("sha256:" + digest)),
       ("provenance", prov),
       ("receipts_passed", Json::boolean(true)),
@@ -164,7 +201,160 @@ fn build_full_release_inventory(
       entries.push(entry)
     }
   }
-  json_obj([("version", Json::number(3.0)), ("entries", Json::array(entries))])
+  (
+    json_obj([("version", Json::number(3.0)), ("entries", Json::array(entries))]),
+    file_map,
+  )
+}
+
+///|
+fn build_blender_members_inventory_with_files() -> (Json, Map[String, Bytes]) {
+  let file_map : Map[String, Bytes] = Map([])
+  let solar_bytes = floats_to_le_bytes(moonglow_mesh_raw(1))
+  let lunar_bytes = floats_to_le_bytes(moonglow_mesh_raw(2))
+  // Exact SHA-256 digests from blender-v3-assets/creatures/release-inventory.json
+  let solar_sha = "78cda415eb12ebae5795418b6519ee11537af07ee0b2d79af572755d3b90657e"
+  let lunar_sha = "66dcc88161b371e73c5f100c5841ca40e24365b94cb3d98055b3a2de0e42c22d"
+
+  let make_member = fn(
+    card_id : String,
+    member_id : String,
+    tris : Double,
+    budget : Double,
+    file_path : String,
+    raw : Bytes,
+    expected_sha : String,
+  ) -> Json {
+    file_map[file_path] = raw
+    json_obj([
+      ("card_id", Json::string(card_id)),
+      ("member_id", Json::string(member_id)),
+      ("triangles", Json::number(tris)),
+      ("triangle_budget", Json::number(budget)),
+      (
+        "files",
+        Json::array([
+          json_obj([
+            ("path", Json::string(file_path)),
+            ("size_bytes", Json::number(raw.length().to_double())),
+            ("sha256", Json::string(expected_sha)),
+          ]),
+        ]),
+      ),
+      (
+        "provenance",
+        json_obj([
+          ("original_asset", Json::boolean(true)),
+          ("derived_from_third_party", Json::boolean(false)),
+          ("name_check_clean", Json::boolean(true)),
+        ]),
+      ),
+      (
+        "receipts",
+        json_obj([
+          ("finite_and_range_ok", Json::boolean(true)),
+          ("non_degenerate_ok", Json::boolean(true)),
+          ("ccw_outward_winding_ok", Json::boolean(true)),
+          ("origin_ok", Json::boolean(true)),
+          ("budget_ok", Json::boolean(true)),
+          ("metadata_roundtrip_ok", Json::boolean(true)),
+          ("glb_reimport_tri_match", Json::boolean(true)),
+          ("glb_reimport_triangles", Json::number(tris)),
+        ]),
+      ),
+    ])
+  }
+
+  let sheep_bytes = ascii_bytes("blender-v3:MoonSheep")
+  let wolf_bytes = ascii_bytes("blender-v3:SilverWolf")
+  let slime_bytes = ascii_bytes("blender-v3:UmbraSlime")
+  let slime_sm_bytes = ascii_bytes("blender-v3:UmbraSlimeSmall")
+  let stalker_bytes = ascii_bytes("blender-v3:StarStalker")
+  let forge_bytes = ascii_bytes("blender-v3:AstralForge")
+
+  let members : Array[Json] = [
+    make_member(
+      "SC3-DA-012",
+      "CitrineSolarOrb",
+      96.0,
+      96.0,
+      "CitrineSolarOrb.tri6.bin",
+      solar_bytes,
+      solar_sha,
+    ),
+    make_member(
+      "SC3-DA-013",
+      "BluishWhiteLunarOrb",
+      104.0,
+      104.0,
+      "BluishWhiteLunarOrb.tri6.bin",
+      lunar_bytes,
+      lunar_sha,
+    ),
+    make_member(
+      "SC3-DA-002",
+      "MoonSheep",
+      324.0,
+      420.0,
+      "creatures/MoonSheep.glb",
+      sheep_bytes,
+      @world.sha256_hex(sheep_bytes),
+    ),
+    make_member(
+      "SC3-DA-006",
+      "SilverWolf",
+      372.0,
+      420.0,
+      "creatures/SilverWolf.glb",
+      wolf_bytes,
+      @world.sha256_hex(wolf_bytes),
+    ),
+    make_member(
+      "SC3-DA-004",
+      "UmbraSlime",
+      140.0,
+      180.0,
+      "creatures/UmbraSlime.glb",
+      slime_bytes,
+      @world.sha256_hex(slime_bytes),
+    ),
+    make_member(
+      "SC3-DA-004",
+      "UmbraSlimeSmall",
+      140.0,
+      180.0,
+      "creatures/UmbraSlimeSmall.glb",
+      slime_sm_bytes,
+      @world.sha256_hex(slime_sm_bytes),
+    ),
+    make_member(
+      "SC3-DA-005",
+      "StarStalker",
+      372.0,
+      600.0,
+      "creatures/StarStalker.glb",
+      stalker_bytes,
+      @world.sha256_hex(stalker_bytes),
+    ),
+    make_member(
+      "SC3-DA-022",
+      "AstralForge",
+      280.0,
+      500.0,
+      "creatures/AstralForge.glb",
+      forge_bytes,
+      @world.sha256_hex(forge_bytes),
+    ),
+  ]
+  (
+    json_obj([
+      ("schema", Json::string("selunecraft-release-inventory-v1")),
+      ("requirement_id", Json::string("SC3-D-012")),
+      ("member_count", Json::number(8.0)),
+      ("members", Json::array(members)),
+    ]),
+    file_map,
+  )
 }
 
 ///|
@@ -507,36 +697,59 @@ test "SC3-D-011 viewmodel layout" {
 
 ///|
 test "SC3-D-012 release inventory check" {
-  // Acceptance: complete v3 inventory with every concrete asset, variant, and effect
-  let full_inv = build_full_release_inventory()
+  // Acceptance 1: complete v3 "entries" inventory backed by real file bytes & recomputed SHA-256
+  let (full_inv, full_files) = build_full_release_inventory_with_files()
   assert_eq(check_release(full_inv), Ok(()))
+  assert_eq(check_release_with_files(full_inv, full_files), Ok(()))
+
+  // Acceptance 2: real Blender "members" schema with exact shipping Moonglow SHA-256 digests
+  let (blender_inv, blender_files) = build_blender_members_inventory_with_files()
+  assert_eq(
+    check_release_with_files(
+      blender_inv,
+      blender_files,
+      require_full_inventory=false,
+    ),
+    Ok(()),
+  )
+  // Full-release check on the 8-member partial pack reports ONLY missing unshipped members
+  // (zero schema/card/receipt/digest errors on all 8 aligned members)
+  match check_release(blender_inv) {
+    Err(errs) => {
+      assert_true(errs.length() > 0)
+      for e in errs {
+        assert_true(e.has_prefix("missing member: "))
+      }
+    }
+    Ok(_) => fail("expected 8-member partial pack to report missing full-release members")
+  }
 
   // Negative control 1: missing small UmbraSlime variant while large UmbraSlime is present
-  let missing_small = build_full_release_inventory(
-    omit_member="umbraslime_small",
+  let (missing_small, _) = build_full_release_inventory_with_files(
+    omit_member="UmbraSlimeSmall",
   )
   match check_release(missing_small) {
     Err(errs) => {
       let mut named = false
       for e in errs {
-        if e.contains("umbraslime_small") {
+        if e.contains("UmbraSlimeSmall") {
           named = true
         }
       }
       assert_true(named)
     }
-    Ok(_) => fail("expected missing umbraslime_small to fail release check")
+    Ok(_) => fail("expected missing UmbraSlimeSmall to fail release check")
   }
 
   // Negative control 2: duplicate entry violates 'exactly one shipping entry'
-  let dup_inv = build_full_release_inventory(
-    duplicate_member="citrine_solar_orb",
+  let (dup_inv, _) = build_full_release_inventory_with_files(
+    duplicate_member="CitrineSolarOrb",
   )
   match check_release(dup_inv) {
     Err(errs) => {
       let mut saw_dup = false
       for e in errs {
-        if e.contains("duplicate") && e.contains("citrine_solar_orb") {
+        if e.contains("duplicate") && e.contains("CitrineSolarOrb") {
           saw_dup = true
         }
       }
@@ -546,20 +759,86 @@ test "SC3-D-012 release inventory check" {
   }
 
   // Negative control 3: non-original provenance fails
-  let bad_prov = build_full_release_inventory(
-    bad_provenance_member="bluish_white_lunar_orb",
+  let (bad_prov, _) = build_full_release_inventory_with_files(
+    bad_provenance_member="BluishWhiteLunarOrb",
   )
   match check_release(bad_prov) {
     Err(errs) => {
       let mut saw_prov = false
       for e in errs {
-        if e.contains("provenance") && e.contains("bluish_white_lunar_orb") {
+        if e.contains("provenance") && e.contains("BluishWhiteLunarOrb") {
           saw_prov = true
         }
       }
       assert_true(saw_prov)
     }
     Ok(_) => fail("expected bad provenance to fail release check")
+  }
+
+  // Negative control 4: all-zero placeholder SHA-256 digest is rejected
+  let (zero_hash_inv, zero_files) = build_full_release_inventory_with_files(
+    zero_hash_member="AstralForge",
+  )
+  assert_true(check_release(zero_hash_inv) is Err(_))
+  assert_true(check_release_with_files(zero_hash_inv, zero_files) is Err(_))
+
+  // Negative control 5: missing file bytes rejected by check_release_with_files
+  let missing_file_map : Map[String, Bytes] = Map([])
+  for pair in blender_files {
+    if pair.0 != "CitrineSolarOrb.tri6.bin" {
+      missing_file_map[pair.0] = pair.1
+    }
+  }
+  match
+    check_release_with_files(
+      blender_inv,
+      missing_file_map,
+      require_full_inventory=false,
+    ) {
+    Err(errs) => {
+      let mut saw_missing = false
+      for e in errs {
+        if e.contains("missing file bytes") && e.contains("CitrineSolarOrb") {
+          saw_missing = true
+        }
+      }
+      assert_true(saw_missing)
+    }
+    Ok(_) => fail("expected missing file bytes to fail check_release_with_files")
+  }
+
+  // Negative control 6: tampered/mismatched file bytes rejected with sha256 mismatch
+  let tampered_map : Map[String, Bytes] = Map([])
+  for pair in blender_files {
+    if pair.0 == "CitrineSolarOrb.tri6.bin" {
+      let orig = pair.1
+      let mutated = FixedArray::make(orig.length(), b'\x00')
+      for i in 0..<orig.length() {
+        mutated[i] = orig[i]
+      }
+      mutated[0] = (mutated[0].to_int() ^ 0xFF).to_byte()
+      tampered_map[pair.0] = Bytes::from_array(mutated)
+    } else {
+      tampered_map[pair.0] = pair.1
+    }
+  }
+  match
+    check_release_with_files(
+      blender_inv,
+      tampered_map,
+      require_full_inventory=false,
+    ) {
+    Err(errs) => {
+      let mut saw_mismatch = false
+      for e in errs {
+        if e.contains("sha256 digest mismatch") &&
+          e.contains("CitrineSolarOrb") {
+          saw_mismatch = true
+        }
+      }
+      assert_true(saw_mismatch)
+    }
+    Ok(_) => fail("expected tampered file bytes to fail sha256 verification")
   }
 }
 

@@ -254,6 +254,10 @@ export class VoxelRenderer {
     this.additiveGlowActive = true;
     this._bloomFbo = null;
     this._bloomTex = null;
+    this._bloomProg = null;
+    this._bloomVao = null;
+    this._bloomLoc = null;
+    this._bloomBoundLastFrame = false;
     this._bloomWidth = 0;
     this._bloomHeight = 0;
     this._forceBloomAllocFailure = false;
@@ -362,6 +366,10 @@ export class VoxelRenderer {
     const gl = this.gl;
     if (this._bloomFbo) { gl.deleteFramebuffer(this._bloomFbo); this._bloomFbo = null; }
     if (this._bloomTex) { gl.deleteTexture(this._bloomTex); this._bloomTex = null; }
+    if (this._bloomVao) { gl.deleteVertexArray(this._bloomVao); this._bloomVao = null; }
+    if (this._bloomProg) { gl.deleteProgram(this._bloomProg); this._bloomProg = null; }
+    this._bloomLoc = null;
+    this._bloomBoundLastFrame = false;
     this._bloomWidth = 0;
     this._bloomHeight = 0;
   }
@@ -420,6 +428,34 @@ export class VoxelRenderer {
       if (status !== gl.FRAMEBUFFER_COMPLETE || err !== gl.NO_ERROR) {
         return this.onBloomAllocFailure("alloc-failed");
       }
+      const bloomVs = `#version 300 es
+precision highp float;
+out vec2 v_uv;
+void main() {
+  vec2 pos = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+  v_uv = pos * 0.5 + 0.5;
+  gl_Position = vec4(pos, 0.0, 1.0);
+}`;
+      const bloomFs = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_bloomTex;
+uniform vec2 u_texelSize;
+uniform float u_intensity;
+out vec4 fragColor;
+void main() {
+  vec3 c = texture(u_bloomTex, v_uv).rgb * 0.36;
+  c += texture(u_bloomTex, v_uv + vec2(u_texelSize.x, 0.0)).rgb * 0.16;
+  c += texture(u_bloomTex, v_uv - vec2(u_texelSize.x, 0.0)).rgb * 0.16;
+  c += texture(u_bloomTex, v_uv + vec2(0.0, u_texelSize.y)).rgb * 0.16;
+  c += texture(u_bloomTex, v_uv - vec2(0.0, u_texelSize.y)).rgb * 0.16;
+  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  vec3 bright = max(c - vec3(0.35), vec3(0.0)) * step(0.35, luma);
+  fragColor = vec4(bright * u_intensity, 1.0);
+}`;
+      this._bloomProg = linkProgramSources(gl, bloomVs, bloomFs, "bloom_vs/bloom_fs");
+      this._bloomLoc = getLocs(gl, this._bloomProg, ["u_bloomTex", "u_texelSize", "u_intensity"]);
+      this._bloomVao = gl.createVertexArray();
       this._bloomWidth = w;
       this._bloomHeight = h;
       this.bloomEnabled = true;
@@ -439,6 +475,7 @@ export class VoxelRenderer {
       fallback: this.bloomFallback,
       reason: this.bloomFallbackReason,
       additiveGlowActive: this.additiveGlowActive,
+      fboBoundLastFrame: this._bloomBoundLastFrame,
     };
   }
 
@@ -515,7 +552,7 @@ export class VoxelRenderer {
 
   _moonmoteMesh(id) { return this._moonglowMesh(id); }
 
-  _submitMoonglowOrb(id, pose, gearProgBound, viewProj, eye, daylight, fogR, fogG, fogB, fogStart, fogEnd, timeSec) {
+  _submitMoonglowOrb(id, pose, gearProgBound, viewProj, eye, daylight, fogR, fogG, fogB, fogStart, fogEnd, timeSec, recordTelemetry = true) {
     if (!pose) return 0;
     const gl = this.gl;
     const mesh = this._moonglowMesh(id);
@@ -525,7 +562,7 @@ export class VoxelRenderer {
     inst[2] = pose[2];
     inst[3] = pose[3];
     inst[4] = pose[4];
-    if (this.testMode) this._recordMoonglowPose(id, pose, timeSec);
+    if (this.testMode && recordTelemetry) this._recordMoonglowPose(id, pose, timeSec);
     if (mesh.vertCount <= 0) return 0;
     if (!gearProgBound) {
       gl.useProgram(this.gearProg);
@@ -540,7 +577,7 @@ export class VoxelRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.instVbo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.vertCount, 1);
-    if (this.testMode) this._recordBatch(batchKey(200 + id, 2, 5), 200 + id, 2, 5, 1, [id]);
+    if (this.testMode && recordTelemetry) this._recordBatch(batchKey(200 + id, 2, 5), 200 + id, 2, 5, 1, [id]);
     return 1;
   }
 
@@ -709,7 +746,7 @@ export class VoxelRenderer {
       this.submittedBatches.length = 0;
     }
     if (this.contextLost) {
-      return { drawCalls: 0, loadedChunks: this.chunks.size, renderedQuads: 0, renderedTris: 0, glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: 0, renderedItems: 0, renderedGearDrops: 0, renderedMoonglows: 0, heldGearId: 0, gearAction: "idle", lunarPhase: 1, passCount: 9, bloomEnabled: this.bloomEnabled, bloomFallback: this.bloomFallback, additiveGlowActive: this.additiveGlowActive, usePackedVertices: this.usePackedVertices };
+      return { drawCalls: 0, loadedChunks: this.chunks.size, renderedQuads: 0, renderedTris: 0, glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: 0, renderedItems: 0, renderedGearDrops: 0, renderedMoonglows: 0, heldGearId: 0, gearAction: "idle", lunarPhase: 1, passCount: 9, bloomEnabled: this.bloomEnabled, bloomActive: false, bloomFallback: this.bloomFallback, additiveGlowActive: this.additiveGlowActive, usePackedVertices: this.usePackedVertices };
     }
     const gl = this.gl;
     const aspect = this.resize();
@@ -982,7 +1019,59 @@ export class VoxelRenderer {
       }
     }
 
+    // Real Bloom FBO Pass (`SC3-B-008`, `SC3-B-012`, `SC3-D-008`): bind `_bloomFbo`,
+    // render emissive Moonglow targets into the float RT, and additively composite back.
+    let bloomActive = false;
+    if (this.bloomEnabled && this._bloomFbo && this._bloomTex && this._bloomProg && this._bloomVao) {
+      try {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this._bloomFbo);
+        gl.viewport(0, 0, this._bloomWidth, this._bloomHeight);
+        gl.clearColor(0.0, 0.0, 0.0, 0.0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.disable(gl.DEPTH_TEST);
+        gl.depthMask(false);
+        gl.disable(gl.BLEND);
+        let bloomProgBound = false;
+        if (solarPose) {
+          const d1 = this._submitMoonglowOrb(1, solarPose, bloomProgBound, viewProj, eye, daylight, fogR, fogG, fogB, fogStart, fogEnd, timeSec, false);
+          if (d1 > 0) bloomProgBound = true;
+          drawCalls += d1;
+        }
+        if (lunarPose) {
+          const d2 = this._submitMoonglowOrb(2, lunarPose, bloomProgBound, viewProj, eye, daylight, fogR, fogG, fogB, fogStart, fogEnd, timeSec, false);
+          if (d2 > 0) bloomProgBound = true;
+          drawCalls += d2;
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE);
+        gl.useProgram(this._bloomProg);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this._bloomTex);
+        gl.uniform1i(this._bloomLoc.u_bloomTex, 1);
+        gl.uniform2f(this._bloomLoc.u_texelSize, 1.5 / Math.max(1, this._bloomWidth), 1.5 / Math.max(1, this._bloomHeight));
+        gl.uniform1f(this._bloomLoc.u_intensity, 0.65);
+        gl.bindVertexArray(this._bloomVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        drawCalls++;
+        gl.activeTexture(gl.TEXTURE0);
+        gl.disable(gl.BLEND);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        bloomActive = true;
+      } catch (_bloomErr) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+        this.onBloomAllocFailure("runtime-failed");
+      }
+    }
+    this._bloomBoundLastFrame = bloomActive;
+
     gl.depthMask(true); gl.bindVertexArray(null);
-    return { drawCalls, loadedChunks: this.chunks.size, renderedQuads: Math.floor(renderedVerts / 6), renderedTris: Math.floor(renderedVerts / 3), glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: mobBoxes, renderedItems: itemCount + renderedGearDrops, renderedGearDrops, renderedMoonglows, heldGearId, gearAction: GEAR_ACTIONS[action], lunarPhase, passCount: 9, bloomEnabled: this.bloomEnabled, bloomFallback: this.bloomFallback, additiveGlowActive: this.additiveGlowActive, usePackedVertices: this.usePackedVertices };
+    return { drawCalls, loadedChunks: this.chunks.size, renderedQuads: Math.floor(renderedVerts / 6), renderedTris: Math.floor(renderedVerts / 3), glassQuads: this.totalGlassQuads, cutoutQuads: this.totalCutoutQuads, solidBlocks: this.totalSolidBlocks, activeParticles: this.activeParticles, renderedMobs: mobBoxes, renderedItems: itemCount + renderedGearDrops, renderedGearDrops, renderedMoonglows, heldGearId, gearAction: GEAR_ACTIONS[action], lunarPhase, passCount: 9, bloomEnabled: this.bloomEnabled && bloomActive, bloomActive, bloomFallback: this.bloomFallback, additiveGlowActive: this.additiveGlowActive, usePackedVertices: this.usePackedVertices };
   }
 }

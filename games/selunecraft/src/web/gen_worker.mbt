@@ -42,15 +42,9 @@ pub(all) struct GenReplyEnvelope {
 }
 
 ///|
-pub const GEN_CHUNK_PAYLOAD_BYTES : Int32 = 532
-
-///|
-fn splitmix64(x0 : UInt64) -> UInt64 {
-  let mut z = x0 + 0x9e3779b97f4a7c15UL
-  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9UL
-  z = (z ^ (z >> 27)) * 0x94d049bb133111ebUL
-  z ^ (z >> 31)
-}
+/// Byte length of the canonical off-thread chunk payload:
+/// 28-byte header ("SC3C" + cx + cz + residency + seed_lo + seed_hi) + 12288 * 2 canonical voxel bytes.
+pub const GEN_CHUNK_PAYLOAD_BYTES : Int32 = 28 + @world.CHUNK_VOXEL_COUNT * 2
 
 ///|
 fn write_i32_le(buf : FixedArray[Byte], offset : Int, value : Int32) -> Unit {
@@ -88,9 +82,18 @@ fn read_i64_le(bytes : Bytes, offset : Int) -> Int64 {
 }
 
 ///|
-/// Deterministic off-thread chunk generation payload exported to the worker.
-/// Layout: 4B magic "SC3C" + 4B cx + 4B cz + 8B residency + 256B heights + 256B biomes.
-pub fn mc_gen_chunk(cx : Int32, cz : Int32, residency : Int64) -> Bytes {
+/// Deterministic off-thread chunk generation payload backed by `@world.generate_chunk`.
+/// Layout: 4B magic "SC3C" + 4B cx + 4B cz + 8B residency + 4B seed_lo + 4B seed_hi
+/// + 24576B canonical `(id, meta)` voxel pairs from `@world.ChunkData::canonical_bytes`.
+pub fn mc_gen_chunk_with_params(
+  params : @world.GenParams,
+  cx : Int32,
+  cz : Int32,
+  residency : Int64,
+) -> Bytes {
+  let chunk = @world.generate_chunk(params, { cx, cz })
+  let canonical = chunk.canonical_bytes()
+  let voxel_bytes = @world.CHUNK_VOXEL_COUNT * 2
   let out = FixedArray::make(GEN_CHUNK_PAYLOAD_BYTES, b'\x00')
   out[0] = b'S'
   out[1] = b'C'
@@ -99,20 +102,43 @@ pub fn mc_gen_chunk(cx : Int32, cz : Int32, residency : Int64) -> Bytes {
   write_i32_le(out, 4, cx)
   write_i32_le(out, 8, cz)
   write_i64_le(out, 12, residency)
-  let cx_u = cx.to_int64().reinterpret_as_uint64()
-  let cz_u = cz.to_int64().reinterpret_as_uint64()
-  let chunk_seed = splitmix64((cx_u * 0x517cc1b727220a95UL) ^ cz_u)
-  for lz in 0..<16 {
-    for lx in 0..<16 {
-      let cell_idx = lz * 16 + lx
-      let h = splitmix64(chunk_seed ^ cell_idx.to_uint64())
-      let surface_y = 48UL + (h & 0x3FUL)
-      let biome_id = (h >> 8) & 0x0FUL
-      out[20 + cell_idx] = surface_y.to_byte()
-      out[276 + cell_idx] = biome_id.to_byte()
-    }
+  let seed_lo = (params.seed & 0xFFFFFFFFUL).to_uint().reinterpret_as_int()
+  let seed_hi = ((params.seed >> 32) & 0xFFFFFFFFUL)
+    .to_uint()
+    .reinterpret_as_int()
+  write_i32_le(out, 20, seed_lo)
+  write_i32_le(out, 24, seed_hi)
+  for i in 0..<voxel_bytes {
+    out[28 + i] = canonical[12 + i]
   }
   Bytes::from_array(out)
+}
+
+///|
+/// Exported off-thread chunk generator calling the canonical `@world.generate_chunk`.
+#export_name("mc_gen_chunk")
+pub fn mc_gen_chunk(
+  seed_lo : Int32,
+  seed_hi : Int32,
+  cx : Int32,
+  cz : Int32,
+  residency : Int64,
+) -> Bytes {
+  let lo = seed_lo.reinterpret_as_uint().to_uint64()
+  let hi = seed_hi.reinterpret_as_uint().to_uint64()
+  let seed = (hi << 32) | lo
+  let params = @world.GenParams::default(seed)
+  mc_gen_chunk_with_params(params, cx, cz, residency)
+}
+
+///|
+/// Three-argument compatibility wrapper using seed `0`.
+pub fn mc_gen_chunk_default_seed(
+  cx : Int32,
+  cz : Int32,
+  residency : Int64,
+) -> Bytes {
+  mc_gen_chunk(0, 0, cx, cz, residency)
 }
 
 ///|
@@ -136,6 +162,18 @@ pub fn gen_chunk_payload_valid(
 }
 
 ///|
+/// Reads the `(seed_lo, seed_hi)` header stored inside a `mc_gen_chunk` payload.
+pub fn gen_chunk_payload_seed(bytes : Bytes) -> (Int32, Int32)? {
+  if bytes.length() != GEN_CHUNK_PAYLOAD_BYTES {
+    return None
+  }
+  if bytes[0] != b'S' || bytes[1] != b'C' || bytes[2] != b'3' || bytes[3] != b'C' {
+    return None
+  }
+  Some((read_i32_le(bytes, 20), read_i32_le(bytes, 24)))
+}
+
+///|
 /// Off-thread generation coordinator: tracks active `(world_id, key, residency)`
 /// requests, handles startup and runtime worker failures without publishing
 /// partial chunks, and discards stale replies.
@@ -146,9 +184,12 @@ pub struct GenWorkerCoordinator {
   priv published : Map[StreamChunkKey, (Int64, Bytes)]
   priv failed_log : Array[(GenRequest, String)]
   priv mut discarded_count : Int32
-  priv render_thread_gen_calls : Int32
-  priv render_thread_blocking_waits : Int32
+  priv mut render_thread_gen_calls : Int32
+  priv mut render_thread_blocking_waits : Int32
   priv mut frames_advanced : Int32
+  priv allow_render_thread_fallback : Bool
+  priv seed_lo : Int32
+  priv seed_hi : Int32
 }
 
 ///|
@@ -156,6 +197,9 @@ pub fn GenWorkerCoordinator::new(
   world_id : String,
   worker_available? : Bool = true,
   create_error? : String = "worker creation failed",
+  allow_render_thread_fallback? : Bool = false,
+  seed_lo? : Int32 = 0,
+  seed_hi? : Int32 = 0,
 ) -> GenWorkerCoordinator {
   let state : WorkerState = if worker_available {
     Ready
@@ -172,6 +216,9 @@ pub fn GenWorkerCoordinator::new(
     render_thread_gen_calls: 0,
     render_thread_blocking_waits: 0,
     frames_advanced: 0,
+    allow_render_thread_fallback,
+    seed_lo,
+    seed_hi,
   }
 }
 
@@ -267,8 +314,53 @@ pub fn GenWorkerCoordinator::frames_advanced(
 }
 
 ///|
+/// Runs chunk generation synchronously on the render thread and increments the
+/// real render-thread generation counter. Used to instrument and catch any
+/// main-thread generation violation (`SC3-A-012`).
+pub fn GenWorkerCoordinator::run_sync_on_render_thread(
+  self : GenWorkerCoordinator,
+  key : StreamChunkKey,
+  residency : Int64,
+) -> Bytes {
+  self.render_thread_gen_calls += 1
+  mc_gen_chunk(self.seed_lo, self.seed_hi, key.cx, key.cz, residency)
+}
+
+///|
+/// Synchronously blocks the render thread until all in-flight worker requests
+/// finish, incrementing `render_thread_blocking_waits` and
+/// `render_thread_gen_calls` for each chunk generated on the render thread.
+pub fn GenWorkerCoordinator::block_on_in_flight(
+  self : GenWorkerCoordinator,
+) -> Int32 {
+  if self.in_flight.is_empty() {
+    return 0
+  }
+  self.render_thread_blocking_waits += 1
+  let keys : Array[StreamChunkKey] = []
+  for key, _ in self.in_flight {
+    keys.push(key)
+  }
+  keys.sort_by((a, b) => Compare::compare(a, b))
+  let mut completed = 0
+  for key in keys {
+    match self.in_flight.get(key) {
+      Some(req) => {
+        let bytes = self.run_sync_on_render_thread(req.key, req.residency)
+        self.published[req.key] = (req.residency, bytes)
+        completed += 1
+      }
+      None => ()
+    }
+  }
+  self.in_flight.clear()
+  completed
+}
+
+///|
 /// Enqueues an off-thread generation request for `(active_world_id, key, residency)`.
-/// Never runs generation on the render thread. If the worker could not be created
+/// Never runs generation on the render thread unless misconfigured with
+/// `allow_render_thread_fallback = true`. If the worker could not be created
 /// or has crashed, reports `Some(Failed(reason))` immediately and publishes nothing.
 pub fn GenWorkerCoordinator::enqueue(
   self : GenWorkerCoordinator,
@@ -277,10 +369,15 @@ pub fn GenWorkerCoordinator::enqueue(
 ) -> GenReply? {
   let req : GenRequest = { world_id: self.active_world_id, key, residency }
   match self.worker_state {
-    Ready => {
-      self.in_flight[key] = req
-      None
-    }
+    Ready =>
+      if self.allow_render_thread_fallback {
+        let bytes = self.run_sync_on_render_thread(key, residency)
+        self.published[key] = (residency, bytes)
+        Some(Ok(bytes))
+      } else {
+        self.in_flight[key] = req
+        None
+      }
     CreationFailed(reason) => {
       self.failed_log.push((req, reason))
       Some(Failed(reason))
@@ -293,10 +390,15 @@ pub fn GenWorkerCoordinator::enqueue(
 }
 
 ///|
-/// Advances one render frame without blocking on any in-flight worker request.
+/// Advances one render frame without blocking on any in-flight worker request
+/// (unless misconfigured with `allow_render_thread_fallback = true`, in which
+/// case blocking is instrumented and counted).
 pub fn GenWorkerCoordinator::step_render_frame(
   self : GenWorkerCoordinator,
 ) -> Int32 {
+  if self.allow_render_thread_fallback && !self.in_flight.is_empty() {
+    let _ = self.block_on_in_flight()
+  }
   self.frames_advanced += 1
   self.frames_advanced
 }
@@ -414,8 +516,24 @@ pub fn GenWorkerCoordinator::dispatch_stream_actions(
 }
 
 ///|
-/// Runs one off-thread worker job to completion and returns its envelope.
-pub fn run_worker_job(req : GenRequest) -> GenReplyEnvelope {
-  let payload = mc_gen_chunk(req.key.cx, req.key.cz, req.residency)
+/// Runs one off-thread worker job to completion with an explicit 64-bit seed.
+pub fn run_worker_job_with_seed(
+  req : GenRequest,
+  seed_lo : Int32,
+  seed_hi : Int32,
+) -> GenReplyEnvelope {
+  let payload = mc_gen_chunk(
+    seed_lo,
+    seed_hi,
+    req.key.cx,
+    req.key.cz,
+    req.residency,
+  )
   { request: req, reply: Ok(payload) }
+}
+
+///|
+/// Runs one off-thread worker job to completion with seed `0` and returns its envelope.
+pub fn run_worker_job(req : GenRequest) -> GenReplyEnvelope {
+  run_worker_job_with_seed(req, 0, 0)
 }

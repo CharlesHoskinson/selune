@@ -1,5 +1,6 @@
 ///|
 test "SC3-B-004 pack_vertex and unpack_vertex exact 8-byte bit layout round-trip" {
+  assert_eq(PACKED_VERTEX_LAYOUT_VERSION, 1)
   assert_eq(PACKED_VERTEX_BYTES, 8)
   let sample : VertexAttrs = {
     x: 13,
@@ -251,21 +252,54 @@ test "SC3-B-003 negative control never merges across darkened AO corner, light, 
   assert_true(count_top_quads(mat_m.opaque_quads) > 1)
   assert_eq(mat_m.expand_faces(), mat_u.expand_faces())
 
-  // 4) Single cell with differing tiling
+  // 4) Single cell with differing tiling — verify tiling is preserved in packed vertices
   let tile_sub = make_uniform_floor(1, 3, PASS_OPAQUE, 0, 15)
   tile_sub.set(4, 0, 4, VoxelCell::block(1, 3, pass=PASS_OPAQUE, tiling=2))
   let tile_m = greedy_mesh(tile_sub)
   let tile_u = unmerged_mesh(tile_sub)
   assert_true(count_top_quads(tile_m.opaque_quads) > 1)
   assert_eq(tile_m.expand_faces(), tile_u.expand_faces())
+  let mut saw_tiling_vertex = false
+  for q in tile_m.opaque_quads {
+    if q.normal == PACKED_NORMAL_POS_Y && q.tiling == 2 {
+      let verts = q.triangle_vertices()
+      assert_eq(verts[0].tile, (2 << 8) | 3)
+      guard pack_vertex_bytes(verts[0]) is Some(vb) else {
+        fail("tiling vertex must pack")
+      }
+      assert_eq(unpack_vertex_bytes(vb), Some(verts[0]))
+      saw_tiling_vertex = true
+    }
+  }
+  assert_true(saw_tiling_vertex)
 
-  // 5) Single cell with differing shade
+  // 5) Single cell with differing shade — verify shade is preserved in packed vertices
   let shade_sub = make_uniform_floor(1, 3, PASS_OPAQUE, 0, 15)
   shade_sub.set(4, 0, 4, VoxelCell::block(1, 3, pass=PASS_OPAQUE, shade=1))
   let shade_m = greedy_mesh(shade_sub)
   let shade_u = unmerged_mesh(shade_sub)
   assert_true(count_top_quads(shade_m.opaque_quads) > 1)
   assert_eq(shade_m.expand_faces(), shade_u.expand_faces())
+  let mut saw_shaded_vertex = false
+  let mut saw_unshaded_vertex = false
+  for q in shade_m.opaque_quads {
+    if q.normal == PACKED_NORMAL_POS_Y && q.slice == 0 {
+      let verts = q.triangle_vertices()
+      if q.shade == 1 {
+        assert_eq(verts[0].ao, 2)
+        guard pack_vertex_bytes(verts[0]) is Some(vb) else {
+          fail("shaded vertex must pack")
+        }
+        assert_eq(unpack_vertex_bytes(vb), Some(verts[0]))
+        saw_shaded_vertex = true
+      } else {
+        assert_eq(verts[0].ao, 3)
+        saw_unshaded_vertex = true
+      }
+    }
+  }
+  assert_true(saw_shaded_vertex)
+  assert_true(saw_unshaded_vertex)
 
   // 6) Single cell with differing pass (cutout inside opaque floor)
   let pass_sub = make_uniform_floor(1, 3, PASS_OPAQUE, 0, 15)

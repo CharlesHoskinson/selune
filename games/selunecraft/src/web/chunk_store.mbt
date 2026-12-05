@@ -201,6 +201,7 @@ pub struct ChunkStore {
   priv lock_holder : Map[(String, StoreChunkKey), Int64]
   priv waiters : Map[(String, StoreChunkKey), Array[WriteTicket]]
   priv paused_keys : Map[StoreChunkKey, Bool]
+  priv paused_tickets : Map[StoreChunkKey, WriteTicket]
   priv aborted_tickets : Map[Int64, Bool]
   priv published_revs : Map[StoreChunkKey, Array[Int64]]
   priv mut next_ticket_id : Int64
@@ -265,6 +266,7 @@ fn make_chunk_store(
     lock_holder: Map([]),
     waiters: Map([]),
     paused_keys: Map([]),
+    paused_tickets: Map([]),
     aborted_tickets: Map([]),
     published_revs: Map([]),
     next_ticket_id: 1L,
@@ -454,6 +456,21 @@ pub fn ChunkStore::resume_after_validation(
   key : StoreChunkKey,
 ) -> Unit {
   self.paused_keys.remove(key)
+  match self.paused_tickets.get(key) {
+    Some(ticket) => {
+      self.paused_tickets.remove(key)
+      let _ = self.finish_serialized_step(ticket)
+    }
+    None => ()
+  }
+}
+
+///|
+pub fn ChunkStore::paused_ticket(
+  self : ChunkStore,
+  key : StoreChunkKey,
+) -> WriteTicket? {
+  self.paused_tickets.get(key)
 }
 
 ///|
@@ -765,6 +782,11 @@ pub fn ChunkStore::finish_serialized_step(
   self : ChunkStore,
   ticket : WriteTicket,
 ) -> (WriteResult, Array[(Int64, WriteResult)]) {
+  match self.paused_tickets.get(ticket.key) {
+    Some(paused) if paused.id == ticket.id =>
+      self.paused_tickets.remove(ticket.key)
+    _ => ()
+  }
   let lock_key = (self.world_id, ticket.key)
   match self.lock_holder.get(lock_key) {
     Some(holder) if holder == ticket.id => {
@@ -786,6 +808,11 @@ pub fn ChunkStore::abort_serialized_step(
   ticket : WriteTicket,
 ) -> Array[(Int64, WriteResult)] {
   self.aborted_tickets.set(ticket.id, true)
+  match self.paused_tickets.get(ticket.key) {
+    Some(paused) if paused.id == ticket.id =>
+      self.paused_tickets.remove(ticket.key)
+    _ => ()
+  }
   let lock_key = (self.world_id, ticket.key)
   match self.lock_holder.get(lock_key) {
     Some(holder) if holder == ticket.id => {
@@ -807,9 +834,14 @@ pub fn ChunkStore::commit_staged(
   if self.aborted_tickets.get(ticket.id) is Some(true) {
     return RejectedStale
   }
+  if self.authority == Unsaved {
+    return Failed("unsaved world: no persistent storage backend available")
+  }
   let lock_key = (self.world_id, ticket.key)
   if self.lock_holder.get(lock_key) is Some(_) {
-    return Failed("chunk lock held by in-flight write")
+    let err = "chunk lock held by in-flight write"
+    self.enqueue_retry(ticket, err)
+    return Failed(err)
   }
   self.lock_holder.set(lock_key, ticket.id)
   let res = self.execute_locked_validate_and_publish(ticket)
@@ -869,8 +901,18 @@ pub fn ChunkStore::write(
   )
   if self.paused_keys.get(key) is Some(true) {
     match self.enter_serialized_step(ticket) {
-      Ok(_) => Failed("write paused inside serialized step")
-      Err(res) => res
+      Ok(_) => {
+        self.paused_tickets.set(key, ticket)
+        Failed("write paused inside serialized step")
+      }
+      Err(res) => {
+        match res {
+          Failed(err) if self.authority != Unsaved =>
+            self.enqueue_retry(ticket, err)
+          _ => ()
+        }
+        res
+      }
     }
   } else {
     self.commit_staged(ticket)

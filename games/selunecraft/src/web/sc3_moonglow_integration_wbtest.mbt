@@ -46,31 +46,32 @@ fn dist3(
 }
 
 ///|
+fn moonglow_spawn_acceptance_holds(
+  st : EngineState,
+  hud_json : String,
+) -> Bool {
+  if st.moonglows.distance_to(st.player.x, st.player.y, st.player.z) >
+    @entities.MOONGLOW_SPAWN_RADIUS {
+    return false
+  }
+  match
+    (
+      parse_hud_pose(hud_json, "moonglowSolar"),
+      parse_hud_pose(hud_json, "moonglowLunar"),
+    ) {
+    (Some(s), Some(l)) =>
+      dist3(s[0], s[1], s[2], st.player.x, st.player.y, st.player.z) <= 2.0 &&
+      dist3(l[0], l[1], l[2], st.player.x, st.player.y, st.player.z) <= 2.0
+    _ => false
+  }
+}
+
+///|
 test "SC3-C-017: production new-world, save-load, and respawn place both Moonglows within 2 blocks" {
   // 1. Production new-world path
   let hud_new = mc_new_world(0, 777, 0, 0)
   let st_new = get_or_init_state()
-  assert_true(
-    st_new.moonglows.distance_to(st_new.player.x, st_new.player.y, st_new.player.z) <=
-    @entities.MOONGLOW_SPAWN_RADIUS,
-  )
-  let solar_new = parse_hud_pose(hud_new, "moonglowSolar")
-  let lunar_new = parse_hud_pose(hud_new, "moonglowLunar")
-  assert_true(solar_new is Some(_))
-  assert_true(lunar_new is Some(_))
-  match (solar_new, lunar_new) {
-    (Some(s), Some(l)) => {
-      assert_true(
-        dist3(s[0], s[1], s[2], st_new.player.x, st_new.player.y, st_new.player.z) <=
-        2.0,
-      )
-      assert_true(
-        dist3(l[0], l[1], l[2], st_new.player.x, st_new.player.y, st_new.player.z) <=
-        2.0,
-      )
-    }
-    _ => fail("expected solar and lunar poses in new-world HUD JSON")
-  }
+  assert_true(moonglow_spawn_acceptance_holds(st_new, hud_new))
 
   // 2. Production save-load path: move player away, save, move Moonglows far, reload
   st_new.player.x = 64.5
@@ -83,46 +84,8 @@ test "SC3-C-017: production new-world, save-load, and respawn place both Moonglo
   let loaded_hash = mc_load(saved)
   assert_true(loaded_hash != 0)
   let st_loaded = get_or_init_state()
-  assert_true(
-    st_loaded.moonglows.distance_to(
-      st_loaded.player.x,
-      st_loaded.player.y,
-      st_loaded.player.z,
-    ) <=
-    @entities.MOONGLOW_SPAWN_RADIUS,
-  )
   let hud_loaded = mc_step(0.016, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
-  match
-    (
-      parse_hud_pose(hud_loaded, "moonglowSolar"),
-      parse_hud_pose(hud_loaded, "moonglowLunar"),
-    ) {
-    (Some(s), Some(l)) => {
-      assert_true(
-        dist3(
-          s[0],
-          s[1],
-          s[2],
-          st_loaded.player.x,
-          st_loaded.player.y,
-          st_loaded.player.z,
-        ) <=
-        2.0,
-      )
-      assert_true(
-        dist3(
-          l[0],
-          l[1],
-          l[2],
-          st_loaded.player.x,
-          st_loaded.player.y,
-          st_loaded.player.z,
-        ) <=
-        2.0,
-      )
-    }
-    _ => fail("expected solar and lunar poses after save load")
-  }
+  assert_true(moonglow_spawn_acceptance_holds(st_loaded, hud_loaded))
 
   // 3. Production respawn path: leave Moonglows far behind, mark player dead, respawn
   st_loaded.moonglows.cx = 10.0
@@ -133,44 +96,85 @@ test "SC3-C-017: production new-world, save-load, and respawn place both Moonglo
   let hud_respawn = mc_respawn()
   let st_respawn = get_or_init_state()
   assert_true(!st_respawn.vitals.dead)
-  assert_true(
-    st_respawn.moonglows.distance_to(
-      st_respawn.player.x,
-      st_respawn.player.y,
-      st_respawn.player.z,
-    ) <=
-    @entities.MOONGLOW_SPAWN_RADIUS,
-  )
+  assert_true(moonglow_spawn_acceptance_holds(st_respawn, hud_respawn))
+}
+
+///|
+test "SC3-C-017 negative control: removing each of the 3 spawn hooks fails acceptance" {
+  // Hook 1 removed (new-world hook omitted): Moonglows stay at unplaced origin (0,0,0)
+  let _ = mc_new_world(0, 777, 0, 0)
+  let st1 = get_or_init_state()
+  st1.moonglows = @entities.Moonglows::spawn_at(0.0, 0.0, 0.0)
+  let hud1_no_hook = serialize_hud(st1)
+  assert_false(moonglow_spawn_acceptance_holds(st1, hud1_no_hook))
   match
     (
-      parse_hud_pose(hud_respawn, "moonglowSolar"),
-      parse_hud_pose(hud_respawn, "moonglowLunar"),
+      parse_hud_pose(hud1_no_hook, "moonglowSolar"),
+      parse_hud_pose(hud1_no_hook, "moonglowLunar"),
     ) {
     (Some(s), Some(l)) => {
       assert_true(
-        dist3(
-          s[0],
-          s[1],
-          s[2],
-          st_respawn.player.x,
-          st_respawn.player.y,
-          st_respawn.player.z,
-        ) <=
-        2.0,
+        dist3(s[0], s[1], s[2], st1.player.x, st1.player.y, st1.player.z) > 2.0,
       )
       assert_true(
-        dist3(
-          l[0],
-          l[1],
-          l[2],
-          st_respawn.player.x,
-          st_respawn.player.y,
-          st_respawn.player.z,
-        ) <=
-        2.0,
+        dist3(l[0], l[1], l[2], st1.player.x, st1.player.y, st1.player.z) > 2.0,
       )
     }
-    _ => fail("expected solar and lunar poses after respawn")
+    _ => fail("expected solar and lunar HUD poses in hook-1 negative control")
+  }
+
+  // Hook 2 removed (save-load hook omitted): Moonglows remain at stale pre-load position (5,5,5)
+  st1.player.x = 64.5
+  st1.player.y = 40.0
+  st1.player.z = 62.5
+  let saved = mc_save()
+  assert_true(mc_load(saved) != 0)
+  let st2 = get_or_init_state()
+  st2.moonglows.cx = 5.0
+  st2.moonglows.cy = 5.0
+  st2.moonglows.cz = 5.0
+  let hud2_no_hook = serialize_hud(st2)
+  assert_false(moonglow_spawn_acceptance_holds(st2, hud2_no_hook))
+  match
+    (
+      parse_hud_pose(hud2_no_hook, "moonglowSolar"),
+      parse_hud_pose(hud2_no_hook, "moonglowLunar"),
+    ) {
+    (Some(s), Some(l)) => {
+      assert_true(
+        dist3(s[0], s[1], s[2], st2.player.x, st2.player.y, st2.player.z) > 2.0,
+      )
+      assert_true(
+        dist3(l[0], l[1], l[2], st2.player.x, st2.player.y, st2.player.z) > 2.0,
+      )
+    }
+    _ => fail("expected solar and lunar HUD poses in hook-2 negative control")
+  }
+
+  // Hook 3 removed (respawn hook omitted): Moonglows remain at death site (10,10,10) after respawn
+  st2.vitals.dead = true
+  st2.vitals.health = 0
+  let _ = mc_respawn()
+  let st3 = get_or_init_state()
+  st3.moonglows.cx = 10.0
+  st3.moonglows.cy = 10.0
+  st3.moonglows.cz = 10.0
+  let hud3_no_hook = serialize_hud(st3)
+  assert_false(moonglow_spawn_acceptance_holds(st3, hud3_no_hook))
+  match
+    (
+      parse_hud_pose(hud3_no_hook, "moonglowSolar"),
+      parse_hud_pose(hud3_no_hook, "moonglowLunar"),
+    ) {
+    (Some(s), Some(l)) => {
+      assert_true(
+        dist3(s[0], s[1], s[2], st3.player.x, st3.player.y, st3.player.z) > 2.0,
+      )
+      assert_true(
+        dist3(l[0], l[1], l[2], st3.player.x, st3.player.y, st3.player.z) > 2.0,
+      )
+    }
+    _ => fail("expected solar and lunar HUD poses in hook-3 negative control")
   }
 }
 
@@ -329,20 +333,48 @@ test "SC3-C-020: Moonglows are excluded from EntityWorld 64-mob cap, production 
   assert_true(st.moonglows.visible)
   assert_true(!st.moonglows.takes_damage(999))
 
-  // Path through a solid stone wall succeeds with zero block collision
-  let wx = @math.floor(st.player.x).to_int()
-  let wy = @math.floor(st.player.y + 1.0).to_int()
-  let wz = @math.floor(st.player.z).to_int()
-  for dy in -1..<=2 {
-    for dz in -1..<=1 {
-      let _ = st.world.set_block(wx + 3, wy + dy, wz + dz, @world.BLOCK_STONE)
+  // Path completely through a solid stone wall succeeds with zero block collision.
+  // Place player in creative flight at x = wall_x - 4.0, solid stone wall across x = wall_x ([wall_x, wall_x + 1]),
+  // and Moonglows at x = wall_x + 4.0 (distance 8.0 <= 24.0 so smooth 3.0 m/s follow crosses the wall).
+  let _ = mc_new_world(0, 781, 1, 0)
+  let st_w = get_or_init_state()
+  st_w.player.flying = true
+  st_w.player.vx = 0.0
+  st_w.player.vy = 0.0
+  st_w.player.vz = 0.0
+  let wall_x = 56
+  let wall_y = 36
+  let wall_z = 56
+  st_w.player.x = (wall_x - 4).to_double()
+  st_w.player.y = wall_y.to_double()
+  st_w.player.z = wall_z.to_double()
+  for dy in -2..<=3 {
+    for dz in -2..<=2 {
+      let _ = st_w.world.set_block(wall_x, wall_y + dy, wall_z + dz, @world.BLOCK_STONE)
     }
   }
-  st.moonglows.cx = (wx + 6).to_double()
-  st.moonglows.cy = wy.to_double()
-  st.moonglows.cz = wz.to_double()
-  let before_x = st.moonglows.cx
-  let _ = mc_step(0.1, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
-  assert_true(st.moonglows.cx < before_x)
-  assert_true(!st.moonglows.collides_with_block(@world.BLOCK_STONE))
+  assert_eq(st_w.world.get_block(wall_x, wall_y, wall_z), @world.BLOCK_STONE)
+  st_w.moonglows.cx = (wall_x + 4).to_double()
+  st_w.moonglows.cy = wall_y.to_double()
+  st_w.moonglows.cz = wall_z.to_double()
+  assert_true(st_w.moonglows.cx > (wall_x + 1).to_double())
+
+  let mut passed_through_wall = false
+  for _ in 0..<50 {
+    let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+    if st_w.moonglows.cx >= wall_x.to_double() &&
+      st_w.moonglows.cx <= (wall_x + 1).to_double() {
+      passed_through_wall = true
+    }
+  }
+  // Moonglows genuinely passed through the solid stone wall and emerged completely on the player's side
+  assert_true(passed_through_wall)
+  assert_true(st_w.moonglows.cx < wall_x.to_double() - 1.0)
+  assert_true(
+    (st_w.moonglows.distance_to(st_w.player.x, st_w.player.y, st_w.player.z) -
+    @entities.MOONGLOW_TRAIL).abs() <=
+    1.0e-5,
+  )
+  assert_eq(st_w.world.get_block(wall_x, wall_y, wall_z), @world.BLOCK_STONE)
+  assert_true(!st_w.moonglows.collides_with_block(@world.BLOCK_STONE))
 }

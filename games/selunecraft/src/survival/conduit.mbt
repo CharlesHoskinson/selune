@@ -129,16 +129,16 @@ fn clamp_strength(s : Int32) -> Int32 {
 }
 
 ///|
-fn node_kind_rank(k : ConduitNodeKind?) -> Int32 {
+fn node_kind_rank(k : ConduitNodeKind?) -> (Int32, Int32) {
   match k {
-    None => 0
-    Some(Wire) => 1
-    Some(Switch(false)) => 2
-    Some(Switch(true)) => 3
-    Some(Source(s)) => 10 + clamp_strength(s)
-    Some(Actuator(MoonlitDoor)) => 100
-    Some(Actuator(Lamp)) => 101
-    Some(Actuator(Custom(c))) => 200 + c
+    None => (0, 0)
+    Some(Wire) => (1, 0)
+    Some(Switch(false)) => (2, 0)
+    Some(Switch(true)) => (3, 0)
+    Some(Source(s)) => (4, s)
+    Some(Actuator(MoonlitDoor)) => (5, 0)
+    Some(Actuator(Lamp)) => (6, 0)
+    Some(Actuator(Custom(c))) => (7, c)
   }
 }
 
@@ -148,11 +148,15 @@ fn compare_changes(a : ConduitChange, b : ConduitChange) -> Int32 {
   if c != 0 {
     c
   } else {
-    let ra = node_kind_rank(a.kind)
-    let rb = node_kind_rank(b.kind)
-    if ra < rb {
+    let (ta, pa) = node_kind_rank(a.kind)
+    let (tb, pb) = node_kind_rank(b.kind)
+    if ta < tb {
       -1
-    } else if ra > rb {
+    } else if ta > tb {
+      1
+    } else if pa < pb {
+      -1
+    } else if pa > pb {
       1
     } else {
       0

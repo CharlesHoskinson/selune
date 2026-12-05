@@ -87,6 +87,40 @@ pub(all) struct PoolStats {
 }
 
 ///|
+/// Perspective camera and viewport specification for screen-space projected
+/// blended fragment overdraw measurement (`SC3-D-007`, `SC3-D-014`).
+pub(all) struct OverdrawCamera {
+  eye_x : Double
+  eye_y : Double
+  eye_z : Double
+  look_x : Double
+  look_y : Double
+  look_z : Double
+  fov_y_rad : Double
+  viewport_w : Int32
+  viewport_h : Int32
+  near : Double
+  far : Double
+}
+
+///|
+pub fn OverdrawCamera::default() -> OverdrawCamera {
+  {
+    eye_x: 0.0,
+    eye_y: 4.0,
+    eye_z: -14.0,
+    look_x: 0.0,
+    look_y: 2.0,
+    look_z: 0.0,
+    fov_y_rad: 1.0471975511965976, // 60 degrees
+    viewport_w: 160,
+    viewport_h: 90,
+    near: 0.1,
+    far: 256.0,
+  }
+}
+
+///|
 /// Card live-particle cap for each of the 9 v3 VFX families (`SC3-D-007`, `SC3-D-014`).
 /// Weather is capped at `100` whenever `spells_active` is true (total = 510 <= 512);
 /// otherwise `120` (uncapped total = 530).
@@ -277,6 +311,141 @@ fn ParticlePool::measure_peak_overdraw(
     }
     if overlap > peak {
       peak = overlap
+    }
+  }
+  peak
+}
+
+///|
+/// Measures peak blended fragment writes per pixel by projecting every active
+/// particle billboard into screen space through `cam` (`SC3-D-007`, `SC3-D-014`).
+/// Pass `effect_filter >= 0` to restrict to one VFX family, or `-1` for all.
+pub fn ParticlePool::measure_screen_overdraw(
+  self : ParticlePool,
+  cam : OverdrawCamera,
+  effect_filter? : Int32 = -1,
+) -> Int32 {
+  let w = if cam.viewport_w < 1 {
+    1
+  } else if cam.viewport_w > 640 {
+    640
+  } else {
+    cam.viewport_w
+  }
+  let h = if cam.viewport_h < 1 {
+    1
+  } else if cam.viewport_h > 360 {
+    360
+  } else {
+    cam.viewport_h
+  }
+  let near = if is_finite(cam.near) && cam.near > 0.001 { cam.near } else { 0.1 }
+  let far = if is_finite(cam.far) && cam.far > near { cam.far } else { 256.0 }
+  let fov = if is_finite(cam.fov_y_rad) &&
+    cam.fov_y_rad > 0.05 &&
+    cam.fov_y_rad < 3.0 {
+    cam.fov_y_rad
+  } else {
+    1.0471975511965976
+  }
+
+  let mut fx = cam.look_x - cam.eye_x
+  let mut fy = cam.look_y - cam.eye_y
+  let mut fz = cam.look_z - cam.eye_z
+  let flen = (fx * fx + fy * fy + fz * fz).sqrt()
+  if !is_finite(flen) || flen < 1.0e-9 {
+    fx = 0.0
+    fy = 0.0
+    fz = 1.0
+  } else {
+    fx = fx / flen
+    fy = fy / flen
+    fz = fz / flen
+  }
+
+  // Right = normalize(cross(forward, world_up))
+  let mut up_ref_x = 0.0
+  let mut up_ref_y = 1.0
+  let mut up_ref_z = 0.0
+  if fy.abs() > 0.99 {
+    up_ref_x = 0.0
+    up_ref_y = 0.0
+    up_ref_z = 1.0
+  }
+  let mut rx = fy * up_ref_z - fz * up_ref_y
+  let mut ry = fz * up_ref_x - fx * up_ref_z
+  let mut rz = fx * up_ref_y - fy * up_ref_x
+  let rlen = (rx * rx + ry * ry + rz * rz).sqrt()
+  if !is_finite(rlen) || rlen < 1.0e-9 {
+    rx = 1.0
+    ry = 0.0
+    rz = 0.0
+  } else {
+    rx = rx / rlen
+    ry = ry / rlen
+    rz = rz / rlen
+  }
+
+  // True camera up = cross(right, forward)
+  let ux = ry * fz - rz * fy
+  let uy = rz * fx - rx * fz
+  let uz = rx * fy - ry * fx
+
+  let focal = 1.0 / @math.tan(fov * 0.5)
+  let aspect = w.to_double() / h.to_double()
+  let counts = FixedArray::make(w * h, 0)
+  let mut peak = 0
+
+  for i in 0..<MAX_PARTICLES {
+    let p = self.slots[i]
+    if !p.active || (effect_filter >= 0 && p.effect_id != effect_filter) {
+      continue
+    }
+    let dx = p.x - cam.eye_x
+    let dy = p.y - cam.eye_y
+    let dz = p.z - cam.eye_z
+    let vz = dx * fx + dy * fy + dz * fz
+    if !is_finite(vz) || vz <= near || vz >= far {
+      continue
+    }
+    let vx = dx * rx + dy * ry + dz * rz
+    let vy = dx * ux + dy * uy + dz * uz
+    let ndc_x = vx * focal / (aspect * vz)
+    let ndc_y = vy * focal / vz
+    let rad_y = p.size * focal / vz
+    let rad_x = rad_y / aspect
+    let min_x = ndc_x - rad_x
+    let max_x = ndc_x + rad_x
+    let min_y = ndc_y - rad_y
+    let max_y = ndc_y + rad_y
+    if max_x < -1.0 || min_x > 1.0 || max_y < -1.0 || min_y > 1.0 {
+      continue
+    }
+    let mut px0 = @math.floor((min_x * 0.5 + 0.5) * w.to_double()).to_int()
+    let mut px1 = @math.floor((max_x * 0.5 + 0.5) * w.to_double()).to_int()
+    let mut py0 = @math.floor((min_y * 0.5 + 0.5) * h.to_double()).to_int()
+    let mut py1 = @math.floor((max_y * 0.5 + 0.5) * h.to_double()).to_int()
+    if px0 < 0 {
+      px0 = 0
+    }
+    if py0 < 0 {
+      py0 = 0
+    }
+    if px1 >= w {
+      px1 = w - 1
+    }
+    if py1 >= h {
+      py1 = h - 1
+    }
+    for py = py0; py <= py1; py = py + 1 {
+      let row = py * w
+      for px = px0; px <= px1; px = px + 1 {
+        let next = counts[row + px] + 1
+        counts[row + px] = next
+        if next > peak {
+          peak = next
+        }
+      }
     }
   }
   peak

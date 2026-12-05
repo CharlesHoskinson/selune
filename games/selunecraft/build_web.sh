@@ -36,9 +36,9 @@ done
 echo "=== [1/5] Building MoonBit release artifacts in ${SCRIPT_DIR} ==="
 (
   cd "${SCRIPT_DIR}"
-  moon build --target js --release --deny-warn src/web
-  moon build --target wasm-gc --release --deny-warn src/web
-  moon build --target js --release --deny-warn src/launcher
+  moon build --frozen --target js --release --deny-warn src/web
+  moon build --frozen --target wasm-gc --release --deny-warn src/web
+  moon build --frozen --target js --release --deny-warn src/launcher
 )
 
 if [[ -f "${SCRIPT_DIR}/moon.work" ]]; then

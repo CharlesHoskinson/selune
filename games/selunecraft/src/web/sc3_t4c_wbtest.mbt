@@ -156,13 +156,39 @@ test "SC3-B-006 instanced entity batching groups sheep particles and shard mesh 
   assert_true(verify_batch_instance_ids(batcher, k_particle, expected_particles))
   assert_true(verify_batch_instance_ids(batcher, k_shard, expected_shards))
 
-  // Negative control: one-by-one unbatched drawing would emit 200 sheep draws
-  // instead of 1, violating the one-draw-per-batch invariant.
-  let sheep_batch_idx = batcher.find_batch(k_sheep)
-  assert_true(sheep_batch_idx >= 0)
-  let unbatched_sheep_draws = batcher.batch_instance_count(sheep_batch_idx)
-  assert_eq(unbatched_sheep_draws, 200)
-  assert_true(unbatched_sheep_draws != 1)
+  // Real behavioral negative control: fragmenting each sheep into its own batch key
+  // (unbatched per-entity state) emits 100 draw calls instead of 1 and overflows
+  // INST_MAX_BATCHES (128) before reaching 200 sheep.
+  let unbatched = InstanceBatcher::new()
+  unbatched.begin_frame()
+  let mut accepted_unbatched = 0
+  for i in 0..<200 {
+    if unbatched.submit_mob(
+      1000 + i,
+      sheep_mesh + i,
+      sheep_mat,
+      INST_PASS_OPAQUE,
+      true,
+      Float::from_double(i.to_double() * 0.5),
+      64.0F,
+      0.0F,
+      1.0F,
+      1.0F,
+      1.0F,
+      0.0F,
+      0.0F,
+      0.0F,
+      1.0F,
+      1.0F,
+    ) {
+      accepted_unbatched += 1
+    }
+  }
+  let unbatched_draws = unbatched.finalize_batches()
+  assert_eq(accepted_unbatched, INST_MAX_BATCHES)
+  assert_eq(unbatched_draws, INST_MAX_BATCHES)
+  assert_true(unbatched_draws > 1)
+  assert_true(accepted_unbatched < 200)
 }
 
 ///|
@@ -196,10 +222,16 @@ test "SC3-B-008 bloom fallback draws night scene without float RT and keeps Moon
   assert_eq(state.frames_drawn(), 2)
   assert_true(state.last_emissive_luma() > state.last_terrain_luma())
 
-  // Negative control: a strict build requiring float-RT bloom fails startup on
-  // a device without float render target support.
-  let strict_startup_ok = bloom_supported(false)
-  assert_false(strict_startup_ok)
+  // Real behavioral negative control: disabling additive glow quads in NoBloomFallback
+  // causes dim shrine emissives (0.06, 0.08, 0.10) to fall below dark terrain luminance,
+  // whereas compliant NoBloomFallback keeps emissives brightest via additive glow quads.
+  let no_glow = BloomState::new(false)
+  let _ = no_glow.init_framebuffer(true)
+  no_glow.additive_glow_quads_active = false
+  assert_true(no_glow.draw_frame(0.10, 0.11, 0.15, 0.06, 0.08, 0.10, 0.35))
+  assert_false(no_glow.emissives_brightest())
+  assert_true(state.draw_frame(0.10, 0.11, 0.15, 0.06, 0.08, 0.10, 0.35))
+  assert_true(state.emissives_brightest())
 }
 
 ///|
@@ -246,9 +278,17 @@ test "SC3-B-012 bloom allocation failure switches cleanly to no-bloom mode keepi
     emissive_luminance(er, eg, eb) > emissive_luminance(0.10, 0.11, 0.15),
   )
 
-  // Negative control: a renderer that halts on failed bloom allocation draws 0 frames.
-  let halted_renderer_frames : Int32 = if ok { 10 } else { 0 }
-  assert_eq(halted_renderer_frames, 0)
+  // Real behavioral negative control: a renderer that halts (`renderer_running = false`)
+  // upon failed bloom allocation refuses every subsequent draw_frame and draws 0 frames,
+  // unlike compliant `on_alloc_failure()` which keeps rendering in NoBloomFallback.
+  let halted = BloomState::new(true)
+  assert_false(halted.init_framebuffer(false))
+  halted.renderer_running = false
+  for _ in 0..<10 {
+    assert_false(halted.draw_frame(0.10, 0.11, 0.15, 0.95, 0.80, 0.30, 0.40))
+  }
+  assert_eq(halted.frames_drawn(), 0)
+  assert_false(halted.emissives_brightest())
 }
 
 ///|

@@ -105,6 +105,21 @@ pub(all) struct EffectStats {
   peak_overdraw : Int32
 }
 
+pub(all) struct OverdrawCamera {
+  eye_x : Double
+  eye_y : Double
+  eye_z : Double
+  look_x : Double
+  look_y : Double
+  look_z : Double
+  fov_y_rad : Double
+  viewport_w : Int32
+  viewport_h : Int32
+  near : Double
+  far : Double
+}
+pub fn OverdrawCamera::default() -> Self
+
 pub struct Particle {
   mut active : Bool
   mut kind : ParticleKind
@@ -159,6 +174,7 @@ pub fn ParticlePool::effect_stats(Self, Int32) -> EffectStats
 pub fn ParticlePool::emit_effect(Self, Int32, Int32, Double, Double, Double, Double, enforce_cap? : Bool, spread? : Double) -> Int32
 pub fn ParticlePool::frame_stats(Self) -> PoolStats
 pub fn ParticlePool::has_active_spell(Self) -> Bool
+pub fn ParticlePool::measure_screen_overdraw(Self, OverdrawCamera, effect_filter? : Int32) -> Int32
 pub fn ParticlePool::new(UInt64) -> Self
 pub fn ParticlePool::pack_gpu_buffer(Self) -> FixedArray[Double]
 pub fn ParticlePool::pack_gpu_buffer_into(Self, FixedArray[Double]) -> Int32

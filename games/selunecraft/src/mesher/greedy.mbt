@@ -505,6 +505,34 @@ pub fn unmerged_mesh(sub : SubchunkView) -> GreedyMesh {
 }
 
 ///|
+/// Computes the effective 12-bit packed atlas `tile` (`0..4095`) preserving both
+/// `material` and `tiling` (`tiling == 0` maps directly to `material`; non-zero
+/// `tiling` in `1..15` with `material` in `0..255` encodes `(tiling << 8) | material`).
+pub fn GreedyQuad::effective_tile(self : GreedyQuad) -> Int32 {
+  if self.tiling <= 0 {
+    self.material
+  } else if self.material >= 0 && self.material < 256 && self.tiling <= 15 {
+    (self.tiling << 8) | self.material
+  } else {
+    (self.material + self.tiling) & 0xFFF
+  }
+}
+
+///|
+/// Computes the effective 2-bit vertex shade/AO level (`0..3`) combining
+/// corner ambient occlusion with the quad's `shade` offset.
+pub fn GreedyQuad::effective_ao(self : GreedyQuad, corner_ao : Int32) -> Int32 {
+  let v = corner_ao - self.shade
+  if v < 0 {
+    0
+  } else if v > 3 {
+    3
+  } else {
+    v
+  }
+}
+
+///|
 /// Returns the 6 triangle vertices (2 CCW outward-facing triangles with AO
 /// anisotropy diagonal selection) for a `GreedyQuad`.
 pub fn GreedyQuad::triangle_vertices(self : GreedyQuad) -> Array[VertexAttrs] {
@@ -529,16 +557,17 @@ pub fn GreedyQuad::triangle_vertices(self : GreedyQuad) -> Array[VertexAttrs] {
     self.u0,
     v1,
   )
+  let eff_tile = self.effective_tile()
   let mk = (x : Int32, y : Int32, z : Int32, u : Int32, v : Int32, ao : Int32) => VertexAttrs::{
     x,
     y,
     z,
     normal: self.normal,
-    ao,
+    ao: self.effective_ao(ao),
     u,
     v,
     emissive: self.emissive,
-    tile: self.material,
+    tile: eff_tile,
     block_light: self.block_light,
     sky_light: self.sky_light,
     pass: self.pass,

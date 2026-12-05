@@ -21,6 +21,8 @@ pub const PACKED_NORMAL_POS_Z : Int32 = 4
 
 pub const PACKED_VERTEX_BYTES : Int32 = 8
 
+pub const PACKED_VERTEX_LAYOUT_VERSION : Int32 = 1
+
 pub const PASS_CUTOUT : Int32 = 1
 
 pub const PASS_OPAQUE : Int32 = 0
@@ -206,6 +208,8 @@ pub(all) struct GreedyQuad {
   block_light : Int32
   sky_light : Int32
 }
+pub fn GreedyQuad::effective_ao(Self, Int32) -> Int32
+pub fn GreedyQuad::effective_tile(Self) -> Int32
 pub fn GreedyQuad::triangle_vertices(Self) -> Array[VertexAttrs]
 
 pub struct SubchunkView {

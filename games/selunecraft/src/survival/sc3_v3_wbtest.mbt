@@ -165,23 +165,56 @@ test "SC3-C-004 lunar conduit decay, stronger branch merge, cut branch, and cycl
 
 ///|
 test "SC3-C-005 deterministic position-sorted conduit tick settlement" {
-  let c1 : ConduitChange = { pos: { x: 0L, y: 1, z: 0L }, kind: Some(Source(6)) }
-  let c2 : ConduitChange = { pos: { x: 1L, y: 1, z: 0L }, kind: Some(Wire) }
-  let c3 : ConduitChange = { pos: { x: 2L, y: 1, z: 0L }, kind: Some(Source(8)) }
-  // Also include a conflicting same-position update pair to prove canonical tie-breaking
-  let c4 : ConduitChange = { pos: { x: 1L, y: 1, z: 0L }, kind: Some(Source(5)) }
+  // Competing edits at the same position (0, 1, 0) produce observably different
+  // strengths: Source(2) yields 2/1 while Source(7) yields 7/6 across the wire.
+  let c_low : ConduitChange = { pos: { x: 0L, y: 1, z: 0L }, kind: Some(Source(2)) }
+  let c_high : ConduitChange = { pos: { x: 0L, y: 1, z: 0L }, kind: Some(Source(7)) }
+  let c_wire : ConduitChange = { pos: { x: 1L, y: 1, z: 0L }, kind: Some(Wire) }
+  let c_tail : ConduitChange = { pos: { x: 2L, y: 1, z: 0L }, kind: Some(Wire) }
 
   let net_a = ConduitNetwork::new()
   let net_b = ConduitNetwork::new()
-  net_a.apply_tick([c1, c2, c3, c4])
-  net_b.apply_tick([c4, c3, c1, c2])
+  net_a.apply_tick([c_low, c_wire, c_tail, c_high])
+  net_b.apply_tick([c_high, c_tail, c_wire, c_low])
 
-  for x in 0L..<=3L {
+  for x in 0L..<=2L {
     assert_eq(net_a.strength_at(x, 1, 0L), net_b.strength_at(x, 1, 0L))
   }
-  assert_eq(net_a.strength_at(2L, 1, 0L), 8)
-  assert_eq(net_a.strength_at(1L, 1, 0L), 7)
-  assert_eq(net_a.strength_at(0L, 1, 0L), 6)
+  assert_eq(net_a.strength_at(0L, 1, 0L), 7)
+  assert_eq(net_a.strength_at(1L, 1, 0L), 6)
+  assert_eq(net_a.strength_at(2L, 1, 0L), 5)
+
+  // Confirm the competing change alone yields a different observable strength (2, not 7).
+  let net_low_only = ConduitNetwork::new()
+  net_low_only.apply_tick([c_low, c_wire, c_tail])
+  assert_eq(net_low_only.strength_at(0L, 1, 0L), 2)
+  assert_eq(net_low_only.strength_at(1L, 1, 0L), 1)
+  assert_eq(net_low_only.strength_at(2L, 1, 0L), 0)
+
+  // Collision-free ranking: Source(8) vs Source(20) and negative Custom(-190) vs Source(5)
+  // never collide regardless of arrival order.
+  let s8 : ConduitChange = { pos: { x: 5L, y: 1, z: 0L }, kind: Some(Source(8)) }
+  let s20 : ConduitChange = { pos: { x: 5L, y: 1, z: 0L }, kind: Some(Source(20)) }
+  let n1 = ConduitNetwork::new()
+  let n2 = ConduitNetwork::new()
+  n1.apply_tick([s8, s20])
+  n2.apply_tick([s20, s8])
+  assert_eq(n1.nodes.get({ x: 5L, y: 1, z: 0L }), Some(Source(20)))
+  assert_eq(n2.nodes.get({ x: 5L, y: 1, z: 0L }), Some(Source(20)))
+
+  let src5 : ConduitChange = { pos: { x: 8L, y: 1, z: 0L }, kind: Some(Source(5)) }
+  let cust_neg : ConduitChange = {
+    pos: { x: 8L, y: 1, z: 0L },
+    kind: Some(Actuator(Custom(-190))),
+  }
+  let n3 = ConduitNetwork::new()
+  let n4 = ConduitNetwork::new()
+  n3.apply_tick([src5, cust_neg])
+  n4.apply_tick([cust_neg, src5])
+  assert_eq(n3.nodes.get({ x: 8L, y: 1, z: 0L }), Some(Actuator(Custom(-190))))
+  assert_eq(n4.nodes.get({ x: 8L, y: 1, z: 0L }), Some(Actuator(Custom(-190))))
+  assert_eq(n3.strength_at(8L, 1, 0L), 0)
+  assert_eq(n4.strength_at(8L, 1, 0L), 0)
 }
 
 ///|

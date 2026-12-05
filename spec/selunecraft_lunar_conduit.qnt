@@ -44,12 +44,13 @@ module selunecraft_lunar_conduit_core {
   pure val NODES: Set[int] = 0.to(9)
   pure val NODE_ORDER: List[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
-  // Edit kinds
+  // Edit kinds (ordered canonically by ascending integer rank 1..4)
   pure val EDIT_PLACE: int = 1
   pure val EDIT_CUT: int = 2
   pure val EDIT_SRC_ON: int = 3
   pure val EDIT_SRC_OFF: int = 4
   pure val EDIT_KINDS: Set[int] = Set(EDIT_PLACE, EDIT_CUT, EDIT_SRC_ON, EDIT_SRC_OFF)
+  pure val EDIT_KIND_ORDER: List[int] = [EDIT_PLACE, EDIT_CUT, EDIT_SRC_ON, EDIT_SRC_OFF]
 
   // Undirected adjacency:
   //   Line:   0 - 1 - 2 - 3 - 4 - 5 - 6 - 7 - 8 (distance 0..8 from node 0)
@@ -76,13 +77,15 @@ module selunecraft_lunar_conduit_core {
     kind: int
   }
 
-  // Canonical position-sorted order (ascending node index 0..9).
-  // Completely determined by the set of per-position edits, independent of arrival order.
+  // Canonical (pos, kind)-sorted order (ascending node index 0..9, then ascending edit kind 1..4).
+  // Completely determined by the multiset of edits in the batch, independent of arrival order,
+  // including competing edits targeting the SAME position.
   pure def sortByPos(edits: List[Edit]): List[Edit] =
-    NODE_ORDER.foldl([], (acc, p) => acc.concat(edits.select(e => e.pos == p)))
-
-  pure def hasPos(edits: List[Edit], p: int): bool =
-    edits.select(e => e.pos == p).length() > 0
+    NODE_ORDER.foldl([], (accP, p) =>
+      EDIT_KIND_ORDER.foldl(accP, (accK, k) =>
+        accK.concat(edits.select(e => e.pos == p and e.kind == k))
+      )
+    )
 
   pure def minNode(s: Set[int]): int =
     s.fold(10, (acc, n) => if (n < acc) n else acc)
@@ -135,11 +138,12 @@ module selunecraft_lunar_conduit_core {
 
   var present: int -> bool
   var isSource: int -> bool
+  var prevPresent: int -> bool
+  var prevSource: int -> bool
   var strength: int -> int
   var dirtyQueue: Set[int]
   var pendingEdits: List[Edit]
   var lastBatchEdits: List[Edit]
-  var lastAppliedOrder: List[Edit]
   var everCompetingBatch: bool
   var everCutSettledZero: bool
 
@@ -157,11 +161,12 @@ module selunecraft_lunar_conduit_core {
   action init = all {
     present' = initPresent,
     isSource' = initSource,
+    prevPresent' = initPresent,
+    prevSource' = initSource,
     strength' = expectedStrengths(initPresent, initSource),
     dirtyQueue' = Set(),
     pendingEdits' = [],
     lastBatchEdits' = [],
-    lastAppliedOrder' = [],
     everCompetingBatch' = false,
     everCutSettledZero' = false,
   }
@@ -170,19 +175,20 @@ module selunecraft_lunar_conduit_core {
   // Transitions
   // =========================================================================
 
-  // Queue a conduit edit for the current tick (up to 3 distinct positions per tick).
+  // Queue a conduit edit for the current tick (up to 3 edits per tick; competing
+  // edits at the SAME position are explicitly allowed to test order independence).
   action enqueueEdit(pos: int, kind: int): bool = all {
     NODES.contains(pos),
     EDIT_KINDS.contains(kind),
     pendingEdits.length() < 3,
-    not(hasPos(pendingEdits, pos)),
     pendingEdits' = pendingEdits.append({ pos: pos, kind: kind }),
     present' = present,
     isSource' = isSource,
+    prevPresent' = prevPresent,
+    prevSource' = prevSource,
     strength' = strength,
     dirtyQueue' = dirtyQueue,
     lastBatchEdits' = lastBatchEdits,
-    lastAppliedOrder' = lastAppliedOrder,
     everCompetingBatch' = everCompetingBatch,
     everCutSettledZero' = everCutSettledZero,
   }
@@ -214,11 +220,12 @@ module selunecraft_lunar_conduit_core {
       pendingEdits.length() > 0,
       present' = nextPresent,
       isSource' = nextSource,
+      prevPresent' = present,
+      prevSource' = isSource,
       strength' = nextStrength,
       dirtyQueue' = activeSources,
       pendingEdits' = [],
       lastBatchEdits' = pendingEdits,
-      lastAppliedOrder' = ordered,
       everCompetingBatch' = (everCompetingBatch or (pendingEdits.length() >= 2)),
       everCutSettledZero' = (
         everCutSettledZero or
@@ -252,11 +259,12 @@ module selunecraft_lunar_conduit_core {
       dirtyQueue.size() > 0,
       present' = present,
       isSource' = isSource,
+      prevPresent' = prevPresent,
+      prevSource' = prevSource,
       strength' = nextStrength,
       dirtyQueue' = nextDirty,
       pendingEdits' = pendingEdits,
       lastBatchEdits' = lastBatchEdits,
-      lastAppliedOrder' = lastAppliedOrder,
       everCompetingBatch' = everCompetingBatch,
       everCutSettledZero' = (everCutSettledZero or cutZeroNow),
     }
@@ -289,10 +297,19 @@ module selunecraft_lunar_conduit_core {
       strength.get(n) == expectedStrengths(present, isSource).get(n)
     )
 
-  // SC3-C-005 (determinism): The applied update order for the last tick batch
-  // equals the canonical position-sorted order, independent of arrival order.
-  val inv_schedule_independent: bool =
-    lastAppliedOrder == sortByPos(lastBatchEdits)
+  // SC3-C-005 (determinism): The actual resulting topology and equilibrium strength map
+  // after the last tick batch match the canonical (pos, kind)-sorted application of
+  // `lastBatchEdits` from `(prevPresent, prevSource)`, independent of arrival order
+  // (including competing edits at the same position; no ghost applied-order variable).
+  val inv_schedule_independent: bool = {
+    val canonPresent = applyEditsPresent(prevPresent, sortByPos(lastBatchEdits))
+    val canonSource = applyEditsSource(prevSource, sortByPos(lastBatchEdits))
+    (lastBatchEdits.length() > 0) implies (
+      present == canonPresent and
+      isSource == canonSource and
+      expectedStrengths(present, isSource) == expectedStrengths(canonPresent, canonSource)
+    )
+  }
 
   // Conjunction of all three safety invariants.
   val inv_all: bool =
@@ -322,18 +339,19 @@ module selunecraft_lunar_conduit {
     else all {
       present' = present,
       isSource' = isSource,
+      prevPresent' = prevPresent,
+      prevSource' = prevSource,
       strength' = strength,
       dirtyQueue' = dirtyQueue,
       pendingEdits' = pendingEdits,
       lastBatchEdits' = lastBatchEdits,
-      lastAppliedOrder' = lastAppliedOrder,
       everCompetingBatch' = everCompetingBatch,
       everCutSettledZero' = everCutSettledZero,
     }
 
   // Witness run: exercises line decay (8..0), stronger branch join from source 9,
-  // cycle 2-3-4-9-2, cut clearing downstream to 0, and two competing edits
-  // arriving in reverse position order applied in canonical ascending order.
+  // cycle 2-3-4-9-2, cut clearing downstream to 0, and competing same-position edits
+  // arriving in non-canonical order resolving to the exact canonical resulting strengths.
   run witnessLineBranchCycleCutAndOrderTest =
     init
       // Initial line+cycle from source 0: 0->8, 1->7, 2->6, 3->5, 9->5, 4->4, 5->3, 6->2, 7->1, 8->0
@@ -358,7 +376,6 @@ module selunecraft_lunar_conduit {
         inv_all and
         isSettled and
         wit_competing_changes and
-        lastAppliedOrder == [{ pos: 1, kind: EDIT_CUT }, { pos: 9, kind: EDIT_SRC_ON }] and
         // Node 1 is cut -> 0; source 9 powers 2 & 4 at 7, 3 at 6, 5 at 6, 6 at 5, 7 at 4, 8 at 3
         strength.get(0) == 8 and
         strength.get(1) == 0 and
@@ -380,6 +397,23 @@ module selunecraft_lunar_conduit {
         strength.get(3) == 0 and
         strength.get(4) == 0 and
         strength.get(9) == 0
+      )
+      // Same-position competing edits in non-canonical arrival order:
+      // EDIT_SRC_ON (kind=3) then EDIT_CUT (kind=2) at pos 1.
+      // Canonical order applies EDIT_CUT then EDIT_SRC_ON -> node 1 settles to strength 8!
+      .then(enqueueEdit(1, EDIT_SRC_ON))
+      .then(enqueueEdit(1, EDIT_CUT))
+      .then(applyTick)
+      .then(settleAll).then(settleAll).then(settleAll).then(settleAll)
+      .then(settleAll).then(settleAll).then(settleAll).then(settleAll)
+      .then(settleAll).then(settleAll)
+      .expect(
+        inv_all and
+        isSettled and
+        present.get(1) == true and
+        isSource.get(1) == true and
+        strength.get(1) == 8 and
+        strength.get(2) == 7
       )
 }
 
@@ -451,16 +485,22 @@ module selunecraft_lunar_conduit_mut_stale_after_cut {
 
 // Mutant 4: insertion-order application
 // Exact kill set: {inv_schedule_independent, inv_all}
+// Killed via REAL same-position competing edits causing observably different
+// resulting strength (node 1 settles to 0 instead of canonical 8).
 module selunecraft_lunar_conduit_mut_insertion_order {
   import selunecraft_lunar_conduit_core(MODE = "insertion_order").*
 
   run killInsertionOrderTest =
     init
-      .then(enqueueEdit(7, EDIT_CUT))
-      .then(enqueueEdit(2, EDIT_PLACE))
+      .then(enqueueEdit(1, EDIT_SRC_ON))
+      .then(enqueueEdit(1, EDIT_CUT))
       .then(applyTick)
+      .then(settleStep)
       .expect(
+        isSettled and
         inv_range and
+        inv_max_over_paths and
+        strength.get(1) == 0 and
         not(inv_schedule_independent) and
         not(inv_all)
       )

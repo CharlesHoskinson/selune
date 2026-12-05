@@ -28,6 +28,7 @@ defaultTargets = [
   "SafeGcd30Proofs",
   "CardanoLedgerV040Proofs",
   "cardano_conway_proofs",
+  "SelunecraftV3Lemmas",
   "ProofAudit"
 ]
 
@@ -93,6 +94,9 @@ name = "CardanoLedgerV040Proofs"
 
 [[lean_lib]]
 name = "cardano_conway_proofs"
+
+[[lean_lib]]
+name = "SelunecraftV3Lemmas"
 
 [[lean_lib]]
 name = "ProofAudit"
