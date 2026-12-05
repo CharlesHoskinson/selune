@@ -96,14 +96,14 @@ the optimized MoonBit core. A fresh six-path run on the curated PR branch,
 using 3 warmups and 25 timed process runs for 20 pinned core verifications,
 measured:
 
-| Native executable path | Mean wall time per 20 verifications | Speed vs Lean Jacobian |
-| --- | ---: | ---: |
-| Naive MoonBit `BigInt` oracle | 441.7 ms | 0.13× |
-| Lean affine | 234.1 ms | 0.24× |
-| Lean Jacobian | 56.0 ms | 1.0× |
-| Lean joint loop | 36.2 ms | 1.5× |
-| Lean four-way GLV | 26.3 ms | 2.1× |
-| Optimized Silverfire MoonBit core verifier | 4.9 ms | 11.4× |
+| Native executable path | Mean wall time per 20 verifications |
+| --- | ---: |
+| Naive MoonBit `BigInt` oracle | 441.7 ms |
+| Lean affine | 234.1 ms |
+| Lean Jacobian | 56.0 ms |
+| Lean joint loop | 36.2 ms |
+| Lean four-way GLV | 26.3 ms |
+| Optimized Silverfire MoonBit core verifier | 4.9 ms |
 
 These are process-level timings for different implementations, with no
 production MoonBit refinement claim. Lean GLV was about 8.9 times faster than
