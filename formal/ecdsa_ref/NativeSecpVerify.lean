@@ -29,15 +29,7 @@ def sigS : Nat :=
 
 def subMod (a b m : Nat) : Nat := (a + m - b) % m
 
-def powMod (a exponent m : Nat) : Nat := Id.run do
-  let mut base := a % m
-  let mut e := exponent
-  let mut result := 1
-  while e > 0 do
-    if e % 2 == 1 then result := result * base % m
-    base := base * base % m
-    e := e / 2
-  return result
+def powMod (a exponent m : Nat) : Nat := Nat.powMod a exponent m
 
 def inverse (a m : Nat) : Nat := powMod a (m - 2) m
 

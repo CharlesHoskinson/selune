@@ -58,6 +58,26 @@ The Jacobian path avoids field inversion during point multiplication. An
 optimisation result. Silverfire's production path uses additional field,
 scalar, and point optimisations and is not part of that timing comparison.
 
+On the local i5-13400T, matched 25-run comparisons of 20 pinned core
+verifications measured these mean wall times:
+
+| Native path | Mean wall time per 20 verifications |
+| --- | ---: |
+| Naive Lean affine, extended Euclid inverse | 767.7 ms |
+| Lean Jacobian, `Nat.powMod` inverse | 56.7 ms |
+| Naive MoonBit unbounded `BigInt` oracle | 523.8 ms |
+| Optimized Silverfire MoonBit core verifier | 5.7 ms |
+
+Each path accepted the pinned vector and rejected the modified digest. These
+are process-level batch timings for core verification;
+they exclude DER parsing and compressed-key decoding in the repeated loop.
+Lean's affine/Jacobian reference, naive MoonBit, and Silverfire use different
+big-integer and scalar-multiplication algorithms, so the result is a workload
+comparison rather than an isolated language comparison. The 15-run matched
+before/after check for replacing the Lean reference's local modular-power loop
+with Lean's proved `Nat.powMod` measured 59.3 ms versus 56.4 ms for the same
+20-verification Jacobian batch, a modest local improvement.
+
 `EcdsaRef/Jacobian.lean` proves that the generic-field Jacobian doubling and
 distinct-x addition formulas normalize to the affine tangent and secant
 formulas, including independently scaled inputs. `EcdsaRef/MathlibBridge.lean`
@@ -65,8 +85,9 @@ uses Mathlib's existing Jacobian-to-affine additive equivalence, defines a
 coordinate abstraction for finite points and infinity, and proves that the
 reference affine secant and tangent formulas match Mathlib point addition.
 It proves native Jacobian doubling and every addition branch map to the
-Mathlib group operations, conditional on a primality certificate for the
-pinned modulus. `EcdsaRef/NativeBridge.lean` proves that the executable's modular
+Mathlib group operations. `EcdsaRef/Primality.lean` checks recursive Lucas
+certificates proving both pinned secp256k1 moduli prime. Its modular witness
+checks use `native_decide`. `EcdsaRef/NativeBridge.lean` proves that the executable's modular
 subtraction and Jacobian double/add coordinates cast to those field
 polynomials. It also covers zero, same-point, and opposite-point branches of
 the native point operations. `EcdsaRef/DoubleAndAdd.lean` proves the generic
@@ -82,22 +103,32 @@ addition and for every branch of the native secp256k1 point operations. The
 pinned generator satisfies it, and the full native scalar loop preserves it.
 The concrete abstraction from native coordinates to Mathlib's secp256k1
 point group covers doubling, every addition branch, and the entire native
-scalar loop for valid points. This is **partial refinement**: modular inverse,
-final normalization, and the native verification result remain unproved.
-Mathlib's field instance for `ZMod p` also needs a proof that the pinned
-256-bit `p` is prime; this has not yet been supplied. Signing, parsing, and the
-full verification profile are not measured here.
+scalar loop for valid points. `EcdsaRef/InverseBridge.lean` proves that the
+executable's modular inverse returns the field inverse for nonzero inputs.
+`MathlibBridge.verifyJacobian_eq_mathematical` proves that the executable
+Jacobian verifier's Boolean result equals the Mathlib ECDSA point check for a
+bounded, on-curve public key and the reference's fixed signature constants.
+This is a **correctness refinement of the Lean reference**. It does not yet
+prove equivalence to Silverfire's MoonBit implementation, SEC1/DER parsing,
+signing, or the full public verification profile.
+
+The refinement map preserves point addition and doubling on valid native
+Jacobians. It is an operation-preserving abstraction to the elliptic-curve
+point group: multiple raw coordinate triples can denote the same point.
+Mathlib's Jacobian-to-affine map is an additive equivalence. We do not claim
+that the raw native triples form a proved group or that this coordinate
+representation change is an isogeny between different curves.
 
 ## Mathematical structure
 
 1. Coordinates lie in a field `Fp` (eventually `ZMod p`). Mathlib already
    supplies Jacobian and affine elliptic-curve point groups and an additive
    equivalence between them. The native Jacobian double/add/scalar loop now
-   refines this group, conditional on primality of `p`.
+   refines this group; primality of `p` is proved locally.
 2. ECDSA uses a prime-order subgroup with generator `G` and order `n`.
    Mathlib's `n`-torsion subgroup has a `ZMod n` module action. A concrete
-   secp256k1 instantiation must prove the generator has the claimed order and
-   that its coordinate curve has the pinned parameters.
+   secp256k1 instantiation still needs a generator-order theorem; primality of
+   `n` and the generator's coordinate curve equation are proved locally.
 3. Scalars `d`, `k`, `z`, `r`, and `s` live modulo `n`. The point x-coordinate
    lives modulo `p`; `coordToScalar` names the crossing `x mod n`.
 4. `sign`, `verificationPoint`, and `verify` are the simple reference equations.
@@ -135,12 +166,21 @@ matches the existing Lean algebraic witness; MoonBit already exercises the
 same `Fp79`/`Fn67` field crossing. A MoonBit ECDSA toy-curve counterpart and
 an ECDSA-level cross-language comparison remain open.
 
-The next executable layer should connect the secp256k1 native verifier to the
-Mathlib point model, emit canonical bytes for point and signature results, and
-compare broader vectors against MoonBit. Include zero, infinity, noncanonical
-encodings, and `x >= n` crossings. The current native comparison covers only a
-pinned valid vector and one modified digest; signing and full profile behavior
-remain open.
+The next executable layer should emit canonical bytes for point and signature
+results and compare broader vectors against MoonBit. Include zero, infinity,
+noncanonical encodings, and `x >= n` crossings. The current native comparison
+covers only a pinned valid vector and one modified digest; signing and full
+profile behavior remain open.
+
+The measured core-verification gap suggests two useful Lean optimizations to
+try next. First, compute `u₁G + u₂Q` with a joint scalar loop instead of two
+separate scalar multiplications; its loop invariant can be stated directly in
+the same Mathlib point group. Second, use the proved two-candidate projective
+`r` check in `ProjectiveX.lean` to avoid the final field inversion, then prove
+that it accepts exactly the same x-coordinate values. Specialized field limbs,
+fixed-base tables, and GLV are later refinement rungs with substantially more
+representation and table-proof work. Benchmark each rung on the same pinned
+core workload before attributing a speedup.
 
 ## Security claims
 

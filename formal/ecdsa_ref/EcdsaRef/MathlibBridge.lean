@@ -2,6 +2,8 @@ module
 
 public import EcdsaRef.Jacobian
 public import EcdsaRef.NativeBridge
+public import EcdsaRef.Primality
+public import EcdsaRef.InverseBridge
 public import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point
 public import Mathlib.AlgebraicGeometry.EllipticCurve.Jacobian.Point
 public import Mathlib.Algebra.Field.ZMod
@@ -352,11 +354,11 @@ theorem polynomialAddPoint_eq_add_of_distinct (B : F)
     (Or.inr h₁) (Or.inr h₂) (Or.inr hsum)
     hz₁ hz₂ hz₃ hx hX hY
 
-section SecpConditional
+section Secp
 
 open NativeSecpVerify EcdsaRef.NativeBridge
 
-variable [Fact (Nat.Prime p)]
+local instance : Fact (Nat.Prime p) := ⟨EcdsaRef.Primality.secp256k1_p_prime⟩
 
 theorem secp_discriminant_ne_zero :
     (shortCurve (7 : ZMod p)).Δ ≠ 0 := by
@@ -368,8 +370,8 @@ theorem secp_discriminant_ne_zero :
   rw [h] at hval
   simp at hval
 
-/-- Concrete native-to-Mathlib abstraction, conditional on a certificate
-    that the pinned modulus is prime. Curve nonsingularity is proved above. -/
+/-- Concrete native-to-Mathlib abstraction. The pinned modulus primality
+    certificate and curve nonsingularity are proved in this project. -/
 noncomputable def nativeToPoint
     (a : NativeSecpVerify.Jacobian) (ha : curveValid a) :
     (shortCurve (7 : ZMod p)).Point :=
@@ -581,7 +583,7 @@ theorem nativeToPoint_double_y_zero
     (by simp [WeierstrassCurve.Affine.negY, shortCurve])).symm
 
 /-- Native Jacobian doubling denotes Mathlib group doubling for every valid
-    native point, conditional on the pinned modulus primality certificate. -/
+    native point. -/
 theorem nativeToPoint_double
     (a : NativeSecpVerify.Jacobian) (ha : curveValid a) :
     nativeToPoint (jacobianDouble a) (curveValid_double a ha) =
@@ -666,8 +668,7 @@ theorem nativeToPoint_add_same_u_opposite_s
     exact (hy hyeq).elim
   · rw [hneg, neg_add_cancel]
 
-/-- Native distinct-point Jacobian addition denotes Mathlib group addition,
-    conditional only on the pinned modulus primality certificate. -/
+/-- Native distinct-point Jacobian addition denotes Mathlib group addition. -/
 theorem nativeToPoint_add_distinct
     (a b : NativeSecpVerify.Jacobian)
     (ha : curveValid a) (hb : curveValid b)
@@ -774,7 +775,7 @@ theorem nativeToPoint_add_right_zero
   rw [hleft, nativeToPoint_of_z_zero b hb hzb, add_zero]
 
 /-- The native Jacobian addition routine denotes Mathlib group addition for
-    every pair of valid points, conditional on primality of the pinned field. -/
+    every pair of valid points. -/
 theorem nativeToPoint_add
     (a b : NativeSecpVerify.Jacobian)
     (ha : curveValid a) (hb : curveValid b) :
@@ -835,6 +836,152 @@ theorem nativePoint_generator_mul (k : Nat) :
   exact nativePoint_mul k generator (by decide) (by decide)
     (by simpa [EcdsaRef.Jacobian.onProjectiveCurve, jacobianOfAffine] using hcurve)
 
-end SecpConditional
+theorem nativePoint_verification_combination
+    (u₁ u₂ : Nat) (q : NativeSecpVerify.Point)
+    (hx : q.x < p) (hy : q.y < p)
+    (hcurve : (q.y : ZMod p) ^ 2 = (q.x : ZMod p) ^ 3 + 7) :
+    nativePoint (jacobianAdd (jacobianMul u₁ generator) (jacobianMul u₂ q)) =
+      u₁ • nativePoint (jacobianOfAffine generator) +
+      u₂ • nativePoint (jacobianOfAffine q) := by
+  rw [nativePoint_add _ _ (generator_mul_curveValid u₁)
+    (jacobianMul_curveValid u₂ q hx hy hcurve),
+    nativePoint_generator_mul, nativePoint_mul u₂ q hx hy hcurve]
+
+/-- The executable final normalization returns the mathematical affine
+    x-coordinate for every valid Jacobian triple. -/
+theorem jacobianAffineX?_correct
+    (a : NativeSecpVerify.Jacobian) (ha : curveValid a) :
+    Option.map (fun x : Nat => (x : ZMod p)) (jacobianAffineX? a) =
+      if a.z = 0 then none
+      else some ((a.x : ZMod p) / (a.z : ZMod p) ^ 2) := by
+  by_cases hz : a.z = 0
+  · simp [jacobianAffineX?, hz]
+  · simp only [jacobianAffineX?, hz]
+    have h := EcdsaRef.InverseBridge.inverse_p_correct a.z
+      (cast_z_ne_zero_of_curveValid a ha hz)
+    simp [hz, h, div_eq_mul_inv, pow_two, mul_assoc]
+
+/-- Extract the affine x-coordinate from a Mathlib point, returning `none`
+    at infinity. -/
+def pointX? : (shortCurve (7 : ZMod p)).Point → Option (ZMod p)
+  | .zero => none
+  | .some x _ _ => some x
+
+theorem pointX?_native
+    (a : NativeSecpVerify.Jacobian) (ha : curveValid a) :
+    pointX? (nativePoint a) =
+      Option.map (fun x : Nat => (x : ZMod p)) (jacobianAffineX? a) := by
+  by_cases hz : a.z = 0
+  · rw [nativePoint_of_valid a ha, nativeToPoint_of_z_zero a ha hz]
+    simp [pointX?, jacobianAffineX?, hz]
+  · have hzF := cast_z_ne_zero_of_curveValid a ha hz
+    have hcurve := ha.2.resolve_left hz
+    rw [nativePoint_of_valid a ha]
+    change pointX? (toPoint (7 : ZMod p) secp_discriminant_ne_zero
+      (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p)
+      (Or.inr hcurve)) = _
+    rcases toPoint_finite (7 : ZMod p) secp_discriminant_ne_zero
+      (a.x : ZMod p) (a.y : ZMod p) (a.z : ZMod p) hzF
+      (Or.inr hcurve) with ⟨hn, heq⟩
+    rw [heq, jacobianAffineX?_correct a ha]
+    simp [pointX?, hz]
+
+local instance : Fact (Nat.Prime n) :=
+  ⟨EcdsaRef.Primality.secp256k1_n_prime⟩
+
+theorem sigS_ne_zero_field : (sigS : ZMod n) ≠ 0 := by
+  intro h
+  have hv : ((sigS : ZMod n).val) = sigS :=
+    ZMod.val_cast_of_lt (by decide)
+  rw [h] at hv
+  simp [sigS] at hv
+
+theorem verifier_u₁_eq (z : Nat) :
+    z * inverse sigS n % n =
+      ((z : ZMod n) * (sigS : ZMod n)⁻¹).val := by
+  rw [← EcdsaRef.InverseBridge.inverse_n_correct sigS sigS_ne_zero_field]
+  simp only [← Nat.cast_mul, ZMod.val_natCast]
+
+theorem verifier_u₂_eq :
+    sigR * inverse sigS n % n =
+      ((sigR : ZMod n) * (sigS : ZMod n)⁻¹).val := by
+  rw [← EcdsaRef.InverseBridge.inverse_n_correct sigS sigS_ne_zero_field]
+  simp only [← Nat.cast_mul, ZMod.val_natCast]
+
+def pointXCheck (P : (shortCurve (7 : ZMod p)).Point) : Bool :=
+  match pointX? P with
+  | none => false
+  | some x => x.val % n == sigR
+
+theorem jacobianAffineX?_bounded
+    (a : NativeSecpVerify.Jacobian) (x : Nat)
+    (hx : jacobianAffineX? a = some x) : x < p := by
+  by_cases hz : a.z = 0
+  · simp [jacobianAffineX?, hz] at hx
+  · simp [jacobianAffineX?, hz] at hx
+    cases hx
+    exact Nat.mod_lt _ (by decide)
+
+theorem pointXCheck_native
+    (a : NativeSecpVerify.Jacobian) (ha : curveValid a) :
+    pointXCheck (nativePoint a) =
+      match jacobianAffineX? a with
+      | none => false
+      | some x => x % n == sigR := by
+  have h := pointX?_native a ha
+  unfold pointXCheck
+  cases hx : jacobianAffineX? a with
+  | none => simp [hx] at h ⊢; rw [h]
+  | some x =>
+    have hval : ((x : ZMod p).val) = x :=
+      ZMod.val_cast_of_lt (jacobianAffineX?_bounded a x hx)
+    simp [hx] at h ⊢
+    rw [h]
+    simp [hval]
+
+/-- ECDSA verification point computed in the Mathlib curve group. The
+    signature constants are those of the executable frozen vector. -/
+noncomputable def mathematicalVerificationPoint (q : NativeSecpVerify.Point) (z : Nat) :
+    (shortCurve (7 : ZMod p)).Point :=
+  (((z : ZMod n) * (sigS : ZMod n)⁻¹).val) •
+      nativePoint (jacobianOfAffine generator) +
+    (((sigR : ZMod n) * (sigS : ZMod n)⁻¹).val) •
+      nativePoint (jacobianOfAffine q)
+
+private theorem run_option_check (o : Option Nat) :
+    (match o with
+      | none => (pure false : Id Bool)
+      | some x => (pure (x % n == sigR) : Id Bool)).run =
+    (match o with
+      | none => false
+      | some x => x % n == sigR) := by
+  cases o <;> rfl
+
+theorem verifyJacobian_eq_mathematical
+    (q : NativeSecpVerify.Point) (z : Nat)
+    (hx : q.x < p) (hy : q.y < p)
+    (hcurve : (q.y : ZMod p) ^ 2 = (q.x : ZMod p) ^ 3 + 7) :
+    verifyJacobian q z = pointXCheck (mathematicalVerificationPoint q z) := by
+  have hR : sigR ≠ 0 ∧ sigR < n := by decide
+  have hS : sigS ≠ 0 ∧ sigS < n ∧ sigS ≤ n / 2 := by decide
+  have hguard : ¬((n ≤ sigR ∨ n ≤ sigS) ∨ n / 2 < sigS) := by omega
+  unfold verifyJacobian
+  simp [hR.1, hS.1, hguard]
+  let a := jacobianAdd
+    (jacobianMul (z * inverse sigS n % n) generator)
+    (jacobianMul (sigR * inverse sigS n % n) q)
+  have ha : curveValid a :=
+    curveValid_add _ _ (generator_mul_curveValid _)
+      (jacobianMul_curveValid _ q hx hy hcurve)
+  have hpoint : nativePoint a = mathematicalVerificationPoint q z := by
+    unfold mathematicalVerificationPoint
+    rw [← verifier_u₁_eq z, ← verifier_u₂_eq]
+    exact nativePoint_verification_combination
+      (z * inverse sigS n % n) (sigR * inverse sigS n % n)
+      q hx hy hcurve
+  exact (run_option_check (jacobianAffineX? a)).trans
+    ((pointXCheck_native a ha).symm.trans (congrArg pointXCheck hpoint))
+
+end Secp
 
 end EcdsaRef.MathlibBridge
