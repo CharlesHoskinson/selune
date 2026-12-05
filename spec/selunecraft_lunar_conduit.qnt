@@ -127,18 +127,21 @@ module selunecraft_lunar_conduit_core {
     relaxOnce(pr, sr, r7)
   }
 
+  // Whole-node replacement matching `src/survival/conduit.mbt:132-165,321-349`:
+  //   EDIT_CUT (1)     -> None          (present = false, isSource = false)
+  //   EDIT_PLACE (2)   -> Wire          (present = true,  isSource = false)
+  //   EDIT_SRC_OFF (3) -> Switch(false) (present = true,  isSource = false)
+  //   EDIT_SRC_ON (4)  -> Source(8)     (present = true,  isSource = true)
   pure def applyEditsPresent(pr: int -> bool, edits: List[Edit]): int -> bool =
     edits.foldl(pr, (acc, e) =>
       if (e.kind == EDIT_CUT) acc.set(e.pos, false)
-      else if (e.kind == EDIT_PLACE or e.kind == EDIT_SRC_ON) acc.set(e.pos, true)
-      else acc
+      else acc.set(e.pos, true)
     )
 
   pure def applyEditsSource(sr: int -> bool, edits: List[Edit]): int -> bool =
     edits.foldl(sr, (acc, e) =>
-      if (e.kind == EDIT_CUT or e.kind == EDIT_SRC_OFF) acc.set(e.pos, false)
-      else if (e.kind == EDIT_SRC_ON) acc.set(e.pos, true)
-      else acc
+      if (e.kind == EDIT_SRC_ON) acc.set(e.pos, true)
+      else acc.set(e.pos, false)
     )
 
   // =========================================================================
@@ -429,6 +432,36 @@ module selunecraft_lunar_conduit {
         isSource.get(2) == true and
         strength.get(2) == 8 and
         strength.get(3) == 7
+      )
+
+  // Whole-node replacement witness (RC3-M4 / RC3-M7):
+  // 1) Replacing active source at pos 0 with Wire (EDIT_PLACE) clears power to 0.
+  // 2) CUT + SRC_OFF at pos 5 resolves to Switch(false) (present=true, isSource=false).
+  run witnessWholeNodeReplacementTest =
+    init
+      .expect(inv_all and isSettled and isSource.get(0) == true and strength.get(0) == 8 and strength.get(1) == 7)
+      .then(enqueueEdit(0, EDIT_PLACE))
+      .then(applyTick)
+      .then(settleAll)
+      .expect(
+        inv_all and
+        isSettled and
+        present.get(0) == true and
+        isSource.get(0) == false and
+        strength.get(0) == 0 and
+        strength.get(1) == 0 and
+        strength.get(2) == 0
+      )
+      .then(enqueueEdit(5, EDIT_SRC_OFF))
+      .then(enqueueEdit(5, EDIT_CUT))
+      .then(applyTick)
+      .then(settleAll)
+      .expect(
+        inv_all and
+        isSettled and
+        present.get(5) == true and
+        isSource.get(5) == false and
+        strength.get(5) == 0
       )
 }
 

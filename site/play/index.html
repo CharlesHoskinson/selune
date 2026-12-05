@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-bxQo3LQ+hgXYYwb20JSxXLfJ3loc1Qbudg4O8/ghgEY='; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-AffNqpbdxeFrDwlwZTZ+vZFr1hu9t0kXYQhsCf5QeUA='; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'" />
   <title>SelûneCraft v2 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>
   <link rel="icon" type="image/png" href="../assets/selunecraft-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261205rc2" />
+  <link rel="stylesheet" href="./styles.css?v=20261205rc3" />
 </head>
 <body>
   <canvas id="gl-canvas" tabindex="-1" aria-label="SelûneCraft v2 3D Voxel Viewport"></canvas>
@@ -65,7 +65,7 @@
         <circle cx="43" cy="34" r="2.2" fill="#38BDF8" />
       </svg>
       <span class="brand-wordmark">SELÛNECRAFT</span>
-      <span class="brand-tag">v2 · MoonBit</span>
+      <span id="hud-brand-tag" class="brand-tag">v2 · MoonBit</span>
     </div>
     <div class="hud-grid">
       <span class="lbl">FPS</span><span id="hud-fps" class="val val-moonglow">--</span>
@@ -160,7 +160,7 @@
 
   <!-- Bottom Survival Vitals + 9-Slot Hotbar -->
   <div id="look-hint" class="look-hint hidden" aria-live="polite">
-    <span id="look-hint-text">Drag or <kbd>I J K L</kbd> look &middot; Click mine/attack &middot; <kbd>P</kbd> use/place &middot; <kbd>Esc</kbd> pause</span>
+    <span id="look-hint-text">Drag or <kbd>I J K L</kbd> look &middot; L-Click mine/attack &middot; R-Click / <kbd>P</kbd> use/place &middot; <kbd>Esc</kbd> pause</span>
     <button id="btn-lock-mouse" class="look-hint-lock-btn" type="button" title="Lock pointer to viewport (`)">Lock Mouse <kbd>`</kbd></button>
   </div>
   <nav id="hotbar-wrap" class="hotbar-wrap" aria-label="Survival Vitals and Hotbar">
@@ -478,14 +478,16 @@
   <script type="importmap">
     {
       "imports": {
-        "./selunecraft_mbt.mjs": "./selunecraft_mbt.mjs?v=20261205rc2",
-        "./atlas.js": "./atlas.js?v=20261205rc2",
-        "./audio.js": "./audio.js?v=20261205rc2",
-        "./ui.js": "./ui.js?v=20261205rc2",
-        "./webgl.js": "./webgl.js?v=20261205rc2"
+        "./selunecraft_mbt.mjs": "./selunecraft_mbt.mjs?v=20261205rc3",
+        "./atlas.js": "./atlas.js?v=20261205rc3",
+        "./audio.js": "./audio.js?v=20261205rc3",
+        "./ui.js": "./ui.js?v=20261205rc3",
+        "./webgl.js": "./webgl.js?v=20261205rc3",
+        "./opfs_regions.js": "./opfs_regions.js?v=20261205rc3",
+        "./gen_worker.js": "./gen_worker.js?v=20261205rc3"
       }
     }
   </script>
-  <script type="module" src="./main.js?v=20261205rc2"></script>
+  <script type="module" src="./main.js?v=20261205rc3"></script>
 </body>
 </html>

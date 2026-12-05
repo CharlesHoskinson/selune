@@ -79,6 +79,8 @@ pub fn is_in_shrine_sanctuary(Double, Double) -> Bool
 
 pub fn moonglow_set_spawn_hook_enabled(Bool) -> Unit
 
+pub fn moonglow_spawn_hook_is_enabled() -> Bool
+
 pub fn sample_weighted_mob(Int32, @world.Xorshift64) -> MobKind
 
 pub fn select_state(BehaviourDef, Array[Stimulus]) -> Result[AiState, BehaviourError]
@@ -90,6 +92,8 @@ pub fn spawn_weights(Int32) -> SpawnWeights
 pub fn validate_behaviour(BehaviourDef) -> Result[Unit, BehaviourError]
 
 pub fn validate_rig_card(PartsManifest, Array[String], Array[(String, Int32)]) -> Result[Unit, RigError]
+
+pub fn[T] with_moonglow_spawn_hook_disabled(() -> T) -> T
 
 // Errors
 

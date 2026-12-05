@@ -341,6 +341,62 @@ test "SC3-A-016 progressive drain of pending_loads across ticks leaves zero stuc
 }
 
 ///|
+test "SC3-A-016 reload-after-evict cancels stale queued eviction and drain_pending_loads orders nearest-first" {
+  // 1. Reload-after-evict cancellation (RC3-H2 / RC3-L3):
+  // Open at (0,0), load all 25 chunks, jump to (100,0) (queues 25 evictions),
+  // immediately return to (0,0) WITHOUT draining evictions first.
+  // All 25 reloaded chunks around (0,0) MUST have their queued evictions cancelled!
+  let settings : StreamSettings = { streaming_radius: 2, eviction_distance: 4 }
+  let streamer = ChunkStreamer::new(settings~)
+  let _ = streamer.on_open({ cx: 0, cz: 0 })
+  for item in streamer.drain_pending_loads(64) {
+    assert_true(streamer.mark_loaded(item.0, item.1))
+  }
+  assert_eq(streamer.loaded_count(), 25)
+
+  // Jump 100 chunks away -> 25 chunks around (0,0) queued for eviction
+  let _ = streamer.update({ cx: 100, cz: 0 }, settings)
+  assert_eq(streamer.pending_evict_count(), 25)
+
+  // Immediately jump back to (0,0) before draining evictions
+  let _ = streamer.update({ cx: 0, cz: 0 }, settings)
+  // Drain evictions -> NONE of the 25 resident (0,0) chunks may appear in drained evictions!
+  let drained_evicts = streamer.drain_pending_evicts_with_residency(100)
+  for pair in drained_evicts {
+    assert_false(streamer.is_resident(pair.0))
+  }
+  // Drain all loads -> all 25 chunks around (0,0) become loaded cleanly
+  for item in streamer.drain_pending_loads(64) {
+    assert_true(streamer.mark_loaded(item.0, item.1))
+  }
+  assert_eq(streamer.resident_count(), 25)
+  assert_eq(streamer.loaded_count(), 25)
+  assert_eq(streamer.pending_load_count(), 0)
+  assert_eq(streamer.pending_evict_count(), 0)
+
+  // 2. Nearest-first ordering (RC3-M8):
+  // Open at (0,0) radius 3 (49 pending), then update player to (3,0) without draining yet.
+  // Draining loads must yield chunks in strictly non-decreasing squared distance to (3,0)!
+  let s3 : StreamSettings = { streaming_radius: 3, eviction_distance: 10 }
+  let nf = ChunkStreamer::new(settings=s3)
+  let _ = nf.on_open({ cx: 0, cz: 0 })
+  let target : StreamChunkKey = { cx: 3, cz: 0 }
+  let _ = nf.update(target, s3)
+  let batch1 = nf.drain_pending_loads(6)
+  assert_eq(batch1.length(), 6)
+  // First chunk drained MUST be (3, 0) itself (sq_dist = 0), followed by sq_dist = 1 neighbors
+  assert_eq(batch1[0].0, target)
+  assert_eq(batch1[0].0.sq_dist(target), 0L)
+  let mut prev_d = 0L
+  for item in batch1 {
+    let d = item.0.sq_dist(target)
+    assert_true(d >= prev_d)
+    prev_d = d
+  }
+  assert_true(prev_d <= 2L)
+}
+
+///|
 test "SC3-A-017 pending chunk blocks player movement raycasts and edits at first pending boundary" {
   let settings : StreamSettings = { streaming_radius: 2, eviction_distance: 4 }
   let streamer = ChunkStreamer::new(settings~)

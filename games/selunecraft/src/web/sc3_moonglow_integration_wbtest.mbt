@@ -104,10 +104,11 @@ test "SC3-C-017: production new-world, save-load, and respawn place both Moonglo
 
 ///|
 test "SC3-C-017 negative control: bypassing each of the 3 production spawn hooks fails acceptance" {
-  // Hook 1 bypassed (new-world hook disabled via real hook flag, zero post-hoc overwrite)
-  @entities.moonglow_set_spawn_hook_enabled(false)
-  let hud1 = mc_new_world(0, 777, 0, 0)
-  @entities.moonglow_set_spawn_hook_enabled(true)
+  // Hook 1 bypassed (new-world hook disabled via scoped defer guard, zero global leak)
+  let hud1 = @entities.with_moonglow_spawn_hook_disabled(fn() {
+    mc_new_world(0, 777, 0, 0)
+  })
+  assert_true(@entities.moonglow_spawn_hook_is_enabled())
   let st1 = get_or_init_state()
   assert_false(st1.moonglows.visible)
   assert_false(moonglow_spawn_acceptance_holds(st1, hud1))
@@ -127,16 +128,18 @@ test "SC3-C-017 negative control: bypassing each of the 3 production spawn hooks
     _ => fail("expected solar and lunar HUD poses in hook-1 negative control")
   }
 
-  // Hook 2 bypassed (save-load hook disabled via real hook flag during mc_load)
+  // Hook 2 bypassed (save-load hook disabled via scoped defer guard during mc_load)
   let _ = mc_new_world(0, 777, 0, 0)
   let st_save = get_or_init_state()
   st_save.player.x = 64.5
   st_save.player.y = 40.0
   st_save.player.z = 62.5
   let saved = mc_save()
-  @entities.moonglow_set_spawn_hook_enabled(false)
-  assert_true(mc_load(saved) != 0)
-  @entities.moonglow_set_spawn_hook_enabled(true)
+  let load_rc = @entities.with_moonglow_spawn_hook_disabled(fn() {
+    mc_load(saved)
+  })
+  assert_true(@entities.moonglow_spawn_hook_is_enabled())
+  assert_true(load_rc != 0)
   let st2 = get_or_init_state()
   let hud2 = mc_step(0.016, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
   assert_false(st2.moonglows.visible)
@@ -157,14 +160,13 @@ test "SC3-C-017 negative control: bypassing each of the 3 production spawn hooks
     _ => fail("expected solar and lunar HUD poses in hook-2 negative control")
   }
 
-  // Hook 3 bypassed (respawn hook disabled via real hook flag during mc_respawn)
+  // Hook 3 bypassed (respawn hook disabled via scoped defer guard during mc_respawn)
   let _ = mc_new_world(0, 777, 0, 0)
   let st_dead = get_or_init_state()
   st_dead.vitals.dead = true
   st_dead.vitals.health = 0
-  @entities.moonglow_set_spawn_hook_enabled(false)
-  let hud3 = mc_respawn()
-  @entities.moonglow_set_spawn_hook_enabled(true)
+  let hud3 = @entities.with_moonglow_spawn_hook_disabled(fn() { mc_respawn() })
+  assert_true(@entities.moonglow_spawn_hook_is_enabled())
   let st3 = get_or_init_state()
   assert_false(st3.moonglows.visible)
   assert_false(moonglow_spawn_acceptance_holds(st3, hud3))

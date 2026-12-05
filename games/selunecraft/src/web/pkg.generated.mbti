@@ -790,6 +790,7 @@ pub struct ChunkStreamer {
 pub fn ChunkStreamer::add_dependency(Self, StreamChunkKey) -> Unit
 pub fn ChunkStreamer::dirty_revision(Self, StreamChunkKey) -> Int64
 pub fn ChunkStreamer::drain_pending_evicts(Self, Int32) -> Array[StreamChunkKey]
+pub fn ChunkStreamer::drain_pending_evicts_with_residency(Self, Int32) -> Array[(StreamChunkKey, Int64)]
 pub fn ChunkStreamer::drain_pending_loads(Self, Int32) -> Array[(StreamChunkKey, Int64)]
 pub fn ChunkStreamer::durable_revision(Self, StreamChunkKey) -> Int64
 pub fn ChunkStreamer::is_dirty(Self, StreamChunkKey) -> Bool
@@ -1234,6 +1235,7 @@ pub(all) struct StreamChunkKey {
 }
 pub fn StreamChunkKey::block_origin(Self) -> (Int64, Int64)
 pub fn StreamChunkKey::chebyshev_dist(Self, Self) -> Int64
+pub fn StreamChunkKey::sq_dist(Self, Self) -> Int64
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StreamSettings {

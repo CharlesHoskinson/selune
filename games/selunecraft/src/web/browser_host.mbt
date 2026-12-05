@@ -4183,8 +4183,45 @@ fn render_crafting_journal_dom(
   st : EngineState,
   station : String,
 ) -> Unit {
-  let list = @survival.recipes_for_station(station)
-  let sel_id = if st.selected_journal_recipe.length() > 0 {
+  let raw_list = @survival.recipes_for_station(station)
+  // Deduplicate variants that produce the same display name (preferring a craftable variant)
+  let list = []
+  let name_to_idx : Map[String, Int] = Map([])
+  for r in raw_list {
+    let dname = r.output.display_name()
+    let is_ready = match @survival.inspect_crafting_recipe(r.id, st.inv) {
+      Some(ins) => ins.craftable
+      None => false
+    }
+    match name_to_idx.get(dname) {
+      None => {
+        name_to_idx[dname] = list.length()
+        list.push(r)
+      }
+      Some(existing_idx) =>
+        if is_ready {
+          let prev = list[existing_idx]
+          let prev_ready = match
+            @survival.inspect_crafting_recipe(prev.id, st.inv) {
+            Some(ins) => ins.craftable
+            None => false
+          }
+          if !prev_ready {
+            list[existing_idx] = r
+          }
+        }
+    }
+  }
+  let mut sel_in_list = false
+  if st.selected_journal_recipe.length() > 0 {
+    for r in list {
+      if r.id == st.selected_journal_recipe {
+        sel_in_list = true
+        break
+      }
+    }
+  }
+  let sel_id = if sel_in_list {
     st.selected_journal_recipe
   } else if !list.is_empty() {
     list[0].id

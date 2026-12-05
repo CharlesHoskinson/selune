@@ -38,6 +38,17 @@ pub fn StreamChunkKey::chebyshev_dist(
 }
 
 ///|
+/// Squared Euclidean distance in chunk coordinates (Int64, overflow-safe across signed Int32).
+pub fn StreamChunkKey::sq_dist(
+  self : StreamChunkKey,
+  other : StreamChunkKey,
+) -> Int64 {
+  let dx = self.cx.to_int64() - other.cx.to_int64()
+  let dz = self.cz.to_int64() - other.cz.to_int64()
+  dx * dx + dz * dz
+}
+
+///|
 pub fn chunk_key_from_world_pos(x : Double, z : Double) -> StreamChunkKey {
   let cx = @math.floor(x / 16.0).to_int64()
   let cz = @math.floor(z / 16.0).to_int64()
@@ -105,10 +116,11 @@ pub(all) struct PendingBlockResult {
 pub struct ChunkStreamer {
   priv mut settings : StreamSettings
   priv mut next_residency : Int64
+  priv mut last_player : StreamChunkKey
   priv entries : Map[StreamChunkKey, ChunkEntry]
   priv durable_revs : Map[StreamChunkKey, Int64]
-  priv pending_loads : Array[(StreamChunkKey, Int64)]
-  priv pending_evicts : Array[StreamChunkKey]
+  priv pending_loads : Map[StreamChunkKey, Int64]
+  priv pending_evicts : Map[StreamChunkKey, Int64]
 }
 
 ///|
@@ -118,10 +130,11 @@ pub fn ChunkStreamer::new(
   {
     settings,
     next_residency: 1L,
+    last_player: { cx: 0, cz: 0 },
     entries: Map([]),
     durable_revs: Map([]),
-    pending_loads: [],
-    pending_evicts: [],
+    pending_loads: Map([]),
+    pending_evicts: Map([]),
   }
 }
 
@@ -219,43 +232,51 @@ pub fn ChunkStreamer::is_dirty(
 }
 
 ///|
-fn ChunkStreamer::remove_pending_load(
-  self : ChunkStreamer,
-  key : StreamChunkKey,
-) -> Unit {
-  let mut i = 0
-  while i < self.pending_loads.length() {
-    if self.pending_loads[i].0 == key {
-      let _ = self.pending_loads.remove(i)
-    } else {
-      i += 1
-    }
-  }
-}
-
 ///|
 pub fn ChunkStreamer::pending_load_count(self : ChunkStreamer) -> Int32 {
   self.pending_loads.length()
 }
 
 ///|
-/// Drains up to `max_count` queued chunk loads in scheduling order so callers
-/// with per-tick generation budgets never silently drop pending chunks (`SC3-A-016`).
+/// Drains up to `max_count` queued chunk loads ordered **nearest-first** by
+/// squared distance to the latest player chunk (`last_player`), breaking ties
+/// deterministically by coordinate order (`SC3-A-016`). Uses O(1) map updates
+/// with zero O(n) front-shift overhead.
 pub fn ChunkStreamer::drain_pending_loads(
   self : ChunkStreamer,
   max_count : Int32,
 ) -> Array[(StreamChunkKey, Int64)] {
-  if max_count <= 0 {
+  if max_count <= 0 || self.pending_loads.is_empty() {
     return []
   }
-  let out : Array[(StreamChunkKey, Int64)] = []
-  while out.length() < max_count && !self.pending_loads.is_empty() {
-    let item = self.pending_loads.remove(0)
-    match self.entries.get(item.0) {
-      Some(entry) if !entry.loaded && entry.residency == item.1 =>
-        out.push(item)
-      _ => ()
+  let valid : Array[(StreamChunkKey, Int64)] = []
+  let stale : Array[StreamChunkKey] = []
+  for key, res in self.pending_loads {
+    match self.entries.get(key) {
+      Some(entry) if !entry.loaded && entry.residency == res =>
+        valid.push((key, res))
+      _ => stale.push(key)
     }
+  }
+  for key in stale {
+    self.pending_loads.remove(key)
+  }
+  let player = self.last_player
+  valid.sort_by((a, b) => {
+    let da = a.0.sq_dist(player)
+    let db = b.0.sq_dist(player)
+    if da != db {
+      da.compare(db)
+    } else {
+      Compare::compare(a.0, b.0)
+    }
+  })
+  let take = if valid.length() < max_count { valid.length() } else { max_count }
+  let out : Array[(StreamChunkKey, Int64)] = []
+  for i in 0..<take {
+    let item = valid[i]
+    self.pending_loads.remove(item.0)
+    out.push(item)
   }
   out
 }
@@ -266,17 +287,50 @@ pub fn ChunkStreamer::pending_evict_count(self : ChunkStreamer) -> Int32 {
 }
 
 ///|
+/// Drains up to `max_count` queued chunk evictions paired with their evicted
+/// residency tokens. Any key that has been re-scheduled into `entries` is
+/// automatically cancelled and never returned.
+pub fn ChunkStreamer::drain_pending_evicts_with_residency(
+  self : ChunkStreamer,
+  max_count : Int32,
+) -> Array[(StreamChunkKey, Int64)] {
+  if max_count <= 0 || self.pending_evicts.is_empty() {
+    return []
+  }
+  let valid : Array[(StreamChunkKey, Int64)] = []
+  let cancelled : Array[StreamChunkKey] = []
+  for key, res in self.pending_evicts {
+    if self.entries.contains(key) {
+      cancelled.push(key)
+    } else {
+      valid.push((key, res))
+    }
+  }
+  for key in cancelled {
+    self.pending_evicts.remove(key)
+  }
+  valid.sort_by((a, b) => Compare::compare(a.0, b.0))
+  let take = if valid.length() < max_count { valid.length() } else { max_count }
+  let out : Array[(StreamChunkKey, Int64)] = []
+  for i in 0..<take {
+    let item = valid[i]
+    self.pending_evicts.remove(item.0)
+    out.push(item)
+  }
+  out
+}
+
+///|
 /// Drains up to `max_count` queued chunk evictions in deterministic order.
+/// Evictions cancelled by a subsequent re-schedule are never returned.
 pub fn ChunkStreamer::drain_pending_evicts(
   self : ChunkStreamer,
   max_count : Int32,
 ) -> Array[StreamChunkKey] {
-  if max_count <= 0 {
-    return []
-  }
+  let pairs = self.drain_pending_evicts_with_residency(max_count)
   let out : Array[StreamChunkKey] = []
-  while out.length() < max_count && !self.pending_evicts.is_empty() {
-    out.push(self.pending_evicts.remove(0))
+  for item in pairs {
+    out.push(item.0)
   }
   out
 }
@@ -291,7 +345,7 @@ pub fn ChunkStreamer::mark_loaded(
     Some(entry) =>
       if entry.residency == residency {
         entry.loaded = true
-        self.remove_pending_load(key)
+        self.pending_loads.remove(key)
         true
       } else {
         false
@@ -400,7 +454,9 @@ fn ChunkStreamer::schedule_missing_around(
       dirty_rev: durable,
       active_deps: 0,
     }
-    self.pending_loads.push((key, residency))
+    // Cancel any queued eviction for this key immediately on re-schedule (RC3-H2)
+    self.pending_evicts.remove(key)
+    self.pending_loads[key] = residency
     actions.push(Load(key, residency))
   }
   actions
@@ -413,6 +469,7 @@ pub fn ChunkStreamer::on_open(
   self : ChunkStreamer,
   player : StreamChunkKey,
 ) -> Array[StreamAction] {
+  self.last_player = player
   self.schedule_missing_around(player, self.settings.streaming_radius)
 }
 
@@ -426,6 +483,7 @@ pub fn ChunkStreamer::update(
   player : StreamChunkKey,
   settings : StreamSettings,
 ) -> Array[StreamAction] {
+  self.last_player = player
   self.settings = settings
   let eff_radius = if settings.streaming_radius < 0 {
     0
@@ -449,9 +507,13 @@ pub fn ChunkStreamer::update(
   }
   to_evict.sort_by((a, b) => Compare::compare(a, b))
   for key in to_evict {
+    let evicted_res = match self.entries.get(key) {
+      Some(entry) => entry.residency
+      None => 0L
+    }
     self.entries.remove(key)
-    self.remove_pending_load(key)
-    self.pending_evicts.push(key)
+    self.pending_loads.remove(key)
+    self.pending_evicts[key] = evicted_res
     actions.push(Evict(key))
   }
   actions

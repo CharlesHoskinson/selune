@@ -232,7 +232,7 @@ export class VoxelRenderer {
     this.canvas = canvas;
     this.onContextRestored = onContextRestored;
     this.contextLost = false;
-    const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: true, powerPreference: "high-performance" });
+    const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: true, stencil: true, powerPreference: "high-performance" });
     if (!gl) throw new Error("WebGL2 context unavailable on this browser/GPU.");
     this.gl = gl;
     this.chunks = new Map();
@@ -264,8 +264,27 @@ export class VoxelRenderer {
     this._bloomBoundLastFrame = false;
     this._bloomWidth = 0;
     this._bloomHeight = 0;
+    this._bloomDepthBlitMode = "d24s8";
+    this._bloomDepthBlitChecked = false;
     this._forceBloomAllocFailure = false;
     this._visibleSolidChunks = [];
+    this._cutoutChunks = [];
+    this._glassChunks = [];
+    this._glassPool = [];
+    this._waterChunks = [];
+    this._waterPool = [];
+    this._viewProj = new Float32Array(16);
+    this._invViewProj = new Float32Array(16);
+    this._eye = new Float32Array(3);
+    this._sunDir = new Float32Array(3);
+    this._heldGearIds = [0, GEAR_GLOVE_ID];
+    this._emptySkyInfo = Object.freeze({});
+    this._shrineBloomInst = new Float32Array([
+      54.5, 22.2, 54.5, 0.55, 0.0,
+      58.5, 22.2, 54.5, 0.55, 0.0,
+      54.5, 22.2, 58.5, 0.55, 0.0,
+      58.5, 22.2, 58.5, 0.55, 0.0,
+    ]);
     this._renderStats = {
       drawCalls: 0,
       loadedChunks: 0,
@@ -514,10 +533,12 @@ void main() {
       if (depthRbo) {
         this._bloomDepthRbo = depthRbo;
         gl.bindRenderbuffer(gl.RENDERBUFFER, depthRbo);
-        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
-        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRbo);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, w, h);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, depthRbo);
         gl.bindRenderbuffer(gl.RENDERBUFFER, null);
       }
+      this._bloomDepthBlitMode = "d24s8";
+      this._bloomDepthBlitChecked = false;
       const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
       const err = typeof gl.getError === "function" ? gl.getError() : gl.NO_ERROR;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -643,7 +664,7 @@ void main() {
     if (!mesh) {
       const stride = MOONGLOW_INST_FLOATS * 4;
       const geo = getMoonglowMeshData(id);
-      mesh = makeInstVao(this.gl, geo, [[0, 3, 0], [1, 3, 12]], 2 * stride, {
+      mesh = makeInstVao(this.gl, geo, [[0, 3, 0], [1, 3, 12]], 8 * stride, {
         stride, attrs: [[2, 3, 0], [3, 1, 12], [4, 1, 16]],
       });
       this.moonglowMeshes.set(id, mesh);
@@ -862,14 +883,18 @@ void main() {
     const camYaw = Number.isFinite(opts.yaw) ? opts.yaw : state.yaw;
     const camPitch = Number.isFinite(opts.pitch) ? opts.pitch : state.pitch;
     const mats = mc_view_proj_mat4(state.x, state.eyeY, state.z, camYaw, camPitch, opts.fovDeg || 72, aspect, opts.bobX || 0, (opts.bobY || 0) + (opts.landingDip || 0));
-    const viewProj = mats.subarray(0, 16), invViewProj = mats.subarray(16, 32), eye = mats.subarray(32, 35);
+    const viewProj = this._viewProj, invViewProj = this._invViewProj, eye = this._eye;
+    for (let i = 0; i < 16; i++) { viewProj[i] = mats[i]; invViewProj[i] = mats[16 + i]; }
+    eye[0] = mats[32]; eye[1] = mats[33]; eye[2] = mats[34];
 
-    const skyInfo = opts.sky || {};
+    const skyInfo = opts.sky || this._emptySkyInfo;
     const tod = skyInfo.tod ?? state.tod ?? 0.25;
     const lunarPhase = skyInfo.lunar_phase ?? state.lunarPhase ?? 1;
     const eyeInWater = Boolean(state.eye_in_water ?? state.eyeInWater);
     const u = mc_sky_uniforms(tod, lunarPhase | 0, skyInfo.night_brightness ?? -1.0, eyeInWater, this.renderDistance, timeSec);
-    const sunDir = u.subarray(0, 3), dayFactor = u[3], daylight = skyInfo.daylight ?? u[7];
+    const sunDir = this._sunDir;
+    sunDir[0] = u[0]; sunDir[1] = u[1]; sunDir[2] = u[2];
+    const dayFactor = u[3], daylight = skyInfo.daylight ?? u[7];
     const fogR = u[8], fogG = u[9], fogB = u[10], fogStart = u[11], fogEnd = u[12], inWater = u[20];
 
     gl.clearColor(fogR, fogG, fogB, 1.0);
@@ -909,23 +934,44 @@ void main() {
     };
 
     const maxDistSq = (Math.max(40, this.renderDistance) + 24) ** 2;
-    const cutoutChunks = [], glassChunks = [], waterChunks = [];
+    const cutoutChunks = this._cutoutChunks;
+    const glassChunks = this._glassChunks;
+    const waterChunks = this._waterChunks;
     const solidChunks = this._visibleSolidChunks;
+    cutoutChunks.length = 0;
+    glassChunks.length = 0;
+    waterChunks.length = 0;
     solidChunks.length = 0;
+    let glassCount = 0, waterCount = 0;
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     for (const c of this.chunks.values()) {
       const distSq = (c.cx * 16 + 8 - eye[0]) ** 2 + (c.cz * 16 + 8 - eye[2]) ** 2;
       if (distSq > maxDistSq || !mc_chunk_visible(c.cx, c.cz, 0, 48)) continue;
       if (c.solid.vertCount > 0) { gl.bindVertexArray(c.solid.vao); gl.drawArrays(gl.TRIANGLES, 0, c.solid.vertCount); renderedVerts += c.solid.vertCount; drawCalls++; solidChunks.push(c); }
       if (c.cutout.vertCount > 0) cutoutChunks.push(c);
-      if (c.glass.vertCount > 0) glassChunks.push({ chunk: c, distSq });
-      if (c.water.vertCount > 0) waterChunks.push({ chunk: c, distSq });
+      if (c.glass.vertCount > 0) {
+        let slot = this._glassPool[glassCount];
+        if (!slot) { slot = { chunk: c, distSq }; this._glassPool[glassCount] = slot; }
+        else { slot.chunk = c; slot.distSq = distSq; }
+        glassChunks.push(slot);
+        glassCount++;
+      }
+      if (c.water.vertCount > 0) {
+        let slot = this._waterPool[waterCount];
+        if (!slot) { slot = { chunk: c, distSq }; this._waterPool[waterCount] = slot; }
+        else { slot.chunk = c; slot.distSq = distSq; }
+        waterChunks.push(slot);
+        waterCount++;
+      }
     }
     gl.disable(gl.CULL_FACE);
     if (cutoutChunks.length > 0) {
       ensureCutoutProg();
       gl.uniform1f(this.chunkCutoutLoc.passMode, 4.0);
-      for (const c of cutoutChunks) { gl.bindVertexArray(c.cutout.vao); gl.drawArrays(gl.TRIANGLES, 0, c.cutout.vertCount); renderedVerts += c.cutout.vertCount; drawCalls++; }
+      for (let i = 0; i < cutoutChunks.length; i++) {
+        const c = cutoutChunks[i];
+        gl.bindVertexArray(c.cutout.vao); gl.drawArrays(gl.TRIANGLES, 0, c.cutout.vertCount); renderedVerts += c.cutout.vertCount; drawCalls++;
+      }
     }
 
     // Passes 4 & 5: Instanced Mobs & Bobbing Items (packed in pure MoonBit)
@@ -1079,58 +1125,33 @@ void main() {
       gl.disable(gl.BLEND);
     }
 
-    // Passes 7 & 8: Back-to-Front Blended Glass & Water Chunks
-    for (const [list, key, mode] of [[glassChunks, "glass", 2.0], [waterChunks, "water", 1.0]]) {
-      if (list.length === 0) continue;
-      list.sort((a, b) => b.distSq - a.distSq);
+    // Passes 7 & 8: Back-to-Front Blended Glass & Water Chunks (zero per-frame array allocations)
+    if (glassChunks.length > 0) {
+      glassChunks.sort((a, b) => b.distSq - a.distSq);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       ensureCutoutProg();
       gl.uniformMatrix4fv(this.chunkCutoutLoc.viewProj, false, viewProj);
-      gl.uniform1f(this.chunkCutoutLoc.passMode, mode);
-      for (const { chunk } of list) { gl.bindVertexArray(chunk[key].vao); gl.drawArrays(gl.TRIANGLES, 0, chunk[key].vertCount); renderedVerts += chunk[key].vertCount; drawCalls++; }
+      gl.uniform1f(this.chunkCutoutLoc.passMode, 2.0);
+      for (let i = 0; i < glassChunks.length; i++) {
+        const buf = glassChunks[i].chunk.glass;
+        gl.bindVertexArray(buf.vao); gl.drawArrays(gl.TRIANGLES, 0, buf.vertCount); renderedVerts += buf.vertCount; drawCalls++;
+      }
+      gl.depthMask(true); gl.disable(gl.BLEND);
+    }
+    if (waterChunks.length > 0) {
+      waterChunks.sort((a, b) => b.distSq - a.distSq);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      ensureCutoutProg();
+      gl.uniformMatrix4fv(this.chunkCutoutLoc.viewProj, false, viewProj);
+      gl.uniform1f(this.chunkCutoutLoc.passMode, 1.0);
+      for (let i = 0; i < waterChunks.length; i++) {
+        const buf = waterChunks[i].chunk.water;
+        gl.bindVertexArray(buf.vao); gl.drawArrays(gl.TRIANGLES, 0, buf.vertCount); renderedVerts += buf.vertCount; drawCalls++;
+      }
       gl.depthMask(true); gl.disable(gl.BLEND);
     }
 
-    // Pass 9: First-person held equipment and blocks
-    const heldGearId = mc_held_gear_id();
-    const heldBlockId = opts.heldBlockId || 0;
-    const progress = opts.swingProgress || 0;
-    const action = progress > 0 ? Math.max(0, GEAR_ACTIONS.indexOf(opts.actionKind || "mine")) : 0;
-    if (heldGearId > 0) {
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
-      gl.useProgram(this.gearProg);
-      gl.uniform1i(this.gearLoc.held, 1);
-      gl.uniform1f(this.gearLoc.daylight, u[31]);
-      gl.uniformMatrix4fv(this.gearLoc.viewProj, false, mc_gear_mvp_mat4(
-        heldGearId, aspect, opts.bobX || 0, opts.bobY || 0, progress, opts.slotPop || 0, timeSec, action,
-      ));
-      for (const id of [heldGearId, GEAR_GLOVE_ID]) {
-        const mesh = this._gearMesh(id);
-        gl.bindVertexArray(mesh.vao);
-        gl.drawArrays(gl.TRIANGLES, 0, mesh.vertCount);
-        drawCalls++;
-      }
-    } else if (heldBlockId > 0) {
-      this._ensureViewmodelMesh(heldBlockId);
-      if (this.viewmodelBuf?.vertCount > 0) {
-        const vmSpec = BLOCK_FACE_TILES[heldBlockId] || BLOCK_FACE_TILES[1];
-        gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-        if (vmSpec.translucent) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
-        ensureCutoutProg();
-        gl.uniformMatrix4fv(this.chunkCutoutLoc.viewProj, false, mc_viewmodel_mvp_mat4(aspect, opts.bobX || 0, opts.bobY || 0, opts.swingProgress || 0, opts.slotPop || 0));
-        gl.uniform3f(this.chunkCutoutLoc.camPos, 0, 0, 0);
-        gl.uniform1f(this.chunkCutoutLoc.dayFactor, Math.max(0.35, dayFactor));
-        gl.uniform1f(this.chunkCutoutLoc.daylight, u[31]);
-        gl.uniform3f(this.chunkCutoutLoc.sunDir, 0.4, 0.8, 0.5);
-        gl.uniform1f(this.chunkCutoutLoc.inWater, 0.0);
-        gl.uniform1f(this.chunkCutoutLoc.passMode, 3.0);
-        gl.bindVertexArray(this.viewmodelBuf.vao); gl.drawArrays(gl.TRIANGLES, 0, this.viewmodelBuf.vertCount);
-        drawCalls++; gl.disable(gl.BLEND);
-      }
-    }
-
-    // Optional v3 Packed-Vertex Terrain Pass (`SC3-B-004`, 8-byte uvec2 VAOs via vertexAttribIPointer)
+    // Optional v3 Packed-Vertex Terrain Pass (`SC3-B-004`, before Pass 9 depth clear)
     let packedDrawCalls = 0;
     if (this.usePackedVertices && this.packedSubchunks.size > 0 && this.chunkPackedProg) {
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
@@ -1148,12 +1169,16 @@ void main() {
       }
     }
 
-    // Real Bloom FBO Pass (`SC3-B-008`, `SC3-B-012`, `SC3-D-008`): bind `_bloomFbo`,
-    // copy scene depth so emissive orbs are properly occluded by opaque terrain, then additively composite.
+    // Real Bloom FBO Pass (`SC3-B-008`, `SC3-B-012`, `SC3-D-008`) — runs BEFORE Pass 9 depth clear
+    // with matching DEPTH24_STENCIL8 blit (0 GL errors) and emissive-only emitters (Moonglows + Shrine Beacons).
     let bloomActive = false;
     if (this.bloomEnabled && this._bloomFbo && this._bloomTex && this._bloomProg && this._bloomVao) {
       try {
-        if (this._bloomDepthRbo && this._bloomWidth === this.canvas.width && this._bloomHeight === this.canvas.height) {
+        let depthBlitted = false;
+        if (this._bloomDepthRbo && this._bloomDepthBlitMode !== "none" && this._bloomWidth === this.canvas.width && this._bloomHeight === this.canvas.height) {
+          if (!this._bloomDepthBlitChecked && typeof gl.getError === "function") {
+            while (gl.getError() !== gl.NO_ERROR) { /* drain prior errors */ }
+          }
           gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
           gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this._bloomFbo);
           gl.blitFramebuffer(
@@ -1161,37 +1186,31 @@ void main() {
             0, 0, this._bloomWidth, this._bloomHeight,
             gl.DEPTH_BUFFER_BIT, gl.NEAREST,
           );
+          if (!this._bloomDepthBlitChecked) {
+            this._bloomDepthBlitChecked = true;
+            const blitErr = typeof gl.getError === "function" ? gl.getError() : gl.NO_ERROR;
+            if (blitErr !== gl.NO_ERROR) {
+              this._bloomDepthBlitMode = "none";
+            } else {
+              depthBlitted = true;
+            }
+          } else {
+            depthBlitted = true;
+          }
         }
         gl.bindFramebuffer(gl.FRAMEBUFFER, this._bloomFbo);
         gl.viewport(0, 0, this._bloomWidth, this._bloomHeight);
         gl.clearColor(0.0, 0.0, 0.0, 0.0);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.enable(gl.DEPTH_TEST);
-        gl.depthFunc(gl.LEQUAL);
+        if (depthBlitted) {
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.enable(gl.DEPTH_TEST);
+          gl.depthFunc(gl.LEQUAL);
+        } else {
+          gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+          gl.disable(gl.DEPTH_TEST);
+        }
         gl.depthMask(false);
         gl.disable(gl.BLEND);
-        // Submit luminous shrine/beacon terrain chunks (thresholded >= 0.85 in extractBright)
-        if (solidChunks.length > 0) {
-          gl.useProgram(this.chunkOpaqueProg);
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
-          for (let i = 0; i < solidChunks.length; i++) {
-            const c = solidChunks[i];
-            gl.bindVertexArray(c.solid.vao);
-            gl.drawArrays(gl.TRIANGLES, 0, c.solid.vertCount);
-            drawCalls++;
-          }
-        }
-        if (cutoutChunks.length > 0) {
-          ensureCutoutProg();
-          gl.uniform1f(this.chunkCutoutLoc.passMode, 4.0);
-          for (let i = 0; i < cutoutChunks.length; i++) {
-            const c = cutoutChunks[i];
-            gl.bindVertexArray(c.cutout.vao);
-            gl.drawArrays(gl.TRIANGLES, 0, c.cutout.vertCount);
-            drawCalls++;
-          }
-        }
         let bloomProgBound = false;
         if (solarPose) {
           const d1 = this._submitMoonglowOrb(1, solarPose, bloomProgBound, viewProj, eye, daylight, fogR, fogG, fogB, fogStart, fogEnd, timeSec, false);
@@ -1202,6 +1221,24 @@ void main() {
           const d2 = this._submitMoonglowOrb(2, lunarPose, bloomProgBound, viewProj, eye, daylight, fogR, fogG, fogB, fogStart, fogEnd, timeSec, false);
           if (d2 > 0) bloomProgBound = true;
           drawCalls += d2;
+        }
+        // 1 instanced draw call for luminous Moonstone Shrine beacon emitters (thresholded >= 0.85)
+        const shrineMesh = this._moonglowMesh(2);
+        if (shrineMesh.vertCount > 0) {
+          if (!bloomProgBound) {
+            gl.useProgram(this.gearProg);
+            gl.uniform1i(this.gearLoc.held, 0);
+            gl.uniformMatrix4fv(this.gearLoc.viewProj, false, viewProj);
+            gl.uniform3fv(this.gearLoc.camPos, eye);
+            gl.uniform1f(this.gearLoc.daylight, daylight);
+            gl.uniform3f(this.gearLoc.fogColor, fogR, fogG, fogB);
+            gl.uniform2f(this.gearLoc.fogRange, fogStart, fogEnd);
+          }
+          gl.bindVertexArray(shrineMesh.vao);
+          gl.bindBuffer(gl.ARRAY_BUFFER, shrineMesh.instVbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, this._shrineBloomInst);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, shrineMesh.vertCount, 4);
+          drawCalls++;
         }
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -1232,6 +1269,47 @@ void main() {
       }
     }
     this._bloomBoundLastFrame = bloomActive;
+
+    // Pass 9: First-person held equipment and blocks
+    const heldGearId = mc_held_gear_id();
+    const heldBlockId = opts.heldBlockId || 0;
+    const progress = opts.swingProgress || 0;
+    const action = progress > 0 ? Math.max(0, GEAR_ACTIONS.indexOf(opts.actionKind || "mine")) : 0;
+    if (heldGearId > 0) {
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
+      gl.useProgram(this.gearProg);
+      gl.uniform1i(this.gearLoc.held, 1);
+      gl.uniform1f(this.gearLoc.daylight, u[31]);
+      gl.uniformMatrix4fv(this.gearLoc.viewProj, false, mc_gear_mvp_mat4(
+        heldGearId, aspect, opts.bobX || 0, opts.bobY || 0, progress, opts.slotPop || 0, timeSec, action,
+      ));
+      this._heldGearIds[0] = heldGearId;
+      for (let gi = 0; gi < 2; gi++) {
+        const mesh = this._gearMesh(this._heldGearIds[gi]);
+        gl.bindVertexArray(mesh.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, mesh.vertCount);
+        drawCalls++;
+      }
+    } else if (heldBlockId > 0) {
+      this._ensureViewmodelMesh(heldBlockId);
+      if (this.viewmodelBuf?.vertCount > 0) {
+        const vmSpec = BLOCK_FACE_TILES[heldBlockId] || BLOCK_FACE_TILES[1];
+        gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+        if (vmSpec.translucent) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
+        ensureCutoutProg();
+        cutoutUniformsSynced = false;
+        gl.uniformMatrix4fv(this.chunkCutoutLoc.viewProj, false, mc_viewmodel_mvp_mat4(aspect, opts.bobX || 0, opts.bobY || 0, opts.swingProgress || 0, opts.slotPop || 0));
+        gl.uniform3f(this.chunkCutoutLoc.camPos, 0, 0, 0);
+        gl.uniform1f(this.chunkCutoutLoc.dayFactor, Math.max(0.35, dayFactor));
+        gl.uniform1f(this.chunkCutoutLoc.daylight, u[31]);
+        gl.uniform3f(this.chunkCutoutLoc.sunDir, 0.4, 0.8, 0.5);
+        gl.uniform1f(this.chunkCutoutLoc.inWater, 0.0);
+        gl.uniform1f(this.chunkCutoutLoc.passMode, 3.0);
+        gl.bindVertexArray(this.viewmodelBuf.vao); gl.drawArrays(gl.TRIANGLES, 0, this.viewmodelBuf.vertCount);
+        drawCalls++; gl.disable(gl.BLEND);
+      }
+    }
 
     gl.depthMask(true); gl.bindVertexArray(null);
     const s = this._renderStats;

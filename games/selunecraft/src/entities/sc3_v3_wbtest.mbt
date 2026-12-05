@@ -126,10 +126,21 @@ test "SC3-C-017 Moonglows spawn within 2 blocks of player" {
   let mg = Moonglows::spawn_at(56.5, 25.0, 56.5)
   assert_true(mg.visible)
   assert_true(mg.distance_to(56.5, 25.0, 56.5) <= MOONGLOW_SPAWN_RADIUS)
+  // Peripheral upper-right spawn offset (screen-right -X, upper +Y) clears center crosshair
+  assert_true(mg.cx < 56.5)
+  assert_true(mg.cy > 25.0)
+  assert_true(mg.phase > 0.0)
 
   // Respawn at a distant coordinate places centre within 2 blocks immediately
   let mg_respawn = Moonglows::spawn_at(-120.25, 32.0, 480.75)
   assert_true(mg_respawn.distance_to(-120.25, 32.0, 480.75) <= MOONGLOW_SPAWN_RADIUS)
+
+  // Scoped hook-bypass helper restores global hook flag cleanly
+  let bypassed = with_moonglow_spawn_hook_disabled(fn() {
+    Moonglows::spawn_at(56.5, 25.0, 56.5)
+  })
+  assert_false(bypassed.visible)
+  assert_true(moonglow_spawn_hook_is_enabled())
 }
 
 ///|

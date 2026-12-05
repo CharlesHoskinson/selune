@@ -16,10 +16,30 @@ pub const MOONGLOW_TRAIL : Double = 2.5
 pub const MOONGLOW_CATCHUP : Double = 24.0
 
 ///|
-const MOONGLOW_SPAWN_OFFSET_Y : Double = 1.0
+/// Peripheral upper-right spawn offset relative to player `(px, py, pz)` so the
+/// Citrine Solar Orb spawns ~30-48 deg off the center crosshair (VLM P2-4) while
+/// keeping both orbiting orbs strictly within `MOONGLOW_SPAWN_RADIUS` (`<= 2.0`).
+const MOONGLOW_SPAWN_OFFSET_X : Double = -0.55
+
+///|
+const MOONGLOW_SPAWN_OFFSET_Y : Double = 1.05
+
+///|
+const MOONGLOW_SPAWN_OFFSET_Z : Double = 0.25
+
+///|
+/// Initial orbit phase placing the Citrine Solar Orb in the upper-right peripheral
+/// arc rather than dead-center in front of the player crosshair on spawn.
+const MOONGLOW_SPAWN_PHASE : Double = 1.35
 
 ///|
 let moonglow_spawn_hook_enabled : Ref[Bool] = { val: true }
+
+///|
+/// Returns whether the production `Moonglows::spawn_at` hook is currently enabled.
+pub fn moonglow_spawn_hook_is_enabled() -> Bool {
+  moonglow_spawn_hook_enabled.val
+}
 
 ///|
 /// Enables or disables the production `Moonglows::spawn_at` placement hook.
@@ -27,6 +47,18 @@ let moonglow_spawn_hook_enabled : Ref[Bool] = { val: true }
 /// load, and respawn hooks for `SC3-C-017` negative controls.
 pub fn moonglow_set_spawn_hook_enabled(enabled : Bool) -> Unit {
   moonglow_spawn_hook_enabled.val = enabled
+}
+
+///|
+/// Runs `f` with the production Moonglow spawn hook disabled and guarantees the
+/// previous hook state is restored via `defer` so tests never leak global state.
+pub fn[T] with_moonglow_spawn_hook_disabled(f : () -> T) -> T {
+  let prev = moonglow_spawn_hook_enabled.val
+  moonglow_spawn_hook_enabled.val = false
+  defer {
+    moonglow_spawn_hook_enabled.val = prev
+  }
+  f()
 }
 
 ///|
@@ -62,14 +94,26 @@ pub fn Moonglows::spawn_at(px : Double, py : Double, pz : Double) -> Moonglows {
       collides: false,
     }
   }
-  let sx = if is_finite_f64(px) { px } else { 0.0 }
-  let sy = if is_finite_f64(py) { py + MOONGLOW_SPAWN_OFFSET_Y } else { MOONGLOW_SPAWN_OFFSET_Y }
-  let sz = if is_finite_f64(pz) { pz } else { 0.0 }
+  let sx = if is_finite_f64(px) {
+    px + MOONGLOW_SPAWN_OFFSET_X
+  } else {
+    MOONGLOW_SPAWN_OFFSET_X
+  }
+  let sy = if is_finite_f64(py) {
+    py + MOONGLOW_SPAWN_OFFSET_Y
+  } else {
+    MOONGLOW_SPAWN_OFFSET_Y
+  }
+  let sz = if is_finite_f64(pz) {
+    pz + MOONGLOW_SPAWN_OFFSET_Z
+  } else {
+    MOONGLOW_SPAWN_OFFSET_Z
+  }
   {
     cx: sx,
     cy: sy,
     cz: sz,
-    phase: 0.0,
+    phase: MOONGLOW_SPAWN_PHASE,
     visible: true,
     damageable: false,
     collides: false,
@@ -118,9 +162,9 @@ pub fn Moonglows::step(
   let dz = pz - self.cz
   let dist = (dx * dx + dy * dy + dz * dz).sqrt()
   if !is_finite_f64(dist) {
-    self.cx = px
+    self.cx = px + MOONGLOW_SPAWN_OFFSET_X
     self.cy = py + MOONGLOW_SPAWN_OFFSET_Y
-    self.cz = pz
+    self.cz = pz + MOONGLOW_SPAWN_OFFSET_Z
     return
   }
   if dist <= MOONGLOW_TRAIL {
@@ -128,10 +172,11 @@ pub fn Moonglows::step(
     return
   }
   if dist > MOONGLOW_CATCHUP {
-    // SC3-C-019: Separate catch-up rule beyond 24 blocks returns within <= 2.0 blocks.
-    self.cx = px
+    // SC3-C-019: Separate catch-up rule beyond 24 blocks returns within <= 2.0 blocks
+    // in the peripheral upper-right arc.
+    self.cx = px + MOONGLOW_SPAWN_OFFSET_X
     self.cy = py + MOONGLOW_SPAWN_OFFSET_Y
-    self.cz = pz
+    self.cz = pz + MOONGLOW_SPAWN_OFFSET_Z
     return
   }
   // SC3-C-018: Ordinary follow in (2.5, 24.0] capped at <= 3.0 m/s, stopping at trail boundary.

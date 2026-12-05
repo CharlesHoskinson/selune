@@ -1,8 +1,8 @@
 mars 1.0
 module SeluneCraftV3 version 0.2.0
 source drwatt "requirements.json"
-lean-import SelunecraftV3Lemmas from "../../../spec/SelunecraftV3Lemmas.lean" sha256 "a4da455b9c3c04785300b38e2977276e9f4af0ed876b24454c7b33ab3470a9b7"
-lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "867ea30f32f2a6065d2b2812ae9e342f95bb7d3584dd2860d65f4d4bd9c08e48"
+lean-import SelunecraftV3Lemmas from "../../../spec/SelunecraftV3Lemmas.lean" sha256 "ed36c7fadb47dc895f473e52ec532a38308b0d2db05cb8998adbd8a9a9889f95"
+lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "115a9bf38c582278f0c968548e2bbb1b0786316ce8f97b3c27ea69522be752b0"
 
 -- SelûneCraft v3 ledger with pinned Lean 4.35.0 kernels and Quint 0.35.0 IR artifacts.
 -- All 77 obligation rows (5 model, 72 implementation; 79 total MARS rows with 2 quint blocks)
@@ -28,18 +28,18 @@ quint ChunkPipeline:
 end
 
 quint LunarConduit:
-  file "../../../spec/selunecraft_lunar_conduit.qnt" sha256 "d9ae572aa159d1e2cac4ad24a0eac27657b5bb6aabec6b544262fc263a742a7f"
+  file "../../../spec/selunecraft_lunar_conduit.qnt" sha256 "dc1ffb58bb19574b520960d4ef0650e209788e99d7b4aae92cd2081b2e0a39f2"
   main selunecraft_lunar_conduit
   version "0.35.0"
   checks inv_range, inv_max_over_paths, inv_schedule_independent
-  ir "../../../spec/ir/selunecraft_lunar_conduit.ir.json" sha256 "04ce3d9e2b1c1beca63fa11d1ac520a9e917d221ef75ddfa418fbfced89c1afe"
+  ir "../../../spec/ir/selunecraft_lunar_conduit.ir.json" sha256 "6360887d4fee05e09be96f2ce734d1eb2ec74b8ca4aa8bdd545cae4217b44197"
   witness wit_nonzero_path
   mode simulation
   bounds { max-steps = 40, max-samples = 1000, seed = 7 }
-  mutant "No-decay copy" file "../../../spec/mutants/sc3_conduit_no_decay.qnt" sha256 "de1ffeaf8e8a5432040f9fc22c16704102e933434c720ebbfe3f6d80bb79c133" expect violates inv_max_over_paths
-  mutant "Settled overshoot above 8" file "../../../spec/mutants/sc3_conduit_overshoot.qnt" sha256 "c4b757828476c60598c59ed340e4061ea9dc91afece2ab001c8adc03e5dd2cd5" expect violates inv_range, inv_max_over_paths
-  mutant "Stale strength after cut" file "../../../spec/mutants/sc3_conduit_stale_cut.qnt" sha256 "0ca8fe8239c33775ab153bbac43d77b9d85b063844fa9eb7594427ca82f6ffd1" expect violates inv_max_over_paths
-  mutant "Insertion-order competing edits" file "../../../spec/mutants/sc3_conduit_insertion_order.qnt" sha256 "b5bc3784aa28c4a93dea8747d29223a8f9d53546ac8901dfd9f807137c335d95" expect violates inv_schedule_independent
+  mutant "No-decay copy" file "../../../spec/mutants/sc3_conduit_no_decay.qnt" sha256 "4348711eb5de0e9250f89876d0da77b80f33b7402ece3542bfece8df8e19cdbc" expect violates inv_max_over_paths
+  mutant "Settled overshoot above 8" file "../../../spec/mutants/sc3_conduit_overshoot.qnt" sha256 "9cb421fea4dc7efea182213ce8ad5f4c9d2ace39c574f3db6d2f220d369397ea" expect violates inv_range, inv_max_over_paths
+  mutant "Stale strength after cut" file "../../../spec/mutants/sc3_conduit_stale_cut.qnt" sha256 "a355bc8495f08e7d81719dde1c403cece635dd88367185f8b5481d6031f1e27c" expect violates inv_max_over_paths
+  mutant "Insertion-order competing edits" file "../../../spec/mutants/sc3_conduit_insertion_order.qnt" sha256 "c6e6fa9972a38cc51454f5dd14586158f4a3fa154dbaba8c601d7a85d69ac32e" expect violates inv_schedule_independent
   models inv_range SC3_C_004_model
   models inv_max_over_paths SC3_C_004_model
   models inv_schedule_independent SC3_C_005_model

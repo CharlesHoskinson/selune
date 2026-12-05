@@ -671,7 +671,6 @@ fn create_engine_state(
     mode.to_name(),
   )
   let v3_streamer = ChunkStreamer::new(settings=StreamSettings::default())
-  let _ = v3_streamer.on_open(chunk_key_from_world_pos(p.x, p.z))
   {
     world: w,
     player: p,
@@ -3074,6 +3073,15 @@ pub fn mc_step(
           p.z = prev_pz
           p.vx = 0.0
           p.vz = 0.0
+        } else if p.x < 0.0 || p.x >= 112.0 || p.z < 0.0 || p.z >= 112.0 {
+          // Safe v3 terrain surface support outside legacy 7x7 bounds (prevents void fall to y = -64)
+          let surf_y = v3_surface_height_at(st, p.x, p.z)
+          if p.y < surf_y {
+            p.y = surf_y
+            p.vy = 0.0
+            p.on_ground = true
+            p.last_landed_fall = 0.0
+          }
         }
       }
       if !was_in_water && p.in_water {
@@ -3282,10 +3290,12 @@ pub fn mc_step(
     if !st.v3_conduits.is_settled() {
       st.v3_conduits.apply_tick([])
     }
-    let _ = st.v3_streamer.update(
-      chunk_key_from_world_pos(p.x, p.z),
-      st.v3_streamer.settings(),
-    )
+    if st.v3_mode_enabled {
+      let _ = st.v3_streamer.update(
+        chunk_key_from_world_pos(p.x, p.z),
+        st.v3_streamer.settings(),
+      )
+    }
     st.v3_alloc_tracker.begin_frame_alloc_check()
     st.v3_batcher.begin_frame()
     let _ = st.v3_batcher.finalize_batches()
@@ -7326,6 +7336,46 @@ fn ensure_v3_chunk_loaded(
 }
 
 ///|
+fn evict_v3_chunk_if_unloaded(
+  st : EngineState,
+  skey : StreamChunkKey,
+) -> Bool {
+  // Validate eviction against active residency so re-loaded chunks are never dropped
+  if st.v3_streamer.is_loaded(skey) || st.v3_streamer.is_resident(skey) {
+    return false
+  }
+  st.v3_world_chunks.remove(skey)
+  for sy in 0..<8 {
+    let pkey : @render_math.SubchunkKey = { cx: skey.cx, cy: sy, cz: skey.cz }
+    st.v3_portals.states.remove(pkey)
+    st.v3_portals.meshed.remove(pkey)
+  }
+  true
+}
+
+///|
+fn v3_surface_height_at(st : EngineState, wx : Double, wz : Double) -> Double {
+  let skey = chunk_key_from_world_pos(wx, wz)
+  let chunk = ensure_v3_chunk_loaded(st, skey.cx, skey.cz)
+  let bx = @math.floor(wx).to_int64()
+  let bz = @math.floor(wz).to_int64()
+  let lx = @world.floor_mod_16(bx)
+  let lz = @world.floor_mod_16(bz)
+  let mut top_y = 18
+  for sy = 7; sy >= 0; sy = sy - 1 {
+    let sub = chunk.subchunk(sy)
+    for ly = 15; ly >= 0; ly = ly - 1 {
+      let (bid, _) = sub.get(lx, ly, lz)
+      if bid.to_int() != @world.BLOCK_AIR {
+        top_y = sy * 16 + ly + 1
+        return top_y.to_double()
+      }
+    }
+  }
+  top_y.to_double()
+}
+
+///|
 /// Steps the live v3 signed-key `ChunkStreamer`, generates bounded missing chunks into
 /// `st.v3_world_chunks`, populates `st.v3_portals`, evicts out-of-range clean chunks,
 /// and returns JSON telemetry.
@@ -7343,8 +7393,9 @@ pub fn mc_v3_stream_step(px : Double, pz : Double) -> String {
     generated = generated + 1
   }
   for skey in st.v3_streamer.drain_pending_evicts(64) {
-    st.v3_world_chunks.remove(skey)
-    evicted = evicted + 1
+    if evict_v3_chunk_if_unloaded(st, skey) {
+      evicted = evicted + 1
+    }
   }
   let buf = StringBuilder(capacity=192)
   buf.write_string("{\"resident\":")
@@ -7414,15 +7465,17 @@ pub fn mc_v3_packed_mesh_bytes(cx : Int32, cz : Int32, sub_y : Int32) -> Bytes {
 pub fn mc_v3_enable_mode(enabled : Bool) -> String {
   let st = get_or_init_state()
   st.v3_mode_enabled = enabled
-  let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
-  let _ = st.v3_streamer.update(ck, st.v3_streamer.settings())
-  for item in st.v3_streamer.drain_pending_loads(9) {
-    let (skey, res) = item
-    let _ = ensure_v3_chunk_loaded(st, skey.cx, skey.cz)
-    let _ = st.v3_streamer.mark_loaded(skey, res)
-  }
-  for skey in st.v3_streamer.drain_pending_evicts(64) {
-    st.v3_world_chunks.remove(skey)
+  if st.v3_mode_enabled {
+    let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
+    let _ = st.v3_streamer.update(ck, st.v3_streamer.settings())
+    for item in st.v3_streamer.drain_pending_loads(9) {
+      let (skey, res) = item
+      let _ = ensure_v3_chunk_loaded(st, skey.cx, skey.cz)
+      let _ = st.v3_streamer.mark_loaded(skey, res)
+    }
+    for skey in st.v3_streamer.drain_pending_evicts(64) {
+      let _ = evict_v3_chunk_if_unloaded(st, skey)
+    }
   }
   let buf = StringBuilder(capacity=192)
   buf.write_string("{\"v3Mode\":")
@@ -7462,6 +7515,12 @@ pub fn mc_v3_move_to_chunk(cx : Int32, cz : Int32) -> String {
   let target_key : StreamChunkKey = { cx, cz }
   let _ = st.v3_streamer.update(target_key, st.v3_streamer.settings())
   let target_chunk = ensure_v3_chunk_loaded(st, cx, cz)
+  if wx < 0.0 || wx >= 112.0 || wz < 0.0 || wz >= 112.0 {
+    let surf_y = v3_surface_height_at(st, wx, wz)
+    st.player.y = surf_y
+    st.player.vy = 0.0
+    st.player.on_ground = true
+  }
   if st.v3_streamer.residency_of(target_key) is Some(target_res) {
     let _ = st.v3_streamer.mark_loaded(target_key, target_res)
   }
@@ -7471,7 +7530,7 @@ pub fn mc_v3_move_to_chunk(cx : Int32, cz : Int32) -> String {
     let _ = st.v3_streamer.mark_loaded(skey, res)
   }
   for skey in st.v3_streamer.drain_pending_evicts(64) {
-    st.v3_world_chunks.remove(skey)
+    let _ = evict_v3_chunk_if_unloaded(st, skey)
   }
   let buf = StringBuilder(capacity=256)
   buf.write_string("{\"cx\":")

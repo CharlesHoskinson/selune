@@ -2,7 +2,7 @@ mars 1.0
 module SeluneCardanoConway version 0.3.0
 source drwatt "requirements.json"
 lean-import CardanoConwayProofs from "../../../spec/cardano_conway_proofs.lean" sha256 "d0baf49dce335b86797796c2feb6b6e802416199434817782b5cebcbccadcfcf"
-lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "867ea30f32f2a6065d2b2812ae9e342f95bb7d3584dd2860d65f4d4bd9c08e48"
+lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "115a9bf38c582278f0c968548e2bbb1b0786316ce8f97b3c27ea69522be752b0"
 
 constants ConwayLeanNumerals:
   math 0, 1, 2, 3, 7, 42, 61, 63

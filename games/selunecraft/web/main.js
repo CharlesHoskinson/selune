@@ -51,9 +51,12 @@ async function initV3StreamingAdapters(worldId, seedStr = null) {
   }
   try {
     if (typeof Worker === "function") {
+      if (v3GenClient && typeof v3GenClient.terminate === "function") {
+        v3GenClient.terminate();
+      }
       const seedParts = splitSeedU64(seedStr ?? state?.seed ?? currentSeed ?? "42");
       v3GenClient = new GenWorkerClient({
-        workerUrl: new URL("./gen_worker.js", import.meta.url),
+        workerUrl: new URL("./gen_worker.js?v=20261205rc3", import.meta.url),
         worldId: wid,
         seedLo: seedParts.lo,
         seedHi: seedParts.hi,
@@ -641,7 +644,9 @@ function syncAudioButtonLabel() {
   const enabled = playing && !audio.muted && settings.volMaster > 0;
   const activeMusic = st.kind === "verified" || st.kind === "direct_unverified";
   if (els.audioUnlockBanner) {
-    const show = Boolean(enabled && st.showBanner && st.banner);
+    // Avoid duplicate Enable Music button when top-right #btn-enable-music is already visible (VLM P3-6)
+    const hasTopPill = Boolean(els.btnEnableMusic && !els.btnEnableMusic.classList.contains("hidden"));
+    const show = Boolean(!hasTopPill && enabled && st.showBanner && st.banner);
     els.audioUnlockBanner.classList.toggle("hidden", !show);
     if (show && els.audioUnlockBanner.textContent !== st.banner) {
       els.audioUnlockBanner.textContent = st.banner;
@@ -804,6 +809,7 @@ function syncLoadedWorld({ seed, mode, difficulty, yaw, pitch, worldHashHex } = 
     syncAudioListener(state, mbt.mc_cam_yaw(), mbt.mc_cam_pitch());
   }
   if (state?.seed) { currentSeed = normalizeSeedString(state.seed, currentSeed); syncWorldCreationControls(); }
+  void initV3StreamingAdapters(state?.worldId || currentSeed, state?.seed || currentSeed);
   ui?.fetchInventory();
   selectSlot(state?.slot || 0, true);
   if (worldHashHex) {
@@ -879,6 +885,7 @@ function initWorld(seed, launchOpts = null) {
   resetInputOwnership("init_world", { clearZombie: true });
   state = JSON.parse(mbt.mc_new_world_with_journey(hi, lo, currentGameMode === "creative" ? 1 : 0, currentDifficulty === "astral" ? 1 : 0));
   if (state?.seed) currentSeed = normalizeSeedString(state.seed, currentSeed);
+  void initV3StreamingAdapters(state?.worldId || currentSeed, state?.seed || currentSeed);
   syncWorldCreationControls();
   const initYaw = state.yaw ?? 0.0, initPitch = state.pitch ?? -0.15;
   mbt.mc_cam_set_angles(initYaw, initPitch);
@@ -1542,7 +1549,27 @@ function handlePointerMove(e, isSyntheticMouse = false) {
     releaseUnlockedPointer("buttons_mismatch", { clearCombat: true });
     return;
   }
-  if (unlockedMineStarted) return;
+  if (unlockedMineStarted) {
+    // Recover left-drag look when a slow frame caused unlockedMineTimer to fire before queued pointermove arrived (VLM P1-3)
+    for (let i = 0; i < list.length; i++) {
+      const ev = list[i];
+      const cx = ev.clientX, cy = ev.clientY;
+      if (!Number.isFinite(cx) || !Number.isFinite(cy)) continue;
+      const dx = cx - lastDragX, dy = cy - lastDragY;
+      lastDragX = cx;
+      lastDragY = cy;
+      dragTotalDist += Math.hypot(dx, dy);
+      if (dragTotalDist >= DRAG_THRESHOLD_PX) {
+        unlockedMineStarted = false;
+        dragEngaged = true;
+        activePressKind = "Drag";
+        cancelUnlockedMineTimer();
+        try { mbt.mc_break_end?.(); } catch {}
+        applyUnlockedDragDelta(dx, dy, now);
+      }
+    }
+    return;
+  }
 
   for (let i = 0; i < list.length; i++) {
     const ev = list[i];
@@ -2192,8 +2219,18 @@ function tick(now) {
   streamDirtyChunks(startup ? 6 : 3, startup ? 6.0 : 3.5);
   if (renderer && state) {
     renderer.stepParticles(dtSec);
-    if (state.v3Mode && typeof mbt.mc_v3_stream_step === "function") {
-      mbt.mc_v3_stream_step(state.x, state.z);
+    if (state.v3Mode) {
+      const brandEl = document.getElementById("hud-brand-tag");
+      if (brandEl && brandEl.textContent !== "v3 · MoonBit") brandEl.textContent = "v3 · MoonBit";
+      if (typeof mbt.mc_v3_stream_step === "function") {
+        mbt.mc_v3_stream_step(state.x, state.z);
+        if (v3GenClient && typeof v3GenClient.requestChunk === "function" && state.v3PendingLoads > 0) {
+          const pcx = Math.floor((state.x || 0) / 16);
+          const pcz = Math.floor((state.z || 0) / 16);
+          const wid = String(v3GenClient.worldId || state?.worldId || currentSeed || "default");
+          void v3GenClient.requestChunk(wid, pcx, pcz, 1n).catch(() => {});
+        }
+      }
     }
     _renderOpts.yaw = mbt.mc_cam_yaw();
     _renderOpts.pitch = mbt.mc_cam_pitch();

@@ -844,12 +844,24 @@ def hash3d_u64 (seed : UInt64) (x y z : Int) : UInt64 :=
   let h1 := hash2d_u64 seed x z
   splitmix64 (h1 ^^^ (UInt64.ofInt y * 0xBF58476D1CE4E5B9))
 
-/-- Pure column-noise hash keyed strictly by `(seed, gen_version, pack_digest_lo, wx, wz)`,
-    combining `chunk_digest.mbt:67-71` effective-seed mixing with `noise.mbt:47-50` `hash2d_u64`. -/
+def GEN_VERSION_V3 : UInt32 := 1
+
+/-- Exact `effective_seed` matching `games/selunecraft/src/world/chunk_digest.mbt:154-174`:
+    returns `seed` directly on the default v3 builtin pack fast path
+    (`gen_version = GEN_VERSION_V3 ∧ is_default_pack = true`), and otherwise mixes
+    `(seed, gen_version, pack_digest_lo)` through `splitmix64`. -/
+def effective_seed (seed : UInt64) (gen_version : UInt32) (pack_digest_lo : UInt64)
+    (is_default_pack : Bool) : UInt64 :=
+  if gen_version == GEN_VERSION_V3 && is_default_pack then
+    seed
+  else
+    splitmix64 (seed ^^^ (gen_version.toUInt64 * 0x9E3779B97F4A7C15) ^^^ pack_digest_lo)
+
+/-- Pure column-noise hash keyed strictly by `(seed, gen_version, pack_digest_lo, is_default_pack, wx, wz)`,
+    combining `chunk_digest.mbt:154-174` (`effective_seed`) with `noise.mbt:47-50` (`hash2d_u64`). -/
 def column_noise (seed : UInt64) (gen_version : UInt32) (pack_digest_lo : UInt64)
-    (wx wz : Int) : UInt64 :=
-  let eff := splitmix64 (seed ^^^ (gen_version.toUInt64 * 0x9E3779B97F4A7C15) ^^^ pack_digest_lo)
-  hash2d_u64 eff wx wz
+    (is_default_pack : Bool) (wx wz : Int) : UInt64 :=
+  hash2d_u64 (effective_seed seed gen_version pack_digest_lo is_default_pack) wx wz
 
 private theorem uint64_eq_of_testBit (a b : UInt64)
     (h : ∀ i, i < 64 → a.toNat.testBit i = b.toNat.testBit i) : a = b := by
@@ -987,65 +999,68 @@ theorem chunk_gen_order_independent {α β : Type} [DecidableEq α]
       lookup_assoc (ys.map (fun c => (c, f c))) k := by
   rw [lookup_assoc_map_eq f xs k hx, lookup_assoc_map_eq f ys k hy]
 
-/-- SC3-A-002 pure column-noise determinism: identical `(seed, gen_version, pack_digest_lo, wx, wz)`
-    inputs always produce bit-identical `UInt64` outputs on the exact `noise.mbt` kernel. -/
+/-- SC3-A-002 pure column-noise determinism: identical
+    `(seed, gen_version, pack_digest_lo, is_default_pack, wx, wz)` inputs always produce
+    bit-identical `UInt64` outputs on the exact `chunk_digest.mbt` + `noise.mbt` kernel. -/
 theorem column_noise_deterministic
-    (s1 s2 : UInt64) (v1 v2 : UInt32) (p1 p2 : UInt64) (x1 x2 z1 z2 : Int)
-    (hs : s1 = s2) (hv : v1 = v2) (hp : p1 = p2) (hx : x1 = x2) (hz : z1 = z2) :
-    column_noise s1 v1 p1 x1 z1 = column_noise s2 v2 p2 x2 z2 := by
-  subst hs; subst hv; subst hp; subst hx; subst hz; rfl
+    (s1 s2 : UInt64) (v1 v2 : UInt32) (p1 p2 : UInt64) (d1 d2 : Bool) (x1 x2 z1 z2 : Int)
+    (hs : s1 = s2) (hv : v1 = v2) (hp : p1 = p2) (hd : d1 = d2) (hx : x1 = x2) (hz : z1 = z2) :
+    column_noise s1 v1 p1 d1 x1 z1 = column_noise s2 v2 p2 d2 x2 z2 := by
+  subst hs; subst hv; subst hp; subst hd; subst hx; subst hz; rfl
 
 /-- SC3-A-002 column-noise request-order independence: generating columns in any
     two request orders `xs` and `ys` yields identical `UInt64` `column_noise` for every shared `(wx, wz)`. -/
 theorem column_noise_order_independent
-    (seed : UInt64) (gen_version : UInt32) (pack_digest_lo : UInt64)
+    (seed : UInt64) (gen_version : UInt32) (pack_digest_lo : UInt64) (is_default_pack : Bool)
     (xs ys : List (Int × Int)) (coord : Int × Int)
     (hx : coord ∈ xs) (hy : coord ∈ ys) :
-    lookup_assoc (xs.map (fun c => (c, column_noise seed gen_version pack_digest_lo c.1 c.2))) coord =
-      lookup_assoc (ys.map (fun c => (c, column_noise seed gen_version pack_digest_lo c.1 c.2))) coord := by
+    lookup_assoc (xs.map (fun c => (c, column_noise seed gen_version pack_digest_lo is_default_pack c.1 c.2))) coord =
+      lookup_assoc (ys.map (fun c => (c, column_noise seed gen_version pack_digest_lo is_default_pack c.1 c.2))) coord := by
   have h1 := lookup_assoc_map_eq
-    (fun c : Int × Int => column_noise seed gen_version pack_digest_lo c.1 c.2) xs coord hx
+    (fun c : Int × Int => column_noise seed gen_version pack_digest_lo is_default_pack c.1 c.2) xs coord hx
   have h2 := lookup_assoc_map_eq
-    (fun c : Int × Int => column_noise seed gen_version pack_digest_lo c.1 c.2) ys coord hy
+    (fun c : Int × Int => column_noise seed gen_version pack_digest_lo is_default_pack c.1 c.2) ys coord hy
   exact h1.trans h2.symm
 
-/-- SC3-A-002 non-vacuity sensitivity witness on the exact `UInt64` `splitmix64` + `hash2d_u64`
-    kernel: changing seed, version, pack digest, or column coordinate (including negative
-    coordinates) strictly changes the `column_noise` output. Proved algebraically via
-    `splitmix64_injective` (zero `maxRecDepth` override). -/
+/-- SC3-A-002 non-vacuity sensitivity witness on the exact `effective_seed` + `splitmix64` + `hash2d_u64`
+    kernel (covering both the default fast path `is_default_pack = true` and the mixed path
+    `is_default_pack = false`): changing seed, version, pack digest, or column coordinate
+    strictly changes the `column_noise` output. Proved algebraically via `splitmix64_injective`. -/
 theorem column_noise_sensitivity_witness :
-    column_noise 1 1 0 0 0 ≠ column_noise 2 1 0 0 0 ∧
-    column_noise 1 1 0 0 0 ≠ column_noise 1 2 0 0 0 ∧
-    column_noise 1 1 0 0 0 ≠ column_noise 1 1 1 0 0 ∧
-    column_noise 1 1 0 0 0 ≠ column_noise 1 1 0 (-1) 0 ∧
-    column_noise 1 1 0 0 0 ≠ column_noise 1 1 0 0 1 := by
-  have h_eff : ∀ a b : UInt64, a ≠ b →
-      hash2d_u64 (splitmix64 a) 0 0 ≠ hash2d_u64 (splitmix64 b) 0 0 := by
-    intro a b hne heq
+    column_noise 1 1 0 true 0 0 ≠ column_noise 2 1 0 true 0 0 ∧
+    column_noise 1 2 0 false 0 0 ≠ column_noise 1 3 0 false 0 0 ∧
+    column_noise 1 1 0 false 0 0 ≠ column_noise 1 1 1 false 0 0 ∧
+    column_noise 1 1 0 true 0 0 ≠ column_noise 1 1 0 true (-1) 0 ∧
+    column_noise 1 1 0 true 0 0 ≠ column_noise 1 1 0 true 0 1 := by
+  have h_seed : ∀ e1 e2 : UInt64, e1 ≠ e2 →
+      hash2d_u64 e1 0 0 ≠ hash2d_u64 e2 0 0 := by
+    intro e1 e2 hne heq
     unfold hash2d_u64 at heq
     have h1 := splitmix64_injective _ _ heq
     have h2 := uint64_xor_right_injective (UInt64.ofInt 0 * 0x94D049BB133111EB) _ _ h1
     have h3 := splitmix64_injective _ _ h2
     have h4 := uint64_xor_right_injective (UInt64.ofInt 0 * 0xD1B54A32D192ED03) _ _ h3
-    exact hne (splitmix64_injective _ _ h4)
+    exact hne h4
+  have h_mixed : ∀ a b : UInt64, a ≠ b →
+      hash2d_u64 (splitmix64 a) 0 0 ≠ hash2d_u64 (splitmix64 b) 0 0 := by
+    intro a b hne
+    exact h_seed _ _ (fun h => hne (splitmix64_injective _ _ h))
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · exact h_eff _ _ (by decide)
-  · exact h_eff _ _ (by decide)
-  · exact h_eff _ _ (by decide)
+  · exact h_seed 1 2 (by decide)
+  · exact h_mixed _ _ (by decide)
+  · exact h_mixed _ _ (by decide)
   · intro heq
-    unfold column_noise hash2d_u64 at heq
+    unfold column_noise effective_seed hash2d_u64 at heq
     have h1 := splitmix64_injective _ _ heq
     have h2 := uint64_xor_right_injective (UInt64.ofInt 0 * 0x94D049BB133111EB) _ _ h1
     have h3 := splitmix64_injective _ _ h2
-    have h4 : (UInt64.ofInt 0 * 0xD1B54A32D192ED03) = (UInt64.ofInt (-1) * 0xD1B54A32D192ED03) := by
-      have hcomm : ∀ x y z : UInt64, x ^^^ y = x ^^^ z → y = z := by
-        intro x y z hxy
-        have h' : y ^^^ x = z ^^^ x := by rw [UInt64.xor_comm y x, UInt64.xor_comm z x]; exact hxy
-        exact uint64_xor_right_injective x y z h'
-      exact hcomm _ _ _ h3
-    exact absurd h4 (by decide)
+    have hcomm : ∀ x y z : UInt64, x ^^^ y = x ^^^ z → y = z := by
+      intro x y z hxy
+      have h' : y ^^^ x = z ^^^ x := by rw [UInt64.xor_comm y x, UInt64.xor_comm z x]; exact hxy
+      exact uint64_xor_right_injective x y z h'
+    exact absurd (hcomm _ _ _ h3) (by decide)
   · intro heq
-    unfold column_noise hash2d_u64 at heq
+    unfold column_noise effective_seed hash2d_u64 at heq
     have h1 := splitmix64_injective _ _ heq
     have hcomm : ∀ x y z : UInt64, x ^^^ y = x ^^^ z → y = z := by
       intro x y z hxy

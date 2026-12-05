@@ -127,18 +127,21 @@ module selunecraft_lunar_conduit_core {
     relaxOnce(pr, sr, r7)
   }
 
+  // Whole-node replacement matching `src/survival/conduit.mbt:132-165,321-349`:
+  //   EDIT_CUT (1)     -> None          (present = false, isSource = false)
+  //   EDIT_PLACE (2)   -> Wire          (present = true,  isSource = false)
+  //   EDIT_SRC_OFF (3) -> Switch(false) (present = true,  isSource = false)
+  //   EDIT_SRC_ON (4)  -> Source(8)     (present = true,  isSource = true)
   pure def applyEditsPresent(pr: int -> bool, edits: List[Edit]): int -> bool =
     edits.foldl(pr, (acc, e) =>
       if (e.kind == EDIT_CUT) acc.set(e.pos, false)
-      else if (e.kind == EDIT_PLACE or e.kind == EDIT_SRC_ON) acc.set(e.pos, true)
-      else acc
+      else acc.set(e.pos, true)
     )
 
   pure def applyEditsSource(sr: int -> bool, edits: List[Edit]): int -> bool =
     edits.foldl(sr, (acc, e) =>
-      if (e.kind == EDIT_CUT or e.kind == EDIT_SRC_OFF) acc.set(e.pos, false)
-      else if (e.kind == EDIT_SRC_ON) acc.set(e.pos, true)
-      else acc
+      if (e.kind == EDIT_SRC_ON) acc.set(e.pos, true)
+      else acc.set(e.pos, false)
     )
 
   // =========================================================================

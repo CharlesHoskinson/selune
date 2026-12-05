@@ -417,27 +417,78 @@ export function createMemoryRegionRoot() {
 const REGION_LOCK_QUEUES = new Map();
 const DEFAULT_LOCK_TIMEOUT_MS = 15000;
 
-function runWithTimeout(promiseFactory, timeoutMs, label) {
+function createLockTimeoutError(ms, label) {
+  const err = new Error(`OPFS region lock timed out after ${ms}ms (${label})`);
+  err.code = "OPFS_LOCK_TIMEOUT";
+  err.isTimeout = true;
+  return err;
+}
+
+/**
+ * Runs `promiseFactory(lockCtrl)` with a timeout that ONLY fires BEFORE
+ * `lockCtrl.enterCommitPhase()` is called (i.e. before `writable.close()` starts).
+ * Once `enterCommitPhase()` succeeds, the timeout timer is disarmed so the
+ * Web Lock and in-process region queue remain held until `close()` settles,
+ * preventing a late-completing close from rolling back a newer durable revision.
+ */
+function runWithPreCommitTimeout(promiseFactory, timeoutMs, label) {
   const ms = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_LOCK_TIMEOUT_MS;
-  const controller = typeof AbortController === "function" ? new AbortController() : { signal: { aborted: false, reason: null, addEventListener() {}, removeEventListener() {} }, abort(r) { this.signal.aborted = true; this.signal.reason = r; } };
+  const controller =
+    typeof AbortController === "function"
+      ? new AbortController()
+      : {
+          signal: { aborted: false, reason: null, addEventListener() {}, removeEventListener() {} },
+          abort(r) {
+            this.signal.aborted = true;
+            this.signal.reason = r;
+          },
+        };
   let timer = null;
+  let committed = false;
+  let settled = false;
+
+  const cancelTimer = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+
   const timeoutPromise = new Promise((_, reject) => {
     timer = setTimeout(() => {
-      const err = new Error(`OPFS region lock timed out after ${ms}ms (${label})`);
+      timer = null;
+      if (committed || settled) return;
+      const err = createLockTimeoutError(ms, label);
       controller.abort(err);
       reject(err);
     }, ms);
-    if (timer && typeof timer.unref === "function") timer.unref();
   });
+
+  const lockCtrl = {
+    signal: controller.signal,
+    enterCommitPhase() {
+      if (controller.signal.aborted) return false;
+      committed = true;
+      cancelTimer();
+      return true;
+    },
+    get inCommitPhase() {
+      return committed;
+    },
+  };
+
   let workPromise;
   try {
-    workPromise = Promise.resolve().then(() => promiseFactory(controller.signal));
+    workPromise = Promise.resolve().then(() => promiseFactory(lockCtrl));
   } catch (err) {
-    if (timer !== null) clearTimeout(timer);
+    settled = true;
+    cancelTimer();
     return Promise.reject(err);
   }
+
   return Promise.race([workPromise, timeoutPromise]).finally(() => {
-    if (timer !== null) clearTimeout(timer);
+    settled = true;
+    cancelTimer();
   });
 }
 
@@ -492,19 +543,22 @@ export class OpfsRegionStore {
     const timeoutMs = this._lockTimeoutMs;
     const execLocked = () => {
       if (this._useWebLocks) {
-        return runWithTimeout(
-          (outerSignal) =>
+        return runWithPreCommitTimeout(
+          (outerCtrl) =>
             navigator.locks.request(key, () => {
-              if (outerSignal?.aborted) {
-                throw outerSignal.reason || new Error(`OPFS region lock aborted (${key})`);
+              if (outerCtrl.signal.aborted) {
+                throw outerCtrl.signal.reason || createLockTimeoutError(timeoutMs, key);
               }
-              return runWithTimeout((innerSignal) => fn(innerSignal), timeoutMs, key);
+              // Web Lock acquired: disarm acquisition timeout so inner pre-commit
+              // barrier holds the lock until any in-flight writable.close() settles.
+              outerCtrl.enterCommitPhase();
+              return runWithPreCommitTimeout((innerCtrl) => fn(innerCtrl), timeoutMs, key);
             }),
           timeoutMs,
           key,
         );
       }
-      return runWithTimeout((signal) => fn(signal), timeoutMs, key);
+      return runWithPreCommitTimeout((lockCtrl) => fn(lockCtrl), timeoutMs, key);
     };
     const prev = REGION_LOCK_QUEUES.get(key) || Promise.resolve();
     const run = prev.then(execLocked, execLocked);
@@ -535,7 +589,12 @@ export class OpfsRegionStore {
     }
   }
 
-  async _writeRegionFile(rx, rz, chunksMap, quarantined, signal = null) {
+  async _writeRegionFile(rx, rz, chunksMap, quarantined, lockCtrl = null) {
+    const signal = lockCtrl && "signal" in lockCtrl ? lockCtrl.signal : lockCtrl;
+    const enterCommitPhase =
+      lockCtrl && typeof lockCtrl.enterCommitPhase === "function"
+        ? () => lockCtrl.enterCommitPhase()
+        : () => !(signal && signal.aborted);
     const checkAborted = () => {
       if (signal?.aborted) {
         throw signal.reason || new Error(`OPFS region write aborted (${rx},${rz})`);
@@ -547,8 +606,9 @@ export class OpfsRegionStore {
     const fh = await this.regionsDir.getFileHandle(fileName, { create: true });
     checkAborted();
     const writable = await fh.createWritable();
+    let closeStarted = false;
     const onAbort = () => {
-      if (typeof writable.abort === "function") {
+      if (!closeStarted && typeof writable.abort === "function") {
         writable.abort().catch(() => {});
       }
     };
@@ -558,10 +618,16 @@ export class OpfsRegionStore {
     try {
       checkAborted();
       await writable.write(encoded);
-      checkAborted();
+      // Enter commit phase BEFORE calling writable.close():
+      // - If already timed out, abort and never invoke close().
+      // - Otherwise disarm timeout so the lock stays held until close() settles!
+      if (!enterCommitPhase()) {
+        throw signal?.reason || new Error(`OPFS region write aborted before close (${rx},${rz})`);
+      }
+      closeStarted = true;
       await writable.close();
     } catch (err) {
-      if (typeof writable.abort === "function") {
+      if (!closeStarted && typeof writable.abort === "function") {
         await writable.abort().catch(() => {});
       }
       throw err;
@@ -634,45 +700,57 @@ export class OpfsRegionStore {
     const [rx, rz] = regionOf(x, z);
     const key = chunkCoordKey(x, z);
 
-    return this._withRegionLock(rx, rz, async (signal) => {
-      try {
-        if (signal?.aborted) {
-          throw signal.reason || new Error("OPFS region write aborted before read");
-        }
-        const res = await this._readRegionFile(rx, rz);
-        if (signal?.aborted) {
-          throw signal.reason || new Error("OPFS region write aborted after read");
-        }
-        if (!res.ok) {
-          return { status: "failed", durableRevision: this.durableRevision(x, z), error: res.error };
-        }
-        if (res.quarantined.length > 0) this._recordQuarantined(res.quarantined);
+    const toFailedResult = (err) => {
+      const isTimeout = Boolean(err?.isTimeout || err?.code === "OPFS_LOCK_TIMEOUT");
+      return {
+        status: "failed",
+        reason: isTimeout ? "timeout" : "error",
+        durableRevision: this.durableRevision(x, z),
+        error: String(err?.message || err),
+      };
+    };
 
-        const existing = res.chunks.get(key) || null;
-        const durableRev = existing ? existing.revision : (this._durableRevisions.get(key) ?? 0n);
-
-        if (rev < durableRev) {
-          return { status: "rejected_stale", durableRevision: durableRev };
-        }
-        if (existing && rev === durableRev) {
-          if (bytesEqual(existing.bytes, payload)) {
-            if (!signal?.aborted) this._durableRevisions.set(key, durableRev);
-            return { status: "durable", durableRevision: durableRev, unchanged: true };
+    try {
+      return await this._withRegionLock(rx, rz, async (lockCtrl) => {
+        const signal = lockCtrl?.signal || null;
+        try {
+          if (signal?.aborted) {
+            throw signal.reason || new Error("OPFS region write aborted before read");
           }
-          return { status: "rejected_conflict", durableRevision: durableRev };
-        }
+          const res = await this._readRegionFile(rx, rz);
+          if (signal?.aborted) {
+            throw signal.reason || new Error("OPFS region write aborted after read");
+          }
+          if (!res.ok) {
+            return { status: "failed", reason: "read_error", durableRevision: this.durableRevision(x, z), error: res.error };
+          }
+          if (res.quarantined.length > 0) this._recordQuarantined(res.quarantined);
 
-        res.chunks.set(key, { cx: x, cz: z, revision: rev, bytes: payload });
-        const keptQuarantined = res.quarantined.filter((q) => !(q.cx === x && q.cz === z));
-        await this._writeRegionFile(rx, rz, res.chunks, keptQuarantined, signal);
-        if (signal?.aborted) {
-          throw signal.reason || new Error("OPFS region write aborted after publish");
+          const existing = res.chunks.get(key) || null;
+          const durableRev = existing ? existing.revision : (this._durableRevisions.get(key) ?? 0n);
+
+          if (rev < durableRev) {
+            return { status: "rejected_stale", durableRevision: durableRev };
+          }
+          if (existing && rev === durableRev) {
+            if (bytesEqual(existing.bytes, payload)) {
+              if (!signal?.aborted) this._durableRevisions.set(key, durableRev);
+              return { status: "durable", durableRevision: durableRev, unchanged: true };
+            }
+            return { status: "rejected_conflict", durableRevision: durableRev };
+          }
+
+          res.chunks.set(key, { cx: x, cz: z, revision: rev, bytes: payload });
+          const keptQuarantined = res.quarantined.filter((q) => !(q.cx === x && q.cz === z));
+          await this._writeRegionFile(rx, rz, res.chunks, keptQuarantined, lockCtrl);
+          this._durableRevisions.set(key, rev);
+          return { status: "durable", durableRevision: rev, unchanged: false };
+        } catch (err) {
+          return toFailedResult(err);
         }
-        this._durableRevisions.set(key, rev);
-        return { status: "durable", durableRevision: rev, unchanged: false };
-      } catch (err) {
-        return { status: "failed", durableRevision: this.durableRevision(x, z), error: String(err?.message || err) };
-      }
-    });
+      });
+    } catch (err) {
+      return toFailedResult(err);
+    }
   }
 }

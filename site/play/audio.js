@@ -45,6 +45,34 @@ const SFX_QUEUE_TTL_MS = 350;
 const SFX_CHOKE_FADE_SEC = 0.030;
 const SFX_MAX_RUNTIME_TRIM = 0.95;
 
+// Core interaction + telegraph cues pre-decoded (1 unflagged take each) on manifest load / audio unlock.
+const SFX_V3_CORE_PRELOAD_CUES = [
+  "dir.ui.click",
+  "dir.ui.slot_select",
+  "mob.shadowstalker.telegraph",
+  "mob.shadowstalker.attack",
+  "mob.umbraslime_large.attack",
+  "fx.combat.weapon_swing",
+  "fx.combat.glance",
+  "act.player.hurt",
+  "act.step.grass",
+  "act.step.stone",
+  "act.step.sand",
+  "act.step.water_wade",
+  "act.mine.stone_hit",
+  "act.mine.wood_hit",
+  "act.mine.crystal_hit",
+  "act.place.stone",
+  "act.craft.complete",
+  "act.smelt.ignite",
+  "act.chest.open",
+  "act.eat.bite",
+  "fx.water.entry",
+  "amb.moonglow.spawn",
+  "act.forge.ignite",
+  "act.conduit.power_on",
+];
+
 const SFX_V2_PRIORITY_BY_CUE = {
   stalker_telegraph: 10,
   combat_swing: 9,
@@ -940,6 +968,7 @@ export class SoundMixer {
           }
         }
         this.sfxV3Loaded = true;
+        if (this.ctx && this.ctx.state !== "closed") this._preloadCoreSfxV3Takes();
         return this.sfxV3Cues.size;
       })
       .catch(() => {
@@ -1052,9 +1081,70 @@ export class SoundMixer {
     if (!cueId) return Promise.resolve(0);
     const entry = this.sfxV3Cues.get(cueId);
     if (!entry?.variants?.length) return Promise.resolve(0);
-    const targets = all ? entry.variants : [entry.variants[0]];
+    const targets = all ? entry.variants : [this._pickFirstUnflaggedVariant(entry)].filter(Boolean);
     return Promise.all(targets.map((v) => this._decodeSfxV3Variant(v.path)))
       .then((bufs) => bufs.filter(Boolean).length);
+  }
+
+  _pickFirstUnflaggedVariant(entry) {
+    if (!Array.isArray(entry?.variants) || entry.variants.length === 0) return null;
+    for (const v of entry.variants) {
+      if (v?.path && !v.audition_flag && !this.sfxV3FailedPaths.has(v.path)) return v;
+    }
+    return entry.variants[0] || null;
+  }
+
+  _preloadCoreSfxV3Takes() {
+    if (!this.sfxV3Loaded || !this.ctx || this.ctx.state === "closed" || typeof fetch !== "function") {
+      return Promise.resolve(0);
+    }
+    if (this._sfxV3CorePreloadPromise) return this._sfxV3CorePreloadPromise;
+    const queue = [];
+    for (const cueId of SFX_V3_CORE_PRELOAD_CUES) {
+      const entry = this.sfxV3Cues.get(cueId);
+      const picked = this._pickFirstUnflaggedVariant(entry);
+      if (picked?.path && !this.sfxV3Buffers.has(picked.path) && !this.sfxV3FailedPaths.has(picked.path) && !this.sfxV3InFlight.has(picked.path)) {
+        queue.push(picked.path);
+      }
+    }
+    if (queue.length === 0) return Promise.resolve(0);
+    let decoded = 0;
+    const workers = [];
+    const concurrency = Math.min(MAX_DECODE_CONCURRENCY, queue.length);
+    for (let w = 0; w < concurrency; w++) {
+      workers.push((async () => {
+        while (queue.length > 0 && this.ctx && this.ctx.state !== "closed") {
+          const p = queue.shift();
+          const buf = await this._decodeSfxV3Variant(p);
+          if (buf) decoded++;
+        }
+      })());
+    }
+    this._sfxV3CorePreloadPromise = Promise.all(workers)
+      .then(() => decoded)
+      .finally(() => { this._sfxV3CorePreloadPromise = null; });
+    return this._sfxV3CorePreloadPromise;
+  }
+
+  _resolveReplacedV3Cue(legacyId) {
+    if (!this.sfxV3Loaded || !legacyId) return null;
+    const v3Id = this.sfxV3Replaces.get(legacyId);
+    if (!v3Id || !this.sfxV3Cues.has(v3Id)) return null;
+    return v3Id;
+  }
+
+  _computeSpatialDistanceTaper(panCfg) {
+    if (!panCfg || !Number.isFinite(panCfg.maxDistance) || panCfg.maxDistance <= 0) return 1.0;
+    const pose = this._cachedListenerPose || this._lastListenerPose;
+    if (!pose) return 1.0;
+    const dist = Math.hypot(panCfg.x - pose[0], panCfg.y - pose[1], panCfg.z - pose[2]);
+    if (!Number.isFinite(dist)) return 1.0;
+    if (dist >= panCfg.maxDistance) return 0.0;
+    const taperStart = panCfg.maxDistance * 0.75;
+    if (dist > taperStart) {
+      return clamp((panCfg.maxDistance - dist) / Math.max(0.001, panCfg.maxDistance - taperStart), 0.0, 1.0);
+    }
+    return 1.0;
   }
 
   playV3Cue(id, opts = {}) {
@@ -1154,8 +1244,10 @@ export class SoundMixer {
     const pitchJitter = pitchJitterCents > 0 ? Math.pow(2, ((Math.random() * 2 - 1) * pitchJitterCents) / 1200) : 1.0;
 
     // Leveling lives in mastering; runtime trim is strictly capped at 0.95 with zero x1.45 boost on ui_click.
+    const distTaper = panCfg ? this._computeSpatialDistanceTaper(panCfg) : 1.0;
+    if (panCfg && distTaper <= 0.0001) return false;
     const gainScale = Number.isFinite(opts?.gain) && opts.gain > 0 ? opts.gain : 0.85;
-    const baseGain = clamp(gainScale * lufsTrim * gainJitter, 0.02, SFX_MAX_RUNTIME_TRIM);
+    const baseGain = clamp(gainScale * lufsTrim * gainJitter * distTaper, 0.001, SFX_MAX_RUNTIME_TRIM);
     const rate = clamp((Number.isFinite(opts?.playbackRate) && opts.playbackRate > 0 ? opts.playbackRate : 1.0) * pitchJitter, 0.5, 2.0);
     const priority = Number.isFinite(mix.priority) ? mix.priority : 5;
     const now = this.ctx.currentTime;
@@ -1203,6 +1295,7 @@ export class SoundMixer {
         return false;
       }
       this._sfxV3FallbackPlays++;
+      this._sfxFallbackPlays++;
       osc.onended = () => {
         this._unregisterActiveSfxVoice(voiceEntry);
         cleanup();
@@ -1236,8 +1329,13 @@ export class SoundMixer {
       this._sfxV3PolyphonySkips++;
       return false;
     }
-    if (buf) this._sfxV3DecodedPlays++;
-    else this._sfxV3FallbackPlays++;
+    if (buf) {
+      this._sfxV3DecodedPlays++;
+      this._sfxDecodedPlays++;
+    } else {
+      this._sfxV3FallbackPlays++;
+      this._sfxDecodedPlays++;
+    }
     src.onended = () => {
       this._unregisterActiveSfxVoice(voiceEntry);
       cleanup();
@@ -1468,6 +1566,7 @@ export class SoundMixer {
         }
       };
       this._decodePendingCues();
+      if (this.sfxV3Loaded) this._preloadCoreSfxV3Takes();
       if (this.ctx.state === "running") {
         this._reduceAudioEvent(1, this._ostAttemptSeq);
         this._reconcileOnRunning();
@@ -2461,6 +2560,7 @@ export class SoundMixer {
     this._applyBusTargets(mc_audio_set_volumes(-1, -1, -1, -1, 0.02));
     this._ensureLoopingBeds();
     this._decodePendingCues();
+    if (this.sfxV3Loaded) this._preloadCoreSfxV3Takes();
     this._drainSfxQueue();
     if (this._ostOwnsMusicBus()) {
       this._fadeLegacyBeds(0.05);
@@ -2629,6 +2729,7 @@ export class SoundMixer {
     const ctx = this.ctx;
     if (ctx?.state === "running") {
       this._reduceAudioEvent(1, this._ostAttemptSeq);
+      if (this.sfxV3Loaded) this._preloadCoreSfxV3Takes();
       const needsReconcile =
         this._sfxPendingPayloads.size > 0 ||
         (this.buffers.size < this.cueMeta.size && this.inFlightDecodes.size === 0 && this._decodeQueue.length === 0 && this.failedDecodeIds.size === 0);
@@ -2953,6 +3054,13 @@ export class SoundMixer {
       this._invalidSpatialDegrades++;
       return null;
     }
+    // Inherit manifest ref_distance / max_distance for kernel-planned spatial cues as well.
+    const v3Id = this.sfxV3Replaces.get(cmd.cueId) || this.resolveV3CueId(cmd.cueId);
+    const v3Mix = v3Id ? this.sfxV3Cues.get(v3Id)?.mix : null;
+    if (v3Mix) {
+      if (Number.isFinite(v3Mix.ref_distance) && v3Mix.ref_distance > 0) validPanner.refDistance = v3Mix.ref_distance;
+      if (Number.isFinite(v3Mix.max_distance) && v3Mix.max_distance > validPanner.refDistance) validPanner.maxDistance = v3Mix.max_distance;
+    }
     return validPanner;
   }
 
@@ -2997,6 +3105,24 @@ export class SoundMixer {
     const bus = this.buses[cmd.bus] || this.buses.sfx;
     if (!this._isSfxReady() || !bus) {
       return this._enqueueSfx(cmd, forceNonSpatial, seqId);
+    }
+
+    // Route all replaced legacy one-shot cues through mastered sfx_v3 when loaded (legacy buffer kept as fallback).
+    const v3Repl = this._resolveReplacedV3Cue(cmd.cueId);
+    if (v3Repl) {
+      const v3Entry = this.sfxV3Cues.get(v3Repl);
+      if (v3Entry && !v3Entry.loop) {
+        const panCfgV3 = this._resolveSpatialPlan(cmd, forceNonSpatial);
+        const v3Opts = {
+          gain: cmd.gain,
+          playbackRate: cmd.playbackRate,
+          forceNonSpatial: forceNonSpatial || !panCfgV3,
+          ...(panCfgV3 ? { x: panCfgV3.x, y: panCfgV3.y, z: panCfgV3.z } : {}),
+        };
+        const played = this.playV3Cue(v3Repl, v3Opts);
+        this._recordDisposition(seqId, cmd.cueId, played ? "Played" : "Suppressed");
+        return played;
+      }
     }
 
     const buf = this.buffers.get(cmd.cueId);
@@ -3071,7 +3197,15 @@ export class SoundMixer {
     src.buffer = buf;
     const rate = clamp(cmd.playbackRate || 1.0, 0.5, 2.0);
     if (rate !== 1) src.playbackRate.setValueAtTime(rate, now);
-    const baseGain = this._computeCalibratedCueGain(cmd);
+    const baseGain = clamp(
+      this._computeCalibratedCueGain(cmd) * (panCfg ? this._computeSpatialDistanceTaper(panCfg) : 1.0),
+      0.001,
+      SFX_MAX_RUNTIME_TRIM,
+    );
+    if (panCfg && this._computeSpatialDistanceTaper(panCfg) <= 0.0001) {
+      this._recordDisposition(seqId, cmd.cueId, "Suppressed");
+      return false;
+    }
     cg.gain.setValueAtTime(baseGain, now);
     let pan = null;
     if (panCfg) {
@@ -3141,6 +3275,10 @@ export class SoundMixer {
   }
 
   playCue(id, opts = {}) {
+    if (id && this._isSfxReady()) {
+      const v3Repl = this._resolveReplacedV3Cue(id);
+      if (v3Repl) return this.playV3Cue(v3Repl, opts);
+    }
     if (id && !this.cueMeta.has(id) && this.hasV3Cue(id)) {
       return this.playV3Cue(id, opts);
     }
@@ -3150,8 +3288,21 @@ export class SoundMixer {
   playPlace(bid, pos = null) { this.unlock(true); return this._plan("place", "", bid, pos || {}, true, true); }
   playSplash(entering = true, pos = null) { return this._plan("splash", "", entering ? 1 : 0, pos || {}, false, true); }
   playLand(spd = 5) { return this._plan("land", "", 0, { gain: spd }, false, true); }
-  playSlot() { this.unlock(true); return this._plan("cue", "ui_click", 0, { gain: 1.0 }, true, true); }
-  playUiClick() { this.unlock(true); return this._plan("cue", "ui_click", 0, { gain: 1.0 }, true, true); }
+  playSlot() {
+    this.unlock(true);
+    if (this._isSfxReady() && this.sfxV3Loaded && this.sfxV3Cues.has("dir.ui.slot_select")) {
+      return this.playV3Cue("dir.ui.slot_select", { fromGesture: true, forceNonSpatial: true });
+    }
+    return this._plan("cue", "ui_click", 0, { gain: 1.0 }, true, true);
+  }
+  playUiClick() {
+    this.unlock(true);
+    if (this._isSfxReady()) {
+      const v3Repl = this._resolveReplacedV3Cue("ui_click");
+      if (v3Repl) return this.playV3Cue(v3Repl, { fromGesture: true, forceNonSpatial: true });
+    }
+    return this._plan("cue", "ui_click", 0, { gain: 1.0 }, true, true);
+  }
   playCraft() { this.unlock(true); return this._plan("craft", "", 0, {}, true, true); }
   playChestOpen(pos = null) { this.unlock(true); return this._plan("chest_open", "", 0, pos || {}, true, true); }
   playSmelt(pos = null) { this.unlock(true); return this._plan("smelt", "", 0, pos || {}, true, true); }
@@ -3159,7 +3310,13 @@ export class SoundMixer {
   playHurt() { return this._plan("hurt", "", 0, {}, false, true); }
   playCombatSwing() { this.unlock(true); return this._plan("cue", "combat_swing", 0, { gain: 0.85 }, true, true); }
   playCombatGlance() { return this._plan("cue", "combat_glance", 0, { gain: 0.85 }, false, true); }
-  playStalkerTelegraph(pos = null) { return this._plan("cue", "stalker_telegraph", 0, { gain: 0.9, ...(pos || {}) }, false, false); }
+  playStalkerTelegraph(pos = null) {
+    if (this._isSfxReady()) {
+      const v3Repl = this._resolveReplacedV3Cue("stalker_telegraph");
+      if (v3Repl) return this.playV3Cue(v3Repl, { gain: 0.9, ...(pos || {}) });
+    }
+    return this._plan("cue", "stalker_telegraph", 0, { gain: 0.9, ...(pos || {}) }, false, false);
+  }
   playShrineChime(pos = null) { this.unlock(true); return this._plan("shrine_chime", "", 0, pos || {}, true, true); }
 
   playToggleTime(isMid) {
@@ -3184,7 +3341,10 @@ export class SoundMixer {
     if (Array.isArray(list)) {
       for (const ev of list) {
         if (!ev?.cue) continue;
-        if (!this.cueMeta.has(ev.cue) && this.hasV3Cue(ev.cue)) {
+        const v3Repl = this._isSfxReady() ? this._resolveReplacedV3Cue(ev.cue) : null;
+        if (v3Repl) {
+          if (this.playV3Cue(v3Repl, ev)) n++;
+        } else if (!this.cueMeta.has(ev.cue) && this.hasV3Cue(ev.cue)) {
           if (this.playV3Cue(ev.cue, ev)) n++;
         } else if (this._plan("frame_event", ev.cue, 0, ev, false)) {
           n++;
