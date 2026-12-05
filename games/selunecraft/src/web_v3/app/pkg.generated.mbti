@@ -75,7 +75,6 @@ pub struct LiveBrowserApp {
   persist_waiters : Array[() -> Unit]
   mut retry_timer_id : Int32
   mut last_persist_unsaved : Bool
-  mut last_persist_failed : Bool
   mut worker_started : Bool
   mut playing : Bool
   mut world_entered_or_loaded : Bool

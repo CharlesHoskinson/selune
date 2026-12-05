@@ -104,9 +104,11 @@ pub struct V3HydrationSession[O, I] {
   // private fields
 }
 pub fn[O, I] V3HydrationSession::active_non_conflicted_pending_count(Self[O, I]) -> Int32
+pub fn[O, I] V3HydrationSession::all_conflicts(Self[O, I]) -> Array[@opfs.ConflictSnapshot]
 pub fn[O, I] V3HydrationSession::authority(Self[O, I]) -> @opfs.StorageAuthority
 pub fn[O, I] V3HydrationSession::conflict_count(Self[O, I]) -> Int32
 pub fn[O, I] V3HydrationSession::conflict_snapshot(Self[O, I], Int32, Int32) -> @opfs.ConflictSnapshot?
+pub fn[O, I] V3HydrationSession::first_conflict(Self[O, I]) -> @opfs.ConflictSnapshot?
 pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::flush_due_retries(Self[O, I], Int64, (Int32, Int32, PersistResult) -> Unit) -> Int32
 pub fn[O, I] V3HydrationSession::has_conflicts(Self[O, I]) -> Bool
 pub fn[O, I] V3HydrationSession::has_terminal_failures(Self[O, I]) -> Bool
@@ -120,8 +122,8 @@ pub fn[O, I] V3HydrationSession::new(V3RegionStore[O, I], String, max_reconcile_
 pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::open_active_world(Self[O, I], Int64, create_new? : Bool, migrate_legacy? : Bool, (Result[@opfs.StorageAuthority, @opfs.OpfsError]) -> Unit) -> @src.AbortHandle
 pub fn[O, I] V3HydrationSession::pending_count(Self[O, I]) -> Int32
 pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::persist_edit(Self[O, I], Int32, Int32, Bytes, Int64, (PersistResult) -> Unit) -> @src.AbortHandle
-pub fn[O, I] V3HydrationSession::resolve_conflict_keep_disk(Self[O, I], Int32, Int32) -> Bool
-pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::resolve_conflict_overwrite(Self[O, I], Int32, Int32, Int64, (PersistResult) -> Unit) -> @src.AbortHandle
+pub fn[O, I] V3HydrationSession::resolve_conflict_keep_disk(Self[O, I], Int32, Int32) -> (UInt64, Bytes)?
+pub fn[O : @opfs.OpfsPort, I : @idb.IndexedDbPort] V3HydrationSession::resolve_conflict_overwrite(Self[O, I], Int32, Int32, Bytes, Int64, (PersistResult) -> Unit) -> @src.AbortHandle
 pub fn[O, I] V3HydrationSession::switch_world(Self[O, I], String) -> UInt64
 pub fn[O, I] V3HydrationSession::terminal_failure_count(Self[O, I]) -> Int32
 pub fn[O, I] V3HydrationSession::unsaved_indicator_visible(Self[O, I]) -> Bool

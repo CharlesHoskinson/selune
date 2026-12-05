@@ -802,6 +802,26 @@ fn LiveBrowserApp::wire_all_ui_controls(self : LiveBrowserApp) -> Unit {
     @canvas.host_el_set_hidden("screen-death", true)
     self.show_toast("Respawned at Moonstone Shrine")
   })
+  // Player-facing Save Conflict Resolution Dialog buttons (`Audit P1-2`, `P1-3`)
+  @canvas.host_on_click("btn-conflict-keep-disk", fn() {
+    match self.session.first_conflict() {
+      Some(snap) => {
+        let _ = self.apply_conflict_keep_disk(snap.cx, snap.cz)
+      }
+      None => self.hide_conflict_dialog()
+    }
+  })
+  @canvas.host_on_click("btn-conflict-overwrite", fn() {
+    match self.session.first_conflict() {
+      Some(snap) => {
+        let _ = self.apply_conflict_overwrite(snap.cx, snap.cz)
+      }
+      None => self.hide_conflict_dialog()
+    }
+  })
+  @canvas.host_on_click("btn-conflict-dismiss", fn() {
+    self.hide_conflict_dialog()
+  })
 
   // Seed presets, Game Mode, Difficulty toggles
   @canvas.host_on_click_selector("[data-seed-preset]", "data-seed-preset", fn(val, _id) {
@@ -1022,22 +1042,11 @@ fn LiveBrowserApp::dispatch_bridge_op(
     }
     "resolveConflictKeepDisk" => {
       let (cx, cz) = parse_chunk_pair(arg)
-      let ok = self.session.resolve_conflict_keep_disk(cx, cz)
-      if ok {
-        self.show_toast("Resolved chunk (\{cx},\{cz}) conflict: kept durable disk state")
-      }
-      if ok { "true" } else { "false" }
+      if self.apply_conflict_keep_disk(cx, cz) { "true" } else { "false" }
     }
     "resolveConflictOverwrite" => {
       let (cx, cz) = parse_chunk_pair(arg)
-      let _ = self.session.resolve_conflict_overwrite(
-        cx,
-        cz,
-        @canvas.host_now_ms().to_int64(),
-        fn(res) { self.handle_persist_result(res) },
-      )
-      self.show_toast("Resolving chunk (\{cx},\{cz}) conflict: writing local edit")
-      "true"
+      if self.apply_conflict_overwrite(cx, cz) { "true" } else { "false" }
     }
     "loadAllGlbModels" => {
       self.load_all_glb_models()

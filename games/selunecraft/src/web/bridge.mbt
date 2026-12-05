@@ -9784,6 +9784,30 @@ pub fn mc_v3_chunk_canonical_bytes(cx : Int32, cz : Int32) -> Bytes {
 }
 
 ///|
+/// Replaces live v3 chunk `(cx, cz)` from canonical `SC3C` bytes (e.g. Keep Disk conflict resolution),
+/// clearing stale `v3_edit_overlay` and `v3_dirty_chunks` entries, updating portals, and bumping `voxel_dirty_gen`.
+#export_name("mc_v3_replace_chunk_canonical")
+pub fn mc_v3_replace_chunk_canonical(
+  cx : Int32,
+  cz : Int32,
+  bytes : Bytes,
+) -> Bool {
+  let st = get_or_init_state()
+  let skey : StreamChunkKey = { cx, cz }
+  match decode_sc3c_canonical_chunk(cx, cz, bytes) {
+    Err(_) => false
+    Ok(chunk) => {
+      st.v3_edit_overlay.remove(skey)
+      st.v3_dirty_chunks.retain(fn(k) { k != skey })
+      st.v3_world_chunks[skey] = chunk
+      update_v3_chunk_portals(st, skey, chunk)
+      st.voxel_dirty_gen = st.voxel_dirty_gen + 1
+      true
+    }
+  }
+}
+
+///|
 /// Checks whether moving to world coordinates `(nx, nz)` would enter a pending v3 chunk (`SC3-A-017`).
 #export_name("mc_v3_pending_move_guard")
 pub fn mc_v3_pending_move_guard(nx : Double, nz : Double) -> Bool {

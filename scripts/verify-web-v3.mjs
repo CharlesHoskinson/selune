@@ -1035,7 +1035,7 @@ async function runLiveJsProfileCheck(browser, baseUrl, { frames, warmupFrames })
         const parsed = last?.glbParsedCount ?? 0;
         const errors = last?.glbErrorCount ?? 0;
         const expected = (last?.glbExpectedCount ?? 0) > 0 ? last.glbExpectedCount : 59;
-        if (parsed >= 59 && parsed + errors >= expected) {
+        if (errors === 0 && parsed >= 59 && parsed >= expected) {
           return {
             settled: true,
             elapsedMs: Math.round(performance.now() - started),
@@ -1054,6 +1054,30 @@ async function runLiveJsProfileCheck(browser, baseUrl, { frames, warmupFrames })
         glbExpectedCount: (last?.glbExpectedCount ?? 0) > 0 ? last.glbExpectedCount : 59,
       };
     });
+
+    if (!glbBootSettle.settled) {
+      const violations = [
+        `GLB boot did not settle within 10s (parsed=${glbBootSettle.glbParsedCount}/${glbBootSettle.glbExpectedCount}, errors=${glbBootSettle.glbErrorCount}); refusing to start ${frames}-frame zero-alloc window on unsettled boot.`,
+      ];
+      if (pageErrors.length > 0) violations.push(`pageErrors=${pageErrors.length}`);
+      if (consoleErrors.length > 0) violations.push(`consoleErrors=${consoleErrors.length}`);
+      if (http404s.length > 0) violations.push(`http404s=${http404s.length}`);
+      return {
+        ok: false,
+        profile: "js",
+        profileRole: "primary_ga",
+        entryPage,
+        frameLoopRuntime: "moonbit_js",
+        zeroAllocAttested: false,
+        glbBootSettle,
+        allocResult: null,
+        opfsResume: { ok: false, reason: "Skipped due to unsettled GLB boot" },
+        pageErrors,
+        consoleErrors,
+        http404s,
+        violations,
+      };
+    }
 
     const allocResult = await page.evaluate(async ({ warmup, measure }) => {
       const sc = window.__SELUNECRAFT__;

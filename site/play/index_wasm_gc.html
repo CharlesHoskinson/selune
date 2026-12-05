@@ -307,6 +307,20 @@
     </div>
   </div>
 
+  <!-- Chunk Save Conflict Resolution Dialog (SWB3-042) -->
+  <div id="screen-conflict" class="death-overlay hidden" role="alertdialog" aria-modal="true" aria-label="Chunk Save Conflict">
+    <div class="death-card">
+      <h2 class="death-title">SAVE CONFLICT DETECTED</h2>
+      <p id="conflict-summary" class="death-cause">Another tab updated this chunk on disk. Choose which version to keep.</p>
+      <p class="death-note">Keeping disk discards your conflicting local edits for this chunk; overwriting replaces the disk copy with your current local chunk.</p>
+      <div class="title-actions">
+        <button id="btn-conflict-keep-disk" class="btn-primary" type="button">Keep Disk Version</button>
+        <button id="btn-conflict-overwrite" class="btn-secondary" type="button">Overwrite With Local</button>
+        <button id="btn-conflict-dismiss" class="btn-secondary" type="button">Dismiss</button>
+      </div>
+    </div>
+  </div>
+
   <!-- World Creation / Esc Pause & Settings Overlay -->
   <div id="title-overlay" class="title-overlay">
     <div class="title-card">

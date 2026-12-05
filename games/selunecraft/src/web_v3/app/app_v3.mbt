@@ -130,7 +130,6 @@ pub struct LiveBrowserApp {
   persist_waiters : Array[() -> Unit]
   mut retry_timer_id : Int
   mut last_persist_unsaved : Bool
-  mut last_persist_failed : Bool
   mut worker_started : Bool
   mut playing : Bool
   mut world_entered_or_loaded : Bool
@@ -1104,6 +1103,80 @@ fn LiveBrowserApp::note_persist_settled(self : LiveBrowserApp) -> Unit {
 }
 
 ///|
+///|
+/// Updates and shows/hides `#screen-conflict` based on `session.first_conflict()` (`Audit P1-2`).
+fn LiveBrowserApp::show_conflict_dialog(self : LiveBrowserApp) -> Unit {
+  match self.session.first_conflict() {
+    Some(snap) => {
+      self.clear_keys()
+      @canvas.CanvasPort::exit_pointer_lock(self.canvas_port)
+      @canvas.host_el_set_text(
+        "conflict-summary",
+        "Chunk (\{snap.cx}, \{snap.cz}) was updated on disk (rev \{snap.disk_revision}). Keep the durable disk version or overwrite disk with your current local edits.",
+      )
+      @canvas.host_el_set_hidden("screen-conflict", false)
+    }
+    None => @canvas.host_el_set_hidden("screen-conflict", true)
+  }
+}
+
+///|
+fn LiveBrowserApp::hide_conflict_dialog(self : LiveBrowserApp) -> Unit {
+  ignore(self)
+  @canvas.host_el_set_hidden("screen-conflict", true)
+}
+
+///|
+/// Resolves a chunk conflict by keeping disk bytes, re-hydrating the live engine chunk
+/// (`mc_v3_replace_chunk_canonical` clears `v3_edit_overlay`) and re-meshing GPU subchunks (`Audit P1-3`).
+fn LiveBrowserApp::apply_conflict_keep_disk(
+  self : LiveBrowserApp,
+  cx : Int,
+  cz : Int,
+) -> Bool {
+  match self.session.resolve_conflict_keep_disk(cx, cz) {
+    Some((disk_rev, disk_payload)) => {
+      let replaced = @scweb.mc_v3_replace_chunk_canonical(cx, cz, disk_payload)
+      if replaced {
+        self.upload_chunk_column(cx, cz)
+      }
+      self.show_conflict_dialog()
+      self.show_toast("Kept durable disk rev \{disk_rev} for chunk (\{cx}, \{cz})")
+      replaced
+    }
+    None => {
+      self.show_conflict_dialog()
+      false
+    }
+  }
+}
+
+///|
+/// Resolves a chunk conflict by reading fresh live canonical bytes from the engine and
+/// overwriting disk at `disk_rev + 1` (`Audit P1-3`).
+fn LiveBrowserApp::apply_conflict_overwrite(
+  self : LiveBrowserApp,
+  cx : Int,
+  cz : Int,
+) -> Bool {
+  let fresh = @scweb.mc_v3_chunk_canonical_bytes(cx, cz)
+  if fresh.length() != 24588 {
+    return false
+  }
+  let _ = self.session.resolve_conflict_overwrite(
+    cx,
+    cz,
+    fresh,
+    @canvas.host_now_ms().to_int64(),
+    fn(res) { self.handle_persist_result(res) },
+  )
+  self.pending_persists = self.active_persist_count()
+  self.show_conflict_dialog()
+  self.show_toast("Overwriting chunk (\{cx}, \{cz}) on disk with current local edits")
+  true
+}
+
+///|
 fn LiveBrowserApp::handle_persist_result(
   self : LiveBrowserApp,
   res : @storage_v3.PersistResult,
@@ -1122,16 +1195,15 @@ fn LiveBrowserApp::handle_persist_result(
       self.note_persist_settled()
     }
     @storage_v3.PreservedDiskConflict(_) => {
-      self.show_toast("Chunk conflict preserved; use resolveConflictKeepDisk or resolveConflictOverwrite")
+      self.show_conflict_dialog()
+      self.show_toast("Chunk conflict preserved; resolve in Save Conflict dialog")
       self.note_persist_settled()
     }
     @storage_v3.PersistFailed(_) => {
-      self.last_persist_failed = true
       self.show_toast("Chunk save failed after retry cap")
       self.note_persist_settled()
     }
     @storage_v3.PersistRefused(_) => {
-      self.last_persist_failed = true
       self.show_toast("Chunk save refused by storage authority")
       self.note_persist_settled()
     }
@@ -1183,6 +1255,7 @@ fn LiveBrowserApp::save_world_durable(
   self.when_persists_idle(fn() {
     if self.session.has_conflicts() {
       let cc = self.session.conflict_count()
+      self.show_conflict_dialog()
       on_done(
         false,
         0,
@@ -1191,7 +1264,7 @@ fn LiveBrowserApp::save_world_durable(
       )
       return
     }
-    if self.session.has_terminal_failures() || self.last_persist_failed {
+    if self.session.has_terminal_failures() {
       let fc = self.session.terminal_failure_count()
       on_done(
         false,
@@ -1273,7 +1346,7 @@ fn LiveBrowserApp::open_world_storage(
   self.store_open = false
   self.world_storage_ready = false
   self.last_persist_unsaved = false
-  self.last_persist_failed = false
+  self.hide_conflict_dialog()
   self.hydration_epoch = self.hydration_epoch + 1
   self.in_flight_hydrations = 0
   let _ = self.worker_client.replace_world()
@@ -2223,7 +2296,6 @@ pub fn boot_browser_app() -> Unit {
     persist_waiters: [],
     retry_timer_id: 0,
     last_persist_unsaved: false,
-    last_persist_failed: false,
     worker_started: false,
     playing: false,
     world_entered_or_loaded: false,

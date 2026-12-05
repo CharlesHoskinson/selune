@@ -621,6 +621,8 @@ pub fn mc_v3_pending_move_guard(Double, Double) -> Bool
 
 pub fn mc_v3_poll_gen_requests(Int32) -> String
 
+pub fn mc_v3_replace_chunk_canonical(Int32, Int32, Bytes) -> Bool
+
 pub fn mc_v3_requeue_gen_request(Int32, Int32, String) -> Bool
 
 pub fn mc_v3_reset_render_alloc_stats() -> Unit

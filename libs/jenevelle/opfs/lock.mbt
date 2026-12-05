@@ -506,15 +506,38 @@ pub fn ChunkEditController::is_edit_in_flight(
 }
 
 ///|
+pub fn ChunkEditController::all_conflicts(
+  self : ChunkEditController,
+) -> Array[ConflictSnapshot] {
+  let out : Array[ConflictSnapshot] = []
+  self.conflicts.each(fn(_k, snap) { out.push(snap) })
+  out
+}
+
+///|
+pub fn ChunkEditController::first_conflict(
+  self : ChunkEditController,
+) -> ConflictSnapshot? {
+  let mut found : ConflictSnapshot? = None
+  self.conflicts.each(fn(_k, snap) {
+    if found is None {
+      found = Some(snap)
+    }
+  })
+  found
+}
+
+///|
 /// Explicitly resolves a preserved conflict by adopting the disk revision & dropping the local edit.
+/// Returns `Some((disk_revision, disk_payload))` so callers can re-hydrate the live chunk from disk (`Audit P1-3`).
 pub fn ChunkEditController::resolve_conflict_keep_disk(
   self : ChunkEditController,
   cx : Int,
   cz : Int,
-) -> Bool {
+) -> (UInt64, Bytes)? {
   let key = chunk_coord_key(cx, cz)
   match self.conflicts.get(key) {
-    None => false
+    None => None
     Some(snap) => {
       self.known_revs.set(key, snap.disk_revision)
       self.hydrated.set(key, true)
@@ -523,21 +546,23 @@ pub fn ChunkEditController::resolve_conflict_keep_disk(
       if self.pending.length() == 0 && self.conflicts.length() == 0 {
         self.has_failed_write = false
       }
-      true
+      Some((snap.disk_revision, snap.disk_payload))
     }
   }
 }
 
 ///|
-/// Explicitly resolves a preserved conflict by advancing past `disk_revision` so the
-/// local edit can be retried deliberately (NEVER done silently on divergent conflict!).
+/// Explicitly resolves a preserved conflict by advancing past `disk_revision` and replacing
+/// any stale queued bytes with `fresh_payload` so the live chunk state persists deliberately (`Audit P1-3`).
 pub fn ChunkEditController::resolve_conflict_overwrite(
   self : ChunkEditController,
   cx : Int,
   cz : Int,
+  fresh_payload : Bytes,
   now_ms : Int64,
 ) -> Result[UInt64, OpfsError] {
   let key = chunk_coord_key(cx, cz)
+  let had_conflict = self.conflicts.contains(key)
   let disk_rev = match self.conflicts.get(key) {
     Some(snap) => snap.disk_revision
     None => self.known_revs.get(key).unwrap_or(0UL)
@@ -550,21 +575,42 @@ pub fn ChunkEditController::resolve_conflict_overwrite(
   self.hydrated.set(key, true)
   self.known_revs.set(key, next_rev)
   self.conflicts.remove(key)
+  let seq = self.next_edit_seq
+  self.next_edit_seq = self.next_edit_seq + 1UL
   match self.pending.get(key) {
     Some(edit) => {
-      let seq = self.next_edit_seq
-      self.next_edit_seq = self.next_edit_seq + 1UL
       edit.edit_seq = seq
       edit.in_flight_seq = 0UL
       edit.conflict_blocked = false
       edit.permanently_failed = false
       edit.retry_count = 0
       edit.target_revision = next_rev
+      edit.payload = fresh_payload
       edit.next_retry_ms = now_ms
       edit.last_error = None
       Ok(next_rev)
     }
-    None => Err(IoFailure("no pending edit to overwrite-resolve"))
+    None =>
+      if had_conflict {
+        self.pending.set(key, {
+          world_id: self.world_id,
+          world_epoch: self.world_epoch,
+          cx,
+          cz,
+          edit_seq: seq,
+          in_flight_seq: 0UL,
+          conflict_blocked: false,
+          permanently_failed: false,
+          target_revision: next_rev,
+          payload: fresh_payload,
+          retry_count: 0,
+          next_retry_ms: now_ms,
+          last_error: None,
+        })
+        Ok(next_rev)
+      } else {
+        Err(IoFailure("no pending edit to overwrite-resolve"))
+      }
   }
 }
 
@@ -648,9 +694,20 @@ pub fn ChunkEditController::on_store_opened(
       self.writable_refused = false
       true
     }
-    Err(_) => {
+    Err(err) => {
       self.store_open = false
       self.writable_refused = true
+      let err_msg = @debug.to_string(err)
+      if self.pending.length() > 0 {
+        self.has_failed_write = true
+        self.pending.each(fn(_k, edit) {
+          if edit.world_epoch == self.world_epoch {
+            edit.permanently_failed = true
+            edit.in_flight_seq = 0UL
+            edit.last_error = Some(err_msg)
+          }
+        })
+      }
       true
     }
   }

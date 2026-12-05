@@ -324,11 +324,16 @@ test "SWB3-042 SWB3-043 SWB3-046 SWB3-047 edit controller opening queue, epoch f
   assert_true(ctrl.has_conflicts())
   assert_eq(ctrl.active_non_conflicted_pending_count(), 0)
 
-  // Explicit overwrite resolution advances target rev to 5
-  assert_eq(ctrl.resolve_conflict_overwrite(1, 2, 620L), Ok(5UL))
+  // Explicit overwrite resolution advances target rev to 5 with fresh live payload (`Audit P1-3`)
+  assert_eq(
+    ctrl.resolve_conflict_overwrite(1, 2, b"fresh-live-overwrite-v5", 620L),
+    Ok(5UL),
+  )
   assert_false(ctrl.has_conflicts())
   assert_eq(ctrl.active_non_conflicted_pending_count(), 1)
-  assert_eq(ctrl.ready_edits(620L).length(), 1)
+  let ready_ov = ctrl.ready_edits(620L)
+  assert_eq(ready_ov.length(), 1)
+  assert_true(bytes_equal(ready_ov[0].payload, b"fresh-live-overwrite-v5"))
 
   // Stale ack (rev 1 < target 5) must NOT release dirty pin (`SWB3-046`)
   let _ = ctrl.on_write_outcome(1UL, 1, 2, 1UL, Durable(revision=1UL, unchanged=false), 650L)
@@ -377,6 +382,21 @@ test "SWB3-042 SWB3-043 SWB3-046 SWB3-047 edit controller opening queue, epoch f
     ctrl.on_write_outcome(1UL, 1, 2, 5UL, Durable(revision=5UL, unchanged=false), 800L),
     IgnoredStaleEpoch,
   )
+
+  // Queued pre-open edits fail permanently on open_world Err so active_non_conflicted_pending_count drops to 0 (`Audit P2-4`)
+  let _ = ctrl.record_edit(3, 3, b"queued-before-open-err", 810L)
+  assert_eq(ctrl.active_non_conflicted_pending_count(), 1)
+  assert_true(
+    ctrl.on_store_opened(
+      ep2,
+      Err(AuthorityMetadataUnavailable("open failed")),
+    ),
+  )
+  assert_eq(ctrl.active_non_conflicted_pending_count(), 0)
+  assert_true(ctrl.has_terminal_failures())
+  assert_eq(ctrl.terminal_failure_count(), 1)
+  assert_true(ctrl.unsaved_indicator_visible())
+  assert_eq(ctrl.ready_edits(900L).length(), 0)
 }
 
 ///|

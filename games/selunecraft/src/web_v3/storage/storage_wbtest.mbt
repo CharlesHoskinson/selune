@@ -347,11 +347,28 @@ test "GA Council: RejectedConflict reads disk and preserves ConflictSnapshot; su
     other => fail("expected ext disk bytes untouched, got " + @debug.to_string(other))
   }
 
-  // Explicit overwrite resolution deliberately advances to rev 5 and persists cleanly!
+  // Explicit overwrite resolution deliberately advances to rev 5 with FRESH live payload (`Audit P1-3`)!
   let ov_res : Ref[PersistResult?] = { val: None }
-  let _ = sess.resolve_conflict_overwrite(2, -2, 150L, fn(r) { ov_res.val = Some(r) })
+  let _ = sess.resolve_conflict_overwrite(
+    2,
+    -2,
+    b"fresh-live-engine-v5",
+    150L,
+    fn(r) { ov_res.val = Some(r) },
+  )
   assert_eq(ov_res.val, Some(PersistedDurable(5UL)))
   assert_eq(sess.conflict_snapshot(2, -2), None)
+  let rd_ov : Ref[Result[@jopfs.ChunkReadOutcome, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = ext_store.read_chunk("world-rec", 2, -2, fn(r) { rd_ov.val = Some(r) })
+  match rd_ov.val {
+    Some(Ok(Found(rec))) => {
+      assert_eq(rec.revision, 5UL)
+      assert_true(@jopfs.bytes_equal(rec.payload, b"fresh-live-engine-v5"))
+    }
+    other => fail("expected fresh overwrite payload on disk, got " + @debug.to_string(other))
+  }
 
   // 2. Hydrated RejectedStale (external tab jumped ahead to rev 8) with differing bytes ->
   //    ALSO preserves PreservedDiskConflict(8) + ConflictSnapshot (`Audit P1-3`, `Audit P2-13`)!
@@ -373,7 +390,13 @@ test "GA Council: RejectedConflict reads disk and preserves ConflictSnapshot; su
     }
     None => fail("expected ConflictSnapshot preserved after RejectedStale")
   }
-  assert_true(sess.resolve_conflict_keep_disk(2, -2))
+  match sess.resolve_conflict_keep_disk(2, -2) {
+    Some((kept_rev, kept_bytes)) => {
+      assert_eq(kept_rev, 8UL)
+      assert_true(@jopfs.bytes_equal(kept_bytes, b"ext-jumped-8"))
+    }
+    None => fail("expected Some((8, disk_payload)) from resolve_conflict_keep_disk")
+  }
   assert_eq(sess.conflict_snapshot(2, -2), None)
   assert_false(sess.is_chunk_pinned_dirty(2, -2))
 
@@ -739,4 +762,126 @@ test "RC14 Audit P1-3: retry cap MAX_RETRY_ATTEMPTS=5 transitions to terminal Pe
 
   // Subsequent retry ticks dispatch 0 (settled terminally!)
   assert_eq(sess.flush_due_retries(9999999L, fn(_x, _z, _r) { () }), 0)
+}
+
+///|
+test "RC15 Audit P2-4 + Audit P1-3: open_active_world Err fails queued edits; Keep Disk returns exact disk_payload and Overwrite writes fresh bytes" {
+  // 1. Pre-open queued edits fail cleanly when open_active_world returns Err (`Audit P2-4`)
+  let cluster = @jopfs.MockOpfsCluster::new()
+  let idb = @jidb.MockIndexedDbPort::new(client_id="sc3-rc15-open-err")
+  let store = V3RegionStore::new(cluster.open_handle("tab-fail"), idb)
+  let sess = V3HydrationSession::new(store, "world-missing-on-open")
+
+  let cb1_events : Array[PersistResult] = []
+  let cb2_events : Array[PersistResult] = []
+  let _ = sess.persist_edit(0, 0, b"pre-open-0-0", 10L, fn(r) {
+    cb1_events.push(r)
+  })
+  let _ = sess.persist_edit(1, 0, b"pre-open-1-0", 20L, fn(r) {
+    cb2_events.push(r)
+  })
+  assert_eq(cb1_events, [QueuedWhileOpening])
+  assert_eq(cb2_events, [QueuedWhileOpening])
+  assert_eq(sess.active_non_conflicted_pending_count(), 2)
+
+  // Opening existing world without persisted authority fails closed -> both queued edits fail terminally!
+  let open_res : Ref[Result[@jopfs.StorageAuthority, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = sess.open_active_world(30L, create_new=false, fn(r) {
+    open_res.val = Some(r)
+  })
+  match open_res.val {
+    Some(Err(AuthorityMetadataUnavailable(_))) => ()
+    other =>
+      fail(
+        "expected AuthorityMetadataUnavailable on missing world open, got " +
+        @debug.to_string(other),
+      )
+  }
+  assert_eq(sess.active_non_conflicted_pending_count(), 0)
+  assert_true(sess.has_terminal_failures())
+  assert_eq(sess.terminal_failure_count(), 2)
+  assert_true(sess.unsaved_indicator_visible())
+  assert_eq(cb1_events.length(), 2)
+  assert_eq(cb2_events.length(), 2)
+  match cb1_events[1] {
+    PersistFailed(AuthorityMetadataUnavailable(_)) => ()
+    other =>
+      fail("expected PersistFailed on queued edit 1, got " + @debug.to_string(other))
+  }
+  match cb2_events[1] {
+    PersistFailed(AuthorityMetadataUnavailable(_)) => ()
+    other =>
+      fail("expected PersistFailed on queued edit 2, got " + @debug.to_string(other))
+  }
+
+  // 2. Conflict resolution inspection + Keep Disk exact payload + Overwrite fresh payload (`Audit P1-3`)
+  let auth_reg = AuthorityRegistry::new()
+  let tab_a = V3RegionStore::new(
+    cluster.open_handle("rc15-tab-a"),
+    idb,
+    authorities=auth_reg,
+  )
+  let _ = tab_a.open_world("world-rc15-conf", create_new=true, fn(_r) { () })
+  let disk_a = make_canonical_sc3c(b'\xA1')
+  let disk_b = make_canonical_sc3c(b'\xB2')
+  let _ = tab_a.write_chunk("world-rc15-conf", 5, 5, 2UL, disk_a, fn(_o) { () })
+  let _ = tab_a.write_chunk("world-rc15-conf", 6, 6, 3UL, disk_b, fn(_o) { () })
+
+  let tab_b_store = V3RegionStore::new(
+    cluster.open_handle("rc15-tab-b"),
+    idb,
+    authorities=auth_reg,
+  )
+  let tab_b = V3HydrationSession::new(tab_b_store, "world-rc15-conf")
+  let _ = tab_b.open_active_world(100L, fn(_r) { () })
+
+  // Trigger divergent conflicts on (5,5) and (6,6)
+  let r5 : Ref[PersistResult?] = { val: None }
+  let _ = tab_b.persist_edit(5, 5, make_canonical_sc3c(b'\x11'), 110L, fn(r) {
+    r5.val = Some(r)
+  })
+  assert_eq(r5.val, Some(PreservedDiskConflict(2UL)))
+
+  let r6 : Ref[PersistResult?] = { val: None }
+  let _ = tab_b.persist_edit(6, 6, make_canonical_sc3c(b'\x22'), 120L, fn(r) {
+    r6.val = Some(r)
+  })
+  assert_eq(r6.val, Some(PreservedDiskConflict(3UL)))
+  assert_eq(tab_b.conflict_count(), 2)
+  assert_eq(tab_b.all_conflicts().length(), 2)
+  assert_true(tab_b.first_conflict() is Some(_))
+
+  // Keep Disk on (5,5) returns exact (2UL, disk_a) so engine can re-hydrate!
+  match tab_b.resolve_conflict_keep_disk(5, 5) {
+    Some((rev, payload)) => {
+      assert_eq(rev, 2UL)
+      assert_true(@jopfs.bytes_equal(payload, disk_a))
+    }
+    None => fail("expected Some((2, disk_a)) from Keep Disk")
+  }
+  assert_eq(tab_b.conflict_count(), 1)
+
+  // Overwrite on (6,6) with FRESH live canonical bytes writes fresh_b (NOT stale 0x22) at rev 4!
+  let fresh_b = make_canonical_sc3c(b'\xF9')
+  let ov6 : Ref[PersistResult?] = { val: None }
+  let _ = tab_b.resolve_conflict_overwrite(6, 6, fresh_b, 130L, fn(r) {
+    ov6.val = Some(r)
+  })
+  assert_eq(ov6.val, Some(PersistedDurable(4UL)))
+  assert_eq(tab_b.conflict_count(), 0)
+  assert_eq(tab_b.first_conflict(), None)
+
+  let rd6 : Ref[Result[@jopfs.ChunkReadOutcome, @jopfs.OpfsError]?] = {
+    val: None,
+  }
+  let _ = tab_a.read_chunk("world-rc15-conf", 6, 6, fn(r) { rd6.val = Some(r) })
+  match rd6.val {
+    Some(Ok(Found(rec))) => {
+      assert_eq(rec.revision, 4UL)
+      assert_true(@jopfs.bytes_equal(rec.payload, fresh_b))
+    }
+    other => fail("expected fresh_b at rev 4 on disk, got " + @debug.to_string(other))
+  }
 }

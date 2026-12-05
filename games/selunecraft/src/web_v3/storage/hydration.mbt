@@ -32,6 +32,7 @@ pub struct V3HydrationSession[O, I] {
   priv store : V3RegionStore[O, I]
   priv ctrl : @jopfs.ChunkEditController
   priv max_reconcile_attempts : Int
+  priv queued_callbacks : Map[String, (UInt64, (PersistResult) -> Unit)]
 }
 
 ///|
@@ -44,6 +45,7 @@ pub fn[O, I] V3HydrationSession::new(
     store,
     ctrl: @jopfs.ChunkEditController::new(world_id),
     max_reconcile_attempts,
+    queued_callbacks: Map([]),
   }
 }
 
@@ -168,27 +170,44 @@ pub fn[O, I] V3HydrationSession::when_persists_idle(
 }
 
 ///|
+pub fn[O, I] V3HydrationSession::all_conflicts(
+  self : V3HydrationSession[O, I],
+) -> Array[@jopfs.ConflictSnapshot] {
+  self.ctrl.all_conflicts()
+}
+
+///|
+pub fn[O, I] V3HydrationSession::first_conflict(
+  self : V3HydrationSession[O, I],
+) -> @jopfs.ConflictSnapshot? {
+  self.ctrl.first_conflict()
+}
+
+///|
 /// Explicitly resolves a preserved divergent conflict by keeping durable disk bytes
 /// and dropping the conflicting local edit (`Audit P1-3`, `Audit P2-13`).
+/// Returns `Some((disk_revision, disk_payload))` so the live engine chunk can be re-hydrated & re-meshed.
 pub fn[O, I] V3HydrationSession::resolve_conflict_keep_disk(
   self : V3HydrationSession[O, I],
   cx : Int,
   cz : Int,
-) -> Bool {
+) -> (UInt64, Bytes)? {
   self.ctrl.resolve_conflict_keep_disk(cx, cz)
 }
 
 ///|
 /// Explicitly resolves a preserved divergent conflict by advancing past the disk
-/// revision and deliberately persisting the local edit (`Audit P1-3`, `Audit P2-13`).
+/// revision and deliberately persisting `fresh_payload` (re-read from live engine,
+/// NOT stale queued bytes!) at `disk_rev + 1` (`Audit P1-3`, `Audit P2-13`).
 pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::resolve_conflict_overwrite(
   self : V3HydrationSession[O, I],
   cx : Int,
   cz : Int,
+  fresh_payload : Bytes,
   now_ms : Int64,
   on_done : (PersistResult) -> Unit,
 ) -> @jweb.AbortHandle {
-  match self.ctrl.resolve_conflict_overwrite(cx, cz, now_ms) {
+  match self.ctrl.resolve_conflict_overwrite(cx, cz, fresh_payload, now_ms) {
     Err(e) => {
       on_done(PersistRefused(e))
       @jweb.AbortHandle::noop()
@@ -229,11 +248,20 @@ pub fn[O, I] V3HydrationSession::switch_world(
   self : V3HydrationSession[O, I],
   world_id : String,
 ) -> UInt64 {
-  self.ctrl.switch_world(world_id)
+  let stale : Array[(PersistResult) -> Unit] = []
+  self.queued_callbacks.each(fn(_k, pair) { stale.push(pair.1) })
+  self.queued_callbacks.clear()
+  let next_epoch = self.ctrl.switch_world(world_id)
+  for i = 0; i < stale.length(); i = i + 1 {
+    (stale[i])(PersistIgnoredStaleEpoch)
+  }
+  next_epoch
 }
 
 ///|
 /// Opens the active world's authoritative store and flushes pre-open edits once ready (`SWB3-043`..`SWB3-045`).
+/// On `Err(err)`, marks all queued pre-open edits permanently failed and notifies their callbacks
+/// so `active_non_conflicted_pending_count()` drops to `0` (`Audit P2-4`).
 pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::open_active_world(
   self : V3HydrationSession[O, I],
   now_ms : Int64,
@@ -252,6 +280,18 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::open_ac
         let ready = self.ctrl.ready_edits(now_ms)
         for i = 0; i < ready.length(); i = i + 1 {
           let e = ready[i]
+          let key = @jopfs.chunk_coord_key(e.cx, e.cz)
+          let cb = match self.queued_callbacks.get(key) {
+            Some((ep, f)) => {
+              self.queued_callbacks.remove(key)
+              if ep == my_epoch {
+                f
+              } else {
+                fn(_r) { () }
+              }
+            }
+            None => fn(_r) { () }
+          }
           let _ = self.dispatch_write_loop(
             my_epoch,
             e.world_id,
@@ -260,12 +300,28 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::open_ac
             e.edit_seq,
             now_ms,
             1,
-            fn(_r) { () },
+            cb,
           )
         }
         on_done(Ok(auth))
       }
-      Err(err) => on_done(Err(err))
+      Err(err) => {
+        let failed_cbs : Array[(PersistResult) -> Unit] = []
+        let remove_keys : Array[String] = []
+        self.queued_callbacks.each(fn(k, pair) {
+          if pair.0 == my_epoch {
+            failed_cbs.push(pair.1)
+            remove_keys.push(k)
+          }
+        })
+        for i = 0; i < remove_keys.length(); i = i + 1 {
+          self.queued_callbacks.remove(remove_keys[i])
+        }
+        for i = 0; i < failed_cbs.length(); i = i + 1 {
+          (failed_cbs[i])(PersistFailed(err))
+        }
+        on_done(Err(err))
+      }
     }
   })
 }
@@ -498,6 +554,15 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::persist
     }
     Ok(edit) => {
       if !self.ctrl.is_store_open() {
+        let key = @jopfs.chunk_coord_key(cx, cz)
+        match self.queued_callbacks.get(key) {
+          Some((prev_ep, prev_cb)) =>
+            if prev_ep == edit.world_epoch {
+              prev_cb(PersistSuperseded)
+            }
+          None => ()
+        }
+        self.queued_callbacks.set(key, (edit.world_epoch, on_done))
         on_done(QueuedWhileOpening)
         return @jweb.AbortHandle::noop()
       }

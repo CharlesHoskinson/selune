@@ -109,11 +109,13 @@ pub struct ChunkEditController {
   // private fields
 }
 pub fn ChunkEditController::active_non_conflicted_pending_count(Self) -> Int32
+pub fn ChunkEditController::all_conflicts(Self) -> Array[ConflictSnapshot]
 pub fn ChunkEditController::authority(Self) -> StorageAuthority
 pub fn ChunkEditController::begin_persist_inflight(Self) -> Unit
 pub fn ChunkEditController::conflict_count(Self) -> Int32
 pub fn ChunkEditController::conflict_snapshot(Self, Int32, Int32) -> ConflictSnapshot?
 pub fn ChunkEditController::end_persist_inflight(Self) -> Unit
+pub fn ChunkEditController::first_conflict(Self) -> ConflictSnapshot?
 pub fn ChunkEditController::has_conflicts(Self) -> Bool
 pub fn ChunkEditController::has_terminal_failures(Self) -> Bool
 pub fn ChunkEditController::in_flight_persist_count(Self) -> Int32
@@ -131,8 +133,8 @@ pub fn ChunkEditController::pending_count(Self) -> Int32
 pub fn ChunkEditController::ready_edits(Self, Int64) -> Array[PendingChunkEdit]
 pub fn ChunkEditController::record_conflict_snapshot(Self, ConflictSnapshot) -> Unit
 pub fn ChunkEditController::record_edit(Self, Int32, Int32, Bytes, Int64) -> Result[PendingChunkEdit, OpfsError]
-pub fn ChunkEditController::resolve_conflict_keep_disk(Self, Int32, Int32) -> Bool
-pub fn ChunkEditController::resolve_conflict_overwrite(Self, Int32, Int32, Int64) -> Result[UInt64, OpfsError]
+pub fn ChunkEditController::resolve_conflict_keep_disk(Self, Int32, Int32) -> (UInt64, Bytes)?
+pub fn ChunkEditController::resolve_conflict_overwrite(Self, Int32, Int32, Bytes, Int64) -> Result[UInt64, OpfsError]
 pub fn ChunkEditController::set_edit_in_flight(Self, Int32, Int32, UInt64) -> Unit
 pub fn ChunkEditController::switch_world(Self, String) -> UInt64
 pub fn ChunkEditController::terminal_failure_count(Self) -> Int32

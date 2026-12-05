@@ -67,3 +67,26 @@ test "SWB3-065/070: AppV3Core integrates all 8 web_v3 subsystems with 0 frame al
   }
   assert_eq(app.renderer.max_frame_allocs(), 0)
 }
+
+///|
+test "SWB3-042: mc_v3_replace_chunk_canonical restores disk bytes and clears edit overlay" {
+  let _ = @scweb.mc_new_world(0, 42, 1, 1)
+  let _ = @scweb.mc_v3_enable_mode(true)
+  let disk_bytes = @scweb.mc_v3_chunk_canonical_bytes(3, 3)
+  assert_eq(disk_bytes.length(), 24588)
+  // Mutate a block in chunk (3,3) via mc_break / mc_place or direct step
+  let _ = @scweb.mc_step(0.0, 0.0, 0.0, 0.0, 0.0, -0.5, false, false, 0.0, 0)
+  let _ = @scweb.mc_break()
+  let after_edit = @scweb.mc_v3_chunk_canonical_bytes(3, 3)
+  assert_eq(after_edit.length(), 24588)
+  // Malformed bytes must fail closed without corrupting live chunk
+  assert_eq(@scweb.mc_v3_replace_chunk_canonical(3, 3, Bytes::make(16, b'\x00')), false)
+  // Keep Disk restores exact canonical bytes and clears dirty entry for (3,3)
+  let gen_before = @scweb.mc_voxel_dirty_gen()
+  assert_eq(@scweb.mc_v3_replace_chunk_canonical(3, 3, disk_bytes), true)
+  assert_true(@scweb.mc_voxel_dirty_gen() > gen_before)
+  let restored = @scweb.mc_v3_chunk_canonical_bytes(3, 3)
+  assert_eq(restored, disk_bytes)
+  let dirty = @scweb.mc_v3_drain_dirty_coords()
+  assert_true(!dirty.contains("[3,3]"))
+}
