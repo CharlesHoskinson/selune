@@ -64,7 +64,8 @@ formulas. `EcdsaRef/NativeBridge.lean` proves that the executable's modular
 subtraction and Jacobian double/add coordinates cast to those field
 polynomials. It also covers zero, same-point, and opposite-point branches of
 the native point operations. `EcdsaRef/DoubleAndAdd.lean` proves the generic
-group invariant preserved by each binary scalar-multiplication step. This is
+group invariant preserved by each binary scalar-multiplication step and the
+correctness of a recursive mathematical model of the entire loop. This is
 **partial refinement**: the native `while` loop still needs to be linked to
 that invariant, and the modular inverse, final normalization, and concrete
 secp256k1 point-group connection remain unproved. Signing, parsing, and the
