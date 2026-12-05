@@ -30,3 +30,20 @@ systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=2G -- ./run_bench.sh
 Outputs:
 - `openspec/changes/selune-ecdsa/receipts/ecdsa-benchmarks.json` (override with `BENCH_RECEIPT_PATH`)
 - `/mnt/ai-scratch/mbt-cells/bench-cell-09/benchmark-table.md` (override with `BENCH_TABLE_MD_PATH`)
+
+## Lean reference comparison
+
+The native runner also accepts `--core-verify-k1 <count>` and optionally
+`tampered` after the count. This mode prepares typed inputs from the frozen
+secp256k1 vector once, then calls the production `verify_core_secp256k1`
+function `count` times and prints the number accepted. The paired Lean native
+reference and its 25-sample comparison runner live in
+`formal/ecdsa_ref/scripts/bench-secp256k1-core-verify.sh`. That comparison
+measures core verification; it does not include DER or SEC1 parsing in the
+repeated operation.
+
+`--naive-verify-k1 <count>` uses the existing unbounded-`BigInt` affine oracle
+in `examples/oracles/ecdsa/reference` on the same frozen vector. The paired
+Lean extended-Euclid affine comparison is
+`formal/ecdsa_ref/scripts/bench-naive-secp256k1-verify.sh`. Both modes reject
+the same modified-digest control.

@@ -1,0 +1,79 @@
+name = "selune-ecdsa-ref"
+version = "0.1.0"
+defaultTargets = ["EcdsaRef", "EcdsaRef.ScalarCrossing", "EcdsaRef.ProjectiveX", "EcdsaRef.Jacobian", "EcdsaRef.MathlibBridge", "EcdsaRef.NativeBridge", "EcdsaRef.DoubleAndAdd", "EcdsaRef.GLV", "EcdsaRef.GLVSplit", "EcdsaRef.GLVLoop", "EcdsaRef.GLVPoint", "EcdsaRef.GLVScalar", "EcdsaRef.GLVVerifier", "EcdsaRef.AlgebraicECDSA", "EcdsaRef.ToyOracle", "EcdsaRef.Toy79Oracle"]
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.35.0"
+
+[[lean_lib]]
+name = "EcdsaRef"
+
+[[lean_lib]]
+name = "EcdsaRef.ScalarCrossing"
+
+[[lean_lib]]
+name = "EcdsaRef.ProjectiveX"
+
+[[lean_lib]]
+name = "EcdsaRef.Jacobian"
+
+[[lean_lib]]
+name = "EcdsaRef.MathlibBridge"
+
+[[lean_lib]]
+name = "EcdsaRef.NativeBridge"
+
+[[lean_lib]]
+name = "EcdsaRef.DoubleAndAdd"
+
+[[lean_lib]]
+name = "EcdsaRef.GLV"
+
+[[lean_lib]]
+name = "EcdsaRef.GLVSplit"
+
+[[lean_lib]]
+name = "EcdsaRef.GLVLoop"
+
+[[lean_lib]]
+name = "EcdsaRef.GLVPoint"
+
+[[lean_lib]]
+name = "EcdsaRef.GLVScalar"
+
+[[lean_lib]]
+name = "EcdsaRef.GLVVerifier"
+
+[[lean_lib]]
+name = "EcdsaRef.AlgebraicECDSA"
+
+[[lean_lib]]
+name = "NativeSecpVerify"
+
+[[lean_lib]]
+name = "ecdsa_algebra_proofs"
+srcDir = "../../spec"
+
+[[lean_lib]]
+name = "EcdsaRef.ToyOracle"
+
+[[lean_lib]]
+name = "EcdsaRef.Toy79Oracle"
+
+[[lean_lib]]
+name = "NativeCrossing.Core"
+
+[[lean_exe]]
+name = "crossing-oracle"
+root = "NativeCrossing"
+
+[[lean_exe]]
+name = "crossing-bench"
+root = "NativeCrossingBench"
+
+[[lean_exe]]
+name = "secp256k1-verify-ref"
+root = "NativeSecpVerify"
