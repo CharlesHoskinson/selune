@@ -1,6 +1,7 @@
 module
 
 public import NativeSecpVerify
+public import EcdsaRef.DoubleAndAdd
 public import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic
 
@@ -147,5 +148,59 @@ theorem jacobianAdd_same_u_opposite_s (a b : NativeSecpVerify.Jacobian)
   have hs' : a.y * b.z * (b.z * b.z) % p ≠ b.y * a.z * (a.z * a.z) % p := by
     simpa [pow_succ, pow_two, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm] using hs
   simp [NativeSecpVerify.jacobianAdd, hza, hzb, hu', hs']
+
+/-- The executable recursive scalar loop refines ordinary scalar
+    multiplication under an abstraction map that respects point addition
+    and doubling. The operation premises are separate proof obligations. -/
+theorem jacobianMulLoop_refines {E : Type*} [AddCommMonoid E]
+    (valid : NativeSecpVerify.Jacobian → Prop)
+    (abstract : NativeSecpVerify.Jacobian → E)
+    (haddValid : ∀ a b, valid a → valid b → valid (jacobianAdd a b))
+    (hdoubleValid : ∀ a, valid a → valid (jacobianDouble a))
+    (hadd : ∀ a b, valid a → valid b →
+      abstract (jacobianAdd a b) = abstract a + abstract b)
+    (hdouble : ∀ a, valid a →
+      abstract (jacobianDouble a) = abstract a + abstract a)
+    (k : Nat) (acc base : NativeSecpVerify.Jacobian)
+    (hacc : valid acc) (hbase : valid base) :
+    abstract (jacobianMulLoop k acc base) =
+      abstract acc + k • abstract base := by
+  induction k using Nat.strong_induction_on generalizing acc base with
+  | h k ih =>
+    by_cases hk : k = 0
+    · subst k
+      simp [jacobianMulLoop]
+    · have hlt : k / 2 < k := Nat.div_lt_self (Nat.pos_of_ne_zero hk) (by decide)
+      rw [jacobianMulLoop, dite_eq_right hk]
+      have hnextAcc : valid (if k % 2 == 1 then jacobianAdd acc base else acc) := by
+        by_cases hbit : k % 2 == 1
+        · simpa [hbit] using haddValid acc base hacc hbase
+        · simpa [hbit] using hacc
+      have hnextBase : valid (jacobianDouble base) := hdoubleValid base hbase
+      rw [ih (k / 2) hlt _ _ hnextAcc hnextBase]
+      by_cases hbit : k % 2 == 1
+      · simpa [hbit, hadd acc base hacc hbase, hdouble base hbase] using
+          (EcdsaRef.DoubleAndAdd.step_preserves k (abstract acc) (abstract base)).symm
+      · simpa [hbit, hdouble base hbase] using
+          (EcdsaRef.DoubleAndAdd.step_preserves k (abstract acc) (abstract base)).symm
+
+theorem jacobianMul_refines {E : Type*} [AddCommMonoid E]
+    (valid : NativeSecpVerify.Jacobian → Prop)
+    (abstract : NativeSecpVerify.Jacobian → E)
+    (hzeroValid : valid jacobianZero)
+    (hpointValid : ∀ point, valid (jacobianOfAffine point))
+    (hzero : abstract jacobianZero = 0)
+    (haddValid : ∀ a b, valid a → valid b → valid (jacobianAdd a b))
+    (hdoubleValid : ∀ a, valid a → valid (jacobianDouble a))
+    (hadd : ∀ a b, valid a → valid b →
+      abstract (jacobianAdd a b) = abstract a + abstract b)
+    (hdouble : ∀ a, valid a →
+      abstract (jacobianDouble a) = abstract a + abstract a)
+    (k : Nat) (point : NativeSecpVerify.Point) :
+    abstract (jacobianMul k point) =
+      k • abstract (jacobianOfAffine point) := by
+  rw [jacobianMul, jacobianMulLoop_refines valid abstract haddValid hdoubleValid
+    hadd hdouble k jacobianZero (jacobianOfAffine point) hzeroValid (hpointValid point)]
+  simp [hzero]
 
 end EcdsaRef.NativeBridge

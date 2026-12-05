@@ -138,15 +138,16 @@ def jacobianAdd (a b : Jacobian) : Jacobian := Id.run do
   let z := h * a.z % p * b.z % p
   return ⟨x, y, z⟩
 
-def jacobianMul (scalar : Nat) (point : Point) : Jacobian := Id.run do
-  let mut k := scalar
-  let mut acc := jacobianZero
-  let mut base := jacobianOfAffine point
-  while k > 0 do
-    if k % 2 == 1 then acc := jacobianAdd acc base
-    base := jacobianDouble base
-    k := k / 2
-  return acc
+def jacobianMulLoop (k : Nat) (acc base : Jacobian) : Jacobian :=
+  if hk : k = 0 then acc
+  else jacobianMulLoop (k / 2)
+    (if k % 2 == 1 then jacobianAdd acc base else acc)
+    (jacobianDouble base)
+termination_by k
+decreasing_by exact Nat.div_lt_self (Nat.pos_of_ne_zero hk) (by decide)
+
+def jacobianMul (scalar : Nat) (point : Point) : Jacobian :=
+  jacobianMulLoop scalar jacobianZero (jacobianOfAffine point)
 
 def jacobianAffineX? (point : Jacobian) : Option Nat :=
   if point.z == 0 then none

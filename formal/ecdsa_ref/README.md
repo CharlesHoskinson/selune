@@ -65,9 +65,12 @@ subtraction and Jacobian double/add coordinates cast to those field
 polynomials. It also covers zero, same-point, and opposite-point branches of
 the native point operations. `EcdsaRef/DoubleAndAdd.lean` proves the generic
 group invariant preserved by each binary scalar-multiplication step and the
-correctness of a recursive mathematical model of the entire loop. This is
-**partial refinement**: the native `while` loop still needs to be linked to
-that invariant, and the modular inverse, final normalization, and concrete
+correctness of a recursive mathematical model of the entire loop. The native
+Jacobian scalar loop now uses structural recursion, and `NativeBridge` proves
+that it refines scalar multiplication under a valid-point invariant and an
+abstraction map preserving point addition and doubling. Those premises still
+need to be discharged for the concrete secp256k1 group. This is **partial
+refinement**: modular inverse, final normalization, and the concrete
 secp256k1 point-group connection remain unproved. Signing, parsing, and the
 full verification profile are not measured here.
 
