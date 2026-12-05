@@ -46,4 +46,52 @@ theorem loop_correct (k : Nat) (acc base : E) :
       rw [ih (k / 2) hlt]
       exact (step_preserves k acc base).symm
 
+/-- The point selected by the low bits of two scalars. The sum of both
+    bases is precomputed, so a pair of set bits costs one point addition. -/
+def jointDigit (a b : Nat) (P Q : E) : E :=
+  if a % 2 == 1 then
+    if b % 2 == 1 then P + Q else P
+  else if b % 2 == 1 then Q else 0
+
+/-- Simultaneous left-to-right scalar multiplication. -/
+def jointLoop (a b : Nat) (P Q : E) : E :=
+  if _h : a + b = 0 then 0
+  else
+    let high := jointLoop (a / 2) (b / 2) P Q
+    (high + high) + jointDigit a b P Q
+termination_by a + b
+decreasing_by omega
+
+theorem jointDigit_decompose (a b : Nat) (P Q : E) :
+    a • P + b • Q =
+      ((a / 2) • P + (b / 2) • Q) +
+      ((a / 2) • P + (b / 2) • Q) + jointDigit a b P Q := by
+  have ha : a = (a / 2) * 2 + a % 2 := by omega
+  have hb : b = (b / 2) * 2 + b % 2 := by omega
+  have ha' : a • P = (a / 2) • P + (a / 2) • P + (a % 2) • P := by
+    conv_lhs => rw [ha]
+    simp [add_nsmul, mul_nsmul, two_nsmul]
+  have hb' : b • Q = (b / 2) • Q + (b / 2) • Q + (b % 2) • Q := by
+    conv_lhs => rw [hb]
+    simp [add_nsmul, mul_nsmul, two_nsmul]
+  rw [ha', hb']
+  have har : a % 2 < 2 := Nat.mod_lt _ (by decide)
+  have hbr : b % 2 < 2 := Nat.mod_lt _ (by decide)
+  interval_cases h₁ : a % 2 <;> interval_cases h₂ : b % 2 <;>
+    simp [jointDigit, h₁, h₂] <;> abel
+
+theorem jointLoop_correct (a b : Nat) (P Q : E) :
+    jointLoop a b P Q = a • P + b • Q := by
+  induction hsum : a + b using Nat.strong_induction_on generalizing a b with
+  | h k ih =>
+    by_cases hz : a + b = 0
+    · have ha : a = 0 := by omega
+      have hb : b = 0 := by omega
+      subst a; subst b
+      simp [jointLoop]
+    · have hlt : a / 2 + b / 2 < k := by omega
+      rw [jointLoop, dite_eq_right hz]
+      rw [ih (a / 2 + b / 2) hlt (a / 2) (b / 2) rfl]
+      exact (jointDigit_decompose a b P Q).symm
+
 end EcdsaRef.DoubleAndAdd

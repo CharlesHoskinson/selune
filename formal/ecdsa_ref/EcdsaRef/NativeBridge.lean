@@ -451,6 +451,28 @@ theorem jacobianMul_curveValid (k : Nat) (point : NativeSecpVerify.Point)
   exact jacobianMulLoop_curveValid k jacobianZero (jacobianOfAffine point)
     curveValid_zero (curveValid_ofAffine point hx hy hcurve)
 
+theorem jacobianJointDigit_curveValid (a b : Nat)
+    (g q gq : NativeSecpVerify.Jacobian)
+    (hg : curveValid g) (hq : curveValid q) (hgq : curveValid gq) :
+    curveValid (jacobianJointDigit a b g q gq) := by
+  unfold jacobianJointDigit
+  split_ifs <;> first | assumption | exact curveValid_zero
+
+theorem jacobianJointLoop_curveValid (a b : Nat)
+    (g q gq : NativeSecpVerify.Jacobian)
+    (hg : curveValid g) (hq : curveValid q) (hgq : curveValid gq) :
+    curveValid (jacobianJointLoop a b g q gq) := by
+  induction hsum : a + b using Nat.strong_induction_on generalizing a b with
+  | h k ih =>
+    by_cases hz : a + b = 0
+    · simp [jacobianJointLoop, hz, curveValid_zero]
+    · have hlt : a / 2 + b / 2 < k := by omega
+      rw [jacobianJointLoop, dite_eq_right hz]
+      exact curveValid_add _ _
+        (curveValid_double _
+          (ih (a / 2 + b / 2) hlt (a / 2) (b / 2) rfl))
+        (jacobianJointDigit_curveValid a b g q gq hg hq hgq)
+
 theorem generator_mul_curveValid (k : Nat) :
     curveValid (jacobianMul k generator) := by
   exact jacobianMulLoop_curveValid k jacobianZero (jacobianOfAffine generator)

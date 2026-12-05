@@ -816,6 +816,70 @@ theorem nativePoint_double (a : NativeSecpVerify.Jacobian)
     nativePoint_of_valid a ha]
   exact nativeToPoint_double a ha
 
+theorem nativePoint_zero : nativePoint jacobianZero = 0 := by
+  simp [nativePoint_of_valid jacobianZero curveValid_zero, nativeToPoint_zero]
+
+theorem nativePoint_jointDigit (a b : Nat)
+    (g q gq : NativeSecpVerify.Jacobian)
+    (hgq : nativePoint gq = nativePoint g + nativePoint q) :
+    nativePoint (jacobianJointDigit a b g q gq) =
+      EcdsaRef.DoubleAndAdd.jointDigit a b (nativePoint g) (nativePoint q) := by
+  by_cases ha : a % 2 == 1 <;> by_cases hb : b % 2 == 1 <;>
+    simp [jacobianJointDigit, EcdsaRef.DoubleAndAdd.jointDigit,
+      ha, hb, hgq, nativePoint_zero]
+
+theorem nativePoint_jointLoop (a b : Nat)
+    (g q gq : NativeSecpVerify.Jacobian)
+    (hg : curveValid g) (hq : curveValid q) (hgq : curveValid gq)
+    (hpoint : nativePoint gq = nativePoint g + nativePoint q) :
+    nativePoint (jacobianJointLoop a b g q gq) =
+      a • nativePoint g + b • nativePoint q := by
+  induction hsum : a + b using Nat.strong_induction_on generalizing a b with
+  | h k ih =>
+    by_cases hz : a + b = 0
+    · have ha : a = 0 := by omega
+      have hb : b = 0 := by omega
+      subst a; subst b
+      simp [jacobianJointLoop, nativePoint_zero]
+    · have hlt : a / 2 + b / 2 < k := by omega
+      let high := jacobianJointLoop (a / 2) (b / 2) g q gq
+      have hhigh : curveValid high :=
+        jacobianJointLoop_curveValid _ _ g q gq hg hq hgq
+      rw [jacobianJointLoop, dite_eq_right hz,
+        nativePoint_add _ _ (curveValid_double high hhigh)
+          (jacobianJointDigit_curveValid a b g q gq hg hq hgq),
+        nativePoint_double high hhigh]
+      change nativePoint high + nativePoint high +
+        nativePoint (jacobianJointDigit a b g q gq) = _
+      rw [ih (a / 2 + b / 2) hlt (a / 2) (b / 2) rfl,
+        nativePoint_jointDigit a b g q gq hpoint]
+      exact (EcdsaRef.DoubleAndAdd.jointDigit_decompose a b
+        (nativePoint g) (nativePoint q)).symm
+
+theorem jointMul_curveValid (a b : Nat) (q : NativeSecpVerify.Point)
+    (hx : q.x < p) (hy : q.y < p)
+    (hcurve : (q.y : ZMod p) ^ 2 = (q.x : ZMod p) ^ 3 + 7) :
+    curveValid (jacobianJointMul a b q) := by
+  unfold jacobianJointMul
+  exact jacobianJointLoop_curveValid a b _ _ _ generator_curveValid
+    (curveValid_ofAffine q hx hy hcurve)
+    (curveValid_add _ _ generator_curveValid
+      (curveValid_ofAffine q hx hy hcurve))
+
+theorem nativePoint_jointMul (a b : Nat) (q : NativeSecpVerify.Point)
+    (hx : q.x < p) (hy : q.y < p)
+    (hcurve : (q.y : ZMod p) ^ 2 = (q.x : ZMod p) ^ 3 + 7) :
+    nativePoint (jacobianJointMul a b q) =
+      a • nativePoint (jacobianOfAffine generator) +
+      b • nativePoint (jacobianOfAffine q) := by
+  unfold jacobianJointMul
+  exact nativePoint_jointLoop a b _ _ _ generator_curveValid
+    (curveValid_ofAffine q hx hy hcurve)
+    (curveValid_add _ _ generator_curveValid
+      (curveValid_ofAffine q hx hy hcurve))
+    (nativePoint_add _ _ generator_curveValid
+      (curveValid_ofAffine q hx hy hcurve))
+
 /-- Executable native scalar multiplication refines Mathlib scalar
     multiplication for any bounded affine input on the secp256k1 curve. -/
 theorem nativePoint_mul (k : Nat) (point : NativeSecpVerify.Point)
@@ -981,6 +1045,38 @@ theorem verifyJacobian_eq_mathematical
       q hx hy hcurve
   exact (run_option_check (jacobianAffineX? a)).trans
     ((pointXCheck_native a ha).symm.trans (congrArg pointXCheck hpoint))
+
+/-- The executable joint-loop verifier makes the same mathematical ECDSA
+    point check as the separately computed Jacobian reference. -/
+theorem verifyJointJacobian_eq_mathematical
+    (q : NativeSecpVerify.Point) (z : Nat)
+    (hx : q.x < p) (hy : q.y < p)
+    (hcurve : (q.y : ZMod p) ^ 2 = (q.x : ZMod p) ^ 3 + 7) :
+    verifyJointJacobian q z = pointXCheck (mathematicalVerificationPoint q z) := by
+  have hR : sigR ≠ 0 ∧ sigR < n := by decide
+  have hS : sigS ≠ 0 ∧ sigS < n ∧ sigS ≤ n / 2 := by decide
+  have hguard : ¬((n ≤ sigR ∨ n ≤ sigS) ∨ n / 2 < sigS) := by omega
+  unfold verifyJointJacobian
+  simp [hR.1, hS.1, hguard]
+  let a := jacobianJointMul
+    (z * inverse sigS n % n) (sigR * inverse sigS n % n) q
+  have ha : curveValid a := jointMul_curveValid _ _ q hx hy hcurve
+  have hpoint : nativePoint a = mathematicalVerificationPoint q z := by
+    unfold mathematicalVerificationPoint
+    rw [← verifier_u₁_eq z, ← verifier_u₂_eq]
+    exact nativePoint_jointMul
+      (z * inverse sigS n % n) (sigR * inverse sigS n % n)
+      q hx hy hcurve
+  exact (run_option_check (jacobianAffineX? a)).trans
+    ((pointXCheck_native a ha).symm.trans (congrArg pointXCheck hpoint))
+
+theorem verifyJointJacobian_eq_verifyJacobian
+    (q : NativeSecpVerify.Point) (z : Nat)
+    (hx : q.x < p) (hy : q.y < p)
+    (hcurve : (q.y : ZMod p) ^ 2 = (q.x : ZMod p) ^ 3 + 7) :
+    verifyJointJacobian q z = verifyJacobian q z := by
+  exact (verifyJointJacobian_eq_mathematical q z hx hy hcurve).trans
+    (verifyJacobian_eq_mathematical q z hx hy hcurve).symm
 
 end Secp
 
