@@ -29,12 +29,14 @@ MoonBit constructs and checks an `Fp79` value on every iteration, while Lean
 passes an already canonical `Nat` to `% 67`. The current measurement is a
 development diagnostic, not a fair language or ECDSA throughput comparison.
 
-An initial run on a 13th Gen Intel Core i5-13400T returned matching checksums.
-The Lean native median was 25.1 ms (p95 32.3 ms); the MoonBit native release
-median was 350.9 ms (p95 375.2 ms). Other work was running on the host, so
-these wall-time figures are preliminary and should be repeated on a quiet host
-with CPU time and matched kernel boundaries before drawing performance
-conclusions.
+A quieter rerun on a 13th Gen Intel Core i5-13400T returned matching checksums.
+With 3 warmups and 25 samples, Lean native wall time had median 28.8 ms and
+p95 33.7 ms (CPU median 28.7 ms); MoonBit native release had median 348.5 ms
+and p95 353.9 ms (CPU median 347.8 ms). Host load was below 0.4 on 16 logical
+CPUs and CPU pressure was zero before and after the run. These are still
+preliminary because the kernel boundaries differ; match those boundaries
+before drawing a performance conclusion. The earlier, busier run had medians
+25.1 ms and 350.9 ms respectively.
 
 ## Mathematical structure
 
