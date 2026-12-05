@@ -89,11 +89,20 @@ WORKDIR="$(mktemp -d)"
 trap 'rm -rf "${WORKDIR:?}"' EXIT
 mkdir -p "$WORKDIR/asm_regen" "$WORKDIR/extracted" "$WORKDIR/extracted_lowering"
 
+FIELD_MODULES=(secp256k1_fp secp256k1_fn p256_fp_mont p256_fn_mont)
+POINT_CT_MODULES=(secp256k1_point_ct p256_point_ct)
+POINT_PUB_MODULES=(secp256k1_point_pub p256_point_pub)
+ALL_MODULES=("${FIELD_MODULES[@]}" "${POINT_CT_MODULES[@]}" "${POINT_PUB_MODULES[@]}")
+
 declare -A OUT_EC=(
   [secp256k1_fp]="Secp256k1_fp"
   [secp256k1_fn]="Secp256k1_fn"
   [p256_fp_mont]="P256_fp_mont"
   [p256_fn_mont]="P256_fn_mont"
+  [secp256k1_point_ct]="Secp256k1_point_ct"
+  [p256_point_ct]="P256_point_ct"
+  [secp256k1_point_pub]="Secp256k1_point_pub"
+  [p256_point_pub]="P256_point_pub"
 )
 
 declare -A FUNCS=(
@@ -101,6 +110,26 @@ declare -A FUNCS=(
   [secp256k1_fn]="sfj_k1_fn_add,sfj_k1_fn_sub,sfj_k1_fn_mul,sfj_k1_fn_inv_ct"
   [p256_fp_mont]="sfj_p256_fp_to_mont,sfj_p256_fp_from_mont,sfj_p256_fp_mul_mont,sfj_p256_fp_sqr_mont,sfj_p256_fp_add,sfj_p256_fp_sub,sfj_p256_fp_neg,sfj_p256_fp_cselect,sfj_p256_fp_inv_ct,sfj_p256_fp_sqrt_pub"
   [p256_fn_mont]="sfj_p256_fn_add,sfj_p256_fn_sub,sfj_p256_fn_mul,sfj_p256_fn_inv_ct"
+  [secp256k1_point_ct]="sfj_k1_scalar_mul_base_ct_x86,sfj_k1_sign_core_ct_x86"
+  [p256_point_ct]="sfj_p256_scalar_mul_base_ct_x86,sfj_p256_sign_core_ct_x86"
+  [secp256k1_point_pub]="sfj_k1_verify_ecdsa_x86,sfj_k1_verify_bip340_x86,sfj_k1_pub_decompress_x86"
+  [p256_point_pub]="sfj_p256_verify_x86,sfj_p256_pub_decompress_x86"
+)
+
+declare -A HAS_LOWERING=(
+  [secp256k1_fp]=1
+  [secp256k1_fn]=1
+  [p256_fp_mont]=1
+  [p256_fn_mont]=1
+)
+
+declare -A NEEDS_STACK_ZERO=(
+  [secp256k1_fp]=1
+  [secp256k1_fn]=1
+  [p256_fp_mont]=1
+  [p256_fn_mont]=1
+  [secp256k1_point_ct]=1
+  [p256_point_ct]=1
 )
 
 manifest_sha() {
@@ -115,11 +144,13 @@ manifest_sha() {
 }
 
 echo "=== 1. Verifying live Jasmin sources, committed asm, MANIFEST hashes, and extraction ==="
-for name in secp256k1_fp secp256k1_fn p256_fp_mont p256_fn_mont; do
+for name in "${ALL_MODULES[@]}"; do
   jazz_rel="libs/crypto_jasmin/jazz/x86_64/${name}.jazz"
   asm_rel="libs/crypto_jasmin/gen/x86_64/${name}.s"
   jazz_src="$REPO_ROOT/$jazz_rel"
   asm_ref="$REPO_ROOT/$asm_rel"
+  asm_out="$WORKDIR/asm_regen/${name}.s"
+  jasminc_log="$WORKDIR/jasminc_${name}.log"
   [[ -s "$jazz_src" ]] || { echo "ERROR: missing $jazz_rel" >&2; exit 1; }
   [[ -s "$asm_ref" ]] || { echo "ERROR: missing $asm_rel" >&2; exit 1; }
 
@@ -137,8 +168,16 @@ for name in secp256k1_fp secp256k1_fn p256_fp_mont p256_fn_mont; do
     exit 1
   }
 
-  jasminc -arch x86-64 -stack-zero loopSCT -wall -o "$WORKDIR/asm_regen/${name}.s" "$jazz_src"
-  cmp -s "$asm_ref" "$WORKDIR/asm_regen/${name}.s" || {
+  jasminc_flags=(-arch x86-64 -wall)
+  if [[ -n "${NEEDS_STACK_ZERO[$name]:-}" ]]; then
+    jasminc_flags+=(-stack-zero loopSCT)
+  fi
+  if ! jasminc "${jasminc_flags[@]}" -o "$asm_out" "$jazz_src" 2>"$jasminc_log"; then
+    cat "$jasminc_log" >&2
+    exit 1
+  fi
+  grep -q '\.note\.GNU-stack' "$asm_out" || printf '\t.section\t".note.GNU-stack", "", %%progbits\n' >> "$asm_out"
+  cmp -s "$asm_ref" "$asm_out" || {
     echo "ERROR: regenerated ${name}.s differs from committed $asm_rel" >&2
     exit 1
   }
@@ -157,19 +196,39 @@ for name in secp256k1_fp secp256k1_fn p256_fp_mont p256_fn_mont; do
     -o "$WORKDIR/extracted/${ec_base}.ec" \
     "$jazz_src"
 
-  jasmin2ec --arch=x86-64 --compile=lowering --global-model=sign=unsigned \
-    "${fn_args[@]}" \
-    --output-array="$WORKDIR/extracted_lowering" \
-    -o "$WORKDIR/extracted_lowering/${ec_base}_low.ec" \
-    "$jazz_src"
+  if [[ -n "${HAS_LOWERING[$name]:-}" ]]; then
+    jasmin2ec --arch=x86-64 --compile=lowering --global-model=sign=unsigned \
+      "${fn_args[@]}" \
+      --output-array="$WORKDIR/extracted_lowering" \
+      -o "$WORKDIR/extracted_lowering/${ec_base}_low.ec" \
+      "$jazz_src"
+  fi
 done
+
+shopt -s nullglob
+extracted_files=("$SCRIPT_DIR/extracted/"*.ec)
+extracted_low_files=("$SCRIPT_DIR/extracted_lowering/"*.ec)
+proof_files=("$SCRIPT_DIR/proofs/"*.ec)
+shopt -u nullglob
+[[ "${#extracted_files[@]}" -eq 32 ]] || {
+  echo "ERROR: expected 32 extracted typing files in $SCRIPT_DIR/extracted, found ${#extracted_files[@]}" >&2
+  exit 1
+}
+[[ "${#extracted_low_files[@]}" -eq 6 ]] || {
+  echo "ERROR: expected 6 extracted lowering files in $SCRIPT_DIR/extracted_lowering, found ${#extracted_low_files[@]}" >&2
+  exit 1
+}
+[[ "${#proof_files[@]}" -eq 47 ]] || {
+  echo "ERROR: expected 47 proof files in $SCRIPT_DIR/proofs, found ${#proof_files[@]}" >&2
+  exit 1
+}
 
 diff -ru "$SCRIPT_DIR/extracted" "$WORKDIR/extracted"
 echo "PASS [extract-diff] extracted/ matches fresh jasmin2ec --compile=typing"
 diff -ru "$SCRIPT_DIR/extracted_lowering" "$WORKDIR/extracted_lowering"
 echo "PASS [extract-diff] extracted_lowering/ matches fresh jasmin2ec --compile=lowering"
 
-for ec in "$SCRIPT_DIR/extracted/"*.ec; do
+for ec in "${extracted_files[@]}"; do
   rel="proofs/jasmin/extracted/$(basename "$ec")"
   want_sha="$(manifest_sha "$rel")"
   got_sha="$(sha256sum "$ec" | awk '{print $1}')"
@@ -179,7 +238,7 @@ for ec in "$SCRIPT_DIR/extracted/"*.ec; do
   }
 done
 
-for ec in "$SCRIPT_DIR/extracted_lowering/"*.ec; do
+for ec in "${extracted_low_files[@]}"; do
   rel="proofs/jasmin/extracted_lowering/$(basename "$ec")"
   want_sha="$(manifest_sha "$rel")"
   got_sha="$(sha256sum "$ec" | awk '{print $1}')"
@@ -189,7 +248,7 @@ for ec in "$SCRIPT_DIR/extracted_lowering/"*.ec; do
   }
 done
 
-for ec in "$SCRIPT_DIR/proofs/"*.ec; do
+for ec in "${proof_files[@]}"; do
   rel="proofs/jasmin/proofs/$(basename "$ec")"
   want_sha="$(manifest_sha "$rel")"
   got_sha="$(sha256sum "$ec" | awk '{print $1}')"
@@ -222,14 +281,7 @@ done < <(awk '
 }
 echo "PASS [manifest] extracted, proof, and $stdlib_checked Jasmin stdlib files match MANIFEST.txt SHA-256 digests"
 
-echo "=== 2. Auditing proofs/*.ec for admit / axiom / abort / pragma and expected 83 lemmas (awk, comment-stripped) ==="
-shopt -s nullglob
-proof_files=("$SCRIPT_DIR/proofs/"*.ec)
-shopt -u nullglob
-[[ "${#proof_files[@]}" -eq 26 ]] || {
-  echo "ERROR: expected 26 proof files in $SCRIPT_DIR/proofs, found ${#proof_files[@]}" >&2
-  exit 1
-}
+echo "=== 2. Auditing proofs/*.ec for admit / axiom / abort / pragma and expected 98 lemmas (awk, comment-stripped) ==="
 
 EXPECTED_LEMMAS="\
 sfj_k1_fp_add_spec sfj_k1_fp_add_low_equiv sfj_k1_fp_add_low_spec \
@@ -259,7 +311,14 @@ p256_fp_mont_roundtrip p256_fp_mont_roundtrip_low_equiv p256_fp_mont_roundtrip_l
 sfj_p256_fn_add_spec sfj_p256_fn_add_low_equiv sfj_p256_fn_add_low_spec \
 sfj_p256_fn_sub_spec sfj_p256_fn_sub_low_equiv sfj_p256_fn_sub_low_spec \
 sfj_p256_fn_mul_spec sfj_p256_fn_mul_low_equiv sfj_p256_fn_mul_low_spec \
-sfj_p256_fn_inv_ct_spec sfj_p256_fn_inv_ct_low_equiv sfj_p256_fn_inv_ct_low_spec"
+sfj_p256_fn_inv_ct_spec sfj_p256_fn_inv_ct_low_equiv sfj_p256_fn_inv_ct_low_spec \
+sfj_k1_scalar_mul_base_ct_x86_spec sfj_k1_scalar_mul_base_ct_x86_G_spec \
+sfj_k1_sign_core_ct_x86_spec sfj_k1_sign_core_ecdsa_verify_spec \
+sfj_p256_scalar_mul_base_ct_x86_spec sfj_p256_scalar_mul_base_ct_x86_G_spec \
+sfj_p256_sign_core_ct_x86_spec sfj_p256_sign_core_ecdsa_verify_spec \
+sfj_k1_verify_ecdsa_x86_spec sfj_k1_verify_bip340_x86_spec sfj_k1_pub_decompress_x86_spec \
+pub_sfj_p256_pub_decompress_x86_null_spec pub_sfj_p256_pub_decompress_x86_spec \
+pub_sfj_p256_verify_x86_bad_header_spec pub_sfj_p256_verify_x86_spec"
 
 awk -v expected_str="$EXPECTED_LEMMAS" '
 BEGIN {
@@ -326,7 +385,7 @@ END {
   }
 }
 ' "${proof_files[@]}"
-echo "PASS [audit] 0 admits/axioms/aborts/pragmas and all 83 expected lemmas verified across ${#proof_files[@]} proof files"
+echo "PASS [audit] 0 admits/axioms/aborts/pragmas and all 98 expected lemmas verified across ${#proof_files[@]} proof files"
 
 echo "=== 3. Checking all extracted & proof theories in EasyCrypt (-no-eco -p Z3 -p CVC5) ==="
 run_ec() {
@@ -350,8 +409,12 @@ run_ec() {
   echo "PASS [easycrypt] $label"
 }
 
-for ec in Array4.ec Array5.ec Array8.ec WArray32.ec WArray40.ec WArray64.ec \
-          Secp256k1_fp.ec Secp256k1_fn.ec P256_fp_mont.ec P256_fn_mont.ec; do
+for ec in Array4.ec Array5.ec Array6.ec Array8.ec Array11.ec Array12.ec \
+          Array28.ec Array32.ec Array68.ec Array96.ec Array132.ec Array257.ec \
+          WArray32.ec WArray40.ec WArray48.ec WArray64.ec WArray88.ec WArray96.ec \
+          WArray224.ec WArray256.ec WArray264.ec WArray514.ec WArray544.ec WArray768.ec \
+          Secp256k1_fp.ec Secp256k1_fn.ec P256_fp_mont.ec P256_fn_mont.ec \
+          Secp256k1_point_ct.ec P256_point_ct.ec Secp256k1_point_pub.ec P256_point_pub.ec; do
   run_ec "extracted/$ec" -I Jasmin:"$ECLIB" -I "$SCRIPT_DIR/extracted" \
     "$SCRIPT_DIR/extracted/$ec"
 done
@@ -387,7 +450,28 @@ for ec in Common.ec \
           P256_fn_mont_low_proof.ec \
           P256_fp_sqrt_low_proof.ec \
           P256_fp_inv_low_proof.ec \
-          P256_fn_inv_low_proof.ec; do
+          P256_fn_inv_low_proof.ec \
+          EllipticCurve.ec \
+          Secp256k1_curve.ec \
+          P256_curve.ec \
+          SafeGCDVar.ec \
+          Secp256k1_glv.ec \
+          Secp256k1_point_ct_proof.ec \
+          P256_point_ct_proof.ec \
+          Secp256k1_point_pub_field_proof.ec \
+          Secp256k1_point_pub_inv_proof.ec \
+          Secp256k1_point_pub_glv_proof.ec \
+          Secp256k1_point_pub_jac_proof.ec \
+          Secp256k1_point_pub_coz_proof.ec \
+          Secp256k1_point_pub_lc_proof.ec \
+          Secp256k1_point_pub_proof.ec \
+          P256_pub_math.ec \
+          P256_point_pub_field_proof.ec \
+          P256_point_pub_inv_proof.ec \
+          P256_point_pub_jac_proof.ec \
+          P256_point_pub_coz_proof.ec \
+          P256_point_pub_decompress_proof.ec \
+          P256_point_pub_proof.ec; do
   run_ec "proofs/$ec" -I Jasmin:"$ECLIB" \
     -I "$SCRIPT_DIR/extracted" \
     -I "$SCRIPT_DIR/extracted_lowering" \
@@ -396,4 +480,4 @@ for ec in Common.ec \
     "$SCRIPT_DIR/proofs/$ec"
 done
 
-echo "PASS [jasmin-proof] 26/26 x86-64 kernels verified (typing + lowering, 0 admits/axioms, 0 warnings)."
+echo "PASS [jasmin-proof] 35/35 x86-64 kernels verified (26 field/scalar typing+lowering, 9 point/sign/verify/decompress typing, 0 admits/axioms, 0 warnings)."
