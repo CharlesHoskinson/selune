@@ -378,10 +378,47 @@ export class VoxelRenderer {
     const packedVs = `#version 300 es
 precision highp float;
 layout(location = 0) in uvec2 a_packed;
-uniform mat4 viewProj;
+uniform mat4 u_viewProj;
 uniform vec3 u_subchunkOrigin;
 out vec3 v_color;
+out vec3 v_worldPos;
 out float v_light;
+out float v_emissive;
+out float v_isGrassSide;
+vec3 blockBaseColor(uint tile, uint nIdx) {
+  if (tile == 1u) return (nIdx == 2u) ? vec3(0.32, 0.67, 0.29) : vec3(0.50, 0.36, 0.23);
+  if (tile == 2u) return vec3(0.50, 0.35, 0.22);
+  if (tile == 3u) return vec3(0.52, 0.54, 0.58);
+  if (tile == 4u) return vec3(0.84, 0.78, 0.56);
+  if (tile == 5u) return vec3(0.18, 0.50, 0.80);
+  if (tile == 6u) return (nIdx == 2u || nIdx == 3u) ? vec3(0.58, 0.44, 0.28) : vec3(0.41, 0.28, 0.16);
+  if (tile == 7u) return vec3(0.21, 0.53, 0.23);
+  if (tile == 8u) return vec3(0.86, 0.89, 0.94);
+  if (tile == 9u) return vec3(0.76, 0.88, 0.94);
+  if (tile == 10u) return vec3(0.98, 0.86, 0.48);
+  if (tile == 11u) return vec3(0.52, 0.86, 0.98);
+  if (tile == 12u) return vec3(0.22, 0.23, 0.26);
+  if (tile == 13u) return vec3(0.47, 0.48, 0.51);
+  if (tile == 14u) return vec3(0.66, 0.50, 0.31);
+  if (tile == 15u) return vec3(0.34, 0.36, 0.39);
+  if (tile == 16u) return vec3(0.64, 0.56, 0.49);
+  if (tile == 17u) return vec3(0.56, 0.68, 0.82);
+  if (tile == 18u) return vec3(0.62, 0.43, 0.26);
+  if (tile == 19u) return vec3(0.45, 0.46, 0.50);
+  if (tile == 20u) return vec3(0.65, 0.47, 0.24);
+  if (tile == 21u) return vec3(1.00, 0.82, 0.36);
+  if (tile == 22u) return vec3(0.56, 0.38, 0.21);
+  if (tile == 23u) return vec3(0.91, 0.94, 0.97);
+  if (tile == 24u) return vec3(0.48, 0.46, 0.49);
+  if (tile == 25u) return vec3(0.28, 0.50, 0.44);
+  if (tile == 26u) return vec3(0.78, 0.52, 0.36);
+  if (tile == 27u) return vec3(0.84, 0.84, 0.76);
+  if (tile == 28u) return vec3(0.24, 0.64, 0.38);
+  if (tile == 29u) return vec3(0.82, 0.88, 0.98);
+  if (tile == 30u) return vec3(0.56, 0.88, 0.72);
+  if (tile == 31u) return vec3(0.88, 0.94, 0.98);
+  return vec3(0.58, 0.60, 0.64);
+}
 void main() {
   uint w0 = a_packed.x;
   uint w1 = a_packed.y;
@@ -391,25 +428,54 @@ void main() {
   uint tile = w1 & 4095u;
   uint bLight = (w1 >> 12u) & 15u;
   uint sLight = (w1 >> 16u) & 15u;
-  float shade = (nIdx == 2u) ? 1.0 : (nIdx == 3u) ? 0.55 : (nIdx <= 1u) ? 0.80 : 0.72;
+  float shade = (nIdx == 2u) ? 1.0 : (nIdx == 3u) ? 0.55 : (nIdx <= 1u) ? 0.82 : 0.74;
   float aoF = 1.0 - float(ao) * 0.16;
   v_light = max(float(bLight), float(sLight)) / 15.0 * shade * aoF;
-  float h = fract(sin(float(tile) * 12.9898) * 43758.5453);
-  v_color = mix(vec3(0.42, 0.52, 0.60), vec3(0.66, 0.76, 0.84), h);
-  gl_Position = viewProj * vec4(u_subchunkOrigin + localPos, 1.0);
+  v_emissive = (tile == 10u || tile == 11u || tile == 21u || tile == 28u || tile == 31u) ? 1.0 : 0.0;
+  v_isGrassSide = (tile == 1u && nIdx != 2u && nIdx != 3u) ? 1.0 : 0.0;
+  v_color = blockBaseColor(tile, nIdx);
+  vec3 worldPos = u_subchunkOrigin + localPos;
+  v_worldPos = worldPos;
+  gl_Position = u_viewProj * vec4(worldPos, 1.0);
 }`;
     const packedFs = `#version 300 es
 precision highp float;
 in vec3 v_color;
+in vec3 v_worldPos;
 in float v_light;
-uniform float daylight;
+in float v_emissive;
+in float v_isGrassSide;
+uniform float u_daylight;
+uniform vec3 u_camPos;
+uniform vec3 u_fogColor;
+uniform vec2 u_fogRange;
 out vec4 fragColor;
 void main() {
-  vec3 lit = v_color * max(0.22, v_light * max(0.35, daylight));
-  fragColor = vec4(lit, 1.0);
+  vec3 cell = fract(v_worldPos + 1e-4);
+  vec3 px = floor(cell * 8.0);
+  float grain = fract(sin(dot(px + floor(v_worldPos), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  vec3 baseCol = v_color;
+  if (v_isGrassSide > 0.5 && cell.y > 0.78) {
+    baseCol = vec3(0.32, 0.67, 0.29);
+  }
+  float bevel = (min(min(cell.x, 1.0 - cell.x), min(cell.z, 1.0 - cell.z)) < 0.035 || min(cell.y, 1.0 - cell.y) < 0.035) ? 0.92 : 1.0;
+  baseCol *= (0.91 + 0.16 * grain) * bevel;
+  float ambient = mix(0.24, 0.34, clamp(u_daylight, 0.0, 1.0));
+  float direct = v_light * mix(0.32, 1.0, clamp(u_daylight, 0.0, 1.0));
+  vec3 nightTint = mix(vec3(0.76, 0.84, 1.0), vec3(1.0), clamp(u_daylight, 0.0, 1.0));
+  vec3 lit = baseCol * max(ambient, direct) * nightTint;
+  if (v_emissive > 0.5) {
+    lit = max(lit, baseCol * 0.95);
+  }
+  float dist = length(v_worldPos - u_camPos);
+  float fogF = clamp((dist - u_fogRange.x) / max(1.0, u_fogRange.y - u_fogRange.x), 0.0, 1.0);
+  fragColor = vec4(mix(lit, u_fogColor, fogF), 1.0);
 }`;
     this.chunkPackedProg = linkProgramSources(gl, packedVs, packedFs, "chunk_packed_vs/chunk_packed_fs");
-    this.chunkPackedLoc = getLocs(gl, this.chunkPackedProg, ["viewProj", "u_subchunkOrigin", "daylight"]);
+    this.chunkPackedLoc = getLocs(gl, this.chunkPackedProg, ["viewProj", "subchunkOrigin", "daylight", "camPos", "fogColor", "fogRange"]);
+    if (!this.chunkPackedLoc.viewProj || !this.chunkPackedLoc.subchunkOrigin) {
+      throw new Error("chunkPackedProg missing required uniform locations");
+    }
 
     const unitCubeNorm = mc_static_mesh(0, 0);
 
@@ -1241,10 +1307,13 @@ void main() {
       gl.useProgram(this.chunkPackedProg);
       gl.uniformMatrix4fv(this.chunkPackedLoc.viewProj, false, viewProj);
       gl.uniform1f(this.chunkPackedLoc.daylight, daylight);
+      gl.uniform3f(this.chunkPackedLoc.camPos, eye[0], eye[1], eye[2]);
+      gl.uniform3f(this.chunkPackedLoc.fogColor, fogR, fogG, fogB);
+      gl.uniform2f(this.chunkPackedLoc.fogRange, fogStart, fogEnd);
       for (let pi = 0; pi < packedList.length; pi++) {
         const sub = packedList[pi];
         if (!sub.vao || sub.vertCount <= 0) continue;
-        gl.uniform3f(this.chunkPackedLoc.u_subchunkOrigin, sub.cx * 16.0, sub.cy * 16.0, sub.cz * 16.0);
+        gl.uniform3f(this.chunkPackedLoc.subchunkOrigin, sub.cx * 16.0, sub.cy * 16.0, sub.cz * 16.0);
         gl.bindVertexArray(sub.vao);
         gl.drawArrays(gl.TRIANGLES, 0, sub.vertCount);
         renderedVerts += sub.vertCount;

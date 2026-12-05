@@ -363,3 +363,48 @@ test "SC3-SFX-006: 4-voice priority budget and 30ms choke-fade policy helper" {
   )
 }
 
+///|
+test "SC3-SFX-007: fx.combat.contact melee hit alias and unified v3 gameplay event routing" {
+  let cat = SfxV3Catalog::new()
+
+  // Distinct melee hit impact (`fx.combat.contact`) and aliases
+  assert_eq(sfx_v3_route_combat_contact(), "fx.combat.contact")
+  assert_eq(sfx_v3_route_combat(Contact), "fx.combat.contact")
+  assert_eq(sfx_v3_route_combat(Critical), "fx.combat.critical")
+  assert_eq(sfx_v3_resolve_alias("combat_contact"), "fx.combat.contact")
+  assert_eq(sfx_v3_resolve_alias("combat_hit"), "fx.combat.contact")
+  assert_eq(sfx_v3_resolve_alias("melee_hit"), "fx.combat.contact")
+  assert_eq(sfx_v3_resolve_alias("melee_contact"), "fx.combat.contact")
+  assert_eq(sfx_v3_resolve_alias("combat_crit"), "fx.combat.critical")
+  assert_true(cat.lookup("melee_hit") is Some(_))
+  assert_true(cat.route_event(Combat(Contact)) is Some(_))
+  assert_true(cat.route_event(Combat(Critical)) is Some(_))
+
+  // Stinger routing
+  assert_eq(sfx_v3_route_stinger(FullMoon), "dir.stinger.full_moon")
+  assert_eq(sfx_v3_route_stinger(Achievement), "dir.ui.achievement")
+  assert_true(cat.route_event(Stinger(Dawn)) is Some(_))
+  assert_true(cat.route_event(Stinger(Dusk)) is Some(_))
+  assert_true(cat.route_event(Stinger(FullMoon)) is Some(_))
+  assert_true(cat.route_event(Stinger(Respawn)) is Some(_))
+
+  // Moonglow, Forge, Conduit via unified event router
+  assert_true(cat.route_event(Moonglow(Spawn)) is Some(_))
+  assert_true(cat.route_event(Forge(Ignite)) is Some(_))
+  assert_true(cat.route_event(Conduit(PowerOn)) is Some(_))
+
+  // Creature lifecycle helpers (idle, notice, hurt, death, move)
+  assert_eq(sfx_v3_route_creature_idle(Glowsheep), "mob.glowsheep.idle")
+  assert_eq(sfx_v3_route_creature_notice(Silverwolf), "mob.silverwolf.notice")
+  assert_eq(sfx_v3_route_creature_hurt(Shadowstalker), "mob.shadowstalker.hurt")
+  assert_eq(sfx_v3_route_creature_death(Pinehorn), "mob.pinehorn.death")
+  assert_eq(sfx_v3_route_creature_move(Petalhare), "mob.petalhare.move")
+  assert_true(cat.lookup(sfx_v3_route_creature_idle(Glowsheep)) is Some(_))
+  assert_true(cat.lookup(sfx_v3_route_creature_notice(Silverwolf)) is Some(_))
+  assert_true(cat.lookup(sfx_v3_route_creature_hurt(Shadowstalker)) is Some(_))
+  assert_true(cat.lookup(sfx_v3_route_creature_death(Pinehorn)) is Some(_))
+  assert_true(cat.lookup(sfx_v3_route_creature_move(Petalhare)) is Some(_))
+  assert_true(cat.route_event(Creature(AstrolabeCustodian, WardTelegraph)) is Some(_))
+}
+
+

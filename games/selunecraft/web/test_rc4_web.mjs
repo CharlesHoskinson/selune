@@ -330,7 +330,74 @@ await runTest("audio: high-priority telegraph reservation checked BEFORE categor
   m._listenerPoseValid = true;
   assert.equal(m.playV3Cue("mob.shadowstalker.telegraph", { x: 3, y: 0, z: 0, ignoreCooldown: true }), true);
   assert.ok(mocks.getChokeRamps() >= 1, "expected 30ms choke fade on preempted voice");
+
+  // Hardened LOW-2 assertion: inspect live active voices directly (not just category counter).
+  // Exactly 4 live voices remain (telegraph + 3 surviving creature idles), with >= 3 distinct audible voices.
+  assert.equal(m._activeSfxVoices.size, 4);
+  const liveVoices = Array.from(m._activeSfxVoices);
+  const distinctAudibleCues = new Set(
+    liveVoices
+      .filter((v) => Number.isFinite(v.baseGain) && v.baseGain > 0 && Number.isFinite(v.gainNode?.gain?.value) && v.gainNode.gain.value > 0)
+      .map((v) => v.cueId),
+  );
+  assert.equal(distinctAudibleCues.has("mob.shadowstalker.telegraph"), true, "telegraph must be live and audible");
+  assert.ok(distinctAudibleCues.size >= 3, `expected >= 3 distinct audible voices, got ${distinctAudibleCues.size}`);
   clearVoices(m);
+});
+
+await runTest("audio: fx.combat.contact melee hit alias, v3 event helpers, and sfx_v3_catalog parity", async () => {
+  installAudioMocks();
+  const m = new SoundMixer("./audio");
+  await m.preloadManifest();
+  await m.preloadSfxV3Manifest();
+  m.initGraph();
+  await m._preloadCoreSfxV3Takes();
+
+  // Distinct melee hit impact (`fx.combat.contact`) via helper + aliases
+  assert.equal(m.resolveV3CueId("combat_contact"), "fx.combat.contact");
+  assert.equal(m.resolveV3CueId("combat_hit"), "fx.combat.contact");
+  assert.equal(m.resolveV3CueId("melee_hit"), "fx.combat.contact");
+  assert.equal(m.resolveV3CueId("melee_contact"), "fx.combat.contact");
+  assert.equal(m.playCombatContact(null, { ignoreCooldown: true }), true);
+  assert.equal(m.getDebugInfo().sfxV3.lastCue, "fx.combat.contact");
+  clearVoices(m);
+
+  assert.equal(m.playCue("melee_hit", { ignoreCooldown: true }), true);
+  assert.equal(m.getDebugInfo().sfxV3.lastCue, "fx.combat.contact");
+  clearVoices(m);
+
+  assert.equal(m.playCombatCritical(null, { ignoreCooldown: true }), true);
+  assert.equal(m.getDebugInfo().sfxV3.lastCue, "fx.combat.critical");
+  clearVoices(m);
+
+  // Creature lifecycle helpers (idle, notice, hurt, death, move) + Moonglow, Forge, Conduit, Stingers
+  const lifecycleChecks = [
+    [() => m.playCreatureIdle("glowsheep", null, { ignoreCooldown: true }), "mob.glowsheep.idle"],
+    [() => m.playCreatureNotice("silverwolf", null, { ignoreCooldown: true }), "mob.silverwolf.notice"],
+    [() => m.playCreatureHurt("shadowstalker", null, { ignoreCooldown: true }), "mob.shadowstalker.hurt"],
+    [() => m.playCreatureDeath("pinehorn", null, { ignoreCooldown: true }), "mob.pinehorn.death"],
+    [() => m.playCreatureMove("petalhare", null, { ignoreCooldown: true }), "mob.petalhare.move"],
+    [() => m.playV3Event({ domain: "combat", action: "contact", ignoreCooldown: true }), "fx.combat.contact"],
+    [() => m.playV3Event({ domain: "moonglow", action: "spawn", ignoreCooldown: true }), "amb.moonglow.spawn"],
+    [() => m.playV3Event({ domain: "forge", action: "ignite", ignoreCooldown: true }), "act.forge.ignite"],
+    [() => m.playV3Event({ domain: "conduit", action: "power_on", ignoreCooldown: true }), "act.conduit.power_on"],
+    [() => m.playV3Event({ domain: "stinger", action: "full_moon", ignoreCooldown: true }), "dir.stinger.full_moon"],
+    [() => m.playV3Event({ domain: "stinger", action: "achievement", ignoreCooldown: true }), "dir.ui.achievement"],
+  ];
+  for (const [fn, expectedCue] of lifecycleChecks) {
+    assert.equal(fn(), true, `failed to play ${expectedCue}`);
+    assert.equal(m.getDebugInfo().sfxV3.lastCue, expectedCue);
+    clearVoices(m);
+  }
+
+  // Parity cross-check between shipped sfx_v3_manifest.json and MoonBit src/audio_kernel/sfx_v3_catalog.mbt
+  const catalogSrc = fs.readFileSync(path.join(__dirname, "..", "src", "audio_kernel", "sfx_v3_catalog.mbt"), "utf8");
+  const manifest = JSON.parse(fs.readFileSync(path.join(AUDIO_ROOT, "sfx_v3", "sfx_v3_manifest.json"), "utf8"));
+  assert.ok(catalogSrc.includes(`SFX_V3_TOTAL_CUES : Int32 = ${manifest.cue_count}`));
+  assert.ok(catalogSrc.includes(`SFX_V3_TOTAL_VARIANTS : Int32 = ${manifest.variant_count}`));
+  for (const cueId of Object.keys(manifest.cues)) {
+    assert.ok(catalogSrc.includes(`"${cueId}"`), `sfx_v3_catalog.mbt missing cue ${cueId}`);
+  }
 });
 
 await runTest("audio: manifest fetch retries with backoff on transient timeout", async () => {

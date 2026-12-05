@@ -3351,16 +3351,25 @@ pub fn mc_step(
         let sub_prev_y = p.y
         let sub_prev_z = p.z
         let cur_ck = chunk_key_from_world_pos(p.x, p.z)
-        if st.v3_mode_enabled && st.v3_world_chunks.contains(cur_ck) {
-          step_player_v3_substep(
-            st, p, sub_dt, c_fwd, c_strafe, c_vert, sub_jump, mask,
-          )
-          let dest_ck = chunk_key_from_world_pos(p.x, p.z)
-          if st.v3_streamer.is_pending(dest_ck) {
-            p.x = sub_prev_x
-            p.z = sub_prev_z
+        if st.v3_mode_enabled {
+          if st.v3_world_chunks.contains(cur_ck) {
+            step_player_v3_substep(
+              st, p, sub_dt, c_fwd, c_strafe, c_vert, sub_jump, mask,
+            )
+            let dest_ck = chunk_key_from_world_pos(p.x, p.z)
+            if st.v3_streamer.is_pending(dest_ck) {
+              p.x = sub_prev_x
+              p.z = sub_prev_z
+              p.vx = 0.0
+              p.vz = 0.0
+            }
+          } else {
+            // Suspend player cleanly while v3 chunk streams in from OPFS/worker (never fall through to v2!)
             p.vx = 0.0
+            p.vy = 0.0
             p.vz = 0.0
+            p.fall_distance = 0.0
+            p.last_landed_fall = 0.0
           }
         } else {
           @physics.step_player(
@@ -9256,7 +9265,8 @@ pub fn mc_v3_generate_chunk_digest(cx : Int32, cz : Int32) -> String {
 #export_name("mc_v3_packed_mesh_bytes")
 pub fn mc_v3_packed_mesh_bytes(cx : Int32, cz : Int32, sub_y : Int32) -> Bytes {
   let st = get_or_init_state()
-  if sub_y < 0 || sub_y >= 16 {
+  let max_subchunks = @world.CHUNK_H >> 4
+  if sub_y < 0 || sub_y >= max_subchunks {
     return Bytes::make(0, b'\x00')
   }
   let chunk = ensure_v3_chunk_loaded(st, cx, cz)

@@ -4,7 +4,7 @@ source drwatt "requirements.json"
 lean-import EcdsaAlgebraProofs from "../../../spec/ecdsa_algebra_proofs.lean" sha256 "46442016de22670bff262643a8d948c31fbcfcfaa70524c8536164d7fc609845"
 lean-import WasmSigningAlgebraProofs from "../../../spec/wasm_signing_algebra_proofs.lean" sha256 "5fa6deef35047386b5fe678e592d6a833371caec22d10d6102d6b60881c12537"
 lean-import SilverfireFieldBVStatements from "../../../spec/SilverfireFieldBVStatements.lean" sha256 "1cf054bba2cbf4198943d9ff4259265a02250e16040f2c5631ba951d1c3a0c53"
-lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "eb3371346aa181933074b8eb2a11de845e11632e053cbd2a3b9dac4bbb753b68"
+lean-import ProofAudit from "../../../spec/ProofAudit.lean" sha256 "652abc5a141ac91722b007d8710f11eff094a745275d13767283399bf42bc623"
 lean-import EcdsaProofAudit from "../../../spec/EcdsaProofAudit.lean" sha256 "5a4e864778819740913a56b0307a979954629e9ca36193018879ecc26c443df0"
 
 constants EcdsaLeanNumerals:
@@ -1608,7 +1608,7 @@ evidence EvEcdsaLeanBuildAudit:
   kind x-lean.audit
   label derived
   tool lean
-  file "../../../spec/receipts/lean-build-receipt.json" sha256 "e40892d4373ecc58b5b39321a0ec9c11c08daf9aa4b72a84d92e3371df0ff602"
+  file "../../../spec/receipts/lean-build-receipt.json" sha256 "57712272fe67dd8fe0cef178c829f1de7c152c97cc56416ead2a02eb651d4af4"
   x-receipt.ecdsa-proof-audit "../../../spec/EcdsaProofAudit.lean"
   x-receipt.ecdsa-proof-audit-sha256 "5a4e864778819740913a56b0307a979954629e9ca36193018879ecc26c443df0"
   backs Ecdsa023Lean4AlgebraSoundness

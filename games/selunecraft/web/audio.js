@@ -62,6 +62,8 @@ const SFX_V3_CORE_PRELOAD_CUES = [
   "mob.shadowstalker.attack",
   "mob.umbraslime_large.attack",
   "fx.combat.weapon_swing",
+  "fx.combat.contact",
+  "fx.combat.critical",
   "fx.combat.glance",
   "act.player.hurt",
   "act.step.grass",
@@ -269,6 +271,21 @@ const SFX_V3_ENV_ALIASES = {
   "env.owl": "amb.emitter.owl_far",
   "env.chimes": "amb.emitter.wind_chimes",
   "env.horizon": "amb.horizon.far_air",
+  "combat_contact": "fx.combat.contact",
+  "combat_hit": "fx.combat.contact",
+  "melee_hit": "fx.combat.contact",
+  "melee_contact": "fx.combat.contact",
+  "combat_critical": "fx.combat.critical",
+  "combat_crit": "fx.combat.critical",
+  "combat_hand_swing": "fx.combat.hand_swing",
+  "combat_tool_swing": "fx.combat.tool_swing",
+  "stinger_dawn": "dir.stinger.dawn",
+  "stinger_dusk": "dir.stinger.dusk",
+  "stinger_full_moon": "dir.stinger.full_moon",
+  "stinger_new_moon": "dir.stinger.new_moon",
+  "stinger_phase_change": "dir.stinger.phase_change",
+  "stinger_death": "dir.stinger.death",
+  "stinger_respawn": "dir.stinger.respawn",
 };
 
 function resolveSfxV3CueId(rawId, cuesMap) {
@@ -1482,6 +1499,14 @@ export class SoundMixer {
     return true;
   }
 
+  playCombatContact(pos = null, opts = {}) {
+    return this.playV3Cue("fx.combat.contact", { ...(pos || {}), ...(opts || {}) });
+  }
+
+  playCombatCritical(pos = null, opts = {}) {
+    return this.playV3Cue("fx.combat.critical", { ...(pos || {}), ...(opts || {}) });
+  }
+
   playMoonglow(action = "spawn", pos = null, opts = {}) {
     return this.playV3Cue(`moonglow.${action}`, { ...(pos || {}), ...(opts || {}) });
   }
@@ -1498,12 +1523,49 @@ export class SoundMixer {
     return this.playV3Cue(`mob.${species}.${action}`, { ...(pos || {}), ...(opts || {}) });
   }
 
+  playCreatureIdle(species, pos = null, opts = {}) {
+    return this.playCreature(species, "idle", pos, opts);
+  }
+
+  playCreatureNotice(species, pos = null, opts = {}) {
+    return this.playCreature(species, "notice", pos, opts);
+  }
+
+  playCreatureHurt(species, pos = null, opts = {}) {
+    return this.playCreature(species, "hurt", pos, opts);
+  }
+
+  playCreatureDeath(species, pos = null, opts = {}) {
+    return this.playCreature(species, "death", pos, opts);
+  }
+
+  playCreatureMove(species, pos = null, opts = {}) {
+    return this.playCreature(species, "move", pos, opts);
+  }
+
   playEnv(name, pos = null, opts = {}) {
     return this.playV3Cue(`env.${name}`, { ...(pos || {}), ...(opts || {}) });
   }
 
   playStinger(name, opts = {}) {
+    if (name === "achievement") return this.playV3Cue("dir.ui.achievement", opts);
     return this.playV3Cue(`dir.stinger.${name}`, opts);
+  }
+
+  playV3Event(event = {}) {
+    if (!event || typeof event !== "object") return false;
+    const domain = String(event.domain || "").toLowerCase();
+    const pos = event.pos || (typeof event.x === "number" ? { x: event.x, y: event.y, z: event.z } : null);
+    const opts = { ...(event.opts || {}), ...(event.emitterId != null ? { emitterId: event.emitterId } : {}), ...(event.gain != null ? { gain: event.gain } : {}), ...(event.ignoreCooldown ? { ignoreCooldown: true } : {}) };
+    if (domain === "combat") return this.playV3Cue(`combat.${event.action || "contact"}`, { ...(pos || {}), ...opts });
+    if (domain === "moonglow") return this.playMoonglow(event.action || "spawn", pos, opts);
+    if (domain === "forge") return this.playForge(event.action || "open", pos, opts);
+    if (domain === "conduit") return this.playConduit(event.action || "power_on", pos, opts);
+    if (domain === "stinger") return this.playStinger(event.action || "phase_change", opts);
+    if (domain === "creature" && event.species) return this.playCreature(event.species, event.action || "idle", pos, opts);
+    if (domain === "env") return this.playEnv(event.action || "wind", pos, opts);
+    if (event.cue) return this.playCue(event.cue, { ...(pos || {}), ...opts });
+    return false;
   }
 
   preloadOstAlbum() {

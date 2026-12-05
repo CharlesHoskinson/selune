@@ -416,8 +416,14 @@ example : ∀ (c : SelunecraftV3Lemmas.WorldClock),
     (SelunecraftV3Lemmas.buggy_load_clock (SelunecraftV3Lemmas.save_clock c)).phase ≠ c.phase :=
   SelunecraftV3Lemmas.duplicate_transition_on_load_breaks_roundtrip
 
-example : ∀ (seed pack_digest_lo : UInt64),
-    SelunecraftV3Lemmas.effective_seed seed SelunecraftV3Lemmas.GEN_VERSION_V3 pack_digest_lo true = seed :=
+example : ∀ (seed : UInt64) (cfg : SelunecraftV3Lemmas.GenParamsConfig),
+    cfg.generator_version = SelunecraftV3Lemmas.GEN_VERSION_V3 →
+    cfg.datapack_digest = SelunecraftV3Lemmas.DEFAULT_DATAPACK_DIGEST →
+    cfg.enable_noise_caves = true →
+    cfg.enable_tunnels = true →
+    cfg.enable_aquifers = true →
+    cfg.eff_digest = cfg.default_eff_digest →
+    SelunecraftV3Lemmas.effective_seed seed cfg = seed :=
   SelunecraftV3Lemmas.effective_seed_default_fast_path
 
 example : ∀ (a b : UInt64),
@@ -434,27 +440,34 @@ example : ∀ {α β : Type} [DecidableEq α] (f : α → β) (xs ys : List α) 
       SelunecraftV3Lemmas.lookup_assoc (ys.map (fun c => (c, f c))) k :=
   SelunecraftV3Lemmas.chunk_gen_order_independent
 
-example : ∀ (s1 s2 : UInt64) (v1 v2 : Int32) (p1 p2 : UInt64) (d1 d2 : Bool) (x1 x2 z1 z2 : Int),
-    s1 = s2 → v1 = v2 → p1 = p2 → d1 = d2 → x1 = x2 → z1 = z2 →
-    SelunecraftV3Lemmas.column_noise s1 v1 p1 d1 x1 z1 =
-      SelunecraftV3Lemmas.column_noise s2 v2 p2 d2 x2 z2 :=
+example : ∀ (s1 s2 : UInt64) (c1 c2 : SelunecraftV3Lemmas.GenParamsConfig) (x1 x2 z1 z2 : Int),
+    s1 = s2 → c1 = c2 → x1 = x2 → z1 = z2 →
+    SelunecraftV3Lemmas.column_noise s1 c1 x1 z1 =
+      SelunecraftV3Lemmas.column_noise s2 c2 x2 z2 :=
   SelunecraftV3Lemmas.column_noise_deterministic
 
-example : ∀ (seed : UInt64) (gen_version : Int32) (pack_digest_lo : UInt64) (is_default_pack : Bool)
+example : ∀ (seed : UInt64) (cfg : SelunecraftV3Lemmas.GenParamsConfig)
     (xs ys : List (Int × Int)) (coord : Int × Int),
     coord ∈ xs → coord ∈ ys →
     SelunecraftV3Lemmas.lookup_assoc
-      (xs.map (fun c => (c, SelunecraftV3Lemmas.column_noise seed gen_version pack_digest_lo is_default_pack c.1 c.2))) coord =
+      (xs.map (fun c => (c, SelunecraftV3Lemmas.column_noise seed cfg c.1 c.2))) coord =
     SelunecraftV3Lemmas.lookup_assoc
-      (ys.map (fun c => (c, SelunecraftV3Lemmas.column_noise seed gen_version pack_digest_lo is_default_pack c.1 c.2))) coord :=
+      (ys.map (fun c => (c, SelunecraftV3Lemmas.column_noise seed cfg c.1 c.2))) coord :=
   SelunecraftV3Lemmas.column_noise_order_independent
 
 example :
-    SelunecraftV3Lemmas.column_noise 1 1 0 true 0 0 ≠ SelunecraftV3Lemmas.column_noise 2 1 0 true 0 0 ∧
-    SelunecraftV3Lemmas.column_noise 1 2 0 false 0 0 ≠ SelunecraftV3Lemmas.column_noise 1 3 0 false 0 0 ∧
-    SelunecraftV3Lemmas.column_noise 1 1 0 false 0 0 ≠ SelunecraftV3Lemmas.column_noise 1 1 1 false 0 0 ∧
-    SelunecraftV3Lemmas.column_noise 1 1 0 true 0 0 ≠ SelunecraftV3Lemmas.column_noise 1 1 0 true (-1) 0 ∧
-    SelunecraftV3Lemmas.column_noise 1 1 0 true 0 0 ≠ SelunecraftV3Lemmas.column_noise 1 1 0 true 0 1 :=
+    SelunecraftV3Lemmas.column_noise 1 SelunecraftV3Lemmas.defaultV3Config 0 0 ≠
+      SelunecraftV3Lemmas.column_noise 2 SelunecraftV3Lemmas.defaultV3Config 0 0 ∧
+    SelunecraftV3Lemmas.column_noise 1 { SelunecraftV3Lemmas.defaultV3Config with generator_version := 2 } 0 0 ≠
+      SelunecraftV3Lemmas.column_noise 1 { SelunecraftV3Lemmas.defaultV3Config with generator_version := 3 } 0 0 ∧
+    SelunecraftV3Lemmas.column_noise 1 { SelunecraftV3Lemmas.defaultV3Config with enable_noise_caves := false, pack_digest_lo := 0 } 0 0 ≠
+      SelunecraftV3Lemmas.column_noise 1 { SelunecraftV3Lemmas.defaultV3Config with enable_noise_caves := false, pack_digest_lo := 1 } 0 0 ∧
+    SelunecraftV3Lemmas.column_noise 1 { SelunecraftV3Lemmas.defaultV3Config with datapack_digest := "custom-v3", pack_digest_lo := 0 } 0 0 ≠
+      SelunecraftV3Lemmas.column_noise 1 { SelunecraftV3Lemmas.defaultV3Config with datapack_digest := "custom-v3", pack_digest_lo := 1 } 0 0 ∧
+    SelunecraftV3Lemmas.column_noise 1 SelunecraftV3Lemmas.defaultV3Config 0 0 ≠
+      SelunecraftV3Lemmas.column_noise 1 SelunecraftV3Lemmas.defaultV3Config (-1) 0 ∧
+    SelunecraftV3Lemmas.column_noise 1 SelunecraftV3Lemmas.defaultV3Config 0 0 ≠
+      SelunecraftV3Lemmas.column_noise 1 SelunecraftV3Lemmas.defaultV3Config 0 1 :=
   SelunecraftV3Lemmas.column_noise_sensitivity_witness
 
 #eval show MetaM Unit from do

@@ -71,7 +71,7 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
     if (typeof Worker === "function") {
       const seedParts = splitSeedU64(seedStr ?? state?.seed ?? currentSeed ?? "42");
       v3GenClient = new GenWorkerClient({
-        workerUrl: new URL("./gen_worker.js?v=20261205rc10", import.meta.url),
+        workerUrl: new URL("./gen_worker.js?v=20261205rc10b", import.meta.url),
         worldId: wid,
         seedLo: seedParts.lo,
         seedHi: seedParts.hi,
@@ -402,7 +402,7 @@ function uploadV3PackedChunk(cx, cz) {
   if (!renderer || typeof mbt.mc_v3_packed_mesh_bytes !== "function") return 0;
   const icx = cx | 0, icz = cz | 0;
   let totalBytes = 0;
-  for (let sy = 0; sy < 8; sy++) {
+  for (let sy = 0; sy < 3; sy++) {
     const bytes = mbt.mc_v3_packed_mesh_bytes(icx, icz, sy);
     const u8 = bytes && bytes.length > 0 ? (bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)) : null;
     renderer.uploadPackedSubchunk(icx, sy, icz, u8);
@@ -1142,6 +1142,13 @@ function syncLoadedWorld({ seed, mode, difficulty, yaw, pitch, worldHashHex } = 
   }
   if (state?.seed) { currentSeed = normalizeSeedString(state.seed, currentSeed); syncWorldCreationControls(); }
   void initV3StreamingAdapters(state?.worldId || currentSeed, state?.seed || currentSeed);
+  const v3Active = Boolean(state?.v3Mode);
+  syncV3ModeUi(v3Active);
+  renderer?.setUsePackedVertices?.(v3Active);
+  if (v3Active) {
+    reuploadAllV3ResidentChunks();
+    dispatchV3WorkerLoads(4);
+  }
   ui?.fetchInventory();
   selectSlot(state?.slot || 0, true);
   if (worldHashHex) {

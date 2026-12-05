@@ -847,35 +847,67 @@ def hash3d_u64 (seed : UInt64) (x y z : Int) : UInt64 :=
   splitmix64 (h1 ^^^ (UInt64.ofInt y * 0xBF58476D1CE4E5B9))
 
 def GEN_VERSION_V3 : Int32 := 1
+def DEFAULT_DATAPACK_DIGEST : String := "builtin-v3"
+
+/-- Generator parameter configuration controlling `GenParams::effective_seed`
+    matching `games/selunecraft/src/world/chunk_digest.mbt:13-23,154-174`.
+    `eff_digest` is `self.effective_digest()`, `default_eff_digest` is
+    `GenParams::default(0UL).effective_digest()`, and `pack_digest_lo` is the
+    big-endian top 64 bits of `sha256_bytes(@utf8.encode(eff_digest))`. -/
+structure GenParamsConfig where
+  generator_version : Int32
+  datapack_digest : String
+  enable_noise_caves : Bool
+  enable_tunnels : Bool
+  enable_aquifers : Bool
+  eff_digest : String
+  default_eff_digest : String
+  pack_digest_lo : UInt64
+  deriving DecidableEq, Repr
+
+/-- Exact 6-clause fast-path guard matching `games/selunecraft/src/world/chunk_digest.mbt:156-161`. -/
+def GenParamsConfig.isDefaultV3FastPath (cfg : GenParamsConfig) : Bool :=
+  cfg.generator_version == GEN_VERSION_V3 &&
+  cfg.datapack_digest == DEFAULT_DATAPACK_DIGEST &&
+  cfg.enable_noise_caves &&
+  cfg.enable_tunnels &&
+  cfg.enable_aquifers &&
+  cfg.eff_digest == cfg.default_eff_digest
 
 /-- Exact `effective_seed` matching `games/selunecraft/src/world/chunk_digest.mbt:154-174`:
-    returns `seed` directly on the default v3 builtin pack fast path
-    (`gen_version = GEN_VERSION_V3 ∧ is_default_pack = true`), and otherwise mixes
-    `(seed, sign_extend_i32_to_u64 gen_version, pack_digest_lo)` through `splitmix64`
+    returns `seed` directly iff all 6 default-v3 fast-path clauses hold, and otherwise mixes
+    `(seed, sign_extend_i32_to_u64 generator_version, pack_digest_lo)` through `splitmix64`
     (`self.generator_version.to_int64().reinterpret_as_uint64()` in `chunk_digest.mbt:171`). -/
-def effective_seed (seed : UInt64) (gen_version : Int32) (pack_digest_lo : UInt64)
-    (is_default_pack : Bool) : UInt64 :=
-  if gen_version == GEN_VERSION_V3 && is_default_pack then
+def effective_seed (seed : UInt64) (cfg : GenParamsConfig) : UInt64 :=
+  if cfg.isDefaultV3FastPath then
     seed
   else
-    splitmix64 (seed ^^^ (gen_version.toInt64.toUInt64 * 0x9E3779B97F4A7C15) ^^^ pack_digest_lo)
+    splitmix64 (seed ^^^ (cfg.generator_version.toInt64.toUInt64 * 0x9E3779B97F4A7C15) ^^^ cfg.pack_digest_lo)
 
 private theorem int32_neg1_sign_extends :
     (-1 : Int32).toInt64.toUInt64 = 0xFFFFFFFFFFFFFFFF := by
   decide
 
 /-- SC3-A-002 default fast-path theorem matching `games/selunecraft/src/world/chunk_digest.mbt:156-163`:
-    on the v3 default pack (`gen_version = GEN_VERSION_V3`, `is_default_pack = true`),
+    when all 6 fast-path clauses hold (`generator_version = GEN_VERSION_V3`,
+    `datapack_digest = DEFAULT_DATAPACK_DIGEST`, `enable_noise_caves = true`,
+    `enable_tunnels = true`, `enable_aquifers = true`, `eff_digest = default_eff_digest`),
     `effective_seed` returns `seed` unchanged without mixing `pack_digest_lo`. -/
-theorem effective_seed_default_fast_path (seed pack_digest_lo : UInt64) :
-    effective_seed seed GEN_VERSION_V3 pack_digest_lo true = seed := by
-  rfl
+theorem effective_seed_default_fast_path (seed : UInt64) (cfg : GenParamsConfig)
+    (hver : cfg.generator_version = GEN_VERSION_V3)
+    (hpack : cfg.datapack_digest = DEFAULT_DATAPACK_DIGEST)
+    (hcaves : cfg.enable_noise_caves = true)
+    (htunnels : cfg.enable_tunnels = true)
+    (haquifers : cfg.enable_aquifers = true)
+    (heff : cfg.eff_digest = cfg.default_eff_digest) :
+    effective_seed seed cfg = seed := by
+  simp [effective_seed, GenParamsConfig.isDefaultV3FastPath,
+        hver, hpack, hcaves, htunnels, haquifers, heff]
 
-/-- Pure column-noise hash keyed strictly by `(seed, gen_version, pack_digest_lo, is_default_pack, wx, wz)`,
+/-- Pure column-noise hash keyed strictly by `(seed, cfg, wx, wz)`,
     combining `chunk_digest.mbt:154-174` (`effective_seed`) with `noise.mbt:47-50` (`hash2d_u64`). -/
-def column_noise (seed : UInt64) (gen_version : Int32) (pack_digest_lo : UInt64)
-    (is_default_pack : Bool) (wx wz : Int) : UInt64 :=
-  hash2d_u64 (effective_seed seed gen_version pack_digest_lo is_default_pack) wx wz
+def column_noise (seed : UInt64) (cfg : GenParamsConfig) (wx wz : Int) : UInt64 :=
+  hash2d_u64 (effective_seed seed cfg) wx wz
 
 private theorem uint64_eq_of_testBit (a b : UInt64)
     (h : ∀ i, i < 64 → a.toNat.testBit i = b.toNat.testBit i) : a = b := by
@@ -1017,35 +1049,51 @@ theorem chunk_gen_order_independent {α β : Type} [DecidableEq α]
     `(seed, gen_version, pack_digest_lo, is_default_pack, wx, wz)` inputs always produce
     bit-identical `UInt64` outputs on the exact `chunk_digest.mbt` + `noise.mbt` kernel. -/
 theorem column_noise_deterministic
-    (s1 s2 : UInt64) (v1 v2 : Int32) (p1 p2 : UInt64) (d1 d2 : Bool) (x1 x2 z1 z2 : Int)
-    (hs : s1 = s2) (hv : v1 = v2) (hp : p1 = p2) (hd : d1 = d2) (hx : x1 = x2) (hz : z1 = z2) :
-    column_noise s1 v1 p1 d1 x1 z1 = column_noise s2 v2 p2 d2 x2 z2 := by
-  subst hs; subst hv; subst hp; subst hd; subst hx; subst hz; rfl
+    (s1 s2 : UInt64) (c1 c2 : GenParamsConfig) (x1 x2 z1 z2 : Int)
+    (hs : s1 = s2) (hc : c1 = c2) (hx : x1 = x2) (hz : z1 = z2) :
+    column_noise s1 c1 x1 z1 = column_noise s2 c2 x2 z2 := by
+  subst hs; subst hc; subst hx; subst hz; rfl
 
 /-- SC3-A-002 column-noise request-order independence: generating columns in any
     two request orders `xs` and `ys` yields identical `UInt64` `column_noise` for every shared `(wx, wz)`. -/
 theorem column_noise_order_independent
-    (seed : UInt64) (gen_version : Int32) (pack_digest_lo : UInt64) (is_default_pack : Bool)
+    (seed : UInt64) (cfg : GenParamsConfig)
     (xs ys : List (Int × Int)) (coord : Int × Int)
     (hx : coord ∈ xs) (hy : coord ∈ ys) :
-    lookup_assoc (xs.map (fun c => (c, column_noise seed gen_version pack_digest_lo is_default_pack c.1 c.2))) coord =
-      lookup_assoc (ys.map (fun c => (c, column_noise seed gen_version pack_digest_lo is_default_pack c.1 c.2))) coord := by
+    lookup_assoc (xs.map (fun c => (c, column_noise seed cfg c.1 c.2))) coord =
+      lookup_assoc (ys.map (fun c => (c, column_noise seed cfg c.1 c.2))) coord := by
   have h1 := lookup_assoc_map_eq
-    (fun c : Int × Int => column_noise seed gen_version pack_digest_lo is_default_pack c.1 c.2) xs coord hx
+    (fun c : Int × Int => column_noise seed cfg c.1 c.2) xs coord hx
   have h2 := lookup_assoc_map_eq
-    (fun c : Int × Int => column_noise seed gen_version pack_digest_lo is_default_pack c.1 c.2) ys coord hy
+    (fun c : Int × Int => column_noise seed cfg c.1 c.2) ys coord hy
   exact h1.trans h2.symm
 
-/-- SC3-A-002 non-vacuity sensitivity witness on the exact `effective_seed` + `splitmix64` + `hash2d_u64`
-    kernel (covering both the default fast path `is_default_pack = true` and the mixed path
-    `is_default_pack = false`): changing seed, version, pack digest, or column coordinate
-    strictly changes the `column_noise` output. Proved algebraically via `splitmix64_injective`. -/
+/-- Canonical default v3 configuration witness (`isDefaultV3FastPath = true`). -/
+def defaultV3Config : GenParamsConfig :=
+  { generator_version  := GEN_VERSION_V3
+    datapack_digest    := DEFAULT_DATAPACK_DIGEST
+    enable_noise_caves := true
+    enable_tunnels     := true
+    enable_aquifers    := true
+    eff_digest         := "default-v3-eff"
+    default_eff_digest := "default-v3-eff"
+    pack_digest_lo     := 0 }
+
+/-- SC3-A-002 non-vacuity sensitivity witness on the exact 6-clause `effective_seed` +
+    `splitmix64` + `hash2d_u64` kernel: changing seed, generator version, pack digest
+    (with any guard clause false, e.g. `enable_noise_caves = false` or custom `datapack_digest`),
+    or column coordinate strictly changes `column_noise`. Proved algebraically via
+    `splitmix64_injective`. -/
 theorem column_noise_sensitivity_witness :
-    column_noise 1 1 0 true 0 0 ≠ column_noise 2 1 0 true 0 0 ∧
-    column_noise 1 2 0 false 0 0 ≠ column_noise 1 3 0 false 0 0 ∧
-    column_noise 1 1 0 false 0 0 ≠ column_noise 1 1 1 false 0 0 ∧
-    column_noise 1 1 0 true 0 0 ≠ column_noise 1 1 0 true (-1) 0 ∧
-    column_noise 1 1 0 true 0 0 ≠ column_noise 1 1 0 true 0 1 := by
+    column_noise 1 defaultV3Config 0 0 ≠ column_noise 2 defaultV3Config 0 0 ∧
+    column_noise 1 { defaultV3Config with generator_version := 2 } 0 0 ≠
+      column_noise 1 { defaultV3Config with generator_version := 3 } 0 0 ∧
+    column_noise 1 { defaultV3Config with enable_noise_caves := false, pack_digest_lo := 0 } 0 0 ≠
+      column_noise 1 { defaultV3Config with enable_noise_caves := false, pack_digest_lo := 1 } 0 0 ∧
+    column_noise 1 { defaultV3Config with datapack_digest := "custom-v3", pack_digest_lo := 0 } 0 0 ≠
+      column_noise 1 { defaultV3Config with datapack_digest := "custom-v3", pack_digest_lo := 1 } 0 0 ∧
+    column_noise 1 defaultV3Config 0 0 ≠ column_noise 1 defaultV3Config (-1) 0 ∧
+    column_noise 1 defaultV3Config 0 0 ≠ column_noise 1 defaultV3Config 0 1 := by
   have h_seed : ∀ e1 e2 : UInt64, e1 ≠ e2 →
       hash2d_u64 e1 0 0 ≠ hash2d_u64 e2 0 0 := by
     intro e1 e2 hne heq
@@ -1059,8 +1107,9 @@ theorem column_noise_sensitivity_witness :
       hash2d_u64 (splitmix64 a) 0 0 ≠ hash2d_u64 (splitmix64 b) 0 0 := by
     intro a b hne
     exact h_seed _ _ (fun h => hne (splitmix64_injective _ _ h))
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact h_seed 1 2 (by decide)
+  · exact h_mixed _ _ (by decide)
   · exact h_mixed _ _ (by decide)
   · exact h_mixed _ _ (by decide)
   · intro heq

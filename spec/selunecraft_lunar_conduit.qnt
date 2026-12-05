@@ -139,12 +139,6 @@ module selunecraft_lunar_conduit_core {
       else acc.set(e.pos, true)
     )
 
-  pure def applyEditsSourceWhole(sr: int -> bool, edits: List[Edit]): int -> bool =
-    edits.foldl(sr, (acc, e) =>
-      if (e.kind == EDIT_SRC_ON) acc.set(e.pos, true)
-      else acc.set(e.pos, false)
-    )
-
   pure def applyEditsSource(mode: str, sr: int -> bool, edits: List[Edit]): int -> bool =
     if (mode == "merge_bug")
       edits.foldl(sr, (acc, e) =>
@@ -153,7 +147,39 @@ module selunecraft_lunar_conduit_core {
         else acc
       )
     else
-      applyEditsSourceWhole(sr, edits)
+      edits.foldl(sr, (acc, e) =>
+        if (e.kind == EDIT_SRC_ON) acc.set(e.pos, true)
+        else acc.set(e.pos, false)
+      )
+
+  // Independent declarative post-state oracle for whole-node replacement and
+  // canonical rank precedence (`EDIT_CUT < EDIT_PLACE < EDIT_SRC_OFF < EDIT_SRC_ON`).
+  // Operates directly on the raw unordered `batch` without calling `orderForMode`,
+  // `applyEditsPresent`, or `applyEditsSource`: catches `EDIT_PLACE` preserving
+  // `isSource`, `EDIT_CUT` leaving `present`, untouched-node drift, and rank swaps.
+  pure def postStateMatchesWholeNodeSpec(
+    prevPr: int -> bool,
+    prevSr: int -> bool,
+    nextPr: int -> bool,
+    nextSr: int -> bool,
+    batch: List[Edit]
+  ): bool =
+    NODES.forall(n => {
+      val hasCut = batch.indices().exists(i => batch[i].pos == n and batch[i].kind == EDIT_CUT)
+      val hasPlace = batch.indices().exists(i => batch[i].pos == n and batch[i].kind == EDIT_PLACE)
+      val hasSrcOff = batch.indices().exists(i => batch[i].pos == n and batch[i].kind == EDIT_SRC_OFF)
+      val hasSrcOn = batch.indices().exists(i => batch[i].pos == n and batch[i].kind == EDIT_SRC_ON)
+      if (hasSrcOn)
+        nextPr.get(n) and nextSr.get(n)
+      else if (hasSrcOff)
+        nextPr.get(n) and not(nextSr.get(n))
+      else if (hasPlace)
+        nextPr.get(n) and not(nextSr.get(n))
+      else if (hasCut)
+        not(nextPr.get(n)) and not(nextSr.get(n))
+      else
+        nextPr.get(n) == prevPr.get(n) and nextSr.get(n) == prevSr.get(n)
+    })
 
   // =========================================================================
   // State Variables
@@ -227,7 +253,6 @@ module selunecraft_lunar_conduit_core {
     val revOrdered = orderForMode(MODE, reverseEdits(pendingEdits))
     val nextPresent = applyEditsPresent(present, ordered)
     val nextSource = applyEditsSource(MODE, isSource, ordered)
-    val expectedWholeSource = applyEditsSourceWhole(isSource, ordered)
     val nextRevPresent = applyEditsPresent(revPresent, revOrdered)
     val nextRevSource = applyEditsSource(MODE, revSource, revOrdered)
     val srcStrength =
@@ -262,7 +287,10 @@ module selunecraft_lunar_conduit_core {
          NODES.exists(n => not(nextPresent.get(n))) and
          NODES.exists(n => nextPresent.get(n) and nextStrength.get(n) == 0))
       ),
-      wholeNodeReplaceOk' = (wholeNodeReplaceOk and nextSource == expectedWholeSource),
+      wholeNodeReplaceOk' = (
+        wholeNodeReplaceOk and
+        postStateMatchesWholeNodeSpec(present, isSource, nextPresent, nextSource, pendingEdits)
+      ),
     }
   }
 
@@ -557,9 +585,10 @@ module selunecraft_lunar_conduit_mut_stale_after_cut {
 }
 
 // Mutant 4: insertion-order application
-// Exact kill set: {inv_schedule_independent, inv_all}
+// Exact kill set: {inv_schedule_independent, inv_whole_node_replace, inv_all}
 // Killed via REAL same-position competing edits causing observably different
-// resulting strength (node 1 settles to 0 instead of canonical 8).
+// resulting strength (node 1 settles to 0 instead of canonical 8) and violating
+// canonical rank precedence.
 module selunecraft_lunar_conduit_mut_insertion_order {
   import selunecraft_lunar_conduit_core(MODE = "insertion_order").*
 
@@ -573,9 +602,9 @@ module selunecraft_lunar_conduit_mut_insertion_order {
         isSettled and
         inv_range and
         inv_max_over_paths and
-        inv_whole_node_replace and
         strength.get(1) == 0 and
         not(inv_schedule_independent) and
+        not(inv_whole_node_replace) and
         not(inv_all)
       )
 }

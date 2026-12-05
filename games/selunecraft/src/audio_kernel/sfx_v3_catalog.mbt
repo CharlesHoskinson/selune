@@ -341,6 +341,114 @@ pub fn sfx_v3_creature_action_name(action : CreatureAction) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) enum CombatCueKind {
+  Contact
+  Critical
+  Glance
+  HandSwing
+  ToolSwing
+  WeaponSwing
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum StingerCueKind {
+  Dawn
+  Dusk
+  FullMoon
+  NewMoon
+  PhaseChange
+  Death
+  Respawn
+  Achievement
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum SfxV3GameplayEvent {
+  Combat(CombatCueKind)
+  Moonglow(MoonglowCueKind)
+  Forge(ForgeCueKind)
+  Conduit(ConduitCueKind)
+  Stinger(StingerCueKind)
+  Creature(CreatureSpecies, CreatureAction)
+  Direct(String)
+}
+
+///|
+pub fn sfx_v3_route_combat(kind : CombatCueKind) -> String {
+  match kind {
+    Contact => "fx.combat.contact"
+    Critical => "fx.combat.critical"
+    Glance => "fx.combat.glance"
+    HandSwing => "fx.combat.hand_swing"
+    ToolSwing => "fx.combat.tool_swing"
+    WeaponSwing => "fx.combat.weapon_swing"
+  }
+}
+
+///|
+/// Convenience helper for distinct melee hit impact (`fx.combat.contact`).
+pub fn sfx_v3_route_combat_contact() -> String {
+  "fx.combat.contact"
+}
+
+///|
+pub fn sfx_v3_route_stinger(kind : StingerCueKind) -> String {
+  match kind {
+    Dawn => "dir.stinger.dawn"
+    Dusk => "dir.stinger.dusk"
+    FullMoon => "dir.stinger.full_moon"
+    NewMoon => "dir.stinger.new_moon"
+    PhaseChange => "dir.stinger.phase_change"
+    Death => "dir.stinger.death"
+    Respawn => "dir.stinger.respawn"
+    Achievement => "dir.ui.achievement"
+  }
+}
+
+///|
+pub fn sfx_v3_route_creature_idle(species : CreatureSpecies) -> String {
+  sfx_v3_creature_cue_id(species, Idle)
+}
+
+///|
+pub fn sfx_v3_route_creature_notice(species : CreatureSpecies) -> String {
+  sfx_v3_creature_cue_id(species, Notice)
+}
+
+///|
+pub fn sfx_v3_route_creature_hurt(species : CreatureSpecies) -> String {
+  sfx_v3_creature_cue_id(species, Hurt)
+}
+
+///|
+pub fn sfx_v3_route_creature_death(species : CreatureSpecies) -> String {
+  sfx_v3_creature_cue_id(species, Death)
+}
+
+///|
+pub fn sfx_v3_route_creature_move(species : CreatureSpecies) -> String {
+  sfx_v3_creature_cue_id(species, Move)
+}
+
+///|
+/// Unified v3 gameplay event router mapping typed combat, Moonglow, forge,
+/// conduit, stinger, and creature lifecycle events to canonical v3 cue IDs.
+pub fn sfx_v3_route_event(event : SfxV3GameplayEvent) -> String {
+  match event {
+    Combat(k) => sfx_v3_route_combat(k)
+    Moonglow(k) => sfx_v3_route_moonglow(k)
+    Forge(k) => sfx_v3_route_forge(k)
+    Conduit(k) => sfx_v3_route_conduit(k)
+    Stinger(k) => sfx_v3_route_stinger(k)
+    Creature(sp, act) => sfx_v3_creature_cue_id(sp, act)
+    Direct(raw) => sfx_v3_resolve_alias(raw)
+  }
+}
+
+///|
 pub fn sfx_v3_creature_cue_id(
   species : CreatureSpecies,
   action : CreatureAction,
@@ -362,6 +470,18 @@ fn sfx_v3_strip_prefix(s : String, prefix : String) -> String? {
 /// `env.*`, `ui.*`, `stinger.*`, `combat.*`) to canonical v3 cue IDs.
 pub fn sfx_v3_resolve_alias(raw_id : String) -> String {
   match raw_id {
+    "combat_contact" | "combat_hit" | "melee_hit" | "melee_contact" =>
+      "fx.combat.contact"
+    "combat_critical" | "combat_crit" => "fx.combat.critical"
+    "combat_hand_swing" => "fx.combat.hand_swing"
+    "combat_tool_swing" => "fx.combat.tool_swing"
+    "stinger_dawn" => "dir.stinger.dawn"
+    "stinger_dusk" => "dir.stinger.dusk"
+    "stinger_full_moon" => "dir.stinger.full_moon"
+    "stinger_new_moon" => "dir.stinger.new_moon"
+    "stinger_phase_change" => "dir.stinger.phase_change"
+    "stinger_death" => "dir.stinger.death"
+    "stinger_respawn" => "dir.stinger.respawn"
     "env.wind" => "amb.bed.moonmeadow"
     "env.wind_gust" => "amb.emitter.wind_gust"
     "env.cave" => "amb.bed.cave_depths"
@@ -925,6 +1045,14 @@ pub fn SfxV3Catalog::route_creature(
   action : CreatureAction,
 ) -> SfxV3CueSpec? {
   self.specs.get(sfx_v3_creature_cue_id(species, action))
+}
+
+///|
+pub fn SfxV3Catalog::route_event(
+  self : SfxV3Catalog,
+  event : SfxV3GameplayEvent,
+) -> SfxV3CueSpec? {
+  self.specs.get(sfx_v3_route_event(event))
 }
 
 ///|

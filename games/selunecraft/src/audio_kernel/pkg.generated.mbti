@@ -298,11 +298,29 @@ pub fn sfx_v3_plan_voice_budget(Array[SfxV3ActiveVoice], String, Int32, Int32, g
 
 pub fn sfx_v3_resolve_alias(String) -> String
 
+pub fn sfx_v3_route_combat(CombatCueKind) -> String
+
+pub fn sfx_v3_route_combat_contact() -> String
+
 pub fn sfx_v3_route_conduit(ConduitCueKind) -> String
+
+pub fn sfx_v3_route_creature_death(CreatureSpecies) -> String
+
+pub fn sfx_v3_route_creature_hurt(CreatureSpecies) -> String
+
+pub fn sfx_v3_route_creature_idle(CreatureSpecies) -> String
+
+pub fn sfx_v3_route_creature_move(CreatureSpecies) -> String
+
+pub fn sfx_v3_route_creature_notice(CreatureSpecies) -> String
+
+pub fn sfx_v3_route_event(SfxV3GameplayEvent) -> String
 
 pub fn sfx_v3_route_forge(ForgeCueKind) -> String
 
 pub fn sfx_v3_route_moonglow(MoonglowCueKind) -> String
+
+pub fn sfx_v3_route_stinger(StingerCueKind) -> String
 
 pub fn sfx_v3_species_name(CreatureSpecies) -> String
 
@@ -467,6 +485,16 @@ pub(all) struct BusScalarTable {
   music : Double
   ambience : Double
   sfx : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CombatCueKind {
+  Contact
+  Critical
+  Glance
+  HandSwing
+  ToolSwing
+  WeaponSwing
 }
 
 #derive(Eq, @debug.Debug)
@@ -853,6 +881,7 @@ pub fn SfxV3Catalog::release_voice(Self, String) -> Unit
 pub fn SfxV3Catalog::request_play(Self, String, Double) -> SfxV3PlayDecision
 pub fn SfxV3Catalog::resolve_v2_replacement(Self, String) -> String?
 pub fn SfxV3Catalog::route_creature(Self, CreatureSpecies, CreatureAction) -> SfxV3CueSpec?
+pub fn SfxV3Catalog::route_event(Self, SfxV3GameplayEvent) -> SfxV3CueSpec?
 pub fn SfxV3Catalog::total_variant_count(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
@@ -902,6 +931,17 @@ pub(all) struct SfxV3CueSpec {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum SfxV3GameplayEvent {
+  Combat(CombatCueKind)
+  Moonglow(MoonglowCueKind)
+  Forge(ForgeCueKind)
+  Conduit(ConduitCueKind)
+  Stinger(StingerCueKind)
+  Creature(CreatureSpecies, CreatureAction)
+  Direct(String)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SfxV3PlayDecision {
   Admit(Int32)
   SkipCooldown
@@ -925,6 +965,18 @@ pub(all) struct SpatialPannerConfig {
   max_distance : Double
   rolloff_factor : Double
   panning_model : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StingerCueKind {
+  Dawn
+  Dusk
+  FullMoon
+  NewMoon
+  PhaseChange
+  Death
+  Respawn
+  Achievement
 }
 
 #derive(Eq, @debug.Debug)
