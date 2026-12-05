@@ -402,6 +402,29 @@ await runTest("audio: consumeEvents with 2 simultaneous mob_slime packets carryi
   clearVoices(m);
 });
 
+await runTest("audio: per-cue max_voices=1 is enforced even for priority>=8 (act.player.hurt)", async () => {
+  installAudioMocks();
+  const m = new SoundMixer("./audio");
+  await m.preloadManifest();
+  await m.preloadSfxV3Manifest();
+  m.initGraph();
+  await m.preloadSfxV3Cue("act.player.hurt", { all: true });
+
+  const hurtEntry = m.sfxV3Cues.get("act.player.hurt");
+  assert.ok(hurtEntry, "expected act.player.hurt in v3 manifest");
+  assert.ok(hurtEntry.mix.priority >= 8, `expected high priority >= 8, got ${hurtEntry.mix.priority}`);
+  assert.equal(hurtEntry.mix.max_voices, 1, "expected act.player.hurt max_voices=1");
+
+  const prevPolySkips = m._sfxV3PolyphonySkips;
+  assert.equal(m.playV3Cue("act.player.hurt", { ignoreCooldown: true }), true);
+  assert.equal(m._sfxV3ActiveByCue.get("act.player.hurt"), 1);
+  // Second overlapping trigger MUST be blocked by per-cue max_voices=1 despite priority >= 8
+  assert.equal(m.playV3Cue("act.player.hurt", { ignoreCooldown: true }), false);
+  assert.equal(m._sfxV3ActiveByCue.get("act.player.hurt"), 1);
+  assert.equal(m._sfxV3PolyphonySkips, prevPolySkips + 1);
+  clearVoices(m);
+});
+
 // --- Part 3: web/gen_worker.js verification ---
 
 await runTest("gen_worker: single timeout resolves { ok: false, error: 'timeout' } and valid reply resets streak", async () => {

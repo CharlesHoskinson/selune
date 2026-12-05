@@ -204,14 +204,20 @@ pub fn begin_mining(
   inv : Inventory,
   selected_slot : Int32,
   ray : @physics.RayHit,
+  target_block_override? : Int32 = -1,
 ) -> Unit {
-  if !ray.hit || !@world.block_is_breakable(ray.block_id) {
+  let target_block = if target_block_override >= 0 {
+    target_block_override
+  } else {
+    ray.block_id
+  }
+  if !ray.hit || !@world.block_is_breakable(target_block) {
     progress.reset()
     return
   }
   let s = (selected_slot % HOTBAR_SLOTS + HOTBAR_SLOTS) % HOTBAR_SLOTS
   let held_slot = inv.slots[s]
-  let (req_ms, _) = calc_break_time(ray.block_id, held_slot)
+  let (req_ms, _) = calc_break_time(target_block, held_slot)
   if !progress.active ||
     progress.bx != ray.bx ||
     progress.by != ray.by ||
@@ -230,6 +236,9 @@ pub fn begin_mining(
 ///|
 /// Advances hold-to-break state by `dt_ms`.
 /// Returns `(completed_block_id, drops)`: `completed_block_id == 0` while still mining or idle.
+/// When `mutate_world` is `false` (e.g. v3 chunk-streamed mode), computes break timing,
+/// tool wear, and drops against `target_block_override` (or `ray.block_id`) without
+/// mutating or dirtying legacy `world`.
 pub fn step_mining(
   progress : BreakProgress,
   world : @world.World,
@@ -240,22 +249,31 @@ pub fn step_mining(
   ray : @physics.RayHit,
   dt_ms : Int32,
   rng : @world.Xorshift64,
+  mutate_world? : Bool = true,
+  target_block_override? : Int32 = -1,
 ) -> (Int32, Array[ItemDrop]) {
-  if !held || !ray.hit || !@world.block_is_breakable(ray.block_id) {
+  let target_block = if target_block_override >= 0 {
+    target_block_override
+  } else {
+    ray.block_id
+  }
+  if !held || !ray.hit || !@world.block_is_breakable(target_block) {
     progress.reset()
     return (0, [])
   }
   // Creative mode breaks instantly with zero drops (`SC2-001`, `SCG-017`)
   if mode_instant_break(mode) {
     progress.reset()
-    let broken = ray.block_id
-    let had_door_above = world.supported_door_above(ray.bx, ray.by, ray.bz)
-    if broken == @world.BLOCK_DOOR {
-      world.break_door_pair(ray.bx, ray.by, ray.bz)
-    } else {
-      let _ = world.set_block(ray.bx, ray.by, ray.bz, @world.BLOCK_AIR)
-      if had_door_above {
-        world.break_door_pair(ray.bx, ray.by + 1, ray.bz)
+    let broken = target_block
+    if mutate_world {
+      let had_door_above = world.supported_door_above(ray.bx, ray.by, ray.bz)
+      if broken == @world.BLOCK_DOOR {
+        world.break_door_pair(ray.bx, ray.by, ray.bz)
+      } else {
+        let _ = world.set_block(ray.bx, ray.by, ray.bz, @world.BLOCK_AIR)
+        if had_door_above {
+          world.break_door_pair(ray.bx, ray.by + 1, ray.bz)
+        }
       }
     }
     return (broken, [])
@@ -263,7 +281,7 @@ pub fn step_mining(
   // Reset elapsed time when crosshair moves to a different block or tool speed changes (`SC2-009`, `P1-6`)
   let s = (selected_slot % HOTBAR_SLOTS + HOTBAR_SLOTS) % HOTBAR_SLOTS
   let held_slot = inv.slots[s]
-  let (req_ms, tier_ok) = calc_break_time(ray.block_id, held_slot)
+  let (req_ms, tier_ok) = calc_break_time(target_block, held_slot)
   if !progress.active ||
     progress.bx != ray.bx ||
     progress.by != ray.by ||
@@ -284,25 +302,31 @@ pub fn step_mining(
   progress.elapsed_ms = progress.elapsed_ms + dt_ms
   progress.stage = crack_stage(progress.elapsed_ms, progress.required_ms)
   if progress.elapsed_ms >= progress.required_ms {
-    let broken = ray.block_id
-    let broken_meta = world.get_meta(ray.bx, ray.by, ray.bz)
+    let broken = target_block
     let bx = ray.bx
     let by = ray.by
     let bz = ray.bz
+    let broken_meta = if mutate_world { world.get_meta(bx, by, bz) } else { 0 }
     let drops_enabled = mode_drops_blocks(mode)
-    let detached_drops = if drops_enabled {
+    let detached_drops = if mutate_world && drops_enabled {
       attached_torch_drops(world, bx, by, bz)
     } else {
       []
     }
-    let had_door_above = world.supported_door_above(bx, by, bz)
-    let door_drops = attached_door_drops(world, bx, by, bz, drops_enabled)
-    if broken == @world.BLOCK_DOOR {
-      world.break_door_pair(bx, by, bz)
+    let door_drops = if mutate_world {
+      attached_door_drops(world, bx, by, bz, drops_enabled)
     } else {
-      let _ = world.set_block(bx, by, bz, @world.BLOCK_AIR)
-      if had_door_above {
-        world.break_door_pair(bx, by + 1, bz)
+      []
+    }
+    if mutate_world {
+      let had_door_above = world.supported_door_above(bx, by, bz)
+      if broken == @world.BLOCK_DOOR {
+        world.break_door_pair(bx, by, bz)
+      } else {
+        let _ = world.set_block(bx, by, bz, @world.BLOCK_AIR)
+        if had_door_above {
+          world.break_door_pair(bx, by + 1, bz)
+        }
       }
     }
     wear_held_tool(inv, s)

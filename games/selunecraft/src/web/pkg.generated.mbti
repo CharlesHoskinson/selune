@@ -433,6 +433,10 @@ pub fn mc_gear_glove_id() -> Int32
 
 pub fn mc_gear_instances(Int32) -> Float32Buf
 
+pub fn mc_gear_instances_len(Int32) -> Int32
+
+pub fn mc_gear_instances_static(Int32) -> Float32Buf
+
 pub fn mc_gear_mesh(Int32) -> Float32Buf
 
 pub fn mc_gear_model_count() -> Int32
@@ -1208,9 +1212,13 @@ pub(all) struct PlacementPreview {
   target_x : Int32
   target_y : Int32
   target_z : Int32
+  target_x64 : Int64
+  target_z64 : Int64
   hit_x : Int32
   hit_y : Int32
   hit_z : Int32
+  hit_x64 : Int64
+  hit_z64 : Int64
   face_name : String
   torch_mount : Int32
   half_block_meta : Int32

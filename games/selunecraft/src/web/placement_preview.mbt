@@ -12,9 +12,13 @@ pub(all) struct PlacementPreview {
   target_x : Int32
   target_y : Int32
   target_z : Int32
+  target_x64 : Int64
+  target_z64 : Int64
   hit_x : Int32
   hit_y : Int32
   hit_z : Int32
+  hit_x64 : Int64
+  hit_z64 : Int64
   face_name : String
   torch_mount : Int32 // -1 if not torch, 0..4 matching torch_support_index
   half_block_meta : Int32 // 0 = full block, 1 = lower half, 2 = upper half
@@ -52,9 +56,13 @@ fn empty_preview(reason : String) -> PlacementPreview {
     target_x: 0,
     target_y: 0,
     target_z: 0,
+    target_x64: 0L,
+    target_z64: 0L,
     hit_x: 0,
     hit_y: 0,
     hit_z: 0,
+    hit_x64: 0L,
+    hit_z64: 0L,
     face_name: "none",
     torch_mount: -1,
     half_block_meta: 0,
@@ -70,8 +78,8 @@ fn compute_placement_preview(st : EngineState) -> PlacementPreview {
   if st.vitals.dead {
     return empty_preview("dead")
   }
-  let ray = raycast_active_world(st, RAY_MAX_DIST)
-  compute_placement_preview_with_ray(st, ray)
+  let (v3_hit, ray) = raycast_active_world_v3(st, RAY_MAX_DIST)
+  compute_placement_preview_with_ray(st, ray, v3_hit=Some(v3_hit))
 }
 
 ///|
@@ -79,6 +87,7 @@ fn compute_placement_preview(st : EngineState) -> PlacementPreview {
 fn compute_placement_preview_with_ray(
   st : EngineState,
   ray : @physics.RayHit,
+  v3_hit? : V3RayHit? = None,
 ) -> PlacementPreview {
   if st.vitals.dead {
     return empty_preview("dead")
@@ -115,9 +124,19 @@ fn compute_placement_preview_with_ray(
   if !ray.hit {
     return empty_preview("no_target")
   }
-  let dx = ray.px - ray.bx
+  let (tx64, tz64, hx64, hz64) = match v3_hit {
+    Some(vh) if vh.hit => (vh.px, vh.pz, vh.bx, vh.bz)
+    _ =>
+      (
+        ray.px.to_int64(),
+        ray.pz.to_int64(),
+        ray.bx.to_int64(),
+        ray.bz.to_int64(),
+      )
+  }
+  let dx = (tx64 - hx64).to_int()
   let dy = ray.py - ray.by
-  let dz = ray.pz - ray.bz
+  let dz = (tz64 - hz64).to_int()
   let face_name = face_name_from_delta(dx, dy, dz)
   let half_block_meta = if is_slab { if dy < 0 { 2 } else { 1 } } else { 0 }
   let torch_mount = if bid == @world.BLOCK_TORCH {
@@ -156,9 +175,13 @@ fn compute_placement_preview_with_ray(
     target_x: ray.px,
     target_y: ray.py,
     target_z: ray.pz,
+    target_x64: tx64,
+    target_z64: tz64,
     hit_x: ray.bx,
     hit_y: ray.by,
     hit_z: ray.bz,
+    hit_x64: hx64,
+    hit_z64: hz64,
     face_name,
     torch_mount,
     half_block_meta,
@@ -166,22 +189,30 @@ fn compute_placement_preview_with_ray(
     valid: false,
     reason: "ok",
   }
-  if ray.px == ray.bx && ray.py == ray.by && ray.pz == ray.bz {
+  if tx64 == hx64 && ray.py == ray.by && tz64 == hz64 {
     return { ..base, valid: false, reason: "occupied", }
   }
   if st.v3_mode_enabled {
     if ray.py < 1 || ray.py >= @world.CHUNK_H {
       return { ..base, valid: false, reason: "out_of_bounds", }
     }
-    let existing_v3 = match
-      v3_block_at(st, ray.px.to_int64(), ray.py, ray.pz.to_int64()) {
+    let existing_v3 = match v3_block_at(st, tx64, ray.py, tz64) {
       Some(b) => b
       None => return { ..base, valid: false, reason: "out_of_bounds", }
     }
     if existing_v3 != @world.BLOCK_AIR && existing_v3 != @world.BLOCK_WATER {
       return { ..base, valid: false, reason: "occupied", }
     }
-    if @physics.voxel_overlaps_player(p, ray.px, ray.py, ray.pz) {
+    let bx_min = tx64.to_double()
+    let bz_min = tz64.to_double()
+    let by_min = ray.py.to_double()
+    let overlaps = p.x + 0.3 > bx_min &&
+      p.x - 0.3 < bx_min + 1.0 &&
+      p.z + 0.3 > bz_min &&
+      p.z - 0.3 < bz_min + 1.0 &&
+      p.y + 1.8 > by_min &&
+      p.y < by_min + 1.0
+    if overlaps {
       return { ..base, valid: false, reason: "player_overlap", }
     }
     return { ..base, valid: true, reason: "ok", }

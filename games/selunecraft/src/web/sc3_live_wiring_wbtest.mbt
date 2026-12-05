@@ -394,3 +394,140 @@ test "SC3-RC7: v3 respawn dry ground, 10-cycle zero-fall toggle-off AABB, v3 ray
   let _ = mc_audio_listener_pose_frame(56.5, 25.5, 56.5, 0.0, 0.0, 1, 1)
   assert_true(mc_v3_end_render_alloc_frame())
 }
+
+///|
+test "SC3-RC8: v3 survival mining isolation, overlay persistence, 64-bit DDA, drops, respawn, zero-alloc" {
+  // 1. Survival hold-mining mutates ONLY v3 chunk (v2 world & dirty_list untouched) + drops collect on v3 ground
+  let _ = mc_new_world(0, 42, 0, 0) // Survival mode
+  let st = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let flat_ck : StreamChunkKey = { cx: 3, cz: 3 }
+  let flat_chunk = @world.ChunkData::empty(@world.ChunkKey::new(3, 3))
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      flat_chunk.subchunk(1).set(lx, 7, lz, @world.BLOCK_DIRT.to_byte(), b'\x00')
+    }
+  }
+  st.v3_world_chunks[flat_ck] = flat_chunk
+  if st.v3_streamer.residency_of(flat_ck) is Some(r0) {
+    let _ = st.v3_streamer.mark_loaded(flat_ck, r0)
+  }
+  st.v3_needs_safe_placement = false
+  // Put a distinct sentinel block in v2 world at the exact same coordinates (56, 23, 56)
+  let _ = st.world.set_block(56, 23, 56, @world.BLOCK_MARBLE)
+  st.world.dirty_list.clear()
+  let dirt_item = @survival.ItemId::Dirt
+  let inv_dirt_before = st.inv.total_count(dirt_item)
+  st.player.x = 56.5
+  st.player.z = 56.5
+  st.player.y = 24.0
+  st.player.yaw = 0.0
+  st.player.pitch = -1.45
+  st.break_held = true
+  for _ in 0..<30 {
+    let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, -1.45, false, false, 0.0, 0)
+  }
+  st.break_held = false
+  // v3 block broken, v2 sentinel untouched & v2 dirty_list clean
+  assert_eq(v3_block_at(st, 56L, 23, 56L), Some(@world.BLOCK_AIR))
+  assert_eq(st.world.get_block(56, 23, 56), @world.BLOCK_MARBLE)
+  assert_eq(st.world.dirty_list.length(), 0)
+  // Step a few ticks so dropped item rests on v3 floor & gets collected into st.inv
+  for _ in 0..<15 {
+    let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  }
+  assert_true(st.inv.total_count(dirt_item) > inv_dirt_before)
+
+  // 2. Persistent v3_edit_overlay survives eviction + reload (both ensure_v3_chunk_loaded & worker apply)
+  st.v3_world_chunks.remove(flat_ck)
+  let _ = ensure_v3_chunk_loaded(st, 3, 3)
+  assert_eq(v3_block_at(st, 56L, 23, 56L), Some(@world.BLOCK_AIR))
+  let res_ck = match st.v3_streamer.residency_of(flat_ck) {
+    Some(r) => r
+    None => 1L
+  }
+  let slo = (st.world.seed & 0xFFFFFFFFUL).to_uint().reinterpret_as_int()
+  let shi = ((st.world.seed >> 32) & 0xFFFFFFFFUL)
+    .to_uint()
+    .reinterpret_as_int()
+  let fresh_payload = mc_gen_chunk(slo, shi, 3, 3, res_ck)
+  let _ = mc_v3_apply_worker_chunk(3, 3, res_ck.to_string(), fresh_payload)
+  assert_eq(v3_block_at(st, 56L, 23, 56L), Some(@world.BLOCK_AIR))
+
+  // 3. Unloaded v3 chunk returns NO-HIT (never falls back to v2)
+  let unloaded_ck : StreamChunkKey = { cx: 4, cz: 4 }
+  st.v3_world_chunks.remove(unloaded_ck)
+  let _ = st.world.set_block(72, 23, 72, @world.BLOCK_STONE)
+  st.player.x = 72.5
+  st.player.z = 72.5
+  st.player.y = 24.0
+  st.player.pitch = -1.45
+  let (uhit, uray) = raycast_active_world_v3(st, RAY_MAX_DIST)
+  assert_true(!uhit.hit)
+  assert_true(!uray.hit)
+  assert_eq(mc_break(), 0)
+  assert_eq(st.world.get_block(72, 23, 72), @world.BLOCK_STONE)
+
+  // 4. Full 64-bit Int64 V3 DDA raycast, break & place beyond Int32::max_value
+  let _ = mc_new_world(0, 42, 1, 0) // Creative mode
+  let st64 = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  // Chunk cx = 134217728 => world x = 2147483648..2147483663
+  let far_cx = 134217728
+  let far_ck : StreamChunkKey = { cx: far_cx, cz: 0 }
+  let far_chunk = @world.ChunkData::empty(@world.ChunkKey::new(far_cx, 0))
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      far_chunk.subchunk(1).set(lx, 7, lz, @world.BLOCK_STONE.to_byte(), b'\x00')
+    }
+  }
+  st64.v3_world_chunks[far_ck] = far_chunk
+  st64.v3_needs_safe_placement = false
+  st64.player.x = 2147483656.5
+  st64.player.z = 8.5
+  st64.player.y = 24.0
+  st64.player.yaw = 0.0
+  st64.player.pitch = -1.45
+  let far_broken = mc_break()
+  assert_eq(far_broken, @world.BLOCK_STONE)
+  assert_eq(v3_block_at(st64, 2147483656L, 23, 8L), Some(@world.BLOCK_AIR))
+  st64.player.pitch = -1.1
+  let _ = mc_set_slot(0)
+  let far_placed = mc_place()
+  assert_true(far_placed > 0)
+
+  // 5. Uncached v3 respawn generates spawn chunk immediately & lands dry on solid ground
+  st64.v3_world_chunks.clear()
+  st64.vitals.dead = true
+  st64.vitals.health = 0
+  let _ = mc_respawn()
+  let spawn_ck = chunk_key_from_world_pos(st64.player.x, st64.player.z)
+  assert_true(!st64.vitals.dead)
+  assert_true(st64.v3_world_chunks.get(spawn_ck) is Some(_))
+  assert_true(!v3_aabb_collides(st64, st64.player.x, st64.player.y, st64.player.z))
+  assert_true(!st64.player.in_water)
+
+  // 6. Exact legacy 0.30 half-width side-overlap AABB on toggle-off (52.72 + 0.30 = 53.02 overlaps x=53)
+  let _ = mc_new_world(0, 42, 0, 0)
+  let st_aabb = get_or_init_state()
+  for y in 18..<23 {
+    let _ = st_aabb.world.set_block(53, y, 64, @world.BLOCK_STONE)
+  }
+  let _ = mc_v3_enable_mode(true)
+  st_aabb.player.x = 52.72
+  st_aabb.player.z = 64.5
+  st_aabb.player.y = 20.0
+  let off_res = mc_v3_enable_mode(false)
+  assert_true(off_res.contains("\"relocated\":true"))
+
+  // 7. Zero-alloc static buffers even with active particles & gear instances
+  mc_particles_spawn_break(56.5, 24.0, 56.5, @world.BLOCK_STONE, 24)
+  mc_v3_reset_render_alloc_stats()
+  mc_v3_begin_render_alloc_frame()
+  let _ = mc_particles_pack_static()
+  let plen = mc_particles_pack_len()
+  let _ = mc_gear_instances_static(0)
+  let _ = mc_gear_instances_len(0)
+  assert_true(mc_v3_end_render_alloc_frame())
+  assert_eq(plen, 24 * 8)
+}

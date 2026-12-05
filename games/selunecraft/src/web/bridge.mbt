@@ -78,6 +78,7 @@ priv struct EngineState {
   mut moonglows : @entities.Moonglows
   v3_streamer : ChunkStreamer
   v3_world_chunks : Map[StreamChunkKey, @world.ChunkData]
+  v3_edit_overlay : Map[StreamChunkKey, Map[Int32, Int32]]
   v3_recent_evicts : Array[StreamChunkKey]
   v3_dirty_chunks : Array[StreamChunkKey]
   v3_portals : @render_math.PortalGraph
@@ -713,6 +714,7 @@ fn create_engine_state(
     moonglows: @entities.Moonglows::spawn_at(p.x, p.y, p.z),
     v3_streamer,
     v3_world_chunks: Map([]),
+    v3_edit_overlay: Map([]),
     v3_recent_evicts: [],
     v3_dirty_chunks: [],
     v3_portals: @render_math.PortalGraph::new(),
@@ -1020,8 +1022,8 @@ fn supporting_ground_block_active(st : EngineState) -> Int32 {
 
 ///|
 fn serialize_hud(st : EngineState) -> String {
-  let ray = raycast_active_world(st, RAY_MAX_DIST)
-  let pv = compute_placement_preview_with_ray(st, ray)
+  let (v3_hit, ray) = raycast_active_world_v3(st, RAY_MAX_DIST)
+  let pv = compute_placement_preview_with_ray(st, ray, v3_hit=Some(v3_hit))
   serialize_hud_with_ray(st, ray, pv)
 }
 
@@ -3215,7 +3217,7 @@ pub fn mc_step(
       0,
     )
     if step_mining_ok != 0 {
-      let ray = raycast_active_world(st, RAY_MAX_DIST)
+      let (v3_hit, ray) = raycast_active_world_v3(st, RAY_MAX_DIST)
       if ray.hit &&
         (
           ray.block_id == @world.BLOCK_CHEST ||
@@ -3236,21 +3238,47 @@ pub fn mc_step(
           ray,
           dt_ms,
           st.rng,
+          mutate_world=!st.v3_mode_enabled,
+          target_block_override=if st.v3_mode_enabled {
+            v3_hit.block_id
+          } else {
+            -1
+          },
         )
         if broken > 0 {
           if st.v3_mode_enabled {
-            let _ = v3_set_block_at(
-              st,
-              ray.bx.to_int64(),
-              ray.by,
-              ray.bz.to_int64(),
-              @world.BLOCK_AIR,
-              0,
-            )
+            if v3_set_block_at(
+                st,
+                v3_hit.bx,
+                v3_hit.by,
+                v3_hit.bz,
+                @world.BLOCK_AIR,
+                0,
+              ) {
+              let v3_drops : Array[@survival.ItemDrop] = []
+              for d in drops {
+                v3_drops.push({
+                  ..d,
+                  x: v3_hit.bx.to_double() + 0.5,
+                  y: v3_hit.by.to_double() + 0.5,
+                  z: v3_hit.bz.to_double() + 0.5,
+                })
+              }
+              reset_mining_cue_state(st)
+              complete_block_break(
+                st,
+                broken,
+                ray.bx,
+                ray.by,
+                ray.bz,
+                v3_drops,
+              )
+            }
+          } else {
+            mark_voxel_dirty_with_neighbors(st, ray.bx, ray.bz)
+            reset_mining_cue_state(st)
+            complete_block_break(st, broken, ray.bx, ray.by, ray.bz, drops)
           }
-          mark_voxel_dirty_with_neighbors(st, ray.bx, ray.bz)
-          reset_mining_cue_state(st)
-          complete_block_break(st, broken, ray.bx, ray.by, ray.bz, drops)
         } else if st.mining.active &&
           ray.hit &&
           @world.block_is_breakable(ray.block_id) {
@@ -3373,6 +3401,9 @@ pub fn mc_step(
       st.sky,
       dt_ms,
     )
+    if st.v3_mode_enabled {
+      resolve_v3_dropped_items(st)
+    }
     // Moonglow companion pair follows player independently of EntityWorld (`SC3-C-017`..`SC3-C-020`)
     st.moonglows.step(p.x, p.y, p.z, clamped_dt)
 
@@ -3459,8 +3490,8 @@ pub fn mc_step(
     }
   }
 
-  let ray = raycast_active_world(st, RAY_MAX_DIST)
-  let pv = compute_placement_preview_with_ray(st, ray)
+  let (v3_hit_end, ray) = raycast_active_world_v3(st, RAY_MAX_DIST)
+  let pv = compute_placement_preview_with_ray(st, ray, v3_hit=Some(v3_hit_end))
   browser_sync_hud_overlays_with_preview(st, pv)
   serialize_hud_with_ray(st, ray, pv)
 }
@@ -3515,7 +3546,7 @@ pub fn mc_break() -> Int32 {
   }
   let p = st.player
   let w = st.world
-  let ray = raycast_active_world(st, RAY_MAX_DIST)
+  let (v3_hit, ray) = raycast_active_world_v3(st, RAY_MAX_DIST)
   if !ray.hit || !@world.block_is_breakable(ray.block_id) {
     return 0
   }
@@ -3531,14 +3562,16 @@ pub fn mc_break() -> Int32 {
   if @survival.mode_instant_break(st.mode) {
     let broken = ray.block_id
     if st.v3_mode_enabled {
-      let _ = v3_set_block_at(
-        st,
-        ray.bx.to_int64(),
-        ray.by,
-        ray.bz.to_int64(),
-        @world.BLOCK_AIR,
-        0,
-      )
+      if !v3_set_block_at(
+          st,
+          v3_hit.bx,
+          v3_hit.by,
+          v3_hit.bz,
+          @world.BLOCK_AIR,
+          0,
+        ) {
+        return 0
+      }
     } else {
       let had_door_above = w.supported_door_above(ray.bx, ray.by, ray.bz)
       if broken == @world.BLOCK_DOOR {
@@ -3588,9 +3621,9 @@ pub fn mc_place() -> Int32 {
   let placed_ok = if st.v3_mode_enabled {
     v3_set_block_at(
       st,
-      pv.target_x.to_int64(),
+      pv.target_x64,
       pv.target_y,
-      pv.target_z.to_int64(),
+      pv.target_z64,
       bid,
       pv.half_block_meta,
     )
@@ -4495,6 +4528,14 @@ pub fn mc_respawn() -> String {
   }
   st.vitals.respawn(st.player, st.world)
   if st.v3_mode_enabled {
+    let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
+    if !st.v3_world_chunks.contains(ck) {
+      let _ = st.v3_streamer.update(ck, st.v3_streamer.settings())
+      let _ = ensure_v3_chunk_loaded(st, ck.cx, ck.cz)
+      if st.v3_streamer.residency_of(ck) is Some(r) {
+        let _ = st.v3_streamer.mark_loaded(ck, r)
+      }
+    }
     st.v3_needs_safe_placement = true
     apply_v3_safe_placement_if_needed(st)
   }
@@ -5507,16 +5548,22 @@ pub fn mc_particles_pack() -> Float32Buf {
 let particle_inst_static : Float32Buf = float32_buf_alloc_static(4096)
 
 ///|
+let particle_pack_d : FixedArray[Double] = FixedArray::make(4096, 0.0)
+
+///|
 let last_particle_inst_len : Ref[Int32] = { val: 0 }
 
 ///|
-/// Zero-alloc fixed-capacity particle buffer upload (`RC7`).
+/// Zero-alloc fixed-capacity particle buffer upload (`RC8` — 0 JS arrays even with active particles).
 #export_name("mc_particles_pack_static")
 pub fn mc_particles_pack_static() -> Float32Buf {
-  last_particle_inst_len.val = float32_buf_copy_fixed_doubles_into(
-    particle_inst_static,
-    particle_pool.val.pack_gpu_buffer(),
-  )
+  let written = particle_pool.val.pack_gpu_buffer_into(particle_pack_d)
+  let floats = written * 8
+  let capped = if floats > 4096 { 4096 } else { floats }
+  for i in 0..<capped {
+    float32_buf_set_double(particle_inst_static, i, particle_pack_d[i])
+  }
+  last_particle_inst_len.val = capped
   particle_inst_static
 }
 
@@ -7754,6 +7801,26 @@ fn prune_v3_chunk_cache(st : EngineState) -> Unit {
 }
 
 ///|
+fn replay_v3_edit_overlay(
+  st : EngineState,
+  skey : StreamChunkKey,
+  chunk : @world.ChunkData,
+) -> Unit {
+  match st.v3_edit_overlay.get(skey) {
+    None => ()
+    Some(edits) =>
+      for local_idx, packed in edits {
+        let by = (local_idx >> 8) & 0x7F
+        let lz = (local_idx >> 4) & 0xF
+        let lx = local_idx & 0xF
+        let bid = (packed & 0xFF).to_byte()
+        let meta = ((packed >> 8) & 0xFF).to_byte()
+        chunk.subchunk(by >> 4).set(lx, by & 15, lz, bid, meta)
+      }
+  }
+}
+
+///|
 fn ensure_v3_chunk_loaded(
   st : EngineState,
   cx : Int32,
@@ -7768,6 +7835,7 @@ fn ensure_v3_chunk_loaded(
         @world.GenParams::default(st.world.seed),
         @world.ChunkKey::new(cx, cz),
       )
+      replay_v3_edit_overlay(st, skey, generated)
       st.v3_world_chunks[skey] = generated
       update_v3_chunk_portals(st, skey, generated)
       prune_v3_chunk_cache(st)
@@ -7857,6 +7925,19 @@ fn v3_block_at(
 }
 
 ///|
+priv struct V3RayHit {
+  hit : Bool
+  bx : Int64
+  by : Int32
+  bz : Int64
+  px : Int64
+  py : Int32
+  pz : Int64
+  block_id : Int32
+  dist : Double
+}
+
+///|
 fn v3_set_block_at(
   st : EngineState,
   bx : Int64,
@@ -7877,6 +7958,16 @@ fn v3_set_block_at(
       let lx = @world.floor_mod_16(bx)
       let lz = @world.floor_mod_16(bz)
       chunk.subchunk(by >> 4).set(lx, by & 15, lz, bid.to_byte(), meta.to_byte())
+      let local_idx = (by << 8) | (lz << 4) | lx
+      let packed = (bid & 0xFF) | ((meta & 0xFF) << 8)
+      match st.v3_edit_overlay.get(skey) {
+        Some(edits) => edits[local_idx] = packed
+        None => {
+          let edits : Map[Int32, Int32] = Map([])
+          edits[local_idx] = packed
+          st.v3_edit_overlay[skey] = edits
+        }
+      }
       update_v3_chunk_portals(st, skey, chunk)
       let mut already = false
       for existing in st.v3_dirty_chunks {
@@ -7895,8 +7986,8 @@ fn v3_set_block_at(
 }
 
 ///|
-/// 3D DDA voxel raycast over loaded `st.v3_world_chunks` skipping air and water (`RC7`).
-fn raycast_v3_world(
+/// 3D DDA voxel raycast over loaded `st.v3_world_chunks` preserving full 64-bit `Int64` X/Z (`RC8`).
+fn raycast_v3_world_i64(
   st : EngineState,
   ox : Double,
   oy : Double,
@@ -7905,15 +7996,15 @@ fn raycast_v3_world(
   dy : Double,
   dz : Double,
   max_dist : Double,
-) -> @physics.RayHit {
-  let no_hit : @physics.RayHit = {
+) -> V3RayHit {
+  let no_hit : V3RayHit = {
     hit: false,
-    bx: 0,
+    bx: 0L,
     by: 0,
-    bz: 0,
-    px: 0,
+    bz: 0L,
+    px: 0L,
     py: 0,
-    pz: 0,
+    pz: 0L,
     block_id: 0,
     dist: max_dist,
   }
@@ -7961,12 +8052,12 @@ fn raycast_v3_world(
         if blk != @world.BLOCK_AIR && blk != @world.BLOCK_WATER {
           return {
             hit: true,
-            bx: bx.to_int(),
+            bx,
             by,
-            bz: bz.to_int(),
-            px: px.to_int(),
+            bz,
+            px,
             py,
-            pz: pz.to_int(),
+            pz,
             block_id: blk,
             dist: t,
           }
@@ -8000,22 +8091,120 @@ fn raycast_v3_world(
 }
 
 ///|
-fn raycast_active_world(st : EngineState, max_dist : Double) -> @physics.RayHit {
+fn v3_hit_to_ray_hit(vh : V3RayHit) -> @physics.RayHit {
+  {
+    hit: vh.hit,
+    bx: vh.bx.to_int(),
+    by: vh.by,
+    bz: vh.bz.to_int(),
+    px: vh.px.to_int(),
+    py: vh.py,
+    pz: vh.pz.to_int(),
+    block_id: vh.block_id,
+    dist: vh.dist,
+  }
+}
+
+///|
+/// Active-world raycast: in v3 mode strictly queries loaded v3 chunks (returning NO-HIT
+/// when the chunk is not yet loaded — NEVER falling back to legacy v2 voxels!).
+fn raycast_active_world_v3(
+  st : EngineState,
+  max_dist : Double,
+) -> (V3RayHit, @physics.RayHit) {
   let p = st.player
   if st.v3_mode_enabled {
-    let ck = chunk_key_from_world_pos(p.x, p.z)
-    if st.v3_world_chunks.contains(ck) {
-      let eye_y = p.y + EYE_HEIGHT
-      let (dx, dy, dz) = look_dir(p.yaw, p.pitch)
-      return raycast_v3_world(st, p.x, eye_y, p.z, dx, dy, dz, max_dist)
+    let eye_y = p.y + EYE_HEIGHT
+    let (dx, dy, dz) = look_dir(p.yaw, p.pitch)
+    let vh = raycast_v3_world_i64(st, p.x, eye_y, p.z, dx, dy, dz, max_dist)
+    return (vh, v3_hit_to_ray_hit(vh))
+  }
+  let r = @physics.raycast_player(st.world, p, max_dist)
+  let vh : V3RayHit = {
+    hit: r.hit,
+    bx: r.bx.to_int64(),
+    by: r.by,
+    bz: r.bz.to_int64(),
+    px: r.px.to_int64(),
+    py: r.py,
+    pz: r.pz.to_int64(),
+    block_id: r.block_id,
+    dist: r.dist,
+  }
+  (vh, r)
+}
+
+///|
+fn raycast_active_world(st : EngineState, max_dist : Double) -> @physics.RayHit {
+  let (_, r) = raycast_active_world_v3(st, max_dist)
+  r
+}
+
+///|
+/// Resolves dropped item entity floor collision & pickup against loaded v3 voxels
+/// so items broken at v3 terrain heights (e.g. y=24 over v2 y=18) rest on v3 ground
+/// and are collected cleanly into player inventory (`RC8-H3`).
+fn resolve_v3_dropped_items(st : EngineState) -> Unit {
+  let p = st.player
+  let ents = st.entities
+  for i in 0..<ents.items.length() {
+    match ents.items[i] {
+      None => ()
+      Some(it) => {
+        let bx = @math.floor(it.x).to_int64()
+        let bz = @math.floor(it.z).to_int64()
+        let ck = chunk_key_from_world_pos(it.x, it.z)
+        if st.v3_world_chunks.contains(ck) {
+          let mut probe = @math.floor(it.y + 1.0).to_int()
+          if probe >= @world.CHUNK_H - 1 {
+            probe = @world.CHUNK_H - 2
+          }
+          while probe >= 0 {
+            if v3_is_solid_at(st, bx, probe, bz) &&
+              !v3_is_solid_at(st, bx, probe + 1, bz) {
+              let floor_y = (probe + 1).to_double()
+              if it.y < floor_y {
+                it.y = floor_y
+                it.vy = 0.0
+                it.vx = it.vx * 0.5
+                it.vz = it.vz * 0.5
+              }
+              break
+            }
+            probe = probe - 1
+          }
+        }
+        if !st.vitals.dead && it.pickup_delay_ms <= 0 {
+          let dx = it.x - p.x
+          let dy = it.y - (p.y + 0.6)
+          let dz = it.z - p.z
+          if dx * dx + dy * dy + dz * dz <= 3.24 {
+            let rem = st.inv.add_item(
+              it.item,
+              it.count,
+              durability=it.durability,
+            )
+            if rem < it.count {
+              st.push_audio("item_pickup", p.x, p.y + 0.6, p.z)
+              if rem <= 0 {
+                ents.items[i] = None
+                if ents.item_count > 0 {
+                  ents.item_count = ents.item_count - 1
+                }
+              } else {
+                it.count = rem
+              }
+            }
+          }
+        }
+      }
     }
   }
-  @physics.raycast_player(st.world, p, max_dist)
 }
 
 ///|
 fn v2_player_aabb_collides(w : @world.World, p : @physics.Player) -> Bool {
-  let half_w = 0.28
+  let half_w = 0.30
   let min_bx = @math.floor(p.x - half_w).to_int()
   let max_bx = @math.floor(p.x + half_w).to_int()
   let min_bz = @math.floor(p.z - half_w).to_int()
@@ -8606,14 +8795,28 @@ pub fn mc_v3_apply_worker_chunk(
   }
   match decode_sc3c_worker_chunk(cx, cz, residency, bytes) {
     Err(msg) => {
-      let _ = st.v3_streamer.requeue_failed_load(cx, cz, residency, 3)
-      let buf = StringBuilder(capacity=128)
-      buf.write_string("{\"applied\":false,\"requeued\":true,\"reason\":")
+      let fb_before = st.v3_streamer.fallback_sync_count()
+      let requeued = st.v3_streamer.requeue_failed_load(cx, cz, residency, 3)
+      let fb_after = st.v3_streamer.fallback_sync_count()
+      let status = if requeued {
+        "requeued"
+      } else if fb_after > fb_before {
+        "fallback"
+      } else {
+        "ignored"
+      }
+      let buf = StringBuilder(capacity=160)
+      buf.write_string("{\"applied\":false,\"requeued\":")
+      buf.write_string(if requeued { "true" } else { "false" })
+      buf.write_string(",\"status\":")
+      write_json_str(buf, status)
+      buf.write_string(",\"reason\":")
       write_json_str(buf, msg)
       buf.write_char('}')
       buf.to_string()
     }
     Ok(chunk) => {
+      replay_v3_edit_overlay(st, skey, chunk)
       st.v3_world_chunks[skey] = chunk
       update_v3_chunk_portals(st, skey, chunk)
       let marked = st.v3_streamer.mark_loaded(skey, residency)

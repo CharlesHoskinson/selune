@@ -112,7 +112,7 @@ pub fn attune(Slot, Int32, @world.Xorshift64) -> Attunement?
 
 pub fn attunement_table_for_phase(Int32) -> Array[Attunement]
 
-pub fn begin_mining(BreakProgress, Inventory, Int32, @physics.RayHit) -> Unit
+pub fn begin_mining(BreakProgress, Inventory, Int32, @physics.RayHit, target_block_override? : Int32) -> Unit
 
 pub fn block_break_drops(Int32, Bool, Int32, Int32, Int32, @world.Xorshift64) -> Array[ItemDrop]
 
@@ -162,7 +162,7 @@ pub fn recipes_for_station(String) -> Array[Recipe]
 
 pub fn smelt_output_for(ItemId, Bool) -> (ItemId?, Bool)
 
-pub fn step_mining(BreakProgress, @world.World, Inventory, Int32, GameMode, Bool, @physics.RayHit, Int32, @world.Xorshift64) -> (Int32, Array[ItemDrop])
+pub fn step_mining(BreakProgress, @world.World, Inventory, Int32, GameMode, Bool, @physics.RayHit, Int32, @world.Xorshift64, mutate_world? : Bool, target_block_override? : Int32) -> (Int32, Array[ItemDrop])
 
 pub fn tool_recipe_by_id(Int32) -> ToolRecipeDef?
 

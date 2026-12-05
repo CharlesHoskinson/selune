@@ -1297,8 +1297,9 @@ export class SoundMixer {
     const cueLimit = Math.max(1, mix.max_voices ?? 2);
     const catActive = this._sfxV3ActiveByCat.get(cat) || 0;
     const catLimit = SFX_V3_CATEGORY_MAX_VOICES[cat] ?? 4;
-    // Check priority reservation (telegraph p10 / combat / hurt >= p8) BEFORE cue/category voice caps (`LOW-4`).
-    if (!highPriorityReserved && (cueActive >= cueLimit || catActive >= catLimit)) {
+    // Always enforce per-cue max_voices (e.g. act.player.hurt max_voices=1);
+    // high-priority cues (priority >= 8) bypass only the soft category cap.
+    if (cueActive >= cueLimit || (!highPriorityReserved && catActive >= catLimit)) {
       this._sfxV3PolyphonySkips++;
       return false;
     }

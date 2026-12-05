@@ -57,7 +57,7 @@ Owner decision, 2026-12-04: the twin companion orbs are the **Moonglows**: the C
 | SC3-B-001 | L3 for the named lemma only (palette bit width); the runtime row stays open until an implementation proof or refinement closes it |
 | SC3-B-002 | L1: moon test; L2 only from separately verified implementation evidence |
 | SC3-B-003 | L1: moon test; L2 only from separately verified implementation evidence |
-| SC3-B-004 | L3 for the named lemma only (vertex pack and unpack round trip, owner-confirmed v1 8-byte layout in `IMPLEMENTATION-SPEC-PACKET.md` §3, confirmed 2026-12-05T02:47:55-07:00, external signed record pending at GA tag) plus a browser harness run (NEEDS-RUN); the runtime row stays open until an implementation proof or refinement closes it |
+| SC3-B-004 | L3 for the named lemma only (vertex pack and unpack round trip, owner-confirmed v1 8-byte layout in `openspec/changes/selunecraft-v3/specs/voxel-engine-v3/spec.md` and `games/selunecraft/src/mesher/packed_vertex.mbt`, confirmed 2026-12-05T02:47:55-07:00, external signed record pending at GA tag) plus a browser harness run (NEEDS-RUN); the runtime row stays open until an implementation proof or refinement closes it |
 | SC3-B-005 | L1: moon test; L2 only from separately verified implementation evidence |
 | SC3-B-006 | L1: moon test plus a browser harness run (NEEDS-RUN); L2 only from separately verified implementation evidence |
 | SC3-B-007 | L1: moon test plus a browser harness run (NEEDS-RUN); L2 only from separately verified implementation evidence |

@@ -255,21 +255,40 @@ let gear_model_scratch : FixedArray[Double] = FixedArray::make(16, 0.0)
 
 ///|
 let gear_mvp_ring : FixedArray[Float32Buf] = FixedArray::makei(8, fn(_) {
-  float32_buf_alloc(16)
+  float32_buf_alloc_static(16)
 })
 
 ///|
 let gear_mvp_ring_idx : Ref[Int] = { val: 0, }
 
 ///|
-let gear_instances : FixedArray[Float32Buf] = FixedArray::make(
+const GEAR_INST_FLOATS : Int = 5
+
+///|
+const GEAR_INST_MAX_FLOATS : Int = 256 * GEAR_INST_FLOATS
+
+///|
+/// Preallocated fixed-capacity static upload buffers per gear ID (`SC3-B-009`).
+/// Eliminates pool cache misses when dropped-item counts change during warmed frames.
+let gear_inst_static : FixedArray[Float32Buf] = FixedArray::makei(
   GEAR_MOONBERRY + 1,
-  float32_buf_empty(),
+  fn(id) {
+    if id == 0 {
+      float32_buf_empty()
+    } else {
+      float32_buf_alloc_static(GEAR_INST_MAX_FLOATS)
+    }
+  },
 )
 
 ///|
-/// Keyed by `(gear_id, len)` so distinct gear models with equal instance counts
-/// never alias each other's transforms (RC5-M4).
+let gear_inst_lens : FixedArray[Int32] = FixedArray::make(
+  GEAR_MOONBERRY + 1,
+  0,
+)
+
+///|
+/// Legacy exact-length cache for backwards-compatible `mc_gear_instances(id)` callers.
 let gear_inst_pool : Map[(Int, Int), Float32Buf] = Map([])
 
 ///|
@@ -292,7 +311,7 @@ fn pack_item_models(
   if item_count <= 0 {
     if gear_instances_nonempty.val {
       for id in 1..<=GEAR_MOONBERRY {
-        gear_instances[id] = gear_instances[0]
+        gear_inst_lens[id] = 0
       }
       gear_instances_nonempty.val = false
     }
@@ -323,20 +342,22 @@ fn pack_item_models(
     } else {
       any_gear = true
       let instances = gear_batch_scratch[id]
-      instances.push(Float::from_double(item.x))
-      instances.push(Float::from_double(item.y + 0.38 + bob))
-      instances.push(Float::from_double(item.z))
-      instances.push(0.50F)
-      instances.push(Float::from_double(yaw))
+      if instances.length() + GEAR_INST_FLOATS <= GEAR_INST_MAX_FLOATS {
+        instances.push(Float::from_double(item.x))
+        instances.push(Float::from_double(item.y + 0.38 + bob))
+        instances.push(Float::from_double(item.z))
+        instances.push(0.50F)
+        instances.push(Float::from_double(yaw))
+      }
     }
   }
   if any_gear || gear_instances_nonempty.val {
     for id in 1..<=GEAR_MOONBERRY {
       let data = gear_batch_scratch[id]
-      gear_instances[id] = if data.length() > 0 {
-        float32_buf_copy_floats_keyed_pool(gear_inst_pool, id, data)
+      gear_inst_lens[id] = if data.length() > 0 {
+        float32_buf_copy_floats_into(gear_inst_static[id], data)
       } else {
-        gear_instances[0]
+        0
       }
     }
     gear_instances_nonempty.val = any_gear
@@ -345,14 +366,46 @@ fn pack_item_models(
 }
 
 ///|
+/// Preallocated fixed-capacity instance buffer for gear model `id` (`SC3-B-009`).
+/// Pair with `mc_gear_instances_len(id)` for zero-allocation `gl.bufferSubData`.
+#export_name("mc_gear_instances_static")
+pub fn mc_gear_instances_static(id : Int32) -> Float32Buf {
+  if id >= 1 && id <= GEAR_MOONBERRY {
+    gear_inst_static[id]
+  } else {
+    gear_inst_static[0]
+  }
+}
+
+///|
+/// Active float count written into `mc_gear_instances_static(id)` (`SC3-B-009`).
+#export_name("mc_gear_instances_len")
+pub fn mc_gear_instances_len(id : Int32) -> Int32 {
+  if id >= 1 && id <= GEAR_MOONBERRY {
+    gear_inst_lens[id]
+  } else {
+    0
+  }
+}
+
+///|
 /// Packed instances for one model, as x, y, z, scale, yaw.
 #export_name("mc_gear_instances")
 pub fn mc_gear_instances(id : Int32) -> Float32Buf {
-  if id >= 1 && id <= GEAR_MOONBERRY {
-    gear_instances[id]
-  } else {
-    gear_instances[0]
+  if id < 1 || id > GEAR_MOONBERRY {
+    return gear_inst_static[0]
   }
+  let n = gear_inst_lens[id]
+  if n <= 0 {
+    return gear_inst_static[0]
+  }
+  let src = gear_inst_static[id]
+  let scratch = gear_batch_scratch[id]
+  scratch.clear()
+  for i in 0..<n {
+    scratch.push(src.get(i))
+  }
+  float32_buf_copy_floats_keyed_pool(gear_inst_pool, id, scratch)
 }
 
 ///|

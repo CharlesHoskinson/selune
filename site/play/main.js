@@ -25,6 +25,7 @@ let v3ActiveWorldId = "default";
 let v3AdapterReadyPromise = Promise.resolve(null);
 const v3InFlightGenKeys = new Set();
 const v3CompletedQueue = [];
+const v3OpfsEditRevs = new Map();
 let v3InstancedBatches = [];
 const _renderOpts = {
   yaw: 0,
@@ -50,6 +51,7 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
   v3RegionStore = null;
   v3InFlightGenKeys.clear();
   v3CompletedQueue.length = 0;
+  v3OpfsEditRevs.clear();
   if (v3GenClient && typeof v3GenClient.terminate === "function") {
     try { v3GenClient.terminate(); } catch { /* ignore */ }
   }
@@ -60,7 +62,7 @@ function initV3StreamingAdapters(worldId, seedStr = null) {
     if (typeof Worker === "function") {
       const seedParts = splitSeedU64(seedStr ?? state?.seed ?? currentSeed ?? "42");
       v3GenClient = new GenWorkerClient({
-        workerUrl: new URL("./gen_worker.js?v=20261205rc7", import.meta.url),
+        workerUrl: new URL("./gen_worker.js?v=20261205rc8", import.meta.url),
         worldId: wid,
         seedLo: seedParts.lo,
         seedHi: seedParts.hi,
@@ -120,15 +122,37 @@ function reuploadAllV3ResidentChunks() {
   return totalBytes;
 }
 
+function persistEditedV3ChunkToOpfs(cx, cz) {
+  const icx = cx | 0, icz = cz | 0;
+  if (!v3RegionStore || v3RegionStore.worldId !== v3ActiveWorldId) return;
+  if (typeof mbt.mc_v3_chunk_canonical_bytes !== "function") return;
+  const myEpoch = v3WorldEpoch;
+  const myWorldId = v3ActiveWorldId;
+  const store = v3RegionStore;
+  const key = `${icx},${icz}`;
+  const nextRev = (v3OpfsEditRevs.get(key) ?? 0n) + 1n;
+  v3OpfsEditRevs.set(key, nextRev);
+  const raw = mbt.mc_v3_chunk_canonical_bytes(icx, icz);
+  const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+  if (bytes.byteLength === 0) return;
+  void store.writeChunk(icx, icz, nextRev, bytes).then(() => {
+    if (myEpoch !== v3WorldEpoch || myWorldId !== v3ActiveWorldId) return;
+  }).catch(() => {});
+}
+
 function drainV3DirtyVaos() {
-  if (!renderer?.usePackedVertices || typeof mbt.mc_v3_drain_dirty_coords !== "function") return 0;
+  if (typeof mbt.mc_v3_drain_dirty_coords !== "function") return 0;
   const dirty = safeJson(mbt.mc_v3_drain_dirty_coords(), []);
   if (!Array.isArray(dirty) || dirty.length === 0) return 0;
   let uploaded = 0;
   for (let i = 0; i < dirty.length; i++) {
     const pair = dirty[i];
     if (Array.isArray(pair) && pair.length >= 2) {
-      uploadV3PackedChunk(pair[0] | 0, pair[1] | 0);
+      const cx = pair[0] | 0, cz = pair[1] | 0;
+      if (renderer?.usePackedVertices) {
+        uploadV3PackedChunk(cx, cz);
+      }
+      persistEditedV3ChunkToOpfs(cx, cz);
       uploaded++;
     }
   }
@@ -253,14 +277,16 @@ function toggleV3WorldMode(forceVal = null) {
 
 function uploadV3PackedChunk(cx, cz) {
   if (!renderer || typeof mbt.mc_v3_packed_mesh_bytes !== "function") return 0;
+  const icx = cx | 0, icz = cz | 0;
   let totalBytes = 0;
   for (let sy = 0; sy < 8; sy++) {
-    const bytes = mbt.mc_v3_packed_mesh_bytes(cx | 0, cz | 0, sy);
-    if (bytes && bytes.length > 0) {
-      const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-      renderer.uploadPackedSubchunk(cx | 0, sy, cz | 0, u8);
-      totalBytes += u8.byteLength;
-    }
+    const bytes = mbt.mc_v3_packed_mesh_bytes(icx, icz, sy);
+    const u8 = bytes && bytes.length > 0 ? (bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)) : null;
+    renderer.uploadPackedSubchunk(icx, sy, icz, u8);
+    if (u8) totalBytes += u8.byteLength;
+  }
+  if (totalBytes === 0 && typeof renderer.removePackedSubchunk === "function") {
+    renderer.removePackedSubchunk(icx, icz);
   }
   return totalBytes;
 }

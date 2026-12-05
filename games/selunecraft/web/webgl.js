@@ -1092,9 +1092,11 @@ void main() {
     }
 
     let renderedGearDrops = 0;
+    const useStaticGear = typeof selunecraftMbt.mc_gear_instances_static === "function" && typeof selunecraftMbt.mc_gear_instances_len === "function";
     for (let id = 1; id <= GEAR_MODEL_COUNT; id++) {
-      const instances = mc_gear_instances(id);
-      if (instances.length === 0) continue;
+      const instances = useStaticGear ? selunecraftMbt.mc_gear_instances_static(id) : mc_gear_instances(id);
+      const instLen = useStaticGear ? selunecraftMbt.mc_gear_instances_len(id) : instances.length;
+      if (instLen === 0) continue;
       if (renderedGearDrops === 0) {
         gl.useProgram(this.gearProg);
         gl.uniform1i(this.gearLoc.held, 0);
@@ -1104,10 +1106,10 @@ void main() {
         gl.uniform3f(this.gearLoc.fogColor, fogR, fogG, fogB);
         gl.uniform2f(this.gearLoc.fogRange, fogStart, fogEnd);
       }
-      const mesh = this._gearMesh(id), count = instances.length / GEAR_INST_FLOATS;
+      const mesh = this._gearMesh(id), count = Math.floor(instLen / GEAR_INST_FLOATS);
       gl.bindVertexArray(mesh.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.instVbo);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances, 0, instLen);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.vertCount, count);
       this._recordBatch(batchKey(100 + id, 1, 5), 100 + id, 1, 5, count, null);
       renderedGearDrops += count;
