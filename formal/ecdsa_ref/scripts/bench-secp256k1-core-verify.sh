@@ -37,5 +37,5 @@ if [[ "$lean_invalid" != "0" || "$lean_projective_invalid" != "0" || "$lean_join
 fi
 
 echo "All six native paths accepted $count valid signatures and rejected the tampered digest."
-echo "Timing the four Lean verifier paths; MoonBit paths are functional controls."
-hyperfine --env "ECDSA_VERIFY_COUNT=$count" --warmup 3 --runs 25 --export-json "${1:-/tmp/selune-secp256k1-lean-refinement.json}" "$lean_bin" "env ECDSA_VERIFY_IMPL=jacobian $lean_bin" "env ECDSA_VERIFY_IMPL=joint $lean_bin" "env ECDSA_VERIFY_IMPL=glv $lean_bin"
+echo "Timing four native Lean paths and both native MoonBit paths."
+hyperfine --env "ECDSA_VERIFY_COUNT=$count" --warmup 3 --runs 25 --export-json "${1:-/tmp/selune-secp256k1-native-comparison.json}" "$lean_bin" "env ECDSA_VERIFY_IMPL=jacobian $lean_bin" "env ECDSA_VERIFY_IMPL=joint $lean_bin" "env ECDSA_VERIFY_IMPL=glv $lean_bin" "$moon_bin --naive-verify-k1 $count" "$moon_bin --core-verify-k1 $count"
