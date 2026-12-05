@@ -98,18 +98,25 @@ measured:
 
 | Native executable path | Mean wall time per 20 verifications |
 | --- | ---: |
-| Naive MoonBit `BigInt` oracle | 441.7 ms |
-| Lean affine | 234.1 ms |
-| Lean Jacobian | 56.0 ms |
-| Lean joint loop | 36.2 ms |
-| Lean four-way GLV | 26.3 ms |
-| Optimized Silverfire MoonBit core verifier | 4.9 ms |
+| Naive MoonBit `BigInt` oracle | 441.5 ms |
+| Lean affine | 237.2 ms |
+| Lean Jacobian | 57.0 ms |
+| Lean joint loop | 36.5 ms |
+| Lean four-way GLV | 26.2 ms |
+| Optimized Silverfire MoonBit core verifier | 5.5 ms |
 
 These are process-level timings for different implementations, with no
-production MoonBit refinement claim. Lean GLV was about 8.9 times faster than
-Lean affine and 2.1 times faster than Lean Jacobian; optimized MoonBit was about
-5.4 times faster than Lean GLV. The repeated loops exclude DER parsing
+production MoonBit refinement claim. Lean GLV was about 9.1 times faster than
+Lean affine and 2.2 times faster than Lean Jacobian; optimized MoonBit was about
+4.8 times faster than Lean GLV. The repeated loops exclude DER parsing
 and compressed-key decoding.
+
+The executable GLV path builds each 16-entry point table from previously
+computed prefixes. It performs 15 Jacobian additions rather than 32 per table.
+Lean proves exact equality of the new table, multiplication point, and Boolean
+verifier result to the original path for all inputs. In a separate 1,000-call
+native batch comparison (12 runs, 3 warmups), this changed mean process time
+from 958.3 ms to 931.9 ms, a 2.8% reduction.
 
 `EcdsaRef/Jacobian.lean` proves that the generic-field Jacobian doubling and
 distinct-x addition formulas normalize to the affine tangent and secant
