@@ -161,6 +161,75 @@ def jacobianJointMul (a b : Nat) (q : Point) : Jacobian :=
   let qj := jacobianOfAffine q
   jacobianJointLoop a b g qj (jacobianAdd g qj)
 
+/-- Four-way GLV scalar multiplication for secp256k1 verification. -/
+def limbs256 (l0 l1 l2 l3 : Nat) : Nat :=
+  l0 + l1 * 2 ^ 64 + l2 * 2 ^ 128 + l3 * 2 ^ 192
+
+def glvBeta : Nat := limbs256
+  0xC1396C28719501EE 0x9CF0497512F58995 0x6E64479EAC3434E9 0x7AE96A2B657C0710
+def glvLambda : Nat := limbs256
+  0xDF02967C1B23BD72 0x122E22EA20816678 0xA5261C028812645A 0x5363AD4CC05C30E0
+def glvMinusB1 : Nat := limbs256 0x6F547FA90ABFE4C3 0xE4437ED6010E8828 0 0
+def glvB2 : Nat := limbs256 0xE86C90E49284EB15 0x3086D221A7D46BCD 0 0
+def glvG1 : Nat := limbs256
+  0xE893209A45DBB031 0x3DAA8A1471E8CA7F 0xE86C90E49284EB15 0x3086D221A7D46BCD
+def glvG2 : Nat := limbs256
+  0x1571B4AE8AC47F71 0x221208AC9DF506C6 0x6F547FA90ABFE4C4 0xE4437ED6010E8828
+
+structure SignedScalar where
+  negative : Bool
+  magnitude : Nat
+
+def glvSigned (value : Nat) : SignedScalar :=
+  if value > n / 2 then ⟨true, n - value⟩ else ⟨false, value⟩
+
+def glvSplit (k : Nat) : SignedScalar × SignedScalar :=
+  let c1 := (k * glvG1 + 2 ^ 383) / 2 ^ 384
+  let c2 := (k * glvG2 + 2 ^ 383) / 2 ^ 384
+  let r2 := ((c1 * glvMinusB1 % n) + n - (c2 * glvB2 % n)) % n
+  let r1 := ((k % n) + n - (r2 * glvLambda % n)) % n
+  (glvSigned r1, glvSigned r2)
+
+def glvPhi (point : Point) : Point := ⟨glvBeta * point.x % p, point.y⟩
+
+def glvSignedPoint (point : Point) (negative : Bool) : Point :=
+  if negative then ⟨point.x, if point.y == 0 then 0 else p - point.y⟩
+  else point
+
+def glvFourTable (points : Array Point) : Array Jacobian := Id.run do
+  let mut table : Array Jacobian := #[]
+  for mask in [0:16] do
+    let mut entry := jacobianZero
+    for bit in [0:4] do
+      if (mask / (2 ^ bit)) % 2 == 1 then
+        entry := jacobianAdd entry
+          (jacobianOfAffine (points.getD bit generator))
+    table := table.push entry
+  return table
+
+def jacobianGlvFourLoop (a b c d : Nat) (table : Array Jacobian) : Jacobian :=
+  if _h : a + b + c + d = 0 then jacobianZero
+  else
+    let high := jacobianGlvFourLoop (a / 2) (b / 2) (c / 2) (d / 2) table
+    let doubled := jacobianDouble high
+    let digit := a % 2 + 2 * (b % 2) + 4 * (c % 2) + 8 * (d % 2)
+    if digit == 0 then doubled
+    else jacobianAdd doubled (table.getD digit jacobianZero)
+termination_by a + b + c + d
+decreasing_by omega
+
+def jacobianJointMulGlv (a b : Nat) (q : Point) : Jacobian :=
+  let (g1, g2) := glvSplit a
+  let (q1, q2) := glvSplit b
+  let points := #[
+    glvSignedPoint generator g1.negative,
+    glvSignedPoint (glvPhi generator) g2.negative,
+    glvSignedPoint q q1.negative,
+    glvSignedPoint (glvPhi q) q2.negative,
+  ]
+  jacobianGlvFourLoop g1.magnitude g2.magnitude q1.magnitude q2.magnitude
+    (glvFourTable points)
+
 def jacobianAffineX? (point : Jacobian) : Option Nat :=
   if point.z == 0 then none
   else
@@ -198,6 +267,15 @@ def verifyJointJacobian (q : Point) (z : Nat) : Bool := Id.run do
   | none => return false
   | some x => return x % n == sigR
 
+def verifyJointGlv (q : Point) (z : Nat) : Bool := Id.run do
+  if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
+  let w := inverse sigS n
+  let u₁ := z * w % n
+  let u₂ := sigR * w % n
+  match jacobianAffineX? (jacobianJointMulGlv u₁ u₂ q) with
+  | none => return false
+  | some x => return x % n == sigR
+
 end NativeSecpVerify
 
 def main : IO Unit := do
@@ -208,11 +286,13 @@ def main : IO Unit := do
   let impl ← IO.getEnv "ECDSA_VERIFY_IMPL"
   let projective := impl == some "jacobian"
   let joint := impl == some "joint"
+  let glv := impl == some "glv"
   let euclid := impl == some "euclid"
   let z := if tampered then NativeSecpVerify.digest + 1 else NativeSecpVerify.digest
   let mut valid := 0
   for _ in [0:count] do
-    let ok := if joint then NativeSecpVerify.verifyJointJacobian q z
+    let ok := if glv then NativeSecpVerify.verifyJointGlv q z
+      else if joint then NativeSecpVerify.verifyJointJacobian q z
       else if projective then NativeSecpVerify.verifyJacobian q z
       else if euclid then
         NativeSecpVerify.verifyWith NativeSecpVerify.inverseEuclid q z
