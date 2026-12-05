@@ -8,7 +8,8 @@ trap 'rm -f "$out_dir/lean" "$out_dir/moon"; rmdir "$out_dir"' EXIT
 
 (
   cd "$ref_dir"
-  nix develop "$ref_dir" --command lake env lean --run EcdsaRef/CrossingOracle.lean
+  nix develop "$ref_dir" --command lake build crossing-oracle >&2
+  "$ref_dir/.lake/build/bin/crossing-oracle"
 ) > "$out_dir/lean"
 
 (

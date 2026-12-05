@@ -11,8 +11,11 @@ For a local MoonBit field smoke test from the repository root, run
 The initial run passed 24 of 24 tests. A cross-language differential runner
 for the first crossing is available as
 `bash formal/ecdsa_ref/scripts/diff-toy79-crossing.sh`; its initial run found
-79 of 79 matching `Fp79 -> Fn67` outputs. The runner invokes the Lean oracle
-through `lean --run`, so it does not build Mathlib's native C artifacts.
+79 of 79 matching `Fp79 -> Fn67` outputs. The runner builds and executes the
+standalone native Lean `crossing-oracle` binary. `NativeCrossing.lean` imports
+no Mathlib code, so that binary builds without compiling Mathlib's C artifacts.
+`ScalarCrossing.native_toy_eq_mathlib` proves that the native kernel's value
+equals the Mathlib reference for every canonical `Fp79` coordinate.
 
 ## Mathematical structure
 

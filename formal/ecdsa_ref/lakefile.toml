@@ -25,4 +25,4 @@ name = "EcdsaRef.Toy79Oracle"
 
 [[lean_exe]]
 name = "crossing-oracle"
-root = "EcdsaRef.CrossingOracle"
+root = "NativeCrossing"

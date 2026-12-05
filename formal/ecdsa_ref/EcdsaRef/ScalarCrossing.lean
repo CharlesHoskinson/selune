@@ -1,6 +1,7 @@
 module
 
 public import EcdsaRef
+public import NativeCrossing
 
 @[expose] public section
 
@@ -51,5 +52,12 @@ theorem coordToScalar_eq_subtractOnce (x : ZMod p) :
     EcdsaRef.coordToScalar p n x = (subtractOnce x.val : ZMod n) := by
   rw [subtractOnce_eq_reference x.val x.isLt]
   simp [EcdsaRef.coordToScalar, reference]
+
+/-- The separately compiled native toy kernel computes the Mathlib crossing
+    on every canonical coordinate of `Fp79`. -/
+theorem native_toy_eq_mathlib (x : ZMod 79) :
+    NativeCrossing.toy x.val = (EcdsaRef.coordToScalar 79 67 x).val := by
+  unfold NativeCrossing.toy EcdsaRef.coordToScalar
+  exact (ZMod.val_natCast 67 x.val).symm
 
 end EcdsaRef.ScalarCrossing
