@@ -108,6 +108,108 @@ pub fn float32_buf_from_fixed_doubles(arr : FixedArray[Double]) -> Float32Buf {
 }
 
 ///|
+pub fn float32_buf_alloc(n : Int) -> Float32Buf {
+  if n <= 0 {
+    return cached_empty_f32
+  }
+  js_f32_alloc(n)
+}
+
+///|
+pub fn float32_buf_set_double(
+  buf : Float32Buf,
+  idx : Int,
+  val : Double,
+) -> Unit {
+  js_f32_set_double(buf, idx, val)
+}
+
+///|
+pub fn float32_buf_set_float(
+  buf : Float32Buf,
+  idx : Int,
+  val : Float,
+) -> Unit {
+  js_f32_set_float(buf, idx, val)
+}
+
+///|
+pub fn float32_buf_copy_fixed(
+  dst : Float32Buf,
+  src : FixedArray[Float],
+) -> Float32Buf {
+  let n = src.length()
+  for i in 0..<n {
+    js_f32_set_float(dst, i, src[i])
+  }
+  dst
+}
+
+///|
+pub fn float32_buf_copy_fixed_doubles(
+  dst : Float32Buf,
+  src : FixedArray[Double],
+) -> Float32Buf {
+  let n = src.length()
+  for i in 0..<n {
+    js_f32_set_double(dst, i, src[i])
+  }
+  dst
+}
+
+///|
+pub fn float32_buf_copy_floats_pooled(
+  pool : Map[Int, Float32Buf],
+  arr : Array[Float],
+) -> Float32Buf {
+  let n = arr.length()
+  if n == 0 {
+    return cached_empty_f32
+  }
+  let dst = match pool.get(n) {
+    Some(b) => b
+    None => {
+      if pool.length() >= 64 {
+        pool.clear()
+      }
+      let b = js_f32_alloc(n)
+      pool[n] = b
+      b
+    }
+  }
+  for i in 0..<n {
+    js_f32_set_float(dst, i, arr[i])
+  }
+  dst
+}
+
+///|
+pub fn float32_buf_copy_fixed_doubles_pooled(
+  pool : Map[Int, Float32Buf],
+  arr : FixedArray[Double],
+) -> Float32Buf {
+  let n = arr.length()
+  if n == 0 {
+    return cached_empty_f32
+  }
+  let dst = match pool.get(n) {
+    Some(b) => b
+    None => {
+      if pool.length() >= 64 {
+        pool.clear()
+      }
+      let b = js_f32_alloc(n)
+      pool[n] = b
+      b
+    }
+  }
+  for i in 0..<n {
+    js_f32_set_double(dst, i, arr[i])
+  }
+  dst
+}
+
+///|
 /// JS-backend native `Uint8Array` buffer wrapper for zero-copy RGBA texture &
 /// sprite uploads (`mc_atlas_rgba`, `mc_atlas_tile_rgba`, `mc_atlas_item_rgba`).
 #external

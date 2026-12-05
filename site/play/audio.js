@@ -44,8 +44,17 @@ const SFX_QUEUE_MAX = 16;
 const SFX_QUEUE_TTL_MS = 350;
 const SFX_CHOKE_FADE_SEC = 0.030;
 const SFX_MAX_RUNTIME_TRIM = 0.95;
+const SFX_V3_MANIFEST_MAX_RETRIES = 3;
+const SFX_V3_MANIFEST_RETRY_BASE_MS = 300;
+const SFX_V3_HIGH_PRIORITY_RESERVATION = 8;
 
-// Core interaction + telegraph cues pre-decoded (1 unflagged take each) on manifest load / audio unlock.
+const SFX_V3_AMBIENT_BED_SLOTS = {
+  amb_wind_meadow: { slot: "wind", v3CueId: "amb.bed.moonmeadow", spatial: false },
+  amb_cave_depths: { slot: "cave", v3CueId: "amb.bed.cave_depths", spatial: false },
+  amb_shrine_hum: { slot: "shrine", v3CueId: "amb.shrine.hum", spatial: true },
+};
+
+// Core interaction + telegraph + 3 looping ambient bed cues pre-decoded (1 unflagged take each) on manifest load / audio unlock.
 const SFX_V3_CORE_PRELOAD_CUES = [
   "dir.ui.click",
   "dir.ui.slot_select",
@@ -71,6 +80,9 @@ const SFX_V3_CORE_PRELOAD_CUES = [
   "amb.moonglow.spawn",
   "act.forge.ignite",
   "act.conduit.power_on",
+  "amb.bed.moonmeadow",
+  "amb.bed.cave_depths",
+  "amb.shrine.hum",
 ];
 
 const SFX_V2_PRIORITY_BY_CUE = {
@@ -467,6 +479,8 @@ export class SoundMixer {
     this.sfxV3Schema = "selunecraft-sfx-v3-manifest/1";
     this.sfxV3Promise = null;
     this.sfxV3Loaded = false;
+    this._sfxV3ManifestRetries = 0;
+    this._sfxV3ManifestRetryTimer = null;
     this.sfxV3Cues = new Map();
     this.sfxV3Replaces = new Map();
     this.sfxV3Buffers = new Map();
@@ -950,6 +964,10 @@ export class SoundMixer {
     if (this.sfxV3Promise || typeof fetch !== "function") {
       return this.sfxV3Promise || Promise.resolve(this.sfxV3Cues.size);
     }
+    if (this._sfxV3ManifestRetryTimer) {
+      clearTimeout(this._sfxV3ManifestRetryTimer);
+      this._sfxV3ManifestRetryTimer = null;
+    }
     this.sfxV3Promise = loadAudioAsset(`${this.baseUrl}/sfx_v3/sfx_v3_manifest.json`, (r) => r.json(), OST_MANIFEST_DEADLINE_MS)
       .then((doc) => {
         if (!doc || typeof doc !== "object") return this.sfxV3Cues.size;
@@ -967,13 +985,27 @@ export class SoundMixer {
             }
           }
         }
+        this._sfxV3ManifestRetries = 0;
         this.sfxV3Loaded = true;
-        if (this.ctx && this.ctx.state !== "closed") this._preloadCoreSfxV3Takes();
+        if (this.ctx && this.ctx.state !== "closed") {
+          this._preloadCoreSfxV3Takes();
+          this._ensureLoopingBeds();
+        }
         return this.sfxV3Cues.size;
       })
       .catch(() => {
-        // Graceful degradation: v2 audio remains completely unaffected if sfx_v3 manifest is unavailable.
+        // Retry manifest fetch with bounded exponential backoff on transient error/timeout (`LOW-3`).
         this.sfxV3Promise = null;
+        if (!this.sfxV3Loaded && this._sfxV3ManifestRetries < SFX_V3_MANIFEST_MAX_RETRIES) {
+          const attempt = this._sfxV3ManifestRetries++;
+          const delayMs = SFX_V3_MANIFEST_RETRY_BASE_MS * Math.pow(2, attempt);
+          const timer = setTimeout(() => {
+            this._sfxV3ManifestRetryTimer = null;
+            if (!this.sfxV3Loaded) void this.preloadSfxV3Manifest();
+          }, delayMs);
+          if (typeof timer?.unref === "function") timer.unref();
+          this._sfxV3ManifestRetryTimer = timer;
+        }
         return this.sfxV3Cues.size;
       });
     return this.sfxV3Promise;
@@ -1023,20 +1055,24 @@ export class SoundMixer {
       return null;
     };
 
-    // 1. Unflagged takes first (decoded, then non-repeating fresh, then single unflagged)
+    // 1. Strictly prefer already-decoded unflagged takes first so rapid triggers never alternate V3 -> LEG -> V3 (`MEDIUM-6`).
     if (preferDecoded) {
       const decUnflagged = pickPass(true, true, false);
       if (decUnflagged) return decUnflagged;
+      const decUnflaggedReuse = pickPass(true, true, true);
+      if (decUnflaggedReuse) return decUnflaggedReuse;
     }
     const freshUnflagged = pickPass(true, false, false);
     if (freshUnflagged) return freshUnflagged;
     const singleUnflagged = pickPass(true, false, true);
     if (singleUnflagged) return singleUnflagged;
 
-    // 2. Fallback to flagged takes only when all healthy takes carry audition_flag
+    // 2. Fallback to flagged takes only when all healthy takes carry audition_flag (still decoded-first)
     if (preferDecoded) {
       const dec = pickPass(false, true, false);
       if (dec) return dec;
+      const decReuse = pickPass(false, true, true);
+      if (decReuse) return decReuse;
     }
     const fresh = pickPass(false, false, false);
     if (fresh) return fresh;
@@ -1060,6 +1096,7 @@ export class SoundMixer {
       .then((buf) => {
         if (buf) {
           this.sfxV3Buffers.set(variantPath, buf);
+          this._onSfxV3VariantDecoded(variantPath);
           return buf;
         }
         this.sfxV3FailedPaths.add(variantPath);
@@ -1126,6 +1163,86 @@ export class SoundMixer {
     return this._sfxV3CorePreloadPromise;
   }
 
+  _onSfxV3VariantDecoded(variantPath) {
+    if (!variantPath || !this.ctx || this.ctx.state === "closed") return;
+    for (const [legacyId, cfg] of Object.entries(SFX_V3_AMBIENT_BED_SLOTS)) {
+      if (variantPath.startsWith(`${cfg.v3CueId}/`)) {
+        this._upgradeAmbientBedToV3(legacyId);
+        break;
+      }
+    }
+  }
+
+  _getAmbientBedBuffer(legacyId) {
+    const cfg = SFX_V3_AMBIENT_BED_SLOTS[legacyId];
+    if (cfg && this.sfxV3Loaded) {
+      const v3Id = this.sfxV3Replaces.get(legacyId) || cfg.v3CueId;
+      const entry = this.sfxV3Cues.get(v3Id);
+      if (entry?.variants?.length) {
+        for (const v of entry.variants) {
+          if (v?.path && !v.audition_flag && this.sfxV3Buffers.has(v.path)) {
+            return { buf: this.sfxV3Buffers.get(v.path), isV3: true, v3Id, mix: entry.mix || null };
+          }
+        }
+        for (const v of entry.variants) {
+          if (v?.path && this.sfxV3Buffers.has(v.path)) {
+            return { buf: this.sfxV3Buffers.get(v.path), isV3: true, v3Id, mix: entry.mix || null };
+          }
+        }
+        // Trigger background decode of mastered v3 ambient bed if not yet decoded
+        const first = this._pickFirstUnflaggedVariant(entry);
+        if (first?.path && !this.sfxV3FailedPaths.has(first.path) && !this.sfxV3InFlight.has(first.path)) {
+          void this._decodeSfxV3Variant(first.path);
+        }
+      }
+    }
+    const legacyBuf = this.buffers.get(legacyId) || null;
+    if (legacyBuf) {
+      const v3Id = cfg ? (this.sfxV3Replaces.get(legacyId) || cfg.v3CueId) : null;
+      const mix = v3Id ? (this.sfxV3Cues.get(v3Id)?.mix || null) : null;
+      return { buf: legacyBuf, isV3: false, v3Id, mix };
+    }
+    return null;
+  }
+
+  _upgradeAmbientBedToV3(legacyId) {
+    const cfg = SFX_V3_AMBIENT_BED_SLOTS[legacyId];
+    if (!cfg || !this.ctx || this.ctx.state === "closed" || !this.buses.ambience) return false;
+    const resolved = this._getAmbientBedBuffer(legacyId);
+    if (!resolved?.buf || !resolved.isV3) return false;
+    const existing = this.ambienceNodes[cfg.slot];
+    if (existing?.source === "v3") return true;
+    const currentGain = existing?.gain?.gain?.value ?? 0.0;
+    let panCfg = null;
+    if (cfg.spatial) {
+      const sp = INIT.shrinePos;
+      panCfg = {
+        x: sp[0],
+        y: sp[1],
+        z: sp[2],
+        refDistance: Number.isFinite(resolved.mix?.ref_distance) ? resolved.mix.ref_distance : 3.5,
+        maxDistance: Number.isFinite(resolved.mix?.max_distance) ? resolved.mix.max_distance : 28.0,
+        rolloffFactor: 0.85,
+      };
+    }
+    if (existing) {
+      try { existing.src?.stop(); } catch {}
+      try { existing.src?.disconnect(); existing.panner?.disconnect(); existing.gain?.disconnect(); } catch {}
+    }
+    this.ambienceNodes[cfg.slot] = {
+      ...this._startLoop(resolved.buf, this.buses.ambience, currentGain, panCfg),
+      source: "v3",
+      v3CueId: resolved.v3Id,
+    };
+    mc_audio_ost_cmd("mark_ambience_started", "", 0, true, 0);
+    if (cfg.slot === "wind" && this.procWindGain) {
+      this.procWindGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.2);
+    } else if (cfg.slot === "shrine" && this.procShrineGain) {
+      this.procShrineGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.2);
+    }
+    return true;
+  }
+
   _resolveReplacedV3Cue(legacyId) {
     if (!this.sfxV3Loaded || !legacyId) return null;
     const v3Id = this.sfxV3Replaces.get(legacyId);
@@ -1167,11 +1284,14 @@ export class SoundMixer {
       return false;
     }
 
+    const priority = Number.isFinite(mix.priority) ? mix.priority : 5;
+    const highPriorityReserved = priority >= SFX_V3_HIGH_PRIORITY_RESERVATION;
     const cueActive = this._sfxV3ActiveByCue.get(cueId) || 0;
     const cueLimit = Math.max(1, mix.max_voices ?? 2);
     const catActive = this._sfxV3ActiveByCat.get(cat) || 0;
     const catLimit = SFX_V3_CATEGORY_MAX_VOICES[cat] ?? 4;
-    if (cueActive >= cueLimit || catActive >= catLimit) {
+    // Check priority reservation (telegraph p10 / combat / hurt >= p8) BEFORE cue/category voice caps (`LOW-4`).
+    if (!highPriorityReserved && (cueActive >= cueLimit || catActive >= catLimit)) {
       this._sfxV3PolyphonySkips++;
       return false;
     }
@@ -1195,12 +1315,15 @@ export class SoundMixer {
       void this._decodeSfxV3Variant(variant.path);
     }
 
-    // Pre-warm next variant in round-robin ring when current is already decoded.
-    if (buf && entry.variants.length > 1) {
-      const nextIdx = (picked.index + 1) % entry.variants.length;
-      const nextPath = entry.variants[nextIdx]?.path;
-      if (nextPath && !this.sfxV3Buffers.has(nextPath) && !this.sfxV3FailedPaths.has(nextPath) && !this.sfxV3InFlight.has(nextPath)) {
-        void this._decodeSfxV3Variant(nextPath);
+    // Lazily pre-warm the next undecoded unflagged sibling so round-robin rotates without ever bouncing to legacy.
+    if (entry.variants.length > 1) {
+      for (let step = 1; step < entry.variants.length; step++) {
+        const cand = entry.variants[(picked.index + step) % entry.variants.length];
+        if (!cand?.path || cand.audition_flag) continue;
+        if (!this.sfxV3Buffers.has(cand.path) && !this.sfxV3FailedPaths.has(cand.path) && !this.sfxV3InFlight.has(cand.path)) {
+          void this._decodeSfxV3Variant(cand.path);
+          break;
+        }
       }
     }
 
@@ -1249,7 +1372,6 @@ export class SoundMixer {
     const gainScale = Number.isFinite(opts?.gain) && opts.gain > 0 ? opts.gain : 0.85;
     const baseGain = clamp(gainScale * lufsTrim * gainJitter * distTaper, 0.001, SFX_MAX_RUNTIME_TRIM);
     const rate = clamp((Number.isFinite(opts?.playbackRate) && opts.playbackRate > 0 ? opts.playbackRate : 1.0) * pitchJitter, 0.5, 2.0);
-    const priority = Number.isFinite(mix.priority) ? mix.priority : 5;
     const now = this.ctx.currentTime;
 
     const releaseCounts = () => {
@@ -1464,6 +1586,10 @@ export class SoundMixer {
     if (this._legacyDeferTimer) {
       clearTimeout(this._legacyDeferTimer);
       this._legacyDeferTimer = null;
+    }
+    if (this._sfxV3ManifestRetryTimer) {
+      clearTimeout(this._sfxV3ManifestRetryTimer);
+      this._sfxV3ManifestRetryTimer = null;
     }
     if (this.ctx) {
       try { this.ctx.onstatechange = null; } catch {}
@@ -1930,29 +2056,55 @@ export class SoundMixer {
         mc_audio_ost_cmd("mark_music_started", "", 0, true, 0);
         if (ostOwns) this._fadeLegacyBeds(0.05);
       }
-    } else if (id === "amb_wind_meadow" && !this.ambienceNodes.wind) {
-      const buf = this.buffers.get(id);
-      if (buf) {
-        this.ambienceNodes.wind = this._startLoop(buf, this.buses.ambience, 0.0);
-        mc_audio_ost_cmd("mark_ambience_started", "", 0, true, 0);
-        if (this.procWindGain) this.procWindGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.2);
+    } else if (id === "amb_wind_meadow" && (!this.ambienceNodes.wind || this.ambienceNodes.wind.source !== "v3")) {
+      const resolved = this._getAmbientBedBuffer(id);
+      if (resolved?.buf && (!this.ambienceNodes.wind || resolved.isV3)) {
+        if (this.ambienceNodes.wind && resolved.isV3) {
+          this._upgradeAmbientBedToV3(id);
+        } else {
+          this.ambienceNodes.wind = {
+            ...this._startLoop(resolved.buf, this.buses.ambience, 0.0),
+            source: resolved.isV3 ? "v3" : "v2",
+            v3CueId: resolved.isV3 ? resolved.v3Id : null,
+          };
+          mc_audio_ost_cmd("mark_ambience_started", "", 0, true, 0);
+          if (this.procWindGain) this.procWindGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.2);
+        }
       }
-    } else if (id === "amb_cave_depths" && !this.ambienceNodes.cave) {
-      const buf = this.buffers.get(id);
-      if (buf) {
-        this.ambienceNodes.cave = this._startLoop(buf, this.buses.ambience, 0.0);
-        mc_audio_ost_cmd("mark_ambience_started", "", 0, true, 0);
+    } else if (id === "amb_cave_depths" && (!this.ambienceNodes.cave || this.ambienceNodes.cave.source !== "v3")) {
+      const resolved = this._getAmbientBedBuffer(id);
+      if (resolved?.buf && (!this.ambienceNodes.cave || resolved.isV3)) {
+        if (this.ambienceNodes.cave && resolved.isV3) {
+          this._upgradeAmbientBedToV3(id);
+        } else {
+          this.ambienceNodes.cave = {
+            ...this._startLoop(resolved.buf, this.buses.ambience, 0.0),
+            source: resolved.isV3 ? "v3" : "v2",
+            v3CueId: resolved.isV3 ? resolved.v3Id : null,
+          };
+          mc_audio_ost_cmd("mark_ambience_started", "", 0, true, 0);
+        }
       }
-    } else if (id === "amb_shrine_hum" && !this.ambienceNodes.shrine) {
-      const buf = this.buffers.get(id);
-      if (buf) {
-        const sp = INIT.shrinePos;
-        // Mono 48 kHz shrine ambience routed through equalpower panner
-        this.ambienceNodes.shrine = this._startLoop(buf, this.buses.ambience, 0.0, {
-          x: sp[0], y: sp[1], z: sp[2], refDistance: 3.5, maxDistance: 28.0, rolloffFactor: 0.85,
-        });
-        mc_audio_ost_cmd("mark_ambience_started", "", 0, true, 0);
-        if (this.procShrineGain) this.procShrineGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.2);
+    } else if (id === "amb_shrine_hum" && (!this.ambienceNodes.shrine || this.ambienceNodes.shrine.source !== "v3")) {
+      const resolved = this._getAmbientBedBuffer(id);
+      if (resolved?.buf && (!this.ambienceNodes.shrine || resolved.isV3)) {
+        if (this.ambienceNodes.shrine && resolved.isV3) {
+          this._upgradeAmbientBedToV3(id);
+        } else {
+          const sp = INIT.shrinePos;
+          const refDistance = Number.isFinite(resolved.mix?.ref_distance) ? resolved.mix.ref_distance : 3.5;
+          const maxDistance = Number.isFinite(resolved.mix?.max_distance) ? resolved.mix.max_distance : 28.0;
+          // Mono 48 kHz shrine ambience routed through equalpower panner with manifest spatial bounds
+          this.ambienceNodes.shrine = {
+            ...this._startLoop(resolved.buf, this.buses.ambience, 0.0, {
+              x: sp[0], y: sp[1], z: sp[2], refDistance, maxDistance, rolloffFactor: 0.85,
+            }),
+            source: resolved.isV3 ? "v3" : "v2",
+            v3CueId: resolved.isV3 ? resolved.v3Id : null,
+          };
+          mc_audio_ost_cmd("mark_ambience_started", "", 0, true, 0);
+          if (this.procShrineGain) this.procShrineGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.2);
+        }
       }
     }
   }
@@ -1960,7 +2112,7 @@ export class SoundMixer {
   _ensureLoopingBeds() {
     if (!this.ctx || this.ctx.state === "closed" || !this.buses.music || !this.buses.ambience) return;
     for (const id of ["music_day_meadow", "music_astral_midnight", "amb_wind_meadow", "amb_cave_depths", "amb_shrine_hum"]) {
-      if (this.buffers.has(id)) this._startDecodedBedIfEligible(id);
+      if (this.buffers.has(id) || Boolean(this._getAmbientBedBuffer(id)?.buf)) this._startDecodedBedIfEligible(id);
     }
     this._ensureProceduralAmbience();
   }

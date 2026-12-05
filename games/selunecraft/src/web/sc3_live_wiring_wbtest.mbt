@@ -108,3 +108,61 @@ test "SC3-V3-LIVE: exported v3 bridge streamer, digest, packed mesh, forge, and 
   assert_true(st.v3_alloc_tracker.is_clean())
   assert_true(st.v3_alloc_tracker.checked_frames() > 0)
 }
+
+///|
+test "SC3-RC4: worker-fed v3 chunk poll/apply zero main-thread gen & v3 voxel collision" {
+  let hud_v2 = mc_new_world(0, 4242, 1, 0)
+  assert_true(hud_v2.contains("\"v3PendingLoads\":0"))
+  assert_true(hud_v2.contains("\"v3RenderThreadGenCalls\":0"))
+  let _ = mc_v3_enable_mode(true)
+  assert_eq(live_render_thread_gen_count(), 0)
+  let reqs_json = mc_v3_poll_gen_requests(2)
+  assert_true(reqs_json.contains("\"residency\":\"1\""))
+  assert_eq(live_render_thread_gen_count(), 0)
+  // Feed a worker-generated SC3C chunk for the player's current chunk (3, 3)
+  let st = get_or_init_state()
+  let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
+  let seed_lo = (st.world.seed & 0xFFFFFFFFUL).to_uint().reinterpret_as_int()
+  let seed_hi = ((st.world.seed >> 32) & 0xFFFFFFFFUL)
+    .to_uint()
+    .reinterpret_as_int()
+  let res = match st.v3_streamer.residency_of(ck) {
+    Some(r) => r
+    None => 1L
+  }
+  let payload = mc_gen_chunk(seed_lo, seed_hi, ck.cx, ck.cz, res)
+  // Stale residency must be rejected cleanly
+  let stale = mc_v3_apply_worker_chunk(ck.cx, ck.cz, "999999", payload)
+  assert_true(stale.contains("\"applied\":false"))
+  // Matching residency applies cleanly with 0 render-thread generations
+  let applied = mc_v3_apply_worker_chunk(ck.cx, ck.cz, res.to_string(), payload)
+  assert_true(applied.contains("\"applied\":true"))
+  assert_eq(live_render_thread_gen_count(), 0)
+  assert_eq(live_worker_gen_completed_count(), 1)
+  // Real v3 voxel collision: build a cave + water chunk at (-2, -2) and verify cave headroom & water
+  let cave_ck : StreamChunkKey = { cx: -2, cz: -2 }
+  let cave_chunk = @world.ChunkData::empty(@world.ChunkKey::new(-2, -2))
+  // Solid floor at y=10, solid roof at y=14 (open cave y=11..13), water at (4, 11, 4)
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      cave_chunk.subchunk(0).set(lx, 10, lz, @world.BLOCK_STONE.to_byte(), b'\x00')
+      cave_chunk.subchunk(0).set(lx, 14, lz, @world.BLOCK_STONE.to_byte(), b'\x00')
+    }
+  }
+  cave_chunk.subchunk(0).set(4, 11, 4, @world.BLOCK_WATER.to_byte(), b'\x00')
+  st.v3_world_chunks[cave_ck] = cave_chunk
+  st.player.x = -24.5
+  st.player.z = -24.5
+  st.player.y = 11.0
+  st.player.vy = -1.0
+  resolve_v3_voxel_collision(st, st.player, -24.5, -24.5)
+  // Stays inside cave at y=11.0 (NOT teleported onto roof y=15!)
+  assert_eq(st.player.y, 11.0)
+  assert_true(st.player.on_ground)
+  // Water is non-solid and detected as in_water
+  st.player.x = -27.5
+  st.player.z = -27.5
+  st.player.y = 11.1
+  resolve_v3_voxel_collision(st, st.player, -27.5, -27.5)
+  assert_true(st.player.in_water)
+}

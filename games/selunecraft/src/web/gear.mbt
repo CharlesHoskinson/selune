@@ -240,8 +240,18 @@ pub fn mc_gear_mvp_mat4(
     size,
     size,
   )
-  float32_buf_from_fixed(proj.mul(model).pack_f32())
+  let idx = gear_mvp_ring_idx.val
+  gear_mvp_ring_idx.val = (idx + 1) & 7
+  float32_buf_copy_fixed(gear_mvp_ring[idx], proj.mul(model).pack_f32())
 }
+
+///|
+let gear_mvp_ring : FixedArray[Float32Buf] = FixedArray::makei(8, fn(_) {
+  float32_buf_alloc(16)
+})
+
+///|
+let gear_mvp_ring_idx : Ref[Int] = { val: 0, }
 
 ///|
 let gear_instances : FixedArray[Float32Buf] = FixedArray::make(
@@ -250,6 +260,9 @@ let gear_instances : FixedArray[Float32Buf] = FixedArray::make(
 )
 
 ///|
+///|
+let gear_inst_pool : Map[Int, Float32Buf] = Map([])
+
 ///|
 let gear_instances_nonempty : Ref[Bool] = { val: false, }
 
@@ -309,7 +322,7 @@ fn pack_item_models(
   if any_gear || gear_instances_nonempty.val {
     for id in 1..<=GEAR_MOONBERRY {
       gear_instances[id] = match batches[id] {
-        Some(data) => array_to_f32buf(data)
+        Some(data) => float32_buf_copy_floats_pooled(gear_inst_pool, data)
         None => gear_instances[0]
       }
     }

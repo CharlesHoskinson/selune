@@ -174,6 +174,44 @@ pub fn gen_chunk_payload_seed(bytes : Bytes) -> (Int32, Int32)? {
 }
 
 ///|
+/// Live production generation telemetry counters shared with `EngineState` / `bridge.mbt`
+/// so `SC3-A-012` honestly distinguishes main-thread vs worker chunk generations.
+let live_render_thread_gen_calls : Ref[Int32] = { val: 0 }
+
+///|
+let live_worker_gen_completed : Ref[Int32] = { val: 0 }
+
+///|
+/// Records one synchronous chunk generation executed on the main/render thread.
+pub fn record_render_thread_gen() -> Int32 {
+  live_render_thread_gen_calls.val = live_render_thread_gen_calls.val + 1
+  live_render_thread_gen_calls.val
+}
+
+///|
+/// Records one off-thread worker chunk generation completion applied to world state.
+pub fn record_worker_gen_completed() -> Int32 {
+  live_worker_gen_completed.val = live_worker_gen_completed.val + 1
+  live_worker_gen_completed.val
+}
+
+///|
+pub fn live_render_thread_gen_count() -> Int32 {
+  live_render_thread_gen_calls.val
+}
+
+///|
+pub fn live_worker_gen_completed_count() -> Int32 {
+  live_worker_gen_completed.val
+}
+
+///|
+pub fn reset_live_gen_counters() -> Unit {
+  live_render_thread_gen_calls.val = 0
+  live_worker_gen_completed.val = 0
+}
+
+///|
 /// Off-thread generation coordinator: tracks active `(world_id, key, residency)`
 /// requests, handles startup and runtime worker failures without publishing
 /// partial chunks, and discards stale replies.
@@ -186,6 +224,7 @@ pub struct GenWorkerCoordinator {
   priv mut discarded_count : Int32
   priv mut render_thread_gen_calls : Int32
   priv mut render_thread_blocking_waits : Int32
+  priv mut worker_gen_completed : Int32
   priv mut frames_advanced : Int32
   priv allow_render_thread_fallback : Bool
   priv seed_lo : Int32
@@ -215,6 +254,7 @@ pub fn GenWorkerCoordinator::new(
     discarded_count: 0,
     render_thread_gen_calls: 0,
     render_thread_blocking_waits: 0,
+    worker_gen_completed: 0,
     frames_advanced: 0,
     allow_render_thread_fallback,
     seed_lo,
@@ -307,6 +347,31 @@ pub fn GenWorkerCoordinator::render_thread_blocking_waits(
 }
 
 ///|
+pub fn GenWorkerCoordinator::worker_gen_completed(
+  self : GenWorkerCoordinator,
+) -> Int32 {
+  self.worker_gen_completed
+}
+
+///|
+pub fn GenWorkerCoordinator::record_render_thread_gen(
+  self : GenWorkerCoordinator,
+) -> Int32 {
+  self.render_thread_gen_calls += 1
+  let _ = record_render_thread_gen()
+  self.render_thread_gen_calls
+}
+
+///|
+pub fn GenWorkerCoordinator::record_worker_gen_completed(
+  self : GenWorkerCoordinator,
+) -> Int32 {
+  self.worker_gen_completed += 1
+  let _ = record_worker_gen_completed()
+  self.worker_gen_completed
+}
+
+///|
 pub fn GenWorkerCoordinator::frames_advanced(
   self : GenWorkerCoordinator,
 ) -> Int32 {
@@ -322,7 +387,7 @@ pub fn GenWorkerCoordinator::run_sync_on_render_thread(
   key : StreamChunkKey,
   residency : Int64,
 ) -> Bytes {
-  self.render_thread_gen_calls += 1
+  let _ = self.record_render_thread_gen()
   mc_gen_chunk(self.seed_lo, self.seed_hi, key.cx, key.cz, residency)
 }
 
@@ -484,6 +549,7 @@ pub fn GenWorkerCoordinator::on_reply(
         ReportedFailed(req, reason)
       } else {
         self.published[req.key] = (req.residency, bytes)
+        let _ = self.record_worker_gen_completed()
         Published(req, bytes)
       }
     Failed(reason) => {

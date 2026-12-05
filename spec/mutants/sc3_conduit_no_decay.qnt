@@ -33,6 +33,7 @@ module selunecraft_lunar_conduit_core {
   //   "settled_overshoot" - mutant: active source settles at strength 9 (> 8)
   //   "stale_after_cut"   - mutant: fails to clear prior non-source strengths on cut
   //   "insertion_order"   - mutant: applies queued tick edits in arrival order
+  //   "merge_bug"         - mutant: EDIT_PLACE preserves prior isSource instead of whole-node replacement
   const MODE: str
 
   // =========================================================================
@@ -138,11 +139,21 @@ module selunecraft_lunar_conduit_core {
       else acc.set(e.pos, true)
     )
 
-  pure def applyEditsSource(sr: int -> bool, edits: List[Edit]): int -> bool =
+  pure def applyEditsSourceWhole(sr: int -> bool, edits: List[Edit]): int -> bool =
     edits.foldl(sr, (acc, e) =>
       if (e.kind == EDIT_SRC_ON) acc.set(e.pos, true)
       else acc.set(e.pos, false)
     )
+
+  pure def applyEditsSource(mode: str, sr: int -> bool, edits: List[Edit]): int -> bool =
+    if (mode == "merge_bug")
+      edits.foldl(sr, (acc, e) =>
+        if (e.kind == EDIT_SRC_ON) acc.set(e.pos, true)
+        else if (e.kind == EDIT_CUT or e.kind == EDIT_SRC_OFF) acc.set(e.pos, false)
+        else acc
+      )
+    else
+      applyEditsSourceWhole(sr, edits)
 
   // =========================================================================
   // State Variables
@@ -159,6 +170,9 @@ module selunecraft_lunar_conduit_core {
   var pendingEdits: List[Edit]
   var everCompetingBatch: bool
   var everCutSettledZero: bool
+  // True iff every applied tick satisfied whole-node replacement on `isSource`
+  // (in particular, `EDIT_PLACE` over an active source clears `isSource` to false).
+  var wholeNodeReplaceOk: bool
 
   // Settled: the propagation queue is empty and no present neighbour can improve
   // any node's strength (when settled, strengths are stable).
@@ -181,6 +195,7 @@ module selunecraft_lunar_conduit_core {
     pendingEdits' = [],
     everCompetingBatch' = false,
     everCutSettledZero' = false,
+    wholeNodeReplaceOk' = true,
   }
 
   // =========================================================================
@@ -202,6 +217,7 @@ module selunecraft_lunar_conduit_core {
     dirtyQueue' = dirtyQueue,
     everCompetingBatch' = everCompetingBatch,
     everCutSettledZero' = everCutSettledZero,
+    wholeNodeReplaceOk' = wholeNodeReplaceOk,
   }
 
   // Apply all queued edits for this tick and seed the propagation queue.
@@ -210,9 +226,10 @@ module selunecraft_lunar_conduit_core {
     val ordered = orderForMode(MODE, pendingEdits)
     val revOrdered = orderForMode(MODE, reverseEdits(pendingEdits))
     val nextPresent = applyEditsPresent(present, ordered)
-    val nextSource = applyEditsSource(isSource, ordered)
+    val nextSource = applyEditsSource(MODE, isSource, ordered)
+    val expectedWholeSource = applyEditsSourceWhole(isSource, ordered)
     val nextRevPresent = applyEditsPresent(revPresent, revOrdered)
-    val nextRevSource = applyEditsSource(revSource, revOrdered)
+    val nextRevSource = applyEditsSource(MODE, revSource, revOrdered)
     val srcStrength =
       if (MODE == "settled_overshoot") MAX_STRENGTH + 1
       else MAX_STRENGTH
@@ -245,6 +262,7 @@ module selunecraft_lunar_conduit_core {
          NODES.exists(n => not(nextPresent.get(n))) and
          NODES.exists(n => nextPresent.get(n) and nextStrength.get(n) == 0))
       ),
+      wholeNodeReplaceOk' = (wholeNodeReplaceOk and nextSource == expectedWholeSource),
     }
   }
 
@@ -278,6 +296,7 @@ module selunecraft_lunar_conduit_core {
       pendingEdits' = pendingEdits,
       everCompetingBatch' = everCompetingBatch,
       everCutSettledZero' = (everCutSettledZero or cutZeroNow),
+      wholeNodeReplaceOk' = wholeNodeReplaceOk,
     }
   }
 
@@ -317,9 +336,14 @@ module selunecraft_lunar_conduit_core {
     isSource == revSource and
     expectedStrengths(present, isSource) == expectedStrengths(revPresent, revSource)
 
-  // Conjunction of all three safety invariants.
+  // SC3-C-004 / whole-node replacement: applying `EDIT_PLACE` (Wire) over an
+  // active source clears `isSource` to false rather than merging prior source state.
+  val inv_whole_node_replace: bool =
+    wholeNodeReplaceOk
+
+  // Conjunction of all four safety invariants.
   val inv_all: bool =
-    inv_range and inv_max_over_paths and inv_schedule_independent
+    inv_range and inv_max_over_paths and inv_schedule_independent and inv_whole_node_replace
 
   // =========================================================================
   // Non-Vacuity Reachability Witnesses
@@ -335,8 +359,6 @@ module selunecraft_lunar_conduit_core {
 // ===========================================================================
 // Main Safe Specification Module (default --main for this file)
 // ===========================================================================
-
-
 module selunecraft_lunar_conduit {
   import selunecraft_lunar_conduit_core(MODE = "no_decay").*
 }

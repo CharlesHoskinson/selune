@@ -167,6 +167,18 @@ test "SC3-A-012 off-thread generation payload is deterministic and frames contin
   assert_true(coord.published_payload(fast_key) is Some(_))
   assert_true(coord.published_payload(held_key) is None)
   assert_eq(coord.render_thread_gen_calls(), 0)
+  assert_eq(coord.worker_gen_completed(), 1)
+
+  // Production live counter hooks (SC3-A-012) cleanly track main-thread vs worker gens
+  reset_live_gen_counters()
+  assert_eq(live_render_thread_gen_count(), 0)
+  assert_eq(live_worker_gen_completed_count(), 0)
+  assert_eq(record_worker_gen_completed(), 1)
+  assert_eq(live_worker_gen_completed_count(), 1)
+  assert_eq(live_render_thread_gen_count(), 0)
+  assert_eq(record_render_thread_gen(), 1)
+  assert_eq(live_render_thread_gen_count(), 1)
+  reset_live_gen_counters()
 }
 
 ///|

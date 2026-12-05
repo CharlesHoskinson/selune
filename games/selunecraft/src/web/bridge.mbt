@@ -671,6 +671,7 @@ fn create_engine_state(
     mode.to_name(),
   )
   let v3_streamer = ChunkStreamer::new(settings=StreamSettings::default())
+  reset_live_gen_counters()
   {
     world: w,
     player: p,
@@ -1056,7 +1057,16 @@ fn serialize_hud_with_ray(
   buf.write_string(",\"v3ResidentChunks\":")
   write_int(buf, st.v3_streamer.resident_count())
   buf.write_string(",\"v3PendingLoads\":")
-  write_int(buf, st.v3_streamer.pending_load_count())
+  write_int(
+    buf,
+    if st.v3_mode_enabled { st.v3_streamer.pending_load_count() } else { 0 },
+  )
+  buf.write_string(",\"v3RenderThreadGenCalls\":")
+  write_int(buf, live_render_thread_gen_count())
+  buf.write_string(",\"v3WorkerGenCompletions\":")
+  write_int(buf, live_worker_gen_completed_count())
+  buf.write_string(",\"shrinePillarMask\":")
+  write_int(buf, compute_shrine_pillar_mask(w))
   buf.write_string(",\"v3AllocClean\":")
   buf.write_string(if st.v3_alloc_tracker.is_clean() { "true" } else { "false" })
   buf.write_string(",\"v3Mode\":")
@@ -3074,14 +3084,7 @@ pub fn mc_step(
           p.vx = 0.0
           p.vz = 0.0
         } else if p.x < 0.0 || p.x >= 112.0 || p.z < 0.0 || p.z >= 112.0 {
-          // Safe v3 terrain surface support outside legacy 7x7 bounds (prevents void fall to y = -64)
-          let surf_y = v3_surface_height_at(st, p.x, p.z)
-          if p.y < surf_y {
-            p.y = surf_y
-            p.vy = 0.0
-            p.on_ground = true
-            p.last_landed_fall = 0.0
-          }
+          resolve_v3_voxel_collision(st, p, prev_px, prev_pz)
         }
       }
       if !was_in_water && p.in_water {
@@ -4744,6 +4747,55 @@ pub fn mc_shader_source(name : String) -> String {
 }
 
 ///|
+let sky_uniforms_ring : FixedArray[Float32Buf] = FixedArray::makei(8, fn(_) {
+  float32_buf_alloc(32)
+})
+
+///|
+let sky_uniforms_ring_idx : Ref[Int] = { val: 0, }
+
+///|
+let view_proj_ring : FixedArray[Float32Buf] = FixedArray::makei(8, fn(_) {
+  float32_buf_alloc(35)
+})
+
+///|
+let view_proj_ring_idx : Ref[Int] = { val: 0, }
+
+///|
+let model_mvp_ring : FixedArray[Float32Buf] = FixedArray::makei(8, fn(_) {
+  float32_buf_alloc(16)
+})
+
+///|
+let model_mvp_ring_idx : Ref[Int] = { val: 0, }
+
+///|
+let viewmodel_mvp_ring : FixedArray[Float32Buf] = FixedArray::makei(8, fn(_) {
+  float32_buf_alloc(16)
+})
+
+///|
+let viewmodel_mvp_ring_idx : Ref[Int] = { val: 0, }
+
+///|
+let cam_step_ring : FixedArray[Float32Buf] = FixedArray::makei(8, fn(_) {
+  float32_buf_alloc(4)
+})
+
+///|
+let cam_step_ring_idx : Ref[Int] = { val: 0, }
+
+///|
+let mob_inst_pool : Map[Int, Float32Buf] = Map([])
+
+///|
+let item_inst_pool : Map[Int, Float32Buf] = Map([])
+
+///|
+let particle_inst_pool : Map[Int, Float32Buf] = Map([])
+
+///|
 /// Render-sky export 2: Packed 32-float sky/fog/lunar/underwater uniforms.
 #export_name("mc_sky_uniforms")
 pub fn mc_sky_uniforms(
@@ -4757,7 +4809,9 @@ pub fn mc_sky_uniforms(
   let u = @render_sky.compute_sky_uniforms(
     tod, lunar_phase, night_brightness, eye_in_water, render_dist, time_sec,
   )
-  float32_buf_from_fixed_doubles(u.pack_uniforms())
+  let idx = sky_uniforms_ring_idx.val
+  sky_uniforms_ring_idx.val = (idx + 1) & 7
+  float32_buf_copy_fixed_doubles(sky_uniforms_ring[idx], u.pack_uniforms())
 }
 
 ///|
@@ -4874,7 +4928,9 @@ pub fn mc_view_proj_mat4(
   }
   last_view_proj.val = vp
   last_frustum.val = Some(@render_math.Frustum::from_view_proj(vp))
-  float32_buf_from_fixed(out)
+  let idx = view_proj_ring_idx.val
+  view_proj_ring_idx.val = (idx + 1) & 7
+  float32_buf_copy_fixed(view_proj_ring[idx], out)
 }
 
 ///|
@@ -4898,7 +4954,9 @@ pub fn mc_model_mvp_mat4(tx : Double, ty : Double, tz : Double) -> Float32Buf {
   } else {
     @render_math.Mat4::identity().pack_f32()
   }
-  float32_buf_from_fixed(packed)
+  let idx = model_mvp_ring_idx.val
+  model_mvp_ring_idx.val = (idx + 1) & 7
+  float32_buf_copy_fixed(model_mvp_ring[idx], packed)
 }
 
 ///|
@@ -4952,7 +5010,9 @@ pub fn mc_viewmodel_mvp_mat4(
   } else {
     @render_math.Mat4::identity().pack_f32()
   }
-  float32_buf_from_fixed(packed)
+  let idx = viewmodel_mvp_ring_idx.val
+  viewmodel_mvp_ring_idx.val = (idx + 1) & 7
+  float32_buf_copy_fixed(viewmodel_mvp_ring[idx], packed)
 }
 
 ///|
@@ -5130,12 +5190,14 @@ pub fn mc_cam_step(
   c.step_motion(
     dt_sec, can_move, on_ground, flying, in_water, sprinting, h_speed, est_vy,
   )
-  let out = FixedArray::make(4, 0.0F)
-  out[0] = Float::from_double(c.current_fov_deg)
-  out[1] = Float::from_double(c.bob_x)
-  out[2] = Float::from_double(c.bob_y)
-  out[3] = Float::from_double(c.landing_dip)
-  float32_buf_from_fixed(out)
+  let idx = cam_step_ring_idx.val
+  cam_step_ring_idx.val = (idx + 1) & 7
+  let dst = cam_step_ring[idx]
+  float32_buf_set_double(dst, 0, c.current_fov_deg)
+  float32_buf_set_double(dst, 1, c.bob_x)
+  float32_buf_set_double(dst, 2, c.bob_y)
+  float32_buf_set_double(dst, 3, c.landing_dip)
+  dst
 }
 
 ///|
@@ -5189,7 +5251,10 @@ pub fn mc_particles_step(dt_sec : Double) -> Int32 {
 /// `[x, y, z, size, r, g, b, alpha]`.
 #export_name("mc_particles_pack")
 pub fn mc_particles_pack() -> Float32Buf {
-  float32_buf_from_fixed_doubles(particle_pool.val.pack_gpu_buffer())
+  float32_buf_copy_fixed_doubles_pooled(
+    particle_inst_pool,
+    particle_pool.val.pack_gpu_buffer(),
+  )
 }
 
 ///|
@@ -7246,8 +7311,8 @@ pub fn mc_pack_entities(time_sec : Double) -> Unit {
       }
     }
   }
-  last_mob_inst_buf.val = float32_buf_from_floats(mobs)
-  last_item_inst_buf.val = float32_buf_from_floats(items)
+  last_mob_inst_buf.val = float32_buf_copy_floats_pooled(mob_inst_pool, mobs)
+  last_item_inst_buf.val = float32_buf_copy_floats_pooled(item_inst_pool, items)
 }
 
 ///|
@@ -7315,6 +7380,55 @@ fn update_v3_chunk_portals(
 }
 
 ///|
+fn compute_shrine_pillar_mask(w : @world.World) -> Int32 {
+  let coords : FixedArray[(Int32, Int32)] = [
+    (54, 54),
+    (58, 54),
+    (54, 58),
+    (58, 58),
+  ]
+  let mut mask = 0
+  for i in 0..<4 {
+    let (px, pz) = coords[i]
+    let mut intact = false
+    for py in 18..<=22 {
+      let bid = w.get_block(px, py, pz)
+      if bid != @world.BLOCK_AIR && bid != @world.BLOCK_WATER {
+        intact = true
+        break
+      }
+    }
+    if intact {
+      mask = mask | (1 << i)
+    }
+  }
+  mask
+}
+
+///|
+fn prune_v3_chunk_cache(st : EngineState) -> Unit {
+  let res_cap = st.v3_streamer.resident_count() + 64
+  let cap = if res_cap > 352 { res_cap } else { 352 }
+  if st.v3_world_chunks.length() <= cap {
+    return
+  }
+  let drop : Array[StreamChunkKey] = []
+  for skey, _ in st.v3_world_chunks {
+    if !st.v3_streamer.is_resident(skey) && !st.v3_streamer.is_loaded(skey) {
+      drop.push(skey)
+    }
+  }
+  for skey in drop {
+    st.v3_world_chunks.remove(skey)
+    for sy in 0..<8 {
+      let pkey : @render_math.SubchunkKey = { cx: skey.cx, cy: sy, cz: skey.cz }
+      st.v3_portals.states.remove(pkey)
+      st.v3_portals.meshed.remove(pkey)
+    }
+  }
+}
+
+///|
 fn ensure_v3_chunk_loaded(
   st : EngineState,
   cx : Int32,
@@ -7324,13 +7438,225 @@ fn ensure_v3_chunk_loaded(
   match st.v3_world_chunks.get(skey) {
     Some(existing) => existing
     None => {
+      let _ = record_render_thread_gen()
       let generated = @world.generate_chunk(
         @world.GenParams::default(st.world.seed),
         @world.ChunkKey::new(cx, cz),
       )
       st.v3_world_chunks[skey] = generated
       update_v3_chunk_portals(st, skey, generated)
+      prune_v3_chunk_cache(st)
       generated
+    }
+  }
+}
+
+///|
+fn parse_int64_decimal(s : String) -> Int64? {
+  let len = s.length()
+  if len == 0 {
+    return None
+  }
+  let mut idx = 0
+  let mut neg = false
+  if s[0] == '-' {
+    neg = true
+    idx = 1
+    if len == 1 {
+      return None
+    }
+  }
+  let mut acc = 0L
+  while idx < len {
+    let c = s[idx].to_int()
+    if c < 48 || c > 57 {
+      return None
+    }
+    acc = acc * 10L + (c - 48).to_int64()
+    idx = idx + 1
+  }
+  Some(if neg { -acc } else { acc })
+}
+
+///|
+fn decode_sc3c_worker_chunk(
+  cx : Int32,
+  cz : Int32,
+  residency : Int64,
+  bytes : Bytes,
+) -> Result[@world.ChunkData, String] {
+  if !gen_chunk_payload_valid(bytes, cx, cz, residency) {
+    return Err("invalid SC3C worker chunk header or residency mismatch")
+  }
+  let chunk = @world.ChunkData::empty(@world.ChunkKey::new(cx, cz))
+  let mut pos = 28
+  for y in 0..<@world.CHUNK_H {
+    let sy = y >> 4
+    let ly = y & 15
+    let sub = chunk.subchunk(sy)
+    for lz in 0..<@world.CHUNK_D {
+      for lx in 0..<@world.CHUNK_W {
+        let id = bytes[pos]
+        let meta = bytes[pos + 1]
+        if id != b'\x00' || meta != b'\x00' {
+          sub.set(lx, ly, lz, id, meta)
+        }
+        pos = pos + 2
+      }
+    }
+  }
+  Ok(chunk)
+}
+
+///|
+fn v3_block_at(
+  st : EngineState,
+  bx : Int64,
+  by : Int32,
+  bz : Int64,
+) -> Int32? {
+  if by < 0 || by >= @world.CHUNK_H {
+    return None
+  }
+  let cx = @world.floor_div_16(bx).to_int()
+  let cz = @world.floor_div_16(bz).to_int()
+  match st.v3_world_chunks.get({ cx, cz }) {
+    None => None
+    Some(chunk) => {
+      let lx = @world.floor_mod_16(bx)
+      let lz = @world.floor_mod_16(bz)
+      let (bid, _) = chunk.subchunk(by >> 4).get(lx, by & 15, lz)
+      Some(bid.to_int())
+    }
+  }
+}
+
+///|
+fn v3_is_solid_at(
+  st : EngineState,
+  bx : Int64,
+  by : Int32,
+  bz : Int64,
+) -> Bool {
+  match v3_block_at(st, bx, by, bz) {
+    Some(bid) => @world.block_is_solid(bid)
+    None => false
+  }
+}
+
+///|
+fn v3_aabb_collides(
+  st : EngineState,
+  px : Double,
+  py : Double,
+  pz : Double,
+) -> Bool {
+  let half_w = 0.28
+  let min_bx = @math.floor(px - half_w).to_int64()
+  let max_bx = @math.floor(px + half_w).to_int64()
+  let min_bz = @math.floor(pz - half_w).to_int64()
+  let max_bz = @math.floor(pz + half_w).to_int64()
+  let min_by = @math.floor(py + 0.05).to_int()
+  let max_by = @math.floor(py + 1.72).to_int()
+  let mut bx = min_bx
+  while bx <= max_bx {
+    let mut bz = min_bz
+    while bz <= max_bz {
+      for by in min_by..<=max_by {
+        if v3_is_solid_at(st, bx, by, bz) {
+          return true
+        }
+      }
+      bz = bz + 1L
+    }
+    bx = bx + 1L
+  }
+  false
+}
+
+///|
+fn resolve_v3_voxel_collision(
+  st : EngineState,
+  p : @physics.Player,
+  prev_px : Double,
+  prev_pz : Double,
+) -> Unit {
+  let ck = chunk_key_from_world_pos(p.x, p.z)
+  if !st.v3_world_chunks.contains(ck) {
+    // Chunk still loading from worker: hold vertical position safely until worker reply arrives
+    if p.y < 1.0 {
+      p.y = 20.0
+    }
+    p.vy = 0.0
+    p.on_ground = true
+    p.last_landed_fall = 0.0
+    return
+  }
+  // Horizontal axis-separated AABB collision against real v3 solid voxels (allows caves/cliffs)
+  if v3_aabb_collides(st, p.x, p.y, prev_pz) {
+    p.x = prev_px
+    p.vx = 0.0
+  }
+  if v3_aabb_collides(st, p.x, p.y, p.z) {
+    p.z = prev_pz
+    p.vz = 0.0
+  }
+  // Water detection (non-solid swimmable liquid)
+  let cbx = @math.floor(p.x).to_int64()
+  let cbz = @math.floor(p.z).to_int64()
+  let feet_by = @math.floor(p.y + 0.1).to_int()
+  let chest_by = @math.floor(p.y + 1.0).to_int()
+  let in_w = v3_block_at(st, cbx, feet_by, cbz) == Some(@world.BLOCK_WATER) ||
+    v3_block_at(st, cbx, chest_by, cbz) == Some(@world.BLOCK_WATER)
+  p.in_water = in_w
+  // Ground collision at feet (resolves onto exact solid voxel beneath feet, preserving caves!)
+  let half_w = 0.28
+  let min_bx = @math.floor(p.x - half_w).to_int64()
+  let max_bx = @math.floor(p.x + half_w).to_int64()
+  let min_bz = @math.floor(p.z - half_w).to_int64()
+  let max_bz = @math.floor(p.z + half_w).to_int64()
+  let probe_by = @math.floor(p.y - 0.02).to_int()
+  let mut landed_top : Int32? = None
+  if probe_by >= 0 && probe_by < @world.CHUNK_H {
+    let mut bx = min_bx
+    while bx <= max_bx {
+      let mut bz = min_bz
+      while bz <= max_bz {
+        if v3_is_solid_at(st, bx, probe_by, bz) &&
+          !v3_is_solid_at(st, bx, probe_by + 1, bz) {
+          let top = probe_by + 1
+          match landed_top {
+            None => landed_top = Some(top)
+            Some(prev) => if top > prev { landed_top = Some(top) }
+          }
+        }
+        bz = bz + 1L
+      }
+      bx = bx + 1L
+    }
+  }
+  match landed_top {
+    Some(top_y) => {
+      let fy = top_y.to_double()
+      if p.y <= fy + 0.05 && p.vy <= 0.0 {
+        p.y = fy
+        p.vy = 0.0
+        p.on_ground = true
+      }
+    }
+    None =>
+      if p.y < 1.0 {
+        // Bedrock safety floor at bottom of v3 world
+        p.y = 1.0
+        p.vy = 0.0
+        p.on_ground = true
+      }
+  }
+  // Ceiling bump
+  let head_by = @math.floor(p.y + 1.8).to_int()
+  if p.vy > 0.0 && head_by >= 0 && head_by < @world.CHUNK_H {
+    if v3_is_solid_at(st, cbx, head_by, cbz) {
+      p.vy = 0.0
     }
   }
 }
@@ -7460,7 +7786,100 @@ pub fn mc_v3_packed_mesh_bytes(cx : Int32, cz : Int32, sub_y : Int32) -> Bytes {
 }
 
 ///|
+/// Worker-fed v3 streaming poll (`SC3-A-012`): updates `v3_streamer` for the active player chunk,
+/// drains evictions, and returns up to `max_count` queued `(cx, cz, residency)` jobs as JSON
+/// WITHOUT performing any synchronous main-thread chunk generation.
+#export_name("mc_v3_poll_gen_requests")
+pub fn mc_v3_poll_gen_requests(max_count : Int32) -> String {
+  let st = get_or_init_state()
+  if !st.v3_mode_enabled {
+    return "[]"
+  }
+  let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
+  let _ = st.v3_streamer.update(ck, st.v3_streamer.settings())
+  for skey in st.v3_streamer.drain_pending_evicts(64) {
+    let _ = evict_v3_chunk_if_unloaded(st, skey)
+  }
+  let limit = if max_count > 0 { max_count } else { 4 }
+  let reqs = st.v3_streamer.drain_pending_loads(limit)
+  let buf = StringBuilder(capacity=256)
+  buf.write_char('[')
+  for i in 0..<reqs.length() {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    let (skey, res) = reqs[i]
+    buf.write_string("{\"cx\":")
+    write_int(buf, skey.cx)
+    buf.write_string(",\"cz\":")
+    write_int(buf, skey.cz)
+    buf.write_string(",\"residency\":")
+    write_json_str(buf, res.to_string())
+    buf.write_char('}')
+  }
+  buf.write_char(']')
+  buf.to_string()
+}
+
+///|
+/// Applies a completed off-thread Web Worker `SC3C` chunk payload into `st.v3_world_chunks`,
+/// validating active residency and canonical format, updating `PortalGraph`, marking the chunk
+/// loaded, and incrementing `live_worker_gen_completed_count()` (`SC3-A-012`/`A-020`).
+#export_name("mc_v3_apply_worker_chunk")
+pub fn mc_v3_apply_worker_chunk(
+  cx : Int32,
+  cz : Int32,
+  residency_str : String,
+  bytes : Bytes,
+) -> String {
+  let st = get_or_init_state()
+  let residency = match parse_int64_decimal(residency_str) {
+    Some(r) => r
+    None => return "{\"applied\":false,\"reason\":\"bad_residency\"}"
+  }
+  let skey : StreamChunkKey = { cx, cz }
+  if st.v3_streamer.residency_of(skey) != Some(residency) {
+    return "{\"applied\":false,\"reason\":\"stale_residency\"}"
+  }
+  match decode_sc3c_worker_chunk(cx, cz, residency, bytes) {
+    Err(msg) => {
+      let buf = StringBuilder(capacity=128)
+      buf.write_string("{\"applied\":false,\"reason\":")
+      write_json_str(buf, msg)
+      buf.write_char('}')
+      buf.to_string()
+    }
+    Ok(chunk) => {
+      st.v3_world_chunks[skey] = chunk
+      update_v3_chunk_portals(st, skey, chunk)
+      let marked = st.v3_streamer.mark_loaded(skey, residency)
+      if marked {
+        let _ = record_worker_gen_completed()
+      }
+      prune_v3_chunk_cache(st)
+      let buf = StringBuilder(capacity=192)
+      buf.write_string("{\"applied\":")
+      buf.write_string(if marked { "true" } else { "false" })
+      buf.write_string(",\"cx\":")
+      write_int(buf, cx)
+      buf.write_string(",\"cz\":")
+      write_int(buf, cz)
+      buf.write_string(",\"loaded\":")
+      write_int(buf, st.v3_streamer.loaded_count())
+      buf.write_string(",\"workerCompletions\":")
+      write_int(buf, live_worker_gen_completed_count())
+      buf.write_string(",\"renderThreadGenCalls\":")
+      write_int(buf, live_render_thread_gen_count())
+      buf.write_char('}')
+      buf.to_string()
+    }
+  }
+}
+
+///|
 /// Toggles live v3 unlimited-world streaming & pending-chunk guard mode.
+/// Queues chunks for off-thread worker generation (`mc_v3_poll_gen_requests` -> `mc_v3_apply_worker_chunk`)
+/// without synchronous main-thread generation.
 #export_name("mc_v3_enable_mode")
 pub fn mc_v3_enable_mode(enabled : Bool) -> String {
   let st = get_or_init_state()
@@ -7468,11 +7887,6 @@ pub fn mc_v3_enable_mode(enabled : Bool) -> String {
   if st.v3_mode_enabled {
     let ck = chunk_key_from_world_pos(st.player.x, st.player.z)
     let _ = st.v3_streamer.update(ck, st.v3_streamer.settings())
-    for item in st.v3_streamer.drain_pending_loads(9) {
-      let (skey, res) = item
-      let _ = ensure_v3_chunk_loaded(st, skey.cx, skey.cz)
-      let _ = st.v3_streamer.mark_loaded(skey, res)
-    }
     for skey in st.v3_streamer.drain_pending_evicts(64) {
       let _ = evict_v3_chunk_if_unloaded(st, skey)
     }

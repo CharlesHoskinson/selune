@@ -540,8 +540,38 @@ export class OpfsRegionStore {
 
   _withRegionLock(rx, rz, fn) {
     const key = this._regionKey(rx, rz);
-    const timeoutMs = this._lockTimeoutMs;
+    const timeoutMs =
+      Number.isFinite(this._lockTimeoutMs) && this._lockTimeoutMs > 0
+        ? this._lockTimeoutMs
+        : DEFAULT_LOCK_TIMEOUT_MS;
+    let waitAborted = false;
+    let waitAbortErr = null;
+    let waitTimer = null;
+
+    const prev = REGION_LOCK_QUEUES.get(key) || Promise.resolve();
+    const queueWaitPromise = new Promise((resolve, reject) => {
+      waitTimer = setTimeout(() => {
+        waitTimer = null;
+        waitAborted = true;
+        waitAbortErr = createLockTimeoutError(timeoutMs, `${key}:queue-wait`);
+        reject(waitAbortErr);
+      }, timeoutMs);
+      const onPrevSettled = () => {
+        if (waitTimer !== null) {
+          clearTimeout(waitTimer);
+          waitTimer = null;
+        }
+        if (!waitAborted) resolve();
+      };
+      prev.then(onPrevSettled, onPrevSettled);
+    });
+
     const execLocked = () => {
+      if (waitAborted) {
+        return Promise.reject(
+          waitAbortErr || createLockTimeoutError(timeoutMs, `${key}:queue-wait`),
+        );
+      }
       if (this._useWebLocks) {
         return runWithPreCommitTimeout(
           (outerCtrl) =>
@@ -560,14 +590,18 @@ export class OpfsRegionStore {
       }
       return runWithPreCommitTimeout((lockCtrl) => fn(lockCtrl), timeoutMs, key);
     };
-    const prev = REGION_LOCK_QUEUES.get(key) || Promise.resolve();
-    const run = prev.then(execLocked, execLocked);
-    const settled = run.then(
+
+    const chainTail = prev.then(
+      () => (waitAborted ? undefined : execLocked()),
+      () => (waitAborted ? undefined : execLocked()),
+    );
+    const settled = chainTail.then(
       () => { if (REGION_LOCK_QUEUES.get(key) === settled) REGION_LOCK_QUEUES.delete(key); },
       () => { if (REGION_LOCK_QUEUES.get(key) === settled) REGION_LOCK_QUEUES.delete(key); },
     );
     REGION_LOCK_QUEUES.set(key, settled);
-    return run;
+
+    return queueWaitPromise.then(() => chainTail);
   }
 
   async _readRegionFile(rx, rz) {
@@ -658,38 +692,67 @@ export class OpfsRegionStore {
   async loadRegion(rx, rz) {
     const regionX = assertInt32(rx, "rx");
     const regionZ = assertInt32(rz, "rz");
-    return this._withRegionLock(regionX, regionZ, async () => {
-      const res = await this._readRegionFile(regionX, regionZ);
-      if (!res.ok) return res;
-      for (const [k, entry] of res.chunks.entries()) {
-        const known = this._durableRevisions.get(k) ?? 0n;
-        if (entry.revision > known) this._durableRevisions.set(k, entry.revision);
-      }
-      if (res.quarantined.length > 0) this._recordQuarantined(res.quarantined);
-      return res;
-    });
+    try {
+      return await this._withRegionLock(regionX, regionZ, async () => {
+        const res = await this._readRegionFile(regionX, regionZ);
+        if (!res.ok) return res;
+        for (const [k, entry] of res.chunks.entries()) {
+          const known = this._durableRevisions.get(k) ?? 0n;
+          if (entry.revision > known) this._durableRevisions.set(k, entry.revision);
+        }
+        if (res.quarantined.length > 0) this._recordQuarantined(res.quarantined);
+        return res;
+      });
+    } catch (err) {
+      const isTimeout = Boolean(err?.isTimeout || err?.code === "OPFS_LOCK_TIMEOUT");
+      return {
+        ok: false,
+        exists: false,
+        rx: regionX,
+        rz: regionZ,
+        chunks: new Map(),
+        quarantined: [],
+        reason: isTimeout ? "timeout" : "error",
+        error: String(err?.message || err),
+      };
+    }
   }
 
   async readChunk(cx, cz) {
     const x = assertInt32(cx, "cx");
     const z = assertInt32(cz, "cz");
     const [rx, rz] = regionOf(x, z);
-    return this._withRegionLock(rx, rz, async () => {
-      const res = await this._readRegionFile(rx, rz);
-      if (!res.ok) {
-        return { ok: false, found: false, cx: x, cz: z, revision: 0n, bytes: null, quarantined: null, error: res.error };
-      }
-      if (res.quarantined.length > 0) this._recordQuarantined(res.quarantined);
-      const key = chunkCoordKey(x, z);
-      const entry = res.chunks.get(key);
-      if (entry) {
-        const known = this._durableRevisions.get(key) ?? 0n;
-        if (entry.revision > known) this._durableRevisions.set(key, entry.revision);
-        return { ok: true, found: true, cx: x, cz: z, revision: entry.revision, bytes: entry.bytes, quarantined: null };
-      }
-      const damaged = res.quarantined.find((q) => q.cx === x && q.cz === z) || null;
-      return { ok: true, found: false, cx: x, cz: z, revision: 0n, bytes: null, quarantined: damaged };
-    });
+    try {
+      return await this._withRegionLock(rx, rz, async () => {
+        const res = await this._readRegionFile(rx, rz);
+        if (!res.ok) {
+          return { ok: false, found: false, cx: x, cz: z, revision: 0n, bytes: null, quarantined: null, reason: "read_error", error: res.error };
+        }
+        if (res.quarantined.length > 0) this._recordQuarantined(res.quarantined);
+        const key = chunkCoordKey(x, z);
+        const entry = res.chunks.get(key);
+        if (entry) {
+          const known = this._durableRevisions.get(key) ?? 0n;
+          if (entry.revision > known) this._durableRevisions.set(key, entry.revision);
+          return { ok: true, found: true, cx: x, cz: z, revision: entry.revision, bytes: entry.bytes, quarantined: null };
+        }
+        const damaged = res.quarantined.find((q) => q.cx === x && q.cz === z) || null;
+        return { ok: true, found: false, cx: x, cz: z, revision: 0n, bytes: null, quarantined: damaged };
+      });
+    } catch (err) {
+      const isTimeout = Boolean(err?.isTimeout || err?.code === "OPFS_LOCK_TIMEOUT");
+      return {
+        ok: false,
+        found: false,
+        cx: x,
+        cz: z,
+        revision: 0n,
+        bytes: null,
+        quarantined: null,
+        reason: isTimeout ? "timeout" : "error",
+        error: String(err?.message || err),
+      };
+    }
   }
 
   async writeChunk(cx, cz, revision, bytes) {

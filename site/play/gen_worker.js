@@ -10,7 +10,11 @@ let cachedMbtModulePromise = null;
 
 async function loadDefaultGenerator() {
   if (!cachedMbtModulePromise) {
-    cachedMbtModulePromise = import("./selunecraft_mbt.mjs").catch((err) => {
+    let ver = "";
+    try {
+      ver = new URL(import.meta.url).search || "";
+    } catch {}
+    cachedMbtModulePromise = import(`./selunecraft_mbt.mjs${ver}`).catch((err) => {
       cachedMbtModulePromise = null;
       throw err;
     });

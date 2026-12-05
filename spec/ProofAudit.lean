@@ -14,7 +14,7 @@ import cardano_conway_proofs
 import SelunecraftV3Lemmas
 
 /-!
-  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 245 Selûne
+  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 246 Selûne
   formal safety, algebra, bitvector-kernel, and SelûneCraft v3 theorems:
     - 7 concrete commit-queue theorems (`commit_queue_proofs`)
     - 7 parametric commit-queue theorems (`commit_queue_param_proofs`)
@@ -30,7 +30,7 @@ import SelunecraftV3Lemmas
     - 44 Silverfire field, Solinas, CIOS Montgomery, Fe9 reduction, low-S & 64-bit CT
       bitvector theorems (`silverfire_field_bv_proofs`)
     - 18 Cardano Conway ledger theorems (`cardano_conway_proofs`: C1, C2, C3, C4 + controls)
-    - 30 SelûneCraft v3 pure-kernel theorems (`SelunecraftV3Lemmas`: SC3-A-002, B-001, B-004, C-001, C-007)
+    - 31 SelûneCraft v3 pure-kernel theorems (`SelunecraftV3Lemmas`: SC3-A-002, B-001, B-004, C-001, C-007)
 
   Enforces at elaboration time during `lake build` that every audited Silverfire/ECDSA
   theorem matches its pinned statement in `SilverfireFieldBVStatements`, every theorem
@@ -296,6 +296,7 @@ def auditedTheorems : List Name := [
   `SelunecraftV3Lemmas.clock_tick_midnight_only,
   `SelunecraftV3Lemmas.phase_16_midnights_witness,
   `SelunecraftV3Lemmas.duplicate_transition_on_load_breaks_roundtrip,
+  `SelunecraftV3Lemmas.effective_seed_default_fast_path,
   `SelunecraftV3Lemmas.splitmix64_injective,
   `SelunecraftV3Lemmas.lookup_assoc_map_eq,
   `SelunecraftV3Lemmas.chunk_gen_order_independent,
@@ -304,7 +305,7 @@ def auditedTheorems : List Name := [
   `SelunecraftV3Lemmas.column_noise_sensitivity_witness
 ]
 
--- Pinned statement-signature bindings for ALL 30 SelûneCraft v3 theorems (`LOW-3`/`LOW-6`):
+-- Pinned statement-signature bindings for ALL 31 SelûneCraft v3 theorems (`LOW-3`/`LOW-6`):
 -- ensures none of the audited v3 propositions can be silently weakened or altered.
 example : SelunecraftV3Lemmas.bits_for 0 = 0 ∧ SelunecraftV3Lemmas.bits_for 1 = 0 :=
   SelunecraftV3Lemmas.bits_for_zero_and_one
@@ -415,6 +416,10 @@ example : ∀ (c : SelunecraftV3Lemmas.WorldClock),
     (SelunecraftV3Lemmas.buggy_load_clock (SelunecraftV3Lemmas.save_clock c)).phase ≠ c.phase :=
   SelunecraftV3Lemmas.duplicate_transition_on_load_breaks_roundtrip
 
+example : ∀ (seed pack_digest_lo : UInt64),
+    SelunecraftV3Lemmas.effective_seed seed SelunecraftV3Lemmas.GEN_VERSION_V3 pack_digest_lo true = seed :=
+  SelunecraftV3Lemmas.effective_seed_default_fast_path
+
 example : ∀ (a b : UInt64),
     SelunecraftV3Lemmas.splitmix64 a = SelunecraftV3Lemmas.splitmix64 b → a = b :=
   SelunecraftV3Lemmas.splitmix64_injective
@@ -429,13 +434,13 @@ example : ∀ {α β : Type} [DecidableEq α] (f : α → β) (xs ys : List α) 
       SelunecraftV3Lemmas.lookup_assoc (ys.map (fun c => (c, f c))) k :=
   SelunecraftV3Lemmas.chunk_gen_order_independent
 
-example : ∀ (s1 s2 : UInt64) (v1 v2 : UInt32) (p1 p2 : UInt64) (d1 d2 : Bool) (x1 x2 z1 z2 : Int),
+example : ∀ (s1 s2 : UInt64) (v1 v2 : Int32) (p1 p2 : UInt64) (d1 d2 : Bool) (x1 x2 z1 z2 : Int),
     s1 = s2 → v1 = v2 → p1 = p2 → d1 = d2 → x1 = x2 → z1 = z2 →
     SelunecraftV3Lemmas.column_noise s1 v1 p1 d1 x1 z1 =
       SelunecraftV3Lemmas.column_noise s2 v2 p2 d2 x2 z2 :=
   SelunecraftV3Lemmas.column_noise_deterministic
 
-example : ∀ (seed : UInt64) (gen_version : UInt32) (pack_digest_lo : UInt64) (is_default_pack : Bool)
+example : ∀ (seed : UInt64) (gen_version : Int32) (pack_digest_lo : UInt64) (is_default_pack : Bool)
     (xs ys : List (Int × Int)) (coord : Int × Int),
     coord ∈ xs → coord ∈ ys →
     SelunecraftV3Lemmas.lookup_assoc
@@ -568,5 +573,6 @@ end SeluneProofAudit
 #print axioms SelunecraftV3Lemmas.pack_unpack_roundtrip
 #print axioms SelunecraftV3Lemmas.tier_order_monotone
 #print axioms SelunecraftV3Lemmas.phase_clock_mod8
+#print axioms SelunecraftV3Lemmas.effective_seed_default_fast_path
 #print axioms SelunecraftV3Lemmas.splitmix64_injective
 #print axioms SelunecraftV3Lemmas.column_noise_order_independent

@@ -55,6 +55,108 @@ pub fn float32_buf_from_fixed_doubles(arr : FixedArray[Double]) -> Float32Buf {
 }
 
 ///|
+pub fn float32_buf_alloc(n : Int) -> Float32Buf {
+  if n <= 0 {
+    return float32_buf_empty()
+  }
+  { data: FixedArray::make(n, 0.0F) }
+}
+
+///|
+pub fn float32_buf_set_double(
+  buf : Float32Buf,
+  idx : Int,
+  val : Double,
+) -> Unit {
+  buf.data[idx] = Float::from_double(val)
+}
+
+///|
+pub fn float32_buf_set_float(
+  buf : Float32Buf,
+  idx : Int,
+  val : Float,
+) -> Unit {
+  buf.data[idx] = val
+}
+
+///|
+pub fn float32_buf_copy_fixed(
+  dst : Float32Buf,
+  src : FixedArray[Float],
+) -> Float32Buf {
+  let n = src.length()
+  for i in 0..<n {
+    dst.data[i] = src[i]
+  }
+  dst
+}
+
+///|
+pub fn float32_buf_copy_fixed_doubles(
+  dst : Float32Buf,
+  src : FixedArray[Double],
+) -> Float32Buf {
+  let n = src.length()
+  for i in 0..<n {
+    dst.data[i] = Float::from_double(src[i])
+  }
+  dst
+}
+
+///|
+pub fn float32_buf_copy_floats_pooled(
+  pool : Map[Int, Float32Buf],
+  arr : Array[Float],
+) -> Float32Buf {
+  let n = arr.length()
+  if n == 0 {
+    return float32_buf_empty()
+  }
+  let dst = match pool.get(n) {
+    Some(b) => b
+    None => {
+      if pool.length() >= 64 {
+        pool.clear()
+      }
+      let b : Float32Buf = { data: FixedArray::make(n, 0.0F) }
+      pool[n] = b
+      b
+    }
+  }
+  for i in 0..<n {
+    dst.data[i] = arr[i]
+  }
+  dst
+}
+
+///|
+pub fn float32_buf_copy_fixed_doubles_pooled(
+  pool : Map[Int, Float32Buf],
+  arr : FixedArray[Double],
+) -> Float32Buf {
+  let n = arr.length()
+  if n == 0 {
+    return float32_buf_empty()
+  }
+  let dst = match pool.get(n) {
+    Some(b) => b
+    None => {
+      if pool.length() >= 64 {
+        pool.clear()
+      }
+      let b : Float32Buf = { data: FixedArray::make(n, 0.0F) }
+      pool[n] = b
+      b
+    }
+  }
+  for i in 0..<n {
+    dst.data[i] = Float::from_double(arr[i])
+  }
+  dst
+}
+
+///|
 /// Non-JS (`wasm`, `wasm-gc`, `native`) `Uint8Buf` backed by `FixedArray[Byte]`.
 pub struct Uint8Buf {
   data : FixedArray[Byte]

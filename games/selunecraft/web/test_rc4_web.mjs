@@ -1,0 +1,472 @@
+/**
+ * SelûneCraft RC4 deterministic Node verification suite for `web/audio.js` and `web/opfs_regions.js`.
+ * Run: `node games/selunecraft/web/test_rc4_web.mjs`
+ */
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { SoundMixer } from "./audio.js";
+import { OpfsRegionStore, createMemoryRegionRoot } from "./opfs_regions.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const AUDIO_ROOT = path.join(__dirname, "audio");
+
+function installAudioMocks({ failFirstManifest = false, deferVariantDecodes = false } = {}) {
+  let manifestFailsRemaining = failFirstManifest ? 1 : 0;
+  let chokeRamps30ms = 0;
+  let lastPanner = null;
+  const pendingDecodes = [];
+
+  globalThis.fetch = async (url) => {
+    const s = String(url);
+    if (s.endsWith("sfx_v3_manifest.json") && manifestFailsRemaining > 0) {
+      manifestFailsRemaining--;
+      throw Object.assign(new Error("manifest timeout"), { name: "TimeoutError" });
+    }
+    const rel = s.replace(/^\.\/audio\/?/, "");
+    const full = path.join(AUDIO_ROOT, rel);
+    if (!fs.existsSync(full)) {
+      return {
+        ok: false,
+        status: 404,
+        async json() { throw new Error("404"); },
+        async arrayBuffer() { throw new Error("404"); },
+      };
+    }
+    const buf = fs.readFileSync(full);
+    return {
+      ok: true,
+      status: 200,
+      async json() { return JSON.parse(buf.toString("utf8")); },
+      async arrayBuffer() { return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength); },
+    };
+  };
+
+  const mkParam = (v = 1) => ({
+    value: v,
+    setValueAtTime(x) { this.value = x; },
+    setTargetAtTime(x) { this.value = x; },
+    cancelScheduledValues() {},
+    linearRampToValueAtTime(x, t) {
+      if (x <= 0.001 && Math.abs((t - 1.0) - 0.03) < 0.002) chokeRamps30ms++;
+      this.value = x;
+    },
+    exponentialRampToValueAtTime(x) { this.value = x; },
+  });
+
+  const mkNode = () => ({
+    gain: mkParam(1),
+    frequency: mkParam(440),
+    Q: mkParam(1),
+    threshold: mkParam(-1.5),
+    knee: mkParam(2),
+    ratio: mkParam(12),
+    attack: mkParam(0.002),
+    release: mkParam(0.08),
+    playbackRate: mkParam(1),
+    connect() {},
+    disconnect() {},
+    start() {},
+    stop() {},
+    onended: null,
+  });
+
+  globalThis.window = {
+    AudioContext: class {
+      constructor() {
+        this.state = "running";
+        this.currentTime = 1.0;
+        this.sampleRate = 48000;
+        this.destination = {};
+        this.listener = {
+          positionX: mkParam(0), positionY: mkParam(0), positionZ: mkParam(0),
+          forwardX: mkParam(0), forwardY: mkParam(0), forwardZ: mkParam(-1),
+          upX: mkParam(0), upY: mkParam(1), upZ: mkParam(0),
+        };
+      }
+      createGain() { return mkNode(); }
+      createBiquadFilter() { return mkNode(); }
+      createDynamicsCompressor() { return mkNode(); }
+      createOscillator() { return mkNode(); }
+      createBufferSource() { return mkNode(); }
+      createPanner() {
+        lastPanner = {
+          ...mkNode(),
+          positionX: mkParam(0), positionY: mkParam(0), positionZ: mkParam(0),
+          refDistance: 1, maxDistance: 100,
+        };
+        return lastPanner;
+      }
+      createBuffer(_ch, len) { return { getChannelData: () => new Float32Array(len) }; }
+      decodeAudioData() {
+        const decoded = { duration: 0.5, length: 24000, sampleRate: 48000, _tag: Symbol("pcm") };
+        if (!deferVariantDecodes) return Promise.resolve(decoded);
+        return new Promise((resolve) => pendingDecodes.push(() => resolve(decoded)));
+      }
+      async resume() { this.state = "running"; }
+    },
+  };
+
+  return {
+    getChokeRamps: () => chokeRamps30ms,
+    getLastPanner: () => lastPanner,
+    flushDecodes: () => {
+      while (pendingDecodes.length > 0) pendingDecodes.shift()();
+    },
+  };
+}
+
+function clearVoices(mixer) {
+  for (const v of Array.from(mixer._activeSfxVoices)) {
+    v.stopFn();
+    mixer._unregisterActiveSfxVoice(v);
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function createGate() {
+  let resolve;
+  const promise = new Promise((r) => { resolve = r; });
+  return { promise, open: resolve };
+}
+
+function wrapRootWithHooks(baseRoot, hooks) {
+  function wrapDir(dir) {
+    return {
+      _memRootId: dir._memRootId,
+      async getDirectoryHandle(name, opts) {
+        const sub = await dir.getDirectoryHandle(name, opts);
+        return wrapDir(sub);
+      },
+      async getFileHandle(name, opts) {
+        const fh = await dir.getFileHandle(name, opts);
+        return {
+          async getFile() { return fh.getFile(); },
+          async createWritable() {
+            const w = await fh.createWritable();
+            const callIdx = hooks.nextCall();
+            return {
+              async write(data) {
+                if (hooks.onWrite) await hooks.onWrite(callIdx, name, data);
+                return w.write(data);
+              },
+              async close() {
+                if (hooks.onClose) await hooks.onClose(callIdx, name);
+                return w.close();
+              },
+              async abort() {
+                if (hooks.onAbort) await hooks.onAbort(callIdx, name);
+                if (typeof w.abort === "function") return w.abort();
+              },
+            };
+          },
+        };
+      },
+    };
+  }
+  return wrapDir(baseRoot);
+}
+
+const results = [];
+async function runTest(name, fn) {
+  await fn();
+  results.push(name);
+}
+
+// --- Part 1: web/audio.js verification ---
+
+await runTest("audio: 23 replaced legacy aliases + 3 mastered v3 looping ambient beds", async () => {
+  const mocks = installAudioMocks();
+  const m = new SoundMixer("./audio");
+  await m.preloadManifest();
+  await m.preloadSfxV3Manifest();
+  m.initGraph();
+  await m._preloadCoreSfxV3Takes();
+
+  assert.equal(m.sfxV3Loaded, true);
+  assert.equal(m.sfxV3Cues.size, 206);
+  assert.equal(m.sfxV3Replaces.size, 23);
+
+  // Verify all 3 persistent looping ambient beds upgraded to mastered v3 buffers
+  m._ensureLoopingBeds();
+  assert.equal(m.ambienceNodes.wind?.source, "v3");
+  assert.equal(m.ambienceNodes.wind?.v3CueId, "amb.bed.moonmeadow");
+  assert.equal(m.ambienceNodes.cave?.source, "v3");
+  assert.equal(m.ambienceNodes.cave?.v3CueId, "amb.bed.cave_depths");
+  assert.equal(m.ambienceNodes.shrine?.source, "v3");
+  assert.equal(m.ambienceNodes.shrine?.v3CueId, "amb.shrine.hum");
+
+  const shrineMix = m.sfxV3Cues.get("amb.shrine.hum").mix;
+  assert.equal(m.ambienceNodes.shrine.panner.refDistance, shrineMix.ref_distance);
+  assert.equal(m.ambienceNodes.shrine.panner.maxDistance, shrineMix.max_distance);
+
+  // Verify legacy entry points route through v3
+  assert.equal(m.playUiClick(), true);
+  assert.equal(m.getDebugInfo().sfxV3.lastCue, "dir.ui.click");
+  clearVoices(m);
+
+  assert.equal(m.playSlot(), true);
+  assert.equal(m.getDebugInfo().sfxV3.lastCue, "dir.ui.slot_select");
+  clearVoices(m);
+
+  m._cachedListenerPose = [0, 0, 0, 0, 0];
+  m._lastListenerPose = [0, 0, 0, 0, 0];
+  m._listenerInitialized = true;
+  m._listenerPoseValid = true;
+  assert.equal(m.playStalkerTelegraph({ x: 4, y: 0, z: 0 }), true);
+  assert.equal(m.getDebugInfo().sfxV3.lastCue, "mob.shadowstalker.telegraph");
+  assert.equal(mocks.getLastPanner().refDistance, 2);
+  assert.equal(mocks.getLastPanner().maxDistance, 26);
+  clearVoices(m);
+
+  assert.equal(m.playCue("mine_stone"), true);
+  assert.equal(m.getDebugInfo().sfxV3.lastCue, "act.mine.stone_hit");
+  clearVoices(m);
+
+  assert.equal(m.consumeEvents([{ cue: "step_grass" }, { cue: "combat_swing" }]), 2);
+  assert.equal(m.getDebugInfo().sfxV3.lastCue, "fx.combat.weapon_swing");
+  clearVoices(m);
+});
+
+await runTest("audio: decoded-first round-robin prevents V3 -> LEG -> V3 oscillation", async () => {
+  const mocks = installAudioMocks({ deferVariantDecodes: true });
+  const m = new SoundMixer("./audio");
+  await m.preloadManifest();
+  await m.preloadSfxV3Manifest();
+  m.initGraph();
+
+  // Seed ONLY take 0 (unflagged) as decoded for dir.ui.click while takes 1..3 remain pending
+  const entry = m.sfxV3Cues.get("dir.ui.click");
+  const take0 = entry.variants[0].path;
+  const take1 = entry.variants[1].path;
+  m.sfxV3Buffers.set(take0, { duration: 0.3, length: 14400, sampleRate: 48000 });
+
+  // Rapid triggers while take1 is still decoding MUST stay on decoded v3 take0 (zero fallback bounce)
+  assert.equal(m.playV3Cue("dir.ui.click", { ignoreCooldown: true }), true);
+  clearVoices(m);
+  assert.equal(m.playV3Cue("dir.ui.click", { ignoreCooldown: true }), true);
+  clearVoices(m);
+  assert.equal(m._sfxV3FallbackPlays, 0);
+  assert.equal(m._sfxV3DecodedPlays, 2);
+  assert.equal(m._sfxV3LastVariantPath, take0);
+
+  // Once sibling decode finishes, next trigger rotates cleanly to take1
+  await sleep(15);
+  mocks.flushDecodes();
+  await sleep(15);
+  assert.equal(m.sfxV3Buffers.has(take1), true);
+  assert.equal(m.playV3Cue("dir.ui.click", { ignoreCooldown: true }), true);
+  assert.equal(m._sfxV3LastVariantPath, take1);
+  assert.equal(m._sfxV3FallbackPlays, 0);
+  clearVoices(m);
+});
+
+await runTest("audio: zero-taper spatial rolloff + manifest bounds on v3 and kernel plans", async () => {
+  installAudioMocks();
+  const m = new SoundMixer("./audio");
+  await m.preloadManifest();
+  await m.preloadSfxV3Manifest();
+  m.initGraph();
+  await m._preloadCoreSfxV3Takes();
+
+  m._cachedListenerPose = [0, 0, 0, 0, 0];
+  m._lastListenerPose = [0, 0, 0, 0, 0];
+  m._listenerInitialized = true;
+  m._listenerPoseValid = true;
+
+  const kPan = m._resolveSpatialPlan(
+    { cueId: "stalker_telegraph", spatial: true, panner: { x: 4, y: 0, z: 0, refDistance: 4.5, maxDistance: 48, rolloffFactor: 0.85 } },
+    false,
+  );
+  assert.equal(kPan.refDistance, 2);
+  assert.equal(kPan.maxDistance, 26);
+
+  assert.equal(m._computeSpatialDistanceTaper({ x: 10, y: 0, z: 0, maxDistance: 26 }), 1.0);
+  const mid = m._computeSpatialDistanceTaper({ x: 22.75, y: 0, z: 0, maxDistance: 26 });
+  assert.ok(mid > 0.45 && mid < 0.55, `expected ~0.5 mid taper, got ${mid}`);
+  assert.equal(m._computeSpatialDistanceTaper({ x: 26, y: 0, z: 0, maxDistance: 26 }), 0.0);
+  assert.equal(m.playStalkerTelegraph({ x: 30, y: 0, z: 0 }), false);
+});
+
+await runTest("audio: high-priority telegraph reservation checked BEFORE category cap + 30ms choke", async () => {
+  const mocks = installAudioMocks();
+  const m = new SoundMixer("./audio");
+  await m.preloadManifest();
+  await m.preloadSfxV3Manifest();
+  m.initGraph();
+  await m._preloadCoreSfxV3Takes();
+
+  // Saturate creature category cap (4 active voices) with low-priority creature idles
+  const idleCues = [
+    "mob.glowsheep.idle",
+    "mob.petalhare.idle",
+    "mob.pinehorn.idle",
+    "mob.moonwisp.idle",
+  ];
+  for (const id of idleCues) {
+    assert.equal(m.playV3Cue(id, { ignoreCooldown: true }), true);
+  }
+  assert.equal(m._sfxV3ActiveByCat.get("creature"), 4);
+
+  // Another low-priority creature idle MUST be blocked by category cap
+  assert.equal(m.playV3Cue("mob.silverwolf.idle", { ignoreCooldown: true }), false);
+
+  // Priority-10 telegraph (also category "creature") MUST bypass soft category cap and preempt with 30ms choke fade
+  m._cachedListenerPose = [0, 0, 0, 0, 0];
+  m._lastListenerPose = [0, 0, 0, 0, 0];
+  m._listenerInitialized = true;
+  m._listenerPoseValid = true;
+  assert.equal(m.playV3Cue("mob.shadowstalker.telegraph", { x: 3, y: 0, z: 0, ignoreCooldown: true }), true);
+  assert.ok(mocks.getChokeRamps() >= 1, "expected 30ms choke fade on preempted voice");
+  clearVoices(m);
+});
+
+await runTest("audio: manifest fetch retries with backoff on transient 503", async () => {
+  installAudioMocks({ failFirstManifest: true });
+  const m = new SoundMixer("./audio");
+  await m.manifestPromise;
+  if (m.sfxV3Promise) await m.sfxV3Promise;
+  assert.equal(m.sfxV3Loaded, false);
+  // Wait for 300ms exponential backoff retry to land automatically
+  await sleep(450);
+  if (m.sfxV3Promise) await m.sfxV3Promise;
+  assert.equal(m.sfxV3Loaded, true);
+  assert.equal(m.sfxV3Cues.size, 206);
+});
+
+// --- Part 2: web/opfs_regions.js verification ---
+
+await runTest("opfs: 2-handle concurrent race serializes cleanly and preserves distinct chunks", async () => {
+  const baseRoot = createMemoryRegionRoot();
+  const write1Entered = createGate();
+  const write1Release = createGate();
+  let calls = 0;
+  const hookedRoot = wrapRootWithHooks(baseRoot, {
+    nextCall: () => ++calls,
+    async onWrite(idx) {
+      if (idx === 1) {
+        write1Entered.open();
+        await write1Release.promise;
+      }
+    },
+  });
+
+  const h1 = await OpfsRegionStore.open("w-rc4-race", { rootHandle: hookedRoot, lockTimeoutMs: 2000, useWebLocks: false });
+  const h2 = await OpfsRegionStore.open("w-rc4-race", { rootHandle: hookedRoot, lockTimeoutMs: 2000, useWebLocks: false });
+
+  const p1 = h1.writeChunk(0, 0, 1n, new Uint8Array([1, 1, 1]));
+  await write1Entered.promise;
+  const p2 = h2.writeChunk(0, 0, 2n, new Uint8Array([2, 2, 2, 2]));
+  const p3 = h2.writeChunk(1, 0, 1n, new Uint8Array([9, 8, 7]));
+  write1Release.open();
+
+  const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
+  assert.equal(r1.status, "durable");
+  assert.equal(r2.status, "durable");
+  assert.equal(r3.status, "durable");
+
+  const c0 = await h1.readChunk(0, 0);
+  const c1 = await h1.readChunk(1, 0);
+  assert.equal(c0.ok, true);
+  assert.equal(c0.revision, 2n);
+  assert.deepEqual(Array.from(c0.bytes), [2, 2, 2, 2]);
+  assert.equal(c1.ok, true);
+  assert.deepEqual(Array.from(c1.bytes), [9, 8, 7]);
+});
+
+await runTest("opfs: pre-close timeout returns structured failure and allows rev 2 to succeed", async () => {
+  const baseRoot = createMemoryRegionRoot();
+  const write1Entered = createGate();
+  const write1Release = createGate();
+  let calls = 0;
+  let aborted = 0;
+  const hookedRoot = wrapRootWithHooks(baseRoot, {
+    nextCall: () => ++calls,
+    async onWrite(idx) {
+      if (idx === 1) {
+        write1Entered.open();
+        await write1Release.promise;
+      }
+    },
+    async onAbort() { aborted++; },
+  });
+
+  const h1 = await OpfsRegionStore.open("w-rc4-preclose", { rootHandle: hookedRoot, lockTimeoutMs: 60, useWebLocks: false });
+  const h2 = await OpfsRegionStore.open("w-rc4-preclose", { rootHandle: hookedRoot, lockTimeoutMs: 500, useWebLocks: false });
+
+  const p1 = h1.writeChunk(0, 0, 1n, new Uint8Array([1, 1]));
+  await write1Entered.promise;
+  const r1 = await p1;
+  assert.equal(r1.status, "failed");
+  assert.equal(r1.reason, "timeout");
+  assert.ok(aborted >= 1, "expected pre-close timeout to abort writable");
+
+  // Rev 2 succeeds cleanly; late-resuming rev 1 cannot overwrite it
+  const r2 = await h2.writeChunk(0, 0, 2n, new Uint8Array([2, 2, 2]));
+  assert.equal(r2.status, "durable");
+  write1Release.open();
+  await sleep(20);
+
+  const check = await h2.readChunk(0, 0);
+  assert.equal(check.ok, true);
+  assert.equal(check.revision, 2n);
+  assert.deepEqual(Array.from(check.bytes), [2, 2, 2]);
+});
+
+await runTest("opfs: close-phase barrier holds lock + waiter-queue timeout yields structured errors", async () => {
+  const baseRoot = createMemoryRegionRoot();
+  const closeEntered = createGate();
+  const closeRelease = createGate();
+  let calls = 0;
+  const hookedRoot = wrapRootWithHooks(baseRoot, {
+    nextCall: () => ++calls,
+    async onClose(idx) {
+      if (idx === 1) {
+        closeEntered.open();
+        await closeRelease.promise;
+      }
+    },
+  });
+
+  const h1 = await OpfsRegionStore.open("w-rc4-close-barrier", { rootHandle: hookedRoot, lockTimeoutMs: 50, useWebLocks: false });
+  const h2 = await OpfsRegionStore.open("w-rc4-close-barrier", { rootHandle: hookedRoot, lockTimeoutMs: 60, useWebLocks: false });
+
+  // Rev 1 enters close() and pauses past 50ms timeout; close barrier MUST keep holding the lock
+  const p1 = h1.writeChunk(0, 0, 1n, new Uint8Array([10, 20]));
+  await closeEntered.promise;
+
+  // Queued waiters MUST time out on queue acquisition with structured error objects (never hang or reject)
+  const [waitWrite, waitRead, waitLoad] = await Promise.all([
+    h2.writeChunk(0, 0, 2n, new Uint8Array([30, 40])),
+    h2.readChunk(0, 0),
+    h2.loadRegion(0, 0),
+  ]);
+  assert.equal(waitWrite.status, "failed");
+  assert.equal(waitWrite.reason, "timeout");
+  assert.equal(waitRead.ok, false);
+  assert.equal(waitRead.reason, "timeout");
+  assert.equal(waitLoad.ok, false);
+  assert.equal(waitLoad.reason, "timeout");
+
+  // Once rev 1's close() settles, rev 1 commits cleanly and subsequent writes/reads succeed without rollback
+  closeRelease.open();
+  const r1 = await p1;
+  assert.equal(r1.status, "durable");
+
+  const r2 = await h2.writeChunk(0, 0, 2n, new Uint8Array([30, 40, 50]));
+  assert.equal(r2.status, "durable");
+  const finalRead = await h2.readChunk(0, 0);
+  assert.equal(finalRead.ok, true);
+  assert.equal(finalRead.revision, 2n);
+  assert.deepEqual(Array.from(finalRead.bytes), [30, 40, 50]);
+});
+
+console.log(`RC4 WEB TEST SUITE PASS: ${results.length}/${results.length} tests passed`);
+for (const name of results) console.log(`  PASS: ${name}`);
+process.exit(0);

@@ -227,6 +227,8 @@ export function normalizeVertexStride11(rawArray, strideHint = 0) {
   return out;
 }
 
+function _cmpDistDesc(a, b) { return b.distSq - a.distSq; }
+
 export class VoxelRenderer {
   constructor(canvas, onContextRestored = null) {
     this.canvas = canvas;
@@ -273,6 +275,9 @@ export class VoxelRenderer {
     this._glassPool = [];
     this._waterChunks = [];
     this._waterPool = [];
+    this._chunkList = [];
+    this._packedList = [];
+    this._cutoutUniformsSynced = false;
     this._viewProj = new Float32Array(16);
     this._invViewProj = new Float32Array(16);
     this._eye = new Float32Array(3);
@@ -280,11 +285,12 @@ export class VoxelRenderer {
     this._heldGearIds = [0, GEAR_GLOVE_ID];
     this._emptySkyInfo = Object.freeze({});
     this._shrineBloomInst = new Float32Array([
-      54.5, 22.2, 54.5, 0.55, 0.0,
-      58.5, 22.2, 54.5, 0.55, 0.0,
-      54.5, 22.2, 58.5, 0.55, 0.0,
-      58.5, 22.2, 58.5, 0.55, 0.0,
+      54.5, 20.0, 54.5, 0.55, 0.0,
+      58.5, 20.0, 54.5, 0.55, 0.0,
+      54.5, 20.0, 58.5, 0.55, 0.0,
+      58.5, 20.0, 58.5, 0.55, 0.0,
     ]);
+    this._shrineBloomActiveInst = new Float32Array(20);
     this._renderStats = {
       drawCalls: 0,
       loadedChunks: 0,
@@ -326,6 +332,9 @@ export class VoxelRenderer {
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.contextLost = true; });
     canvas.addEventListener("webglcontextrestored", () => {
       this.chunks.clear();
+      this._chunkList.length = 0;
+      this.packedSubchunks.clear();
+      this._packedList.length = 0;
       this.totalQuads = this.totalGlassQuads = this.totalCutoutQuads = this.totalSolidBlocks = 0;
       this.viewmodelBlockId = -1;
       this.viewmodelBuf = null;
@@ -445,20 +454,29 @@ void main() {
       if (prev.vao) this.gl.deleteVertexArray(prev.vao);
       if (prev.vbo) this.gl.deleteBuffer(prev.vbo);
       this.packedSubchunks.delete(key);
+      const pidx = this._packedList.indexOf(prev);
+      if (pidx >= 0) {
+        const last = this._packedList.pop();
+        if (pidx < this._packedList.length) this._packedList[pidx] = last;
+      }
     }
     if (!packedBytes || packedBytes.byteLength === 0) return 0;
     const buf = createPackedChunkVao(this.gl, packedBytes);
     if (buf.vertCount > 0) {
-      this.packedSubchunks.set(key, { cx: cx | 0, cy: cy | 0, cz: cz | 0, ...buf });
+      const entry = { cx: cx | 0, cy: cy | 0, cz: cz | 0, ...buf };
+      this.packedSubchunks.set(key, entry);
+      this._packedList.push(entry);
     }
     return buf.vertCount;
   }
   clearPackedSubchunks() {
-    for (const entry of this.packedSubchunks.values()) {
+    for (let i = 0; i < this._packedList.length; i++) {
+      const entry = this._packedList[i];
       if (entry.vao) this.gl.deleteVertexArray(entry.vao);
       if (entry.vbo) this.gl.deleteBuffer(entry.vbo);
     }
     this.packedSubchunks.clear();
+    this._packedList.length = 0;
   }
   setTestMode(enabled) {
     this.testMode = Boolean(enabled);
@@ -848,16 +866,37 @@ void main() {
     const cutoutQuads = Math.floor(cutout.vertCount / 6);
     const quads = mesh.quads ?? Math.floor((solid.vertCount + cutout.vertCount + water.vertCount + glass.vertCount) / 6);
     const solidBlocks = mesh.solidBlocks || 0;
-    this.chunks.set(mesh.idx, { idx: mesh.idx, cx: mesh.cx, cz: mesh.cz, solid, cutout, water, glass, quads, glassQuads, cutoutQuads, solidBlocks });
+    const entry = { idx: mesh.idx, cx: mesh.cx, cz: mesh.cz, solid, cutout, water, glass, quads, glassQuads, cutoutQuads, solidBlocks };
+    this.chunks.set(mesh.idx, entry);
+    if (prev) {
+      const cidx = this._chunkList.indexOf(prev);
+      if (cidx >= 0) this._chunkList[cidx] = entry;
+      else this._chunkList.push(entry);
+    } else {
+      this._chunkList.push(entry);
+    }
     this.totalQuads += quads; this.totalGlassQuads += glassQuads;
     this.totalCutoutQuads += cutoutQuads; this.totalSolidBlocks += solidBlocks;
   }
 
   clearChunks() {
-    for (const e of this.chunks.values()) this._freeEntry(e);
+    for (let i = 0; i < this._chunkList.length; i++) this._freeEntry(this._chunkList[i]);
     this.chunks.clear();
+    this._chunkList.length = 0;
     mc_particles_clear();
     this.totalQuads = this.totalGlassQuads = this.totalCutoutQuads = this.totalSolidBlocks = this.activeParticles = 0;
+  }
+
+  _ensureCutoutProg(viewProj, eye, dayFactor, daylight, sunDir, fogR, fogG, fogB, fogStart, fogEnd, inWater, timeSec) {
+    const gl = this.gl;
+    gl.useProgram(this.chunkCutoutProg);
+    if (!this._cutoutUniformsSynced) {
+      this._uploadChunkCommonUniforms(this.chunkCutoutLoc, viewProj, eye, dayFactor, daylight, sunDir, fogR, fogG, fogB, fogStart, fogEnd, inWater, timeSec);
+      this._cutoutUniformsSynced = true;
+    } else {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
+    }
   }
 
   spawnBreakParticles(bx, by, bz, blockId) { mc_particles_spawn_break(bx, by, bz, blockId | 0, 12); }
@@ -921,17 +960,7 @@ void main() {
     gl.useProgram(this.chunkOpaqueProg);
     this._uploadChunkCommonUniforms(this.chunkOpaqueLoc, viewProj, eye, dayFactor, daylight, sunDir, fogR, fogG, fogB, fogStart, fogEnd, inWater, timeSec);
 
-    let cutoutUniformsSynced = false;
-    const ensureCutoutProg = () => {
-      gl.useProgram(this.chunkCutoutProg);
-      if (!cutoutUniformsSynced) {
-        this._uploadChunkCommonUniforms(this.chunkCutoutLoc, viewProj, eye, dayFactor, daylight, sunDir, fogR, fogG, fogB, fogStart, fogEnd, inWater, timeSec);
-        cutoutUniformsSynced = true;
-      } else {
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.atlasTex);
-      }
-    };
+    this._cutoutUniformsSynced = false;
 
     const maxDistSq = (Math.max(40, this.renderDistance) + 24) ** 2;
     const cutoutChunks = this._cutoutChunks;
@@ -944,7 +973,9 @@ void main() {
     solidChunks.length = 0;
     let glassCount = 0, waterCount = 0;
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
-    for (const c of this.chunks.values()) {
+    const chunkList = this._chunkList;
+    for (let ci = 0; ci < chunkList.length; ci++) {
+      const c = chunkList[ci];
       const distSq = (c.cx * 16 + 8 - eye[0]) ** 2 + (c.cz * 16 + 8 - eye[2]) ** 2;
       if (distSq > maxDistSq || !mc_chunk_visible(c.cx, c.cz, 0, 48)) continue;
       if (c.solid.vertCount > 0) { gl.bindVertexArray(c.solid.vao); gl.drawArrays(gl.TRIANGLES, 0, c.solid.vertCount); renderedVerts += c.solid.vertCount; drawCalls++; solidChunks.push(c); }
@@ -966,7 +997,7 @@ void main() {
     }
     gl.disable(gl.CULL_FACE);
     if (cutoutChunks.length > 0) {
-      ensureCutoutProg();
+      this._ensureCutoutProg(viewProj, eye, dayFactor, daylight, sunDir, fogR, fogG, fogB, fogStart, fogEnd, inWater, timeSec);
       gl.uniform1f(this.chunkCutoutLoc.passMode, 4.0);
       for (let i = 0; i < cutoutChunks.length; i++) {
         const c = cutoutChunks[i];
@@ -1082,7 +1113,7 @@ void main() {
         const [cx, cy, cz] = Array.isArray(mining?.pos) ? mining.pos : [state.bx, state.by, state.bz];
         gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2.0, -2.0);
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-        ensureCutoutProg();
+        this._ensureCutoutProg(viewProj, eye, dayFactor, daylight, sunDir, fogR, fogG, fogB, fogStart, fogEnd, inWater, timeSec);
         gl.uniformMatrix4fv(this.chunkCutoutLoc.viewProj, false, mc_model_mvp_mat4(cx, cy, cz));
         gl.uniform1f(this.chunkCutoutLoc.passMode, 5.0);
         const cb = this.crackStageBufs[crackStage - 1];
@@ -1125,11 +1156,11 @@ void main() {
       gl.disable(gl.BLEND);
     }
 
-    // Passes 7 & 8: Back-to-Front Blended Glass & Water Chunks (zero per-frame array allocations)
+    // Passes 7 & 8: Back-to-Front Blended Glass & Water Chunks (zero per-frame array/closure allocations)
     if (glassChunks.length > 0) {
-      glassChunks.sort((a, b) => b.distSq - a.distSq);
+      glassChunks.sort(_cmpDistDesc);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      ensureCutoutProg();
+      this._ensureCutoutProg(viewProj, eye, dayFactor, daylight, sunDir, fogR, fogG, fogB, fogStart, fogEnd, inWater, timeSec);
       gl.uniformMatrix4fv(this.chunkCutoutLoc.viewProj, false, viewProj);
       gl.uniform1f(this.chunkCutoutLoc.passMode, 2.0);
       for (let i = 0; i < glassChunks.length; i++) {
@@ -1139,9 +1170,9 @@ void main() {
       gl.depthMask(true); gl.disable(gl.BLEND);
     }
     if (waterChunks.length > 0) {
-      waterChunks.sort((a, b) => b.distSq - a.distSq);
+      waterChunks.sort(_cmpDistDesc);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      ensureCutoutProg();
+      this._ensureCutoutProg(viewProj, eye, dayFactor, daylight, sunDir, fogR, fogG, fogB, fogStart, fogEnd, inWater, timeSec);
       gl.uniformMatrix4fv(this.chunkCutoutLoc.viewProj, false, viewProj);
       gl.uniform1f(this.chunkCutoutLoc.passMode, 1.0);
       for (let i = 0; i < waterChunks.length; i++) {
@@ -1153,12 +1184,14 @@ void main() {
 
     // Optional v3 Packed-Vertex Terrain Pass (`SC3-B-004`, before Pass 9 depth clear)
     let packedDrawCalls = 0;
-    if (this.usePackedVertices && this.packedSubchunks.size > 0 && this.chunkPackedProg) {
+    const packedList = this._packedList;
+    if (this.usePackedVertices && packedList.length > 0 && this.chunkPackedProg) {
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
       gl.useProgram(this.chunkPackedProg);
       gl.uniformMatrix4fv(this.chunkPackedLoc.viewProj, false, viewProj);
       gl.uniform1f(this.chunkPackedLoc.daylight, daylight);
-      for (const sub of this.packedSubchunks.values()) {
+      for (let pi = 0; pi < packedList.length; pi++) {
+        const sub = packedList[pi];
         if (!sub.vao || sub.vertCount <= 0) continue;
         gl.uniform3f(this.chunkPackedLoc.u_subchunkOrigin, sub.cx * 16.0, sub.cy * 16.0, sub.cz * 16.0);
         gl.bindVertexArray(sub.vao);
@@ -1222,9 +1255,23 @@ void main() {
           if (d2 > 0) bloomProgBound = true;
           drawCalls += d2;
         }
-        // 1 instanced draw call for luminous Moonstone Shrine beacon emitters (thresholded >= 0.85)
+        // 1 instanced draw call for intact Moonstone Shrine beacon emitters (Y=20.0, hides mined pillars)
         const shrineMesh = this._moonglowMesh(2);
-        if (shrineMesh.vertCount > 0) {
+        const pillarMask = typeof state.shrinePillarMask === "number" ? (state.shrinePillarMask | 0) : 0xF;
+        let activePillars = 0;
+        if (shrineMesh.vertCount > 0 && pillarMask !== 0) {
+          const src = this._shrineBloomInst;
+          const dst = this._shrineBloomActiveInst;
+          for (let pi = 0; pi < 4; pi++) {
+            if ((pillarMask & (1 << pi)) !== 0) {
+              const so = pi * 5, d = activePillars * 5;
+              dst[d] = src[so]; dst[d + 1] = src[so + 1]; dst[d + 2] = src[so + 2];
+              dst[d + 3] = src[so + 3]; dst[d + 4] = src[so + 4];
+              activePillars++;
+            }
+          }
+        }
+        if (activePillars > 0) {
           if (!bloomProgBound) {
             gl.useProgram(this.gearProg);
             gl.uniform1i(this.gearLoc.held, 0);
@@ -1236,8 +1283,8 @@ void main() {
           }
           gl.bindVertexArray(shrineMesh.vao);
           gl.bindBuffer(gl.ARRAY_BUFFER, shrineMesh.instVbo);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, this._shrineBloomInst);
-          gl.drawArraysInstanced(gl.TRIANGLES, 0, shrineMesh.vertCount, 4);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, this._shrineBloomActiveInst, 0, activePillars * 5);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, shrineMesh.vertCount, activePillars);
           drawCalls++;
         }
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1297,8 +1344,8 @@ void main() {
         const vmSpec = BLOCK_FACE_TILES[heldBlockId] || BLOCK_FACE_TILES[1];
         gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
         if (vmSpec.translucent) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
-        ensureCutoutProg();
-        cutoutUniformsSynced = false;
+        this._ensureCutoutProg(viewProj, eye, dayFactor, daylight, sunDir, fogR, fogG, fogB, fogStart, fogEnd, inWater, timeSec);
+        this._cutoutUniformsSynced = false;
         gl.uniformMatrix4fv(this.chunkCutoutLoc.viewProj, false, mc_viewmodel_mvp_mat4(aspect, opts.bobX || 0, opts.bobY || 0, opts.swingProgress || 0, opts.slotPop || 0));
         gl.uniform3f(this.chunkCutoutLoc.camPos, 0, 0, 0);
         gl.uniform1f(this.chunkCutoutLoc.dayFactor, Math.max(0.35, dayFactor));

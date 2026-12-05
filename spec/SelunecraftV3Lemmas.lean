@@ -824,7 +824,8 @@ theorem duplicate_transition_on_load_breaks_roundtrip (c : WorldClock) :
 -- =========================================================================
 -- 5. SC3-A-002: Pure Column-Noise Determinism & Order Independence
 --    Exact UInt64 transcription of `games/selunecraft/src/world/noise.mbt:39-56`
---    (`splitmix64`, `hash2d_u64`, `hash3d_u64`) and `chunk_digest.mbt:67-71`.
+--    (`splitmix64`, `hash2d_u64`, `hash3d_u64`) and
+--    `games/selunecraft/src/world/chunk_digest.mbt:154-174` (`effective_seed`).
 -- =========================================================================
 
 /-- Exact `UInt64` SplitMix64 mixer matching `games/selunecraft/src/world/noise.mbt:39-44`. -/
@@ -844,22 +845,34 @@ def hash3d_u64 (seed : UInt64) (x y z : Int) : UInt64 :=
   let h1 := hash2d_u64 seed x z
   splitmix64 (h1 ^^^ (UInt64.ofInt y * 0xBF58476D1CE4E5B9))
 
-def GEN_VERSION_V3 : UInt32 := 1
+def GEN_VERSION_V3 : Int32 := 1
 
 /-- Exact `effective_seed` matching `games/selunecraft/src/world/chunk_digest.mbt:154-174`:
     returns `seed` directly on the default v3 builtin pack fast path
     (`gen_version = GEN_VERSION_V3 ∧ is_default_pack = true`), and otherwise mixes
-    `(seed, gen_version, pack_digest_lo)` through `splitmix64`. -/
-def effective_seed (seed : UInt64) (gen_version : UInt32) (pack_digest_lo : UInt64)
+    `(seed, sign_extend_i32_to_u64 gen_version, pack_digest_lo)` through `splitmix64`
+    (`self.generator_version.to_int64().reinterpret_as_uint64()` in `chunk_digest.mbt:171`). -/
+def effective_seed (seed : UInt64) (gen_version : Int32) (pack_digest_lo : UInt64)
     (is_default_pack : Bool) : UInt64 :=
   if gen_version == GEN_VERSION_V3 && is_default_pack then
     seed
   else
-    splitmix64 (seed ^^^ (gen_version.toUInt64 * 0x9E3779B97F4A7C15) ^^^ pack_digest_lo)
+    splitmix64 (seed ^^^ (gen_version.toInt64.toUInt64 * 0x9E3779B97F4A7C15) ^^^ pack_digest_lo)
+
+private theorem int32_neg1_sign_extends :
+    (-1 : Int32).toInt64.toUInt64 = 0xFFFFFFFFFFFFFFFF := by
+  decide
+
+/-- SC3-A-002 default fast-path theorem matching `games/selunecraft/src/world/chunk_digest.mbt:156-163`:
+    on the v3 default pack (`gen_version = GEN_VERSION_V3`, `is_default_pack = true`),
+    `effective_seed` returns `seed` unchanged without mixing `pack_digest_lo`. -/
+theorem effective_seed_default_fast_path (seed pack_digest_lo : UInt64) :
+    effective_seed seed GEN_VERSION_V3 pack_digest_lo true = seed := by
+  rfl
 
 /-- Pure column-noise hash keyed strictly by `(seed, gen_version, pack_digest_lo, is_default_pack, wx, wz)`,
     combining `chunk_digest.mbt:154-174` (`effective_seed`) with `noise.mbt:47-50` (`hash2d_u64`). -/
-def column_noise (seed : UInt64) (gen_version : UInt32) (pack_digest_lo : UInt64)
+def column_noise (seed : UInt64) (gen_version : Int32) (pack_digest_lo : UInt64)
     (is_default_pack : Bool) (wx wz : Int) : UInt64 :=
   hash2d_u64 (effective_seed seed gen_version pack_digest_lo is_default_pack) wx wz
 
@@ -1003,7 +1016,7 @@ theorem chunk_gen_order_independent {α β : Type} [DecidableEq α]
     `(seed, gen_version, pack_digest_lo, is_default_pack, wx, wz)` inputs always produce
     bit-identical `UInt64` outputs on the exact `chunk_digest.mbt` + `noise.mbt` kernel. -/
 theorem column_noise_deterministic
-    (s1 s2 : UInt64) (v1 v2 : UInt32) (p1 p2 : UInt64) (d1 d2 : Bool) (x1 x2 z1 z2 : Int)
+    (s1 s2 : UInt64) (v1 v2 : Int32) (p1 p2 : UInt64) (d1 d2 : Bool) (x1 x2 z1 z2 : Int)
     (hs : s1 = s2) (hv : v1 = v2) (hp : p1 = p2) (hd : d1 = d2) (hx : x1 = x2) (hz : z1 = z2) :
     column_noise s1 v1 p1 d1 x1 z1 = column_noise s2 v2 p2 d2 x2 z2 := by
   subst hs; subst hv; subst hp; subst hd; subst hx; subst hz; rfl
@@ -1011,7 +1024,7 @@ theorem column_noise_deterministic
 /-- SC3-A-002 column-noise request-order independence: generating columns in any
     two request orders `xs` and `ys` yields identical `UInt64` `column_noise` for every shared `(wx, wz)`. -/
 theorem column_noise_order_independent
-    (seed : UInt64) (gen_version : UInt32) (pack_digest_lo : UInt64) (is_default_pack : Bool)
+    (seed : UInt64) (gen_version : Int32) (pack_digest_lo : UInt64) (is_default_pack : Bool)
     (xs ys : List (Int × Int)) (coord : Int × Int)
     (hx : coord ∈ xs) (hy : coord ∈ ys) :
     lookup_assoc (xs.map (fun c => (c, column_noise seed gen_version pack_digest_lo is_default_pack c.1 c.2))) coord =
@@ -1098,6 +1111,7 @@ end SelunecraftV3Lemmas
 #print axioms SelunecraftV3Lemmas.clock_tick_midnight_only
 #print axioms SelunecraftV3Lemmas.phase_16_midnights_witness
 #print axioms SelunecraftV3Lemmas.duplicate_transition_on_load_breaks_roundtrip
+#print axioms SelunecraftV3Lemmas.effective_seed_default_fast_path
 #print axioms SelunecraftV3Lemmas.splitmix64_injective
 #print axioms SelunecraftV3Lemmas.lookup_assoc_map_eq
 #print axioms SelunecraftV3Lemmas.chunk_gen_order_independent

@@ -233,15 +233,23 @@ pub fn ChunkStreamer::is_dirty(
 
 ///|
 ///|
+/// Returns the number of live, unloaded pending chunk loads (excluding any stale entries).
 pub fn ChunkStreamer::pending_load_count(self : ChunkStreamer) -> Int32 {
-  self.pending_loads.length()
+  let mut count = 0
+  for key, res in self.pending_loads {
+    match self.entries.get(key) {
+      Some(entry) if !entry.loaded && entry.residency == res => count += 1
+      _ => ()
+    }
+  }
+  count
 }
 
 ///|
 /// Drains up to `max_count` queued chunk loads ordered **nearest-first** by
 /// squared distance to the latest player chunk (`last_player`), breaking ties
-/// deterministically by coordinate order (`SC3-A-016`). Uses O(1) map updates
-/// with zero O(n) front-shift overhead.
+/// deterministically by coordinate order (`SC3-A-016`). Enqueue/cancel are O(1)
+/// map updates and drain sorts the pending set nearest-first.
 pub fn ChunkStreamer::drain_pending_loads(
   self : ChunkStreamer,
   max_count : Int32,
