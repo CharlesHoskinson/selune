@@ -65,8 +65,8 @@ verifications on the merged upstream base measured these mean wall times:
 | Native path | Mean wall time per 20 verifications |
 | --- | ---: |
 | Naive Lean affine, extended Euclid inverse | 765.6 ms |
-| Lean Jacobian, `Nat.powMod` inverse | 55.9 ms |
 | Naive MoonBit unbounded `BigInt` oracle | 438.1 ms |
+| Lean Jacobian, `Nat.powMod` inverse | 55.9 ms |
 | Optimized Silverfire MoonBit core verifier | 4.2 ms |
 
 Each path accepted the pinned vector and rejected the modified digest. These
@@ -98,11 +98,11 @@ measured:
 
 | Native executable path | Mean wall time per 20 verifications |
 | --- | ---: |
+| Naive MoonBit `BigInt` oracle | 441.7 ms |
 | Lean affine | 234.1 ms |
 | Lean Jacobian | 56.0 ms |
 | Lean joint loop | 36.2 ms |
 | Lean four-way GLV | 26.3 ms |
-| Naive MoonBit `BigInt` oracle | 441.7 ms |
 | Optimized Silverfire MoonBit core verifier | 4.9 ms |
 
 These are process-level timings for different implementations, with no
