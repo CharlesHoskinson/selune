@@ -51,6 +51,12 @@ pub const DEFAULT_PRE_COMMIT_DEADLINE_MS : Int64 = 15000L
 pub const DEFAULT_MAX_WAITERS : Int = 64
 
 ///|
+pub const DEFAULT_APP_NAMESPACE : String = "jenevelle-opfs"
+
+///|
+pub const DEFAULT_REVISION_CEILING : Int = 2147483647
+
+///|
 #derive(Eq, @debug.Debug)
 pub(all) struct ChunkCoord {
   cx : Int
@@ -90,6 +96,7 @@ pub(all) enum OpfsError {
   ReadbackMismatch(String)
   CorruptRegion(String)
   AuthorityUnavailable(String)
+  RevisionExhausted(UInt64)
   IoFailure(String)
   UnsupportedTarget(String)
 }
@@ -115,6 +122,28 @@ pub(all) struct QuarantinedSlot {
 }
 
 ///|
+/// Whole-region quarantine record captured when a region file's header itself
+/// is truncated or corrupt, allowing clean rewrite while preserving raw bytes.
+#derive(Eq, @debug.Debug)
+pub(all) struct WholeRegionQuarantine {
+  rx : Int
+  rz : Int
+  raw_bytes : Bytes
+  reason : String
+}
+
+///|
+/// Snapshot preserved on `RejectedConflict` so local & durable bytes can be reconciled.
+#derive(Eq, @debug.Debug)
+pub(all) struct ConflictSnapshot {
+  cx : Int
+  cz : Int
+  disk_revision : UInt64
+  disk_payload : Bytes
+  local_payload : Bytes
+}
+
+///|
 #derive(Eq, @debug.Debug)
 pub(all) struct DecodedRegion {
   rx : Int
@@ -135,6 +164,7 @@ pub(all) enum ChunkReadOutcome {
 #derive(Eq, @debug.Debug)
 pub(all) enum ChunkWriteOutcome {
   Durable(revision~ : UInt64, unchanged~ : Bool)
+  Unsaved(revision~ : UInt64, unchanged~ : Bool)
   RejectedStale(durable_revision~ : UInt64)
   RejectedConflict(durable_revision~ : UInt64)
   Failed(OpfsError)

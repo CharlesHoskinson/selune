@@ -109,18 +109,17 @@ test "SWB3-050 monotonic 4000ms deadline settlement and late reply rejection" {
   assert_eq(pool.tick().length(), 0)
   assert_eq(pool.in_flight_count(), 1)
 
-  // At 4000 ms, request settles ONCE with TimedOut and releases capacity.
+  // At 4000 ms, request settles ONCE with TimedOut, automatically requeues via
+  // handle_key_failure (zero permanent terrain holes!), and immediately reuses the slot.
   mock.advance_ms(1L)
   let s1 = pool.tick()
-  assert_eq(s1, [TimedOut(first_tag, false)])
-  assert_eq(pool.in_flight_count(), 0)
-
-  // Re-enqueue replacement on the freed slot and deliver LATE reply for first_tag.
-  assert_eq(pool.enqueue_chunk(3, 4, 10UL, 42, 0, 1), Ok(true))
+  assert_eq(s1, [TimedOut(first_tag, false), Requeued(first_tag, 1)])
+  assert_eq(pool.take_requeue_keys(), [({ cx: 3, cz: 4 }, 10UL)])
   assert_eq(pool.in_flight_count(), 1)
   let second_tag = mock.posted_requests()[1].tag
   assert_true(second_tag.req_id != first_tag.req_id)
 
+  // Deliver LATE reply for first_tag -> discarded as stale without corrupting retry.
   mock.deliver_valid_chunk(first_tag.worker_gen, first_tag)
   let s2 = pool.tick()
   assert_true(s2.length() == 1 && s2[0] is DiscardedStale(_, _))
@@ -135,28 +134,60 @@ test "SWB3-050 monotonic 4000ms deadline settlement and late reply rejection" {
 }
 
 ///|
+test "SWB3-048 Starting handshake 4000ms deadline latches Unavailable and fences late handshake" {
+  let mock = MockWorkerPort::new(auto_handshake=false)
+  let pool = WorkerPool::new(mock, valid_test_config())
+  assert_eq(pool.start(), Ok(()))
+  assert_eq(pool.lifecycle(), Starting)
+  assert_eq(pool.enqueue_chunk(7, 8, 1UL, 42, 0, 1), Ok(true))
+
+  // At 3999 ms, still waiting for startup handshake.
+  mock.advance_ms(3999L)
+  let _ = pool.tick()
+  assert_eq(pool.lifecycle(), Starting)
+
+  // At 4000 ms, silent worker latches Unavailable, terminates gen 1, and serves bounded dead fallback.
+  mock.advance_ms(1L)
+  let _ = pool.tick()
+  assert_true(pool.lifecycle() is Unavailable(_))
+  assert_eq(mock.terminated_generations(), [1U])
+  let fb = pool.take_dead_worker_fallbacks(4)
+  assert_eq(fb.length(), 1)
+  assert_eq(fb[0].cx, 7)
+
+  // Late handshake from old terminated gen 1 cannot flip Unavailable back to Ready.
+  mock.deliver_handshake(1U, {
+    abi_version: WORKER_ABI_VERSION,
+    module_id: "selunecraft_worker",
+    bundle_digest: "sha256-test-digest-v3",
+    schema_version: WORKER_SCHEMA_VERSION,
+  })
+  let _ = pool.tick()
+  assert_true(pool.lifecycle() is Unavailable(_))
+}
+
+///|
 test "SWB3-051 two timeouts + valid reply resets streak; three consecutive timeouts latches Unavailable and drains" {
   let mock = MockWorkerPort::new()
   let pool = WorkerPool::new(mock, valid_test_config())
   assert_eq(pool.start(), Ok(()))
   let _ = pool.tick()
 
-  // Two consecutive timeouts -> still Ready.
+  // Two consecutive timeouts -> still Ready (same key auto-requeued).
   assert_eq(pool.enqueue_chunk(0, 0, 1UL, 42, 0, 1), Ok(true))
   mock.advance_ms(4000L)
   let _ = pool.tick()
   assert_eq(pool.consecutive_timeouts(), 1)
   assert_eq(pool.lifecycle(), Ready)
 
-  assert_eq(pool.enqueue_chunk(0, 1, 1UL, 42, 0, 1), Ok(true))
+  // 2nd timeout hits the auto-requeued (0,0) at +4000ms -> still Ready.
   mock.advance_ms(4000L)
   let _ = pool.tick()
   assert_eq(pool.consecutive_timeouts(), 2)
   assert_eq(pool.lifecycle(), Ready)
 
-  // One valid reply resets streak to 0!
-  assert_eq(pool.enqueue_chunk(0, 2, 1UL, 42, 0, 1), Ok(true))
-  let ok_tag = mock.posted_requests()[2].tag
+  // One valid reply for the 3rd attempt of (0,0) resets streak to 0!
+  let ok_tag = mock.posted_requests()[mock.posted_requests().length() - 1].tag
   mock.deliver_valid_chunk(ok_tag.worker_gen, ok_tag)
   let _ = pool.tick()
   assert_eq(pool.consecutive_timeouts(), 0)
@@ -168,13 +199,11 @@ test "SWB3-051 two timeouts + valid reply resets streak; three consecutive timeo
   let _ = pool.tick()
   assert_eq(pool.consecutive_timeouts(), 1)
 
-  assert_eq(pool.enqueue_chunk(1, 1, 1UL, 42, 0, 1), Ok(true))
   mock.advance_ms(4000L)
   let _ = pool.tick()
   assert_eq(pool.consecutive_timeouts(), 2)
 
-  // Start 3rd job at t, start 4th job at t+1000 so 4th is still outstanding when 3rd hits deadline.
-  assert_eq(pool.enqueue_chunk(1, 2, 1UL, 42, 0, 1), Ok(true))
+  // Auto-requeued (1,0) is already running at t; start (1,3) at t+1000 so (1,3) is still outstanding when (1,0) hits 3rd timeout.
   mock.advance_ms(1000L)
   assert_eq(pool.enqueue_chunk(1, 3, 1UL, 42, 0, 1), Ok(true))
   assert_eq(pool.in_flight_count(), 2)
@@ -187,6 +216,10 @@ test "SWB3-051 two timeouts + valid reply resets streak; three consecutive timeo
   assert_true(pool.lifecycle() is Unavailable(_))
   assert_eq(pool.in_flight_count(), 0)
   assert_eq(mock.terminated_generations(), [1U])
+  // Both timed-out (1,0) and drained (1,3) are surfaced in requeue_keys + pending_queue (0 terrain holes!).
+  assert_true(pool.take_requeue_keys().length() >= 2)
+  let drained_fb = pool.take_dead_worker_fallbacks(4)
+  assert_eq(drained_fb.length(), 2)
 
   // Posting to dead worker returns Err(WorkerUnavailable) and bounded dead fallback works.
   assert_true(pool.enqueue_chunk(2, 0, 1UL, 42, 0, 1) is Err(WorkerUnavailable(_)))

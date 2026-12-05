@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'" />
   <title>SelûneCraft v3 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>
   <link rel="icon" type="image/png" href="../assets/selunecraft-icon.png" />
   <link rel="stylesheet" href="./styles.css?v=20261205v3" />
 </head>
 <body>
-  <canvas id="gl-canvas" tabindex="-1" aria-label="SelûneCraft v2 3D Voxel Viewport"></canvas>
+  <canvas id="gl-canvas" tabindex="-1" aria-label="SelûneCraft v3 3D Voxel Viewport"></canvas>
 
   <!-- Underwater aquamarine veil (driven strictly by camera eye_in_water) -->
   <div id="underwater-veil" class="underwater-veil hidden" aria-hidden="true"></div>
@@ -65,7 +65,7 @@
         <circle cx="43" cy="34" r="2.2" fill="#38BDF8" />
       </svg>
       <span class="brand-wordmark">SELÛNECRAFT</span>
-      <span id="hud-brand-tag" class="brand-tag">v2 · MoonBit</span>
+      <span id="hud-brand-tag" class="brand-tag">v3 · MoonBit</span>
     </div>
     <div class="hud-grid">
       <span class="lbl">FPS</span><span id="hud-fps" class="val val-moonglow">--</span>
@@ -102,8 +102,8 @@
         <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.5L13 6M13 2.5V6H9.5" /></svg>
         <span>Seed</span> <kbd>R</kbd>
       </button>
-      <button id="btn-toggle-v3" class="hud-pill" type="button" aria-pressed="false" title="Toggle Infinite v3 World Mode">
-        <span>World: v2</span>
+      <button id="btn-toggle-v3" class="hud-pill" type="button" aria-pressed="true" title="Toggle Infinite v3 World Mode">
+        <span>World: v3 Infinite</span>
       </button>
       <button id="btn-enable-music" class="hud-pill hud-pill-music needs-music" type="button" title="Enable or retry soundtrack (U)">
         <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 12.2a1.8 1.8 0 1 1-1.8-1.8 1.8 1.8 0 0 1 1.8 1.8zm0 0V4l7-1.5v8.2m0 0a1.8 1.8 0 1 1-1.8-1.8 1.8 1.8 0 0 1 1.8 1.8z" /></svg>
@@ -312,15 +312,15 @@
       <img
         class="title-logo"
         src="../assets/selunecraft-v2-keyart.png"
-        alt="SelûneCraft v2 — Moonstone Shrine &amp; Astral Biomes"
+        alt="SelûneCraft v3 — Moonstone Shrine &amp; Astral Biomes"
         width="360"
         height="240"
         decoding="async"
       />
 
-      <h1 id="overlay-heading" class="title-heading">SELÛNECRAFT v2</h1>
+      <h1 id="overlay-heading" class="title-heading">SELÛNECRAFT v3</h1>
       <p class="title-sub">
-        MoonBit 1.0 RC1 Survival &amp; Creative Engine &middot; 9-Pass WebGL2 &middot; 26-Cue Spatial Audio
+        MoonBit 1.0 RC1 Survival &amp; Creative Engine &middot; Jenevelle v3 WebGL2 &middot; Spatial Audio
       </p>
 
       <!-- World Creation Panel (4 Seed Presets + Survival/Creative + Moonmeadow/Astral) -->

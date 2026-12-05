@@ -93,7 +93,9 @@ pub(all) struct AudioTelemetry {
 pub struct BrowserMediaDeckPort {
   // private fields
 }
+pub fn BrowserMediaDeckPort::attach_v3_bridge(Self, WasmMediaV3Bridge) -> Unit
 pub fn BrowserMediaDeckPort::bootstrap(Self, Int32, @arena.StagingArena) -> Unit
+pub fn BrowserMediaDeckPort::has_v3_bridge(Self) -> Bool
 pub fn BrowserMediaDeckPort::is_bootstrapped(Self) -> Bool
 pub fn BrowserMediaDeckPort::new_headless() -> Self
 pub impl MediaDeckPort for BrowserMediaDeckPort
@@ -101,7 +103,9 @@ pub impl MediaDeckPort for BrowserMediaDeckPort
 pub struct BrowserWebAudioPort {
   // private fields
 }
+pub fn BrowserWebAudioPort::attach_v3_bridge(Self, WasmAudioV3Bridge) -> Unit
 pub fn BrowserWebAudioPort::bootstrap(Self, Int32, @arena.StagingArena) -> Unit
+pub fn BrowserWebAudioPort::has_v3_bridge(Self) -> Bool
 pub fn BrowserWebAudioPort::is_bootstrapped(Self) -> Bool
 pub fn BrowserWebAudioPort::new_headless() -> Self
 pub impl WebAudioPort for BrowserWebAudioPort
@@ -188,6 +192,8 @@ pub struct MockWebAudioPort {
   started_voices : Array[RecordedVoiceStart]
   choke_ramps : Array[RecordedChokeRamp]
   pending_decodes : Array[PendingMockDecode]
+  fetched_urls : Array[(String, String)]
+  voice_gain_updates : Array[(VoiceNodeHandle, Double, Double)]
   // private fields
 }
 pub fn MockWebAudioPort::advance_time(Self, Double) -> Unit
@@ -206,9 +212,12 @@ pub impl WebAudioPort for MockWebAudioPort
 pub struct OstCrossfadeDirector[M] {
   // private fields
 }
+pub fn[M] OstCrossfadeDirector::active_track(Self[M]) -> String
+pub fn[M] OstCrossfadeDirector::base_volume(Self[M]) -> Double
 pub fn[M : MediaDeckPort] OstCrossfadeDirector::dispose(Self[M]) -> Unit
 pub fn[M : MediaDeckPort] OstCrossfadeDirector::init_decks(Self[M], ContextHandle) -> Result[Unit, AudioError]
 pub fn[M] OstCrossfadeDirector::new(M, base_volume? : Double) -> Self[M]
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::set_volume(Self[M], Double, Double) -> Unit
 pub fn[M : MediaDeckPort] OstCrossfadeDirector::switch_track(Self[M], String, String, Bool, Double, (Result[Unit, AudioError]) -> Unit) -> AbortHandle
 pub fn[M : MediaDeckPort] OstCrossfadeDirector::tick(Self[M], Double) -> OstCrossfadeSample
 
@@ -329,14 +338,59 @@ pub(all) struct VoiceNodeHandle {
   gen : Int32
 }
 
+pub(all) struct WasmAudioV3Bridge {
+  audio_ctx_create : (Int32) -> Int32
+  audio_ctx_resume : (Int32, Int32, (Int32) -> Unit, (Int32) -> Unit) -> Int32
+  audio_ctx_suspend : (Int32, Int32, (Int32) -> Unit, (Int32) -> Unit) -> Int32
+  audio_ctx_close : (Int32, Int32) -> Unit
+  audio_ctx_state : (Int32, Int32) -> Int32
+  audio_ctx_current_time : (Int32, Int32) -> Double
+  audio_ctx_decode_arena : (Int32, Int32, Int32, Int32, (Int32) -> Unit, (Int32) -> Unit) -> Int32
+  audio_fetch_decode_arena : (Int32, Int32, Int32, Int32, (Int32) -> Unit, (Int32) -> Unit) -> Int32
+  audio_create_gain : (Int32, Int32) -> Int32
+  audio_create_buffer_source : (Int32, Int32) -> Int32
+  audio_create_panner : (Int32, Int32) -> Int32
+  audio_node_connect : (Int32, Int32, Int32) -> Int32
+  audio_node_disconnect : (Int32, Int32) -> Unit
+  audio_param_set_value : (Int32, Int32, Int32, Double) -> Int32
+  audio_param_set_value_at_time : (Int32, Int32, Int32, Double, Double) -> Int32
+  audio_param_linear_ramp : (Int32, Int32, Int32, Double, Double) -> Int32
+  audio_param_cancel_scheduled : (Int32, Int32, Int32, Double) -> Int32
+  audio_source_set_buffer : (Int32, Int32, Int32) -> Int32
+  audio_source_set_loop : (Int32, Int32, Int32) -> Int32
+  audio_source_start : (Int32, Int32, Double) -> Int32
+  audio_source_stop : (Int32, Int32, Double) -> Int32
+  audio_source_on_ended : (Int32, Int32, () -> Unit) -> Int32
+  audio_listener_set_pose_arena : (Int32, Int32, Int32) -> Int32
+  handle_release : (Int32, Int32) -> Unit
+}
+
+pub(all) struct WasmMediaV3Bridge {
+  media_audio_create : (Int32) -> Int32
+  media_audio_set_src_arena : (Int32, Int32, Int32, Int32) -> Int32
+  media_audio_set_loop : (Int32, Int32, Int32) -> Int32
+  media_audio_set_volume : (Int32, Int32, Double) -> Int32
+  media_audio_play : (Int32, Int32, (Int32) -> Unit, (Int32) -> Unit) -> Int32
+  media_audio_pause : (Int32, Int32) -> Unit
+  media_audio_current_time : (Int32, Int32) -> Double
+  handle_release : (Int32, Int32) -> Unit
+}
+
 pub struct WebAudioMixer[P] {
   // private fields
 }
 pub fn[P : WebAudioPort] WebAudioMixer::advance_world_epoch(Self[P]) -> Int32
 pub fn[P] WebAudioMixer::context_handle(Self[P]) -> ContextHandle?
+pub fn[P : WebAudioPort] WebAudioMixer::current_time_sec(Self[P]) -> Double
 pub fn[P : WebAudioPort] WebAudioMixer::decode_take(Self[P], String, Bytes, (Result[BufferHandle, AudioError]) -> Unit) -> AbortHandle
 pub fn[P : WebAudioPort] WebAudioMixer::dispose(Self[P]) -> Unit
+pub fn[P : WebAudioPort] WebAudioMixer::fetch_and_decode_take(Self[P], String, String, (Result[BufferHandle, AudioError]) -> Unit) -> AbortHandle
+pub fn[P] WebAudioMixer::has_decoded_take(Self[P], String) -> Bool
+pub fn[P] WebAudioMixer::is_decoding_take(Self[P], String) -> Bool
+pub fn[P] WebAudioMixer::live_ambient_volume(Self[P]) -> Double
+pub fn[P] WebAudioMixer::live_sfx_volume(Self[P]) -> Double
 pub fn[P] WebAudioMixer::load_manifest(Self[P], SoundBankManifest) -> Result[Unit, AudioError]
+pub fn[P] WebAudioMixer::lookup_cue(Self[P], String) -> CueSpec?
 pub fn[P] WebAudioMixer::new(P, decode_cache_max_bytes? : Int32) -> Self[P]
 pub fn[P] WebAudioMixer::phase(Self[P]) -> AudioContextPhase
 pub fn[P : WebAudioPort] WebAudioMixer::play(Self[P], PlayRequest) -> VoiceAdmitDecision
@@ -344,7 +398,10 @@ pub fn[P] WebAudioMixer::register_cue(Self[P], CueSpec) -> Unit
 pub fn[P : WebAudioPort] WebAudioMixer::reset(Self[P]) -> Unit
 pub fn[P] WebAudioMixer::resolve_cue_id(Self[P], String) -> String?
 pub fn[P : WebAudioPort] WebAudioMixer::set_listener_pose(Self[P], ListenerPose) -> Unit
+pub fn[P : WebAudioPort] WebAudioMixer::set_live_ambient_volume(Self[P], Double) -> Unit
+pub fn[P : WebAudioPort] WebAudioMixer::set_live_sfx_volume(Self[P], Double) -> Unit
 pub fn[P : WebAudioPort] WebAudioMixer::start_ambient_bed(Self[P], String, String, Bytes, world_pos? : Vec3d?, initial_gain? : Double, (Result[VoiceNodeHandle, AudioError]) -> Unit) -> AbortHandle
+pub fn[P : WebAudioPort] WebAudioMixer::start_ambient_bed_url(Self[P], String, String, String, world_pos? : Vec3d?, initial_gain? : Double, (Result[VoiceNodeHandle, AudioError]) -> Unit) -> AbortHandle
 pub fn[P : WebAudioPort] WebAudioMixer::suspend(Self[P], (Result[AudioContextPhase, AudioError]) -> Unit) -> Unit
 pub fn[P : WebAudioPort] WebAudioMixer::telemetry(Self[P]) -> AudioTelemetry
 pub fn[P : WebAudioPort] WebAudioMixer::unlock_with_gesture(Self[P], Bool, (Result[AudioContextPhase, AudioError]) -> Unit) -> Unit
@@ -368,6 +425,7 @@ pub(open) trait WebAudioPort {
   fn current_time_sec(Self, ContextHandle) -> Double
   fn set_listener_orientation(Self, ContextHandle, Vec3d, Vec3d) -> Unit
   fn decode_audio(Self, ContextHandle, String, Bytes, (Result[BufferHandle, AudioError]) -> Unit) -> AbortHandle
+  fn fetch_and_decode_audio(Self, ContextHandle, String, String, (Result[BufferHandle, AudioError]) -> Unit) -> AbortHandle
   fn release_buffer(Self, ContextHandle, BufferHandle) -> Unit
   fn start_buffer_source(Self, ContextHandle, BufferHandle, Double, Double, Bool, Vec3d?, Double, Double, Double, (VoiceNodeHandle) -> Unit) -> Result[VoiceNodeHandle, AudioError]
   fn schedule_fade_and_stop(Self, ContextHandle, VoiceNodeHandle, Double, Double) -> Result[Unit, AudioError]

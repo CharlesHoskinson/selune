@@ -1,6 +1,7 @@
 ///|
 /// Pure-MoonBit two-phase region lock coordinator (`SWB3-035`..`SWB3-039`) and
-/// edit/hydration/residency controller (`SWB3-040`..`SWB3-047`).
+/// edit/hydration/residency controller (`SWB3-040`..`SWB3-047`) guarded by
+/// `@proofs.v3_next_revision`.
 
 ///|
 priv struct LockHolder {
@@ -138,7 +139,6 @@ pub fn RegionLockCoordinator::acquire(
 
 ///|
 /// Disarms the pre-commit deadline right before `writable.close()` starts (`SWB3-036`, `SWB3-037`).
-/// Returns `false` if the ticket was already aborted or does not hold the lock.
 pub fn RegionLockCoordinator::enter_commit_phase(
   self : RegionLockCoordinator,
   ticket : UInt64,
@@ -164,7 +164,6 @@ pub fn RegionLockCoordinator::enter_commit_phase(
 }
 
 ///|
-/// Returns the current phase of `ticket` (`Released` if unknown/aborted/released).
 pub fn RegionLockCoordinator::ticket_phase(
   self : RegionLockCoordinator,
   ticket : UInt64,
@@ -194,7 +193,6 @@ pub fn RegionLockCoordinator::ticket_phase(
 }
 
 ///|
-/// Returns the abort/timeout error for `ticket`, if any.
 pub fn RegionLockCoordinator::abort_reason(
   self : RegionLockCoordinator,
   ticket : UInt64,
@@ -203,7 +201,6 @@ pub fn RegionLockCoordinator::abort_reason(
 }
 
 ///|
-/// Returns `true` if `key` currently has an active holder.
 pub fn RegionLockCoordinator::is_locked(
   self : RegionLockCoordinator,
   key : String,
@@ -215,7 +212,6 @@ pub fn RegionLockCoordinator::is_locked(
 }
 
 ///|
-/// Returns the active holder ticket for `key`, if locked.
 pub fn RegionLockCoordinator::holder_ticket(
   self : RegionLockCoordinator,
   key : String,
@@ -251,7 +247,6 @@ fn RegionLockCoordinator::promote_next_waiter(
 }
 
 ///|
-/// Releases `ticket` and grants the lock to the next non-cancelled waiter, if any.
 pub fn RegionLockCoordinator::release(
   self : RegionLockCoordinator,
   ticket : UInt64,
@@ -282,10 +277,6 @@ pub fn RegionLockCoordinator::release(
 }
 
 ///|
-/// Advances deadlines to `now_ms`:
-/// - Cancels waiters past `waiter_deadline_ms` (`SWB3-038`).
-/// - Aborts `PreCommit` holders past `pre_commit_deadline_ms` (`SWB3-036`).
-/// - Holds `Committing` locks indefinitely until `close()` + readback settle (`SWB3-037`).
 pub fn RegionLockCoordinator::tick(
   self : RegionLockCoordinator,
   now_ms : Int64,
@@ -345,12 +336,15 @@ pub fn RegionLockCoordinator::tick(
 
 ///|
 /// Pending chunk edit tracked by `ChunkEditController` (`SWB3-042`, `SWB3-043`, `SWB3-046`, `SWB3-047`).
+/// Carries a strictly monotonic `edit_seq` so retries ALWAYS use the latest edit
+/// bytes & revision and superseded in-flight attempts are cleanly dropped!
 #derive(Eq, @debug.Debug)
 pub(all) struct PendingChunkEdit {
   world_id : String
   world_epoch : UInt64
   cx : Int
   cz : Int
+  mut edit_seq : UInt64
   mut target_revision : UInt64
   mut payload : Bytes
   mut retry_count : Int
@@ -363,6 +357,8 @@ pub(all) struct PendingChunkEdit {
 #derive(Eq, @debug.Debug)
 pub(all) enum EditReconcileAction {
   AcknowledgedDurable(UInt64)
+  AcknowledgedUnsaved(UInt64)
+  SupersededByNewerEdit(latest_seq~ : UInt64)
   ScheduleImmediateRetry(UInt64)
   ScheduleBackoffRetry(delay_ms~ : Int64, retry_count~ : Int)
   PreserveDiskAndWarn(disk_revision~ : UInt64)
@@ -370,31 +366,44 @@ pub(all) enum EditReconcileAction {
 }
 
 ///|
-/// Pure-MoonBit edit, hydration, dirty-residency pin, retry, and unsaved-indicator
-/// state machine (`SWB3-042`..`SWB3-047`).
+/// Pure-MoonBit edit, hydration, dirty-residency pin, conflict snapshot, retry,
+/// in-flight persist drain, and unsaved-indicator state machine (`SWB3-042`..`SWB3-047`).
 pub struct ChunkEditController {
   priv mut world_id : String
   priv mut world_epoch : UInt64
   priv mut authority : StorageAuthority
   priv mut store_open : Bool
   priv mut writable_refused : Bool
+  priv mut next_edit_seq : UInt64
+  priv mut in_flight_persists : Int
+  priv revision_ceiling : Int
   priv hydrated : Map[String, Bool]
   priv known_revs : Map[String, UInt64]
   priv pending : Map[String, PendingChunkEdit]
+  priv conflicts : Map[String, ConflictSnapshot]
+  priv idle_waiters : Array[() -> Unit]
   priv mut has_failed_write : Bool
 }
 
 ///|
-pub fn ChunkEditController::new(world_id : String) -> ChunkEditController {
+pub fn ChunkEditController::new(
+  world_id : String,
+  revision_ceiling? : Int = DEFAULT_REVISION_CEILING,
+) -> ChunkEditController {
   {
     world_id,
     world_epoch: 1UL,
     authority: UnsavedAuthority,
     store_open: false,
     writable_refused: false,
+    next_edit_seq: 1UL,
+    in_flight_persists: 0,
+    revision_ceiling,
     hydrated: {},
     known_revs: {},
     pending: {},
+    conflicts: {},
+    idle_waiters: [],
     has_failed_write: false,
   }
 }
@@ -429,6 +438,85 @@ pub fn ChunkEditController::is_writable_refused(
 }
 
 ///|
+pub fn ChunkEditController::is_hydrated(
+  self : ChunkEditController,
+  cx : Int,
+  cz : Int,
+) -> Bool {
+  self.hydrated.contains(chunk_coord_key(cx, cz))
+}
+
+///|
+pub fn ChunkEditController::latest_pending_edit(
+  self : ChunkEditController,
+  cx : Int,
+  cz : Int,
+) -> PendingChunkEdit? {
+  self.pending.get(chunk_coord_key(cx, cz))
+}
+
+///|
+pub fn ChunkEditController::conflict_snapshot(
+  self : ChunkEditController,
+  cx : Int,
+  cz : Int,
+) -> ConflictSnapshot? {
+  self.conflicts.get(chunk_coord_key(cx, cz))
+}
+
+///|
+pub fn ChunkEditController::record_conflict_snapshot(
+  self : ChunkEditController,
+  snap : ConflictSnapshot,
+) -> Unit {
+  self.conflicts.set(chunk_coord_key(snap.cx, snap.cz), snap)
+}
+
+///|
+pub fn ChunkEditController::begin_persist_inflight(
+  self : ChunkEditController,
+) -> Unit {
+  self.in_flight_persists = self.in_flight_persists + 1
+}
+
+///|
+pub fn ChunkEditController::end_persist_inflight(
+  self : ChunkEditController,
+) -> Unit {
+  if self.in_flight_persists > 0 {
+    self.in_flight_persists = self.in_flight_persists - 1
+  }
+  if self.in_flight_persists == 0 && self.idle_waiters.length() > 0 {
+    let waiters = self.idle_waiters.copy()
+    self.idle_waiters.clear()
+    for i = 0; i < waiters.length(); i = i + 1 {
+      (waiters[i])()
+    }
+  }
+}
+
+///|
+pub fn ChunkEditController::in_flight_persist_count(
+  self : ChunkEditController,
+) -> Int {
+  self.in_flight_persists
+}
+
+///|
+/// Invokes `cb` immediately if no persist is in flight, else once all in-flight
+/// persists settle (used before `switch_world`).
+pub fn ChunkEditController::when_persists_idle(
+  self : ChunkEditController,
+  cb : () -> Unit,
+) -> Unit {
+  if self.in_flight_persists == 0 {
+    cb()
+  } else {
+    self.idle_waiters.push(cb)
+  }
+}
+
+///|
 /// Switches to a new world, bumping `world_epoch` and clearing previous-epoch state (`SWB3-043`).
 pub fn ChunkEditController::switch_world(
   self : ChunkEditController,
@@ -442,13 +530,13 @@ pub fn ChunkEditController::switch_world(
   self.hydrated.clear()
   self.known_revs.clear()
   self.pending.clear()
+  self.conflicts.clear()
   self.has_failed_write = false
   self.world_epoch
 }
 
 ///|
 /// Completes opening the authoritative store for `epoch` (`SWB3-043`, `SWB3-044`, `SWB3-045`).
-/// Returns `false` if `epoch` is stale.
 pub fn ChunkEditController::on_store_opened(
   self : ChunkEditController,
   epoch : UInt64,
@@ -494,7 +582,8 @@ pub fn ChunkEditController::mark_hydrated(
 }
 
 ///|
-/// Records a local chunk edit, retaining it even while the store is still opening (`SWB3-043`, `SWB3-046`).
+/// Records a local chunk edit, using `@proofs.v3_next_revision` as a real guard
+/// and assigning a monotonic `edit_seq` so superseded writes never overwrite newer edits.
 pub fn ChunkEditController::record_edit(
   self : ChunkEditController,
   cx : Int,
@@ -510,13 +599,21 @@ pub fn ChunkEditController::record_edit(
     )
   }
   let key = chunk_coord_key(cx, cz)
-  let next_rev = self.known_revs.get(key).unwrap_or(0UL) + 1UL
+  let cur_rev = self.known_revs.get(key).unwrap_or(0UL)
+  let next_rev = match
+    next_chunk_revision(cur_rev, ceiling=self.revision_ceiling) {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
   self.known_revs.set(key, next_rev)
+  let seq = self.next_edit_seq
+  self.next_edit_seq = self.next_edit_seq + 1UL
   let edit : PendingChunkEdit = {
     world_id: self.world_id,
     world_epoch: self.world_epoch,
     cx,
     cz,
+    edit_seq: seq,
     target_revision: next_rev,
     payload,
     retry_count: 0,
@@ -556,7 +653,6 @@ pub fn ChunkEditController::is_chunk_pinned_dirty(
 }
 
 ///|
-/// Number of unacknowledged pending edits.
 pub fn ChunkEditController::pending_count(self : ChunkEditController) -> Int {
   self.pending.length()
 }
@@ -584,6 +680,9 @@ fn retry_backoff_ms(retry_count : Int) -> Int64 {
 
 ///|
 /// Reconciles a storage write outcome against pending edits (`SWB3-040`, `SWB3-042`, `SWB3-046`, `SWB3-047`).
+/// If `attempted_seq` is provided (`> 0`) and a newer edit already superseded it,
+/// returns `SupersededByNewerEdit` without dropping the newer edit's dirty pin or
+/// letting stale edit bytes retry over newer edit bytes!
 pub fn ChunkEditController::on_write_outcome(
   self : ChunkEditController,
   epoch : UInt64,
@@ -592,11 +691,37 @@ pub fn ChunkEditController::on_write_outcome(
   attempted_rev : UInt64,
   outcome : ChunkWriteOutcome,
   now_ms : Int64,
+  attempted_seq? : UInt64 = 0UL,
 ) -> EditReconcileAction {
   if epoch != self.world_epoch {
     return IgnoredStaleEpoch
   }
   let key = chunk_coord_key(cx, cz)
+  // Check if a newer edit superseded this in-flight attempt!
+  if attempted_seq > 0UL {
+    match self.pending.get(key) {
+      Some(latest) if latest.edit_seq > attempted_seq => {
+        // Still advance known_revs if disk moved forward, then drop stale attempt!
+        match outcome {
+          Durable(revision~, ..) | Unsaved(revision~, ..) => {
+            let cur = self.known_revs.get(key).unwrap_or(0UL)
+            if revision > cur {
+              self.known_revs.set(key, revision)
+            }
+          }
+          RejectedStale(durable_revision~) | RejectedConflict(durable_revision~) => {
+            let cur = self.known_revs.get(key).unwrap_or(0UL)
+            if durable_revision > cur {
+              self.known_revs.set(key, durable_revision)
+            }
+          }
+          Failed(_) => ()
+        }
+        return SupersededByNewerEdit(latest_seq=latest.edit_seq)
+      }
+      _ => ()
+    }
+  }
   match outcome {
     Durable(revision~, unchanged=_) => {
       let cur_known = self.known_revs.get(key).unwrap_or(0UL)
@@ -605,8 +730,6 @@ pub fn ChunkEditController::on_write_outcome(
       }
       match self.pending.get(key) {
         Some(edit) =>
-          // Only release the dirty residency pin when the durable ack matches
-          // the latest edit revision (`SWB3-046`).
           if revision >= edit.target_revision {
             self.pending.remove(key)
           }
@@ -617,13 +740,27 @@ pub fn ChunkEditController::on_write_outcome(
       }
       AcknowledgedDurable(revision)
     }
+    Unsaved(revision~, unchanged=_) => {
+      // Memory-only / UnsavedAuthority: never claim Durable; keep unsaved indicator ON (`SWB3-047`)!
+      let cur_known = self.known_revs.get(key).unwrap_or(0UL)
+      if revision > cur_known {
+        self.known_revs.set(key, revision)
+      }
+      match self.pending.get(key) {
+        Some(edit) =>
+          if revision >= edit.target_revision {
+            self.pending.remove(key)
+          }
+        None => ()
+      }
+      AcknowledgedUnsaved(revision)
+    }
     RejectedStale(durable_revision~) | RejectedConflict(durable_revision~) => {
       let cur_known = self.known_revs.get(key).unwrap_or(0UL)
       if durable_revision > cur_known {
         self.known_revs.set(key, durable_revision)
       }
       if !self.hydrated.contains(key) {
-        // Un-hydrated chunk: never blindly overwrite disk; keep edit flagged or preserve disk.
         self.has_failed_write = true
         match self.pending.get(key) {
           Some(edit) => {
@@ -634,7 +771,14 @@ pub fn ChunkEditController::on_write_outcome(
         }
         return PreserveDiskAndWarn(disk_revision=durable_revision)
       }
-      let next_rev = durable_revision + 1UL
+      let next_rev = match
+        next_chunk_revision(durable_revision, ceiling=self.revision_ceiling) {
+        Ok(r) => r
+        Err(_) => {
+          self.has_failed_write = true
+          return PreserveDiskAndWarn(disk_revision=durable_revision)
+        }
+      }
       self.known_revs.set(key, next_rev)
       match self.pending.get(key) {
         Some(edit) => {

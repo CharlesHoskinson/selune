@@ -1,5 +1,5 @@
 ///|
-/// Native/wasm headless `BrowserCanvasPort` adapter (`SWB3-001`, `SWB3-002`).
+/// Native/wasm headless `BrowserCanvasPort` adapter (`SWB3-001`, `SWB3-002`, byte-identical `.mbti`).
 
 ///|
 pub struct BrowserCanvasPort {
@@ -16,6 +16,17 @@ pub fn BrowserCanvasPort::new_headless(canvas_id : String) -> BrowserCanvasPort 
 ///|
 pub fn BrowserCanvasPort::bootstrap(self : BrowserCanvasPort) -> Unit {
   if !self.disposed {
+    self.bootstrapped = true
+  }
+}
+
+///|
+pub fn BrowserCanvasPort::attach_wasm_bridge(
+  self : BrowserCanvasPort,
+  inst_id : Int,
+  canvas_handle : Int,
+) -> Unit {
+  if !self.disposed && inst_id > 0 && canvas_handle > 0 {
     self.bootstrapped = true
   }
 }
@@ -89,6 +100,11 @@ pub fn host_now_ms() -> Double {
 }
 
 ///|
+pub fn host_perf_now_ms() -> Double {
+  0.0
+}
+
+///|
 pub fn host_window_width() -> Int {
   1280
 }
@@ -139,7 +155,56 @@ pub fn host_el_set_disabled(_id : String, _disabled : Bool) -> Unit {
 }
 
 ///|
+pub fn host_el_clear_children(_id : String) -> Unit {
+  ()
+}
+
+///|
+pub fn host_el_get_value(_id : String) -> String {
+  ""
+}
+
+///|
+pub fn host_el_set_value(_id : String, _val : String) -> Unit {
+  ()
+}
+
+///|
+pub fn host_el_get_checked(_id : String) -> Bool {
+  false
+}
+
+///|
+pub fn host_el_set_checked(_id : String, _checked : Bool) -> Unit {
+  ()
+}
+
+///|
 pub fn host_on_click(_id : String, _cb : () -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_input(_id : String, _cb : (String) -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_change(_id : String, _cb : (String) -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_checked_change(_id : String, _cb : (Bool) -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_click_selector(
+  _selector : String,
+  _attr : String,
+  _cb : (String, String) -> Unit,
+) -> Unit {
   ()
 }
 
@@ -185,12 +250,61 @@ pub fn host_on_pointer_move(
 }
 
 ///|
+pub fn host_on_pointer_lock_change(
+  _canvas_id : String,
+  _cb : (Bool) -> Unit,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_file_import(_input_id : String, _cb : (String) -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_trigger_click(_id : String) -> Unit {
+  ()
+}
+
+///|
+pub fn host_download_text(_filename : String, _content : String) -> Unit {
+  ()
+}
+
+///|
+pub fn host_fetch_bytes(
+  _url : String,
+  on_done : (Bool, Bytes) -> Unit,
+) -> Unit {
+  on_done(false, Bytes::make(0, b'\x00'))
+}
+
+///|
+pub fn host_fetch_text(
+  _url : String,
+  on_done : (Bool, String) -> Unit,
+) -> Unit {
+  on_done(false, "")
+}
+
+///|
 pub fn host_set_interval(_ms : Int, _cb : () -> Unit) -> Int {
   0
 }
 
 ///|
 pub fn host_clear_interval(_id : Int) -> Unit {
+  ()
+}
+
+///|
+pub fn host_set_timeout(_ms : Int, _cb : () -> Unit) -> Int {
+  0
+}
+
+///|
+pub fn host_clear_timeout(_id : Int) -> Unit {
   ()
 }
 
@@ -237,6 +351,7 @@ pub fn host_on_wheel(_cb : (Double) -> Unit) -> Unit {
 
 ///|
 pub fn host_expose_runtime_bridge(
+  _global_name : String,
   _is_playing_fn : () -> Bool,
   _enable_v3_fn : (Bool) -> Bool,
   _get_state_json_fn : () -> String,
@@ -248,6 +363,16 @@ pub fn host_expose_runtime_bridge(
   _place_block_fn : () -> Int,
   _load_chunk_fn : (Int, Int, (Bool, Double, Bytes) -> Unit) -> Unit,
   _save_world_fn : ((Int) -> Unit) -> Unit,
+  _dispatch_sync_fn : (String, String) -> String,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn host_bind_api_method(
+  _global_name : String,
+  _method_name : String,
+  _op_name : String,
 ) -> Unit {
   ()
 }

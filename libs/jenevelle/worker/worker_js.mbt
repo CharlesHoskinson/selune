@@ -3,6 +3,14 @@
 /// thin WebIDL host adapters (`SWB3-048`..`SWB3-057`, byte-identical `.mbti`).
 
 ///|
+pub(all) struct WorkerBridgeV3Ops {
+  spawn_arena : (Int, Int, Int) -> Int
+  post_arena : (Int, Int, Int, Int) -> Int
+  terminate_handle : (Int, Int) -> Unit
+  now_ms : (Int) -> Double
+}
+
+///|
 extern "js" fn js_worker_now_ms() -> Double =
   #| () => (typeof performance !== "undefined" && typeof performance.now === "function") ? performance.now() : 0
 
@@ -83,6 +91,7 @@ pub struct BrowserWorkerPort {
   priv mut inst_id : Int
   priv mut bootstrapped : Bool
   priv mut disposed : Bool
+  priv mut ops : WorkerBridgeV3Ops?
   priv mut next_gen : UInt
   priv handles : Map[UInt, Int]
   priv inbox : Array[(UInt, WorkerReplyMsg)]
@@ -97,6 +106,7 @@ pub fn BrowserWorkerPort::new_headless(
     inst_id: 0,
     bootstrapped: false,
     disposed: false,
+    ops: None,
     next_gen: 1U,
     handles: {},
     inbox: [],
@@ -115,17 +125,65 @@ pub fn BrowserWorkerPort::bootstrap(
 }
 
 ///|
+pub fn BrowserWorkerPort::attach_bridge_ops(
+  self : BrowserWorkerPort,
+  ops : WorkerBridgeV3Ops,
+) -> Unit {
+  if !self.disposed {
+    self.ops = Some(ops)
+  }
+}
+
+///|
+pub fn BrowserWorkerPort::push_inbound_wire_bytes(
+  self : BrowserWorkerPort,
+  worker_gen : UInt,
+  raw : Bytes,
+) -> Unit {
+  if self.disposed {
+    return
+  }
+  match decode_wire_reply(raw) {
+    Ok(msg) => self.inbox.push((worker_gen, msg))
+    Err(_) =>
+      self.inbox.push((worker_gen, RuntimeCrash("malformed worker wire frame")))
+  }
+}
+
+///|
+pub fn BrowserWorkerPort::push_runtime_error(
+  self : BrowserWorkerPort,
+  worker_gen : UInt,
+  reason : String,
+) -> Unit {
+  if !self.disposed {
+    self.inbox.push((worker_gen, RuntimeCrash(reason)))
+  }
+}
+
+///|
 pub fn BrowserWorkerPort::is_live(self : BrowserWorkerPort) -> Bool {
-  self.bootstrapped && self.inst_id > 0 && !self.disposed && !self.arena.is_disposed()
+  self.bootstrapped &&
+  self.inst_id > 0 &&
+  !self.disposed &&
+  !self.arena.is_disposed()
 }
 
 ///|
 pub fn BrowserWorkerPort::dispose_port(self : BrowserWorkerPort) -> Unit {
-  for _, h in self.handles {
-    js_worker_terminate(h)
+  match self.ops {
+    Some(o) =>
+      for _, h in self.handles {
+        (o.terminate_handle)(self.inst_id, h)
+      }
+    None =>
+      for _, h in self.handles {
+        js_worker_terminate(h)
+      }
   }
   self.handles.clear()
   self.inbox.clear()
+  self.ops = None
   self.disposed = true
   self.bootstrapped = false
 }
@@ -142,6 +200,25 @@ pub impl WorkerPort for BrowserWorkerPort with spawn(self, cfg) {
     Err(err) => return Err(err)
     Ok(_) => ()
   }
+  match self.ops {
+    Some(o) => {
+      let url_bytes = ascii_bytes_of_string(cfg.pinned_url)
+      match self.arena.write_bytes(@arena.ARENA_BULK_OFFSET, url_bytes) {
+        Err(_) => return Err(WorkerUnavailable("arena write failed"))
+        Ok(_) => ()
+      }
+      let abs_off = self.arena.base_offset() + @arena.ARENA_BULK_OFFSET
+      let h = (o.spawn_arena)(self.inst_id, abs_off, url_bytes.length())
+      if h <= 0 {
+        return Err(WorkerUnavailable("worker_spawn_arena returned 0"))
+      }
+      let gen_id = self.next_gen
+      self.next_gen = self.next_gen + 1U
+      self.handles[gen_id] = h
+      return Ok(gen_id)
+    }
+    None => ()
+  }
   let gen_id = self.next_gen
   let inbox = self.inbox
   let handle = js_worker_spawn(
@@ -149,7 +226,8 @@ pub impl WorkerPort for BrowserWorkerPort with spawn(self, cfg) {
     fn(raw : Bytes) {
       match decode_wire_reply(raw) {
         Ok(msg) => inbox.push((gen_id, msg))
-        Err(_) => inbox.push((gen_id, RuntimeCrash("malformed worker wire frame")))
+        Err(_) =>
+          inbox.push((gen_id, RuntimeCrash("malformed worker wire frame")))
       }
     },
     fn() { inbox.push((gen_id, RuntimeCrash("worker onerror"))) },
@@ -183,8 +261,21 @@ pub impl WorkerPort for BrowserWorkerPort with post_request(
   if !self.bootstrapped {
     return Err(WorkerUnavailable("NotBootstrapped"))
   }
-  match self.handles.get(worker_gen) {
-    Some(h) => {
+  match (self.ops, self.handles.get(worker_gen)) {
+    (Some(o), Some(h)) => {
+      let frame = encode_wire_request(tag)
+      match self.arena.write_bytes(@arena.ARENA_BULK_OFFSET, frame) {
+        Err(_) => return Err(WorkerUnavailable("arena write failed"))
+        Ok(_) => ()
+      }
+      let abs_off = self.arena.base_offset() + @arena.ARENA_BULK_OFFSET
+      if (o.post_arena)(self.inst_id, h, abs_off, frame.length()) == 0 {
+        Ok(())
+      } else {
+        Err(WorkerUnavailable("worker_post_arena failed"))
+      }
+    }
+    (None, Some(h)) => {
       let frame = encode_wire_request(tag)
       if js_worker_post_bytes(h, frame) {
         Ok(())
@@ -192,7 +283,7 @@ pub impl WorkerPort for BrowserWorkerPort with post_request(
         Err(WorkerUnavailable("worker postMessage failed"))
       }
     }
-    None => Err(WorkerUnavailable("unknown worker generation"))
+    (_, None) => Err(WorkerUnavailable("unknown worker generation"))
   }
 }
 
@@ -208,18 +299,25 @@ pub impl WorkerPort for BrowserWorkerPort with drain_messages(self) {
 
 ///|
 pub impl WorkerPort for BrowserWorkerPort with terminate(self, worker_gen) {
-  match self.handles.get(worker_gen) {
-    Some(h) => {
+  match (self.ops, self.handles.get(worker_gen)) {
+    (Some(o), Some(h)) => {
+      (o.terminate_handle)(self.inst_id, h)
+      self.handles.remove(worker_gen)
+    }
+    (None, Some(h)) => {
       js_worker_terminate(h)
       self.handles.remove(worker_gen)
     }
-    None => ()
+    _ => ()
   }
 }
 
 ///|
-pub impl WorkerPort for BrowserWorkerPort with now_ms(_self) {
-  js_worker_now_ms().to_int64()
+pub impl WorkerPort for BrowserWorkerPort with now_ms(self) {
+  match self.ops {
+    Some(o) => (o.now_ms)(self.inst_id).to_int64()
+    None => js_worker_now_ms().to_int64()
+  }
 }
 
 ///|
@@ -237,6 +335,18 @@ pub fn worker_self_post_bytes(
     return Err(WorkerUnavailable("arena disposed"))
   }
   if js_worker_self_post(bytes) {
+    Ok(())
+  } else {
+    Err(WorkerUnavailable("worker self.postMessage unavailable"))
+  }
+}
+
+///|
+pub fn worker_self_post_crash(
+  _inst_id : Int,
+  reason : String,
+) -> Result[Unit, WorkerError] {
+  if js_worker_self_post(encode_wire_crash(reason)) {
     Ok(())
   } else {
     Err(WorkerUnavailable("worker self.postMessage unavailable"))

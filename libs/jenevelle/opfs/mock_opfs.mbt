@@ -1,7 +1,8 @@
 ///|
 /// Deterministic multi-handle mock OPFS cluster & port (`SWB3-033`..`SWB3-045`).
 /// Simulates multiple independent tabs / `getDirectory()` handles sharing one
-/// backing OPFS directory, canonical region lock coordinator, and fake clock.
+/// backing OPFS directory, canonical region lock coordinator, Web Locks probe,
+/// whole-region corruption quarantine, and fake clock.
 
 ///|
 priv enum PendingOpKind {
@@ -54,10 +55,13 @@ pub struct MockOpfsCluster {
   priv files : Map[String, Bytes]
   priv world_authorities : Map[String, StorageAuthority]
   priv world_quarantined : Map[String, Array[QuarantinedSlot]]
+  priv world_whole_quarantined : Map[String, Array[WholeRegionQuarantine]]
   priv queued_ops : Map[UInt64, QueuedOp]
   priv active_writes : Array[ActiveWriteTx]
   priv mut opfs_available : Bool
+  priv mut web_locks_available : Bool
   priv mut idb_available : Bool
+  priv mut fail_opfs_probe : Bool
   priv mut pause_next_before_commit : Bool
   priv mut pause_next_in_close : Bool
   priv mut pause_next_in_readback : Bool
@@ -65,6 +69,7 @@ pub struct MockOpfsCluster {
   priv mut abort_count : Int
   priv mut close_after_abort_count : Int
   priv mut readback_verifications : Int
+  priv mut probe_count : Int
   priv lock_keys_seen : Array[String]
 }
 
@@ -84,10 +89,13 @@ pub fn MockOpfsCluster::new(
     files: {},
     world_authorities: {},
     world_quarantined: {},
+    world_whole_quarantined: {},
     queued_ops: {},
     active_writes: [],
     opfs_available: true,
+    web_locks_available: true,
     idb_available: true,
+    fail_opfs_probe: false,
     pause_next_before_commit: false,
     pause_next_in_close: false,
     pause_next_in_readback: false,
@@ -95,6 +103,7 @@ pub fn MockOpfsCluster::new(
     abort_count: 0,
     close_after_abort_count: 0,
     readback_verifications: 0,
+    probe_count: 0,
     lock_keys_seen: [],
   }
 }
@@ -122,6 +131,22 @@ pub fn MockOpfsCluster::set_opfs_available(
 }
 
 ///|
+pub fn MockOpfsCluster::set_web_locks_available(
+  self : MockOpfsCluster,
+  available : Bool,
+) -> Unit {
+  self.web_locks_available = available
+}
+
+///|
+pub fn MockOpfsCluster::set_fail_opfs_probe(
+  self : MockOpfsCluster,
+  fail : Bool,
+) -> Unit {
+  self.fail_opfs_probe = fail
+}
+
+///|
 pub fn MockOpfsCluster::set_idb_available(
   self : MockOpfsCluster,
   available : Bool,
@@ -135,6 +160,22 @@ pub fn MockOpfsCluster::recorded_authority(
   world_id : String,
 ) -> StorageAuthority? {
   self.world_authorities.get(world_id)
+}
+
+///|
+pub fn MockOpfsCluster::probe_count(self : MockOpfsCluster) -> Int {
+  self.probe_count
+}
+
+///|
+pub fn MockOpfsCluster::whole_region_quarantined(
+  self : MockOpfsCluster,
+  world_id : String,
+) -> Array[WholeRegionQuarantine] {
+  match self.world_whole_quarantined.get(world_id) {
+    Some(list) => list.copy()
+    None => []
+  }
 }
 
 ///|
@@ -170,8 +211,6 @@ pub fn MockOpfsCluster::set_fail_next_readback(
 }
 
 ///|
-/// Negative-control mutant toggle: releases the lock prematurely during `Committing`
-/// to prove the two-tab test detects stale-close rollback (`SWB3-037`).
 pub fn MockOpfsCluster::set_premature_release_mutant(
   self : MockOpfsCluster,
   enabled : Bool,
@@ -267,28 +306,41 @@ fn MockOpfsCluster::record_quarantined(
 }
 
 ///|
+fn MockOpfsCluster::record_whole_quarantine(
+  self : MockOpfsCluster,
+  world_id : String,
+  q : WholeRegionQuarantine,
+) -> Unit {
+  let arr = match self.world_whole_quarantined.get(world_id) {
+    Some(existing) => existing
+    None => {
+      let a : Array[WholeRegionQuarantine] = []
+      self.world_whole_quarantined.set(world_id, a)
+      a
+    }
+  }
+  arr.push(q)
+}
+
+///|
 fn MockOpfsCluster::read_region_raw(
   self : MockOpfsCluster,
   world_id : String,
   rx : Int,
   rz : Int,
-) -> Result[DecodedRegion, OpfsError] {
+) -> DecodedRegion {
   let path = region_storage_path(world_id, rx, rz)
   match self.files.get(path) {
-    None => Ok({ rx, rz, chunks: [], quarantined: [] })
-    Some(raw) =>
-      if raw.length() == 0 {
-        Ok({ rx, rz, chunks: [], quarantined: [] })
-      } else {
-        let decoded = decode_region(raw, expected_rx=Some(rx), expected_rz=Some(rz))
-        match decoded {
-          Ok(reg) => {
-            self.record_quarantined(world_id, reg.quarantined)
-            Ok(reg)
-          }
-          Err(e) => Err(e)
-        }
+    None => { rx, rz, chunks: [], quarantined: [] }
+    Some(raw) => {
+      let (reg, whole_q) = decode_region_or_quarantine_whole(raw, rx, rz)
+      match whole_q {
+        Some(wq) => self.record_whole_quarantine(world_id, wq)
+        None => ()
       }
+      self.record_quarantined(world_id, reg.quarantined)
+      reg
+    }
   }
 }
 
@@ -320,8 +372,18 @@ fn MockOpfsCluster::verify_durable_readback(
       ),
     )
   }
-  match self.read_region_raw(tx.world_id, tx.rx, tx.rz) {
-    Err(e) => Failed(ReadbackMismatch("fresh readback decode failed: " + @debug.to_string(e)))
+  let path = region_storage_path(tx.world_id, tx.rx, tx.rz)
+  let raw = match self.files.get(path) {
+    Some(r) => r
+    None => return Failed(ReadbackMismatch("region missing on fresh readback"))
+  }
+  match decode_region(raw, expected_rx=Some(tx.rx), expected_rz=Some(tx.rz)) {
+    Err(e) =>
+      Failed(
+        ReadbackMismatch(
+          "fresh readback decode failed: " + @debug.to_string(e),
+        ),
+      )
     Ok(reg) => {
       for i = 0; i < reg.chunks.length(); i = i + 1 {
         let rec = reg.chunks[i]
@@ -368,7 +430,6 @@ fn MockOpfsCluster::perform_close_step(
     self.close_after_abort_count = self.close_after_abort_count + 1
     return
   }
-  // Write backing file on close() completion
   self.files.set(
     region_storage_path(tx.world_id, tx.rx, tx.rz),
     tx.encoded_region,
@@ -411,109 +472,98 @@ fn MockOpfsCluster::run_granted_ticket(
       self.queued_ops.remove(ticket)
       match op.kind {
         LoadRegion(rx, rz, on_done) => {
-          let res = self.read_region_raw(op.world_id, rx, rz)
+          let reg = self.read_region_raw(op.world_id, rx, rz)
           self.release_and_pump(ticket)
-          on_done(res)
+          on_done(Ok(reg))
         }
         ReadChunk(cx, cz, on_done) => {
-          let res = match self.read_region_raw(op.world_id, op.rx, op.rz) {
-            Err(e) => Err(e)
-            Ok(reg) => {
-              let mut found : ChunkReadOutcome? = None
-              for i = 0; i < reg.chunks.length(); i = i + 1 {
-                if reg.chunks[i].cx == cx && reg.chunks[i].cz == cz {
-                  found = Some(Found(reg.chunks[i]))
+          let reg = self.read_region_raw(op.world_id, op.rx, op.rz)
+          let mut found : ChunkReadOutcome? = None
+          for i = 0; i < reg.chunks.length(); i = i + 1 {
+            if reg.chunks[i].cx == cx && reg.chunks[i].cz == cz {
+              found = Some(Found(reg.chunks[i]))
+              break
+            }
+          }
+          let res = match found {
+            Some(f) => Ok(f)
+            None => {
+              let mut qfound : ChunkReadOutcome = Missing
+              for i = 0; i < reg.quarantined.length(); i = i + 1 {
+                if reg.quarantined[i].cx == cx && reg.quarantined[i].cz == cz {
+                  qfound = Quarantined(reg.quarantined[i])
                   break
                 }
               }
-              match found {
-                Some(f) => Ok(f)
-                None => {
-                  let mut qfound : ChunkReadOutcome = Missing
-                  for i = 0; i < reg.quarantined.length(); i = i + 1 {
-                    if reg.quarantined[i].cx == cx && reg.quarantined[i].cz == cz {
-                      qfound = Quarantined(reg.quarantined[i])
-                      break
-                    }
-                  }
-                  Ok(qfound)
-                }
-              }
+              Ok(qfound)
             }
           }
           self.release_and_pump(ticket)
           on_done(res)
         }
         WriteChunk(cx, cz, rev, payload, on_done) => {
-          match self.read_region_raw(op.world_id, op.rx, op.rz) {
+          let reg = self.read_region_raw(op.world_id, op.rx, op.rz)
+          let mut existing_idx = -1
+          for i = 0; i < reg.chunks.length(); i = i + 1 {
+            if reg.chunks[i].cx == cx && reg.chunks[i].cz == cz {
+              existing_idx = i
+              break
+            }
+          }
+          if existing_idx >= 0 {
+            let existing = reg.chunks[existing_idx]
+            if rev < existing.revision {
+              self.release_and_pump(ticket)
+              on_done(RejectedStale(durable_revision=existing.revision))
+              return
+            }
+            if rev == existing.revision {
+              self.release_and_pump(ticket)
+              if bytes_equal(existing.payload, payload) {
+                on_done(Durable(revision=existing.revision, unchanged=true))
+              } else {
+                on_done(RejectedConflict(durable_revision=existing.revision))
+              }
+              return
+            }
+            reg.chunks[existing_idx] = { cx, cz, revision: rev, payload }
+          } else {
+            reg.chunks.push({ cx, cz, revision: rev, payload })
+          }
+          let kept_q : Array[QuarantinedSlot] = []
+          for i = 0; i < reg.quarantined.length(); i = i + 1 {
+            let q = reg.quarantined[i]
+            if !(q.cx == cx && q.cz == cz) {
+              kept_q.push(q)
+            }
+          }
+          match encode_region(op.rx, op.rz, reg.chunks, quarantined=kept_q) {
             Err(e) => {
               self.release_and_pump(ticket)
               on_done(Failed(e))
             }
-            Ok(reg) => {
-              let mut existing_idx = -1
-              for i = 0; i < reg.chunks.length(); i = i + 1 {
-                if reg.chunks[i].cx == cx && reg.chunks[i].cz == cz {
-                  existing_idx = i
-                  break
-                }
+            Ok(encoded) => {
+              let tx : ActiveWriteTx = {
+                ticket,
+                lock_key: op.lock_key,
+                world_id: op.world_id,
+                rx: op.rx,
+                rz: op.rz,
+                cx,
+                cz,
+                revision: rev,
+                payload,
+                encoded_region: encoded,
+                stage: PausedBeforeCommit,
+                aborted_before_close: false,
+                lock_released: false,
+                on_done,
               }
-              if existing_idx >= 0 {
-                let existing = reg.chunks[existing_idx]
-                if rev < existing.revision {
-                  self.release_and_pump(ticket)
-                  on_done(RejectedStale(durable_revision=existing.revision))
-                  return
-                }
-                if rev == existing.revision {
-                  self.release_and_pump(ticket)
-                  if bytes_equal(existing.payload, payload) {
-                    on_done(Durable(revision=existing.revision, unchanged=true))
-                  } else {
-                    on_done(RejectedConflict(durable_revision=existing.revision))
-                  }
-                  return
-                }
-                reg.chunks[existing_idx] = { cx, cz, revision: rev, payload }
+              if self.pause_next_before_commit {
+                self.pause_next_before_commit = false
+                self.active_writes.push(tx)
               } else {
-                reg.chunks.push({ cx, cz, revision: rev, payload })
-              }
-              let kept_q : Array[QuarantinedSlot] = []
-              for i = 0; i < reg.quarantined.length(); i = i + 1 {
-                let q = reg.quarantined[i]
-                if !(q.cx == cx && q.cz == cz) {
-                  kept_q.push(q)
-                }
-              }
-              match encode_region(op.rx, op.rz, reg.chunks, quarantined=kept_q) {
-                Err(e) => {
-                  self.release_and_pump(ticket)
-                  on_done(Failed(e))
-                }
-                Ok(encoded) => {
-                  let tx : ActiveWriteTx = {
-                    ticket,
-                    lock_key: op.lock_key,
-                    world_id: op.world_id,
-                    rx: op.rx,
-                    rz: op.rz,
-                    cx,
-                    cz,
-                    revision: rev,
-                    payload,
-                    encoded_region: encoded,
-                    stage: PausedBeforeCommit,
-                    aborted_before_close: false,
-                    lock_released: false,
-                    on_done,
-                  }
-                  if self.pause_next_before_commit {
-                    self.pause_next_before_commit = false
-                    self.active_writes.push(tx)
-                  } else {
-                    self.begin_commit_or_abort(tx)
-                  }
-                }
+                self.begin_commit_or_abort(tx)
               }
             }
           }
@@ -524,14 +574,12 @@ fn MockOpfsCluster::run_granted_ticket(
 }
 
 ///|
-/// Advances the fake monotonic clock by `delta_ms` and processes waiter/pre-commit deadlines.
 pub fn MockOpfsCluster::advance_time(
   self : MockOpfsCluster,
   delta_ms : Int64,
 ) -> Unit {
   self.now_ms = self.now_ms + delta_ms
   let report = self.locks.tick(self.now_ms)
-  // Deliver WaiterTimeout to cancelled waiters (`SWB3-038`)
   for i = 0; i < report.timed_out_waiters.length(); i = i + 1 {
     let t = report.timed_out_waiters[i]
     let err = self.locks
@@ -549,7 +597,6 @@ pub fn MockOpfsCluster::advance_time(
       }
     }
   }
-  // Abort pre-commit holders that timed out (`SWB3-036`)
   for i = 0; i < report.aborted_pre_commit_holders.length(); i = i + 1 {
     let t = report.aborted_pre_commit_holders[i]
     let err = self.locks
@@ -565,7 +612,6 @@ pub fn MockOpfsCluster::advance_time(
       }
     }
   }
-  // If premature-release mutant was enabled, mark any evicted Committing tx as lock_released
   if self.locks.is_premature_release_mutant() {
     for j = 0; j < self.active_writes.length(); j = j + 1 {
       let tx = self.active_writes[j]
@@ -577,7 +623,6 @@ pub fn MockOpfsCluster::advance_time(
       }
     }
   }
-  // Pump newly granted waiters
   for i = 0; i < report.granted_waiters.length(); i = i + 1 {
     let (_, next_t) = report.granted_waiters[i]
     self.run_granted_ticket(next_t)
@@ -585,8 +630,6 @@ pub fn MockOpfsCluster::advance_time(
 }
 
 ///|
-/// Resumes the oldest paused write (before commit, in close, or in readback).
-/// Returns `true` if a paused write was advanced.
 pub fn MockOpfsCluster::resume_oldest_paused_write(
   self : MockOpfsCluster,
 ) -> Bool {
@@ -597,7 +640,6 @@ pub fn MockOpfsCluster::resume_oldest_paused_write(
   match tx.stage {
     PausedBeforeCommit => {
       if tx.aborted_before_close {
-        // Late resume after pre-commit timeout MUST NOT invoke close() (`SWB3-036`)
         return true
       }
       self.begin_commit_or_abort(tx)
@@ -612,6 +654,15 @@ pub fn MockOpfsCluster::resume_oldest_paused_write(
       true
     }
   }
+}
+
+///|
+fn MockOpfsCluster::can_admit_opfs(self : MockOpfsCluster) -> Bool {
+  if !self.opfs_available || !self.web_locks_available || self.fail_opfs_probe {
+    return false
+  }
+  self.probe_count = self.probe_count + 1
+  true
 }
 
 ///|
@@ -692,16 +743,16 @@ pub impl OpfsPort for MockOpfsPort with open_world(self, world_id, on_done) {
   }
   match self.cluster.world_authorities.get(world_id) {
     Some(recorded) =>
-      // Reopen: refuse writable access if recorded authority is unavailable (`SWB3-045`)
       match recorded {
         OpfsAuthority =>
-          if self.cluster.opfs_available {
+          if self.cluster.can_admit_opfs() {
             on_done(Ok(OpfsAuthority))
           } else {
             on_done(
               Err(
                 AuthorityUnavailable(
-                  "recorded OPFS authority unavailable on reopen for " + world_id,
+                  "recorded OPFS authority (or Web Locks probe) unavailable on reopen for " +
+                  world_id,
                 ),
               ),
             )
@@ -722,8 +773,7 @@ pub impl OpfsPort for MockOpfsPort with open_world(self, world_id, on_done) {
         UnsavedAuthority => on_done(Ok(UnsavedAuthority))
       }
     None => {
-      // World creation probe: immutable OPFS -> IDB -> Unsaved (`SWB3-044`)
-      let chosen = if self.cluster.opfs_available {
+      let chosen = if self.cluster.can_admit_opfs() {
         OpfsAuthority
       } else if self.cluster.idb_available {
         IndexedDbAuthority

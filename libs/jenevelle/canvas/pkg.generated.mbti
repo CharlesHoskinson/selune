@@ -24,13 +24,27 @@ pub fn floor_div_i64(Int64, Int64) -> Int64
 
 pub fn floor_mod_i64(Int64, Int64) -> Int64
 
+pub fn host_bind_api_method(String, String, String) -> Unit
+
 pub fn host_clear_interval(Int32) -> Unit
 
+pub fn host_clear_timeout(Int32) -> Unit
+
+pub fn host_download_text(String, String) -> Unit
+
 pub fn host_el_append_child(String, String, String, String, String) -> Unit
+
+pub fn host_el_clear_children(String) -> Unit
+
+pub fn host_el_get_checked(String) -> Bool
+
+pub fn host_el_get_value(String) -> String
 
 pub fn host_el_set_attr(String, String, String) -> Unit
 
 pub fn host_el_set_bg_color(String, String) -> Unit
+
+pub fn host_el_set_checked(String, Bool) -> Unit
 
 pub fn host_el_set_class(String, String, Bool) -> Unit
 
@@ -40,7 +54,13 @@ pub fn host_el_set_hidden(String, Bool) -> Unit
 
 pub fn host_el_set_text(String, String) -> Unit
 
-pub fn host_expose_runtime_bridge(() -> Bool, (Bool) -> Bool, () -> String, () -> Double, () -> Double, (Int32) -> Int32, (Int32, Int32) -> Bool, () -> Int32, () -> Int32, (Int32, Int32, (Bool, Double, Bytes) -> Unit) -> Unit, ((Int32) -> Unit) -> Unit) -> Unit
+pub fn host_el_set_value(String, String) -> Unit
+
+pub fn host_expose_runtime_bridge(String, () -> Bool, (Bool) -> Bool, () -> String, () -> Double, () -> Double, (Int32) -> Int32, (Int32, Int32) -> Bool, () -> Int32, () -> Int32, (Int32, Int32, (Bool, Double, Bytes) -> Unit) -> Unit, ((Int32) -> Unit) -> Unit, (String, String) -> String) -> Unit
+
+pub fn host_fetch_bytes(String, (Bool, Bytes) -> Unit) -> Unit
+
+pub fn host_fetch_text(String, (Bool, String) -> Unit) -> Unit
 
 pub fn host_is_browser() -> Bool
 
@@ -48,13 +68,25 @@ pub fn host_now_ms() -> Double
 
 pub fn host_on_blur(() -> Unit) -> Unit
 
+pub fn host_on_change(String, (String) -> Unit) -> Unit
+
+pub fn host_on_checked_change(String, (Bool) -> Unit) -> Unit
+
 pub fn host_on_click(String, () -> Unit) -> Unit
+
+pub fn host_on_click_selector(String, String, (String, String) -> Unit) -> Unit
+
+pub fn host_on_file_import(String, (String) -> Unit) -> Unit
+
+pub fn host_on_input(String, (String) -> Unit) -> Unit
 
 pub fn host_on_key_down((String) -> Unit) -> Unit
 
 pub fn host_on_key_up((String) -> Unit) -> Unit
 
 pub fn host_on_pointer_down(String, (Int32, Double, Double) -> Unit) -> Unit
+
+pub fn host_on_pointer_lock_change(String, (Bool) -> Unit) -> Unit
 
 pub fn host_on_pointer_move(String, (Double, Double, Double, Double, Bool) -> Unit) -> Unit
 
@@ -64,13 +96,19 @@ pub fn host_on_resize((Int32, Int32, Double) -> Unit) -> Unit
 
 pub fn host_on_wheel((Double) -> Unit) -> Unit
 
+pub fn host_perf_now_ms() -> Double
+
 pub fn host_query_param(String) -> String
 
 pub fn host_set_interval(Int32, () -> Unit) -> Int32
 
+pub fn host_set_timeout(Int32, () -> Unit) -> Int32
+
 pub fn host_storage_get(String) -> String
 
 pub fn host_storage_set(String, String) -> Unit
+
+pub fn host_trigger_click(String) -> Unit
 
 pub fn host_update_render_stats(Int32, Int32, Int32, Bool, Int32) -> Unit
 
@@ -95,6 +133,7 @@ pub(all) struct BackingPoint {
 pub struct BrowserCanvasPort {
   // private fields
 }
+pub fn BrowserCanvasPort::attach_wasm_bridge(Self, Int32, Int32) -> Unit
 pub fn BrowserCanvasPort::bootstrap(Self) -> Unit
 pub fn BrowserCanvasPort::new_headless(String) -> Self
 pub impl CanvasPort for BrowserCanvasPort

@@ -5,13 +5,15 @@
 /// `@webgl2.resolve_declared_uniforms`, preventing doubled-prefix `u_u_*` bugs.
 
 ///|
-/// Program identifier for the 10 SelûneCraft v3 WebGL2 shader programs.
+/// Program identifier for the 12 SelûneCraft v3 WebGL2 shader programs.
 #derive(Eq, Debug)
 pub(all) enum RenderProgramId {
   Sky
   ChunkOpaque
   ChunkCutout
   ChunkPackedV3
+  Water
+  CrackDecal
   GlbInstanced
   Mob
   Item
@@ -282,6 +284,28 @@ pub fn render_program_catalog() -> Array[RenderProgramDef] {
       uniforms: [
         "u_viewProj", "u_subchunkOrigin", "u_daylight", "u_camPos",
         "u_fogColor", "u_fogRange",
+      ],
+    },
+    {
+      id: RenderProgramId::Water,
+      label: "water_glass",
+      vertex_source: @render_sky.glass_vertex_shader(),
+      fragment_source: @render_sky.glass_fragment_shader(),
+      uniforms: [
+        "u_viewProj", "u_camPos", "u_atlas", "u_dayFactor", "u_daylight",
+        "u_sunDir", "u_fogColor", "u_fogRange", "u_inWater", "u_timeSec",
+        "u_passMode", "u_atlasParams",
+      ],
+    },
+    {
+      id: RenderProgramId::CrackDecal,
+      label: "crack_decal",
+      vertex_source: @render_sky.crack_overlay_vertex_shader(),
+      fragment_source: @render_sky.crack_overlay_fragment_shader(),
+      uniforms: [
+        "u_viewProj", "u_camPos", "u_atlas", "u_dayFactor", "u_daylight",
+        "u_sunDir", "u_fogColor", "u_fogRange", "u_inWater", "u_timeSec",
+        "u_passMode", "u_atlasParams",
       ],
     },
     {

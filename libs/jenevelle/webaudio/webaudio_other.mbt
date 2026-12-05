@@ -1,20 +1,16 @@
 ///|
-/// Native/wasm headless adapters for `BrowserWebAudioPort` & `BrowserMediaDeckPort`.
-/// Returns `BackendUnavailable("NotBootstrapped")` safely while preserving
-/// byte-identical 3-target `pkg.generated.mbti`.
+/// Native/other target host adapters for `BrowserWebAudioPort` & `BrowserMediaDeckPort`.
+/// Defaults cleanly to headless `NotBootstrapped` while supporting attached
+/// `WasmAudioV3Bridge` / `WasmMediaV3Bridge` test harnesses with byte-identical `.mbti`.
 
 ///|
 pub struct BrowserWebAudioPort {
-  priv mut inst_id : Int
-  priv mut arena : @arena.StagingArena?
-  priv mut bootstrapped : Bool
-  priv mut disposed : Bool
-  priv mut next_abort_id : Int
+  priv state : V3AudioBridgeState
 }
 
 ///|
 pub fn BrowserWebAudioPort::new_headless() -> BrowserWebAudioPort {
-  { inst_id: 0, arena: None, bootstrapped: false, disposed: false, next_abort_id: 0 }
+  { state: V3AudioBridgeState::new() }
 }
 
 ///|
@@ -23,18 +19,27 @@ pub fn BrowserWebAudioPort::bootstrap(
   inst_id : Int,
   arena : @arena.StagingArena,
 ) -> Unit {
-  if !self.disposed {
-    self.inst_id = inst_id
-    self.arena = Some(arena)
-    self.bootstrapped = true
-  }
+  self.state.bootstrap(inst_id, arena)
+}
+
+///|
+pub fn BrowserWebAudioPort::attach_v3_bridge(
+  self : BrowserWebAudioPort,
+  bridge : WasmAudioV3Bridge,
+) -> Unit {
+  self.state.attach(bridge)
+}
+
+///|
+pub fn BrowserWebAudioPort::has_v3_bridge(self : BrowserWebAudioPort) -> Bool {
+  self.state.has_bridge()
 }
 
 ///|
 pub fn BrowserWebAudioPort::is_bootstrapped(
   self : BrowserWebAudioPort,
 ) -> Bool {
-  self.bootstrapped && !self.disposed && self.inst_id > 0 && self.arena is Some(_)
+  self.state.is_bootstrapped()
 }
 
 ///|
@@ -43,152 +48,134 @@ pub impl WebAudioPort for BrowserWebAudioPort with ensure_and_resume(
   trusted_gesture,
   on_done,
 ) {
-  if self.disposed {
-    on_done(Err(ContextDisposed))
-    return
-  }
-  if !self.bootstrapped {
-    on_done(Err(BackendUnavailable("NotBootstrapped")))
-    return
-  }
-  if !trusted_gesture {
-    on_done(Err(GestureRequired))
-    return
-  }
-  on_done(Err(BackendUnavailable("headless native target")))
+  self.state.ensure_and_resume(trusted_gesture, on_done)
 }
 
 ///|
-pub impl WebAudioPort for BrowserWebAudioPort with suspend(self, _ctx, on_done) {
-  if !self.bootstrapped || self.disposed {
-    on_done(Err(BackendUnavailable("NotBootstrapped")))
-    return
-  }
-  on_done(Err(BackendUnavailable("headless native target")))
+pub impl WebAudioPort for BrowserWebAudioPort with suspend(self, ctx, on_done) {
+  self.state.suspend(ctx, on_done)
 }
 
 ///|
-pub impl WebAudioPort for BrowserWebAudioPort with dispose_context(self, _ctx) {
-  self.disposed = true
-  self.bootstrapped = false
+pub impl WebAudioPort for BrowserWebAudioPort with dispose_context(self, ctx) {
+  self.state.dispose_context(ctx)
 }
 
 ///|
-pub impl WebAudioPort for BrowserWebAudioPort with current_time_sec(_self, _ctx) {
-  0.0
+pub impl WebAudioPort for BrowserWebAudioPort with current_time_sec(self, ctx) {
+  self.state.current_time_sec(ctx)
 }
 
 ///|
 pub impl WebAudioPort for BrowserWebAudioPort with set_listener_orientation(
-  _self,
-  _ctx,
-  _forward,
-  _up,
+  self,
+  ctx,
+  forward,
+  up,
 ) {
-  ()
+  self.state.set_listener_orientation(ctx, forward, up)
 }
 
 ///|
 pub impl WebAudioPort for BrowserWebAudioPort with decode_audio(
   self,
-  _ctx,
+  ctx,
   _take_key,
-  _encoded_bytes,
+  encoded_bytes,
   on_done,
 ) {
-  self.next_abort_id = self.next_abort_id + 1
-  let aid = self.next_abort_id
-  if !self.bootstrapped || self.disposed {
-    on_done(Err(BackendUnavailable("NotBootstrapped")))
-    return AbortHandle::new(aid, fn() { () })
-  }
-  on_done(Err(BackendUnavailable("headless native target")))
-  AbortHandle::new(aid, fn() { () })
+  self.state.decode_audio(ctx, encoded_bytes, on_done)
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with fetch_and_decode_audio(
+  self,
+  ctx,
+  _take_key,
+  url,
+  on_done,
+) {
+  self.state.fetch_and_decode_audio(ctx, url, on_done)
 }
 
 ///|
 pub impl WebAudioPort for BrowserWebAudioPort with release_buffer(
-  _self,
+  self,
   _ctx,
-  _buf,
+  buf,
 ) {
-  ()
+  self.state.release_buffer(buf)
 }
 
 ///|
 pub impl WebAudioPort for BrowserWebAudioPort with start_buffer_source(
   self,
-  _ctx,
-  _buf,
-  _gain,
-  _playback_rate,
-  _looping,
-  _relative_pos,
+  ctx,
+  buf,
+  gain,
+  playback_rate,
+  looping,
+  relative_pos,
   _ref_distance,
   _max_distance,
   _rolloff_factor,
-  _on_ended,
+  on_ended,
 ) {
-  if !self.bootstrapped || self.disposed {
-    return Err(BackendUnavailable("NotBootstrapped"))
-  }
-  Err(BackendUnavailable("headless native target"))
+  self.state.start_buffer_source(
+    ctx,
+    buf,
+    gain,
+    playback_rate,
+    looping,
+    relative_pos,
+    on_ended,
+  )
 }
 
 ///|
 pub impl WebAudioPort for BrowserWebAudioPort with schedule_fade_and_stop(
   self,
-  _ctx,
-  _voice,
-  _target_gain,
-  _end_time_sec,
+  ctx,
+  voice,
+  target_gain,
+  end_time_sec,
 ) {
-  if !self.bootstrapped || self.disposed {
-    return Err(BackendUnavailable("NotBootstrapped"))
-  }
-  Err(BackendUnavailable("headless native target"))
+  self.state.schedule_fade_and_stop(ctx, voice, target_gain, end_time_sec)
 }
 
 ///|
 pub impl WebAudioPort for BrowserWebAudioPort with set_voice_gain(
   self,
-  _ctx,
-  _voice,
-  _gain,
-  _at_time_sec,
+  ctx,
+  voice,
+  gain,
+  at_time_sec,
 ) {
-  if !self.bootstrapped || self.disposed {
-    return Err(BackendUnavailable("NotBootstrapped"))
-  }
-  Err(BackendUnavailable("headless native target"))
+  self.state.set_voice_gain(ctx, voice, gain, at_time_sec)
 }
 
 ///|
 pub impl WebAudioPort for BrowserWebAudioPort with stop_and_release_voice(
-  _self,
-  _ctx,
-  _voice,
+  self,
+  ctx,
+  voice,
 ) {
-  ()
+  self.state.stop_and_release_voice(ctx, voice)
 }
 
 ///|
-pub impl WebAudioPort for BrowserWebAudioPort with live_node_count(_self) {
-  0
+pub impl WebAudioPort for BrowserWebAudioPort with live_node_count(self) {
+  self.state.live_node_count()
 }
 
 ///|
 pub struct BrowserMediaDeckPort {
-  priv mut inst_id : Int
-  priv mut arena : @arena.StagingArena?
-  priv mut bootstrapped : Bool
-  priv disposed : Bool
-  priv mut next_abort_id : Int
+  priv state : V3MediaBridgeState
 }
 
 ///|
 pub fn BrowserMediaDeckPort::new_headless() -> BrowserMediaDeckPort {
-  { inst_id: 0, arena: None, bootstrapped: false, disposed: false, next_abort_id: 0 }
+  { state: V3MediaBridgeState::new() }
 }
 
 ///|
@@ -197,71 +184,69 @@ pub fn BrowserMediaDeckPort::bootstrap(
   inst_id : Int,
   arena : @arena.StagingArena,
 ) -> Unit {
-  if !self.disposed {
-    self.inst_id = inst_id
-    self.arena = Some(arena)
-    self.bootstrapped = true
-  }
+  self.state.bootstrap(inst_id, arena)
+}
+
+///|
+pub fn BrowserMediaDeckPort::attach_v3_bridge(
+  self : BrowserMediaDeckPort,
+  bridge : WasmMediaV3Bridge,
+) -> Unit {
+  self.state.attach(bridge)
+}
+
+///|
+pub fn BrowserMediaDeckPort::has_v3_bridge(
+  self : BrowserMediaDeckPort,
+) -> Bool {
+  self.state.has_bridge()
 }
 
 ///|
 pub fn BrowserMediaDeckPort::is_bootstrapped(
   self : BrowserMediaDeckPort,
 ) -> Bool {
-  self.bootstrapped && !self.disposed && self.inst_id > 0 && self.arena is Some(_)
+  self.state.is_bootstrapped()
 }
 
 ///|
 pub impl MediaDeckPort for BrowserMediaDeckPort with create_deck(
   self,
-  _ctx,
+  ctx,
   _slot,
 ) {
-  if !self.bootstrapped || self.disposed {
-    return Err(BackendUnavailable("NotBootstrapped"))
-  }
-  Err(BackendUnavailable("headless native target"))
+  self.state.create_deck(ctx)
 }
 
 ///|
 pub impl MediaDeckPort for BrowserMediaDeckPort with load_and_play(
   self,
-  _deck,
+  deck,
   _track_id,
-  _url,
-  _looping,
-  _initial_gain,
+  url,
+  looping,
+  initial_gain,
   on_ready,
 ) {
-  self.next_abort_id = self.next_abort_id + 1
-  let aid = self.next_abort_id
-  if !self.bootstrapped || self.disposed {
-    on_ready(Err(BackendUnavailable("NotBootstrapped")))
-    return AbortHandle::new(aid, fn() { () })
-  }
-  on_ready(Err(BackendUnavailable("headless native target")))
-  AbortHandle::new(aid, fn() { () })
+  self.state.load_and_play(deck, url, looping, initial_gain, on_ready)
 }
 
 ///|
 pub impl MediaDeckPort for BrowserMediaDeckPort with set_deck_gain(
   self,
-  _deck,
-  _gain,
+  deck,
+  gain,
   _at_time_sec,
 ) {
-  if !self.bootstrapped || self.disposed {
-    return Err(BackendUnavailable("NotBootstrapped"))
-  }
-  Err(BackendUnavailable("headless native target"))
+  self.state.set_deck_gain(deck, gain)
 }
 
 ///|
-pub impl MediaDeckPort for BrowserMediaDeckPort with stop_deck(_self, _deck) {
-  ()
+pub impl MediaDeckPort for BrowserMediaDeckPort with stop_deck(self, deck) {
+  self.state.stop_deck(deck)
 }
 
 ///|
-pub impl MediaDeckPort for BrowserMediaDeckPort with dispose_deck(_self, _deck) {
-  ()
+pub impl MediaDeckPort for BrowserMediaDeckPort with dispose_deck(self, deck) {
+  self.state.dispose_deck(deck)
 }

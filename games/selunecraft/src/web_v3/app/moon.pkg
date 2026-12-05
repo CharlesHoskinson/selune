@@ -19,10 +19,11 @@ import {
   "hoskinson/selunecraft/src/web_v3/worker" @worker_v3,
 }
 
-pkgtype(kind: "executable")
+pkgtype(kind: "foreign_library")
 
 options(
   link: {
+    "js": { "format": "esm" },
     "wasm-gc": {
       "use-js-builtin-string": true,
       "imported-string-constants": "_",

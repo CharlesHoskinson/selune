@@ -536,5 +536,42 @@ test "SWB3-011 BrowserWebGL2Port headless lifecycle, StagingArena bounds, and u_
   assert_eq(WebGL2Port::context_generation(port), 2)
   port.dispose_port()
   assert_eq(port.is_live(), false)
+  assert_eq(port.registry_object_count(), 0)
   arena.dispose()
+}
+
+///|
+test "SWB3-017 lazy bloom allocation and RGBA8 texture upload with @proofs.v3_upload_fits" {
+  let mock = MockWebGL2::new()
+  assert_eq(
+    WebGL2Port::open_context(mock, ContextProfile::selunecraft_v3()),
+    Ok(1),
+  )
+  let bloom = BloomPipeline::new()
+  bloom.prepare_lazy(1280, 720)
+  // Lazy prepare allocates zero GPU handles until bloom runs
+  assert_eq(bloom.is_allocated(), false)
+  assert_eq(mock.live_resource_count(), 0)
+  assert_eq(bloom.ensure_allocated(mock), BloomMode::FloatRtBloom)
+  assert_eq(bloom.is_allocated(), true)
+  assert_eq(mock.live_resource_count(), 3)
+  bloom.release(mock)
+  assert_eq(mock.live_resource_count(), 0)
+
+  // RGBA8 texture upload validated through @proofs.v3_upload_fits
+  let tex = match WebGL2Port::create_texture(mock, GL_RGBA8, 4, 4) {
+    Ok(h) => h
+    Err(_) => abort("create_texture failed")
+  }
+  let pixels = FixedArray::make(4 * 4 * 4, b'\xFF')
+  assert_eq(
+    WebGL2Port::upload_rgba8_texture(mock, tex, 4, 4, pixels, 0, 64),
+    Ok(()),
+  )
+  match WebGL2Port::upload_rgba8_texture(mock, tex, 4, 4, pixels, 1, 64) {
+    Err(GlError::OutOfBounds(_)) => ()
+    _ => abort("expected OutOfBounds on offset+len > pixels.length()")
+  }
+  assert_eq(WebGL2Port::delete_texture(mock, tex), Ok(()))
+  assert_eq(mock.live_resource_count(), 0)
 }

@@ -50,10 +50,17 @@ pub fn v3_voice_admit(
 ) -> Bool where {
   proof_require: 0 <= cue_active && 1 <= cue_limit && 0 <= category_active &&
   1 <= category_limit && 0 <= priority,
-  proof_ensure: res => if cue_active >= cue_limit { !res } else { true },
+  proof_ensure: res =>
+    if cue_active >= cue_limit {
+      !res
+    } else if priority >= 10 {
+      res
+    } else {
+      res == (category_active < category_limit)
+    },
 } {
   if cue_active < cue_limit {
-    priority >= 8 || category_active < category_limit
+    priority >= 10 || category_active < category_limit
   } else {
     false
   }

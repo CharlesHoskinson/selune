@@ -116,7 +116,10 @@ test "SWB3-030 & SWB3-064: all 3 looping ambient beds start under world epoch an
 
 ///|
 test "SWB3-024: decoded-first round-robin prevents V3 -> fallback oscillation and prefers unflagged takes" {
-  let (ap, _mp, eng) = boot_test_engine()
+  let ap = @webaudio.MockWebAudioPort::new()
+  let mp = @webaudio.MockMediaDeckPort::new()
+  let eng = SelunecraftAudioEngine::new(ap, mp)
+  eng.unlock(true, preload_core=false, fn(_) { () })
   ap.set_defer_decodes(true)
 
   // Queue dir.ui.click v1 and v2; complete ONLY v1 first
@@ -390,4 +393,112 @@ test "SWB3-032 & SWB3-078: 10-track streaming OST 4.0s equal-power crossfade, st
   assert_eq(tel.live_host_nodes, 0)
   assert_eq(ap.buffers_live, 0)
   assert_eq(mp.live_decks.length(), 0)
+}
+
+///|
+test "GA P0-1: unlock auto-fetches & decodes 29 core ./audio/sfx_v3 MP3s and lazy-heals non-core cues" {
+  let (ap, _mp, eng) = boot_test_engine()
+  // Unlock automatically fetched & decoded all 29 core takes without any manual preload_take()
+  assert_eq(sfx_v3_core_preload_cues.length(), 29)
+  assert_eq(ap.fetched_urls.length(), 29)
+  assert_true(eng.snapshot().telemetry.cached_buffers >= 29)
+
+  // Immediate gameplay calls succeed (zero RejectedNoDecodedTake!)
+  match eng.play_ui_click(100.0) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+  match eng.play_slot(200.0) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+  match eng.play_combat_contact(300.0) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+  match
+    eng.play_stalker_telegraph(
+      400.0,
+      { x: 4.0, y: 0.0, z: 0.0 },
+      emitter_id="stalker-auto",
+    ) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+
+  // URL-based ambient bed starts immediately under world epoch
+  let mut wind_started = false
+  let _ = eng.start_ambient_bed_url("wind", "amb_wind_meadow", fn(r) {
+    if r is Ok(_) {
+      wind_started = true
+    }
+  })
+  assert_true(wind_started)
+  assert_eq(eng.snapshot().telemetry.active_ambient_beds, 1)
+
+  // Non-core cue lazily fetches on first RejectedNoDecodedTake and succeeds on next trigger
+  assert_eq(eng.play_cue("dir.stinger.full_moon", 500.0), RejectedNoDecodedTake)
+  assert_true(
+    eng.play_cue("dir.stinger.full_moon", 600.0) is Admitted(_, _, _),
+  )
+}
+
+///|
+test "GA P2-24: live set_muted, toggle_mute, set_volumes, and apply_default_volumes update active SFX, ambient, and OST decks" {
+  let (ap, mp, eng) = boot_test_engine()
+
+  // Start a running SFX voice, a running ambient bed, and an active OST track
+  let sfx_h = match eng.play_combat_contact(100.0) {
+    Admitted(h, _, _) => h
+    _ => {
+      assert_true(false)
+      { id: 0, gen: 0 }
+    }
+  }
+  let bed_h : Ref[@webaudio.VoiceNodeHandle] = Ref({ id: 0, gen: 0 })
+  let _ = eng.start_ambient_bed_url(
+    "wind",
+    "amb_wind_meadow",
+    initial_gain=0.5,
+    fn(r) {
+      match r {
+        Ok(h) => bed_h.val = h
+        Err(_) => ()
+      }
+    },
+  )
+  assert_true(bed_h.val.id > 0)
+  let _ = eng.switch_ost_track("ost_02_sunlit_moonmeadow", 4.0, fn(_) { () })
+  assert_true(approx_eq(eng.ost_base_volume(), 0.75))
+
+  // Live mute -> immediately silences SFX voice, ambient bed, and OST deck
+  let updates_before = ap.voice_gain_updates.length()
+  eng.set_muted(true)
+  assert_true(eng.is_muted())
+  assert_true(approx_eq(eng.ost_base_volume(), 0.0))
+  assert_eq(ap.voice_gain_updates.length(), updates_before + 2)
+  assert_eq(ap.voice_gain_updates[updates_before].0, sfx_h)
+  assert_true(approx_eq(ap.voice_gain_updates[updates_before].1, 0.0))
+  assert_eq(ap.voice_gain_updates[updates_before + 1].0, bed_h.val)
+  assert_true(approx_eq(ap.voice_gain_updates[updates_before + 1].1, 0.0))
+  assert_true(approx_eq(mp.gain_log[mp.gain_log.length() - 1].gain, 0.0))
+
+  // Toggle mute off -> immediately restores running gains
+  assert_false(eng.toggle_mute())
+  assert_true(approx_eq(eng.ost_base_volume(), 0.75))
+  assert_true(approx_eq(mp.gain_log[mp.gain_log.length() - 1].gain, 0.75))
+
+  // set_volumes -> immediately scales running SFX, ambient, and OST (0.5 * 0.4 = 0.20, no fixed 0.75!)
+  eng.set_volumes(master=0.5, music=0.4, ambience=0.6, sfx=0.5)
+  assert_true(approx_eq(eng.ost_base_volume(), 0.20))
+  assert_true(approx_eq(mp.gain_log[mp.gain_log.length() - 1].gain, 0.20))
+  let last_amb = ap.voice_gain_updates[ap.voice_gain_updates.length() - 1]
+  assert_eq(last_amb.0, bed_h.val)
+  assert_true(approx_eq(last_amb.1, 0.5 * (0.5 * 0.6)))
+
+  // apply_default_volumes -> restores defaults (master=1.0, music=0.75, ambience=0.80, sfx=0.90)
+  eng.apply_default_volumes()
+  assert_false(eng.is_muted())
+  assert_true(approx_eq(eng.ost_base_volume(), 0.75))
+  assert_true(approx_eq(mp.gain_log[mp.gain_log.length() - 1].gain, 0.75))
 }

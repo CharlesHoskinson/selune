@@ -76,6 +76,30 @@ pub fn BrowserWebGL2Port::on_context_restored(self : BrowserWebGL2Port) -> Int {
 }
 
 ///|
+pub fn BrowserWebGL2Port::attach_context_listeners(
+  _self : BrowserWebGL2Port,
+  _on_lost : () -> Unit,
+  _on_restored : (Int) -> Unit,
+) -> Bool {
+  false
+}
+
+///|
+pub fn BrowserWebGL2Port::attach_host_bridge(
+  _self : BrowserWebGL2Port,
+  _bridge : GlHostBridge,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn BrowserWebGL2Port::registry_object_count(
+  _self : BrowserWebGL2Port,
+) -> Int {
+  0
+}
+
+///|
 fn BrowserWebGL2Port::headless_err(self : BrowserWebGL2Port) -> GlError {
   if self.disposed || self.lost || self.arena.is_disposed() {
     GlError::ContextLost
@@ -258,6 +282,44 @@ pub impl WebGL2Port for BrowserWebGL2Port with bind_packed_terrain_uvec2(
     return Err(
       GlError::BadPackedLayout("packed v1 terrain requires integer uvec2 stride=8"),
     )
+  }
+  Err(self.headless_err())
+}
+
+///|
+pub impl WebGL2Port for BrowserWebGL2Port with bind_interleaved_glb_vao(
+  self,
+  _vao,
+  _vbo,
+  _ibo,
+  stride,
+) {
+  if stride != GLB_INTERLEAVED_STRIDE {
+    return Err(
+      GlError::BadPackedLayout("GLB VAO requires interleaved stride=36"),
+    )
+  }
+  Err(self.headless_err())
+}
+
+///|
+pub impl WebGL2Port for BrowserWebGL2Port with upload_rgba8_texture(
+  self,
+  _tex,
+  w,
+  h,
+  src,
+  src_off,
+  byte_len,
+) {
+  if w <= 0 || h <= 0 || byte_len != w * h * 4 {
+    return Err(
+      GlError::InvalidArg("RGBA8 texture upload requires byte_len == w*h*4"),
+    )
+  }
+  match check_byte_range(src.length(), src_off, byte_len, "rgba8_tex_src") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
   }
   Err(self.headless_err())
 }
@@ -461,4 +523,42 @@ pub fn BrowserWebGL2Port::bind_pos_norm_vao(
   _vbo : GpuHandle,
 ) -> Bool {
   false
+}
+
+///|
+pub fn BrowserWebGL2Port::bind_texture_unit(
+  _self : BrowserWebGL2Port,
+  _unit : Int,
+  _tex : GpuHandle,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn BrowserWebGL2Port::uniform_1i(
+  _self : BrowserWebGL2Port,
+  _loc : GpuHandle,
+  _v : Int,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn BrowserWebGL2Port::draw_elements_bound(
+  _self : BrowserWebGL2Port,
+  _vao : GpuHandle,
+  _mode : Int,
+  _count : Int,
+  _idx_type : Int,
+  _offset : Int,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn BrowserWebGL2Port::set_blend_mode(
+  _self : BrowserWebGL2Port,
+  _mode : Int,
+) -> Unit {
+  ()
 }

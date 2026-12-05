@@ -210,12 +210,14 @@ priv struct ActiveVoiceRecord {
   category : String
   priority : Int
   started_at_ms : Double
+  base_gain : Double
   mut settled : Bool
 }
 
 ///|
 priv struct AmbientBedRecord {
   handle : VoiceNodeHandle
+  base_gain : Double
   mut settled : Bool
 }
 
@@ -249,6 +251,8 @@ pub struct WebAudioMixer[P] {
   priv retiring_voices : Array[ActiveVoiceRecord]
   priv ambient_beds : Map[String, AmbientBedRecord]
   priv pending_ambient_decodes : Array[(Int, AbortHandle)]
+  priv mut live_sfx_volume : Double
+  priv mut live_ambient_volume : Double
   priv mut admitted_count : Int
   priv mut choked_count : Int
   priv mut stale_callbacks_ignored : Int
@@ -282,6 +286,8 @@ pub fn[P] WebAudioMixer::new(
     retiring_voices: [],
     ambient_beds: Map([]),
     pending_ambient_decodes: [],
+    live_sfx_volume: 1.0,
+    live_ambient_volume: 1.0,
     admitted_count: 0,
     choked_count: 0,
     stale_callbacks_ignored: 0,
@@ -304,6 +310,164 @@ pub fn[P] WebAudioMixer::context_handle(
 ///|
 pub fn[P] WebAudioMixer::world_epoch(self : WebAudioMixer[P]) -> Int {
   self.world_epoch
+}
+
+///|
+pub fn[P : WebAudioPort] WebAudioMixer::current_time_sec(
+  self : WebAudioMixer[P],
+) -> Double {
+  match self.ctx {
+    Some(ctx) => self.port.current_time_sec(ctx)
+    None => 0.0
+  }
+}
+
+///|
+pub fn[P] WebAudioMixer::live_sfx_volume(self : WebAudioMixer[P]) -> Double {
+  self.live_sfx_volume
+}
+
+///|
+pub fn[P] WebAudioMixer::live_ambient_volume(
+  self : WebAudioMixer[P],
+) -> Double {
+  self.live_ambient_volume
+}
+
+///|
+/// Immediately pushes live SFX gain scaling (including mute = 0.0) to all active
+/// one-shot voices (`Claude P2-24`) and stores the scale for newly spawned voices.
+pub fn[P : WebAudioPort] WebAudioMixer::set_live_sfx_volume(
+  self : WebAudioMixer[P],
+  volume : Double,
+) -> Unit {
+  let v_scale = clamp_d(volume, 0.0, 1.0)
+  self.live_sfx_volume = v_scale
+  let ctx = match self.ctx {
+    Some(c) if self.phase == Running => c
+    _ => return
+  }
+  let now_sec = self.port.current_time_sec(ctx)
+  for v in self.active_voices {
+    if !v.settled {
+      let scaled = clamp_d(v.base_gain * v_scale, 0.0, MAX_RUNTIME_TRIM)
+      let _ = self.port.set_voice_gain(ctx, v.handle, scaled, now_sec)
+    }
+  }
+}
+
+///|
+/// Immediately pushes live ambient gain scaling (including mute = 0.0) to all
+/// active looping ambient beds (`Claude P2-24`) and stores the scale for new beds.
+pub fn[P : WebAudioPort] WebAudioMixer::set_live_ambient_volume(
+  self : WebAudioMixer[P],
+  volume : Double,
+) -> Unit {
+  let v_scale = clamp_d(volume, 0.0, 1.0)
+  self.live_ambient_volume = v_scale
+  let ctx = match self.ctx {
+    Some(c) if self.phase == Running => c
+    _ => return
+  }
+  let now_sec = self.port.current_time_sec(ctx)
+  for _, bed in self.ambient_beds {
+    if !bed.settled {
+      let scaled = clamp_d(bed.base_gain * v_scale, 0.0, MAX_RUNTIME_TRIM)
+      let _ = self.port.set_voice_gain(ctx, bed.handle, scaled, now_sec)
+    }
+  }
+}
+
+///|
+pub fn[P] WebAudioMixer::has_decoded_take(
+  self : WebAudioMixer[P],
+  take_key : String,
+) -> Bool {
+  self.decoded_buffers.contains(take_key)
+}
+
+///|
+pub fn[P] WebAudioMixer::is_decoding_take(
+  self : WebAudioMixer[P],
+  take_key : String,
+) -> Bool {
+  self.in_flight_decodes.contains(take_key)
+}
+
+///|
+pub fn[P] WebAudioMixer::lookup_cue(
+  self : WebAudioMixer[P],
+  raw_id : String,
+) -> CueSpec? {
+  match self.resolve_cue_id(raw_id) {
+    Some(id) => self.cues.get(id)
+    None => None
+  }
+}
+
+///|
+/// Fetches and decodes one same-origin audio take URL via callback + `AbortHandle`,
+/// deduplicating cached/in-flight requests and guarding against stale callbacks.
+pub fn[P : WebAudioPort] WebAudioMixer::fetch_and_decode_take(
+  self : WebAudioMixer[P],
+  take_key : String,
+  url : String,
+  on_done : (Result[BufferHandle, AudioError]) -> Unit,
+) -> AbortHandle {
+  let ctx = match self.ctx {
+    Some(c) if self.phase != Disposed && self.phase != Closed => c
+    _ => {
+      on_done(Err(ContextDisposed))
+      return AbortHandle::new(0, fn() { () })
+    }
+  }
+  match self.decoded_buffers.get(take_key) {
+    Some(cached) => {
+      self.use_seq = self.use_seq + 1
+      cached.last_used_seq = self.use_seq
+      on_done(Ok(cached.handle))
+      return AbortHandle::new(0, fn() { () })
+    }
+    None => ()
+  }
+  match self.in_flight_decodes.get(take_key) {
+    Some(existing) => return existing
+    None => ()
+  }
+  let expected_gen = ctx.gen
+  let handle = self.port.fetch_and_decode_audio(ctx, take_key, url, fn(res) {
+    self.in_flight_decodes.remove(take_key)
+    let is_live = match self.ctx {
+      Some(cur) =>
+        cur.gen == expected_gen &&
+        self.phase != Disposed &&
+        self.phase != Closed
+      None => false
+    }
+    if !is_live {
+      self.stale_callbacks_ignored = self.stale_callbacks_ignored + 1
+      match res {
+        Ok(buf) => self.port.release_buffer(ctx, buf)
+        Err(_) => ()
+      }
+      return
+    }
+    match res {
+      Ok(buf) => {
+        self.use_seq = self.use_seq + 1
+        self.decoded_buffers[take_key] = {
+          handle: buf,
+          last_used_seq: self.use_seq,
+        }
+        self.cached_pcm_bytes = self.cached_pcm_bytes + buf.byte_len
+        self.evict_cache_if_needed(ctx, take_key)
+        on_done(Ok(buf))
+      }
+      Err(e) => on_done(Err(e))
+    }
+  })
+  self.in_flight_decodes[take_key] = handle
+  handle
 }
 
 ///|
@@ -829,9 +993,14 @@ pub fn[P : WebAudioPort] WebAudioMixer::play(
     10.0,
     clamp_d(cue.target_lufs - chosen_take.measured_lufs, -12.0, 12.0) / 20.0,
   )
-  let final_gain = clamp_d(
+  let base_gain = clamp_d(
     req.gain_scale * lufs_trim * spatial_gain,
     0.001,
+    MAX_RUNTIME_TRIM,
+  )
+  let final_gain = clamp_d(
+    base_gain * self.live_sfx_volume,
+    0.0,
     MAX_RUNTIME_TRIM,
   )
   let expected_gen = ctx.gen
@@ -873,6 +1042,7 @@ pub fn[P : WebAudioPort] WebAudioMixer::play(
         category: cue.category,
         priority: eff_priority,
         started_at_ms: req.now_ms,
+        base_gain,
         settled: false,
       })
       self.admitted_count = self.admitted_count + 1
@@ -957,11 +1127,17 @@ pub fn[P : WebAudioPort] WebAudioMixer::start_ambient_bed(
         } else {
           None
         }
+        let bed_base_gain = clamp_d(initial_gain, 0.0, MAX_RUNTIME_TRIM)
+        let bed_out_gain = clamp_d(
+          bed_base_gain * self.live_ambient_volume,
+          0.0,
+          MAX_RUNTIME_TRIM,
+        )
         match
           self.port.start_buffer_source(
             ctx,
             buf,
-            clamp_d(initial_gain, 0.0, MAX_RUNTIME_TRIM),
+            bed_out_gain,
             1.0,
             true,
             rel_pos,
@@ -985,7 +1161,134 @@ pub fn[P : WebAudioPort] WebAudioMixer::start_ambient_bed(
           ) {
           Err(e) => on_started(Err(e))
           Ok(vh) => {
-            self.ambient_beds[bed_slot] = { handle: vh, settled: false }
+            self.ambient_beds[bed_slot] = {
+              handle: vh,
+              base_gain: bed_base_gain,
+              settled: false,
+            }
+            on_started(Ok(vh))
+          }
+        }
+      }
+    }
+  })
+  self.pending_ambient_decodes.push((capture_epoch, abort))
+  abort
+}
+
+///|
+/// Starts or replaces a world-epoch-owned ambient bed by fetching and decoding
+/// its same-origin URL directly through `WebAudioPort::fetch_and_decode_audio`.
+pub fn[P : WebAudioPort] WebAudioMixer::start_ambient_bed_url(
+  self : WebAudioMixer[P],
+  bed_slot : String,
+  cue_id : String,
+  url : String,
+  world_pos~ : Vec3d? = None,
+  initial_gain~ : Double = 0.5,
+  on_started : (Result[VoiceNodeHandle, AudioError]) -> Unit,
+) -> AbortHandle {
+  let ctx = match self.ctx {
+    Some(c) if self.phase == Running => c
+    _ => {
+      on_started(Err(GestureRequired))
+      return AbortHandle::new(0, fn() { () })
+    }
+  }
+  let canonical = match self.resolve_cue_id(cue_id) {
+    Some(id) => id
+    None => {
+      on_started(Err(InvalidManifest("unknown ambient cue: " + cue_id)))
+      return AbortHandle::new(0, fn() { () })
+    }
+  }
+  let cue = match self.cues.get(canonical) {
+    Some(c) => c
+    None => {
+      on_started(Err(InvalidManifest("unknown ambient cue: " + cue_id)))
+      return AbortHandle::new(0, fn() { () })
+    }
+  }
+  let take = cue.takes[0]
+  let capture_epoch = self.world_epoch
+  let capture_gen = ctx.gen
+  let clamped_gain = clamp_d(initial_gain, 0.0, MAX_RUNTIME_TRIM)
+  let abort = self.fetch_and_decode_take(take.take_id, url, fn(res) {
+    let valid_owner = match self.ctx {
+      Some(cur) =>
+        cur.gen == capture_gen &&
+        self.world_epoch == capture_epoch &&
+        self.phase == Running
+      None => false
+    }
+    if !valid_owner {
+      self.stale_callbacks_ignored = self.stale_callbacks_ignored + 1
+      return
+    }
+    match res {
+      Err(e) => on_started(Err(e))
+      Ok(buf) => {
+        match self.ambient_beds.get(bed_slot) {
+          Some(old_bed) => {
+            if !old_bed.settled {
+              old_bed.settled = true
+              self.port.stop_and_release_voice(ctx, old_bed.handle)
+            }
+            self.ambient_beds.remove(bed_slot)
+          }
+          None => ()
+        }
+        let rel_pos : Vec3d? = if cue.spatial {
+          match world_pos {
+            Some(wp) =>
+              Some({
+                x: wp.x - self.listener.pos.x,
+                y: wp.y - self.listener.pos.y,
+                z: wp.z - self.listener.pos.z,
+              })
+            None => None
+          }
+        } else {
+          None
+        }
+        let bed_out_gain = clamp_d(
+          clamped_gain * self.live_ambient_volume,
+          0.0,
+          MAX_RUNTIME_TRIM,
+        )
+        match
+          self.port.start_buffer_source(
+            ctx,
+            buf,
+            bed_out_gain,
+            1.0,
+            true,
+            rel_pos,
+            cue.ref_distance,
+            cue.max_distance,
+            cue.rolloff_factor,
+            fn(ended_h) {
+              match self.ambient_beds.get(bed_slot) {
+                Some(b) if b.handle == ended_h => {
+                  if !b.settled {
+                    b.settled = true
+                    self.ambient_beds.remove(bed_slot)
+                  } else {
+                    self.duplicate_end_callbacks_ignored = self.duplicate_end_callbacks_ignored +
+                      1
+                  }
+                }
+                _ => ()
+              }
+            },
+          ) {
+          Err(e) => on_started(Err(e))
+          Ok(vh) => {
+            self.ambient_beds[bed_slot] = {
+              handle: vh,
+              base_gain: clamped_gain,
+              settled: false,
+            }
             on_started(Ok(vh))
           }
         }
@@ -1102,8 +1405,43 @@ pub struct OstCrossfadeDirector[M] {
   priv mut outgoing_slot : MediaDeckSlot?
   priv mut fade_start_sec : Double
   priv mut fade_active : Bool
-  priv base_volume : Double
+  priv mut base_volume : Double
   priv mut active_load : AbortHandle?
+}
+
+///|
+pub fn[M] OstCrossfadeDirector::base_volume(
+  self : OstCrossfadeDirector[M],
+) -> Double {
+  self.base_volume
+}
+
+///|
+pub fn[M] OstCrossfadeDirector::active_track(
+  self : OstCrossfadeDirector[M],
+) -> String {
+  self.active_track
+}
+
+///|
+/// Immediately updates the live streaming OST volume (including mute = 0.0) and
+/// pushes scaled gain to both active and outgoing HTMLMediaElement decks (`Claude P2-24`).
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::set_volume(
+  self : OstCrossfadeDirector[M],
+  volume : Double,
+  now_sec : Double,
+) -> Unit {
+  self.base_volume = clamp_d(volume, 0.0, 1.0)
+  if self.fade_active {
+    let _ = self.tick(now_sec)
+  } else if self.active_track.length() > 0 {
+    match self.handle_for_slot(self.active_slot) {
+      Some(h) => {
+        let _ = self.port.set_deck_gain(h, self.base_volume, now_sec)
+      }
+      None => ()
+    }
+  }
 }
 
 ///|

@@ -42,13 +42,23 @@ theorem thirdTimeoutDrains (outstanding : Nat) :
 
 def admitVoice (cueActive cueLimit categoryActive categoryLimit priority : Nat) :
     Prop :=
-  cueActive < cueLimit ∧ (8 ≤ priority ∨ categoryActive < categoryLimit)
+  cueActive < cueLimit ∧ (10 ≤ priority ∨ categoryActive < categoryLimit)
 
 theorem priorityRespectsHurtCap {cueActive categoryActive categoryLimit priority : Nat}
     (oneActive : 1 ≤ cueActive) :
     ¬ admitVoice cueActive 1 categoryActive categoryLimit priority := by
   intro admitted
   exact (Nat.not_lt_of_ge oneActive) admitted.1
+
+theorem ordinaryRespectsCategoryCap
+    {cueActive cueLimit categoryActive categoryLimit priority : Nat}
+    (ordinary : priority < 10)
+    (atCap : categoryLimit ≤ categoryActive) :
+    ¬ admitVoice cueActive cueLimit categoryActive categoryLimit priority := by
+  intro admitted
+  rcases admitted.2 with high | underCap
+  · exact (Nat.not_le_of_gt ordinary) high
+  · exact (Nat.not_lt_of_ge atCap) underCap
 
 def uploadFits (capacity offset count : Nat) : Prop :=
   offset ≤ capacity ∧ count ≤ capacity - offset
@@ -76,5 +86,6 @@ end JenevelleV3
 #print axioms JenevelleV3.admitWorkerBounded
 #print axioms JenevelleV3.thirdTimeoutDrains
 #print axioms JenevelleV3.priorityRespectsHurtCap
+#print axioms JenevelleV3.ordinaryRespectsCategoryCap
 #print axioms JenevelleV3.uploadEndBound
 #print axioms JenevelleV3.staleHandleRefused

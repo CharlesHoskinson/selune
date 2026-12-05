@@ -149,6 +149,15 @@ pub fn V3WorkerClient::sync_fallbacks_executed(self : V3WorkerClient) -> Int {
 }
 
 ///|
+/// Drains `(ChunkKey, residency)` pairs that timed out or failed so the app
+/// shell can call `mc_v3_requeue_gen_request` (zero permanent terrain holes).
+pub fn V3WorkerClient::take_requeue_keys(
+  self : V3WorkerClient,
+) -> Array[(@jworker.ChunkKey, UInt64)] {
+  self.pool.take_requeue_keys()
+}
+
+///|
 /// Marks an authoritatively hydrated (OPFS/IDB) chunk as loaded before generation (`SWB3-055`).
 pub fn V3WorkerClient::mark_hydrated(
   self : V3WorkerClient,

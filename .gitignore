@@ -17,8 +17,8 @@ __pycache__/
 *.dylib
 *.dll
 *.wasm
-!games/selunecraft/web/selunecraft_wasm_gc.wasm
-!site/play/selunecraft_wasm_gc.wasm
+!games/selunecraft/web/*.wasm
+!site/play/*.wasm
 !libs/crypto_wasm_signer/dist/crypto_wasm_signer.wasm
 !bindings/wasm-signer/dist/crypto_wasm_signer.wasm
 !plugins/**/wit/*.wit

@@ -247,3 +247,94 @@ test "SWB3-077 negative controls reject corrupt magic, truncated BIN, Draco, NaN
     _ => abort("expected RigMismatch for wrong offset")
   }
 }
+
+///|
+test "SWB3-077 multi-primitive mesh parsing, sparse accessor rejection, and real GLB VAO binding" {
+  // Build a 1-mesh, 2-primitive GLB and verify both primitives + mesh_prim_ranges
+  let bin = FixedArray::make(116, b'\x00')
+  let f1 = (1.0 : Float).reinterpret_as_uint()
+  let fh = (0.5 : Float).reinterpret_as_uint()
+  write_u32_le_arr(bin, 12, f1)
+  write_u32_le_arr(bin, 28, f1)
+  for v = 0; v < 3; v = v + 1 {
+    write_u32_le_arr(bin, 36 + v * 12 + 8, f1)
+    write_u32_le_arr(bin, 72 + v * 12, fh)
+    write_u32_le_arr(bin, 72 + v * 12 + 4, fh)
+    write_u32_le_arr(bin, 72 + v * 12 + 8, fh)
+  }
+  write_u16_le_arr(bin, 108, 0)
+  write_u16_le_arr(bin, 110, 1)
+  write_u16_le_arr(bin, 112, 2)
+  let prim_json = "{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"COLOR_0\":2},\"indices\":3}"
+  let json_raw = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":114}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":72,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":108,\"byteLength\":6}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":2,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":3,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],\"meshes\":[{\"name\":\"multi\",\"primitives\":[\{prim_json},\{prim_json}]}],\"nodes\":[{\"name\":\"root_multi\",\"mesh\":0}]}"
+  let jb = @utf8.encode(json_raw)
+  let pad = (4 - jb.length() % 4) % 4
+  let jlen = jb.length() + pad
+  let tlen = 12 + 8 + jlen + 8 + bin.length()
+  let out = FixedArray::make(tlen, b'\x00')
+  write_u32_le_arr(out, 0, GLB_MAGIC)
+  write_u32_le_arr(out, 4, 2U)
+  write_u32_le_arr(out, 8, tlen.reinterpret_as_uint())
+  write_u32_le_arr(out, 12, jlen.reinterpret_as_uint())
+  write_u32_le_arr(out, 16, GLB_CHUNK_JSON)
+  for i = 0; i < jb.length(); i = i + 1 { out[20 + i] = jb[i] }
+  for i = 0; i < pad; i = i + 1 { out[20 + jb.length() + i] = b' ' }
+  let bh = 20 + jlen
+  write_u32_le_arr(out, bh, bin.length().reinterpret_as_uint())
+  write_u32_le_arr(out, bh + 4, GLB_CHUNK_BIN)
+  for i = 0; i < bin.length(); i = i + 1 { out[bh + 8 + i] = bin[i] }
+
+  let parsed = match parse_glb(Bytes::from_array(out)) {
+    Ok(a) => a
+    Err(_) => abort("multi-primitive GLB parse failed")
+  }
+  assert_eq(parsed.meshes.length(), 2)
+  assert_eq(parsed.mesh_prim_ranges, [(0, 2)])
+  assert_eq(parsed.total_triangles, 2)
+
+  // Verify upload_glb_asset binds real interleaved GLB VAOs (BindGlbVao op per primitive)
+  let mock = MockWebGL2::new()
+  assert_eq(
+    WebGL2Port::open_context(mock, ContextProfile::selunecraft_v3()),
+    Ok(1),
+  )
+  let gpu = match upload_glb_asset(mock, "multi", parsed) {
+    Ok(g) => g
+    Err(_) => abort("upload_glb_asset failed")
+  }
+  assert_eq(gpu.primitives.length(), 2)
+  let mut bind_glb_count = 0
+  for op in mock.recorded_ops() {
+    match op {
+      MockOp::BindGlbVao(_, _, _, stride) => {
+        assert_eq(stride, GLB_INTERLEAVED_STRIDE)
+        bind_glb_count = bind_glb_count + 1
+      }
+      _ => ()
+    }
+  }
+  assert_eq(bind_glb_count, 2)
+
+  // Negative control: sparse accessor rejected cleanly
+  let sparse_raw = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":114}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"sparse\":{\"count\":1}}],\"meshes\":[]}"
+  let sb = @utf8.encode(sparse_raw)
+  let spad = (4 - sb.length() % 4) % 4
+  let sjlen = sb.length() + spad
+  let stlen = 12 + 8 + sjlen + 8 + bin.length()
+  let sout = FixedArray::make(stlen, b'\x00')
+  write_u32_le_arr(sout, 0, GLB_MAGIC)
+  write_u32_le_arr(sout, 4, 2U)
+  write_u32_le_arr(sout, 8, stlen.reinterpret_as_uint())
+  write_u32_le_arr(sout, 12, sjlen.reinterpret_as_uint())
+  write_u32_le_arr(sout, 16, GLB_CHUNK_JSON)
+  for i = 0; i < sb.length(); i = i + 1 { sout[20 + i] = sb[i] }
+  for i = 0; i < spad; i = i + 1 { sout[20 + sb.length() + i] = b' ' }
+  let sbh = 20 + sjlen
+  write_u32_le_arr(sout, sbh, bin.length().reinterpret_as_uint())
+  write_u32_le_arr(sout, sbh + 4, GLB_CHUNK_BIN)
+  for i = 0; i < bin.length(); i = i + 1 { sout[sbh + 8 + i] = bin[i] }
+  match parse_glb(Bytes::from_array(sout)) {
+    Err(GlbError::BadAttributeFormat(_)) => ()
+    _ => abort("expected BadAttributeFormat for sparse accessor")
+  }
+}

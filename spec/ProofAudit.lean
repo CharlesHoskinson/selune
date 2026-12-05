@@ -15,7 +15,7 @@ import SelunecraftV3Lemmas
 import JenevelleV3Kernels
 
 /-!
-  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 254 Selûne
+  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 255 Selûne
   formal safety, algebra, bitvector-kernel, SelûneCraft v3, and Jenevelle v3 theorems:
     - 7 concrete commit-queue theorems (`commit_queue_proofs`)
     - 7 parametric commit-queue theorems (`commit_queue_param_proofs`)
@@ -32,7 +32,7 @@ import JenevelleV3Kernels
       bitvector theorems (`silverfire_field_bv_proofs`)
     - 18 Cardano Conway ledger theorems (`cardano_conway_proofs`: C1, C2, C3, C4 + controls)
     - 31 SelûneCraft v3 pure-kernel theorems (`SelunecraftV3Lemmas`: SC3-A-002, B-001, B-004, C-001, C-007)
-    - 8 Jenevelle v3 pure-policy kernel theorems (`JenevelleV3Kernels`: revisions, worker cap, audio caps, arena bounds, handle epoch)
+    - 9 Jenevelle v3 pure-policy kernel theorems (`JenevelleV3Kernels`: revisions, worker cap, audio caps, arena bounds, handle epoch)
 
   Enforces at elaboration time during `lake build` that every audited Silverfire/ECDSA
   theorem matches its pinned statement in `SilverfireFieldBVStatements`, every theorem
@@ -305,13 +305,14 @@ def auditedTheorems : List Name := [
   `SelunecraftV3Lemmas.column_noise_deterministic,
   `SelunecraftV3Lemmas.column_noise_order_independent,
   `SelunecraftV3Lemmas.column_noise_sensitivity_witness,
-  -- Jenevelle v3 pure-policy kernels (`spec/JenevelleV3Kernels.lean`, 8 theorems)
+  -- Jenevelle v3 pure-policy kernels (`spec/JenevelleV3Kernels.lean`, 9 theorems)
   `JenevelleV3.nextRevisionBounded,
   `JenevelleV3.nextRevisionAtCeiling,
   `JenevelleV3.staleAckKeepsIntent,
   `JenevelleV3.admitWorkerBounded,
   `JenevelleV3.thirdTimeoutDrains,
   `JenevelleV3.priorityRespectsHurtCap,
+  `JenevelleV3.ordinaryRespectsCategoryCap,
   `JenevelleV3.uploadEndBound,
   `JenevelleV3.staleHandleRefused
 ]
@@ -481,7 +482,7 @@ example :
       SelunecraftV3Lemmas.column_noise 1 SelunecraftV3Lemmas.defaultV3Config 0 1 :=
   SelunecraftV3Lemmas.column_noise_sensitivity_witness
 
--- Pinned statement-signature bindings for ALL 8 Jenevelle v3 policy-kernel theorems:
+-- Pinned statement-signature bindings for ALL 9 Jenevelle v3 policy-kernel theorems:
 example : ∀ {durable ceiling next : Nat},
     JenevelleV3.nextRevision durable ceiling = some next →
     durable < next ∧ next ≤ ceiling :=
@@ -509,6 +510,12 @@ example : ∀ {cueActive categoryActive categoryLimit priority : Nat},
     1 ≤ cueActive →
     ¬ JenevelleV3.admitVoice cueActive 1 categoryActive categoryLimit priority :=
   JenevelleV3.priorityRespectsHurtCap
+
+example : ∀ {cueActive cueLimit categoryActive categoryLimit priority : Nat},
+    priority < 10 →
+    categoryLimit ≤ categoryActive →
+    ¬ JenevelleV3.admitVoice cueActive cueLimit categoryActive categoryLimit priority :=
+  JenevelleV3.ordinaryRespectsCategoryCap
 
 example : ∀ {capacity offset count : Nat},
     JenevelleV3.uploadFits capacity offset count →
@@ -645,5 +652,6 @@ end SeluneProofAudit
 #print axioms JenevelleV3.admitWorkerBounded
 #print axioms JenevelleV3.thirdTimeoutDrains
 #print axioms JenevelleV3.priorityRespectsHurtCap
+#print axioms JenevelleV3.ordinaryRespectsCategoryCap
 #print axioms JenevelleV3.uploadEndBound
 #print axioms JenevelleV3.staleHandleRefused

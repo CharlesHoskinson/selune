@@ -125,6 +125,44 @@ extern "js" fn js_audio_decode_raw(
   #| }
 
 ///|
+extern "js" fn js_audio_fetch_decode_raw(
+  ctx_id : Int,
+  url : String,
+  on_ok : (Int, Int) -> Unit,
+  on_err : (String) -> Unit,
+) -> Int =
+  #| (ctx_id, url, on_ok, on_err) => {
+  #|   const g = globalThis.__selune_webaudio_reg;
+  #|   const c = g?.map?.get(ctx_id);
+  #|   if (!c || typeof fetch !== "function") { on_err("fetch_unavailable"); return 0; }
+  #|   const ac = typeof AbortController === "function" ? new AbortController() : null;
+  #|   const aid = g.next++;
+  #|   if (ac) g.map.set(aid, ac);
+  #|   Promise.resolve(fetch(url, ac ? { signal: ac.signal } : undefined))
+  #|     .then((r) => { if (!r || !r.ok) throw new Error("http_" + (r ? r.status : 0)); return r.arrayBuffer(); })
+  #|     .then((ab) => c.decodeAudioData(ab))
+  #|     .then((buf) => {
+  #|       g.map.delete(aid);
+  #|       const id = g.next++;
+  #|       g.map.set(id, buf);
+  #|       const pcmBytes = (buf.length || 0) * (buf.numberOfChannels || 1) * 4;
+  #|       on_ok(id, pcmBytes);
+  #|     }, (e) => {
+  #|       g.map.delete(aid);
+  #|       on_err(String(e?.message || e));
+  #|     });
+  #|   return aid;
+  #| }
+
+///|
+extern "js" fn js_audio_abort_fetch_raw(aid : Int) -> Unit =
+  #| (aid) => {
+  #|   const reg = globalThis.__selune_webaudio_reg?.map;
+  #|   const ac = reg?.get(aid);
+  #|   if (ac && typeof ac.abort === "function") { try { ac.abort(); } catch (_) {} reg.delete(aid); }
+  #| }
+
+///|
 extern "js" fn js_audio_start_source_raw(
   ctx_id : Int,
   buf_id : Int,
@@ -260,8 +298,7 @@ extern "js" fn js_media_pause_raw(deck_id : Int) -> Unit =
 
 ///|
 pub struct BrowserWebAudioPort {
-  priv mut inst_id : Int
-  priv mut arena : @arena.StagingArena?
+  priv v3 : V3AudioBridgeState
   priv mut bootstrapped : Bool
   priv mut disposed : Bool
   priv mut ctx_id : Int
@@ -273,8 +310,7 @@ pub struct BrowserWebAudioPort {
 ///|
 pub fn BrowserWebAudioPort::new_headless() -> BrowserWebAudioPort {
   {
-    inst_id: 0,
-    arena: None,
+    v3: V3AudioBridgeState::new(),
     bootstrapped: false,
     disposed: false,
     ctx_id: 0,
@@ -290,18 +326,32 @@ pub fn BrowserWebAudioPort::bootstrap(
   inst_id : Int,
   arena : @arena.StagingArena,
 ) -> Unit {
+  self.v3.bootstrap(inst_id, arena)
   if !self.disposed {
-    self.inst_id = inst_id
-    self.arena = Some(arena)
     self.bootstrapped = true
   }
+}
+
+///|
+pub fn BrowserWebAudioPort::attach_v3_bridge(
+  self : BrowserWebAudioPort,
+  bridge : WasmAudioV3Bridge,
+) -> Unit {
+  if !self.disposed {
+    self.v3.attach(bridge)
+  }
+}
+
+///|
+pub fn BrowserWebAudioPort::has_v3_bridge(self : BrowserWebAudioPort) -> Bool {
+  self.v3.has_bridge()
 }
 
 ///|
 pub fn BrowserWebAudioPort::is_bootstrapped(
   self : BrowserWebAudioPort,
 ) -> Bool {
-  self.bootstrapped && !self.disposed && self.inst_id > 0 && self.arena is Some(_)
+  self.v3.is_bootstrapped() && !self.disposed
 }
 
 ///|
@@ -310,6 +360,10 @@ pub impl WebAudioPort for BrowserWebAudioPort with ensure_and_resume(
   trusted_gesture,
   on_done,
 ) {
+  if self.v3.has_bridge() {
+    self.v3.ensure_and_resume(trusted_gesture, on_done)
+    return
+  }
   if self.disposed {
     on_done(Err(ContextDisposed))
     return
@@ -348,6 +402,10 @@ pub impl WebAudioPort for BrowserWebAudioPort with ensure_and_resume(
 
 ///|
 pub impl WebAudioPort for BrowserWebAudioPort with suspend(self, ctx, on_done) {
+  if self.v3.has_bridge() {
+    self.v3.suspend(ctx, on_done)
+    return
+  }
   if !self.bootstrapped || self.disposed || ctx.id != self.ctx_id {
     on_done(Err(InvalidHandle))
     return
@@ -361,6 +419,12 @@ pub impl WebAudioPort for BrowserWebAudioPort with suspend(self, ctx, on_done) {
 
 ///|
 pub impl WebAudioPort for BrowserWebAudioPort with dispose_context(self, ctx) {
+  if self.v3.has_bridge() {
+    self.v3.dispose_context(ctx)
+    self.disposed = true
+    self.bootstrapped = false
+    return
+  }
   if ctx.id > 0 && ctx.id == self.ctx_id {
     js_audio_ctx_close_raw(ctx.id)
     self.ctx_id = 0
@@ -372,6 +436,9 @@ pub impl WebAudioPort for BrowserWebAudioPort with dispose_context(self, ctx) {
 
 ///|
 pub impl WebAudioPort for BrowserWebAudioPort with current_time_sec(self, ctx) {
+  if self.v3.has_bridge() {
+    return self.v3.current_time_sec(ctx)
+  }
   if self.bootstrapped && !self.disposed && ctx.id == self.ctx_id {
     js_audio_ctx_time_raw(ctx.id)
   } else {
@@ -386,6 +453,10 @@ pub impl WebAudioPort for BrowserWebAudioPort with set_listener_orientation(
   forward,
   up,
 ) {
+  if self.v3.has_bridge() {
+    self.v3.set_listener_orientation(ctx, forward, up)
+    return
+  }
   if self.bootstrapped && !self.disposed && ctx.id == self.ctx_id {
     js_audio_listener_orient_raw(
       ctx.id,
@@ -407,6 +478,9 @@ pub impl WebAudioPort for BrowserWebAudioPort with decode_audio(
   encoded_bytes,
   on_done,
 ) {
+  if self.v3.has_bridge() {
+    return self.v3.decode_audio(ctx, encoded_bytes, on_done)
+  }
   self.next_abort_id = self.next_abort_id + 1
   let aid = self.next_abort_id
   if !self.bootstrapped || self.disposed || ctx.id != self.ctx_id {
@@ -434,11 +508,57 @@ pub impl WebAudioPort for BrowserWebAudioPort with decode_audio(
 }
 
 ///|
+pub impl WebAudioPort for BrowserWebAudioPort with fetch_and_decode_audio(
+  self,
+  ctx,
+  _take_key,
+  url,
+  on_done,
+) {
+  if self.v3.has_bridge() {
+    return self.v3.fetch_and_decode_audio(ctx, url, on_done)
+  }
+  self.next_abort_id = self.next_abort_id + 1
+  let aid = self.next_abort_id
+  if !self.bootstrapped || self.disposed || ctx.id != self.ctx_id {
+    on_done(Err(BackendUnavailable("NotBootstrapped")))
+    return AbortHandle::new(aid, fn() { () })
+  }
+  let cancelled = Ref(false)
+  let host_aid = js_audio_fetch_decode_raw(
+    ctx.id,
+    url,
+    fn(bid, pcm_len) {
+      if cancelled.val {
+        js_audio_release_raw(bid)
+      } else {
+        on_done(Ok({ id: bid, gen: ctx.gen, byte_len: pcm_len }))
+      }
+    },
+    fn(msg) {
+      if !cancelled.val {
+        on_done(Err(DecodeFailed(msg)))
+      }
+    },
+  )
+  AbortHandle::new(aid, fn() {
+    cancelled.val = true
+    if host_aid > 0 {
+      js_audio_abort_fetch_raw(host_aid)
+    }
+  })
+}
+
+///|
 pub impl WebAudioPort for BrowserWebAudioPort with release_buffer(
   self,
   _ctx,
   buf,
 ) {
+  if self.v3.has_bridge() {
+    self.v3.release_buffer(buf)
+    return
+  }
   if self.bootstrapped && buf.id > 0 {
     js_audio_release_raw(buf.id)
   }
@@ -458,6 +578,17 @@ pub impl WebAudioPort for BrowserWebAudioPort with start_buffer_source(
   rolloff_factor,
   on_ended,
 ) {
+  if self.v3.has_bridge() {
+    return self.v3.start_buffer_source(
+      ctx,
+      buf,
+      gain,
+      playback_rate,
+      looping,
+      relative_pos,
+      on_ended,
+    )
+  }
   if !self.bootstrapped || self.disposed || ctx.id != self.ctx_id {
     return Err(BackendUnavailable("NotBootstrapped"))
   }
@@ -500,6 +631,9 @@ pub impl WebAudioPort for BrowserWebAudioPort with schedule_fade_and_stop(
   target_gain,
   end_time_sec,
 ) {
+  if self.v3.has_bridge() {
+    return self.v3.schedule_fade_and_stop(ctx, voice, target_gain, end_time_sec)
+  }
   if !self.bootstrapped || self.disposed || ctx.id != self.ctx_id {
     return Err(BackendUnavailable("NotBootstrapped"))
   }
@@ -518,6 +652,9 @@ pub impl WebAudioPort for BrowserWebAudioPort with set_voice_gain(
   gain,
   at_time_sec,
 ) {
+  if self.v3.has_bridge() {
+    return self.v3.set_voice_gain(ctx, voice, gain, at_time_sec)
+  }
   if !self.bootstrapped || self.disposed || ctx.id != self.ctx_id {
     return Err(BackendUnavailable("NotBootstrapped"))
   }
@@ -531,9 +668,13 @@ pub impl WebAudioPort for BrowserWebAudioPort with set_voice_gain(
 ///|
 pub impl WebAudioPort for BrowserWebAudioPort with stop_and_release_voice(
   self,
-  _ctx,
+  ctx,
   voice,
 ) {
+  if self.v3.has_bridge() {
+    self.v3.stop_and_release_voice(ctx, voice)
+    return
+  }
   if self.bootstrapped && voice.id > 0 {
     js_audio_release_raw(voice.id)
     if self.live_nodes > 0 {
@@ -544,13 +685,15 @@ pub impl WebAudioPort for BrowserWebAudioPort with stop_and_release_voice(
 
 ///|
 pub impl WebAudioPort for BrowserWebAudioPort with live_node_count(self) {
+  if self.v3.has_bridge() {
+    return self.v3.live_node_count()
+  }
   self.live_nodes
 }
 
 ///|
 pub struct BrowserMediaDeckPort {
-  priv mut inst_id : Int
-  priv mut arena : @arena.StagingArena?
+  priv v3 : V3MediaBridgeState
   priv mut bootstrapped : Bool
   priv disposed : Bool
   priv mut next_abort_id : Int
@@ -558,7 +701,12 @@ pub struct BrowserMediaDeckPort {
 
 ///|
 pub fn BrowserMediaDeckPort::new_headless() -> BrowserMediaDeckPort {
-  { inst_id: 0, arena: None, bootstrapped: false, disposed: false, next_abort_id: 0 }
+  {
+    v3: V3MediaBridgeState::new(),
+    bootstrapped: false,
+    disposed: false,
+    next_abort_id: 0,
+  }
 }
 
 ///|
@@ -567,18 +715,34 @@ pub fn BrowserMediaDeckPort::bootstrap(
   inst_id : Int,
   arena : @arena.StagingArena,
 ) -> Unit {
+  self.v3.bootstrap(inst_id, arena)
   if !self.disposed {
-    self.inst_id = inst_id
-    self.arena = Some(arena)
     self.bootstrapped = true
   }
+}
+
+///|
+pub fn BrowserMediaDeckPort::attach_v3_bridge(
+  self : BrowserMediaDeckPort,
+  bridge : WasmMediaV3Bridge,
+) -> Unit {
+  if !self.disposed {
+    self.v3.attach(bridge)
+  }
+}
+
+///|
+pub fn BrowserMediaDeckPort::has_v3_bridge(
+  self : BrowserMediaDeckPort,
+) -> Bool {
+  self.v3.has_bridge()
 }
 
 ///|
 pub fn BrowserMediaDeckPort::is_bootstrapped(
   self : BrowserMediaDeckPort,
 ) -> Bool {
-  self.bootstrapped && !self.disposed && self.inst_id > 0 && self.arena is Some(_)
+  self.v3.is_bootstrapped() && !self.disposed
 }
 
 ///|
@@ -587,6 +751,9 @@ pub impl MediaDeckPort for BrowserMediaDeckPort with create_deck(
   ctx,
   _slot,
 ) {
+  if self.v3.has_bridge() {
+    return self.v3.create_deck(ctx)
+  }
   if !self.bootstrapped || self.disposed {
     return Err(BackendUnavailable("NotBootstrapped"))
   }
@@ -610,6 +777,9 @@ pub impl MediaDeckPort for BrowserMediaDeckPort with load_and_play(
   initial_gain,
   on_ready,
 ) {
+  if self.v3.has_bridge() {
+    return self.v3.load_and_play(deck, url, looping, initial_gain, on_ready)
+  }
   self.next_abort_id = self.next_abort_id + 1
   let aid = self.next_abort_id
   if !self.bootstrapped || self.disposed {
@@ -638,6 +808,9 @@ pub impl MediaDeckPort for BrowserMediaDeckPort with set_deck_gain(
   gain,
   _at_time_sec,
 ) {
+  if self.v3.has_bridge() {
+    return self.v3.set_deck_gain(deck, gain)
+  }
   if !self.bootstrapped || self.disposed {
     return Err(BackendUnavailable("NotBootstrapped"))
   }
@@ -650,6 +823,10 @@ pub impl MediaDeckPort for BrowserMediaDeckPort with set_deck_gain(
 
 ///|
 pub impl MediaDeckPort for BrowserMediaDeckPort with stop_deck(self, deck) {
+  if self.v3.has_bridge() {
+    self.v3.stop_deck(deck)
+    return
+  }
   if self.bootstrapped && deck.id > 0 {
     js_media_pause_raw(deck.id)
   }
@@ -657,6 +834,10 @@ pub impl MediaDeckPort for BrowserMediaDeckPort with stop_deck(self, deck) {
 
 ///|
 pub impl MediaDeckPort for BrowserMediaDeckPort with dispose_deck(self, deck) {
+  if self.v3.has_bridge() {
+    self.v3.dispose_deck(deck)
+    return
+  }
   if self.bootstrapped && deck.id > 0 {
     js_audio_release_raw(deck.id)
   }

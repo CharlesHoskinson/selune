@@ -98,11 +98,15 @@ pub struct BloomPipeline {
   mut width : Int32
   mut height : Int32
   mut additive_glow_enabled : Bool
+  mut lazy_pending : Bool
 }
 pub fn[P : WebGL2Port] BloomPipeline::configure(Self, P, Int32, Int32) -> BloomMode
+pub fn[P : WebGL2Port] BloomPipeline::ensure_allocated(Self, P) -> BloomMode
 pub fn BloomPipeline::is_additive_glow_enabled(Self) -> Bool
+pub fn BloomPipeline::is_allocated(Self) -> Bool
 pub fn BloomPipeline::mode(Self) -> BloomMode
 pub fn BloomPipeline::new() -> Self
+pub fn BloomPipeline::prepare_lazy(Self, Int32, Int32) -> Unit
 pub fn[P : WebGL2Port] BloomPipeline::release(Self, P) -> Unit
 pub fn BloomPipeline::scene_fbo(Self) -> GpuHandle?
 pub fn[P : WebGL2Port] BloomPipeline::transfer_depth(Self, P, GpuHandle?) -> Result[Unit, GlError]
@@ -110,19 +114,26 @@ pub fn[P : WebGL2Port] BloomPipeline::transfer_depth(Self, P, GpuHandle?) -> Res
 pub struct BrowserWebGL2Port {
   // private fields
 }
+pub fn BrowserWebGL2Port::attach_context_listeners(Self, () -> Unit, (Int32) -> Unit) -> Bool
+pub fn BrowserWebGL2Port::attach_host_bridge(Self, GlHostBridge) -> Unit
 pub fn BrowserWebGL2Port::begin_scene_pass(Self, Double, Double, Double) -> Unit
 pub fn BrowserWebGL2Port::bind_pos_norm_vao(Self, GpuHandle, GpuHandle) -> Bool
+pub fn BrowserWebGL2Port::bind_texture_unit(Self, Int32, GpuHandle) -> Unit
 pub fn BrowserWebGL2Port::bootstrap(Self, Int32, Int32) -> Unit
 pub fn BrowserWebGL2Port::dispose_port(Self) -> Unit
 pub fn BrowserWebGL2Port::draw_arrays_bound(Self, GpuHandle, Int32, Int32, Int32) -> Unit
+pub fn BrowserWebGL2Port::draw_elements_bound(Self, GpuHandle, Int32, Int32, Int32, Int32) -> Unit
 pub fn BrowserWebGL2Port::is_live(Self) -> Bool
 pub fn BrowserWebGL2Port::new_headless(@arena.StagingArena) -> Self
 pub fn BrowserWebGL2Port::on_context_lost(Self) -> Unit
 pub fn BrowserWebGL2Port::on_context_restored(Self) -> Int32
 pub fn BrowserWebGL2Port::register_canvas_by_id(Self, String) -> Int32
+pub fn BrowserWebGL2Port::registry_object_count(Self) -> Int32
+pub fn BrowserWebGL2Port::set_blend_mode(Self, Int32) -> Unit
 pub fn BrowserWebGL2Port::set_depth_cull(Self, Bool, Bool) -> Unit
 pub fn BrowserWebGL2Port::set_viewport(Self, Int32, Int32, Int32, Int32) -> Unit
 pub fn BrowserWebGL2Port::uniform_1f(Self, GpuHandle, Double) -> Unit
+pub fn BrowserWebGL2Port::uniform_1i(Self, GpuHandle, Int32) -> Unit
 pub fn BrowserWebGL2Port::uniform_2f(Self, GpuHandle, Double, Double) -> Unit
 pub fn BrowserWebGL2Port::uniform_3f(Self, GpuHandle, Double, Double, Double) -> Unit
 pub fn BrowserWebGL2Port::uniform_4f(Self, GpuHandle, Double, Double, Double, Double) -> Unit
@@ -180,8 +191,60 @@ pub(all) enum GlError {
   InvalidArg(String)
 }
 
+pub(all) struct GlHostBridge {
+  open_webgl2 : (Int32, Int32, Bool) -> Int32
+  is_lost : (Int32, Int32) -> Bool
+  has_extension_arena : (Int32, Int32, Int32, Int32) -> Bool
+  create_buffer : (Int32, Int32) -> Int32
+  delete_buffer : (Int32, Int32, Int32) -> Unit
+  bind_buffer : (Int32, Int32, Int32, Int32) -> Unit
+  buffer_data_arena : (Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+  buffer_sub_data_arena : (Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+  create_vao : (Int32, Int32) -> Int32
+  delete_vao : (Int32, Int32, Int32) -> Unit
+  bind_vao : (Int32, Int32, Int32) -> Unit
+  enable_attrib : (Int32, Int32, Int32) -> Unit
+  attrib_pointer : (Int32, Int32, Int32, Int32, Int32, Bool, Int32, Int32) -> Unit
+  attrib_i_pointer : (Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+  create_shader : (Int32, Int32, Int32) -> Int32
+  shader_source_arena : (Int32, Int32, Int32, Int32, Int32) -> Int32
+  compile_shader : (Int32, Int32, Int32) -> Int32
+  create_program : (Int32, Int32) -> Int32
+  attach_shader : (Int32, Int32, Int32, Int32) -> Unit
+  link_program : (Int32, Int32, Int32) -> Int32
+  use_program : (Int32, Int32, Int32) -> Unit
+  get_uniform_location_arena : (Int32, Int32, Int32, Int32, Int32) -> Int32
+  create_texture : (Int32, Int32) -> Int32
+  delete_texture : (Int32, Int32, Int32) -> Unit
+  active_texture : (Int32, Int32, Int32) -> Unit
+  bind_texture : (Int32, Int32, Int32, Int32) -> Unit
+  tex_image_2d_arena : (Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+  tex_parameter_i : (Int32, Int32, Int32, Int32, Int32) -> Unit
+  create_framebuffer : (Int32, Int32) -> Int32
+  delete_framebuffer : (Int32, Int32, Int32) -> Unit
+  bind_framebuffer : (Int32, Int32, Int32, Int32) -> Unit
+  framebuffer_texture_2d : (Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+  check_framebuffer_status : (Int32, Int32, Int32) -> Int32
+  blit_framebuffer : (Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+  viewport : (Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+  clear_color : (Int32, Int32, Double, Double, Double, Double) -> Unit
+  clear : (Int32, Int32, Int32) -> Unit
+  enable : (Int32, Int32, Int32) -> Unit
+  disable : (Int32, Int32, Int32) -> Unit
+  depth_mask : (Int32, Int32, Bool) -> Unit
+  blend_func : (Int32, Int32, Int32, Int32) -> Unit
+  uniform_1i : (Int32, Int32, Int32, Int32) -> Unit
+  uniform_1f : (Int32, Int32, Int32, Double) -> Unit
+  uniform_f32v_arena : (Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+  uniform_mat4_arena : (Int32, Int32, Int32, Int32, Int32) -> Int32
+  draw_arrays : (Int32, Int32, Int32, Int32, Int32) -> Unit
+  draw_arrays_instanced : (Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+  draw_elements : (Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+}
+
 pub(all) struct GlbAsset {
   meshes : Array[GlbPrimitive]
+  mesh_prim_ranges : Array[(Int32, Int32)]
   nodes : Array[GlbNode]
   total_triangles : Int32
 }
@@ -304,6 +367,8 @@ pub(all) enum MockOp {
   BufferData(GpuHandle, Int32, Int32)
   BufferSubData(GpuHandle, Int32, Int32, Int32)
   BindPackedUvec2(GpuHandle, GpuHandle, Int32, Int32, Int32, Bool)
+  BindGlbVao(GpuHandle, GpuHandle, GpuHandle, Int32)
+  UploadRgba8Texture(GpuHandle, Int32, Int32, Int32)
   DrawArraysInstanced(GpuHandle, GpuHandle, Int32, Int32, Int32, Int32)
   DrawElementsInstanced(GpuHandle, GpuHandle, Int32, Int32, Int32, Int32, Int32)
   BlitDepth(GpuHandle, GpuHandle?, Int32, Int32, Int32, Int32)
@@ -409,6 +474,8 @@ pub(open) trait WebGL2Port {
   fn buffer_data_bytes(Self, GpuHandle, Int32, FixedArray[Byte], Int32, Int32, Int32) -> Result[Unit, GlError]
   fn buffer_sub_data_bytes(Self, GpuHandle, Int32, Int32, FixedArray[Byte], Int32, Int32) -> Result[Unit, GlError]
   fn bind_packed_terrain_uvec2(Self, GpuHandle, GpuHandle, Int32, Int32, Int32, Bool) -> Result[Unit, GlError]
+  fn bind_interleaved_glb_vao(Self, GpuHandle, GpuHandle, GpuHandle, Int32) -> Result[Unit, GlError]
+  fn upload_rgba8_texture(Self, GpuHandle, Int32, Int32, FixedArray[Byte], Int32, Int32) -> Result[Unit, GlError]
   fn draw_arrays_instanced(Self, GpuHandle, GpuHandle, Int32, Int32, Int32, Int32) -> Result[Unit, GlError]
   fn draw_elements_instanced(Self, GpuHandle, GpuHandle, Int32, Int32, Int32, Int32, Int32) -> Result[Unit, GlError]
   fn attach_depth_stencil(Self, GpuHandle, GpuHandle) -> Result[Unit, GlError]

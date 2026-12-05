@@ -384,3 +384,104 @@ test "BrowserOpfsPort defaults headless NotBootstrapped and enforces lifecycle a
   assert_false(port.is_live())
   arena.dispose()
 }
+
+///|
+test "OPFS GA fixes: Web Locks probe required, whole-region bad-header quarantine-and-rewrite, v3_next_revision ceiling, edit_seq superseding, and app_namespace" {
+  // 1. Injected app_namespace (no hardcoded game name in libs/jenevelle/opfs)
+  let arena = match @arena.StagingArena::init() {
+    Ok(a) => a
+    Err(e) => fail("arena init: " + @debug.to_string(e))
+  }
+  let p_default = BrowserOpfsPort::new_headless(arena)
+  assert_eq(p_default.app_namespace(), DEFAULT_APP_NAMESPACE)
+  let p_custom = BrowserOpfsPort::new_headless(arena, app_namespace="custom-app-v3")
+  assert_eq(p_custom.app_namespace(), "custom-app-v3")
+  arena.dispose()
+
+  // 2. Web Locks unavailable -> OPFS authority rejected (falls back to IDB, never admits single-tab OPFS)
+  let c1 = MockOpfsCluster::new()
+  c1.set_opfs_available(true)
+  c1.set_web_locks_available(false)
+  c1.set_idb_available(true)
+  let h1 = c1.open_handle("tab-no-locks")
+  let auth1 : Ref[Result[StorageAuthority, OpfsError]?] = { val: None }
+  let _ = h1.open_world("w-nolocks", fn(r) { auth1.val = Some(r) })
+  assert_eq(auth1.val, Some(Ok(IndexedDbAuthority)))
+  assert_eq(c1.probe_count(), 0)
+
+  // 3. Whole-region bad-header quarantine-and-rewrite
+  let c2 = MockOpfsCluster::new()
+  let h2 = c2.open_handle("tab-corrupt")
+  c2.put_raw_region_bytes("w-corrupt", 0, 0, b"GARBAGE_BAD_HEADER")
+  let wr : Ref[ChunkWriteOutcome?] = { val: None }
+  let _ = h2.write_chunk("w-corrupt", 1, 2, 1UL, b"clean-rewrite", fn(o) {
+    wr.val = Some(o)
+  })
+  assert_eq(wr.val, Some(Durable(revision=1UL, unchanged=false)))
+  let wq = c2.whole_region_quarantined("w-corrupt")
+  assert_eq(wq.length(), 1)
+  assert_true(bytes_equal(wq[0].raw_bytes, b"GARBAGE_BAD_HEADER"))
+  let rd : Ref[Result[ChunkReadOutcome, OpfsError]?] = { val: None }
+  let _ = h2.read_chunk("w-corrupt", 1, 2, fn(r) { rd.val = Some(r) })
+  match rd.val {
+    Some(Ok(Found(rec))) => {
+      assert_eq(rec.revision, 1UL)
+      assert_true(bytes_equal(rec.payload, b"clean-rewrite"))
+    }
+    other => fail("expected clean rewritten chunk, got " + @debug.to_string(other))
+  }
+
+  // 4. @proofs.v3_next_revision ceiling guard
+  assert_eq(next_chunk_revision(5UL, ceiling=10), Ok(6UL))
+  assert_eq(next_chunk_revision(10UL, ceiling=10), Err(RevisionExhausted(10UL)))
+
+  // 5. edit_seq superseding + Unsaved outcome + when_persists_idle
+  let ctrl = ChunkEditController::new("w-seq")
+  let _ = ctrl.on_store_opened(1UL, Ok(OpfsAuthority))
+  let ea = match ctrl.record_edit(0, 0, b"edit-A", 10L) {
+    Ok(e) => e
+    Err(err) => fail(@debug.to_string(err))
+  }
+  let eb = match ctrl.record_edit(0, 0, b"edit-B", 20L) {
+    Ok(e) => e
+    Err(err) => fail(@debug.to_string(err))
+  }
+  assert_true(eb.edit_seq > ea.edit_seq)
+  // Stale edit A finishes/fails AFTER edit B superseded it -> SupersededByNewerEdit, dirty pin stays held!
+  let sup = ctrl.on_write_outcome(
+    1UL,
+    0,
+    0,
+    ea.target_revision,
+    Failed(IoFailure("stale-A-fail")),
+    25L,
+    attempted_seq=ea.edit_seq,
+  )
+  assert_eq(sup, SupersededByNewerEdit(latest_seq=eb.edit_seq))
+  assert_true(ctrl.is_chunk_pinned_dirty(0, 0))
+  // when_persists_idle fires when in_flight drops to 0
+  let idle_fired : Ref[Bool] = { val: false }
+  ctrl.begin_persist_inflight()
+  ctrl.when_persists_idle(fn() { idle_fired.val = true })
+  assert_false(idle_fired.val)
+  ctrl.end_persist_inflight()
+  assert_true(idle_fired.val)
+  // Unsaved outcome keeps unsaved_indicator_visible ON for UnsavedAuthority
+  let uctrl = ChunkEditController::new("w-unsaved")
+  let _ = uctrl.on_store_opened(1UL, Ok(UnsavedAuthority))
+  let ue = match uctrl.record_edit(0, 0, b"mem", 0L) {
+    Ok(e) => e
+    Err(err) => fail(@debug.to_string(err))
+  }
+  let ua = uctrl.on_write_outcome(
+    1UL,
+    0,
+    0,
+    ue.target_revision,
+    Unsaved(revision=1UL, unchanged=false),
+    5L,
+    attempted_seq=ue.edit_seq,
+  )
+  assert_eq(ua, AcknowledgedUnsaved(1UL))
+  assert_true(uctrl.unsaved_indicator_visible())
+}

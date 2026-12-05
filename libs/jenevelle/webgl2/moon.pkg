@@ -1,4 +1,5 @@
 import {
+  "hoskinson/jenevelle/proofs" @proofs,
   "hoskinson/jenevelle/wasm_bridge/arena" @arena,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
@@ -16,6 +17,7 @@ options(
     "webgl2_other.mbt": [ "native", "wasm" ],
     "gltf_fixtures_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
     "gltf_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
+    "gltf_59_js_wbtest.mbt": [ "js" ],
     "webgl2_wbtest.mbt": [ "native", "js", "wasm", "wasm-gc" ],
   },
 )

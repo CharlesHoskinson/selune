@@ -1,10 +1,10 @@
 mars 1.0
 module JenevelleV3 version 0.4.0
 source drwatt "../../openspec/changes/selune-web-v3/requirements.json"
-lean-import JenevelleV3Kernels from "../../spec/JenevelleV3Kernels.lean" sha256 "195c8d13026091558eb973abd763ecb04bd5b90cddd1acd1cf9faccb2248e405"
+lean-import JenevelleV3Kernels from "../../spec/JenevelleV3Kernels.lean" sha256 "659b65f5af5f0117e60df1ee006cf40a66c4c8bd64d1e072eae1e3a5c3756810"
 
 constants V3Policy:
-  math 0, 1, 2, 3, 4, 8, 30, 32, 600, 4000, 16384, 2147483647
+  math 0, 1, 2, 3, 4, 8, 10, 30, 32, 600, 4000, 16384, 2147483647
 end
 
 quint OpfsRegion:
@@ -82,18 +82,18 @@ requirement OpfsRegionCombined:
 end
 
 quint WorkerPool:
-  file "../../spec/jenevelle_v3/worker.qnt" sha256 "87e8fd7a03ce68a5ab85aa14627bbff29bb2a0cc810a6c4cb9c6b8e765af3600"
+  file "../../spec/jenevelle_v3/worker.qnt" sha256 "cf9ded9a5528e56264f7e550c8f3a87477a7192078bc5aa251a818aa32d615cd"
   main worker
   version "0.35.0"
   checks inv_cap, inv_dead_drained, inv_epoch, inv_all
-  ir "../../spec/jenevelle_v3/ir/worker.ir.json" sha256 "b2ff58b6a4f3141d1401ffe08c001acf45aefdfc5dd75fc4de4993b40608c8bc"
+  ir "../../spec/jenevelle_v3/ir/worker.ir.json" sha256 "a6c0c29c634578e0096a1236472c175e1c2c08b629852145db6ce858859e5a64"
   witness wit_timeout
   mode simulation
   bounds { max-steps = 40, max-samples = 2048, seed = 17 }
   note "Finite reference states. The abstract transition models require separate browser refinement. Liveness requires fair host replies, close settlement, or timer progress."
-  mutant "worker inv_cap" file "../../spec/jenevelle_v3/mutants/worker_inv_cap.qnt" sha256 "7d0d961102da9b30087b2f807d631234362cc0725814fd997551df594baeccc6" expect violates inv_cap, inv_all
-  mutant "worker inv_dead_drained" file "../../spec/jenevelle_v3/mutants/worker_inv_dead_drained.qnt" sha256 "847a51cf05973a8a69b85339bb01b3422928f99d3d655769c988c1c1e2b636ba" expect violates inv_dead_drained, inv_all
-  mutant "worker inv_epoch" file "../../spec/jenevelle_v3/mutants/worker_inv_epoch.qnt" sha256 "2ac87a0474ecfdb0b4591769a214a2db86901e06bd12aa66602bb484fe9674f1" expect violates inv_epoch, inv_all
+  mutant "worker inv_cap" file "../../spec/jenevelle_v3/mutants/worker_inv_cap.qnt" sha256 "d5441a8306ae12639876db8717ee2f619202d0dbabca1a37e86f81f85072b5bc" expect violates inv_cap, inv_all
+  mutant "worker inv_dead_drained" file "../../spec/jenevelle_v3/mutants/worker_inv_dead_drained.qnt" sha256 "010270cb4589945afd8680eeddd72b719b30caf086feb54701866d09a9dda411" expect violates inv_dead_drained, inv_all
+  mutant "worker inv_epoch" file "../../spec/jenevelle_v3/mutants/worker_inv_epoch.qnt" sha256 "5801c7c234aa7f5f3026720d2f185be4c79266abae232a462abc617a3d108318" expect violates inv_epoch, inv_all
   models inv_cap WorkerCapacity
   models inv_dead_drained WorkerDeadDrained
   models inv_epoch WorkerEpoch
@@ -228,18 +228,18 @@ requirement AudioBudgetCombined:
 end
 
 quint RenderLifetime:
-  file "../../spec/jenevelle_v3/render.qnt" sha256 "2bf491144dc46a288d84f34b969ab64c83600f4082eca5207efaace5ad5a7636"
+  file "../../spec/jenevelle_v3/render.qnt" sha256 "ae7704d9b5a5792aaf17427c8d47025f5778487b9aaec3e5c9333e479047e9bb"
   main render
   version "0.35.0"
   checks inv_handle, inv_preallocated, inv_disposed, inv_all
-  ir "../../spec/jenevelle_v3/ir/render.ir.json" sha256 "0c5db0a44413c42c5c029ff415a4799965437466b2c48e189620361701b5761f"
+  ir "../../spec/jenevelle_v3/ir/render.ir.json" sha256 "61a621b61c97af067568e4667fd78fbb2d255f2bd7ebbf3d9777511c007165eb"
   witness wit_submit
   mode simulation
   bounds { max-steps = 40, max-samples = 2048, seed = 17 }
   note "Finite reference states. The abstract transition models require separate browser refinement. Liveness requires fair host replies, close settlement, or timer progress."
-  mutant "render inv_handle" file "../../spec/jenevelle_v3/mutants/render_inv_handle.qnt" sha256 "1500f87dcae84e87704222700e5d30438f50c56535b55e6eecd4944af36e37ad" expect violates inv_handle, inv_all
-  mutant "render inv_preallocated" file "../../spec/jenevelle_v3/mutants/render_inv_preallocated.qnt" sha256 "a7532b7bf3789f317d3cf9756c8cfc50035da1a5b030352a4e6f5b96b4a91202" expect violates inv_preallocated, inv_all
-  mutant "render inv_disposed" file "../../spec/jenevelle_v3/mutants/render_inv_disposed.qnt" sha256 "53706cf270bfc8ab247963ba0b7b72e1c56b9ef0ce460f7864603d908de11cca" expect violates inv_disposed, inv_all
+  mutant "render inv_handle" file "../../spec/jenevelle_v3/mutants/render_inv_handle.qnt" sha256 "f2154cb50c4466ebb1de2fbbb4953ccfd8697988df18cbd225a230fcf9e83ad7" expect violates inv_handle, inv_all
+  mutant "render inv_preallocated" file "../../spec/jenevelle_v3/mutants/render_inv_preallocated.qnt" sha256 "e0dc0e709f8986be3384d8458c3ef1d5bf6b1148086e2ee40ff0d3d6c61abcd0" expect violates inv_preallocated, inv_all
+  mutant "render inv_disposed" file "../../spec/jenevelle_v3/mutants/render_inv_disposed.qnt" sha256 "1497ddf22bbf73f049527721e37485742ff00c5c907f373948b1b1729dfd65fb" expect violates inv_disposed, inv_all
   models inv_handle RenderHandleGeneration
   models inv_preallocated RenderPreallocated
   models inv_disposed RenderDisposal

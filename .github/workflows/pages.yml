@@ -47,8 +47,16 @@ jobs:
             site/launcher_mbt.mjs \
             site/selunecraft-launcher.html \
             site/play/index.html \
+            site/play/index_wasm_gc.html \
+            site/play/selunecraft_app_mbt.mjs \
+            site/play/selunecraft_app_wasm_gc.wasm \
+            site/play/selunecraft_loader_v3.mjs \
+            site/play/selunecraft_worker_mbt.mjs \
+            site/play/selunecraft_worker_wasm_gc.wasm \
+            site/play/selune_wasm_gc_bridge_v3.mjs \
             site/play/selunecraft_mbt.mjs \
             site/play/selunecraft_wasm_gc.wasm \
+            site/play/assets/models/manifest.json \
             site/play/audio/manifest.json \
             site/play/audio/ost/manifest.json \
             site/silverfire/assets/silverfire-curve-poster.webp \
@@ -58,14 +66,23 @@ jobs:
             site/silverfire/curve/css/feature.css; do
             test -s "${req}" || { echo "Missing required Pages artifact: ${req}" >&2; exit 1; }
           done
+          for retired in \
+            atlas.js \
+            audio.js \
+            gen_worker.js \
+            main.js \
+            opfs_regions.js \
+            ui.js \
+            webgl.js; do
+            test ! -e "site/play/${retired}" || { echo "Retired legacy JS must not be shipped: site/play/${retired}" >&2; exit 1; }
+          done
           for mod in \
             site/launcher_mbt.mjs \
+            site/play/selunecraft_app_mbt.mjs \
+            site/play/selunecraft_loader_v3.mjs \
+            site/play/selunecraft_worker_mbt.mjs \
+            site/play/selune_wasm_gc_bridge_v3.mjs \
             site/play/selunecraft_mbt.mjs \
-            site/play/atlas.js \
-            site/play/audio.js \
-            site/play/webgl.js \
-            site/play/ui.js \
-            site/play/main.js \
             site/silverfire/curve/film/boot-explore.js \
             site/silverfire/curve/film/boot-film.js \
             site/silverfire/curve/film/boot-wonder.js \

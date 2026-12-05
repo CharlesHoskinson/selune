@@ -10,14 +10,81 @@ extern "js" fn js_gl_has_webgl2() -> Bool =
 ///|
 extern "js" fn js_gl_open_context(canvas_handle : Int, stencil : Bool) -> Int =
   #| (ch, stencil) => {
-  #|   const reg = globalThis.__jv3_gl || (globalThis.__jv3_gl = { next: 1, ctxs: new Map(), objs: new Map(), canvases: new Map() });
+  #|   const reg = globalThis.__jv3_gl || (globalThis.__jv3_gl = { next: 1, ctxs: new Map(), objs: new Map(), canvases: new Map(), ctxObjs: new Map(), progUniforms: new Map(), ctxListeners: new Map() });
   #|   const c = reg.canvases.get(ch);
   #|   if (!c || typeof c.getContext !== "function") return 0;
   #|   const gl = c.getContext("webgl2", { alpha: false, antialias: false, depth: true, stencil: !!stencil, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: "high-performance" });
   #|   if (!gl) return 0;
   #|   const id = reg.next++;
   #|   reg.ctxs.set(id, gl);
+  #|   reg.ctxObjs.set(id, new Set());
   #|   return id;
+  #| }
+
+///|
+extern "js" fn js_gl_attach_context_listeners(
+  ch : Int,
+  on_lost : () -> Unit,
+  on_restored : () -> Unit,
+) -> Bool =
+  #| (ch, onLost, onRestored) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const c = reg && reg.canvases.get(ch);
+  #|   if (!c || typeof c.addEventListener !== "function") return false;
+  #|   if (!reg.ctxListeners) reg.ctxListeners = new Map();
+  #|   const prev = reg.ctxListeners.get(ch);
+  #|   if (prev) {
+  #|     try { c.removeEventListener("webglcontextlost", prev.lost); } catch (_) {}
+  #|     try { c.removeEventListener("webglcontextrestored", prev.restored); } catch (_) {}
+  #|   }
+  #|   const lost = (ev) => { if (ev && typeof ev.preventDefault === "function") ev.preventDefault(); onLost(); };
+  #|   const restored = () => { onRestored(); };
+  #|   c.addEventListener("webglcontextlost", lost, false);
+  #|   c.addEventListener("webglcontextrestored", restored, false);
+  #|   reg.ctxListeners.set(ch, { lost, restored });
+  #|   return true;
+  #| }
+
+///|
+extern "js" fn js_gl_detach_context_listeners(ch : Int) -> Unit =
+  #| (ch) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   if (!reg || !reg.ctxListeners) return;
+  #|   const c = reg.canvases.get(ch);
+  #|   const prev = reg.ctxListeners.get(ch);
+  #|   if (prev && c && typeof c.removeEventListener === "function") {
+  #|     try { c.removeEventListener("webglcontextlost", prev.lost); } catch (_) {}
+  #|     try { c.removeEventListener("webglcontextrestored", prev.restored); } catch (_) {}
+  #|   }
+  #|   reg.ctxListeners.delete(ch);
+  #| }
+
+///|
+extern "js" fn js_gl_purge_context_objs(gh : Int, remove_ctx : Bool) -> Unit =
+  #| (gh, removeCtx) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   if (!reg || gh <= 0) return;
+  #|   const set = reg.ctxObjs && reg.ctxObjs.get(gh);
+  #|   if (set) {
+  #|     for (const oid of set) {
+  #|       reg.objs.delete(oid);
+  #|       if (reg.progUniforms) reg.progUniforms.delete(oid);
+  #|     }
+  #|     set.clear();
+  #|   }
+  #|   if (removeCtx) {
+  #|     if (reg.ctxObjs) reg.ctxObjs.delete(gh);
+  #|     reg.ctxs.delete(gh);
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_gl_registry_obj_count(gh : Int) -> Int =
+  #| (gh) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   if (!reg || gh <= 0 || !reg.ctxObjs) return 0;
+  #|   const set = reg.ctxObjs.get(gh);
+  #|   return set ? set.size : 0;
   #| }
 
 ///|
@@ -51,6 +118,9 @@ extern "js" fn js_gl_create_obj(gh : Int, kind : Int, fmt : Int, w : Int, h : In
   #|   if (!obj) return 0;
   #|   const id = reg.next++;
   #|   reg.objs.set(id, obj);
+  #|   let cset = reg.ctxObjs && reg.ctxObjs.get(gh);
+  #|   if (!cset && reg.ctxObjs) { cset = new Set(); reg.ctxObjs.set(gh, cset); }
+  #|   if (cset) cset.add(id);
   #|   return id;
   #| }
 
@@ -60,8 +130,21 @@ extern "js" fn js_gl_delete_obj(gh : Int, kind : Int, oh : Int) -> Unit =
   #|   const reg = globalThis.__jv3_gl;
   #|   const gl = reg && reg.ctxs.get(gh);
   #|   const obj = reg && reg.objs.get(oh);
-  #|   if (!gl || !obj) return;
+  #|   if (!reg) return;
   #|   reg.objs.delete(oh);
+  #|   const cset = reg.ctxObjs && reg.ctxObjs.get(gh);
+  #|   if (cset) cset.delete(oh);
+  #|   if (kind === 5 && reg.progUniforms) {
+  #|     const ulist = reg.progUniforms.get(oh);
+  #|     if (ulist) {
+  #|       for (const uid of ulist) {
+  #|         reg.objs.delete(uid);
+  #|         if (cset) cset.delete(uid);
+  #|       }
+  #|       reg.progUniforms.delete(oh);
+  #|     }
+  #|   }
+  #|   if (!gl || !obj) return;
   #|   if (kind === 0) gl.deleteBuffer(obj);
   #|   else if (kind === 1) gl.deleteVertexArray(obj);
   #|   else if (kind === 2) gl.deleteTexture(obj);
@@ -88,6 +171,10 @@ extern "js" fn js_gl_link_program(gh : Int, vs : String, fs : String) -> Int =
   #|   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { gl.deleteProgram(p); return 0; }
   #|   const id = reg.next++;
   #|   reg.objs.set(id, p);
+  #|   let cset = reg.ctxObjs && reg.ctxObjs.get(gh);
+  #|   if (!cset && reg.ctxObjs) { cset = new Set(); reg.ctxObjs.set(gh, cset); }
+  #|   if (cset) cset.add(id);
+  #|   if (reg.progUniforms) reg.progUniforms.set(id, new Set());
   #|   return id;
   #| }
 
@@ -102,6 +189,13 @@ extern "js" fn js_gl_get_uniform_loc(gh : Int, ph : Int, name : String) -> Int =
   #|   if (loc === null) return 0;
   #|   const id = reg.next++;
   #|   reg.objs.set(id, loc);
+  #|   const cset = reg.ctxObjs && reg.ctxObjs.get(gh);
+  #|   if (cset) cset.add(id);
+  #|   if (reg.progUniforms) {
+  #|     let uset = reg.progUniforms.get(ph);
+  #|     if (!uset) { uset = new Set(); reg.progUniforms.set(ph, uset); }
+  #|     uset.add(id);
+  #|   }
   #|   return id;
   #| }
 
@@ -311,6 +405,12 @@ pub fn BrowserWebGL2Port::is_live(self : BrowserWebGL2Port) -> Bool {
 
 ///|
 pub fn BrowserWebGL2Port::dispose_port(self : BrowserWebGL2Port) -> Unit {
+  if self.canvas_handle > 0 {
+    js_gl_detach_context_listeners(self.canvas_handle)
+  }
+  if self.gl_handle > 0 {
+    js_gl_purge_context_objs(self.gl_handle, true)
+  }
   self.disposed = true
   self.bootstrapped = false
   self.lost = true
@@ -320,13 +420,60 @@ pub fn BrowserWebGL2Port::dispose_port(self : BrowserWebGL2Port) -> Unit {
 ///|
 pub fn BrowserWebGL2Port::on_context_lost(self : BrowserWebGL2Port) -> Unit {
   self.lost = true
+  if self.gl_handle > 0 {
+    js_gl_purge_context_objs(self.gl_handle, false)
+  }
 }
 
 ///|
 pub fn BrowserWebGL2Port::on_context_restored(self : BrowserWebGL2Port) -> Int {
+  if self.gl_handle > 0 {
+    js_gl_purge_context_objs(self.gl_handle, false)
+  }
   self.lost = false
   self.ctx_gen = self.ctx_gen + 1
   self.ctx_gen
+}
+
+///|
+pub fn BrowserWebGL2Port::attach_context_listeners(
+  self : BrowserWebGL2Port,
+  on_lost : () -> Unit,
+  on_restored : (Int) -> Unit,
+) -> Bool {
+  if self.disposed || self.canvas_handle <= 0 {
+    return false
+  }
+  js_gl_attach_context_listeners(
+    self.canvas_handle,
+    fn() {
+      self.on_context_lost()
+      on_lost()
+    },
+    fn() {
+      let gen = self.on_context_restored()
+      on_restored(gen)
+    },
+  )
+}
+
+///|
+pub fn BrowserWebGL2Port::attach_host_bridge(
+  _self : BrowserWebGL2Port,
+  _bridge : GlHostBridge,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn BrowserWebGL2Port::registry_object_count(
+  self : BrowserWebGL2Port,
+) -> Int {
+  if self.gl_handle > 0 {
+    js_gl_registry_obj_count(self.gl_handle)
+  } else {
+    0
+  }
 }
 
 ///|
@@ -700,6 +847,119 @@ pub impl WebGL2Port for BrowserWebGL2Port with bind_packed_terrain_uvec2(
 }
 
 ///|
+extern "js" fn js_gl_bind_glb_vao(
+  gh : Int,
+  vh : Int,
+  vbo_h : Int,
+  ibo_h : Int,
+  stride : Int,
+) -> Bool =
+  #| (gh, vh, vboH, iboH, stride) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   const vao = reg && reg.objs.get(vh);
+  #|   const vbo = reg && reg.objs.get(vboH);
+  #|   const ibo = reg && reg.objs.get(iboH);
+  #|   if (!gl || !vao || !vbo || !ibo) return false;
+  #|   gl.bindVertexArray(vao);
+  #|   gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  #|   gl.enableVertexAttribArray(0);
+  #|   gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+  #|   gl.enableVertexAttribArray(1);
+  #|   gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
+  #|   gl.enableVertexAttribArray(2);
+  #|   gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 24);
+  #|   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+  #|   gl.bindVertexArray(null);
+  #|   return true;
+  #| }
+
+///|
+extern "js" fn js_gl_upload_rgba8_tex(
+  gh : Int,
+  th : Int,
+  w : Int,
+  h : Int,
+  src : FixedArray[Byte],
+  src_off : Int,
+) -> Bool =
+  #| (gh, th, w, h, src, srcOff) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   const tex = reg && reg.objs.get(th);
+  #|   if (!gl || !tex) return false;
+  #|   gl.bindTexture(gl.TEXTURE_2D, tex);
+  #|   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  #|   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  #|   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  #|   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  #|   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src, srcOff);
+  #|   return true;
+  #| }
+
+///|
+pub impl WebGL2Port for BrowserWebGL2Port with bind_interleaved_glb_vao(
+  self,
+  vao,
+  vbo,
+  ibo,
+  stride,
+) {
+  if stride != GLB_INTERLEAVED_STRIDE {
+    return Err(
+      GlError::BadPackedLayout("GLB VAO requires interleaved stride=36"),
+    )
+  }
+  match self.check_handle(vao, HandleKind::Vao) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match self.check_handle(vbo, HandleKind::Buffer) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match self.check_handle(ibo, HandleKind::Buffer) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if js_gl_bind_glb_vao(self.gl_handle, vao.slot, vbo.slot, ibo.slot, stride) {
+    Ok(())
+  } else {
+    Err(GlError::ContextLost)
+  }
+}
+
+///|
+pub impl WebGL2Port for BrowserWebGL2Port with upload_rgba8_texture(
+  self,
+  tex,
+  w,
+  h,
+  src,
+  src_off,
+  byte_len,
+) {
+  if w <= 0 || h <= 0 || byte_len != w * h * 4 {
+    return Err(
+      GlError::InvalidArg("RGBA8 texture upload requires byte_len == w*h*4"),
+    )
+  }
+  match check_byte_range(src.length(), src_off, byte_len, "rgba8_tex_src") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match self.check_handle(tex, HandleKind::Texture) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if js_gl_upload_rgba8_tex(self.gl_handle, tex.slot, w, h, src, src_off) {
+    Ok(())
+  } else {
+    Err(GlError::ContextLost)
+  }
+}
+
+///|
 pub impl WebGL2Port for BrowserWebGL2Port with draw_arrays_instanced(
   self,
   vao,
@@ -885,7 +1145,7 @@ extern "js" fn js_gl_register_canvas_by_id(id : String) -> Int =
   #|   if (typeof document === "undefined") return 0;
   #|   const c = document.getElementById(id);
   #|   if (!c) return 0;
-  #|   const reg = globalThis.__jv3_gl || (globalThis.__jv3_gl = { next: 1, ctxs: new Map(), objs: new Map(), canvases: new Map() });
+  #|   const reg = globalThis.__jv3_gl || (globalThis.__jv3_gl = { next: 1, ctxs: new Map(), objs: new Map(), canvases: new Map(), ctxObjs: new Map(), progUniforms: new Map(), ctxListeners: new Map() });
   #|   const ch = reg.next++;
   #|   reg.canvases.set(ch, c);
   #|   return ch;
@@ -1146,5 +1406,107 @@ pub fn BrowserWebGL2Port::bind_pos_norm_vao(
     js_gl_bind_pos_norm_vao(self.gl_handle, vao.slot, vbo.slot)
   } else {
     false
+  }
+}
+
+///|
+extern "js" fn js_gl_bind_tex_unit(gh : Int, unit : Int, th : Int) -> Unit =
+  #| (gh, unit, th) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   const tex = reg && reg.objs.get(th);
+  #|   if (!gl || !tex) return;
+  #|   gl.activeTexture(gl.TEXTURE0 + unit);
+  #|   gl.bindTexture(gl.TEXTURE_2D, tex);
+  #| }
+
+///|
+extern "js" fn js_gl_u1i(gh : Int, lh : Int, v : Int) -> Unit =
+  #| (gh, lh, v) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   const loc = reg && reg.objs.get(lh);
+  #|   if (gl && loc) gl.uniform1i(loc, v);
+  #| }
+
+///|
+extern "js" fn js_gl_draw_elements_bound(
+  gh : Int,
+  vh : Int,
+  mode : Int,
+  count : Int,
+  idx_type : Int,
+  offset : Int,
+) -> Unit =
+  #| (gh, vh, mode, count, idxType, off) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   const vao = reg && reg.objs.get(vh);
+  #|   if (!gl || !vao) return;
+  #|   gl.bindVertexArray(vao);
+  #|   gl.drawElements(mode, count, idxType, off);
+  #| }
+
+///|
+extern "js" fn js_gl_set_blend(gh : Int, mode : Int) -> Unit =
+  #| (gh, mode) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   if (!gl) return;
+  #|   if (mode === 0) { gl.disable(gl.BLEND); }
+  #|   else if (mode === 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
+  #|   else { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); }
+  #| }
+
+///|
+pub fn BrowserWebGL2Port::bind_texture_unit(
+  self : BrowserWebGL2Port,
+  unit : Int,
+  tex : GpuHandle,
+) -> Unit {
+  if self.gl_handle > 0 && tex.ctx_gen == self.ctx_gen {
+    js_gl_bind_tex_unit(self.gl_handle, unit, tex.slot)
+  }
+}
+
+///|
+pub fn BrowserWebGL2Port::uniform_1i(
+  self : BrowserWebGL2Port,
+  loc : GpuHandle,
+  v : Int,
+) -> Unit {
+  if self.gl_handle > 0 && loc.ctx_gen == self.ctx_gen {
+    js_gl_u1i(self.gl_handle, loc.slot, v)
+  }
+}
+
+///|
+pub fn BrowserWebGL2Port::draw_elements_bound(
+  self : BrowserWebGL2Port,
+  vao : GpuHandle,
+  mode : Int,
+  count : Int,
+  idx_type : Int,
+  offset : Int,
+) -> Unit {
+  if self.gl_handle > 0 && vao.ctx_gen == self.ctx_gen {
+    js_gl_draw_elements_bound(
+      self.gl_handle,
+      vao.slot,
+      mode,
+      count,
+      idx_type,
+      offset,
+    )
+  }
+}
+
+///|
+pub fn BrowserWebGL2Port::set_blend_mode(
+  self : BrowserWebGL2Port,
+  mode : Int,
+) -> Unit {
+  if self.gl_handle > 0 {
+    js_gl_set_blend(self.gl_handle, mode)
   }
 }

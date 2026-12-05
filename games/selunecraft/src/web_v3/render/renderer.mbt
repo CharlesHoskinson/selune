@@ -57,9 +57,38 @@ pub struct LinkedProgram {
 }
 
 ///|
+/// Maximum extra live draw instances (water, cutout, entities, items, gear, held item, cracks, particles).
+pub const MAX_LIVE_EXTRAS : Int = 128
+
+///|
+pub const EXTRA_KIND_ENTITY : Int = 0
+
+///|
+pub const EXTRA_KIND_ITEM : Int = 1
+
+///|
+pub const EXTRA_KIND_GEAR : Int = 2
+
+///|
+pub const EXTRA_KIND_HELD_ITEM : Int = 3
+
+///|
+pub const EXTRA_KIND_CRACK_DECAL : Int = 4
+
+///|
+pub const EXTRA_KIND_WATER : Int = 5
+
+///|
+pub const EXTRA_KIND_CUTOUT : Int = 6
+
+///|
+pub const EXTRA_KIND_PARTICLE : Int = 7
+
+///|
 /// Complete pure-MoonBit WebGL2 renderer for SelûneCraft v3 (`SWB3-011`..`SWB3-021`, `SWB3-062`, `SWB3-076`, `SWB3-077`).
 pub struct RendererV3 {
   arena : @arena.StagingArena
+  atlas : @atlas_v3.AtlasV3
   programs : Array[LinkedProgram]
   subchunks : @webgl2.SubchunkGpuStore
   bloom : @webgl2.BloomPipeline
@@ -68,6 +97,7 @@ pub struct RendererV3 {
   rig_scratch : RigPoseScratch
   instance_payload_scratch : FixedArray[Byte]
   mut upload_scratch : FixedArray[Byte]
+  mut atlas_tex : @webgl2.GpuHandle?
   mut instance_vbo : @webgl2.GpuHandle
   mut quad_vao : @webgl2.GpuHandle
   mut width : Int
@@ -84,6 +114,16 @@ pub struct RendererV3 {
   mut total_quads : Int
   mut wire_vao : @webgl2.GpuHandle?
   mut orb_vao : @webgl2.GpuHandle?
+  extra_kind : FixedArray[Int]
+  extra_x : FixedArray[Double]
+  extra_y : FixedArray[Double]
+  extra_z : FixedArray[Double]
+  extra_scale : FixedArray[Double]
+  extra_r : FixedArray[Double]
+  extra_g : FixedArray[Double]
+  extra_b : FixedArray[Double]
+  extra_a : FixedArray[Double]
+  mut extra_len : Int
 }
 
 ///|
@@ -118,10 +158,48 @@ fn[P : @webgl2.WebGL2Port] link_all_programs(
   Ok(linked)
 }
 
+fn[P : @webgl2.WebGL2Port] upload_atlas_rgba8(
+  port : P,
+  atlas : @atlas_v3.AtlasV3,
+) -> Result[@webgl2.GpuHandle, @webgl2.GlError] {
+  let pixels = atlas.pixels()
+  let byte_len = @atlas_v3.ATLAS_BYTE_LEN
+  if !@proofs.v3_upload_fits(pixels.length(), 0, byte_len) {
+    return Err(
+      @webgl2.GlError::OutOfBounds("atlas upload rejected by v3_upload_fits"),
+    )
+  }
+  let tex = match
+    port.create_texture(
+      @webgl2.GL_RGBA8,
+      @atlas_v3.ATLAS_SIZE,
+      @atlas_v3.ATLAS_SIZE,
+    ) {
+    Ok(h) => h
+    Err(e) => return Err(e)
+  }
+  match
+    port.upload_rgba8_texture(
+      tex,
+      @atlas_v3.ATLAS_SIZE,
+      @atlas_v3.ATLAS_SIZE,
+      pixels,
+      0,
+      byte_len,
+    ) {
+    Ok(_) => Ok(tex)
+    Err(e) => {
+      let _ = port.delete_texture(tex)
+      Err(e)
+    }
+  }
+}
+
 ///|
 /// Initializes `RendererV3`: opens the stencil-enabled WebGL2 context (`SWB3-011`),
-/// links and uniform-checks all 10 shader programs (`SWB3-076`), configures `BloomPipeline`
-/// (`SWB3-016`/`017`), and pre-allocates fixed-capacity instance & rig scratch buffers (`SWB3-018`).
+/// links and uniform-checks all 12 shader programs (`SWB3-076`), uploads the procedural
+/// 256×256 `AtlasV3` RGBA8 texture once at boot, prepares lazy `BloomPipeline` (`SWB3-017`),
+/// and pre-allocates fixed-capacity instance & rig scratch buffers (`SWB3-018`).
 pub fn[P : @webgl2.WebGL2Port] RendererV3::init(
   port : P,
   arena : @arena.StagingArena,
@@ -138,6 +216,11 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::init(
   let programs = match link_all_programs(port) {
     Ok(ps) => ps
     Err(e) => return Err(e)
+  }
+  let atlas = @atlas_v3.AtlasV3::build()
+  let atlas_tex = match upload_atlas_rgba8(port, atlas) {
+    Ok(t) => Some(t)
+    Err(_) => None
   }
   let instance_vbo = match port.create_buffer() {
     Ok(h) => h
@@ -167,12 +250,14 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::init(
       return Err(e)
     }
   }
+  // Lazy bloom preparation: allocate FBO/tex/RBO only when bloom pass runs (SWB3-017)
   let bloom = @webgl2.BloomPipeline::new()
-  let _ = bloom.configure(port, width, height)
+  bloom.prepare_lazy(width, height)
 
   let init_draw_cap = 256
   Ok({
     arena,
+    atlas,
     programs,
     subchunks: @webgl2.SubchunkGpuStore::new(),
     bloom,
@@ -185,6 +270,7 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::init(
     rig_scratch: RigPoseScratch::new(),
     instance_payload_scratch: FixedArray::make(RENDER_INSTANCE_BYTES, b'\x00'),
     upload_scratch: FixedArray::make(65536, b'\x00'),
+    atlas_tex,
     instance_vbo,
     quad_vao,
     width,
@@ -201,6 +287,16 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::init(
     total_quads: 0,
     wire_vao: None,
     orb_vao: None,
+    extra_kind: FixedArray::make(MAX_LIVE_EXTRAS, 0),
+    extra_x: FixedArray::make(MAX_LIVE_EXTRAS, 0.0),
+    extra_y: FixedArray::make(MAX_LIVE_EXTRAS, 0.0),
+    extra_z: FixedArray::make(MAX_LIVE_EXTRAS, 0.0),
+    extra_scale: FixedArray::make(MAX_LIVE_EXTRAS, 1.0),
+    extra_r: FixedArray::make(MAX_LIVE_EXTRAS, 1.0),
+    extra_g: FixedArray::make(MAX_LIVE_EXTRAS, 1.0),
+    extra_b: FixedArray::make(MAX_LIVE_EXTRAS, 1.0),
+    extra_a: FixedArray::make(MAX_LIVE_EXTRAS, 1.0),
+    extra_len: 0,
   })
 }
 
@@ -212,6 +308,59 @@ pub fn RendererV3::program_count(self : RendererV3) -> Int {
 ///|
 pub fn RendererV3::bloom_mode(self : RendererV3) -> @webgl2.BloomMode {
   self.bloom.mode()
+}
+
+///|
+pub fn RendererV3::bloom_is_allocated(self : RendererV3) -> Bool {
+  self.bloom.is_allocated()
+}
+
+///|
+pub fn RendererV3::atlas_uploaded(self : RendererV3) -> Bool {
+  self.atlas_tex is Some(_)
+}
+
+///|
+pub fn RendererV3::atlas_texture(self : RendererV3) -> @webgl2.GpuHandle? {
+  self.atlas_tex
+}
+
+///|
+/// Resets zero-alloc extra-pass submission list for the current frame.
+pub fn RendererV3::begin_live_extras(self : RendererV3) -> Unit {
+  self.extra_len = 0
+}
+
+///|
+/// Enqueues an entity, item, dropped gear, held item, crack decal, water quad,
+/// cutout foliage, or particle/beacon for zero-allocation rendering in `render_live_v3_scene`.
+pub fn RendererV3::push_live_extra(
+  self : RendererV3,
+  kind : Int,
+  x : Double,
+  y : Double,
+  z : Double,
+  scale : Double,
+  r : Double,
+  g : Double,
+  b : Double,
+  a : Double,
+) -> Bool {
+  if self.extra_len >= MAX_LIVE_EXTRAS {
+    return false
+  }
+  let i = self.extra_len
+  self.extra_kind[i] = kind
+  self.extra_x[i] = x
+  self.extra_y[i] = y
+  self.extra_z[i] = z
+  self.extra_scale[i] = scale
+  self.extra_r[i] = r
+  self.extra_g[i] = g
+  self.extra_b[i] = b
+  self.extra_a[i] = a
+  self.extra_len = i + 1
+  true
 }
 
 ///|
@@ -429,6 +578,11 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::upload_v3_subchunk(
       ),
     )
   }
+  if !@proofs.v3_upload_fits(src.length(), 0, byte_len) {
+    return Err(
+      @webgl2.GlError::OutOfBounds("subchunk upload rejected by v3_upload_fits"),
+    )
+  }
   let key : @webgl2.SubchunkKey = { cx, sy, cz }
   match self.subchunks.replace_subchunk(port, key, src, 0, byte_len, 0) {
     Ok(_) => {
@@ -533,6 +687,11 @@ pub fn RendererV3::render_live_v3_scene(
   hit_bz : Int,
 ) -> (Int, Int) {
   port.begin_scene_pass(fog_r, fog_g, fog_b)
+  // Bind 256×256 procedural AtlasV3 RGBA8 texture on texture unit 0 when uploaded
+  match self.atlas_tex {
+    Some(atex) => port.bind_texture_unit(0, atex)
+    None => ()
+  }
   let mut total_draws = 0
   // 1. Procedural Selûne Sky pass (fullscreen triangle, zero allocations)
   match self.find_program(RenderProgramId::Sky) {
@@ -685,11 +844,109 @@ pub fn RendererV3::render_live_v3_scene(
               port.uniform_4f(u_col, 0.85, 0.93, 1.0, 1.0)
               port.draw_arrays_bound(ovao, @webgl2.GL_TRIANGLES, 0, 36)
               total_draws = total_draws + 2
+
+              // 4. Extra live passes (entities, items, dropped gear, held item, crack decals, water, cutout, particles/beacons)
+              for ei = 0; ei < self.extra_len; ei = ei + 1 {
+                let kind = self.extra_kind[ei]
+                if kind == EXTRA_KIND_WATER || kind == EXTRA_KIND_CRACK_DECAL {
+                  port.set_blend_mode(1)
+                } else if kind == EXTRA_KIND_PARTICLE {
+                  port.set_blend_mode(2)
+                } else {
+                  port.set_blend_mode(0)
+                }
+                port.uniform_3f(
+                  u_off,
+                  self.extra_x[ei],
+                  self.extra_y[ei],
+                  self.extra_z[ei],
+                )
+                port.uniform_1f(u_scale, self.extra_scale[ei])
+                let rot_y = if kind == EXTRA_KIND_ITEM || kind == EXTRA_KIND_GEAR {
+                  time_sec * 1.8
+                } else {
+                  0.0
+                }
+                port.uniform_3f(u_rot, 0.0, rot_y, 0.0)
+                port.uniform_4f(
+                  u_col,
+                  self.extra_r[ei],
+                  self.extra_g[ei],
+                  self.extra_b[ei],
+                  self.extra_a[ei],
+                )
+                port.draw_arrays_bound(ovao, @webgl2.GL_TRIANGLES, 0, 36)
+                total_draws = total_draws + 1
+              }
+              port.set_blend_mode(0)
             }
             None => ()
           }
         }
         _ => ()
+      }
+    }
+    None => ()
+  }
+  // 5. Real parsed GLB Twin Moonglow mesh pass when registered (`SWB3-077`)
+  match self.find_program(RenderProgramId::GlbInstanced) {
+    Some(glb_p) => {
+      let has_solar = self.glb_registry.get("CitrineSolarOrb") is Some(_)
+      let has_lunar = self.glb_registry.get("BluishWhiteLunarOrb") is Some(_)
+      if has_solar || has_lunar {
+        port.use_program(glb_p.handle)
+        match glb_p.uniforms.get("u_viewProj") {
+          Some(loc) => port.uniform_mat4_from_arena(loc, vp_arena_off)
+          None => ()
+        }
+        match glb_p.uniforms.get("u_daylight") {
+          Some(loc) => port.uniform_1f(loc, daylight)
+          None => ()
+        }
+        match glb_p.uniforms.get("u_emissiveBoost") {
+          Some(loc) => port.uniform_1f(loc, 0.95)
+          None => ()
+        }
+        match glb_p.uniforms.get("u_camPos") {
+          Some(loc) => port.uniform_3f(loc, cam_x, cam_y, cam_z)
+          None => ()
+        }
+        match glb_p.uniforms.get("u_fogColor") {
+          Some(loc) => port.uniform_3f(loc, fog_r, fog_g, fog_b)
+          None => ()
+        }
+        match glb_p.uniforms.get("u_fogRange") {
+          Some(loc) => port.uniform_2f(loc, fog_near, fog_far)
+          None => ()
+        }
+        match self.glb_registry.get("CitrineSolarOrb") {
+          Some(gpu_asset) =>
+            for prim in gpu_asset.primitives {
+              port.draw_elements_bound(
+                prim.vao,
+                @webgl2.GL_TRIANGLES,
+                prim.index_count,
+                @webgl2.GL_UNSIGNED_SHORT,
+                0,
+              )
+              total_draws = total_draws + 1
+            }
+          None => ()
+        }
+        match self.glb_registry.get("BluishWhiteLunarOrb") {
+          Some(gpu_asset) =>
+            for prim in gpu_asset.primitives {
+              port.draw_elements_bound(
+                prim.vao,
+                @webgl2.GL_TRIANGLES,
+                prim.index_count,
+                @webgl2.GL_UNSIGNED_SHORT,
+                0,
+              )
+              total_draws = total_draws + 1
+            }
+          None => ()
+        }
       }
     }
     None => ()
@@ -722,12 +979,18 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::resize(
 ) -> @webgl2.BloomMode {
   self.width = width
   self.height = height
-  self.bloom.configure(port, width, height)
+  if self.bloom.is_allocated() {
+    self.bloom.configure(port, width, height)
+  } else {
+    self.bloom.prepare_lazy(width, height)
+    self.bloom.mode()
+  }
 }
 
 ///|
-/// Rebuilds all shader programs, checked uniforms, bloom graph, retained subchunks, and retained
-/// GLB meshes under a newly restored WebGL2 context generation (`SWB3-019`).
+/// Rebuilds all shader programs, checked uniforms, 256×256 AtlasV3 RGBA8 texture,
+/// bloom graph (if previously active), retained subchunks, and retained GLB meshes
+/// under a newly restored WebGL2 context generation (`SWB3-019`).
 pub fn[P : @webgl2.WebGL2Port] RendererV3::on_context_restored(
   self : RendererV3,
   port : P,
@@ -739,6 +1002,10 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::on_context_restored(
   self.programs.clear()
   for p in new_progs {
     self.programs.push(p)
+  }
+  self.atlas_tex = match upload_atlas_rgba8(port, self.atlas) {
+    Ok(t) => Some(t)
+    Err(_) => None
   }
   let vbo = match port.create_buffer() {
     Ok(h) => h
@@ -770,7 +1037,12 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::on_context_restored(
   }
   self.instance_vbo = vbo
   self.quad_vao = vao
-  let _ = self.bloom.configure(port, self.width, self.height)
+  let bloom_was_allocated = self.bloom.is_allocated()
+  self.bloom.release(port)
+  self.bloom.prepare_lazy(self.width, self.height)
+  if bloom_was_allocated {
+    let _ = self.bloom.ensure_allocated(port)
+  }
   let sc_rebuilt = match self.subchunks.restore_all(port, 0) {
     Ok(n) => n
     Err(e) => return Err(e)
@@ -781,6 +1053,23 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::on_context_restored(
     Err(e) => return Err(e)
   }
   Ok(sc_rebuilt + glb_rebuilt)
+}
+
+///|
+/// Full browser context-restored handler: rebuilds programs, atlas texture, bloom,
+/// subchunks, GLB assets, AND static live primitives (`wire_vao`/`orb_vao`) (`SWB3-019`).
+pub fn RendererV3::on_context_restored_live(
+  self : RendererV3,
+  port : @webgl2.BrowserWebGL2Port,
+) -> Result[Int, @webgl2.GlError] {
+  self.wire_vao = None
+  self.orb_vao = None
+  let rebuilt = match self.on_context_restored(port) {
+    Ok(n) => n
+    Err(e) => return Err(e)
+  }
+  self.init_live_primitives(port)
+  Ok(rebuilt)
 }
 
 ///|
@@ -899,8 +1188,10 @@ pub fn[P : @webgl2.WebGL2Port] RendererV3::render_frame(
     }
   }
 
-  // Bloom pass: transfer depth via DEPTH24_STENCIL8 + NEAREST when FloatRtBloom active (`SWB3-016`),
+  // Bloom pass: lazily allocate FBOs only when bloom runs (`SWB3-017`),
+  // transfer depth via DEPTH24_STENCIL8 + NEAREST when FloatRtBloom active (`SWB3-016`),
   // or keep additive glow enabled in AdditiveFallback (`SWB3-017`).
+  let _ = self.bloom.ensure_allocated(port)
   let mut depth_blitted = false
   if self.bloom.mode() == @webgl2.BloomMode::FloatRtBloom {
     match self.bloom.transfer_depth(port, None) {

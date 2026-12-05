@@ -89,6 +89,16 @@ pub fn[P : WebGL2Port] upload_glb_asset(
         return Err(e)
       }
     }
+    match port.bind_interleaved_glb_vao(vao, vbo, ibo, GLB_INTERLEAVED_STRIDE) {
+      Err(e) => {
+        let _ = port.delete_vao(vao)
+        let _ = port.delete_buffer(ibo)
+        let _ = port.delete_buffer(vbo)
+        release_uploaded_prims(port, uploaded)
+        return Err(e)
+      }
+      Ok(_) => ()
+    }
     uploaded.push({
       vao,
       vbo,

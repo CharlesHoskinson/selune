@@ -754,3 +754,357 @@ test "SWB3-022 & SWB3-078: BrowserWebAudioPort and BrowserMediaDeckPort default 
   assert_true(director.init_decks({ id: 1, gen: 1 }) is Err(BackendUnavailable(_)))
 }
 
+///|
+test "GA P0-1: fetch_and_decode_take fetches URLs, deduplicates in-flight/cached takes, and ignores stale callbacks after dispose" {
+  let port = MockWebAudioPort::new()
+  port.defer_decodes = true
+  let mixer = WebAudioMixer::new(port)
+  mixer.unlock_with_gesture(true, fn(_) { () })
+
+  mixer.register_cue(
+    mk_cue("dir.ui.click", "ui", [
+      mk_take("ui_0", "dir.ui.click/v1.mp3", "0090"),
+      mk_take("ui_1", "dir.ui.click/v2.mp3", "0091"),
+    ]),
+  )
+
+  // Before fetch completes -> RejectedNoDecodedTake
+  assert_eq(
+    mixer.play(PlayRequest::new("dir.ui.click", 100.0)),
+    RejectedNoDecodedTake,
+  )
+
+  // First fetch queues URL; duplicate in-flight fetch returns existing AbortHandle without double-fetching
+  let mut cb1_ok = false
+  let _ = mixer.fetch_and_decode_take(
+    "ui_0",
+    "./audio/sfx_v3/dir.ui.click/v1.mp3",
+    fn(r) { if r is Ok(_) { cb1_ok = true } },
+  )
+  assert_true(mixer.is_decoding_take("ui_0"))
+  let _ = mixer.fetch_and_decode_take(
+    "ui_0",
+    "./audio/sfx_v3/dir.ui.click/v1.mp3",
+    fn(_) { () },
+  )
+  assert_eq(port.fetched_urls, [("ui_0", "./audio/sfx_v3/dir.ui.click/v1.mp3")])
+
+  // Complete fetch -> cached buffer available -> play succeeds immediately
+  assert_true(port.complete_decode(0))
+  assert_true(cb1_ok)
+  assert_true(mixer.has_decoded_take("ui_0"))
+  assert_false(mixer.is_decoding_take("ui_0"))
+  assert_true(
+    mixer.play(PlayRequest::new("dir.ui.click", 200.0)) is Admitted(_, "ui_0", _),
+  )
+
+  // Cached hit invokes callback immediately without issuing a second network fetch
+  let mut cache_hit = false
+  let _ = mixer.fetch_and_decode_take(
+    "ui_0",
+    "./audio/sfx_v3/dir.ui.click/v1.mp3",
+    fn(r) { if r is Ok(_) { cache_hit = true } },
+  )
+  assert_true(cache_hit)
+  assert_eq(port.fetched_urls.length(), 1)
+
+  // Stale fetch completing AFTER dispose is ignored and never leaks buffers
+  let mut stale_ran = false
+  let _ = mixer.fetch_and_decode_take(
+    "ui_1",
+    "./audio/sfx_v3/dir.ui.click/v2.mp3",
+    fn(r) { if r is Ok(_) { stale_ran = true } },
+  )
+  mixer.dispose()
+  let _ = port.force_deliver_stale_decode(1)
+  assert_false(stale_ran)
+  assert_eq(mixer.telemetry().stale_callbacks_ignored, 1)
+  assert_eq(port.buffers_live, 0)
+}
+
+///|
+test "GA P2-24: live SFX, ambient, and OST volume/mute setters push gains immediately without double-scaling" {
+  let port = MockWebAudioPort::new()
+  port.now_sec = 2.0
+  let mixer = WebAudioMixer::new(port)
+  mixer.unlock_with_gesture(true, fn(_) { () })
+
+  mixer.register_cue(
+    mk_cue("fx.combat.contact", "combat", [
+      mk_take("hit_v1", "fx.combat.contact/v1.mp3", "0100"),
+    ]),
+  )
+  mixer.register_cue(
+    mk_cue(
+      "amb.bed.moonmeadow",
+      "ambience",
+      [mk_take("bed_v1", "amb.bed.moonmeadow/v1.mp3", "0101")],
+      looping=true,
+    ),
+  )
+  let _ = mixer.fetch_and_decode_take(
+    "hit_v1",
+    "./audio/sfx_v3/fx.combat.contact/v1.mp3",
+    fn(_) { () },
+  )
+
+  // Start one live SFX voice (base_gain = 0.8) and one live ambient bed (base_gain = 0.5)
+  let sfx_h = match
+    mixer.play(PlayRequest::new("fx.combat.contact", 100.0, gain_scale=0.8)) {
+    Admitted(h, _, g) => {
+      assert_true(approx(g, 0.8))
+      h
+    }
+    _ => {
+      assert_true(false)
+      { id: 0, gen: 0 }
+    }
+  }
+  let bed_h : Ref[VoiceNodeHandle] = Ref({ id: 0, gen: 0 })
+  let _ = mixer.start_ambient_bed_url(
+    "meadow",
+    "amb.bed.moonmeadow",
+    "./audio/sfx_v3/amb.bed.moonmeadow/v1.mp3",
+    initial_gain=0.5,
+    fn(r) {
+      match r {
+        Ok(h) => bed_h.val = h
+        Err(_) => ()
+      }
+    },
+  )
+  assert_true(bed_h.val.id > 0)
+
+  // Live mute -> immediately pushes gain 0.0 to running SFX voice and ambient bed
+  mixer.set_live_sfx_volume(0.0)
+  mixer.set_live_ambient_volume(0.0)
+  assert_eq(mixer.live_sfx_volume(), 0.0)
+  assert_eq(mixer.live_ambient_volume(), 0.0)
+  assert_eq(port.voice_gain_updates.length(), 2)
+  assert_eq(port.voice_gain_updates[0].0, sfx_h)
+  assert_true(approx(port.voice_gain_updates[0].1, 0.0))
+  assert_eq(port.voice_gain_updates[1].0, bed_h.val)
+  assert_true(approx(port.voice_gain_updates[1].1, 0.0))
+
+  // Unmute to 0.5 -> restores true unscaled base_gain * 0.5 (0.4 and 0.25), NOT stuck at 0.0!
+  mixer.set_live_sfx_volume(0.5)
+  mixer.set_live_ambient_volume(0.5)
+  assert_eq(port.voice_gain_updates.length(), 4)
+  assert_true(approx(port.voice_gain_updates[2].1, 0.4))
+  assert_true(approx(port.voice_gain_updates[3].1, 0.25))
+
+  // OstCrossfadeDirector live volume/mute updates active & crossfading decks immediately (no fixed 0.75!)
+  let deck_port = MockMediaDeckPort::new()
+  let ost = OstCrossfadeDirector::new(deck_port, base_volume=0.6)
+  assert_true(approx(ost.base_volume(), 0.6))
+  assert_true(ost.init_decks({ id: 1, gen: 1 }) is Ok(_))
+  let _ = ost.switch_track("ost_01", "./audio/ost/ost_01.mp3", true, 5.0, fn(_) {
+    ()
+  })
+  assert_eq(ost.active_track(), "ost_01")
+  ost.set_volume(0.0, 6.0)
+  assert_true(approx(ost.base_volume(), 0.0))
+  let last_mute = deck_port.gain_log[deck_port.gain_log.length() - 1]
+  assert_true(approx(last_mute.gain, 0.0))
+
+  // Crossfade to ost_02 and adjust live volume mid-fade at t = 12.0 s (progress = 0.5)
+  let _ = ost.switch_track("ost_02", "./audio/ost/ost_02.mp3", true, 10.0, fn(_) {
+    ()
+  })
+  ost.set_volume(0.4, 12.0)
+  assert_true(approx(ost.base_volume(), 0.4))
+  let n = deck_port.gain_log.length()
+  let expected_mid = 0.4 * 0.70710678
+  assert_true(approx(deck_port.gain_log[n - 2].gain, expected_mid, eps=1.0e-3))
+  assert_true(approx(deck_port.gain_log[n - 1].gain, expected_mid, eps=1.0e-3))
+}
+
+///|
+test "GA wasm-gc bridge: BrowserWebAudioPort and BrowserMediaDeckPort attach cleanly to V3 bridge + StagingArena" {
+  let arena = match @arena.StagingArena::init() {
+    Ok(a) => a
+    Err(_) => {
+      assert_true(false)
+      return
+    }
+  }
+  let next_h = Ref(10)
+  let ctx_created = Ref(0)
+  let listener_pose_offset = Ref(-1)
+  let fetched_len = Ref(0)
+  let ramp_calls = Ref(0)
+  let gain_sets = Ref(0)
+  let media_src_len = Ref(0)
+  let media_vol = Ref(-1.0)
+  let ended_cbs : Map[Int, () -> Unit] = Map([])
+
+  let audio_bridge : WasmAudioV3Bridge = {
+    audio_ctx_create: fn(_inst) {
+      ctx_created.val = ctx_created.val + 1
+      100
+    },
+    audio_ctx_resume: fn(_inst, _ch, ok, _err) {
+      ok(1)
+      0
+    },
+    audio_ctx_suspend: fn(_inst, _ch, ok, _err) {
+      ok(2)
+      0
+    },
+    audio_ctx_close: fn(_inst, _ch) { () },
+    audio_ctx_state: fn(_inst, _ch) { 1 },
+    audio_ctx_current_time: fn(_inst, _ch) { 3.5 },
+    audio_ctx_decode_arena: fn(_inst, _ch, _off, _len, ok, _err) {
+      next_h.val = next_h.val + 1
+      ok(next_h.val)
+      0
+    },
+    audio_fetch_decode_arena: fn(_inst, _ch, _off, len, ok, _err) {
+      fetched_len.val = len
+      next_h.val = next_h.val + 1
+      ok(next_h.val)
+      0
+    },
+    audio_create_buffer_source: fn(_inst, _ch) {
+      next_h.val = next_h.val + 1
+      next_h.val
+    },
+    audio_create_gain: fn(_inst, _ch) {
+      next_h.val = next_h.val + 1
+      next_h.val
+    },
+    audio_create_panner: fn(_inst, _ch) {
+      next_h.val = next_h.val + 1
+      next_h.val
+    },
+    audio_node_connect: fn(_inst, _s, _d) { 0 },
+    audio_node_disconnect: fn(_inst, _n) { () },
+    audio_source_set_buffer: fn(_inst, _s, _b) { 0 },
+    audio_source_set_loop: fn(_inst, _s, _l) { 0 },
+    audio_source_start: fn(_inst, _s, _w) { 0 },
+    audio_source_stop: fn(_inst, _s, _w) { 0 },
+    audio_source_on_ended: fn(_inst, sh, cb) {
+      ended_cbs[sh] = cb
+      0
+    },
+    audio_param_set_value: fn(_inst, _n, _pid, _v) { 0 },
+    audio_param_set_value_at_time: fn(_inst, _n, pid, _v, _t) {
+      if pid == 0 {
+        gain_sets.val = gain_sets.val + 1
+      }
+      0
+    },
+    audio_param_linear_ramp: fn(_inst, _n, _pid, _v, _t) {
+      ramp_calls.val = ramp_calls.val + 1
+      0
+    },
+    audio_param_cancel_scheduled: fn(_inst, _n, _pid, _t) { 0 },
+    audio_listener_set_pose_arena: fn(_inst, _ch, off) {
+      listener_pose_offset.val = off
+      0
+    },
+    handle_release: fn(_inst, _h) { () },
+  }
+
+  let media_bridge : WasmMediaV3Bridge = {
+    media_audio_create: fn(_inst) {
+      next_h.val = next_h.val + 1
+      next_h.val
+    },
+    media_audio_set_src_arena: fn(_inst, _mh, _off, len) {
+      media_src_len.val = len
+      0
+    },
+    media_audio_set_loop: fn(_inst, _mh, _l) { 0 },
+    media_audio_set_volume: fn(_inst, _mh, v) {
+      media_vol.val = v
+      0
+    },
+    media_audio_play: fn(_inst, _mh, ok, _err) {
+      ok(1)
+      0
+    },
+    media_audio_pause: fn(_inst, _mh) { () },
+    media_audio_current_time: fn(_inst, _mh) { 0.0 },
+    handle_release: fn(_inst, _h) { () },
+  }
+
+  let audio_port = BrowserWebAudioPort::new_headless()
+  audio_port.bootstrap(1, arena)
+  audio_port.attach_v3_bridge(audio_bridge)
+  assert_true(audio_port.is_bootstrapped())
+  assert_true(audio_port.has_v3_bridge())
+
+  let mixer = WebAudioMixer::new(audio_port)
+  mixer.unlock_with_gesture(true, fn(_) { () })
+  assert_eq(mixer.phase(), Running)
+  assert_eq(ctx_created.val, 1)
+  assert_true(approx(mixer.current_time_sec(), 3.5))
+  assert_eq(listener_pose_offset.val, arena.base_offset() + @arena.ARENA_UNIFORM_OFFSET)
+
+  mixer.register_cue(
+    mk_cue(
+      "dir.ui.click",
+      "ui",
+      [mk_take("ui_b", "dir.ui.click/v1.mp3", "0110")],
+      spatial=true,
+    ),
+  )
+  let _ = mixer.fetch_and_decode_take(
+    "ui_b",
+    "./audio/sfx_v3/dir.ui.click/v1.mp3",
+    fn(_) { () },
+  )
+  assert_eq(fetched_len.val, "./audio/sfx_v3/dir.ui.click/v1.mp3".length())
+
+  let vh = match
+    mixer.play(
+      PlayRequest::new(
+        "dir.ui.click",
+        100.0,
+        world_pos=Some({ x: 3.0, y: 0.0, z: 0.0 }),
+      ),
+    ) {
+    Admitted(h, "ui_b", _) => h
+    _ => {
+      assert_true(false)
+      { id: 0, gen: 0 }
+    }
+  }
+  assert_eq(mixer.telemetry().live_host_nodes, 1)
+
+  // Live volume push invokes audio_param_set_value_at_time on the voice's gain node
+  let before_g = gain_sets.val
+  mixer.set_live_sfx_volume(0.25)
+  assert_eq(gain_sets.val, before_g + 1)
+
+  // Voice ended callback cleans up live host node count back to 0
+  match ended_cbs.get(vh.id) {
+    Some(cb) => cb()
+    None => assert_true(false)
+  }
+  assert_eq(mixer.telemetry().live_host_nodes, 0)
+
+  // MediaDeck bridge round-trip
+  let deck_port = BrowserMediaDeckPort::new_headless()
+  deck_port.bootstrap(1, arena)
+  deck_port.attach_v3_bridge(media_bridge)
+  assert_true(deck_port.is_bootstrapped())
+  assert_true(deck_port.has_v3_bridge())
+  let ost = OstCrossfadeDirector::new(deck_port, base_volume=0.8)
+  assert_true(ost.init_decks({ id: 100, gen: 1 }) is Ok(_))
+  let _ = ost.switch_track(
+    "ost_01_moonlit_overture",
+    "./audio/ost/ost_01_moonlit_overture.mp3",
+    true,
+    4.0,
+    fn(_) { () },
+  )
+  assert_eq(media_src_len.val, "./audio/ost/ost_01_moonlit_overture.mp3".length())
+  assert_true(approx(media_vol.val, 0.8))
+  ost.set_volume(0.35, 5.0)
+  assert_true(approx(media_vol.val, 0.35))
+  ost.dispose()
+  mixer.dispose()
+}
+

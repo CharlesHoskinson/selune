@@ -24,6 +24,12 @@ pub const APP_V3_WORKER_URL : String = "./selunecraft_worker_mbt.mjs?v=20261205v
 
 pub fn boot_browser_app() -> Unit
 
+pub fn selune_abi_digest_word(Int32) -> UInt32
+
+pub fn selune_abi_version() -> Int32
+
+pub fn selune_app_wasm_gc_boot(Int32, Int32) -> Int32
+
 // Errors
 
 // Types and methods
@@ -126,6 +132,27 @@ pub struct LiveBrowserApp {
   mut hud_last_placed : Int32
   mut hud_last_pos : String
   mut hud_last_target : String
+  mut last_dirty_gen : Int32
+  mut active_screen : String
+  mut bench_open : Bool
+  mut fly_enabled : Bool
+  mut selected_mode_creative : Bool
+  mut selected_difficulty : Int32
+  mut mouse_sensitivity : Double
+  mut fov_deg : Double
+  mut render_dist : Double
+  mut invert_y : Bool
+  mut vol_master : Double
+  mut vol_music : Double
+  mut vol_ambience : Double
+  mut vol_sfx : Double
+  mut audio_unlocked : Bool
+  mut audio_muted : Bool
+  mut ost_adaptive : Bool
+  mut ost_index : Int32
+  mut toast_timer_id : Int32
+  mut last_reseed_press_ms : Double
+  mut glb_manifest_loaded : Bool
 }
 
 // Type aliases

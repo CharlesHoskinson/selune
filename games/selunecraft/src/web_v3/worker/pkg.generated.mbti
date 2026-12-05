@@ -43,6 +43,7 @@ pub fn V3WorkerClient::request_chunk(Self, Int32, Int32, UInt64, UInt64, Int32) 
 pub fn V3WorkerClient::respawn(Self) -> Result[Unit, @hoskinson/jenevelle/worker.WorkerError]
 pub fn V3WorkerClient::start(Self) -> Result[Unit, @hoskinson/jenevelle/worker.WorkerError]
 pub fn V3WorkerClient::sync_fallbacks_executed(Self) -> Int32
+pub fn V3WorkerClient::take_requeue_keys(Self) -> Array[(@hoskinson/jenevelle/worker.ChunkKey, UInt64)]
 pub fn V3WorkerClient::worker_completions(Self) -> Int32
 
 // Type aliases

@@ -4,6 +4,10 @@ package "hoskinson/selunecraft/src/web_v3/worker_entry"
 // Values
 pub const WORKER_ENTRY_BUNDLE_DIGEST : String = "selunecraft-v3-worker-entry"
 
+pub fn selune_abi_digest_word(Int32) -> Int32
+
+pub fn selune_abi_version() -> Int32
+
 pub fn worker_handle_request(Bytes) -> Bytes
 
 pub fn worker_handshake_frame(String) -> Bytes

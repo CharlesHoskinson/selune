@@ -5,9 +5,15 @@ test "SWB3-065/070: AppV3Core integrates all 8 web_v3 subsystems with 0 frame al
     Err(e) => abort("AppV3Core::new_mock failed: " + e)
   }
   assert_eq(app.shell.is_bootstrapped(), true)
-  assert_eq(app.renderer.program_count(), 10)
+  assert_eq(app.renderer.program_count(), 12)
+  assert_eq(app.renderer.atlas_uploaded(), true)
   assert_eq(app.audio.is_manifest_valid(), true)
   assert_eq(app.worker_client.pool().is_available(), true)
+  assert_eq(selune_abi_version(), 3)
+  assert_eq(selune_abi_digest_word(0), 0x53f9f56eU)
+  assert_eq(selune_abi_digest_word(7), 0x87f28846U)
+  assert_eq(selune_app_wasm_gc_boot(1, 1), 1)
+  assert_eq(selune_app_wasm_gc_boot(0, 1), 0)
 
   // Open storage authority on MockOpfsPort
   let mut opened = false

@@ -20,6 +20,7 @@ pub struct WorkerPool {
   priv config : WorkerModuleConfig
   priv mut lifecycle : WorkerLifecycle
   priv mut worker_gen : UInt
+  priv mut start_deadline_ms : Int64
   priv mut world_epoch : UInt64
   priv mut next_req_id : UInt64
   priv mut consecutive_timeouts : Int
@@ -28,6 +29,7 @@ pub struct WorkerPool {
   priv pending_queue : Array[PendingJob]
   priv retry_counts : Map[ChunkKey, Int]
   priv targeted_fallbacks : Array[ChunkKey]
+  priv requeue_keys : Array[(ChunkKey, UInt64)]
   priv active_residency : Map[ChunkKey, UInt64]
   priv loaded_residency : Map[ChunkKey, UInt64]
   priv metrics : PoolMetrics
@@ -45,6 +47,7 @@ pub fn WorkerPool::new(
     config,
     lifecycle: Idle,
     worker_gen: 0U,
+    start_deadline_ms: 0L,
     world_epoch: 1UL,
     next_req_id: 1UL,
     consecutive_timeouts: 0,
@@ -53,6 +56,7 @@ pub fn WorkerPool::new(
     pending_queue: [],
     retry_counts: {},
     targeted_fallbacks: [],
+    requeue_keys: [],
     active_residency: {},
     loaded_residency: {},
     metrics: PoolMetrics::empty(),
@@ -115,6 +119,8 @@ pub fn WorkerPool::start(self : WorkerPool) -> Result[Unit, WorkerError] {
       match self.port.spawn(self.config) {
         Ok(gen_id) => {
           self.worker_gen = gen_id
+          self.start_deadline_ms = self.port.now_ms() +
+            WORKER_REQUEST_DEADLINE_MS
           self.consecutive_timeouts = 0
           self.lifecycle = Starting
           Ok(())
@@ -311,6 +317,49 @@ pub fn WorkerPool::pump_dispatch(self : WorkerPool) -> Int {
 }
 
 ///|
+fn WorkerPool::record_requeue_key(
+  self : WorkerPool,
+  key : ChunkKey,
+  residency : UInt64,
+) -> Unit {
+  for pair in self.requeue_keys {
+    let (k, r) = pair
+    if k == key && r == residency {
+      return
+    }
+  }
+  self.requeue_keys.push((key, residency))
+}
+
+///|
+fn WorkerPool::requeue_tag_for_dead_fallback(
+  self : WorkerPool,
+  tag : WorkerRequestTag,
+) -> Unit {
+  let key : ChunkKey = { cx: tag.cx, cz: tag.cz }
+  match self.loaded_residency.get(key) {
+    Some(loaded_res) if loaded_res == tag.residency => return
+    _ => ()
+  }
+  match self.active_residency.get(key) {
+    Some(cur_res) if cur_res == tag.residency => {
+      self.record_requeue_key(key, tag.residency)
+      if !self.has_key_pending(tag.cx, tag.cz, tag.residency) {
+        self.pending_queue.push({
+          cx: tag.cx,
+          cz: tag.cz,
+          residency: tag.residency,
+          seed_lo: tag.seed_lo,
+          seed_hi: tag.seed_hi,
+          gen_ver: tag.gen_ver,
+        })
+      }
+    }
+    _ => ()
+  }
+}
+
+///|
 fn WorkerPool::mark_unavailable_and_drain(
   self : WorkerPool,
   reason : String,
@@ -323,6 +372,7 @@ fn WorkerPool::mark_unavailable_and_drain(
   }
   while self.in_flight.length() > 0 {
     let entry = self.in_flight.remove(0)
+    self.requeue_tag_for_dead_fallback(entry.tag)
     out.push(Failed(entry.tag, err))
   }
 }
@@ -353,20 +403,23 @@ fn WorkerPool::handle_key_failure(
       return
     }
   }
+  self.record_requeue_key(key, tag.residency)
   let attempts = match self.retry_counts.get(key) {
     Some(prev) => prev + 1
     None => 1
   }
   self.retry_counts[key] = attempts
   if attempts <= self.max_retries {
-    self.pending_queue.push({
-      cx: tag.cx,
-      cz: tag.cz,
-      residency: tag.residency,
-      seed_lo: tag.seed_lo,
-      seed_hi: tag.seed_hi,
-      gen_ver: tag.gen_ver,
-    })
+    if !self.has_key_pending(tag.cx, tag.cz, tag.residency) {
+      self.pending_queue.push({
+        cx: tag.cx,
+        cz: tag.cz,
+        residency: tag.residency,
+        seed_lo: tag.seed_lo,
+        seed_hi: tag.seed_hi,
+        gen_ver: tag.gen_ver,
+      })
+    }
     out.push(Requeued(tag, attempts))
   } else {
     // Exhausted retries for THIS live key ONLY -> targeted sync fallback (`SWB3-053`).
@@ -404,9 +457,24 @@ pub fn WorkerPool::tick(self : WorkerPool) -> Array[Settlement] {
   let out : Array[Settlement] = []
   let now = self.port.now_ms()
 
+  // 0. Check Starting startup handshake deadline (monotonic 4,000 ms, gen-fenced).
+  //    A silent worker that never completes handshake latches Unavailable so
+  //    bounded synchronous fallback can proceed with zero permanent terrain holes.
+  match self.lifecycle {
+    Starting if now >= self.start_deadline_ms => {
+      self.metrics.timed_out = self.metrics.timed_out + 1
+      self.mark_unavailable_and_drain(
+        "worker startup handshake timed out",
+        WorkerUnavailable("worker startup handshake timed out"),
+        out,
+      )
+    }
+    _ => ()
+  }
+
   // 1. Settle expired in-flight deadlines first (`SWB3-050`, `SWB3-051`).
-  //    So a late reply arriving at/after deadline cannot complete the timed-out
-  //    or replacement request.
+  //    Route both healthy timeouts and dead-worker drains through key recovery
+  //    so no timed-out chunk becomes a permanent terrain hole.
   let mut idx = 0
   while idx < self.in_flight.length() {
     if now >= self.in_flight[idx].deadline_ms {
@@ -417,12 +485,19 @@ pub fn WorkerPool::tick(self : WorkerPool) -> Array[Settlement] {
         WORKER_MAX_CONSECUTIVE_TIMEOUTS
       out.push(TimedOut(expired.tag, became_dead))
       if became_dead {
+        self.requeue_tag_for_dead_fallback(expired.tag)
         self.mark_unavailable_and_drain(
           "3 consecutive worker timeouts",
           WorkerUnavailable("3 consecutive worker timeouts"),
           out,
         )
         break
+      } else {
+        self.handle_key_failure(
+          expired.tag,
+          RequestTimedOut(expired.tag.req_id),
+          out,
+        )
       }
     } else {
       idx = idx + 1
@@ -543,6 +618,20 @@ pub fn WorkerPool::tick(self : WorkerPool) -> Array[Settlement] {
 }
 
 ///|
+/// Drains keys that timed out or failed so the caller can mirror requeues into
+/// `mc_v3_requeue_gen_request` (preventing permanent terrain holes).
+pub fn WorkerPool::take_requeue_keys(
+  self : WorkerPool,
+) -> Array[(ChunkKey, UInt64)] {
+  let out : Array[(ChunkKey, UInt64)] = []
+  for item in self.requeue_keys {
+    out.push(item)
+  }
+  self.requeue_keys.clear()
+  out
+}
+
+///|
 /// Drains keys that exhausted their retries while the worker stayed healthy (`SWB3-053`).
 pub fn WorkerPool::take_targeted_fallbacks(self : WorkerPool) -> Array[ChunkKey] {
   let out : Array[ChunkKey] = []
@@ -616,6 +705,7 @@ pub fn WorkerPool::replace_world(self : WorkerPool) -> Array[Settlement] {
   }
   self.retry_counts.clear()
   self.targeted_fallbacks.clear()
+  self.requeue_keys.clear()
   self.active_residency.clear()
   self.loaded_residency.clear()
   self.consecutive_timeouts = 0

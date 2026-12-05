@@ -66,6 +66,41 @@ pub struct SelunecraftAudioEngine[P, M] {
 }
 
 ///|
+/// Core high-frequency v3 interaction, combat, creature telegraph, and ambient
+/// bed cues automatically fetched & decoded on audio unlock (`Claude P0-1`).
+pub let sfx_v3_core_preload_cues : Array[String] = [
+  "dir.ui.click",
+  "dir.ui.slot_select",
+  "act.step.grass",
+  "act.step.stone",
+  "act.step.sand",
+  "act.step.water_wade",
+  "act.mine.stone_hit",
+  "act.mine.wood_hit",
+  "act.mine.crystal_hit",
+  "act.place.stone",
+  "act.craft.complete",
+  "act.smelt.ignite",
+  "act.chest.open",
+  "act.eat.bite",
+  "act.player.hurt",
+  "mob.umbraslime_large.attack",
+  "mob.shadowstalker.telegraph",
+  "mob.shadowstalker.attack",
+  "fx.combat.weapon_swing",
+  "fx.combat.contact",
+  "fx.combat.critical",
+  "fx.combat.glance",
+  "fx.water.entry",
+  "amb.moonglow.spawn",
+  "act.forge.ignite",
+  "act.conduit.power_on",
+  "amb.bed.moonmeadow",
+  "amb.bed.cave_depths",
+  "amb.shrine.hum",
+]
+
+///|
 fn clamp_vol(v : Double) -> Double {
   if v < 0.0 {
     0.0
@@ -74,6 +109,40 @@ fn clamp_vol(v : Double) -> Double {
   } else {
     v
   }
+}
+
+///|
+fn first_preferred_take(cue : @webaudio.CueSpec) -> @webaudio.TakeSpec? {
+  if cue.takes.length() == 0 {
+    return None
+  }
+  for take in cue.takes {
+    if !take.audition_flag {
+      return Some(take)
+    }
+  }
+  Some(cue.takes[0])
+}
+
+///|
+fn[P] next_undecoded_take(
+  mixer : @webaudio.WebAudioMixer[P],
+  cue : @webaudio.CueSpec,
+) -> @webaudio.TakeSpec? {
+  for take in cue.takes {
+    if !take.audition_flag &&
+      !mixer.has_decoded_take(take.take_id) &&
+      !mixer.is_decoding_take(take.take_id) {
+      return Some(take)
+    }
+  }
+  for take in cue.takes {
+    if !mixer.has_decoded_take(take.take_id) &&
+      !mixer.is_decoding_take(take.take_id) {
+      return Some(take)
+    }
+  }
+  None
 }
 
 ///|
@@ -137,15 +206,59 @@ pub fn[P, M] SelunecraftAudioEngine::last_ost_sample(
 }
 
 ///|
-pub fn[P, M] SelunecraftAudioEngine::set_muted(
+pub fn[P, M] SelunecraftAudioEngine::is_muted(
+  self : SelunecraftAudioEngine[P, M],
+) -> Bool {
+  self.muted
+}
+
+///|
+pub fn[P, M] SelunecraftAudioEngine::ost_base_volume(
+  self : SelunecraftAudioEngine[P, M],
+) -> Double {
+  self.ost.base_volume()
+}
+
+///|
+fn[P : @webaudio.WebAudioPort, M : @webaudio.MediaDeckPort] SelunecraftAudioEngine::push_live_volumes(
+  self : SelunecraftAudioEngine[P, M],
+) -> Unit {
+  let eff_sfx = if self.muted { 0.0 } else { self.master_vol * self.sfx_vol }
+  let eff_amb = if self.muted {
+    0.0
+  } else {
+    self.master_vol * self.ambience_vol
+  }
+  let eff_music = if self.muted {
+    0.0
+  } else {
+    self.master_vol * self.music_vol
+  }
+  self.mixer.set_live_sfx_volume(eff_sfx)
+  self.mixer.set_live_ambient_volume(eff_amb)
+  self.ost.set_volume(eff_music, self.mixer.current_time_sec())
+}
+
+///|
+pub fn[P : @webaudio.WebAudioPort, M : @webaudio.MediaDeckPort] SelunecraftAudioEngine::set_muted(
   self : SelunecraftAudioEngine[P, M],
   muted : Bool,
 ) -> Unit {
   self.muted = muted
+  self.push_live_volumes()
 }
 
 ///|
-pub fn[P, M] SelunecraftAudioEngine::set_volumes(
+pub fn[P : @webaudio.WebAudioPort, M : @webaudio.MediaDeckPort] SelunecraftAudioEngine::toggle_mute(
+  self : SelunecraftAudioEngine[P, M],
+) -> Bool {
+  self.muted = !self.muted
+  self.push_live_volumes()
+  self.muted
+}
+
+///|
+pub fn[P : @webaudio.WebAudioPort, M : @webaudio.MediaDeckPort] SelunecraftAudioEngine::set_volumes(
   self : SelunecraftAudioEngine[P, M],
   master~ : Double = 1.0,
   music~ : Double = 0.75,
@@ -156,14 +269,128 @@ pub fn[P, M] SelunecraftAudioEngine::set_volumes(
   self.music_vol = clamp_vol(music)
   self.ambience_vol = clamp_vol(ambience)
   self.sfx_vol = clamp_vol(sfx)
+  self.push_live_volumes()
 }
 
 ///|
-/// Unlocks the single session AudioContext on trusted user gesture and
-/// initializes both streaming OST HTMLMediaElement decks (`SWB3-022`, `SWB3-078`).
+pub fn[P : @webaudio.WebAudioPort, M : @webaudio.MediaDeckPort] SelunecraftAudioEngine::apply_default_volumes(
+  self : SelunecraftAudioEngine[P, M],
+) -> Unit {
+  self.muted = false
+  self.master_vol = 1.0
+  self.music_vol = 0.75
+  self.ambience_vol = 0.80
+  self.sfx_vol = 0.90
+  self.push_live_volumes()
+}
+
+///|
+pub fn[P, M] SelunecraftAudioEngine::take_url(
+  self : SelunecraftAudioEngine[P, M],
+  take : @webaudio.TakeSpec,
+) -> String {
+  self.base_url + "/sfx_v3/" + take.path
+}
+
+///|
+/// Fetches and decodes one cue's mastered MP3 take(s) via `WebAudioPort::fetch_and_decode_audio`.
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::fetch_and_decode_cue(
+  self : SelunecraftAudioEngine[P, M],
+  raw_id : String,
+  all_takes~ : Bool = false,
+  on_done : (Result[@webaudio.BufferHandle, @webaudio.AudioError]) -> Unit,
+) -> Array[@webaudio.AbortHandle] {
+  let canonical = match self.resolve_cue_id(raw_id) {
+    Some(id) => id
+    None => {
+      on_done(Err(InvalidManifest("unknown cue: " + raw_id)))
+      return []
+    }
+  }
+  let cue = match self.mixer.lookup_cue(canonical) {
+    Some(c) => c
+    None => {
+      on_done(Err(InvalidManifest("unknown cue: " + raw_id)))
+      return []
+    }
+  }
+  let handles : Array[@webaudio.AbortHandle] = []
+  if all_takes {
+    let mut queued = 0
+    for take in cue.takes {
+      if !take.audition_flag {
+        handles.push(
+          self.mixer.fetch_and_decode_take(
+            take.take_id,
+            self.take_url(take),
+            on_done,
+          ),
+        )
+        queued = queued + 1
+      }
+    }
+    if queued == 0 {
+      for take in cue.takes {
+        handles.push(
+          self.mixer.fetch_and_decode_take(
+            take.take_id,
+            self.take_url(take),
+            on_done,
+          ),
+        )
+      }
+    }
+  } else {
+    match first_preferred_take(cue) {
+      Some(take) =>
+        handles.push(
+          self.mixer.fetch_and_decode_take(
+            take.take_id,
+            self.take_url(take),
+            on_done,
+          ),
+        )
+      None => ()
+    }
+  }
+  handles
+}
+
+///|
+/// Kicks off non-blocking URL fetch+decode for the 29 core gameplay & ambient
+/// cues (`Claude P0-1`), returning the number of takes queued or already cached.
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::preload_core_takes(
+  self : SelunecraftAudioEngine[P, M],
+) -> Int {
+  let mut count = 0
+  for cue_id in sfx_v3_core_preload_cues {
+    match self.mixer.lookup_cue(cue_id) {
+      Some(cue) =>
+        match first_preferred_take(cue) {
+          Some(take) => {
+            let _ = self.mixer.fetch_and_decode_take(
+              take.take_id,
+              self.take_url(take),
+              fn(_) { () },
+            )
+            count = count + 1
+          }
+          None => ()
+        }
+      None => ()
+    }
+  }
+  count
+}
+
+///|
+/// Unlocks the single session AudioContext on trusted user gesture, initializes
+/// both streaming OST HTMLMediaElement decks (`SWB3-022`, `SWB3-078`), pushes
+/// live volumes, and optionally preloads the 29 core `./audio/sfx_v3/...` MP3s.
 pub fn[P : @webaudio.WebAudioPort, M : @webaudio.MediaDeckPort] SelunecraftAudioEngine::unlock(
   self : SelunecraftAudioEngine[P, M],
   trusted_gesture : Bool,
+  preload_core~ : Bool = true,
   on_done : (Result[@webaudio.AudioContextPhase, @webaudio.AudioError]) -> Unit,
 ) -> Unit {
   self.mixer.unlock_with_gesture(trusted_gesture, fn(res) {
@@ -174,6 +401,10 @@ pub fn[P : @webaudio.WebAudioPort, M : @webaudio.MediaDeckPort] SelunecraftAudio
             let _ = self.ost.init_decks(ctx)
           }
           None => ()
+        }
+        self.push_live_volumes()
+        if preload_core {
+          let _ = self.preload_core_takes()
         }
         on_done(Ok(phase))
       }
@@ -258,12 +489,11 @@ pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_cue(
     Some(id) => id
     None => return RejectedUnknownCue
   }
-  let scaled = gain_scale * self.master_vol * self.sfx_vol
   let dec = self.mixer.play({
     cue_id: canonical,
     emitter_id,
     now_ms,
-    gain_scale: scaled,
+    gain_scale,
     playback_rate,
     world_pos: pos,
     bypass_cooldown,
@@ -273,7 +503,38 @@ pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::play_cue(
     Admitted(_, take_id, _) => {
       self.last_cue = canonical
       self.last_take_id = take_id
+      // Lazily warm one sibling take for smooth round-robin variation
+      match self.mixer.lookup_cue(canonical) {
+        Some(cue) =>
+          match next_undecoded_take(self.mixer, cue) {
+            Some(next_t) => {
+              let _ = self.mixer.fetch_and_decode_take(
+                next_t.take_id,
+                self.take_url(next_t),
+                fn(_) { () },
+              )
+            }
+            None => ()
+          }
+        None => ()
+      }
     }
+    RejectedNoDecodedTake =>
+      // Trigger lazy background fetch+decode for any non-core cue on first use
+      match self.mixer.lookup_cue(canonical) {
+        Some(cue) =>
+          match first_preferred_take(cue) {
+            Some(first_t) => {
+              let _ = self.mixer.fetch_and_decode_take(
+                first_t.take_id,
+                self.take_url(first_t),
+                fn(_) { () },
+              )
+            }
+            None => ()
+          }
+        None => ()
+      }
     _ => ()
   }
   dec
@@ -449,9 +710,51 @@ pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::start_ambient_bed(
     canonical,
     encoded_bytes,
     world_pos~,
-    initial_gain=initial_gain * self.master_vol * self.ambience_vol,
+    initial_gain~,
     on_started,
   )
+}
+
+///|
+/// Starts one of the 3 persistent mastered v3 looping ambient beds by fetching
+/// & decoding its `./audio/sfx_v3/...` MP3 directly (`Claude P0-1`, `SWB3-030`).
+pub fn[P : @webaudio.WebAudioPort, M] SelunecraftAudioEngine::start_ambient_bed_url(
+  self : SelunecraftAudioEngine[P, M],
+  bed_slot : String,
+  raw_cue_id : String,
+  world_pos~ : @webaudio.Vec3d? = None,
+  initial_gain~ : Double = 0.5,
+  on_started : (Result[@webaudio.VoiceNodeHandle, @webaudio.AudioError]) -> Unit,
+) -> @webaudio.AbortHandle {
+  let canonical = match self.resolve_cue_id(raw_cue_id) {
+    Some(id) => id
+    None => {
+      on_started(Err(InvalidManifest("unknown ambient cue: " + raw_cue_id)))
+      return @webaudio.AbortHandle::new(0, fn() { () })
+    }
+  }
+  let cue = match self.mixer.lookup_cue(canonical) {
+    Some(c) => c
+    None => {
+      on_started(Err(InvalidManifest("unknown ambient cue: " + raw_cue_id)))
+      return @webaudio.AbortHandle::new(0, fn() { () })
+    }
+  }
+  match first_preferred_take(cue) {
+    Some(take) =>
+      self.mixer.start_ambient_bed_url(
+        bed_slot,
+        canonical,
+        self.take_url(take),
+        world_pos~,
+        initial_gain~,
+        on_started,
+      )
+    None => {
+      on_started(Err(InvalidManifest("ambient cue has zero takes: " + canonical)))
+      @webaudio.AbortHandle::new(0, fn() { () })
+    }
+  }
 }
 
 ///|

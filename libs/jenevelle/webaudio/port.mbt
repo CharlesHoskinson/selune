@@ -43,6 +43,16 @@ pub(open) trait WebAudioPort {
     on_done : (Result[BufferHandle, AudioError]) -> Unit,
   ) -> AbortHandle
 
+  /// Fetches a same-origin audio asset URL and decodes it into a host AudioBuffer
+  /// via callback + AbortHandle (no public Promise; `SWB3-022`, `SWB3-024`).
+  fetch_and_decode_audio(
+    Self,
+    ctx : ContextHandle,
+    take_key : String,
+    url : String,
+    on_done : (Result[BufferHandle, AudioError]) -> Unit,
+  ) -> AbortHandle
+
   /// Releases a decoded host AudioBuffer, decrementing live PCM byte tracking.
   release_buffer(Self, ctx : ContextHandle, buf : BufferHandle) -> Unit
 

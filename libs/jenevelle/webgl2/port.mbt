@@ -39,6 +39,14 @@ pub(open) trait WebGL2Port {
     Unit,
     GlError,
   ]
+  bind_interleaved_glb_vao(Self, GpuHandle, GpuHandle, GpuHandle, Int) -> Result[
+    Unit,
+    GlError,
+  ]
+  upload_rgba8_texture(Self, GpuHandle, Int, Int, FixedArray[Byte], Int, Int) -> Result[
+    Unit,
+    GlError,
+  ]
   draw_arrays_instanced(Self, GpuHandle, GpuHandle, Int, Int, Int, Int) -> Result[
     Unit,
     GlError,
@@ -356,6 +364,7 @@ pub struct BloomPipeline {
   mut width : Int
   mut height : Int
   mut additive_glow_enabled : Bool
+  mut lazy_pending : Bool
 }
 
 ///|
@@ -368,7 +377,38 @@ pub fn BloomPipeline::new() -> BloomPipeline {
     width: 0,
     height: 0,
     additive_glow_enabled: true,
+    lazy_pending: false,
   }
+}
+
+///|
+/// Records viewport dimensions for lazy allocation without allocating GPU FBO/tex/RBO yet (`SWB3-017`).
+pub fn BloomPipeline::prepare_lazy(
+  self : BloomPipeline,
+  width : Int,
+  height : Int,
+) -> Unit {
+  self.width = width
+  self.height = height
+  self.lazy_pending = true
+}
+
+///|
+pub fn BloomPipeline::is_allocated(self : BloomPipeline) -> Bool {
+  self.scene_fbo is Some(_)
+}
+
+///|
+/// Lazily allocates bloom GPU targets only when bloom actually runs; returns active `BloomMode`.
+pub fn[P : WebGL2Port] BloomPipeline::ensure_allocated(
+  self : BloomPipeline,
+  port : P,
+) -> BloomMode {
+  if self.scene_fbo is Some(_) && !self.lazy_pending {
+    return self.mode
+  }
+  self.lazy_pending = false
+  self.configure(port, self.width, self.height)
 }
 
 ///|

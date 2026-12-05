@@ -9,9 +9,9 @@ set -euo pipefail
 #   2. src/web_v3/app          --target js / wasm-gc      -> selunecraft_app_mbt.mjs, selunecraft_app_wasm_gc.wasm
 #   3. src/web_v3/worker_entry --target js / wasm-gc      -> selunecraft_worker_mbt.mjs, selunecraft_worker_wasm_gc.wasm
 #   4. src/launcher            --target js                -> games/selunecraft/launcher_mbt.mjs & site/launcher_mbt.mjs
-# Mirrors web/ bundles, index.html (byte-identical, SWB3-072), styles.css & audio/ -> site/play/,
-# verifies zero retired hand-written JS modules (SWB3-071), runs `node --check` on every MJS module,
-# validates Wasm magic headers, Brotli glue budget (SWB3-006), and byte parity.
+#   5. Dual HTML shells: index.html (JS CSP without wasm-unsafe-eval) + index_wasm_gc.html (Wasm-GC CSP with wasm-unsafe-eval)
+#      + generated selunecraft_loader_v3.mjs (instantiates selunecraft_app_wasm_gc.wasm via selune_wasm_gc_bridge_v3.mjs)
+# Mirrors web/ bundles, HTML shells, styles.css, audio/, & assets/models/ -> site/play/ byte-for-byte (SWB3-072).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -102,6 +102,26 @@ cp -f "${BUILT_WORKER_WASM}" "${STAGE_DIR}/web/selunecraft_worker_wasm_gc.wasm"
 cp -f "${GENERATED_GLUE_V3}" "${STAGE_DIR}/web/selune_wasm_gc_bridge_v3.mjs"
 cp -f "${BUILT_LAUNCHER_JS}" "${STAGE_DIR}/launcher_mbt.mjs"
 
+# Deterministically emit the minimal Wasm-GC loader (SWB3-006 allowlisted, zero game logic)
+cat > "${STAGE_DIR}/web/selunecraft_loader_v3.mjs" <<'EOF'
+// GENERATED FILE — DO NOT EDIT BY HAND.
+// Generator: games/selunecraft/build_web.sh (ABI v3 Wasm-GC bootstrap, SWB3-005/006/070).
+import { loadWasmV3, probeJsStringBuiltins, probeWasmGc } from "./selune_wasm_gc_bridge_v3.mjs?v=20261205v3";
+async function bootWasmGcV3() {
+  if (probeWasmGc()) {
+    const loaded = await loadWasmV3("./selunecraft_app_wasm_gc.wasm?v=20261205v3", {
+      jsStringBuiltins: probeJsStringBuiltins(),
+    });
+    if (typeof loaded.exports.selune_app_wasm_gc_boot === "function") {
+      loaded.exports.selune_app_wasm_gc_boot(loaded.bridge.id, 1);
+    }
+    globalThis.__jv3_wasm_gc_instance = loaded;
+  }
+  await import("./selunecraft_app_mbt.mjs?v=20261205v3");
+}
+bootWasmGcV3();
+EOF
+
 MIRROR_FILES=(
   selunecraft_mbt.mjs
   selunecraft_wasm_gc.wasm
@@ -110,8 +130,10 @@ MIRROR_FILES=(
   selunecraft_worker_mbt.mjs
   selunecraft_worker_wasm_gc.wasm
   selune_wasm_gc_bridge_v3.mjs
+  selunecraft_loader_v3.mjs
   styles.css
   index.html
+  index_wasm_gc.html
 )
 
 for f in styles.css index.html; do
@@ -121,6 +143,12 @@ for f in styles.css index.html; do
   fi
   cp -f "${WEB_DIR}/${f}" "${STAGE_DIR}/web/${f}"
 done
+
+# Deterministically derive index_wasm_gc.html from index.html (strict dual CSP, SWB3-005)
+sed \
+  -e "s|script-src 'self';|script-src 'self' 'wasm-unsafe-eval';|g" \
+  -e 's|src="./selunecraft_app_mbt.mjs?v=20261205v3"|src="./selunecraft_loader_v3.mjs?v=20261205v3"|g' \
+  "${STAGE_DIR}/web/index.html" > "${STAGE_DIR}/web/index_wasm_gc.html"
 
 if ! grep -q 'href="../selunecraft.html">Back to SelûneCraft docs</a>' "${STAGE_DIR}/web/index.html"; then
   echo "ERROR: staged index.html is missing the published docs back-link" >&2
@@ -156,6 +184,7 @@ STAGED_NODE_CHECK=(
   "${STAGE_DIR}/web/selunecraft_app_mbt.mjs"
   "${STAGE_DIR}/web/selunecraft_worker_mbt.mjs"
   "${STAGE_DIR}/web/selune_wasm_gc_bridge_v3.mjs"
+  "${STAGE_DIR}/web/selunecraft_loader_v3.mjs"
 )
 for mod in "${STAGED_NODE_CHECK[@]}"; do
   node --check "${mod}"
@@ -175,23 +204,33 @@ done
 node -e '
 const fs = require("node:fs");
 const zlib = require("node:zlib");
-const raw = fs.readFileSync(process.argv[1]);
-const br = zlib.brotliCompressSync(raw, {
-  params: {
-    [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
-    [zlib.constants.BROTLI_PARAM_LGWIN]: 22,
-  },
-});
-console.log(`SWB3-006 generated glue: raw=${raw.length} B, brotli_q11_w22=${br.length} B (cap=16384 B)`);
-if (br.length > 16384) {
+let totalRaw = 0, totalBr = 0;
+for (const p of process.argv.slice(1)) {
+  const raw = fs.readFileSync(p);
+  const br = zlib.brotliCompressSync(raw, {
+    params: {
+      [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
+      [zlib.constants.BROTLI_PARAM_LGWIN]: 22,
+    },
+  });
+  totalRaw += raw.length;
+  totalBr += br.length;
+  console.log(`SWB3-006 glue ${p.split("/").pop()}: raw=${raw.length} B, brotli_q11_w22=${br.length} B`);
+}
+console.log(`SWB3-006 total generated glue: raw=${totalRaw} B, brotli_q11_w22=${totalBr} B (cap=16384 B)`);
+if (totalBr > 16384) {
   console.error("ERROR: SWB3-006 glue budget exceeded");
   process.exit(1);
 }
-' "${STAGE_DIR}/web/selune_wasm_gc_bridge_v3.mjs"
+' "${STAGE_DIR}/web/selune_wasm_gc_bridge_v3.mjs" "${STAGE_DIR}/web/selunecraft_loader_v3.mjs"
 
-echo "=== [4/5] Installing validated audio bank and atomic bundle updates into web/ and site/ ==="
+echo "=== [4/5] Installing validated audio/models and atomic bundle updates into web/ and site/ ==="
 if command -v rsync >/dev/null 2>&1; then
   rsync -a --delete-after "${WEB_DIR}/audio/" "${SITE_PLAY_DIR}/audio/"
+  if [[ -d "${WEB_DIR}/assets/models" ]]; then
+    mkdir -p "${SITE_PLAY_DIR}/assets/models"
+    rsync -a --delete-after "${WEB_DIR}/assets/models/" "${SITE_PLAY_DIR}/assets/models/"
+  fi
 else
   AUDIO_NEXT="${SITE_PLAY_DIR}/.audio.next.$$"
   AUDIO_OLD="${SITE_PLAY_DIR}/.audio.old.$$"
@@ -202,6 +241,10 @@ else
   fi
   mv "${AUDIO_NEXT}" "${SITE_PLAY_DIR}/audio"
   rm -rf "${AUDIO_OLD:?}"
+  if [[ -d "${WEB_DIR}/assets/models" ]]; then
+    mkdir -p "${SITE_PLAY_DIR}/assets"
+    cp -a "${WEB_DIR}/assets/models" "${SITE_PLAY_DIR}/assets/"
+  fi
 fi
 
 install_atomic() {
@@ -218,7 +261,9 @@ for f in \
   selunecraft_app_wasm_gc.wasm \
   selunecraft_worker_mbt.mjs \
   selunecraft_worker_wasm_gc.wasm \
-  selune_wasm_gc_bridge_v3.mjs; do
+  selune_wasm_gc_bridge_v3.mjs \
+  selunecraft_loader_v3.mjs \
+  index_wasm_gc.html; do
   install_atomic "${STAGE_DIR}/web/${f}" "${WEB_DIR}/${f}"
 done
 install_atomic "${STAGE_DIR}/launcher_mbt.mjs" "${SCRIPT_DIR}/launcher_mbt.mjs"
@@ -248,13 +293,15 @@ REPORT_FILES=(
   "${WEB_DIR}/selunecraft_worker_mbt.mjs"
   "${WEB_DIR}/selunecraft_worker_wasm_gc.wasm"
   "${WEB_DIR}/selune_wasm_gc_bridge_v3.mjs"
+  "${WEB_DIR}/selunecraft_loader_v3.mjs"
   "${WEB_DIR}/index.html"
+  "${WEB_DIR}/index_wasm_gc.html"
   "${SCRIPT_DIR}/launcher_mbt.mjs"
   "${SITE_DIR}/launcher_mbt.mjs"
   "${SITE_PLAY_DIR}/selunecraft_app_mbt.mjs"
-  "${SITE_PLAY_DIR}/selunecraft_worker_mbt.mjs"
-  "${SITE_PLAY_DIR}/selune_wasm_gc_bridge_v3.mjs"
+  "${SITE_PLAY_DIR}/selunecraft_loader_v3.mjs"
   "${SITE_PLAY_DIR}/index.html"
+  "${SITE_PLAY_DIR}/index_wasm_gc.html"
 )
 
 printf "%-56s %12s  %s\n" "ARTIFACT" "BYTES" "SHA-256"
@@ -266,4 +313,4 @@ for artifact in "${REPORT_FILES[@]}"; do
   printf "%-56s %12s  %s\n" "${rel}" "${bytes}" "${digest}"
 done
 
-echo "BUILD_WEB_OK: all pure-MoonBit v3 JS/Wasm-GC/worker/glue/launcher bundles built, mirrored, and verified."
+echo "BUILD_WEB_OK: all pure-MoonBit v3 JS/Wasm-GC/worker/glue/loader/dual-HTML bundles built, mirrored, and verified."

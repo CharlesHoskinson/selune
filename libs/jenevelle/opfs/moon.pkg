@@ -1,4 +1,5 @@
 import {
+  "hoskinson/jenevelle/proofs" @proofs,
   "hoskinson/jenevelle/src" @web,
   "hoskinson/jenevelle/wasm_bridge/arena" @arena,
   "moonbitlang/core/debug",

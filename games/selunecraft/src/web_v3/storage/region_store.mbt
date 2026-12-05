@@ -1,6 +1,8 @@
 ///|
 /// Unified SelûneCraft v3 Region Store (`SWB3-061`, `SWB3-033`..`SWB3-045`, `SC3-A-013`).
-/// Pure-MoonBit replacement for `games/selunecraft/web/opfs_regions.js` (819 LOC).
+/// Persists chosen `StorageAuthority` per world across reloads (never silently
+/// switching IDB->OPFS or OPFS->IDB) and returns `Unsaved` (never `Durable`) on
+/// memory-only `UnsavedAuthority` worlds.
 
 ///|
 pub struct V3RegionStore[O, I] {
@@ -10,6 +12,7 @@ pub struct V3RegionStore[O, I] {
   priv mut active_world : String
   priv mut active_authority : @jopfs.StorageAuthority?
   priv unsaved_chunks : Map[String, @jopfs.ChunkRecord]
+  priv mem_meta : Map[String, Bytes]
 }
 
 ///|
@@ -25,6 +28,7 @@ pub fn[O, I] V3RegionStore::new(
     active_world: "",
     active_authority: None,
     unsaved_chunks: {},
+    mem_meta: {},
   }
 }
 
@@ -59,8 +63,11 @@ pub fn[O, I] V3RegionStore::active_authority(
 }
 
 ///|
-/// Opens `world_id`, probing OPFS -> IDB -> Unsaved on creation (`SWB3-044`)
-/// and refusing writable access on reopen if the recorded authority is unavailable (`SWB3-045`).
+/// Opens `world_id`:
+/// 1. Opens/probes IDB and loads any persisted `StorageAuthority` for `world_id` across reloads.
+/// 2. Probes OPFS (`open_world`) ONLY if authority is unset or recorded as `OpfsAuthority`.
+/// 3. Validates against recorded authority (never silently switching IDB->OPFS or OPFS->IDB)
+///    and durably persists newly chosen authority on creation (`SWB3-044`, `SWB3-045`).
 pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::open_world(
   self : V3RegionStore[O, I],
   world_id : String,
@@ -68,24 +75,57 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::open_world(
 ) -> @jweb.AbortHandle {
   self.active_world = world_id
   self.active_authority = None
-  @jopfs.OpfsPort::open_world(self.opfs, world_id, fn(opfs_res) {
-    let opfs_ok = match opfs_res {
-      Ok(OpfsAuthority) => true
-      _ => false
-    }
-    let _ = self.idb.open_and_probe("world:" + world_id, fn(idb_res) {
-      let idb_ok = idb_res is Ok(_)
-      match self.authorities.check_reopen(world_id, opfs_ok, idb_ok) {
-        Ok(chosen) => {
-          self.active_authority = Some(chosen)
+  let finalize_choice = fn(opfs_ok : Bool, idb_ok : Bool) {
+    match self.authorities.check_reopen(world_id, opfs_ok, idb_ok) {
+      Err(e) => {
+        self.active_authority = None
+        on_done(Err(e))
+      }
+      Ok((chosen, is_new)) => {
+        self.active_authority = Some(chosen)
+        if is_new && idb_ok {
+          let _ = self.idb.write_persisted_authority(world_id, chosen, fn(_w) {
+            on_done(Ok(chosen))
+          })
+        } else {
           on_done(Ok(chosen))
         }
-        Err(e) => {
-          self.active_authority = None
-          on_done(Err(e))
+      }
+    }
+  }
+  self.idb.open_and_probe("world:" + world_id, fn(idb_res) {
+    let idb_ok = idb_res is Ok(_)
+    let proceed_with_opfs = fn() {
+      match self.authorities.get(world_id) {
+        Some(IndexedDbAuthority) =>
+          // World was created on IDB: NEVER silently switch to OPFS even if OPFS is now available!
+          finalize_choice(false, idb_ok)
+        Some(UnsavedAuthority) => finalize_choice(false, idb_ok)
+        _ => {
+          let _ = @jopfs.OpfsPort::open_world(self.opfs, world_id, fn(
+            opfs_res,
+          ) {
+            let opfs_ok = match opfs_res {
+              Ok(OpfsAuthority) => true
+              _ => false
+            }
+            finalize_choice(opfs_ok, idb_ok)
+          })
         }
       }
-    })
+    }
+    if idb_ok && self.authorities.get(world_id) is None {
+      let _ = self.idb.read_persisted_authority(world_id, fn(persisted_res) {
+        match persisted_res {
+          Ok(Some(saved_auth)) =>
+            self.authorities.hydrate_persisted(world_id, saved_auth)
+          _ => ()
+        }
+        proceed_with_opfs()
+      })
+    } else {
+      proceed_with_opfs()
+    }
   })
 }
 
@@ -152,6 +192,7 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::write_chunk(
     Some(IndexedDbAuthority) =>
       self.idb.write_chunk(world_id, cx, cz, revision, payload, on_done)
     Some(UnsavedAuthority) => {
+      // Memory-only `UnsavedAuthority` MUST return `Unsaved`, NEVER `Durable`!
       let key = world_id + ":" + @jopfs.chunk_coord_key(cx, cz)
       match self.unsaved_chunks.get(key) {
         Some(existing) =>
@@ -159,17 +200,17 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::write_chunk(
             on_done(RejectedStale(durable_revision=existing.revision))
           } else if revision == existing.revision {
             if @jopfs.bytes_equal(existing.payload, payload) {
-              on_done(Durable(revision=existing.revision, unchanged=true))
+              on_done(Unsaved(revision=existing.revision, unchanged=true))
             } else {
               on_done(RejectedConflict(durable_revision=existing.revision))
             }
           } else {
             self.unsaved_chunks.set(key, { cx, cz, revision, payload })
-            on_done(Durable(revision~, unchanged=false))
+            on_done(Unsaved(revision~, unchanged=false))
           }
         None => {
           self.unsaved_chunks.set(key, { cx, cz, revision, payload })
-          on_done(Durable(revision~, unchanged=false))
+          on_done(Unsaved(revision~, unchanged=false))
         }
       }
       @jweb.AbortHandle::noop()
@@ -178,6 +219,38 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3RegionStore::write_chunk(
       on_done(Failed(AuthorityUnavailable("world not opened: " + world_id)))
       @jweb.AbortHandle::noop()
     }
+  }
+}
+
+///|
+/// Writes atomic world metadata (e.g. migrated player/inventory/tod/moon/rev) for `world_id`.
+pub fn[O, I : @jidb.IndexedDbPort] V3RegionStore::write_world_meta(
+  self : V3RegionStore[O, I],
+  world_id : String,
+  bytes : Bytes,
+  on_done : (Result[Unit, @jopfs.OpfsError]) -> Unit,
+) -> @jweb.AbortHandle {
+  self.mem_meta.set(world_id, bytes)
+  if self.idb.is_available() {
+    self.idb.write_meta_bytes(world_id, bytes, on_done)
+  } else {
+    on_done(Ok(()))
+    @jweb.AbortHandle::noop()
+  }
+}
+
+///|
+/// Reads world metadata for fresh readback verification.
+pub fn[O, I : @jidb.IndexedDbPort] V3RegionStore::read_world_meta(
+  self : V3RegionStore[O, I],
+  world_id : String,
+  on_done : (Result[Bytes?, @jopfs.OpfsError]) -> Unit,
+) -> @jweb.AbortHandle {
+  if self.idb.is_available() {
+    self.idb.read_meta_bytes(world_id, on_done)
+  } else {
+    on_done(Ok(self.mem_meta.get(world_id)))
+    @jweb.AbortHandle::noop()
   }
 }
 

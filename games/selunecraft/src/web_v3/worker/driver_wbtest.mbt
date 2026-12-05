@@ -132,4 +132,5 @@ test "SWB3-055 and SWB3-059 end-to-end V3WorkerClient off-thread execution, hydr
   assert_eq(fb[0].envelope.length(), @jworker.WORKER_ENVELOPE_BYTES)
   assert_eq(client.sync_fallbacks_executed(), 1)
   assert_eq(client.pool().lifecycle(), Ready)
+  assert_true(client.take_requeue_keys().length() >= 1)
 }

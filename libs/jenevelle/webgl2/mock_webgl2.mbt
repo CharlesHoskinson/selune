@@ -12,6 +12,8 @@ pub(all) enum MockOp {
   BufferData(GpuHandle, Int, Int)
   BufferSubData(GpuHandle, Int, Int, Int)
   BindPackedUvec2(GpuHandle, GpuHandle, Int, Int, Int, Bool)
+  BindGlbVao(GpuHandle, GpuHandle, GpuHandle, Int)
+  UploadRgba8Texture(GpuHandle, Int, Int, Int)
   DrawArraysInstanced(GpuHandle, GpuHandle, Int, Int, Int, Int)
   DrawElementsInstanced(GpuHandle, GpuHandle, Int, Int, Int, Int, Int)
   BlitDepth(GpuHandle, GpuHandle?, Int, Int, Int, Int)
@@ -489,6 +491,62 @@ pub impl WebGL2Port for MockWebGL2 with bind_packed_terrain_uvec2(
   self.ops.push(
     MockOp::BindPackedUvec2(vao, vbo, location, stride, offset, integer_attrib),
   )
+  Ok(())
+}
+
+///|
+pub impl WebGL2Port for MockWebGL2 with bind_interleaved_glb_vao(
+  self,
+  vao,
+  vbo,
+  ibo,
+  stride,
+) {
+  match self.validate_handle(vao, HandleKind::Vao) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match self.validate_handle(vbo, HandleKind::Buffer) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match self.validate_handle(ibo, HandleKind::Buffer) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if stride != GLB_INTERLEAVED_STRIDE {
+    return Err(
+      GlError::BadPackedLayout("GLB VAO requires interleaved stride=36"),
+    )
+  }
+  self.ops.push(MockOp::BindGlbVao(vao, vbo, ibo, stride))
+  Ok(())
+}
+
+///|
+pub impl WebGL2Port for MockWebGL2 with upload_rgba8_texture(
+  self,
+  tex,
+  w,
+  h,
+  src,
+  src_off,
+  byte_len,
+) {
+  match self.validate_handle(tex, HandleKind::Texture) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  if w <= 0 || h <= 0 || byte_len != w * h * 4 {
+    return Err(
+      GlError::InvalidArg("RGBA8 texture upload requires byte_len == w*h*4"),
+    )
+  }
+  match check_byte_range(src.length(), src_off, byte_len, "rgba8_tex_src") {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  self.ops.push(MockOp::UploadRgba8Texture(tex, w, h, byte_len))
   Ok(())
 }
 

@@ -187,6 +187,27 @@ pub struct LiveBrowserApp {
   mut hud_last_placed : Int
   mut hud_last_pos : String
   mut hud_last_target : String
+  mut last_dirty_gen : Int
+  mut active_screen : String
+  mut bench_open : Bool
+  mut fly_enabled : Bool
+  mut selected_mode_creative : Bool
+  mut selected_difficulty : Int
+  mut mouse_sensitivity : Double
+  mut fov_deg : Double
+  mut render_dist : Double
+  mut invert_y : Bool
+  mut vol_master : Double
+  mut vol_music : Double
+  mut vol_ambience : Double
+  mut vol_sfx : Double
+  mut audio_unlocked : Bool
+  mut audio_muted : Bool
+  mut ost_adaptive : Bool
+  mut ost_index : Int
+  mut toast_timer_id : Int
+  mut last_reseed_press_ms : Double
+  mut glb_manifest_loaded : Bool
 }
 
 ///|
@@ -833,23 +854,28 @@ fn LiveBrowserApp::open_world_storage(
     }
   }
   let _ = self.audio.advance_world_epoch()
-  let _ = self.session.switch_world(wid)
-  let now_ms = @canvas.host_now_ms().to_int64()
-  let _ = self.session.open_active_world(now_ms, fn(res) {
-    match res {
-      Ok(_) => self.store_open = true
-      Err(_) => self.store_open = false
-    }
-    self.world_storage_ready = true
-    let waiters : Array[() -> Unit] = []
-    for w in self.world_ready_waiters {
-      waiters.push(w)
-    }
-    self.world_ready_waiters.clear()
-    on_done()
-    for w in waiters {
-      w()
-    }
+  self.session.when_persists_idle(fn() {
+    let _ = self.session.switch_world(wid)
+    let now_ms = @canvas.host_now_ms().to_int64()
+    let _ = self.session.open_active_world(now_ms, fn(res) {
+      match res {
+        Ok(_) => self.store_open = true
+        Err(_) => self.store_open = false
+      }
+      if self.session.unsaved_indicator_visible() {
+        @canvas.host_el_set_text("status-banner", "Unsaved memory-only mode (storage unavailable)")
+      }
+      self.world_storage_ready = true
+      let waiters : Array[() -> Unit] = []
+      for w in self.world_ready_waiters {
+        waiters.push(w)
+      }
+      self.world_ready_waiters.clear()
+      on_done()
+      for w in waiters {
+        w()
+      }
+    })
   })
 }
 
@@ -875,7 +901,20 @@ fn LiveBrowserApp::persist_chunk_edit(
   }
   self.pending_persists = self.pending_persists + 1
   let now_ms = @canvas.host_now_ms().to_int64()
-  let _ = self.session.persist_edit(cx, cz, canonical, now_ms, fn(_res) {
+  let _ = self.session.persist_edit(cx, cz, canonical, now_ms, fn(res) {
+    match res {
+      @storage_v3.PersistedUnsaved(_) => {
+        if self.session.unsaved_indicator_visible() {
+          @canvas.host_el_set_text("status-banner", "Unsaved memory-only mode")
+          self.show_toast("Storage unavailable: edit kept in memory only")
+        }
+      }
+      @storage_v3.PreservedDiskConflict(_) =>
+        self.show_toast("Chunk conflict detected; durable disk state preserved")
+      @storage_v3.PersistRefused(_) =>
+        self.show_toast("Chunk save refused by storage authority")
+      _ => ()
+    }
     self.note_persist_done()
   })
 }
@@ -1004,10 +1043,18 @@ fn LiveBrowserApp::pump_v3_streaming(self : LiveBrowserApp) -> Unit {
   if !self.v3_enabled {
     return
   }
+  let _ = self.session.flush_due_retries(
+    @canvas.host_now_ms().to_int64(),
+    fn(_cx, _cz, _res) { () },
+  )
   let completed = self.worker_client.poll_completed(
     self.world_seed,
     APP_V3_GEN_VERSION,
   )
+  for rq in self.worker_client.take_requeue_keys() {
+    let (ck, res_u64) = rq
+    let _ = @scweb.mc_v3_requeue_gen_request(ck.cx, ck.cz, res_u64.to_string())
+  }
   let mut applied = 0
   for item in completed {
     let res_str = item.residency.to_string()
@@ -1075,7 +1122,30 @@ fn LiveBrowserApp::pump_v3_streaming(self : LiveBrowserApp) -> Unit {
       }
     }
     if self.worker_is_dead() && self.worker_started {
-      let _ = @scweb.mc_v3_sync_fallback_step(2, true)
+      let fb_raw = @scweb.mc_v3_sync_fallback_step(2, true)
+      if fb_raw.length() > 2 {
+        let fb_parsed = @json.parse(fb_raw) catch { _ => @json.null }
+        match fb_parsed {
+          Array(items) =>
+            for item in items {
+              match item {
+                Array(pair) if pair.length() >= 2 =>
+                  match (pair[0], pair[1]) {
+                    (Number(fx, ..), Number(fz, ..)) =>
+                      self.upload_chunk_column(fx.to_int(), fz.to_int())
+                    _ => ()
+                  }
+                Object(obj) =>
+                  self.upload_chunk_column(
+                    json_num_or(obj, "cx", 0.0).to_int(),
+                    json_num_or(obj, "cz", 0.0).to_int(),
+                  )
+                _ => ()
+              }
+            }
+          _ => ()
+        }
+      }
     }
   }
   self.drain_dirty_and_evicted(false)
@@ -1207,9 +1277,13 @@ fn LiveBrowserApp::start_new_world(
   self.hud_last_mode = if creative { "CREATIVE" } else { "SURVIVAL" }
   @canvas.host_el_set_hidden("survival-vitals", creative)
   self.sync_state_from_json(raw)
-  self.open_world_storage(@scweb.mc_world_id(), fn() { () })
-  let _ = self.enable_v3_mode(true)
+  let next_wid = @scweb.mc_world_id()
+  self.when_persists_idle(fn() {
+    self.open_world_storage(next_wid, fn() { () })
+    let _ = self.enable_v3_mode(true)
+  })
   self.playing = true
+  @canvas.host_el_set_hidden("btn-quit-title", false)
   @canvas.host_el_set_hidden("title-overlay", true)
   @canvas.host_el_set_text("status-banner", "Ready — MoonBit v3")
 }
@@ -1222,6 +1296,21 @@ fn LiveBrowserApp::resume_saved_world(self : LiveBrowserApp) -> Unit {
   }
   self.stop_pump_timer()
   let _ = self.renderer.clear_all_subchunks(self.gl_port)
+  // Run staged atomic v2->v3 migration when resuming a legacy v2 save without v3Mode
+  let parsed_save = @json.parse(saved) catch { _ => @json.null }
+  match parsed_save {
+    Object(sobj) =>
+      if !json_bool_or(sobj, "v3Mode", false) {
+        match sobj.get("chunks") {
+          Some(_) => {
+            let migrator = @storage_v3.V3StagedMigrator::new(parsed_save, 0UL)
+            migrator.run(self.store, fn(_mres) { () })
+          }
+          None => ()
+        }
+      }
+    _ => ()
+  }
   let ok = @scweb.mc_load(saved)
   if ok == 0 {
     return
@@ -1370,8 +1459,63 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
     if self.break_held {
       self.drain_dirty_and_evicted(true)
     }
-    if has_input || !streaming_idle {
+    let cur_dirty_gen = @scweb.mc_voxel_dirty_gen()
+    let dirty_changed = cur_dirty_gen != self.last_dirty_gen
+    if dirty_changed {
+      self.last_dirty_gen = cur_dirty_gen
+    }
+    if has_input || !streaming_idle || dirty_changed {
       self.sync_state_from_json(raw)
+      if self.audio_unlocked {
+        self.audio.set_listener_pose(
+          self.cam_x,
+          self.cam_eye_y,
+          self.cam_z,
+          self.cam_yaw,
+          self.cam_pitch,
+        )
+        self.drain_engine_audio_events()
+      }
+      if has_input && !self.glb_manifest_loaded {
+        self.load_all_glb_models()
+      }
+    }
+  }
+  if self.audio_unlocked {
+    let _ = self.audio.step_frame(self.time_sec)
+  }
+
+  // Zero-alloc live extra passes (held item + mining crack decal when holding LMB)
+  self.renderer.begin_live_extras()
+  if self.playing {
+    let fwd_x = @math.sin(self.cam_yaw) * @math.cos(self.cam_pitch)
+    let fwd_y = @math.sin(self.cam_pitch)
+    let fwd_z = @math.cos(self.cam_yaw) * @math.cos(self.cam_pitch)
+    let r_x = -@math.cos(self.cam_yaw)
+    let r_z = @math.sin(self.cam_yaw)
+    let _ = self.renderer.push_live_extra(
+      @render_v3.EXTRA_KIND_HELD_ITEM,
+      self.cam_x + fwd_x * 0.55 + r_x * 0.28,
+      self.cam_eye_y + fwd_y * 0.55 - 0.22,
+      self.cam_z + fwd_z * 0.55 + r_z * 0.28,
+      0.16,
+      0.72,
+      0.78,
+      0.86,
+      1.0,
+    )
+    if self.break_held && self.cur_hit {
+      let _ = self.renderer.push_live_extra(
+        @render_v3.EXTRA_KIND_CRACK_DECAL,
+        self.cur_hit_bx.to_double() + 0.5,
+        self.cur_hit_by.to_double() + 0.5,
+        self.cur_hit_bz.to_double() + 0.5,
+        1.01,
+        0.15,
+        0.12,
+        0.10,
+        0.55,
+      )
     }
   }
 
@@ -1383,7 +1527,7 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
     self.cam_z,
     self.cam_yaw,
     self.cam_pitch,
-    70.0,
+    self.fov_deg,
     self.aspect,
   )
   let sky = @render_sky.compute_sky_uniforms(
@@ -1483,11 +1627,18 @@ pub fn boot_browser_app() -> Unit {
     Err(_) => return
   }
   renderer.init_live_primitives(gl_port)
+  let _ = gl_port.attach_context_listeners(
+    fn() { () },
+    fn(_gen) { let _ = renderer.on_context_restored_live(gl_port) },
+  )
   gl_port.set_viewport(0, 0, snap.backing_width, snap.backing_height)
 
   let atlas = @atlas_v3.AtlasV3::build()
   let hud = @hud_v3.HudState::new()
-  let opfs_port = @opfs.BrowserOpfsPort::new_headless(shell.arena())
+  let opfs_port = @opfs.BrowserOpfsPort::new_headless(
+    shell.arena(),
+    app_namespace=@storage_v3.SELUNECRAFT_OPFS_NAMESPACE,
+  )
   opfs_port.bootstrap(1)
   let idb_port = @idb.BrowserIndexedDb::new(client_id="selunecraft-v3")
   let store = @storage_v3.V3RegionStore::new(opfs_port, idb_port)
@@ -1594,18 +1745,52 @@ pub fn boot_browser_app() -> Unit {
     hud_last_placed: -1,
     hud_last_pos: "",
     hud_last_target: "",
+    last_dirty_gen: -1,
+    active_screen: "",
+    bench_open: false,
+    fly_enabled: false,
+    selected_mode_creative: false,
+    selected_difficulty: 0,
+    mouse_sensitivity: 1.0,
+    fov_deg: 72.0,
+    render_dist: 96.0,
+    invert_y: false,
+    vol_master: 1.0,
+    vol_music: 0.75,
+    vol_ambience: 0.80,
+    vol_sfx: 0.90,
+    audio_unlocked: false,
+    audio_muted: false,
+    ost_adaptive: true,
+    ost_index: 1,
+    toast_timer_id: 0,
+    last_reseed_press_ms: 0.0,
+    glb_manifest_loaded: false,
   }
   app.build_hud_dom()
+  app.load_hero_glb_models()
 
   // Wire browser input & UI callbacks directly to pure MoonBit handlers
   @canvas.host_on_resize(fn(w, h, dpr) { app.apply_resize(w, h, dpr) })
   @canvas.host_on_key_down(fn(code) {
     app.set_key_state(code, true)
     match code {
-      "Escape" => {
-        app.playing = !app.playing
-        @canvas.host_el_set_hidden("title-overlay", app.playing)
-      }
+      "Escape" =>
+        if app.active_screen.length() > 0 {
+          app.close_active_screen()
+        } else {
+          app.playing = !app.playing
+          @canvas.host_el_set_hidden("title-overlay", app.playing)
+        }
+      "KeyE" => app.toggle_inventory_screen()
+      "KeyP" => { let _ = app.interact_use_or_place() }
+      "KeyQ" => { let _ = @scweb.mc_drop_selected(false) }
+      "KeyF" => { let _ = app.toggle_fly_mode() }
+      "KeyB" => app.toggle_bench_drawer()
+      "KeyR" => app.handle_reseed_request()
+      "KeyM" => { let _ = app.toggle_audio_mute() }
+      "KeyU" => app.unlock_audio_from_gesture()
+      "Backquote" => app.recover_input_and_lock()
       "KeyT" => app.toggle_day_night()
       "Digit1" => { let _ = app.select_slot(0) }
       "Digit2" => { let _ = app.select_slot(1) }
@@ -1635,6 +1820,9 @@ pub fn boot_browser_app() -> Unit {
     if !app.playing {
       return
     }
+    if !app.audio_unlocked {
+      app.unlock_audio_from_gesture()
+    }
     if btn == 0 {
       app.dragging = true
       app.break_dragged = false
@@ -1643,6 +1831,7 @@ pub fn boot_browser_app() -> Unit {
       app.last_mouse_x = x
       app.last_mouse_y = y
       app.break_held = true
+      let _ = @scweb.mc_attack()
       let _ = @scweb.mc_set_break_held(true)
       if app.cur_creative {
         let _ = @scweb.mc_break()
@@ -1654,13 +1843,7 @@ pub fn boot_browser_app() -> Unit {
         )
       }
     } else if btn == 2 {
-      let _ = @scweb.mc_place()
-      app.drain_dirty_and_evicted(true)
-      app.sync_state_from_json(
-        @scweb.mc_step(
-          0.0, 0.0, 0.0, 0.0, app.cam_yaw, app.cam_pitch, false, false, 0.0, 0,
-        ),
-      )
+      let _ = app.interact_use_or_place()
     }
   })
   @canvas.host_on_pointer_up(fn() {
@@ -1680,9 +1863,10 @@ pub fn boot_browser_app() -> Unit {
     if !app.playing {
       return
     }
+    let y_sign = if app.invert_y { -1.0 } else { 1.0 }
     if locked {
-      app.pending_dyaw = app.pending_dyaw + dx * 0.0025
-      app.pending_dpitch = app.pending_dpitch + dy * 0.0025
+      app.pending_dyaw = app.pending_dyaw + dx * 0.0025 * app.mouse_sensitivity
+      app.pending_dpitch = app.pending_dpitch + dy * 0.0025 * app.mouse_sensitivity * y_sign
     } else if app.dragging {
       if (x - app.drag_start_x).abs() > 6.0 || (y - app.drag_start_y).abs() > 6.0 {
         app.break_dragged = true
@@ -1691,24 +1875,18 @@ pub fn boot_browser_app() -> Unit {
           let _ = @scweb.mc_set_break_held(false)
         }
       }
-      app.pending_dyaw = app.pending_dyaw + (x - app.last_mouse_x) * 0.004
-      app.pending_dpitch = app.pending_dpitch + (y - app.last_mouse_y) * 0.004
+      app.pending_dyaw = app.pending_dyaw + (x - app.last_mouse_x) * 0.004 * app.mouse_sensitivity
+      app.pending_dpitch = app.pending_dpitch + (y - app.last_mouse_y) * 0.004 * app.mouse_sensitivity * y_sign
       app.last_mouse_x = x
       app.last_mouse_y = y
     }
   })
 
-  @canvas.host_el_set_disabled("btn-play", false)
-  @canvas.host_el_set_text("btn-play", "Play World")
-  @canvas.host_on_click("btn-play", fn() { app.start_new_world(42, false) })
-  @canvas.host_on_click("btn-toggle-v3", fn() {
-    let _ = app.enable_v3_mode(true)
-  })
-  @canvas.host_on_click("btn-time", fn() { app.toggle_day_night() })
-  @canvas.host_on_click("btn-resume-save", fn() { app.resume_saved_world() })
+  app.wire_all_ui_controls()
 
   // Expose thin verification & telemetry bridge delegating 100% to pure MoonBit
   @canvas.host_expose_runtime_bridge(
+    APP_GLOBAL_BRIDGE_NAME,
     fn() { app.playing },
     fn(on) { app.enable_v3_mode(on) },
     fn() { app.last_raw_state },
@@ -1789,7 +1967,9 @@ pub fn boot_browser_app() -> Unit {
         on_saved(json.length())
       })
     },
+    fn(op, arg) { app.dispatch_bridge_op(op, arg) },
   )
+  bind_extended_debug_methods()
 
   // Boot from URL query params or show title overlay + Resume Saved World
   let seed = parse_int_or(@canvas.host_query_param("seed"), 42)

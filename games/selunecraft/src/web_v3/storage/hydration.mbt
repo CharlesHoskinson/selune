@@ -1,6 +1,7 @@
 ///|
-/// Pure-MoonBit OPFS/IDB hydration, reject-and-reconcile retry, dirty-residency pin,
-/// and world-epoch fencing session (`SWB3-040`..`SWB3-047`, replaces `main.js` OPFS logic).
+/// Pure-MoonBit OPFS/IDB hydration, latest-edit-aware reject-and-reconcile retry,
+/// conflict snapshot preservation, dirty-residency pin, in-flight drain, and
+/// world-epoch fencing session (`SWB3-040`..`SWB3-047`, replaces `main.js` OPFS logic).
 
 ///|
 #derive(Eq, @debug.Debug)
@@ -15,7 +16,9 @@ pub(all) enum HydrationResult {
 #derive(Eq, @debug.Debug)
 pub(all) enum PersistResult {
   PersistedDurable(UInt64)
+  PersistedUnsaved(UInt64)
   ReconciledAndPersisted(UInt64, attempts~ : Int)
+  PersistSuperseded
   PreservedDiskConflict(UInt64)
   DeferredRetry(delay_ms~ : Int64, retry_count~ : Int)
   QueuedWhileOpening
@@ -102,6 +105,32 @@ pub fn[O, I] V3HydrationSession::unsaved_indicator_visible(
 }
 
 ///|
+pub fn[O, I] V3HydrationSession::conflict_snapshot(
+  self : V3HydrationSession[O, I],
+  cx : Int,
+  cz : Int,
+) -> @jopfs.ConflictSnapshot? {
+  self.ctrl.conflict_snapshot(cx, cz)
+}
+
+///|
+pub fn[O, I] V3HydrationSession::in_flight_persist_count(
+  self : V3HydrationSession[O, I],
+) -> Int {
+  self.ctrl.in_flight_persist_count()
+}
+
+///|
+/// Invokes `cb` immediately if no persist is in flight, else once all in-flight
+/// persists settle (call before `switch_world` so active edits flush cleanly).
+pub fn[O, I] V3HydrationSession::when_persists_idle(
+  self : V3HydrationSession[O, I],
+  cb : () -> Unit,
+) -> Unit {
+  self.ctrl.when_persists_idle(cb)
+}
+
+///|
 /// Switches active world, advancing `world_epoch` and fencing all in-flight callbacks (`SWB3-043`).
 pub fn[O, I] V3HydrationSession::switch_world(
   self : V3HydrationSession[O, I],
@@ -125,7 +154,6 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::open_ac
     }
     match res {
       Ok(auth) => {
-        // Flush any edits queued while store was opening (`SWB3-043`)
         let ready = self.ctrl.ready_edits(now_ms)
         for i = 0; i < ready.length(); i = i + 1 {
           let e = ready[i]
@@ -134,8 +162,7 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::open_ac
             e.world_id,
             e.cx,
             e.cz,
-            e.target_revision,
-            e.payload,
+            e.edit_seq,
             now_ms,
             1,
             fn(_r) { () },
@@ -182,59 +209,145 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::hydrate
 }
 
 ///|
+/// Dispatches a chunk persist using the LATEST pending edit bytes & revision.
+/// Drops superseded stale attempts (`edit_seq`) so edit A never overwrites edit B,
+/// and on `RejectedConflict` reads durable disk bytes + records a `ConflictSnapshot`
+/// BEFORE issuing any reconciled revision!
 fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::dispatch_write_loop(
   self : V3HydrationSession[O, I],
   my_epoch : UInt64,
   wid : String,
   cx : Int,
   cz : Int,
-  rev : UInt64,
-  payload : Bytes,
+  expected_seq : UInt64,
   now_ms : Int64,
   attempt : Int,
   on_done : (PersistResult) -> Unit,
 ) -> @jweb.AbortHandle {
-  self.store.write_chunk(wid, cx, cz, rev, payload, fn(outcome) {
+  if my_epoch != self.ctrl.world_epoch() {
+    on_done(PersistIgnoredStaleEpoch)
+    return @jweb.AbortHandle::noop()
+  }
+  // Always re-read the LATEST pending edit before issuing a write!
+  let latest = match self.ctrl.latest_pending_edit(cx, cz) {
+    None => {
+      on_done(PersistSuperseded)
+      return @jweb.AbortHandle::noop()
+    }
+    Some(e) =>
+      if e.edit_seq > expected_seq {
+        // Newer edit B already superseded this stale attempt for edit A -> drop A!
+        on_done(PersistSuperseded)
+        return @jweb.AbortHandle::noop()
+      } else {
+        e
+      }
+  }
+  let rev = latest.target_revision
+  let payload = latest.payload
+  let seq = latest.edit_seq
+  self.ctrl.begin_persist_inflight()
+  let finish = fn(r : PersistResult) {
+    self.ctrl.end_persist_inflight()
+    on_done(r)
+  }
+  let reconcile_outcome = fn(outcome : @jopfs.ChunkWriteOutcome) {
     if my_epoch != self.ctrl.world_epoch() {
-      on_done(PersistIgnoredStaleEpoch)
+      finish(PersistIgnoredStaleEpoch)
       return
     }
     match
-      self.ctrl.on_write_outcome(my_epoch, cx, cz, rev, outcome, now_ms) {
-      IgnoredStaleEpoch => on_done(PersistIgnoredStaleEpoch)
+      self.ctrl.on_write_outcome(
+        my_epoch,
+        cx,
+        cz,
+        rev,
+        outcome,
+        now_ms,
+        attempted_seq=seq,
+      ) {
+      IgnoredStaleEpoch => finish(PersistIgnoredStaleEpoch)
+      SupersededByNewerEdit(..) => finish(PersistSuperseded)
       AcknowledgedDurable(durable_rev) =>
         if attempt > 1 {
-          on_done(ReconciledAndPersisted(durable_rev, attempts=attempt))
+          finish(ReconciledAndPersisted(durable_rev, attempts=attempt))
         } else {
-          on_done(PersistedDurable(durable_rev))
+          finish(PersistedDurable(durable_rev))
         }
+      AcknowledgedUnsaved(mem_rev) => finish(PersistedUnsaved(mem_rev))
       PreserveDiskAndWarn(disk_revision~) =>
-        on_done(PreservedDiskConflict(disk_revision))
-      ScheduleImmediateRetry(next_rev) =>
+        finish(PreservedDiskConflict(disk_revision))
+      ScheduleImmediateRetry(_) =>
         if attempt < self.max_reconcile_attempts {
+          // End current in-flight slot before launching recursive retry slot
+          self.ctrl.end_persist_inflight()
           let _ = self.dispatch_write_loop(
             my_epoch,
             wid,
             cx,
             cz,
-            next_rev,
-            payload,
+            seq,
             now_ms,
             attempt + 1,
             on_done,
           )
         } else {
-          on_done(DeferredRetry(delay_ms=500L, retry_count=attempt))
+          finish(DeferredRetry(delay_ms=500L, retry_count=attempt))
         }
       ScheduleBackoffRetry(delay_ms~, retry_count~) =>
-        on_done(DeferredRetry(delay_ms~, retry_count~))
+        finish(DeferredRetry(delay_ms~, retry_count~))
+    }
+  }
+  self.store.write_chunk(wid, cx, cz, rev, payload, fn(outcome) {
+    if my_epoch != self.ctrl.world_epoch() {
+      finish(PersistIgnoredStaleEpoch)
+      return
+    }
+    match outcome {
+      RejectedConflict(durable_revision=drev) => {
+        // Read durable disk bytes FIRST and preserve a ConflictSnapshot before reconciling!
+        let _ = self.store.read_chunk(wid, cx, cz, fn(rres) {
+          if my_epoch != self.ctrl.world_epoch() {
+            finish(PersistIgnoredStaleEpoch)
+            return
+          }
+          match rres {
+            Ok(Found(disk_rec)) => {
+              let cur_local = match self.ctrl.latest_pending_edit(cx, cz) {
+                Some(e) => e.payload
+                None => payload
+              }
+              self.ctrl.record_conflict_snapshot({
+                cx,
+                cz,
+                disk_revision: disk_rec.revision,
+                disk_payload: disk_rec.payload,
+                local_payload: cur_local,
+              })
+              // If hydrated and disk already holds identical bytes, accept without redundant rewrite!
+              if self.ctrl.is_hydrated(cx, cz) &&
+                @jopfs.bytes_equal(disk_rec.payload, cur_local) {
+                reconcile_outcome(
+                  Durable(revision=disk_rec.revision, unchanged=true),
+                )
+              } else {
+                reconcile_outcome(
+                  RejectedConflict(durable_revision=disk_rec.revision),
+                )
+              }
+            }
+            _ => reconcile_outcome(RejectedConflict(durable_revision=drev))
+          }
+        })
+      }
+      other => reconcile_outcome(other)
     }
   })
 }
 
 ///|
-/// Persists a locally edited chunk with pre-open queuing, reject-and-reconcile retry,
-/// un-hydrated disk conflict preservation, and dirty residency pinning (`SWB3-040`..`SWB3-047`).
+/// Persists a locally edited chunk with pre-open queuing, latest-edit-aware retry,
+/// conflict snapshot reconciliation, and dirty residency pinning (`SWB3-040`..`SWB3-047`).
 pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::persist_edit(
   self : V3HydrationSession[O, I],
   cx : Int,
@@ -258,8 +371,7 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::persist
         edit.world_id,
         cx,
         cz,
-        edit.target_revision,
-        payload,
+        edit.edit_seq,
         now_ms,
         1,
         on_done,
@@ -269,7 +381,8 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::persist
 }
 
 ///|
-/// Flushes any edits whose retry backoff timer has elapsed at `now_ms`.
+/// Flushes any edits whose retry backoff timer has elapsed at `now_ms`,
+/// always re-reading the LATEST pending edit bytes & revision!
 pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::flush_due_retries(
   self : V3HydrationSession[O, I],
   now_ms : Int64,
@@ -284,8 +397,7 @@ pub fn[O : @jopfs.OpfsPort, I : @jidb.IndexedDbPort] V3HydrationSession::flush_d
       e.world_id,
       e.cx,
       e.cz,
-      e.target_revision,
-      e.payload,
+      e.edit_seq,
       now_ms,
       1,
       fn(r) { on_each(e.cx, e.cz, r) },

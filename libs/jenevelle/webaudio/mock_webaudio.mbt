@@ -59,6 +59,8 @@ pub struct MockWebAudioPort {
   started_voices : Array[RecordedVoiceStart]
   choke_ramps : Array[RecordedChokeRamp]
   pending_decodes : Array[PendingMockDecode]
+  fetched_urls : Array[(String, String)]
+  voice_gain_updates : Array[(VoiceNodeHandle, Double, Double)]
   priv live_voices : Map[Int, (VoiceNodeHandle, (VoiceNodeHandle) -> Unit)]
   priv live_buffers : Map[Int, BufferHandle]
 }
@@ -84,6 +86,8 @@ pub fn MockWebAudioPort::new() -> MockWebAudioPort {
     started_voices: [],
     choke_ramps: [],
     pending_decodes: [],
+    fetched_urls: [],
+    voice_gain_updates: [],
     live_voices: Map([]),
     live_buffers: Map([]),
   }
@@ -339,6 +343,18 @@ pub impl WebAudioPort for MockWebAudioPort with decode_audio(
 }
 
 ///|
+pub impl WebAudioPort for MockWebAudioPort with fetch_and_decode_audio(
+  self,
+  ctx,
+  take_key,
+  url,
+  on_done,
+) {
+  self.fetched_urls.push((take_key, url))
+  WebAudioPort::decode_audio(self, ctx, take_key, Bytes::make(64, b'\x02'), on_done)
+}
+
+///|
 pub impl WebAudioPort for MockWebAudioPort with release_buffer(
   self,
   _ctx,
@@ -415,12 +431,13 @@ pub impl WebAudioPort for MockWebAudioPort with set_voice_gain(
   self,
   _ctx,
   voice,
-  _gain,
-  _at_time_sec,
+  gain,
+  at_time_sec,
 ) {
   if !self.live_voices.contains(voice.id) {
     return Err(InvalidHandle)
   }
+  self.voice_gain_updates.push((voice, gain, at_time_sec))
   Ok(())
 }
 

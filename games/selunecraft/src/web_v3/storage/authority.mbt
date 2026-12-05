@@ -1,8 +1,34 @@
 ///|
 /// Immutable per-world storage authority registry (`SWB3-044`, `SWB3-045`).
 /// Creation probes `OPFS -> IndexedDB -> Unsaved` once and persists the chosen
-/// authority; reopening refuses writable access whenever the recorded authority
-/// is unavailable (never silently downgrading an OPFS world to IDB or memory).
+/// authority; reopening reads persisted authority and refuses writable access
+/// whenever the recorded authority is unavailable (never silently switching
+/// IDB -> OPFS or OPFS -> IDB on reload).
+
+///|
+pub const SELUNECRAFT_OPFS_NAMESPACE : String = "selunecraft-v3"
+
+///|
+pub fn encode_storage_authority(auth : @jopfs.StorageAuthority) -> String {
+  match auth {
+    OpfsAuthority => "opfs"
+    IndexedDbAuthority => "idb"
+    UnsavedAuthority => "unsaved"
+  }
+}
+
+///|
+pub fn decode_storage_authority(s : String) -> @jopfs.StorageAuthority? {
+  if s == "opfs" {
+    Some(OpfsAuthority)
+  } else if s == "idb" {
+    Some(IndexedDbAuthority)
+  } else if s == "unsaved" {
+    Some(UnsavedAuthority)
+  } else {
+    None
+  }
+}
 
 ///|
 pub struct AuthorityRegistry {
@@ -34,13 +60,24 @@ pub fn AuthorityRegistry::record(
 }
 
 ///|
-/// Validates a reopen attempt against the recorded authority (`SWB3-045`).
+/// Hydrates a persisted authority record loaded across reload/restart.
+pub fn AuthorityRegistry::hydrate_persisted(
+  self : AuthorityRegistry,
+  world_id : String,
+  authority : @jopfs.StorageAuthority,
+) -> Unit {
+  self.recorded.set(world_id, authority)
+}
+
+///|
+/// Validates a reopen attempt against the recorded authority (`SWB3-044`, `SWB3-045`).
+/// Returns `(authority, is_newly_created)`.
 pub fn AuthorityRegistry::check_reopen(
   self : AuthorityRegistry,
   world_id : String,
   opfs_ok : Bool,
   idb_ok : Bool,
-) -> Result[@jopfs.StorageAuthority, @jopfs.OpfsError] {
+) -> Result[(@jopfs.StorageAuthority, Bool), @jopfs.OpfsError] {
   match self.recorded.get(world_id) {
     None => {
       let chosen : @jopfs.StorageAuthority = if opfs_ok {
@@ -51,11 +88,11 @@ pub fn AuthorityRegistry::check_reopen(
         UnsavedAuthority
       }
       self.recorded.set(world_id, chosen)
-      Ok(chosen)
+      Ok((chosen, true))
     }
     Some(OpfsAuthority) =>
       if opfs_ok {
-        Ok(OpfsAuthority)
+        Ok((OpfsAuthority, false))
       } else {
         Err(
           AuthorityUnavailable(
@@ -65,7 +102,7 @@ pub fn AuthorityRegistry::check_reopen(
       }
     Some(IndexedDbAuthority) =>
       if idb_ok {
-        Ok(IndexedDbAuthority)
+        Ok((IndexedDbAuthority, false))
       } else {
         Err(
           AuthorityUnavailable(
@@ -73,6 +110,6 @@ pub fn AuthorityRegistry::check_reopen(
           ),
         )
       }
-    Some(UnsavedAuthority) => Ok(UnsavedAuthority)
+    Some(UnsavedAuthority) => Ok((UnsavedAuthority, false))
   }
 }

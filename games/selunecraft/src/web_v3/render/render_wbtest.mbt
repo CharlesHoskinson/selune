@@ -110,9 +110,9 @@ fn make_glow_sheep_test_glb() -> Bytes {
 }
 
 ///|
-test "SWB3-076 shader catalog has zero u_u_ doubled prefixes and links all 10 programs cleanly" {
+test "SWB3-076 shader catalog has zero u_u_ doubled prefixes, links all 12 programs, uploads AtlasV3, and defers bloom lazily" {
   let catalog = render_program_catalog()
-  assert_eq(catalog.length(), 10)
+  assert_eq(catalog.length(), 12)
   for def in catalog {
     assert_true(!def.vertex_source.is_empty())
     assert_true(!def.fragment_source.is_empty())
@@ -130,8 +130,24 @@ test "SWB3-076 shader catalog has zero u_u_ doubled prefixes and links all 10 pr
     Ok(r) => r
     Err(_) => abort("RendererV3::init failed")
   }
-  assert_eq(renderer.program_count(), 10)
-  assert_eq(renderer.bloom_mode(), @webgl2.BloomMode::FloatRtBloom)
+  assert_eq(renderer.program_count(), 12)
+  assert_eq(renderer.atlas_uploaded(), true)
+  // Lazy bloom: zero FBOs allocated at init until bloom pass runs (SWB3-017)
+  assert_eq(renderer.bloom_is_allocated(), false)
+  // Verify exact 256x256 RGBA8 (262,144 B) AtlasV3 upload op occurred once at boot
+  let mut atlas_uploads = 0
+  for op in mock.recorded_ops() {
+    match op {
+      @webgl2.MockOp::UploadRgba8Texture(_, w, h, blen) => {
+        assert_eq(w, 256)
+        assert_eq(h, 256)
+        assert_eq(blen, 262144)
+        atlas_uploads = atlas_uploads + 1
+      }
+      _ => ()
+    }
+  }
+  assert_eq(atlas_uploads, 1)
   arena.dispose()
 }
 
@@ -284,5 +300,16 @@ test "SWB3-077 and SWB3-019 rig_loader matches @entities.compose_pose and surviv
   let gen2 = mock.simulate_context_restore()
   assert_eq(gen2, 2)
   assert_eq(renderer.on_context_restored(mock), Ok(2)) // 1 subchunk + 1 GLB restored
+  // Verify AtlasV3 texture was re-uploaded under context generation 2 (SWB3-019)
+  match renderer.atlas_texture() {
+    Some(atex) => assert_eq(atex.ctx_gen, 2)
+    None => abort("atlas texture not rebuilt after context restore")
+  }
+  // Verify extra live passes enqueue cleanly with bounded capacity
+  renderer.begin_live_extras()
+  assert_eq(renderer.push_live_extra(EXTRA_KIND_ENTITY, 1.0, 2.0, 3.0, 1.0, 0.9, 0.9, 1.0, 1.0), true)
+  assert_eq(renderer.push_live_extra(EXTRA_KIND_WATER, 4.0, 12.0, 5.0, 1.0, 0.2, 0.5, 0.8, 0.7), true)
+  assert_eq(renderer.push_live_extra(EXTRA_KIND_CRACK_DECAL, 5.0, 12.0, 5.0, 1.01, 0.1, 0.1, 0.1, 0.6), true)
+  assert_eq(renderer.push_live_extra(EXTRA_KIND_HELD_ITEM, 0.4, -0.3, -0.6, 0.3, 0.8, 0.7, 0.4, 1.0), true)
   arena.dispose()
 }

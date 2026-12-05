@@ -1,7 +1,6 @@
 ///|
-/// SelûneCraft v3 IndexedDB chunk fallback adapter (`SC3-A-013`, `SWB3-044`).
-/// Wraps `libs/jenevelle/idb/chunk_v3` so worlds created without OPFS persist
-/// >= 1,024 chunks atomically with SHA-256 verification and fresh readback.
+/// SelûneCraft v3 IndexedDB chunk fallback, persisted world-authority metadata,
+/// and migrated world metadata adapter (`SC3-A-013`, `SWB3-044`, `SC3-A-018`).
 
 ///|
 pub struct IdbFallbackAdapter[I] {
@@ -60,6 +59,128 @@ pub fn[I : @jidb.IndexedDbPort] IdbFallbackAdapter::open_and_probe(
         self.opened = true
         run_probe()
       }
+    }
+  })
+}
+
+///|
+/// Reads the durably persisted `StorageAuthority` for `world_id` across reloads (`SWB3-044`, `SWB3-045`).
+pub fn[I : @jidb.IndexedDbPort] IdbFallbackAdapter::read_persisted_authority(
+  self : IdbFallbackAdapter[I],
+  world_id : String,
+  on_done : (Result[@jopfs.StorageAuthority?, @jopfs.OpfsError]) -> Unit,
+) -> @jweb.AbortHandle {
+  if !self.available || !self.opened {
+    on_done(Ok(None))
+    return @jweb.AbortHandle::noop()
+  }
+  let key = @jidb.StringKey("authority:" + world_id)
+  let plan = @jidb.TxPlan::new(
+    [@jidb.CHUNK_V3_PROBE_STORE_NAME],
+    ReadOnly,
+    [Get(store=@jidb.CHUNK_V3_PROBE_STORE_NAME, key~)],
+  )
+  @jidb.IndexedDbPort::run_tx(self.port, plan, fn(res) {
+    match res {
+      Err(e) => on_done(Err(IoFailure(@debug.to_string(e))))
+      Ok(outcome) =>
+        if outcome.results.length() > 0 {
+          match outcome.results[0] {
+            ValueResult(Some(TextVal(tag))) =>
+              on_done(Ok(decode_storage_authority(tag)))
+            _ => on_done(Ok(None))
+          }
+        } else {
+          on_done(Ok(None))
+        }
+    }
+  })
+}
+
+///|
+/// Persists the chosen `StorageAuthority` for `world_id` so reloads never silently switch backends.
+pub fn[I : @jidb.IndexedDbPort] IdbFallbackAdapter::write_persisted_authority(
+  self : IdbFallbackAdapter[I],
+  world_id : String,
+  auth : @jopfs.StorageAuthority,
+  on_done : (Result[Unit, @jopfs.OpfsError]) -> Unit,
+) -> @jweb.AbortHandle {
+  if !self.available || !self.opened {
+    on_done(Ok(()))
+    return @jweb.AbortHandle::noop()
+  }
+  let key = @jidb.StringKey("authority:" + world_id)
+  let value = @jidb.TextVal(encode_storage_authority(auth))
+  let plan = @jidb.TxPlan::new(
+    [@jidb.CHUNK_V3_PROBE_STORE_NAME],
+    ReadWrite,
+    [Put(store=@jidb.CHUNK_V3_PROBE_STORE_NAME, key~, value~)],
+    durability=StrictDurability,
+  )
+  @jidb.IndexedDbPort::run_tx(self.port, plan, fn(res) {
+    match res {
+      Ok(_) => on_done(Ok(()))
+      Err(e) => on_done(Err(IoFailure(@debug.to_string(e))))
+    }
+  })
+}
+
+///|
+/// Stores a world metadata payload (migrated player/inventory/tod/moon/rev) durably in IDB.
+pub fn[I : @jidb.IndexedDbPort] IdbFallbackAdapter::write_meta_bytes(
+  self : IdbFallbackAdapter[I],
+  meta_key : String,
+  bytes : Bytes,
+  on_done : (Result[Unit, @jopfs.OpfsError]) -> Unit,
+) -> @jweb.AbortHandle {
+  if !self.available || !self.opened {
+    on_done(Err(AuthorityUnavailable("IndexedDB metadata store not open")))
+    return @jweb.AbortHandle::noop()
+  }
+  let key = @jidb.StringKey("meta:" + meta_key)
+  let plan = @jidb.TxPlan::new(
+    [@jidb.CHUNK_V3_PROBE_STORE_NAME],
+    ReadWrite,
+    [Put(store=@jidb.CHUNK_V3_PROBE_STORE_NAME, key~, value=BytesVal(bytes))],
+    durability=StrictDurability,
+  )
+  @jidb.IndexedDbPort::run_tx(self.port, plan, fn(res) {
+    match res {
+      Ok(_) => on_done(Ok(()))
+      Err(e) => on_done(Err(IoFailure(@debug.to_string(e))))
+    }
+  })
+}
+
+///|
+/// Reads a world metadata payload from IDB for fresh readback verification.
+pub fn[I : @jidb.IndexedDbPort] IdbFallbackAdapter::read_meta_bytes(
+  self : IdbFallbackAdapter[I],
+  meta_key : String,
+  on_done : (Result[Bytes?, @jopfs.OpfsError]) -> Unit,
+) -> @jweb.AbortHandle {
+  if !self.available || !self.opened {
+    on_done(Err(AuthorityUnavailable("IndexedDB metadata store not open")))
+    return @jweb.AbortHandle::noop()
+  }
+  let key = @jidb.StringKey("meta:" + meta_key)
+  let plan = @jidb.TxPlan::new(
+    [@jidb.CHUNK_V3_PROBE_STORE_NAME],
+    ReadOnly,
+    [Get(store=@jidb.CHUNK_V3_PROBE_STORE_NAME, key~)],
+  )
+  @jidb.IndexedDbPort::run_tx(self.port, plan, fn(res) {
+    match res {
+      Err(e) => on_done(Err(IoFailure(@debug.to_string(e))))
+      Ok(outcome) =>
+        if outcome.results.length() > 0 {
+          match outcome.results[0] {
+            ValueResult(Some(BytesVal(b))) => on_done(Ok(Some(b)))
+            _ => on_done(Ok(None))
+          }
+        } else {
+          on_done(Ok(None))
+        }
     }
   })
 }

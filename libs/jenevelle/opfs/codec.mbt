@@ -1,6 +1,7 @@
 ///|
 /// Canonical 32x32 `SCR3`/`SCC3` region codec, signed floor-division mapping,
-/// CRC32 integrity verification, and per-slot corruption quarantine (`SWB3-033`, `SWB3-034`, `SWB3-035`).
+/// CRC32 integrity verification, proved revision guard (`@proofs.v3_next_revision`),
+/// and per-slot + whole-region corruption quarantine (`SWB3-033`, `SWB3-034`, `SWB3-035`).
 
 ///|
 fn make_crc32_table() -> FixedArray[UInt] {
@@ -53,6 +54,25 @@ pub fn bytes_equal(a : Bytes, b : Bytes) -> Bool {
     }
   }
   true
+}
+
+///|
+/// Proved monotonic revision guard backed by `@proofs.v3_next_revision`.
+/// Refuses revision advancement past `ceiling` instead of silently overflowing.
+pub fn next_chunk_revision(
+  durable : UInt64,
+  ceiling? : Int = DEFAULT_REVISION_CEILING,
+) -> Result[UInt64, OpfsError] {
+  let max_ceil = if ceiling < 0 { 0 } else { ceiling }
+  let ceil_u64 = max_ceil.to_uint64()
+  if durable >= ceil_u64 {
+    return Err(RevisionExhausted(durable))
+  }
+  let (admit, next_i) = @proofs.v3_next_revision(durable.to_int(), max_ceil)
+  if !admit {
+    return Err(RevisionExhausted(durable))
+  }
+  Ok(next_i.to_uint64())
 }
 
 ///|
@@ -421,4 +441,41 @@ pub fn decode_region(
     chunks.push({ cx: rec_cx, cz: rec_cz, revision: rec_rev, payload })
   }
   Ok({ rx, rz, chunks, quarantined })
+}
+
+///|
+/// Decodes a region file, or quarantines the entire corrupt file (bad header/magic/
+/// version/coords/truncation) while returning an empty clean `DecodedRegion` so
+/// subsequent writes can safely rewrite a fresh valid `SCR3` region file.
+pub fn decode_region_or_quarantine_whole(
+  bytes : Bytes,
+  expected_rx : Int,
+  expected_rz : Int,
+) -> (DecodedRegion, WholeRegionQuarantine?) {
+  if bytes.length() == 0 {
+    return ({ rx: expected_rx, rz: expected_rz, chunks: [], quarantined: [] }, None)
+  }
+  match
+    decode_region(
+      bytes,
+      expected_rx=Some(expected_rx),
+      expected_rz=Some(expected_rz),
+    ) {
+    Ok(reg) => (reg, None)
+    Err(CorruptRegion(reason)) =>
+      (
+        { rx: expected_rx, rz: expected_rz, chunks: [], quarantined: [] },
+        Some({ rx: expected_rx, rz: expected_rz, raw_bytes: bytes, reason }),
+      )
+    Err(other) =>
+      (
+        { rx: expected_rx, rz: expected_rz, chunks: [], quarantined: [] },
+        Some({
+          rx: expected_rx,
+          rz: expected_rz,
+          raw_bytes: bytes,
+          reason: @debug.to_string(other),
+        }),
+      )
+  }
 }

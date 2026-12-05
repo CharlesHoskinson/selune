@@ -5,6 +5,7 @@
 ///|
 pub struct BrowserOpfsPort {
   priv arena : @arena.StagingArena
+  priv app_namespace : String
   priv waiter_deadline_ms : Int64
   priv pre_commit_deadline_ms : Int64
   priv mut inst_id : Int
@@ -15,11 +16,13 @@ pub struct BrowserOpfsPort {
 ///|
 pub fn BrowserOpfsPort::new_headless(
   arena : @arena.StagingArena,
+  app_namespace? : String = DEFAULT_APP_NAMESPACE,
   waiter_deadline_ms? : Int64 = DEFAULT_WAITER_DEADLINE_MS,
   pre_commit_deadline_ms? : Int64 = DEFAULT_PRE_COMMIT_DEADLINE_MS,
 ) -> BrowserOpfsPort {
   {
     arena,
+    app_namespace,
     waiter_deadline_ms,
     pre_commit_deadline_ms,
     inst_id: 0,
@@ -37,6 +40,14 @@ pub fn BrowserOpfsPort::bootstrap(self : BrowserOpfsPort, inst_id : Int) -> Unit
 }
 
 ///|
+pub fn BrowserOpfsPort::attach_v3_bridge(
+  self : BrowserOpfsPort,
+  inst_id : Int,
+) -> Unit {
+  self.bootstrap(inst_id)
+}
+
+///|
 pub fn BrowserOpfsPort::is_live(self : BrowserOpfsPort) -> Bool {
   self.bootstrapped &&
   self.inst_id > 0 &&
@@ -51,6 +62,11 @@ pub fn BrowserOpfsPort::dispose_port(self : BrowserOpfsPort) -> Unit {
 }
 
 ///|
+pub fn BrowserOpfsPort::app_namespace(self : BrowserOpfsPort) -> String {
+  self.app_namespace
+}
+
+///|
 pub fn BrowserOpfsPort::waiter_deadline_ms(self : BrowserOpfsPort) -> Int64 {
   self.waiter_deadline_ms
 }
@@ -60,6 +76,14 @@ pub fn BrowserOpfsPort::pre_commit_deadline_ms(
   self : BrowserOpfsPort,
 ) -> Int64 {
   self.pre_commit_deadline_ms
+}
+
+///|
+pub fn BrowserOpfsPort::whole_region_quarantined(
+  _self : BrowserOpfsPort,
+  _world_id : String,
+) -> Array[WholeRegionQuarantine] {
+  []
 }
 
 ///|

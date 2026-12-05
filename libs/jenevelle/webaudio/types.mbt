@@ -287,3 +287,48 @@ pub(all) struct AudioTelemetry {
   stale_callbacks_ignored : Int
   duplicate_end_callbacks_ignored : Int
 }
+
+///|
+/// ABI v3 host bridge function table matching `libs/jenevelle/wasm_bridge/glue/selune_wasm_gc_bridge_v3.mjs`
+/// (`audio_*` ops + `StagingArena` byte/UTF-8 slices). Allows `BrowserWebAudioPort`
+/// to attach cleanly on `wasm-gc`, `js`, and headless tests with byte-identical `.mbti`.
+pub(all) struct WasmAudioV3Bridge {
+  audio_ctx_create : (Int) -> Int
+  audio_ctx_resume : (Int, Int, (Int) -> Unit, (Int) -> Unit) -> Int
+  audio_ctx_suspend : (Int, Int, (Int) -> Unit, (Int) -> Unit) -> Int
+  audio_ctx_close : (Int, Int) -> Unit
+  audio_ctx_state : (Int, Int) -> Int
+  audio_ctx_current_time : (Int, Int) -> Double
+  audio_ctx_decode_arena : (Int, Int, Int, Int, (Int) -> Unit, (Int) -> Unit) -> Int
+  audio_fetch_decode_arena : (Int, Int, Int, Int, (Int) -> Unit, (Int) -> Unit) -> Int
+  audio_create_gain : (Int, Int) -> Int
+  audio_create_buffer_source : (Int, Int) -> Int
+  audio_create_panner : (Int, Int) -> Int
+  audio_node_connect : (Int, Int, Int) -> Int
+  audio_node_disconnect : (Int, Int) -> Unit
+  audio_param_set_value : (Int, Int, Int, Double) -> Int
+  audio_param_set_value_at_time : (Int, Int, Int, Double, Double) -> Int
+  audio_param_linear_ramp : (Int, Int, Int, Double, Double) -> Int
+  audio_param_cancel_scheduled : (Int, Int, Int, Double) -> Int
+  audio_source_set_buffer : (Int, Int, Int) -> Int
+  audio_source_set_loop : (Int, Int, Int) -> Int
+  audio_source_start : (Int, Int, Double) -> Int
+  audio_source_stop : (Int, Int, Double) -> Int
+  audio_source_on_ended : (Int, Int, () -> Unit) -> Int
+  audio_listener_set_pose_arena : (Int, Int, Int) -> Int
+  handle_release : (Int, Int) -> Unit
+}
+
+///|
+/// ABI v3 streaming HTMLMediaElement bridge function table matching
+/// `libs/jenevelle/wasm_bridge/glue/selune_wasm_gc_bridge_v3.mjs` (`media_audio_*`).
+pub(all) struct WasmMediaV3Bridge {
+  media_audio_create : (Int) -> Int
+  media_audio_set_src_arena : (Int, Int, Int, Int) -> Int
+  media_audio_set_loop : (Int, Int, Int) -> Int
+  media_audio_set_volume : (Int, Int, Double) -> Int
+  media_audio_play : (Int, Int, (Int) -> Unit, (Int) -> Unit) -> Int
+  media_audio_pause : (Int, Int) -> Unit
+  media_audio_current_time : (Int, Int) -> Double
+  handle_release : (Int, Int) -> Unit
+}

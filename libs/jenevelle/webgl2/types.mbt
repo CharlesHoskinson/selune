@@ -250,7 +250,8 @@ pub fn FrameScratch::byte_capacity(self : FrameScratch) -> Int {
 }
 
 ///|
-/// Validates `[offset, offset + len)` inside `[0, total]` without integer overflow.
+/// Validates `[offset, offset + len)` inside `[0, total]` using `@proofs.v3_upload_fits`
+/// plus 64-bit overflow protection (`SWB3-020`).
 pub fn check_byte_range(
   total : Int,
   offset : Int,
@@ -272,7 +273,68 @@ pub fn check_byte_range(
       ),
     )
   }
+  if !@proofs.v3_upload_fits(total, offset, len) {
+    return Err(
+      GlError::OutOfBounds(
+        "\{label}: proof guard v3_upload_fits rejected [\{offset}, \{off64 + len64}) / \{total}",
+      ),
+    )
+  }
   Ok(())
+}
+
+///|
+/// Pluggable ABI v3 host-bridge dispatch table for `BrowserWebGL2Port` on `wasm-gc`
+/// (`selune_wasm_gc_bridge_v3.mjs` imports attached by the Wasm-GC app entry).
+pub(all) struct GlHostBridge {
+  open_webgl2 : (Int, Int, Bool) -> Int
+  is_lost : (Int, Int) -> Bool
+  has_extension_arena : (Int, Int, Int, Int) -> Bool
+  create_buffer : (Int, Int) -> Int
+  delete_buffer : (Int, Int, Int) -> Unit
+  bind_buffer : (Int, Int, Int, Int) -> Unit
+  buffer_data_arena : (Int, Int, Int, Int, Int, Int) -> Int
+  buffer_sub_data_arena : (Int, Int, Int, Int, Int, Int) -> Int
+  create_vao : (Int, Int) -> Int
+  delete_vao : (Int, Int, Int) -> Unit
+  bind_vao : (Int, Int, Int) -> Unit
+  enable_attrib : (Int, Int, Int) -> Unit
+  attrib_pointer : (Int, Int, Int, Int, Int, Bool, Int, Int) -> Unit
+  attrib_i_pointer : (Int, Int, Int, Int, Int, Int, Int) -> Unit
+  create_shader : (Int, Int, Int) -> Int
+  shader_source_arena : (Int, Int, Int, Int, Int) -> Int
+  compile_shader : (Int, Int, Int) -> Int
+  create_program : (Int, Int) -> Int
+  attach_shader : (Int, Int, Int, Int) -> Unit
+  link_program : (Int, Int, Int) -> Int
+  use_program : (Int, Int, Int) -> Unit
+  get_uniform_location_arena : (Int, Int, Int, Int, Int) -> Int
+  create_texture : (Int, Int) -> Int
+  delete_texture : (Int, Int, Int) -> Unit
+  active_texture : (Int, Int, Int) -> Unit
+  bind_texture : (Int, Int, Int, Int) -> Unit
+  tex_image_2d_arena : (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Int
+  tex_parameter_i : (Int, Int, Int, Int, Int) -> Unit
+  create_framebuffer : (Int, Int) -> Int
+  delete_framebuffer : (Int, Int, Int) -> Unit
+  bind_framebuffer : (Int, Int, Int, Int) -> Unit
+  framebuffer_texture_2d : (Int, Int, Int, Int, Int, Int, Int) -> Unit
+  check_framebuffer_status : (Int, Int, Int) -> Int
+  blit_framebuffer : (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Unit
+  viewport : (Int, Int, Int, Int, Int, Int) -> Unit
+  clear_color : (Int, Int, Double, Double, Double, Double) -> Unit
+  clear : (Int, Int, Int) -> Unit
+  enable : (Int, Int, Int) -> Unit
+  disable : (Int, Int, Int) -> Unit
+  depth_mask : (Int, Int, Bool) -> Unit
+  blend_func : (Int, Int, Int, Int) -> Unit
+  uniform_1i : (Int, Int, Int, Int) -> Unit
+  uniform_1f : (Int, Int, Int, Double) -> Unit
+  uniform_f32v_arena : (Int, Int, Int, Int, Int, Int) -> Int
+  uniform_mat4_arena : (Int, Int, Int, Int, Int) -> Int
+  draw_arrays : (Int, Int, Int, Int, Int) -> Unit
+  draw_arrays_instanced : (Int, Int, Int, Int, Int, Int) -> Unit
+  draw_elements : (Int, Int, Int, Int, Int, Int) -> Unit
 }
 
 ///|

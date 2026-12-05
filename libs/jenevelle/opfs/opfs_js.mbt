@@ -1,170 +1,221 @@
 ///|
-/// JS browser target `BrowserOpfsPort` thin WebIDL host adapter (`SWB3-033`..`SWB3-045`).
-/// All `SCR3`/`SCC3` binary encoding, CRC32, quarantine, and revision comparison run in
-/// pure MoonBit (`codec.mbt`); only minimal WebIDL OPFS & Web Locks calls cross FFI.
+/// JS browser target `BrowserOpfsPort` (`SWB3-033`..`SWB3-045`).
+/// Every `extern "js"` is a strict single-call thin WebIDL primitive; ALL waiter
+/// deadlines, pre-commit abort timers, commit-phase disarm, `writable.close()`,
+/// fresh-handle readback verification, whole-region quarantine, and write-close-readback
+/// OPFS authority probing run in pure MoonBit. Multi-tab `navigator.locks` is
+/// strictly required (no single-tab Promise queue fallback).
 
 ///|
-extern "js" fn js_opfs_is_available() -> Bool =
+extern "js" fn js_opfs_has_storage() -> Bool =
   #| () => Boolean(typeof navigator !== "undefined" && navigator.storage && typeof navigator.storage.getDirectory === "function")
 
 ///|
-extern "js" fn js_opfs_open_regions_dir(
-  world_id : String,
-  on_ok : (Int) -> Unit,
-  on_err : (String) -> Unit,
-) -> Unit =
-  #| (worldId, onOk, onErr) => {
-  #|   if (typeof navigator === "undefined" || !navigator.storage || typeof navigator.storage.getDirectory !== "function") {
-  #|     onErr("opfs_unavailable");
-  #|     return;
-  #|   }
-  #|   const reg = (globalThis.__jv3_opfs = globalThis.__jv3_opfs || { next: 1, map: new Map(), locks: new Map() });
-  #|   navigator.storage.getDirectory()
-  #|     .then((root) => root.getDirectoryHandle("selunecraft-v3", { create: true }))
-  #|     .then((app) => app.getDirectoryHandle(worldId, { create: true }))
-  #|     .then((wdir) => wdir.getDirectoryHandle("regions", { create: true }))
-  #|     .then((rdir) => { const id = reg.next++; reg.map.set(id, rdir); onOk(id); })
-  #|     .catch((e) => onErr(String(e && e.message ? e.message : e)));
-  #| }
+extern "js" fn js_opfs_has_web_locks() -> Bool =
+  #| () => Boolean(typeof navigator !== "undefined" && navigator.locks && typeof navigator.locks.request === "function")
 
 ///|
-extern "js" fn js_opfs_read_file(
-  dir_handle : Int,
-  file_name : String,
-  on_ok : (Bytes) -> Unit,
-  on_missing : () -> Unit,
-  on_err : (String) -> Unit,
-) -> Unit =
-  #| (dh, fileName, onOk, onMissing, onErr) => {
-  #|   const reg = globalThis.__jv3_opfs;
-  #|   const dir = reg ? reg.map.get(dh) : null;
-  #|   if (!dir) { onErr("dir_handle_missing"); return; }
-  #|   dir.getFileHandle(fileName, { create: false })
-  #|     .then((fh) => fh.getFile())
-  #|     .then((f) => f.arrayBuffer())
-  #|     .then((ab) => onOk(new Uint8Array(ab)))
-  #|     .catch((e) => {
-  #|       if (e && (e.name === "NotFoundError" || e.code === 8)) onMissing();
-  #|       else onErr(String(e && e.message ? e.message : e));
-  #|     });
-  #| }
+extern "js" fn js_set_timeout(ms : Int, cb : () -> Unit) -> Int =
+  #| (ms, cb) => setTimeout(cb, ms)
 
 ///|
-/// Writes `encoded` via `createWritable()` -> `write()` (guarded by `pre_commit_ms`) ->
-/// disarms timer before `close()` -> fresh `getFileHandle()` + `arrayBuffer()` readback
-/// while the caller still holds the canonical region Web Lock (`SWB3-036`, `SWB3-037`, `SWB3-039`).
-extern "js" fn js_opfs_write_and_readback(
-  dir_handle : Int,
-  file_name : String,
-  encoded : Bytes,
-  pre_commit_ms : Int,
-  on_readback : (Bytes) -> Unit,
-  on_timeout : (String) -> Unit,
-  on_err : (String) -> Unit,
-) -> Unit =
-  #| (dh, fileName, encoded, preCommitMs, onReadback, onTimeout, onErr) => {
-  #|   const reg = globalThis.__jv3_opfs;
-  #|   const dir = reg ? reg.map.get(dh) : null;
-  #|   if (!dir) { onErr("dir_handle_missing"); return; }
-  #|   const ms = preCommitMs > 0 ? preCommitMs : 15000;
-  #|   let aborted = false;
-  #|   let committed = false;
-  #|   let writable = null;
-  #|   const timer = setTimeout(() => {
-  #|     if (committed || aborted) return;
-  #|     aborted = true;
-  #|     if (writable && typeof writable.abort === "function") {
-  #|       writable.abort().catch(() => {});
-  #|     }
-  #|     onTimeout("pre_commit_timeout:" + fileName);
-  #|   }, ms);
-  #|   (async () => {
-  #|     try {
-  #|       const fh = await dir.getFileHandle(fileName, { create: true });
-  #|       if (aborted) return;
-  #|       writable = await fh.createWritable();
-  #|       if (aborted) { await writable.abort().catch(() => {}); return; }
-  #|       await writable.write(encoded.slice());
-  #|       if (aborted) { await writable.abort().catch(() => {}); return; }
-  #|       committed = true;
-  #|       clearTimeout(timer);
-  #|       await writable.close();
-  #|       const freshFh = await dir.getFileHandle(fileName, { create: false });
-  #|       const freshFile = await freshFh.getFile();
-  #|       const freshAb = await freshFile.arrayBuffer();
-  #|       onReadback(new Uint8Array(freshAb));
-  #|     } catch (e) {
-  #|       clearTimeout(timer);
-  #|       if (!committed && writable && typeof writable.abort === "function") {
-  #|         await writable.abort().catch(() => {});
-  #|       }
-  #|       if (!aborted) onErr(String(e && e.message ? e.message : e));
-  #|     }
-  #|   })();
-  #| }
+extern "js" fn js_clear_timeout(tid : Int) -> Unit =
+  #| (tid) => clearTimeout(tid)
 
 ///|
-/// Acquires canonical Web Lock (with fallback module-level string queue) guarded by `waiter_ms`.
-/// Calls `on_acquired(release_fn)` and holds lock until `release_fn()` runs (`SWB3-035`, `SWB3-037`, `SWB3-038`).
-extern "js" fn js_opfs_with_lock(
-  lock_key : String,
-  waiter_ms : Int,
-  on_acquired : (() -> Unit) -> Unit,
-  on_waiter_timeout : (String) -> Unit,
+extern "js" fn js_opfs_alloc_handle(
+  // Internal thin handle table helper (not called directly from game logic)
+  unused : Int,
 ) -> Int =
-  #| (key, waiterMs, onAcquired, onWaiterTimeout) => {
-  #|   const reg = (globalThis.__jv3_opfs = globalThis.__jv3_opfs || { next: 1, map: new Map(), locks: new Map() });
-  #|   const ms = waiterMs > 0 ? waiterMs : 15000;
-  #|   let cancelled = false;
-  #|   const ac = typeof AbortController === "function" ? new AbortController() : null;
-  #|   const timer = setTimeout(() => {
-  #|     if (cancelled) return;
-  #|     cancelled = true;
-  #|     if (ac) ac.abort();
-  #|     onWaiterTimeout("waiter_timeout:" + key);
-  #|   }, ms);
-  #|   const cancelId = reg.next++;
-  #|   reg.map.set(cancelId, () => {
-  #|     if (!cancelled) { cancelled = true; clearTimeout(timer); if (ac) ac.abort(); }
-  #|   });
-  #|   const runBody = () => new Promise((resolve) => {
-  #|     clearTimeout(timer);
-  #|     reg.map.delete(cancelId);
-  #|     if (cancelled) { resolve(); return; }
-  #|     let released = false;
-  #|     const release = () => { if (!released) { released = true; resolve(); } };
-  #|     onAcquired(release);
-  #|   });
-  #|   if (typeof navigator !== "undefined" && navigator.locks && typeof navigator.locks.request === "function") {
-  #|     const opts = ac ? { signal: ac.signal } : {};
-  #|     navigator.locks.request(key, opts, runBody).catch(() => {});
-  #|   } else {
-  #|     const prev = reg.locks.get(key) || Promise.resolve();
-  #|     const next = prev.then(runBody, runBody);
-  #|     const tail = next.then(
-  #|       () => { if (reg.locks.get(key) === tail) reg.locks.delete(key); },
-  #|       () => { if (reg.locks.get(key) === tail) reg.locks.delete(key); }
-  #|     );
-  #|     reg.locks.set(key, tail);
-  #|   }
-  #|   return cancelId;
-  #| }
-
-///|
-extern "js" fn js_opfs_cancel_waiter(cancel_id : Int) -> Unit =
-  #| (id) => {
-  #|   const reg = globalThis.__jv3_opfs;
-  #|   const fn = reg ? reg.map.get(id) : null;
-  #|   if (typeof fn === "function") { reg.map.delete(id); fn(); }
-  #| }
+  #| (_) => { globalThis.__jv3_opfs = globalThis.__jv3_opfs || { next: 1, map: new Map() }; return 0; }
 
 ///|
 extern "js" fn js_opfs_release_handle(handle : Int) -> Unit =
-  #| (h) => { const reg = globalThis.__jv3_opfs; if (reg) reg.map.delete(h); }
+  #| (h) => { const r = globalThis.__jv3_opfs; if (r) r.map.delete(h); }
+
+///|
+extern "js" fn js_opfs_get_root(
+  on_ok : (Int) -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit =
+  #| (onOk, onErr) => {
+  #|   const r = (globalThis.__jv3_opfs = globalThis.__jv3_opfs || { next: 1, map: new Map() });
+  #|   navigator.storage.getDirectory().then(
+  #|     (d) => { const id = r.next++; r.map.set(id, d); onOk(id); },
+  #|     (e) => onErr(String(e && e.message ? e.message : e))
+  #|   );
+  #| }
+
+///|
+extern "js" fn js_opfs_get_dir(
+  dir_h : Int,
+  name : String,
+  create : Bool,
+  on_ok : (Int) -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit =
+  #| (dh, name, create, onOk, onErr) => {
+  #|   const r = globalThis.__jv3_opfs;
+  #|   const d = r ? r.map.get(dh) : null;
+  #|   if (!d) { onErr("invalid_dir_handle"); return; }
+  #|   d.getDirectoryHandle(name, { create }).then(
+  #|     (sub) => { const id = r.next++; r.map.set(id, sub); onOk(id); },
+  #|     (e) => onErr(String(e && e.message ? e.message : e))
+  #|   );
+  #| }
+
+///|
+extern "js" fn js_opfs_get_file(
+  dir_h : Int,
+  name : String,
+  create : Bool,
+  on_ok : (Int) -> Unit,
+  on_not_found : () -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit =
+  #| (dh, name, create, onOk, onNotFound, onErr) => {
+  #|   const r = globalThis.__jv3_opfs;
+  #|   const d = r ? r.map.get(dh) : null;
+  #|   if (!d) { onErr("invalid_dir_handle"); return; }
+  #|   d.getFileHandle(name, { create }).then(
+  #|     (fh) => { const id = r.next++; r.map.set(id, fh); onOk(id); },
+  #|     (e) => {
+  #|       if (e && (e.name === "NotFoundError" || e.code === 8)) onNotFound();
+  #|       else onErr(String(e && e.message ? e.message : e));
+  #|     }
+  #|   );
+  #| }
+
+///|
+extern "js" fn js_opfs_remove_entry(
+  dir_h : Int,
+  name : String,
+  on_done : () -> Unit,
+) -> Unit =
+  #| (dh, name, onDone) => {
+  #|   const r = globalThis.__jv3_opfs;
+  #|   const d = r ? r.map.get(dh) : null;
+  #|   if (!d) { onDone(); return; }
+  #|   d.removeEntry(name).then(onDone, onDone);
+  #| }
+
+///|
+extern "js" fn js_opfs_file_read(
+  file_h : Int,
+  on_ok : (Bytes) -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit =
+  #| (fh, onOk, onErr) => {
+  #|   const r = globalThis.__jv3_opfs;
+  #|   const f = r ? r.map.get(fh) : null;
+  #|   if (!f) { onErr("invalid_file_handle"); return; }
+  #|   f.getFile().then((fl) => fl.arrayBuffer()).then(
+  #|     (ab) => onOk(new Uint8Array(ab)),
+  #|     (e) => onErr(String(e && e.message ? e.message : e))
+  #|   );
+  #| }
+
+///|
+extern "js" fn js_opfs_create_writable(
+  file_h : Int,
+  on_ok : (Int) -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit =
+  #| (fh, onOk, onErr) => {
+  #|   const r = globalThis.__jv3_opfs;
+  #|   const f = r ? r.map.get(fh) : null;
+  #|   if (!f) { onErr("invalid_file_handle"); return; }
+  #|   f.createWritable().then(
+  #|     (w) => { const id = r.next++; r.map.set(id, w); onOk(id); },
+  #|     (e) => onErr(String(e && e.message ? e.message : e))
+  #|   );
+  #| }
+
+///|
+extern "js" fn js_opfs_writable_write(
+  w_h : Int,
+  data : Bytes,
+  on_ok : () -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit =
+  #| (wh, data, onOk, onErr) => {
+  #|   const r = globalThis.__jv3_opfs;
+  #|   const w = r ? r.map.get(wh) : null;
+  #|   if (!w) { onErr("invalid_writable_handle"); return; }
+  #|   w.write(data.slice()).then(onOk, (e) => onErr(String(e && e.message ? e.message : e)));
+  #| }
+
+///|
+extern "js" fn js_opfs_writable_close(
+  w_h : Int,
+  on_ok : () -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit =
+  #| (wh, onOk, onErr) => {
+  #|   const r = globalThis.__jv3_opfs;
+  #|   const w = r ? r.map.get(wh) : null;
+  #|   if (!w) { onErr("invalid_writable_handle"); return; }
+  #|   w.close().then(
+  #|     () => { r.map.delete(wh); onOk(); },
+  #|     (e) => { r.map.delete(wh); onErr(String(e && e.message ? e.message : e)); }
+  #|   );
+  #| }
+
+///|
+extern "js" fn js_opfs_writable_abort(w_h : Int, on_done : () -> Unit) -> Unit =
+  #| (wh, onDone) => {
+  #|   const r = globalThis.__jv3_opfs;
+  #|   const w = r ? r.map.get(wh) : null;
+  #|   if (!w) { onDone(); return; }
+  #|   r.map.delete(wh);
+  #|   if (typeof w.abort === "function") w.abort().then(onDone, onDone);
+  #|   else onDone();
+  #| }
+
+///|
+extern "js" fn js_web_lock_request(
+  key : String,
+  on_acquired : (Int) -> Unit,
+  on_err : (String) -> Unit,
+) -> Int =
+  #| (key, onAcquired, onErr) => {
+  #|   const r = (globalThis.__jv3_opfs = globalThis.__jv3_opfs || { next: 1, map: new Map() });
+  #|   const ac = typeof AbortController === "function" ? new AbortController() : null;
+  #|   const aid = r.next++;
+  #|   if (ac) r.map.set(aid, ac);
+  #|   const opts = ac ? { signal: ac.signal } : {};
+  #|   navigator.locks.request(key, opts, () => new Promise((resolve) => {
+  #|     r.map.delete(aid);
+  #|     const rid = r.next++;
+  #|     r.map.set(rid, resolve);
+  #|     onAcquired(rid);
+  #|   })).catch((e) => {
+  #|     r.map.delete(aid);
+  #|     onErr(String(e && e.message ? e.message : e));
+  #|   });
+  #|   return aid;
+  #| }
+
+///|
+extern "js" fn js_web_lock_abort(abort_id : Int) -> Unit =
+  #| (aid) => {
+  #|   const r = globalThis.__jv3_opfs;
+  #|   const ac = r ? r.map.get(aid) : null;
+  #|   if (ac && typeof ac.abort === "function") { r.map.delete(aid); ac.abort(); }
+  #| }
+
+///|
+extern "js" fn js_web_lock_release(release_id : Int) -> Unit =
+  #| (rid) => {
+  #|   const r = globalThis.__jv3_opfs;
+  #|   const fn = r ? r.map.get(rid) : null;
+  #|   if (typeof fn === "function") { r.map.delete(rid); fn(); }
+  #| }
 
 ///|
 pub struct BrowserOpfsPort {
   priv arena : @arena.StagingArena
+  priv app_namespace : String
   priv waiter_deadline_ms : Int64
   priv pre_commit_deadline_ms : Int64
   priv mut inst_id : Int
@@ -172,16 +223,20 @@ pub struct BrowserOpfsPort {
   priv mut disposed : Bool
   priv world_dirs : Map[String, Int]
   priv world_quarantined : Map[String, Array[QuarantinedSlot]]
+  priv world_whole_quarantined : Map[String, Array[WholeRegionQuarantine]]
 }
 
 ///|
 pub fn BrowserOpfsPort::new_headless(
   arena : @arena.StagingArena,
+  app_namespace? : String = DEFAULT_APP_NAMESPACE,
   waiter_deadline_ms? : Int64 = DEFAULT_WAITER_DEADLINE_MS,
   pre_commit_deadline_ms? : Int64 = DEFAULT_PRE_COMMIT_DEADLINE_MS,
 ) -> BrowserOpfsPort {
+  let _ = js_opfs_alloc_handle(0)
   {
     arena,
+    app_namespace,
     waiter_deadline_ms,
     pre_commit_deadline_ms,
     inst_id: 0,
@@ -189,6 +244,7 @@ pub fn BrowserOpfsPort::new_headless(
     disposed: false,
     world_dirs: {},
     world_quarantined: {},
+    world_whole_quarantined: {},
   }
 }
 
@@ -198,6 +254,14 @@ pub fn BrowserOpfsPort::bootstrap(self : BrowserOpfsPort, inst_id : Int) -> Unit
     self.inst_id = inst_id
     self.bootstrapped = true
   }
+}
+
+///|
+pub fn BrowserOpfsPort::attach_v3_bridge(
+  self : BrowserOpfsPort,
+  inst_id : Int,
+) -> Unit {
+  self.bootstrap(inst_id)
 }
 
 ///|
@@ -217,6 +281,11 @@ pub fn BrowserOpfsPort::dispose_port(self : BrowserOpfsPort) -> Unit {
 }
 
 ///|
+pub fn BrowserOpfsPort::app_namespace(self : BrowserOpfsPort) -> String {
+  self.app_namespace
+}
+
+///|
 pub fn BrowserOpfsPort::waiter_deadline_ms(self : BrowserOpfsPort) -> Int64 {
   self.waiter_deadline_ms
 }
@@ -226,6 +295,17 @@ pub fn BrowserOpfsPort::pre_commit_deadline_ms(
   self : BrowserOpfsPort,
 ) -> Int64 {
   self.pre_commit_deadline_ms
+}
+
+///|
+pub fn BrowserOpfsPort::whole_region_quarantined(
+  self : BrowserOpfsPort,
+  world_id : String,
+) -> Array[WholeRegionQuarantine] {
+  match self.world_whole_quarantined.get(world_id) {
+    Some(list) => list.copy()
+    None => []
+  }
 }
 
 ///|
@@ -251,7 +331,93 @@ fn BrowserOpfsPort::record_quarantined(
 }
 
 ///|
-fn BrowserOpfsPort::ensure_dir(
+fn BrowserOpfsPort::record_whole_quarantine(
+  self : BrowserOpfsPort,
+  world_id : String,
+  q : WholeRegionQuarantine,
+) -> Unit {
+  let arr = match self.world_whole_quarantined.get(world_id) {
+    Some(existing) => existing
+    None => {
+      let a : Array[WholeRegionQuarantine] = []
+      self.world_whole_quarantined.set(world_id, a)
+      a
+    }
+  }
+  arr.push(q)
+}
+
+///|
+/// Pure-MoonBit waiter-deadline Web Lock acquisition (`SWB3-035`, `SWB3-038`).
+/// Strictly requires real `navigator.locks` (no single-tab Promise fallback).
+fn BrowserOpfsPort::acquire_web_lock(
+  self : BrowserOpfsPort,
+  lock_key : String,
+  on_acquired : (() -> Unit) -> Unit,
+  on_err : (OpfsError) -> Unit,
+) -> @web.AbortHandle {
+  if !js_opfs_has_web_locks() {
+    on_err(AuthorityUnavailable("Web Locks API required for OPFS authority"))
+    return @web.AbortHandle::noop()
+  }
+  let cancelled : Ref[Bool] = { val: false }
+  let settled : Ref[Bool] = { val: false }
+  let abort_id_ref : Ref[Int] = { val: 0 }
+  let wait_ms = if self.waiter_deadline_ms > 0L {
+    self.waiter_deadline_ms.to_int()
+  } else {
+    DEFAULT_WAITER_DEADLINE_MS.to_int()
+  }
+  let timer_id = js_set_timeout(wait_ms, fn() {
+    if !settled.val && !cancelled.val {
+      cancelled.val = true
+      settled.val = true
+      if abort_id_ref.val > 0 {
+        js_web_lock_abort(abort_id_ref.val)
+      }
+      on_err(WaiterTimeout("waiter deadline exceeded: " + lock_key))
+    }
+  })
+  let aid = js_web_lock_request(
+    lock_key,
+    fn(release_id) {
+      js_clear_timeout(timer_id)
+      if cancelled.val || settled.val {
+        js_web_lock_release(release_id)
+        return
+      }
+      settled.val = true
+      let released : Ref[Bool] = { val: false }
+      let release = fn() {
+        if !released.val {
+          released.val = true
+          js_web_lock_release(release_id)
+        }
+      }
+      on_acquired(release)
+    },
+    fn(msg) {
+      js_clear_timeout(timer_id)
+      if !settled.val && !cancelled.val {
+        settled.val = true
+        on_err(WaiterTimeout(msg))
+      }
+    },
+  )
+  abort_id_ref.val = aid
+  @web.AbortHandle::new(fn() {
+    if !settled.val && !cancelled.val {
+      cancelled.val = true
+      settled.val = true
+      js_clear_timeout(timer_id)
+      js_web_lock_abort(aid)
+    }
+  })
+}
+
+///|
+/// Pure-MoonBit directory walk `<root>/<app_namespace>/<world_id>/regions`.
+fn BrowserOpfsPort::ensure_regions_dir(
   self : BrowserOpfsPort,
   world_id : String,
   on_ok : (Int) -> Unit,
@@ -264,11 +430,46 @@ fn BrowserOpfsPort::ensure_dir(
   match self.world_dirs.get(world_id) {
     Some(h) => on_ok(h)
     None =>
-      js_opfs_open_regions_dir(
-        world_id,
-        fn(h) {
-          self.world_dirs.set(world_id, h)
-          on_ok(h)
+      js_opfs_get_root(
+        fn(root_h) {
+          js_opfs_get_dir(
+            root_h,
+            self.app_namespace,
+            true,
+            fn(app_h) {
+              js_opfs_release_handle(root_h)
+              js_opfs_get_dir(
+                app_h,
+                world_id,
+                true,
+                fn(w_h) {
+                  js_opfs_release_handle(app_h)
+                  js_opfs_get_dir(
+                    w_h,
+                    "regions",
+                    true,
+                    fn(r_h) {
+                      js_opfs_release_handle(w_h)
+                      self.world_dirs.set(world_id, r_h)
+                      on_ok(r_h)
+                    },
+                    fn(msg) {
+                      js_opfs_release_handle(w_h)
+                      on_err(AuthorityUnavailable(msg))
+                    },
+                  )
+                },
+                fn(msg) {
+                  js_opfs_release_handle(app_h)
+                  on_err(AuthorityUnavailable(msg))
+                },
+              )
+            },
+            fn(msg) {
+              js_opfs_release_handle(root_h)
+              on_err(AuthorityUnavailable(msg))
+            },
+          )
         },
         fn(msg) { on_err(AuthorityUnavailable(msg)) },
       )
@@ -276,21 +477,224 @@ fn BrowserOpfsPort::ensure_dir(
 }
 
 ///|
+/// Pure-MoonBit pre-commit-timed write -> commit-phase disarm -> `close()` ->
+/// fresh-handle readback sequencing (`SWB3-036`, `SWB3-037`, `SWB3-039`).
+fn BrowserOpfsPort::write_and_readback_mbt(
+  self : BrowserOpfsPort,
+  dir_h : Int,
+  file_name : String,
+  encoded : Bytes,
+  on_readback : (Bytes) -> Unit,
+  on_err : (OpfsError) -> Unit,
+) -> Unit {
+  let aborted : Ref[Bool] = { val: false }
+  let committed : Ref[Bool] = { val: false }
+  let writable_ref : Ref[Int] = { val: 0 }
+  let pre_ms = if self.pre_commit_deadline_ms > 0L {
+    self.pre_commit_deadline_ms.to_int()
+  } else {
+    DEFAULT_PRE_COMMIT_DEADLINE_MS.to_int()
+  }
+  let timer_id = js_set_timeout(pre_ms, fn() {
+    if committed.val || aborted.val {
+      return
+    }
+    aborted.val = true
+    let wh = writable_ref.val
+    if wh > 0 {
+      writable_ref.val = 0
+      js_opfs_writable_abort(wh, fn() { () })
+    }
+    on_err(LockTimeout("pre-commit deadline exceeded: " + file_name))
+  })
+  let abort_and_fail = fn(err : OpfsError) {
+    js_clear_timeout(timer_id)
+    let wh = writable_ref.val
+    if !committed.val && wh > 0 {
+      writable_ref.val = 0
+      js_opfs_writable_abort(wh, fn() {
+        if !aborted.val {
+          on_err(err)
+        }
+      })
+    } else if !aborted.val {
+      on_err(err)
+    }
+  }
+  js_opfs_get_file(
+    dir_h,
+    file_name,
+    true,
+    fn(fh) {
+      if aborted.val {
+        js_opfs_release_handle(fh)
+        return
+      }
+      js_opfs_create_writable(
+        fh,
+        fn(wh) {
+          js_opfs_release_handle(fh)
+          if aborted.val {
+            js_opfs_writable_abort(wh, fn() { () })
+            return
+          }
+          writable_ref.val = wh
+          js_opfs_writable_write(
+            wh,
+            encoded,
+            fn() {
+              if aborted.val {
+                writable_ref.val = 0
+                js_opfs_writable_abort(wh, fn() { () })
+                return
+              }
+              // Enter commit phase: disarm pre-commit timer BEFORE writable.close() (`SWB3-036`, `SWB3-037`)
+              committed.val = true
+              js_clear_timeout(timer_id)
+              writable_ref.val = 0
+              js_opfs_writable_close(
+                wh,
+                fn() {
+                  // Fresh-handle durable readback under the still-held Web Lock (`SWB3-037`, `SWB3-039`)
+                  js_opfs_get_file(
+                    dir_h,
+                    file_name,
+                    false,
+                    fn(fresh_fh) {
+                      js_opfs_file_read(
+                        fresh_fh,
+                        fn(fresh_bytes) {
+                          js_opfs_release_handle(fresh_fh)
+                          on_readback(fresh_bytes)
+                        },
+                        fn(msg) {
+                          js_opfs_release_handle(fresh_fh)
+                          on_err(ReadbackMismatch(msg))
+                        },
+                      )
+                    },
+                    fn() {
+                      on_err(
+                        ReadbackMismatch("file missing on fresh OPFS readback"),
+                      )
+                    },
+                    fn(msg) { on_err(ReadbackMismatch(msg)) },
+                  )
+                },
+                fn(msg) { on_err(IoFailure(msg)) },
+              )
+            },
+            fn(msg) { abort_and_fail(IoFailure(msg)) },
+          )
+        },
+        fn(msg) {
+          js_opfs_release_handle(fh)
+          abort_and_fail(IoFailure(msg))
+        },
+      )
+    },
+    fn() { abort_and_fail(IoFailure("unexpected NotFoundError on create=true")) },
+    fn(msg) { abort_and_fail(IoFailure(msg)) },
+  )
+}
+
+///|
+/// Opens OPFS authority ONLY after verifying real `navigator.locks` + write-close-readback probe!
 pub impl OpfsPort for BrowserOpfsPort with open_world(self, world_id, on_done) {
   if !self.is_live() {
     on_done(Err(UnsupportedTarget("NotBootstrapped")))
     return @web.AbortHandle::noop()
   }
-  if !js_opfs_is_available() {
-    on_done(Err(AuthorityUnavailable("OPFS unavailable in host")))
+  if !js_opfs_has_storage() {
+    on_done(Err(AuthorityUnavailable("OPFS StorageManager unavailable")))
     return @web.AbortHandle::noop()
   }
-  self.ensure_dir(
-    world_id,
-    fn(_h) { on_done(Ok(OpfsAuthority)) },
+  if !js_opfs_has_web_locks() {
+    on_done(Err(AuthorityUnavailable("Web Locks API required for OPFS")))
+    return @web.AbortHandle::noop()
+  }
+  let probe_lock = "opfs-probe:" + self.app_namespace + ":" + world_id
+  let probe_file = "__opfs_probe.tmp"
+  let probe_bytes = b"JV3OPFSPROBE"
+  self.acquire_web_lock(
+    probe_lock,
+    fn(release) {
+      self.ensure_regions_dir(
+        world_id,
+        fn(dh) {
+          self.write_and_readback_mbt(
+            dh,
+            probe_file,
+            probe_bytes,
+            fn(rb) {
+              js_opfs_remove_entry(dh, probe_file, fn() {
+                release()
+                if bytes_equal(rb, probe_bytes) {
+                  on_done(Ok(OpfsAuthority))
+                } else {
+                  on_done(
+                    Err(
+                      AuthorityUnavailable("OPFS write-close-readback probe mismatch"),
+                    ),
+                  )
+                }
+              })
+            },
+            fn(e) {
+              js_opfs_remove_entry(dh, probe_file, fn() {
+                release()
+                on_done(Err(AuthorityUnavailable(@debug.to_string(e))))
+              })
+            },
+          )
+        },
+        fn(e) {
+          release()
+          on_done(Err(e))
+        },
+      )
+    },
     fn(e) { on_done(Err(e)) },
   )
-  @web.AbortHandle::noop()
+}
+
+///|
+fn BrowserOpfsPort::read_region_locked(
+  self : BrowserOpfsPort,
+  world_id : String,
+  dh : Int,
+  rx : Int,
+  rz : Int,
+  on_ok : (DecodedRegion) -> Unit,
+  on_err : (OpfsError) -> Unit,
+) -> Unit {
+  let file_name = region_file_name(rx, rz)
+  js_opfs_get_file(
+    dh,
+    file_name,
+    false,
+    fn(fh) {
+      js_opfs_file_read(
+        fh,
+        fn(raw) {
+          js_opfs_release_handle(fh)
+          let (reg, whole_q) = decode_region_or_quarantine_whole(raw, rx, rz)
+          match whole_q {
+            Some(wq) => self.record_whole_quarantine(world_id, wq)
+            None => ()
+          }
+          self.record_quarantined(world_id, reg.quarantined)
+          on_ok(reg)
+        },
+        fn(msg) {
+          js_opfs_release_handle(fh)
+          on_err(IoFailure(msg))
+        },
+      )
+    },
+    fn() { on_ok({ rx, rz, chunks: [], quarantined: [] }) },
+    fn(msg) { on_err(IoFailure(msg)) },
+  )
 }
 
 ///|
@@ -306,37 +710,24 @@ pub impl OpfsPort for BrowserOpfsPort with load_region(
     return @web.AbortHandle::noop()
   }
   let key = canonical_lock_key(world_id, rx, rz)
-  let file_name = region_file_name(rx, rz)
-  let cid = js_opfs_with_lock(
+  self.acquire_web_lock(
     key,
-    self.waiter_deadline_ms.to_int(),
     fn(release) {
-      self.ensure_dir(
+      self.ensure_regions_dir(
         world_id,
         fn(dh) {
-          js_opfs_read_file(
+          self.read_region_locked(
+            world_id,
             dh,
-            file_name,
-            fn(raw) {
-              let res = if raw.length() == 0 {
-                Ok({ rx, rz, chunks: [], quarantined: [] })
-              } else {
-                decode_region(raw, expected_rx=Some(rx), expected_rz=Some(rz))
-              }
-              match res {
-                Ok(reg) => self.record_quarantined(world_id, reg.quarantined)
-                Err(_) => ()
-              }
+            rx,
+            rz,
+            fn(reg) {
               release()
-              on_done(res)
+              on_done(Ok(reg))
             },
-            fn() {
+            fn(e) {
               release()
-              on_done(Ok({ rx, rz, chunks: [], quarantined: [] }))
-            },
-            fn(msg) {
-              release()
-              on_done(Err(IoFailure(msg)))
+              on_done(Err(e))
             },
           )
         },
@@ -346,9 +737,8 @@ pub impl OpfsPort for BrowserOpfsPort with load_region(
         },
       )
     },
-    fn(msg) { on_done(Err(WaiterTimeout(msg))) },
+    fn(e) { on_done(Err(e)) },
   )
-  @web.AbortHandle::new(fn() { js_opfs_cancel_waiter(cid) })
 }
 
 ///|
@@ -399,143 +789,107 @@ pub impl OpfsPort for BrowserOpfsPort with write_chunk(
   let rc = region_of(cx, cz)
   let key = canonical_lock_key(world_id, rc.rx, rc.rz)
   let file_name = region_file_name(rc.rx, rc.rz)
-  let cid = js_opfs_with_lock(
+  self.acquire_web_lock(
     key,
-    self.waiter_deadline_ms.to_int(),
     fn(release) {
-      self.ensure_dir(
+      self.ensure_regions_dir(
         world_id,
         fn(dh) {
-          let finish_with_region = fn(reg : DecodedRegion) {
-            let mut existing_idx = -1
-            for i = 0; i < reg.chunks.length(); i = i + 1 {
-              if reg.chunks[i].cx == cx && reg.chunks[i].cz == cz {
-                existing_idx = i
-                break
-              }
-            }
-            if existing_idx >= 0 {
-              let existing = reg.chunks[existing_idx]
-              if revision < existing.revision {
-                release()
-                on_done(RejectedStale(durable_revision=existing.revision))
-                return
-              }
-              if revision == existing.revision {
-                release()
-                if bytes_equal(existing.payload, payload) {
-                  on_done(Durable(revision=existing.revision, unchanged=true))
-                } else {
-                  on_done(RejectedConflict(durable_revision=existing.revision))
+          self.read_region_locked(
+            world_id,
+            dh,
+            rc.rx,
+            rc.rz,
+            fn(reg) {
+              let mut existing_idx = -1
+              for i = 0; i < reg.chunks.length(); i = i + 1 {
+                if reg.chunks[i].cx == cx && reg.chunks[i].cz == cz {
+                  existing_idx = i
+                  break
                 }
-                return
               }
-              reg.chunks[existing_idx] = { cx, cz, revision, payload }
-            } else {
-              reg.chunks.push({ cx, cz, revision, payload })
-            }
-            let kept_q : Array[QuarantinedSlot] = []
-            for i = 0; i < reg.quarantined.length(); i = i + 1 {
-              let q = reg.quarantined[i]
-              if !(q.cx == cx && q.cz == cz) {
-                kept_q.push(q)
+              if existing_idx >= 0 {
+                let existing = reg.chunks[existing_idx]
+                if revision < existing.revision {
+                  release()
+                  on_done(RejectedStale(durable_revision=existing.revision))
+                  return
+                }
+                if revision == existing.revision {
+                  release()
+                  if bytes_equal(existing.payload, payload) {
+                    on_done(Durable(revision=existing.revision, unchanged=true))
+                  } else {
+                    on_done(
+                      RejectedConflict(durable_revision=existing.revision),
+                    )
+                  }
+                  return
+                }
+                reg.chunks[existing_idx] = { cx, cz, revision, payload }
+              } else {
+                reg.chunks.push({ cx, cz, revision, payload })
               }
-            }
-            match
-              encode_region(rc.rx, rc.rz, reg.chunks, quarantined=kept_q) {
-              Err(e) => {
-                release()
-                on_done(Failed(e))
+              let kept_q : Array[QuarantinedSlot] = []
+              for i = 0; i < reg.quarantined.length(); i = i + 1 {
+                let q = reg.quarantined[i]
+                if !(q.cx == cx && q.cz == cz) {
+                  kept_q.push(q)
+                }
               }
-              Ok(encoded) =>
-                js_opfs_write_and_readback(
-                  dh,
-                  file_name,
-                  encoded,
-                  self.pre_commit_deadline_ms.to_int(),
-                  fn(fresh_raw) {
-                    let outcome = match
-                      decode_region(
-                        fresh_raw,
-                        expected_rx=Some(rc.rx),
-                        expected_rz=Some(rc.rz),
-                      ) {
-                      Err(e) => Failed(ReadbackMismatch(@debug.to_string(e)))
-                      Ok(fresh_reg) => {
-                        let mut verified = false
-                        for i = 0; i < fresh_reg.chunks.length(); i = i + 1 {
-                          let rec = fresh_reg.chunks[i]
-                          if rec.cx == cx &&
-                            rec.cz == cz &&
-                            rec.revision == revision &&
-                            bytes_equal(rec.payload, payload) {
-                            verified = true
-                            break
+              match
+                encode_region(rc.rx, rc.rz, reg.chunks, quarantined=kept_q) {
+                Err(e) => {
+                  release()
+                  on_done(Failed(e))
+                }
+                Ok(encoded) =>
+                  self.write_and_readback_mbt(
+                    dh,
+                    file_name,
+                    encoded,
+                    fn(fresh_raw) {
+                      let outcome = match
+                        decode_region(
+                          fresh_raw,
+                          expected_rx=Some(rc.rx),
+                          expected_rz=Some(rc.rz),
+                        ) {
+                        Err(e) => Failed(ReadbackMismatch(@debug.to_string(e)))
+                        Ok(fresh_reg) => {
+                          let mut verified = false
+                          for i = 0; i < fresh_reg.chunks.length(); i = i + 1 {
+                            let rec = fresh_reg.chunks[i]
+                            if rec.cx == cx &&
+                              rec.cz == cz &&
+                              rec.revision == revision &&
+                              bytes_equal(rec.payload, payload) {
+                              verified = true
+                              break
+                            }
+                          }
+                          if verified {
+                            Durable(revision~, unchanged=false)
+                          } else {
+                            Failed(
+                              ReadbackMismatch("fresh OPFS readback mismatch"),
+                            )
                           }
                         }
-                        if verified {
-                          Durable(revision~, unchanged=false)
-                        } else {
-                          Failed(
-                            ReadbackMismatch("fresh OPFS readback mismatch"),
-                          )
-                        }
                       }
-                    }
-                    release()
-                    on_done(outcome)
-                  },
-                  fn(msg) {
-                    release()
-                    on_done(Failed(LockTimeout(msg)))
-                  },
-                  fn(msg) {
-                    release()
-                    on_done(Failed(IoFailure(msg)))
-                  },
-                )
-            }
-          }
-          js_opfs_read_file(
-            dh,
-            file_name,
-            fn(raw) {
-              if raw.length() == 0 {
-                finish_with_region({
-                  rx: rc.rx,
-                  rz: rc.rz,
-                  chunks: [],
-                  quarantined: [],
-                })
-              } else {
-                match
-                  decode_region(
-                    raw,
-                    expected_rx=Some(rc.rx),
-                    expected_rz=Some(rc.rz),
-                  ) {
-                  Err(e) => {
-                    release()
-                    on_done(Failed(e))
-                  }
-                  Ok(reg) => {
-                    self.record_quarantined(world_id, reg.quarantined)
-                    finish_with_region(reg)
-                  }
-                }
+                      release()
+                      on_done(outcome)
+                    },
+                    fn(e) {
+                      release()
+                      on_done(Failed(e))
+                    },
+                  )
               }
             },
-            fn() {
-              finish_with_region({
-                rx: rc.rx,
-                rz: rc.rz,
-                chunks: [],
-                quarantined: [],
-              })
-            },
-            fn(msg) {
+            fn(e) {
               release()
-              on_done(Failed(IoFailure(msg)))
+              on_done(Failed(e))
             },
           )
         },
@@ -545,9 +899,8 @@ pub impl OpfsPort for BrowserOpfsPort with write_chunk(
         },
       )
     },
-    fn(msg) { on_done(Failed(WaiterTimeout(msg))) },
+    fn(e) { on_done(Failed(e)) },
   )
-  @web.AbortHandle::new(fn() { js_opfs_cancel_waiter(cid) })
 }
 
 ///|
