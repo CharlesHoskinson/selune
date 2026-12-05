@@ -100,6 +100,115 @@ extern "c" fn ffi_proc_kill(pid : Int, sig : Int) -> Int = "cells_proc_kill"
 extern "c" fn ffi_sleep_ms(ms : Int) -> Unit = "cells_sleep_ms"
 
 ///|
+extern "c" fn ffi_host_os() -> Int = "cells_host_os"
+
+///|
+/// OS switch for the hermetic sandbox backend (Gap 25, macOS port).
+/// 0 = Linux (`systemd-run` + `bwrap` + cgroup v2), 1 = Darwin
+/// (`/usr/bin/sandbox-exec` Seatbelt), 2 = unsupported.
+/// `SELUNE_HOST_OS` overrides detection for argv-inspection tests on any host.
+fn detect_host_os() -> @cells.HostOS {
+  match host_getenv("SELUNE_HOST_OS") {
+    Some(v) => match @cells.HostOS::from_wire_string(str_trim(v)) {
+      Some(os) => os
+      None => host_os_from_ffi()
+    }
+    _ => host_os_from_ffi()
+  }
+}
+
+///|
+fn host_os_from_ffi() -> @cells.HostOS {
+  match ffi_host_os() {
+    1 => @cells.Darwin
+    _ => @cells.Linux
+  }
+}
+
+///|
+fn index_of_substring(s : String, sub : String, from : Int) -> Int {
+  if sub.length() == 0 || sub.length() > s.length() {
+    return -1
+  }
+  let mut i = if from < 0 { 0 } else { from }
+  while i + sub.length() <= s.length() {
+    let mut j = 0
+    let mut matched = true
+    while j < sub.length() {
+      if s[i + j].to_int() != sub[j].to_int() {
+        matched = false
+        break
+      }
+      j = j + 1
+    }
+    if matched {
+      return i
+    }
+    i = i + 1
+  }
+  -1
+}
+
+///|
+/// Best-effort liveness scan on Darwin (no cgroups): list processes whose
+/// environment (visible via `ps eww`) carries the sandbox `CELL_ID=<cell_id>`
+/// marker. Returns the matching pids, or None when the scan cannot run
+/// (fail-closed: callers surface ObservationError, never a silent empty set).
+fn darwin_scan_cell_pids(cell_id : String) -> Array[Int]? {
+  let marker = "CELL_ID=" + cell_id
+  let ps = run_cmd(["/bin/ps", "eww", "-axo", "pid=,command="], timeout_ms=10_000)
+  if ps.timed_out || ps.returncode != 0 {
+    return None
+  }
+  let pids : Array[Int] = []
+  let self_pid = ffi_getpid()
+  for raw_line in str_split_lines(ps.stdout) {
+    let line = str_trim(raw_line)
+    if line.length() == 0 {
+      continue
+    }
+    let marker_idx = index_of_substring(line, marker, 0)
+    if marker_idx < 0 {
+      continue
+    }
+    // Require a token boundary after the marker so CELL_ID=c-1 does not match CELL_ID=c-12.
+    let after = marker_idx + marker.length()
+    let boundary_ok = after >= line.length() ||
+      line[after].to_int() == 32 ||
+      line[after].to_int() == 9
+    if !boundary_ok {
+      continue
+    }
+    let first_ws = index_of_substring(line, " ", 0)
+    let pid_str = if first_ws > 0 { str_slice(line, 0, first_ws) } else { line }
+    match parse_i64_strict(pid_str) {
+      Some(pid) if pid > 0L && pid.to_int() != self_pid => pids.push(pid.to_int())
+      _ => ()
+    }
+  }
+  Some(pids)
+}
+
+///|
+/// Best-effort process kill on Darwin: SIGKILL every process carrying the
+/// sandbox `CELL_ID=<cell_id>` environment marker (the cgroup.kill analogue).
+/// Returns the number of signals sent; the caller re-observes afterwards.
+fn darwin_kill_cell_processes(cell_id : String) -> Int {
+  match darwin_scan_cell_pids(cell_id) {
+    None => -1
+    Some(pids) => {
+      let mut killed = 0
+      for pid in pids {
+        if ffi_proc_kill(pid, 9) == 0 {
+          killed = killed + 1
+        }
+      }
+      killed
+    }
+  }
+}
+
+///|
 extern "c" fn ffi_time_now_ms() -> Int64 = "cells_time_now_ms"
 
 ///|
@@ -711,8 +820,20 @@ fn choose_scratch_parent() -> String {
     }
   }
   match host_getenv("TMPDIR") {
-    Some(t) if t.length() > 0 && path_is_dir(t) => t
-    _ => "/tmp"
+    Some(t) if t.length() > 0 && path_is_dir(t) => canonical_scratch_dir(t)
+    _ => canonical_scratch_dir("/tmp")
+  }
+}
+
+///|
+/// Canonicalize a scratch parent via realpath. On macOS the default TMPDIR
+/// starts with `/var/folders/...` where `/var` is a symlink to `/private/var`;
+/// cell path validation rejects symlinked parents (security invariant), so the
+/// scratch parent is always handed out in canonical form. No-op on Linux.
+fn canonical_scratch_dir(dir : String) -> String {
+  match host_realpath(dir) {
+    Some(rp) if rp.length() > 0 => rp
+    _ => dir
   }
 }
 

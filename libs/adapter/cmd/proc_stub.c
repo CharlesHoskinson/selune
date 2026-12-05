@@ -1,5 +1,9 @@
 #define _POSIX_C_SOURCE 200809L
 #define _DEFAULT_SOURCE
+#if defined(__APPLE__)
+/* Darwin: mkdtemp and friends are declared under _DARWIN_C_SOURCE. */
+#define _DARWIN_C_SOURCE 1
+#endif
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>

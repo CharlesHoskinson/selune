@@ -30,11 +30,17 @@ pub fn build_worktree_add_args(
 
 ///|
 /// Build `cp --reflink=auto` argv to copy-on-write seed `_build/` from a golden worktree (Sec 4, p.5).
+/// OS switch (`host_os`): `Linux` (default) uses `cp --reflink=auto`; `Darwin` uses
+/// `cp -c` (APFS clonefile(2) — the same copy-on-write seeding, no btrfs/xfs needed).
 pub fn build_cow_seed_args(
   golden_build_dir : String,
   cell_build_dir : String,
+  host_os? : HostOS = Linux,
 ) -> Array[String] {
-  ["cp", "--reflink=auto", "-a", golden_build_dir, cell_build_dir]
+  match host_os {
+    Darwin => ["cp", "-c", "-a", golden_build_dir, cell_build_dir]
+    Linux => ["cp", "--reflink=auto", "-a", golden_build_dir, cell_build_dir]
+  }
 }
 
 ///|
@@ -182,6 +188,11 @@ fn trim_trailing_slash(s : String) -> String {
 ///|
 /// Build `systemd-run --user --scope` + `bwrap --unshare-all` + `prlimit` narrow hub mount command
 /// (Sec 5 p.6, P0-09 / C04, Gap 25 hardened).
+/// OS switch (`host_os`): `Linux` (default) keeps the bwrap pipeline above;
+/// `Darwin` builds the macOS Seatbelt backend instead (`/usr/bin/sandbox-exec -p <profile>`
+/// + `/usr/bin/env -i`, see `mac_sandbox.mbt`). On Darwin the cgroup/userns/hostname
+/// knobs are inert (documented macOS deviations: no cgroup v2 resource caps,
+/// no user namespaces, no UTS hostname remap).
 /// Mounts:
 ///   - hub.git 100% read-only (protects objects/, refs/, packed-refs, config, hooks, gc.pid.lock!)
 ///   - empty tmpfs over hub.git/worktrees (hides sibling cells' metadata)
@@ -202,7 +213,17 @@ pub fn build_sandbox_exec_args(
   worker_uid? : Int = 65534,
   worker_gid? : Int = 65534,
   use_cgroup? : Bool = true,
+  host_os? : HostOS = Linux,
 ) -> Array[String] {
+  match host_os {
+    Darwin => {
+      match build_macos_cell_sandbox_argv(config, policy, cell_id, cell_path, inner_cmd) {
+        Ok(argv) => return argv
+        Err(e) => return darwin_sandbox_fail_argv(e)
+      }
+    }
+    Linux => ()
+  }
   let bwrap_args : Array[String] = [
     "bwrap",
     "--die-with-parent",
@@ -309,6 +330,9 @@ pub fn build_sandbox_exec_args(
 ///|
 /// Build hardened `systemd-run --user --scope` + `bwrap --unshare-all` + `prlimit` argv
 /// for exclusive validation pool slot execution (P0-03 & Gap 25).
+/// OS switch (`host_os`): `Linux` (default) keeps the bwrap pipeline; `Darwin` builds
+/// the macOS Seatbelt backend instead (writes confined to the validation slot,
+/// held_out_tests stay readable so the validator can execute them).
 pub fn build_validation_sandbox_args(
   hub_path : String,
   slot_path : String,
@@ -319,6 +343,7 @@ pub fn build_validation_sandbox_args(
   worker_uid? : Int = 65534,
   worker_gid? : Int = 65534,
   use_cgroup? : Bool = true,
+  host_os? : HostOS = Linux,
 ) -> Array[String] {
   let eff_policy : SandboxPolicy = {
     ..policy,
@@ -327,6 +352,15 @@ pub fn build_validation_sandbox_args(
     } else {
       policy.hostname
     },
+  }
+  match host_os {
+    Darwin => {
+      match build_macos_validation_sandbox_argv(hub_path, slot_path, validator_cmd, policy=eff_policy) {
+        Ok(argv) => return argv
+        Err(e) => return darwin_sandbox_fail_argv(e)
+      }
+    }
+    Linux => ()
   }
   let bwrap_args : Array[String] = [
     "bwrap",
@@ -483,10 +517,30 @@ fn is_forbidden_secret_env_key(key : String) -> Bool {
 }
 
 ///|
-/// Audit a cell or validation sandbox argv (either direct `bwrap` or `systemd-run ... -- bwrap ...`)
+/// Audit a cell or validation sandbox argv (either direct `bwrap` or `systemd-run ... -- bwrap ...`,
+/// or the macOS `/usr/bin/sandbox-exec` backend selected by the `host_os` switch)
 /// to enforce `--unshare-all`, `--unshare-net`, `--die-with-parent`, `--clearenv`, `--remount-ro /`,
 /// `LC_ALL=C`, `TZ=UTC`, and zero credential mounts or secret env variables (aligned with `libs/validate`).
 pub fn verify_sandbox_argv_hermetic(argv : Array[String]) -> Result[Unit, CellError] {
+  let mut sandbox_exec_idx = -1
+  let mut i = 0
+  while i < argv.length() {
+    if argv[i] == "/usr/bin/sandbox-exec" || argv[i] == "sandbox-exec" {
+      sandbox_exec_idx = i
+      break
+    }
+    i = i + 1
+  }
+  if sandbox_exec_idx >= 0 {
+    if sandbox_exec_idx != 0 {
+      return Err(
+        InvalidPath(
+          "macOS sandbox argv must place /usr/bin/sandbox-exec first (no systemd-run wrapper on Darwin)",
+        ),
+      )
+    }
+    return verify_macos_sandbox_argv_hermetic(argv)
+  }
   let mut bwrap_idx = -1
   let mut i = 0
   while i < argv.length() {

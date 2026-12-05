@@ -50,6 +50,34 @@ pub fn CellState::is_terminal(self : CellState) -> Bool {
 }
 
 ///|
+/// Host operating-system switch selecting the hermetic sandbox backend (Sec 5).
+/// `Linux` keeps the `systemd-run --user --scope` + `bwrap --unshare-all` + `prlimit` pipeline.
+/// `Darwin` selects the macOS Seatbelt backend: `/usr/bin/sandbox-exec -p <profile>`
+/// + `/usr/bin/env -i` for the cleared environment (Gap 25 hermetic parity, macOS port).
+#derive(Eq, Debug)
+pub(all) enum HostOS {
+  Linux
+  Darwin
+}
+
+///|
+pub fn HostOS::as_wire_string(self : HostOS) -> String {
+  match self {
+    Linux => "linux"
+    Darwin => "darwin"
+  }
+}
+
+///|
+pub fn HostOS::from_wire_string(s : String) -> HostOS? {
+  match s {
+    "linux" => Some(Linux)
+    "darwin" => Some(Darwin)
+    _ => None
+  }
+}
+
+///|
 /// Actors in the cell isolation model (Sec 1, 5, 7, 8, 9).
 #derive(Eq, Debug)
 pub(all) enum CellRole {

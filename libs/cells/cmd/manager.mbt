@@ -181,7 +181,7 @@ fn kill_cell_cgroup(
     }
     if path_exists(kill_file) {
       ignore(host_write_file_strict(kill_file, "1\n", mode=0o600))
-    } else {
+    } else if host_os_from_ffi() is @cells.Linux {
       ignore(run_cmd(["systemctl", "--user", "kill", "--signal=SIGKILL", unit], timeout_ms=5_000))
     }
     if ffi_mono_now_ms() >= deadline {
@@ -558,6 +558,7 @@ pub struct WorktreeCellsManager {
   worker_uid : Int?
   worker_gid : Int?
   use_userns : Bool
+  host_os : @cells.HostOS
   db : CellRegistryDB
   supervisors : @cells.SupervisorMap
 }
@@ -571,6 +572,7 @@ fn WorktreeCellsManager::new(
   worker_uid? : Int? = None,
   worker_gid? : Int? = None,
   use_userns? : Bool = true,
+  host_os? : @cells.HostOS? = None,
 ) -> WorktreeCellsManager {
   let abs_root = path_abs(root_dir)
   let hub_path = path_join(abs_root, "hub.git")
@@ -601,6 +603,7 @@ fn WorktreeCellsManager::new(
     worker_uid,
     worker_gid,
     use_userns,
+    host_os: host_os.unwrap_or(detect_host_os()),
     db: CellRegistryDB::new(registry_path),
     supervisors: @cells.SupervisorMap::new(),
   }
@@ -706,7 +709,78 @@ fn WorktreeCellsManager::observe_cell_cgroup(
 ) -> @cells.CgroupObservation {
   match self.custom_cgroup_observer {
     Some(f) => f(cell_id)
-    None => observe_cgroup(cell_id, unit_namespace=self.unit_namespace())
+    None =>
+      // OS switch: no cgroup v2 on Darwin. Liveness is derived from a
+      // best-effort `ps eww` scan for the sandbox CELL_ID environment marker.
+      // NOTE: this must never waitpid/poll the supervised child pid directly —
+      // that would reap it out from under run_supervised_cell's own poll loop.
+      // A failed scan is an ObservationError (fail-closed: never upgraded
+      // into a confirmed-dead observation).
+      //
+      // W7.3/W5.2 parity: for a `running` cell that has not yet been observed
+      // alive (`cgroup_observed=false`), an empty marker scan is INDISTINGUISHABLE
+      // from "sandbox not started yet" (no cgroups exist to tell them apart), so
+      // it maps to ConfirmedAbsent and stays protected by the startup grace
+      // window exactly like an absent cgroup on Linux. Cells observed alive once
+      // (cgroup_observed=true) map to ConfirmedEmpty = confirmed dead.
+      match self.host_os {
+        Darwin =>
+          match darwin_scan_cell_pids(cell_id) {
+            Some(pids) =>
+              if pids.length() > 0 {
+                @cells.Populated(pids.length())
+              } else {
+                match self.db.get_cell(cell_id) {
+                  Ok(Some(rec)) if rec.state == "running" && !rec.cgroup_observed =>
+                    @cells.ConfirmedAbsent
+                  _ => @cells.ConfirmedEmpty
+                }
+              }
+            None =>
+              @cells.ObservationError(
+                "darwin ps scan failed for cell " + cell_id + " (no cgroups on macOS)",
+              )
+          }
+        Linux => observe_cgroup(cell_id, unit_namespace=self.unit_namespace())
+      }
+  }
+}
+
+///|
+/// Kill every process of a cell. Linux keeps the cgroup v2 path (cgroup.kill /
+/// systemctl); Darwin best-effort-SIGKILLs every process carrying the sandbox
+/// `CELL_ID=<cell_id>` environment marker (no cgroups on macOS).
+fn WorktreeCellsManager::kill_cell_processes(
+  self : WorktreeCellsManager,
+  cell_id : String,
+  timeout_ms? : Int = 10_000,
+) -> @cells.CgroupObservation {
+  match self.host_os {
+    Darwin => {
+      ignore(darwin_kill_cell_processes(cell_id))
+      let deadline = ffi_mono_now_ms() + timeout_ms.to_int64()
+      let mut obs = self.observe_cell_cgroup(cell_id)
+      while true {
+        match obs {
+          @cells.ObservationError(_) => return obs
+          @cells.ConfirmedAbsent | @cells.ConfirmedEmpty => return obs
+          @cells.Populated(_) => ()
+        }
+        if ffi_mono_now_ms() >= deadline {
+          return self.observe_cell_cgroup(cell_id)
+        }
+        ffi_sleep_ms(50)
+        obs = self.observe_cell_cgroup(cell_id)
+      }
+      obs
+    }
+    Linux =>
+      kill_cell_cgroup(
+        cell_id,
+        timeout_ms=timeout_ms,
+        observer=Some(fn(c) { self.observe_cell_cgroup(c) }),
+        unit_namespace=self.unit_namespace(),
+      )
   }
 }
 
@@ -763,7 +837,12 @@ fn WorktreeCellsManager::provision_supervisor_boundary(
       )
     )
   }
-  let mode_name = if self.use_userns { "userns_and_ro_bind" } else { "unix_account_and_ro_bind" }
+  // OS switch: the boundary mode names the active sandbox backend so operators
+  // can see from init/doctor output whether cells run under bwrap or sandbox-exec.
+  let mode_name = match self.host_os {
+    Darwin => "darwin_sandbox_exec"
+    Linux => if self.use_userns { "userns_and_ro_bind" } else { "unix_account_and_ro_bind" }
+  }
   let protected_dirs = [
     self.hub_path,
     path_join(self.hub_path, "objects"),
@@ -1500,23 +1579,23 @@ fn WorktreeCellsManager::create_cell(
       if path_is_dir(sub_build) || path_is_dir(sub_mc) {
         if path_is_dir(sub_build) {
           let dst_b = path_join(cell_path, "_build")
-          ignore(run_cmd_checked(@cells.build_cow_seed_args(sub_build, dst_b)))
+          ignore(run_cmd_checked(@cells.build_cow_seed_args(sub_build, dst_b, host_os=self.host_os)))
         }
         if path_is_dir(sub_mc) {
           let dst_m = path_join(cell_path, ".mooncakes")
-          ignore(run_cmd_checked(@cells.build_cow_seed_args(sub_mc, dst_m)))
+          ignore(run_cmd_checked(@cells.build_cow_seed_args(sub_mc, dst_m, host_os=self.host_os)))
         }
       } else {
         // gdir itself is `_build/` -> copy into `<cell>/_build`, and also check sibling `.mooncakes/`!
         let dst_b = path_join(cell_path, "_build")
-        match run_cmd_checked(@cells.build_cow_seed_args(gnorm, dst_b)) {
+        match run_cmd_checked(@cells.build_cow_seed_args(gnorm, dst_b, host_os=self.host_os)) {
           Err(e) => return Err(e)
           Ok(_) => ()
         }
         let sib_mc = path_join(path_dirname(gnorm), ".mooncakes")
         if path_is_dir(sib_mc) {
           let dst_m = path_join(cell_path, ".mooncakes")
-          ignore(run_cmd_checked(@cells.build_cow_seed_args(sib_mc, dst_m)))
+          ignore(run_cmd_checked(@cells.build_cow_seed_args(sib_mc, dst_m, host_os=self.host_os)))
         }
       }
     }
@@ -1596,6 +1675,9 @@ fn WorktreeCellsManager::build_sandbox_argv(
     hide_held_out_tests: hide_ho,
     moon_home: mh,
   }
+  // OS switch: Darwin uses the Seatbelt backend; there is no systemd/cgroup v2
+  // on macOS, so use_cgroup is forced off (memory/task/cpu caps are not enforced).
+  let eff_cgroup = use_cgroup && self.host_os is @cells.Linux
   @cells.build_sandbox_exec_args(
     self.hub_config(),
     pol,
@@ -1606,7 +1688,8 @@ fn WorktreeCellsManager::build_sandbox_argv(
     use_userns=self.use_userns,
     worker_uid=w_uid,
     worker_gid=w_gid,
-    use_cgroup~,
+    use_cgroup=eff_cgroup,
+    host_os=self.host_os,
   )
 }
 
@@ -1643,6 +1726,8 @@ fn WorktreeCellsManager::build_validation_sandbox_argv(
     hide_held_out_tests: false,
     moon_home: mh_opt,
   }
+  // OS switch: Darwin uses the Seatbelt backend; no systemd/cgroup v2 on macOS.
+  let eff_cgroup = use_cgroup && self.host_os is @cells.Linux
   @cells.build_validation_sandbox_args(
     self.hub_path,
     slot_path,
@@ -1652,7 +1737,8 @@ fn WorktreeCellsManager::build_validation_sandbox_argv(
     use_userns=self.use_userns,
     worker_uid=w_uid,
     worker_gid=w_gid,
-    use_cgroup~,
+    use_cgroup=eff_cgroup,
+    host_os=self.host_os,
   )
 }
 
@@ -1718,7 +1804,10 @@ fn WorktreeCellsManager::run_supervised_cell(
   let out_path = path_join(tmp_parent, "." + tag + ".out")
   let err_path = path_join(tmp_parent, "." + tag + ".err")
 
-  let pid = spawn_cmd_async(argv, out_path~, err_path~)
+  // OS switch: bwrap uses `--chdir cell_path` inside its namespace; sandbox-exec
+  // has no chdir flag, so the spawner sets the cwd directly on Darwin.
+  let spawn_cwd = if self.host_os is @cells.Darwin { init_rec.path } else { "" }
+  let pid = spawn_cmd_async(argv, cwd=spawn_cwd, out_path~, err_path~)
   if pid <= 0 {
     return Err(SubprocessFailed("failed to spawn supervised cell " + cell_id))
   }
@@ -1750,26 +1839,41 @@ fn WorktreeCellsManager::run_supervised_cell(
 
   while true {
     // Check cgroup creation before transitioning Created -> Running!
+    // OS switch: on Darwin there are no cgroups; the sandbox-exec child is the
+    // tracked process itself, so transition immediately with cgroup_observed=false.
     if !is_running {
-      match self.observe_cell_cgroup(cell_id) {
-        @cells.Populated(_) | @cells.ConfirmedEmpty => {
-          match self.db.transition(
-            role="supervisor", cell_id~, expected_version=cur_ver,
-            target_state="running", reason="supervisor_cgroup_observed",
-            lease_ms~, cgroup_observed=true,
-          ) {
-            Ok(r) => {
-              cur_ver = r.version
-              is_running = true
-            }
-            Err(_) => {
-              lease_lost = true
-              ignore(kill_cell_cgroup(cell_id, observer=Some(fn(c) { self.observe_cell_cgroup(c) }), unit_namespace=self.unit_namespace()))
-              break
-            }
+      let darwin_ready = self.host_os is @cells.Darwin
+      let gate_ok : Bool = if darwin_ready {
+        true
+      } else {
+        match self.observe_cell_cgroup(cell_id) {
+          @cells.Populated(_) => true
+          @cells.ConfirmedEmpty => true
+          _ => false
+        }
+      }
+      if gate_ok {
+        match self.db.transition(
+          role="supervisor", cell_id~, expected_version=cur_ver,
+          target_state="running",
+          reason=if darwin_ready {
+            "supervisor_darwin_sandbox_started"
+          } else {
+            "supervisor_cgroup_observed"
+          },
+          lease_ms~,
+          cgroup_observed=!darwin_ready,
+        ) {
+          Ok(r) => {
+            cur_ver = r.version
+            is_running = true
+          }
+          Err(_) => {
+            lease_lost = true
+            ignore(self.kill_cell_processes(cell_id))
+            break
           }
         }
-        _ => ()
       }
     }
 
@@ -1782,7 +1886,7 @@ fn WorktreeCellsManager::run_supervised_cell(
     let now_m = ffi_mono_now_ms()
     if now_m >= deadline {
       timed_out = true
-      ignore(kill_cell_cgroup(cell_id, observer=Some(fn(c) { self.observe_cell_cgroup(c) }), unit_namespace=self.unit_namespace()))
+      ignore(self.kill_cell_processes(cell_id))
       ignore(ffi_proc_kill(pid, SIGKILL))
       exit_code = ffi_proc_wait(pid, 5_000)
       break
@@ -1793,7 +1897,7 @@ fn WorktreeCellsManager::run_supervised_cell(
       let sz = host_dir_size(init_rec.path)
       if sz > per_cell_max {
         oversize = true
-        ignore(kill_cell_cgroup(cell_id, observer=Some(fn(c) { self.observe_cell_cgroup(c) }), unit_namespace=self.unit_namespace()))
+        ignore(self.kill_cell_processes(cell_id))
         exit_code = ffi_proc_wait(pid, 5_000)
         break
       }
@@ -1805,7 +1909,7 @@ fn WorktreeCellsManager::run_supervised_cell(
         Err(RegistryUnreachable(_)) => ()
         Err(_) => {
           lease_lost = true
-          ignore(kill_cell_cgroup(cell_id, observer=Some(fn(c) { self.observe_cell_cgroup(c) }), unit_namespace=self.unit_namespace()))
+          ignore(self.kill_cell_processes(cell_id))
           exit_code = ffi_proc_wait(pid, 5_000)
           break
         }
@@ -1815,7 +1919,7 @@ fn WorktreeCellsManager::run_supervised_cell(
   }
 
   // Ensure cgroup completely dead after child exit and detach SupervisorMap handle
-  ignore(kill_cell_cgroup(cell_id, observer=Some(fn(c) { self.observe_cell_cgroup(c) }), unit_namespace=self.unit_namespace()))
+  ignore(self.kill_cell_processes(cell_id))
   ignore(self.supervisors.detach(cell_id))
   let stdout = host_read_text_full(out_path).unwrap_or("")
   let stderr = host_read_text_full(err_path).unwrap_or("")
@@ -1919,7 +2023,7 @@ fn WorktreeCellsManager::abandon_cell(
     Ok(None) => return Err(CellErr("cell not found: " + cell_id))
     Err(e) => return Err(e)
   }
-  ignore(kill_cell_cgroup(cell_id, observer=Some(fn(c) { self.observe_cell_cgroup(c) }), unit_namespace=self.unit_namespace()))
+  ignore(self.kill_cell_processes(cell_id))
   self.db.transition(
     role="supervisor",
     cell_id~,
@@ -2422,11 +2526,7 @@ fn WorktreeCellsManager::reclaim_cell(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  let obs = kill_cell_cgroup(
-    cell_id,
-    observer=Some(fn(c) { self.observe_cell_cgroup(c) }),
-    unit_namespace=self.unit_namespace(),
-  )
+  let obs = self.kill_cell_processes(cell_id)
   match obs {
     @cells.ObservationError(detail) => {
       ignore(self.db.record_journal(op_id~, op_type="reclaim", cell=cell_id, phase="blocked_obs_error"))
@@ -2978,13 +3078,7 @@ fn WorktreeCellsManager::reconcile(
                 age_ms: None,
               })
               if !dry_run {
-                ignore(
-                  kill_cell_cgroup(
-                    cid,
-                    observer=Some(fn(c) { self.observe_cell_cgroup(c) }),
-                    unit_namespace=ns,
-                  )
-                )
+                ignore(self.kill_cell_processes(cid))
               }
             }
           }
@@ -3113,12 +3207,7 @@ fn WorktreeCellsManager::reconcile(
         }
         _ => {
           let obs = match cid_opt {
-            Some(cid) =>
-              kill_cell_cgroup(
-                cid,
-                observer=Some(fn(c) { self.observe_cell_cgroup(c) }),
-                unit_namespace=ns,
-              )
+            Some(cid) => self.kill_cell_processes(cid)
             None => @cells.ConfirmedAbsent
           }
           if obs.is_confirmed_dead() {
@@ -3685,8 +3774,11 @@ fn WorktreeCellsManager::validate_commit_in_pool(
               match exec_argv_res {
                 Err(e) => Err(e)
                 Ok(exec_argv) => {
-                  let proc = run_cmd(exec_argv, timeout_ms~)
-                  if proc.timed_out && !use_validate_runner {
+                  // OS switch: bwrap chdirs into the validation slot inside its
+                  // namespace; sandbox-exec needs the spawner-side cwd on Darwin.
+                  let val_cwd = if self.host_os is @cells.Darwin { slot_path } else { "" }
+                  let proc = run_cmd(exec_argv, cwd=val_cwd, timeout_ms~)
+                  if proc.timed_out && !use_validate_runner && self.host_os is @cells.Linux {
                     ignore(run_cmd(["systemctl", "--user", "kill", "--signal=SIGKILL", val_unit + ".scope"], timeout_ms=5_000))
                   }
                   let passed = proc.returncode == 0 && !proc.timed_out
