@@ -123,6 +123,38 @@ export async function loadMoonBitBridge() {
   return cachedBridge;
 }
 
+export function ensurePublishBridgeJsPath() {
+  const srcDirs = [
+    path.join(JENEVELLE_LIB_DIR, "v4_publish"),
+    path.join(JENEVELLE_LIB_DIR, "v4_gltf"),
+  ];
+  const newestSource = newestSourceMtimeMs(srcDirs);
+  const pubBridgeJs = path.join(
+    DEFAULT_BUILD_DIR,
+    "js/release/build/v4_publish/bridge/bridge.js",
+  );
+  const needsBuild =
+    !fs.existsSync(pubBridgeJs) || fs.statSync(pubBridgeJs).mtimeMs < newestSource;
+  if (needsBuild) {
+    execFileSync(
+      getMoonBin(),
+      [
+        "build",
+        "--frozen",
+        "--deny-warn",
+        "--target",
+        "js",
+        "--release",
+        "--target-dir",
+        DEFAULT_BUILD_DIR,
+        "v4_publish/bridge",
+      ],
+      { cwd: JENEVELLE_LIB_DIR, stdio: "pipe" },
+    );
+  }
+  return pubBridgeJs;
+}
+
 export function ensureWasmGcRuntimePath() {
   const newestSource = newestSourceMtimeMs([path.join(JENEVELLE_LIB_DIR, "v4_bench")]);
   const wasmPath = path.join(
@@ -151,6 +183,14 @@ export function ensureWasmGcRuntimePath() {
   return wasmPath;
 }
 
+// Authoritative verified manifest clip_map for `asymmetric_rig.glb` (`R2-H02`).
+// Frame indices 0..24 inclusive (frame_count=25) at rational 24/1 fps.
+export const AUTHORITATIVE_ASYMMETRIC_RIG_CLIP_MAP = {
+  walk_cycle_01: { animation_index: 0, frame_count: 25, rate_num: 24, rate_den: 1 },
+  walk_cycle_01_slow: { animation_index: 0, frame_count: 25, rate_num: 24, rate_den: 1 },
+  walk_cycle_01_step: { animation_index: 0, frame_count: 25, rate_num: 24, rate_den: 1 },
+};
+
 // Constructs a real binary GLB 2.0 derived from `asymmetric_rig.glb` whose JSON chunk
 // declares an unsupported required extension (`KHR_invalid_v4`) with valid chunk alignment.
 export function buildMalformedRequiredExtGlb(sourceGlbBuf) {
@@ -169,6 +209,315 @@ export function buildMalformedRequiredExtGlb(sourceGlbBuf) {
   hdr.writeUInt32LE(jsonBuf.length, 12);
   hdr.writeUInt32LE(0x4e4f534a, 16);
   return Buffer.concat([hdr, jsonBuf, binPart]);
+}
+
+// Constructs a real valid binary 2-animation GLB 2.0 derived from `asymmetric_rig.glb`
+// adding an independently animated clip `Act_AlternatePose02` at animation_index=1
+// so `R2-H02` exercises two distinct animations through the exact compiled worker bridge.
+export function buildDualClipAsymmetricGlb(sourceGlbBuf) {
+  const jsonLen = sourceGlbBuf.readUInt32LE(12);
+  const gltf = JSON.parse(sourceGlbBuf.subarray(20, 20 + jsonLen).toString("utf8"));
+  const binChunkOffset = 20 + jsonLen;
+  const origBinLen = sourceGlbBuf.readUInt32LE(binChunkOffset);
+  const origBinData = sourceGlbBuf.subarray(binChunkOffset + 8, binChunkOffset + 8 + origBinLen);
+
+  // Align appended animation tracks on 4-byte boundary
+  const prePad = (4 - (origBinData.length % 4)) % 4;
+  const tsOffset = origBinData.length + prePad;
+  const tsBuf = Buffer.alloc(8);
+  tsBuf.writeFloatLE(0.0, 0);
+  tsBuf.writeFloatLE(1.0, 4);
+
+  const trOffset = tsOffset + 8;
+  const trBuf = Buffer.alloc(24);
+  // Keyframe 0 (t=0.0s): root shifted +0.35m Y (glTF up), +0.10m X
+  trBuf.writeFloatLE(0.1, 0);
+  trBuf.writeFloatLE(0.35, 4);
+  trBuf.writeFloatLE(0.0, 8);
+  // Keyframe 1 (t=1.0s): root shifted +0.75m Y, +0.50m X, -0.25m Z
+  trBuf.writeFloatLE(0.5, 12);
+  trBuf.writeFloatLE(0.75, 16);
+  trBuf.writeFloatLE(-0.25, 20);
+
+  const newBinData = Buffer.concat([
+    origBinData,
+    Buffer.alloc(prePad, 0),
+    tsBuf,
+    trBuf,
+  ]);
+  const binPad = (4 - (newBinData.length % 4)) % 4;
+  const paddedBinData = binPad > 0 ? Buffer.concat([newBinData, Buffer.alloc(binPad, 0)]) : newBinData;
+
+  gltf.buffers[0].byteLength = paddedBinData.length;
+  const tsBvIdx = gltf.bufferViews.length;
+  gltf.bufferViews.push({ buffer: 0, byteOffset: tsOffset, byteLength: 8 });
+  const trBvIdx = gltf.bufferViews.length;
+  gltf.bufferViews.push({ buffer: 0, byteOffset: trOffset, byteLength: 24 });
+
+  const tsAccIdx = gltf.accessors.length;
+  gltf.accessors.push({
+    bufferView: tsBvIdx,
+    componentType: 5126,
+    count: 2,
+    type: "SCALAR",
+    min: [0.0],
+    max: [1.0],
+  });
+  const trAccIdx = gltf.accessors.length;
+  gltf.accessors.push({
+    bufferView: trBvIdx,
+    componentType: 5126,
+    count: 2,
+    type: "VEC3",
+    min: [0.1, 0.35, -0.25],
+    max: [0.5, 0.75, 0.0],
+  });
+
+  gltf.animations.push({
+    name: "Act_AlternatePose02",
+    channels: [{ sampler: 0, target: { node: 3, path: "translation" } }],
+    samplers: [{ input: tsAccIdx, interpolation: "LINEAR", output: trAccIdx }],
+  });
+
+  let jsonBuf = Buffer.from(JSON.stringify(gltf), "utf8");
+  const jsonPad = (4 - (jsonBuf.length % 4)) % 4;
+  if (jsonPad > 0) jsonBuf = Buffer.concat([jsonBuf, Buffer.alloc(jsonPad, 0x20)]);
+
+  const binHdr = Buffer.alloc(8);
+  binHdr.writeUInt32LE(paddedBinData.length, 0);
+  binHdr.writeUInt32LE(0x004e4942, 4);
+
+  const hdr = Buffer.alloc(20);
+  hdr.writeUInt32LE(0x46546c67, 0);
+  hdr.writeUInt32LE(2, 4);
+  hdr.writeUInt32LE(20 + jsonBuf.length + 8 + paddedBinData.length, 8);
+  hdr.writeUInt32LE(jsonBuf.length, 12);
+  hdr.writeUInt32LE(0x4e4f534a, 16);
+
+  return Buffer.concat([hdr, jsonBuf, binHdr, paddedBinData]);
+}
+
+// Verifies an on-disk receipt against the ACTUAL running tree on disk (`R2-M01`).
+// Returns `{ verified: true, receiptSha, checkedCount, data }` ONLY if every file digest
+// listed in `files_written` or `artifacts` matches the live file SHA-256 right now.
+function verifyDiskReceipt(relReceiptPath, baseDirForArtifacts = INTEGRATION_ROOT) {
+  const fullPath = path.join(INTEGRATION_ROOT, relReceiptPath);
+  if (!fs.existsSync(fullPath)) {
+    return { verified: false, reason: "receipt_missing", relPath: relReceiptPath };
+  }
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(fullPath, "utf8"));
+  } catch {
+    return { verified: false, reason: "receipt_invalid_json", relPath: relReceiptPath };
+  }
+  const receiptSha = sha256File(fullPath);
+  let checkedCount = 0;
+
+  if (Array.isArray(data.files_written)) {
+    for (const entry of data.files_written) {
+      if (!entry || typeof entry.path !== "string" || typeof entry.sha256 !== "string") continue;
+      const target = path.isAbsolute(entry.path)
+        ? entry.path
+        : path.join(INTEGRATION_ROOT, entry.path);
+      if (!fs.existsSync(target) || sha256File(target) !== entry.sha256) {
+        return {
+          verified: false,
+          reason: `digest_mismatch:${entry.path}`,
+          relPath: relReceiptPath,
+          receiptSha,
+        };
+      }
+      checkedCount += 1;
+    }
+  } else if (data.artifacts && typeof data.artifacts === "object") {
+    for (const [artRel, artSha] of Object.entries(data.artifacts)) {
+      if (typeof artSha !== "string" || artSha.length !== 64) continue;
+      const candidateA = path.join(baseDirForArtifacts, artRel);
+      const candidateB = path.join(INTEGRATION_ROOT, artRel);
+      const target = fs.existsSync(candidateA) ? candidateA : candidateB;
+      if (!fs.existsSync(target) || sha256File(target) !== artSha) {
+        return {
+          verified: false,
+          reason: `artifact_digest_mismatch:${artRel}`,
+          relPath: relReceiptPath,
+          receiptSha,
+        };
+      }
+      checkedCount += 1;
+    }
+  } else if (data.files_sha256 && typeof data.files_sha256 === "object") {
+    for (const [fRel, fSha] of Object.entries(data.files_sha256)) {
+      if (typeof fSha !== "string" || fSha.length !== 64) continue;
+      const target = path.join(INTEGRATION_ROOT, fRel);
+      if (!fs.existsSync(target) || sha256File(target) !== fSha) {
+        return {
+          verified: false,
+          reason: `file_digest_mismatch:${fRel}`,
+          relPath: relReceiptPath,
+          receiptSha,
+        };
+      }
+      checkedCount += 1;
+    }
+  }
+
+  return {
+    verified: checkedCount > 0,
+    reason: checkedCount > 0 ? "tree_verified" : "no_file_digests_in_receipt",
+    relPath: relReceiptPath,
+    receiptSha,
+    checkedCount,
+    data,
+  };
+}
+
+// Resolves Live Candidate Evidence strictly from digest-verified on-disk receipts keyed to
+// the running tree (`R2-M01`). Any missing, unverified, or stale receipt yields `unknown`.
+export function resolveVerifiedCandidateEvidence(expectedGlbSha256 = "") {
+  const formal = verifyDiskReceipt("spec/jenevelle_v4/receipt.json", path.join(INTEGRATION_ROOT, "spec/jenevelle_v4"));
+  const bench = verifyDiskReceipt("libs/jenevelle/v4_bench/receipt.json");
+  const gltf = verifyDiskReceipt("libs/jenevelle/v4_gltf/receipt.json");
+  const pub = verifyDiskReceipt("libs/jenevelle/v4_publish/receipt.json");
+  const blender = verifyDiskReceipt("tools/jenevelle-v4-blender/export/receipt.json");
+  const browserPkg = verifyDiskReceipt("libs/jenevelle/v4_browser/receipt.json");
+
+  const glbExists = fs.existsSync(REAL_GLB_PATH);
+  const actualGlbSha = glbExists ? sha256File(REAL_GLB_PATH) : "";
+  const glbMatched = glbExists && (!expectedGlbSha256 || actualGlbSha === expectedGlbSha256);
+
+  const metaExists = fs.existsSync(REAL_META_PATH);
+  const actualMetaSha = metaExists ? sha256File(REAL_META_PATH) : "";
+
+  const wasmPath = path.join(DEFAULT_BUILD_DIR, "wasm-gc/release/build/v4_bench/v4_bench.wasm");
+  const wasmExists = fs.existsSync(wasmPath);
+  const actualWasmSha = wasmExists ? sha256File(wasmPath) : "";
+
+  const bridgePath = path.join(DEFAULT_BUILD_DIR, "js/release/build/v4_browser/bridge/bridge.js");
+  const bridgeExists = fs.existsSync(bridgePath);
+  const actualBridgeSha = bridgeExists ? sha256File(bridgePath) : "";
+
+  const formalVerdict =
+    formal.verified && formal.data?.evidence_levels?.L3_lean4_veil2?.verdict === "proved"
+      ? "proved"
+      : "unknown";
+  const formalScope = formal.verified
+    ? `L3 Lean4/Veil2 model+kernel · spec/jenevelle_v4/receipt.json (${formal.receiptSha.slice(0, 12)}, ${formal.checkedCount} files verified)`
+    : `unverified (${formal.reason})`;
+
+  const rowFromReceipt = (id, reqId, r, label) => {
+    const v = r.verified && typeof r.data?.verdict === "string" ? r.data.verdict : "unknown";
+    const scope = r.verified
+      ? `${r.data?.evidence_tier || "L0"} · ${r.relPath} (${r.receiptSha.slice(0, 12)}, ${r.checkedCount} files verified · ${label})`
+      : `unknown · ${r.relPath} (${r.reason})`;
+    return { id, requirement_id: reqId, verdict: v, scope };
+  };
+
+  const evidence = [
+    {
+      id: "EV-01",
+      requirement_id: "SWB4-001",
+      verdict: formalVerdict,
+      scope: formalScope,
+    },
+    {
+      id: "EV-02",
+      requirement_id: "SWB4-022",
+      verdict: "unknown",
+      scope: "L0/L3 open · implementation refinement tracked separately from model proof",
+    },
+    rowFromReceipt("EV-03", "SWB4-029", browserPkg, "browser SSR shell"),
+    rowFromReceipt("EV-04", "SWB4-041", gltf, "GLB admission & meshopt"),
+    rowFromReceipt("EV-05", "SWB4-062", bench, "Phase 0 WasmGC benchmark"),
+    rowFromReceipt("EV-06", "SWB4-242", blender, "Blender 5.3.0 export & round-trip"),
+    rowFromReceipt("EV-07", "SWB4-245", pub, "publish store & rollback"),
+    {
+      id: "EV-08",
+      requirement_id: "SWB4-025",
+      verdict: "unknown",
+      scope: "native_webgpu_device_evidence=unknown · headless Linux host lacks native Vulkan WebGPU adapter",
+    },
+  ];
+
+  const assets = [
+    {
+      id: "asset-1",
+      label: `asymmetric_rig.glb (${actualGlbSha.slice(0, 10)})`,
+      kind: "skinned-glb",
+      cell_state: glbMatched ? "Sealed" : "Created",
+      verdict: glbMatched ? "passed" : "unknown",
+    },
+    {
+      id: "asset-2",
+      label: `asymmetric_rig_meta.json (${actualMetaSha.slice(0, 10)})`,
+      kind: "blender-meta",
+      cell_state: metaExists ? "Sealed" : "Created",
+      verdict: metaExists ? "passed" : "unknown",
+    },
+    {
+      id: "asset-3",
+      label: `v4_runtime.wasm (${actualWasmSha.slice(0, 10)})`,
+      kind: "wasm-gc-module",
+      cell_state: wasmExists ? "Sealed" : "Created",
+      verdict: wasmExists ? "passed" : "unknown",
+    },
+    {
+      id: "asset-4",
+      label: `v4_browser_bridge.mjs (${actualBridgeSha.slice(0, 10)})`,
+      kind: "moonbit-bridge",
+      cell_state: bridgeExists ? "Sealed" : "Created",
+      verdict: bridgeExists ? "passed" : "unknown",
+    },
+    {
+      id: "asset-5",
+      label: "spec/jenevelle_v4/receipt.json",
+      kind: "formal-receipt",
+      cell_state: formal.verified ? "Submitted" : "Created",
+      verdict: formalVerdict,
+    },
+    {
+      id: "asset-6",
+      label: "libs/jenevelle/v4_bench/receipt.json",
+      kind: "bench-receipt",
+      cell_state: bench.verified ? "Sealed" : "Created",
+      verdict: bench.verified ? (bench.data?.verdict || "unknown") : "unknown",
+    },
+    {
+      id: "asset-7",
+      label: "libs/jenevelle/v4_gltf/receipt.json",
+      kind: "gltf-receipt",
+      cell_state: gltf.verified ? "Sealed" : "Created",
+      verdict: gltf.verified ? (gltf.data?.verdict || "unknown") : "unknown",
+    },
+    {
+      id: "asset-8",
+      label: "libs/jenevelle/v4_publish/receipt.json",
+      kind: "publish-receipt",
+      cell_state: pub.verified ? "Sealed" : "Created",
+      verdict: pub.verified ? (pub.data?.verdict || "unknown") : "unknown",
+    },
+    {
+      id: "asset-9",
+      label: "tools/jenevelle-v4-blender/export/receipt.json",
+      kind: "blender-receipt",
+      cell_state: blender.verified ? "Sealed" : "Created",
+      verdict: blender.verified ? (blender.data?.verdict || "unknown") : "unknown",
+    },
+    {
+      id: "asset-10",
+      label: "webgpu_native_device_evidence",
+      kind: "gpu-probe",
+      cell_state: "Created",
+      verdict: "unknown",
+    },
+  ];
+
+  return {
+    verified_at: new Date().toISOString(),
+    glb_sha256: actualGlbSha,
+    evidence,
+    assets,
+  };
 }
 
 export async function launchBrowser(browserName) {

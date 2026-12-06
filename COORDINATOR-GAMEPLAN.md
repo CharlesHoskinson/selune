@@ -5,7 +5,7 @@
 - **Frozen Paths:** `held_out_tests`, `openspec/changes/selune-web`, `openspec/changes/selune-web-v2`, `openspec/changes/selune-web-v3`, `libs/jenevelle/src`, `libs/jenevelle/net`, `libs/jenevelle/query`, `libs/jenevelle/idb`, `libs/jenevelle/canvas`, `libs/jenevelle/webgl2`, `libs/jenevelle/webaudio`, `libs/jenevelle/opfs`, `libs/jenevelle/worker`, `libs/jenevelle/proofs`
 - **Host Budget:** RAM free 82240 MiB, disk free 238 GiB, cap 5120 MiB per worker cell (2048 MiB coordinator, 2048 MiB warden; sum 55296 MiB <= 61680 MiB 75% ceiling)
 - **Standing Rules:** Enforce `tokenoptimizer`, `/home/charl/code/selune/skills/moonbit/SKILL.md` (OR-02), 4-skill Warden enforcement (`formal methods`, `spec`, `moonbit`, `coordinator`; OR-03), `<= 2 idle` workers while work is unblocked, `5-minute heartbeat` cron loop, `30-minute hang` recovery, zero Python in MoonBit repos, exact 10-value verdict vocabulary, and L0-L3 non-upgradable evidence lattice.
-- **Gameplan JSON SHA-256:** 1bdb4d0e4afc21d2c3cc9d17b70e744283b52e1cf06b7799897cbd81c6e8fe91
+- **Gameplan JSON SHA-256:** 7f4509b7f7920c930877be95160526a2fc356318f4754eeacd25e982c0d4964b
 
 ## 1. Spec-to-Cell Coverage Matrix
 

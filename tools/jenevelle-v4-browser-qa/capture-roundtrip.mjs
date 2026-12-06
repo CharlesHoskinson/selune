@@ -74,7 +74,7 @@ async function main() {
       if (m.type() === "error") consoleErrors.push(m.text());
     });
 
-    const url = `${srv.baseUrl}/?theme=midnight&glb=/assets/custom.glb&clip=${encodeURIComponent(clipId)}&rate=${fpsDenForClock}`;
+    const url = `${srv.baseUrl}/?theme=midnight&glb=/assets/custom.glb&clip=${encodeURIComponent(clipId)}&rate=${rateNum}/${rateDen}`;
     await page.goto(url, { waitUntil: "load" });
     await page.waitForFunction(
       () => {

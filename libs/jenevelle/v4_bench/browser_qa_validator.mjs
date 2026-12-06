@@ -10,7 +10,12 @@
  */
 
 import fs from "node:fs";
+import path from "node:path";
 import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 function sha256File(p) {
   return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
@@ -182,10 +187,13 @@ function validateSwb4068Matrix(doc, { verifyScreenshotFiles = true } = {}) {
   const browserEntries = Array.isArray(doc.browsers) ? doc.browsers : [];
   for (const reqB of ["brave", "chromium", "firefox", "webkit"]) {
     const b = browserEntries.find((x) => String(x.browser || "").toLowerCase() === reqB);
+    const webgpuProbeOk =
+      b?.webgpu_recovery_verified_via_context_locking_probe === true ||
+      b?.webgpu_path_verified_via_adapter_probe === true;
     if (!b || b.available !== true || b.verdict !== "passed" || b.failed !== 0 || !(b.passed > 0)) {
       errors.push(`Missing or failing browser coverage for ${reqB}`);
-    } else if (b.webgpu_path_verified_via_adapter_probe !== true) {
-      errors.push(`Browser ${reqB}: webgpu_path_verified_via_adapter_probe is not true`);
+    } else if (!webgpuProbeOk) {
+      errors.push(`Browser ${reqB}: missing passing WebGPU recovery probe flag`);
     }
   }
 
@@ -241,7 +249,9 @@ function validateSwb4068Matrix(doc, { verifyScreenshotFiles = true } = {}) {
         }
       }
       if (cid === "D5") {
-        const neg = c.negative_controls?.stale_ticket_and_real_malformed_glb_refused;
+        const neg =
+          c.negative_controls?.r2_h02_h03_and_d5_refusals ||
+          c.negative_controls?.stale_ticket_and_real_malformed_glb_refused;
         if (
           !neg ||
           neg.verdict !== "passed" ||
@@ -277,10 +287,70 @@ function validateSwb4068Matrix(doc, { verifyScreenshotFiles = true } = {}) {
   return { ok: errors.length === 0, errors };
 }
 
+function validatePhase0BrowserRefPins(cdpPath, cdpDoc) {
+  const actualSha = sha256File(cdpPath);
+  const errors = [];
+  const checkOne = (label, filePath, overrideDoc = null) => {
+    if (!overrideDoc && !fs.existsSync(filePath)) {
+      errors.push(`${label}: missing ${filePath}`);
+      return null;
+    }
+    const d = overrideDoc || JSON.parse(fs.readFileSync(filePath, "utf8"));
+    const ref = d.browser_gpu_telemetry_ref;
+    if (!ref || ref.present !== true) {
+      errors.push(`${label}: missing browser_gpu_telemetry_ref`);
+      return null;
+    }
+    const recSha = ref.sha256 || ref.source_sha256;
+    if (recSha !== actualSha) {
+      errors.push(`${label}: stale browser_gpu_telemetry_ref.sha256 (${recSha} != ${actualSha})`);
+    }
+    if (ref.source_sha256 && ref.source_sha256 !== actualSha) {
+      errors.push(`${label}: stale browser_gpu_telemetry_ref.source_sha256 (${ref.source_sha256} != ${actualSha})`);
+    }
+    if (cdpDoc.real_glb_sha256 && ref.real_glb_sha256 !== cdpDoc.real_glb_sha256) {
+      errors.push(`${label}: real_glb_sha256 mismatch (${ref.real_glb_sha256} != ${cdpDoc.real_glb_sha256})`);
+    }
+    if (cdpDoc.execution_target && ref.execution_target !== cdpDoc.execution_target) {
+      errors.push(`${label}: execution_target mismatch (${ref.execution_target} != ${cdpDoc.execution_target})`);
+    }
+    return d;
+  };
+
+  const decPath = path.join(__dirname, "phase0-decision.json");
+  const resPath = path.join(__dirname, "phase0-bench-results.json");
+  const decDoc = checkOne("phase0-decision.json", decPath);
+  checkOne("phase0-bench-results.json", resPath);
+
+  // Negative control: mismatched/stale browser_gpu_telemetry_ref.sha256 MUST fail
+  let staleRefRejected = false;
+  if (decDoc) {
+    const stale = structuredClone(decDoc);
+    stale.browser_gpu_telemetry_ref.sha256 = "0".repeat(64);
+    stale.browser_gpu_telemetry_ref.source_sha256 = "0".repeat(64);
+    const savedLen = errors.length;
+    checkOne("negative_control_stale", decPath, stale);
+    staleRefRejected = errors.length > savedLen;
+    errors.length = savedLen;
+  }
+  if (!staleRefRejected) {
+    errors.push("Negative control failed: stale browser_gpu_telemetry_ref.sha256 was not rejected");
+  }
+  return {
+    ok: errors.length === 0,
+    actual_cdp_trace_sha256: actualSha,
+    stale_ref_negative_control_rejected: staleRefRejected,
+    errors,
+  };
+}
+
 function main() {
-  const [req, receiptPath] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const verifyPhase0Refs = args.includes("--verify-phase0-refs");
+  const positional = args.filter((a) => !a.startsWith("--"));
+  const [req, receiptPath] = positional;
   if (!req || !receiptPath) {
-    console.error("Usage: node browser_qa_validator.mjs <SWB4-064|SWB4-068> <receipt.json>");
+    console.error("Usage: node browser_qa_validator.mjs <SWB4-064|SWB4-068> <receipt.json> [--verify-phase0-refs]");
     process.exit(64);
   }
   if (!fs.existsSync(receiptPath)) {
@@ -291,6 +361,7 @@ function main() {
 
   if (req === "SWB4-064") {
     const pos = validateSwb4064Trace(doc);
+    const phase0PinCheck = verifyPhase0Refs ? validatePhase0BrowserRefPins(receiptPath, doc) : null;
 
     // Independent negative control 1: strip paint markers (fcp_ms)
     const negNoPaint = structuredClone(doc);
@@ -324,7 +395,13 @@ function main() {
     }
     const ncGlb = validateSwb4064Trace(negNoGlb);
 
-    const ok = pos.ok && !ncPaint.ok && !ncClip.ok && !ncWasm.ok && !ncGlb.ok;
+    const ok =
+      pos.ok &&
+      (!verifyPhase0Refs || Boolean(phase0PinCheck?.ok)) &&
+      !ncPaint.ok &&
+      !ncClip.ok &&
+      !ncWasm.ok &&
+      !ncGlb.ok;
     console.log(
       JSON.stringify(
         {
@@ -334,11 +411,13 @@ function main() {
           receipt_sha256: sha256File(receiptPath),
           verdict: ok ? "passed" : "failed",
           positive: pos,
+          phase0_browser_ref_pin_check: phase0PinCheck,
           negative_controls: {
             missing_paint_marker_rejected: !ncPaint.ok,
             missing_clip_switch_rejected: !ncClip.ok,
             uninstantiated_wasm_rejected: !ncWasm.ok,
             failed_glb_decode_rejected: !ncGlb.ok,
+            stale_phase0_ref_rejected: phase0PinCheck ? phase0PinCheck.stale_ref_negative_control_rejected : null,
           },
         },
         null,

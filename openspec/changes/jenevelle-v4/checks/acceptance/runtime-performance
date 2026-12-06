@@ -64,7 +64,7 @@ case "$REQ" in
     run_capped node "$BENCH_DIR/browser_qa_validator.mjs" SWB4-064 "$LIVE_TRACE"
     N10_TRACE="$REPO_ROOT/target/visual-qa/cdp-trace.json"
     if [[ -f "$N10_TRACE" ]]; then
-      run_capped node "$BENCH_DIR/browser_qa_validator.mjs" SWB4-064 "$N10_TRACE"
+      run_capped node "$BENCH_DIR/browser_qa_validator.mjs" SWB4-064 "$N10_TRACE" --verify-phase0-refs
     fi
     ;;
   SWB4-068)

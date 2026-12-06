@@ -159,17 +159,132 @@ fn refusal_json(
 }
 
 ///|
+pub(all) struct ManifestClipEntry {
+  clip_id : String
+  animation_index : Int
+  frame_count : Int
+  rate_num : Int
+  rate_den : Int
+}
+
+///|
+fn json_int_field(obj : Map[String, Json], key : String) -> Int? {
+  match obj.get(key) {
+    Some(Number(n, ..)) => {
+      let i = n.to_int()
+      if i.to_double() == n {
+        Some(i)
+      } else {
+        None
+      }
+    }
+    _ => None
+  }
+}
+
+///|
+fn parse_clip_entry_object(
+  clip_id : String,
+  obj : Map[String, Json],
+) -> ManifestClipEntry? {
+  if clip_id.length() == 0 {
+    return None
+  }
+  let animation_index = match json_int_field(obj, "animation_index") {
+    Some(v) => v
+    None => return None
+  }
+  let frame_count = match json_int_field(obj, "frame_count") {
+    Some(v) => v
+    None => return None
+  }
+  let rate_num = match json_int_field(obj, "rate_num") {
+    Some(v) => v
+    None => return None
+  }
+  let rate_den = match json_int_field(obj, "rate_den") {
+    Some(v) => v
+    None => return None
+  }
+  if animation_index < 0 || frame_count <= 0 || rate_num <= 0 || rate_den <= 0 {
+    return None
+  }
+  Some({ clip_id, animation_index, frame_count, rate_num, rate_den })
+}
+
+///|
+/// Parses an authoritative verified publication manifest clip map JSON (`R2-H02`).
+/// Accepts either:
+/// - JSON object `{ "<clip_id>": { "animation_index": Int, "frame_count": Int, "rate_num": Int, "rate_den": Int } }`
+/// - JSON array `[{ "clip_id": String, "animation_index": Int, "frame_count": Int, "rate_num": Int, "rate_den": Int }]`
+/// Rejects empty, malformed, duplicate-key, or negative/non-positive parameter entries.
+pub fn parse_manifest_clip_map_json(
+  manifest_clip_map_json : String,
+) -> Result[Array[ManifestClipEntry], String] {
+  if manifest_clip_map_json.length() == 0 {
+    return Err("Authoritative clip_map manifest JSON is required and must not be empty")
+  }
+  let parsed = @json.parse(manifest_clip_map_json, reject_duplicate_keys=true) catch {
+    _ => return Err("Authoritative clip_map manifest JSON failed strict parse")
+  }
+  let entries : Array[ManifestClipEntry] = []
+  match parsed {
+    Object(root_map) => {
+      // Allow either direct clip map object or `{ "clip_map": { ... } }` wrapper
+      let target_map = match root_map.get("clip_map") {
+        Some(Object(inner)) => inner
+        _ => root_map
+      }
+      for k, v in target_map {
+        match v {
+          Object(cm) =>
+            match parse_clip_entry_object(k, cm) {
+              Some(entry) => entries.push(entry)
+              None => return Err("Invalid manifest clip entry for '" + k + "'")
+            }
+          _ => return Err("Manifest clip entry for '" + k + "' must be an object")
+        }
+      }
+    }
+    Array(items) =>
+      for item in items {
+        match item {
+          Object(cm) => {
+            let cid = match cm.get("clip_id") {
+              Some(String(s)) => s
+              _ => return Err("Manifest clip array entry missing string clip_id")
+            }
+            match parse_clip_entry_object(cid, cm) {
+              Some(entry) => entries.push(entry)
+              None => return Err("Invalid manifest clip entry for '" + cid + "'")
+            }
+          }
+          _ => return Err("Manifest clip array elements must be objects")
+        }
+      }
+    _ => return Err("Manifest clip_map must be a JSON object or array")
+  }
+  if entries.length() == 0 {
+    return Err("Authoritative clip_map manifest must contain at least one clip entry")
+  }
+  Ok(entries)
+}
+
+///|
 /// Admits a real binary GLB (base64 encoded), verifies SHA-256 + required extensions
-/// via `hoskinson/jenevelle/v4_gltf`, evaluates rational-time pose & skinned vertices
+/// + authoritative manifest clip_map + strict capture frame bounds via
+/// `hoskinson/jenevelle/v4_gltf`, evaluates rational-time pose & skinned vertices
 /// via `hoskinson/jenevelle/v4_scene`, and validates the single-batch frame envelope
-/// via `hoskinson/jenevelle/v4_render`.
+/// via `hoskinson/jenevelle/v4_render` (`R2-H02`, `SWB4-003`, `SWB4-045`, `SWB4-047`, `SWB4-127`).
 pub fn admit_and_evaluate_glb_json(
   glb_b64 : String,
   expected_sha256 : String,
   clip_id : String,
   frame_num : Int,
+  rate_num : Int,
   rate_den : Int,
   scene_revision : Int,
+  manifest_clip_map_json : String,
 ) -> String {
   let bytes = decode_base64_to_bytes(glb_b64)
   let actual_sha256 = @v4gltf.compute_glb_sha256(bytes)
@@ -185,14 +300,118 @@ pub fn admit_and_evaluate_glb_json(
       actual_sha256,
     )
   }
-  let effective_clip = if clip_id.length() > 0 { clip_id } else { "walk_cycle_01" }
+
+  // 1. Parse and validate authoritative publication manifest clip_map (R2-H02)
+  let manifest_entries = match parse_manifest_clip_map_json(manifest_clip_map_json) {
+    Ok(e) => e
+    Err(msg) =>
+      return refusal_json(
+        "INVALID_CLIP_MANIFEST",
+        "failed",
+        msg,
+        "SWB4-045",
+        actual_sha256,
+      )
+  }
+
+  // 2. Strictly look up requested clip_id in authoritative manifest (NEVER alias to index 0!)
+  if clip_id.length() == 0 {
+    return refusal_json(
+      "UNKNOWN_CLIP_ID",
+      "failed",
+      "Requested clip_id is empty; must match an entry in the authoritative artifact manifest.",
+      "SWB4-045",
+      actual_sha256,
+    )
+  }
+  let mut matched_entry : ManifestClipEntry? = None
+  for entry in manifest_entries {
+    if entry.clip_id == clip_id {
+      matched_entry = Some(entry)
+      break
+    }
+  }
+  let clip_entry = match matched_entry {
+    Some(e) => e
+    None =>
+      return refusal_json(
+        "UNKNOWN_CLIP_ID",
+        "failed",
+        "Requested clip_id '" +
+        clip_id +
+        "' is not listed in the authoritative artifact manifest.",
+        "SWB4-045",
+        actual_sha256,
+      )
+  }
+
+  // 3. Strictly validate capture interval BEFORE decoding/sampling (NEVER silently clamp!)
+  if rate_num <= 0 || rate_den <= 0 {
+    return refusal_json(
+      "INVALID_CAPTURE_SAMPLE",
+      "failed",
+      "Invalid rational capture rate " +
+      rate_num.to_string() +
+      "/" +
+      rate_den.to_string() +
+      " (numerator and denominator must be strictly positive).",
+      "SWB4-003",
+      actual_sha256,
+    )
+  }
+  if frame_num < 0 ||
+    frame_num >= clip_entry.frame_count ||
+    !@v4scene.v4_rational_frame_valid(
+      frame_num,
+      0,
+      clip_entry.frame_count - 1,
+      rate_num,
+      rate_den,
+    ) {
+    return refusal_json(
+      "INVALID_CAPTURE_SAMPLE",
+      "failed",
+      "Capture frame " +
+      frame_num.to_string() +
+      " is outside authoritative clip interval [0, " +
+      clip_entry.frame_count.to_string() +
+      ") for clip '" +
+      clip_id +
+      "'.",
+      "SWB4-003",
+      actual_sha256,
+    )
+  }
+  let clock = match @v4scene.RationalClock::from_frame(frame_num, rate_num, rate_den) {
+    Ok(c) => c
+    Err(_) =>
+      return refusal_json(
+        "INVALID_CAPTURE_SAMPLE",
+        "failed",
+        "RationalClock::from_frame refused frame " +
+        frame_num.to_string() +
+        " at rate " +
+        rate_num.to_string() +
+        "/" +
+        rate_den.to_string(),
+        "SWB4-003",
+        actual_sha256,
+      )
+  }
+  let time_sec = clock.to_seconds()
+
+  // 4. Decode GLB with exact authoritative manifest clip_map (all declared clips verified!)
+  let clip_map : Array[(String, Int)] = []
+  for entry in manifest_entries {
+    clip_map.push((entry.clip_id, entry.animation_index))
+  }
   let profile = @v4gltf.V4ExtensionProfile::with_meshopt()
   let asset = match
     @v4gltf.decode_glb_asset(
       bytes,
       profile~,
       scene_revision~,
-      clip_map=[(effective_clip, 0)],
+      clip_map~,
     ) {
     Ok(a) => a
     Err(err) => {
@@ -207,28 +426,28 @@ pub fn admit_and_evaluate_glb_json(
     }
   }
 
-  let safe_den = if rate_den > 0 { rate_den } else { 24 }
-  let safe_frame = if frame_num < 0 { 0 } else { frame_num }
-  let time_sec = match @v4scene.RationalClock::from_frame(safe_frame, safe_den, 1) {
-    Ok(clock) => clock.to_seconds()
-    Err(_) => safe_frame.to_double() / safe_den.to_double()
-  }
-
-  // Sample real clip animation via v4_gltf
+  // 5. Verify requested clip_id exists in decoded normalized clips and sample it strictly
+  //    (NEVER fall back to asset.clips[0], and ALWAYS propagate sampling errors!)
   let sampled_map : Map[Int, @v4gltf.V4NodeTrs] = Map([])
-  if asset.clips.length() > 0 {
-    let target_clip_id = asset.clips[0].clip_id
-    match
-      @v4gltf.sample_normalized_clip(
-        asset,
-        target_clip_id,
-        Float::from_double(time_sec),
-      ) {
-      Ok(poses) =>
-        for p in poses {
-          sampled_map[p.node_index] = p.trs
-        }
-      Err(_) => ()
+  match
+    @v4gltf.sample_normalized_clip(
+      asset,
+      clip_id,
+      Float::from_double(time_sec),
+    ) {
+    Ok(poses) =>
+      for p in poses {
+        sampled_map[p.node_index] = p.trs
+      }
+    Err(err) => {
+      let diag = @v4gltf.classify_refusal(err)
+      return refusal_json(
+        gltf_err_code(err),
+        diag.verdict.as_str(),
+        "Clip sampling refused for '" + clip_id + "': " + diag.reason,
+        diag.requirement_id,
+        actual_sha256,
+      )
     }
   }
 
@@ -399,7 +618,7 @@ pub fn admit_and_evaluate_glb_json(
   let total_stage_bytes = padded_vbytes + padded_ibytes
   let env : @v4render.FrameEnvelope = {
     scene_revision,
-    frame_index: safe_frame,
+    frame_index: frame_num,
     renderer_gen: 1,
     arena_gen: 1,
     view_gen: 1,
@@ -454,11 +673,15 @@ pub fn admit_and_evaluate_glb_json(
   buf.write_string("{\"ok\":true,\"glb_sha256\":\"")
   buf.write_string(actual_sha256)
   buf.write_string("\",\"clip_id\":\"")
-  buf.write_string(json_escape(effective_clip))
-  buf.write_string("\",\"frame_num\":")
-  buf.write_string(safe_frame.to_string())
+  buf.write_string(json_escape(clip_id))
+  buf.write_string("\",\"animation_index\":")
+  buf.write_string(clip_entry.animation_index.to_string())
+  buf.write_string(",\"frame_num\":")
+  buf.write_string(frame_num.to_string())
+  buf.write_string(",\"rate_num\":")
+  buf.write_string(rate_num.to_string())
   buf.write_string(",\"rate_den\":")
-  buf.write_string(safe_den.to_string())
+  buf.write_string(rate_den.to_string())
   buf.write_string(",\"time_sec\":")
   write_f64_rounded(buf, time_sec)
   buf.write_string(",\"node_count\":")
@@ -557,50 +780,139 @@ pub fn admit_and_evaluate_glb_json(
 }
 
 ///|
-/// Settles a worker decode completion against active ticket/generation/revision
-/// via real `v4_render::check_worker_reply_admit` and `v4_gltf::v4_worker_ticket_matches`.
-pub fn settle_worker_ticket_json(
-  active_ticket_id : Int,
-  active_gen : Int,
-  active_rev : Int,
-  reply_ticket_id : Int,
-  reply_gen : Int,
-  reply_rev : Int,
-  _artifact_digest : String,
-  _clip_id : String,
-) -> String {
+/// Typed worker reply ticket binding exact generation, revision, artifact digest,
+/// and clip identity (`R2-H03`, `SWB4-024`, `SWB4-046`, `SWB4-243`).
+#derive(Eq, Debug)
+pub(all) struct V4WorkerReplyTicket {
+  active_ticket_id : Int
+  active_gen : Int
+  active_rev : Int
+  reply_ticket_id : Int
+  reply_gen : Int
+  reply_rev : Int
+  expected_digest : String
+  reply_digest : String
+  expected_clip : String
+  reply_clip : String
+}
+
+///|
+/// Evaluates a typed `V4WorkerReplyTicket` against `v4_render::check_worker_reply_admit`
+/// (with exact non-swapped `active_gen, active_rev, reply_gen, reply_rev` argument order),
+/// `v4_gltf::v4_worker_ticket_matches`, and strict non-empty digest & clip identity binding.
+pub fn settle_worker_reply_ticket(
+  ticket : V4WorkerReplyTicket,
+) -> (Bool, String, String, String) {
   let (render_ok, _) = @v4render.check_worker_reply_admit(
-    active_gen,
-    reply_gen,
-    active_rev,
-    reply_rev,
+    ticket.active_gen,
+    ticket.active_rev,
+    ticket.reply_gen,
+    ticket.reply_rev,
     false,
     1,
   )
   let gltf_ok = @v4gltf.v4_worker_ticket_matches(
-    active_rev,
-    active_gen,
-    reply_rev,
-    reply_gen,
+    ticket.active_rev,
+    ticket.active_gen,
+    ticket.reply_rev,
+    ticket.reply_gen,
   )
-  let admitted = render_ok && gltf_ok && active_ticket_id == reply_ticket_id
-  if admitted {
-    "{\"admitted\":true,\"verdict\":\"passed\",\"code\":\"TICKET_ADMITTED\",\"reason\":\"Worker reply matches active ticket, generation, and revision.\"}"
-  } else {
-    "{\"admitted\":false,\"verdict\":\"counterexample\",\"code\":\"STALE_HOT_RELOAD_TICKET\",\"reason\":\"Delayed worker reply (ticket=" +
-    reply_ticket_id.to_string() +
-    ", gen=" +
-    reply_gen.to_string() +
-    ", rev=" +
-    reply_rev.to_string() +
-    ") discarded; active ticket=" +
-    active_ticket_id.to_string() +
-    ", gen=" +
-    active_gen.to_string() +
-    ", rev=" +
-    active_rev.to_string() +
-    " preserved.\"}"
+  if !(render_ok && gltf_ok && ticket.active_ticket_id == ticket.reply_ticket_id) {
+    return (
+      false,
+      "counterexample",
+      "STALE_HOT_RELOAD_TICKET",
+      "Delayed worker reply (ticket=" +
+      ticket.reply_ticket_id.to_string() +
+      ", gen=" +
+      ticket.reply_gen.to_string() +
+      ", rev=" +
+      ticket.reply_rev.to_string() +
+      ") discarded; active ticket=" +
+      ticket.active_ticket_id.to_string() +
+      ", gen=" +
+      ticket.active_gen.to_string() +
+      ", rev=" +
+      ticket.active_rev.to_string() +
+      " preserved.",
+    )
   }
+  if ticket.expected_digest.length() == 0 ||
+    ticket.reply_digest.length() == 0 ||
+    !@v4render.sha256_full_digest_equal(
+      ticket.expected_digest,
+      ticket.reply_digest,
+    ) {
+    return (
+      false,
+      "failed",
+      "DIGEST_MISMATCH",
+      "Worker reply artifact digest '" +
+      ticket.reply_digest +
+      "' does not match expected active digest '" +
+      ticket.expected_digest +
+      "'.",
+    )
+  }
+  if ticket.expected_clip.length() == 0 ||
+    ticket.reply_clip.length() == 0 ||
+    ticket.expected_clip != ticket.reply_clip {
+    return (
+      false,
+      "failed",
+      "CLIP_MISMATCH",
+      "Worker reply clip_id '" +
+      ticket.reply_clip +
+      "' does not match expected active clip_id '" +
+      ticket.expected_clip +
+      "'.",
+    )
+  }
+  (
+    true,
+    "passed",
+    "TICKET_ADMITTED",
+    "Worker reply matches active ticket, generation, revision, artifact digest, and clip ID.",
+  )
+}
+
+///|
+/// Settles a worker decode completion against active ticket/generation/revision
+/// AND expected artifact digest + expected clip ID (`R2-H03`).
+pub fn settle_worker_ticket_json(
+  active_ticket_id~ : Int,
+  active_gen~ : Int,
+  active_rev~ : Int,
+  reply_ticket_id~ : Int,
+  reply_gen~ : Int,
+  reply_rev~ : Int,
+  expected_digest~ : String,
+  reply_digest~ : String,
+  expected_clip~ : String,
+  reply_clip~ : String,
+) -> String {
+  let ticket : V4WorkerReplyTicket = {
+    active_ticket_id,
+    active_gen,
+    active_rev,
+    reply_ticket_id,
+    reply_gen,
+    reply_rev,
+    expected_digest,
+    reply_digest,
+    expected_clip,
+    reply_clip,
+  }
+  let (admitted, verdict, code, reason) = settle_worker_reply_ticket(ticket)
+  "{\"admitted\":" +
+  (if admitted { "true" } else { "false" }) +
+  ",\"verdict\":\"" +
+  json_escape(verdict) +
+  "\",\"code\":\"" +
+  json_escape(code) +
+  "\",\"reason\":\"" +
+  json_escape(reason) +
+  "\"}"
 }
 
 ///|

@@ -2,6 +2,28 @@
 /// JS ESM host-callable exports for `hoskinson/jenevelle/v4_publish/bridge`.
 
 ///|
+#external
+pub type BrowserPromise
+
+///|
+extern "js" fn js_promise_from_string_cb(
+  run : ((String) -> Unit) -> Unit,
+) -> BrowserPromise =
+  #|(run) => new Promise((resolve) => { run((res) => resolve(res)); })
+
+///|
+extern "js" fn js_promise_from_blob_cb(
+  run : ((Bytes) -> Unit, () -> Unit, (String) -> Unit) -> Unit,
+) -> BrowserPromise =
+  #|(run) => new Promise((resolve, reject) => {
+  #|  run(
+  #|    (bytes) => resolve(bytes),
+  #|    () => resolve(null),
+  #|    (err) => reject(new Error(err)),
+  #|  );
+  #|})
+
+///|
 #export_name("v4_bridge_admit_glb")
 pub fn v4_bridge_admit_glb(
   manifest_json : String,
@@ -93,4 +115,39 @@ pub fn v4_bridge_compare_admitted_glb_pair(
 #export_name("v4_bridge_sha256_bytes")
 pub fn v4_bridge_sha256_bytes(data : Bytes) -> String {
   sha256_bytes_hex(data)
+}
+
+///|
+#export_name("browser_publish_async")
+pub fn browser_publish_async(
+  params_json : String,
+  payload : Bytes,
+) -> BrowserPromise {
+  js_promise_from_string_cb(fn(resolve) {
+    browser_publish_cb(params_json, payload, resolve)
+  })
+}
+
+///|
+#export_name("browser_rollback_async")
+pub fn browser_rollback_async(params_json : String) -> BrowserPromise {
+  js_promise_from_string_cb(fn(resolve) {
+    browser_rollback_cb(params_json, resolve)
+  })
+}
+
+///|
+#export_name("browser_read_active_async")
+pub fn browser_read_active_async(opts_json : String) -> BrowserPromise {
+  js_promise_from_string_cb(fn(resolve) {
+    browser_read_active_cb(opts_json, resolve)
+  })
+}
+
+///|
+#export_name("browser_read_blob_async")
+pub fn browser_read_blob_async(opts_json : String) -> BrowserPromise {
+  js_promise_from_blob_cb(fn(on_found, on_missing, on_err) {
+    browser_read_blob_cb(opts_json, on_found, on_missing, on_err)
+  })
 }

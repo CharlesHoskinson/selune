@@ -422,3 +422,37 @@ test "RouteTable and Hydrator adopt SSR shell cleanly on TestHost" {
   )
   assert_true(hydrated is Ok(_))
 }
+
+///|
+test "R2-M01 unverified SSR defaults every candidate evidence and workbench row to unknown" {
+  // Negative control: calling render_route_document with no receipt JSON MUST NOT emit passed/proved
+  let read_unverified = render_route_document("/read", "midnight", "").unwrap()
+  assert_true(contains_ascii_ci(read_unverified, "data-verdict=\"unknown\""))
+  assert_false(contains_ascii_ci(read_unverified, "data-verdict=\"passed\""))
+  assert_false(contains_ascii_ci(read_unverified, "data-verdict=\"proved\""))
+  assert_false(contains_ascii_ci(read_unverified, "data-verdict=\"failed\""))
+
+  let operate_unverified = render_route_document("/operate", "midnight", "").unwrap()
+  // Note: operate includes compact inspector (no evidence tab badges rendered on panel 0)
+  // Every table row in #operate-candidate-table must be unknown when unverified
+  assert_true(contains_ascii_ci(operate_unverified, "id=\"operate-candidate-table\""))
+  let op_model = default_pinned_scene_model(surface=Operate)
+  for a in op_model.assets {
+    assert_eq(a.verdict, Unknown)
+  }
+  for ev in op_model.evidence {
+    assert_eq(ev.verdict, Unknown)
+  }
+
+  // Positive control: injecting digest-verified receipt JSON populates exact verified rows
+  let verified_json = "{\"evidence\":[{\"id\":\"EV-1\",\"requirement_id\":\"SWB4-001\",\"verdict\":\"proved\",\"scope\":\"L3 Lean4/Veil2 · spec/jenevelle_v4/receipt.json · verified\"},{\"id\":\"EV-2\",\"requirement_id\":\"SWB4-022\",\"verdict\":\"bogus_verdict\",\"scope\":\"unverified\"}],\"assets\":[{\"id\":\"asset-1\",\"label\":\"asymmetric_rig.glb\",\"kind\":\"skinned-glb\",\"cell_state\":\"Sealed\",\"verdict\":\"passed\"}]}"
+  let read_verified = render_route_document_with_evidence(
+    "/read",
+    "midnight",
+    "",
+    verified_json,
+  ).unwrap()
+  assert_true(contains_ascii_ci(read_verified, "data-verdict=\"proved\""))
+  // Unrecognized verdict string ("bogus_verdict") MUST stay unknown
+  assert_true(contains_ascii_ci(read_verified, "data-verdict=\"unknown\""))
+}

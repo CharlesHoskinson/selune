@@ -1,6 +1,7 @@
 import {
   "hoskinson/jenevelle/src" @web,
   "hoskinson/jenevelle/kit" @kit,
+  "moonbitlang/core/json",
 }
 
 options(

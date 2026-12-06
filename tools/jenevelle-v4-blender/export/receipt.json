@@ -1,10 +1,12 @@
 {
   "schema": "jenevelle-v4-receipt/1",
   "run_id": "jenevelle-v4-impl-20261206",
-  "task_id": "R2-N09-PUBLISH",
+  "task_id": "R3-N09-DURABILITY",
   "cell_id": "worker-09",
   "audit_findings_closed": [
-    "R1-H06"
+    "R1-H06",
+    "R2-C01",
+    "R2-H05"
   ],
   "capability": "gltf-export-and-validation",
   "requirements_covered": [
@@ -29,10 +31,6 @@
     "pipeline_script_sha256": "cd9588dc073284ddf5edf950b9bdcf8e28bd99741b3750fe669851c4fe1abfdc"
   },
   "commands_run": [
-    {
-      "command": "node tools/jenevelle-v4-blender/export/pipeline.mjs --write-profile",
-      "exit_code": 0
-    },
     {
       "command": "bash openspec/changes/jenevelle-v4/checks/requirement gltf-export-and-validation SWB4-221",
       "exit_code": 0
@@ -81,7 +79,7 @@
     },
     {
       "requirement": "SWB4-225",
-      "description": "R1-H06 closed: ACTUAL Blender 5.3.0 core_final.glb, N08 asymmetric_rig.glb, audited v4_gltf EXT_meshopt_compression GLB (0.0 diff), AND native Blender 5.3.0 libbf_intern_meshopt_bridge.so EXT_meshopt_compression GLB (43 compressed views, EXPONENTIAL/QUATERNION/TRIANGLES, sha256 24722619...) all admitted, decoded, clip-sampled, and compared against core inside compiled MoonBit hoskinson/jenevelle/v4_gltf (max_pos_diff=0.000488m, max_weight_diff=0, index_mismatches=0, max_pose_diff=0.000322m)",
+      "description": "R1-H06 preserved & verified: ACTUAL Blender 5.3.0 core_final.glb, N08 asymmetric_rig.glb, audited v4_gltf EXT_meshopt_compression GLB (0.0 diff), AND native Blender 5.3.0 libbf_intern_meshopt_bridge.so EXT_meshopt_compression GLB (43 compressed views, EXPONENTIAL/QUATERNION/TRIANGLES, sha256 24722619...) all admitted, decoded, clip-sampled, and compared against core inside compiled MoonBit hoskinson/jenevelle/v4_gltf (max_pos_diff=0.000488m, max_weight_diff=0, index_mismatches=0, max_pose_diff=0.000322m)",
       "verdict": "passed"
     }
   ],
@@ -150,8 +148,13 @@
     },
     {
       "path": "tools/jenevelle-v4-blender/export/durable_fs_store.mjs",
-      "bytes": 18606,
-      "sha256": "6f51e0702e136cb4c7cf547dcbdf1e8497787706cf00ab3a2bb3deec62255686"
+      "bytes": 34750,
+      "sha256": "a8e98901ed7f653e1a8e842d2cec0c3acbae8f39a8efc0cb33b31ad138e60ed5"
+    },
+    {
+      "path": "tools/jenevelle-v4-blender/export/test_compiled_browser_durable.mjs",
+      "bytes": 10467,
+      "sha256": "de39273044ca7b857b222ef65bff1e4d39d923d373606aafbb02f01fa7fcba90"
     },
     {
       "path": "tools/jenevelle-v4-blender/export/compare_paired_captures.mjs",

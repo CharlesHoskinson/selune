@@ -743,3 +743,430 @@ pub fn compare_admitted_glb_pair_json(
 pub fn sha256_bytes_hex(data : Bytes) -> String {
   @v4_publish.v4_sha256_bytes(data)
 }
+
+///|
+fn j_bool(m : Map[String, @json.Json], k : String, def : Bool) -> Bool {
+  match j_obj_get(m, k) {
+    Some(@json.Json::True) => true
+    Some(@json.Json::False) => false
+    _ => def
+  }
+}
+
+///|
+fn j_str_arr(m : Map[String, @json.Json], k : String) -> Array[String] {
+  let out : Array[String] = []
+  match j_obj_get(m, k) {
+    Some(@json.Json::Array(items)) =>
+      for item in items {
+        match item {
+          @json.Json::String(s) => out.push(s)
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  out
+}
+
+///|
+fn encode_browser_active_ref_json(r : @v4_publish.ActiveAssetReference) -> @json.Json {
+  let obj : Map[String, @json.Json] = Map([
+    ("revision", @json.Json::number(r.revision.to_double())),
+    ("epoch", @json.Json::number(r.epoch.to_double())),
+    ("scene_revision", @json.Json::number(r.scene_revision.to_double())),
+    ("artifact_digest", @json.Json::string(r.artifact_digest)),
+    ("validation_digest", @json.Json::string(r.validation_digest)),
+    ("namespace_key", @json.Json::string(r.namespace_key)),
+    (
+      "opfs_filename",
+      @json.Json::string(@v4_publish.v4_browser_opfs_filename(r.artifact_digest)),
+    ),
+    (
+      "restored_from_revision",
+      match r.restored_from_revision {
+        Some(prev) => @json.Json::number(prev.to_double())
+        None => @json.Json::null()
+      },
+    ),
+  ])
+  @json.Json::object(obj)
+}
+
+///|
+fn encode_publish_error_json(err : @v4_publish.PublishError) -> String {
+  let obj : Map[String, @json.Json] = Map([
+    ("ok", @json.Json::boolean(false)),
+    ("verdict", @json.Json::string("failed")),
+    ("error", @json.Json::string(@debug.to_string(err))),
+  ])
+  match err {
+    @v4_publish.RevisionConflict(expected~, actual~) => {
+      obj["code"] = @json.Json::string("CAS_CONFLICT")
+      obj["expected_base"] = @json.Json::number(expected.to_double())
+      obj["observed_base"] = @json.Json::number(actual.to_double())
+    }
+    @v4_publish.RevisionExhausted(cur) => {
+      obj["code"] = @json.Json::string("REVISION_EXHAUSTED")
+      obj["observed_base"] = @json.Json::number(cur.to_double())
+    }
+    @v4_publish.UnvalidatedArtifact(_) =>
+      obj["code"] = @json.Json::string("UNVALIDATED_ARTIFACT")
+    @v4_publish.DigestMismatch(..) =>
+      obj["code"] = @json.Json::string("DIGEST_MISMATCH")
+    @v4_publish.ValidationDigestMismatch(..) =>
+      obj["code"] = @json.Json::string("VALIDATION_DIGEST_MISMATCH")
+    @v4_publish.SceneRevisionMismatch(..) =>
+      obj["code"] = @json.Json::string("SCENE_REVISION_MISMATCH")
+    @v4_publish.ExtensionProfileRejected(_) =>
+      obj["code"] = @json.Json::string("EXTENSION_PROFILE_REJECTED")
+    @v4_publish.StorageAuthorityUnavailable(_) =>
+      obj["code"] = @json.Json::string("STORAGE_UNAVAILABLE")
+    @v4_publish.BlobWriteFailed(_) =>
+      obj["code"] = @json.Json::string("OPFS_WRITE_FAILED")
+    @v4_publish.ReadbackVerificationFailed(..) =>
+      obj["code"] = @json.Json::string("READBACK_MISMATCH")
+    @v4_publish.CommitInterrupted(_) =>
+      obj["code"] = @json.Json::string("COMMIT_INTERRUPTED")
+    @v4_publish.MetadataCommitFailed(_) =>
+      obj["code"] = @json.Json::string("METADATA_COMMIT_FAILED")
+    @v4_publish.RollbackAuthorityStale(..) =>
+      obj["code"] = @json.Json::string("ROLLBACK_AUTHORITY_STALE")
+    @v4_publish.RollbackArtifactMissing(_) =>
+      obj["code"] = @json.Json::string("ROLLBACK_ARTIFACT_MISSING")
+    @v4_publish.NonMonotonicRollbackRejected(..) =>
+      obj["code"] = @json.Json::string("NON_MONOTONIC_ROLLBACK")
+  }
+  @json.Json::object(obj).stringify()
+}
+
+///|
+fn parse_json_obj_or_empty(raw : String) -> Map[String, @json.Json] {
+  if raw == "" {
+    return Map([])
+  }
+  let parsed = try @json.parse(raw) catch {
+    _ => return Map([])
+  } noraise {
+    v => v
+  }
+  match parsed {
+    @json.Json::Object(o) => o
+    _ => Map([])
+  }
+}
+
+///|
+fn verdict_from_str(s : String) -> @v4_publish.EvidenceVerdict {
+  match s {
+    "proved" => @v4_publish.Proved
+    "passed" => @v4_publish.Passed
+    "failed" => @v4_publish.Failed
+    "disproved" => @v4_publish.Disproved
+    "counterexample" => @v4_publish.Counterexample
+    "timeout" => @v4_publish.Timeout
+    "unknown" => @v4_publish.Unknown
+    "unsupported" => @v4_publish.Unsupported
+    "cancelled" => @v4_publish.Cancelled
+    "tool-error" => @v4_publish.ToolError
+    _ => @v4_publish.Unknown
+  }
+}
+
+///|
+/// Asynchronous browser publication callback entrypoint backed by compiled MoonBit
+/// `BrowserDurablePublisher::publish_async` (real OPFS + real IndexedDB `ThenStep` CAS).
+pub fn browser_publish_cb(
+  params_json : String,
+  payload : Bytes,
+  on_done : (String) -> Unit,
+) -> Unit {
+  let m = parse_json_obj_or_empty(params_json)
+  let db_name = j_str(m, "db_name", @v4_publish.V4_ASSETS_IDB_NAME)
+  let opfs_dir = j_str(m, "opfs_dir", @v4_publish.V4_BROWSER_OPFS_DIR)
+  let ceiling = j_int(m, "revision_ceiling", @v4_publish.V4_DEFAULT_REVISION_CEILING)
+  let epoch = j_int(m, "epoch", 1)
+  let scene_revision = j_int(m, "scene_revision", 1)
+  let expected_base = j_int(
+    m,
+    "expected_base_revision",
+    j_int(m, "expectedBase", 0),
+  )
+  let actual_sha = @v4_publish.v4_sha256_bytes(payload)
+  let manifest_glb_sha = j_str(
+    m,
+    "glb_sha256",
+    j_str(m, "payload_sha256", actual_sha),
+  )
+  let validation_sha = j_str(
+    m,
+    "validation_sha256",
+    j_str(m, "validation_digest", ""),
+  )
+  let evidence_payload_sha = j_str(
+    m,
+    "evidence_payload_sha256",
+    manifest_glb_sha,
+  )
+  let evidence_report_sha = j_str(
+    m,
+    "evidence_report_sha256",
+    validation_sha,
+  )
+  let evidence_scene_rev = j_int(m, "evidence_scene_revision", scene_revision)
+  let evidence_verdict = verdict_from_str(
+    j_str(m, "validation_verdict", "passed"),
+  )
+  let evidence_errors = j_int(m, "validation_error_count", 0)
+  let clip_id = j_str(m, "clip_id", "walk_cycle_01")
+  let profile_id = j_str(m, "profile_id", "jenevelle-v4-core-1.0")
+  let exts_used = j_str_arr(m, "extensions_used")
+  let exts_req = j_str_arr(m, "extensions_required")
+  let loader_exts = j_str_arr(m, "loader_declared_extensions")
+
+  let manifest : @v4_publish.ArtifactManifest = {
+    scene_revision,
+    source_scene_digest: j_str(m, "source_scene_digest", "sha256:" + actual_sha),
+    glb_sha256: manifest_glb_sha,
+    validation_sha256: validation_sha,
+    extension_profile: {
+      profile_id,
+      extensions_used: exts_used,
+      extensions_required: exts_req,
+    },
+    clip_map: [
+      {
+        clip_id,
+        gltf_animation_index: 0,
+        slot_identifier: "OBRigPrimary",
+        display_name: clip_id,
+        duration_s: 1.0,
+        sample_rate: { frame_num: 24, rate_den: 1 },
+        interpolation: "LINEAR",
+      },
+    ],
+    duration_s: 1.0,
+    sample_rate: { frame_num: 24, rate_den: 1 },
+    tool_digests: {
+      blender_version: "5.3.0",
+      blender_sha256: j_str(
+        m,
+        "blender_sha256",
+        "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+      ),
+      gltf_validator_version: "2.0.0-dev.3.10",
+      gltf_validator_sha256: j_str(
+        m,
+        "gltf_validator_sha256",
+        "b73a7b2d455ac217567725138b46d826a13d7d1bb0c88c15f7c571bfb349298c",
+      ),
+      exporter_script_sha256: j_str(
+        m,
+        "exporter_script_sha256",
+        "d21c00957968ecd7c92a1a58ec74ecadf98329879d3215455a9cf21d40e86d49",
+      ),
+      export_profile_sha256: j_str(
+        m,
+        "export_profile_sha256",
+        "814d540460cbc3ceaae4f5fdaa4bed82bcfd0f20ce6acf08ae5a3e4d19f87557",
+      ),
+    },
+  }
+  let validation : @v4_publish.ValidationEvidence = {
+    scene_revision: evidence_scene_rev,
+    payload_sha256: evidence_payload_sha,
+    report_sha256: evidence_report_sha,
+    validator_version: "2.0.0-dev.3.10",
+    error_count: evidence_errors,
+    warning_count: 0,
+    verdict: evidence_verdict,
+  }
+  let candidate : @v4_publish.PublishCandidate = {
+    manifest,
+    payload,
+    validation,
+    expected_base_revision: expected_base,
+    loader_declared_extensions: loader_exts,
+  }
+
+  let publisher = @v4_publish.BrowserDurablePublisher::new(
+    db_name~,
+    opfs_dir~,
+    revision_ceiling=ceiling,
+    epoch~,
+  )
+  publisher.publish_async(candidate, fn(res) {
+    match res {
+      Ok(active_ref) =>
+        on_done(
+          @json.Json::object(
+            Map([
+              ("ok", @json.Json::boolean(true)),
+              ("verdict", @json.Json::string("passed")),
+              ("revision", @json.Json::number(active_ref.revision.to_double())),
+              (
+                "scene_revision",
+                @json.Json::number(active_ref.scene_revision.to_double()),
+              ),
+              (
+                "artifact_digest",
+                @json.Json::string(active_ref.artifact_digest),
+              ),
+              (
+                "validation_digest",
+                @json.Json::string(active_ref.validation_digest),
+              ),
+              ("namespace_key", @json.Json::string(active_ref.namespace_key)),
+              (
+                "opfs_filename",
+                @json.Json::string(
+                  @v4_publish.v4_browser_opfs_filename(
+                    active_ref.artifact_digest,
+                  ),
+                ),
+              ),
+              ("record", encode_browser_active_ref_json(active_ref)),
+            ]),
+          ).stringify(),
+        )
+      Err(err) => on_done(encode_publish_error_json(err))
+    }
+  })
+}
+
+///|
+/// Asynchronous browser monotonic rollback callback entrypoint (`SWB4-246`, `R2-H01`).
+pub fn browser_rollback_cb(
+  params_json : String,
+  on_done : (String) -> Unit,
+) -> Unit {
+  let m = parse_json_obj_or_empty(params_json)
+  let db_name = j_str(m, "db_name", @v4_publish.V4_ASSETS_IDB_NAME)
+  let opfs_dir = j_str(m, "opfs_dir", @v4_publish.V4_BROWSER_OPFS_DIR)
+  let ceiling = j_int(m, "revision_ceiling", @v4_publish.V4_DEFAULT_REVISION_CEILING)
+  let epoch = j_int(m, "epoch", 1)
+  let target_digest = j_str(m, "target_digest", "")
+  let expected_base = j_int(
+    m,
+    "expected_base_revision",
+    j_int(m, "expectedBase", 0),
+  )
+  let authority : @v4_publish.RollbackAuthority = {
+    actor_id: j_str(m, "actor_id", "browser-operator"),
+    epoch: j_int(m, "authority_epoch", epoch),
+    authorized: j_bool(m, "authorized", true),
+  }
+
+  let publisher = @v4_publish.BrowserDurablePublisher::new(
+    db_name~,
+    opfs_dir~,
+    revision_ceiling=ceiling,
+    epoch~,
+  )
+  publisher.rollback_async(target_digest, expected_base, authority, fn(res) {
+    match res {
+      Ok(active_ref) =>
+        on_done(
+          @json.Json::object(
+            Map([
+              ("ok", @json.Json::boolean(true)),
+              ("verdict", @json.Json::string("passed")),
+              ("revision", @json.Json::number(active_ref.revision.to_double())),
+              (
+                "artifact_digest",
+                @json.Json::string(active_ref.artifact_digest),
+              ),
+              (
+                "restored_from_revision",
+                match active_ref.restored_from_revision {
+                  Some(prev) => @json.Json::number(prev.to_double())
+                  None => @json.Json::null()
+                },
+              ),
+              ("record", encode_browser_active_ref_json(active_ref)),
+            ]),
+          ).stringify(),
+        )
+      Err(err) => on_done(encode_publish_error_json(err))
+    }
+  })
+}
+
+///|
+/// Asynchronous browser durable active-revision reader callback entrypoint (`R2-H01`).
+pub fn browser_read_active_cb(
+  opts_json : String,
+  on_done : (String) -> Unit,
+) -> Unit {
+  let m = parse_json_obj_or_empty(opts_json)
+  let db_name = j_str(m, "db_name", @v4_publish.V4_ASSETS_IDB_NAME)
+  let opfs_dir = j_str(m, "opfs_dir", @v4_publish.V4_BROWSER_OPFS_DIR)
+  let ceiling = j_int(m, "revision_ceiling", @v4_publish.V4_DEFAULT_REVISION_CEILING)
+  let publisher = @v4_publish.BrowserDurablePublisher::new(
+    db_name~,
+    opfs_dir~,
+    revision_ceiling=ceiling,
+  )
+  publisher.read_active_async(fn(res) {
+    match res {
+      Ok(Some(active_ref)) =>
+        on_done(
+          @json.Json::object(
+            Map([
+              ("ok", @json.Json::boolean(true)),
+              ("active", encode_browser_active_ref_json(active_ref)),
+            ]),
+          ).stringify(),
+        )
+      Ok(None) =>
+        on_done(
+          @json.Json::object(
+            Map([
+              ("ok", @json.Json::boolean(true)),
+              ("active", @json.Json::null()),
+            ]),
+          ).stringify(),
+        )
+      Err(err) => on_done(encode_publish_error_json(err))
+    }
+  })
+}
+
+///|
+/// Asynchronous browser durable OPFS blob reader callback entrypoint (`R2-H01`).
+/// If `digest` is provided, reads that OPFS blob and verifies its SHA-256; otherwise
+/// reads the current active revision from IndexedDB and verifies its OPFS blob.
+pub fn browser_read_blob_cb(
+  opts_json : String,
+  on_found : (Bytes) -> Unit,
+  on_missing : () -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit {
+  let m = parse_json_obj_or_empty(opts_json)
+  let db_name = j_str(m, "db_name", @v4_publish.V4_ASSETS_IDB_NAME)
+  let opfs_dir = j_str(m, "opfs_dir", @v4_publish.V4_BROWSER_OPFS_DIR)
+  let ceiling = j_int(m, "revision_ceiling", @v4_publish.V4_DEFAULT_REVISION_CEILING)
+  let digest = j_str(m, "digest", "")
+  let publisher = @v4_publish.BrowserDurablePublisher::new(
+    db_name~,
+    opfs_dir~,
+    revision_ceiling=ceiling,
+  )
+  if digest != "" {
+    publisher.read_blob_async(digest, fn(res) {
+      match res {
+        Ok(Some(bytes)) => on_found(bytes)
+        Ok(None) => on_missing()
+        Err(err) => on_err(@debug.to_string(err))
+      }
+    })
+  } else {
+    publisher.read_active_payload_async(fn(res) {
+      match res {
+        Ok(Some((_, bytes))) => on_found(bytes)
+        Ok(None) => on_missing()
+        Err(err) => on_err(@debug.to_string(err))
+      }
+    })
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "schema": "jenevelle-v4-coordinator-summary/1",
+  "run_id": "jenevelle-v4-impl-20261206",
+  "candidate_label": "RC1",
+  "integration_root": "/home/charl/code/jenevelle-threejs/v4-integration",
+  "branch": "jenevelle-v4-rc1",
+  "base_commit": "88eef0a823407691c1a20fa551b6a4dfcdf6ca2b",
+  "commit_sha": "ed8495c0bc1aa73f46a584754c4e1aef15c41ed2",
+  "tree_sha": "34e76415b838f829b9952393a0e639cde58b5d00",
+  "upstream_selune_clean": true,
+  "coordinator_direct_edits": 0,
+  "warden_tick3_verdict": "passed",
+  "warden_tick3_counts": { "critical": 0, "high": 0, "medium": 0 },
+  "acceptance_sweep": {
+    "verdict": "passed",
+    "evidence_tier": "L0",
+    "passed": 74,
+    "failed": 0,
+    "total": 74,
+    "log_path": "/home/charl/code/jenevelle-threejs/v4-integration/receipts/rc1-74req-sweep-v2.log",
+    "log_sha256": "42dc16de42650f0d7c9a3630aff03aaf091ae92b11fb89e908b1f5bb5151f89e"
+  },
+  "moonbit_formal_v3_battery": {
+    "verdict": "passed",
+    "exit_code": 0,
+    "log_path": "/home/charl/code/jenevelle-threejs/v4-integration/receipts/rc1-moonbit-formal-v3.log",
+    "log_sha256": "cb9a42fb3db9a16ec060c8bfd6e397533fc5b6ab5a536acfdbf460c4dbafb027",
+    "v4_packages_checked_and_tested": [
+      "v4_bench", "v4_scene", "v4_render", "v4_proofs",
+      "v4_gltf", "v4_review", "v4_publish", "v4_browser"
+    ],
+    "v3_regression_packages": [
+      "opfs", "worker", "webgl2", "wasm_bridge/arena", "proofs"
+    ],
+    "formal_summary": {
+      "quint_models": 14,
+      "quint_strict_mutants_counterexample": 31,
+      "moon_prove_dual_prelude_kernels": 24,
+      "lean4_total_decls": 151,
+      "lean4_exported_theorems": 44,
+      "lean4_sorry_count": 0,
+      "lean4_max_axiom": "propext",
+      "mars_rows_total": 106,
+      "mars_coverage": "74/74",
+      "mars_model_proved_l3": 14,
+      "mars_implementation_proved_l3": 16,
+      "mars_implementation_open_l0": 50,
+      "mars_release_ready": false
+    }
+  },
+  "worker_receipts": {
+    "N01_bench": {
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle/v4_bench/receipt.json",
+      "sha256": "841c0ba2dad8ba345b4399ea5286735fb241b76d8ee2c67bc38adc3a4f552f08",
+      "evidence_tier": "L0",
+      "verdict": "passed"
+    },
+    "N02_scene": {
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle/v4_scene/receipt.json",
+      "sha256": "5c22517461db356775228ecaf0ef6487f3af65181201884be5f6af0cf71b35ed",
+      "evidence_tier": "L0",
+      "verdict": "passed"
+    },
+    "N03_render": {
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle/v4_render/receipt.json",
+      "sha256": "4b04fd02c2b36fd07264400afe840ddaa89fc3194c4e31aba2383b6699c24335",
+      "evidence_tier": "L0",
+      "verdict": "passed"
+    },
+    "N04_formal": {
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/spec/jenevelle_v4/receipt.json",
+      "sha256": "3b90a8fdfef00d1f5db7beabf523410c4daaf04e5353173c70fd57f1a14696c2",
+      "evidence_tier": "L3",
+      "verdict": "proved"
+    },
+    "N05_gltf": {
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle/v4_gltf/receipt.json",
+      "sha256": "99a4cb82e9f220be3c08bad02f5aa584b76edd4ce0a2123ea6ad7def9c21de64",
+      "evidence_tier": "L0",
+      "verdict": "passed"
+    },
+    "N06_skills": {
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/skills/jenevelle-v4/receipt.json",
+      "sha256": "3d643c9c4b1fe7cd9fa2bcba164b1e89ff19cd7779365b1a36d5762fd905b80e",
+      "evidence_tier": "L0",
+      "verdict": "passed"
+    },
+    "N07_review": {
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle/v4_review/receipt.json",
+      "sha256": "235246fd47105124c811d24b0104363d764a0113d712f3ece88d99afcd546c3a",
+      "evidence_tier": "L0",
+      "verdict": "passed"
+    },
+    "N08_blender_jobs": {
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-blender/jobs/receipt.json",
+      "sha256": "c14bba35784cf3aa37d1375c572ba06e9d35a699751a7a23c2a7b0e8ef6312d4",
+      "evidence_tier": "L0",
+      "verdict": "passed"
+    },
+    "N09_blender_export": {
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-blender/export/receipt.json",
+      "sha256": "3ed0d9e338d886f7672be88bd98b277541d9f74c038c3f975e4a79a5a7e245fd",
+      "evidence_tier": "L0",
+      "verdict": "passed"
+    },
+    "N09_publish": {
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle/v4_publish/receipt.json",
+      "sha256": "5d0d5fe5621abb492c96e567cf8bf76cb731c781f08329c39cd2a1f294935d5a",
+      "evidence_tier": "L0",
+      "verdict": "passed"
+    },
+    "N10_browser": {
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle/v4_browser/receipt.json",
+      "sha256": "30583d32e470056da07111148a9ea3b5f37b9c9495998742433ceb4c18456a42",
+      "evidence_tier": "L0",
+      "verdict": "passed"
+    },
+    "N10_visual_qa": {
+      "path": "/home/charl/code/jenevelle-threejs/v4-integration/target/visual-qa/receipt.json",
+      "sha256": "be358fe5723d14f6e9cef329e9bd031e19695815f391a68d8b6b2aaafe27d27b",
+      "evidence_tier": "L0",
+      "verdict": "passed"
+    }
+  }
+}

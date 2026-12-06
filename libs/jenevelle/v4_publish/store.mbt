@@ -626,8 +626,11 @@ fn decode_history_entry_json(
 }
 
 ///|
-/// Durable OPFS + IndexedDB asset store handle backed by an injected
-/// `SharedOpfsAssetNamespace` and `@idb.IndexedDbPort`.
+/// Synchronous fixture/harness durable store backed by an injected
+/// `SharedOpfsAssetNamespace` and `@idb.IndexedDbPort` (used for cross-target
+/// `js`/`native`/`wasm-gc` unit & fault-injection suites).
+/// Production browser durability uses the asynchronous `BrowserDurablePublisher`
+/// (`browser_durable.mbt`) over real browser OPFS + async `@idb.BrowserIndexedDb`.
 pub struct DurableIdbOpfsStore[P] {
   priv idb_port : P
   priv opfs_ns : SharedOpfsAssetNamespace
@@ -660,22 +663,6 @@ pub fn[P : @idb.IndexedDbPort] DurableIdbOpfsStore::new(
     abort_next_idb_tx: abort_hook,
     transcript_counter,
   }
-}
-
-///|
-/// Production browser authority constructor bound to `@idb.BrowserIndexedDb`
-/// and an isolated `v4_assets` namespace.
-pub fn DurableIdbOpfsStore::new_browser(
-  client_id? : String = "v4-browser-publisher",
-  authority? : @opfs.StorageAuthority = @opfs.OpfsAuthority,
-  revision_ceiling? : Int = V4_DEFAULT_REVISION_CEILING,
-) -> DurableIdbOpfsStore[@idb.BrowserIndexedDb] {
-  let idb_port = @idb.BrowserIndexedDb::new(
-    client_id~,
-    revision_limit=revision_ceiling,
-  )
-  let opfs_ns = SharedOpfsAssetNamespace::new()
-  DurableIdbOpfsStore::new(idb_port, opfs_ns, authority~, revision_ceiling~)
 }
 
 ///|

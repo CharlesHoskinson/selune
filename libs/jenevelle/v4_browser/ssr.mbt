@@ -212,50 +212,36 @@ pub fn default_pinned_scene_model(
     input_id=Some("input-revision-digest"),
     error_id=Some("error-revision-digest"),
   )
+  // Default ALL Live Candidate Artifact Ledger rows strictly to `unknown` / `Created` (R2-M01).
+  // Verified on-disk receipts keyed to the running tree MUST be injected via `apply_verified_evidence_json`.
   let assets : Array[AssetRow] = []
-  let cell_states : Array[LunarCellState] = [
-    Created,
-    Running,
-    Submitted,
-    Abandoned,
-    Sealed,
-    Reclaimed,
+  let default_candidates : Array[(String, String)] = [
+    ("asymmetric_rig.glb", "skinned-glb"),
+    ("asymmetric_rig_meta.json", "blender-meta"),
+    ("v4_runtime.wasm", "wasm-gc-module"),
+    ("v4_browser_bridge.mjs", "moonbit-bridge"),
+    ("spec/jenevelle_v4/receipt.json", "formal-receipt"),
+    ("libs/jenevelle/v4_bench/receipt.json", "bench-receipt"),
+    ("libs/jenevelle/v4_gltf/receipt.json", "gltf-receipt"),
+    ("libs/jenevelle/v4_publish/receipt.json", "publish-receipt"),
+    ("tools/jenevelle-v4-blender/export/receipt.json", "blender-receipt"),
+    ("webgpu_native_device_evidence", "gpu-probe"),
   ]
   for i = 0; i < 64; i = i + 1 {
-    let (lbl, kind_str, verdict_val, cell_st) = if i == 0 {
-      ("asymmetric_rig.glb", "skinned-glb", Passed, Sealed)
-    } else if i == 1 {
-      ("asymmetric_rig_meta.json", "blender-meta", Passed, Sealed)
-    } else if i == 2 {
-      ("v4_runtime.wasm", "wasm-gc-module", Passed, Sealed)
-    } else if i == 3 {
-      ("v4_browser_bridge.mjs", "moonbit-bridge", Passed, Sealed)
-    } else if i == 4 {
-      ("malformed_required_ext.glb", "d5-neg-control", Failed, Abandoned)
-    } else if i == 5 {
-      ("stale_ticket_reply.pkt", "d5-stale-control", Counterexample, Abandoned)
-    } else if i == 6 {
-      ("webgpu_headless_probe", "gpu-probe", Unsupported, Reclaimed)
-    } else if i == 7 {
-      ("swb4_022_impl_refinement", "mars-impl-open", Unknown, Running)
-    } else if i == 8 {
-      ("swb4_001_quint_model", "mars-model-row", Proved, Submitted)
-    } else if i == 9 {
-      ("opfs_idb_reload_cas", "browser-durability", Passed, Sealed)
+    let (lbl, kind_str) = if i < default_candidates.length() {
+      default_candidates[i]
     } else {
       (
-        "rig_track_" + (i + 1).to_string() + ".glb",
+        "candidate_track_" + (i + 1).to_string(),
         if i % 3 == 0 { "skinned-mesh" } else if i % 3 == 1 { "animation-clip" } else { "contact-sheet" },
-        if i % 2 == 0 { Passed } else { Unknown },
-        cell_states[i % cell_states.length()],
       )
     }
     assets.push({
       id: "asset-" + (i + 1).to_string(),
       label: lbl,
       kind: kind_str,
-      cell_state: cell_st,
-      verdict: verdict_val,
+      cell_state: Created,
+      verdict: Unknown,
     })
   }
   let asset_list = match
@@ -263,18 +249,18 @@ pub fn default_pinned_scene_model(
     Ok(vl) => vl
     Err(_) => abort("valid virtual list parameters")
   }
-  // Honest Live Candidate Evidence rows (never falsely claiming L3 kernel proof for reopened impl rows)
+  // Default ALL Live Candidate Evidence rows strictly to `unknown` until verified
+  // on-disk receipts keyed to the running tree & artifact digests are supplied (R2-M01).
+  let unverified_scope = "unverified · no digest-matched receipt supplied"
   let evidence : Array[EvidenceRecord] = [
-    { id: "EV-01", requirement_id: "SWB4-029", verdict: Passed, scope: "L0 empirical · browser SSR" },
-    { id: "EV-02", requirement_id: "SWB4-030", verdict: Passed, scope: "L0 empirical · progressive boot" },
-    { id: "EV-03", requirement_id: "SWB4-031", verdict: Passed, scope: "L0 empirical · keyboard parity" },
-    { id: "EV-04", requirement_id: "SWB4-033", verdict: Passed, scope: "L0 empirical · MD3 contrast" },
-    { id: "EV-05", requirement_id: "SWB4-034", verdict: Passed, scope: "L0 empirical · 48px touch floor" },
-    { id: "EV-06", requirement_id: "SWB4-036", verdict: Passed, scope: "L0 empirical · surface actions" },
-    { id: "EV-07", requirement_id: "SWB4-037", verdict: Passed, scope: "L0 empirical · strict CSP" },
-    { id: "EV-08", requirement_id: "SWB4-039", verdict: Passed, scope: "L0 empirical · evidence badges" },
-    { id: "EV-09", requirement_id: "SWB4-001", verdict: Proved, scope: "L3 Quint model-proved · code row open" },
-    { id: "EV-10", requirement_id: "SWB4-022", verdict: Unknown, scope: "L0/L3 reopened · R1 impl scope pending" },
+    { id: "EV-01", requirement_id: "SWB4-001", verdict: Unknown, scope: unverified_scope },
+    { id: "EV-02", requirement_id: "SWB4-022", verdict: Unknown, scope: unverified_scope },
+    { id: "EV-03", requirement_id: "SWB4-029", verdict: Unknown, scope: unverified_scope },
+    { id: "EV-04", requirement_id: "SWB4-030", verdict: Unknown, scope: unverified_scope },
+    { id: "EV-05", requirement_id: "SWB4-041", verdict: Unknown, scope: unverified_scope },
+    { id: "EV-06", requirement_id: "SWB4-062", verdict: Unknown, scope: unverified_scope },
+    { id: "EV-07", requirement_id: "SWB4-242", verdict: Unknown, scope: unverified_scope },
+    { id: "EV-08", requirement_id: "SWB4-245", verdict: Unknown, scope: unverified_scope },
   ]
   {
     scene_id: "asymmetric_rig",
@@ -692,19 +678,24 @@ fn render_inspector(
     attrs=panel1_attrs,
     children=[
       @web.vel("h2", attrs=[("class", "jv-panel-heading")], children=[
-        @web.vtext("Verdict Vocabulary Reference (illustrative · 10-value lattice)"),
+        @web.vtext("Verdict Vocabulary Demonstration (fixed showcase — 10-value lattice)"),
+      ]),
+      @web.vel("p", children=[
+        @web.vtext(
+          "Fixed demonstration showcase of all ten non-upgradable verdict states (not live candidate status).",
+        ),
       ]),
       @web.vel(
         "ul",
         attrs=[
           ("class", "jv-badge-grid"),
           ("id", "evidence-badge-catalog"),
-          ("data-evidence-kind", "illustrative-vocabulary-reference"),
+          ("data-evidence-kind", "demonstration-vocabulary-showcase"),
         ],
         children=vocab_badge_items,
       ),
       @web.vel("h3", attrs=[("class", "jv-panel-heading")], children=[
-        @web.vtext("Live Candidate Artifact Ledger"),
+        @web.vtext("Live Candidate Artifact Ledger (receipt-verified)"),
       ]),
       @web.vel("div", attrs=vlist_attrs, children=vlist_rows),
     ],
@@ -1451,7 +1442,7 @@ fn render_operate_surface(model : ShellModel) -> @web.VNode[ShellMsg] {
                 children=[
                   @web.vel(
                     "table",
-                    attrs=[("class", "jv-table")],
+                    attrs=[("class", "jv-table"), ("id", "operate-candidate-table"), ("data-evidence-kind", "live-receipt-backed")],
                     children=[
                       @web.vel(
                         "thead",
@@ -1545,7 +1536,7 @@ fn render_read_surface(model : ShellModel) -> @web.VNode[ShellMsg] {
           @web.vel("h2", children=[@web.vtext("Live Candidate Evidence Traceability")]),
           @web.vel("p", children=[
             @web.vtext(
-              "Rows below reflect verified candidate status only; reopened implementation proofs stay marked unknown until clean-tree kernel refinement lands.",
+              "Rows below are populated strictly from digest-verified on-disk receipts keyed to the running tree; any unverified, missing, or stale entry renders unknown.",
             ),
           ]),
           @web.vel(
@@ -1554,7 +1545,7 @@ fn render_read_surface(model : ShellModel) -> @web.VNode[ShellMsg] {
             children=[
               @web.vel(
                 "table",
-                attrs=[("class", "jv-table")],
+                attrs=[("class", "jv-table"), ("id", "live-candidate-evidence-table"), ("data-evidence-kind", "live-receipt-backed")],
                 children=[
                   @web.vel(
                     "thead",
@@ -1670,36 +1661,192 @@ pub fn render_shell_vnode(model : ShellModel) -> @web.VNode[ShellMsg] {
 }
 
 ///|
+fn parse_lunar_cell_state(raw : String) -> LunarCellState {
+  match raw {
+    "Running" => Running
+    "Submitted" => Submitted
+    "Abandoned" => Abandoned
+    "Sealed" => Sealed
+    "Reclaimed" => Reclaimed
+    _ => Created
+  }
+}
+
+///|
+fn json_field_string(obj : Map[String, Json], key : String, fallback : String) -> String {
+  match obj.get(key) {
+    Some(String(s)) => s
+    _ => fallback
+  }
+}
+
+///|
+fn escape_json_str(s : String) -> String {
+  let buf = StringBuilder()
+  for i = 0; i < s.length(); i = i + 1 {
+    let cu = s.code_unit_at(i).to_int()
+    if cu == 34 {
+      buf.write_string("\\\"")
+    } else if cu == 92 {
+      buf.write_string("\\\\")
+    } else if cu == 10 {
+      buf.write_string("\\n")
+    } else if cu == 13 {
+      buf.write_string("\\r")
+    } else if cu == 9 {
+      buf.write_string("\\t")
+    } else {
+      buf.write_char(Int::unsafe_to_char(cu))
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// Applies digest-verified live candidate evidence JSON to a `ShellModel` (`R2-M01`).
+/// When `live_evidence_json` is empty, invalid, or omits rows, EVERY candidate row
+/// strictly remains `Unknown` (never hard-coded `Passed` or `Proved`).
+pub fn apply_verified_evidence_json(
+  model : ShellModel,
+  live_evidence_json : String,
+) -> ShellModel {
+  if live_evidence_json.length() == 0 {
+    return model
+  }
+  let parsed = @json.parse(live_evidence_json, reject_duplicate_keys=true) catch {
+    _ => return model
+  }
+  let root = match parsed {
+    Object(m) => m
+    _ => return model
+  }
+  let next_evidence : Array[EvidenceRecord] = match root.get("evidence") {
+    Some(Array(items)) =>
+      if items.length() == 0 {
+        model.evidence
+      } else {
+        let out : Array[EvidenceRecord] = []
+        for idx = 0; idx < items.length(); idx = idx + 1 {
+          match items[idx] {
+            Object(em) => {
+              let id = json_field_string(em, "id", "EV-" + (idx + 1).to_string())
+              let req = json_field_string(em, "requirement_id", "SWB4-UNBOUND")
+              let verdict_raw = json_field_string(em, "verdict", "unknown")
+              let verdict = match EvidenceVerdict::parse(verdict_raw) {
+                Some(v) => v
+                None => Unknown
+              }
+              let scope = json_field_string(
+                em,
+                "scope",
+                "unverified · missing receipt scope",
+              )
+              out.push({ id, requirement_id: req, verdict, scope })
+            }
+            _ => ()
+          }
+        }
+        if out.length() > 0 { out } else { model.evidence }
+      }
+    _ => model.evidence
+  }
+  let next_assets : Array[AssetRow] = match root.get("assets") {
+    Some(Array(items)) =>
+      if items.length() == 0 {
+        model.assets
+      } else {
+        let out : Array[AssetRow] = []
+        for idx = 0; idx < items.length(); idx = idx + 1 {
+          match items[idx] {
+            Object(am) => {
+              let id = json_field_string(am, "id", "asset-" + (idx + 1).to_string())
+              let label = json_field_string(am, "label", "candidate_" + (idx + 1).to_string())
+              let kind = json_field_string(am, "kind", "artifact")
+              let cell_state = parse_lunar_cell_state(
+                json_field_string(am, "cell_state", "Created"),
+              )
+              let verdict = match
+                EvidenceVerdict::parse(json_field_string(am, "verdict", "unknown")) {
+                Some(v) => v
+                None => Unknown
+              }
+              out.push({ id, label, kind, cell_state, verdict })
+            }
+            _ => ()
+          }
+        }
+        // Pad to 64 rows for virtual-list scrolling, strictly `Unknown` / `Created`
+        for j = out.length(); j < 64; j = j + 1 {
+          out.push({
+            id: "asset-" + (j + 1).to_string(),
+            label: "unverified_slot_" + (j + 1).to_string(),
+            kind: "unverified-slot",
+            cell_state: Created,
+            verdict: Unknown,
+          })
+        }
+        out
+      }
+    _ => model.assets
+  }
+  { ..model, evidence: next_evidence, assets: next_assets }
+}
+
+///|
 fn serialize_hydration_state_json(model : ShellModel) -> String {
   let clip = model.active_clip()
   let cp = model.active_checkpoint()
-  "{\"sceneId\":\"" +
-  model.scene_id +
-  "\",\"revisionSha256\":\"" +
-  model.revision_sha256 +
-  "\",\"surface\":\"" +
-  model.surface.label() +
-  "\",\"theme\":\"" +
-  model.theme.attr_value() +
-  "\",\"backend\":\"" +
-  model.backend.attr_value() +
-  "\",\"reducedMotion\":" +
-  (if model.reduced_motion { "true" } else { "false" }) +
-  ",\"clipId\":\"" +
-  clip.id +
-  "\",\"totalFrames\":" +
-  clip.total_frames.to_string() +
-  ",\"durationMs\":" +
-  clip.duration_ms.to_string() +
-  ",\"currentFrame\":" +
-  model.current_frame.to_string() +
-  ",\"checkpointIndex\":" +
-  cp.index.to_string() +
-  ",\"selectedBone\":\"" +
-  model.selected_bone +
-  "\",\"inspectorOpen\":" +
-  (if model.inspector_open { "true" } else { "false" }) +
-  "}"
+  let buf = StringBuilder()
+  buf.write_string("{\"sceneId\":\"")
+  buf.write_string(escape_json_str(model.scene_id))
+  buf.write_string("\",\"revisionSha256\":\"")
+  buf.write_string(escape_json_str(model.revision_sha256))
+  buf.write_string("\",\"surface\":\"")
+  buf.write_string(escape_json_str(model.surface.label()))
+  buf.write_string("\",\"theme\":\"")
+  buf.write_string(escape_json_str(model.theme.attr_value()))
+  buf.write_string("\",\"backend\":\"")
+  buf.write_string(escape_json_str(model.backend.attr_value()))
+  buf.write_string("\",\"reducedMotion\":")
+  buf.write_string(if model.reduced_motion { "true" } else { "false" })
+  buf.write_string(",\"clipId\":\"")
+  buf.write_string(escape_json_str(clip.id))
+  buf.write_string("\",\"totalFrames\":")
+  buf.write_string(clip.total_frames.to_string())
+  buf.write_string(",\"durationMs\":")
+  buf.write_string(clip.duration_ms.to_string())
+  buf.write_string(",\"currentFrame\":")
+  buf.write_string(model.current_frame.to_string())
+  buf.write_string(",\"checkpointIndex\":")
+  buf.write_string(cp.index.to_string())
+  buf.write_string(",\"selectedBone\":\"")
+  buf.write_string(escape_json_str(model.selected_bone))
+  buf.write_string("\",\"cameraBookmark\":{\"name\":\"")
+  buf.write_string(escape_json_str(model.camera_bookmark.name))
+  buf.write_string("\",\"yawDeg\":")
+  buf.write_string(model.camera_bookmark.yaw_deg.to_string())
+  buf.write_string(",\"pitchDeg\":")
+  buf.write_string(model.camera_bookmark.pitch_deg.to_string())
+  buf.write_string(",\"distanceCm\":")
+  buf.write_string(model.camera_bookmark.distance_cm.to_string())
+  buf.write_string("},\"inspectorOpen\":")
+  buf.write_string(if model.inspector_open { "true" } else { "false" })
+  buf.write_string(",\"liveAssets\":[")
+  for i = 0; i < model.assets.length(); i = i + 1 {
+    let a = model.assets[i]
+    if i > 0 {
+      buf.write_string(",")
+    }
+    buf.write_string("{\"id\":\"")
+    buf.write_string(escape_json_str(a.id))
+    buf.write_string("\",\"label\":\"")
+    buf.write_string(escape_json_str(a.label))
+    buf.write_string("\",\"verdict\":\"")
+    buf.write_string(escape_json_str(a.verdict.label()))
+    buf.write_string("\"}")
+  }
+  buf.write_string("]}")
+  buf.to_string()
 }
 
 ///|
@@ -1740,11 +1887,13 @@ pub fn render_ssr_document(model : ShellModel) -> Result[String, @web.SafetyErro
 }
 
 ///|
-/// Routes an incoming HTTP path + theme query into a complete SSR HTML document.
-pub fn render_route_document(
+/// Routes an incoming HTTP path + theme query + verified on-disk evidence JSON
+/// into a complete SSR HTML document (`R2-M01`).
+pub fn render_route_document_with_evidence(
   route_path : String,
   theme_raw : String,
   query_raw : String,
+  live_evidence_json : String,
 ) -> Result[String, @web.SafetyError] {
   let table = build_v4_route_table()
   let (route, _) = table.match_path(route_path, query=query_raw)
@@ -1760,7 +1909,7 @@ pub fn render_route_document(
   } else {
     WebGL2
   }
-  let model = match route {
+  let base_model = match route {
     ExperienceScene(clip_id~, checkpoint~, ..) =>
       default_pinned_scene_model(
         surface=Experience,
@@ -1779,7 +1928,20 @@ pub fn render_route_document(
     NotFound(_) =>
       default_pinned_scene_model(surface=Experience, theme~, reduced_motion=reduced, backend~)
   }
+  let model = apply_verified_evidence_json(base_model, live_evidence_json)
   render_ssr_document(model)
+}
+
+///|
+/// Routes an incoming HTTP path + theme query into a complete SSR HTML document.
+/// With no verified receipt evidence supplied, all Live Candidate Evidence rows
+/// strictly render `unknown` (`R2-M01`).
+pub fn render_route_document(
+  route_path : String,
+  theme_raw : String,
+  query_raw : String,
+) -> Result[String, @web.SafetyError] {
+  render_route_document_with_evidence(route_path, theme_raw, query_raw, "")
 }
 
 ///|

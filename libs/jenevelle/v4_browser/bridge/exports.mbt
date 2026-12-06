@@ -1,8 +1,9 @@
 ///|
 /// JS ESM bridge exposing pure MoonBit `hoskinson/jenevelle/v4_browser` SSR
 /// renderer, Selûne+MD3 stylesheet, CSP validator, AND real compiled `v4_gltf` /
-/// `v4_scene` / `v4_render` / `v4_publish` GLB admission, skinning, ticket
-/// settlement, and backend selection to BOTH `server.mjs` and the browser worker.
+/// `v4_scene` / `v4_render` GLB admission, authoritative manifest clip resolution,
+/// skinning, typed ticket settlement, and backend selection to BOTH `server.mjs`
+/// and the browser Web Worker.
 
 ///|
 #export_name("render_route_html")
@@ -10,8 +11,15 @@ pub fn render_route_html(
   route_path : String,
   theme_raw : String,
   query_raw : String,
+  live_evidence_json : String,
 ) -> String {
-  match @v4b.render_route_document(route_path, theme_raw, query_raw) {
+  match
+    @v4b.render_route_document_with_evidence(
+      route_path,
+      theme_raw,
+      query_raw,
+      live_evidence_json,
+    ) {
     Ok(html) => html
     Err(_) => "SSR_ERROR:safety_policy_rejected"
   }
@@ -51,16 +59,20 @@ pub fn v4_glb_admit_and_evaluate(
   expected_sha256 : String,
   clip_id : String,
   frame_num : Int,
+  rate_num : Int,
   rate_den : Int,
   scene_revision : Int,
+  manifest_clip_map_json : String,
 ) -> String {
   admit_and_evaluate_glb_json(
     glb_b64,
     expected_sha256,
     clip_id,
     frame_num,
+    rate_num,
     rate_den,
     scene_revision,
+    manifest_clip_map_json,
   )
 }
 
@@ -73,18 +85,22 @@ pub fn v4_settle_worker_ticket(
   reply_ticket_id : Int,
   reply_gen : Int,
   reply_rev : Int,
-  artifact_digest : String,
-  clip_id : String,
+  expected_digest : String,
+  reply_digest : String,
+  expected_clip : String,
+  reply_clip : String,
 ) -> String {
   settle_worker_ticket_json(
-    active_ticket_id,
-    active_gen,
-    active_rev,
-    reply_ticket_id,
-    reply_gen,
-    reply_rev,
-    artifact_digest,
-    clip_id,
+    active_ticket_id~,
+    active_gen~,
+    active_rev~,
+    reply_ticket_id~,
+    reply_gen~,
+    reply_rev~,
+    expected_digest~,
+    reply_digest~,
+    expected_clip~,
+    reply_clip~,
   )
 }
 

@@ -2131,19 +2131,26 @@ function readBrowserGpuTelemetryRef(repoRoot) {
     return {
       present: false,
       source_path: "target/visual-qa/cdp-trace.json",
+      sha256: null,
+      source_sha256: null,
       note: "Live browser GPU/frame CDP trace not yet present; Node Phase 0 harness covers CPU compute + staging pack only.",
     };
   }
+  const digest = sha256File(cdpPath);
   const cdp = JSON.parse(fs.readFileSync(cdpPath, "utf8"));
   return {
     present: true,
     source_path: "target/visual-qa/cdp-trace.json",
-    source_sha256: sha256File(cdpPath),
+    sha256: digest,
+    source_sha256: digest,
     schema: cdp.schema,
     verdict: cdp.verdict,
     captured_at: cdp.captured_at,
     revision_sha256: cdp.revision_sha256,
+    real_glb_sha256: cdp.real_glb_sha256 || null,
+    wasm_runtime_sha256: cdp.wasm_runtime_sha256 || null,
     execution_target: cdp.execution_target,
+    fixture_scope: cdp.fixture_scope || null,
     browser: cdp.browser,
     gpu_mode: cdp.host?.gpu_mode || "unknown",
     desktop_1280x720_summary: cdp.profiles?.desktop_1280x720?.summary || null,
@@ -2152,11 +2159,77 @@ function readBrowserGpuTelemetryRef(repoRoot) {
   };
 }
 
+export function validateBrowserTelemetryRef(doc, repoRoot = REPO_ROOT) {
+  const errors = [];
+  const ref = doc?.browser_gpu_telemetry_ref;
+  if (!ref || typeof ref !== "object") {
+    return { ok: false, errors: ["Missing browser_gpu_telemetry_ref object"] };
+  }
+  const cdpPath = path.join(repoRoot, ref.source_path || "target/visual-qa/cdp-trace.json");
+  if (!fs.existsSync(cdpPath)) {
+    return { ok: false, errors: [`Referenced CDP trace not found on disk: ${cdpPath}`] };
+  }
+  const actualSha = sha256File(cdpPath);
+  const cdp = JSON.parse(fs.readFileSync(cdpPath, "utf8"));
+  const recordedSha = ref.sha256 || ref.source_sha256;
+  if (ref.present !== true) {
+    errors.push("browser_gpu_telemetry_ref.present is not true");
+  }
+  if (!recordedSha || recordedSha !== actualSha) {
+    errors.push(`Stale browser_gpu_telemetry_ref.sha256: recorded=${recordedSha} != actual=${actualSha}`);
+  }
+  if (ref.source_sha256 && ref.source_sha256 !== actualSha) {
+    errors.push(`Stale browser_gpu_telemetry_ref.source_sha256: recorded=${ref.source_sha256} != actual=${actualSha}`);
+  }
+  if (cdp.real_glb_sha256 && ref.real_glb_sha256 !== cdp.real_glb_sha256) {
+    errors.push(`Stale browser_gpu_telemetry_ref.real_glb_sha256: recorded=${ref.real_glb_sha256} != actual=${cdp.real_glb_sha256}`);
+  }
+  if (cdp.execution_target && ref.execution_target !== cdp.execution_target) {
+    errors.push(`Stale browser_gpu_telemetry_ref.execution_target: recorded=${ref.execution_target} != actual=${cdp.execution_target}`);
+  }
+  return { ok: errors.length === 0, actual_sha256: actualSha, recorded_sha256: recordedSha, errors };
+}
+
+function verifyDiskPhase0TelemetryPins(repoRoot = REPO_ROOT) {
+  const resultsPath = path.join(__dirname, "phase0-bench-results.json");
+  const decisionPath = path.join(__dirname, "phase0-decision.json");
+  if (!fs.existsSync(resultsPath) || !fs.existsSync(decisionPath)) {
+    return {
+      ok: false,
+      errors: ["Missing on-disk phase0-bench-results.json or phase0-decision.json"],
+      stale_ref_negative_control_rejected: false,
+    };
+  }
+  const resDoc = JSON.parse(fs.readFileSync(resultsPath, "utf8"));
+  const decDoc = JSON.parse(fs.readFileSync(decisionPath, "utf8"));
+  const vRes = validateBrowserTelemetryRef(resDoc, repoRoot);
+  const vDec = validateBrowserTelemetryRef(decDoc, repoRoot);
+
+  // Negative control: stale/mismatched browser_gpu_telemetry_ref.sha256 MUST be rejected
+  const staleDec = structuredClone(decDoc);
+  staleDec.browser_gpu_telemetry_ref.sha256 = "0".repeat(64);
+  staleDec.browser_gpu_telemetry_ref.source_sha256 = "0".repeat(64);
+  const vStale = validateBrowserTelemetryRef(staleDec, repoRoot);
+  const staleRejected = !vStale.ok;
+
+  const errors = [...vRes.errors.map((e) => `results: ${e}`), ...vDec.errors.map((e) => `decision: ${e}`)];
+  if (!staleRejected) errors.push("Negative control failed: stale browser_gpu_telemetry_ref.sha256 was not rejected");
+
+  return {
+    ok: vRes.ok && vDec.ok && staleRejected,
+    actual_cdp_trace_sha256: vDec.actual_sha256,
+    decision_ref_sha256: vDec.recorded_sha256,
+    results_ref_sha256: vRes.recorded_sha256,
+    stale_ref_negative_control_rejected: staleRejected,
+    errors,
+  };
+}
+
 // ============================================================================
 // Qualified Provenance Receipt Validator (SWB4-066)
 // ============================================================================
 
-export function validateQualifiedReceipt(receipt, expectedSourceDigest, expectedFixtureDigests) {
+export function validateQualifiedReceipt(receipt, expectedSourceDigest, expectedFixtureDigests, repoRoot = REPO_ROOT) {
   const errors = [];
   if (!receipt || typeof receipt !== "object") {
     return { ok: false, errors: ["Receipt is null or not an object"] };
@@ -2178,8 +2251,9 @@ export function validateQualifiedReceipt(receipt, expectedSourceDigest, expected
       errors.push("Incomplete provenance.artifacts map");
     }
   }
-  if (!receipt.browser_gpu_telemetry_ref) {
-    errors.push("Missing browser_gpu_telemetry_ref separating live browser GPU telemetry from CPU staging harness");
+  const telCheck = validateBrowserTelemetryRef(receipt, repoRoot);
+  if (!telCheck.ok) {
+    errors.push(...telCheck.errors);
   }
   if (!receipt.controls?.SWB4_062?.slower_eligible_candidate_fallback_to_baseline?.passed) {
     errors.push("Missing passing slower_eligible_candidate_fallback_to_baseline negative control");
@@ -2507,15 +2581,20 @@ async function runFullPhase0(opts) {
     },
   };
 
-  // SWB4-066 self-validation + negative control (stale scene revision)
-  const valid066 = validateQualifiedReceipt(resultsDoc, sourceDigest, fixtureDigests);
+  // SWB4-066 self-validation + negative controls (stale scene revision + stale browser telemetry ref)
+  const valid066 = validateQualifiedReceipt(resultsDoc, sourceDigest, fixtureDigests, REPO_ROOT);
   const staleCopy = structuredClone(resultsDoc);
   staleCopy.workloads.w1_hierarchy_10k.fixture_digest = "f".repeat(64);
-  const staleDetected = !validateQualifiedReceipt(staleCopy, sourceDigest, fixtureDigests).ok;
+  const staleDetected = !validateQualifiedReceipt(staleCopy, sourceDigest, fixtureDigests, REPO_ROOT).ok;
+  const staleTelCopy = structuredClone(resultsDoc);
+  staleTelCopy.browser_gpu_telemetry_ref.sha256 = "0".repeat(64);
+  staleTelCopy.browser_gpu_telemetry_ref.source_sha256 = "0".repeat(64);
+  const staleTelDetected = !validateQualifiedReceipt(staleTelCopy, sourceDigest, fixtureDigests, REPO_ROOT).ok;
   resultsDoc.controls.SWB4_066 = {
     qualified_receipt_valid: valid066.ok,
     errors: valid066.errors,
     stale_scene_revision_detected: staleDetected,
+    stale_browser_telemetry_ref_detected: staleTelDetected,
     slower_eligible_candidate_fallback_verified: nc062SlowerFallback.passed,
   };
 
@@ -2694,12 +2773,14 @@ async function main() {
     }
     if (req === "SWB4-062") {
       const c = resultsDoc.controls.SWB4_062;
+      const pinCheck = verifyDiskPhase0TelemetryPins(REPO_ROOT);
       const ok =
         c.all_kernels_eligible &&
         c.faster_incorrect_candidate_refused &&
         c.faster_omitted_upload_candidate_refused &&
-        c.slower_eligible_candidate_fallback_to_baseline.passed;
-      console.log(JSON.stringify({ requirement: req, verdict: ok ? "passed" : "failed", controls: c, selections: decisionDoc.kernel_decisions }, null, 2));
+        c.slower_eligible_candidate_fallback_to_baseline.passed &&
+        pinCheck.ok;
+      console.log(JSON.stringify({ requirement: req, verdict: ok ? "passed" : "failed", controls: c, browser_telemetry_pin_check: pinCheck, selections: decisionDoc.kernel_decisions }, null, 2));
       process.exit(ok ? 0 : 1);
     }
     if (req === "SWB4-063") {
@@ -2709,21 +2790,24 @@ async function main() {
       process.exit(ok ? 0 : 1);
     }
     if (req === "SWB4-066") {
-      // Validate BOTH live receipt AND the frozen on-disk phase0-bench-results.json if present
+      // Validate live receipt, on-disk phase0-bench-results.json, AND phase0-decision.json telemetry digest pins
       const c = resultsDoc.controls.SWB4_066;
       const diskPath = path.join(__dirname, "phase0-bench-results.json");
       let diskCheck = { present: false, ok: false, errors: ["Missing libs/jenevelle/v4_bench/phase0-bench-results.json"] };
       if (fs.existsSync(diskPath)) {
         const diskDoc = JSON.parse(fs.readFileSync(diskPath, "utf8"));
-        const v = validateQualifiedReceipt(diskDoc, computeSourceDigest(), computeFixtureDigests());
+        const v = validateQualifiedReceipt(diskDoc, computeSourceDigest(), computeFixtureDigests(), REPO_ROOT);
         diskCheck = { present: true, ok: v.ok, errors: v.errors };
       }
+      const pinCheck = verifyDiskPhase0TelemetryPins(REPO_ROOT);
       const ok =
         c.qualified_receipt_valid &&
         c.stale_scene_revision_detected &&
+        c.stale_browser_telemetry_ref_detected &&
         c.slower_eligible_candidate_fallback_verified &&
-        diskCheck.ok;
-      console.log(JSON.stringify({ requirement: req, verdict: ok ? "passed" : "failed", live: c, on_disk: diskCheck }, null, 2));
+        diskCheck.ok &&
+        pinCheck.ok;
+      console.log(JSON.stringify({ requirement: req, verdict: ok ? "passed" : "failed", live: c, on_disk: diskCheck, browser_telemetry_pin_check: pinCheck }, null, 2));
       process.exit(ok ? 0 : 1);
     }
 

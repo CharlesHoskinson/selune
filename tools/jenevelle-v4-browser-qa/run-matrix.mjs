@@ -216,9 +216,9 @@ async function main() {
         if (webgpuRes.verdict === "passed") {
           bPassed += 1;
           passedCount += 1;
-          bBackends.add("webgpu(probe)");
-          bNativeWebgpu = Boolean(webgpuRes.observations?.host_native_webgpu_available);
-          bWebgpuProbeVerified = Boolean(webgpuRes.observations?.webgpu_path_verified_via_adapter_probe);
+          bBackends.add("webgpu(context-lock-probe)");
+          bNativeWebgpu = Boolean(webgpuRes.observations?.host_native_webgpu_adapter_available);
+          bWebgpuProbeVerified = Boolean(webgpuRes.observations?.webgpu_recovery_verified_via_context_locking_probe);
           if (bNativeWebgpu) hostNativeWebgpuAny = true;
           if (bWebgpuProbeVerified) webgpuProbeVerifiedAny = true;
         } else {
@@ -235,8 +235,9 @@ async function main() {
         engine: handle.engine,
         available: true,
         observed_backends: Array.from(bBackends),
-        host_native_webgpu_available: bNativeWebgpu,
-        webgpu_path_verified_via_adapter_probe: bWebgpuProbeVerified,
+        host_native_webgpu_adapter_available: bNativeWebgpu,
+        native_webgpu_device_evidence: bNativeWebgpu ? "passed" : "unknown",
+        webgpu_recovery_verified_via_context_locking_probe: bWebgpuProbeVerified,
         passed: bPassed,
         failed: bFailed,
         verdict: bFailed === 0 ? "passed" : "failed",
@@ -267,8 +268,9 @@ async function main() {
     revision_sha256: srv.revisionSha256,
     real_glb_sha256: srv.realGlbSha256,
     wasm_runtime_sha256: srv.wasmSha256,
-    host_native_webgpu_available: hostNativeWebgpuAny,
-    webgpu_path_verified_via_adapter_probe: webgpuProbeVerifiedAny,
+    host_native_webgpu_adapter_available: hostNativeWebgpuAny,
+    native_webgpu_device_evidence: hostNativeWebgpuAny ? "passed" : "unknown",
+    webgpu_recovery_verified_via_context_locking_probe: webgpuProbeVerifiedAny,
     host: {
       os: `${os.type()} ${os.release()} (${os.arch()})`,
       cpu: os.cpus()[0]?.model || "unknown",
@@ -299,8 +301,9 @@ async function main() {
     verdict: report.verdict,
     matrix_results_path: outJson,
     matrix_results_sha256: sha256File(outJson),
-    host_native_webgpu_available: report.host_native_webgpu_available,
-    webgpu_path_verified_via_adapter_probe: report.webgpu_path_verified_via_adapter_probe,
+    host_native_webgpu_adapter_available: report.host_native_webgpu_adapter_available,
+    native_webgpu_device_evidence: report.native_webgpu_device_evidence,
+    webgpu_recovery_verified_via_context_locking_probe: report.webgpu_recovery_verified_via_context_locking_probe,
     totals: report.totals,
     browsers: browserSummaries,
     failures: report.failures.map((f) => ({

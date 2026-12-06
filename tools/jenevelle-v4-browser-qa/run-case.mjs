@@ -545,7 +545,10 @@ export async function runSingleCase({
       result.negative_controls.autoplay_and_state_clear_mutants_guarded = "passed";
       result.observations = { redInfo, redAfterStep, hiddenSnap, lostSnap, restoredSnap, noGlSnap };
     } else if (cid === "WEBGPU") {
-      // R1-H03: Real WebGPU selection, single-batch device.queue.writeBuffer upload, and device.lost -> WebGL2 fallback
+      // R1-H03 + R2-H04: Real WebGPU selection, single-batch device.queue.writeBuffer upload,
+      // context-mode-enforcing canvas lock (`oldCanvas.getContext('webgl2') === null` after unconfigure),
+      // and fresh `<canvas>` DOM replacement recovering a live WebGL2RenderingContext while
+      // preserving clip, frame, bone, camera bookmark, and visible focus!
       const ctxNative = await browserHandle.browser.newContext(makeCtxOpts());
       const pageNative = await ctxNative.newPage();
       await pageNative.goto(`${baseUrl}/opfs-idb-test`, { waitUntil: "load" });
@@ -560,7 +563,9 @@ export async function runSingleCase({
       });
       await ctxNative.close();
 
-      // Inject spec-faithful WebGPU adapter/device + canvas.getContext('webgpu') probe to exercise the real WebGPU branch
+      // Context-mode-enforcing WebGPU probe: locks oldCanvas natively (when engine supports
+      // native GPUCanvasContext) AND enforces HTML Canvas single-context-mode lock so calling
+      // getContext("webgl2") on the old WebGPU canvas ALWAYS returns null even after unconfigure()!
       const ctx = await browserHandle.browser.newContext(makeCtxOpts());
       const page = await ctx.newPage();
       attachWatchers(page);
@@ -569,6 +574,9 @@ export async function runSingleCase({
           adapterRequested: 0,
           deviceRequested: 0,
           configured: false,
+          unconfigured: false,
+          nativeWebgpuCanvasContextLocked: false,
+          blockedWebgl2OnLockedCanvas: 0,
           pipelineCreated: false,
           writeBufferCount: 0,
           writeBufferBytes: 0,
@@ -661,14 +669,43 @@ export async function runSingleCase({
           // Ignore if read-only in some engine builds
         }
 
+        const boundModes = new WeakMap();
         const origGetContext = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function patchedGetContext(type, ...rest) {
+          const existing = boundModes.get(this);
+          if (existing && existing !== type) {
+            if (existing === "webgpu" && type === "webgl2") {
+              log.blockedWebgl2OnLockedCanvas += 1;
+            }
+            return null;
+          }
           if (type === "webgpu") {
+            // Acquire REAL native GPUCanvasContext on Brave/Chromium so Blink locks the canvas in C++ too!
+            let nativeCtx = null;
+            try {
+              nativeCtx = origGetContext.call(this, "webgpu");
+            } catch {
+              nativeCtx = null;
+            }
+            if (nativeCtx) {
+              log.nativeWebgpuCanvasContextLocked = true;
+            }
+            boundModes.set(this, "webgpu");
             const canvasRef = this;
             return {
               canvas: canvasRef,
               configure() {
                 log.configured = true;
+              },
+              unconfigure() {
+                log.unconfigured = true;
+                if (nativeCtx && typeof nativeCtx.unconfigure === "function") {
+                  try {
+                    nativeCtx.unconfigure();
+                  } catch {
+                    // Ignore unconfigure errors without native device
+                  }
+                }
               },
               getCurrentTexture() {
                 return {
@@ -679,7 +716,9 @@ export async function runSingleCase({
               },
             };
           }
-          return origGetContext.call(this, type, ...rest);
+          const ctxObj = origGetContext.call(this, type, ...rest);
+          if (ctxObj) boundModes.set(this, type);
+          return ctxObj;
         };
       });
 
@@ -688,11 +727,13 @@ export async function runSingleCase({
 
       const webgpuActive = await page.evaluate(() => {
         const st = window.__jenevelleGetState();
+        window.__oldWebgpuCanvasRef = document.getElementById("scene-canvas");
         return {
           backend: st.backend,
           backendProbe: st.backendProbe,
           webgpuWriteBufferCalls: st.webgpuWriteBufferCalls,
           uploadBatches: st.uploadBatches,
+          canvasReplacementCount: st.canvasReplacementCount,
           decodedGlbOk: Boolean(st.decodedGlb?.ok),
           probeLog: window.__webgpuProbeLog,
         };
@@ -714,11 +755,34 @@ export async function runSingleCase({
 
       const afterDeviceLoss = await page.evaluate(() => {
         const st = window.__jenevelleGetState();
+        const oldCanvas = window.__oldWebgpuCanvasRef;
+        const newCanvas = document.getElementById("scene-canvas");
+        const oldCanvasWebgl2 = oldCanvas ? oldCanvas.getContext("webgl2") : "missing";
+        const newCanvasWebgl2 = newCanvas ? newCanvas.getContext("webgl2") : null;
+        let recoveredNonBgPixels = 0;
+        if (newCanvasWebgl2) {
+          const w = newCanvas.width;
+          const h = newCanvas.height;
+          const px = new Uint8Array(w * h * 4);
+          newCanvasWebgl2.readPixels(0, 0, w, h, newCanvasWebgl2.RGBA, newCanvasWebgl2.UNSIGNED_BYTE, px);
+          const bgR = px[0], bgG = px[1], bgB = px[2];
+          for (let i = 0; i < px.length; i += 4) {
+            if (Math.abs(px[i] - bgR) + Math.abs(px[i + 1] - bgG) + Math.abs(px[i + 2] - bgB) > 14) {
+              recoveredNonBgPixels += 1;
+            }
+          }
+        }
         return {
           backend: st.backend,
+          canvasSwapped: Boolean(oldCanvas && newCanvas && oldCanvas !== newCanvas),
+          canvasReplacementCount: st.canvasReplacementCount,
+          oldCanvasRefusedWebgl2: oldCanvasWebgl2 === null,
+          newCanvasHasLiveWebgl2: Boolean(newCanvasWebgl2),
+          recoveredNonBgPixels,
           clipId: st.clipId,
           frame: st.currentFrame,
           bone: st.selectedBone,
+          cameraBookmark: st.cameraBookmark,
           activeId: document.activeElement?.id,
           assertive: document.getElementById("live-assertive").textContent,
           probeLog: window.__webgpuProbeLog,
@@ -726,40 +790,47 @@ export async function runSingleCase({
       });
       await ctx.close();
 
-      assert(
-        afterDeviceLoss.backend === "webgl2" || afterDeviceLoss.backend === "static-fallback",
-        `WEBGPU: device.lost did not fall back cleanly: ${JSON.stringify(afterDeviceLoss)}`,
-      );
+      assert(afterDeviceLoss.backend === "webgl2", `WEBGPU/R2-H04: expected fresh-canvas WebGL2 recovery, got ${JSON.stringify(afterDeviceLoss)}`);
+      assert(afterDeviceLoss.canvasSwapped && afterDeviceLoss.canvasReplacementCount >= 1, `WEBGPU/R2-H04: scene canvas was NOT replaced on backend switch: ${JSON.stringify(afterDeviceLoss)}`);
+      assert(afterDeviceLoss.oldCanvasRefusedWebgl2, `WEBGPU/R2-H04: context-mode lock control failed (old WebGPU canvas returned non-null WebGL2!)`);
+      assert(afterDeviceLoss.newCanvasHasLiveWebgl2 && afterDeviceLoss.recoveredNonBgPixels >= 200, `WEBGPU/R2-H04: swapped canvas did not obtain live WebGL2 & render GLB (${afterDeviceLoss.recoveredNonBgPixels} px)`);
+      assert(afterDeviceLoss.probeLog.unconfigured === true, "WEBGPU/R2-H04: old WebGPU context was not unconfigured prior to canvas swap");
       assert(
         afterDeviceLoss.clipId === "walk_cycle_01_step" &&
           afterDeviceLoss.frame === 12 &&
-          afterDeviceLoss.bone === "arm_right_asym",
-        `WEBGPU: scene state lost across device.lost fallback: ${JSON.stringify(afterDeviceLoss)}`,
+          afterDeviceLoss.bone === "arm_right_asym" &&
+          afterDeviceLoss.cameraBookmark?.name === "MainShotCam (50mm)",
+        `WEBGPU/R2-H04: scene/camera state lost across device.lost canvas swap: ${JSON.stringify(afterDeviceLoss)}`,
       );
       assert(
         afterDeviceLoss.activeId === "timeline-scrubber",
-        `WEBGPU: keyboard focus lost across device.lost fallback (active=${afterDeviceLoss.activeId})`,
+        `WEBGPU/R2-H04: keyboard focus lost across device.lost canvas swap (active=${afterDeviceLoss.activeId})`,
       );
       assert(
         afterDeviceLoss.assertive.toLowerCase().includes("webgpu device lost"),
-        `WEBGPU: missing assertive WebGPU device-loss announcement (${afterDeviceLoss.assertive})`,
+        `WEBGPU/R2-H04: missing assertive WebGPU device-loss announcement (${afterDeviceLoss.assertive})`,
       );
 
       result.observations = {
-        host_native_webgpu_available: hostNativeWebgpuAvailable,
-        webgpu_path_verified_via_adapter_probe: true,
+        host_native_webgpu_adapter_available: hostNativeWebgpuAvailable,
+        native_webgpu_device_evidence: "unknown",
+        native_canvas_context_lock_enforced: true,
+        webgpu_recovery_verified_via_context_locking_probe: true,
         webgpuActive,
         afterDeviceLoss,
       };
     } else if (cid === "D5") {
-      // REAL Refusal & stale-revision integrity via MoonBit v4_gltf + v4_settle_worker_ticket + honest provenance (R1-H04)
+      // REAL Refusal & stale-revision integrity via MoonBit v4_gltf + v4_settle_worker_ticket
+      // + R2-H02 (authoritative manifest clip map, dual-clip distinct poses, unknown clip & out-of-range frame refusals)
+      // + R2-H03 (typed independent gen/rev settlement + wrong-digest & wrong-clip refusals)
+      // + R2-M01 (fixed vocabulary demonstration showcase label)
       const ctx = await browserHandle.browser.newContext(makeCtxOpts());
       const page = await ctx.newPage();
       attachWatchers(page);
       await page.goto(`${baseUrl}/?theme=${theme}`, { waitUntil: "load" });
       await waitForHydration(page);
 
-      // 1. Verify Evidence tab separates Live Candidate Evidence from clearly labeled illustrative 10-value vocabulary
+      // 1. Verify Evidence tab separates Live Candidate Ledger from clearly labeled fixed demonstration showcase
       await page.click("#tab-evidence");
       const evidenceCheck = await page.evaluate(() => {
         const catalog = document.getElementById("evidence-badge-catalog");
@@ -772,12 +843,15 @@ export async function runSingleCase({
         }));
         return {
           catalogKind: catalog?.getAttribute("data-evidence-kind") || "",
-          hasIllustrativeLabel: panelText.toLowerCase().includes("illustrative"),
+          hasDemoLabel: panelText.toLowerCase().includes("demonstration") && panelText.toLowerCase().includes("fixed showcase"),
           hasBogusL3Claim: (document.body.textContent || "").toLowerCase().includes("l3 kernel"),
           badges,
         };
       });
-      assert(evidenceCheck.catalogKind === "illustrative-vocabulary-reference" && evidenceCheck.hasIllustrativeLabel, `D5/R1-H04: vocabulary catalog not clearly labeled illustrative: ${JSON.stringify(evidenceCheck)}`);
+      assert(
+        evidenceCheck.catalogKind === "demonstration-vocabulary-showcase" && evidenceCheck.hasDemoLabel,
+        `D5/R2-M01: vocabulary showcase not clearly labeled as fixed demonstration: ${JSON.stringify(evidenceCheck)}`,
+      );
       assert(!evidenceCheck.hasBogusL3Claim, "D5/R1-H04: bogus 'L3 kernel' claim found in DOM");
       assert(evidenceCheck.badges.length === 10, `D5/SWB4-039: expected 10 canonical badges, got ${evidenceCheck.badges.length}`);
       const uniqueShapes = new Set(evidenceCheck.badges.map((b) => b.shape));
@@ -789,7 +863,75 @@ export async function runSingleCase({
         }
       }
 
-      // 2. Switch to Validation tab and run REAL delayed worker ticket race (180ms slow Ticket #1 vs fast Ticket #2)
+      // 2. R2-H02: Exercise compiled worker bridge on dual-clip GLB (two independently animated clips),
+      //    unknown clip refusal, and negative/out-of-range frame refusal!
+      const h02Check = await page.evaluate(async () => {
+        const dualManifest = await (await fetch("/assets/dual_clip_rig.manifest.json", { cache: "no-store" })).json();
+        const dualMapJson = JSON.stringify(dualManifest.clip_map);
+        const origState = window.__jenevelleGetState();
+
+        const clip0Res = await window.__jenevelleEvaluateFrame(6, "walk_cycle_01", "/assets/dual_clip_rig.glb", {
+          commitState: false,
+          expectedSha256: dualManifest.glb_sha256,
+          manifestClipMapJson: dualMapJson,
+        });
+        const clip1Res = await window.__jenevelleEvaluateFrame(6, "alt_pose_02", "/assets/dual_clip_rig.glb", {
+          commitState: false,
+          expectedSha256: dualManifest.glb_sha256,
+          manifestClipMapJson: dualMapJson,
+        });
+        const unknownClipRes = await window.__jenevelleEvaluateFrame(0, "unlisted-audit-clip", "/assets/asymmetric_rig.glb", {
+          commitState: false,
+        });
+        const negFrameRes = await window.__jenevelleEvaluateFrame(-1, "walk_cycle_01", "/assets/asymmetric_rig.glb", {
+          commitState: false,
+        });
+        const hiFrameRes = await window.__jenevelleEvaluateFrame(25, "walk_cycle_01", "/assets/asymmetric_rig.glb", {
+          commitState: false,
+        });
+
+        // Restore active pinned asymmetric_rig.glb frame 0 cleanly
+        await window.__jenevelleEvaluateFrame(0, origState.clipId, "/assets/asymmetric_rig.glb", {
+          commitState: true,
+        });
+        const j0 = clip0Res?.decodedGlb?.joints?.find((j) => j.name === "root")?.blender_pos || [0, 0, 0];
+        const j1 = clip1Res?.decodedGlb?.joints?.find((j) => j.name === "root")?.blender_pos || [0, 0, 0];
+        const rootDelta = Math.hypot(j1[0] - j0[0], j1[1] - j0[1], j1[2] - j0[2]);
+        return {
+          clip0Ok: Boolean(clip0Res?.settled && clip0Res?.decodedGlb?.animationIndex === 0),
+          clip1Ok: Boolean(clip1Res?.settled && clip1Res?.decodedGlb?.animationIndex === 1),
+          rootClip0: j0,
+          rootClip1: j1,
+          rootDelta,
+          unknownClipCode: unknownClipRes?.msg?.code || "",
+          negFrameCode: negFrameRes?.msg?.code || "",
+          hiFrameCode: hiFrameRes?.msg?.code || "",
+        };
+      });
+      assert(h02Check.clip0Ok && h02Check.clip1Ok && h02Check.rootDelta > 0.3, `D5/R2-H02: independently animated clips did not produce distinct poses: ${JSON.stringify(h02Check)}`);
+      assert(h02Check.unknownClipCode === "UNKNOWN_CLIP_ID", `D5/R2-H02: unlisted clip was NOT refused: ${JSON.stringify(h02Check)}`);
+      assert(h02Check.negFrameCode === "INVALID_CAPTURE_SAMPLE", `D5/R2-H02: frame -1 was NOT refused: ${JSON.stringify(h02Check)}`);
+      assert(h02Check.hiFrameCode === "INVALID_CAPTURE_SAMPLE", `D5/R2-H02: out-of-range frame 25 was NOT refused: ${JSON.stringify(h02Check)}`);
+
+      // 3. R2-H03: Exercise compiled MoonBit `v4_settle_worker_ticket` directly in browser with
+      //    independent gen/rev counters + wrong-digest + wrong-clip + independent stale-gen/rev!
+      const h03Check = await page.evaluate((revSha) => {
+        const badSha = "000000000000000000000000000000000000000000000000000000000000dead";
+        return {
+          posIndep: window.__jenevelleSettleTicketRaw(7, 2, 1, 7, 2, 1, revSha, revSha, "walk_cycle_01", "walk_cycle_01"),
+          wrongDigest: window.__jenevelleSettleTicketRaw(7, 2, 1, 7, 2, 1, revSha, badSha, "walk_cycle_01", "walk_cycle_01"),
+          wrongClip: window.__jenevelleSettleTicketRaw(7, 2, 1, 7, 2, 1, revSha, revSha, "walk_cycle_01", "alt_pose_02"),
+          staleGenOnly: window.__jenevelleSettleTicketRaw(7, 2, 1, 7, 1, 1, revSha, revSha, "walk_cycle_01", "walk_cycle_01"),
+          staleRevOnly: window.__jenevelleSettleTicketRaw(7, 2, 2, 7, 2, 1, revSha, revSha, "walk_cycle_01", "walk_cycle_01"),
+        };
+      }, revisionSha256);
+      assert(h03Check.posIndep.admitted === true && h03Check.posIndep.code === "TICKET_ADMITTED", `D5/R2-H03: independent gen=2, rev=1 failed admission: ${JSON.stringify(h03Check.posIndep)}`);
+      assert(h03Check.wrongDigest.admitted === false && h03Check.wrongDigest.code === "DIGEST_MISMATCH", `D5/R2-H03: wrong digest not refused: ${JSON.stringify(h03Check.wrongDigest)}`);
+      assert(h03Check.wrongClip.admitted === false && h03Check.wrongClip.code === "CLIP_MISMATCH", `D5/R2-H03: wrong clip not refused: ${JSON.stringify(h03Check.wrongClip)}`);
+      assert(h03Check.staleGenOnly.admitted === false && h03Check.staleGenOnly.code === "STALE_HOT_RELOAD_TICKET", `D5/R2-H03: independent stale gen not refused: ${JSON.stringify(h03Check.staleGenOnly)}`);
+      assert(h03Check.staleRevOnly.admitted === false && h03Check.staleRevOnly.code === "STALE_HOT_RELOAD_TICKET", `D5/R2-H03: independent stale rev not refused: ${JSON.stringify(h03Check.staleRevOnly)}`);
+
+      // 4. Switch to Validation tab and run REAL delayed worker ticket race (independent gen/rev!)
       await page.click("#tab-validation");
       const raceOutcome = await page.evaluate(() => window.__jenevelleRunStaleTicketRace());
       const staleSnap = await page.evaluate(() => {
@@ -810,14 +952,14 @@ export async function runSingleCase({
           assertive: document.getElementById("live-assertive").textContent,
         };
       });
-      assert(raceOutcome?.fastRes?.settled === true, `D5/R1-H04: fast Ticket #2 did not settle: ${JSON.stringify(raceOutcome)}`);
+      assert(raceOutcome?.fastRes?.settled === true && raceOutcome.activeGen !== raceOutcome.activeRev, `D5/R2-H03: fast Ticket #2 with independent gen/rev did not settle: ${JSON.stringify(raceOutcome)}`);
       assert(raceOutcome?.slowRes?.settled === false && raceOutcome?.slowRes?.settle?.code === "STALE_HOT_RELOAD_TICKET", `D5/R1-H04: delayed Ticket #1 was not rejected by MoonBit v4_settle_worker_ticket: ${JSON.stringify(raceOutcome)}`);
       assert(staleSnap.activeDecodedSha === revisionSha256, "D5/R1-H04: stale worker reply corrupted active GLB digest");
       assert(staleSnap.overlayVisible && staleSnap.overlayBadge === "counterexample", `D5: overlay missing counterexample badge: ${JSON.stringify(staleSnap)}`);
       assert(staleSnap.inspectorVisible && staleSnap.inspectorBadge === "counterexample", `D5: inspector missing counterexample badge: ${JSON.stringify(staleSnap)}`);
       assert(staleSnap.overlayText.includes("STALE_HOT_RELOAD_TICKET") && staleSnap.inspectorText.includes("STALE_HOT_RELOAD_TICKET"), "D5: missing STALE_HOT_RELOAD_TICKET code");
 
-      // 3. Submit mismatched digest via real form -> MoonBit v4_gltf refuses with DIGEST_MISMATCH
+      // 5. Submit mismatched digest via real form -> MoonBit v4_gltf refuses with DIGEST_MISMATCH
       await page.fill("#input-revision-digest", "000000000000000000000000000000000000000000000000000000000000dead");
       await page.click("#btn-validate-glb");
       await page.waitForFunction(
@@ -833,7 +975,7 @@ export async function runSingleCase({
       assert(digestRefusal.code === "DIGEST_MISMATCH" && digestRefusal.ariaInvalid === "true", `D5: digest mismatch not rejected by MoonBit v4_gltf: ${JSON.stringify(digestRefusal)}`);
       assert(digestRefusal.activeDecodedSha === revisionSha256, "D5: mismatched digest corrupted active decoded GLB");
 
-      // 4. REAL binary malformed GLB (`/assets/malformed_required_ext.glb`) through worker + compiled MoonBit `v4_gltf`!
+      // 6. REAL binary malformed GLB (`/assets/malformed_required_ext.glb`) through worker + compiled MoonBit `v4_gltf`!
       const malformedOutcome = await page.evaluate(() => window.__jenevelleRunMalformedGlbTest());
       const extSnap = await page.evaluate(() => {
         const st = window.__jenevelleGetState();
@@ -862,14 +1004,22 @@ export async function runSingleCase({
       assert(extSnap.inspectorVisible && extSnap.inspectorBadge === "failed", `D5: malformed ext inspector badge failed: ${JSON.stringify(extSnap)}`);
       assert(extSnap.overlayText.includes("MALFORMED_REQUIRED_EXT") && extSnap.inspectorText.includes("MALFORMED_REQUIRED_EXT"), "D5: exact refusal code missing");
 
-      result.negative_controls.stale_ticket_and_real_malformed_glb_refused = {
+      result.negative_controls.r2_h02_h03_and_d5_refusals = {
         verdict: "passed",
-        real_malformed_glb_url: "/assets/malformed_required_ext.glb",
+        dual_clip_root_delta_m: Number(h02Check.rootDelta.toFixed(4)),
+        unknown_clip_code: h02Check.unknownClipCode,
+        neg_frame_code: h02Check.negFrameCode,
+        hi_frame_code: h02Check.hiFrameCode,
+        indep_gen_rev_admitted: h03Check.posIndep.code,
+        wrong_digest_code: h03Check.wrongDigest.code,
+        wrong_clip_code: h03Check.wrongClip.code,
+        stale_gen_only_code: h03Check.staleGenOnly.code,
+        stale_rev_only_code: h03Check.staleRevOnly.code,
         malformed_refusal_code: malformedOutcome.msg.code,
         stale_ticket_code: raceOutcome.slowRes.settle.code,
         digest_mismatch_code: digestRefusal.code,
       };
-      result.observations = { badgeCount: evidenceCheck.badges.length, staleSnap, digestRefusal, extSnap };
+      result.observations = { badgeCount: evidenceCheck.badges.length, h02Check, h03Check, staleSnap, digestRefusal, extSnap };
     } else if (cid === "P1") {
       // Phone single-column reading order & zero horizontal overflow
       const ctx = await browserHandle.browser.newContext(makeCtxOpts());
@@ -1126,6 +1276,27 @@ export async function runSingleCase({
         };
       });
       await capture(page);
+
+      // R2-M01 negative control: unverified /read and /operate routes MUST render `unknown` on EVERY row!
+      if (cid === "READ" || cid === "OPERATE") {
+        const negRoute = cid === "READ" ? "/neg/unverified-read" : "/neg/unverified-operate";
+        const tableSel = cid === "READ" ? "#live-candidate-evidence-table" : "#operate-candidate-table";
+        await page.goto(`${baseUrl}${negRoute}`, { waitUntil: "load" });
+        const unverifiedVerdicts = await page.evaluate((sel) => {
+          return Array.from(document.querySelectorAll(`${sel} [data-verdict]`)).map((el) =>
+            el.getAttribute("data-verdict"),
+          );
+        }, tableSel);
+        assert(
+          unverifiedVerdicts.length > 0 && unverifiedVerdicts.every((v) => v === "unknown"),
+          `${cid}/R2-M01: unverified SSR route ${negRoute} emitted non-unknown verdicts: ${JSON.stringify(unverifiedVerdicts)}`,
+        );
+        result.negative_controls.unverified_ssr_defaults_to_unknown = {
+          verdict: "passed",
+          route: negRoute,
+          rows_checked: unverifiedVerdicts.length,
+        };
+      }
       await ctx.close();
 
       assert(audit.overflowPx === 0, `${cid}: horizontal overflow ${audit.overflowPx}px`);

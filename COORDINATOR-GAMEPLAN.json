@@ -19,7 +19,7 @@
     "libs/jenevelle/worker",
     "libs/jenevelle/proofs"
   ],
-  "last_heartbeat_s": 1796597541,
+  "last_heartbeat_s": 1796600910,
   "coordinator_direct_edits": 0,
   "installed_formal_tools": [
     "moon_prove",
@@ -45,7 +45,7 @@
         "receipts/v4-coordinator-summary.json"
       ],
       "assigned_task": "",
-      "last_progress_s": 1796597541,
+      "last_progress_s": 1796600910,
       "memory_cap_mb": 2048
     },
     {
@@ -54,7 +54,7 @@
       "state": "active",
       "write_paths": [],
       "assigned_task": "",
-      "last_progress_s": 1796597541,
+      "last_progress_s": 1796600910,
       "memory_cap_mb": 2048
     },
     {
@@ -66,7 +66,7 @@
         "openspec/changes/jenevelle-v4/checks/acceptance/runtime-performance"
       ],
       "assigned_task": "",
-      "last_progress_s": 1796597120,
+      "last_progress_s": 1796600233,
       "memory_cap_mb": 5120
     },
     {
@@ -90,7 +90,7 @@
         "openspec/changes/jenevelle-v4/checks/acceptance/frame-staging-and-render-backends"
       ],
       "assigned_task": "",
-      "last_progress_s": 1796596961,
+      "last_progress_s": 1796600330,
       "memory_cap_mb": 5120
     },
     {
@@ -171,7 +171,7 @@
         "openspec/changes/jenevelle-v4/checks/acceptance/asset-publication-and-round-trip"
       ],
       "assigned_task": "",
-      "last_progress_s": 1796596494,
+      "last_progress_s": 1796599975,
       "memory_cap_mb": 5120
     },
     {
@@ -184,7 +184,7 @@
         "target/visual-qa"
       ],
       "assigned_task": "",
-      "last_progress_s": 1796596672,
+      "last_progress_s": 1796599863,
       "memory_cap_mb": 5120
     }
   ],
@@ -666,6 +666,93 @@
         "V4-N03-RENDER",
         "R2-N01-BENCH",
         "R2-N10-BROWSER"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v4_render",
+        "openspec/changes/jenevelle-v4/checks/acceptance/frame-staging-and-render-backends"
+      ],
+      "assigned_cell": "worker-03",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "R3-N09-DURABILITY",
+      "title": "Close R2-C01/R2-H01/R2-H05: immutable concurrent same-blob fs store, dead-owner lock recovery, and real async OPFS+IDB compiled MoonBit browser publisher",
+      "wave": 5,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "R2-N09-PUBLISH"
+      ],
+      "write_paths": [
+        "tools/jenevelle-v4-blender/export",
+        "libs/jenevelle/v4_publish",
+        "openspec/changes/jenevelle-v4/checks/acceptance/gltf-export-and-validation",
+        "openspec/changes/jenevelle-v4/checks/acceptance/asset-publication-and-round-trip"
+      ],
+      "assigned_cell": "worker-09",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "R3-N10-BROWSER",
+      "title": "Close R2-H02/R2-H03/R2-H04/R2-M01: authoritative clip/frame refusal, typed worker settlement (gen/rev/digest/clip), fresh canvas swap on WebGPU->WebGL2 recovery, receipt-backed SSR evidence, wire MoonBit v4_publish browser store",
+      "wave": 5,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "R2-N10-BROWSER"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v4_browser",
+        "tools/jenevelle-v4-browser-qa",
+        "target/visual-qa"
+      ],
+      "assigned_cell": "worker-10",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "R3-N01-PROVENANCE",
+      "title": "Close R2-M02: pin exact RC3 cdp-trace.json SHA-256 in phase0-decision.json and phase0-bench-results.json and enforce live digest match in SWB4-062/064/066",
+      "wave": 6,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "R3-N10-BROWSER"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v4_bench",
+        "openspec/changes/jenevelle-v4/checks/acceptance/runtime-performance"
+      ],
+      "assigned_cell": "worker-01",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "R3-N03-SYNC",
+      "title": "Sync SWB4-021 pinned phase0-decision.json SHA-256 to final RC3 decision digest",
+      "wave": 6,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "R3-N01-PROVENANCE"
       ],
       "write_paths": [
         "libs/jenevelle/v4_render",

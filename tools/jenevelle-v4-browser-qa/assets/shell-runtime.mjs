@@ -29,23 +29,14 @@ const VERDICT_TONE = {
   "tool-error": "jv-badge jv-badge-failure",
 };
 
-const ASSET_ROWS = Array.from({ length: 64 }, (_, i) => {
-  if (i === 0) return { id: "asset-1", label: "asymmetric_rig.glb", verdict: "passed" };
-  if (i === 1) return { id: "asset-2", label: "asymmetric_rig_meta.json", verdict: "passed" };
-  if (i === 2) return { id: "asset-3", label: "v4_runtime.wasm", verdict: "passed" };
-  if (i === 3) return { id: "asset-4", label: "v4_browser_bridge.mjs", verdict: "passed" };
-  if (i === 4) return { id: "asset-5", label: "malformed_required_ext.glb", verdict: "failed" };
-  if (i === 5) return { id: "asset-6", label: "stale_ticket_reply.pkt", verdict: "counterexample" };
-  if (i === 6) return { id: "asset-7", label: "webgpu_headless_probe", verdict: "unsupported" };
-  if (i === 7) return { id: "asset-8", label: "swb4_022_impl_refinement", verdict: "unknown" };
-  if (i === 8) return { id: "asset-9", label: "swb4_001_quint_model", verdict: "proved" };
-  if (i === 9) return { id: "asset-10", label: "opfs_idb_reload_cas", verdict: "passed" };
-  return {
+// No hard-coded candidate verdicts in client JS (`R2-M01`): live rows are hydrated from SSR.
+function buildDefaultUnverifiedAssets() {
+  return Array.from({ length: 64 }, (_, i) => ({
     id: `asset-${i + 1}`,
-    label: `rig_track_${i + 1}.glb`,
-    verdict: i % 2 === 0 ? "passed" : "unknown",
-  };
-});
+    label: `unverified_slot_${i + 1}`,
+    verdict: "unknown",
+  }));
+}
 
 function formatTimeMs(ms) {
   const safe = Math.max(0, Math.round(ms));
@@ -172,16 +163,47 @@ function bootShell() {
   const forceNoWebGPU = urlParams.get("forceNoWebGPU") === "1";
   const forceNoWebGL = urlParams.get("forceNoWebGL") === "1" || urlParams.get("backend") === "static";
   const glbUrlParam = urlParams.get("glb") || "/assets/asymmetric_rig.glb";
+  const manifestUrlParam =
+    urlParams.get("manifest") ||
+    (glbUrlParam === "/assets/custom.glb"
+      ? "/assets/custom.manifest.json"
+      : glbUrlParam === "/assets/dual_clip_rig.glb"
+        ? "/assets/dual_clip_rig.manifest.json"
+        : "/assets/asymmetric_rig.manifest.json");
   const clipParam = urlParams.get("clip");
-  const rateParam = Number(urlParams.get("rate") || 24);
+  const rawRate = String(urlParams.get("rate") || "24");
+  let parsedRateNum = 24;
+  let parsedRateDen = 1;
+  if (rawRate.includes("/")) {
+    const parts = rawRate.split("/");
+    parsedRateNum = Math.max(1, Math.round(Number(parts[0]) || 24));
+    parsedRateDen = Math.max(1, Math.round(Number(parts[1]) || 1));
+  } else {
+    parsedRateNum = Math.max(1, Math.round(Number(rawRate) || 24));
+    parsedRateDen = 1;
+  }
   const reducedQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
   const prefersReduced = Boolean(initial.reducedMotion || (reducedQuery && reducedQuery.matches));
+  const liveAssetRows =
+    Array.isArray(initial.liveAssets) && initial.liveAssets.length > 0
+      ? initial.liveAssets
+      : buildDefaultUnverifiedAssets();
 
   const state = {
     ...initial,
+    cameraBookmark: initial.cameraBookmark || {
+      name: "MainShotCam (50mm)",
+      yawDeg: 31,
+      pitchDeg: 16,
+      distanceCm: 420,
+    },
     clipId: clipParam || initial.clipId,
     glbUrl: glbUrlParam,
-    rateDen: rateParam > 0 ? rateParam : 24,
+    manifestUrl: manifestUrlParam,
+    expectedDigest: initial.revisionSha256 || "",
+    manifestClipMap: null,
+    rateNum: parsedRateNum,
+    rateDen: parsedRateDen,
     sceneRevisionNum: 1,
     reducedMotion: prefersReduced,
     playbackMode: prefersReduced ? "Step" : "Continuous",
@@ -201,6 +223,7 @@ function bootShell() {
     dialogOpener: null,
     gpuGeneration: 1,
     activeTicketId: 1,
+    canvasReplacementCount: 0,
     renderedFrames: 0,
     uploadBatches: 0,
     webgpuWriteBufferCalls: 0,
@@ -250,7 +273,54 @@ function bootShell() {
   let decodeWorker = null;
   let workerReqSeq = 0;
   let pendingCallbacks = new Map();
+  let pendingMeta = new Map();
   let lastFrameTs = 0;
+
+  // Bind WebGL2 context loss/restore handlers to any active <canvas id="scene-canvas">
+  const attachCanvasListeners = (canvas) => {
+    if (!canvas) return;
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      dispatchRuntimeEvent({
+        kind: "context_lost",
+        backend: state.backend,
+        reason: "WebGL2 context lost; preserving clip, frame, and focus in Static Fallback.",
+      });
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      dispatchRuntimeEvent({ kind: "context_restored", backend: "webgl2" });
+    });
+  };
+
+  // R2-H04: Construct a brand-new <canvas> element before switching backends so a canvas
+  // permanently locked to 'webgpu' context mode never blocks WebGL2 recovery.
+  const replaceSceneCanvas = () => {
+    const activeBefore = document.activeElement;
+    const oldCanvas = document.getElementById("scene-canvas");
+    if (!oldCanvas || !oldCanvas.parentNode) return oldCanvas;
+    if (gpuContext && typeof gpuContext.unconfigure === "function") {
+      try {
+        gpuContext.unconfigure();
+      } catch {
+        // Ignore unconfigure failure on already-lost WebGPU device
+      }
+    }
+    const fresh = document.createElement("canvas");
+    for (const attr of Array.from(oldCanvas.attributes)) {
+      fresh.setAttribute(attr.name, attr.value);
+    }
+    fresh.width = oldCanvas.width;
+    fresh.height = oldCanvas.height;
+    oldCanvas.replaceWith(fresh);
+    state.canvasReplacementCount += 1;
+    attachCanvasListeners(fresh);
+    if (activeBefore === oldCanvas) {
+      fresh.focus();
+    } else if (activeBefore && activeBefore.isConnected && typeof activeBefore.focus === "function") {
+      activeBefore.focus();
+    }
+    return fresh;
+  };
 
   const recordMark = (name) => {
     const elapsed = performance.now();
@@ -469,20 +539,33 @@ function bootShell() {
         });
       }
 
-      // Wire real WebGPU device.lost recovery handler -> fallback WebGL2 or Static
+      // Wire real WebGPU device.lost recovery handler -> replace <canvas> -> fallback WebGL2 or Static (`R2-H04`)
       if (device.lost && typeof device.lost.then === "function") {
         device.lost.then((info) => {
           const reason = info && info.message ? `WebGPU device lost: ${info.message}` : "WebGPU device lost";
+          const activeFocusBefore = document.activeElement;
+          const freshCanvas = replaceSceneCanvas();
           gpuDevice = null;
           gpuContext = null;
           gpuPipeline = null;
-          if (!forceNoWebGL && initWebGLContext()) {
+          gpuUniformBuf = null;
+          gpuVertexBuf = null;
+          gpuIndexBuf = null;
+          gpuBindGroup = null;
+          gl = null;
+          glProgram = null;
+          glVbo = null;
+          glIbo = null;
+          if (!forceNoWebGL && initWebGLContext(freshCanvas)) {
             state.backend = "webgl2";
             state.contextLost = false;
             state.fallbackReason = "";
             updateDomState();
             drawFrame();
-            announce("assertive", `${reason}; switched to WebGL2 preserving active clip and frame.`);
+            if (activeFocusBefore && activeFocusBefore.isConnected && typeof activeFocusBefore.focus === "function") {
+              activeFocusBefore.focus();
+            }
+            announce("assertive", `${reason}; switched to fresh WebGL2 canvas preserving active clip, frame, camera, and focus.`);
           } else {
             dispatchRuntimeEvent({ kind: "context_lost", backend: "webgpu", reason });
           }
@@ -538,8 +621,8 @@ function bootShell() {
   };
 
   // REAL WebGL2 3D perspective skinned-triangle renderer
-  const initWebGLContext = () => {
-    const canvas = document.getElementById("scene-canvas");
+  const initWebGLContext = (canvasOverride = null) => {
+    const canvas = canvasOverride || document.getElementById("scene-canvas");
     if (!canvas || forceNoWebGL) return false;
     const ctx = canvas.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true, depth: true });
     if (!ctx) return false;
@@ -628,7 +711,7 @@ function bootShell() {
     else if (state.backend === "webgl2") drawWebGLFrame();
   };
 
-  // Dispatches a real binary GLB decode+evaluate ticket to the MoonBit Web Worker
+  // Dispatches a real binary GLB decode+evaluate ticket to the MoonBit Web Worker (`R2-H02`, `R2-H03`)
   const dispatchWorkerDecode = (opts = {}) => {
     if (!decodeWorker) return Promise.resolve(null);
     workerReqSeq += 1;
@@ -636,9 +719,22 @@ function bootShell() {
     const ticketId = opts.ticketId !== undefined ? opts.ticketId : reqId;
     const gen = opts.generation !== undefined ? opts.generation : state.gpuGeneration;
     const rev = opts.sceneRevision !== undefined ? opts.sceneRevision : state.sceneRevisionNum;
+    const clipForReq = opts.clipId !== undefined ? opts.clipId : state.clipId;
+    const digestForReq = opts.expectedSha256 !== undefined ? opts.expectedSha256 : state.expectedDigest;
+    const settleDigest = opts.settleExpectedDigest !== undefined ? opts.settleExpectedDigest : digestForReq;
+    const settleClip = opts.settleExpectedClip !== undefined ? opts.settleExpectedClip : clipForReq;
+    const manifestMapJson =
+      opts.manifestClipMapJson !== undefined
+        ? opts.manifestClipMapJson
+        : JSON.stringify(state.manifestClipMap || {});
     if (opts.makeActive !== false) {
       state.activeTicketId = ticketId;
     }
+    pendingMeta.set(reqId, {
+      expectedDigest: settleDigest,
+      expectedClip: settleClip,
+      preserveActiveOnRefusal: Boolean(opts.preserveActiveOnRefusal),
+    });
     return new Promise((resolve) => {
       pendingCallbacks.set(reqId, resolve);
       decodeWorker.postMessage({
@@ -647,10 +743,12 @@ function bootShell() {
         generation: gen,
         sceneRevision: rev,
         glbUrl: opts.glbUrl || state.glbUrl,
-        expectedSha256: opts.expectedSha256 || "",
-        clipId: opts.clipId || state.clipId,
+        expectedSha256: digestForReq,
+        clipId: clipForReq,
         frameNum: opts.frameNum !== undefined ? opts.frameNum : state.currentFrame,
-        rateDen: opts.rateDen || state.rateDen,
+        rateNum: opts.rateNum !== undefined ? opts.rateNum : state.rateNum,
+        rateDen: opts.rateDen !== undefined ? opts.rateDen : state.rateDen,
+        manifestClipMapJson: manifestMapJson,
         delayMs: opts.delayMs || 0,
       });
     });
@@ -660,35 +758,42 @@ function bootShell() {
     const msg = ev.data || {};
     const cb = pendingCallbacks.get(msg.requestId);
     if (cb) pendingCallbacks.delete(msg.requestId);
+    const meta = pendingMeta.get(msg.requestId) || {
+      expectedDigest: state.expectedDigest,
+      expectedClip: state.clipId,
+    };
+    pendingMeta.delete(msg.requestId);
 
-    // Real MoonBit `v4_settle_worker_ticket` admission check (rejects delayed/stale replies!)
-    const settle = JSON.parse(
-      moonBridge.v4_settle_worker_ticket(
-        state.activeTicketId,
-        state.gpuGeneration,
-        state.sceneRevisionNum,
-        Number(msg.ticketId || 0),
-        Number(msg.generation || 0),
-        Number(msg.sceneRevision || 0),
-        String(msg.glbSha256 || ""),
-        String(msg.clipId || state.clipId),
-      ),
-    );
-
-    if (!settle.admitted) {
-      state.staleTicketsRejected += 1;
-      dispatchRuntimeEvent({
-        kind: "refusal_recorded",
-        code: settle.code || "STALE_HOT_RELOAD_TICKET",
-        reason: settle.reason,
-        verdict: settle.verdict || "counterexample",
-        revisionSha256: String(msg.glbSha256 || "stale-ticket"),
-      });
-      if (cb) cb({ settled: false, settle, msg });
-      return;
-    }
-
+    // 1. Check counter freshness + identity via compiled MoonBit `v4_settle_worker_ticket` (`R2-H03`).
+    //    For worker refusals (`!msg.ok`), check whether the reply ticket counters are stale FIRST;
+    //    if stale, classify as STALE_HOT_RELOAD_TICKET; if active, surface the exact v4_gltf refusal.
     if (!msg.ok) {
+      const counterCheck = JSON.parse(
+        moonBridge.v4_settle_worker_ticket(
+          state.activeTicketId,
+          state.gpuGeneration,
+          state.sceneRevisionNum,
+          Number(msg.ticketId || 0),
+          Number(msg.generation || 0),
+          Number(msg.sceneRevision || 0),
+          meta.expectedDigest || state.expectedDigest,
+          meta.expectedDigest || state.expectedDigest,
+          meta.expectedClip || state.clipId,
+          meta.expectedClip || state.clipId,
+        ),
+      );
+      if (!counterCheck.admitted && counterCheck.code === "STALE_HOT_RELOAD_TICKET") {
+        state.staleTicketsRejected += 1;
+        dispatchRuntimeEvent({
+          kind: "refusal_recorded",
+          code: counterCheck.code,
+          reason: counterCheck.reason,
+          verdict: counterCheck.verdict || "counterexample",
+          revisionSha256: String(msg.glbSha256 || "stale-ticket"),
+        });
+        if (cb) cb({ settled: false, settle: counterCheck, msg });
+        return;
+      }
       dispatchRuntimeEvent({
         kind: "refusal_recorded",
         code: msg.code || "MALFORMED_REQUIRED_EXT",
@@ -700,6 +805,37 @@ function bootShell() {
       return;
     }
 
+    // 2. Full typed 10-field settlement binding counters + expected artifact digest + expected clip ID (`R2-H03`)
+    const settle = JSON.parse(
+      moonBridge.v4_settle_worker_ticket(
+        state.activeTicketId,
+        state.gpuGeneration,
+        state.sceneRevisionNum,
+        Number(msg.ticketId || 0),
+        Number(msg.generation || 0),
+        Number(msg.sceneRevision || 0),
+        String(meta.expectedDigest || state.expectedDigest || ""),
+        String(msg.glbSha256 || ""),
+        String(meta.expectedClip || state.clipId || ""),
+        String(msg.clipId || ""),
+      ),
+    );
+
+    if (!settle.admitted) {
+      if (settle.code === "STALE_HOT_RELOAD_TICKET") {
+        state.staleTicketsRejected += 1;
+      }
+      dispatchRuntimeEvent({
+        kind: "refusal_recorded",
+        code: settle.code || "STALE_HOT_RELOAD_TICKET",
+        reason: settle.reason,
+        verdict: settle.verdict || "counterexample",
+        revisionSha256: String(msg.glbSha256 || "stale-ticket"),
+      });
+      if (cb) cb({ settled: false, settle, msg });
+      return;
+    }
+
     state.vertexData = new Float32Array(msg.vertexBuffer);
     state.indexData = new Uint16Array(msg.indexBuffer);
     state.decodedGlb = {
@@ -708,6 +844,8 @@ function bootShell() {
       glbSha256: msg.glbSha256,
       subtleSha256: msg.subtleSha256,
       glbBytes: msg.glbBytes,
+      clipId: msg.clipId,
+      animationIndex: msg.animationIndex,
       vertexCount: msg.vertexCount,
       triangleCount: msg.triangleCount,
       nodeCount: msg.nodeCount,
@@ -715,6 +853,7 @@ function bootShell() {
       singleBatchEnvelopeValid: Boolean(msg.singleBatchEnvelopeValid),
       joints: msg.joints || [],
       frameNum: msg.frameNum,
+      rateNum: msg.rateNum,
       rateDen: msg.rateDen,
       timeSec: msg.timeSec,
     };
@@ -722,24 +861,27 @@ function bootShell() {
       recordMark("glb_decoded");
     }
     drawFrame();
-    if (cb) cb({ settled: true, decodedGlb: state.decodedGlb });
+    if (cb) cb({ settled: true, settle, decodedGlb: state.decodedGlb });
   };
 
   // REAL D5 Test 1: Fetch and pass real binary `/assets/malformed_required_ext.glb` through MoonBit v4_gltf
   const runRealMalformedGlbTest = async () => {
-    // Keep activeTicketId aligned so MoonBit v4_gltf evaluates the malformed GLB bytes directly
+    // Pass empty expectedSha256 ONLY for this malformed-ext probe so MoonBit v4_gltf inspects
+    // the GLB's required extensions directly and returns exact `MALFORMED_REQUIRED_EXT`
     return dispatchWorkerDecode({
       glbUrl: "/assets/malformed_required_ext.glb",
+      expectedSha256: "",
       makeActive: true,
     });
   };
 
-  // REAL D5 Test 2: Delayed worker ticket race settled by compiled MoonBit `v4_settle_worker_ticket`
+  // REAL D5 Test 2: Delayed worker ticket race with INDEPENDENT gen & rev counters (`R2-H03`)
   const runRealStaleTicketRace = async () => {
     const oldGen = state.gpuGeneration;
     const oldRev = state.sceneRevisionNum;
     const oldTicketId = workerReqSeq + 100;
-    const newGen = oldGen + 1;
+    // Advance generation and revision independently (`newGen !== newRev`)
+    const newGen = oldGen + 2;
     const newRev = oldRev + 1;
     const newTicketId = oldTicketId + 1;
 
@@ -752,7 +894,7 @@ function bootShell() {
       makeActive: false,
     });
 
-    // Advance active generation & revision and complete Ticket #2 first!
+    // Advance active generation & revision independently and complete Ticket #2 first!
     state.gpuGeneration = newGen;
     state.sceneRevisionNum = newRev;
     state.activeTicketId = newTicketId;
@@ -766,7 +908,13 @@ function bootShell() {
 
     // Wait for delayed Ticket #1 to arrive and be rejected by MoonBit v4_settle_worker_ticket
     const slowRes = await slowPromise;
-    return { fastRes, slowRes, activeTicketId: state.activeTicketId, activeGen: state.gpuGeneration };
+    return {
+      fastRes,
+      slowRes,
+      activeTicketId: state.activeTicketId,
+      activeGen: state.gpuGeneration,
+      activeRev: state.sceneRevisionNum,
+    };
   };
 
   const stopRaf = () => {
@@ -990,15 +1138,52 @@ function bootShell() {
   window.__jenevelleDispatchEvent = dispatchRuntimeEvent;
   window.__jenevelleRunMalformedGlbTest = runRealMalformedGlbTest;
   window.__jenevelleRunStaleTicketRace = runRealStaleTicketRace;
-  window.__jenevelleEvaluateFrame = async (frameNum, clipId, glbUrl) => {
-    if (clipId) state.clipId = clipId;
-    if (glbUrl) state.glbUrl = glbUrl;
-    state.currentFrame = Number(frameNum || 0);
+  window.__jenevelleSettleTicketRaw = (
+    activeTicketId,
+    activeGen,
+    activeRev,
+    replyTicketId,
+    replyGen,
+    replyRev,
+    expectedDigest,
+    replyDigest,
+    expectedClip,
+    replyClip,
+  ) =>
+    JSON.parse(
+      moonBridge.v4_settle_worker_ticket(
+        activeTicketId,
+        activeGen,
+        activeRev,
+        replyTicketId,
+        replyGen,
+        replyRev,
+        expectedDigest,
+        replyDigest,
+        expectedClip,
+        replyClip,
+      ),
+    );
+  window.__jenevelleEvaluateFrame = async (frameNum, clipId, glbUrl, opts = {}) => {
+    const targetClip = clipId !== undefined ? clipId : state.clipId;
+    const targetGlb = glbUrl || state.glbUrl;
+    const targetFrame = Number(frameNum);
+    if (opts.commitState !== false) {
+      if (clipId) state.clipId = clipId;
+      if (glbUrl) state.glbUrl = glbUrl;
+      if (targetFrame >= 0 && targetFrame <= state.totalFrames) {
+        state.currentFrame = targetFrame;
+      }
+    }
     const res = await dispatchWorkerDecode({
-      frameNum: state.currentFrame,
-      clipId: state.clipId,
-      glbUrl: state.glbUrl,
-      makeActive: true,
+      frameNum: targetFrame,
+      clipId: targetClip,
+      glbUrl: targetGlb,
+      expectedSha256: opts.expectedSha256 !== undefined ? opts.expectedSha256 : state.expectedDigest,
+      rateNum: opts.rateNum !== undefined ? opts.rateNum : state.rateNum,
+      rateDen: opts.rateDen !== undefined ? opts.rateDen : state.rateDen,
+      manifestClipMapJson: opts.manifestClipMapJson,
+      makeActive: opts.makeActive !== false,
     });
     updateDomState();
     drawFrame();
@@ -1006,6 +1191,7 @@ function bootShell() {
   };
   window.__jenevelleGetState = () => ({
     ...state,
+    cameraBookmark: { ...state.cameraBookmark },
     startupMarks: { ...state.startupMarks },
     liveLog: [...state.liveLog],
     frameTimesMs: [...state.frameTimesMs],
@@ -1115,6 +1301,13 @@ function bootShell() {
       const activateMenuAction = (actionId) => {
         closeMenu(true);
         if (actionId === "menu-switch-webgl2") {
+          if (state.backend === "webgpu") {
+            const freshCanvas = replaceSceneCanvas();
+            gpuDevice = null;
+            gpuContext = null;
+            gpuPipeline = null;
+            initWebGLContext(freshCanvas);
+          }
           dispatchRuntimeEvent({ kind: "backend_selected", backend: "webgl2", reason: "User selected WebGL2" });
         } else if (actionId === "menu-toggle-step") {
           dispatchRuntimeEvent({ kind: "reduced_motion_changed", reduced: !state.reducedMotion });
@@ -1285,10 +1478,10 @@ function bootShell() {
     const vlist = document.getElementById("asset-virtual-list");
     if (vlist) {
       vlist.addEventListener("scroll", () => {
-        const first = Math.min(ASSET_ROWS.length - 8, Math.max(0, Math.floor(vlist.scrollTop / 48)));
+        const first = Math.min(liveAssetRows.length - 8, Math.max(0, Math.floor(vlist.scrollTop / 48)));
         const frag = document.createDocumentFragment();
-        for (let i = first; i < Math.min(ASSET_ROWS.length, first + 10); i += 1) {
-          const item = ASSET_ROWS[i];
+        for (let i = first; i < Math.min(liveAssetRows.length, first + 10); i += 1) {
+          const item = liveAssetRows[i];
           const row = document.createElement("div");
           row.className = "jv-vlist-row";
           row.setAttribute("role", "option");
@@ -1297,7 +1490,7 @@ function bootShell() {
           lbl.className = "jv-mono";
           lbl.textContent = item.label;
           row.appendChild(lbl);
-          row.appendChild(buildBadgeElement(item.verdict, item.label));
+          row.appendChild(buildBadgeElement(item.verdict || "unknown", item.label));
           frag.appendChild(row);
         }
         vlist.replaceChildren(frag);
@@ -1318,24 +1511,24 @@ function bootShell() {
     }
 
     const canvas = document.getElementById("scene-canvas");
-    if (canvas) {
-      canvas.addEventListener("webglcontextlost", (e) => {
-        e.preventDefault();
-        dispatchRuntimeEvent({
-          kind: "context_lost",
-          backend: state.backend,
-          reason: "WebGL2 context lost; preserving clip, frame, and focus in Static Fallback.",
-        });
-      });
-      canvas.addEventListener("webglcontextrestored", () => {
-        dispatchRuntimeEvent({ kind: "context_restored", backend: "webgl2" });
-      });
-    }
+    attachCanvasListeners(canvas);
 
     updateDomState();
   };
 
   const bootHeavySceneAfterPaint = async () => {
+    // 0. Load authoritative verified publication manifest (glb_sha256 + clip_map) (`R2-H02`, `R2-H03`)
+    const manifestResp = await fetch(state.manifestUrl, { cache: "no-store" });
+    if (manifestResp.ok) {
+      const manifestData = await manifestResp.json();
+      if (manifestData && typeof manifestData.glb_sha256 === "string" && manifestData.glb_sha256.length > 0) {
+        state.expectedDigest = manifestData.glb_sha256;
+      }
+      if (manifestData && manifestData.clip_map) {
+        state.manifestClipMap = manifestData.clip_map;
+      }
+    }
+
     // 1. REAL MoonBit WasmGC module instantiation BEFORE recording module_instantiated (R1-H03)
     const wasmResp = await fetch("/assets/v4_runtime.wasm", { cache: "no-store" });
     if (!wasmResp.ok) {
@@ -1405,8 +1598,10 @@ function bootShell() {
       decodeWorker.addEventListener("message", handleWorkerMessage);
       await dispatchWorkerDecode({
         glbUrl: state.glbUrl,
+        expectedSha256: state.expectedDigest,
         clipId: state.clipId,
         frameNum: state.currentFrame,
+        rateNum: state.rateNum,
         rateDen: state.rateDen,
         makeActive: true,
       });

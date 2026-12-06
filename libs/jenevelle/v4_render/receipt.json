@@ -1,19 +1,20 @@
 {
   "schema": "jenevelle-v4-worker-receipt/1",
   "run_id": "jenevelle-v4-impl-20261206",
-  "task_id": "R2-N03-SYNC",
+  "task_id": "R3-N03-SYNC",
   "cell_id": "worker-03",
   "worker_role": "N03",
-  "generated_utc": "2026-12-06T22:41:58Z",
-  "git_commit": "ed8495c0bc1aa73f46a584754c4e1aef15c41ed2",
-  "git_tree": "34e76415b838f829b9952393a0e639cde58b5d00",
+  "generated_utc": "2026-12-06T23:37:52Z",
+  "git_commit": "6faa625d77184c3196d9eb32cf7cef31a3377a77",
+  "git_tree": "a7963c6fba62dc7e3cb89f8c2f2d4d62d4170287",
   "evidence_tier": "L0",
   "verdict": "passed",
-  "scope_note": "Round 2 sync (R2-N03-SYNC): updated pinned Phase 0 decision digest to schema/2 f7e18e8e4816e738e230e27ce7d43bb113f34f61d2bff6444b4032d242637918 across types.mbt, v4_render_test.mbt, pkg.generated.mbti, and checks/acceptance/frame-staging-and-render-backends; re-verified js/native/wasm-gc (--frozen --deny-warn, 21/21 each) and live Round 2 browser QA on SWB4-021, 027, 028, 034, 036, 039 (remaining 14 IDs previously verified 20/20).",
+  "scope_note": "Round 3 RC3 sync (R3-N03-SYNC): updated pinned Phase 0 decision digest to 07092fdefbcb638e5963c721807c28f536ad0bae4510b14eccfbd3764701d00d (pinning RC3 cdp-trace.json 6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c) across types.mbt, pkg.generated.mbti, and checks/acceptance/frame-staging-and-render-backends; re-verified js/native/wasm-gc (--frozen --deny-warn, 21/21 each) and live Round 3 browser QA on SWB4-021, 027, 034, 039.",
   "phase0_decision_consumed": {
     "schema": "jenevelle-v4-phase0-decision/2",
     "decision_file": "libs/jenevelle/v4_bench/phase0-decision.json",
-    "decision_sha256": "f7e18e8e4816e738e230e27ce7d43bb113f34f61d2bff6444b4032d242637918",
+    "decision_sha256": "07092fdefbcb638e5963c721807c28f536ad0bae4510b14eccfbd3764701d00d",
+    "cdp_trace_sha256": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
     "measurement_scope": "cpu_staging_and_pack_harness",
     "selected_backend": "moonbit_wasm_gc",
     "byte_producer": "wasm_gc_exported_linear_memory_slab",
@@ -217,6 +218,12 @@
       "failed": 0
     },
     {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement frame-staging-and-render-backends SWB4-021,027,034,039 (Round 3 RC3 sync + browser QA)",
+      "exit_code": 0,
+      "passed": 4,
+      "failed": 0
+    },
+    {
       "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement frame-staging-and-render-backends SWB4-021,027,028,034,036,039 (Round 2 sync + browser QA)",
       "exit_code": 0,
       "passed": 6,
@@ -266,7 +273,7 @@
     {
       "path": "libs/jenevelle/v4_render/types.mbt",
       "bytes": 12047,
-      "sha256": "e4e62b949feb8e7afc09dee5581a6168f00541687b58c98c834b86daf815ed03"
+      "sha256": "332d464b793eab84cd33d59b64edd7f134203f597165f1cca668d0ff039457c1"
     },
     {
       "path": "libs/jenevelle/v4_render/abi_admission.mbt",
@@ -306,12 +313,12 @@
     {
       "path": "libs/jenevelle/v4_render/pkg.generated.mbti",
       "bytes": 21732,
-      "sha256": "481a2daa5fe0b014d1e9fc22ea98b9b4f3c0d18dd9813ae7457f9b8e8730a99d"
+      "sha256": "91a2a500c1604bc42b58252d512b82df5389045e51119ba1fc614ce41df31a58"
     },
     {
       "path": "openspec/changes/jenevelle-v4/checks/acceptance/frame-staging-and-render-backends",
       "bytes": 4736,
-      "sha256": "4addf6dc4163ad166d3a4e6a0823d70764953647bc212a81320642b5c878cdab"
+      "sha256": "a537de036b9b2bb2cb7f7461da93a97d30b018a179eee5f8a3ac88dc46c84428"
     }
   ],
   "open_items": []

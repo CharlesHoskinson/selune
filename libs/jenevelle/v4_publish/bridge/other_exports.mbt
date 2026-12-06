@@ -3,6 +3,15 @@
 /// byte-identical across `js`, `native`, and `wasm-gc`.
 
 ///|
+#external
+pub type BrowserPromise
+
+///|
+fn unsupported_promise() -> BrowserPromise {
+  abort("browser_*_async APIs are only supported on the js target")
+}
+
+///|
 pub fn v4_bridge_admit_glb(
   manifest_json : String,
   glb_bytes : Bytes,
@@ -87,4 +96,27 @@ pub fn v4_bridge_compare_admitted_glb_pair(
 ///|
 pub fn v4_bridge_sha256_bytes(data : Bytes) -> String {
   sha256_bytes_hex(data)
+}
+
+///|
+pub fn browser_publish_async(
+  _params_json : String,
+  _payload : Bytes,
+) -> BrowserPromise {
+  unsupported_promise()
+}
+
+///|
+pub fn browser_rollback_async(_params_json : String) -> BrowserPromise {
+  unsupported_promise()
+}
+
+///|
+pub fn browser_read_active_async(_opts_json : String) -> BrowserPromise {
+  unsupported_promise()
+}
+
+///|
+pub fn browser_read_blob_async(_opts_json : String) -> BrowserPromise {
+  unsupported_promise()
 }

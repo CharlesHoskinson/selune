@@ -16,6 +16,8 @@ pub const V4_ASSETS_META_STORE : String = "active_revision_v4"
 
 pub const V4_ASSETS_NAMESPACE : String = "v4_assets"
 
+pub const V4_BROWSER_OPFS_DIR : String = "jenevelle_v4_assets"
+
 pub const V4_DEFAULT_REVISION_CEILING : Int32 = 2147483647
 
 pub fn audit_workbench_consistency(EvidenceVerdict, Int32?, String?, AssetPublisher) -> Result[Unit, ConsistencyViolation]
@@ -23,6 +25,8 @@ pub fn audit_workbench_consistency(EvidenceVerdict, Int32?, String?, AssetPublis
 pub fn compare_round_trip(CaptureSample, CaptureSample, RoundTripTolerances) -> Result[RoundTripReceipt, RoundTripError]
 
 pub fn v4_asset_storage_key(String) -> String
+
+pub fn v4_browser_opfs_filename(String) -> String
 
 pub fn v4_decode_ticket_matches(DecodeTicket, DecodeCompletion, Int32, Int32) -> Bool
 
@@ -114,6 +118,21 @@ pub(all) enum AssetStorageFault {
   MetadataTxAbort(String)
 }
 
+pub struct BrowserDurablePublisher {
+  // private fields
+}
+pub fn BrowserDurablePublisher::advance_epoch(Self) -> Int32
+pub fn BrowserDurablePublisher::current_epoch(Self) -> Int32
+pub fn BrowserDurablePublisher::db_name(Self) -> String
+pub fn BrowserDurablePublisher::is_supported() -> Bool
+pub fn BrowserDurablePublisher::new(db_name? : String, opfs_dir? : String, revision_ceiling? : Int32, epoch? : Int32) -> Self
+pub fn BrowserDurablePublisher::opfs_dir(Self) -> String
+pub fn BrowserDurablePublisher::publish_async(Self, PublishCandidate, (Result[ActiveAssetReference, PublishError]) -> Unit) -> Unit
+pub fn BrowserDurablePublisher::read_active_async(Self, (Result[ActiveAssetReference?, PublishError]) -> Unit) -> Unit
+pub fn BrowserDurablePublisher::read_active_payload_async(Self, (Result[(ActiveAssetReference, Bytes)?, PublishError]) -> Unit) -> Unit
+pub fn BrowserDurablePublisher::read_blob_async(Self, String, (Result[Bytes?, PublishError]) -> Unit) -> Unit
+pub fn BrowserDurablePublisher::rollback_async(Self, String, Int32, RollbackAuthority, (Result[ActiveAssetReference, PublishError]) -> Unit) -> Unit
+
 #derive(Eq, @debug.Debug)
 pub(all) struct CaptureSample {
   source_kind : CaptureSource
@@ -174,7 +193,6 @@ pub struct DurableIdbOpfsStore[P] {
   // private fields
 }
 pub fn[P : @idb.IndexedDbPort] DurableIdbOpfsStore::new(P, SharedOpfsAssetNamespace, authority? : @opfs.StorageAuthority, revision_ceiling? : Int32, abort_hook? : ((String) -> Unit)?, transcript_counter? : () -> Int32) -> Self[P]
-pub fn DurableIdbOpfsStore::new_browser(client_id? : String, authority? : @opfs.StorageAuthority, revision_ceiling? : Int32) -> Self[@idb.BrowserIndexedDb]
 pub impl[P : @idb.IndexedDbPort] DurableAssetStore for DurableIdbOpfsStore[P]
 
 #derive(Eq, @debug.Debug)

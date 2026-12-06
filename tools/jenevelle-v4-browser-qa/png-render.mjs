@@ -4,7 +4,12 @@
 
 import fs from "node:fs";
 import zlib from "node:zlib";
-import { REAL_GLB_PATH, loadMoonBitBridge } from "./common.mjs";
+import {
+  AUTHORITATIVE_ASYMMETRIC_RIG_CLIP_MAP,
+  REAL_GLB_PATH,
+  loadMoonBitBridge,
+  sha256File,
+} from "./common.mjs";
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -172,9 +177,20 @@ export async function renderCheckpointPng(checkpointIndex) {
   if (!cachedGlbB64) {
     cachedGlbB64 = fs.readFileSync(REAL_GLB_PATH).toString("base64");
   }
-  const frameNum = idx * 6; // 0, 6, 12, 18, 24 at 24fps
+  const expectedSha = sha256File(REAL_GLB_PATH);
+  const manifestClipMapJson = JSON.stringify(AUTHORITATIVE_ASYMMETRIC_RIG_CLIP_MAP);
+  const frameNum = idx * 6; // 0, 6, 12, 18, 24 at 24/1 fps
   const evalRes = JSON.parse(
-    bridge.v4_glb_admit_and_evaluate(cachedGlbB64, "", "walk_cycle_01", frameNum, 24, 1),
+    bridge.v4_glb_admit_and_evaluate(
+      cachedGlbB64,
+      expectedSha,
+      "walk_cycle_01",
+      frameNum,
+      24,
+      1,
+      1,
+      manifestClipMapJson,
+    ),
   );
 
   const w = 960;

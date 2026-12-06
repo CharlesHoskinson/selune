@@ -1,10 +1,11 @@
 // Dedicated strict-CSP Web Worker importing REAL compiled MoonBit
 // `/assets/v4_browser_bridge.mjs` (`v4_gltf` + `v4_scene` + `v4_render`).
 // Fetches actual binary GLB bytes over HTTP, computes SHA-256 via SubtleCrypto,
-// validates & decodes through compiled MoonBit `v4_gltf`, evaluates rational-time
-// skinned vertices & world joint poses through compiled MoonBit `v4_scene`,
-// validates single-batch upload spans through compiled MoonBit `v4_render`,
-// and transfers real packed Float32/Uint16 ArrayBuffers to the main thread.
+// validates & decodes through compiled MoonBit `v4_gltf` using the authoritative
+// publication manifest clip_map (R2-H02), evaluates rational-time skinned vertices
+// & world joint poses through compiled MoonBit `v4_scene`, validates single-batch
+// upload spans through compiled MoonBit `v4_render`, and transfers real packed
+// Float32/Uint16 ArrayBuffers to the main thread.
 
 import * as moonBridge from "/assets/v4_browser_bridge.mjs";
 
@@ -59,7 +60,9 @@ self.addEventListener("message", async (event) => {
     expectedSha256,
     clipId,
     frameNum,
+    rateNum,
     rateDen,
+    manifestClipMapJson,
     delayMs,
   } = req;
   const t0 = performance.now();
@@ -72,13 +75,17 @@ self.addEventListener("message", async (event) => {
     const cached = await loadGlbCached(targetUrl);
 
     // Invoke REAL compiled MoonBit v4_gltf + v4_scene + v4_render pipeline
+    // Pass exact requested clipId, frameNum, rateNum, rateDen, and authoritative manifestClipMapJson
+    // (NEVER fabricate clip aliases or clamp negative/out-of-range frames!)
     const rawJson = moonBridge.v4_glb_admit_and_evaluate(
       cached.b64,
       String(expectedSha256 || ""),
-      String(clipId || "walk_cycle_01"),
-      Number(frameNum || 0),
-      Number(rateDen || 24),
+      String(clipId ?? ""),
+      Number(frameNum),
+      Number(rateNum),
+      Number(rateDen),
       Number(sceneRevision || 1),
+      String(manifestClipMapJson || ""),
     );
     const parsed = JSON.parse(rawJson);
     const decodeMs = performance.now() - t0;
@@ -95,6 +102,7 @@ self.addEventListener("message", async (event) => {
         reason: parsed.reason || "MoonBit v4_gltf rejected GLB",
         requirementId: parsed.requirement_id || "SWB4-044",
         glbSha256: parsed.glb_sha256 || cached.subtleSha256,
+        clipId: String(clipId ?? ""),
         decodeMs,
       });
       return;
@@ -133,7 +141,9 @@ self.addEventListener("message", async (event) => {
         glbSha256: parsed.glb_sha256,
         subtleSha256: cached.subtleSha256,
         clipId: parsed.clip_id,
+        animationIndex: parsed.animation_index,
         frameNum: parsed.frame_num,
+        rateNum: parsed.rate_num,
         rateDen: parsed.rate_den,
         timeSec: parsed.time_sec,
         nodeCount: parsed.node_count,
@@ -159,6 +169,7 @@ self.addEventListener("message", async (event) => {
       verdict: "tool-error",
       reason: String(err?.message || err),
       glbSha256: "",
+      clipId: String(clipId ?? ""),
       decodeMs: performance.now() - t0,
     });
   }

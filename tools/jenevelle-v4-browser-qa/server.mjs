@@ -1,8 +1,11 @@
 // Zero-external-network loopback (127.0.0.1) strict-CSP HTTP server for Jenevelle v4.
-// Serves compiled MoonBit SSR HTML + CSS, compiled MoonBit JS bridge (`v4_gltf`/`v4_scene`/`v4_render`),
-// compiled MoonBit WasmGC runtime (`v4_bench.wasm`), real Khronos-validated `asymmetric_rig.glb`,
-// real binary `malformed_required_ext.glb`, deterministic real-GLB checkpoint PNGs,
-// real contract-violating `/neg/*` negative-control routes, and `/opfs-idb-test`.
+// Serves compiled MoonBit SSR HTML + CSS (populated strictly from digest-verified on-disk
+// receipts via `resolveVerifiedCandidateEvidence`), compiled MoonBit JS bridge
+// (`v4_gltf`/`v4_scene`/`v4_render`), compiled MoonBit WasmGC runtime (`v4_bench.wasm`),
+// real Khronos-validated `asymmetric_rig.glb` + authoritative `clip_map` manifest,
+// real binary `dual_clip_rig.glb` + manifest, real binary `malformed_required_ext.glb`,
+// deterministic real-GLB checkpoint PNGs, real contract-violating `/neg/*` negative-control
+// routes (including `/neg/unverified-read` and `/neg/unverified-operate`), and `/opfs-idb-test`.
 
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -10,14 +13,18 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  AUTHORITATIVE_ASYMMETRIC_RIG_CLIP_MAP,
   FONTS_DIR,
   QA_TOOL_DIR,
   REAL_GLB_PATH,
   REAL_META_PATH,
+  buildDualClipAsymmetricGlb,
   buildMalformedRequiredExtGlb,
   ensureMoonBitBridgeJsPath,
+  ensurePublishBridgeJsPath,
   ensureWasmGcRuntimePath,
   loadMoonBitBridge,
+  resolveVerifiedCandidateEvidence,
 } from "./common.mjs";
 import { renderCheckpointPng } from "./png-render.mjs";
 
@@ -38,11 +45,13 @@ const CONTENT_TYPES = {
 export async function startServer(port = 0, options = {}) {
   const bridge = await loadMoonBitBridge();
   const bridgeJsPath = ensureMoonBitBridgeJsPath();
+  const publishBridgeJsPath = ensurePublishBridgeJsPath();
   const wasmPath = ensureWasmGcRuntimePath();
   const cspHeader = bridge.get_strict_csp_policy();
   const tokensCss = bridge.get_tokens_css();
   const revisionSha256 = bridge.get_pinned_revision_sha256();
   const bridgeJsText = fs.readFileSync(bridgeJsPath, "utf8");
+  const publishBridgeJsText = fs.readFileSync(publishBridgeJsPath, "utf8");
   const wasmBuf = fs.readFileSync(wasmPath);
   const runtimeJs = fs.readFileSync(path.join(ASSETS_DIR, "shell-runtime.mjs"), "utf8");
   const workerJs = fs.readFileSync(path.join(ASSETS_DIR, "decode-worker.mjs"), "utf8");
@@ -51,11 +60,25 @@ export async function startServer(port = 0, options = {}) {
   const realGlbSha256 = crypto.createHash("sha256").update(realGlbBuf).digest("hex");
   const realMetaText = fs.readFileSync(REAL_META_PATH, "utf8");
   const malformedGlbBuf = buildMalformedRequiredExtGlb(realGlbBuf);
+  const dualClipGlbBuf = buildDualClipAsymmetricGlb(realGlbBuf);
+  const dualClipGlbSha256 = crypto.createHash("sha256").update(dualClipGlbBuf).digest("hex");
+  const dualClipMap = {
+    walk_cycle_01: { animation_index: 0, frame_count: 25, rate_num: 24, rate_den: 1 },
+    alt_pose_02: { animation_index: 1, frame_count: 25, rate_num: 24, rate_den: 1 },
+  };
   const customGlbPath = options.customGlbPath ? path.resolve(options.customGlbPath) : null;
   const customGlbBuf = customGlbPath && fs.existsSync(customGlbPath) ? fs.readFileSync(customGlbPath) : null;
+  const customGlbSha256 = customGlbBuf
+    ? crypto.createHash("sha256").update(customGlbBuf).digest("hex")
+    : "";
+  const customClipMap = options.customClipMap || AUTHORITATIVE_ASYMMETRIC_RIG_CLIP_MAP;
+
+  // Resolve real on-disk digest-verified candidate evidence (R2-M01)
+  const verifiedEvidence = resolveVerifiedCandidateEvidence(revisionSha256);
+  const verifiedEvidenceJson = JSON.stringify(verifiedEvidence);
 
   // Validate strict CSP on startup via compiled MoonBit validator
-  const sampleHtml = bridge.render_route_html("/", "midnight", "");
+  const sampleHtml = bridge.render_route_html("/", "midnight", "", verifiedEvidenceJson);
   const cspCheck = bridge.validate_csp_js(sampleHtml, runtimeJs);
   if (cspCheck !== "ok") {
     throw new Error(`MoonBit CSP validator failed at server startup: ${cspCheck}`);
@@ -84,6 +107,11 @@ export async function startServer(port = 0, options = {}) {
     if (pathname === "/assets/v4_browser_bridge.mjs") {
       sendHeaders(200, CONTENT_TYPES[".mjs"]);
       res.end(bridgeJsText);
+      return;
+    }
+    if (pathname === "/assets/v4_publish_bridge.mjs") {
+      sendHeaders(200, CONTENT_TYPES[".mjs"]);
+      res.end(publishBridgeJsText);
       return;
     }
     if (pathname === "/assets/v4_runtime.wasm") {
@@ -119,9 +147,40 @@ export async function startServer(port = 0, options = {}) {
       res.end(realGlbBuf);
       return;
     }
+    if (pathname === "/assets/dual_clip_rig.glb") {
+      sendHeaders(200, CONTENT_TYPES[".glb"], { "Content-Length": String(dualClipGlbBuf.length) });
+      res.end(dualClipGlbBuf);
+      return;
+    }
+    if (pathname === "/assets/dual_clip_rig.manifest.json") {
+      sendHeaders(200, CONTENT_TYPES[".json"]);
+      res.end(
+        JSON.stringify({
+          schema: "jenevelle-v4-glb-manifest/2",
+          filename: "dual_clip_rig.glb",
+          glb_sha256: dualClipGlbSha256,
+          glb_bytes: dualClipGlbBuf.length,
+          clip_map: dualClipMap,
+        }),
+      );
+      return;
+    }
     if (pathname === "/assets/custom.glb" && customGlbBuf) {
       sendHeaders(200, CONTENT_TYPES[".glb"], { "Content-Length": String(customGlbBuf.length) });
       res.end(customGlbBuf);
+      return;
+    }
+    if (pathname === "/assets/custom.manifest.json" && customGlbBuf) {
+      sendHeaders(200, CONTENT_TYPES[".json"]);
+      res.end(
+        JSON.stringify({
+          schema: "jenevelle-v4-glb-manifest/2",
+          filename: path.basename(customGlbPath || "custom.glb"),
+          glb_sha256: customGlbSha256,
+          glb_bytes: customGlbBuf.length,
+          clip_map: customClipMap,
+        }),
+      );
       return;
     }
     if (pathname === "/assets/malformed_required_ext.glb") {
@@ -131,10 +190,11 @@ export async function startServer(port = 0, options = {}) {
     }
     if (pathname === "/assets/asymmetric_rig.manifest.json") {
       const manifest = JSON.stringify({
-        schema: "jenevelle-v4-glb-manifest/1",
+        schema: "jenevelle-v4-glb-manifest/2",
         filename: "asymmetric_rig.glb",
         glb_sha256: realGlbSha256,
         glb_bytes: realGlbBuf.length,
+        clip_map: AUTHORITATIVE_ASYMMETRIC_RIG_CLIP_MAP,
         meta: JSON.parse(realMetaText),
       });
       sendHeaders(200, CONTENT_TYPES[".json"]);
@@ -164,7 +224,7 @@ export async function startServer(port = 0, options = {}) {
       return;
     }
 
-    // Real contract-violating negative-control routes (R1-H04 & R1-M03)
+    // Real contract-violating negative-control routes (R1-H04, R1-M03, R2-M01)
     if (pathname === "/neg/client-only") {
       sendHeaders(200, CONTENT_TYPES[".html"]);
       res.end(
@@ -186,6 +246,16 @@ export async function startServer(port = 0, options = {}) {
       );
       return;
     }
+    if (pathname === "/neg/unverified-read") {
+      sendHeaders(200, CONTENT_TYPES[".html"]);
+      res.end(bridge.render_route_html("/read", "midnight", "", ""));
+      return;
+    }
+    if (pathname === "/neg/unverified-operate") {
+      sendHeaders(200, CONTENT_TYPES[".html"]);
+      res.end(bridge.render_route_html("/operate", "midnight", "", ""));
+      return;
+    }
     if (pathname === "/opfs-idb-test") {
       sendHeaders(200, CONTENT_TYPES[".html"]);
       res.end(
@@ -201,9 +271,10 @@ export async function startServer(port = 0, options = {}) {
     }
 
     // All document routes rendered directly by compiled MoonBit `v4_browser`
+    // with live digest-verified on-disk candidate evidence (R2-M01)
     const theme = url.searchParams.get("theme") || "midnight";
     const queryStr = url.search ? url.search.slice(1) : "";
-    const html = bridge.render_route_html(pathname, theme, queryStr);
+    const html = bridge.render_route_html(pathname, theme, queryStr, verifiedEvidenceJson);
     if (html.startsWith("SSR_ERROR:")) {
       sendHeaders(500, "text/plain; charset=utf-8");
       res.end(html);
@@ -225,8 +296,11 @@ export async function startServer(port = 0, options = {}) {
     port: addr.port,
     revisionSha256,
     realGlbSha256,
+    dualClipGlbSha256,
+    dualClipMap,
     malformedGlbSha256: crypto.createHash("sha256").update(malformedGlbBuf).digest("hex"),
     wasmSha256: crypto.createHash("sha256").update(wasmBuf).digest("hex"),
+    verifiedEvidence,
     cspHeader,
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };

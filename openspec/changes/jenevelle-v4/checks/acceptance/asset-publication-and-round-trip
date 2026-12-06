@@ -65,13 +65,18 @@ for target in js native wasm-gc; do
   fi
 done
 
-# Multi-process OS filesystem durable CAS + reload + crash recovery verification (R1-H02)
-if [[ "$REQ_ID" == "SWB4-242" || "$REQ_ID" == "SWB4-246" ]]; then
+# Multi-process OS filesystem durable CAS + R2-C01 same-digest race + R2-H05 dead-lock recovery (R1-H02, R2-C01, R2-H05)
+if [[ "$REQ_ID" == "SWB4-242" || "$REQ_ID" == "SWB4-245" || "$REQ_ID" == "SWB4-246" ]]; then
   node "$EXPORT_DIR/durable_fs_store.mjs" --self-test \
     --work-dir "$LOG_DIR/fs-store" --target-dir "$TARGET_DIR"
 fi
 
-# Live Brave 158 browser OPFS + IndexedDB transactional CAS + reload + restart verification (R1-H02)
+# Live Brave 158 browser OPFS + IndexedDB transactional CAS + multi-tab conflict + reload + restart (R2-H01)
+if [[ "$REQ_ID" == "SWB4-242" || "$REQ_ID" == "SWB4-245" || "$REQ_ID" == "SWB4-246" ]]; then
+  systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -- \
+    node "$EXPORT_DIR/test_compiled_browser_durable.mjs" \
+      --target-dir "$TARGET_DIR" --out "$LOG_DIR/compiled_browser_durable.json"
+fi
 if [[ "$REQ_ID" == "SWB4-242" || "$REQ_ID" == "SWB4-245" ]]; then
   OPFS_IDB_TEST="$BROWSER_QA_DIR/test-browser-opfs-idb.mjs"
   if [[ ! -f "$OPFS_IDB_TEST" ]]; then

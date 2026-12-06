@@ -1,21 +1,36 @@
 {
   "schema": "jenevelle-v4-worker-receipt/2",
   "run_id": "jenevelle-v4-impl-20261206",
-  "task_id": "R2-N01-SYNC",
+  "task_id": "R3-N01-PROVENANCE",
   "prior_task_ids": [
     "V4-N01-BENCH",
     "V4-N01-BROWSER-CLOSE",
-    "R2-N01-BENCH"
+    "R2-N01-BENCH",
+    "R2-N01-SYNC"
   ],
   "cell_id": "worker-01",
   "worker_role": "N01",
-  "generated_utc": "2026-12-06T22:44:53.443Z",
-  "git_commit": "ed8495c0bc1aa73f46a584754c4e1aef15c41ed2",
-  "git_tree": "34e76415b838f829b9952393a0e639cde58b5d00",
-  "source_digest": "cda3d1a84e49da6032137bafad8a5d904f0d2d00f784cc12b34bb463b989e0d4",
+  "generated_utc": "2026-12-06T23:36:32.408Z",
+  "git_commit": "6faa625d77184c3196d9eb32cf7cef31a3377a77",
+  "git_tree": "a7963c6fba62dc7e3cb89f8c2f2d4d62d4170287",
+  "source_digest": "00d13c73a7db89a739692d4385646ad1f2ea52ab4d2a6eed3ebe0361ae5bf9a9",
   "evidence_tier": "L0",
   "verdict": "passed",
   "remediation_closed": {
+    "R2-M02": {
+      "status": "passed",
+      "rc3_cdp_trace_sha256_pinned": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
+      "phase0_decision_ref_sha256": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
+      "phase0_results_ref_sha256": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
+      "real_glb_sha256_pinned": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+      "execution_target_pinned": "wasm-gc+moonbit-js-worker+webgl2",
+      "live_ref_digest_enforced_in": [
+        "SWB4-062",
+        "SWB4-064",
+        "SWB4-066"
+      ],
+      "stale_browser_telemetry_ref_negative_control_rejected": true
+    },
     "R1-H05": {
       "status": "passed",
       "strict_baseline_fallback_enforced": true,
@@ -39,11 +54,9 @@
         }
       },
       "measurement_scope": "cpu_staging_and_pack_harness",
-      "timing_method": "paired_per_sample_wall_clock",
-      "synthetic_p50_addition_removed": true,
-      "phase0_decision_sha256_preserved_for_N03": "f7e18e8e4816e738e230e27ce7d43bb113f34f61d2bff6444b4032d242637918"
+      "timing_method": "paired_per_sample_wall_clock"
     },
-    "R1-H03_brotli_and_schema2_sync": {
+    "SWB4-065_RC3_loader": {
       "status": "passed",
       "v3_inherited_roots_labeled": [
         "site/play",
@@ -56,8 +69,8 @@
         "assets_dir": "tools/jenevelle-v4-browser-qa/assets",
         "budget_bytes": 16384,
         "loader_module_count": 3,
-        "sum_raw_bytes": 61706,
-        "sum_brotli_q11_w22_bytes": 14646,
+        "sum_raw_bytes": 69416,
+        "sum_brotli_q11_w22_bytes": 16215,
         "within_budget": true,
         "worker_bootstraps_discovered": [
           "tools/jenevelle-v4-browser-qa/assets/decode-worker.mjs"
@@ -68,9 +81,9 @@
             "basename": "decode-worker.mjs",
             "via": "worker_bootstrap",
             "kind": "v4_loader_or_worker_js",
-            "raw_bytes": 5373,
-            "brotli_q11_w22_bytes": 1732,
-            "sha256": "0fd122d8402e376004177146c894cc675a6d6c11ec4ed991797f76283087cf99"
+            "raw_bytes": 5852,
+            "brotli_q11_w22_bytes": 1875,
+            "sha256": "46c7cf11ab0f153bfb5b77ca03e834f9778f6433b4491a5d64f0a45768482038"
           },
           {
             "file": "tools/jenevelle-v4-browser-qa/assets/neg-early-boot.mjs",
@@ -86,16 +99,14 @@
             "basename": "shell-runtime.mjs",
             "via": "v4_shell_entry",
             "kind": "v4_loader_or_worker_js",
-            "raw_bytes": 55346,
-            "brotli_q11_w22_bytes": 12462,
-            "sha256": "c01fcd24f3c312905abcfaf0cf8fa75aeda4f765e5525bc14a05a9ed4b85d69f"
+            "raw_bytes": 62577,
+            "brotli_q11_w22_bytes": 13888,
+            "sha256": "238a4ae3f52b08342a3371b029c9f0fcf0b80e19b7bb3da64f28e1ac9f14a955"
           }
         ],
         "compiled_moonbit_bundles": [],
         "violations": []
-      },
-      "cdp_trace_schema_verified": "jenevelle-v4-cdp-trace/2",
-      "browser_matrix_schema_verified": "jenevelle-v4-browser-matrix/2"
+      }
     },
     "WD-MBTI-001": {
       "status": "passed",
@@ -115,7 +126,8 @@
       "evidence_tier": "L0",
       "acceptance_exit": 0,
       "scope": "cpu_staging_and_pack_harness",
-      "slower_candidate_fallback_verified": true
+      "slower_candidate_fallback_verified": true,
+      "browser_telemetry_pin_verified": true
     },
     "SWB4-063": {
       "verdict": "passed",
@@ -139,111 +151,8 @@
       "wasm_runtime_sha256": "5c3616efe3ef269bf9f8b5095887e3c1c9b543fe9227a16d57b0ab95b95a2e85",
       "live_trace_verdict": "passed",
       "n10_trace_path": "target/visual-qa/cdp-trace.json",
-      "n10_trace_sha256": "3bb1ca7088d49aff108f241c5d80ae2ab8c4a2be0c7583fee0e041c7140f3985",
-      "desktop_summary": {
-        "fcp_ms": {
-          "count": 3,
-          "min": 56,
-          "p50": 64,
-          "p95": 356,
-          "p99": 356,
-          "max": 356,
-          "mean": 158.667
-        },
-        "lcp_ms": {
-          "count": 3,
-          "min": 56,
-          "p50": 64,
-          "p95": 356,
-          "p99": 356,
-          "max": 356,
-          "mean": 158.667
-        },
-        "lab_interaction_latency_scope": "lab_synthetic_not_field_inp",
-        "lab_interaction_p95_ms": {
-          "count": 3,
-          "min": 65.2,
-          "p50": 65.3,
-          "p95": 99.3,
-          "p99": 99.3,
-          "max": 99.3,
-          "mean": 76.6
-        },
-        "playback_frame_time_ms": {
-          "count": 61,
-          "min": 16.6,
-          "p50": 16.7,
-          "p95": 16.7,
-          "p99": 16.8,
-          "max": 16.8,
-          "mean": 16.667
-        },
-        "observer_long_tasks_over_50ms_total": 0,
-        "cdp_trace_long_tasks_over_50ms_total": 0,
-        "tbt_ms_mean": 0,
-        "progressive_order_all_valid": true,
-        "all_frame_summaries_ms": {
-          "count": 9,
-          "min": 16.7,
-          "p50": 16.7,
-          "p95": 16.8,
-          "p99": 16.8,
-          "max": 16.8,
-          "mean": 16.733
-        }
-      },
-      "mobile_summary": {
-        "fcp_ms": {
-          "count": 3,
-          "min": 148,
-          "p50": 160,
-          "p95": 180,
-          "p99": 180,
-          "max": 180,
-          "mean": 162.667
-        },
-        "lcp_ms": {
-          "count": 3,
-          "min": 148,
-          "p50": 180,
-          "p95": 196,
-          "p99": 196,
-          "max": 196,
-          "mean": 174.667
-        },
-        "lab_interaction_latency_scope": "lab_synthetic_not_field_inp",
-        "lab_interaction_p95_ms": {
-          "count": 3,
-          "min": 129.1,
-          "p50": 132.1,
-          "p95": 139.4,
-          "p99": 139.4,
-          "max": 139.4,
-          "mean": 133.533
-        },
-        "playback_frame_time_ms": {
-          "count": 62,
-          "min": 16.5,
-          "p50": 16.7,
-          "p95": 16.8,
-          "p99": 16.8,
-          "max": 16.8,
-          "mean": 16.665
-        },
-        "observer_long_tasks_over_50ms_total": 0,
-        "cdp_trace_long_tasks_over_50ms_total": 0,
-        "tbt_ms_mean": 0,
-        "progressive_order_all_valid": true,
-        "all_frame_summaries_ms": {
-          "count": 9,
-          "min": 16.7,
-          "p50": 16.8,
-          "p95": 16.8,
-          "p99": 16.8,
-          "max": 16.8,
-          "mean": 16.756
-        }
-      }
+      "n10_trace_sha256": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
+      "phase0_ref_pins_verified": true
     },
     "SWB4-065": {
       "verdict": "passed",
@@ -251,14 +160,15 @@
       "acceptance_exit": 0,
       "v3_inherited_roots_ok": true,
       "v4_loader_module_count": 3,
-      "v4_loader_brotli_bytes": 14646,
+      "v4_loader_brotli_bytes": 16215,
       "budget_bytes": 16384
     },
     "SWB4-066": {
       "verdict": "passed",
       "evidence_tier": "L0",
       "acceptance_exit": 0,
-      "slower_candidate_fallback_verified": true
+      "slower_candidate_fallback_verified": true,
+      "browser_telemetry_pin_verified": true
     },
     "SWB4-067": {
       "verdict": "passed",
@@ -277,7 +187,7 @@
         "screenshots_saved": 39
       },
       "n10_matrix_path": "target/visual-qa/matrix-results.json",
-      "n10_matrix_sha256": "59f563752f476694d45b47142db200146439a1518fb024346f793007f5fe082f",
+      "n10_matrix_sha256": "24644f897c4b19e23798345ffb96a3fbff9cd3ad5c7e1a43d45521227f3aa693",
       "n10_matrix_totals": {
         "executed": 156,
         "passed": 156,
@@ -290,51 +200,56 @@
         "firefox:39/39",
         "webkit:39/39"
       ],
-      "webgpu_and_real_neg_controls_verified": true
+      "webgpu_context_lock_probe_and_d5_refusals_verified": true
     }
   },
   "phase0_decision_summary": {
     "decision_file": "libs/jenevelle/v4_bench/phase0-decision.json",
-    "decision_sha256": "f7e18e8e4816e738e230e27ce7d43bb113f34f61d2bff6444b4032d242637918",
+    "decision_sha256": "07092fdefbcb638e5963c721807c28f536ad0bae4510b14eccfbd3764701d00d",
     "results_file": "libs/jenevelle/v4_bench/phase0-bench-results.json",
-    "results_sha256": "f3bb64f8371bf9ab4878db3de67cbd62b64e36571bf3a652c2d03e717d311568",
+    "results_sha256": "a51907aad482b884008cde924f39d439fdd5b444535e737186488580a6c32720",
     "measurement_scope": "cpu_staging_and_pack_harness",
     "timing_method": "paired_per_sample_wall_clock",
     "byte_producer": "wasm_gc_exported_linear_memory_slab",
     "transport_default": "transfer-backed",
     "transport_isolated_opt_in": "shared",
+    "browser_gpu_telemetry_ref_sha256": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
     "kernel_targets": {
       "w1_hierarchy_10k": {
         "selected_backend": "moonbit_wasm_gc",
         "fallback_to_baseline": false,
-        "paired_cpu_staging_frame_p50_ms": 0.3795,
-        "baseline_plain_js_p50_ms": 0.6667,
-        "speedup_vs_plain_js": 1.757
+        "paired_cpu_staging_frame_p50_ms": 0.3777,
+        "baseline_plain_js_p50_ms": 0.6501,
+        "speedup_vs_plain_js": 1.721
       },
       "w2_skinning_100rigs": {
         "selected_backend": "moonbit_wasm_gc",
         "fallback_to_baseline": false,
-        "paired_cpu_staging_frame_p50_ms": 0.2675,
-        "baseline_plain_js_p50_ms": 0.4934,
-        "speedup_vs_plain_js": 1.844
+        "paired_cpu_staging_frame_p50_ms": 0.2684,
+        "baseline_plain_js_p50_ms": 0.4864,
+        "speedup_vs_plain_js": 1.812
       },
       "w3_voxel_mesh_64": {
         "selected_backend": "moonbit_wasm_gc",
         "fallback_to_baseline": false,
-        "paired_cpu_staging_frame_p50_ms": 1.7633,
-        "baseline_plain_js_p50_ms": 2.5143,
-        "speedup_vs_plain_js": 1.426
+        "paired_cpu_staging_frame_p50_ms": 1.8054,
+        "baseline_plain_js_p50_ms": 2.4376,
+        "speedup_vs_plain_js": 1.35
       },
       "w4_particles_100k": {
         "selected_backend": "moonbit_wasm_gc",
         "fallback_to_baseline": false,
-        "paired_cpu_staging_frame_p50_ms": 0.4448,
-        "baseline_plain_js_p50_ms": 0.7234,
-        "speedup_vs_plain_js": 1.626
+        "paired_cpu_staging_frame_p50_ms": 0.4297,
+        "baseline_plain_js_p50_ms": 0.7222,
+        "speedup_vs_plain_js": 1.681
       }
     }
   },
   "commands_run": [
+    {
+      "cmd": "node libs/jenevelle/v4_bench/bench_runner.mjs --mode all --build-dir /home/charl/.cache/ai-scratch/v4-build-worker-01 --samples 30 --warmup 5",
+      "exit_code": 0
+    },
     {
       "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-061",
       "exit_code": 0
@@ -385,6 +300,7 @@
     "v4_browser_loader_modules_verified": 3,
     "browser_cdp_profiles_verified": 2,
     "browser_cdp_real_wasm_gc_and_glb_verified": true,
+    "phase0_browser_telemetry_ref_pins_verified": true,
     "browser_matrix_cases_live_passed": "156/156",
     "browser_matrix_cases_n10_passed": "156/156",
     "browser_matrix_screenshots_sha256_verified": 39,
@@ -407,14 +323,17 @@
     "SWB4_062_faster_incorrect_candidate_refused": true,
     "SWB4_062_faster_omitted_upload_candidate_refused": true,
     "SWB4_062_slower_eligible_candidate_fallback_to_baseline": true,
+    "SWB4_062_stale_browser_telemetry_ref_rejected": true,
     "SWB4_063_omitted_upload_path_detected": true,
     "SWB4_064_missing_paint_marker_rejected": true,
     "SWB4_064_missing_clip_switch_marker_rejected": true,
     "SWB4_064_uninstantiated_wasm_rejected": true,
     "SWB4_064_failed_glb_decode_rejected": true,
+    "SWB4_064_stale_phase0_browser_ref_rejected": true,
     "SWB4_065_oversized_loader_rejected": true,
     "SWB4_065_omitted_worker_bootstrap_rejected": true,
     "SWB4_066_stale_scene_revision_detected": true,
+    "SWB4_066_stale_browser_telemetry_ref_rejected": true,
     "SWB4_066_slower_eligible_candidate_fallback_verified": true,
     "SWB4_067_opaque_gc_array_direct_view_excluded": true,
     "SWB4_068_screenshot_only_rejected": true,
@@ -422,7 +341,7 @@
     "SWB4_068_omitted_browser_rejected": true,
     "SWB4_068_omitted_webgpu_case_rejected": true,
     "unknown_requirement_id_rejected_exit_64": true,
-    "total_negative_controls_verified": 22
+    "total_negative_controls_verified": 25
   },
   "files_written": [
     {
@@ -477,28 +396,28 @@
     },
     {
       "path": "libs/jenevelle/v4_bench/bench_runner.mjs",
-      "bytes": 116206,
-      "sha256": "3dab1f6a5fe0e6e06154857b9fda0c1f0a520e1df0a38a79d7bb63048607173a"
+      "bytes": 120396,
+      "sha256": "04382e9070a5e3ec89d70a678697706e26c9829b29d1781774181dd7988d4b4a"
     },
     {
       "path": "libs/jenevelle/v4_bench/browser_qa_validator.mjs",
-      "bytes": 17486,
-      "sha256": "fcb5d7a291c01a6a23fab3cb3bb4e43cc490743ba1a89104477822ea06f0ee55"
+      "bytes": 20757,
+      "sha256": "5d8912587be9abd383e45a4a42331b98c2b4fe039b32a29c29edbeb8c64ee162"
     },
     {
       "path": "libs/jenevelle/v4_bench/phase0-bench-results.json",
-      "bytes": 97834,
-      "sha256": "f3bb64f8371bf9ab4878db3de67cbd62b64e36571bf3a652c2d03e717d311568"
+      "bytes": 98841,
+      "sha256": "a51907aad482b884008cde924f39d439fdd5b444535e737186488580a6c32720"
     },
     {
       "path": "libs/jenevelle/v4_bench/phase0-decision.json",
-      "bytes": 11500,
-      "sha256": "f7e18e8e4816e738e230e27ce7d43bb113f34f61d2bff6444b4032d242637918"
+      "bytes": 12090,
+      "sha256": "07092fdefbcb638e5963c721807c28f536ad0bae4510b14eccfbd3764701d00d"
     },
     {
       "path": "openspec/changes/jenevelle-v4/checks/acceptance/runtime-performance",
-      "bytes": 3079,
-      "sha256": "431231a12cb32e6995539f786564c214b4636222d659f162acc9e897b7eea15f"
+      "bytes": 3100,
+      "sha256": "224897e3a0b8e1c52d6a181895a3c13b763c25128721af383b85f425a1ad5444"
     }
   ],
   "open_items": []

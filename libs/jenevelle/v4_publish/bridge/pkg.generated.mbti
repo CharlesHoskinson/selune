@@ -4,6 +4,22 @@ package "hoskinson/jenevelle/v4_publish/bridge"
 // Values
 pub fn admit_glb_json(String, Bytes, String) -> String
 
+pub fn browser_publish_async(String, Bytes) -> BrowserPromise
+
+pub fn browser_publish_cb(String, Bytes, (String) -> Unit) -> Unit
+
+pub fn browser_read_active_async(String) -> BrowserPromise
+
+pub fn browser_read_active_cb(String, (String) -> Unit) -> Unit
+
+pub fn browser_read_blob_async(String) -> BrowserPromise
+
+pub fn browser_read_blob_cb(String, (Bytes) -> Unit, () -> Unit, (String) -> Unit) -> Unit
+
+pub fn browser_rollback_async(String) -> BrowserPromise
+
+pub fn browser_rollback_cb(String, (String) -> Unit) -> Unit
+
 pub fn compare_admitted_glb_pair_json(String, Bytes, String, Bytes, String) -> String
 
 pub fn compare_round_trip_json(String, String, String) -> String
@@ -33,6 +49,8 @@ pub fn v4_bridge_sha256_bytes(Bytes) -> String
 // Errors
 
 // Types and methods
+#external
+pub type BrowserPromise
 
 // Type aliases
 

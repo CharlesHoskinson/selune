@@ -450,7 +450,7 @@ async function main() {
       os: `${os.type()} ${os.release()} (${os.arch()})`,
       cpu: os.cpus()[0]?.model || "unknown",
       cpu_threads: os.cpus().length,
-      gpu_mode: "ANGLE SwiftShader headless WebGL2 (host_native_webgpu_available=false)",
+      gpu_mode: "ANGLE SwiftShader headless WebGL2 (host_native_webgpu_adapter_available=false, native_webgpu_device_evidence=unknown)",
     },
     negative_control_missing_markers_rejected: {
       verdict: negativeControlPassed ? "passed" : "failed",

@@ -12,6 +12,8 @@ pub fn all_evidence_verdicts() -> Array[EvidenceVerdict]
 
 pub fn apply_runtime_event(ShellModel, RuntimeEvent) -> ShellModel
 
+pub fn apply_verified_evidence_json(ShellModel, String) -> ShellModel
+
 pub fn audit_palette_contrast(ThemePalette) -> Array[ContrastCheck]
 
 pub fn build_v4_route_table() -> @src.RouteTable[V4Route]
@@ -45,6 +47,8 @@ pub fn relative_luminance_hex(String) -> Double?
 pub fn[Msg] render_evidence_badge(EvidenceVerdict, context_label? : String) -> @src.VNode[Msg]
 
 pub fn render_route_document(String, String, String) -> Result[String, @src.SafetyError]
+
+pub fn render_route_document_with_evidence(String, String, String, String) -> Result[String, @src.SafetyError]
 
 pub fn render_shell_vnode(ShellModel) -> @src.VNode[ShellMsg]
 

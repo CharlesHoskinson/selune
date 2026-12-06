@@ -252,7 +252,7 @@ test "SWB4-242 positive: atomic CAS race winner advances revision monotonically 
   assert_eq(publisher.active_reference(), Some(winner))
   assert_eq(publisher.active_revision(), 1)
   assert_eq(publisher.read_active_payload(), Some(bytes_a))
-  assert_false(publisher.has_blob(@v4_publish.v4_sha256_bytes(bytes_b)))
+  assert_eq(publisher.active_digest(), Some(@v4_publish.v4_sha256_bytes(bytes_a)))
 }
 
 ///|
@@ -816,19 +816,38 @@ test "SWB4-242 positive: fresh-instance reload and two independent competing wri
   // Durable state remains strictly on rev 2 with writer_a's verified payload
   assert_eq(writer_b.active_revision(), 2)
   assert_eq(writer_b.read_active_payload(), Some(bytes_v2_a))
-  assert_false(writer_b.has_blob(@v4_publish.v4_sha256_bytes(bytes_v2_b)))
+
+  // Same-digest competing writers (R2-C01 invariant): losing writer publishing identical
+  // bytes MUST NOT delete the winning revision's immutable content-addressed blob!
+  let same_bytes = b"glTF\x02\x00\x00\x00shared-identical-v3"
+  let same_sha = @v4_publish.v4_sha256_bytes(same_bytes)
+  let same_a = make_valid_candidate(3, same_bytes, 2, "same-digest-a")
+  let same_b = make_valid_candidate(3, same_bytes, 2, "same-digest-b")
+  let ref3 = match writer_a.publish(same_a) {
+    Ok(r) => r
+    Err(e) => abort("writer_a v3 same-digest must succeed: " + @debug.to_string(e))
+  }
+  assert_eq(ref3.revision, 3)
+  match writer_b.publish(same_b) {
+    Err(@v4_publish.RevisionConflict(expected=2, actual=3)) => ()
+    other =>
+      abort("writer_b same-digest must fail with RevisionConflict(2,3), got: " +
+        @debug.to_string(other))
+  }
+  assert_true(writer_b.has_blob(same_sha))
+  assert_eq(writer_b.read_active_payload(), Some(same_bytes))
 
   // Fresh-instance reload recovery: drop writer_a, simulate browser reload, open brand-new publisher_reloaded
   let reloaded_store = cluster.reload_writer(store_a, new_client_id="tab-reloaded")
   let publisher_reloaded = @v4_publish.AssetPublisher::open(reloaded_store)
-  assert_eq(publisher_reloaded.active_revision(), 2)
-  assert_eq(publisher_reloaded.active_digest(), Some(ref2.artifact_digest))
+  assert_eq(publisher_reloaded.active_revision(), 3)
+  assert_eq(publisher_reloaded.active_digest(), Some(ref3.artifact_digest))
   let reloaded_payload = match publisher_reloaded.read_active_payload() {
     Some(b) => b
-    None => abort("reloaded publisher must read durable v2 payload")
+    None => abort("reloaded publisher must read durable v3 payload")
   }
-  assert_eq(@v4_publish.v4_sha256_bytes(reloaded_payload), ref2.artifact_digest)
-  assert_eq(reloaded_payload, bytes_v2_a)
+  assert_eq(@v4_publish.v4_sha256_bytes(reloaded_payload), ref3.artifact_digest)
+  assert_eq(reloaded_payload, same_bytes)
 }
 
 ///|

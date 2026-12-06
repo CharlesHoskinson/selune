@@ -405,10 +405,10 @@ pub fn AssetPublisher::publish(
       Some(candidate.validation),
     ) {
     Ok(r) => r
-    Err(RevisionConflict(expected~, actual~)) => {
-      if created_new_blob {
-        let _ = self.store.remove_blob(storage_key)
-      }
+    Err(RevisionConflict(expected~, actual~)) =>
+      // Write-once content-addressed immutability (R2-C01): NEVER delete a staged
+      // content-addressed blob on CAS conflict because a concurrent winner or
+      // historical revision may reference the exact same digest!
       return Err(
         self.record_failure(
           RevisionConflict(expected~, actual~),
@@ -416,11 +416,7 @@ pub fn AssetPublisher::publish(
           RefreshBaseRevisionAndRetry,
         ),
       )
-    }
-    Err(RevisionExhausted(cur)) => {
-      if created_new_blob {
-        let _ = self.store.remove_blob(storage_key)
-      }
+    Err(RevisionExhausted(cur)) =>
       return Err(
         self.record_failure(
           RevisionExhausted(cur),
@@ -428,13 +424,8 @@ pub fn AssetPublisher::publish(
           InspectRetainedRevision,
         ),
       )
-    }
-    Err(e) => {
-      if created_new_blob {
-        let _ = self.store.remove_blob(storage_key)
-      }
+    Err(e) =>
       return Err(self.record_failure(e, ToolError, RetryAfterStorageRestore))
-    }
   }
 
   // 8. Interruption fault check AFTER durable metadata CAS commit (R1-H02)
