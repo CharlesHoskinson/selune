@@ -48,7 +48,7 @@ pub fn is_in_shrine_sanctuary(x : Double, z : Double) -> Bool {
 }
 
 ///|
-pub const MELEE_RANGE : Double = 3.0 // `SC2-012`
+pub const MELEE_RANGE : Double = 4.2 // `SC2-012` / v3 forgiving melee reach
 
 ///|
 pub const INVULN_DURATION_MS : Int32 = 500 // `SC2-012`
@@ -88,6 +88,16 @@ pub fn MobKind::to_key(self : MobKind) -> String {
     GlowSheep => "glow_sheep"
     UmbraSlime => "umbra_slime"
     ShadowStalker => "shadow_stalker"
+  }
+}
+
+///|
+pub fn MobKind::display_name(self : MobKind) -> String {
+  match self {
+    MoonWisp => "MoonWisp"
+    GlowSheep => "MoonSheep"
+    UmbraSlime => "UmbraSlime"
+    ShadowStalker => "StarStalker"
   }
 }
 
@@ -278,6 +288,9 @@ pub(all) struct EntityWorld {
   mut spawn_timer_ms : Int32
   mut last_combat_cue : String
   mut last_combat_hint : AudioHint?
+  mut last_hit_mob_name : String
+  mut last_hit_killed : Bool
+  mut last_hit_remaining_hp : Int32
 }
 
 ///|
@@ -294,6 +307,9 @@ pub fn EntityWorld::new(seed : UInt64) -> EntityWorld {
     spawn_timer_ms: 0,
     last_combat_cue: "",
     last_combat_hint: None,
+    last_hit_mob_name: "",
+    last_hit_killed: false,
+    last_hit_remaining_hp: 0,
   }
 }
 
@@ -1152,6 +1168,9 @@ pub fn EntityWorld::hit_mob(
       } else {
         m.ai = Chase
       }
+      self.last_hit_mob_name = m.kind.display_name()
+      self.last_hit_remaining_hp = m.health
+      self.last_hit_killed = m.health <= 0
       if m.health <= 0 {
         let dead_mob = m
         self.mobs[mob_idx] = None
@@ -1194,11 +1213,14 @@ pub fn EntityWorld::hit_mob(
 /// Classified player melee attack (`SC2-012`, `SCG-012`): distinguishes hitting a target (`HitDealt`),
 /// glancing off an invulnerable target in the attack arc (`GlancedInvuln` — keeps input in combat
 /// rather than falling through to mining!), and swinging at empty air (`NoTarget`).
+/// When `los_fn` is provided (e.g., live v3 chunk terrain LOS), it takes precedence over legacy
+/// v2 `world` so v2 ghost terrain never blocks v3 melee hits.
 pub fn EntityWorld::player_melee_attack_classified(
   self : EntityWorld,
   player : @physics.Player,
   held : @survival.Slot,
   world? : @world.World,
+  los_fn? : (Double, Double, Double, Double, Double, Double) -> Bool,
 ) -> MeleeAttackOutcome {
   let dmg = match held {
     @survival.Stack(it, c, _) if c > 0 => it.melee_damage()
@@ -1221,33 +1243,47 @@ pub fn EntityWorld::player_melee_attack_classified(
         let dz = m.z - player.z
         let dist = (dx * dx + dy * dy + dz * dz).sqrt()
         if dist <= MELEE_RANGE && dist < best_dist {
-          let dot = if dist > 0.001 {
+          let dot_center = if dist > 0.001 {
             (dx * lx + dy * ly + dz * lz) / dist
           } else {
             1.0
           }
-          if dot >= 0.45 || dist <= 1.2 {
-            let los_ok = match world {
-              Some(w) =>
-                @physics.has_solid_line_of_sight(
-                  w,
-                  player.x,
-                  eye_y,
-                  player.z,
-                  m.x,
-                  cy,
-                  m.z,
-                ) ||
-                @physics.has_solid_line_of_sight(
-                  w,
-                  player.x,
-                  eye_y,
-                  player.z,
-                  m.x,
-                  top_y,
-                  m.z,
-                )
-              None => true
+          let dy_top = top_y - eye_y
+          let dist_top = (dx * dx + dy_top * dy_top + dz * dz).sqrt()
+          let dot_top = if dist_top > 0.001 {
+            (dx * lx + dy_top * ly + dz * lz) / dist_top
+          } else {
+            1.0
+          }
+          let dot = if dot_top > dot_center { dot_top } else { dot_center }
+          if dot >= 0.40 || dist <= 1.5 {
+            let los_ok = match los_fn {
+              Some(check_los) =>
+                check_los(player.x, eye_y, player.z, m.x, cy, m.z) ||
+                check_los(player.x, eye_y, player.z, m.x, top_y, m.z)
+              None =>
+                match world {
+                  Some(w) =>
+                    @physics.has_solid_line_of_sight(
+                      w,
+                      player.x,
+                      eye_y,
+                      player.z,
+                      m.x,
+                      cy,
+                      m.z,
+                    ) ||
+                    @physics.has_solid_line_of_sight(
+                      w,
+                      player.x,
+                      eye_y,
+                      player.z,
+                      m.x,
+                      top_y,
+                      m.z,
+                    )
+                  None => true
+                }
             }
             if los_ok {
               best_dist = dist
@@ -1260,6 +1296,7 @@ pub fn EntityWorld::player_melee_attack_classified(
   }
 
   if best_idx < 0 {
+    self.last_hit_killed = false
     let swing_hint : AudioHint = {
       cue: "combat_swing",
       x: player.x,
@@ -1274,6 +1311,7 @@ pub fn EntityWorld::player_melee_attack_classified(
   let (mx, my, mz, is_invuln) = match self.mobs[best_idx] {
     Some(m) => (m.x, m.y, m.z, m.invuln_ms > 0)
     None => {
+      self.last_hit_killed = false
       let swing_hint : AudioHint = {
         cue: "combat_swing",
         x: player.x,
@@ -1288,6 +1326,7 @@ pub fn EntityWorld::player_melee_attack_classified(
   }
   let target_entity_id = best_idx + 1
   if is_invuln {
+    self.last_hit_killed = false
     let glance_hint : AudioHint = {
       cue: "combat_glance",
       x: mx,
@@ -1318,6 +1357,7 @@ pub fn EntityWorld::player_melee_attack_classified(
     self.last_combat_hint = Some(hit_hint)
     HitDealt(dealt, hit_hint)
   } else {
+    self.last_hit_killed = false
     let glance_hint : AudioHint = {
       cue: "combat_glance",
       x: mx,
@@ -1340,8 +1380,14 @@ pub fn EntityWorld::player_melee_attack_cue(
   player : @physics.Player,
   held : @survival.Slot,
   world? : @world.World,
+  los_fn? : (Double, Double, Double, Double, Double, Double) -> Bool,
 ) -> (MeleeAttackOutcome, AudioHint) {
-  let outcome = self.player_melee_attack_classified(player, held, world?)
+  let outcome = self.player_melee_attack_classified(
+    player,
+    held,
+    world?,
+    los_fn?,
+  )
   (outcome, outcome.audio_hint(player))
 }
 
@@ -1354,8 +1400,14 @@ pub fn EntityWorld::player_melee_attack(
   player : @physics.Player,
   held : @survival.Slot,
   world? : @world.World,
+  los_fn? : (Double, Double, Double, Double, Double, Double) -> Bool,
 ) -> (Int32, AudioHint?) {
-  let (outcome, hint) = self.player_melee_attack_cue(player, held, world?)
+  let (outcome, hint) = self.player_melee_attack_cue(
+    player,
+    held,
+    world?,
+    los_fn?,
+  )
   match outcome {
     HitDealt(dmg, _) => (dmg, Some(hint))
     GlancedInvuln(_) | NoTarget => (0, Some(hint))
@@ -1454,7 +1506,10 @@ pub fn EntityWorld::step(
               let bounded_hp = if m.health > max_hp { max_hp } else { m.health }
               let cur_hp = @kernel.clamp_vital(bounded_hp)
               m.health = @kernel.apply_damage(cur_hp, 2)
-              if m.health <= 0 {
+              self.last_hit_mob_name = m.kind.display_name()
+      self.last_hit_remaining_hp = m.health
+      self.last_hit_killed = m.health <= 0
+      if m.health <= 0 {
                 self.mobs[i] = None
                 self.mob_count = self.mob_count - 1
                 continue

@@ -30,7 +30,7 @@ import os from "node:os";
 import http from "node:http";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -915,11 +915,29 @@ async function runLiveJsProfileCheck(browser, baseUrl, { frames, warmupFrames })
   const pageErrors = [];
   const consoleErrors = [];
   const http404s = [];
+  const fetchedModuleUrls = new Set();
+  const servedAppShas = new Set();
+  const pendingBodyHashes = [];
 
   page.on("pageerror", (e) => pageErrors.push(String(e?.stack || e)));
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
   page.on("response", (res) => {
-    if (res.status() >= 400) http404s.push({ url: res.url(), status: res.status() });
+    const status = res.status();
+    const url = res.url();
+    if (status >= 400) {
+      http404s.push({ url, status });
+    } else if (status >= 200 && status < 400 && /\.m?js(?:[?#]|$)/i.test(url)) {
+      fetchedModuleUrls.add(url);
+      if (/(?:^|\/)selunecraft_app_mbt\.mjs(?:[?#]|$)/.test(url)) {
+        pendingBodyHashes.push(
+          res.body().then((buf) => {
+            if (buf && buf.length > 0) {
+              servedAppShas.add(crypto.createHash("sha256").update(buf).digest("hex"));
+            }
+          }).catch(() => {})
+        );
+      }
+    }
   });
 
   await page.addInitScript(() => {
@@ -1017,10 +1035,29 @@ async function runLiveJsProfileCheck(browser, baseUrl, { frames, warmupFrames })
       const sc = window.__SELUNECRAFT__;
       const st = sc?.getState?.();
       if (!st?.v3Mode) return false;
-      const cx = Math.floor((st.x || 0) / 16);
-      const cz = Math.floor((st.z || 0) / 16);
-      return (st.v3WorkerGenCompletions ?? 0) > 0 && sc.isChunkPending(cx, cz) === false;
-    }, null, { timeout: 25000 });
+      const cx0 = Math.floor((st.x || 0) / 16);
+      const cz0 = Math.floor((st.z || 0) / 16);
+      let loaded7x7 = 0;
+      for (let dz = -3; dz <= 3; dz++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          if (sc.isChunkPending(cx0 + dx, cz0 + dz) === false) loaded7x7++;
+        }
+      }
+      let ws = null;
+      try {
+        const raw = sc.getWorldStatus?.();
+        ws = typeof raw === "string" ? JSON.parse(raw) : raw;
+      } catch {}
+      const rs = sc.getRenderStats?.();
+      return (
+        (st.v3WorkerGenCompletions ?? 0) >= 49 &&
+        loaded7x7 >= 49 &&
+        (rs?.packedSubchunkCount ?? 0) >= 60 &&
+        (ws?.workerActive ?? 1) === 0 &&
+        (ws?.pendingPersists ?? 0) === 0 &&
+        ws?.atlasUploaded !== false
+      );
+    }, null, { timeout: 30000 });
 
     const glbBootSettle = await page.evaluate(async () => {
       const sc = window.__SELUNECRAFT__;
@@ -1055,10 +1092,112 @@ async function runLiveJsProfileCheck(browser, baseUrl, { frames, warmupFrames })
       };
     });
 
-    if (!glbBootSettle.settled) {
-      const violations = [
-        `GLB boot did not settle within 10s (parsed=${glbBootSettle.glbParsedCount}/${glbBootSettle.glbExpectedCount}, errors=${glbBootSettle.glbErrorCount}); refusing to start ${frames}-frame zero-alloc window on unsettled boot.`,
-      ];
+    const streamSettle = await page.evaluate(async () => {
+      const sc = window.__SELUNECRAFT__;
+      const started = performance.now();
+      const deadline = started + 15000;
+      const requiredStableFrames = 20;
+      let stableFrames = 0;
+      let prevKey = null;
+      let lastSnap = {
+        loaded7x7: 0,
+        v3WorkerGenCompletions: 0,
+        packedSubchunkCount: 0,
+        subchunks: 0,
+        workerActive: 1,
+        pendingPersists: 0,
+      };
+      while (performance.now() < deadline) {
+        const st = sc?.getState?.();
+        let ws = null;
+        try {
+          const raw = sc?.getWorldStatus?.();
+          ws = typeof raw === "string" ? JSON.parse(raw) : raw;
+        } catch {}
+        const rs = sc?.getRenderStats?.();
+        const cx0 = Math.floor((st?.x || 0) / 16);
+        const cz0 = Math.floor((st?.z || 0) / 16);
+        let loaded7x7 = 0;
+        for (let dz = -3; dz <= 3; dz++) {
+          for (let dx = -3; dx <= 3; dx++) {
+            if (sc?.isChunkPending?.(cx0 + dx, cz0 + dz) === false) loaded7x7++;
+          }
+        }
+        const comps = st?.v3WorkerGenCompletions ?? 0;
+        const packed = rs?.packedSubchunkCount ?? 0;
+        const subchunks = ws?.subchunks ?? packed;
+        const workerActive = ws?.workerActive ?? 1;
+        const pendingPersists = ws?.pendingPersists ?? 0;
+        lastSnap = {
+          loaded7x7,
+          v3WorkerGenCompletions: comps,
+          packedSubchunkCount: packed,
+          subchunks,
+          workerActive,
+          pendingPersists,
+        };
+        const ready =
+          Boolean(st?.v3Mode) &&
+          loaded7x7 >= 49 &&
+          comps >= 49 &&
+          packed >= 60 &&
+          workerActive === 0 &&
+          pendingPersists === 0;
+        const curKey = `${loaded7x7}:${comps}:${packed}:${subchunks}`;
+        if (ready && curKey === prevKey) {
+          stableFrames++;
+          if (stableFrames >= requiredStableFrames) {
+            return {
+              settled: true,
+              elapsedMs: Math.round(performance.now() - started),
+              stableFrames,
+              ...lastSnap,
+            };
+          }
+        } else {
+          stableFrames = 0;
+          prevKey = ready ? curKey : null;
+        }
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return {
+        settled: false,
+        elapsedMs: Math.round(performance.now() - started),
+        stableFrames,
+        ...lastSnap,
+      };
+    });
+
+    await Promise.allSettled(pendingBodyHashes);
+    const earlyServedAppSha256 = servedAppShas.size === 1 ? Array.from(servedAppShas)[0] : null;
+    const fetchedUrls = Array.from(fetchedModuleUrls).sort();
+    const fetchedExpectedAppModule = fetchedUrls.some((u) =>
+      /(?:^|\/)selunecraft_app_mbt\.mjs(?:[?#]|$)/.test(u)
+    );
+    const fetchedModules = {
+      expected: "selunecraft_app_mbt.mjs",
+      fetchedExpectedAppModule,
+      servedAppSha256: earlyServedAppSha256,
+      urls: fetchedUrls,
+    };
+
+    if (!glbBootSettle.settled || !streamSettle.settled) {
+      const violations = [];
+      if (!glbBootSettle.settled) {
+        violations.push(
+          `GLB boot did not settle within 10s (parsed=${glbBootSettle.glbParsedCount}/${glbBootSettle.glbExpectedCount}, errors=${glbBootSettle.glbErrorCount}); refusing to start ${frames}-frame zero-alloc window on unsettled boot.`
+        );
+      }
+      if (!streamSettle.settled) {
+        violations.push(
+          `7x7 streaming did not reach 20-frame quiescence within 15s (loaded7x7=${streamSettle.loaded7x7}/49, workerActive=${streamSettle.workerActive}, pendingPersists=${streamSettle.pendingPersists}, packedSubchunks=${streamSettle.packedSubchunkCount}); refusing to start ${frames}-frame zero-alloc window on unsettled streaming.`
+        );
+      }
+      if (!fetchedExpectedAppModule) {
+        violations.push(
+          `Control C.3 failed: expected module selunecraft_app_mbt.mjs was NOT fetched via HTTP 2xx/3xx (fetched: ${fetchedUrls.join(", ") || "none"})`
+        );
+      }
       if (pageErrors.length > 0) violations.push(`pageErrors=${pageErrors.length}`);
       if (consoleErrors.length > 0) violations.push(`consoleErrors=${consoleErrors.length}`);
       if (http404s.length > 0) violations.push(`http404s=${http404s.length}`);
@@ -1069,9 +1208,12 @@ async function runLiveJsProfileCheck(browser, baseUrl, { frames, warmupFrames })
         entryPage,
         frameLoopRuntime: "moonbit_js",
         zeroAllocAttested: false,
+        servedAppSha256: earlyServedAppSha256,
+        fetchedModules,
         glbBootSettle,
+        streamSettle,
         allocResult: null,
-        opfsResume: { ok: false, reason: "Skipped due to unsettled GLB boot" },
+        opfsResume: { ok: false, reason: "Skipped due to unsettled GLB or 7x7 streaming boot" },
         pageErrors,
         consoleErrors,
         http404s,
@@ -1196,7 +1338,25 @@ async function runLiveJsProfileCheck(browser, baseUrl, { frames, warmupFrames })
       };
     }
 
+    await Promise.allSettled(pendingBodyHashes);
+    const finalServedAppSha256 = servedAppShas.size === 1 ? Array.from(servedAppShas)[0] : null;
+    const finalFetchedUrls = Array.from(fetchedModuleUrls).sort();
+    const finalFetchedExpectedAppModule = finalFetchedUrls.some((u) =>
+      /(?:^|\/)selunecraft_app_mbt\.mjs(?:[?#]|$)/.test(u)
+    );
+    const finalFetchedModules = {
+      expected: "selunecraft_app_mbt.mjs",
+      fetchedExpectedAppModule: finalFetchedExpectedAppModule,
+      servedAppSha256: finalServedAppSha256,
+      urls: finalFetchedUrls,
+    };
+
     const violations = [];
+    if (!finalFetchedExpectedAppModule || !finalServedAppSha256) {
+      violations.push(
+        `Control C.3 failed: expected module selunecraft_app_mbt.mjs was NOT fetched/hashed via HTTP 2xx/3xx (fetched: ${finalFetchedUrls.join(", ") || "none"}, shas: ${servedAppShas.size})`
+      );
+    }
     if (pageErrors.length > 0) violations.push(`pageErrors=${pageErrors.length}`);
     if (consoleErrors.length > 0) violations.push(`consoleErrors=${consoleErrors.length}`);
     if (http404s.length > 0) violations.push(`http404s=${http404s.length}`);
@@ -1223,7 +1383,10 @@ async function runLiveJsProfileCheck(browser, baseUrl, { frames, warmupFrames })
       entryPage,
       frameLoopRuntime: "moonbit_js",
       zeroAllocAttested: violations.length === 0,
+      servedAppSha256: finalServedAppSha256,
+      fetchedModules: finalFetchedModules,
       glbBootSettle,
+      streamSettle,
       allocResult,
       opfsResume,
       pageErrors,
@@ -1248,11 +1411,33 @@ async function runLiveWasmGcAbiPreviewCheck(browser, baseUrl) {
   const pageErrors = [];
   const consoleErrors = [];
   const http404s = [];
+  const fetchedModuleUrls = new Set();
+  const fetchedWasmUrls = new Set();
+  const servedAppShas = new Set();
+  const pendingBodyHashes = [];
 
   page.on("pageerror", (e) => pageErrors.push(String(e?.stack || e)));
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
   page.on("response", (res) => {
-    if (res.status() >= 400) http404s.push({ url: res.url(), status: res.status() });
+    const status = res.status();
+    const url = res.url();
+    if (status >= 400) {
+      http404s.push({ url, status });
+    } else if (status >= 200 && status < 400) {
+      if (/\.m?js(?:[?#]|$)/i.test(url)) {
+        fetchedModuleUrls.add(url);
+        if (/(?:^|\/)selunecraft_app_mbt\.mjs(?:[?#]|$)/.test(url)) {
+          pendingBodyHashes.push(
+            res.body().then((buf) => {
+              if (buf && buf.length > 0) {
+                servedAppShas.add(crypto.createHash("sha256").update(buf).digest("hex"));
+              }
+            }).catch(() => {})
+          );
+        }
+      }
+      else if (/\.wasm(?:[?#]|$)/i.test(url)) fetchedWasmUrls.add(url);
+    }
   });
 
   await page.addInitScript(() => {
@@ -1301,10 +1486,29 @@ async function runLiveWasmGcAbiPreviewCheck(browser, baseUrl) {
       const sc = window.__SELUNECRAFT__;
       const st = sc?.getState?.();
       if (!st?.v3Mode) return false;
-      const cx = Math.floor((st.x || 0) / 16);
-      const cz = Math.floor((st.z || 0) / 16);
-      return (st.v3WorkerGenCompletions ?? 0) > 0 && sc.isChunkPending(cx, cz) === false;
-    }, null, { timeout: 25000 });
+      const cx0 = Math.floor((st.x || 0) / 16);
+      const cz0 = Math.floor((st.z || 0) / 16);
+      let loaded7x7 = 0;
+      for (let dz = -3; dz <= 3; dz++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          if (sc.isChunkPending(cx0 + dx, cz0 + dz) === false) loaded7x7++;
+        }
+      }
+      let ws = null;
+      try {
+        const raw = sc.getWorldStatus?.();
+        ws = typeof raw === "string" ? JSON.parse(raw) : raw;
+      } catch {}
+      const rs = sc.getRenderStats?.();
+      return (
+        (st.v3WorkerGenCompletions ?? 0) >= 49 &&
+        loaded7x7 >= 49 &&
+        (rs?.packedSubchunkCount ?? 0) >= 60 &&
+        (ws?.workerActive ?? 1) === 0 &&
+        (ws?.pendingPersists ?? 0) === 0 &&
+        ws?.atlasUploaded !== false
+      );
+    }, null, { timeout: 30000 });
 
     const handshake = await page.evaluate(async () => {
       for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r));
@@ -1364,7 +1568,48 @@ async function runLiveWasmGcAbiPreviewCheck(browser, baseUrl) {
       !handshake.handshakeError
     );
 
+    await Promise.allSettled(pendingBodyHashes);
+    const wasmServedAppSha256 = servedAppShas.size === 1 ? Array.from(servedAppShas)[0] : null;
+    const fetchedUrls = Array.from(fetchedModuleUrls).sort();
+    const fetchedWasm = Array.from(fetchedWasmUrls).sort();
+    const fetchedExpectedAppModule = fetchedUrls.some((u) =>
+      /(?:^|\/)selunecraft_app_mbt\.mjs(?:[?#]|$)/.test(u)
+    );
+    const fetchedExpectedLoader = fetchedUrls.some((u) =>
+      /(?:^|\/)selunecraft_loader_v3\.mjs(?:[?#]|$)/.test(u)
+    );
+    const fetchedExpectedBridge = fetchedUrls.some((u) =>
+      /(?:^|\/)selune_wasm_gc_bridge_v3\.mjs(?:[?#]|$)/.test(u)
+    );
+    const fetchedExpectedWasm = fetchedWasm.some((u) =>
+      /(?:^|\/)selunecraft_app_wasm_gc\.wasm(?:[?#]|$)/.test(u)
+    );
+    const fetchedModules = {
+      expected: [
+        "selunecraft_app_mbt.mjs",
+        "selunecraft_loader_v3.mjs",
+        "selune_wasm_gc_bridge_v3.mjs",
+      ],
+      fetchedExpectedAppModule,
+      servedAppSha256: wasmServedAppSha256,
+      fetchedExpectedLoader,
+      fetchedExpectedBridge,
+      fetchedExpectedWasm,
+      urls: fetchedUrls,
+      wasmUrls: fetchedWasm,
+    };
+
     const violations = [];
+    if (!fetchedExpectedAppModule || !wasmServedAppSha256) {
+      violations.push(
+        `Control C.3 failed on ${entryPage}: expected module selunecraft_app_mbt.mjs was NOT fetched/hashed via HTTP 2xx/3xx (fetched: ${fetchedUrls.join(", ") || "none"}, shas: ${servedAppShas.size})`
+      );
+    }
+    if (!fetchedExpectedLoader || !fetchedExpectedBridge || !fetchedExpectedWasm) {
+      violations.push(
+        `Control C.3 failed on ${entryPage}: missing Wasm-GC loader/bridge/wasm fetch (loader=${fetchedExpectedLoader}, bridge=${fetchedExpectedBridge}, wasm=${fetchedExpectedWasm})`
+      );
+    }
     if (pageErrors.length > 0) violations.push(`pageErrors=${pageErrors.length}`);
     if (consoleErrors.length > 0) violations.push(`consoleErrors=${consoleErrors.length}`);
     if (http404s.length > 0) violations.push(`http404s=${http404s.length}`);
@@ -1382,6 +1627,8 @@ async function runLiveWasmGcAbiPreviewCheck(browser, baseUrl) {
       frameLoopRuntime: "moonbit_js_after_wasm_gc_handshake",
       wasmAbiHandshakeOk,
       wasmGcFrameLoopAttested: false,
+      servedAppSha256: wasmServedAppSha256,
+      fetchedModules,
       honestScopeNote:
         "index_wasm_gc.html instantiates selunecraft_app_wasm_gc.wasm and executes the ABI v3 boot handshake and linear staging arena preview, then imports selunecraft_app_mbt.mjs for the interactive frame loop. 600-frame zero-alloc attestation belongs exclusively to the primary js profile (index.html).",
       handshake,
@@ -1396,17 +1643,26 @@ async function runLiveWasmGcAbiPreviewCheck(browser, baseUrl) {
 }
 
 async function loadPlaywright() {
+  const explicit = process.env.PLAYWRIGHT_MODULE_PATH;
+  if (explicit && explicit.trim().length > 0) {
+    const resolved = path.resolve(explicit.trim());
+    if (!fs.existsSync(resolved)) {
+      throw new Error(`PLAYWRIGHT_MODULE_PATH does not exist: ${resolved}`);
+    }
+    const entry = fs.statSync(resolved).isDirectory()
+      ? path.join(resolved, "index.mjs")
+      : resolved;
+    if (!fs.existsSync(entry)) {
+      throw new Error(`PLAYWRIGHT_MODULE_PATH entry does not exist: ${entry}`);
+    }
+    return await import(pathToFileURL(entry).href);
+  }
   try {
     return await import("playwright");
-  } catch {
-    const fallbacks = [
-      path.resolve(DEFAULT_REPO, "../selune-audit/browser-harness/node_modules/playwright/index.mjs"),
-      path.resolve(DEFAULT_REPO, "games/selunecraft/tests/live_harness/node_modules/playwright/index.mjs"),
-    ];
-    for (const fb of fallbacks) {
-      if (fs.existsSync(fb)) return await import(fb);
-    }
-    throw new Error("Could not resolve playwright module");
+  } catch (err) {
+    throw new Error(
+      `Could not resolve playwright module (set PLAYWRIGHT_MODULE_PATH or install pinned playwright@1.65.2): ${err.message}`
+    );
   }
 }
 
@@ -1453,10 +1709,20 @@ async function checkSwb3070Live(siteDir, assetsDir, { frames = 600, warmupFrames
       }
     }
 
+    const runShas = Object.values(runs)
+      .map((r) => r?.servedAppSha256)
+      .filter((s) => typeof s === "string" && /^[0-9a-f]{64}$/.test(s));
+    const uniqueRunShas = Array.from(new Set(runShas));
+    if (uniqueRunShas.length > 1) {
+      violations.push(`servedAppSha256 mismatch across live profiles: ${uniqueRunShas.join(", ")}`);
+    }
+    const servedAppSha256 = uniqueRunShas.length === 1 ? uniqueRunShas[0] : null;
+
     return {
-      ok: violations.length === 0 && Object.keys(runs).length > 0,
+      ok: violations.length === 0 && Object.keys(runs).length > 0 && Boolean(servedAppSha256),
       executablePath,
       flavor,
+      servedAppSha256,
       profilesAttested: Object.keys(runs),
       runs,
       violations,
@@ -1603,6 +1869,9 @@ async function main() {
                   v3CheckedFrames: swb3_070.runs.js.allocResult?.v3CheckedFrames ?? 0,
                   totalJsAllocs: swb3_070.runs.js.allocResult?.totalJsAllocs ?? null,
                   zeroAllocAttested: swb3_070.runs.js.zeroAllocAttested,
+                  streamSettled: swb3_070.runs.js.streamSettle?.settled ?? false,
+                  fetchedExpectedAppModule: swb3_070.runs.js.fetchedModules?.fetchedExpectedAppModule ?? false,
+                  servedAppSha256: swb3_070.runs.js.servedAppSha256 ?? null,
                   opfsResumeOk: swb3_070.runs.js.opfsResume?.ok ?? false,
                 },
               }
@@ -1615,6 +1884,8 @@ async function main() {
                   entryPage: swb3_070.runs.wasm_gc_abi_preview.entryPage,
                   wasmAbiHandshakeOk: swb3_070.runs.wasm_gc_abi_preview.wasmAbiHandshakeOk,
                   wasmInstantiations: swb3_070.runs.wasm_gc_abi_preview.handshake?.wasmInstantiations ?? 0,
+                  fetchedExpectedAppModule: swb3_070.runs.wasm_gc_abi_preview.fetchedModules?.fetchedExpectedAppModule ?? false,
+                  servedAppSha256: swb3_070.runs.wasm_gc_abi_preview.servedAppSha256 ?? null,
                   wasmGcFrameLoopAttested: swb3_070.runs.wasm_gc_abi_preview.wasmGcFrameLoopAttested,
                 },
               }
@@ -1628,6 +1899,9 @@ async function main() {
     ok: overallOk,
     mode: opts.mode,
     requirement: opts.requirement,
+    frames: opts.frames,
+    flavor: opts.flavor,
+    servedAppSha256: swb3_070?.servedAppSha256 ?? null,
     startedAt,
     finishedAt: new Date().toISOString(),
     head_sha,

@@ -36,9 +36,27 @@ pub const MAX_PARTICLES : Int32 = 512
 
 pub const MOONGLOW_HELICAL_AMP : Double = 0.18
 
-pub const MOONGLOW_ORBIT_OMEGA : Double = 1.6
+pub const MOONGLOW_ORBIT_OMEGA : Double = 0.30
 
 pub const MOONGLOW_ORBIT_RADIUS : Double = 0.72
+
+pub const MOONGLOW_TAIL_KIND_PLUME : Int32 = 0
+
+pub const MOONGLOW_TAIL_KIND_SPARK : Int32 = 1
+
+pub const MOONGLOW_TAIL_PER_ORB : Int32 = 26
+
+pub const MOONGLOW_TAIL_PLUMES : Int32 = 9
+
+pub const MOONGLOW_TAIL_PLUME_SCALE_HEAD : Double = 0.36
+
+pub const MOONGLOW_TAIL_PLUME_SCALE_TIP : Double = 0.08
+
+pub const MOONGLOW_TAIL_SPARKS : Int32 = 17
+
+pub const MOONGLOW_TAIL_TELEPORT_M : Double = 16.0
+
+pub const MOONGLOW_TAIL_TOTAL : Int32 = 52
 
 pub const PARTICLE_STRIDE : Int32 = 8
 
@@ -104,6 +122,71 @@ pub(all) struct EffectStats {
   cap : Int32
   peak_overdraw : Int32
 }
+
+pub struct MoonglowTailPool {
+  hist_x : FixedArray[Double]
+  hist_y : FixedArray[Double]
+  hist_z : FixedArray[Double]
+  hist_head : FixedArray[Int32]
+  hist_len : FixedArray[Int32]
+  since_t : FixedArray[Double]
+  since_d : FixedArray[Double]
+  last_x : FixedArray[Double]
+  last_y : FixedArray[Double]
+  last_z : FixedArray[Double]
+  plume_scale : FixedArray[Double]
+  plume_mid : FixedArray[Double]
+  sp_x : FixedArray[Double]
+  sp_y : FixedArray[Double]
+  sp_z : FixedArray[Double]
+  sp_vx : FixedArray[Double]
+  sp_vy : FixedArray[Double]
+  sp_vz : FixedArray[Double]
+  sp_age : FixedArray[Double]
+  sp_life : FixedArray[Double]
+  sp_phase : FixedArray[Double]
+  sp_next : FixedArray[Int32]
+  emit_acc : FixedArray[Double]
+  palette : FixedArray[Double]
+  tmp : FixedArray[Double]
+  out_x : FixedArray[Double]
+  out_y : FixedArray[Double]
+  out_z : FixedArray[Double]
+  out_scale : FixedArray[Double]
+  out_yaw : FixedArray[Double]
+  out_pitch : FixedArray[Double]
+  out_roll : FixedArray[Double]
+  out_r : FixedArray[Double]
+  out_g : FixedArray[Double]
+  out_b : FixedArray[Double]
+  out_a : FixedArray[Double]
+  out_glow : FixedArray[Double]
+  mut rng : Int32
+  mut inited : Bool
+  mut last_t : Double
+  mut resets : Int32
+}
+pub fn MoonglowTailPool::a(Self, Int32) -> Double
+pub fn MoonglowTailPool::active_count(Self) -> Int32
+pub fn MoonglowTailPool::b(Self, Int32) -> Double
+pub fn MoonglowTailPool::count(Self) -> Int32
+pub fn MoonglowTailPool::g(Self, Int32) -> Double
+pub fn MoonglowTailPool::glow(Self, Int32) -> Double
+pub fn MoonglowTailPool::kind(Self, Int32) -> Int32
+pub fn MoonglowTailPool::new() -> Self
+pub fn MoonglowTailPool::orb(Self, Int32) -> Int32
+pub fn MoonglowTailPool::pitch(Self, Int32) -> Double
+pub fn MoonglowTailPool::r(Self, Int32) -> Double
+pub fn MoonglowTailPool::reset_count(Self) -> Int32
+pub fn MoonglowTailPool::roll(Self, Int32) -> Double
+pub fn MoonglowTailPool::scale(Self, Int32) -> Double
+pub fn MoonglowTailPool::spin(Self, Int32) -> Double
+pub fn MoonglowTailPool::step(Self, Double, Double, Double, Double, Double, Double, Double) -> Unit
+pub fn MoonglowTailPool::wake_length(Self, Int32) -> Double
+pub fn MoonglowTailPool::x(Self, Int32) -> Double
+pub fn MoonglowTailPool::y(Self, Int32) -> Double
+pub fn MoonglowTailPool::yaw(Self, Int32) -> Double
+pub fn MoonglowTailPool::z(Self, Int32) -> Double
 
 pub(all) struct OverdrawCamera {
   eye_x : Double

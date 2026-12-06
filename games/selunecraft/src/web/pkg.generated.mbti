@@ -469,6 +469,10 @@ pub fn mc_inventory() -> String
 
 pub fn mc_keyboard_mine(Bool, Bool, Bool) -> Int32
 
+pub fn mc_last_attack_killed() -> Bool
+
+pub fn mc_last_attack_outcome() -> String
+
 pub fn mc_list_worlds() -> String
 
 pub fn mc_load(String) -> Int32
@@ -599,6 +603,8 @@ pub fn mc_v3_chunk_canonical_bytes(Int32, Int32) -> Bytes
 
 pub fn mc_v3_conduit_toggle(Int32, Int32, Int32) -> String
 
+pub fn mc_v3_cutout_flora_bytes(Int32, Int32, Int32) -> Bytes
+
 pub fn mc_v3_drain_dirty_coords() -> String
 
 pub fn mc_v3_drain_evicted_coords() -> String
@@ -607,15 +613,27 @@ pub fn mc_v3_enable_mode(Bool) -> String
 
 pub fn mc_v3_end_render_alloc_frame() -> Bool
 
+pub fn mc_v3_find_biome_coords(Int32) -> String
+
 pub fn mc_v3_forge_place_and_step(Int32, Int32, Int32, Int32) -> String
 
 pub fn mc_v3_generate_chunk_digest(Int32, Int32) -> String
 
+pub fn mc_v3_get_block(Int32, Int32, Int32) -> Int32
+
 pub fn mc_v3_is_pending(Int32, Int32) -> Bool
+
+pub fn mc_v3_mob_buf() -> Float32Buf
 
 pub fn mc_v3_move_to_chunk(Int32, Int32) -> String
 
+pub fn mc_v3_pack_mobs(Double) -> Int32
+
+pub fn mc_v3_packed_cutout_bytes(Int32, Int32, Int32) -> Bytes
+
 pub fn mc_v3_packed_mesh_bytes(Int32, Int32, Int32) -> Bytes
+
+pub fn mc_v3_packed_translucent_bytes(Int32, Int32, Int32) -> Bytes
 
 pub fn mc_v3_pending_move_guard(Double, Double) -> Bool
 
@@ -629,13 +647,19 @@ pub fn mc_v3_reset_render_alloc_stats() -> Unit
 
 pub fn mc_v3_resident_chunk_coords() -> String
 
+pub fn mc_v3_set_block(Int32, Int32, Int32, Int32) -> Bool
+
 pub fn mc_v3_set_day_length(Int32) -> String
 
 pub fn mc_v3_stream_step(Double, Double) -> String
 
 pub fn mc_v3_sync_fallback_step(Int32, Bool) -> String
 
+pub fn mc_v3_teleport_player(Double, Double, Double, Double, Double) -> Bool
+
 pub fn mc_v3_visible_subchunks(Int32, Int32, Int32) -> String
+
+pub fn mc_v3_visual_audit_json() -> String
 
 pub fn mc_view_proj_mat4(Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Float32Buf
 

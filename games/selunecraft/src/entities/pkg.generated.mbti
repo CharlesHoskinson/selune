@@ -43,11 +43,11 @@ pub const MAX_ITEMS : Int32 = 256
 
 pub const MAX_MOBS : Int32 = 64
 
-pub const MELEE_RANGE : Double = 3.0
+pub const MELEE_RANGE : Double = 4.2
 
 pub const MOONGLOW_CATCHUP : Double = 24.0
 
-pub const MOONGLOW_FOLLOW_SPEED : Double = 3.0
+pub const MOONGLOW_FOLLOW_SPEED : Double = 1.15
 
 pub const MOONGLOW_SPAWN_RADIUS : Double = 2.0
 
@@ -154,6 +154,9 @@ pub(all) struct EntityWorld {
   mut spawn_timer_ms : Int32
   mut last_combat_cue : String
   mut last_combat_hint : AudioHint?
+  mut last_hit_mob_name : String
+  mut last_hit_killed : Bool
+  mut last_hit_remaining_hp : Int32
 }
 pub fn EntityWorld::active_stalker_telegraph(Self) -> (Bool, Double, Double, Double, Double, Int32)
 pub fn EntityWorld::can_accept_item(Self, @survival.ItemDrop) -> Bool
@@ -164,9 +167,9 @@ pub fn EntityWorld::hit_mob(Self, Int32, Int32, Double, Double, enforce_shrine? 
 pub fn EntityWorld::new(UInt64) -> Self
 pub fn EntityWorld::pack_instances(Self) -> FixedArray[Float]
 pub fn EntityWorld::pending_item_count(Self, @survival.ItemId) -> Int32
-pub fn EntityWorld::player_melee_attack(Self, @physics.Player, @survival.Slot, world? : @world.World) -> (Int32, AudioHint?)
-pub fn EntityWorld::player_melee_attack_classified(Self, @physics.Player, @survival.Slot, world? : @world.World) -> MeleeAttackOutcome
-pub fn EntityWorld::player_melee_attack_cue(Self, @physics.Player, @survival.Slot, world? : @world.World) -> (MeleeAttackOutcome, AudioHint)
+pub fn EntityWorld::player_melee_attack(Self, @physics.Player, @survival.Slot, world? : @world.World, los_fn? : (Double, Double, Double, Double, Double, Double) -> Bool) -> (Int32, AudioHint?)
+pub fn EntityWorld::player_melee_attack_classified(Self, @physics.Player, @survival.Slot, world? : @world.World, los_fn? : (Double, Double, Double, Double, Double, Double) -> Bool) -> MeleeAttackOutcome
+pub fn EntityWorld::player_melee_attack_cue(Self, @physics.Player, @survival.Slot, world? : @world.World, los_fn? : (Double, Double, Double, Double, Double, Double) -> Bool) -> (MeleeAttackOutcome, AudioHint)
 pub fn EntityWorld::restore_falling_block(Self, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
 pub fn EntityWorld::restore_item(Self, @survival.ItemId, Int32, Int32, Double, Double, Double, Int32, pickup_delay_ms? : Int32) -> Int32
 pub fn EntityWorld::restore_pending_loot(Self, @survival.ItemDrop) -> Unit
@@ -271,6 +274,7 @@ pub(all) enum MobKind {
   ShadowStalker
 }
 pub fn MobKind::attack_damage(Self, Bool) -> Int32
+pub fn MobKind::display_name(Self) -> String
 pub fn MobKind::from_key(String) -> Self?
 pub fn MobKind::half_width(Self, Bool) -> Double
 pub fn MobKind::height(Self, Bool) -> Double

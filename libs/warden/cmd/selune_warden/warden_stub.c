@@ -669,6 +669,30 @@ int32_t warden_git_changed_paths(
 }
 
 MOONBIT_FFI_EXPORT
+int32_t warden_git_status_porcelain_scqa(
+    const uint8_t *root_buf, int32_t root_len,
+    uint8_t *out_buf, int32_t out_cap) {
+  if (!out_buf || out_cap <= 1) return -1;
+  char root[PATH_MAX];
+  copy_cstr(root_buf, root_len, root, sizeof(root));
+  if (root[0] == '\0') return -1;
+  char *argv[] = {
+    "git", "-C", root, "status", "--porcelain", "--",
+    "games/selunecraft", "site/play", "libs/jenevelle",
+    "site/assets", "scripts/verify-web-v3.mjs", NULL
+  };
+  int n = run_git_capture(root, argv, (char *)out_buf, (size_t)out_cap);
+  if (n < 0 || n >= out_cap - 1) return -1;
+  out_buf[n] = '\0';
+  return (int32_t)n;
+}
+
+MOONBIT_FFI_EXPORT
+int64_t warden_unix_epoch_sec(void) {
+  return (int64_t)time(NULL);
+}
+
+MOONBIT_FFI_EXPORT
 int32_t warden_stop_flag_present(void) {
   char path[PATH_MAX];
   const char *xdg = getenv("XDG_RUNTIME_DIR");

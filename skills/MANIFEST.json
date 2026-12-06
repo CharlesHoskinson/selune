@@ -1,10 +1,10 @@
 {
   "schema_version": "selune-skill-manifest.v1",
-  "generated_on": "2026-12-04",
+  "generated_on": "2026-12-05",
   "repository_root": ".",
   "summary": {
-    "tracked_skills": 9,
-    "core_skills": 6,
+    "tracked_skills": 11,
+    "core_skills": 8,
     "plugin_skills": 3,
     "vendored_skills": 5,
     "excluded_lake_dependency_skills": 4,
@@ -13,6 +13,53 @@
     "tracked_orphan_references": 0
   },
   "skills": [
+    {
+      "id": "coordinator",
+      "frontmatter_name": "coordinator",
+      "tier": "core",
+      "status": "active",
+      "path": "skills/coordinator/SKILL.md",
+      "dir": "skills/coordinator",
+      "summary": "Use for a spec-driven multi-cell build or an audit of its coordinator. Build a typed plan, verify ownership and dependencies, start the Warden before dispatch, and close each wave with checked receipts.",
+      "lines": 77,
+      "bytes": 6084,
+      "sha256": "836433c48784b48e6890e79d9a8dbbfbc451ecba233de70cef5c1412e21fb2fe",
+      "references": [
+        "skills/coordinator/references/checklist.md"
+      ],
+      "supporting_file_count": 4,
+      "deterministic_checks": [
+        "./bin/selune coordinator init --run-id <id>",
+        "./bin/selune coordinator lint --json <plan>",
+        "./bin/selune coordinator status --json <plan> --now <sec>",
+        "./bin/selune coordinator backfill --json <plan> --now <sec>",
+        "./bin/selune coordinator audit --json <plan> --now <sec> --strict",
+        "./bin/selune prove coordinator",
+        "./bin/selune mars check libs/coordinator/obligations.mars --fresh --exercise --strict-mutants",
+        "./bin/selune mars audit libs/coordinator/obligations.mars",
+        "skills/coordinator/scripts/gameplan_lint.sh <GAMEPLAN.md> <gameplan.json>",
+        "./bin/selune halmos-lint --strict skills/coordinator/SKILL.md"
+      ],
+      "plugin_registered_in": [
+        "top-level plugin manifest",
+        "top-level marketplace manifest",
+        "plugins/antigravity/plugin.json",
+        "README.md",
+        "skills/MANIFEST.json",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "llms.txt"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "PASS",
+        "halmos_errors": 0,
+        "halmos_warnings": 0,
+        "notes": "Spec-driven multi-cell coordinator workflow with typed gameplan schema, Kahn DAG and POSIX ownership verification, Tick-0 Warden receipt gating, Q1 backfill scheduling, and WD-COORD-001..008 checks. Strict Halmos PASS."
+      }
+    },
     {
       "id": "crypto-assurance",
       "frontmatter_name": "crypto-assurance",
@@ -172,6 +219,54 @@
       }
     },
     {
+      "id": "selunecraftqa",
+      "frontmatter_name": "selunecraftqa",
+      "tier": "core",
+      "status": "active",
+      "path": "skills/selunecraftqa/SKILL.md",
+      "dir": "skills/selunecraftqa",
+      "summary": "Use before shipping, auditing, or approving any SelûneCraft renderer, shader, worldgen, camera, UI, audio, asset, or web release change. Enforces all 7 SelûneCraft QA suites (verify-web-v3, live_harness F1-F9 fault suite, kernel-bypass, playtest bot, visual_world_suite SC3-VIS-001..010, block_biome_qa_suite 31 blocks and 5 biomes, and visual_world_mutants), Warden WD-SCQA-001 master receipt enforcement, direct visual inspection of rendered PNG panels and contact sheets, and an adversarial defect-hunting rubric.",
+      "lines": 196,
+      "bytes": 23350,
+      "sha256": "9ed6538bf005cf256d95a8cccafe5e05844f0f7e951379c078279353b773a79b",
+      "references": [],
+      "supporting_file_count": 0,
+      "deterministic_checks": [
+        "moon test --frozen --deny-warn --target all",
+        "node games/selunecraft/tests/run_selunecraftqa.mjs --strict-clean --artifacts-dir target/visual-qa/latest --out games/selunecraft/spec/receipts/selunecraftqa-latest.json",
+        "node games/selunecraft/tests/compare_golden_scenes.mjs --baseline games/selunecraft/tests/golden_scenes/baseline.json --candidate target/visual-qa/latest/visual-world/spawn-0deg.png --candidate-receipt target/visual-qa/latest/visual-world/visual-qa-receipt.json --pose-mode documented-v3-spawn --diff-sheet target/visual-qa/latest/golden-before-after.png --out target/visual-qa/latest/golden-compare.json",
+        "node games/selunecraft/tests/glb_59_audit.mjs --strict-clean --out target/visual-qa/latest/glb-59-audit.json",
+        "node games/selunecraft/tests/live_harness/fault_suite.mjs --ci --root-dir site --out target/visual-qa/latest/fault-suite.json",
+        "node games/selunecraft/tests/live_harness/test_kernel_bypass.mjs",
+        "node games/selunecraft/tests/live_harness/playtest_bot.mjs --ci --root-dir site --out target/visual-qa/latest/playtest-bot.json",
+        "node scripts/verify-web-v3.mjs --static --live --frames 600 --flavor both --strict-clean --out target/visual-qa/latest/web-v3-receipt.json",
+        "node games/selunecraft/tests/visual_world_suite.mjs --strict-clean --out target/visual-qa/latest/visual-receipt.json --contact-sheet target/visual-qa/latest/panels",
+        "node games/selunecraft/tests/block_biome_qa_suite.mjs --strict-clean --out target/visual-qa/latest/block-biome",
+        "node games/selunecraft/tests/visual_world_mutants.mjs --out target/visual-qa/latest/mutants-receipt.json",
+        "./bin/selune warden gate",
+        "./bin/selune halmos-lint --strict skills/selunecraftqa/SKILL.md docs/SELUNECRAFT-V3-VISUAL-QUALITY-GATE.md"
+      ],
+      "plugin_registered_in": [
+        ".claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "plugins/antigravity/plugin.json",
+        "README.md",
+        "skills/MANIFEST.json",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "llms.txt"
+      ],
+      "audit": {
+        "py_files": 0,
+        "broken_links": [],
+        "orphan_references": [],
+        "halmos_status": "PASS",
+        "halmos_errors": 0,
+        "halmos_warnings": 0,
+        "notes": "Enforces run_selunecraftqa.mjs (all 7 QA suites + compare_golden_scenes + glb_59_audit), 10 synthetic evaluator + 6 live browser controls (L01/L02/L04/L06 setQaFaultMask + L03/L05 live DOM), 12-surface HUD parity, Controls C.1-C.4, Warden WD-SCQA-001 master receipt (receiptSelfSha256 + 9 committed canonical child receipts under games/selunecraft/spec/receipts/children/*.json), and direct 9-panel + 2-sheet visual inspection."
+      }
+    },
+    {
       "id": "spec",
       "frontmatter_name": "spec",
       "tier": "core",
@@ -223,8 +318,8 @@
       "dir": "skills/warden",
       "summary": "Use at the start of every multi-cell or long engineering session to launch Selune's built-in persistent Warden process watcher. Runs `./bin/selune warden init`, schedules 5-minute read-only audit ticks via `./bin/selune warden tick --json`, appends structured findings to `docs/warden/WARDEN-LOG.md`, escalates `CRITICAL` or `HIGH` defects immediately, enforces `./bin/selune warden gate` and `./bin/selune hygiene` before freeze, refreshes stale interfaces via `./bin/selune mbti-refresh`, and promotes recurring workflow improvements into `llm-wiki/SIM.md`.",
       "lines": 61,
-      "bytes": 6486,
-      "sha256": "945560dacccb693b0ff4b957c82c7a3816c5d3eefc40af78d1af6dfa2c66597b",
+      "bytes": 6685,
+      "sha256": "d507cf16154348d055d2a9bff95b071390cbea057ff130e2da0d0813053a3481",
       "references": [
         "skills/warden/references/check-catalog.md",
         "skills/warden/references/session-start-brief.md"
@@ -432,9 +527,9 @@
       "id": "SK-AUD-001",
       "severity": "MEDIUM",
       "status": "resolved",
-      "title": "Top-level docs and plugin manifests register all six core skills and manifest",
+      "title": "Top-level docs and plugin manifests register all eight core skills and manifest",
       "evidence": [
-        "README.md, AGENTS.md, llms.txt, top-level plugin/marketplace manifests, and plugins/antigravity/plugin.json now register skills/* and skills/MANIFEST.json"
+        "README.md, AGENTS.md, CLAUDE.md, llms.txt, top-level plugin/marketplace manifests, and plugins/antigravity/plugin.json now register skills/* and skills/MANIFEST.json"
       ]
     },
     {
@@ -461,7 +556,7 @@
       "status": "partially_resolved",
       "title": "All first-party SKILL.md entry files pass Halmos without errors",
       "evidence": [
-        "Strict Halmos PASS on skills/moonbit/SKILL.md (8/8), skills/halmos/SKILL.md, skills/spec/SKILL.md, skills/warden/SKILL.md, .agents/skills/selune/SKILL.md, .agents/plugins/selune/skills/selune/SKILL.md, plugins/moonbit-agentic-skill/SKILL.md",
+        "Strict Halmos PASS on skills/coordinator/SKILL.md, skills/moonbit/SKILL.md (8/8), skills/selunecraftqa/SKILL.md, skills/halmos/SKILL.md, skills/spec/SKILL.md, skills/warden/SKILL.md, .agents/skills/selune/SKILL.md, .agents/plugins/selune/skills/selune/SKILL.md, plugins/moonbit-agentic-skill/SKILL.md",
         "Remaining debt: skills/spec/references/*.md (HLM-001) and upstream vendored skills/humanizer/SKILL.md"
       ]
     },
@@ -478,9 +573,9 @@
       "id": "SK-AUD-006",
       "severity": "INFO",
       "status": "clean",
-      "title": "Zero-Python, link integrity, and reference coverage clean across all 9 tracked skills",
+      "title": "Zero-Python, link integrity, and reference coverage clean across all 11 tracked skills",
       "evidence": [
-        "0 .py files, 0 broken relative Markdown links, and 0 orphan reference files across all 9 tracked skills"
+        "0 .py files, 0 broken relative Markdown links, and 0 orphan reference files across all 11 tracked skills"
       ]
     }
   ]

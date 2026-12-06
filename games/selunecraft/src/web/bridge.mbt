@@ -127,6 +127,9 @@ priv struct EngineState {
   mut combat_press_locked : Bool
   mut last_attack_outcome : String
   mut effective_ost_biome : Int32
+  /// Play time in seconds (sum of clamped step dt): the clock of the music zone gate.
+  mut ost_clock_sec : Double
+  ost_zone_gate : OstZoneGate
   mut mining_cue_active : Bool
   mut mining_cue_bx : Int32
   mut mining_cue_by : Int32
@@ -203,8 +206,77 @@ fn biome_id_name(id : Int32) -> String {
   match id {
     1 => "Silverpine Highlands"
     2 => "Starlight Canyon"
+    3 => "Lunar Grotto"
+    4 => "Crystal Cavern"
     _ => "Moonmeadow"
   }
+}
+
+///|
+fn v3_biome_id_name(id : Int32) -> String {
+  match id {
+    1 => "Silverpine"
+    2 => "Starlight Canyon"
+    3 => "Lunar Grotto"
+    4 => "Crystal Cavern"
+    _ => "Moonmeadow"
+  }
+}
+
+///|
+let v3_cached_gen_params : Ref[(UInt64, @world.GenParams)?] = { val: None, }
+
+///|
+let v3_biome_cache_seed : Ref[UInt64] = { val: 0UL, }
+
+///|
+let v3_biome_cache_wx : Ref[Int64] = { val: 0L, }
+
+///|
+let v3_biome_cache_wy : Ref[Int32] = { val: -999, }
+
+///|
+let v3_biome_cache_wz : Ref[Int64] = { val: 0L, }
+
+///|
+let v3_biome_cache_id : Ref[Int32] = { val: 0, }
+
+///|
+fn get_v3_gen_params_cached(seed : UInt64) -> @world.GenParams {
+  match v3_cached_gen_params.val {
+    Some((cached_seed, params)) if cached_seed == seed => params
+    _ => {
+      let params = @world.GenParams::default(seed)
+      v3_cached_gen_params.val = Some((seed, params))
+      params
+    }
+  }
+}
+
+///|
+fn v3_biome_id_at_cached(
+  seed : UInt64,
+  wx : Int64,
+  wy : Int32,
+  wz : Int64,
+) -> Int32 {
+  if v3_biome_cache_wy.val == wy &&
+    v3_biome_cache_seed.val == seed &&
+    v3_biome_cache_wx.val == wx &&
+    v3_biome_cache_wz.val == wz {
+    return v3_biome_cache_id.val
+  }
+  let params = get_v3_gen_params_cached(seed)
+  let bid = @world.route_biome(
+    params.biomes,
+    @world.climate_at_v3(params, wx, wy, wz),
+  ).0
+  v3_biome_cache_seed.val = seed
+  v3_biome_cache_wx.val = wx
+  v3_biome_cache_wy.val = wy
+  v3_biome_cache_wz.val = wz
+  v3_biome_cache_id.val = bid
+  bid
 }
 
 ///|
@@ -770,6 +842,8 @@ fn create_engine_state(
     kbd: KeyboardPlayState::new(),
     combat_press_locked: false,
     last_attack_outcome: "",
+    ost_clock_sec: 0.0,
+    ost_zone_gate: OstZoneGate::new(),
     effective_ost_biome: biome_to_id(
       @world.biome_at(
         seed,
@@ -914,36 +988,173 @@ fn player_eye_sky_light_and_cover(
 fn compute_ost_track(st : EngineState) -> (String, String, String, Int32) {
   let p = st.player
   let w = st.world
-  let px = @math.floor(p.x).to_int()
-  let pz = @math.floor(p.z).to_int()
-  let biome_name = @world.biome_at(w.seed, px, pz).name()
-  let (temp, moist) = @world.climate_at(w.seed, px, pz)
-  let temp_milli = @math.round(clamp_d(temp, 0.0, 1.0) * 1000.0).to_int()
-  let moist_milli = @math.round(clamp_d(moist, 0.0, 1.0) * 1000.0).to_int()
-  let eff_biome_id = @formal_kernels.biome_hysteresis_step(
-    temp_milli,
-    moist_milli,
-    st.effective_ost_biome,
-  )
-  st.effective_ost_biome = eff_biome_id
-  let effective_biome_name = biome_id_name(eff_biome_id)
-  let (sky_light, has_overhead_cover) = player_eye_sky_light_and_cover(w, p)
-  let in_cave = sky_light <= CAVE_SKY_LIGHT_MAX && has_overhead_cover
+  let (biome_name, effective_biome_name, sky_light, has_overhead_cover, in_cave) = if st.v3_mode_enabled {
+    let wx = @math.floor(p.x).to_int64()
+    let wz = @math.floor(p.z).to_int64()
+    let raw_py = @math.floor(p.y).to_int()
+    let py = if raw_py < 0 {
+      0
+    } else if raw_py >= @world.CHUNK_H {
+      @world.CHUNK_H - 1
+    } else {
+      raw_py
+    }
+    let raw_eye_y = @math.floor(p.y + @physics.PLAYER_EYE_HEIGHT).to_int()
+    let eye_y = if raw_eye_y < 0 {
+      0
+    } else if raw_eye_y >= @world.CHUNK_H {
+      @world.CHUNK_H - 1
+    } else {
+      raw_eye_y
+    }
+    let top_opaque = v3_column_top_opaque_y(st, wx, wz)
+    let (sl, covered) = if top_opaque >= 0 && eye_y <= top_opaque - 2 {
+      (0, true)
+    } else if top_opaque >= 0 && eye_y <= top_opaque {
+      (4, true)
+    } else {
+      (15, false)
+    }
+    let cave_cover = sl <= CAVE_SKY_LIGHT_MAX && covered
+    let params = get_v3_gen_params_cached(w.seed)
+    let mut bid = v3_biome_id_at_cached(w.seed, wx, py, wz)
+    if cave_cover && bid < @world.BIOME_ID_LUNAR_GROTTO {
+      let deep_y = if py < 7 { py } else { 7 }
+      bid = v3_biome_id_at_cached(w.seed, wx, deep_y, wz)
+    } else if !cave_cover && bid >= @world.BIOME_ID_LUNAR_GROTTO {
+      bid = v3_biome_id_at_cached(w.seed, wx, 24, wz)
+    }
+    let bname = v3_biome_id_name(bid)
+    let cave = cave_cover ||
+      bid == @world.BIOME_ID_LUNAR_GROTTO ||
+      bid == @world.BIOME_ID_CRYSTAL_CAVERN
+    let eff_bid = if cave || bid >= @world.BIOME_ID_LUNAR_GROTTO {
+      bid
+    } else {
+      let prev_surf = st.effective_ost_biome
+      let dx_step = p.x - st.ost_zone_gate.last_x
+      let dy_step = p.y - st.ost_zone_gate.last_y
+      let dz_step = p.z - st.ost_zone_gate.last_z
+      let teleported = st.ost_zone_gate.committed.length() == 0 ||
+        dx_step * dx_step + dy_step * dy_step + dz_step * dz_step >
+          OST_ZONE_TELEPORT_M * OST_ZONE_TELEPORT_M
+      let (temp_milli, moist_milli) = if teleported ||
+        prev_surf < 0 ||
+        prev_surf > 2 ||
+        prev_surf == bid {
+        if bid == 1 {
+          (200, 500)
+        } else if bid == 2 {
+          (800, 200)
+        } else {
+          (500, 500)
+        }
+      } else {
+        // Measure 6D Voronoi margin between winning surface biome and previous biome;
+        // inside a thin seam (< 1_200_000L), route through `@formal_kernels.biome_hysteresis_step`
+        // at the proved deadband midpoint so border walking never flaps.
+        let clim = @world.climate_at_v3(params, wx, py, wz)
+        let mut d_bid : Int64 = 9223372036854775807L
+        let mut d_prev : Int64 = 9223372036854775807L
+        for entry in params.biomes.entries {
+          let eid = entry.id.0
+          if eid == bid || eid == prev_surf {
+            let d = @world.climate_distance_sq(clim, entry.target)
+            if eid == bid && d < d_bid {
+              d_bid = d
+            }
+            if eid == prev_surf && d < d_prev {
+              d_prev = d
+            }
+          }
+        }
+        let near_seam = d_prev >= d_bid && d_prev - d_bid < 1200000L
+        if near_seam {
+          if prev_surf == 1 || bid == 1 {
+            (360, 500)
+          } else {
+            (640, 540)
+          }
+        } else if bid == 1 {
+          (200, 500)
+        } else if bid == 2 {
+          (800, 200)
+        } else {
+          (500, 500)
+        }
+      }
+      @formal_kernels.biome_hysteresis_step(
+        temp_milli,
+        moist_milli,
+        if prev_surf >= 0 && prev_surf <= 2 { prev_surf } else { 0 },
+      )
+    }
+    st.effective_ost_biome = eff_bid
+    let eff_name = v3_biome_id_name(eff_bid)
+    (bname, eff_name, sl, covered, cave)
+  } else {
+    let px = @math.floor(p.x).to_int()
+    let pz = @math.floor(p.z).to_int()
+    let bname = @world.biome_at(w.seed, px, pz).name()
+    let (temp, moist) = @world.climate_at(w.seed, px, pz)
+    let temp_milli = @math.round(clamp_d(temp, 0.0, 1.0) * 1000.0).to_int()
+    let moist_milli = @math.round(clamp_d(moist, 0.0, 1.0) * 1000.0).to_int()
+    let eff_biome_id = @formal_kernels.biome_hysteresis_step(
+      temp_milli,
+      moist_milli,
+      st.effective_ost_biome,
+    )
+    st.effective_ost_biome = eff_biome_id
+    let eff_name = biome_id_name(eff_biome_id)
+    let (sl, covered) = player_eye_sky_light_and_cover(w, p)
+    (bname, eff_name, sl, covered, sl <= CAVE_SKY_LIGHT_MAX && covered)
+  }
+  ignore(has_overhead_cover)
   let max_x_fringe = @world.WORLD_W.to_double() - NIGHT_EDGE_FRINGE_BLOCKS
   let max_z_fringe = @world.WORLD_D.to_double() - NIGHT_EDGE_FRINGE_BLOCKS
-  let near_extreme_border = p.x <= NIGHT_EDGE_FRINGE_BLOCKS ||
-    p.x >= max_x_fringe ||
-    p.z <= NIGHT_EDGE_FRINGE_BLOCKS ||
-    p.z >= max_z_fringe
+  let near_extreme_border = !st.v3_mode_enabled &&
+    (
+      p.x <= NIGHT_EDGE_FRINGE_BLOCKS ||
+      p.x >= max_x_fringe ||
+      p.z <= NIGHT_EDGE_FRINGE_BLOCKS ||
+      p.z >= max_z_fringe
+    )
   let tod = st.sky.tod
   let is_night = st.sky.is_night()
   if is_night || tod >= 0.56 {
     st.has_seen_night = true
   }
+  // Where the player is decides the place track (cave or biome zone). It is admitted
+  // through the formally proved `@formal_kernels.ost_switch_allowed` kernel (6 s confirm,
+  // 20 s standard dwell, 4 s crossfade, rolling 60 s churn caps); crafting, hostiles,
+  // teleports, and time of day switch cleanly.
+  let target_place_track = if in_cave {
+    OST_CAVE_TRACK
+  } else {
+    ost_zone_track(effective_biome_name)
+  }
+  let place_track = if st.v3_mode_enabled {
+    st.ost_zone_gate.step_formal(
+      st.ost_clock_sec,
+      target_place_track,
+      p.x,
+      p.y,
+      p.z,
+      !in_cave,
+    )
+  } else {
+    st.ost_zone_gate.step(
+      st.ost_clock_sec,
+      target_place_track,
+      p.x,
+      p.y,
+      p.z,
+    )
+  }
   let track = if st.open_screen == "crafting" || st.open_screen == "furnace" {
     "ost_06_hands_of_silverfire"
-  } else if in_cave {
-    "ost_05_caverns_of_liquid_starlight"
+  } else if place_track == OST_CAVE_TRACK {
+    OST_CAVE_TRACK
   } else if is_night &&
     (
       st.entities.has_nearby_hostile(p.x, p.y, p.z, 18.0) ||
@@ -961,14 +1172,231 @@ fn compute_ost_track(st : EngineState) -> (String, String, String, Int32) {
       (p.x - 56.5) * (p.x - 56.5) + (p.z - 56.5) * (p.z - 56.5) < 484.0
     ) {
     "ost_10_silver_dawn"
-  } else if effective_biome_name == "Starlight Canyon" {
+  } else {
+    place_track
+  }
+  (biome_name, effective_biome_name, track, sky_light)
+}
+
+///|
+const OST_CAVE_TRACK : String = "ost_05_caverns_of_liquid_starlight"
+
+///|
+/// Seconds the player must stay in a new biome zone before its music takes over.
+const OST_ZONE_DWELL_SEC : Double = 4.5
+
+///|
+/// Seconds after a biome-driven music switch before the next one is allowed.
+const OST_ZONE_COOLDOWN_SEC : Double = 10.0
+
+///|
+/// A move longer than this between two evaluations is a teleport: the zone snaps.
+const OST_ZONE_TELEPORT_M : Double = 24.0
+
+///|
+/// Biome zone soundtrack for an effective biome name.
+fn ost_zone_track(effective_biome_name : String) -> String {
+  if effective_biome_name == "Starlight Canyon" {
     "ost_04_starlight_canyon"
-  } else if effective_biome_name == "Silverpine Highlands" {
+  } else if effective_biome_name == "Silverpine Highlands" ||
+    effective_biome_name == "Silverpine" {
     "ost_03_silverpine_highlands"
   } else {
     "ost_02_sunlit_moonmeadow"
   }
-  (biome_name, effective_biome_name, track, sky_light)
+}
+
+///|
+/// Hysteresis for place-driven music (the three biome zones and the cave). A new
+/// place takes over only after `OST_ZONE_DWELL_SEC` of unbroken presence (stepping back
+/// resets the count) and not within `OST_ZONE_COOLDOWN_SEC` of the previous place-driven
+/// switch. The first evaluation, a teleport and a clock that runs backwards take the
+/// place at once.
+priv struct OstZoneGate {
+  mut committed : String
+  mut candidate : String
+  mut candidate_since : Double
+  mut cooldown_until : Double
+  mut last_now : Double
+  mut last_x : Double
+  mut last_y : Double
+  mut last_z : Double
+  mut switches : Int
+  mut last_commit_sec : Double
+  mut has_committed : Bool
+  switch_ts : FixedArray[Double]
+  switch_is_biome : FixedArray[Bool]
+  mut switch_hist_len : Int
+}
+
+///|
+fn OstZoneGate::new() -> OstZoneGate {
+  {
+    committed: "",
+    candidate: "",
+    candidate_since: 0.0,
+    cooldown_until: 0.0,
+    last_now: 0.0,
+    last_x: 0.0,
+    last_y: 0.0,
+    last_z: 0.0,
+    switches: 0,
+    last_commit_sec: -1000.0,
+    has_committed: false,
+    switch_ts: FixedArray::make(8, -1000.0),
+    switch_is_biome: FixedArray::make(8, false),
+    switch_hist_len: 0,
+  }
+}
+
+///|
+/// Forgets the zone (new world, respawn): the next step takes its zone at once.
+fn OstZoneGate::reset(self : OstZoneGate) -> Unit {
+  self.committed = ""
+  self.candidate = ""
+  self.cooldown_until = 0.0
+  self.last_commit_sec = -1000.0
+  self.has_committed = false
+  self.switch_hist_len = 0
+}
+
+///|
+/// Formally proved adaptive OST place-track admission using `@formal_kernels.ost_switch_allowed`
+/// (6 s confirm, 20 s standard dwell, 4 s crossfade, rolling 60 s caps `< 3` adaptive / `< 2` biome).
+/// World entry, QA teleports (> 24 m), and clock resets snap immediately.
+fn OstZoneGate::step_formal(
+  self : OstZoneGate,
+  now_sec : Double,
+  zone : String,
+  x : Double,
+  y : Double,
+  z : Double,
+  is_biome_switch : Bool,
+) -> String {
+  if !(now_sec == now_sec && x == x && y == y && z == z) {
+    return if self.committed.length() > 0 { self.committed } else { zone }
+  }
+  let dx = x - self.last_x
+  let dy = y - self.last_y
+  let dz = z - self.last_z
+  let jumped = dx * dx + dy * dy + dz * dz >
+    OST_ZONE_TELEPORT_M * OST_ZONE_TELEPORT_M
+  self.last_x = x
+  self.last_y = y
+  self.last_z = z
+  if self.committed.length() == 0 || jumped || now_sec < self.last_now {
+    self.committed = zone
+    self.candidate = zone
+    self.candidate_since = now_sec
+    self.last_now = now_sec
+    if now_sec < self.last_now {
+      self.switch_hist_len = 0
+    }
+    return zone
+  }
+  self.last_now = now_sec
+  if zone == self.committed {
+    self.candidate = zone
+    self.candidate_since = now_sec
+    return self.committed
+  }
+  if zone != self.candidate {
+    self.candidate = zone
+    self.candidate_since = now_sec
+    return self.committed
+  }
+  let confirm_ms = ((now_sec - self.candidate_since) * 1000.0).to_int()
+  let elapsed_since_commit_ms = if self.has_committed {
+    let dt_ms = ((now_sec - self.last_commit_sec) * 1000.0).to_int()
+    if dt_ms < 0 { 0 } else { dt_ms }
+  } else {
+    60000
+  }
+  let fade_active = self.has_committed && elapsed_since_commit_ms < 4000
+  let mut adaptive_in_60s = 0
+  let mut biome_in_60s = 0
+  let mut w_idx = 0
+  for i = 0; i < self.switch_hist_len; i = i + 1 {
+    let ts = self.switch_ts[i]
+    if now_sec - ts <= 60.0 && now_sec >= ts {
+      self.switch_ts[w_idx] = ts
+      self.switch_is_biome[w_idx] = self.switch_is_biome[i]
+      w_idx = w_idx + 1
+      adaptive_in_60s = adaptive_in_60s + 1
+      if self.switch_is_biome[i] {
+        biome_in_60s = biome_in_60s + 1
+      }
+    }
+  }
+  self.switch_hist_len = w_idx
+  if @formal_kernels.ost_switch_allowed(
+      elapsed_since_commit_ms,
+      confirm_ms,
+      false,
+      fade_active,
+      adaptive_in_60s,
+      biome_in_60s,
+      is_biome_switch,
+    ) {
+    self.committed = zone
+    self.last_commit_sec = now_sec
+    self.has_committed = true
+    if self.switch_hist_len < self.switch_ts.length() {
+      self.switch_ts[self.switch_hist_len] = now_sec
+      self.switch_is_biome[self.switch_hist_len] = is_biome_switch
+      self.switch_hist_len = self.switch_hist_len + 1
+    }
+    self.switches = self.switches + 1
+  }
+  self.committed
+}
+
+///|
+/// Returns the place track to play at `now_sec` for a player at `(x, y, z)` whose
+/// surroundings ask for `zone`. Calling it again with the same arguments changes nothing.
+fn OstZoneGate::step(
+  self : OstZoneGate,
+  now_sec : Double,
+  zone : String,
+  x : Double,
+  y : Double,
+  z : Double,
+) -> String {
+  if !(now_sec == now_sec && x == x && y == y && z == z) {
+    return if self.committed.length() > 0 { self.committed } else { zone }
+  }
+  let dx = x - self.last_x
+  let dy = y - self.last_y
+  let dz = z - self.last_z
+  let jumped = dx * dx + dy * dy + dz * dz >
+    OST_ZONE_TELEPORT_M * OST_ZONE_TELEPORT_M
+  self.last_x = x
+  self.last_y = y
+  self.last_z = z
+  if self.committed.length() == 0 || jumped || now_sec < self.last_now {
+    self.committed = zone
+    self.candidate = zone
+    self.candidate_since = now_sec
+    self.last_now = now_sec
+    return zone
+  }
+  self.last_now = now_sec
+  if zone == self.committed {
+    self.candidate = zone
+    self.candidate_since = now_sec
+    return self.committed
+  }
+  if zone != self.candidate {
+    self.candidate = zone
+    self.candidate_since = now_sec
+  }
+  if now_sec - self.candidate_since >= OST_ZONE_DWELL_SEC &&
+    now_sec >= self.cooldown_until {
+    self.committed = zone
+    self.cooldown_until = now_sec + OST_ZONE_COOLDOWN_SEC
+    self.switches = self.switches + 1
+  }
+  self.committed
 }
 
 ///|
@@ -3306,6 +3734,9 @@ pub fn mc_step(
   let p = st.player
   let w = st.world
   let clamped_dt = clamp_d(dt, 0.0, MAX_DT)
+  // The music clock follows real frame time (up to 0.25 s a frame), so a slow frame
+  // rate does not stretch the dwell and cooldown times.
+  st.ost_clock_sec = st.ost_clock_sec + clamp_d(dt, 0.0, 0.25)
   let dt_ms = @math.round(clamped_dt * 1000.0).to_int()
   let mask = input_mask & 255
   p.yaw = wrap_yaw_rad(yaw)
@@ -3665,6 +4096,7 @@ pub fn mc_step(
     )
     if st.v3_mode_enabled {
       resolve_v3_dropped_items(st, clamped_dt)
+      resolve_v3_mobs_grounding(st, clamped_dt)
     }
     // Moonglow companion pair follows player independently of EntityWorld (`SC3-C-017`..`SC3-C-020`)
     st.moonglows.step(p.x, p.y, p.z, clamped_dt)
@@ -4350,20 +4782,81 @@ pub fn mc_use() -> Int32 {
 }
 
 ///|
-/// v2 export 5: Melee attack against the closest mob within 3 blocks (`SC2-012`, `SCG-012`, `SC2-SFX-002`);
+/// Solid line-of-sight check over live loaded v3 chunks (`st.v3_world_chunks`)
+/// so v3 melee attacks raycast real v3 terrain instead of ghost v2 `st.world`.
+fn v3_has_solid_los(
+  st : EngineState,
+  x0 : Double,
+  y0 : Double,
+  z0 : Double,
+  x1 : Double,
+  y1 : Double,
+  z1 : Double,
+) -> Bool {
+  let dx = x1 - x0
+  let dy = y1 - y0
+  let dz = z1 - z0
+  let dist = (dx * dx + dy * dy + dz * dz).sqrt()
+  if dist <= 0.15 {
+    return true
+  }
+  let steps = (dist / 0.2).to_int()
+  let n = if steps < 1 { 1 } else { steps }
+  for s = 1; s < n; s = s + 1 {
+    let t = s.to_double() / n.to_double()
+    let sx = @math.floor(x0 + dx * t).to_int64()
+    let sy = @math.floor(y0 + dy * t).to_int()
+    let sz = @math.floor(z0 + dz * t).to_int64()
+    match v3_block_at(st, sx, sy, sz) {
+      Some(bid) =>
+        if @world.block_is_solid(bid) &&
+          !@world.block_is_cross_quad(bid) &&
+          bid != @world.BLOCK_WATER &&
+          bid != @world.BLOCK_GLASS &&
+          bid != @world.BLOCK_LEAVES &&
+          bid != @world.BLOCK_SILVERPINE_LEAVES {
+          return false
+        }
+      None => ()
+    }
+  }
+  true
+}
+
+///|
+/// v2/v3 export 5: Melee attack against the closest mob within range (`SC2-012`, `SCG-012`, `SC2-SFX-002`);
 /// classifies HitDealt vs GlancedInvuln vs NoTarget via `@formal_kernels.combat_mining_dispatch`.
-/// Always emits `"combat_swing"` on air swing, `"combat_glance"` on invulnerable glance,
-/// and `"hurt_impact"` on clean damage hit.
+/// In v3 mode, uses real `v3_block_at` LOS, syncs pending `cam_ctrl` mouse angles,
+/// decrements held weapon durability on confirmed hit, and emits crisp HUD + audio feedback.
 #export_name("mc_attack")
 pub fn mc_attack() -> Int32 {
   let st = get_or_init_state()
   if st.vitals.dead {
     return 0
   }
+  let c = cam_ctrl.val
+  if (c.target_yaw - c.yaw).abs() > 1.0e-9 ||
+    (c.target_pitch - c.pitch).abs() > 1.0e-9 {
+    let ny = wrap_yaw_rad(c.target_yaw)
+    let np = clamp_d(c.target_pitch, -MAX_PITCH, MAX_PITCH)
+    c.set_angles(ny, np)
+    st.player.yaw = ny
+    st.player.pitch = np
+  }
   let slot = normalize_slot(st.player.selected_slot)
   let held = st.inv.slots[slot]
-  let (mob_in_arc, mob_invuln, dealt_dmg, audio_hint) = match
-    st.entities.player_melee_attack_classified(st.player, held, world=st.world) {
+  let outcome = if st.v3_mode_enabled {
+    st.entities.player_melee_attack_classified(
+      st.player,
+      held,
+      los_fn=fn(x0, y0, z0, x1, y1, z1) {
+        v3_has_solid_los(st, x0, y0, z0, x1, y1, z1)
+      },
+    )
+  } else {
+    st.entities.player_melee_attack_classified(st.player, held, world=st.world)
+  }
+  let (mob_in_arc, mob_invuln, dealt_dmg, audio_hint) = match outcome {
     HitDealt(dmg, h) => (1, 0, dmg, Some(h))
     GlancedInvuln(h) => (1, 1, 0, Some(h))
     NoTarget => (0, 0, 0, None)
@@ -4394,10 +4887,37 @@ pub fn mc_attack() -> Int32 {
     0
   } else if next_lock != 0 && mining_ok == 0 {
     st.last_attack_outcome = "hit"
+    if dealt_dmg > 0 {
+      if st.mode != @survival.Creative {
+        match st.inv.slots[slot] {
+          @survival.Stack(it, cnt, dur) if cnt > 0 && it.max_durability() > 0 => {
+            let next_dur = dur - 1
+            if next_dur <= 0 {
+              st.inv.slots[slot] = @survival.Empty
+            } else {
+              st.inv.slots[slot] = @survival.Stack(it, cnt, next_dur)
+            }
+          }
+          _ => ()
+        }
+      }
+      let target_name = if st.entities.last_hit_mob_name.length() > 0 {
+        st.entities.last_hit_mob_name
+      } else {
+        "Creature"
+      }
+      if st.entities.last_hit_killed {
+        st.set_hud_message("Defeated " + target_name + "!")
+      } else {
+        st.set_hud_message(
+          "Hit " + target_name + " (-" + dealt_dmg.to_string() + ")",
+        )
+      }
+    }
     match audio_hint {
       Some(h) =>
         st.push_audio(
-          "combat_swing",
+          "hurt_impact",
           h.x,
           h.y,
           h.z,
@@ -4405,7 +4925,7 @@ pub fn mc_attack() -> Int32 {
         )
       None =>
         st.push_audio(
-          "combat_swing",
+          "hurt_impact",
           st.player.x,
           st.player.y + EYE_HEIGHT,
           st.player.z,
@@ -4421,6 +4941,24 @@ pub fn mc_attack() -> Int32 {
       st.player.z,
     )
     0
+  }
+}
+
+///|
+/// Returns true iff the most recent `mc_attack()` defeated a creature.
+pub fn mc_last_attack_killed() -> Bool {
+  match engine_state.val {
+    Some(st) => st.entities.last_hit_killed
+    None => false
+  }
+}
+
+///|
+/// Returns the last melee attack classification (`"hit"`, `"glance"`, `"none"`).
+pub fn mc_last_attack_outcome() -> String {
+  match engine_state.val {
+    Some(st) => st.last_attack_outcome
+    None => ""
   }
 }
 
@@ -4984,6 +5522,7 @@ pub fn mc_respawn() -> String {
   st.break_held = false
   st.combat_press_locked = false
   let _ = advance_nav_epoch(st)
+  st.ost_zone_gate.reset()
   st.effective_ost_biome = biome_to_id(
     @world.biome_at(
       st.world.seed,
@@ -8442,6 +8981,79 @@ priv struct V3RayHit {
 }
 
 ///|
+/// Block-light emission level (`0..15`) for v3 3D BFS torchlight propagation.
+fn v3_block_emission(bid : Int32) -> Int {
+  if bid == @world.BLOCK_LANTERN {
+    15
+  } else if bid == @world.BLOCK_TORCH {
+    14
+  } else if bid == @world.BLOCK_TEARS_CRYSTAL {
+    12
+  } else if bid == @world.BLOCK_MOONFLOWER {
+    8
+  } else if bid == @world.BLOCK_STARROOT || bid == @world.BLOCK_MOONSTEEL_ORE {
+    6
+  } else if @world.block_is_emissive(bid) {
+    13
+  } else {
+    0
+  }
+}
+
+///|
+/// Per-voxel attenuation step (`1` for air/cross-quad/glass/leaves/door, `2` for water, `0` opaque).
+fn v3_block_light_step(bid : Int32) -> Int {
+  if bid == @world.BLOCK_AIR ||
+    @world.block_is_cross_quad(bid) ||
+    bid == @world.BLOCK_GLASS ||
+    bid == @world.BLOCK_LEAVES ||
+    bid == @world.BLOCK_SILVERPINE_LEAVES ||
+    bid == @world.BLOCK_DOOR {
+    1
+  } else if bid == @world.BLOCK_WATER {
+    2
+  } else {
+    0
+  }
+}
+
+///|
+/// Reusable flat scratch buffers for zero-alloc 3D 6-neighbor block-light BFS
+/// (`32 * 32 * 28 = 28,672` cells covering `dx,dz in -8..23`, `dy in -6..21`).
+let v3_bfs_blocks : FixedArray[Byte] = FixedArray::make(28672, b'\x00')
+
+///|
+let v3_bfs_light : FixedArray[Byte] = FixedArray::make(28672, b'\x00')
+
+///|
+let v3_bfs_queue : FixedArray[Int] = FixedArray::make(65536, 0)
+
+///|
+fn mark_v3_neighbor_chunks_dirty(
+  st : EngineState,
+  cx : Int32,
+  cz : Int32,
+  lx : Int32,
+  lz : Int32,
+  margin : Int32,
+) -> Unit {
+  let dx_lo = if lx < margin { -1 } else { 0 }
+  let dx_hi = if lx >= 16 - margin { 1 } else { 0 }
+  let dz_lo = if lz < margin { -1 } else { 0 }
+  let dz_hi = if lz >= 16 - margin { 1 } else { 0 }
+  for ddz = dz_lo; ddz <= dz_hi; ddz = ddz + 1 {
+    for ddx = dx_lo; ddx <= dx_hi; ddx = ddx + 1 {
+      if ddx != 0 || ddz != 0 {
+        let nkey : StreamChunkKey = { cx: cx + ddx, cz: cz + ddz }
+        if st.v3_world_chunks.contains(nkey) {
+          mark_v3_chunk_dirty_unique(st, nkey)
+        }
+      }
+    }
+  }
+}
+
+///|
 fn v3_set_block_at(
   st : EngineState,
   bx : Int64,
@@ -8461,28 +9073,46 @@ fn v3_set_block_at(
     Some(chunk) => {
       let lx = @world.floor_mod_16(bx)
       let lz = @world.floor_mod_16(bz)
+      let (old_b, _) = chunk.subchunk(by >> 4).get(lx, by & 15, lz)
+      let old_bid = old_b.to_int()
+      let mut emissive_changed = v3_block_emission(old_bid) > 0 ||
+        v3_block_emission(bid) > 0
       chunk.subchunk(by >> 4).set(lx, by & 15, lz, bid.to_byte(), meta.to_byte())
       let local_idx = (by << 8) | (lz << 4) | lx
       let packed = (bid & 0xFF) | ((meta & 0xFF) << 8)
-      match st.v3_edit_overlay.get(skey) {
-        Some(edits) => edits[local_idx] = packed
+      let edits = match st.v3_edit_overlay.get(skey) {
+        Some(existing) => existing
         None => {
-          let edits : Map[Int32, Int32] = Map([])
-          edits[local_idx] = packed
-          st.v3_edit_overlay[skey] = edits
+          let fresh : Map[Int32, Int32] = Map([])
+          st.v3_edit_overlay[skey] = fresh
+          fresh
+        }
+      }
+      edits[local_idx] = packed
+      // Detach cross-quad flora/torch above when its supporting block is cleared to Air (`#464`).
+      if bid == @world.BLOCK_AIR && by + 1 < @world.CHUNK_H {
+        let ay = by + 1
+        let (above_b, _) = chunk.subchunk(ay >> 4).get(lx, ay & 15, lz)
+        let above_bid = above_b.to_int()
+        if @world.block_is_cross_quad(above_bid) {
+          if v3_block_emission(above_bid) > 0 {
+            emissive_changed = true
+          }
+          chunk.subchunk(ay >> 4).set(lx, ay & 15, lz, b'\x00', b'\x00')
+          edits[(ay << 8) | (lz << 4) | lx] = 0
         }
       }
       update_v3_chunk_portals(st, skey, chunk)
-      let mut already = false
-      for existing in st.v3_dirty_chunks {
-        if existing == skey {
-          already = true
-          break
-        }
-      }
-      if !already {
-        st.v3_dirty_chunks.push(skey)
-      }
+      mark_v3_chunk_dirty_unique(st, skey)
+      // Spill block-light changes smoothly across chunk borders (`margin=12` for emissives, `1` for borders).
+      mark_v3_neighbor_chunks_dirty(
+        st,
+        cx,
+        cz,
+        lx,
+        lz,
+        if emissive_changed { 12 } else { 1 },
+      )
       st.voxel_dirty_gen = st.voxel_dirty_gen + 1
       true
     }
@@ -8665,6 +9295,161 @@ fn raycast_active_world(st : EngineState, max_dist : Double) -> @physics.RayHit 
 /// loaded v3 voxels (legacy entity step runs with `skip_items=true` in v3 mode, so legacy
 /// v2 blocks never touch item positions or steal pickup; drops over unloaded v3 chunks
 /// gently suspend until the chunk finishes streaming).
+///|
+fn v3_mob_cruise_speed(kind : @entities.MobKind) -> Double {
+  match kind {
+    @entities.MobKind::MoonWisp => 1.35
+    @entities.MobKind::GlowSheep => 1.15
+    @entities.MobKind::UmbraSlime => 1.45
+    @entities.MobKind::ShadowStalker => 2.15
+  }
+}
+
+///|
+fn resolve_v3_mobs_grounding(st : EngineState, dt : Double) -> Unit {
+  let step_dt = clamp_d(dt, 0.0, MAX_DT)
+  for slot_idx = 0; slot_idx < st.entities.mobs.length(); slot_idx = slot_idx + 1 {
+    match st.entities.mobs[slot_idx] {
+      None => ()
+      Some(m) => {
+        let ck = chunk_key_from_world_pos(m.x, m.z)
+        if st.v3_world_chunks.contains(ck) {
+          let cur_bx = @math.floor(m.x).to_int64()
+          let cur_bz = @math.floor(m.z).to_int64()
+          let gy_cur = v3_ground_height_at(st, cur_bx, cur_bz)
+          let cruise = v3_mob_cruise_speed(m.kind)
+          let h_spd_sq = m.vx * m.vx + m.vz * m.vz
+          if h_spd_sq < 0.09 {
+            // Re-energize patrol heading when legacy v2 AABB stone stalled horizontal velocity
+            let steer_yaw = m.yaw +
+              0.42 * @math.sin(m.anim * 0.7 + slot_idx.to_double() * 1.7)
+            m.vx = @math.sin(steer_yaw) * cruise
+            m.vz = @math.cos(steer_yaw) * cruise
+            m.yaw = wrap_yaw_rad(steer_yaw)
+          }
+          let mut gy_final = gy_cur
+          if step_dt > 0.0 {
+            // Gentle natural heading drift so creatures roam smoothly instead of straight-line pacing
+            let drift = 0.28 *
+              @math.sin(m.anim * 0.65 + slot_idx.to_double() * 2.1) *
+              step_dt
+            let cur_spd = clamp_d((m.vx * m.vx + m.vz * m.vz).sqrt(), cruise * 0.65, cruise * 1.6)
+            let desired_yaw = wrap_yaw_rad(@math.atan2(m.vx, m.vz) + drift)
+            m.vx = @math.sin(desired_yaw) * cur_spd
+            m.vz = @math.cos(desired_yaw) * cur_spd
+            m.yaw = desired_yaw
+            let nx = m.x + m.vx * step_dt
+            let nz = m.z + m.vz * step_dt
+            let nck = chunk_key_from_world_pos(nx, nz)
+            let hostile_blocked = m.kind.is_hostile() &&
+              @entities.is_in_shrine_sanctuary(nx, nz)
+            let mut moved = false
+            if !hostile_blocked && st.v3_world_chunks.contains(nck) {
+              let nbx = @math.floor(nx).to_int64()
+              let nbz = @math.floor(nz).to_int64()
+              let gy_next = v3_ground_height_at(st, nbx, nbz)
+              if gy_next > 0.0 {
+                let top_by = gy_next.to_int()
+                let in_water = match v3_block_at(st, nbx, top_by, nbz) {
+                  Some(b) => b == @world.BLOCK_WATER
+                  None => false
+                }
+                let slope_ok = m.kind == @entities.MobKind::MoonWisp ||
+                  gy_cur <= 0.0 ||
+                  (gy_next - gy_cur).abs() <= 1.25
+                if slope_ok && (!in_water || m.kind == @entities.MobKind::MoonWisp) {
+                  m.x = nx
+                  m.z = nz
+                  gy_final = gy_next
+                  moved = true
+                }
+              }
+            }
+            if !moved {
+              let turn_yaw = wrap_yaw_rad(m.yaw + 1.15)
+              m.yaw = turn_yaw
+              m.vx = @math.sin(turn_yaw) * cruise
+              m.vz = @math.cos(turn_yaw) * cruise
+            }
+          }
+          if gy_final > 0.0 {
+            match m.kind {
+              @entities.MobKind::MoonWisp => {
+                // Keep flying MoonWisp hovered smoothly 1.25..2.05m above v3 ground
+                let bob = 1.65 +
+                  0.22 * @math.sin(m.anim * 2.1 + slot_idx.to_double() * 1.3)
+                m.y = gy_final + bob
+                m.vy = 0.0
+              }
+              _ => {
+                // Keep all non-flying creatures strictly grounded on live v3 terrain
+                m.y = gy_final
+                m.vy = 0.0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+let v3_mob_pack_buf : Float32Buf = float32_buf_alloc_static(64 * 8)
+
+///|
+/// Zero-alloc static mob telemetry packer (`#464`): writes 8 floats per living mob
+/// (`[x, y, z, yaw, speed, hurt_01, kind_id, anim_phase]`) into `v3_mob_pack_buf`
+/// and returns the total float count (`mobs * 8`).
+#export_name("mc_v3_pack_mobs")
+pub fn mc_v3_pack_mobs(time_sec : Double) -> Int32 {
+  let st = get_or_init_state()
+  let t = safe_finite(time_sec)
+  let mut count = 0
+  for slot_idx = 0; slot_idx < st.entities.mobs.length(); slot_idx = slot_idx + 1 {
+    if count >= 64 {
+      break
+    }
+    match st.entities.mobs[slot_idx] {
+      None => ()
+      Some(m) => {
+        if st.v3_mode_enabled {
+          let ck = chunk_key_from_world_pos(m.x, m.z)
+          if !st.v3_world_chunks.contains(ck) {
+            continue
+          }
+        }
+        let base = count * 8
+        let spd = (m.vx * m.vx + m.vz * m.vz).sqrt()
+        let hurt = if m.invuln_ms > 0 {
+          clamp_d(m.invuln_ms.to_double() / 500.0, 0.0, 1.0)
+        } else {
+          0.0
+        }
+        let phase = m.anim * 3.8 + t * 0.5 + slot_idx.to_double() * 1.13
+        float32_buf_set_double(v3_mob_pack_buf, base, m.x)
+        float32_buf_set_double(v3_mob_pack_buf, base + 1, m.y)
+        float32_buf_set_double(v3_mob_pack_buf, base + 2, m.z)
+        float32_buf_set_double(v3_mob_pack_buf, base + 3, m.yaw)
+        float32_buf_set_double(v3_mob_pack_buf, base + 4, spd)
+        float32_buf_set_double(v3_mob_pack_buf, base + 5, hurt)
+        float32_buf_set_double(v3_mob_pack_buf, base + 6, m.kind.to_int().to_double())
+        float32_buf_set_double(v3_mob_pack_buf, base + 7, phase)
+        count = count + 1
+      }
+    }
+  }
+  count * 8
+}
+
+///|
+/// Returns the pre-allocated static `Float32Buf` populated by `mc_v3_pack_mobs` (0 allocs).
+#export_name("mc_v3_mob_buf")
+pub fn mc_v3_mob_buf() -> Float32Buf {
+  v3_mob_pack_buf
+}
+
+///|
 fn resolve_v3_dropped_items(st : EngineState, dt : Double) -> Unit {
   let p = st.player
   let ents = st.entities
@@ -9265,7 +10050,283 @@ pub fn mc_v3_generate_chunk_digest(cx : Int32, cz : Int32) -> String {
 }
 
 ///|
-/// Greedily meshes a v3 subchunk `(cx, cz, sub_y)` into 8-byte packed terrain vertices (`SC3-B-003`/`B-004`).
+fn v3_render_pass_for_block(bid : Int32) -> Int32 {
+  if bid == @world.BLOCK_WATER || bid == @world.BLOCK_GLASS {
+    @mesher.PASS_WATER
+  } else if bid == @world.BLOCK_LEAVES ||
+    bid == @world.BLOCK_SILVERPINE_LEAVES ||
+    bid == @world.BLOCK_DOOR {
+    @mesher.PASS_CUTOUT
+  } else {
+    @mesher.PASS_OPAQUE
+  }
+}
+
+///|
+fn v3_column_top_opaque_y(st : EngineState, wx : Int64, wz : Int64) -> Int32 {
+  let cx = @world.floor_div_16(wx).to_int()
+  let cz = @world.floor_div_16(wz).to_int()
+  match st.v3_world_chunks.get({ cx, cz }) {
+    None => -1
+    Some(chunk) => {
+      let lx = @world.floor_mod_16(wx)
+      let lz = @world.floor_mod_16(wz)
+      for y = @world.CHUNK_H - 1; y >= 0; y = y - 1 {
+        let (bid, _) = chunk.subchunk(y >> 4).get(lx, y & 15, lz)
+        let bid_i = bid.to_int()
+        if bid_i != @world.BLOCK_AIR &&
+          !@world.block_is_cross_quad(bid_i) &&
+          v3_render_pass_for_block(bid_i) == @mesher.PASS_OPAQUE {
+          return y
+        }
+      }
+      -1
+    }
+  }
+}
+
+///|
+/// Builds a 1-voxel-padded `SubchunkView` (`-1..=16` on X/Y/Z) from loaded
+/// `st.v3_world_chunks` with true render passes, column sunlight heights, and
+/// full 3D 6-neighbor BFS block-light propagation across chunk borders (`dx,dz in -8..23`, `dy in -6..21`).
+/// Cross-quad flora (`Moonflower`, `Starroot`, `Torch`) is intentionally left
+/// as air here so solid terrain beneath flora ALWAYS emits its full top face.
+fn build_v3_subchunk_view(
+  st : EngineState,
+  cx : Int32,
+  cz : Int32,
+  sub_y : Int32,
+) -> @mesher.SubchunkView {
+  let _ = ensure_v3_chunk_loaded(st, cx, cz)
+  let view = @mesher.SubchunkView::new(default_sky_light=15)
+  let base_wx = cx.to_int64() * 16L
+  let base_wy = sub_y * 16
+  let base_wz = cz.to_int64() * 16L
+  let col_top = FixedArray::make(18 * 18, -1)
+  for dz in -1..<=16 {
+    let wz = base_wz + dz.to_int64()
+    for dx in -1..<=16 {
+      let wx = base_wx + dx.to_int64()
+      col_top[(dz + 1) * 18 + (dx + 1)] = v3_column_top_opaque_y(st, wx, wz)
+    }
+  }
+  // Cache 3x3 neighbor chunk pointers once so the 28,672-cell BFS grid avoids map lookups.
+  let chunks_3x3 : FixedArray[@world.ChunkData?] = FixedArray::make(9, None)
+  for dcz = -1; dcz <= 1; dcz = dcz + 1 {
+    for dcx = -1; dcx <= 1; dcx = dcx + 1 {
+      chunks_3x3[(dcz + 1) * 3 + (dcx + 1)] = st.v3_world_chunks.get({
+        cx: cx + dcx,
+        cz: cz + dcz,
+      })
+    }
+  }
+  // Pass 1: Populate padded 32x32x28 block grid and seed all emissive light sources.
+  let mut q_head = 0
+  let mut q_tail = 0
+  for oy = 0; oy < 28; oy = oy + 1 {
+    let wy = base_wy + oy - 6
+    let valid_y = wy >= 0 && wy < @world.CHUNK_H
+    let sy = wy >> 4
+    let ly = wy & 15
+    let y_off = oy << 10
+    for oz = 0; oz < 32; oz = oz + 1 {
+      let dz = oz - 8
+      let dcz_i = if dz < 0 { 0 } else if dz < 16 { 1 } else { 2 }
+      let lz = dz & 15
+      let z_off = y_off | (oz << 5)
+      let row_chunk_base = dcz_i * 3
+      for ox = 0; ox < 32; ox = ox + 1 {
+        let idx = z_off | ox
+        let bid_i = if !valid_y {
+          @world.BLOCK_AIR
+        } else {
+          let dx = ox - 8
+          let dcx_i = if dx < 0 { 0 } else if dx < 16 { 1 } else { 2 }
+          match chunks_3x3[row_chunk_base + dcx_i] {
+            Some(ch) => {
+              let (b, _) = ch.subchunk(sy).get(dx & 15, ly, lz)
+              b.to_int()
+            }
+            None => @world.BLOCK_AIR
+          }
+        }
+        v3_bfs_blocks[idx] = bid_i.to_byte()
+        let em = v3_block_emission(bid_i)
+        if em > 0 {
+          v3_bfs_light[idx] = em.to_byte()
+          v3_bfs_queue[q_tail & 65535] = idx
+          q_tail = q_tail + 1
+        } else {
+          v3_bfs_light[idx] = b'\x00'
+        }
+      }
+    }
+  }
+  // Pass 2: 6-neighbor flood-fill BFS (attenuate 1 in air/cross-quad/glass, 2 in water, stop at opaques).
+  while q_head != q_tail {
+    let idx = v3_bfs_queue[q_head & 65535]
+    q_head = q_head + 1
+    let lvl = v3_bfs_light[idx].to_int()
+    if lvl <= 1 {
+      continue
+    }
+    let ox = idx & 31
+    let oz = (idx >> 5) & 31
+    let oy = idx >> 10
+    if ox > 0 {
+      let nidx = idx - 1
+      let step = v3_block_light_step(v3_bfs_blocks[nidx].to_int())
+      if step > 0 {
+        let nlvl = lvl - step
+        if nlvl > v3_bfs_light[nidx].to_int() {
+          v3_bfs_light[nidx] = nlvl.to_byte()
+          v3_bfs_queue[q_tail & 65535] = nidx
+          q_tail = q_tail + 1
+        }
+      }
+    }
+    if ox < 31 {
+      let nidx = idx + 1
+      let step = v3_block_light_step(v3_bfs_blocks[nidx].to_int())
+      if step > 0 {
+        let nlvl = lvl - step
+        if nlvl > v3_bfs_light[nidx].to_int() {
+          v3_bfs_light[nidx] = nlvl.to_byte()
+          v3_bfs_queue[q_tail & 65535] = nidx
+          q_tail = q_tail + 1
+        }
+      }
+    }
+    if oz > 0 {
+      let nidx = idx - 32
+      let step = v3_block_light_step(v3_bfs_blocks[nidx].to_int())
+      if step > 0 {
+        let nlvl = lvl - step
+        if nlvl > v3_bfs_light[nidx].to_int() {
+          v3_bfs_light[nidx] = nlvl.to_byte()
+          v3_bfs_queue[q_tail & 65535] = nidx
+          q_tail = q_tail + 1
+        }
+      }
+    }
+    if oz < 31 {
+      let nidx = idx + 32
+      let step = v3_block_light_step(v3_bfs_blocks[nidx].to_int())
+      if step > 0 {
+        let nlvl = lvl - step
+        if nlvl > v3_bfs_light[nidx].to_int() {
+          v3_bfs_light[nidx] = nlvl.to_byte()
+          v3_bfs_queue[q_tail & 65535] = nidx
+          q_tail = q_tail + 1
+        }
+      }
+    }
+    if oy > 0 {
+      let nidx = idx - 1024
+      let step = v3_block_light_step(v3_bfs_blocks[nidx].to_int())
+      if step > 0 {
+        let nlvl = lvl - step
+        if nlvl > v3_bfs_light[nidx].to_int() {
+          v3_bfs_light[nidx] = nlvl.to_byte()
+          v3_bfs_queue[q_tail & 65535] = nidx
+          q_tail = q_tail + 1
+        }
+      }
+    }
+    if oy < 27 {
+      let nidx = idx + 1024
+      let step = v3_block_light_step(v3_bfs_blocks[nidx].to_int())
+      if step > 0 {
+        let nlvl = lvl - step
+        if nlvl > v3_bfs_light[nidx].to_int() {
+          v3_bfs_light[nidx] = nlvl.to_byte()
+          v3_bfs_queue[q_tail & 65535] = nidx
+          q_tail = q_tail + 1
+        }
+      }
+    }
+  }
+  // Pass 3: Populate 18x18x18 padded SubchunkView with BFS block light and sunlight.
+  for y in -1..<=16 {
+    let wy = base_wy + y
+    let y_off = (y + 6) << 10
+    for z in -1..<=16 {
+      let row_off = (z + 1) * 18
+      let z_off = y_off | ((z + 8) << 5)
+      for x in -1..<=16 {
+        let top_y = col_top[row_off + (x + 1)]
+        let sky_l : Int32 = if wy > top_y {
+          15
+        } else if wy >= top_y - 1 {
+          4
+        } else {
+          0
+        }
+        let idx = z_off | (x + 8)
+        let bid_i = v3_bfs_blocks[idx].to_int()
+        let bl : Int32 = v3_bfs_light[idx].to_int()
+        if bid_i == @world.BLOCK_AIR || @world.block_is_cross_quad(bid_i) {
+          view.set(x, y, z, @mesher.VoxelCell::air(block_light=bl, sky_light=sky_l))
+        } else {
+          let pass = v3_render_pass_for_block(bid_i)
+          let is_em = @world.block_is_emissive(bid_i)
+          let em_flag : Int32 = if is_em { 1 } else { 0 }
+          view.set(
+            x,
+            y,
+            z,
+            @mesher.VoxelCell::block(
+              bid_i,
+              bid_i,
+              pass~,
+              emissive=em_flag,
+              block_light=bl,
+              sky_light=sky_l,
+            ),
+          )
+        }
+      }
+    }
+  }
+  view
+}
+
+///|
+fn write_f32_le_at(buf : FixedArray[Byte], off : Int, v : Float) -> Unit {
+  let bits = v.reinterpret_as_uint()
+  buf[off] = (bits & 0xFFU).to_byte()
+  buf[off + 1] = ((bits >> 8) & 0xFFU).to_byte()
+  buf[off + 2] = ((bits >> 16) & 0xFFU).to_byte()
+  buf[off + 3] = ((bits >> 24) & 0xFFU).to_byte()
+}
+
+///|
+fn emit_flora_vertex_32b(
+  buf : FixedArray[Byte],
+  off : Int,
+  wx : Float,
+  wy : Float,
+  wz : Float,
+  u : Float,
+  v : Float,
+  tile : Float,
+  light01 : Float,
+  emissive01 : Float,
+) -> Int {
+  write_f32_le_at(buf, off, wx)
+  write_f32_le_at(buf, off + 4, wy)
+  write_f32_le_at(buf, off + 8, wz)
+  write_f32_le_at(buf, off + 12, u)
+  write_f32_le_at(buf, off + 16, v)
+  write_f32_le_at(buf, off + 20, tile)
+  write_f32_le_at(buf, off + 24, light01)
+  write_f32_le_at(buf, off + 28, emissive01)
+  off + 32
+}
+
+///|
+/// Greedily meshes the OPAQUE pass (`PASS_OPAQUE = 0`) of v3 subchunk `(cx, cz, sub_y)`
+/// into 8-byte packed terrain vertices (`SC3-B-003`/`B-004`) with 1-voxel neighbor borders.
 #export_name("mc_v3_packed_mesh_bytes")
 pub fn mc_v3_packed_mesh_bytes(cx : Int32, cz : Int32, sub_y : Int32) -> Bytes {
   let st = get_or_init_state()
@@ -9273,30 +10334,831 @@ pub fn mc_v3_packed_mesh_bytes(cx : Int32, cz : Int32, sub_y : Int32) -> Bytes {
   if sub_y < 0 || sub_y >= max_subchunks {
     return Bytes::make(0, b'\x00')
   }
+  let view = build_v3_subchunk_view(st, cx, cz, sub_y)
+  let mesh = @mesher.greedy_mesh(view)
+  match mesh.pack_pass_bytes(@mesher.PASS_OPAQUE) {
+    Some(bytes) => bytes
+    None => Bytes::make(0, b'\x00')
+  }
+}
+
+///|
+/// Greedily meshes the CUTOUT cube pass (`PASS_CUTOUT = 1`: Leaves, SilverpineLeaves, Door)
+/// of v3 subchunk `(cx, cz, sub_y)` into 8-byte packed vertices.
+#export_name("mc_v3_packed_cutout_bytes")
+pub fn mc_v3_packed_cutout_bytes(cx : Int32, cz : Int32, sub_y : Int32) -> Bytes {
+  let st = get_or_init_state()
+  let max_subchunks = @world.CHUNK_H >> 4
+  if sub_y < 0 || sub_y >= max_subchunks {
+    return Bytes::make(0, b'\x00')
+  }
+  let view = build_v3_subchunk_view(st, cx, cz, sub_y)
+  let mesh = @mesher.greedy_mesh(view)
+  match mesh.pack_pass_bytes(@mesher.PASS_CUTOUT) {
+    Some(bytes) => bytes
+    None => Bytes::make(0, b'\x00')
+  }
+}
+
+///|
+/// Greedily meshes the TRANSLUCENT pass (`PASS_WATER = 2`: Water, Starlight Glass)
+/// of v3 subchunk `(cx, cz, sub_y)` into 8-byte packed vertices with 1-voxel neighbor borders.
+#export_name("mc_v3_packed_translucent_bytes")
+pub fn mc_v3_packed_translucent_bytes(
+  cx : Int32,
+  cz : Int32,
+  sub_y : Int32,
+) -> Bytes {
+  let st = get_or_init_state()
+  let max_subchunks = @world.CHUNK_H >> 4
+  if sub_y < 0 || sub_y >= max_subchunks {
+    return Bytes::make(0, b'\x00')
+  }
+  let view = build_v3_subchunk_view(st, cx, cz, sub_y)
+  let mesh = @mesher.greedy_mesh(view)
+  match mesh.pack_pass_bytes(@mesher.PASS_WATER) {
+    Some(bytes) => bytes
+    None => Bytes::make(0, b'\x00')
+  }
+}
+
+///|
+/// Emits crossed diagonal alpha-cutout billboards for non-solid cross-quad flora & torches
+/// (`BLOCK_TORCH=21`, `BLOCK_MOONFLOWER=29`, `BLOCK_STARROOT=30`) in v3 subchunk `(cx, cz, sub_y)`.
+/// Binary layout: little-endian `f32`, 32 B/vert (8 floats):
+/// `[wx, wy, wz, u, v, atlas_tile, light_01, emissive_01]`, 2 diagonal quads (12 verts = 384 B) per block.
+#export_name("mc_v3_cutout_flora_bytes")
+pub fn mc_v3_cutout_flora_bytes(cx : Int32, cz : Int32, sub_y : Int32) -> Bytes {
+  let st = get_or_init_state()
+  let max_subchunks = @world.CHUNK_H >> 4
+  if sub_y < 0 || sub_y >= max_subchunks {
+    return Bytes::make(0, b'\x00')
+  }
   let chunk = ensure_v3_chunk_loaded(st, cx, cz)
   let sub = chunk.subchunk(sub_y)
-  let view = @mesher.SubchunkView::new()
+  let mut flora_count = 0
   for y in 0..<16 {
     for z in 0..<16 {
       for x in 0..<16 {
-        let (bid, _meta) = sub.get(x, y, z)
-        let bid_i = bid.to_int()
-        if bid_i != @world.BLOCK_AIR {
-          view.set(
-            x,
-            y,
-            z,
-            @mesher.VoxelCell::block(bid_i, bid_i, pass=0, sky_light=15),
-          )
+        let (bid, _) = sub.get(x, y, z)
+        if @world.block_is_cross_quad(bid.to_int()) {
+          flora_count = flora_count + 1
         }
       }
     }
   }
-  let mesh = @mesher.greedy_mesh(view)
-  match mesh.pack_pass_bytes(0) {
-    Some(bytes) => bytes
-    None => Bytes::make(0, b'\x00')
+  if flora_count == 0 {
+    return Bytes::make(0, b'\x00')
   }
+  // 2 crossed quads * 6 verts * 32 bytes = 384 bytes per flora block.
+  let out = FixedArray::make(flora_count * 384, b'\x00')
+  let base_wx = cx.to_int64() * 16L
+  let base_wy = sub_y * 16
+  let base_wz = cz.to_int64() * 16L
+  let mut off = 0
+  for y in 0..<16 {
+    let wy_i = base_wy + y
+    for z in 0..<16 {
+      let wz_i = base_wz + z.to_int64()
+      for x in 0..<16 {
+        let (bid, _) = sub.get(x, y, z)
+        let bid_i = bid.to_int()
+        if !@world.block_is_cross_quad(bid_i) {
+          continue
+        }
+        let wx_i = base_wx + x.to_int64()
+        let top_y = v3_column_top_opaque_y(st, wx_i, wz_i)
+        let light01 : Float = if wy_i > top_y {
+          1.0F
+        } else if wy_i >= top_y - 2 {
+          0.60F
+        } else {
+          0.25F
+        }
+        let (tile, em01) : (Float, Float) = match bid_i {
+          21 => (29.0F, 1.0F) // BLOCK_TORCH -> TILE_TORCH
+          29 => (41.0F, 0.65F) // BLOCK_MOONFLOWER -> TILE_MOONFLOWER
+          30 => (42.0F, 0.30F) // BLOCK_STARROOT -> TILE_STARROOT
+          _ => (41.0F, 0.30F)
+        }
+        let fx = Float::from_double(wx_i.to_double())
+        let fy = Float::from_double(wy_i.to_double())
+        let fz = Float::from_double(wz_i.to_double())
+        let x0 = fx + 0.15F
+        let x1 = fx + 0.85F
+        let z0 = fz + 0.15F
+        let z1 = fz + 0.85F
+        let y0 = fy
+        let y1 = fy + 0.92F
+        // Diagonal A: (x0,z0) -> (x1,z1), upright v=0 top / v=1 bottom
+        off = emit_flora_vertex_32b(out, off, x0, y0, z0, 0.0F, 1.0F, tile, light01, em01)
+        off = emit_flora_vertex_32b(out, off, x1, y0, z1, 1.0F, 1.0F, tile, light01, em01)
+        off = emit_flora_vertex_32b(out, off, x1, y1, z1, 1.0F, 0.0F, tile, light01, em01)
+        off = emit_flora_vertex_32b(out, off, x0, y0, z0, 0.0F, 1.0F, tile, light01, em01)
+        off = emit_flora_vertex_32b(out, off, x1, y1, z1, 1.0F, 0.0F, tile, light01, em01)
+        off = emit_flora_vertex_32b(out, off, x0, y1, z0, 0.0F, 0.0F, tile, light01, em01)
+        // Diagonal B: (x0,z1) -> (x1,z0), upright v=0 top / v=1 bottom
+        off = emit_flora_vertex_32b(out, off, x0, y0, z1, 0.0F, 1.0F, tile, light01, em01)
+        off = emit_flora_vertex_32b(out, off, x1, y0, z0, 1.0F, 1.0F, tile, light01, em01)
+        off = emit_flora_vertex_32b(out, off, x1, y1, z0, 1.0F, 0.0F, tile, light01, em01)
+        off = emit_flora_vertex_32b(out, off, x0, y0, z1, 0.0F, 1.0F, tile, light01, em01)
+        off = emit_flora_vertex_32b(out, off, x1, y1, z0, 1.0F, 0.0F, tile, light01, em01)
+        off = emit_flora_vertex_32b(out, off, x0, y1, z1, 0.0F, 0.0F, tile, light01, em01)
+      }
+    }
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn v3_ground_height_at(st : EngineState, bx : Int64, bz : Int64) -> Double {
+  for y = @world.CHUNK_H - 1; y >= 0; y = y - 1 {
+    match v3_block_at(st, bx, y, bz) {
+      Some(b) if @world.block_is_solid(b) &&
+        b != @world.BLOCK_LEAVES &&
+        b != @world.BLOCK_SILVERPINE_LEAVES => return (y + 1).to_double()
+      _ => ()
+    }
+  }
+  0.0
+}
+
+///|
+/// Read-only visual & world-richness audit snapshot inspecting real resident
+/// `st.v3_world_chunks`, spawn Moonstone Shrine blocks, trees, water/sand,
+/// flora support integrity, grounded creatures, and active dropped items.
+#export_name("mc_v3_visual_audit_json")
+pub fn mc_v3_visual_audit_json() -> String {
+  let st = get_or_init_state()
+  let mut shrine_marble = 0
+  let mut shrine_lantern = 0
+  let mut shrine_crystal = 0
+  let mut shrine_water = 0
+  let mut shrine_glass = 0
+  for wz = 65L; wz <= 75L; wz = wz + 1L {
+    for wx = 51L; wx <= 61L; wx = wx + 1L {
+      for y in 0..<@world.CHUNK_H {
+        match v3_block_at(st, wx, y, wz) {
+          Some(b) =>
+            if b == @world.BLOCK_MARBLE {
+              shrine_marble = shrine_marble + 1
+            } else if b == @world.BLOCK_LANTERN {
+              shrine_lantern = shrine_lantern + 1
+            } else if b == @world.BLOCK_TEARS_CRYSTAL {
+              shrine_crystal = shrine_crystal + 1
+            } else if b == @world.BLOCK_WATER {
+              shrine_water = shrine_water + 1
+            } else if b == @world.BLOCK_GLASS {
+              shrine_glass = shrine_glass + 1
+            }
+          None => ()
+        }
+      }
+    }
+  }
+
+  let seen_ids = FixedArray::make(32, false)
+  let mut tree_columns = 0
+  let mut water_blocks = 0
+  let mut sand_blocks = 0
+  let mut flora_blocks = 0
+  let mut flora_with_solid_ground = 0
+  let mut flora_missing_ground = 0
+  for cz in 1..<=5 {
+    for cx in 1..<=5 {
+      match st.v3_world_chunks.get({ cx, cz }) {
+        None => ()
+        Some(chunk) =>
+          for lz in 0..<16 {
+            for lx in 0..<16 {
+              let mut col_log = false
+              let mut col_leaf = false
+              for y in 0..<@world.CHUNK_H {
+                let (bid, _) = chunk.subchunk(y >> 4).get(lx, y & 15, lz)
+                let b = bid.to_int()
+                if b > 0 && b < 32 {
+                  seen_ids[b] = true
+                }
+                if b == @world.BLOCK_WOOD || b == @world.BLOCK_SILVERPINE_LOG {
+                  col_log = true
+                } else if b == @world.BLOCK_LEAVES ||
+                  b == @world.BLOCK_SILVERPINE_LEAVES {
+                  col_leaf = true
+                } else if b == @world.BLOCK_WATER {
+                  water_blocks = water_blocks + 1
+                } else if b == @world.BLOCK_SAND ||
+                  b == @world.BLOCK_STARLIGHT_SAND {
+                  sand_blocks = sand_blocks + 1
+                } else if @world.block_is_cross_quad(b) {
+                  flora_blocks = flora_blocks + 1
+                  if y > 0 {
+                    let (below, _) = chunk.subchunk((y - 1) >> 4).get(
+                      lx,
+                      (y - 1) & 15,
+                      lz,
+                    )
+                    if @world.block_is_solid(below.to_int()) {
+                      flora_with_solid_ground = flora_with_solid_ground + 1
+                    } else {
+                      flora_missing_ground = flora_missing_ground + 1
+                    }
+                  } else {
+                    flora_missing_ground = flora_missing_ground + 1
+                  }
+                }
+              }
+              if col_log && col_leaf {
+                tree_columns = tree_columns + 1
+              }
+            }
+          }
+      }
+    }
+  }
+  let mut distinct_ids = 0
+  for b in 1..<32 {
+    if seen_ids[b] {
+      distinct_ids = distinct_ids + 1
+    }
+  }
+  let mut drop_count = 0
+  for item_opt in st.entities.items {
+    if item_opt is Some(_) {
+      drop_count = drop_count + 1
+    }
+  }
+
+  let buf = StringBuilder(capacity=512)
+  buf.write_string("{\"residentChunks\":")
+  write_int(buf, st.v3_world_chunks.length())
+  buf.write_string(",\"shrineMarble\":")
+  write_int(buf, shrine_marble)
+  buf.write_string(",\"shrineLantern\":")
+  write_int(buf, shrine_lantern)
+  buf.write_string(",\"shrineCrystal\":")
+  write_int(buf, shrine_crystal)
+  buf.write_string(",\"shrineWater\":")
+  write_int(buf, shrine_water)
+  buf.write_string(",\"shrineGlass\":")
+  write_int(buf, shrine_glass)
+  buf.write_string(",\"treeColumns\":")
+  write_int(buf, tree_columns)
+  buf.write_string(",\"waterBlocks\":")
+  write_int(buf, water_blocks)
+  buf.write_string(",\"sandBlocks\":")
+  write_int(buf, sand_blocks)
+  buf.write_string(",\"floraBlocks\":")
+  write_int(buf, flora_blocks)
+  buf.write_string(",\"floraWithSolidGround\":")
+  write_int(buf, flora_with_solid_ground)
+  buf.write_string(",\"floraMissingGround\":")
+  write_int(buf, flora_missing_ground)
+  buf.write_string(",\"distinctBlockIds\":")
+  write_int(buf, distinct_ids)
+  buf.write_string(",\"dropCount\":")
+  write_int(buf, drop_count)
+  buf.write_string(",\"drops\":[")
+  let mut first_drop = true
+  for item_idx = 0; item_idx < st.entities.items.length(); item_idx = item_idx + 1 {
+    match st.entities.items[item_idx] {
+      None => ()
+      Some(it) => {
+        let ibx = @math.floor(it.x).to_int64()
+        let ibz = @math.floor(it.z).to_int64()
+        let gy = if st.v3_mode_enabled {
+          v3_ground_height_at(st, ibx, ibz)
+        } else {
+          st.world.spawn_height(ibx.to_int(), ibz.to_int()).to_double()
+        }
+        let settled = gy > 0.0 && (it.y - gy).abs() <= 0.35 && it.vy.abs() <= 0.25
+        if !first_drop {
+          buf.write_char(',')
+        }
+        first_drop = false
+        buf.write_string("{\"id\":")
+        write_int(buf, item_idx)
+        buf.write_string(",\"item\":")
+        write_json_str(buf, it.item.to_key())
+        buf.write_string(",\"count\":")
+        write_int(buf, it.count)
+        buf.write_string(",\"x\":")
+        write_json_num3(buf, it.x)
+        buf.write_string(",\"y\":")
+        write_json_num3(buf, it.y)
+        buf.write_string(",\"z\":")
+        write_json_num3(buf, it.z)
+        buf.write_string(",\"groundY\":")
+        write_json_num3(buf, gy)
+        buf.write_string(",\"settled\":")
+        buf.write_string(if settled { "true" } else { "false" })
+        buf.write_char('}')
+      }
+    }
+  }
+  buf.write_string("],\"creatures\":[")
+  let mut first_mob = true
+  for mob_idx = 0; mob_idx < st.entities.mobs.length(); mob_idx = mob_idx + 1 {
+    match st.entities.mobs[mob_idx] {
+      None => ()
+      Some(m) => {
+        let mbx = @math.floor(m.x).to_int64()
+        let mbz = @math.floor(m.z).to_int64()
+        if st.v3_mode_enabled {
+          let ck = chunk_key_from_world_pos(m.x, m.z)
+          if !st.v3_world_chunks.contains(ck) {
+            continue
+          }
+        }
+        let gy = if st.v3_mode_enabled {
+          v3_ground_height_at(st, mbx, mbz)
+        } else {
+          st.world.spawn_height(mbx.to_int(), mbz.to_int()).to_double()
+        }
+        let gap = m.y - gy
+        if !first_mob {
+          buf.write_char(',')
+        }
+        first_mob = false
+        buf.write_string("{\"id\":")
+        write_int(buf, mob_idx)
+        buf.write_string(",\"species\":")
+        write_json_str(buf, m.kind.to_key())
+        buf.write_string(",\"flying\":")
+        buf.write_string(
+          if m.kind == @entities.MobKind::MoonWisp { "true" } else { "false" },
+        )
+        buf.write_string(",\"x\":")
+        write_json_num3(buf, m.x)
+        buf.write_string(",\"y\":")
+        write_json_num3(buf, m.y)
+        buf.write_string(",\"z\":")
+        write_json_num3(buf, m.z)
+        buf.write_string(",\"groundY\":")
+        write_json_num3(buf, gy)
+        buf.write_string(",\"feetGap\":")
+        write_json_num3(buf, gap)
+        buf.write_char('}')
+      }
+    }
+  }
+  buf.write_string("]}")
+  buf.to_string()
+}
+
+///|
+fn mark_v3_chunk_dirty_unique(st : EngineState, skey : StreamChunkKey) -> Unit {
+  for existing in st.v3_dirty_chunks {
+    if existing == skey {
+      return
+    }
+  }
+  st.v3_dirty_chunks.push(skey)
+}
+
+///|
+/// QA helper (`#394` / `block_biome_qa_suite.mjs`): writes block `bid` into loaded
+/// v3 world coordinates `(x, y, z)`, marks the owning chunk (and adjacent chunks on
+/// borders) dirty, and increments `voxel_dirty_gen` so the next frame remeshes.
+#export_name("mc_v3_set_block")
+pub fn mc_v3_set_block(x : Int32, y : Int32, z : Int32, bid : Int32) -> Bool {
+  let st = get_or_init_state()
+  if y < 0 || y >= @world.CHUNK_H || bid < 0 || bid > @world.MAX_BLOCK_ID {
+    return false
+  }
+  let bx = x.to_int64()
+  let bz = z.to_int64()
+  let cx = @world.floor_div_16(bx).to_int()
+  let cz = @world.floor_div_16(bz).to_int()
+  let _ = ensure_v3_chunk_loaded(st, cx, cz)
+  let ok = v3_set_block_at(st, bx, y, bz, bid, 0)
+  if ok {
+    let lx = @world.floor_mod_16(bx)
+    let lz = @world.floor_mod_16(bz)
+    if lx == 0 {
+      mark_v3_chunk_dirty_unique(st, { cx: cx - 1, cz })
+    } else if lx == 15 {
+      mark_v3_chunk_dirty_unique(st, { cx: cx + 1, cz })
+    }
+    if lz == 0 {
+      mark_v3_chunk_dirty_unique(st, { cx, cz: cz - 1 })
+    } else if lz == 15 {
+      mark_v3_chunk_dirty_unique(st, { cx, cz: cz + 1 })
+    }
+  }
+  ok
+}
+
+///|
+/// QA helper (`#499` / `block_biome_qa_suite.mjs`): reads back the live resident
+/// v3 block ID at world coordinates `(x, y, z)`. Returns `-1` when `y` is out of
+/// range or the owning chunk is not currently resident in `st.v3_world_chunks`.
+#export_name("mc_v3_get_block")
+pub fn mc_v3_get_block(x : Int32, y : Int32, z : Int32) -> Int32 {
+  let st = get_or_init_state()
+  if y < 0 || y >= @world.CHUNK_H {
+    return -1
+  }
+  match v3_block_at(st, x.to_int64(), y, z.to_int64()) {
+    Some(bid) => bid
+    None => -1
+  }
+}
+
+///|
+/// QA helper (`#394`, `#499` / `block_biome_qa_suite.mjs`): locates deterministic coordinates
+/// `{"x":...,"y":...,"z":...,"biome":...,"skyLight":...,"resident":true,"chunkX":...,"chunkZ":...,"signatureBlocks":{...}}`
+/// for any of the 5 SelûneCraft v3 biomes (`0..4`), reading `signatureBlocks` and real
+/// overhead-measured `skyLight` strictly from the live resident chunk in `st.v3_world_chunks`.
+#export_name("mc_v3_find_biome_coords")
+pub fn mc_v3_find_biome_coords(biome_id : Int32) -> String {
+  let st = get_or_init_state()
+  if biome_id < 0 || biome_id > 4 {
+    return ""
+  }
+  let params = get_v3_gen_params_cached(st.world.seed)
+  let is_cave = biome_id == @world.BIOME_ID_LUNAR_GROTTO ||
+    biome_id == @world.BIOME_ID_CRYSTAL_CAVERN
+  let mut found_x = 0
+  let mut found_y = 0
+  let mut found_z = 0
+  let mut found_cx = 0
+  let mut found_cz = 0
+  let mut found_look_yaw = 0.0
+  let mut found_look_pitch = -0.18
+  let mut found_target_block = 0
+  let mut found_open_air = 4
+  let mut best_cave_score = -1
+  let mut found = false
+  for ring in 0..<=24 {
+    if found && (!is_cave || best_cave_score >= 100) {
+      break
+    }
+    for dz in -ring..<=ring {
+      if found && (!is_cave || best_cave_score >= 100) {
+        break
+      }
+      for dx in -ring..<=ring {
+        if dx.abs() != ring && dz.abs() != ring {
+          continue
+        }
+        let cx = 3 + dx
+        let cz = 3 + dz
+        let wx_mid = cx.to_int64() * 16L + 8L
+        let wz_mid = cz.to_int64() * 16L + 8L
+        let probe_y = if is_cave { 7 } else { 24 }
+        let b = @world.route_biome(
+          params.biomes,
+          @world.climate_at_v3(params, wx_mid, probe_y, wz_mid),
+        ).0
+        if b != biome_id {
+          continue
+        }
+        let skey : StreamChunkKey = { cx, cz }
+        let chunk = match st.v3_world_chunks.get(skey) {
+          Some(existing) => existing
+          None => @world.generate_chunk(params, @world.ChunkKey::new(cx, cz))
+        }
+        if !is_cave {
+          for lz in 3..<=12 {
+            if found {
+              break
+            }
+            for lx in 3..<=12 {
+              let wx = cx.to_int64() * 16L + lx.to_int64()
+              let wz = cz.to_int64() * 16L + lz.to_int64()
+              let mut top_y = 0
+              for y = @world.CHUNK_H - 1; y >= 0; y = y - 1 {
+                let (id, _) = chunk.subchunk(y >> 4).get(lx, y & 15, lz)
+                if @world.block_is_solid(id.to_int()) {
+                  top_y = y
+                  break
+                }
+              }
+              if top_y >= 16 && top_y + 3 < @world.CHUNK_H {
+                let (a1, _) = chunk.subchunk((top_y + 1) >> 4).get(
+                  lx,
+                  (top_y + 1) & 15,
+                  lz,
+                )
+                let (a2, _) = chunk.subchunk((top_y + 2) >> 4).get(
+                  lx,
+                  (top_y + 2) & 15,
+                  lz,
+                )
+                if a1.to_int() == @world.BLOCK_AIR &&
+                  a2.to_int() == @world.BLOCK_AIR &&
+                  @world.route_biome(
+                    params.biomes,
+                    @world.climate_at_v3(params, wx, top_y + 1, wz),
+                  ).0 == biome_id {
+                  found_x = wx.to_int()
+                  found_y = top_y + 1
+                  found_z = wz.to_int()
+                  found_cx = cx
+                  found_cz = cz
+                  found_look_yaw = 0.0
+                  found_look_pitch = -0.18
+                  found_target_block = 0
+                  found_open_air = 4
+                  found = true
+                  break
+                }
+              }
+            }
+          }
+        } else {
+          for lz in 2..<=13 {
+            if found && best_cave_score >= 100 {
+              break
+            }
+            for lx in 2..<=13 {
+              let wx = cx.to_int64() * 16L + lx.to_int64()
+              let wz = cz.to_int64() * 16L + lz.to_int64()
+              let mut top_opaque = 0
+              for y = @world.CHUNK_H - 1; y >= 0; y = y - 1 {
+                let (id, _) = chunk.subchunk(y >> 4).get(lx, y & 15, lz)
+                let id_i = id.to_int()
+                if id_i != @world.BLOCK_AIR &&
+                  !@world.block_is_cross_quad(id_i) &&
+                  v3_render_pass_for_block(id_i) == @mesher.PASS_OPAQUE {
+                  top_opaque = y
+                  break
+                }
+              }
+              for y in 3..<=11 {
+                if y + 3 >= top_opaque {
+                  continue
+                }
+                let (bf, _) = chunk.subchunk((y - 1) >> 4).get(lx, (y - 1) & 15, lz)
+                let (b0, _) = chunk.subchunk(y >> 4).get(lx, y & 15, lz)
+                let (b1, _) = chunk.subchunk((y + 1) >> 4).get(lx, (y + 1) & 15, lz)
+                if @world.block_is_solid(bf.to_int()) &&
+                  b0.to_int() == @world.BLOCK_AIR &&
+                  b1.to_int() == @world.BLOCK_AIR {
+                  let ub = @world.route_biome(
+                    params.biomes,
+                    @world.climate_at_v3(params, wx, y, wz),
+                  ).0
+                  if ub == biome_id {
+                    // Measure natural open-cavern clearance (adjacent 2-tall AIR columns)
+                    let mut open_n = 0
+                    let dirs : FixedArray[Int32] = [1, 0, -1, 0, 0, 1, 0, -1]
+                    for di = 0; di < 8; di = di + 2 {
+                      let nlx = lx + dirs[di]
+                      let nlz = lz + dirs[di + 1]
+                      if nlx >= 0 && nlx < 16 && nlz >= 0 && nlz < 16 {
+                        let (na0, _) = chunk.subchunk(y >> 4).get(nlx, y & 15, nlz)
+                        let (na1, _) = chunk.subchunk((y + 1) >> 4).get(
+                          nlx,
+                          (y + 1) & 15,
+                          nlz,
+                        )
+                        if na0.to_int() == @world.BLOCK_AIR &&
+                          na1.to_int() == @world.BLOCK_AIR {
+                          open_n = open_n + 1
+                        }
+                      }
+                    }
+                    // Locate best natural luminous/signature block in view within ±5 blocks
+                    let mut sig_score = 0
+                    let mut sig_bid = 0
+                    let mut sig_lx = lx
+                    let mut sig_ty = y
+                    let mut sig_lz = lz
+                    let mut best_d2 = 999
+                    for oz = -5; oz <= 5; oz = oz + 1 {
+                      let tlz = lz + oz
+                      if tlz < 0 || tlz >= 16 {
+                        continue
+                      }
+                      for ox = -5; ox <= 5; ox = ox + 1 {
+                        let tlx = lx + ox
+                        if tlx < 0 || tlx >= 16 || (ox == 0 && oz == 0) {
+                          continue
+                        }
+                        let d2 = ox * ox + oz * oz
+                        if d2 < 2 || d2 > 25 {
+                          continue
+                        }
+                        for ty = y - 1; ty <= y + 3; ty = ty + 1 {
+                          if ty < 1 || ty >= @world.CHUNK_H {
+                            continue
+                          }
+                          let (tb, _) = chunk.subchunk(ty >> 4).get(tlx, ty & 15, tlz)
+                          let tbi = tb.to_int()
+                          let prio = if biome_id == @world.BIOME_ID_CRYSTAL_CAVERN {
+                            if tbi == @world.BLOCK_TEARS_CRYSTAL {
+                              100
+                            } else if tbi == @world.BLOCK_MOONSTEEL_ORE {
+                              55
+                            } else if tbi == @world.BLOCK_IRON_ORE {
+                              25
+                            } else if tbi == @world.BLOCK_COAL_ORE {
+                              15
+                            } else {
+                              0
+                            }
+                          } else if tbi == @world.BLOCK_MOONSTEEL_ORE {
+                            100
+                          } else if tbi == @world.BLOCK_WATER {
+                            80
+                          } else if tbi == @world.BLOCK_IRON_ORE {
+                            50
+                          } else if tbi == @world.BLOCK_COAL_ORE {
+                            30
+                          } else {
+                            0
+                          }
+                          if prio > 0 && (prio > sig_score || (prio == sig_score && d2 < best_d2)) {
+                            // Check first air step toward target isn't immediately solid stone
+                            let sx = if ox > 0 { 1 } else if ox < 0 { -1 } else { 0 }
+                            let sz = if oz > 0 { 1 } else if oz < 0 { -1 } else { 0 }
+                            let step_x = lx + sx
+                            let step_z = lz + sz
+                            let (mid_b, _) = chunk.subchunk((y + 1) >> 4).get(
+                              step_x,
+                              (y + 1) & 15,
+                              step_z,
+                            )
+                            if mid_b.to_int() == @world.BLOCK_AIR ||
+                              (step_x == tlx && step_z == tlz) {
+                              sig_score = prio
+                              sig_bid = tbi
+                              sig_lx = tlx
+                              sig_ty = ty
+                              sig_lz = tlz
+                              best_d2 = d2
+                            }
+                          }
+                        }
+                      }
+                    }
+                    let total_score = sig_score + open_n * 8
+                    if !found || total_score > best_cave_score {
+                      found_x = wx.to_int()
+                      found_y = y
+                      found_z = wz.to_int()
+                      found_cx = cx
+                      found_cz = cz
+                      found_open_air = open_n
+                      found_target_block = sig_bid
+                      if sig_bid > 0 {
+                        let ddx = (sig_lx - lx).to_double()
+                        let ddy = (sig_ty.to_double() + 0.5) - (y.to_double() + 1.62)
+                        let ddz = (sig_lz - lz).to_double()
+                        let horiz = (ddx * ddx + ddz * ddz).sqrt()
+                        found_look_yaw = @math.atan2(ddx, ddz)
+                        found_look_pitch = clamp_d(
+                          @math.atan2(ddy, if horiz < 0.001 { 0.001 } else { horiz }),
+                          -1.1,
+                          1.1,
+                        )
+                      } else {
+                        found_look_yaw = 0.0
+                        found_look_pitch = -0.12
+                      }
+                      best_cave_score = total_score
+                      found = true
+                      if best_cave_score >= 100 && open_n >= 2 {
+                        break
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  if !found {
+    return ""
+  }
+  // Ensure the target chunk is resident in `st.v3_world_chunks` and measure BOTH
+  // `signatureBlocks` and `skyLight` strictly from live resident voxel state.
+  let resident_chunk = ensure_v3_chunk_loaded(st, found_cx, found_cz)
+  let counts = FixedArray::make(32, 0)
+  for y in 0..<@world.CHUNK_H {
+    let sub = resident_chunk.subchunk(y >> 4)
+    let ly = y & 15
+    for lz in 0..<16 {
+      for lx in 0..<16 {
+        let (bid, _) = sub.get(lx, ly, lz)
+        let bi = bid.to_int()
+        if bi > 0 && bi < 32 {
+          counts[bi] = counts[bi] + 1
+        }
+      }
+    }
+  }
+  let top_opaque = v3_column_top_opaque_y(
+    st,
+    found_x.to_int64(),
+    found_z.to_int64(),
+  )
+  let eye_y = found_y + 1
+  let measured_sky_light : Int32 = if top_opaque >= 0 && eye_y <= top_opaque - 2 {
+    0
+  } else if top_opaque >= 0 && eye_y <= top_opaque {
+    4
+  } else {
+    15
+  }
+  let flx = @world.floor_mod_16(found_x.to_int64())
+  let flz = @world.floor_mod_16(found_z.to_int64())
+  let mut overhead_solid_count = 0
+  for oy in (eye_y + 1)..<@world.CHUNK_H {
+    let (ob, _) = resident_chunk.subchunk(oy >> 4).get(flx, oy & 15, flz)
+    let obi = ob.to_int()
+    if obi != @world.BLOCK_AIR &&
+      !@world.block_is_cross_quad(obi) &&
+      v3_render_pass_for_block(obi) == @mesher.PASS_OPAQUE {
+      overhead_solid_count = overhead_solid_count + 1
+    }
+  }
+  let eye_block_light = if eye_y >= 0 && eye_y < @world.CHUNK_H {
+    let sub_view = build_v3_subchunk_view(st, found_cx, found_cz, eye_y >> 4)
+    sub_view.get(flx, eye_y & 15, flz).block_light
+  } else {
+    0
+  }
+  let buf = StringBuilder(capacity=384)
+  buf.write_string("{\"x\":")
+  write_int(buf, found_x)
+  buf.write_string(",\"y\":")
+  write_int(buf, found_y)
+  buf.write_string(",\"z\":")
+  write_int(buf, found_z)
+  buf.write_string(",\"chunkX\":")
+  write_int(buf, found_cx)
+  buf.write_string(",\"chunkZ\":")
+  write_int(buf, found_cz)
+  buf.write_string(",\"resident\":true,\"biome\":")
+  write_int(buf, biome_id)
+  buf.write_string(",\"skyLight\":")
+  write_int(buf, measured_sky_light)
+  buf.write_string(",\"skyCoverLight\":")
+  write_int(buf, measured_sky_light)
+  buf.write_string(",\"overheadSolidCount\":")
+  write_int(buf, overhead_solid_count)
+  buf.write_string(",\"eyeBlockLight\":")
+  write_int(buf, eye_block_light)
+  buf.write_string(",\"lookYaw\":")
+  write_json_num3(buf, found_look_yaw)
+  buf.write_string(",\"lookPitch\":")
+  write_json_num3(buf, found_look_pitch)
+  buf.write_string(",\"targetBlock\":")
+  write_int(buf, found_target_block)
+  buf.write_string(",\"cavernClearance\":")
+  write_int(buf, found_open_air)
+  buf.write_string(",\"signatureBlocks\":{")
+  let mut first_b = true
+  for bi in 1..<32 {
+    if counts[bi] > 0 {
+      if !first_b {
+        buf.write_char(',')
+      }
+      first_b = false
+      buf.write_char('"')
+      write_int(buf, bi)
+      buf.write_string("\":")
+      write_int(buf, counts[bi])
+    }
+  }
+  buf.write_string("}}")
+  buf.to_string()
+}
+
+///|
+/// QA helper (`#394` / `block_biome_qa_suite.mjs`): teleports player cleanly to
+/// `(x, y, z)` with exact `(yaw, pitch)` synced through the camera kernel.
+#export_name("mc_v3_teleport_player")
+pub fn mc_v3_teleport_player(
+  x : Double,
+  y : Double,
+  z : Double,
+  yaw : Double,
+  pitch : Double,
+) -> Bool {
+  let st = get_or_init_state()
+  if x.is_nan() || x.is_inf() || y.is_nan() || y.is_inf() || z.is_nan() || z.is_inf() {
+    return false
+  }
+  st.player.x = x
+  st.player.y = y
+  st.player.z = z
+  st.player.vx = 0.0
+  st.player.vy = 0.0
+  st.player.vz = 0.0
+  st.player.on_ground = false
+  st.v3_needs_safe_placement = false
+  mc_cam_set_angles(yaw, pitch)
+  if st.v3_mode_enabled {
+    let ck = chunk_key_from_world_pos(x, z)
+    let _ = ensure_v3_chunk_loaded(st, ck.cx, ck.cz)
+  }
+  true
 }
 
 ///|
@@ -9392,6 +11254,7 @@ pub fn mc_v3_apply_worker_chunk(
         let _ = record_worker_gen_completed()
       }
       apply_v3_safe_placement_if_needed(st)
+      resolve_v3_mobs_grounding(st, 0.0)
       prune_v3_chunk_cache(st)
       let buf = StringBuilder(capacity=192)
       buf.write_string("{\"applied\":")
@@ -9612,6 +11475,7 @@ pub fn mc_v3_enable_mode(enabled : Bool) -> String {
       let _ = evict_v3_chunk_if_unloaded(st, skey)
     }
     apply_v3_safe_placement_if_needed(st)
+    resolve_v3_mobs_grounding(st, 0.0)
   } else {
     st.v3_needs_safe_placement = false
     let out_of_bounds = st.player.x < 1.0 ||

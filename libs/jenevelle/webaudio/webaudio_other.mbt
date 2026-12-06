@@ -67,6 +67,21 @@ pub impl WebAudioPort for BrowserWebAudioPort with current_time_sec(self, ctx) {
 }
 
 ///|
+pub impl WebAudioPort for BrowserWebAudioPort with context_state_name(self, ctx) {
+  self.state.context_state_name(ctx)
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with fetch_text(
+  self,
+  url,
+  timeout_ms,
+  on_done,
+) {
+  self.state.fetch_text(url, timeout_ms, on_done)
+}
+
+///|
 pub impl WebAudioPort for BrowserWebAudioPort with set_listener_orientation(
   self,
   ctx,
@@ -249,4 +264,19 @@ pub impl MediaDeckPort for BrowserMediaDeckPort with stop_deck(self, deck) {
 ///|
 pub impl MediaDeckPort for BrowserMediaDeckPort with dispose_deck(self, deck) {
   self.state.dispose_deck(deck)
+}
+
+///|
+pub impl MediaDeckPort for BrowserMediaDeckPort with deck_is_playing(self, deck) {
+  self.state.deck_is_playing(deck)
+}
+
+///|
+pub impl MediaDeckPort for BrowserMediaDeckPort with deck_current_time(self, deck) {
+  self.state.deck_current_time(deck)
+}
+
+///|
+pub impl MediaDeckPort for BrowserMediaDeckPort with live_deck_voices(self) {
+  self.state.live_deck_voices()
 }

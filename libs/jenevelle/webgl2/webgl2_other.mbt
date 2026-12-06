@@ -445,6 +445,11 @@ pub fn BrowserWebGL2Port::begin_scene_pass(
 }
 
 ///|
+pub fn BrowserWebGL2Port::clear_depth(_self : BrowserWebGL2Port) -> Unit {
+  ()
+}
+
+///|
 pub fn BrowserWebGL2Port::set_depth_cull(
   _self : BrowserWebGL2Port,
   _depth_write : Bool,
@@ -551,6 +556,31 @@ pub fn BrowserWebGL2Port::bind_texture_unit(
 }
 
 ///|
+pub fn BrowserWebGL2Port::unbind_texture_unit(
+  _self : BrowserWebGL2Port,
+  _unit : Int,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn BrowserWebGL2Port::has_bound_texture_2d(
+  _self : BrowserWebGL2Port,
+  _unit : Int,
+) -> Bool {
+  false
+}
+
+///|
+pub fn BrowserWebGL2Port::program_has_active_uniform(
+  _self : BrowserWebGL2Port,
+  _prog : GpuHandle,
+  _name : String,
+) -> Bool {
+  false
+}
+
+///|
 pub fn BrowserWebGL2Port::uniform_1i(
   _self : BrowserWebGL2Port,
   _loc : GpuHandle,
@@ -577,4 +607,14 @@ pub fn BrowserWebGL2Port::set_blend_mode(
   _mode : Int,
 ) -> Unit {
   ()
+}
+
+///|
+pub fn BrowserWebGL2Port::renderer_info(_self : BrowserWebGL2Port) -> String {
+  "headless"
+}
+
+///|
+pub fn BrowserWebGL2Port::last_gl_error(_self : BrowserWebGL2Port) -> Int {
+  0
 }

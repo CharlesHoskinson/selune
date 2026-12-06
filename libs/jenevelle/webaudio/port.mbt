@@ -26,6 +26,17 @@ pub(open) trait WebAudioPort {
   /// Current AudioContext time in seconds.
   current_time_sec(Self, ctx : ContextHandle) -> Double
 
+  /// Real AudioContext state name (`"running"`, `"suspended"`, `"closed"`, or `"uninitialized"`).
+  context_state_name(Self, ctx : ContextHandle) -> String
+
+  /// Fetches a same-origin text/JSON manifest URL with timeout + AbortHandle (no Promise in `.mbti`).
+  fetch_text(
+    Self,
+    url : String,
+    timeout_ms : Int,
+    on_done : (Result[String, AudioError]) -> Unit,
+  ) -> AbortHandle
+
   /// Updates listener orientation at the floating origin `(0, 0, 0)` (`SWB3-029`).
   set_listener_orientation(
     Self,
@@ -133,4 +144,13 @@ pub(open) trait MediaDeckPort {
 
   /// Releases the deck and disconnects its MediaElementAudioSourceNode.
   dispose_deck(Self, deck : MediaDeckHandle) -> Unit
+
+  /// True iff the underlying HTMLMediaElement is actively playing (`!paused && !ended`).
+  deck_is_playing(Self, deck : MediaDeckHandle) -> Bool
+
+  /// Current playback time (`currentTime`) of the HTMLMediaElement deck in seconds.
+  deck_current_time(Self, deck : MediaDeckHandle) -> Double
+
+  /// Count of live playing HTMLMediaElement decks (must remain `<= 2` per `F6`).
+  live_deck_voices(Self) -> Int
 }

@@ -144,7 +144,7 @@ test "SC3-C-017 Moonglows spawn within 2 blocks of player" {
 }
 
 ///|
-test "SC3-C-018 Moonglows follow slowly at <= 3.0 m/s up to 24.0 blocks and settle at 2.5" {
+test "SC3-C-018 Moonglows follow slowly at <= 1.15 m/s up to 24.0 blocks and settle at 2.5" {
   // Player walks 20 blocks at 5.4 m/s then stops, 20 Hz ticks (dt = 0.05s)
   let mut px = 0.0
   let py = 10.0
@@ -175,8 +175,8 @@ test "SC3-C-018 Moonglows follow slowly at <= 3.0 m/s up to 24.0 blocks and sett
   assert_true(max_speed <= MOONGLOW_FOLLOW_SPEED + 0.0001)
   assert_true(fell_behind)
 
-  // Player stops for 10 further seconds -> settles at MOONGLOW_TRAIL (2.5 blocks)
-  for _i in 0..<200 {
+  // Player stops for 18 further seconds -> settles at MOONGLOW_TRAIL (2.5 blocks)
+  for _i in 0..<360 {
     let ox = mg.cx
     let oy = mg.cy
     let oz = mg.cz
@@ -194,8 +194,11 @@ test "SC3-C-018 Moonglows follow slowly at <= 3.0 m/s up to 24.0 blocks and sett
   boundary.cy = 0.0
   boundary.cz = 0.0
   boundary.step(0.0, 0.0, 0.0, 0.5)
-  // Moved by at most 3.0 * 0.5 = 1.5 blocks -> now at 22.5 blocks (not snapped within 2.0)
-  assert_true((boundary.distance_to(0.0, 0.0, 0.0) - 22.5).abs() < 0.001)
+  // Moved by at most 1.15 * 0.5 = 0.575 blocks -> now at 23.425 blocks (not snapped within 2.0)
+  assert_true(
+    (boundary.distance_to(0.0, 0.0, 0.0) - (24.0 - MOONGLOW_FOLLOW_SPEED * 0.5)).abs() <
+    0.001,
+  )
 }
 
 ///|
@@ -280,7 +283,7 @@ test "SC3-C-020 Moonglows are excluded from 64-mob cap, damage, and block collis
   wall_mg.cy = 10.0
   wall_mg.cz = 10.0
   // Target on the other side of x=15 wall; advances freely across x=15
-  for _t in 0..<60 {
+  for _t in 0..<120 {
     wall_mg.step(10.0, 10.0, 10.0, 0.05)
   }
   assert_true(wall_mg.cx < 15.0)
@@ -347,4 +350,165 @@ test "SC3-D-005 creature rigid-part rig validation and hierarchical pose composi
     Err(MissingRequiredClip("graze")),
   )
   assert_eq(compose_pose(broken, "graze", 0), Err(UnknownClip("graze")))
+}
+
+///|
+test "SC3-COMBAT-001 v3 custom los_fn bypasses ghost v2 terrain and enforces real solid-wall LOS" {
+  let w = @world.World::generate(42UL)
+  for y in 28..<=36 {
+    for z in 20..<=32 {
+      for x in 20..<=32 {
+        let _ = w.set_block(x, y, z, @world.BLOCK_AIR)
+      }
+    }
+  }
+  for z in 20..<=32 {
+    for x in 20..<=32 {
+      let _ = w.set_block(x, 28, z, @world.BLOCK_STONE)
+    }
+  }
+  // Place a legacy v2 ghost stone wall at z=26 blocking player (25.5, 29, 25.0) -> mob (25.5, 29, 28.6)
+  let _ = w.set_block(25, 29, 26, @world.BLOCK_STONE)
+  let _ = w.set_block(25, 30, 26, @world.BLOCK_STONE)
+  let _ = w.set_block(25, 31, 26, @world.BLOCK_STONE)
+
+  let p = @physics.Player::spawn(w)
+  p.x = 25.5
+  p.y = 29.0
+  p.z = 25.0
+  p.yaw = 0.0
+  p.pitch = 0.0
+  let sword = @survival.Stack(@survival.MoonsteelSword, 1, 251)
+
+  // 1. Legacy v2 world without los_fn blocks the hit through the v2 wall
+  let ew = EntityWorld::new(901UL)
+  let sid = ew.spawn_mob(GlowSheep, 25.5, 29.0, 28.6) // dist = 3.6m (within 4.2m v3 MELEE_RANGE)
+  assert_true(sid >= 0)
+  let blocked_v2 = ew.player_melee_attack_classified(p, sword, world=w)
+  assert_true(blocked_v2 is NoTarget)
+  assert_eq(ew.mobs[sid].unwrap().health, 8)
+
+  // 2. Real v3 solid-wall los_fn returning false blocks the hit cleanly
+  let blocked_v3 = ew.player_melee_attack_classified(
+    p,
+    sword,
+    world=w,
+    los_fn=fn(_x0, _y0, _z0, _x1, _y1, _z1) { false },
+  )
+  assert_true(blocked_v3 is NoTarget)
+  assert_eq(ew.mobs[sid].unwrap().health, 8)
+  assert_false(ew.last_hit_killed)
+
+  // 3. Real v3 open-air los_fn returning true bypasses legacy v2 ghost wall and lands crisp hit + knockback!
+  let hit_v3 = ew.player_melee_attack_classified(
+    p,
+    sword,
+    world=w,
+    los_fn=fn(_x0, _y0, _z0, _x1, _y1, _z1) { true },
+  )
+  match hit_v3 {
+    HitDealt(dmg, hint) => {
+      assert_eq(dmg, 7)
+      assert_eq(hint.cue, "hurt_impact")
+    }
+    _ => fail("expected HitDealt when v3 los_fn confirms clear LOS")
+  }
+  let sheep = ew.mobs[sid].unwrap()
+  assert_eq(sheep.health, 1) // 8 - 7 = 1
+  assert_eq(sheep.invuln_ms, INVULN_DURATION_MS)
+  assert_true(sheep.z >= 28.99) // 28.6 + 0.4 knockback
+  assert_true(sheep.y >= 29.35) // 29.0 + 0.36 vert knockback
+  assert_eq(ew.last_hit_mob_name, "MoonSheep")
+  assert_false(ew.last_hit_killed)
+}
+
+///|
+test "SC3-COMBAT-002 all 4 v3 species take melee damage, knockback, kill and drop loot across yaw axes" {
+  let w = @world.World::generate(42UL)
+  let p = @physics.Player::spawn(w)
+  p.x = 120.5
+  p.y = 24.0
+  p.z = 120.5
+  p.pitch = 0.0
+  let sword = @survival.Stack(@survival.MoonsteelSword, 1, 251)
+  let clear_los = fn(
+    _x0 : Double,
+    _y0 : Double,
+    _z0 : Double,
+    _x1 : Double,
+    _y1 : Double,
+    _z1 : Double,
+  ) {
+    true
+  }
+
+  let species : Array[(MobKind, String, Double, Double, Double)] = [
+    (GlowSheep, "MoonSheep", 0.0, 0.0, 3.2), // +Z (yaw = 0)
+    (UmbraSlime, "UmbraSlime", @math.PI * 0.5, 3.2, 0.0), // +X (yaw = PI/2)
+    (ShadowStalker, "StarStalker", @math.PI, 0.0, -3.2), // -Z (yaw = PI)
+    (MoonWisp, "MoonWisp", -@math.PI * 0.5, -3.2, 0.0), // -X (yaw = -PI/2)
+  ]
+
+  for entry in species {
+    let (kind, expected_name, yaw, ox, oz) = entry
+    let ew = EntityWorld::new(902UL)
+    p.yaw = yaw
+    let id = ew.spawn_mob(kind, p.x + ox, p.y, p.z + oz, health=7)
+    assert_true(id >= 0)
+
+    // Negative control: facing opposite direction misses!
+    p.yaw = yaw + @math.PI
+    let miss = ew.player_melee_attack_classified(p, sword, los_fn=clear_los)
+    assert_true(miss is NoTarget)
+
+    // Facing target along look_direction lands lethal 7-dmg strike + drops loot
+    p.yaw = yaw
+    let outcome = ew.player_melee_attack_classified(p, sword, los_fn=clear_los)
+    match outcome {
+      HitDealt(dmg, _) => assert_eq(dmg, 7)
+      _ => fail("expected HitDealt on " + expected_name)
+    }
+    assert_eq(ew.last_hit_mob_name, expected_name)
+    assert_true(ew.last_hit_killed)
+    if kind == UmbraSlime {
+      // Large UmbraSlime splits into 2 small slimes on kill (reusing pool slot 0)
+      assert_eq(ew.mob_count, 2)
+      assert_true(ew.mobs[id].unwrap().is_small)
+    } else {
+      assert_true(ew.mobs[id] is None)
+      assert_eq(ew.mob_count, 0)
+    }
+    if kind != ShadowStalker {
+      assert_true(ew.item_count >= 1 || ew.pending_loot.length() >= 1)
+    }
+  }
+
+  // Verify StarStalker (0..2 ShadeBone) also produces real loot drops on kill
+  let ew_st = EntityWorld::new(904UL)
+  let mut stalker_drops = 0
+  p.yaw = @math.PI
+  for _k in 0..<8 {
+    let sid = ew_st.spawn_mob(ShadowStalker, p.x, p.y, p.z - 3.2, health=7)
+    assert_true(sid >= 0)
+    let out = ew_st.player_melee_attack_classified(p, sword, los_fn=clear_los)
+    assert_true(out is HitDealt(7, _))
+    assert_true(ew_st.last_hit_killed)
+    stalker_drops = ew_st.item_count + ew_st.pending_loot.length()
+    if stalker_drops > 0 {
+      break
+    }
+  }
+  assert_true(stalker_drops >= 1)
+
+  // Close-range forgiving cone (3D dist ~1.45 <= 1.5m, dot ~0.34 < 0.40) hits at wide angle
+  let ew_close = EntityWorld::new(903UL)
+  p.yaw = 0.0
+  let sid_close = ew_close.spawn_mob(GlowSheep, p.x + 0.7, p.y, p.z + 0.5, health=8)
+  assert_true(sid_close >= 0)
+  let close_hit = ew_close.player_melee_attack_classified(
+    p,
+    sword,
+    los_fn=clear_los,
+  )
+  assert_true(close_hit is HitDealt(_, _))
 }

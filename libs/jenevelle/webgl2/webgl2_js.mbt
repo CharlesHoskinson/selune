@@ -1317,6 +1317,23 @@ pub fn BrowserWebGL2Port::begin_scene_pass(
 }
 
 ///|
+extern "js" fn js_gl_clear_depth(gh : Int) -> Unit =
+  #| (gh) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   if (!gl) return;
+  #|   gl.depthMask(true);
+  #|   gl.clear(gl.DEPTH_BUFFER_BIT);
+  #| }
+
+///|
+pub fn BrowserWebGL2Port::clear_depth(self : BrowserWebGL2Port) -> Unit {
+  if self.gl_handle > 0 {
+    js_gl_clear_depth(self.gl_handle)
+  }
+}
+
+///|
 pub fn BrowserWebGL2Port::set_depth_cull(
   self : BrowserWebGL2Port,
   depth_write : Bool,
@@ -1500,6 +1517,40 @@ extern "js" fn js_gl_bind_tex_unit(gh : Int, unit : Int, th : Int) -> Unit =
   #| }
 
 ///|
+extern "js" fn js_gl_unbind_tex_unit(gh : Int, unit : Int) -> Unit =
+  #| (gh, unit) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   if (!gl) return;
+  #|   gl.activeTexture(gl.TEXTURE0 + unit);
+  #|   gl.bindTexture(gl.TEXTURE_2D, null);
+  #| }
+
+///|
+extern "js" fn js_gl_has_bound_tex_2d(gh : Int, unit : Int) -> Bool =
+  #| (gh, unit) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   if (!gl) return false;
+  #|   gl.activeTexture(gl.TEXTURE0 + unit);
+  #|   return gl.getParameter(gl.TEXTURE_BINDING_2D) !== null;
+  #| }
+
+///|
+extern "js" fn js_gl_prog_has_active_uniform(
+  gh : Int,
+  ph : Int,
+  name : String,
+) -> Bool =
+  #| (gh, ph, name) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   const p = reg && reg.objs.get(ph);
+  #|   if (!gl || !p) return false;
+  #|   return gl.getUniformLocation(p, name) !== null;
+  #| }
+
+///|
 extern "js" fn js_gl_u1i(gh : Int, lh : Int, v : Int) -> Unit =
   #| (gh, lh, v) => {
   #|   const reg = globalThis.__jv3_gl;
@@ -1550,6 +1601,41 @@ pub fn BrowserWebGL2Port::bind_texture_unit(
 }
 
 ///|
+pub fn BrowserWebGL2Port::unbind_texture_unit(
+  self : BrowserWebGL2Port,
+  unit : Int,
+) -> Unit {
+  if self.gl_handle > 0 {
+    js_gl_unbind_tex_unit(self.gl_handle, unit)
+  }
+}
+
+///|
+pub fn BrowserWebGL2Port::has_bound_texture_2d(
+  self : BrowserWebGL2Port,
+  unit : Int,
+) -> Bool {
+  if self.gl_handle > 0 {
+    js_gl_has_bound_tex_2d(self.gl_handle, unit)
+  } else {
+    false
+  }
+}
+
+///|
+pub fn BrowserWebGL2Port::program_has_active_uniform(
+  self : BrowserWebGL2Port,
+  prog : GpuHandle,
+  name : String,
+) -> Bool {
+  if self.gl_handle > 0 && prog.ctx_gen == self.ctx_gen {
+    js_gl_prog_has_active_uniform(self.gl_handle, prog.slot, name)
+  } else {
+    false
+  }
+}
+
+///|
 pub fn BrowserWebGL2Port::uniform_1i(
   self : BrowserWebGL2Port,
   loc : GpuHandle,
@@ -1588,5 +1674,47 @@ pub fn BrowserWebGL2Port::set_blend_mode(
 ) -> Unit {
   if self.gl_handle > 0 {
     js_gl_set_blend(self.gl_handle, mode)
+  }
+}
+
+///|
+extern "js" fn js_gl_renderer_info(gh : Int) -> String =
+  #| (gh) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   if (!gl) return "unavailable";
+  #|   try {
+  #|     const ext = gl.getExtension("WEBGL_debug_renderer_info");
+  #|     const r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  #|     const v = ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+  #|     return `${r || "WebGL2"} (${v || "unknown"})`;
+  #|   } catch (_) {
+  #|     return "WebGL2";
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_gl_last_error(gh : Int) -> Int =
+  #| (gh) => {
+  #|   const reg = globalThis.__jv3_gl;
+  #|   const gl = reg && reg.ctxs.get(gh);
+  #|   return gl ? (gl.getError() | 0) : 0;
+  #| }
+
+///|
+pub fn BrowserWebGL2Port::renderer_info(self : BrowserWebGL2Port) -> String {
+  if self.gl_handle > 0 {
+    js_gl_renderer_info(self.gl_handle)
+  } else {
+    "headless"
+  }
+}
+
+///|
+pub fn BrowserWebGL2Port::last_gl_error(self : BrowserWebGL2Port) -> Int {
+  if self.gl_handle > 0 {
+    js_gl_last_error(self.gl_handle)
+  } else {
+    0
   }
 }

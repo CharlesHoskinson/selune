@@ -7,7 +7,7 @@
 pub const MOONGLOW_SPAWN_RADIUS : Double = 2.0
 
 ///|
-pub const MOONGLOW_FOLLOW_SPEED : Double = 3.0
+pub const MOONGLOW_FOLLOW_SPEED : Double = 1.15
 
 ///|
 pub const MOONGLOW_TRAIL : Double = 2.5
@@ -137,7 +137,7 @@ pub fn Moonglows::distance_to(
 ///|
 /// Steps the Moonglows toward player position `(px, py, pz)` over `dt_s` seconds:
 /// - `dist <= 2.5`: settled (no follow pull)
-/// - `2.5 < dist <= 24.0`: move toward player at `<= 3.0 m/s`, never overshooting inside `2.5` (`SC3-C-018`)
+/// - `2.5 < dist <= 24.0`: move toward player at `<= 1.15 m/s`, never overshooting inside `2.5` (`SC3-C-018`)
 /// - `dist > 24.0`: separate catch-up placement within `<= 2.0` blocks of player immediately (`SC3-C-019`)
 /// Ignores all world blocks (no collision, `SC3-C-020`).
 pub fn Moonglows::step(
@@ -179,7 +179,7 @@ pub fn Moonglows::step(
     self.cz = pz + MOONGLOW_SPAWN_OFFSET_Z
     return
   }
-  // SC3-C-018: Ordinary follow in (2.5, 24.0] capped at <= 3.0 m/s, stopping at trail boundary.
+  // SC3-C-018: Ordinary follow in (2.5, 24.0] capped at <= 1.15 m/s, stopping at trail boundary.
   let max_step = MOONGLOW_FOLLOW_SPEED * dt_s
   let to_trail = dist - MOONGLOW_TRAIL
   let move_dist = if max_step < to_trail { max_step } else { to_trail }

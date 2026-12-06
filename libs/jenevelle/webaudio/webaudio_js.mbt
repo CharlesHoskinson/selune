@@ -19,10 +19,86 @@ extern "js" fn js_audio_ctx_create_raw() -> Int =
   #|   if (typeof C !== "function") return 0;
   #|   try {
   #|     const ctx = new C({ latencyHint: "balanced" });
+  #|     const master = ctx.createGain();
+  #|     master.gain.value = 1.0;
+  #|     let dest = ctx.destination;
+  #|     if (typeof ctx.createDynamicsCompressor === "function") {
+  #|       const comp = ctx.createDynamicsCompressor();
+  #|       comp.threshold.value = -1.5;
+  #|       comp.knee.value = 2.0;
+  #|       comp.ratio.value = 12.0;
+  #|       comp.attack.value = 0.002;
+  #|       comp.release.value = 0.08;
+  #|       master.connect(comp);
+  #|       comp.connect(ctx.destination);
+  #|       dest = master;
+  #|     } else {
+  #|       master.connect(ctx.destination);
+  #|       dest = master;
+  #|     }
+  #|     ctx.__seluneMasterIn = dest;
   #|     const id = g.next++;
   #|     g.map.set(id, ctx);
   #|     return id;
   #|   } catch (_) { return 0; }
+  #| }
+
+///|
+extern "js" fn js_audio_ctx_state_raw(ctx_id : Int) -> String =
+  #| (ctx_id) => {
+  #|   const c = globalThis.__selune_webaudio_reg?.map?.get(ctx_id);
+  #|   return c && typeof c.state === "string" ? c.state : "uninitialized";
+  #| }
+
+///|
+extern "js" fn js_audio_fetch_text_raw(
+  url : String,
+  timeout_ms : Int,
+  on_ok : (String) -> Unit,
+  on_err : (String) -> Unit,
+) -> Int =
+  #| (url, timeout_ms, on_ok, on_err) => {
+  #|   if (typeof fetch !== "function") { on_err("fetch unavailable"); return 0; }
+  #|   const g = globalThis.__selune_webaudio_reg || (globalThis.__selune_webaudio_reg = { next: 1, map: new Map() });
+  #|   const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  #|   const aid = g.next++;
+  #|   let settled = false;
+  #|   let tid = 0;
+  #|   const finish = () => { if (tid) { clearTimeout(tid); tid = 0; } g.map.delete(aid); };
+  #|   if (ctrl) g.map.set(aid, ctrl);
+  #|   if (timeout_ms > 0 && typeof setTimeout === "function") {
+  #|     tid = setTimeout(() => {
+  #|       if (settled) return;
+  #|       settled = true;
+  #|       try { ctrl?.abort(); } catch (_) {}
+  #|       finish();
+  #|       on_err("timeout");
+  #|     }, timeout_ms);
+  #|   }
+  #|   try {
+  #|     const opts = ctrl ? { signal: ctrl.signal, cache: "no-store" } : { cache: "no-store" };
+  #|     fetch(url, opts)
+  #|       .then((r) => {
+  #|         if (!r || !r.ok) throw new Error("HTTP " + (r ? r.status : 0));
+  #|         return r.text();
+  #|       })
+  #|       .then((txt) => {
+  #|         if (settled) return;
+  #|         settled = true;
+  #|         finish();
+  #|         on_ok(String(txt || ""));
+  #|       })
+  #|       .catch((e) => {
+  #|         if (settled) return;
+  #|         settled = true;
+  #|         finish();
+  #|         const msg = e?.name ? `${e.name}: ${e.message || ""}` : String(e?.message || e);
+  #|         on_err(msg);
+  #|       });
+  #|   } catch (e) {
+  #|     if (!settled) { settled = true; finish(); on_err(String(e?.message || e)); }
+  #|   }
+  #|   return aid;
   #| }
 
 ///|
@@ -81,11 +157,27 @@ extern "js" fn js_audio_listener_orient_raw(
   #| (ctx_id, fx, fy, fz, ux, uy, uz) => {
   #|   const c = globalThis.__selune_webaudio_reg?.map?.get(ctx_id);
   #|   if (!c || !c.listener) return;
+  #|   let f0 = Number.isFinite(fx) ? fx : 0, f1 = Number.isFinite(fy) ? fy : 0, f2 = Number.isFinite(fz) ? fz : -1;
+  #|   let fl = Math.hypot(f0, f1, f2);
+  #|   if (fl < 1e-6) { f0 = 0; f1 = 0; f2 = -1; fl = 1; }
+  #|   f0 /= fl; f1 /= fl; f2 /= fl;
+  #|   let u0 = Number.isFinite(ux) ? ux : 0, u1 = Number.isFinite(uy) ? uy : 1, u2 = Number.isFinite(uz) ? uz : 0;
+  #|   let ul = Math.hypot(u0, u1, u2);
+  #|   if (ul < 1e-6) { u0 = 0; u1 = 1; u2 = 0; ul = 1; }
+  #|   u0 /= ul; u1 /= ul; u2 /= ul;
+  #|   const cx = f1 * u2 - f2 * u1, cy = f2 * u0 - f0 * u2, cz = f0 * u1 - f1 * u0;
+  #|   if (Math.hypot(cx, cy, cz) <= 1e-3) {
+  #|     const rx = Math.abs(f1) < 0.9 ? 0 : 1, ry = Math.abs(f1) < 0.9 ? 1 : 0, rz = 0;
+  #|     const dot = rx * f0 + ry * f1 + rz * f2;
+  #|     u0 = rx - dot * f0; u1 = ry - dot * f1; u2 = rz - dot * f2;
+  #|     const nl = Math.hypot(u0, u1, u2) || 1;
+  #|     u0 /= nl; u1 /= nl; u2 /= nl;
+  #|   }
   #|   const l = c.listener, now = c.currentTime;
   #|   try {
   #|     l.positionX?.setValueAtTime(0, now); l.positionY?.setValueAtTime(0, now); l.positionZ?.setValueAtTime(0, now);
-  #|     l.forwardX?.setValueAtTime(fx, now); l.forwardY?.setValueAtTime(fy, now); l.forwardZ?.setValueAtTime(fz, now);
-  #|     l.upX?.setValueAtTime(ux, now); l.upY?.setValueAtTime(uy, now); l.upZ?.setValueAtTime(uz, now);
+  #|     l.forwardX?.setValueAtTime(f0, now); l.forwardY?.setValueAtTime(f1, now); l.forwardZ?.setValueAtTime(f2, now);
+  #|     l.upX?.setValueAtTime(u0, now); l.upY?.setValueAtTime(u1, now); l.upZ?.setValueAtTime(u2, now);
   #|   } catch (_) {}
   #| }
 
@@ -205,7 +297,7 @@ extern "js" fn js_audio_start_source_raw(
   #|     } else {
   #|       src.connect(gn);
   #|     }
-  #|     gn.connect(c.destination);
+  #|     gn.connect(c.__seluneMasterIn || c.destination);
   #|     const id = g.next++;
   #|     g.map.set(id, { src, gain: gn, pan });
   #|     src.onended = () => {
@@ -269,16 +361,66 @@ extern "js" fn js_media_play_raw(
   initial_gain : Double,
   on_ok : () -> Unit,
   on_err : (String) -> Unit,
-) -> Unit =
+) -> Int =
   #| (deck_id, url, looping, initial_gain, on_ok, on_err) => {
   #|   const el = globalThis.__selune_webaudio_reg?.map?.get(deck_id);
-  #|   if (!el) { on_err("invalid_deck"); return; }
+  #|   if (!el) { on_err("invalid_deck"); return 0; }
+  #|   const seq = (el.__selunePlaySeq = (el.__selunePlaySeq || 0) + 1);
   #|   try {
   #|     el.src = url;
   #|     el.loop = !!looping;
   #|     el.volume = Math.max(0, Math.min(1, initial_gain));
-  #|     Promise.resolve(el.play()).then(() => on_ok(), (e) => on_err(String(e?.message || e)));
-  #|   } catch (e) { on_err(String(e?.message || e)); }
+  #|     Promise.resolve(el.play()).then(
+  #|       () => {
+  #|         if (el.__selunePlaySeq !== seq) return;
+  #|         on_ok();
+  #|       },
+  #|       (e) => {
+  #|         if (el.__selunePlaySeq !== seq) return;
+  #|         const msg = e?.name ? `${e.name}: ${e.message || ""}` : String(e?.message || e);
+  #|         on_err(msg);
+  #|       },
+  #|     );
+  #|   } catch (e) {
+  #|     const msg = e?.name ? `${e.name}: ${e.message || ""}` : String(e?.message || e);
+  #|     on_err(msg);
+  #|   }
+  #|   return seq;
+  #| }
+
+///|
+extern "js" fn js_media_pause_if_seq_raw(deck_id : Int, seq : Int) -> Unit =
+  #| (deck_id, seq) => {
+  #|   const el = globalThis.__selune_webaudio_reg?.map?.get(deck_id);
+  #|   if (el && el.__selunePlaySeq === seq) { try { el.pause(); } catch (_) {} }
+  #| }
+
+///|
+extern "js" fn js_media_is_playing_raw(deck_id : Int) -> Bool =
+  #| (deck_id) => {
+  #|   const el = globalThis.__selune_webaudio_reg?.map?.get(deck_id);
+  #|   return Boolean(el && !el.paused && !el.ended && (el.readyState >= 2 || el.currentTime > 0));
+  #| }
+
+///|
+extern "js" fn js_media_current_time_raw(deck_id : Int) -> Double =
+  #| (deck_id) => {
+  #|   const el = globalThis.__selune_webaudio_reg?.map?.get(deck_id);
+  #|   return el && Number.isFinite(el.currentTime) ? el.currentTime : 0.0;
+  #| }
+
+///|
+extern "js" fn js_media_live_voices_raw() -> Int =
+  #| () => {
+  #|   const m = globalThis.__selune_webaudio_reg?.map;
+  #|   if (!m) return 0;
+  #|   let n = 0;
+  #|   for (const v of m.values()) {
+  #|     if (v && typeof v.play === "function" && typeof v.pause === "function" && !v.paused && !v.ended) {
+  #|       n++;
+  #|     }
+  #|   }
+  #|   return n;
   #| }
 
 ///|
@@ -444,6 +586,47 @@ pub impl WebAudioPort for BrowserWebAudioPort with current_time_sec(self, ctx) {
   } else {
     0.0
   }
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with context_state_name(self, ctx) {
+  if self.v3.has_bridge() {
+    return self.v3.context_state_name(ctx)
+  }
+  if self.bootstrapped && !self.disposed && ctx.id == self.ctx_id {
+    js_audio_ctx_state_raw(ctx.id)
+  } else if self.disposed {
+    "closed"
+  } else {
+    "uninitialized"
+  }
+}
+
+///|
+pub impl WebAudioPort for BrowserWebAudioPort with fetch_text(
+  self,
+  url,
+  timeout_ms,
+  on_done,
+) {
+  if self.v3.has_bridge() {
+    return self.v3.fetch_text(url, timeout_ms, on_done)
+  }
+  self.next_abort_id = self.next_abort_id + 1
+  let aid = self.next_abort_id
+  let cancelled = Ref(false)
+  let host_aid = js_audio_fetch_text_raw(
+    url,
+    timeout_ms,
+    fn(body) { if !cancelled.val { on_done(Ok(body)) } },
+    fn(msg) { if !cancelled.val { on_done(Err(DecodeFailed(msg))) } },
+  )
+  AbortHandle::new(aid, fn() {
+    cancelled.val = true
+    if host_aid > 0 {
+      js_audio_abort_fetch_raw(host_aid)
+    }
+  })
 }
 
 ///|
@@ -787,17 +970,24 @@ pub impl MediaDeckPort for BrowserMediaDeckPort with load_and_play(
     return AbortHandle::new(aid, fn() { () })
   }
   let cancelled = Ref(false)
-  js_media_play_raw(
+  let play_seq = Ref(0)
+  play_seq.val = js_media_play_raw(
     deck.id,
     url,
     looping,
     initial_gain,
-    fn() { if !cancelled.val { on_ready(Ok(())) } },
+    fn() {
+      if cancelled.val {
+        js_media_pause_if_seq_raw(deck.id, play_seq.val)
+      } else {
+        on_ready(Ok(()))
+      }
+    },
     fn(msg) { if !cancelled.val { on_ready(Err(MediaDeckError(msg))) } },
   )
   AbortHandle::new(aid, fn() {
     cancelled.val = true
-    js_media_pause_raw(deck.id)
+    js_media_pause_if_seq_raw(deck.id, play_seq.val)
   })
 }
 
@@ -840,5 +1030,40 @@ pub impl MediaDeckPort for BrowserMediaDeckPort with dispose_deck(self, deck) {
   }
   if self.bootstrapped && deck.id > 0 {
     js_audio_release_raw(deck.id)
+  }
+}
+
+///|
+pub impl MediaDeckPort for BrowserMediaDeckPort with deck_is_playing(self, deck) {
+  if self.v3.has_bridge() {
+    return self.v3.deck_is_playing(deck)
+  }
+  self.bootstrapped && !self.disposed && deck.id > 0 && js_media_is_playing_raw(deck.id)
+}
+
+///|
+pub impl MediaDeckPort for BrowserMediaDeckPort with deck_current_time(
+  self,
+  deck,
+) {
+  if self.v3.has_bridge() {
+    return self.v3.deck_current_time(deck)
+  }
+  if self.bootstrapped && !self.disposed && deck.id > 0 {
+    js_media_current_time_raw(deck.id)
+  } else {
+    0.0
+  }
+}
+
+///|
+pub impl MediaDeckPort for BrowserMediaDeckPort with live_deck_voices(self) {
+  if self.v3.has_bridge() {
+    return self.v3.live_deck_voices()
+  }
+  if self.bootstrapped && !self.disposed {
+    js_media_live_voices_raw()
+  } else {
+    0
   }
 }

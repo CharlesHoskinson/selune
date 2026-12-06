@@ -291,11 +291,10 @@ export const HARNESS_HOOKS_INIT_SCRIPT = `(() => {
       try { await ctx.resume(); } catch {}
     }
 
-    // Dynamically import compiled MoonBit formal kernel mc_audio_probe_step (zero code in production audio.js!)
-    const mbt = await import("/play/selunecraft_mbt.mjs");
-    const probeStep = mbt.mc_audio_probe_step;
+    // Invoke the LIVE mounted selunecraft_app_mbt.mjs formal kernel mc_audio_probe_step (Control A.3/C.3)
+    const probeStep = window.__SELUNECRAFT__?.audioProbeStepDirect;
     if (typeof probeStep !== "function") {
-      return { active: false, error: "mc_audio_probe_step export missing" };
+      return { active: false, error: "window.__SELUNECRAFT__.audioProbeStepDirect missing" };
     }
 
     const graceMs = Number.isFinite(opts?.graceMs) ? opts.graceMs : 500;
@@ -358,8 +357,8 @@ export const HARNESS_HOOKS_INIT_SCRIPT = `(() => {
       fx.ostOnlyRms = +rms.toFixed(6);
       const ostPositive = rms > fx.rmsThreshold;
 
-      // Proved MoonBit formal kernel @formal_kernels.audio_probe_step!
-      const packed = probeStep(fx.zeroWindows | 0, true, graceElapsed, ostPositive, fx.recoveryTried);
+      // Proved MoonBit formal kernel @formal_kernels.audio_probe_step on live mounted v3 instance!
+      const packed = Number(probeStep(fx.zeroWindows | 0, true, graceElapsed, ostPositive, fx.recoveryTried)) | 0;
       fx.zeroWindows = packed & 3;
       const triggerRecovery = Boolean(packed & 8);
       if (triggerRecovery && !fx.recoveryTried) {

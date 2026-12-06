@@ -969,3 +969,122 @@ test "R1-01/02/06/08/12: deployed formal kernel exports, headroom plan, attempt-
   assert_true(d_ok.contains("\"id\":7002"))
   assert_true(d_ok.contains("\"disposition\":\"Played\""))
 }
+
+///|
+/// Steps the gate at 20 Hz from `t0` for `secs` seconds with a fixed zone; returns the end time.
+fn gate_hold(
+  gate : OstZoneGate,
+  t0 : Double,
+  secs : Double,
+  zone : String,
+  x : Double,
+) -> Double {
+  let n = (secs * 20.0 + 0.5).to_int()
+  let mut t = t0
+  for i = 0; i < n; i = i + 1 {
+    t = t0 + (i + 1).to_double() * 0.05
+    let _ = gate.step(t, zone, x, 30.0, 0.0)
+  }
+  t
+}
+
+///|
+test "music zone gate: a biome that flips every second for 8 s never switches the music" {
+  let meadow = ost_zone_track("Moonmeadow")
+  let pine = ost_zone_track("Silverpine Highlands")
+  let canyon = ost_zone_track("Starlight Canyon")
+  assert_true(meadow != pine && pine != canyon && meadow != canyon)
+  let gate = OstZoneGate::new()
+  // World entry takes the zone at once.
+  assert_eq(gate.step(0.0, meadow, 100.0, 30.0, 0.0), meadow)
+  let mut t = 0.0
+  for leg = 0; leg < 8; leg = leg + 1 {
+    let zone = if leg % 2 == 0 { pine } else { meadow }
+    t = gate_hold(gate, t, 1.0, zone, 100.0 + leg.to_double())
+    assert_eq(gate.committed, meadow)
+  }
+  assert_eq(gate.switches, 0)
+  // Positive control: the same gate does switch after 5 s of unbroken presence, once.
+  let t1 = gate_hold(gate, t, 4.4, pine, 108.0)
+  assert_eq(gate.committed, meadow)
+  let t2 = gate_hold(gate, t1, 0.6, pine, 108.0)
+  assert_eq(gate.committed, pine)
+  assert_eq(gate.switches, 1)
+  let _ = gate_hold(gate, t2, 3.0, pine, 108.0)
+  assert_eq(gate.switches, 1)
+}
+
+///|
+test "music zone gate: 10 s cooldown after a switch, then the waiting zone takes over" {
+  let meadow = ost_zone_track("Moonmeadow")
+  let pine = ost_zone_track("Silverpine")
+  let gate = OstZoneGate::new()
+  let _ = gate.step(0.0, meadow, 0.0, 30.0, 0.0)
+  let t1 = gate_hold(gate, 0.0, 5.0, pine, 1.0)
+  assert_eq(gate.switches, 1)
+  // Back in the meadow for 9 s: dwell is met after 4.5 s but the cooldown still holds.
+  let t2 = gate_hold(gate, t1, 9.0, meadow, 2.0)
+  assert_eq(gate.committed, pine)
+  assert_eq(gate.switches, 1)
+  // The cooldown ends 10 s after the switch at about 4.5 s.
+  let _ = gate_hold(gate, t2, 1.0, meadow, 2.0)
+  assert_eq(gate.committed, meadow)
+  assert_eq(gate.switches, 2)
+  // The same call repeated changes nothing.
+  let before = gate.switches
+  let _ = gate.step(gate.last_now, meadow, 2.0, 30.0, 0.0)
+  let _ = gate.step(gate.last_now, meadow, 2.0, 30.0, 0.0)
+  assert_eq(gate.switches, before)
+}
+
+///|
+test "music zone gate: teleport, reset and a backwards clock take the place at once; a cave mouth does not flip" {
+  let meadow = ost_zone_track("Moonmeadow")
+  let pine = ost_zone_track("Silverpine Highlands")
+  let canyon = ost_zone_track("Starlight Canyon")
+  let gate = OstZoneGate::new()
+  let _ = gate.step(0.0, meadow, 0.0, 30.0, 0.0)
+  // 23 m is a long stride, not a teleport: the gate still holds.
+  assert_eq(gate.step(0.1, pine, 23.0, 30.0, 0.0), meadow)
+  // A QA teleport (over 24 m) is immediate and does not count as a place-driven switch.
+  assert_eq(gate.step(0.2, pine, 500.0, 30.0, 0.0), pine)
+  assert_eq(gate.switches, 0)
+  // A straight drop of 25 m into a cave is a teleport too.
+  assert_eq(gate.step(0.3, OST_CAVE_TRACK, 500.0, 5.0, 0.0), OST_CAVE_TRACK)
+  // New world.
+  gate.reset()
+  assert_eq(gate.step(0.4, meadow, 500.0, 5.0, 0.0), meadow)
+  // Clock restart.
+  assert_eq(gate.step(0.1, canyon, 500.0, 5.0, 0.0), canyon)
+  assert_eq(gate.switches, 0)
+  // Non-finite input leaves the gate as it is.
+  assert_eq(gate.step(0.0 / 0.0, meadow, 500.0, 5.0, 0.0), canyon)
+  // Walking through a cave mouth and back within 4.5 s does not flip the music.
+  let cave_gate = OstZoneGate::new()
+  let _ = cave_gate.step(0.0, meadow, 0.0, 30.0, 0.0)
+  let mut t = 0.0
+  for leg = 0; leg < 4; leg = leg + 1 {
+    let zone = if leg % 2 == 0 { OST_CAVE_TRACK } else { meadow }
+    t = gate_hold(cave_gate, t, 1.5, zone, leg.to_double())
+    assert_eq(cave_gate.committed, meadow)
+  }
+  assert_eq(cave_gate.switches, 0)
+  let _ = gate_hold(cave_gate, t, 5.0, OST_CAVE_TRACK, 4.0)
+  assert_eq(cave_gate.committed, OST_CAVE_TRACK)
+  assert_eq(cave_gate.switches, 1)
+}
+
+///|
+test "music zone clock: mc_step advances it by the frame time, capped at 0.25 s, and never backwards" {
+  let st = get_or_init_state()
+  let t0 = st.ost_clock_sec
+  for i = 0; i < 20; i = i + 1 {
+    let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  }
+  assert_true((st.ost_clock_sec - t0 - 1.0).abs() < 1.0e-9)
+  let _ = mc_step(3.0, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  assert_true((st.ost_clock_sec - t0 - 1.25).abs() < 1.0e-9)
+  let _ = mc_step(-1.0, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  let _ = mc_step(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
+  assert_true((st.ost_clock_sec - t0 - 1.25).abs() < 1.0e-9)
+}

@@ -363,7 +363,7 @@ test "SWB3-032 & SWB3-078: 10-track streaming OST 4.0s equal-power crossfade, st
   })
   assert_true(ok2)
 
-  // Midpoint at t = 12.0 s (progress = 0.5): equal-power constant sum of squares = 0.75^2 = 0.5625
+  // Midpoint at t = 12.0 s (progress = 0.5): equal-power constant sum of squares = 0.48^2 (0.60 * 0.80)
   let mid = eng.step_frame(12.0)
   assert_true(mid.active)
   assert_true(approx_eq(mid.progress, 0.5))
@@ -371,7 +371,7 @@ test "SWB3-032 & SWB3-078: 10-track streaming OST 4.0s equal-power crossfade, st
     approx_eq(
       mid.incoming_gain * mid.incoming_gain +
       mid.outgoing_gain * mid.outgoing_gain,
-      0.75 * 0.75,
+      0.48 * 0.48,
       eps=1.0e-4,
     ),
   )
@@ -398,10 +398,11 @@ test "SWB3-032 & SWB3-078: 10-track streaming OST 4.0s equal-power crossfade, st
 ///|
 test "GA P0-1: unlock auto-fetches & decodes 29 core ./audio/sfx_v3 MP3s and lazy-heals non-core cues" {
   let (ap, _mp, eng) = boot_test_engine()
-  // Unlock automatically fetched & decoded all 29 core takes without any manual preload_take()
-  assert_eq(sfx_v3_core_preload_cues.length(), 29)
-  assert_eq(ap.fetched_urls.length(), 29)
-  assert_true(eng.snapshot().telemetry.cached_buffers >= 29)
+  // Unlock automatically fetched & decoded all core v3 takes + 3 legacy core MP3s (26/26 core cues)
+  let expected_fetches = sfx_v3_core_preload_cues.length() + 3
+  assert_true(sfx_v3_core_preload_cues.length() >= 29)
+  assert_eq(ap.fetched_urls.length(), expected_fetches)
+  assert_true(eng.snapshot().telemetry.cached_buffers >= expected_fetches)
 
   // Immediate gameplay calls succeed (zero RejectedNoDecodedTake!)
   match eng.play_ui_click(100.0) {
@@ -469,7 +470,7 @@ test "GA P2-24: live set_muted, toggle_mute, set_volumes, and apply_default_volu
   )
   assert_true(bed_h.val.id > 0)
   let _ = eng.switch_ost_track("ost_02_sunlit_moonmeadow", 4.0, fn(_) { () })
-  assert_true(approx_eq(eng.ost_base_volume(), 0.75))
+  assert_true(approx_eq(eng.ost_base_volume(), 0.48))
 
   // Live mute -> immediately silences SFX voice, ambient bed, and OST deck
   let updates_before = ap.voice_gain_updates.length()
@@ -483,22 +484,476 @@ test "GA P2-24: live set_muted, toggle_mute, set_volumes, and apply_default_volu
   assert_true(approx_eq(ap.voice_gain_updates[updates_before + 1].1, 0.0))
   assert_true(approx_eq(mp.gain_log[mp.gain_log.length() - 1].gain, 0.0))
 
-  // Toggle mute off -> immediately restores running gains
+  // Toggle mute off -> immediately restores running gains (0.60 * 0.80 = 0.48)
   assert_false(eng.toggle_mute())
-  assert_true(approx_eq(eng.ost_base_volume(), 0.75))
-  assert_true(approx_eq(mp.gain_log[mp.gain_log.length() - 1].gain, 0.75))
+  assert_true(approx_eq(eng.ost_base_volume(), 0.48))
+  assert_true(approx_eq(mp.gain_log[mp.gain_log.length() - 1].gain, 0.48))
 
-  // set_volumes -> immediately scales running SFX, ambient, and OST (0.5 * 0.4 = 0.20, no fixed 0.75!)
+  // set_volumes -> immediately scales running SFX, ambient, and OST (0.5 * 0.4 * 0.80 = 0.16!)
   eng.set_volumes(master=0.5, music=0.4, ambience=0.6, sfx=0.5)
-  assert_true(approx_eq(eng.ost_base_volume(), 0.20))
-  assert_true(approx_eq(mp.gain_log[mp.gain_log.length() - 1].gain, 0.20))
+  assert_true(approx_eq(eng.ost_base_volume(), 0.16))
+  assert_true(approx_eq(mp.gain_log[mp.gain_log.length() - 1].gain, 0.16))
   let last_amb = ap.voice_gain_updates[ap.voice_gain_updates.length() - 1]
   assert_eq(last_amb.0, bed_h.val)
   assert_true(approx_eq(last_amb.1, 0.5 * (0.5 * 0.6)))
 
-  // apply_default_volumes -> restores defaults (master=1.0, music=0.75, ambience=0.80, sfx=0.90)
+  // apply_default_volumes -> restores defaults (master=1.0, music=0.60 * 0.80 = 0.48, ambience=0.80, sfx=0.90)
   eng.apply_default_volumes()
   assert_false(eng.is_muted())
-  assert_true(approx_eq(eng.ost_base_volume(), 0.75))
-  assert_true(approx_eq(mp.gain_log[mp.gain_log.length() - 1].gain, 0.75))
+  assert_true(approx_eq(eng.ost_base_volume(), 0.48))
+  assert_true(approx_eq(mp.gain_log[mp.gain_log.length() - 1].gain, 0.48))
+}
+
+///|
+test "F1..F3: strict autoplay gate, delayed ost/manifest recovery, 404 retry, and non-blocking album.json failure" {
+  let ost_manifest_ok = "{\"cue_count\":2,\"cues\":{\"ost_02_sunlit_moonmeadow\":{\"id\":\"ost_02_sunlit_moonmeadow\",\"filename\":\"ost_02_sunlit_moonmeadow.mp3\",\"measured_lufs\":-16.3},\"ost_03_silverpine_highlands\":{\"id\":\"ost_03_silverpine_highlands\",\"filename\":\"ost_03_silverpine_highlands.mp3\",\"measured_lufs\":-16.4}}}"
+
+  // F1 + F2: Passive preload_manifests NEVER creates AudioContext; delayed manifest preserves intent
+  let ap = @webaudio.MockWebAudioPort::new()
+  let mp = @webaudio.MockMediaDeckPort::new()
+  ap.set_defer_text_fetches(true)
+  ap.set_mock_text_response("./audio/ost/manifest.json", Ok(ost_manifest_ok))
+  ap.set_mock_text_response("./audio/ost/album.json", Err("HTTP 404"))
+  ap.set_mock_text_response("./audio/manifest.json", Ok("{\"cues\":[]}"))
+  let eng = SelunecraftAudioEngine::new(ap, mp)
+  eng.preload_manifests()
+  assert_eq(ap.contexts_created, 0)
+  assert_eq(eng.context_state(), "uninitialized")
+  assert_false(eng.is_sfx_ready())
+  assert_false(eng.is_ost_deck_playing())
+  assert_true(eng.is_prompt_visible())
+
+  // Trusted gesture arrives while ost/manifest.json is still delayed (F2)
+  eng.unlock(true, fn(_) { () })
+  assert_eq(eng.context_state(), "running")
+  assert_true(eng.is_sfx_ready())
+  let _ = eng.switch_ost_track("ost_02_sunlit_moonmeadow", 1.0, fn(_) { () })
+  assert_eq(eng.ost_desired_id(), "ost_02_sunlit_moonmeadow")
+  assert_eq(eng.ost_route_status(), "Loading")
+  assert_false(eng.is_ost_deck_playing())
+
+  // F3b: album.json returns 404 -> non-fatal! Then ost/manifest.json returns 200 -> starts preserved track!
+  assert_true(ap.complete_text_fetch(0)) // album.json -> 404
+  assert_true(ap.complete_text_fetch(1)) // ost/manifest.json -> 200
+  assert_true(ap.complete_text_fetch(2)) // manifest.json -> 200
+  assert_true(eng.is_ost_deck_playing())
+  assert_eq(eng.ost_active_id(), "ost_02_sunlit_moonmeadow")
+  assert_eq(eng.ost_route_status(), "Verified")
+
+  // F3a: 404 on ost/manifest.json -> Retry status, prompt visible, NEVER Verified
+  let ap3 = @webaudio.MockWebAudioPort::new()
+  let mp3 = @webaudio.MockMediaDeckPort::new()
+  ap3.set_mock_text_response("./audio/ost/manifest.json", Err("HTTP 404"))
+  ap3.set_mock_text_response("./audio/ost/album.json", Ok("{\"tracks\":[]}"))
+  ap3.set_mock_text_response("./audio/manifest.json", Ok("{\"cues\":[]}"))
+  let eng3 = SelunecraftAudioEngine::new(ap3, mp3)
+  eng3.preload_manifests()
+  eng3.unlock(true, fn(_) { () })
+  let mut failed_3a = false
+  let _ = eng3.switch_ost_track("ost_02_sunlit_moonmeadow", 1.0, fn(r) {
+    if r is Err(_) {
+      failed_3a = true
+    }
+  })
+  assert_true(failed_3a)
+  assert_eq(eng3.ost_route_status(), "Retry")
+  assert_false(eng3.is_ost_deck_playing())
+  assert_true(eng3.is_prompt_visible())
+}
+
+///|
+test "F4, F5, F6 & playtest_bot cueRegistry: deck NotAllowedError, stall probe, single-flight stale attempt, and debug_json" {
+  let (ap, mp, eng) = boot_test_engine()
+
+  // F4: deck NotAllowedError keeps context running & sfxReady=true, preserves intent, recovers via retry_from_gesture
+  mp.set_fail_next_play(Some("NotAllowedError: play() blocked"))
+  let mut saw_not_allowed = false
+  let _ = eng.switch_ost_track("ost_02_sunlit_moonmeadow", 1.0, fn(r) {
+    if r is Err(_) {
+      saw_not_allowed = true
+    }
+  })
+  assert_true(saw_not_allowed)
+  assert_eq(eng.context_state(), "running")
+  assert_true(eng.is_sfx_ready())
+  assert_false(eng.is_ost_deck_playing())
+  assert_eq(eng.ost_route_status(), "NeedsGesture")
+  assert_eq(eng.ost_desired_id(), "ost_02_sunlit_moonmeadow")
+  assert_true(eng.is_prompt_visible())
+
+  // SFX works independently while OST deck is blocked
+  match eng.play_cue("step_grass", 100.0) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+
+  // Fresh gesture retries same preserved track and succeeds
+  let mut recovered = false
+  eng.retry_from_gesture("ost_01_awakening_in_the_dream", 2.0, fn(r) {
+    if r is Ok(_) {
+      recovered = true
+    }
+  })
+  assert_true(recovered)
+  assert_true(eng.is_ost_deck_playing())
+  assert_eq(eng.ost_active_id(), "ost_02_sunlit_moonmeadow")
+  assert_eq(eng.ost_route_status(), "Verified")
+
+  // F6a/F6c: Single-flight dedup & stale delayed Track A resolving AFTER Track B never steals ownership
+  mp.set_defer_deck_plays(true)
+  let loads_before = mp.loaded_tracks.length()
+  let _ = eng.switch_ost_track("ost_03_silverpine_highlands", 5.0, fn(_) { () })
+  let _ = eng.switch_ost_track("ost_03_silverpine_highlands", 5.1, fn(_) { () })
+  assert_eq(mp.loaded_tracks.length(), loads_before + 1) // single-flight: no duplicate fetch!
+  let _ = eng.switch_ost_track("ost_04_starlight_canyon", 5.2, fn(_) { () })
+  assert_true(mp.complete_deck_play(1)) // Track B resolves first -> becomes active
+  assert_eq(eng.ost_active_id(), "ost_04_starlight_canyon")
+  assert_true(mp.complete_deck_play(0)) // Stale Track A resolves LAST -> rejected!
+  assert_eq(eng.ost_active_id(), "ost_04_starlight_canyon")
+  assert_true(@webaudio.MediaDeckPort::live_deck_voices(mp) <= 2)
+
+  // F5: 3 zero-progress watchdog windows trigger proved mc_audio_probe_step stall recovery -> Retry
+  mp.set_defer_deck_plays(false)
+  let _ = eng.step_frame(6.0)
+  let _ = eng.step_frame(6.6)
+  let _ = eng.step_frame(7.2)
+  assert_false(eng.is_ost_deck_playing())
+  assert_eq(eng.ost_route_status(), "Retry")
+
+  // Verify debug_json parses cleanly and satisfies playtest_bot.cueRegistry (26/26 core cues + 206 v3 cues)
+  let dbg = eng.debug_json(ost_index=3, adaptive=true)
+  assert_eq(json_bool_field(dbg, "manifestLoaded", false), true)
+  assert_eq(json_int_field(dbg, "totalCues", 0), 26)
+  assert_eq(json_int_field(dbg, "loadedCues", 0), 26)
+  assert_eq(json_int_field(dbg, "fallbackCount", -1), 0)
+  assert_eq(json_str_field(dbg, "ostTransport", ""), "unrouted_dual_deck")
+  assert_eq(json_int_field(dbg, "ostFullTrackDecodes", -1), 0)
+  assert_eq(json_int_field(dbg, "ostRoutedNodes", -1), 0)
+  assert_eq(json_str_field(dbg, "contextState", ""), "running")
+  assert_eq(json_bool_field(dbg, "sfxReady", false), true)
+  assert_eq(json_int_field(dbg, "eventsPlayed", 0), 1)
+  assert_eq(json_int_field(dbg, "footstepsRecorded", 0), 1)
+  assert_eq(json_str_field(dbg, "lastCue", ""), "step_grass")
+  assert_eq(json_nested_int_field(dbg, "sfxV3", "totalCues", 0), 206)
+  assert_eq(json_nested_int_field(dbg, "sfxV3", "totalTakes", 0), 554)
+}
+
+///|
+test "Regression #444/#445: switch_ost_track before unlock never stales CtxResumed, decodes 26/26 core cues, and preserves F4 retry" {
+  let ap = @webaudio.MockWebAudioPort::new()
+  let mp = @webaudio.MockMediaDeckPort::new()
+  let eng = SelunecraftAudioEngine::new(ap, mp)
+
+  // Simulate app_v3.mbt:1423 calling switch_ost_track synchronously before AudioContext exists
+  let _ = eng.switch_ost_track("ost_02_sunlit_moonmeadow", 0.0, fn(_) { () })
+  assert_eq(eng.ost_desired_id(), "ost_02_sunlit_moonmeadow")
+  assert_eq(eng.ost_route_status(), "Loading")
+
+  // Unlock succeeds -> CtxResumed applied, sfxReady=true, all 26/26 core cues decoded
+  let mut unlocked_ok = false
+  eng.unlock(true, preload_core=true, fn(r) {
+    if r is Ok(_) {
+      unlocked_ok = true
+    }
+  })
+  assert_true(unlocked_ok)
+  assert_true(eng.is_sfx_ready())
+  let dbg1 = eng.debug_json()
+  assert_eq(json_bool_field(dbg1, "sfxReady", false), true)
+  assert_eq(json_int_field(dbg1, "loadedCues", 0), 26)
+  assert_eq(json_int_field(dbg1, "totalCues", 0), 26)
+
+  // Inject F4 NotAllowedError on first deck play -> sfxReady stays true, needs_gesture_retry=true, retry recovers
+  mp.set_fail_next_play(Some("NotAllowedError: user didn't interact"))
+  let _ = eng.switch_ost_track("ost_02_sunlit_moonmeadow", 1.0, fn(_) { () })
+  assert_true(eng.is_sfx_ready())
+  assert_false(eng.is_ost_deck_playing())
+  assert_true(eng.needs_gesture_retry())
+  assert_eq(eng.ost_route_status(), "NeedsGesture")
+  assert_true(eng.play_cue("step_grass", 200.0) is Admitted(_, _, _))
+  let mut retried_ok = false
+  eng.retry_from_gesture("ost_02_sunlit_moonmeadow", 2.0, fn(r) {
+    if r is Ok(_) {
+      retried_ok = true
+    }
+  })
+  assert_true(retried_ok)
+  assert_true(eng.is_ost_deck_playing())
+  assert_false(eng.needs_gesture_retry())
+  // Crossfade to night track increments ostSwitchCount and populates ostCrossfadeHistory
+  let _ = eng.switch_ost_track("ost_08_astral_midnight", 3.0, fn(_) { () })
+  assert_eq(eng.ost_active_id(), "ost_08_astral_midnight")
+  let dbg2 = eng.debug_json()
+  assert_eq(json_bool_field(dbg2, "sfxReady", false), true)
+  assert_eq(json_bool_field(dbg2, "ostDeckPlaying", false), true)
+  assert_eq(json_int_field(dbg2, "loadedCues", 0), 26)
+  assert_eq(json_int_field(dbg2, "eventsPlayed", 0), 1)
+  assert_eq(json_int_field(dbg2, "footstepsRecorded", 0), 1)
+  assert_eq(json_int_field(dbg2, "ostSwitchCount", 0), 1)
+  assert_true(dbg2.contains("\"ostCrossfadeHistory\":[{\"from\":\"ost_02_sunlit_moonmeadow\",\"to\":\"ost_08_astral_midnight\"}]"))
+}
+
+///|
+test "Regression #458: pitch straight down (-1.54) and up (+1.54) keeps orthonormal listener basis and routes player-origin cues non-spatially" {
+  let (ap, _mp, eng) = boot_test_engine()
+  let pitches = [-1.54, 1.54, -1.5, 0.0, 0.75]
+  let yaws = [0.0, 1.23, -2.45]
+  for y in yaws {
+    for p in pitches {
+      eng.set_listener_pose(10.0, 20.0, 30.0, y, p)
+      let f = ap.last_listener_forward
+      let u = ap.last_listener_up
+      let f_len = (f.x * f.x + f.y * f.y + f.z * f.z).sqrt()
+      let u_len = (u.x * u.x + u.y * u.y + u.z * u.z).sqrt()
+      let dot = f.x * u.x + f.y * u.y + f.z * u.z
+      let cx = f.y * u.z - f.z * u.y
+      let cy = f.z * u.x - f.x * u.z
+      let cz = f.x * u.y - f.y * u.x
+      let cross_len = (cx * cx + cy * cy + cz * cz).sqrt()
+      assert_true(approx_eq(f_len, 1.0, eps=1.0e-5))
+      assert_true(approx_eq(u_len, 1.0, eps=1.0e-5))
+      assert_true(dot.abs() < 1.0e-5)
+      assert_true(cross_len > 0.999)
+    }
+  }
+
+  // Looking straight down (-1.54): player-origin cues route non-spatially (relative_pos == None)
+  // even if world pos is passed, and near-listener (< 0.75m) cues also bypass PannerNode
+  eng.set_listener_pose(10.0, 20.0, 30.0, 0.0, -1.54)
+  let base_n = ap.started_voices.length()
+  assert_true(
+    eng.play_cue("step_grass", 100.0, pos=Some({ x: 10.0, y: 18.0, z: 30.0 }))
+    is Admitted(_, _, _),
+  )
+  assert_eq(ap.started_voices[base_n].relative_pos, None)
+  assert_true(
+    eng.play_cue("mine_stone", 200.0, pos=Some({ x: 11.0, y: 19.0, z: 30.0 }))
+    is Admitted(_, _, _),
+  )
+  assert_eq(ap.started_voices[base_n + 1].relative_pos, None)
+  assert_true(
+    eng.play_stalker_telegraph(
+      300.0,
+      { x: 10.2, y: 20.0, z: 30.0 },
+      emitter_id="near-stalker",
+    )
+    is Admitted(_, _, _),
+  )
+  assert_eq(ap.started_voices[base_n + 2].relative_pos, None)
+  // Distant (> 0.75m) non-player spatial cue still gets exact relative_pos
+  assert_true(
+    eng.play_stalker_telegraph(
+      400.0,
+      { x: 15.0, y: 20.0, z: 30.0 },
+      emitter_id="far-stalker",
+    )
+    is Admitted(_, _, _),
+  )
+  assert_eq(ap.started_voices[base_n + 3].relative_pos, Some({ x: 5.0, y: 0.0, z: 0.0 }))
+}
+
+///|
+test "Upgrade #466: -20% music volume, step_footstep, update_world_ambience, and material break/place/swing/shrine SFX" {
+  let (ap, _mp, eng) = boot_test_engine()
+  assert_true(approx_eq(eng.snapshot().music_vol, 0.60))
+  assert_true(approx_eq(eng.ost_base_volume(), 0.48))
+
+  // Material break/place/swing/shrine SFX all play cleanly on non-spatial player bus
+  match eng.play_block_break(1, 100.0) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+  match eng.play_block_place(3, 200.0) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+  match eng.play_weapon_swing(300.0) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+  match eng.play_shrine_chime(400.0) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+
+  // step_footstep fires footsteps when walking on grass & jump/land events
+  let before_steps = json_int_field(eng.debug_json(), "footstepsRecorded", 0)
+  eng.step_footstep(0.6, true, false, true, 1, false, 0.0, false, false, 500.0)
+  eng.step_footstep(0.6, true, false, true, 1, false, 0.0, false, false, 800.0)
+  let after_steps = json_int_field(eng.debug_json(), "footstepsRecorded", 0)
+  assert_true(after_steps > before_steps)
+
+  // update_world_ambience starts & dynamically updates meadow/night/shrine ambient beds
+  eng.update_world_ambience(10.0, true, 0.85, false, 20.0, 15, "Moonmeadow", 1.0, 1000.0)
+  assert_true(eng.snapshot().telemetry.active_ambient_beds >= 2)
+  let gain_updates_before = ap.voice_gain_updates.length()
+  eng.update_world_ambience(60.0, false, 0.30, false, 14.0, 0, "Lunar Grotto", 2.0, 1500.0)
+  assert_true(ap.voice_gain_updates.length() > gain_updates_before)
+}
+
+///|
+test "zone crossfade: 4.75 s between two biome zones, 4.0 s otherwise, and the setting is one-shot" {
+  assert_true(ost_track_is_biome_zone("ost_02_sunlit_moonmeadow"))
+  assert_true(ost_track_is_biome_zone("ost_03_silverpine_highlands"))
+  assert_true(ost_track_is_biome_zone("ost_04_starlight_canyon"))
+  assert_true(ost_track_is_biome_zone("ost_05_caverns_of_liquid_starlight"))
+  assert_false(ost_track_is_biome_zone("ost_08_astral_midnight"))
+  assert_false(ost_track_is_biome_zone(""))
+  let zone = ost_adaptive_crossfade_sec(
+    "ost_02_sunlit_moonmeadow", "ost_03_silverpine_highlands",
+  )
+  assert_true(zone >= 4.5 && zone <= 5.0)
+  assert_true(
+    approx_eq(
+      ost_adaptive_crossfade_sec(
+        "ost_02_sunlit_moonmeadow", "ost_08_astral_midnight",
+      ),
+      @webaudio.OST_CROSSFADE_DURATION_SEC,
+    ),
+  )
+  assert_true(
+    approx_eq(
+      ost_adaptive_crossfade_sec("", "ost_03_silverpine_highlands"),
+      @webaudio.OST_CROSSFADE_DURATION_SEC,
+    ),
+  )
+  // Director: the requested length applies to one crossfade, then the default returns.
+  let mport = @webaudio.MockMediaDeckPort::new()
+  let dir = @webaudio.OstCrossfadeDirector::new(mport)
+  assert_true(approx_eq(dir.next_crossfade_sec(), 4.0))
+  dir.set_next_crossfade_sec(zone)
+  assert_true(approx_eq(dir.next_crossfade_sec(), 4.75))
+  dir.set_next_crossfade_sec(0.0 / 0.0)
+  assert_true(approx_eq(dir.next_crossfade_sec(), 4.75))
+  dir.set_next_crossfade_sec(99.0)
+  assert_true(approx_eq(dir.next_crossfade_sec(), 12.0))
+}
+
+///|
+test "Track 2B: distinct combat hit and kill SFX separate from weapon swing" {
+  let (ap, _mp, eng) = boot_test_engine()
+  // Air swing plays fx.combat.weapon_swing
+  match eng.play_weapon_swing(100.0) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+  assert_eq(eng.last_v3_cue, "fx.combat.weapon_swing")
+
+  // Confirmed weapon hit plays fx.combat.contact (distinct from swing)
+  match eng.play_combat_hit(160.0) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+  assert_eq(eng.last_v3_cue, "fx.combat.contact")
+
+  // Critical weapon hit plays fx.combat.critical
+  match eng.play_combat_hit(220.0, critical=true) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+  assert_eq(eng.last_v3_cue, "fx.combat.critical")
+
+  // Kill impact plays fx.combat.critical (pitched down 0.92) + optional species death cue
+  let voices_before_kill = ap.started_voices.length()
+  match eng.play_combat_kill(300.0, species_id=0) {
+    Admitted(h, _, _) => ap.fire_voice_ended(h)
+    _ => assert_true(false)
+  }
+  assert_true(ap.started_voices.length() >= voices_before_kill + 2)
+  assert_true(approx_eq(ap.started_voices[voices_before_kill].playback_rate, 0.92))
+  assert_eq(eng.last_v3_cue, "mob.glowsheep.death")
+}
+
+///|
+test "Track 2B: formal OST switch admission via ost_switch_allowed and equal-power weights" {
+  // Formal equal-power weights preserve unit energy w_out^2 + w_in^2 = 1.0
+  let (o0, i0) = ost_formal_equal_power_weights(0.0)
+  assert_true(approx_eq(o0, 1.0) && approx_eq(i0, 0.0))
+  let (o5, i5) = ost_formal_equal_power_weights(0.5)
+  assert_true((o5 * o5 + i5 * i5 - 1.0).abs() < 0.002)
+  let (o1, i1) = ost_formal_equal_power_weights(1.0)
+  assert_true(approx_eq(o1, 0.0) && approx_eq(i1, 1.0))
+
+  let (_ap, _mp, eng) = boot_test_engine()
+  // Initial adaptive start commits immediately at t=0.0
+  assert_true(
+    eng.request_adaptive_ost_track("ost_02_sunlit_moonmeadow", 0.0, fn(_) { () }),
+  )
+  let _ = eng.step_frame(0.1)
+
+  // Candidate starts confirmation at t=5.0 -> rejected (< 6s confirm and < 20s dwell)
+  assert_false(
+    eng.request_adaptive_ost_track(
+      "ost_03_silverpine_highlands",
+      5.0,
+      fn(_) { () },
+    ),
+  )
+  // Still < 20s standard dwell at t=12.0 (even with 7s confirm) -> rejected
+  assert_false(
+    eng.request_adaptive_ost_track(
+      "ost_03_silverpine_highlands",
+      12.0,
+      fn(_) { () },
+    ),
+  )
+  // Urgent track with >= 8s dwell and >= 6s confirm is admitted at t=19.0
+  assert_false(
+    eng.request_adaptive_ost_track(
+      "ost_09_ripples_at_the_edge_of_sleep",
+      12.5,
+      fn(_) { () },
+      urgent=true,
+    ),
+  )
+  assert_true(
+    eng.request_adaptive_ost_track(
+      "ost_09_ripples_at_the_edge_of_sleep",
+      19.0,
+      fn(_) { () },
+      urgent=true,
+    ),
+  )
+  // During active 4.0s crossfade (t=21.0), equal-power weights are synced via @audio_kernel
+  let mid_sample = eng.step_frame(21.0)
+  assert_true(mid_sample.active)
+  let base = eng.ost_base_volume()
+  let (ew_out, ew_in) = ost_formal_equal_power_weights(mid_sample.progress)
+  assert_true((mid_sample.outgoing_gain - base * ew_out).abs() < 1.0e-5)
+  assert_true((mid_sample.incoming_gain - base * ew_in).abs() < 1.0e-5)
+  // Cannot switch again while fade is active even with override
+  assert_false(
+    eng.can_admit_adaptive_ost_switch(
+      "ost_04_starlight_canyon",
+      21.0,
+      confirm_ms_override=Some(8000),
+    ),
+  )
+  // Finish crossfade at t=24.0
+  let done_sample = eng.step_frame(24.0)
+  assert_false(done_sample.active)
+
+  // Standard biome switch admitted once >= 20s dwell past t=19.0 (t=40.0) and >= 6s confirm
+  assert_false(
+    eng.request_adaptive_ost_track(
+      "ost_03_silverpine_highlands",
+      33.5,
+      fn(_) { () },
+    ),
+  )
+  assert_true(
+    eng.request_adaptive_ost_track(
+      "ost_03_silverpine_highlands",
+      40.0,
+      fn(_) { () },
+    ),
+  )
+  let _ = eng.step_frame(46.0)
+  let (adapt60, biome60) = eng.ost_switches_in_60s(46.0)
+  assert_eq(adapt60, 2)
+  assert_eq(biome60, 1)
+
+  // Manual switch_ost_track (F6 parity) still bypasses adaptive dwell/confirmation immediately
+  let _ = eng.switch_ost_track("ost_04_starlight_canyon", 46.5, fn(_) { () })
+  assert_eq(eng.snapshot().active_ost_track, "ost_04_starlight_canyon")
 }

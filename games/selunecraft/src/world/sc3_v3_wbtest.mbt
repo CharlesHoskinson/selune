@@ -961,3 +961,125 @@ test "SC3-C-009 validated data packs schema version and unknown-item rejection" 
     _ => fail("expected EmptyBiomeTable")
   }
 }
+
+///|
+test "SC3-V3 Stage 5 Moonstone Shrine, spawn courtyard, trees, water ponds, and determinism" {
+  let params = GenParams::default(42UL)
+  let spawn_chunk = generate_chunk(params, ChunkKey::new(3, 3))
+  let shrine_chunk = generate_chunk(params, ChunkKey::new(3, 4))
+
+  // Determinism: regenerating yields exact canonical SHA-256 match.
+  assert_eq(
+    spawn_chunk.canonical_digest(),
+    generate_chunk(params, ChunkKey::new(3, 3)).canonical_digest(),
+  )
+  assert_eq(
+    shrine_chunk.canonical_digest(),
+    generate_chunk(params, ChunkKey::new(3, 4)).canonical_digest(),
+  )
+
+  // Spawn chunk (3, 3): Moon Marble courtyard, glowing Lantern/Crystal gateway pillars,
+  // lush trees, open dry air above spawn (56, _, 56), and untouched mineable terrain at (56, _, 59).
+  let mut spawn_marble = 0
+  let mut spawn_lantern = 0
+  let mut spawn_crystal = 0
+  let mut spawn_logs = 0
+  let mut spawn_leaves = 0
+  for y in 0..<CHUNK_H {
+    for lz in 0..<CHUNK_D {
+      for lx in 0..<CHUNK_W {
+        let (b, _) = spawn_chunk.get(lx, y, lz)
+        let id = b.to_int()
+        if id == BLOCK_MARBLE {
+          spawn_marble = spawn_marble + 1
+        } else if id == BLOCK_LANTERN {
+          spawn_lantern = spawn_lantern + 1
+        } else if id == BLOCK_TEARS_CRYSTAL {
+          spawn_crystal = spawn_crystal + 1
+        } else if id == BLOCK_WOOD || id == BLOCK_SILVERPINE_LOG {
+          spawn_logs = spawn_logs + 1
+        } else if id == BLOCK_LEAVES || id == BLOCK_SILVERPINE_LEAVES {
+          spawn_leaves = spawn_leaves + 1
+        }
+      }
+    }
+  }
+  assert_true(spawn_marble >= 20)
+  assert_true(spawn_lantern >= 3)
+  assert_true(spawn_crystal >= 3)
+  assert_true(spawn_logs >= 8)
+  assert_true(spawn_leaves >= 20)
+
+  // Spawn (lx=8, lz=8) has solid ground with at least 3 open air blocks above.
+  let sy = top_solid_in_col(spawn_chunk, 8, 8)
+  assert_true(sy >= 16 && sy + 3 < CHUNK_H)
+  for dy in 1..<=3 {
+    let (ab, _) = spawn_chunk.get(8, sy + dy, 8)
+    assert_eq(ab.to_int(), BLOCK_AIR)
+  }
+
+  // Forward mining block (56, _, 59) = (lx=8, lz=11) remains natural terrain (not marble/water).
+  let fy = top_solid_in_col(spawn_chunk, 8, 11)
+  let (fb, _) = spawn_chunk.get(8, fy, 11)
+  assert_true(fb.to_int() != BLOCK_MARBLE && fb.to_int() != BLOCK_WATER)
+
+  // Moonstone Shrine chunk (3, 4): Marble sanctuary, Water moon-pool, Glass skylight,
+  // Lanterns, and Tears Crystal altar spire.
+  let mut sh_marble = 0
+  let mut sh_water = 0
+  let mut sh_lantern = 0
+  let mut sh_crystal = 0
+  let mut sh_glass = 0
+  for y in 0..<CHUNK_H {
+    for lz in 0..<CHUNK_D {
+      for lx in 0..<CHUNK_W {
+        let (b, _) = shrine_chunk.get(lx, y, lz)
+        let id = b.to_int()
+        if id == BLOCK_MARBLE {
+          sh_marble = sh_marble + 1
+        } else if id == BLOCK_WATER {
+          sh_water = sh_water + 1
+        } else if id == BLOCK_LANTERN {
+          sh_lantern = sh_lantern + 1
+        } else if id == BLOCK_TEARS_CRYSTAL {
+          sh_crystal = sh_crystal + 1
+        } else if id == BLOCK_GLASS {
+          sh_glass = sh_glass + 1
+        }
+      }
+    }
+  }
+  assert_true(sh_marble >= 80)
+  assert_true(sh_water >= 8)
+  assert_true(sh_lantern >= 5)
+  assert_true(sh_crystal >= 4)
+  assert_true(sh_glass >= 12)
+
+  // Surrounding ring has trees, rocks, crystals, and flowers across chunks.
+  let mut ring_trees = 0
+  let mut ring_flora = 0
+  let mut ring_rocks = 0
+  for cz in 2..<=5 {
+    for cx in 2..<=5 {
+      let c = generate_chunk(params, ChunkKey::new(cx, cz))
+      for y in 15..<CHUNK_H {
+        for lz in 0..<CHUNK_D {
+          for lx in 0..<CHUNK_W {
+            let (b, _) = c.get(lx, y, lz)
+            let id = b.to_int()
+            if id == BLOCK_WOOD || id == BLOCK_SILVERPINE_LOG {
+              ring_trees = ring_trees + 1
+            } else if id == BLOCK_MOONFLOWER || id == BLOCK_STARROOT {
+              ring_flora = ring_flora + 1
+            } else if id == BLOCK_COBBLESTONE {
+              ring_rocks = ring_rocks + 1
+            }
+          }
+        }
+      }
+    }
+  }
+  assert_true(ring_trees >= 40)
+  assert_true(ring_flora >= 10)
+  assert_true(ring_rocks >= 8)
+}

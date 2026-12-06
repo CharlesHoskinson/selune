@@ -14,28 +14,28 @@
 - [ ] Implement `SWB3-001` through `SWB3-010` after Cell 1. Publish the ABI schema, handle contract, CSP profiles, and generation manifest for Cells 3 through 6.
 - [ ] Wave-0 blocking gate: land the zero-copy Wasm-GC linear staging arena in `libs/jenevelle/wasm_bridge` (`export-memory-name: "memory"`, six inline WAT primitives, cached `{ ab, u8, f32, u32 }` host views, and ABI v3 `arena_register` and `gl_*_arena` overloads, keeping glue overhead under 250 Brotli bytes). Verify zero allocations across 600 frames on fast Wasm-GC, baseline Wasm-GC, and JS before unlocking Cell 3.
 - [ ] Extend the positive WebIDL allowlist to include `HTMLMediaElement`, `createMediaElementSource`, and the staging-arena WebGL2 overloads. Generate both Wasm-GC flavors and the JS adapter. Compare two clean generations. Inject wrong version, altered digest, unlisted operation, and changed ownership metadata.
-- [ ] Implement canvas resizing, animation frame teardown, and input and pointer-lock events. Exercise expired authorization, late events, and epoch changes.
-- [ ] Check public interfaces across all three targets. Verify shell CSP and generated include provenance. Measure the reachable glue budget per flavor.
+- [x] Implement canvas resizing, animation frame teardown, and input and pointer-lock events. Exercise expired authorization, late events, and epoch changes.
+- [x] Check public interfaces across all three targets. Verify shell CSP and generated include provenance. Measure the reachable glue budget per flavor.
 
 ### Cells 3 through 6. Independent runtime packages
 
 Start these cells after Cell 1 and the interface publication in Cell 2. Use separate package roots and mocks. Integrate browser effects through the generated boundary.
 
-- [ ] Cell 3. Implement `SWB3-011` through `SWB3-021`, `SWB3-076`, and `SWB3-077` in `webgl2`. Check stencil, checked uniform locations (`UnknownUniform`), pure-MoonBit glTF 2.0 `.glb` parsing and GPU upload (`gltf.mbt`, `gltf_gpu.mbt`), packed integer vertices, batching, bloom fallback, restore, and combined application, glue, and HUD allocation instrumentation.
-- [ ] Cell 4. Implement `SWB3-022` through `SWB3-032` and `SWB3-078` in `webaudio`. Check activation, decode and cache bounds, four-voice admission, preemption, floating listener origin past 1,000 blocks, `combat_swing` and `fx.combat.contact` routing, 4.0-second equal-power streaming OST crossfade via `HTMLMediaElement`, and teardown.
-- [ ] Cell 5. Implement `SWB3-033` through `SWB3-047` in `opfs` and `idb`. Pin `SCR3` binary layout (`16`-byte header, `1,024` slots times `24` bytes, records at byte `24,592`, `24,588`-byte canonical chunk). Exercise local and browser lock queue expiry, async frame-yielding `close()` and fresh-handle readback (`FileSystemSyncAccessHandle` out of scope for v3.0), uncertain-close revalidation, authority, corrupt records, and retries.
-- [ ] Cell 6. Implement `SWB3-048` through `SWB3-057` in `worker`. Check startup, `MAX_IN_FLIGHT = 4` admission (replacing the legacy queue in `main.js`), `24,604`-byte envelope parsing, transfer, and stale replies. Use a monotonic fake clock for deadlines. Verify settlement and teardown before a bounded reopen. Check targeted fallback and the unavailable-worker recovery budget.
+- [x] Cell 3. Implement `SWB3-011` through `SWB3-021`, `SWB3-076`, and `SWB3-077` in `webgl2`. Check stencil, checked uniform locations (`UnknownUniform`), pure-MoonBit glTF 2.0 `.glb` parsing and GPU upload (`gltf.mbt`, `gltf_gpu.mbt`), packed integer vertices, batching, bloom fallback, restore, and combined application, glue, and HUD allocation instrumentation.
+- [x] Cell 4. Implement `SWB3-022` through `SWB3-032` and `SWB3-078` in `webaudio`. Check activation, decode and cache bounds, four-voice admission, preemption, floating listener origin past 1,000 blocks, `combat_swing` and `fx.combat.contact` routing, 4.0-second equal-power streaming OST crossfade via `HTMLMediaElement`, and teardown.
+- [x] Cell 5. Implement `SWB3-033` through `SWB3-047` in `opfs` and `idb`. Pin `SCR3` binary layout (`16`-byte header, `1,024` slots times `24` bytes, records at byte `24,592`, `24,588`-byte canonical chunk). Exercise local and browser lock queue expiry, async frame-yielding `close()` and fresh-handle readback (`FileSystemSyncAccessHandle` out of scope for v3.0), uncertain-close revalidation, authority, corrupt records, and retries.
+- [x] Cell 6. Implement `SWB3-048` through `SWB3-057` in `worker`. Check startup, `MAX_IN_FLIGHT = 4` admission (replacing the legacy queue in `main.js`), `24,604`-byte envelope parsing, transfer, and stale replies. Use a monotonic fake clock for deadlines. Verify settlement and teardown before a bounded reopen. Check targeted fallback and the unavailable-worker recovery budget.
 
 ### Cell 7. Models and kernels
 
-- [ ] Extend the OPFS reference model `spec/jenevelle_v3/opfs.qnt` for fresh-handle readback and Web Lock waiter expiry. Exercise a timed waiter and two concurrent writes. Check the premature-release mutants.
-- [ ] Bind or extend `spec/jenevelle_v3/worker.qnt` for admission, settlement, and dead-worker liveness. State clock and scheduling assumptions. Check over-capacity and obsolete-reply mutants.
-- [ ] Bind or extend `spec/jenevelle_v3/audio.qnt` for voice limits and choke cleanup. Check the reference mutant that removes the fade. Add and exercise a cleanup witness and a mutant that fails to reap a retiring source.
-- [ ] Bind or extend `spec/jenevelle_v3/render.qnt` for handle generations and the submission allocation counter. Check mutants for stale handle admission and allocation during submission.
-- [ ] Record reachable positive traces, model bounds, seeds, and mutants. Compile Quint IR and pin the reviewed artifacts. Match the invariant names and order in Quint, Lean, and MARS.
-- [ ] Bind or extend the reference kernels in `spec/jenevelle_v3/JenevelleV3Kernels.lean` and `libs/jenevelle/proofs/web_v3_prove.mbt`. Review range arithmetic, revision decisions, capacity, and resource generation.
-- [ ] Register the `JenevelleV3Kernels` Lean library in `spec/lakefile.toml` with `srcDir = "jenevelle_v3"`. Import the module in `spec/ProofAudit.lean`. Register the scoped theorem names in its declaration checks.
-- [ ] Run both `moon prove` preludes and the Lean build. Exercise named negative controls. Keep evidence scoped to the reference model or pure kernel.
+- [x] Extend the OPFS reference model `spec/jenevelle_v3/opfs.qnt` for fresh-handle readback and Web Lock waiter expiry. Exercise a timed waiter and two concurrent writes. Check the premature-release mutants.
+- [x] Bind or extend `spec/jenevelle_v3/worker.qnt` for admission, settlement, and dead-worker liveness. State clock and scheduling assumptions. Check over-capacity and obsolete-reply mutants.
+- [x] Bind or extend `spec/jenevelle_v3/audio.qnt` for voice limits and choke cleanup. Check the reference mutant that removes the fade. Add and exercise a cleanup witness and a mutant that fails to reap a retiring source.
+- [x] Bind or extend `spec/jenevelle_v3/render.qnt` for handle generations and the submission allocation counter. Check mutants for stale handle admission and allocation during submission.
+- [x] Record reachable positive traces, model bounds, seeds, and mutants. Compile Quint IR and pin the reviewed artifacts. Match the invariant names and order in Quint, Lean, and MARS.
+- [x] Bind or extend the reference kernels in `spec/jenevelle_v3/JenevelleV3Kernels.lean` and `libs/jenevelle/proofs/web_v3_prove.mbt`. Review range arithmetic, revision decisions, capacity, and resource generation.
+- [x] Register the `JenevelleV3Kernels` Lean library in `spec/lakefile.toml` with `srcDir = "jenevelle_v3"`. Import the module in `spec/ProofAudit.lean`. Register the scoped theorem names in its declaration checks.
+- [x] Run both `moon prove` preludes and the Lean build. Exercise named negative controls. Keep evidence scoped to the reference model or pure kernel.
 
 ### Cell 8. Browser fixtures and integration
 
@@ -51,13 +51,13 @@ Start these cells after Cell 1 and the interface publication in Cell 2. Use sepa
 
 Prepare the replacements in parallel after their prerequisites. Land each replacement after its own parity gate. Remove the matching production module from both shell roots in that change. Update the build input, syntax-check, and mirror lists for each retirement. Use the generated release manifest for those lists once it is available. Reject stale mirrored artifacts after each build.
 
-- [ ] Cell 9, `SWB3-058`. Move `atlas.js` to MoonBit after Cells 2 and 3. Compare atlas dimensions, tiles, and pixel bytes against the pinned fixture.
-- [ ] Cell 10, `SWB3-059`. Move `gen_worker.js` after Cell 6. Check pinned startup, request deadlines, canonical payload equality, and stale reply disposal. Check targeted synchronous fallback and unavailable-worker recovery.
-- [ ] Cell 11, `SWB3-060`. Move `ui.js` HUD and container screens to MoonBit `kit` after Cell 2 while keeping `index.html` and MoonBit `src/menu_widgets` menus aligned. Replay HUD, hotbar, chest, furnace, journal, settings, and pause input.
-- [ ] Cell 12, `SWB3-061`. Move `opfs_regions.js` and consolidate the earlier MoonBit IndexedDB fallback (`src/web/browser_host.mbt`) onto Cell 5. Exercise both authorities, then deny both stores. Check the unsaved marker and menu. Exercise async frame-yielding serialized close and readback. Retain same-revision conflicts for reconciliation and transient failures for retry.
-- [ ] Cell 13, `SWB3-062`. Move `webgl.js` after Cells 3 and 9, including `rig_loader.mbt` over the pure-MoonBit glTF 2.0 loader (`SWB3-077`) and checked uniform locations (`SWB3-076`). Check packed vertices, batch order, bloom blits, context loss, and steady-state zero-copy arena submission.
-- [ ] Cell 14, `SWB3-063`. Move `main.js` after Cells 9 through 13. Check boot, input, frame dispatch, world switch, and menu save and resume.
-- [ ] Cell 15, `SWB3-064`. Move `audio.js` after Cells 4 and 14. Check manifest and cue selection, priority and cooldown, floating listener origin, streaming OST equal-power crossfade (`SWB3-078`), ambient loops, and context lifetime.
+- [x] Cell 9, `SWB3-058`. Move `atlas.js` to MoonBit after Cells 2 and 3. Compare atlas dimensions, tiles, and pixel bytes against the pinned fixture.
+- [x] Cell 10, `SWB3-059`. Move `gen_worker.js` after Cell 6. Check pinned startup, request deadlines, canonical payload equality, and stale reply disposal. Check targeted synchronous fallback and unavailable-worker recovery.
+- [x] Cell 11, `SWB3-060`. Move `ui.js` HUD and container screens to MoonBit `kit` after Cell 2 while keeping `index.html` and MoonBit `src/menu_widgets` menus aligned. Replay HUD, hotbar, chest, furnace, journal, settings, and pause input.
+- [x] Cell 12, `SWB3-061`. Move `opfs_regions.js` and consolidate the earlier MoonBit IndexedDB fallback (`src/web/browser_host.mbt`) onto Cell 5. Exercise both authorities, then deny both stores. Check the unsaved marker and menu. Exercise async frame-yielding serialized close and readback. Retain same-revision conflicts for reconciliation and transient failures for retry.
+- [x] Cell 13, `SWB3-062`. Move `webgl.js` after Cells 3 and 9, including `rig_loader.mbt` over the pure-MoonBit glTF 2.0 loader (`SWB3-077`) and checked uniform locations (`SWB3-076`). Check packed vertices, batch order, bloom blits, context loss, and steady-state zero-copy arena submission.
+- [x] Cell 14, `SWB3-063`. Move `main.js` after Cells 9 through 13. Check boot, input, frame dispatch, world switch, and menu save and resume.
+- [x] Cell 15, `SWB3-064`. Move `audio.js` after Cells 4 and 14. Check manifest and cue selection, priority and cooldown, floating listener origin, streaming OST equal-power crossfade (`SWB3-078`), ambient loops, and context lifetime.
 
 ### Cell 16. Cutover
 

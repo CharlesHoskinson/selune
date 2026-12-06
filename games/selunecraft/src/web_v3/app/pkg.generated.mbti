@@ -13,6 +13,7 @@ import {
   "hoskinson/selunecraft/src/web_v3/render",
   "hoskinson/selunecraft/src/web_v3/shell",
   "hoskinson/selunecraft/src/web_v3/storage",
+  "moonbitlang/core/debug",
 }
 
 // Values
@@ -23,6 +24,10 @@ pub const APP_V3_WORKER_DIGEST : String = "selunecraft-v3-worker-entry"
 pub const APP_V3_WORKER_URL : String = "./selunecraft_worker_mbt.mjs?v=20261205v3"
 
 pub fn boot_browser_app() -> Unit
+
+pub fn deduplicate_recipe_chips(Array[RecipeChipSummary]) -> Array[RecipeChipSummary]
+
+pub fn journal_pattern_cols_class(Int32) -> String
 
 pub fn selune_abi_digest_word(Int32) -> UInt32
 
@@ -103,22 +108,92 @@ pub struct LiveBrowserApp {
   mut key_d : Bool
   mut key_space : Bool
   mut key_shift : Bool
+  mut key_ctrl : Bool
+  mut key_c : Bool
   mut key_i : Bool
   mut key_j : Bool
   mut key_k : Bool
   mut key_l : Bool
-  mut dragging : Bool
   mut break_held : Bool
-  mut break_dragged : Bool
-  mut drag_start_x : Double
-  mut drag_start_y : Double
-  mut last_mouse_x : Double
-  mut last_mouse_y : Double
-  mut pending_dyaw : Double
-  mut pending_dpitch : Double
+  mut has_entered_once : Bool
+  mut lock_state : String
+  mut raw_unsupported_latched : Bool
+  mut lock_attempt_id : Int32
+  mut active_lock_request_id : Int32
+  mut active_lock_epoch : Int32
+  mut pending_promise_token : Int32
+  mut pending_void_lock : Bool
+  mut void_lock_abandoned_until_settled : Bool
+  mut lock_timeout_id : Int32
+  mut lock_call_count : Int32
+  mut escape_cooldown_until_ms : Double
+  mut escape_pause_guard_until_ms : Double
+  mut programmatic_exit_in_flight : Bool
+  mut timed_out_lock_exit_pending : Bool
+  mut was_dom_locked : Bool
+  mut last_release_reason : String
+  mut zombie_suspected : Bool
+  mut needs_recovery_gesture : Bool
+  mut zombie_detections : Int32
+  mut recovery_count : Int32
+  mut suppress_pointer_up_action : Bool
+  mut lock_confirmed_at_ms : Double
+  mut lock_grace_until_ms : Double
+  mut first_nonzero_guard_pending : Bool
+  mut last_locked_client_x : Double
+  mut last_locked_client_y : Double
+  mut has_last_locked_client : Bool
+  mut zero_rel_stream_start_ms : Double
+  mut input_epoch : Int32
+  mut frame_seq : Int32
+  mut focused_settings_input : String
+  mut prev_modal_open : Bool
+  mut in_sync_user_gesture : Bool
+  mut last_w_press_ms : Double
+  mut double_tap_sprint_active : Bool
+  mut has_active_pointer : Bool
+  mut active_pointer_id : Int32
+  mut active_pointer_button : Int32
+  mut active_pointer_epoch : Int32
+  mut active_pointer_had_buttons : Bool
+  mut pointer_captured : Bool
+  mut drag_engaged : Bool
+  mut last_drag_x : Double
+  mut last_drag_y : Double
+  mut drag_total_dist : Double
+  mut unlocked_mine_timer_id : Int32
+  mut unlocked_mine_started : Bool
+  mut active_press_kind : String
+  mut unwrapped_yaw : Double
+  mut last_wrapped_yaw : Double
+  mut has_last_wrapped_yaw : Bool
+  mut last_sample_ms : Double
+  mut last_eligible_look_ms : Double
+  mut last_pointer_look_ms : Double
+  mut stall_timer_start_ms : Double
+  mut stall_hint_visible : Bool
+  mut prev_step_x : Double
+  mut prev_step_y : Double
+  mut prev_step_z : Double
+  mut has_prev_step_pos : Bool
+  mut last_horiz_step : Double
+  mut last_est_vy : Double
+  mut last_step_dt_sec : Double
+  mut cur_on_ground : Bool
+  mut prev_on_ground : Bool
+  mut cur_ground_block : Int32
+  mut cur_sky_light : Int32
+  mut cur_hit_block : Int32
+  mut last_amb_update_sec : Double
   mut cur_creative : Bool
   mut cur_slot : Int32
-  mut cur_held_tile : Int32
+  mut cur_held_block_id : Int32
+  mut cur_held_gear_id : Int32
+  mut cur_held_item_label : String
+  mut cur_held_top : Int32
+  mut cur_held_side : Int32
+  mut cur_held_bottom : Int32
+  mut swing_progress : Double
   mut idle_tod_frames : Int32
   mut cur_hit : Bool
   mut cur_hit_bx : Int32
@@ -145,9 +220,21 @@ pub struct LiveBrowserApp {
   mut cur_death_cause : String
   mut hud_last_health : Int32
   mut hud_last_hunger : Int32
+  mut hud_last_oxygen : Int32
+  mut hud_last_in_water : Bool
+  mut hud_last_creative : Bool
   mut hud_last_dead : Bool
+  mut hud_last_biome : String
+  mut hud_last_crosshair_hidden : Bool
+  mut hud_mining_bar_visible : Bool
+  mut hurt_timer_id : Int32
+  mut hud_last_journey_title : String
+  mut hud_last_journey_hint : String
+  mut hud_last_journey_dist : String
+  mut hud_last_journey_bearing : String
   mut vitals_change_gen : Int32
   mut last_dirty_gen : Int32
+  mut last_scanned_ost_num : Int32
   mut active_screen : String
   mut container_x : Int32
   mut container_y : Int32
@@ -167,15 +254,46 @@ pub struct LiveBrowserApp {
   mut vol_sfx : Double
   mut audio_unlocked : Bool
   mut audio_muted : Bool
+  mut hud_last_audio_prompt : Bool
   mut ost_adaptive : Bool
   mut ost_index : Int32
+  mut cur_ost_track : String
   mut toast_timer_id : Int32
+  mut pending_debug_snap : Bool
   mut last_reseed_press_ms : Double
   mut glb_manifest_loaded : Bool
   mut glb_parsed_count : Int32
   mut glb_error_count : Int32
   mut glb_expected_count : Int32
   mut context_restore_errors : Int32
+  mut perf_menu_open : Bool
+  mut perf_ring_idx : Int32
+  mut perf_ring_count : Int32
+  mut perf_last_dom_ms : Double
+  mut perf_last_draws : Int32
+  mut perf_gpu_label : String
+  mut bench_running : Bool
+  mut bench_count : Int32
+  mut bench_peak_heap_kib : Int32
+  mut bench_completed : Bool
+  mut bench_completed_samples : Int32
+  mut bench_avg_fps : Double
+  mut bench_low_fps : Double
+  mut bench_p95_ms : Double
+  mut bench_p99_ms : Double
+  mut bench_max_frame_allocs : Int32
+  mut perf_last_bench_report : String
+}
+pub fn LiveBrowserApp::render_recipe_journal_for_screen(Self, String) -> Unit
+pub fn LiveBrowserApp::update_cursor_stack_coords(Self, Double, Double) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecipeChipSummary {
+  id : String
+  output : String
+  count : Int32
+  craftable : Bool
+  needs_table : Bool
 }
 
 // Type aliases

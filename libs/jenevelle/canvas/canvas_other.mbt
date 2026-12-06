@@ -278,6 +278,37 @@ pub fn host_download_text(_filename : String, _content : String) -> Unit {
 }
 
 ///|
+/// No canvas PNG capture on this target: always empty.
+pub fn host_capture_canvas_png_data_url(_canvas_id : String) -> String {
+  ""
+}
+
+///|
+/// No browser debug-snap transport on this target.
+pub fn host_save_debug_snap_payload(
+  _base : String,
+  _png_data_url : String,
+  _json_text : String,
+  on_done : (String) -> Unit,
+) -> Unit {
+  on_done("Saved state JSON (screenshot not available)")
+}
+
+///|
+/// No canvas download on this target: always false.
+pub fn host_capture_canvas_png_download(
+  _canvas_id : String,
+  _filename : String,
+) -> Bool {
+  false
+}
+
+///|
+pub fn host_page_info_json() -> String {
+  "{}"
+}
+
+///|
 pub fn host_fetch_bytes(
   _url : String,
   on_done : (Bool, Bytes) -> Unit,
@@ -387,6 +418,230 @@ pub fn host_bind_window_getter(
   _global_name : String,
   _prop_name : String,
   _op_name : String,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn host_cpu_cores() -> Int {
+  0
+}
+
+///|
+pub fn host_heap_used_kib() -> Int {
+  -1
+}
+
+///|
+pub fn host_heap_total_kib() -> Int {
+  -1
+}
+
+///|
+pub fn host_heap_limit_kib() -> Int {
+  -1
+}
+
+///|
+pub fn host_is_wasm_gc_preview() -> Bool {
+  false
+}
+
+///|
+pub fn host_request_pointer_lock_opts(
+  _id : String,
+  _unadjusted : Bool,
+  _on_ok : () -> Unit,
+  _on_err : (String) -> Unit,
+) -> Int {
+  0
+}
+
+///|
+pub fn host_exit_pointer_lock() -> Bool {
+  false
+}
+
+///|
+pub fn host_is_pointer_locked(_id : String) -> Bool {
+  false
+}
+
+///|
+pub fn host_on_pointer_lock_error(_cb : () -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_has_focus() -> Bool {
+  true
+}
+
+///|
+pub fn host_is_doc_hidden() -> Bool {
+  false
+}
+
+///|
+pub fn host_user_activation_active() -> Bool {
+  false
+}
+
+///|
+pub fn host_is_linux_platform() -> Bool {
+  false
+}
+
+///|
+pub fn host_el_focus(_id : String) -> Unit {
+  ()
+}
+
+///|
+pub fn host_blur_active_button(_canvas_id : String) -> Unit {
+  ()
+}
+
+///|
+pub fn host_active_element_is_editable() -> Bool {
+  false
+}
+
+///|
+pub fn host_active_element_id() -> String {
+  ""
+}
+
+///|
+pub fn host_active_element_in_hud(_canvas_id : String) -> Bool {
+  false
+}
+
+///|
+pub fn host_on_visibility_change(_cb : (Bool) -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_pagehide(_cb : () -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_focusin(_cb : () -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_focusout(_cb : (Bool) -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_queue_microtask(_cb : () -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_pointer_down_full(
+  _id : String,
+  _cb : (Int, Int, Int, Double, Double, Bool, Bool) -> Unit,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_pointer_move_full(
+  _id : String,
+  _cb : (Int, Int, Double, Double, Double, Double, Bool, Bool) -> Unit,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_pointer_up_full(_cb : (Int, Int, Bool) -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_pointer_cancel(_cb : (Int) -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_lost_pointer_capture(_id : String, _cb : (Int) -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_set_pointer_capture(_id : String, _pid : Int) -> Bool {
+  false
+}
+
+///|
+pub fn host_release_pointer_capture(_id : String, _pid : Int) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_key_down_capture(
+  _cb : (String, Bool, Bool, Bool, Bool) -> Bool,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_key_down_ex(
+  _cb : (String, Bool, Bool, Bool, Bool) -> Bool,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn host_el_set_svg_markup(_id : String, _markup : String) -> Unit {
+  ()
+}
+
+///|
+pub fn host_el_set_pixel_icon(
+  _id : String,
+  _rgba : Bytes,
+  _w : Int,
+  _h : Int,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn host_el_set_style_prop(
+  _id : String,
+  _prop : String,
+  _val : String,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn host_on_parent_exit_request(_on_req : (String, Bool) -> Unit) -> Unit {
+  ()
+}
+
+///|
+pub fn host_call_mbt_async(
+  _method_name : String,
+  _arg_json : String,
+  _on_done : (Bool, String) -> Unit,
+) -> Unit {
+  ()
+}
+
+///|
+pub fn host_post_parent_exit_ready(
+  _req_id_json : String,
+  _outcome : String,
+  _saved : Bool,
+  _save_rev : Int,
+  _err : String,
 ) -> Unit {
   ()
 }

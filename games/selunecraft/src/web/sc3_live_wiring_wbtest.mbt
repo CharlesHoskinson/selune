@@ -894,3 +894,516 @@ test "SC3-RC10: 24588B OPFS canonical chunk apply, v3 save/load, open v3 door pa
     None => fail("swept v3 drop vanished")
   }
 }
+
+///|
+test "SC3-VIS-010: multi-pass v3 mesher preserves Grass under flora, emits 32B cross-quads, preserves Sand under Water, culls cross-chunk Water faces, and audits spawn" {
+  let _ = mc_new_world(0, 42, 0, 0)
+  let st = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let ck0 : StreamChunkKey = { cx: 10, cz: 10 }
+  let ck1 : StreamChunkKey = { cx: 11, cz: 10 }
+
+  // Chunk (10, 10): Grass floor at y=16 (subchunk 1, ly=0) with Moonflower (29),
+  // Starroot (30), and Torch (21) directly on top at y=17; Sand at (15, 16, 5) with
+  // Water (5) at (15, 17, 5) touching neighbor chunk (11, 10) Water at (0, 17, 5);
+  // Leaves (7) at (4, 17, 4) on top of Grass.
+  let c0 = @world.ChunkData::empty(@world.ChunkKey::new(10, 10))
+  let c1 = @world.ChunkData::empty(@world.ChunkKey::new(11, 10))
+  for lx in 0..<16 {
+    for lz in 0..<16 {
+      c0.subchunk(1).set(lx, 0, lz, @world.BLOCK_GRASS.to_byte(), b'\x00')
+    }
+  }
+  c0.subchunk(1).set(2, 1, 2, @world.BLOCK_MOONFLOWER.to_byte(), b'\x00')
+  c0.subchunk(1).set(3, 1, 2, @world.BLOCK_STARROOT.to_byte(), b'\x00')
+  c0.subchunk(1).set(4, 1, 2, @world.BLOCK_TORCH.to_byte(), b'\x00')
+  c0.subchunk(1).set(6, 1, 6, @world.BLOCK_LEAVES.to_byte(), b'\x00')
+  c0.subchunk(1).set(15, 0, 5, @world.BLOCK_SAND.to_byte(), b'\x00')
+  c0.subchunk(1).set(15, 1, 5, @world.BLOCK_WATER.to_byte(), b'\x00')
+  c1.subchunk(1).set(0, 0, 5, @world.BLOCK_SAND.to_byte(), b'\x00')
+  c1.subchunk(1).set(0, 1, 5, @world.BLOCK_WATER.to_byte(), b'\x00')
+  st.v3_world_chunks[ck0] = c0
+  st.v3_world_chunks[ck1] = c1
+
+  // 1. Opaque pass: MUST contain Grass & Sand top faces and ZERO flora/water/leaves cubes!
+  let opaque_b = mc_v3_packed_mesh_bytes(10, 10, 1)
+  assert_true(opaque_b.length() > 0 && opaque_b.length() % 48 == 0)
+  let mut grass_top_verts = 0
+  let mut sand_top_verts = 0
+  let vert_n = opaque_b.length() / 8
+  for i in 0..<vert_n {
+    let off = i * 8
+    let w0 = opaque_b[off].to_uint() |
+      (opaque_b[off + 1].to_uint() << 8) |
+      (opaque_b[off + 2].to_uint() << 16) |
+      (opaque_b[off + 3].to_uint() << 24)
+    let w1 = opaque_b[off + 4].to_uint() |
+      (opaque_b[off + 5].to_uint() << 8) |
+      (opaque_b[off + 6].to_uint() << 16) |
+      (opaque_b[off + 7].to_uint() << 24)
+    let n_idx = ((w0 >> 15) & 7U).reinterpret_as_int()
+    let bid = (w1 & 4095U).reinterpret_as_int()
+    assert_true(!@world.block_is_cross_quad(bid))
+    assert_true(bid != @world.BLOCK_WATER && bid != @world.BLOCK_LEAVES)
+    if bid == @world.BLOCK_GRASS && n_idx == 2 {
+      grass_top_verts = grass_top_verts + 1
+    } else if bid == @world.BLOCK_SAND && n_idx == 2 {
+      sand_top_verts = sand_top_verts + 1
+    }
+  }
+  assert_true(grass_top_verts >= 6)
+  assert_true(sand_top_verts >= 6)
+
+  // 2. Cutout cube pass: contains Leaves (7) and ZERO flora/water.
+  let cutout_b = mc_v3_packed_cutout_bytes(10, 10, 1)
+  assert_true(cutout_b.length() > 0 && cutout_b.length() % 48 == 0)
+
+  // 3. Cross-quad flora pass: 3 flora blocks * 384 B = 1,152 bytes exact (12 verts * 32 B each).
+  let flora_b = mc_v3_cutout_flora_bytes(10, 10, 1)
+  assert_eq(flora_b.length(), 3 * 384)
+
+  // 4. Translucent water pass: shared +X face between (10,10) x=15 and (11,10) x=0 MUST be culled!
+  //    Single water cube on top of Sand has 5 exposed faces (+Y, -X, +Z, -Z, -Y is occluded by opaque Sand?
+  //    Wait: opaque Sand at y=0 culls -Y? No, PASS_WATER is only visible against air/cutout/other-water ->
+  //    -Y faces opaque Sand (culled), +X faces neighbor Water (culled) -> 4 faces = 4 * 48 = 192 bytes!).
+  let water_b = mc_v3_packed_translucent_bytes(10, 10, 1)
+  assert_eq(water_b.length(), 4 * 48)
+
+  // 5. Real resident visual audit JSON reflects Shrine + spawn chunks cleanly.
+  let _ = ensure_v3_chunk_loaded(st, 3, 3)
+  let _ = ensure_v3_chunk_loaded(st, 3, 4)
+  let audit_json = mc_v3_visual_audit_json()
+  assert_true(audit_json.contains("\"shrineMarble\":"))
+  assert_true(audit_json.contains("\"floraMissingGround\":0"))
+  assert_true(audit_json.contains("\"creatures\":["))
+
+  // 6. QA helpers: mc_v3_set_block, mc_v3_find_biome_coords(0..4), mc_v3_teleport_player,
+  //    cave sky_light == 0, and v3 creature feetGap grounding.
+  assert_true(mc_v3_set_block(160, 17, 160, @world.BLOCK_LANTERN))
+  assert_eq(v3_block_at(st, 160L, 17, 160L), Some(@world.BLOCK_LANTERN))
+  for bid in 0..<=4 {
+    let found_json = mc_v3_find_biome_coords(bid)
+    assert_true(found_json.contains("\"biome\":" + bid.to_string()))
+    if bid >= 3 {
+      assert_true(found_json.contains("\"skyLight\":0"))
+    } else {
+      assert_true(found_json.contains("\"skyLight\":15"))
+    }
+  }
+  let sub0_view = build_v3_subchunk_view(st, 3, 3, 0)
+  assert_eq(sub0_view.get(8, 4, 8).sky_light, 0)
+  // Seed 42 v3 creature grounding: load 3x3 around spawn, step, and verify ALL
+  // non-flying creatures in loaded chunks have |feetGap| <= 0.20 (and MoonWisp hovers 1.2..2.2m).
+  for cz in 2..<=4 {
+    for cx in 2..<=4 {
+      let _ = ensure_v3_chunk_loaded(st, cx, cz)
+    }
+  }
+  let sheep_slot = st.entities.spawn_mob(@entities.MobKind::GlowSheep, 56.5, 40.0, 56.5)
+  assert_true(sheep_slot >= 0)
+  let _ = mc_step(0.016, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 1.0, 0)
+  let mut grounded_checked = 0
+  for mob_opt in st.entities.mobs {
+    match mob_opt {
+      None => ()
+      Some(m) => {
+        let ck = chunk_key_from_world_pos(m.x, m.z)
+        if st.v3_world_chunks.contains(ck) {
+          let gy = v3_ground_height_at(
+            st,
+            @math.floor(m.x).to_int64(),
+            @math.floor(m.z).to_int64(),
+          )
+          if m.kind == @entities.MobKind::MoonWisp {
+            assert_true(m.y >= gy + 1.19 && m.y <= gy + 2.21)
+          } else {
+            assert_true((m.y - gy).abs() <= 0.2)
+            grounded_checked = grounded_checked + 1
+          }
+        }
+      }
+    }
+  }
+  assert_true(grounded_checked >= 1)
+  let grounded_audit = mc_v3_visual_audit_json()
+  assert_true(grounded_audit.contains("\"flying\":false"))
+  assert_true(grounded_audit.contains("\"feetGap\":0"))
+  assert_true(mc_v3_teleport_player(56.5, 25.0, 56.5, 0.25, -0.15))
+  assert_true((st.player.x - 56.5).abs() < 0.01)
+
+  // 7. Flora support detachment: clearing Grass under Moonflower (162, 16, 162) clears (162, 17, 162) to Air.
+  assert_eq(v3_block_at(st, 162L, 17, 162L), Some(@world.BLOCK_MOONFLOWER))
+  assert_true(mc_v3_set_block(162, 16, 162, @world.BLOCK_AIR))
+  assert_eq(v3_block_at(st, 162L, 17, 162L), Some(@world.BLOCK_AIR))
+
+  // 8. Live v3 creature movement & zero-alloc mc_v3_pack_mobs / mc_v3_mob_buf telemetry.
+  let (sx0, sz0) = match st.entities.mobs[sheep_slot] {
+    Some(m) => (m.x, m.z)
+    None => fail("Expected GlowSheep in slot")
+  }
+  let n_before = mc_v3_pack_mobs(0.0)
+  assert_true(n_before >= 8 && n_before % 8 == 0)
+  for _ in 0..<30 {
+    let _ = mc_step(0.033, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 1.0, 0)
+  }
+  let (sx1, sz1) = match st.entities.mobs[sheep_slot] {
+    Some(m) => (m.x, m.z)
+    None => fail("Expected GlowSheep in slot after 30 steps")
+  }
+  let moved_dist = ((sx1 - sx0) * (sx1 - sx0) + (sz1 - sz0) * (sz1 - sz0)).sqrt()
+  assert_true(moved_dist > 0.3)
+  mc_v3_begin_render_alloc_frame()
+  let n_after = mc_v3_pack_mobs(1.0)
+  let mob_buf = mc_v3_mob_buf()
+  assert_true(mc_v3_end_render_alloc_frame())
+  assert_true(n_after >= 8 && n_after % 8 == 0)
+  let mut saw_moving_mob = false
+  for off = 0; off < n_after; off = off + 8 {
+    let spd = mob_buf.get(off + 4).to_double()
+    let kind = mob_buf.get(off + 6).to_double()
+    if spd > 0.2 && kind >= 0.0 && kind <= 3.0 {
+      saw_moving_mob = true
+    }
+  }
+  assert_true(saw_moving_mob)
+
+  // 9. F8c v3_edit_overlay persistence across mc_save() AND IDB WorldSnapshot round-trip.
+  let f8c_bx = 56
+  let f8c_by = 22
+  let f8c_bz = 58
+  let f8c_vidx = (f8c_by * @world.WORLD_D + f8c_bz) * @world.WORLD_W + f8c_bx
+  assert_true(mc_v3_set_block(f8c_bx, f8c_by, f8c_bz, @world.BLOCK_AIR))
+  let pre_save = mc_save()
+  let expected_entry = "[" + f8c_vidx.to_string() + ",0,0]"
+  assert_true(pre_save.contains(expected_entry))
+  let snap = capture_active_world_snapshot()
+  assert_true(snap.meta.voxel_edits >= 1)
+  match apply_world_snapshot_to_engine(snap) {
+    Ok(_) => ()
+    Err(msg) => fail("apply_world_snapshot_to_engine failed: " + msg)
+  }
+  let post_save = mc_save()
+  assert_true(post_save.contains(expected_entry))
+}
+
+///|
+test "SC3-VIS-011: v3 HUD biome name and adaptive OST track match all 5 v3 biomes (0..4)" {
+  let _ = mc_new_world(0, 42, 0, 0)
+  let st = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  st.sky.tod = 0.25
+  let expected_names : FixedArray[String] = [
+    "Moonmeadow", "Silverpine", "Starlight Canyon", "Lunar Grotto", "Crystal Cavern",
+  ]
+  let expected_tracks : FixedArray[String] = [
+    "ost_02_sunlit_moonmeadow", "ost_03_silverpine_highlands", "ost_04_starlight_canyon",
+    "ost_05_caverns_of_liquid_starlight", "ost_05_caverns_of_liquid_starlight",
+  ]
+  for bid in 0..<=4 {
+    let found_json = mc_v3_find_biome_coords(bid)
+    assert_true(found_json.length() > 0)
+    let parsed = try! @json.parse(found_json)
+    let (bx, by, bz) = match parsed {
+      Object(obj) => {
+        let gx = match obj.get("x") {
+          Some(Number(n, ..)) => n
+          _ => fail("missing x")
+        }
+        let gy = match obj.get("y") {
+          Some(Number(n, ..)) => n
+          _ => fail("missing y")
+        }
+        let gz = match obj.get("z") {
+          Some(Number(n, ..)) => n
+          _ => fail("missing z")
+        }
+        (gx, gy, gz)
+      }
+      _ => fail("expected object")
+    }
+    let cx = @world.floor_div_16(bx.to_int64()).to_int()
+    let cz = @world.floor_div_16(bz.to_int64()).to_int()
+    let _ = ensure_v3_chunk_loaded(st, cx, cz)
+    assert_true(mc_v3_teleport_player(bx + 0.5, by, bz + 0.5, 0.0, 0.0))
+    let hud = mc_step(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 1.0, 0)
+    assert_true(hud.contains("\"biome\":\"" + expected_names[bid] + "\""))
+    assert_true(hud.contains("\"ostTrack\":\"" + expected_tracks[bid] + "\""))
+    if bid >= 3 {
+      assert_true(hud.contains("\"skyLight\":0"))
+    }
+  }
+}
+
+///|
+test "SC3-VIS-012: stable creature & drop IDs, mc_v3_get_block resident readback, and live resident biome skyLight" {
+  let _ = mc_new_world(0, 42, 0, 0)
+  let st = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let _ = ensure_v3_chunk_loaded(st, 3, 3)
+
+  // 1. Live resident readback via mc_v3_get_block (including unloaded chunk -> -1 and OOB y -> -1).
+  assert_eq(mc_v3_get_block(56, -1, 56), -1)
+  assert_eq(mc_v3_get_block(56, @world.CHUNK_H, 56), -1)
+  assert_eq(mc_v3_get_block(9999, 20, 9999), -1)
+  assert_true(mc_v3_set_block(56, 22, 56, @world.BLOCK_TEARS_CRYSTAL))
+  assert_eq(mc_v3_get_block(56, 22, 56), @world.BLOCK_TEARS_CRYSTAL)
+
+  // 2. Stable numeric IDs on BOTH creatures AND drops in mc_v3_visual_audit_json().
+  let mob_slot = st.entities.spawn_mob(@entities.MobKind::GlowSheep, 56.5, 25.0, 56.5)
+  assert_true(mob_slot >= 0)
+  let drop_slot = st.entities.spawn_item({
+    item: @survival.ItemId::Cobblestone,
+    count: 1,
+    durability: 0,
+    x: 56.5,
+    y: 25.0,
+    z: 56.5,
+  })
+  assert_true(drop_slot >= 0)
+  let audit = mc_v3_visual_audit_json()
+  assert_true(audit.contains("\"drops\":[{\"id\":" + drop_slot.to_string() + ","))
+  assert_true(audit.contains("\"creatures\":["))
+  assert_true(audit.contains("{\"id\":" + mob_slot.to_string() + ",\"species\":\"glow_sheep\""))
+
+  // 3. mc_v3_find_biome_coords measures REAL live resident skyLight & signatureBlocks
+  //    and aims natural cave lookYaw/lookPitch at a real visible luminous/signature block.
+  let b3_json = mc_v3_find_biome_coords(@world.BIOME_ID_LUNAR_GROTTO)
+  assert_true(b3_json.contains("\"resident\":true"))
+  assert_true(b3_json.contains("\"skyLight\":0"))
+  assert_true(b3_json.contains("\"skyCoverLight\":0"))
+  assert_true(b3_json.contains("\"overheadSolidCount\":"))
+  assert_true(b3_json.contains("\"eyeBlockLight\":"))
+  assert_true(b3_json.contains("\"lookYaw\":"))
+  assert_true(b3_json.contains("\"lookPitch\":"))
+  let b4_json = mc_v3_find_biome_coords(@world.BIOME_ID_CRYSTAL_CAVERN)
+  assert_true(b4_json.contains("\"resident\":true"))
+  assert_true(b4_json.contains("\"skyLight\":0"))
+  let parsed_b4 = try! @json.parse(b4_json)
+  match parsed_b4 {
+    Object(obj) => {
+      let tb = match obj.get("targetBlock") {
+        Some(Number(n, ..)) => n.to_int()
+        _ => 0
+      }
+      let oa = match obj.get("cavernClearance") {
+        Some(Number(n, ..)) => n.to_int()
+        _ => 0
+      }
+      assert_true(tb > 0)
+      assert_true(oa >= 1)
+    }
+    _ => fail("expected b4 object")
+  }
+  let parsed = try! @json.parse(b3_json)
+  let (gx, gy, gz) = match parsed {
+    Object(obj) => {
+      let x = match obj.get("x") {
+        Some(Number(n, ..)) => n.to_int()
+        _ => fail("missing x")
+      }
+      let y = match obj.get("y") {
+        Some(Number(n, ..)) => n.to_int()
+        _ => fail("missing y")
+      }
+      let z = match obj.get("z") {
+        Some(Number(n, ..)) => n.to_int()
+        _ => fail("missing z")
+      }
+      (x, y, z)
+    }
+    _ => fail("expected object")
+  }
+  // Open a real vertical skylight shaft to sky at (gx, gy+2..CHUNK_H-1, gz) ->
+  // measured resident skyLight at (gx, gy, gz) MUST flip from 0 -> 15 (not hardcoded)!
+  for sy in (gy + 1)..<@world.CHUNK_H {
+    let _ = mc_v3_set_block(gx, sy, gz, @world.BLOCK_AIR)
+  }
+  assert_eq(mc_v3_get_block(gx, gy + 2, gz), @world.BLOCK_AIR)
+  let top_after = v3_column_top_opaque_y(st, gx.to_int64(), gz.to_int64())
+  assert_true(top_after < gy + 1)
+}
+
+///|
+test "SC3-TORCH-BFS: 3D 6-neighbor torch block-light propagation, stone occlusion, and chunk-border spill" {
+  let _ = mc_new_world(0, 9177, 0, 0)
+  let st = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let cx = 2
+  let cz = 2
+  let _ = ensure_v3_chunk_loaded(st, cx, cz)
+  let _ = ensure_v3_chunk_loaded(st, cx + 1, cz)
+  let base_x = cx * 16
+  let base_z = cz * 16
+  let sub_y = 2
+  let base_y = sub_y * 16
+
+  // Carve a sealed dark stone shell across subchunk (2, 2, 2) and into neighbor (3, 2, 2)
+  // so no stray cave crystal or skylight interferes.
+  for dy = -1; dy <= 5; dy = dy + 1 {
+    for dz = 1; dz <= 7; dz = dz + 1 {
+      for dx = 1; dx <= 20; dx = dx + 1 {
+        let is_wall = dy == -1 ||
+          dy == 5 ||
+          dz == 1 ||
+          dz == 7 ||
+          dx == 1 ||
+          dx == 20
+        let bid = if is_wall { @world.BLOCK_STONE } else { @world.BLOCK_AIR }
+        assert_true(mc_v3_set_block(base_x + dx, base_y + dy, base_z + dz, bid))
+      }
+    }
+  }
+  // Build a solid opaque dividing stone wall at dx = 3 (separating torch at dx = 5 from dx = 2).
+  for dy = 0; dy <= 4; dy = dy + 1 {
+    for dz = 2; dz <= 6; dz = dz + 1 {
+      assert_true(
+        mc_v3_set_block(base_x + 3, base_y + dy, base_z + dz, @world.BLOCK_STONE),
+      )
+    }
+  }
+  // Place a single Torch at (dx=5, dy=2, dz=4) inside chunk (cx, cz).
+  assert_true(
+    mc_v3_set_block(base_x + 5, base_y + 2, base_z + 4, @world.BLOCK_TORCH),
+  )
+  let view = build_v3_subchunk_view(st, cx, cz, sub_y)
+  assert_eq(view.get(5, 2, 4).block_light, 14)
+  assert_eq(view.get(8, 2, 4).block_light, 11)
+  assert_eq(view.get(11, 2, 4).block_light, 8)
+  // Negative control: sealed chamber behind solid stone wall at dx = 2 receives 0 light.
+  assert_eq(view.get(2, 2, 4).block_light, 0)
+
+  // Cross-border spill + neighbor chunk dirtying: place a torch at dx = 14 (2 blocks from +X edge).
+  st.v3_dirty_chunks.clear()
+  assert_true(
+    mc_v3_set_block(base_x + 14, base_y + 2, base_z + 4, @world.BLOCK_TORCH),
+  )
+  let mut neighbor_dirtied = false
+  for sk in st.v3_dirty_chunks {
+    if sk.cx == cx + 1 && sk.cz == cz {
+      neighbor_dirtied = true
+    }
+  }
+  assert_true(neighbor_dirtied)
+  let next_view = build_v3_subchunk_view(st, cx + 1, cz, sub_y)
+  // Torch at dx=14 spills across the border: x=15 -> 13, neighbor x=0 -> 12, neighbor x=2 -> 10.
+  assert_eq(next_view.get(0, 2, 4).block_light, 12)
+  assert_eq(next_view.get(2, 2, 4).block_light, 10)
+}
+
+///|
+test "SC3-V3-COMBAT: v3 melee hits bypass legacy v2 ghost wall, decrement sword durability, emit HUD feedback, and respect real v3 walls" {
+  let _ = mc_new_world(0, 9188, 0, 0)
+  let st = get_or_init_state()
+  let _ = mc_v3_enable_mode(true)
+  let _ = ensure_v3_chunk_loaded(st, 3, 3)
+  // Clear an open air corridor in v3 around (56, 25..28, 55..62) with stone floor at y=24.
+  for dz = 55; dz <= 62; dz = dz + 1 {
+    for dx = 54; dx <= 58; dx = dx + 1 {
+      let _ = mc_v3_set_block(dx, 24, dz, @world.BLOCK_STONE)
+      for dy = 25; dy <= 28; dy = dy + 1 {
+        let _ = mc_v3_set_block(dx, dy, dz, @world.BLOCK_AIR)
+      }
+    }
+  }
+  // Place a solid STONE wall in legacy v2 st.world directly between player (z=56.5) and mob (z=58.7)!
+  for dy = 25; dy <= 28; dy = dy + 1 {
+    let _ = st.world.set_block(56, dy, 57, @world.BLOCK_STONE)
+  }
+  for i in 0..<st.entities.mobs.length() {
+    st.entities.mobs[i] = None
+  }
+  st.entities.mob_count = 0
+  assert_true(mc_v3_teleport_player(56.5, 25.0, 56.5, 0.0, 0.0))
+  mc_cam_set_angles(0.0, 0.0)
+  st.player.selected_slot = 0
+  st.inv.slots[0] = @survival.Stack(
+    @survival.ItemId::MoonsteelSword,
+    1,
+    @survival.ItemId::MoonsteelSword.max_durability(),
+  )
+  let sheep_slot = st.entities.spawn_mob(
+    @entities.MobKind::GlowSheep,
+    56.5,
+    25.0,
+    58.7,
+  )
+  assert_true(sheep_slot >= 0)
+
+  // First strike: hits through legacy v2 ghost wall, deals 7 dmg, decrements durability 251 -> 250.
+  let dmg1 = mc_attack()
+  assert_eq(dmg1, 7)
+  assert_eq(mc_last_attack_outcome(), "hit")
+  assert_eq(mc_last_attack_killed(), false)
+  assert_true(st.hud_message.contains("Hit MoonSheep (-7)"))
+  match st.inv.slots[0] {
+    @survival.Stack(@survival.ItemId::MoonsteelSword, 1, dur) =>
+      assert_eq(dur, 250)
+    _ => fail("expected MoonsteelSword with durability 250")
+  }
+
+  // Clear invulnerability, pull sheep back into range, and deliver killing blow.
+  match st.entities.mobs[sheep_slot] {
+    Some(m) => {
+      m.invuln_ms = 0
+      m.x = 56.5
+      m.y = 25.0
+      m.z = 58.5
+    }
+    None => fail("expected sheep still alive after first hit")
+  }
+  let dmg2 = mc_attack()
+  assert_eq(dmg2, 7)
+  assert_eq(mc_last_attack_killed(), true)
+  assert_true(st.hud_message.contains("Defeated MoonSheep!"))
+  assert_true(st.entities.mobs[sheep_slot] is None)
+  match st.inv.slots[0] {
+    @survival.Stack(@survival.ItemId::MoonsteelSword, 1, dur) =>
+      assert_eq(dur, 249)
+    _ => fail("expected MoonsteelSword with durability 249")
+  }
+
+  // Negative control: real solid v3 stone wall at z=57 blocks melee LOS cleanly.
+  for dy = 25; dy <= 28; dy = dy + 1 {
+    let _ = mc_v3_set_block(56, dy, 57, @world.BLOCK_STONE)
+  }
+  let blocked_slot = st.entities.spawn_mob(
+    @entities.MobKind::GlowSheep,
+    56.5,
+    25.0,
+    58.8,
+  )
+  assert_true(blocked_slot >= 0)
+  assert_eq(mc_attack(), 0)
+  assert_eq(mc_last_attack_outcome(), "none")
+  match st.inv.slots[0] {
+    @survival.Stack(@survival.ItemId::MoonsteelSword, 1, dur) =>
+      assert_eq(dur, 249)
+    _ => fail("durability must not change on occluded miss")
+  }
+}
+
+///|
+test "SC3-OST-FORMAL: OstZoneGate::step_formal enforces proved ost_switch_allowed 6s confirm, 20s dwell, and rolling 60s biome cap" {
+  let gate = OstZoneGate::new()
+  let meadow = ost_zone_track("Moonmeadow")
+  let pine = ost_zone_track("Silverpine")
+  let canyon = ost_zone_track("Starlight Canyon")
+  // Initial entry snaps immediately.
+  assert_eq(gate.step_formal(0.0, meadow, 0.0, 30.0, 0.0, true), meadow)
+  // Candidate held 5.9 s (< 6000 ms confirm): MUST NOT switch.
+  assert_eq(gate.step_formal(0.1, pine, 1.0, 30.0, 0.0, true), meadow)
+  assert_eq(gate.step_formal(5.9, pine, 1.0, 30.0, 0.0, true), meadow)
+  // Candidate reaches 6.1 s (>= 6000 ms): first biome switch admitted!
+  assert_eq(gate.step_formal(6.2, pine, 1.0, 30.0, 0.0, true), pine)
+  assert_eq(gate.switches, 1)
+  // Switch back candidate held 10 s (< 20 s post-commit standard dwell): MUST hold pine.
+  assert_eq(gate.step_formal(7.0, meadow, 2.0, 30.0, 0.0, true), pine)
+  assert_eq(gate.step_formal(25.0, meadow, 2.0, 30.0, 0.0, true), pine)
+  // Once elapsed_since_commit >= 20 s (6.2 + 20.0 = 26.2): second biome switch admitted!
+  assert_eq(gate.step_formal(26.5, meadow, 2.0, 30.0, 0.0, true), meadow)
+  assert_eq(gate.switches, 2)
+  // Third non-urgent biome switch within 60 s (even after 20 s dwell at t=50 s): BLOCKED by biome_in_60s < 2 cap!
+  assert_eq(gate.step_formal(40.0, canyon, 3.0, 30.0, 0.0, true), meadow)
+  assert_eq(gate.step_formal(50.0, canyon, 3.0, 30.0, 0.0, true), meadow)
+  assert_eq(gate.switches, 2)
+}

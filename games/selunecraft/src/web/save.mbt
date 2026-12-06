@@ -429,6 +429,30 @@ fn serialize_engine_state_json(
   // Sorted voxel_delta: [[index, id, meta], ...] in strictly ascending index order (`SC2-014`).
   // Iterating (y, cz, lz, cx, lx) visits voxels in exact ascending `(y * WORLD_D + z) * WORLD_W + x` order
   // while indexing chunk FixedArrays directly without world bounds/division lookups.
+  // When v3 edits exist in `st.v3_edit_overlay`, merge in-bounds v3 edits into `voxel_delta`
+  // so `mc_save()` / `F8c` dirty-edit verification observes v3 block breaks & placements cleanly.
+  let v3_overlay_by_vidx : Map[Int32, Int32] = Map([])
+  if include_voxel_delta && !st.v3_edit_overlay.is_empty() {
+    for skey, edits in st.v3_edit_overlay {
+      if skey.cx >= 0 &&
+        skey.cx < @world.WORLD_CHUNKS_X &&
+        skey.cz >= 0 &&
+        skey.cz < @world.WORLD_CHUNKS_Z {
+        for local_idx, packed in edits {
+          let by = (local_idx >> 8) & 0x7F
+          let lz = (local_idx >> 4) & 0xF
+          let lx = local_idx & 0xF
+          if by >= 0 && by < @world.WORLD_H {
+            let bx = (skey.cx << 4) + lx
+            let bz = (skey.cz << 4) + lz
+            let vidx = (by * @world.WORLD_D + bz) * @world.WORLD_W + bx
+            v3_overlay_by_vidx[vidx] = packed
+          }
+        }
+      }
+    }
+  }
+  let has_v3_overlay_delta = !v3_overlay_by_vidx.is_empty()
   buf.write_string(",\"voxel_delta\":[")
   if include_voxel_delta {
     let base = get_base_world_readonly(w.seed)
@@ -452,21 +476,44 @@ fn serialize_engine_state_json(
             let bm = base_chunks[cidx].meta
             let x_vbase = row_vbase + (cx << 4)
             for lx = 0; lx < @world.CHUNK_W; lx = lx + 1 {
-              let lidx = yz_off | lx
-              let cur_b = cb[lidx]
-              let cur_m = cm[lidx]
-              if cur_b != bb[lidx] || cur_m != bm[lidx] {
-                if !first_d {
+              let vidx = x_vbase + lx
+              let overlay_hit = if has_v3_overlay_delta {
+                v3_overlay_by_vidx.get(vidx)
+              } else {
+                None
+              }
+              match overlay_hit {
+                Some(packed) => {
+                  if !first_d {
+                    buf.write_char(',')
+                  }
+                  first_d = false
+                  buf.write_char('[')
+                  write_nonneg_int(buf, vidx)
                   buf.write_char(',')
+                  write_nonneg_int(buf, packed & 0xFF)
+                  buf.write_char(',')
+                  write_nonneg_int(buf, (packed >> 8) & 0xFF)
+                  buf.write_char(']')
                 }
-                first_d = false
-                buf.write_char('[')
-                write_nonneg_int(buf, x_vbase + lx)
-                buf.write_char(',')
-                write_nonneg_int(buf, cur_b.to_int())
-                buf.write_char(',')
-                write_nonneg_int(buf, cur_m.to_int())
-                buf.write_char(']')
+                None => {
+                  let lidx = yz_off | lx
+                  let cur_b = cb[lidx]
+                  let cur_m = cm[lidx]
+                  if cur_b != bb[lidx] || cur_m != bm[lidx] {
+                    if !first_d {
+                      buf.write_char(',')
+                    }
+                    first_d = false
+                    buf.write_char('[')
+                    write_nonneg_int(buf, vidx)
+                    buf.write_char(',')
+                    write_nonneg_int(buf, cur_b.to_int())
+                    buf.write_char(',')
+                    write_nonneg_int(buf, cur_m.to_int())
+                    buf.write_char(']')
+                  }
+                }
               }
             }
           }
@@ -474,7 +521,44 @@ fn serialize_engine_state_json(
       }
     }
   }
-  buf.write_string("]}")
+  buf.write_char(']')
+  if !st.v3_edit_overlay.is_empty() {
+    let overlay_rows : Array[(Int32, Int32, Int32, Int32)] = []
+    for skey, edits in st.v3_edit_overlay {
+      for local_idx, packed in edits {
+        overlay_rows.push((skey.cx, skey.cz, local_idx, packed))
+      }
+    }
+    overlay_rows.sort_by(fn(a, b) {
+      if a.0 != b.0 {
+        a.0.compare(b.0)
+      } else if a.1 != b.1 {
+        a.1.compare(b.1)
+      } else {
+        a.2.compare(b.2)
+      }
+    })
+    buf.write_string(",\"v3_edit_overlay\":[")
+    for i = 0; i < overlay_rows.length(); i = i + 1 {
+      if i > 0 {
+        buf.write_char(',')
+      }
+      let (ocx, ocz, lidx, packed) = overlay_rows[i]
+      buf.write_char('[')
+      buf.write_string(ocx.to_string())
+      buf.write_char(',')
+      buf.write_string(ocz.to_string())
+      buf.write_char(',')
+      write_nonneg_int(buf, lidx)
+      buf.write_char(',')
+      write_nonneg_int(buf, packed & 0xFF)
+      buf.write_char(',')
+      write_nonneg_int(buf, (packed >> 8) & 0xFF)
+      buf.write_char(']')
+    }
+    buf.write_char(']')
+  }
+  buf.write_char('}')
   buf.to_string()
 }
 
@@ -994,6 +1078,48 @@ fn decode_engine_state_internal(
               return None
             }
             applied_vidxs.push(vidx)
+          }
+          _ => return None
+        }
+      }
+    None => ()
+    _ => return None
+  }
+  match root.get("v3_edit_overlay") {
+    Some(Array(rows)) =>
+      for row in rows {
+        match row {
+          Array(vals) if vals.length() >= 5 => {
+            let ocx = match json_exact_int(vals[0]) {
+              Some(v) => v
+              None => return None
+            }
+            let ocz = match json_exact_int(vals[1]) {
+              Some(v) => v
+              None => return None
+            }
+            let lidx = match json_exact_int(vals[2]) {
+              Some(v) if v >= 0 && v < @world.CHUNK_VOXEL_COUNT => v
+              _ => return None
+            }
+            let bid = match json_exact_int(vals[3]) {
+              Some(v) if v >= 0 && v <= @world.MAX_BLOCK_ID => v
+              _ => return None
+            }
+            let meta = match json_exact_int(vals[4]) {
+              Some(v) if v >= 0 && v <= 255 => v
+              _ => return None
+            }
+            let skey : StreamChunkKey = { cx: ocx, cz: ocz }
+            let packed = (bid & 0xFF) | ((meta & 0xFF) << 8)
+            match st.v3_edit_overlay.get(skey) {
+              Some(edits) => edits[lidx] = packed
+              None => {
+                let edits : Map[Int32, Int32] = Map([])
+                edits[lidx] = packed
+                st.v3_edit_overlay[skey] = edits
+              }
+            }
           }
           _ => return None
         }
@@ -2092,6 +2218,11 @@ fn extract_engine_chunks(
           })
         None => ()
       }
+    }
+  }
+  if !st.v3_edit_overlay.is_empty() {
+    for _, edits in st.v3_edit_overlay {
+      voxel_edits = voxel_edits + edits.length()
     }
   }
   (chunks, voxel_edits)

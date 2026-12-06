@@ -170,18 +170,29 @@ pub(all) enum MediaDeckSlot {
 }
 
 pub struct MockMediaDeckPort {
+  mut fail_next_play_err : String?
+  mut defer_deck_plays : Bool
   live_decks : Map[Int32, MediaDeckSlot]
+  playing_decks : Map[Int32, Bool]
+  deck_times : Map[Int32, Double]
+  pending_plays : Array[PendingMockDeckPlay]
   gain_log : Array[RecordedDeckGain]
   stopped_decks : Array[MediaDeckHandle]
   loaded_tracks : Array[(MediaDeckHandle, String, String)]
   // private fields
 }
+pub fn MockMediaDeckPort::complete_deck_play(Self, Int32) -> Bool
+pub fn MockMediaDeckPort::fail_deck_play(Self, Int32, String) -> Bool
 pub fn MockMediaDeckPort::new() -> Self
+pub fn MockMediaDeckPort::set_deck_time(Self, Int32, Double) -> Unit
+pub fn MockMediaDeckPort::set_defer_deck_plays(Self, Bool) -> Unit
+pub fn MockMediaDeckPort::set_fail_next_play(Self, String?) -> Unit
 pub impl MediaDeckPort for MockMediaDeckPort
 
 pub struct MockWebAudioPort {
   mut now_sec : Double
   mut defer_decodes : Bool
+  mut defer_text_fetches : Bool
   mut fail_next_resume : Bool
   mut fail_next_decode : Bool
   mut contexts_created : Int32
@@ -192,12 +203,16 @@ pub struct MockWebAudioPort {
   started_voices : Array[RecordedVoiceStart]
   choke_ramps : Array[RecordedChokeRamp]
   pending_decodes : Array[PendingMockDecode]
+  pending_text_fetches : Array[PendingMockTextFetch]
   fetched_urls : Array[(String, String)]
+  fetched_text_urls : Array[String]
+  mock_text_responses : Map[String, Result[String, String]]
   voice_gain_updates : Array[(VoiceNodeHandle, Double, Double)]
   // private fields
 }
 pub fn MockWebAudioPort::advance_time(Self, Double) -> Unit
 pub fn MockWebAudioPort::complete_decode(Self, Int32) -> Bool
+pub fn MockWebAudioPort::complete_text_fetch(Self, Int32) -> Bool
 pub fn MockWebAudioPort::fail_decode(Self, Int32, String) -> Bool
 pub fn MockWebAudioPort::fire_duplicate_voice_ended(Self, VoiceNodeHandle) -> Unit
 pub fn MockWebAudioPort::fire_voice_ended(Self, VoiceNodeHandle) -> Unit
@@ -205,19 +220,28 @@ pub fn MockWebAudioPort::force_deliver_stale_decode(Self, Int32) -> Bool
 pub fn MockWebAudioPort::live_nodes(Self) -> Int32
 pub fn MockWebAudioPort::new() -> Self
 pub fn MockWebAudioPort::set_defer_decodes(Self, Bool) -> Unit
+pub fn MockWebAudioPort::set_defer_text_fetches(Self, Bool) -> Unit
 pub fn MockWebAudioPort::set_fail_next_decode(Self, Bool) -> Unit
 pub fn MockWebAudioPort::set_fail_next_resume(Self, Bool) -> Unit
+pub fn MockWebAudioPort::set_mock_text_response(Self, String, Result[String, String]) -> Unit
 pub impl WebAudioPort for MockWebAudioPort
 
 pub struct OstCrossfadeDirector[M] {
   // private fields
 }
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::active_deck_time_sec(Self[M]) -> Double
 pub fn[M] OstCrossfadeDirector::active_track(Self[M]) -> String
 pub fn[M] OstCrossfadeDirector::base_volume(Self[M]) -> Double
+pub fn[M] OstCrossfadeDirector::crossfade_sec(Self[M]) -> Double
 pub fn[M : MediaDeckPort] OstCrossfadeDirector::dispose(Self[M]) -> Unit
 pub fn[M : MediaDeckPort] OstCrossfadeDirector::init_decks(Self[M], ContextHandle) -> Result[Unit, AudioError]
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::is_active_deck_playing(Self[M]) -> Bool
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::live_deck_voices(Self[M]) -> Int32
 pub fn[M] OstCrossfadeDirector::new(M, base_volume? : Double) -> Self[M]
+pub fn[M] OstCrossfadeDirector::next_crossfade_sec(Self[M]) -> Double
+pub fn[M] OstCrossfadeDirector::set_next_crossfade_sec(Self[M], Double) -> Unit
 pub fn[M : MediaDeckPort] OstCrossfadeDirector::set_volume(Self[M], Double, Double) -> Unit
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::stop_all(Self[M]) -> Unit
 pub fn[M : MediaDeckPort] OstCrossfadeDirector::switch_track(Self[M], String, String, Bool, Double, (Result[Unit, AudioError]) -> Unit) -> AbortHandle
 pub fn[M : MediaDeckPort] OstCrossfadeDirector::tick(Self[M], Double) -> OstCrossfadeSample
 
@@ -231,10 +255,27 @@ pub(all) struct OstCrossfadeSample {
   active : Bool
 }
 
+pub(all) struct PendingMockDeckPlay {
+  id : Int32
+  deck : MediaDeckHandle
+  track_id : String
+  mut settled : Bool
+  mut aborted : Bool
+  // private fields
+}
+
 pub(all) struct PendingMockDecode {
   id : Int32
   take_key : String
   byte_len : Int32
+  mut settled : Bool
+  mut aborted : Bool
+  // private fields
+}
+
+pub(all) struct PendingMockTextFetch {
+  id : Int32
+  url : String
   mut settled : Bool
   mut aborted : Bool
   // private fields
@@ -381,10 +422,13 @@ pub struct WebAudioMixer[P] {
 }
 pub fn[P : WebAudioPort] WebAudioMixer::advance_world_epoch(Self[P]) -> Int32
 pub fn[P] WebAudioMixer::context_handle(Self[P]) -> ContextHandle?
+pub fn[P : WebAudioPort] WebAudioMixer::context_state_name(Self[P]) -> String
 pub fn[P : WebAudioPort] WebAudioMixer::current_time_sec(Self[P]) -> Double
 pub fn[P : WebAudioPort] WebAudioMixer::decode_take(Self[P], String, Bytes, (Result[BufferHandle, AudioError]) -> Unit) -> AbortHandle
 pub fn[P : WebAudioPort] WebAudioMixer::dispose(Self[P]) -> Unit
 pub fn[P : WebAudioPort] WebAudioMixer::fetch_and_decode_take(Self[P], String, String, (Result[BufferHandle, AudioError]) -> Unit) -> AbortHandle
+pub fn[P : WebAudioPort] WebAudioMixer::fetch_text(Self[P], String, Int32, (Result[String, AudioError]) -> Unit) -> AbortHandle
+pub fn[P] WebAudioMixer::has_ambient_bed(Self[P], String) -> Bool
 pub fn[P] WebAudioMixer::has_decoded_take(Self[P], String) -> Bool
 pub fn[P] WebAudioMixer::is_decoding_take(Self[P], String) -> Bool
 pub fn[P] WebAudioMixer::live_ambient_volume(Self[P]) -> Double
@@ -397,6 +441,7 @@ pub fn[P : WebAudioPort] WebAudioMixer::play(Self[P], PlayRequest) -> VoiceAdmit
 pub fn[P] WebAudioMixer::register_cue(Self[P], CueSpec) -> Unit
 pub fn[P : WebAudioPort] WebAudioMixer::reset(Self[P]) -> Unit
 pub fn[P] WebAudioMixer::resolve_cue_id(Self[P], String) -> String?
+pub fn[P : WebAudioPort] WebAudioMixer::set_ambient_bed_gain(Self[P], String, Double) -> Bool
 pub fn[P : WebAudioPort] WebAudioMixer::set_listener_pose(Self[P], ListenerPose) -> Unit
 pub fn[P : WebAudioPort] WebAudioMixer::set_live_ambient_volume(Self[P], Double) -> Unit
 pub fn[P : WebAudioPort] WebAudioMixer::set_live_sfx_volume(Self[P], Double) -> Unit
@@ -416,6 +461,9 @@ pub(open) trait MediaDeckPort {
   fn set_deck_gain(Self, MediaDeckHandle, Double, Double) -> Result[Unit, AudioError]
   fn stop_deck(Self, MediaDeckHandle) -> Unit
   fn dispose_deck(Self, MediaDeckHandle) -> Unit
+  fn deck_is_playing(Self, MediaDeckHandle) -> Bool
+  fn deck_current_time(Self, MediaDeckHandle) -> Double
+  fn live_deck_voices(Self) -> Int32
 }
 
 pub(open) trait WebAudioPort {
@@ -423,6 +471,8 @@ pub(open) trait WebAudioPort {
   fn suspend(Self, ContextHandle, (Result[AudioContextPhase, AudioError]) -> Unit) -> Unit
   fn dispose_context(Self, ContextHandle) -> Unit
   fn current_time_sec(Self, ContextHandle) -> Double
+  fn context_state_name(Self, ContextHandle) -> String
+  fn fetch_text(Self, String, Int32, (Result[String, AudioError]) -> Unit) -> AbortHandle
   fn set_listener_orientation(Self, ContextHandle, Vec3d, Vec3d) -> Unit
   fn decode_audio(Self, ContextHandle, String, Bytes, (Result[BufferHandle, AudioError]) -> Unit) -> AbortHandle
   fn fetch_and_decode_audio(Self, ContextHandle, String, String, (Result[BufferHandle, AudioError]) -> Unit) -> AbortHandle

@@ -2,7 +2,7 @@
   "schema": "selunecraft-v3-models-manifest/1",
   "blender_version": "5.3.0",
   "model_count": 59,
-  "total_bytes": 758064,
+  "total_bytes": 1657100,
   "models": [
     {
       "member_id": "CitrineSolarOrb",
@@ -10,13 +10,13 @@
       "family": "Moonglows",
       "variant": "solar",
       "kind": "moonglow",
-      "package_type": "static",
-      "triangles": 96,
-      "triangle_budget": 96,
-      "parts_count": 1,
+      "package_type": "rigid_parts",
+      "triangles": 14592,
+      "triangle_budget": 16000,
+      "parts_count": 6,
       "file": "CitrineSolarOrb.glb",
-      "size_bytes": 11252,
-      "sha256": "332761b3e539630aa7d026a78ce9219871cde55364d2997a4e61fc1d4ef19935"
+      "size_bytes": 368160,
+      "sha256": "9e330b899a586a5eca29ee741f8a1be3edecce64e0ac09b541e8495b61c39ae9"
     },
     {
       "member_id": "BluishWhiteLunarOrb",
@@ -24,13 +24,13 @@
       "family": "Moonglows",
       "variant": "lunar",
       "kind": "moonglow",
-      "package_type": "static",
-      "triangles": 104,
-      "triangle_budget": 104,
-      "parts_count": 1,
+      "package_type": "rigid_parts",
+      "triangles": 14640,
+      "triangle_budget": 16000,
+      "parts_count": 6,
       "file": "BluishWhiteLunarOrb.glb",
-      "size_bytes": 11308,
-      "sha256": "a15ece3694d8093f98bd5b2e169f1cb7e44aa7ec005b1967717361cace58ffc2"
+      "size_bytes": 369168,
+      "sha256": "1991382fcc8149105f61117f76e5f9498890ccc87d10b786b28ad3fd42dd8699"
     },
     {
       "member_id": "MoonSheep",
@@ -697,12 +697,12 @@
       "variant": "moonglow_vfx",
       "kind": "vfx",
       "package_type": "vfx_effect",
-      "triangles": 44,
-      "triangle_budget": 48,
+      "triangles": 432,
+      "triangle_budget": 480,
       "parts_count": 1,
       "file": "moonglow_vfx.glb",
-      "size_bytes": 4352,
-      "sha256": "ba82350387ed5ebb2493f5e43d4ddf639f84d9e16016e388f3913b4f29912073"
+      "size_bytes": 11548,
+      "sha256": "fc802b08112db4e7b50ca176f0b89b562f0d28222289522fbc8fbd1f52f3c611"
     },
     {
       "member_id": "shrine_beacon",
@@ -739,12 +739,12 @@
       "variant": "lunar_spell_vfx",
       "kind": "vfx",
       "package_type": "vfx_effect",
-      "triangles": 88,
-      "triangle_budget": 120,
+      "triangles": 3684,
+      "triangle_budget": 4200,
       "parts_count": 1,
       "file": "lunar_spell_vfx.glb",
-      "size_bytes": 7188,
-      "sha256": "d0e9ebad0f98f4acd20f904f314d6c318d3cc7908c517863c1dae512ea22f441"
+      "size_bytes": 97304,
+      "sha256": "2fead117973c88d857f7de0767311bcdf835530dbb6bfc974222ddc2a4d9b87c"
     },
     {
       "member_id": "solar_spell_vfx",
@@ -753,12 +753,12 @@
       "variant": "solar_spell_vfx",
       "kind": "vfx",
       "package_type": "vfx_effect",
-      "triangles": 88,
-      "triangle_budget": 120,
+      "triangles": 3684,
+      "triangle_budget": 4200,
       "parts_count": 1,
       "file": "solar_spell_vfx.glb",
-      "size_bytes": 10352,
-      "sha256": "efa424084e620d0e8b48028051e9010871c9f89203f72a24bbcd7b8f4e322d2a"
+      "size_bytes": 97308,
+      "sha256": "a83cbe704f2edb20bfbf0c7fefd01e236cd18b0fbeb6fe6787295f6791370a2b"
     },
     {
       "member_id": "ambient_motes",

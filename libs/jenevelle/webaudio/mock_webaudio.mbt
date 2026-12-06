@@ -40,6 +40,27 @@ pub(all) struct PendingMockDecode {
 }
 
 ///|
+pub(all) struct PendingMockTextFetch {
+  id : Int
+  url : String
+  mut settled : Bool
+  mut aborted : Bool
+  priv deliver_ok : (String) -> Unit
+  priv deliver_err : (AudioError) -> Unit
+}
+
+///|
+pub(all) struct PendingMockDeckPlay {
+  id : Int
+  deck : MediaDeckHandle
+  track_id : String
+  mut settled : Bool
+  mut aborted : Bool
+  priv deliver_ok : () -> Unit
+  priv deliver_err : (AudioError) -> Unit
+}
+
+///|
 pub struct MockWebAudioPort {
   priv mut next_ctx_id : Int
   priv mut next_buf_id : Int
@@ -49,6 +70,7 @@ pub struct MockWebAudioPort {
   priv mut ctx_phase : AudioContextPhase
   mut now_sec : Double
   mut defer_decodes : Bool
+  mut defer_text_fetches : Bool
   mut fail_next_resume : Bool
   mut fail_next_decode : Bool
   mut contexts_created : Int
@@ -59,7 +81,10 @@ pub struct MockWebAudioPort {
   started_voices : Array[RecordedVoiceStart]
   choke_ramps : Array[RecordedChokeRamp]
   pending_decodes : Array[PendingMockDecode]
+  pending_text_fetches : Array[PendingMockTextFetch]
   fetched_urls : Array[(String, String)]
+  fetched_text_urls : Array[String]
+  mock_text_responses : Map[String, Result[String, String]]
   voice_gain_updates : Array[(VoiceNodeHandle, Double, Double)]
   priv live_voices : Map[Int, (VoiceNodeHandle, (VoiceNodeHandle) -> Unit)]
   priv live_buffers : Map[Int, BufferHandle]
@@ -76,6 +101,7 @@ pub fn MockWebAudioPort::new() -> MockWebAudioPort {
     ctx_phase: Uninitialized,
     now_sec: 1.0,
     defer_decodes: false,
+    defer_text_fetches: false,
     fail_next_resume: false,
     fail_next_decode: false,
     contexts_created: 0,
@@ -86,7 +112,10 @@ pub fn MockWebAudioPort::new() -> MockWebAudioPort {
     started_voices: [],
     choke_ramps: [],
     pending_decodes: [],
+    pending_text_fetches: [],
     fetched_urls: [],
+    fetched_text_urls: [],
+    mock_text_responses: Map([]),
     voice_gain_updates: [],
     live_voices: Map([]),
     live_buffers: Map([]),
@@ -104,6 +133,44 @@ pub fn MockWebAudioPort::set_defer_decodes(
   defer_decodes : Bool,
 ) -> Unit {
   self.defer_decodes = defer_decodes
+}
+
+///|
+pub fn MockWebAudioPort::set_defer_text_fetches(
+  self : MockWebAudioPort,
+  defer_fetches : Bool,
+) -> Unit {
+  self.defer_text_fetches = defer_fetches
+}
+
+///|
+pub fn MockWebAudioPort::set_mock_text_response(
+  self : MockWebAudioPort,
+  url : String,
+  response : Result[String, String],
+) -> Unit {
+  self.mock_text_responses[url] = response
+}
+
+///|
+pub fn MockWebAudioPort::complete_text_fetch(
+  self : MockWebAudioPort,
+  pending_idx : Int,
+) -> Bool {
+  if pending_idx < 0 || pending_idx >= self.pending_text_fetches.length() {
+    return false
+  }
+  let p = self.pending_text_fetches[pending_idx]
+  if p.settled || p.aborted {
+    return false
+  }
+  p.settled = true
+  match self.mock_text_responses.get(p.url) {
+    Some(Ok(body)) => (p.deliver_ok)(body)
+    Some(Err(msg)) => (p.deliver_err)(DecodeFailed(msg))
+    None => (p.deliver_ok)("{}")
+  }
+  true
 }
 
 ///|
@@ -282,6 +349,51 @@ pub impl WebAudioPort for MockWebAudioPort with dispose_context(self, ctx) {
 ///|
 pub impl WebAudioPort for MockWebAudioPort with current_time_sec(self, _ctx) {
   self.now_sec
+}
+
+///|
+pub impl WebAudioPort for MockWebAudioPort with context_state_name(self, _ctx) {
+  match self.ctx_phase {
+    Running => "running"
+    Suspended => "suspended"
+    Closed | Disposed => "closed"
+    _ => "uninitialized"
+  }
+}
+
+///|
+pub impl WebAudioPort for MockWebAudioPort with fetch_text(
+  self,
+  url,
+  _timeout_ms,
+  on_done,
+) {
+  self.next_abort_id = self.next_abort_id + 1
+  let aid = self.next_abort_id
+  self.fetched_text_urls.push(url)
+  if self.defer_text_fetches {
+    let rec : PendingMockTextFetch = {
+      id: aid,
+      url,
+      settled: false,
+      aborted: false,
+      deliver_ok: fn(body) { on_done(Ok(body)) },
+      deliver_err: fn(e) { on_done(Err(e)) },
+    }
+    self.pending_text_fetches.push(rec)
+    return AbortHandle::new(aid, fn() {
+      if !rec.settled && !rec.aborted {
+        rec.aborted = true
+        (rec.deliver_err)(DecodeAborted)
+      }
+    })
+  }
+  match self.mock_text_responses.get(url) {
+    Some(Ok(body)) => on_done(Ok(body))
+    Some(Err(msg)) => on_done(Err(DecodeFailed(msg)))
+    None => on_done(Ok("{}"))
+  }
+  AbortHandle::new(aid, fn() { () })
 }
 
 ///|
@@ -467,7 +579,12 @@ pub(all) struct RecordedDeckGain {
 pub struct MockMediaDeckPort {
   priv mut next_id : Int
   priv mut next_abort_id : Int
+  mut fail_next_play_err : String?
+  mut defer_deck_plays : Bool
   live_decks : Map[Int, MediaDeckSlot]
+  playing_decks : Map[Int, Bool]
+  deck_times : Map[Int, Double]
+  pending_plays : Array[PendingMockDeckPlay]
   gain_log : Array[RecordedDeckGain]
   stopped_decks : Array[MediaDeckHandle]
   loaded_tracks : Array[(MediaDeckHandle, String, String)]
@@ -478,7 +595,12 @@ pub fn MockMediaDeckPort::new() -> MockMediaDeckPort {
   {
     next_id: 0,
     next_abort_id: 0,
+    fail_next_play_err: None,
+    defer_deck_plays: false,
     live_decks: Map([]),
+    playing_decks: Map([]),
+    deck_times: Map([]),
+    pending_plays: [],
     gain_log: [],
     stopped_decks: [],
     loaded_tracks: [],
@@ -486,10 +608,76 @@ pub fn MockMediaDeckPort::new() -> MockMediaDeckPort {
 }
 
 ///|
+pub fn MockMediaDeckPort::set_fail_next_play(
+  self : MockMediaDeckPort,
+  err : String?,
+) -> Unit {
+  self.fail_next_play_err = err
+}
+
+///|
+pub fn MockMediaDeckPort::set_defer_deck_plays(
+  self : MockMediaDeckPort,
+  defer_plays : Bool,
+) -> Unit {
+  self.defer_deck_plays = defer_plays
+}
+
+///|
+pub fn MockMediaDeckPort::set_deck_time(
+  self : MockMediaDeckPort,
+  deck_id : Int,
+  sec : Double,
+) -> Unit {
+  self.deck_times[deck_id] = sec
+}
+
+///|
+pub fn MockMediaDeckPort::complete_deck_play(
+  self : MockMediaDeckPort,
+  pending_idx : Int,
+) -> Bool {
+  if pending_idx < 0 || pending_idx >= self.pending_plays.length() {
+    return false
+  }
+  let p = self.pending_plays[pending_idx]
+  if p.settled {
+    return false
+  }
+  p.settled = true
+  if !p.aborted && self.live_decks.contains(p.deck.id) {
+    self.playing_decks[p.deck.id] = true
+  }
+  (p.deliver_ok)()
+  true
+}
+
+///|
+pub fn MockMediaDeckPort::fail_deck_play(
+  self : MockMediaDeckPort,
+  pending_idx : Int,
+  reason : String,
+) -> Bool {
+  if pending_idx < 0 || pending_idx >= self.pending_plays.length() {
+    return false
+  }
+  let p = self.pending_plays[pending_idx]
+  if p.settled || p.aborted {
+    return false
+  }
+  p.settled = true
+  self.playing_decks[p.deck.id] = false
+  (p.deliver_err)(MediaDeckError(reason))
+  true
+}
+
+///|
 pub impl MediaDeckPort for MockMediaDeckPort with create_deck(self, ctx, slot) {
   self.next_id = self.next_id + 1
   let h : MediaDeckHandle = { id: self.next_id, gen: ctx.gen }
   self.live_decks[h.id] = slot
+  self.playing_decks[h.id] = false
+  self.deck_times[h.id] = 0.0
   Ok(h)
 }
 
@@ -511,6 +699,35 @@ pub impl MediaDeckPort for MockMediaDeckPort with load_and_play(
   }
   self.loaded_tracks.push((deck, track_id, url))
   self.gain_log.push({ deck, gain: initial_gain, at_time_sec: 0.0 })
+  match self.fail_next_play_err {
+    Some(msg) => {
+      self.fail_next_play_err = None
+      self.playing_decks[deck.id] = false
+      on_ready(Err(MediaDeckError(msg)))
+      return AbortHandle::new(aid, fn() { () })
+    }
+    None => ()
+  }
+  if self.defer_deck_plays {
+    let rec : PendingMockDeckPlay = {
+      id: aid,
+      deck,
+      track_id,
+      settled: false,
+      aborted: false,
+      deliver_ok: fn() { on_ready(Ok(())) },
+      deliver_err: fn(e) { on_ready(Err(e)) },
+    }
+    self.pending_plays.push(rec)
+    return AbortHandle::new(aid, fn() {
+      if !rec.settled && !rec.aborted {
+        rec.aborted = true
+        self.playing_decks[deck.id] = false
+      }
+    })
+  }
+  self.playing_decks[deck.id] = true
+  self.deck_times[deck.id] = 0.05
   on_ready(Ok(()))
   AbortHandle::new(aid, fn() { () })
 }
@@ -531,10 +748,40 @@ pub impl MediaDeckPort for MockMediaDeckPort with set_deck_gain(
 
 ///|
 pub impl MediaDeckPort for MockMediaDeckPort with stop_deck(self, deck) {
+  self.playing_decks[deck.id] = false
   self.stopped_decks.push(deck)
 }
 
 ///|
 pub impl MediaDeckPort for MockMediaDeckPort with dispose_deck(self, deck) {
   self.live_decks.remove(deck.id)
+  self.playing_decks.remove(deck.id)
+  self.deck_times.remove(deck.id)
+}
+
+///|
+pub impl MediaDeckPort for MockMediaDeckPort with deck_is_playing(self, deck) {
+  match self.playing_decks.get(deck.id) {
+    Some(true) => self.live_decks.contains(deck.id)
+    _ => false
+  }
+}
+
+///|
+pub impl MediaDeckPort for MockMediaDeckPort with deck_current_time(self, deck) {
+  match self.deck_times.get(deck.id) {
+    Some(t) => t
+    None => 0.0
+  }
+}
+
+///|
+pub impl MediaDeckPort for MockMediaDeckPort with live_deck_voices(self) {
+  let mut n = 0
+  for id, playing in self.playing_decks {
+    if playing && self.live_decks.contains(id) {
+      n = n + 1
+    }
+  }
+  n
 }

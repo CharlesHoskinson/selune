@@ -261,7 +261,9 @@ fn face_visible(cell : VoxelCell, nb : VoxelCell) -> Bool {
   if cell.pass == PASS_OPAQUE {
     nb.block_id == 0 || nb.pass != PASS_OPAQUE
   } else if cell.pass == PASS_WATER {
-    nb.block_id == 0 || nb.pass == PASS_CUTOUT
+    nb.block_id == 0 ||
+    nb.pass == PASS_CUTOUT ||
+    (nb.pass == PASS_WATER && nb.material != cell.material)
   } else {
     // Cutout: visible against air, water, or different cutout material
     nb.block_id == 0 ||

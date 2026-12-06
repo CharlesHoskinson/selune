@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "control": "C.1/C.2",
+  "description": "Approved SeluneCraft v2 reference spawn baseline (seed 42) for v3 visual parity checks.",
+  "seed": 42,
+  "pose": {
+    "x": 56.5,
+    "y": 18,
+    "z": 56.5,
+    "yaw": 0,
+    "pitch": -0.25
+  },
+  "reference": {
+    "repoRelativePath": "games/selunecraft/tests/golden_scenes/v2_ref_seed42_spawn.png",
+    "bytes": 429784,
+    "width": 1280,
+    "height": 720,
+    "sha256": "288c6b1e4a2abb18c0b1f6a46de6d962ad8840757c701a3d33a718eb8a136d84",
+    "metrics": {
+      "width": 1280,
+      "height": 720,
+      "worldPx": 119459,
+      "distinctQuantizedColors4bit": 340,
+      "distinctQuantizedColors5bit": 973,
+      "chromaRichRatio": 0.4162,
+      "lowerHorizonSkyRatio": 0.062,
+      "interiorMeanMinAxisGrad": 2.313,
+      "interiorMicroTexRatio": 0.3862,
+      "meanLuma": 129.73,
+      "lumaStdDev": 62.76,
+      "magentaErrorPixels": 0,
+      "materialPalette": {
+        "greensRatio": 0.1694,
+        "brownsRatio": 0.0594,
+        "lightsMarbleStoneRatio": 0.2684,
+        "waterOrEmissiveRatio": 0.0741,
+        "nonGrassDirtRatio": 0.7712
+      }
+    }
+  },
+  "thresholds": {
+    "minDistinctQuantizedColors4bit": 45,
+    "minColorRichnessRatioVsRef": 0.35,
+    "maxLowerHorizonSkyRatio": 0.12,
+    "minInteriorMinAxisGrad": 1.8,
+    "minInteriorMicroTexRatio": 0.12,
+    "minNonGrassDirtRatio": 0.04,
+    "minLumaStdDev": 28,
+    "maxMagentaErrorPixels": 0
+  }
+}

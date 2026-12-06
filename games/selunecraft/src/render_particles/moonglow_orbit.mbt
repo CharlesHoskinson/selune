@@ -7,7 +7,7 @@
 pub const MOONGLOW_ORBIT_RADIUS : Double = 0.72
 
 ///|
-pub const MOONGLOW_ORBIT_OMEGA : Double = 1.6
+pub const MOONGLOW_ORBIT_OMEGA : Double = 0.30
 
 ///|
 pub const MOONGLOW_HELICAL_AMP : Double = 0.18

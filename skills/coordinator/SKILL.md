@@ -1,0 +1,77 @@
+---
+name: coordinator
+description: Use for a spec-driven multi-cell build or an audit of its coordinator. Build a typed plan, verify ownership and dependencies, start the Warden before dispatch, and close each wave with checked receipts.
+---
+
+# Coordinator
+
+Use this workflow when the task authorizes a multi-cell run. A single audit seat follows its brief and preserves the requested review boundary.
+
+## 1. Before dispatch
+
+1. Check disk space, inodes, RAM, and the host disk governor. Stop heavy work while the STOP flag exists.
+2. Read the brief and required OpenSpec, EARS, MARS, or acceptance files. Put each requirement and acceptance check in the coverage matrix.
+3. Inventory installed formal tools. Assign every tool in the formal inventory to a task with a control.
+4. Copy [the gameplan template](assets/GAMEPLAN-TEMPLATE.md) and create its JSON companion using [the schema](assets/gameplan.schema.json). Run `coordinator init --run-id ID` when the native command is available. Fill the measured budget and task fields before lint.
+5. Assign each writable path relative to one existing workspace root. Give shared manifests and integration paths one owner. Put frozen trees in `frozen_paths`.
+6. Pin the JSON file with `sha256sum`. Run `scripts/gameplan_lint.sh GAMEPLAN.md gameplan.json` from the Selune root or set `COORDINATOR_BIN` to the standalone executable.
+7. Require both Markdown and native lint for GATE-0. A `STATIC_ONLY` result covers Markdown and any companion metadata that the script can inspect. Run native lint separately before dispatch.
+
+Use portable ASCII path components. The checker rejects root and parent traversal. It compares normalized path boundaries and folds ASCII case for collisions. Host preflight rejects symlinks in declared path components. Use the cell manager's real workspace and write lease to enforce each grant. Recheck paths at dispatch and before applying output. Stage work outside tree paths frozen for audit.
+
+## 2. Start Warden and workers
+
+Start the Warden and collect Baseline Tick 1 before Wave 1. Give the Warden an append-only log outside product write grants. Keep the Warden's `write_paths` empty.
+
+Store the baseline beside the companion as `tick0-receipt.json`:
+
+```json
+{
+  "schema": "selune-coordinator-tick0/1",
+  "run_id": "example-run",
+  "warden_id": "warden",
+  "observed_at_s": 1800000000,
+  "ok": true
+}
+```
+
+Use the actual run ID, Warden ID, timestamp, and outcome. After a passing baseline, set `warden_armed_tick0` and record the receipt SHA-256. Refresh the plan pin and re-run lint. Keep the Warden's live activity and progress timestamp current.
+
+Use the [brief templates](assets/WORKER-BRIEF-TEMPLATE.md) and the fleet's brief linter. Every worker brief names `tokenoptimizer`, its write scope, memory cap, control, receipt path, and exact status vocabulary.
+
+## 3. Run waves
+
+- Record task dependencies as DAG edges. An earlier wave number alone does not create a dependency.
+- Start independent work as slots open. Rank ready tasks by Q1 defect, Q2 critical, Q3 formal QA, then Q4 feature.
+- Keep at most two workers idle while eligible work and compatible write grants exist. Move overflow tasks into the queue.
+- Run `coordinator backfill --json PLAN --now SEC` against a current snapshot. Treat its result as a proposal. Assign the worker through the cell manager and record the accepted state.
+- Check progress every five minutes. Recover hung workers after 30 minutes of inactivity. Fence the old worker's writes before reassignment.
+- Keep the coordinator in its declared scope. Assign product fixes to workers and use the single integration owner to land changes.
+- At every wave boundary, follow [the heartbeat and exit checklist](references/checklist.md).
+
+## 4. Evidence and completion
+
+Keep L0 empirical, L1 bounded formal, L2 implementation deductive or binary, and L3 kernel proofs. Bind each receipt to the exact inputs and outputs. Record the passing control separately. Preserve the observed verdict when verification fails or is inconclusive.
+
+Use `proved`, `passed`, `failed`, `disproved`, `counterexample`, `timeout`, `unknown`, `unsupported`, `cancelled`, or `tool-error`. A task can enter `done` when its positive verdict and control are verified.
+
+Run `coordinator audit --json PLAN --now SEC --strict` on the final snapshot. Check live process state, file writes, and receipt bytes independently of the snapshot. Run the repository release gates. Obtain the authorized independent cross-family audit on the exact tree.
+
+The standalone MoonBit runner checks supplied snapshots and computes assignments. The installed host adapter must assemble live observations and enforce write leases. The [checklist](references/checklist.md) maps these duties to Warden findings.
+
+## 5. Formal verification artifacts
+
+Selune backs the coordinator invariants across four machine-checked layers under `libs/coordinator/`:
+
+- Layer L1 models wave transitions, Tick-0 Warden gating, backfill saturation, disjoint ownership, hang cutoff, and evidence monotonicity in `libs/coordinator/spec/coordinator.qnt` with compiled IR `libs/coordinator/spec/coordinator.ir.json` and three single-fault mutants in `libs/coordinator/spec/mutants/`.
+- Layer L2 verifies nine implementation contracts under both default and machine-integer preludes in `libs/coordinator/proofs/coord_prove.mbt`, recorded in `libs/coordinator/proofs/moon-prove.receipt.txt`, with failing negative controls in `libs/coordinator_neg_control/broken_prove.mbt`.
+- Layer L3 checks zero-`sorry`, standard-axiom kernel proofs in `libs/coordinator/lean/CoordinatorProofs.lean` paired with concrete counterexample witnesses in `libs/coordinator/lean/CoordinatorNegControl.lean`.
+- Obligation ledger `libs/coordinator/obligations.mars` binds `COORD_001` through `COORD_008` across all layers.
+
+Run these checks to verify the formal chain:
+
+```bash
+./bin/selune prove coordinator
+./bin/selune mars check libs/coordinator/obligations.mars --fresh --exercise --strict-mutants
+./bin/selune mars audit libs/coordinator/obligations.mars
+```

@@ -2,4 +2,5 @@ pkgtype(kind: "library")
 
 import {
   "moonbitlang/core/encoding/utf8",
+  "hoskinson/selune_coordinator" @coord,
 }

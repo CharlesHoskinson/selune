@@ -201,6 +201,35 @@ fn V3AudioBridgeState::current_time_sec(
 }
 
 ///|
+fn V3AudioBridgeState::context_state_name(
+  self : V3AudioBridgeState,
+  ctx : ContextHandle,
+) -> String {
+  match self.bridge {
+    Some(br) if self.bootstrapped && !self.disposed && ctx.id == self.ctx_id =>
+      match (br.audio_ctx_state)(self.inst_id, ctx.id) {
+        1 => "running"
+        2 => "suspended"
+        3 => "closed"
+        _ => "uninitialized"
+      }
+    _ => if self.disposed { "closed" } else { "uninitialized" }
+  }
+}
+
+///|
+fn V3AudioBridgeState::fetch_text(
+  self : V3AudioBridgeState,
+  _url : String,
+  _timeout_ms : Int,
+  on_done : (Result[String, AudioError]) -> Unit,
+) -> AbortHandle {
+  self.next_abort_id = self.next_abort_id + 1
+  on_done(Err(BackendUnavailable("v3 fetch_text bridge unavailable")))
+  AbortHandle::new(self.next_abort_id, fn() { () })
+}
+
+///|
 fn V3AudioBridgeState::set_listener_orientation(
   self : V3AudioBridgeState,
   ctx : ContextHandle,
@@ -547,6 +576,7 @@ priv struct V3MediaBridgeState {
   mut bootstrapped : Bool
   disposed : Bool
   mut next_abort_id : Int
+  playing_decks : Map[Int, Bool]
 }
 
 ///|
@@ -558,6 +588,7 @@ fn V3MediaBridgeState::new() -> V3MediaBridgeState {
     bootstrapped: false,
     disposed: false,
     next_abort_id: 0,
+    playing_decks: Map([]),
   }
 }
 
@@ -663,8 +694,17 @@ fn V3MediaBridgeState::load_and_play(
           let _ = (br.media_audio_play)(
             self.inst_id,
             deck.id,
-            fn(_) { if !cancelled.val { on_ready(Ok(())) } },
             fn(_) {
+              if cancelled.val {
+                (br.media_audio_pause)(self.inst_id, deck.id)
+                self.playing_decks[deck.id] = false
+              } else {
+                self.playing_decks[deck.id] = true
+                on_ready(Ok(()))
+              }
+            },
+            fn(_) {
+              self.playing_decks[deck.id] = false
               if !cancelled.val {
                 on_ready(Err(MediaDeckError("media_audio_play failed")))
               }
@@ -672,6 +712,7 @@ fn V3MediaBridgeState::load_and_play(
           )
           AbortHandle::new(aid, fn() {
             cancelled.val = true
+            self.playing_decks[deck.id] = false
             (br.media_audio_pause)(self.inst_id, deck.id)
           })
         }
@@ -709,6 +750,7 @@ fn V3MediaBridgeState::stop_deck(
   self : V3MediaBridgeState,
   deck : MediaDeckHandle,
 ) -> Unit {
+  self.playing_decks[deck.id] = false
   match self.bridge {
     Some(br) if self.bootstrapped && deck.id > 0 =>
       (br.media_audio_pause)(self.inst_id, deck.id)
@@ -721,6 +763,7 @@ fn V3MediaBridgeState::dispose_deck(
   self : V3MediaBridgeState,
   deck : MediaDeckHandle,
 ) -> Unit {
+  self.playing_decks.remove(deck.id)
   match self.bridge {
     Some(br) if self.bootstrapped && deck.id > 0 => {
       (br.media_audio_pause)(self.inst_id, deck.id)
@@ -728,4 +771,38 @@ fn V3MediaBridgeState::dispose_deck(
     }
     _ => ()
   }
+}
+
+///|
+fn V3MediaBridgeState::deck_is_playing(
+  self : V3MediaBridgeState,
+  deck : MediaDeckHandle,
+) -> Bool {
+  match self.playing_decks.get(deck.id) {
+    Some(true) => self.bootstrapped && !self.disposed
+    _ => false
+  }
+}
+
+///|
+fn V3MediaBridgeState::deck_current_time(
+  self : V3MediaBridgeState,
+  deck : MediaDeckHandle,
+) -> Double {
+  match self.bridge {
+    Some(br) if self.bootstrapped && !self.disposed && deck.id > 0 =>
+      (br.media_audio_current_time)(self.inst_id, deck.id)
+    _ => 0.0
+  }
+}
+
+///|
+fn V3MediaBridgeState::live_deck_voices(self : V3MediaBridgeState) -> Int {
+  let mut n = 0
+  for _, playing in self.playing_decks {
+    if playing {
+      n = n + 1
+    }
+  }
+  n
 }

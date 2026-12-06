@@ -121,19 +121,25 @@ pub fn BrowserWebGL2Port::bind_pos_norm_vao(Self, GpuHandle, GpuHandle) -> Bool
 pub fn BrowserWebGL2Port::bind_pos_uv_norm_vao(Self, GpuHandle, GpuHandle) -> Bool
 pub fn BrowserWebGL2Port::bind_texture_unit(Self, Int32, GpuHandle) -> Unit
 pub fn BrowserWebGL2Port::bootstrap(Self, Int32, Int32) -> Unit
+pub fn BrowserWebGL2Port::clear_depth(Self) -> Unit
 pub fn BrowserWebGL2Port::dispose_port(Self) -> Unit
 pub fn BrowserWebGL2Port::draw_arrays_bound(Self, GpuHandle, Int32, Int32, Int32) -> Unit
 pub fn BrowserWebGL2Port::draw_elements_bound(Self, GpuHandle, Int32, Int32, Int32, Int32) -> Unit
+pub fn BrowserWebGL2Port::has_bound_texture_2d(Self, Int32) -> Bool
 pub fn BrowserWebGL2Port::is_live(Self) -> Bool
+pub fn BrowserWebGL2Port::last_gl_error(Self) -> Int32
 pub fn BrowserWebGL2Port::new_headless(@arena.StagingArena) -> Self
 pub fn BrowserWebGL2Port::on_context_lost(Self) -> Unit
 pub fn BrowserWebGL2Port::on_context_restored(Self) -> Int32
+pub fn BrowserWebGL2Port::program_has_active_uniform(Self, GpuHandle, String) -> Bool
 pub fn BrowserWebGL2Port::register_canvas_by_id(Self, String) -> Int32
 pub fn BrowserWebGL2Port::registry_counts(Self) -> RegistryCounts
 pub fn BrowserWebGL2Port::registry_object_count(Self) -> Int32
+pub fn BrowserWebGL2Port::renderer_info(Self) -> String
 pub fn BrowserWebGL2Port::set_blend_mode(Self, Int32) -> Unit
 pub fn BrowserWebGL2Port::set_depth_cull(Self, Bool, Bool) -> Unit
 pub fn BrowserWebGL2Port::set_viewport(Self, Int32, Int32, Int32, Int32) -> Unit
+pub fn BrowserWebGL2Port::unbind_texture_unit(Self, Int32) -> Unit
 pub fn BrowserWebGL2Port::uniform_1f(Self, GpuHandle, Double) -> Unit
 pub fn BrowserWebGL2Port::uniform_1i(Self, GpuHandle, Int32) -> Unit
 pub fn BrowserWebGL2Port::uniform_2f(Self, GpuHandle, Double, Double) -> Unit

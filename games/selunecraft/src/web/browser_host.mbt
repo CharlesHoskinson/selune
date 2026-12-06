@@ -5613,9 +5613,15 @@ pub fn browser_host_boot() -> Unit {
   track_listener(@browser.win_on_pagehide_handle(on_unload))
   track_listener(@browser.win_on_beforeunload_handle(on_unload))
 
-  // Off-frame-loop periodic autosave (armed ONLY for active player session, `SCJ-010`, `SCJ-018`)
+  // Off-frame-loop periodic autosave (armed ONLY for active legacy v2 player session, `SCJ-010`, `SCJ-018`;
+  // v3 worlds persist via OPFS/IDB chunk writes so legacy v2 15s IDB autosave must not allocate during v3 frames).
   autosave_interval_id.val = @browser.win_set_interval_handle(15000, fn() {
-    if @browser.host_is_playing() &&
+    let in_v3 = match engine_state.val {
+      Some(st) => st.v3_mode_enabled
+      None => false
+    }
+    if !in_v3 &&
+      @browser.host_is_playing() &&
       !menu_has_open_modal() &&
       should_arm_autosave(
         engine_state.val is Some(_),

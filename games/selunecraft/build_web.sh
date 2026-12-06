@@ -102,15 +102,18 @@ cp -f "${BUILT_WORKER_WASM}" "${STAGE_DIR}/web/selunecraft_worker_wasm_gc.wasm"
 cp -f "${GENERATED_GLUE_V3}" "${STAGE_DIR}/web/selune_wasm_gc_bridge_v3.mjs"
 cp -f "${BUILT_LAUNCHER_JS}" "${STAGE_DIR}/launcher_mbt.mjs"
 
+APP_V_TAG="$(sha256sum "${STAGE_DIR}/web/selunecraft_app_mbt.mjs" | cut -c1-8)"
+CSS_V_TAG="$(sha256sum "${WEB_DIR}/styles.css" | cut -c1-8)"
+
 # Deterministically emit the minimal Wasm-GC ABI v3 Handshake Preview loader via codegen/cli (zero heredoc JS)
 (
   cd "${JENEVELLE_DIR}"
   moon run --frozen --target js codegen/cli -- \
     --abi-v3-loader \
     "${STAGE_DIR}/web/selunecraft_loader_v3.mjs" \
-    "./selune_wasm_gc_bridge_v3.mjs?v=20261205v3" \
-    "./selunecraft_app_wasm_gc.wasm?v=20261205v3" \
-    "./selunecraft_app_mbt.mjs?v=20261205v3" \
+    "./selune_wasm_gc_bridge_v3.mjs?v=${APP_V_TAG}" \
+    "./selunecraft_app_wasm_gc.wasm?v=${APP_V_TAG}" \
+    "./selunecraft_app_mbt.mjs?v=${APP_V_TAG}" \
     "selune_app_wasm_gc_boot"
 )
 
@@ -136,11 +139,17 @@ for f in styles.css index.html; do
   cp -f "${WEB_DIR}/${f}" "${STAGE_DIR}/web/${f}"
 done
 
+# Stamp fresh SHA-8 cache-bust query parameters into staged index.html so normal browser reloads never serve stale bundles
+sed -i -E \
+  -e "s|href=\"\./styles\.css(\?v=[^\"]*)?\"|href=\"./styles.css?v=${CSS_V_TAG}\"|g" \
+  -e "s|src=\"\./selunecraft_app_mbt\.mjs(\?v=[^\"]*)?\"|src=\"./selunecraft_app_mbt.mjs?v=${APP_V_TAG}\"|g" \
+  "${STAGE_DIR}/web/index.html"
+
 # Deterministically derive index_wasm_gc.html from index.html (strict dual CSP, SWB3-005, honest Wasm-GC ABI v3 Handshake Preview label)
 sed \
   -e "s|script-src 'self';|script-src 'self' 'wasm-unsafe-eval';|g" \
   -e 's|<title>SelûneCraft v3 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>|<title>SelûneCraft v3 — Wasm-GC ABI v3 Handshake Preview</title>\n  <meta name="selunecraft-profile" content="wasm_gc_abi_preview" />|g' \
-  -e 's|src="./selunecraft_app_mbt.mjs?v=20261205v3"|src="./selunecraft_loader_v3.mjs?v=20261205v3"|g' \
+  -e "s|src=\"./selunecraft_app_mbt.mjs?v=${APP_V_TAG}\"|src=\"./selunecraft_loader_v3.mjs?v=${APP_V_TAG}\"|g" \
   "${STAGE_DIR}/web/index.html" > "${STAGE_DIR}/web/index_wasm_gc.html"
 
 if ! grep -q 'href="../selunecraft.html">Back to SelûneCraft docs</a>' "${STAGE_DIR}/web/index.html"; then
@@ -256,6 +265,7 @@ for f in \
   selunecraft_worker_wasm_gc.wasm \
   selune_wasm_gc_bridge_v3.mjs \
   selunecraft_loader_v3.mjs \
+  index.html \
   index_wasm_gc.html; do
   install_atomic "${STAGE_DIR}/web/${f}" "${WEB_DIR}/${f}"
 done

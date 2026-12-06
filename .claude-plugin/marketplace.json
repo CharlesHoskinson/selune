@@ -30,10 +30,12 @@
       "lspServers": "./.lsp.json",
       "skills": [
         "./.agents/skills/selune",
+        "./skills/coordinator",
         "./skills/crypto-assurance",
         "./skills/halmos",
         "./skills/humanizer",
         "./skills/moonbit",
+        "./skills/selunecraftqa",
         "./skills/spec",
         "./skills/warden"
       ]

@@ -1,6 +1,6 @@
 ///| Lightweight, strict RFC 8259 pure-MoonBit JSON DOM parser shared across
 /// V032 Warden gates (`WD-MANIFEST-001`, `WD-QUINT-001`, `WD-BENCH-001`,
-/// `WD-KG-001`, `WD-BOUNDARY-001`).
+/// `WD-KG-001`, `WD-BOUNDARY-001`, `WD-SCQA-001`).
 
 ///|
 priv enum WJson {

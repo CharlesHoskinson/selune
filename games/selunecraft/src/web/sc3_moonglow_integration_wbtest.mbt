@@ -229,8 +229,8 @@ test "SC3-C-018: production mc_step follows at <= 3.0 m/s, trails behind, and se
   )
   assert_true(behind_dist > @entities.MOONGLOW_TRAIL)
 
-  // Stand still for 10 further seconds -> settles at 2.5 blocks
-  for _ in 0..<200 {
+  // Stand still for 15 further seconds -> settles at 2.5 blocks even at slow serene follow speed
+  for _ in 0..<300 {
     let _ = mc_step(dt, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
   }
   let settled = st.moonglows.distance_to(
@@ -250,7 +250,8 @@ test "SC3-C-018: production mc_step follows at <= 3.0 m/s, trails behind, and se
     st.player.y,
     st.player.z,
   )
-  assert_true((after_24 - 23.7).abs() <= 1.0e-5)
+  let expected_after_24 = 24.0 - @entities.MOONGLOW_FOLLOW_SPEED * 0.1
+  assert_true((after_24 - expected_after_24).abs() <= 1.0e-5)
 }
 
 ///|
@@ -369,7 +370,7 @@ test "SC3-C-020: Moonglows are excluded from EntityWorld 64-mob cap, production 
   assert_true(st_w.moonglows.cx > (wall_x + 1).to_double())
 
   let mut passed_through_wall = false
-  for _ in 0..<50 {
+  for _ in 0..<120 {
     let _ = mc_step(0.05, 0.0, 0.0, 0.0, 0.0, 0.0, false, false, 0.0, 0)
     if st_w.moonglows.cx >= wall_x.to_double() &&
       st_w.moonglows.cx <= (wall_x + 1).to_double() {

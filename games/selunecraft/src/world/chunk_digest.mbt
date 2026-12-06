@@ -322,7 +322,411 @@ pub fn generate_chunk(params : GenParams, key : ChunkKey) -> ChunkData {
     fill_aquifers(eff_params, key, data)
   }
 
+  // Stage 5: Deterministic surface features & Moonstone Shrine.
+  // Gated on `structures.length() > 0` and at least one terrain-feature stage
+  // enabled so flat density-only unit packs (`caves=tunnels=aquifers=false`)
+  // remain byte-unchanged; zero neighbor chunk coupling.
+  if eff_params.structures.length() > 0 &&
+    (eff_params.enable_noise_caves ||
+    eff_params.enable_tunnels ||
+    eff_params.enable_aquifers) {
+    decorate_surface_features(eff_params, key, data)
+  }
+
   data
+}
+
+///|
+const SURFACE_SEA_LEVEL : Int32 = 15
+
+///|
+fn get_blk(data : ChunkData, lx : Int32, y : Int32, lz : Int32) -> Int32 {
+  let (id, _) = data.get(lx, y, lz)
+  id.to_int()
+}
+
+///|
+fn set_blk(
+  data : ChunkData,
+  lx : Int32,
+  y : Int32,
+  lz : Int32,
+  id : Int32,
+) -> Unit {
+  data.set(lx, y, lz, id.to_byte(), b'\x00')
+}
+
+///|
+fn fill_col(
+  data : ChunkData,
+  lx : Int32,
+  lz : Int32,
+  y0 : Int32,
+  y1 : Int32,
+  id : Int32,
+) -> Unit {
+  let lo = clamp_i32(y0, 0, CHUNK_H - 1)
+  let hi = clamp_i32(y1, 0, CHUNK_H - 1)
+  let b = id.to_byte()
+  for y = lo; y <= hi; y = y + 1 {
+    data.set(lx, y, lz, b, b'\x00')
+  }
+}
+
+///|
+fn set_air_only(
+  data : ChunkData,
+  lx : Int32,
+  y : Int32,
+  lz : Int32,
+  id : Int32,
+) -> Unit {
+  if get_blk(data, lx, y, lz) == BLOCK_AIR {
+    set_blk(data, lx, y, lz, id)
+  }
+}
+
+///|
+fn top_solid_in_col(data : ChunkData, lx : Int32, lz : Int32) -> Int32 {
+  for y = CHUNK_H - 1; y >= 0; y = y - 1 {
+    if block_is_solid(get_blk(data, lx, y, lz)) {
+      return y
+    }
+  }
+  0
+}
+
+///|
+fn is_spawn_raycast_corridor(key : ChunkKey, lx : Int32, lz : Int32) -> Bool {
+  key.cx == 3 && key.cz == 3 && lx >= 7 && lx <= 10 && lz >= 7 && lz <= 13
+}
+
+///|
+fn is_shrine_protected_block(id : Int32) -> Bool {
+  id == BLOCK_MARBLE ||
+  id == BLOCK_LANTERN ||
+  id == BLOCK_TEARS_CRYSTAL ||
+  id == BLOCK_GLASS ||
+  id == BLOCK_WATER
+}
+
+///|
+fn try_place_chunk_tree(
+  data : ChunkData,
+  key : ChunkKey,
+  tx : Int32,
+  tz : Int32,
+  trunk_h : Int32,
+  conical : Bool,
+) -> Bool {
+  if tx < 2 || tx > 13 || tz < 2 || tz > 13 || (key.cx == 3 && key.cz == 4) ||
+    (key.cx == 3 && key.cz == 3 &&
+      ((tx >= 5 && tx <= 12 && tz >= 5) || (tx >= 3 && tx <= 13 && tz <= 10))) {
+    return false
+  }
+  let base_y = top_solid_in_col(data, tx, tz)
+  if base_y < SURFACE_SEA_LEVEL || base_y + trunk_h + 3 >= CHUNK_H {
+    return false
+  }
+  let g = get_blk(data, tx, base_y, tz)
+  if (g != BLOCK_GRASS && g != BLOCK_DIRT && g != BLOCK_SNOW) ||
+    get_blk(data, tx, base_y + 1, tz) != BLOCK_AIR {
+    return false
+  }
+  let log_id = if conical { BLOCK_SILVERPINE_LOG } else { BLOCK_WOOD }
+  let leaf_id = if conical { BLOCK_SILVERPINE_LEAVES } else { BLOCK_LEAVES }
+  fill_col(data, tx, tz, base_y + 1, base_y + trunk_h, log_id)
+  let top_y = base_y + trunk_h
+  for dy = -2; dy <= 2; dy = dy + 1 {
+    if !conical && dy == -2 {
+      continue
+    }
+    let rad = if dy <= 0 && (!conical || dy == -2) {
+      2
+    } else if dy <= 1 {
+      1
+    } else {
+      0
+    }
+    let max_m = if dy == 1 || (conical && dy == 0) { 1 } else { 3 }
+    for dz = -rad; dz <= rad; dz = dz + 1 {
+      for dx = -rad; dx <= rad; dx = dx + 1 {
+        if !(dx == 0 && dz == 0 && dy < 0) && dx.abs() + dz.abs() <= max_m {
+          set_air_only(data, tx + dx, top_y + dy, tz + dz, leaf_id)
+        }
+      }
+    }
+  }
+  true
+}
+
+///|
+fn clear_marble_pad(
+  data : ChunkData,
+  lx : Int32,
+  lz : Int32,
+  th : Int32,
+  base_y : Int32,
+  depth : Int32,
+  clear_h : Int32,
+) -> Unit {
+  let lo = clamp_i32(if th < base_y - depth { th } else { base_y - depth }, 1, base_y)
+  fill_col(data, lx, lz, lo, base_y, BLOCK_MARBLE)
+  fill_col(data, lx, lz, base_y + 1, base_y + clear_h, BLOCK_AIR)
+}
+
+///|
+fn build_v3_moonstone_shrine(
+  data : ChunkData,
+  heights : FixedArray[Int32],
+) -> Unit {
+  let sx = 8
+  let sz = 6
+  let base_y = clamp_i32(heights[sz * CHUNK_W + sx], 16, 34)
+  for dz = -4; dz <= 4; dz = dz + 1 {
+    for dx = -4; dx <= 4; dx = dx + 1 {
+      let adx = dx.abs()
+      let adz = dz.abs()
+      if adx == 4 && adz == 4 {
+        continue
+      }
+      let lx = sx + dx
+      let lz = sz + dz
+      clear_marble_pad(data, lx, lz, heights[lz * CHUNK_W + lx], base_y, 4, 10)
+      if (adx == 2) != (adz == 2) {
+        set_blk(data, lx, base_y, lz, BLOCK_WATER)
+      }
+      if adx == 3 && adz == 3 {
+        fill_col(data, lx, lz, base_y + 1, base_y + 5, BLOCK_MARBLE)
+        set_blk(data, lx, base_y + 6, lz, BLOCK_LANTERN)
+        set_blk(data, lx, base_y + 7, lz, BLOCK_MARBLE)
+      } else if (adx == 3 && adz <= 3) || (adz == 3 && adx <= 3) {
+        set_blk(data, lx, base_y + 6, lz, BLOCK_MARBLE)
+      } else if (adx == 2 && adz <= 2) || (adz == 2 && adx <= 2) {
+        set_blk(data, lx, base_y + 7, lz, BLOCK_GLASS)
+      }
+    }
+  }
+  for d = -1; d <= 1; d = d + 1 {
+    set_blk(data, sx + d, base_y + 1, sz, BLOCK_MARBLE)
+    set_blk(data, sx, base_y + 1, sz + d, BLOCK_MARBLE)
+  }
+  fill_col(data, sx, sz, base_y + 2, base_y + 3, BLOCK_TEARS_CRYSTAL)
+  set_blk(data, sx, base_y + 4, sz, BLOCK_LANTERN)
+  set_blk(data, sx - 2, base_y + 1, sz - 4, BLOCK_TEARS_CRYSTAL)
+  set_blk(data, sx + 2, base_y + 1, sz - 4, BLOCK_TEARS_CRYSTAL)
+}
+
+///|
+fn build_v3_spawn_courtyard(
+  data : ChunkData,
+  heights : FixedArray[Int32],
+) -> Unit {
+  let spawn_y = clamp_i32(heights[8 * CHUNK_W + 8], 16, 36)
+  for lz = 4; lz <= 8; lz = lz + 1 {
+    for lx = 6; lx <= 10; lx = lx + 1 {
+      if lz == 8 && (lx < 7 || lx > 9) {
+        continue
+      }
+      clear_marble_pad(data, lx, lz, heights[lz * CHUNK_W + lx], spawn_y, 3, 6)
+    }
+  }
+  set_blk(data, 8, spawn_y + 1, 4, BLOCK_MARBLE)
+  set_blk(data, 8, spawn_y + 2, 4, BLOCK_TEARS_CRYSTAL)
+  set_blk(data, 8, spawn_y + 3, 4, BLOCK_LANTERN)
+  for gx = 4; gx <= 12; gx = gx + 8 {
+    let gy = top_solid_in_col(data, gx, 12)
+    if gy >= 15 && gy + 6 < CHUNK_H {
+      fill_col(data, gx, 12, gy, gy + 3, BLOCK_MARBLE)
+      set_blk(data, gx, gy + 4, 12, BLOCK_LANTERN)
+      set_blk(data, gx, gy + 5, 12, BLOCK_TEARS_CRYSTAL)
+    }
+  }
+}
+
+///|
+/// Stage 5: Deterministic chunk-local surface water ponds, sandy shores,
+/// Moonstone Shrine, Moonbirch & Silverpine trees, underground ores & Crystal
+/// Cavern crystals, stone outcrops, glowing beacons, and meadow/snow flora.
+fn decorate_surface_features(
+  eff_params : GenParams,
+  key : ChunkKey,
+  data : ChunkData,
+) -> Unit {
+  let heights = FixedArray::make(CHUNK_W * CHUNK_D, 0)
+  for lz = 0; lz < CHUNK_D; lz = lz + 1 {
+    for lx = 0; lx < CHUNK_W; lx = lx + 1 {
+      heights[lz * CHUNK_W + lx] = top_solid_in_col(data, lx, lz)
+    }
+  }
+
+  // 5a. Surface water ponds & sandy shores (y <= SURFACE_SEA_LEVEL).
+  for lz = 0; lz < CHUNK_D; lz = lz + 1 {
+    for lx = 0; lx < CHUNK_W; lx = lx + 1 {
+      if is_spawn_raycast_corridor(key, lx, lz) {
+        continue
+      }
+      let h = heights[lz * CHUNK_W + lx]
+      if h >= 1 && h < SURFACE_SEA_LEVEL {
+        let bed = get_blk(data, lx, h, lz)
+        if bed == BLOCK_GRASS || bed == BLOCK_DIRT || bed == BLOCK_STONE {
+          set_blk(data, lx, h, lz, BLOCK_SAND)
+        }
+        for y = h + 1; y <= SURFACE_SEA_LEVEL; y = y + 1 {
+          set_air_only(data, lx, y, lz, BLOCK_WATER)
+        }
+      } else if h == SURFACE_SEA_LEVEL || h == SURFACE_SEA_LEVEL + 1 {
+        let near_w = (lx > 0 && heights[lz * CHUNK_W + lx - 1] < SURFACE_SEA_LEVEL) ||
+          (lx + 1 < CHUNK_W && heights[lz * CHUNK_W + lx + 1] < SURFACE_SEA_LEVEL) ||
+          (lz > 0 && heights[(lz - 1) * CHUNK_W + lx] < SURFACE_SEA_LEVEL) ||
+          (lz + 1 < CHUNK_D && heights[(lz + 1) * CHUNK_W + lx] < SURFACE_SEA_LEVEL)
+        let tb = get_blk(data, lx, h, lz)
+        if near_w && (tb == BLOCK_GRASS || tb == BLOCK_DIRT) {
+          set_blk(data, lx, h, lz, BLOCK_SAND)
+        }
+      }
+    }
+  }
+
+  // 5b. Moonstone Shrine (3,4) & Spawn Courtyard (3,3).
+  if key.cx == 3 && key.cz == 4 {
+    build_v3_moonstone_shrine(data, heights)
+  } else if key.cx == 3 && key.cz == 3 {
+    build_v3_spawn_courtyard(data, heights)
+  }
+
+  // 5c. Deterministic chunk-local trees & desert glow cacti (lx, lz in [2..13]).
+  let tree_seed = hash2d_u64(eff_params.seed ^ 0x54524545UL, key.cx, key.cz)
+  let placed = FixedArray::make(12, 0)
+  let mut n_placed = 0
+  let presets : FixedArray[Int32] = if key.cx == 3 && key.cz == 3 {
+    [2, 10, 5, 0, 2, 3, 5, 1]
+  } else if (key.cx == 2 || key.cx == 4) && (key.cz == 3 || key.cz == 4) {
+    [4, 5, 5, 0, 11, 11, 6, 1, 5, 12, 5, 0]
+  } else {
+    []
+  }
+  for k = 0; k < presets.length(); k = k + 4 {
+    let tx = presets[k]
+    let tz = presets[k + 1]
+    if try_place_chunk_tree(data, key, tx, tz, presets[k + 2], presets[k + 3] != 0) {
+      placed[n_placed] = (tx << 4) | tz
+      n_placed = n_placed + 1
+    }
+  }
+
+  let mut h_cur = tree_seed
+  let target_trees = 2 + (tree_seed & 3UL).to_int()
+  for i = 0; i < target_trees; i = i + 1 {
+    h_cur = hash3d_u64(h_cur, key.cx, i, key.cz)
+    let tx = 2 + ((h_cur >> 4) % 12UL).to_int()
+    let tz = 2 + ((h_cur >> 12) % 12UL).to_int()
+    let mut near = false
+    for j = 0; j < n_placed; j = j + 1 {
+      let p = placed[j]
+      if (tx - (p >> 4)).abs() < 4 && (tz - (p & 15)).abs() < 4 {
+        near = true
+        break
+      }
+    }
+    if near {
+      continue
+    }
+    let gy = top_solid_in_col(data, tx, tz)
+    if gy < SURFACE_SEA_LEVEL || gy + 9 >= CHUNK_H {
+      continue
+    }
+    let g = get_blk(data, tx, gy, tz)
+    if g == BLOCK_SAND || g == BLOCK_STARLIGHT_SAND || g == BLOCK_CANYON_SANDSTONE {
+      if get_blk(data, tx, gy + 1, tz) == BLOCK_AIR && !is_spawn_raycast_corridor(key, tx, tz) {
+        fill_col(data, tx, tz, gy + 1, gy + 2 + ((h_cur >> 20) & 1UL).to_int(), BLOCK_GLOW_CACTUS)
+        placed[n_placed] = (tx << 4) | tz
+        n_placed = n_placed + 1
+      }
+    } else if (g == BLOCK_GRASS || g == BLOCK_SNOW || g == BLOCK_DIRT) &&
+      try_place_chunk_tree(data, key, tx, tz, 4 + ((h_cur >> 24) % 4UL).to_int(), g == BLOCK_SNOW || ((h_cur >> 21) & 1UL) == 1UL) {
+      placed[n_placed] = (tx << 4) | tz
+      n_placed = n_placed + 1
+    }
+  }
+
+  // 5d. Surface rocks, glowing Moonstone crystals, & meadow/snow flora.
+  let feat_seed = hash2d_u64(eff_params.seed ^ 0x43525953UL, key.cx, key.cz)
+  let mut rf = feat_seed
+  for i = 0; i < 1 + (feat_seed & 1UL).to_int(); i = i + 1 {
+    rf = hash3d_u64(rf, key.cx, 100 + i, key.cz)
+    let rx = 2 + ((rf >> 4) % 12UL).to_int()
+    let rz = 2 + ((rf >> 12) % 12UL).to_int()
+    let gy = top_solid_in_col(data, rx, rz)
+    if !is_spawn_raycast_corridor(key, rx, rz) && gy >= SURFACE_SEA_LEVEL && gy + 3 < CHUNK_H &&
+      get_blk(data, rx, gy + 1, rz) == BLOCK_AIR {
+      let g = get_blk(data, rx, gy, rz)
+      if !is_shrine_protected_block(g) && g != BLOCK_WOOD && g != BLOCK_LEAVES &&
+        g != BLOCK_SILVERPINE_LOG && g != BLOCK_SILVERPINE_LEAVES {
+        fill_col(data, rx, rz, gy + 1, gy + 1 + ((rf >> 20) & 1UL).to_int(), BLOCK_COBBLESTONE)
+      }
+    }
+  }
+
+  let spawn_c = key.cx == 3 && key.cz == 3
+  if spawn_c || ((feat_seed >> 2) & 1UL) == 1UL {
+    let px = if spawn_c { 13 } else { 2 + ((feat_seed >> 16) % 12UL).to_int() }
+    let pz = if spawn_c { 13 } else { 2 + ((feat_seed >> 24) % 12UL).to_int() }
+    let gy = top_solid_in_col(data, px, pz)
+    if !is_spawn_raycast_corridor(key, px, pz) && gy >= SURFACE_SEA_LEVEL && gy + 4 < CHUNK_H &&
+      !is_shrine_protected_block(get_blk(data, px, gy, pz)) &&
+      get_blk(data, px, gy + 1, pz) == BLOCK_AIR {
+      set_blk(data, px, gy + 1, pz, BLOCK_MARBLE)
+      set_blk(data, px, gy + 2, pz, BLOCK_TEARS_CRYSTAL)
+      if spawn_c || ((feat_seed >> 30) & 1UL) == 1UL {
+        set_blk(data, px, gy + 3, pz, BLOCK_LANTERN)
+      }
+    }
+  }
+
+  let mut ff = feat_seed ^ 0x464C4F57UL
+  for i = 0; i < 5; i = i + 1 {
+    ff = hash3d_u64(ff, key.cx, 200 + i, key.cz)
+    let fx = 1 + ((ff >> 4) % 14UL).to_int()
+    let fz = 1 + ((ff >> 12) % 14UL).to_int()
+    let gy = top_solid_in_col(data, fx, fz)
+    if !is_spawn_raycast_corridor(key, fx, fz) && gy >= SURFACE_SEA_LEVEL && gy + 1 < CHUNK_H &&
+      get_blk(data, fx, gy + 1, fz) == BLOCK_AIR {
+      let g = get_blk(data, fx, gy, fz)
+      if g == BLOCK_GRASS {
+        set_blk(data, fx, gy + 1, fz, if ((ff >> 20) & 1UL) == 0UL { BLOCK_MOONFLOWER } else { BLOCK_STARROOT })
+      } else if g == BLOCK_SNOW {
+        set_blk(data, fx, gy + 1, fz, BLOCK_STARROOT)
+      }
+    }
+  }
+
+  // 5e. Underground ore veins (Coal/Iron/Moonsteel) & Crystal Cavern Tears Crystals.
+  let (ox, oz) = key.block_origin()
+  let ore_seed = eff_params.seed ^ 0x4F524553UL
+  for y = 2; y <= 13; y = y + 1 {
+    for lz = 0; lz < CHUNK_D; lz = lz + 1 {
+      let iz = key.cz * CHUNK_D + lz
+      for lx = 0; lx < CHUNK_W; lx = lx + 1 {
+        let cid = get_blk(data, lx, y, lz)
+        let oh = hash3d_u64(ore_seed, key.cx * CHUNK_W + lx, y, iz)
+        if cid == BLOCK_STONE {
+          let rem = oh & 63UL
+          if rem <= 1UL {
+            set_blk(data, lx, y, lz, BLOCK_COAL_ORE)
+          } else if rem == 2UL {
+            set_blk(data, lx, y, lz, BLOCK_IRON_ORE)
+          } else if rem == 3UL && y <= 10 {
+            set_blk(data, lx, y, lz, BLOCK_MOONSTEEL_ORE)
+          }
+        } else if cid == BLOCK_AIR && y <= 10 && (oh & 31UL) == 7UL &&
+          get_blk(data, lx, y - 1, lz) == BLOCK_STONE &&
+          route_biome(eff_params.biomes, climate_at_v3(eff_params, ox + lx.to_int64(), y, oz + lz.to_int64())).0 == BIOME_ID_CRYSTAL_CAVERN {
+          set_blk(data, lx, y, lz, BLOCK_TEARS_CRYSTAL)
+        }
+      }
+    }
+  }
 }
 
 ///|

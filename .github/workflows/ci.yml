@@ -461,12 +461,22 @@ jobs:
       - name: Install Playwright and Chromium for site verification
         run: |
           set -euo pipefail
-          npm install -g playwright
+          npm install -g playwright@1.65.2
           npx playwright install --with-deps chromium
           echo "PLAYWRIGHT_MODULE_PATH=$(npm root -g)/playwright" >> "${GITHUB_ENV}"
 
       - name: Site and SelûneCraft verification
         run: ./bin/selune verify-site
+
+      - name: SelûneCraft v3 7-suite master QA gate (run_selunecraftqa.mjs --strict-clean)
+        run: |
+          set -euo pipefail
+          mkdir -p target/visual-qa/ci-run
+          node games/selunecraft/tests/run_selunecraftqa.mjs --self-test
+          node games/selunecraft/tests/run_selunecraftqa.mjs \
+            --strict-clean \
+            --no-write-canonical \
+            --artifacts-dir target/visual-qa/ci-run
 
   release-gate-summary:
     name: Formal Release Gate Summary (Zero-Skip Enforcement)

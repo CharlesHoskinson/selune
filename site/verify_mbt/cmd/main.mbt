@@ -149,6 +149,31 @@ fn main {
     "[PASS] Resolved \{lab_pages.length()} lab page(s): \{join_csv(lab_pages)}",
   )
 
+  let retired_in_manifest = @sv.find_retired_play_js(manifest.js_modules)
+  if !retired_in_manifest.is_empty() {
+    println(
+      "[FAIL] Retired hand-written play JS listed in manifest: \{join_csv(retired_in_manifest)}",
+    )
+    exit_process(1)
+    return
+  }
+  let retired_on_disk : Array[String] = []
+  for rel in @sv.retired_play_js_files {
+    if file_exists_rel(site_dir, rel) {
+      retired_on_disk.push(rel)
+    }
+  }
+  if !retired_on_disk.is_empty() {
+    println(
+      "[FAIL] Retired hand-written play JS present on disk: \{join_csv(retired_on_disk)}",
+    )
+    exit_process(1)
+    return
+  }
+  println(
+    "[PASS] Zero retired hand-written play JS files in manifest or on disk (\{@sv.retired_play_js_files.length()} checked)",
+  )
+
   let syntax_json = check_js_syntax_ffi(
     site_dir,
     @sv.encode_string_array_json(manifest.js_modules),

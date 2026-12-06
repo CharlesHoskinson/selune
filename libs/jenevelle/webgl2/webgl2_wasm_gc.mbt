@@ -17,6 +17,7 @@ pub struct BrowserWebGL2Port {
   priv mut disposed : Bool
   priv mut lost : Bool
   priv mut host_bridge : GlHostBridge?
+  priv mut bound_tex0_slot : Int
   priv stats : AllocStats
 }
 
@@ -36,6 +37,7 @@ pub fn BrowserWebGL2Port::new_headless(
     disposed: false,
     lost: false,
     host_bridge: None,
+    bound_tex0_slot: 0,
     stats: AllocStats::new(),
   }
 }
@@ -103,16 +105,19 @@ pub fn BrowserWebGL2Port::dispose_port(self : BrowserWebGL2Port) -> Unit {
   self.lost = true
   self.gl_handle = 0
   self.host_bridge = None
+  self.bound_tex0_slot = 0
 }
 
 ///|
 pub fn BrowserWebGL2Port::on_context_lost(self : BrowserWebGL2Port) -> Unit {
   self.lost = true
+  self.bound_tex0_slot = 0
 }
 
 ///|
 pub fn BrowserWebGL2Port::on_context_restored(self : BrowserWebGL2Port) -> Int {
   self.lost = false
+  self.bound_tex0_slot = 0
   self.ctx_gen = self.ctx_gen + 1
   self.ctx_gen
 }
@@ -953,6 +958,14 @@ pub fn BrowserWebGL2Port::begin_scene_pass(
 }
 
 ///|
+pub fn BrowserWebGL2Port::clear_depth(self : BrowserWebGL2Port) -> Unit {
+  match self.live_bridge() {
+    Ok(b) => (b.clear)(self.inst_id, self.gl_handle, 0x0100)
+    Err(_) => ()
+  }
+}
+
+///|
 pub fn BrowserWebGL2Port::set_depth_cull(
   self : BrowserWebGL2Port,
   depth_write : Bool,
@@ -1184,9 +1197,49 @@ pub fn BrowserWebGL2Port::bind_texture_unit(
       if tex.ctx_gen == self.ctx_gen {
         (b.active_texture)(self.inst_id, self.gl_handle, 0x84C0 + unit)
         (b.bind_texture)(self.inst_id, self.gl_handle, 0x0DE1, tex.slot)
+        if unit == 0 {
+          self.bound_tex0_slot = tex.slot
+        }
       }
     Err(_) => ()
   }
+}
+
+///|
+pub fn BrowserWebGL2Port::unbind_texture_unit(
+  self : BrowserWebGL2Port,
+  unit : Int,
+) -> Unit {
+  match self.live_bridge() {
+    Ok(b) => {
+      (b.active_texture)(self.inst_id, self.gl_handle, 0x84C0 + unit)
+      (b.bind_texture)(self.inst_id, self.gl_handle, 0x0DE1, 0)
+      if unit == 0 {
+        self.bound_tex0_slot = 0
+      }
+    }
+    Err(_) =>
+      if unit == 0 {
+        self.bound_tex0_slot = 0
+      }
+  }
+}
+
+///|
+pub fn BrowserWebGL2Port::has_bound_texture_2d(
+  self : BrowserWebGL2Port,
+  unit : Int,
+) -> Bool {
+  self.is_live() && unit == 0 && self.bound_tex0_slot > 0
+}
+
+///|
+pub fn BrowserWebGL2Port::program_has_active_uniform(
+  self : BrowserWebGL2Port,
+  prog : GpuHandle,
+  name : String,
+) -> Bool {
+  WebGL2Port::get_uniform_location(self, prog, name) is Ok(_)
 }
 
 ///|
@@ -1241,4 +1294,14 @@ pub fn BrowserWebGL2Port::set_blend_mode(
       }
     Err(_) => ()
   }
+}
+
+///|
+pub fn BrowserWebGL2Port::renderer_info(_self : BrowserWebGL2Port) -> String {
+  "headless"
+}
+
+///|
+pub fn BrowserWebGL2Port::last_gl_error(_self : BrowserWebGL2Port) -> Int {
+  0
 }

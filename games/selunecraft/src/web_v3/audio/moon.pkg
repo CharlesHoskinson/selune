@@ -1,6 +1,9 @@
 import {
   "hoskinson/jenevelle/webaudio" @webaudio,
   "hoskinson/selunecraft/src/audio_kernel" @audio_kernel,
+  "hoskinson/selunecraft/src/formal_kernels" @formal_kernels,
+  "hoskinson/selunecraft/src/web" @scweb,
+  "moonbitlang/core/json" @json,
   "moonbitlang/core/math",
 }
 

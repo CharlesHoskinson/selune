@@ -294,7 +294,7 @@ Testing, Hygiene & Formal Verification:
   halmos-lint [--json|--strict] <paths...>
                                 Pure-MoonBit Halmos prose & diagram-label linter (skills/halmos/lint_mbt)
   prove [--machine-int] [--jobs N] [--timeout SEC] [pkg|all]
-                                Run `moon prove` on crypto/cardano/queue/ledgerflow/selunecraft/all or a pkg
+                                Run `moon prove` on crypto/cardano/queue/coordinator/ledgerflow/selunecraft/all or a pkg
   formal <probe|dogfood|verify|cbmc>
                                 Run Lean 4 bv_decide + LLVM-IR CT (Z3/cvc5) + CBMC formal bridge CLI
   tribble [args...]             Run multi-layer Tribble fuzzing stack (C11, MoonBit, WASM; alias: fuzz)
@@ -324,6 +324,8 @@ Platform & Agent Tools (100% Pure MoonBit):
   adapter <subcmd> [args...]    Validate/list/resolve Language & Library adapters (libs/adapter)
   wiki <subcmd> [args...]       Query, lint, inspect SIM, or tail logs in llm-wiki/ (wiki-tool)
   warden <subcmd> [args...]     Persistent Warden process watcher (init|tick|gate|status|brief; alias: watch)
+  coordinator <subcmd> [args...]
+                                Pure-MoonBit typed Coordinator CLI (init|lint|status|backfill|audit; alias: coord)
 
 Documentation & Interactive Demos:
   docs [port]                   Serve documentation website locally (default: 127.0.0.1:8780)
@@ -342,6 +344,8 @@ Examples:
   ./bin/selune mars check mars-next/examples/token_escrow/obligations.mars --fresh
   ./bin/selune mars self-test
   ./bin/selune prove --machine-int --jobs 4 --timeout 15 selunecraft
+  ./bin/selune prove coordinator
+  ./bin/selune coordinator init --run-id selune-run-001
   ./bin/selune formal probe --json
   ./bin/selune formal cbmc
   ./bin/selune tribble smoke
@@ -1426,7 +1430,8 @@ Usage: selune prove [OPTIONS] [pkg|all]...
 Runs `moon prove` on:
   - No argument:   `libs/queue/proofs`, `beta-app/ledgerflow/packages/ledger/kernel`, and `games/selunecraft/src/survival/kernel`
   - `all`:         every proof package across proofs/, libs/, beta-app/, benchmark/, llm-wiki/, site/, and games/selunecraft/
-  - Shorthands:    `crypto`, `cardano`, `queue`, `ledgerflow`, `selunecraft`, `cells`, `jenevelle`, `dreamscape`, `hello`
+  - Shorthands:    `crypto`, `cardano`, `queue`, `coordinator`, `ledgerflow`, `selunecraft`, `cells`, `jenevelle`, `dreamscape`, `hello`
+                   (`coordinator` runs both default and `--machine-int` preludes unless `--machine-int` is explicit)
   - Any path:      relative to repo root or cwd (auto-locates enclosing moon.mod)
 
 Options:
@@ -1553,6 +1558,7 @@ EOF
       crypto-kernels)       raw_target="libs/crypto_proof_kernels" ;;
       cardano)              raw_target="proofs/cardano" ;;
       queue)                raw_target="libs/queue/proofs" ;;
+      coordinator|coord)    raw_target="libs/coordinator/proofs" ;;
       cells)                raw_target="libs/cells/proofs" ;;
       jenevelle)            raw_target="libs/jenevelle/proofs" ;;
       dreamscape|ramdisk)   raw_target="libs/ramdisk/proofs" ;;
@@ -1675,6 +1681,7 @@ EOF
             "libs/crypto_wasm_signer/prove_kernels" \
             "proofs/cardano" \
             "libs/queue/proofs" \
+            "libs/coordinator/proofs" \
             "libs/cells/proofs" \
             "libs/jenevelle/proofs" \
             "libs/ramdisk/proofs" \
@@ -1696,6 +1703,12 @@ EOF
         crypto-kernels)       expanded_targets+=("libs/crypto_proof_kernels") ;;
         cardano)              expanded_targets+=("proofs/cardano") ;;
         queue)                expanded_targets+=("libs/queue/proofs") ;;
+        coordinator|coord)
+          expanded_targets+=("libs/coordinator/proofs")
+          if [ "$machine_int" -eq 0 ]; then
+            expanded_targets+=("machine-int:libs/coordinator/proofs")
+          fi
+          ;;
         cells)                expanded_targets+=("libs/cells/proofs") ;;
         jenevelle)            expanded_targets+=("libs/jenevelle/proofs") ;;
         dreamscape|ramdisk)   expanded_targets+=("libs/ramdisk/proofs") ;;
@@ -1719,7 +1732,22 @@ EOF
   local t
   for t in "${expanded_targets[@]}"; do
     local t_rc=0
-    prove_target_path "$t" "${prove_opts[@]}" || t_rc=$?
+    if [[ "$t" == machine-int:* ]]; then
+      local mi_target="${t#machine-int:}"
+      local mi_prelude="${MOON_HOME:-$HOME/.moon}/lib/prelude_proof_machine_int"
+      if [ ! -d "$mi_prelude" ]; then
+        echo "[selune] ERROR: Machine-int proof prelude not found at: $mi_prelude" >&2
+        t_rc=1
+      else
+        info "Using machine-int proof prelude: $mi_prelude"
+        (
+          export MOON_PROVE_PRELUDE_OVERRIDE="$mi_prelude"
+          prove_target_path "$mi_target" "${prove_opts[@]}"
+        ) || t_rc=$?
+      fi
+    else
+      prove_target_path "$t" "${prove_opts[@]}" || t_rc=$?
+    fi
     if [ "$t_rc" -eq 0 ]; then
       passed=$((passed + 1))
     else
@@ -1898,7 +1926,10 @@ EOF
 
 cmd_warden() {
   local mod_dir="$REPO_ROOT/libs/warden"
-  local bin="$mod_dir/_build/native/release/build/cmd/selune_warden/selune_warden.exe"
+  local bin="$mod_dir/_build/native/release/build/hoskinson/selune_warden/cmd/selune_warden/selune_warden.exe"
+  if [ ! -f "$mod_dir/moon.work" ] && [ -x "$mod_dir/_build/native/release/build/cmd/selune_warden/selune_warden.exe" ]; then
+    bin="$mod_dir/_build/native/release/build/cmd/selune_warden/selune_warden.exe"
+  fi
   ensure_mbt_native_bin "$mod_dir" "$bin" "cmd/selune_warden" "${SELUNE_REBUILD_WARDEN:-0}"
   bin="$RESOLVED_MBT_BIN"
   if [ $# -eq 0 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ "$1" = "help" ]; then
@@ -1918,6 +1949,17 @@ cmd_warden() {
     exec "$bin" "$sub" --root "$REPO_ROOT" "$@"
   fi
   exec "$bin" "$sub" "$@"
+}
+
+cmd_coordinator() {
+  local mod_dir="$REPO_ROOT/libs/coordinator"
+  local bin="$mod_dir/_build/native/release/build/cmd/cmd.exe"
+  ensure_mbt_native_bin "$mod_dir" "$bin" "cmd" "${SELUNE_REBUILD_COORDINATOR:-0}"
+  bin="$RESOLVED_MBT_BIN"
+  if [ $# -eq 0 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ "$1" = "help" ]; then
+    exec "$bin" --help
+  fi
+  exec "$bin" "$@"
 }
 
 cmd_formal() {
@@ -3926,6 +3968,7 @@ case "$SUBCMD" in
   mars)                cmd_mars "$@" ;;
   wiki)                cmd_wiki "$@" ;;
   warden|watch)        cmd_warden "$@" ;;
+  coordinator|coord)   cmd_coordinator "$@" ;;
   formal)              cmd_formal "$@" ;;
   tribble|fuzz)        cmd_tribble "$@" ;;
   prove)               cmd_prove "$@" ;;

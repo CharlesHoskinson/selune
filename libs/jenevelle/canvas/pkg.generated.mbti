@@ -24,19 +24,37 @@ pub fn floor_div_i64(Int64, Int64) -> Int64
 
 pub fn floor_mod_i64(Int64, Int64) -> Int64
 
+pub fn host_active_element_id() -> String
+
+pub fn host_active_element_in_hud(String) -> Bool
+
+pub fn host_active_element_is_editable() -> Bool
+
 pub fn host_bind_api_method(String, String, String) -> Unit
 
 pub fn host_bind_window_getter(String, String, String) -> Unit
 
+pub fn host_blur_active_button(String) -> Unit
+
+pub fn host_call_mbt_async(String, String, (Bool, String) -> Unit) -> Unit
+
+pub fn host_capture_canvas_png_data_url(String) -> String
+
+pub fn host_capture_canvas_png_download(String, String) -> Bool
+
 pub fn host_clear_interval(Int32) -> Unit
 
 pub fn host_clear_timeout(Int32) -> Unit
+
+pub fn host_cpu_cores() -> Int32
 
 pub fn host_download_text(String, String) -> Unit
 
 pub fn host_el_append_child(String, String, String, String, String) -> Unit
 
 pub fn host_el_clear_children(String) -> Unit
+
+pub fn host_el_focus(String) -> Unit
 
 pub fn host_el_get_checked(String) -> Bool
 
@@ -54,9 +72,17 @@ pub fn host_el_set_disabled(String, Bool) -> Unit
 
 pub fn host_el_set_hidden(String, Bool) -> Unit
 
+pub fn host_el_set_pixel_icon(String, Bytes, Int32, Int32) -> Unit
+
+pub fn host_el_set_style_prop(String, String, String) -> Unit
+
+pub fn host_el_set_svg_markup(String, String) -> Unit
+
 pub fn host_el_set_text(String, String) -> Unit
 
 pub fn host_el_set_value(String, String) -> Unit
+
+pub fn host_exit_pointer_lock() -> Bool
 
 pub fn host_expose_runtime_bridge(String, () -> Bool, (Bool) -> Bool, () -> String, () -> Double, () -> Double, (Int32) -> Int32, (Int32, Int32) -> Bool, () -> Int32, () -> Int32, (Int32, Int32, (Bool, Double, Bytes) -> Unit) -> Unit, ((Int32) -> Unit) -> Unit, (String, String) -> String) -> Unit
 
@@ -64,7 +90,23 @@ pub fn host_fetch_bytes(String, (Bool, Bytes) -> Unit) -> Unit
 
 pub fn host_fetch_text(String, (Bool, String) -> Unit) -> Unit
 
+pub fn host_has_focus() -> Bool
+
+pub fn host_heap_limit_kib() -> Int32
+
+pub fn host_heap_total_kib() -> Int32
+
+pub fn host_heap_used_kib() -> Int32
+
 pub fn host_is_browser() -> Bool
+
+pub fn host_is_doc_hidden() -> Bool
+
+pub fn host_is_linux_platform() -> Bool
+
+pub fn host_is_pointer_locked(String) -> Bool
+
+pub fn host_is_wasm_gc_preview() -> Bool
 
 pub fn host_now_ms() -> Double
 
@@ -80,29 +122,69 @@ pub fn host_on_click_selector(String, String, (String, String) -> Unit) -> Unit
 
 pub fn host_on_file_import(String, (String) -> Unit) -> Unit
 
+pub fn host_on_focusin(() -> Unit) -> Unit
+
+pub fn host_on_focusout((Bool) -> Unit) -> Unit
+
 pub fn host_on_input(String, (String) -> Unit) -> Unit
 
 pub fn host_on_key_down((String) -> Unit) -> Unit
 
+pub fn host_on_key_down_capture((String, Bool, Bool, Bool, Bool) -> Bool) -> Unit
+
+pub fn host_on_key_down_ex((String, Bool, Bool, Bool, Bool) -> Bool) -> Unit
+
 pub fn host_on_key_up((String) -> Unit) -> Unit
+
+pub fn host_on_lost_pointer_capture(String, (Int32) -> Unit) -> Unit
+
+pub fn host_on_pagehide(() -> Unit) -> Unit
+
+pub fn host_on_parent_exit_request((String, Bool) -> Unit) -> Unit
+
+pub fn host_on_pointer_cancel((Int32) -> Unit) -> Unit
 
 pub fn host_on_pointer_down(String, (Int32, Double, Double) -> Unit) -> Unit
 
+pub fn host_on_pointer_down_full(String, (Int32, Int32, Int32, Double, Double, Bool, Bool) -> Unit) -> Unit
+
 pub fn host_on_pointer_lock_change(String, (Bool) -> Unit) -> Unit
+
+pub fn host_on_pointer_lock_error(() -> Unit) -> Unit
 
 pub fn host_on_pointer_move(String, (Double, Double, Double, Double, Bool) -> Unit) -> Unit
 
+pub fn host_on_pointer_move_full(String, (Int32, Int32, Double, Double, Double, Double, Bool, Bool) -> Unit) -> Unit
+
 pub fn host_on_pointer_up(() -> Unit) -> Unit
+
+pub fn host_on_pointer_up_full((Int32, Int32, Bool) -> Unit) -> Unit
 
 pub fn host_on_resize((Int32, Int32, Double) -> Unit) -> Unit
 
+pub fn host_on_visibility_change((Bool) -> Unit) -> Unit
+
 pub fn host_on_wheel((Double) -> Unit) -> Unit
+
+pub fn host_page_info_json() -> String
 
 pub fn host_perf_now_ms() -> Double
 
+pub fn host_post_parent_exit_ready(String, String, Bool, Int32, String) -> Unit
+
 pub fn host_query_param(String) -> String
 
+pub fn host_queue_microtask(() -> Unit) -> Unit
+
+pub fn host_release_pointer_capture(String, Int32) -> Unit
+
+pub fn host_request_pointer_lock_opts(String, Bool, () -> Unit, (String) -> Unit) -> Int32
+
+pub fn host_save_debug_snap_payload(String, String, String, (String) -> Unit) -> Unit
+
 pub fn host_set_interval(Int32, () -> Unit) -> Int32
+
+pub fn host_set_pointer_capture(String, Int32) -> Bool
 
 pub fn host_set_timeout(Int32, () -> Unit) -> Int32
 
@@ -115,6 +197,8 @@ pub fn host_storage_set_checked(String, String) -> Bool
 pub fn host_trigger_click(String) -> Unit
 
 pub fn host_update_render_stats(Int32, Int32, Int32, Bool, Int32) -> Unit
+
+pub fn host_user_activation_active() -> Bool
 
 pub fn host_window_dpr() -> Double
 

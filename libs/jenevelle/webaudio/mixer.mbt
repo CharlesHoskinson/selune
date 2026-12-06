@@ -217,7 +217,7 @@ priv struct ActiveVoiceRecord {
 ///|
 priv struct AmbientBedRecord {
   handle : VoiceNodeHandle
-  base_gain : Double
+  mut base_gain : Double
   mut settled : Bool
 }
 
@@ -323,6 +323,26 @@ pub fn[P : WebAudioPort] WebAudioMixer::current_time_sec(
 }
 
 ///|
+pub fn[P : WebAudioPort] WebAudioMixer::context_state_name(
+  self : WebAudioMixer[P],
+) -> String {
+  match self.ctx {
+    Some(ctx) => self.port.context_state_name(ctx)
+    None => if self.phase == Disposed || self.phase == Closed { "closed" } else { "uninitialized" }
+  }
+}
+
+///|
+pub fn[P : WebAudioPort] WebAudioMixer::fetch_text(
+  self : WebAudioMixer[P],
+  url : String,
+  timeout_ms : Int,
+  on_done : (Result[String, AudioError]) -> Unit,
+) -> AbortHandle {
+  self.port.fetch_text(url, timeout_ms, on_done)
+}
+
+///|
 pub fn[P] WebAudioMixer::live_sfx_volume(self : WebAudioMixer[P]) -> Double {
   self.live_sfx_volume
 }
@@ -353,6 +373,47 @@ pub fn[P : WebAudioPort] WebAudioMixer::set_live_sfx_volume(
       let scaled = clamp_d(v.base_gain * v_scale, 0.0, MAX_RUNTIME_TRIM)
       let _ = self.port.set_voice_gain(ctx, v.handle, scaled, now_sec)
     }
+  }
+}
+
+///|
+pub fn[P] WebAudioMixer::has_ambient_bed(
+  self : WebAudioMixer[P],
+  bed_slot : String,
+) -> Bool {
+  match self.ambient_beds.get(bed_slot) {
+    Some(bed) => !bed.settled
+    None => false
+  }
+}
+
+///|
+/// Updates the base gain of one running ambient bed and immediately pushes the
+/// scaled level (`base_gain * live_ambient_volume`) to its host GainNode.
+pub fn[P : WebAudioPort] WebAudioMixer::set_ambient_bed_gain(
+  self : WebAudioMixer[P],
+  bed_slot : String,
+  base_gain : Double,
+) -> Bool {
+  let clamped = clamp_d(base_gain, 0.0, MAX_RUNTIME_TRIM)
+  match self.ambient_beds.get(bed_slot) {
+    Some(bed) if !bed.settled => {
+      bed.base_gain = clamped
+      match self.ctx {
+        Some(ctx) if self.phase == Running => {
+          let scaled = clamp_d(
+            clamped * self.live_ambient_volume,
+            0.0,
+            MAX_RUNTIME_TRIM,
+          )
+          let now_sec = self.port.current_time_sec(ctx)
+          let _ = self.port.set_voice_gain(ctx, bed.handle, scaled, now_sec)
+        }
+        _ => ()
+      }
+      true
+    }
+    _ => false
   }
 }
 
@@ -1404,9 +1465,13 @@ pub struct OstCrossfadeDirector[M] {
   priv mut active_track : String
   priv mut outgoing_slot : MediaDeckSlot?
   priv mut fade_start_sec : Double
+  /// Length of the crossfade in flight, and of the next one (one-shot, then the default).
+  priv mut fade_duration_sec : Double
+  priv mut next_fade_duration_sec : Double
   priv mut fade_active : Bool
   priv mut base_volume : Double
   priv mut active_load : AbortHandle?
+  priv mut switch_seq : Int
 }
 
 ///|
@@ -1421,6 +1486,59 @@ pub fn[M] OstCrossfadeDirector::active_track(
   self : OstCrossfadeDirector[M],
 ) -> String {
   self.active_track
+}
+
+///|
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::is_active_deck_playing(
+  self : OstCrossfadeDirector[M],
+) -> Bool {
+  if self.active_track.length() == 0 {
+    return false
+  }
+  match self.handle_for_slot(self.active_slot) {
+    Some(h) => self.port.deck_is_playing(h)
+    None => false
+  }
+}
+
+///|
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::active_deck_time_sec(
+  self : OstCrossfadeDirector[M],
+) -> Double {
+  match self.handle_for_slot(self.active_slot) {
+    Some(h) => self.port.deck_current_time(h)
+    None => 0.0
+  }
+}
+
+///|
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::live_deck_voices(
+  self : OstCrossfadeDirector[M],
+) -> Int {
+  self.port.live_deck_voices()
+}
+
+///|
+pub fn[M : MediaDeckPort] OstCrossfadeDirector::stop_all(
+  self : OstCrossfadeDirector[M],
+) -> Unit {
+  self.switch_seq = self.switch_seq + 1
+  match self.active_load {
+    Some(a) => a.abort()
+    None => ()
+  }
+  self.active_load = None
+  match self.deck_a {
+    Some(h) => self.port.stop_deck(h)
+    None => ()
+  }
+  match self.deck_b {
+    Some(h) => self.port.stop_deck(h)
+    None => ()
+  }
+  self.outgoing_slot = None
+  self.active_track = ""
+  self.fade_active = false
 }
 
 ///|
@@ -1457,9 +1575,12 @@ pub fn[M] OstCrossfadeDirector::new(
     active_track: "",
     outgoing_slot: None,
     fade_start_sec: 0.0,
+    fade_duration_sec: OST_CROSSFADE_DURATION_SEC,
+    next_fade_duration_sec: OST_CROSSFADE_DURATION_SEC,
     fade_active: false,
     base_volume: clamp_d(base_volume, 0.0, 1.0),
     active_load: None,
+    switch_seq: 0,
   }
 }
 
@@ -1503,6 +1624,34 @@ fn other_deck_slot(slot : MediaDeckSlot) -> MediaDeckSlot {
 }
 
 ///|
+/// Sets the length of the next crossfade only (0.35 s to 12 s). The one after it is
+/// `OST_CROSSFADE_DURATION_SEC` again. Non-finite input is ignored.
+pub fn[M] OstCrossfadeDirector::set_next_crossfade_sec(
+  self : OstCrossfadeDirector[M],
+  sec : Double,
+) -> Unit {
+  if sec == sec {
+    self.next_fade_duration_sec = clamp_d(sec, 0.35, 12.0)
+  }
+}
+
+///|
+/// Length of the crossfade the next `switch_track` will use.
+pub fn[M] OstCrossfadeDirector::next_crossfade_sec(
+  self : OstCrossfadeDirector[M],
+) -> Double {
+  self.next_fade_duration_sec
+}
+
+///|
+/// Length of the crossfade in flight (or of the last one).
+pub fn[M] OstCrossfadeDirector::crossfade_sec(
+  self : OstCrossfadeDirector[M],
+) -> Double {
+  self.fade_duration_sec
+}
+
+///|
 /// Starts or crossfades to `track_id` on the standby HTMLMediaElement deck over
 /// `4.0` seconds (`4,000` ms) using equal-power cosine/sine curves (`SWB3-078`).
 pub fn[M : MediaDeckPort] OstCrossfadeDirector::switch_track(
@@ -1517,7 +1666,11 @@ pub fn[M : MediaDeckPort] OstCrossfadeDirector::switch_track(
     Some(prev) => prev.abort()
     None => ()
   }
-  let had_active = self.active_track.length() > 0
+  self.switch_seq = self.switch_seq + 1
+  let my_seq = self.switch_seq
+  let fade_sec = self.next_fade_duration_sec
+  self.next_fade_duration_sec = OST_CROSSFADE_DURATION_SEC
+  let had_active = self.active_track.length() > 0 && self.is_active_deck_playing()
   let target_slot = if had_active {
     other_deck_slot(self.active_slot)
   } else {
@@ -1539,6 +1692,15 @@ pub fn[M : MediaDeckPort] OstCrossfadeDirector::switch_track(
     looping,
     init_gain,
     fn(res) {
+      if my_seq != self.switch_seq {
+        // Stale load resolved after a newer track superseded it (`F6c`):
+        // stop the stale deck unless it is currently playing the active slot.
+        if self.active_slot != target_slot || self.active_track.length() == 0 {
+          self.port.stop_deck(target_deck)
+        }
+        on_ready(Err(MediaDeckError("stale_attempt")))
+        return
+      }
       match res {
         Ok(_) => {
           if had_active {
@@ -1546,6 +1708,7 @@ pub fn[M : MediaDeckPort] OstCrossfadeDirector::switch_track(
             self.active_slot = target_slot
             self.active_track = track_id
             self.fade_start_sec = now_sec
+            self.fade_duration_sec = fade_sec
             self.fade_active = true
             let _ = self.tick(now_sec)
           } else {
@@ -1590,7 +1753,7 @@ pub fn[M : MediaDeckPort] OstCrossfadeDirector::tick(
     }
   }
   let progress = clamp_d(
-    (now_sec - self.fade_start_sec) / OST_CROSSFADE_DURATION_SEC,
+    (now_sec - self.fade_start_sec) / self.fade_duration_sec,
     0.0,
     1.0,
   )

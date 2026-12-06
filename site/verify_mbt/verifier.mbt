@@ -20,9 +20,27 @@ pub let doc_pages : Array[String] = [
 
 ///|
 pub let js_modules : Array[String] = [
-  "js/site.js", "data/catalog.js", "play/atlas.js", "play/audio.js", "play/webgl.js",
-  "play/main.js", "play/selunecraft_mbt.mjs",
+  "js/site.js", "data/catalog.js", "play/selunecraft_app_mbt.mjs", "play/selunecraft_worker_mbt.mjs",
+  "play/selunecraft_loader_v3.mjs", "play/selune_wasm_gc_bridge_v3.mjs", "play/selunecraft_mbt.mjs",
 ]
+
+///|
+pub let retired_play_js_files : Array[String] = [
+  "play/atlas.js", "play/audio.js", "play/webgl.js", "play/main.js", "play/ui.js",
+  "play/opfs_regions.js", "play/gen_worker.js",
+]
+
+///|
+/// Return any retired hand-written SelûneCraft JS paths present in `entries`.
+pub fn find_retired_play_js(entries : Array[String]) -> Array[String] {
+  let hits : Array[String] = []
+  for item in entries {
+    if contains_str(retired_play_js_files, item) && !contains_str(hits, item) {
+      hits.push(item)
+    }
+  }
+  hits
+}
 
 ///|
 pub let required_assets : Array[String] = [
@@ -33,7 +51,8 @@ pub let required_assets : Array[String] = [
   "assets/five-pillars-01-five-pillars-intersection.png", "assets/five-pillars-02-change-lifecycle-architecture.png",
   "assets/five-pillars-03-assurance-and-identity-prism.png", "assets/five-pillars-04-trust-boundary-matrix.png",
   "assets/selunecraft-logo.png", "assets/selunecraft-icon.png", "play/index.html",
-  "play/selunecraft_mbt.mjs",
+  "play/index_wasm_gc.html", "play/selunecraft_app_mbt.mjs", "play/selunecraft_worker_mbt.mjs",
+  "play/selunecraft_loader_v3.mjs", "play/selune_wasm_gc_bridge_v3.mjs", "play/selunecraft_mbt.mjs",
 ]
 
 ///|

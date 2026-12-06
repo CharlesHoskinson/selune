@@ -1,0 +1,8 @@
+=== collect 2026-12-06T01:09:04.720091419Z | commit=fe4b7420df0011ed326aa16d2227319a30d3c656 | scope=window_git_snapshot | since=2026-12-02T23:44:31.050698764Z | until=2026-12-03T23:44:31.050698764Z | window_commits=71 ===
+moon_manifest_syntax_errors=0
+
+=== collect 2026-12-06T01:09:04.720091419Z | commit=fe4b7420df0011ed326aa16d2227319a30d3c656 | scope=window_git_snapshot | since=2026-12-02T23:44:31.050698764Z | until=2026-12-03T23:44:31.050698764Z | window_commits=71 ===
+veil_mc_unbounded_oom=0
+
+=== collect 2026-12-06T01:09:04.720091419Z | commit=fe4b7420df0011ed326aa16d2227319a30d3c656 | scope=window_git_snapshot | since=2026-12-02T23:44:31.050698764Z | until=2026-12-03T23:44:31.050698764Z | window_commits=71 ===
+wcag_contrast_failures=0

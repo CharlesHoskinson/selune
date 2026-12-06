@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'" />
   <title>SelûneCraft v3 — MoonBit 1.0 RC1 Survival &amp; Creative Voxel Engine</title>
   <link rel="icon" type="image/png" href="../assets/selunecraft-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261205v3" />
+  <link rel="stylesheet" href="./styles.css?v=600949ea" />
 </head>
 <body>
   <canvas id="gl-canvas" tabindex="-1" aria-label="SelûneCraft v3 3D Voxel Viewport"></canvas>
@@ -75,6 +75,7 @@
       <span class="lbl">MODE</span><span id="hud-mode" class="val val-silverfire">SURVIVAL</span>
       <span class="lbl">SKY</span><span id="hud-sky" class="val">DAY</span>
       <span class="lbl">MOON</span><span id="hud-lunar" class="val hud-lunar-val"><span id="hud-lunar-icon" class="lunar-glyph" aria-hidden="true"></span><span id="hud-lunar-name">Waxing Crescent</span></span>
+      <span class="lbl">BIOME</span><span id="hud-biome" class="val">Moonmeadow</span>
       <span class="lbl">SEED</span><span id="hud-seed" class="val">42</span>
     </div>
   </aside>
@@ -89,6 +90,10 @@
       <button id="btn-bench" class="hud-pill hud-pill-accent" type="button" title="Toggle Real-Time Benchmark &amp; Telemetry Drawer (B)">
         <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13h12M4 11V7M8 11V4M12 11V6" /></svg>
         <span>Bench</span> <kbd>B</kbd>
+      </button>
+      <button id="btn-perf-menu" class="hud-pill hud-pill-accent" type="button" title="Open Live Performance Stats &amp; 300-Frame Benchmark Menu (F3)">
+        <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 8l3-3M8 4v1" /></svg>
+        <span>Perf</span> <kbd>F3</kbd>
       </button>
       <button id="btn-time" class="hud-pill" type="button" title="Toggle Day / Astral Midnight (T)">
         <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 10.5A5 5 0 0 1 5.5 4.5a5 5 0 1 0 6 6z" /></svg>
@@ -112,6 +117,10 @@
       <button id="btn-mute" class="hud-pill" type="button" title="Mute / Unmute Studio Audio (M)">
         <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6h3l4-3v10l-4-3H3zM12.5 5.5a3.5 3.5 0 0 1 0 5" /></svg>
         <span id="btn-mute-label">Audio</span> <kbd>M</kbd>
+      </button>
+      <button id="btn-debug-snap" class="hud-pill" type="button" title="Save debug screenshot PNG + full state JSON (F9)">
+        <svg class="btn-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="4.5" width="12" height="8.5" rx="1.5" /><circle cx="8" cy="8.8" r="2.4" /><path d="M6 4.5l.8-1.5h2.4l.8 1.5" /></svg>
+        <span>Snap</span> <kbd>F9</kbd>
       </button>
     </div>
     <div class="target-strip">
@@ -296,6 +305,48 @@
     <span id="cursor-stack-count" class="slot-count"></span>
   </div>
 
+  <!-- Live Performance Stats & 300-Frame Benchmark Panel (F3) -->
+  <aside id="screen-perf" class="perf-panel hidden" role="region" aria-label="Performance Stats and Benchmark">
+    <header class="perf-header">
+      <div class="perf-title-group">
+        <h2 class="perf-title">PERFORMANCE &amp; BENCHMARK</h2>
+        <span id="perf-profile" class="perf-badge">Pure MoonBit JS</span>
+      </div>
+      <button id="btn-perf-close" class="screen-close" type="button" aria-label="Close performance menu">&times;</button>
+    </header>
+    <div class="perf-sections">
+      <div class="perf-section">
+        <div class="perf-section-title">FPS &amp; Frame Pacing</div>
+        <div class="perf-row"><span>Live / Avg / 1% Low</span><strong id="perf-fps-summary">-- / -- / --</strong></div>
+        <div class="perf-row"><span>Frame ms (avg / p95 / p99)</span><strong id="perf-ft-summary">-- / -- / --</strong></div>
+        <div class="perf-row"><span>Total Frames Rendered</span><strong id="perf-total-frames">0</strong></div>
+      </div>
+      <div class="perf-section">
+        <div class="perf-section-title">CPU &amp; Workers</div>
+        <div class="perf-row"><span>Sim (mc_step) / Render (GL)</span><strong id="perf-cpu-times">-- ms / -- ms</strong></div>
+        <div class="perf-row"><span>Logical CPU Cores</span><strong id="perf-cpu-cores">--</strong></div>
+        <div class="perf-row"><span>Workers (act / done / fb)</span><strong id="perf-worker-stats">0 / 0 / 0</strong></div>
+      </div>
+      <div class="perf-section">
+        <div class="perf-section-title">GPU &amp; Scene</div>
+        <div class="perf-row"><span>WebGL2 Renderer</span><strong id="perf-gpu-info" class="perf-mono-wrap">--</strong></div>
+        <div class="perf-row"><span>Draws / Subchunks / Quads</span><strong id="perf-gpu-draws">0 / 0 / 0</strong></div>
+        <div class="perf-row"><span>GLB Assets / Viewport / Err</span><strong id="perf-gpu-glbs">0/59 &middot; -- &middot; 0</strong></div>
+      </div>
+      <div class="perf-section">
+        <div class="perf-section-title">Memory &amp; Storage</div>
+        <div class="perf-row"><span>JS Heap (used / tot / lim)</span><strong id="perf-mem-heap">n/a</strong></div>
+        <div class="perf-row"><span>StagingArena / Frame Allocs</span><strong id="perf-mem-arena">2048 KiB &middot; 0 (clean)</strong></div>
+        <div class="perf-row"><span>Authority / Pending / Conf</span><strong id="perf-storage-auth">-- / 0 / 0</strong></div>
+      </div>
+    </div>
+    <div class="perf-bench-bar">
+      <button id="btn-perf-run-bench" class="btn-primary" type="button">Run 300-Frame Benchmark</button>
+      <span id="perf-bench-status" class="perf-bench-status">Idle</span>
+    </div>
+    <pre id="perf-bench-result" class="perf-bench-result">Press "Run 300-Frame Benchmark" to measure 300 live frames.</pre>
+  </aside>
+
   <!-- Death Screen Overlay (SC2-004) -->
   <div id="screen-death" class="death-overlay hidden" role="alertdialog" aria-modal="true" aria-label="You Died">
     <div class="death-card">
@@ -323,168 +374,175 @@
   <!-- World Creation / Esc Pause & Settings Overlay -->
   <div id="title-overlay" class="title-overlay">
     <div class="title-card">
-      <img
-        class="title-logo"
-        src="../assets/selunecraft-v2-keyart.png"
-        alt="SelûneCraft v3 — Moonstone Shrine &amp; Astral Biomes"
-        width="360"
-        height="240"
-        decoding="async"
-      />
-
-      <h1 id="overlay-heading" class="title-heading">SELÛNECRAFT v3</h1>
-      <p class="title-sub">
-        MoonBit 1.0 RC1 Survival &amp; Creative Engine &middot; Jenevelle v3 WebGL2 &middot; Spatial Audio
-      </p>
-
-      <!-- World Creation Panel (4 Seed Presets + Survival/Creative + Moonmeadow/Astral) -->
-      <div id="world-create-panel" class="world-create-panel">
-        <div class="seed-presets" role="group" aria-label="Seed Presets">
-          <button class="preset-pill active" type="button" data-seed-preset="42" data-preset-name="Shrine Vista">
-            <img class="preset-thumb" src="../assets/biome-moonmeadow.png" alt="Shrine Vista — Moonmeadow" width="1536" height="1024" decoding="async" />
-            <span class="preset-caption"><span>Shrine Vista</span><small>42</small></span>
-          </button>
-          <button class="preset-pill" type="button" data-seed-preset="1337" data-preset-name="Highland Ridge">
-            <img class="preset-thumb" src="../assets/biome-silverpine.png" alt="Highland Ridge — Silverpine Highlands" width="1536" height="1024" decoding="async" />
-            <span class="preset-caption"><span>Highland Ridge</span><small>1337</small></span>
-          </button>
-          <button class="preset-pill" type="button" data-seed-preset="777" data-preset-name="Canyon Depths">
-            <img class="preset-thumb" src="../assets/biome-starlight-canyon.png" alt="Canyon Depths — Starlight Canyon" width="1536" height="1024" decoding="async" />
-            <span class="preset-caption"><span>Canyon Depths</span><small>777</small></span>
-          </button>
-          <button class="preset-pill" type="button" id="btn-preset-random" data-seed-preset="random" data-preset-name="Random">
-            <img class="preset-thumb" src="../assets/selunecraft-v2-keyart.png" alt="Random SelûneCraft World" width="1536" height="1024" decoding="async" />
-            <span class="preset-caption"><span>Random</span><small>RNG</small></span>
-          </button>
+      <div class="title-header-bar">
+        <img
+          class="title-logo"
+          src="../assets/selunecraft-v2-keyart.png"
+          alt="SelûneCraft v3 — Moonstone Shrine &amp; Astral Biomes"
+          width="360"
+          height="240"
+          decoding="async"
+        />
+        <div class="title-header-text">
+          <h1 id="overlay-heading" class="title-heading">SELÛNECRAFT v3</h1>
+          <p class="title-sub">
+            MoonBit 1.0 RC1 Survival &amp; Creative Engine &middot; Jenevelle v3 WebGL2 &middot; Spatial Audio
+          </p>
         </div>
+      </div>
 
-        <div class="mode-toggle-row">
-          <div class="segmented" role="radiogroup" aria-label="Game Mode">
-            <button type="button" class="seg-btn active" id="mode-survival-btn" data-game-mode="survival" aria-pressed="true">Survival</button>
-            <button type="button" class="seg-btn" id="mode-creative-btn" data-game-mode="creative" aria-pressed="false">Creative</button>
+      <div class="title-col-left">
+        <!-- World Creation Panel (4 Seed Presets + Survival/Creative + Moonmeadow/Astral) -->
+        <div id="world-create-panel" class="world-create-panel">
+          <div class="seed-presets" role="group" aria-label="Seed Presets">
+            <button class="preset-pill active" type="button" data-seed-preset="42" data-preset-name="Shrine Vista">
+              <img class="preset-thumb" src="../assets/biome-moonmeadow.png" alt="Shrine Vista — Moonmeadow" width="1536" height="1024" decoding="async" />
+              <span class="preset-caption"><span>Shrine Vista</span><small>42</small></span>
+            </button>
+            <button class="preset-pill" type="button" data-seed-preset="1337" data-preset-name="Highland Ridge">
+              <img class="preset-thumb" src="../assets/biome-silverpine.png" alt="Highland Ridge — Silverpine Highlands" width="1536" height="1024" decoding="async" />
+              <span class="preset-caption"><span>Highland Ridge</span><small>1337</small></span>
+            </button>
+            <button class="preset-pill" type="button" data-seed-preset="777" data-preset-name="Canyon Depths">
+              <img class="preset-thumb" src="../assets/biome-starlight-canyon.png" alt="Canyon Depths — Starlight Canyon" width="1536" height="1024" decoding="async" />
+              <span class="preset-caption"><span>Canyon Depths</span><small>777</small></span>
+            </button>
+            <button class="preset-pill" type="button" id="btn-preset-random" data-seed-preset="random" data-preset-name="Random">
+              <img class="preset-thumb" src="../assets/selunecraft-v2-keyart.png" alt="Random SelûneCraft World" width="1536" height="1024" decoding="async" />
+              <span class="preset-caption"><span>Random</span><small>RNG</small></span>
+            </button>
           </div>
-          <div class="segmented" role="radiogroup" aria-label="Difficulty">
-            <button type="button" class="seg-btn active" id="diff-moonmeadow-btn" data-difficulty="moonmeadow" aria-pressed="true">Moonmeadow</button>
-            <button type="button" class="seg-btn" id="diff-astral-btn" data-difficulty="astral" aria-pressed="false">Astral</button>
+
+          <div class="mode-toggle-row">
+            <div class="segmented" role="radiogroup" aria-label="Game Mode">
+              <button type="button" class="seg-btn active" id="mode-survival-btn" data-game-mode="survival" aria-pressed="true">Survival</button>
+              <button type="button" class="seg-btn" id="mode-creative-btn" data-game-mode="creative" aria-pressed="false">Creative</button>
+            </div>
+            <div class="segmented" role="radiogroup" aria-label="Difficulty">
+              <button type="button" class="seg-btn active" id="diff-moonmeadow-btn" data-difficulty="moonmeadow" aria-pressed="true">Moonmeadow</button>
+              <button type="button" class="seg-btn" id="diff-astral-btn" data-difficulty="astral" aria-pressed="false">Astral</button>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="seed-row">
-        <label for="seed-input">World Seed</label>
-        <input id="seed-input" type="number" value="42" min="1" max="2147483647" />
-        <button id="btn-play" class="btn-primary" type="button" disabled aria-disabled="true">Loading…</button>
-        <button id="btn-resume-save" class="btn-secondary hidden" type="button">Resume Saved World</button>
-      </div>
+        <div class="seed-row">
+          <label for="seed-input">World Seed</label>
+          <input id="seed-input" type="number" value="42" min="1" max="2147483647" />
+          <button id="btn-play" class="btn-primary" type="button" disabled aria-disabled="true">Loading…</button>
+          <button id="btn-resume-save" class="btn-secondary hidden" type="button">Resume Saved World</button>
+        </div>
 
-      <!-- Persistence & Pause Controls -->
-      <div id="pause-actions" class="pause-actions">
-        <button id="btn-save-world" class="btn-secondary" type="button">Save World</button>
-        <button id="btn-export-save" class="btn-secondary" type="button">Export .selunecraft.json</button>
-        <button id="btn-import-save" class="btn-secondary" type="button">Import Save</button>
-        <input id="import-save-file" type="file" accept=".json,.selunecraft.json" class="hidden" />
-        <button id="btn-quit-title" class="btn-secondary btn-danger hidden" type="button">Quit to Title</button>
-      </div>
-
-      <!-- Full Settings Panel -->
-      <div id="pause-settings" class="pause-settings">
-        <label class="setting-item" for="opt-sensitivity">
-          <span>Mouse Sensitivity</span>
-          <input id="opt-sensitivity" type="range" min="0.4" max="2.5" step="0.1" value="1.0" />
-          <span id="opt-sensitivity-val" class="setting-val">1.0&times;</span>
-        </label>
-        <label class="setting-item" for="opt-fov">
-          <span>Field of View</span>
-          <input id="opt-fov" type="range" min="60" max="100" step="1" value="72" />
-          <span id="opt-fov-val" class="setting-val">72&deg;</span>
-        </label>
-        <label class="setting-item" for="opt-render-dist">
-          <span>Render Distance</span>
-          <input id="opt-render-dist" type="range" min="48" max="112" step="8" value="96" />
-          <span id="opt-render-dist-val" class="setting-val">96b</span>
-        </label>
-        <label class="setting-item" for="opt-invert-y">
-          <input id="opt-invert-y" type="checkbox" />
-          <span>Invert Y-Axis</span>
-        </label>
-        <label class="setting-item" for="opt-vol-master">
-          <span>Master Vol</span>
-          <input id="opt-vol-master" type="range" min="0" max="100" step="5" value="100" />
-          <span id="opt-vol-master-val" class="setting-val">100%</span>
-        </label>
-        <label class="setting-item" for="opt-vol-music">
-          <span>Music Vol</span>
-          <input id="opt-vol-music" type="range" min="0" max="100" step="5" value="75" />
-          <span id="opt-vol-music-val" class="setting-val">75%</span>
-        </label>
-        <label class="setting-item" for="opt-vol-ambience">
-          <span>Ambience Vol</span>
-          <input id="opt-vol-ambience" type="range" min="0" max="100" step="5" value="80" />
-          <span id="opt-vol-ambience-val" class="setting-val">80%</span>
-        </label>
-        <label class="setting-item" for="opt-vol-sfx">
-          <span>SFX Vol</span>
-          <input id="opt-vol-sfx" type="range" min="0" max="100" step="5" value="90" />
-          <span id="opt-vol-sfx-val" class="setting-val">90%</span>
-        </label>
-        <div class="setting-item">
-          <button id="btn-audio-defaults" class="btn-secondary" type="button">Restore Audio Defaults</button>
+        <!-- Persistence & Pause Controls -->
+        <div id="pause-actions" class="pause-actions">
+          <button id="btn-save-world" class="btn-secondary" type="button">Save World</button>
+          <button id="btn-export-save" class="btn-secondary" type="button">Export .selunecraft.json</button>
+          <button id="btn-import-save" class="btn-secondary" type="button">Import Save</button>
+          <input id="import-save-file" type="file" accept=".json,.selunecraft.json" class="hidden" />
+          <button id="btn-quit-title" class="btn-secondary btn-danger hidden" type="button">Quit to Title</button>
         </div>
       </div>
 
-      <!-- 10-Track Original OST Bar ("The Silk of Seven Stars") -->
-      <div id="ost-player" class="ost-player" aria-label="Original Soundtrack Album">
-        <div class="ost-header">
-          <img id="ost-cover-thumb" class="ost-cover-thumb" src="./audio/ost/art/02.jpg" alt="Chapter artwork" width="52" height="52" decoding="async" />
-          <div class="ost-title-wrap">
-            <span class="ost-kicker">OST ALBUM &middot; THE SILK OF SEVEN STARS</span>
-            <span id="ost-now-playing" class="ost-now-playing">02 &middot; Sunlit Moonmeadow &middot; G Ionian</span>
+      <div class="title-col-right">
+        <!-- Full Settings Panel -->
+        <div id="pause-settings" class="pause-settings">
+          <label class="setting-item" for="opt-sensitivity">
+            <span>Mouse Sensitivity</span>
+            <input id="opt-sensitivity" type="range" min="0.4" max="2.5" step="0.1" value="1.0" />
+            <span id="opt-sensitivity-val" class="setting-val">1.0&times;</span>
+          </label>
+          <label class="setting-item" for="opt-fov">
+            <span>Field of View</span>
+            <input id="opt-fov" type="range" min="60" max="100" step="1" value="72" />
+            <span id="opt-fov-val" class="setting-val">72&deg;</span>
+          </label>
+          <label class="setting-item" for="opt-render-dist">
+            <span>Render Distance</span>
+            <input id="opt-render-dist" type="range" min="48" max="112" step="8" value="96" />
+            <span id="opt-render-dist-val" class="setting-val">96b</span>
+          </label>
+          <label class="setting-item" for="opt-invert-y">
+            <input id="opt-invert-y" type="checkbox" />
+            <span>Invert Y-Axis</span>
+          </label>
+          <label class="setting-item" for="opt-vol-master">
+            <span>Master Vol</span>
+            <input id="opt-vol-master" type="range" min="0" max="100" step="5" value="100" />
+            <span id="opt-vol-master-val" class="setting-val">100%</span>
+          </label>
+          <label class="setting-item" for="opt-vol-music">
+            <span>Music Vol</span>
+            <input id="opt-vol-music" type="range" min="0" max="100" step="5" value="60" />
+            <span id="opt-vol-music-val" class="setting-val">60%</span>
+          </label>
+          <label class="setting-item" for="opt-vol-ambience">
+            <span>Ambience Vol</span>
+            <input id="opt-vol-ambience" type="range" min="0" max="100" step="5" value="80" />
+            <span id="opt-vol-ambience-val" class="setting-val">80%</span>
+          </label>
+          <label class="setting-item" for="opt-vol-sfx">
+            <span>SFX Vol</span>
+            <input id="opt-vol-sfx" type="range" min="0" max="100" step="5" value="90" />
+            <span id="opt-vol-sfx-val" class="setting-val">90%</span>
+          </label>
+          <div class="setting-item">
+            <button id="btn-audio-defaults" class="btn-secondary" type="button">Restore Audio Defaults</button>
           </div>
-          <span id="ost-status-badge" class="ost-badge">2/2 Core Beds &middot; 10-Track Spec</span>
         </div>
-        <div class="ost-controls">
-          <button id="ost-enable-btn" class="btn-primary ost-enable-btn" type="button" title="Force-enable &amp; unlock soundtrack in Chromium">Enable Music</button>
-          <button id="ost-mode-btn" class="btn-secondary ost-mode-btn" type="button" title="Toggle Adaptive Dream Soundtrack vs Manual Album Order">Mode: Adaptive</button>
-          <button id="ost-prev-btn" class="btn-secondary ost-step-btn" type="button" aria-label="Previous chapter">&lsaquo;</button>
-          <select id="ost-track-select" class="ost-select" aria-label="Select OST Chapter">
-            <option value="ost_01_awakening_in_the_dream">01 &middot; Awakening in the Dream (D Lydian)</option>
-            <option value="ost_02_sunlit_moonmeadow" selected>02 &middot; Sunlit Moonmeadow (G Ionian)</option>
-            <option value="ost_03_silverpine_highlands">03 &middot; Silverpine Highlands (E Dorian)</option>
-            <option value="ost_04_starlight_canyon">04 &middot; Starlight Canyon (A Mixolydian)</option>
-            <option value="ost_05_caverns_of_liquid_starlight">05 &middot; Caverns of Liquid Starlight (B Aeolian)</option>
-            <option value="ost_06_hands_of_silverfire">06 &middot; Hands of Silverfire (D Ionian)</option>
-            <option value="ost_07_turning_of_the_eight_moons">07 &middot; Turning of the Eight Moons (A Dorian)</option>
-            <option value="ost_08_astral_midnight">08 &middot; Astral Midnight (E Aeolian)</option>
-            <option value="ost_09_ripples_at_the_edge_of_sleep">09 &middot; Ripples at the Edge of Sleep (B Phrygian)</option>
-            <option value="ost_10_silver_dawn">10 &middot; Silver Dawn: The Dream Endures (D Lydian)</option>
-          </select>
-          <button id="ost-next-btn" class="btn-secondary ost-step-btn" type="button" aria-label="Next chapter">&rsaquo;</button>
+
+        <!-- 10-Track Original OST Bar ("The Silk of Seven Stars") -->
+        <div id="ost-player" class="ost-player" aria-label="Original Soundtrack Album">
+          <div class="ost-header">
+            <img id="ost-cover-thumb" class="ost-cover-thumb" src="./audio/ost/art/02.jpg" alt="Chapter artwork" width="52" height="52" decoding="async" />
+            <div class="ost-title-wrap">
+              <span class="ost-kicker">OST ALBUM &middot; THE SILK OF SEVEN STARS</span>
+              <span id="ost-now-playing" class="ost-now-playing">02 &middot; Sunlit Moonmeadow &middot; G Ionian</span>
+            </div>
+            <span id="ost-status-badge" class="ost-badge">2/2 Core Beds &middot; 10-Track Spec</span>
+          </div>
+          <div class="ost-controls">
+            <button id="ost-enable-btn" class="btn-primary ost-enable-btn" type="button" title="Force-enable &amp; unlock soundtrack in Chromium">Enable Music</button>
+            <button id="ost-mode-btn" class="btn-secondary ost-mode-btn" type="button" title="Toggle Adaptive Dream Soundtrack vs Manual Album Order">Mode: Adaptive</button>
+            <button id="ost-prev-btn" class="btn-secondary ost-step-btn" type="button" aria-label="Previous chapter">&lsaquo;</button>
+            <select id="ost-track-select" class="ost-select" aria-label="Select OST Chapter">
+              <option value="ost_01_awakening_in_the_dream">01 &middot; Awakening in the Dream (D Lydian)</option>
+              <option value="ost_02_sunlit_moonmeadow" selected>02 &middot; Sunlit Moonmeadow (G Ionian)</option>
+              <option value="ost_03_silverpine_highlands">03 &middot; Silverpine Highlands (E Dorian)</option>
+              <option value="ost_04_starlight_canyon">04 &middot; Starlight Canyon (A Mixolydian)</option>
+              <option value="ost_05_caverns_of_liquid_starlight">05 &middot; Caverns of Liquid Starlight (B Aeolian)</option>
+              <option value="ost_06_hands_of_silverfire">06 &middot; Hands of Silverfire (D Ionian)</option>
+              <option value="ost_07_turning_of_the_eight_moons">07 &middot; Turning of the Eight Moons (A Dorian)</option>
+              <option value="ost_08_astral_midnight">08 &middot; Astral Midnight (E Aeolian)</option>
+              <option value="ost_09_ripples_at_the_edge_of_sleep">09 &middot; Ripples at the Edge of Sleep (B Phrygian)</option>
+              <option value="ost_10_silver_dawn">10 &middot; Silver Dawn: The Dream Endures (D Lydian)</option>
+            </select>
+            <button id="ost-next-btn" class="btn-secondary ost-step-btn" type="button" aria-label="Next chapter">&rsaquo;</button>
+          </div>
+          <p id="ost-chapter-note" class="ost-chapter-note">Seven curious wisps drift among opening moonflowers in her warmest waking thought.</p>
         </div>
-        <p id="ost-chapter-note" class="ost-chapter-note">Seven curious wisps drift among opening moonflowers in her warmest waking thought.</p>
-      </div>
 
-      <div class="controls-grid">
-        <div><kbd>W A S D</kbd> Move &middot; <kbd>W&times;2</kbd> / <kbd>Ctrl</kbd> Sprint</div>
-        <div><kbd>Mouse</kbd> / <kbd>I J K L</kbd> Look &middot; <kbd>`</kbd> Lock/Recover</div>
-        <div><kbd>Space</kbd> Jump / Swim / Fly Up</div>
-        <div><kbd>Hold L-Click</kbd> Mine / Attack Mob</div>
-        <div><kbd>R-Click</kbd> Place / Use / Eat</div>
-        <div><kbd>E</kbd> Inventory &amp; 2&times;2 Craft</div>
-        <div><kbd>Q</kbd> / <kbd>Ctrl+Q</kbd> Drop 1 / Stack</div>
-        <div><kbd>1–9</kbd> / <kbd>Scroll</kbd> Hotbar</div>
-        <div><kbd>F</kbd> Creative Flight &middot; <kbd>T</kbd> Sky</div>
-        <div><kbd>B</kbd> Real-Time Bench Drawer</div>
-        <div><kbd>R</kbd> (&times;2) New Seed &middot; <kbd>Esc</kbd> Pause</div>
-      </div>
+        <div class="controls-grid">
+          <div><kbd>W A S D</kbd> Move &middot; <kbd>W&times;2</kbd> / <kbd>Ctrl</kbd> Sprint</div>
+          <div><kbd>Mouse</kbd> / <kbd>I J K L</kbd> Look &middot; <kbd>`</kbd> Lock/Recover</div>
+          <div><kbd>Space</kbd> Jump / Swim / Fly Up</div>
+          <div><kbd>Hold L-Click</kbd> Mine / Attack Mob</div>
+          <div><kbd>R-Click</kbd> Place / Use / Eat</div>
+          <div><kbd>E</kbd> Inventory &amp; 2&times;2 Craft</div>
+          <div><kbd>Q</kbd> / <kbd>Ctrl+Q</kbd> Drop 1 / Stack</div>
+          <div><kbd>1–9</kbd> / <kbd>Scroll</kbd> Hotbar</div>
+          <div><kbd>F</kbd> Creative Flight &middot; <kbd>T</kbd> Sky</div>
+          <div><kbd>B</kbd> Bench &middot; <kbd>F3</kbd> Perf Stats</div>
+          <div><kbd>R</kbd> (&times;2) New Seed &middot; <kbd>Esc</kbd> Pause</div>
+        </div>
 
-      <p id="status-banner" class="status-banner" role="status" aria-live="polite">Loading MoonBit voxel engine…</p>
-      <div id="play-error-recovery" class="play-recovery hidden" role="alert">
-        <p>WebGL2 or MoonBit engine initialization failed. Playable SelûneCraft requires a browser with WebGL2, a keyboard, and a mouse.</p>
-        <p class="play-recovery-link"><a href="../selunecraft.html">Back to SelûneCraft docs</a></p>
+        <p id="status-banner" class="status-banner" role="status" aria-live="polite">Loading MoonBit voxel engine…</p>
+        <div id="play-error-recovery" class="play-recovery hidden" role="alert">
+          <p>WebGL2 or MoonBit engine initialization failed. Playable SelûneCraft requires a browser with WebGL2, a keyboard, and a mouse.</p>
+          <p class="play-recovery-link"><a href="../selunecraft.html">Back to SelûneCraft docs</a></p>
+        </div>
+        <p class="play-footer-links">
+          Requires WebGL2, keyboard &amp; mouse &middot; <a id="back-docs-link" href="../selunecraft.html">Back to SelûneCraft docs</a>
+        </p>
       </div>
-      <p class="play-footer-links">
-        Requires WebGL2, keyboard &amp; mouse &middot; <a id="back-docs-link" href="../selunecraft.html">Back to SelûneCraft docs</a>
-      </p>
     </div>
   </div>
 
@@ -492,6 +550,6 @@
   <div id="sc-menu-root" class="sc-menu-root" data-jenevelle-mount="menu-widgets"></div>
   <div id="sc-toast-portal" class="sc-toast-portal" aria-label="Notifications" data-region="toast-portal"></div>
 
-  <script type="module" src="./selunecraft_app_mbt.mjs?v=20261205v3"></script>
+  <script type="module" src="./selunecraft_app_mbt.mjs?v=d06f54aa"></script>
 </body>
 </html>

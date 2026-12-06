@@ -113,10 +113,11 @@ test "SC3-D-013 Moonglow orbit stays 180 degrees apart over 60 seconds" {
   }
 
   // Negative control: one orb clock skewed by one frame (16.7 ms) breaks 180° separation
+  // (at MOONGLOW_ORBIT_OMEGA = 0.30 rad/s, 16.7 ms skew is ~0.287 deg, > 200x the 0.001 deg tolerance)
   let (solar_now, _) = moonglow_orbit(10.0)
   let (_, lunar_skewed) = moonglow_orbit(10.0 + 0.0167)
   let skewed_diff = orbit_phase_diff_deg(solar_now, lunar_skewed)
-  assert_true((skewed_diff - 180.0).abs() > 1.0)
+  assert_true((skewed_diff - 180.0).abs() > 0.2)
 }
 
 ///|

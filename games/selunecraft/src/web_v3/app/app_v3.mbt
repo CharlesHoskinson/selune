@@ -158,22 +158,92 @@ pub struct LiveBrowserApp {
   mut key_d : Bool
   mut key_space : Bool
   mut key_shift : Bool
+  mut key_ctrl : Bool
+  mut key_c : Bool
   mut key_i : Bool
   mut key_j : Bool
   mut key_k : Bool
   mut key_l : Bool
-  mut dragging : Bool
   mut break_held : Bool
-  mut break_dragged : Bool
-  mut drag_start_x : Double
-  mut drag_start_y : Double
-  mut last_mouse_x : Double
-  mut last_mouse_y : Double
-  mut pending_dyaw : Double
-  mut pending_dpitch : Double
+  mut has_entered_once : Bool
+  mut lock_state : String
+  mut raw_unsupported_latched : Bool
+  mut lock_attempt_id : Int
+  mut active_lock_request_id : Int
+  mut active_lock_epoch : Int
+  mut pending_promise_token : Int
+  mut pending_void_lock : Bool
+  mut void_lock_abandoned_until_settled : Bool
+  mut lock_timeout_id : Int
+  mut lock_call_count : Int
+  mut escape_cooldown_until_ms : Double
+  mut escape_pause_guard_until_ms : Double
+  mut programmatic_exit_in_flight : Bool
+  mut timed_out_lock_exit_pending : Bool
+  mut was_dom_locked : Bool
+  mut last_release_reason : String
+  mut zombie_suspected : Bool
+  mut needs_recovery_gesture : Bool
+  mut zombie_detections : Int
+  mut recovery_count : Int
+  mut suppress_pointer_up_action : Bool
+  mut lock_confirmed_at_ms : Double
+  mut lock_grace_until_ms : Double
+  mut first_nonzero_guard_pending : Bool
+  mut last_locked_client_x : Double
+  mut last_locked_client_y : Double
+  mut has_last_locked_client : Bool
+  mut zero_rel_stream_start_ms : Double
+  mut input_epoch : Int
+  mut frame_seq : Int
+  mut focused_settings_input : String
+  mut prev_modal_open : Bool
+  mut in_sync_user_gesture : Bool
+  mut last_w_press_ms : Double
+  mut double_tap_sprint_active : Bool
+  mut has_active_pointer : Bool
+  mut active_pointer_id : Int
+  mut active_pointer_button : Int
+  mut active_pointer_epoch : Int
+  mut active_pointer_had_buttons : Bool
+  mut pointer_captured : Bool
+  mut drag_engaged : Bool
+  mut last_drag_x : Double
+  mut last_drag_y : Double
+  mut drag_total_dist : Double
+  mut unlocked_mine_timer_id : Int
+  mut unlocked_mine_started : Bool
+  mut active_press_kind : String
+  mut unwrapped_yaw : Double
+  mut last_wrapped_yaw : Double
+  mut has_last_wrapped_yaw : Bool
+  mut last_sample_ms : Double
+  mut last_eligible_look_ms : Double
+  mut last_pointer_look_ms : Double
+  mut stall_timer_start_ms : Double
+  mut stall_hint_visible : Bool
+  mut prev_step_x : Double
+  mut prev_step_y : Double
+  mut prev_step_z : Double
+  mut has_prev_step_pos : Bool
+  mut last_horiz_step : Double
+  mut last_est_vy : Double
+  mut last_step_dt_sec : Double
+  mut cur_on_ground : Bool
+  mut prev_on_ground : Bool
+  mut cur_ground_block : Int
+  mut cur_sky_light : Int
+  mut cur_hit_block : Int
+  mut last_amb_update_sec : Double
   mut cur_creative : Bool
   mut cur_slot : Int
-  mut cur_held_tile : Int
+  mut cur_held_block_id : Int
+  mut cur_held_gear_id : Int
+  mut cur_held_item_label : String
+  mut cur_held_top : Int
+  mut cur_held_side : Int
+  mut cur_held_bottom : Int
+  mut swing_progress : Double
   mut idle_tod_frames : Int
   mut cur_hit : Bool
   mut cur_hit_bx : Int
@@ -200,9 +270,22 @@ pub struct LiveBrowserApp {
   mut cur_death_cause : String
   mut hud_last_health : Int
   mut hud_last_hunger : Int
+  mut hud_last_oxygen : Int
+  mut hud_last_in_water : Bool
+  mut hud_last_creative : Bool
   mut hud_last_dead : Bool
+  mut hud_last_biome : String
+  mut hud_last_crosshair_hidden : Bool
+  mut hud_mining_bar_visible : Bool
+  mut hurt_timer_id : Int
+  mut hud_last_journey_title : String
+  mut hud_last_journey_hint : String
+  mut hud_last_journey_dist : String
+  mut hud_last_journey_bearing : String
   mut vitals_change_gen : Int
   mut last_dirty_gen : Int
+  /// Chapter number of the engine's adaptive track at the last frame (-1 = not seen yet).
+  mut last_scanned_ost_num : Int
   mut active_screen : String
   mut container_x : Int
   mut container_y : Int
@@ -222,15 +305,36 @@ pub struct LiveBrowserApp {
   mut vol_sfx : Double
   mut audio_unlocked : Bool
   mut audio_muted : Bool
+  mut hud_last_audio_prompt : Bool
   mut ost_adaptive : Bool
   mut ost_index : Int
+  mut cur_ost_track : String
   mut toast_timer_id : Int
+  /// Set by the Snap button or F9; the next rendered frame is saved and the flag cleared.
+  mut pending_debug_snap : Bool
   mut last_reseed_press_ms : Double
   mut glb_manifest_loaded : Bool
   mut glb_parsed_count : Int
   mut glb_error_count : Int
   mut glb_expected_count : Int
   mut context_restore_errors : Int
+  mut perf_menu_open : Bool
+  mut perf_ring_idx : Int
+  mut perf_ring_count : Int
+  mut perf_last_dom_ms : Double
+  mut perf_last_draws : Int
+  mut perf_gpu_label : String
+  mut bench_running : Bool
+  mut bench_count : Int
+  mut bench_peak_heap_kib : Int
+  mut bench_completed : Bool
+  mut bench_completed_samples : Int
+  mut bench_avg_fps : Double
+  mut bench_low_fps : Double
+  mut bench_p95_ms : Double
+  mut bench_p99_ms : Double
+  mut bench_max_frame_allocs : Int
+  mut perf_last_bench_report : String
 }
 
 ///|
@@ -514,6 +618,34 @@ fn hotbar_slot_label(slot : Int) -> String {
 }
 
 ///|
+/// Resolves the effective held 3D block ID (`Seat 1 F8` / `Seat 2 C.4 P2`):
+/// - Held 3D gear (`gear_id > 0`) uses its GLB viewmodel -> `0`.
+/// - Placeable blocks (`blk_id > 0`) render their true 3D block -> `blk_id`.
+/// - Non-block items occupying the selected slot (`sel_count > 0 || sel_key != ""`, e.g. `Stick`)
+///   render the clean hand/non-block viewmodel -> `0` (never a fake Creative Grass cube).
+/// - Truly empty Creative hotbar slots fall back to `hotbar_slot_block_id(cur_slot)`.
+fn resolve_effective_held_block_id(
+  gear_id : Int,
+  blk_id : Int,
+  sel_key : String,
+  sel_count : Int,
+  cur_creative : Bool,
+  cur_slot : Int,
+) -> Int {
+  if gear_id > 0 {
+    0
+  } else if blk_id > 0 {
+    blk_id
+  } else if sel_count > 0 || sel_key.length() > 0 {
+    0
+  } else if cur_creative {
+    hotbar_slot_block_id(cur_slot)
+  } else {
+    0
+  }
+}
+
+///|
 fn hotbar_slot_block_id(slot : Int) -> Int {
   match slot {
     0 => 1
@@ -529,31 +661,68 @@ fn hotbar_slot_block_id(slot : Int) -> Int {
 }
 
 ///|
-fn held_tile_for_block_or_slot(block_id : Int, slot : Int) -> Int {
-  let bid = if block_id > 0 { block_id } else { hotbar_slot_block_id(slot) }
-  let meta = @atlas_v3.face_meta(bid)
-  if meta.side >= 0 && meta.side < @atlas_v3.TOTAL_TILES {
-    meta.side
-  } else if meta.top >= 0 && meta.top < @atlas_v3.TOTAL_TILES {
-    meta.top
-  } else {
-    3
+fn gear_glb_key_for_id(id : Int) -> String {
+  match id {
+    1 => "wood_pickaxe"
+    2 => "wood_axe"
+    3 => "wood_shovel"
+    4 => "wood_sword"
+    5 => "stone_pickaxe"
+    6 => "stone_axe"
+    7 => "stone_shovel"
+    8 => "stone_sword"
+    9 => "moonsteel_pickaxe"
+    10 => "moonsteel_axe"
+    11 => "moonsteel_shovel"
+    12 => "moonsteel_sword"
+    13 => "silverfire_pickaxe"
+    14 => "silverfire_axe"
+    15 => "silverfire_shovel"
+    16 => "silverfire_sword"
+    17 => "torch"
+    18 => "moonberry"
+    _ => ""
   }
 }
 
 ///|
-fn hotbar_slot_swatch_color(slot : Int) -> String {
-  match slot {
-    0 => "linear-gradient(180deg, #52ab4a 0 42%, #805c3b 42% 100%)"
-    1 => "#858a94"
-    2 => "#805938"
-    3 => "#694729"
-    4 => "#a8804f"
-    5 => "#dbe3f0"
-    6 => "#8fb0d1"
-    7 => "radial-gradient(circle, #ffe066 0 45%, #8a5a2b 65%)"
-    _ => "radial-gradient(circle, #7de3ff 0 55%, #2b6cb0 100%)"
+fn gear_id_is_sword(id : Int) -> Bool {
+  id == 4 || id == 8 || id == 12 || id == 16
+}
+
+///|
+fn gear_id_emissive(id : Int) -> Double {
+  if id == 17 {
+    0.52
+  } else if id >= 13 && id <= 16 {
+    0.30
+  } else if id >= 9 && id <= 12 {
+    0.16
+  } else {
+    0.08
   }
+}
+
+///|
+fn held_tiles_for_block_or_slot(block_id : Int, slot : Int) -> (Int, Int, Int) {
+  let bid = if block_id > 0 { block_id } else { hotbar_slot_block_id(slot) }
+  let meta = @atlas_v3.face_meta(bid)
+  let side = if meta.side >= 0 && meta.side < @atlas_v3.TOTAL_TILES {
+    meta.side
+  } else {
+    3
+  }
+  let top = if meta.top >= 0 && meta.top < @atlas_v3.TOTAL_TILES {
+    meta.top
+  } else {
+    side
+  }
+  let bottom = if meta.bottom >= 0 && meta.bottom < @atlas_v3.TOTAL_TILES {
+    meta.bottom
+  } else {
+    side
+  }
+  (top, side, bottom)
 }
 
 ///|
@@ -564,13 +733,14 @@ fn LiveBrowserApp::any_input_active(self : LiveBrowserApp) -> Bool {
   self.key_d ||
   self.key_space ||
   self.key_shift ||
+  self.key_ctrl ||
+  self.key_c ||
   self.key_i ||
   self.key_j ||
   self.key_k ||
   self.key_l ||
   self.break_held ||
-  self.pending_dyaw != 0.0 ||
-  self.pending_dpitch != 0.0
+  self.drag_engaged
 }
 
 ///|
@@ -580,10 +750,10 @@ fn LiveBrowserApp::set_key_state(
   down : Bool,
 ) -> Unit {
   match code {
-    "KeyW" => self.key_w = down
-    "KeyS" => self.key_s = down
-    "KeyA" => self.key_a = down
-    "KeyD" => self.key_d = down
+    "KeyW" | "ArrowUp" => self.key_w = down
+    "KeyS" | "ArrowDown" => self.key_s = down
+    "KeyA" | "ArrowLeft" => self.key_a = down
+    "KeyD" | "ArrowRight" => self.key_d = down
     "Space" => self.key_space = down
     "ShiftLeft" | "ShiftRight" => self.key_shift = down
     "KeyI" => self.key_i = down
@@ -602,11 +772,13 @@ fn LiveBrowserApp::clear_keys(self : LiveBrowserApp) -> Unit {
   self.key_d = false
   self.key_space = false
   self.key_shift = false
+  self.key_ctrl = false
+  self.key_c = false
   self.key_i = false
   self.key_j = false
   self.key_k = false
   self.key_l = false
-  self.dragging = false
+  self.drag_engaged = false
   if self.break_held {
     self.break_held = false
     let _ = @scweb.mc_set_break_held(false)
@@ -636,10 +808,13 @@ fn LiveBrowserApp::select_slot(self : LiveBrowserApp, slot : Int) -> Int {
   }
   self.cur_slot = s
   let bid = @scweb.mc_set_slot(s)
+  if self.audio_unlocked {
+    let _ = self.audio.play_slot(@canvas.host_now_ms())
+  }
   for i = 0; i < 9; i = i + 1 {
     @canvas.host_el_set_class("hb-slot-\{i}", "selected", i == s)
   }
-  @canvas.host_el_set_text("hotbar-label", hotbar_slot_label(s))
+  self.refresh_hotbar_from_inventory()
   self.sync_state_from_json(
     @scweb.mc_step(
       0.0,
@@ -655,6 +830,40 @@ fn LiveBrowserApp::select_slot(self : LiveBrowserApp, slot : Int) -> Int {
     ),
   )
   bid
+}
+
+///|
+fn LiveBrowserApp::sync_adaptive_ost_track(
+  self : LiveBrowserApp,
+  next_track : String,
+) -> Unit {
+  if !self.ost_adaptive || !self.audio_unlocked || next_track.length() == 0 {
+    return
+  }
+  if next_track == self.cur_ost_track {
+    return
+  }
+  let prev_track = self.cur_ost_track
+  self.cur_ost_track = next_track
+  for i = 0; i < ost_chapters.length(); i = i + 1 {
+    if ost_chapters[i] == next_track {
+      self.ost_index = i
+      break
+    }
+  }
+  let _ = @scweb.mc_audio_ost_cmd(
+    "select",
+    next_track,
+    self.ost_index,
+    self.ost_adaptive,
+    self.time_sec,
+  )
+  self.audio.set_next_ost_crossfade_sec(
+    @audio_v3.ost_adaptive_crossfade_sec(prev_track, next_track),
+  )
+  let _ = self.audio.switch_ost_track(next_track, self.time_sec, fn(_) {
+    self.sync_ost_metadata_ui()
+  })
 }
 
 ///|
@@ -685,21 +894,14 @@ fn LiveBrowserApp::build_hud_dom(self : LiveBrowserApp) -> Unit {
     let cls = if i == self.cur_slot { "hotbar-slot selected" } else { "hotbar-slot" }
     @canvas.host_el_append_child("hotbar", "button", slot_id, cls, "")
     @canvas.host_el_append_child(slot_id, "span", "", "slot-num", "\{i + 1}")
-    let swatch_id = "hb-swatch-\{i}"
-    @canvas.host_el_append_child(slot_id, "span", swatch_id, "vital-icon", "")
-    @canvas.host_el_set_bg_color(swatch_id, hotbar_slot_swatch_color(i))
+    @canvas.host_el_append_child(slot_id, "span", "hb-icon-\{i}", "slot-icon-wrap", "")
+    @canvas.host_el_append_child(slot_id, "span", "hb-count-\{i}", "slot-count", "")
+    @canvas.host_el_append_child(slot_id, "span", "hb-dur-track-\{i}", "slot-dur-track hidden", "")
+    @canvas.host_el_append_child("hb-dur-track-\{i}", "span", "hb-dur-fill-\{i}", "slot-dur-fill", "")
     let idx = i
     @canvas.host_on_click(slot_id, fn() { let _ = self.select_slot(idx) })
   }
   @canvas.host_el_set_text("hotbar-label", hotbar_slot_label(self.cur_slot))
-  for i = 0; i < 10; i = i + 1 {
-    let hid = "vital-heart-\{i}"
-    @canvas.host_el_append_child("vitals-hearts", "span", hid, "vital-icon", "♥")
-    @canvas.host_el_set_bg_color(hid, "rgba(239, 68, 68, 0.22)")
-    let fid = "vital-hunger-\{i}"
-    @canvas.host_el_append_child("vitals-hunger", "span", fid, "vital-icon", "◆")
-    @canvas.host_el_set_bg_color(fid, "rgba(245, 158, 11, 0.22)")
-  }
 }
 
 ///|
@@ -850,60 +1052,7 @@ fn utf8_bytes_from_string(s : String) -> Bytes {
 
 ///|
 fn LiveBrowserApp::update_vitals_dom(self : LiveBrowserApp) -> Unit {
-  if self.cur_health == self.hud_last_health &&
-    self.cur_hunger == self.hud_last_hunger &&
-    self.cur_dead == self.hud_last_dead {
-    return
-  }
-  self.hud_last_health = self.cur_health
-  self.hud_last_hunger = self.cur_hunger
-  self.hud_last_dead = self.cur_dead
-  self.vitals_change_gen = self.vitals_change_gen + 1
-  @canvas.host_el_set_attr("vitals-hearts", "data-health", self.cur_health.to_string())
-  @canvas.host_el_set_attr("vitals-hunger", "data-hunger", self.cur_hunger.to_string())
-  for i = 0; i < 10; i = i + 1 {
-    let hid = "vital-heart-\{i}"
-    let thresh = (i + 1) * 2
-    if self.cur_health >= thresh {
-      @canvas.host_el_set_text(hid, "♥")
-      @canvas.host_el_set_bg_color(hid, "rgba(239, 68, 68, 0.92)")
-      @canvas.host_el_set_attr(hid, "data-state", "full")
-    } else if self.cur_health == thresh - 1 {
-      @canvas.host_el_set_text(hid, "♥")
-      @canvas.host_el_set_bg_color(hid, "rgba(239, 68, 68, 0.48)")
-      @canvas.host_el_set_attr(hid, "data-state", "half")
-    } else {
-      @canvas.host_el_set_text(hid, "♡")
-      @canvas.host_el_set_bg_color(hid, "rgba(148, 163, 184, 0.16)")
-      @canvas.host_el_set_attr(hid, "data-state", "empty")
-    }
-    let fid = "vital-hunger-\{i}"
-    if self.cur_hunger >= thresh {
-      @canvas.host_el_set_text(fid, "◆")
-      @canvas.host_el_set_bg_color(fid, "rgba(245, 158, 11, 0.92)")
-      @canvas.host_el_set_attr(fid, "data-state", "full")
-    } else if self.cur_hunger == thresh - 1 {
-      @canvas.host_el_set_text(fid, "◆")
-      @canvas.host_el_set_bg_color(fid, "rgba(245, 158, 11, 0.48)")
-      @canvas.host_el_set_attr(fid, "data-state", "half")
-    } else {
-      @canvas.host_el_set_text(fid, "◇")
-      @canvas.host_el_set_bg_color(fid, "rgba(148, 163, 184, 0.16)")
-      @canvas.host_el_set_attr(fid, "data-state", "empty")
-    }
-  }
-  @canvas.host_el_set_hidden("screen-death", !self.cur_dead)
-  if self.cur_dead {
-    self.close_active_screen()
-    self.clear_keys()
-    @canvas.CanvasPort::exit_pointer_lock(self.canvas_port)
-    let cause = if self.cur_death_cause.length() > 0 {
-      self.cur_death_cause
-    } else {
-      "You perished beneath the moonlit sky."
-    }
-    @canvas.host_el_set_text("death-cause", cause)
-  }
+  self.render_vitals_svg_dom()
 }
 
 ///|
@@ -944,10 +1093,17 @@ fn LiveBrowserApp::sync_state_from_json(
         self.hud_last_sky = sky_str
         @canvas.host_el_set_text("hud-sky", sky_str)
       }
-      if self.cur_lunar != self.hud_last_lunar {
-        self.hud_last_lunar = self.cur_lunar
-        @canvas.host_el_set_text("hud-lunar-name", lunar_phase_label(self.cur_lunar))
+      self.render_lunar_phase_svg()
+      let biome_str = json_str_or(obj, "biome", "")
+      if biome_str.length() > 0 && biome_str != self.hud_last_biome {
+        self.hud_last_biome = biome_str
+        @canvas.host_el_set_text("hud-biome", biome_str)
       }
+      let ost_track = json_str_or(obj, "ostTrack", "")
+      if ost_track.length() > 0 {
+        self.sync_adaptive_ost_track(ost_track)
+      }
+      self.sync_journey_hud(obj)
       let mode_str = match obj.get("mode") {
         Some(String(m)) if m == "creative" || m == "CREATIVE" => "CREATIVE"
         _ => if self.cur_creative { "CREATIVE" } else { "SURVIVAL" }
@@ -959,23 +1115,77 @@ fn LiveBrowserApp::sync_state_from_json(
       }
       let broken = json_num_or(obj, "broken", self.cur_broken.to_double()).to_int()
       let placed = json_num_or(obj, "placed", self.cur_placed.to_double()).to_int()
+      let prev_broken = self.cur_broken
+      let prev_placed = self.cur_placed
       self.cur_broken = broken
       self.cur_placed = placed
+      self.cur_ground_block = json_num_or(
+        obj,
+        "groundBlock",
+        self.cur_ground_block.to_double(),
+      ).to_int()
+      self.cur_sky_light = json_num_or(
+        obj,
+        "skyLight",
+        self.cur_sky_light.to_double(),
+      ).to_int()
+      let mut inv_dirty = false
       if broken != self.hud_last_broken || placed != self.hud_last_placed {
+        if self.audio_unlocked {
+          let now_ms = @canvas.host_now_ms()
+          if broken > prev_broken {
+            let _ = self.audio.play_block_break(self.cur_hit_block, now_ms)
+          }
+          if placed > prev_placed {
+            let pb = if self.cur_held_block_id > 0 {
+              self.cur_held_block_id
+            } else {
+              1
+            }
+            let _ = self.audio.play_block_place(pb, now_ms)
+          }
+        }
         self.hud_last_broken = broken
         self.hud_last_placed = placed
         @canvas.host_el_set_text("hud-counts", "B:\{broken} P:\{placed}")
+        inv_dirty = true
       }
       let slot = json_num_or(obj, "slot", self.cur_slot.to_double()).to_int()
       if slot != self.cur_slot && slot >= 0 && slot < 9 {
         self.cur_slot = slot
-        for i = 0; i < 9; i = i + 1 {
-          @canvas.host_el_set_class("hb-slot-\{i}", "selected", i == slot)
-        }
-        @canvas.host_el_set_text("hotbar-label", hotbar_slot_label(slot))
+        inv_dirty = true
+      }
+      if inv_dirty {
+        self.refresh_hotbar_from_inventory()
       }
       let blk_id = json_num_or(obj, "blockId", 0.0).to_int()
-      self.cur_held_tile = held_tile_for_block_or_slot(blk_id, self.cur_slot)
+      let blk_name = json_str_or(obj, "blockName", "")
+      let sel_key = json_str_or(obj, "selectedItem", "")
+      let sel_count = json_num_or(obj, "selectedCount", 0.0).to_int()
+      let gear_id = @scweb.mc_held_gear_id().to_int()
+      self.cur_held_gear_id = gear_id
+      let eff_blk = resolve_effective_held_block_id(
+        gear_id,
+        blk_id,
+        sel_key,
+        sel_count,
+        self.cur_creative,
+        self.cur_slot,
+      )
+      self.cur_held_block_id = eff_blk
+      self.cur_held_item_label = if blk_name.length() > 0 {
+        blk_name
+      } else if self.cur_creative && sel_count == 0 && sel_key.length() == 0 {
+        hotbar_slot_label(self.cur_slot)
+      } else {
+        "Empty Hand"
+      }
+      if eff_blk > 0 {
+        let (ht, hs, hb) = held_tiles_for_block_or_slot(eff_blk, self.cur_slot)
+        self.cur_held_top = ht
+        self.cur_held_side = hs
+        self.cur_held_bottom = hb
+      }
       let hit = json_bool_or(obj, "hit", false)
       self.cur_hit = hit
       let target_str = if hit {
@@ -983,6 +1193,7 @@ fn LiveBrowserApp::sync_state_from_json(
         let bx = json_num_or(obj, "bx", 0.0).to_int()
         let by = json_num_or(obj, "by", 0.0).to_int()
         let bz = json_num_or(obj, "bz", 0.0).to_int()
+        self.cur_hit_block = blk
         self.cur_hit_bx = bx
         self.cur_hit_by = by
         self.cur_hit_bz = bz
@@ -1034,12 +1245,27 @@ fn LiveBrowserApp::worker_is_dead(self : LiveBrowserApp) -> Bool {
 }
 
 ///|
+/// Computes active chunk horizon radius (`2..5`, default `3` -> 7x7 = 49 columns) from `render_dist`.
+fn LiveBrowserApp::active_chunk_radius(self : LiveBrowserApp) -> Int {
+  if self.render_dist <= 56.0 {
+    2
+  } else if self.render_dist <= 96.0 {
+    3
+  } else if self.render_dist <= 104.0 {
+    4
+  } else {
+    5
+  }
+}
+
+///|
 fn LiveBrowserApp::count_local_ring_pending(self : LiveBrowserApp) -> Int {
   let cx = floor_div_16(self.cam_x)
   let cz = floor_div_16(self.cam_z)
+  let r = self.active_chunk_radius()
   let mut n = 0
-  for dx = -1; dx <= 1; dx = dx + 1 {
-    for dz = -1; dz <= 1; dz = dz + 1 {
+  for dx = -r; dx <= r; dx = dx + 1 {
+    for dz = -r; dz <= r; dz = dz + 1 {
       if @scweb.mc_v3_is_pending(cx + dx, cz + dz) {
         n = n + 1
       }
@@ -1055,13 +1281,19 @@ fn LiveBrowserApp::upload_chunk_column(
   cz : Int,
 ) -> Unit {
   for sy = 0; sy < 3; sy = sy + 1 {
-    let bytes = @scweb.mc_v3_packed_mesh_bytes(cx, cz, sy)
-    let _ = self.renderer.upload_v3_subchunk_bytes(
+    let solid_bytes = @scweb.mc_v3_packed_mesh_bytes(cx, cz, sy)
+    let cutout_bytes = @scweb.mc_v3_packed_cutout_bytes(cx, cz, sy)
+    let flora_bytes = @scweb.mc_v3_cutout_flora_bytes(cx, cz, sy)
+    let water_bytes = @scweb.mc_v3_packed_translucent_bytes(cx, cz, sy)
+    let _ = self.renderer.upload_v3_subchunk_passes(
       self.gl_port,
       cx,
       sy,
       cz,
-      bytes,
+      solid_bytes,
+      cutout_bytes,
+      flora_bytes,
+      water_bytes,
     )
   }
   self.update_mesh_hud_counters()
@@ -1364,6 +1596,7 @@ fn LiveBrowserApp::open_world_storage(
       fn(_) { () },
     )
     let ch_id = ost_chapters[self.ost_index]
+    self.cur_ost_track = ch_id
     let _ = self.audio.switch_ost_track(ch_id, self.time_sec, fn(_) { () })
   }
   self.when_persists_idle(fn() {
@@ -1594,7 +1827,7 @@ fn LiveBrowserApp::pump_v3_streaming(self : LiveBrowserApp) -> Unit {
   }
   let local_pending = self.count_local_ring_pending()
   let active_jobs = self.worker_active_jobs()
-  let avail_slots = 4 - active_jobs
+  let avail_slots = 8 - active_jobs
   let need_more = local_pending - active_jobs
   let to_pop = if avail_slots <= 0 || need_more <= 0 {
     0
@@ -1605,7 +1838,7 @@ fn LiveBrowserApp::pump_v3_streaming(self : LiveBrowserApp) -> Unit {
   }
   let sc_count = self.renderer.subchunk_count()
   if self.world_storage_ready &&
-    (to_pop > 0 || (sc_count == 0 && active_jobs < 4)) {
+    (to_pop > 0 || (sc_count == 0 && active_jobs < 8)) {
     let count = if to_pop > 0 { to_pop } else { 1 }
     let raw_reqs = @scweb.mc_v3_poll_gen_requests(count)
     if raw_reqs.length() > 2 {
@@ -1770,6 +2003,7 @@ fn LiveBrowserApp::start_new_world(
   self : LiveBrowserApp,
   seed : Int,
   creative : Bool,
+  passive_autostart? : Bool = false,
 ) -> Unit {
   self.world_seed_lo = seed
   self.world_seed_hi = 0
@@ -1777,25 +2011,41 @@ fn LiveBrowserApp::start_new_world(
   self.stop_pump_timer()
   let _ = self.renderer.clear_all_subchunks(self.gl_port)
   self.update_mesh_hud_counters()
-  let raw = @scweb.mc_new_world(0, seed, if creative { 1 } else { 0 }, 1)
+  let raw = @scweb.mc_new_world(
+    0,
+    seed,
+    if creative { 1 } else { 0 },
+    self.selected_difficulty,
+  )
   @canvas.host_el_set_text("hud-seed", seed.to_string())
   @canvas.host_el_set_text(
     "hud-mode",
     if creative { "CREATIVE" } else { "SURVIVAL" },
   )
   self.hud_last_mode = if creative { "CREATIVE" } else { "SURVIVAL" }
-  @canvas.host_el_set_hidden("survival-vitals", creative)
+  self.hud_last_health = -1
+  self.hud_last_lunar = -1
   self.sync_state_from_json(raw)
+  @scweb.mc_cam_set_angles(self.cam_yaw, self.cam_pitch)
+  self.reset_unwrapped_yaw(self.cam_yaw)
   let next_wid = @scweb.mc_world_id()
   self.when_persists_idle(fn() {
     self.open_world_storage(next_wid, create_new=true, fn() { () })
     let _ = self.enable_v3_mode(true)
   })
   self.playing = true
-  self.world_entered_or_loaded = true
+  self.has_entered_once = true
+  if !passive_autostart {
+    self.world_entered_or_loaded = true
+  }
+  self.focused_settings_input = ""
   @canvas.host_el_set_hidden("btn-quit-title", false)
   @canvas.host_el_set_hidden("title-overlay", true)
   @canvas.host_el_set_text("status-banner", "Ready — MoonBit v3")
+  self.refresh_hotbar_from_inventory()
+  self.sync_crosshair_visibility()
+  self.sync_look_hint()
+  self.sync_input_recovery_hint()
 }
 
 ///|
@@ -1911,55 +2161,54 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
     self.fps_accum_ms = 0.0
   }
 
+  self.frame_seq = self.frame_seq + 1
+  let now_perf = @canvas.host_perf_now_ms()
+  let modal_open = self.is_any_modal_open()
+  let can_move = self.playing && !modal_open
   let has_input = self.any_input_active()
   let mut fwd = 0.0
   let mut strafe = 0.0
   let mut vert = 0.0
   let mut jump = false
-  if self.playing && has_input {
+  let mut extra_flags = 0
+  let mut moving_horiz = false
+  if can_move {
     if self.key_w {
       fwd = fwd + 1.0
+      moving_horiz = true
     }
     if self.key_s {
       fwd = fwd - 1.0
+      moving_horiz = true
     }
     if self.key_d {
       strafe = strafe + 1.0
+      moving_horiz = true
     }
     if self.key_a {
       strafe = strafe - 1.0
+      moving_horiz = true
     }
     if self.key_space {
       vert = vert + 1.0
       jump = true
     }
     if self.key_shift {
-      vert = vert - 1.0
+      if self.fly_enabled {
+        vert = vert - 1.0
+      } else {
+        extra_flags = extra_flags | NAV_INPUT_SNEAK
+      }
     }
-    if self.key_j {
-      self.pending_dyaw = self.pending_dyaw - 2.0 * dt
+    if self.key_c && !self.fly_enabled {
+      extra_flags = extra_flags | NAV_INPUT_SNEAK
     }
-    if self.key_l {
-      self.pending_dyaw = self.pending_dyaw + 2.0 * dt
+    if (self.key_ctrl || (self.double_tap_sprint_active && self.key_w)) &&
+      !self.fly_enabled {
+      extra_flags = extra_flags | NAV_INPUT_SPRINT
     }
-    if self.key_i {
-      self.pending_dpitch = self.pending_dpitch + 1.8 * dt
-    }
-    if self.key_k {
-      self.pending_dpitch = self.pending_dpitch - 1.8 * dt
-    }
-    self.cam_yaw = self.cam_yaw + self.pending_dyaw
-    let next_pitch = self.cam_pitch + self.pending_dpitch
-    self.cam_pitch = if next_pitch < -1.48 {
-      -1.48
-    } else if next_pitch > 1.48 {
-      1.48
-    } else {
-      next_pitch
-    }
-    self.pending_dyaw = 0.0
-    self.pending_dpitch = 0.0
   }
+  let eff_fov = self.step_camera_nav(dt, now_perf, moving_horiz, extra_flags)
 
   let streaming_idle = self.is_streaming_idle()
   if self.v3_enabled && !streaming_idle {
@@ -1978,6 +2227,8 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
 
   @scweb.mc_v3_begin_render_alloc_frame()
 
+  let measure_perf = self.perf_menu_open || self.bench_running
+  let t_sim_start = if measure_perf { @canvas.host_perf_now_ms() } else { 0.0 }
   if self.playing {
     let req_fly = self.pending_fly_toggle
     self.pending_fly_toggle = false
@@ -1991,12 +2242,28 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
       jump,
       req_fly,
       0.0,
-      0,
+      extra_flags,
     )
     self.last_raw_state = raw
+    self.cur_on_ground = json_scan_bool_after(raw, "\"onGround\":", self.cur_on_ground)
+    let sx = json_scan_double_after(raw, "\"x\":", self.cam_x)
+    let sy = json_scan_double_after(raw, "\"y\":", self.cam_eye_y - 1.62)
+    let sz = json_scan_double_after(raw, "\"z\":", self.cam_z)
+    if self.has_prev_step_pos && dt > 0.0001 {
+      let dxp = sx - self.prev_step_x
+      let dzp = sz - self.prev_step_z
+      self.last_horiz_step = (dxp * dxp + dzp * dzp).sqrt()
+      self.last_est_vy = (sy - self.prev_step_y) / dt
+      self.last_step_dt_sec = dt
+    }
+    self.prev_step_x = sx
+    self.prev_step_y = sy
+    self.prev_step_z = sz
+    self.has_prev_step_pos = true
     if self.break_held {
       self.drain_dirty_and_evicted(true)
     }
+    self.sync_mining_bar_hud()
     let cur_dirty_gen = @scweb.mc_voxel_dirty_gen()
     let dirty_changed = cur_dirty_gen != self.last_dirty_gen
     if dirty_changed {
@@ -2012,7 +2279,20 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
       scanned_hunger != self.cur_hunger ||
       scanned_dead != self.cur_dead ||
       scanned_flying != self.fly_enabled
-    if has_input || !streaming_idle || dirty_changed || vitals_or_fly_changed {
+    // The music zone gate can commit a new track while the player stands still, so an
+    // idle frame must also sync when the engine's chapter number changes (zero-alloc scan).
+    let scanned_ost_num = json_scan_int_after(
+      raw,
+      "\"ostTrack\":\"ost_",
+      self.last_scanned_ost_num,
+    )
+    let ost_changed = scanned_ost_num != self.last_scanned_ost_num
+    self.last_scanned_ost_num = scanned_ost_num
+    if has_input ||
+      !streaming_idle ||
+      dirty_changed ||
+      vitals_or_fly_changed ||
+      ost_changed {
       self.sync_state_from_json(raw)
       if self.audio_unlocked {
         self.audio.set_listener_pose(
@@ -2037,33 +2317,92 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
     }
     // Drain engine spatial audio events even while idle (`Audit P2-22`, 0 allocs when "[]")
     if self.audio_unlocked {
+      let jumped_now = jump && self.prev_on_ground && !self.cur_on_ground
+      let landed_now = !self.prev_on_ground && self.cur_on_ground
+      self.prev_on_ground = self.cur_on_ground
+      let sprinting_now = (extra_flags & NAV_INPUT_SPRINT) != 0
+      if moving_horiz || jumped_now || landed_now || self.cur_in_water {
+        self.audio.step_footstep(
+          dt,
+          moving_horiz,
+          sprinting_now,
+          self.cur_on_ground,
+          self.cur_ground_block,
+          self.cur_in_water,
+          self.last_est_vy,
+          jumped_now,
+          landed_now,
+          @canvas.host_now_ms(),
+        )
+      }
+      if self.time_sec - self.last_amb_update_sec >= 0.25 {
+        self.last_amb_update_sec = self.time_sec
+        let sdx = self.cam_x - 56.5
+        let sdz = self.cam_z - 56.5
+        let dist_shrine = (sdx * sdx + sdz * sdz).sqrt()
+        let is_night = self.cur_tod >= 0.54 || self.cur_tod < 0.04
+        self.audio.update_world_ambience(
+          dist_shrine,
+          is_night,
+          self.cur_tod,
+          self.cur_in_water,
+          self.cam_y,
+          self.cur_sky_light,
+          self.hud_last_biome,
+          self.time_sec,
+          @canvas.host_now_ms(),
+        )
+      }
       self.drain_engine_audio_events()
     }
   }
   if self.audio_unlocked {
     let _ = self.audio.step_frame(self.time_sec)
   }
+  self.sync_audio_prompt_ui()
+  let sim_ms = if measure_perf {
+    @canvas.host_perf_now_ms() - t_sim_start
+  } else {
+    0.0
+  }
+  let t_ren_start = if measure_perf { @canvas.host_perf_now_ms() } else { 0.0 }
 
-  // Zero-alloc live textured extra passes sampling u_atlas: held item, crack decal, mobs & dropped items (`Audit P1-4`, `P3-19`)
+  // Zero-alloc live textured extra passes sampling u_atlas: held block, crack decal, mobs & dropped items (`Audit P1-4`, `P3-19`, `#442`)
+  if self.break_held {
+    self.swing_progress = self.swing_progress + dt * 3.8
+    if self.swing_progress >= 1.0 {
+      self.swing_progress = self.swing_progress - 1.0
+    }
+  } else if self.swing_progress > 0.0 {
+    self.swing_progress = self.swing_progress + dt * 4.2
+    if self.swing_progress >= 1.0 {
+      self.swing_progress = 0.0
+    }
+  }
   self.renderer.begin_live_extras()
+  self.renderer.begin_live_mobs()
   if self.playing {
     let fwd_x = @math.sin(self.cam_yaw) * @math.cos(self.cam_pitch)
     let fwd_y = @math.sin(self.cam_pitch)
     let fwd_z = @math.cos(self.cam_yaw) * @math.cos(self.cam_pitch)
     let r_x = -@math.cos(self.cam_yaw)
     let r_z = @math.sin(self.cam_yaw)
-    let _ = self.renderer.push_live_textured_extra(
-      @render_v3.EXTRA_KIND_HELD_ITEM,
-      self.cur_held_tile,
-      self.cam_x + fwd_x * 0.55 + r_x * 0.28,
-      self.cam_eye_y + fwd_y * 0.55 - 0.22,
-      self.cam_z + fwd_z * 0.55 + r_z * 0.28,
-      0.16,
-      0.92,
-      0.95,
-      1.0,
-      1.0,
-    )
+    if !self.cur_dead && self.cur_held_gear_id <= 0 && self.cur_held_block_id > 0 {
+      let _ = self.renderer.push_live_block_extra(
+        @render_v3.EXTRA_KIND_HELD_ITEM,
+        self.cur_held_top,
+        self.cur_held_side,
+        self.cur_held_bottom,
+        self.cam_x + fwd_x * 0.55 + r_x * 0.28,
+        self.cam_eye_y + fwd_y * 0.55 - 0.22,
+        self.cam_z + fwd_z * 0.55 + r_z * 0.28,
+        0.16,
+        0.92,
+        0.95,
+        1.0,
+        1.0,
+      )
+    }
     if self.break_held && self.cur_hit {
       let _ = self.renderer.push_live_textured_extra(
         @render_v3.EXTRA_KIND_CRACK_DECAL,
@@ -2078,34 +2417,24 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
         0.65,
       )
     }
-    @scweb.mc_pack_entities(self.time_sec)
-    let mob_buf = @scweb.mc_entity_buf_static(0)
-    let mob_len = @scweb.mc_entity_buf_len(0)
+    // Zero-alloc live v3 articulated creature telemetry -> RendererV3 (`#464`, `#465`, `#467`)
+    let v3_mob_floats = @scweb.mc_v3_pack_mobs(self.time_sec)
+    let v3_mob_buf = @scweb.mc_v3_mob_buf()
     let mut mi = 0
-    while mi + 10 < mob_len {
-      let px = mob_buf.get(mi).to_double()
-      let py = mob_buf.get(mi + 1).to_double()
-      let pz = mob_buf.get(mi + 2).to_double()
-      let sx = mob_buf.get(mi + 3).to_double()
-      let sy = mob_buf.get(mi + 4).to_double()
-      let sz = mob_buf.get(mi + 5).to_double()
-      let cr = mob_buf.get(mi + 7).to_double()
-      let cg = mob_buf.get(mi + 8).to_double()
-      let cb = mob_buf.get(mi + 9).to_double()
-      let sc = (sx + sy + sz) / 3.0
-      let _ = self.renderer.push_live_extra(
-        @render_v3.EXTRA_KIND_ENTITY,
-        px,
-        py,
-        pz,
-        if sc > 0.05 { sc } else { 0.6 },
-        cr,
-        cg,
-        cb,
-        1.0,
+    while mi + 7 < v3_mob_floats {
+      let _ = self.renderer.push_live_mob(
+        v3_mob_buf.get(mi + 6).to_double().to_int(),
+        v3_mob_buf.get(mi).to_double(),
+        v3_mob_buf.get(mi + 1).to_double(),
+        v3_mob_buf.get(mi + 2).to_double(),
+        v3_mob_buf.get(mi + 3).to_double(),
+        v3_mob_buf.get(mi + 4).to_double(),
+        v3_mob_buf.get(mi + 5).to_double(),
+        v3_mob_buf.get(mi + 7).to_double(),
       )
-      mi = mi + 11
+      mi = mi + 8
     }
+    @scweb.mc_pack_entities(self.time_sec)
     let item_buf = @scweb.mc_entity_buf_static(1)
     let item_len = @scweb.mc_entity_buf_len(1)
     let mut ii = 0
@@ -2139,7 +2468,7 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
     self.cam_z,
     self.cam_yaw,
     self.cam_pitch,
-    self.fov_deg,
+    eff_fov,
     self.aspect,
   )
   let sky = @render_sky.compute_sky_uniforms(
@@ -2150,7 +2479,10 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
     96.0,
     self.time_sec,
   )
-  let (total_draws, packed_draws) = self.renderer.render_live_v3_scene(
+  let r_blocks = self.active_chunk_radius().to_double() * 16.0
+  let fog_near = r_blocks * 0.50
+  let fog_far = r_blocks * 0.90
+  let (scene_draws, packed_draws) = self.renderer.render_live_v3_scene(
     self.gl_port,
     ARENA_VP_MAT_OFFSET,
     ARENA_INV_VP_MAT_OFFSET,
@@ -2169,15 +2501,59 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
     sky.fog_r,
     sky.fog_g,
     sky.fog_b,
-    36.0,
-    56.0,
+    fog_near,
+    fog_far,
     self.cur_hit,
     self.cur_hit_bx,
     self.cur_hit_by,
     self.cur_hit_bz,
   )
+  let mut held_draws = 0
+  if self.playing && !self.cur_dead {
+    let g_id = self.cur_held_gear_id
+    if g_id > 0 {
+      let g_key = gear_glb_key_for_id(g_id)
+      if g_key.length() > 0 {
+        held_draws = self.renderer.render_held_glb_viewmodel(
+          self.gl_port,
+          g_key,
+          true,
+          self.aspect,
+          self.cur_daylight,
+          self.time_sec,
+          self.swing_progress,
+          0.0,
+          0.0,
+          gear_id_is_sword(g_id),
+          g_id == 18,
+          gear_id_emissive(g_id),
+        )
+      }
+    } else if self.cur_held_block_id <= 0 {
+      held_draws = self.renderer.render_held_glb_viewmodel(
+        self.gl_port,
+        "viewmodel_hand",
+        false,
+        self.aspect,
+        self.cur_daylight,
+        self.time_sec,
+        self.swing_progress,
+        0.0,
+        0.0,
+        false,
+        false,
+        0.06,
+      )
+    }
+  }
+  let total_draws = scene_draws + held_draws
 
   let _ = @scweb.mc_v3_end_render_alloc_frame()
+
+  if measure_perf {
+    let ren_ms = @canvas.host_perf_now_ms() - t_ren_start
+    self.record_perf_sample(ts, dt * 1000.0, sim_ms, ren_ms, total_draws)
+  }
 
   @canvas.host_update_render_stats(
     total_draws,
@@ -2186,6 +2562,80 @@ fn LiveBrowserApp::on_frame(self : LiveBrowserApp, ts : Double) -> Unit {
     self.v3_enabled,
     self.renderer.frames_rendered(),
   )
+  // Debug snap: the frame drawn above is still in the WebGL drawing buffer here.
+  if self.pending_debug_snap {
+    self.pending_debug_snap = false
+    self.save_debug_snap()
+  }
+}
+
+///|
+/// `YYYYMMDDTHHMMSSZ` for a Unix time in milliseconds (UTC, proleptic Gregorian).
+fn debug_snap_utc_stamp(epoch_ms : Double) -> String {
+  let ms = if epoch_ms == epoch_ms && epoch_ms > 0.0 && epoch_ms < 4.0e14 {
+    epoch_ms
+  } else {
+    0.0
+  }
+  let total_s = (ms / 1000.0).to_int64()
+  let days = total_s / 86400L
+  let rem = (total_s % 86400L).to_int()
+  // Civil date from a day count (Howard Hinnant's algorithm).
+  let z = days + 719468L
+  let era = z / 146097L
+  let doe = (z - era * 146097L).to_int()
+  let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+  let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+  let mp = (5 * doy + 2) / 153
+  let day = doy - (153 * mp + 2) / 5 + 1
+  let month = if mp < 10 { mp + 3 } else { mp - 9 }
+  let year = yoe + era.to_int() * 400 + (if month <= 2 { 1 } else { 0 })
+  fn two(n : Int) -> String {
+    if n < 10 { "0\{n}" } else { n.to_string() }
+  }
+  "\{year}\{two(month)}\{two(day)}T\{two(rem / 3600)}\{two(rem % 3600 / 60)}\{two(rem % 60)}Z"
+}
+
+///|
+/// Asks for a debug snap (PNG of the next frame plus a state JSON). Safe to call at
+/// any time; a second request before the frame is drawn changes nothing.
+fn LiveBrowserApp::request_debug_snap(self : LiveBrowserApp) -> Unit {
+  self.pending_debug_snap = true
+}
+
+///|
+/// Full state JSON for a debug snap. Every section is the same text the QA bridge returns.
+fn LiveBrowserApp::debug_snap_json(
+  self : LiveBrowserApp,
+  now_ms : Double,
+  stamp : String,
+  png_file : String,
+  png_saved : Bool,
+) -> String {
+  let world = self.dispatch_bridge_op("getWorldStatus", "")
+  let audit = self.dispatch_bridge_op("getVisualAuditState", "")
+  let audio = self.dispatch_bridge_op("getAudioDebug", "")
+  let player = "{\"x\":\{nav_safe_finite(self.cam_x, 0.0)},\"eyeY\":\{nav_safe_finite(self.cam_eye_y, 0.0)},\"z\":\{nav_safe_finite(self.cam_z, 0.0)},\"yaw\":\{nav_safe_finite(self.cam_yaw, 0.0)},\"pitch\":\{nav_safe_finite(self.cam_pitch, 0.0)},\"health\":\{self.cur_health},\"hunger\":\{self.cur_hunger},\"dead\":\{self.cur_dead},\"flying\":\{self.fly_enabled},\"playing\":\{self.playing},\"inWater\":\{self.cur_in_water},\"timeSec\":\{nav_safe_finite(self.time_sec, 0.0)},\"daylight\":\{nav_safe_finite(self.cur_daylight, 0.0)}}"
+  "{\"schema\":\"selunecraft-debug-snap/1\",\"timestampUtc\":\"\{stamp}\",\"timestampMs\":\{now_ms.to_int64()},\"seed\":\"\{self.world_seed}\",\"page\":\{@canvas.host_page_info_json()},\"pngFile\":\"\{png_file}\",\"pngSaved\":\{png_saved},\"player\":\{player},\"worldStatus\":\{world},\"inputDebug\":\{self.input_debug_json()},\"visualAuditState\":\{audit},\"perfSnapshot\":\{self.perf_snapshot_json()},\"audioDebug\":\{audio}}"
+}
+
+///|
+/// Saves the frame that was just drawn as a PNG and the state as JSON, with matching
+/// names. Runs inside the animation-frame callback, after the scene is rendered.
+/// Posts straight to the local play server's default `target/bugshots/` directory
+/// when available (no Save-As prompt), and falls back to browser downloads on
+/// static hosting.
+fn LiveBrowserApp::save_debug_snap(self : LiveBrowserApp) -> Unit {
+  let now_ms = @canvas.host_now_ms()
+  let stamp = debug_snap_utc_stamp(now_ms)
+  let base = "selunecraft-debug-\{stamp}-seed\{self.world_seed}"
+  let png_file = "\{base}.png"
+  let png_data_url = @canvas.host_capture_canvas_png_data_url("gl-canvas")
+  let png_saved = png_data_url.length() > 0
+  let json = self.debug_snap_json(now_ms, stamp, png_file, png_saved)
+  @canvas.host_save_debug_snap_payload(base, png_data_url, json, fn(msg) {
+    self.show_toast(msg)
+  })
 }
 
 ///|
@@ -2224,6 +2674,9 @@ pub fn boot_browser_app() -> Unit {
   let gl_port = @webgl2.BrowserWebGL2Port::new_headless(shell.arena())
   let ch = gl_port.register_canvas_by_id("gl-canvas")
   if ch <= 0 {
+    @canvas.host_el_set_hidden("play-error-recovery", false)
+    @canvas.host_el_set_class("play-error-recovery", "hidden", false)
+    @canvas.host_el_set_text("status-banner", "WebGL2 context unavailable.")
     return
   }
   gl_port.bootstrap(1, ch)
@@ -2236,7 +2689,12 @@ pub fn boot_browser_app() -> Unit {
       snap.backing_height,
     ) {
     Ok(r) => r
-    Err(_) => return
+    Err(_) => {
+      @canvas.host_el_set_hidden("play-error-recovery", false)
+      @canvas.host_el_set_class("play-error-recovery", "hidden", false)
+      @canvas.host_el_set_text("status-banner", "WebGL2 context unavailable.")
+      return
+    }
   }
   renderer.init_live_primitives(gl_port)
   gl_port.set_viewport(0, 0, snap.backing_width, snap.backing_height)
@@ -2324,22 +2782,92 @@ pub fn boot_browser_app() -> Unit {
     key_d: false,
     key_space: false,
     key_shift: false,
+    key_ctrl: false,
+    key_c: false,
     key_i: false,
     key_j: false,
     key_k: false,
     key_l: false,
-    dragging: false,
     break_held: false,
-    break_dragged: false,
-    drag_start_x: 0.0,
-    drag_start_y: 0.0,
-    last_mouse_x: 0.0,
-    last_mouse_y: 0.0,
-    pending_dyaw: 0.0,
-    pending_dpitch: 0.0,
+    has_entered_once: false,
+    lock_state: "None",
+    raw_unsupported_latched: @canvas.host_is_linux_platform(),
+    lock_attempt_id: 0,
+    active_lock_request_id: 0,
+    active_lock_epoch: 0,
+    pending_promise_token: 0,
+    pending_void_lock: false,
+    void_lock_abandoned_until_settled: false,
+    lock_timeout_id: 0,
+    lock_call_count: 0,
+    escape_cooldown_until_ms: 0.0,
+    escape_pause_guard_until_ms: 0.0,
+    programmatic_exit_in_flight: false,
+    timed_out_lock_exit_pending: false,
+    was_dom_locked: false,
+    last_release_reason: "None",
+    zombie_suspected: false,
+    needs_recovery_gesture: false,
+    zombie_detections: 0,
+    recovery_count: 0,
+    suppress_pointer_up_action: false,
+    lock_confirmed_at_ms: 0.0,
+    lock_grace_until_ms: 0.0,
+    first_nonzero_guard_pending: false,
+    last_locked_client_x: 0.0,
+    last_locked_client_y: 0.0,
+    has_last_locked_client: false,
+    zero_rel_stream_start_ms: 0.0,
+    input_epoch: @scweb.mc_nav_epoch(),
+    frame_seq: 0,
+    focused_settings_input: "",
+    prev_modal_open: false,
+    in_sync_user_gesture: false,
+    last_w_press_ms: 0.0,
+    double_tap_sprint_active: false,
+    has_active_pointer: false,
+    active_pointer_id: -1,
+    active_pointer_button: -1,
+    active_pointer_epoch: -1,
+    active_pointer_had_buttons: false,
+    pointer_captured: false,
+    drag_engaged: false,
+    last_drag_x: 0.0,
+    last_drag_y: 0.0,
+    drag_total_dist: 0.0,
+    unlocked_mine_timer_id: 0,
+    unlocked_mine_started: false,
+    active_press_kind: "None",
+    unwrapped_yaw: 0.0,
+    last_wrapped_yaw: 0.0,
+    has_last_wrapped_yaw: false,
+    last_sample_ms: 0.0,
+    last_eligible_look_ms: 0.0,
+    last_pointer_look_ms: 0.0,
+    stall_timer_start_ms: 0.0,
+    stall_hint_visible: false,
+    prev_step_x: 56.0,
+    prev_step_y: 24.0,
+    prev_step_z: 56.0,
+    has_prev_step_pos: false,
+    last_horiz_step: 0.0,
+    last_est_vy: 0.0,
+    last_step_dt_sec: 0.016,
+    cur_on_ground: true,
+    prev_on_ground: true,
+    cur_ground_block: 1,
+    cur_sky_light: 15,
+    cur_hit_block: 1,
+    last_amb_update_sec: -1.0,
     cur_creative: false,
     cur_slot: 0,
-    cur_held_tile: held_tile_for_block_or_slot(1, 0),
+    cur_held_block_id: 0,
+    cur_held_gear_id: 0,
+    cur_held_item_label: "",
+    cur_held_top: 0,
+    cur_held_side: 1,
+    cur_held_bottom: 2,
+    swing_progress: 0.0,
     idle_tod_frames: 0,
     cur_hit: false,
     cur_hit_bx: 0,
@@ -2366,9 +2894,21 @@ pub fn boot_browser_app() -> Unit {
     cur_death_cause: "",
     hud_last_health: -1,
     hud_last_hunger: -1,
+    hud_last_oxygen: -1,
+    hud_last_in_water: false,
+    hud_last_creative: false,
     hud_last_dead: false,
+    hud_last_biome: "",
+    hud_last_crosshair_hidden: false,
+    hud_mining_bar_visible: false,
+    hurt_timer_id: 0,
+    hud_last_journey_title: "",
+    hud_last_journey_hint: "",
+    hud_last_journey_dist: "",
+    hud_last_journey_bearing: "",
     vitals_change_gen: 0,
     last_dirty_gen: -1,
+    last_scanned_ost_num: -1,
     active_screen: "",
     container_x: 0,
     container_y: 0,
@@ -2383,20 +2923,40 @@ pub fn boot_browser_app() -> Unit {
     render_dist: 96.0,
     invert_y: false,
     vol_master: 1.0,
-    vol_music: 0.75,
+    vol_music: 0.60,
     vol_ambience: 0.80,
     vol_sfx: 0.90,
     audio_unlocked: false,
     audio_muted: false,
+    hud_last_audio_prompt: false,
     ost_adaptive: true,
     ost_index: 1,
+    cur_ost_track: "",
     toast_timer_id: 0,
+    pending_debug_snap: false,
     last_reseed_press_ms: 0.0,
     glb_manifest_loaded: false,
     glb_parsed_count: 0,
     glb_error_count: 0,
     glb_expected_count: 59,
     context_restore_errors: 0,
+    perf_menu_open: false,
+    perf_ring_idx: 0,
+    perf_ring_count: 0,
+    perf_last_dom_ms: 0.0,
+    perf_last_draws: 0,
+    perf_gpu_label: "",
+    bench_running: false,
+    bench_count: 0,
+    bench_peak_heap_kib: -1,
+    bench_completed: false,
+    bench_completed_samples: 0,
+    bench_avg_fps: 0.0,
+    bench_low_fps: 0.0,
+    bench_p95_ms: 0.0,
+    bench_p99_ms: 0.0,
+    bench_max_frame_allocs: 0,
+    perf_last_bench_report: "",
   }
   let _ = gl_port.attach_context_listeners(
     fn() { () },
@@ -2411,46 +2971,14 @@ pub fn boot_browser_app() -> Unit {
     },
   )
   app.build_hud_dom()
+  app.audio_port.bootstrap(1, app.shell.arena())
+  app.audio.preload_manifests()
   app.load_all_glb_models()
 
-  // Wire browser input & UI callbacks directly to pure MoonBit handlers
+  // Wire browser input & UI callbacks directly to pure MoonBit navigation/camera kernel handlers
   @canvas.host_on_resize(fn(w, h, dpr) { app.apply_resize(w, h, dpr) })
-  @canvas.host_on_key_down(fn(code) {
-    app.set_key_state(code, true)
-    match code {
-      "Escape" =>
-        if app.active_screen.length() > 0 {
-          app.close_active_screen()
-        } else {
-          app.playing = !app.playing
-          @canvas.host_el_set_hidden("title-overlay", app.playing)
-        }
-      "KeyE" => app.toggle_inventory_screen()
-      "KeyP" => { let _ = app.interact_use_or_place() }
-      "KeyQ" => { let _ = @scweb.mc_drop_selected(false) }
-      "KeyF" => { let _ = app.toggle_fly_mode() }
-      "KeyB" => app.toggle_bench_drawer()
-      "KeyR" => app.handle_reseed_request()
-      "KeyM" => { let _ = app.toggle_audio_mute() }
-      "KeyU" => app.unlock_audio_from_gesture()
-      "Backquote" => app.recover_input_and_lock()
-      "KeyT" => app.toggle_day_night()
-      "Digit1" => { let _ = app.select_slot(0) }
-      "Digit2" => { let _ = app.select_slot(1) }
-      "Digit3" => { let _ = app.select_slot(2) }
-      "Digit4" => { let _ = app.select_slot(3) }
-      "Digit5" => { let _ = app.select_slot(4) }
-      "Digit6" => { let _ = app.select_slot(5) }
-      "Digit7" => { let _ = app.select_slot(6) }
-      "Digit8" => { let _ = app.select_slot(7) }
-      "Digit9" => { let _ = app.select_slot(8) }
-      _ => ()
-    }
-  })
-  @canvas.host_on_key_up(fn(code) { app.set_key_state(code, false) })
-  @canvas.host_on_blur(fn() { app.clear_keys() })
   @canvas.host_on_wheel(fn(delta_y) {
-    if !app.playing {
+    if !app.playing || app.is_any_modal_open() {
       return
     }
     if delta_y > 0.0 {
@@ -2459,72 +2987,7 @@ pub fn boot_browser_app() -> Unit {
       let _ = app.select_slot(app.cur_slot - 1)
     }
   })
-  @canvas.host_on_pointer_down("gl-canvas", fn(btn, x, y) {
-    if !app.playing {
-      return
-    }
-    if !app.audio_unlocked {
-      app.unlock_audio_from_gesture()
-    }
-    if btn == 0 {
-      app.dragging = true
-      app.break_dragged = false
-      app.drag_start_x = x
-      app.drag_start_y = y
-      app.last_mouse_x = x
-      app.last_mouse_y = y
-      app.break_held = true
-      let _ = @scweb.mc_attack()
-      let _ = @scweb.mc_set_break_held(true)
-      if app.cur_creative {
-        let _ = @scweb.mc_break()
-        app.drain_dirty_and_evicted(true)
-        app.sync_state_from_json(
-          @scweb.mc_step(
-            0.0, 0.0, 0.0, 0.0, app.cam_yaw, app.cam_pitch, false, false, 0.0, 0,
-          ),
-        )
-      }
-    } else if btn == 2 {
-      let _ = app.interact_use_or_place()
-    }
-  })
-  @canvas.host_on_pointer_up(fn() {
-    app.dragging = false
-    if app.break_held {
-      app.break_held = false
-      let _ = @scweb.mc_set_break_held(false)
-      app.drain_dirty_and_evicted(true)
-      app.sync_state_from_json(
-        @scweb.mc_step(
-          0.0, 0.0, 0.0, 0.0, app.cam_yaw, app.cam_pitch, false, false, 0.0, 0,
-        ),
-      )
-    }
-  })
-  @canvas.host_on_pointer_move("gl-canvas", fn(x, y, dx, dy, locked) {
-    if !app.playing {
-      return
-    }
-    let y_sign = if app.invert_y { -1.0 } else { 1.0 }
-    if locked {
-      app.pending_dyaw = app.pending_dyaw + dx * 0.0025 * app.mouse_sensitivity
-      app.pending_dpitch = app.pending_dpitch + dy * 0.0025 * app.mouse_sensitivity * y_sign
-    } else if app.dragging {
-      if (x - app.drag_start_x).abs() > 6.0 || (y - app.drag_start_y).abs() > 6.0 {
-        app.break_dragged = true
-        if app.break_held {
-          app.break_held = false
-          let _ = @scweb.mc_set_break_held(false)
-        }
-      }
-      app.pending_dyaw = app.pending_dyaw + (x - app.last_mouse_x) * 0.004 * app.mouse_sensitivity
-      app.pending_dpitch = app.pending_dpitch + (y - app.last_mouse_y) * 0.004 * app.mouse_sensitivity * y_sign
-      app.last_mouse_x = x
-      app.last_mouse_y = y
-    }
-  })
-
+  app.wire_input_nav_listeners()
   app.wire_all_ui_controls()
 
   // Expose thin verification & telemetry bridge delegating 100% to pure MoonBit
@@ -2533,8 +2996,8 @@ pub fn boot_browser_app() -> Unit {
     fn() { app.playing },
     fn(on) { app.enable_v3_mode(on) },
     fn() { app.last_raw_state },
-    fn() { app.cam_yaw },
-    fn() { app.cam_pitch },
+    fn() { nav_safe_finite(@scweb.mc_cam_yaw(), app.cam_yaw) },
+    fn() { nav_safe_finite(@scweb.mc_cam_pitch(), app.cam_pitch) },
     fn(s) { app.select_slot(s) },
     fn(cx, cz) { @scweb.mc_v3_is_pending(cx, cz) },
     fn() {
@@ -2610,6 +3073,59 @@ pub fn boot_browser_app() -> Unit {
     fn(op, arg) { app.dispatch_bridge_op(op, arg) },
   )
   bind_extended_debug_methods()
+  // Parent launcher acknowledged save & exit handshake (`SC2-NAV-013`, `F8c`)
+  @canvas.host_on_parent_exit_request(fn(req_id_json, discard) {
+    app.reset_input_ownership(clear_zombie=false, exit_lock=true)
+    let payload = "{\"requestId\":" +
+      req_id_json +
+      ",\"discard\":" +
+      (if discard { "true" } else { "false" }) +
+      "}"
+    @canvas.host_call_mbt_async("requestLauncherExitAsync", payload, fn(
+      ok,
+      raw,
+    ) {
+      let mut outcome = "failed"
+      let mut save_rev = 0
+      let mut err = ""
+      if ok {
+        let parsed = @json.parse(raw) catch { _ => @json.null }
+        match parsed {
+          Object(obj) => {
+            let p_out = json_str_or(obj, "outcome", "")
+            let p_saved = json_bool_or(obj, "saved", false)
+            let p_rev = json_num_or(
+              obj,
+              "saveRev",
+              json_num_or(obj, "rev", 0.0),
+            ).to_int()
+            let p_err = json_str_or(obj, "error", "")
+            save_rev = p_rev
+            if p_saved && (p_out == "saved" || p_out == "clean") {
+              outcome = p_out
+            } else {
+              outcome = "failed"
+              err = if p_err.length() > 0 { p_err } else { "save_failed" }
+            }
+          }
+          _ => {
+            outcome = "failed"
+            err = "malformed_exit_response"
+          }
+        }
+      } else if !app.world_entered_or_loaded {
+        outcome = "clean"
+        save_rev = 0
+      } else {
+        outcome = "failed"
+        err = if raw.length() > 0 { raw } else { "host_save_bridge_unavailable" }
+      }
+      let saved = outcome == "saved" || outcome == "clean"
+      @canvas.host_post_parent_exit_ready(
+        req_id_json, outcome, saved, save_rev, err,
+      )
+    })
+  })
 
   // Boot from URL query params or show title overlay + Resume Saved World
   let seed = parse_int_or(@canvas.host_query_param("seed"), 42)
@@ -2617,12 +3133,25 @@ pub fn boot_browser_app() -> Unit {
   let autostart = @canvas.host_query_param("autostart") == "1"
   let has_saved = @canvas.host_storage_get(SAVE_STORAGE_KEY).length() > 0
   @canvas.host_el_set_hidden("btn-resume-save", !has_saved)
+  @canvas.host_el_set_text(
+    "status-banner",
+    "Ready — Pure MoonBit Engine · 5 Biomes · 59 Models",
+  )
   if autostart {
-    app.start_new_world(seed, mode == "creative" || mode == "CREATIVE")
+    app.start_new_world(
+      seed,
+      mode == "creative" || mode == "CREATIVE",
+      passive_autostart=true,
+    )
   } else {
     app.sync_state_from_json(@scweb.mc_init(seed))
     app.open_world_storage(@scweb.mc_world_id(), create_new=true, fn() { () })
     let _ = app.enable_v3_mode(true)
+    app.render_vitals_svg_dom()
+    app.render_lunar_phase_svg()
+    app.refresh_hotbar_from_inventory()
+    app.sync_crosshair_visibility()
+    @canvas.host_el_set_hidden("pause-actions", true)
     @canvas.host_el_set_hidden("title-overlay", false)
   }
   app.schedule_next_frame()
