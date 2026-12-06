@@ -1,5 +1,7 @@
 module
 
+public import FixedField9
+
 @[expose] public section
 
 /-! Simple affine secp256k1 verification against the frozen Silverfire vector.
@@ -276,22 +278,457 @@ def verifyJointGlv (q : Point) (z : Nat) : Bool := Id.run do
   | none => return false
   | some x => return x % n == sigR
 
+namespace Fixed9
+
+open FixedField9
+
+structure Jacobian where
+  x : Elem
+  y : Elem
+  z : Elem
+deriving Inhabited
+
+def zero : Jacobian := ⟨ofNat 0, ofNat 1, ofNat 0⟩
+def ofAffine (point : Point) : Jacobian :=
+  ⟨ofNat point.x, ofNat point.y, ofNat 1⟩
+
+def double (a : Jacobian) : Jacobian := Id.run do
+  if isZero a.z || isZero a.y then return zero
+  let yy := sqr a.y
+  let yyyy := sqr yy
+  let xyy := a.x * yy
+  let twiceXyy := xyy + xyy
+  let s := twiceXyy + twiceXyy
+  let xx := sqr a.x
+  let m := xx + xx + xx
+  let x := sqr m - (s + s)
+  let twiceYYYY := yyyy + yyyy
+  let fourYYYY := twiceYYYY + twiceYYYY
+  let eightYYYY := fourYYYY + fourYYYY
+  let y := m * (s - x) - eightYYYY
+  let yz := a.y * a.z
+  let z := yz + yz
+  return ⟨x, y, z⟩
+
+def add (a b : Jacobian) : Jacobian := Id.run do
+  if isZero a.z then return b
+  if isZero b.z then return a
+  let z1z1 := sqr a.z
+  let z2z2 := sqr b.z
+  let u1 := a.x * z2z2
+  let u2 := b.x * z1z1
+  let s1 := (a.y * b.z) * z2z2
+  let s2 := (b.y * a.z) * z1z1
+  if u1 == u2 then
+    if s1 == s2 then return double a
+    else return zero
+  let h := u2 - u1
+  let r := s2 - s1
+  let hh := sqr h
+  let hhh := hh * h
+  let u1hh := u1 * hh
+  let x := (sqr r - hhh) - (u1hh + u1hh)
+  let y := r * (u1hh - x) - (s1 * hhh)
+  let z := (h * a.z) * b.z
+  return ⟨x, y, z⟩
+
+structure Affine9 where
+  x : Elem
+  y : Elem
+deriving Inhabited
+
+/-- Add an affine field point to a Jacobian point. -/
+def addAffine (a : Jacobian) (b : Affine9) : Jacobian := Id.run do
+  if isZero a.z then return ⟨b.x, b.y, ofNat 1⟩
+  let z1z1 := sqr a.z
+  let u2 := b.x * z1z1
+  let s2 := (b.y * a.z) * z1z1
+  if a.x == u2 then
+    if a.y == s2 then return double a
+    else return zero
+  let h := u2 - a.x
+  let r := s2 - a.y
+  let hh := sqr h
+  let hhh := hh * h
+  let u1hh := a.x * hh
+  let x := (sqr r - hhh) - (u1hh + u1hh)
+  let y := r * (u1hh - x) - (a.y * hhh)
+  let z := h * a.z
+  return ⟨x, y, z⟩
+
+def fourTable (points : Array Point) : Array Jacobian := Id.run do
+  let mut table : Array Jacobian := #[]
+  for mask in [0:16] do
+    let mut entry := zero
+    for bit in [0:4] do
+      if (mask / (2 ^ bit)) % 2 == 1 then
+        entry := add entry (ofAffine (points.getD bit generator))
+    table := table.push entry
+  return table
+
+def fourTableDP (points : Array Point) : Array Jacobian := Id.run do
+  let mut table : Array Jacobian := #[zero]
+  for mask in [1:16] do
+    let bit := if mask % 2 == 1 then 0
+      else if mask % 4 == 2 then 1
+      else if mask % 8 == 4 then 2
+      else 3
+    let base := table.getD (mask - 2 ^ bit) zero
+    let point := ofAffine (points.getD bit generator)
+    table := table.push (add base point)
+  return table
+
+def fourLoop (a b c d : Nat) (table : Array Jacobian) : Jacobian :=
+  if _h : a + b + c + d = 0 then zero
+  else
+    let high := fourLoop (a / 2) (b / 2) (c / 2) (d / 2) table
+    let doubled := double high
+    let digit := a % 2 + 2 * (b % 2) + 4 * (c % 2) + 8 * (d % 2)
+    if digit == 0 then doubled
+    else add doubled (table.getD digit zero)
+termination_by a + b + c + d
+decreasing_by omega
+
+def glvPoint (a b : Nat) (q : Point) : Jacobian :=
+  let (g1, g2) := glvSplit a
+  let (q1, q2) := glvSplit b
+  let points := #[
+    glvSignedPoint generator g1.negative,
+    glvSignedPoint (glvPhi generator) g2.negative,
+    glvSignedPoint q q1.negative,
+    glvSignedPoint (glvPhi q) q2.negative,
+  ]
+  fourLoop g1.magnitude g2.magnitude q1.magnitude q2.magnitude (fourTable points)
+
+def glvPointDP (a b : Nat) (q : Point) : Jacobian :=
+  let (g1, g2) := glvSplit a
+  let (q1, q2) := glvSplit b
+  let points := #[
+    glvSignedPoint generator g1.negative,
+    glvSignedPoint (glvPhi generator) g2.negative,
+    glvSignedPoint q q1.negative,
+    glvSignedPoint (glvPhi q) q2.negative,
+  ]
+  fourLoop g1.magnitude g2.magnitude q1.magnitude q2.magnitude (fourTableDP points)
+
+/-- Least-significant digit first, with nonzero signed odd digits. -/
+def wnafDigits (width scalar : Nat) : Array Int := Id.run do
+  let mut k := scalar
+  let mut digits : Array Int := #[]
+  let radix := 2 ^ width
+  let half := 2 ^ (width - 1)
+  while k > 0 do
+    if k % 2 == 1 then
+      let residue := k % radix
+      let digit : Int := if residue ≥ half then
+        (residue : Int) - (radix : Int)
+      else (residue : Int)
+      digits := digits.push digit
+      if digit < 0 then k := k + (-digit).toNat
+      else k := k - digit.toNat
+    else
+      digits := digits.push 0
+    k := k / 2
+  return digits
+
+def wnafOddTable (point : Point) (width : Nat) : Array Jacobian := Id.run do
+  let first := ofAffine point
+  let twice := double first
+  let mut table := #[first]
+  for _ in [1:2 ^ (width - 2)] do
+    table := table.push (add (table.getD (table.size - 1) zero) twice)
+  return table
+
+def negateJacobian (point : Jacobian) : Jacobian :=
+  ⟨point.x, ofNat 0 - point.y, point.z⟩
+
+def wnafAddDigit (acc : Jacobian) (table : Array Jacobian) (digit : Int) : Jacobian :=
+  if digit == 0 then acc
+  else
+    let magnitude := if digit < 0 then (-digit).toNat else digit.toNat
+    let entry := table[((magnitude - 1) / 2)]!
+    add acc (if digit < 0 then negateJacobian entry else entry)
+
+def glvPointWnafWithBase (width : Nat)
+    (gTable phiGTable : Array Jacobian) (a b : Nat) (q : Point) : Jacobian := Id.run do
+  let (g1, g2) := glvSplit a
+  let (q1, q2) := glvSplit b
+  let d0 := wnafDigits width g1.magnitude
+  let d1 := wnafDigits width g2.magnitude
+  let d2 := wnafDigits width q1.magnitude
+  let d3 := wnafDigits width q2.magnitude
+  let t2 := wnafOddTable (glvSignedPoint q q1.negative) width
+  let t3 := wnafOddTable (glvSignedPoint (glvPhi q) q2.negative) width
+  let maxLen := max (max d0.size d1.size) (max d2.size d3.size)
+  let mut acc := zero
+  for offset in [0:maxLen] do
+    let bit := maxLen - 1 - offset
+    acc := double acc
+    let gDigit := d0.getD bit 0
+    let phiGDigit := d1.getD bit 0
+    acc := wnafAddDigit acc gTable (if g1.negative then -gDigit else gDigit)
+    acc := wnafAddDigit acc phiGTable (if g2.negative then -phiGDigit else phiGDigit)
+    acc := wnafAddDigit acc t2 (d2.getD bit 0)
+    acc := wnafAddDigit acc t3 (d3.getD bit 0)
+  return acc
+
+def glvPointWnaf (width : Nat) (a b : Nat) (q : Point) : Jacobian :=
+  glvPointWnafWithBase width (wnafOddTable generator width)
+    (wnafOddTable (glvPhi generator) width) a b q
+
+/-- Convert a Jacobian table with one field inversion for the whole table. -/
+def jacobianTableToAffineBatch? (table : Array Jacobian) : Option (Array Affine9) := Id.run do
+  let mut prefixes : Array Elem := #[]
+  let mut product := ofNat 1
+  for entry in table do
+    if isZero entry.z then return none
+    prefixes := prefixes.push product
+    product := product * entry.z
+  let mut inverseProduct := FixedField9.inverse product
+  let mut result : Array Affine9 :=
+    Array.replicate table.size ⟨ofNat 0, ofNat 0⟩
+  for offset in [0:table.size] do
+    let idx := table.size - 1 - offset
+    let entry := table[idx]!
+    let iz := inverseProduct * prefixes[idx]!
+    inverseProduct := inverseProduct * entry.z
+    let z2 := sqr iz
+    result := result.set! idx ⟨entry.x * z2, entry.y * z2 * iz⟩
+  return some result
+
+def wnafAffineTable? (point : Point) (width : Nat) : Option (Array Affine9) :=
+  jacobianTableToAffineBatch? (wnafOddTable point width)
+
+def wnafAddDigitAffine (acc : Jacobian) (table : Array Affine9)
+    (digit : Int) : Jacobian :=
+  if digit == 0 then acc
+  else
+    let magnitude := if digit < 0 then (-digit).toNat else digit.toNat
+    let entry := table[((magnitude - 1) / 2)]!
+    let signed := if digit < 0 then
+      { entry with y := ofNat 0 - entry.y }
+    else entry
+    addAffine acc signed
+
+def glvPointWnafMixedG (width : Nat)
+    (gTable phiGTable : Array Affine9) (a b : Nat) (q : Point) : Jacobian := Id.run do
+  let (g1, g2) := glvSplit a
+  let (q1, q2) := glvSplit b
+  let d0 := wnafDigits width g1.magnitude
+  let d1 := wnafDigits width g2.magnitude
+  let d2 := wnafDigits width q1.magnitude
+  let d3 := wnafDigits width q2.magnitude
+  let t2 := wnafOddTable (glvSignedPoint q q1.negative) width
+  let t3 := wnafOddTable (glvSignedPoint (glvPhi q) q2.negative) width
+  let maxLen := max (max d0.size d1.size) (max d2.size d3.size)
+  let mut acc := zero
+  for offset in [0:maxLen] do
+    let bit := maxLen - 1 - offset
+    acc := double acc
+    let gDigit := d0.getD bit 0
+    let phiGDigit := d1.getD bit 0
+    acc := wnafAddDigitAffine acc gTable (if g1.negative then -gDigit else gDigit)
+    acc := wnafAddDigitAffine acc phiGTable (if g2.negative then -phiGDigit else phiGDigit)
+    acc := wnafAddDigit acc t2 (d2.getD bit 0)
+    acc := wnafAddDigit acc t3 (d3.getD bit 0)
+  return acc
+
+def affineX? (point : Jacobian) : Option Nat :=
+  if isZero point.z then none
+  else
+    let iz := FixedField9.inverse point.z
+    some (FixedField9.toNat (point.x * sqr iz))
+
+def verifyGlv (q : Point) (z : Nat) : Bool := Id.run do
+  if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
+  let w := inverse sigS n
+  let u₁ := z * w % n
+  let u₂ := sigR * w % n
+  match affineX? (glvPoint u₁ u₂ q) with
+  | none => return false
+  | some x => return x % n == sigR
+
+def checkProjectiveR (r : Nat) (point : Jacobian) : Bool :=
+  if isZero point.z then false
+  else
+    let z2 := sqr point.z
+    if point.x == ofNat r * z2 then true
+    else if r + n < p then point.x == ofNat (r + n) * z2
+    else false
+
+def verifyGlvProjective (q : Point) (z : Nat) : Bool := Id.run do
+  if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
+  let w := inverse sigS n
+  let u₁ := z * w % n
+  let u₂ := sigR * w % n
+  return checkProjectiveR sigR (glvPoint u₁ u₂ q)
+
+def verifyGlvProjectiveDP (q : Point) (z : Nat) : Bool := Id.run do
+  if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
+  let w := inverse sigS n
+  let u₁ := z * w % n
+  let u₂ := sigR * w % n
+  return checkProjectiveR sigR (glvPointDP u₁ u₂ q)
+
+def verifyGlvProjectiveDPEuclid (q : Point) (z : Nat) : Bool := Id.run do
+  if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
+  let w := inverseEuclid sigS n
+  let u₁ := z * w % n
+  let u₂ := sigR * w % n
+  return checkProjectiveR sigR (glvPointDP u₁ u₂ q)
+
+def verifyGlvProjectiveWnaf (width : Nat) (q : Point) (z : Nat) : Bool := Id.run do
+  if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
+  let w := inverse sigS n
+  let u₁ := z * w % n
+  let u₂ := sigR * w % n
+  return checkProjectiveR sigR (glvPointWnaf width u₁ u₂ q)
+
+def verifyGlvProjectiveWnafWithBase (width : Nat)
+    (gTable phiGTable : Array Jacobian) (q : Point) (z : Nat) : Bool := Id.run do
+  if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
+  let w := inverse sigS n
+  let u₁ := z * w % n
+  let u₂ := sigR * w % n
+  return checkProjectiveR sigR
+    (glvPointWnafWithBase width gTable phiGTable u₁ u₂ q)
+
+def verifyGlvProjectiveWnafMixedG (width : Nat)
+    (gTable phiGTable : Array Affine9) (q : Point) (z : Nat) : Bool := Id.run do
+  if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
+  let w := inverse sigS n
+  let u₁ := z * w % n
+  let u₂ := sigR * w % n
+  return checkProjectiveR sigR
+    (glvPointWnafMixedG width gTable phiGTable u₁ u₂ q)
+
+def matchesNatAffine (reference : NativeSecpVerify.Jacobian)
+    (candidate : Jacobian) : Bool :=
+  if reference.z == 0 then isZero candidate.z
+  else if isZero candidate.z then false
+  else
+    let izNat := NativeSecpVerify.inverse reference.z p
+    let xNat := reference.x * izNat % p * izNat % p
+    let yNat := reference.y * izNat % p * izNat % p * izNat % p
+    let iz := FixedField9.inverse candidate.z
+    let z2 := sqr iz
+    let x := FixedField9.toNat (candidate.x * z2)
+    let y := FixedField9.toNat (candidate.y * z2 * iz)
+    xNat == x && yNat == y
+
+def checkDifferential (q : Point) (count : Nat) : IO Unit := do
+  let smallR := 1
+  let scale := ofNat 7
+  let z2 := sqr scale
+  let first : Jacobian := ⟨ofNat smallR * z2, ofNat 0, scale⟩
+  let second : Jacobian := ⟨ofNat (smallR + n) * z2, ofNat 0, scale⟩
+  let wrong : Jacobian := ⟨ofNat (smallR + n + 1) * z2, ofNat 0, scale⟩
+  if !(smallR + n < p) || !checkProjectiveR smallR first ||
+      !checkProjectiveR smallR second || checkProjectiveR smallR wrong ||
+      checkProjectiveR smallR zero then
+    throw <| IO.userError "Fe9 projective r candidate boundary mismatch"
+  let w := NativeSecpVerify.inverse sigS n
+  let gTable := wnafOddTable generator 5
+  let phiGTable := wnafOddTable (glvPhi generator) 5
+  let some gAffineTable := wnafAffineTable? generator 5
+    | throw <| IO.userError "failed to prepare affine G table"
+  let some phiGAffineTable := wnafAffineTable? (glvPhi generator) 5
+    | throw <| IO.userError "failed to prepare affine phi(G) table"
+  for i in [0:count] do
+    let z := (digest + i * 0x9E3779B97F4A7C15) % n
+    let u₁ := z * w % n
+    let u₂ := sigR * w % n
+    let reference := jacobianJointMulGlv u₁ u₂ q
+    let candidate := glvPoint u₁ u₂ q
+    if !matchesNatAffine reference candidate then
+      throw <| IO.userError s!"Fe9 point mismatch at digest index {i}"
+    if verifyJointGlv q z != verifyGlv q z then
+      throw <| IO.userError s!"Fe9 verifier mismatch at digest index {i}"
+    if verifyJointGlv q z != verifyGlvProjective q z then
+      throw <| IO.userError s!"Fe9 projective verifier mismatch at digest index {i}"
+    if !matchesNatAffine reference (glvPointDP u₁ u₂ q) ||
+        verifyJointGlv q z != verifyGlvProjectiveDP q z then
+      throw <| IO.userError s!"Fe9 DP table mismatch at digest index {i}"
+    if verifyJointGlv q z != verifyGlvProjectiveDPEuclid q z then
+      throw <| IO.userError s!"Fe9 Euclid inverse mismatch at digest index {i}"
+    for width in [4:6] do
+      if !matchesNatAffine reference (glvPointWnaf width u₁ u₂ q) ||
+          verifyJointGlv q z != verifyGlvProjectiveWnaf width q z then
+        throw <| IO.userError s!"Fe9 wNAF-{width} mismatch at digest index {i}"
+      let variedU₂ := (u₂ + i * 0xD6E8FEB86659FD93) % n
+      let variedReference := jacobianJointMulGlv u₁ variedU₂ q
+      if !matchesNatAffine variedReference (glvPointWnaf width u₁ variedU₂ q) then
+        throw <| IO.userError s!"Fe9 wNAF-{width} varied-scalar mismatch at index {i}"
+    if !matchesNatAffine reference
+        (glvPointWnafWithBase 5 gTable phiGTable u₁ u₂ q) ||
+        verifyJointGlv q z != verifyGlvProjectiveWnafWithBase 5 gTable phiGTable q z then
+      throw <| IO.userError s!"Fe9 prepared wNAF-5 mismatch at index {i}"
+    if !matchesNatAffine reference
+        (glvPointWnafMixedG 5 gAffineTable phiGAffineTable u₁ u₂ q) ||
+        verifyJointGlv q z != verifyGlvProjectiveWnafMixedG 5
+          gAffineTable phiGAffineTable q z then
+      throw <| IO.userError s!"Fe9 mixed-G wNAF-5 mismatch at index {i}"
+    let variedU₂Mixed := (u₂ + i * 0xD6E8FEB86659FD93) % n
+    if !matchesNatAffine (jacobianJointMulGlv u₁ variedU₂Mixed q)
+        (glvPointWnafMixedG 5 gAffineTable phiGAffineTable u₁ variedU₂Mixed q) then
+      throw <| IO.userError s!"Fe9 mixed-G varied-scalar mismatch at index {i}"
+  IO.println s!"Fe9 and Nat GLV points and verdicts match on {count} varied digests"
+
+end Fixed9
+
 end NativeSecpVerify
 
 def main : IO Unit := do
   let some q := NativeSecpVerify.decompressOdd NativeSecpVerify.pubX
     | throw (IO.userError "invalid pinned public key")
   let count := ((← IO.getEnv "ECDSA_VERIFY_COUNT").getD "1").toNat!
+  if (← IO.getEnv "ECDSA_VERIFY_DIFFERENTIAL") == some "1" then
+    NativeSecpVerify.Fixed9.checkDifferential q count
+    return
   let tampered := (← IO.getEnv "ECDSA_VERIFY_TAMPERED") == some "1"
   let impl ← IO.getEnv "ECDSA_VERIFY_IMPL"
   let projective := impl == some "jacobian"
   let joint := impl == some "joint"
   let glv := impl == some "glv"
+  let fe9 := impl == some "fe9"
+  let fe9Projective := impl == some "fe9projective"
+  let fe9ProjectiveDP := impl == some "fe9projectivedp"
+  let fe9ProjectiveDPEuclid := impl == some "fe9projectivedpeuclid"
+  let fe9Wnaf4 := impl == some "fe9wnaf4"
+  let fe9Wnaf5 := impl == some "fe9wnaf5"
+  let fe9Wnaf5Prepared := impl == some "fe9wnaf5prepared"
+  let fe9Wnaf5MixedG := impl == some "fe9wnaf5mixedg"
   let euclid := impl == some "euclid"
+  let wnafTables := if fe9Wnaf5Prepared then
+    some (NativeSecpVerify.Fixed9.wnafOddTable NativeSecpVerify.generator 5,
+      NativeSecpVerify.Fixed9.wnafOddTable
+        (NativeSecpVerify.glvPhi NativeSecpVerify.generator) 5)
+    else none
+  let mixedTables ← if fe9Wnaf5MixedG then
+    match NativeSecpVerify.Fixed9.wnafAffineTable? NativeSecpVerify.generator 5,
+      NativeSecpVerify.Fixed9.wnafAffineTable?
+        (NativeSecpVerify.glvPhi NativeSecpVerify.generator) 5 with
+    | some gTable, some phiGTable => pure (gTable, phiGTable)
+    | _, _ => throw (IO.userError "failed to prepare mixed-G wNAF tables")
+    else pure (#[], #[])
   let z := if tampered then NativeSecpVerify.digest + 1 else NativeSecpVerify.digest
   let mut valid := 0
   for _ in [0:count] do
-    let ok := if glv then NativeSecpVerify.verifyJointGlv q z
+    let ok := if fe9Wnaf5MixedG then
+        NativeSecpVerify.Fixed9.verifyGlvProjectiveWnafMixedG 5
+          mixedTables.1 mixedTables.2 q z
+      else if fe9Wnaf5Prepared then
+        match wnafTables with
+        | some (gTable, phiGTable) =>
+            NativeSecpVerify.Fixed9.verifyGlvProjectiveWnafWithBase 5 gTable phiGTable q z
+        | none => false
+      else if fe9Wnaf4 then NativeSecpVerify.Fixed9.verifyGlvProjectiveWnaf 4 q z
+      else if fe9Wnaf5 then NativeSecpVerify.Fixed9.verifyGlvProjectiveWnaf 5 q z
+      else if fe9ProjectiveDPEuclid then NativeSecpVerify.Fixed9.verifyGlvProjectiveDPEuclid q z
+      else if fe9ProjectiveDP then NativeSecpVerify.Fixed9.verifyGlvProjectiveDP q z
+      else if fe9Projective then NativeSecpVerify.Fixed9.verifyGlvProjective q z
+      else if fe9 then NativeSecpVerify.Fixed9.verifyGlv q z
+      else if glv then NativeSecpVerify.verifyJointGlv q z
       else if joint then NativeSecpVerify.verifyJointJacobian q z
       else if projective then NativeSecpVerify.verifyJacobian q z
       else if euclid then

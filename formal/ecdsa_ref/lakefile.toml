@@ -1,6 +1,6 @@
 name = "selune-ecdsa-ref"
 version = "0.1.0"
-defaultTargets = ["EcdsaRef", "EcdsaRef.ScalarCrossing", "EcdsaRef.ProjectiveX", "EcdsaRef.Jacobian", "EcdsaRef.MathlibBridge", "EcdsaRef.NativeBridge", "EcdsaRef.DoubleAndAdd", "EcdsaRef.GLV", "EcdsaRef.GLVSplit", "EcdsaRef.GLVLoop", "EcdsaRef.GLVPoint", "EcdsaRef.GLVScalar", "EcdsaRef.GLVVerifier", "EcdsaRef.AlgebraicECDSA", "EcdsaRef.ToyOracle", "EcdsaRef.Toy79Oracle"]
+defaultTargets = ["EcdsaRef", "EcdsaRef.ScalarCrossing", "EcdsaRef.ProjectiveX", "EcdsaRef.Jacobian", "EcdsaRef.MathlibBridge", "EcdsaRef.NativeBridge", "EcdsaRef.DoubleAndAdd", "EcdsaRef.GLV", "EcdsaRef.GLVSplit", "EcdsaRef.GLVLoop", "EcdsaRef.GLVPoint", "EcdsaRef.GLVScalar", "EcdsaRef.GLVVerifier", "EcdsaRef.AlgebraicECDSA", "EcdsaRef.FixedField9Bounds", "EcdsaRef.ToyOracle", "EcdsaRef.Toy79Oracle"]
 
 [[require]]
 name = "mathlib"
@@ -54,6 +54,16 @@ name = "EcdsaRef.AlgebraicECDSA"
 name = "NativeSecpVerify"
 
 [[lean_lib]]
+name = "FixedField9"
+
+[[lean_lib]]
+name = "EcdsaRef.FixedField9Bounds"
+
+[[lean_lib]]
+name = "silverfire_field_bv_proofs"
+srcDir = "../../spec"
+
+[[lean_lib]]
 name = "ecdsa_algebra_proofs"
 srcDir = "../../spec"
 
@@ -77,3 +87,7 @@ root = "NativeCrossingBench"
 [[lean_exe]]
 name = "secp256k1-verify-ref"
 root = "NativeSecpVerify"
+
+[[lean_exe]]
+name = "fixed-field9-check"
+root = "FixedField9Check"

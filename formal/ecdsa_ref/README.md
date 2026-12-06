@@ -155,6 +155,7 @@ verifier cores and proves their exact Mathlib point checks for in-range low-S
 signatures and valid generated public keys. Their fixed-vector instances equal
 the existing executable verifiers by definition. Composing these refinements
 with Charles's theorem proves acceptance when the signing premises hold.
+A general executable signer and unforgeability proof remain future work.
 This is a **correctness refinement of the Lean reference**. It does not yet
 prove equivalence to Silverfire's MoonBit implementation, SEC1/DER parsing,
 signing, or the full public verification profile.
@@ -193,7 +194,7 @@ behavior.
 | Rung | Optimized code | Current proof state |
 | --- | --- | --- |
 | Coordinate `x mod n` | `crypto_field::fp_to_fn_secp256k1`, one subtraction | `ScalarCrossing.subtractOnce_eq_reference` and canonical range proved in Lean; MoonBit limb bridge open |
-| Base-field arithmetic | `Fe9` 9×29 limbs and secp256k1 folding | Existing `spec/silverfire_field_bv_proofs.lean` proves mathematical identities and bounds; implementation refinement open |
+| Base-field arithmetic | `Fe9` 9×29 limbs and secp256k1 folding | `FixedField9Bounds` proves the experimental Lean reducer, addition, subtraction, and multiplication refine modular arithmetic; squaring and production MoonBit refinement remain open |
 | Scalar arithmetic | 4×64 limbs and Montgomery multiplication | Existing field proof covers Montgomery identities; implementation refinement open |
 | Point addition | Jacobian coordinates and complete RCB formulas | Existing `spec/ecdsa_algebra_proofs.lean` covers formulas; code refinement open |
 | Base-point multiplication | constant-time comb | algorithm and table refinement open |
