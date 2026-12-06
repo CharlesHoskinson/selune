@@ -412,6 +412,20 @@ theorem pointXCheck_decode (point : Option Point) (hp : valid point) :
       ZMod.val_cast_of_lt hp.1
     simp [pointXCheck, pointX?, hval, affineRCheck]
 
+theorem pointXCheckFor_decode (r : Nat) (point : Option Point)
+    (hp : valid point) :
+    (match pointX? (decode point) with
+      | none => false
+      | some x => x.val % n == r) = affineRCheckFor r point := by
+  cases point with
+  | none => simp [decode, pointX?, affineRCheckFor]
+  | some a =>
+    obtain ⟨hn, hdecode⟩ := decode_some a hp
+    rw [hdecode]
+    have hval : ((a.x : ZMod p).val) = a.x :=
+      ZMod.val_cast_of_lt hp.1
+    simp [pointX?, hval, affineRCheckFor]
+
 theorem curve_check_of_valid (q : Point) (hq : valid (some q)) :
     q.y * q.y % p = (q.x * q.x % p * q.x + 7) % p := by
   apply (ZMod.natCast_eq_natCast_iff'

@@ -246,6 +246,10 @@ def affineRCheck : Option Point → Bool
   | none => false
   | some point => point.x % n == sigR
 
+def affineRCheckFor (r : Nat) : Option Point → Bool
+  | none => false
+  | some point => point.x % n == r
+
 def verifyWith (invFn : Nat → Nat → Nat) (q : Point) (z : Nat) : Bool :=
   if q.x ≥ p || q.y ≥ p || q.y * q.y % p != (q.x * q.x % p * q.x + 7) % p then
     false
@@ -259,6 +263,27 @@ def verifyWith (invFn : Nat → Nat → Nat) (q : Point) (z : Nat) : Bool :=
       (addWith invFn (mulWith invFn u₁ generator) (mulWith invFn u₂ q))
 
 def verify := verifyWith inverse
+
+/-- General-signature affine verifier; `verify` above is the frozen-vector
+    benchmark entry point. -/
+def verifyWithFor (invFn : Nat → Nat → Nat) (r s : Nat)
+    (q : Point) (z : Nat) : Bool :=
+  if q.x ≥ p || q.y ≥ p || q.y * q.y % p != (q.x * q.x % p * q.x + 7) % p then
+    false
+  else if r == 0 || r ≥ n || s == 0 || s ≥ n || s > n / 2 then
+    false
+  else
+    let w := invFn s n
+    let u₁ := z * w % n
+    let u₂ := r * w % n
+    affineRCheckFor r
+      (addWith invFn (mulWith invFn u₁ generator) (mulWith invFn u₂ q))
+
+def verifyFor (r s : Nat) (q : Point) (z : Nat) : Bool :=
+  verifyWithFor inverse r s q z
+
+theorem verifyFor_frozen (q : Point) (z : Nat) :
+    verifyFor sigR sigS q z = verify q z := rfl
 
 def verifyJacobian (q : Point) (z : Nat) : Bool := Id.run do
   if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
