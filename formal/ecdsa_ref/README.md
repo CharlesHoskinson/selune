@@ -160,6 +160,11 @@ verifier cores and proves their exact Mathlib point checks for in-range low-S
 signatures and valid generated public keys. Their fixed-vector instances equal
 the existing executable verifiers by definition. Composing these refinements
 with Charles's theorem proves acceptance when the signing premises hold.
+For the pinned signature, `verifyAffine_iff_accepts`,
+`verifyJacobian_iff_accepts`, `verifyJointJacobian_iff_accepts`, and
+`verifyJointGlv_iff_accepts` state that each executable verifier returns true
+exactly when the algebraic acceptance predicate holds, assuming a valid public
+key generated from the base point; the digest is arbitrary.
 A general executable signer and unforgeability proof remain future work.
 This is a **correctness refinement of the Lean reference**. It does not yet
 prove equivalence to Silverfire's MoonBit implementation, SEC1/DER parsing,

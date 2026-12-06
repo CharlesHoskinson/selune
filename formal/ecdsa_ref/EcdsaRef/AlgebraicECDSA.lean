@@ -1,4 +1,5 @@
 import EcdsaRef.GLVVerifier
+import EcdsaRef.AffineBridge
 import ecdsa_algebra_proofs
 import Mathlib.Tactic
 
@@ -291,6 +292,28 @@ theorem mathematicalPointFor_eq_verificationPoint
   rw [hQ]
   simp only [pointOfScalar, scalarHom_val, basePoint]
 
+private theorem pointXCheck_iff_exists (P : CurvePoint) :
+    pointXCheck P = true ↔
+      ∃ x : ZMod p, pointX? P = some x ∧
+        (x.val : ZMod n) = (sigR : ZMod n) := by
+  unfold pointXCheck
+  cases hx : pointX? P with
+  | none => simp
+  | some x =>
+    have hcast : (x.val : ZMod n) = (sigR : ZMod n) ↔
+        x.val % n = sigR := by
+      rw [ZMod.natCast_eq_natCast_iff']
+      simp [Nat.mod_eq_of_lt (show sigR < n by decide)]
+    constructor
+    · intro h
+      have hnat : x.val % n = sigR := by simpa [hx] using h
+      exact ⟨x, rfl, hcast.mpr hnat⟩
+    · rintro ⟨y, hy, hycast⟩
+      have hxy : y = x := Option.some.inj hy.symm
+      subst y
+      have hnat := hcast.mp hycast
+      simpa [hx] using hnat
+
 /-- General-signature executable correctness, obtained by composing
 Charles's algebraic theorem with the Mathlib point and native joint-loop
 refinements. -/
@@ -352,6 +375,82 @@ theorem mathematicalVerificationPoint_eq (q : NativeSecpVerify.Point)
   unfold mathematicalVerificationPoint verificationPoint
   rw [hQ]
   simp only [pointOfScalar, scalarHom_val, basePoint]
+
+private theorem pointCheck_iff_accepts (q : NativeSecpVerify.Point)
+    (z : Nat) (d : ZMod n)
+    (hQ : nativePoint (jacobianOfAffine q) = pointOfScalar d) :
+    pointXCheck (mathematicalVerificationPoint q z) = true ↔
+      accepts d (z : ZMod n) (sigR : ZMod n) (sigS : ZMod n) := by
+  rw [mathematicalVerificationPoint_eq q z d hQ]
+  have hr : (sigR : ZMod n) ≠ 0 :=
+    scalar_nonzero_of_range sigR (by decide) (by decide)
+  have hs : (sigS : ZMod n) ≠ 0 := sigS_ne_zero_field
+  change pointXCheck (verificationPoint d (z : ZMod n)
+      (sigR : ZMod n) (sigS : ZMod n)) = true ↔
+    (sigR : ZMod n) ≠ 0 ∧ (sigS : ZMod n) ≠ 0 ∧
+      ∃ x : ZMod p,
+        pointX? (verificationPoint d (z : ZMod n)
+          (sigR : ZMod n) (sigS : ZMod n)) = some x ∧
+          (x.val : ZMod n) = (sigR : ZMod n)
+  constructor
+  · intro hv
+    exact ⟨hr, hs, (pointXCheck_iff_exists _).mp hv⟩
+  · rintro ⟨_, _, he⟩
+    exact (pointXCheck_iff_exists _).mpr he
+
+/-- Top-level algebraic acceptance characterization of the executable affine
+verifier for its pinned signature and a public key generated from `d`. -/
+theorem verifyAffine_iff_accepts (q : NativeSecpVerify.Point)
+    (z : Nat) (d : ZMod n)
+    (hq : EcdsaRef.NativeBridge.curveValid (jacobianOfAffine q))
+    (hQ : nativePoint (jacobianOfAffine q) = pointOfScalar d) :
+    NativeSecpVerify.verify q z = true ↔
+      accepts d (z : ZMod n) (sigR : ZMod n) (sigS : ZMod n) := by
+  have hcurve : (q.y : ZMod p) ^ 2 = (q.x : ZMod p) ^ 3 + 7 := by
+    simpa [jacobianOfAffine, EcdsaRef.Jacobian.onProjectiveCurve]
+      using hq.2.resolve_left (by simp [jacobianOfAffine])
+  have hvalid : EcdsaRef.AffineBridge.valid (some q) :=
+    ⟨hq.1.1, hq.1.2.1, hcurve⟩
+  rw [EcdsaRef.AffineBridge.verify_eq_mathematical q z hvalid]
+  exact pointCheck_iff_accepts q z d hQ
+
+theorem verifyJacobian_iff_accepts (q : NativeSecpVerify.Point)
+    (z : Nat) (d : ZMod n)
+    (hq : EcdsaRef.NativeBridge.curveValid (jacobianOfAffine q))
+    (hQ : nativePoint (jacobianOfAffine q) = pointOfScalar d) :
+    verifyJacobian q z = true ↔
+      accepts d (z : ZMod n) (sigR : ZMod n) (sigS : ZMod n) := by
+  have hcurve : (q.y : ZMod p) ^ 2 = (q.x : ZMod p) ^ 3 + 7 := by
+    simpa [jacobianOfAffine, EcdsaRef.Jacobian.onProjectiveCurve]
+      using hq.2.resolve_left (by simp [jacobianOfAffine])
+  rw [verifyJacobian_eq_mathematical q z hq.1.1 hq.1.2.1 hcurve]
+  exact pointCheck_iff_accepts q z d hQ
+
+theorem verifyJointJacobian_iff_accepts (q : NativeSecpVerify.Point)
+    (z : Nat) (d : ZMod n)
+    (hq : EcdsaRef.NativeBridge.curveValid (jacobianOfAffine q))
+    (hQ : nativePoint (jacobianOfAffine q) = pointOfScalar d) :
+    verifyJointJacobian q z = true ↔
+      accepts d (z : ZMod n) (sigR : ZMod n) (sigS : ZMod n) := by
+  have hcurve : (q.y : ZMod p) ^ 2 = (q.x : ZMod p) ^ 3 + 7 := by
+    simpa [jacobianOfAffine, EcdsaRef.Jacobian.onProjectiveCurve]
+      using hq.2.resolve_left (by simp [jacobianOfAffine])
+  rw [verifyJointJacobian_eq_mathematical q z hq.1.1 hq.1.2.1 hcurve]
+  exact pointCheck_iff_accepts q z d hQ
+
+theorem verifyJointGlv_iff_accepts (q : NativeSecpVerify.Point)
+    (z : Nat) (d : ZMod n)
+    (hq : EcdsaRef.NativeBridge.curveValid (jacobianOfAffine q))
+    (hQ : nativePoint (jacobianOfAffine q) = pointOfScalar d) :
+    verifyJointGlv q z = true ↔
+      accepts d (z : ZMod n) (sigR : ZMod n) (sigS : ZMod n) := by
+  have hgen : nativePoint (jacobianOfAffine q) =
+      d.val • nativePoint (jacobianOfAffine generator) := by
+    rw [hQ]
+    exact scalarHom_val basePoint basePoint_order d
+  rw [EcdsaRef.GLVVerifier.verifyJointGlv_eq_verifyJointJacobian_of_generated
+    q z d.val hq hgen]
+  exact verifyJointJacobian_iff_accepts q z d hq hQ
 
 /-- For the executable reference's fixed `(r,s)` vector, the algebraic
 signing premises imply acceptance by the joint Jacobian verifier. -/
