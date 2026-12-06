@@ -1,14 +1,14 @@
 {
   "README.md": {
-    "mtime": 1796452683.8001833,
-    "seen": 1796500522.3479993,
-    "ast_hash": "be2a9bcfb942555d0f3098f34ff4e6d4",
+    "mtime": 1796532679.205347,
+    "seen": 1796533679.5711079,
+    "ast_hash": "2ca169dad7926edd07ecde7482343509",
     "semantic_hash": ""
   },
   "bin/selune": {
-    "mtime": 1796443853.1988041,
-    "seen": 1796500522.3476043,
-    "ast_hash": "761b1b85c52071f76ff8adabfa31adfd",
+    "mtime": 1796526369.4633439,
+    "seen": 1796533679.561311,
+    "ast_hash": "09fb40973fd1bda46f88ac770270a93f",
     "semantic_hash": ""
   },
   "bindings/ts/ecdsa_worker_verifier.mjs": {
@@ -324,9 +324,9 @@
     "semantic_hash": "6845ea35eae77997ba209209b4812328"
   },
   "docs/crypto-assurance/primitive-manifests/rc-metrics-lock-v032.json": {
-    "mtime": 1796507842.30221,
-    "seen": 1796510478.4498997,
-    "ast_hash": "2dfa6f8f0c771582760b85ada3725d44",
+    "mtime": 1796533668.0530381,
+    "seen": 1796533679.5624025,
+    "ast_hash": "9c752c8f216efaf183172fd95c8c44d2",
     "semantic_hash": ""
   },
   "docs/crypto-assurance/primitive-manifests/schema.json": {
@@ -1380,10 +1380,10 @@
     "semantic_hash": "276a8e31289f07ee832c8b5b0cd23ffe"
   },
   "libs/warden/cmd/selune_warden/warden_stub.c": {
-    "mtime": 1796443853.937159,
-    "seen": 1796500522.3478315,
-    "ast_hash": "fbf7bb0289bcbe069e821a924df0bd3f",
-    "semantic_hash": "fbf7bb0289bcbe069e821a924df0bd3f"
+    "mtime": 1796526231.691388,
+    "seen": 1796533679.567014,
+    "ast_hash": "b1b887bc85a432f72fccdfc0080e7b9b",
+    "semantic_hash": ""
   },
   "openspec/changes/selune-cardano-ledger-v040/design.md": {
     "mtime": 1796443853.9646573,
@@ -1704,15 +1704,15 @@
     "semantic_hash": ""
   },
   ".claude-plugin/marketplace.json": {
-    "mtime": 1796452683.7721834,
-    "seen": 1796500522.3475697,
-    "ast_hash": "c67ed4eec64bd8e76ca35bb9630394a2",
+    "mtime": 1796532679.1453469,
+    "seen": 1796533679.5608108,
+    "ast_hash": "d66a0ba212579637a27afb62d865f20e",
     "semantic_hash": ""
   },
   ".claude-plugin/plugin.json": {
-    "mtime": 1796452683.7601833,
-    "seen": 1796500522.347571,
-    "ast_hash": "6f6c29abf1acd34060b2d35db839b751",
+    "mtime": 1796532679.117347,
+    "seen": 1796533679.5608122,
+    "ast_hash": "0b07620a9c4bc1018527ccaa26db326a",
     "semantic_hash": ""
   },
   ".claude/settings.json": {
@@ -1728,9 +1728,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/ci.yml": {
-    "mtime": 1796447501.373493,
-    "seen": 1796500522.3475738,
-    "ast_hash": "a819fad5f45a74923a16202f56053520",
+    "mtime": 1796532050.7135482,
+    "seen": 1796533679.5608532,
+    "ast_hash": "26d00082811448abab6b660ab12fd4d4",
     "semantic_hash": ""
   },
   ".github/workflows/mutation-campaign.yml": {
@@ -1998,9 +1998,9 @@
     "semantic_hash": ""
   },
   "docs/architecture/selune-ontology.json": {
-    "mtime": 1796443853.3351297,
-    "seen": 1796500522.347655,
-    "ast_hash": "77164741d2f21cbada1586accd3eef29",
+    "mtime": 1796526674.859247,
+    "seen": 1796533679.562296,
+    "ast_hash": "feee8aa5e10a69bfa8e08fa963c59637",
     "semantic_hash": ""
   },
   "docs/audit-governance/audit-ontology.json": {
@@ -2550,9 +2550,9 @@
     "semantic_hash": ""
   },
   "plugins/antigravity/plugin.json": {
-    "mtime": 1796452683.7801833,
-    "seen": 1796500522.3478935,
-    "ast_hash": "e166422d9c023c0f99de1c048a66b8ce",
+    "mtime": 1796532679.173347,
+    "seen": 1796533679.568521,
+    "ast_hash": "9ee4e6c34682d5714bffafaeea73b431",
     "semantic_hash": ""
   },
   "plugins/editor-ide-plugin/extension.js": {
@@ -2802,9 +2802,9 @@
     "semantic_hash": ""
   },
   "scripts/selune-hygiene.sh": {
-    "mtime": 1796443853.9936347,
-    "seen": 1796500522.347934,
-    "ast_hash": "7af103b374c7a05a43f0b58b140a4529",
+    "mtime": 1796526645.1992564,
+    "seen": 1796533679.569419,
+    "ast_hash": "29f67159f83fcd5a94b3b22693cb9796",
     "semantic_hash": ""
   },
   "scripts/selune-init.sh": {
@@ -3258,15 +3258,15 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1796452683.7881835,
-    "seen": 1796500522.347995,
-    "ast_hash": "fbe635f44d04f101e6375cef4e32fd98",
+    "mtime": 1796532679.253347,
+    "seen": 1796533679.571054,
+    "ast_hash": "e62f2c2bea03273a2dd952a1c0288592",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
-    "mtime": 1796443853.1923282,
-    "seen": 1796500522.3479958,
-    "ast_hash": "113bcd6c2463fe91987137840960df8a",
+    "mtime": 1796532679.281347,
+    "seen": 1796533679.5710554,
+    "ast_hash": "781c1c667dcb5d3ae50dab336af2de2e",
     "semantic_hash": ""
   },
   "CONTRACTS.md": {
@@ -3930,9 +3930,9 @@
     "semantic_hash": ""
   },
   "llms.txt": {
-    "mtime": 1796452683.7961833,
-    "seen": 1796500522.401384,
-    "ast_hash": "e9f4c5017e6c4d53629ff12da198aed0",
+    "mtime": 1796532679.321347,
+    "seen": 1796533679.5762143,
+    "ast_hash": "5d91936c1f5d7a5c026771398142495a",
     "semantic_hash": ""
   },
   "mars-next/README.md": {
@@ -4782,15 +4782,15 @@
     "semantic_hash": ""
   },
   "skills/warden/SKILL.md": {
-    "mtime": 1796452667.252188,
-    "seen": 1796500522.4015632,
-    "ast_hash": "9659fc7adc0991ded2ded6a0ffe909f1",
+    "mtime": 1796526231.7553878,
+    "seen": 1796533679.5802283,
+    "ast_hash": "eaa51642ec9b6768d7919c05856f2697",
     "semantic_hash": ""
   },
   "skills/warden/references/check-catalog.md": {
-    "mtime": 1796443854.3177521,
-    "seen": 1796500522.401564,
-    "ast_hash": "7ea0646fc867559fc5e759cdbe5151ea",
+    "mtime": 1796526231.7713878,
+    "seen": 1796533679.580229,
+    "ast_hash": "2b8b6e854be17d9dca749c54f8803512",
     "semantic_hash": ""
   },
   "skills/warden/references/session-start-brief.md": {
@@ -4944,9 +4944,9 @@
     "semantic_hash": ""
   },
   "llm-wiki/sim/metrics.json": {
-    "mtime": 1796443853.93911,
-    "seen": 1796500522.3478332,
-    "ast_hash": "692fee4f4c323e360092796ba39e57d3",
+    "mtime": 1796511542.9280334,
+    "seen": 1796533679.567017,
+    "ast_hash": "13b11f3e8e821f459a8bd4e8c3f8c2e5",
     "semantic_hash": ""
   },
   "llm-wiki/tools/mbt/cmd/host_stub.c": {
@@ -5070,9 +5070,9 @@
     "semantic_hash": ""
   },
   "llm-wiki/SIM.md": {
-    "mtime": 1796443853.9386966,
-    "seen": 1796500522.4012847,
-    "ast_hash": "8c63cefbab85dd7c653a6158208ee070",
+    "mtime": 1796520067.9933362,
+    "seen": 1796533679.574763,
+    "ast_hash": "fb649d6101a06014c509f21aa82e9756",
     "semantic_hash": ""
   },
   "llm-wiki/sim/adversarial-glue-quint-and-mirror-wiring.md": {
@@ -5106,15 +5106,15 @@
     "semantic_hash": ""
   },
   "llm-wiki/sim/mont-mul-jump-table-lowering.md": {
-    "mtime": 1796443853.93911,
-    "seen": 1796500522.4012902,
-    "ast_hash": "b7ba84e6c44e77a6903244606ccfcd20",
+    "mtime": 1796520062.529338,
+    "seen": 1796533679.574841,
+    "ast_hash": "3e245f41d8af8ba567b63d7f92880f57",
     "semantic_hash": ""
   },
   "llm-wiki/sim/moon-mod-manifest-syntax.md": {
-    "mtime": 1796443853.93911,
-    "seen": 1796500522.401291,
-    "ast_hash": "c0cb0899532c1f630ecba7b527012450",
+    "mtime": 1796519345.2582757,
+    "seen": 1796533679.5748417,
+    "ast_hash": "af4d687582eda85beac627fbf62461f2",
     "semantic_hash": ""
   },
   "llm-wiki/sim/moonbit-nonatomic-rc-multicore.md": {
@@ -5286,15 +5286,15 @@
     "semantic_hash": ""
   },
   "llm-wiki/sim/v040-silverfire-closure-hardening.md": {
-    "mtime": 1796443853.9394758,
-    "seen": 1796500522.401328,
-    "ast_hash": "65c918163654202df31e52a836ebcc8e",
+    "mtime": 1796520062.5533378,
+    "seen": 1796533679.5752697,
+    "ast_hash": "da4ce6678d359691331538b8e2a81ea4",
     "semantic_hash": ""
   },
   "llm-wiki/sim/veil-mc-state-explosion.md": {
-    "mtime": 1796443853.9394758,
-    "seen": 1796500522.4013286,
-    "ast_hash": "338e7669e37d27107fffab77512d133c",
+    "mtime": 1796519384.2728996,
+    "seen": 1796533679.5752702,
+    "ast_hash": "066f553972614d9f3a1344894e587c99",
     "semantic_hash": ""
   },
   "llm-wiki/sim/warden-session-start-hygiene-drift.md": {
@@ -5304,9 +5304,9 @@
     "semantic_hash": ""
   },
   "llm-wiki/sim/wcag-contrast-drift.md": {
-    "mtime": 1796443853.9394758,
-    "seen": 1796500522.40133,
-    "ast_hash": "4266ab19e5f06889eede1c0b43ec9e07",
+    "mtime": 1796519384.2936776,
+    "seen": 1796533679.5752854,
+    "ast_hash": "f44be38ed9ab59231076d91d1ac47ec2",
     "semantic_hash": ""
   },
   "llm-wiki/tools/mbt/README.md": {
@@ -5844,9 +5844,9 @@
     "semantic_hash": ""
   },
   "games/selunecraft/build_web.sh": {
-    "mtime": 1796504084.69517,
-    "seen": 1796505546.282507,
-    "ast_hash": "0a8b62c5aa2dbc2fab8848c289292f3f",
+    "mtime": 1796518371.4258718,
+    "seen": 1796533679.5630198,
+    "ast_hash": "61a5117c6f85eeea7ca59c8188968e79",
     "semantic_hash": ""
   },
   "games/selunecraft/check_kernel_guard.sh": {
@@ -6012,15 +6012,15 @@
     "semantic_hash": ""
   },
   "games/selunecraft/tests/live_harness/fault_suite.mjs": {
-    "mtime": 1796443853.574129,
-    "seen": 1796500522.3477054,
-    "ast_hash": "a62866d4db18fecc6a471487fffe8301",
+    "mtime": 1796532117.2855277,
+    "seen": 1796533679.563513,
+    "ast_hash": "71d670631bc6ca0d10d3df9ffa5a5586",
     "semantic_hash": ""
   },
   "games/selunecraft/tests/live_harness/lib/cdp_driver.mjs": {
-    "mtime": 1796443853.5744758,
-    "seen": 1796500522.347706,
-    "ast_hash": "27732ab978359ec7d5f1008f78042028",
+    "mtime": 1796514831.6069937,
+    "seen": 1796533679.5635145,
+    "ast_hash": "7aac9f36ea81a944c46d50e045ed1f75",
     "semantic_hash": ""
   },
   "games/selunecraft/tests/live_harness/lib/fixtures_server.mjs": {
@@ -6030,9 +6030,9 @@
     "semantic_hash": ""
   },
   "games/selunecraft/tests/live_harness/lib/harness_hooks.mjs": {
-    "mtime": 1796443853.5746262,
-    "seen": 1796500522.3477075,
-    "ast_hash": "2a0e819404ca843735a892bb5edb00d0",
+    "mtime": 1796514831.6189935,
+    "seen": 1796533679.5635383,
+    "ast_hash": "90117b534837cedbf356b767228b9133",
     "semantic_hash": ""
   },
   "games/selunecraft/tests/live_harness/lib/sync_markers.mjs": {
@@ -6042,9 +6042,9 @@
     "semantic_hash": ""
   },
   "games/selunecraft/tests/live_harness/playtest_bot.mjs": {
-    "mtime": 1796443853.5749633,
-    "seen": 1796500522.3477092,
-    "ast_hash": "57164d059da97bbc0e73f9d02916ef7a",
+    "mtime": 1796532117.3015277,
+    "seen": 1796533679.5635576,
+    "ast_hash": "264798db9eb9147ba922c09194bb6336",
     "semantic_hash": ""
   },
   "games/selunecraft/tests/live_harness/pw_sink_capture.sh": {
@@ -6066,9 +6066,9 @@
     "semantic_hash": ""
   },
   "games/selunecraft/tests/live_harness/test_kernel_bypass.mjs": {
-    "mtime": 1796443853.5749633,
-    "seen": 1796500522.3477132,
-    "ast_hash": "c5d21232883e39c362454a1c23b7ffb1",
+    "mtime": 1796529948.9422147,
+    "seen": 1796533679.5636165,
+    "ast_hash": "03b9e3bf4d049c6104de52eb418923d8",
     "semantic_hash": ""
   },
   "games/selunecraft/tools/agent-player.mjs": {
@@ -6090,20 +6090,20 @@
     "semantic_hash": ""
   },
   "games/selunecraft/web/selune_wasm_gc_bridge_v3.mjs": {
-    "mtime": 1796509984.6153011,
-    "seen": 1796510478.4512765,
+    "mtime": 1796530822.105938,
+    "seen": 1796533679.5636823,
     "ast_hash": "d7562f46fa07619938e86ddd7f175306",
     "semantic_hash": ""
   },
   "libs/jenevelle/wasm_bridge/glue/abi_v3_manifest.json": {
-    "mtime": 1796509979.9445267,
-    "seen": 1796510478.4538012,
+    "mtime": 1796530819.4539387,
+    "seen": 1796533679.5661435,
     "ast_hash": "856993aada6d8fd163bd7a2aafa8be60",
     "semantic_hash": ""
   },
   "libs/jenevelle/wasm_bridge/glue/selune_wasm_gc_bridge_v3.mjs": {
-    "mtime": 1796509979.9445267,
-    "seen": 1796510478.4538207,
+    "mtime": 1796530819.4539387,
+    "seen": 1796533679.5661952,
     "ast_hash": "d7562f46fa07619938e86ddd7f175306",
     "semantic_hash": ""
   },
@@ -6456,9 +6456,9 @@
     "semantic_hash": ""
   },
   "receipts/quint-controls-v032.json": {
-    "mtime": 1796510471.6635659,
-    "seen": 1796510478.45634,
-    "ast_hash": "27efd1b2d7cf6785b5f15472c8152151",
+    "mtime": 1796533644.4370458,
+    "seen": 1796533679.5689094,
+    "ast_hash": "5d891d0c4cfa1c86d59da9f18f51c7ab",
     "semantic_hash": ""
   },
   "receipts/sfc-latency-attribution-baseline-v040.json": {
@@ -6546,9 +6546,9 @@
     "semantic_hash": ""
   },
   "skills/MANIFEST.json": {
-    "mtime": 1796452719.6209316,
-    "seen": 1796500522.3479383,
-    "ast_hash": "d5babc0ff589500fcb8be218916fc264",
+    "mtime": 1796532679.049347,
+    "seen": 1796533679.5694923,
+    "ast_hash": "656778fc3e2a13fd5b3d57a51a5e758a",
     "semantic_hash": ""
   },
   "spec/receipts/lean-build-receipt.json": {
@@ -6804,9 +6804,9 @@
     "semantic_hash": ""
   },
   "games/selunecraft/web/index.html": {
-    "mtime": 1796509769.836594,
-    "seen": 1796510478.4618917,
-    "ast_hash": "5b074f8f4010696638469f4ca7213cfe",
+    "mtime": 1796530822.117938,
+    "seen": 1796533679.574649,
+    "ast_hash": "17f8f746d27ca8443e6057075f6e7f13",
     "semantic_hash": ""
   },
   "mars-site/DESIGN-DIRECTION.md": {
@@ -6864,9 +6864,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/selune-web-v3/design.md": {
-    "mtime": 1796506953.718437,
-    "seen": 1796510478.465587,
-    "ast_hash": "f492c89985f40730b23b15b00e94adfc",
+    "mtime": 1796515649.5467334,
+    "seen": 1796533679.5785284,
+    "ast_hash": "294cbffe62aea9f42cf60881bb342696",
     "semantic_hash": ""
   },
   "openspec/changes/selune-web-v3/proposal.md": {
@@ -6912,9 +6912,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/selune-web-v3/tasks.md": {
-    "mtime": 1796495912.6135778,
-    "seen": 1796500522.4014833,
-    "ast_hash": "15c6c3461b6c967b1cdde8a4fc8d6134",
+    "mtime": 1796519296.1215825,
+    "seen": 1796533679.5786598,
+    "ast_hash": "2767361d721ce645163353c9750f4dc1",
     "semantic_hash": ""
   },
   "openspec/changes/selunecraft-v3/VERIFICATION-PLAN.md": {
@@ -6966,9 +6966,9 @@
     "semantic_hash": ""
   },
   "skills/README.md": {
-    "mtime": 1796452740.0921688,
-    "seen": 1796500522.4015365,
-    "ast_hash": "4087730431f9fe218c2608d1827f14ca",
+    "mtime": 1796532679.089347,
+    "seen": 1796533679.5796788,
+    "ast_hash": "32b835627a0f0c83933819e62b3fad09",
     "semantic_hash": ""
   },
   "skills/moonbit/SKILL.md": {
@@ -10872,27 +10872,213 @@
     "semantic_hash": ""
   },
   "games/selunecraft/web/assets/models/manifest.json": {
-    "mtime": 1796501295.407875,
-    "seen": 1796502951.714056,
-    "ast_hash": "4795ec06bf1e31f2183b075b3d40c8a1",
+    "mtime": 1796526993.1631498,
+    "seen": 1796533679.5636601,
+    "ast_hash": "a8f79470f7d50cba6e169894fd541784",
     "semantic_hash": ""
   },
   "games/selunecraft/web/selunecraft_loader_v3.mjs": {
-    "mtime": 1796509984.6205251,
-    "seen": 1796510478.4512773,
-    "ast_hash": "2ee8ea2548a3901a4c2da33452db46e0",
+    "mtime": 1796530822.109938,
+    "seen": 1796533679.5636833,
+    "ast_hash": "6428bc125196a0dddb7342e7f821d6c2",
     "semantic_hash": ""
   },
   "scripts/verify-web-v3.mjs": {
-    "mtime": 1796509784.2925894,
-    "seen": 1796510478.456905,
-    "ast_hash": "5aa13ba9e18deadba3bed38df220a11b",
+    "mtime": 1796529842.762249,
+    "seen": 1796533679.569473,
+    "ast_hash": "0972f5cbbd15505cce1d9a05484050f5",
     "semantic_hash": ""
   },
   "games/selunecraft/web/index_wasm_gc.html": {
-    "mtime": 1796509984.6252966,
-    "seen": 1796510478.4618928,
-    "ast_hash": "1b7803f5282adf86b36471bac8a4aaf4",
+    "mtime": 1796530822.121938,
+    "seen": 1796533679.57465,
+    "ast_hash": "e233888a08d0508bba640b0a4f49470e",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/spec/receipts/children/block-biome.json": {
+    "mtime": 1796533536.1097846,
+    "seen": 1796533679.5631144,
+    "ast_hash": "ba9788b025d9d409675b023321c8433b",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/spec/receipts/children/fault-suite.json": {
+    "mtime": 1796533536.109099,
+    "seen": 1796533679.5631156,
+    "ast_hash": "2c25e2bb016676650b21abb7d954aa7b",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/spec/receipts/children/glb-59-audit.json": {
+    "mtime": 1796533536.109953,
+    "seen": 1796533679.563116,
+    "ast_hash": "49bffc5b7859b9e418dbd46f79ce5e77",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/spec/receipts/children/golden-parity.json": {
+    "mtime": 1796533536.1099136,
+    "seen": 1796533679.5631166,
+    "ast_hash": "ad313bb2495fd962d4f3943d9b1ba903",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/spec/receipts/children/kernel-bypass.json": {
+    "mtime": 1796533536.1094499,
+    "seen": 1796533679.5631175,
+    "ast_hash": "9e91026981bd9726d71c3c76680ede0e",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/spec/receipts/children/playtest-bot.json": {
+    "mtime": 1796533536.1095102,
+    "seen": 1796533679.5631177,
+    "ast_hash": "73d71eb48c4af70559b3147e459ae0a5",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/spec/receipts/children/verify-web-v3.json": {
+    "mtime": 1796533536.1067722,
+    "seen": 1796533679.5631192,
+    "ast_hash": "388cefec04f5ef8b29e7772aac10bdbd",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/spec/receipts/children/visual-world-mutants.json": {
+    "mtime": 1796533536.1098752,
+    "seen": 1796533679.5631204,
+    "ast_hash": "d3976197c46f7c81aadf18d1a4fa5b89",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/spec/receipts/children/visual-world.json": {
+    "mtime": 1796533536.1096766,
+    "seen": 1796533679.5631216,
+    "ast_hash": "b58c875dd9986714066d09bd57e55495",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/spec/receipts/selunecraftqa-latest.json": {
+    "mtime": 1796533536.109953,
+    "seen": 1796533679.5634913,
+    "ast_hash": "b33026efa4c25aee36ce976aac2bb2d2",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/tests/block_biome_qa_suite.mjs": {
+    "mtime": 1796532083.625538,
+    "seen": 1796533679.56351,
+    "ast_hash": "4c813ffdbbcbc73763f5146c7082bd2c",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/tests/compare_golden_scenes.mjs": {
+    "mtime": 1796520072.7013347,
+    "seen": 1796533679.563511,
+    "ast_hash": "2945bcb076f3a96a6a09322154f9c25a",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/tests/glb_59_audit.mjs": {
+    "mtime": 1796520046.3093464,
+    "seen": 1796533679.5635118,
+    "ast_hash": "f9b1226f0920ea9a1445e2f283221507",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/tests/golden_scenes/baseline.json": {
+    "mtime": 1796515333.146835,
+    "seen": 1796533679.5635123,
+    "ast_hash": "c5914d0e5482924dc058275aa6c74a2a",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/tests/run_selunecraftqa.mjs": {
+    "mtime": 1796532117.3175275,
+    "seen": 1796533679.5636177,
+    "ast_hash": "e46c3ed18149ce9186203f298544f142",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/tests/visual_world_mutants.mjs": {
+    "mtime": 1796532083.5855381,
+    "seen": 1796533679.5636196,
+    "ast_hash": "1c86936de3824c16ebf88d4d37d1d8be",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/tests/visual_world_suite.mjs": {
+    "mtime": 1796532083.5575383,
+    "seen": 1796533679.56362,
+    "ast_hash": "44b846326280d35fa7e4861235ca3076",
+    "semantic_hash": ""
+  },
+  "scripts/play-server.mjs": {
+    "mtime": 1796530454.6060526,
+    "seen": 1796533679.5693774,
+    "ast_hash": "6ea0dc9c5ede1dbc11b6dfcf90aaa947",
+    "semantic_hash": ""
+  },
+  "skills/coordinator/assets/gameplan.schema.json": {
+    "mtime": 1796523114.7923722,
+    "seen": 1796533679.5694933,
+    "ast_hash": "ffd3a58b5750ad7266199ba2fe2324a1",
+    "semantic_hash": ""
+  },
+  "skills/coordinator/scripts/gameplan_lint.sh": {
+    "mtime": 1796523226.260337,
+    "seen": 1796533679.5694947,
+    "ast_hash": "b95b2b5d3237debfb8d4731a6b5ae9dc",
+    "semantic_hash": ""
+  },
+  "docs/SELUNECRAFT-V3-VISUAL-QUALITY-GATE.md": {
+    "mtime": 1796532577.4413812,
+    "seen": 1796533679.5719981,
+    "ast_hash": "2a9521a5c194491cccdce4088fd275a2",
+    "semantic_hash": ""
+  },
+  "libs/coordinator/proofs/moon-prove.receipt.txt": {
+    "mtime": 1796526254.344361,
+    "seen": 1796533679.5746512,
+    "ast_hash": "4edf89f1ad450425f8020d24f8545c6e",
+    "semantic_hash": ""
+  },
+  "llm-wiki/sim/compliance-only-reviews-miss-visual-defects.md": {
+    "mtime": 1796514785.0670083,
+    "seen": 1796533679.5747952,
+    "ast_hash": "d577480a07d2094e8bd8d49c8e6815b7",
+    "semantic_hash": ""
+  },
+  "llm-wiki/sim/observations/2026-12-06-collect.txt": {
+    "mtime": 1796519384.2936776,
+    "seen": 1796533679.5750818,
+    "ast_hash": "d6203a45b5574c07359fd8f063d4aaae",
+    "semantic_hash": ""
+  },
+  "llm-wiki/sim/observations/2026-12-06-rc16-sim-recheck.txt": {
+    "mtime": 1796520030.8773417,
+    "seen": 1796533679.5750828,
+    "ast_hash": "c059aa5aa05f7ffc1a168687ec9f0817",
+    "semantic_hash": ""
+  },
+  "skills/coordinator/SKILL.md": {
+    "mtime": 1796526837.0751946,
+    "seen": 1796533679.57968,
+    "ast_hash": "f772eac187b256a46dce778392c7090a",
+    "semantic_hash": ""
+  },
+  "skills/coordinator/assets/GAMEPLAN-TEMPLATE.md": {
+    "mtime": 1796522824.0644648,
+    "seen": 1796533679.579681,
+    "ast_hash": "9b1148d73d4348a6d258572b24e0f1f8",
+    "semantic_hash": ""
+  },
+  "skills/coordinator/assets/WORKER-BRIEF-TEMPLATE.md": {
+    "mtime": 1796522967.3804197,
+    "seen": 1796533679.5796819,
+    "ast_hash": "26f9b585f9b54c6f9ca13dd1a7b091e1",
+    "semantic_hash": ""
+  },
+  "skills/coordinator/references/checklist.md": {
+    "mtime": 1796522967.3844197,
+    "seen": 1796533679.579683,
+    "ast_hash": "ed54802b079926e89ec694d7dc244068",
+    "semantic_hash": ""
+  },
+  "skills/selunecraftqa/SKILL.md": {
+    "mtime": 1796532679.029347,
+    "seen": 1796533679.5801194,
+    "ast_hash": "58134f7f6f87ce72d525346141fa338f",
+    "semantic_hash": ""
+  },
+  "games/selunecraft/tests/golden_scenes/v2_ref_seed42_spawn.png": {
+    "mtime": 1796515263.4708574,
+    "seen": 1796533679.5817244,
+    "ast_hash": "88ffd950c0e8232a868f52812b239a4d",
     "semantic_hash": ""
   }
 }
