@@ -6,7 +6,7 @@ repo="$(cd "$here/../.." && pwd)"
 moon_suite="$repo/examples/oracles/ecdsa/bench/mbt"
 lean_bin="$here/.lake/build/bin/secp256k1-verify-ref"
 moon_bin="$moon_suite/_build/native/release/build/hoskinson/ecdsa_bench/native_runner/native_runner.exe"
-out="${1:-/tmp/selune-fe9-portable-verify.json}"
+out="${1:-/tmp/selune-fast-secp256k1-verify.json}"
 count="${2:-1000}"
 if [[ ! "$count" =~ ^[1-9][0-9]*$ ]]; then
   echo "Verification count must be a positive decimal integer" >&2
@@ -19,15 +19,19 @@ fi
 ECDSA_VERIFY_DIFFERENTIAL=1 ECDSA_VERIFY_COUNT=200 "$lean_bin"
 
 lean_valid="$(ECDSA_VERIFY_IMPL=fe9wnaf5mixedg ECDSA_VERIFY_COUNT="$count" "$lean_bin")"
+native_valid="$("$moon_bin" --core-verify-k1 "$count")"
 moon_valid="$("$moon_bin" --portable-core-verify-k1 "$count")"
 lean_invalid="$(ECDSA_VERIFY_IMPL=fe9wnaf5mixedg ECDSA_VERIFY_TAMPERED=1 "$lean_bin")"
+native_invalid="$("$moon_bin" --core-verify-k1 1 tampered)"
 moon_invalid="$("$moon_bin" --portable-core-verify-k1 1 tampered)"
-if [[ "$lean_valid" != "$count" || "$moon_valid" != "$count" ||
-      "$lean_invalid" != 0 || "$moon_invalid" != 0 ]]; then
-  echo "Pinned verification mismatch: Lean=$lean_valid MoonBit=$moon_valid LeanTampered=$lean_invalid MoonBitTampered=$moon_invalid" >&2
+if [[ "$lean_valid" != "$count" || "$native_valid" != "$count" ||
+      "$moon_valid" != "$count" || "$lean_invalid" != 0 ||
+      "$native_invalid" != 0 || "$moon_invalid" != 0 ]]; then
+  echo "Pinned verification mismatch: Lean=$lean_valid Native=$native_valid Portable=$moon_valid LeanTampered=$lean_invalid NativeTampered=$native_invalid PortableTampered=$moon_invalid" >&2
   exit 1
 fi
 
 hyperfine --warmup 3 --runs 25 --export-json "$out" \
   "env ECDSA_VERIFY_IMPL=fe9wnaf5mixedg ECDSA_VERIFY_COUNT=$count $lean_bin" \
+  "$moon_bin --core-verify-k1 $count" \
   "$moon_bin --portable-core-verify-k1 $count"
