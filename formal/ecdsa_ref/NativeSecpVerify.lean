@@ -558,8 +558,10 @@ def glvPointWnafMixedGWithWidths (gWidth qWidth : Nat)
   let d1 := wnafDigitsFast gWidth g2.magnitude
   let d2 := wnafDigitsFast qWidth q1.magnitude
   let d3 := wnafDigitsFast qWidth q2.magnitude
-  let t2 := wnafOddTable (glvSignedPoint q q1.negative) qWidth
-  let t3 := wnafOddTable (glvSignedPoint (glvPhi q) q2.negative) qWidth
+  let t2 := wnafOddTable q qWidth
+  -- The GLV map sends Jacobian (X, Y, Z) to (beta * X, Y, Z).
+  let beta := ofNat glvBeta
+  let t3 := t2.map fun point => { point with x := beta * point.x }
   let maxLen := max (max d0.size d1.size) (max d2.size d3.size)
   let mut acc := zero
   for offset in [0:maxLen] do
@@ -569,8 +571,10 @@ def glvPointWnafMixedGWithWidths (gWidth qWidth : Nat)
     let phiGDigit := d1.getD bit 0
     acc := wnafAddDigitAffine acc gTable (if g1.negative then -gDigit else gDigit)
     acc := wnafAddDigitAffine acc phiGTable (if g2.negative then -phiGDigit else phiGDigit)
-    acc := wnafAddDigit acc t2 (d2.getD bit 0)
-    acc := wnafAddDigit acc t3 (d3.getD bit 0)
+    let qDigit := d2.getD bit 0
+    let phiQDigit := d3.getD bit 0
+    acc := wnafAddDigit acc t2 (if q1.negative then -qDigit else qDigit)
+    acc := wnafAddDigit acc t3 (if q2.negative then -phiQDigit else phiQDigit)
   return acc
 
 def glvPointWnafMixedG (width : Nat)
