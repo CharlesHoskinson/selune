@@ -225,19 +225,22 @@ matches the existing Lean algebraic witness; MoonBit already exercises the
 same `Fp79`/`Fn67` field crossing. A MoonBit ECDSA toy-curve counterpart and
 an ECDSA-level cross-language comparison remain open.
 
-The next executable layer should emit canonical bytes for point and signature
-results and compare broader vectors against MoonBit. Include zero, infinity,
-noncanonical encodings, and `x >= n` crossings. The current native comparison
-covers only a pinned valid vector and one modified digest; signing and full
-profile behavior remain open.
+Run `nix develop . --command bash scripts/check-core-differential.sh` from this
+directory to compare the Lean affine reference and MoonBit core verifier under
+strict low-S policy. It checks 100 cases from ten frozen secp256k1 signing
+vectors: each valid signature, its high-S form, zero/one digests, zero or
+out-of-range `r` and `s`, the opposite compressed public key, and an
+out-of-range public-key coordinate. Both implementations must match the
+expected verdict for every case. This checks core verification, not DER/SEC1
+profile parsing or signing; it is a differential test, not a proof of the
+MoonBit implementation. Broader generated signatures, infinity results, and
+`x >= n` crossings remain useful future cases.
 
 The joint scalar loop and generated-key GLV path are executable, proved
-refinements. A next Lean optimization is to use the proved two-candidate projective
-`r` check in `ProjectiveX.lean` to avoid the final field inversion, then prove
-that it accepts exactly the same x-coordinate values. Specialized field limbs,
-and fixed-base tables are later refinement rungs with substantially more
-representation and table-proof work. Benchmark each rung on the same pinned
-core workload before attributing a speedup.
+refinements. The fastest native path also uses the two-candidate projective
+`r` check from `ProjectiveX.lean` to avoid the final field inversion. Its
+end-to-end refinement proof remains open. Further point and field optimizations
+need the same pinned core workload before attributing a speedup.
 
 ## Security claims
 

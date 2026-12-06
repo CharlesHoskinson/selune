@@ -1258,8 +1258,46 @@ fn portable_verify_k1(count : Int, tampered : Bool) -> Int {
 }
 
 ///|
+#warnings("-alert_vartime")
+fn core_case_verify_k1(pub_hex : String, digest_hex : String, r_hex : String, s_hex : String) -> Int {
+  let pub_bytes = @codec.hex_to_bytes(pub_hex) catch { _ => return 0 }
+  let digest_bytes = @codec.hex_to_bytes(digest_hex) catch { _ => return 0 }
+  let r_bytes = @codec.hex_to_bytes(r_hex) catch { _ => return 0 }
+  let s_bytes = @codec.hex_to_bytes(s_hex) catch { _ => return 0 }
+  if pub_bytes.length() != 33 || digest_bytes.length() != 32 ||
+    r_bytes.length() != 32 || s_bytes.length() != 32 {
+    return 0
+  }
+  let q = match @curve.AffinePointSecp256k1::from_sec1_bytes(pub_bytes) {
+    Ok(value) => value
+    Err(_) => return 0
+  }
+  let digest = match @crypto_types.Digest32::from_bytes(digest_bytes) {
+    Some(value) => value
+    None => return 0
+  }
+  let r = match @field.FnSecp256k1::from_be_bytes(r_bytes) {
+    Ok(value) => value
+    Err(_) => return 0
+  }
+  let s = match @field.FnSecp256k1::from_be_bytes(s_bytes) {
+    Ok(value) => value
+    Err(_) => return 0
+  }
+  if @ecdsa.verify_core_secp256k1(q, digest, r, s, @ecdsa.LowSPolicy::StrictLowS).is_valid() {
+    1
+  } else {
+    0
+  }
+}
+
+///|
 fn main {
   let cli = @env.args()
+  if cli.length() == 6 && cli[1] == "--core-case" {
+    println(core_case_verify_k1(cli[2], cli[3], cli[4], cli[5]).to_string())
+    return
+  }
   if cli.length() >= 3 &&
     (cli[1] == "--core-verify-k1" || cli[1] == "--naive-verify-k1" ||
     cli[1] == "--portable-core-verify-k1") {

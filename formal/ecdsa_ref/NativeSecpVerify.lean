@@ -282,6 +282,36 @@ def verifyWithFor (invFn : Nat → Nat → Nat) (r s : Nat)
 def verifyFor (r s : Nat) (q : Point) (z : Nat) : Bool :=
   verifyWithFor inverse r s q z
 
+/-- Parse one fixed-width, unsigned hexadecimal input for core differential checks. -/
+def parseHex? (hex : String) (digits : Nat) : Option Nat := Id.run do
+  let chars := hex.toList
+  if chars.length != digits then return none
+  let mut value := 0
+  for ch in chars do
+    let code := ch.toNat
+    let some digit :=
+      if 48 ≤ code && code ≤ 57 then some (code - 48)
+      else if 97 ≤ code && code ≤ 102 then some (code - 97 + 10)
+      else if 65 ≤ code && code ≤ 70 then some (code - 65 + 10)
+      else none | return none
+    value := 16 * value + digit
+  return some value
+
+/-- Core verifier for a compressed public key, 32-byte digest, and raw `(r,s)`. -/
+def verifyCoreHex (pubHex digestHex rHex sHex : String) : Bool := Id.run do
+  let chars := pubHex.toList
+  if chars.length != 66 then return false
+  let odd := chars.take 2 == ['0', '3']
+  if !odd && chars.take 2 != ['0', '2'] then return false
+  let some x := parseHex? (String.ofList (chars.drop 2)) 64 | return false
+  let some z := parseHex? digestHex 64 | return false
+  let some r := parseHex? rHex 64 | return false
+  let some s := parseHex? sHex 64 | return false
+  let some oddPoint := decompressOdd x | return false
+  let q := if odd then oddPoint else
+    { oddPoint with y := if oddPoint.y == 0 then 0 else p - oddPoint.y }
+  return verifyFor r s q z
+
 theorem verifyFor_frozen (q : Point) (z : Nat) :
     verifyFor sigR sigS q z = verify q z := rfl
 
@@ -796,7 +826,13 @@ end Fixed9
 
 end NativeSecpVerify
 
-def main : IO Unit := do
+def main (args : List String) : IO Unit := do
+  match args with
+  | ["--core-case", pubHex, digestHex, rHex, sHex] =>
+      IO.println (if NativeSecpVerify.verifyCoreHex pubHex digestHex rHex sHex then "1" else "0")
+      return
+  | [] => pure ()
+  | _ => throw (IO.userError "expected --core-case PUB DIGEST R S")
   let some q := NativeSecpVerify.decompressOdd NativeSecpVerify.pubX
     | throw (IO.userError "invalid pinned public key")
   let count := ((← IO.getEnv "ECDSA_VERIFY_COUNT").getD "1").toNat!
