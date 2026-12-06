@@ -1,0 +1,364 @@
+{
+  "schema_version": "jenevelle-v4-worker-receipt/1.0.0",
+  "run_id": "jenevelle-v4-impl-20261206",
+  "task_id": "V4-N07-REVIEW",
+  "cell_id": "worker-07",
+  "lane": "N07",
+  "timestamp_utc": "2026-12-06T21:09:10Z",
+  "base_head_tree": "e001d2c33de71f4dc8fe63c4060711f90dbaa78f",
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "requirements_covered": [
+    "SWB4-121",
+    "SWB4-122",
+    "SWB4-123",
+    "SWB4-124",
+    "SWB4-125",
+    "SWB4-126",
+    "SWB4-127"
+  ],
+  "shot_brief_reference": {
+    "path": "skills/jenevelle-v4/fixtures/shot-brief-01.json",
+    "sha256": "8a635dbe5ad738eef9ec87677f3d0cf4b9d328732b961b8ed92c01e2867eebaf",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "rate": "24/1",
+    "frame_count": 24,
+    "criteria_version": "1.0.0"
+  },
+  "commands_run": [
+    {
+      "cmd": "moon info --frozen --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-07 v4_review",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon info --frozen --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-07 v4_review/js_export",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon check --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-07 v4_review",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon check --frozen --deny-warn --target native --no-mbti --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-07 v4_review",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon check --frozen --deny-warn --target wasm-gc --no-mbti --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-07 v4_review",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon test --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-07 -p hoskinson/jenevelle/v4_review",
+      "exit_code": 0,
+      "verdict": "passed",
+      "summary": "Total tests: 10, passed: 10, failed: 0."
+    },
+    {
+      "cmd": "moon test --frozen --deny-warn --target native --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-07 -p hoskinson/jenevelle/v4_review",
+      "exit_code": 0,
+      "verdict": "passed",
+      "summary": "Total tests: 10, passed: 10, failed: 0."
+    },
+    {
+      "cmd": "moon test --frozen --deny-warn --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-07 -p hoskinson/jenevelle/v4_review",
+      "exit_code": 0,
+      "verdict": "passed",
+      "summary": "Total tests: 10, passed: 10, failed: 0."
+    },
+    {
+      "cmd": "node tools/jenevelle-v4-review/review-cli.mjs generate --brief skills/jenevelle-v4/fixtures/shot-brief-01.json --out-dir tools/jenevelle-v4-review/out --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-07",
+      "exit_code": 0,
+      "verdict": "passed",
+      "summary": "Generated 9 review artifacts + surface-manifest.json; Midnight and Vellum Read-surface audits passed."
+    },
+    {
+      "cmd": "node tools/jenevelle-v4-review/review-cli.mjs verify all --brief skills/jenevelle-v4/fixtures/shot-brief-01.json --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-07",
+      "exit_code": 0,
+      "verdict": "passed",
+      "summary": "All 7 requirements (SWB4-121..127) passed positive and negative controls in compiled MoonBit JS."
+    },
+    {
+      "cmd": "for req in SWB4-121 SWB4-122 SWB4-123 SWB4-124 SWB4-125 SWB4-126 SWB4-127; do bash checks/requirement motion-review-and-capture $req; done",
+      "exit_code": 0,
+      "verdict": "passed",
+      "summary": "7/7 acceptance runner checks passed (MoonBit per-requirement filtered tests + CLI verify)."
+    },
+    {
+      "cmd": "bash checks/requirement motion-review-and-capture SWB4-999",
+      "exit_code": 64,
+      "verdict": "passed",
+      "summary": "Unknown requirement ID rejected with exit 64."
+    }
+  ],
+  "positive_controls": [
+    {
+      "id": "SWB4-121",
+      "verdict": "passed",
+      "description": "Pinned rational capture keys reduce 48/2 to 24/1, match exact Blender <-> WebBrowser identity and pose at frame 12 (1/2 s) and frame 13, and record renderer-boundary rounding explicitly."
+    },
+    {
+      "id": "SWB4-122",
+      "verdict": "passed",
+      "description": "Clean 24-frame walk cycle passes all 7 motion metrics (velocity, acceleration, jerk, foot_slide, ground_penetration, root_drift, discontinuity) under shot-brief-01.json thresholds with units, interval, and deterministic SVG contact sheet, trail overlay, and metric plots."
+    },
+    {
+      "id": "SWB4-123",
+      "verdict": "passed",
+      "description": "Current-revision evidence matching scene_revision, artifact_digest, clip_id, sample_clock, and criteria_version attaches cleanly."
+    },
+    {
+      "id": "SWB4-124",
+      "verdict": "passed",
+      "description": "Strict stage progression Draft -> BlockingApproved -> SplineApproved -> PolishApproved plus explicit reject_and_reopen cites checklist_id, metric_report_digest, and human approval actor."
+    },
+    {
+      "id": "SWB4-125",
+      "verdict": "passed",
+      "description": "Astral Midnight and Celestial Vellum Read-mode HTML surfaces pass zero-JS semantic audit (72ch column, semantic tables + captions, 3 SVG figures + figcaptions, provenance dl, 10-value SVG verdict badges, strict reading order)."
+    },
+    {
+      "id": "SWB4-126",
+      "verdict": "passed",
+      "description": "Named human final PolishApproved record binds actor_id, revision, blender/browser capture digests, criteria_version, and honest manual intervention count (1..2 within ceiling, 3+ flagged honestly)."
+    },
+    {
+      "id": "SWB4-127",
+      "verdict": "passed",
+      "description": "Terminal frame 23 of 24-frame clip validates with exact reduced rational time 23/24."
+    }
+  ],
+  "negative_controls": [
+    {
+      "id": "SWB4-121",
+      "verdict": "passed",
+      "description": "WallClock request refused before capture; 125ms delayed browser replay rejected on WallClock mode and caught by PoseDriftDetected even when PinnedRational is spoofed."
+    },
+    {
+      "id": "SWB4-122",
+      "verdict": "passed",
+      "description": "Injected foot slide (frames 4,5), ground penetration (frames 15,16), transition discontinuity (frame 12), and root drift (frames 19..23) all fail and flag exact offending frames."
+    },
+    {
+      "id": "SWB4-123",
+      "verdict": "passed",
+      "description": "All 5 stale identity mismatches (scene_revision after bump, artifact_digest, clip_id, sample_clock 30/1, criteria_version 0.9.0) refused with typed errors."
+    },
+    {
+      "id": "SWB4-124",
+      "verdict": "passed",
+      "description": "Stage skips (Draft -> PolishApproved, BlockingApproved -> PolishApproved) refused, inconclusive Timeout/Unknown metric verdicts never upgraded to pass, and revision bump resets stage to Draft clearing all approvals."
+    },
+    {
+      "id": "SWB4-125",
+      "verdict": "passed",
+      "description": "Canvas-only contact sheet mutant, missing-figcaption mutant, and injected <script> mutant all detected and rejected by audit_readable_surface."
+    },
+    {
+      "id": "SWB4-126",
+      "verdict": "passed",
+      "description": "VisionModel critique, AutomatedBot approval, and empty actor ID all refused at PolishApproved gate; shot remains pending human review."
+    },
+    {
+      "id": "SWB4-127",
+      "verdict": "passed",
+      "description": "Negative frame (-1), out-of-range frame (24/24), zero/negative denominators, 32-bit coprime arithmetic overflow (3000000*1001), NaN/+Inf coordinates, mismatched joint count, out-of-interval timestamp, and non-monotonic timestamps all refused."
+    }
+  ],
+  "exported_formal_predicates_for_N04": {
+    "package": "hoskinson/jenevelle/v4_review",
+    "source_file": "libs/jenevelle/v4_review/predicates.mbt",
+    "mbti_file": "libs/jenevelle/v4_review/pkg.generated.mbti",
+    "predicates": [
+      {
+        "name": "v4_rational_rate_valid",
+        "signature": "(Int32, Int32) -> Bool",
+        "covers": ["SWB4-121", "SWB4-127"]
+      },
+      {
+        "name": "v4_sample_in_interval",
+        "signature": "(Int32, Int32) -> Bool",
+        "covers": ["SWB4-127"]
+      },
+      {
+        "name": "v4_rational_valid",
+        "signature": "(Int32, Int32, Int32, Int32) -> Bool",
+        "covers": ["SWB4-121", "SWB4-127"]
+      },
+      {
+        "name": "v4_rational_time_equal",
+        "signature": "(Int32, Int32, Int32, Int32) -> Bool",
+        "covers": ["SWB4-121"]
+      },
+      {
+        "name": "v4_capture_key_matches",
+        "signature": "(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool",
+        "covers": ["SWB4-121"]
+      },
+      {
+        "name": "v4_review_matches",
+        "signature": "(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool",
+        "covers": ["SWB4-123", "ReviewIdentityModel"]
+      },
+      {
+        "name": "v4_review_identity_strings_match",
+        "signature": "(ReviewContext, String, String, String, RationalRate, String) -> Bool",
+        "covers": ["SWB4-123", "ReviewIdentityModel"]
+      },
+      {
+        "name": "v4_stage_code",
+        "signature": "(ReviewStage) -> Int32",
+        "covers": ["SWB4-124", "ReviewGateModel"]
+      },
+      {
+        "name": "v4_stage_from_code",
+        "signature": "(Int32) -> ReviewStage?",
+        "covers": ["SWB4-124", "ReviewGateModel"]
+      },
+      {
+        "name": "v4_stage_step_valid",
+        "signature": "(Int32, Int32, Int32, Int32, Int32, Int32) -> Bool",
+        "covers": ["SWB4-124", "ReviewGateModel"]
+      },
+      {
+        "name": "v4_stage_reopen_valid",
+        "signature": "(Int32, Int32) -> Bool",
+        "covers": ["SWB4-124", "ReviewGateModel"]
+      },
+      {
+        "name": "v4_revision_bump_resets",
+        "signature": "(Int32, Int32, Int32, Int32) -> Bool",
+        "covers": ["SWB4-124", "ReviewGateModel"]
+      },
+      {
+        "name": "v4_human_final_approval_valid",
+        "signature": "(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool",
+        "covers": ["SWB4-126"]
+      },
+      {
+        "name": "v4_verdict_is_pass_code",
+        "signature": "(Int32) -> Bool",
+        "covers": ["SWB4-124", "SWB4-125"]
+      },
+      {
+        "name": "v4_actor_is_human",
+        "signature": "(ActorKind) -> Bool",
+        "covers": ["SWB4-126"]
+      }
+    ]
+  },
+  "files_written": [
+    {
+      "path": "libs/jenevelle/v4_review/moon.pkg",
+      "sha256": "6289289b85b4e729ed1044c825637fb85daea4659b6326be46254c0557830092"
+    },
+    {
+      "path": "libs/jenevelle/v4_review/types.mbt",
+      "sha256": "ba9726846caf3043ea2f3954f5a72f0e008d86a9cd0c69bef13bb2d86a9351a4"
+    },
+    {
+      "path": "libs/jenevelle/v4_review/predicates.mbt",
+      "sha256": "4954d39b01d85088d016352037ce76fedde891ae62d9ae1cd1b155ddb4e553c7"
+    },
+    {
+      "path": "libs/jenevelle/v4_review/rational.mbt",
+      "sha256": "1ef75b9cd24fae5a054d88756f6866dccde11aa4e2c7edf5127d219e48be9b36"
+    },
+    {
+      "path": "libs/jenevelle/v4_review/metrics.mbt",
+      "sha256": "188adba52ee8bd1c96343920d34c80e1de71dc283ace10538a11d9a72f0288a1"
+    },
+    {
+      "path": "libs/jenevelle/v4_review/workflow.mbt",
+      "sha256": "09c1cf94fc400b8e6036cce08f6695d05ccf7e966a4ae608920ad5e584fb7d4f"
+    },
+    {
+      "path": "libs/jenevelle/v4_review/surface.mbt",
+      "sha256": "9bc96507ee2c0de0acbfb5a6d51416267ef28ec3da297cd19544928cf3ed8870"
+    },
+    {
+      "path": "libs/jenevelle/v4_review/codec.mbt",
+      "sha256": "548a4e1e2ae5a1ef1590998ee77bf9122b20de4229882d780ef8c933f2ade4d7"
+    },
+    {
+      "path": "libs/jenevelle/v4_review/v4_review_test.mbt",
+      "sha256": "35b917459ed0a865dbc5e3887f055776dab6f07039d30338aa132507af27ffa3"
+    },
+    {
+      "path": "libs/jenevelle/v4_review/pkg.generated.mbti",
+      "sha256": "d1200e1e00d17e0b29e144ef55a163cad0696f26822f2e1937ea2ba6e7f54549"
+    },
+    {
+      "path": "libs/jenevelle/v4_review/js_export/moon.pkg",
+      "sha256": "db686d383d9434bb76fb21c20cd9c018f0c37b80d12e95dd2b76953e21a97158"
+    },
+    {
+      "path": "libs/jenevelle/v4_review/js_export/exports.mbt",
+      "sha256": "eed578c2655695f78c9a516daad15c49d97146b5cde93d86a480e63f97d98013"
+    },
+    {
+      "path": "libs/jenevelle/v4_review/js_export/pkg.generated.mbti",
+      "sha256": "97a4cdf4ee3aa520bb217831bc9c0037a97e239cae71ae708e6ef9575633b092"
+    },
+    {
+      "path": "tools/jenevelle-v4-review/review-cli.mjs",
+      "sha256": "3f27f57e7f5446f71ee656977cc08fed13606c198e738436d2bf271cbbd6052b"
+    },
+    {
+      "path": "tools/jenevelle-v4-review/README.md",
+      "sha256": "2979af5791dc8b9aad660b34d1ac9a70c748a91824c5de1e35b70a240fd76a55"
+    },
+    {
+      "path": "tools/jenevelle-v4-review/out/review-bundle.json",
+      "sha256": "e89cbdb4a7dbf081b8064d001eb0f4119693af54c34cde401ddf5f3f446f0701"
+    },
+    {
+      "path": "tools/jenevelle-v4-review/out/surface-manifest.json",
+      "sha256": "42c64e19a09f9901d3aa6fa7c71c1b29c132aa8477bdc2114d6d11ca716e00fc"
+    },
+    {
+      "path": "tools/jenevelle-v4-review/out/contact-sheet-midnight.svg",
+      "sha256": "aa038ebae6426b026ef6eedb6576cdd0d97ebee3ff11cd1f45d2807e5138aae0"
+    },
+    {
+      "path": "tools/jenevelle-v4-review/out/contact-sheet-vellum.svg",
+      "sha256": "8e8cf8ccedb454a0cdf44fbb28c0360eb48b62b4de6495abca795ed6df339b64"
+    },
+    {
+      "path": "tools/jenevelle-v4-review/out/trail-overlay-midnight.svg",
+      "sha256": "3f27fae68d6423d78520702ee56f8a985df42de61399043fb80b4e23c81619b9"
+    },
+    {
+      "path": "tools/jenevelle-v4-review/out/trail-overlay-vellum.svg",
+      "sha256": "1e8c24756e976de22ec6c93cf8accb8fc1ee2175512449c108344fbdbef4e2aa"
+    },
+    {
+      "path": "tools/jenevelle-v4-review/out/metric-plots-midnight.svg",
+      "sha256": "7ebff342312205f864db82bbd91a3c9840f82bb29cdd8858a130b9eeb1ce3faa"
+    },
+    {
+      "path": "tools/jenevelle-v4-review/out/metric-plots-vellum.svg",
+      "sha256": "e6d2b7650a099ff536fecfcf276d6e1b3f4605865bda7e95a0162c10b9bcc34e"
+    },
+    {
+      "path": "tools/jenevelle-v4-review/out/report-midnight.html",
+      "sha256": "a85330dc9d9ef0aee04f30250adc2a60d3f1be58fe0570eefc7916cb798a0fa2"
+    },
+    {
+      "path": "tools/jenevelle-v4-review/out/report-vellum.html",
+      "sha256": "bf44fe463309514c53eea5501b10cb2aeb8647b05161f8a8e77838fa7d1c5b69"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v4/checks/acceptance/motion-review-and-capture",
+      "sha256": "11d664529a9d96247cc51e356ae5051bcd752bbd7e77da5fa919dec3c1529caf"
+    }
+  ],
+  "open_items": [
+    "L1/L2/L3 formal verification (Quint models ReviewIdentityModel/ReviewGateModel, dual-prelude moon prove, Lean 4 refinement, MARS audit) is owned by N04 over the exported predicates in libs/jenevelle/v4_review/predicates.mbt.",
+    "Optional N10 browser PNG capture hook (tools/jenevelle-v4-browser-qa/run-case.mjs) is wired into review-cli.mjs (--browser-qa-hook / --invoke-browser-hook) and honestly reported as unsupported until invoked with N10's runner."
+  ]
+}

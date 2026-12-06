@@ -1,0 +1,401 @@
+{
+  "schema": "jenevelle-v4-worker-receipt/1",
+  "run_id": "jenevelle-v4-impl-20261206",
+  "task_id": "V4-N01-BROWSER-CLOSE",
+  "prior_task_id": "V4-N01-BENCH",
+  "cell_id": "worker-01",
+  "worker_role": "N01",
+  "generated_utc": "2026-12-06T21:29:40.379Z",
+  "git_commit": "88eef0a823407691c1a20fa551b6a4dfcdf6ca2b",
+  "git_tree": "e001d2c33de71f4dc8fe63c4060711f90dbaa78f",
+  "source_digest": "255bf6069ac2076620a8fcde02225b1fad7a5eeb478f4f1e7263bb66fea70530",
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "warden_remediation": {
+    "WD_MBTI_001": {
+      "status": "passed",
+      "file": "libs/jenevelle/v4_bench/pkg.generated.mbti",
+      "sha256": "764df9fdd856b4989d7d2ea36294277dcbede63b494f9b8e7121b4adee4d24ea",
+      "mtime_epoch": 1796592414,
+      "selune_mbti_refresh_dry_run_flags_v4_bench": false
+    }
+  },
+  "requirements": {
+    "SWB4-061": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0
+    },
+    "SWB4-062": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0
+    },
+    "SWB4-063": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0
+    },
+    "SWB4-064": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0,
+      "browser": {
+        "name": "brave",
+        "version": "Brave 158.1.100.62 (Chromium 158.0.8127.108)",
+        "engine": "chromium"
+      },
+      "live_trace_verdict": "passed",
+      "n10_trace_path": "target/visual-qa/cdp-trace.json",
+      "n10_trace_sha256": "926d09282e63cca953e31a909b30b21c60fed43355d8ff3aee1845d4d2fc334f",
+      "desktop_summary": {
+        "fcp_ms": {
+          "count": 3,
+          "min": 52,
+          "p50": 60,
+          "p95": 276,
+          "p99": 276,
+          "max": 276,
+          "mean": 129.333
+        },
+        "lcp_ms": {
+          "count": 3,
+          "min": 52,
+          "p50": 60,
+          "p95": 276,
+          "p99": 276,
+          "max": 276,
+          "mean": 129.333
+        },
+        "lab_interaction_latency_scope": "lab_synthetic_not_field_inp",
+        "lab_interaction_p95_ms": {
+          "count": 3,
+          "min": 65.5,
+          "p50": 65.7,
+          "p95": 82.1,
+          "p99": 82.1,
+          "max": 82.1,
+          "mean": 71.1
+        },
+        "playback_frame_time_ms": {
+          "count": 62,
+          "min": 10.066,
+          "p50": 16.7,
+          "p95": 16.7,
+          "p99": 16.8,
+          "max": 16.8,
+          "mean": 16.56
+        },
+        "observer_long_tasks_over_50ms_total": 0,
+        "cdp_trace_long_tasks_over_50ms_total": 0,
+        "tbt_ms_mean": 0,
+        "progressive_order_all_valid": true,
+        "all_frame_summaries_ms": {
+          "count": 9,
+          "min": 16.7,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8,
+          "max": 16.8,
+          "mean": 16.744
+        }
+      },
+      "mobile_summary": {
+        "fcp_ms": {
+          "count": 3,
+          "min": 124,
+          "p50": 128,
+          "p95": 140,
+          "p99": 140,
+          "max": 140,
+          "mean": 130.667
+        },
+        "lcp_ms": {
+          "count": 3,
+          "min": 124,
+          "p50": 128,
+          "p95": 140,
+          "p99": 140,
+          "max": 140,
+          "mean": 130.667
+        },
+        "lab_interaction_latency_scope": "lab_synthetic_not_field_inp",
+        "lab_interaction_p95_ms": {
+          "count": 3,
+          "min": 110,
+          "p50": 113.8,
+          "p95": 114.3,
+          "p99": 114.3,
+          "max": 114.3,
+          "mean": 112.7
+        },
+        "playback_frame_time_ms": {
+          "count": 63,
+          "min": 0.066,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8,
+          "max": 16.8,
+          "mean": 16.402
+        },
+        "observer_long_tasks_over_50ms_total": 0,
+        "cdp_trace_long_tasks_over_50ms_total": 0,
+        "tbt_ms_mean": 0,
+        "progressive_order_all_valid": true,
+        "all_frame_summaries_ms": {
+          "count": 9,
+          "min": 16.7,
+          "p50": 16.8,
+          "p95": 16.8,
+          "p99": 16.8,
+          "max": 16.8,
+          "mean": 16.756
+        }
+      }
+    },
+    "SWB4-065": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0
+    },
+    "SWB4-066": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0
+    },
+    "SWB4-067": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0
+    },
+    "SWB4-068": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "acceptance_exit": 0,
+      "live_matrix_totals": {
+        "executed": 152,
+        "passed": 152,
+        "failed": 0,
+        "screenshots_saved": 39
+      },
+      "n10_matrix_path": "target/visual-qa/matrix-results.json",
+      "n10_matrix_sha256": "716a9007bb98b6de607fe683666f84a5a78f3a17bb4f15ceb2329322adb02420",
+      "n10_matrix_totals": {
+        "executed": 152,
+        "passed": 152,
+        "failed": 0,
+        "screenshots_saved": 39
+      },
+      "browsers_passed": [
+        "brave:38/38",
+        "chromium:38/38",
+        "firefox:38/38",
+        "webkit:38/38"
+      ]
+    }
+  },
+  "phase0_decision_summary": {
+    "decision_file": "libs/jenevelle/v4_bench/phase0-decision.json",
+    "decision_sha256": "002fcbb7a6a942644bab3e6c55af0fc9fd4d47d9585aea5f4e43e48f9caef910",
+    "byte_producer": "wasm_gc_exported_linear_memory_slab",
+    "transport_default": "transfer-backed",
+    "transport_isolated_opt_in": "shared",
+    "opaque_gc_array_direct_view": "excluded_empirical_checksum_and_type_failure",
+    "kernel_targets": {
+      "w1_hierarchy_10k": {
+        "selected_backend": "moonbit_wasm_gc",
+        "full_frame_p50_ms": 0.3755,
+        "baseline_plain_js_p50_ms": 0.6478,
+        "speedup_vs_plain_js": 1.725
+      },
+      "w2_skinning_100rigs": {
+        "selected_backend": "moonbit_wasm_gc",
+        "full_frame_p50_ms": 0.2681,
+        "baseline_plain_js_p50_ms": 0.4839,
+        "speedup_vs_plain_js": 1.805
+      },
+      "w3_voxel_mesh_64": {
+        "selected_backend": "moonbit_wasm_gc",
+        "full_frame_p50_ms": 1.8003,
+        "baseline_plain_js_p50_ms": 2.5163,
+        "speedup_vs_plain_js": 1.398
+      },
+      "w4_particles_100k": {
+        "selected_backend": "moonbit_wasm_gc",
+        "full_frame_p50_ms": 0.4099,
+        "baseline_plain_js_p50_ms": 0.6946,
+        "speedup_vs_plain_js": 1.695
+      }
+    }
+  },
+  "commands_run": [
+    {
+      "cmd": "moon info --frozen --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-01 v4_bench",
+      "exit_code": 0
+    },
+    {
+      "cmd": "moon check --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-01 v4_bench",
+      "exit_code": 0
+    },
+    {
+      "cmd": "/home/charl/code/selune/bin/selune mbti-refresh --dry-run (v4_bench fresh)",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-061",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-062",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-063",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-064",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-065",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-066",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-067",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-068",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-999",
+      "exit_code": 64
+    }
+  ],
+  "positive_controls": {
+    "moonbit_unit_tests_per_target": 6,
+    "moonbit_targets_verified": 4,
+    "moonbit_total_test_executions": 24,
+    "phase0_workload_target_cells_equivalent": 16,
+    "staging_probe_usable_paths_verified": 4,
+    "release_loader_roots_verified": 2,
+    "browser_cdp_profiles_verified": 2,
+    "browser_matrix_cases_live_passed": "152/152",
+    "browser_matrix_cases_n10_passed": "152/152",
+    "browser_matrix_screenshots_sha256_verified": 39,
+    "acceptance_requirements_passed": [
+      "SWB4-061",
+      "SWB4-062",
+      "SWB4-063",
+      "SWB4-064",
+      "SWB4-065",
+      "SWB4-066",
+      "SWB4-067",
+      "SWB4-068"
+    ]
+  },
+  "negative_controls": {
+    "moonbit_comparator_divergence_and_nan_refused": true,
+    "SWB4_061_injected_divergence_detected_all_4_workloads": true,
+    "SWB4_061_scene_change_excluded": true,
+    "SWB4_061_skipped_target_excluded": true,
+    "SWB4_062_faster_incorrect_candidate_refused": true,
+    "SWB4_062_faster_omitted_upload_candidate_refused": true,
+    "SWB4_063_omitted_upload_path_detected": true,
+    "SWB4_064_missing_paint_marker_rejected": true,
+    "SWB4_064_missing_clip_switch_marker_rejected": true,
+    "SWB4_065_oversized_loader_rejected": true,
+    "SWB4_065_omitted_worker_bootstrap_rejected": true,
+    "SWB4_066_stale_scene_revision_detected": true,
+    "SWB4_067_opaque_gc_array_direct_view_excluded": true,
+    "SWB4_068_screenshot_only_rejected": true,
+    "SWB4_068_omitted_phone_case_rejected": true,
+    "SWB4_068_omitted_browser_rejected": true,
+    "unknown_requirement_id_rejected_exit_64": true,
+    "total_negative_controls_verified": 17
+  },
+  "files_written": [
+    {
+      "path": "libs/jenevelle/v4_bench/moon.pkg",
+      "bytes": 446,
+      "sha256": "3206ce2510a8b77426123b7a9eb4759cf09ad27b57031e8928fa0655fb39346f"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/slab_native.mbt",
+      "bytes": 1680,
+      "sha256": "1d0e115282b4d7cb4e4586fc385f6f9a4a9abe18e8513f3c079fb8133389bb9b"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/slab_js.mbt",
+      "bytes": 2305,
+      "sha256": "f0c663025873b7dccf8a7420f787888579836f74e379edca390184917d1a3874"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/slab_wasm_gc.mbt",
+      "bytes": 2825,
+      "sha256": "1d2c4948c1d9db8e37390876a27ecaf59e6a0f4a9ce899f6bfded300c01c9cbc"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/slab_wasm.mbt",
+      "bytes": 2169,
+      "sha256": "900932fe615d4e1032dec3d1cfdd8d88fd650c67a9879c9a93b150096bb22673"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/math.mbt",
+      "bytes": 7677,
+      "sha256": "035d18e0b7bf7f6cf61fb9eef22f4babd07e5b9c055af572b2bdf83ab8a3ebee"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/workloads.mbt",
+      "bytes": 43221,
+      "sha256": "b2abad691a1d32a51134520c79e81520174fddf88da490944b961de9e6f5416e"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/exports.mbt",
+      "bytes": 2928,
+      "sha256": "36cd5f8a4853a11fbbc3bfd88429b7764928afee183a6c4ebb7dfacbb57100bd"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/v4_bench_test.mbt",
+      "bytes": 5595,
+      "sha256": "99d321e43283d61eb2b9c710f05ef7859fad03fde7132ffd9009d9522d3d2118"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/pkg.generated.mbti",
+      "bytes": 3815,
+      "sha256": "764df9fdd856b4989d7d2ea36294277dcbede63b494f9b8e7121b4adee4d24ea"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/bench_runner.mjs",
+      "bytes": 102079,
+      "sha256": "ddaaaab76f80e2437b320c2df6ac9e2107b5bb430828f8537bad9e79941b076e"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/browser_qa_validator.mjs",
+      "bytes": 13130,
+      "sha256": "4a71576cf910c9949b607d8a144f9b2676da360efdfe4e8565dcd117abee4caa"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/phase0-bench-results.json",
+      "bytes": 77066,
+      "sha256": "1baf404b51d7a85aba5ea977cb7615f1355b2cfd8192622fa6e534eb8d34b02e"
+    },
+    {
+      "path": "libs/jenevelle/v4_bench/phase0-decision.json",
+      "bytes": 6668,
+      "sha256": "002fcbb7a6a942644bab3e6c55af0fc9fd4d47d9585aea5f4e43e48f9caef910"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v4/checks/acceptance/runtime-performance",
+      "bytes": 3079,
+      "sha256": "431231a12cb32e6995539f786564c214b4636222d659f162acc9e897b7eea15f"
+    }
+  ],
+  "open_items": []
+}

@@ -1,0 +1,73 @@
+{
+  "schema_version": "jenevelle-v4-skill-criteria/1.0.0",
+  "skill_name": "anim-locomotion",
+  "criteria_version": "1.0.0",
+  "requirement_refs": [
+    "SWB4-101",
+    "SWB4-102",
+    "SWB4-103"
+  ],
+  "routing": {
+    "primary_triggers": [
+      "locomotion-gait-cycle"
+    ],
+    "supporting_triggers": [
+      "walk-cycle",
+      "gait-check"
+    ],
+    "domain": "locomotion",
+    "stage": "polish",
+    "rank": 15
+  },
+  "sample_interval": {
+    "num": 1,
+    "den": 24,
+    "unit": "s"
+  },
+  "inputs": [
+    "sample_rate",
+    "ground_y_m",
+    "foot_samples",
+    "root_samples_m",
+    "loop_closure"
+  ],
+  "outputs": [
+    "locomotion-gait-report"
+  ],
+  "script": "scripts/check.mjs",
+  "fixture": "assets/fixture.json",
+  "checks": [
+    {
+      "criterion_id": "CRIT-LOCO-01",
+      "metric": "foot_contact_slide_mps",
+      "unit": "m/s",
+      "operator": "<=",
+      "threshold": 0.04,
+      "description": "Horizontal foot velocity during planted contact frames stays at or below 0.04 m/s."
+    },
+    {
+      "criterion_id": "CRIT-LOCO-02",
+      "metric": "ground_penetration_m",
+      "unit": "m",
+      "operator": "<=",
+      "threshold": 0.005,
+      "description": "Maximum depth below the ground plane stays at or below 0.005 m."
+    },
+    {
+      "criterion_id": "CRIT-LOCO-03",
+      "metric": "root_lateral_drift_m",
+      "unit": "m",
+      "operator": "<=",
+      "threshold": 0.02,
+      "description": "Maximum root lateral deviation from forward axis stays at or below 0.02 m."
+    },
+    {
+      "criterion_id": "CRIT-LOCO-04",
+      "metric": "loop_position_discontinuity_m",
+      "unit": "m",
+      "operator": "<=",
+      "threshold": 0.008,
+      "description": "Pose wrap discontinuity between cycle end and frame 0 stays at or below 0.008 m."
+    }
+  ]
+}

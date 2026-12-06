@@ -1,0 +1,528 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v4_gltf"
+
+import {
+  "hoskinson/jenevelle/wasm_bridge/arena",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const V4_CORE_MAX_INFLUENCES : Int32 = 4
+
+pub const V4_CORE_MAX_JOINTS : Int32 = 256
+
+pub const V4_CORE_MAX_MORPH_TARGETS : Int32 = 32
+
+pub const V4_GLB_CHUNK_BIN : UInt32 = 0x004E4942
+
+pub const V4_GLB_CHUNK_HEADER_BYTES : Int32 = 8
+
+pub const V4_GLB_CHUNK_JSON : UInt32 = 0x4E4F534A
+
+pub const V4_GLB_HEADER_BYTES : Int32 = 12
+
+pub const V4_GLB_MAGIC : UInt32 = 0x46546C67
+
+pub const V4_GLB_MIN_BYTES : Int32 = 20
+
+pub const V4_GLB_VERSION : UInt32 = 2
+
+pub const V4_MAX_DECOMPRESSED_VIEW_BYTES : Int32 = 67108864
+
+pub fn admit_published_glb(V4PublicationManifest, Bytes) -> Result[V4NormalizedAsset, V4GlbError]
+
+pub fn audit_demand_network_log(Array[V4NetworkRequest], Array[V4ResourceKind]) -> Result[Unit, V4GlbError]
+
+pub fn audit_no_stale_active_mutation(V4AssetTicket?, String?, V4AssetLoaderSession) -> Result[Unit, V4GlbError]
+
+pub fn audit_refusal_presentation(V4StaticCheckpoint, V4AssetViewPresentation, String, String) -> Array[String]
+
+pub fn build_refusal_clear_and_generic_mutant() -> V4AssetViewPresentation
+
+pub fn build_refusal_presentation(V4StaticCheckpoint?, V4RefusalDiagnostic) -> V4AssetViewPresentation
+
+pub fn check_required_extensions(Map[String, @json.Json], V4ExtensionProfile) -> Result[Array[String], V4GlbError]
+
+pub fn classify_refusal(V4GlbError, is_mutant_probe? : Bool) -> V4RefusalDiagnostic
+
+pub fn compute_glb_sha256(Bytes) -> String
+
+pub fn decode_f32_accessor_samples(Bytes, Int32, Int32, Array[V4BufferView], V4Accessor, String, String) -> Result[Array[Float], V4GlbError]
+
+pub fn decode_glb_asset(Bytes, profile? : V4ExtensionProfile, scene_revision? : Int32, clip_map? : Array[(String, Int32)], weight_tolerance? : Double, quat_tolerance? : Double) -> Result[V4NormalizedAsset, V4GlbError]
+
+pub fn decode_index_accessor_samples(Bytes, Int32, Int32, Array[V4BufferView], V4Accessor, Int32) -> Result[Array[Int32], V4GlbError]
+
+pub fn decode_joints_accessor_samples(Bytes, Int32, Int32, Array[V4BufferView], V4Accessor) -> Result[Array[Int32], V4GlbError]
+
+pub fn decode_meshopt_buffer_view(Bytes, Int32, Int32, Int32, Map[String, @json.Json]) -> Result[Bytes, V4GlbError]
+
+pub fn decode_meshopt_index_buffer(Bytes, Int32, Int32, V4MeshoptMode) -> Result[FixedArray[Byte], V4GlbError]
+
+pub fn decode_meshopt_vertex_buffer(Bytes, Int32, Int32) -> Result[FixedArray[Byte], V4GlbError]
+
+pub fn decode_weights_accessor_samples(Bytes, Int32, Int32, Array[V4BufferView], V4Accessor, weight_tolerance? : Double) -> Result[Array[Float], V4GlbError]
+
+pub fn encode_meshopt_index_buffer(Bytes, Int32, Int32, V4MeshoptMode) -> Result[Bytes, V4GlbError]
+
+pub fn encode_meshopt_vertex_buffer(Bytes, Int32, Int32) -> Result[Bytes, V4GlbError]
+
+pub fn open_route_eager_mutant(V4RouteManifest) -> V4AssetDemandController
+
+pub fn pack_and_stage_asset(V4NormalizedAsset, @arena.StagingArena, arena_offset? : Int32) -> Result[V4PackedStagingLayout, V4GlbError]
+
+pub fn parse_glb_envelope(Bytes) -> Result[V4GlbEnvelope, V4GlbError]
+
+pub fn prepare_asset_in_worker(V4AssetTicket, V4PublicationManifest, Bytes, @arena.StagingArena, arena_offset? : Int32) -> Result[V4PreparedAssetPacket, V4RefusalDiagnostic]
+
+pub fn sample_normalized_clip(V4NormalizedAsset, String, Float) -> Result[Array[V4SampledNodePose], V4GlbError]
+
+pub fn v4_accessor_elem_size(Int32, Int32) -> Int32
+
+pub fn v4_accessor_element_offset(Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
+
+pub fn v4_accessor_span_fits(Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_bin_padding_valid(Int32, Int32) -> Bool
+
+pub fn v4_buffer_view_fits(Int32, Int32, Int32) -> Bool
+
+pub fn v4_extension_support_matrix() -> Array[V4ExtensionMatrixEntry]
+
+pub fn v4_glb_chunk_fits(Int32, Int32, Int32) -> Bool
+
+pub fn v4_glb_header_valid(UInt32, UInt32, Int32, Int32) -> Bool
+
+pub fn v4_meshopt_decompressed_len_valid(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_staging_slice_fits(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_worker_slot_admit(Int32) -> (Bool, Int32)
+
+pub fn v4_worker_ticket_matches(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn validate_accessor(V4Accessor, Array[V4BufferView]) -> Result[Unit, V4GlbError]
+
+pub fn validate_bin_chunk_padding(Bytes, V4GlbEnvelope, Int32) -> Result[Unit, V4GlbError]
+
+pub fn validate_buffer_view(V4BufferView, Int32) -> Result[Unit, V4GlbError]
+
+pub fn validate_publication_manifest(V4PublicationManifest) -> Result[Unit, V4GlbError]
+
+pub fn verify_manifest_and_payload(V4PublicationManifest, Bytes) -> Result[String, V4GlbError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct V4Accessor {
+  buffer_view : Int32
+  byte_offset : Int32
+  component_type : Int32
+  component_size : Int32
+  component_count : Int32
+  count : Int32
+  normalized : Bool
+  ty : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4AnimChannel {
+  sampler_index : Int32
+  target_node : Int32
+  path : V4AnimPath
+}
+
+pub(all) struct V4AnimClip {
+  clip_id : String
+  gltf_index : Int32
+  duration_sec : Float
+  samplers : Array[V4AnimSampler]
+  channels : Array[V4AnimChannel]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4AnimPath {
+  Translation
+  Rotation
+  Scale
+  Weights
+}
+
+pub(all) struct V4AnimSampler {
+  interpolation : V4Interpolation
+  timestamps : Array[Float]
+  values : Array[Float]
+  stride_floats : Int32
+}
+
+pub struct V4AssetDemandController {
+  // private fields
+}
+pub fn V4AssetDemandController::deferred(Self) -> Array[V4ResourceKind]
+pub fn V4AssetDemandController::open_route(V4RouteManifest) -> Self
+pub fn V4AssetDemandController::recorded_network_log(Self) -> Array[V4NetworkRequest]
+pub fn V4AssetDemandController::request_contact_sheet(Self, String) -> Result[V4ResourceKind, V4GlbError]
+pub fn V4AssetDemandController::request_optional_decoder(Self, V4ExtensionId, V4ExtensionProfile) -> Result[V4ResourceKind, V4GlbError]
+pub fn V4AssetDemandController::request_secondary_clip(Self, String) -> Result[V4ResourceKind, V4GlbError]
+pub fn V4AssetDemandController::select_scene(Self, V4RouteManifest) -> V4ResourceKind
+pub fn V4AssetDemandController::selected_clip_id(Self) -> String
+pub fn V4AssetDemandController::selected_revision(Self) -> Int32
+
+pub struct V4AssetLoaderSession {
+  // private fields
+}
+pub fn V4AssetLoaderSession::active_asset(Self) -> V4NormalizedAsset?
+pub fn V4AssetLoaderSession::active_checkpoint(Self) -> V4StaticCheckpoint?
+pub fn V4AssetLoaderSession::advance_frame_boundary(Self) -> V4LoaderSettlement
+pub fn V4AssetLoaderSession::cancel_active_ticket(Self) -> Unit
+pub fn V4AssetLoaderSession::frame_index(Self) -> Int32
+pub fn V4AssetLoaderSession::last_refusal(Self) -> V4RefusalDiagnostic?
+pub fn V4AssetLoaderSession::live_ticket(Self) -> V4AssetTicket?
+pub fn V4AssetLoaderSession::new() -> Self
+pub fn V4AssetLoaderSession::settle_prepared_reply(Self, V4PreparedAssetPacket, @arena.StagingArena) -> V4LoaderSettlement
+pub fn V4AssetLoaderSession::settle_reply_stale_overwrite_mutant(Self, V4PreparedAssetPacket) -> Unit
+pub fn V4AssetLoaderSession::settle_worker_refusal(Self, V4AssetTicket, V4RefusalDiagnostic) -> V4LoaderSettlement
+pub fn V4AssetLoaderSession::stale_discarded_count(Self) -> Int32
+pub fn V4AssetLoaderSession::submit_ticket(Self, Int32, String, String) -> Result[V4AssetTicket, V4GlbError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4AssetTicket {
+  scene_revision : Int32
+  clip_id : String
+  artifact_digest : String
+  request_gen : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4AssetViewPresentation {
+  checkpoint : V4StaticCheckpoint?
+  refusal : V4RefusalDiagnostic?
+  html_status_region : String
+  viewport_status_line : String
+  workbench_detail : String
+  scene_cleared : Bool
+}
+
+pub(all) struct V4BufferView {
+  buffer_index : Int32
+  byte_offset : Int32
+  byte_length : Int32
+  byte_stride : Int32
+  decoded_bytes : Bytes?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4EvidenceVerdict {
+  Proved
+  Passed
+  Failed
+  Disproved
+  Counterexample
+  Timeout
+  Unknown
+  Unsupported
+  Cancelled
+  ToolError
+}
+pub fn V4EvidenceVerdict::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4ExtensionId {
+  ExtMeshoptCompression
+  KhrDracoMeshCompression
+  KhrTextureBasisu
+  KhrAnimationPointer
+}
+pub fn V4ExtensionId::as_str(Self) -> String
+pub fn V4ExtensionId::from_str(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4ExtensionMatrixEntry {
+  extension : V4ExtensionId
+  name : String
+  status : V4ExtensionMatrixStatus
+  decoder_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4ExtensionMatrixStatus {
+  AuditedDecoderAvailable
+  DisabledInCoreProfile
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4ExtensionProfile {
+  profile_name : String
+  meshopt_enabled : Bool
+  draco_enabled : Bool
+  ktx2_basisu_enabled : Bool
+  animation_pointer_enabled : Bool
+}
+pub fn V4ExtensionProfile::core() -> Self
+pub fn V4ExtensionProfile::supports_name(Self, String) -> Bool
+pub fn V4ExtensionProfile::with_meshopt() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4GlbEnvelope {
+  header : V4GlbHeader
+  json_offset : Int32
+  json_length : Int32
+  has_bin : Bool
+  bin_offset : Int32
+  bin_length : Int32
+  chunk_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4GlbError {
+  TruncatedHeader(Int32)
+  BadMagic(UInt32)
+  UnsupportedVersion(UInt32)
+  LengthMismatch(declared~ : UInt32, actual~ : Int32)
+  BadAlignment(Int32)
+  TruncatedChunk(Int32)
+  BadChunkOrder(String)
+  DuplicateChunk(String)
+  InvalidPadding(String)
+  InvalidJson(String)
+  ExternalBuffer(String)
+  OutOfBounds(String)
+  ArithmeticOverflow(String)
+  BadAccessorAlignment(String)
+  BadAttributeFormat(String)
+  NonFiniteFloat(String)
+  IndexOutOfRange(index~ : Int32, vertex_count~ : Int32)
+  InvalidNodeHierarchy(String)
+  InvalidTransform(String)
+  UnsupportedSkinLayout(String)
+  InverseBindCountMismatch(expected~ : Int32, actual~ : Int32)
+  JointIndexOutOfRange(joint_slot~ : Int32, joint_count~ : Int32)
+  InvalidSkinWeights(String)
+  InvalidMorphTarget(String)
+  InvalidClipIdentity(String)
+  InvalidAnimation(String)
+  UnsupportedProfileFeature(String)
+  UnsupportedRequiredExtension(String)
+  MeshoptDecodeFailed(String)
+  InvalidManifest(String)
+  DigestMismatch(expected~ : String, actual~ : String)
+  UnexpectedEagerLoad(String)
+  WorkerPoolSaturated(Int32)
+  StagingBoundsFailed(String)
+  StaleTicket(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4GlbHeader {
+  magic : UInt32
+  version : UInt32
+  total_length : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4Interpolation {
+  Step
+  Linear
+  CubicSpline
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4LoaderSettlement {
+  StagedPendingActivation(V4AssetTicket)
+  ActivatedAtFrameBoundary(ticket~ : V4AssetTicket, frame_index~ : Int32)
+  DiscardedStaleReply(ticket~ : V4AssetTicket, reason~ : String)
+  RefusedPreservingActive(V4RefusalDiagnostic)
+  NoPendingActivation(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4MeshoptFilter {
+  FilterNone
+  Octahedral
+  Quaternion
+  Exponential
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4MeshoptMode {
+  Attributes
+  Triangles
+  Indices
+}
+
+pub(all) struct V4MorphTarget {
+  position_deltas : Array[Float]
+  normal_deltas : Array[Float]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4NetworkRequest {
+  seq : Int32
+  resource : V4ResourceKind
+  explicitly_requested : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4NodeTrs {
+  translation : V4Vec3
+  rotation : V4Quat
+  scale : V4Vec3
+}
+pub fn V4NodeTrs::identity() -> Self
+
+pub(all) struct V4NormalizedAsset {
+  artifact_digest : String
+  scene_revision : Int32
+  profile_name : String
+  extensions_used : Array[String]
+  root_nodes : Array[Int32]
+  topological_order : Array[Int32]
+  nodes : Array[V4NormalizedNode]
+  meshes : Array[V4NormalizedMesh]
+  skins : Array[V4NormalizedSkin]
+  clips : Array[V4AnimClip]
+  total_vertices : Int32
+  total_triangles : Int32
+}
+
+pub(all) struct V4NormalizedMesh {
+  name : String
+  primitives : Array[V4NormalizedPrimitive]
+  default_morph_weights : Array[Float]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4NormalizedNode {
+  index : Int32
+  name : String
+  parent : Int32
+  children : Array[Int32]
+  mesh : Int32
+  skin : Int32
+  trs : V4NodeTrs
+  morph_weights : Array[Float]
+}
+
+pub(all) struct V4NormalizedPrimitive {
+  vertex_count : Int32
+  index_count : Int32
+  triangle_count : Int32
+  positions : Array[Float]
+  normals : Array[Float]
+  texcoords : Array[Float]
+  colors : Array[Float]
+  joints : Array[Int32]
+  weights : Array[Float]
+  indices : Array[Int32]
+  morph_targets : Array[V4MorphTarget]
+  bounds_min : V4Vec3
+  bounds_max : V4Vec3
+  is_skinned : Bool
+}
+
+pub(all) struct V4NormalizedSkin {
+  name : String
+  skeleton : Int32
+  joints : Array[Int32]
+  inverse_bind_matrices : Array[Float]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4PackedStagingLayout {
+  arena_offset : Int32
+  total_bytes : Int32
+  vertex_offset : Int32
+  vertex_bytes : Int32
+  index_offset : Int32
+  index_bytes : Int32
+  skin_offset : Int32
+  skin_bytes : Int32
+  morph_offset : Int32
+  morph_bytes : Int32
+  packed_sha256 : String
+}
+
+pub(all) struct V4PreparedAssetPacket {
+  ticket : V4AssetTicket
+  asset : V4NormalizedAsset
+  layout : V4PackedStagingLayout
+  arena_generation : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4PublicationManifest {
+  scene_revision : Int32
+  asset_filename : String
+  payload_sha256 : String
+  validation_digest : String
+  extension_profile : V4ExtensionProfile
+  clip_map : Array[(String, Int32)]
+  expected_byte_length : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4Quat {
+  x : Float
+  y : Float
+  z : Float
+  w : Float
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4RefusalDiagnostic {
+  requirement_id : String
+  verdict : V4EvidenceVerdict
+  error : V4GlbError
+  reason : String
+  offending_subject : String
+  recovery_action : String
+  aria_live : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V4ResourceKind {
+  CoreClipAsset(revision~ : Int32, clip_id~ : String)
+  SecondaryClipAsset(revision~ : Int32, clip_id~ : String)
+  ContactSheet(revision~ : Int32, shot_id~ : String)
+  OptionalDecoder(extension~ : V4ExtensionId)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4RouteManifest {
+  scene_revision : Int32
+  core_clip_id : String
+  secondary_clip_ids : Array[String]
+  contact_sheet_ids : Array[String]
+  optional_decoders : Array[V4ExtensionId]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4SampledNodePose {
+  node_index : Int32
+  trs : V4NodeTrs
+  morph_weights : Array[Float]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4StaticCheckpoint {
+  scene_revision : Int32
+  clip_id : String
+  artifact_digest : String
+  node_count : Int32
+  triangle_count : Int32
+  frame_index : Int32
+  static_preview_label : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V4Vec3 {
+  x : Float
+  y : Float
+  z : Float
+}
+
+// Type aliases
+
+// Traits

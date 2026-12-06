@@ -1,0 +1,12 @@
+import {
+  "hoskinson/jenevelle/idb" @idb,
+  "hoskinson/jenevelle/proofs" @proofs,
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+}
+
+import {
+  "hoskinson/jenevelle/wasm_bridge/arena" @arena,
+  "moonbitlang/core/encoding/utf8",
+} for "test"

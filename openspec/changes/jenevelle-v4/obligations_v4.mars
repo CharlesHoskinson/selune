@@ -1,0 +1,1709 @@
+mars 1.0
+module JenevelleV4 version 0.1.0
+source drwatt "requirements.json"
+lean-import JenevelleV4Kernels from "../../../spec/JenevelleV4Kernels.lean" sha256 "3d2ba41185f292639769716d86a89aadd4f829d53f3a087d65f61d1ba8ec18a4"
+
+policy NoSorry:
+  THE MODULE SHALL NOT USE `sorryAx`
+end
+
+policy NoCustomAxioms:
+  THE MODULE SHALL NOT DECLARE axioms
+end
+
+trust LeanCoreStdlib:
+  flag extern `Nat.add`
+  flag extern `Nat.sub`
+  flag extern `Nat.mul`
+  flag extern `Nat.div`
+  flag extern `Nat.mod`
+  flag extern `Nat.modCore`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.decLt`
+  flag extern `Nat.pred`
+  note "Minimal Lean 4.35.0 core runtime extern tags referenced by kernel-checked model proofs in spec/JenevelleV4Kernels.lean (zero sorryAx, zero custom axioms)."
+end
+
+constants FrameAndSceneBounds:
+  math 0, 1, 2, 4, 5, 8, 48, 50, 60, 64, 100, 2500, 10000, 16384, 100000
+end
+
+-- ============================================================================
+-- Pinned Quint v0.35.0 Models, Raw IR, Witnesses, and Single-Fault Mutants (L1)
+-- ============================================================================
+
+quint SceneGraph:
+  file "../../../spec/jenevelle_v4/scene_graph.qnt" sha256 "8c4b7bfc67905167a8f30e2c1f3a7b3a637bf4aae9ef42ea97fee772a3d7ee7a"
+  main scene_graph
+  version "0.35.0"
+  checks inv_acyclic, inv_known_parents, inv_all
+  ir "../../../spec/jenevelle_v4/ir/scene_graph.ir.json" sha256 "d691e8f1d6aa51c95c4d0e1fa70df1ba1273e1435e4839a0d17ee2b39761d40d"
+  witness wit_reparent_committed
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Omit cycle check on reparent" file "../../../spec/jenevelle_v4/mutants/scene_graph_inv_acyclic.qnt" sha256 "f40decd82cd614540407599d7579c98332c699c7aabd1697297b62d1763f9553" expect violates inv_acyclic, inv_all
+  mutant "Omit known parent check on reparent" file "../../../spec/jenevelle_v4/mutants/scene_graph_inv_known_parents.qnt" sha256 "49a4a1957e727ecaf7ebc83e0915111729cb756f1bb10a0b9fb31b5355e58d99" expect violates inv_known_parents, inv_all
+  models inv_acyclic SceneGraphModel
+  models inv_known_parents SceneGraphModel
+  models inv_all SceneGraphModel
+  conjunction inv_all = inv_acyclic, inv_known_parents
+end
+
+quint AnimationTransition:
+  file "../../../spec/jenevelle_v4/animation_transition.qnt" sha256 "f772e2766b6d8ddf94293519c1a19fe3758bb806939e988c6dfd62e542576067"
+  main animation_transition
+  version "0.35.0"
+  checks inv_guarded_start, inv_blend_schedule, inv_all
+  ir "../../../spec/jenevelle_v4/ir/animation_transition.ir.json" sha256 "67e8eb7e69569b48967d4c3b21ac6f9d15bb479afa08dc50d1eb2b6ed375d6e6"
+  witness wit_transition_completed
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Start animation blend without open guard" file "../../../spec/jenevelle_v4/mutants/animation_transition_inv_guarded_start.qnt" sha256 "a73762e5bf2f0c5aa555bdecaead03a23281ff603edd233d13120312469aaa0f" expect violates inv_guarded_start, inv_all
+  mutant "Complete animation transition before full blend schedule" file "../../../spec/jenevelle_v4/mutants/animation_transition_inv_blend_schedule.qnt" sha256 "280f029ffe89f7d97d17aacd8192088d47ccb3bc9b6685f54a71ac160d09b739" expect violates inv_blend_schedule, inv_all
+  models inv_guarded_start AnimationTransitionModel
+  models inv_blend_schedule AnimationTransitionModel
+  models inv_all AnimationTransitionModel
+  conjunction inv_all = inv_guarded_start, inv_blend_schedule
+end
+
+quint WorkerReply:
+  file "../../../spec/jenevelle_v4/worker_reply.qnt" sha256 "a087198e37813ef590eaad3dc92b43baf86e9245075712c8d5601ab2c0132b2b"
+  main worker_reply
+  version "0.35.0"
+  checks inv_valid_generation, inv_not_cancelled, inv_queue_bounded, inv_all
+  ir "../../../spec/jenevelle_v4/ir/worker_reply.ir.json" sha256 "0f10449e01d3a41b59a604634ec40df70cafbbca0603d9086f82b7f6475c5d17"
+  witness wit_valid_reply
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Admit obsolete worker reply generation" file "../../../spec/jenevelle_v4/mutants/worker_reply_inv_valid_generation.qnt" sha256 "3ac4daf50be0a4deca81c7dd86eeab9d2e4cf988b6364e8d253fbd2fcf3d9cbe" expect violates inv_valid_generation, inv_all
+  mutant "Publish reply for cancelled worker ticket" file "../../../spec/jenevelle_v4/mutants/worker_reply_inv_not_cancelled.qnt" sha256 "67f5581fdf889a8b0cef76c74999f17fedfec909be0ef04135531e14f04f777b" expect violates inv_not_cancelled, inv_all
+  mutant "Exceed bounded worker queue limit" file "../../../spec/jenevelle_v4/mutants/worker_reply_inv_queue_bounded.qnt" sha256 "de5146260f30c00288739293157dfa247313d8952ccd15d9e3a3af89b7d28081" expect violates inv_queue_bounded, inv_all
+  models inv_valid_generation WorkerReplyModel
+  models inv_not_cancelled WorkerReplyModel
+  models inv_queue_bounded WorkerReplyModel
+  models inv_all WorkerReplyModel
+  conjunction inv_all = inv_valid_generation, inv_not_cancelled, inv_queue_bounded
+end
+
+quint RendererBackend:
+  file "../../../spec/jenevelle_v4/renderer_backend.qnt" sha256 "1d3848c84ce8a21e97348be498efc272488d73682fbcd3a92939d112595588cb"
+  main renderer_backend
+  version "0.35.0"
+  checks inv_ordered_selection, inv_static_fallback_ready, inv_all
+  ir "../../../spec/jenevelle_v4/ir/renderer_backend.ir.json" sha256 "527509b8ab1821a7bcf8b38a3e0e34470cda3a0b8a410e66d1dab46a6d99c984"
+  witness wit_fallback_chain
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Select WebGL2 out of order while WebGPU is available" file "../../../spec/jenevelle_v4/mutants/renderer_backend_inv_ordered_selection.qnt" sha256 "55d8dffe0886b721b0542d1be5d066c7af99aeb638e81ec08dd39ab2ff15c19e" expect violates inv_ordered_selection, inv_all
+  mutant "Enter static fallback without checkpoint or reason" file "../../../spec/jenevelle_v4/mutants/renderer_backend_inv_static_fallback_ready.qnt" sha256 "4fd51352da4edbda8877645b1718ec332c9089df0c2b7e93784bd4b146691b40" expect violates inv_static_fallback_ready, inv_all
+  models inv_ordered_selection RendererBackendModel
+  models inv_static_fallback_ready RendererBackendModel
+  models inv_all RendererBackendModel
+  conjunction inv_all = inv_ordered_selection, inv_static_fallback_ready
+end
+
+quint RendererRecovery:
+  file "../../../spec/jenevelle_v4/renderer_recovery.qnt" sha256 "c5261a7e964bd7eab0ffe0e028b7e50498075a8b46f5eacf92ea6c67af2a3005"
+  main renderer_recovery
+  version "0.35.0"
+  checks inv_snapshot_preserved, inv_generation_invalidated, inv_all
+  ir "../../../spec/jenevelle_v4/ir/renderer_recovery.ir.json" sha256 "b93b7e25901d5cb440779c23456b15063f3b89e117c6cda25c2b7cd89da8892a"
+  witness wit_recovered_snapshot
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Clear playback snapshot frame on context loss" file "../../../spec/jenevelle_v4/mutants/renderer_recovery_inv_snapshot_preserved.qnt" sha256 "b8716fda9ac76c59d00b68d6a37703312671ba3d2dd1c430de6ed7ea6f86713e" expect violates inv_snapshot_preserved, inv_all
+  mutant "Reuse old renderer generation across context restore" file "../../../spec/jenevelle_v4/mutants/renderer_recovery_inv_generation_invalidated.qnt" sha256 "df949b60057e18767effedfe740f0917bf05911ba35a9c5455c4c179bed1f5ef" expect violates inv_generation_invalidated, inv_all
+  models inv_snapshot_preserved RendererRecoveryModel
+  models inv_generation_invalidated RendererRecoveryModel
+  models inv_all RendererRecoveryModel
+  conjunction inv_all = inv_snapshot_preserved, inv_generation_invalidated
+end
+
+quint ArenaOwnership:
+  file "../../../spec/jenevelle_v4/arena_ownership.qnt" sha256 "6b2c7dc3757cdc5072c1218e510a64fcd1fcbf2805e4259da042ce10cad605c3"
+  main arena_ownership
+  version "0.35.0"
+  checks inv_immutable_while_leased, inv_generation_fenced, inv_all
+  ir "../../../spec/jenevelle_v4/ir/arena_ownership.ir.json" sha256 "4d710c4b97aeb3df491795cf44f34ce16a9cc1873e57e90e9e873e0ef68f9ce3"
+  witness wit_publish_and_retire
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Overwrite published staging bytes before reader retire" file "../../../spec/jenevelle_v4/mutants/arena_ownership_inv_immutable_while_leased.qnt" sha256 "46a02fad033ca7c24a9dcb519d2bd7e8a4b6643cdb8e171f447f785c22d09629" expect violates inv_immutable_while_leased, inv_all
+  mutant "Consume arena view from stale generation" file "../../../spec/jenevelle_v4/mutants/arena_ownership_inv_generation_fenced.qnt" sha256 "8ed2c933d0d74d79f4886f8cea12bea7163d2a6437980b4de218f8c6b8009f1d" expect violates inv_generation_fenced, inv_all
+  models inv_immutable_while_leased ArenaOwnershipModel
+  models inv_generation_fenced ArenaOwnershipModel
+  models inv_all ArenaOwnershipModel
+  conjunction inv_all = inv_immutable_while_leased, inv_generation_fenced
+end
+
+quint RendererGeneration:
+  file "../../../spec/jenevelle_v4/renderer_generation.qnt" sha256 "ab4e4e57a5a2e480512eb04d0f791634452e2a395f0fb02c87f3b01c0eeb46d1"
+  main renderer_generation
+  version "0.35.0"
+  checks inv_handle_generation, inv_envelope_validated, inv_all
+  ir "../../../spec/jenevelle_v4/ir/renderer_generation.ir.json" sha256 "7cf368a3a4c84349a3d20dd29bf7e8f9a6658ab73d37ce997f89849c165e84a7"
+  witness wit_post_recovery_draw
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Accept stale pre-loss draw handle generation" file "../../../spec/jenevelle_v4/mutants/renderer_generation_inv_handle_generation.qnt" sha256 "0aa4a9c9e687e67044ea84561a09e98dbaef6854267770799031a70d567155e8" expect violates inv_handle_generation, inv_all
+  mutant "Submit unvalidated command envelope" file "../../../spec/jenevelle_v4/mutants/renderer_generation_inv_envelope_validated.qnt" sha256 "8ec756afb466ac6da4a436b53afacf14424cea658fbf7e52885e10199cf5d465" expect violates inv_envelope_validated, inv_all
+  models inv_handle_generation RendererGenerationModel
+  models inv_envelope_validated RendererGenerationModel
+  models inv_all RendererGenerationModel
+  conjunction inv_all = inv_handle_generation, inv_envelope_validated
+end
+
+quint GlbAccessor:
+  file "../../../spec/jenevelle_v4/glb_accessor.qnt" sha256 "08b1c3fbe45ea3fb6c1d5d7763500a602addafb889b3c374373c66816ac3fcfa"
+  main glb_accessor
+  version "0.35.0"
+  checks inv_valid_envelope, inv_accessor_within_view, inv_accessor_aligned, inv_all
+  ir "../../../spec/jenevelle_v4/ir/glb_accessor.ir.json" sha256 "22c32ba98b28253335eec4bd93e75902b9dc295f80e9784a19785275fdfd9ec5"
+  witness wit_glb_admitted
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Admit malformed GLB header or chunk layout" file "../../../spec/jenevelle_v4/mutants/glb_accessor_inv_valid_envelope.qnt" sha256 "74aa94e3001ba7ce2ee91c1671b28241fcb91eb75508d7a68a5ccad1654b2bea" expect violates inv_valid_envelope, inv_all
+  mutant "Admit accessor span overrunning bufferView capacity" file "../../../spec/jenevelle_v4/mutants/glb_accessor_inv_accessor_within_view.qnt" sha256 "654897f8709646c41752802ccaa89cff3b118f33d2c2efb6ac9ed85b6e30e045" expect violates inv_accessor_within_view, inv_all
+  mutant "Admit unaligned GLB accessor offset" file "../../../spec/jenevelle_v4/mutants/glb_accessor_inv_accessor_aligned.qnt" sha256 "ef29553c025598b5c9c8df08caf9ef96bf54ec20b0ed761a347c1ffe48999118" expect violates inv_accessor_aligned, inv_all
+  models inv_valid_envelope GlbAccessorModel
+  models inv_accessor_within_view GlbAccessorModel
+  models inv_accessor_aligned GlbAccessorModel
+  models inv_all GlbAccessorModel
+  conjunction inv_all = inv_valid_envelope, inv_accessor_within_view, inv_accessor_aligned
+end
+
+quint ReviewIdentity:
+  file "../../../spec/jenevelle_v4/review_identity.qnt" sha256 "2a8af88a3f017af9de461e88f04c9b96e4225f277b05d5b686ba609d311b44b2"
+  main review_identity
+  version "0.35.0"
+  checks inv_scene_identity_match, inv_clip_identity_match, inv_all
+  ir "../../../spec/jenevelle_v4/ir/review_identity.ir.json" sha256 "5e9bc6db2f7e756987a946268fbea206f695a97ddb6a91b9c7ea90bec1ff0170"
+  witness wit_current_evidence_attached
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Accept review receipt from stale scene revision" file "../../../spec/jenevelle_v4/mutants/review_identity_inv_scene_identity_match.qnt" sha256 "79a1944ecc80c23623de432095f74d564d9afa4c2a8a08ddf3a500ef2f1bcde0" expect violates inv_scene_identity_match, inv_all
+  mutant "Accept review receipt from wrong clip identity" file "../../../spec/jenevelle_v4/mutants/review_identity_inv_clip_identity_match.qnt" sha256 "d2fbbd0c6a262b68fcdf6c34d333fe58777321ed934aba852d6fdf2e606eb140" expect violates inv_clip_identity_match, inv_all
+  models inv_scene_identity_match ReviewIdentityModel
+  models inv_clip_identity_match ReviewIdentityModel
+  models inv_all ReviewIdentityModel
+  conjunction inv_all = inv_scene_identity_match, inv_clip_identity_match
+end
+
+quint ReviewGate:
+  file "../../../spec/jenevelle_v4/review_gate.qnt" sha256 "129922669aef0066d0931701bf7d0e041e9adb36341e8101a062dcd68e9d361e"
+  main review_gate
+  version "0.35.0"
+  checks inv_stage_evidence_current, inv_human_final_approval, inv_all
+  ir "../../../spec/jenevelle_v4/ir/review_gate.ir.json" sha256 "a53c6572f96af95883cc5facc30c2b7668e98cb6a09773cab2c8a6e204ff2be8"
+  witness wit_polish_approved
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Advance review stage without current revision evidence" file "../../../spec/jenevelle_v4/mutants/review_gate_inv_stage_evidence_current.qnt" sha256 "98fedba54be24b3d624974b52b5ce820fd756b39875967bcfeb1a56ef177a236" expect violates inv_stage_evidence_current, inv_all
+  mutant "Finalize polish approval without human approval record" file "../../../spec/jenevelle_v4/mutants/review_gate_inv_human_final_approval.qnt" sha256 "6c134cc597c44db85ee64eb02e20b09da95363b49617d40f2378f9e85be78f0e" expect violates inv_human_final_approval, inv_all
+  models inv_stage_evidence_current ReviewGateModel
+  models inv_human_final_approval ReviewGateModel
+  models inv_all ReviewGateModel
+  conjunction inv_all = inv_stage_evidence_current, inv_human_final_approval
+end
+
+quint JobSettlement:
+  file "../../../spec/jenevelle_v4/job_settlement.qnt" sha256 "fa151293298e4644abfe97e16703cf485da0aae71b16e44b63714f8ec5787b9f"
+  main job_settlement
+  version "0.35.0"
+  checks inv_no_cancelled_settlement, inv_no_superseded_settlement, inv_single_terminal_result, inv_all
+  ir "../../../spec/jenevelle_v4/ir/job_settlement.ir.json" sha256 "613da232de0e190b58f2288ab551a22939ebac6e8dcf62c3fd26645676823e9f"
+  witness wit_settled_after_retry
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Settle job with cancelled epoch result" file "../../../spec/jenevelle_v4/mutants/job_settlement_inv_no_cancelled_settlement.qnt" sha256 "565c50e641a3b1525f097cb9c5db438343d6bc2c7a0c7a3d0f34b111855ac465" expect violates inv_no_cancelled_settlement, inv_all
+  mutant "Settle job with superseded attempt result" file "../../../spec/jenevelle_v4/mutants/job_settlement_inv_no_superseded_settlement.qnt" sha256 "9b0ee9ef1b123b82705ece3f712598cbc3209225e3a93fedc7f88ca762f650d9" expect violates inv_no_superseded_settlement, inv_all
+  mutant "Allow duplicate terminal settlement callback" file "../../../spec/jenevelle_v4/mutants/job_settlement_inv_single_terminal_result.qnt" sha256 "f74b94d20ea0a82820908da9995131aae8e6c9bb771d604459c8a3a84044ab06" expect violates inv_single_terminal_result, inv_all
+  models inv_no_cancelled_settlement JobSettlementModel
+  models inv_no_superseded_settlement JobSettlementModel
+  models inv_single_terminal_result JobSettlementModel
+  models inv_all JobSettlementModel
+  conjunction inv_all = inv_no_cancelled_settlement, inv_no_superseded_settlement, inv_single_terminal_result
+end
+
+quint PublicationEvidence:
+  file "../../../spec/jenevelle_v4/publication_evidence.qnt" sha256 "5910555a233109f1246830df90f7215124c8c8c63f5aeae9b455d762e3bcd079"
+  main publication_evidence
+  version "0.35.0"
+  checks inv_validation_required, inv_payload_identity_bound, inv_all
+  ir "../../../spec/jenevelle_v4/ir/publication_evidence.ir.json" sha256 "cd5863c39c8b1c8200f83e4547b8a6006d513ca5fc214fbdb0bb704524db17b9"
+  witness wit_validated_publication
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Publish artifact without validation evidence" file "../../../spec/jenevelle_v4/mutants/publication_evidence_inv_validation_required.qnt" sha256 "00cdc861782c2c0b341c8635c316639308e3ac796006d9c61c10fbcee2a60f3c" expect violates inv_validation_required, inv_all
+  mutant "Publish artifact whose payload drifted from validation" file "../../../spec/jenevelle_v4/mutants/publication_evidence_inv_payload_identity_bound.qnt" sha256 "4d5a53e3e0229cab26db5cda45715eaee43adec4b2d447113fde1d4a71b17201" expect violates inv_payload_identity_bound, inv_all
+  models inv_validation_required PublicationEvidenceModel
+  models inv_payload_identity_bound PublicationEvidenceModel
+  models inv_all PublicationEvidenceModel
+  conjunction inv_all = inv_validation_required, inv_payload_identity_bound
+end
+
+quint AtomicPublication:
+  file "../../../spec/jenevelle_v4/atomic_publication.qnt" sha256 "448c37d41c152c51bf0df89184d417b82b36183105a1932636dfef78a55908b5"
+  main atomic_publication
+  version "0.35.0"
+  checks inv_no_partial_active, inv_single_step_advance, inv_all
+  ir "../../../spec/jenevelle_v4/ir/atomic_publication.ir.json" sha256 "a9638130cdcf9ab71f3813ebe4d82bfd9383e2fdfd1126d4348541d14354752a"
+  witness wit_atomic_advance_and_cas_reject
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Expose unverified partial artifact on interruption" file "../../../spec/jenevelle_v4/mutants/atomic_publication_inv_no_partial_active.qnt" sha256 "bfff76a6a0c6d0ab7a6c04d635c8995e4bc0fc09827e819ef81cc676e36f9b79" expect violates inv_no_partial_active, inv_all
+  mutant "Skip revision CAS and advance by more than one step" file "../../../spec/jenevelle_v4/mutants/atomic_publication_inv_single_step_advance.qnt" sha256 "724074b238af1dcc29ea086772453bc24ff53f1b89745a336f31374be8bdf8e8" expect violates inv_single_step_advance, inv_all
+  models inv_no_partial_active AtomicPublicationModel
+  models inv_single_step_advance AtomicPublicationModel
+  models inv_all AtomicPublicationModel
+  conjunction inv_all = inv_no_partial_active, inv_single_step_advance
+end
+
+quint HotReload:
+  file "../../../spec/jenevelle_v4/hot_reload.qnt" sha256 "f5200b10d7f95ced3f8658e54f770218acc07c6c8cc7e7ec6df0f21c767ccdc9"
+  main hot_reload
+  version "0.35.0"
+  checks inv_no_stale_ticket_replace, inv_active_digest_verified, inv_all
+  ir "../../../spec/jenevelle_v4/ir/hot_reload.ir.json" sha256 "d3c974e8a1d867e96fe551b1c9bf69900fc135cbade37366cef121ba8d8e37b2"
+  witness wit_hot_reload_activated
+  mode simulation
+  bounds { max-steps = 30, max-samples = 2000, seed = 7 }
+  mutant "Replace active scene with stale earlier asset ticket" file "../../../spec/jenevelle_v4/mutants/hot_reload_inv_no_stale_ticket_replace.qnt" sha256 "bd9861acb4cf6a159fe6266b3c8b72e3bfb4ef0c1413b45bae65f80287ba601f" expect violates inv_no_stale_ticket_replace, inv_all
+  mutant "Activate hot reload before digest verification" file "../../../spec/jenevelle_v4/mutants/hot_reload_inv_active_digest_verified.qnt" sha256 "27c668a3e3619a2d4f03b81ee3fbb51e847eff0843df146cf3fb07df74cc2fbe" expect violates inv_active_digest_verified, inv_all
+  models inv_no_stale_ticket_replace HotReloadModel
+  models inv_active_digest_verified HotReloadModel
+  models inv_all HotReloadModel
+  conjunction inv_all = inv_no_stale_ticket_replace, inv_active_digest_verified
+end
+
+requirement SWB4_001 "Invalid scene graph":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Scene runtime"
+  trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-001-invalid-scene-graph"
+  USES SceneGraphModel
+  code_pin "../../../libs/jenevelle/v4_scene/predicates.mbt" sha256 "d357653613b60692281fa3e9b4d57b681c194ab1e52310ef63c069199424ebdf" symbol "v4_scene_parent_index_valid"
+  code_pin "../../../libs/jenevelle/v4_scene/predicates.mbt" sha256 "d357653613b60692281fa3e9b4d57b681c194ab1e52310ef63c069199424ebdf" symbol "v4_scene_topo_order_valid"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_parent_valid"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_parent_valid"
+  x-check.cmd "bash checks/requirement scene-and-animation-runtime SWB4-001"
+  subject knownParents : `Bool`
+  subject acyclic : `Bool`
+  subject rev : `Nat`
+  subject nodeCount : `Nat`
+  subject parentOrder : `Nat`
+  subject childOrder : `Nat`
+  WHERE hRep : `knownParents = JenevelleV4.sceneRepKnown nodeCount parentOrder childOrder ∧ acyclic = JenevelleV4.sceneRepAcyclic parentOrder childOrder`
+  WHERE hInvalid : `knownParents = false ∨ acyclic = false`
+  THE `JenevelleV4.codeSceneGraphStep` SHALL REFUSE `rev < JenevelleV4.codeSceneGraphStep nodeCount parentOrder childOrder rev`
+  proof lean `JenevelleV4.codeSceneGraphRefusesInvalid`
+  witness `JenevelleV4.codeSceneGraphRefusesInvalid_witness`
+  drop hRep `JenevelleV4.codeSceneGraphRefusesInvalid_drop_hRep`
+  drop hInvalid `JenevelleV4.codeSceneGraphRefusesInvalid_drop_hInvalid`
+  fidelity exact
+  covers "18ddc8ef-2899-499e-81a5-6bfbf8676117" digest "sha256-ears-utf8-v1:552a9c3e988294fa878bab30b12ef3195513d87e3ce015063373dc87b1bd290b"
+end
+
+requirement SceneGraphModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-001-invalid-scene-graph"
+  subject knownParents : `Bool`
+  subject acyclic : `Bool`
+  subject rev : `Nat`
+  WHERE hKnown : `knownParents = true`
+  WHERE hAcyclic : `acyclic = true`
+  THE `JenevelleV4.commitSceneGraph` SHALL PROVE `rev < JenevelleV4.commitSceneGraph knownParents acyclic rev ∧ JenevelleV4.commitSceneGraph knownParents acyclic rev = rev + 1`
+  proof lean `JenevelleV4.sceneGraphCommitValid`
+  witness `JenevelleV4.sceneGraphCommitValid_witness`
+  drop hKnown `JenevelleV4.sceneGraphCommitValid_drop_hKnown`
+  drop hAcyclic `JenevelleV4.sceneGraphCommitValid_drop_hAcyclic`
+  fidelity exact
+  covers "18ddc8ef-2899-499e-81a5-6bfbf8676117" digest "sha256-ears-utf8-v1:552a9c3e988294fa878bab30b12ef3195513d87e3ce015063373dc87b1bd290b"
+end
+
+requirement SWB4_002 "World transform propagation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene runtime"
+  trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-002-world-transform-propagation"
+  THE `scene_and_animation_runtime` SHALL PROVE "When a hierarchy snapshot is evaluated, the Jenevelle transform evaluator shall produce parent-before-child world transforms."
+  covers "5d046aa7-7cf1-4dc0-ae08-e8089c4a3c9a" digest "sha256-ears-utf8-v1:cb864f62436ce4d3415e038dbe754c0c8be002b5ef28a431a4710ef066b710ff"
+end
+
+requirement SWB4_003 "Time indexed pose sampling":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene runtime"
+  trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-003-time-indexed-pose-sampling"
+  THE `scene_and_animation_runtime` SHALL PROVE "When a clip is sampled at an explicit time, the Jenevelle pose evaluator shall return the pose for that time under the clip interpolation mode."
+  covers "a81613bd-60bc-498f-9868-79a072b7c907" digest "sha256-ears-utf8-v1:93d1c340f9a46ed91b7d997ce7f62639623c5bcbe94cdfa64d4d06fff115e9b0"
+end
+
+requirement SWB4_004 "Declared animation transitions":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene runtime"
+  trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-004-declared-animation-transitions"
+  THE `scene_and_animation_runtime` SHALL PROVE "When an animation transition guard becomes true, the Jenevelle animation graph shall produce the configured blend trajectory."
+  covers "e9c19105-7fbc-41a2-b904-673bebaab8b0" digest "sha256-ears-utf8-v1:d31cf1336d014f37af47689905eab012b3760c92f1be2476ee8d6f7900e1f821"
+end
+
+requirement AnimationTransitionModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-004-declared-animation-transitions"
+  subject guardOpen : `Bool`
+  subject blendStep : `Nat`
+  WHERE hGuard : `guardOpen = true`
+  WHERE hSchedule : `blendStep = JenevelleV4.blendDuration`
+  THE `JenevelleV4.finishAnimTransition` SHALL PROVE `JenevelleV4.finishAnimTransition guardOpen blendStep = 1`
+  proof lean `JenevelleV4.animTransitionValid`
+  witness `JenevelleV4.animTransitionValid_witness`
+  drop hGuard `JenevelleV4.animTransitionValid_drop_hGuard`
+  drop hSchedule `JenevelleV4.animTransitionValid_drop_hSchedule`
+  fidelity exact
+  covers "e9c19105-7fbc-41a2-b904-673bebaab8b0" digest "sha256-ears-utf8-v1:d31cf1336d014f37af47689905eab012b3760c92f1be2476ee8d6f7900e1f821"
+end
+
+requirement SWB4_005 "Skinning palette":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene runtime"
+  trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-005-skinning-palette"
+  THE `scene_and_animation_runtime` SHALL PROVE "When a bound skin is sampled, the Jenevelle pose evaluator shall produce the joint palette in declared joint order."
+  covers "8e53d496-3b2b-43a2-8eca-169aada77acf" digest "sha256-ears-utf8-v1:5f242bb587c91ad1d0a068c4a32f6f2721157d910ae82a9ebda318f9a367ef68"
+end
+
+requirement SWB4_006 "Invalid animation input":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene runtime"
+  trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-006-invalid-animation-input"
+  THE `scene_and_animation_runtime` SHALL REFUSE "If an animation input contains an invalid sample time or a nonfinite transform, then the Jenevelle pose evaluator shall reject the input."
+  covers "0c798f7f-4a08-432c-95d6-c3aed3f824a8" digest "sha256-ears-utf8-v1:eeb1c936c99212586ea9babcd381018b34d530596792eac947b3345a4619554e"
+end
+
+requirement SWB4_007 "Deterministic simulation steps":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene runtime"
+  trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-007-deterministic-simulation-steps"
+  THE `scene_and_animation_runtime` SHALL PROVE "When a simulation replays the same initial state and fixed-step inputs, the Jenevelle simulation shall reproduce the target profile output."
+  covers "3508f0f9-d252-473b-a67d-6ff554576e87" digest "sha256-ears-utf8-v1:a6fe037017d3fae625453761fd2ff1a190c6ff1695aec51f96920cb16b2d9518"
+end
+
+requirement SWB4_008 "Bounded IK with root motion":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene runtime"
+  trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-008-bounded-ik-with-root-motion"
+  code_pin "../../../libs/jenevelle/v4_scene/predicates.mbt" sha256 "d357653613b60692281fa3e9b4d57b681c194ab1e52310ef63c069199424ebdf" symbol "v4_ik_bound_and_root_motion_valid"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_ik_bound_and_root_motion_valid"
+  note "Iteration cap and single root-motion guard are L2 dual-prelude proved; full floating-point IK solver convergence remains L0 empirical."
+  THE `scene_and_animation_runtime` SHALL PROVE "When the selected IK profile evaluates an unreachable target, the Jenevelle motion evaluator shall return the finite pose selected by the profile's iteration limit and error rule."
+  covers "21db905a-dce3-41f1-9d0e-ff2f8ac2ea6e" digest "sha256-ears-utf8-v1:8e737bacaf54fb8fad275ab2a44c476b59bfc29dce108c493264df5213c6b6ae"
+end
+
+requirement SWB4_009 "Legacy runtime compatibility":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Scene runtime"
+  trace "specs/scene-and-animation-runtime/spec.md#requirement-swb4-009-legacy-runtime-compatibility"
+  THE `scene_and_animation_runtime` SHALL ACCEPT "When a v3 save migrates into a v4 installation, the Jenevelle runtime shall preserve the v3 save reload resume contract."
+  covers "866f35f9-ce60-4124-8db8-a9e8f8863aa3" digest "sha256-ears-utf8-v1:273f836b5712ce29a1125d249f7d219bb6be4f5456fd053b7df6787029a65c05"
+end
+
+requirement SWB4_021 "Generated ABI admission":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-021-generated-abi-admission"
+  THE `frame_staging_and_render_backends` SHALL REFUSE "If the generated import manifest fails full digest or ABI version validation, then the Jenevelle bootstrap shall refuse startup."
+  covers "a742c133-4a8d-4f60-9bfc-1b811b41f9f6" digest "sha256-ears-utf8-v1:e1086873c15af2cb1d3b2479c192384cbe24282ee792ddb547f94977cca8ab01"
+end
+
+requirement SWB4_022 "Staged slice bounds":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-022-staged-slice-bounds"
+  code_pin "../../../libs/jenevelle/v4_render/staging_fencing.mbt" sha256 "fcb155e00e9cb4404a0b29ef3dced7171bbec17b6ea0e8621602c9d07b5036be" symbol "check_slice_bounds_aligned"
+  code_pin "../../../libs/jenevelle/v4_render/staging_fencing.mbt" sha256 "fcb155e00e9cb4404a0b29ef3dced7171bbec17b6ea0e8621602c9d07b5036be" symbol "check_slab_slice_fits"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_slice_fits"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_slab_subslice_fits"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_slice_fits"
+  x-check.cmd "bash checks/requirement frame-staging-and-render-backends SWB4-022"
+  subject capacity : `Nat`
+  subject offset : `Nat`
+  subject count : `Nat`
+  subject align : `Nat`
+  WHERE hBadSlice : `capacity < offset + count ∨ (0 < align ∧ offset % align ≠ 0)`
+  THE `JenevelleV4.codeSliceFits` SHALL REFUSE `JenevelleV4.codeSliceFits capacity offset count align = true`
+  proof lean `JenevelleV4.codeSliceBoundsRefusesInvalid`
+  witness `JenevelleV4.codeSliceBoundsRefusesInvalid_witness`
+  drop hBadSlice `JenevelleV4.codeSliceBoundsRefusesInvalid_drop_hBadSlice`
+  fidelity exact
+  covers "c75507c3-0496-44f3-868a-5f22ccf74bcb" digest "sha256-ears-utf8-v1:7ec532b199dcb2ab4daea03fb219f5a11f361852cea4af68aa9209eda33a9a7a"
+end
+
+requirement SWB4_023 "Frame upload batches":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-023-frame-upload-batches"
+  THE `frame_staging_and_render_backends` SHALL PROVE "When a frame is ready for upload, the Jenevelle render bridge shall submit one host batch for that frame."
+  covers "5f9fb876-113d-4577-8b22-6b5262b8def2" digest "sha256-ears-utf8-v1:2af132d55541a0cd19a706b8bbfb3f85792fbb0f5b88dac31289142fed3e8894"
+end
+
+requirement SWB4_024 "Worker reply identity":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-024-worker-reply-identity"
+  USES WorkerReplyModel
+  code_pin "../../../libs/jenevelle/v4_render/worker_tickets.mbt" sha256 "6e991d394386ee0d044906fc765ed21fb3f348b95464bb860ebcc7a6e0099f03" symbol "check_worker_reply_admit"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_worker_ticket_admit"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_worker_ticket_admit"
+  x-check.cmd "bash checks/requirement frame-staging-and-render-backends SWB4-024"
+  subject activeGen : `Nat`
+  subject activeRev : `Nat`
+  subject replyGen : `Nat`
+  subject replyRev : `Nat`
+  subject outstanding : `Nat`
+  subject cancelled : `Bool`
+  WHERE hStale : `replyGen ≠ activeGen ∨ replyRev ≠ activeRev ∨ cancelled = true`
+  THE `JenevelleV4.codeWorkerReplyAdmit` SHALL REFUSE `JenevelleV4.codeWorkerReplyAdmit activeGen activeRev replyGen replyRev outstanding cancelled = true`
+  proof lean `JenevelleV4.codeWorkerReplyRefusesStale`
+  witness `JenevelleV4.codeWorkerReplyRefusesStale_witness`
+  drop hStale `JenevelleV4.codeWorkerReplyRefusesStale_drop_hStale`
+  fidelity exact
+  covers "47c3a726-4682-4e4f-8f73-cf1c6fb0b809" digest "sha256-ears-utf8-v1:90036d99adec8cbe1aae7778424ad9d66bfd2abd74f0025861f6e5d7070069d0"
+end
+
+requirement WorkerReplyModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-024-worker-reply-identity"
+  subject activeGen : `Nat`
+  subject activeRev : `Nat`
+  subject replyGen : `Nat`
+  subject replyRev : `Nat`
+  subject outstanding : `Nat`
+  subject cancelled : `Bool`
+  WHERE hGen : `replyGen = activeGen`
+  WHERE hRev : `replyRev = activeRev`
+  WHERE hNotCancelled : `cancelled = false`
+  WHERE hPositive : `0 < outstanding`
+  WHERE hBounded : `outstanding ≤ JenevelleV4.workerQueueCap`
+  THE `JenevelleV4.settleWorkerReply` SHALL PROVE `JenevelleV4.settleWorkerReply activeGen activeRev replyGen replyRev outstanding cancelled < outstanding ∧ JenevelleV4.settleWorkerReply activeGen activeRev replyGen replyRev outstanding cancelled < JenevelleV4.workerQueueCap`
+  proof lean `JenevelleV4.workerReplyValid`
+  witness `JenevelleV4.workerReplyValid_witness`
+  drop hGen `JenevelleV4.workerReplyValid_drop_hGen`
+  drop hRev `JenevelleV4.workerReplyValid_drop_hRev`
+  drop hNotCancelled `JenevelleV4.workerReplyValid_drop_hNotCancelled`
+  drop hPositive `JenevelleV4.workerReplyValid_drop_hPositive`
+  drop hBounded `JenevelleV4.workerReplyValid_drop_hBounded`
+  fidelity exact
+  covers "47c3a726-4682-4e4f-8f73-cf1c6fb0b809" digest "sha256-ears-utf8-v1:90036d99adec8cbe1aae7778424ad9d66bfd2abd74f0025861f6e5d7070069d0"
+end
+
+requirement SWB4_025 "Renderer fallback ordering":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-025-renderer-fallback-ordering"
+  USES RendererBackendModel
+  code_pin "../../../libs/jenevelle/v4_render/backend_recovery.mbt" sha256 "97fe8b2aa53c25f93f888e9d3003ec5f056f0a6a911e98268e5786b39ec96b40" symbol "select_render_backend_code"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_backend_select"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_backend_select"
+  x-check.cmd "bash checks/requirement frame-staging-and-render-backends SWB4-025"
+  subject webgpuAvail : `Bool`
+  subject webgl2Avail : `Bool`
+  WHERE hNoWebGPU : `webgpuAvail = false`
+  WHERE hWebGL2 : `webgl2Avail = true`
+  THE `JenevelleV4.codeBackendSelect` SHALL PROVE `JenevelleV4.codeBackendSelect webgpuAvail webgl2Avail = JenevelleV4.selectBackend webgpuAvail webgl2Avail ∧ JenevelleV4.codeBackendSelect webgpuAvail webgl2Avail = JenevelleV4.backendWebGL2`
+  proof lean `JenevelleV4.codeBackendSelectRefinesModel`
+  witness `JenevelleV4.codeBackendSelectRefinesModel_witness`
+  drop hNoWebGPU `JenevelleV4.codeBackendSelectRefinesModel_drop_hNoWebGPU`
+  drop hWebGL2 `JenevelleV4.codeBackendSelectRefinesModel_drop_hWebGL2`
+  fidelity exact
+  covers "2ca4ff9f-15ca-4554-9a3d-44f9c583aa04" digest "sha256-ears-utf8-v1:9a95e6353d81cf4d2d02eb28f7600db06c955c090acc6335794b9601caf5e1d9"
+end
+
+requirement RendererBackendModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-025-renderer-fallback-ordering"
+  subject webgpuAvail : `Bool`
+  subject webgl2Avail : `Bool`
+  WHERE hNoWebGPU : `webgpuAvail = false`
+  WHERE hWebGL2 : `webgl2Avail = true`
+  THE `JenevelleV4.selectBackend` SHALL PROVE `JenevelleV4.selectBackend webgpuAvail webgl2Avail = JenevelleV4.backendWebGL2`
+  proof lean `JenevelleV4.backendFallbackToWebGL2`
+  witness `JenevelleV4.backendFallbackToWebGL2_witness`
+  drop hNoWebGPU `JenevelleV4.backendFallbackToWebGL2_drop_hNoWebGPU`
+  drop hWebGL2 `JenevelleV4.backendFallbackToWebGL2_drop_hWebGL2`
+  fidelity exact
+  covers "2ca4ff9f-15ca-4554-9a3d-44f9c583aa04" digest "sha256-ears-utf8-v1:9a95e6353d81cf4d2d02eb28f7600db06c955c090acc6335794b9601caf5e1d9"
+end
+
+requirement SWB4_026 "GPU context recovery":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-026-gpu-context-recovery"
+  THE `frame_staging_and_render_backends` SHALL PROVE "When the active rendering context is lost, the Jenevelle runtime shall retain the current playback snapshot through recovery."
+  covers "f355d02f-e468-4efd-975f-df2c144f49db" digest "sha256-ears-utf8-v1:9da3ef7bd0fc533be83c0f279f0083c6227369527a2c40ef95180aaef0943a9d"
+end
+
+requirement RendererRecoveryModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-026-gpu-context-recovery"
+  subject oldGen : `Nat`
+  subject snapRev : `Nat`
+  subject snapFrame : `Nat`
+  subject contextLost : `Bool`
+  WHERE hLost : `contextLost = true`
+  THE `JenevelleV4.recoverContext` SHALL PROVE `oldGen < (JenevelleV4.recoverContext oldGen snapRev snapFrame contextLost).1 ∧ (JenevelleV4.recoverContext oldGen snapRev snapFrame contextLost).2.1 = snapRev ∧ (JenevelleV4.recoverContext oldGen snapRev snapFrame contextLost).2.2 = snapFrame`
+  proof lean `JenevelleV4.contextRecoveryPreservesSnapshot`
+  witness `JenevelleV4.contextRecoveryPreservesSnapshot_witness`
+  drop hLost `JenevelleV4.contextRecoveryPreservesSnapshot_drop_hLost`
+  fidelity exact
+  covers "f355d02f-e468-4efd-975f-df2c144f49db" digest "sha256-ears-utf8-v1:9da3ef7bd0fc533be83c0f279f0083c6227369527a2c40ef95180aaef0943a9d"
+end
+
+requirement SWB4_027 "Hidden page suspension":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-027-hidden-page-suspension"
+  THE `frame_staging_and_render_backends` SHALL PROVE "When the document becomes hidden, the Jenevelle playback controller shall suspend frame scheduling and its associated audio."
+  covers "907246a8-b317-4fb4-b2b6-568de2b1cb4e" digest "sha256-ears-utf8-v1:68d50c6456b2d29eb1412c9a26185dce939903d2fc3fd63223a7308d3b74ab3a"
+end
+
+requirement SWB4_028 "Reduced motion step mode":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-028-reduced-motion-step-mode"
+  THE `frame_staging_and_render_backends` SHALL PROVE "While reduced motion is requested, the Jenevelle playback controller shall present the scene in deterministic Step mode."
+  covers "f301d4f3-5c4b-480b-88ba-fc9016b17489" digest "sha256-ears-utf8-v1:f756da8d6e2dcc50527d5d1becbe6b02ef997a7038214e9aefaa20e1bcdfaf50"
+end
+
+requirement SWB4_029 "Semantic first response":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-029-semantic-first-response"
+  THE `frame_staging_and_render_backends` SHALL PROVE "When a scene route is requested, the Jenevelle HTML server shall return its meaningful scene content in the first response."
+  covers "eb0dded6-cd4a-4e33-a4a5-25ecc4b926bc" digest "sha256-ears-utf8-v1:03579751235f08dee9fbedff1ba730948700eb835afc0001bd0f08c8cead3ca8"
+end
+
+requirement SWB4_030 "Progressive GPU startup":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-030-progressive-gpu-startup"
+  THE `frame_staging_and_render_backends` SHALL PROVE "When first content has painted and the controls are hydrated, the Jenevelle bootstrap shall start the requested heavy scene work."
+  covers "94c88dbc-ec5b-4c2c-9e71-5d5556dfce90" digest "sha256-ears-utf8-v1:038c7db4792a8d762bc90c346e7eb833bf7d8cf026fa781e4691750c13c2c7a4"
+end
+
+requirement SWB4_031 "Keyboard parity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-031-keyboard-parity"
+  THE `frame_staging_and_render_backends` SHALL PROVE "When an interactive scene control receives a documented keyboard action, the Jenevelle browser shell shall perform the corresponding operation."
+  covers "4dee8e08-0d16-4f57-83f7-7451f8bfa65a" digest "sha256-ears-utf8-v1:4ffacbfda26beb0617f1659db39a956a369220fcdb64f0724869e9fde83541de"
+end
+
+requirement SWB4_032 "Accessible scene state":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-032-accessible-scene-state"
+  THE `frame_staging_and_render_backends` SHALL PROVE "When a meaningful scene state changes, the Jenevelle HTML view shall expose that state in semantic HTML."
+  covers "1c797d03-5fe4-4949-a2f3-4b0455e4514b" digest "sha256-ears-utf8-v1:46df9c3640f35396611c90b7c61d64b3eb23fb5f82c86ed9e485ed0ad7f99f62"
+end
+
+requirement SWB4_033 "Theme and interaction states":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-033-theme-and-interaction-states"
+  THE `frame_staging_and_render_backends` SHALL PROVE "When an interactive surface enters a defined state, the Jenevelle browser shell shall render the semantic token treatment for that state."
+  covers "fddfc9de-578b-457f-a1bc-a3c28269cc77" digest "sha256-ears-utf8-v1:63baef4a25499d08dd84843a5a0f5784900c43f53b0a23f618c82fbab3b13c8c"
+end
+
+requirement SWB4_034 "Touch hit area and spacing":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-034-touch-hit-area-and-spacing"
+  THE `frame_staging_and_render_backends` SHALL PROVE "While a scene surface is interactive, the Jenevelle browser shell shall expose touch targets at least 48 CSS pixels wide and high with at least 8 CSS pixels separation."
+  covers "7ebaf7d9-0b8b-4f23-ae97-493e7c32a664" digest "sha256-ears-utf8-v1:f059df2a2c798636b9026324f376bf9bfd8b7113067bdb7c31d00fdcaacd3bf7"
+end
+
+requirement SWB4_035 "Responsive reading order":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-035-responsive-reading-order"
+  THE `frame_staging_and_render_backends` SHALL PROVE "When the viewport changes size, the Jenevelle browser shell shall render the specified visual and DOM reading order."
+  covers "e14abc56-ff72-4aa0-9225-faad2827510b" digest "sha256-ears-utf8-v1:a44acd5ca07a080fd0b6760f3f130c3142f7b9e43fd4fcfb29dd6a285ca1181d"
+end
+
+requirement SWB4_036 "Surface primary actions":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-036-surface-primary-actions"
+  THE `frame_staging_and_render_backends` SHALL PROVE "When a Jenevelle surface renders, the Jenevelle browser shell shall expose its specified primary action."
+  covers "6c040407-9eaa-468c-bc95-575387a31a15" digest "sha256-ears-utf8-v1:101770f6a97658882e1ffc77006753016e282fc47cf4a73723f231827afef0ca"
+end
+
+requirement SWB4_037 "Production shell compatibility":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-037-production-shell-compatibility"
+  THE `frame_staging_and_render_backends` SHALL PROVE "When the Jenevelle production shell is assembled, the Jenevelle release builder shall preserve the v3 strict CSP and generated bridge contract."
+  covers "632ec7d4-aff0-4b30-b692-b7e926d07414" digest "sha256-ears-utf8-v1:87c28b2f6b1d5934e72abe1ad14b5391f0b7b27b3b3e4465f7af7e24330f3531"
+end
+
+requirement SWB4_038 "Arena ownership fencing":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-038-arena-ownership-fencing"
+  USES ArenaOwnershipModel
+  code_pin "../../../libs/jenevelle/v4_render/staging_fencing.mbt" sha256 "fcb155e00e9cb4404a0b29ef3dced7171bbec17b6ea0e8621602c9d07b5036be" symbol "check_lease_transition"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_lease_transition_ok"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_shared_transport_admit"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_lease_transition_ok"
+  x-check.cmd "bash checks/requirement frame-staging-and-render-backends SWB4-038"
+  subject state : `Nat`
+  subject arenaGen : `Nat`
+  subject leaseGen : `Nat`
+  subject actionKind : `Nat`
+  WHERE hPublished : `state = JenevelleV4.leasePublished`
+  WHERE hGenMatch : `leaseGen = arenaGen`
+  WHERE hRetire : `actionKind = JenevelleV4.actionConsumerRetire`
+  THE `JenevelleV4.codeLeaseTransition` SHALL PROVE `(JenevelleV4.codeLeaseTransition state arenaGen leaseGen actionKind).1 = true ∧ (JenevelleV4.codeLeaseTransition state arenaGen leaseGen actionKind).2 = JenevelleV4.retireArenaLease state arenaGen leaseGen ∧ (JenevelleV4.codeLeaseTransition state arenaGen leaseGen actionKind).2 = JenevelleV4.leaseFree`
+  proof lean `JenevelleV4.codeArenaLeaseRefinesModel`
+  witness `JenevelleV4.codeArenaLeaseRefinesModel_witness`
+  drop hPublished `JenevelleV4.codeArenaLeaseRefinesModel_drop_hPublished`
+  drop hGenMatch `JenevelleV4.codeArenaLeaseRefinesModel_drop_hGenMatch`
+  drop hRetire `JenevelleV4.codeArenaLeaseRefinesModel_drop_hRetire`
+  fidelity exact
+  covers "b622aaad-7dc6-4765-98ec-e66da031d5e4" digest "sha256-ears-utf8-v1:eda3a31d35d737cf692d0f5fd583c00aded24e3b03feafddbbdec65f06aad548"
+end
+
+requirement ArenaOwnershipModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-038-arena-ownership-fencing"
+  subject state : `Nat`
+  subject arenaGen : `Nat`
+  subject leaseGen : `Nat`
+  WHERE hPublished : `state = JenevelleV4.leasePublished`
+  WHERE hGenMatch : `leaseGen = arenaGen`
+  THE `JenevelleV4.retireArenaLease` SHALL PROVE `JenevelleV4.retireArenaLease state arenaGen leaseGen = JenevelleV4.leaseFree`
+  proof lean `JenevelleV4.arenaLeaseRetireValid`
+  witness `JenevelleV4.arenaLeaseRetireValid_witness`
+  drop hPublished `JenevelleV4.arenaLeaseRetireValid_drop_hPublished`
+  drop hGenMatch `JenevelleV4.arenaLeaseRetireValid_drop_hGenMatch`
+  fidelity exact
+  covers "b622aaad-7dc6-4765-98ec-e66da031d5e4" digest "sha256-ears-utf8-v1:eda3a31d35d737cf692d0f5fd583c00aded24e3b03feafddbbdec65f06aad548"
+end
+
+requirement SWB4_039 "Exact evidence badges":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-039-exact-evidence-badges"
+  THE `frame_staging_and_render_backends` SHALL PROVE "When a tool returns an evidence verdict, the Jenevelle evidence view shall display the canonical badge for that verdict."
+  covers "a7928b0b-c6e1-4b45-9018-728d6c076003" digest "sha256-ears-utf8-v1:9c09b513dc5f45f78f8a9348b6fc33091603b4b83e87d5f42dc3df3689362e1c"
+end
+
+requirement SWB4_040 "Hidden GPU resource generation":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Frame and browser runtime"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-040-hidden-gpu-resource-generation"
+  USES RendererGenerationModel
+  code_pin "../../../libs/jenevelle/v4_render/frame_envelope.mbt" sha256 "e1fc7ea412fe4d24a1478ccedd8ea8109e54eaf74d6691d37b4faac017ddd59b" symbol "check_handle_generation_admit"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_handle_generation_admit"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_handle_generation_admit"
+  x-check.cmd "bash checks/requirement frame-staging-and-render-backends SWB4-040"
+  subject activeGen : `Nat`
+  subject handleGen : `Nat`
+  subject deviceLive : `Bool`
+  subject envelopeValid : `Bool`
+  WHERE hStaleGen : `handleGen ≠ activeGen`
+  THE `JenevelleV4.codeHandleGenAdmit` SHALL REFUSE `JenevelleV4.codeHandleGenAdmit activeGen handleGen deviceLive envelopeValid = true`
+  proof lean `JenevelleV4.codeHandleGenRefusesStale`
+  witness `JenevelleV4.codeHandleGenRefusesStale_witness`
+  drop hStaleGen `JenevelleV4.codeHandleGenRefusesStale_drop_hStaleGen`
+  fidelity exact
+  covers "c7e28ba4-1fa9-4a98-9e99-0f4c94afba63" digest "sha256-ears-utf8-v1:c89b9221de46f1756dc13a4b05c606fb3c36c779fcd2d0ef148bcca61d7af921"
+end
+
+requirement RendererGenerationModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/frame-staging-and-render-backends/spec.md#requirement-swb4-040-hidden-gpu-resource-generation"
+  subject activeGen : `Nat`
+  subject handleGen : `Nat`
+  subject deviceLive : `Bool`
+  subject envelopeValid : `Bool`
+  WHERE hLive : `deviceLive = true`
+  WHERE hEnvelope : `envelopeValid = true`
+  WHERE hGenMatch : `handleGen = activeGen`
+  THE `JenevelleV4.admitDrawBatch` SHALL PROVE `JenevelleV4.admitDrawBatch activeGen handleGen deviceLive envelopeValid = true`
+  proof lean `JenevelleV4.rendererHandleGenValid`
+  witness `JenevelleV4.rendererHandleGenValid_witness`
+  drop hLive `JenevelleV4.rendererHandleGenValid_drop_hLive`
+  drop hEnvelope `JenevelleV4.rendererHandleGenValid_drop_hEnvelope`
+  drop hGenMatch `JenevelleV4.rendererHandleGenValid_drop_hGenMatch`
+  fidelity exact
+  covers "c7e28ba4-1fa9-4a98-9e99-0f4c94afba63" digest "sha256-ears-utf8-v1:c89b9221de46f1756dc13a4b05c606fb3c36c779fcd2d0ef148bcca61d7af921"
+end
+
+requirement SWB4_041 "GLB envelope admission":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Asset loading"
+  trace "specs/runtime-asset-loading/spec.md#requirement-swb4-041-glb-envelope-admission"
+  code_pin "../../../libs/jenevelle/v4_gltf/bounds.mbt" sha256 "175e1426b1897755136fa7686a90675c531199eec025a1219488438e6b5af18c" symbol "v4_glb_header_valid"
+  code_pin "../../../libs/jenevelle/v4_gltf/bounds.mbt" sha256 "175e1426b1897755136fa7686a90675c531199eec025a1219488438e6b5af18c" symbol "v4_glb_chunk_fits"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_glb_header_valid"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_glb_chunk_fits"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_glb_header_valid"
+  x-check.cmd "bash checks/requirement runtime-asset-loading SWB4-041"
+  subject magic : `Nat`
+  subject version : `Nat`
+  subject declaredLen : `Nat`
+  subject actualLen : `Nat`
+  WHERE hBadHeader : `magic ≠ JenevelleV4.glbMagic ∨ version ≠ JenevelleV4.glbVersion ∨ declaredLen ≠ actualLen ∨ declaredLen < JenevelleV4.glbHeaderAndJsonHdr ∨ declaredLen % 4 ≠ 0`
+  THE `JenevelleV4.codeGlbHeaderValid` SHALL REFUSE `JenevelleV4.codeGlbHeaderValid magic version declaredLen actualLen = true`
+  proof lean `JenevelleV4.codeGlbHeaderRefusesInvalid`
+  witness `JenevelleV4.codeGlbHeaderRefusesInvalid_witness`
+  drop hBadHeader `JenevelleV4.codeGlbHeaderRefusesInvalid_drop_hBadHeader`
+  fidelity exact
+  covers "dc6b85d9-3ca8-4ed9-ad97-c3ea3f99aa71" digest "sha256-ears-utf8-v1:21f26c0cc7bb8b372f94966cee3e6dfcb4f2eea48028846bbf11b646d1ed385c"
+end
+
+requirement SWB4_042 "Accessor bounds":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Asset loading"
+  trace "specs/runtime-asset-loading/spec.md#requirement-swb4-042-accessor-bounds"
+  USES GlbAccessorModel
+  code_pin "../../../libs/jenevelle/v4_gltf/bounds.mbt" sha256 "175e1426b1897755136fa7686a90675c531199eec025a1219488438e6b5af18c" symbol "v4_accessor_span_fits"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_accessor_span_fits_typed"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_accessor_span_fits_typed"
+  x-check.cmd "bash checks/requirement runtime-asset-loading SWB4-042"
+  subject viewLen : `Nat`
+  subject offset : `Nat`
+  subject steps : `Nat`
+  subject stride : `Nat`
+  subject elemSize : `Nat`
+  WHERE hOverruns : `viewLen < offset + steps * stride + elemSize`
+  THE `JenevelleV4.codeAccessorSpanFits` SHALL REFUSE `JenevelleV4.codeAccessorSpanFits viewLen offset steps stride elemSize = true`
+  proof lean `JenevelleV4.codeGlbAccessorRefusesOverrun`
+  witness `JenevelleV4.codeGlbAccessorRefusesOverrun_witness`
+  drop hOverruns `JenevelleV4.codeGlbAccessorRefusesOverrun_drop_hOverruns`
+  fidelity exact
+  covers "dba409cf-caab-465d-9bf6-1f95b2c8210a" digest "sha256-ears-utf8-v1:42d301cccfd5b0218a86c57da0e7bbe06334e4aad80debbebd3a38b2e5a0591e"
+end
+
+requirement GlbAccessorModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/runtime-asset-loading/spec.md#requirement-swb4-042-accessor-bounds"
+  subject viewLen : `Nat`
+  subject offset : `Nat`
+  subject steps : `Nat`
+  subject stride : `Nat`
+  subject elemSize : `Nat`
+  WHERE hOffset : `offset ≤ viewLen`
+  WHERE hElem : `elemSize ≤ viewLen - offset`
+  WHERE hDivBound : `steps ≤ (viewLen - offset - elemSize) / stride`
+  THE `JenevelleV4.glbAccessorSpanBound` SHALL PROVE `offset + steps * stride + elemSize ≤ viewLen`
+  proof lean `JenevelleV4.glbAccessorSpanBound`
+  witness `JenevelleV4.glbAccessorSpanBound_witness`
+  drop hOffset `JenevelleV4.glbAccessorSpanBound_drop_hOffset`
+  drop hElem `JenevelleV4.glbAccessorSpanBound_drop_hElem`
+  drop hDivBound `JenevelleV4.glbAccessorSpanBound_drop_hDivBound`
+  fidelity exact
+  covers "dc6b85d9-3ca8-4ed9-ad97-c3ea3f99aa71" digest "sha256-ears-utf8-v1:21f26c0cc7bb8b372f94966cee3e6dfcb4f2eea48028846bbf11b646d1ed385c"
+  covers "dba409cf-caab-465d-9bf6-1f95b2c8210a" digest "sha256-ears-utf8-v1:42d301cccfd5b0218a86c57da0e7bbe06334e4aad80debbebd3a38b2e5a0591e"
+end
+
+requirement SWB4_043 "Core skinned asset profile":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset loading"
+  trace "specs/runtime-asset-loading/spec.md#requirement-swb4-043-core-skinned-asset-profile"
+  THE `runtime_asset_loading` SHALL ACCEPT "When a validated GLB conforms to the core scene profile, the Jenevelle GLB loader shall admit its normalized scene."
+  covers "80b6cb7c-bea5-49cb-9807-7ebfe56b3d32" digest "sha256-ears-utf8-v1:8984ccb987939fb818c4ed26ca24b6c935ace712bfefae7bfe4b0b5f49e89854"
+end
+
+requirement SWB4_044 "Required extension support":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset loading"
+  trace "specs/runtime-asset-loading/spec.md#requirement-swb4-044-required-extension-support"
+  code_pin "../../../libs/jenevelle/v4_gltf/bounds.mbt" sha256 "175e1426b1897755136fa7686a90675c531199eec025a1219488438e6b5af18c" symbol "v4_meshopt_decompressed_len_valid"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_meshopt_decompressed_len_valid"
+  note "Meshopt decompressed length arithmetic kernel is L2 dual-prelude proved; full extension codec profile negotiation remains L0 empirical."
+  THE `runtime_asset_loading` SHALL REFUSE "If a GLB requires an extension outside the negotiated profile, then the Jenevelle GLB loader shall reject the asset."
+  covers "a8f0db7a-5057-4fe6-912f-0bb45f50a181" digest "sha256-ears-utf8-v1:7c8d9adb1f64f74b90d2b0ddca29dc6bcad037d505bac598b8a66985b92ca59e"
+end
+
+requirement SWB4_045 "Active asset demand":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset loading"
+  trace "specs/runtime-asset-loading/spec.md#requirement-swb4-045-active-asset-demand"
+  THE `runtime_asset_loading` SHALL PROVE "When a scene selection changes, the Jenevelle asset loader shall schedule only the selected revision and clip until another resource is requested."
+  covers "8976198a-2cc2-4a2d-89a9-b3df906faebf" digest "sha256-ears-utf8-v1:f51ed66da1b23dbbe61748b54158a414b972c2ce9a2f505864dece7c5fb89099"
+end
+
+requirement SWB4_046 "Worker asset preparation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset loading"
+  trace "specs/runtime-asset-loading/spec.md#requirement-swb4-046-worker-asset-preparation"
+  THE `runtime_asset_loading` SHALL PROVE "When an admitted asset needs heavy decoding, the Jenevelle asset loader shall prepare its buffers through the worker staging boundary."
+  covers "36284af6-20c3-4c9d-bd72-400faa7332b5" digest "sha256-ears-utf8-v1:a3d63376056df541c7d8a4c6dd7d874cff56f72e4cb2c50beba86f703a4d9535"
+end
+
+requirement SWB4_047 "Asset identity admission":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset loading"
+  trace "specs/runtime-asset-loading/spec.md#requirement-swb4-047-asset-identity-admission"
+  THE `runtime_asset_loading` SHALL REFUSE "If an asset payload differs from its validated publication manifest, then the Jenevelle asset loader shall reject the payload."
+  covers "59d8f48f-bbc0-45fa-8a2c-cfc210147202" digest "sha256-ears-utf8-v1:ad8871f0186a90392a01f9d4b521add94cb8e53aec074a5695c97494fe06dd6d"
+end
+
+requirement SWB4_048 "Static refusal presentation":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset loading"
+  trace "specs/runtime-asset-loading/spec.md#requirement-swb4-048-static-refusal-presentation"
+  THE `runtime_asset_loading` SHALL PROVE "When asset admission fails, the Jenevelle asset view shall display the typed reason with the last accepted checkpoint."
+  covers "f1686a87-6998-4b31-b6bd-559f7a0921f3" digest "sha256-ears-utf8-v1:da619050b086347b84ba48549e49014324aae9fa7fa71043c535ed23ffcf2f88"
+end
+
+evidence SWB4_061_Record "Phase zero workload matrix":
+  kind lab-run
+  label design
+  tool jenevelle-v4-check
+  covers "6949ab3c-97d4-4659-92e8-479dca5e0547" digest "sha256-ears-utf8-v1:1a24d298a621561c5883fffdf3701233e6f97c9b28448f15ee02ea06ccf622a4"
+  trace "specs/runtime-performance/spec.md#requirement-swb4-061-phase-zero-workload-matrix"
+end
+
+requirement SWB4_062 "Measured backend selection":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Benchmark and browser verification"
+  trace "specs/runtime-performance/spec.md#requirement-swb4-062-measured-backend-selection"
+  THE `runtime_performance` SHALL PROVE "When the benchmark review selects a hot kernel backend, the Jenevelle backend selection gate shall reference its eligible measured comparison."
+  covers "c8b0df5d-2936-47ea-b571-706f95ff584c" digest "sha256-ears-utf8-v1:31df86542b5d1eeb8fd31d691baf9680cf1e96e189549e234679f4e980ac57fb"
+end
+
+evidence SWB4_063_Record "GPU staging measurements":
+  kind lab-run
+  label design
+  tool jenevelle-v4-check
+  covers "916b759c-fdf4-4b96-97ea-661ed2ba5dc4" digest "sha256-ears-utf8-v1:abb5bd12c1273723e45ebba32790157a37eb546daa588af8d963590c77b881d3"
+  trace "specs/runtime-performance/spec.md#requirement-swb4-063-gpu-staging-measurements"
+end
+
+evidence SWB4_064_Record "Representative browser trace":
+  kind lab-run
+  label design
+  tool jenevelle-v4-check
+  covers "6c9c8f00-3249-48d0-9479-ee0f95878415" digest "sha256-ears-utf8-v1:4211eccb09374fe4ffc19c79f71cb1c226538315fb1e1cf887f49f32ccf25d2b"
+  trace "specs/runtime-performance/spec.md#requirement-swb4-064-representative-browser-trace"
+end
+
+evidence SWB4_065_Record "Release loader measurement":
+  kind lab-run
+  label design
+  tool jenevelle-v4-check
+  covers "f44a70d3-a29a-431a-adcd-b1ca7aacd41a" digest "sha256-ears-utf8-v1:b40418295cfaebe6f3786228d597da98d9bda98d5d43cf0bbc001f9795cad5fe"
+  trace "specs/runtime-performance/spec.md#requirement-swb4-065-release-loader-measurement"
+end
+
+evidence SWB4_066_Record "Qualified performance receipts":
+  kind lab-run
+  label design
+  tool jenevelle-v4-check
+  covers "0d39f4d3-bbe1-4c44-98a7-9ba19bcacd1a" digest "sha256-ears-utf8-v1:a6387e96210ba2202424f104704961dabed85c093287529c7118c2c552586d34"
+  trace "specs/runtime-performance/spec.md#requirement-swb4-066-qualified-performance-receipts"
+end
+
+evidence SWB4_067_Record "Staging feasibility probe":
+  kind lab-run
+  label design
+  tool jenevelle-v4-check
+  covers "946e833b-710c-4667-9143-4e9888347897" digest "sha256-ears-utf8-v1:9d1ea4f65f40475131f7f3c1533604a1b4a4af40044b0f8976a925d8c2a78146"
+  trace "specs/runtime-performance/spec.md#requirement-swb4-067-staging-feasibility-probe"
+end
+
+evidence SWB4_068_Record "Browser review matrix":
+  kind lab-run
+  label design
+  tool jenevelle-v4-check
+  covers "1dfffc4d-1cb9-4c27-a9da-637aaf1ccad4" digest "sha256-ears-utf8-v1:ee72bb717457277ab84fb0b223694a27c614f98776303226a1796977404464d1"
+  trace "specs/runtime-performance/spec.md#requirement-swb4-068-browser-review-matrix"
+end
+
+requirement SWB4_101 "Portable skill packages":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animator skills"
+  trace "specs/animator-skill-library/spec.md#requirement-swb4-101-portable-skill-packages"
+  THE `animator_skill_library` SHALL PROVE "When a Jenevelle skill package is installed, the Jenevelle skill registry shall validate its portable package structure."
+  covers "f6c530d3-0b2d-4613-b260-fecbd09cad2c" digest "sha256-ears-utf8-v1:8d624c2cfe49c26e535b33b87db45802e388b1211a683622722dc002f7ae5dc6"
+end
+
+requirement SWB4_102 "Shot brief skill routing":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animator skills"
+  trace "specs/animator-skill-library/spec.md#requirement-swb4-102-shot-brief-skill-routing"
+  THE `animator_skill_library` SHALL PROVE "When a shot brief declares an animation task, the Jenevelle skill registry shall select the matching skill route."
+  covers "e23d1d8f-ed1d-4852-a666-c3a01b569931" digest "sha256-ears-utf8-v1:add6a46dc8c9ae6b172479e0fe060bddf3e16eedfa0b3047c7d1656aa15401c1"
+end
+
+requirement SWB4_103 "Declared skill checks":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animator skills"
+  trace "specs/animator-skill-library/spec.md#requirement-swb4-103-declared-skill-checks"
+  THE `animator_skill_library` SHALL PROVE "When a skill executes its technique check, the Jenevelle skill runner shall emit a result linked to the shot criterion."
+  covers "9199ba84-99df-456a-aec9-47d85a7d4c65" digest "sha256-ears-utf8-v1:35844b94c4ec0b2aae1b408035e8665fe14ae64cb05cf720a23c27a3bf486564"
+end
+
+requirement SWB4_104 "Unavailable optional provider":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Animator skills"
+  trace "specs/animator-skill-library/spec.md#requirement-swb4-104-unavailable-optional-provider"
+  THE `animator_skill_library` SHALL REFUSE "If a requested optional provider lacks an enabled adapter profile, then the Jenevelle skill runner shall refuse that provider route."
+  covers "399bbad6-9a0f-46fd-bd5a-7032e0466d6a" digest "sha256-ears-utf8-v1:293b549fbbdbbbfe0719d905d8811e2e97331958f5c3a88ad26c483efb9df2a3"
+end
+
+evidence SWB4_105_Record "Scoped animation workflow evidence":
+  kind lab-run
+  label design
+  tool jenevelle-v4-check
+  covers "b5e1f1c0-80e7-497c-a314-8d80efd4d9e8" digest "sha256-ears-utf8-v1:4b44bf821a3e91668d850aab8281e134654e3a4bb9b124eedd69a9671edea33d"
+  trace "specs/animator-skill-library/spec.md#requirement-swb4-105-scoped-animation-workflow-evidence"
+end
+
+requirement SWB4_121 "Deterministic frame capture":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Motion capture and review"
+  trace "specs/motion-review-and-capture/spec.md#requirement-swb4-121-deterministic-frame-capture"
+  THE `motion_review_and_capture` SHALL PROVE "When capture receives a pinned sample request, the Jenevelle capture service shall emit the frame indexed by that request."
+  covers "c7f63bfd-db3e-474d-8d6c-6bfa01019740" digest "sha256-ears-utf8-v1:5782239b74d5ea24b9fbd64441b91dc49589dd174f488486ec3ac64164e07b31"
+end
+
+requirement SWB4_122 "Motion metric trace":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Motion capture and review"
+  trace "specs/motion-review-and-capture/spec.md#requirement-swb4-122-motion-metric-trace"
+  THE `motion_review_and_capture` SHALL PROVE "When a capture sequence completes, the Jenevelle motion reviewer shall emit its specified motion metrics with diagnostic artifacts."
+  covers "d7415bce-2a20-46d0-a0e4-b2bd75b7fbb0" digest "sha256-ears-utf8-v1:24da1e6c43c8ab8cd580902a7b98fd84058fdc970f614870cc2342fb7823e112"
+end
+
+requirement SWB4_123 "Stale review inputs":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Motion capture and review"
+  trace "specs/motion-review-and-capture/spec.md#requirement-swb4-123-stale-review-inputs"
+  USES ReviewIdentityModel
+  code_pin "../../../libs/jenevelle/v4_review/predicates.mbt" sha256 "4954d39b01d85088d016352037ce76fedde891ae62d9ae1cd1b155ddb4e553c7" symbol "v4_review_matches"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_review_matches"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_review_matches"
+  x-check.cmd "bash checks/requirement motion-review-and-capture SWB4-123"
+  subject curRev : `Nat`
+  subject curClip : `Nat`
+  subject curClock : `Nat`
+  subject evRev : `Nat`
+  subject evClip : `Nat`
+  subject evClock : `Nat`
+  WHERE hMismatch : `evRev ≠ curRev ∨ evClip ≠ curClip ∨ evClock ≠ curClock`
+  THE `JenevelleV4.codeReviewMatches` SHALL REFUSE `JenevelleV4.codeReviewMatches curRev curClip curClock evRev evClip evClock = true`
+  proof lean `JenevelleV4.codeReviewIdentityRefusesStale`
+  witness `JenevelleV4.codeReviewIdentityRefusesStale_witness`
+  drop hMismatch `JenevelleV4.codeReviewIdentityRefusesStale_drop_hMismatch`
+  fidelity exact
+  covers "f7ee740f-5d29-46a8-871e-e21939a28a70" digest "sha256-ears-utf8-v1:760e9ff3f2cbafd48177193b31bb2dbbec07c7370274a8f41f200f4cbbd2f734"
+end
+
+requirement ReviewIdentityModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/motion-review-and-capture/spec.md#requirement-swb4-123-stale-review-inputs"
+  subject curRev : `Nat`
+  subject curClip : `Nat`
+  subject curClock : `Nat`
+  subject evRev : `Nat`
+  subject evClip : `Nat`
+  subject evClock : `Nat`
+  WHERE hRev : `evRev = curRev`
+  WHERE hClip : `evClip = curClip`
+  WHERE hClock : `evClock = curClock`
+  THE `JenevelleV4.admitReviewEvidence` SHALL PROVE `JenevelleV4.admitReviewEvidence curRev curClip curClock evRev evClip evClock = true`
+  proof lean `JenevelleV4.reviewIdentityAdmitValid`
+  witness `JenevelleV4.reviewIdentityAdmitValid_witness`
+  drop hRev `JenevelleV4.reviewIdentityAdmitValid_drop_hRev`
+  drop hClip `JenevelleV4.reviewIdentityAdmitValid_drop_hClip`
+  drop hClock `JenevelleV4.reviewIdentityAdmitValid_drop_hClock`
+  fidelity exact
+  covers "f7ee740f-5d29-46a8-871e-e21939a28a70" digest "sha256-ears-utf8-v1:760e9ff3f2cbafd48177193b31bb2dbbec07c7370274a8f41f200f4cbbd2f734"
+end
+
+requirement SWB4_124 "Review stage progression":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Motion capture and review"
+  trace "specs/motion-review-and-capture/spec.md#requirement-swb4-124-review-stage-progression"
+  USES ReviewGateModel
+  code_pin "../../../libs/jenevelle/v4_review/predicates.mbt" sha256 "4954d39b01d85088d016352037ce76fedde891ae62d9ae1cd1b155ddb4e553c7" symbol "v4_stage_step_valid"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_stage_step_valid"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_stage_step_valid"
+  x-check.cmd "bash checks/requirement motion-review-and-capture SWB4-124"
+  subject curRev : `Nat`
+  subject metricsRev : `Nat`
+  subject checklistRev : `Nat`
+  subject humanRev : `Nat`
+  subject currentStage : `Nat`
+  subject targetStage : `Nat`
+  WHERE hMetrics : `metricsRev = curRev`
+  WHERE hChecklist : `checklistRev = curRev`
+  WHERE hHuman : `humanRev = curRev`
+  WHERE hUnderPolish : `currentStage < JenevelleV4.stagePolish`
+  WHERE hNextStep : `targetStage = currentStage + 1`
+  THE `JenevelleV4.codeStageStepValid` SHALL PROVE `JenevelleV4.codeStageStepValid curRev metricsRev checklistRev humanRev currentStage targetStage = true`
+  proof lean `JenevelleV4.codeReviewStageRefinesModel`
+  witness `JenevelleV4.codeReviewStageRefinesModel_witness`
+  drop hMetrics `JenevelleV4.codeReviewStageRefinesModel_drop_hMetrics`
+  drop hChecklist `JenevelleV4.codeReviewStageRefinesModel_drop_hChecklist`
+  drop hHuman `JenevelleV4.codeReviewStageRefinesModel_drop_hHuman`
+  drop hUnderPolish `JenevelleV4.codeReviewStageRefinesModel_drop_hUnderPolish`
+  drop hNextStep `JenevelleV4.codeReviewStageRefinesModel_drop_hNextStep`
+  fidelity exact
+  covers "841a061c-5f09-4815-9235-62c3632de3e9" digest "sha256-ears-utf8-v1:b32da92334f62572ac6dbcc3b5086f5a4b281cbbefc331d121d6463a0a6bd7eb"
+end
+
+requirement ReviewGateModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/motion-review-and-capture/spec.md#requirement-swb4-124-review-stage-progression"
+  subject curRev : `Nat`
+  subject metricsRev : `Nat`
+  subject checklistRev : `Nat`
+  subject humanRev : `Nat`
+  WHERE hMetrics : `metricsRev = curRev`
+  WHERE hChecklist : `checklistRev = curRev`
+  WHERE hHuman : `humanRev = curRev`
+  THE `JenevelleV4.approvePolishStage` SHALL PROVE `JenevelleV4.approvePolishStage curRev metricsRev checklistRev humanRev = true`
+  proof lean `JenevelleV4.reviewPolishGateValid`
+  witness `JenevelleV4.reviewPolishGateValid_witness`
+  drop hMetrics `JenevelleV4.reviewPolishGateValid_drop_hMetrics`
+  drop hChecklist `JenevelleV4.reviewPolishGateValid_drop_hChecklist`
+  drop hHuman `JenevelleV4.reviewPolishGateValid_drop_hHuman`
+  fidelity exact
+  covers "841a061c-5f09-4815-9235-62c3632de3e9" digest "sha256-ears-utf8-v1:b32da92334f62572ac6dbcc3b5086f5a4b281cbbefc331d121d6463a0a6bd7eb"
+end
+
+requirement SWB4_125 "Readable evidence surfaces":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Motion capture and review"
+  trace "specs/motion-review-and-capture/spec.md#requirement-swb4-125-readable-evidence-surfaces"
+  THE `motion_review_and_capture` SHALL PROVE "When a report or contact sheet is requested, the Jenevelle HTML view shall render the evidence in its semantic reading surface."
+  covers "39161af6-38da-4ebe-b4a8-5bcf37c6413c" digest "sha256-ears-utf8-v1:98742df6d99ed8905ad6556c1c3b952c3137ef50821e3c02eb5356f5d8bd0ee9"
+end
+
+requirement SWB4_126 "Human final approval record":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Motion capture and review"
+  trace "specs/motion-review-and-capture/spec.md#requirement-swb4-126-human-final-approval-record"
+  code_pin "../../../libs/jenevelle/v4_review/predicates.mbt" sha256 "4954d39b01d85088d016352037ce76fedde891ae62d9ae1cd1b155ddb4e553c7" symbol "v4_human_final_approval_valid"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_human_final_approval_valid"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_human_final_approval_valid"
+  x-check.cmd "bash checks/requirement motion-review-and-capture SWB4-126"
+  subject stage : `Nat`
+  subject evidenceMatches : `Bool`
+  subject metricsPassed : `Bool`
+  subject actorIsHuman : `Bool`
+  subject actorNonempty : `Bool`
+  subject capturesBound : `Bool`
+  WHERE hStage : `stage = JenevelleV4.stagePolish`
+  WHERE hEvidence : `evidenceMatches = true`
+  WHERE hMetrics : `metricsPassed = true`
+  WHERE hHuman : `actorIsHuman = true`
+  WHERE hActor : `actorNonempty = true`
+  WHERE hCaptures : `capturesBound = true`
+  THE `JenevelleV4.codeHumanFinalApprovalValid` SHALL PROVE `JenevelleV4.codeHumanFinalApprovalValid stage evidenceMatches metricsPassed actorIsHuman actorNonempty capturesBound = true`
+  proof lean `JenevelleV4.codeHumanApprovalRefinement`
+  witness `JenevelleV4.codeHumanApprovalRefinement_witness`
+  drop hStage `JenevelleV4.codeHumanApprovalRefinement_drop_hStage`
+  drop hEvidence `JenevelleV4.codeHumanApprovalRefinement_drop_hEvidence`
+  drop hMetrics `JenevelleV4.codeHumanApprovalRefinement_drop_hMetrics`
+  drop hHuman `JenevelleV4.codeHumanApprovalRefinement_drop_hHuman`
+  drop hActor `JenevelleV4.codeHumanApprovalRefinement_drop_hActor`
+  drop hCaptures `JenevelleV4.codeHumanApprovalRefinement_drop_hCaptures`
+  fidelity exact
+  covers "f6d44bd5-c6fa-489c-ac2e-50b27baf1ccb" digest "sha256-ears-utf8-v1:7bd64baacc05c9b1de5beee184baed86241a8111c980f04edd4ed5b8946e6064"
+end
+
+requirement SWB4_127 "Invalid capture sample":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Motion capture and review"
+  trace "specs/motion-review-and-capture/spec.md#requirement-swb4-127-invalid-capture-sample"
+  code_pin "../../../libs/jenevelle/v4_review/predicates.mbt" sha256 "4954d39b01d85088d016352037ce76fedde891ae62d9ae1cd1b155ddb4e553c7" symbol "v4_rational_valid"
+  code_pin "../../../libs/jenevelle/v4_review/predicates.mbt" sha256 "4954d39b01d85088d016352037ce76fedde891ae62d9ae1cd1b155ddb4e553c7" symbol "v4_sample_in_interval"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_rational_valid"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_rational_valid"
+  x-check.cmd "bash checks/requirement motion-review-and-capture SWB4-127"
+  subject frameIndex : `Nat`
+  subject frameCount : `Nat`
+  subject rateNum : `Nat`
+  subject rateDen : `Nat`
+  WHERE hOutOfBounds : `frameCount ≤ frameIndex ∨ rateNum = 0 ∨ rateDen = 0`
+  THE `JenevelleV4.codeRationalSampleValid` SHALL REFUSE `JenevelleV4.codeRationalSampleValid frameIndex frameCount rateNum rateDen = true`
+  proof lean `JenevelleV4.codeCaptureSampleRefusesInvalid`
+  witness `JenevelleV4.codeCaptureSampleRefusesInvalid_witness`
+  drop hOutOfBounds `JenevelleV4.codeCaptureSampleRefusesInvalid_drop_hOutOfBounds`
+  fidelity exact
+  covers "af95237f-23ed-4259-aee1-6e9db2924230" digest "sha256-ears-utf8-v1:eaae30332431c539fa06763814d113ecda349916606f788a9122b262d4574aa9"
+end
+
+requirement SWB4_201 "Versioned scene job input":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Blender jobs"
+  trace "specs/blender-authoring-jobs/spec.md#requirement-swb4-201-versioned-scene-job-input"
+  THE `blender_authoring_jobs` SHALL PROVE "When a Blender job begins, the Jenevelle authoring runner shall bind the job to the versioned scene and pinned tool profile."
+  covers "bb84b15f-7e8b-4e0b-a514-08b8c985a4e3" digest "sha256-ears-utf8-v1:fd7ceca941e4c8b3f8401d337c1aa4a1d0ca9f3a6882d696d57f451287bff452"
+end
+
+requirement SWB4_202 "Repeatable headless authoring":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Blender jobs"
+  trace "specs/blender-authoring-jobs/spec.md#requirement-swb4-202-repeatable-headless-authoring"
+  THE `blender_authoring_jobs` SHALL PROVE "When the same authoring job is retried, the Jenevelle authoring runner shall reproduce its normalized result."
+  covers "1e191432-9761-4e6f-9dfc-a2c428db4424" digest "sha256-ears-utf8-v1:9e8b102439bc29e1b007179b2a646924654af4c6183f22fea97c3e788fd27c82"
+end
+
+requirement SWB4_203 "Slotted action binding":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Blender jobs"
+  trace "specs/blender-authoring-jobs/spec.md#requirement-swb4-203-slotted-action-binding"
+  THE `blender_authoring_jobs` SHALL PROVE "When a job uses a slotted action, the Jenevelle Blender runner shall bind each channel bag to its declared target slot."
+  covers "588662da-b3fd-4f67-ac4f-0982bbcbe3bd" digest "sha256-ears-utf8-v1:4564ae60c9bf6398f06220634a21dbb6e7a3c033fcc1ca0c4de46a9bc67bbfa8"
+end
+
+requirement SWB4_204 "Cancelled job output":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Blender jobs"
+  trace "specs/blender-authoring-jobs/spec.md#requirement-swb4-204-cancelled-job-output"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_job_settle_valid"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_job_settle_valid"
+  note "Settlement state-machine kernel is L2 dual-prelude proved and JobSettlementModel is L3 model-proved; external Blender subprocess cancellation remains L0 empirical."
+  THE `blender_authoring_jobs` SHALL REFUSE "If a Blender result has a stale cancellation epoch or attempt, then the Jenevelle authoring runner shall reject the result."
+  covers "0e007f6a-3389-4061-87ea-41422d51aacd" digest "sha256-ears-utf8-v1:35cfe3144cebef949c5b8a3e138681799f445c993cf71f0cd12a67e4c3932912"
+end
+
+requirement JobSettlementModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/blender-authoring-jobs/spec.md#requirement-swb4-204-cancelled-job-output"
+  subject activeEpoch : `Nat`
+  subject activeAttempt : `Nat`
+  subject resEpoch : `Nat`
+  subject resAttempt : `Nat`
+  subject alreadySettled : `Bool`
+  WHERE hUnsettled : `alreadySettled = false`
+  WHERE hEpoch : `resEpoch = activeEpoch`
+  WHERE hAttempt : `resAttempt = activeAttempt`
+  THE `JenevelleV4.settleAuthoringJob` SHALL PROVE `JenevelleV4.settleAuthoringJob activeEpoch activeAttempt resEpoch resAttempt alreadySettled = true`
+  proof lean `JenevelleV4.jobSettlementValid`
+  witness `JenevelleV4.jobSettlementValid_witness`
+  drop hUnsettled `JenevelleV4.jobSettlementValid_drop_hUnsettled`
+  drop hEpoch `JenevelleV4.jobSettlementValid_drop_hEpoch`
+  drop hAttempt `JenevelleV4.jobSettlementValid_drop_hAttempt`
+  fidelity exact
+  covers "0e007f6a-3389-4061-87ea-41422d51aacd" digest "sha256-ears-utf8-v1:35cfe3144cebef949c5b8a3e138681799f445c993cf71f0cd12a67e4c3932912"
+end
+
+requirement SWB4_205 "Unapproved authoring execution":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Blender jobs"
+  trace "specs/blender-authoring-jobs/spec.md#requirement-swb4-205-unapproved-authoring-execution"
+  THE `blender_authoring_jobs` SHALL REFUSE "If an authoring request names a script outside the pinned job profile, then the Jenevelle authoring runner shall refuse the request."
+  covers "11cff280-148c-4981-ac5a-01a71b1451c3" digest "sha256-ears-utf8-v1:41c1132cd68c3c41b8270da5c210c6ae32fd75b2affbc008f2c83273a472c38a"
+end
+
+requirement SWB4_206 "Job failure settlement":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Blender jobs"
+  trace "specs/blender-authoring-jobs/spec.md#requirement-swb4-206-job-failure-settlement"
+  THE `blender_authoring_jobs` SHALL PROVE "When a Blender process exits unsuccessfully, the Jenevelle authoring runner shall publish a typed terminal attempt result."
+  covers "48370447-ba2f-426d-9d29-2810bf4bbf29" digest "sha256-ears-utf8-v1:9eb13057d42a9f63f882c61f9a0d46eeac37203ce6b873f6ba677165a4abf705"
+end
+
+requirement SWB4_221 "Export coordinate contract":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "GLB export"
+  trace "specs/gltf-export-and-validation/spec.md#requirement-swb4-221-export-coordinate-contract"
+  THE `gltf_export_and_validation` SHALL PROVE "When the Blender exporter emits GLB, the Jenevelle export pipeline shall preserve the declared coordinate and unit mapping."
+  covers "49a61a9d-264b-43f4-8165-8ea507d8f6ec" digest "sha256-ears-utf8-v1:ba34dd06f8707ac7cc119b1b8fbe61c535374e18ce9fdab7d4e16b653d2fb4bc"
+end
+
+requirement SWB4_222 "Exported clip identity":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "GLB export"
+  trace "specs/gltf-export-and-validation/spec.md#requirement-swb4-222-exported-clip-identity"
+  THE `gltf_export_and_validation` SHALL PROVE "When actions are exported, the Jenevelle export pipeline shall retain the manifest mapping from scene clip IDs to asset animations."
+  covers "de5e8f52-3b48-41cb-85a4-0fa86f7db625" digest "sha256-ears-utf8-v1:254c57263cb689ac73cce01ef461eb69017923aff44b949cd681a98ca0d23ecf"
+end
+
+requirement SWB4_223 "Invalid export artifact":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "GLB export"
+  trace "specs/gltf-export-and-validation/spec.md#requirement-swb4-223-invalid-export-artifact"
+  THE `gltf_export_and_validation` SHALL REFUSE "If a GLB fails required validation or the release profile, then the Jenevelle export pipeline shall refuse the artifact."
+  covers "cebd1dbf-4224-4cf9-bdbf-c6ed4140534c" digest "sha256-ears-utf8-v1:d5115d0a58a1b783dc41b6ce49e934c7f5b1cdfeb5b8e08bc401e37b16b7b21f"
+end
+
+requirement SWB4_224 "Publishable artifact provenance":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "GLB export"
+  trace "specs/gltf-export-and-validation/spec.md#requirement-swb4-224-publishable-artifact-provenance"
+  THE `gltf_export_and_validation` SHALL PROVE "When an export passes the required gates, the Jenevelle export pipeline shall issue a manifest for the validated output bytes."
+  covers "9f3d70a8-8449-4e0a-971e-4252885e53b4" digest "sha256-ears-utf8-v1:c9c6dbb27b6c350150fc4785e22651889fa9a847ec371aa07e58cc7d3c9e699a"
+end
+
+requirement SWB4_225 "Optional export profile":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "GLB export"
+  trace "specs/gltf-export-and-validation/spec.md#requirement-swb4-225-optional-export-profile"
+  THE `gltf_export_and_validation` SHALL PROVE "Where a negotiated extension is enabled, the Jenevelle export pipeline shall preserve its declared runtime contract."
+  covers "804067f6-898e-4e9f-8400-2b075105575d" digest "sha256-ears-utf8-v1:a62978dc7a3fbe8875b8d0dca48af1c168a432132e6d554c3e6db5576d1a6dad"
+end
+
+requirement SWB4_241 "Unvalidated artifact publication":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Asset publication"
+  trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-241-unvalidated-artifact-publication"
+  USES PublicationEvidenceModel
+  code_pin "../../../libs/jenevelle/v4_publish/cas_predicates.mbt" sha256 "42ea02ededb3dc75c43331be577e4aac0af34aa8410506d0df61ea8be942aa12" symbol "v4_validation_evidence_matches"
+  x-check.cmd "bash checks/requirement asset-publication-and-round-trip SWB4-241"
+  subject stagedPayload : `Nat`
+  subject stagedScene : `Nat`
+  subject valPayload : `Nat`
+  subject valScene : `Nat`
+  subject valPassed : `Bool`
+  WHERE hUnvalidated : `valPassed = false ∨ valPayload ≠ stagedPayload ∨ valScene ≠ stagedScene`
+  THE `JenevelleV4.codeValidationMatches` SHALL REFUSE `JenevelleV4.codeValidationMatches stagedPayload stagedScene valPayload valScene valPassed = true`
+  proof lean `JenevelleV4.codePubEvidenceRefusesUnvalidated`
+  witness `JenevelleV4.codePubEvidenceRefusesUnvalidated_witness`
+  drop hUnvalidated `JenevelleV4.codePubEvidenceRefusesUnvalidated_drop_hUnvalidated`
+  fidelity exact
+  covers "d2efac0c-7315-447c-a9fb-c6a0a04f3ce8" digest "sha256-ears-utf8-v1:acb66ab56b92f02664af05dac9c10a951ed72cb6186d684e617d257cd4e6f527"
+end
+
+requirement PublicationEvidenceModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-241-unvalidated-artifact-publication"
+  subject stagedPayload : `Nat`
+  subject stagedScene : `Nat`
+  subject valPayload : `Nat`
+  subject valScene : `Nat`
+  subject valPassed : `Bool`
+  WHERE hValPassed : `valPassed = true`
+  WHERE hPayload : `valPayload = stagedPayload`
+  WHERE hScene : `valScene = stagedScene`
+  THE `JenevelleV4.admitPublicationEvidence` SHALL PROVE `JenevelleV4.admitPublicationEvidence stagedPayload stagedScene valPayload valScene valPassed = true`
+  proof lean `JenevelleV4.publicationEvidenceValid`
+  witness `JenevelleV4.publicationEvidenceValid_witness`
+  drop hValPassed `JenevelleV4.publicationEvidenceValid_drop_hValPassed`
+  drop hPayload `JenevelleV4.publicationEvidenceValid_drop_hPayload`
+  drop hScene `JenevelleV4.publicationEvidenceValid_drop_hScene`
+  fidelity exact
+  covers "d2efac0c-7315-447c-a9fb-c6a0a04f3ce8" digest "sha256-ears-utf8-v1:acb66ab56b92f02664af05dac9c10a951ed72cb6186d684e617d257cd4e6f527"
+end
+
+requirement SWB4_242 "Atomic revision publication":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Asset publication"
+  trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-242-atomic-revision-publication"
+  USES AtomicPublicationModel
+  code_pin "../../../libs/jenevelle/v4_publish/cas_predicates.mbt" sha256 "42ea02ededb3dc75c43331be577e4aac0af34aa8410506d0df61ea8be942aa12" symbol "v4_publish_cas_step"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_publish_cas_valid"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_publish_cas_valid"
+  x-check.cmd "bash checks/requirement asset-publication-and-round-trip SWB4-242"
+  subject activeRev : `Nat`
+  subject ceiling : `Nat`
+  subject expectedBase : `Nat`
+  subject bytesVerified : `Bool`
+  subject evidenceValid : `Bool`
+  WHERE hUnderCeiling : `activeRev < ceiling`
+  WHERE hBaseMatch : `expectedBase = activeRev`
+  WHERE hVerified : `bytesVerified = true`
+  WHERE hEvidence : `evidenceValid = true`
+  THE `JenevelleV4.codePublishCasStep` SHALL PROVE `JenevelleV4.codePublishCasStep activeRev ceiling expectedBase bytesVerified evidenceValid = JenevelleV4.publishCasAdvance activeRev ceiling expectedBase bytesVerified ∧ activeRev < JenevelleV4.codePublishCasStep activeRev ceiling expectedBase bytesVerified evidenceValid ∧ JenevelleV4.codePublishCasStep activeRev ceiling expectedBase bytesVerified evidenceValid ≤ ceiling`
+  proof lean `JenevelleV4.codeAtomicPublishRefinesModel`
+  witness `JenevelleV4.codeAtomicPublishRefinesModel_witness`
+  drop hUnderCeiling `JenevelleV4.codeAtomicPublishRefinesModel_drop_hUnderCeiling`
+  drop hBaseMatch `JenevelleV4.codeAtomicPublishRefinesModel_drop_hBaseMatch`
+  drop hVerified `JenevelleV4.codeAtomicPublishRefinesModel_drop_hVerified`
+  drop hEvidence `JenevelleV4.codeAtomicPublishRefinesModel_drop_hEvidence`
+  fidelity exact
+  covers "74eaf1dc-bef7-4ad9-b092-ab1e27b0271a" digest "sha256-ears-utf8-v1:f9c678078c93e200421bcd128615c6972050e80b5757a513d42f02a29fcd4e2f"
+end
+
+requirement AtomicPublicationModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-242-atomic-revision-publication"
+  subject activeRev : `Nat`
+  subject ceiling : `Nat`
+  subject expectedBase : `Nat`
+  subject bytesVerified : `Bool`
+  WHERE hUnderCeiling : `activeRev < ceiling`
+  WHERE hBaseMatch : `expectedBase = activeRev`
+  WHERE hVerified : `bytesVerified = true`
+  THE `JenevelleV4.publishCasAdvance` SHALL PROVE `activeRev < JenevelleV4.publishCasAdvance activeRev ceiling expectedBase bytesVerified ∧ JenevelleV4.publishCasAdvance activeRev ceiling expectedBase bytesVerified = activeRev + 1 ∧ JenevelleV4.publishCasAdvance activeRev ceiling expectedBase bytesVerified ≤ ceiling`
+  proof lean `JenevelleV4.atomicPublishCasValid`
+  witness `JenevelleV4.atomicPublishCasValid_witness`
+  drop hUnderCeiling `JenevelleV4.atomicPublishCasValid_drop_hUnderCeiling`
+  drop hBaseMatch `JenevelleV4.atomicPublishCasValid_drop_hBaseMatch`
+  drop hVerified `JenevelleV4.atomicPublishCasValid_drop_hVerified`
+  fidelity exact
+  covers "74eaf1dc-bef7-4ad9-b092-ab1e27b0271a" digest "sha256-ears-utf8-v1:f9c678078c93e200421bcd128615c6972050e80b5757a513d42f02a29fcd4e2f"
+end
+
+requirement SWB4_243 "Stale hot reload":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Asset publication"
+  trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-243-stale-hot-reload"
+  USES HotReloadModel
+  code_pin "../../../libs/jenevelle/v4_publish/cas_predicates.mbt" sha256 "42ea02ededb3dc75c43331be577e4aac0af34aa8410506d0df61ea8be942aa12" symbol "v4_hot_reload_offer_admissible"
+  code_pin "../../../libs/jenevelle/v4_publish/cas_predicates.mbt" sha256 "42ea02ededb3dc75c43331be577e4aac0af34aa8410506d0df61ea8be942aa12" symbol "v4_decode_ticket_matches"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_hot_reload_admit"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_hot_reload_admit"
+  x-check.cmd "bash checks/requirement asset-publication-and-round-trip SWB4-243"
+  subject currentTicket : `Nat`
+  subject activeTicket : `Nat`
+  subject incomingTicket : `Nat`
+  subject digestVerified : `Bool`
+  WHERE hStaleOrUnverified : `incomingTicket ≠ currentTicket ∨ incomingTicket < activeTicket ∨ digestVerified = false`
+  THE `JenevelleV4.codeHotReloadActivates` SHALL REFUSE `JenevelleV4.codeHotReloadActivates currentTicket activeTicket incomingTicket digestVerified = true`
+  proof lean `JenevelleV4.codeHotReloadRefusesStale`
+  witness `JenevelleV4.codeHotReloadRefusesStale_witness`
+  drop hStaleOrUnverified `JenevelleV4.codeHotReloadRefusesStale_drop_hStaleOrUnverified`
+  fidelity exact
+  covers "447628a3-fabd-4f4a-98d3-9868bea41cef" digest "sha256-ears-utf8-v1:982a5efbaf4dc1242dfc623aa9887a0f845dfea65203fc48afbb93a869178d40"
+end
+
+requirement HotReloadModel:
+  status stubbed
+  trust LeanCoreStdlib
+  scope model
+  priority MUST
+  owner "Jenevelle formal verification"
+  trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-243-stale-hot-reload"
+  subject currentTicket : `Nat`
+  subject activeTicket : `Nat`
+  subject incomingTicket : `Nat`
+  subject digestVerified : `Bool`
+  WHERE hAdvance : `activeTicket < currentTicket`
+  WHERE hCurrent : `incomingTicket = currentTicket`
+  WHERE hVerified : `digestVerified = true`
+  THE `JenevelleV4.activateHotReload` SHALL PROVE `activeTicket < JenevelleV4.activateHotReload currentTicket activeTicket incomingTicket digestVerified ∧ JenevelleV4.activateHotReload currentTicket activeTicket incomingTicket digestVerified = currentTicket`
+  proof lean `JenevelleV4.hotReloadActivationValid`
+  witness `JenevelleV4.hotReloadActivationValid_witness`
+  drop hAdvance `JenevelleV4.hotReloadActivationValid_drop_hAdvance`
+  drop hCurrent `JenevelleV4.hotReloadActivationValid_drop_hCurrent`
+  drop hVerified `JenevelleV4.hotReloadActivationValid_drop_hVerified`
+  fidelity exact
+  covers "447628a3-fabd-4f4a-98d3-9868bea41cef" digest "sha256-ears-utf8-v1:982a5efbaf4dc1242dfc623aa9887a0f845dfea65203fc48afbb93a869178d40"
+end
+
+requirement SWB4_244 "Synchronized round trip review":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset publication"
+  trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-244-synchronized-round-trip-review"
+  THE `asset_publication_and_round_trip` SHALL PROVE "When a paired capture is compared, the Jenevelle round trip verifier shall report the joint and silhouette differences for the matched sample."
+  covers "9a77c445-0864-4e70-b903-5a19e11d7bd2" digest "sha256-ears-utf8-v1:d17d9936ffff55cf6ac14574ffa19f9ee713c434c36d695a06047ec81799c624"
+end
+
+requirement SWB4_245 "Publication failure recovery":
+  status open
+  scope implementation
+  priority MUST
+  role gap
+  owner "Asset publication"
+  trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-245-publication-failure-recovery"
+  THE `asset_publication_and_round_trip` SHALL PROVE "When publication storage is unavailable, the Jenevelle asset workbench shall expose the retained revision and the recovery action."
+  covers "b6433782-d648-4512-a1af-bfd427a97156" digest "sha256-ears-utf8-v1:e28d81666136e15e29325b57449455f9e260a9e53a054519d2ed097288fa6063"
+end
+
+requirement SWB4_246 "Artifact rollback selection":
+  status stubbed
+  trust LeanCoreStdlib
+  scope implementation
+  priority MUST
+  owner "Asset publication"
+  trace "specs/asset-publication-and-round-trip/spec.md#requirement-swb4-246-artifact-rollback-selection"
+  USES AtomicPublicationModel
+  code_pin "../../../libs/jenevelle/v4_publish/cas_predicates.mbt" sha256 "42ea02ededb3dc75c43331be577e4aac0af34aa8410506d0df61ea8be942aa12" symbol "v4_rollback_cas_step"
+  code_pin "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt" sha256 "3013663f7f8567afe63859e3792954be912bd43592c767d9006868a32fb87047" symbol "v4_rollback_cas_step_valid"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v4_proofs/v4_kernels.mbt::v4_rollback_cas_step_valid"
+  x-check.cmd "bash checks/requirement asset-publication-and-round-trip SWB4-246"
+  subject activeRev : `Nat`
+  subject ceiling : `Nat`
+  subject expectedBase : `Nat`
+  subject targetPriorRev : `Nat`
+  subject bytesVerified : `Bool`
+  subject authorityCurrent : `Bool`
+  subject targetAdmitted : `Bool`
+  WHERE hUnderCeiling : `activeRev < ceiling`
+  WHERE hBaseMatch : `expectedBase = activeRev`
+  WHERE hVerified : `bytesVerified = true`
+  WHERE hPriorValid : `0 < targetPriorRev ∧ targetPriorRev ≤ activeRev`
+  WHERE hAuthority : `authorityCurrent = true`
+  WHERE hAdmitted : `targetAdmitted = true`
+  THE `JenevelleV4.codeRollbackCasStep` SHALL PROVE `JenevelleV4.codeRollbackCasStep activeRev ceiling expectedBase targetPriorRev bytesVerified authorityCurrent targetAdmitted = JenevelleV4.publishCasAdvance activeRev ceiling expectedBase bytesVerified ∧ activeRev < JenevelleV4.codeRollbackCasStep activeRev ceiling expectedBase targetPriorRev bytesVerified authorityCurrent targetAdmitted ∧ JenevelleV4.codeRollbackCasStep activeRev ceiling expectedBase targetPriorRev bytesVerified authorityCurrent targetAdmitted ≤ ceiling`
+  proof lean `JenevelleV4.codeRollbackCasRefinesModel`
+  witness `JenevelleV4.codeRollbackCasRefinesModel_witness`
+  drop hUnderCeiling `JenevelleV4.codeRollbackCasRefinesModel_drop_hUnderCeiling`
+  drop hBaseMatch `JenevelleV4.codeRollbackCasRefinesModel_drop_hBaseMatch`
+  drop hVerified `JenevelleV4.codeRollbackCasRefinesModel_drop_hVerified`
+  drop hPriorValid `JenevelleV4.codeRollbackCasRefinesModel_drop_hPriorValid`
+  drop hAuthority `JenevelleV4.codeRollbackCasRefinesModel_drop_hAuthority`
+  drop hAdmitted `JenevelleV4.codeRollbackCasRefinesModel_drop_hAdmitted`
+  fidelity exact
+  covers "09d5c660-9ca0-4c0b-8dc5-49723796c123" digest "sha256-ears-utf8-v1:c1aaa512dd15c7f9bcbcfc2c348ef8ce1419e51b4f5393f09c6618ac71db6d5c"
+end

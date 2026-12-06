@@ -1,0 +1,13 @@
+import {
+  "hoskinson/jenevelle/idb" @idb,
+  "hoskinson/jenevelle/opfs" @opfs,
+  "hoskinson/jenevelle/proofs" @proofs,
+  "moonbitlang/core/debug",
+  "moonbitlang/core/math",
+}
+
+import {
+  "hoskinson/jenevelle/idb" @idb,
+  "hoskinson/jenevelle/opfs" @opfs,
+  "moonbitlang/core/debug",
+} for "test"

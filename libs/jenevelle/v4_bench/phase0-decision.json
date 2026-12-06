@@ -1,0 +1,179 @@
+{
+  "schema": "jenevelle-v4-phase0-decision/1",
+  "frozen": true,
+  "generated_utc": "2026-12-06T21:07:45.622Z",
+  "git_commit": "88eef0a823407691c1a20fa551b6a4dfcdf6ca2b",
+  "git_tree": "e001d2c33de71f4dc8fe63c4060711f90dbaa78f",
+  "source_digest": "255bf6069ac2076620a8fcde02225b1fad7a5eeb478f4f1e7263bb66fea70530",
+  "evidence_tier": "L0",
+  "fixture_schema": {
+    "w1_hierarchy_10k": {
+      "nodes": 10000,
+      "out_bytes": 640000,
+      "seed": 1462848086,
+      "canonical_frame": 17,
+      "comparator": {
+        "kind": "f32",
+        "abs_tol": 0.0001,
+        "max_ulp_advisory": 64
+      },
+      "fixture_digest": "391c5f77a316897397b240737a451e7e5e3652bc65c621ea8af3d30aa8f719c7"
+    },
+    "w2_skinning_100rigs": {
+      "rigs": 100,
+      "joints_per_rig": 64,
+      "keyframes": 8,
+      "out_bytes": 409600,
+      "seed": 1462913622,
+      "canonical_frame": 23,
+      "comparator": {
+        "kind": "f32",
+        "abs_tol": 0.0001,
+        "max_ulp_advisory": 64
+      },
+      "fixture_digest": "38fe6dfed14e45d8616c288fbc41043317189448d9095a0ff5835870b5a048c8"
+    },
+    "w3_voxel_mesh_64": {
+      "dim": 64,
+      "volume": 262144,
+      "max_quads": 65536,
+      "seed": 1462979158,
+      "canonical_variant": 0,
+      "comparator": {
+        "kind": "u32_exact",
+        "abs_tol": 0,
+        "max_ulp_advisory": 0
+      },
+      "fixture_digest": "a143fb7319777dd13245404744612a33c8ea818df4d0599e4d5cfb4337f47809"
+    },
+    "w4_particles_100k": {
+      "particles": 100000,
+      "out_bytes": 1600000,
+      "seed": 1463044694,
+      "canonical_steps": 5,
+      "comparator": {
+        "kind": "f32",
+        "abs_tol": 0.0001,
+        "max_ulp_advisory": 64
+      },
+      "fixture_digest": "b5c05956ac7c0a4a844977a8b4da307c0e299ccc6d173e612e01b3b462607bf4"
+    }
+  },
+  "staging_and_transport_decision": {
+    "byte_producer": "wasm_gc_exported_linear_memory_slab",
+    "opaque_gc_array_direct_view": "excluded_empirical_checksum_and_type_failure",
+    "linear_wasm_fallback_verified": true,
+    "transport_default": "transfer-backed",
+    "transport_isolated_opt_in": "shared",
+    "shared_precondition": "crossOriginIsolated === true && COOP: same-origin && COEP: require-corp",
+    "view_recreation_on_memory_grow": "mandatory",
+    "upload_batching": "single_host_frame_envelope_multi_destination_writeBuffer"
+  },
+  "kernel_decisions": {
+    "w1_hierarchy_10k": {
+      "workload_id": "w1_hierarchy_10k",
+      "selected_backend": "moonbit_wasm_gc",
+      "fastest_overall_backend": "moonbit_wasm_gc",
+      "fastest_moonbit_backend": "moonbit_wasm_gc",
+      "fallback_to_baseline": false,
+      "eligible": true,
+      "selection_rule": "fastest_eligible_full_frame_p50",
+      "byte_producer": "wasm_gc_exported_linear_memory_slab",
+      "transport_default": "transfer-backed",
+      "transport_isolated_opt_in": "shared",
+      "comparable_cpu_p50_ms": 0.3238,
+      "comparable_pack_p50_ms": 0.0435,
+      "comparable_upload_p50_ms": 0.0076,
+      "comparable_full_frame_p50_ms": 0.3755,
+      "baseline_plain_js_full_frame_p50_ms": 0.6478,
+      "speedup_vs_plain_js": 1.725,
+      "exclusions": []
+    },
+    "w2_skinning_100rigs": {
+      "workload_id": "w2_skinning_100rigs",
+      "selected_backend": "moonbit_wasm_gc",
+      "fastest_overall_backend": "moonbit_wasm_gc",
+      "fastest_moonbit_backend": "moonbit_wasm_gc",
+      "fallback_to_baseline": false,
+      "eligible": true,
+      "selection_rule": "fastest_eligible_full_frame_p50",
+      "byte_producer": "wasm_gc_exported_linear_memory_slab",
+      "transport_default": "transfer-backed",
+      "transport_isolated_opt_in": "shared",
+      "comparable_cpu_p50_ms": 0.235,
+      "comparable_pack_p50_ms": 0.0285,
+      "comparable_upload_p50_ms": 0.0049,
+      "comparable_full_frame_p50_ms": 0.2681,
+      "baseline_plain_js_full_frame_p50_ms": 0.4839,
+      "speedup_vs_plain_js": 1.805,
+      "exclusions": []
+    },
+    "w3_voxel_mesh_64": {
+      "workload_id": "w3_voxel_mesh_64",
+      "selected_backend": "moonbit_wasm_gc",
+      "fastest_overall_backend": "moonbit_wasm_gc",
+      "fastest_moonbit_backend": "moonbit_wasm_gc",
+      "fallback_to_baseline": false,
+      "eligible": true,
+      "selection_rule": "fastest_eligible_full_frame_p50",
+      "byte_producer": "wasm_gc_exported_linear_memory_slab",
+      "transport_default": "transfer-backed",
+      "transport_isolated_opt_in": "shared",
+      "comparable_cpu_p50_ms": 1.4265,
+      "comparable_pack_p50_ms": 0.2299,
+      "comparable_upload_p50_ms": 0.1404,
+      "comparable_full_frame_p50_ms": 1.8003,
+      "baseline_plain_js_full_frame_p50_ms": 2.5163,
+      "speedup_vs_plain_js": 1.398,
+      "exclusions": []
+    },
+    "w4_particles_100k": {
+      "workload_id": "w4_particles_100k",
+      "selected_backend": "moonbit_wasm_gc",
+      "fastest_overall_backend": "moonbit_wasm_gc",
+      "fastest_moonbit_backend": "moonbit_wasm_gc",
+      "fallback_to_baseline": false,
+      "eligible": true,
+      "selection_rule": "fastest_eligible_full_frame_p50",
+      "byte_producer": "wasm_gc_exported_linear_memory_slab",
+      "transport_default": "transfer-backed",
+      "transport_isolated_opt_in": "shared",
+      "comparable_cpu_p50_ms": 0.2611,
+      "comparable_pack_p50_ms": 0.1117,
+      "comparable_upload_p50_ms": 0.0313,
+      "comparable_full_frame_p50_ms": 0.4099,
+      "baseline_plain_js_full_frame_p50_ms": 0.6946,
+      "speedup_vs_plain_js": 1.695,
+      "exclusions": []
+    }
+  },
+  "research_track": {
+    "optional_command_buffer_renderer": "deferred_until_candidate_target_and_v3_compat_established"
+  },
+  "handoff_contracts": {
+    "N02_scene_runtime": {
+      "recommended_target": "moonbit_wasm_gc",
+      "skinning_target": "moonbit_wasm_gc",
+      "simulation_target": "moonbit_wasm_gc",
+      "float_comparator_abs_tol": 0.0001
+    },
+    "N03_frame_and_gpu_runtime": {
+      "byte_producer": "wasm_gc_exported_linear_memory_slab",
+      "transport_default": "transfer-backed",
+      "transport_isolated_opt_in": "shared",
+      "batch_envelope_crossings_per_frame": 1,
+      "recreate_views_on_memory_grow": true,
+      "release_loader_brotli_limit_bytes": 16384
+    },
+    "N04_formal_chain": {
+      "staging_slab_invariants": [
+        "base_off + rel_off + byte_len <= memory_bytes",
+        "4-byte alignment for f32/u32 GPU buffer spans",
+        "view_generation_invalidated_on_memory_grow",
+        "shared_transport_requires_coop_coep_isolation"
+      ]
+    }
+  },
+  "source_results_file": "libs/jenevelle/v4_bench/phase0-bench-results.json",
+  "source_results_sha256": "1baf404b51d7a85aba5ea977cb7615f1355b2cfd8192622fa6e534eb8d34b02e"
+}

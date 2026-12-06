@@ -1,0 +1,72 @@
+{
+  "schema_version": "jenevelle-v4-skill-fixture/1.0.0",
+  "skill_name": "voxel-stylized-anim",
+  "positive": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "hold_step_frames": 2,
+    "voxel_unit_m": 0.0625,
+    "frame_positions_m": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0.0625,
+        0.0625
+      ],
+      [
+        0,
+        0.0625,
+        0.0625
+      ],
+      [
+        0,
+        0.125,
+        0.125
+      ],
+      [
+        0,
+        0.125,
+        0.125
+      ]
+    ]
+  },
+  "negative_control": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "hold_step_frames": 2,
+    "voxel_unit_m": 0.0625,
+    "frame_positions_m": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0.031,
+        0.031
+      ],
+      [
+        0,
+        0.0625,
+        0.0625
+      ],
+      [
+        0,
+        0.0625,
+        0.0625
+      ]
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "schema_version": "jenevelle-v4-skill-fixture/1.0.0",
+  "skill_name": "moonbit-webgpu-engine",
+  "positive": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "active_renderer_generation": 3,
+    "arena_capacity_bytes": 65536,
+    "buffer_spans": [
+      {
+        "destination": "uniform_camera",
+        "offset": 0,
+        "byte_count": 256,
+        "alignment": 256
+      },
+      {
+        "destination": "skin_palettes",
+        "offset": 256,
+        "byte_count": 4096,
+        "alignment": 256
+      }
+    ],
+    "draw_commands": [
+      {
+        "handle_id": "pipe-skin-01",
+        "renderer_generation": 3
+      },
+      {
+        "handle_id": "mesh-walk-01",
+        "renderer_generation": 3
+      }
+    ],
+    "frame_times_ms": [
+      4.2,
+      4.5,
+      4.8,
+      4.3,
+      5.1,
+      4.9,
+      4.6,
+      5.3,
+      4.7,
+      5
+    ]
+  },
+  "negative_control": {
+    "shot_id": "shot-brief-01",
+    "scene_revision": "rev-0001",
+    "clip_id": "walk_cycle_01",
+    "active_renderer_generation": 3,
+    "arena_capacity_bytes": 4096,
+    "buffer_spans": [
+      {
+        "destination": "skin_palettes",
+        "offset": 2048,
+        "byte_count": 2052,
+        "alignment": 4
+      }
+    ],
+    "draw_commands": [
+      {
+        "handle_id": "pipe-skin-old",
+        "renderer_generation": 2
+      }
+    ],
+    "frame_times_ms": [
+      14,
+      18.5,
+      22.1
+    ]
+  }
+}

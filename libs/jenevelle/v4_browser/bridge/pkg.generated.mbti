@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v4_browser/bridge"
+
+// Values
+pub fn get_pinned_revision_sha256() -> String
+
+pub fn get_strict_csp_policy() -> String
+
+pub fn get_tokens_css() -> String
+
+pub fn render_route_html(String, String, String) -> String
+
+pub fn validate_csp_js(String, String) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s SWB4-201|SWB4-202|SWB4-203|SWB4-204|SWB4-205|SWB4-206\n' "$0" >&2
+  exit 64
+fi
+
+req_id="$1"
+case "$req_id" in
+  SWB4-201|SWB4-202|SWB4-203|SWB4-204|SWB4-205|SWB4-206)
+    ;;
+  *)
+    printf 'Unsupported blender-authoring-jobs requirement ID: %s\n' "$req_id" >&2
+    exit 64
+    ;;
+esac
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo_root=$(cd -- "$script_dir/../../../../.." && pwd)
+runner_mjs="$repo_root/tools/jenevelle-v4-blender/jobs/run_job.mjs"
+
+if [[ ! -f "$runner_mjs" ]]; then
+  printf 'Missing Blender job runner: %s\n' "$runner_mjs" >&2
+  exit 69
+fi
+
+exec node "$runner_mjs" check "$req_id"

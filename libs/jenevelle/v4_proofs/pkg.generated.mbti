@@ -1,0 +1,59 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v4_proofs"
+
+// Values
+pub fn v4_accessor_span_fits(Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_accessor_span_fits_typed(Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_backend_select(Int32, Int32) -> Int32
+
+pub fn v4_bin_padding_valid(Int32, Int32) -> Bool
+
+pub fn v4_glb_chunk_fits(Int32, Int32, Int32) -> Bool
+
+pub fn v4_glb_header_valid(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_handle_generation_admit(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_hot_reload_admit(Int32, Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn v4_human_final_approval_valid(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_ik_bound_and_root_motion_valid(Int32, Int32, Int32) -> Bool
+
+pub fn v4_job_settle_valid(Int32, Int32, Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn v4_lease_transition_ok(Int32, Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn v4_meshopt_decompressed_len_valid(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_parent_valid(Int32, Int32, Int32) -> Bool
+
+pub fn v4_publish_cas_valid(Int32, Int32, Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn v4_rational_valid(Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_review_matches(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_rollback_cas_step_valid(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn v4_shared_transport_admit(Int32, Int32, Int32, Int32) -> Int32
+
+pub fn v4_slab_subslice_fits(Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_slice_fits(Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_stage_step_valid(Int32, Int32, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn v4_topo_step_valid(Int32, Int32, Int32) -> Bool
+
+pub fn v4_worker_ticket_admit(Int32, Int32, Int32, Int32, Int32, Int32) -> (Bool, Int32)
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

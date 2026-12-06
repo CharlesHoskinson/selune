@@ -1,0 +1,856 @@
+{
+  "schema_version": "jenevelle-v4-skill-catalog/1.0.0",
+  "criteria_version": "1.0.0",
+  "skill_count": 16,
+  "evidence_vocabulary": [
+    "proved",
+    "passed",
+    "failed",
+    "disproved",
+    "counterexample",
+    "timeout",
+    "unknown",
+    "unsupported",
+    "cancelled",
+    "tool-error"
+  ],
+  "skills": [
+    {
+      "name": "anim-director",
+      "path": "anim-director",
+      "entry": "anim-director/SKILL.md",
+      "criteria_path": "anim-director/references/criteria.json",
+      "rubric_path": "anim-director/references/rubric.md",
+      "script_path": "anim-director/scripts/check.mjs",
+      "fixture_path": "anim-director/assets/fixture.json",
+      "package_digest": "sha256:9ce030b7ed54c31af9abae7dbfc6f74f527d8d8e69163bce9eabcb950fd7904f",
+      "files": {
+        "SKILL.md": "sha256:2ebf4b15182797ad59012785fb3aac03596628fd17d8d07c8f686c8b36778f1b",
+        "assets/fixture.json": "sha256:cf1e9d5513452731f90524a8eab5a7d7d329888fd883fc6fa228d6021a6ab365",
+        "references/criteria.json": "sha256:87d44f941e230631b54868f91798abd52400eca3c59119139e8981dc69cc292b",
+        "references/rubric.md": "sha256:908addc74bc688ef73bdfb9d01d40c1db20a0001b8eb6563b12684edfe3a3f56",
+        "scripts/check.mjs": "sha256:57746478da2d0611abfbc60e4bce8035581d4b0e5b1edd638352e12813cf241d"
+      },
+      "routing": {
+        "primary_triggers": [
+          "shot-planning-beats"
+        ],
+        "supporting_triggers": [
+          "beat-coverage",
+          "director-signoff",
+          "locomotion-gait-cycle"
+        ],
+        "domain": "direction",
+        "stage": "planning",
+        "rank": 10
+      }
+    },
+    {
+      "name": "anim-principles",
+      "path": "anim-principles",
+      "entry": "anim-principles/SKILL.md",
+      "criteria_path": "anim-principles/references/criteria.json",
+      "rubric_path": "anim-principles/references/rubric.md",
+      "script_path": "anim-principles/scripts/check.mjs",
+      "fixture_path": "anim-principles/assets/fixture.json",
+      "package_digest": "sha256:2e256787c355139ba10d4d722a6f7b0c281899ba626eb19b89cb12584f3ef44e",
+      "files": {
+        "SKILL.md": "sha256:24c223fd3fe4b74bc2685778404edfb1f032144e5c265e1db379778d664170ef",
+        "assets/fixture.json": "sha256:591687cd00e92d38433e5d5a7df903a9a19f760fcadf1f5c087c551671419c89",
+        "references/criteria.json": "sha256:2209930b824b2bb71181072f7404762fa207952146ba7847019cd2a539e763a9",
+        "references/rubric.md": "sha256:ab16733e5602fb3eda49c0c8fae262abe9345810ff071ba199d9800bdeac5004",
+        "scripts/check.mjs": "sha256:fd7fea58ab89cb0a791e1b370820b3116bbf9028f9a202b843c87326268065d3"
+      },
+      "routing": {
+        "primary_triggers": [
+          "principles-pose-audit"
+        ],
+        "supporting_triggers": [
+          "pose-quality",
+          "unranked-stylized-motion"
+        ],
+        "domain": "craft-principles",
+        "stage": "review",
+        "rank": 20
+      }
+    },
+    {
+      "name": "anim-spacing-curves",
+      "path": "anim-spacing-curves",
+      "entry": "anim-spacing-curves/SKILL.md",
+      "criteria_path": "anim-spacing-curves/references/criteria.json",
+      "rubric_path": "anim-spacing-curves/references/rubric.md",
+      "script_path": "anim-spacing-curves/scripts/check.mjs",
+      "fixture_path": "anim-spacing-curves/assets/fixture.json",
+      "package_digest": "sha256:05348dec11c1943e675e6607db704c6e54c4c21ff415e9b84f4d0a1eae8dfe14",
+      "files": {
+        "SKILL.md": "sha256:6a3d89a07b7d872936ff22e6d2f39222faf9d2dadeb4091d6b2f2971ef0a1826",
+        "assets/fixture.json": "sha256:383f40007b96d7c44b9e7e3c676464862ac30a505d27bf4307e1bd7213abf762",
+        "references/criteria.json": "sha256:8b87b1a7a53eecb96a6b8c0c776a4841f2d7499c109543a927d6b376f1f212c2",
+        "references/rubric.md": "sha256:05dfd84a190844a1b44417afde850a8e8f3332e69c7e7d559242d265be5d5a7b",
+        "scripts/check.mjs": "sha256:2ff5a5d17c4aafa1eec5c0c0554f8bdc8541989623f97f13bd5cae5b89a78d97"
+      },
+      "routing": {
+        "primary_triggers": [
+          "spacing-curve-analysis"
+        ],
+        "supporting_triggers": [
+          "spacing-curve-fidelity",
+          "key-reduction-check"
+        ],
+        "domain": "curves-and-spacing",
+        "stage": "spline",
+        "rank": 30
+      }
+    },
+    {
+      "name": "anim-blocking-to-polish",
+      "path": "anim-blocking-to-polish",
+      "entry": "anim-blocking-to-polish/SKILL.md",
+      "criteria_path": "anim-blocking-to-polish/references/criteria.json",
+      "rubric_path": "anim-blocking-to-polish/references/rubric.md",
+      "script_path": "anim-blocking-to-polish/scripts/check.mjs",
+      "fixture_path": "anim-blocking-to-polish/assets/fixture.json",
+      "package_digest": "sha256:cdbab247b7c4526a31ecea6ceec5898d60fdd5ce9b0c82fbab292db25cc1b67d",
+      "files": {
+        "SKILL.md": "sha256:a9c68badabf5ef3f3739411b831d6890571aa83086b26f5349cc3a6bba870e93",
+        "assets/fixture.json": "sha256:f49967630d9646cf3e9d1a1cdc14463061c7953216f5bff387ff4d16f6382adc",
+        "references/criteria.json": "sha256:43d834d7043d546329b4d807c8cd1ac5233a5579eb7eca0c20fef02b909d59bb",
+        "references/rubric.md": "sha256:58d5206f45d763c4521a43e44faae9ded2ef0e1e2546172aea2ce869c4e06e1d",
+        "scripts/check.mjs": "sha256:778d294522f4b3713162f92dbb6d79d703aeb51013aec2928394b507781872bb"
+      },
+      "routing": {
+        "primary_triggers": [
+          "stage-gate-progression"
+        ],
+        "supporting_triggers": [
+          "blocking-to-polish-gates",
+          "checkpoint-audit"
+        ],
+        "domain": "workflow-gates",
+        "stage": "polish",
+        "rank": 40
+      }
+    },
+    {
+      "name": "anim-locomotion",
+      "path": "anim-locomotion",
+      "entry": "anim-locomotion/SKILL.md",
+      "criteria_path": "anim-locomotion/references/criteria.json",
+      "rubric_path": "anim-locomotion/references/rubric.md",
+      "script_path": "anim-locomotion/scripts/check.mjs",
+      "fixture_path": "anim-locomotion/assets/fixture.json",
+      "package_digest": "sha256:3c195524e1009c7f4026295dd07f83edccd73da98a6db032290b505df0eda2d0",
+      "files": {
+        "SKILL.md": "sha256:2b9eb49906e22404f510c79f4a6793a9bb434a92cefb6cce74c224ad367ab9de",
+        "assets/fixture.json": "sha256:9cef0394ff03b17f71fdfdd56da9b105a9446ce423bdbbfb3319bc0f76c29272",
+        "references/criteria.json": "sha256:0a8d9ecf2fe428f4df7d13e5839c58119d9d2477fce1bf2480f6069f4fa7c989",
+        "references/rubric.md": "sha256:2effeb1fe64d8639ac1442418a44d93206df386e09aae3260a7f8ff3156ba643",
+        "scripts/check.mjs": "sha256:ad85c8d9e51535116f2f51b0dc2c9fc65d81a6a5f32e2f3eefa001e3fc8f96ae"
+      },
+      "routing": {
+        "primary_triggers": [
+          "locomotion-gait-cycle"
+        ],
+        "supporting_triggers": [
+          "walk-cycle",
+          "gait-check"
+        ],
+        "domain": "locomotion",
+        "stage": "polish",
+        "rank": 15
+      }
+    },
+    {
+      "name": "anim-secondary-physics",
+      "path": "anim-secondary-physics",
+      "entry": "anim-secondary-physics/SKILL.md",
+      "criteria_path": "anim-secondary-physics/references/criteria.json",
+      "rubric_path": "anim-secondary-physics/references/rubric.md",
+      "script_path": "anim-secondary-physics/scripts/check.mjs",
+      "fixture_path": "anim-secondary-physics/assets/fixture.json",
+      "package_digest": "sha256:96ac22b2885286152483f7b1429e5416d210ccde4cdd3a7a82f5f9467d618236",
+      "files": {
+        "SKILL.md": "sha256:2b972f6649afc51826304c537af167f0910ea90b6a16790a42028b348f8a5b55",
+        "assets/fixture.json": "sha256:c0e20f2e41111babaf61c2796ad793067602393d6d67c866f71da516ad2a6080",
+        "references/criteria.json": "sha256:6a1b75bae66035a6fd600184f8ea5b7eae0b985083bcf333e3342f25a0a6f683",
+        "references/rubric.md": "sha256:82cf32396d5585849db07df604e246dd03d0a2dab318211c98301e5233fcbdc1",
+        "scripts/check.mjs": "sha256:bb5eb7739bf56bb95f3bcd4600d4fb7ed53eccdaf92da1e249437d366163a7b0"
+      },
+      "routing": {
+        "primary_triggers": [
+          "secondary-spring-physics"
+        ],
+        "supporting_triggers": [
+          "cloth-verlet-check",
+          "overlap-dynamics"
+        ],
+        "domain": "secondary-physics",
+        "stage": "polish",
+        "rank": 50
+      }
+    },
+    {
+      "name": "anim-camera-cinematography",
+      "path": "anim-camera-cinematography",
+      "entry": "anim-camera-cinematography/SKILL.md",
+      "criteria_path": "anim-camera-cinematography/references/criteria.json",
+      "rubric_path": "anim-camera-cinematography/references/rubric.md",
+      "script_path": "anim-camera-cinematography/scripts/check.mjs",
+      "fixture_path": "anim-camera-cinematography/assets/fixture.json",
+      "package_digest": "sha256:ffdd25a6bac4f1fe9bbf8b367a8e2c7c178529a9c6f69632c247a333104deb24",
+      "files": {
+        "SKILL.md": "sha256:37e4391c983d8ccf78d085dcacd04f29cc951f4b6657afe3acebefdcd0cbd537",
+        "assets/fixture.json": "sha256:00402cf0942d3de499b1ef2cb3a06e6dd8df19f9cdde97ec69768cdbea1187d7",
+        "references/criteria.json": "sha256:4bc864498180b084766e3aca94b6bf63ceaa24bdaa8391fc6a212329c936c140",
+        "references/rubric.md": "sha256:2b5132716030edf4bf68740b117e40491fc106373e4fe8c3df256da0f484843d",
+        "scripts/check.mjs": "sha256:47c5c4fcfe2f0657be40345d0d77eded495ef39f6c78120eacde35d1741a1156"
+      },
+      "routing": {
+        "primary_triggers": [
+          "camera-cinematography"
+        ],
+        "supporting_triggers": [
+          "camera-framing-continuity",
+          "camera-constraint"
+        ],
+        "domain": "cinematography",
+        "stage": "review",
+        "rank": 25
+      }
+    },
+    {
+      "name": "anim-lighting-lookdev",
+      "path": "anim-lighting-lookdev",
+      "entry": "anim-lighting-lookdev/SKILL.md",
+      "criteria_path": "anim-lighting-lookdev/references/criteria.json",
+      "rubric_path": "anim-lighting-lookdev/references/rubric.md",
+      "script_path": "anim-lighting-lookdev/scripts/check.mjs",
+      "fixture_path": "anim-lighting-lookdev/assets/fixture.json",
+      "package_digest": "sha256:da7072fce651fe1f1c43dfcb7a222f9efb38729a90f8745029c056f386599a87",
+      "files": {
+        "SKILL.md": "sha256:c0500ddbf2ac80d0e69755cff220a374088ebb9fa0b5fa8ff4b58c47b20b93f7",
+        "assets/fixture.json": "sha256:df557d8298054062d4cc13a008166d6fd83e3f63d49fe8e1d098b12f58ad07a8",
+        "references/criteria.json": "sha256:99e4febec2628e9572a3cbf425c5251dd6bc15827ccdb633ee8d621d85744d08",
+        "references/rubric.md": "sha256:ab4a584a35bf3c189dcbebb8f741a3d166195226fb328bc58e912e160ff7fc7b",
+        "scripts/check.mjs": "sha256:0c8fd05bcc0a28c0fe8a0c343d717359e8d3e6529c8d7bb11dc419b10aa82f63"
+      },
+      "routing": {
+        "primary_triggers": [
+          "lighting-lookdev-review"
+        ],
+        "supporting_triggers": [
+          "value-map-check",
+          "silhouette-parity"
+        ],
+        "domain": "lookdev",
+        "stage": "review",
+        "rank": 60
+      }
+    },
+    {
+      "name": "rig-and-skin",
+      "path": "rig-and-skin",
+      "entry": "rig-and-skin/SKILL.md",
+      "criteria_path": "rig-and-skin/references/criteria.json",
+      "rubric_path": "rig-and-skin/references/rubric.md",
+      "script_path": "rig-and-skin/scripts/check.mjs",
+      "fixture_path": "rig-and-skin/assets/fixture.json",
+      "package_digest": "sha256:042b9f4823b907bb79193b8e4505fe253fa84d58e0c50e6f23895c1a54324aaa",
+      "files": {
+        "SKILL.md": "sha256:40827c6b4f0b0ce2f000d24daa172348537ebac491044374dcf16587e958f523",
+        "assets/fixture.json": "sha256:19c1c9712257e8b303012957e8c0b93dbba4e0b5a4f277eb1ee3faf0a19e883b",
+        "references/criteria.json": "sha256:721ab9531f5a4cff839a1f8818b99dce7ee434aa50749ef322750d12b13a601b",
+        "references/rubric.md": "sha256:b04ca018e88c1b185e6462230f97a9d5628406ada80ae0fc361b92a46b729e6b",
+        "scripts/check.mjs": "sha256:fcc797fef802549bfba85fb8e14e4fe21bb247b1f4a70ddd2e786c1927a40d54"
+      },
+      "routing": {
+        "primary_triggers": [
+          "rig-skin-validation"
+        ],
+        "supporting_triggers": [
+          "auto-rigging",
+          "skin-weights-check"
+        ],
+        "domain": "rigging",
+        "stage": "asset-prep",
+        "rank": 12
+      }
+    },
+    {
+      "name": "mocap-cleanup-retarget",
+      "path": "mocap-cleanup-retarget",
+      "entry": "mocap-cleanup-retarget/SKILL.md",
+      "criteria_path": "mocap-cleanup-retarget/references/criteria.json",
+      "rubric_path": "mocap-cleanup-retarget/references/rubric.md",
+      "script_path": "mocap-cleanup-retarget/scripts/check.mjs",
+      "fixture_path": "mocap-cleanup-retarget/assets/fixture.json",
+      "package_digest": "sha256:78efd46c57a7e19ed225142051b995ef25e805dbdf3459d20364132cb309a74f",
+      "files": {
+        "SKILL.md": "sha256:bda90b5f516c06c210a0bedde3fde654678dfb7efe539e6f8533a4e331bf083d",
+        "assets/fixture.json": "sha256:544adea0c5f637ccd98109f2e5a660b1bdf9a6792b706b6fb1bfee04ba7a504b",
+        "references/criteria.json": "sha256:d3c74e63025ea0cc0ed0b7537ccee2294dcee969ccf7b9064e2b7696a9625792",
+        "references/rubric.md": "sha256:3a254555152d672fcb2b7f606ab00265f9d0b30fb612757c11c99c0e0f99f3b3",
+        "scripts/check.mjs": "sha256:8dcc4f864f09fe0ea08848bcca7be1425bfe1187a099b062ef090519a642983a"
+      },
+      "routing": {
+        "primary_triggers": [
+          "mocap-cleanup-retarget"
+        ],
+        "supporting_triggers": [
+          "motion-interchange",
+          "motion-capture-cleaning"
+        ],
+        "domain": "mocap-retarget",
+        "stage": "cleanup",
+        "rank": 35
+      }
+    },
+    {
+      "name": "facial-lipsync",
+      "path": "facial-lipsync",
+      "entry": "facial-lipsync/SKILL.md",
+      "criteria_path": "facial-lipsync/references/criteria.json",
+      "rubric_path": "facial-lipsync/references/rubric.md",
+      "script_path": "facial-lipsync/scripts/check.mjs",
+      "fixture_path": "facial-lipsync/assets/fixture.json",
+      "package_digest": "sha256:5383048cd9da58198566e1ec6dc2b480294074532582b901da5b007ee50c9c91",
+      "files": {
+        "SKILL.md": "sha256:68b24e8394468f699ae04b4b4095f74a5e1ee5f38926c08be79c79d47eb5dee0",
+        "assets/fixture.json": "sha256:7fdd948ff8bb7d16deb3c4b424a5e9f4040142d651df80b11f18f6f31ee2ea61",
+        "references/criteria.json": "sha256:53203a5208da58058412845b7906b6d79e77b9fa693ab24a57b2809e30e2e8f5",
+        "references/rubric.md": "sha256:59b247f6ef23f846124c78e13ff3567f192d1ea123c137477f3b31141726cade",
+        "scripts/check.mjs": "sha256:fd085d8f9d06905fd7b5bf6f3815c9b54b94192b60a03d741a99b9cd6aca9359"
+      },
+      "routing": {
+        "primary_triggers": [
+          "facial-lipsync-timing"
+        ],
+        "supporting_triggers": [
+          "viseme-sync",
+          "morph-target-speech"
+        ],
+        "domain": "facial",
+        "stage": "polish",
+        "rank": 55
+      }
+    },
+    {
+      "name": "voxel-stylized-anim",
+      "path": "voxel-stylized-anim",
+      "entry": "voxel-stylized-anim/SKILL.md",
+      "criteria_path": "voxel-stylized-anim/references/criteria.json",
+      "rubric_path": "voxel-stylized-anim/references/rubric.md",
+      "script_path": "voxel-stylized-anim/scripts/check.mjs",
+      "fixture_path": "voxel-stylized-anim/assets/fixture.json",
+      "package_digest": "sha256:d8689451517208609f9ff4d81fd88ee73a408ca3cef98d8210254a5516d20264",
+      "files": {
+        "SKILL.md": "sha256:2e275e0b1706fe6999b14c72c6f937b44b176f669db88ea2192ad548492c37c0",
+        "assets/fixture.json": "sha256:565de75382476a36c771ae5653ea210c48bb77286f8fd585b8cddee41bf15dd2",
+        "references/criteria.json": "sha256:f73d125d42082bf9922817a3f6b0a2429f1c633000d649a8b5bc600233358d74",
+        "references/rubric.md": "sha256:a492850e5daad0f98eeeb8a318df06ea22ae154c0332c3758a3e71a9abc7a956",
+        "scripts/check.mjs": "sha256:f4c6fde10357b6af4cacfb9faac429663e4b4d17f3aa2fa77044ce024fdc0943"
+      },
+      "routing": {
+        "primary_triggers": [
+          "voxel-stylized-bake"
+        ],
+        "supporting_triggers": [
+          "stepped-holds",
+          "unranked-stylized-motion"
+        ],
+        "domain": "stylized-voxel",
+        "stage": "bake",
+        "rank": 20
+      }
+    },
+    {
+      "name": "vfx-particles-tsl",
+      "path": "vfx-particles-tsl",
+      "entry": "vfx-particles-tsl/SKILL.md",
+      "criteria_path": "vfx-particles-tsl/references/criteria.json",
+      "rubric_path": "vfx-particles-tsl/references/rubric.md",
+      "script_path": "vfx-particles-tsl/scripts/check.mjs",
+      "fixture_path": "vfx-particles-tsl/assets/fixture.json",
+      "package_digest": "sha256:79fd20f67b827218906412efe9d7a6da75fbed27817c1b5ea64cd5028402bfc1",
+      "files": {
+        "SKILL.md": "sha256:e2a6cef0931e22d54bcef20df9628fa77843cfe1a3bb375f33f21aedd39c7bc5",
+        "assets/fixture.json": "sha256:6d256fc78613ed81569d69c80047d55a8a907a4a0bcdf3860bdec477e1aa7e9f",
+        "references/criteria.json": "sha256:455d6b47893c3d3fb054df1399053f71ae4fa01c6f38c6493abc21f22dbb0f98",
+        "references/rubric.md": "sha256:bead39ed94134ce7be55ad4866e1b973480df50d8135a4cfe5322532bc20f68b",
+        "scripts/check.mjs": "sha256:7699148ba6a658a0a23c78d15604a747b9548b26158c089d7dc04e6541b2d954"
+      },
+      "routing": {
+        "primary_triggers": [
+          "vfx-particles-vat"
+        ],
+        "supporting_triggers": [
+          "shader-timing-check",
+          "vat-replay"
+        ],
+        "domain": "vfx-shaders",
+        "stage": "polish",
+        "rank": 65
+      }
+    },
+    {
+      "name": "blender-pipeline",
+      "path": "blender-pipeline",
+      "entry": "blender-pipeline/SKILL.md",
+      "criteria_path": "blender-pipeline/references/criteria.json",
+      "rubric_path": "blender-pipeline/references/rubric.md",
+      "script_path": "blender-pipeline/scripts/check.mjs",
+      "fixture_path": "blender-pipeline/assets/fixture.json",
+      "package_digest": "sha256:321aa606dd53253fecc9f7554e3957318430c28ec11c3780dd91663a36433c02",
+      "files": {
+        "SKILL.md": "sha256:781405d424b01d92e5a8729b54e7e34da90ed1abc7a9f05f943cd20caf0fb580",
+        "assets/fixture.json": "sha256:1a03443efb6bd45fbd9256a896a90bb9025475a0df83c54c6597baf804df2f72",
+        "references/criteria.json": "sha256:d7d11b9c4c09185e0fe6d64c57096fba3f6c371d2c5c973af363841dfaf900d7",
+        "references/rubric.md": "sha256:0dbd0c8868e968ca52d0c496663716fff51a38c60f5c3a70158a1abcddc854bf",
+        "scripts/check.mjs": "sha256:9596df2ee3114ea1a54b59ddf61350137aa210a8987796aa85e18083f9e7e03c"
+      },
+      "routing": {
+        "primary_triggers": [
+          "blender-headless-export"
+        ],
+        "supporting_triggers": [
+          "blender-reimport-parity",
+          "glb-export-check"
+        ],
+        "domain": "blender-export",
+        "stage": "export",
+        "rank": 45
+      }
+    },
+    {
+      "name": "web-runtime-capture",
+      "path": "web-runtime-capture",
+      "entry": "web-runtime-capture/SKILL.md",
+      "criteria_path": "web-runtime-capture/references/criteria.json",
+      "rubric_path": "web-runtime-capture/references/rubric.md",
+      "script_path": "web-runtime-capture/scripts/check.mjs",
+      "fixture_path": "web-runtime-capture/assets/fixture.json",
+      "package_digest": "sha256:497c39af0e31c5cc45896384561734e7553595f1dfee97cde680961d1da37282",
+      "files": {
+        "SKILL.md": "sha256:a41c70ec627cebd65df1d73318bb92083f3a811878a905527073435d620442b7",
+        "assets/fixture.json": "sha256:5fcd36a6f7fa3e62139eb87fa3636f086c742fc7f9eeabde77073ecbf08dc4ef",
+        "references/criteria.json": "sha256:7a5ccaee479ff88562f0f54da6cfb65ea8121eb7880c6187257e25f20ae22183",
+        "references/rubric.md": "sha256:5864cf3b09c7f010dbf42c7c6469ffddabb131f43ab2848fbf18f056a0ed7303",
+        "scripts/check.mjs": "sha256:45d6dd31a989e6fecb19c16161a813de37dba514ae2a26388226789a1ba70b03"
+      },
+      "routing": {
+        "primary_triggers": [
+          "browser-capture-review"
+        ],
+        "supporting_triggers": [
+          "browser-capture-sheet",
+          "contact-sheet"
+        ],
+        "domain": "capture-review",
+        "stage": "review",
+        "rank": 50
+      }
+    },
+    {
+      "name": "moonbit-webgpu-engine",
+      "path": "moonbit-webgpu-engine",
+      "entry": "moonbit-webgpu-engine/SKILL.md",
+      "criteria_path": "moonbit-webgpu-engine/references/criteria.json",
+      "rubric_path": "moonbit-webgpu-engine/references/rubric.md",
+      "script_path": "moonbit-webgpu-engine/scripts/check.mjs",
+      "fixture_path": "moonbit-webgpu-engine/assets/fixture.json",
+      "package_digest": "sha256:70d4f9bf2f82a938b27a294a4adba0ef1701f5d887798df88b42425dac9bdb45",
+      "files": {
+        "SKILL.md": "sha256:0d35b7be9be91f23934f6fcd8f2aa8c31d235095a2e7fdd6492668049f4b5828",
+        "assets/fixture.json": "sha256:febf46436bbe0de7ae241f42bbf026388ca4aebd2f4f188c362ad408624685cf",
+        "references/criteria.json": "sha256:c753b488ffe024eeab749809bf464f944e3071168fc4410ce7fb0c52379d014e",
+        "references/rubric.md": "sha256:ac8d1fe95df2635547ae505e83119d5b13ba007094e8186d35c3b185d71a0450",
+        "scripts/check.mjs": "sha256:4a524fcf3f2885b2d91d1d87145ab00b06cabd086d238f9437e93a42e406e8e8"
+      },
+      "routing": {
+        "primary_triggers": [
+          "moonbit-engine-bench"
+        ],
+        "supporting_triggers": [
+          "command-buffer-layout",
+          "webgpu-benchmark"
+        ],
+        "domain": "engine-runtime",
+        "stage": "benchmark",
+        "rank": 70
+      }
+    }
+  ],
+  "route_table": {
+    "primary_routes": {
+      "shot-planning-beats": {
+        "primary_skill": "anim-director",
+        "rank": 10,
+        "default_supporting": []
+      },
+      "principles-pose-audit": {
+        "primary_skill": "anim-principles",
+        "rank": 20,
+        "default_supporting": []
+      },
+      "spacing-curve-analysis": {
+        "primary_skill": "anim-spacing-curves",
+        "rank": 30,
+        "default_supporting": []
+      },
+      "stage-gate-progression": {
+        "primary_skill": "anim-blocking-to-polish",
+        "rank": 40,
+        "default_supporting": []
+      },
+      "locomotion-gait-cycle": {
+        "primary_skill": "anim-locomotion",
+        "rank": 15,
+        "default_supporting": [
+          "anim-director"
+        ]
+      },
+      "secondary-spring-physics": {
+        "primary_skill": "anim-secondary-physics",
+        "rank": 50,
+        "default_supporting": []
+      },
+      "camera-cinematography": {
+        "primary_skill": "anim-camera-cinematography",
+        "rank": 25,
+        "default_supporting": []
+      },
+      "lighting-lookdev-review": {
+        "primary_skill": "anim-lighting-lookdev",
+        "rank": 60,
+        "default_supporting": []
+      },
+      "rig-skin-validation": {
+        "primary_skill": "rig-and-skin",
+        "rank": 12,
+        "default_supporting": []
+      },
+      "mocap-cleanup-retarget": {
+        "primary_skill": "mocap-cleanup-retarget",
+        "rank": 35,
+        "default_supporting": []
+      },
+      "facial-lipsync-timing": {
+        "primary_skill": "facial-lipsync",
+        "rank": 55,
+        "default_supporting": []
+      },
+      "voxel-stylized-bake": {
+        "primary_skill": "voxel-stylized-anim",
+        "rank": 20,
+        "default_supporting": []
+      },
+      "vfx-particles-vat": {
+        "primary_skill": "vfx-particles-tsl",
+        "rank": 65,
+        "default_supporting": []
+      },
+      "blender-headless-export": {
+        "primary_skill": "blender-pipeline",
+        "rank": 45,
+        "default_supporting": []
+      },
+      "browser-capture-review": {
+        "primary_skill": "web-runtime-capture",
+        "rank": 50,
+        "default_supporting": []
+      },
+      "moonbit-engine-bench": {
+        "primary_skill": "moonbit-webgpu-engine",
+        "rank": 70,
+        "default_supporting": []
+      }
+    },
+    "constraint_routes": {
+      "beat-coverage": "anim-director",
+      "director-signoff": "anim-director",
+      "pose-quality": "anim-principles",
+      "spacing-curve-fidelity": "anim-spacing-curves",
+      "key-reduction-check": "anim-spacing-curves",
+      "blocking-to-polish-gates": "anim-blocking-to-polish",
+      "checkpoint-audit": "anim-blocking-to-polish",
+      "walk-cycle": "anim-locomotion",
+      "gait-check": "anim-locomotion",
+      "cloth-verlet-check": "anim-secondary-physics",
+      "overlap-dynamics": "anim-secondary-physics",
+      "camera-framing-continuity": "anim-camera-cinematography",
+      "camera-constraint": "anim-camera-cinematography",
+      "value-map-check": "anim-lighting-lookdev",
+      "silhouette-parity": "anim-lighting-lookdev",
+      "auto-rigging": "rig-and-skin",
+      "skin-weights-check": "rig-and-skin",
+      "motion-interchange": "mocap-cleanup-retarget",
+      "motion-capture-cleaning": "mocap-cleanup-retarget",
+      "viseme-sync": "facial-lipsync",
+      "morph-target-speech": "facial-lipsync",
+      "stepped-holds": "voxel-stylized-anim",
+      "shader-timing-check": "vfx-particles-tsl",
+      "vat-replay": "vfx-particles-tsl",
+      "blender-reimport-parity": "blender-pipeline",
+      "glb-export-check": "blender-pipeline",
+      "browser-capture-sheet": "web-runtime-capture",
+      "contact-sheet": "web-runtime-capture",
+      "command-buffer-layout": "moonbit-webgpu-engine",
+      "webgpu-benchmark": "moonbit-webgpu-engine"
+    },
+    "tag_routes": {
+      "beat-coverage": [
+        {
+          "skill": "anim-director",
+          "rank": 10
+        }
+      ],
+      "director-signoff": [
+        {
+          "skill": "anim-director",
+          "rank": 10
+        }
+      ],
+      "locomotion-gait-cycle": [
+        {
+          "skill": "anim-director",
+          "rank": 10
+        }
+      ],
+      "pose-quality": [
+        {
+          "skill": "anim-principles",
+          "rank": 20
+        }
+      ],
+      "unranked-stylized-motion": [
+        {
+          "skill": "anim-principles",
+          "rank": 20
+        },
+        {
+          "skill": "voxel-stylized-anim",
+          "rank": 20
+        }
+      ],
+      "spacing-curve-fidelity": [
+        {
+          "skill": "anim-spacing-curves",
+          "rank": 30
+        }
+      ],
+      "key-reduction-check": [
+        {
+          "skill": "anim-spacing-curves",
+          "rank": 30
+        }
+      ],
+      "blocking-to-polish-gates": [
+        {
+          "skill": "anim-blocking-to-polish",
+          "rank": 40
+        }
+      ],
+      "checkpoint-audit": [
+        {
+          "skill": "anim-blocking-to-polish",
+          "rank": 40
+        }
+      ],
+      "walk-cycle": [
+        {
+          "skill": "anim-locomotion",
+          "rank": 15
+        }
+      ],
+      "gait-check": [
+        {
+          "skill": "anim-locomotion",
+          "rank": 15
+        }
+      ],
+      "cloth-verlet-check": [
+        {
+          "skill": "anim-secondary-physics",
+          "rank": 50
+        }
+      ],
+      "overlap-dynamics": [
+        {
+          "skill": "anim-secondary-physics",
+          "rank": 50
+        }
+      ],
+      "camera-framing-continuity": [
+        {
+          "skill": "anim-camera-cinematography",
+          "rank": 25
+        }
+      ],
+      "camera-constraint": [
+        {
+          "skill": "anim-camera-cinematography",
+          "rank": 25
+        }
+      ],
+      "value-map-check": [
+        {
+          "skill": "anim-lighting-lookdev",
+          "rank": 60
+        }
+      ],
+      "silhouette-parity": [
+        {
+          "skill": "anim-lighting-lookdev",
+          "rank": 60
+        }
+      ],
+      "auto-rigging": [
+        {
+          "skill": "rig-and-skin",
+          "rank": 12
+        }
+      ],
+      "skin-weights-check": [
+        {
+          "skill": "rig-and-skin",
+          "rank": 12
+        }
+      ],
+      "motion-interchange": [
+        {
+          "skill": "mocap-cleanup-retarget",
+          "rank": 35
+        }
+      ],
+      "motion-capture-cleaning": [
+        {
+          "skill": "mocap-cleanup-retarget",
+          "rank": 35
+        }
+      ],
+      "viseme-sync": [
+        {
+          "skill": "facial-lipsync",
+          "rank": 55
+        }
+      ],
+      "morph-target-speech": [
+        {
+          "skill": "facial-lipsync",
+          "rank": 55
+        }
+      ],
+      "stepped-holds": [
+        {
+          "skill": "voxel-stylized-anim",
+          "rank": 20
+        }
+      ],
+      "shader-timing-check": [
+        {
+          "skill": "vfx-particles-tsl",
+          "rank": 65
+        }
+      ],
+      "vat-replay": [
+        {
+          "skill": "vfx-particles-tsl",
+          "rank": 65
+        }
+      ],
+      "blender-reimport-parity": [
+        {
+          "skill": "blender-pipeline",
+          "rank": 45
+        }
+      ],
+      "glb-export-check": [
+        {
+          "skill": "blender-pipeline",
+          "rank": 45
+        }
+      ],
+      "browser-capture-sheet": [
+        {
+          "skill": "web-runtime-capture",
+          "rank": 50
+        }
+      ],
+      "contact-sheet": [
+        {
+          "skill": "web-runtime-capture",
+          "rank": 50
+        }
+      ],
+      "command-buffer-layout": [
+        {
+          "skill": "moonbit-webgpu-engine",
+          "rank": 70
+        }
+      ],
+      "webgpu-benchmark": [
+        {
+          "skill": "moonbit-webgpu-engine",
+          "rank": 70
+        }
+      ]
+    }
+  },
+  "optional_providers": {
+    "interchange_schema": "jenevelle-v4-interchange-clip/1.0.0",
+    "profiles": {
+      "local-normalized-mocap-stub": {
+        "optional": true,
+        "enabled": true,
+        "adapter_profile": "local-interchange-stub/1.0.0",
+        "capability": "motion-interchange",
+        "fixture_path": "fixtures/provider-interchange-fixture.json",
+        "output_schema": "jenevelle-v4-interchange-clip/1.0.0",
+        "local_fallback_skill": "mocap-cleanup-retarget"
+      },
+      "external-cloud-autorig-v1": {
+        "optional": true,
+        "enabled": false,
+        "adapter_profile": null,
+        "capability": "auto-rigging",
+        "fixture_path": null,
+        "output_schema": "jenevelle-v4-interchange-clip/1.0.0",
+        "local_fallback_skill": "rig-and-skin",
+        "unavailable_reason": "External cloud rigging service has no configured local adapter profile."
+      },
+      "external-cloud-mocap-v1": {
+        "optional": true,
+        "enabled": false,
+        "adapter_profile": null,
+        "capability": "motion-capture-cleaning",
+        "fixture_path": null,
+        "output_schema": "jenevelle-v4-interchange-clip/1.0.0",
+        "local_fallback_skill": "mocap-cleanup-retarget",
+        "unavailable_reason": "External cloud mocap cleanup service has no configured local adapter profile."
+      }
+    }
+  },
+  "fixtures": {
+    "shot-brief-01": {
+      "path": "fixtures/shot-brief-01.json",
+      "frozen": true,
+      "sha256": "8a635dbe5ad738eef9ec87677f3d0cf4b9d328732b961b8ed92c01e2867eebaf"
+    },
+    "provider-interchange-fixture": {
+      "path": "fixtures/provider-interchange-fixture.json",
+      "frozen": false,
+      "sha256": "63fe4519da9f4e406b97ea6298ff24f8b8af97406a48f912dd9e713b934c89b8"
+    },
+    "route-negative-controls": {
+      "path": "fixtures/route-negative-controls.json",
+      "frozen": false,
+      "sha256": "f0b316b85d1bb81ce49e0e422ccaf8f342a56487cd3716e69808286e27a7f428"
+    },
+    "ten-second-review-01": {
+      "path": "fixtures/ten-second-review-01.json",
+      "frozen": false,
+      "sha256": "809fa03c151ed4ce1b452added8efef0a7c833756cb1410673694aad9eeae1c5"
+    }
+  }
+}
