@@ -1,0 +1,213 @@
+{
+  "ok": true,
+  "mode": "evaluator+live",
+  "totalMutants": 10,
+  "killedCount": 10,
+  "liveMutantsTotal": 6,
+  "liveMutantsKilled": 6,
+  "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+  "mutantsSha256": "066cad5b28dbef5decf5a714094f1bdc24896369995ca79ba16c263ca6db7332",
+  "timestamp": "2026-12-06T05:05:35.775Z",
+  "results": {
+    "M01_SC3-VIS-001": {
+      "gate": "SC3-VIS-001",
+      "killed": true,
+      "baselineOk": true,
+      "flatRgbFailed": true,
+      "stripes1DFailed": true,
+      "dither4ColorFailed": true,
+      "packedShaderValid": true,
+      "splitShaderRejected": true,
+      "metrics": {
+        "good": {
+          "ok": true,
+          "globalDistinctColors": 867,
+          "patchMeanLumaStdDev": 17.619
+        },
+        "dither4Color": {
+          "ok": false,
+          "globalDistinctColors": 4,
+          "lag2": 1
+        }
+      }
+    },
+    "M02_SC3-VIS-002": {
+      "gate": "SC3-VIS-002",
+      "killed": true,
+      "baseline": {
+        "ok": true,
+        "belowHorizonSkyRatio": 0,
+        "midHorizonFlatRatio": 0,
+        "dominantFlatLowerRatio": 0,
+        "texturedSilhouetteCols": 16,
+        "totalSilhouetteCols": 16
+      },
+      "offHueCliffFailed": true,
+      "purpleLowerVoidFailed": true,
+      "bareIslandHorizonFailed": true
+    },
+    "M03_SC3-VIS-003": {
+      "gate": "SC3-VIS-003",
+      "killed": true,
+      "baselineOk": true,
+      "emissiveOnlyPondFailed": true,
+      "noWater3StripFailed": true,
+      "missingShrineFailed": true
+    },
+    "M04_SC3-VIS-004": {
+      "gate": "SC3-VIS-004",
+      "killed": true,
+      "baselineOk": true,
+      "flat2ColorFailed": true,
+      "flat4ShadeRectFailed": true,
+      "rotated90Failed": true,
+      "metrics": {
+        "rGood": {
+          "ok": true,
+          "maskFillRatio": 0.7868,
+          "topEdgeSpanPx": 29,
+          "faceShadeContrast": 22.97,
+          "seamStdDev": 11.362
+        },
+        "rFlat4": {
+          "ok": false,
+          "maskFillRatio": 1,
+          "topEdgeSpanPx": 0,
+          "cube3dGeometryOk": false
+        }
+      }
+    },
+    "M05_SC3-VIS-005": {
+      "gate": "SC3-VIS-005",
+      "killed": true,
+      "baselineOk": true,
+      "emptyHudFailed": true,
+      "singleHudFailed": true,
+      "unrelatedHudIdsFailed": true,
+      "missingRequiredHudFailed": true,
+      "ghostOrbFailed": true,
+      "hudOverlapFailed": true,
+      "giantRadiusFailed": true,
+      "tinySpeckFailed": true,
+      "missingSecondOrbFailed": true,
+      "pixelCorroboratorVerified": true
+    },
+    "M06_SC3-VIS-006": {
+      "gate": "SC3-VIS-006",
+      "killed": true,
+      "baselineOk": true,
+      "scrollableReachableAllowed": true,
+      "hiddenControlFailed": true,
+      "occludedControlFailed": true,
+      "shortenedControlSetFailed": true,
+      "missingControlIdFailed": true,
+      "unscrollableOverflowFailed": true
+    },
+    "M07_SC3-VIS-007": {
+      "gate": "SC3-VIS-007",
+      "killed": true,
+      "baselineOk": true,
+      "floatingCreatureFailed": true,
+      "untrackedCreatureIdFailed": true,
+      "frozenCreaturesFailed": true,
+      "silentWalkFailed": true,
+      "missingGlErrorFailed": true,
+      "invisibleDropFailed": true,
+      "missingDropIdFailed": true,
+      "unicodeVitalsFailed": true,
+      "missing12SurfacesFailed": true
+    },
+    "M08_SC3-VIS-008": {
+      "gate": "SC3-VIS-008",
+      "killed": true,
+      "baselineOk": true,
+      "emptyShaFailed": true,
+      "urlStrictRejected": true,
+      "unknownFlagRejected": true
+    },
+    "M09_SC3-VIS-009": {
+      "gate": "SC3-VIS-009",
+      "killed": true,
+      "baselineOk": true,
+      "allocLeakFailed": true,
+      "missingAllocFailed": true,
+      "shortBenchFailed": true,
+      "missingBenchFailed": true,
+      "clippedBenchBoxFailed": true,
+      "panelFpsMismatchFailed": true,
+      "missingPanelFpsFailed": true,
+      "missingCompletedFieldsFailed": true
+    },
+    "M10_SC3-VIS-010": {
+      "gate": "SC3-VIS-010",
+      "killed": true,
+      "baselineOk": true,
+      "invertedYawFailed": true,
+      "floatingFloraFailed": true,
+      "solidCubeFloraFailed": true,
+      "xrayMissingSupportFailed": true,
+      "pitchDownAudioDropFailed": true
+    }
+  },
+  "liveResults": {
+    "L03_LIVE_HIDE_TITLE_CONTROL": {
+      "gate": "SC3-VIS-006",
+      "killed": true,
+      "baselineOk": true,
+      "mutatedFailed": true,
+      "missingControlIds": [
+        "opt-vol-music"
+      ]
+    },
+    "L01_LIVE_UNBIND_ATLAS": {
+      "gate": "SC3-VIS-001",
+      "killed": true,
+      "baselineOk": true,
+      "mutatedFailed": true,
+      "baselineBound": true,
+      "mutatedBound": false
+    },
+    "L02_LIVE_PURPLE_VOID_CLIFF": {
+      "gate": "SC3-VIS-002",
+      "killed": true,
+      "baselineOk": true,
+      "mutatedFailed": true,
+      "residentChunksIntact": 61,
+      "mutatedDominantFlatLower": 0.1375,
+      "mutatedMidHorizonFlat": 0.4373
+    },
+    "L04_LIVE_DISABLE_SHRINE_BEACON": {
+      "gate": "SC3-VIS-007",
+      "killed": true,
+      "baselineOk": true,
+      "mutatedFailed": true,
+      "baselineBeaconPx": 1352,
+      "mutatedBeaconPx": 35,
+      "roi": {
+        "minX": 563,
+        "minY": 0,
+        "maxX": 790,
+        "maxY": 409
+      }
+    },
+    "L05_LIVE_SPOOF_BENCH_TEXT_300": {
+      "gate": "SC3-VIS-009",
+      "killed": true,
+      "baselineOk": true,
+      "mutatedFailed": true,
+      "actualBenchSamples": 0,
+      "spoofRejected": true
+    },
+    "L06_LIVE_SOLID_CUBE_AND_XRAY_FLORA": {
+      "gate": "SC3-VIS-010",
+      "killed": true,
+      "baselineOk": true,
+      "mutatedFailed": true,
+      "baselineFillRatio": 0.0754,
+      "solidCubeFailed": true,
+      "solidCubeFillRatio": 0.8409,
+      "missingSupportFailed": true,
+      "missingSupportChangeRatio": 0.2898
+    }
+  }
+}

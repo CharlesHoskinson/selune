@@ -1,0 +1,197 @@
+{
+  "schema": "selunecraft.kernel_bypass_replay.v2",
+  "timestampUtc": "2026-12-06T05:01:05.719Z",
+  "siteRoot": "/home/charl/code/selune/site",
+  "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+  "passed": true,
+  "part1_adapter_replay": {
+    "passed": true,
+    "mjsSha256": "95e323a4850d23c37ba14ddefb0b5de6f066e5416d8acbed57d2a7990bf3b11c",
+    "wasmSha256": "9b872418dc3ab71f2cb64fab579f65fc0347c21fa800066fee6a3b60f6ba3ec9",
+    "checks": [
+      {
+        "name": "export_parity_js_wasm_gc",
+        "passed": true,
+        "detail": "17/17 kernel exports match"
+      },
+      {
+        "name": "mc_nav_lock_policy_js_wasm_replay",
+        "passed": true,
+        "detail": "8/8 vectors identical"
+      },
+      {
+        "name": "mc_audio_reduce_event_js_wasm_replay",
+        "passed": true,
+        "detail": "6/6 vectors identical"
+      },
+      {
+        "name": "mc_audio_probe_step_js_wasm_replay",
+        "passed": true,
+        "detail": "7/7 vectors identical"
+      },
+      {
+        "name": "mc_audio_next_action_js_wasm_replay",
+        "passed": true,
+        "detail": "5/5 vectors identical"
+      },
+      {
+        "name": "mc_audio_prompt_visible_js_wasm_exhaustive",
+        "passed": true,
+        "detail": "56/56 truth-table points identical"
+      },
+      {
+        "name": "mc_audio_headroom_plan_two_deck_polyphony",
+        "passed": true,
+        "detail": "directOstTwoDeckPeak=0.329, webaudioWorstCase=0.547, combined=0.876, valid=true"
+      },
+      {
+        "name": "mc_audio_ost_cmd_strict_attempt_ownership",
+        "passed": true,
+        "detail": "attemptId=1, zeroRejected=true, wrongRejected=true, curAccepted=true"
+      },
+      {
+        "name": "mc_audio_sfx_single_queue_cap_and_drain",
+        "passed": true,
+        "detail": "cap=16 enforced, 17th=OverflowDropped, drained=16 Played"
+      },
+      {
+        "name": "mc_host_report_frame_dom_shared_seq",
+        "passed": true,
+        "detail": "sameFrameSum=3.75ms, nextFramePeak=3.75ms, domTraceSamples=2"
+      }
+    ]
+  },
+  "part2_live_browser_bypass_negative": {
+    "passed": true,
+    "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+    "probes": [
+      {
+        "name": "control_0_unmutated_audio_ready",
+        "passed": true,
+        "interceptedCount": 1,
+        "expectedAppBundleFetched": true,
+        "servedAppSha256": "d06f54aaafc876947beca54bd8324de25d481bde4d79f65c4f17235c5fadca2a",
+        "fetchedModuleUrls": [
+          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+        ],
+        "matchedSymbols": [],
+        "detail": "sfxReady=true, ostDeckPlaying=true, contextState=running"
+      },
+      {
+        "name": "bypass_neg_1_audio_reduce_event",
+        "passed": true,
+        "interceptedCount": 1,
+        "expectedAppBundleFetched": true,
+        "servedAppSha256": null,
+        "fetchedModuleUrls": [
+          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+        ],
+        "matchedSymbols": [
+          "mc_audio_reduce_event->_M0FP49hoskinson11selunecraft3src3web24mc__audio__reduce__event"
+        ],
+        "detail": "sfxReady=false, ostDeckPlaying=false (raw contextState=running)"
+      },
+      {
+        "name": "bypass_neg_2_audio_prompt_visible",
+        "passed": true,
+        "interceptedCount": 1,
+        "expectedAppBundleFetched": true,
+        "servedAppSha256": null,
+        "fetchedModuleUrls": [
+          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+        ],
+        "matchedSymbols": [
+          "mc_audio_prompt_visible->_M0FP49hoskinson11selunecraft3src3web26mc__audio__prompt__visible"
+        ],
+        "detail": "pvCalls=75, bannerHidden=true, ostRouteStatus=Retry"
+      },
+      {
+        "name": "bypass_neg_3_nav_lock_policy",
+        "passed": true,
+        "interceptedCount": 1,
+        "expectedAppBundleFetched": true,
+        "servedAppSha256": null,
+        "fetchedModuleUrls": [
+          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+        ],
+        "matchedSymbols": [
+          "mc_nav_lock_policy->_M0FP49hoskinson11selunecraft3src3web21mc__nav__lock__policy"
+        ],
+        "detail": "navPolicyCalls=2, requestPointerLockCalls=0"
+      },
+      {
+        "name": "bypass_neg_4_sfx_single_queue_admit",
+        "passed": true,
+        "interceptedCount": 1,
+        "expectedAppBundleFetched": true,
+        "servedAppSha256": null,
+        "fetchedModuleUrls": [
+          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+        ],
+        "matchedSymbols": [
+          "mc_audio_reduce_event->_M0FP49hoskinson11selunecraft3src3web24mc__audio__reduce__event",
+          "mc_audio_admit_sfx->_M0FP49hoskinson11selunecraft3src3web21mc__audio__admit__sfx"
+        ],
+        "detail": "admitCalls=2, sfxBufferStarts=0, sfxQueueLen=0, sfxDroppedCount=2"
+      },
+      {
+        "name": "bypass_neg_5_ost_strict_attempt_reject",
+        "passed": true,
+        "interceptedCount": 1,
+        "expectedAppBundleFetched": true,
+        "servedAppSha256": null,
+        "fetchedModuleUrls": [
+          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+        ],
+        "matchedSymbols": [
+          "mc_audio_ost_cmd->_M0FP49hoskinson11selunecraft3src3web19mc__audio__ost__cmd"
+        ],
+        "detail": "markStartedRejected=1, ostDeckPlaying=false, ostActiveId=, ostRouteStatus=NeedsGesture"
+      },
+      {
+        "name": "bypass_neg_6_cam_mouse_delta_epoch",
+        "passed": true,
+        "interceptedCount": 1,
+        "expectedAppBundleFetched": true,
+        "servedAppSha256": null,
+        "fetchedModuleUrls": [
+          "http://127.0.0.1:44745/play/selunecraft_app_mbt.mjs?v=d06f54aa"
+        ],
+        "matchedSymbols": [
+          "mc_cam_mouse_delta_epoch->_M0FP49hoskinson11selunecraft3src3web28mc__cam__mouse__delta__epoch"
+        ],
+        "detail": "camDeltaCalls=14, dyaw=0.000000, dpitch=0.000000"
+      }
+    ]
+  },
+  "part3_shipped_audio_adversarial": {
+    "passed": true,
+    "checks": [
+      {
+        "name": "sol_r3_01_v3_streaming_ost_and_4voice_headroom_cap",
+        "passed": true,
+        "detail": "retiredAudioJs=absent, createMediaElementSource=0, appKernels=6/6, sfxCap=4, combinedPeak=0.876"
+      },
+      {
+        "name": "sol_r3_02_immutable_decode_deadline",
+        "passed": true,
+        "detail": "origId=70001 held at +250ms while decoding, expired cleanly at +500ms (0 plays)"
+      },
+      {
+        "name": "sol_r3_03_standby_failure_preserves_active_deck",
+        "passed": true,
+        "detail": "A(ost_02_sunlit_moonmeadow) preserved across B NotAllowedError/timeout/supersede; stale B rejected; C(ost_09_ripples_at_the_edge_of_sleep) committed"
+      },
+      {
+        "name": "sol_r1_04_cold_cache_shipped_js_real_clock_8ms_budget",
+        "passed": true,
+        "detail": "s42@6->1.2=net:7.241ms/gross:6.474ms(253y,gc=0), s7070@6->1.2=net:6.380ms/gross:6.363ms(251y,gc=0), s171717@6->1.2=net:6.333ms/gross:6.319ms(251y,gc=0), s42@7.5->1.2=net:7.632ms/gross:7.620ms(256y,gc=0), s42@5.5sus=net:6.656ms/gross:6.668ms(1164y,gc=0), s42@5.75sus=net:7.196ms/gross:7.193ms(1563y,gc=0), s7070@6.0sus=net:7.138ms/gross:7.133ms(2071y,gc=0), s171717@6.5sus=net:7.221ms/gross:7.255ms(5336y,gc=0)"
+      },
+      {
+        "name": "sol_r7_02_shipped_js_mid_chunk_slice_prefix_edit_reload_integrity",
+        "passed": true,
+        "detail": "rev1 hash=2897876744422372934 reloaded cleanly with (1,2,1)=1 after 590 yields (zero follow-up save)"
+      }
+    ]
+  }
+}
