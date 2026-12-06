@@ -217,6 +217,7 @@ pub(all) enum V4MeshoptFilter {
   Octahedral
   Quaternion
   Exponential
+  Color
 }
 
 ///|

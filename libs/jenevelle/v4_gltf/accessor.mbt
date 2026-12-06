@@ -237,6 +237,84 @@ pub fn decode_f32_accessor_samples(
 }
 
 ///|
+/// Decodes an accessor containing `FLOAT` (`5126`) or glTF-normalized integer
+/// components (`BYTE` 5120, `UNSIGNED_BYTE` 5121, `SHORT` 5122, `UNSIGNED_SHORT` 5123)
+/// into finite `Float` samples (`SWB4-042`, `SWB4-043`, `SWB4-044`).
+/// Used for animation rotation/weights outputs (including `EXT_meshopt_compression`
+/// `QUATERNION`-filtered `SHORT` normalized rotations).
+pub fn decode_f32_or_normalized_accessor_samples(
+  glb_bytes : Bytes,
+  bin_offset : Int,
+  declared_buf_len : Int,
+  buffer_views : Array[V4BufferView],
+  acc : V4Accessor,
+  expected_ty : String,
+  label : String,
+) -> Result[Array[Float], V4GlbError] {
+  if acc.component_type == 5126 {
+    return decode_f32_accessor_samples(
+      glb_bytes, bin_offset, declared_buf_len, buffer_views, acc, expected_ty, label,
+    )
+  }
+  let valid_norm_int = acc.normalized &&
+    (acc.component_type == 5120 ||
+    acc.component_type == 5121 ||
+    acc.component_type == 5122 ||
+    acc.component_type == 5123)
+  if !valid_norm_int || acc.ty != expected_ty {
+    return Err(
+      V4GlbError::BadAttributeFormat(
+        "\{label}: expected \{expected_ty}:f32 or normalized int, got \{acc.ty}:\{acc.component_type} (normalized=\{acc.normalized})",
+      ),
+    )
+  }
+  match validate_accessor(acc, buffer_views) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let bv = buffer_views[acc.buffer_view]
+  let (src, base_off, limit_len, elem_size, stride) = accessor_source(
+    glb_bytes, bin_offset, declared_buf_len, bv, acc,
+  )
+  let comps = acc.component_count
+  let out : Array[Float] = Array(capacity=acc.count * comps)
+  for i = 0; i < acc.count; i = i + 1 {
+    let off = v4_accessor_element_offset(
+      base_off,
+      acc.byte_offset,
+      i,
+      stride,
+      limit_len,
+      elem_size,
+    )
+    if off < 0 {
+      return Err(
+        V4GlbError::OutOfBounds("\{label}: element \{i} out of bounds"),
+      )
+    }
+    for c = 0; c < comps; c = c + 1 {
+      let val : Double = match acc.component_type {
+        5120 => {
+          let b = src[off + c].to_int() & 0xFF
+          let s = if b >= 128 { b - 256 } else { b }
+          let f = s.to_double() / 127.0
+          if f < -1.0 { -1.0 } else { f }
+        }
+        5121 => (src[off + c].to_int() & 0xFF).to_double() / 255.0
+        5122 => {
+          let s = read_i16_le(src, off + c * 2)
+          let f = s.to_double() / 32767.0
+          if f < -1.0 { -1.0 } else { f }
+        }
+        _ => read_u16_le(src, off + c * 2).to_double() / 65535.0
+      }
+      out.push(Float::from_double(val))
+    }
+  }
+  Ok(out)
+}
+
+///|
 /// Decodes an index accessor (`SCALAR` of `u8`/`u16`/`u32`) into validated vertex indices (`SWB4-042`, `SWB4-043`).
 pub fn decode_index_accessor_samples(
   glb_bytes : Bytes,

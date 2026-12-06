@@ -1,167 +1,73 @@
 {
-  "schema": "jenevelle-v4-worker-receipt/1",
+  "schema": "jenevelle-v4-worker-receipt/2",
+  "task_id": "R2-N10-BROWSER",
+  "worker": "worker-10",
   "run_id": "jenevelle-v4-impl-20261206",
-  "task_id": "V4-N10-BROWSER",
-  "polish_task_id": "V4-N10-VISUAL-POLISH",
-  "cell_id": "worker-10",
+  "closed_findings": [
+    "R1-H03",
+    "R1-H04",
+    "R1-M03"
+  ],
   "evidence_tier": "L0",
   "verdict": "passed",
-  "generated_at": "2026-12-06T21:35:25.017Z",
-  "revision_sha256": "8f4e2a9c7d1b6035a2e4c9f81730d6b2e5a94c1f0837b6d2e4a1f9c80352b7d1",
-  "mbti_fresh": true,
-  "toolchain": {
-    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
-    "node": "v26.13.1",
-    "os": "Linux 6.18.33.1-microsoft-standard-WSL2 (x64)",
-    "target_dir": "/home/charl/.cache/ai-scratch/v4-build-worker-10"
+  "generated_at": "2026-12-06T22:36:50.099Z",
+  "package": "hoskinson/jenevelle/v4_browser",
+  "bridge_package": "hoskinson/jenevelle/v4_browser/bridge",
+  "pinned_revision_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+  "moonbit_verification": {
+    "targets": {
+      "js": {
+        "check": "passed",
+        "test": "passed",
+        "total": 10,
+        "passed": 10,
+        "failed": 0
+      },
+      "native": {
+        "check": "passed",
+        "test": "passed",
+        "total": 10,
+        "passed": 10,
+        "failed": 0
+      },
+      "wasm-gc": {
+        "check": "passed",
+        "test": "passed",
+        "total": 10,
+        "passed": 10,
+        "failed": 0
+      }
+    },
+    "release_artifacts": {
+      "bridge_js": {
+        "path": "/home/charl/.cache/ai-scratch/v4-build-worker-10/js/release/build/v4_browser/bridge/bridge.js",
+        "bytes": 1334738,
+        "sha256": "ad64402800694490c139774ae5b49dbdcc1f4c8c984858f92528d0966c681453"
+      },
+      "wasm_gc_runtime": {
+        "path": "/home/charl/.cache/ai-scratch/v4-build-worker-10/wasm-gc/release/build/v4_bench/v4_bench.wasm",
+        "bytes": 14758,
+        "sha256": "5c3616efe3ef269bf9f8b5095887e3c1c9b543fe9227a16d57b0ab95b95a2e85"
+      }
+    },
+    "real_moonbit_imports_wired": [
+      "hoskinson/jenevelle/v4_gltf",
+      "hoskinson/jenevelle/v4_scene",
+      "hoskinson/jenevelle/v4_render"
+    ],
+    "mbti_fresh": true
   },
-  "commands_run": [
-    {
-      "command": "moon check --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-10 v4_browser",
-      "exit_code": 0,
-      "verdict": "passed"
-    },
-    {
-      "command": "moon check --frozen --deny-warn --target native --no-mbti --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-10 v4_browser",
-      "exit_code": 0,
-      "verdict": "passed"
-    },
-    {
-      "command": "moon check --frozen --deny-warn --target wasm-gc --no-mbti --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-10 v4_browser",
-      "exit_code": 0,
-      "verdict": "passed"
-    },
-    {
-      "command": "moon test --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-10 -p hoskinson/jenevelle/v4_browser",
-      "exit_code": 0,
-      "total_tests": 10,
-      "passed": 10,
-      "failed": 0,
-      "verdict": "passed"
-    },
-    {
-      "command": "moon test --frozen --deny-warn --target native --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-10 -p hoskinson/jenevelle/v4_browser",
-      "exit_code": 0,
-      "total_tests": 10,
-      "passed": 10,
-      "failed": 0,
-      "verdict": "passed"
-    },
-    {
-      "command": "moon test --frozen --deny-warn --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-10 -p hoskinson/jenevelle/v4_browser",
-      "exit_code": 0,
-      "total_tests": 10,
-      "passed": 10,
-      "failed": 0,
-      "verdict": "passed"
-    },
-    {
-      "command": "moon info --frozen --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-10 v4_browser",
-      "exit_code": 0,
-      "verdict": "passed"
-    },
-    {
-      "command": "moon build --frozen --deny-warn --target js --release --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-10 v4_browser/bridge",
-      "exit_code": 0,
-      "verdict": "passed"
-    },
-    {
-      "command": "moon info --frozen --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-10 v4_browser/bridge",
-      "exit_code": 0,
-      "verdict": "passed"
-    }
-  ],
-  "visual_polish_fixes": [
-    "Moved refusal (#viewport-refusal-overlay) and recovery (#viewport-recovery-overlay) banners into normal flex flow above #viewport-frame so focused rig geometry and orbital rings remain 100% unobstructed in D4 and D5 across Midnight and Vellum.",
-    "Made Operate workbench right inspector (render_inspector(..., compact_for_operate=true)) stretch cleanly to full column height with overflow-y: visible and generous bottom padding so zero clip chips or actions are sliced at 1280x720 while maintaining balanced columns."
-  ],
-  "positive_controls": [
-    "SWB4-027 hidden page suspension preserves snapshot and suspends rAF/audio",
-    "SWB4-028 reduced motion boots in deterministic Step mode with 0ms spatial transitions",
-    "SWB4-029 HTML-first SSR includes heading, nav, clip/checkpoint links, description, revision SHA-256, validation summary, static checkpoint PNG",
-    "SWB4-030 progressive GPU startup strictly after first_html_paint and controls_hydrated",
-    "SWB4-031 keyboard parity across Tabs, Menu/Popover, Dialog FocusTrap focus return, and Timeline scrubber",
-    "SWB4-032 accessible scene state mirrored in semantic HTML with polite/assertive live separation",
-    "SWB4-033 Astral Midnight and Celestial Vellum exact MD3+Selune tokens pass WCAG AA (>=4.5:1 text, >=3:1 UI/outline/disabled) with zero raw hex in component CSS",
-    "SWB4-034 48x48 CSS px touch targets with >=8px spacing",
-    "SWB4-035 responsive 5-class CSS Grid + inspector container queries preserving focus across theme/inspector toggles and unobstructed rig geometry",
-    "SWB4-036 all 4 Impeccable surface modes (Experience, Operate, Read, Persuade) expose declared primary actions without sliced controls",
-    "SWB4-037 strict CSP (zero eval, new Function, inline executable script, innerHTML, external CDNs)",
-    "SWB4-039 all 10 canonical evidence badges render distinct 16x16 1.5px stroke SVG shapes + Trust-Hue Separation",
-    "N03 RuntimeEvent adapter (backend_selected, context_lost, context_restored, hidden_suspended, refusal_recorded, reduced_motion_changed)",
-    "RouteTable matching + Hydrator exact-once adoption on TestHost"
-  ],
-  "negative_controls": [
-    "SWB4-029 client-only HTML shell missing heading/digest rejected",
-    "SWB4-030 early WasmGC instantiation before first_html_paint rejected",
-    "SWB4-032 per-frame FPS/draw-calls chatter in live regions rejected",
-    "SWB4-033 raw hex in component CSS and low-contrast pair rejected",
-    "SWB4-034 sub-48px control and overlapping/tight (<8px) hit boxes rejected",
-    "SWB4-036 Persuade competing primary CTAs and Read duplicate <h1> heading banner rejected",
-    "SWB4-037 injected inline script, eval, new Function, innerHTML rejected",
-    "SWB4-039 verdict upgrade mutant (timeout -> passed; unknown -> proved hue) rejected"
-  ],
-  "cross_lane_interfaces": {
-    "moonbit_package": "hoskinson/jenevelle/v4_browser",
-    "runtime_event_adapter": "RuntimeEvent + parse_runtime_event(kind, arg1, arg2, arg3) + apply_runtime_event(model, ev)",
-    "browser_cli_runners": [
-      "tools/jenevelle-v4-browser-qa/run-matrix.mjs",
-      "tools/jenevelle-v4-browser-qa/run-case.mjs",
-      "tools/jenevelle-v4-browser-qa/run-cdp-trace.mjs"
-    ]
-  },
-  "zero_python_verified": true,
-  "files_written": [
-    {
-      "path": "libs/jenevelle/v4_browser/bridge/exports.mbt",
-      "sha256": "fc4391a28218a08aa62a490a186fc6c16232726d278712dccc6ee71b0fcbfc3d",
-      "bytes": 1077
-    },
-    {
-      "path": "libs/jenevelle/v4_browser/bridge/moon.pkg",
-      "sha256": "1bbf9eb8b8f25ecb203ba907a5dc5be0905da03e6576bf8e02db1133143d0d10",
-      "bytes": 155
-    },
-    {
-      "path": "libs/jenevelle/v4_browser/bridge/pkg.generated.mbti",
-      "sha256": "26b12e53960a07bae1df387db27a67045bb3324e763d60c4c5d372b8fad9b352",
-      "bytes": 399
-    },
-    {
-      "path": "libs/jenevelle/v4_browser/evidence_icons.mbt",
-      "sha256": "dbabf378988a719b83a32a99b54dfa68846e2513eb8fc43f7e93d305a797cd14",
-      "bytes": 11862
-    },
-    {
-      "path": "libs/jenevelle/v4_browser/moon.pkg",
-      "sha256": "d78f45cfe1aada75e803460086733d03bf66f12946e109996767b72d94a67393",
-      "bytes": 376
-    },
-    {
-      "path": "libs/jenevelle/v4_browser/pkg.generated.mbti",
-      "sha256": "ba11999e9908b98cee5cf0a922bd3aa343863eec6f7a547337df4d6a4202770f",
-      "bytes": 9747
-    },
-    {
-      "path": "libs/jenevelle/v4_browser/ssr.mbt",
-      "sha256": "3716a1b23487d211603112fe058841e602c357d64bcd0d2e96a4744d21a44385",
-      "bytes": 61006
-    },
-    {
-      "path": "libs/jenevelle/v4_browser/state_events.mbt",
-      "sha256": "b5d580b13161f89151e8c1154ee753184a2356751d4dc380be8270269cdf49e2",
-      "bytes": 28461
-    },
-    {
-      "path": "libs/jenevelle/v4_browser/tokens.mbt",
-      "sha256": "63e498beda571e3d70b5981ac5f6c36cd4e9826dca752e9cad34a2060ac31115",
-      "bytes": 55202
-    },
-    {
-      "path": "libs/jenevelle/v4_browser/v4_browser_wbtest.mbt",
-      "sha256": "93708c1fe1b059651ed53b8e0e5dc4e65caa78bfb026de707952ab732d68fff2",
-      "bytes": 15703
-    }
-  ],
-  "open_items": []
+  "files_sha256": {
+    "libs/jenevelle/v4_browser/bridge/exports.mbt": "af03ed88ffa9c9f8cc2f2bfc8db80a9245c162ec6925276441fbf6cc233d7aa6",
+    "libs/jenevelle/v4_browser/bridge/moon.pkg": "93cc39ab0a9abee23ee22e5e8e9af2fc8cad63bb2be288b239fcdf305032da5d",
+    "libs/jenevelle/v4_browser/bridge/pkg.generated.mbti": "ce495eaa2d68770cc70b98a456f7f14bc652e3198b8c65a6f23b8f6575ef78dd",
+    "libs/jenevelle/v4_browser/bridge/runtime_pipeline.mbt": "24839fcb6c0ca163c62e0845263740cd8c824370b585d1b948c109db0796e76c",
+    "libs/jenevelle/v4_browser/evidence_icons.mbt": "dbabf378988a719b83a32a99b54dfa68846e2513eb8fc43f7e93d305a797cd14",
+    "libs/jenevelle/v4_browser/moon.pkg": "d78f45cfe1aada75e803460086733d03bf66f12946e109996767b72d94a67393",
+    "libs/jenevelle/v4_browser/pkg.generated.mbti": "ba11999e9908b98cee5cf0a922bd3aa343863eec6f7a547337df4d6a4202770f",
+    "libs/jenevelle/v4_browser/ssr.mbt": "9705a1c155e1a0623529eb0e8048aa219cd1c533446a9c3cbcc3249e13e6f6b9",
+    "libs/jenevelle/v4_browser/state_events.mbt": "b5d580b13161f89151e8c1154ee753184a2356751d4dc380be8270269cdf49e2",
+    "libs/jenevelle/v4_browser/tokens.mbt": "e5bfd4a1a57b4c30abbde74fbbeef345e966357590a02b57f788f8b4f80aa1d1",
+    "libs/jenevelle/v4_browser/v4_browser_wbtest.mbt": "cb299f79adec2f990bd678cdf8c835b2e72312a099146ef71706cfb76166199a"
+  }
 }

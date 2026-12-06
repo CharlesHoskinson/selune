@@ -50,6 +50,8 @@ pub fn compute_glb_sha256(Bytes) -> String
 
 pub fn decode_f32_accessor_samples(Bytes, Int32, Int32, Array[V4BufferView], V4Accessor, String, String) -> Result[Array[Float], V4GlbError]
 
+pub fn decode_f32_or_normalized_accessor_samples(Bytes, Int32, Int32, Array[V4BufferView], V4Accessor, String, String) -> Result[Array[Float], V4GlbError]
+
 pub fn decode_glb_asset(Bytes, profile? : V4ExtensionProfile, scene_revision? : Int32, clip_map? : Array[(String, Int32)], weight_tolerance? : Double, quat_tolerance? : Double) -> Result[V4NormalizedAsset, V4GlbError]
 
 pub fn decode_index_accessor_samples(Bytes, Int32, Int32, Array[V4BufferView], V4Accessor, Int32) -> Result[Array[Int32], V4GlbError]
@@ -343,6 +345,7 @@ pub(all) enum V4MeshoptFilter {
   Octahedral
   Quaternion
   Exponential
+  Color
 }
 
 #derive(Eq, @debug.Debug)

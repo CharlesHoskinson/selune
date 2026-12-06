@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Real Chromium/Brave CDP performance trace runner for Jenevelle v4 (SWB4-064).
+// Real Chromium/Brave CDP performance trace runner for Jenevelle v4 (SWB4-064 + R1-H03).
 // Captures 1280x720 desktop + CPU-throttled 390x844 mobile cold navigation,
-// FCP, LCP, progressive startup marks, off-main-thread Worker GLB decode,
-// 60 playback frames, 5 keyframe seeks, clip switch, VirtualList scroll,
-// Tabs switches, and Dialog open/close; records exact p50/p95/p99, long tasks (>50ms),
-// TBT, and lab interaction latency (explicitly distinguished from field INP).
+// FCP, LCP, progressive startup marks, real WasmGC instantiation, real MoonBit Worker
+// GLB decode (`asymmetric_rig.glb`), 60 playback frames, 5 rational keyframe seeks,
+// clip switch, VirtualList scroll, Tabs switches, and Dialog open/close; records exact
+// p50/p95/p99, long tasks (>50ms), TBT, and lab interaction latency (explicitly
+// distinguished from field INP).
 
 import fs from "node:fs";
 import os from "node:os";
@@ -30,8 +31,17 @@ export function validateTraceCompleteness(profileResult) {
   if (!(profileResult.startup_marks && typeof profileResult.startup_marks.controls_hydrated === "number")) {
     missing.push("controls_hydrated");
   }
+  if (!(profileResult.startup_marks && typeof profileResult.startup_marks.module_instantiated === "number")) {
+    missing.push("module_instantiated");
+  }
   if (!(profileResult.startup_marks && typeof profileResult.startup_marks.glb_decoded === "number")) {
     missing.push("glb_decoded");
+  }
+  if (!(profileResult.wasm_runtime && profileResult.wasm_runtime.instantiated === true)) {
+    missing.push("wasm_runtime_instantiated");
+  }
+  if (!(profileResult.decoded_glb && profileResult.decoded_glb.ok === true && profileResult.decoded_glb.triangleCount > 0)) {
+    missing.push("real_glb_decoded");
   }
   if (!(profileResult.interactions && profileResult.interactions.clip_switch_ms > 0)) {
     missing.push("clip_switch_ms");
@@ -121,7 +131,7 @@ async function runProfile({
       options: "sampling-frequency=10000",
     });
 
-    // 1. Cold navigation -> HTML-first paint -> progressive WasmGC/GPU/Worker GLB boot
+    // 1. Cold navigation -> HTML-first paint -> progressive WasmGC/GPU/Worker real GLB boot
     await page.goto(`${baseUrl}/?theme=midnight`, { waitUntil: "load" });
     await page.waitForFunction(
       () => {
@@ -161,7 +171,7 @@ async function runProfile({
     const pauseClickMs = await measureInteractionNextPaint(() => page.click("#btn-play-toggle"));
     interactionLatencies.push(pauseClickMs);
 
-    // 3. Five keyframe seeks across checkpoints K0..K4
+    // 3. Five rational keyframe seeks across checkpoints K0..K4 (frames 0, 6, 12, 18, 24 at 24fps)
     const seekLatencies = [];
     for (let k = 0; k < 5; k += 1) {
       const ms = await measureInteractionNextPaint(async () => {
@@ -169,15 +179,15 @@ async function runProfile({
           const sc = document.getElementById("timeline-scrubber");
           sc.value = String(targetFrame);
           sc.dispatchEvent(new Event("input", { bubbles: true }));
-        }, k * 60);
+        }, k * 6);
       });
       seekLatencies.push(ms);
       interactionLatencies.push(ms);
     }
 
-    // 4. Clip switch
+    // 4. Clip switch (`walk_cycle_01_step`)
     const clipSwitchMs = await measureInteractionNextPaint(() =>
-      page.click('[data-clip-id="cast_moonglow"]'),
+      page.click('[data-clip-id="walk_cycle_01_step"]'),
     );
     interactionLatencies.push(clipSwitchMs);
 
@@ -229,6 +239,17 @@ async function runProfile({
         startupMarks: st.startupMarks,
         backend: st.backend,
         backendProbe: st.backendProbe,
+        wasmRuntime: st.wasmRuntime,
+        decodedGlb: st.decodedGlb
+          ? {
+              ok: st.decodedGlb.ok,
+              glbSha256: st.decodedGlb.glbSha256,
+              vertexCount: st.decodedGlb.vertexCount,
+              triangleCount: st.decodedGlb.triangleCount,
+              singleBatchEnvelopeValid: st.decodedGlb.singleBatchEnvelopeValid,
+              jointCount: Array.isArray(st.decodedGlb.joints) ? st.decodedGlb.joints.length : 0,
+            }
+          : null,
         renderedFrames: st.renderedFrames,
         uploadBatches: st.uploadBatches,
         frameTimesMs: st.frameTimesMs,
@@ -263,6 +284,8 @@ async function runProfile({
         pageSnap.startupMarks.controls_hydrated <= pageSnap.startupMarks.glb_decoded,
       backend: pageSnap.backend,
       backend_probe: pageSnap.backendProbe,
+      wasm_runtime: pageSnap.wasmRuntime,
+      decoded_glb: pageSnap.decodedGlb,
       long_tasks_over_50ms_observer: pageSnap.longTaskCount,
       long_tasks_over_50ms_cdp_trace: cdpLongTasks,
       tbt_ms: pageSnap.tbtMs,
@@ -300,7 +323,9 @@ async function runProfile({
   // Aggregate distributions across runs
   const allFcp = sampleRuns.map((r) => r.paint.fcp_ms);
   const allLcp = sampleRuns.map((r) => r.paint.lcp_ms);
-  const allFrameTimes = sampleRuns.flatMap((r) => r.playback.frame_time_ms.count > 0 ? [r.playback.frame_time_ms.p50, r.playback.frame_time_ms.p95, r.playback.frame_time_ms.p99] : []);
+  const allFrameTimes = sampleRuns.flatMap((r) =>
+    r.playback.frame_time_ms.count > 0 ? [r.playback.frame_time_ms.p50, r.playback.frame_time_ms.p95, r.playback.frame_time_ms.p99] : [],
+  );
   const allInteractionP95 = sampleRuns.map((r) => r.interactions.all_interactions_ms.p95);
   const lastRun = sampleRuns[sampleRuns.length - 1];
   const completeness = validateTraceCompleteness(lastRun);
@@ -314,6 +339,8 @@ async function runProfile({
     warmup_runs: 0,
     revision_sha256: revisionSha256,
     backend: lastRun.backend,
+    wasm_runtime: lastRun.wasm_runtime,
+    decoded_glb: lastRun.decoded_glb,
     completeness,
     summary: {
       fcp_ms: summarizeDistribution(allFcp),
@@ -392,7 +419,9 @@ async function main() {
   const negativeControlPassed =
     !negCheck.ok &&
     negCheck.missing.includes("fcp_ms") &&
-    negCheck.missing.includes("clip_switch_ms");
+    negCheck.missing.includes("clip_switch_ms") &&
+    negCheck.missing.includes("wasm_runtime_instantiated") &&
+    negCheck.missing.includes("real_glb_decoded");
 
   const bothComplete =
     desktopProfile.completeness.ok &&
@@ -402,13 +431,16 @@ async function main() {
     negativeControlPassed;
 
   const traceReport = {
-    schema: "jenevelle-v4-cdp-trace/1",
+    schema: "jenevelle-v4-cdp-trace/2",
     evidence_tier: "L0",
     verdict: bothComplete ? "passed" : "failed",
     captured_at: new Date().toISOString(),
     revision_sha256: srv.revisionSha256,
-    execution_target: "js+webgl2-worker",
-    fixture_scope: "Pinned fixture · 100 skinned rigs · WebGL2 fallback · Lab synthetic trace (distinct from field INP)",
+    real_glb_sha256: srv.realGlbSha256,
+    wasm_runtime_sha256: srv.wasmSha256,
+    execution_target: "wasm-gc+moonbit-js-worker+webgl2",
+    fixture_scope:
+      "Khronos-validated Blender 5.3.0 asymmetric_rig.glb (2 skinned meshes, 60 tris, 5 joints, 24fps) · MoonBit WasmGC + MoonBit Worker · WebGL2 · Lab synthetic trace (distinct from field INP)",
     browser: {
       name: handle.name,
       version: handle.version,
@@ -418,7 +450,7 @@ async function main() {
       os: `${os.type()} ${os.release()} (${os.arch()})`,
       cpu: os.cpus()[0]?.model || "unknown",
       cpu_threads: os.cpus().length,
-      gpu_mode: "ANGLE SwiftShader headless WebGL2",
+      gpu_mode: "ANGLE SwiftShader headless WebGL2 (host_native_webgpu_available=false)",
     },
     negative_control_missing_markers_rejected: {
       verdict: negativeControlPassed ? "passed" : "failed",
@@ -441,6 +473,8 @@ async function main() {
         browser: traceReport.browser,
         desktop_summary: desktopProfile.summary,
         mobile_summary: mobileProfile.summary,
+        wasm_runtime: desktopProfile.wasm_runtime,
+        decoded_glb: desktopProfile.decoded_glb,
         negative_control: traceReport.negative_control_missing_markers_rejected,
       },
       null,

@@ -773,3 +773,142 @@ test "SWB4-246 negative: stale authority, removed artifact, and non-monotonic de
   assert_eq(publisher.read_active_payload(), Some(bytes_v2))
   assert_false(publisher.workbench_status().last_commit_succeeded)
 }
+
+///|
+test "SWB4-242 positive: fresh-instance reload and two independent competing writers enforce in-transaction CAS (R1-H02)" {
+  let cluster = @v4_publish.SharedDurableAssetCluster::new()
+  let store_a = cluster.open_writer("tab-A")
+  let store_b = cluster.open_writer("tab-B")
+  let writer_a = @v4_publish.AssetPublisher::open(store_a)
+  let writer_b = @v4_publish.AssetPublisher::open(store_b)
+
+  // Publish rev 1 from writer_a
+  let bytes_v1 = b"glTF\x02\x00\x00\x00durable-shared-v1"
+  let ref1 = match writer_a.publish(make_valid_candidate(1, bytes_v1, 0, "sh1")) {
+    Ok(r) => r
+    Err(e) => abort("writer_a v1 failed: " + @debug.to_string(e))
+  }
+  assert_eq(ref1.revision, 1)
+
+  // Independent writer_b immediately sees durable rev 1 (no stale local cache)
+  assert_eq(writer_b.active_revision(), 1)
+  assert_eq(writer_b.active_digest(), Some(ref1.artifact_digest))
+
+  // Both writers prepare competing candidates from base_revision=1
+  let bytes_v2_a = b"glTF\x02\x00\x00\x00writer-A-wins-v2"
+  let bytes_v2_b = b"glTF\x02\x00\x00\x00writer-B-loses-v2"
+  let cand_a = make_valid_candidate(2, bytes_v2_a, 1, "race-tab-a")
+  let cand_b = make_valid_candidate(2, bytes_v2_b, 1, "race-tab-b")
+
+  let ref2 = match writer_a.publish(cand_a) {
+    Ok(r) => r
+    Err(e) => abort("writer_a v2 CAS must succeed: " + @debug.to_string(e))
+  }
+  assert_eq(ref2.revision, 2)
+
+  // Independent writer_b attempts CAS with expected_base=1 -> rejected INSIDE atomic IDB transaction!
+  match writer_b.publish(cand_b) {
+    Err(@v4_publish.RevisionConflict(expected=1, actual=2)) => ()
+    other =>
+      abort("writer_b competing CAS must fail with RevisionConflict(1,2), got: " +
+        @debug.to_string(other))
+  }
+  // Durable state remains strictly on rev 2 with writer_a's verified payload
+  assert_eq(writer_b.active_revision(), 2)
+  assert_eq(writer_b.read_active_payload(), Some(bytes_v2_a))
+  assert_false(writer_b.has_blob(@v4_publish.v4_sha256_bytes(bytes_v2_b)))
+
+  // Fresh-instance reload recovery: drop writer_a, simulate browser reload, open brand-new publisher_reloaded
+  let reloaded_store = cluster.reload_writer(store_a, new_client_id="tab-reloaded")
+  let publisher_reloaded = @v4_publish.AssetPublisher::open(reloaded_store)
+  assert_eq(publisher_reloaded.active_revision(), 2)
+  assert_eq(publisher_reloaded.active_digest(), Some(ref2.artifact_digest))
+  let reloaded_payload = match publisher_reloaded.read_active_payload() {
+    Some(b) => b
+    None => abort("reloaded publisher must read durable v2 payload")
+  }
+  assert_eq(@v4_publish.v4_sha256_bytes(reloaded_payload), ref2.artifact_digest)
+  assert_eq(reloaded_payload, bytes_v2_a)
+}
+
+///|
+test "SWB4-242 negative: crash BEFORE and AFTER metadata CAS commit recover exact durable state on fresh instance (R1-H02)" {
+  let cluster = @v4_publish.SharedDurableAssetCluster::new()
+  let store1 = cluster.open_writer("proc-1")
+  let pub1 = @v4_publish.AssetPublisher::open(store1)
+
+  let bytes_v1 = b"glTF\x02\x00\x00\x00crash-base-v1"
+  let ref1 = match pub1.publish(make_valid_candidate(1, bytes_v1, 0, "cr1")) {
+    Ok(r) => r
+    Err(e) => abort("base v1 publish failed: " + @debug.to_string(e))
+  }
+
+  // Case A: Crash AFTER staging immutable bytes, BEFORE metadata CAS commit
+  pub1.inject_fault(Some(@v4_publish.InterruptBetweenStageAndCommit))
+  let bytes_orphan = b"glTF\x02\x00\x00\x00crash-before-cas-orphan"
+  match pub1.publish(make_valid_candidate(2, bytes_orphan, 1, "cr-before")) {
+    Err(@v4_publish.CommitInterrupted(_)) => ()
+    other => abort("expected CommitInterrupted before commit, got: " + @debug.to_string(other))
+  }
+  // Orphan blob exists on disk, yet fresh post-crash instance recovers rev 1 cleanly!
+  let fresh_after_pre = @v4_publish.AssetPublisher::open(
+    cluster.open_fresh_after_crash("proc-2-after-pre-crash"),
+  )
+  assert_true(fresh_after_pre.has_blob(@v4_publish.v4_sha256_bytes(bytes_orphan)))
+  assert_eq(fresh_after_pre.active_revision(), 1)
+  assert_eq(fresh_after_pre.active_digest(), Some(ref1.artifact_digest))
+  assert_eq(fresh_after_pre.read_active_payload(), Some(bytes_v1))
+
+  // Case B: Crash AFTER atomic metadata CAS commit, BEFORE caller receives Ok
+  fresh_after_pre.inject_fault(Some(@v4_publish.InterruptAfterMetadataCommit))
+  let bytes_v2 = b"glTF\x02\x00\x00\x00crash-after-cas-committed-v2"
+  let v2_sha = @v4_publish.v4_sha256_bytes(bytes_v2)
+  match fresh_after_pre.publish(make_valid_candidate(2, bytes_v2, 1, "cr-after")) {
+    Err(@v4_publish.CommitInterrupted(_)) => ()
+    other => abort("expected CommitInterrupted after commit, got: " + @debug.to_string(other))
+  }
+  // Brand-new post-crash instance MUST recover durable rev 2 and verified payload bytes intact!
+  let fresh_after_post = @v4_publish.AssetPublisher::open(
+    cluster.open_fresh_after_crash("proc-3-after-post-crash"),
+  )
+  assert_eq(fresh_after_post.active_revision(), 2)
+  assert_eq(fresh_after_post.active_digest(), Some(v2_sha))
+  assert_eq(fresh_after_post.read_active_payload(), Some(bytes_v2))
+}
+
+///|
+test "SWB4-246 positive: rollback restores prior known-good artifact across fresh-instance reload via durable history" {
+  let cluster = @v4_publish.SharedDurableAssetCluster::new()
+  let store_a = cluster.open_writer("session-1")
+  let pub_a = @v4_publish.AssetPublisher::open(store_a)
+
+  let bytes_v1 = b"glTF\x02\x00\x00\x00reload-rollback-v1"
+  let bytes_v2 = b"glTF\x02\x00\x00\x00reload-rollback-v2"
+  let ref1 = match pub_a.publish(make_valid_candidate(1, bytes_v1, 0, "rrb1")) {
+    Ok(r) => r
+    Err(_) => abort("v1 failed")
+  }
+  let _ = match pub_a.publish(make_valid_candidate(2, bytes_v2, 1, "rrb2")) {
+    Ok(r) => r
+    Err(_) => abort("v2 failed")
+  }
+
+  // Reload into a brand-new publisher instance with ZERO in-memory history maps!
+  let store_reloaded = cluster.reload_writer(store_a, new_client_id="session-2")
+  let pub_reloaded = @v4_publish.AssetPublisher::open(store_reloaded)
+  assert_eq(pub_reloaded.active_revision(), 2)
+
+  let auth : @v4_publish.RollbackAuthority = {
+    actor_id: "operator-reloaded",
+    epoch: pub_reloaded.current_epoch(),
+    authorized: true,
+  }
+  let restored = match pub_reloaded.restore_snapshot(ref1.artifact_digest, 2, auth) {
+    Ok(r) => r
+    Err(e) => abort("cross-reload rollback failed: " + @debug.to_string(e))
+  }
+  assert_eq(restored.revision, 3)
+  assert_eq(restored.artifact_digest, ref1.artifact_digest)
+  assert_eq(restored.restored_from_revision, Some(1))
+  assert_eq(pub_reloaded.read_active_payload(), Some(bytes_v1))
+}

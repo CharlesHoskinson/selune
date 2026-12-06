@@ -1040,203 +1040,168 @@ class InstrumentedGpuQueue {
   }
 }
 
-function measureGpuStagingVariants(backend, workloadId, packedBytes, samples) {
-  const queue = new InstrumentedGpuQueue(4194304);
-  const { buffer, baseOffset } = backend.getSlabBufferInfo();
-  const fullView = new Uint8Array(buffer);
-
-  // Original unbatched variant: per-entity / per-rig / per-chunk uploads with temporary slice copies
-  const origUploadTimes = [];
-  let origCalls = 0;
-  let origBytes = 0;
-  let origCrossings = 0;
-  const origHeapBefore = process.memoryUsage().heapUsed;
-  for (let s = 0; s < samples; s++) {
-    queue.resetFrame();
-    const t0 = performance.now();
-    if (workloadId === "w1_hierarchy_10k") {
-      // Unbatched: 1,000 per-group (10-node) matrix upload calls with temporary Uint8Array slice copy
-      const chunkBytes = 640;
-      for (let off = 0; off < packedBytes; off += chunkBytes) {
-        const len = Math.min(chunkBytes, packedBytes - off);
-        const tmp = fullView.slice(baseOffset + off, baseOffset + off + len);
-        queue.writeBuffer("world_mat4_buf", off, tmp, 0, len);
-      }
-      origCrossings = queue.writeBufferCalls;
-    } else if (workloadId === "w2_skinning_100rigs") {
-      // Unbatched: 100 per-rig writeBuffer calls with temporary copies
-      const rigBytes = 4096;
-      for (let off = 0; off < packedBytes; off += rigBytes) {
-        const len = Math.min(rigBytes, packedBytes - off);
-        const tmp = fullView.slice(baseOffset + off, baseOffset + off + len);
-        queue.writeBuffer("skin_palette_buf", off, tmp, 0, len);
-      }
-      origCrossings = queue.writeBufferCalls;
-    } else if (workloadId === "w3_voxel_mesh_64") {
-      // Unbatched: split vertex+index into 64 sub-slab copies + calls
-      const quadCount = backend.w3QuadCount();
-      const vertBytes = quadCount * 32;
-      const idxBytes = quadCount * 24;
-      const stride = Math.max(4096, Math.ceil(vertBytes / 32));
-      for (let off = 0; off < vertBytes; off += stride) {
-        const len = Math.min(stride, vertBytes - off);
-        const tmp = fullView.slice(baseOffset + off, baseOffset + off + len);
-        queue.writeBuffer("voxel_vertex_buf", off, tmp, 0, len);
-      }
-      const iStride = Math.max(4096, Math.ceil(idxBytes / 32));
-      for (let off = 0; off < idxBytes; off += iStride) {
-        const len = Math.min(iStride, idxBytes - off);
-        const tmp = fullView.slice(baseOffset + vertBytes + off, baseOffset + vertBytes + off + len);
-        queue.writeBuffer("voxel_index_buf", off, tmp, 0, len);
-      }
-      origCrossings = queue.writeBufferCalls;
-    } else {
-      // W4 unbatched: 100 per-1k-particle writeBuffer calls with temporary copies
-      const chunkBytes = 16000;
-      for (let off = 0; off < packedBytes; off += chunkBytes) {
-        const len = Math.min(chunkBytes, packedBytes - off);
-        const tmp = fullView.slice(baseOffset + off, baseOffset + off + len);
-        queue.writeBuffer("particle_buf", off, tmp, 0, len);
-      }
-      origCrossings = queue.writeBufferCalls;
+function submitUnbatchedVariant(queue, backend, workloadId, fullView, baseOffset, packedBytes) {
+  queue.resetFrame();
+  if (workloadId === "w1_hierarchy_10k") {
+    // Unbatched: 1,000 per-group (10-node) matrix upload calls with temporary Uint8Array slice copy
+    const chunkBytes = 640;
+    for (let off = 0; off < packedBytes; off += chunkBytes) {
+      const len = Math.min(chunkBytes, packedBytes - off);
+      const tmp = fullView.slice(baseOffset + off, baseOffset + off + len);
+      queue.writeBuffer("world_mat4_buf", off, tmp, 0, len);
     }
-    origUploadTimes.push(performance.now() - t0);
-    origCalls = queue.writeBufferCalls;
-    origBytes = queue.bytesUploaded;
-  }
-  const origHeapDelta = Math.max(0, process.memoryUsage().heapUsed - origHeapBefore);
-
-  // Batched single-envelope variant: 1 host boundary crossing, zero temporary slice copies,
-  // multi-destination writeBuffer directly from cached staging slab view.
-  const batchedUploadTimes = [];
-  let batchedCalls = 0;
-  let batchedBytes = 0;
-  let batchedDestinations = [];
-  const batchedHeapBefore = process.memoryUsage().heapUsed;
-  for (let s = 0; s < samples; s++) {
-    queue.resetFrame();
-    const t0 = performance.now();
-    if (workloadId === "w3_voxel_mesh_64") {
-      const quadCount = backend.w3QuadCount();
-      const vertBytes = quadCount * 32;
-      const idxBytes = quadCount * 24;
-      queue.writeBuffer("voxel_vertex_buf", 0, fullView, baseOffset, vertBytes);
-      queue.writeBuffer("voxel_index_buf", vertBytes, fullView, baseOffset + vertBytes, idxBytes);
-    } else {
-      const dstName =
-        workloadId === "w1_hierarchy_10k" ? "world_mat4_buf" :
-        workloadId === "w2_skinning_100rigs" ? "skin_palette_buf" : "particle_buf";
-      queue.writeBuffer(dstName, 0, fullView, baseOffset, packedBytes);
+  } else if (workloadId === "w2_skinning_100rigs") {
+    // Unbatched: 100 per-rig writeBuffer calls with temporary copies
+    const rigBytes = 4096;
+    for (let off = 0; off < packedBytes; off += rigBytes) {
+      const len = Math.min(rigBytes, packedBytes - off);
+      const tmp = fullView.slice(baseOffset + off, baseOffset + off + len);
+      queue.writeBuffer("skin_palette_buf", off, tmp, 0, len);
     }
-    batchedUploadTimes.push(performance.now() - t0);
-    batchedCalls = queue.writeBufferCalls;
-    batchedBytes = queue.bytesUploaded;
-    batchedDestinations = Array.from(queue.destinations).sort();
+  } else if (workloadId === "w3_voxel_mesh_64") {
+    // Unbatched: split vertex+index into 64 sub-slab copies + calls
+    const quadCount = backend.w3QuadCount();
+    const vertBytes = quadCount * 32;
+    const idxBytes = quadCount * 24;
+    const stride = Math.max(4096, Math.ceil(vertBytes / 32));
+    for (let off = 0; off < vertBytes; off += stride) {
+      const len = Math.min(stride, vertBytes - off);
+      const tmp = fullView.slice(baseOffset + off, baseOffset + off + len);
+      queue.writeBuffer("voxel_vertex_buf", off, tmp, 0, len);
+    }
+    const iStride = Math.max(4096, Math.ceil(idxBytes / 32));
+    for (let off = 0; off < idxBytes; off += iStride) {
+      const len = Math.min(iStride, idxBytes - off);
+      const tmp = fullView.slice(baseOffset + vertBytes + off, baseOffset + vertBytes + off + len);
+      queue.writeBuffer("voxel_index_buf", off, tmp, 0, len);
+    }
+  } else {
+    // W4 unbatched: 100 per-1k-particle writeBuffer calls with temporary copies
+    const chunkBytes = 16000;
+    for (let off = 0; off < packedBytes; off += chunkBytes) {
+      const len = Math.min(chunkBytes, packedBytes - off);
+      const tmp = fullView.slice(baseOffset + off, baseOffset + off + len);
+      queue.writeBuffer("particle_buf", off, tmp, 0, len);
+    }
   }
-  const batchedHeapDelta = Math.max(0, process.memoryUsage().heapUsed - batchedHeapBefore);
-
   return {
-    original_unbatched: {
-      host_boundary_crossings: origCrossings,
-      write_buffer_calls: origCalls,
-      bytes_transferred: origBytes,
-      upload_ms: computeStats(origUploadTimes),
-      js_heap_alloc_bytes_sample_delta: origHeapDelta,
-    },
-    batched_envelope: {
-      host_boundary_crossings: 1,
-      write_buffer_calls: batchedCalls,
-      destinations: batchedDestinations,
-      bytes_transferred: batchedBytes,
-      upload_ms: computeStats(batchedUploadTimes),
-      js_heap_alloc_bytes_sample_delta: batchedHeapDelta,
-    },
+    calls: queue.writeBufferCalls,
+    bytes: queue.bytesUploaded,
+    destinations: Array.from(queue.destinations).sort(),
+  };
+}
+
+function submitBatchedEnvelope(queue, backend, workloadId, fullView, baseOffset, packedBytes) {
+  queue.resetFrame();
+  if (workloadId === "w3_voxel_mesh_64") {
+    const quadCount = backend.w3QuadCount();
+    const vertBytes = quadCount * 32;
+    const idxBytes = quadCount * 24;
+    queue.writeBuffer("voxel_vertex_buf", 0, fullView, baseOffset, vertBytes);
+    queue.writeBuffer("voxel_index_buf", vertBytes, fullView, baseOffset + vertBytes, idxBytes);
+  } else {
+    const dstName =
+      workloadId === "w1_hierarchy_10k" ? "world_mat4_buf" :
+      workloadId === "w2_skinning_100rigs" ? "skin_palette_buf" : "particle_buf";
+    queue.writeBuffer(dstName, 0, fullView, baseOffset, packedBytes);
+  }
+  return {
+    calls: queue.writeBufferCalls,
+    bytes: queue.bytesUploaded,
+    destinations: Array.from(queue.destinations).sort(),
   };
 }
 
 // ============================================================================
 // Full Phase 0 Workload Matrix Runner (SWB4-061, SWB4-063, SWB4-066)
+// Scope: cpu_staging_and_pack_harness (true paired per-sample wall-clock timings;
+// browser live GPU queue & full-frame telemetry is referenced separately from
+// N10 target/visual-qa/cdp-trace.json).
 // ============================================================================
 
 function runSingleWorkloadTarget(backend, workloadId, warmup, samples) {
+  const queue = new InstrumentedGpuQueue(4194304);
   let packedBytes = 0;
   const computeSamples = [];
   const packSamples = [];
-  const fusedSamples = [];
+  const computePackSamples = [];
+  const batchedUploadSamples = [];
+  const pairedBatchedTotalSamples = [];
 
-  if (workloadId === "w1_hierarchy_10k") {
-    backend.w1Init();
-    for (let i = 0; i < warmup; i++) backend.w1Step(W1_CANONICAL_FRAME);
-    for (let i = 0; i < samples; i++) {
-      const t0 = performance.now();
-      backend.w1Compute(W1_CANONICAL_FRAME);
-      const t1 = performance.now();
-      packedBytes = backend.w1Pack();
-      const t2 = performance.now();
-      computeSamples.push(t1 - t0);
-      packSamples.push(t2 - t1);
-      fusedSamples.push(t2 - t0);
-    }
-    // Canonical equivalence snapshot
-    packedBytes = backend.w1Step(W1_CANONICAL_FRAME);
-  } else if (workloadId === "w2_skinning_100rigs") {
-    backend.w2Init();
-    for (let i = 0; i < warmup; i++) backend.w2Step(W2_CANONICAL_FRAME);
-    for (let i = 0; i < samples; i++) {
-      const t0 = performance.now();
-      backend.w2Compute(W2_CANONICAL_FRAME);
-      const t1 = performance.now();
-      packedBytes = backend.w2Pack();
-      const t2 = performance.now();
-      computeSamples.push(t1 - t0);
-      packSamples.push(t2 - t1);
-      fusedSamples.push(t2 - t0);
-    }
-    packedBytes = backend.w2Step(W2_CANONICAL_FRAME);
-  } else if (workloadId === "w3_voxel_mesh_64") {
-    backend.w3Init();
-    for (let i = 0; i < warmup; i++) backend.w3Step(W3_CANONICAL_VARIANT);
-    for (let i = 0; i < samples; i++) {
-      const t0 = performance.now();
-      backend.w3Compute(W3_CANONICAL_VARIANT);
-      const t1 = performance.now();
-      packedBytes = backend.w3Pack();
-      const t2 = performance.now();
-      computeSamples.push(t1 - t0);
-      packSamples.push(t2 - t1);
-      fusedSamples.push(t2 - t0);
-    }
-    packedBytes = backend.w3Step(W3_CANONICAL_VARIANT);
-  } else if (workloadId === "w4_particles_100k") {
-    backend.w4Init(W4_SEED);
-    for (let i = 0; i < warmup; i++) backend.w4Step(1);
-    for (let i = 0; i < samples; i++) {
-      const t0 = performance.now();
-      backend.w4Compute(1);
-      const t1 = performance.now();
-      packedBytes = backend.w4Pack();
-      const t2 = performance.now();
-      computeSamples.push(t1 - t0);
-      packSamples.push(t2 - t1);
-      fusedSamples.push(t2 - t0);
-    }
-    // Canonical equivalence snapshot from pinned seed + 5 fixed steps
+  const runCompute = () => {
+    if (workloadId === "w1_hierarchy_10k") backend.w1Compute(W1_CANONICAL_FRAME);
+    else if (workloadId === "w2_skinning_100rigs") backend.w2Compute(W2_CANONICAL_FRAME);
+    else if (workloadId === "w3_voxel_mesh_64") backend.w3Compute(W3_CANONICAL_VARIANT);
+    else backend.w4Compute(1);
+  };
+  const runPack = () => {
+    if (workloadId === "w1_hierarchy_10k") return backend.w1Pack();
+    if (workloadId === "w2_skinning_100rigs") return backend.w2Pack();
+    if (workloadId === "w3_voxel_mesh_64") return backend.w3Pack();
+    return backend.w4Pack();
+  };
+
+  if (workloadId === "w1_hierarchy_10k") backend.w1Init();
+  else if (workloadId === "w2_skinning_100rigs") backend.w2Init();
+  else if (workloadId === "w3_voxel_mesh_64") backend.w3Init();
+  else backend.w4Init(W4_SEED);
+
+  // Warmup paired compute + pack + batched mock staging copy
+  for (let i = 0; i < warmup; i++) {
+    runCompute();
+    packedBytes = runPack();
+    const { buffer, baseOffset } = backend.getSlabBufferInfo();
+    submitBatchedEnvelope(queue, backend, workloadId, new Uint8Array(buffer), baseOffset, packedBytes);
+  }
+
+  // Paired per-sample wall-clock measurement (batched envelope variant)
+  let batchedMeta = { calls: 0, bytes: 0, destinations: [] };
+  const batchedHeapBefore = process.memoryUsage().heapUsed;
+  for (let i = 0; i < samples; i++) {
+    const t0 = performance.now();
+    runCompute();
+    const t1 = performance.now();
+    packedBytes = runPack();
+    const t2 = performance.now();
+    const { buffer, baseOffset } = backend.getSlabBufferInfo();
+    batchedMeta = submitBatchedEnvelope(queue, backend, workloadId, new Uint8Array(buffer), baseOffset, packedBytes);
+    const t3 = performance.now();
+    computeSamples.push(t1 - t0);
+    packSamples.push(t2 - t1);
+    computePackSamples.push(t2 - t0);
+    batchedUploadSamples.push(t3 - t2);
+    pairedBatchedTotalSamples.push(t3 - t0);
+  }
+  const batchedHeapDelta = Math.max(0, process.memoryUsage().heapUsed - batchedHeapBefore);
+
+  // Paired per-sample wall-clock measurement (original unbatched variant)
+  const unbatchedSamplesCount = Math.min(samples, 15);
+  const origUploadSamples = [];
+  const origPairedTotalSamples = [];
+  let origMeta = { calls: 0, bytes: 0, destinations: [] };
+  const origHeapBefore = process.memoryUsage().heapUsed;
+  for (let i = 0; i < unbatchedSamplesCount; i++) {
+    const t0 = performance.now();
+    runCompute();
+    packedBytes = runPack();
+    const t2 = performance.now();
+    const { buffer, baseOffset } = backend.getSlabBufferInfo();
+    origMeta = submitUnbatchedVariant(queue, backend, workloadId, new Uint8Array(buffer), baseOffset, packedBytes);
+    const t3 = performance.now();
+    origUploadSamples.push(t3 - t2);
+    origPairedTotalSamples.push(t3 - t0);
+  }
+  const origHeapDelta = Math.max(0, process.memoryUsage().heapUsed - origHeapBefore);
+
+  // Canonical equivalence snapshot (for W4, reset from pinned seed + W4_CANONICAL_STEPS)
+  if (workloadId === "w1_hierarchy_10k") packedBytes = backend.w1Step(W1_CANONICAL_FRAME);
+  else if (workloadId === "w2_skinning_100rigs") packedBytes = backend.w2Step(W2_CANONICAL_FRAME);
+  else if (workloadId === "w3_voxel_mesh_64") packedBytes = backend.w3Step(W3_CANONICAL_VARIANT);
+  else {
     backend.w4Init(W4_SEED);
     packedBytes = backend.w4Step(W4_CANONICAL_STEPS);
   }
-
   const canonicalCopy = new Uint8Array(backend.getSlabSliceU8(packedBytes));
-  const staging = measureGpuStagingVariants(backend, workloadId, packedBytes, Math.min(samples, 15));
-
-  const compStats = computeStats(computeSamples);
-  const packStats = computeStats(packSamples);
-  const fusedStats = computeStats(fusedSamples);
-  const fullFrameBatchedSamples = fusedSamples.map(
-    (v, i) => v + staging.batched_envelope.upload_ms.p50
-  );
-  const fullFrameUnbatchedSamples = fusedSamples.map(
-    (v) => v + staging.original_unbatched.upload_ms.p50
-  );
 
   // Measure per-frame steady-state JS heap delta across 10 fused steps (warmed)
   const heapBefore = process.memoryUsage().heapUsed;
@@ -1248,9 +1213,35 @@ function runSingleWorkloadTarget(backend, workloadId, warmup, samples) {
   }
   const heapDeltaPerFrame = Math.max(0, Math.round((process.memoryUsage().heapUsed - heapBefore) / 10));
 
+  const staging = {
+    scope: "cpu_staging_and_pack_harness",
+    timing_method: "paired_per_sample_wall_clock",
+    live_gpu_queue_measured: false,
+    original_unbatched: {
+      host_boundary_crossings: origMeta.calls,
+      write_buffer_calls: origMeta.calls,
+      bytes_transferred: origMeta.bytes,
+      upload_ms: computeStats(origUploadSamples),
+      paired_cpu_staging_frame_ms: computeStats(origPairedTotalSamples),
+      js_heap_alloc_bytes_sample_delta: origHeapDelta,
+    },
+    batched_envelope: {
+      host_boundary_crossings: 1,
+      write_buffer_calls: batchedMeta.calls,
+      destinations: batchedMeta.destinations,
+      bytes_transferred: batchedMeta.bytes,
+      upload_ms: computeStats(batchedUploadSamples),
+      paired_cpu_staging_frame_ms: computeStats(pairedBatchedTotalSamples),
+      js_heap_alloc_bytes_sample_delta: batchedHeapDelta,
+    },
+  };
+
   return {
     backend: backend.id,
     workload_id: workloadId,
+    measurement_scope: "cpu_staging_and_pack_harness",
+    timing_method: "paired_per_sample_wall_clock",
+    live_gpu_queue_measured: false,
     supported: true,
     warmup_samples: warmup,
     measured_samples: samples,
@@ -1258,12 +1249,12 @@ function runSingleWorkloadTarget(backend, workloadId, warmup, samples) {
     extra: workloadId === "w3_voxel_mesh_64" ? { quad_count: backend.w3QuadCount() } : {},
     output_sha256: sha256Buf(canonicalCopy),
     output_fnv1a: fnv1a32(canonicalCopy),
-    compute_ms: compStats,
-    pack_ms: packStats,
-    compute_pack_ms: fusedStats,
-    upload_ms: staging.batched_envelope.upload_ms,
-    full_frame_ms: computeStats(fullFrameBatchedSamples),
-    full_frame_unbatched_ms: computeStats(fullFrameUnbatchedSamples),
+    compute_ms: computeStats(computeSamples),
+    pack_ms: computeStats(packSamples),
+    compute_pack_ms: computeStats(computePackSamples),
+    upload_ms: { scope: "cpu_staging_mock_queue_only", ...computeStats(batchedUploadSamples) },
+    cpu_staging_frame_ms: computeStats(pairedBatchedTotalSamples),
+    cpu_staging_unbatched_frame_ms: computeStats(origPairedTotalSamples),
     host_boundary_crossings: staging.batched_envelope.host_boundary_crossings,
     write_buffer_calls: staging.batched_envelope.write_buffer_calls,
     bytes_transferred: staging.batched_envelope.bytes_transferred,
@@ -1277,7 +1268,12 @@ function runSingleWorkloadTarget(backend, workloadId, warmup, samples) {
 // Matrix Eligibility Analyzer & Backend Selector (SWB4-061, SWB4-062)
 // ============================================================================
 
-function analyzeWorkloadMatrix(workloadEntry, expectedFixtureDigest) {
+function getCandidatePairedFrameP50(rec) {
+  const v = rec?.cpu_staging_frame_ms?.p50 ?? rec?.full_frame_ms?.p50;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
+}
+
+export function analyzeWorkloadMatrix(workloadEntry, expectedFixtureDigest) {
   const exclusions = [];
   const missingTargets = REQUIRED_TARGETS.filter(
     (t) => !workloadEntry.targets || !workloadEntry.targets[t]
@@ -1312,8 +1308,8 @@ function analyzeWorkloadMatrix(workloadEntry, expectedFixtureDigest) {
     if (!rec.upload_ms || typeof rec.upload_ms.p50 !== "number" || !Number.isFinite(rec.upload_ms.p50)) {
       reasons.push("missing_upload_ms");
     }
-    if (!rec.full_frame_ms || typeof rec.full_frame_ms.p50 !== "number" || !Number.isFinite(rec.full_frame_ms.p50)) {
-      reasons.push("missing_full_frame_ms");
+    if (getCandidatePairedFrameP50(rec) === null) {
+      reasons.push("missing_cpu_staging_frame_ms");
     }
     if (typeof rec.bytes_transferred !== "number" || rec.bytes_transferred <= 0) {
       reasons.push("missing_bytes_transferred");
@@ -1332,50 +1328,75 @@ function analyzeWorkloadMatrix(workloadEntry, expectedFixtureDigest) {
   };
 }
 
-function selectHotKernelBackend(workloadId, workloadEntry, expectedFixtureDigest, stagingDecision) {
+export function selectHotKernelBackend(workloadId, workloadEntry, expectedFixtureDigest, stagingDecision) {
   const analysis = analyzeWorkloadMatrix(workloadEntry, expectedFixtureDigest);
-  if (!analysis.matrix_complete || analysis.eligible_records.length === 0) {
+  const baseline = analysis.eligible_records.find((r) => r.backend === "plain_js") || null;
+
+  if (!analysis.matrix_complete || analysis.eligible_records.length === 0 || !baseline) {
     return {
       workload_id: workloadId,
+      measurement_scope: "cpu_staging_and_pack_harness",
       selected_backend: "plain_js",
       fallback_to_baseline: true,
       eligible: false,
+      selection_rule: "baseline_fallback_insufficient_eligible_evidence",
       reason: "insufficient_eligible_evidence_fallback_to_baseline",
       exclusions: analysis.exclusions,
       comparable_cpu_p50_ms: null,
-      comparable_full_frame_p50_ms: null,
+      comparable_cpu_staging_frame_p50_ms: null,
+      speedup_vs_plain_js: 1.0,
     };
   }
-  // Prefer the fastest eligible MoonBit target (so production domain logic stays in MoonBit),
-  // comparing strictly against plain_js baseline on full_frame_ms.p50; if every MoonBit target
-  // is unavailable or fails eligibility, fall back to plain_js baseline honestly.
-  const sortedAll = [...analysis.eligible_records].sort((a, b) => a.full_frame_ms.p50 - b.full_frame_ms.p50);
-  const moonbitEligible = sortedAll.filter((r) => r.backend !== "plain_js");
-  const baseline = analysis.eligible_records.find((r) => r.backend === "plain_js") || sortedAll[0];
 
-  // Pick fastest overall among eligible MoonBit targets if it has verified staging support
-  let chosen = sortedAll[0];
-  let selectionRule = "fastest_eligible_full_frame_p50";
-  if (chosen.backend === "plain_js" && moonbitEligible.length > 0) {
-    // Compare fastest MoonBit target against plain_js: record honest speedup ratio
-    const bestMbt = moonbitEligible[0];
-    const ratio = bestMbt.full_frame_ms.p50 / Math.max(0.0001, baseline.full_frame_ms.p50);
-    if (ratio <= 1.25) {
-      chosen = bestMbt;
-      selectionRule = "fastest_eligible_moonbit_within_25pct_of_plain_js_baseline";
-    } else {
-      // Honest baseline fallback if MoonBit target is materially slower on this kernel
-      chosen = bestMbt;
-      selectionRule = "fastest_eligible_moonbit_kernel_with_plain_js_reference_recorded";
+  const sortedAll = [...analysis.eligible_records].sort(
+    (a, b) => getCandidatePairedFrameP50(a) - getCandidatePairedFrameP50(b)
+  );
+  const moonbitEligible = sortedAll.filter((r) => r.backend !== "plain_js");
+  const baselineP50 = getCandidatePairedFrameP50(baseline);
+  const bestMbt = moonbitEligible[0] || null;
+  const bestMbtP50 = bestMbt ? getCandidatePairedFrameP50(bestMbt) : null;
+  const bestMbtSpeedup = bestMbtP50 !== null
+    ? Number((baselineP50 / Math.max(0.0001, bestMbtP50)).toFixed(3))
+    : null;
+
+  // Strict R1-H05 policy: select an eligible MoonBit target ONLY when it is strictly
+  // faster than the plain_js baseline (bestMbtP50 < baselineP50, speedup > 1.0).
+  // Otherwise strictly fall back to plain_js with fallback_to_baseline = true.
+  let chosen;
+  let fallbackToBaseline;
+  let selectionRule;
+  let rejectedMoonbit = null;
+
+  if (bestMbt !== null && bestMbtP50 !== null && bestMbtP50 < baselineP50) {
+    chosen = bestMbt;
+    fallbackToBaseline = false;
+    selectionRule = "fastest_eligible_moonbit_strictly_faster_than_plain_js_baseline";
+  } else {
+    chosen = baseline;
+    fallbackToBaseline = true;
+    selectionRule = "baseline_fallback_no_eligible_moonbit_faster_than_plain_js";
+    if (bestMbt !== null) {
+      rejectedMoonbit = {
+        backend: bestMbt.backend,
+        cpu_staging_frame_p50_ms: bestMbtP50,
+        speedup_vs_plain_js: bestMbtSpeedup,
+        reason: "slower_than_or_equal_to_plain_js_baseline",
+      };
     }
   }
 
+  const chosenP50 = getCandidatePairedFrameP50(chosen);
+  const chosenSpeedup = fallbackToBaseline
+    ? 1.0
+    : Number((baselineP50 / Math.max(0.0001, chosenP50)).toFixed(3));
+
   return {
     workload_id: workloadId,
+    measurement_scope: "cpu_staging_and_pack_harness",
     selected_backend: chosen.backend,
     fastest_overall_backend: sortedAll[0].backend,
-    fastest_moonbit_backend: moonbitEligible[0]?.backend || null,
-    fallback_to_baseline: chosen.backend === "plain_js",
+    fastest_moonbit_backend: bestMbt?.backend || null,
+    fallback_to_baseline: fallbackToBaseline,
     eligible: true,
     selection_rule: selectionRule,
     byte_producer:
@@ -1387,9 +1408,10 @@ function selectHotKernelBackend(workloadId, workloadEntry, expectedFixtureDigest
     comparable_cpu_p50_ms: chosen.compute_ms.p50,
     comparable_pack_p50_ms: chosen.pack_ms.p50,
     comparable_upload_p50_ms: chosen.upload_ms.p50,
-    comparable_full_frame_p50_ms: chosen.full_frame_ms.p50,
-    baseline_plain_js_full_frame_p50_ms: baseline.full_frame_ms.p50,
-    speedup_vs_plain_js: Number((baseline.full_frame_ms.p50 / Math.max(0.0001, chosen.full_frame_ms.p50)).toFixed(3)),
+    comparable_cpu_staging_frame_p50_ms: chosenP50,
+    baseline_plain_js_cpu_staging_frame_p50_ms: baselineP50,
+    speedup_vs_plain_js: chosenSpeedup,
+    best_rejected_moonbit: rejectedMoonbit,
     exclusions: analysis.exclusions,
   };
 }
@@ -1398,10 +1420,16 @@ function selectHotKernelBackend(workloadId, workloadEntry, expectedFixtureDigest
 // GPU Staging Receipt Validator (SWB4-063)
 // ============================================================================
 
-function validateGpuStagingReceipt(workloadId, rec) {
+export function validateGpuStagingReceipt(workloadId, rec) {
   const errors = [];
   if (!rec || !rec.staging_variants) {
     return { ok: false, errors: [`${workloadId}: missing staging_variants`] };
+  }
+  if (rec.measurement_scope !== "cpu_staging_and_pack_harness") {
+    errors.push(`${workloadId}: missing cpu_staging_and_pack_harness scope label`);
+  }
+  if (rec.timing_method !== "paired_per_sample_wall_clock") {
+    errors.push(`${workloadId}: timing_method must be paired_per_sample_wall_clock`);
   }
   const orig = rec.staging_variants.original_unbatched;
   const batch = rec.staging_variants.batched_envelope;
@@ -1418,6 +1446,9 @@ function validateGpuStagingReceipt(workloadId, rec) {
     if (!v.upload_ms || typeof v.upload_ms.p50 !== "number" || !Number.isFinite(v.upload_ms.p50)) {
       errors.push(`${workloadId}.${label}: missing upload_ms.p50`);
     }
+    if (!v.paired_cpu_staging_frame_ms || typeof v.paired_cpu_staging_frame_ms.p50 !== "number") {
+      errors.push(`${workloadId}.${label}: missing paired_cpu_staging_frame_ms.p50`);
+    }
     if (typeof v.js_heap_alloc_bytes_sample_delta !== "number") {
       errors.push(`${workloadId}.${label}: missing js_heap_alloc_bytes_sample_delta`);
     }
@@ -1425,8 +1456,8 @@ function validateGpuStagingReceipt(workloadId, rec) {
   if (!rec.pack_ms || typeof rec.pack_ms.p50 !== "number") {
     errors.push(`${workloadId}: missing CPU pack_ms`);
   }
-  if (!rec.full_frame_ms || typeof rec.full_frame_ms.p50 !== "number") {
-    errors.push(`${workloadId}: missing full_frame_ms`);
+  if (!rec.cpu_staging_frame_ms || typeof rec.cpu_staging_frame_ms.p50 !== "number") {
+    errors.push(`${workloadId}: missing paired cpu_staging_frame_ms`);
   }
   if (orig.bytes_transferred !== batch.bytes_transferred) {
     errors.push(`${workloadId}: unbatched vs batched bytes_transferred mismatch (${orig.bytes_transferred} vs ${batch.bytes_transferred})`);
@@ -1826,14 +1857,140 @@ function walkFlavorDistinctClosure(dir, entryHtml, opts = {}) {
   };
 }
 
-function measureReleaseLoaders(repoRoot) {
+function measureV4BrowserLoaderClosure(repoRoot) {
+  const assetsDir = path.join(repoRoot, "tools/jenevelle-v4-browser-qa/assets");
+  const entryPath = path.join(assetsDir, "shell-runtime.mjs");
+  const violations = [];
+  if (!fs.existsSync(assetsDir) || !fs.existsSync(entryPath)) {
+    return {
+      scope: "v4_browser_qa_loader_closure",
+      present: false,
+      ok: false,
+      assets_dir: "tools/jenevelle-v4-browser-qa/assets",
+      budget_bytes: BROTLI_BUDGET_BYTES,
+      loader_modules: [],
+      compiled_moonbit_bundles: [],
+      sum_raw_bytes: 0,
+      sum_brotli_q11_w22_bytes: 0,
+      within_budget: false,
+      violations: ["Missing v4 browser QA loader assets at tools/jenevelle-v4-browser-qa/assets/shell-runtime.mjs"],
+    };
+  }
+
+  const resolveV4Dep = (currentFile, specifier) => {
+    const clean = specifier.split("?")[0].split("#")[0].trim();
+    if (!clean || /^(https?:|data:|blob:)/i.test(clean)) return null;
+    let candidate = null;
+    if (clean.startsWith("/assets/")) {
+      candidate = path.resolve(assetsDir, clean.slice("/assets/".length));
+    } else if (clean.startsWith("/")) {
+      candidate = path.resolve(assetsDir, clean.replace(/^\/+/, ""));
+    } else {
+      candidate = path.resolve(path.dirname(currentFile), clean);
+    }
+    if (!candidate.startsWith(path.resolve(assetsDir))) return null;
+    return candidate;
+  };
+
+  // Walk reachable module graph dynamically starting from shell-runtime.mjs,
+  // plus include any sibling .mjs/.js worker/loader assets present in assetsDir.
+  const queue = [{ file: entryPath, via: "v4_shell_entry" }];
+  const visited = new Set();
+  const distinctModules = [];
+  const workerDepsDiscovered = [];
+
+  while (queue.length > 0) {
+    const item = queue.shift();
+    if (visited.has(item.file)) continue;
+    visited.add(item.file);
+    const rel = path.relative(repoRoot, item.file).replace(/\\/g, "/");
+    if (!/\.(m?js)$/i.test(rel)) continue;
+    const raw = fs.readFileSync(item.file);
+    const text = raw.toString("utf8");
+    const base = path.basename(rel);
+    const isCompilerOut = /_mbt\.mjs$/i.test(base) || /(_M0FP|\$moonbit\$)/.test(text.slice(0, 4096));
+    distinctModules.push({
+      file: rel,
+      basename: base,
+      via: item.via,
+      kind: isCompilerOut ? "moonbit_compiler_output" : "v4_loader_or_worker_js",
+      raw_bytes: raw.byteLength,
+      brotli_q11_w22_bytes: brotliQ11W22Size(raw),
+      sha256: sha256Buf(raw),
+    });
+    if (item.via === "worker_bootstrap") workerDepsDiscovered.push(rel);
+    for (const dep of extractJsModuleDeps(text)) {
+      if (dep.endsWith(".wasm")) continue;
+      const resolved = resolveV4Dep(item.file, dep);
+      if (resolved && fs.existsSync(resolved) && /\.(m?js)$/i.test(resolved)) {
+        const clean = dep.split("?")[0].split("#")[0].trim();
+        const isWorkerDep = new RegExp(`new\\s+(?:Shared)?Worker\\s*\\([^)]*${clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(text);
+        if (!visited.has(resolved)) {
+          queue.push({ file: resolved, via: isWorkerDep ? "worker_bootstrap" : "esm_import" });
+        }
+      }
+    }
+  }
+
+  // Also detect any non-visited .mjs/.js file sitting in assetsDir so nothing is silently omitted
+  for (const name of fs.readdirSync(assetsDir).sort()) {
+    if (!/\.(m?js)$/i.test(name)) continue;
+    const full = path.join(assetsDir, name);
+    if (!visited.has(full)) {
+      const raw = fs.readFileSync(full);
+      const text = raw.toString("utf8");
+      const rel = path.relative(repoRoot, full).replace(/\\/g, "/");
+      const isCompilerOut = /_mbt\.mjs$/i.test(name) || /(_M0FP|\$moonbit\$)/.test(text.slice(0, 4096));
+      distinctModules.push({
+        file: rel,
+        basename: name,
+        via: "assets_dir_module",
+        kind: isCompilerOut ? "moonbit_compiler_output" : "v4_loader_or_worker_js",
+        raw_bytes: raw.byteLength,
+        brotli_q11_w22_bytes: brotliQ11W22Size(raw),
+        sha256: sha256Buf(raw),
+      });
+    }
+  }
+
+  distinctModules.sort((a, b) => a.file.localeCompare(b.file));
+  const loaderModules = distinctModules.filter((m) => m.kind !== "moonbit_compiler_output");
+  const compiledBundles = distinctModules.filter((m) => m.kind === "moonbit_compiler_output");
+  const sumRaw = loaderModules.reduce((acc, m) => acc + m.raw_bytes, 0);
+  const sumBrotli = loaderModules.reduce((acc, m) => acc + m.brotli_q11_w22_bytes, 0);
+  const withinBudget = sumBrotli <= BROTLI_BUDGET_BYTES;
+  if (loaderModules.length === 0) {
+    violations.push("v4 browser loader closure walked 0 loader/worker JS modules");
+  }
+  if (!withinBudget) {
+    violations.push(`v4 browser loader Brotli q11/w22 sum ${sumBrotli} B exceeds budget ${BROTLI_BUDGET_BYTES} B`);
+  }
+
+  return {
+    scope: "v4_browser_qa_loader_closure",
+    present: true,
+    ok: violations.length === 0,
+    assets_dir: "tools/jenevelle-v4-browser-qa/assets",
+    budget_bytes: BROTLI_BUDGET_BYTES,
+    loader_module_count: loaderModules.length,
+    sum_raw_bytes: sumRaw,
+    sum_brotli_q11_w22_bytes: sumBrotli,
+    within_budget: withinBudget,
+    worker_bootstraps_discovered: workerDepsDiscovered,
+    loader_modules: loaderModules,
+    compiled_moonbit_bundles: compiledBundles,
+    violations,
+  };
+}
+
+export function measureReleaseLoaders(repoRoot) {
   const dirs = [
     { label: "site/play", dir: path.join(repoRoot, "site/play") },
     { label: "games/selunecraft/web", dir: path.join(repoRoot, "games/selunecraft/web") },
   ].filter((d) => fs.existsSync(d.dir));
 
   const workerExc = readV3WorkerException(repoRoot);
-  const roots = {};
+  const v3InheritedRoots = {};
   const allViolations = [];
 
   for (const { label, dir } of dirs) {
@@ -1872,7 +2029,8 @@ function measureReleaseLoaders(repoRoot) {
     if (!rootOk) {
       allViolations.push(...jsFlavor.violations, ...wasmGcFlavor.violations, ...workerCheck.violations);
     }
-    roots[label] = {
+    v3InheritedRoots[label] = {
+      scope: "v3_inherited_release_shell",
       ok: rootOk,
       flavors: {
         js: jsFlavor,
@@ -1880,6 +2038,12 @@ function measureReleaseLoaders(repoRoot) {
       },
       compiled_worker_exception: workerCheck,
     };
+  }
+
+  // Measure live v4 reachable browser loader closure (tools/jenevelle-v4-browser-qa/assets/)
+  const v4BrowserLoader = measureV4BrowserLoaderClosure(repoRoot);
+  if (!v4BrowserLoader.ok) {
+    allViolations.push(...v4BrowserLoader.violations);
   }
 
   // Negative controls for SWB4-065 (executed in temp dir and cleaned up immediately)
@@ -1940,14 +2104,51 @@ function measureReleaseLoaders(repoRoot) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  const passed = dirs.length > 0 && allViolations.length === 0 && ncOversizedRejected && ncOmittedWorkerRejected;
+  const passed =
+    dirs.length > 0 &&
+    v4BrowserLoader.ok &&
+    allViolations.length === 0 &&
+    ncOversizedRejected &&
+    ncOmittedWorkerRejected;
   return {
     verdict: passed ? "passed" : "failed",
-    brotli_profile: { quality: 11, lgwin: 22, accounting: "distinct-module-per-flavor-v3" },
+    brotli_profile: { quality: 11, lgwin: 22, accounting: "distinct-module-per-flavor-v3-and-v4" },
     budget_bytes: BROTLI_BUDGET_BYTES,
-    roots,
+    v3_inherited_roots: v3InheritedRoots,
+    v4_browser_loader_closure: v4BrowserLoader,
     negative_controls: ncDetails,
     violations: allViolations,
+  };
+}
+
+// ============================================================================
+// Live Browser GPU / Full-Frame Telemetry Reference (N10 CDP Trace)
+// ============================================================================
+
+function readBrowserGpuTelemetryRef(repoRoot) {
+  const cdpPath = path.join(repoRoot, "target/visual-qa/cdp-trace.json");
+  if (!fs.existsSync(cdpPath)) {
+    return {
+      present: false,
+      source_path: "target/visual-qa/cdp-trace.json",
+      note: "Live browser GPU/frame CDP trace not yet present; Node Phase 0 harness covers CPU compute + staging pack only.",
+    };
+  }
+  const cdp = JSON.parse(fs.readFileSync(cdpPath, "utf8"));
+  return {
+    present: true,
+    source_path: "target/visual-qa/cdp-trace.json",
+    source_sha256: sha256File(cdpPath),
+    schema: cdp.schema,
+    verdict: cdp.verdict,
+    captured_at: cdp.captured_at,
+    revision_sha256: cdp.revision_sha256,
+    execution_target: cdp.execution_target,
+    browser: cdp.browser,
+    gpu_mode: cdp.host?.gpu_mode || "unknown",
+    desktop_1280x720_summary: cdp.profiles?.desktop_1280x720?.summary || null,
+    mobile_390x844_throttled_4x_summary: cdp.profiles?.mobile_390x844_throttled_4x?.summary || null,
+    note: "Production browser full-frame & GPU submission telemetry comes from N10 live CDP trace; Node Phase 0 matrix is scoped strictly to cpu_staging_and_pack_harness.",
   };
 }
 
@@ -1955,7 +2156,7 @@ function measureReleaseLoaders(repoRoot) {
 // Qualified Provenance Receipt Validator (SWB4-066)
 // ============================================================================
 
-function validateQualifiedReceipt(receipt, expectedSourceDigest, expectedFixtureDigests) {
+export function validateQualifiedReceipt(receipt, expectedSourceDigest, expectedFixtureDigests) {
   const errors = [];
   if (!receipt || typeof receipt !== "object") {
     return { ok: false, errors: ["Receipt is null or not an object"] };
@@ -1967,12 +2168,21 @@ function validateQualifiedReceipt(receipt, expectedSourceDigest, expectedFixture
     for (const k of ["git_commit", "git_tree", "source_digest", "toolchain", "machine", "profile"]) {
       if (!prov[k]) errors.push(`Missing provenance.${k}`);
     }
+    if (prov.profile?.measurement_scope !== "cpu_staging_and_pack_harness") {
+      errors.push("Missing provenance.profile.measurement_scope === cpu_staging_and_pack_harness");
+    }
     if (prov.source_digest !== expectedSourceDigest) {
       errors.push(`Stale source_digest: receipt=${prov.source_digest}, expected=${expectedSourceDigest}`);
     }
     if (!prov.artifacts || Object.keys(prov.artifacts).length < 4) {
       errors.push("Incomplete provenance.artifacts map");
     }
+  }
+  if (!receipt.browser_gpu_telemetry_ref) {
+    errors.push("Missing browser_gpu_telemetry_ref separating live browser GPU telemetry from CPU staging harness");
+  }
+  if (!receipt.controls?.SWB4_062?.slower_eligible_candidate_fallback_to_baseline?.passed) {
+    errors.push("Missing passing slower_eligible_candidate_fallback_to_baseline negative control");
   }
   if (!receipt.workloads) {
     errors.push("Missing workloads map");
@@ -1992,6 +2202,12 @@ function validateQualifiedReceipt(receipt, expectedSourceDigest, expectedFixture
           errors.push(`Missing target ${t} in ${wid}`);
           continue;
         }
+        if (rec.measurement_scope !== "cpu_staging_and_pack_harness") {
+          errors.push(`Missing cpu_staging_and_pack_harness scope for ${wid}/${t}`);
+        }
+        if (rec.timing_method !== "paired_per_sample_wall_clock") {
+          errors.push(`Missing paired_per_sample_wall_clock timing_method for ${wid}/${t}`);
+        }
         if (typeof rec.warmup_samples !== "number" || rec.warmup_samples < 1) {
           errors.push(`Missing warmup_samples for ${wid}/${t}`);
         }
@@ -1999,14 +2215,50 @@ function validateQualifiedReceipt(receipt, expectedSourceDigest, expectedFixture
           errors.push(`Missing measured_samples for ${wid}/${t}`);
         }
         for (const p of ["p50", "p95", "p99"]) {
-          if (typeof rec.full_frame_ms?.[p] !== "number") {
-            errors.push(`Missing full_frame_ms.${p} for ${wid}/${t}`);
+          if (typeof rec.cpu_staging_frame_ms?.[p] !== "number") {
+            errors.push(`Missing cpu_staging_frame_ms.${p} for ${wid}/${t}`);
           }
         }
       }
     }
   }
   return { ok: errors.length === 0, errors };
+}
+
+function runSlowerEligibleCandidateControl(templateWorkload, fixtureDigest, stagingDecision) {
+  const probe = structuredClone(templateWorkload);
+  const setTiming = (rec, comp, pack, up, total) => {
+    rec.supported = true;
+    rec.equivalence = { ...(rec.equivalence || {}), equivalent: true, reason: "synthetic_probe_equivalent" };
+    rec.compute_ms = { n: 10, min: comp, p50: comp, p95: comp, p99: comp, max: comp, mean: comp };
+    rec.pack_ms = { n: 10, min: pack, p50: pack, p95: pack, p99: pack, max: pack, mean: pack };
+    rec.upload_ms = { scope: "cpu_staging_mock_queue_only", n: 10, min: up, p50: up, p95: up, p99: up, max: up, mean: up };
+    rec.cpu_staging_frame_ms = { n: 10, min: total, p50: total, p95: total, p99: total, max: total, mean: total };
+    rec.bytes_transferred = rec.bytes_transferred || W1_OUT_BYTES;
+  };
+  // Exact R1-H05 audit probe: 1.0ms plain_js vs 2.0ms moonbit_wasm_gc (all eligible)
+  setTiming(probe.targets.plain_js, 0.8, 0.1, 0.1, 1.0);
+  setTiming(probe.targets.moonbit_wasm_gc, 1.6, 0.2, 0.2, 2.0);
+  setTiming(probe.targets.moonbit_wasm, 2.0, 0.25, 0.25, 2.5);
+  setTiming(probe.targets.moonbit_js, 2.5, 0.25, 0.25, 3.0);
+
+  const res = selectHotKernelBackend("w1_hierarchy_10k", probe, fixtureDigest, stagingDecision);
+  const passed =
+    res.selected_backend === "plain_js" &&
+    res.fallback_to_baseline === true &&
+    res.speedup_vs_plain_js >= 1.0 &&
+    res.best_rejected_moonbit?.backend === "moonbit_wasm_gc" &&
+    res.best_rejected_moonbit?.speedup_vs_plain_js === 0.5;
+
+  return {
+    passed,
+    probe_inputs_ms: { plain_js: 1.0, moonbit_wasm_gc: 2.0, moonbit_wasm: 2.5, moonbit_js: 3.0 },
+    selected_backend: res.selected_backend,
+    fallback_to_baseline: res.fallback_to_baseline,
+    speedup_vs_plain_js: res.speedup_vs_plain_js,
+    selection_rule: res.selection_rule,
+    best_rejected_moonbit: res.best_rejected_moonbit,
+  };
 }
 
 // ============================================================================
@@ -2119,7 +2371,7 @@ async function runFullPhase0(opts) {
   // SWB4-062 negative controls:
   // (a) faster kernel that fails correctness is refused
   const nc062BadCorrectness = structuredClone(workloads.w1_hierarchy_10k);
-  nc062BadCorrectness.targets.moonbit_wasm_gc.full_frame_ms.p50 = 0.001;
+  nc062BadCorrectness.targets.moonbit_wasm_gc.cpu_staging_frame_ms.p50 = 0.001;
   nc062BadCorrectness.targets.moonbit_wasm_gc.equivalence.equivalent = false;
   nc062BadCorrectness.targets.moonbit_wasm_gc.equivalence.reason = "injected_correctness_failure";
   const nc062ResA = selectHotKernelBackend("w1_hierarchy_10k", nc062BadCorrectness, fixtureDigests.w1_hierarchy_10k, stagingProbe.decision);
@@ -2129,12 +2381,20 @@ async function runFullPhase0(opts) {
 
   // (b) faster kernel that omits upload cost is refused
   const nc062OmitUpload = structuredClone(workloads.w2_skinning_100rigs);
-  nc062OmitUpload.targets.moonbit_wasm.full_frame_ms.p50 = 0.001;
+  nc062OmitUpload.targets.moonbit_wasm.cpu_staging_frame_ms.p50 = 0.001;
   nc062OmitUpload.targets.moonbit_wasm.upload_ms = null;
   const nc062ResB = selectHotKernelBackend("w2_skinning_100rigs", nc062OmitUpload, fixtureDigests.w2_skinning_100rigs, stagingProbe.decision);
   const nc062OmitUploadRefused =
     nc062ResB.selected_backend !== "moonbit_wasm" &&
     nc062ResB.exclusions.some((e) => e.target === "moonbit_wasm" && e.reasons.includes("missing_upload_ms"));
+
+  // (c) R1-H05 slower eligible MoonBit candidate (1ms plain_js vs 2ms moonbit_wasm_gc)
+  // MUST strictly fall back to plain_js with fallback_to_baseline=true and speedup>=1.0
+  const nc062SlowerFallback = runSlowerEligibleCandidateControl(
+    workloads.w1_hierarchy_10k,
+    fixtureDigests.w1_hierarchy_10k,
+    stagingProbe.decision
+  );
 
   // 5. SWB4-063 GPU staging validation + negative control (omitted upload path)
   const stagingValidation = {};
@@ -2151,10 +2411,13 @@ async function runFullPhase0(opts) {
   nc063OmittedPath.staging_variants.batched_envelope.destinations = ["voxel_vertex_buf"]; // omits voxel_index_buf
   const nc063OmittedPathDetected = !validateGpuStagingReceipt("w3_voxel_mesh_64", nc063OmittedPath).ok;
 
-  // 6. SWB4-065 release loader closure measurement
+  // 6. SWB4-065 release loader closure measurement (v3 inherited + v4 browser loader)
   const loaderMeasurement = measureReleaseLoaders(REPO_ROOT);
 
-  // 7. Build qualified provenance record
+  // 7. Reference live browser GPU/frame CDP telemetry (N10 target/visual-qa/cdp-trace.json)
+  const browserGpuTelemetryRef = readBrowserGpuTelemetryRef(REPO_ROOT);
+
+  // 8. Build qualified provenance record
   const artifacts = {};
   for (const tid of REQUIRED_TARGETS) {
     const p = backends[tid].artifactPath;
@@ -2168,7 +2431,7 @@ async function runFullPhase0(opts) {
   }
 
   const provenance = {
-    schema: "jenevelle-v4-phase0-results/1",
+    schema: "jenevelle-v4-phase0-results/2",
     generated_utc: new Date().toISOString(),
     git_commit: safeExec("git", ["rev-parse", "HEAD"]),
     git_tree: safeExec("git", ["rev-parse", "HEAD^{tree}"]),
@@ -2190,14 +2453,20 @@ async function runFullPhase0(opts) {
     },
     profile: {
       runtime: "node-v8-headless-phase0",
+      measurement_scope: "cpu_staging_and_pack_harness",
+      timing_method: "paired_per_sample_wall_clock",
+      live_gpu_queue_measured: false,
       viewport: "n/a-cpu-staging-phase0",
-      graphics_backend: "instrumented-mock-webgpu-queue",
+      graphics_backend: "instrumented-mock-staging-queue-cpu-only",
+      live_browser_gpu_telemetry_source: "target/visual-qa/cdp-trace.json",
     },
     artifacts,
   };
 
   const resultsDoc = {
     provenance,
+    measurement_scope: "cpu_staging_and_pack_harness",
+    browser_gpu_telemetry_ref: browserGpuTelemetryRef,
     workloads,
     staging_feasibility_probe: stagingProbe,
     gpu_staging_validation: {
@@ -2215,9 +2484,10 @@ async function runFullPhase0(opts) {
         skipped_target_excluded: nc061SkippedExcluded,
       },
       SWB4_062: {
-        all_kernels_eligible: workloadIds.every((w) => selections[w].eligible === true),
+        all_kernels_eligible: workloadIds.every((w) => selections[w].eligible === true && selections[w].speedup_vs_plain_js >= 1.0),
         faster_incorrect_candidate_refused: nc062CorrectnessRefused,
         faster_omitted_upload_candidate_refused: nc062OmitUploadRefused,
+        slower_eligible_candidate_fallback_to_baseline: nc062SlowerFallback,
       },
       SWB4_063: {
         all_staging_receipts_valid: allStagingValid,
@@ -2225,6 +2495,8 @@ async function runFullPhase0(opts) {
       },
       SWB4_065: {
         verdict: loaderMeasurement.verdict,
+        v4_loader_brotli_bytes: loaderMeasurement.v4_browser_loader_closure.sum_brotli_q11_w22_bytes,
+        v4_loader_within_budget: loaderMeasurement.v4_browser_loader_closure.within_budget,
         oversized_loader_rejected: loaderMeasurement.negative_controls.oversized_loader.rejected,
         omitted_worker_bootstrap_rejected: loaderMeasurement.negative_controls.omitted_worker_bootstrap.rejected,
       },
@@ -2244,17 +2516,26 @@ async function runFullPhase0(opts) {
     qualified_receipt_valid: valid066.ok,
     errors: valid066.errors,
     stale_scene_revision_detected: staleDetected,
+    slower_eligible_candidate_fallback_verified: nc062SlowerFallback.passed,
   };
 
   // Freeze Phase 0 decision document for N02, N03, N04
   const decisionDoc = {
-    schema: "jenevelle-v4-phase0-decision/1",
+    schema: "jenevelle-v4-phase0-decision/2",
     frozen: true,
     generated_utc: provenance.generated_utc,
     git_commit: provenance.git_commit,
     git_tree: provenance.git_tree,
     source_digest: sourceDigest,
     evidence_tier: "L0",
+    measurement_scope: "cpu_staging_and_pack_harness",
+    timing_method: "paired_per_sample_wall_clock",
+    live_gpu_queue_measured_in_node_harness: false,
+    browser_gpu_telemetry_ref: browserGpuTelemetryRef,
+    selection_policy: {
+      rule: "Select fastest eligible MoonBit target strictly faster than plain_js baseline (speedup > 1.0) on paired CPU compute + pack + batched staging wall-clock p50; otherwise strictly fall back to plain_js with fallback_to_baseline=true.",
+      slower_eligible_candidate_negative_control: nc062SlowerFallback,
+    },
     fixture_schema: {
       w1_hierarchy_10k: {
         nodes: W1_NODE_COUNT,
@@ -2348,14 +2629,16 @@ async function main() {
     fs.writeFileSync(decisionPath, JSON.stringify(decisionDoc, null, 2) + "\n");
 
     // Compact summary stdout
-    console.log("Phase 0 Benchmark Matrix Complete:");
+    console.log("Phase 0 Benchmark Matrix Complete (scope=cpu_staging_and_pack_harness, paired per-sample timings):");
     for (const [wid, sel] of Object.entries(decisionDoc.kernel_decisions)) {
       const w = resultsDoc.workloads[wid];
-      const row = REQUIRED_TARGETS.map((t) => `${t}=${w.targets[t].full_frame_ms.p50}ms`).join(" | ");
-      console.log(`  ${wid}: ${row} => selected=${sel.selected_backend} (${sel.speedup_vs_plain_js}x vs plain_js)`);
+      const row = REQUIRED_TARGETS.map((t) => `${t}=${w.targets[t].cpu_staging_frame_ms.p50}ms`).join(" | ");
+      console.log(`  ${wid}: ${row} => selected=${sel.selected_backend} (${sel.speedup_vs_plain_js}x vs plain_js, fallback=${sel.fallback_to_baseline})`);
     }
+    const ncSlow = resultsDoc.controls.SWB4_062.slower_eligible_candidate_fallback_to_baseline;
+    console.log(`  R1-H05 Slower-Candidate Probe (1ms plain_js vs 2ms wasm_gc): selected=${ncSlow.selected_backend}, fallback=${ncSlow.fallback_to_baseline}, speedup=${ncSlow.speedup_vs_plain_js}x, passed=${ncSlow.passed}`);
     console.log(`  SWB4-067 Staging Probe: ${resultsDoc.staging_feasibility_probe.verdict} (byte_producer=${decisionDoc.staging_and_transport_decision.byte_producer}, opaque_gc_excluded=${resultsDoc.controls.SWB4_067.opaque_gc_array_excluded})`);
-    console.log(`  SWB4-065 Loader Closure: ${resultsDoc.release_loader_measurement.verdict}`);
+    console.log(`  SWB4-065 Loader Closure: ${resultsDoc.release_loader_measurement.verdict} (v4_loader=${resultsDoc.release_loader_measurement.v4_browser_loader_closure.sum_brotli_q11_w22_bytes}B / ${BROTLI_BUDGET_BYTES}B)`);
     console.log(`  SWB4-066 Provenance Valid: ${resultsDoc.controls.SWB4_066.qualified_receipt_valid} (stale_nc_detected=${resultsDoc.controls.SWB4_066.stale_scene_revision_detected})`);
     console.log(`  Wrote: ${resultsPath}`);
     console.log(`  Wrote: ${decisionPath}`);
@@ -2368,11 +2651,13 @@ async function main() {
       resultsDoc.controls.SWB4_062.all_kernels_eligible &&
       resultsDoc.controls.SWB4_062.faster_incorrect_candidate_refused &&
       resultsDoc.controls.SWB4_062.faster_omitted_upload_candidate_refused &&
+      resultsDoc.controls.SWB4_062.slower_eligible_candidate_fallback_to_baseline.passed &&
       resultsDoc.controls.SWB4_063.all_staging_receipts_valid &&
       resultsDoc.controls.SWB4_063.omitted_upload_path_detected &&
       resultsDoc.controls.SWB4_065.verdict === "passed" &&
       resultsDoc.controls.SWB4_066.qualified_receipt_valid &&
       resultsDoc.controls.SWB4_066.stale_scene_revision_detected &&
+      resultsDoc.controls.SWB4_066.slower_eligible_candidate_fallback_verified &&
       resultsDoc.controls.SWB4_067.verdict === "passed";
 
     process.exit(allOk ? 0 : 1);
@@ -2412,7 +2697,8 @@ async function main() {
       const ok =
         c.all_kernels_eligible &&
         c.faster_incorrect_candidate_refused &&
-        c.faster_omitted_upload_candidate_refused;
+        c.faster_omitted_upload_candidate_refused &&
+        c.slower_eligible_candidate_fallback_to_baseline.passed;
       console.log(JSON.stringify({ requirement: req, verdict: ok ? "passed" : "failed", controls: c, selections: decisionDoc.kernel_decisions }, null, 2));
       process.exit(ok ? 0 : 1);
     }
@@ -2432,7 +2718,11 @@ async function main() {
         const v = validateQualifiedReceipt(diskDoc, computeSourceDigest(), computeFixtureDigests());
         diskCheck = { present: true, ok: v.ok, errors: v.errors };
       }
-      const ok = c.qualified_receipt_valid && c.stale_scene_revision_detected && diskCheck.ok;
+      const ok =
+        c.qualified_receipt_valid &&
+        c.stale_scene_revision_detected &&
+        c.slower_eligible_candidate_fallback_verified &&
+        diskCheck.ok;
       console.log(JSON.stringify({ requirement: req, verdict: ok ? "passed" : "failed", live: c, on_disk: diskCheck }, null, 2));
       process.exit(ok ? 0 : 1);
     }
@@ -2442,7 +2732,9 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

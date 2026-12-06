@@ -1,22 +1,105 @@
 {
-  "schema": "jenevelle-v4-worker-receipt/1",
+  "schema": "jenevelle-v4-worker-receipt/2",
   "run_id": "jenevelle-v4-impl-20261206",
-  "task_id": "V4-N01-BROWSER-CLOSE",
-  "prior_task_id": "V4-N01-BENCH",
+  "task_id": "R2-N01-SYNC",
+  "prior_task_ids": [
+    "V4-N01-BENCH",
+    "V4-N01-BROWSER-CLOSE",
+    "R2-N01-BENCH"
+  ],
   "cell_id": "worker-01",
   "worker_role": "N01",
-  "generated_utc": "2026-12-06T21:29:40.379Z",
-  "git_commit": "88eef0a823407691c1a20fa551b6a4dfcdf6ca2b",
-  "git_tree": "e001d2c33de71f4dc8fe63c4060711f90dbaa78f",
-  "source_digest": "255bf6069ac2076620a8fcde02225b1fad7a5eeb478f4f1e7263bb66fea70530",
+  "generated_utc": "2026-12-06T22:44:53.443Z",
+  "git_commit": "ed8495c0bc1aa73f46a584754c4e1aef15c41ed2",
+  "git_tree": "34e76415b838f829b9952393a0e639cde58b5d00",
+  "source_digest": "cda3d1a84e49da6032137bafad8a5d904f0d2d00f784cc12b34bb463b989e0d4",
   "evidence_tier": "L0",
   "verdict": "passed",
-  "warden_remediation": {
-    "WD_MBTI_001": {
+  "remediation_closed": {
+    "R1-H05": {
       "status": "passed",
-      "file": "libs/jenevelle/v4_bench/pkg.generated.mbti",
-      "sha256": "764df9fdd856b4989d7d2ea36294277dcbede63b494f9b8e7121b4adee4d24ea",
-      "mtime_epoch": 1796592414,
+      "strict_baseline_fallback_enforced": true,
+      "slower_eligible_candidate_probe": {
+        "passed": true,
+        "probe_inputs_ms": {
+          "plain_js": 1,
+          "moonbit_wasm_gc": 2,
+          "moonbit_wasm": 2.5,
+          "moonbit_js": 3
+        },
+        "selected_backend": "plain_js",
+        "fallback_to_baseline": true,
+        "speedup_vs_plain_js": 1,
+        "selection_rule": "baseline_fallback_no_eligible_moonbit_faster_than_plain_js",
+        "best_rejected_moonbit": {
+          "backend": "moonbit_wasm_gc",
+          "cpu_staging_frame_p50_ms": 2,
+          "speedup_vs_plain_js": 0.5,
+          "reason": "slower_than_or_equal_to_plain_js_baseline"
+        }
+      },
+      "measurement_scope": "cpu_staging_and_pack_harness",
+      "timing_method": "paired_per_sample_wall_clock",
+      "synthetic_p50_addition_removed": true,
+      "phase0_decision_sha256_preserved_for_N03": "f7e18e8e4816e738e230e27ce7d43bb113f34f61d2bff6444b4032d242637918"
+    },
+    "R1-H03_brotli_and_schema2_sync": {
+      "status": "passed",
+      "v3_inherited_roots_labeled": [
+        "site/play",
+        "games/selunecraft/web"
+      ],
+      "v4_browser_loader_closure": {
+        "scope": "v4_browser_qa_loader_closure",
+        "present": true,
+        "ok": true,
+        "assets_dir": "tools/jenevelle-v4-browser-qa/assets",
+        "budget_bytes": 16384,
+        "loader_module_count": 3,
+        "sum_raw_bytes": 61706,
+        "sum_brotli_q11_w22_bytes": 14646,
+        "within_budget": true,
+        "worker_bootstraps_discovered": [
+          "tools/jenevelle-v4-browser-qa/assets/decode-worker.mjs"
+        ],
+        "loader_modules": [
+          {
+            "file": "tools/jenevelle-v4-browser-qa/assets/decode-worker.mjs",
+            "basename": "decode-worker.mjs",
+            "via": "worker_bootstrap",
+            "kind": "v4_loader_or_worker_js",
+            "raw_bytes": 5373,
+            "brotli_q11_w22_bytes": 1732,
+            "sha256": "0fd122d8402e376004177146c894cc675a6d6c11ec4ed991797f76283087cf99"
+          },
+          {
+            "file": "tools/jenevelle-v4-browser-qa/assets/neg-early-boot.mjs",
+            "basename": "neg-early-boot.mjs",
+            "via": "assets_dir_module",
+            "kind": "v4_loader_or_worker_js",
+            "raw_bytes": 987,
+            "brotli_q11_w22_bytes": 452,
+            "sha256": "14346c3635dd914ea411d522375ac3bdecdf87cb509b7cb2cc4dcc083015f263"
+          },
+          {
+            "file": "tools/jenevelle-v4-browser-qa/assets/shell-runtime.mjs",
+            "basename": "shell-runtime.mjs",
+            "via": "v4_shell_entry",
+            "kind": "v4_loader_or_worker_js",
+            "raw_bytes": 55346,
+            "brotli_q11_w22_bytes": 12462,
+            "sha256": "c01fcd24f3c312905abcfaf0cf8fa75aeda4f765e5525bc14a05a9ed4b85d69f"
+          }
+        ],
+        "compiled_moonbit_bundles": [],
+        "violations": []
+      },
+      "cdp_trace_schema_verified": "jenevelle-v4-cdp-trace/2",
+      "browser_matrix_schema_verified": "jenevelle-v4-browser-matrix/2"
+    },
+    "WD-MBTI-001": {
+      "status": "passed",
+      "pkg_generated_mbti_sha256": "764df9fdd856b4989d7d2ea36294277dcbede63b494f9b8e7121b4adee4d24ea",
       "selune_mbti_refresh_dry_run_flags_v4_bench": false
     }
   },
@@ -24,67 +107,76 @@
     "SWB4-061": {
       "verdict": "passed",
       "evidence_tier": "L0",
-      "acceptance_exit": 0
+      "acceptance_exit": 0,
+      "scope": "cpu_staging_and_pack_harness"
     },
     "SWB4-062": {
       "verdict": "passed",
       "evidence_tier": "L0",
-      "acceptance_exit": 0
+      "acceptance_exit": 0,
+      "scope": "cpu_staging_and_pack_harness",
+      "slower_candidate_fallback_verified": true
     },
     "SWB4-063": {
       "verdict": "passed",
       "evidence_tier": "L0",
-      "acceptance_exit": 0
+      "acceptance_exit": 0,
+      "scope": "cpu_staging_and_pack_harness",
+      "timing_method": "paired_per_sample_wall_clock"
     },
     "SWB4-064": {
       "verdict": "passed",
       "evidence_tier": "L0",
       "acceptance_exit": 0,
+      "schema": "jenevelle-v4-cdp-trace/2",
       "browser": {
         "name": "brave",
         "version": "Brave 158.1.100.62 (Chromium 158.0.8127.108)",
         "engine": "chromium"
       },
+      "execution_target": "wasm-gc+moonbit-js-worker+webgl2",
+      "real_glb_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+      "wasm_runtime_sha256": "5c3616efe3ef269bf9f8b5095887e3c1c9b543fe9227a16d57b0ab95b95a2e85",
       "live_trace_verdict": "passed",
       "n10_trace_path": "target/visual-qa/cdp-trace.json",
-      "n10_trace_sha256": "926d09282e63cca953e31a909b30b21c60fed43355d8ff3aee1845d4d2fc334f",
+      "n10_trace_sha256": "3bb1ca7088d49aff108f241c5d80ae2ab8c4a2be0c7583fee0e041c7140f3985",
       "desktop_summary": {
         "fcp_ms": {
           "count": 3,
-          "min": 52,
-          "p50": 60,
-          "p95": 276,
-          "p99": 276,
-          "max": 276,
-          "mean": 129.333
+          "min": 56,
+          "p50": 64,
+          "p95": 356,
+          "p99": 356,
+          "max": 356,
+          "mean": 158.667
         },
         "lcp_ms": {
           "count": 3,
-          "min": 52,
-          "p50": 60,
-          "p95": 276,
-          "p99": 276,
-          "max": 276,
-          "mean": 129.333
+          "min": 56,
+          "p50": 64,
+          "p95": 356,
+          "p99": 356,
+          "max": 356,
+          "mean": 158.667
         },
         "lab_interaction_latency_scope": "lab_synthetic_not_field_inp",
         "lab_interaction_p95_ms": {
           "count": 3,
-          "min": 65.5,
-          "p50": 65.7,
-          "p95": 82.1,
-          "p99": 82.1,
-          "max": 82.1,
-          "mean": 71.1
+          "min": 65.2,
+          "p50": 65.3,
+          "p95": 99.3,
+          "p99": 99.3,
+          "max": 99.3,
+          "mean": 76.6
         },
         "playback_frame_time_ms": {
-          "count": 62,
-          "min": 10.066,
+          "count": 61,
+          "min": 16.6,
           "p50": 16.7,
           "p95": 16.7,
           "p99": 16.8,
           "max": 16.8,
-          "mean": 16.56
+          "mean": 16.667
         },
         "observer_long_tasks_over_50ms_total": 0,
         "cdp_trace_long_tasks_over_50ms_total": 0,
@@ -97,46 +189,46 @@
           "p95": 16.8,
           "p99": 16.8,
           "max": 16.8,
-          "mean": 16.744
+          "mean": 16.733
         }
       },
       "mobile_summary": {
         "fcp_ms": {
           "count": 3,
-          "min": 124,
-          "p50": 128,
-          "p95": 140,
-          "p99": 140,
-          "max": 140,
-          "mean": 130.667
+          "min": 148,
+          "p50": 160,
+          "p95": 180,
+          "p99": 180,
+          "max": 180,
+          "mean": 162.667
         },
         "lcp_ms": {
           "count": 3,
-          "min": 124,
-          "p50": 128,
-          "p95": 140,
-          "p99": 140,
-          "max": 140,
-          "mean": 130.667
+          "min": 148,
+          "p50": 180,
+          "p95": 196,
+          "p99": 196,
+          "max": 196,
+          "mean": 174.667
         },
         "lab_interaction_latency_scope": "lab_synthetic_not_field_inp",
         "lab_interaction_p95_ms": {
           "count": 3,
-          "min": 110,
-          "p50": 113.8,
-          "p95": 114.3,
-          "p99": 114.3,
-          "max": 114.3,
-          "mean": 112.7
+          "min": 129.1,
+          "p50": 132.1,
+          "p95": 139.4,
+          "p99": 139.4,
+          "max": 139.4,
+          "mean": 133.533
         },
         "playback_frame_time_ms": {
-          "count": 63,
-          "min": 0.066,
+          "count": 62,
+          "min": 16.5,
           "p50": 16.7,
           "p95": 16.8,
           "p99": 16.8,
           "max": 16.8,
-          "mean": 16.402
+          "mean": 16.665
         },
         "observer_long_tasks_over_50ms_total": 0,
         "cdp_trace_long_tasks_over_50ms_total": 0,
@@ -156,12 +248,17 @@
     "SWB4-065": {
       "verdict": "passed",
       "evidence_tier": "L0",
-      "acceptance_exit": 0
+      "acceptance_exit": 0,
+      "v3_inherited_roots_ok": true,
+      "v4_loader_module_count": 3,
+      "v4_loader_brotli_bytes": 14646,
+      "budget_bytes": 16384
     },
     "SWB4-066": {
       "verdict": "passed",
       "evidence_tier": "L0",
-      "acceptance_exit": 0
+      "acceptance_exit": 0,
+      "slower_candidate_fallback_verified": true
     },
     "SWB4-067": {
       "verdict": "passed",
@@ -172,75 +269,72 @@
       "verdict": "passed",
       "evidence_tier": "L0",
       "acceptance_exit": 0,
+      "schema": "jenevelle-v4-browser-matrix/2",
       "live_matrix_totals": {
-        "executed": 152,
-        "passed": 152,
+        "executed": 156,
+        "passed": 156,
         "failed": 0,
         "screenshots_saved": 39
       },
       "n10_matrix_path": "target/visual-qa/matrix-results.json",
-      "n10_matrix_sha256": "716a9007bb98b6de607fe683666f84a5a78f3a17bb4f15ceb2329322adb02420",
+      "n10_matrix_sha256": "59f563752f476694d45b47142db200146439a1518fb024346f793007f5fe082f",
       "n10_matrix_totals": {
-        "executed": 152,
-        "passed": 152,
+        "executed": 156,
+        "passed": 156,
         "failed": 0,
         "screenshots_saved": 39
       },
       "browsers_passed": [
-        "brave:38/38",
-        "chromium:38/38",
-        "firefox:38/38",
-        "webkit:38/38"
-      ]
+        "brave:39/39",
+        "chromium:39/39",
+        "firefox:39/39",
+        "webkit:39/39"
+      ],
+      "webgpu_and_real_neg_controls_verified": true
     }
   },
   "phase0_decision_summary": {
     "decision_file": "libs/jenevelle/v4_bench/phase0-decision.json",
-    "decision_sha256": "002fcbb7a6a942644bab3e6c55af0fc9fd4d47d9585aea5f4e43e48f9caef910",
+    "decision_sha256": "f7e18e8e4816e738e230e27ce7d43bb113f34f61d2bff6444b4032d242637918",
+    "results_file": "libs/jenevelle/v4_bench/phase0-bench-results.json",
+    "results_sha256": "f3bb64f8371bf9ab4878db3de67cbd62b64e36571bf3a652c2d03e717d311568",
+    "measurement_scope": "cpu_staging_and_pack_harness",
+    "timing_method": "paired_per_sample_wall_clock",
     "byte_producer": "wasm_gc_exported_linear_memory_slab",
     "transport_default": "transfer-backed",
     "transport_isolated_opt_in": "shared",
-    "opaque_gc_array_direct_view": "excluded_empirical_checksum_and_type_failure",
     "kernel_targets": {
       "w1_hierarchy_10k": {
         "selected_backend": "moonbit_wasm_gc",
-        "full_frame_p50_ms": 0.3755,
-        "baseline_plain_js_p50_ms": 0.6478,
-        "speedup_vs_plain_js": 1.725
+        "fallback_to_baseline": false,
+        "paired_cpu_staging_frame_p50_ms": 0.3795,
+        "baseline_plain_js_p50_ms": 0.6667,
+        "speedup_vs_plain_js": 1.757
       },
       "w2_skinning_100rigs": {
         "selected_backend": "moonbit_wasm_gc",
-        "full_frame_p50_ms": 0.2681,
-        "baseline_plain_js_p50_ms": 0.4839,
-        "speedup_vs_plain_js": 1.805
+        "fallback_to_baseline": false,
+        "paired_cpu_staging_frame_p50_ms": 0.2675,
+        "baseline_plain_js_p50_ms": 0.4934,
+        "speedup_vs_plain_js": 1.844
       },
       "w3_voxel_mesh_64": {
         "selected_backend": "moonbit_wasm_gc",
-        "full_frame_p50_ms": 1.8003,
-        "baseline_plain_js_p50_ms": 2.5163,
-        "speedup_vs_plain_js": 1.398
+        "fallback_to_baseline": false,
+        "paired_cpu_staging_frame_p50_ms": 1.7633,
+        "baseline_plain_js_p50_ms": 2.5143,
+        "speedup_vs_plain_js": 1.426
       },
       "w4_particles_100k": {
         "selected_backend": "moonbit_wasm_gc",
-        "full_frame_p50_ms": 0.4099,
-        "baseline_plain_js_p50_ms": 0.6946,
-        "speedup_vs_plain_js": 1.695
+        "fallback_to_baseline": false,
+        "paired_cpu_staging_frame_p50_ms": 0.4448,
+        "baseline_plain_js_p50_ms": 0.7234,
+        "speedup_vs_plain_js": 1.626
       }
     }
   },
   "commands_run": [
-    {
-      "cmd": "moon info --frozen --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-01 v4_bench",
-      "exit_code": 0
-    },
-    {
-      "cmd": "moon check --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-01 v4_bench",
-      "exit_code": 0
-    },
-    {
-      "cmd": "/home/charl/code/selune/bin/selune mbti-refresh --dry-run (v4_bench fresh)",
-      "exit_code": 0
-    },
     {
       "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-061",
       "exit_code": 0
@@ -276,18 +370,23 @@
     {
       "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement runtime-performance SWB4-999",
       "exit_code": 64
+    },
+    {
+      "cmd": "/home/charl/code/selune/bin/selune mbti-refresh --dry-run (0 hits for v4_bench)",
+      "exit_code": 0
     }
   ],
   "positive_controls": {
-    "moonbit_unit_tests_per_target": 6,
-    "moonbit_targets_verified": 4,
-    "moonbit_total_test_executions": 24,
+    "moonbit_unit_tests_total_passed": 24,
     "phase0_workload_target_cells_equivalent": 16,
+    "paired_per_sample_timing_verified": true,
     "staging_probe_usable_paths_verified": 4,
-    "release_loader_roots_verified": 2,
+    "v3_inherited_loader_roots_verified": 2,
+    "v4_browser_loader_modules_verified": 3,
     "browser_cdp_profiles_verified": 2,
-    "browser_matrix_cases_live_passed": "152/152",
-    "browser_matrix_cases_n10_passed": "152/152",
+    "browser_cdp_real_wasm_gc_and_glb_verified": true,
+    "browser_matrix_cases_live_passed": "156/156",
+    "browser_matrix_cases_n10_passed": "156/156",
     "browser_matrix_screenshots_sha256_verified": 39,
     "acceptance_requirements_passed": [
       "SWB4-061",
@@ -307,18 +406,23 @@
     "SWB4_061_skipped_target_excluded": true,
     "SWB4_062_faster_incorrect_candidate_refused": true,
     "SWB4_062_faster_omitted_upload_candidate_refused": true,
+    "SWB4_062_slower_eligible_candidate_fallback_to_baseline": true,
     "SWB4_063_omitted_upload_path_detected": true,
     "SWB4_064_missing_paint_marker_rejected": true,
     "SWB4_064_missing_clip_switch_marker_rejected": true,
+    "SWB4_064_uninstantiated_wasm_rejected": true,
+    "SWB4_064_failed_glb_decode_rejected": true,
     "SWB4_065_oversized_loader_rejected": true,
     "SWB4_065_omitted_worker_bootstrap_rejected": true,
     "SWB4_066_stale_scene_revision_detected": true,
+    "SWB4_066_slower_eligible_candidate_fallback_verified": true,
     "SWB4_067_opaque_gc_array_direct_view_excluded": true,
     "SWB4_068_screenshot_only_rejected": true,
     "SWB4_068_omitted_phone_case_rejected": true,
     "SWB4_068_omitted_browser_rejected": true,
+    "SWB4_068_omitted_webgpu_case_rejected": true,
     "unknown_requirement_id_rejected_exit_64": true,
-    "total_negative_controls_verified": 17
+    "total_negative_controls_verified": 22
   },
   "files_written": [
     {
@@ -373,23 +477,23 @@
     },
     {
       "path": "libs/jenevelle/v4_bench/bench_runner.mjs",
-      "bytes": 102079,
-      "sha256": "ddaaaab76f80e2437b320c2df6ac9e2107b5bb430828f8537bad9e79941b076e"
+      "bytes": 116206,
+      "sha256": "3dab1f6a5fe0e6e06154857b9fda0c1f0a520e1df0a38a79d7bb63048607173a"
     },
     {
       "path": "libs/jenevelle/v4_bench/browser_qa_validator.mjs",
-      "bytes": 13130,
-      "sha256": "4a71576cf910c9949b607d8a144f9b2676da360efdfe4e8565dcd117abee4caa"
+      "bytes": 17486,
+      "sha256": "fcb5d7a291c01a6a23fab3cb3bb4e43cc490743ba1a89104477822ea06f0ee55"
     },
     {
       "path": "libs/jenevelle/v4_bench/phase0-bench-results.json",
-      "bytes": 77066,
-      "sha256": "1baf404b51d7a85aba5ea977cb7615f1355b2cfd8192622fa6e534eb8d34b02e"
+      "bytes": 97834,
+      "sha256": "f3bb64f8371bf9ab4878db3de67cbd62b64e36571bf3a652c2d03e717d311568"
     },
     {
       "path": "libs/jenevelle/v4_bench/phase0-decision.json",
-      "bytes": 6668,
-      "sha256": "002fcbb7a6a942644bab3e6c55af0fc9fd4d47d9585aea5f4e43e48f9caef910"
+      "bytes": 11500,
+      "sha256": "f7e18e8e4816e738e230e27ce7d43bb113f34f61d2bff6444b4032d242637918"
     },
     {
       "path": "openspec/changes/jenevelle-v4/checks/acceptance/runtime-performance",

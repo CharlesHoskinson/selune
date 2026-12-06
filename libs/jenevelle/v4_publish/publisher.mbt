@@ -1,90 +1,81 @@
 ///|
-/// Pure-MoonBit atomic revision publisher (`SWB4-241`, `SWB4-242`, `SWB4-245`, `SWB4-246`).
+/// Pure-MoonBit atomic revision publisher (`R1-H02`, `SWB4-241`, `SWB4-242`,
+/// `SWB4-245`, `SWB4-246`).
 ///
 /// Storage protocol:
-/// 1. Verify storage authority boundary (`@opfs.StorageAuthority`) and validation evidence.
-/// 2. Write immutable content-addressed GLB bytes into dedicated `v4_assets/` namespace.
-/// 3. Read back staged bytes and verify exact byte equality (`@opfs.bytes_equal`) and
-///    SHA-256 digest (`@idb.sha256_bytes`) BEFORE updating any active pointer.
-/// 4. Perform a single transactional IndexedDB metadata compare-and-swap via `@idb.TxPlan`,
-///    advancing the monotonic revision strictly through `@proofs.v3_next_revision`.
-/// 5. On any fault or refusal, keep the previous durable revision active and expose
-///    the exact typed failure + recovery action in `WorkbenchStatus`.
+/// 1. Delegates ALL durable state (blobs, active pointer, admitted history) to an
+///    injected `&DurableAssetStore` — ZERO process-local `Map` source of truth!
+/// 2. Writes immutable content-addressed GLB bytes into isolated `v4_assets/` namespace.
+/// 3. Reads back staged bytes and verifies exact byte equality (`@opfs.bytes_equal`)
+///    and SHA-256 digest (`@idb.sha256_bytes`) BEFORE touching metadata.
+/// 4. Executes a SINGLE atomic metadata compare-and-swap (`cas_commit_metadata`) that
+///    reads the durable active revision AND compares `expected_base_revision` INSIDE
+///    the same IndexedDB `ReadWrite` transaction, advancing strictly through
+///    `@proofs.v3_next_revision`.
+/// 5. On any fault or refusal, leaves the durable active pointer unchanged and exposes
+///    the exact retained durable revision + typed error + recovery action in `WorkbenchStatus`.
 
 ///|
 pub struct AssetPublisher {
-  priv namespace_id : String
-  priv mut authority : @opfs.StorageAuthority
-  priv idb_port : @idb.MockIndexedDbPort
-  priv blob_store : Map[String, Bytes]
-  priv mut active : ActiveAssetReference?
-  priv admitted_history : Map[String, ActiveAssetReference]
-  priv admitted_validations : Map[String, ValidationEvidence]
+  priv store : &DurableAssetStore
   priv mut current_epoch : Int
-  priv revision_ceiling : Int
-  priv mut injected_fault : AssetStorageFault?
   priv mut last_status : WorkbenchStatus
 }
 
 ///|
-fn v4_assets_idb_schema() -> @idb.IdbSchema {
-  {
-    db_name: V4_ASSETS_IDB_NAME,
-    version: 1,
-    stores: [
-      { name: V4_ASSETS_META_STORE, key_path: None, indexes: [] },
-      { name: V4_ASSETS_HISTORY_STORE, key_path: None, indexes: [] },
-    ],
-    migrations: [],
+/// Opens an `AssetPublisher` backed by any shared or browser `&DurableAssetStore`.
+/// Hydrates initial `WorkbenchStatus` strictly from persisted durable metadata.
+pub fn AssetPublisher::open(
+  store : &DurableAssetStore,
+  epoch? : Int = 1,
+) -> AssetPublisher {
+  let durable_active = match store.read_active_metadata() {
+    Ok(v) => v
+    Err(_) => None
   }
+  let init_status : WorkbenchStatus = {
+    retained_revision: match durable_active {
+      Some(r) => Some(r.revision)
+      None => None
+    },
+    retained_digest: match durable_active {
+      Some(r) => Some(r.artifact_digest)
+      None => None
+    },
+    authority: store.authority(),
+    last_verdict: match durable_active {
+      Some(_) => Passed
+      None => Unknown
+    },
+    last_error: None,
+    recovery_action: NoActionNeeded,
+    last_commit_succeeded: true,
+  }
+  { store, current_epoch: epoch, last_status: init_status }
 }
 
 ///|
+/// Convenience constructor creating a single-cluster durable store (backwards-compatible).
 pub fn AssetPublisher::new(
   authority? : @opfs.StorageAuthority = @opfs.OpfsAuthority,
   revision_ceiling? : Int = V4_DEFAULT_REVISION_CEILING,
   epoch? : Int = 1,
 ) -> AssetPublisher {
-  let idb_port = @idb.MockIndexedDbPort::new(
-    client_id="v4-asset-publisher",
-    revision_limit=revision_ceiling,
-  )
-  let schema = v4_assets_idb_schema()
-  let _ = @idb.IndexedDbPort::open(idb_port, schema, fn(_state) { () }, fn(_res) { () })
-  let init_status : WorkbenchStatus = {
-    retained_revision: None,
-    retained_digest: None,
-    authority,
-    last_verdict: Unknown,
-    last_error: None,
-    recovery_action: NoActionNeeded,
-    last_commit_succeeded: true,
-  }
-  {
-    namespace_id: V4_ASSETS_NAMESPACE,
-    authority,
-    idb_port,
-    blob_store: {},
-    active: None,
-    admitted_history: {},
-    admitted_validations: {},
-    current_epoch: epoch,
-    revision_ceiling,
-    injected_fault: None,
-    last_status: init_status,
-  }
+  let cluster = SharedDurableAssetCluster::new(authority~, revision_ceiling~)
+  let store = cluster.open_writer("v4-asset-publisher-default")
+  AssetPublisher::open(store, epoch~)
 }
 
 ///|
 pub fn AssetPublisher::namespace_id(self : AssetPublisher) -> String {
-  self.namespace_id
+  self.store.namespace_id()
 }
 
 ///|
 pub fn AssetPublisher::authority(
   self : AssetPublisher,
 ) -> @opfs.StorageAuthority {
-  self.authority
+  self.store.authority()
 }
 
 ///|
@@ -92,7 +83,7 @@ pub fn AssetPublisher::set_authority(
   self : AssetPublisher,
   authority : @opfs.StorageAuthority,
 ) -> Unit {
-  self.authority = authority
+  self.store.set_authority(authority)
   self.last_status = { ..self.last_status, authority }
 }
 
@@ -101,7 +92,7 @@ pub fn AssetPublisher::inject_fault(
   self : AssetPublisher,
   fault : AssetStorageFault?,
 ) -> Unit {
-  self.injected_fault = fault
+  self.store.inject_fault(fault)
 }
 
 ///|
@@ -116,32 +107,43 @@ pub fn AssetPublisher::advance_epoch(self : AssetPublisher) -> Int {
 }
 
 ///|
+/// Reads the authoritative active reference directly from durable storage.
 pub fn AssetPublisher::active_reference(
   self : AssetPublisher,
 ) -> ActiveAssetReference? {
-  self.active
+  match self.store.read_active_metadata() {
+    Ok(v) => v
+    Err(_) => None
+  }
 }
 
 ///|
+/// Reads the authoritative active revision directly from durable storage (`0` if none).
 pub fn AssetPublisher::active_revision(self : AssetPublisher) -> Int {
-  match self.active {
+  match self.active_reference() {
     Some(r) => r.revision
     None => 0
   }
 }
 
 ///|
+/// Reads the authoritative active digest directly from durable storage.
 pub fn AssetPublisher::active_digest(self : AssetPublisher) -> String? {
-  match self.active {
+  match self.active_reference() {
     Some(r) => Some(r.artifact_digest)
     None => None
   }
 }
 
 ///|
+/// Reads the active artifact payload bytes directly from the durable `v4_assets/` store.
 pub fn AssetPublisher::read_active_payload(self : AssetPublisher) -> Bytes? {
-  match self.active {
-    Some(r) => self.blob_store.get(r.namespace_key)
+  match self.active_reference() {
+    Some(r) =>
+      match self.store.read_blob(r.namespace_key) {
+        Ok(b) => b
+        Err(_) => None
+      }
     None => None
   }
 }
@@ -151,22 +153,19 @@ pub fn AssetPublisher::has_blob(
   self : AssetPublisher,
   digest : String,
 ) -> Bool {
-  self.blob_store.contains(v4_asset_storage_key(digest))
+  self.store.has_blob(v4_asset_storage_key(digest))
 }
 
 ///|
-/// Removes a content-addressed blob from the store (for testing removed-artifact
-/// rollback negative controls under `SWB4-246`).
+/// Removes a content-addressed blob from the durable store (for testing
+/// removed-artifact rollback negative controls under `SWB4-246`).
 pub fn AssetPublisher::remove_blob_for_test(
   self : AssetPublisher,
   digest : String,
 ) -> Bool {
-  let key = v4_asset_storage_key(digest)
-  if self.blob_store.contains(key) {
-    self.blob_store.remove(key)
-    true
-  } else {
-    false
+  match self.store.remove_blob(v4_asset_storage_key(digest)) {
+    Ok(removed) => removed
+    Err(_) => false
   }
 }
 
@@ -179,7 +178,7 @@ pub fn AssetPublisher::workbench_status(
 
 ///|
 pub fn AssetPublisher::idb_transcript_count(self : AssetPublisher) -> Int {
-  self.idb_port.transcript().length()
+  self.store.idb_transcript_count()
 }
 
 ///|
@@ -189,16 +188,17 @@ fn AssetPublisher::record_failure(
   verdict : EvidenceVerdict,
   action : RecoveryAction,
 ) -> PublishError {
+  let durable_active = self.active_reference()
   self.last_status = {
-    retained_revision: match self.active {
+    retained_revision: match durable_active {
       Some(r) => Some(r.revision)
       None => None
     },
-    retained_digest: match self.active {
+    retained_digest: match durable_active {
       Some(r) => Some(r.artifact_digest)
       None => None
     },
-    authority: self.authority,
+    authority: self.store.authority(),
     last_verdict: verdict,
     last_error: Some(err),
     recovery_action: action,
@@ -215,7 +215,7 @@ fn AssetPublisher::record_success(
   self.last_status = {
     retained_revision: Some(active_ref.revision),
     retained_digest: Some(active_ref.artifact_digest),
-    authority: self.authority,
+    authority: self.store.authority(),
     last_verdict: Passed,
     last_error: None,
     recovery_action: NoActionNeeded,
@@ -241,87 +241,31 @@ fn corrupt_first_byte(src : Bytes) -> Bytes {
 }
 
 ///|
-fn AssetPublisher::commit_metadata_idb(
-  self : AssetPublisher,
-  next_ref : ActiveAssetReference,
-) -> Result[Unit, PublishError] {
-  match self.injected_fault {
-    Some(MetadataTxAbort(reason)) => {
-      self.injected_fault = None
-      self.idb_port.inject_fault(@idb.CommitAbortAfterWrite(reason))
-    }
-    _ => ()
-  }
-
-  let pointer_value = @idb.TextVal(
-    "rev=" + next_ref.revision.to_string() + "|epoch=" +
-    next_ref.epoch.to_string() + "|scene_rev=" +
-    next_ref.scene_revision.to_string() + "|digest=" + next_ref.artifact_digest +
-    "|val=" + next_ref.validation_digest + "|key=" + next_ref.namespace_key,
-  )
-  let plan = @idb.TxPlan::new(
-    [V4_ASSETS_META_STORE, V4_ASSETS_HISTORY_STORE],
-    @idb.ReadWrite,
-    [
-      @idb.Put(
-        store=V4_ASSETS_META_STORE,
-        key=@idb.StringKey("active"),
-        value=pointer_value,
-      ),
-      @idb.Put(
-        store=V4_ASSETS_HISTORY_STORE,
-        key=@idb.IntKey(next_ref.revision),
-        value=pointer_value,
-      ),
-    ],
-    durability=@idb.StrictDurability,
-  )
-
-  let mut tx_err : PublishError? = None
-  let mut tx_committed = false
-  let _ = @idb.IndexedDbPort::run_tx(self.idb_port, plan, fn(res) {
-    match res {
-      Ok(outcome) =>
-        if outcome.committed {
-          tx_committed = true
-        } else {
-          tx_err = Some(MetadataCommitFailed("idb transaction did not commit"))
-        }
-      Err(idb_err) =>
-        tx_err = Some(MetadataCommitFailed("idb tx failed: " + @debug.to_string(idb_err)))
-    }
-  })
-
-  match tx_err {
-    Some(e) => Err(e)
-    None =>
-      if tx_committed {
-        Ok(())
-      } else {
-        Err(MetadataCommitFailed("idb transaction callback did not settle"))
-      }
-  }
-}
-
-///|
-/// Atomically publishes a validated candidate artifact (`SWB4-241`, `SWB4-242`, `SWB4-245`).
+/// Atomically publishes a validated candidate artifact (`R1-H02`, `SWB4-241`,
+/// `SWB4-242`, `SWB4-245`).
+///
+/// The authoritative compare-and-swap check (`durable_rev == expected_base_revision`)
+/// executes strictly INSIDE `store.cas_commit_metadata`'s single atomic metadata
+/// transaction, never trusting any process-local cached revision!
 pub fn AssetPublisher::publish(
   self : AssetPublisher,
   candidate : PublishCandidate,
 ) -> Result[ActiveAssetReference, PublishError] {
   // 1. Storage authority and availability check
-  if !v4_storage_authority_allows_publish(self.authority) {
+  if !v4_storage_authority_allows_publish(self.store.authority()) {
     return Err(
       self.record_failure(
-        StorageAuthorityUnavailable("unsaved authority cannot commit durable asset"),
+        StorageAuthorityUnavailable(
+          "unsaved authority cannot commit durable asset",
+        ),
         Failed,
         SwitchStorageAuthority,
       ),
     )
   }
-  match self.injected_fault {
+  match self.store.peek_fault() {
     Some(StorageUnavailable(msg)) => {
-      self.injected_fault = None
+      let _ = self.store.take_fault()
       return Err(
         self.record_failure(
           StorageAuthorityUnavailable(msg),
@@ -357,35 +301,7 @@ pub fn AssetPublisher::publish(
       return Err(self.record_failure(e, Failed, RevalidateCandidateArtifact))
   }
 
-  // 4. Verify compare-and-swap base revision and compute monotonic next revision (SWB4-242)
-  let current_rev = self.active_revision()
-  if candidate.expected_base_revision != current_rev {
-    return Err(
-      self.record_failure(
-        RevisionConflict(expected=candidate.expected_base_revision, actual=current_rev),
-        Failed,
-        RefreshBaseRevisionAndRetry,
-      ),
-    )
-  }
-  let (cas_ok, next_rev) = v4_publish_cas_step(
-    current_rev,
-    candidate.expected_base_revision,
-    self.revision_ceiling,
-    true,
-    true,
-  )
-  if !cas_ok {
-    return Err(
-      self.record_failure(
-        RevisionExhausted(current_rev),
-        Failed,
-        InspectRetainedRevision,
-      ),
-    )
-  }
-
-  // 5. Stage immutable content-addressed bytes in dedicated `v4_assets/` namespace
+  // 4. Stage immutable content-addressed bytes in dedicated `v4_assets/` namespace
   let storage_key = v4_asset_storage_key(actual_sha)
   if !v4_is_isolated_asset_namespace(storage_key) {
     return Err(
@@ -396,9 +312,9 @@ pub fn AssetPublisher::publish(
       ),
     )
   }
-  match self.injected_fault {
+  match self.store.peek_fault() {
     Some(BlobWriteFailure(reason)) => {
-      self.injected_fault = None
+      let _ = self.store.take_fault()
       return Err(
         self.record_failure(
           BlobWriteFailed(reason),
@@ -409,22 +325,24 @@ pub fn AssetPublisher::publish(
     }
     _ => ()
   }
-  let existed_before = self.blob_store.contains(storage_key)
-  if !existed_before {
-    self.blob_store[storage_key] = candidate.payload
+  let created_new_blob = match
+    self.store.write_immutable_blob(storage_key, candidate.payload) {
+    Ok(created) => created
+    Err(e) =>
+      return Err(self.record_failure(e, ToolError, RetryAfterStorageRestore))
   }
 
-  // 6. Readback SHA-256 and exact-byte verification BEFORE metadata CAS update
-  let staged_readback = match self.blob_store.get(storage_key) {
-    Some(raw) =>
-      match self.injected_fault {
+  // 5. Readback SHA-256 and exact-byte verification BEFORE metadata CAS update
+  let staged_readback = match self.store.read_blob(storage_key) {
+    Ok(Some(raw)) =>
+      match self.store.peek_fault() {
         Some(CorruptReadbackByte) => {
-          self.injected_fault = None
+          let _ = self.store.take_fault()
           corrupt_first_byte(raw)
         }
         _ => raw
       }
-    None =>
+    Ok(None) =>
       return Err(
         self.record_failure(
           ReadbackVerificationFailed(expected=actual_sha, actual="<missing>"),
@@ -432,12 +350,14 @@ pub fn AssetPublisher::publish(
           RetryAfterStorageRestore,
         ),
       )
+    Err(e) =>
+      return Err(self.record_failure(e, ToolError, RetryAfterStorageRestore))
   }
   let readback_sha = @idb.sha256_bytes(staged_readback)
   if !@opfs.bytes_equal(staged_readback, candidate.payload) ||
     readback_sha != actual_sha {
-    if !existed_before {
-      self.blob_store.remove(storage_key)
+    if created_new_blob {
+      let _ = self.store.remove_blob(storage_key)
     }
     return Err(
       self.record_failure(
@@ -448,10 +368,11 @@ pub fn AssetPublisher::publish(
     )
   }
 
-  // 7. Interruption fault check between staging and atomic pointer commit (SWB4-242 negative control)
-  match self.injected_fault {
+  // 6. Interruption fault check BEFORE atomic metadata CAS commit (R1-H02 / SWB4-242)
+  // Note: leaves orphan immutable blob staged on disk while durable metadata stays intact!
+  match self.store.peek_fault() {
     Some(InterruptBetweenStageAndCommit) => {
-      self.injected_fault = None
+      let _ = self.store.take_fault()
       return Err(
         self.record_failure(
           CommitInterrupted(
@@ -465,9 +386,10 @@ pub fn AssetPublisher::publish(
     _ => ()
   }
 
-  // 8. Single transactional IndexedDB metadata compare-and-swap
-  let next_ref : ActiveAssetReference = {
-    revision: next_rev,
+  // 7. Single atomic IndexedDB metadata compare-and-swap (reads durable rev & compares
+  //    expected_base_revision strictly INSIDE the atomic transaction!)
+  let candidate_ref : ActiveAssetReference = {
+    revision: 0, // assigned atomically inside cas_commit_metadata via v3_next_revision
     epoch: self.current_epoch,
     scene_revision: candidate.manifest.scene_revision,
     artifact_digest: actual_sha,
@@ -476,22 +398,72 @@ pub fn AssetPublisher::publish(
     manifest: candidate.manifest,
     restored_from_revision: None,
   }
-  match self.commit_metadata_idb(next_ref) {
-    Ok(_) => ()
-    Err(e) =>
+  let committed_ref = match
+    self.store.cas_commit_metadata(
+      candidate.expected_base_revision,
+      candidate_ref,
+      Some(candidate.validation),
+    ) {
+    Ok(r) => r
+    Err(RevisionConflict(expected~, actual~)) => {
+      if created_new_blob {
+        let _ = self.store.remove_blob(storage_key)
+      }
+      return Err(
+        self.record_failure(
+          RevisionConflict(expected~, actual~),
+          Failed,
+          RefreshBaseRevisionAndRetry,
+        ),
+      )
+    }
+    Err(RevisionExhausted(cur)) => {
+      if created_new_blob {
+        let _ = self.store.remove_blob(storage_key)
+      }
+      return Err(
+        self.record_failure(
+          RevisionExhausted(cur),
+          Failed,
+          InspectRetainedRevision,
+        ),
+      )
+    }
+    Err(e) => {
+      if created_new_blob {
+        let _ = self.store.remove_blob(storage_key)
+      }
       return Err(self.record_failure(e, ToolError, RetryAfterStorageRestore))
+    }
   }
 
-  self.active = Some(next_ref)
-  self.admitted_history[actual_sha] = next_ref
-  self.admitted_validations[actual_sha] = candidate.validation
-  self.record_success(next_ref)
-  Ok(next_ref)
+  // 8. Interruption fault check AFTER durable metadata CAS commit (R1-H02)
+  //    Caller receives interruption error, while durable storage already holds committed_ref
+  //    so a fresh reloaded instance recovers committed_ref cleanly!
+  match self.store.peek_fault() {
+    Some(InterruptAfterMetadataCommit) => {
+      let _ = self.store.take_fault()
+      return Err(
+        self.record_failure(
+          CommitInterrupted(
+            "process interrupted after durable metadata CAS commit",
+          ),
+          Cancelled,
+          InspectRetainedRevision,
+        ),
+      )
+    }
+    _ => ()
+  }
+
+  self.record_success(committed_ref)
+  Ok(committed_ref)
 }
 
 ///|
 /// Restores a prior known-good artifact ONLY by issuing a NEW validated monotonic
-/// revision via `@proofs.v3_next_revision` (`SWB4-246`). Never decrements the revision counter.
+/// revision via `@proofs.v3_next_revision` INSIDE the atomic metadata CAS transaction
+/// (`R1-H02`, `SWB4-246`). Never decrements the revision counter.
 pub fn AssetPublisher::restore_snapshot(
   self : AssetPublisher,
   target_digest : String,
@@ -499,15 +471,15 @@ pub fn AssetPublisher::restore_snapshot(
   authority : RollbackAuthority,
   requested_revision_override? : Int? = None,
 ) -> Result[ActiveAssetReference, PublishError] {
-  let current_rev = self.active_revision()
+  let durable_rev = self.active_revision()
 
   // Explicitly refuse any caller attempting a non-monotonic/decrementing rollback
   match requested_revision_override {
     Some(req_rev) =>
-      if req_rev <= current_rev {
+      if req_rev <= durable_rev {
         return Err(
           self.record_failure(
-            NonMonotonicRollbackRejected(requested=req_rev, current=current_rev),
+            NonMonotonicRollbackRejected(requested=req_rev, current=durable_rev),
             Failed,
             InspectRetainedRevision,
           ),
@@ -531,7 +503,7 @@ pub fn AssetPublisher::restore_snapshot(
   }
 
   // Verify storage authority availability
-  if !v4_storage_authority_allows_publish(self.authority) {
+  if !v4_storage_authority_allows_publish(self.store.authority()) {
     return Err(
       self.record_failure(
         StorageAuthorityUnavailable("unsaved authority cannot commit rollback"),
@@ -541,51 +513,38 @@ pub fn AssetPublisher::restore_snapshot(
     )
   }
 
-  // Verify expected base revision matches active durable revision
-  if expected_base_revision != current_rev {
-    return Err(
-      self.record_failure(
-        RevisionConflict(expected=expected_base_revision, actual=current_rev),
-        Failed,
-        RefreshBaseRevisionAndRetry,
-      ),
-    )
+  // Verify target digest exists in durable admitted history AND has verified immutable bytes
+  let (prior, prior_val) = match self.store.read_history_metadata(target_digest) {
+    Ok(Some(pair)) => pair
+    Ok(None) =>
+      return Err(
+        self.record_failure(
+          RollbackArtifactMissing(
+            "target digest was never admitted: " + target_digest,
+          ),
+          Failed,
+          InspectRetainedRevision,
+        ),
+      )
+    Err(e) =>
+      return Err(self.record_failure(e, ToolError, RetryAfterStorageRestore))
   }
 
-  // Verify target digest was previously admitted AND still has verified bytes + validation evidence
-  let prior = match self.admitted_history.get(target_digest) {
-    Some(r) => r
-    None =>
-      return Err(
-        self.record_failure(
-          RollbackArtifactMissing("target digest was never admitted: " + target_digest),
-          Failed,
-          InspectRetainedRevision,
-        ),
-      )
-  }
-  let prior_val = match self.admitted_validations.get(target_digest) {
-    Some(v) => v
-    None =>
-      return Err(
-        self.record_failure(
-          UnvalidatedArtifact("missing validation evidence for target: " + target_digest),
-          Failed,
-          RevalidateCandidateArtifact,
-        ),
-      )
-  }
   let storage_key = v4_asset_storage_key(target_digest)
-  let blob_bytes = match self.blob_store.get(storage_key) {
-    Some(b) => b
-    None =>
+  let blob_bytes = match self.store.read_blob(storage_key) {
+    Ok(Some(b)) => b
+    Ok(None) =>
       return Err(
         self.record_failure(
-          RollbackArtifactMissing("artifact bytes removed from v4_assets: " + target_digest),
+          RollbackArtifactMissing(
+            "artifact bytes removed from v4_assets: " + target_digest,
+          ),
           Failed,
           InspectRetainedRevision,
         ),
       )
+    Err(e) =>
+      return Err(self.record_failure(e, ToolError, RetryAfterStorageRestore))
   }
   let readback_sha = @idb.sha256_bytes(blob_bytes)
   if readback_sha != target_digest {
@@ -603,28 +562,28 @@ pub fn AssetPublisher::restore_snapshot(
       return Err(self.record_failure(e, Failed, RevalidateCandidateArtifact))
   }
 
-  // Advance revision monotonically via pure CAS rollback predicate (`@proofs.v3_next_revision`)
-  let (cas_ok, next_rev) = v4_rollback_cas_step(
-    current_rev,
+  // Validate pure rollback predicate before submitting atomic metadata CAS
+  let (rb_ok, _preview_next) = v4_rollback_cas_step(
     expected_base_revision,
-    self.revision_ceiling,
+    expected_base_revision,
+    self.store.revision_ceiling(),
     prior.revision,
     true,
     true,
     true,
   )
-  if !cas_ok || next_rev <= current_rev {
+  if !rb_ok {
     return Err(
       self.record_failure(
-        RevisionExhausted(current_rev),
+        RevisionExhausted(expected_base_revision),
         Failed,
         InspectRetainedRevision,
       ),
     )
   }
 
-  let restored_ref : ActiveAssetReference = {
-    revision: next_rev,
+  let candidate_ref : ActiveAssetReference = {
+    revision: 0, // assigned strictly monotonically inside cas_commit_metadata
     epoch: self.current_epoch,
     scene_revision: prior.scene_revision,
     artifact_digest: target_digest,
@@ -633,13 +592,29 @@ pub fn AssetPublisher::restore_snapshot(
     manifest: prior.manifest,
     restored_from_revision: Some(prior.revision),
   }
-  match self.commit_metadata_idb(restored_ref) {
-    Ok(_) => ()
+  let restored_ref = match
+    self.store.cas_commit_metadata(expected_base_revision, candidate_ref, None) {
+    Ok(r) => r
+    Err(RevisionConflict(expected~, actual~)) =>
+      return Err(
+        self.record_failure(
+          RevisionConflict(expected~, actual~),
+          Failed,
+          RefreshBaseRevisionAndRetry,
+        ),
+      )
+    Err(RevisionExhausted(cur)) =>
+      return Err(
+        self.record_failure(
+          RevisionExhausted(cur),
+          Failed,
+          InspectRetainedRevision,
+        ),
+      )
     Err(e) =>
       return Err(self.record_failure(e, ToolError, RetryAfterStorageRestore))
   }
 
-  self.active = Some(restored_ref)
   self.record_success(restored_ref)
   Ok(restored_ref)
 }

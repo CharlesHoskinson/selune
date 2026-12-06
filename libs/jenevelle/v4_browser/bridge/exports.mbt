@@ -1,7 +1,8 @@
 ///|
 /// JS ESM bridge exposing pure MoonBit `hoskinson/jenevelle/v4_browser` SSR
-/// renderer, Selûne+MD3 stylesheet, pinned revision digest, and CSP validator
-/// directly to `tools/jenevelle-v4-browser-qa/server.mjs`.
+/// renderer, Selûne+MD3 stylesheet, CSP validator, AND real compiled `v4_gltf` /
+/// `v4_scene` / `v4_render` / `v4_publish` GLB admission, skinning, ticket
+/// settlement, and backend selection to BOTH `server.mjs` and the browser worker.
 
 ///|
 #export_name("render_route_html")
@@ -41,4 +42,64 @@ pub fn validate_csp_js(html : String, js_source : String) -> String {
     Ok(_) => "ok"
     Err(msg) => "err:" + msg
   }
+}
+
+///|
+#export_name("v4_glb_admit_and_evaluate")
+pub fn v4_glb_admit_and_evaluate(
+  glb_b64 : String,
+  expected_sha256 : String,
+  clip_id : String,
+  frame_num : Int,
+  rate_den : Int,
+  scene_revision : Int,
+) -> String {
+  admit_and_evaluate_glb_json(
+    glb_b64,
+    expected_sha256,
+    clip_id,
+    frame_num,
+    rate_den,
+    scene_revision,
+  )
+}
+
+///|
+#export_name("v4_settle_worker_ticket")
+pub fn v4_settle_worker_ticket(
+  active_ticket_id : Int,
+  active_gen : Int,
+  active_rev : Int,
+  reply_ticket_id : Int,
+  reply_gen : Int,
+  reply_rev : Int,
+  artifact_digest : String,
+  clip_id : String,
+) -> String {
+  settle_worker_ticket_json(
+    active_ticket_id,
+    active_gen,
+    active_rev,
+    reply_ticket_id,
+    reply_gen,
+    reply_rev,
+    artifact_digest,
+    clip_id,
+  )
+}
+
+///|
+#export_name("v4_select_backend")
+pub fn v4_select_backend(
+  webgpu_available : Bool,
+  webgl2_available : Bool,
+  webgpu_reason : String,
+  webgl2_reason : String,
+) -> String {
+  select_backend_json(
+    webgpu_available,
+    webgl2_available,
+    webgpu_reason,
+    webgl2_reason,
+  )
 }

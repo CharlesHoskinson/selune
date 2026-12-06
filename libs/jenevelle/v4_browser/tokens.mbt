@@ -634,7 +634,7 @@ pub fn emit_tokens_css() -> String {
     #|  --selune-sys-backdrop-scrim: rgba(5, 8, 17, 0.72);
     #|  /* Component Tokens (comp -> sys) */
     #|  --selune-comp-hit-min: 48px;
-    #|  --selune-comp-hit-gap: 8px;
+    #|  --selune-comp-hit-gap: 10px;
     #|  --selune-comp-focus-color: var(--selune-sys-color-secondary);
     #|  --selune-comp-btn-primary-bg: var(--selune-sys-color-primary);
     #|  --selune-comp-btn-primary-fg: var(--selune-sys-color-on-primary);
@@ -969,14 +969,14 @@ pub fn emit_component_css() -> String {
     #|  display: flex;
     #|  flex-wrap: wrap;
     #|  align-items: center;
-    #|  gap: var(--selune-sys-space-2);
+    #|  gap: var(--selune-comp-hit-gap);
     #|}
     #|
     #|.jv-header-actions {
     #|  display: flex;
     #|  flex-wrap: wrap;
     #|  align-items: center;
-    #|  gap: var(--selune-sys-space-2);
+    #|  gap: var(--selune-comp-hit-gap);
     #|  position: relative;
     #|}
     #|
@@ -1147,7 +1147,7 @@ pub fn emit_component_css() -> String {
     #|  display: flex;
     #|  flex-wrap: wrap;
     #|  align-items: center;
-    #|  gap: var(--selune-sys-space-2);
+    #|  gap: var(--selune-comp-hit-gap);
     #|}
     #|
     #|.jv-timeline-controls .jv-btn {
@@ -1158,14 +1158,14 @@ pub fn emit_component_css() -> String {
     #|  display: flex;
     #|  flex-wrap: wrap;
     #|  align-items: center;
-    #|  gap: var(--selune-sys-space-2);
+    #|  gap: var(--selune-comp-hit-gap);
     #|  flex: 1 1 280px;
     #|  min-width: 0;
     #|}
     #|
     #|.jv-scrubber {
     #|  flex: 1 1 110px;
-    #|  min-width: 96px;
+    #|  min-width: 112px;
     #|  min-height: var(--selune-comp-hit-min);
     #|  height: var(--selune-comp-hit-min);
     #|  margin: 0;
@@ -1186,12 +1186,14 @@ pub fn emit_component_css() -> String {
     #|.jv-scrubber::-webkit-slider-thumb {
     #|  -webkit-appearance: none;
     #|  appearance: none;
-    #|  width: 24px;
-    #|  height: 24px;
-    #|  margin-top: -9px;
+    #|  box-sizing: border-box;
+    #|  width: 48px;
+    #|  height: 48px;
+    #|  margin-top: -21px;
     #|  border-radius: var(--selune-sys-shape-full);
     #|  background-color: var(--selune-sys-color-primary);
-    #|  border: 2px solid var(--selune-sys-color-on-primary);
+    #|  border: 12px solid transparent;
+    #|  background-clip: content-box;
     #|}
     #|
     #|.jv-scrubber::-moz-range-track {
@@ -1202,11 +1204,13 @@ pub fn emit_component_css() -> String {
     #|}
     #|
     #|.jv-scrubber::-moz-range-thumb {
-    #|  width: 24px;
-    #|  height: 24px;
+    #|  box-sizing: border-box;
+    #|  width: 48px;
+    #|  height: 48px;
     #|  border-radius: var(--selune-sys-shape-full);
     #|  background-color: var(--selune-sys-color-primary);
-    #|  border: 2px solid var(--selune-sys-color-on-primary);
+    #|  border: 12px solid transparent;
+    #|  background-clip: content-box;
     #|}
     #|
     #|.jv-time-readout {
@@ -1254,7 +1258,7 @@ pub fn emit_component_css() -> String {
     #|.jv-tablist {
     #|  display: flex;
     #|  flex-wrap: wrap;
-    #|  gap: var(--selune-sys-space-2);
+    #|  gap: var(--selune-comp-hit-gap);
     #|  padding-bottom: var(--selune-sys-space-2);
     #|  border-bottom: 1px solid var(--selune-sys-color-outline-variant);
     #|}
@@ -1322,7 +1326,7 @@ pub fn emit_component_css() -> String {
     #|.jv-link-row {
     #|  display: flex;
     #|  flex-wrap: wrap;
-    #|  gap: var(--selune-sys-space-2);
+    #|  gap: var(--selune-comp-hit-gap);
     #|}
     #|
     #|/* ========================================================================
@@ -1425,6 +1429,7 @@ pub fn emit_component_css() -> String {
     #|}
     #|
     #|.jv-input {
+    #|  min-width: var(--selune-comp-hit-min);
     #|  min-height: var(--selune-comp-hit-min);
     #|  padding: var(--selune-sys-space-2) var(--selune-sys-space-3);
     #|  background-color: var(--selune-sys-color-surface-container-lowest);
@@ -1445,6 +1450,8 @@ pub fn emit_component_css() -> String {
     #|  padding: var(--selune-sys-space-2) var(--selune-sys-space-3);
     #|  border-radius: var(--selune-sys-shape-xs);
     #|  font-size: 0.875rem;
+    #|  overflow-wrap: anywhere;
+    #|  word-break: break-word;
     #|}
     #|
     #|.jv-field-error[hidden] {
@@ -1453,7 +1460,7 @@ pub fn emit_component_css() -> String {
     #|
     #|.jv-popover {
     #|  position: absolute;
-    #|  top: calc(100% + var(--selune-sys-space-2));
+    #|  top: calc(100% + var(--selune-comp-hit-gap));
     #|  right: 0;
     #|  min-width: 240px;
     #|  padding: var(--selune-sys-space-2);
@@ -1464,7 +1471,7 @@ pub fn emit_component_css() -> String {
     #|  z-index: 40;
     #|  display: flex;
     #|  flex-direction: column;
-    #|  gap: var(--selune-sys-space-2);
+    #|  gap: var(--selune-comp-hit-gap);
     #|}
     #|
     #|.jv-popover[hidden] {
@@ -1512,7 +1519,7 @@ pub fn emit_component_css() -> String {
     #|  display: flex;
     #|  flex-wrap: wrap;
     #|  justify-content: flex-end;
-    #|  gap: var(--selune-sys-space-2);
+    #|  gap: var(--selune-comp-hit-gap);
     #|  margin-top: var(--selune-sys-space-4);
     #|}
     #|

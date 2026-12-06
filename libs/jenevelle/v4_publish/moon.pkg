@@ -3,6 +3,7 @@ import {
   "hoskinson/jenevelle/opfs" @opfs,
   "hoskinson/jenevelle/proofs" @proofs,
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonbitlang/core/math",
 }
 

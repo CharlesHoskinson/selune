@@ -1,126 +1,165 @@
-// Dedicated strict-CSP Web Worker for off-main-thread skinned-GLB decode and
-// deterministic vertex/joint staging-buffer preparation (SWB4-024, SWB4-030, SWB4-064).
+// Dedicated strict-CSP Web Worker importing REAL compiled MoonBit
+// `/assets/v4_browser_bridge.mjs` (`v4_gltf` + `v4_scene` + `v4_render`).
+// Fetches actual binary GLB bytes over HTTP, computes SHA-256 via SubtleCrypto,
+// validates & decodes through compiled MoonBit `v4_gltf`, evaluates rational-time
+// skinned vertices & world joint poses through compiled MoonBit `v4_scene`,
+// validates single-batch upload spans through compiled MoonBit `v4_render`,
+// and transfers real packed Float32/Uint16 ArrayBuffers to the main thread.
 
-const ALLOWED_EXTENSIONS = new Set([
-  "KHR_mesh_quantization",
-  "EXT_meshopt_compression",
-  "KHR_animation_pointer",
-]);
+import * as moonBridge from "/assets/v4_browser_bridge.mjs";
 
-function buildPinnedRigGeometry(clipId, frame) {
-  // Deterministic 3D articulated Astralis rig segments + dual astrolabe orbital rings.
-  // Packed as interleaved [x, y, z, r, g, b] Float32 vertices for single-batch upload.
-  const phase = (frame / 240) * Math.PI * 2;
-  const clipBias =
-    clipId === "cast_moonglow" ? 0.55 : clipId === "idle_astrolabe" ? 0.18 : 1.0;
-  const stride = Math.sin(phase) * 0.28 * clipBias;
-  const oppStride = Math.sin(phase + Math.PI) * 0.28 * clipBias;
-  const bob = Math.abs(Math.cos(phase)) * 0.06 * clipBias;
-  const armLift = clipId === "cast_moonglow" ? 0.35 + Math.sin(phase) * 0.12 : 0.0;
+const glbBase64Cache = new Map();
 
-  const verts = [];
-  const pushLine = (a, b, col) => {
-    verts.push(a[0], a[1], a[2], col[0], col[1], col[2]);
-    verts.push(b[0], b[1], b[2], col[0], col[1], col[2]);
-  };
-
-  // Joint positions in normalized clip space (-1..1)
-  const pelvis = [0.0, -0.05 + bob, 0.0];
-  const spine1 = [0.0, 0.14 + bob, 0.0];
-  const spine2 = [0.0, 0.34 + bob, 0.0];
-  const head = [0.0, 0.52 + bob, 0.0];
-  const shoulderL = [-0.22, 0.31 + bob, 0.04];
-  const shoulderR = [0.22, 0.31 + bob, -0.04];
-  const handL = [-0.36, 0.04 + armLift + oppStride * 0.5, 0.12];
-  const handR = [0.36, 0.04 + armLift + stride * 0.5, -0.12];
-  const hipL = [-0.12, -0.08 + bob, 0.0];
-  const hipR = [0.12, -0.08 + bob, 0.0];
-  const kneeL = [-0.14, -0.38 + bob * 0.4, stride * 0.6];
-  const kneeR = [0.14, -0.38 + bob * 0.4, oppStride * 0.6];
-  const footL = [-0.15, -0.68, stride];
-  const footR = [0.15, -0.68, oppStride];
-
-  const moonglow = [0.22, 0.91, 0.78];
-  const silverfire = [0.22, 0.74, 0.97];
-  const amethyst = [0.72, 0.61, 1.0];
-
-  // Articulated rig bones
-  pushLine(pelvis, spine1, moonglow);
-  pushLine(spine1, spine2, moonglow);
-  pushLine(spine2, head, moonglow);
-  pushLine(spine2, shoulderL, silverfire);
-  pushLine(spine2, shoulderR, silverfire);
-  pushLine(shoulderL, handL, silverfire);
-  pushLine(shoulderR, handR, silverfire);
-  pushLine(pelvis, hipL, silverfire);
-  pushLine(pelvis, hipR, silverfire);
-  pushLine(hipL, kneeL, moonglow);
-  pushLine(hipR, kneeR, moonglow);
-  pushLine(kneeL, footL, moonglow);
-  pushLine(kneeR, footR, moonglow);
-
-  // Astrolabe outer & inner orbital rings (48 segments each)
-  const segs = 48;
-  for (let i = 0; i < segs; i += 1) {
-    const t0 = (i / segs) * Math.PI * 2 + phase * 0.25;
-    const t1 = ((i + 1) / segs) * Math.PI * 2 + phase * 0.25;
-    pushLine(
-      [Math.cos(t0) * 0.72, Math.sin(t0) * 0.72 * 0.42 + 0.05, Math.sin(t0) * 0.3],
-      [Math.cos(t1) * 0.72, Math.sin(t1) * 0.72 * 0.42 + 0.05, Math.sin(t1) * 0.3],
-      silverfire,
-    );
-    pushLine(
-      [Math.cos(t0) * 0.56, Math.sin(t0) * 0.56 * 0.85 + 0.05, Math.cos(t0) * 0.25],
-      [Math.cos(t1) * 0.56, Math.sin(t1) * 0.56 * 0.85 + 0.05, Math.cos(t1) * 0.25],
-      amethyst,
-    );
+function bytesToBase64(uint8) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < uint8.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, uint8.subarray(i, i + chunk));
   }
-
-  // Ground reference calibration plane
-  for (let g = -3; g <= 3; g += 1) {
-    const x = g * 0.24;
-    pushLine([x, -0.7, -0.4], [x, -0.7, 0.4], [0.45, 0.56, 0.71]);
-  }
-  return new Float32Array(verts);
+  return btoa(binary);
 }
 
-self.addEventListener("message", (event) => {
+async function sha256Hex(arrayBuffer) {
+  if (self.crypto && self.crypto.subtle) {
+    const digest = await self.crypto.subtle.digest("SHA-256", arrayBuffer);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  return "";
+}
+
+async function loadGlbCached(glbUrl) {
+  if (glbBase64Cache.has(glbUrl)) {
+    return glbBase64Cache.get(glbUrl);
+  }
+  const resp = await fetch(glbUrl, { cache: "no-store" });
+  if (!resp.ok) {
+    throw new Error(`HTTP ${resp.status} fetching ${glbUrl}`);
+  }
+  const buf = await resp.arrayBuffer();
+  const u8 = new Uint8Array(buf);
+  const entry = {
+    b64: bytesToBase64(u8),
+    byteLength: u8.byteLength,
+    subtleSha256: await sha256Hex(buf),
+  };
+  glbBase64Cache.set(glbUrl, entry);
+  return entry;
+}
+
+self.addEventListener("message", async (event) => {
   const req = event.data || {};
-  const { requestId, generation, revisionSha256, clipId, frame, requiredExtensions } = req;
+  const {
+    requestId,
+    ticketId,
+    generation,
+    sceneRevision,
+    glbUrl,
+    expectedSha256,
+    clipId,
+    frameNum,
+    rateDen,
+    delayMs,
+  } = req;
   const t0 = performance.now();
 
-  if (Array.isArray(requiredExtensions)) {
-    for (const ext of requiredExtensions) {
-      if (!ALLOWED_EXTENSIONS.has(ext)) {
-        self.postMessage({
-          requestId,
-          generation,
-          ok: false,
-          code: "MALFORMED_REQUIRED_EXT",
-          verdict: "failed",
-          reason: `Unsupported required glTF extension: ${String(ext)}`,
-          revisionSha256: String(revisionSha256 || ""),
-          decodeMs: performance.now() - t0,
-        });
-        return;
-      }
+  try {
+    if (delayMs && Number(delayMs) > 0) {
+      await new Promise((r) => setTimeout(r, Number(delayMs)));
     }
-  }
+    const targetUrl = String(glbUrl || "/assets/asymmetric_rig.glb");
+    const cached = await loadGlbCached(targetUrl);
 
-  const packed = buildPinnedRigGeometry(String(clipId || "walk_lunar"), Number(frame || 0));
-  const decodeMs = performance.now() - t0;
-  self.postMessage(
-    {
+    // Invoke REAL compiled MoonBit v4_gltf + v4_scene + v4_render pipeline
+    const rawJson = moonBridge.v4_glb_admit_and_evaluate(
+      cached.b64,
+      String(expectedSha256 || ""),
+      String(clipId || "walk_cycle_01"),
+      Number(frameNum || 0),
+      Number(rateDen || 24),
+      Number(sceneRevision || 1),
+    );
+    const parsed = JSON.parse(rawJson);
+    const decodeMs = performance.now() - t0;
+
+    if (!parsed.ok) {
+      self.postMessage({
+        requestId,
+        ticketId: Number(ticketId || requestId || 1),
+        generation: Number(generation || 1),
+        sceneRevision: Number(sceneRevision || 1),
+        ok: false,
+        code: parsed.code || "GLB_ADMISSION_REFUSED",
+        verdict: parsed.verdict || "failed",
+        reason: parsed.reason || "MoonBit v4_gltf rejected GLB",
+        requirementId: parsed.requirement_id || "SWB4-044",
+        glbSha256: parsed.glb_sha256 || cached.subtleSha256,
+        decodeMs,
+      });
+      return;
+    }
+
+    // Pack real MoonBit-evaluated skinned vertices into interleaved [x,y,z, nx,ny,nz, r,g,b]
+    const vCount = Number(parsed.vertex_count || 0);
+    const packedVerts = new Float32Array(vCount * 9);
+    const pos = parsed.positions || [];
+    const nrm = parsed.normals || [];
+    const col = parsed.colors || [];
+    for (let i = 0; i < vCount; i += 1) {
+      const dst = i * 9;
+      const src = i * 3;
+      packedVerts[dst] = pos[src];
+      packedVerts[dst + 1] = pos[src + 1];
+      packedVerts[dst + 2] = pos[src + 2];
+      packedVerts[dst + 3] = nrm[src];
+      packedVerts[dst + 4] = nrm[src + 1];
+      packedVerts[dst + 5] = nrm[src + 2];
+      packedVerts[dst + 6] = col[src];
+      packedVerts[dst + 7] = col[src + 1];
+      packedVerts[dst + 8] = col[src + 2];
+    }
+    const packedIndices = new Uint16Array(parsed.indices || []);
+
+    self.postMessage(
+      {
+        requestId,
+        ticketId: Number(ticketId || requestId || 1),
+        generation: Number(generation || 1),
+        sceneRevision: Number(sceneRevision || 1),
+        ok: true,
+        glbUrl: targetUrl,
+        glbBytes: cached.byteLength,
+        glbSha256: parsed.glb_sha256,
+        subtleSha256: cached.subtleSha256,
+        clipId: parsed.clip_id,
+        frameNum: parsed.frame_num,
+        rateDen: parsed.rate_den,
+        timeSec: parsed.time_sec,
+        nodeCount: parsed.node_count,
+        skinCount: parsed.skin_count,
+        vertexCount: vCount,
+        triangleCount: parsed.triangle_count,
+        singleBatchEnvelopeValid: Boolean(parsed.single_batch_envelope_valid),
+        joints: parsed.joints || [],
+        decodeMs,
+        vertexBuffer: packedVerts.buffer,
+        indexBuffer: packedIndices.buffer,
+      },
+      [packedVerts.buffer, packedIndices.buffer],
+    );
+  } catch (err) {
+    self.postMessage({
       requestId,
-      generation,
-      ok: true,
-      revisionSha256: String(revisionSha256 || ""),
-      clipId: String(clipId || "walk_lunar"),
-      vertexCount: packed.length / 6,
-      byteLength: packed.byteLength,
-      decodeMs,
-      buffer: packed.buffer,
-    },
-    [packed.buffer],
-  );
+      ticketId: Number(ticketId || requestId || 1),
+      generation: Number(generation || 1),
+      sceneRevision: Number(sceneRevision || 1),
+      ok: false,
+      code: "WORKER_DECODE_ERROR",
+      verdict: "tool-error",
+      reason: String(err?.message || err),
+      glbSha256: "",
+      decodeMs: performance.now() - t0,
+    });
+  }
 });

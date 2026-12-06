@@ -1,6 +1,8 @@
 ///|
 /// Required extension support matrix (`SWB4-044`) and audited pure-MoonBit
-/// `EXT_meshopt_compression` vertex/index codec.
+/// `EXT_meshopt_compression` codec conforming to the upstream `zeux/meshoptimizer`
+/// specification (`vertexcodec` v0/v1, `indexcodec` `TRIANGLES` v0/v1 and
+/// `INDICES` v0/v1, and `OCTAHEDRAL`/`QUATERNION`/`EXPONENTIAL`/`COLOR` filters).
 ///
 /// Checks `extensionsRequired` strictly BEFORE invoking any decoder, naming the
 /// exact unsupported extension in the typed refusal.
@@ -86,57 +88,48 @@ pub fn check_required_extensions(
 
 ///|
 fn zigzag8(delta : Int) -> Int {
-  let d = delta & 0xFF
-  let s = if (d & 0x80) != 0 { d - 256 } else { d }
-  if s >= 0 {
-    (s << 1) & 0xFF
-  } else {
-    (((-s) << 1) - 1) & 0xFF
-  }
+  let u = delta & 0xFF
+  let s = if (u & 0x80) != 0 { 0xFF } else { 0 }
+  ((u << 1) ^ s) & 0xFF
 }
 
 ///|
 fn unzigzag8(v : Int) -> Int {
   let u = v & 0xFF
-  let shifted = u >> 1
-  if (u & 1) == 0 {
-    shifted
-  } else {
-    (0 - (shifted + 1)) & 0xFF
-  }
+  let s = if (u & 1) != 0 { 0xFF } else { 0 }
+  ((u >> 1) ^ s) & 0xFF
 }
 
 ///|
-fn zigzag32(delta : Int) -> UInt {
-  let u = delta.reinterpret_as_uint()
-  let sign = if delta < 0 { 0xFFFFFFFFU } else { 0U }
-  (u << 1) ^ sign
+fn unzigzag16(v : Int) -> Int {
+  let u = v & 0xFFFF
+  let s = if (u & 1) != 0 { 0xFFFF } else { 0 }
+  ((u >> 1) ^ s) & 0xFFFF
 }
 
 ///|
-fn unzigzag32(v : UInt) -> Int {
-  let half = (v >> 1).reinterpret_as_int()
-  if (v & 1U) == 0U {
-    half
+fn rotate_u32(v : UInt, r : Int) -> UInt {
+  let rr = r & 31
+  if rr == 0 {
+    v
   } else {
-    -(half + 1)
+    (v << rr) | (v >> (32 - rr))
   }
 }
 
 ///|
 fn meshopt_vertex_block_size(byte_stride : Int) -> Int {
-  let raw = 8192 / byte_stride
-  let clamped = if raw > 256 { 256 } else { raw }
-  let aligned = clamped & -16
-  if aligned < 16 {
+  let aligned = (8192 / byte_stride) & -16
+  let clamped = if aligned > 256 { 256 } else { aligned }
+  if clamped < 16 {
     16
   } else {
-    aligned
+    clamped
   }
 }
 
 ///|
-fn push_varint_u32(out : Array[Byte], value : UInt) -> Unit {
+fn push_vbyte_u32(out : Array[Byte], value : UInt) -> Unit {
   let mut v = value
   while v >= 0x80U {
     out.push(((v & 0x7FU) | 0x80U).to_byte())
@@ -146,32 +139,231 @@ fn push_varint_u32(out : Array[Byte], value : UInt) -> Unit {
 }
 
 ///|
-fn read_varint_u32(
+fn decode_vbyte_u32(
   src : Bytes,
   cursor : Int,
   limit : Int,
 ) -> Result[(UInt, Int), V4GlbError] {
-  let mut result = 0U
-  let mut shift = 0
-  let mut pos = cursor
-  while shift <= 28 {
+  if cursor >= limit {
+    return Err(V4GlbError::MeshoptDecodeFailed("truncated varint"))
+  }
+  let lead = src[cursor].to_uint() & 0xFFU
+  let mut pos = cursor + 1
+  if lead < 128U {
+    return Ok((lead, pos))
+  }
+  let mut result = lead & 127U
+  let mut shift = 7
+  for _i = 0; _i < 4; _i = _i + 1 {
     if pos >= limit {
       return Err(V4GlbError::MeshoptDecodeFailed("truncated varint"))
     }
-    let b = src[pos].to_uint() & 0xFFU
+    let group = src[pos].to_uint() & 0xFFU
     pos = pos + 1
-    result = result | ((b & 0x7FU) << shift)
-    if (b & 0x80U) == 0U {
+    result = result | ((group & 127U) << shift)
+    shift = shift + 7
+    if group < 128U {
       return Ok((result, pos))
     }
-    shift = shift + 7
   }
-  Err(V4GlbError::MeshoptDecodeFailed("varint exceeds 32 bits"))
+  Ok((result, pos))
 }
 
 ///|
-/// Encodes raw interleaved vertex bytes into the audited meshopt v0 (`0xA0`)
-/// transposed 16-vertex byte-group delta format (`SWB4-044`).
+fn encode_delta_index_u32(out : Array[Byte], index : UInt, last : UInt) -> Unit {
+  let d = index - last
+  let sign_mask = if (d & 0x80000000U) != 0U { 0xFFFFFFFFU } else { 0U }
+  let v = (d << 1) ^ sign_mask
+  push_vbyte_u32(out, v)
+}
+
+///|
+fn decode_delta_index_u32(
+  src : Bytes,
+  cursor : Int,
+  limit : Int,
+  last : UInt,
+) -> Result[(UInt, Int), V4GlbError] {
+  let (v, next_pos) = match decode_vbyte_u32(src, cursor, limit) {
+    Ok(pair) => pair
+    Err(e) => return Err(e)
+  }
+  let sign_mask = if (v & 1U) != 0U { 0xFFFFFFFFU } else { 0U }
+  let d = (v >> 1) ^ sign_mask
+  Ok((last + d, next_pos))
+}
+
+///|
+/// Decodes one 16-byte group per upstream `meshoptimizer` `decodeBytesGroup`.
+/// - `bits == 0`: 16 zero bytes
+/// - `bits == 1`: 2-byte bitmask (LSB-first per byte) with literal byte on bit `1`
+/// - `bits == 2`: 4-byte 2-bit MSB-first codes with literal escape on `3`
+/// - `bits == 4`: 8-byte 4-bit MSB-first codes with literal escape on `15`
+/// - `bits == 8`: 16 literal bytes
+fn decode_bytes_group(
+  src : Bytes,
+  cursor : Int,
+  data_end : Int,
+  dst : FixedArray[Int],
+  dst_off : Int,
+  bits : Int,
+) -> Result[Int, V4GlbError] {
+  match bits {
+    0 => {
+      for i = 0; i < 16; i = i + 1 {
+        dst[dst_off + i] = 0
+      }
+      Ok(cursor)
+    }
+    1 => {
+      if data_end - cursor < 2 {
+        return Err(
+          V4GlbError::MeshoptDecodeFailed("truncated 1-bit vertex group"),
+        )
+      }
+      let mut data_var = cursor + 2
+      for bi = 0; bi < 2; bi = bi + 1 {
+        let byte = src[cursor + bi].to_int() & 0xFF
+        for bit = 0; bit < 8; bit = bit + 1 {
+          let enc = (byte >> bit) & 1
+          if enc == 1 {
+            if data_var >= data_end {
+              return Err(
+                V4GlbError::MeshoptDecodeFailed(
+                  "truncated 1-bit escape literal",
+                ),
+              )
+            }
+            dst[dst_off + bi * 8 + bit] = src[data_var].to_int() & 0xFF
+            data_var = data_var + 1
+          } else {
+            dst[dst_off + bi * 8 + bit] = 0
+          }
+        }
+      }
+      Ok(data_var)
+    }
+    2 => {
+      if data_end - cursor < 4 {
+        return Err(
+          V4GlbError::MeshoptDecodeFailed("truncated 2-bit vertex group"),
+        )
+      }
+      let mut data_var = cursor + 4
+      for bi = 0; bi < 4; bi = bi + 1 {
+        let byte = src[cursor + bi].to_int() & 0xFF
+        for slot = 0; slot < 4; slot = slot + 1 {
+          let enc = (byte >> (6 - slot * 2)) & 3
+          if enc == 3 {
+            if data_var >= data_end {
+              return Err(
+                V4GlbError::MeshoptDecodeFailed(
+                  "truncated 2-bit escape literal",
+                ),
+              )
+            }
+            dst[dst_off + bi * 4 + slot] = src[data_var].to_int() & 0xFF
+            data_var = data_var + 1
+          } else {
+            dst[dst_off + bi * 4 + slot] = enc
+          }
+        }
+      }
+      Ok(data_var)
+    }
+    4 => {
+      if data_end - cursor < 8 {
+        return Err(
+          V4GlbError::MeshoptDecodeFailed("truncated 4-bit vertex group"),
+        )
+      }
+      let mut data_var = cursor + 8
+      for bi = 0; bi < 8; bi = bi + 1 {
+        let byte = src[cursor + bi].to_int() & 0xFF
+        let hi = (byte >> 4) & 15
+        if hi == 15 {
+          if data_var >= data_end {
+            return Err(
+              V4GlbError::MeshoptDecodeFailed("truncated 4-bit escape literal"),
+            )
+          }
+          dst[dst_off + bi * 2] = src[data_var].to_int() & 0xFF
+          data_var = data_var + 1
+        } else {
+          dst[dst_off + bi * 2] = hi
+        }
+        let lo = byte & 15
+        if lo == 15 {
+          if data_var >= data_end {
+            return Err(
+              V4GlbError::MeshoptDecodeFailed("truncated 4-bit escape literal"),
+            )
+          }
+          dst[dst_off + bi * 2 + 1] = src[data_var].to_int() & 0xFF
+          data_var = data_var + 1
+        } else {
+          dst[dst_off + bi * 2 + 1] = lo
+        }
+      }
+      Ok(data_var)
+    }
+    8 => {
+      if data_end - cursor < 16 {
+        return Err(
+          V4GlbError::MeshoptDecodeFailed("truncated 8-bit vertex group"),
+        )
+      }
+      for i = 0; i < 16; i = i + 1 {
+        dst[dst_off + i] = src[cursor + i].to_int() & 0xFF
+      }
+      Ok(cursor + 16)
+    }
+    _ => Err(V4GlbError::MeshoptDecodeFailed("unexpected group bit width"))
+  }
+}
+
+///|
+fn decode_bytes_plane(
+  src : Bytes,
+  cursor : Int,
+  data_end : Int,
+  dst : FixedArray[Int],
+  dst_off : Int,
+  aligned_n : Int,
+  bit_table : FixedArray[Int],
+) -> Result[Int, V4GlbError] {
+  let group_count = aligned_n / 16
+  let header_size = (group_count + 3) / 4
+  if data_end - cursor < header_size {
+    return Err(
+      V4GlbError::MeshoptDecodeFailed("truncated vertex plane headers"),
+    )
+  }
+  let hdr_start = cursor
+  let mut cur = cursor + header_size
+  for g = 0; g < group_count; g = g + 1 {
+    if data_end - cur < 24 {
+      return Err(
+        V4GlbError::MeshoptDecodeFailed(
+          "truncated vertex group payload (below 24-byte decode limit)",
+        ),
+      )
+    }
+    let hb = src[hdr_start + g / 4].to_int() & 0xFF
+    let bitsk = (hb >> ((g % 4) * 2)) & 3
+    let next_cur = match
+      decode_bytes_group(src, cur, data_end, dst, dst_off + g * 16, bit_table[bitsk]) {
+      Ok(p) => p
+      Err(e) => return Err(e)
+    }
+    cur = next_cur
+  }
+  Ok(cur)
+}
+
+///|
+/// Encodes raw interleaved vertex bytes into the upstream `meshoptimizer` v0
+/// (`0xA0`) format (`SWB4-044`), bit-compatible with `meshopt_decodeVertexBuffer`.
 pub fn encode_meshopt_vertex_buffer(
   raw : Bytes,
   vertex_count : Int,
@@ -192,7 +384,8 @@ pub fn encode_meshopt_vertex_buffer(
       byte_stride,
       raw.length(),
       V4_MAX_DECOMPRESSED_VIEW_BYTES,
-    ) {
+    ) ||
+    raw.length() != vertex_count * byte_stride {
     return Err(
       V4GlbError::MeshoptDecodeFailed("raw vertex buffer size mismatch"),
     )
@@ -200,7 +393,11 @@ pub fn encode_meshopt_vertex_buffer(
   let out : Array[Byte] = []
   out.push(b'\xA0')
   let block_cap = meshopt_vertex_block_size(byte_stride)
+  // Upstream v0 initializes last_vertex from vertex 0 stored in the trailer
   let last_vertex : FixedArray[Int] = FixedArray::make(byte_stride, 0)
+  for col = 0; col < byte_stride; col = col + 1 {
+    last_vertex[col] = raw[col].to_int() & 0xFF
+  }
   let mut v_off = 0
   while v_off < vertex_count {
     let rem = vertex_count - v_off
@@ -220,18 +417,28 @@ pub fn encode_meshopt_vertex_buffer(
       last_vertex[col] = prev
       let modes : FixedArray[Int] = FixedArray::make(group_count, 0)
       for g = 0; g < group_count; g = g + 1 {
-        let mut max_v = 0
+        let mut all_zero = true
+        let mut esc2 = 0
+        let mut esc4 = 0
         for j = 0; j < 16; j = j + 1 {
           let v = col_vals[g * 16 + j]
-          if v > max_v {
-            max_v = v
+          if v != 0 {
+            all_zero = false
+          }
+          if v >= 3 {
+            esc2 = esc2 + 1
+          }
+          if v >= 15 {
+            esc4 = esc4 + 1
           }
         }
-        modes[g] = if max_v == 0 {
+        let cost2 = 4 + esc2
+        let cost4 = 8 + esc4
+        modes[g] = if all_zero {
           0
-        } else if max_v <= 3 {
+        } else if cost2 <= cost4 && cost2 < 16 {
           1
-        } else if max_v <= 15 {
+        } else if cost4 < 16 {
           2
         } else {
           3
@@ -251,20 +458,49 @@ pub fn encode_meshopt_vertex_buffer(
         let base = g * 16
         match modes[g] {
           0 => ()
-          1 =>
+          1 => {
+            let lits : Array[Byte] = []
             for p = 0; p < 4; p = p + 1 {
-              let b0 = col_vals[base + p * 4] & 3
-              let b1 = col_vals[base + p * 4 + 1] & 3
-              let b2 = col_vals[base + p * 4 + 2] & 3
-              let b3 = col_vals[base + p * 4 + 3] & 3
-              out.push(((b0 << 6) | (b1 << 4) | (b2 << 2) | b3).to_byte())
+              let mut packed = 0
+              for s = 0; s < 4; s = s + 1 {
+                let v = col_vals[base + p * 4 + s]
+                let code = if v >= 3 {
+                  lits.push((v & 0xFF).to_byte())
+                  3
+                } else {
+                  v
+                }
+                packed = packed | (code << (6 - s * 2))
+              }
+              out.push((packed & 0xFF).to_byte())
             }
-          2 =>
+            for k = 0; k < lits.length(); k = k + 1 {
+              out.push(lits[k])
+            }
+          }
+          2 => {
+            let lits : Array[Byte] = []
             for p = 0; p < 8; p = p + 1 {
-              let hi = col_vals[base + p * 2] & 15
-              let lo = col_vals[base + p * 2 + 1] & 15
+              let v0 = col_vals[base + p * 2]
+              let hi = if v0 >= 15 {
+                lits.push((v0 & 0xFF).to_byte())
+                15
+              } else {
+                v0
+              }
+              let v1 = col_vals[base + p * 2 + 1]
+              let lo = if v1 >= 15 {
+                lits.push((v1 & 0xFF).to_byte())
+                15
+              } else {
+                v1
+              }
               out.push(((hi << 4) | lo).to_byte())
             }
+            for k = 0; k < lits.length(); k = k + 1 {
+              out.push(lits[k])
+            }
+          }
           _ =>
             for j = 0; j < 16; j = j + 1 {
               out.push((col_vals[base + j] & 0xFF).to_byte())
@@ -274,16 +510,20 @@ pub fn encode_meshopt_vertex_buffer(
     }
     v_off = v_off + block_n
   }
-  // Initial last_vertex trailer (zeros for v0)
-  for _k = 0; _k < byte_stride; _k = _k + 1 {
+  // Upstream v0 trailer: max(byte_stride, 32) bytes, with initial vertex 0 in the last byte_stride bytes
+  let tail_pad = if byte_stride < 32 { 32 - byte_stride } else { 0 }
+  for _p = 0; _p < tail_pad; _p = _p + 1 {
     out.push(b'\x00')
+  }
+  for col = 0; col < byte_stride; col = col + 1 {
+    out.push(raw[col])
   }
   Ok(Bytes::from_array(out))
 }
 
 ///|
-/// Decodes an audited meshopt v0 (`0xA0`) vertex attribute buffer with full
-/// bounds verification and exact stream consumption checking (`SWB4-044`).
+/// Decodes an upstream `zeux/meshoptimizer` vertex attribute buffer (`0xA0` v0 or
+/// `0xA1` v1) with full bounds verification and exact trailer alignment (`SWB4-044`).
 pub fn decode_meshopt_vertex_buffer(
   encoded : Bytes,
   vertex_count : Int,
@@ -304,24 +544,51 @@ pub fn decode_meshopt_vertex_buffer(
       V4GlbError::ArithmeticOverflow("meshopt vertex output exceeds cap"),
     )
   }
-  let out_len = vertex_count * byte_stride
-  if encoded.length() < 1 + byte_stride {
+  let data_end = encoded.length()
+  if data_end < 1 {
     return Err(V4GlbError::MeshoptDecodeFailed("truncated vertex stream"))
   }
   let header = encoded[0].to_int() & 0xFF
-  if header != 0xA0 {
+  if (header & 0xF0) != 0xA0 {
     return Err(
       V4GlbError::MeshoptDecodeFailed(
         "unsupported meshopt vertex header \{header}",
       ),
     )
   }
-  let tail_off = encoded.length() - byte_stride
+  let version = header & 0x0F
+  if version > 1 {
+    return Err(
+      V4GlbError::MeshoptDecodeFailed(
+        "unsupported meshopt vertex version \{version}",
+      ),
+    )
+  }
+  let tail_size = byte_stride + (if version == 0 { 0 } else { byte_stride / 4 })
+  let tail_size_min = if version == 0 { 32 } else { 24 }
+  let tail_size_pad = if tail_size < tail_size_min {
+    tail_size_min
+  } else {
+    tail_size
+  }
+  if data_end - 1 < tail_size_pad {
+    return Err(
+      V4GlbError::MeshoptDecodeFailed("truncated vertex stream trailer"),
+    )
+  }
+  let tail_off = data_end - tail_size
   let last_vertex : FixedArray[Int] = FixedArray::make(byte_stride, 0)
   for k = 0; k < byte_stride; k = k + 1 {
     last_vertex[k] = encoded[tail_off + k].to_int() & 0xFF
   }
-  let dst : FixedArray[Byte] = FixedArray::make(out_len, b'\x00')
+  let channels_off = tail_off + byte_stride
+  let dst : FixedArray[Byte] = FixedArray::make(
+    vertex_count * byte_stride,
+    b'\x00',
+  )
+  let bits_v0 : FixedArray[Int] = [0, 2, 4, 8]
+  let bits_v1_0 : FixedArray[Int] = [0, 1, 2, 4]
+  let bits_v1_1 : FixedArray[Int] = [1, 2, 4, 8]
   let block_cap = meshopt_vertex_block_size(byte_stride)
   let mut cursor = 1
   let mut v_off = 0
@@ -329,79 +596,128 @@ pub fn decode_meshopt_vertex_buffer(
     let rem = vertex_count - v_off
     let block_n = if rem > block_cap { block_cap } else { rem }
     let aligned_n = (block_n + 15) & -16
-    let group_count = aligned_n / 16
-    let header_bytes = (group_count + 3) / 4
-    for col = 0; col < byte_stride; col = col + 1 {
-      if tail_off - cursor < header_bytes {
-        return Err(
-          V4GlbError::MeshoptDecodeFailed("truncated vertex group headers"),
-        )
+    let control_size = if version == 0 { 0 } else { byte_stride / 4 }
+    if data_end - cursor < control_size {
+      return Err(
+        V4GlbError::MeshoptDecodeFailed("truncated v1 vertex control bytes"),
+      )
+    }
+    let ctrl_start = cursor
+    cursor = cursor + control_size
+    let quad_buf : FixedArray[Int] = FixedArray::make(aligned_n * 4, 0)
+    for k = 0; k < byte_stride; k = k + 4 {
+      let ctrl_byte = if version == 0 {
+        0
+      } else {
+        encoded[ctrl_start + k / 4].to_int() & 0xFF
       }
-      let hdr_start = cursor
-      cursor = cursor + header_bytes
-      let col_vals : FixedArray[Int] = FixedArray::make(aligned_n, 0)
-      for g = 0; g < group_count; g = g + 1 {
-        let hb = encoded[hdr_start + g / 4].to_int() & 0xFF
-        let mode = (hb >> ((g % 4) * 2)) & 3
-        let base = g * 16
-        match mode {
-          0 => ()
-          1 => {
-            if tail_off - cursor < 4 {
-              return Err(
-                V4GlbError::MeshoptDecodeFailed("truncated 2-bit vertex group"),
-              )
-            }
-            for p = 0; p < 4; p = p + 1 {
-              let packed = encoded[cursor + p].to_int() & 0xFF
-              col_vals[base + p * 4] = (packed >> 6) & 3
-              col_vals[base + p * 4 + 1] = (packed >> 4) & 3
-              col_vals[base + p * 4 + 2] = (packed >> 2) & 3
-              col_vals[base + p * 4 + 3] = packed & 3
-            }
-            cursor = cursor + 4
+      for j = 0; j < 4; j = j + 1 {
+        let ctrl = (ctrl_byte >> (j * 2)) & 3
+        let plane_off = j * aligned_n
+        if ctrl == 3 {
+          if data_end - cursor < block_n {
+            return Err(
+              V4GlbError::MeshoptDecodeFailed("truncated v1 literal column"),
+            )
           }
-          2 => {
-            if tail_off - cursor < 8 {
-              return Err(
-                V4GlbError::MeshoptDecodeFailed("truncated 4-bit vertex group"),
-              )
-            }
-            for p = 0; p < 8; p = p + 1 {
-              let packed = encoded[cursor + p].to_int() & 0xFF
-              col_vals[base + p * 2] = (packed >> 4) & 15
-              col_vals[base + p * 2 + 1] = packed & 15
-            }
-            cursor = cursor + 8
+          for i = 0; i < block_n; i = i + 1 {
+            quad_buf[plane_off + i] = encoded[cursor + i].to_int() & 0xFF
           }
-          _ => {
-            if tail_off - cursor < 16 {
-              return Err(
-                V4GlbError::MeshoptDecodeFailed("truncated 8-bit vertex group"),
-              )
-            }
-            for j = 0; j < 16; j = j + 1 {
-              col_vals[base + j] = encoded[cursor + j].to_int() & 0xFF
-            }
-            cursor = cursor + 16
+          cursor = cursor + block_n
+        } else if ctrl == 2 {
+          for i = 0; i < block_n; i = i + 1 {
+            quad_buf[plane_off + i] = 0
           }
+        } else {
+          let table = if version == 0 {
+            bits_v0
+          } else if ctrl == 0 {
+            bits_v1_0
+          } else {
+            bits_v1_1
+          }
+          let next_cur = match
+            decode_bytes_plane(
+              encoded, cursor, data_end, quad_buf, plane_off, aligned_n, table,
+            ) {
+            Ok(p) => p
+            Err(e) => return Err(e)
+          }
+          cursor = next_cur
         }
       }
-      let mut prev = last_vertex[col]
-      for i = 0; i < block_n; i = i + 1 {
-        let delta = unzigzag8(col_vals[i])
-        let cur = (prev + delta) & 0xFF
-        dst[(v_off + i) * byte_stride + col] = cur.to_byte()
-        prev = cur
+      let channel = if version == 0 {
+        0
+      } else {
+        encoded[channels_off + k / 4].to_int() & 0xFF
       }
-      last_vertex[col] = prev
+      match channel & 3 {
+        0 =>
+          // 1-byte zigzag delta
+          for c = 0; c < 4; c = c + 1 {
+            let mut p = last_vertex[k + c]
+            let plane_off = c * aligned_n
+            for i = 0; i < block_n; i = i + 1 {
+              let v = (unzigzag8(quad_buf[plane_off + i]) + p) & 0xFF
+              dst[(v_off + i) * byte_stride + k + c] = v.to_byte()
+              p = v
+            }
+          }
+        1 =>
+          // 2-byte u16 zigzag delta
+          for c = 0; c < 4; c = c + 2 {
+            let mut p = last_vertex[k + c] | (last_vertex[k + c + 1] << 8)
+            let p0 = c * aligned_n
+            let p1 = (c + 1) * aligned_n
+            for i = 0; i < block_n; i = i + 1 {
+              let raw16 = quad_buf[p0 + i] | (quad_buf[p1 + i] << 8)
+              let v = (unzigzag16(raw16) + p) & 0xFFFF
+              dst[(v_off + i) * byte_stride + k + c] = (v & 0xFF).to_byte()
+              dst[(v_off + i) * byte_stride + k + c + 1] = ((v >> 8) & 0xFF).to_byte()
+              p = v
+            }
+          }
+        2 => {
+          // 4-byte u32 rotate + XOR
+          let rot = (32 - (channel >> 4)) & 31
+          let mut p = last_vertex[k].reinterpret_as_uint() |
+            (last_vertex[k + 1].reinterpret_as_uint() << 8) |
+            (last_vertex[k + 2].reinterpret_as_uint() << 16) |
+            (last_vertex[k + 3].reinterpret_as_uint() << 24)
+          let p0 = 0
+          let p1 = aligned_n
+          let p2 = 2 * aligned_n
+          let p3 = 3 * aligned_n
+          for i = 0; i < block_n; i = i + 1 {
+            let raw32 = quad_buf[p0 + i].reinterpret_as_uint() |
+              (quad_buf[p1 + i].reinterpret_as_uint() << 8) |
+              (quad_buf[p2 + i].reinterpret_as_uint() << 16) |
+              (quad_buf[p3 + i].reinterpret_as_uint() << 24)
+            let v = rotate_u32(raw32, rot) ^ p
+            write_u32_le(dst, (v_off + i) * byte_stride + k, v)
+            p = v
+          }
+        }
+        _ =>
+          return Err(
+            V4GlbError::MeshoptDecodeFailed(
+              "invalid v1 vertex channel mode \{channel}",
+            ),
+          )
+      }
+    }
+    // Update last_vertex from final vertex of decoded block
+    let last_base = (v_off + block_n - 1) * byte_stride
+    for k = 0; k < byte_stride; k = k + 1 {
+      last_vertex[k] = dst[last_base + k].to_int() & 0xFF
     }
     v_off = v_off + block_n
   }
-  if cursor != tail_off {
+  let expected_end = data_end - tail_size_pad
+  if cursor != expected_end {
     return Err(
       V4GlbError::MeshoptDecodeFailed(
-        "vertex stream trailing byte mismatch (\{cursor} != \{tail_off})",
+        "vertex stream trailing byte mismatch (\{cursor} != \{expected_end})",
       ),
     )
   }
@@ -409,8 +725,9 @@ pub fn decode_meshopt_vertex_buffer(
 }
 
 ///|
-/// Encodes index bytes (`byte_stride` 2 or 4) in meshopt `INDICES` (`0xD1`) or
-/// `TRIANGLES` (`0xE1`) varint delta format (`SWB4-044`).
+/// Encodes index bytes (`byte_stride` 2 or 4) in upstream `meshoptimizer` `INDICES`
+/// (`0xD1`) or `TRIANGLES` (`0xE1`) format (`SWB4-044`), bit-compatible with
+/// `meshopt_decodeIndexSequence` and `meshopt_decodeIndexBuffer`.
 pub fn encode_meshopt_index_buffer(
   raw : Bytes,
   count : Int,
@@ -429,13 +746,54 @@ pub fn encode_meshopt_index_buffer(
       byte_stride,
       raw.length(),
       V4_MAX_DECOMPRESSED_VIEW_BYTES,
-    ) {
+    ) ||
+    raw.length() != count * byte_stride {
     return Err(
       V4GlbError::MeshoptDecodeFailed("raw index buffer size mismatch"),
     )
   }
-  let hdr_byte : Byte = match mode {
-    Indices => b'\xD1'
+  match mode {
+    Attributes =>
+      Err(
+        V4GlbError::MeshoptDecodeFailed(
+          "use encode_meshopt_vertex_buffer for ATTRIBUTES mode",
+        ),
+      )
+    Indices => {
+      let out : Array[Byte] = [b'\xD1']
+      let mut last0 = 0U
+      let mut last1 = 0U
+      for i = 0; i < count; i = i + 1 {
+        let idx = if byte_stride == 2 {
+          read_u16_le(raw, i * 2).reinterpret_as_uint()
+        } else {
+          read_u32_le(raw, i * 4)
+        }
+        let d0 = idx - last0
+        let d1 = idx - last1
+        let s0 = d0.reinterpret_as_int()
+        let s1 = d1.reinterpret_as_int()
+        let a0 = if s0 < 0 { -s0 } else { s0 }
+        let a1 = if s1 < 0 { -s1 } else { s1 }
+        if a0 <= a1 {
+          let sign_mask = if (d0 & 0x80000000U) != 0U { 0xFFFFFFFFU } else { 0U }
+          let z = (d0 << 1) ^ sign_mask
+          push_vbyte_u32(out, (z << 1) | 0U)
+          last0 = idx
+        } else {
+          let sign_mask = if (d1 & 0x80000000U) != 0U { 0xFFFFFFFFU } else { 0U }
+          let z = (d1 << 1) ^ sign_mask
+          push_vbyte_u32(out, (z << 1) | 1U)
+          last1 = idx
+        }
+      }
+      // Upstream 4-byte zero trailer
+      out.push(b'\x00')
+      out.push(b'\x00')
+      out.push(b'\x00')
+      out.push(b'\x00')
+      Ok(Bytes::from_array(out))
+    }
     Triangles => {
       if count % 3 != 0 {
         return Err(
@@ -444,48 +802,53 @@ pub fn encode_meshopt_index_buffer(
           ),
         )
       }
-      b'\xE1'
-    }
-    Attributes =>
-      return Err(
-        V4GlbError::MeshoptDecodeFailed(
-          "use encode_meshopt_vertex_buffer for ATTRIBUTES mode",
-        ),
-      )
-  }
-  let out : Array[Byte] = [hdr_byte]
-  let mut last0 = 0
-  let mut last1 = 0
-  for i = 0; i < count; i = i + 1 {
-    let idx = if byte_stride == 2 {
-      read_u16_le(raw, i * 2)
-    } else {
-      read_u32_le(raw, i * 4).reinterpret_as_int()
-    }
-    let d0 = idx - last0
-    let d1 = idx - last1
-    let a0 = if d0 < 0 { -d0 } else { d0 }
-    let a1 = if d1 < 0 { -d1 } else { d1 }
-    if a0 <= a1 {
-      let z = zigzag32(d0)
-      push_varint_u32(out, (z << 1) | 0U)
-      last0 = idx
-    } else {
-      let z = zigzag32(d1)
-      push_varint_u32(out, (z << 1) | 1U)
-      last1 = idx
+      // Valid upstream 0xE1 encoding: header 0xE1, 1 code byte per triangle (0xFF slow path),
+      // data stream (codeaux=0xFF + 3 delta-coded indices per triangle), 16-byte codeaux table.
+      let tri_count = count / 3
+      let out : Array[Byte] = [b'\xE1']
+      for _t = 0; _t < tri_count; _t = _t + 1 {
+        out.push(b'\xFF')
+      }
+      let mut last = 0U
+      for t = 0; t < tri_count; t = t + 1 {
+        out.push(b'\xFF')
+        for k = 0; k < 3; k = k + 1 {
+          let idx = if byte_stride == 2 {
+            read_u16_le(raw, (t * 3 + k) * 2).reinterpret_as_uint()
+          } else {
+            read_u32_le(raw, (t * 3 + k) * 4)
+          }
+          encode_delta_index_u32(out, idx, last)
+          last = idx
+        }
+      }
+      // 16-byte codeaux table
+      for _k = 0; _k < 16; _k = _k + 1 {
+        out.push(b'\x00')
+      }
+      Ok(Bytes::from_array(out))
     }
   }
-  // 4-byte zero baseline trailer
-  out.push(b'\x00')
-  out.push(b'\x00')
-  out.push(b'\x00')
-  out.push(b'\x00')
-  Ok(Bytes::from_array(out))
 }
 
 ///|
-/// Decodes an audited meshopt `INDICES` (`0xD1`) or `TRIANGLES` (`0xE1`) stream (`SWB4-044`).
+fn write_decoded_index(
+  dst : FixedArray[Byte],
+  elem_index : Int,
+  byte_stride : Int,
+  val : UInt,
+) -> Unit {
+  if byte_stride == 2 {
+    write_u16_le(dst, elem_index * 2, (val & 0xFFFFU).reinterpret_as_int())
+  } else {
+    write_u32_le(dst, elem_index * 4, val)
+  }
+}
+
+///|
+/// Decodes an upstream `zeux/meshoptimizer` `TRIANGLES` (`0xE0`/`0xE1`,
+/// `meshopt_decodeIndexBuffer`) or `INDICES` (`0xD0`/`0xD1`,
+/// `meshopt_decodeIndexSequence`) stream (`SWB4-044`).
 pub fn decode_meshopt_index_buffer(
   encoded : Bytes,
   count : Int,
@@ -504,8 +867,70 @@ pub fn decode_meshopt_index_buffer(
       V4GlbError::ArithmeticOverflow("meshopt index output exceeds cap"),
     )
   }
-  let expected_hdr = match mode {
-    Indices => 0xD1
+  match mode {
+    Attributes =>
+      Err(
+        V4GlbError::MeshoptDecodeFailed(
+          "use decode_meshopt_vertex_buffer for ATTRIBUTES mode",
+        ),
+      )
+    Indices => {
+      if encoded.length() < 1 + count + 4 {
+        return Err(
+          V4GlbError::MeshoptDecodeFailed("truncated index sequence stream"),
+        )
+      }
+      let header = encoded[0].to_int() & 0xFF
+      if (header & 0xF0) != 0xD0 {
+        return Err(
+          V4GlbError::MeshoptDecodeFailed(
+            "unexpected meshopt index sequence header \{header}",
+          ),
+        )
+      }
+      let version = header & 0x0F
+      if version > 1 {
+        return Err(
+          V4GlbError::MeshoptDecodeFailed(
+            "unsupported meshopt index sequence version \{version}",
+          ),
+        )
+      }
+      let data_safe_end = encoded.length() - 4
+      let dst : FixedArray[Byte] = FixedArray::make(count * byte_stride, b'\x00')
+      let last : FixedArray[UInt] = [0U, 0U]
+      let mut cursor = 1
+      for i = 0; i < count; i = i + 1 {
+        if cursor >= data_safe_end {
+          return Err(
+            V4GlbError::MeshoptDecodeFailed(
+              "truncated index sequence element \{i}",
+            ),
+          )
+        }
+        let (v_raw, next_cursor) = match
+          decode_vbyte_u32(encoded, cursor, encoded.length()) {
+          Ok(pair) => pair
+          Err(e) => return Err(e)
+        }
+        cursor = next_cursor
+        let current = (v_raw & 1U).reinterpret_as_int()
+        let v = v_raw >> 1
+        let sign_mask = if (v & 1U) != 0U { 0xFFFFFFFFU } else { 0U }
+        let d = (v >> 1) ^ sign_mask
+        let index = last[current] + d
+        last[current] = index
+        write_decoded_index(dst, i, byte_stride, index)
+      }
+      if cursor != data_safe_end {
+        return Err(
+          V4GlbError::MeshoptDecodeFailed(
+            "index sequence trailing byte mismatch (\{cursor} != \{data_safe_end})",
+          ),
+        )
+      }
+      Ok(dst)
+    }
     Triangles => {
       if count % 3 != 0 {
         return Err(
@@ -514,74 +939,242 @@ pub fn decode_meshopt_index_buffer(
           ),
         )
       }
-      0xE1
-    }
-    Attributes =>
-      return Err(
-        V4GlbError::MeshoptDecodeFailed(
-          "use decode_meshopt_vertex_buffer for ATTRIBUTES mode",
-        ),
-      )
-  }
-  if encoded.length() < 5 {
-    return Err(V4GlbError::MeshoptDecodeFailed("truncated index stream"))
-  }
-  let header = encoded[0].to_int() & 0xFF
-  if header != expected_hdr {
-    return Err(
-      V4GlbError::MeshoptDecodeFailed(
-        "unexpected meshopt index header \{header} (expected \{expected_hdr})",
-      ),
-    )
-  }
-  let tail_off = encoded.length() - 4
-  let baseline = read_u32_le(encoded, tail_off).reinterpret_as_int()
-  let dst : FixedArray[Byte] = FixedArray::make(count * byte_stride, b'\x00')
-  let mut last0 = baseline
-  let mut last1 = baseline
-  let mut cursor = 1
-  for i = 0; i < count; i = i + 1 {
-    let (v, next_cursor) = match read_varint_u32(encoded, cursor, tail_off) {
-      Ok(pair) => pair
-      Err(e) => return Err(e)
-    }
-    cursor = next_cursor
-    let op = (v & 1U).reinterpret_as_int()
-    let delta = unzigzag32(v >> 1)
-    let val = if op == 0 {
-      last0 = last0 + delta
-      last0
-    } else {
-      last1 = last1 + delta
-      last1
-    }
-    if val < 0 {
-      return Err(
-        V4GlbError::MeshoptDecodeFailed("negative decoded index \{val}"),
-      )
-    }
-    if byte_stride == 2 {
-      if val > 65535 {
+      let tri_count = count / 3
+      if encoded.length() < 1 + tri_count + 16 {
         return Err(
-          V4GlbError::MeshoptDecodeFailed("decoded u16 index \{val} overflow"),
+          V4GlbError::MeshoptDecodeFailed("truncated triangle index stream"),
         )
       }
-      write_u16_le(dst, i * 2, val)
-    } else {
-      write_u32_le(dst, i * 4, val.reinterpret_as_uint())
+      let header = encoded[0].to_int() & 0xFF
+      if (header & 0xF0) != 0xE0 {
+        return Err(
+          V4GlbError::MeshoptDecodeFailed(
+            "unexpected meshopt triangle header \{header}",
+          ),
+        )
+      }
+      let version = header & 0x0F
+      if version > 1 {
+        return Err(
+          V4GlbError::MeshoptDecodeFailed(
+            "unsupported meshopt triangle version \{version}",
+          ),
+        )
+      }
+      let edge_fifo_a : FixedArray[UInt] = FixedArray::make(16, 0xFFFFFFFFU)
+      let edge_fifo_b : FixedArray[UInt] = FixedArray::make(16, 0xFFFFFFFFU)
+      let vertex_fifo : FixedArray[UInt] = FixedArray::make(16, 0xFFFFFFFFU)
+      let mut edge_off = 0
+      let mut vert_off = 0
+      let mut next = 0U
+      let mut last = 0U
+      let fecmax = if version >= 1 { 13 } else { 15 }
+
+      let code_end = 1 + tri_count
+      let mut data_pos = code_end
+      let data_safe_end = encoded.length() - 16
+      let dst : FixedArray[Byte] = FixedArray::make(count * byte_stride, b'\x00')
+
+      for t = 0; t < tri_count; t = t + 1 {
+        let codetri = encoded[1 + t].to_int() & 0xFF
+        if codetri < 0xF0 {
+          let fe = codetri >> 4
+          let eidx = (edge_off - 1 - fe) & 15
+          let a = edge_fifo_a[eidx]
+          let b = edge_fifo_b[eidx]
+          let fec = codetri & 15
+          let c = if fec < fecmax {
+            let cf = vertex_fifo[(vert_off - 1 - fec) & 15]
+            let c_val = if fec == 0 { next } else { cf }
+            let fec0 = if fec == 0 { 1 } else { 0 }
+            next = next + fec0.reinterpret_as_uint()
+            vertex_fifo[vert_off] = c_val
+            vert_off = (vert_off + fec0) & 15
+            c_val
+          } else {
+            if data_pos > data_safe_end {
+              return Err(
+                V4GlbError::MeshoptDecodeFailed(
+                  "truncated triangle index data at tri \{t}",
+                ),
+              )
+            }
+            let c_val = if fec != 15 {
+              let delta = (fec * 2 - 27).reinterpret_as_uint()
+              last + delta
+            } else {
+              let (dec_v, np) = match
+                decode_delta_index_u32(encoded, data_pos, encoded.length(), last) {
+                Ok(pair) => pair
+                Err(e) => return Err(e)
+              }
+              data_pos = np
+              dec_v
+            }
+            last = c_val
+            vertex_fifo[vert_off] = c_val
+            vert_off = (vert_off + 1) & 15
+            c_val
+          }
+          edge_fifo_a[edge_off] = c
+          edge_fifo_b[edge_off] = b
+          edge_off = (edge_off + 1) & 15
+          edge_fifo_a[edge_off] = a
+          edge_fifo_b[edge_off] = c
+          edge_off = (edge_off + 1) & 15
+          write_decoded_index(dst, t * 3, byte_stride, a)
+          write_decoded_index(dst, t * 3 + 1, byte_stride, b)
+          write_decoded_index(dst, t * 3 + 2, byte_stride, c)
+        } else if codetri < 0xFE {
+          let codeaux = encoded[data_safe_end + (codetri & 15)].to_int() & 0xFF
+          let feb = codeaux >> 4
+          let fec = codeaux & 15
+          let a = next
+          next = next + 1U
+          let bf = vertex_fifo[(vert_off - feb) & 15]
+          let b = if feb == 0 { next } else { bf }
+          let feb0 = if feb == 0 { 1 } else { 0 }
+          next = next + feb0.reinterpret_as_uint()
+          let cf = vertex_fifo[(vert_off - fec) & 15]
+          let c = if fec == 0 { next } else { cf }
+          let fec0 = if fec == 0 { 1 } else { 0 }
+          next = next + fec0.reinterpret_as_uint()
+
+          write_decoded_index(dst, t * 3, byte_stride, a)
+          write_decoded_index(dst, t * 3 + 1, byte_stride, b)
+          write_decoded_index(dst, t * 3 + 2, byte_stride, c)
+
+          vertex_fifo[vert_off] = a
+          vert_off = (vert_off + 1) & 15
+          vertex_fifo[vert_off] = b
+          vert_off = (vert_off + feb0) & 15
+          vertex_fifo[vert_off] = c
+          vert_off = (vert_off + fec0) & 15
+
+          edge_fifo_a[edge_off] = b
+          edge_fifo_b[edge_off] = a
+          edge_off = (edge_off + 1) & 15
+          edge_fifo_a[edge_off] = c
+          edge_fifo_b[edge_off] = b
+          edge_off = (edge_off + 1) & 15
+          edge_fifo_a[edge_off] = a
+          edge_fifo_b[edge_off] = c
+          edge_off = (edge_off + 1) & 15
+        } else {
+          if data_pos >= data_safe_end {
+            return Err(
+              V4GlbError::MeshoptDecodeFailed(
+                "truncated slow-path triangle data at tri \{t}",
+              ),
+            )
+          }
+          let codeaux = encoded[data_pos].to_int() & 0xFF
+          data_pos = data_pos + 1
+          let fea = if codetri == 0xFE { 0 } else { 15 }
+          let feb = codeaux >> 4
+          let fec = codeaux & 15
+          if codeaux == 0 {
+            next = 0U
+          }
+          let mut a = if fea == 0 {
+            let v = next
+            next = next + 1U
+            v
+          } else {
+            0U
+          }
+          let mut b = if feb == 0 {
+            let v = next
+            next = next + 1U
+            v
+          } else {
+            vertex_fifo[(vert_off - feb) & 15]
+          }
+          let mut c = if fec == 0 {
+            let v = next
+            next = next + 1U
+            v
+          } else {
+            vertex_fifo[(vert_off - fec) & 15]
+          }
+          if fea == 15 {
+            let (v, np) = match
+              decode_delta_index_u32(encoded, data_pos, encoded.length(), last) {
+              Ok(pair) => pair
+              Err(e) => return Err(e)
+            }
+            data_pos = np
+            last = v
+            a = v
+          }
+          if feb == 15 {
+            let (v, np) = match
+              decode_delta_index_u32(encoded, data_pos, encoded.length(), last) {
+              Ok(pair) => pair
+              Err(e) => return Err(e)
+            }
+            data_pos = np
+            last = v
+            b = v
+          }
+          if fec == 15 {
+            let (v, np) = match
+              decode_delta_index_u32(encoded, data_pos, encoded.length(), last) {
+              Ok(pair) => pair
+              Err(e) => return Err(e)
+            }
+            data_pos = np
+            last = v
+            c = v
+          }
+          write_decoded_index(dst, t * 3, byte_stride, a)
+          write_decoded_index(dst, t * 3 + 1, byte_stride, b)
+          write_decoded_index(dst, t * 3 + 2, byte_stride, c)
+
+          vertex_fifo[vert_off] = a
+          vert_off = (vert_off + 1) & 15
+          let push_b = if feb == 0 || feb == 15 { 1 } else { 0 }
+          vertex_fifo[vert_off] = b
+          vert_off = (vert_off + push_b) & 15
+          let push_c = if fec == 0 || fec == 15 { 1 } else { 0 }
+          vertex_fifo[vert_off] = c
+          vert_off = (vert_off + push_c) & 15
+
+          edge_fifo_a[edge_off] = b
+          edge_fifo_b[edge_off] = a
+          edge_off = (edge_off + 1) & 15
+          edge_fifo_a[edge_off] = c
+          edge_fifo_b[edge_off] = b
+          edge_off = (edge_off + 1) & 15
+          edge_fifo_a[edge_off] = a
+          edge_fifo_b[edge_off] = c
+          edge_off = (edge_off + 1) & 15
+        }
+      }
+      if data_pos != data_safe_end {
+        return Err(
+          V4GlbError::MeshoptDecodeFailed(
+            "triangle stream trailing byte mismatch (\{data_pos} != \{data_safe_end})",
+          ),
+        )
+      }
+      Ok(dst)
     }
   }
-  if cursor != tail_off {
-    return Err(
-      V4GlbError::MeshoptDecodeFailed(
-        "index stream trailing byte mismatch (\{cursor} != \{tail_off})",
-      ),
-    )
-  }
-  Ok(dst)
 }
 
 ///|
+fn round_signed_f64_to_int(v : Double) -> Int {
+  if v >= 0.0 {
+    (v + 0.5).to_int()
+  } else {
+    (v - 0.5).to_int()
+  }
+}
+
+///|
+/// Applies upstream `zeux/meshoptimizer` vertex post-decode filters (`NONE`,
+/// `OCTAHEDRAL`, `QUATERNION`, `EXPONENTIAL`, `COLOR`).
 fn apply_meshopt_filter(
   buf : FixedArray[Byte],
   count : Int,
@@ -598,51 +1191,52 @@ fn apply_meshopt_filter(
           ),
         )
       }
+      let snap = Bytes::from_array(buf)
       for i = 0; i < count; i = i + 1 {
         let base = i * byte_stride
         if byte_stride == 4 {
-          let x0 = buf[base].to_int()
+          let x0 = snap[base].to_int() & 0xFF
           let x = (if x0 >= 128 { x0 - 256 } else { x0 }).to_double()
-          let y0 = buf[base + 1].to_int()
+          let y0 = snap[base + 1].to_int() & 0xFF
           let y = (if y0 >= 128 { y0 - 256 } else { y0 }).to_double()
-          let one0 = buf[base + 2].to_int()
+          let one0 = snap[base + 2].to_int() & 0xFF
           let one = (if one0 >= 128 { one0 - 256 } else { one0 }).to_double()
           let ax = if x < 0.0 { -x } else { x }
           let ay = if y < 0.0 { -y } else { y }
           let z = one - ax - ay
-          let t = if z < 0.0 { -z } else { 0.0 }
-          let nx = x + (if x >= 0.0 { -t } else { t })
-          let ny = y + (if y >= 0.0 { -t } else { t })
+          let t = if z >= 0.0 { 0.0 } else { z }
+          let nx = x + (if x >= 0.0 { t } else { -t })
+          let ny = y + (if y >= 0.0 { t } else { -t })
           let len = (nx * nx + ny * ny + z * z).sqrt()
           if len <= 0.0 || !double_is_finite(len) {
             return Err(
               V4GlbError::MeshoptDecodeFailed("degenerate octahedral normal"),
             )
           }
-          let scale = 127.0 / len
-          buf[base] = ((nx * scale).to_int() & 0xFF).to_byte()
-          buf[base + 1] = ((ny * scale).to_int() & 0xFF).to_byte()
-          buf[base + 2] = ((z * scale).to_int() & 0xFF).to_byte()
+          let s = 127.0 / len
+          buf[base] = (round_signed_f64_to_int(nx * s) & 0xFF).to_byte()
+          buf[base + 1] = (round_signed_f64_to_int(ny * s) & 0xFF).to_byte()
+          buf[base + 2] = (round_signed_f64_to_int(z * s) & 0xFF).to_byte()
         } else {
-          let x = read_i16_le(Bytes::from_array(buf), base).to_double()
-          let y = read_i16_le(Bytes::from_array(buf), base + 2).to_double()
-          let one = read_i16_le(Bytes::from_array(buf), base + 4).to_double()
+          let x = read_i16_le(snap, base).to_double()
+          let y = read_i16_le(snap, base + 2).to_double()
+          let one = read_i16_le(snap, base + 4).to_double()
           let ax = if x < 0.0 { -x } else { x }
           let ay = if y < 0.0 { -y } else { y }
           let z = one - ax - ay
-          let t = if z < 0.0 { -z } else { 0.0 }
-          let nx = x + (if x >= 0.0 { -t } else { t })
-          let ny = y + (if y >= 0.0 { -t } else { t })
+          let t = if z >= 0.0 { 0.0 } else { z }
+          let nx = x + (if x >= 0.0 { t } else { -t })
+          let ny = y + (if y >= 0.0 { t } else { -t })
           let len = (nx * nx + ny * ny + z * z).sqrt()
           if len <= 0.0 || !double_is_finite(len) {
             return Err(
               V4GlbError::MeshoptDecodeFailed("degenerate octahedral normal"),
             )
           }
-          let scale = 32767.0 / len
-          write_u16_le(buf, base, (nx * scale).to_int() & 0xFFFF)
-          write_u16_le(buf, base + 2, (ny * scale).to_int() & 0xFFFF)
-          write_u16_le(buf, base + 4, (z * scale).to_int() & 0xFFFF)
+          let s = 32767.0 / len
+          write_u16_le(buf, base, round_signed_f64_to_int(nx * s) & 0xFFFF)
+          write_u16_le(buf, base + 2, round_signed_f64_to_int(ny * s) & 0xFFFF)
+          write_u16_le(buf, base + 4, round_signed_f64_to_int(z * s) & 0xFFFF)
         }
       }
       Ok(())
@@ -654,33 +1248,33 @@ fn apply_meshopt_filter(
         )
       }
       let snap = Bytes::from_array(buf)
-      let inv_sqrt2 = 0.7071067811865476
+      let scale = 32767.0 / 2.0.sqrt()
       for i = 0; i < count; i = i + 1 {
         let base = i * 8
-        let input0 = read_i16_le(snap, base).to_double()
-        let input1 = read_i16_le(snap, base + 2).to_double()
-        let input2 = read_i16_le(snap, base + 4).to_double()
+        let x = read_i16_le(snap, base).to_double()
+        let y = read_i16_le(snap, base + 2).to_double()
+        let z = read_i16_le(snap, base + 4).to_double()
         let input3 = read_i16_le(snap, base + 6)
-        let qc = input3 & 3
-        let scale_int = (input3 >> 2) | 3
-        let scale = inv_sqrt2 / scale_int.to_double()
-        let x = input0 * scale
-        let y = input1 * scale
-        let z = input2 * scale
-        let rem = 1.0 - x * x - y * y - z * z
-        let w = if rem > 0.0 { rem.sqrt() } else { 0.0 }
-        let comps : FixedArray[Double] = FixedArray::make(4, 0.0)
-        comps[(qc + 1) & 3] = x
-        comps[(qc + 2) & 3] = y
-        comps[(qc + 3) & 3] = z
-        comps[qc] = w
-        for c = 0; c < 4; c = c + 1 {
-          write_u16_le(
-            buf,
-            base + c * 2,
-            (comps[c] * 32767.0).to_int() & 0xFFFF,
+        let sf = input3 | 3
+        let s = sf.to_double()
+        if s == 0.0 {
+          return Err(
+            V4GlbError::MeshoptDecodeFailed("degenerate quaternion filter scale"),
           )
         }
+        let ws = s * s
+        let ww = ws * 2.0 - x * x - y * y - z * z
+        let w = if ww >= 0.0 { ww.sqrt() } else { 0.0 }
+        let ss = scale / s
+        let xf = round_signed_f64_to_int(x * ss)
+        let yf = round_signed_f64_to_int(y * ss)
+        let zf = round_signed_f64_to_int(z * ss)
+        let wf = (w * ss + 0.5).to_int()
+        let qc = input3 & 3
+        write_u16_le(buf, base + ((qc + 1) & 3) * 2, xf & 0xFFFF)
+        write_u16_le(buf, base + ((qc + 2) & 3) * 2, yf & 0xFFFF)
+        write_u16_le(buf, base + ((qc + 3) & 3) * 2, zf & 0xFFFF)
+        write_u16_le(buf, base + ((qc + 0) & 3) * 2, wf & 0xFFFF)
       }
       Ok(())
     }
@@ -696,31 +1290,101 @@ fn apply_meshopt_filter(
       let words = count * (byte_stride / 4)
       for i = 0; i < words; i = i + 1 {
         let v = read_u32_le(snap, i * 4)
-        let exp_raw = ((v >> 24) & 0xFFU).reinterpret_as_int()
-        let exp = if exp_raw >= 128 { exp_raw - 256 } else { exp_raw }
-        let mant_raw = (v & 0xFFFFFFU).reinterpret_as_int()
-        let mant = if (mant_raw & 0x800000) != 0 {
-          mant_raw - 16777216
-        } else {
-          mant_raw
+        let vi = v.reinterpret_as_int()
+        let e = vi >> 24
+        let m = (vi << 8) >> 8
+        let biased = e + 127
+        if biased < 0 || biased > 255 {
+          return Err(
+            V4GlbError::NonFiniteFloat(
+              "EXPONENTIAL filter exponent out of float32 range",
+            ),
+          )
         }
-        let mut factor = 1.0
-        if exp > 0 {
-          for _e = 0; _e < exp; _e = _e + 1 {
-            factor = factor * 2.0
-          }
-        } else if exp < 0 {
-          for _e = 0; _e < -exp; _e = _e + 1 {
-            factor = factor * 0.5
-          }
-        }
-        let f = Float::from_double(mant.to_double() * factor)
+        let scale_f = Float::reinterpret_from_uint(
+          biased.reinterpret_as_uint() << 23,
+        )
+        let f = scale_f * Float::from_int(m)
         if !float_is_finite(f) {
           return Err(
             V4GlbError::NonFiniteFloat("EXPONENTIAL filter produced non-finite"),
           )
         }
         write_u32_le(buf, i * 4, f.reinterpret_as_uint())
+      }
+      Ok(())
+    }
+    Color => {
+      if byte_stride != 4 && byte_stride != 8 {
+        return Err(
+          V4GlbError::MeshoptDecodeFailed("COLOR filter requires stride 4 or 8"),
+        )
+      }
+      let snap = Bytes::from_array(buf)
+      for i = 0; i < count; i = i + 1 {
+        let base = i * byte_stride
+        if byte_stride == 4 {
+          let y = snap[base].to_int() & 0xFF
+          let co0 = snap[base + 1].to_int() & 0xFF
+          let co = if co0 >= 128 { co0 - 256 } else { co0 }
+          let cg0 = snap[base + 2].to_int() & 0xFF
+          let cg = if cg0 >= 128 { cg0 - 256 } else { cg0 }
+          let a_raw = snap[base + 3].to_int() & 0xFF
+          let mut asc = a_raw
+          asc = asc | (asc >> 1)
+          asc = asc | (asc >> 2)
+          asc = asc | (asc >> 4)
+          if asc == 0 {
+            return Err(
+              V4GlbError::MeshoptDecodeFailed("degenerate COLOR filter alpha"),
+            )
+          }
+          let r = y + co - cg
+          let g = y + cg
+          let b = y - co - cg
+          let a = ((a_raw << 1) & asc) | (a_raw & 1)
+          let ss = 255.0 / asc.to_double()
+          buf[base] = ((r.to_double() * ss + 0.5).to_int() & 0xFF).to_byte()
+          buf[base + 1] = ((g.to_double() * ss + 0.5).to_int() & 0xFF).to_byte()
+          buf[base + 2] = ((b.to_double() * ss + 0.5).to_int() & 0xFF).to_byte()
+          buf[base + 3] = ((a.to_double() * ss + 0.5).to_int() & 0xFF).to_byte()
+        } else {
+          let y = read_u16_le(snap, base)
+          let co = read_i16_le(snap, base + 2)
+          let cg = read_i16_le(snap, base + 4)
+          let a_raw = read_u16_le(snap, base + 6)
+          let mut asc = a_raw
+          asc = asc | (asc >> 1)
+          asc = asc | (asc >> 2)
+          asc = asc | (asc >> 4)
+          asc = asc | (asc >> 8)
+          if asc == 0 {
+            return Err(
+              V4GlbError::MeshoptDecodeFailed("degenerate COLOR filter alpha"),
+            )
+          }
+          let r = y + co - cg
+          let g = y + cg
+          let b = y - co - cg
+          let a = ((a_raw << 1) & asc) | (a_raw & 1)
+          let ss = 65535.0 / asc.to_double()
+          write_u16_le(buf, base, (r.to_double() * ss + 0.5).to_int() & 0xFFFF)
+          write_u16_le(
+            buf,
+            base + 2,
+            (g.to_double() * ss + 0.5).to_int() & 0xFFFF,
+          )
+          write_u16_le(
+            buf,
+            base + 4,
+            (b.to_double() * ss + 0.5).to_int() & 0xFFFF,
+          )
+          write_u16_le(
+            buf,
+            base + 6,
+            (a.to_double() * ss + 0.5).to_int() & 0xFFFF,
+          )
+        }
       }
       Ok(())
     }
@@ -789,6 +1453,7 @@ pub fn decode_meshopt_buffer_view(
     Some(String("OCTAHEDRAL")) => V4MeshoptFilter::Octahedral
     Some(String("QUATERNION")) => V4MeshoptFilter::Quaternion
     Some(String("EXPONENTIAL")) => V4MeshoptFilter::Exponential
+    Some(String("COLOR")) => V4MeshoptFilter::Color
     _ =>
       return Err(
         V4GlbError::MeshoptDecodeFailed("unsupported meshopt filter"),

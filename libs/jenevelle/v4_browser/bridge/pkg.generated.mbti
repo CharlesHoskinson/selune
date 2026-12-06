@@ -2,6 +2,8 @@
 package "hoskinson/jenevelle/v4_browser/bridge"
 
 // Values
+pub fn admit_and_evaluate_glb_json(String, String, String, Int32, Int32, Int32) -> String
+
 pub fn get_pinned_revision_sha256() -> String
 
 pub fn get_strict_csp_policy() -> String
@@ -9,6 +11,16 @@ pub fn get_strict_csp_policy() -> String
 pub fn get_tokens_css() -> String
 
 pub fn render_route_html(String, String, String) -> String
+
+pub fn select_backend_json(Bool, Bool, String, String) -> String
+
+pub fn settle_worker_ticket_json(Int32, Int32, Int32, Int32, Int32, Int32, String, String) -> String
+
+pub fn v4_glb_admit_and_evaluate(String, String, String, Int32, Int32, Int32) -> String
+
+pub fn v4_select_backend(Bool, Bool, String, String) -> String
+
+pub fn v4_settle_worker_ticket(Int32, Int32, Int32, Int32, Int32, Int32, String, String) -> String
 
 pub fn validate_csp_js(String, String) -> String
 

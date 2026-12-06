@@ -312,6 +312,11 @@ async function checkSWB4_201() {
     assert(env.clip_id === "walk_cycle_01", "Envelope clip_id mismatch");
     assert(env.seed === 42, "Envelope seed mismatch");
     assert(env.rate.num === 24 && env.rate.den === 1, "Envelope rational rate mismatch");
+    assert(env.profile_id === "blender-5.3.0-odin-release", `Expected approved profile blender-5.3.0-odin-release, got ${env.profile_id}`);
+    assert(
+      pv.profile.compatibility_targets?.["blender-5.2-lts-baseline"]?.status === "unknown",
+      "Separate blender-5.2-lts-baseline compatibility claim must stay 'unknown' on odin"
+    );
     assert(env.blender.version === "5.3.0", "Envelope Blender version mismatch");
     assert(env.blender.sha256 === pv.blender_sha256, "Envelope Blender SHA-256 mismatch");
     assert(
@@ -377,6 +382,8 @@ async function checkSWB4_201() {
       requirement: "SWB4-201",
       verdict: "passed",
       positive_control: {
+        profile_id: env.profile_id,
+        blender_5_2_lts_status: pv.profile.compatibility_targets["blender-5.2-lts-baseline"].status,
         envelope_digest: env.envelope_digest,
         input_digest: env.input_digest,
         blender_version: env.blender.version,
@@ -1289,6 +1296,7 @@ async function buildFixtures() {
       clip_id: sv.spec.clip_id,
       rate: sv.spec.rate,
       seed: sv.spec.seed,
+      profile_id: pv.profile.profile_id,
       blender_version: pv.profile.blender.version,
       blender_sha256: pv.blender_sha256,
       profile_sha256: pv.profile_sha256,

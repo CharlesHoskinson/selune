@@ -5,7 +5,7 @@
 /// (`SWB4-029`, `SWB4-031`, `SWB4-032`, `SWB4-035`, `SWB4-036`, `SWB4-037`, `SWB4-039`).
 
 ///|
-pub let pinned_scene_revision_sha256 : String = "8f4e2a9c7d1b6035a2e4c9f81730d6b2e5a94c1f0837b6d2e4a1f9c80352b7d1"
+pub let pinned_scene_revision_sha256 : String = "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22"
 
 ///|
 pub let strict_csp_policy : String = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
@@ -49,25 +49,25 @@ pub fn build_v4_route_table() -> @web.RouteTable[V4Route] {
   table.add("/", fn(_params, _q, _h) {
     Some(
       ExperienceScene(
-        scene_id="hero-astralis-rig",
-        clip_id="walk_lunar",
+        scene_id="asymmetric_rig",
+        clip_id="walk_cycle_01",
         checkpoint=0,
       ),
     )
   })
   table.add("/scene/:scene_id", fn(params, _q, _h) {
-    let sid = params.get("scene_id").unwrap_or("hero-astralis-rig")
-    Some(ExperienceScene(scene_id=sid, clip_id="walk_lunar", checkpoint=0))
+    let sid = params.get("scene_id").unwrap_or("asymmetric_rig")
+    Some(ExperienceScene(scene_id=sid, clip_id="walk_cycle_01", checkpoint=0))
   })
   table.add("/scene/:scene_id/clip/:clip_id", fn(params, _q, _h) {
-    let sid = params.get("scene_id").unwrap_or("hero-astralis-rig")
-    let cid = params.get("clip_id").unwrap_or("walk_lunar")
+    let sid = params.get("scene_id").unwrap_or("asymmetric_rig")
+    let cid = params.get("clip_id").unwrap_or("walk_cycle_01")
     Some(ExperienceScene(scene_id=sid, clip_id=cid, checkpoint=0))
   })
   table.add("/scene/:scene_id/checkpoint/:cp", fn(params, _q, _h) {
-    let sid = params.get("scene_id").unwrap_or("hero-astralis-rig")
+    let sid = params.get("scene_id").unwrap_or("asymmetric_rig")
     let cp = parse_non_neg_int(params.get("cp").unwrap_or("0"))
-    Some(ExperienceScene(scene_id=sid, clip_id="walk_lunar", checkpoint=cp))
+    Some(ExperienceScene(scene_id=sid, clip_id="walk_cycle_01", checkpoint=cp))
   })
   table.add("/operate", fn(_params, _q, _h) { Some(OperateWorkbench) })
   table.add("/read", fn(_params, _q, _h) { Some(ReadReport) })
@@ -82,32 +82,32 @@ pub fn default_pinned_scene_model(
   surface~ : SurfaceMode = Experience,
   theme~ : ThemeMode = AstralMidnight,
   reduced_motion~ : Bool = false,
-  clip_id~ : String = "walk_lunar",
+  clip_id~ : String = "walk_cycle_01",
   checkpoint_idx~ : Int = 0,
   backend~ : BackendKind = WebGL2,
   inspector_open~ : Bool = true,
 ) -> ShellModel {
   let clips : Array[ClipInfo] = [
     {
-      id: "walk_lunar",
-      label: "walk_lunar",
-      duration_ms: 4000,
-      total_frames: 240,
-      route_href: "/scene/hero-astralis-rig/clip/walk_lunar",
+      id: "walk_cycle_01",
+      label: "walk_cycle_01",
+      duration_ms: 1000,
+      total_frames: 24,
+      route_href: "/scene/asymmetric_rig/clip/walk_cycle_01",
     },
     {
-      id: "idle_astrolabe",
-      label: "idle_astrolabe",
-      duration_ms: 4000,
-      total_frames: 240,
-      route_href: "/scene/hero-astralis-rig/clip/idle_astrolabe",
+      id: "walk_cycle_01_slow",
+      label: "walk_cycle_01_slow",
+      duration_ms: 2000,
+      total_frames: 24,
+      route_href: "/scene/asymmetric_rig/clip/walk_cycle_01_slow",
     },
     {
-      id: "cast_moonglow",
-      label: "cast_moonglow",
-      duration_ms: 4000,
-      total_frames: 240,
-      route_href: "/scene/hero-astralis-rig/clip/cast_moonglow",
+      id: "walk_cycle_01_step",
+      label: "walk_cycle_01_step",
+      duration_ms: 1000,
+      total_frames: 24,
+      route_href: "/scene/asymmetric_rig/clip/walk_cycle_01_step",
     },
   ]
   let mut active_clip_index = 0
@@ -122,41 +122,41 @@ pub fn default_pinned_scene_model(
       index: 0,
       frame: 0,
       time_ms: 0,
-      label: "K0 Rest Pose",
+      label: "K0 Frame 0/24",
       preview_url: "/assets/checkpoint-0.png",
-      description: "Initial T-pose and neutral astrolabe ring alignment.",
+      description: "Rational sample 0/24 (0.000s) · Rest contact pose for RigPrimary and RigSecondary.",
     },
     {
       index: 1,
-      frame: 60,
-      time_ms: 1000,
-      label: "K1 Stride Contact",
+      frame: 6,
+      time_ms: 250,
+      label: "K1 Frame 6/24",
       preview_url: "/assets/checkpoint-1.png",
-      description: "Left heel strike with hip counterbalance and arm swing.",
+      description: "Rational sample 6/24 (0.250s) · Root stride shift and asymmetric arm swing.",
     },
     {
       index: 2,
-      frame: 120,
-      time_ms: 2000,
-      label: "K2 Passing Apex",
+      frame: 12,
+      time_ms: 500,
+      label: "K2 Frame 12/24",
       preview_url: "/assets/checkpoint-2.png",
-      description: "Mid-stance vertical apex and spine twist peak.",
+      description: "Rational sample 12/24 (0.500s) · Mid-cycle spine twist and beacon_tip peak.",
     },
     {
       index: 3,
-      frame: 180,
-      time_ms: 3000,
-      label: "K3 Opposite Contact",
+      frame: 18,
+      time_ms: 750,
+      label: "K3 Frame 18/24",
       preview_url: "/assets/checkpoint-3.png",
-      description: "Right heel strike with counter-rotated shoulder line.",
+      description: "Rational sample 18/24 (0.750s) · Counter-swing recovery across both rigs.",
     },
     {
       index: 4,
-      frame: 240,
-      time_ms: 4000,
-      label: "K4 Loop Closure",
+      frame: 24,
+      time_ms: 1000,
+      label: "K4 Frame 24/24",
       preview_url: "/assets/checkpoint-4.png",
-      description: "Cycle closure verified against K0 root transform delta.",
+      description: "Rational sample 24/24 (1.000s) · Cycle closure matching sample 0/24.",
     },
   ]
   let clamped_cp = if checkpoint_idx < 0 {
@@ -221,20 +221,41 @@ pub fn default_pinned_scene_model(
     Sealed,
     Reclaimed,
   ]
-  let verdicts = all_evidence_verdicts()
   for i = 0; i < 64; i = i + 1 {
+    let (lbl, kind_str, verdict_val, cell_st) = if i == 0 {
+      ("asymmetric_rig.glb", "skinned-glb", Passed, Sealed)
+    } else if i == 1 {
+      ("asymmetric_rig_meta.json", "blender-meta", Passed, Sealed)
+    } else if i == 2 {
+      ("v4_runtime.wasm", "wasm-gc-module", Passed, Sealed)
+    } else if i == 3 {
+      ("v4_browser_bridge.mjs", "moonbit-bridge", Passed, Sealed)
+    } else if i == 4 {
+      ("malformed_required_ext.glb", "d5-neg-control", Failed, Abandoned)
+    } else if i == 5 {
+      ("stale_ticket_reply.pkt", "d5-stale-control", Counterexample, Abandoned)
+    } else if i == 6 {
+      ("webgpu_headless_probe", "gpu-probe", Unsupported, Reclaimed)
+    } else if i == 7 {
+      ("swb4_022_impl_refinement", "mars-impl-open", Unknown, Running)
+    } else if i == 8 {
+      ("swb4_001_quint_model", "mars-model-row", Proved, Submitted)
+    } else if i == 9 {
+      ("opfs_idb_reload_cas", "browser-durability", Passed, Sealed)
+    } else {
+      (
+        "rig_track_" + (i + 1).to_string() + ".glb",
+        if i % 3 == 0 { "skinned-mesh" } else if i % 3 == 1 { "animation-clip" } else { "contact-sheet" },
+        if i % 2 == 0 { Passed } else { Unknown },
+        cell_states[i % cell_states.length()],
+      )
+    }
     assets.push({
       id: "asset-" + (i + 1).to_string(),
-      label: if i == 0 {
-        "hero_astralis_skinned.glb"
-      } else if i == 1 {
-        "astrolabe_ring_lod0.glb"
-      } else {
-        "rig_track_" + (i + 1).to_string() + ".glb"
-      },
-      kind: if i % 3 == 0 { "skinned-mesh" } else if i % 3 == 1 { "animation-clip" } else { "contact-sheet" },
-      cell_state: cell_states[i % cell_states.length()],
-      verdict: verdicts[i % verdicts.length()],
+      label: lbl,
+      kind: kind_str,
+      cell_state: cell_st,
+      verdict: verdict_val,
     })
   }
   let asset_list = match
@@ -242,24 +263,25 @@ pub fn default_pinned_scene_model(
     Ok(vl) => vl
     Err(_) => abort("valid virtual list parameters")
   }
+  // Honest Live Candidate Evidence rows (never falsely claiming L3 kernel proof for reopened impl rows)
   let evidence : Array[EvidenceRecord] = [
-    { id: "EV-01", requirement_id: "SWB4-022", verdict: Proved, scope: "L3 kernel" },
-    { id: "EV-02", requirement_id: "SWB4-029", verdict: Passed, scope: "L0 browser" },
-    { id: "EV-03", requirement_id: "SWB4-061", verdict: Timeout, scope: "L0 budget" },
-    { id: "EV-04", requirement_id: "SWB4-062", verdict: Unknown, scope: "L0 pending" },
-    { id: "EV-05", requirement_id: "SWB4-067", verdict: Unsupported, scope: "L0 probe" },
-    { id: "EV-06", requirement_id: "SWB4-063", verdict: Cancelled, scope: "L0 run" },
-    { id: "EV-07", requirement_id: "SWB4-041", verdict: Failed, scope: "D5 mutant" },
-    { id: "EV-08", requirement_id: "SWB4-038", verdict: Disproved, scope: "L1 mutant" },
-    { id: "EV-09", requirement_id: "SWB4-241", verdict: Counterexample, scope: "D5 stale" },
-    { id: "EV-10", requirement_id: "SWB4-064", verdict: ToolError, scope: "L0 fault" },
+    { id: "EV-01", requirement_id: "SWB4-029", verdict: Passed, scope: "L0 empirical · browser SSR" },
+    { id: "EV-02", requirement_id: "SWB4-030", verdict: Passed, scope: "L0 empirical · progressive boot" },
+    { id: "EV-03", requirement_id: "SWB4-031", verdict: Passed, scope: "L0 empirical · keyboard parity" },
+    { id: "EV-04", requirement_id: "SWB4-033", verdict: Passed, scope: "L0 empirical · MD3 contrast" },
+    { id: "EV-05", requirement_id: "SWB4-034", verdict: Passed, scope: "L0 empirical · 48px touch floor" },
+    { id: "EV-06", requirement_id: "SWB4-036", verdict: Passed, scope: "L0 empirical · surface actions" },
+    { id: "EV-07", requirement_id: "SWB4-037", verdict: Passed, scope: "L0 empirical · strict CSP" },
+    { id: "EV-08", requirement_id: "SWB4-039", verdict: Passed, scope: "L0 empirical · evidence badges" },
+    { id: "EV-09", requirement_id: "SWB4-001", verdict: Proved, scope: "L3 Quint model-proved · code row open" },
+    { id: "EV-10", requirement_id: "SWB4-022", verdict: Unknown, scope: "L0/L3 reopened · R1 impl scope pending" },
   ]
   {
-    scene_id: "hero-astralis-rig",
-    scene_title: "Astralis Skinned Rig Inspection",
-    scene_description: "Pinned 100-bone skinned glTF fixture with deterministic 5-checkpoint walk, idle, and cast clips under strict CSP.",
+    scene_id: "asymmetric_rig",
+    scene_title: "Asymmetric Skinned Rig Inspection",
+    scene_description: "Khronos-validated Blender 5.3.0 asymmetric skinned glTF fixture (RigPrimary + RigSecondary, 60 triangles, Act_WalkCycle01 at 24 fps) decoded by compiled MoonBit v4_gltf and v4_scene under strict CSP.",
     revision_sha256: pinned_scene_revision_sha256,
-    fixture_scope: "Pinned fixture · 100 skinned rigs · WebGL2 fallback",
+    fixture_scope: "Blender 5.3.0 GLB · asymmetric_rig.glb · 2 skinned rigs · 24 fps",
     surface,
     theme,
     backend,
@@ -280,22 +302,19 @@ pub fn default_pinned_scene_model(
     checkpoints,
     current_frame: cp.frame,
     current_time_ms: cp.time_ms,
-    selected_bone: "spine_02",
+    selected_bone: "spine_upper",
     bones: [
-      "root_pelvis",
-      "spine_01",
-      "spine_02",
-      "neck_01",
-      "arm_l_ik",
-      "arm_r_ik",
-      "leg_l_ik",
-      "leg_r_ik",
+      "root",
+      "spine_upper",
+      "arm_right_asym",
+      "sec_root",
+      "beacon_tip",
     ],
     camera_bookmark: {
-      name: "Three-Quarter Rig",
-      yaw_deg: 35,
-      pitch_deg: 14,
-      distance_cm: 320,
+      name: "MainShotCam (50mm)",
+      yaw_deg: 31,
+      pitch_deg: 16,
+      distance_cm: 420,
     },
     inspector_open,
     focused_control_id: "btn-play-toggle",
@@ -616,13 +635,13 @@ fn render_inspector(
   )
   let panel0 = @web.vel("section", attrs=panel0_attrs, children=panel0_children)
 
-  let badge_items : Array[@web.VNode[ShellMsg]] = []
-  for ev in model.evidence {
-    badge_items.push(
+  let vocab_badge_items : Array[@web.VNode[ShellMsg]] = []
+  for v in all_evidence_verdicts() {
+    vocab_badge_items.push(
       @web.vel(
         "li",
         children=[
-          render_evidence_badge(ev.verdict, context_label=ev.requirement_id),
+          render_evidence_badge(v, context_label="Vocabulary reference"),
         ],
       ),
     )
@@ -673,15 +692,19 @@ fn render_inspector(
     attrs=panel1_attrs,
     children=[
       @web.vel("h2", attrs=[("class", "jv-panel-heading")], children=[
-        @web.vtext("Canonical Evidence Verdicts"),
+        @web.vtext("Verdict Vocabulary Reference (illustrative · 10-value lattice)"),
       ]),
       @web.vel(
         "ul",
-        attrs=[("class", "jv-badge-grid"), ("id", "evidence-badge-catalog")],
-        children=badge_items,
+        attrs=[
+          ("class", "jv-badge-grid"),
+          ("id", "evidence-badge-catalog"),
+          ("data-evidence-kind", "illustrative-vocabulary-reference"),
+        ],
+        children=vocab_badge_items,
       ),
       @web.vel("h3", attrs=[("class", "jv-panel-heading")], children=[
-        @web.vtext("Asset Revision Ledger"),
+        @web.vtext("Live Candidate Artifact Ledger"),
       ]),
       @web.vel("div", attrs=vlist_attrs, children=vlist_rows),
     ],
@@ -790,12 +813,22 @@ fn render_inspector(
               @web.vel(
                 "button",
                 attrs=[
-                  ("id", "btn-inject-d5-refusal"),
+                  ("id", "btn-load-malformed-glb"),
                   ("type", "button"),
                   ("class", "jv-btn jv-btn-outline"),
-                  ("data-action", "inject-refusal"),
+                  ("data-action", "load-malformed-glb"),
                 ],
-                children=[@web.vtext("Inspect Validation Error")],
+                children=[@web.vtext("Test Malformed Extension GLB")],
+              ),
+              @web.vel(
+                "button",
+                attrs=[
+                  ("id", "btn-test-stale-reload"),
+                  ("type", "button"),
+                  ("class", "jv-btn jv-btn-outline"),
+                  ("data-action", "test-stale-reload"),
+                ],
+                children=[@web.vtext("Test Stale Hot-Reload")],
               ),
             ],
           ),
@@ -1509,7 +1542,12 @@ fn render_read_surface(model : ShellModel) -> @web.VNode[ShellMsg] {
               ]),
             ],
           ),
-          @web.vel("h2", children=[@web.vtext("Evidence Traceability Matrix")]),
+          @web.vel("h2", children=[@web.vtext("Live Candidate Evidence Traceability")]),
+          @web.vel("p", children=[
+            @web.vtext(
+              "Rows below reflect verified candidate status only; reopened implementation proofs stay marked unknown until clean-tree kernel refinement lands.",
+            ),
+          ]),
           @web.vel(
             "div",
             attrs=[("class", "jv-table-wrap")],

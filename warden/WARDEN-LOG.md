@@ -99,3 +99,45 @@
   - `receipts/rc1-moonbit-formal-v3.log` (SHA-256 `cb9a42fb3db9a16ec060c8bfd6e397533fc5b6ab5a536acfdbf460c4dbafb027`, `239` lines): `30/30` MoonBit check+test blocks `failed: 0`; dual-prelude `moon prove` `24/24` goals proved under both `default-unbounded` and `machine-int` preludes (`v4_proofs_math.receipt.json` + `v4_proofs_machine.receipt.json`); Lean 4.35.0 `LEAN_OK=true` with max axiom `[propext]`; `mars check --fresh --exercise --strict-mutants` `ok:true` (`0` diagnostics, `14` models, `102` mutant matrix rows); `mars coverage` `74/74`; `mars audit` `ok:true` (`30` audited); `mars status --fresh --audit` `check_ok:true`, `14/14` MUST model `proved`, `16/66` MUST impl `proved`, `50/66` MUST impl `open` (L0 empirical, `release_ready:false` honestly preserved). (Info: log file terminates cleanly on `L239` `mars status` JSON without a literal `GATE_BATTERY_RC=0` text line.)
 - **Scratch Created / Freed:** `0 B` created, `0 B` freed.
 - **Verdict:** `passed` (`0` CRITICAL, `0` HIGH, `0` MEDIUM findings — Pre-Audit Release-Candidate Gate CLEARED for independent cross-family audit).
+
+## 2026-12-06T22:49:48Z — RC2 Pre-Audit Release-Candidate Gate Audit (Tick 4 — Post-`IMPL-AUDIT-R1` Remediation)
+
+- **Run ID:** `jenevelle-v4-impl-20261206`
+- **Warden ID:** `warden`
+- **Observed Epochs (s):** `1796597388` (initial check, `268s` after heartbeat `1796597120`) and `1796597449` (live re-check, `329s` after `1796597120`)
+- **Host Safety & Docker:** `passed`
+  - Disk/RAM: `/dev/sdd` `235 GiB` avail (`76%` used; governor `avail_gib=234`, `inode_pct=9`, `level=ok`), `df -i /` `10%` inodes, RAM `82627 MiB` avail (`70186 MiB` free / `92524 MiB` total, swap free `29565 MiB`), STOP flag absent (`disk_governor_stop=false`).
+  - Docker: `jenevelle-neo4j` (`127.0.0.1:7475/7688`) and `hecate-animation-neo4j` both `running`.
+- **Coordinator Skill Gate:** `failed` on live heartbeat expiry (`passed` at `1796597388`, `CRITICAL WD-COORD-003` at `1796597449`)
+  - `gameplan_lint.sh`: `passed` (`rc=0`, `{"ok":true,"findings":[]}`; `COORDINATOR-GAMEPLAN.json` SHA-256 `306b57136821340238c75e4960e700df2654a2b08a00555500d3daec575264dc`, `.md` `57cd56e214bd1b6f2fc387217ec56c65978fec68acd62eecc765ce5a84677e62`).
+  - `tick0-receipt.json` SHA-256 (`b2d52f8638cf103a2287e38efde67d5eec1202dd7539feaa4e1e62af9161b2b0`) matches `COORDINATOR-GAMEPLAN.json` (`tick0_match=True`), `coordinator_direct_edits=0`, `22/22` Round 1 + Round 2 tasks `done`, `active_workers=0`, `idle_workers=0`, `brief_lint.py` `rc=0` (`0` missing).
+  - `selune coordinator audit --strict --now 1796597388`: `passed` (`rc=0`, `ok=true`, `findings=[]`).
+  - **`CRITICAL` `WD-COORD-003` (operational heartbeat expiry at `1796597449`):** `COORDINATOR-GAMEPLAN.json` `last_heartbeat_s` / `coordinator.last_progress_s` / `warden.last_progress_s` (`1796597120`) crossed the 300s staleness window at `1796597420`, causing `selune coordinator audit --strict --now 1796597449` to return `rc=1`, `heartbeat_stale=true`, `critical_count=1`. Refresh timestamps in `COORDINATOR-GAMEPLAN.json` and re-pin `COORDINATOR-GAMEPLAN.md` immediately before RC2 commit / `IMPL-AUDIT-R2` dispatch.
+  - Negative control: in-memory JSON inflating `V4-N03-RENDER.claimed_tier` (`L0 -> L1`) REJECTED by `selune coordinator audit --strict` (`rc=1`, `CRITICAL` `WD-COORD-007`).
+- **MoonBit Skill Gate (OR-02):** `passed`
+  - Upstream `/home/charl/code/selune`: 100% git-clean (`0` modified/untracked, `0` tracked/untracked `.py`).
+  - Frozen path integrity since base `88eef0a823407691c1a20fa551b6a4dfcdf6ca2b` (`363` changed/added files): **`0` frozen violations** across `held_out_tests/`, `openspec/changes/selune-web*`, `libs/jenevelle/{src,net,query,idb,canvas,webgl2,webaudio,opfs,worker,proofs,moon.mod}`, and v1-v3 ledgers.
+  - `0` non-`.lake` `.py` under `libs/`, `skills/`, `spec/`; `0` `moon.pkg.json` under `libs/jenevelle/`; `0` AI `Co-Authored-By:` trailers across new and modified files.
+  - `mbti-refresh --dry-run` + independent mtime audit: **`0/9` stale `v4_*` packages** (`v4_bench`, `v4_browser`, `v4_browser/bridge`, `v4_gltf`, `v4_proofs`, `v4_publish`, `v4_render`, `v4_review`, `v4_scene` all have `moon.pkg=True` and fresh `pkg.generated.mbti`; 3 stale packages reported are untouched upstream Selune packages).
+- **Spec & Receipts Gate:** `passed`
+  - Live `drwatt 0.3.0`: `validate` `rc=0` (`74` reqs), `ears --strict` `rc=0` (`0` defects, `0` warnings).
+  - `9/9` executable non-stub runners under `openspec/changes/jenevelle-v4/checks/acceptance/`.
+  - `receipts/rc2-74req-sweep-v2.log` (SHA-256 `d9af4b45fdaba19b6e2cef5190c5c9f21d92a705601b8b4d09e7262cd4744056`): `74` `PASS SWB4-*`, `0` `FAIL`.
+  - All `15` discovered receipts verified (`v4_bench`, `v4_scene`, `v4_render`, `v4_gltf`, `v4_review`, `v4_publish`, `v4_browser`, `skills/jenevelle-v4`, `blender/jobs`, `blender/export`, `target/visual-qa`, `cdp-trace-receipt`, `spec/jenevelle_v4` + dual `v4_proofs_{math,machine}`): exact 10-value verdict vocabulary (`bad_v=[]`), honest L0-L3 boundaries (`19` L0/passed + `V4-N04-FORMAL-INIT` L2/proved + `V4-N04-FORMAL-CLOSURE` & `R2-N04-FORMAL` L3/proved, zero tier inflation), real positive + negative controls (incl. `target/visual-qa/receipt.json` `real_negative_controls` 8 cases + 7 visually inspected panels).
+- **Formal Methods Skill Gate:** `passed` (`R1-C01` / `R1-H01` / `R1-M01` honestly closed!)
+  - Live `selune mars check openspec/changes/jenevelle-v4/obligations_v4.mars --fresh`: `rc=0` (`OK module=JenevelleV4 rows=106 diagnostics=0 stale_sources=0`); live `mars coverage --fresh`: `rc=0` (`74/74 uncovered=0 stale=0`).
+  - Independent check of `spec/JenevelleV4Kernels.lean` & `spec/jenevelle_v4_model_proofs.lean`: `0` code `sorry` (only doc comments), `0` custom `axiom`, `0` `native_decide`/`bv_decide`; `14` Quint `.qnt` models, `14` `.ir.json`, `31` mutant `.qnt` files.
+  - `receipts/rc2-moonbit-formal-v3.log` (SHA-256 `a213f8f90de2bfa6566fbb03b6ed396e634714ed85473a89bf349f72c90f455d`, `423` lines): `GATE_BATTERY_RC=0`, `30/30` MoonBit check/test blocks `failed: 0`, dual-prelude `24/24` `moon prove` (`default-unbounded` + `machine-int`), `LAKE_PROOF_AUDIT_OK=true` with `PROOF_AUDIT_OK: 332/332 theorems verified; axioms=[propext, Classical.choice, Quot.sound]; 0 sorry` (`14/14` Veil `*.inv_all_holds` + JenevelleV4 pure kernels), `mars check --fresh --exercise --strict-mutants` `ok:true` (`14` models, `102` mutant rows), `mars coverage` `74/74`, `mars audit` `ok:true` (`14/14` Veil model rows audited), `mars status --fresh --audit` `check_ok:true`, `14/14` MUST model `proved`, `0/66` MUST impl `proved` (`66/66` honestly `open` L0/L2, `release_ready:false`).
+- **Scratch Created / Freed:** `0 B` created, `0 B` freed.
+- **Verdict:** `failed` (sole blocker: operational `CRITICAL WD-COORD-003` heartbeat expiry at `1796597449` — `last_heartbeat_s=1796597120` crossed 300s after passing at `1796597388`; `0` technical/formal/spec/MoonBit/receipt/host defects — clears immediately on heartbeat refresh + `.md` re-pin before `IMPL-AUDIT-R2`).
+
+## 2026-12-06T22:52:29Z — RC2 Heartbeat Closure Verification (Tick 4b — `WD-COORD-003` Resolved)
+
+- **Run ID:** `jenevelle-v4-impl-20261206`
+- **Warden ID:** `warden`
+- **Observed Epoch (s):** `1796597549`
+- **Gates:**
+  - `gameplan_lint.sh`: `passed` (`rc=0`, `{"ok":true,"findings":[]}`; `COORDINATOR-GAMEPLAN.json` SHA-256 `1bdb4d0e4afc21d2c3cc9d17b70e744283b52e1cf06b7799897cbd81c6e8fe91`, `.md` `20a0267e76e08568a1d1520dd45e8d7f63015fb006d7bc00f96e4499992f00db`).
+  - `selune coordinator audit --strict --now 1796597549`: `passed` (`rc=0`, `ok=true`, `active_workers=0`, `idle_workers=0`, `hung_cells=[]`, `unblocked_queued=0`, `heartbeat_stale=false`, `ram_safe=true`, `critical=0`, `high=0`, `medium=0`, `findings=[]`; `WD-COORD-003` CLEARED).
+- **Scratch Created / Freed:** `0 B` created, `0 B` freed.
+- **Verdict:** `passed` (`0` CRITICAL, `0` HIGH, `0` MEDIUM — RC2 freeze & `IMPL-AUDIT-R2` handoff CLEARED).

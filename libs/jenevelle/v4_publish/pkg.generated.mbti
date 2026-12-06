@@ -2,6 +2,7 @@
 package "hoskinson/jenevelle/v4_publish"
 
 import {
+  "hoskinson/jenevelle/idb",
   "hoskinson/jenevelle/opfs",
   "moonbitlang/core/debug",
 }
@@ -95,6 +96,7 @@ pub fn AssetPublisher::idb_transcript_count(Self) -> Int32
 pub fn AssetPublisher::inject_fault(Self, AssetStorageFault?) -> Unit
 pub fn AssetPublisher::namespace_id(Self) -> String
 pub fn AssetPublisher::new(authority? : @opfs.StorageAuthority, revision_ceiling? : Int32, epoch? : Int32) -> Self
+pub fn AssetPublisher::open(&DurableAssetStore, epoch? : Int32) -> Self
 pub fn AssetPublisher::publish(Self, PublishCandidate) -> Result[ActiveAssetReference, PublishError]
 pub fn AssetPublisher::read_active_payload(Self) -> Bytes?
 pub fn AssetPublisher::remove_blob_for_test(Self, String) -> Bool
@@ -108,6 +110,7 @@ pub(all) enum AssetStorageFault {
   BlobWriteFailure(String)
   CorruptReadbackByte
   InterruptBetweenStageAndCommit
+  InterruptAfterMetadataCommit
   MetadataTxAbort(String)
 }
 
@@ -166,6 +169,13 @@ pub(all) struct DecodeTicket {
   clip_id : String
   boundary_frame : Int32
 }
+
+pub struct DurableIdbOpfsStore[P] {
+  // private fields
+}
+pub fn[P : @idb.IndexedDbPort] DurableIdbOpfsStore::new(P, SharedOpfsAssetNamespace, authority? : @opfs.StorageAuthority, revision_ceiling? : Int32, abort_hook? : ((String) -> Unit)?, transcript_counter? : () -> Int32) -> Self[P]
+pub fn DurableIdbOpfsStore::new_browser(client_id? : String, authority? : @opfs.StorageAuthority, revision_ceiling? : Int32) -> Self[@idb.BrowserIndexedDb]
+pub impl[P : @idb.IndexedDbPort] DurableAssetStore for DurableIdbOpfsStore[P]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum EvidenceVerdict {
@@ -339,6 +349,26 @@ pub(all) struct SampleIdentity {
   clock : RationalClock
 }
 
+pub struct SharedDurableAssetCluster {
+  // private fields
+}
+pub fn SharedDurableAssetCluster::blob_count(Self) -> Int32
+pub fn SharedDurableAssetCluster::new(authority? : @opfs.StorageAuthority, revision_ceiling? : Int32) -> Self
+pub fn SharedDurableAssetCluster::open_fresh_after_crash(Self, String) -> DurableIdbOpfsStore[@idb.MockIndexedDbPort]
+pub fn SharedDurableAssetCluster::open_writer(Self, String) -> DurableIdbOpfsStore[@idb.MockIndexedDbPort]
+pub fn SharedDurableAssetCluster::reload_writer(Self, DurableIdbOpfsStore[@idb.MockIndexedDbPort], new_client_id? : String) -> DurableIdbOpfsStore[@idb.MockIndexedDbPort]
+
+pub struct SharedOpfsAssetNamespace {
+  // private fields
+}
+pub fn SharedOpfsAssetNamespace::blob_count(Self) -> Int32
+pub fn SharedOpfsAssetNamespace::get(Self, String) -> Bytes?
+pub fn SharedOpfsAssetNamespace::has(Self, String) -> Bool
+pub fn SharedOpfsAssetNamespace::namespace_id(Self) -> String
+pub fn SharedOpfsAssetNamespace::new(namespace_id? : String) -> Self
+pub fn SharedOpfsAssetNamespace::put_immutable(Self, String, Bytes) -> Bool
+pub fn SharedOpfsAssetNamespace::remove(Self, String) -> Bool
+
 #derive(Eq, @debug.Debug)
 pub(all) struct SilhouetteMetrics {
   area_px : Double
@@ -386,3 +416,20 @@ pub(all) struct WorkbenchStatus {
 // Type aliases
 
 // Traits
+pub(open) trait DurableAssetStore {
+  fn namespace_id(Self) -> String
+  fn authority(Self) -> @opfs.StorageAuthority
+  fn set_authority(Self, @opfs.StorageAuthority) -> Unit
+  fn revision_ceiling(Self) -> Int32
+  fn inject_fault(Self, AssetStorageFault?) -> Unit
+  fn take_fault(Self) -> AssetStorageFault?
+  fn peek_fault(Self) -> AssetStorageFault?
+  fn write_immutable_blob(Self, String, Bytes) -> Result[Bool, PublishError]
+  fn read_blob(Self, String) -> Result[Bytes?, PublishError]
+  fn remove_blob(Self, String) -> Result[Bool, PublishError]
+  fn has_blob(Self, String) -> Bool
+  fn read_active_metadata(Self) -> Result[ActiveAssetReference?, PublishError]
+  fn read_history_metadata(Self, String) -> Result[(ActiveAssetReference, ValidationEvidence)?, PublishError]
+  fn cas_commit_metadata(Self, Int32, ActiveAssetReference, ValidationEvidence?) -> Result[ActiveAssetReference, PublishError]
+  fn idb_transcript_count(Self) -> Int32
+}

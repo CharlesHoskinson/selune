@@ -34,6 +34,15 @@ export function validateProfile(profilePath, jobsRoot) {
     };
   }
 
+  if (typeof profile.profile_id !== "string" || profile.profile_id.trim() === "") {
+    return {
+      ok: false,
+      error_code: "profile_incomplete",
+      reason: "Missing named profile_id in Blender job profile",
+      blender_spawned: false,
+    };
+  }
+
   const blenderExec = profile.blender?.executable;
   const expectedResolved = profile.blender?.resolved_path;
   const expectedBlenderSha = profile.blender?.sha256;
@@ -512,6 +521,7 @@ export function createJobEnvelope({
       version: profileValidation.profile.blender.version,
       sha256: profileValidation.blender_sha256,
     },
+    profile_id: profileValidation.profile.profile_id,
     profile_sha256: profileValidation.profile_sha256,
     entry_script: {
       script_id: scriptEntry.script_id,

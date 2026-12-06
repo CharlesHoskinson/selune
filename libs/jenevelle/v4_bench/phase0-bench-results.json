@@ -1,10 +1,10 @@
 {
   "provenance": {
-    "schema": "jenevelle-v4-phase0-results/1",
-    "generated_utc": "2026-12-06T21:07:45.622Z",
-    "git_commit": "88eef0a823407691c1a20fa551b6a4dfcdf6ca2b",
-    "git_tree": "e001d2c33de71f4dc8fe63c4060711f90dbaa78f",
-    "source_digest": "255bf6069ac2076620a8fcde02225b1fad7a5eeb478f4f1e7263bb66fea70530",
+    "schema": "jenevelle-v4-phase0-results/2",
+    "generated_utc": "2026-12-06T22:15:47.111Z",
+    "git_commit": "ed8495c0bc1aa73f46a584754c4e1aef15c41ed2",
+    "git_tree": "34e76415b838f829b9952393a0e639cde58b5d00",
+    "source_digest": "cda3d1a84e49da6032137bafad8a5d904f0d2d00f784cc12b34bb463b989e0d4",
     "toolchain": {
       "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
       "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
@@ -22,15 +22,19 @@
     },
     "profile": {
       "runtime": "node-v8-headless-phase0",
+      "measurement_scope": "cpu_staging_and_pack_harness",
+      "timing_method": "paired_per_sample_wall_clock",
+      "live_gpu_queue_measured": false,
       "viewport": "n/a-cpu-staging-phase0",
-      "graphics_backend": "instrumented-mock-webgpu-queue"
+      "graphics_backend": "instrumented-mock-staging-queue-cpu-only",
+      "live_browser_gpu_telemetry_source": "target/visual-qa/cdp-trace.json"
     },
     "artifacts": {
       "plain_js": {
         "path": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle/v4_bench/bench_runner.mjs",
-        "raw_bytes": 102079,
-        "brotli_q11_w22_bytes": 21111,
-        "sha256": "ddaaaab76f80e2437b320c2df6ac9e2107b5bb430828f8537bad9e79941b076e"
+        "raw_bytes": 116206,
+        "brotli_q11_w22_bytes": 23664,
+        "sha256": "3dab1f6a5fe0e6e06154857b9fda0c1f0a520e1df0a38a79d7bb63048607173a"
       },
       "moonbit_js": {
         "path": "/home/charl/.cache/ai-scratch/v4-build-worker-01/js/release/build/v4_bench/v4_bench.js",
@@ -52,6 +56,128 @@
       }
     }
   },
+  "measurement_scope": "cpu_staging_and_pack_harness",
+  "browser_gpu_telemetry_ref": {
+    "present": true,
+    "source_path": "target/visual-qa/cdp-trace.json",
+    "source_sha256": "ad485defb1d2423284316d3460dea4f6fa498041963f1b105845e4c70401349d",
+    "schema": "jenevelle-v4-cdp-trace/1",
+    "verdict": "passed",
+    "captured_at": "2026-12-06T21:34:16.160Z",
+    "revision_sha256": "8f4e2a9c7d1b6035a2e4c9f81730d6b2e5a94c1f0837b6d2e4a1f9c80352b7d1",
+    "execution_target": "js+webgl2-worker",
+    "browser": {
+      "name": "brave",
+      "version": "Brave 158.1.100.62 (Chromium 158.0.8127.108)",
+      "engine": "chromium"
+    },
+    "gpu_mode": "ANGLE SwiftShader headless WebGL2",
+    "desktop_1280x720_summary": {
+      "fcp_ms": {
+        "count": 3,
+        "min": 56,
+        "p50": 64,
+        "p95": 304,
+        "p99": 304,
+        "max": 304,
+        "mean": 141.333
+      },
+      "lcp_ms": {
+        "count": 3,
+        "min": 56,
+        "p50": 64,
+        "p95": 304,
+        "p99": 304,
+        "max": 304,
+        "mean": 141.333
+      },
+      "lab_interaction_latency_scope": "lab_synthetic_not_field_inp",
+      "lab_interaction_p95_ms": {
+        "count": 3,
+        "min": 65.7,
+        "p50": 65.9,
+        "p95": 82,
+        "p99": 82,
+        "max": 82,
+        "mean": 71.2
+      },
+      "playback_frame_time_ms": {
+        "count": 62,
+        "min": 10.666,
+        "p50": 16.7,
+        "p95": 16.734,
+        "p99": 16.8,
+        "max": 16.8,
+        "mean": 16.569
+      },
+      "observer_long_tasks_over_50ms_total": 0,
+      "cdp_trace_long_tasks_over_50ms_total": 0,
+      "tbt_ms_mean": 0,
+      "progressive_order_all_valid": true,
+      "all_frame_summaries_ms": {
+        "count": 9,
+        "min": 16.7,
+        "p50": 16.734,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "mean": 16.748
+      }
+    },
+    "mobile_390x844_throttled_4x_summary": {
+      "fcp_ms": {
+        "count": 3,
+        "min": 128,
+        "p50": 132,
+        "p95": 140,
+        "p99": 140,
+        "max": 140,
+        "mean": 133.333
+      },
+      "lcp_ms": {
+        "count": 3,
+        "min": 128,
+        "p50": 132,
+        "p95": 140,
+        "p99": 140,
+        "max": 140,
+        "mean": 133.333
+      },
+      "lab_interaction_latency_scope": "lab_synthetic_not_field_inp",
+      "lab_interaction_p95_ms": {
+        "count": 3,
+        "min": 111,
+        "p50": 111.8,
+        "p95": 113.2,
+        "p99": 113.2,
+        "max": 113.2,
+        "mean": 112
+      },
+      "playback_frame_time_ms": {
+        "count": 63,
+        "min": 2.266,
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "mean": 16.437
+      },
+      "observer_long_tasks_over_50ms_total": 0,
+      "cdp_trace_long_tasks_over_50ms_total": 0,
+      "tbt_ms_mean": 0,
+      "progressive_order_all_valid": true,
+      "all_frame_summaries_ms": {
+        "count": 9,
+        "min": 16.7,
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "mean": 16.744
+      }
+    },
+    "note": "Production browser full-frame & GPU submission telemetry comes from N10 live CDP trace; Node Phase 0 matrix is scoped strictly to cpu_staging_and_pack_harness."
+  },
   "workloads": {
     "w1_hierarchy_10k": {
       "workload_id": "w1_hierarchy_10k",
@@ -65,6 +191,9 @@
         "plain_js": {
           "backend": "plain_js",
           "workload_id": "w1_hierarchy_10k",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -74,75 +203,88 @@
           "output_fnv1a": 2408532215,
           "compute_ms": {
             "n": 30,
-            "min": 0.5698,
-            "p50": 0.6202,
-            "p95": 0.7792,
-            "p99": 0.8483,
-            "max": 0.8483,
-            "mean": 0.6405
+            "min": 0.5614,
+            "p50": 0.632,
+            "p95": 0.8941,
+            "p99": 1.012,
+            "max": 1.012,
+            "mean": 0.6682
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.0131,
-            "p50": 0.015,
-            "p95": 0.1401,
-            "p99": 0.1471,
-            "max": 0.1471,
-            "mean": 0.0251
+            "min": 0.0127,
+            "p50": 0.0161,
+            "p95": 0.1088,
+            "p99": 0.146,
+            "max": 0.146,
+            "mean": 0.0249
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 0.584,
-            "p50": 0.6398,
-            "p95": 0.822,
-            "p99": 0.9884,
-            "max": 0.9884,
-            "mean": 0.6656
+            "min": 0.5752,
+            "p50": 0.6482,
+            "p95": 0.98,
+            "p99": 1.0429,
+            "max": 1.0429,
+            "mean": 0.6931
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.0151,
+            "p50": 0.0179,
+            "p95": 0.0414,
+            "p99": 0.0534,
+            "max": 0.0534,
+            "mean": 0.0222
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 0.5911,
+            "p50": 0.6667,
+            "p95": 1.0335,
+            "p99": 1.0796,
+            "max": 1.0796,
+            "mean": 0.7153
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.0079,
-            "p50": 0.008,
-            "p95": 0.0161,
-            "p99": 0.0161,
-            "max": 0.0161,
-            "mean": 0.0087
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 0.592,
-            "p50": 0.6478,
-            "p95": 0.83,
-            "p99": 0.9964,
-            "max": 0.9964,
-            "mean": 0.6736
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 1.1658,
-            "p50": 1.2216,
-            "p95": 1.4038,
-            "p99": 1.5702,
-            "max": 1.5702,
-            "mean": 1.2474
+            "min": 0.8239,
+            "p50": 0.9354,
+            "p95": 1.3155,
+            "p99": 1.3155,
+            "max": 1.3155,
+            "mean": 0.9999
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 1,
           "bytes_transferred": 640000,
-          "js_heap_alloc_bytes_per_frame": 145266,
+          "js_heap_alloc_bytes_per_frame": 0,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 1000,
               "write_buffer_calls": 1000,
               "bytes_transferred": 640000,
               "upload_ms": {
                 "n": 15,
-                "min": 0.2602,
-                "p50": 0.5818,
-                "p95": 4.4269,
-                "p99": 4.4269,
-                "max": 4.4269,
-                "mean": 0.8558
+                "min": 0.202,
+                "p50": 0.2609,
+                "p95": 0.6543,
+                "p99": 0.6543,
+                "max": 0.6543,
+                "mean": 0.3305
+              },
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 0.8239,
+                "p50": 0.9354,
+                "p95": 1.3155,
+                "p99": 1.3155,
+                "max": 1.3155,
+                "mean": 0.9999
               },
               "js_heap_alloc_bytes_sample_delta": 0
             },
@@ -154,15 +296,24 @@
               ],
               "bytes_transferred": 640000,
               "upload_ms": {
-                "n": 15,
-                "min": 0.0079,
-                "p50": 0.008,
-                "p95": 0.0161,
-                "p99": 0.0161,
-                "max": 0.0161,
-                "mean": 0.0087
+                "n": 30,
+                "min": 0.0151,
+                "p50": 0.0179,
+                "p95": 0.0414,
+                "p99": 0.0534,
+                "max": 0.0534,
+                "mean": 0.0222
               },
-              "js_heap_alloc_bytes_sample_delta": 8200
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 0.5911,
+                "p50": 0.6667,
+                "p95": 1.0335,
+                "p99": 1.0796,
+                "max": 1.0796,
+                "mean": 0.7153
+              },
+              "js_heap_alloc_bytes_sample_delta": 0
             }
           },
           "equivalence": {
@@ -186,6 +337,9 @@
         "moonbit_js": {
           "backend": "moonbit_js",
           "workload_id": "w1_hierarchy_10k",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -195,77 +349,90 @@
           "output_fnv1a": 4182183804,
           "compute_ms": {
             "n": 30,
-            "min": 2.6361,
-            "p50": 2.8962,
-            "p95": 4.0998,
-            "p99": 4.5718,
-            "max": 4.5718,
-            "mean": 2.9958
+            "min": 2.7118,
+            "p50": 2.8958,
+            "p95": 4.091,
+            "p99": 4.2089,
+            "max": 4.2089,
+            "mean": 3.0349
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.3088,
-            "p50": 0.3522,
-            "p95": 0.7126,
-            "p99": 0.7663,
-            "max": 0.7663,
-            "mean": 0.3829
+            "min": 0.2905,
+            "p50": 0.3589,
+            "p95": 0.6771,
+            "p99": 0.8019,
+            "max": 0.8019,
+            "mean": 0.379
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 2.9815,
-            "p50": 3.3753,
-            "p95": 4.5117,
-            "p99": 5.1208,
-            "max": 5.1208,
-            "mean": 3.3787
+            "min": 3.055,
+            "p50": 3.3182,
+            "p95": 4.3993,
+            "p99": 4.5203,
+            "max": 4.5203,
+            "mean": 3.4139
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.0244,
+            "p50": 0.0282,
+            "p95": 0.0798,
+            "p99": 0.0937,
+            "max": 0.0937,
+            "mean": 0.0338
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 3.0797,
+            "p50": 3.3455,
+            "p95": 4.4352,
+            "p99": 4.563,
+            "max": 4.563,
+            "mean": 3.4477
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.0079,
-            "p50": 0.008,
-            "p95": 0.0536,
-            "p99": 0.0536,
-            "max": 0.0536,
-            "mean": 0.011
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 2.9895,
-            "p50": 3.3833,
-            "p95": 4.5197,
-            "p99": 5.1288,
-            "max": 5.1288,
-            "mean": 3.3867
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 3.3976,
-            "p50": 3.7914,
-            "p95": 4.9278,
-            "p99": 5.5369,
-            "max": 5.5369,
-            "mean": 3.7948
+            "min": 3.3547,
+            "p50": 3.6662,
+            "p95": 3.9655,
+            "p99": 3.9655,
+            "max": 3.9655,
+            "mean": 3.6085
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 1,
           "bytes_transferred": 640000,
           "js_heap_alloc_bytes_per_frame": 0,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 1000,
               "write_buffer_calls": 1000,
               "bytes_transferred": 640000,
               "upload_ms": {
                 "n": 15,
-                "min": 0.2089,
-                "p50": 0.4161,
-                "p95": 0.7053,
-                "p99": 0.7053,
-                "max": 0.7053,
-                "mean": 0.3841
+                "min": 0.2428,
+                "p50": 0.292,
+                "p95": 0.359,
+                "p99": 0.359,
+                "max": 0.359,
+                "mean": 0.2966
               },
-              "js_heap_alloc_bytes_sample_delta": 406328
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 3.3547,
+                "p50": 3.6662,
+                "p95": 3.9655,
+                "p99": 3.9655,
+                "max": 3.9655,
+                "mean": 3.6085
+              },
+              "js_heap_alloc_bytes_sample_delta": 2259440
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -275,15 +442,24 @@
               ],
               "bytes_transferred": 640000,
               "upload_ms": {
-                "n": 15,
-                "min": 0.0079,
-                "p50": 0.008,
-                "p95": 0.0536,
-                "p99": 0.0536,
-                "max": 0.0536,
-                "mean": 0.011
+                "n": 30,
+                "min": 0.0244,
+                "p50": 0.0282,
+                "p95": 0.0798,
+                "p99": 0.0937,
+                "max": 0.0937,
+                "mean": 0.0338
               },
-              "js_heap_alloc_bytes_sample_delta": 8184
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 3.0797,
+                "p50": 3.3455,
+                "p95": 4.4352,
+                "p99": 4.563,
+                "max": 4.563,
+                "mean": 3.4477
+              },
+              "js_heap_alloc_bytes_sample_delta": 0
             }
           },
           "equivalence": {
@@ -307,6 +483,9 @@
         "moonbit_wasm_gc": {
           "backend": "moonbit_wasm_gc",
           "workload_id": "w1_hierarchy_10k",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -316,75 +495,88 @@
           "output_fnv1a": 4182183804,
           "compute_ms": {
             "n": 30,
-            "min": 0.3221,
-            "p50": 0.3238,
-            "p95": 0.3644,
-            "p99": 0.4148,
-            "max": 0.4148,
-            "mean": 0.3323
+            "min": 0.3224,
+            "p50": 0.3242,
+            "p95": 0.6955,
+            "p99": 0.7498,
+            "max": 0.7498,
+            "mean": 0.3538
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.0429,
-            "p50": 0.0435,
-            "p95": 0.0549,
-            "p99": 0.0569,
-            "max": 0.0569,
-            "mean": 0.0447
+            "min": 0.0431,
+            "p50": 0.0449,
+            "p95": 0.0576,
+            "p99": 0.0597,
+            "max": 0.0597,
+            "mean": 0.0461
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 0.365,
-            "p50": 0.3679,
-            "p95": 0.4212,
-            "p99": 0.4655,
-            "max": 0.4655,
-            "mean": 0.377
+            "min": 0.3663,
+            "p50": 0.3688,
+            "p95": 0.7552,
+            "p99": 0.8021,
+            "max": 0.8021,
+            "mean": 0.3999
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.0099,
+            "p50": 0.0105,
+            "p95": 0.018,
+            "p99": 0.0213,
+            "max": 0.0213,
+            "mean": 0.0118
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 0.3764,
+            "p50": 0.3795,
+            "p95": 0.7765,
+            "p99": 0.8202,
+            "max": 0.8202,
+            "mean": 0.4117
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.0075,
-            "p50": 0.0076,
-            "p95": 0.0164,
-            "p99": 0.0164,
-            "max": 0.0164,
-            "mean": 0.0082
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 0.3726,
-            "p50": 0.3755,
-            "p95": 0.4288,
-            "p99": 0.4731,
-            "max": 0.4731,
-            "mean": 0.3846
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 0.6663,
-            "p50": 0.6692,
-            "p95": 0.7225,
-            "p99": 0.7668,
-            "max": 0.7668,
-            "mean": 0.6783
+            "min": 0.6077,
+            "p50": 0.8056,
+            "p95": 1.1871,
+            "p99": 1.1871,
+            "max": 1.1871,
+            "mean": 0.834
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 1,
           "bytes_transferred": 640000,
-          "js_heap_alloc_bytes_per_frame": 280,
+          "js_heap_alloc_bytes_per_frame": 34,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 1000,
               "write_buffer_calls": 1000,
               "bytes_transferred": 640000,
               "upload_ms": {
                 "n": 15,
-                "min": 0.2327,
-                "p50": 0.3013,
-                "p95": 1.2771,
-                "p99": 1.2771,
-                "max": 1.2771,
-                "mean": 0.5423
+                "min": 0.2357,
+                "p50": 0.43,
+                "p95": 0.8173,
+                "p99": 0.8173,
+                "max": 0.8173,
+                "mean": 0.4539
+              },
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 0.6077,
+                "p50": 0.8056,
+                "p95": 1.1871,
+                "p99": 1.1871,
+                "max": 1.1871,
+                "mean": 0.834
               },
               "js_heap_alloc_bytes_sample_delta": 0
             },
@@ -396,15 +588,24 @@
               ],
               "bytes_transferred": 640000,
               "upload_ms": {
-                "n": 15,
-                "min": 0.0075,
-                "p50": 0.0076,
-                "p95": 0.0164,
-                "p99": 0.0164,
-                "max": 0.0164,
-                "mean": 0.0082
+                "n": 30,
+                "min": 0.0099,
+                "p50": 0.0105,
+                "p95": 0.018,
+                "p99": 0.0213,
+                "max": 0.0213,
+                "mean": 0.0118
               },
-              "js_heap_alloc_bytes_sample_delta": 7968
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 0.3764,
+                "p50": 0.3795,
+                "p95": 0.7765,
+                "p99": 0.8202,
+                "max": 0.8202,
+                "mean": 0.4117
+              },
+              "js_heap_alloc_bytes_sample_delta": 36128
             }
           },
           "equivalence": {
@@ -428,6 +629,9 @@
         "moonbit_wasm": {
           "backend": "moonbit_wasm",
           "workload_id": "w1_hierarchy_10k",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -437,77 +641,90 @@
           "output_fnv1a": 4182183804,
           "compute_ms": {
             "n": 30,
-            "min": 0.6647,
-            "p50": 0.6753,
-            "p95": 1.0221,
-            "p99": 1.0377,
-            "max": 1.0377,
-            "mean": 0.7208
+            "min": 0.6665,
+            "p50": 0.6769,
+            "p95": 1.0351,
+            "p99": 1.0708,
+            "max": 1.0708,
+            "mean": 0.7176
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.0481,
-            "p50": 0.0486,
-            "p95": 0.0587,
-            "p99": 0.0752,
-            "max": 0.0752,
-            "mean": 0.05
+            "min": 0.0482,
+            "p50": 0.049,
+            "p95": 0.1625,
+            "p99": 0.4039,
+            "max": 0.4039,
+            "mean": 0.0671
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 0.7128,
-            "p50": 0.724,
-            "p95": 1.0724,
-            "p99": 1.0964,
-            "max": 1.0964,
-            "mean": 0.7708
+            "min": 0.7151,
+            "p50": 0.7263,
+            "p95": 1.091,
+            "p99": 1.1281,
+            "max": 1.1281,
+            "mean": 0.7847
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.0097,
+            "p50": 0.0114,
+            "p95": 0.0259,
+            "p99": 0.0303,
+            "max": 0.0303,
+            "mean": 0.0132
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 0.7256,
+            "p50": 0.7379,
+            "p95": 1.1056,
+            "p99": 1.1428,
+            "max": 1.1428,
+            "mean": 0.7979
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.0078,
-            "p50": 0.0079,
-            "p95": 0.0093,
-            "p99": 0.0093,
-            "max": 0.0093,
-            "mean": 0.008
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 0.7207,
-            "p50": 0.7319,
-            "p95": 1.0803,
-            "p99": 1.1043,
-            "max": 1.1043,
-            "mean": 0.7787
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 1.0192,
-            "p50": 1.0304,
-            "p95": 1.3788,
-            "p99": 1.4028,
-            "max": 1.4028,
-            "mean": 1.0772
+            "min": 0.9395,
+            "p50": 1.1668,
+            "p95": 1.7833,
+            "p99": 1.7833,
+            "max": 1.7833,
+            "mean": 1.1749
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 1,
           "bytes_transferred": 640000,
           "js_heap_alloc_bytes_per_frame": 26,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 1000,
               "write_buffer_calls": 1000,
               "bytes_transferred": 640000,
               "upload_ms": {
                 "n": 15,
-                "min": 0.2052,
-                "p50": 0.3064,
-                "p95": 1.935,
-                "p99": 1.935,
-                "max": 1.935,
-                "mean": 0.4275
+                "min": 0.219,
+                "p50": 0.4311,
+                "p95": 0.8348,
+                "p99": 0.8348,
+                "max": 0.8348,
+                "mean": 0.4152
               },
-              "js_heap_alloc_bytes_sample_delta": 439992
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 0.9395,
+                "p50": 1.1668,
+                "p95": 1.7833,
+                "p99": 1.7833,
+                "max": 1.7833,
+                "mean": 1.1749
+              },
+              "js_heap_alloc_bytes_sample_delta": 444968
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -517,15 +734,24 @@
               ],
               "bytes_transferred": 640000,
               "upload_ms": {
-                "n": 15,
-                "min": 0.0078,
-                "p50": 0.0079,
-                "p95": 0.0093,
-                "p99": 0.0093,
-                "max": 0.0093,
-                "mean": 0.008
+                "n": 30,
+                "min": 0.0097,
+                "p50": 0.0114,
+                "p95": 0.0259,
+                "p99": 0.0303,
+                "max": 0.0303,
+                "mean": 0.0132
               },
-              "js_heap_alloc_bytes_sample_delta": 4832
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 0.7256,
+                "p50": 0.7379,
+                "p95": 1.1056,
+                "p99": 1.1428,
+                "max": 1.1428,
+                "mean": 0.7979
+              },
+              "js_heap_alloc_bytes_sample_delta": 31856
             }
           },
           "equivalence": {
@@ -560,6 +786,9 @@
         "plain_js": {
           "backend": "plain_js",
           "workload_id": "w2_skinning_100rigs",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -569,77 +798,90 @@
           "output_fnv1a": 656390056,
           "compute_ms": {
             "n": 30,
-            "min": 0.4084,
-            "p50": 0.4731,
-            "p95": 0.8511,
-            "p99": 0.871,
-            "max": 0.871,
-            "mean": 0.5247
+            "min": 0.4099,
+            "p50": 0.4799,
+            "p95": 0.5686,
+            "p99": 0.6294,
+            "max": 0.6294,
+            "mean": 0.484
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.0054,
-            "p50": 0.0061,
-            "p95": 0.0099,
-            "p99": 0.0128,
-            "max": 0.0128,
-            "mean": 0.0068
+            "min": 0.0053,
+            "p50": 0.0064,
+            "p95": 0.0122,
+            "p99": 0.1376,
+            "max": 0.1376,
+            "mean": 0.011
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 0.4141,
-            "p50": 0.4791,
-            "p95": 0.8587,
-            "p99": 0.8838,
-            "max": 0.8838,
-            "mean": 0.5315
+            "min": 0.4155,
+            "p50": 0.4863,
+            "p95": 0.6416,
+            "p99": 0.672,
+            "max": 0.672,
+            "mean": 0.495
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.0058,
+            "p50": 0.007,
+            "p95": 0.0096,
+            "p99": 0.0716,
+            "max": 0.0716,
+            "mean": 0.0093
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 0.4214,
+            "p50": 0.4934,
+            "p95": 0.6513,
+            "p99": 0.7435,
+            "max": 0.7435,
+            "mean": 0.5043
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.0048,
-            "p50": 0.0048,
-            "p95": 0.0059,
-            "p99": 0.0059,
-            "max": 0.0059,
-            "mean": 0.0049
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 0.4189,
-            "p50": 0.4839,
-            "p95": 0.8635,
-            "p99": 0.8886,
-            "max": 0.8886,
-            "mean": 0.5363
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 0.4866,
-            "p50": 0.5516,
-            "p95": 0.9312,
-            "p99": 0.9563,
-            "max": 0.9563,
-            "mean": 0.604
+            "min": 0.4896,
+            "p50": 0.505,
+            "p95": 0.5499,
+            "p99": 0.5499,
+            "max": 0.5499,
+            "mean": 0.5087
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 1,
           "bytes_transferred": 409600,
           "js_heap_alloc_bytes_per_frame": 16034,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 100,
               "write_buffer_calls": 100,
               "bytes_transferred": 409600,
               "upload_ms": {
                 "n": 15,
-                "min": 0.0679,
-                "p50": 0.0725,
-                "p95": 0.1416,
-                "p99": 0.1416,
-                "max": 0.1416,
-                "mean": 0.0771
+                "min": 0.0733,
+                "p50": 0.0872,
+                "p95": 0.1274,
+                "p99": 0.1274,
+                "max": 0.1274,
+                "mean": 0.0884
               },
-              "js_heap_alloc_bytes_sample_delta": 461704
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 0.4896,
+                "p50": 0.505,
+                "p95": 0.5499,
+                "p99": 0.5499,
+                "max": 0.5499,
+                "mean": 0.5087
+              },
+              "js_heap_alloc_bytes_sample_delta": 707600
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -649,15 +891,24 @@
               ],
               "bytes_transferred": 409600,
               "upload_ms": {
-                "n": 15,
-                "min": 0.0048,
-                "p50": 0.0048,
-                "p95": 0.0059,
-                "p99": 0.0059,
-                "max": 0.0059,
-                "mean": 0.0049
+                "n": 30,
+                "min": 0.0058,
+                "p50": 0.007,
+                "p95": 0.0096,
+                "p99": 0.0716,
+                "max": 0.0716,
+                "mean": 0.0093
               },
-              "js_heap_alloc_bytes_sample_delta": 7968
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 0.4214,
+                "p50": 0.4934,
+                "p95": 0.6513,
+                "p99": 0.7435,
+                "max": 0.7435,
+                "mean": 0.5043
+              },
+              "js_heap_alloc_bytes_sample_delta": 0
             }
           },
           "equivalence": {
@@ -681,6 +932,9 @@
         "moonbit_js": {
           "backend": "moonbit_js",
           "workload_id": "w2_skinning_100rigs",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -690,77 +944,90 @@
           "output_fnv1a": 3315105434,
           "compute_ms": {
             "n": 30,
-            "min": 2.8539,
-            "p50": 3.0352,
-            "p95": 6.4013,
-            "p99": 6.5292,
-            "max": 6.5292,
-            "mean": 3.7806
+            "min": 2.8414,
+            "p50": 3.045,
+            "p95": 7.0578,
+            "p99": 7.5532,
+            "max": 7.5532,
+            "mean": 3.8102
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.2084,
-            "p50": 0.2161,
-            "p95": 0.3452,
-            "p99": 0.4412,
-            "max": 0.4412,
-            "mean": 0.2452
+            "min": 0.2041,
+            "p50": 0.2217,
+            "p95": 0.3348,
+            "p99": 0.6045,
+            "max": 0.6045,
+            "mean": 0.249
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 3.0809,
-            "p50": 3.3204,
-            "p95": 6.6616,
-            "p99": 6.7541,
-            "max": 6.7541,
-            "mean": 4.0257
+            "min": 3.0549,
+            "p50": 3.272,
+            "p95": 7.3925,
+            "p99": 7.7784,
+            "max": 7.7784,
+            "mean": 4.0592
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.0161,
+            "p50": 0.0224,
+            "p95": 0.0573,
+            "p99": 0.0617,
+            "max": 0.0617,
+            "mean": 0.0274
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 3.0731,
+            "p50": 3.2992,
+            "p95": 7.4499,
+            "p99": 7.8322,
+            "max": 7.8322,
+            "mean": 4.0865
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.0048,
-            "p50": 0.0049,
-            "p95": 0.0201,
-            "p99": 0.0201,
-            "max": 0.0201,
-            "mean": 0.0059
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 3.0858,
-            "p50": 3.3253,
-            "p95": 6.6665,
-            "p99": 6.759,
-            "max": 6.759,
-            "mean": 4.0306
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 3.1673,
-            "p50": 3.4068,
-            "p95": 6.748,
-            "p99": 6.8405,
-            "max": 6.8405,
-            "mean": 4.1121
+            "min": 3.2522,
+            "p50": 3.3613,
+            "p95": 4.1913,
+            "p99": 4.1913,
+            "max": 4.1913,
+            "mean": 3.5257
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 1,
           "bytes_transferred": 409600,
-          "js_heap_alloc_bytes_per_frame": 320408,
+          "js_heap_alloc_bytes_per_frame": 320191,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 100,
               "write_buffer_calls": 100,
               "bytes_transferred": 409600,
               "upload_ms": {
                 "n": 15,
-                "min": 0.0676,
-                "p50": 0.0864,
-                "p95": 0.1568,
-                "p99": 0.1568,
-                "max": 0.1568,
-                "mean": 0.0912
+                "min": 0.0954,
+                "p50": 0.1143,
+                "p95": 0.1491,
+                "p99": 0.1491,
+                "max": 0.1491,
+                "mean": 0.117
               },
-              "js_heap_alloc_bytes_sample_delta": 461672
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 3.2522,
+                "p50": 3.3613,
+                "p95": 4.1913,
+                "p99": 4.1913,
+                "max": 4.1913,
+                "mean": 3.5257
+              },
+              "js_heap_alloc_bytes_sample_delta": 1620336
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -770,15 +1037,24 @@
               ],
               "bytes_transferred": 409600,
               "upload_ms": {
-                "n": 15,
-                "min": 0.0048,
-                "p50": 0.0049,
-                "p95": 0.0201,
-                "p99": 0.0201,
-                "max": 0.0201,
-                "mean": 0.0059
+                "n": 30,
+                "min": 0.0161,
+                "p50": 0.0224,
+                "p95": 0.0573,
+                "p99": 0.0617,
+                "max": 0.0617,
+                "mean": 0.0274
               },
-              "js_heap_alloc_bytes_sample_delta": 7968
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 3.0731,
+                "p50": 3.2992,
+                "p95": 7.4499,
+                "p99": 7.8322,
+                "max": 7.8322,
+                "mean": 4.0865
+              },
+              "js_heap_alloc_bytes_sample_delta": 1188312
             }
           },
           "equivalence": {
@@ -802,6 +1078,9 @@
         "moonbit_wasm_gc": {
           "backend": "moonbit_wasm_gc",
           "workload_id": "w2_skinning_100rigs",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -811,77 +1090,90 @@
           "output_fnv1a": 3315105434,
           "compute_ms": {
             "n": 30,
-            "min": 0.2324,
-            "p50": 0.235,
-            "p95": 0.58,
-            "p99": 0.6501,
-            "max": 0.6501,
-            "mean": 0.2624
+            "min": 0.2326,
+            "p50": 0.2338,
+            "p95": 0.2467,
+            "p99": 0.2472,
+            "max": 0.2472,
+            "mean": 0.2364
           },
           "pack_ms": {
             "n": 30,
             "min": 0.0277,
-            "p50": 0.0285,
-            "p95": 0.0316,
-            "p99": 0.0379,
-            "max": 0.0379,
-            "mean": 0.0291
+            "p50": 0.028,
+            "p95": 0.029,
+            "p99": 0.0294,
+            "max": 0.0294,
+            "mean": 0.0282
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 0.2604,
-            "p50": 0.2632,
-            "p95": 0.6098,
-            "p99": 0.6801,
-            "max": 0.6801,
-            "mean": 0.2915
+            "min": 0.2606,
+            "p50": 0.2618,
+            "p95": 0.2751,
+            "p99": 0.2756,
+            "max": 0.2756,
+            "mean": 0.2646
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.0054,
+            "p50": 0.0057,
+            "p95": 0.0068,
+            "p99": 0.0068,
+            "max": 0.0068,
+            "mean": 0.0058
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 0.266,
+            "p50": 0.2675,
+            "p95": 0.281,
+            "p99": 0.2824,
+            "max": 0.2824,
+            "mean": 0.2704
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.0048,
-            "p50": 0.0049,
-            "p95": 0.0058,
-            "p99": 0.0058,
-            "max": 0.0058,
-            "mean": 0.0049
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 0.2653,
-            "p50": 0.2681,
-            "p95": 0.6147,
-            "p99": 0.685,
-            "max": 0.685,
-            "mean": 0.2964
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 0.344,
-            "p50": 0.3468,
-            "p95": 0.6934,
-            "p99": 0.7637,
-            "max": 0.7637,
-            "mean": 0.3751
+            "min": 0.3299,
+            "p50": 0.3488,
+            "p95": 0.5761,
+            "p99": 0.5761,
+            "max": 0.5761,
+            "mean": 0.3739
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 1,
           "bytes_transferred": 409600,
           "js_heap_alloc_bytes_per_frame": 34,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 100,
               "write_buffer_calls": 100,
               "bytes_transferred": 409600,
               "upload_ms": {
                 "n": 15,
-                "min": 0.073,
-                "p50": 0.0836,
-                "p95": 0.1445,
-                "p99": 0.1445,
-                "max": 0.1445,
-                "mean": 0.0874
+                "min": 0.0688,
+                "p50": 0.0859,
+                "p95": 0.1626,
+                "p99": 0.1626,
+                "max": 0.1626,
+                "mean": 0.091
               },
-              "js_heap_alloc_bytes_sample_delta": 461680
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 0.3299,
+                "p50": 0.3488,
+                "p95": 0.5761,
+                "p99": 0.5761,
+                "max": 0.5761,
+                "mean": 0.3739
+              },
+              "js_heap_alloc_bytes_sample_delta": 467320
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -891,15 +1183,24 @@
               ],
               "bytes_transferred": 409600,
               "upload_ms": {
-                "n": 15,
-                "min": 0.0048,
-                "p50": 0.0049,
-                "p95": 0.0058,
-                "p99": 0.0058,
-                "max": 0.0058,
-                "mean": 0.0049
+                "n": 30,
+                "min": 0.0054,
+                "p50": 0.0057,
+                "p95": 0.0068,
+                "p99": 0.0068,
+                "max": 0.0068,
+                "mean": 0.0058
               },
-              "js_heap_alloc_bytes_sample_delta": 7968
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 0.266,
+                "p50": 0.2675,
+                "p95": 0.281,
+                "p99": 0.2824,
+                "max": 0.2824,
+                "mean": 0.2704
+              },
+              "js_heap_alloc_bytes_sample_delta": 32544
             }
           },
           "equivalence": {
@@ -923,6 +1224,9 @@
         "moonbit_wasm": {
           "backend": "moonbit_wasm",
           "workload_id": "w2_skinning_100rigs",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -932,77 +1236,90 @@
           "output_fnv1a": 3315105434,
           "compute_ms": {
             "n": 30,
-            "min": 1.0984,
-            "p50": 1.1115,
-            "p95": 1.1726,
-            "p99": 1.3525,
-            "max": 1.3525,
-            "mean": 1.124
+            "min": 1.0981,
+            "p50": 1.1219,
+            "p95": 1.4802,
+            "p99": 1.5026,
+            "max": 1.5026,
+            "mean": 1.1605
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.0312,
-            "p50": 0.0318,
-            "p95": 0.0458,
-            "p99": 0.0546,
-            "max": 0.0546,
-            "mean": 0.0335
+            "min": 0.0313,
+            "p50": 0.0386,
+            "p95": 0.059,
+            "p99": 0.1622,
+            "max": 0.1622,
+            "mean": 0.0445
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 1.1297,
-            "p50": 1.1435,
-            "p95": 1.2055,
-            "p99": 1.4071,
-            "max": 1.4071,
-            "mean": 1.1575
+            "min": 1.131,
+            "p50": 1.1612,
+            "p95": 1.5263,
+            "p99": 1.5404,
+            "max": 1.5404,
+            "mean": 1.205
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.0062,
+            "p50": 0.0081,
+            "p95": 0.0465,
+            "p99": 0.0999,
+            "max": 0.0999,
+            "mean": 0.0139
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 1.1372,
+            "p50": 1.1686,
+            "p95": 1.5409,
+            "p99": 1.5502,
+            "max": 1.5502,
+            "mean": 1.2189
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.0051,
-            "p50": 0.0051,
-            "p95": 0.0065,
-            "p99": 0.0065,
-            "max": 0.0065,
-            "mean": 0.0052
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 1.1348,
-            "p50": 1.1486,
-            "p95": 1.2106,
-            "p99": 1.4122,
-            "max": 1.4122,
-            "mean": 1.1626
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 1.2044,
-            "p50": 1.2182,
-            "p95": 1.2802,
-            "p99": 1.4818,
-            "max": 1.4818,
-            "mean": 1.2322
+            "min": 1.2143,
+            "p50": 1.3185,
+            "p95": 1.3704,
+            "p99": 1.3704,
+            "max": 1.3704,
+            "mean": 1.3075
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 1,
           "bytes_transferred": 409600,
           "js_heap_alloc_bytes_per_frame": 26,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 100,
               "write_buffer_calls": 100,
               "bytes_transferred": 409600,
               "upload_ms": {
                 "n": 15,
-                "min": 0.0678,
-                "p50": 0.0747,
-                "p95": 0.1634,
-                "p99": 0.1634,
-                "max": 0.1634,
-                "mean": 0.0967
+                "min": 0.0754,
+                "p50": 0.1748,
+                "p95": 0.2049,
+                "p99": 0.2049,
+                "max": 0.2049,
+                "mean": 0.1554
               },
-              "js_heap_alloc_bytes_sample_delta": 461664
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 1.2143,
+                "p50": 1.3185,
+                "p95": 1.3704,
+                "p99": 1.3704,
+                "max": 1.3704,
+                "mean": 1.3075
+              },
+              "js_heap_alloc_bytes_sample_delta": 467328
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -1012,15 +1329,24 @@
               ],
               "bytes_transferred": 409600,
               "upload_ms": {
-                "n": 15,
-                "min": 0.0051,
-                "p50": 0.0051,
-                "p95": 0.0065,
-                "p99": 0.0065,
-                "max": 0.0065,
-                "mean": 0.0052
+                "n": 30,
+                "min": 0.0062,
+                "p50": 0.0081,
+                "p95": 0.0465,
+                "p99": 0.0999,
+                "max": 0.0999,
+                "mean": 0.0139
               },
-              "js_heap_alloc_bytes_sample_delta": 7968
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 1.1372,
+                "p50": 1.1686,
+                "p95": 1.5409,
+                "p99": 1.5502,
+                "max": 1.5502,
+                "mean": 1.2189
+              },
+              "js_heap_alloc_bytes_sample_delta": 31856
             }
           },
           "equivalence": {
@@ -1055,6 +1381,9 @@
         "plain_js": {
           "backend": "plain_js",
           "workload_id": "w3_voxel_mesh_64",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -1066,77 +1395,90 @@
           "output_fnv1a": 438262233,
           "compute_ms": {
             "n": 30,
-            "min": 2.0611,
-            "p50": 2.1919,
-            "p95": 2.8598,
-            "p99": 3.1173,
-            "max": 3.1173,
-            "mean": 2.317
+            "min": 2.0714,
+            "p50": 2.1668,
+            "p95": 2.7679,
+            "p99": 2.8286,
+            "max": 2.8286,
+            "mean": 2.2932
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.12,
-            "p50": 0.127,
-            "p95": 0.3531,
-            "p99": 0.3713,
-            "max": 0.3713,
-            "mean": 0.151
+            "min": 0.1224,
+            "p50": 0.1259,
+            "p95": 0.5009,
+            "p99": 0.556,
+            "max": 0.556,
+            "mean": 0.1762
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 2.1847,
-            "p50": 2.3853,
-            "p95": 3.0976,
-            "p99": 3.2987,
-            "max": 3.2987,
-            "mean": 2.4679
+            "min": 2.2047,
+            "p50": 2.3731,
+            "p95": 2.9272,
+            "p99": 2.9513,
+            "max": 2.9513,
+            "mean": 2.4694
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.1364,
+            "p50": 0.139,
+            "p95": 0.2121,
+            "p99": 0.5029,
+            "max": 0.5029,
+            "mean": 0.1554
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 2.3436,
+            "p50": 2.5143,
+            "p95": 3.0688,
+            "p99": 3.0917,
+            "max": 3.0917,
+            "mean": 2.6248
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.1305,
-            "p50": 0.131,
-            "p95": 0.1995,
-            "p99": 0.1995,
-            "max": 0.1995,
-            "mean": 0.1397
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 2.3157,
-            "p50": 2.5163,
-            "p95": 3.2286,
-            "p99": 3.4297,
-            "max": 3.4297,
-            "mean": 2.5989
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 3.8774,
-            "p50": 4.078,
-            "p95": 4.7903,
-            "p99": 4.9914,
-            "max": 4.9914,
-            "mean": 4.1606
+            "min": 3.0064,
+            "p50": 3.8629,
+            "p95": 4.6612,
+            "p99": 4.6612,
+            "max": 4.6612,
+            "mean": 3.764
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 2,
           "bytes_transferred": 3201408,
           "js_heap_alloc_bytes_per_frame": 242,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 64,
               "write_buffer_calls": 64,
               "bytes_transferred": 3201408,
               "upload_ms": {
                 "n": 15,
-                "min": 0.4431,
-                "p50": 1.6927,
-                "p95": 2.1342,
-                "p99": 2.1342,
-                "max": 2.1342,
-                "mean": 1.4566
+                "min": 0.4674,
+                "p50": 1.5161,
+                "p95": 2.158,
+                "p99": 2.158,
+                "max": 2.158,
+                "mean": 1.3229
               },
-              "js_heap_alloc_bytes_sample_delta": 297688
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 3.0064,
+                "p50": 3.8629,
+                "p95": 4.6612,
+                "p99": 4.6612,
+                "max": 4.6612,
+                "mean": 3.764
+              },
+              "js_heap_alloc_bytes_sample_delta": 319112
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -1147,15 +1489,24 @@
               ],
               "bytes_transferred": 3201408,
               "upload_ms": {
-                "n": 15,
-                "min": 0.1305,
-                "p50": 0.131,
-                "p95": 0.1995,
-                "p99": 0.1995,
-                "max": 0.1995,
-                "mean": 0.1397
+                "n": 30,
+                "min": 0.1364,
+                "p50": 0.139,
+                "p95": 0.2121,
+                "p99": 0.5029,
+                "max": 0.5029,
+                "mean": 0.1554
               },
-              "js_heap_alloc_bytes_sample_delta": 22128
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 2.3436,
+                "p50": 2.5143,
+                "p95": 3.0688,
+                "p99": 3.0917,
+                "max": 3.0917,
+                "mean": 2.6248
+              },
+              "js_heap_alloc_bytes_sample_delta": 128656
             }
           },
           "equivalence": {
@@ -1179,6 +1530,9 @@
         "moonbit_js": {
           "backend": "moonbit_js",
           "workload_id": "w3_voxel_mesh_64",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -1190,77 +1544,90 @@
           "output_fnv1a": 438262233,
           "compute_ms": {
             "n": 30,
-            "min": 3.2547,
-            "p50": 3.3761,
-            "p95": 4.6882,
-            "p99": 4.9244,
-            "max": 4.9244,
-            "mean": 3.5353
+            "min": 3.2214,
+            "p50": 3.4593,
+            "p95": 4.5032,
+            "p99": 4.5624,
+            "max": 4.5624,
+            "mean": 3.5625
           },
           "pack_ms": {
             "n": 30,
-            "min": 1.1221,
-            "p50": 1.2973,
-            "p95": 2.1982,
-            "p99": 2.2538,
-            "max": 2.2538,
-            "mean": 1.3377
+            "min": 1.1362,
+            "p50": 1.3423,
+            "p95": 2.1929,
+            "p99": 2.3008,
+            "max": 2.3008,
+            "mean": 1.4648
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 4.4011,
-            "p50": 4.6552,
-            "p95": 6.1329,
-            "p99": 6.3325,
-            "max": 6.3325,
-            "mean": 4.8731
+            "min": 4.5204,
+            "p50": 4.8625,
+            "p95": 5.9001,
+            "p99": 6.337,
+            "max": 6.337,
+            "mean": 5.0273
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.1486,
+            "p50": 0.1701,
+            "p95": 0.3024,
+            "p99": 0.4198,
+            "max": 0.4198,
+            "mean": 0.1935
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 4.6755,
+            "p50": 5.0261,
+            "p95": 6.1886,
+            "p99": 6.5431,
+            "max": 6.5431,
+            "mean": 5.2208
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.1271,
-            "p50": 0.1318,
-            "p95": 0.1953,
-            "p99": 0.1953,
-            "max": 0.1953,
-            "mean": 0.1465
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 4.5329,
-            "p50": 4.787,
-            "p95": 6.2647,
-            "p99": 6.4643,
-            "max": 6.4643,
-            "mean": 5.0049
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 4.8524,
-            "p50": 5.1065,
-            "p95": 6.5842,
-            "p99": 6.7838,
-            "max": 6.7838,
-            "mean": 5.3244
+            "min": 4.92,
+            "p50": 5.3205,
+            "p95": 6.0223,
+            "p99": 6.0223,
+            "max": 6.0223,
+            "mean": 5.3188
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 2,
           "bytes_transferred": 3201408,
           "js_heap_alloc_bytes_per_frame": 48,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 64,
               "write_buffer_calls": 64,
               "bytes_transferred": 3201408,
               "upload_ms": {
                 "n": 15,
-                "min": 0.429,
-                "p50": 0.4513,
-                "p95": 1.0565,
-                "p99": 1.0565,
-                "max": 1.0565,
-                "mean": 0.535
+                "min": 0.4493,
+                "p50": 0.504,
+                "p95": 0.8673,
+                "p99": 0.8673,
+                "max": 0.8673,
+                "mean": 0.5426
               },
-              "js_heap_alloc_bytes_sample_delta": 298128
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 4.92,
+                "p50": 5.3205,
+                "p95": 6.0223,
+                "p99": 6.0223,
+                "max": 6.0223,
+                "mean": 5.3188
+              },
+              "js_heap_alloc_bytes_sample_delta": 316008
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -1271,15 +1638,24 @@
               ],
               "bytes_transferred": 3201408,
               "upload_ms": {
-                "n": 15,
-                "min": 0.1271,
-                "p50": 0.1318,
-                "p95": 0.1953,
-                "p99": 0.1953,
-                "max": 0.1953,
-                "mean": 0.1465
+                "n": 30,
+                "min": 0.1486,
+                "p50": 0.1701,
+                "p95": 0.3024,
+                "p99": 0.4198,
+                "max": 0.4198,
+                "mean": 0.1935
               },
-              "js_heap_alloc_bytes_sample_delta": 22128
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 4.6755,
+                "p50": 5.0261,
+                "p95": 6.1886,
+                "p99": 6.5431,
+                "max": 6.5431,
+                "mean": 5.2208
+              },
+              "js_heap_alloc_bytes_sample_delta": 170896
             }
           },
           "equivalence": {
@@ -1303,6 +1679,9 @@
         "moonbit_wasm_gc": {
           "backend": "moonbit_wasm_gc",
           "workload_id": "w3_voxel_mesh_64",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -1314,77 +1693,90 @@
           "output_fnv1a": 438262233,
           "compute_ms": {
             "n": 30,
-            "min": 1.3765,
-            "p50": 1.4265,
-            "p95": 1.8857,
-            "p99": 1.9519,
-            "max": 1.9519,
-            "mean": 1.4889
+            "min": 1.3486,
+            "p50": 1.3843,
+            "p95": 1.5166,
+            "p99": 1.8178,
+            "max": 1.8178,
+            "mean": 1.4084
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.2211,
-            "p50": 0.2299,
-            "p95": 0.4906,
-            "p99": 0.6067,
-            "max": 0.6067,
-            "mean": 0.2639
+            "min": 0.2301,
+            "p50": 0.2417,
+            "p95": 0.3286,
+            "p99": 0.3777,
+            "max": 0.3777,
+            "mean": 0.2503
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 1.6167,
-            "p50": 1.6599,
-            "p95": 2.1835,
-            "p99": 2.3383,
-            "max": 2.3383,
-            "mean": 1.7528
+            "min": 1.5787,
+            "p50": 1.6227,
+            "p95": 1.8942,
+            "p99": 2.0862,
+            "max": 2.0862,
+            "mean": 1.6586
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.1379,
+            "p50": 0.1402,
+            "p95": 0.1508,
+            "p99": 0.1517,
+            "max": 0.1517,
+            "mean": 0.1417
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 1.7296,
+            "p50": 1.7633,
+            "p95": 2.0397,
+            "p99": 2.2298,
+            "max": 2.2298,
+            "mean": 1.8003
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.1298,
-            "p50": 0.1404,
-            "p95": 0.195,
-            "p99": 0.195,
-            "max": 0.195,
-            "mean": 0.1438
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 1.7571,
-            "p50": 1.8003,
-            "p95": 2.3239,
-            "p99": 2.4787,
-            "max": 2.4787,
-            "mean": 1.8932
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 2.0751,
-            "p50": 2.1183,
-            "p95": 2.6419,
-            "p99": 2.7967,
-            "max": 2.7967,
-            "mean": 2.2112
+            "min": 2.0968,
+            "p50": 2.2783,
+            "p95": 3.136,
+            "p99": 3.136,
+            "max": 3.136,
+            "mean": 2.3673
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 2,
           "bytes_transferred": 3201408,
           "js_heap_alloc_bytes_per_frame": 34,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 64,
               "write_buffer_calls": 64,
               "bytes_transferred": 3201408,
               "upload_ms": {
                 "n": 15,
-                "min": 0.4322,
-                "p50": 0.4584,
-                "p95": 1.8307,
-                "p99": 1.8307,
-                "max": 1.8307,
-                "mean": 0.5613
+                "min": 0.4508,
+                "p50": 0.4675,
+                "p95": 0.8911,
+                "p99": 0.8911,
+                "max": 0.8911,
+                "mean": 0.5086
               },
-              "js_heap_alloc_bytes_sample_delta": 297816
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 2.0968,
+                "p50": 2.2783,
+                "p95": 3.136,
+                "p99": 3.136,
+                "max": 3.136,
+                "mean": 2.3673
+              },
+              "js_heap_alloc_bytes_sample_delta": 315976
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -1395,15 +1787,24 @@
               ],
               "bytes_transferred": 3201408,
               "upload_ms": {
-                "n": 15,
-                "min": 0.1298,
-                "p50": 0.1404,
-                "p95": 0.195,
-                "p99": 0.195,
-                "max": 0.195,
-                "mean": 0.1438
+                "n": 30,
+                "min": 0.1379,
+                "p50": 0.1402,
+                "p95": 0.1508,
+                "p99": 0.1517,
+                "max": 0.1517,
+                "mean": 0.1417
               },
-              "js_heap_alloc_bytes_sample_delta": 22128
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 1.7296,
+                "p50": 1.7633,
+                "p95": 2.0397,
+                "p99": 2.2298,
+                "max": 2.2298,
+                "mean": 1.8003
+              },
+              "js_heap_alloc_bytes_sample_delta": 60416
             }
           },
           "equivalence": {
@@ -1427,6 +1828,9 @@
         "moonbit_wasm": {
           "backend": "moonbit_wasm",
           "workload_id": "w3_voxel_mesh_64",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -1438,75 +1842,88 @@
           "output_fnv1a": 438262233,
           "compute_ms": {
             "n": 30,
-            "min": 2.0316,
-            "p50": 2.0898,
-            "p95": 2.4661,
-            "p99": 2.6682,
-            "max": 2.6682,
-            "mean": 2.1944
+            "min": 2.023,
+            "p50": 2.0698,
+            "p95": 2.4637,
+            "p99": 2.5955,
+            "max": 2.5955,
+            "mean": 2.1306
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.5255,
-            "p50": 0.5575,
-            "p95": 0.6553,
-            "p99": 0.9493,
-            "max": 0.9493,
-            "mean": 0.5791
+            "min": 0.5228,
+            "p50": 0.5615,
+            "p95": 0.8145,
+            "p99": 1.0088,
+            "max": 1.0088,
+            "mean": 0.611
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 2.5669,
-            "p50": 2.7023,
-            "p95": 3.0704,
-            "p99": 3.2581,
-            "max": 3.2581,
-            "mean": 2.7735
+            "min": 2.5491,
+            "p50": 2.6619,
+            "p95": 3.079,
+            "p99": 3.1401,
+            "max": 3.1401,
+            "mean": 2.7416
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.1378,
+            "p50": 0.1506,
+            "p95": 0.6126,
+            "p99": 0.6623,
+            "max": 0.6623,
+            "mean": 0.2407
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 2.6873,
+            "p50": 2.9246,
+            "p95": 3.4818,
+            "p99": 3.5525,
+            "max": 3.5525,
+            "mean": 2.9822
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.1301,
-            "p50": 0.1314,
-            "p95": 0.7145,
-            "p99": 0.7145,
-            "max": 0.7145,
-            "mean": 0.2109
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 2.6983,
-            "p50": 2.8337,
-            "p95": 3.2018,
-            "p99": 3.3895,
-            "max": 3.3895,
-            "mean": 2.9049
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 3.0111,
-            "p50": 3.1465,
-            "p95": 3.5146,
-            "p99": 3.7023,
-            "max": 3.7023,
-            "mean": 3.2177
+            "min": 3.1367,
+            "p50": 3.5577,
+            "p95": 5.4611,
+            "p99": 5.4611,
+            "max": 5.4611,
+            "mean": 3.9328
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 2,
           "bytes_transferred": 3201408,
           "js_heap_alloc_bytes_per_frame": 26,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 64,
               "write_buffer_calls": 64,
               "bytes_transferred": 3201408,
               "upload_ms": {
                 "n": 15,
-                "min": 0.429,
-                "p50": 0.4442,
-                "p95": 2.9667,
-                "p99": 2.9667,
-                "max": 2.9667,
-                "mean": 0.8033
+                "min": 0.4543,
+                "p50": 0.6129,
+                "p95": 2.8101,
+                "p99": 2.8101,
+                "max": 2.8101,
+                "mean": 1.0425
+              },
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 3.1367,
+                "p50": 3.5577,
+                "p95": 5.4611,
+                "p99": 5.4611,
+                "max": 5.4611,
+                "mean": 3.9328
               },
               "js_heap_alloc_bytes_sample_delta": 0
             },
@@ -1519,15 +1936,24 @@
               ],
               "bytes_transferred": 3201408,
               "upload_ms": {
-                "n": 15,
-                "min": 0.1301,
-                "p50": 0.1314,
-                "p95": 0.7145,
-                "p99": 0.7145,
-                "max": 0.7145,
-                "mean": 0.2109
+                "n": 30,
+                "min": 0.1378,
+                "p50": 0.1506,
+                "p95": 0.6126,
+                "p99": 0.6623,
+                "max": 0.6623,
+                "mean": 0.2407
               },
-              "js_heap_alloc_bytes_sample_delta": 22128
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 2.6873,
+                "p50": 2.9246,
+                "p95": 3.4818,
+                "p99": 3.5525,
+                "max": 3.5525,
+                "mean": 2.9822
+              },
+              "js_heap_alloc_bytes_sample_delta": 61976
             }
           },
           "equivalence": {
@@ -1562,6 +1988,9 @@
         "plain_js": {
           "backend": "plain_js",
           "workload_id": "w4_particles_100k",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -1571,77 +2000,90 @@
           "output_fnv1a": 2162857877,
           "compute_ms": {
             "n": 30,
-            "min": 0.5589,
-            "p50": 0.6039,
-            "p95": 2.2328,
-            "p99": 2.3549,
-            "max": 2.3549,
-            "mean": 0.902
+            "min": 0.5627,
+            "p50": 0.5987,
+            "p95": 2.2389,
+            "p99": 2.7404,
+            "max": 2.7404,
+            "mean": 0.8994
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.0581,
-            "p50": 0.0596,
-            "p95": 0.0851,
-            "p99": 0.16,
-            "max": 0.16,
-            "mean": 0.0649
+            "min": 0.0582,
+            "p50": 0.06,
+            "p95": 0.0736,
+            "p99": 0.1847,
+            "max": 0.1847,
+            "mean": 0.0661
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 0.617,
-            "p50": 0.6632,
-            "p95": 2.2991,
-            "p99": 2.44,
-            "max": 2.44,
-            "mean": 0.9668
+            "min": 0.6217,
+            "p50": 0.6624,
+            "p95": 2.3062,
+            "p99": 2.8073,
+            "max": 2.8073,
+            "mean": 0.9655
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.0575,
+            "p50": 0.0599,
+            "p95": 0.1642,
+            "p99": 0.4536,
+            "max": 0.4536,
+            "mean": 0.0802
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 0.6799,
+            "p50": 0.7234,
+            "p95": 2.3852,
+            "p99": 2.8756,
+            "max": 2.8756,
+            "mean": 1.0456
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.0309,
-            "p50": 0.0314,
-            "p95": 0.0567,
-            "p99": 0.0567,
-            "max": 0.0567,
-            "mean": 0.035
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 0.6484,
-            "p50": 0.6946,
-            "p95": 2.3305,
-            "p99": 2.4714,
-            "max": 2.4714,
-            "mean": 0.9982
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 0.8737,
-            "p50": 0.9199,
-            "p95": 2.5558,
-            "p99": 2.6967,
-            "max": 2.6967,
-            "mean": 1.2235
+            "min": 0.8863,
+            "p50": 0.9155,
+            "p95": 1.1429,
+            "p99": 1.1429,
+            "max": 1.1429,
+            "mean": 0.9396
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 1,
           "bytes_transferred": 1600000,
           "js_heap_alloc_bytes_per_frame": 6178,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 100,
               "write_buffer_calls": 100,
               "bytes_transferred": 1600000,
               "upload_ms": {
                 "n": 15,
-                "min": 0.2494,
-                "p50": 0.2567,
-                "p95": 0.6393,
-                "p99": 0.6393,
-                "max": 0.6393,
-                "mean": 0.2924
+                "min": 0.2522,
+                "p50": 0.2662,
+                "p95": 0.291,
+                "p99": 0.291,
+                "max": 0.291,
+                "mean": 0.2697
               },
-              "js_heap_alloc_bytes_sample_delta": 461704
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 0.8863,
+                "p50": 0.9155,
+                "p95": 1.1429,
+                "p99": 1.1429,
+                "max": 1.1429,
+                "mean": 0.9396
+              },
+              "js_heap_alloc_bytes_sample_delta": 561152
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -1651,15 +2093,24 @@
               ],
               "bytes_transferred": 1600000,
               "upload_ms": {
-                "n": 15,
-                "min": 0.0309,
-                "p50": 0.0314,
-                "p95": 0.0567,
-                "p99": 0.0567,
-                "max": 0.0567,
-                "mean": 0.035
+                "n": 30,
+                "min": 0.0575,
+                "p50": 0.0599,
+                "p95": 0.1642,
+                "p99": 0.4536,
+                "max": 0.4536,
+                "mean": 0.0802
               },
-              "js_heap_alloc_bytes_sample_delta": 7968
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 0.6799,
+                "p50": 0.7234,
+                "p95": 2.3852,
+                "p99": 2.8756,
+                "max": 2.8756,
+                "mean": 1.0456
+              },
+              "js_heap_alloc_bytes_sample_delta": 0
             }
           },
           "equivalence": {
@@ -1683,6 +2134,9 @@
         "moonbit_js": {
           "backend": "moonbit_js",
           "workload_id": "w4_particles_100k",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -1692,77 +2146,90 @@
           "output_fnv1a": 299777250,
           "compute_ms": {
             "n": 30,
-            "min": 1.8611,
-            "p50": 2.1481,
-            "p95": 4.8118,
-            "p99": 5.9702,
-            "max": 5.9702,
-            "mean": 2.4587
+            "min": 1.8153,
+            "p50": 2.1175,
+            "p95": 5.4118,
+            "p99": 6.2868,
+            "max": 6.2868,
+            "mean": 2.497
           },
           "pack_ms": {
             "n": 30,
-            "min": 1.0313,
-            "p50": 1.1011,
-            "p95": 1.4812,
-            "p99": 1.6138,
-            "max": 1.6138,
-            "mean": 1.1936
+            "min": 1.008,
+            "p50": 1.0668,
+            "p95": 1.4103,
+            "p99": 1.5639,
+            "max": 1.5639,
+            "mean": 1.1305
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 2.8924,
-            "p50": 3.2955,
-            "p95": 6.4256,
-            "p99": 7.4155,
-            "max": 7.4155,
-            "mean": 3.6523
+            "min": 2.8423,
+            "p50": 3.2433,
+            "p95": 6.6447,
+            "p99": 7.3571,
+            "max": 7.3571,
+            "mean": 3.6274
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.0782,
+            "p50": 0.091,
+            "p95": 0.1377,
+            "p99": 0.1931,
+            "max": 0.1931,
+            "mean": 0.0998
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 2.9215,
+            "p50": 3.3539,
+            "p95": 6.7824,
+            "p99": 7.4763,
+            "max": 7.4763,
+            "mean": 3.7273
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.0294,
-            "p50": 0.0299,
-            "p95": 0.0573,
-            "p99": 0.0573,
-            "max": 0.0573,
-            "mean": 0.0337
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 2.9223,
-            "p50": 3.3254,
-            "p95": 6.4555,
-            "p99": 7.4454,
-            "max": 7.4454,
-            "mean": 3.6822
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 3.1565,
-            "p50": 3.5596,
-            "p95": 6.6897,
-            "p99": 7.6796,
-            "max": 7.6796,
-            "mean": 3.9164
+            "min": 3.4186,
+            "p50": 3.8135,
+            "p95": 4.0906,
+            "p99": 4.0906,
+            "max": 4.0906,
+            "mean": 3.7874
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 1,
           "bytes_transferred": 1600000,
-          "js_heap_alloc_bytes_per_frame": 0,
+          "js_heap_alloc_bytes_per_frame": 535666,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 100,
               "write_buffer_calls": 100,
               "bytes_transferred": 1600000,
               "upload_ms": {
                 "n": 15,
-                "min": 0.255,
-                "p50": 0.2641,
-                "p95": 0.3931,
-                "p99": 0.3931,
-                "max": 0.3931,
-                "mean": 0.2762
+                "min": 0.2431,
+                "p50": 0.2908,
+                "p95": 0.7228,
+                "p99": 0.7228,
+                "max": 0.7228,
+                "mean": 0.3169
               },
-              "js_heap_alloc_bytes_sample_delta": 461592
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 3.4186,
+                "p50": 3.8135,
+                "p95": 4.0906,
+                "p99": 4.0906,
+                "max": 4.0906,
+                "mean": 3.7874
+              },
+              "js_heap_alloc_bytes_sample_delta": 0
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -1772,15 +2239,24 @@
               ],
               "bytes_transferred": 1600000,
               "upload_ms": {
-                "n": 15,
-                "min": 0.0294,
-                "p50": 0.0299,
-                "p95": 0.0573,
-                "p99": 0.0573,
-                "max": 0.0573,
-                "mean": 0.0337
+                "n": 30,
+                "min": 0.0782,
+                "p50": 0.091,
+                "p95": 0.1377,
+                "p99": 0.1931,
+                "max": 0.1931,
+                "mean": 0.0998
               },
-              "js_heap_alloc_bytes_sample_delta": 7968
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 2.9215,
+                "p50": 3.3539,
+                "p95": 6.7824,
+                "p99": 7.4763,
+                "max": 7.4763,
+                "mean": 3.7273
+              },
+              "js_heap_alloc_bytes_sample_delta": 0
             }
           },
           "equivalence": {
@@ -1804,6 +2280,9 @@
         "moonbit_wasm_gc": {
           "backend": "moonbit_wasm_gc",
           "workload_id": "w4_particles_100k",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -1813,77 +2292,90 @@
           "output_fnv1a": 299777250,
           "compute_ms": {
             "n": 30,
-            "min": 0.2589,
-            "p50": 0.2611,
-            "p95": 0.2882,
-            "p99": 0.5049,
-            "max": 0.5049,
-            "mean": 0.2744
+            "min": 0.2608,
+            "p50": 0.2651,
+            "p95": 0.3014,
+            "p99": 0.3135,
+            "max": 0.3135,
+            "mean": 0.2721
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.1084,
-            "p50": 0.1117,
-            "p95": 0.1359,
-            "p99": 0.3214,
-            "max": 0.3214,
-            "mean": 0.1207
+            "min": 0.1095,
+            "p50": 0.113,
+            "p95": 0.1366,
+            "p99": 0.1373,
+            "max": 0.1373,
+            "mean": 0.1152
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 0.3675,
-            "p50": 0.3786,
-            "p95": 0.4021,
-            "p99": 0.8263,
-            "max": 0.8263,
-            "mean": 0.3951
+            "min": 0.3703,
+            "p50": 0.3813,
+            "p95": 0.4278,
+            "p99": 0.4367,
+            "max": 0.4367,
+            "mean": 0.3873
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.0539,
+            "p50": 0.0568,
+            "p95": 0.0815,
+            "p99": 0.1376,
+            "max": 0.1376,
+            "mean": 0.0602
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 0.4247,
+            "p50": 0.4448,
+            "p95": 0.493,
+            "p99": 0.5096,
+            "max": 0.5096,
+            "mean": 0.4475
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.0311,
-            "p50": 0.0313,
-            "p95": 0.0541,
-            "p99": 0.0541,
-            "max": 0.0541,
-            "mean": 0.0339
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 0.3988,
-            "p50": 0.4099,
-            "p95": 0.4334,
-            "p99": 0.8576,
-            "max": 0.8576,
-            "mean": 0.4264
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 0.6278,
-            "p50": 0.6389,
-            "p95": 0.6624,
-            "p99": 1.0866,
-            "max": 1.0866,
-            "mean": 0.6554
+            "min": 0.6253,
+            "p50": 0.654,
+            "p95": 1.0146,
+            "p99": 1.0146,
+            "max": 1.0146,
+            "mean": 0.7079
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 1,
           "bytes_transferred": 1600000,
           "js_heap_alloc_bytes_per_frame": 34,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 100,
               "write_buffer_calls": 100,
               "bytes_transferred": 1600000,
               "upload_ms": {
                 "n": 15,
-                "min": 0.2512,
-                "p50": 0.2603,
-                "p95": 0.3653,
-                "p99": 0.3653,
-                "max": 0.3653,
-                "mean": 0.2753
+                "min": 0.2383,
+                "p50": 0.257,
+                "p95": 0.3984,
+                "p99": 0.3984,
+                "max": 0.3984,
+                "mean": 0.2791
               },
-              "js_heap_alloc_bytes_sample_delta": 511560
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 0.6253,
+                "p50": 0.654,
+                "p95": 1.0146,
+                "p99": 1.0146,
+                "max": 1.0146,
+                "mean": 0.7079
+              },
+              "js_heap_alloc_bytes_sample_delta": 498064
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -1893,15 +2385,24 @@
               ],
               "bytes_transferred": 1600000,
               "upload_ms": {
-                "n": 15,
-                "min": 0.0311,
-                "p50": 0.0313,
-                "p95": 0.0541,
-                "p99": 0.0541,
-                "max": 0.0541,
-                "mean": 0.0339
+                "n": 30,
+                "min": 0.0539,
+                "p50": 0.0568,
+                "p95": 0.0815,
+                "p99": 0.1376,
+                "max": 0.1376,
+                "mean": 0.0602
               },
-              "js_heap_alloc_bytes_sample_delta": 8032
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 0.4247,
+                "p50": 0.4448,
+                "p95": 0.493,
+                "p99": 0.5096,
+                "max": 0.5096,
+                "mean": 0.4475
+              },
+              "js_heap_alloc_bytes_sample_delta": 32016
             }
           },
           "equivalence": {
@@ -1925,6 +2426,9 @@
         "moonbit_wasm": {
           "backend": "moonbit_wasm",
           "workload_id": "w4_particles_100k",
+          "measurement_scope": "cpu_staging_and_pack_harness",
+          "timing_method": "paired_per_sample_wall_clock",
+          "live_gpu_queue_measured": false,
           "supported": true,
           "warmup_samples": 5,
           "measured_samples": 30,
@@ -1934,77 +2438,90 @@
           "output_fnv1a": 299777250,
           "compute_ms": {
             "n": 30,
-            "min": 0.3742,
-            "p50": 0.3848,
-            "p95": 0.743,
-            "p99": 0.7451,
-            "max": 0.7451,
-            "mean": 0.4086
+            "min": 0.3765,
+            "p50": 0.3802,
+            "p95": 0.5694,
+            "p99": 0.7407,
+            "max": 0.7407,
+            "mean": 0.4024
           },
           "pack_ms": {
             "n": 30,
-            "min": 0.1219,
-            "p50": 0.1249,
-            "p95": 0.1388,
-            "p99": 0.4838,
-            "max": 0.4838,
-            "mean": 0.1374
+            "min": 0.1246,
+            "p50": 0.1268,
+            "p95": 0.4994,
+            "p99": 0.5124,
+            "max": 0.5124,
+            "mean": 0.1536
           },
           "compute_pack_ms": {
             "n": 30,
-            "min": 0.4975,
-            "p50": 0.5121,
-            "p95": 0.8726,
-            "p99": 0.8764,
-            "max": 0.8764,
-            "mean": 0.5459
+            "min": 0.5014,
+            "p50": 0.5108,
+            "p95": 0.881,
+            "p99": 0.9052,
+            "max": 0.9052,
+            "mean": 0.556
           },
           "upload_ms": {
+            "scope": "cpu_staging_mock_queue_only",
+            "n": 30,
+            "min": 0.0553,
+            "p50": 0.0579,
+            "p95": 0.07,
+            "p99": 0.0701,
+            "max": 0.0701,
+            "mean": 0.0582
+          },
+          "cpu_staging_frame_ms": {
+            "n": 30,
+            "min": 0.5572,
+            "p50": 0.5722,
+            "p95": 0.9399,
+            "p99": 0.9645,
+            "max": 0.9645,
+            "mean": 0.6142
+          },
+          "cpu_staging_unbatched_frame_ms": {
             "n": 15,
-            "min": 0.0299,
-            "p50": 0.0302,
-            "p95": 0.0579,
-            "p99": 0.0579,
-            "max": 0.0579,
-            "mean": 0.0339
-          },
-          "full_frame_ms": {
-            "n": 30,
-            "min": 0.5277,
-            "p50": 0.5423,
-            "p95": 0.9028,
-            "p99": 0.9066,
-            "max": 0.9066,
-            "mean": 0.5761
-          },
-          "full_frame_unbatched_ms": {
-            "n": 30,
-            "min": 0.822,
-            "p50": 0.8366,
-            "p95": 1.1971,
-            "p99": 1.2009,
-            "max": 1.2009,
-            "mean": 0.8704
+            "min": 0.7575,
+            "p50": 0.8667,
+            "p95": 3.3585,
+            "p99": 3.3585,
+            "max": 3.3585,
+            "mean": 1.2129
           },
           "host_boundary_crossings": 1,
           "write_buffer_calls": 1,
           "bytes_transferred": 1600000,
           "js_heap_alloc_bytes_per_frame": 26,
           "staging_variants": {
+            "scope": "cpu_staging_and_pack_harness",
+            "timing_method": "paired_per_sample_wall_clock",
+            "live_gpu_queue_measured": false,
             "original_unbatched": {
               "host_boundary_crossings": 100,
               "write_buffer_calls": 100,
               "bytes_transferred": 1600000,
               "upload_ms": {
                 "n": 15,
-                "min": 0.2421,
-                "p50": 0.3245,
-                "p95": 0.8163,
-                "p99": 0.8163,
-                "max": 0.8163,
-                "mean": 0.4457
+                "min": 0.2439,
+                "p50": 0.2966,
+                "p95": 2.8115,
+                "p99": 2.8115,
+                "max": 2.8115,
+                "mean": 0.6684
               },
-              "js_heap_alloc_bytes_sample_delta": 461568
+              "paired_cpu_staging_frame_ms": {
+                "n": 15,
+                "min": 0.7575,
+                "p50": 0.8667,
+                "p95": 3.3585,
+                "p99": 3.3585,
+                "max": 3.3585,
+                "mean": 1.2129
+              },
+              "js_heap_alloc_bytes_sample_delta": 0
             },
             "batched_envelope": {
               "host_boundary_crossings": 1,
@@ -2014,15 +2531,24 @@
               ],
               "bytes_transferred": 1600000,
               "upload_ms": {
-                "n": 15,
-                "min": 0.0299,
-                "p50": 0.0302,
-                "p95": 0.0579,
-                "p99": 0.0579,
-                "max": 0.0579,
-                "mean": 0.0339
+                "n": 30,
+                "min": 0.0553,
+                "p50": 0.0579,
+                "p95": 0.07,
+                "p99": 0.0701,
+                "max": 0.0701,
+                "mean": 0.0582
               },
-              "js_heap_alloc_bytes_sample_delta": 7992
+              "paired_cpu_staging_frame_ms": {
+                "n": 30,
+                "min": 0.5572,
+                "p50": 0.5722,
+                "p95": 0.9399,
+                "p99": 0.9645,
+                "max": 0.9645,
+                "mean": 0.6142
+              },
+              "js_heap_alloc_bytes_sample_delta": 31856
             }
           },
           "equivalence": {
@@ -2215,11 +2741,12 @@
     "brotli_profile": {
       "quality": 11,
       "lgwin": 22,
-      "accounting": "distinct-module-per-flavor-v3"
+      "accounting": "distinct-module-per-flavor-v3-and-v4"
     },
     "budget_bytes": 16384,
-    "roots": {
+    "v3_inherited_roots": {
       "site/play": {
+        "scope": "v3_inherited_release_shell",
         "ok": true,
         "flavors": {
           "js": {
@@ -2277,6 +2804,7 @@
         }
       },
       "games/selunecraft/web": {
+        "scope": "v3_inherited_release_shell",
         "ok": true,
         "flavors": {
           "js": {
@@ -2333,6 +2861,42 @@
           "violations": []
         }
       }
+    },
+    "v4_browser_loader_closure": {
+      "scope": "v4_browser_qa_loader_closure",
+      "present": true,
+      "ok": true,
+      "assets_dir": "tools/jenevelle-v4-browser-qa/assets",
+      "budget_bytes": 16384,
+      "loader_module_count": 2,
+      "sum_raw_bytes": 44893,
+      "sum_brotli_q11_w22_bytes": 10344,
+      "within_budget": true,
+      "worker_bootstraps_discovered": [
+        "tools/jenevelle-v4-browser-qa/assets/decode-worker.mjs"
+      ],
+      "loader_modules": [
+        {
+          "file": "tools/jenevelle-v4-browser-qa/assets/decode-worker.mjs",
+          "basename": "decode-worker.mjs",
+          "via": "worker_bootstrap",
+          "kind": "v4_loader_or_worker_js",
+          "raw_bytes": 4519,
+          "brotli_q11_w22_bytes": 1440,
+          "sha256": "fcabe3d918eef267c9ba53098ab5f79422d531f3a908a2935c8fda96c40f941d"
+        },
+        {
+          "file": "tools/jenevelle-v4-browser-qa/assets/shell-runtime.mjs",
+          "basename": "shell-runtime.mjs",
+          "via": "v4_shell_entry",
+          "kind": "v4_loader_or_worker_js",
+          "raw_bytes": 40374,
+          "brotli_q11_w22_bytes": 8904,
+          "sha256": "d114c000d6184bbdc7f5fa3cac2a336443a8d1fbf46eb5e41d9d9bef454257bd"
+        }
+      ],
+      "compiled_moonbit_bundles": [],
+      "violations": []
     },
     "negative_controls": {
       "oversized_loader": {
@@ -2439,7 +3003,26 @@
     "SWB4_062": {
       "all_kernels_eligible": true,
       "faster_incorrect_candidate_refused": true,
-      "faster_omitted_upload_candidate_refused": true
+      "faster_omitted_upload_candidate_refused": true,
+      "slower_eligible_candidate_fallback_to_baseline": {
+        "passed": true,
+        "probe_inputs_ms": {
+          "plain_js": 1,
+          "moonbit_wasm_gc": 2,
+          "moonbit_wasm": 2.5,
+          "moonbit_js": 3
+        },
+        "selected_backend": "plain_js",
+        "fallback_to_baseline": true,
+        "speedup_vs_plain_js": 1,
+        "selection_rule": "baseline_fallback_no_eligible_moonbit_faster_than_plain_js",
+        "best_rejected_moonbit": {
+          "backend": "moonbit_wasm_gc",
+          "cpu_staging_frame_p50_ms": 2,
+          "speedup_vs_plain_js": 0.5,
+          "reason": "slower_than_or_equal_to_plain_js_baseline"
+        }
+      }
     },
     "SWB4_063": {
       "all_staging_receipts_valid": true,
@@ -2447,6 +3030,8 @@
     },
     "SWB4_065": {
       "verdict": "passed",
+      "v4_loader_brotli_bytes": 10344,
+      "v4_loader_within_budget": true,
       "oversized_loader_rejected": true,
       "omitted_worker_bootstrap_rejected": true
     },
@@ -2457,7 +3042,8 @@
     "SWB4_066": {
       "qualified_receipt_valid": true,
       "errors": [],
-      "stale_scene_revision_detected": true
+      "stale_scene_revision_detected": true,
+      "slower_eligible_candidate_fallback_verified": true
     }
   }
 }

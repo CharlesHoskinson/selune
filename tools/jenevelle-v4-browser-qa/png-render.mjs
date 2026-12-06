@@ -1,8 +1,10 @@
-// Pure Node deterministic 960x540 PNG checkpoint renderer (zero native deps).
-// Generates real raster PNG static keyframe previews for D1 no-JS, D4 static
-// fallback, Read contact sheets, and Persuade showcase entry.
+// Pure Node deterministic 960x540 PNG checkpoint renderer driven by REAL
+// compiled MoonBit `v4_gltf` + `v4_scene` evaluation of `asymmetric_rig.glb`
+// at rational frames 0/24, 6/24, 12/24, 18/24, 24/24.
 
+import fs from "node:fs";
 import zlib from "node:zlib";
+import { REAL_GLB_PATH, loadMoonBitBridge } from "./common.mjs";
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -44,8 +46,8 @@ function encodeRgbaPng(width, height, rgba) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
+  ihdr[8] = 8;
+  ihdr[9] = 6;
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -59,28 +61,65 @@ function encodeRgbaPng(width, height, rgba) {
   ]);
 }
 
-function drawPixel(rgba, w, h, x, y, r, g, b) {
-  const ix = Math.round(x);
-  const iy = Math.round(y);
-  if (ix < 0 || ix >= w || iy < 0 || iy >= h) return;
-  const idx = (iy * w + ix) * 4;
-  rgba[idx] = r;
-  rgba[idx + 1] = g;
-  rgba[idx + 2] = b;
-  rgba[idx + 3] = 255;
+// Perspective camera looking from (1.9, 1.5, 3.2) at (-0.15, 0.72, 0.0) in glTF Y-up space
+function projectGltfPoint(x, y, z, w, h) {
+  const eye = [1.9, 1.45, 3.15];
+  const tgt = [-0.12, 0.72, -0.05];
+  const fx = tgt[0] - eye[0];
+  const fy = tgt[1] - eye[1];
+  const fz = tgt[2] - eye[2];
+  const fl = Math.hypot(fx, fy, fz);
+  const f = [fx / fl, fy / fl, fz / fl];
+  // right = normalize(cross(f, up(0,1,0)))
+  const rx = -f[2];
+  const ry = 0;
+  const rz = f[0];
+  const rl = Math.hypot(rx, ry, rz);
+  const r = [rx / rl, ry / rl, rz / rl];
+  // up = cross(r, f)
+  const u = [
+    r[1] * f[2] - r[2] * f[1],
+    r[2] * f[0] - r[0] * f[2],
+    r[0] * f[1] - r[1] * f[0],
+  ];
+  const dx = x - eye[0];
+  const dy = y - eye[1];
+  const dz = z - eye[2];
+  const cx = dx * r[0] + dy * r[1] + dz * r[2];
+  const cy = dx * u[0] + dy * u[1] + dz * u[2];
+  const cz = dx * f[0] + dy * f[1] + dz * f[2];
+  const fov = 1.0 / Math.tan((38 * Math.PI) / 360);
+  const aspect = w / h;
+  const ndcX = (cx * fov) / (aspect * Math.max(0.1, cz));
+  const ndcY = (cy * fov) / Math.max(0.1, cz);
+  return [(ndcX * 0.5 + 0.5) * w, (0.5 - ndcY * 0.5) * h, cz];
 }
 
-function drawThickLine(rgba, w, h, x0, y0, x1, y1, thickness, col) {
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  const steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
-  const half = Math.floor(thickness / 2);
-  for (let s = 0; s <= steps; s += 1) {
-    const px = x0 + (dx * s) / steps;
-    const py = y0 + (dy * s) / steps;
-    for (let ox = -half; ox <= half; ox += 1) {
-      for (let oy = -half; oy <= half; oy += 1) {
-        drawPixel(rgba, w, h, px + ox, py + oy, col[0], col[1], col[2]);
+function fillTriangleZ(rgba, zbuf, w, h, p0, p1, p2, col) {
+  const minX = Math.max(0, Math.floor(Math.min(p0[0], p1[0], p2[0])));
+  const maxX = Math.min(w - 1, Math.ceil(Math.max(p0[0], p1[0], p2[0])));
+  const minY = Math.max(0, Math.floor(Math.min(p0[1], p1[1], p2[1])));
+  const maxY = Math.min(h - 1, Math.ceil(Math.max(p0[1], p1[1], p2[1])));
+  const area = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p2[0] - p0[0]) * (p1[1] - p0[1]);
+  if (Math.abs(area) < 1e-4) return;
+  for (let y = minY; y <= maxY; y += 1) {
+    for (let x = minX; x <= maxX; x += 1) {
+      const px = x + 0.5;
+      const py = y + 0.5;
+      const w0 = ((p1[0] - px) * (p2[1] - py) - (p2[0] - px) * (p1[1] - py)) / area;
+      const w1 = ((p2[0] - px) * (p0[1] - py) - (p0[0] - px) * (p2[1] - py)) / area;
+      const w2 = 1.0 - w0 - w1;
+      if (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4) {
+        const z = w0 * p0[2] + w1 * p1[2] + w2 * p2[2];
+        const idx = y * w + x;
+        if (z < zbuf[idx]) {
+          zbuf[idx] = z;
+          const o = idx * 4;
+          rgba[o] = col[0];
+          rgba[o + 1] = col[1];
+          rgba[o + 2] = col[2];
+          rgba[o + 3] = 255;
+        }
       }
     }
   }
@@ -91,24 +130,60 @@ function drawDisc(rgba, w, h, cx, cy, rad, col) {
   for (let dy = -rad; dy <= rad; dy += 1) {
     for (let dx = -rad; dx <= rad; dx += 1) {
       if (dx * dx + dy * dy <= r2) {
-        drawPixel(rgba, w, h, cx + dx, cy + dy, col[0], col[1], col[2]);
+        const ix = Math.round(cx + dx);
+        const iy = Math.round(cy + dy);
+        if (ix >= 0 && ix < w && iy >= 0 && iy < h) {
+          const o = (iy * w + ix) * 4;
+          rgba[o] = col[0];
+          rgba[o + 1] = col[1];
+          rgba[o + 2] = col[2];
+          rgba[o + 3] = 255;
+        }
       }
     }
   }
 }
 
-const PNG_CACHE = new Map();
-
-export function renderCheckpointPng(checkpointIndex) {
-  const idx = Math.max(0, Math.min(4, Number(checkpointIndex) || 0));
-  if (PNG_CACHE.has(idx)) {
-    return PNG_CACHE.get(idx);
+function drawLine(rgba, w, h, x0, y0, x1, y1, col) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
+  for (let s = 0; s <= steps; s += 1) {
+    const ix = Math.round(x0 + (dx * s) / steps);
+    const iy = Math.round(y0 + (dy * s) / steps);
+    if (ix >= 0 && ix < w && iy >= 0 && iy < h) {
+      const o = (iy * w + ix) * 4;
+      rgba[o] = col[0];
+      rgba[o + 1] = col[1];
+      rgba[o + 2] = col[2];
+      rgba[o + 3] = 255;
+    }
   }
+}
+
+const PNG_CACHE = new Map();
+let cachedGlbB64 = null;
+
+export async function renderCheckpointPng(checkpointIndex) {
+  const idx = Math.max(0, Math.min(4, Number(checkpointIndex) || 0));
+  if (PNG_CACHE.has(idx)) return PNG_CACHE.get(idx);
+
+  const bridge = await loadMoonBitBridge();
+  if (!cachedGlbB64) {
+    cachedGlbB64 = fs.readFileSync(REAL_GLB_PATH).toString("base64");
+  }
+  const frameNum = idx * 6; // 0, 6, 12, 18, 24 at 24fps
+  const evalRes = JSON.parse(
+    bridge.v4_glb_admit_and_evaluate(cachedGlbB64, "", "walk_cycle_01", frameNum, 24, 1),
+  );
+
   const w = 960;
   const h = 540;
   const rgba = Buffer.alloc(w * h * 4);
+  const zbuf = new Float32Array(w * h);
+  zbuf.fill(1e9);
 
-  // Astral Midnight deep viewport canvas (#050811 -> #0B1222 subtle vertical gradient)
+  // Astral Midnight deep viewport canvas (#050811 -> #0B1222)
   for (let y = 0; y < h; y += 1) {
     const t = y / h;
     const r = Math.round(5 + t * 6);
@@ -123,121 +198,54 @@ export function renderCheckpointPng(checkpointIndex) {
     }
   }
 
-  const phase = (idx / 4) * Math.PI * 2;
-  const stride = Math.sin(phase) * 72;
-  const oppStride = Math.sin(phase + Math.PI) * 72;
-  const bob = Math.abs(Math.cos(phase)) * 16;
-
-  const cx = w * 0.5;
-  const cy = h * 0.52;
-  const moonglow = [56, 232, 198];
-  const silverfire = [56, 189, 248];
-  const amethyst = [183, 156, 255];
+  // Subtle ground calibration plane at y=0
   const gridCol = [42, 62, 99];
-  const outlineCol = [116, 142, 181];
-
-  // Ground perspective reference plane
-  const groundY = h * 0.82;
-  for (let i = -5; i <= 5; i += 1) {
-    drawThickLine(
-      rgba,
-      w,
-      h,
-      cx + i * 48,
-      groundY - 40,
-      cx + i * 92,
-      groundY + 55,
-      1,
-      gridCol,
-    );
-  }
-  for (let j = 0; j <= 4; j += 1) {
-    const gy = groundY - 40 + j * 23;
-    drawThickLine(rgba, w, h, cx - 320, gy, cx + 320, gy, 1, gridCol);
+  for (let g = -3; g <= 3; g += 1) {
+    const a = projectGltfPoint(g * 0.5, 0, -1.5, w, h);
+    const b = projectGltfPoint(g * 0.5, 0, 1.5, w, h);
+    drawLine(rgba, w, h, a[0], a[1], b[0], b[1], gridCol);
+    const c = projectGltfPoint(-1.5, 0, g * 0.5, w, h);
+    const d = projectGltfPoint(1.5, 0, g * 0.5, w, h);
+    drawLine(rgba, w, h, c[0], c[1], d[0], d[1], gridCol);
   }
 
-  // Dual astrolabe calibration rings
-  const segs = 96;
-  for (let i = 0; i < segs; i += 1) {
-    const a0 = (i / segs) * Math.PI * 2 + phase * 0.25;
-    const a1 = ((i + 1) / segs) * Math.PI * 2 + phase * 0.25;
-    drawThickLine(
-      rgba,
-      w,
-      h,
-      cx + Math.cos(a0) * 290,
-      cy + Math.sin(a0) * 110,
-      cx + Math.cos(a1) * 290,
-      cy + Math.sin(a1) * 110,
-      2,
-      silverfire,
-    );
-    drawThickLine(
-      rgba,
-      w,
-      h,
-      cx + Math.cos(a0) * 210,
-      cy + Math.sin(a0) * 185,
-      cx + Math.cos(a1) * 210,
-      cy + Math.sin(a1) * 185,
-      2,
-      amethyst,
-    );
+  // Rasterize REAL MoonBit-skinned GLB triangles with directional lighting
+  if (evalRes.ok && Array.isArray(evalRes.positions) && Array.isArray(evalRes.indices)) {
+    const pos = evalRes.positions;
+    const nrm = evalRes.normals;
+    const col = evalRes.colors;
+    const indices = evalRes.indices;
+    const lx = 0.45;
+    const ly = 0.78;
+    const lz = 0.43;
+    for (let t = 0; t + 2 < indices.length; t += 3) {
+      const i0 = indices[t];
+      const i1 = indices[t + 1];
+      const i2 = indices[t + 2];
+      const p0 = projectGltfPoint(pos[i0 * 3], pos[i0 * 3 + 1], pos[i0 * 3 + 2], w, h);
+      const p1 = projectGltfPoint(pos[i1 * 3], pos[i1 * 3 + 1], pos[i1 * 3 + 2], w, h);
+      const p2 = projectGltfPoint(pos[i2 * 3], pos[i2 * 3 + 1], pos[i2 * 3 + 2], w, h);
+      const ndl = Math.max(0.28, Math.abs(nrm[i0 * 3] * lx + nrm[i0 * 3 + 1] * ly + nrm[i0 * 3 + 2] * lz));
+      const shade = [
+        Math.min(255, Math.round(col[i0 * 3] * 255 * ndl)),
+        Math.min(255, Math.round(col[i0 * 3 + 1] * 255 * ndl)),
+        Math.min(255, Math.round(col[i0 * 3 + 2] * 255 * ndl)),
+      ];
+      fillTriangleZ(rgba, zbuf, w, h, p0, p1, p2, shade);
+    }
+
+    // Draw real joint markers
+    const moonglow = [56, 232, 198];
+    for (const j of evalRes.joints || []) {
+      const pj = projectGltfPoint(j.gltf_pos[0], j.gltf_pos[1], j.gltf_pos[2], w, h);
+      drawDisc(rgba, w, h, pj[0], pj[1], 5, moonglow);
+    }
   }
 
-  // Articulated 3D-projected Astralis rig joints
-  const pelvis = [cx, cy + 12 - bob];
-  const spine1 = [cx, cy - 38 - bob];
-  const spine2 = [cx, cy - 92 - bob];
-  const head = [cx, cy - 142 - bob];
-  const shL = [cx - 58, cy - 84 - bob];
-  const shR = [cx + 58, cy - 84 - bob];
-  const elL = [cx - 88, cy - 28 - bob + oppStride * 0.25];
-  const elR = [cx + 88, cy - 28 - bob + stride * 0.25];
-  const haL = [cx - 102, cy + 20 - bob + oppStride * 0.45];
-  const haR = [cx + 102, cy + 20 - bob + stride * 0.45];
-  const hipL = [cx - 34, cy + 20 - bob];
-  const hipR = [cx + 34, cy + 20 - bob];
-  const knL = [cx - 40 + stride * 0.3, cy + 92 - bob * 0.4];
-  const knR = [cx + 40 + oppStride * 0.3, cy + 92 - bob * 0.4];
-  const ftL = [cx - 44 + stride * 0.55, groundY - 4];
-  const ftR = [cx + 44 + oppStride * 0.55, groundY - 4];
-
-  const bones = [
-    [pelvis, spine1, moonglow],
-    [spine1, spine2, moonglow],
-    [spine2, head, moonglow],
-    [spine2, shL, silverfire],
-    [spine2, shR, silverfire],
-    [shL, elL, silverfire],
-    [elL, haL, silverfire],
-    [shR, elR, silverfire],
-    [elR, haR, silverfire],
-    [pelvis, hipL, silverfire],
-    [pelvis, hipR, silverfire],
-    [hipL, knL, moonglow],
-    [knL, ftL, moonglow],
-    [hipR, knR, moonglow],
-    [knR, ftR, moonglow],
-  ];
-  for (const [a, b, col] of bones) {
-    drawThickLine(rgba, w, h, a[0], a[1], b[0], b[1], 4, col);
-  }
-
-  // Highlight active selected bone (spine_02) and joint nodes
-  const joints = [pelvis, spine1, spine2, head, shL, shR, elL, elR, haL, haR, hipL, hipR, knL, knR, ftL, ftR];
-  for (const j of joints) {
-    drawDisc(rgba, w, h, j[0], j[1], 6, outlineCol);
-    drawDisc(rgba, w, h, j[0], j[1], 3, [240, 245, 252]);
-  }
-  drawDisc(rgba, w, h, spine2[0], spine2[1], 10, moonglow);
-  drawDisc(rgba, w, h, spine2[0], spine2[1], 5, [4, 38, 31]);
-
-  // 5 checkpoint timeline indicator dots along bottom frame margin (deterministic K0..K4 marker)
+  // 5 checkpoint timeline dots at bottom margin
+  const moonglow = [56, 232, 198];
   for (let k = 0; k < 5; k += 1) {
-    const kx = 48 + k * 28;
-    const ky = h - 26;
-    drawDisc(rgba, w, h, kx, ky, 6, k === idx ? moonglow : gridCol);
+    drawDisc(rgba, w, h, 48 + k * 28, h - 24, 6, k === idx ? moonglow : gridCol);
   }
 
   const png = encodeRgbaPng(w, h, rgba);

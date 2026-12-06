@@ -5,7 +5,7 @@
 - **Frozen Paths:** `held_out_tests`, `openspec/changes/selune-web`, `openspec/changes/selune-web-v2`, `openspec/changes/selune-web-v3`, `libs/jenevelle/src`, `libs/jenevelle/net`, `libs/jenevelle/query`, `libs/jenevelle/idb`, `libs/jenevelle/canvas`, `libs/jenevelle/webgl2`, `libs/jenevelle/webaudio`, `libs/jenevelle/opfs`, `libs/jenevelle/worker`, `libs/jenevelle/proofs`
 - **Host Budget:** RAM free 82240 MiB, disk free 238 GiB, cap 5120 MiB per worker cell (2048 MiB coordinator, 2048 MiB warden; sum 55296 MiB <= 61680 MiB 75% ceiling)
 - **Standing Rules:** Enforce `tokenoptimizer`, `/home/charl/code/selune/skills/moonbit/SKILL.md` (OR-02), 4-skill Warden enforcement (`formal methods`, `spec`, `moonbit`, `coordinator`; OR-03), `<= 2 idle` workers while work is unblocked, `5-minute heartbeat` cron loop, `30-minute hang` recovery, zero Python in MoonBit repos, exact 10-value verdict vocabulary, and L0-L3 non-upgradable evidence lattice.
-- **Gameplan JSON SHA-256:** a988b21648e325a45c2ce3dd673c1f104686e6b27e2d8394f8056bb2e4f80727
+- **Gameplan JSON SHA-256:** 1bdb4d0e4afc21d2c3cc9d17b70e744283b52e1cf06b7799897cbd81c6e8fe91
 
 ## 1. Spec-to-Cell Coverage Matrix
 
@@ -31,11 +31,11 @@
 | worker-01 | worker | `libs/jenevelle/v4_bench`, `openspec/changes/jenevelle-v4/checks/acceptance/runtime-performance` | 5120 | active | V4-N01-BENCH |
 | worker-02 | worker | `libs/jenevelle/v4_scene`, `openspec/changes/jenevelle-v4/checks/acceptance/scene-and-animation-runtime` | 5120 | idle | Queued on V4-N01-BENCH |
 | worker-03 | worker | `libs/jenevelle/v4_render`, `openspec/changes/jenevelle-v4/checks/acceptance/frame-staging-and-render-backends` | 5120 | idle | Queued on V4-N01-BENCH |
-| worker-04 | worker | `spec/jenevelle_v4`, `libs/jenevelle/v4_proofs`, `openspec/changes/jenevelle-v4/obligations_v4.mars`, `spec/JenevelleV4Kernels.lean` | 5120 | active | V4-N04-FORMAL-INIT |
+| worker-04 | worker | `spec/jenevelle_v4`, `libs/jenevelle/v4_proofs`, `openspec/changes/jenevelle-v4/obligations_v4.mars`, `spec/JenevelleV4Kernels.lean`, `spec/jenevelle_v4_model_proofs.lean`, `spec/lakefile.toml`, `spec/ProofAudit.lean` | 5120 | active | R2-N04-FORMAL |
 | worker-05 | worker | `libs/jenevelle/v4_gltf`, `openspec/changes/jenevelle-v4/checks/acceptance/runtime-asset-loading` | 5120 | active | V4-N05-GLTF |
 | worker-06 | worker | `skills/jenevelle-v4`, `openspec/changes/jenevelle-v4/checks/acceptance/animator-skill-library` | 5120 | active | V4-N06-SKILLS |
 | worker-07 | worker | `libs/jenevelle/v4_review`, `tools/jenevelle-v4-review`, `openspec/changes/jenevelle-v4/checks/acceptance/motion-review-and-capture` | 5120 | active | V4-N07-REVIEW |
-| worker-08 | worker | `tools/jenevelle-v4-blender/jobs`, `openspec/changes/jenevelle-v4/checks/acceptance/blender-authoring-jobs` | 5120 | active | V4-N08-BLENDER |
+| worker-08 | worker | `tools/jenevelle-v4-blender/jobs`, `openspec/changes/jenevelle-v4/checks/acceptance/blender-authoring-jobs`, `openspec/changes/jenevelle-v4/design.md` | 5120 | active | R2-N08-PROFILE |
 | worker-09 | worker | `tools/jenevelle-v4-blender/export`, `libs/jenevelle/v4_publish`, `openspec/changes/jenevelle-v4/checks/acceptance/gltf-export-and-validation`, `openspec/changes/jenevelle-v4/checks/acceptance/asset-publication-and-round-trip` | 5120 | active | V4-N09-PUBLISH |
 | worker-10 | worker | `libs/jenevelle/v4_browser`, `tools/jenevelle-v4-browser-qa`, `target/visual-qa` | 5120 | active | V4-N10-BROWSER |
 

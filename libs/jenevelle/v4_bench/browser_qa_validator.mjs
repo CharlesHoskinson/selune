@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * Jenevelle v4 Browser QA Receipt Validator for SWB4-064 (CDP trace) and
- * SWB4-068 (Browser Review Matrix D1-D5 / P1-P3).
+ * SWB4-068 (Browser Review Matrix D1-D5 / P1-P3 / WEBGPU).
  *
- * Validates N10's canonical schemas (`jenevelle-v4-cdp-trace/1` and
- * `jenevelle-v4-browser-matrix/1`), verifies on-disk capture SHA-256 digests,
- * and enforces positive + independent negative controls for both requirements.
+ * Validates N10's canonical schema/2 outputs (`jenevelle-v4-cdp-trace/2` and
+ * `jenevelle-v4-browser-matrix/2`), verifies real MoonBit WasmGC instantiation,
+ * real GLB decode, WEBGPU + /neg/* mutants, on-disk PNG SHA-256 digests, and
+ * enforces positive + independent negative controls for both requirements.
  */
 
 import fs from "node:fs";
@@ -15,19 +16,29 @@ function sha256File(p) {
   return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
 }
 
+function isSha256Hex(v) {
+  return typeof v === "string" && /^[0-9a-f]{64}$/i.test(v);
+}
+
 function validateSwb4064Trace(doc) {
   const errors = [];
   if (!doc || typeof doc !== "object") {
     return { ok: false, errors: ["Trace receipt is null or not an object"] };
   }
-  if (doc.schema !== "jenevelle-v4-cdp-trace/1") {
-    errors.push(`Unexpected schema: ${doc.schema}`);
+  if (doc.schema !== "jenevelle-v4-cdp-trace/2") {
+    errors.push(`Unexpected schema (expected jenevelle-v4-cdp-trace/2): ${doc.schema}`);
   }
   if (doc.verdict !== "passed") {
     errors.push(`Top-level trace verdict is not passed: ${doc.verdict}`);
   }
-  if (!doc.revision_sha256 || !/^[0-9a-f]{64}$/i.test(String(doc.revision_sha256))) {
+  if (!isSha256Hex(doc.revision_sha256)) {
     errors.push("Missing valid 64-hex revision_sha256");
+  }
+  if (!isSha256Hex(doc.real_glb_sha256)) {
+    errors.push("Missing valid 64-hex real_glb_sha256");
+  }
+  if (!isSha256Hex(doc.wasm_runtime_sha256)) {
+    errors.push("Missing valid 64-hex wasm_runtime_sha256");
   }
   if (!doc.browser || !doc.browser.name || !doc.browser.version) {
     errors.push("Missing browser provenance");
@@ -97,10 +108,30 @@ function validateSwb4064Trace(doc) {
       if (!(typeof r.paint?.lcp_ms === "number" && r.paint.lcp_ms > 0)) {
         errors.push(`${key}.runs[${idx}]: missing paint.lcp_ms marker`);
       }
-      for (const mark of ["first_html_paint", "controls_hydrated", "glb_decoded", "scene_activated"]) {
+      for (const mark of ["first_html_paint", "controls_hydrated", "module_instantiated", "glb_decoded", "scene_activated"]) {
         if (typeof r.startup_marks?.[mark] !== "number") {
           errors.push(`${key}.runs[${idx}]: missing startup_marks.${mark}`);
         }
+      }
+      // Verify real MoonBit WasmGC runtime instantiation
+      if (r.wasm_runtime?.instantiated !== true) {
+        errors.push(`${key}.runs[${idx}]: real WasmGC module was not instantiated`);
+      }
+      if (!(typeof r.wasm_runtime?.slabCapacityBytes === "number" && r.wasm_runtime.slabCapacityBytes >= 4194304)) {
+        errors.push(`${key}.runs[${idx}]: invalid WasmGC staging slab capacity (${r.wasm_runtime?.slabCapacityBytes})`);
+      }
+      // Verify real GLB decode
+      if (r.decoded_glb?.ok !== true) {
+        errors.push(`${key}.runs[${idx}]: real GLB decode did not succeed`);
+      }
+      if (r.decoded_glb?.glbSha256 !== doc.real_glb_sha256) {
+        errors.push(`${key}.runs[${idx}]: decoded GLB sha256 mismatch (${r.decoded_glb?.glbSha256} != ${doc.real_glb_sha256})`);
+      }
+      if (!(r.decoded_glb?.vertexCount > 0 && r.decoded_glb?.triangleCount > 0)) {
+        errors.push(`${key}.runs[${idx}]: decoded GLB reported zero geometry`);
+      }
+      if (r.decoded_glb?.singleBatchEnvelopeValid !== true) {
+        errors.push(`${key}.runs[${idx}]: decoded GLB singleBatchEnvelopeValid is not true`);
       }
       if (!((r.playback?.frames_captured ?? 0) >= 60)) {
         errors.push(`${key}.runs[${idx}]: fewer than 60 playback frames (${r.playback?.frames_captured})`);
@@ -127,29 +158,34 @@ function validateSwb4068Matrix(doc, { verifyScreenshotFiles = true } = {}) {
   if (!doc || typeof doc !== "object") {
     return { ok: false, errors: ["Review matrix receipt is null or not an object"] };
   }
-  if (doc.schema !== "jenevelle-v4-browser-matrix/1") {
-    errors.push(`Unexpected schema: ${doc.schema}`);
+  if (doc.schema !== "jenevelle-v4-browser-matrix/2") {
+    errors.push(`Unexpected schema (expected jenevelle-v4-browser-matrix/2): ${doc.schema}`);
   }
   if (doc.verdict !== "passed") {
     errors.push(`Top-level matrix verdict is not passed: ${doc.verdict}`);
   }
-  const totals = doc.totals || {};
-  if (!(totals.executed > 0 && totals.passed === totals.executed && totals.failed === 0)) {
-    errors.push(`Invalid totals: ${JSON.stringify(totals)}`);
+  if (!isSha256Hex(doc.revision_sha256) || !isSha256Hex(doc.real_glb_sha256) || !isSha256Hex(doc.wasm_runtime_sha256)) {
+    errors.push("Missing valid 64-hex revision_sha256 / real_glb_sha256 / wasm_runtime_sha256");
   }
-  if (doc.coverage_audit?.positive_all_d1_d5_p1_p3?.ok !== true) {
-    errors.push("coverage_audit.positive_all_d1_d5_p1_p3 is not ok");
+  const totals = doc.totals || {};
+  if (!(totals.executed >= 156 && totals.passed === totals.executed && totals.failed === 0)) {
+    errors.push(`Invalid totals (expected >=156/156 passed, 0 failed): ${JSON.stringify(totals)}`);
+  }
+  if (doc.coverage_audit?.positive_all_d1_d5_p1_p3_webgpu?.ok !== true) {
+    errors.push("coverage_audit.positive_all_d1_d5_p1_p3_webgpu is not ok");
   }
   if (doc.coverage_audit?.negative_omitted_p2_detected?.verdict !== "passed") {
     errors.push("Embedded SWB4-068 negative control did not pass");
   }
 
-  // Browser coverage: Chromium, Firefox, WebKit, Brave
+  // Browser coverage: Chromium, Firefox, WebKit, Brave + WEBGPU probe
   const browserEntries = Array.isArray(doc.browsers) ? doc.browsers : [];
   for (const reqB of ["brave", "chromium", "firefox", "webkit"]) {
     const b = browserEntries.find((x) => String(x.browser || "").toLowerCase() === reqB);
     if (!b || b.available !== true || b.verdict !== "passed" || b.failed !== 0 || !(b.passed > 0)) {
       errors.push(`Missing or failing browser coverage for ${reqB}`);
+    } else if (b.webgpu_path_verified_via_adapter_probe !== true) {
+      errors.push(`Browser ${reqB}: webgpu_path_verified_via_adapter_probe is not true`);
     }
   }
 
@@ -167,8 +203,8 @@ function validateSwb4068Matrix(doc, { verifyScreenshotFiles = true } = {}) {
     errors.push(`Both dark (midnight) and light (vellum) themes required; found ${JSON.stringify([...themes])}`);
   }
 
-  // Prescribed cases D1..D5 and P1..P3 across all 4 browsers
-  const requiredCases = ["D1", "D2", "D3", "D4", "D5", "P1", "P2", "P3"];
+  // Prescribed cases D1..D5, P1..P3, and WEBGPU across all 4 browsers
+  const requiredCases = ["D1", "D2", "D3", "D4", "D5", "P1", "P2", "P3", "WEBGPU"];
   for (const cid of requiredCases) {
     const matching = cases.filter((c) => c.case_id === cid);
     if (matching.length === 0) {
@@ -190,13 +226,39 @@ function validateSwb4068Matrix(doc, { verifyScreenshotFiles = true } = {}) {
       if (obsKeys.length === 0) {
         errors.push(`Case ${cid} (${c.browser}/${c.theme}/${c.viewport}): screenshot-only review without observable interaction results`);
       }
+      if (cid === "WEBGPU") {
+        if (obs?.webgpuActive?.backend !== "webgpu" || obs?.webgpuActive?.decodedGlbOk !== true) {
+          errors.push(`WEBGPU (${c.browser}): webgpuActive backend/GLB verification failed`);
+        }
+        if (obs?.afterDeviceLoss?.backend !== "webgl2") {
+          errors.push(`WEBGPU (${c.browser}): device-loss fallback to webgl2 not observed`);
+        }
+      }
+      if (cid === "D1") {
+        const neg = c.negative_controls?.client_only_shell_rejected;
+        if (!neg || neg.verdict !== "passed" || neg.route !== "/neg/client-only") {
+          errors.push(`D1 (${c.browser}/${c.theme}): missing real /neg/client-only negative control`);
+        }
+      }
+      if (cid === "D5") {
+        const neg = c.negative_controls?.stale_ticket_and_real_malformed_glb_refused;
+        if (
+          !neg ||
+          neg.verdict !== "passed" ||
+          neg.malformed_refusal_code !== "MALFORMED_REQUIRED_EXT" ||
+          neg.stale_ticket_code !== "STALE_HOT_RELOAD_TICKET" ||
+          neg.digest_mismatch_code !== "DIGEST_MISMATCH"
+        ) {
+          errors.push(`D5 (${c.browser}/${c.theme}): missing real malformed GLB / stale ticket / digest mismatch negative controls`);
+        }
+      }
     }
   }
 
   // Verify captured PNG artifacts exist and match SHA-256 digests
   const screenshots = Array.isArray(doc.screenshots) ? doc.screenshots : [];
-  if (screenshots.length === 0) {
-    errors.push("No inspected screenshot captures cited");
+  if (screenshots.length < 39) {
+    errors.push(`Expected >= 39 inspected screenshot captures (got ${screenshots.length})`);
   } else if (verifyScreenshotFiles) {
     for (const s of screenshots) {
       if (!s.path || !fs.existsSync(s.path)) {
@@ -230,7 +292,7 @@ function main() {
   if (req === "SWB4-064") {
     const pos = validateSwb4064Trace(doc);
 
-    // Independent negative control 1: strip paint markers (fcp_ms / lcp_ms)
+    // Independent negative control 1: strip paint markers (fcp_ms)
     const negNoPaint = structuredClone(doc);
     const dk = Object.keys(negNoPaint.profiles || {})[0];
     if (dk) {
@@ -248,20 +310,35 @@ function main() {
     }
     const ncClip = validateSwb4064Trace(negNoClip);
 
-    const ok = pos.ok && !ncPaint.ok && !ncClip.ok;
+    // Independent negative control 3: WasmGC not instantiated
+    const negNoWasm = structuredClone(doc);
+    if (dk && negNoWasm.profiles[dk].runs?.[0]?.wasm_runtime) {
+      negNoWasm.profiles[dk].runs[0].wasm_runtime.instantiated = false;
+    }
+    const ncWasm = validateSwb4064Trace(negNoWasm);
+
+    // Independent negative control 4: GLB decode failed
+    const negNoGlb = structuredClone(doc);
+    if (dk && negNoGlb.profiles[dk].runs?.[0]?.decoded_glb) {
+      negNoGlb.profiles[dk].runs[0].decoded_glb.ok = false;
+    }
+    const ncGlb = validateSwb4064Trace(negNoGlb);
+
+    const ok = pos.ok && !ncPaint.ok && !ncClip.ok && !ncWasm.ok && !ncGlb.ok;
     console.log(
       JSON.stringify(
         {
           requirement: req,
+          schema: doc.schema,
           receipt_path: receiptPath,
           receipt_sha256: sha256File(receiptPath),
           verdict: ok ? "passed" : "failed",
           positive: pos,
           negative_controls: {
             missing_paint_marker_rejected: !ncPaint.ok,
-            missing_paint_errors: ncPaint.errors,
             missing_clip_switch_rejected: !ncClip.ok,
-            missing_clip_switch_errors: ncClip.errors,
+            uninstantiated_wasm_rejected: !ncWasm.ok,
+            failed_glb_decode_rejected: !ncGlb.ok,
           },
         },
         null,
@@ -290,11 +367,17 @@ function main() {
     negNoBrave.browsers = (negNoBrave.browsers || []).filter((b) => b.browser !== "brave");
     const ncNoBrave = validateSwb4068Matrix(negNoBrave, { verifyScreenshotFiles: false });
 
-    const ok = pos.ok && !ncScreenshotOnly.ok && !ncNoPhone.ok && !ncNoBrave.ok;
+    // Independent negative control 4: omit WEBGPU case
+    const negNoWebGpu = structuredClone(doc);
+    negNoWebGpu.cases = (negNoWebGpu.cases || []).filter((c) => c.case_id !== "WEBGPU");
+    const ncNoWebGpu = validateSwb4068Matrix(negNoWebGpu, { verifyScreenshotFiles: false });
+
+    const ok = pos.ok && !ncScreenshotOnly.ok && !ncNoPhone.ok && !ncNoBrave.ok && !ncNoWebGpu.ok;
     console.log(
       JSON.stringify(
         {
           requirement: req,
+          schema: doc.schema,
           receipt_path: receiptPath,
           receipt_sha256: sha256File(receiptPath),
           verdict: ok ? "passed" : "failed",
@@ -306,6 +389,7 @@ function main() {
             screenshot_only_rejected: !ncScreenshotOnly.ok,
             omitted_phone_case_rejected: !ncNoPhone.ok,
             omitted_browser_rejected: !ncNoBrave.ok,
+            omitted_webgpu_case_rejected: !ncNoWebGpu.ok,
           },
         },
         null,

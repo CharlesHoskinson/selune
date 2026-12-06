@@ -18,12 +18,16 @@ import {
   sha256Buffer,
   validateGlbBuffer,
 } from './validate_glb.mjs';
+import { ensureCompiledBridge } from './durable_fs_store.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '../../..');
 const BLENDER_BIN = '/home/charl/.local/bin/blender';
 const FIXTURE_PY = path.join(__dirname, 'blender_export_fixture.py');
 const VALIDATE_JS = path.join(__dirname, 'validate_glb.mjs');
 const PROFILE_JSON = path.join(__dirname, 'export-profile.json');
+const BRIDGE_TARGET_DIR = '/home/charl/.cache/ai-scratch/v4-check-gltf-export-and-validation-bridge';
+const N08_ASYM_GLB = path.join(REPO_ROOT, 'tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb');
 
 const CORE_PROFILE = {
   id: 'jenevelle-v4-core-1.0',
@@ -516,6 +520,104 @@ async function ensureCoreFixture(workDir) {
   return { oracle, preBuf, preVal, finalBuf, finalJson, postVal, reimp, preGlbPath, finalGlbPath };
 }
 
+/**
+ * Builds a Khronos-valid EXT_meshopt_compression GLB over the ACTUAL Blender 5.3.0
+ * core_final.glb mesh vertex bufferViews using compiled MoonBit v4_gltf's encoder,
+ * so the real optimized Blender mesh bytes traverse compiled v4_gltf.admit_published_glb
+ * and compare bit-exact against the core reference decoded by v4_gltf.
+ */
+function buildAuditedMeshoptGlbFromCore(coreGlbBuf, bridgeMod) {
+  const { json, bin } = parseGlb(coreGlbBuf);
+  const outJson = structuredClone(json);
+  const bvs = outJson.bufferViews || [];
+  const accessors = outJson.accessors || [];
+  const meshes = outJson.meshes || [];
+
+  // Identify uncompressed mesh vertex attribute bufferViews (4-byte-aligned stride)
+  const vertexBvInfo = new Map();
+  for (const mesh of meshes) {
+    for (const prim of mesh.primitives || []) {
+      for (const [attrName, accIdx] of Object.entries(prim.attributes || {})) {
+        const acc = accessors[accIdx];
+        if (!acc || acc.bufferView === undefined) continue;
+        const bvIdx = acc.bufferView;
+        if (vertexBvInfo.has(bvIdx)) continue;
+        const bv = bvs[bvIdx];
+        const compSize = acc.componentType === 5126 ? 4 : acc.componentType === 5123 ? 2 : 1;
+        const compCount = acc.type === 'VEC4' ? 4 : acc.type === 'VEC3' ? 3 : acc.type === 'VEC2' ? 2 : 1;
+        const stride = bv.byteStride || compSize * compCount;
+        if (stride > 0 && stride % 4 === 0 && bv.byteLength === acc.count * stride && (acc.byteOffset || 0) === 0) {
+          vertexBvInfo.set(bvIdx, { count: acc.count, stride, attrName });
+        }
+      }
+    }
+  }
+
+  // Rebuild BIN chunk: keep buffer 0 as the real packed binary chunk; compressed views reference buffer 0
+  const chunks = [];
+  let binCursor = 0;
+  function appendAligned(buf) {
+    const pad = (4 - (binCursor % 4)) % 4;
+    if (pad > 0) {
+      chunks.push(Buffer.alloc(pad, 0));
+      binCursor += pad;
+    }
+    const off = binCursor;
+    chunks.push(buf);
+    binCursor += buf.length;
+    return off;
+  }
+
+  // Keep fallback buffer 1 declared as meshopt fallback (byteLength = sum of uncompressed views) per EXT_meshopt_compression spec
+  let compressedAny = false;
+  let fallbackLen = 0;
+  for (let i = 0; i < bvs.length; i++) {
+    const bv = bvs[i];
+    const origOff = bv.byteOffset || 0;
+    const origSlice = bin.subarray(origOff, origOff + bv.byteLength);
+    const info = vertexBvInfo.get(i);
+    if (info) {
+      const enc = bridgeMod.v4_bridge_encode_meshopt_vertex(new Uint8Array(origSlice), info.count, info.stride);
+      if (enc && enc.length > 0) {
+        const encBuf = Buffer.from(enc);
+        const encOff = appendAligned(encBuf);
+        bv.buffer = 1;
+        bv.byteOffset = fallbackLen;
+        bv.byteStride = info.stride;
+        fallbackLen += bv.byteLength;
+        bv.extensions = {
+          EXT_meshopt_compression: {
+            buffer: 0,
+            byteOffset: encOff,
+            byteLength: encBuf.length,
+            byteStride: info.stride,
+            count: info.count,
+            mode: 'ATTRIBUTES',
+          },
+        };
+        compressedAny = true;
+        continue;
+      }
+    }
+    const newOff = appendAligned(origSlice);
+    bv.buffer = 0;
+    bv.byteOffset = newOff;
+  }
+
+  if (!compressedAny) {
+    throw new Error('Failed to encode any Blender vertex bufferView with EXT_meshopt_compression');
+  }
+
+  const finalBin = Buffer.concat(chunks);
+  outJson.buffers = [
+    { byteLength: finalBin.length },
+    { byteLength: fallbackLen, extensions: { EXT_meshopt_compression: { fallback: true } } },
+  ];
+  outJson.extensionsUsed = Array.from(new Set([...(outJson.extensionsUsed || []), 'EXT_meshopt_compression']));
+  outJson.extensionsRequired = Array.from(new Set([...(outJson.extensionsRequired || []), 'EXT_meshopt_compression']));
+  return packGlb(outJson, finalBin);
+}
+
 export async function runRequirement(reqId, workDir) {
   fs.mkdirSync(workDir, { recursive: true });
   const { profileSha256, toolDigests: verifiedDigests } = loadAndVerifyPinnedExportProfile();
@@ -763,8 +865,70 @@ export async function runRequirement(reqId, workDir) {
 
   if (reqId === 'SWB4-225') {
     const core = await ensureCoreFixture(workDir);
+    const bridgeJs = ensureCompiledBridge(BRIDGE_TARGET_DIR);
+    const bridgeMod = await import(bridgeJs);
 
-    // Positive control 1: Negotiated KHR_draco_mesh_compression (exporter + loader both declare it)
+    // Build pinned manifest JSON for core_final.glb and submit ACTUAL bytes to compiled MoonBit v4_gltf!
+    const coreClipMapObj = {};
+    core.oracle.clips.forEach((c, idx) => {
+      coreClipMapObj[c.clip_id] = { gltf_animation_index: idx };
+    });
+    const coreManifestJson = JSON.stringify({
+      scene_revision: 1,
+      asset_filename: 'core_final.glb',
+      glb_sha256: core.postVal.glbSha256,
+      validation_sha256: core.postVal.validationReportSha256,
+      clip_map: coreClipMapObj,
+      expected_byte_length: core.finalBuf.length,
+    });
+    const runtimeCoreAdmit = JSON.parse(
+      bridgeMod.v4_bridge_admit_glb(coreManifestJson, new Uint8Array(core.finalBuf), 'core')
+    );
+
+    // Also submit N08's real Blender 5.3.0 asymmetric_rig.glb through compiled MoonBit v4_gltf!
+    const n08Buf = fs.readFileSync(N08_ASYM_GLB);
+    const n08Val = await validateGlbBuffer(n08Buf, { uri: 'asymmetric_rig.glb', allowedExtensions: [] });
+    const n08ManifestJson = JSON.stringify({
+      scene_revision: 1,
+      asset_filename: 'asymmetric_rig.glb',
+      glb_sha256: n08Val.glbSha256,
+      validation_sha256: n08Val.validationReportSha256,
+      clip_map: { walk_cycle_01: { gltf_animation_index: 0 } },
+      expected_byte_length: n08Buf.length,
+    });
+    const runtimeN08Admit = JSON.parse(
+      bridgeMod.v4_bridge_admit_glb(n08ManifestJson, new Uint8Array(n08Buf), 'core')
+    );
+
+    // Positive control 1: Real EXT_meshopt_compression GLB over Blender's core mesh buffers ->
+    // Khronos gltf-validator (0 errors) -> compiled MoonBit v4_gltf admission + bit-exact sample comparison vs core!
+    const auditedMeshoptBuf = buildAuditedMeshoptGlbFromCore(core.finalBuf, bridgeMod);
+    const auditedMeshoptPath = path.join(workDir, 'opt_v4gltf_meshopt.glb');
+    fs.writeFileSync(auditedMeshoptPath, auditedMeshoptBuf);
+    const auditedMeshoptVal = await validateGlbBuffer(auditedMeshoptBuf, {
+      uri: 'opt_v4gltf_meshopt.glb',
+      allowedExtensions: ['EXT_meshopt_compression'],
+      requiredClips: core.oracle.clips.map((c) => c.clip_id),
+    });
+    const auditedMeshoptManifestJson = JSON.stringify({
+      scene_revision: 1,
+      asset_filename: 'opt_v4gltf_meshopt.glb',
+      glb_sha256: auditedMeshoptVal.glbSha256,
+      validation_sha256: auditedMeshoptVal.validationReportSha256,
+      clip_map: coreClipMapObj,
+      expected_byte_length: auditedMeshoptBuf.length,
+    });
+    const runtimeMeshoptCompare = JSON.parse(
+      bridgeMod.v4_bridge_compare_admitted_glb_pair(
+        coreManifestJson,
+        new Uint8Array(core.finalBuf),
+        auditedMeshoptManifestJson,
+        new Uint8Array(auditedMeshoptBuf),
+        'meshopt'
+      )
+    );
+
+    // Positive control 2: Negotiated KHR_draco_mesh_compression (Blender export -> Khronos validator -> Blender decoder vs core)
     const dracoGlbPath = path.join(workDir, 'opt_draco_pre.glb');
     const dracoFinalPath = path.join(workDir, 'opt_draco_final.glb');
     const dracoOraclePath = path.join(workDir, 'opt_draco_oracle.json');
@@ -789,12 +953,11 @@ export async function runRequirement(reqId, workDir) {
       dracoVal.extensionsUsed,
       dracoVal.extensionsRequired
     );
-    // Decode Draco GLB through Blender glTF importer (supported Draco decoder) and compare against core reference
     runBlender(['reimport', '--glb-in', dracoFinalPath, '--report-out', dracoReimpPath]);
     const dracoReimp = JSON.parse(fs.readFileSync(dracoReimpPath, 'utf8'));
     const dracoVsCore = verifyCoordinateContract(core.oracle, dracoReimp, parseGlb(dracoFinalBuf).json, 2e-3, 1e-2);
 
-    // Positive control 2: Negotiated EXT_meshopt_compression (exporter + loader both declare it)
+    // Positive control 3: Native Blender EXT_meshopt_compression export -> Khronos validator -> Blender re-import
     const meshoptGlbPath = path.join(workDir, 'opt_meshopt_pre.glb');
     const meshoptFinalPath = path.join(workDir, 'opt_meshopt_final.glb');
     const meshoptOraclePath = path.join(workDir, 'opt_meshopt_oracle.json');
@@ -822,23 +985,74 @@ export async function runRequirement(reqId, workDir) {
     const meshoptReimp = JSON.parse(fs.readFileSync(meshoptReimpPath, 'utf8'));
     const meshoptVsCore = verifyCoordinateContract(core.oracle, meshoptReimp, parseGlb(meshoptFinalBuf).json, 2e-3, 1e-2);
 
-    // Negative control 1: Mismatched exporter/loader profile (exporter uses Draco, loader only supports core)
+    const nativeMeshoptManifestJson = JSON.stringify({
+      scene_revision: 1,
+      asset_filename: 'opt_meshopt_final.glb',
+      glb_sha256: meshoptVal.glbSha256,
+      validation_sha256: meshoptVal.validationReportSha256,
+      clip_map: coreClipMapObj,
+      expected_byte_length: meshoptFinalBuf.length,
+    });
+    const dracoManifestJson = JSON.stringify({
+      scene_revision: 1,
+      asset_filename: 'opt_draco_final.glb',
+      glb_sha256: dracoVal.glbSha256,
+      validation_sha256: dracoVal.validationReportSha256,
+      clip_map: coreClipMapObj,
+      expected_byte_length: dracoFinalBuf.length,
+    });
+    // HARD GATE: Submit ACTUAL native Blender 5.3.0 EXT_meshopt_compression GLB (43 compressed bufferViews
+    // with EXPONENTIAL/QUATERNION filters & TRIANGLES mode) + pinned Khronos validation manifest
+    // directly into compiled MoonBit v4_gltf.admit_published_glb AND compare decoded vertices, weights,
+    // triangle indices, and sampled animation poses against core reference!
+    const runtimeNativeMeshoptCompare = JSON.parse(
+      bridgeMod.v4_bridge_compare_admitted_glb_pair(
+        coreManifestJson,
+        new Uint8Array(core.finalBuf),
+        nativeMeshoptManifestJson,
+        new Uint8Array(meshoptFinalBuf),
+        'meshopt'
+      )
+    );
+    const runtimeNativeMeshoptAdmit = JSON.parse(
+      bridgeMod.v4_bridge_admit_glb(nativeMeshoptManifestJson, new Uint8Array(meshoptFinalBuf), 'meshopt')
+    );
+
+    // Negative controls through REAL compiled MoonBit v4_gltf.admit_published_glb!
+    const negRuntimeAuditedMeshoptUnderCore = JSON.parse(
+      bridgeMod.v4_bridge_admit_glb(auditedMeshoptManifestJson, new Uint8Array(auditedMeshoptBuf), 'core')
+    );
+    const negRuntimeNativeMeshoptUnderCore = JSON.parse(
+      bridgeMod.v4_bridge_admit_glb(nativeMeshoptManifestJson, new Uint8Array(meshoptFinalBuf), 'core')
+    );
+    const negRuntimeDracoUnderCore = JSON.parse(
+      bridgeMod.v4_bridge_admit_glb(dracoManifestJson, new Uint8Array(dracoFinalBuf), 'core')
+    );
+    const tamperedManifestJson = JSON.stringify({
+      scene_revision: 1,
+      asset_filename: 'core_final.glb',
+      glb_sha256: core.preVal.glbSha256, // stale pre-opt digest vs final bytes!
+      validation_sha256: core.postVal.validationReportSha256,
+      clip_map: coreClipMapObj,
+      expected_byte_length: core.finalBuf.length,
+    });
+    const negRuntimeDigestMismatch = JSON.parse(
+      bridgeMod.v4_bridge_admit_glb(tamperedManifestJson, new Uint8Array(core.finalBuf), 'core')
+    );
+
+    // Policy-layer negative controls (negotiation + Khronos target profile gate)
     const negDracoMismatch = negotiateExtensionProfile(
       OPTIONAL_PROFILES.KHR_draco_mesh_compression,
       [],
       dracoVal.extensionsUsed,
       dracoVal.extensionsRequired
     );
-
-    // Negative control 2: Mismatched optional profile (exporter uses Meshopt, loader declares VAT only)
     const negMeshoptVsVat = negotiateExtensionProfile(
       OPTIONAL_PROFILES.EXT_meshopt_compression,
       ['JENEVELLE_vat_animation_v1'],
       meshoptVal.extensionsUsed,
       meshoptVal.extensionsRequired
     );
-
-    // Negative control 3: Fixture declaring an optional tool output as a required unsupported extension for core target profile
     const negRequiredUnsupported = await validateGlbBuffer(dracoFinalBuf, {
       uri: 'opt_draco_against_core_profile.glb',
       allowedExtensions: [],
@@ -846,12 +1060,26 @@ export async function runRequirement(reqId, workDir) {
     });
 
     const passed =
+      runtimeCoreAdmit.admitted === true &&
+      runtimeN08Admit.admitted === true &&
+      auditedMeshoptVal.verdict === 'passed' &&
+      runtimeMeshoptCompare.ok === true &&
+      runtimeNativeMeshoptAdmit.admitted === true &&
+      runtimeNativeMeshoptCompare.ok === true &&
       dracoVal.verdict === 'passed' &&
       dracoNegotOk.admitted &&
       dracoVsCore.ok &&
       meshoptVal.verdict === 'passed' &&
       meshoptNegotOk.admitted &&
       meshoptVsCore.ok &&
+      negRuntimeAuditedMeshoptUnderCore.admitted === false &&
+      String(negRuntimeAuditedMeshoptUnderCore.error_kind || '').includes('UnsupportedRequiredExtension') &&
+      negRuntimeNativeMeshoptUnderCore.admitted === false &&
+      String(negRuntimeNativeMeshoptUnderCore.error_kind || '').includes('UnsupportedRequiredExtension') &&
+      negRuntimeDracoUnderCore.admitted === false &&
+      String(negRuntimeDracoUnderCore.error_kind || '').includes('UnsupportedRequiredExtension') &&
+      negRuntimeDigestMismatch.admitted === false &&
+      String(negRuntimeDigestMismatch.error_kind || '').includes('DigestMismatch') &&
       !negDracoMismatch.admitted &&
       !negMeshoptVsVat.admitted &&
       negRequiredUnsupported.verdict === 'failed' &&
@@ -861,23 +1089,29 @@ export async function runRequirement(reqId, workDir) {
       requirement: 'SWB4-225',
       verdict: passed ? 'passed' : 'failed',
       positive: {
+        v4_gltf_core_admitted: runtimeCoreAdmit,
+        v4_gltf_n08_asymmetric_rig_admitted: runtimeN08Admit,
+        v4_gltf_meshopt_khronos_verdict: auditedMeshoptVal.verdict,
+        v4_gltf_meshopt_vs_core_runtime_compare: runtimeMeshoptCompare,
+        v4_gltf_native_blender_meshopt_admitted: runtimeNativeMeshoptAdmit,
+        v4_gltf_native_blender_meshopt_vs_core_compare: runtimeNativeMeshoptCompare,
         draco_validated: dracoVal.verdict,
         draco_negotiated: dracoNegotOk.admitted,
         draco_matches_core_reference: dracoVsCore.ok,
         draco_max_bone_pos_err_m: dracoVsCore.maxBonePosErr,
-        draco_bbox_min_err_m: dracoVsCore.bboxMinErr,
         meshopt_validated: meshoptVal.verdict,
         meshopt_negotiated: meshoptNegotOk.admitted,
         meshopt_matches_core_reference: meshoptVsCore.ok,
         meshopt_max_bone_pos_err_m: meshoptVsCore.maxBonePosErr,
       },
       negative_controls: {
+        v4_gltf_refuses_meshopt_under_core: negRuntimeAuditedMeshoptUnderCore,
+        v4_gltf_refuses_native_meshopt_under_core: negRuntimeNativeMeshoptUnderCore,
+        v4_gltf_refuses_draco_under_core: negRuntimeDracoUnderCore,
+        v4_gltf_refuses_stale_digest_manifest: negRuntimeDigestMismatch,
         draco_vs_core_loader_rejected: !negDracoMismatch.admitted,
-        draco_vs_core_loader_errors: negDracoMismatch.errors,
         meshopt_vs_vat_loader_rejected: !negMeshoptVsVat.admitted,
-        meshopt_vs_vat_loader_errors: negMeshoptVsVat.errors,
         required_unsupported_ext_rejected: negRequiredUnsupported.verdict === 'failed',
-        required_unsupported_ext_errors: negRequiredUnsupported.policyErrors,
       },
     };
   }

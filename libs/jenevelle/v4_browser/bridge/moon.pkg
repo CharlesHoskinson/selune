@@ -1,5 +1,8 @@
 import {
   "hoskinson/jenevelle/v4_browser" @v4b,
+  "hoskinson/jenevelle/v4_gltf" @v4gltf,
+  "hoskinson/jenevelle/v4_scene" @v4scene,
+  "hoskinson/jenevelle/v4_render" @v4render,
 }
 
 pkgtype(kind: "foreign_library")

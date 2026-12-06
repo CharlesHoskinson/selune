@@ -308,7 +308,7 @@ test "SWB4-024: worker reply identity, bounded queue, and stale/cancelled lease 
   let mock_port = @worker.MockWorkerPort::new()
   let cfg : @worker.WorkerModuleConfig = {
     pinned_url: "/assets/v4_worker.js",
-    expected_digest: "002fcbb7a6a942644bab3e6c55af0fc9fd4d47d9585aea5f4e43e48f9caef910",
+    expected_digest: @v4_render.PHASE0_DECISION_SHA256,
     abi_version: @worker.WORKER_ABI_VERSION,
     schema_version: @worker.WORKER_SCHEMA_VERSION,
   }

@@ -211,6 +211,7 @@ pub(all) enum AssetStorageFault {
   BlobWriteFailure(String)
   CorruptReadbackByte
   InterruptBetweenStageAndCommit
+  InterruptAfterMetadataCommit
   MetadataTxAbort(String)
 }
 

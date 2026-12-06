@@ -383,7 +383,7 @@ pub fn decode_glb_asset(
         {
           buffer_index: buf_idx,
           byte_offset: 0,
-          byte_length: bl,
+          byte_length: decoded.length(),
           byte_stride: bs,
           decoded_bytes: Some(decoded),
         }
@@ -1883,7 +1883,7 @@ pub fn decode_glb_asset(
                 )
               }
               let vs = match
-                decode_f32_accessor_samples(
+                decode_f32_or_normalized_accessor_samples(
                   bytes,
                   env.bin_offset,
                   declared_buf0_len,
@@ -1931,7 +1931,7 @@ pub fn decode_glb_asset(
                 )
               }
               let vs = match
-                decode_f32_accessor_samples(
+                decode_f32_or_normalized_accessor_samples(
                   bytes,
                   env.bin_offset,
                   declared_buf0_len,

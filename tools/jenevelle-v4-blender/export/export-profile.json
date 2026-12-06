@@ -75,6 +75,6 @@
     "gltf_validator_module_sha256": "d2a88775a8b22f61be8e00644760f0f04b615fad0fc5175fefd40e0da4df2c8f",
     "exporter_script_sha256": "d21c00957968ecd7c92a1a58ec74ecadf98329879d3215455a9cf21d40e86d49",
     "validator_wrapper_sha256": "30801cc8f3cb229cec7e13338489002c521e9a4570d2c5d347102dcece793c82",
-    "pipeline_script_sha256": "4c3f2ce6a0a032fbf5b0fa48407ea74e0dae3e625e0467a69800e77c92b5ef97"
+    "pipeline_script_sha256": "cd9588dc073284ddf5edf950b9bdcf8e28bd99741b3750fe669851c4fe1abfdc"
   }
 }

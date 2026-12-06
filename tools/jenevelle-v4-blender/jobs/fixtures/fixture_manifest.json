@@ -8,12 +8,13 @@
     "den": 1
   },
   "seed": 42,
+  "profile_id": "blender-5.3.0-odin-release",
   "blender_version": "5.3.0",
   "blender_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
-  "profile_sha256": "d6dbe8b2bbbdbeff7251ae34ad1c77e8a795b70dffbac763409991be562c619e",
+  "profile_sha256": "b18abfa80a1292d1070d16d6508bbfd6a15150d04e0fabaa0787dbf35e7821f8",
   "files": {
     "asymmetric_rig.blend": {
-      "sha256": "2841cf6cdf1298f2ea9069629eb8058f9cdf1dc413124dbfc282163c401092de",
+      "sha256": "364d11c9e740bc2c0b94b27e9ec7c25bb69c432155e82c5d7c5e38014bf2fcf8",
       "bytes": 588554
     },
     "asymmetric_rig.glb": {

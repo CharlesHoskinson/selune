@@ -225,8 +225,11 @@ pub fn v4_accessor_element_offset(
 }
 
 ///|
-/// Overflow-safe check that a compressed `EXT_meshopt_compression` view's declared
-/// `count * byte_stride` matches `declared_view_len` and stays within `max_bytes` (`SWB4-044`).
+/// Overflow-safe check that a compressed `EXT_meshopt_compression` view's decoded
+/// byte size `count * byte_stride` fits within both `declared_view_len` and `max_bytes`
+/// without computing a wrapping product (`SWB4-044`).
+/// Note: glTF quantized/filtered views (e.g. QUATERNION i16) may declare a larger
+/// fallback `bufferView.byteLength` than `count * byte_stride`.
 pub fn v4_meshopt_decompressed_len_valid(
   count : Int,
   byte_stride : Int,
@@ -236,12 +239,15 @@ pub fn v4_meshopt_decompressed_len_valid(
   if count <= 0 ||
     byte_stride <= 0 ||
     declared_view_len <= 0 ||
-    max_bytes <= 0 ||
-    declared_view_len > max_bytes {
+    max_bytes <= 0 {
     return false
   }
-  declared_view_len % byte_stride == 0 &&
-  declared_view_len / byte_stride == count
+  let cap = if declared_view_len < max_bytes {
+    declared_view_len
+  } else {
+    max_bytes
+  }
+  count <= cap / byte_stride
 }
 
 ///|

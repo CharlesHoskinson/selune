@@ -30,6 +30,9 @@ defaultTargets = [
   "cardano_conway_proofs",
   "SelunecraftV3Lemmas",
   "JenevelleV3Kernels",
+  "jenevelle_v4",
+  "jenevelle_v4_model_proofs",
+  "JenevelleV4Kernels",
   "ProofAudit"
 ]
 
@@ -101,6 +104,16 @@ name = "SelunecraftV3Lemmas"
 
 [[lean_lib]]
 name = "JenevelleV3Kernels"
+
+[[lean_lib]]
+name = "jenevelle_v4"
+globs = ["jenevelle_v4.+"]
+
+[[lean_lib]]
+name = "jenevelle_v4_model_proofs"
+
+[[lean_lib]]
+name = "JenevelleV4Kernels"
 
 [[lean_lib]]
 name = "ProofAudit"

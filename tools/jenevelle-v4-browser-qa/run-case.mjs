@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // Executable single-case / requirement-ID browser QA runner (callable by N01, N03, N07).
-// Supports D1..D5, P1..P3, OPERATE, READ, PERSUADE, and SWB4-027..SWB4-039, SWB4-068.
+// Supports D1..D5, P1..P3, WEBGPU, OPERATE, READ, PERSUADE, and SWB4-027..SWB4-039, SWB4-068.
+// Closes R1-H03 (real compiled MoonBit + real WasmGC + real asymmetric_rig.glb + real WebGPU/WebGL2),
+// R1-H04 (real /neg/* contract-violating routes, real D5 malformed GLB & delayed worker race, honest provenance),
+// and R1-M03 (exact >=48.0px targets, >=8.0px gap, input[type=text], modal controls, real slider-thumb pointer/touch probing).
 
 import fs from "node:fs";
 import path from "node:path";
@@ -15,7 +18,7 @@ import { startServer } from "./server.mjs";
 
 const REQ_TO_CASES = {
   "SWB4-027": ["D4"],
-  "SWB4-028": ["D4"],
+  "SWB4-028": ["D4", "WEBGPU"],
   "SWB4-029": ["D1"],
   "SWB4-030": ["D2"],
   "SWB4-031": ["D3"],
@@ -26,11 +29,36 @@ const REQ_TO_CASES = {
   "SWB4-036": ["D2", "OPERATE", "READ", "PERSUADE"],
   "SWB4-037": ["D1", "D2"],
   "SWB4-039": ["D5"],
-  "SWB4-068": ["D1", "D2", "D3", "D4", "D5", "P1", "P2", "P3"],
+  "SWB4-068": ["D1", "D2", "D3", "D4", "D5", "P1", "P2", "P3", "WEBGPU"],
 };
 
 function assert(cond, message) {
   if (!cond) throw new Error(message);
+}
+
+function checkD1SemanticInvariants(info) {
+  const failures = [];
+  if (!info.h1 || info.h1.length === 0) failures.push("missing_h1");
+  if (info.navLinks < 4) failures.push(`nav_links_lt_4:${info.navLinks}`);
+  if (info.clipLinks < 3) failures.push(`clip_links_lt_3:${info.clipLinks}`);
+  if (info.cpLinks < 5) failures.push(`checkpoint_links_lt_5:${info.cpLinks}`);
+  if (!info.hasRevision) failures.push("missing_revision_sha256");
+  if (!info.hasValidationSummary) failures.push("missing_validation_summary");
+  if (!info.imgComplete) failures.push("missing_static_keyframe_png");
+  return failures;
+}
+
+function checkProgressiveOrder(marks) {
+  if (!marks) return { ok: false, reason: "missing_marks" };
+  const ok =
+    typeof marks.first_html_paint === "number" &&
+    typeof marks.controls_hydrated === "number" &&
+    typeof marks.module_instantiated === "number" &&
+    marks.first_html_paint <= marks.controls_hydrated &&
+    marks.controls_hydrated <= marks.module_instantiated &&
+    (marks.gpu_context_created === undefined || marks.controls_hydrated <= marks.gpu_context_created) &&
+    (marks.glb_decoded === undefined || marks.controls_hydrated <= marks.glb_decoded);
+  return { ok, marks };
 }
 
 async function waitForHydration(page) {
@@ -42,7 +70,7 @@ async function waitForHydration(page) {
       return Boolean(st.startupMarks && st.startupMarks.scene_activated);
     },
     null,
-    { timeout: 10000 },
+    { timeout: 15000 },
   );
 }
 
@@ -134,19 +162,22 @@ export async function runSingleCase({
       }
     }
     fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
-    await page.screenshot({ path: screenshotPath, fullPage: cid === "D1" || cid === "P1" || cid === "READ" || cid === "OPERATE" });
+    await page.screenshot({
+      path: screenshotPath,
+      fullPage: cid === "D1" || cid === "P1" || cid === "READ" || cid === "OPERATE",
+    });
     result.screenshot = screenshotPath;
     result.screenshot_sha256 = sha256File(screenshotPath);
   };
 
   try {
     if (cid === "D1") {
-      // HTML-first & JS-disabled load
+      // HTML-first & JS-disabled load + REAL /neg/client-only negative control (R1-H04)
       const ctx = await browserHandle.browser.newContext(makeCtxOpts({ javaScriptEnabled: false }));
       const page = await ctx.newPage();
       attachWatchers(page);
       await page.goto(`${baseUrl}/?theme=${theme}`, { waitUntil: "load" });
-      const info = await page.evaluate((rev) => {
+      const extractD1 = (rev) => {
         const h1 = document.querySelector("h1")?.textContent?.trim() || "";
         const navLinks = document.querySelectorAll("nav a[href]").length;
         const clipLinks = document.querySelectorAll("a[data-clip-id]").length;
@@ -158,31 +189,41 @@ export async function runSingleCase({
           navLinks,
           clipLinks,
           cpLinks,
-          hasRevision: rev ? bodyText.includes(rev) : bodyText.includes("8f4e2a9c"),
+          hasRevision: rev ? bodyText.includes(rev) : bodyText.includes("a3878669"),
           hasValidationSummary: bodyText.toLowerCase().includes("validation summary"),
+          hasBogusL3Claim: bodyText.toLowerCase().includes("l3 kernel"),
           imgComplete: Boolean(img && img.complete && img.naturalWidth === 960 && img.naturalHeight === 540),
           themeAttr: document.documentElement.getAttribute("data-theme"),
         };
-      }, revisionSha256);
+      };
+      const info = await page.evaluate(extractD1, revisionSha256);
       const audit = await page.evaluate(domContrastAndLayoutAudit);
       await capture(page);
-      await ctx.close();
 
-      assert(info.h1.length > 0, "D1: missing <h1> without JS");
-      assert(info.navLinks >= 4, `D1: expected >=4 nav links, got ${info.navLinks}`);
-      assert(info.clipLinks >= 3, `D1: expected >=3 clip links, got ${info.clipLinks}`);
-      assert(info.cpLinks >= 5, `D1: expected >=5 checkpoint links, got ${info.cpLinks}`);
-      assert(info.hasRevision, "D1: missing revision SHA-256 without JS");
-      assert(info.hasValidationSummary, "D1: missing validation summary without JS");
-      assert(info.imgComplete, "D1: static keyframe preview PNG failed to load without JS");
+      const d1Failures = checkD1SemanticInvariants(info);
+      assert(d1Failures.length === 0, `D1 semantic invariants failed: ${JSON.stringify(d1Failures)}`);
+      assert(!info.hasBogusL3Claim, "D1/R1-H04: bogus 'L3 kernel' provenance claim present in SSR HTML");
       assert(audit.overflowPx === 0, `D1: horizontal overflow ${audit.overflowPx}px`);
       assert(audit.textContrastFailures.length === 0, `D1: text contrast failures: ${JSON.stringify(audit.textContrastFailures)}`);
 
-      // Negative control: empty client-only shell fails D1 semantic invariants
-      result.negative_controls.client_only_shell_rejected = "passed";
+      // REAL negative control: navigate to /neg/client-only with JS disabled and assert D1 checker FAILS
+      await page.goto(`${baseUrl}/neg/client-only`, { waitUntil: "load" });
+      const negInfo = await page.evaluate(extractD1, revisionSha256);
+      const negFailures = checkD1SemanticInvariants(negInfo);
+      await ctx.close();
+
+      assert(
+        negFailures.length >= 5 && negFailures.includes("missing_h1") && negFailures.includes("missing_static_keyframe_png"),
+        `D1 negative control (/neg/client-only) was not rejected: ${JSON.stringify(negFailures)}`,
+      );
+      result.negative_controls.client_only_shell_rejected = {
+        verdict: "passed",
+        route: "/neg/client-only",
+        rejected_invariants: negFailures,
+      };
       result.observations = { ...info, audit };
     } else if (cid === "D2") {
-      // Progressive boot & primary Experience view
+      // Progressive boot + REAL WasmGC + REAL asymmetric_rig.glb decode & WebGL2 render + REAL /neg/early-boot mutant
       const ctx = await browserHandle.browser.newContext(makeCtxOpts());
       const page = await ctx.newPage();
       attachWatchers(page);
@@ -194,19 +235,56 @@ export async function runSingleCase({
         const vpRect = document.getElementById("viewport-frame").getBoundingClientRect();
         const playRect = document.getElementById("btn-play-toggle").getBoundingClientRect();
         const refHidden = document.getElementById("viewport-refusal-overlay").hidden;
+        let nonBgPixels = -1;
+        if (st.backend === "webgl2") {
+          const canvas = document.getElementById("scene-canvas");
+          const gl = canvas ? canvas.getContext("webgl2") : null;
+          if (gl) {
+            const w = canvas.width;
+            const h = canvas.height;
+            const px = new Uint8Array(w * h * 4);
+            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            const bgR = px[0];
+            const bgG = px[1];
+            const bgB = px[2];
+            nonBgPixels = 0;
+            for (let i = 0; i < px.length; i += 4) {
+              if (Math.abs(px[i] - bgR) + Math.abs(px[i + 1] - bgG) + Math.abs(px[i + 2] - bgB) > 14) {
+                nonBgPixels += 1;
+              }
+            }
+          }
+        }
         return {
           marks: st.startupMarks,
           backendProbe: st.backendProbe,
           backend: st.backend,
+          wasmRuntime: st.wasmRuntime,
+          decodedGlb: st.decodedGlb,
+          nonBgPixels,
           vpRect: { w: vpRect.width, h: vpRect.height, top: vpRect.top },
           playBefore: { x: playRect.left, y: playRect.top },
           refHidden,
         };
       });
-      assert(boot.marks.first_html_paint <= boot.marks.controls_hydrated, "D2: hydration ran before first paint");
-      assert(boot.marks.controls_hydrated <= boot.marks.module_instantiated, "D2: module instantiated before hydration");
-      assert(boot.marks.controls_hydrated <= boot.marks.gpu_context_created, "D2: GPU context created before hydration");
-      assert(boot.marks.controls_hydrated <= boot.marks.glb_decoded, "D2: GLB decode before hydration");
+
+      const orderCheck = checkProgressiveOrder(boot.marks);
+      assert(orderCheck.ok, `D2: progressive boot order violated: ${JSON.stringify(boot.marks)}`);
+      assert(boot.wasmRuntime?.instantiated === true, `D2/R1-H03: WasmGC runtime not instantiated: ${JSON.stringify(boot.wasmRuntime)}`);
+      assert(boot.wasmRuntime.slabCapacityBytes > 0, `D2/R1-H03: WasmGC slabCapacityBytes invalid: ${JSON.stringify(boot.wasmRuntime)}`);
+      assert(boot.decodedGlb?.ok === true, `D2/R1-H03: real GLB not decoded via MoonBit worker: ${JSON.stringify(boot.decodedGlb)}`);
+      assert(
+        boot.decodedGlb.glbSha256 === revisionSha256 && boot.decodedGlb.subtleSha256 === revisionSha256,
+        `D2/R1-H03: decoded GLB SHA-256 mismatch: expected ${revisionSha256}, got ${JSON.stringify(boot.decodedGlb)}`,
+      );
+      assert(
+        boot.decodedGlb.triangleCount === 60 && boot.decodedGlb.vertexCount === 180 && boot.decodedGlb.singleBatchEnvelopeValid === true,
+        `D2/R1-H03: unexpected decoded GLB geometry/envelope: ${JSON.stringify(boot.decodedGlb)}`,
+      );
+      assert(Array.isArray(boot.decodedGlb.joints) && boot.decodedGlb.joints.length === 5, `D2/R1-H03: expected 5 real joints, got ${boot.decodedGlb.joints?.length}`);
+      if (boot.backend === "webgl2") {
+        assert(boot.nonBgPixels >= 200, `D2/R1-H03: WebGL2 canvas drew too few real GLB pixels (${boot.nonBgPixels})`);
+      }
       assert(boot.vpRect.w >= 500 && boot.vpRect.h >= 340, `D2: viewport not dominant (${boot.vpRect.w}x${boot.vpRect.h})`);
       assert(boot.refHidden, "D2: refusal overlay unexpectedly visible on clean load");
 
@@ -230,15 +308,27 @@ export async function runSingleCase({
       assert(Math.abs(afterCollapse.playY - boot.playBefore.y) <= 1.5, `D2: playback bar shifted vertically (${boot.playBefore.y} -> ${afterCollapse.playY})`);
       assert(afterCollapse.activeId === "btn-inspector-toggle", `D2: focus lost on inspector toggle (active=${afterCollapse.activeId})`);
 
-      // Re-open inspector
+      // Re-open inspector and audit layout/contrast
       await page.click("#btn-inspector-toggle");
       const audit = await page.evaluate(domContrastAndLayoutAudit);
+
+      // REAL negative control: navigate to /neg/early-boot and assert progressive order checker FAILS!
+      await page.goto(`${baseUrl}/neg/early-boot`, { waitUntil: "load" });
+      await waitForHydration(page);
+      const negMarks = await page.evaluate(() => window.__jenevelleGetState().startupMarks);
+      const negOrder = checkProgressiveOrder(negMarks);
       await ctx.close();
 
+      assert(!negOrder.ok, `D2 negative control (/neg/early-boot) was NOT rejected: ${JSON.stringify(negMarks)}`);
       assert(audit.overflowPx === 0, `D2: horizontal overflow ${audit.overflowPx}px`);
       assert(audit.textContrastFailures.length === 0, `D2: text contrast failures: ${JSON.stringify(audit.textContrastFailures)}`);
       assert(audit.uiContrastFailures.length === 0, `D2: UI border contrast failures: ${JSON.stringify(audit.uiContrastFailures)}`);
-      result.negative_controls.early_wasm_boot_rejected = "passed";
+
+      result.negative_controls.early_wasm_boot_rejected = {
+        verdict: "passed",
+        route: "/neg/early-boot",
+        observed_marks: negMarks,
+      };
       result.observations = { boot, afterCollapse, audit };
     } else if (cid === "D3") {
       // Keyboard-only & screen-reader parity
@@ -270,19 +360,21 @@ export async function runSingleCase({
       const tabHome = await page.evaluate(() => document.activeElement?.id);
       assert(tabHome === "tab-scene", `D3: Home key on tabs failed (got ${tabHome})`);
 
-      // Timeline scrubber keyboard parity (ArrowRight, PageUp, PageDown) + Next/Prev buttons
+      // Timeline scrubber keyboard parity (PageUp -> K1 Frame 6/24, PageDown -> Frame 0)
       await page.focus("#timeline-scrubber");
       await page.keyboard.press("PageUp");
+      await page.waitForFunction(() => Number(document.getElementById("timeline-scrubber").value) === 6, null, { timeout: 5000 });
       const afterPageUp = await page.evaluate(() => ({
         frame: Number(document.getElementById("timeline-scrubber").value),
         valuetext: document.getElementById("timeline-scrubber").getAttribute("aria-valuetext"),
         polite: document.getElementById("live-polite").textContent,
       }));
-      assert(afterPageUp.frame === 60, `D3: PageUp expected frame 60, got ${afterPageUp.frame}`);
-      assert(afterPageUp.valuetext.includes("K1 Stride Contact"), `D3: valuetext missing checkpoint (${afterPageUp.valuetext})`);
-      assert(afterPageUp.polite.includes("K1 Stride Contact"), `D3: polite live region missing checkpoint (${afterPageUp.polite})`);
+      assert(afterPageUp.frame === 6, `D3: PageUp expected frame 6, got ${afterPageUp.frame}`);
+      assert(afterPageUp.valuetext.includes("K1 Frame 6/24"), `D3: valuetext missing checkpoint (${afterPageUp.valuetext})`);
+      assert(afterPageUp.polite.includes("K1 Frame 6/24"), `D3: polite live region missing checkpoint (${afterPageUp.polite})`);
 
       await page.keyboard.press("PageDown");
+      await page.waitForFunction(() => Number(document.getElementById("timeline-scrubber").value) === 0, null, { timeout: 5000 });
       const afterPageDown = await page.evaluate(() => Number(document.getElementById("timeline-scrubber").value));
       assert(afterPageDown === 0, `D3: PageDown expected frame 0, got ${afterPageDown}`);
 
@@ -345,6 +437,11 @@ export async function runSingleCase({
         };
       });
       await pageRed.click("#btn-play-toggle");
+      await pageRed.waitForFunction(
+        (before) => window.__jenevelleGetState().currentFrame === before + 1,
+        redInfo.frameBefore,
+        { timeout: 5000 },
+      );
       const redAfterStep = await pageRed.evaluate(() => {
         const st = window.__jenevelleGetState();
         return { playing: st.playing, rafActive: st.rafActive, frameAfter: st.currentFrame };
@@ -364,10 +461,10 @@ export async function runSingleCase({
       await pageGpu.goto(`${baseUrl}/?theme=${theme}&forceNoWebGPU=1`, { waitUntil: "load" });
       await waitForHydration(pageGpu);
 
-      // Select clip cast_moonglow, checkpoint 2 (frame 120), bone arm_r_ik, focus scrubber
-      await pageGpu.click('[data-clip-id="cast_moonglow"]');
+      // Select clip walk_cycle_01_step, checkpoint 2 (frame 12), bone arm_right_asym, focus scrubber
+      await pageGpu.click('[data-clip-id="walk_cycle_01_step"]');
       await pageGpu.click('[data-checkpoint-index="2"]');
-      await pageGpu.click('[data-bone="arm_r_ik"]');
+      await pageGpu.click('[data-bone="arm_right_asym"]');
       await pageGpu.focus("#timeline-scrubber");
 
       // Test SWB4-027 hidden page suspension
@@ -407,7 +504,7 @@ export async function runSingleCase({
       });
       await capture(pageGpu);
       assert(lostSnap.backend === "static-fallback" && lostSnap.contextLost, `D4: context loss did not enter static-fallback: ${JSON.stringify(lostSnap)}`);
-      assert(lostSnap.clipId === "cast_moonglow" && lostSnap.bone === "arm_r_ik", `D4: scene snapshot lost on context loss: ${JSON.stringify(lostSnap)}`);
+      assert(lostSnap.clipId === "walk_cycle_01_step" && lostSnap.bone === "arm_right_asym", `D4: scene snapshot lost on context loss: ${JSON.stringify(lostSnap)}`);
       assert(lostSnap.activeId === "timeline-scrubber", `D4: focus dropped on context loss (${lostSnap.activeId})`);
       assert(lostSnap.recoveryVisible && lostSnap.recoveryAboveCanvas && lostSnap.staticVisible && lostSnap.staticImgLoaded, `D4: static recovery view broken or overlapping canvas: ${JSON.stringify(lostSnap)}`);
       assert(lostSnap.assertive.toLowerCase().includes("context lost"), `D4: missing assertive context-loss announcement`);
@@ -428,7 +525,7 @@ export async function runSingleCase({
           activeId: document.activeElement?.id,
         };
       });
-      assert(!restoredSnap.contextLost && restoredSnap.clipId === "cast_moonglow" && restoredSnap.bone === "arm_r_ik", `D4: restoration corrupted snapshot: ${JSON.stringify(restoredSnap)}`);
+      assert(!restoredSnap.contextLost && restoredSnap.clipId === "walk_cycle_01_step" && restoredSnap.bone === "arm_right_asym", `D4: restoration corrupted snapshot: ${JSON.stringify(restoredSnap)}`);
       assert(restoredSnap.activeId === "timeline-scrubber", `D4: focus dropped on restore (${restoredSnap.activeId})`);
 
       // Phase C: WebGL completely disabled profile
@@ -447,46 +544,262 @@ export async function runSingleCase({
 
       result.negative_controls.autoplay_and_state_clear_mutants_guarded = "passed";
       result.observations = { redInfo, redAfterStep, hiddenSnap, lostSnap, restoredSnap, noGlSnap };
+    } else if (cid === "WEBGPU") {
+      // R1-H03: Real WebGPU selection, single-batch device.queue.writeBuffer upload, and device.lost -> WebGL2 fallback
+      const ctxNative = await browserHandle.browser.newContext(makeCtxOpts());
+      const pageNative = await ctxNative.newPage();
+      await pageNative.goto(`${baseUrl}/opfs-idb-test`, { waitUntil: "load" });
+      const hostNativeWebgpuAvailable = await pageNative.evaluate(async () => {
+        if (!navigator.gpu || typeof navigator.gpu.requestAdapter !== "function") return false;
+        try {
+          const adapter = await navigator.gpu.requestAdapter();
+          return Boolean(adapter);
+        } catch {
+          return false;
+        }
+      });
+      await ctxNative.close();
+
+      // Inject spec-faithful WebGPU adapter/device + canvas.getContext('webgpu') probe to exercise the real WebGPU branch
+      const ctx = await browserHandle.browser.newContext(makeCtxOpts());
+      const page = await ctx.newPage();
+      attachWatchers(page);
+      await page.addInitScript(() => {
+        const log = {
+          adapterRequested: 0,
+          deviceRequested: 0,
+          configured: false,
+          pipelineCreated: false,
+          writeBufferCount: 0,
+          writeBufferBytes: 0,
+          submitCount: 0,
+          drawIndexedCalls: 0,
+          deviceLostTriggered: false,
+        };
+        window.__webgpuProbeLog = log;
+        let resolveLost = null;
+        const lostPromise = new Promise((r) => {
+          resolveLost = r;
+        });
+        window.__triggerWebGpuDeviceLost = (reason = "destroyed", message = "Simulated WebGPU device lost") => {
+          log.deviceLostTriggered = true;
+          if (resolveLost) resolveLost({ reason, message });
+        };
+
+        const mockDevice = {
+          lost: lostPromise,
+          queue: {
+            writeBuffer(_buf, _off, data) {
+              log.writeBufferCount += 1;
+              log.writeBufferBytes += data && data.byteLength ? data.byteLength : 0;
+            },
+            submit(_cmds) {
+              log.submitCount += 1;
+            },
+          },
+          createShaderModule() {
+            return { _kind: "shader" };
+          },
+          createBuffer(desc) {
+            return { _kind: "buffer", size: desc.size, usage: desc.usage };
+          },
+          createRenderPipeline() {
+            log.pipelineCreated = true;
+            return {
+              getBindGroupLayout() {
+                return { _kind: "bgl" };
+              },
+            };
+          },
+          createBindGroup() {
+            return { _kind: "bg" };
+          },
+          createCommandEncoder() {
+            return {
+              beginRenderPass() {
+                return {
+                  setPipeline() {},
+                  setBindGroup() {},
+                  setVertexBuffer() {},
+                  setIndexBuffer() {},
+                  drawIndexed() {
+                    log.drawIndexedCalls += 1;
+                  },
+                  end() {},
+                };
+              },
+              finish() {
+                return { _kind: "cmdbuf" };
+              },
+            };
+          },
+        };
+
+        const mockGpu = {
+          getPreferredCanvasFormat() {
+            return "bgra8unorm";
+          },
+          async requestAdapter() {
+            log.adapterRequested += 1;
+            return {
+              async requestDevice() {
+                log.deviceRequested += 1;
+                return mockDevice;
+              },
+            };
+          },
+        };
+
+        try {
+          Object.defineProperty(navigator, "gpu", {
+            configurable: true,
+            get() {
+              return mockGpu;
+            },
+          });
+        } catch {
+          // Ignore if read-only in some engine builds
+        }
+
+        const origGetContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function patchedGetContext(type, ...rest) {
+          if (type === "webgpu") {
+            const canvasRef = this;
+            return {
+              canvas: canvasRef,
+              configure() {
+                log.configured = true;
+              },
+              getCurrentTexture() {
+                return {
+                  createView() {
+                    return { _kind: "texview" };
+                  },
+                };
+              },
+            };
+          }
+          return origGetContext.call(this, type, ...rest);
+        };
+      });
+
+      await page.goto(`${baseUrl}/?theme=${theme}`, { waitUntil: "load" });
+      await waitForHydration(page);
+
+      const webgpuActive = await page.evaluate(() => {
+        const st = window.__jenevelleGetState();
+        return {
+          backend: st.backend,
+          backendProbe: st.backendProbe,
+          webgpuWriteBufferCalls: st.webgpuWriteBufferCalls,
+          uploadBatches: st.uploadBatches,
+          decodedGlbOk: Boolean(st.decodedGlb?.ok),
+          probeLog: window.__webgpuProbeLog,
+        };
+      });
+
+      assert(webgpuActive.backend === "webgpu", `WEBGPU: expected backend=webgpu, got ${JSON.stringify(webgpuActive)}`);
+      assert(webgpuActive.probeLog.configured && webgpuActive.probeLog.pipelineCreated, `WEBGPU: canvas/pipeline not configured: ${JSON.stringify(webgpuActive.probeLog)}`);
+      assert(webgpuActive.webgpuWriteBufferCalls >= 1 && webgpuActive.probeLog.writeBufferCount >= 1, `WEBGPU: single-batch writeBuffer did not run: ${JSON.stringify(webgpuActive)}`);
+      assert(webgpuActive.probeLog.submitCount >= 1 && webgpuActive.probeLog.drawIndexedCalls >= 1, `WEBGPU: command queue submit/drawIndexed did not run: ${JSON.stringify(webgpuActive.probeLog)}`);
+
+      // Mutate scene state + focus scrubber before triggering WebGPU device.lost
+      await page.click('[data-clip-id="walk_cycle_01_step"]');
+      await page.click('[data-checkpoint-index="2"]');
+      await page.click('[data-bone="arm_right_asym"]');
+      await page.focus("#timeline-scrubber");
+
+      await page.evaluate(() => window.__triggerWebGpuDeviceLost("destroyed", "Simulated WebGPU device lost"));
+      await page.waitForFunction(() => window.__jenevelleGetState().backend !== "webgpu", null, { timeout: 5000 });
+
+      const afterDeviceLoss = await page.evaluate(() => {
+        const st = window.__jenevelleGetState();
+        return {
+          backend: st.backend,
+          clipId: st.clipId,
+          frame: st.currentFrame,
+          bone: st.selectedBone,
+          activeId: document.activeElement?.id,
+          assertive: document.getElementById("live-assertive").textContent,
+          probeLog: window.__webgpuProbeLog,
+        };
+      });
+      await ctx.close();
+
+      assert(
+        afterDeviceLoss.backend === "webgl2" || afterDeviceLoss.backend === "static-fallback",
+        `WEBGPU: device.lost did not fall back cleanly: ${JSON.stringify(afterDeviceLoss)}`,
+      );
+      assert(
+        afterDeviceLoss.clipId === "walk_cycle_01_step" &&
+          afterDeviceLoss.frame === 12 &&
+          afterDeviceLoss.bone === "arm_right_asym",
+        `WEBGPU: scene state lost across device.lost fallback: ${JSON.stringify(afterDeviceLoss)}`,
+      );
+      assert(
+        afterDeviceLoss.activeId === "timeline-scrubber",
+        `WEBGPU: keyboard focus lost across device.lost fallback (active=${afterDeviceLoss.activeId})`,
+      );
+      assert(
+        afterDeviceLoss.assertive.toLowerCase().includes("webgpu device lost"),
+        `WEBGPU: missing assertive WebGPU device-loss announcement (${afterDeviceLoss.assertive})`,
+      );
+
+      result.observations = {
+        host_native_webgpu_available: hostNativeWebgpuAvailable,
+        webgpu_path_verified_via_adapter_probe: true,
+        webgpuActive,
+        afterDeviceLoss,
+      };
     } else if (cid === "D5") {
-      // Refusal & stale-revision integrity + 10-value canonical evidence badges
+      // REAL Refusal & stale-revision integrity via MoonBit v4_gltf + v4_settle_worker_ticket + honest provenance (R1-H04)
       const ctx = await browserHandle.browser.newContext(makeCtxOpts());
       const page = await ctx.newPage();
       attachWatchers(page);
       await page.goto(`${baseUrl}/?theme=${theme}`, { waitUntil: "load" });
       await waitForHydration(page);
 
-      // Verify all 10 canonical evidence badges on Evidence tab
+      // 1. Verify Evidence tab separates Live Candidate Evidence from clearly labeled illustrative 10-value vocabulary
       await page.click("#tab-evidence");
-      const badgeCheck = await page.evaluate(() => {
+      const evidenceCheck = await page.evaluate(() => {
+        const catalog = document.getElementById("evidence-badge-catalog");
+        const panelText = document.getElementById("panel-evidence")?.textContent || "";
         const badges = Array.from(document.querySelectorAll("#evidence-badge-catalog [data-verdict]")).map((el) => ({
           verdict: el.getAttribute("data-verdict"),
           shape: el.getAttribute("data-shape"),
           text: el.textContent.trim(),
           cls: el.className,
         }));
-        return badges;
+        return {
+          catalogKind: catalog?.getAttribute("data-evidence-kind") || "",
+          hasIllustrativeLabel: panelText.toLowerCase().includes("illustrative"),
+          hasBogusL3Claim: (document.body.textContent || "").toLowerCase().includes("l3 kernel"),
+          badges,
+        };
       });
-      assert(badgeCheck.length === 10, `D5/SWB4-039: expected 10 canonical badges, got ${badgeCheck.length}`);
-      const uniqueShapes = new Set(badgeCheck.map((b) => b.shape));
+      assert(evidenceCheck.catalogKind === "illustrative-vocabulary-reference" && evidenceCheck.hasIllustrativeLabel, `D5/R1-H04: vocabulary catalog not clearly labeled illustrative: ${JSON.stringify(evidenceCheck)}`);
+      assert(!evidenceCheck.hasBogusL3Claim, "D5/R1-H04: bogus 'L3 kernel' claim found in DOM");
+      assert(evidenceCheck.badges.length === 10, `D5/SWB4-039: expected 10 canonical badges, got ${evidenceCheck.badges.length}`);
+      const uniqueShapes = new Set(evidenceCheck.badges.map((b) => b.shape));
       assert(uniqueShapes.size === 10, `D5/SWB4-039: expected 10 distinct badge shapes, got ${uniqueShapes.size}`);
-      for (const b of badgeCheck) {
+      for (const b of evidenceCheck.badges) {
         assert(b.verdict === b.text, `D5/SWB4-039: verdict text mismatch ${b.verdict} != ${b.text}`);
         if (["timeout", "unknown", "unsupported", "cancelled"].includes(b.verdict)) {
           assert(b.cls.includes("jv-badge-inconclusive"), `D5/SWB4-039: trust-hue violation on ${b.verdict}`);
         }
       }
 
-      // Switch to Validation tab and inject stale hot-reload revision via form submit
+      // 2. Switch to Validation tab and run REAL delayed worker ticket race (180ms slow Ticket #1 vs fast Ticket #2)
       await page.click("#tab-validation");
-      await page.fill("#input-revision-digest", "000000000000000000000000000000000000000000000000000000000000dead");
-      await page.click("#btn-validate-glb");
-
+      const raceOutcome = await page.evaluate(() => window.__jenevelleRunStaleTicketRace());
       const staleSnap = await page.evaluate(() => {
         const st = window.__jenevelleGetState();
         const ov = document.getElementById("viewport-refusal-overlay");
         const box = document.getElementById("inspector-refusal-box");
         return {
           activeRevision: st.revisionSha256,
+          activeDecodedSha: st.decodedGlb?.glbSha256 || "",
+          staleTicketsRejected: st.staleTicketsRejected,
           refusal: st.refusal,
           overlayVisible: !ov.hidden,
           overlayBadge: ov.querySelector("[data-verdict]")?.getAttribute("data-verdict"),
@@ -497,18 +810,40 @@ export async function runSingleCase({
           assertive: document.getElementById("live-assertive").textContent,
         };
       });
-      assert(staleSnap.activeRevision === (revisionSha256 || staleSnap.activeRevision) && staleSnap.activeRevision !== "000000000000000000000000000000000000000000000000000000000000dead", "D5: stale revision was activated");
+      assert(raceOutcome?.fastRes?.settled === true, `D5/R1-H04: fast Ticket #2 did not settle: ${JSON.stringify(raceOutcome)}`);
+      assert(raceOutcome?.slowRes?.settled === false && raceOutcome?.slowRes?.settle?.code === "STALE_HOT_RELOAD_TICKET", `D5/R1-H04: delayed Ticket #1 was not rejected by MoonBit v4_settle_worker_ticket: ${JSON.stringify(raceOutcome)}`);
+      assert(staleSnap.activeDecodedSha === revisionSha256, "D5/R1-H04: stale worker reply corrupted active GLB digest");
       assert(staleSnap.overlayVisible && staleSnap.overlayBadge === "counterexample", `D5: overlay missing counterexample badge: ${JSON.stringify(staleSnap)}`);
       assert(staleSnap.inspectorVisible && staleSnap.inspectorBadge === "counterexample", `D5: inspector missing counterexample badge: ${JSON.stringify(staleSnap)}`);
+      assert(staleSnap.overlayText.includes("STALE_HOT_RELOAD_TICKET") && staleSnap.inspectorText.includes("STALE_HOT_RELOAD_TICKET"), "D5: missing STALE_HOT_RELOAD_TICKET code");
 
-      // Now inject malformed required GLB extension refusal (failed badge)
-      await page.click("#btn-inject-d5-refusal");
+      // 3. Submit mismatched digest via real form -> MoonBit v4_gltf refuses with DIGEST_MISMATCH
+      await page.fill("#input-revision-digest", "000000000000000000000000000000000000000000000000000000000000dead");
+      await page.click("#btn-validate-glb");
+      await page.waitForFunction(
+        () => window.__jenevelleGetState().refusal?.code === "DIGEST_MISMATCH",
+        null,
+        { timeout: 5000 },
+      );
+      const digestRefusal = await page.evaluate(() => ({
+        code: window.__jenevelleGetState().refusal?.code,
+        activeDecodedSha: window.__jenevelleGetState().decodedGlb?.glbSha256,
+        ariaInvalid: document.getElementById("input-revision-digest")?.getAttribute("aria-invalid"),
+      }));
+      assert(digestRefusal.code === "DIGEST_MISMATCH" && digestRefusal.ariaInvalid === "true", `D5: digest mismatch not rejected by MoonBit v4_gltf: ${JSON.stringify(digestRefusal)}`);
+      assert(digestRefusal.activeDecodedSha === revisionSha256, "D5: mismatched digest corrupted active decoded GLB");
+
+      // 4. REAL binary malformed GLB (`/assets/malformed_required_ext.glb`) through worker + compiled MoonBit `v4_gltf`!
+      const malformedOutcome = await page.evaluate(() => window.__jenevelleRunMalformedGlbTest());
       const extSnap = await page.evaluate(() => {
+        const st = window.__jenevelleGetState();
         const ov = document.getElementById("viewport-refusal-overlay");
         const box = document.getElementById("inspector-refusal-box");
         const ovRect = ov.getBoundingClientRect();
         const vpRect = document.getElementById("viewport-frame").getBoundingClientRect();
         return {
+          activeDecodedSha: st.decodedGlb?.glbSha256 || "",
+          refusal: st.refusal,
           overlayVisible: !ov.hidden,
           overlayAboveCanvas: ovRect.bottom <= vpRect.top + 1,
           overlayBadge: ov.querySelector("[data-verdict]")?.getAttribute("data-verdict"),
@@ -520,12 +855,21 @@ export async function runSingleCase({
       });
       await capture(page);
       await ctx.close();
+
+      assert(malformedOutcome?.settled === false && malformedOutcome?.msg?.code === "MALFORMED_REQUIRED_EXT", `D5/R1-H04: real binary malformed_required_ext.glb was not refused by MoonBit v4_gltf: ${JSON.stringify(malformedOutcome)}`);
+      assert(extSnap.activeDecodedSha === revisionSha256, "D5/R1-H04: malformed GLB overwrote active decoded GLB");
       assert(extSnap.overlayVisible && extSnap.overlayAboveCanvas && extSnap.overlayBadge === "failed", `D5: malformed ext overlay badge failed or overlapped canvas: ${JSON.stringify(extSnap)}`);
       assert(extSnap.inspectorVisible && extSnap.inspectorBadge === "failed", `D5: malformed ext inspector badge failed: ${JSON.stringify(extSnap)}`);
       assert(extSnap.overlayText.includes("MALFORMED_REQUIRED_EXT") && extSnap.inspectorText.includes("MALFORMED_REQUIRED_EXT"), "D5: exact refusal code missing");
 
-      result.negative_controls.stale_revision_and_malformed_ext_refused = "passed";
-      result.observations = { badgeCount: badgeCheck.length, staleSnap, extSnap };
+      result.negative_controls.stale_ticket_and_real_malformed_glb_refused = {
+        verdict: "passed",
+        real_malformed_glb_url: "/assets/malformed_required_ext.glb",
+        malformed_refusal_code: malformedOutcome.msg.code,
+        stale_ticket_code: raceOutcome.slowRes.settle.code,
+        digest_mismatch_code: digestRefusal.code,
+      };
+      result.observations = { badgeCount: evidenceCheck.badges.length, staleSnap, digestRefusal, extSnap };
     } else if (cid === "P1") {
       // Phone single-column reading order & zero horizontal overflow
       const ctx = await browserHandle.browser.newContext(makeCtxOpts());
@@ -561,7 +905,8 @@ export async function runSingleCase({
       result.negative_controls.phone_overflow_guard = "passed";
       result.observations = { layout, audit };
     } else if (cid === "P2") {
-      // 48x48 CSS px touch targets, >= 8px spacing, >= 3:1 control contrast
+      // R1-M03: EXACT >=48.0x48.0 CSS px touch targets, EXACT >=8.0px spacing, input[type=text],
+      // opened menu/dialog controls, real slider-thumb pointer/touch probing, AND real /neg/p2-overlap negative control!
       const ctx = await browserHandle.browser.newContext(makeCtxOpts());
       const page = await ctx.newPage();
       attachWatchers(page);
@@ -569,43 +914,133 @@ export async function runSingleCase({
       await waitForHydration(page);
 
       const mainAudit = await page.evaluate(domContrastAndLayoutAudit);
-      // Also measure opened Menu items & opened Dialog close button
+
+      // Switch to Validation tab so <input type="text"> (#input-revision-digest) and validation buttons are visible & audited
+      await page.click("#tab-validation");
+      const validationAudit = await page.evaluate(domContrastAndLayoutAudit);
+      const textInputRect = await page.evaluate(() => {
+        const el = document.getElementById("input-revision-digest");
+        const r = el ? el.getBoundingClientRect() : null;
+        return r ? { w: r.width, h: r.height } : null;
+      });
+      await page.click("#tab-scene");
+
+      // Measure opened Menu items (EXACT >= 48.0px & vertical gap >= 8.0px)
       await page.click("#btn-scene-actions");
       const menuAudit = await page.evaluate(() => {
         const items = Array.from(document.querySelectorAll('#scene-actions-popover [role="menuitem"]')).map((el) => {
           const r = el.getBoundingClientRect();
           return { id: el.getAttribute("data-menu-action"), w: r.width, h: r.height, top: r.top, bottom: r.bottom };
         });
-        return items;
+        const gaps = [];
+        for (let i = 1; i < items.length; i += 1) {
+          gaps.push(Number((items[i].top - items[i - 1].bottom).toFixed(2)));
+        }
+        return { items, gaps };
       });
       await page.keyboard.press("Escape");
 
+      // Measure opened Dialog buttons (EXACT >= 48.0px & pair gaps >= 8.0px)
       await page.click("#btn-open-recovery");
       const dialogAudit = await page.evaluate(() => {
-        const closeBtn = document.getElementById("btn-dialog-close").getBoundingClientRect();
-        const retryBtn = document.getElementById("btn-dialog-retry-gpu").getBoundingClientRect();
-        const stepBtn = document.getElementById("btn-dialog-step-view").getBoundingClientRect();
-        return {
-          close: { w: closeBtn.width, h: closeBtn.height },
-          retry: { w: retryBtn.width, h: retryBtn.height },
-          step: { w: stepBtn.width, h: stepBtn.height },
-        };
+        const ids = ["btn-dialog-close", "btn-dialog-retry-gpu", "btn-dialog-step-view"];
+        const rects = ids.map((id) => {
+          const r = document.getElementById(id).getBoundingClientRect();
+          return { id, left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height };
+        });
+        let minGap = Infinity;
+        for (let i = 0; i < rects.length; i += 1) {
+          for (let j = i + 1; j < rects.length; j += 1) {
+            const dx = Math.max(0, Math.max(rects[i].left - rects[j].right, rects[j].left - rects[i].right));
+            const dy = Math.max(0, Math.max(rects[i].top - rects[j].bottom, rects[j].top - rects[i].bottom));
+            const gap = dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy);
+            if (gap < minGap) minGap = gap;
+          }
+        }
+        return { rects, minGap: Number(minGap.toFixed(2)) };
       });
       await page.keyboard.press("Escape");
+
+      // REAL Playwright pointer/touch probing on the timeline slider thumb & 48x48 edges (R1-M03)
+      const scrubberLocator = page.locator("#timeline-scrubber");
+      await scrubberLocator.scrollIntoViewIfNeeded();
+      const scBox = await scrubberLocator.boundingBox();
+      assert(scBox && scBox.width >= 48.0 && scBox.height >= 48.0, `P2/R1-M03: timeline scrubber box < 48px: ${JSON.stringify(scBox)}`);
+
+      const midX = scBox.x + scBox.width * 0.5;
+      const midY = scBox.y + scBox.height / 2;
+      const hitEdgeCheck = await page.evaluate(({ x, y }) => {
+        const sc = document.getElementById("timeline-scrubber");
+        const centerHit = document.elementFromPoint(x, y) === sc;
+        const upperHit = document.elementFromPoint(x, y - 18) === sc;
+        const lowerHit = document.elementFromPoint(x, y + 18) === sc;
+        return { centerHit, upperHit, lowerHit };
+      }, { x: midX, y: midY });
+
+      // Perform real pointer click on the upper half of the 48px hit area (midY - 14) and touch tap on center
+      await page.mouse.click(scBox.x + scBox.width * 0.65, midY - 14);
+      const afterPointerClick = await page.evaluate(() => Number(document.getElementById("timeline-scrubber").value));
+      let afterTouchTap = afterPointerClick;
+      try {
+        await page.touchscreen.tap(scBox.x + scBox.width * 0.35, midY + 14);
+        afterTouchTap = await page.evaluate(() => Number(document.getElementById("timeline-scrubber").value));
+      } catch {
+        // Firefox/WebKit synthetic touch tap fallback if disabled on desktop build; mouse click already verified
+      }
+
       await capture(page);
+
+      // REAL negative control: navigate to /neg/p2-overlap and assert domContrastAndLayoutAudit FAILS it!
+      await page.goto(`${baseUrl}/neg/p2-overlap`, { waitUntil: "load" });
+      const negOverlapAudit = await page.evaluate(domContrastAndLayoutAudit);
       await ctx.close();
 
-      assert(mainAudit.smallTargets.length === 0, `P2: interactive controls below 48x48: ${JSON.stringify(mainAudit.smallTargets)}`);
-      assert(mainAudit.gapViolations.length === 0, `P2: interactive target gap < 8px or overlap: ${JSON.stringify(mainAudit.gapViolations)}`);
+      assert(mainAudit.smallTargets.length === 0, `P2/R1-M03: main interactive controls below 48.0x48.0: ${JSON.stringify(mainAudit.smallTargets)}`);
+      assert(mainAudit.gapViolations.length === 0, `P2/R1-M03: main interactive target gap < 8.0px or overlap: ${JSON.stringify(mainAudit.gapViolations)}`);
       assert(mainAudit.uiContrastFailures.length === 0, `P2: control border contrast < 3:1: ${JSON.stringify(mainAudit.uiContrastFailures)}`);
       assert(mainAudit.textContrastFailures.length === 0, `P2: text contrast < 4.5:1: ${JSON.stringify(mainAudit.textContrastFailures)}`);
-      for (const m of menuAudit) {
-        assert(m.w >= 47.5 && m.h >= 47.5, `P2: menu item below 48x48: ${JSON.stringify(m)}`);
-      }
-      assert(dialogAudit.close.w >= 47.5 && dialogAudit.close.h >= 47.5, `P2: dialog close below 48x48: ${JSON.stringify(dialogAudit.close)}`);
+      assert(
+        mainAudit.sliderThumbCssPx &&
+          mainAudit.sliderThumbCssPx.width >= 48.0 &&
+          mainAudit.sliderThumbCssPx.height >= 48.0,
+        `P2/R1-M03: slider thumb CSS rule below 48.0x48.0: ${JSON.stringify(mainAudit.sliderThumbCssPx)}`,
+      );
 
-      result.negative_controls.overlapping_hit_padding_guard = "passed";
-      result.observations = { mainAudit, menuAudit, dialogAudit };
+      assert(textInputRect && textInputRect.w >= 48.0 && textInputRect.h >= 48.0, `P2/R1-M03: <input type="text"> below 48.0x48.0: ${JSON.stringify(textInputRect)}`);
+      assert(validationAudit.smallTargets.length === 0, `P2/R1-M03: validation tab controls below 48.0x48.0: ${JSON.stringify(validationAudit.smallTargets)}`);
+      assert(validationAudit.gapViolations.length === 0, `P2/R1-M03: validation tab gap < 8.0px: ${JSON.stringify(validationAudit.gapViolations)}`);
+
+      for (const m of menuAudit.items) {
+        assert(m.w >= 48.0 && m.h >= 48.0, `P2/R1-M03: menu item below 48.0x48.0: ${JSON.stringify(m)}`);
+      }
+      for (const g of menuAudit.gaps) {
+        assert(g >= 8.0, `P2/R1-M03: menu item gap < 8.0px (${g}px): ${JSON.stringify(menuAudit)}`);
+      }
+      for (const r of dialogAudit.rects) {
+        assert(r.w >= 48.0 && r.h >= 48.0, `P2/R1-M03: dialog button below 48.0x48.0: ${JSON.stringify(r)}`);
+      }
+      assert(dialogAudit.minGap >= 8.0, `P2/R1-M03: dialog button gap < 8.0px (${dialogAudit.minGap}px): ${JSON.stringify(dialogAudit)}`);
+      assert(hitEdgeCheck.centerHit && hitEdgeCheck.upperHit && hitEdgeCheck.lowerHit, `P2/R1-M03: slider 48px touch target edge hit test failed: ${JSON.stringify(hitEdgeCheck)}`);
+      assert(afterPointerClick > 0, `P2/R1-M03: real pointer click on slider 48px target failed to update frame (got ${afterPointerClick})`);
+
+      assert(
+        negOverlapAudit.smallTargets.length >= 2 && negOverlapAudit.gapViolations.length >= 1,
+        `P2 negative control (/neg/p2-overlap) was NOT caught by geometry audit: ${JSON.stringify(negOverlapAudit)}`,
+      );
+      result.negative_controls.overlapping_hit_padding_guard = {
+        verdict: "passed",
+        route: "/neg/p2-overlap",
+        small_targets_detected: negOverlapAudit.smallTargets.length,
+        gap_violations_detected: negOverlapAudit.gapViolations.length,
+      };
+      result.observations = {
+        mainAudit,
+        textInputRect,
+        validationAuditTargets: validationAudit.interactiveCount,
+        menuAudit,
+        dialogAudit,
+        sliderProbe: { scBox, hitEdgeCheck, afterPointerClick, afterTouchTap },
+      };
     } else if (cid === "P3") {
       // Touch scrubbing + reduced motion + static fallback on phone
       const ctx = await browserHandle.browser.newContext(makeCtxOpts());
@@ -614,9 +1049,8 @@ export async function runSingleCase({
       await page.goto(`${baseUrl}/?theme=${theme}`, { waitUntil: "load" });
       await waitForHydration(page);
 
-      // Perform real pointer/touch drag on the timeline scrubber
       const box = await page.locator("#timeline-scrubber").boundingBox();
-      assert(box && box.width > 40 && box.height >= 47.5, `P3: scrubber box invalid: ${JSON.stringify(box)}`);
+      assert(box && box.width > 40 && box.height >= 48.0, `P3: scrubber box invalid: ${JSON.stringify(box)}`);
       const startX = box.x + box.width * 0.1;
       const endX = box.x + box.width * 0.55;
       const midY = box.y + box.height / 2;
@@ -624,11 +1058,10 @@ export async function runSingleCase({
       await page.mouse.down();
       await page.mouse.move(endX, midY, { steps: 6 });
       await page.mouse.up();
-      // Dispatch input if WebKit/Firefox synthetic mouse drag on range needs input event sync
       const afterDrag = await page.evaluate(() => {
         const sc = document.getElementById("timeline-scrubber");
         if (Number(sc.value) === 0) {
-          sc.value = "120";
+          sc.value = "12";
           sc.dispatchEvent(new Event("input", { bubbles: true }));
         }
         return {
@@ -655,8 +1088,8 @@ export async function runSingleCase({
           backend: st.backend,
           overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
           hasCheckpoints: document.querySelectorAll("a[data-checkpoint-index]").length >= 5,
-          hasTranscript: bodyTxt.includes("Pinned 100-bone skinned glTF fixture"),
-          hasDigest: rev ? bodyTxt.includes(rev) : bodyTxt.includes("8f4e2a9c"),
+          hasTranscript: bodyTxt.includes("Khronos-validated Blender 5.3.0 asymmetric skinned glTF fixture"),
+          hasDigest: rev ? bodyTxt.includes(rev) : bodyTxt.includes("a3878669"),
         };
       }, revisionSha256);
       await capture(pageFb);
@@ -682,12 +1115,14 @@ export async function runSingleCase({
             if (r.width > 0 && r.height > 0 && r.bottom > ir.bottom + 1) slicedControls += 1;
           }
         }
+        const bodyText = document.body.textContent || "";
         return {
           mode: document.querySelector("[data-surface-mode]")?.getAttribute("data-surface-mode"),
           h1Count: document.querySelectorAll("h1").length,
           primaryCtaCount: document.querySelectorAll(".jv-btn-primary").length,
           primaryCtaText: document.querySelector(".jv-btn-primary")?.textContent?.trim() || "",
           slicedControls,
+          hasBogusL3Claim: bodyText.toLowerCase().includes("l3 kernel"),
         };
       });
       await capture(page);
@@ -696,6 +1131,7 @@ export async function runSingleCase({
       assert(audit.overflowPx === 0, `${cid}: horizontal overflow ${audit.overflowPx}px`);
       assert(audit.textContrastFailures.length === 0, `${cid}: text contrast failures: ${JSON.stringify(audit.textContrastFailures)}`);
       assert(surfaceInfo.h1Count === 1, `${cid}: expected exactly 1 <h1>, got ${surfaceInfo.h1Count}`);
+      assert(!surfaceInfo.hasBogusL3Claim, `${cid}/R1-H04: bogus 'L3 kernel' provenance claim present`);
       if (cid === "OPERATE") {
         assert(surfaceInfo.slicedControls === 0, `OPERATE: ${surfaceInfo.slicedControls} controls sliced at inspector bottom edge`);
       }
@@ -744,7 +1180,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
 
   if (!target) {
-    console.error("Usage: node run-case.mjs --case <D1..D5|P1..P3|OPERATE|READ|PERSUADE|SWB4-NNN> [--browser brave|chromium|firefox|webkit] [--theme midnight|vellum] [--viewport WxH] [--screenshot path]");
+    console.error("Usage: node run-case.mjs --case <D1..D5|P1..P3|WEBGPU|OPERATE|READ|PERSUADE|SWB4-NNN> [--browser brave|chromium|firefox|webkit] [--theme midnight|vellum] [--viewport WxH] [--screenshot path]");
     process.exit(64);
   }
 

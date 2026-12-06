@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Full multi-browser visual QA matrix runner for Jenevelle v4 (SWB4-068).
-// Executes D1..D5 at 1280x720 & 1920x1080 and P1..P3 at 390x844 & 844x390 (touch)
-// plus Operate/Read/Persuade surfaces across Astral Midnight & Celestial Vellum
-// on Brave 158.1.100.62, Chromium, Firefox, and WebKit.
+// Full multi-browser visual QA matrix runner for Jenevelle v4 (SWB4-068 + R1-H03/H04/M03).
+// Executes D1..D5 at 1280x720 & 1920x1080, P1..P3 at 390x844 & 844x390 (touch),
+// WEBGPU adapter/device-loss probe, plus Operate/Read/Persuade surfaces across
+// Astral Midnight & Celestial Vellum on Brave 158.1.100.62, Chromium, Firefox, and WebKit.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -26,10 +26,6 @@ const PHONE_VIEWPORTS = [
 ];
 
 function shouldSaveScreenshot(browserName, caseId, vp, theme) {
-  // Save comprehensive representative PNG panels for direct visual inspection:
-  // - All D1-D5 (1280x720) & P1-P3 (390x844 + 844x390) + OPERATE/READ/PERSUADE on Brave in BOTH themes
-  // - 1920x1080 D2 on Brave (both themes)
-  // - Key cross-engine verification panels (D2, D4, D5, P1) on Chromium, Firefox, WebKit
   if (browserName === "brave") {
     if (vp.width === 1280 || vp.width === 390 || vp.width === 844) return true;
     if (vp.width === 1920 && caseId === "D2") return true;
@@ -67,6 +63,8 @@ async function main() {
   const screenshots = [];
   let passedCount = 0;
   let failedCount = 0;
+  let hostNativeWebgpuAny = false;
+  let webgpuProbeVerifiedAny = false;
 
   try {
     for (const bName of browsers) {
@@ -87,6 +85,8 @@ async function main() {
       let bPassed = 0;
       let bFailed = 0;
       const bBackends = new Set();
+      let bNativeWebgpu = false;
+      let bWebgpuProbeVerified = false;
 
       try {
         for (const theme of themes) {
@@ -201,6 +201,30 @@ async function main() {
             }
           }
         }
+
+        // R1-H03: Dedicated WebGPU selection + single-batch writeBuffer + device.lost -> WebGL2 fallback probe
+        const webgpuRes = await runSingleCase({
+          browserHandle: handle,
+          baseUrl: srv.baseUrl,
+          caseId: "WEBGPU",
+          theme: themes[0] || "midnight",
+          viewport: { width: 1280, height: 720 },
+          screenshotPath: null,
+          revisionSha256: srv.revisionSha256,
+        });
+        allResults.push(webgpuRes);
+        if (webgpuRes.verdict === "passed") {
+          bPassed += 1;
+          passedCount += 1;
+          bBackends.add("webgpu(probe)");
+          bNativeWebgpu = Boolean(webgpuRes.observations?.host_native_webgpu_available);
+          bWebgpuProbeVerified = Boolean(webgpuRes.observations?.webgpu_path_verified_via_adapter_probe);
+          if (bNativeWebgpu) hostNativeWebgpuAny = true;
+          if (bWebgpuProbeVerified) webgpuProbeVerifiedAny = true;
+        } else {
+          bFailed += 1;
+          failedCount += 1;
+        }
       } finally {
         await handle.browser.close();
       }
@@ -211,6 +235,8 @@ async function main() {
         engine: handle.engine,
         available: true,
         observed_backends: Array.from(bBackends),
+        host_native_webgpu_available: bNativeWebgpu,
+        webgpu_path_verified_via_adapter_probe: bWebgpuProbeVerified,
         passed: bPassed,
         failed: bFailed,
         verdict: bFailed === 0 ? "passed" : "failed",
@@ -223,7 +249,7 @@ async function main() {
   // SWB4-068 negative control: verify matrix audit catches an omitted phone case
   const verifyCaseCoverage = (rows) => {
     const executed = new Set(rows.map((r) => r.case_id));
-    const required = [...DESKTOP_CASES, ...PHONE_CASES];
+    const required = [...DESKTOP_CASES, ...PHONE_CASES, "WEBGPU"];
     const missing = required.filter((c) => !executed.has(c));
     return { ok: missing.length === 0, missing };
   };
@@ -233,12 +259,16 @@ async function main() {
 
   const overallPassed = failedCount === 0 && coveragePositive.ok && negativeControlOk;
   const report = {
-    schema: "jenevelle-v4-browser-matrix/1",
+    schema: "jenevelle-v4-browser-matrix/2",
     evidence_tier: "L0",
     verdict: overallPassed ? "passed" : "failed",
     started_at: startedAt,
     completed_at: new Date().toISOString(),
     revision_sha256: srv.revisionSha256,
+    real_glb_sha256: srv.realGlbSha256,
+    wasm_runtime_sha256: srv.wasmSha256,
+    host_native_webgpu_available: hostNativeWebgpuAny,
+    webgpu_path_verified_via_adapter_probe: webgpuProbeVerifiedAny,
     host: {
       os: `${os.type()} ${os.release()} (${os.arch()})`,
       cpu: os.cpus()[0]?.model || "unknown",
@@ -251,7 +281,7 @@ async function main() {
       screenshots_saved: screenshots.length,
     },
     coverage_audit: {
-      positive_all_d1_d5_p1_p3: coveragePositive,
+      positive_all_d1_d5_p1_p3_webgpu: coveragePositive,
       negative_omitted_p2_detected: {
         verdict: negativeControlOk ? "passed" : "failed",
         detected_missing: coverageNegative.missing,
@@ -269,6 +299,8 @@ async function main() {
     verdict: report.verdict,
     matrix_results_path: outJson,
     matrix_results_sha256: sha256File(outJson),
+    host_native_webgpu_available: report.host_native_webgpu_available,
+    webgpu_path_verified_via_adapter_probe: report.webgpu_path_verified_via_adapter_probe,
     totals: report.totals,
     browsers: browserSummaries,
     failures: report.failures.map((f) => ({

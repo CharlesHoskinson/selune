@@ -1,8 +1,12 @@
 {
   "schema": "jenevelle-v4-receipt/1",
   "run_id": "jenevelle-v4-impl-20261206",
-  "task_id": "V4-N09-PUBLISH",
+  "task_id": "R2-N09-PUBLISH",
   "cell_id": "worker-09",
+  "audit_findings_closed": [
+    "R1-H02",
+    "R1-H06"
+  ],
   "capability": "asset-publication-and-round-trip",
   "requirements_covered": [
     "SWB4-241",
@@ -19,52 +23,65 @@
     "native",
     "wasm-gc"
   ],
-  "moonbit_tests_per_target": 12,
+  "moonbit_tests_per_target": 15,
   "zero_python_in_libs_verified": true,
+  "mbti_parity_across_targets_verified": true,
+  "paired_roundtrip_measurements": {
+    "glb_path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb",
+    "glb_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+    "clip_id": "walk_cycle_01",
+    "rational_frames": [
+      "0/24",
+      "6/24",
+      "12/24",
+      "18/24"
+    ],
+    "blender_version": "5.3.0",
+    "browser": "Brave 158.1.100.62 (Chromium 158.0.8127.108)",
+    "browser_backend": "webgl2",
+    "resolution": "960x540",
+    "max_joint_pos_err_m_across_frames": 5.81340958893072e-7,
+    "min_silhouette_iou_across_frames": 0.9849959127706142,
+    "max_silhouette_chamfer_px_across_frames": 0.41592383513748177,
+    "max_bbox_delta_px_across_frames": 1,
+    "shading_excluded": true
+  },
   "commands_run": [
     {
-      "command": "moon check --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-09 v4_publish",
+      "command": "moon check --frozen --deny-warn --target js|native|wasm-gc v4_publish & v4_publish/bridge",
       "exit_code": 0
     },
     {
-      "command": "moon check --frozen --deny-warn --target native --no-mbti --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-09 v4_publish",
+      "command": "moon info --frozen --target js --target native --target wasm-gc -p hoskinson/jenevelle/v4_publish & v4_publish/bridge",
       "exit_code": 0
     },
     {
-      "command": "moon check --frozen --deny-warn --target wasm-gc --no-mbti --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-09 v4_publish",
-      "exit_code": 0
-    },
-    {
-      "command": "moon test --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-09 -p hoskinson/jenevelle/v4_publish",
+      "command": "moon test --frozen --deny-warn --target js -p hoskinson/jenevelle/v4_publish",
       "exit_code": 0,
-      "tests_total": 12,
-      "tests_passed": 12,
+      "tests_total": 15,
+      "tests_passed": 15,
       "tests_failed": 0
     },
     {
-      "command": "moon test --frozen --deny-warn --target native --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-09 -p hoskinson/jenevelle/v4_publish",
+      "command": "moon test --frozen --deny-warn --target native -p hoskinson/jenevelle/v4_publish",
       "exit_code": 0,
-      "tests_total": 12,
-      "tests_passed": 12,
+      "tests_total": 15,
+      "tests_passed": 15,
       "tests_failed": 0
     },
     {
-      "command": "moon test --frozen --deny-warn --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-09 -p hoskinson/jenevelle/v4_publish",
+      "command": "moon test --frozen --deny-warn --target wasm-gc -p hoskinson/jenevelle/v4_publish",
       "exit_code": 0,
-      "tests_total": 12,
-      "tests_passed": 12,
+      "tests_total": 15,
+      "tests_passed": 15,
       "tests_failed": 0
-    },
-    {
-      "command": "moon info --frozen --target js --target native --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-09 -p hoskinson/jenevelle/v4_publish",
-      "exit_code": 0
     },
     {
       "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-241",
       "exit_code": 0
     },
     {
-      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-242",
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-242 (MoonBit + OS fsync/lock multi-proc + live Brave 158 OPFS+IDB reload/restart)",
       "exit_code": 0
     },
     {
@@ -72,31 +89,31 @@
       "exit_code": 0
     },
     {
-      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-244",
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-244 (MoonBit + real Blender 5.3.0 <-> Brave 158 WebGL2 paired capture on asymmetric_rig.glb)",
       "exit_code": 0
     },
     {
-      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-245",
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-245 (MoonBit + live Brave 158 OPFS+IDB)",
       "exit_code": 0
     },
     {
-      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-246",
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-246 (MoonBit + OS fsync/lock multi-proc rollback)",
       "exit_code": 0
     },
     {
-      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-999 (unknown-id negative check)",
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-999",
       "exit_code": 64
     }
   ],
   "positive_controls": [
     {
       "requirement": "SWB4-241",
-      "description": "Validated candidate with matching SHA-256 payload digest, Khronos validation digest, scene_revision, and negotiated profile installs into dedicated v4_assets/ namespace",
+      "description": "Validated candidate with matching SHA-256 payload, Khronos validation digest, scene_revision, and negotiated profile installs into isolated v4_assets/ namespace",
       "verdict": "passed"
     },
     {
       "requirement": "SWB4-242",
-      "description": "Two concurrent candidates targeting base_revision=0 race under CAS gate backed by @proofs.v3_next_revision + @idb.TxPlan; exactly one wins, reads back verified immutable bytes, and advances revision 0->1",
+      "description": "R1-H02 closed: AssetPublisher refactored to &DurableAssetStore (zero process-local Map state) with single atomic @idb.ThenStep in-transaction CAS backed by @proofs.v3_next_revision; verified across fresh-instance reload, competing writers, crash before/after commit in MoonBit (js/native/wasm-gc), multi-process OS fsync+rename+O_EXCL durable store, AND live Brave 158 OPFS+IDB reload + full browser restart",
       "verdict": "passed"
     },
     {
@@ -106,83 +123,86 @@
     },
     {
       "requirement": "SWB4-244",
-      "description": "Paired Blender and browser captures at equivalent rational clock (12/24 == 1/2) pass joint position/rotation and silhouette IoU/chamfer/bbox checks with shading_excluded=true",
+      "description": "R1-H06 closed: real paired Blender 5.3.0 <-> live Brave 158 WebGL2 captures on exact asymmetric_rig.glb (sha256 a3878669..., clip walk_cycle_01, frames 0/24,6/24,12/24,18/24) verified inside compiled MoonBit v4_publish::compare_round_trip (max joint L2 err 0.58um, silhouette IoU 0.9850-0.9870, chamfer 0.36-0.42px, shading_excluded=true)",
       "verdict": "passed"
     },
     {
       "requirement": "SWB4-245",
-      "description": "Injected OPFS/IDB storage faults and UnsavedAuthority retain previous durable revision untouched and expose typed PublishError + RecoveryAction in WorkbenchStatus",
+      "description": "Injected OPFS/IDB faults and UnsavedAuthority retain durable revision untouched with typed PublishError + RecoveryAction; verified in MoonBit and live Brave 158 OPFS+IDB",
       "verdict": "passed"
     },
     {
       "requirement": "SWB4-246",
-      "description": "Restore Snapshot of prior known-good revision 1 from active revision 2 verifies immutable blob SHA-256 + validation evidence and activates under NEW monotonic revision 3 via @proofs.v3_next_revision",
+      "description": "Monotonic snapshot rollback restores prior known-good artifact across fresh-instance reload and separate OS processes strictly via new revision (+1) backed by @proofs.v3_next_revision",
       "verdict": "passed"
     }
   ],
   "negative_controls": [
     {
       "requirement": "SWB4-241",
-      "description": "Tampered payload bytes, Failed/Timeout verdicts (non-upgradable), mismatched validation report digest, mismatched scene_revision, and unnegotiated extension profile all refused with prior active manifest intact",
+      "description": "Tampered payload, Failed/Timeout verdicts, mismatched report digest, wrong scene_revision, and unnegotiated extension profile all refused",
       "verdict": "passed"
     },
     {
       "requirement": "SWB4-242",
-      "description": "Process interruption between blob staging and IDB CAS commit, readback byte corruption, and revision ceiling exhaustion via @proofs.v3_next_revision all leave active pointer unchanged with zero partial state",
+      "description": "Competing writer RevisionConflict rejected INSIDE atomic metadata transaction (MoonBit + OS lockfile + live Brave 158); crash BEFORE commit recovers prior rev (orphan ignored); crash AFTER commit recovers new rev; readback corruption & revision ceiling fail closed",
       "verdict": "passed"
     },
     {
       "requirement": "SWB4-243",
-      "description": "Delayed completion from superseded revision 1 after revision 2 activation, stale revision offer, and stale epoch offer all discarded leaving active revision and clip intact",
+      "description": "Delayed superseded completion, stale revision offer, and stale epoch offer all discarded leaving active revision & clip intact",
       "verdict": "passed"
     },
     {
       "requirement": "SWB4-244",
-      "description": "Shifted clip, different scene_revision, and shifted rational frame rejected BEFORE comparison (PairingMismatch); injected joint drift (0.04m) and silhouette drift (IoU 0.72, chamfer 6.5px) fail with exact diagnostics",
+      "description": "Wrong scene_revision, wrong clip_id, and wrong glb_sha256 rejected with PairingMismatch before comparison; +0.08m perturbed joint pose fails inside compiled MoonBit compare_round_trip",
       "verdict": "passed"
     },
     {
       "requirement": "SWB4-245",
-      "description": "Misleading Passed badge after failed commit and reported active revision diverging from durable store both detected by audit_workbench_consistency",
+      "description": "Misleading Passed badge after failed commit and reported active revision drift detected by audit_workbench_consistency",
       "verdict": "passed"
     },
     {
       "requirement": "SWB4-246",
-      "description": "Non-monotonic revision decrement attempt (rev 1 <= rev 2), stale authority epoch, and removed artifact bytes in v4_assets/ all rejected leaving previous revision active",
+      "description": "Non-monotonic revision decrement, stale authority epoch, and removed v4_assets blob all rejected leaving prior active revision intact",
       "verdict": "passed"
     }
   ],
   "cross_lane_exports_for_n04": {
     "package": "hoskinson/jenevelle/v4_publish",
     "mbti_path": "libs/jenevelle/v4_publish/pkg.generated.mbti",
-    "mbti_sha256": "0bce4bdb92d809913636f922bf199c122007b6e7197f4cb5a2143fff9a7e55c3",
+    "mbti_sha256": "6e26aeb1b1ed53c04111db19a6217166f0ceb6b5a1187a14b5ca7a8f0979e08e",
+    "bridge_package": "hoskinson/jenevelle/v4_publish/bridge",
+    "bridge_mbti_sha256": "cb1b67669d04fd6b21d96069895c2bd4ba1953bb9d76ad732488aa23323381bf",
     "reused_v3_kernel": "hoskinson/jenevelle/proofs::v3_next_revision",
     "exported_pure_predicates": [
-      "v4_next_asset_revision(Int, ceiling? : Int) -> Result[Int, PublishError]",
-      "v4_publish_cas_step(Int, Int, Int, Bool, Bool) -> (Bool, Int)",
-      "v4_rollback_cas_step(Int, Int, Int, Int, Bool, Bool, Bool) -> (Bool, Int)",
+      "v4_next_asset_revision(Int32, ceiling? : Int32) -> Result[Int32, PublishError]",
+      "v4_publish_cas_step(Int32, Int32, Int32, Bool, Bool) -> (Bool, Int32)",
+      "v4_rollback_cas_step(Int32, Int32, Int32, Int32, Bool, Bool, Bool) -> (Bool, Int32)",
       "v4_validation_evidence_matches(ArtifactManifest, String, ValidationEvidence) -> Result[Unit, PublishError]",
       "v4_extension_profile_negotiated(ExtensionProfileContract, Array[String]) -> Result[Unit, PublishError]",
-      "v4_hot_reload_offer_admissible(Int, Int, Int, Int, Bool) -> Bool",
-      "v4_decode_ticket_matches(DecodeTicket, DecodeCompletion, Int, Int) -> Bool",
+      "v4_hot_reload_offer_admissible(Int32, Int32, Int32, Int32, Bool) -> Bool",
+      "v4_decode_ticket_matches(DecodeTicket, DecodeCompletion, Int32, Int32) -> Bool",
       "v4_storage_authority_allows_publish(@opfs.StorageAuthority) -> Bool",
       "v4_asset_storage_key(String) -> String",
       "v4_is_isolated_asset_namespace(String) -> Bool",
       "v4_sha256_bytes(Bytes) -> String",
-      "audit_workbench_consistency(EvidenceVerdict, Int?, String?, AssetPublisher) -> Result[Unit, ConsistencyViolation]",
+      "DurableAssetStore (trait) / DurableIdbOpfsStore / SharedDurableAssetCluster / SharedOpfsAssetNamespace",
+      "audit_workbench_consistency(EvidenceVerdict, Int32?, String?, AssetPublisher) -> Result[Unit, ConsistencyViolation]",
       "compare_round_trip(CaptureSample, CaptureSample, RoundTripTolerances) -> Result[RoundTripReceipt, RoundTripError]"
     ]
   },
   "files_written": [
     {
       "path": "libs/jenevelle/v4_publish/moon.pkg",
-      "bytes": 297,
-      "sha256": "194d7664b77d67842a3be3c1099f1fc34ff44e040576a44e74773d19e13a4210"
+      "bytes": 324,
+      "sha256": "9dc78b42bdeb68fdb7225bdf9e7ce08c406dba40acebd718869423a676719cb4"
     },
     {
       "path": "libs/jenevelle/v4_publish/types.mbt",
-      "bytes": 9016,
-      "sha256": "8ea1cd4c64feaf3470c5c2f5d2336c592d3435093fe88718b8cb7ee6c131c9c2"
+      "bytes": 9047,
+      "sha256": "c0e562f842fc044b3dfd2d23c608b7e707073b91113067074d46047781c6095f"
     },
     {
       "path": "libs/jenevelle/v4_publish/cas_predicates.mbt",
@@ -190,9 +210,14 @@
       "sha256": "42ea02ededb3dc75c43331be577e4aac0af34aa8410506d0df61ea8be942aa12"
     },
     {
+      "path": "libs/jenevelle/v4_publish/store.mbt",
+      "bytes": 31833,
+      "sha256": "ec6659ab2d0a1baff3e8d409221a8d24f377f5bdace50914455cb6353ff38a43"
+    },
+    {
       "path": "libs/jenevelle/v4_publish/publisher.mbt",
-      "bytes": 18702,
-      "sha256": "6d13ea39645597b16da4ec8dc9f1dee792c9781df8b3010d3b1c6158c1cdb7ae"
+      "bytes": 19048,
+      "sha256": "6a6982ffeacff388dcdec58a8e2a705f04d94fb6eb7122ffc503e20ae4484c33"
     },
     {
       "path": "libs/jenevelle/v4_publish/hot_reload.mbt",
@@ -206,22 +231,46 @@
     },
     {
       "path": "libs/jenevelle/v4_publish/v4_publish_test.mbt",
-      "bytes": 29442,
-      "sha256": "47c311ff0985529a2f92946a68401227343d67110cdd10d5b26b0211bbba6190"
+      "bytes": 35961,
+      "sha256": "7d99ca1656fbea73ecb600e1029c53d47152ea7290011ce8d93a9ee2e276c714"
     },
     {
       "path": "libs/jenevelle/v4_publish/pkg.generated.mbti",
-      "bytes": 10770,
-      "sha256": "0bce4bdb92d809913636f922bf199c122007b6e7197f4cb5a2143fff9a7e55c3"
+      "bytes": 13507,
+      "sha256": "6e26aeb1b1ed53c04111db19a6217166f0ceb6b5a1187a14b5ca7a8f0979e08e"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/bridge/moon.pkg",
+      "bytes": 397,
+      "sha256": "4d2458da2b1fa83857f0e5b1d04bfbae33ea33347b99c8893a58e57ae79b5f02"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/bridge/bridge.mbt",
+      "bytes": 23978,
+      "sha256": "ce88cc97e9da675f902666e8790be4a76c0120906f3e15c4c62af7508e14d590"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/bridge/js_exports.mbt",
+      "bytes": 2067,
+      "sha256": "1f10484071eab6e44721c701b485a51bc9c8b20cd94200ab32fa2496320cf708"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/bridge/other_exports.mbt",
+      "bytes": 1816,
+      "sha256": "678a430c9e42fdbb4d3a57f4e4ada1ce1060bb1196aa57717fd16d0e9ad2e064"
+    },
+    {
+      "path": "libs/jenevelle/v4_publish/bridge/pkg.generated.mbti",
+      "bytes": 1154,
+      "sha256": "cb1b67669d04fd6b21d96069895c2bd4ba1953bb9d76ad732488aa23323381bf"
     },
     {
       "path": "openspec/changes/jenevelle-v4/checks/acceptance/asset-publication-and-round-trip",
-      "bytes": 2171,
-      "sha256": "f64fdecb5a7cb2cef8b654ada970d4bafb1b9d1aa9122095ee4b7d55c40cf3b6"
+      "bytes": 4753,
+      "sha256": "db723df963f9f8d75ee42e4026f721446ef8574bd9bda9925c23544f2ddf8203"
     }
   ],
   "open_items": [
-    "L1-L3 formal verification bindings (PublicationEvidenceModel, AtomicPublicationModel, HotReloadModel) in obligations_v4.mars are owned by Worker N04.",
-    "End-to-end live browser WebGPU screenshot/silhouette capture wiring is owned by Workers N07/N10."
+    "L1-L3 formal verification bindings (PublicationEvidenceModel, AtomicPublicationModel, HotReloadModel) in obligations_v4.mars are owned by Worker N04."
   ]
 }

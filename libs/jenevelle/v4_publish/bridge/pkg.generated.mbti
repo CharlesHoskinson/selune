@@ -1,0 +1,39 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v4_publish/bridge"
+
+// Values
+pub fn admit_glb_json(String, Bytes, String) -> String
+
+pub fn compare_admitted_glb_pair_json(String, Bytes, String, Bytes, String) -> String
+
+pub fn compare_round_trip_json(String, String, String) -> String
+
+pub fn encode_meshopt_vertex_bytes(Bytes, Int32, Int32) -> Bytes
+
+pub fn publish_cas_step_json(Int32, Int32, Int32, Bool, Bool) -> String
+
+pub fn rollback_cas_step_json(Int32, Int32, Int32, Int32, Bool, Bool, Bool) -> String
+
+pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn v4_bridge_admit_glb(String, Bytes, String) -> String
+
+pub fn v4_bridge_compare_admitted_glb_pair(String, Bytes, String, Bytes, String) -> String
+
+pub fn v4_bridge_compare_round_trip(String, String, String) -> String
+
+pub fn v4_bridge_encode_meshopt_vertex(Bytes, Int32, Int32) -> Bytes
+
+pub fn v4_bridge_publish_cas_step(Int32, Int32, Int32, Bool, Bool) -> String
+
+pub fn v4_bridge_rollback_cas_step(Int32, Int32, Int32, Int32, Bool, Bool, Bool) -> String
+
+pub fn v4_bridge_sha256_bytes(Bytes) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -258,7 +258,7 @@ test "SWB4-031 SWB4-032 keyboard parity, FocusTrap focus return, and live announ
 
   // Timeline keyframe stepping emits polite announcement, never per-frame FPS spam
   let (m_cp, _) = update_shell(m_esc, NextKeyframe)
-  assert_eq(m_cp.current_frame, 60)
+  assert_eq(m_cp.current_frame, 6)
   assert_eq(m_cp.polite_live.priority, Polite)
   assert_eq(validate_live_announcement(m_cp.polite_live), Ok(()))
 
@@ -323,8 +323,8 @@ test "SWB4-034 SWB4-035 touch target 48x48 floor, 8px spacing, breakpoints, and 
 
 ///|
 test "N03 RuntimeEvent adapter preserves scene snapshot across context loss/restoration and blocks D5 refusal" {
-  let m0 = default_pinned_scene_model(clip_id="cast_moonglow", checkpoint_idx=2)
-  let (m1, _) = update_shell(m0, SelectBone("arm_r_ik"))
+  let m0 = default_pinned_scene_model(clip_id="walk_cycle_01_step", checkpoint_idx=2)
+  let (m1, _) = update_shell(m0, SelectBone("arm_right_asym"))
   let m2 = { ..m1, focused_control_id: "timeline-scrubber" }
 
   // Context loss transitions to StaticFallback with assertive announcement while preserving snapshot
@@ -337,9 +337,9 @@ test "N03 RuntimeEvent adapter preserves scene snapshot across context loss/rest
   let (m_lost, _) = update_shell(m2, OnRuntimeEvent(ev_loss))
   assert_eq(m_lost.backend, StaticFallback)
   assert_true(m_lost.context_lost)
-  assert_eq(m_lost.active_clip().id, "cast_moonglow")
-  assert_eq(m_lost.current_frame, 120)
-  assert_eq(m_lost.selected_bone, "arm_r_ik")
+  assert_eq(m_lost.active_clip().id, "walk_cycle_01_step")
+  assert_eq(m_lost.current_frame, 12)
+  assert_eq(m_lost.selected_bone, "arm_right_asym")
   assert_eq(m_lost.focused_control_id, "timeline-scrubber")
   assert_eq(m_lost.assertive_live.priority, Assertive)
 
@@ -348,9 +348,9 @@ test "N03 RuntimeEvent adapter preserves scene snapshot across context loss/rest
   let (m_rest, _) = update_shell(m_lost, OnRuntimeEvent(ev_rest))
   assert_eq(m_rest.backend, WebGL2)
   assert_false(m_rest.context_lost)
-  assert_eq(m_rest.active_clip().id, "cast_moonglow")
-  assert_eq(m_rest.current_frame, 120)
-  assert_eq(m_rest.selected_bone, "arm_r_ik")
+  assert_eq(m_rest.active_clip().id, "walk_cycle_01_step")
+  assert_eq(m_rest.current_frame, 12)
+  assert_eq(m_rest.selected_bone, "arm_right_asym")
   assert_eq(m_rest.focused_control_id, "timeline-scrubber")
 
   // D5 refusal stops activation and records canonical failure/counterexample badge
@@ -372,18 +372,21 @@ test "N03 RuntimeEvent adapter preserves scene snapshot across context loss/rest
   let html = render_ssr_document(m_ref).unwrap()
   assert_true(contains_ascii_ci(html, "MALFORMED_REQUIRED_EXT"))
   assert_true(contains_ascii_ci(html, "counterexample"))
+  // Honest evidence provenance guard (R1-H04): Read surface never claims SWB4-022 as L3 kernel proved
+  let read_html = render_ssr_document(default_pinned_scene_model(surface=Read)).unwrap()
+  assert_false(contains_ascii_ci(read_html, "L3 kernel"))
 }
 
 ///|
 test "RouteTable and Hydrator adopt SSR shell cleanly on TestHost" {
   let table = build_v4_route_table()
-  let (r_exp, ok1) = table.match_path("/scene/hero-astralis-rig/clip/cast_moonglow")
+  let (r_exp, ok1) = table.match_path("/scene/asymmetric_rig/clip/walk_cycle_01_step")
   assert_true(ok1)
   assert_eq(
     r_exp,
     ExperienceScene(
-      scene_id="hero-astralis-rig",
-      clip_id="cast_moonglow",
+      scene_id="asymmetric_rig",
+      clip_id="walk_cycle_01_step",
       checkpoint=0,
     ),
   )

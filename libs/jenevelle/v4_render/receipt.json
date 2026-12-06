@@ -1,18 +1,20 @@
 {
   "schema": "jenevelle-v4-worker-receipt/1",
   "run_id": "jenevelle-v4-impl-20261206",
-  "task_id": "V4-N03-RENDER",
+  "task_id": "R2-N03-SYNC",
   "cell_id": "worker-03",
   "worker_role": "N03",
-  "generated_utc": "2026-12-06T21:21:45Z",
-  "git_commit": "88eef0a823407691c1a20fa551b6a4dfcdf6ca2b",
-  "git_tree": "e001d2c33de71f4dc8fe63c4060711f90dbaa78f",
+  "generated_utc": "2026-12-06T22:41:58Z",
+  "git_commit": "ed8495c0bc1aa73f46a584754c4e1aef15c41ed2",
+  "git_tree": "34e76415b838f829b9952393a0e639cde58b5d00",
   "evidence_tier": "L0",
   "verdict": "passed",
-  "scope_note": "Pure MoonBit hoskinson/jenevelle/v4_render verified across js, native, and wasm-gc (--frozen --deny-warn) plus live Brave 158 browser QA via tools/jenevelle-v4-browser-qa/run-case.mjs for all browser-surface requirements. All 20 requirements SWB4-021..SWB4-040 passed with positive acceptance and negative/mutant controls; zero frozen v3 packages or /home/charl/code/selune files modified.",
+  "scope_note": "Round 2 sync (R2-N03-SYNC): updated pinned Phase 0 decision digest to schema/2 f7e18e8e4816e738e230e27ce7d43bb113f34f61d2bff6444b4032d242637918 across types.mbt, v4_render_test.mbt, pkg.generated.mbti, and checks/acceptance/frame-staging-and-render-backends; re-verified js/native/wasm-gc (--frozen --deny-warn, 21/21 each) and live Round 2 browser QA on SWB4-021, 027, 028, 034, 036, 039 (remaining 14 IDs previously verified 20/20).",
   "phase0_decision_consumed": {
+    "schema": "jenevelle-v4-phase0-decision/2",
     "decision_file": "libs/jenevelle/v4_bench/phase0-decision.json",
-    "decision_sha256": "002fcbb7a6a942644bab3e6c55af0fc9fd4d47d9585aea5f4e43e48f9caef910",
+    "decision_sha256": "f7e18e8e4816e738e230e27ce7d43bb113f34f61d2bff6444b4032d242637918",
+    "measurement_scope": "cpu_staging_and_pack_harness",
     "selected_backend": "moonbit_wasm_gc",
     "byte_producer": "wasm_gc_exported_linear_memory_slab",
     "transport_default": "transfer-backed",
@@ -215,7 +217,13 @@
       "failed": 0
     },
     {
-      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement frame-staging-and-render-backends SWB4-021..SWB4-040 (all 20 IDs)",
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement frame-staging-and-render-backends SWB4-021,027,028,034,036,039 (Round 2 sync + browser QA)",
+      "exit_code": 0,
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement frame-staging-and-render-backends SWB4-021..SWB4-040 (full 20-ID sweep)",
       "exit_code": 0,
       "passed": 20,
       "failed": 0
@@ -258,7 +266,7 @@
     {
       "path": "libs/jenevelle/v4_render/types.mbt",
       "bytes": 12047,
-      "sha256": "8009da116eaa47cce9edebbe7657e7a091409ad0b25753ebf8c216a6c51e7a88"
+      "sha256": "e4e62b949feb8e7afc09dee5581a6168f00541687b58c98c834b86daf815ed03"
     },
     {
       "path": "libs/jenevelle/v4_render/abi_admission.mbt",
@@ -292,18 +300,18 @@
     },
     {
       "path": "libs/jenevelle/v4_render/v4_render_test.mbt",
-      "bytes": 42583,
-      "sha256": "939056aeaada1410f51959f46a7e1a0479edb44accdb3082d5b5ee8c6359c227"
+      "bytes": 42550,
+      "sha256": "8036057b2791b11d26dd0fd97041fa80c5da85bb43edf8810710cf9aa5d01719"
     },
     {
       "path": "libs/jenevelle/v4_render/pkg.generated.mbti",
       "bytes": 21732,
-      "sha256": "a00c43f6cf0c04fcac46f3f785b92154a29750af0a7c68e5f6a95eb21df1485e"
+      "sha256": "481a2daa5fe0b014d1e9fc22ea98b9b4f3c0d18dd9813ae7457f9b8e8730a99d"
     },
     {
       "path": "openspec/changes/jenevelle-v4/checks/acceptance/frame-staging-and-render-backends",
       "bytes": 4736,
-      "sha256": "ae8ed393100466ec743dd3de2237805122243a0434655389716db6337c9266d6"
+      "sha256": "4addf6dc4163ad166d3a4e6a0823d70764953647bc212a81320642b5c878cdab"
     }
   ],
   "open_items": []

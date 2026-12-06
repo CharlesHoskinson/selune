@@ -2,8 +2,12 @@
   "schema_version": "jenevelle.worker_receipt.v4",
   "run_id": "jenevelle-v4-impl-20261206",
   "task_id": "V4-N08-BLENDER",
+  "remediation_task_id": "R2-N08-PROFILE",
+  "closes_audit_finding": "R1-M02",
   "cell_id": "worker-08",
   "capability": "blender-authoring-jobs",
+  "profile_id": "blender-5.3.0-odin-release",
+  "blender_5_2_lts_status": "unknown",
   "requirements": [
     "SWB4-201",
     "SWB4-202",
@@ -14,17 +18,39 @@
   ],
   "evidence_tier": "L0",
   "verdict": "passed",
+  "compatibility_claims": {
+    "blender-5.3.0-odin-release": {
+      "profile_role": "active_verified_release",
+      "host": "odin",
+      "blender_version": "5.3.0",
+      "blender_build_hash": "02f0899d78e3",
+      "blender_binary_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+      "slotted_action_api": "action -> layer -> strip -> channelbag",
+      "gltf_validator_version": "2.0.0-dev.3.10",
+      "design_ref": "openspec/changes/jenevelle-v4/design.md#blender-jobs-export-and-publication",
+      "verdict": "passed"
+    },
+    "blender-5.2-lts-baseline": {
+      "profile_role": "separate_compatibility_target",
+      "blender_version": "5.2 LTS",
+      "verdict": "unknown",
+      "run_state": "NEEDS-RUN",
+      "conflated_with_active_profile": false,
+      "note": "Separate compatibility target declared in openspec/changes/jenevelle-v4/design.md; unverified on hosts without Blender 5.2 LTS installed."
+    }
+  },
   "host_tool_pin": {
     "host": "odin",
+    "profile_id": "blender-5.3.0-odin-release",
     "blender_executable": "/home/charl/.local/bin/blender",
     "blender_resolved_path": "/home/charl/.local/opt/blender-5.3.0-linux-x64/blender",
     "blender_version": "5.3.0",
-    "blender_baseline_in_design": "5.2 LTS",
     "blender_build_hash": "02f0899d78e3",
     "blender_build_branch": "blender-v5.3-release",
     "blender_build_date": "2026-11-10",
     "blender_binary_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
-    "baseline_deviation_note": "Host odin has official Blender 5.3.0 Release installed rather than the 5.2 LTS baseline named in openspec/changes/jenevelle-v4/design.md. Blender 5.3.0 provides the full Blender 5.x slotted Actions API (action.slots, action.layers, layer.strips, strip.channelbag) and Khronos glTF Blender I/O v5.3.43; exact executable realpath, version, build hash, and binary SHA-256 are pinned in profile.json.",
+    "slotted_action_api": "action -> layer -> strip -> channelbag",
+    "gltf_validator_version": "2.0.0-dev.3.10",
     "memory_cap": "systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=2G",
     "blender_headless_flags": [
       "--background",
@@ -32,7 +58,8 @@
       "--python-exit-code",
       "1"
     ],
-    "node_version": "v26.13.1"
+    "node_version": "v26.13.1",
+    "drwatt_version": "0.3.0"
   },
   "commands_run": [
     {
@@ -42,6 +69,32 @@
     {
       "cmd": "node /home/charl/code/jenevelle-threejs/v4-integration/tools/jenevelle-v4-blender/jobs/run_job.mjs build-fixtures",
       "exit_code": 0
+    },
+    {
+      "cmd": "drwatt version",
+      "exit_code": 0,
+      "output_summary": "Release: 0.3.0 (revision 852be898b99f5d265ee967272c315d19572f2738, Dirty: no)"
+    },
+    {
+      "cmd": "drwatt validate",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed",
+      "output_summary": "Validated 74 requirements."
+    },
+    {
+      "cmd": "drwatt ears --strict",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v4",
+      "exit_code": 0,
+      "verdict": "passed",
+      "output_summary": "74 requirements, 0 with defects (0 defects, 0 warnings)"
+    },
+    {
+      "cmd": "./bin/selune mars check openspec/changes/jenevelle-v4/obligations_v4.mars --fresh",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration",
+      "exit_code": 0,
+      "verdict": "passed",
+      "output_summary": "OK module=JenevelleV4 rows=106 diagnostics=0 stale_sources=0"
     },
     {
       "cmd": "bash checks/requirement blender-authoring-jobs SWB4-201",
@@ -90,7 +143,9 @@
     {
       "id": "SWB4-201",
       "verdict": "passed",
-      "description": "Validated pinned Blender 5.3.0 binary SHA-256, 8 pinned scripts, referenced asset SHA-256, and scene spec input_digest; produced deeply frozen job envelope.",
+      "profile_id": "blender-5.3.0-odin-release",
+      "blender_5_2_lts_status": "unknown",
+      "description": "Validated approved named profile blender-5.3.0-odin-release (Blender 5.3.0 binary SHA-256, 8 pinned scripts, separate blender-5.2-lts-baseline compatibility status='unknown'), referenced asset SHA-256, and scene spec input_digest; produced deeply frozen job envelope.",
       "input_digest": "sha256:e0b0489972ea0dcc59b4a9208f094ade7d83dba9ba3888a0cf504964bbd5df19"
     },
     {
@@ -227,7 +282,7 @@
   "downstream_handoff_fixtures": {
     "asymmetric_rig.blend": {
       "path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.blend",
-      "sha256": "2841cf6cdf1298f2ea9069629eb8058f9cdf1dc413124dbfc282163c401092de"
+      "sha256": "364d11c9e740bc2c0b94b27e9ec7c25bb69c432155e82c5d7c5e38014bf2fcf8"
     },
     "asymmetric_rig.glb": {
       "path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb",
@@ -240,13 +295,17 @@
     },
     "fixture_manifest.json": {
       "path": "tools/jenevelle-v4-blender/jobs/fixtures/fixture_manifest.json",
-      "sha256": "f1c66ee23355d161a62cc1d47e45ed930529d25cae302367c60600d870811b4f"
+      "sha256": "23d17cdb8cf847bd0361a7f616e3a88bee57dd70092ebec990d2f986450f1fa1"
     }
   },
   "files_written": [
     {
       "path": "openspec/changes/jenevelle-v4/checks/acceptance/blender-authoring-jobs",
       "sha256": "29b9254d9b1b3efa2a108691edb6ba8680f7d474e684fa32551490453c1f687e"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v4/design.md",
+      "sha256": "0edfcbd535b1cd3055afc08bfe4fd35b0112b00c1bf4c749930c2cb68eb46a8d"
     },
     {
       "path": "tools/jenevelle-v4-blender/jobs/assets/asymmetric_rig_palette.json",
@@ -258,7 +317,7 @@
     },
     {
       "path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.blend",
-      "sha256": "2841cf6cdf1298f2ea9069629eb8058f9cdf1dc413124dbfc282163c401092de"
+      "sha256": "364d11c9e740bc2c0b94b27e9ec7c25bb69c432155e82c5d7c5e38014bf2fcf8"
     },
     {
       "path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb",
@@ -270,19 +329,19 @@
     },
     {
       "path": "tools/jenevelle-v4-blender/jobs/fixtures/fixture_manifest.json",
-      "sha256": "f1c66ee23355d161a62cc1d47e45ed930529d25cae302367c60600d870811b4f"
+      "sha256": "23d17cdb8cf847bd0361a7f616e3a88bee57dd70092ebec990d2f986450f1fa1"
     },
     {
       "path": "tools/jenevelle-v4-blender/jobs/job_state.mjs",
-      "sha256": "6efb568570baeec44831ddfb3097490b149cc20afec325673d5cd4b856cceeff"
+      "sha256": "8ab20807899b4dbf25df3e6c72674bfaef571700e255c3de2f5343728578ea91"
     },
     {
       "path": "tools/jenevelle-v4-blender/jobs/profile.json",
-      "sha256": "d6dbe8b2bbbdbeff7251ae34ad1c77e8a795b70dffbac763409991be562c619e"
+      "sha256": "b18abfa80a1292d1070d16d6508bbfd6a15150d04e0fabaa0787dbf35e7821f8"
     },
     {
       "path": "tools/jenevelle-v4-blender/jobs/run_job.mjs",
-      "sha256": "53cc757789430470001b7bb5fdffb17e95af6066adca6285cde231cbd30ca89f"
+      "sha256": "1162161bc3c8407aa9c65cfa6eb2c532aee517f70838a9ae082b338bb587e19a"
     },
     {
       "path": "tools/jenevelle-v4-blender/jobs/scene_spec_fixture.json",
@@ -321,8 +380,5 @@
       "sha256": "8579100a0804b4949875b958aae3a613340779fa55e6e7d9dfc09ede6967e628"
     }
   ],
-  "open_items": [
-    "Host odin runs Blender 5.3.0 Release (binary SHA-256 baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb) rather than the 5.2 LTS baseline referenced in design.md; explicitly pinned and verified.",
-    "L0 empirical acceptance only; formal MARS/Lean obligations are outside N08 scope."
-  ]
+  "open_items": []
 }

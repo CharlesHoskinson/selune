@@ -21,6 +21,9 @@ esac
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
 MOD_DIR="$REPO_ROOT/libs/jenevelle"
+EXPORT_DIR="$REPO_ROOT/tools/jenevelle-v4-blender/export"
+BROWSER_QA_DIR="$REPO_ROOT/tools/jenevelle-v4-browser-qa"
+ASYM_GLB="$REPO_ROOT/tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb"
 TARGET_DIR="/home/charl/.cache/ai-scratch/v4-check-asset-publication-and-round-trip"
 mkdir -p "$TARGET_DIR"
 
@@ -61,6 +64,62 @@ for target in js native wasm-gc; do
     exit 1
   fi
 done
+
+# Multi-process OS filesystem durable CAS + reload + crash recovery verification (R1-H02)
+if [[ "$REQ_ID" == "SWB4-242" || "$REQ_ID" == "SWB4-246" ]]; then
+  node "$EXPORT_DIR/durable_fs_store.mjs" --self-test \
+    --work-dir "$LOG_DIR/fs-store" --target-dir "$TARGET_DIR"
+fi
+
+# Live Brave 158 browser OPFS + IndexedDB transactional CAS + reload + restart verification (R1-H02)
+if [[ "$REQ_ID" == "SWB4-242" || "$REQ_ID" == "SWB4-245" ]]; then
+  OPFS_IDB_TEST="$BROWSER_QA_DIR/test-browser-opfs-idb.mjs"
+  if [[ ! -f "$OPFS_IDB_TEST" ]]; then
+    printf 'FAIL: missing live browser OPFS+IDB harness: %s\n' "$OPFS_IDB_TEST" >&2
+    exit 69
+  fi
+  systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -- \
+    node "$OPFS_IDB_TEST" --out "$LOG_DIR/browser_opfs_idb.json"
+fi
+
+# Real paired Blender 5.3.0 <-> live Brave 158 WebGL2 capture round-trip on asymmetric_rig.glb (R1-H06)
+if [[ "$REQ_ID" == "SWB4-244" ]]; then
+  CAPTURE_BROWSER="$BROWSER_QA_DIR/capture-roundtrip.mjs"
+  if [[ ! -f "$CAPTURE_BROWSER" ]]; then
+    printf 'FAIL: missing live browser round-trip capture harness: %s\n' "$CAPTURE_BROWSER" >&2
+    exit 69
+  fi
+  if [[ ! -f "$ASYM_GLB" ]]; then
+    printf 'FAIL: missing pinned asymmetric_rig.glb fixture: %s\n' "$ASYM_GLB" >&2
+    exit 69
+  fi
+
+  BLENDER_CAP="$LOG_DIR/blender_reference_capture.json"
+  BROWSER_CAP="$LOG_DIR/browser_runtime_capture.json"
+  COMPARE_OUT="$LOG_DIR/paired_roundtrip_result.json"
+
+  systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=2G -- \
+    /home/charl/.local/bin/blender --background --factory-startup \
+    --python "$EXPORT_DIR/capture_blender_reference.py" -- \
+    --glb-in "$ASYM_GLB" --out "$BLENDER_CAP" \
+    --scene-revision 1 --clip-id walk_cycle_01 --frames 0,6,12,18 --rate-den 24 \
+    --projection runtime-cam --width 960 --height 540
+
+  systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -- \
+    node "$CAPTURE_BROWSER" --glb "$ASYM_GLB" \
+    --clip walk_cycle_01 --frames 0,6,12,18 --rate 24 \
+    --out "$BROWSER_CAP"
+
+  node "$EXPORT_DIR/compare_paired_captures.mjs" \
+    --blender "$BLENDER_CAP" --browser "$BROWSER_CAP" \
+    --out "$COMPARE_OUT" --target-dir "$TARGET_DIR"
+
+  rt_verdict=$(jq -r '.verdict // "unknown"' "$COMPARE_OUT")
+  if [[ "$rt_verdict" != "passed" ]]; then
+    printf 'FAIL: SWB4-244 paired round-trip verdict=%s\n' "$rt_verdict" >&2
+    exit 1
+  fi
+fi
 
 printf 'PASS: %s (js, native, wasm-gc; positive+negative controls verified)\n' "$REQ_ID"
 exit 0
