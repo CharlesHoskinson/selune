@@ -431,18 +431,23 @@ def wnafDigits (width scalar : Nat) : Array Int := Id.run do
     k := k / 2
   return digits
 
-/-- Width-five wNAF recoding using two machine words for a scalar below 2^128. -/
-def wnafDigits5 (scalar : Nat) : Array Int :=
-  if scalar ≥ 2 ^ 128 then wnafDigits 5 scalar
+/-- Bounded wNAF recoding using two machine words for a scalar below 2^128. -/
+def wnafDigitsWord (width scalar : Nat) : Array Int :=
+  if width < 5 || width > 8 || scalar ≥ 2 ^ 128 then wnafDigits width scalar
   else Id.run do
+    let radix := 2 ^ width
+    let half := radix / 2
+    let mask := UInt64.ofNat (radix - 1)
     let mut lo := UInt64.ofNat (scalar % (2 ^ 64))
     let mut hi := UInt64.ofNat (scalar / (2 ^ 64))
     let mut top : UInt64 := 0
     let mut digits : Array Int := #[]
     while lo != 0 || hi != 0 || top != 0 do
       if lo &&& 1 == 1 then
-        let residue := (lo &&& 31).toNat
-        let digit : Int := if residue ≥ 16 then (residue : Int) - 32 else residue
+        let residue := (lo &&& mask).toNat
+        let digit : Int := if residue ≥ half then
+          (residue : Int) - (radix : Int)
+        else residue
         digits := digits.push digit
         if digit < 0 then
           let oldLo := lo
@@ -460,8 +465,11 @@ def wnafDigits5 (scalar : Nat) : Array Int :=
       top := 0
     return digits
 
+def wnafDigits5 (scalar : Nat) : Array Int := wnafDigitsWord 5 scalar
+
 def wnafDigitsFast (width scalar : Nat) : Array Int :=
-  if width == 5 then wnafDigits5 scalar else wnafDigits width scalar
+  if 5 ≤ width && width ≤ 8 then wnafDigitsWord width scalar
+  else wnafDigits width scalar
 
 def wnafOddTable (point : Point) (width : Nat) : Array Jacobian := Id.run do
   let first := ofAffine point
@@ -542,16 +550,16 @@ def wnafAddDigitAffine (acc : Jacobian) (table : Array Affine9)
     else entry
     addAffine acc signed
 
-def glvPointWnafMixedG (width : Nat)
+def glvPointWnafMixedGWithWidths (gWidth qWidth : Nat)
     (gTable phiGTable : Array Affine9) (a b : Nat) (q : Point) : Jacobian := Id.run do
   let (g1, g2) := glvSplit a
   let (q1, q2) := glvSplit b
-  let d0 := wnafDigitsFast width g1.magnitude
-  let d1 := wnafDigitsFast width g2.magnitude
-  let d2 := wnafDigitsFast width q1.magnitude
-  let d3 := wnafDigitsFast width q2.magnitude
-  let t2 := wnafOddTable (glvSignedPoint q q1.negative) width
-  let t3 := wnafOddTable (glvSignedPoint (glvPhi q) q2.negative) width
+  let d0 := wnafDigitsFast gWidth g1.magnitude
+  let d1 := wnafDigitsFast gWidth g2.magnitude
+  let d2 := wnafDigitsFast qWidth q1.magnitude
+  let d3 := wnafDigitsFast qWidth q2.magnitude
+  let t2 := wnafOddTable (glvSignedPoint q q1.negative) qWidth
+  let t3 := wnafOddTable (glvSignedPoint (glvPhi q) q2.negative) qWidth
   let maxLen := max (max d0.size d1.size) (max d2.size d3.size)
   let mut acc := zero
   for offset in [0:maxLen] do
@@ -564,6 +572,10 @@ def glvPointWnafMixedG (width : Nat)
     acc := wnafAddDigit acc t2 (d2.getD bit 0)
     acc := wnafAddDigit acc t3 (d3.getD bit 0)
   return acc
+
+def glvPointWnafMixedG (width : Nat)
+    (gTable phiGTable : Array Affine9) (a b : Nat) (q : Point) : Jacobian :=
+  glvPointWnafMixedGWithWidths width width gTable phiGTable a b q
 
 def affineX? (point : Jacobian) : Option Nat :=
   if isZero point.z then none
@@ -625,14 +637,18 @@ def verifyGlvProjectiveWnafWithBase (width : Nat)
   return checkProjectiveR sigR
     (glvPointWnafWithBase width gTable phiGTable u₁ u₂ q)
 
-def verifyGlvProjectiveWnafMixedG (width : Nat)
+def verifyGlvProjectiveWnafMixedGWithWidths (gWidth qWidth : Nat)
     (gTable phiGTable : Array Affine9) (q : Point) (z : Nat) : Bool := Id.run do
   if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
   let w := inverse sigS n
   let u₁ := z * w % n
   let u₂ := sigR * w % n
   return checkProjectiveR sigR
-    (glvPointWnafMixedG width gTable phiGTable u₁ u₂ q)
+    (glvPointWnafMixedGWithWidths gWidth qWidth gTable phiGTable u₁ u₂ q)
+
+def verifyGlvProjectiveWnafMixedG (width : Nat)
+    (gTable phiGTable : Array Affine9) (q : Point) (z : Nat) : Bool :=
+  verifyGlvProjectiveWnafMixedGWithWidths width width gTable phiGTable q z
 
 def matchesNatAffine (reference : NativeSecpVerify.Jacobian)
     (candidate : Jacobian) : Bool :=
@@ -652,14 +668,15 @@ def checkDifferential (q : Point) (count : Nat) : IO Unit := do
   let recodeEdges : Array Nat := #[
     0, 1, 15, 16, 31, 32, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 64 + 1,
     2 ^ 128 - 32, 2 ^ 128 - 1, 2 ^ 128, 2 ^ 128 + 1]
-  for scalar in recodeEdges do
-    if wnafDigits5 scalar != wnafDigits 5 scalar then
-      throw <| IO.userError s!"width-five wNAF recoding mismatch at edge {scalar}"
-  for i in [0:4096] do
-    let scalar := ((i * 0x9E3779B97F4A7C15) % (2 ^ 64)) * (2 ^ 64) +
-      ((i * 0xD6E8FEB86659FD93) % (2 ^ 64))
-    if wnafDigits5 scalar != wnafDigits 5 scalar then
-      throw <| IO.userError s!"width-five wNAF recoding mismatch at sample {i}"
+  for width in [5:9] do
+    for scalar in recodeEdges do
+      if wnafDigitsWord width scalar != wnafDigits width scalar then
+        throw <| IO.userError s!"width-{width} wNAF recoding mismatch at edge {scalar}"
+    for i in [0:4096] do
+      let scalar := ((i * 0x9E3779B97F4A7C15) % (2 ^ 64)) * (2 ^ 64) +
+        ((i * 0xD6E8FEB86659FD93) % (2 ^ 64))
+      if wnafDigitsWord width scalar != wnafDigits width scalar then
+        throw <| IO.userError s!"width-{width} wNAF recoding mismatch at sample {i}"
   let smallR := 1
   let scale := ofNat 7
   let z2 := sqr scale
@@ -677,6 +694,18 @@ def checkDifferential (q : Point) (count : Nat) : IO Unit := do
     | throw <| IO.userError "failed to prepare affine G table"
   let some phiGAffineTable := wnafAffineTable? (glvPhi generator) 5
     | throw <| IO.userError "failed to prepare affine phi(G) table"
+  let some g6 := wnafAffineTable? generator 6
+    | throw <| IO.userError "failed to prepare width-six G table"
+  let some phiG6 := wnafAffineTable? (glvPhi generator) 6
+    | throw <| IO.userError "failed to prepare width-six phi(G) table"
+  let some g7 := wnafAffineTable? generator 7
+    | throw <| IO.userError "failed to prepare width-seven G table"
+  let some phiG7 := wnafAffineTable? (glvPhi generator) 7
+    | throw <| IO.userError "failed to prepare width-seven phi(G) table"
+  let some g8 := wnafAffineTable? generator 8
+    | throw <| IO.userError "failed to prepare width-eight G table"
+  let some phiG8 := wnafAffineTable? (glvPhi generator) 8
+    | throw <| IO.userError "failed to prepare width-eight phi(G) table"
   for i in [0:count] do
     let z := (digest + i * 0x9E3779B97F4A7C15) % n
     let u₁ := z * w % n
@@ -715,6 +744,14 @@ def checkDifferential (q : Point) (count : Nat) : IO Unit := do
     if !matchesNatAffine (jacobianJointMulGlv u₁ variedU₂Mixed q)
         (glvPointWnafMixedG 5 gAffineTable phiGAffineTable u₁ variedU₂Mixed q) then
       throw <| IO.userError s!"Fe9 mixed-G varied-scalar mismatch at index {i}"
+    for width in [6:9] do
+      let (gt, pgt) := if width == 6 then (g6, phiG6)
+        else if width == 7 then (g7, phiG7)
+        else (g8, phiG8)
+      if !matchesNatAffine reference
+          (glvPointWnafMixedGWithWidths width 5 gt pgt u₁ u₂ q) ||
+          verifyJointGlv q z != verifyGlvProjectiveWnafMixedGWithWidths width 5 gt pgt q z then
+        throw <| IO.userError s!"Fe9 mixed-G width-{width} mismatch at index {i}"
   IO.println s!"Fe9 and Nat GLV points and verdicts match on {count} varied digests"
 
 end Fixed9
@@ -740,7 +777,13 @@ def main : IO Unit := do
   let fe9Wnaf4 := impl == some "fe9wnaf4"
   let fe9Wnaf5 := impl == some "fe9wnaf5"
   let fe9Wnaf5Prepared := impl == some "fe9wnaf5prepared"
-  let fe9Wnaf5MixedG := impl == some "fe9wnaf5mixedg"
+  let fe9Wnaf5MixedG := impl == some "fe9wnaf5mixedg" ||
+    impl == some "fe9wnaf5mixedg6" || impl == some "fe9wnaf5mixedg7" ||
+    impl == some "fe9wnaf5mixedg8"
+  let gWidth := if impl == some "fe9wnaf5mixedg6" then 6
+    else if impl == some "fe9wnaf5mixedg7" then 7
+    else if impl == some "fe9wnaf5mixedg8" then 8
+    else 5
   let euclid := impl == some "euclid"
   let wnafTables := if fe9Wnaf5Prepared then
     some (NativeSecpVerify.Fixed9.wnafOddTable NativeSecpVerify.generator 5,
@@ -748,34 +791,38 @@ def main : IO Unit := do
         (NativeSecpVerify.glvPhi NativeSecpVerify.generator) 5)
     else none
   let mixedTables ← if fe9Wnaf5MixedG then
-    match NativeSecpVerify.Fixed9.wnafAffineTable? NativeSecpVerify.generator 5,
+    match NativeSecpVerify.Fixed9.wnafAffineTable? NativeSecpVerify.generator gWidth,
       NativeSecpVerify.Fixed9.wnafAffineTable?
-        (NativeSecpVerify.glvPhi NativeSecpVerify.generator) 5 with
+        (NativeSecpVerify.glvPhi NativeSecpVerify.generator) gWidth with
     | some gTable, some phiGTable => pure (gTable, phiGTable)
     | _, _ => throw (IO.userError "failed to prepare mixed-G wNAF tables")
     else pure (#[], #[])
   let z := if tampered then NativeSecpVerify.digest + 1 else NativeSecpVerify.digest
+  let varied := (← IO.getEnv "ECDSA_VERIFY_VARIED") == some "1"
   let mut valid := 0
-  for _ in [0:count] do
+  for i in [0:count] do
+    let currentZ := if varied then
+      (z + i * 0x9E3779B97F4A7C15) % NativeSecpVerify.n
+    else z
     let ok := if fe9Wnaf5MixedG then
-        NativeSecpVerify.Fixed9.verifyGlvProjectiveWnafMixedG 5
-          mixedTables.1 mixedTables.2 q z
+        NativeSecpVerify.Fixed9.verifyGlvProjectiveWnafMixedGWithWidths gWidth 5
+          mixedTables.1 mixedTables.2 q currentZ
       else if fe9Wnaf5Prepared then
         match wnafTables with
         | some (gTable, phiGTable) =>
-            NativeSecpVerify.Fixed9.verifyGlvProjectiveWnafWithBase 5 gTable phiGTable q z
+            NativeSecpVerify.Fixed9.verifyGlvProjectiveWnafWithBase 5 gTable phiGTable q currentZ
         | none => false
-      else if fe9Wnaf4 then NativeSecpVerify.Fixed9.verifyGlvProjectiveWnaf 4 q z
-      else if fe9Wnaf5 then NativeSecpVerify.Fixed9.verifyGlvProjectiveWnaf 5 q z
-      else if fe9ProjectiveDPEuclid then NativeSecpVerify.Fixed9.verifyGlvProjectiveDPEuclid q z
-      else if fe9ProjectiveDP then NativeSecpVerify.Fixed9.verifyGlvProjectiveDP q z
-      else if fe9Projective then NativeSecpVerify.Fixed9.verifyGlvProjective q z
-      else if fe9 then NativeSecpVerify.Fixed9.verifyGlv q z
-      else if glv then NativeSecpVerify.verifyJointGlv q z
-      else if joint then NativeSecpVerify.verifyJointJacobian q z
-      else if projective then NativeSecpVerify.verifyJacobian q z
+      else if fe9Wnaf4 then NativeSecpVerify.Fixed9.verifyGlvProjectiveWnaf 4 q currentZ
+      else if fe9Wnaf5 then NativeSecpVerify.Fixed9.verifyGlvProjectiveWnaf 5 q currentZ
+      else if fe9ProjectiveDPEuclid then NativeSecpVerify.Fixed9.verifyGlvProjectiveDPEuclid q currentZ
+      else if fe9ProjectiveDP then NativeSecpVerify.Fixed9.verifyGlvProjectiveDP q currentZ
+      else if fe9Projective then NativeSecpVerify.Fixed9.verifyGlvProjective q currentZ
+      else if fe9 then NativeSecpVerify.Fixed9.verifyGlv q currentZ
+      else if glv then NativeSecpVerify.verifyJointGlv q currentZ
+      else if joint then NativeSecpVerify.verifyJointJacobian q currentZ
+      else if projective then NativeSecpVerify.verifyJacobian q currentZ
       else if euclid then
-        NativeSecpVerify.verifyWith NativeSecpVerify.inverseEuclid q z
-      else NativeSecpVerify.verify q z
+        NativeSecpVerify.verifyWith NativeSecpVerify.inverseEuclid q currentZ
+      else NativeSecpVerify.verify q currentZ
     if ok then valid := valid + 1
   IO.println valid

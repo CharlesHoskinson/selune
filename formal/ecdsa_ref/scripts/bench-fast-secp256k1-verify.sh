@@ -18,10 +18,10 @@ fi
 "$here/.lake/build/bin/fixed-field9-check" check
 ECDSA_VERIFY_DIFFERENTIAL=1 ECDSA_VERIFY_COUNT=200 "$lean_bin"
 
-lean_valid="$(ECDSA_VERIFY_IMPL=fe9wnaf5mixedg ECDSA_VERIFY_COUNT="$count" "$lean_bin")"
+lean_valid="$(ECDSA_VERIFY_IMPL=fe9wnaf5mixedg7 ECDSA_VERIFY_COUNT="$count" "$lean_bin")"
 native_valid="$("$moon_bin" --core-verify-k1 "$count")"
 moon_valid="$("$moon_bin" --portable-core-verify-k1 "$count")"
-lean_invalid="$(ECDSA_VERIFY_IMPL=fe9wnaf5mixedg ECDSA_VERIFY_TAMPERED=1 "$lean_bin")"
+lean_invalid="$(ECDSA_VERIFY_IMPL=fe9wnaf5mixedg7 ECDSA_VERIFY_TAMPERED=1 "$lean_bin")"
 native_invalid="$("$moon_bin" --core-verify-k1 1 tampered)"
 moon_invalid="$("$moon_bin" --portable-core-verify-k1 1 tampered)"
 if [[ "$lean_valid" != "$count" || "$native_valid" != "$count" ||
@@ -32,6 +32,6 @@ if [[ "$lean_valid" != "$count" || "$native_valid" != "$count" ||
 fi
 
 hyperfine --warmup 3 --runs 25 --export-json "$out" \
-  "env ECDSA_VERIFY_IMPL=fe9wnaf5mixedg ECDSA_VERIFY_COUNT=$count $lean_bin" \
+  "env ECDSA_VERIFY_IMPL=fe9wnaf5mixedg7 ECDSA_VERIFY_COUNT=$count $lean_bin" \
   "$moon_bin --core-verify-k1 $count" \
   "$moon_bin --portable-core-verify-k1 $count"
