@@ -431,6 +431,38 @@ def wnafDigits (width scalar : Nat) : Array Int := Id.run do
     k := k / 2
   return digits
 
+/-- Width-five wNAF recoding using two machine words for a scalar below 2^128. -/
+def wnafDigits5 (scalar : Nat) : Array Int :=
+  if scalar ≥ 2 ^ 128 then wnafDigits 5 scalar
+  else Id.run do
+    let mut lo := UInt64.ofNat (scalar % (2 ^ 64))
+    let mut hi := UInt64.ofNat (scalar / (2 ^ 64))
+    let mut top : UInt64 := 0
+    let mut digits : Array Int := #[]
+    while lo != 0 || hi != 0 || top != 0 do
+      if lo &&& 1 == 1 then
+        let residue := (lo &&& 31).toNat
+        let digit : Int := if residue ≥ 16 then (residue : Int) - 32 else residue
+        digits := digits.push digit
+        if digit < 0 then
+          let oldLo := lo
+          lo := lo + UInt64.ofNat ((-digit).toNat)
+          if lo < oldLo then
+            let oldHi := hi
+            hi := hi + 1
+            if hi < oldHi then top := 1
+        else
+          lo := lo - UInt64.ofNat digit.toNat
+      else
+        digits := digits.push 0
+      lo := (lo >>> 1) + (hi <<< 63)
+      hi := (hi >>> 1) + (top <<< 63)
+      top := 0
+    return digits
+
+def wnafDigitsFast (width scalar : Nat) : Array Int :=
+  if width == 5 then wnafDigits5 scalar else wnafDigits width scalar
+
 def wnafOddTable (point : Point) (width : Nat) : Array Jacobian := Id.run do
   let first := ofAffine point
   let twice := double first
@@ -453,10 +485,10 @@ def glvPointWnafWithBase (width : Nat)
     (gTable phiGTable : Array Jacobian) (a b : Nat) (q : Point) : Jacobian := Id.run do
   let (g1, g2) := glvSplit a
   let (q1, q2) := glvSplit b
-  let d0 := wnafDigits width g1.magnitude
-  let d1 := wnafDigits width g2.magnitude
-  let d2 := wnafDigits width q1.magnitude
-  let d3 := wnafDigits width q2.magnitude
+  let d0 := wnafDigitsFast width g1.magnitude
+  let d1 := wnafDigitsFast width g2.magnitude
+  let d2 := wnafDigitsFast width q1.magnitude
+  let d3 := wnafDigitsFast width q2.magnitude
   let t2 := wnafOddTable (glvSignedPoint q q1.negative) width
   let t3 := wnafOddTable (glvSignedPoint (glvPhi q) q2.negative) width
   let maxLen := max (max d0.size d1.size) (max d2.size d3.size)
@@ -514,10 +546,10 @@ def glvPointWnafMixedG (width : Nat)
     (gTable phiGTable : Array Affine9) (a b : Nat) (q : Point) : Jacobian := Id.run do
   let (g1, g2) := glvSplit a
   let (q1, q2) := glvSplit b
-  let d0 := wnafDigits width g1.magnitude
-  let d1 := wnafDigits width g2.magnitude
-  let d2 := wnafDigits width q1.magnitude
-  let d3 := wnafDigits width q2.magnitude
+  let d0 := wnafDigitsFast width g1.magnitude
+  let d1 := wnafDigitsFast width g2.magnitude
+  let d2 := wnafDigitsFast width q1.magnitude
+  let d3 := wnafDigitsFast width q2.magnitude
   let t2 := wnafOddTable (glvSignedPoint q q1.negative) width
   let t3 := wnafOddTable (glvSignedPoint (glvPhi q) q2.negative) width
   let maxLen := max (max d0.size d1.size) (max d2.size d3.size)
@@ -617,6 +649,17 @@ def matchesNatAffine (reference : NativeSecpVerify.Jacobian)
     xNat == x && yNat == y
 
 def checkDifferential (q : Point) (count : Nat) : IO Unit := do
+  let recodeEdges : Array Nat := #[
+    0, 1, 15, 16, 31, 32, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 64 + 1,
+    2 ^ 128 - 32, 2 ^ 128 - 1, 2 ^ 128, 2 ^ 128 + 1]
+  for scalar in recodeEdges do
+    if wnafDigits5 scalar != wnafDigits 5 scalar then
+      throw <| IO.userError s!"width-five wNAF recoding mismatch at edge {scalar}"
+  for i in [0:4096] do
+    let scalar := ((i * 0x9E3779B97F4A7C15) % (2 ^ 64)) * (2 ^ 64) +
+      ((i * 0xD6E8FEB86659FD93) % (2 ^ 64))
+    if wnafDigits5 scalar != wnafDigits 5 scalar then
+      throw <| IO.userError s!"width-five wNAF recoding mismatch at sample {i}"
   let smallR := 1
   let scale := ofNat 7
   let z2 := sqr scale
