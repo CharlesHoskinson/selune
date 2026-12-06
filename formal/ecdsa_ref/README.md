@@ -138,6 +138,11 @@ The concrete abstraction from native coordinates to Mathlib's secp256k1
 point group covers doubling, every addition branch, and the entire native
 scalar loop for valid points. `EcdsaRef/InverseBridge.lean` proves that the
 executable's modular inverse returns the field inverse for nonzero inputs.
+`AffineBridge.verify_eq_mathematical` proves that the executable affine
+verifier's Boolean result equals the Mathlib ECDSA point check for every
+canonical, on-curve public key and every digest with the pinned signature.
+Its addition proof covers infinity, inverse points, doubling, and distinct
+points; its recursive scalar loop preserves the group-law invariant.
 `MathlibBridge.verifyJacobian_eq_mathematical` proves that the executable
 Jacobian verifier's Boolean result equals the Mathlib ECDSA point check for a
 bounded, on-curve public key and the reference's fixed signature constants.

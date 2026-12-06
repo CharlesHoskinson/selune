@@ -5,7 +5,8 @@ public import FixedField9
 @[expose] public section
 
 /-! Simple affine secp256k1 verification against the frozen Silverfire vector.
-    This is an executable reference, not yet a refinement proof. -/
+    `EcdsaRef.AffineBridge` proves its result equals the Mathlib point check
+    for canonical, on-curve public keys. -/
 
 namespace NativeSecpVerify
 
@@ -78,15 +79,18 @@ def addWith (invFn : Nat → Nat → Nat) (left right : Option Point) : Option P
 
 def add := addWith inverse
 
-def mulWith (invFn : Nat → Nat → Nat) (scalar : Nat) (point : Point) : Option Point := Id.run do
-  let mut k := scalar
-  let mut acc : Option Point := none
-  let mut base : Option Point := some point
-  while k > 0 do
-    if k % 2 == 1 then acc := addWith invFn acc base
-    k := k / 2
-    if k > 0 then base := addWith invFn base base
-  return acc
+def mulLoopWith (invFn : Nat → Nat → Nat) (k : Nat)
+    (acc base : Option Point) : Option Point :=
+  if hk : k = 0 then acc
+  else mulLoopWith invFn (k / 2)
+    (if k % 2 == 1 then addWith invFn acc base else acc)
+    (addWith invFn base base)
+termination_by k
+decreasing_by exact Nat.div_lt_self (Nat.pos_of_ne_zero hk) (by decide)
+
+def mulWith (invFn : Nat → Nat → Nat) (scalar : Nat)
+    (point : Point) : Option Point :=
+  mulLoopWith invFn scalar none (some point)
 
 def mul := mulWith inverse
 
@@ -238,16 +242,21 @@ def jacobianAffineX? (point : Jacobian) : Option Nat :=
     let iz := inverse point.z p
     some (point.x * iz % p * iz % p)
 
-def verifyWith (invFn : Nat → Nat → Nat) (q : Point) (z : Nat) : Bool := Id.run do
+def affineRCheck : Option Point → Bool
+  | none => false
+  | some point => point.x % n == sigR
+
+def verifyWith (invFn : Nat → Nat → Nat) (q : Point) (z : Nat) : Bool :=
   if q.x ≥ p || q.y ≥ p || q.y * q.y % p != (q.x * q.x % p * q.x + 7) % p then
-    return false
-  if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then return false
-  let w := invFn sigS n
-  let u₁ := z * w % n
-  let u₂ := sigR * w % n
-  match addWith invFn (mulWith invFn u₁ generator) (mulWith invFn u₂ q) with
-  | none => return false
-  | some result => return result.x % n == sigR
+    false
+  else if sigR == 0 || sigR ≥ n || sigS == 0 || sigS ≥ n || sigS > n / 2 then
+    false
+  else
+    let w := invFn sigS n
+    let u₁ := z * w % n
+    let u₂ := sigR * w % n
+    affineRCheck
+      (addWith invFn (mulWith invFn u₁ generator) (mulWith invFn u₂ q))
 
 def verify := verifyWith inverse
 
