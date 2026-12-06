@@ -19,23 +19,27 @@ lean_result="$(ECDSA_VERIFY_COUNT="$count" "$lean_bin")"
 lean_projective_result="$(ECDSA_VERIFY_COUNT="$count" ECDSA_VERIFY_IMPL=jacobian "$lean_bin")"
 lean_joint_result="$(ECDSA_VERIFY_COUNT="$count" ECDSA_VERIFY_IMPL=joint "$lean_bin")"
 lean_glv_result="$(ECDSA_VERIFY_COUNT="$count" ECDSA_VERIFY_IMPL=glv "$lean_bin")"
+lean_fe9_result="$(ECDSA_VERIFY_COUNT="$count" ECDSA_VERIFY_IMPL=fe9wnaf5mixedg "$lean_bin")"
 moon_result="$("$moon_bin" --core-verify-k1 "$count")"
 naive_result="$("$moon_bin" --naive-verify-k1 "$count")"
-if [[ "$lean_result" != "$count" || "$lean_projective_result" != "$count" || "$lean_joint_result" != "$count" || "$lean_glv_result" != "$count" || "$moon_result" != "$count" || "$naive_result" != "$count" ]]; then
-  echo "Pinned secp256k1 verification mismatch: Lean=$lean_result ProjectiveLean=$lean_projective_result JointLean=$lean_joint_result GlvLean=$lean_glv_result MoonBit=$moon_result NaiveMoonBit=$naive_result" >&2
+portable_result="$("$moon_bin" --portable-core-verify-k1 "$count")"
+if [[ "$lean_result" != "$count" || "$lean_projective_result" != "$count" || "$lean_joint_result" != "$count" || "$lean_glv_result" != "$count" || "$lean_fe9_result" != "$count" || "$moon_result" != "$count" || "$naive_result" != "$count" || "$portable_result" != "$count" ]]; then
+  echo "Pinned secp256k1 verification mismatch: Lean=$lean_result ProjectiveLean=$lean_projective_result JointLean=$lean_joint_result GlvLean=$lean_glv_result Fe9Lean=$lean_fe9_result MoonBit=$moon_result NaiveMoonBit=$naive_result PortableMoonBit=$portable_result" >&2
   exit 1
 fi
 lean_invalid="$(ECDSA_VERIFY_TAMPERED=1 "$lean_bin")"
 lean_projective_invalid="$(ECDSA_VERIFY_TAMPERED=1 ECDSA_VERIFY_IMPL=jacobian "$lean_bin")"
 lean_joint_invalid="$(ECDSA_VERIFY_TAMPERED=1 ECDSA_VERIFY_IMPL=joint "$lean_bin")"
 lean_glv_invalid="$(ECDSA_VERIFY_TAMPERED=1 ECDSA_VERIFY_IMPL=glv "$lean_bin")"
+lean_fe9_invalid="$(ECDSA_VERIFY_TAMPERED=1 ECDSA_VERIFY_IMPL=fe9wnaf5mixedg "$lean_bin")"
 moon_invalid="$("$moon_bin" --core-verify-k1 1 tampered)"
 naive_invalid="$("$moon_bin" --naive-verify-k1 1 tampered)"
-if [[ "$lean_invalid" != "0" || "$lean_projective_invalid" != "0" || "$lean_joint_invalid" != "0" || "$lean_glv_invalid" != "0" || "$moon_invalid" != "0" || "$naive_invalid" != "0" ]]; then
-  echo "Tampered secp256k1 digest unexpectedly accepted: Lean=$lean_invalid ProjectiveLean=$lean_projective_invalid JointLean=$lean_joint_invalid GlvLean=$lean_glv_invalid MoonBit=$moon_invalid NaiveMoonBit=$naive_invalid" >&2
+portable_invalid="$("$moon_bin" --portable-core-verify-k1 1 tampered)"
+if [[ "$lean_invalid" != "0" || "$lean_projective_invalid" != "0" || "$lean_joint_invalid" != "0" || "$lean_glv_invalid" != "0" || "$lean_fe9_invalid" != "0" || "$moon_invalid" != "0" || "$naive_invalid" != "0" || "$portable_invalid" != "0" ]]; then
+  echo "Tampered secp256k1 digest unexpectedly accepted: Lean=$lean_invalid ProjectiveLean=$lean_projective_invalid JointLean=$lean_joint_invalid GlvLean=$lean_glv_invalid Fe9Lean=$lean_fe9_invalid MoonBit=$moon_invalid NaiveMoonBit=$naive_invalid PortableMoonBit=$portable_invalid" >&2
   exit 1
 fi
 
-echo "All six native paths accepted $count valid signatures and rejected the tampered digest."
-echo "Timing four native Lean paths and both native MoonBit paths."
-hyperfine --env "ECDSA_VERIFY_COUNT=$count" --warmup 3 --runs 25 --export-json "${1:-/tmp/selune-secp256k1-native-comparison.json}" "$lean_bin" "env ECDSA_VERIFY_IMPL=jacobian $lean_bin" "env ECDSA_VERIFY_IMPL=joint $lean_bin" "env ECDSA_VERIFY_IMPL=glv $lean_bin" "$moon_bin --naive-verify-k1 $count" "$moon_bin --core-verify-k1 $count"
+echo "All eight native paths accepted $count valid signatures and rejected the tampered digest."
+echo "Timing five native Lean paths and three native MoonBit paths."
+hyperfine --env "ECDSA_VERIFY_COUNT=$count" --warmup 3 --runs 25 --export-json "${1:-/tmp/selune-secp256k1-native-comparison.json}" "$lean_bin" "env ECDSA_VERIFY_IMPL=jacobian $lean_bin" "env ECDSA_VERIFY_IMPL=joint $lean_bin" "env ECDSA_VERIFY_IMPL=glv $lean_bin" "env ECDSA_VERIFY_IMPL=fe9wnaf5mixedg $lean_bin" "$moon_bin --naive-verify-k1 $count" "$moon_bin --portable-core-verify-k1 $count" "$moon_bin --core-verify-k1 $count"
