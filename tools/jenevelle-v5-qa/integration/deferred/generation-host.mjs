@@ -416,12 +416,20 @@ export async function activateDeferredRenderer({
   };
 
   let triggerRecoveryRef = async () => {};
+  let lastCountedLossCanvasId = 0;
+
+  const markRuntimeContextLossHandled = () => {
+    if (state.canvasInstanceId > 0 && lastCountedLossCanvasId !== state.canvasInstanceId) {
+      lastCountedLossCanvasId = state.canvasInstanceId;
+      state.contextLossHandledCount += 1;
+    }
+    state.lastLossTrigger = "webglcontextlost";
+  };
 
   const handleRuntimeContextLost = () => {
     state.contextLost = true;
     state.livePixelsVerified = false;
-    state.contextLossHandledCount += 1;
-    state.lastLossTrigger = "webglcontextlost";
+    markRuntimeContextLossHandled();
     stopPlay();
     setAlert(`WebGL context lost on gen ${state.generation}; recovering replacement canvas.`);
     if (!recovering) {
@@ -478,6 +486,8 @@ export async function activateDeferredRenderer({
       state.lostCanvasDrawsSkipped += 1;
       stopPlay();
       if (!recovering && activePipeline && activePipeline.isContextLost()) {
+        markRuntimeContextLossHandled();
+        setAlert(`WebGL context lost on gen ${state.generation}; recovering replacement canvas.`);
         void triggerRecoveryRef("webglcontextlost");
       }
       return null;
@@ -505,6 +515,8 @@ export async function activateDeferredRenderer({
       state.lostCanvasDrawsSkipped += 1;
       stopPlay();
       if (!recovering && pipelineAtStart.isContextLost()) {
+        markRuntimeContextLossHandled();
+        setAlert(`WebGL context lost on gen ${state.generation}; recovering replacement canvas.`);
         void triggerRecoveryRef("webglcontextlost");
       }
       return null;
@@ -619,6 +631,8 @@ export async function activateDeferredRenderer({
       state.contextLost = true;
       state.lostCanvasDrawsSkipped += 1;
       stopPlay();
+      markRuntimeContextLossHandled();
+      setAlert(`WebGL context lost on gen ${state.generation}; recovering replacement canvas.`);
       void triggerRecoveryRef("webglcontextlost");
       return;
     }
