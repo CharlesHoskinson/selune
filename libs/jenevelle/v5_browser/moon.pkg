@@ -1,6 +1,5 @@
 import {
   "hoskinson/jenevelle/v5_render" @v5_render,
-  "hoskinson/jenevelle/v5_proofs" @v5_proofs,
   "moonbitlang/core/math",
 }
 

@@ -96,7 +96,8 @@ code {
   border-radius: 8px;
 }
 
-.jv-viewport img {
+.jv-viewport img,
+.jv-viewport canvas {
   display: block;
   max-width: 100%;
   height: auto;

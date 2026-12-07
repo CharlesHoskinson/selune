@@ -320,13 +320,23 @@ test "SWB5-123 SSR semantic validator and SWB5-127 / WD-SF-008 shell evidence at
     Ok(next_state) => assert_eq(next_state.attached_evidence.length(), 1)
   }
 
-  // Negative control: inflated verdict refused by @v5_proofs.can_attach_evidence
+  // Negative control 1: inflated verdict refused by single authoritative v5_render::admit_evidence_receipt gate
   assert_true(
     attach_shell_evidence_badge(state, {
       ..ok_req,
       observed_verdict: @v5_render.Unknown,
       claimed_verdict: @v5_render.Passed,
     })
-    is Err(@v5_render.KernelAttachmentRefused(..)),
+    is Err(@v5_render.KernelAttachmentRefused(reason="verdict_inflation_or_mismatch", ..)),
+  )
+
+  // Negative control 2 (V5-R1-M01): scope mismatch refused with typed reason
+  assert_true(
+    attach_shell_evidence_badge(state, {
+      ..ok_req,
+      expected_scope: @v5_render.Implementation,
+      receipt_scope: @v5_render.Model,
+    })
+    is Err(@v5_render.KernelAttachmentRefused(reason="scope_mismatch", ..)),
   )
 }

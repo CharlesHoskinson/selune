@@ -4,9 +4,9 @@
   "task_id": "N09-B2",
   "worker": "worker-09",
   "check_id": "WD-SF-008",
-  "observed_at_utc": "2026-12-07T05:02:53.742Z",
-  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
-  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "observed_at_utc": "2026-12-07T07:08:59.138Z",
+  "git_head": "d78cda78ecd85953fcfa4ad52bc558efcfb4e4fe",
+  "git_tree": "dc3a0655448b8f51a78d2f8cb1039bcc51d178fb",
   "working_tree_dirty": true,
   "evidence_tier": "L2",
   "verdict": "passed",
@@ -21,7 +21,7 @@
     "v5_witnesses_mbt": "libs/jenevelle/v5_proofs/v5_witnesses.mbt",
     "v5_witnesses_mbt_sha256": "d6cbe1873a6a3377836c3c4532b2f9cebce2095bb693de0ec98cb5b8a439d4c7",
     "moon_ide_analyze_unused_exports": 0,
-    "moon_ide_analyze_output": "Running as unit: run-p2786965-i2790570.scope; invocation ID: 4b23e5506b7746d4a19c3862dfe56740\npackage \"hoskinson/jenevelle/v5_proofs\"\n\n// Values\npub fn align_up_checked(Int32, Int32, Int32) -> (Bool, Int32)                                                                                          // usage: 23 (13 in test)\n\npub fn can_attach_evidence(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool                                                             // usage: 11 (9 in test)\n\npub fn capture_identity_equal(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool  // usage: 13 (12 in test)\n\npub fn checked_record_offset(Int32, Int32, Int32, Int32, Int32) -> (Bool, Int32)                                                                       // usage: 27 (15 in test)\n\npub fn fits_byte_budget(Int32, Int32, Int32) -> Bool                                                                                                   // usage: 24 (9 in test)\n\npub fn generation_equal(Int32, Int32) -> Bool                                                                                                          // usage: 22 (5 in test)\n\npub fn graph_admissible(Bool, Int32, Int32, Bool, Bool, Bool, Bool, Bool, Int32, Int32, Int32, Int32, Int32, Bool, Bool, Bool, Bool) -> Bool           // usage: 12 (11 in test)\n\npub fn owns_disjoint_slice(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool                                                             // usage: 23 (11 in test)\n\n// Errors\n\n// Types and methods\n\n// Type aliases\n\n// Traits"
+    "moon_ide_analyze_output": "package \"hoskinson/jenevelle/v5_proofs\"\n\n// Values\npub fn align_up_checked(Int32, Int32, Int32) -> (Bool, Int32)                                                                                          // usage: 23 (13 in test)\n\npub fn can_attach_evidence(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool                                                             // usage: 10 (9 in test)\n\npub fn capture_identity_equal(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool  // usage: 13 (12 in test)\n\npub fn checked_record_offset(Int32, Int32, Int32, Int32, Int32) -> (Bool, Int32)                                                                       // usage: 27 (15 in test)\n\npub fn fits_byte_budget(Int32, Int32, Int32) -> Bool                                                                                                   // usage: 24 (9 in test)\n\npub fn generation_equal(Int32, Int32) -> Bool                                                                                                          // usage: 22 (5 in test)\n\npub fn graph_admissible(Bool, Int32, Int32, Bool, Bool, Bool, Bool, Bool, Int32, Int32, Int32, Int32, Int32, Bool, Bool, Bool, Bool) -> Bool           // usage: 12 (11 in test)\n\npub fn owns_disjoint_slice(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool                                                             // usage: 23 (11 in test)\n\n// Errors\n\n// Types and methods\n\n// Type aliases\n\n// Traits"
   },
   "consumer_moon_pkg_imports": {
     "libs/jenevelle/v5_shader/moon.pkg": {
@@ -51,18 +51,16 @@
     "libs/jenevelle/v5_render/moon.pkg": {
       "imports_v5_proofs": true,
       "sha256": "1af040e56fb350a93d1d507910e72b9adcae7e47f41ae245c35c04235db0e08d"
-    },
-    "libs/jenevelle/v5_browser/moon.pkg": {
-      "imports_v5_proofs": true,
-      "sha256": "1d5fde985b1a9a036b1c5108ca1050a9ad4883e727472077f935ebddcaf028c5"
     }
   },
   "summary": {
     "kernels_verified": 8,
-    "total_production_non_test_callsites": 70,
-    "consumer_packages_verified": 8,
+    "total_production_non_test_callsites": 69,
+    "consumer_packages_verified": 7,
     "fault_controls_passed": 8,
-    "fault_controls_total": 8
+    "fault_controls_total": 8,
+    "consumer_fault_checks_detected": 14,
+    "consumer_fault_checks_total": 14
   },
   "kernels": [
     {
@@ -780,45 +778,20 @@
     {
       "symbol": "can_attach_evidence",
       "declaration_loc": "libs/jenevelle/v5_proofs/v5_kernels.mbt:285:8",
-      "production_non_test_ref_count": 2,
+      "production_non_test_ref_count": 1,
       "production_packages": [
-        "v5_browser",
         "v5_render"
       ],
       "production_references": [
         {
-          "file": "libs/jenevelle/v5_browser/shell_a11y.mbt",
-          "package": "v5_browser",
-          "range": "342:30-342:49"
-        },
-        {
           "file": "libs/jenevelle/v5_render/evidence_gate.mbt",
           "package": "v5_render",
-          "range": "149:23-149:42"
+          "range": "176:23-176:42"
         }
       ],
       "fault_control": {
         "mutation": "Force can_attach_evidence to always return false",
         "consumer_runs": [
-          {
-            "package": "v5_browser",
-            "clean_baseline": {
-              "rc": 0,
-              "total": 5,
-              "passed": 5,
-              "failed": 0,
-              "summary_line": "Total tests: 5, passed: 5, failed: 0"
-            },
-            "fault_run": {
-              "rc": 2,
-              "total": 5,
-              "passed": 4,
-              "failed": 1,
-              "summary_line": "Total tests: 5, passed: 4, failed: 1"
-            },
-            "fault_detected": true,
-            "verdict": "passed"
-          },
           {
             "package": "v5_render",
             "clean_baseline": {

@@ -1,7 +1,10 @@
 ///|
-/// `SWB5-127` Evidence-tier and receipt attachment gate (`N10-B`, Wave 2).
+/// `SWB5-127` Evidence-tier and receipt attachment gate (`N10-B` / `R1-C01`).
 /// Directly calls proved kernel `@v5_proofs.can_attach_evidence` (`WD-SF-008`)
 /// without duplicating scope, verdict, or tier non-upgrade guard logic inline.
+/// Enforces separate `expected_scope` (derived from the requirement ledger) vs
+/// `receipt_scope`, plus exact `receipt_path` and byte-rehashed `receipt_sha256`
+/// binding before granting credit (`V5-R1-C01`).
 
 ///|
 #derive(Eq, Debug)
@@ -78,6 +81,14 @@ pub(all) struct ReceiptAttachmentRequest {
 
 ///|
 #derive(Eq, Debug)
+pub(all) struct VerifiedReceiptAttachment {
+  request : ReceiptAttachmentRequest
+  expected_receipt_path : String
+  rehashed_receipt_sha256 : String
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) struct AdmittedEvidenceRecord {
   requirement_id : String
   candidate_tree : String
@@ -94,7 +105,23 @@ pub(all) enum EvidenceGateError {
   EmptyRequirementId
   EmptyReceiptPath
   InvalidReceiptSha256(String)
+  ReceiptPathMismatch(expected~ : String, actual~ : String)
+  ReceiptDigestMismatch(expected~ : String, actual~ : String)
   KernelAttachmentRefused(requirement_id~ : String, reason~ : String)
+}
+
+///|
+fn path_has_traversal(p : String) -> Bool {
+  if p.length() == 0 {
+    return true
+  }
+  for i = 0; i + 1 < p.length(); i = i + 1 {
+    if p.code_unit_at(i).to_int() == 0x2e &&
+      p.code_unit_at(i + 1).to_int() == 0x2e {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -120,16 +147,16 @@ fn classify_attachment_refusal(req : ReceiptAttachmentRequest) -> String {
 }
 
 ///|
-/// Production `SWB5-127` evidence-attachment admission gate delegating all tree,
-/// scope, verdict, and non-upgrade tier checks directly to
-/// `@v5_proofs.can_attach_evidence` (`WD-SF-008`).
+/// Authoritative `SWB5-127` evidence-attachment admission gate delegating all
+/// tree, scope, verdict, and non-upgrade tier checks directly to
+/// `@v5_proofs.can_attach_evidence` (`WD-SF-008`, single evaluation per badge).
 pub fn admit_evidence_receipt(
   req : ReceiptAttachmentRequest,
 ) -> Result[AdmittedEvidenceRecord, EvidenceGateError] {
   if req.requirement_id.length() == 0 {
     return Err(EmptyRequirementId)
   }
-  if req.receipt_path.length() == 0 {
+  if req.receipt_path.length() == 0 || path_has_traversal(req.receipt_path) {
     return Err(EmptyReceiptPath)
   }
   if !is_valid_sha256_hex(req.receipt_sha256) {
@@ -176,10 +203,43 @@ pub fn admit_evidence_receipt(
 }
 
 ///|
-/// Assembles a candidate tree's complete evidence ledger across L0 empirical,
-/// L1 bounded, L2 dual-prelude, L3 kernel, and honest `Unknown` open rows.
-/// Any receipt referencing another tree or attempting verdict/scope/tier
-/// inflation fails the entire batch.
+/// Byte-bound `SWB5-127` / `V5-R1-C01` admission gate: requires exact receipt
+/// path agreement and independently rehashed receipt-file SHA-256 agreement
+/// BEFORE admitting via `@v5_proofs.can_attach_evidence`.
+pub fn admit_verified_evidence_receipt(
+  item : VerifiedReceiptAttachment,
+) -> Result[AdmittedEvidenceRecord, EvidenceGateError] {
+  if item.expected_receipt_path.length() == 0 ||
+    path_has_traversal(item.expected_receipt_path) {
+    return Err(EmptyReceiptPath)
+  }
+  if item.request.receipt_path != item.expected_receipt_path {
+    return Err(
+      ReceiptPathMismatch(
+        expected=item.expected_receipt_path,
+        actual=item.request.receipt_path,
+      ),
+    )
+  }
+  if !is_valid_sha256_hex(item.rehashed_receipt_sha256) {
+    return Err(InvalidReceiptSha256(item.rehashed_receipt_sha256))
+  }
+  if !is_valid_sha256_hex(item.request.receipt_sha256) {
+    return Err(InvalidReceiptSha256(item.request.receipt_sha256))
+  }
+  if item.request.receipt_sha256 != item.rehashed_receipt_sha256 {
+    return Err(
+      ReceiptDigestMismatch(
+        expected=item.request.receipt_sha256,
+        actual=item.rehashed_receipt_sha256,
+      ),
+    )
+  }
+  admit_evidence_receipt(item.request)
+}
+
+///|
+/// Assembles a candidate tree's evidence ledger from attachment requests.
 pub fn assemble_release_evidence(
   candidate_tree : String,
   requests : Array[ReceiptAttachmentRequest],
@@ -189,6 +249,33 @@ pub fn assemble_release_evidence(
     let req = requests[i]
     let bound : ReceiptAttachmentRequest = { ..req, candidate_tree, }
     match admit_evidence_receipt(bound) {
+      Err(e) => return Err(e)
+      Ok(rec) => out.push(rec)
+    }
+  }
+  Ok(out)
+}
+
+///|
+/// Assembles a candidate tree's byte-verified release evidence ledger
+/// (`V5-R1-C01`), verifying every item's receipt path, independently rehashed
+/// file SHA-256, candidate tree, ledger-derived expected scope vs observed
+/// scope, exact 10-value verdict, and non-upgraded L0-L3 tier.
+pub fn assemble_verified_release_evidence(
+  candidate_tree : String,
+  items : Array[VerifiedReceiptAttachment],
+) -> Result[Array[AdmittedEvidenceRecord], EvidenceGateError] {
+  if items.length() == 0 {
+    return Err(EmptyRequirementId)
+  }
+  let out : Array[AdmittedEvidenceRecord] = []
+  for i = 0; i < items.length(); i = i + 1 {
+    let item = items[i]
+    let bound : VerifiedReceiptAttachment = {
+      ..item,
+      request: { ..item.request, candidate_tree, },
+    }
+    match admit_verified_evidence_receipt(bound) {
       Err(e) => return Err(e)
       Ok(rec) => out.push(rec)
     }

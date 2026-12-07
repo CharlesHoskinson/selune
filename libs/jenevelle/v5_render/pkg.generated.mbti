@@ -37,15 +37,21 @@ pub fn admit_evidence_receipt(ReceiptAttachmentRequest) -> Result[AdmittedEviden
 
 pub fn admit_primitive_coverage(PrimitiveCoverageRequest) -> Result[AssignedCoveragePolicy, CoverageError]
 
+pub fn admit_verified_evidence_receipt(VerifiedReceiptAttachment) -> Result[AdmittedEvidenceRecord, EvidenceGateError]
+
 pub fn all_evidence_verdicts() -> Array[EvidenceVerdict]
 
 pub fn assemble_release_evidence(String, Array[ReceiptAttachmentRequest]) -> Result[Array[AdmittedEvidenceRecord], EvidenceGateError]
 
-pub fn assemble_v5_candidate_frame(FrameInput, CandidateBackendTarget, String?, Array[@v5_lighting.LightEntry], Array[PrimitiveCoverageRequest], Int32) -> Result[AssembledV5Candidate, String]
+pub fn assemble_v5_candidate_frame(FrameInput, CandidateBackendTarget, String?, Array[@v5_lighting.LightEntry], Array[PrimitiveCoverageRequest], Int32, runtime_obs? : RuntimeExecutionObservation) -> Result[AssembledV5Candidate, String]
+
+pub fn assemble_verified_release_evidence(String, Array[VerifiedReceiptAttachment]) -> Result[Array[AdmittedEvidenceRecord], EvidenceGateError]
 
 pub fn can_claim_evidence_tier(EvidenceTier, EvidenceTier) -> Bool
 
 pub fn classify_backend_execution(HardwareAdapterObservation) -> BackendExecutionClass
+
+pub fn classify_observed_runtime_execution(CandidateBackendTarget, RuntimeExecutionObservation) -> String
 
 pub fn compute_aligned_uniform_stride(String, Int32, Int32, Int32) -> Result[Int32, UploadOrchestrationError]
 
@@ -185,6 +191,8 @@ pub(all) enum EvidenceGateError {
   EmptyRequirementId
   EmptyReceiptPath
   InvalidReceiptSha256(String)
+  ReceiptPathMismatch(expected~ : String, actual~ : String)
+  ReceiptDigestMismatch(expected~ : String, actual~ : String)
   KernelAttachmentRefused(requirement_id~ : String, reason~ : String)
 }
 
@@ -340,6 +348,24 @@ pub(all) enum RenderPassBucket {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct RuntimeExecutionObservation {
+  execution_id : String
+  webgpu_adapter_present : Bool
+  webgpu_is_fallback_adapter : Bool?
+  webgpu_vendor : String
+  webgpu_architecture : String
+  webgpu_device : String
+  webgpu_description : String
+  webgpu_native_submit_verified : Bool
+  webgl2_context_acquired : Bool
+  webgl2_live_pixels_verified : Bool
+  webgl2_renderer_string : String
+  host_graphics_corroborated : Bool
+  webgpu_explicitly_unsupported : Bool
+}
+pub fn RuntimeExecutionObservation::unobserved() -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum UploadOrchestrationError {
   InvalidFrame(FrameValidationError)
   InvalidCount(kind~ : String, count~ : Int32)
@@ -363,6 +389,13 @@ pub(all) struct ValidatedBufferDescriptor {
   byte_length : Int32
   align : Int32
   generation : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VerifiedReceiptAttachment {
+  request : ReceiptAttachmentRequest
+  expected_receipt_path : String
+  rehashed_receipt_sha256 : String
 }
 
 #derive(Eq, @debug.Debug)

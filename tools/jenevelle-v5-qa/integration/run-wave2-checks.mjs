@@ -8,7 +8,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   INTEGRATION_ROOT,
   JENEVELLE_LIB_DIR,
@@ -20,6 +20,7 @@ import {
 } from "../browser-harness.mjs";
 import { runLoaderBudgetGate } from "../loader-budget.mjs";
 import { startServer } from "../server.mjs";
+import { ensureBridgeMatchesCompiledOutput } from "./verify-assembled-candidate.mjs";
 
 const INTEGRATION_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STUB_DIR = path.join(INTEGRATION_DIR, "stub");
@@ -346,36 +347,69 @@ export async function runSwb5123(browserName = "chromium") {
         !csp.includes("unsafe-inline");
       if (!noJsOk) violations.push(`${flavor}: JS-disabled first-response semantic check failed`);
 
-      // 2. Cold reload with JS enabled: ordered runtime events + zero deferred requests before hydration
+      // 2. Cold reload with JS enabled: ordered runtime events + live `<canvas>` mount + Step Frame pixel diff (`V5-R1-H01`)
       const ctxCold = await launched.browser.newContext({ viewport: { width: 1280, height: 720 } });
       const pageCold = await ctxCold.newPage();
       const tel = await installPageTelemetry(pageCold, { engine: launched.engine });
       await pageCold.goto(`${srv.baseUrl}${route}`, { waitUntil: "load" });
       await pageCold.waitForFunction(
-        () => Boolean(window.__jenevelleV5State?.markMap?.deferred_bootstrap_admitted !== undefined),
-        { timeout: 10000 },
+        () =>
+          Boolean(window.__jenevelleV5State?.markMap?.deferred_bootstrap_admitted !== undefined) &&
+          Boolean(window.__jenevelleV5State?.markMap?.deferred_renderer_activated !== undefined) &&
+          Boolean(window.__jenevelleV5State?.workerReady),
+        { timeout: 15000 },
       );
+      const st = await pageCold.evaluate(() => ({
+        state: window.__jenevelleV5State,
+        canvasCount: document.querySelectorAll("canvas").length,
+      }));
+      const frame0PixelSha = st.state.lastPixelSha256 || "";
+      await pageCold.click("#btn-step-next");
+      await pageCold.waitForFunction(() => window.__jenevelleV5State?.lastRenderedFrame === 1, {
+        timeout: 10000,
+      });
+      const frame1PixelSha = await pageCold.evaluate(() => window.__jenevelleV5State?.lastPixelSha256 || "");
       await tel.drainCspEvents();
-      const st = await pageCold.evaluate(() => window.__jenevelleV5State);
       await ctxCold.close();
 
-      const m = st.markMap || {};
+      const m = st.state.markMap || {};
       const orderOk =
         typeof m.first_semantic_paint === "number" &&
         typeof m.controls_hydrated === "number" &&
         typeof m.deferred_manifest_trigger === "number" &&
         typeof m.deferred_manifest_verified === "number" &&
+        typeof m.deferred_renderer_activated === "number" &&
         typeof m.deferred_bootstrap_admitted === "number" &&
         m.first_semantic_paint <= m.controls_hydrated &&
         m.controls_hydrated <= m.deferred_manifest_trigger &&
         m.deferred_manifest_trigger <= m.deferred_manifest_verified &&
-        m.deferred_manifest_verified <= m.deferred_bootstrap_admitted;
+        m.deferred_manifest_verified <= m.deferred_renderer_activated &&
+        m.deferred_renderer_activated <= m.deferred_bootstrap_admitted;
+      const liveCanvasStepOk =
+        st.canvasCount === 1 &&
+        st.state.canvasMounted === true &&
+        st.state.livePixelsVerified === true &&
+        frame0PixelSha.length === 64 &&
+        frame1PixelSha.length === 64 &&
+        frame1PixelSha !== frame0PixelSha;
       if (!orderOk) violations.push(`${flavor}: startup order failed ${JSON.stringify(m)}`);
+      if (!liveCanvasStepOk) {
+        violations.push(`${flavor}: live canvas mount or Step Frame pixel diff failed (canvasCount=${st.canvasCount}, f0=${frame0PixelSha}, f1=${frame1PixelSha})`);
+      }
       if (tel.applicationCspViolations.length > 0 || tel.pageErrors.length > 0) {
         violations.push(`${flavor}: CSP/page errors during startup`);
       }
 
-      flavorChecks[flavor] = { ok: noJsOk && orderOk, no_js: noJsSnap, marks: st.marks, manifest_verified: st.manifestVerified };
+      flavorChecks[flavor] = {
+        ok: noJsOk && orderOk && liveCanvasStepOk,
+        no_js: noJsSnap,
+        marks: st.state.marks,
+        manifest_verified: st.state.manifestVerified,
+        canvas_mounted: st.state.canvasMounted,
+        frame0_pixel_sha256: frame0PixelSha,
+        frame1_pixel_sha256: frame1PixelSha,
+        step_frame_pixel_diff_verified: frame1PixelSha !== frame0PixelSha,
+      };
     }
 
     // Negative Control 1: client-only route lacks heading, controls, static keyframe -> detected!
@@ -542,92 +576,306 @@ export async function runSwb5125(browserName = "chromium") {
   }
 }
 
-export async function runSwb5127() {
+function parseObligationsMarsScopes(marsPath) {
+  const text = fs.readFileSync(marsPath, "utf8");
+  const scopes = new Map();
+  let curReq = null;
+  for (const line of text.split(/\r?\n/)) {
+    const mReq = /^\s*requirement\s+([A-Za-z0-9_-]+)\b/.exec(line);
+    if (mReq) {
+      curReq = mReq[1].replace(/^SWB5_/, "SWB5-");
+      continue;
+    }
+    const mScope = /^\s*scope\s+(implementation|model|empirical)\b/.exec(line);
+    if (curReq && mScope) {
+      scopes.set(curReq, mScope[1]);
+      curReq = null;
+    }
+  }
+  return scopes;
+}
+
+function resolveReceiptFilePath(receiptsDir, receiptPath) {
+  if (typeof receiptPath !== "string" || receiptPath.length === 0 || receiptPath.includes("..") || path.isAbsolute(receiptPath)) {
+    return null;
+  }
+  const normalized = receiptPath.replace(/\\/g, "/");
+  const stripped = normalized.startsWith("receipts/jenevelle-v5/")
+    ? normalized.slice("receipts/jenevelle-v5/".length)
+    : normalized;
+  const resolvedRoot = path.resolve(receiptsDir);
+  const candidate = path.resolve(resolvedRoot, stripped);
+  if (candidate !== resolvedRoot && !candidate.startsWith(resolvedRoot + path.sep)) {
+    return null;
+  }
+  return candidate;
+}
+
+export async function runSwb5127(opts = {}) {
   const renderTest = runMoonTest("hoskinson/jenevelle/v5_render", "js");
   const browserTest = runMoonTest("hoskinson/jenevelle/v5_browser", "js");
+  const bridgeTest = runMoonTest("hoskinson/jenevelle/v5_browser/bridge", "js");
   const git = getGitTreeInfo(INTEGRATION_ROOT);
 
-  // Validate Wave 1 receipt integrity + non-upgraded verdicts/tiers on disk
-  const w1Path = path.join(INTEGRATION_ROOT, "receipts/jenevelle-v5/n10/wave1-receipt.json");
-  const w1Exists = fs.existsSync(w1Path);
-  let w1Ok = false;
-  let w1Sha = "";
-  if (w1Exists) {
-    w1Sha = sha256File(w1Path);
-    const w1 = JSON.parse(fs.readFileSync(w1Path, "utf8"));
-    w1Ok =
-      w1.verdict === "passed" &&
-      w1.evidence_tier === "L0" &&
-      w1.requirements_addressed_wave1?.["SWB5-124"]?.verdict === "passed" &&
-      w1.requirements_addressed_wave1?.["SWB5-123"]?.verdict === "unknown";
+  const receiptsDir = path.resolve(
+    opts.receiptsDir ||
+      process.env.JENEVELLE_EXTERNAL_RECEIPTS_DIR ||
+      path.join(INTEGRATION_ROOT, "receipts/jenevelle-v5"),
+  );
+  const candidateTree = opts.expectedTree || process.env.JENEVELLE_EXPECTED_TREE || git.tree;
+  const marsPath = path.join(INTEGRATION_ROOT, "openspec/changes/jenevelle-v5/obligations_v5.mars");
+  const ledgerScopes = parseObligationsMarsScopes(marsPath);
+
+  const violations = [];
+  if (ledgerScopes.size < 94) {
+    violations.push(`obligations_v5.mars parsed ${ledgerScopes.size} requirements (< 94 expected)`);
   }
 
-  // Validate negative controls: reject verdict/tier/scope inflation in assembler contract
-  const EXACT_VERDICTS = new Set([
-    "proved", "passed", "failed", "disproved", "counterexample",
-    "timeout", "unknown", "unsupported", "cancelled", "tool-error",
-  ]);
-  const TIER_RANK = { L0: 0, L1: 1, L2: 2, L3: 3 };
-  const validateAttachment = (row, candTree) => {
-    if (row.tree !== candTree) return { ok: false, reason: "tree_mismatch" };
-    if (row.expected_scope !== row.receipt_scope) return { ok: false, reason: "scope_mismatch" };
-    if (!EXACT_VERDICTS.has(row.observed_verdict) || !EXACT_VERDICTS.has(row.claimed_verdict)) {
-      return { ok: false, reason: "invalid_verdict" };
-    }
-    if (row.observed_verdict !== row.claimed_verdict) return { ok: false, reason: "verdict_inflation" };
-    if (TIER_RANK[row.claimed_tier] > TIER_RANK[row.observed_tier]) return { ok: false, reason: "tier_upgrade" };
-    if (row.claimed_verdict === "proved" && TIER_RANK[row.observed_tier] < 2) {
-      return { ok: false, reason: "proved_below_l2" };
-    }
-    return { ok: true };
-  };
+  // Verify shipped deferred bridge matches compiled MoonBit output byte-for-byte, then import real compiled assembler
+  const bridgeMeta = ensureBridgeMatchesCompiledOutput(opts.bridgePath || null);
+  const bridgeMod = await import(pathToFileURL(bridgeMeta.shippedPath).href);
 
-  const ncBoundedToProved = !validateAttachment(
-    {
-      tree: git.tree,
-      expected_scope: "implementation",
-      receipt_scope: "implementation",
+  // Locate candidate release evidence manifest inside receiptsDir (supports external detached receipts dir!)
+  const manifestPath = opts.manifestPath
+    ? path.resolve(opts.manifestPath)
+    : fs.existsSync(path.join(receiptsDir, "release-evidence-manifest.json"))
+      ? path.join(receiptsDir, "release-evidence-manifest.json")
+      : path.join(receiptsDir, "n10/candidate-receipts-manifest.json");
+
+  let manifestEntries = [];
+  let manifestSha = "";
+  if (!fs.existsSync(manifestPath)) {
+    violations.push(`missing candidate release evidence manifest: ${manifestPath}`);
+  } else {
+    manifestSha = sha256File(manifestPath);
+    const parsedManifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    if (
+      parsedManifest.schema !== "jenevelle-v5-release-evidence-manifest/1" ||
+      !Array.isArray(parsedManifest.entries) ||
+      parsedManifest.entries.length === 0
+    ) {
+      violations.push(`invalid or empty release evidence manifest at ${manifestPath}`);
+    } else {
+      manifestEntries = parsedManifest.entries;
+    }
+  }
+
+  const verifiedItems = [];
+  const receiptAuditRows = [];
+  let firstRealReceiptAbs = null;
+
+  for (const entry of manifestEntries) {
+    const reqId = String(entry.requirement_id || "");
+    const ledgerExpectedScope = ledgerScopes.get(reqId);
+    if (!ledgerExpectedScope) {
+      violations.push(`requirement ${reqId} not found in obligations_v5.mars`);
+      continue;
+    }
+    const diskPath = resolveReceiptFilePath(receiptsDir, entry.receipt_path);
+    if (!diskPath || !fs.existsSync(diskPath)) {
+      violations.push(`missing or unsafe receipt file for ${reqId}: ${entry.receipt_path}`);
+      continue;
+    }
+    if (!firstRealReceiptAbs) firstRealReceiptAbs = diskPath;
+
+    // Rehash actual candidate receipt file bytes directly on disk (`V5-R1-C01`)
+    const rehashedSha = sha256File(diskPath);
+    const receiptJson = JSON.parse(fs.readFileSync(diskPath, "utf8"));
+    const actualReceiptTree = String(receiptJson.git_tree || receiptJson.tree || receiptJson.git?.tree || "");
+    const actualObservedVerdict = String(
+      receiptJson.verdict || receiptJson.overall_verdict || entry.observed_verdict || "",
+    );
+    const actualObservedTier = String(receiptJson.evidence_tier || entry.observed_tier || "");
+
+    const item = {
+      requirement_id: reqId,
+      receipt_tree: actualReceiptTree,
+      expected_scope: ledgerExpectedScope,
+      observed_scope: String(entry.observed_scope || ""),
+      observed_verdict: actualObservedVerdict,
+      claimed_verdict: String(entry.claimed_verdict || ""),
+      observed_tier: actualObservedTier,
+      claimed_tier: String(entry.claimed_tier || ""),
+      expected_receipt_path: String(entry.expected_receipt_path || ""),
+      receipt_path: String(entry.receipt_path || ""),
+      declared_receipt_sha256: String(entry.declared_receipt_sha256 || ""),
+      rehashed_receipt_sha256: rehashedSha,
+    };
+    verifiedItems.push(item);
+    receiptAuditRows.push({
+      requirement_id: reqId,
+      receipt_path: item.receipt_path,
+      expected_scope_from_mars: ledgerExpectedScope,
+      observed_scope: item.observed_scope,
+      receipt_tree: actualReceiptTree,
+      declared_receipt_sha256: item.declared_receipt_sha256,
+      rehashed_receipt_sha256: rehashedSha,
+      digest_matched: item.declared_receipt_sha256 === rehashedSha,
+    });
+  }
+
+  // Execute the REAL compiled MoonBit `assemble_verified_release_evidence` over the rehashed candidate manifest!
+  const assembledResult =
+    verifiedItems.length > 0 && violations.length === 0
+      ? JSON.parse(
+          bridgeMod.v5_assemble_release_evidence_json(candidateTree, JSON.stringify(verifiedItems)),
+        )
+      : { ok: false, reason: violations[0] || "no_verified_items" };
+
+  if (
+    assembledResult.ok !== true ||
+    assembledResult.admitted_count !== verifiedItems.length ||
+    assembledResult.candidate_tree !== candidateTree
+  ) {
+    violations.push(`compiled assemble_verified_release_evidence rejected candidate manifest: ${JSON.stringify(assembledResult)}`);
+  }
+
+  // Real compiled-MoonBit negative controls (including real on-disk byte tamper rehashed in scratch!)
+  const baseNcItem =
+    verifiedItems[0] || {
+      requirement_id: "SWB5-127",
+      receipt_tree: candidateTree,
+      expected_scope: ledgerScopes.get("SWB5-127") || "implementation",
+      observed_scope: "implementation",
       observed_verdict: "passed",
-      claimed_verdict: "proved",
-      observed_tier: "L1",
-      claimed_tier: "L1",
-    },
-    git.tree,
-  ).ok;
-  const ncHardwareUnknownToPassed = !validateAttachment(
-    {
-      tree: git.tree,
-      expected_scope: "empirical",
-      receipt_scope: "empirical",
-      observed_verdict: "unknown",
       claimed_verdict: "passed",
       observed_tier: "L0",
       claimed_tier: "L0",
-    },
-    git.tree,
-  ).ok;
-  const ncModelClosingImpl = !validateAttachment(
-    {
-      tree: git.tree,
-      expected_scope: "implementation",
-      receipt_scope: "model",
-      observed_verdict: "proved",
-      claimed_verdict: "proved",
-      observed_tier: "L3",
-      claimed_tier: "L3",
-    },
-    git.tree,
-  ).ok;
+      expected_receipt_path: "receipts/jenevelle-v5/n10/wave3-receipt.json",
+      receipt_path: "receipts/jenevelle-v5/n10/wave3-receipt.json",
+      declared_receipt_sha256: "a".repeat(64),
+      rehashed_receipt_sha256: "a".repeat(64),
+    };
+
+  let tamperedRehash = "b".repeat(64);
+  if (firstRealReceiptAbs && fs.existsSync(firstRealReceiptAbs)) {
+    const tamperDir = `/home/charl/.cache/ai-scratch/v5-swb5-127-nc-${process.pid}`;
+    fs.mkdirSync(tamperDir, { recursive: true });
+    try {
+      const tamperFile = path.join(tamperDir, "tampered-receipt.json");
+      const rawBytes = fs.readFileSync(firstRealReceiptAbs);
+      fs.writeFileSync(tamperFile, Buffer.concat([rawBytes, Buffer.from(" ", "utf8")]));
+      tamperedRehash = sha256File(tamperFile);
+    } finally {
+      fs.rmSync(tamperDir, { recursive: true, force: true });
+    }
+  }
+
+  const ncTamperRes = JSON.parse(
+    bridgeMod.v5_assemble_release_evidence_json(
+      candidateTree,
+      JSON.stringify([{ ...baseNcItem, rehashed_receipt_sha256: tamperedRehash }]),
+    ),
+  );
+  const ncPathRes = JSON.parse(
+    bridgeMod.v5_assemble_release_evidence_json(
+      candidateTree,
+      JSON.stringify([
+        {
+          ...baseNcItem,
+          receipt_path: "receipts/jenevelle-v5/n10/wrong-receipt.json",
+        },
+      ]),
+    ),
+  );
+  const ncScopeRes = JSON.parse(
+    bridgeMod.v5_assemble_release_evidence_json(
+      candidateTree,
+      JSON.stringify([
+        {
+          ...baseNcItem,
+          expected_scope: ledgerScopes.get("SWB5-127") || "implementation",
+          observed_scope: "model",
+        },
+      ]),
+    ),
+  );
+  const ncTreeRes = JSON.parse(
+    bridgeMod.v5_assemble_release_evidence_json(
+      candidateTree,
+      JSON.stringify([
+        {
+          ...baseNcItem,
+          receipt_tree: "0".repeat(40),
+        },
+      ]),
+    ),
+  );
+  const ncInflateRes = JSON.parse(
+    bridgeMod.v5_assemble_release_evidence_json(
+      candidateTree,
+      JSON.stringify([
+        {
+          ...baseNcItem,
+          observed_verdict: "unknown",
+          claimed_verdict: "passed",
+        },
+      ]),
+    ),
+  );
+  const ncBoundedProvedRes = JSON.parse(
+    bridgeMod.v5_assemble_release_evidence_json(
+      candidateTree,
+      JSON.stringify([
+        {
+          ...baseNcItem,
+          observed_verdict: "proved",
+          claimed_verdict: "proved",
+          observed_tier: "L1",
+          claimed_tier: "L1",
+        },
+      ]),
+    ),
+  );
+  const ncTierUpgradeRes = JSON.parse(
+    bridgeMod.v5_assemble_release_evidence_json(
+      candidateTree,
+      JSON.stringify([
+        {
+          ...baseNcItem,
+          observed_tier: "L0",
+          claimed_tier: "L2",
+        },
+      ]),
+    ),
+  );
+
+  const ncTamperedReceiptRejected = ncTamperRes.ok === false && ncTamperRes.reason === "receipt_digest_mismatch";
+  const ncPathMismatchRejected = ncPathRes.ok === false && ncPathRes.reason === "receipt_path_mismatch";
+  const ncModelClosingImpl = ncScopeRes.ok === false && ncScopeRes.reason === "scope_mismatch";
+  const ncTreeMismatchRejected = ncTreeRes.ok === false && ncTreeRes.reason === "tree_mismatch_or_invalid";
+  const ncHardwareUnknownToPassed =
+    ncInflateRes.ok === false && ncInflateRes.reason === "verdict_inflation_or_mismatch";
+  const ncBoundedToProved =
+    ncBoundedProvedRes.ok === false && ncBoundedProvedRes.reason === "proved_below_l2_forbidden";
+  const ncTierUpgradeRejected =
+    ncTierUpgradeRes.ok === false && ncTierUpgradeRes.reason === "evidence_tier_upgrade_forbidden";
+
+  if (
+    !(
+      ncTamperedReceiptRejected &&
+      ncPathMismatchRejected &&
+      ncModelClosingImpl &&
+      ncTreeMismatchRejected &&
+      ncHardwareUnknownToPassed &&
+      ncBoundedToProved &&
+      ncTierUpgradeRejected
+    )
+  ) {
+    violations.push("one or more compiled-MoonBit negative controls failed");
+  }
 
   // Read live N09-C MARS status verbatim (NEVER hand-write computed status per WD-SF-015)
-  const marsStatusPath = path.join(INTEGRATION_ROOT, "receipts/jenevelle-v5/n09/mars-status-wave3.json");
+  const marsStatusPath = fs.existsSync(path.join(receiptsDir, "n09/mars-status-wave3.json"))
+    ? path.join(receiptsDir, "n09/mars-status-wave3.json")
+    : path.join(INTEGRATION_ROOT, "receipts/jenevelle-v5/n09/mars-status-wave3.json");
   let marsStatusSummary = { present: false };
   let marsStatusOk = true;
   if (fs.existsSync(marsStatusPath)) {
     const rawMars = JSON.parse(fs.readFileSync(marsStatusPath, "utf8"));
     marsStatusSummary = {
       present: true,
-      path: "receipts/jenevelle-v5/n09/mars-status-wave3.json",
+      path: path.relative(INTEGRATION_ROOT, marsStatusPath).replace(/\\/g, "/"),
       sha256: sha256File(marsStatusPath),
       check_ok: rawMars.check_ok,
       release_ready: rawMars.release_ready,
@@ -645,36 +893,48 @@ export async function runSwb5127() {
 
   const ncReleaseReadyInflation =
     marsStatusSummary.present && marsStatusSummary.blockers_count > 0
-      ? !(marsStatusSummary.release_ready === false) === false
+      ? marsStatusSummary.release_ready === false
       : true;
+  if (!marsStatusOk || !ncReleaseReadyInflation) {
+    violations.push("mars status check_ok or release_ready honesty failed");
+  }
 
   const ok =
     renderTest.ok &&
     browserTest.ok &&
-    w1Ok &&
-    marsStatusOk &&
-    ncBoundedToProved &&
-    ncHardwareUnknownToPassed &&
-    ncModelClosingImpl &&
-    ncReleaseReadyInflation;
+    bridgeTest.ok &&
+    violations.length === 0;
 
   return {
     requirement_id: "SWB5-127",
     verdict: ok ? "passed" : "failed",
     evidence_tier: "L0",
     git,
+    candidate_tree: candidateTree,
+    receipts_dir: receiptsDir,
+    manifest_path: manifestPath,
+    manifest_sha256: manifestSha,
+    obligations_mars_parsed_count: ledgerScopes.size,
+    compiled_bridge_sha256: bridgeMeta.sha256,
+    compiled_assembler_result: assembledResult,
+    rehashed_receipts: receiptAuditRows,
     moonbit_kernel_tests: {
       v5_render: renderTest.output,
       v5_browser: browserTest.output,
+      v5_browser_bridge: bridgeTest.output,
     },
-    wave1_receipt_verified: { ok: w1Ok, sha256: w1Sha },
     mars_status_wave3_observed: marsStatusSummary,
     negative_controls: {
-      bounded_promoted_to_proved_rejected: ncBoundedToProved,
-      hardware_unknown_promoted_to_passed_rejected: ncHardwareUnknownToPassed,
+      tampered_receipt_bytes_rejected: ncTamperedReceiptRejected,
+      receipt_path_mismatch_rejected: ncPathMismatchRejected,
       model_scope_closing_implementation_rejected: ncModelClosingImpl,
+      tree_mismatch_rejected: ncTreeMismatchRejected,
+      hardware_unknown_promoted_to_passed_rejected: ncHardwareUnknownToPassed,
+      bounded_promoted_to_proved_rejected: ncBoundedToProved,
+      tier_upgrade_rejected: ncTierUpgradeRejected,
       release_ready_honest_with_open_blockers: ncReleaseReadyInflation,
     },
+    violations,
   };
 }
 
@@ -685,28 +945,37 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   let browser = "chromium";
   let outFile = null;
   let jsonOut = false;
+  let receiptsDir = null;
+  let expectedTree = null;
+  let manifestPath = null;
+  let bridgePath = null;
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--check" && args[i + 1]) req = args[++i];
     else if (args[i] === "--browser" && args[i + 1]) browser = args[++i];
     else if (args[i] === "--out" && args[i + 1]) outFile = args[++i];
+    else if (args[i] === "--receipts-dir" && args[i + 1]) receiptsDir = args[++i];
+    else if (args[i] === "--expected-tree" && args[i + 1]) expectedTree = args[++i];
+    else if (args[i] === "--manifest" && args[i + 1]) manifestPath = args[++i];
+    else if (args[i] === "--bridge" && args[i + 1]) bridgePath = args[++i];
     else if (args[i] === "--json") jsonOut = true;
   }
 
+  const swb127Opts = { receiptsDir, expectedTree, manifestPath, bridgePath };
   let report;
   if (req === "SWB5-004") report = await runSwb5004(browser);
   else if (req === "SWB5-123") report = await runSwb5123(browser);
   else if (req === "SWB5-124") report = await runLoaderBudgetGate({ withBrowser: true, browser });
   else if (req === "SWB5-125") report = await runSwb5125(browser);
-  else if (req === "SWB5-127") report = await runSwb5127();
+  else if (req === "SWB5-127") report = await runSwb5127(swb127Opts);
   else if (req === "ALL") {
     const r004 = await runSwb5004(browser);
     const r123 = await runSwb5123(browser);
     const r124 = await runLoaderBudgetGate({ withBrowser: true, browser });
     const r125 = await runSwb5125(browser);
-    const r127 = await runSwb5127();
+    const r127 = await runSwb5127(swb127Opts);
     const allPassed = [r004, r123, r124, r125, r127].every((r) => r.verdict === "passed");
     report = {
-      schema: "jenevelle-v5-n10-wave2-checks/1",
+      schema: "jenevelle-v5-n10-wave2-checks/2",
       verdict: allPassed ? "passed" : "failed",
       evidence_tier: "L0",
       browser,
@@ -732,6 +1001,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.stdout.write(serialized);
   } else {
     console.log(`verdict=${report.verdict} requirement=${req} tier=L0 browser=${browser}`);
+    if (Array.isArray(report.violations) && report.violations.length > 0) {
+      console.error(JSON.stringify(report.violations, null, 2));
+    }
   }
   process.exit(report.verdict === "passed" ? 0 : 1);
 }

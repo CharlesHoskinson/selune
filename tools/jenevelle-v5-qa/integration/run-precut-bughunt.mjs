@@ -32,33 +32,33 @@ const ALLOWED_CROSS_FAMILY_CLASSES = Object.freeze([
 ]);
 
 function runBrowserStackMissingEnvProbe() {
-  const runnerPath = path.join(INTEGRATION_ROOT, "tools/jenevelle-v5-browserstack/run.mjs");
+  const runnerPath = path.join(INTEGRATION_ROOT, "tools/jenevelle-v5-browserstack/run-cloud-matrix.mjs");
+  const entryWrapperPath = path.join(INTEGRATION_ROOT, "tools/jenevelle-v5-browserstack/run.mjs");
   if (!fs.existsSync(runnerPath)) {
     return {
       probe_id: "BH-008-cloud-missing-env",
       boundary: "browserstack_credential_boundary",
-      entry_point: "tools/jenevelle-v5-browserstack/run.mjs",
-      adversarial_input: "Empty/absent BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY with closed stdin",
-      expected_behavior: "Record unknown + blocked=true + reason=credential_environment_missing with 0 provider requests and 0 secret prompts",
+      entry_point: "tools/jenevelle-v5-browserstack/run-cloud-matrix.mjs --live-matrix",
+      adversarial_input: "Empty/absent BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY with closed stdin in --live-matrix mode",
+      expected_behavior: "Exit 1, emit unknown + blocked=true + reason=credential_environment_missing with 8 blocked rows and 0 session/retry/prompt counters",
       observed_behavior: "runner_file_missing",
-      raw_verdict: "unknown",
-      defect_detected_by_probe: false,
+      raw_verdict: "failed",
+      defect_detected_by_probe: true,
       verifier_classification: "PENDING_CROSS_FAMILY_CLASSIFICATION",
     };
   }
   const cleanEnv = { ...process.env };
   delete cleanEnv.BROWSERSTACK_USERNAME;
   delete cleanEnv.BROWSERSTACK_ACCESS_KEY;
-  const scratchOut = `/home/charl/.cache/ai-scratch/v5-w3-n10/bh-bs-missing-env.json`;
+  const scratchOut = `/home/charl/.cache/ai-scratch/v5-r1a-n10/bh-bs-missing-env-${process.pid}.json`;
   fs.mkdirSync(path.dirname(scratchOut), { recursive: true });
-  const child = spawnSync("node", [runnerPath, "--out", scratchOut], {
+  const child = spawnSync("node", [runnerPath, "--live-matrix", "--out", scratchOut], {
     cwd: INTEGRATION_ROOT,
     env: cleanEnv,
-    input: "",
+    stdio: ["ignore", "pipe", "pipe"],
     encoding: "utf8",
     timeout: 30000,
   });
-  const combined = `${child.stdout || ""}\n${child.stderr || ""}`;
   let parsed = null;
   if (fs.existsSync(scratchOut)) {
     try {
@@ -68,22 +68,61 @@ function runBrowserStackMissingEnvProbe() {
     }
     fs.rmSync(scratchOut, { force: true });
   }
-  const zeroKeyringCoupling = !/gnome-keyring|secret-tool|secret-form-keyring|\bodin\b/i.test(
-    fs.readFileSync(runnerPath, "utf8"),
-  );
+  if (!parsed && child.stdout) {
+    try {
+      parsed = JSON.parse(child.stdout.trim());
+    } catch {
+      parsed = null;
+    }
+  }
+  const runnerSrc =
+    fs.readFileSync(runnerPath, "utf8") +
+    (fs.existsSync(entryWrapperPath) ? fs.readFileSync(entryWrapperPath, "utf8") : "");
+  const zeroKeyringCoupling = !/gnome-keyring|secret-tool|secret-form-keyring|\bodin\b/i.test(runnerSrc);
+  const rows = Array.isArray(parsed?.rows) ? parsed.rows : [];
+  const allEightBlocked =
+    rows.length === 8 &&
+    rows.every(
+      (r) =>
+        r.verdict === "unknown" &&
+        r.blocked === true &&
+        r.started === false &&
+        r.reason === "credential_environment_missing",
+    );
+  const zeroCounters =
+    parsed?.counters?.session_requests === 0 &&
+    parsed?.counters?.launcher_retries === 0 &&
+    parsed?.counters?.secret_prompts === 0 &&
+    parsed?.runner_result?.session_requests === 0 &&
+    parsed?.runner_result?.retries === 0 &&
+    parsed?.runner_result?.secret_prompts === 0 &&
+    parsed?.live_sessions_started === 0;
   const handledSafely =
     zeroKeyringCoupling &&
-    (combined.includes("credential_environment_missing") ||
-      JSON.stringify(parsed || {}).includes("credential_environment_missing") ||
-      (child.status !== 0 && !combined.includes("https://hub-cloud.browserstack.com")));
+    child.status === 1 &&
+    parsed?.verdict === "unknown" &&
+    parsed?.blocked === true &&
+    parsed?.reason === "credential_environment_missing" &&
+    allEightBlocked &&
+    zeroCounters;
 
   return {
     probe_id: "BH-008-cloud-missing-env",
     boundary: "browserstack_credential_boundary",
-    entry_point: "tools/jenevelle-v5-browserstack/run.mjs",
-    adversarial_input: "Absent BROWSERSTACK_USERNAME & BROWSERSTACK_ACCESS_KEY with closed stdin",
-    expected_behavior: "Refuse before any provider HTTP request, emit credential_environment_missing, zero keyring/host coupling",
-    observed_behavior: `exit=${child.status} zero_host_keyring_coupling=${zeroKeyringCoupling} snippet=${combined.trim().slice(0, 180)}`,
+    entry_point: "tools/jenevelle-v5-browserstack/run-cloud-matrix.mjs --live-matrix",
+    adversarial_input: "Absent BROWSERSTACK_USERNAME & BROWSERSTACK_ACCESS_KEY with closed stdin in --live-matrix mode",
+    expected_behavior: "Exit 1, record unknown + blocked=true + reason=credential_environment_missing, 8 blocked rows, 0 session_requests/retries/secret_prompts, zero host/keyring coupling",
+    observed_behavior: JSON.stringify({
+      exit_code: child.status,
+      verdict: parsed?.verdict || null,
+      blocked: parsed?.blocked ?? null,
+      reason: parsed?.reason || null,
+      blocked_rows_count: rows.length,
+      all_eight_blocked: allEightBlocked,
+      counters: parsed?.counters || null,
+      live_sessions_started: parsed?.live_sessions_started ?? null,
+      zero_host_keyring_coupling: zeroKeyringCoupling,
+    }),
     raw_verdict: handledSafely ? "passed" : "failed",
     defect_detected_by_probe: !handledSafely,
     verifier_classification: "PENDING_CROSS_FAMILY_CLASSIFICATION",
@@ -137,18 +176,26 @@ async function runCompiledBridgeAndBrowserProbes(bridgeJsPath) {
   const git = getGitTreeInfo(INTEGRATION_ROOT);
   const h = "a".repeat(64);
 
-  // Probe BH-009: Compiled 10-package MoonBit JS bridge adversarial edge inputs
+  // Probe BH-009: Compiled 10-package MoonBit JS bridge adversarial edge inputs (`V5-R1-C01`, `V5-R1-H02`)
   const mod = await import(pathToFileURL(bridgeJsPath).href);
+  const h2 = "b".repeat(64);
+  const rPath = "receipts/jenevelle-v5/n10/wave3-receipt.json";
+  const pureWebgl2 = JSON.parse(mod.v5_assemble_candidate_json("webgl2", git.tree, h, h, h, 1));
   const badGen = JSON.parse(mod.v5_assemble_candidate_json("webgpu", git.tree, h, h, h, 0));
   const negGen = JSON.parse(mod.v5_assemble_candidate_json("webgpu", git.tree, h, h, h, -5));
   const badTree = JSON.parse(mod.v5_assemble_candidate_json("webgpu", "not-a-git-tree", h, h, h, 1));
   const badDigest = JSON.parse(mod.v5_assemble_candidate_json("webgpu", git.tree, "ZZZZ", h, h, 1));
-  const evInflate = JSON.parse(mod.v5_admit_evidence_json("SWB5-081", git.tree, git.tree, "empirical", "unknown", "passed", "L0", "L0", h));
-  const evProvedL1 = JSON.parse(mod.v5_admit_evidence_json("SWB5-011", git.tree, git.tree, "implementation", "proved", "proved", "L1", "L1", h));
-  const evStaleTree = JSON.parse(mod.v5_admit_evidence_json("SWB5-124", git.tree, "0".repeat(40), "empirical", "passed", "passed", "L0", "L0", h));
-  const evTierUpgrade = JSON.parse(mod.v5_admit_evidence_json("SWB5-124", git.tree, git.tree, "empirical", "passed", "passed", "L0", "L2", h));
+  const evInflate = JSON.parse(mod.v5_admit_evidence_json("SWB5-081", git.tree, git.tree, "implementation", "implementation", "unknown", "passed", "L0", "L0", rPath, rPath, h, h));
+  const evProvedL1 = JSON.parse(mod.v5_admit_evidence_json("SWB5-011", git.tree, git.tree, "implementation", "implementation", "proved", "proved", "L1", "L1", rPath, rPath, h, h));
+  const evStaleTree = JSON.parse(mod.v5_admit_evidence_json("SWB5-124", git.tree, "0".repeat(40), "implementation", "implementation", "passed", "passed", "L0", "L0", rPath, rPath, h, h));
+  const evTierUpgrade = JSON.parse(mod.v5_admit_evidence_json("SWB5-124", git.tree, git.tree, "implementation", "implementation", "passed", "passed", "L0", "L2", rPath, rPath, h, h));
+  const evScopeMismatch = JSON.parse(mod.v5_admit_evidence_json("SWB5-127", git.tree, git.tree, "implementation", "model", "passed", "passed", "L0", "L0", rPath, rPath, h, h));
+  const evPathMismatch = JSON.parse(mod.v5_admit_evidence_json("SWB5-127", git.tree, git.tree, "implementation", "implementation", "passed", "passed", "L0", "L0", rPath, "receipts/jenevelle-v5/n10/other.json", h, h));
+  const evDigestMismatch = JSON.parse(mod.v5_admit_evidence_json("SWB5-127", git.tree, git.tree, "implementation", "implementation", "passed", "passed", "L0", "L0", rPath, rPath, h, h2));
 
   const bridgeAllRefused =
+    pureWebgl2.ok === true &&
+    pureWebgl2.hardware_evidence_class === "unknown" &&
     badGen.ok === false &&
     negGen.ok === false &&
     badTree.ok === false &&
@@ -156,15 +203,22 @@ async function runCompiledBridgeAndBrowserProbes(bridgeJsPath) {
     evInflate.ok === false &&
     evProvedL1.ok === false &&
     evStaleTree.ok === false &&
-    evTierUpgrade.ok === false;
+    evTierUpgrade.ok === false &&
+    evScopeMismatch.ok === false &&
+    evScopeMismatch.reason === "scope_mismatch" &&
+    evPathMismatch.ok === false &&
+    evPathMismatch.reason === "receipt_path_mismatch" &&
+    evDigestMismatch.ok === false &&
+    evDigestMismatch.reason === "receipt_digest_mismatch";
 
   probes.push({
     probe_id: "BH-009-compiled-bridge-boundaries",
     boundary: "v5_browser_bridge_and_evidence_gate",
-    entry_point: "hoskinson/jenevelle/v5_browser/bridge (v5_assemble_candidate_json, v5_admit_evidence_json)",
-    adversarial_input: "generation=0/-5, invalid tree hex, non-hex SHA-256, unknown->passed inflation, proved@L1, stale tree, L0->L2 tier upgrade",
-    expected_behavior: "All 8 adversarial calls return typed ok=false refusals via v5_render and v5_proofs::can_attach_evidence",
+    entry_point: "hoskinson/jenevelle/v5_browser/bridge (v5_assemble_candidate_json, v5_admit_evidence_json, v5_assemble_release_evidence_json)",
+    adversarial_input: "Unobserved webgl2 pure plan, generation=0/-5, invalid tree hex, non-hex SHA-256, unknown->passed inflation, proved@L1, stale tree, L0->L2 tier upgrade, scope/path/digest mismatch",
+    expected_behavior: "Pure unobserved plan stays unknown; all 11 adversarial calls return typed ok=false refusals via v5_render and v5_proofs::can_attach_evidence",
     observed_behavior: JSON.stringify({
+      pureWebgl2Class: pureWebgl2.hardware_evidence_class,
       badGen: badGen.error,
       negGen: negGen.error,
       badTree: badTree.error,
@@ -173,6 +227,9 @@ async function runCompiledBridgeAndBrowserProbes(bridgeJsPath) {
       evProvedL1: evProvedL1.reason,
       evStaleTree: evStaleTree.reason,
       evTierUpgrade: evTierUpgrade.reason,
+      evScopeMismatch: evScopeMismatch.reason,
+      evPathMismatch: evPathMismatch.reason,
+      evDigestMismatch: evDigestMismatch.reason,
     }),
     raw_verdict: bridgeAllRefused ? "passed" : "failed",
     defect_detected_by_probe: !bridgeAllRefused,

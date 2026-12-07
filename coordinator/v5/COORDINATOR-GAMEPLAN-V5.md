@@ -5,7 +5,7 @@
 - **Frozen Paths:** `held_out_tests`, `openspec/changes/selune-web`, `openspec/changes/selune-web-v2`, `openspec/changes/selune-web-v3`, `openspec/changes/jenevelle-v4`, `libs/jenevelle/src`, `libs/jenevelle/net`, `libs/jenevelle/query`, `libs/jenevelle/idb`, `libs/jenevelle/canvas`, `libs/jenevelle/webgl2`, `libs/jenevelle/webaudio`, `libs/jenevelle/opfs`, `libs/jenevelle/worker`, `libs/jenevelle/proofs`, `libs/jenevelle/kit`, `libs/jenevelle/wasm_bridge/arena`, `libs/jenevelle/v4_bench`, `libs/jenevelle/v4_scene`, `libs/jenevelle/v4_render`, `libs/jenevelle/v4_proofs`, `libs/jenevelle/v4_gltf`, `libs/jenevelle/v4_review`, `libs/jenevelle/v4_publish`, `libs/jenevelle/v4_browser`, `spec/jenevelle_v4`
 - **Host Budget:** RAM free 82000 MiB, disk free 235 GiB, cap 5120 MiB per worker cell (2048 MiB coordinator, 2048 MiB warden; sum 55296 MiB <= 61500 MiB 75% ceiling)
 - **Standing Rules:** Enforce `tokenoptimizer`, `/home/charl/code/selune/skills/moonbit/SKILL.md` (OR-02), 5-skill Warden enforcement (`warden-silverfire` + `formal methods`, `spec`, `moonbit`, `coordinator`; OR-03, OR-06), host-agnostic env-only cloud credentials (OR-05), `<= 2 idle` workers while work is unblocked, `5-minute heartbeat` cron loop, `30-minute hang` recovery, zero Python in MoonBit packages/spec, exact 10-value verdict vocabulary, and L0-L3 non-upgradable evidence lattice.
-- **Gameplan JSON SHA-256:** 51e113460fe22fd6f076a44f8b7ccd2e131e97c9e7f8579aa99c0facc2cf940b
+- **Gameplan JSON SHA-256:** 1c5c0d04dd69b6515bf43f483296f9d7d4e56f29a3b24d8763cc657233c2609e
 
 ## 1. Spec-to-Cell Coverage Matrix
 

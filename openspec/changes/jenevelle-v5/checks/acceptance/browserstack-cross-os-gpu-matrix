@@ -26,7 +26,7 @@ SEAM="$TOOL_DIR/launcher-seam.mjs"
 CLOUD_RUNNER="$TOOL_DIR/run-cloud-matrix.mjs"
 W2B2_CONTROLS="$TOOL_DIR/run-wave2b2-controls.mjs"
 LIVE_VALIDATOR="$TOOL_DIR/validate-live-receipt.mjs"
-LIVE_RECEIPT="$REPO_ROOT/receipts/jenevelle-v5/n08/browserstack-v5-matrix-receipt.json"
+LIVE_RECEIPT="${JENEVELLE_CLOUD_RECEIPT:-$REPO_ROOT/receipts/jenevelle-v5/n08/browserstack-v5-matrix-receipt.json}"
 
 if [[ ! -f "$SEAM" || ! -f "$CLOUD_RUNNER" || ! -f "$W2B2_CONTROLS" || ! -f "$LIVE_VALIDATOR" ]]; then
   printf '{"requirement":"%s","verdict":"unknown","evidence_tier":"L0","reason":"missing_cloud_runner_artifacts"}\n' "$REQ_ID"
@@ -57,24 +57,31 @@ if ! node "$W2B2_CONTROLS" --check-requirement "$REQ_ID" >/dev/null; then
   exit 1
 fi
 
-# 4. SWB5-101..103 pass on the shipped host-agnostic cloud runner & offline controls.
+# 4. Candidate-bound receipt validator negative controls (V5-R1-C02).
+if ! node "$LIVE_VALIDATOR" --self-test >/dev/null; then
+  printf '{"requirement":"%s","verdict":"failed","evidence_tier":"L0","reason":"live_validator_binding_controls_failed"}\n' "$REQ_ID"
+  exit 1
+fi
+
+# 5. SWB5-101..103 pass on the shipped host-agnostic cloud runner & offline controls.
 case "$REQ_ID" in
   SWB5-101|SWB5-102|SWB5-103)
-    printf '{"requirement":"%s","verdict":"passed","evidence_tier":"L0","scope":"wave3_shipped_cloud_runner_controls"}\n' "$REQ_ID"
+    printf '{"requirement":"%s","verdict":"passed","evidence_tier":"L0","scope":"shipped_cloud_runner_controls"}\n' "$REQ_ID"
     exit 0
     ;;
 esac
 
-# 5. SWB5-104..106 validate the live Wave 3 BrowserStack matrix receipt alongside offline negative controls.
+# 6. SWB5-104..106 strictly require a candidate-tree-bound detached live receipt (V5-R1-C02).
 if [[ ! -f "$LIVE_RECEIPT" ]]; then
-  printf '{"requirement":"%s","verdict":"unknown","evidence_tier":"L0","reason":"live_browserstack_receipt_missing"}\n' "$REQ_ID"
+  printf '{"requirement":"%s","verdict":"unknown","evidence_tier":"L0","reason":"live_browserstack_receipt_missing","receipt_path":"%s"}\n' "$REQ_ID" "$LIVE_RECEIPT"
   exit 69
 fi
 
-if ! node "$LIVE_VALIDATOR" --check-requirement "$REQ_ID" --receipt "$LIVE_RECEIPT" >/dev/null; then
-  printf '{"requirement":"%s","verdict":"failed","evidence_tier":"L0","reason":"live_browserstack_receipt_validation_failed"}\n' "$REQ_ID"
+val_out=""
+if ! val_out=$(node "$LIVE_VALIDATOR" --check-requirement "$REQ_ID" --receipt "$LIVE_RECEIPT"); then
+  printf '{"requirement":"%s","verdict":"failed","evidence_tier":"L0","reason":"live_browserstack_receipt_unbound_or_invalid","validator_output":%s}\n' "$REQ_ID" "${val_out:-null}"
   exit 1
 fi
 
-printf '{"requirement":"%s","verdict":"passed","evidence_tier":"L0","live_receipt":"receipts/jenevelle-v5/n08/browserstack-v5-matrix-receipt.json","scope":"wave3_live_browserstack_and_offline_controls"}\n' "$REQ_ID"
+printf '{"requirement":"%s","verdict":"passed","evidence_tier":"L0","live_receipt":"%s","scope":"candidate_bound_live_browserstack_and_offline_controls"}\n' "$REQ_ID" "$LIVE_RECEIPT"
 exit 0

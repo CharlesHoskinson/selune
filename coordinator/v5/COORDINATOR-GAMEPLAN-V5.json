@@ -31,7 +31,7 @@
     "libs/jenevelle/v4_browser",
     "spec/jenevelle_v4"
   ],
-  "last_heartbeat_s": 1796624469,
+  "last_heartbeat_s": 1796627494,
   "coordinator_direct_edits": 0,
   "installed_formal_tools": [
     "moon_prove",
@@ -57,7 +57,7 @@
         "openspec/changes/jenevelle-v5/tasks.md"
       ],
       "assigned_task": "",
-      "last_progress_s": 1796624469,
+      "last_progress_s": 1796627494,
       "memory_cap_mb": 2048
     },
     {
@@ -66,7 +66,7 @@
       "state": "active",
       "write_paths": [],
       "assigned_task": "",
-      "last_progress_s": 1796624469,
+      "last_progress_s": 1796627494,
       "memory_cap_mb": 2048
     },
     {

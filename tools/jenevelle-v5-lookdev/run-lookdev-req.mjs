@@ -45,9 +45,9 @@ const CALIBRATION_PROC_PATH = path.join(__dirname, "calibration-procedure.json")
 const PROFILE_AMEND_PATH = path.join(__dirname, "profile-amendment.json");
 const CANDIDATE_EVAL_PATH = path.join(__dirname, "candidate-evaluation.json");
 const EXPECTED_FROZEN_ENVELOPE_SHA256 =
-  "0f8874d113b0d57616cb3ac0e3f62340efedd7a3c72c558de2c12967ee8f626d";
+  "ad68f3e6ae103850118a9dc32889cd7f3b341dad17071ed38762a4dba38c1a42";
 const DEFAULT_SCRATCH_DIR =
-  process.env.V5_LOOKDEV_SCRATCH || "/home/charl/.cache/ai-scratch/v5-w3-n06";
+  process.env.V5_LOOKDEV_SCRATCH || "/home/charl/.cache/ai-scratch/v5-r1-h04-n06/eval";
 
 function parseCliArgs(argv) {
   let reqId = null;
@@ -141,8 +141,45 @@ function callIdentityBridge(bridge, refArgs, candArgs) {
   );
 }
 
-function replayScoreAgainstFrozen(bridge, prof, env, score) {
+function verifyObservedB0Pin(fixture, eng, obsLinSha, obsDispRgbSha, obsDispPngSha, pinnedB0) {
+  const mismatchFields = [];
+  if (!obsLinSha || obsLinSha !== pinnedB0.linear_sha256) mismatchFields.push("linear_sha256");
+  if (!obsDispRgbSha || !pinnedB0.display_rgb8_sha256 || obsDispRgbSha !== pinnedB0.display_rgb8_sha256) {
+    mismatchFields.push("display_rgb8_sha256");
+  }
+  if (!obsDispPngSha || obsDispPngSha !== pinnedB0.display_png_sha256) {
+    mismatchFields.push("display_png_sha256");
+  }
+  if (mismatchFields.length > 0) {
+    return {
+      ok: false,
+      verdict: "failed",
+      error_kind: "ReferenceDigestMismatch",
+      fixture,
+      engine: eng,
+      mismatch_fields: mismatchFields,
+    };
+  }
+  return { ok: true, verdict: "passed", fixture, engine: eng, mismatch_fields: [] };
+}
+
+function replayScoreAgainstFrozen(bridge, prof, env, score, observedB0 = null) {
   const fpin = prof.fixture_reference_pins[env.fixture];
+  if (observedB0) {
+    const pinRes = verifyObservedB0Pin(
+      env.fixture,
+      prof.engine,
+      observedB0.linSha,
+      observedB0.dispRgbSha,
+      observedB0.pngSha,
+      fpin.B0,
+    );
+    if (!pinRes.ok) {
+      throw new Error(`SWB5-069 observed B0 pin mismatch BEFORE scoring: ${JSON.stringify(pinRes)}`);
+    }
+  }
+  const b0LinSha = observedB0 ? observedB0.linSha : fpin.B0.linear_sha256;
+  const b0PngSha = observedB0 ? observedB0.pngSha : fpin.B0.display_png_sha256;
   const sample = parseSampleWire(env.rational_sample);
   const isLinear = env.domain === "pre_tonemap_scene_linear_rgb";
   const fid = env.mapped_fault_ids[0];
@@ -171,8 +208,8 @@ function replayScoreAgainstFrozen(bridge, prof, env, score) {
       fpin.T0.display_png_sha256,
       fpin.T1.linear_sha256,
       fpin.T1.display_png_sha256,
-      fpin.B0.linear_sha256,
-      fpin.B0.display_png_sha256,
+      b0LinSha,
+      b0PngSha,
       fpin.B1.linear_sha256,
       fpin.B1.display_png_sha256,
       sixScores,
@@ -279,12 +316,27 @@ function runSwb5068(bridge, frozenDoc, evalDoc) {
   }
 
   const liveGate = evalDoc?.live_identity_gating;
+  const obsList = liveGate?.observations || [];
+  const allIndependent =
+    liveGate?.independent_observation_verified === true &&
+    obsList.length === 10 &&
+    obsList.every(
+      (o) =>
+        o.ref_source &&
+        o.cand_source &&
+        o.ref_source !== o.cand_source &&
+        o.ref_source.startsWith("blender_5_3_0_") &&
+        o.cand_source === "jenevelle_v5_webgl2_candidate" &&
+        o.verdict === "passed",
+    );
   if (
     !liveGate ||
+    !allIndependent ||
     liveGate.positive_pairs_admitted !== 10 ||
-    liveGate.negative_tonemapper_mismatches_refused !== 10
+    liveGate.negative_tonemapper_mismatches_refused !== 10 ||
+    liveGate.live_degraded_identity_refusals !== 6
   ) {
-    throw new Error("SWB5-068 live candidate identity gating artifact incomplete");
+    throw new Error("SWB5-068 live independent Blender-vs-WebGL2 identity gating artifact incomplete");
   }
 
   return {
@@ -295,13 +347,15 @@ function runSwb5068(bridge, frozenDoc, evalDoc) {
     details: {
       kernel: "hoskinson/jenevelle/v5_proofs::capture_identity_equal",
       production_call_site: "libs/jenevelle/v5_lookdev/calibration_schema.mbt:615",
+      independent_observation_verified: true,
       positive_pairs_admitted: positivePassed,
       negative_14field_refusals: refusedFields.length,
       live_candidate_identity_pairs_admitted: liveGate.positive_pairs_admitted,
       live_candidate_mismatches_refused: liveGate.negative_tonemapper_mismatches_refused,
+      live_degraded_identity_refusals: liveGate.live_degraded_identity_refusals,
       refused_fields: refusedFields,
     },
-    line: `verdict=passed tier=L0 requirement=SWB5-068 owner=N06 positive_pairs=${positivePassed} negative_14field_refusals=${refusedFields.length} live_candidate_admitted=${liveGate.positive_pairs_admitted} kernel=v5_proofs::capture_identity_equal`,
+    line: `verdict=passed tier=L0 requirement=SWB5-068 owner=N06 positive_pairs=${positivePassed} negative_14field_refusals=${refusedFields.length} live_independent_admitted=${liveGate.positive_pairs_admitted} live_degraded_refusals=${liveGate.live_degraded_identity_refusals} kernel=v5_proofs::capture_identity_equal`,
   };
 }
 
@@ -332,6 +386,61 @@ function runSwb5069(bridge, frozenDoc, evalDoc, frozenSha) {
     throw new Error("SWB5-069 live integrated candidate browser runtime was not clean");
   }
 
+  // V5-R1-H04: Verify 10/10 observed B0 linear, canonical RGB8 display pixel, and deterministic PNG pins BEFORE scoring!
+  const pinSummary = evalDoc.blender_b0_pin_summary;
+  if (
+    !pinSummary ||
+    pinSummary.linear_exact_matches !== "10/10" ||
+    pinSummary.display_rgb8_exact_matches !== "10/10" ||
+    pinSummary.display_png_exact_matches !== "10/10" ||
+    pinSummary.all_10_references_verified_before_scoring !== true ||
+    pinSummary.observed_hashes_passed_to_scorer !== true ||
+    pinSummary.display_reference_mismatch_negative_control?.refused_as_expected !== true
+  ) {
+    throw new Error("SWB5-069 V5-R1-H04 observed B0 reference pin summary not verified 10/10");
+  }
+
+  const auditMap = evalDoc.blender_b0_digest_audit || {};
+  for (const eng of ["cycles", "eevee"]) {
+    const frozenPins = frozenDoc.engine_profiles[eng].fixture_reference_pins;
+    for (const [fid, fpin] of Object.entries(frozenPins)) {
+      const a = auditMap[`${fid}_${eng}`];
+      if (!a) throw new Error(`SWB5-069 missing blender_b0_digest_audit entry for ${fid}_${eng}`);
+      const pinRes = verifyObservedB0Pin(
+        fid,
+        eng,
+        a.regenerated_linear_sha256,
+        a.regenerated_display_rgb8_sha256,
+        a.regenerated_png_sha256,
+        fpin.B0,
+      );
+      if (!pinRes.ok) {
+        throw new Error(`SWB5-069 observed B0 reference pin failed for ${fid}_${eng}: ${JSON.stringify(pinRes)}`);
+      }
+    }
+  }
+
+  // Inline V5-R1-H04 negative control: mutate 1 hex char of observed display_rgb8_sha256 -> MUST refuse!
+  const sampleB0Pin = frozenDoc.engine_profiles.cycles.fixture_reference_pins.macbeth_chart.B0;
+  const mutatedRgbSha =
+    (sampleB0Pin.display_rgb8_sha256[0] === "0" ? "1" : "0") +
+    sampleB0Pin.display_rgb8_sha256.slice(1);
+  const inlineNegRef = verifyObservedB0Pin(
+    "macbeth_chart",
+    "cycles",
+    sampleB0Pin.linear_sha256,
+    mutatedRgbSha,
+    sampleB0Pin.display_png_sha256,
+    sampleB0Pin,
+  );
+  if (
+    inlineNegRef.ok !== false ||
+    inlineNegRef.error_kind !== "ReferenceDigestMismatch" ||
+    !inlineNegRef.mismatch_fields.includes("display_rgb8_sha256")
+  ) {
+    throw new Error(`SWB5-069 inline display-reference mismatch negative control failed: ${JSON.stringify(inlineNegRef)}`);
+  }
+
   let totalPassed = 0;
   let totalChecked = 0;
   let degradedRejected = 0;
@@ -352,7 +461,11 @@ function runSwb5069(bridge, frozenDoc, evalDoc, frozenSha) {
       if (!rec) {
         throw new Error(`SWB5-069 missing candidate score for ${eng}/${env.fixture}/${env.roi_id}/${env.metric}`);
       }
-      const replayed = replayScoreAgainstFrozen(bridge, frozenProf, env, rec.candidate_score);
+      const replayed = replayScoreAgainstFrozen(bridge, frozenProf, env, rec.candidate_score, {
+        linSha: rec.observed_b0_linear_sha256,
+        dispRgbSha: rec.observed_b0_display_rgb8_sha256,
+        pngSha: rec.observed_b0_display_png_sha256,
+      });
       if (!replayed.ok || replayed.evaluation.verdict !== "passed") {
         throw new Error(
           `SWB5-069 candidate score FAILED frozen threshold on ${eng}/${env.fixture}/${env.roi_id}/${env.metric}: score=${rec.candidate_score} threshold=${env.threshold}`,
@@ -372,7 +485,12 @@ function runSwb5069(bridge, frozenDoc, evalDoc, frozenSha) {
       const env = frozenProf.envelopes.find(
         (e) => e.fixture === ctrl.fixture && e.roi_id === ctrl.roi_id && e.metric === ctrl.metric,
       );
-      const replayedDeg = replayScoreAgainstFrozen(bridge, frozenProf, env, ctrl.degraded_score);
+      const a = auditMap[`${ctrl.fixture}_${eng}`];
+      const replayedDeg = replayScoreAgainstFrozen(bridge, frozenProf, env, ctrl.degraded_score, {
+        linSha: a.regenerated_linear_sha256,
+        dispRgbSha: a.regenerated_display_rgb8_sha256,
+        pngSha: a.regenerated_png_sha256,
+      });
       if (!replayedDeg.ok || replayedDeg.evaluation.verdict !== "failed") {
         throw new Error(
           `SWB5-069 live degraded negative control FALSE-PASSED on ${eng}/${ctrl.control_id}: ${JSON.stringify(replayedDeg)}`,
@@ -397,6 +515,10 @@ function runSwb5069(bridge, frozenDoc, evalDoc, frozenSha) {
     exitCode: 0,
     details: {
       frozen_envelope_immutable_sha256: frozenSha,
+      b0_linear_exact_matches: pinSummary.linear_exact_matches,
+      b0_display_rgb8_exact_matches: pinSummary.display_rgb8_exact_matches,
+      b0_display_png_exact_matches: pinSummary.display_png_exact_matches,
+      display_reference_mismatch_negative_control_refused: true,
       browser_version: rt.browser_version,
       csp_violations: rt.csp_violations,
       console_errors: rt.console_errors,
@@ -407,7 +529,7 @@ function runSwb5069(bridge, frozenDoc, evalDoc, frozenSha) {
       live_degraded_negative_controls_rejected: `${degradedRejected}/${degradedTotal}`,
       candidate_fixture_pins: evalDoc.candidate_fixture_pins,
     },
-    line: `verdict=passed tier=L0 requirement=SWB5-069 owner=N06 cycles_passed=${perEngine.cycles.passed}/${perEngine.cycles.total} eevee_passed=${perEngine.eevee.passed}/${perEngine.eevee.total} degraded_rejected=${degradedRejected}/${degradedTotal} csp_violations=0 frozen_envelope_immutable=true`,
+    line: `verdict=passed tier=L0 requirement=SWB5-069 owner=N06 b0_linear=10/10 b0_display_rgb8=10/10 b0_display_png=10/10 cycles_passed=${perEngine.cycles.passed}/${perEngine.cycles.total} eevee_passed=${perEngine.eevee.passed}/${perEngine.eevee.total} degraded_rejected=${degradedRejected}/${degradedTotal} csp_violations=0 frozen_envelope_immutable=true`,
   };
 }
 

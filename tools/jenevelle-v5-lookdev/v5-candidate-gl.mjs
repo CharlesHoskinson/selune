@@ -842,6 +842,19 @@ function bytesToBase64(u8) {
   return btoa(out);
 }
 
+async function sha256BytesHex(buf) {
+  const digest = await crypto.subtle.digest("SHA-256", buf);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256TextHex(str) {
+  return sha256BytesHex(new TextEncoder().encode(str));
+}
+
+function fmt3(x) {
+  return (Math.abs(x) < 5e-4 ? 0.0 : x).toFixed(3);
+}
+
 export async function createJenevelleV5CandidateRenderer(width = 960, height = 540) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -933,7 +946,9 @@ export async function createJenevelleV5CandidateRenderer(width = 960, height = 5
   // Load shared sRGB PNG texture for material_ball as gl.SRGB8_ALPHA8
   // ImageBitmap ignores UNPACK_FLIP_Y_WEBGL in WebGL2; pass imageOrientation: "flipY" explicitly.
   const imgResp = await fetch("/assets/v5/lookdev/material_ball_tex.png");
-  const imgBlob = await imgResp.blob();
+  const imgBuf = await imgResp.arrayBuffer();
+  const texBytesSha = await sha256BytesHex(imgBuf);
+  const imgBlob = new Blob([imgBuf], { type: "image/png" });
   const imgBmp = await createImageBitmap(imgBlob, { imageOrientation: "flipY" });
   const matBallTex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, matBallTex);
@@ -945,9 +960,15 @@ export async function createJenevelleV5CandidateRenderer(width = 960, height = 5
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
   imgBmp.close();
 
+  // Fetch shared HDR environment bytes to independently bind observed HDR asset digest
+  const hdrResp = await fetch("/assets/v5/lookdev/shared_env.hdr");
+  const hdrBuf = await hdrResp.arrayBuffer();
+  const hdrBytesSha = await sha256BytesHex(hdrBuf);
+
   // Load pinned asymmetric_rig.glb for animated_asymmetric_rig
   const glbResp = await fetch("/assets/v5/lookdev/asymmetric_rig.glb");
   const glbBuf = await glbResp.arrayBuffer();
+  const glbBytesSha = await sha256BytesHex(glbBuf);
 
   const emptyVao = gl.createVertexArray();
   const unitSphere065 = createMeshVao(gl, buildSphereGeometry(0.65, 64, 32));
@@ -976,7 +997,7 @@ export async function createJenevelleV5CandidateRenderer(width = 960, height = 5
   const shadow256 = makeShadowTarget(256);
   const shadow1024 = makeShadowTarget(1024);
 
-  function renderFixture(fixtureId, degradeMode = "none") {
+  async function renderFixture(fixtureId, degradeMode = "none") {
     const camMap = {
       macbeth_chart: { eye: [0.0, 0.0, 3.2], target: [0.0, 0.0, 0.0], bg: [0.04, 0.04, 0.04] },
       grayball: { eye: [0.0, 1.35, 3.45], target: [0.22, 0.50, 0.0], bg: [0.06, 0.06, 0.06] },
@@ -1216,12 +1237,59 @@ export async function createJenevelleV5CandidateRenderer(width = 960, height = 5
         dispTop[d3 + 2] = dispRgba[s4 + 2];
       }
     }
+    // Compute independently observed candidate capture identity directly from live WebGL2 state
+    const fx = cfg.target[0] - cfg.eye[0];
+    const fy = cfg.target[1] - cfg.eye[1];
+    const fz = cfg.target[2] - cfg.eye[2];
+    const fl = Math.hypot(fx, fy, fz) || 1.0;
+    const cameraTransform = `eye=${fmt3(cfg.eye[0])},${fmt3(cfg.eye[1])},${fmt3(cfg.eye[2])}|fwd=${fmt3(fx / fl)},${fmt3(fy / fl)},${fmt3(fz / fl)}|yfov=38.000|near=0.100|far=50.000`;
+    const meshCount = drawList.length;
+    const fixtureDigest = await sha256TextHex(`fixture:${fixtureId}|meshes=${meshCount}|res=${canvas.width}x${canvas.height}`);
+    let sceneAssetDigest;
+    if (fixtureId === "animated_asymmetric_rig") sceneAssetDigest = glbBytesSha;
+    else if (fixtureId === "material_ball") sceneAssetDigest = texBytesSha;
+    else if (fixtureId === "chrome_sphere") sceneAssetDigest = hdrBytesSha;
+    else sceneAssetDigest = await sha256TextHex(`procedural:${fixtureId}:meshes=${meshCount}`);
+
+    const hdrEnvDigest = isEnvFixture
+      ? hdrBytesSha
+      : await sha256TextHex(`solid_world:${fmt3(ambientRgb[0])},${fmt3(ambientRgb[1])},${fmt3(ambientRgb[2])}`);
+    let lightingSetupDigest;
+    if (isEnvFixture) {
+      lightingSetupDigest = await sha256TextHex(`env=hdr|sun=none|hdr=${hdrBytesSha}`);
+    } else {
+      const sl = Math.hypot(sunDir[0], sunDir[1], sunDir[2]) || 1.0;
+      const hasShadow = shadowCfg !== null ? 1 : 0;
+      lightingSetupDigest = await sha256TextHex(
+        `sun_dir=${fmt3(sunDir[0] / sl)},${fmt3(sunDir[1] / sl)},${fmt3(sunDir[2] / sl)}|sun_energy=${fmt3(sunIntensity)}|shadow=${hasShadow}|ambient=${fmt3(ambientRgb[0])},${fmt3(ambientRgb[1])},${fmt3(ambientRgb[2])}`,
+      );
+    }
+    const isRig = fixtureId === "animated_asymmetric_rig";
+    const captureIdentity = {
+      source_renderer: "jenevelle_v5_webgl2_candidate",
+      scene_asset_digest: sceneAssetDigest,
+      fixture_digest: fixtureDigest,
+      clip_id: isRig ? "walk_cycle_01" : "static",
+      sample_num: isRig ? 6 : 0,
+      sample_den: isRig ? 24 : 1,
+      camera_transform: cameraTransform,
+      width: canvas.width,
+      height: canvas.height,
+      hdr_env_digest: hdrEnvDigest,
+      lighting_setup_digest: lightingSetupDigest,
+      exposure_ev: Math.round(Math.log2(expFactor) * 1e6) / 1e6,
+      output_primaries: "srgb_rec709",
+      transfer_function: degradeMode === "double_srgb_transfer" ? "double_srgb_oetf" : "srgb_oetf",
+      tonemapper: "Neutral",
+    };
+
     return {
       linB64: bytesToBase64(new Uint8Array(linTop.buffer)),
       dispB64: bytesToBase64(dispTop),
       glRenderer: gl.getParameter(gl.RENDERER),
       glVersion: gl.getParameter(gl.VERSION),
       maxTextureImageUnits: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS),
+      captureIdentity,
     };
   }
 

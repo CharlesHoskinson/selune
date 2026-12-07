@@ -1277,6 +1277,7 @@ async function main() {
         linF32,
         dispU8,
         linSha: sha256Buf(linBuf),
+        dispRgbSha: sha256Buf(dispU8),
         pngSha: sha256Buf(pngBuf),
         pngBytes: pngBuf.length,
       };
@@ -1299,6 +1300,7 @@ async function main() {
             linF32: d.linF32,
             dispU8: d.dispU8,
             linSha: sha256Buf(Buffer.from(d.linF32.buffer)),
+            dispRgbSha: sha256Buf(d.dispU8),
             pngSha: sha256Buf(pngBuf),
             pngBytes: pngBuf.length,
           };
@@ -1309,6 +1311,7 @@ async function main() {
             linF32: d.linF32,
             dispU8: d.dispU8,
             linSha: sha256Buf(Buffer.from(d.linF32.buffer)),
+            dispRgbSha: sha256Buf(d.dispU8),
             pngSha: sha256Buf(pngBuf),
             pngBytes: pngBuf.length,
           };
@@ -1330,15 +1333,19 @@ async function main() {
     for (const eng of ["cycles", "eevee"]) {
       const loadB = (slot) => {
         const base = path.join(blenderOutDir, `${fixtureId}_${eng}_${slot}`);
-        const pngBuf = fs.readFileSync(`${base}.png`);
+        const rawBlenderPngBuf = fs.readFileSync(`${base}.png`);
         const f32Buf = fs.readFileSync(`${base}.f32`);
-        const decoded = decodePngRgbU8(pngBuf);
+        const decoded = decodePngRgbU8(rawBlenderPngBuf);
+        // Canonicalize display pixels into deterministic metadata-free RGB8 PNG
+        // (eliminates Blender tEXt RenderTime/timestamp variance while binding exact pixels)
+        const canonicalPngBuf = encodeRgbPng(decoded.rgb, decoded.width, decoded.height);
         return {
           linF32: loadF32(`${base}.f32`),
           dispU8: decoded.rgb,
           linSha: sha256Buf(f32Buf),
-          pngSha: sha256Buf(pngBuf),
-          pngBytes: pngBuf.length,
+          dispRgbSha: sha256Buf(decoded.rgb),
+          pngSha: sha256Buf(canonicalPngBuf),
+          pngBytes: canonicalPngBuf.length,
         };
       };
       blenderCaptures[`${fixtureId}_${eng}`] = { B0: loadB("B0"), B1: loadB("B1") };
@@ -1378,17 +1385,39 @@ async function main() {
       fixturePins[fixtureId] = {
         clip_id: fSpec.clip_id,
         rational_sample: `${fSpec.sample_num}/${fSpec.sample_den}`,
-        T0: { linear_sha256: tc.T0.linSha, display_png_sha256: tc.T0.pngSha, png_bytes: tc.T0.pngBytes },
-        T1: { linear_sha256: tc.T1.linSha, display_png_sha256: tc.T1.pngSha, png_bytes: tc.T1.pngBytes },
-        B0: { linear_sha256: bc.B0.linSha, display_png_sha256: bc.B0.pngSha, png_bytes: bc.B0.pngBytes },
-        B1: { linear_sha256: bc.B1.linSha, display_png_sha256: bc.B1.pngSha, png_bytes: bc.B1.pngBytes },
+        T0: {
+          linear_sha256: tc.T0.linSha,
+          display_rgb8_sha256: tc.T0.dispRgbSha,
+          display_png_sha256: tc.T0.pngSha,
+          png_bytes: tc.T0.pngBytes,
+        },
+        T1: {
+          linear_sha256: tc.T1.linSha,
+          display_rgb8_sha256: tc.T1.dispRgbSha,
+          display_png_sha256: tc.T1.pngSha,
+          png_bytes: tc.T1.pngBytes,
+        },
+        B0: {
+          linear_sha256: bc.B0.linSha,
+          display_rgb8_sha256: bc.B0.dispRgbSha,
+          display_png_sha256: bc.B0.pngSha,
+          png_bytes: bc.B0.pngBytes,
+        },
+        B1: {
+          linear_sha256: bc.B1.linSha,
+          display_rgb8_sha256: bc.B1.dispRgbSha,
+          display_png_sha256: bc.B1.pngSha,
+          png_bytes: bc.B1.pngBytes,
+        },
         faults: Object.fromEntries(
           Object.entries(tc.faults).map(([fid, fc]) => [
             fid,
             {
               derived_from_t0_linear_sha256: tc.T0.linSha,
+              derived_from_t0_display_rgb8_sha256: tc.T0.dispRgbSha,
               derived_from_t0_display_sha256: tc.T0.pngSha,
               fault_linear_sha256: fc.linSha,
+              fault_display_rgb8_sha256: fc.dispRgbSha,
               fault_display_png_sha256: fc.pngSha,
               png_bytes: fc.pngBytes,
               magnitude_spec: FAULT_MAGNITUDE_SPECS[fid],
@@ -1569,6 +1598,11 @@ async function main() {
     candidate_contamination: false,
     frozen_before_candidate_comparison: true,
     resolution: { width: WIDTH, height: HEIGHT },
+    display_canonicalization: {
+      pixel_layout: "top_left_rgb8_960x540_1555200_bytes",
+      display_rgb8_sha256_definition: "SHA-256 of canonical decoded top-left RGB8 display bytes (width*height*3)",
+      display_png_sha256_definition: "SHA-256 of deterministic metadata-free RGB8 PNG encoded from canonical dispU8 (zero tEXt/timestamp chunks)",
+    },
     color_pipeline: {
       working_primaries: "srgb_rec709",
       transfer_function: "srgb_oetf",

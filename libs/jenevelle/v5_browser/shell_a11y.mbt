@@ -1,8 +1,8 @@
 ///|
 /// Production Jenevelle v5 semantic browser shell accessibility, contrast,
 /// hit-target/spacing floors, live-region status transition, SSR first-response
-/// verification (`SWB5-123`, `SWB5-125`), and kernel-gated browser evidence
-/// attachment (`SWB5-127`, `WD-SF-008` via `@v5_proofs.can_attach_evidence`).
+/// verification (`SWB5-123`, `SWB5-125`), and single-decision evidence badge
+/// attachment (`SWB5-127`, `V5-R1-M01` via `@v5_render.admit_evidence_receipt`).
 
 ///|
 #derive(Eq, Debug)
@@ -321,42 +321,15 @@ pub fn apply_playback_toggle(
 }
 
 ///|
-/// Production browser shell evidence-badge attachment gate (`SWB5-127`, `WD-SF-008`).
-/// Directly calls `@v5_proofs.can_attach_evidence` on the candidate tree and
-/// receipt scope/verdict/tier before rendering any badge in the UI.
+/// Production browser shell evidence-badge attachment gate (`SWB5-127`,
+/// `V5-R1-M01`). Delegates directly to the single authoritative
+/// `@v5_render.admit_evidence_receipt` decision (which evaluates
+/// `@v5_proofs.can_attach_evidence` exactly once) with the shell's active
+/// candidate tree bound.
 pub fn attach_shell_evidence_badge(
   state : V5ShellState,
   req : @v5_render.ReceiptAttachmentRequest,
 ) -> Result[V5ShellState, @v5_render.EvidenceGateError] {
-  let cand_id = if @v5_render.is_valid_git_tree_hex(state.active_frame.tree) {
-    1
-  } else {
-    0
-  }
-  let rcpt_id = if @v5_render.is_valid_git_tree_hex(req.receipt_tree) &&
-    req.receipt_tree == state.active_frame.tree {
-    1
-  } else {
-    2
-  }
-  let kernel_ok = @v5_proofs.can_attach_evidence(
-    cand_id,
-    rcpt_id,
-    req.expected_scope.code(),
-    req.receipt_scope.code(),
-    req.observed_verdict.code(),
-    req.claimed_verdict.code(),
-    req.observed_tier.rank(),
-    req.claimed_tier.rank(),
-  )
-  if !kernel_ok {
-    return Err(
-      @v5_render.KernelAttachmentRefused(
-        requirement_id=req.requirement_id,
-        reason="shell_kernel_can_attach_evidence_refused",
-      ),
-    )
-  }
   let bound_req : @v5_render.ReceiptAttachmentRequest = {
     ..req,
     candidate_tree: state.active_frame.tree,

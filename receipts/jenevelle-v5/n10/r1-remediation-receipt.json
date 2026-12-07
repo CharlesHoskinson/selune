@@ -1,0 +1,618 @@
+{
+  "schema": "jenevelle-v5-r1-remediation-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N10-R1-PHASE-A",
+  "worker": "worker-10",
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "generated_at": "2026-12-07T07:05:32.015Z",
+  "git_head": "d78cda78ecd85953fcfa4ad52bc558efcfb4e4fe",
+  "git_tree": "dc3a0655448b8f51a78d2f8cb1039bcc51d178fb",
+  "working_tree_dirty": true,
+  "branch": "jenevelle-v5-dev",
+  "findings_remediated": [
+    {
+      "id": "V5-R1-C01",
+      "severity": "CRITICAL",
+      "requirements": [
+        "SWB5-127"
+      ],
+      "status": "remediated_and_verified",
+      "summary": "Separate ledger-derived expected_scope (parsed from obligations_v5.mars) vs observed_scope, exact receipt path and independently rehashed SHA-256 verification inside v5_render::admit_verified_evidence_receipt / assemble_verified_release_evidence, compiled v5_assemble_release_evidence_json invoked by SWB5-127 with JENEVELLE_EXTERNAL_RECEIPTS_DIR / --receipts-dir / --expected-tree support and 7 compiled negative controls."
+    },
+    {
+      "id": "V5-R1-H01",
+      "severity": "HIGH",
+      "requirements": [
+        "SWB5-123",
+        "SWB5-125"
+      ],
+      "status": "remediated_and_verified",
+      "summary": "Post-hydration trigger on unmodified /app_fast and /app_baseline loads all 8 manifest-verified deferred modules including compiled v5-browser-bridge.mjs and asymmetric_rig.glb, mounts live <canvas id=scene-canvas> replacing #static-checkpoint, renders real WebGL2 PBR/IBL/ACES pixels advancing visibly on Step Frame (frame 0 -> 1 pixel SHA-256 diff), wires focus-preserving Recover Context (gen 1 -> 2 replacement canvas, 0 stale leaks) and ?forceStaticFallback=1 while keeping eager Brotli closure <= 16,384 B."
+    },
+    {
+      "id": "V5-R1-H02",
+      "severity": "HIGH",
+      "requirements": [
+        "SWB5-081",
+        "SWB5-104"
+      ],
+      "status": "remediated_and_verified",
+      "summary": "Removed hardcoded WebGl2Observation::live() from pure v5_render::assemble_v5_candidate_frame and bridge v5_assemble_candidate_json (unobserved returns hardware_evidence_class=unknown); added explicit RuntimeExecutionObservation and v5_classify_runtime_observation_json driven strictly by observed browser WebGL2/WebGPU acquisition and live pixel readback."
+    },
+    {
+      "id": "V5-R1-H05",
+      "severity": "HIGH",
+      "requirements": [
+        "workspace-multi-target"
+      ],
+      "status": "remediated_and_verified",
+      "summary": "Removed js-only targets filter from libs/jenevelle/v5_browser/bridge/moon.pkg; all 6 full-workspace MoonBit commands (moon check + moon test --frozen --deny-warn on js, native, wasm-gc) and cross-target moon info --frozen pass with 0 warnings, 0 [0029], and 0 .mbti divergence."
+    },
+    {
+      "id": "V5-R1-M01",
+      "severity": "MEDIUM",
+      "requirements": [
+        "SWB5-127"
+      ],
+      "status": "remediated_and_verified",
+      "summary": "Removed duplicate v5_proofs::can_attach_evidence call from v5_browser/shell_a11y.mbt and unused v5_proofs import from v5_browser/moon.pkg; badge attachment delegates solely to v5_render::admit_evidence_receipt (single authoritative callsite libs/jenevelle/v5_render/evidence_gate.mbt:176)."
+    },
+    {
+      "id": "V5-R1-M02",
+      "severity": "MEDIUM",
+      "requirements": [
+        "SWB5-101",
+        "SWB5-102"
+      ],
+      "status": "remediated_and_verified",
+      "summary": "Updated BH-008 in run-precut-bughunt.mjs to invoke tools/jenevelle-v5-browserstack/run-cloud-matrix.mjs --live-matrix with BROWSERSTACK_USERNAME & BROWSERSTACK_ACCESS_KEY stripped and stdin closed, asserting exit 1, verdict=unknown, blocked=true, reason=credential_environment_missing, 8 blocked rows, and 0 session/retry/prompt counters."
+    }
+  ],
+  "moonbit_workspace_6_commands": {
+    "check_js": "passed (0 warnings)",
+    "test_js": "Total tests: 515, passed: 515, failed: 0",
+    "check_native": "passed (0 warnings)",
+    "test_native": "Total tests: 511, passed: 511, failed: 0",
+    "check_wasm_gc": "passed (0 warnings)",
+    "test_wasm_gc": "Total tests: 511, passed: 511, failed: 0",
+    "moon_info_cross_target_divergence": 0
+  },
+  "wd_sf_008_production_callsites": {
+    "align_up_checked": [
+      "libs/jenevelle/v5_render/orchestration.mbt:73",
+      "libs/jenevelle/v5_render/orchestration.mbt:159",
+      "libs/jenevelle/v5_render/orchestration.mbt:210",
+      "libs/jenevelle/v5_render/orchestration.mbt:225",
+      "libs/jenevelle/v5_render/orchestration.mbt:275"
+    ],
+    "checked_record_offset": [
+      "libs/jenevelle/v5_render/orchestration.mbt:102",
+      "libs/jenevelle/v5_render/orchestration.mbt:175",
+      "libs/jenevelle/v5_render/orchestration.mbt:241",
+      "libs/jenevelle/v5_render/orchestration.mbt:291"
+    ],
+    "can_attach_evidence": [
+      "libs/jenevelle/v5_render/evidence_gate.mbt:176"
+    ]
+  },
+  "loader_budget_swb5_124": {
+    "chromium": {
+      "verdict": "passed",
+      "app_fast": {
+        "ok": true,
+        "verdict": "passed",
+        "flavor": "app_fast",
+        "stub_root_html": "tools/jenevelle-v5-qa/integration/stub/index_app_fast.html",
+        "stub_root_entry": "tools/jenevelle-v5-qa/integration/stub/v5-loader-app-fast.mjs",
+        "embedded_manifest_root_sha256": "e40c1e485a1ebec1ba6b5fcde3e7568d1f34bce3874305de5b3d677651415640",
+        "manifest_url": "/assets/v5/manifest-e40c1e485a1ebec1ba6b5fcde3e7568d1f34bce3874305de5b3d677651415640.json",
+        "manifest_file": "tools/jenevelle-v5-qa/integration/manifests/manifest.app_fast.json",
+        "deferred_entry_count": 8,
+        "deferred_categories": [
+          "capability_probe",
+          "compiled_bridge",
+          "generation_host",
+          "ibl_pmrem",
+          "material_lighting",
+          "post_pass",
+          "recovery",
+          "shader_payload"
+        ],
+        "standalone_root_stub_raw_bytes": 124,
+        "standalone_root_stub_brotli_q11_w22_bytes": 116,
+        "rc4_additive_projection_brotli_bytes": 16353,
+        "rc4_additive_within_cap": true,
+        "closure_raw_bytes": 10261,
+        "closure_brotli_q11_w22_bytes": 3233,
+        "budget_bytes": 16384,
+        "headroom_bytes": 13151,
+        "delta_vs_rc4_recorded_bytes": -13004,
+        "delta_vs_rc4_reachable_bytes": -12552,
+        "admitted_max_delta_bytes": 147,
+        "zero_eager_edges_to_deferred": true,
+        "eager_modules": [
+          {
+            "file": "tools/jenevelle-v5-qa/integration/stub/v5-loader-app-fast.mjs",
+            "basename": "v5-loader-app-fast.mjs",
+            "url": "/assets/v5/v5-loader-app-fast.mjs",
+            "via": "html_script",
+            "kind": "loader_or_worker_js",
+            "raw_bytes": 124,
+            "brotli_q11_w22_bytes": 116,
+            "sha256": "1fdb9a7b3e8fd0126cf5b2f4c0dfb8f3ca641d80547305c13ce0c0c50855964b"
+          },
+          {
+            "file": "tools/jenevelle-v5-qa/integration/stub/v5-shell-core.mjs",
+            "basename": "v5-shell-core.mjs",
+            "url": "/assets/v5/v5-shell-core.mjs",
+            "via": "esm_import",
+            "kind": "loader_or_worker_js",
+            "raw_bytes": 8470,
+            "brotli_q11_w22_bytes": 2466,
+            "sha256": "db3424ed1e2c333f0643aeaeb203016ec02c797bab5a3b0a822ce87e2ef524bc"
+          },
+          {
+            "file": "tools/jenevelle-v5-qa/integration/stub/v5-decode-worker.mjs",
+            "basename": "v5-decode-worker.mjs",
+            "url": "/assets/v5/v5-decode-worker.mjs",
+            "via": "worker_bootstrap",
+            "kind": "loader_or_worker_js",
+            "raw_bytes": 1667,
+            "brotli_q11_w22_bytes": 651,
+            "sha256": "83b37bfcc47e552b1133b8ec40bfcb6bb6c0081728db7d1f969d4a61fec565a7"
+          }
+        ],
+        "worker_bootstraps_discovered": [
+          "tools/jenevelle-v5-qa/integration/stub/v5-decode-worker.mjs"
+        ],
+        "violations": []
+      },
+      "app_baseline": {
+        "ok": true,
+        "verdict": "passed",
+        "flavor": "app_baseline",
+        "stub_root_html": "tools/jenevelle-v5-qa/integration/stub/index_app_baseline.html",
+        "stub_root_entry": "tools/jenevelle-v5-qa/integration/stub/v5-loader-app-baseline.mjs",
+        "embedded_manifest_root_sha256": "72ed03570719b5e9449229108bddd752f930f3e223fd4108c96806f252508ae2",
+        "manifest_url": "/assets/v5/manifest-72ed03570719b5e9449229108bddd752f930f3e223fd4108c96806f252508ae2.json",
+        "manifest_file": "tools/jenevelle-v5-qa/integration/manifests/manifest.app_baseline.json",
+        "deferred_entry_count": 8,
+        "deferred_categories": [
+          "capability_probe",
+          "compiled_bridge",
+          "generation_host",
+          "ibl_pmrem",
+          "material_lighting",
+          "post_pass",
+          "recovery",
+          "shader_payload"
+        ],
+        "standalone_root_stub_raw_bytes": 128,
+        "standalone_root_stub_brotli_q11_w22_bytes": 115,
+        "rc4_additive_projection_brotli_bytes": 16352,
+        "rc4_additive_within_cap": true,
+        "closure_raw_bytes": 10265,
+        "closure_brotli_q11_w22_bytes": 3232,
+        "budget_bytes": 16384,
+        "headroom_bytes": 13152,
+        "delta_vs_rc4_recorded_bytes": -13005,
+        "delta_vs_rc4_reachable_bytes": -12553,
+        "admitted_max_delta_bytes": 147,
+        "zero_eager_edges_to_deferred": true,
+        "eager_modules": [
+          {
+            "file": "tools/jenevelle-v5-qa/integration/stub/v5-loader-app-baseline.mjs",
+            "basename": "v5-loader-app-baseline.mjs",
+            "url": "/assets/v5/v5-loader-app-baseline.mjs",
+            "via": "html_script",
+            "kind": "loader_or_worker_js",
+            "raw_bytes": 128,
+            "brotli_q11_w22_bytes": 115,
+            "sha256": "c8b3178b0f9111ddb0df8f7d7e0d303f2d8593a4a5c961658047a05a7fedc457"
+          },
+          {
+            "file": "tools/jenevelle-v5-qa/integration/stub/v5-shell-core.mjs",
+            "basename": "v5-shell-core.mjs",
+            "url": "/assets/v5/v5-shell-core.mjs",
+            "via": "esm_import",
+            "kind": "loader_or_worker_js",
+            "raw_bytes": 8470,
+            "brotli_q11_w22_bytes": 2466,
+            "sha256": "db3424ed1e2c333f0643aeaeb203016ec02c797bab5a3b0a822ce87e2ef524bc"
+          },
+          {
+            "file": "tools/jenevelle-v5-qa/integration/stub/v5-decode-worker.mjs",
+            "basename": "v5-decode-worker.mjs",
+            "url": "/assets/v5/v5-decode-worker.mjs",
+            "via": "worker_bootstrap",
+            "kind": "loader_or_worker_js",
+            "raw_bytes": 1667,
+            "brotli_q11_w22_bytes": 651,
+            "sha256": "83b37bfcc47e552b1133b8ec40bfcb6bb6c0081728db7d1f969d4a61fec565a7"
+          }
+        ],
+        "worker_bootstraps_discovered": [
+          "tools/jenevelle-v5-qa/integration/stub/v5-decode-worker.mjs"
+        ],
+        "violations": []
+      }
+    },
+    "brave": {
+      "verdict": "passed",
+      "browser": "Brave (Chromium 158.0.8127.108)"
+    }
+  },
+  "unmodified_route_candidate_verification": {
+    "chromium": {
+      "schema": "jenevelle-v5-compiled-candidate-browser-check/2",
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "git": {
+        "commit": "d78cda78ecd85953fcfa4ad52bc558efcfb4e4fe",
+        "tree": "dc3a0655448b8f51a78d2f8cb1039bcc51d178fb",
+        "branch": "jenevelle-v5-dev",
+        "dirty": true
+      },
+      "browser": "Chromium 156.0.8078.4",
+      "compiled_bridge_artifact": {
+        "shipped_path": "tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs",
+        "raw_bytes": 970059,
+        "brotli_q11_w22_bytes": 96078,
+        "sha256": "f216074594f41cdafdb7747df784fd940e389e86cae6c2a7a6edca78bb01638a",
+        "accounting_category": "compiled_moonbit_payload_deferred"
+      },
+      "per_flavor": {
+        "app_fast": {
+          "ok": true,
+          "unmodified_route": "/app_fast",
+          "cold_pre_hydration_deferred_requests": 0,
+          "cold_canvas_count": 0,
+          "admitted_deferred_count": 8,
+          "fetched_compiled_bridge": true,
+          "fetched_shader_payload": true,
+          "fetched_glb": true,
+          "pure_plans_unobserved_unknown": true,
+          "observed_runtime_classification": {
+            "ok": true,
+            "backend": "webgl2",
+            "material_digest_sha256": "ac7a24d12bae64317956b1cf84a83d4e966e7eef0e01d22f4fe29acc26e6666e",
+            "material_ubo_bytes": 256,
+            "fragment_unit_count": 9,
+            "upload_arena_bytes_used": 592,
+            "selected_light_count": 1,
+            "environment_mode": "analytic_hemisphere_fallback",
+            "post_pass_count": 18,
+            "lookdev_fixture_count": 5,
+            "hardware_evidence_class": "webgl2_fallback",
+            "opaque_draw_count": 2,
+            "blend_draw_count": 1
+          },
+          "observed_webgl2_renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+          "frame0_pixel_sha256": "3b9ee0abf92b15e1e492dcb8ab1af2e196f64b782cd765562058b422174afdf9",
+          "frame1_pixel_sha256": "4fc1f1eeda87773eda1dcb7d7e32fbc82a7a212730f36d8261a88a1aab4c9f63",
+          "step_frame_pixel_diff_verified": true,
+          "non_background_pixels": 4351,
+          "recovery_control": {
+            "generation": 2,
+            "recoveryCount": 1,
+            "canvasCount": 1,
+            "canvasInstance": "2",
+            "activeElementId": "btn-recover-context",
+            "alertText": "Recovered context: gen 1 -> 2 (frame 1/24 preserved)",
+            "lastRecovery": {
+              "retiredGeneration": 1,
+              "activeGeneration": 2,
+              "reason": "user_recovery_trigger",
+              "preservedFrame": 1,
+              "canvasInstanceId": 2,
+              "oldGenSubmissionsAfterCleanup": 0,
+              "staleSubmissionsRejected": 1
+            },
+            "livePixelsVerified": true,
+            "frame": 1
+          },
+          "static_fallback_control": {
+            "backend": "static_checkpoint",
+            "hardwareEvidenceClass": "unknown",
+            "canvasCount": 0,
+            "staticPictureVisible": true,
+            "alertText": "Static checkpoint fallback retained (forced_static_checkpoint)."
+          },
+          "csp_violations": 0,
+          "console_errors": 0,
+          "page_errors": 0
+        },
+        "app_baseline": {
+          "ok": true,
+          "unmodified_route": "/app_baseline",
+          "cold_pre_hydration_deferred_requests": 0,
+          "cold_canvas_count": 0,
+          "admitted_deferred_count": 8,
+          "fetched_compiled_bridge": true,
+          "fetched_shader_payload": true,
+          "fetched_glb": true,
+          "pure_plans_unobserved_unknown": true,
+          "observed_runtime_classification": {
+            "ok": true,
+            "backend": "webgl2",
+            "material_digest_sha256": "ac7a24d12bae64317956b1cf84a83d4e966e7eef0e01d22f4fe29acc26e6666e",
+            "material_ubo_bytes": 256,
+            "fragment_unit_count": 9,
+            "upload_arena_bytes_used": 592,
+            "selected_light_count": 1,
+            "environment_mode": "analytic_hemisphere_fallback",
+            "post_pass_count": 18,
+            "lookdev_fixture_count": 5,
+            "hardware_evidence_class": "webgl2_fallback",
+            "opaque_draw_count": 2,
+            "blend_draw_count": 1
+          },
+          "observed_webgl2_renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+          "frame0_pixel_sha256": "3b9ee0abf92b15e1e492dcb8ab1af2e196f64b782cd765562058b422174afdf9",
+          "frame1_pixel_sha256": "4fc1f1eeda87773eda1dcb7d7e32fbc82a7a212730f36d8261a88a1aab4c9f63",
+          "step_frame_pixel_diff_verified": true,
+          "non_background_pixels": 4351,
+          "recovery_control": {
+            "generation": 2,
+            "recoveryCount": 1,
+            "canvasCount": 1,
+            "canvasInstance": "2",
+            "activeElementId": "btn-recover-context",
+            "alertText": "Recovered context: gen 1 -> 2 (frame 1/24 preserved)",
+            "lastRecovery": {
+              "retiredGeneration": 1,
+              "activeGeneration": 2,
+              "reason": "user_recovery_trigger",
+              "preservedFrame": 1,
+              "canvasInstanceId": 2,
+              "oldGenSubmissionsAfterCleanup": 0,
+              "staleSubmissionsRejected": 1
+            },
+            "livePixelsVerified": true,
+            "frame": 1
+          },
+          "static_fallback_control": {
+            "backend": "static_checkpoint",
+            "hardwareEvidenceClass": "unknown",
+            "canvasCount": 0,
+            "staticPictureVisible": true,
+            "alertText": "Static checkpoint fallback retained (forced_static_checkpoint)."
+          },
+          "csp_violations": 0,
+          "console_errors": 0,
+          "page_errors": 0
+        }
+      },
+      "byte_verified_evidence_controls": {
+        "ok": true,
+        "sample_receipt_path": "receipts/jenevelle-v5/n06/wave3-receipt.json",
+        "sample_receipt_sha256": "daa6718cf69aacec7283251e48f429a8eac8186b721fe17ccfb23dac5f6a46f2",
+        "positive_admitted": true,
+        "bridge_hash_as_receipt_rejected": true,
+        "path_mismatch_rejected": true,
+        "scope_mismatch_rejected": true,
+        "verdict_inflation_rejected": true
+      },
+      "violations": []
+    },
+    "brave": {
+      "schema": "jenevelle-v5-compiled-candidate-browser-check/2",
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "git": {
+        "commit": "d78cda78ecd85953fcfa4ad52bc558efcfb4e4fe",
+        "tree": "dc3a0655448b8f51a78d2f8cb1039bcc51d178fb",
+        "branch": "jenevelle-v5-dev",
+        "dirty": true
+      },
+      "browser": "Brave (Chromium 158.0.8127.108)",
+      "compiled_bridge_artifact": {
+        "shipped_path": "tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs",
+        "raw_bytes": 970059,
+        "brotli_q11_w22_bytes": 96078,
+        "sha256": "f216074594f41cdafdb7747df784fd940e389e86cae6c2a7a6edca78bb01638a",
+        "accounting_category": "compiled_moonbit_payload_deferred"
+      },
+      "per_flavor": {
+        "app_fast": {
+          "ok": true,
+          "unmodified_route": "/app_fast",
+          "cold_pre_hydration_deferred_requests": 0,
+          "cold_canvas_count": 0,
+          "admitted_deferred_count": 8,
+          "fetched_compiled_bridge": true,
+          "fetched_shader_payload": true,
+          "fetched_glb": true,
+          "pure_plans_unobserved_unknown": true,
+          "observed_runtime_classification": {
+            "ok": true,
+            "backend": "webgl2",
+            "material_digest_sha256": "ac7a24d12bae64317956b1cf84a83d4e966e7eef0e01d22f4fe29acc26e6666e",
+            "material_ubo_bytes": 256,
+            "fragment_unit_count": 9,
+            "upload_arena_bytes_used": 592,
+            "selected_light_count": 1,
+            "environment_mode": "analytic_hemisphere_fallback",
+            "post_pass_count": 18,
+            "lookdev_fixture_count": 5,
+            "hardware_evidence_class": "webgl2_fallback",
+            "opaque_draw_count": 2,
+            "blend_draw_count": 1
+          },
+          "observed_webgl2_renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+          "frame0_pixel_sha256": "3b9ee0abf92b15e1e492dcb8ab1af2e196f64b782cd765562058b422174afdf9",
+          "frame1_pixel_sha256": "4fc1f1eeda87773eda1dcb7d7e32fbc82a7a212730f36d8261a88a1aab4c9f63",
+          "step_frame_pixel_diff_verified": true,
+          "non_background_pixels": 4351,
+          "recovery_control": {
+            "generation": 2,
+            "recoveryCount": 1,
+            "canvasCount": 1,
+            "canvasInstance": "2",
+            "activeElementId": "btn-recover-context",
+            "alertText": "Recovered context: gen 1 -> 2 (frame 1/24 preserved)",
+            "lastRecovery": {
+              "retiredGeneration": 1,
+              "activeGeneration": 2,
+              "reason": "user_recovery_trigger",
+              "preservedFrame": 1,
+              "canvasInstanceId": 2,
+              "oldGenSubmissionsAfterCleanup": 0,
+              "staleSubmissionsRejected": 1
+            },
+            "livePixelsVerified": true,
+            "frame": 1
+          },
+          "static_fallback_control": {
+            "backend": "static_checkpoint",
+            "hardwareEvidenceClass": "unknown",
+            "canvasCount": 0,
+            "staticPictureVisible": true,
+            "alertText": "Static checkpoint fallback retained (forced_static_checkpoint)."
+          },
+          "csp_violations": 0,
+          "console_errors": 0,
+          "page_errors": 0
+        },
+        "app_baseline": {
+          "ok": true,
+          "unmodified_route": "/app_baseline",
+          "cold_pre_hydration_deferred_requests": 0,
+          "cold_canvas_count": 0,
+          "admitted_deferred_count": 8,
+          "fetched_compiled_bridge": true,
+          "fetched_shader_payload": true,
+          "fetched_glb": true,
+          "pure_plans_unobserved_unknown": true,
+          "observed_runtime_classification": {
+            "ok": true,
+            "backend": "webgl2",
+            "material_digest_sha256": "ac7a24d12bae64317956b1cf84a83d4e966e7eef0e01d22f4fe29acc26e6666e",
+            "material_ubo_bytes": 256,
+            "fragment_unit_count": 9,
+            "upload_arena_bytes_used": 592,
+            "selected_light_count": 1,
+            "environment_mode": "analytic_hemisphere_fallback",
+            "post_pass_count": 18,
+            "lookdev_fixture_count": 5,
+            "hardware_evidence_class": "webgl2_fallback",
+            "opaque_draw_count": 2,
+            "blend_draw_count": 1
+          },
+          "observed_webgl2_renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+          "frame0_pixel_sha256": "3b9ee0abf92b15e1e492dcb8ab1af2e196f64b782cd765562058b422174afdf9",
+          "frame1_pixel_sha256": "4fc1f1eeda87773eda1dcb7d7e32fbc82a7a212730f36d8261a88a1aab4c9f63",
+          "step_frame_pixel_diff_verified": true,
+          "non_background_pixels": 4351,
+          "recovery_control": {
+            "generation": 2,
+            "recoveryCount": 1,
+            "canvasCount": 1,
+            "canvasInstance": "2",
+            "activeElementId": "btn-recover-context",
+            "alertText": "Recovered context: gen 1 -> 2 (frame 1/24 preserved)",
+            "lastRecovery": {
+              "retiredGeneration": 1,
+              "activeGeneration": 2,
+              "reason": "user_recovery_trigger",
+              "preservedFrame": 1,
+              "canvasInstanceId": 2,
+              "oldGenSubmissionsAfterCleanup": 0,
+              "staleSubmissionsRejected": 1
+            },
+            "livePixelsVerified": true,
+            "frame": 1
+          },
+          "static_fallback_control": {
+            "backend": "static_checkpoint",
+            "hardwareEvidenceClass": "unknown",
+            "canvasCount": 0,
+            "staticPictureVisible": true,
+            "alertText": "Static checkpoint fallback retained (forced_static_checkpoint)."
+          },
+          "csp_violations": 0,
+          "console_errors": 0,
+          "page_errors": 0
+        }
+      },
+      "byte_verified_evidence_controls": {
+        "ok": true,
+        "sample_receipt_path": "receipts/jenevelle-v5/n06/wave3-receipt.json",
+        "sample_receipt_sha256": "daa6718cf69aacec7283251e48f429a8eac8186b721fe17ccfb23dac5f6a46f2",
+        "positive_admitted": true,
+        "bridge_hash_as_receipt_rejected": true,
+        "path_mismatch_rejected": true,
+        "scope_mismatch_rejected": true,
+        "verdict_inflation_rejected": true
+      },
+      "violations": []
+    }
+  },
+  "pre_cut_bughunt_probes": {
+    "path": "receipts/jenevelle-v5/n10/pre-cut-bughunt-probes.json",
+    "sha256": "7dfe92ed283e27e784a4f6afa3b7ee5322105f8138a499357dd4c5ecf1d045f6",
+    "verdict": "passed",
+    "total_probes": 12,
+    "passed_probes": 12,
+    "defects_detected": 0,
+    "bh_008_probe": {
+      "probe_id": "BH-008-cloud-missing-env",
+      "boundary": "browserstack_credential_boundary",
+      "entry_point": "tools/jenevelle-v5-browserstack/run-cloud-matrix.mjs --live-matrix",
+      "adversarial_input": "Absent BROWSERSTACK_USERNAME & BROWSERSTACK_ACCESS_KEY with closed stdin in --live-matrix mode",
+      "expected_behavior": "Exit 1, record unknown + blocked=true + reason=credential_environment_missing, 8 blocked rows, 0 session_requests/retries/secret_prompts, zero host/keyring coupling",
+      "observed_behavior": "{\"exit_code\":1,\"verdict\":\"unknown\",\"blocked\":true,\"reason\":\"credential_environment_missing\",\"blocked_rows_count\":8,\"all_eight_blocked\":true,\"counters\":{\"planned_rows\":8,\"settled_rows\":8,\"session_requests\":0,\"launcher_attempts\":1,\"launcher_retries\":0,\"secret_prompts\":0},\"live_sessions_started\":0,\"zero_host_keyring_coupling\":true}",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    }
+  },
+  "files_sha256": {
+    "libs/jenevelle/v5_render/candidate_pipeline.mbt": "cc1c2a326d94b66fb77819fbe820a539adf70837a2e025487c84d8b6d849abb7",
+    "libs/jenevelle/v5_render/coverage.mbt": "d3c7e741828f7eddeff7876ecf7b8169ba42d01d533e3bd282d79ac3accee419",
+    "libs/jenevelle/v5_render/evidence_gate.mbt": "b639fac11181a81bf3b6d397e98605a5e70c424106f2dd16be7eb044e8c0017e",
+    "libs/jenevelle/v5_render/moon.pkg": "1af040e56fb350a93d1d507910e72b9adcae7e47f41ae245c35c04235db0e08d",
+    "libs/jenevelle/v5_render/orchestration.mbt": "3a46dc43c4a7805d807236d7a0ca7d182154844109260f424042b903042ac449",
+    "libs/jenevelle/v5_render/pkg.generated.mbti": "2f264142c1ec8542030508ba11f617bca2128a741c291db59c0e16995fb8744f",
+    "libs/jenevelle/v5_render/types.mbt": "762ff8ff4aac18f3733ab8078c39fa531b5a68c7a656c02e6a2af791c9ff5fa7",
+    "libs/jenevelle/v5_render/v5_render_wbtest.mbt": "4c31b87f596f311fa76fdd86d530a83eba9d57be510f9fa9758c2a71738a3bcb",
+    "libs/jenevelle/v5_browser/bridge/exports_wbtest.mbt": "575406a458939ef55ea3a86bc835d49c1c676127ee5648952d5951f8eeffa839",
+    "libs/jenevelle/v5_browser/bridge/exports.mbt": "8c5cbd3b273170af347a7a35a37dd0ecb00649f5ac46b26ac27dbdf6ed691671",
+    "libs/jenevelle/v5_browser/bridge/moon.pkg": "d6efdd501fee21b6ad81deebdf89d664d1f5c52d123b3d6521496a86522d6683",
+    "libs/jenevelle/v5_browser/bridge/pkg.generated.mbti": "3d56e7dbf6e01da6362c3b03960f1103ee8461778b98cb162256b98594daf5f7",
+    "libs/jenevelle/v5_browser/moon.pkg": "fc10d617b8aef4efbd001e4c80516f355e52782a88010bba662edc075e99da9b",
+    "libs/jenevelle/v5_browser/pkg.generated.mbti": "17d244f31191bd6838ab9680a87da71a81a945f174a17b74ac62cd748c369df1",
+    "libs/jenevelle/v5_browser/shell_a11y.mbt": "8b3388d7bb0bdd849edf3710685d1bf24559f93be50073d4b1330080a05648d8",
+    "libs/jenevelle/v5_browser/types.mbt": "9caef23c3e1e93bf79542b27a17a084fdc0bd99fb1c16628015bdac642c5a6f6",
+    "libs/jenevelle/v5_browser/v5_browser_wbtest.mbt": "f0395f28b2f8433bc17089f46d185e964d225e88682ed6d265a370e5ddebb714",
+    "tools/jenevelle-v5-qa/browser-harness.mjs": "446365c984eae2098127ee0aba098a4bac893dbe01b8ef42f06320100b988fb1",
+    "tools/jenevelle-v5-qa/server.mjs": "55d9818e248b6dcd3e40f6dc4f9f7b3d40d18ea44a8436c2d7ad70c23d2d3e4a",
+    "tools/jenevelle-v5-qa/loader-budget.mjs": "f1f86ef35fa8488f8b933adbf3ea028dc208c4b0b6b523725009641e9ede51e8",
+    "tools/jenevelle-v5-qa/integration/deferred/capability-probe.mjs": "17136edd18baf98cb1a28f2f9837d31cc30fca2ef9ca2d4b07fbbffedf281e90",
+    "tools/jenevelle-v5-qa/integration/deferred/generation-host.mjs": "6c0205424ad649e5048b798dcf3a87b368f3991298e266834a21c0320f88f5b8",
+    "tools/jenevelle-v5-qa/integration/deferred/ibl-pmrem.mjs": "9aacf4b6bda790e7ce5422401413ea2236a93fb108257d3cb443d450ba731dfb",
+    "tools/jenevelle-v5-qa/integration/deferred/material-lighting.mjs": "83f1cd4dc23120bc1815da2f968d1a7439fbd0c3454303eece6409a74bd8014f",
+    "tools/jenevelle-v5-qa/integration/deferred/postfx-graph.mjs": "e06231cf0c3d3852d9f611bc126dd7024f88beb76dc36a2b0ea372e506d3745c",
+    "tools/jenevelle-v5-qa/integration/deferred/recovery-controller.mjs": "1f834a3f3066686e5b6ce945f2a610c8f4b983e204a0a8f896b0457f4e71332b",
+    "tools/jenevelle-v5-qa/integration/deferred/shader-wgsl-glsl.mjs": "bf21b16e95d758a1db24e3a677ea20bedcce3fd8e529d832959a461ef577b904",
+    "tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs": "f216074594f41cdafdb7747df784fd940e389e86cae6c2a7a6edca78bb01638a",
+    "tools/jenevelle-v5-qa/integration/manifests/manifest.app_baseline.json": "72ed03570719b5e9449229108bddd752f930f3e223fd4108c96806f252508ae2",
+    "tools/jenevelle-v5-qa/integration/manifests/manifest.app_fast.json": "e40c1e485a1ebec1ba6b5fcde3e7568d1f34bce3874305de5b3d677651415640",
+    "tools/jenevelle-v5-qa/integration/neg/neg-early-shader-fetch.mjs": "fde68ed3f0240e922a1ba634e2f90108f388ee517d8677e1457a1e4b8cf4eba6",
+    "tools/jenevelle-v5-qa/integration/run-acceptance-sweep.mjs": "0401b7f178a3d04633d05105d24528f41dbbb37591af15549feff88d8c4d497a",
+    "tools/jenevelle-v5-qa/integration/run-precut-bughunt.mjs": "3d4a205831dbb0de795d8649088bdba28d2e90b0c174d451c1648126974888ae",
+    "tools/jenevelle-v5-qa/integration/run-wave2-checks.mjs": "a35673051bbc3e6aa171603bb55cb829b13ec401c022a780c505cd5bc74aef13",
+    "tools/jenevelle-v5-qa/integration/stub/index_app_baseline.html": "cbba6797e8762212fd041e341cd671b6b589eb993df0bc50e37fd79a62080e57",
+    "tools/jenevelle-v5-qa/integration/stub/index_app_fast.html": "12952f3af37ea8a1194e3a2ada6d38ba46683836ddd9d716624dd82fd3e4f001",
+    "tools/jenevelle-v5-qa/integration/stub/selune-v5.css": "67317814c3aed4f62d19697d2de0ac5e46b7285ca964f7f002a4d9649546b81e",
+    "tools/jenevelle-v5-qa/integration/stub/v5-decode-worker.mjs": "83b37bfcc47e552b1133b8ec40bfcb6bb6c0081728db7d1f969d4a61fec565a7",
+    "tools/jenevelle-v5-qa/integration/stub/v5-loader-app-baseline.mjs": "c8b3178b0f9111ddb0df8f7d7e0d303f2d8593a4a5c961658047a05a7fedc457",
+    "tools/jenevelle-v5-qa/integration/stub/v5-loader-app-fast.mjs": "1fdb9a7b3e8fd0126cf5b2f4c0dfb8f3ca641d80547305c13ce0c0c50855964b",
+    "tools/jenevelle-v5-qa/integration/stub/v5-shell-core.mjs": "db3424ed1e2c333f0643aeaeb203016ec02c797bab5a3b0a822ce87e2ef524bc",
+    "tools/jenevelle-v5-qa/integration/verify-assembled-candidate.mjs": "2c3180897868051089036340cfda49f6fbad37a0e9e7994021b7ba4db8364908",
+    "openspec/changes/jenevelle-v5/checks/requirement": "b5a9a216c625c72569dca73aa725efc342ec08c747763324cd82f4c481b1d601",
+    "openspec/changes/jenevelle-v5/checks/acceptance/render-contracts-and-release": "8429846eeaa3e249ba9ded81844dde2a406539f023f816333f8f4d00c5db90e7",
+    "receipts/jenevelle-v5/n10/pre-cut-bughunt-probes.json": "7dfe92ed283e27e784a4f6afa3b7ee5322105f8138a499357dd4c5ecf1d045f6"
+  }
+}

@@ -452,15 +452,60 @@ test "SWB5-127 / WD-SF-008 admit_evidence_receipt and assemble_release_evidence 
     })
     is Err(KernelAttachmentRefused(reason="tree_mismatch_or_invalid", ..)),
   )
+
+  // V5-R1-C01 byte-verified admission and assembler (positive + path/digest/scope negative controls)
+  let verified_l0 : VerifiedReceiptAttachment = {
+    request: l0_req,
+    expected_receipt_path: l0_req.receipt_path,
+    rehashed_receipt_sha256: l0_req.receipt_sha256,
+  }
+  let verified_l2 : VerifiedReceiptAttachment = {
+    request: l2_req,
+    expected_receipt_path: l2_req.receipt_path,
+    rehashed_receipt_sha256: l2_req.receipt_sha256,
+  }
+  match assemble_verified_release_evidence(tree, [verified_l0, verified_l2]) {
+    Err(_) => fail("expected valid byte-verified release evidence batch")
+    Ok(admitted) => assert_eq(admitted.length(), 2)
+  }
+  // V5-R1-C01 Negative Control 6: receipt path mismatch fails admission
+  assert_true(
+    admit_verified_evidence_receipt({
+      ..verified_l0,
+      expected_receipt_path: "receipts/jenevelle-v5/n10/wave3-receipt.json",
+    })
+    is Err(ReceiptPathMismatch(..)),
+  )
+  // V5-R1-C01 Negative Control 7: rehashed receipt SHA-256 mismatch fails admission
+  assert_true(
+    admit_verified_evidence_receipt({
+      ..verified_l0,
+      rehashed_receipt_sha256: valid_sha256("9"),
+    })
+    is Err(ReceiptDigestMismatch(..)),
+  )
+  // V5-R1-C01 Negative Control 8: path traversal in receipt path refused
+  assert_true(
+    admit_verified_evidence_receipt({
+      request: { ..l0_req, receipt_path: "../outside.json" },
+      expected_receipt_path: "../outside.json",
+      rehashed_receipt_sha256: l0_req.receipt_sha256,
+    })
+    is Err(EmptyReceiptPath),
+  )
+  // V5-R1-C01 Negative Control 9: empty verified batch refused
+  assert_true(
+    assemble_verified_release_evidence(tree, []) is Err(EmptyRequirementId),
+  )
 }
 
 ///|
-test "N10-B2 assemble_v5_candidate_frame integrates all 8 sibling v5 packages across WebGPU and WebGL2" {
+test "N10-B2 / V5-R1-H02 assemble_v5_candidate_frame integrates all 8 sibling v5 packages without fabricating GPU observations" {
   let frame = sample_frame_input()
   let lights = default_candidate_lights()
   let cards = default_candidate_coverage_requests()
 
-  // Positive control 1: WebGPU portable candidate assembly
+  // Positive control 1: Pure WebGPU candidate assembly without runtime observation stays honest "unknown"
   match
     assemble_v5_candidate_frame(
       frame,
@@ -480,12 +525,13 @@ test "N10-B2 assemble_v5_candidate_frame integrates all 8 sibling v5 packages ac
       assert_eq(c.environment_mode, "analytic_hemisphere_fallback")
       assert_true(c.post_pass_count >= 5)
       assert_true(c.lookdev_fixture_count >= 5)
+      assert_eq(c.hardware_evidence_class, "unknown")
       assert_eq(c.opaque_draw_count, 2)
       assert_eq(c.blend_draw_count, 1)
     }
   }
 
-  // Positive control 2: WebGL2 portable candidate assembly with real glTF JSON material
+  // Positive control 2: Pure WebGL2 candidate assembly without runtime observation ALSO stays "unknown" (V5-R1-H02)
   let gltf_mat = "{\"materials\":[{\"name\":\"CorePBR\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.8,0.6,0.4,1.0],\"metallicFactor\":0.25,\"roughnessFactor\":0.5}}]}"
   match
     assemble_v5_candidate_frame(
@@ -499,8 +545,48 @@ test "N10-B2 assemble_v5_candidate_frame integrates all 8 sibling v5 packages ac
     Err(e) => fail("expected valid WebGL2 candidate assembly, got: " + e)
     Ok(c) => {
       assert_eq(c.material_ubo_bytes, 256)
-      assert_eq(c.hardware_evidence_class, "webgl2_fallback")
+      assert_eq(c.hardware_evidence_class, "unknown")
     }
+  }
+
+  // Positive control 3: Explicit observed WebGL2 context + verified live pixel readback -> "webgl2_fallback"
+  let observed_webgl2 : RuntimeExecutionObservation = {
+    ..RuntimeExecutionObservation::unobserved(),
+    execution_id: "exec-live-webgl2-1",
+    webgl2_context_acquired: true,
+    webgl2_live_pixels_verified: true,
+    webgl2_renderer_string: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))",
+  }
+  match
+    assemble_v5_candidate_frame(
+      frame,
+      CandidateWebGl2,
+      Some(gltf_mat),
+      lights,
+      cards,
+      4096,
+      runtime_obs=observed_webgl2,
+    ) {
+    Err(e) => fail("expected observed WebGL2 candidate assembly, got: " + e)
+    Ok(c) => assert_eq(c.hardware_evidence_class, "webgl2_fallback")
+  }
+
+  // Negative control (V5-R1-H02): WebGL2 context acquired WITHOUT verified live pixel readback stays "unknown"
+  match
+    assemble_v5_candidate_frame(
+      frame,
+      CandidateWebGl2,
+      Some(gltf_mat),
+      lights,
+      cards,
+      4096,
+      runtime_obs={
+        ..observed_webgl2,
+        webgl2_live_pixels_verified: false,
+      },
+    ) {
+    Err(e) => fail("expected unobserved pixel readback assembly, got: " + e)
+    Ok(c) => assert_eq(c.hardware_evidence_class, "unknown")
   }
 
   // Negative control 1: malformed glTF JSON refused by v5_material

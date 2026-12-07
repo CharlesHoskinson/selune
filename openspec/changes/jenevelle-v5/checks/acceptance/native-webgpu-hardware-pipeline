@@ -4,20 +4,34 @@ set -euo pipefail
 export PATH="$HOME/.local/bin:$HOME/.moon/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
 export LC_ALL=C TZ=UTC
 
-REQ="${1:-}"
+REQ=""
+RECEIPT_OVERRIDE="${JENEVELLE_NATIVE_RECEIPT:-}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --receipt)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH]\n' "$0" >&2
+        exit 64
+      fi
+      RECEIPT_OVERRIDE="$2"
+      shift 2
+      ;;
+    SWB5-081|SWB5-082|SWB5-083|SWB5-084|SWB5-085|SWB5-086|SWB5-087|SWB5-088)
+      REQ="$1"
+      shift
+      ;;
+    *)
+      printf 'Unknown native-webgpu-hardware-pipeline argument: %s\n' "$1" >&2
+      exit 64
+      ;;
+  esac
+done
+
 if [[ -z "$REQ" ]]; then
-  printf 'Usage: %s SWB5-081..SWB5-088\n' "$0" >&2
+  printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH]\n' "$0" >&2
   exit 64
 fi
-
-case "$REQ" in
-  SWB5-081|SWB5-082|SWB5-083|SWB5-084|SWB5-085|SWB5-086|SWB5-087|SWB5-088)
-    ;;
-  *)
-    printf 'Unknown native-webgpu-hardware-pipeline requirement ID: %s\n' "$REQ" >&2
-    exit 64
-    ;;
-esac
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
@@ -25,7 +39,7 @@ JENEVELLE_DIR="$REPO_ROOT/libs/jenevelle"
 SCHEMA_FILE="$REPO_ROOT/tools/jenevelle-v5-hardware/qualification-schema.json"
 CONTROLS_MJS="$REPO_ROOT/tools/jenevelle-v5-hardware/run-wave2b2-controls.mjs"
 NATIVE_RUNNER_MJS="$REPO_ROOT/tools/jenevelle-v5-hardware/run-native-webgpu.mjs"
-LIVE_RECEIPT="$REPO_ROOT/receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json"
+LIVE_RECEIPT="${RECEIPT_OVERRIDE:-$REPO_ROOT/receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json}"
 CHECK_TARGET_DIR="/home/charl/.cache/ai-scratch/v5-check-native-webgpu-hardware-pipeline-${REQ}-$$"
 
 cleanup() {
@@ -114,17 +128,21 @@ verify_live_native_receipt() {
   local req_id="$1"
   local out rc
   if [[ ! -f "$LIVE_RECEIPT" ]]; then
-    printf 'unknown %s live native Windows Brave receipt missing: %s\n' "$req_id" "$LIVE_RECEIPT" >&2
+    printf 'unknown %s exact-tree native Windows Brave receipt missing: %s (set JENEVELLE_NATIVE_RECEIPT or pass --receipt PATH)\n' "$req_id" "$LIVE_RECEIPT" >&2
     return 69
   fi
   set +e
   out=$(
-    run_capped node "$NATIVE_RUNNER_MJS" --verify-receipt "$LIVE_RECEIPT" 2>&1
+    run_capped node "$NATIVE_RUNNER_MJS" --verify-receipt --receipt "$LIVE_RECEIPT" 2>&1
   )
   rc=$?
   set -e
+  if [[ $rc -eq 69 ]]; then
+    printf 'unknown %s live native receipt unavailable (exit=69)\n%s\n' "$req_id" "$out" >&2
+    return 69
+  fi
   if [[ $rc -ne 0 ]]; then
-    printf 'failed %s live native receipt verification failed (exit=%d)\n%s\n' "$req_id" "$rc" "$out" >&2
+    printf 'failed %s exact-tree native receipt verification failed (exit=%d, receipt=%s)\n%s\n' "$req_id" "$rc" "$LIVE_RECEIPT" "$out" >&2
     return "$rc"
   fi
   printf '%s\n' "$out" | node -e '
@@ -150,13 +168,13 @@ case "$REQ" in
     run_moon_req_tests "$REQ"
     run_local_controls "$REQ"
     verify_live_native_receipt "$REQ"
-    printf 'passed %s verified across js,native,wasm-gc + local controls + live Windows Brave NVIDIA Blackwell receipt\n' "$REQ"
+    printf 'passed %s verified across js,native,wasm-gc + local controls + exact-tree Windows Brave NVIDIA Blackwell receipt (%s)\n' "$REQ" "$LIVE_RECEIPT"
     exit 0
     ;;
   SWB5-082|SWB5-083|SWB5-087)
     run_moon_req_tests "$REQ"
     verify_live_native_receipt "$REQ"
-    printf 'passed %s verified across js,native,wasm-gc + live Windows Brave NVIDIA Blackwell hardware WebGPU and real device.destroy()/device.lost receipt\n' "$REQ"
+    printf 'passed %s verified across js,native,wasm-gc + exact-tree Windows Brave NVIDIA Blackwell hardware WebGPU and real device.destroy()/device.lost receipt (%s)\n' "$REQ" "$LIVE_RECEIPT"
     exit 0
     ;;
 esac

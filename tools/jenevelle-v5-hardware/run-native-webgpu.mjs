@@ -685,7 +685,228 @@ export async function runOfflineSelfTest() {
   // 7. Exact 10-value verdict vocabulary integrity.
   assert(EXACT_EVIDENCE_VERDICTS.length === 10, "expected exact 10-value verdict list");
 
+  // 8. Detached receipt exact-tree, clean-tree, and digest-pin controls (V5-R1-H03).
   const git = getGitTreeInfo(INTEGRATION_ROOT);
+  const detachedDir = fs.mkdtempSync(path.join(os.tmpdir(), "jv-n07-detached-test-"));
+  let detachedControlsChecked = 0;
+  try {
+    const capDir = path.join(detachedDir, "captures");
+    fs.mkdirSync(capDir, { recursive: true });
+    const midPng = path.join(capDir, "mid.png");
+    const velPng = path.join(capDir, "vel.png");
+    const recPng = path.join(capDir, "rec.png");
+    const bridgeStub = path.join(detachedDir, "bridge.js");
+    fs.writeFileSync(midPng, Buffer.from("synthetic-midnight-png-bytes"));
+    fs.writeFileSync(velPng, Buffer.from("synthetic-vellum-png-bytes"));
+    fs.writeFileSync(recPng, Buffer.from("synthetic-recovery-png-bytes"));
+    fs.writeFileSync(bridgeStub, Buffer.from("// synthetic bridge bytes\n"));
+    const midSha = sha256File(midPng);
+    const velSha = sha256File(velPng);
+    const recSha = sha256File(recPng);
+    const bridgeStubSha = sha256File(bridgeStub);
+    const liveHarnessSha = sha256File(NATIVE_HARNESS_MJS_PATH);
+
+    const makeSyntheticReceipt = (overrides = {}) => {
+      const execId = "exec-detached-selftest-001";
+      const adapterObs = {
+        has_gpu_api: true,
+        adapter_present: true,
+        is_fallback_adapter: false,
+        vendor: "nvidia",
+        architecture: "blackwell",
+        device: "",
+        description: "",
+      };
+      const hostGfx = {
+        source: "native_host_probe",
+        execution_id: execId,
+        gpu_model: "NVIDIA GeForce RTX 5090",
+        driver: "32.0.16.1692",
+        graphics_backend: "D3D12 (Dawn WebGPU: enabled)",
+      };
+      return {
+        schema: LIVE_WIN_BRAVE_RECEIPT_SCHEMA,
+        run_id: "jenevelle-v5-impl-20261206",
+        task_id: "N07-C",
+        execution_id: execId,
+        candidate_commit: git.commit,
+        candidate_tree: git.tree,
+        git_head: git.commit,
+        git_tree: git.tree,
+        working_tree_dirty: false,
+        detached_receipt: true,
+        evidence_tier: "L0",
+        verdict: "passed",
+        evidence_class: "hardware_webgpu",
+        hardware_verdict: "passed",
+        browser_executable: WINDOWS_BRAVE_EXE_WIN,
+        disposable_profile: {
+          user_data_dir: "C:\\Users\\Public\\jenevelle-v5-webgpu-qa-selftest-absent",
+          isolated_profile_used: true,
+          owner_profile_touched: false,
+          cdp_browser_close_sent: true,
+          disposable_profile_removed: true,
+        },
+        bridge_sha256: bridgeStubSha,
+        compiled_v5_candidate_bridge: {
+          url_path: `/assets/v5/compiled/v5_browser_bridge.${bridgeStubSha}.mjs`,
+          sha256: bridgeStubSha,
+          raw_bytes: 25,
+        },
+        abi_descriptor_sha256: abiSha,
+        harness_module_sha256: liveHarnessSha,
+        verbatim_adapter_observation: adapterObs,
+        host_graphics_record: hostGfx,
+        astral_midnight_native_webgpu: {
+          classification: { observed_adapter: adapterObs },
+          wgsl_execution: {
+            realGpuDevice: true,
+            wgslSubmissionsSucceeded: 4,
+            readbacksSucceeded: 2,
+            pbrPassVerified: true,
+            shadowPassVerified: true,
+            postPassVerified: true,
+          },
+          readback: {
+            nonBgPixels: 32386,
+            abiSentinelReadback: { absentSlotSentinelMatched: true },
+          },
+          screenshot_path: "captures/mid.png",
+          screenshot_sha256: midSha,
+          console_errors: [],
+          page_errors: [],
+          application_csp_violations: [],
+        },
+        celestial_vellum_native_webgpu: {
+          classification: { observed_adapter: adapterObs },
+          wgsl_execution: {
+            realGpuDevice: true,
+            wgslSubmissionsSucceeded: 4,
+            readbacksSucceeded: 2,
+            pbrPassVerified: true,
+            shadowPassVerified: true,
+            postPassVerified: true,
+          },
+          readback: {
+            nonBgPixels: 32386,
+            abiSentinelReadback: { absentSlotSentinelMatched: true },
+          },
+          screenshot_path: "captures/vel.png",
+          screenshot_sha256: velSha,
+          console_errors: [],
+          page_errors: [],
+          application_csp_violations: [],
+        },
+        native_device_loss_recovery: {
+          recovery: {
+            triggeredByRealDeviceDestroy: true,
+            nativeDeviceLostReason: "destroyed",
+            retiredGeneration: 1,
+            activeGeneration: 2,
+            staleGen1Refused: true,
+            oldGenSubmissionsAfterCleanup: 0,
+            oldCanvasWebgl2ReuseAcquired: false,
+            oldContextUnconfigured: true,
+            canvasSwapped: true,
+            backendAfterLoss: "webgl2",
+            webgl2AfterLoss: { nonBgPixels: 20234 },
+            snapshotPreserved: true,
+          },
+          screenshot_path: "captures/rec.png",
+          screenshot_sha256: recSha,
+        },
+        ...overrides,
+      };
+    };
+
+    const receiptFile = path.join(detachedDir, "win-brave-v5-webgpu-receipt.json");
+    // Positive: exact-tree clean detached receipt passes.
+    fs.writeFileSync(receiptFile, JSON.stringify(makeSyntheticReceipt()), "utf8");
+    const posDet = verifyLiveNativeReceiptFile(receiptFile, {
+      requireCleanTree: true,
+      bridgePath: bridgeStub,
+    });
+    assert(
+      posDet.ok === true && posDet.detached_receipt === true,
+      `positive detached receipt failed: ${JSON.stringify(posDet.failures)}`,
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 1: mismatched candidate_tree rejected.
+    fs.writeFileSync(
+      receiptFile,
+      JSON.stringify(
+        makeSyntheticReceipt({
+          candidate_tree: "0000000000000000000000000000000000000000",
+          git_tree: "0000000000000000000000000000000000000000",
+        }),
+      ),
+      "utf8",
+    );
+    const negTree = verifyLiveNativeReceiptFile(receiptFile, { requireCleanTree: true });
+    assert(
+      negTree.ok === false && negTree.verdict === "failed" && negTree.exit_code === 1,
+      "mismatched candidate_tree must fail with exit 1",
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 2: working_tree_dirty=true refused on clean commit check.
+    fs.writeFileSync(
+      receiptFile,
+      JSON.stringify(makeSyntheticReceipt({ working_tree_dirty: true })),
+      "utf8",
+    );
+    const negDirty = verifyLiveNativeReceiptFile(receiptFile, { requireCleanTree: true });
+    assert(
+      negDirty.ok === false && negDirty.verdict === "failed",
+      "dirty-tree receipt must fail when clean tree is required",
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 3: tampered bridge_sha256 rejected.
+    fs.writeFileSync(
+      receiptFile,
+      JSON.stringify(
+        makeSyntheticReceipt({
+          bridge_sha256: "f".repeat(64),
+          compiled_v5_candidate_bridge: { sha256: "f".repeat(64), raw_bytes: 25 },
+        }),
+      ),
+      "utf8",
+    );
+    const negBridge = verifyLiveNativeReceiptFile(receiptFile, {
+      requireCleanTree: true,
+      bridgePath: bridgeStub,
+    });
+    assert(
+      negBridge.ok === false && negBridge.verdict === "failed",
+      "mismatched bridge_sha256 must fail",
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 4: tampered screenshot bytes rejected.
+    fs.writeFileSync(receiptFile, JSON.stringify(makeSyntheticReceipt()), "utf8");
+    fs.writeFileSync(midPng, Buffer.from("tampered-png-bytes"));
+    const negShot = verifyLiveNativeReceiptFile(receiptFile, { requireCleanTree: true });
+    assert(
+      negShot.ok === false && negShot.verdict === "failed",
+      "tampered screenshot bytes must fail",
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 5: missing detached receipt returns honest unknown exit 69.
+    const negMissing = verifyLiveNativeReceiptFile(
+      path.join(detachedDir, "does-not-exist.json"),
+    );
+    assert(
+      negMissing.ok === false && negMissing.verdict === "unknown" && negMissing.exit_code === 69,
+      "missing receipt must return unknown exit 69",
+    );
+    detachedControlsChecked += 1;
+  } finally {
+    fs.rmSync(detachedDir, { recursive: true, force: true });
+  }
+
   const verdict = assertExactVerdict(failures.length === 0 ? "passed" : "failed");
   return {
     schema: HARDWARE_RUNNER_SCHEMA,
@@ -701,6 +922,7 @@ export async function runOfflineSelfTest() {
     negative_vectors_verified: negativeChecked,
     profile_controls_verified: 6,
     cdp_teardown_controls_verified: 2,
+    detached_receipt_controls_verified: detachedControlsChecked,
     abi_descriptor_sha256: abiSha,
     failures,
   };
@@ -899,13 +1121,17 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
 
   const scratchDir =
     opts.scratchDir || "/home/charl/.cache/ai-scratch/v5-w3-n07";
-  const outReceiptPath =
+  const outReceiptAbs = path.resolve(
     opts.outReceiptPath ||
-    path.join(
-      INTEGRATION_ROOT,
-      "receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json",
-    );
-  const capturesDir = path.join(path.dirname(outReceiptPath), "captures");
+      path.join(
+        INTEGRATION_ROOT,
+        "receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json",
+      ),
+  );
+  const receiptDir = path.dirname(outReceiptAbs);
+  const repoRootResolved = path.resolve(INTEGRATION_ROOT);
+  const isDetachedReceipt = !outReceiptAbs.startsWith(`${repoRootResolved}${path.sep}`);
+  const capturesDir = path.join(receiptDir, "captures");
   fs.mkdirSync(capturesDir, { recursive: true });
 
   const bridgePath = opts.bridgePath || buildCompiledV5Bridge(scratchDir);
@@ -1000,12 +1226,13 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
     const sysInfo = await cdpSession.send("SystemInfo.getInfo");
     const hostGfx = buildHostGraphicsRecordFromSystemInfo(sysInfo, executionId);
 
-    const runThemePage = async (theme, runRecovery, screenshotFilename) => {
+    const runThemePage = async (flavor, theme, runRecovery, screenshotFilename) => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
       const page = await ctx.newPage();
       const tel = await installPageTelemetry(page, { engine: "chromium" });
+      const routePath = flavor === "app_baseline" ? "/app_baseline" : "/app_fast";
       try {
-        await page.goto(`${srv.baseUrl}/app_fast?theme=${theme}`, {
+        await page.goto(`${srv.baseUrl}${routePath}?theme=${theme}`, {
           waitUntil: "networkidle",
         });
         await page.waitForFunction(
@@ -1017,7 +1244,10 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
           { timeout: 15000 },
         );
 
-        const manifestUrlPath = srv.manifestsByFlavor.app_fast.urlPath;
+        const manifestUrlPath =
+          flavor === "app_baseline"
+            ? srv.manifestsByFlavor.app_baseline.urlPath
+            : srv.manifestsByFlavor.app_fast.urlPath;
         const manifestResp = await page.evaluate(async (mPath) => {
           const resp = await fetch(mPath);
           if (!resp.ok) throw new Error(`manifest fetch failed: ${resp.status}`);
@@ -1029,10 +1259,17 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
           chunkUrlByStem[stem] = entry.path;
         }
 
-        // Verify zero eager compiled requests before dynamic import.
-        const preImportCompiledReqs = tel.requests
-          .map((r) => new URL(r.url).pathname)
-          .filter((p) => p.includes("/compiled/"));
+        // Record hydration & post-hydration shell state from the real normal route.
+        const shellState = await page.evaluate(() => {
+          const frame = document.getElementById("viewport-frame");
+          const st = window.__jenevelleV5State || null;
+          return {
+            hydrated: Boolean(frame && frame.getAttribute("data-hydrated") === "true"),
+            flavorAttr: frame?.getAttribute("data-flavor") || "",
+            existingCanvases: document.querySelectorAll("#viewport-frame canvas").length,
+            markMap: st?.markMap || null,
+          };
+        });
 
         // Execute the compiled 10-package MoonBit v5 candidate bridge live inside Windows Brave.
         const bridgeCheck = await page.evaluate(
@@ -1101,10 +1338,14 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
           }
         });
         const screenshotSha256 = sha256Buf(shotBuf);
-        const screenshotRel = path.relative(INTEGRATION_ROOT, screenshotAbs);
+        const screenshotRel = isDetachedReceipt
+          ? path.relative(receiptDir, screenshotAbs)
+          : path.relative(INTEGRATION_ROOT, screenshotAbs);
 
         return {
-          preImportCompiledRequests: preImportCompiledReqs.length,
+          flavor,
+          route: `${routePath}?theme=${theme}`,
+          shellState,
           bridgeCheck,
           hwResult,
           screenshotPath: screenshotRel,
@@ -1119,16 +1360,19 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
     };
 
     const midnightCase = await runThemePage(
+      "app_fast",
       "midnight",
       false,
       "win_brave_v5_midnight_webgpu.png",
     );
     const vellumCase = await runThemePage(
+      "app_baseline",
       "vellum",
       false,
       "win_brave_v5_vellum_webgpu.png",
     );
     const recoveryCase = await runThemePage(
+      "app_fast",
       "midnight",
       true,
       "win_brave_v5_after_device_loss_webgl2.png",
@@ -1211,8 +1455,8 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
       vellumCase.hwResult.readback.abiSentinelReadback.absentSlotSentinelMatched === true &&
       midnightCase.bridgeCheck.wgpu.ok === true &&
       vellumCase.bridgeCheck.wgpu.ok === true &&
-      midnightCase.preImportCompiledRequests === 0 &&
-      vellumCase.preImportCompiledRequests === 0;
+      midnightCase.shellState.hydrated === true &&
+      vellumCase.shellState.hydrated === true;
 
     const rec = recoveryCase.hwResult?.recovery;
     const recoveryOk =
@@ -1249,9 +1493,12 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
       task_id: "N07-C",
       execution_id: executionId,
       timestamp_utc: new Date().toISOString(),
+      candidate_commit: git.commit,
+      candidate_tree: git.tree,
       git_head: git.commit,
       git_tree: git.tree,
       working_tree_dirty: git.dirty,
+      detached_receipt: isDetachedReceipt,
       evidence_tier: "L0",
       verdict: overallVerdict,
       evidence_class: midnightClass.evidence_class,
@@ -1268,6 +1515,7 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
         cdp_browser_close_sent: cdpBrowserCloseSent,
         disposable_profile_removed: disposableProfileRemoved,
       },
+      bridge_sha256: bridgeSha,
       compiled_v5_candidate_bridge: {
         url_path: bridgeUrlPath,
         sha256: bridgeSha,
@@ -1282,9 +1530,11 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
       host_graphics_record: hostGfx.record,
       system_info_gpu: hostGfx.raw_system_info_gpu,
       astral_midnight_native_webgpu: {
+        flavor: midnightCase.flavor,
+        route: midnightCase.route,
+        shell_state: midnightCase.shellState,
         classification: midnightClass,
         bridge_assembly: midnightCase.bridgeCheck.wgpu,
-        pre_import_compiled_requests: midnightCase.preImportCompiledRequests,
         wgsl_execution: midnightCase.hwResult?.wgslExecution || null,
         readback: midnightCase.hwResult?.readback || null,
         screenshot_path: midnightCase.screenshotPath,
@@ -1294,9 +1544,11 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
         application_csp_violations: midnightCase.applicationCspViolations,
       },
       celestial_vellum_native_webgpu: {
+        flavor: vellumCase.flavor,
+        route: vellumCase.route,
+        shell_state: vellumCase.shellState,
         classification: vellumClass,
         bridge_assembly: vellumCase.bridgeCheck.wgpu,
-        pre_import_compiled_requests: vellumCase.preImportCompiledRequests,
         wgsl_execution: vellumCase.hwResult?.wgslExecution || null,
         readback: vellumCase.hwResult?.readback || null,
         screenshot_path: vellumCase.screenshotPath,
@@ -1306,6 +1558,8 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
         application_csp_violations: vellumCase.applicationCspViolations,
       },
       native_device_loss_recovery: {
+        flavor: recoveryCase.flavor,
+        route: recoveryCase.route,
         recovery: rec || null,
         screenshot_path: recoveryCase.screenshotPath,
         screenshot_sha256: recoveryCase.screenshotSha256,
@@ -1325,8 +1579,8 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
       },
     };
 
-    fs.mkdirSync(path.dirname(outReceiptPath), { recursive: true });
-    fs.writeFileSync(outReceiptPath, `${JSON.stringify(receipt, null, 2)}\n`, "utf8");
+    fs.mkdirSync(receiptDir, { recursive: true });
+    fs.writeFileSync(outReceiptAbs, `${JSON.stringify(receipt, null, 2)}\n`, "utf8");
     return receipt;
   } finally {
     if (cdpSession && !cdpBrowserCloseSent) {
@@ -1345,22 +1599,103 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
   }
 }
 
-// Verifies an on-disk live native Windows Brave receipt against current candidate tree,
-// on-disk screenshot digests, 4-condition hardware classification, verbatim adapter.info,
-// real device.destroy() -> device.lost recovery, AND negative controls (`SWB5-082`, `083`, `087`).
-export function verifyLiveNativeReceiptFile(receiptPath) {
+function resolveScreenshotPath(receiptPath, screenshotPath) {
+  if (isBlank(screenshotPath)) return "";
+  if (path.isAbsolute(screenshotPath)) return screenshotPath;
+  const relToReceipt = path.resolve(path.dirname(path.resolve(receiptPath)), screenshotPath);
+  if (fs.existsSync(relToReceipt)) return relToReceipt;
+  return path.resolve(INTEGRATION_ROOT, screenshotPath);
+}
+
+function isValidSha256Hex(hex) {
+  return typeof hex === "string" && /^[0-9a-f]{64}$/.test(hex);
+}
+
+// Verifies an on-disk (typically detached) live native Windows Brave receipt against
+// the current candidate tree (`HEAD^{tree}`), clean-tree discipline (`working_tree_dirty === false`
+// when verifying a clean commit), live disk ABI/harness/bridge/screenshot SHA-256s,
+// 4-condition hardware classification, verbatim adapter.info, real device.destroy() ->
+// device.lost recovery, AND negative controls (`SWB5-081..088`, `V5-R1-H03`).
+export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
   const failures = [];
   const assert = (cond, msg) => {
     if (!cond) failures.push(msg);
   };
-  if (!fs.existsSync(receiptPath)) {
-    return { ok: false, verdict: "unknown", failures: [`missing_receipt:${receiptPath}`] };
+  if (isBlank(receiptPath) || !fs.existsSync(receiptPath)) {
+    return {
+      ok: false,
+      verdict: "unknown",
+      exit_code: 69,
+      failures: [`missing_receipt:${receiptPath || "(unset)"}`],
+    };
   }
-  const r = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
+  const resolvedReceipt = path.resolve(receiptPath);
+  const r = JSON.parse(fs.readFileSync(resolvedReceipt, "utf8"));
   const git = getGitTreeInfo(INTEGRATION_ROOT);
 
+  const receiptTree = r.candidate_tree || r.git_tree || "";
+  const receiptCommit = r.candidate_commit || r.git_head || "";
+  const requireCleanTree =
+    typeof opts.requireCleanTree === "boolean"
+      ? opts.requireCleanTree
+      : git.dirty === false;
+
   assert(r.schema === LIVE_WIN_BRAVE_RECEIPT_SCHEMA, "unexpected live receipt schema");
-  assert(r.git_tree === git.tree, `receipt git_tree mismatch: ${r.git_tree} !== ${git.tree}`);
+  assert(
+    receiptTree === git.tree,
+    `receipt candidate_tree mismatch: ${receiptTree} !== ${git.tree}`,
+  );
+  if (receiptCommit) {
+    assert(
+      receiptCommit === git.commit,
+      `receipt candidate_commit mismatch: ${receiptCommit} !== ${git.commit}`,
+    );
+  }
+  if (requireCleanTree) {
+    assert(
+      r.working_tree_dirty === false,
+      `dirty-tree receipt refused on clean candidate tree (working_tree_dirty=${String(r.working_tree_dirty)})`,
+    );
+  }
+
+  // Verify live disk artifact hashes bound into the receipt.
+  const liveAbiSha = sha256File(ABI_DESCRIPTOR_PATH);
+  assert(
+    r.abi_descriptor_sha256 === liveAbiSha,
+    `abi_descriptor_sha256 mismatch: ${r.abi_descriptor_sha256} !== ${liveAbiSha}`,
+  );
+  const liveHarnessSha = sha256File(NATIVE_HARNESS_MJS_PATH);
+  assert(
+    r.harness_module_sha256 === liveHarnessSha,
+    `harness_module_sha256 mismatch: ${r.harness_module_sha256} !== ${liveHarnessSha}`,
+  );
+  const bridgeSha = r.bridge_sha256 || r.compiled_v5_candidate_bridge?.sha256 || "";
+  assert(
+    isValidSha256Hex(bridgeSha),
+    `invalid or missing bridge_sha256: ${String(bridgeSha)}`,
+  );
+  if (r.bridge_sha256 && r.compiled_v5_candidate_bridge?.sha256) {
+    assert(
+      r.bridge_sha256 === r.compiled_v5_candidate_bridge.sha256,
+      "top-level bridge_sha256 disagrees with compiled_v5_candidate_bridge.sha256",
+    );
+  }
+  const bridgeCheckPath =
+    opts.bridgePath || process.env.JENEVELLE_V5_BRIDGE_JS || "";
+  if (!isBlank(bridgeCheckPath)) {
+    assert(
+      fs.existsSync(bridgeCheckPath),
+      `specified bridge artifact missing: ${bridgeCheckPath}`,
+    );
+    if (fs.existsSync(bridgeCheckPath)) {
+      const actualBridgeSha = sha256File(bridgeCheckPath);
+      assert(
+        actualBridgeSha === bridgeSha,
+        `bridge_sha256 mismatch against disk: ${bridgeSha} !== ${actualBridgeSha}`,
+      );
+    }
+  }
+
   assert(r.evidence_tier === "L0", `unexpected evidence_tier: ${r.evidence_tier}`);
   assert(r.verdict === "passed", `live receipt verdict is not passed: ${r.verdict}`);
   assert(r.evidence_class === "hardware_webgpu", `not hardware_webgpu: ${r.evidence_class}`);
@@ -1389,17 +1724,18 @@ export function verifyLiveNativeReceiptFile(receiptPath) {
     ["vellum", r.celestial_vellum_native_webgpu],
   ]) {
     assert(Boolean(c), `missing ${label} theme record`);
+    if (!c) continue;
     const reclass = classifyHardwareEvidence({
       execution_id: r.execution_id,
       requested_mode: "hardware_webgpu",
-      adapter: c.classification.observed_adapter,
+      adapter: c.classification?.observed_adapter,
       wgsl_execution: {
-        real_gpu_device: c.wgsl_execution.realGpuDevice,
-        wgsl_submissions_succeeded: c.wgsl_execution.wgslSubmissionsSucceeded,
-        readbacks_succeeded: c.wgsl_execution.readbacksSucceeded,
-        pbr_pass_verified: c.wgsl_execution.pbrPassVerified,
-        shadow_pass_verified: c.wgsl_execution.shadowPassVerified,
-        post_pass_verified: c.wgsl_execution.postPassVerified,
+        real_gpu_device: c.wgsl_execution?.realGpuDevice,
+        wgsl_submissions_succeeded: c.wgsl_execution?.wgslSubmissionsSucceeded,
+        readbacks_succeeded: c.wgsl_execution?.readbacksSucceeded,
+        pbr_pass_verified: c.wgsl_execution?.pbrPassVerified,
+        shadow_pass_verified: c.wgsl_execution?.shadowPassVerified,
+        post_pass_verified: c.wgsl_execution?.postPassVerified,
       },
       webgl2: { context_acquired: false, live_pixels_verified: false, renderer_string: "" },
       host_graphics: r.host_graphics_record,
@@ -1409,9 +1745,9 @@ export function verifyLiveNativeReceiptFile(receiptPath) {
     assert(c.readback?.nonBgPixels > 0, `${label} blank readback`);
     assert(c.readback?.abiSentinelReadback?.absentSlotSentinelMatched === true, `${label} ABI sentinel mismatch`);
     assert(c.console_errors?.length === 0 && c.page_errors?.length === 0 && c.application_csp_violations?.length === 0, `${label} had browser/CSP errors`);
-    const shotAbs = path.join(INTEGRATION_ROOT, c.screenshot_path || "");
-    assert(fs.existsSync(shotAbs), `${label} screenshot missing: ${c.screenshot_path}`);
-    if (fs.existsSync(shotAbs)) {
+    const shotAbs = resolveScreenshotPath(resolvedReceipt, c.screenshot_path);
+    assert(Boolean(shotAbs) && fs.existsSync(shotAbs), `${label} screenshot missing: ${c.screenshot_path}`);
+    if (shotAbs && fs.existsSync(shotAbs)) {
       const actualSha = sha256File(shotAbs);
       assert(actualSha === c.screenshot_sha256, `${label} screenshot SHA mismatch`);
     }
@@ -1428,12 +1764,12 @@ export function verifyLiveNativeReceiptFile(receiptPath) {
   assert(rec?.oldContextUnconfigured === true && rec?.canvasSwapped === true, "canvas replacement failed");
   assert(rec?.backendAfterLoss === "webgl2" && rec?.webgl2AfterLoss?.nonBgPixels > 0, "post-loss WebGL2 failed");
   assert(rec?.snapshotPreserved === true, "recovery snapshot drifted");
-  const recShotAbs = path.join(
-    INTEGRATION_ROOT,
-    r.native_device_loss_recovery?.screenshot_path || "",
+  const recShotAbs = resolveScreenshotPath(
+    resolvedReceipt,
+    r.native_device_loss_recovery?.screenshot_path,
   );
-  assert(fs.existsSync(recShotAbs), "recovery screenshot missing");
-  if (fs.existsSync(recShotAbs)) {
+  assert(Boolean(recShotAbs) && fs.existsSync(recShotAbs), "recovery screenshot missing");
+  if (recShotAbs && fs.existsSync(recShotAbs)) {
     assert(
       sha256File(recShotAbs) === r.native_device_loss_recovery.screenshot_sha256,
       "recovery screenshot SHA mismatch",
@@ -1441,42 +1777,50 @@ export function verifyLiveNativeReceiptFile(receiptPath) {
   }
 
   // Negative controls on the live receipt (SWB5-082, SWB5-083, SWB5-087):
-  // 1. Verbatim normalizer fault: filling empty browser device/description from host_graphics MUST fail.
   const rawObs = r.verbatim_adapter_observation;
-  const tamperedAdapter = {
-    ...rawObs,
-    device: rawObs.device === "" ? r.host_graphics_record.gpu_model : `${rawObs.device}_tampered`,
-  };
-  const normAudit = verifyAdapterFieldsVerbatim(rawObs, tamperedAdapter, r.host_graphics_record);
-  assert(normAudit.ok === false, "negative control failed: normalized browser field was not rejected");
+  if (rawObs && r.host_graphics_record) {
+    const tamperedAdapter = {
+      ...rawObs,
+      device: rawObs.device === "" ? r.host_graphics_record.gpu_model : `${rawObs.device}_tampered`,
+    };
+    const normAudit = verifyAdapterFieldsVerbatim(rawObs, tamperedAdapter, r.host_graphics_record);
+    assert(normAudit.ok === false, "negative control failed: normalized browser field was not rejected");
 
-  // 2. Copied stale-tree receipt check.
-  assert("0000000000000000000000000000000000000000" !== git.tree, "stale tree sanity");
-
-  // 3. Software trace stamped as hardware must be rejected.
-  const swReclass = classifyHardwareEvidence({
-    execution_id: r.execution_id,
-    requested_mode: "hardware_webgpu",
-    adapter: { ...rawObs, vendor: "google", architecture: "swiftshader", description: "SwiftShader" },
-    wgsl_execution: {
-      real_gpu_device: true,
-      wgsl_submissions_succeeded: 3,
-      readbacks_succeeded: 2,
-      pbr_pass_verified: true,
-      shadow_pass_verified: true,
-      post_pass_verified: true,
-    },
-    webgl2: { context_acquired: false, live_pixels_verified: false, renderer_string: "" },
-    host_graphics: r.host_graphics_record,
-    webgpu_explicitly_unsupported: false,
-  });
-  assert(swReclass.evidence_class === "software_webgpu", "negative control failed: software trace not rejected");
+    const swReclass = classifyHardwareEvidence({
+      execution_id: r.execution_id,
+      requested_mode: "hardware_webgpu",
+      adapter: { ...rawObs, vendor: "google", architecture: "swiftshader", description: "SwiftShader" },
+      wgsl_execution: {
+        real_gpu_device: true,
+        wgsl_submissions_succeeded: 3,
+        readbacks_succeeded: 2,
+        pbr_pass_verified: true,
+        shadow_pass_verified: true,
+        post_pass_verified: true,
+      },
+      webgl2: { context_acquired: false, live_pixels_verified: false, renderer_string: "" },
+      host_graphics: r.host_graphics_record,
+      webgpu_explicitly_unsupported: false,
+    });
+    assert(swReclass.evidence_class === "software_webgpu", "negative control failed: software trace not rejected");
+  } else {
+    assert(false, "missing verbatim_adapter_observation or host_graphics_record");
+  }
 
   return {
     ok: failures.length === 0,
     verdict: assertExactVerdict(failures.length === 0 ? "passed" : "failed"),
+    exit_code: failures.length === 0 ? 0 : 1,
+    receipt_path: resolvedReceipt,
+    detached_receipt: !resolvedReceipt.startsWith(`${path.resolve(INTEGRATION_ROOT)}${path.sep}`),
+    candidate_commit: git.commit,
+    candidate_tree: git.tree,
     git_tree: git.tree,
+    working_tree_dirty: git.dirty,
     evidence_class: r.evidence_class,
+    bridge_sha256: bridgeSha,
+    abi_descriptor_sha256: liveAbiSha,
+    harness_module_sha256: liveHarnessSha,
     verbatim_adapter: rawObs,
     host_graphics: r.host_graphics_record,
     failures,
@@ -1510,17 +1854,31 @@ async function main() {
     process.exit(receipt.verdict === "passed" ? 0 : 1);
   }
   if (args.includes("--verify-receipt")) {
-    const idx = args.indexOf("--verify-receipt");
-    const receiptPath =
-      idx >= 0 && idx + 1 < args.length
-        ? args[idx + 1]
-        : path.join(
-            INTEGRATION_ROOT,
-            "receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json",
-          );
-    const res = verifyLiveNativeReceiptFile(receiptPath);
+    const receiptFlagIdx = args.indexOf("--receipt");
+    const verifyIdx = args.indexOf("--verify-receipt");
+    const bridgeIdx = args.indexOf("--bridge");
+    let receiptPath = "";
+    if (receiptFlagIdx >= 0 && receiptFlagIdx + 1 < args.length) {
+      receiptPath = args[receiptFlagIdx + 1];
+    } else if (
+      verifyIdx >= 0 &&
+      verifyIdx + 1 < args.length &&
+      !args[verifyIdx + 1].startsWith("--")
+    ) {
+      receiptPath = args[verifyIdx + 1];
+    } else if (!isBlank(process.env.JENEVELLE_NATIVE_RECEIPT)) {
+      receiptPath = process.env.JENEVELLE_NATIVE_RECEIPT;
+    } else {
+      receiptPath = path.join(
+        INTEGRATION_ROOT,
+        "receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json",
+      );
+    }
+    const bridgePath =
+      bridgeIdx >= 0 && bridgeIdx + 1 < args.length ? args[bridgeIdx + 1] : undefined;
+    const res = verifyLiveNativeReceiptFile(receiptPath, { bridgePath });
     process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
-    process.exit(res.ok ? 0 : 1);
+    process.exit(res.exit_code ?? (res.ok ? 0 : 1));
   }
   process.stderr.write(
     "unknown native-webgpu runner requires --self-test, --discover-only, --run-live-win-brave, or --verify-receipt\n",

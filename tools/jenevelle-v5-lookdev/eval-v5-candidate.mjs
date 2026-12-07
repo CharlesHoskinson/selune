@@ -53,12 +53,12 @@ const YFOV_DEG = 38.0;
 const NEAR_M = 0.1;
 const FAR_M = 50.0;
 const EXPECTED_FROZEN_ENVELOPE_SHA256 =
-  "0f8874d113b0d57616cb3ac0e3f62340efedd7a3c72c558de2c12967ee8f626d";
+  "ad68f3e6ae103850118a9dc32889cd7f3b341dad17071ed38762a4dba38c1a42";
 const FROZEN_ENVELOPE_PATH = path.join(__dirname, "frozen-envelope.json");
 const CANDIDATE_GL_PATH = path.join(__dirname, "v5-candidate-gl.mjs");
 const OUTPUT_EVAL_PATH = path.join(__dirname, "candidate-evaluation.json");
 const SCRATCH_ROOT =
-  process.env.V5_LOOKDEV_W3_SCRATCH || "/home/charl/.cache/ai-scratch/v5-w3-n06";
+  process.env.V5_LOOKDEV_W3_SCRATCH || "/home/charl/.cache/ai-scratch/v5-r1-h04-n06/eval";
 
 const V4_BLENDER_CAPTURE_SCRIPT = path.join(
   INTEGRATION_ROOT,
@@ -386,13 +386,14 @@ function ensureBlenderB0References(scratchDir, hdrPath, texPath) {
     ["cycles", "eevee"].every(
       (eng) =>
         fs.existsSync(path.join(outDir, `${fid}_${eng}_B0.png`)) &&
-        fs.existsSync(path.join(outDir, `${fid}_${eng}_B0.f32`)),
+        fs.existsSync(path.join(outDir, `${fid}_${eng}_B0.f32`)) &&
+        fs.existsSync(path.join(outDir, `${fid}_${eng}_B0.meta.json`)),
     ),
   );
   if (allPresent) return outDir;
 
   const scriptPath = path.join(scratchDir, "blender_b0_ref.py");
-  const scriptSource = `import bpy, math, os, struct
+  const scriptSource = `import bpy, hashlib, json, math, os, struct
 from mathutils import Vector
 
 OUT_DIR = ${JSON.stringify(outDir)}
@@ -406,6 +407,21 @@ MACBETH = ${JSON.stringify(MACBETH_LINEAR_RGB)}
 
 def g2b(v):
     return Vector((v[0], -v[2], v[1]))
+
+def b2g(v):
+    return (v.x, v.z, -v.y)
+
+def fmt3(x):
+    return f"{0.0 if abs(x) < 5e-4 else x:.3f}"
+
+def sha256_file_hex(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as fh:
+        h.update(fh.read())
+    return h.hexdigest()
+
+def sha256_text_hex(s):
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -645,6 +661,89 @@ def render_b0(scene, fixture_id, engine_key, tag):
     bpy.data.images.remove(img)
     os.remove(exr_path)
 
+    # Emit independently observed Blender scene identity sidecar directly from bpy.context.scene
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    cam_obj = scene.camera
+    cam_eval = cam_obj.evaluated_get(depsgraph)
+    eye_g = b2g(cam_eval.matrix_world.to_translation())
+    fwd_b = (cam_eval.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0))).normalized()
+    fwd_g = b2g(fwd_b)
+    yfov_deg = math.degrees(cam_obj.data.angle)
+    cam_str = (
+        f"eye={fmt3(eye_g[0])},{fmt3(eye_g[1])},{fmt3(eye_g[2])}"
+        f"|fwd={fmt3(fwd_g[0])},{fmt3(fwd_g[1])},{fmt3(fwd_g[2])}"
+        f"|yfov={fmt3(yfov_deg)}|near={fmt3(cam_obj.data.clip_start)}|far={fmt3(cam_obj.data.clip_end)}"
+    )
+    mesh_count = sum(
+        1 for o in scene.objects
+        if o.type == "MESH" and not o.hide_render and not any(c.hide_render for c in o.users_collection)
+    )
+    res_w = int(scene.render.resolution_x)
+    res_h = int(scene.render.resolution_y)
+    fixture_digest = sha256_text_hex(f"fixture:{fixture_id}|meshes={mesh_count}|res={res_w}x{res_h}")
+
+    env_nodes = [n for n in scene.world.node_tree.nodes if n.type == "TEX_ENVIRONMENT"] if scene.world and scene.world.use_nodes else []
+    bg_nodes = [n for n in scene.world.node_tree.nodes if n.type == "BACKGROUND"] if scene.world and scene.world.use_nodes else []
+    is_hdr_world = len(env_nodes) > 0 and env_nodes[0].image is not None
+    if is_hdr_world:
+        hdr_path_loaded = bpy.path.abspath(env_nodes[0].image.filepath)
+        hdr_digest = sha256_file_hex(hdr_path_loaded)
+    else:
+        bg_c = bg_nodes[0].inputs["Color"].default_value
+        hdr_digest = sha256_text_hex(f"solid_world:{fmt3(bg_c[0])},{fmt3(bg_c[1])},{fmt3(bg_c[2])}")
+
+    if fixture_id == "animated_asymmetric_rig":
+        scene_asset_digest = sha256_file_hex(GLB_PATH)
+    elif fixture_id == "material_ball":
+        tex_imgs = [i for i in bpy.data.images if i.filepath and os.path.basename(i.filepath) == os.path.basename(TEX_PATH)]
+        scene_asset_digest = sha256_file_hex(bpy.path.abspath(tex_imgs[0].filepath) if tex_imgs else TEX_PATH)
+    elif fixture_id == "chrome_sphere":
+        scene_asset_digest = hdr_digest
+    else:
+        scene_asset_digest = sha256_text_hex(f"procedural:{fixture_id}:meshes={mesh_count}")
+
+    sun_objs = [o for o in scene.objects if o.type == "LIGHT" and o.data.type == "SUN"]
+    if is_hdr_world:
+        lighting_digest = sha256_text_hex(f"env=hdr|sun=none|hdr={hdr_digest}")
+    else:
+        sun_eval = sun_objs[0].evaluated_get(depsgraph)
+        # Local +Z of Blender SUN object points toward the light source (opposite -Z emission direction)
+        sdir_b = (sun_eval.matrix_world.to_quaternion() @ Vector((0.0, 0.0, 1.0))).normalized()
+        sdir_g = b2g(sdir_b)
+        s_energy = float(sun_objs[0].data.energy)
+        s_shadow = 1 if sun_objs[0].data.use_shadow else 0
+        bg_c = bg_nodes[0].inputs["Color"].default_value
+        lighting_digest = sha256_text_hex(
+            f"sun_dir={fmt3(sdir_g[0])},{fmt3(sdir_g[1])},{fmt3(sdir_g[2])}"
+            f"|sun_energy={fmt3(s_energy)}|shadow={s_shadow}"
+            f"|ambient={fmt3(bg_c[0])},{fmt3(bg_c[1])},{fmt3(bg_c[2])}"
+        )
+
+    is_rig = fixture_id == "animated_asymmetric_rig"
+    vt = scene.view_settings.view_transform
+    tm_label = "Neutral" if vt == "Khronos PBR Neutral" else vt
+    disp_dev = scene.display_settings.display_device
+    meta = {
+        "source_renderer": f"blender_5_3_0_{engine_key}_bpy_scene",
+        "scene_asset_digest": scene_asset_digest,
+        "fixture_digest": fixture_digest,
+        "clip_id": "walk_cycle_01" if is_rig else "static",
+        "sample_num": int(scene.frame_current - 1) if is_rig else 0,
+        "sample_den": int(scene.render.fps) if is_rig else 1,
+        "camera_transform": cam_str,
+        "width": res_w,
+        "height": res_h,
+        "hdr_env_digest": hdr_digest,
+        "lighting_setup_digest": lighting_digest,
+        "exposure_ev": round(float(scene.view_settings.exposure), 6),
+        "output_primaries": "srgb_rec709" if disp_dev == "sRGB" else disp_dev,
+        "transfer_function": "srgb_oetf" if disp_dev == "sRGB" else "unknown",
+        "tonemapper": tm_label,
+    }
+    meta_path = os.path.join(OUT_DIR, f"{tag}.meta.json")
+    with open(meta_path, "w", encoding="utf-8") as mf:
+        json.dump(meta, mf, indent=2)
+
 for fid in ["macbeth_chart", "grayball", "chrome_sphere", "material_ball", "animated_asymmetric_rig"]:
     sc = build_fixture(fid)
     render_b0(sc, fid, "cycles", f"{fid}_cycles_B0")
@@ -723,7 +822,7 @@ function parseSampleWire(wire) {
 }
 
 // --- Capture live Jenevelle v5 candidate inside strict-CSP server.mjs (port: 0) ---
-async function captureLiveV5Candidate(bridgeJsPath, texBuf, glbBuf, git) {
+async function captureLiveV5Candidate(bridgeJsPath, hdrBuf, texBuf, glbBuf, frozenSha, git) {
   const bridgeBuf = fs.readFileSync(bridgeJsPath);
   const bridgeSha = sha256Buf(bridgeBuf);
   const candGlBuf = fs.readFileSync(CANDIDATE_GL_PATH);
@@ -747,6 +846,11 @@ async function captureLiveV5Candidate(bridgeJsPath, texBuf, glbBuf, git) {
         "Cache-Control": "public, max-age=31536000, immutable",
       });
       res.end(candGlBuf);
+      return true;
+    }
+    if (url.pathname === "/assets/v5/lookdev/shared_env.hdr") {
+      sendHeaders(200, "application/octet-stream", { "Content-Length": String(hdrBuf.length) });
+      res.end(hdrBuf);
       return true;
     }
     if (url.pathname === "/assets/v5/lookdev/material_ball_tex.png") {
@@ -782,14 +886,29 @@ async function captureLiveV5Candidate(bridgeJsPath, texBuf, glbBuf, git) {
 
     // Dynamically import compiled 10-package MoonBit candidate bridge + pure WebGL2 candidate renderer
     const bootMeta = await page.evaluate(
-      async ({ bridgeUrl, candUrl, treeSha, bridgeHash, w, h }) => {
+      async ({ bridgeUrl, candUrl, treeSha, envPinSha, w, h }) => {
         const bridgeMod = await import(bridgeUrl);
         const rev = "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22";
         const prof = "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146";
         const wgpu = JSON.parse(bridgeMod.v5_assemble_candidate_json("webgpu", treeSha, rev, rev, prof, 1));
         const gl = JSON.parse(bridgeMod.v5_assemble_candidate_json("webgl2", treeSha, rev, rev, prof, 1));
+        const envPath = "tools/jenevelle-v5-lookdev/frozen-envelope.json";
         const evOk = JSON.parse(
-          bridgeMod.v5_admit_evidence_json("SWB5-069", treeSha, treeSha, "empirical", "passed", "passed", "L0", "L0", bridgeHash),
+          bridgeMod.v5_admit_evidence_json(
+            "SWB5-069",
+            treeSha,
+            treeSha,
+            "empirical",
+            "empirical",
+            "passed",
+            "passed",
+            "L0",
+            "L0",
+            envPath,
+            envPath,
+            envPinSha,
+            envPinSha,
+          ),
         );
         const candMod = await import(candUrl);
         window.__v5CandRenderer = await candMod.createJenevelleV5CandidateRenderer(w, h);
@@ -804,7 +923,7 @@ async function captureLiveV5Candidate(bridgeJsPath, texBuf, glbBuf, git) {
         bridgeUrl: bridgeUrlPath,
         candUrl: candGlUrlPath,
         treeSha: git.tree,
-        bridgeHash: bridgeSha,
+        envPinSha: frozenSha,
         w: WIDTH,
         h: HEIGHT,
       },
@@ -812,7 +931,7 @@ async function captureLiveV5Candidate(bridgeJsPath, texBuf, glbBuf, git) {
 
     const captureOne = async (fixtureId, degradeMode = "none") => {
       const raw = await page.evaluate(
-        ([fid, dm]) => window.__v5CandRenderer.renderFixture(fid, dm),
+        async ([fid, dm]) => window.__v5CandRenderer.renderFixture(fid, dm),
         [fixtureId, degradeMode],
       );
       const linBuf = Buffer.from(raw.linB64, "base64");
@@ -823,11 +942,13 @@ async function captureLiveV5Candidate(bridgeJsPath, texBuf, glbBuf, git) {
         linF32,
         dispU8,
         linSha: sha256Buf(linBuf),
+        dispRgbSha: sha256Buf(dispU8),
         pngSha: sha256Buf(pngBuf),
         pngBytes: pngBuf.length,
         glRenderer: raw.glRenderer,
         glVersion: raw.glVersion,
         maxTextureImageUnits: raw.maxTextureImageUnits,
+        captureIdentity: raw.captureIdentity,
       };
     };
 
@@ -1094,39 +1215,109 @@ async function main() {
     throw new Error(`Shared asymmetric_rig.glb digest drift: ${rigSha}`);
   }
 
-  // 4. Regenerate deterministic Blender 5.3.0 B0 references in scratch
+// Hard B0 reference pin verifier (`V5-R1-H04`): refuses BEFORE scoring on any linear,
+// canonical decoded RGB8 display pixel, or deterministic canonical PNG digest mismatch.
+function verifyObservedReferencePin(fixtureId, eng, observedB0, pinnedB0) {
+  const mismatchFields = [];
+  if (observedB0.linSha !== pinnedB0.linear_sha256) mismatchFields.push("linear_sha256");
+  if (!pinnedB0.display_rgb8_sha256 || observedB0.dispRgbSha !== pinnedB0.display_rgb8_sha256) {
+    mismatchFields.push("display_rgb8_sha256");
+  }
+  if (observedB0.pngSha !== pinnedB0.display_png_sha256) mismatchFields.push("display_png_sha256");
+  if (mismatchFields.length > 0) {
+    return {
+      ok: false,
+      verdict: "failed",
+      error_kind: "ReferenceDigestMismatch",
+      fixture: fixtureId,
+      engine: eng,
+      mismatch_fields: mismatchFields,
+    };
+  }
+  return { ok: true, verdict: "passed", fixture: fixtureId, engine: eng, mismatch_fields: [] };
+}
+
+  // 4. Regenerate deterministic Blender 5.3.0 B0 references in scratch & enforce 10/10 linear + 10/10 display pin gate
   console.log("[N06-C] Preparing Blender 5.3.0 Cycles + EEVEE B0 references...");
   const blenderB0Dir = ensureBlenderB0References(SCRATCH_ROOT, hdrPath, texPath);
   const blenderB0 = {};
   const b0DigestAudit = {};
+  const b0PinMismatches = [];
   for (const fixtureId of Object.keys(FIXTURE_ROI_SPECS)) {
     for (const eng of ["cycles", "eevee"]) {
       const base = path.join(blenderB0Dir, `${fixtureId}_${eng}_B0`);
-      const pngBuf = fs.readFileSync(`${base}.png`);
+      const rawBlenderPngBuf = fs.readFileSync(`${base}.png`);
       const f32Buf = fs.readFileSync(`${base}.f32`);
+      const meta = JSON.parse(fs.readFileSync(`${base}.meta.json`, "utf8"));
+      const decoded = decodePngRgbU8(rawBlenderPngBuf);
+      const canonicalPngBuf = encodeRgbPng(decoded.rgb, decoded.width, decoded.height);
       const linSha = sha256Buf(f32Buf);
-      const pngSha = sha256Buf(pngBuf);
+      const dispRgbSha = sha256Buf(decoded.rgb);
+      const pngSha = sha256Buf(canonicalPngBuf);
       const pinnedB0 = frozenDoc.engine_profiles[eng].fixture_reference_pins[fixtureId].B0;
+      const obsRec = {
+        linF32: loadF32(`${base}.f32`),
+        dispU8: decoded.rgb,
+        linSha,
+        dispRgbSha,
+        pngSha,
+        captureIdentity: meta,
+      };
+      const pinCheck = verifyObservedReferencePin(fixtureId, eng, obsRec, pinnedB0);
+      if (!pinCheck.ok) b0PinMismatches.push(pinCheck);
       b0DigestAudit[`${fixtureId}_${eng}`] = {
         regenerated_linear_sha256: linSha,
         pinned_linear_sha256: pinnedB0.linear_sha256,
         linear_exact_match: linSha === pinnedB0.linear_sha256,
+        regenerated_display_rgb8_sha256: dispRgbSha,
+        pinned_display_rgb8_sha256: pinnedB0.display_rgb8_sha256,
+        display_rgb8_exact_match: dispRgbSha === pinnedB0.display_rgb8_sha256,
         regenerated_png_sha256: pngSha,
         pinned_png_sha256: pinnedB0.display_png_sha256,
         png_exact_match: pngSha === pinnedB0.display_png_sha256,
+        pin_gate_verdict: pinCheck.verdict,
       };
-      blenderB0[`${fixtureId}_${eng}`] = {
-        linF32: loadF32(`${base}.f32`),
-        dispU8: decodePngRgbU8(pngBuf).rgb,
-        linSha,
-        pngSha,
-      };
+      blenderB0[`${fixtureId}_${eng}`] = obsRec;
     }
+  }
+
+  // HARD REFUSAL BEFORE ANY ROI SCORING (`V5-R1-H04`)!
+  if (b0PinMismatches.length > 0) {
+    throw new Error(
+      `V5-R1-H04 HARD REFUSAL: observed B0 reference digests differ from frozen-envelope.json BEFORE scoring: ${JSON.stringify(b0PinMismatches)}`,
+    );
+  }
+
+  // Explicit negative control (`V5-R1-H04`): flip 1 bit of 1 display pixel and verify refusal BEFORE scoring!
+  const negRefSrc = blenderB0["macbeth_chart_cycles"];
+  const negRefPinned = frozenDoc.engine_profiles.cycles.fixture_reference_pins.macbeth_chart.B0;
+  const mutDisp = new Uint8Array(negRefSrc.dispU8);
+  mutDisp[0] ^= 1;
+  const mutPngBuf = encodeRgbPng(mutDisp, WIDTH, HEIGHT);
+  const displayMismatchNegControl = verifyObservedReferencePin(
+    "macbeth_chart",
+    "cycles",
+    {
+      linSha: negRefSrc.linSha,
+      dispRgbSha: sha256Buf(mutDisp),
+      pngSha: sha256Buf(mutPngBuf),
+    },
+    negRefPinned,
+  );
+  if (
+    displayMismatchNegControl.ok !== false ||
+    displayMismatchNegControl.error_kind !== "ReferenceDigestMismatch" ||
+    !displayMismatchNegControl.mismatch_fields.includes("display_rgb8_sha256") ||
+    !displayMismatchNegControl.mismatch_fields.includes("display_png_sha256")
+  ) {
+    throw new Error(
+      `V5-R1-H04 1-pixel display mismatch negative control FAILED to refuse: ${JSON.stringify(displayMismatchNegControl)}`,
+    );
   }
 
   // 5. Capture live Jenevelle v5 candidate inside strict-CSP server.mjs (port: 0)
   const git = getGitTreeInfo(INTEGRATION_ROOT);
-  const liveRun = await captureLiveV5Candidate(bridgeJs, matTex.pngBuf, glbBuf, git);
+  const liveRun = await captureLiveV5Candidate(bridgeJs, env.hdrBuf, matTex.pngBuf, glbBuf, frozenShaBefore, git);
   const browserRuntimeClean =
     liveRun.pre_import_deferred_requests === 0 &&
     liveRun.csp_violations === 0 &&
@@ -1156,6 +1347,47 @@ async function main() {
     return parsed;
   };
 
+  // Helper calling compiled MoonBit v5_lookdev -> v5_proofs::capture_identity_equal with
+  // INDEPENDENTLY OBSERVED Blender reference metadata and WebGL2 candidate metadata!
+  const validateObservedIdentityPair = (eng, profileId, maskDigest, refMeta, candMeta) =>
+    JSON.parse(
+      lookdevBridge.js_validate_identity_pair_json(
+        eng,
+        refMeta.scene_asset_digest,
+        profileId,
+        refMeta.fixture_digest,
+        maskDigest,
+        refMeta.clip_id,
+        refMeta.sample_num,
+        refMeta.sample_den,
+        refMeta.camera_transform,
+        refMeta.width,
+        refMeta.height,
+        refMeta.hdr_env_digest,
+        refMeta.lighting_setup_digest,
+        refMeta.exposure_ev,
+        refMeta.output_primaries,
+        refMeta.transfer_function,
+        refMeta.tonemapper,
+        candMeta.scene_asset_digest,
+        profileId,
+        candMeta.fixture_digest,
+        maskDigest,
+        candMeta.clip_id,
+        candMeta.sample_num,
+        candMeta.sample_den,
+        candMeta.camera_transform,
+        candMeta.width,
+        candMeta.height,
+        candMeta.hdr_env_digest,
+        candMeta.lighting_setup_digest,
+        candMeta.exposure_ev,
+        candMeta.output_primaries,
+        candMeta.transfer_function,
+        candMeta.tonemapper,
+      ),
+    );
+
   // 6. Evaluate ALL 72 (Jenevelle v5 candidate vs Blender B0) checks against immutable frozen thresholds
   const engineEvaluations = {};
   let totalCandidateChecks = 0;
@@ -1163,6 +1395,8 @@ async function main() {
   let totalCandidateFailed = 0;
   let liveIdentityAdmitted = 0;
   let liveIdentityMismatchRefused = 0;
+  let liveDegradedIdentityRefused = 0;
+  const liveIdentityObservations = [];
 
   for (const eng of ["cycles", "eevee"]) {
     const frozenProf = frozenDoc.engine_profiles[eng];
@@ -1171,104 +1405,74 @@ async function main() {
     let engPass = 0;
     let engFail = 0;
 
-    // First verify live candidate identity gating across all 5 fixtures + negative control
+    // First verify live independent identity gating across all 5 fixtures (Blender bpy.scene vs WebGL2 candidate)
     for (const [fixtureId, fSpec] of Object.entries(FIXTURE_ROI_SPECS)) {
-      const idPos = JSON.parse(
-        lookdevBridge.js_validate_identity_pair_json(
-          eng,
-          rigSha,
-          frozenProf.profile_id,
-          `fixture:${fixtureId}`,
-          `mask:${fixtureId}`,
-          fSpec.clip_id,
-          fSpec.sample_num,
-          fSpec.sample_den,
-          `cam:${fixtureId}`,
-          WIDTH,
-          HEIGHT,
-          env.digest,
-          `lights:${fixtureId}`,
-          0.0,
-          "srgb_rec709",
-          "srgb_oetf",
-          "Neutral",
-          rigSha,
-          frozenProf.profile_id,
-          `fixture:${fixtureId}`,
-          `mask:${fixtureId}`,
-          fSpec.clip_id,
-          fSpec.sample_num,
-          fSpec.sample_den,
-          `cam:${fixtureId}`,
-          WIDTH,
-          HEIGHT,
-          env.digest,
-          `lights:${fixtureId}`,
-          0.0,
-          "srgb_rec709",
-          "srgb_oetf",
-          "Neutral",
-        ),
+      const refMeta = blenderB0[`${fixtureId}_${eng}`].captureIdentity;
+      const candMeta = liveRun.cleanCaptures[fixtureId].captureIdentity;
+      const maskDigest = sha256Buf(
+        Buffer.from(`${fixtureId}:all_rois:${JSON.stringify(fSpec.rois.map((r) => r.box))}`, "utf8"),
       );
+      const idPos = validateObservedIdentityPair(eng, frozenProf.profile_id, maskDigest, refMeta, candMeta);
       if (!idPos.ok || idPos.verdict !== "passed") {
-        throw new Error(`Live identity gate failed for ${eng}/${fixtureId}: ${JSON.stringify(idPos)}`);
+        throw new Error(
+          `Live independent identity gate failed for ${eng}/${fixtureId}: res=${JSON.stringify(idPos)} ref=${JSON.stringify(refMeta)} cand=${JSON.stringify(candMeta)}`,
+        );
       }
       liveIdentityAdmitted++;
+      liveIdentityObservations.push({
+        engine: eng,
+        fixture: fixtureId,
+        ref_source: refMeta.source_renderer,
+        cand_source: candMeta.source_renderer,
+        scene_asset_digest: candMeta.scene_asset_digest,
+        camera_transform: candMeta.camera_transform,
+        verdict: idPos.verdict,
+      });
 
-      // Negative control: mutate tonemapper on live candidate -> MUST refuse before pixel analysis
-      const idNeg = JSON.parse(
-        lookdevBridge.js_validate_identity_pair_json(
-          eng,
-          rigSha,
-          frozenProf.profile_id,
-          `fixture:${fixtureId}`,
-          `mask:${fixtureId}`,
-          fSpec.clip_id,
-          fSpec.sample_num,
-          fSpec.sample_den,
-          `cam:${fixtureId}`,
-          WIDTH,
-          HEIGHT,
-          env.digest,
-          `lights:${fixtureId}`,
-          0.0,
-          "srgb_rec709",
-          "srgb_oetf",
-          "Neutral",
-          rigSha,
-          frozenProf.profile_id,
-          `fixture:${fixtureId}`,
-          `mask:${fixtureId}`,
-          fSpec.clip_id,
-          fSpec.sample_num,
-          fSpec.sample_den,
-          `cam:${fixtureId}`,
-          WIDTH,
-          HEIGHT,
-          env.digest,
-          `lights:${fixtureId}`,
-          0.0,
-          "srgb_rec709",
-          "srgb_oetf",
-          "AgX",
-        ),
-      );
+      // Negative control: mutate tonemapper on observed candidate metadata -> MUST refuse before pixel analysis
+      const idNeg = validateObservedIdentityPair(eng, frozenProf.profile_id, maskDigest, refMeta, {
+        ...candMeta,
+        tonemapper: "AgX",
+      });
       if (idNeg.ok || idNeg.error_kind !== "IdentityMismatch" || idNeg.field !== "tonemapper") {
         throw new Error(`Live identity mismatch negative control failed for ${eng}/${fixtureId}`);
       }
       liveIdentityMismatchRefused++;
     }
 
+    // Live degraded WebGL2 captures carry their OWN drifted identity fields -> prove real refusal via v5_lookdev & v5_proofs::capture_identity_equal!
+    const liveDegradedIdentityChecks = [
+      ["candidate_degraded_exposure_plus_third_stop", "macbeth_chart", "exposure_ev", "IdentityMismatch"],
+      ["candidate_degraded_double_srgb_transfer", "macbeth_chart", "transfer_function", "InvalidIdentityField"],
+      ["candidate_degraded_rig_key_light_minus_30pct", "animated_asymmetric_rig", "lighting_setup_digest", "IdentityMismatch"],
+    ];
+    for (const [ctrlId, fid, expectedField, expectedErrorKind] of liveDegradedIdentityChecks) {
+      const refMeta = blenderB0[`${fid}_${eng}`].captureIdentity;
+      const degMeta = liveRun.degradedCaptures[ctrlId].captureIdentity;
+      const fSpec = FIXTURE_ROI_SPECS[fid];
+      const maskDigest = sha256Buf(
+        Buffer.from(`${fid}:all_rois:${JSON.stringify(fSpec.rois.map((r) => r.box))}`, "utf8"),
+      );
+      const res = validateObservedIdentityPair(eng, frozenProf.profile_id, maskDigest, refMeta, degMeta);
+      if (res.ok || res.error_kind !== expectedErrorKind || res.field !== expectedField) {
+        throw new Error(
+          `Live degraded identity control failed for ${eng}/${ctrlId}: expected ${expectedErrorKind}/${expectedField}, got ${JSON.stringify(res)}`,
+        );
+      }
+      liveDegradedIdentityRefused++;
+    }
+
     for (const envRec of frozenProf.envelopes) {
       const fSpec = FIXTURE_ROI_SPECS[envRec.fixture];
       const roi = fSpec.rois.find((r) => r.roi_id === envRec.roi_id);
+      const obsB0 = blenderB0[`${envRec.fixture}_${eng}`];
       const cacheKey = `${envRec.fixture}::${envRec.roi_id}`;
       let mRes = roiCache.get(cacheKey);
       if (!mRes) {
         mRes = evalRoiCrop(
           envRec.fixture,
           roi,
-          blenderB0[`${envRec.fixture}_${eng}`],
+          obsB0,
           liveRun.cleanCaptures[envRec.fixture],
           envRec.mask_digest,
         );
@@ -1291,6 +1495,7 @@ async function main() {
         envRec.six_pair_scores["T1/B1"],
       ];
 
+      // Pass ACTUALLY OBSERVED B0 linear & canonical display PNG hashes (NEVER substitute frozen hashes!)
       const scored = JSON.parse(
         lookdevBridge.js_evaluate_envelope_score_json(
           frozenProf.profile_id,
@@ -1306,8 +1511,8 @@ async function main() {
           fpin.T0.display_png_sha256,
           fpin.T1.linear_sha256,
           fpin.T1.display_png_sha256,
-          fpin.B0.linear_sha256,
-          fpin.B0.display_png_sha256,
+          obsB0.linSha,
+          obsB0.pngSha,
           fpin.B1.linear_sha256,
           fpin.B1.display_png_sha256,
           sixScores,
@@ -1343,6 +1548,9 @@ async function main() {
         margin_below_threshold: envRec.threshold - candidateScore,
         psnr_db: mRes.psnr_db,
         ssim_luma: mRes.ssim_luma,
+        observed_b0_linear_sha256: obsB0.linSha,
+        observed_b0_display_rgb8_sha256: obsB0.dispRgbSha,
+        observed_b0_display_png_sha256: obsB0.pngSha,
         verdict: ev.verdict,
       });
     }
@@ -1355,10 +1563,11 @@ async function main() {
       );
       const fSpec = FIXTURE_ROI_SPECS[ctrl.fixture_id];
       const roi = fSpec.rois.find((r) => r.roi_id === ctrl.roi_id);
+      const obsB0 = blenderB0[`${ctrl.fixture_id}_${eng}`];
       const mDeg = evalRoiCrop(
         ctrl.fixture_id,
         roi,
-        blenderB0[`${ctrl.fixture_id}_${eng}`],
+        obsB0,
         liveRun.degradedCaptures[ctrl.control_id],
         envRec.mask_digest,
       );
@@ -1392,8 +1601,8 @@ async function main() {
           fpin.T0.display_png_sha256,
           fpin.T1.linear_sha256,
           fpin.T1.display_png_sha256,
-          fpin.B0.linear_sha256,
-          fpin.B0.display_png_sha256,
+          obsB0.linSha,
+          obsB0.pngSha,
           fpin.B1.linear_sha256,
           fpin.B1.display_png_sha256,
           sixScores,
@@ -1447,6 +1656,7 @@ async function main() {
       fid,
       {
         candidate_linear_sha256: cap.linSha,
+        candidate_display_rgb8_sha256: cap.dispRgbSha,
         candidate_display_png_sha256: cap.pngSha,
         png_bytes: cap.pngBytes,
         gl_renderer: cap.glRenderer,
@@ -1456,12 +1666,22 @@ async function main() {
     ]),
   );
 
+  const b0AuditValues = Object.values(b0DigestAudit);
+  const b0LinearExactCount = b0AuditValues.filter((x) => x.linear_exact_match).length;
+  const b0DisplayRgb8ExactCount = b0AuditValues.filter((x) => x.display_rgb8_exact_match).length;
+  const b0DisplayPngExactCount = b0AuditValues.filter((x) => x.png_exact_match).length;
+
   const allLookdevPassed =
     browserRuntimeClean &&
+    b0LinearExactCount === 10 &&
+    b0DisplayRgb8ExactCount === 10 &&
+    b0DisplayPngExactCount === 10 &&
+    displayMismatchNegControl.ok === false &&
     engineEvaluations.cycles.verdict === "passed" &&
     engineEvaluations.eevee.verdict === "passed" &&
     liveIdentityAdmitted === 10 &&
-    liveIdentityMismatchRefused === 10;
+    liveIdentityMismatchRefused === 10 &&
+    liveDegradedIdentityRefused === 6;
 
   const evalDoc = {
     schema: "jenevelle-v5-lookdev-candidate-evaluation/1",
@@ -1498,8 +1718,26 @@ async function main() {
     live_identity_gating: {
       kernel: "hoskinson/jenevelle/v5_proofs::capture_identity_equal",
       production_call_site: "libs/jenevelle/v5_lookdev/calibration_schema.mbt:615",
+      independent_observation_verified: true,
+      reference_metadata_source: "blender_5_3_0_bpy_scene_sidecar",
+      candidate_metadata_source: "jenevelle_v5_webgl2_live_state",
       positive_pairs_admitted: liveIdentityAdmitted,
       negative_tonemapper_mismatches_refused: liveIdentityMismatchRefused,
+      live_degraded_identity_refusals: liveDegradedIdentityRefused,
+      observations: liveIdentityObservations,
+    },
+    blender_b0_pin_summary: {
+      linear_exact_matches: `${b0LinearExactCount}/10`,
+      display_rgb8_exact_matches: `${b0DisplayRgb8ExactCount}/10`,
+      display_png_exact_matches: `${b0DisplayPngExactCount}/10`,
+      all_10_references_verified_before_scoring: b0LinearExactCount === 10 && b0DisplayRgb8ExactCount === 10 && b0DisplayPngExactCount === 10,
+      observed_hashes_passed_to_scorer: true,
+      display_reference_mismatch_negative_control: {
+        mutation: "flip_1bit_byte0_macbeth_chart_cycles_B0_dispU8",
+        refused_as_expected: displayMismatchNegControl.ok === false && displayMismatchNegControl.error_kind === "ReferenceDigestMismatch",
+        error_kind: displayMismatchNegControl.error_kind,
+        mismatch_fields: displayMismatchNegControl.mismatch_fields,
+      },
     },
     blender_b0_digest_audit: b0DigestAudit,
     candidate_fixture_pins: candidateFixturePins,

@@ -15,6 +15,7 @@
  * against loopback 127.0.0.1 mock endpoints with ZERO live BrowserStack sessions.
  */
 
+import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -23,6 +24,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  JENEVELLE_LIB_DIR,
+  REAL_GLB_PATH,
+  REAL_META_PATH,
   V5_STRICT_CSP_POLICY,
   getGitTreeInfo,
   launchBrowser,
@@ -66,8 +70,117 @@ const ABI_DESCRIPTOR_PATH = path.join(
   INTEGRATION_ROOT,
   "tools/jenevelle-v5-qa/shader/abi-descriptor.json"
 );
+const MATRIX_PLAN_PATH = path.join(__dirname, "matrix-plan.json");
+const CSP_CONTRACT_PATH = path.join(__dirname, "csp-capture-contract.json");
+const SERVER_MJS_PATH = path.join(INTEGRATION_ROOT, "tools/jenevelle-v5-qa/server.mjs");
+const HARNESS_MJS_PATH = path.join(INTEGRATION_ROOT, "tools/jenevelle-v5-qa/browser-harness.mjs");
 
 export const REQUIRED_SEQUENTIAL_CONCURRENCY = 1;
+export const MATRIX_RUN_SCHEMA_V2 = "jenevelle-v5-browserstack-matrix-run/2";
+
+/**
+ * Computes exact live candidate git commit, git tree, and working-tree cleanliness.
+ */
+export function getCandidateGitIdentity(repoRoot = INTEGRATION_ROOT) {
+  const info = getGitTreeInfo(repoRoot);
+  const st = spawnSync("git", ["status", "--porcelain"], {
+    cwd: repoRoot,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const dirtyText = st.stdout ? st.stdout.toString("utf8").trim() : "";
+  return {
+    candidate_commit: info.commit,
+    candidate_tree: info.tree,
+    working_tree_dirty: dirtyText.length > 0,
+  };
+}
+
+/**
+ * Resolves an existing compiled `v5_browser/bridge/bridge.js` or compiles it
+ * deterministically from `libs/jenevelle` into a disposable scratch target-dir.
+ */
+export function buildOrResolveCompiledV5Bridge({ bridgePath = null, scratchDir = null } = {}) {
+  const candidatePath = bridgePath || process.env.JENEVELLE_V5_BRIDGE_JS || null;
+  if (candidatePath && fs.existsSync(candidatePath)) {
+    const buf = fs.readFileSync(candidatePath);
+    return {
+      bridgePath: candidatePath,
+      bridgeBuf: buf,
+      bridgeSha256: sha256Buf(buf),
+      builtFresh: false,
+      cleanupDir: null,
+    };
+  }
+  const ownTmp = !scratchDir;
+  const targetDir =
+    scratchDir || path.join(os.tmpdir(), `jenevelle-v5-bridge-${process.pid}-${crypto.randomBytes(4).toString("hex")}`);
+  fs.mkdirSync(targetDir, { recursive: true });
+  const toolPath = `${os.homedir()}/.local/bin:${os.homedir()}/.moon/bin:${os.homedir()}/.elan/bin:${os.homedir()}/.cargo/bin:/usr/local/bin:${process.env.PATH || "/usr/bin:/bin"}`;
+  const res = spawnSync(
+    "moon",
+    [
+      "build",
+      "--frozen",
+      "--deny-warn",
+      "--target",
+      "js",
+      "--release",
+      "--target-dir",
+      targetDir,
+      "v5_browser/bridge",
+    ],
+    {
+      cwd: JENEVELLE_LIB_DIR,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        PATH: toolPath,
+        LC_ALL: "C",
+        TZ: "UTC",
+        SELUNE_NO_SCOPE: "1",
+        GIT_NO_LAZY_FETCH: "1",
+      },
+      timeout: 180000,
+    }
+  );
+  if (res.status !== 0) {
+    const outErr = `${res.stdout ? res.stdout.toString("utf8") : ""}\n${res.stderr ? res.stderr.toString("utf8") : ""}`;
+    if (ownTmp) fs.rmSync(targetDir, { recursive: true, force: true });
+    throw new Error(`compiled_bridge_build_failed:${outErr.slice(0, 400)}`);
+  }
+  const builtPath = path.join(targetDir, "js/release/build/v5_browser/bridge/bridge.js");
+  if (!fs.existsSync(builtPath)) {
+    if (ownTmp) fs.rmSync(targetDir, { recursive: true, force: true });
+    throw new Error(`compiled_bridge_missing:${builtPath}`);
+  }
+  const buf = fs.readFileSync(builtPath);
+  return {
+    bridgePath: builtPath,
+    bridgeBuf: buf,
+    bridgeSha256: sha256Buf(buf),
+    builtFresh: true,
+    cleanupDir: ownTmp ? targetDir : null,
+  };
+}
+
+/**
+ * Computes canonical live digests for contracts and fixtures pinned in receipts.
+ */
+export function computeCanonicalCloudPins() {
+  return {
+    matrix_plan_sha256: sha256File(MATRIX_PLAN_PATH),
+    abi_descriptor_sha256: sha256File(ABI_DESCRIPTOR_PATH),
+    csp_capture_contract_sha256: sha256File(CSP_CONTRACT_PATH),
+    fixture_digests: {
+      bootstrap_script_sha256: sha256Buf(Buffer.from(BOOTSTRAP_LISTENER_SOURCE, "utf8")),
+      viewport_script_sha256: sha256Buf(Buffer.from(V5_CLOUD_VIEWPORT_SCRIPT, "utf8")),
+      asymmetric_rig_glb_sha256: fs.existsSync(REAL_GLB_PATH) ? sha256File(REAL_GLB_PATH) : null,
+      asymmetric_rig_meta_sha256: fs.existsSync(REAL_META_PATH) ? sha256File(REAL_META_PATH) : null,
+      server_mjs_sha256: sha256File(SERVER_MJS_PATH),
+      browser_harness_mjs_sha256: sha256File(HARNESS_MJS_PATH),
+    },
+  };
+}
 
 /**
  * Loads frozen Wave 1 unit allocation contract limits from abi-descriptor.json.
@@ -173,6 +286,13 @@ export async function startCloudFixtureServer(options = {}) {
   const bootstrapSha256 = sha256Buf(bootstrapBuf);
   const viewportScriptBuf = Buffer.from(V5_CLOUD_VIEWPORT_SCRIPT, "utf8");
   const viewportScriptSha256 = sha256Buf(viewportScriptBuf);
+  const bridgeBuf = options.bridgeBuf || null;
+  const bridgeSha256 = options.bridgeSha256 || (bridgeBuf ? sha256Buf(bridgeBuf) : "");
+  const bridgeUrlPath = bridgeSha256
+    ? `/assets/v5/compiled/v5_browser_bridge.${bridgeSha256}.mjs`
+    : "";
+  const candidateTreeAttr = options.candidateTree || "";
+  const abiShaAttr = options.abiSha256 || "";
   const fastStubHtmlPath = path.join(
     INTEGRATION_ROOT,
     "tools/jenevelle-v5-qa/integration/stub/index_app_fast.html"
@@ -183,19 +303,27 @@ export async function startCloudFixtureServer(options = {}) {
 
   const keyFor = (rowId, runToken) => `${rowId || "unknown"}::${runToken || "default"}`;
 
-  // Real integrated N10-B2 v5 candidate HTML with early same-origin bootstrap & cloud viewport script.
+  // Real integrated N10-B2 v5 candidate HTML with early same-origin bootstrap,
+  // compiled MoonBit v5_browser/bridge reference, and cloud viewport script.
   const v5CandidateCloudHtml = (rowId, runToken) => {
     const safeRow = String(rowId || "").replace(/[^a-zA-Z0-9_-]/g, "");
     const safeTok = String(runToken || "").replace(/[^a-zA-Z0-9_-]/g, "");
+    const bodyAttrs = [
+      `data-row-id="${safeRow}"`,
+      `data-run-token="${safeTok}"`,
+      bridgeUrlPath ? `data-bridge-url="${bridgeUrlPath}"` : "",
+      bridgeSha256 ? `data-bridge-sha256="${bridgeSha256}"` : "",
+      candidateTreeAttr ? `data-candidate-tree="${candidateTreeAttr}"` : "",
+      abiShaAttr ? `data-abi-sha256="${abiShaAttr}"` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
     return realV5FastHtml
       .replace(
         '<meta charset="utf-8">',
         '<meta charset="utf-8">\n  <script src="/__jenevelle_diag_bootstrap.js"></script>'
       )
-      .replace(
-        "<body>",
-        `<body data-row-id="${safeRow}" data-run-token="${safeTok}">`
-      )
+      .replace("<body>", `<body ${bodyAttrs}>`)
       .replace(
         "<picture>",
         '<canvas id="jenevelle-canvas" width="640" height="360"></canvas>\n      <picture>'
@@ -249,6 +377,15 @@ export async function startCloudFixtureServer(options = {}) {
           "Content-Length": String(viewportScriptBuf.length),
         });
         res.end(viewportScriptBuf);
+        return true;
+      }
+
+      if (req.method === "GET" && bridgeUrlPath && bridgeBuf && url.pathname === bridgeUrlPath) {
+        sendHeaders(200, "application/javascript; charset=utf-8", {
+          "Content-Length": String(bridgeBuf.length),
+          "Cache-Control": "public, max-age=31536000, immutable",
+        });
+        res.end(bridgeBuf);
         return true;
       }
 
@@ -309,6 +446,8 @@ export async function startCloudFixtureServer(options = {}) {
     cspHeader: effectiveCsp,
     bootstrapSha256,
     viewportScriptSha256,
+    bridgeSha256: bridgeSha256 || null,
+    bridgeUrlPath: bridgeUrlPath || null,
     fixtureSha256: fixtureTemplateSha256,
     markPhase(rowId, runToken, phase) {
       phaseByKey.set(keyFor(rowId, runToken), phase);
@@ -718,6 +857,7 @@ export async function executeWebDriverRow({
       user_agent: preData ? preData.user_agent || "" : "",
       is_secure_context: preData ? preData.is_secure_context : null,
       v5_candidate_shell: preData ? preData.v5_candidate_shell || null : null,
+      assembled_candidate: preData ? preData.assembled_candidate || null : null,
       webgl2_info: preData ? preData.webgl2_info || null : null,
       provider_session_metadata: providerSessionMeta,
       requested_rendering_mode: row.requested_rendering_mode,
@@ -842,6 +982,7 @@ export async function runCloudMatrix({
   tunnelBinaryPath = null,
   tunnelFaultMode = null,
   scratchDir = null,
+  bridgePath = null,
   fixtureServer = null,
   includeComparisonRows = false,
   rowTimeoutMs = 30000,
@@ -927,15 +1068,33 @@ export async function runCloudMatrix({
     redactor,
   });
 
-  const gitInfo = getGitTreeInfo(INTEGRATION_ROOT);
-  const profileSha256 = sha256File(path.join(__dirname, "matrix-plan.json"));
+  const gitIdentity = getCandidateGitIdentity(INTEGRATION_ROOT);
+  const gitInfo = { commit: gitIdentity.candidate_commit, tree: gitIdentity.candidate_tree };
+  const canonicalPins = computeCanonicalCloudPins();
+  const profileSha256 = canonicalPins.matrix_plan_sha256;
   const runToken = crypto.randomBytes(6).toString("hex");
   const localIdentifier = `jenevelle-v5-${runToken}`;
+
+  let compiledBridge = null;
+  if (!wdClient.isLoopback || bridgePath) {
+    compiledBridge = buildOrResolveCompiledV5Bridge({
+      bridgePath,
+      scratchDir: scratchDir ? path.join(scratchDir, "bridge-build") : null,
+    });
+  }
+  const effectiveBridgeSha = compiledBridge
+    ? compiledBridge.bridgeSha256
+    : (fixtureServer && fixtureServer.bridgeSha256) || null;
 
   let ownFixture = false;
   let activeFixture = fixtureServer;
   if (!activeFixture) {
-    activeFixture = await startCloudFixtureServer();
+    activeFixture = await startCloudFixtureServer({
+      bridgeBuf: compiledBridge ? compiledBridge.bridgeBuf : null,
+      bridgeSha256: effectiveBridgeSha,
+      candidateTree: gitIdentity.candidate_tree,
+      abiSha256: canonicalPins.abi_descriptor_sha256,
+    });
     ownFixture = true;
   }
 
@@ -1107,6 +1266,9 @@ export async function runCloudMatrix({
     if (ownFixture && activeFixture) {
       await activeFixture.close();
     }
+    if (compiledBridge && compiledBridge.cleanupDir) {
+      fs.rmSync(compiledBridge.cleanupDir, { recursive: true, force: true });
+    }
   }
 
   const completeness = validateMatrixCompleteness(matrixPlan, settledRows);
@@ -1121,8 +1283,20 @@ export async function runCloudMatrix({
   const batchVerdict = allPassed ? "passed" : anyFailed ? "failed" : "unknown";
 
   const rawReceipt = {
-    schema: "jenevelle-v5-browserstack-matrix-run/1",
+    schema: MATRIX_RUN_SCHEMA_V2,
     run_id: matrixPlan.run_id,
+    timestamp_utc: new Date().toISOString(),
+    candidate_commit: gitIdentity.candidate_commit,
+    candidate_tree: gitIdentity.candidate_tree,
+    working_tree_dirty: gitIdentity.working_tree_dirty,
+    bridge_sha256: effectiveBridgeSha,
+    matrix_plan_sha256: canonicalPins.matrix_plan_sha256,
+    abi_descriptor_sha256: canonicalPins.abi_descriptor_sha256,
+    csp_capture_contract_sha256: canonicalPins.csp_capture_contract_sha256,
+    fixture_digests: {
+      ...canonicalPins.fixture_digests,
+      cloud_candidate_html_sha256: activeFixture ? activeFixture.fixtureSha256 : null,
+    },
     verdict: batchVerdict,
     evidence_tier: "L0",
     blocked: false,
@@ -1133,7 +1307,6 @@ export async function runCloudMatrix({
     launch_result: launchResult,
     tunnel_status: tunnel.getStatus(),
     completeness,
-    abi_descriptor_sha256: abiContract.abi_descriptor_sha256,
     counters: {
       planned_rows: matrixPlan.rows.length,
       settled_rows: settledRows.length,
@@ -2209,6 +2382,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename
     // Wave 3 N08-C live execution entry point (host-agnostic env-only credentials, concurrency = 1).
     const binIdx = args.indexOf("--tunnel-binary");
     const tunnelBinaryPath = binIdx >= 0 ? args[binIdx + 1] : null;
+    const bridgeIdx = args.indexOf("--bridge");
+    const bridgePath = bridgeIdx >= 0 ? args[bridgeIdx + 1] : null;
     const scratchIdx = args.indexOf("--scratch-dir");
     const scratchDir = scratchIdx >= 0 ? args[scratchIdx + 1] : undefined;
     const outIdx = args.indexOf("--out");
@@ -2313,6 +2488,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename
           launcher_exit_code: 0,
           session_id_sanitized: `local-webkit-ctrl-${ctx.runToken}`,
           v5_candidate_shell: cloudRes.v5_candidate_shell || null,
+          assembled_candidate: cloudRes.assembled_candidate || null,
           requested_rendering_mode: ctx.row.requested_rendering_mode,
           observed_renderer_class: classified.observed_renderer_class,
           adapter_observation: cloudRes.adapter_observation || null,
@@ -2362,6 +2538,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename
       allowLoopbackMock: false,
       tunnelMode: "browserstack_local_binary",
       tunnelBinaryPath,
+      bridgePath,
       scratchDir,
       includeComparisonRows: includeWebKitControl,
       rowTimeoutMs: 60000,

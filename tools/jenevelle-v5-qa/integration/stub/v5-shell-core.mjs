@@ -1,9 +1,10 @@
-// Strict-CSP Jenevelle v5 Eager Shell Core (`N10-A`, Wave 1).
+// Strict-CSP Jenevelle v5 Eager Shell Core (`SWB5-123`, `SWB5-124`, `SWB5-125`, `V5-R1-H01`).
 // Zero eval, zero new Function, zero inline scripts, zero innerHTML,
 // and ZERO eager import edges into any deferred v5 module.
 // Performs semantic paint + TEA control hydration BEFORE firing the single
 // post-hydration trigger that validates the canonical deferred manifest root
-// SHA-256 and verifies each deferred chunk digest at the asset boundary.
+// SHA-256, verifies every deferred chunk digest at the asset boundary, and
+// activates the live deferred WebGL2/WebGPU renderer + compiled MoonBit bridge.
 
 async function sha256Hex(buf) {
   const digest = await crypto.subtle.digest("SHA-256", buf);
@@ -38,6 +39,7 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
     return t;
   };
 
+  // Pure JSON-serializable state exported on window.__jenevelleV5State
   const state = {
     flavor,
     manifestRootSha256,
@@ -57,11 +59,20 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
     markMap,
     workerReady: false,
     generation: 0,
+    backend: "static_checkpoint",
+    hardwareEvidenceClass: "unknown",
+    canvasMounted: false,
   };
 
+  let activeRenderer = null;
+
   const statusEl = document.getElementById("v5-status-text");
+  const alertEl = document.getElementById("v5-alert-text");
   const setStatus = (msg) => {
     if (statusEl) statusEl.textContent = msg;
+  };
+  const setAlert = (msg) => {
+    if (alertEl) alertEl.textContent = msg;
   };
 
   const hydrateControls = () => {
@@ -72,18 +83,24 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
           state.playing = false;
           state.frame = (state.frame + 1) % 25;
           setStatus(`Step mode frame ${state.frame}/24`);
+          if (activeRenderer) void activeRenderer.renderFrame(state.frame);
         } else {
           state.playing = !state.playing;
           playBtn.setAttribute("aria-pressed", String(state.playing));
           setStatus(state.playing ? "Playing" : "Paused");
+          if (activeRenderer) activeRenderer.setPlaying(state.playing);
         }
       });
     }
     const stepBtn = document.getElementById("btn-step-next");
     if (stepBtn) {
       stepBtn.addEventListener("click", () => {
+        state.playing = false;
+        if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+        if (activeRenderer) activeRenderer.setPlaying(false);
         state.frame = (state.frame + 1) % 25;
         setStatus(`Frame ${state.frame}/24`);
+        if (activeRenderer) void activeRenderer.renderFrame(state.frame);
       });
     }
     const themeBtn = document.getElementById("btn-theme-toggle");
@@ -94,17 +111,27 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
         setStatus(`Theme ${state.theme}`);
       });
     }
+    const recoverBtn = document.getElementById("btn-recover-context");
+    if (recoverBtn) {
+      recoverBtn.addEventListener("click", () => {
+        if (activeRenderer) void activeRenderer.triggerRecovery("user_recovery_trigger");
+      });
+    }
     document.addEventListener("visibilitychange", () => {
       state.hidden = Boolean(document.hidden);
-      if (state.hidden) state.playing = false;
+      if (state.hidden) {
+        state.playing = false;
+        if (activeRenderer) activeRenderer.setPlaying(false);
+      }
     });
     const vp = document.getElementById("viewport-frame");
     if (vp) vp.setAttribute("data-hydrated", "true");
   };
 
-  // Single post-hydration trigger: fetches canonical manifest, checks exact SHA-256 root
-  // against embedded `manifestRootSha256`, verifies each chunk digest at the asset boundary,
-  // and dynamically imports only verified same-origin content-addressed deferred modules.
+  // Single post-hydration trigger: validates canonical manifest root SHA-256,
+  // verifies every deferred chunk digest & size at the asset boundary, imports
+  // all verified chunks (including the compiled MoonBit bridge), starts the
+  // decode worker, and activates live WebGL2/WebGPU rendering on `<canvas>`.
   const runPostHydrationTrigger = async () => {
     recordMark("deferred_manifest_trigger");
     const manifestUrl =
@@ -113,24 +140,26 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
         : `/assets/v5/manifest-${manifestRootSha256}.json`;
     try {
       const resp = await fetch(manifestUrl, { cache: "no-store" });
-      if (!resp.ok) {
-        throw new Error(`manifest_http_${resp.status}`);
-      }
+      if (!resp.ok) throw new Error(`manifest_http_${resp.status}`);
       const rawBuf = await resp.arrayBuffer();
       const observedSha = await sha256Hex(rawBuf);
       if (observedSha !== manifestRootSha256) {
         throw new Error(`manifest_root_digest_mismatch:${observedSha}`);
       }
       const manifest = JSON.parse(new TextDecoder().decode(rawBuf));
-      if (!manifest || manifest.schema !== "jenevelle-v5-deferred-manifest/1" || manifest.flavor !== flavor || !Array.isArray(manifest.entries)) {
+      if (
+        !manifest ||
+        manifest.schema !== "jenevelle-v5-deferred-manifest/1" ||
+        manifest.flavor !== flavor ||
+        !Array.isArray(manifest.entries)
+      ) {
         throw new Error("manifest_schema_invalid");
       }
       state.manifestVerified = true;
       recordMark("deferred_manifest_verified");
 
-      const bootstrapKinds = new Set(["generation_host", "capability_probe", "recovery"]);
+      const loadedModules = Object.create(null);
       for (const entry of manifest.entries) {
-        if (!bootstrapKinds.has(entry.kind)) continue;
         if (!isSameOriginDeferredPath(entry.path)) {
           throw new Error(`invalid_deferred_path:${entry.path}`);
         }
@@ -145,10 +174,7 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
           throw new Error(`chunk_digest_mismatch:${entry.path}`);
         }
         const mod = await import(entry.path);
-        if (entry.kind === "generation_host" && typeof mod.createGenerationHost === "function") {
-          const host = mod.createGenerationHost(1);
-          state.generation = host.currentGeneration();
-        }
+        loadedModules[entry.kind] = mod;
         state.admittedDeferred.push({ path: entry.path, kind: entry.kind, sha256: cSha });
       }
 
@@ -157,13 +183,25 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
         w.addEventListener("message", (ev) => {
           if (ev.data && ev.data.ready) state.workerReady = true;
         });
-        w.postMessage({ kind: "ping", flavor, renderer_generation: state.generation });
+        w.postMessage({ kind: "ping", flavor, renderer_generation: 1 });
+      }
+
+      if (loadedModules.generation_host && typeof loadedModules.generation_host.activateDeferredRenderer === "function") {
+        activeRenderer = await loadedModules.generation_host.activateDeferredRenderer({
+          state,
+          flavor,
+          manifest,
+          modules: loadedModules,
+          setStatus,
+          setAlert,
+          recordMark,
+        });
       }
       recordMark("deferred_bootstrap_admitted");
-      setStatus(`Verified ${flavor} (${state.admittedDeferred.length} deferred chunks)`);
     } catch (err) {
       state.refusal = String(err?.message || err);
       state.manifestVerified = false;
+      setAlert(`Static checkpoint retained (${state.refusal})`);
       setStatus(`Static checkpoint retained (${state.refusal})`);
     }
   };

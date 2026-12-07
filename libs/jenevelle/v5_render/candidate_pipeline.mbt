@@ -1,10 +1,15 @@
 ///|
-/// Real Integrated Jenevelle v5 Candidate Pipeline Assembly (`N10-B2`, Wave 2).
+/// Real Integrated Jenevelle v5 Candidate Pipeline Assembly (`N10-B2` / `R1-H02`).
 /// Composes all 8 sibling v5 MoonBit packages (`v5_material`, `v5_shader`,
 /// `v5_lighting`, `v5_ibl`, `v5_postfx`, `v5_lookdev`, `v5_webgpu_hw`,
 /// `v5_proofs`) with `v5_render` coverage/sidedness (`SWB5-004`),
 /// upload arena orchestration (`align_up_checked`, `checked_record_offset`),
 /// and evidence-gate admission (`can_attach_evidence`, `SWB5-127`).
+///
+/// `V5-R1-H02`: Pure frame planning NEVER fabricates a live WebGL2 or WebGPU
+/// observation. Hardware execution classification defaults to `unknown` when
+/// unobserved and classifies strictly from explicit runtime observations passed
+/// by the actual browser/native execution boundary.
 
 ///|
 #derive(Eq, Debug)
@@ -18,6 +23,46 @@ pub fn CandidateBackendTarget::label(self : CandidateBackendTarget) -> String {
   match self {
     CandidateWebGpu => "webgpu"
     CandidateWebGl2 => "webgl2"
+  }
+}
+
+///|
+/// Explicit runtime graphics observation passed in from real browser/native
+/// context acquisition and pixel readback (`V5-R1-H02`).
+#derive(Eq, Debug)
+pub(all) struct RuntimeExecutionObservation {
+  execution_id : String
+  webgpu_adapter_present : Bool
+  webgpu_is_fallback_adapter : Bool?
+  webgpu_vendor : String
+  webgpu_architecture : String
+  webgpu_device : String
+  webgpu_description : String
+  webgpu_native_submit_verified : Bool
+  webgl2_context_acquired : Bool
+  webgl2_live_pixels_verified : Bool
+  webgl2_renderer_string : String
+  host_graphics_corroborated : Bool
+  webgpu_explicitly_unsupported : Bool
+}
+
+///|
+/// Default unobserved execution state: zero fabricated GPU/WebGL2 claims.
+pub fn RuntimeExecutionObservation::unobserved() -> RuntimeExecutionObservation {
+  {
+    execution_id: "",
+    webgpu_adapter_present: false,
+    webgpu_is_fallback_adapter: None,
+    webgpu_vendor: "",
+    webgpu_architecture: "",
+    webgpu_device: "",
+    webgpu_description: "",
+    webgpu_native_submit_verified: false,
+    webgl2_context_acquired: false,
+    webgl2_live_pixels_verified: false,
+    webgl2_renderer_string: "",
+    host_graphics_corroborated: false,
+    webgpu_explicitly_unsupported: false,
   }
 }
 
@@ -93,12 +138,75 @@ pub fn default_candidate_coverage_requests() -> Array[PrimitiveCoverageRequest] 
 }
 
 ///|
-/// Executes the complete end-to-end Jenevelle v5 candidate pipeline across all
-/// 8 sibling packages (`v5_material`, `v5_shader`, `v5_lighting`, `v5_ibl`,
-/// `v5_postfx`, `v5_lookdev`, `v5_webgpu_hw`, `v5_proofs`) and validates
-/// frame identity, material compilation, ABI/unit budget, upload arena layout,
-/// bounded lighting, analytic/baked IBL, linear HDR post graph, lookdev carry-
-/// forward pin, hardware generation handle, and coverage/sidedness draw order.
+/// Classifies hardware execution honesty strictly from observed runtime
+/// acquisition and pixel readback (`V5-R1-H02`). Never fabricates a live
+/// WebGL2 or hardware WebGPU observation; when no runtime observation has been
+/// supplied (`obs.execution_id == ""`), returns `"unknown"`.
+pub fn classify_observed_runtime_execution(
+  backend_target : CandidateBackendTarget,
+  obs : RuntimeExecutionObservation,
+) -> String {
+  if obs.execution_id.length() == 0 {
+    return @v5_webgpu_hw.InconclusiveUnknown.to_wire_string()
+  }
+  let adapter : @v5_webgpu_hw.AdapterObservation = if obs.webgpu_adapter_present {
+    @v5_webgpu_hw.AdapterObservation::new(
+      true,
+      true,
+      obs.webgpu_is_fallback_adapter,
+      obs.webgpu_vendor,
+      obs.webgpu_architecture,
+      obs.webgpu_device,
+      obs.webgpu_description,
+    )
+  } else {
+    @v5_webgpu_hw.AdapterObservation::unavailable()
+  }
+  let wgsl_exec : @v5_webgpu_hw.NativeWgslExecutionEvidence = if obs.webgpu_native_submit_verified {
+    @v5_webgpu_hw.NativeWgslExecutionEvidence::shaded_complete()
+  } else {
+    @v5_webgpu_hw.NativeWgslExecutionEvidence::none()
+  }
+  let webgl2_obs : @v5_webgpu_hw.WebGl2Observation = {
+    context_acquired: obs.webgl2_context_acquired,
+    live_pixels_verified: obs.webgl2_live_pixels_verified,
+    renderer_string: obs.webgl2_renderer_string,
+  }
+  let host_graphics : @v5_webgpu_hw.HostGraphicsRecord? = if obs.host_graphics_corroborated &&
+    obs.execution_id.length() > 0 &&
+    obs.webgpu_vendor.length() > 0 {
+    Some({
+      source: @v5_webgpu_hw.NativeHostProbe,
+      execution_id: obs.execution_id,
+      gpu_model: obs.webgpu_vendor + " " + obs.webgpu_architecture,
+      driver: "corroborated",
+      graphics_backend: "d3d12_or_metal_or_vulkan",
+    })
+  } else {
+    None
+  }
+  let requested_mode : @v5_webgpu_hw.RequestedRenderMode = match backend_target {
+    CandidateWebGpu => @v5_webgpu_hw.PreferredWebGpuMode
+    CandidateWebGl2 => @v5_webgpu_hw.ForcedWebGl2Mode
+  }
+  let qual_input : @v5_webgpu_hw.QualificationInput = {
+    execution_id: obs.execution_id,
+    requested_mode,
+    adapter,
+    wgsl_execution: wgsl_exec,
+    webgl2: webgl2_obs,
+    host_graphics,
+    webgpu_explicitly_unsupported: obs.webgpu_explicitly_unsupported,
+  }
+  @v5_webgpu_hw.classify_hardware_evidence(qual_input).evidence_class.to_wire_string()
+}
+
+///|
+/// Executes the complete end-to-end Jenevelle v5 candidate frame planner across
+/// all 8 sibling packages (`v5_material`, `v5_shader`, `v5_lighting`, `v5_ibl`,
+/// `v5_postfx`, `v5_lookdev`, `v5_webgpu_hw`, `v5_proofs`).
+/// When `runtime_obs` is omitted, `hardware_evidence_class` honestly remains
+/// `"unknown"` (`V5-R1-H02`).
 pub fn assemble_v5_candidate_frame(
   frame : FrameInput,
   backend_target : CandidateBackendTarget,
@@ -106,6 +214,7 @@ pub fn assemble_v5_candidate_frame(
   light_entries : Array[@v5_lighting.LightEntry],
   coverage_requests : Array[PrimitiveCoverageRequest],
   arena_capacity_bytes : Int,
+  runtime_obs? : RuntimeExecutionObservation = RuntimeExecutionObservation::unobserved(),
 ) -> Result[AssembledV5Candidate, String] {
   // 1. Checked 8-tuple frame-input validation
   match validate_frame_input(frame) {
@@ -222,7 +331,7 @@ pub fn assemble_v5_candidate_frame(
   let lookdev_fixtures = @v5_lookdev.all_required_fixtures()
   let rc4_carry = @v5_lookdev.canonical_rc4_round_trip_carry_forward()
 
-  // 9. `v5_webgpu_hw`: admit active device generation handle & classify honest hardware execution
+  // 9. `v5_webgpu_hw`: admit active device generation handle & classify STRICTLY from runtime_obs
   let gen_handle = @v5_webgpu_hw.DeviceGenerationHandle::new(
     frame.renderer_generation,
     1,
@@ -234,30 +343,10 @@ pub fn assemble_v5_candidate_frame(
     Err(_) => return Err("v5_webgpu_hw_generation_refused")
     Ok(_) => ()
   }
-  let qual_input : @v5_webgpu_hw.QualificationInput = match backend_target {
-    CandidateWebGpu =>
-      {
-        execution_id: "local-wsl-candidate-probe",
-        requested_mode: @v5_webgpu_hw.PreferredWebGpuMode,
-        adapter: @v5_webgpu_hw.AdapterObservation::unavailable(),
-        wgsl_execution: @v5_webgpu_hw.NativeWgslExecutionEvidence::none(),
-        webgl2: @v5_webgpu_hw.WebGl2Observation::live(),
-        host_graphics: None,
-        webgpu_explicitly_unsupported: false,
-      }
-    CandidateWebGl2 =>
-      {
-        execution_id: "local-wsl-webgl2-candidate",
-        requested_mode: @v5_webgpu_hw.ForcedWebGl2Mode,
-        adapter: @v5_webgpu_hw.AdapterObservation::unavailable(),
-        wgsl_execution: @v5_webgpu_hw.NativeWgslExecutionEvidence::none(),
-        webgl2: @v5_webgpu_hw.WebGl2Observation::live(),
-        host_graphics: None,
-        webgpu_explicitly_unsupported: false,
-      }
-  }
-  let qual_res = @v5_webgpu_hw.classify_hardware_evidence(qual_input)
-  let hw_class_str = qual_res.evidence_class.to_wire_string()
+  let hw_class_str = classify_observed_runtime_execution(
+    backend_target,
+    runtime_obs,
+  )
 
   // 10. `SWB5-004`: coverage & sidedness draw-order planning
   let (opaque_draws, blend_draws) = match
