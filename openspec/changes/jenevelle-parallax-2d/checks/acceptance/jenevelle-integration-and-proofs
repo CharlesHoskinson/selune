@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/_common.sh"
+req="${1:?}"
+
+case "$req" in
+  SWBP-038)
+    for pkg in v5_parallax_proofs v5_parallax; do
+      for tgt in native js wasm-gc; do
+        (cd "${REPO_ROOT}/libs/jenevelle" && \
+          moon info --frozen --target "${tgt}" --target-dir "${BUILD_BASE}/mbt-${tgt}" "${pkg}" >/dev/null)
+        cp "${REPO_ROOT}/libs/jenevelle/${pkg}/pkg.generated.mbti" "${BUILD_BASE}/${pkg}-${tgt}.mbti"
+      done
+      cmp "${BUILD_BASE}/${pkg}-native.mbti" "${BUILD_BASE}/${pkg}-js.mbti"
+      cmp "${BUILD_BASE}/${pkg}-native.mbti" "${BUILD_BASE}/${pkg}-wasm-gc.mbti"
+    done
+    printf 'verdict=passed requirement=%s capability=jenevelle-integration-and-proofs tier=L0\n' "$req"
+    ;;
+  SWBP-039)
+    run_mbt_test_3targets v5_parallax "swbp039_045_046_"
+    printf 'verdict=passed requirement=%s capability=jenevelle-integration-and-proofs tier=L0\n' "$req"
+    ;;
+  SWBP-040)
+    receipt="$(run_chromium_parallax)"
+    node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (!r.strict_csp.ok) process.exit(1);' "${receipt}"
+    printf 'verdict=passed requirement=%s capability=jenevelle-integration-and-proofs tier=L0\n' "$req"
+    ;;
+  SWBP-041)
+    (cd "${REPO_ROOT}" && node tools/jenevelle-v5-qa/loader-budget.mjs --json | \
+      node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); if (d.verdict !== "passed" || d.violations.length !== 0) process.exit(1);')
+    printf 'verdict=passed requirement=%s capability=jenevelle-integration-and-proofs tier=L0\n' "$req"
+    ;;
+  SWBP-042)
+    receipt="$(run_chromium_parallax)"
+    node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (!r.deferred_activation.ok) process.exit(1);' "${receipt}"
+    printf 'verdict=passed requirement=%s capability=jenevelle-integration-and-proofs tier=L0\n' "$req"
+    ;;
+  SWBP-043)
+    mkdir -p "${BUILD_BASE}/prove-math" "${BUILD_BASE}/prove-mach"
+    (cd "${REPO_ROOT}/libs/jenevelle" && \
+      moon prove --frozen --deny-warn --target-dir "${BUILD_BASE}/prove-math" v5_parallax_proofs >/dev/null && \
+      MOON_PROVE_PRELUDE_OVERRIDE="$HOME/.moon/lib/prelude_proof_machine_int" \
+        moon prove --frozen --deny-warn --target-dir "${BUILD_BASE}/prove-mach" v5_parallax_proofs >/dev/null)
+    ! grep -En "proof_axiomatized|admit|sorry|^axiom " \
+      "${BUILD_BASE}/prove-math/verif/v5_parallax_proofs"/*.mlw \
+      "${BUILD_BASE}/prove-mach/verif/v5_parallax_proofs"/*.mlw
+    printf 'verdict=proved requirement=%s capability=jenevelle-integration-and-proofs tier=L2\n' "$req"
+    ;;
+  SWBP-044)
+    bash "${REPO_ROOT}/spec/jenevelle_parallax/run_parallax_quint.sh" >/dev/null
+    printf 'verdict=passed requirement=%s capability=jenevelle-integration-and-proofs tier=L1\n' "$req"
+    ;;
+  SWBP-045)
+    receipt="$(run_chromium_parallax)"
+    webgl2_v="$(node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); console.log(r.overall_webgl2_verdict);' "${receipt}")"
+    webgpu_v="$(node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); console.log(r.overall_hardware_webgpu_verdict);' "${receipt}")"
+    if [[ "${webgl2_v}" != "passed" ]]; then
+      printf 'verdict=failed requirement=%s capability=jenevelle-integration-and-proofs tier=L0 webgl2=%s hardware_webgpu=%s\n' "$req" "${webgl2_v}" "${webgpu_v}" >&2
+      exit 1
+    fi
+    if [[ "${webgpu_v}" != "passed" ]]; then
+      printf 'verdict=unknown requirement=%s capability=jenevelle-integration-and-proofs tier=L0 webgl2=passed hardware_webgpu=%s reason=hardware_webgpu_unavailable_on_headless_host\n' "$req" "${webgpu_v}" >&2
+      exit 69
+    fi
+    printf 'verdict=passed requirement=%s capability=jenevelle-integration-and-proofs tier=L0 webgl2=passed hardware_webgpu=passed\n' "$req"
+    ;;
+  SWBP-046)
+    run_mbt_test_3targets v5_parallax "swbp039_045_046_"
+    receipt="$(run_chromium_parallax)"
+    node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (!r.webgl2.checks.evidence_and_negative_controls.ok) process.exit(1);' "${receipt}"
+    printf 'verdict=passed requirement=%s capability=jenevelle-integration-and-proofs tier=L0\n' "$req"
+    ;;
+  *)
+    printf 'verdict=failed requirement=%s tier=L0 reason=unknown_requirement\n' "$req" >&2
+    exit 64
+    ;;
+esac

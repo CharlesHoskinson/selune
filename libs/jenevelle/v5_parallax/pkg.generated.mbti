@@ -1,0 +1,390 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_parallax"
+
+import {
+  "hoskinson/jenevelle/canvas",
+  "hoskinson/jenevelle/v5_postfx",
+  "hoskinson/jenevelle/v5_render",
+  "hoskinson/jenevelle/v5_shader",
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const PARALLAX_DEFAULT_MAX_AHEAD : Int32 = 16
+
+pub const PARALLAX_DEFAULT_MAX_VIEWPORT_W : Int32 = 4096
+
+pub const PARALLAX_FRAGMENT_SAMPLERS : Int32 = 2
+
+pub const PARALLAX_FRAGMENT_TEXTURES : Int32 = 2
+
+pub const PARALLAX_FRAME_UBO_BYTES : Int32 = 64
+
+pub const PARALLAX_LAYER_UBO_BYTES : Int32 = 64
+
+pub const PARALLAX_MIN_AHEAD : Int32 = 2
+
+pub const PARALLAX_MOUNTAIN_TOP_TOLERANCE : Double = 0.00392156862745
+
+pub const PARALLAX_PHASE_PARITY_TOLERANCE_PX : Double = 0.01
+
+pub const PARALLAX_SCHEMA_VERSION : String = "jenevelle.v5.parallax/1"
+
+pub const PARALLAX_SLIDE_TOLERANCE_PX : Double = 0.001
+
+pub fn admit_parallax_browser_evidence(ParallaxFramePlan, Int32, @v5_render.HardwareAdapterObservation, Bool, @v5_render.ReceiptAttachmentRequest) -> Result[(@v5_render.BackendExecutionClass, @v5_render.AdmittedEvidenceRecord), ParallaxError]
+
+pub fn apply_haze_pixel(String, @v5_postfx.LinearRgba, Int32, Int32, Int32, SkyRowLut, LayerHazeConfig, Bool) -> Result[(@v5_postfx.LinearRgba, Int32), ParallaxError]
+
+pub fn build_sky_row_lut_from_srgb_u8(String, Int32, Int32, Array[Int32]) -> Result[SkyRowLut, ParallaxError]
+
+pub fn build_sky_row_lut_linear(String, Int32, Int32, Array[@v5_postfx.LinearRgba]) -> Result[SkyRowLut, ParallaxError]
+
+pub fn check_foreground_policy(Bool, Int32, Int32, Int32, Int32) -> Bool
+
+pub fn check_window_fits_capacity(Int32, Int32, Int32) -> Bool
+
+pub fn composite_linear_source_over_straight(@v5_postfx.LinearRgba, @v5_postfx.LinearRgba) -> @v5_postfx.LinearRgba
+
+pub fn compute_axis_visible_interval(String, Rational, Rational, Rational, Rational) -> Result[(Rational, Rational, Rational), ParallaxError]
+
+pub fn compute_haze_weight(String, Int32, LayerHazeConfig) -> Result[Double, ParallaxError]
+
+pub fn compute_inclusive_chunk_window(String, Rational, Rational, Int32, Int32) -> Result[(Int32, Int32), ParallaxError]
+
+pub fn compute_layer_origin_and_screen_offset(Rational, Rational, Rational) -> (Rational, Rational)
+
+pub fn compute_max_window_capacity(String, Int32, Int32, Int32) -> Result[Int32, ParallaxError]
+
+pub fn compute_zoom_growth(String, Rational, Rational) -> Result[(Rational, Rational), ParallaxError]
+
+pub fn detect_vertical_alpha_bounds(Int32, Int32, Array[Int32]) -> Result[(Bool, Int32, Int32), ParallaxError]
+
+pub fn deterministic_sparse_piece(String, Int64, Int32, Int32, Int32, Int32) -> SparseSlotContent
+
+pub fn display_round_2dp(Rational) -> String
+
+pub fn emit_parallax_shader_program(@v5_shader.BackendApi, @v5_shader.ObservedStageLimits) -> Result[EmittedParallaxShaders, ParallaxError]
+
+pub fn encode_linear_frame_srgb_once(Array[@v5_postfx.LinearRgba], @v5_postfx.OutputEncodingProfile) -> Result[Array[Int32], ParallaxError]
+
+pub fn euclidean_div_mod_bigint(@bigint.BigInt, @bigint.BigInt) -> Result[(@bigint.BigInt, @bigint.BigInt), ParallaxError]
+
+pub fn euclidean_phase_rational(Rational, @bigint.BigInt) -> Result[(@bigint.BigInt, Rational), ParallaxError]
+
+pub fn is_finite_double(Double) -> Bool
+
+pub fn pack_parallax_layer_ubo(Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double, HazeRowMode, Int32, Int32, Int32, Int32) -> Result[Bytes, ParallaxError]
+
+pub fn reconcile_chunk_window(ChunkPoolState, Int32, Int32, ParallaxMode) -> Result[ChunkReconcileDelta, ParallaxError]
+
+pub fn sample_sky_row_nearest(SkyRowLut, Int32) -> @v5_postfx.LinearRgba
+
+pub fn shortest_cyclic_distance(Rational, Rational, @bigint.BigInt) -> Result[Rational, ParallaxError]
+
+pub fn strip_chunk_offset_exact(String, @bigint.BigInt, Int32, Int32) -> Result[(@bigint.BigInt, Int32, Int32), ParallaxError]
+
+pub fn validate_layer_haze_config(String, LayerHazeConfig) -> Result[Unit, ParallaxError]
+
+pub fn validate_parallax_shader_program(EmittedParallaxShaders) -> Result[Unit, ParallaxError]
+
+// Errors
+
+// Types and methods
+#derive(@debug.Debug)
+pub struct ChunkPoolState {
+  layer_id : String
+  max_capacity : Int32
+  active_slots : Map[Int32, Int32]
+  active_sprites : Map[Int32, Int32]
+  mut next_slot_id : Int32
+  mut next_sprite_id : Int32
+  mut initial_filled : Bool
+  mut initial_indices : Array[Int32]
+  initial_slot_ids : Map[Int32, Bool]
+  mut post_fill_slot_spawns : Int32
+  mut post_fill_slot_frees : Int32
+  mut post_fill_sprite_spawns : Int32
+  mut post_fill_sprite_frees : Int32
+  mut total_slot_allocations : Int32
+  mut total_sprite_allocations : Int32
+  slot_free_counts : Map[Int32, Int32]
+  sprite_free_counts : Map[Int32, Int32]
+  mut rolled_back_stagings : Int32
+  mut staging_fault_after : Int32?
+}
+pub fn ChunkPoolState::can_stage_window(Self, Int32, Int32) -> Result[Unit, ParallaxError]
+pub fn ChunkPoolState::has_any_double_free(Self) -> Bool
+pub fn ChunkPoolState::live_non_initial_slot_ids(Self) -> Array[Int32]
+pub fn ChunkPoolState::live_slot_count(Self) -> Int32
+pub fn ChunkPoolState::live_sorted_indices(Self) -> Array[Int32]
+pub fn ChunkPoolState::live_sprite_count(Self) -> Int32
+pub fn ChunkPoolState::new(String, Int32) -> Result[Self, ParallaxError]
+pub fn ChunkPoolState::rebuild_backend_sprites(Self, ParallaxMode) -> Int32
+pub fn ChunkPoolState::set_staging_fault_after(Self, Int32?) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ChunkReconcileDelta {
+  first : Int32
+  last : Int32
+  live_slot_count : Int32
+  live_sprite_count : Int32
+  retained_slots : Array[Int32]
+  spawned_slots : Array[Int32]
+  freed_slots : Array[Int32]
+  spawned_sprites : Array[Int32]
+  freed_sprites : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EmittedParallaxShaders {
+  backend : @v5_shader.BackendApi
+  abi_descriptor_sha256 : String
+  frame_ubo_bytes : Int32
+  layer_ubo_bytes : Int32
+  layer_ubo_wgsl_group : Int32
+  layer_ubo_wgsl_binding : Int32
+  layer_ubo_glsl_point : Int32
+  texture_count : Int32
+  sampler_count : Int32
+  vertex_source : String
+  fragment_source : String
+  vertex_sha256 : String
+  fragment_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HazeRowMode {
+  Disabled
+  AlignedArtRow
+  ScreenRow
+}
+pub fn HazeRowMode::code(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LayerHazeConfig {
+  mode : HazeRowMode
+  amount : Double
+  mist : Double
+  strength : Double
+  art_top : Int32
+  art_bottom : Int32
+  art_height : Int32
+  atlas_offset_y : Int32
+  has_visible_art : Bool
+}
+pub fn LayerHazeConfig::disabled(art_height? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParallaxCameraSnapshot {
+  frame : @v5_render.FrameInput
+  viewport : @canvas.ViewportSnapshot
+  center_x : Rational
+  center_y : Rational
+  zoom : Rational
+  haze_strength_override : Double?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParallaxDrawRecord {
+  layer_id : String
+  asset_id : String
+  asset_sha256 : String
+  plane : ParallaxPlane
+  z_order : Int32
+  authored_ordinal : Int32
+  art_scale : Int32
+  viewport_local_x : Float
+  viewport_local_y : Float
+  draw_width : Float
+  draw_height : Float
+  uv_offset_x : Float
+  uv_offset_y : Float
+  uv_scale_x : Float
+  uv_scale_y : Float
+  repeat_x : Bool
+  repeat_y : Bool
+  haze_mode : HazeRowMode
+  haze_amount : Float
+  haze_mist : Float
+  haze_strength : Float
+  art_top : Int32
+  art_bottom : Int32
+  art_height : Int32
+  atlas_offset_y : Int32
+  chunk_idx : Int32?
+  sparse_variant : Int32?
+  layer_ubo_bytes : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParallaxError {
+  NonFiniteInput(field~ : String)
+  InvalidRational(reason~ : String)
+  InvalidZoom(reason~ : String)
+  NonPositiveGrowth(layer_id~ : String, reason~ : String)
+  ForegroundDepthViolation(layer_id~ : String, z_order~ : Int32, gameplay_z~ : Int32)
+  ForegroundMarginNotElevated(layer_id~ : String, layer_margin~ : Int32, gameplay_margin~ : Int32)
+  InvalidDimension(layer_id~ : String, field~ : String, value~ : Int32)
+  NonDividingChunkWidth(layer_id~ : String, strip_w~ : Int32, chunk_w~ : Int32)
+  AheadBelowMinimum(layer_id~ : String, ahead~ : Int32)
+  CapacityExceeded(layer_id~ : String, needed~ : Int32, capacity~ : Int32)
+  StaleFrameRevision(expected_min~ : Int32, actual~ : Int32)
+  StaleRendererGeneration(expected_min~ : Int32, actual~ : Int32)
+  InvalidFrameInput(String)
+  InvalidHazeParameter(layer_id~ : String, field~ : String, reason~ : String)
+  EmptySkyImage(reason~ : String)
+  DuplicateLayerId(String)
+  StagingAllocationFailed(layer_id~ : String, chunk_idx~ : Int32)
+  ShaderAbiViolation(String)
+  EvidenceGateRejected(String)
+}
+pub fn ParallaxError::code(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParallaxFramePlan {
+  schema_version : String
+  snapshot : ParallaxCameraSnapshot
+  sky_lut_sha256 : String
+  placements : Array[ParallaxLayerPlacement]
+  draws : Array[ParallaxDrawRecord]
+  plan_digest_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParallaxLayerConfig {
+  layer_id : String
+  asset_id : String
+  asset_sha256 : String
+  plane : ParallaxPlane
+  z_order : Int32
+  authored_ordinal : Int32
+  scroll_x : Rational
+  scroll_y : Rational
+  art_scale : Int32
+  art_width : Int32
+  art_height : Int32
+  vertical_offset_px : Rational
+  mode : ParallaxMode
+  haze : LayerHazeConfig
+  bypass_haze : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParallaxLayerPlacement {
+  layer_id : String
+  plane : ParallaxPlane
+  z_order : Int32
+  authored_ordinal : Int32
+  grow_exact : Rational
+  layer_scale_exact : Rational
+  pivot_x : Rational
+  pivot_y : Rational
+  visible_left_x : Rational
+  visible_right_x : Rational
+  visible_top_y : Rational
+  visible_bottom_y : Rational
+  layer_origin_x : Rational
+  layer_origin_y : Rational
+  screen_offset_x : Rational
+  screen_offset_y : Rational
+  backing_offset_x : Double
+  backing_offset_y : Double
+  phase_x_q : @bigint.BigInt
+  phase_x_r : Rational
+  phase_y_q : @bigint.BigInt
+  phase_y_r : Rational
+  chunk_first : Int32?
+  chunk_last : Int32?
+  window_capacity_bound : Int32?
+  repeat_span_count_x : Int32?
+  skip_draw : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParallaxMode {
+  Anchored
+  Repeat(period_x~ : Int32, period_y~ : Int32, repeat_x~ : Bool, repeat_y~ : Bool, spare_copies~ : Int32)
+  StripChunks(strip_w~ : Int32, chunk_w~ : Int32, ahead~ : Int32, repeat_y~ : Bool, period_y~ : Int32)
+  SparseChunks(chunk_w~ : Int32, ahead~ : Int32, seed~ : Int64, density_num~ : Int32, density_den~ : Int32, variant_count~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParallaxPlane {
+  Sky
+  Background
+  Gameplay
+  Foreground
+}
+pub fn ParallaxPlane::label(Self) -> String
+pub fn ParallaxPlane::ordinal(Self) -> Int32
+
+#derive(@debug.Debug)
+pub struct ParallaxPlanner {
+  profile : ParallaxViewportProfile
+  layers : Array[ParallaxLayerConfig]
+  chunk_pools : Map[String, ChunkPoolState]
+  mut last_scene_ticket : Int32
+  mut last_renderer_generation : Int32
+  mut active_plan : ParallaxFramePlan?
+}
+pub fn ParallaxPlanner::active_plan(Self) -> ParallaxFramePlan?
+pub fn ParallaxPlanner::commit_frame(Self, ParallaxCameraSnapshot, SkyRowLut) -> Result[ParallaxFramePlan, ParallaxError]
+pub fn ParallaxPlanner::new(ParallaxViewportProfile, Array[ParallaxLayerConfig]) -> Result[Self, ParallaxError]
+pub fn ParallaxPlanner::pool_for(Self, String) -> ChunkPoolState?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParallaxViewportProfile {
+  max_visible_width : Int32
+  max_ahead : Int32
+  gameplay_z : Int32
+  gameplay_ahead : Int32
+  gameplay_repeat_spares : Int32
+}
+pub fn ParallaxViewportProfile::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Rational {
+  num : @bigint.BigInt
+  den : @bigint.BigInt
+}
+pub fn Rational::abs(Self) -> Self
+pub fn Rational::add(Self, Self) -> Self
+pub fn Rational::ceil_bigint(Self) -> @bigint.BigInt
+pub fn Rational::cmp(Self, Self) -> Int32
+pub fn Rational::div(Self, Self) -> Result[Self, ParallaxError]
+pub fn Rational::floor_bigint(Self) -> @bigint.BigInt
+pub fn Rational::from_bigint(@bigint.BigInt) -> Self
+pub fn Rational::from_decimal_string(String) -> Result[Self, ParallaxError]
+pub fn Rational::from_double(String, Double) -> Result[Self, ParallaxError]
+pub fn Rational::from_int(Int32) -> Self
+pub fn Rational::from_int64(Int64) -> Self
+pub fn Rational::is_negative(Self) -> Bool
+pub fn Rational::is_positive(Self) -> Bool
+pub fn Rational::is_zero(Self) -> Bool
+pub fn Rational::mul(Self, Self) -> Self
+pub fn Rational::neg(Self) -> Self
+pub fn Rational::new(@bigint.BigInt, @bigint.BigInt) -> Result[Self, ParallaxError]
+pub fn Rational::one() -> Self
+pub fn Rational::sub(Self, Self) -> Self
+pub fn Rational::to_double(Self) -> Double
+pub fn Rational::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SkyRowLut {
+  asset_id : String
+  height : Int32
+  rows : Array[@v5_postfx.LinearRgba]
+  lut_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SparseSlotContent {
+  Empty
+  Piece(variant~ : Int32)
+}
+
+// Type aliases
+
+// Traits

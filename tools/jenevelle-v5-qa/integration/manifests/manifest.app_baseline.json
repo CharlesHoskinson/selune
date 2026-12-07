@@ -88,6 +88,17 @@
       "dependencies": [
         "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs"
       ]
+    },
+    {
+      "path": "/assets/v5/deferred/parallax-2d-bridge.915c24248df4556cd705803ed94f03ac703e2c3a626a6dc0ae2f1cb23ec7cee5.mjs",
+      "source_file": "tools/jenevelle-v5-qa/integration/deferred/parallax-2d-bridge.mjs",
+      "sha256": "915c24248df4556cd705803ed94f03ac703e2c3a626a6dc0ae2f1cb23ec7cee5",
+      "feature_profile": "app_baseline",
+      "kind": "parallax_2d",
+      "size_bytes": 394040,
+      "dependencies": [
+        "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs"
+      ]
     }
   ]
 }
