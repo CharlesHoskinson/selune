@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$HOME/.moon/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+REQ="${1:-}"
+if [[ -z "$REQ" ]]; then
+  printf 'Usage: %s SWB5-081..SWB5-088\n' "$0" >&2
+  exit 64
+fi
+
+case "$REQ" in
+  SWB5-081|SWB5-082|SWB5-083|SWB5-084|SWB5-085|SWB5-086|SWB5-087|SWB5-088)
+    ;;
+  *)
+    printf 'Unknown native-webgpu-hardware-pipeline requirement ID: %s\n' "$REQ" >&2
+    exit 64
+    ;;
+esac
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
+JENEVELLE_DIR="$REPO_ROOT/libs/jenevelle"
+SCHEMA_FILE="$REPO_ROOT/tools/jenevelle-v5-hardware/qualification-schema.json"
+CONTROLS_MJS="$REPO_ROOT/tools/jenevelle-v5-hardware/run-wave2b2-controls.mjs"
+NATIVE_RUNNER_MJS="$REPO_ROOT/tools/jenevelle-v5-hardware/run-native-webgpu.mjs"
+LIVE_RECEIPT="$REPO_ROOT/receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json"
+CHECK_TARGET_DIR="/home/charl/.cache/ai-scratch/v5-check-native-webgpu-hardware-pipeline-${REQ}-$$"
+
+cleanup() {
+  if [[ -n "${CHECK_TARGET_DIR:-}" && -e "$CHECK_TARGET_DIR" ]]; then
+    rm -rf "${CHECK_TARGET_DIR:?}"
+  fi
+}
+trap cleanup EXIT
+
+run_capped() {
+  if command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 "$@"
+  else
+    "$@"
+  fi
+}
+
+run_moon_req_tests() {
+  local req_id="$1"
+  local tgt out rc total passed failed
+  mkdir -p "$CHECK_TARGET_DIR"
+  for tgt in js native wasm-gc; do
+    set +e
+    out=$(
+      cd "$JENEVELLE_DIR" && \
+      run_capped moon test --frozen --deny-warn --target "$tgt" \
+        --target-dir "$CHECK_TARGET_DIR" \
+        -p hoskinson/jenevelle/v5_webgpu_hw \
+        -f "*${req_id}*" 2>&1
+    )
+    rc=$?
+    set -e
+    if [[ $rc -ne 0 ]]; then
+      printf 'failed %s MoonBit test failed on target=%s (exit=%d)\n%s\n' "$req_id" "$tgt" "$rc" "$out" >&2
+      return "$rc"
+    fi
+    if [[ "$out" =~ Total\ tests:\ ([0-9]+),\ passed:\ ([0-9]+),\ failed:\ ([0-9]+) ]]; then
+      total="${BASH_REMATCH[1]}"
+      passed="${BASH_REMATCH[2]}"
+      failed="${BASH_REMATCH[3]}"
+    else
+      printf 'tool-error %s could not parse MoonBit test summary on target=%s\n%s\n' "$req_id" "$tgt" "$out" >&2
+      return 1
+    fi
+    if [[ "$total" -lt 1 || "$failed" -ne 0 || "$passed" -ne "$total" ]]; then
+      printf 'failed %s target=%s total=%s passed=%s failed=%s (zero-match or failure forbidden)\n' \
+        "$req_id" "$tgt" "$total" "$passed" "$failed" >&2
+      return 1
+    fi
+  done
+  return 0
+}
+
+run_local_controls() {
+  local req_id="$1"
+  local out rc
+  if [[ ! -f "$CONTROLS_MJS" ]]; then
+    printf 'failed %s missing local controls runner: %s\n' "$req_id" "$CONTROLS_MJS" >&2
+    return 1
+  fi
+  set +e
+  out=$(
+    N07_W2B2_SCRATCH="$CHECK_TARGET_DIR/fault-scratch" \
+    run_capped node "$CONTROLS_MJS" --req "$req_id" 2>&1
+  )
+  rc=$?
+  set -e
+  if [[ $rc -ne 0 ]]; then
+    printf 'failed %s local controls exited %d\n%s\n' "$req_id" "$rc" "$out" >&2
+    return "$rc"
+  fi
+  printf '%s\n' "$out" | node -e '
+    const fs = require("node:fs");
+    const raw = fs.readFileSync(0, "utf8");
+    const idx = raw.indexOf("{");
+    if (idx < 0) process.exit(2);
+    const obj = JSON.parse(raw.slice(idx));
+    if (obj.verdict !== "passed" || obj.hardware_credit_claimed !== false || obj.live_windows_brave_launched !== false) {
+      process.exit(3);
+    }
+  '
+  return $?
+}
+
+verify_live_native_receipt() {
+  local req_id="$1"
+  local out rc
+  if [[ ! -f "$LIVE_RECEIPT" ]]; then
+    printf 'unknown %s live native Windows Brave receipt missing: %s\n' "$req_id" "$LIVE_RECEIPT" >&2
+    return 69
+  fi
+  set +e
+  out=$(
+    run_capped node "$NATIVE_RUNNER_MJS" --verify-receipt "$LIVE_RECEIPT" 2>&1
+  )
+  rc=$?
+  set -e
+  if [[ $rc -ne 0 ]]; then
+    printf 'failed %s live native receipt verification failed (exit=%d)\n%s\n' "$req_id" "$rc" "$out" >&2
+    return "$rc"
+  fi
+  printf '%s\n' "$out" | node -e '
+    const fs = require("node:fs");
+    const raw = fs.readFileSync(0, "utf8");
+    const idx = raw.indexOf("{");
+    if (idx < 0) process.exit(2);
+    const obj = JSON.parse(raw.slice(idx));
+    if (obj.ok !== true || obj.verdict !== "passed" || obj.evidence_class !== "hardware_webgpu") {
+      process.exit(3);
+    }
+  '
+  return $?
+}
+
+if [[ ! -f "$SCHEMA_FILE" ]]; then
+  printf 'failed %s missing qualification schema: %s\n' "$REQ" "$SCHEMA_FILE" >&2
+  exit 1
+fi
+
+case "$REQ" in
+  SWB5-081|SWB5-084|SWB5-085|SWB5-086|SWB5-088)
+    run_moon_req_tests "$REQ"
+    run_local_controls "$REQ"
+    verify_live_native_receipt "$REQ"
+    printf 'passed %s verified across js,native,wasm-gc + local controls + live Windows Brave NVIDIA Blackwell receipt\n' "$REQ"
+    exit 0
+    ;;
+  SWB5-082|SWB5-083|SWB5-087)
+    run_moon_req_tests "$REQ"
+    verify_live_native_receipt "$REQ"
+    printf 'passed %s verified across js,native,wasm-gc + live Windows Brave NVIDIA Blackwell hardware WebGPU and real device.destroy()/device.lost receipt\n' "$REQ"
+    exit 0
+    ;;
+esac

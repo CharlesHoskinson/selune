@@ -1,12 +1,281 @@
 mars 1.0
 module JenevelleV5 version 0.1.0
 source drwatt "requirements.json"
+lean-import JenevelleProofAudit from "../../../spec/JenevelleProofAudit.lean" sha256 "eadcdc3602fa09257c7b79f9110279e218792adf300ac5671606061d88115f5b"
+
+policy NoSorry:
+  THE MODULE SHALL NOT USE `sorryAx`
+end
+
+policy NoCustomAxioms:
+  THE MODULE SHALL NOT DECLARE axioms
+end
+
+trust LeanRuntime:
+  note "Compiler hooks inspected by the Lean 4.35.0 audit of the model proofs. The kernel uses standard logical axioms only."
+  flag extern `Array.emptyWithCapacity`
+  flag extern `Array.getInternal`
+  flag extern `Array.mk`
+  flag extern `Array.push`
+  flag extern `Array.size`
+  flag extern `Array.toList`
+  flag extern `ByteArray.emptyWithCapacity`
+  flag extern `ByteArray.mk`
+  flag extern `ByteArray.push`
+  flag extern `ByteArray.size`
+  flag extern `Char.ofNatAux`
+  flag extern `Int.add`
+  flag extern `Int.decEq`
+  flag extern `Int.decLe`
+  flag extern `Int.decLt`
+  flag extern `Int.decNonneg`
+  flag extern `Int.ediv`
+  flag extern `Int.emod`
+  flag extern `Int.mul`
+  flag extern `Int.natAbs`
+  flag extern `Int.neg`
+  flag extern `Int.negSucc`
+  flag extern `Int.ofNat`
+  flag extern `Int.sub`
+  flag extern `Int.tdiv`
+  flag extern `Int.tmod`
+  flag extern `Nat.add`
+  flag extern `Nat.beq`
+  flag extern `Nat.ble`
+  flag extern `Nat.decEq`
+  flag extern `Nat.decLe`
+  flag extern `Nat.decLt`
+  flag extern `Nat.div`
+  flag extern `Nat.gcd`
+  flag extern `Nat.gcd._unary`
+  flag extern `Nat.land`
+  flag extern `Nat.mod`
+  flag extern `Nat.modCore`
+  flag extern `Nat.mul`
+  flag extern `Nat.pow`
+  flag extern `Nat.pred`
+  flag extern `Nat.shiftRight`
+  flag extern `Nat.sub`
+  flag extern `String.Internal.append`
+  flag extern `String.hash`
+  flag extern `String.ofByteArray`
+  flag extern `String.ofList`
+  flag extern `String.toByteArray`
+  flag extern `String.utf8ByteSize`
+  flag extern `System.Platform.getNumBits`
+  flag extern `UInt32.ofBitVec`
+  flag extern `UInt32.toBitVec`
+  flag extern `UInt32.toNat`
+  flag extern `UInt64.ofBitVec`
+  flag extern `UInt64.ofNatLT`
+  flag extern `UInt8.ofBitVec`
+  flag extern `UInt8.ofNat`
+  flag extern `USize.ofBitVec`
+  flag extern `USize.ofNat`
+  flag extern `USize.ofNatLT`
+  flag extern `USize.repr`
+  flag extern `USize.toBitVec`
+  flag extern `USize.toNat`
+  flag extern `mixHash`
+  flag extern `panicCore`
+  flag implemented_by `Lean.Name.anonymous`
+  flag implemented_by `Lean.Name.casesOn`
+  flag implemented_by `Lean.Name.hash`
+  flag implemented_by `Lean.Name.num`
+  flag implemented_by `Lean.Name.str`
+  flag implemented_by `Nat.repr`
+  flag unsafe `Lean.Name.anonymous._override`
+  flag unsafe `Lean.Name.casesOn._override`
+  flag unsafe `Lean.Name.hash._override`
+  flag unsafe `Lean.Name.num._override`
+  flag unsafe `Lean.Name.str._override`
+  flag unsafe `lcProof`
+  flag unsafe `unsafeCast`
+  flag unsafe `unsafeCast._proof_1`
+end
 
 constants RendererProfileConstants:
   math 0, 1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 16, 24, 32, 48, 64, 75, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256, 384, 512, 16384, 14, 147, 672, 16237, 65504
 end
 
--- This authoring ledger records open obligations. The proof lane pins each future Quint source, IR and Lean file after verification.
+-- Model-scope obligations are bound to pinned Quint 0.35.0 models and Veil 2.0 / Lean 4.35.0 reachability proofs (L3).
+-- All 62 implementation-scope obligations remain strictly open (role gap); dual-prelude L2 kernels are pinned via x-moonprove.
+
+-- ============================================================================
+-- Pinned Quint 0.35.0 Models, Raw IR, Witnesses, and 25 Single-Fault Mutants (L1)
+-- ============================================================================
+
+quint MaterialAdmission:
+  file "../../../spec/jenevelle_v5/material_admission/material_admission.qnt" sha256 "6ed1aeefe226f1a19b5a3d199681e5ae9cf5f6ab294ddfc31c0daf706e931024"
+  main material_admission
+  version "0.35.0"
+  checks inv_invalid_material_never_activates, inv_material_bytes_are_canonical, inv_binding_matches_full_key, inv_all
+  ir "../../../spec/jenevelle_v5/material_admission/material_admission.ir.json" sha256 "c1eea0a491fbfaa2e28373d8df8cb9cf7839aad89d5bf0550cebba9eaede82a6"
+  proofs "../../../spec/jenevelle_v5/material_admission/material_admission_proofs.lean" sha256 "ae8424e05fbc15e7efa603b2396c264647c4ad78e4b9cba7cf7aee89ca47dd94"
+  witness wit_material_admission
+  mode simulation
+  bounds { max-steps = 40, max-samples = 3000, seed = 7 }
+  mutant "Admit material with unsupported required extension" file "../../../spec/jenevelle_v5/material_admission/mutants/admit_unsupported_extension.qnt" sha256 "29c937435491ed962355d861a425ac9f01118e8a231f79fd6ce02aa8aad90855" expect violates inv_invalid_material_never_activates, inv_all
+  mutant "Pack material slot bytes in input order" file "../../../spec/jenevelle_v5/material_admission/mutants/pack_in_input_order.qnt" sha256 "982a6744ab4ad78f35e96b7f0c69f5a808988491a7f237de074f883ba15e7c8b" expect violates inv_material_bytes_are_canonical, inv_all
+  mutant "Omit device generation from material binding cache key" file "../../../spec/jenevelle_v5/material_admission/mutants/drop_binding_generation.qnt" sha256 "08e2905c96ace7c6794a1ab7dc67867efe734f19adb99e4024a8a4ec5a939978" expect violates inv_binding_matches_full_key, inv_all
+  models inv_invalid_material_never_activates inv_invalid_material_never_activates
+  models inv_material_bytes_are_canonical inv_material_bytes_are_canonical
+  models inv_binding_matches_full_key inv_binding_matches_full_key
+  models inv_all MaterialAdmissionAll
+  conjunction inv_all = inv_invalid_material_never_activates, inv_material_bytes_are_canonical, inv_binding_matches_full_key
+end
+
+quint LightBudget:
+  file "../../../spec/jenevelle_v5/light_budget/light_budget.qnt" sha256 "1da49f0e7632fd797eb996ac867a671f8fa8f190629938ab95cb308bdae154c5"
+  main light_budget
+  version "0.35.0"
+  checks inv_light_selection_is_bounded_and_stable, inv_oversized_shadow_is_refused, inv_shadow_writes_precede_reads, inv_all
+  ir "../../../spec/jenevelle_v5/light_budget/light_budget.ir.json" sha256 "26554c5d7346937ba9a512d998cd7122442b1f9441ade4850c8c4ec226fd37b8"
+  proofs "../../../spec/jenevelle_v5/light_budget/light_budget_proofs.lean" sha256 "d721a34f397ab13aa09024a8d7e186d540a83d15649c0ad42a75d5a107df7407"
+  witness wit_light_budget
+  mode simulation
+  bounds { max-steps = 40, max-samples = 3000, seed = 7 }
+  mutant "Break light selection ties by arrival order" file "../../../spec/jenevelle_v5/light_budget/mutants/break_light_tie_by_arrival.qnt" sha256 "c47fb546add9b3d2263930b5abcbfe39b5b6b8abdb22dfe217872d93f87e1257" expect violates inv_light_selection_is_bounded_and_stable, inv_all
+  mutant "Admit shadow slice allocation one over profile limit" file "../../../spec/jenevelle_v5/light_budget/mutants/accept_one_extra_shadow_slice.qnt" sha256 "f65503fc49a5a616a3a0003fc33db09befd4b9a35bc395f211432bd061da487f" expect violates inv_oversized_shadow_is_refused, inv_all
+  mutant "Schedule shadow receiver read before shadow write pass" file "../../../spec/jenevelle_v5/light_budget/mutants/schedule_shadow_read_before_write.qnt" sha256 "7109af842ff2d0fa8c377dc06050f8fda8fafaa42da061fc2ea99836e54aff69" expect violates inv_shadow_writes_precede_reads, inv_all
+  models inv_light_selection_is_bounded_and_stable inv_light_selection_is_bounded_and_stable
+  models inv_oversized_shadow_is_refused inv_oversized_shadow_is_refused
+  models inv_shadow_writes_precede_reads inv_shadow_writes_precede_reads
+  models inv_all LightBudgetAll
+  conjunction inv_all = inv_light_selection_is_bounded_and_stable, inv_oversized_shadow_is_refused, inv_shadow_writes_precede_reads
+end
+
+quint EnvironmentPublication:
+  file "../../../spec/jenevelle_v5/environment_publication/environment_publication.qnt" sha256 "771a724881fbf3d25dc0512a34dd1658dd0448dd7a7adb3460b912f3902b8758"
+  main environment_publication
+  version "0.35.0"
+  checks inv_active_environment_is_complete, inv_absent_hdr_uses_analytic_environment, inv_oversized_environment_bake_is_refused, inv_all
+  ir "../../../spec/jenevelle_v5/environment_publication/environment_publication.ir.json" sha256 "88bde7d187698a393a1ae8f77cbfa987991d9654e20e8e10ca8f2205da5c2d05"
+  proofs "../../../spec/jenevelle_v5/environment_publication/environment_publication_proofs.lean" sha256 "4611d319b7b77d060830422b0f8ffad3d367c1a68e813e94abb58a7d9fa249c9"
+  witness wit_environment_publication
+  mode simulation
+  bounds { max-steps = 40, max-samples = 3000, seed = 7 }
+  mutant "Activate completed environment bake from stale generation" file "../../../spec/jenevelle_v5/environment_publication/mutants/activate_old_environment_generation.qnt" sha256 "2919342bc376d566a618be999dd436618ad809b830bde2d950935ccb4b2f78aa" expect violates inv_active_environment_is_complete, inv_all
+  mutant "Choose blank environment when no HDR bake is admitted" file "../../../spec/jenevelle_v5/environment_publication/mutants/choose_blank_environment.qnt" sha256 "e2b1a16e1b054bca0addc2b52c7e6cf5e14fd8cc79a40d4f1d54d2b8a5f9bbbc" expect violates inv_absent_hdr_uses_analytic_environment, inv_all
+  mutant "Allocate environment bake exceeding byte budget" file "../../../spec/jenevelle_v5/environment_publication/mutants/allocate_over_budget_environment.qnt" sha256 "47375bcd950d058a0b486e12d797a16316faf3bd4b67d34c3e9171c605f3e20c" expect violates inv_oversized_environment_bake_is_refused, inv_all
+  models inv_active_environment_is_complete inv_active_environment_is_complete
+  models inv_absent_hdr_uses_analytic_environment inv_absent_hdr_uses_analytic_environment
+  models inv_oversized_environment_bake_is_refused inv_oversized_environment_bake_is_refused
+  models inv_all EnvironmentPublicationAll
+  conjunction inv_all = inv_active_environment_is_complete, inv_absent_hdr_uses_analytic_environment, inv_oversized_environment_bake_is_refused
+end
+
+quint PostGraph:
+  file "../../../spec/jenevelle_v5/post_graph/post_graph.qnt" sha256 "4694323e9fff9f086d7dab3f4e25824993f7e6ac18201072b706bd7903e2a774"
+  main post_graph
+  version "0.35.0"
+  checks inv_selected_profile_is_supported, inv_post_reads_final_resolve, inv_graph_refuses_invalid_edges, inv_targets_share_generation, inv_all
+  ir "../../../spec/jenevelle_v5/post_graph/post_graph.ir.json" sha256 "ff730dda404f40d04b75913f55f38cd5b5d5501364e1c82b976fcbaae5e2a4e0"
+  proofs "../../../spec/jenevelle_v5/post_graph/post_graph_proofs.lean" sha256 "68b3fd6b4783ad638a158dbba5d578d1b767f30ad2d057b320113bee505e0d30"
+  witness wit_post_graph
+  mode simulation
+  bounds { max-steps = 40, max-samples = 3000, seed = 7 }
+  mutant "Ignore missing format renderability when selecting HDR profile" file "../../../spec/jenevelle_v5/post_graph/mutants/ignore_format_renderability.qnt" sha256 "23ed0e7bd6e4797c4af967c5ecbb976ecd8502422314483d57c4576b95770ccb" expect violates inv_selected_profile_is_supported, inv_all
+  mutant "Read opaque snapshot resolve instead of final resolve in post" file "../../../spec/jenevelle_v5/post_graph/mutants/use_opaque_resolve_as_final.qnt" sha256 "d14ba606c36b0df8f50f33497e1071d66dca5c1f107395993b488449d4c1fcd2" expect violates inv_post_reads_final_resolve, inv_all
+  mutant "Admit post graph with attachment read-write feedback hazard" file "../../../spec/jenevelle_v5/post_graph/mutants/admit_attachment_feedback.qnt" sha256 "227479284268583a2bbe5437207d391ccd542525f9db67232345c228f112421a" expect violates inv_graph_refuses_invalid_edges, inv_all
+  mutant "Activate late old-size target set after resize" file "../../../spec/jenevelle_v5/post_graph/mutants/activate_stale_target_set.qnt" sha256 "3e84bf56ffdb83fa9e35e14f46dbfab9fd516027710ff7ff796a708395acef3e" expect violates inv_targets_share_generation, inv_all
+  models inv_selected_profile_is_supported inv_selected_profile_is_supported
+  models inv_post_reads_final_resolve inv_post_reads_final_resolve
+  models inv_graph_refuses_invalid_edges inv_graph_refuses_invalid_edges
+  models inv_targets_share_generation inv_targets_share_generation
+  models inv_all PostGraphAll
+  conjunction inv_all = inv_selected_profile_is_supported, inv_post_reads_final_resolve, inv_graph_refuses_invalid_edges, inv_targets_share_generation
+end
+
+quint CapturePair:
+  file "../../../spec/jenevelle_v5/capture_pair/capture_pair.qnt" sha256 "ebd65879958da93149f46d2373208b0a72fd69668ce8b4388f0097ffa6cbe2cf"
+  main capture_pair
+  version "0.35.0"
+  checks inv_compared_capture_has_matching_identity, inv_sealed_tolerance_uses_reference_envelope, inv_all
+  ir "../../../spec/jenevelle_v5/capture_pair/capture_pair.ir.json" sha256 "7d2bcedaba520e158ec93860d94806b12be3397b2956743d7427be3ab8b71fe6"
+  proofs "../../../spec/jenevelle_v5/capture_pair/capture_pair_proofs.lean" sha256 "53c6f952ccae194555443c22461ddb158ed3ec9e783cf277a782b217aaa65ef6"
+  witness wit_capture_pair
+  mode simulation
+  bounds { max-steps = 40, max-samples = 3000, seed = 7 }
+  mutant "Omit color profile from capture pair identity check" file "../../../spec/jenevelle_v5/capture_pair/mutants/omit_capture_color_profile.qnt" sha256 "c2df921ac890f6c94098434e9ab44f273ac0a6f5a35f183f315e4a79cef1f712" expect violates inv_compared_capture_has_matching_identity, inv_all
+  mutant "Seal tolerance profile with missing cross-renderer pair" file "../../../spec/jenevelle_v5/capture_pair/mutants/omit_cross_renderer_pair.qnt" sha256 "4863b253f142db3c4c6cbd046f56c909ea5fced1c74677f9582ebc987406e588" expect violates inv_sealed_tolerance_uses_reference_envelope, inv_all
+  models inv_compared_capture_has_matching_identity inv_compared_capture_has_matching_identity
+  models inv_sealed_tolerance_uses_reference_envelope inv_sealed_tolerance_uses_reference_envelope
+  models inv_all CapturePairAll
+  conjunction inv_all = inv_compared_capture_has_matching_identity, inv_sealed_tolerance_uses_reference_envelope
+end
+
+quint GpuLifecycle:
+  file "../../../spec/jenevelle_v5/gpu_lifecycle/gpu_lifecycle.qnt" sha256 "629363de45121549557a06c9f3c9100fcbc6937da5ba2fd7695f1aab39f009aa"
+  main gpu_lifecycle
+  version "0.35.0"
+  checks inv_recovery_preserves_snapshot, inv_submitted_handles_are_current, inv_startup_fallback_replaces_bound_canvas, inv_all
+  ir "../../../spec/jenevelle_v5/gpu_lifecycle/gpu_lifecycle.ir.json" sha256 "19d0f8220913786950ae03ed67056c88d78a590e62f57bd4b055b9331ec68f87"
+  proofs "../../../spec/jenevelle_v5/gpu_lifecycle/gpu_lifecycle_proofs.lean" sha256 "10874b00583fd90cbd6eedbd820df26e452b496261cac0bff5cee932ee2dc462"
+  witness wit_gpu_lifecycle
+  mode simulation
+  bounds { max-steps = 40, max-samples = 3000, seed = 7 }
+  mutant "Reset active clip during WebGL2 recovery after native loss" file "../../../spec/jenevelle_v5/gpu_lifecycle/mutants/reset_clip_during_recovery.qnt" sha256 "a67e69e58c4cdba2442a0393a66ee51519c3c913669f8d8bacf14d2f481ecce4" expect violates inv_recovery_preserves_snapshot, inv_all
+  mutant "Submit callback handle carrying retired device generation" file "../../../spec/jenevelle_v5/gpu_lifecycle/mutants/submit_retired_generation.qnt" sha256 "eb159df1fb7933e5107b27b501ed3c16758e8609f5e0636f89d0edcf323bed14" expect violates inv_submitted_handles_are_current, inv_all
+  mutant "Reuse bound WebGPU canvas for startup WebGL2 fallback" file "../../../spec/jenevelle_v5/gpu_lifecycle/mutants/reuse_webgpu_canvas_at_startup.qnt" sha256 "124660030f214b718bb67264fcbc672e40b7d823d1ad435ffb6e379048fc9165" expect violates inv_startup_fallback_replaces_bound_canvas, inv_all
+  models inv_recovery_preserves_snapshot inv_recovery_preserves_snapshot
+  models inv_submitted_handles_are_current inv_submitted_handles_are_current
+  models inv_startup_fallback_replaces_bound_canvas inv_startup_fallback_replaces_bound_canvas
+  models inv_all GpuLifecycleAll
+  conjunction inv_all = inv_recovery_preserves_snapshot, inv_submitted_handles_are_current, inv_startup_fallback_replaces_bound_canvas
+end
+
+quint CloudEvidence:
+  file "../../../spec/jenevelle_v5/cloud_evidence/cloud_evidence.qnt" sha256 "a534d6465244bac6394e91aaa4d41d85e9bd1144b43ac7bf93849131257b50dc"
+  main cloud_evidence
+  version "0.35.0"
+  checks inv_hardware_claim_has_observed_facts, inv_no_eligible_run_has_inconclusive_verdict, inv_invalid_credentials_block_unstarted_rows, inv_cloud_class_matches_observed_renderer, inv_terminal_matrix_keeps_all_cases, inv_all
+  ir "../../../spec/jenevelle_v5/cloud_evidence/cloud_evidence.ir.json" sha256 "922d78543c24c0c4a269ca8bb63aee0b846b6ddc5ba2e7050929d21dadc633d1"
+  proofs "../../../spec/jenevelle_v5/cloud_evidence/cloud_evidence_proofs.lean" sha256 "541b3152ca73cfbb5471526590bc421c8d53d9ca6f5d0e78aaf5aa186244e0f3"
+  witness wit_cloud_evidence
+  mode simulation
+  bounds { max-steps = 40, max-samples = 3000, seed = 7 }
+  mutant "Classify hardware WebGPU without corroborated graphics record" file "../../../spec/jenevelle_v5/cloud_evidence/mutants/accept_hardware_without_graphics_record.qnt" sha256 "4fff7a8e6d30d59342cbb6affcce065fb88c86b9de5e27d4448a6ffb5e01b5ea" expect violates inv_hardware_claim_has_observed_facts, inv_all
+  mutant "Promote software-only host attempt to native hardware result" file "../../../spec/jenevelle_v5/cloud_evidence/mutants/promote_software_to_native_pass.qnt" sha256 "acdb8cf772fde89715f55d20eedb208632ac38b8ddff064b6c9ef54cd0fa31fc" expect violates inv_no_eligible_run_has_inconclusive_verdict, inv_all
+  mutant "Request cloud session despite missing credential env" file "../../../spec/jenevelle_v5/cloud_evidence/mutants/request_session_without_credentials.qnt" sha256 "06d8cbd31821ba682549aef679aec1d6ef385989fb1eedc8da653c0b03ef203e" expect violates inv_invalid_credentials_block_unstarted_rows, inv_all
+  mutant "Classify cloud row from requested GPU mode instead of observed renderer" file "../../../spec/jenevelle_v5/cloud_evidence/mutants/classify_from_requested_gpu.qnt" sha256 "7482aa772a695bcdb9ce9769873855fa482c435ecc7a5715f5f95ac97f4366e8" expect violates inv_cloud_class_matches_observed_renderer, inv_all
+  mutant "Drop timed-out row at cloud matrix completion" file "../../../spec/jenevelle_v5/cloud_evidence/mutants/drop_timed_out_matrix_row.qnt" sha256 "b76fa2a3567d6936108fd161b27cfad29f0acbfaedfd8b31e889d9534fb8ebc9" expect violates inv_terminal_matrix_keeps_all_cases, inv_all
+  models inv_hardware_claim_has_observed_facts inv_hardware_claim_has_observed_facts
+  models inv_no_eligible_run_has_inconclusive_verdict inv_no_eligible_run_has_inconclusive_verdict
+  models inv_invalid_credentials_block_unstarted_rows inv_invalid_credentials_block_unstarted_rows
+  models inv_cloud_class_matches_observed_renderer inv_cloud_class_matches_observed_renderer
+  models inv_terminal_matrix_keeps_all_cases inv_terminal_matrix_keeps_all_cases
+  models inv_all CloudEvidenceAll
+  conjunction inv_all = inv_hardware_claim_has_observed_facts, inv_no_eligible_run_has_inconclusive_verdict, inv_invalid_credentials_block_unstarted_rows, inv_cloud_class_matches_observed_renderer, inv_terminal_matrix_keeps_all_cases
+end
+
+quint ProgressiveStartup:
+  file "../../../spec/jenevelle_v5/progressive_startup/progressive_startup.qnt" sha256 "f7cf007f82c52052272c91712795a07474ceb393eeb41ab0eaf7765d29c71d04"
+  main progressive_startup
+  version "0.35.0"
+  checks inv_gpu_work_follows_hydration, inv_all
+  ir "../../../spec/jenevelle_v5/progressive_startup/progressive_startup.ir.json" sha256 "548bfa9c41c2c2c1d3eca596f679f74af3136f3293802edfba116ab7c2a44edc"
+  proofs "../../../spec/jenevelle_v5/progressive_startup/progressive_startup_proofs.lean" sha256 "1f385df1a941f23fb21a1daa109e02d10879d8e930f05f51984135267ca284f1"
+  witness wit_progressive_startup
+  mode simulation
+  bounds { max-steps = 40, max-samples = 3000, seed = 7 }
+  mutant "Trigger deferred shader fetch before control hydration" file "../../../spec/jenevelle_v5/progressive_startup/mutants/fetch_shader_before_hydration.qnt" sha256 "66e974194b0ea96cb6f3d0a0c6f6c1d4c969e9359a3ba111bb7677a2dc410c07" expect violates inv_gpu_work_follows_hydration, inv_all
+  models inv_gpu_work_follows_hydration inv_gpu_work_follows_hydration
+end
+
+quint EvidenceGate:
+  file "../../../spec/jenevelle_v5/evidence_gate/evidence_gate.qnt" sha256 "284e1986dae9dd57b998b1ffbd89988b85a528e0a62ef3c15288c28995a110c3"
+  main evidence_gate
+  version "0.35.0"
+  checks inv_evidence_scope_is_preserved, inv_all
+  ir "../../../spec/jenevelle_v5/evidence_gate/evidence_gate.ir.json" sha256 "22e1acc13df3a3b1bfebe4474eddebd9e5580f440c60d559ca8b2c3ba0801d0d"
+  proofs "../../../spec/jenevelle_v5/evidence_gate/evidence_gate_proofs.lean" sha256 "7fc9c52ca7bd70d642a3f4dd9824bfd7622fc2406111b1be72be2aea1c84da97"
+  witness wit_evidence_gate
+  mode simulation
+  bounds { max-steps = 40, max-samples = 3000, seed = 7 }
+  mutant "Promote model-scope receipt to close implementation obligation" file "../../../spec/jenevelle_v5/evidence_gate/mutants/promote_model_receipt_to_implementation.qnt" sha256 "8c777549f150ca2c26309e909c932fb107906c52fac00142c455607533922124" expect violates inv_evidence_scope_is_preserved, inv_all
+  models inv_evidence_scope_is_preserved inv_evidence_scope_is_preserved
+end
 
 requirement SWB5_001 "Metallic roughness material":
   status open
@@ -126,9 +395,12 @@ requirement SWB5_011 "Canonical material bytes":
   role gap
   owner "N02"
   trace "specs/pbr-materials-and-extensions/spec.md#requirement-swb5-011-canonical-material-bytes"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "align_up_checked"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "checked_record_offset"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::align_up_checked"
   THE `v5_shader` SHALL PROVE "When a validated material is compiled, the Jenevelle material packer shall emit the canonical binary material layout."
-  note "Planned model invariant material_admission.inv_material_bytes_are_canonical covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::align_up_checked, v5_proofs::checked_record_offset. The implementation row remains open."
+  note "Model invariant material_admission.inv_material_bytes_are_canonical covers the abstract transition property; L2 kernels v5_proofs::align_up_checked and v5_proofs::checked_record_offset are dual-prelude proved. The implementation row remains open."
   covers "555c880b-79b8-483f-b323-aee47528af13" digest "sha256-ears-utf8-v1:0ba47f545528cc115b8796847b0c87d8c2b148c1541a2c069c380d6fe2421034"
 end
 
@@ -173,9 +445,12 @@ requirement SWB5_023 "Bounded light selection":
   role gap
   owner "N03"
   trace "specs/lighting-and-shadow-maps/spec.md#requirement-swb5-023-bounded-light-selection"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "owns_disjoint_slice"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "fits_byte_budget"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::owns_disjoint_slice"
   THE `v5_lighting` SHALL PROVE "When the light planner receives a list above the active resource limit, the Jenevelle light planner shall select the deterministic bounded light list."
-  note "Planned model invariant light_budget.inv_light_selection_is_bounded_and_stable covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::owns_disjoint_slice, v5_proofs::fits_byte_budget. The implementation row remains open."
+  note "Model invariant light_budget.inv_light_selection_is_bounded_and_stable covers the abstract transition property; L2 kernels v5_proofs::owns_disjoint_slice and v5_proofs::fits_byte_budget are dual-prelude proved. The implementation row remains open."
   covers "0fc282ab-0ec0-47b9-a5a8-5870629c0047" digest "sha256-ears-utf8-v1:61c1204e85ab970b3f5e6c81c1b2a0b18c9db1b766a79c931355bdfdf22e416a"
 end
 
@@ -219,9 +494,11 @@ requirement SWB5_027 "Shadow resource capability gate":
   role gap
   owner "N03"
   trace "specs/lighting-and-shadow-maps/spec.md#requirement-swb5-027-shadow-resource-capability-gate"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "owns_disjoint_slice"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::owns_disjoint_slice"
   THE `v5_lighting` SHALL REFUSE "If a shadow allocation exceeds the active backend resource profile, then the Jenevelle shadow planner shall refuse that shadow allocation."
-  note "Planned model invariant light_budget.inv_oversized_shadow_is_refused covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::owns_disjoint_slice. The implementation row remains open."
+  note "Model invariant light_budget.inv_oversized_shadow_is_refused covers the abstract transition property; L2 kernel v5_proofs::owns_disjoint_slice is dual-prelude proved. The implementation row remains open."
   covers "8b34b821-04dd-4dd8-a4f0-a052d54e4ca9" digest "sha256-ears-utf8-v1:499af04a47f710e0856da97db59ea06c54a87eded9807b03f747a29ca9066508"
 end
 
@@ -232,9 +509,11 @@ requirement SWB5_028 "Shadow pass order":
   role gap
   owner "N03"
   trace "specs/lighting-and-shadow-maps/spec.md#requirement-swb5-028-shadow-pass-order"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "owns_disjoint_slice"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::owns_disjoint_slice"
   THE `v5_lighting` SHALL PROVE "When the shadow planner schedules a frame, the Jenevelle pass planner shall emit shadow passes in stable dependency order."
-  note "Planned model invariant light_budget.inv_shadow_writes_precede_reads covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::owns_disjoint_slice. The implementation row remains open."
+  note "Model invariant light_budget.inv_shadow_writes_precede_reads covers the abstract transition property; L2 kernel v5_proofs::owns_disjoint_slice is dual-prelude proved. The implementation row remains open."
   covers "d4d71e88-906f-4b2e-890b-b90b5a25419c" digest "sha256-ears-utf8-v1:623d682d8f916034daa8ad3917424885867590b563def2b2b137328f02c083eb"
 end
 
@@ -300,9 +579,11 @@ requirement SWB5_045 "Environment generation identity":
   role gap
   owner "N04"
   trace "specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-045-environment-generation-identity"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "generation_equal"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::generation_equal"
   THE `v5_ibl` SHALL PROVE "When an environment bake completes, the Jenevelle environment cache shall publish one complete bake matching the active generation identity."
-  note "Planned model invariant environment_publication.inv_active_environment_is_complete covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::generation_equal. The implementation row remains open."
+  note "Model invariant environment_publication.inv_active_environment_is_complete covers the abstract transition property; L2 kernel v5_proofs::generation_equal is dual-prelude proved. The implementation row remains open."
   covers "93a57551-ca41-4d4e-a607-fed460ad535f" digest "sha256-ears-utf8-v1:2855fb2b485f7dafb0216727c2b9e67a1b730b6511d0e5b60a81c254f47545c4"
 end
 
@@ -325,9 +606,11 @@ requirement SWB5_047 "Environment resource admission":
   role gap
   owner "N04"
   trace "specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-047-environment-resource-admission"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "fits_byte_budget"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::fits_byte_budget"
   THE `v5_ibl` SHALL REFUSE "If an environment bake exceeds the profiled memory budget, then the Jenevelle IBL planner shall refuse the bake request."
-  note "Planned model invariant environment_publication.inv_oversized_environment_bake_is_refused covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::fits_byte_budget. The implementation row remains open."
+  note "Model invariant environment_publication.inv_oversized_environment_bake_is_refused covers the abstract transition property; L2 kernel v5_proofs::fits_byte_budget is dual-prelude proved. The implementation row remains open."
   covers "14194749-5ee8-4685-9f52-e37e60d64b4b" digest "sha256-ears-utf8-v1:0b81a2af86ec62f43d0c922b591867ef9861e40e55642a7317cf2f074956231f"
 end
 
@@ -349,9 +632,11 @@ requirement SWB5_061 "HDR target capability admission":
   role gap
   owner "N05"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-061-hdr-target-capability-admission"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "graph_admissible"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::graph_admissible"
   THE `v5_postfx` SHALL PROVE "When a render backend is selected, the Jenevelle post planner shall select a render target profile supported by the observed format capabilities."
-  note "Planned model invariant post_graph.inv_selected_profile_is_supported covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::graph_admissible. The implementation row remains open."
+  note "Model invariant post_graph.inv_selected_profile_is_supported covers the abstract transition property; L2 kernel v5_proofs::graph_admissible is dual-prelude proved. The implementation row remains open."
   covers "e3ece1fa-4fbb-4447-ae54-a7d1e0df5ec2" digest "sha256-ears-utf8-v1:8519d260e3cd23a70beb1a94aa70ac716f1166fb607d78883778c3c9c8285c2e"
 end
 
@@ -362,9 +647,11 @@ requirement SWB5_062 "MSAA resolve order":
   role gap
   owner "N05"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-062-msaa-resolve-order"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "graph_admissible"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::graph_admissible"
   THE `v5_postfx` SHALL PROVE "While HDR multisampling is enabled, the Jenevelle post planner shall resolve the multisampled color before post sampling."
-  note "Planned model invariant post_graph.inv_post_reads_final_resolve covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::graph_admissible. The implementation row remains open."
+  note "Model invariant post_graph.inv_post_reads_final_resolve covers the abstract transition property; L2 kernel v5_proofs::graph_admissible is dual-prelude proved. The implementation row remains open."
   covers "4d5d603d-b706-4c77-a334-d566c866dc55" digest "sha256-ears-utf8-v1:56114714c910f0e8d586047134f37ca5b68812b40a5cebcad25205ccb8f15bfe"
 end
 
@@ -375,9 +662,11 @@ requirement SWB5_063 "Post graph resource hazards":
   role gap
   owner "N05"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-063-post-graph-resource-hazards"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "graph_admissible"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::graph_admissible"
   THE `v5_postfx` SHALL REFUSE "If a post graph contains an unresolved edge or a resource feedback hazard, then the Jenevelle post planner shall refuse the graph."
-  note "Planned model invariant post_graph.inv_graph_refuses_invalid_edges covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::graph_admissible. The implementation row remains open."
+  note "Model invariant post_graph.inv_graph_refuses_invalid_edges covers the abstract transition property; L2 kernel v5_proofs::graph_admissible is dual-prelude proved. The implementation row remains open."
   covers "65fb289c-b333-4f33-8af2-a5c05282578c" digest "sha256-ears-utf8-v1:316580726caeb6cce8941d4c0165fa6881d98b77b1daee2d20a547767ba0fafd"
 end
 
@@ -432,9 +721,11 @@ requirement SWB5_068 "Shaded capture pairing":
   role gap
   owner "N06"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-068-shaded-capture-pairing"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "capture_identity_equal"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::capture_identity_equal"
   THE `v5_lookdev` SHALL REFUSE "If two shaded captures differ in the declared capture identity, then the Jenevelle lookdev comparator shall refuse the pair."
-  note "Planned model invariant capture_pair.inv_compared_capture_has_matching_identity covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::capture_identity_equal. The implementation row remains open."
+  note "Model invariant capture_pair.inv_compared_capture_has_matching_identity covers the abstract transition property; L2 kernel v5_proofs::capture_identity_equal is dual-prelude proved. The implementation row remains open."
   covers "c2f29ea5-f20b-49d0-bdd7-1992abeabdd1" digest "sha256-ears-utf8-v1:7c4b9090a4ad247e1d41eb785e3c422d29521031a65a4d7c6fdd35e672b8cd6a"
 end
 
@@ -479,9 +770,12 @@ requirement SWB5_072 "Post frame target lifecycle":
   role gap
   owner "N05"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-072-post-frame-target-lifecycle"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "graph_admissible"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "generation_equal"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::generation_equal"
   THE `v5_postfx` SHALL PROVE "When the post graph changes size or device generation, the Jenevelle target pool shall publish a complete generation-compatible target set."
-  note "Planned model invariant post_graph.inv_targets_share_generation covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::graph_admissible, v5_proofs::generation_equal. The implementation row remains open."
+  note "Model invariant post_graph.inv_targets_share_generation covers the abstract transition property; L2 kernels v5_proofs::graph_admissible and v5_proofs::generation_equal are dual-prelude proved. The implementation row remains open."
   covers "dab29f66-e057-40ba-8f08-b07f315de0d7" digest "sha256-ears-utf8-v1:42571bc13f9f48b1a521487cdf9d3d1e1530b80bdd3d0b4dc824ee2c255007ba"
 end
 
@@ -527,9 +821,11 @@ requirement SWB5_084 "Stale GPU resource refusal":
   role gap
   owner "N07"
   trace "specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-084-stale-gpu-resource-refusal"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "generation_equal"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::generation_equal"
   THE `v5_webgpu_hw` SHALL REFUSE "If a GPU resource belongs to an inactive device generation, then the Jenevelle submitter shall reject that resource."
-  note "Planned model invariant gpu_lifecycle.inv_submitted_handles_are_current covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::generation_equal. The implementation row remains open."
+  note "Model invariant gpu_lifecycle.inv_submitted_handles_are_current covers the abstract transition property; L2 kernel v5_proofs::generation_equal is dual-prelude proved. The implementation row remains open."
   covers "b70bdad9-479f-4664-9e9b-bfdbeb5b6239" digest "sha256-ears-utf8-v1:3569a9172805e293f0f2386b8a03a1143f2b3a7703291164bd50f0329fc01546"
 end
 
@@ -655,8 +951,12 @@ requirement SWB5_121 "Renderer ABI layout compatibility":
   role gap
   owner "N02"
   trace "specs/render-contracts-and-release/spec.md#requirement-swb5-121-renderer-abi-layout-compatibility"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "align_up_checked"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "checked_record_offset"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::checked_record_offset"
   THE `v5_shader` SHALL ACCEPT "When a shader variant is linked, the Jenevelle renderer shall admit only the profiled ABI layout."
-  note "Planned L2 kernels: v5_proofs::align_up_checked, v5_proofs::checked_record_offset. The implementation row remains open."
+  note "L2 kernels v5_proofs::align_up_checked and v5_proofs::checked_record_offset are dual-prelude proved. The implementation row remains open."
   covers "af615388-3f07-4fe1-97a6-93baa6190f25" digest "sha256-ears-utf8-v1:4e1702baf7d0802e4d7a98e4fe8b0c0654122406042a6d4ab2b381b6ac927cef"
 end
 
@@ -723,312 +1023,479 @@ requirement SWB5_127 "Evidence tier and receipt gate":
   role gap
   owner "N10"
   trace "specs/render-contracts-and-release/spec.md#requirement-swb5-127-evidence-tier-and-receipt-gate"
+  code_pin "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt" sha256 "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19" symbol "can_attach_evidence"
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt::can_attach_evidence"
   THE `tools/jenevelle-v5-qa/integration` SHALL PROVE "When a v5 gate settles, the Jenevelle release verifier shall record the audited evidence tier and exact verdict for the candidate tree."
-  note "Planned model invariant evidence_gate.inv_evidence_scope_is_preserved covers this transition or state property."
-  note "Planned L2 kernels: v5_proofs::can_attach_evidence. The implementation row remains open."
+  note "Model invariant evidence_gate.inv_evidence_scope_is_preserved covers the abstract transition property; L2 kernel v5_proofs::can_attach_evidence is dual-prelude proved. The implementation row remains open."
   covers "12940cd1-0825-44f0-833a-53777f6b73c9" digest "sha256-ears-utf8-v1:c77950a63bd15470d34cf2d1ff85741d21eb7848be612b236791be0d8ab5f6f0"
 end
 
 requirement inv_invalid_material_never_activates:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/pbr-materials-and-extensions/spec.md#requirement-swb5-010-malformed-material-refusal"
-  THE `material_admission.inv_invalid_material_never_activates` SHALL PROVE "An attempt with a malformed field or unsupported required extension is refused and leaves the active material unchanged."
-  note "Planned Quint module material_admission and Veil reachability proof. Single-fault control: admit_unsupported_extension.qnt."
+  THE `inv_invalid_material_never_activates` SHALL PROVE `holds% inv_invalid_material_never_activates`
+  proof veil `material_admission.inv_invalid_material_never_activates_holds` from quint MaterialAdmission invariant inv_invalid_material_never_activates
+  x-evidence.witness "wit_material_admission"
+  x-evidence.drop "../../../spec/jenevelle_v5/material_admission/mutants/admit_unsupported_extension.qnt"
+  note "Veil 2.0 reachability proof on quint MaterialAdmission. Single-fault control: admit_unsupported_extension.qnt."
   covers "bd165124-73b7-4ea2-8478-4b4aa5a6a310" digest "sha256-ears-utf8-v1:aad0fc7dfdbc975a50feb86b144b24284b1364030013023b898564788b254de1"
 end
 
 requirement inv_material_bytes_are_canonical:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/pbr-materials-and-extensions/spec.md#requirement-swb5-011-canonical-material-bytes"
-  THE `material_admission.inv_material_bytes_are_canonical` SHALL PROVE "Equivalent normalized logical materials yield the same ordered slot bytes and zero reserved bytes in the model encoder."
-  note "Planned Quint module material_admission and Veil reachability proof. Single-fault control: pack_in_input_order.qnt."
+  THE `inv_material_bytes_are_canonical` SHALL PROVE `holds% inv_material_bytes_are_canonical`
+  proof veil `material_admission.inv_material_bytes_are_canonical_holds` from quint MaterialAdmission invariant inv_material_bytes_are_canonical
+  x-evidence.witness "wit_material_admission"
+  x-evidence.drop "../../../spec/jenevelle_v5/material_admission/mutants/pack_in_input_order.qnt"
+  note "Veil 2.0 reachability proof on quint MaterialAdmission. Single-fault control: pack_in_input_order.qnt."
   covers "555c880b-79b8-483f-b323-aee47528af13" digest "sha256-ears-utf8-v1:0ba47f545528cc115b8796847b0c87d8c2b148c1541a2c069c380d6fe2421034"
 end
 
 requirement inv_binding_matches_full_key:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/pbr-materials-and-extensions/spec.md#requirement-swb5-012-material-binding-cache-identity"
-  THE `material_admission.inv_binding_matches_full_key` SHALL PROVE "A returned binding matches the request's variant, ABI, texture, sampler, transfer function, profile, backend and device generation."
-  note "Planned Quint module material_admission and Veil reachability proof. Single-fault control: drop_binding_generation.qnt."
+  THE `inv_binding_matches_full_key` SHALL PROVE `holds% inv_binding_matches_full_key`
+  proof veil `material_admission.inv_binding_matches_full_key_holds` from quint MaterialAdmission invariant inv_binding_matches_full_key
+  x-evidence.witness "wit_material_admission"
+  x-evidence.drop "../../../spec/jenevelle_v5/material_admission/mutants/drop_binding_generation.qnt"
+  note "Veil 2.0 reachability proof on quint MaterialAdmission. Single-fault control: drop_binding_generation.qnt."
   covers "e8cf6003-e3c9-4bec-b040-6a248f370b40" digest "sha256-ears-utf8-v1:fe6ca1a35a53113250dcda4c67511cb02fd00ba24a712b87cd4eb550efe9650d"
 end
 
 requirement inv_light_selection_is_bounded_and_stable:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/lighting-and-shadow-maps/spec.md#requirement-swb5-023-bounded-light-selection"
-  THE `light_budget.inv_light_selection_is_bounded_and_stable` SHALL PROVE "An oversized visible list selects the canonical capacity-bounded prefix under priority, quantized importance and stable ID."
-  note "Planned Quint module light_budget and Veil reachability proof. Single-fault control: break_light_tie_by_arrival.qnt."
+  THE `inv_light_selection_is_bounded_and_stable` SHALL PROVE `holds% inv_light_selection_is_bounded_and_stable`
+  proof veil `light_budget.inv_light_selection_is_bounded_and_stable_holds` from quint LightBudget invariant inv_light_selection_is_bounded_and_stable
+  x-evidence.witness "wit_light_budget"
+  x-evidence.drop "../../../spec/jenevelle_v5/light_budget/mutants/break_light_tie_by_arrival.qnt"
+  note "Veil 2.0 reachability proof on quint LightBudget. Single-fault control: break_light_tie_by_arrival.qnt."
   covers "0fc282ab-0ec0-47b9-a5a8-5870629c0047" digest "sha256-ears-utf8-v1:61c1204e85ab970b3f5e6c81c1b2a0b18c9db1b766a79c931355bdfdf22e416a"
 end
 
 requirement inv_oversized_shadow_is_refused:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/lighting-and-shadow-maps/spec.md#requirement-swb5-027-shadow-resource-capability-gate"
-  THE `light_budget.inv_oversized_shadow_is_refused` SHALL PROVE "An allocation beyond the profile limits cannot activate a shadow slice or change the admitted lighting plan."
-  note "Planned Quint module light_budget and Veil reachability proof. Single-fault control: accept_one_extra_shadow_slice.qnt."
+  THE `inv_oversized_shadow_is_refused` SHALL PROVE `holds% inv_oversized_shadow_is_refused`
+  proof veil `light_budget.inv_oversized_shadow_is_refused_holds` from quint LightBudget invariant inv_oversized_shadow_is_refused
+  x-evidence.witness "wit_light_budget"
+  x-evidence.drop "../../../spec/jenevelle_v5/light_budget/mutants/accept_one_extra_shadow_slice.qnt"
+  note "Veil 2.0 reachability proof on quint LightBudget. Single-fault control: accept_one_extra_shadow_slice.qnt."
   covers "8b34b821-04dd-4dd8-a4f0-a052d54e4ca9" digest "sha256-ears-utf8-v1:499af04a47f710e0856da97db59ea06c54a87eded9807b03f747a29ca9066508"
 end
 
 requirement inv_shadow_writes_precede_reads:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/lighting-and-shadow-maps/spec.md#requirement-swb5-028-shadow-pass-order"
-  THE `light_budget.inv_shadow_writes_precede_reads` SHALL PROVE "The emitted order respects the shadow producer-consumer edges and stable light, cascade and face keys among eligible passes."
-  note "Planned Quint module light_budget and Veil reachability proof. Single-fault control: schedule_shadow_read_before_write.qnt."
+  THE `inv_shadow_writes_precede_reads` SHALL PROVE `holds% inv_shadow_writes_precede_reads`
+  proof veil `light_budget.inv_shadow_writes_precede_reads_holds` from quint LightBudget invariant inv_shadow_writes_precede_reads
+  x-evidence.witness "wit_light_budget"
+  x-evidence.drop "../../../spec/jenevelle_v5/light_budget/mutants/schedule_shadow_read_before_write.qnt"
+  note "Veil 2.0 reachability proof on quint LightBudget. Single-fault control: schedule_shadow_read_before_write.qnt."
   covers "d4d71e88-906f-4b2e-890b-b90b5a25419c" digest "sha256-ears-utf8-v1:623d682d8f916034daa8ad3917424885867590b563def2b2b137328f02c083eb"
 end
 
 requirement inv_active_environment_is_complete:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-045-environment-generation-identity"
-  THE `environment_publication.inv_active_environment_is_complete` SHALL PROVE "An activated baked environment matches the full current generation key and contains all the verified faces, mips and LUT."
-  note "Planned Quint module environment_publication and Veil reachability proof. Single-fault control: activate_old_environment_generation.qnt."
+  THE `inv_active_environment_is_complete` SHALL PROVE `holds% inv_active_environment_is_complete`
+  proof veil `environment_publication.inv_active_environment_is_complete_holds` from quint EnvironmentPublication invariant inv_active_environment_is_complete
+  x-evidence.witness "wit_environment_publication"
+  x-evidence.drop "../../../spec/jenevelle_v5/environment_publication/mutants/activate_old_environment_generation.qnt"
+  note "Veil 2.0 reachability proof on quint EnvironmentPublication. Single-fault control: activate_old_environment_generation.qnt."
   covers "93a57551-ca41-4d4e-a607-fed460ad535f" digest "sha256-ears-utf8-v1:2855fb2b485f7dafb0216727c2b9e67a1b730b6511d0e5b60a81c254f47545c4"
 end
 
 requirement inv_absent_hdr_uses_analytic_environment:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-046-analytic-environment-fallback"
-  THE `environment_publication.inv_absent_hdr_uses_analytic_environment` SHALL PROVE "A settled environment selection without an admitted HDR bake uses the analytic hemisphere profile."
-  note "Planned Quint module environment_publication and Veil reachability proof. Single-fault control: choose_blank_environment.qnt."
+  THE `inv_absent_hdr_uses_analytic_environment` SHALL PROVE `holds% inv_absent_hdr_uses_analytic_environment`
+  proof veil `environment_publication.inv_absent_hdr_uses_analytic_environment_holds` from quint EnvironmentPublication invariant inv_absent_hdr_uses_analytic_environment
+  x-evidence.witness "wit_environment_publication"
+  x-evidence.drop "../../../spec/jenevelle_v5/environment_publication/mutants/choose_blank_environment.qnt"
+  note "Veil 2.0 reachability proof on quint EnvironmentPublication. Single-fault control: choose_blank_environment.qnt."
   covers "eb0bec78-ea35-4adf-91f7-dc48b79ba61c" digest "sha256-ears-utf8-v1:168544f930620e282feb75519178098a63c9eb9e073e33fe4dd5ab807e9115dd"
 end
 
 requirement inv_oversized_environment_bake_is_refused:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-047-environment-resource-admission"
-  THE `environment_publication.inv_oversized_environment_bake_is_refused` SHALL PROVE "A request above its byte limit is refused before allocating a bake and leaves the active binding unchanged."
-  note "Planned Quint module environment_publication and Veil reachability proof. Single-fault control: allocate_over_budget_environment.qnt."
+  THE `inv_oversized_environment_bake_is_refused` SHALL PROVE `holds% inv_oversized_environment_bake_is_refused`
+  proof veil `environment_publication.inv_oversized_environment_bake_is_refused_holds` from quint EnvironmentPublication invariant inv_oversized_environment_bake_is_refused
+  x-evidence.witness "wit_environment_publication"
+  x-evidence.drop "../../../spec/jenevelle_v5/environment_publication/mutants/allocate_over_budget_environment.qnt"
+  note "Veil 2.0 reachability proof on quint EnvironmentPublication. Single-fault control: allocate_over_budget_environment.qnt."
   covers "14194749-5ee8-4685-9f52-e37e60d64b4b" digest "sha256-ears-utf8-v1:0b81a2af86ec62f43d0c922b591867ef9861e40e55642a7317cf2f074956231f"
 end
 
 requirement inv_selected_profile_is_supported:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-061-hdr-target-capability-admission"
-  THE `post_graph.inv_selected_profile_is_supported` SHALL PROVE "An active HDR target profile uses the admitted format, sampling, resolve and framebuffer capabilities or selects the declared degraded profile."
-  note "Planned Quint module post_graph and Veil reachability proof. Single-fault control: ignore_format_renderability.qnt."
+  THE `inv_selected_profile_is_supported` SHALL PROVE `holds% inv_selected_profile_is_supported`
+  proof veil `post_graph.inv_selected_profile_is_supported_holds` from quint PostGraph invariant inv_selected_profile_is_supported
+  x-evidence.witness "wit_post_graph"
+  x-evidence.drop "../../../spec/jenevelle_v5/post_graph/mutants/ignore_format_renderability.qnt"
+  note "Veil 2.0 reachability proof on quint PostGraph. Single-fault control: ignore_format_renderability.qnt."
   covers "e3ece1fa-4fbb-4447-ae54-a7d1e0df5ec2" digest "sha256-ears-utf8-v1:8519d260e3cd23a70beb1a94aa70ac716f1166fb607d78883778c3c9c8285c2e"
 end
 
 requirement inv_post_reads_final_resolve:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-062-msaa-resolve-order"
-  THE `post_graph.inv_post_reads_final_resolve` SHALL PROVE "With MSAA enabled, foreground draws keep the opaque multisample depth and every post color read follows the final resolve. The SSAO inputs come from the single-sample replay."
-  note "Planned Quint module post_graph and Veil reachability proof. Single-fault control: use_opaque_resolve_as_final.qnt."
+  THE `inv_post_reads_final_resolve` SHALL PROVE `holds% inv_post_reads_final_resolve`
+  proof veil `post_graph.inv_post_reads_final_resolve_holds` from quint PostGraph invariant inv_post_reads_final_resolve
+  x-evidence.witness "wit_post_graph"
+  x-evidence.drop "../../../spec/jenevelle_v5/post_graph/mutants/use_opaque_resolve_as_final.qnt"
+  note "Veil 2.0 reachability proof on quint PostGraph. Single-fault control: use_opaque_resolve_as_final.qnt."
   covers "4d5d603d-b706-4c77-a334-d566c866dc55" digest "sha256-ears-utf8-v1:56114714c910f0e8d586047134f37ca5b68812b40a5cebcad25205ccb8f15bfe"
 end
 
 requirement inv_graph_refuses_invalid_edges:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-063-post-graph-resource-hazards"
-  THE `post_graph.inv_graph_refuses_invalid_edges` SHALL PROVE "A graph with an unresolved read, cyclic dependency or pass read/write feedback is refused without replacing the active graph."
-  note "Planned Quint module post_graph and Veil reachability proof. Single-fault control: admit_attachment_feedback.qnt."
+  THE `inv_graph_refuses_invalid_edges` SHALL PROVE `holds% inv_graph_refuses_invalid_edges`
+  proof veil `post_graph.inv_graph_refuses_invalid_edges_holds` from quint PostGraph invariant inv_graph_refuses_invalid_edges
+  x-evidence.witness "wit_post_graph"
+  x-evidence.drop "../../../spec/jenevelle_v5/post_graph/mutants/admit_attachment_feedback.qnt"
+  note "Veil 2.0 reachability proof on quint PostGraph. Single-fault control: admit_attachment_feedback.qnt."
   covers "65fb289c-b333-4f33-8af2-a5c05282578c" digest "sha256-ears-utf8-v1:316580726caeb6cce8941d4c0165fa6881d98b77b1daee2d20a547767ba0fafd"
 end
 
 requirement inv_targets_share_generation:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-072-post-frame-target-lifecycle"
-  THE `post_graph.inv_targets_share_generation` SHALL PROVE "Active targets have the complete current size, format and device generation identity and a stale completion cannot replace them."
-  note "Planned Quint module post_graph and Veil reachability proof. Single-fault control: activate_stale_target_set.qnt."
+  THE `inv_targets_share_generation` SHALL PROVE `holds% inv_targets_share_generation`
+  proof veil `post_graph.inv_targets_share_generation_holds` from quint PostGraph invariant inv_targets_share_generation
+  x-evidence.witness "wit_post_graph"
+  x-evidence.drop "../../../spec/jenevelle_v5/post_graph/mutants/activate_stale_target_set.qnt"
+  note "Veil 2.0 reachability proof on quint PostGraph. Single-fault control: activate_stale_target_set.qnt."
   covers "dab29f66-e057-40ba-8f08-b07f315de0d7" digest "sha256-ears-utf8-v1:42571bc13f9f48b1a521487cdf9d3d1e1530b80bdd3d0b4dc824ee2c255007ba"
 end
 
 requirement inv_compared_capture_has_matching_identity:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-068-shaded-capture-pairing"
-  THE `capture_pair.inv_compared_capture_has_matching_identity` SHALL PROVE "A compared pair agrees on the full declared capture tuple before any metric runs."
-  note "Planned Quint module capture_pair and Veil reachability proof. Single-fault control: omit_capture_color_profile.qnt."
+  THE `inv_compared_capture_has_matching_identity` SHALL PROVE `holds% inv_compared_capture_has_matching_identity`
+  proof veil `capture_pair.inv_compared_capture_has_matching_identity_holds` from quint CapturePair invariant inv_compared_capture_has_matching_identity
+  x-evidence.witness "wit_capture_pair"
+  x-evidence.drop "../../../spec/jenevelle_v5/capture_pair/mutants/omit_capture_color_profile.qnt"
+  note "Veil 2.0 reachability proof on quint CapturePair. Single-fault control: omit_capture_color_profile.qnt."
   covers "c2f29ea5-f20b-49d0-bdd7-1992abeabdd1" digest "sha256-ears-utf8-v1:7c4b9090a4ad247e1d41eb785e3c422d29521031a65a4d7c6fdd35e672b8cd6a"
 end
 
 requirement inv_sealed_tolerance_uses_reference_envelope:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-070-lookdev-envelope-freeze"
-  THE `capture_pair.inv_sealed_tolerance_uses_reference_envelope` SHALL PROVE "A sealed profile has all declared reference pairs and single-fault inputs, finite P less than N, and midpoint threshold 2T equal to P plus N. Only frozen references supply these inputs."
-  note "Planned Quint module capture_pair and Veil reachability proof. Single-fault control: omit_cross_renderer_pair.qnt."
+  THE `inv_sealed_tolerance_uses_reference_envelope` SHALL PROVE `holds% inv_sealed_tolerance_uses_reference_envelope`
+  proof veil `capture_pair.inv_sealed_tolerance_uses_reference_envelope_holds` from quint CapturePair invariant inv_sealed_tolerance_uses_reference_envelope
+  x-evidence.witness "wit_capture_pair"
+  x-evidence.drop "../../../spec/jenevelle_v5/capture_pair/mutants/omit_cross_renderer_pair.qnt"
+  note "Veil 2.0 reachability proof on quint CapturePair. Single-fault control: omit_cross_renderer_pair.qnt."
   covers "9b449402-30cd-45b7-a8a0-cef7497a55c9" digest "sha256-ears-utf8-v1:56345a983aa9f295b283bf50357651dc3f6c019729e666c01f2e92fec57cb10f"
 end
 
 requirement inv_recovery_preserves_snapshot:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-083-real-device-loss-recovery"
-  THE `gpu_lifecycle.inv_recovery_preserves_snapshot` SHALL PROVE "After a native loss observation, recovery follows the first eligible fallback and preserves the pre-loss scene, clip, time, bone, camera and focus snapshot."
-  note "Planned Quint module gpu_lifecycle and Veil reachability proof. Single-fault control: reset_clip_during_recovery.qnt."
+  THE `inv_recovery_preserves_snapshot` SHALL PROVE `holds% inv_recovery_preserves_snapshot`
+  proof veil `gpu_lifecycle.inv_recovery_preserves_snapshot_holds` from quint GpuLifecycle invariant inv_recovery_preserves_snapshot
+  x-evidence.witness "wit_gpu_lifecycle"
+  x-evidence.drop "../../../spec/jenevelle_v5/gpu_lifecycle/mutants/reset_clip_during_recovery.qnt"
+  note "Veil 2.0 reachability proof on quint GpuLifecycle. Single-fault control: reset_clip_during_recovery.qnt."
   covers "139aa7ae-4d51-4241-b8dc-ac1b880bf303" digest "sha256-ears-utf8-v1:2d78cd03994aa689be21611ae0bedb91ccae63a4db55c954abbc4ad792519c48"
 end
 
 requirement inv_submitted_handles_are_current:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-084-stale-gpu-resource-refusal"
-  THE `gpu_lifecycle.inv_submitted_handles_are_current` SHALL PROVE "Every submitted handle belongs to the active device generation and a stale queued callback cannot reach submission."
-  note "Planned Quint module gpu_lifecycle and Veil reachability proof. Single-fault control: submit_retired_generation.qnt."
+  THE `inv_submitted_handles_are_current` SHALL PROVE `holds% inv_submitted_handles_are_current`
+  proof veil `gpu_lifecycle.inv_submitted_handles_are_current_holds` from quint GpuLifecycle invariant inv_submitted_handles_are_current
+  x-evidence.witness "wit_gpu_lifecycle"
+  x-evidence.drop "../../../spec/jenevelle_v5/gpu_lifecycle/mutants/submit_retired_generation.qnt"
+  note "Veil 2.0 reachability proof on quint GpuLifecycle. Single-fault control: submit_retired_generation.qnt."
   covers "b70bdad9-479f-4664-9e9b-bfdbeb5b6239" digest "sha256-ears-utf8-v1:3569a9172805e293f0f2386b8a03a1143f2b3a7703291164bd50f0329fc01546"
 end
 
 requirement inv_startup_fallback_replaces_bound_canvas:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-085-post-binding-startup-recovery"
-  THE `gpu_lifecycle.inv_startup_fallback_replaces_bound_canvas` SHALL PROVE "After a WebGPU startup failure on an already bound canvas, the first WebGL2 attempt uses a fresh canvas."
-  note "Planned Quint module gpu_lifecycle and Veil reachability proof. Single-fault control: reuse_webgpu_canvas_at_startup.qnt."
+  THE `inv_startup_fallback_replaces_bound_canvas` SHALL PROVE `holds% inv_startup_fallback_replaces_bound_canvas`
+  proof veil `gpu_lifecycle.inv_startup_fallback_replaces_bound_canvas_holds` from quint GpuLifecycle invariant inv_startup_fallback_replaces_bound_canvas
+  x-evidence.witness "wit_gpu_lifecycle"
+  x-evidence.drop "../../../spec/jenevelle_v5/gpu_lifecycle/mutants/reuse_webgpu_canvas_at_startup.qnt"
+  note "Veil 2.0 reachability proof on quint GpuLifecycle. Single-fault control: reuse_webgpu_canvas_at_startup.qnt."
   covers "d6e215a4-eff3-495b-a7c1-20510ac759a3" digest "sha256-ears-utf8-v1:ad7c7e5a2624b8a1ffe8025e8fc7d141b6fc21934f57771f76f02dedf2daeff4"
 end
 
 requirement inv_hardware_claim_has_observed_facts:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-081-hardware-evidence-classification"
-  THE `cloud_evidence.inv_hardware_claim_has_observed_facts` SHALL PROVE "A hardware claim emitted by the native classifier has a non-null adapter with observed false fallback, nonempty browser vendor and architecture, real GPUDevice with successful native WGSL submissions and readbacks, and corroborated GPU model, driver and backend. Browser device and description may be empty."
-  note "Planned Quint module cloud_evidence and Veil reachability proof. Single-fault control: accept_hardware_without_graphics_record.qnt."
+  THE `inv_hardware_claim_has_observed_facts` SHALL PROVE `holds% inv_hardware_claim_has_observed_facts`
+  proof veil `cloud_evidence.inv_hardware_claim_has_observed_facts_holds` from quint CloudEvidence invariant inv_hardware_claim_has_observed_facts
+  x-evidence.witness "wit_cloud_evidence"
+  x-evidence.drop "../../../spec/jenevelle_v5/cloud_evidence/mutants/accept_hardware_without_graphics_record.qnt"
+  note "Veil 2.0 reachability proof on quint CloudEvidence. Single-fault control: accept_hardware_without_graphics_record.qnt."
   covers "ca485228-cc5f-45c8-a84c-cd94f3ee80e2" digest "sha256-ears-utf8-v1:30ebf26b654920c0bbc004e20469e587b8481ad1c08cb0df70f382fe2009b67f"
 end
 
 requirement inv_no_eligible_run_has_inconclusive_verdict:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-088-native-hardware-availability-reporting"
-  THE `cloud_evidence.inv_no_eligible_run_has_inconclusive_verdict` SHALL PROVE "A finished attempt without an eligible native session has an unknown or unsupported hardware verdict."
-  note "Planned Quint module cloud_evidence and Veil reachability proof. Single-fault control: promote_software_to_native_pass.qnt."
+  THE `inv_no_eligible_run_has_inconclusive_verdict` SHALL PROVE `holds% inv_no_eligible_run_has_inconclusive_verdict`
+  proof veil `cloud_evidence.inv_no_eligible_run_has_inconclusive_verdict_holds` from quint CloudEvidence invariant inv_no_eligible_run_has_inconclusive_verdict
+  x-evidence.witness "wit_cloud_evidence"
+  x-evidence.drop "../../../spec/jenevelle_v5/cloud_evidence/mutants/promote_software_to_native_pass.qnt"
+  note "Veil 2.0 reachability proof on quint CloudEvidence. Single-fault control: promote_software_to_native_pass.qnt."
   covers "6fb2a6e5-7f5a-4083-a63a-29f92a8881fd" digest "sha256-ears-utf8-v1:449e10a45b9844f652193d4f7050610075e0d17e037e7f74dc20392c681fefde"
 end
 
 requirement inv_invalid_credentials_block_unstarted_rows:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-102-missing-or-blocked-credential-environment-settlement"
-  THE `cloud_evidence.inv_invalid_credentials_block_unstarted_rows` SHALL PROVE "If the launcher fails or either injected credential is missing or empty, each unstarted case settles unknown and blocked with zero session requests, launcher retries and secret prompts."
-  note "Planned Quint module cloud_evidence and Veil reachability proof. Single-fault control: request_session_without_credentials.qnt."
+  THE `inv_invalid_credentials_block_unstarted_rows` SHALL PROVE `holds% inv_invalid_credentials_block_unstarted_rows`
+  proof veil `cloud_evidence.inv_invalid_credentials_block_unstarted_rows_holds` from quint CloudEvidence invariant inv_invalid_credentials_block_unstarted_rows
+  x-evidence.witness "wit_cloud_evidence"
+  x-evidence.drop "../../../spec/jenevelle_v5/cloud_evidence/mutants/request_session_without_credentials.qnt"
+  note "Veil 2.0 reachability proof on quint CloudEvidence. Single-fault control: request_session_without_credentials.qnt."
   covers "3b105fb6-f258-439e-8651-34cdea567e08" digest "sha256-ears-utf8-v1:5a5fc6804626b8b4db6c74d12b36d54e5920610af35ae77d224150393f057084"
 end
 
 requirement inv_cloud_class_matches_observed_renderer:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-104-cloud-execution-class-evidence"
-  THE `cloud_evidence.inv_cloud_class_matches_observed_renderer` SHALL PROVE "A settled cloud row reflects the observed qualified native facts, software renderer or actual WebGL2 path. An unsupported hardware observation stays inconclusive."
-  note "Planned Quint module cloud_evidence and Veil reachability proof. Single-fault control: classify_from_requested_gpu.qnt."
+  THE `inv_cloud_class_matches_observed_renderer` SHALL PROVE `holds% inv_cloud_class_matches_observed_renderer`
+  proof veil `cloud_evidence.inv_cloud_class_matches_observed_renderer_holds` from quint CloudEvidence invariant inv_cloud_class_matches_observed_renderer
+  x-evidence.witness "wit_cloud_evidence"
+  x-evidence.drop "../../../spec/jenevelle_v5/cloud_evidence/mutants/classify_from_requested_gpu.qnt"
+  note "Veil 2.0 reachability proof on quint CloudEvidence. Single-fault control: classify_from_requested_gpu.qnt."
   covers "a6d4a4cf-9bbe-4101-b579-d9825befcea7" digest "sha256-ears-utf8-v1:0e5e0f133a5777e02baf9a8ea0a52352a5eaf50f6875f53d5057a27f2991a543"
 end
 
 requirement inv_terminal_matrix_keeps_all_cases:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-106-session-and-matrix-completeness"
-  THE `cloud_evidence.inv_terminal_matrix_keeps_all_cases` SHALL PROVE "Every planned row has an exact terminal result at matrix completion and established sessions carry their observed teardown result."
-  note "Planned Quint module cloud_evidence and Veil reachability proof. Single-fault control: drop_timed_out_matrix_row.qnt."
+  THE `inv_terminal_matrix_keeps_all_cases` SHALL PROVE `holds% inv_terminal_matrix_keeps_all_cases`
+  proof veil `cloud_evidence.inv_terminal_matrix_keeps_all_cases_holds` from quint CloudEvidence invariant inv_terminal_matrix_keeps_all_cases
+  x-evidence.witness "wit_cloud_evidence"
+  x-evidence.drop "../../../spec/jenevelle_v5/cloud_evidence/mutants/drop_timed_out_matrix_row.qnt"
+  note "Veil 2.0 reachability proof on quint CloudEvidence. Single-fault control: drop_timed_out_matrix_row.qnt."
   covers "e51431ba-6f45-462a-9849-bb2c19f0e206" digest "sha256-ears-utf8-v1:78f9e58f6cec7600f45ad30068a27a2615f85ab42e2624058c49acb4c0a815e1"
 end
 
 requirement inv_gpu_work_follows_hydration:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/render-contracts-and-release/spec.md#requirement-swb5-123-semantic-startup-order"
-  THE `progressive_startup.inv_gpu_work_follows_hydration` SHALL PROVE "The first response includes the semantic checkpoint and heavy work follows semantic paint and control hydration."
-  note "Planned Quint module progressive_startup and Veil reachability proof. Single-fault control: fetch_shader_before_hydration.qnt."
+  THE `inv_gpu_work_follows_hydration` SHALL PROVE `holds% inv_gpu_work_follows_hydration`
+  proof veil `progressive_startup.inv_gpu_work_follows_hydration_holds` from quint ProgressiveStartup invariant inv_gpu_work_follows_hydration
+  x-evidence.witness "wit_progressive_startup"
+  x-evidence.drop "../../../spec/jenevelle_v5/progressive_startup/mutants/fetch_shader_before_hydration.qnt"
+  note "Veil 2.0 reachability proof on quint ProgressiveStartup. Single-fault control: fetch_shader_before_hydration.qnt."
   covers "4fa5ad7d-667c-4171-9648-78d641fc6c1c" digest "sha256-ears-utf8-v1:3005361f631c5e37dc3d313423636d62fc71caab173efc836f371ebbbb597fbe"
 end
 
 requirement inv_evidence_scope_is_preserved:
-  status open
+  status stubbed
+  trust LeanRuntime
   scope model
   priority MUST
-  role gap
   owner "N09"
   trace "specs/render-contracts-and-release/spec.md#requirement-swb5-127-evidence-tier-and-receipt-gate"
-  THE `evidence_gate.inv_evidence_scope_is_preserved` SHALL PROVE "Credited evidence matches the current candidate tree, actual tool verdict and scope, and its assigned tier cannot rise during assembly."
-  note "Planned Quint module evidence_gate and Veil reachability proof. Single-fault control: promote_model_receipt_to_implementation.qnt."
+  THE `inv_evidence_scope_is_preserved` SHALL PROVE `holds% inv_evidence_scope_is_preserved`
+  proof veil `evidence_gate.inv_evidence_scope_is_preserved_holds` from quint EvidenceGate invariant inv_evidence_scope_is_preserved
+  x-evidence.witness "wit_evidence_gate"
+  x-evidence.drop "../../../spec/jenevelle_v5/evidence_gate/mutants/promote_model_receipt_to_implementation.qnt"
+  note "Veil 2.0 reachability proof on quint EvidenceGate. Single-fault control: promote_model_receipt_to_implementation.qnt."
   covers "12940cd1-0825-44f0-833a-53777f6b73c9" digest "sha256-ears-utf8-v1:c77950a63bd15470d34cf2d1ff85741d21eb7848be612b236791be0d8ab5f6f0"
 end
 
+requirement MaterialAdmissionAll:
+  status stubbed
+  trust LeanRuntime
+  scope model
+  priority MUST
+  owner "N09"
+  THE `inv_all` SHALL PROVE `holds% inv_all`
+  proof veil `material_admission.inv_all_holds` from quint MaterialAdmission invariant inv_all
+  x-evidence.witness "wit_material_admission"
+  x-evidence.drop "spec/jenevelle_v5/material_admission/mutants/admit_unsupported_extension.qnt,pack_in_input_order.qnt,drop_binding_generation.qnt"
+  note "Aggregate conjunction row for quint MaterialAdmission (inv_all = inv_invalid_material_never_activates, inv_material_bytes_are_canonical, inv_binding_matches_full_key)."
+end
+
+requirement LightBudgetAll:
+  status stubbed
+  trust LeanRuntime
+  scope model
+  priority MUST
+  owner "N09"
+  THE `inv_all` SHALL PROVE `holds% inv_all`
+  proof veil `light_budget.inv_all_holds` from quint LightBudget invariant inv_all
+  x-evidence.witness "wit_light_budget"
+  x-evidence.drop "spec/jenevelle_v5/light_budget/mutants/break_light_tie_by_arrival.qnt,accept_one_extra_shadow_slice.qnt,schedule_shadow_read_before_write.qnt"
+  note "Aggregate conjunction row for quint LightBudget (inv_all = inv_light_selection_is_bounded_and_stable, inv_oversized_shadow_is_refused, inv_shadow_writes_precede_reads)."
+end
+
+requirement EnvironmentPublicationAll:
+  status stubbed
+  trust LeanRuntime
+  scope model
+  priority MUST
+  owner "N09"
+  THE `inv_all` SHALL PROVE `holds% inv_all`
+  proof veil `environment_publication.inv_all_holds` from quint EnvironmentPublication invariant inv_all
+  x-evidence.witness "wit_environment_publication"
+  x-evidence.drop "spec/jenevelle_v5/environment_publication/mutants/activate_old_environment_generation.qnt,choose_blank_environment.qnt,allocate_over_budget_environment.qnt"
+  note "Aggregate conjunction row for quint EnvironmentPublication (inv_all = inv_active_environment_is_complete, inv_absent_hdr_uses_analytic_environment, inv_oversized_environment_bake_is_refused)."
+end
+
+requirement PostGraphAll:
+  status stubbed
+  trust LeanRuntime
+  scope model
+  priority MUST
+  owner "N09"
+  THE `inv_all` SHALL PROVE `holds% inv_all`
+  proof veil `post_graph.inv_all_holds` from quint PostGraph invariant inv_all
+  x-evidence.witness "wit_post_graph"
+  x-evidence.drop "spec/jenevelle_v5/post_graph/mutants/ignore_format_renderability.qnt,use_opaque_resolve_as_final.qnt,admit_attachment_feedback.qnt,activate_stale_target_set.qnt"
+  note "Aggregate conjunction row for quint PostGraph (inv_all = inv_selected_profile_is_supported, inv_post_reads_final_resolve, inv_graph_refuses_invalid_edges, inv_targets_share_generation)."
+end
+
+requirement CapturePairAll:
+  status stubbed
+  trust LeanRuntime
+  scope model
+  priority MUST
+  owner "N09"
+  THE `inv_all` SHALL PROVE `holds% inv_all`
+  proof veil `capture_pair.inv_all_holds` from quint CapturePair invariant inv_all
+  x-evidence.witness "wit_capture_pair"
+  x-evidence.drop "spec/jenevelle_v5/capture_pair/mutants/omit_capture_color_profile.qnt,omit_cross_renderer_pair.qnt"
+  note "Aggregate conjunction row for quint CapturePair (inv_all = inv_compared_capture_has_matching_identity, inv_sealed_tolerance_uses_reference_envelope)."
+end
+
+requirement GpuLifecycleAll:
+  status stubbed
+  trust LeanRuntime
+  scope model
+  priority MUST
+  owner "N09"
+  THE `inv_all` SHALL PROVE `holds% inv_all`
+  proof veil `gpu_lifecycle.inv_all_holds` from quint GpuLifecycle invariant inv_all
+  x-evidence.witness "wit_gpu_lifecycle"
+  x-evidence.drop "spec/jenevelle_v5/gpu_lifecycle/mutants/reset_clip_during_recovery.qnt,submit_retired_generation.qnt,reuse_webgpu_canvas_at_startup.qnt"
+  note "Aggregate conjunction row for quint GpuLifecycle (inv_all = inv_recovery_preserves_snapshot, inv_submitted_handles_are_current, inv_startup_fallback_replaces_bound_canvas)."
+end
+
+requirement CloudEvidenceAll:
+  status stubbed
+  trust LeanRuntime
+  scope model
+  priority MUST
+  owner "N09"
+  THE `inv_all` SHALL PROVE `holds% inv_all`
+  proof veil `cloud_evidence.inv_all_holds` from quint CloudEvidence invariant inv_all
+  x-evidence.witness "wit_cloud_evidence"
+  x-evidence.drop "spec/jenevelle_v5/cloud_evidence/mutants/accept_hardware_without_graphics_record.qnt,promote_software_to_native_pass.qnt,request_session_without_credentials.qnt,classify_from_requested_gpu.qnt,drop_timed_out_matrix_row.qnt"
+  note "Aggregate conjunction row for quint CloudEvidence (inv_all = inv_hardware_claim_has_observed_facts, inv_no_eligible_run_has_inconclusive_verdict, inv_invalid_credentials_block_unstarted_rows, inv_cloud_class_matches_observed_renderer, inv_terminal_matrix_keeps_all_cases)."
+end
 evidence LookdevCaptures:
   kind lab-run
   label design
@@ -1062,5 +1529,19 @@ evidence PlannedV5PolicyKernels:
   label design
   tool moon
   backs SWB5_011, SWB5_023, SWB5_027, SWB5_028, SWB5_045, SWB5_047, SWB5_061, SWB5_062, SWB5_063, SWB5_068, SWB5_072, SWB5_084, SWB5_121, SWB5_127
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt"
+  x-moonprove.prelude "default"
+  trace "design.md#dual-prelude-production-kernels"
+end
+
+evidence V5PolicyKernelsMachineInt:
+  kind test
+  label design
+  tool moon
+  backs SWB5_011, SWB5_023, SWB5_027, SWB5_028, SWB5_045, SWB5_047, SWB5_061, SWB5_062, SWB5_063, SWB5_068, SWB5_072, SWB5_084, SWB5_121, SWB5_127
+  x-moonprove.status "proved"
+  x-moonprove.target "../../../libs/jenevelle/v5_proofs/v5_kernels.mbt"
+  x-moonprove.prelude "machine-int"
   trace "design.md#dual-prelude-production-kernels"
 end

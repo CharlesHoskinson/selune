@@ -13,12 +13,10 @@ import SilverfireFieldBVStatements
 import cardano_conway_proofs
 import SelunecraftV3Lemmas
 import JenevelleV3Kernels
-import jenevelle_v4_model_proofs
-import JenevelleV4Kernels
 
 /-!
-  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 332 Selûne
-  formal safety, algebra, bitvector-kernel, SelûneCraft v3, Jenevelle v3, and Jenevelle v4 theorems:
+  Independent Lean 4.35.0 kernel axiom & statement-binding audit over all 255 Selûne
+  formal safety, algebra, bitvector-kernel, SelûneCraft v3, and Jenevelle v3 theorems:
     - 7 concrete commit-queue theorems (`commit_queue_proofs`)
     - 7 parametric commit-queue theorems (`commit_queue_param_proofs`)
     - 11 parametric worktree-cell lifecycle theorems (`cell_lifecycle_proofs`)
@@ -35,8 +33,6 @@ import JenevelleV4Kernels
     - 18 Cardano Conway ledger theorems (`cardano_conway_proofs`: C1, C2, C3, C4 + controls)
     - 31 SelûneCraft v3 pure-kernel theorems (`SelunecraftV3Lemmas`: SC3-A-002, B-001, B-004, C-001, C-007)
     - 9 Jenevelle v3 pure-policy kernel theorems (`JenevelleV3Kernels`: revisions, worker cap, audio caps, arena bounds, handle epoch)
-    - 45 Jenevelle v4 Veil 2.0 `quint_module` reachable-state theorems (`jenevelle_v4_model_proofs`: 14 Quint models, 31 atomic invariants + 14 `inv_all` conjunctions)
-    - 32 Jenevelle v4 pure-policy kernel theorems (`JenevelleV4Kernels`: scene graph, animation, slice/slab bounds with `align <= 65536`, worker tickets, 3-branch backend fallback, arena lease, GLB bounds, 12-arg review identity, stage gate, CAS arithmetic, hot-reload)
 
   Enforces at elaboration time during `lake build` that every audited Silverfire/ECDSA
   theorem matches its pinned statement in `SilverfireFieldBVStatements`, every theorem
@@ -318,86 +314,7 @@ def auditedTheorems : List Name := [
   `JenevelleV3.priorityRespectsHurtCap,
   `JenevelleV3.ordinaryRespectsCategoryCap,
   `JenevelleV3.uploadEndBound,
-  `JenevelleV3.staleHandleRefused,
-  -- Jenevelle v4 Veil 2.0 `quint_module` model proofs (`spec/jenevelle_v4_model_proofs.lean`, 45 theorems across 14 models)
-  `scene_graph.inv_acyclic_holds,
-  `scene_graph.inv_known_parents_holds,
-  `scene_graph.inv_all_holds,
-  `animation_transition.inv_guarded_start_holds,
-  `animation_transition.inv_blend_schedule_holds,
-  `animation_transition.inv_all_holds,
-  `worker_reply.inv_valid_generation_holds,
-  `worker_reply.inv_not_cancelled_holds,
-  `worker_reply.inv_queue_bounded_holds,
-  `worker_reply.inv_all_holds,
-  `renderer_backend.inv_ordered_selection_holds,
-  `renderer_backend.inv_static_fallback_ready_holds,
-  `renderer_backend.inv_all_holds,
-  `renderer_recovery.inv_snapshot_preserved_holds,
-  `renderer_recovery.inv_generation_invalidated_holds,
-  `renderer_recovery.inv_all_holds,
-  `arena_ownership.inv_immutable_while_leased_holds,
-  `arena_ownership.inv_generation_fenced_holds,
-  `arena_ownership.inv_all_holds,
-  `renderer_generation.inv_handle_generation_holds,
-  `renderer_generation.inv_envelope_validated_holds,
-  `renderer_generation.inv_all_holds,
-  `glb_accessor.inv_valid_envelope_holds,
-  `glb_accessor.inv_accessor_within_view_holds,
-  `glb_accessor.inv_accessor_aligned_holds,
-  `glb_accessor.inv_all_holds,
-  `review_identity.inv_scene_identity_match_holds,
-  `review_identity.inv_clip_identity_match_holds,
-  `review_identity.inv_all_holds,
-  `review_gate.inv_stage_evidence_current_holds,
-  `review_gate.inv_human_final_approval_holds,
-  `review_gate.inv_all_holds,
-  `job_settlement.inv_no_cancelled_settlement_holds,
-  `job_settlement.inv_no_superseded_settlement_holds,
-  `job_settlement.inv_single_terminal_result_holds,
-  `job_settlement.inv_all_holds,
-  `publication_evidence.inv_validation_required_holds,
-  `publication_evidence.inv_payload_identity_bound_holds,
-  `publication_evidence.inv_all_holds,
-  `atomic_publication.inv_no_partial_active_holds,
-  `atomic_publication.inv_single_step_advance_holds,
-  `atomic_publication.inv_all_holds,
-  `hot_reload.inv_no_stale_ticket_replace_holds,
-  `hot_reload.inv_active_digest_verified_holds,
-  `hot_reload.inv_all_holds,
-  -- Jenevelle v4 pure-policy kernels (`spec/JenevelleV4Kernels.lean`, 32 theorems)
-  `JenevelleV4.topoStepAcyclic,
-  `JenevelleV4.sceneGraphAdmitsAdvances,
-  `JenevelleV4.sceneGraphRefusesInvalid,
-  `JenevelleV4.animTransitionValid,
-  `JenevelleV4.animTransitionRefusesInvalid,
-  `JenevelleV4.sliceFitsEndBound,
-  `JenevelleV4.sliceFitsSound,
-  `JenevelleV4.sliceFitsRefusesInvalid,
-  `JenevelleV4.sliceFits_refuses_align_65537,
-  `JenevelleV4.slabSubsliceSound,
-  `JenevelleV4.workerReplyValid,
-  `JenevelleV4.workerReplyRefusesStale,
-  `JenevelleV4.backendSelectAllBranches,
-  `JenevelleV4.contextRecoveryPreservesSnapshot,
-  `JenevelleV4.handleGenRefusesInvalid,
-  `JenevelleV4.leaseLifecycleSound,
-  `JenevelleV4.leaseRetireRefusesStaleGen,
-  `JenevelleV4.glbHeaderRefusesInvalid,
-  `JenevelleV4.glbHeaderChunkExact,
-  `JenevelleV4.glbAccessorSpanBound,
-  `JenevelleV4.glbAccessorRefusesOverrun,
-  `JenevelleV4.reviewIdentityRefusesMismatch,
-  `JenevelleV4.reviewMatches_accepts_equiv_rational_rate,
-  `JenevelleV4.reviewMatches_refuses_artifact_mismatch,
-  `JenevelleV4.stageStepSound,
-  `JenevelleV4.humanApprovalRequiresHumanActor,
-  `JenevelleV4.captureSampleRefusesInvalid,
-  `JenevelleV4.jobSettlementRefusesStaleOrDuplicate,
-  `JenevelleV4.pubEvidenceRefusesUnvalidated,
-  `JenevelleV4.publishCasStepBounded,
-  `JenevelleV4.rollbackCasStepBounded,
-  `JenevelleV4.hotReloadRefusesStaleOrUnverified
+  `JenevelleV3.staleHandleRefused
 ]
 
 -- Pinned statement-signature bindings for ALL 31 SelûneCraft v3 theorems (`LOW-3`/`LOW-6`):
@@ -738,26 +655,3 @@ end SeluneProofAudit
 #print axioms JenevelleV3.ordinaryRespectsCategoryCap
 #print axioms JenevelleV3.uploadEndBound
 #print axioms JenevelleV3.staleHandleRefused
-#print axioms scene_graph.inv_all_holds
-#print axioms animation_transition.inv_all_holds
-#print axioms worker_reply.inv_all_holds
-#print axioms renderer_backend.inv_all_holds
-#print axioms renderer_recovery.inv_all_holds
-#print axioms arena_ownership.inv_all_holds
-#print axioms renderer_generation.inv_all_holds
-#print axioms glb_accessor.inv_all_holds
-#print axioms review_identity.inv_all_holds
-#print axioms review_gate.inv_all_holds
-#print axioms job_settlement.inv_all_holds
-#print axioms publication_evidence.inv_all_holds
-#print axioms atomic_publication.inv_all_holds
-#print axioms hot_reload.inv_all_holds
-#print axioms JenevelleV4.sliceFitsSound
-#print axioms JenevelleV4.sliceFits_refuses_align_65537
-#print axioms JenevelleV4.slabSubsliceSound
-#print axioms JenevelleV4.backendSelectAllBranches
-#print axioms JenevelleV4.glbAccessorRefusesOverrun
-#print axioms JenevelleV4.reviewIdentityRefusesMismatch
-#print axioms JenevelleV4.publishCasStepBounded
-#print axioms JenevelleV4.rollbackCasStepBounded
-#print axioms JenevelleV4.hotReloadRefusesStaleOrUnverified

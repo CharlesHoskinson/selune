@@ -1,0 +1,13 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "moonbitlang/core/math",
+}
+
+import {
+  "moonbitlang/core/double",
+} for "wbtest"
+
+import {
+  "hoskinson/jenevelle/v5_shader" @v5_shader,
+} for "test"

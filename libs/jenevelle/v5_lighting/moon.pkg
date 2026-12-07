@@ -1,0 +1,13 @@
+import {
+  "hoskinson/jenevelle/v5_proofs" @v5_proofs,
+  "moonbitlang/core/math",
+}
+
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm-gc" ],
+    "profile.mbt": [ "native", "js", "wasm-gc" ],
+    "runtime.mbt": [ "native", "js", "wasm-gc" ],
+    "v5_lighting_wbtest.mbt": [ "native", "js", "wasm-gc" ],
+  },
+)

@@ -1,0 +1,165 @@
+{
+  "schema": "jenevelle-v5-worker-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 2,
+  "task_id": "N07-B",
+  "cell_id": "worker-07",
+  "worker_role": "N07",
+  "generated_utc": "2026-12-07T04:41:12Z",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "scope_note": "Wave 2 (N07-B) production WebGPU hardware lifecycle, generation-fenced submission calling v5_proofs::generation_equal and v5_proofs::owns_disjoint_slice directly (WD-SF-008), real GPUDevice.destroy() -> device.lost recovery onto fresh replacement canvases, post-binding startup recovery, and offline-verified disposable Windows Brave runner (C:\\Users\\Public\\jenevelle-v5-webgpu-qa-*). Live Windows Brave GPU execution is intentionally NOT run in N07-B and remains scheduled for Wave 3 (N07-C); browser-integrated startup and stale-generation controls run in N07-B2.",
+  "tool_versions": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "node": "v26.13.1"
+  },
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_webgpu_hw",
+    "tools/jenevelle-v5-hardware",
+    "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline",
+    "receipts/jenevelle-v5/n07"
+  ],
+  "consumed_wave1_pins_sha256": {
+    "libs/jenevelle/v5_proofs/v5_kernels.mbt": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19",
+    "libs/jenevelle/v5_proofs/pkg.generated.mbti": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146"
+  },
+  "files_sha256": {
+    "libs/jenevelle/v5_webgpu_hw/moon.pkg": "beec5999e62de353545868d379d823df99b133aaafebae0dc77b2da1c346376f",
+    "libs/jenevelle/v5_webgpu_hw/types.mbt": "6e7cd414e995dd7985456377fc383dd29aa73a8508d079ae73edb2bd245b1fdf",
+    "libs/jenevelle/v5_webgpu_hw/qualification.mbt": "3ec59ab233b933f982ac366d4591524b034049e22d6e5124fa18d3a6b25d9c75",
+    "libs/jenevelle/v5_webgpu_hw/lifecycle.mbt": "6a60ccfeb8118cca90a1aa1293ac8b9e0eb01e5f22cc0c4f02dfcc12ebdda4c1",
+    "libs/jenevelle/v5_webgpu_hw/v5_webgpu_hw_wbtest.mbt": "2cfb9e81c3b31e8ae85a924ecab45442e475114796fd1b00ae1b0c6569b0bb24",
+    "libs/jenevelle/v5_webgpu_hw/pkg.generated.mbti": "76d935914f5dcba119c3e4db8677601927dbfff80c9312493e51f4084dba5d9f",
+    "tools/jenevelle-v5-hardware/qualification-schema.json": "4413e4fe753e45e923de3ad205e3a8b1715202f8f153fb7a077038a47428e3df",
+    "tools/jenevelle-v5-hardware/run-native-webgpu.mjs": "103b7fdcd8fd4551c53730e7e7b462d5d06f3f234e2d463be7f8a116b92b7b10",
+    "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline": "ffb8363281febf7e2e83c28830dc7f13b90d35c0e1a0b8320518f6e907e78bed"
+  },
+  "wd_sf_008_callable_kernels": {
+    "imported_package": "hoskinson/jenevelle/v5_proofs",
+    "moon_pkg_import_file": "libs/jenevelle/v5_webgpu_hw/moon.pkg",
+    "moon_ide_analyze_unused_warnings_on_v5_proofs": 0,
+    "v5_proofs_analyze_usage": {
+      "generation_equal": "usage: 11 (5 in test)",
+      "owns_disjoint_slice": "usage: 23 (11 in test)"
+    },
+    "production_call_sites": [
+      {
+        "kernel_symbol": "hoskinson/jenevelle/v5_proofs::generation_equal",
+        "direct_call_site": "libs/jenevelle/v5_webgpu_hw/qualification.mbt:529",
+        "enclosing_function": "admit_generation_handle",
+        "inline_guard_duplicated": false,
+        "production_callers": [
+          "libs/jenevelle/v5_webgpu_hw/lifecycle.mbt:424 (NativeGpuLifecycleRuntime::submit_handle)",
+          "libs/jenevelle/v5_webgpu_hw/lifecycle.mbt:454 (NativeGpuLifecycleRuntime::deliver_queued_callback)",
+          "libs/jenevelle/v5_webgpu_hw/lifecycle.mbt:499 (NativeGpuLifecycleRuntime::submit_shaded_frame)"
+        ]
+      },
+      {
+        "kernel_symbol": "hoskinson/jenevelle/v5_proofs::owns_disjoint_slice",
+        "direct_call_site": "libs/jenevelle/v5_webgpu_hw/lifecycle.mbt:43",
+        "enclosing_function": "admit_buffer_slice_pair",
+        "inline_guard_duplicated": false,
+        "production_callers": [
+          "libs/jenevelle/v5_webgpu_hw/lifecycle.mbt:524 (NativeGpuLifecycleRuntime::submit_shaded_frame)"
+        ]
+      }
+    ],
+    "kernel_fault_control_replay_plan": {
+      "owner_for_replay": "N09-B2 / Warden-V5 (in isolated scratch copy)",
+      "controls": [
+        {
+          "id": "WD-SF-008-FAULT-GEN-EQ",
+          "target_file": "libs/jenevelle/v5_proofs/v5_kernels.mbt",
+          "target_symbol": "generation_equal",
+          "fault_mutation": "Return `true` unconditionally in `generation_equal(active_gen, handle_gen)` inside a disposable scratch copy.",
+          "replay_command": "moon test --frozen --deny-warn --target js -p hoskinson/jenevelle/v5_webgpu_hw -f 'SWB5-084*'",
+          "expected_failing_tests": [
+            "SWB5-084: device generation handle fencing positive and negative controls",
+            "SWB5-083, SWB5-084, SWB5-085: real device loss recovery, fresh canvas, stale callback fencing, and reacquisition (specifically stale_same_canvas_cb with generation=1, active=2, canvas_id=2, retired=false)"
+          ],
+          "proves": "No duplicated inline generation guard exists in `admit_generation_handle` or `deliver_queued_callback`."
+        },
+        {
+          "id": "WD-SF-008-FAULT-DISJOINT-SLICE",
+          "target_file": "libs/jenevelle/v5_proofs/v5_kernels.mbt",
+          "target_symbol": "owns_disjoint_slice",
+          "fault_mutation": "Return `true` unconditionally in `owns_disjoint_slice(...)` inside a disposable scratch copy.",
+          "replay_command": "moon test --frozen --deny-warn --target js -p hoskinson/jenevelle/v5_webgpu_hw -f 'SWB5-082*'",
+          "expected_failing_tests": [
+            "SWB5-082 and SWB5-084: native WGSL shaded submission via v5_proofs::generation_equal and v5_proofs::owns_disjoint_slice (overlapping [0,256)/[255,511), out-of-bounds [800,1056) vs cap=1024, and stale-owner slice with generation=2/canvas_id=1/retired=false)"
+          ],
+          "proves": "No duplicated inline slice-overlap, capacity-bound, or slice-generation guard exists in `admit_buffer_slice_pair` or `submit_shaded_frame`."
+        }
+      ]
+    }
+  },
+  "verification": {
+    "moon_check": {
+      "flags": "--frozen --deny-warn (--no-mbti and with pkg.generated.mbti)",
+      "memory_cap": "MemoryMax=5G MemorySwapMax=2G TasksMax=512",
+      "targets": {
+        "js": "passed",
+        "native": "passed",
+        "wasm-gc": "passed"
+      }
+    },
+    "moon_test": {
+      "flags": "--frozen --deny-warn -p hoskinson/jenevelle/v5_webgpu_hw",
+      "memory_cap": "MemoryMax=5G MemorySwapMax=2G TasksMax=512",
+      "targets": {
+        "js": { "total": 12, "passed": 12, "failed": 0, "verdict": "passed" },
+        "native": { "total": 12, "passed": 12, "failed": 0, "verdict": "passed" },
+        "wasm-gc": { "total": 12, "passed": 12, "failed": 0, "verdict": "passed" }
+      }
+    },
+    "moon_info": {
+      "flags": "--frozen --target js|native|wasm-gc v5_webgpu_hw",
+      "mbti_sha256": "76d935914f5dcba119c3e4db8677601927dbfff80c9312493e51f4084dba5d9f",
+      "cross_target_parity": true,
+      "verdict": "passed"
+    },
+    "offline_hardware_runner": {
+      "script": "tools/jenevelle-v5-hardware/run-native-webgpu.mjs",
+      "live_windows_brave_launched": false,
+      "self_test": {
+        "command": "node tools/jenevelle-v5-hardware/run-native-webgpu.mjs --self-test",
+        "verdict": "passed",
+        "positive_vectors_verified": 5,
+        "negative_vectors_verified": 13,
+        "profile_controls_verified": 6,
+        "cdp_teardown_controls_verified": 2,
+        "abi_descriptor_sha256": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146"
+      },
+      "discover_only": {
+        "command": "node tools/jenevelle-v5-hardware/run-native-webgpu.mjs --discover-only",
+        "verdict": "unknown",
+        "evidence_class": "unknown",
+        "eligible_native_session": false,
+        "windows_exe_invoked": false
+      }
+    },
+    "acceptance_runner_contract": {
+      "script": "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline",
+      "SWB5-081": { "exit_code": 0, "verdict": "passed" },
+      "SWB5-082_to_SWB5-088": {
+        "exit_code": 69,
+        "verdict": "unknown",
+        "reason": "browser-integrated startup/stale-generation controls due at N07-B2; live native Windows Brave GPU execution due at N07-C"
+      }
+    }
+  },
+  "hygiene": {
+    "python_files_in_grants": 0,
+    "moon_pkg_json_in_grants": 0,
+    "wd_attr_002_hits": 0,
+    "owner_personal_profile_touched": false,
+    "live_windows_brave_launched": false,
+    "scratch_dir_cleaned": "/home/charl/.cache/ai-scratch/v5-w2b-n07",
+    "scratch_freed_mib": 25.61
+  }
+}

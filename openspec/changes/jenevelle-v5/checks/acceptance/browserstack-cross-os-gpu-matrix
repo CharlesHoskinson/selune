@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$HOME/.moon/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s SWB5-101|SWB5-102|SWB5-103|SWB5-104|SWB5-105|SWB5-106\n' "$0" >&2
+  exit 64
+fi
+
+REQ_ID="$1"
+case "$REQ_ID" in
+  SWB5-101|SWB5-102|SWB5-103|SWB5-104|SWB5-105|SWB5-106)
+    ;;
+  *)
+    printf 'Unsupported requirement ID for browserstack-cross-os-gpu-matrix: %s\n' "$REQ_ID" >&2
+    exit 64
+    ;;
+esac
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
+TOOL_DIR="$REPO_ROOT/tools/jenevelle-v5-browserstack"
+SEAM="$TOOL_DIR/launcher-seam.mjs"
+CLOUD_RUNNER="$TOOL_DIR/run-cloud-matrix.mjs"
+W2B2_CONTROLS="$TOOL_DIR/run-wave2b2-controls.mjs"
+LIVE_VALIDATOR="$TOOL_DIR/validate-live-receipt.mjs"
+LIVE_RECEIPT="$REPO_ROOT/receipts/jenevelle-v5/n08/browserstack-v5-matrix-receipt.json"
+
+if [[ ! -f "$SEAM" || ! -f "$CLOUD_RUNNER" || ! -f "$W2B2_CONTROLS" || ! -f "$LIVE_VALIDATOR" ]]; then
+  printf '{"requirement":"%s","verdict":"unknown","evidence_tier":"L0","reason":"missing_cloud_runner_artifacts"}\n' "$REQ_ID"
+  exit 69
+fi
+
+py_count=$(find "$TOOL_DIR" -type f -name '*.py' | wc -l)
+if [[ "$py_count" -ne 0 ]]; then
+  printf '{"requirement":"%s","verdict":"failed","evidence_tier":"L0","reason":"wd_py_001_python_file_detected","py_count":%s}\n' "$REQ_ID" "$py_count"
+  exit 1
+fi
+
+# 1. Wave 1 host-agnostic seam positive + negative controls.
+if ! node "$SEAM" --check-requirement "$REQ_ID" >/dev/null; then
+  printf '{"requirement":"%s","verdict":"failed","evidence_tier":"L0","reason":"wave1_seam_control_failed"}\n' "$REQ_ID"
+  exit 1
+fi
+
+# 2. Wave 2B cloud runner loopback mock positive + negative controls.
+if ! node "$CLOUD_RUNNER" --check-requirement "$REQ_ID" >/dev/null; then
+  printf '{"requirement":"%s","verdict":"failed","evidence_tier":"L0","reason":"wave2b_cloud_runner_control_failed"}\n' "$REQ_ID"
+  exit 1
+fi
+
+# 3. Wave 2B2 end-to-end protocol, local Playwright WebKit CSP, redaction, and teardown controls.
+if ! node "$W2B2_CONTROLS" --check-requirement "$REQ_ID" >/dev/null; then
+  printf '{"requirement":"%s","verdict":"failed","evidence_tier":"L0","reason":"wave2b2_local_controls_failed"}\n' "$REQ_ID"
+  exit 1
+fi
+
+# 4. SWB5-101..103 pass on the shipped host-agnostic cloud runner & offline controls.
+case "$REQ_ID" in
+  SWB5-101|SWB5-102|SWB5-103)
+    printf '{"requirement":"%s","verdict":"passed","evidence_tier":"L0","scope":"wave3_shipped_cloud_runner_controls"}\n' "$REQ_ID"
+    exit 0
+    ;;
+esac
+
+# 5. SWB5-104..106 validate the live Wave 3 BrowserStack matrix receipt alongside offline negative controls.
+if [[ ! -f "$LIVE_RECEIPT" ]]; then
+  printf '{"requirement":"%s","verdict":"unknown","evidence_tier":"L0","reason":"live_browserstack_receipt_missing"}\n' "$REQ_ID"
+  exit 69
+fi
+
+if ! node "$LIVE_VALIDATOR" --check-requirement "$REQ_ID" --receipt "$LIVE_RECEIPT" >/dev/null; then
+  printf '{"requirement":"%s","verdict":"failed","evidence_tier":"L0","reason":"live_browserstack_receipt_validation_failed"}\n' "$REQ_ID"
+  exit 1
+fi
+
+printf '{"requirement":"%s","verdict":"passed","evidence_tier":"L0","live_receipt":"receipts/jenevelle-v5/n08/browserstack-v5-matrix-receipt.json","scope":"wave3_live_browserstack_and_offline_controls"}\n' "$REQ_ID"
+exit 0

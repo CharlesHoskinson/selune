@@ -1,0 +1,6 @@
+#?RADIANCE
+FORMAT=32-bit_rle_rgbe
+EXPOSURE=NaN
+
+-Y 2 +X 4
+€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€

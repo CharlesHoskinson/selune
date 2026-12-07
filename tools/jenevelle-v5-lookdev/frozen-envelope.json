@@ -1,0 +1,2880 @@
+{
+  "schema": "jenevelle-v5-lookdev-frozen-envelope/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 2,
+  "task_id": "N06-B",
+  "owner_cell": "worker-06",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "candidate_contamination": false,
+  "frozen_before_candidate_comparison": true,
+  "resolution": {
+    "width": 960,
+    "height": 540
+  },
+  "color_pipeline": {
+    "working_primaries": "srgb_rec709",
+    "transfer_function": "srgb_oetf",
+    "tonemapper": "Neutral",
+    "blender_view_transform": "Khronos PBR Neutral",
+    "threejs_tone_mapping": "THREE.NeutralToneMapping",
+    "exposure_ev": 0
+  },
+  "shared_assets": {
+    "hdr_environment_sha256": "d652bbb0f13e33903a9ff919ce6f53e1cd71ab85cba8cbd5415962b40ab4e1f5",
+    "material_ball_srgb_texture_sha256": "4e7534711269317c7094b7adb2c5d9e2653710466972e0df842b90c17423c6c1",
+    "asymmetric_rig_glb_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22"
+  },
+  "reference_toolchains": {
+    "blender_version": "5.3.0",
+    "blender_build_hash": "02f0899d78e3",
+    "blender_binary_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+    "threejs_commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4",
+    "threejs_browser_runtime": {
+      "client": "playwright-chromium",
+      "version": "Chromium 156.0.8078.4",
+      "backend": "webgl2",
+      "renderer_hint": "swiftshader_webgl2_reference_oracle"
+    }
+  },
+  "bridge_self_tests": {
+    "swb5_068_kernel_positive": {
+      "ok": true,
+      "verdict": "passed"
+    },
+    "swb5_068_kernel_negative_tonemapper": {
+      "ok": false,
+      "error_kind": "IdentityMismatch",
+      "field": "tonemapper",
+      "expected": "Neutral",
+      "actual": "AgX"
+    },
+    "swb5_071_rc4_positive": {
+      "ok": true,
+      "criteria_version": "jenevelle-v4-rt-paired-criteria/1",
+      "rational_sample": "6/24",
+      "max_joint_pos_err_m": 5.81e-7,
+      "max_joint_rot_err_rad": 0.0002,
+      "silhouette_iou": 0.985,
+      "silhouette_chamfer_px": 0.45,
+      "bbox_delta_px": 1,
+      "verdict": "passed",
+      "failure_reasons": []
+    },
+    "swb5_071_rc4_negative_joint_drift": {
+      "ok": true,
+      "criteria_version": "jenevelle-v4-rt-paired-criteria/1",
+      "rational_sample": "6/24",
+      "max_joint_pos_err_m": 0.08,
+      "max_joint_rot_err_rad": 0.0002,
+      "silhouette_iou": 0.985,
+      "silhouette_chamfer_px": 0.45,
+      "bbox_delta_px": 1,
+      "verdict": "failed",
+      "failure_reasons": [
+        "max_joint_pos_err_m=0.08 > 0.005"
+      ]
+    }
+  },
+  "engine_profiles": {
+    "cycles": {
+      "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+      "engine": "cycles",
+      "backend": "webgl2",
+      "total_envelopes": 36,
+      "separating_count": 36,
+      "unknown_count": 0,
+      "verdict": "passed",
+      "fixture_reference_pins": {
+        "macbeth_chart": {
+          "clip_id": "static",
+          "rational_sample": "0/1",
+          "T0": {
+            "linear_sha256": "9517d594d9c655b3ea829ba3fb0a68115523e5ee6fdbafcf2a69c9d2b784b319",
+            "display_png_sha256": "1e4334085176989ef14f5a86fff6c85fa1b2c27491ae47f5b6e5e0069e55eb0d",
+            "png_bytes": 9240
+          },
+          "T1": {
+            "linear_sha256": "9517d594d9c655b3ea829ba3fb0a68115523e5ee6fdbafcf2a69c9d2b784b319",
+            "display_png_sha256": "1e4334085176989ef14f5a86fff6c85fa1b2c27491ae47f5b6e5e0069e55eb0d",
+            "png_bytes": 9240
+          },
+          "B0": {
+            "linear_sha256": "4c79eede59f52c68c8a59f290345d03f220051a40016889c55784540e32175b9",
+            "display_png_sha256": "37a64c4e1ce3721cb47e57620f1fd3d6be66e44c32e410a940787e80e6250f46",
+            "png_bytes": 46904
+          },
+          "B1": {
+            "linear_sha256": "abe0546acaeb5218d2b8ad72bac15006728360f7aebfa8ad436d3cfcce2e7589",
+            "display_png_sha256": "258cd2c9ff2c843f064a3c8b2cac8a17b83cf381237ce0fa1755b29c209edbc9",
+            "png_bytes": 47009
+          },
+          "faults": {
+            "exposure_plus_third_stop": {
+              "derived_from_t0_linear_sha256": "9517d594d9c655b3ea829ba3fb0a68115523e5ee6fdbafcf2a69c9d2b784b319",
+              "derived_from_t0_display_sha256": "1e4334085176989ef14f5a86fff6c85fa1b2c27491ae47f5b6e5e0069e55eb0d",
+              "fault_linear_sha256": "62840bdd610db1d203f7530cc427706d72637e5b17db0b14d9a740e88219478a",
+              "fault_display_png_sha256": "4f9d9ea95b99f14038400129847cbe3779927dd9571c0f98604af6b54519f3e7",
+              "png_bytes": 8868,
+              "magnitude_spec": "+1/3 stop (multiply scene-linear RGB by 2^(1/3) = 1.2599210498948732)"
+            },
+            "double_srgb_transfer": {
+              "derived_from_t0_linear_sha256": "9517d594d9c655b3ea829ba3fb0a68115523e5ee6fdbafcf2a69c9d2b784b319",
+              "derived_from_t0_display_sha256": "1e4334085176989ef14f5a86fff6c85fa1b2c27491ae47f5b6e5e0069e55eb0d",
+              "fault_linear_sha256": "9517d594d9c655b3ea829ba3fb0a68115523e5ee6fdbafcf2a69c9d2b784b319",
+              "fault_display_png_sha256": "d28827ccb25421a2b03afdb2596814f185b54fd745a8eb25f56bd26b6e2ec8b5",
+              "png_bytes": 9237,
+              "magnitude_spec": "apply forward sRGB OETF one additional time to encoded display RGB before final quantization"
+            }
+          }
+        },
+        "grayball": {
+          "clip_id": "static",
+          "rational_sample": "0/1",
+          "T0": {
+            "linear_sha256": "29c4084ca1dba11b7337e7692374e8ca3ba9d8f56bbd4aefed7ba901bdb25f21",
+            "display_png_sha256": "d27318f3fd7461f19fbfed9636462a7fa60483e184ffacb8aedd7a71d05de20b",
+            "png_bytes": 25122
+          },
+          "T1": {
+            "linear_sha256": "66457edb143ba1179cc56ee98f087737b24297347014d5d4e84999eff9d3eea5",
+            "display_png_sha256": "8d424b0f8c4e8d9e600ef15c57ae55ff1b9b4c5d95c3bd853f1b92aa5a5656c6",
+            "png_bytes": 25119
+          },
+          "B0": {
+            "linear_sha256": "1e961a037bf8b4de55f9bf0ff14deaddf000af602e0f71876a7e405d7496c69a",
+            "display_png_sha256": "77969648f21eb85525fa7b4c7731830abeefaf216487152bc295afe37d69d13b",
+            "png_bytes": 89407
+          },
+          "B1": {
+            "linear_sha256": "b1c209b70bdca61e8934caca8eeb77f0c41c30bd9ffa18cc14124c987c3fad5c",
+            "display_png_sha256": "0e2f6f1e5196d8c5f35ea3ba6c7d478f6012526f9a30aa43575d10c16d986dcb",
+            "png_bytes": 89393
+          },
+          "faults": {
+            "exposure_plus_third_stop": {
+              "derived_from_t0_linear_sha256": "29c4084ca1dba11b7337e7692374e8ca3ba9d8f56bbd4aefed7ba901bdb25f21",
+              "derived_from_t0_display_sha256": "d27318f3fd7461f19fbfed9636462a7fa60483e184ffacb8aedd7a71d05de20b",
+              "fault_linear_sha256": "cf4c040e160cdfcea044bb85224a44a7b76e0f52b1b82a175e372acbf2c13df5",
+              "fault_display_png_sha256": "61730b354a019312db1332f9c98bcc8d39763469f9e8b1981e6192dc44a29740",
+              "png_bytes": 26226,
+              "magnitude_spec": "+1/3 stop (multiply scene-linear RGB by 2^(1/3) = 1.2599210498948732)"
+            },
+            "double_srgb_transfer": {
+              "derived_from_t0_linear_sha256": "29c4084ca1dba11b7337e7692374e8ca3ba9d8f56bbd4aefed7ba901bdb25f21",
+              "derived_from_t0_display_sha256": "d27318f3fd7461f19fbfed9636462a7fa60483e184ffacb8aedd7a71d05de20b",
+              "fault_linear_sha256": "29c4084ca1dba11b7337e7692374e8ca3ba9d8f56bbd4aefed7ba901bdb25f21",
+              "fault_display_png_sha256": "8bb53e6091924770423f0b7f4da91bda0538610aff376f05c24669cc20cd5bf3",
+              "png_bytes": 23534,
+              "magnitude_spec": "apply forward sRGB OETF one additional time to encoded display RGB before final quantization"
+            },
+            "shadow_displacement_plus_2u": {
+              "derived_from_t0_linear_sha256": "29c4084ca1dba11b7337e7692374e8ca3ba9d8f56bbd4aefed7ba901bdb25f21",
+              "derived_from_t0_display_sha256": "d27318f3fd7461f19fbfed9636462a7fa60483e184ffacb8aedd7a71d05de20b",
+              "fault_linear_sha256": "f4932fe0f15fadae4d674d3e3928a8e063eaef1267811baec1f3d8a134367333",
+              "fault_display_png_sha256": "13b92f01e8a922b6d2729769a8962e35abb2157b37d4084efdf99badbb4c35f2",
+              "png_bytes": 24005,
+              "magnitude_spec": "offset receiver shadow-map lookup in +U by +2.0 shadow-map texels"
+            }
+          }
+        },
+        "chrome_sphere": {
+          "clip_id": "static",
+          "rational_sample": "0/1",
+          "T0": {
+            "linear_sha256": "cccc0f4c5e40ace570d16f3ea2e4d11603aa19dd686d738445e0ef505c560d95",
+            "display_png_sha256": "f467f25f18b20887b839d420b5b65c15b8e3846e373c705e5123ee75a47bd9e1",
+            "png_bytes": 78193
+          },
+          "T1": {
+            "linear_sha256": "7f6a1051f5ea4c10f39b9a73aea26421d9900f2305bc574b9bd926b5eed83aa0",
+            "display_png_sha256": "703251119ec9ebcf39a8587f89f531f32001550f0591106b97ca1ec524bc8cee",
+            "png_bytes": 78198
+          },
+          "B0": {
+            "linear_sha256": "a62d1519f1e0744b49bf7cda9e4da41105ec5ce173ea6291d06adac0d57cbc33",
+            "display_png_sha256": "30b28b39ca602ec811163d06f7e00471a6b6b34720f3076972854c26ba385c7c",
+            "png_bytes": 172133
+          },
+          "B1": {
+            "linear_sha256": "7838c61bf52689b328641fa86870818903a1d5628032a8699f622bf270e50b86",
+            "display_png_sha256": "eb6e6e129c9d43102578134fbe88287aeee1c87a40749771833ddc5268e5d282",
+            "png_bytes": 172317
+          },
+          "faults": {
+            "chrome_env_yaw_plus_15deg": {
+              "derived_from_t0_linear_sha256": "cccc0f4c5e40ace570d16f3ea2e4d11603aa19dd686d738445e0ef505c560d95",
+              "derived_from_t0_display_sha256": "f467f25f18b20887b839d420b5b65c15b8e3846e373c705e5123ee75a47bd9e1",
+              "fault_linear_sha256": "61adfb2a7dd9a1ffa555a88aa554b9911d524505adcf04a99786ce776c1d6ff5",
+              "fault_display_png_sha256": "11aa2d515e728d6b9f69ca19d7856aaa3275db23badd0c3d371c762cf82dd82c",
+              "png_bytes": 78611,
+              "magnitude_spec": "rotate HDR environment yaw around +Y by +15.0 deg (+0.2617993877991494 rad)"
+            },
+            "chrome_specular_mip_bias_plus_1": {
+              "derived_from_t0_linear_sha256": "cccc0f4c5e40ace570d16f3ea2e4d11603aa19dd686d738445e0ef505c560d95",
+              "derived_from_t0_display_sha256": "f467f25f18b20887b839d420b5b65c15b8e3846e373c705e5123ee75a47bd9e1",
+              "fault_linear_sha256": "5620290293d18f7489dae70658e6fe285ca25c4dfa8e4444f1e160506b33a554",
+              "fault_display_png_sha256": "155f7a8bb5a7edceb3905b0195859f17c9204e355267e08a98a1e7063564db15",
+              "png_bytes": 84757,
+              "magnitude_spec": "add +1.0 mip-level bias to PMREM specular prefilter lookup"
+            }
+          }
+        },
+        "material_ball": {
+          "clip_id": "static",
+          "rational_sample": "0/1",
+          "T0": {
+            "linear_sha256": "40a166632289183a0cf178902a14aec2682d423559eed29e5f451e81902509f5",
+            "display_png_sha256": "e2b0c001bda12ddcafe3fde8ef2d920a17f53fd2a3e03a3e12f68703403fddf5",
+            "png_bytes": 92195
+          },
+          "T1": {
+            "linear_sha256": "b1998a532985f153511a2997dbea00c92f63cf615f5bcb87ec3597353d3d63f4",
+            "display_png_sha256": "1cfaefb317a3365b0d058d27ff3b3724a38f824aaf04262fedd7fbb9ea5edc5e",
+            "png_bytes": 92237
+          },
+          "B0": {
+            "linear_sha256": "780ab06ef605e4fd28170152eecdc2aa0e25859c60fb90f12b00846701868450",
+            "display_png_sha256": "87e678706f007db72ba384f4dcf9c852e2f68e785abdfef92dae9460637e5eae",
+            "png_bytes": 136651
+          },
+          "B1": {
+            "linear_sha256": "277bd9bf61a42037dda93e2deb34a8ac79b5d8232f6b57f2cf7988a8d28731d9",
+            "display_png_sha256": "84ab95a7d4f1d581bb65678eb3ca67cac2fd4d2093069454fd4f055755dcdad7",
+            "png_bytes": 136785
+          },
+          "faults": {
+            "material_ball_base_color_transfer_swap": {
+              "derived_from_t0_linear_sha256": "40a166632289183a0cf178902a14aec2682d423559eed29e5f451e81902509f5",
+              "derived_from_t0_display_sha256": "e2b0c001bda12ddcafe3fde8ef2d920a17f53fd2a3e03a3e12f68703403fddf5",
+              "fault_linear_sha256": "086ec0c681aea2f631be2289e8a91153c1fb4622e9db025b14bc4f68ee02218b",
+              "fault_display_png_sha256": "ba69f02faa540d51b7ee182510f1d4b3e2c5a462ef4898f631605d7d5bd64a4c",
+              "png_bytes": 97375,
+              "magnitude_spec": "swap baseColorTexture sRGB/linear transfer (decode sRGB baseColorTexture as raw linear without EOTF)"
+            },
+            "sheen_lobe_removal": {
+              "derived_from_t0_linear_sha256": "40a166632289183a0cf178902a14aec2682d423559eed29e5f451e81902509f5",
+              "derived_from_t0_display_sha256": "e2b0c001bda12ddcafe3fde8ef2d920a17f53fd2a3e03a3e12f68703403fddf5",
+              "fault_linear_sha256": "c5856d22481f9e9d24bc3e9c2d629b3836e1c7593e5bfc1d83a6e2d3b14ee56d",
+              "fault_display_png_sha256": "45c408415858645fd68f97410e20981c0d12e103964bde5c599a994a5faf05e9",
+              "png_bytes": 53807,
+              "magnitude_spec": "set direct and environment sheen lobe contribution to 0.0"
+            }
+          }
+        },
+        "animated_asymmetric_rig": {
+          "clip_id": "walk_cycle_01",
+          "rational_sample": "6/24",
+          "T0": {
+            "linear_sha256": "2d0e49bd8b70d0b0b875e270af6644734d9b5f76ed23ba9b820a530dba523da0",
+            "display_png_sha256": "4de23705d9b7b8175f64e1b8f073ed8a3d1f2d505194b92511a2b5bd15b42b03",
+            "png_bytes": 13196
+          },
+          "T1": {
+            "linear_sha256": "c9930696cb462de3abd98a659b9a3dfffdfddbcac02c4d6694cf2267e196300a",
+            "display_png_sha256": "9c01daaca4228dc36596fe8ebcc5ed14cdbbdd0af84011350ae75d43239f292c",
+            "png_bytes": 13197
+          },
+          "B0": {
+            "linear_sha256": "25c6f52f91422acd8d49cef3c20868ffd04dafa29534b1950ce539b38d6464e0",
+            "display_png_sha256": "6196494661d8057e06684b4c36d2c14bf72bbc9dff907229811b73d3aa8e2cd4",
+            "png_bytes": 153854
+          },
+          "B1": {
+            "linear_sha256": "788acfe5b87db0475a4f5f442397e6acfb95fd6c9a519007bf6b33b5d31428b3",
+            "display_png_sha256": "d8298bc73e1ce26d5b06fe85e27d96d66c1ea4d928a9f840427fc053b600e94b",
+            "png_bytes": 154151
+          },
+          "faults": {
+            "rig_key_light_minus_30pct": {
+              "derived_from_t0_linear_sha256": "2d0e49bd8b70d0b0b875e270af6644734d9b5f76ed23ba9b820a530dba523da0",
+              "derived_from_t0_display_sha256": "4de23705d9b7b8175f64e1b8f073ed8a3d1f2d505194b92511a2b5bd15b42b03",
+              "fault_linear_sha256": "efb865b2193cdac24e3ee3eb6f416cc3dd57157d2448f8e7a685911ef5683302",
+              "fault_display_png_sha256": "f6127cf69f14647580324cb6936ccf4a8297aa9811e857819fa1b8929e2bdbfb",
+              "png_bytes": 12406,
+              "magnitude_spec": "scale primary directional key-light scene-linear intensity by 0.70 (-30%)"
+            },
+            "rig_primary_caster_disabled": {
+              "derived_from_t0_linear_sha256": "2d0e49bd8b70d0b0b875e270af6644734d9b5f76ed23ba9b820a530dba523da0",
+              "derived_from_t0_display_sha256": "4de23705d9b7b8175f64e1b8f073ed8a3d1f2d505194b92511a2b5bd15b42b03",
+              "fault_linear_sha256": "e006182793de2ed3d89caaf7aae6062d5d4099ba4ab46f6578992e867cb00571",
+              "fault_display_png_sha256": "43be5ffe07265b58b38e58e9d7b083c9772cd8ed3f6806149fc1df7528f2cb31",
+              "png_bytes": 7712,
+              "magnitude_spec": "disable shadow casting on primary skinned mesh RigPrimaryMesh during shadow depth pass"
+            },
+            "exposure_plus_third_stop": {
+              "derived_from_t0_linear_sha256": "2d0e49bd8b70d0b0b875e270af6644734d9b5f76ed23ba9b820a530dba523da0",
+              "derived_from_t0_display_sha256": "4de23705d9b7b8175f64e1b8f073ed8a3d1f2d505194b92511a2b5bd15b42b03",
+              "fault_linear_sha256": "e802e47c57edb923c2669dd3f8b883a83c04d1c91c8956a4e0f43538548d3cfb",
+              "fault_display_png_sha256": "f455c27c4d186930798fdc7a21ab2e03a2d566480fc4c9b14179491ebb46d29e",
+              "png_bytes": 13561,
+              "magnitude_spec": "+1/3 stop (multiply scene-linear RGB by 2^(1/3) = 1.2599210498948732)"
+            },
+            "double_srgb_transfer": {
+              "derived_from_t0_linear_sha256": "2d0e49bd8b70d0b0b875e270af6644734d9b5f76ed23ba9b820a530dba523da0",
+              "derived_from_t0_display_sha256": "4de23705d9b7b8175f64e1b8f073ed8a3d1f2d505194b92511a2b5bd15b42b03",
+              "fault_linear_sha256": "2d0e49bd8b70d0b0b875e270af6644734d9b5f76ed23ba9b820a530dba523da0",
+              "fault_display_png_sha256": "3500b621208bbf5a6d49d0f5134cd0d2eaa59a6ceac4f11ef98bf7b4264d44d0",
+              "png_bytes": 12805,
+              "magnitude_spec": "apply forward sRGB OETF one additional time to encoded display RGB before final quantization"
+            }
+          }
+        }
+      },
+      "envelopes": [
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "macbeth_chart",
+          "roi_id": "macbeth_neutral_patches",
+          "mask_digest": "9fbe2b9e8f132ddfeec2aeac32dd723cd3cc560bf7a478ccfdcf6940aea03bff",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.003841673295326442,
+          "negative_n": 0.06695668273345406,
+          "threshold": 0.035399178014390256,
+          "separation_margin": 0.06311500943812762,
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.0005781484496394733,
+            "T0/B0": 0.003841673295326442,
+            "T0/B1": 0.0038212226710427353,
+            "T1/B0": 0.003841673295326442,
+            "T1/B1": 0.0038212226710427353
+          },
+          "psnr_db_t0_b0": 30.309702680339704,
+          "ssim_luma_t0_b0": 0.9749600432510166
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "macbeth_chart",
+          "roi_id": "macbeth_neutral_patches",
+          "mask_digest": "9fbe2b9e8f132ddfeec2aeac32dd723cd3cc560bf7a478ccfdcf6940aea03bff",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.28346418706616605,
+          "negative_n": 0.48636436462402344,
+          "threshold": 0.38491427584509474,
+          "separation_margin": 0.2029001775578574,
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.09445202350616455,
+            "T0/B0": 0.28346418706616605,
+            "T0/B1": 0.2834245609200151,
+            "T1/B0": 0.28346418706616605,
+            "T1/B1": 0.2834245609200151
+          },
+          "psnr_db_t0_b0": 30.309702680339704,
+          "ssim_luma_t0_b0": 0.9749600432510166
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "macbeth_chart",
+          "roi_id": "macbeth_neutral_patches",
+          "mask_digest": "9fbe2b9e8f132ddfeec2aeac32dd723cd3cc560bf7a478ccfdcf6940aea03bff",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.6215472734324029,
+          "negative_n": 4.2836118339621345,
+          "threshold": 2.4525795536972685,
+          "separation_margin": 3.6620645605297315,
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.11972484800096951,
+            "T0/B0": 0.6215472734324029,
+            "T0/B1": 0.6163816864937558,
+            "T1/B0": 0.6215472734324029,
+            "T1/B1": 0.6163816864937558
+          },
+          "psnr_db_t0_b0": 30.309702680339704,
+          "ssim_luma_t0_b0": 0.9749600432510166
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "macbeth_chart",
+          "roi_id": "macbeth_color_midtones",
+          "mask_digest": "9673c9d9ed20fdeb7a727ec44a466b3d16c672f9a0da8a509ae9c664589d1b2d",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.8845960673987981,
+          "negative_n": 18.85889484271856,
+          "threshold": 9.87174545505868,
+          "separation_margin": 17.97429877531976,
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.1344021629158724,
+            "T0/B0": 0.8845960673987981,
+            "T0/B1": 0.8835267268828763,
+            "T1/B0": 0.8845960673987981,
+            "T1/B1": 0.8835267268828763
+          },
+          "psnr_db_t0_b0": 29.58574751362772,
+          "ssim_luma_t0_b0": 0.9667773066666193
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "macbeth_chart",
+          "roi_id": "macbeth_color_midtones",
+          "mask_digest": "9673c9d9ed20fdeb7a727ec44a466b3d16c672f9a0da8a509ae9c664589d1b2d",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.03322269333338068,
+          "negative_n": 0.23316185254308297,
+          "threshold": 0.13319227293823183,
+          "separation_margin": 0.1999391592097023,
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 1.1102230246251565e-16,
+            "B0/B1": 0.0017119374052121383,
+            "T0/B0": 0.03322269333338068,
+            "T0/B1": 0.03304965549095096,
+            "T1/B0": 0.03322269333338068,
+            "T1/B1": 0.03304965549095096
+          },
+          "psnr_db_t0_b0": 29.58574751362772,
+          "ssim_luma_t0_b0": 0.9667773066666193
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_diffuse_patch",
+          "mask_digest": "a9a9e7c2709ac825a8b250e587bd253e364c9675d818ff82b0a4d9d3bb8a02d2",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.00377124242579937,
+          "negative_n": 0.01673540515458584,
+          "threshold": 0.010253323790192604,
+          "separation_margin": 0.01296416272878647,
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000002429074764251709,
+            "B0/B1": 0.0005121185249090195,
+            "T0/B0": 0.00377124242579937,
+            "T0/B1": 0.0037704049422740936,
+            "T1/B0": 0.00376881596660614,
+            "T1/B1": 0.003767978483080864
+          },
+          "psnr_db_t0_b0": 40.26011140111734,
+          "ssim_luma_t0_b0": 0.9611040425454127
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_diffuse_patch",
+          "mask_digest": "a9a9e7c2709ac825a8b250e587bd253e364c9675d818ff82b0a4d9d3bb8a02d2",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.0071671828627586365,
+          "negative_n": 0.03348653018474579,
+          "threshold": 0.020326856523752213,
+          "separation_margin": 0.026319347321987152,
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000039793550968170166,
+            "B0/B1": 0.00269390270113945,
+            "T0/B0": 0.006768914870917797,
+            "T0/B1": 0.007167177274823189,
+            "T1/B0": 0.006768909282982349,
+            "T1/B1": 0.0071671828627586365
+          },
+          "psnr_db_t0_b0": 40.26011140111734,
+          "ssim_luma_t0_b0": 0.9611040425454127
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_midtones",
+          "mask_digest": "4c566df6127953f012e3011328a253c91b8bf3d76ac9e8942f985fe62245aba0",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.573195232439223,
+          "negative_n": 16.77079751201818,
+          "threshold": 8.671996372228701,
+          "separation_margin": 16.19760227957896,
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0003342572131242734,
+            "B0/B1": 0.08008793586023989,
+            "T0/B0": 0.572689870033038,
+            "T0/B1": 0.573195232439223,
+            "T1/B0": 0.5723556227541228,
+            "T1/B1": 0.5728609865886658
+          },
+          "psnr_db_t0_b0": 39.679203569774074,
+          "ssim_luma_t0_b0": 0.9070206747705276
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_midtones",
+          "mask_digest": "4c566df6127953f012e3011328a253c91b8bf3d76ac9e8942f985fe62245aba0",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.09297932522947239,
+          "negative_n": 0.6235877926091573,
+          "threshold": 0.35828355891931485,
+          "separation_margin": 0.5306084673796849,
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.00001792534821687397,
+            "B0/B1": 0.0053785323960149345,
+            "T0/B0": 0.09297932522947239,
+            "T0/B1": 0.09263684519933268,
+            "T1/B0": 0.0929712659990044,
+            "T1/B1": 0.09262516358012185
+          },
+          "psnr_db_t0_b0": 39.679203569774074,
+          "ssim_luma_t0_b0": 0.9070206747705276
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_contact_shadow_mask",
+          "mask_digest": "f134de83b6571d3b1415c661c79e26802813c1e73965866bd5d79085265adaaa",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.0067516350576644225,
+          "negative_n": 0.019199561940878136,
+          "threshold": 0.012975598499271278,
+          "separation_margin": 0.012447926883213714,
+          "mapped_fault_ids": [
+            "shadow_displacement_plus_2u"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 2.945107457144235e-7,
+            "B0/B1": 0.0010216344645611508,
+            "T0/B0": 0.0067516350576644225,
+            "T0/B1": 0.00671741705222755,
+            "T1/B0": 0.006751528313129687,
+            "T1/B1": 0.00671730965231767
+          },
+          "psnr_db_t0_b0": 27.47461996288616,
+          "ssim_luma_t0_b0": 0.8894203445291945
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_contact_shadow_mask",
+          "mask_digest": "f134de83b6571d3b1415c661c79e26802813c1e73965866bd5d79085265adaaa",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.18037168122828007,
+          "negative_n": 0.27326234616339207,
+          "threshold": 0.22681701369583607,
+          "separation_margin": 0.092890664935112,
+          "mapped_fault_ids": [
+            "shadow_displacement_plus_2u"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000019729137420654297,
+            "B0/B1": 0.03468281030654907,
+            "T0/B0": 0.17932168021798134,
+            "T0/B1": 0.18037168122828007,
+            "T1/B0": 0.179308969527483,
+            "T1/B1": 0.18035897053778172
+          },
+          "psnr_db_t0_b0": 27.47461996288616,
+          "ssim_luma_t0_b0": 0.8894203445291945
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_contact_shadow_mask",
+          "mask_digest": "f134de83b6571d3b1415c661c79e26802813c1e73965866bd5d79085265adaaa",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.1105796554708055,
+          "negative_n": 0.206790348629594,
+          "threshold": 0.15868500205019975,
+          "separation_margin": 0.0962106931587885,
+          "mapped_fault_ids": [
+            "shadow_displacement_plus_2u"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.01588892474859538,
+            "T0/B0": 0.1105796554708055,
+            "T0/B1": 0.11031700745619422,
+            "T1/B0": 0.1105796554708055,
+            "T1/B1": 0.11031700745619422
+          },
+          "psnr_db_t0_b0": 27.47461996288616,
+          "ssim_luma_t0_b0": 0.8894203445291945
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "chrome_sphere",
+          "roi_id": "chrome_sphere_reflection_peak",
+          "mask_digest": "2de7010bc4e6531649ada11714f4e2aea21f2d93c6452e97e93a3c647320443e",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.1562017669451349,
+          "negative_n": 6.184601761486322,
+          "threshold": 3.1704017642157285,
+          "separation_margin": 6.028399994541187,
+          "mapped_fault_ids": [
+            "chrome_env_yaw_plus_15deg"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.00013640300221759205,
+            "B0/B1": 0.11624550021445434,
+            "T0/B0": 0.1562017669451349,
+            "T0/B1": 0.15396874454073436,
+            "T1/B0": 0.15619119107135135,
+            "T1/B1": 0.15395934371642933
+          },
+          "psnr_db_t0_b0": 53.539586182190526,
+          "ssim_luma_t0_b0": 0.9980368526086623
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "chrome_sphere",
+          "roi_id": "chrome_sphere_reflection_peak",
+          "mask_digest": "2de7010bc4e6531649ada11714f4e2aea21f2d93c6452e97e93a3c647320443e",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 1.07085833852252,
+          "negative_n": 20.45833509857327,
+          "threshold": 10.764596718547894,
+          "separation_margin": 19.38747676005075,
+          "mapped_fault_ids": [
+            "chrome_env_yaw_plus_15deg"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0005156906603073255,
+            "B0/B1": 0.7363705212367032,
+            "T0/B0": 0.9838062732465215,
+            "T0/B1": 1.07085833852252,
+            "T1/B0": 0.9835786661592159,
+            "T1/B1": 1.0708462455928272
+          },
+          "psnr_db_t0_b0": 53.539586182190526,
+          "ssim_luma_t0_b0": 0.9980368526086623
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "chrome_sphere",
+          "roi_id": "chrome_sphere_reflection_peak",
+          "mask_digest": "2de7010bc4e6531649ada11714f4e2aea21f2d93c6452e97e93a3c647320443e",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "hdr_peak_location_err_px",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.18569998889117084,
+          "negative_n": 13.555562780578446,
+          "threshold": 6.870631384734809,
+          "separation_margin": 13.369862791687275,
+          "mapped_fault_ids": [
+            "chrome_env_yaw_plus_15deg"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000011294664773923457,
+            "B0/B1": 0.18569998889117084,
+            "T0/B0": 0.08189111174448538,
+            "T0/B1": 0.1378193469152413,
+            "T1/B0": 0.08190115771712404,
+            "T1/B1": 0.13782019352083072
+          },
+          "psnr_db_t0_b0": 53.539586182190526,
+          "ssim_luma_t0_b0": 0.9980368526086623
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "chrome_sphere",
+          "roi_id": "chrome_sphere_reflection_peak",
+          "mask_digest": "2de7010bc4e6531649ada11714f4e2aea21f2d93c6452e97e93a3c647320443e",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "roi_energy_rel_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.009652711557400996,
+          "negative_n": 1.1864897207125995,
+          "threshold": 0.5980712161350002,
+          "separation_margin": 1.1768370091551985,
+          "mapped_fault_ids": [
+            "chrome_env_yaw_plus_15deg"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000002101271571954909,
+            "B0/B1": 0.00005979030477960031,
+            "T0/B0": 0.009592347723227472,
+            "T0/B1": 0.009652711557400996,
+            "T1/B0": 0.009590226299985625,
+            "T1/B1": 0.009650590007318606
+          },
+          "psnr_db_t0_b0": 53.539586182190526,
+          "ssim_luma_t0_b0": 0.9980368526086623
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "chrome_sphere",
+          "roi_id": "chrome_sphere_highlight_width",
+          "mask_digest": "fb0c9625247c068577b2dc1b2c7e938a003249fb7ca9ed23b078e7068bf76cd1",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "highlight_width_rel_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.0018850158105273142,
+          "negative_n": 0.3857484517406512,
+          "threshold": 0.19381673377558925,
+          "separation_margin": 0.3838634359301239,
+          "mapped_fault_ids": [
+            "chrome_specular_mip_bias_plus_1"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.0009402916982991169,
+            "T0/B0": 0.0018850158105273142,
+            "T0/B1": 0.0009429516475103959,
+            "T1/B0": 0.0018850158105273142,
+            "T1/B1": 0.0009429516475103959
+          },
+          "psnr_db_t0_b0": 27.129061550982662,
+          "ssim_luma_t0_b0": 0.9494225791950021
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "chrome_sphere",
+          "roi_id": "chrome_sphere_highlight_width",
+          "mask_digest": "fb0c9625247c068577b2dc1b2c7e938a003249fb7ca9ed23b078e7068bf76cd1",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.05308417528345022,
+          "negative_n": 0.06711043246410908,
+          "threshold": 0.06009730387377965,
+          "separation_margin": 0.014026257180658863,
+          "mapped_fault_ids": [
+            "chrome_specular_mip_bias_plus_1"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0000072159793711445985,
+            "B0/B1": 0.05308417528345022,
+            "T0/B0": 0.05057742080499794,
+            "T0/B1": 0.05023687673685695,
+            "T1/B0": 0.05057916128442552,
+            "T1/B1": 0.050236094039802115
+          },
+          "psnr_db_t0_b0": 27.129061550982662,
+          "ssim_luma_t0_b0": 0.9494225791950021
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_texture_lobe",
+          "mask_digest": "1bd39e1f1c035385cd5f068103b8ca8b5c735db9f14bd73468a4047898d62391",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.0021916044333354897,
+          "negative_n": 0.14511064247752162,
+          "threshold": 0.07365112345542855,
+          "separation_margin": 0.14291903804418613,
+          "mapped_fault_ids": [
+            "material_ball_base_color_transfer_swap"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000005942318015006752,
+            "B0/B1": 0.0007851578653719703,
+            "T0/B0": 0.002191499994908537,
+            "T0/B1": 0.0021916044333354897,
+            "T1/B0": 0.0021904474349527824,
+            "T1/B1": 0.0021905329829029823
+          },
+          "psnr_db_t0_b0": 30.016880388149332,
+          "ssim_luma_t0_b0": 0.9754268966958997
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_texture_lobe",
+          "mask_digest": "1bd39e1f1c035385cd5f068103b8ca8b5c735db9f14bd73468a4047898d62391",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.04984036320189666,
+          "negative_n": 0.24645108233235366,
+          "threshold": 0.14814572276712515,
+          "separation_margin": 0.196610719130457,
+          "mapped_fault_ids": [
+            "material_ball_base_color_transfer_swap"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.04813961029909583,
+            "B0/B1": 0.0148458915036168,
+            "T0/B0": 0.047788006969202754,
+            "T0/B1": 0.04573680188543752,
+            "T1/B0": 0.04984036320189666,
+            "T1/B1": 0.04983975433862097
+          },
+          "psnr_db_t0_b0": 30.016880388149332,
+          "ssim_luma_t0_b0": 0.9754268966958997
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_texture_lobe",
+          "mask_digest": "1bd39e1f1c035385cd5f068103b8ca8b5c735db9f14bd73468a4047898d62391",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 1.4977306922568465,
+          "negative_n": 18.65305656196764,
+          "threshold": 10.075393627112245,
+          "separation_margin": 17.155325869710794,
+          "mapped_fault_ids": [
+            "material_ball_base_color_transfer_swap"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0020148240290690385,
+            "B0/B1": 0.2144033530873775,
+            "T0/B0": 1.497578538587228,
+            "T0/B1": 1.4967441405588529,
+            "T1/B0": 1.4977306922568465,
+            "T1/B1": 1.4969040070177486
+          },
+          "psnr_db_t0_b0": 30.016880388149332,
+          "ssim_luma_t0_b0": 0.9754268966958997
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_texture_lobe",
+          "mask_digest": "1bd39e1f1c035385cd5f068103b8ca8b5c735db9f14bd73468a4047898d62391",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.024586125531495306,
+          "negative_n": 0.14849286008692442,
+          "threshold": 0.08653949280920986,
+          "separation_margin": 0.12390673455542911,
+          "mapped_fault_ids": [
+            "material_ball_base_color_transfer_swap"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000010878011183601544,
+            "B0/B1": 0.0025484341521566645,
+            "T0/B0": 0.02457310330410034,
+            "T0/B1": 0.024526046432599258,
+            "T1/B0": 0.024586125531495306,
+            "T1/B1": 0.024540732322544945
+          },
+          "psnr_db_t0_b0": 30.016880388149332,
+          "ssim_luma_t0_b0": 0.9754268966958997
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_grazing_sheen",
+          "mask_digest": "b51e283cd91dd791829095d692c7bd694213b2304d46cfc86bded8e32dbebc48",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.013235168027940437,
+          "negative_n": 0.040805460210441034,
+          "threshold": 0.027020314119190737,
+          "separation_margin": 0.027570292182500598,
+          "mapped_fault_ids": [
+            "sheen_lobe_removal"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0000016505022232403122,
+            "B0/B1": 0.0004950027956376941,
+            "T0/B0": 0.013233583417058471,
+            "T0/B1": 0.01323403738587796,
+            "T1/B0": 0.013234698620893827,
+            "T1/B1": 0.013235168027940437
+          },
+          "psnr_db_t0_b0": 28.012669895787376,
+          "ssim_luma_t0_b0": 0.9724005074623013
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_grazing_sheen",
+          "mask_digest": "b51e283cd91dd791829095d692c7bd694213b2304d46cfc86bded8e32dbebc48",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.04215369584696628,
+          "negative_n": 0.16619510007438762,
+          "threshold": 0.10417439796067696,
+          "separation_margin": 0.12404140422742134,
+          "mapped_fault_ids": [
+            "sheen_lobe_removal"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000240887432721995,
+            "B0/B1": 0.011788098413438499,
+            "T0/B0": 0.04215369584696628,
+            "T0/B1": 0.038980712358987056,
+            "T1/B0": 0.042153559465881986,
+            "T1/B1": 0.03898057598863179
+          },
+          "psnr_db_t0_b0": 28.012669895787376,
+          "ssim_luma_t0_b0": 0.9724005074623013
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_grazing_sheen",
+          "mask_digest": "b51e283cd91dd791829095d692c7bd694213b2304d46cfc86bded8e32dbebc48",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 3.907995103403247,
+          "negative_n": 10.812828566382633,
+          "threshold": 7.36041183489294,
+          "separation_margin": 6.904833462979386,
+          "mapped_fault_ids": [
+            "sheen_lobe_removal"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0022418231518785414,
+            "B0/B1": 0.2931996761608085,
+            "T0/B0": 3.907718494014548,
+            "T0/B1": 3.907525402543703,
+            "T1/B0": 3.907995103403247,
+            "T1/B1": 3.907817945845513
+          },
+          "psnr_db_t0_b0": 28.012669895787376,
+          "ssim_luma_t0_b0": 0.9724005074623013
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_grazing_sheen",
+          "mask_digest": "b51e283cd91dd791829095d692c7bd694213b2304d46cfc86bded8e32dbebc48",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.02760304972844918,
+          "negative_n": 0.20806635704303278,
+          "threshold": 0.11783470338574098,
+          "separation_margin": 0.1804633073145836,
+          "mapped_fault_ids": [
+            "sheen_lobe_removal"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.00000778902045617258,
+            "B0/B1": 0.005100315822021084,
+            "T0/B0": 0.027599492537698667,
+            "T0/B1": 0.027522982496259174,
+            "T1/B0": 0.02760304972844918,
+            "T1/B1": 0.027533590567257127
+          },
+          "psnr_db_t0_b0": 28.012669895787376,
+          "ssim_luma_t0_b0": 0.9724005074623013
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_shade_roi",
+          "mask_digest": "2dcae63f5e8d41a6300d1e04eee4c7c88f6c53e07cef0dd15e260122866ff7f5",
+          "rational_sample": "6/24",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.00855037111204159,
+          "negative_n": 0.025317547652376548,
+          "threshold": 0.01693395938220907,
+          "separation_margin": 0.01676717654033496,
+          "mapped_fault_ids": [
+            "rig_key_light_minus_30pct"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 1.92329512143216e-8,
+            "B0/B1": 0.0003740959193863576,
+            "T0/B0": 0.008550356053104828,
+            "T0/B1": 0.008549028368194876,
+            "T1/B0": 0.00855037111204159,
+            "T1/B1": 0.008549043427193667
+          },
+          "psnr_db_t0_b0": 35.99237472295951,
+          "ssim_luma_t0_b0": 0.9610522392961031
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_shade_roi",
+          "mask_digest": "2dcae63f5e8d41a6300d1e04eee4c7c88f6c53e07cef0dd15e260122866ff7f5",
+          "rational_sample": "6/24",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.00973024806801135,
+          "negative_n": 0.02630175807414858,
+          "threshold": 0.018016003071079964,
+          "separation_margin": 0.01657151000613723,
+          "mapped_fault_ids": [
+            "rig_key_light_minus_30pct"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 4.236579465178644e-8,
+            "B0/B1": 0.0017371005554047587,
+            "T0/B0": 0.009730243702322719,
+            "T0/B1": 0.009730243702322719,
+            "T1/B0": 0.00973024806801135,
+            "T1/B1": 0.00973024806801135
+          },
+          "psnr_db_t0_b0": 35.99237472295951,
+          "ssim_luma_t0_b0": 0.9610522392961031
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_shade_roi",
+          "mask_digest": "2dcae63f5e8d41a6300d1e04eee4c7c88f6c53e07cef0dd15e260122866ff7f5",
+          "rational_sample": "6/24",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 1.3960692136702475,
+          "negative_n": 4.747421368387922,
+          "threshold": 3.071745291029085,
+          "separation_margin": 3.3513521547176746,
+          "mapped_fault_ids": [
+            "rig_key_light_minus_30pct"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.10772258212373435,
+            "T0/B0": 1.3953591206710583,
+            "T0/B1": 1.3960692136702475,
+            "T1/B0": 1.3953591206710583,
+            "T1/B1": 1.3960692136702475
+          },
+          "psnr_db_t0_b0": 35.99237472295951,
+          "ssim_luma_t0_b0": 0.9610522392961031
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_shade_roi",
+          "mask_digest": "2dcae63f5e8d41a6300d1e04eee4c7c88f6c53e07cef0dd15e260122866ff7f5",
+          "rational_sample": "6/24",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.03895102273818618,
+          "negative_n": 0.05284748472398859,
+          "threshold": 0.045899253731087386,
+          "separation_margin": 0.01389646198580241,
+          "mapped_fault_ids": [
+            "rig_key_light_minus_30pct"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.0003967002279181564,
+            "T0/B0": 0.03894776070389694,
+            "T0/B1": 0.03895102273818618,
+            "T1/B0": 0.03894776070389694,
+            "T1/B1": 0.03895102273818618
+          },
+          "psnr_db_t0_b0": 35.99237472295951,
+          "ssim_luma_t0_b0": 0.9610522392961031
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_caster_roi",
+          "mask_digest": "107196a9c3ad71f836152534e6a80426429003827f5167627ceb50fa830cffb1",
+          "rational_sample": "6/24",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.004997490603099968,
+          "negative_n": 0.31336395121689453,
+          "threshold": 0.15918072090999724,
+          "separation_margin": 0.3083664606137946,
+          "mapped_fault_ids": [
+            "rig_primary_caster_disabled"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.0007633751247714682,
+            "T0/B0": 0.004997490603099968,
+            "T0/B1": 0.004956602277377428,
+            "T1/B0": 0.004997490603099968,
+            "T1/B1": 0.004956602277377428
+          },
+          "psnr_db_t0_b0": 25.132234001908024,
+          "ssim_luma_t0_b0": 0.8376087182535857
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_caster_roi",
+          "mask_digest": "107196a9c3ad71f836152534e6a80426429003827f5167627ceb50fa830cffb1",
+          "rational_sample": "6/24",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.31418799896082156,
+          "negative_n": 0.32120179308063695,
+          "threshold": 0.31769489602072926,
+          "separation_margin": 0.0070137941198153975,
+          "mapped_fault_ids": [
+            "rig_primary_caster_disabled"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.027234513561238783,
+            "T0/B0": 0.31418799896082156,
+            "T0/B1": 0.31418799896082156,
+            "T1/B0": 0.31418799896082156,
+            "T1/B1": 0.31418799896082156
+          },
+          "psnr_db_t0_b0": 25.132234001908024,
+          "ssim_luma_t0_b0": 0.8376087182535857
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_caster_roi",
+          "mask_digest": "107196a9c3ad71f836152534e6a80426429003827f5167627ceb50fa830cffb1",
+          "rational_sample": "6/24",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.16239471103792869,
+          "negative_n": 0.937060402029753,
+          "threshold": 0.5497275565338409,
+          "separation_margin": 0.7746656909918244,
+          "mapped_fault_ids": [
+            "rig_primary_caster_disabled"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 8.088899383640324e-8,
+            "B0/B1": 0.004652233060421951,
+            "T0/B0": 0.16239128174641426,
+            "T0/B1": 0.16203068667587417,
+            "T1/B0": 0.16239471103792869,
+            "T1/B1": 0.16203414230609192
+          },
+          "psnr_db_t0_b0": 25.132234001908024,
+          "ssim_luma_t0_b0": 0.8376087182535857
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_post_roi",
+          "mask_digest": "cbf33f5f43201a82564e56949a774e66cd5e1b307e8284a3ff4c5a8e3ffb7a95",
+          "rational_sample": "6/24",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.013014362990124559,
+          "negative_n": 0.052559934018131846,
+          "threshold": 0.0327871485041282,
+          "separation_margin": 0.039545571028007286,
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0000024721008385597574,
+            "B0/B1": 0.0006312162290116044,
+            "T0/B0": 0.013014362990124559,
+            "T0/B1": 0.013013210752950203,
+            "T1/B0": 0.013012259693969307,
+            "T1/B1": 0.01301116764584386
+          },
+          "psnr_db_t0_b0": 21.07297865523321,
+          "ssim_luma_t0_b0": 0.779352647093149
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_post_roi",
+          "mask_digest": "cbf33f5f43201a82564e56949a774e66cd5e1b307e8284a3ff4c5a8e3ffb7a95",
+          "rational_sample": "6/24",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 3.9439194191437736,
+          "negative_n": 23.33947587083136,
+          "threshold": 13.641697644987568,
+          "separation_margin": 19.395556451687586,
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0008029556899306735,
+            "B0/B1": 0.23355581239374587,
+            "T0/B0": 3.9432226343859247,
+            "T0/B1": 3.9439194191437736,
+            "T1/B0": 3.942753783505875,
+            "T1/B1": 3.9434596893518283
+          },
+          "psnr_db_t0_b0": 21.07297865523321,
+          "ssim_luma_t0_b0": 0.779352647093149
+        },
+        {
+          "profile_id": "blender-5.3.0-cycles-webgl2-v5",
+          "engine": "cycles",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_post_roi",
+          "mask_digest": "cbf33f5f43201a82564e56949a774e66cd5e1b307e8284a3ff4c5a8e3ffb7a95",
+          "rational_sample": "6/24",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.2207336562344141,
+          "negative_n": 0.42010119866866946,
+          "threshold": 0.3204174274515418,
+          "separation_margin": 0.19936754243425536,
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0001554958599355727,
+            "B0/B1": 0.002568305620982314,
+            "T0/B0": 0.220647352906851,
+            "T0/B1": 0.2207336562344141,
+            "T1/B0": 0.220519745374409,
+            "T1/B1": 0.22061261034778
+          },
+          "psnr_db_t0_b0": 21.07297865523321,
+          "ssim_luma_t0_b0": 0.779352647093149
+        }
+      ]
+    },
+    "eevee": {
+      "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+      "engine": "eevee",
+      "backend": "webgl2",
+      "total_envelopes": 36,
+      "separating_count": 36,
+      "unknown_count": 0,
+      "verdict": "passed",
+      "fixture_reference_pins": {
+        "macbeth_chart": {
+          "clip_id": "static",
+          "rational_sample": "0/1",
+          "T0": {
+            "linear_sha256": "9517d594d9c655b3ea829ba3fb0a68115523e5ee6fdbafcf2a69c9d2b784b319",
+            "display_png_sha256": "1e4334085176989ef14f5a86fff6c85fa1b2c27491ae47f5b6e5e0069e55eb0d",
+            "png_bytes": 9240
+          },
+          "T1": {
+            "linear_sha256": "9517d594d9c655b3ea829ba3fb0a68115523e5ee6fdbafcf2a69c9d2b784b319",
+            "display_png_sha256": "1e4334085176989ef14f5a86fff6c85fa1b2c27491ae47f5b6e5e0069e55eb0d",
+            "png_bytes": 9240
+          },
+          "B0": {
+            "linear_sha256": "bc9e3ef2dd4939d15861ba96f051dc9bedb31eebf410a065d5af3b090b565ec8",
+            "display_png_sha256": "c9d666e98b8b59bd99a78c552057104f81e02dc103d8b66fc9577b8bbaa97583",
+            "png_bytes": 55587
+          },
+          "B1": {
+            "linear_sha256": "3c56c1b02b4b2d8c41dcdcaa27ed67cccd3407d3af4f83e5d395c329d12c02a0",
+            "display_png_sha256": "b8d23fad1d4df735287a6ba357cbc42864ea54a1d07fbd66645a6e15bdd333c5",
+            "png_bytes": 67823
+          },
+          "faults": {
+            "exposure_plus_third_stop": {
+              "derived_from_t0_linear_sha256": "9517d594d9c655b3ea829ba3fb0a68115523e5ee6fdbafcf2a69c9d2b784b319",
+              "derived_from_t0_display_sha256": "1e4334085176989ef14f5a86fff6c85fa1b2c27491ae47f5b6e5e0069e55eb0d",
+              "fault_linear_sha256": "62840bdd610db1d203f7530cc427706d72637e5b17db0b14d9a740e88219478a",
+              "fault_display_png_sha256": "4f9d9ea95b99f14038400129847cbe3779927dd9571c0f98604af6b54519f3e7",
+              "png_bytes": 8868,
+              "magnitude_spec": "+1/3 stop (multiply scene-linear RGB by 2^(1/3) = 1.2599210498948732)"
+            },
+            "double_srgb_transfer": {
+              "derived_from_t0_linear_sha256": "9517d594d9c655b3ea829ba3fb0a68115523e5ee6fdbafcf2a69c9d2b784b319",
+              "derived_from_t0_display_sha256": "1e4334085176989ef14f5a86fff6c85fa1b2c27491ae47f5b6e5e0069e55eb0d",
+              "fault_linear_sha256": "9517d594d9c655b3ea829ba3fb0a68115523e5ee6fdbafcf2a69c9d2b784b319",
+              "fault_display_png_sha256": "d28827ccb25421a2b03afdb2596814f185b54fd745a8eb25f56bd26b6e2ec8b5",
+              "png_bytes": 9237,
+              "magnitude_spec": "apply forward sRGB OETF one additional time to encoded display RGB before final quantization"
+            }
+          }
+        },
+        "grayball": {
+          "clip_id": "static",
+          "rational_sample": "0/1",
+          "T0": {
+            "linear_sha256": "29c4084ca1dba11b7337e7692374e8ca3ba9d8f56bbd4aefed7ba901bdb25f21",
+            "display_png_sha256": "d27318f3fd7461f19fbfed9636462a7fa60483e184ffacb8aedd7a71d05de20b",
+            "png_bytes": 25122
+          },
+          "T1": {
+            "linear_sha256": "66457edb143ba1179cc56ee98f087737b24297347014d5d4e84999eff9d3eea5",
+            "display_png_sha256": "8d424b0f8c4e8d9e600ef15c57ae55ff1b9b4c5d95c3bd853f1b92aa5a5656c6",
+            "png_bytes": 25119
+          },
+          "B0": {
+            "linear_sha256": "748ea57e72a6eb6e6d6d437cd76f267e5fa9e023c7bf107eb41b6afe365e2454",
+            "display_png_sha256": "f4636deea71bc295951d0f95ebb97f157d467f8d9702e1896e17f644f7f5ccd3",
+            "png_bytes": 44661
+          },
+          "B1": {
+            "linear_sha256": "a70f0e80e66e2e94509040058932de258e8c0876e67672a64f33d2b87f3f613c",
+            "display_png_sha256": "373c4a4de520d5f000b1f20591ce8e0cf77c2b5f082d6e17f6097d824d64e264",
+            "png_bytes": 45827
+          },
+          "faults": {
+            "exposure_plus_third_stop": {
+              "derived_from_t0_linear_sha256": "29c4084ca1dba11b7337e7692374e8ca3ba9d8f56bbd4aefed7ba901bdb25f21",
+              "derived_from_t0_display_sha256": "d27318f3fd7461f19fbfed9636462a7fa60483e184ffacb8aedd7a71d05de20b",
+              "fault_linear_sha256": "cf4c040e160cdfcea044bb85224a44a7b76e0f52b1b82a175e372acbf2c13df5",
+              "fault_display_png_sha256": "61730b354a019312db1332f9c98bcc8d39763469f9e8b1981e6192dc44a29740",
+              "png_bytes": 26226,
+              "magnitude_spec": "+1/3 stop (multiply scene-linear RGB by 2^(1/3) = 1.2599210498948732)"
+            },
+            "double_srgb_transfer": {
+              "derived_from_t0_linear_sha256": "29c4084ca1dba11b7337e7692374e8ca3ba9d8f56bbd4aefed7ba901bdb25f21",
+              "derived_from_t0_display_sha256": "d27318f3fd7461f19fbfed9636462a7fa60483e184ffacb8aedd7a71d05de20b",
+              "fault_linear_sha256": "29c4084ca1dba11b7337e7692374e8ca3ba9d8f56bbd4aefed7ba901bdb25f21",
+              "fault_display_png_sha256": "8bb53e6091924770423f0b7f4da91bda0538610aff376f05c24669cc20cd5bf3",
+              "png_bytes": 23534,
+              "magnitude_spec": "apply forward sRGB OETF one additional time to encoded display RGB before final quantization"
+            },
+            "shadow_displacement_plus_2u": {
+              "derived_from_t0_linear_sha256": "29c4084ca1dba11b7337e7692374e8ca3ba9d8f56bbd4aefed7ba901bdb25f21",
+              "derived_from_t0_display_sha256": "d27318f3fd7461f19fbfed9636462a7fa60483e184ffacb8aedd7a71d05de20b",
+              "fault_linear_sha256": "f4932fe0f15fadae4d674d3e3928a8e063eaef1267811baec1f3d8a134367333",
+              "fault_display_png_sha256": "13b92f01e8a922b6d2729769a8962e35abb2157b37d4084efdf99badbb4c35f2",
+              "png_bytes": 24005,
+              "magnitude_spec": "offset receiver shadow-map lookup in +U by +2.0 shadow-map texels"
+            }
+          }
+        },
+        "chrome_sphere": {
+          "clip_id": "static",
+          "rational_sample": "0/1",
+          "T0": {
+            "linear_sha256": "cccc0f4c5e40ace570d16f3ea2e4d11603aa19dd686d738445e0ef505c560d95",
+            "display_png_sha256": "f467f25f18b20887b839d420b5b65c15b8e3846e373c705e5123ee75a47bd9e1",
+            "png_bytes": 78193
+          },
+          "T1": {
+            "linear_sha256": "7f6a1051f5ea4c10f39b9a73aea26421d9900f2305bc574b9bd926b5eed83aa0",
+            "display_png_sha256": "703251119ec9ebcf39a8587f89f531f32001550f0591106b97ca1ec524bc8cee",
+            "png_bytes": 78198
+          },
+          "B0": {
+            "linear_sha256": "aea7bf8571d22cb1401d0d6f9ec5825d418dff04c3ae689970a8ba0c43944253",
+            "display_png_sha256": "0f6132f9066969a071af4e6b5fe7530a2e706ac5e316b95885ba29994a1bf0de",
+            "png_bytes": 115368
+          },
+          "B1": {
+            "linear_sha256": "dd69b39d5fe53ede66405de5bdecc12ac05cf3cac9b9538e83b52c51d60abc41",
+            "display_png_sha256": "3bf871fd03fc0df9a3f7c421967a410fa9299b8e9c95e19ebe9c97c2bbdbb819",
+            "png_bytes": 115270
+          },
+          "faults": {
+            "chrome_env_yaw_plus_15deg": {
+              "derived_from_t0_linear_sha256": "cccc0f4c5e40ace570d16f3ea2e4d11603aa19dd686d738445e0ef505c560d95",
+              "derived_from_t0_display_sha256": "f467f25f18b20887b839d420b5b65c15b8e3846e373c705e5123ee75a47bd9e1",
+              "fault_linear_sha256": "61adfb2a7dd9a1ffa555a88aa554b9911d524505adcf04a99786ce776c1d6ff5",
+              "fault_display_png_sha256": "11aa2d515e728d6b9f69ca19d7856aaa3275db23badd0c3d371c762cf82dd82c",
+              "png_bytes": 78611,
+              "magnitude_spec": "rotate HDR environment yaw around +Y by +15.0 deg (+0.2617993877991494 rad)"
+            },
+            "chrome_specular_mip_bias_plus_1": {
+              "derived_from_t0_linear_sha256": "cccc0f4c5e40ace570d16f3ea2e4d11603aa19dd686d738445e0ef505c560d95",
+              "derived_from_t0_display_sha256": "f467f25f18b20887b839d420b5b65c15b8e3846e373c705e5123ee75a47bd9e1",
+              "fault_linear_sha256": "5620290293d18f7489dae70658e6fe285ca25c4dfa8e4444f1e160506b33a554",
+              "fault_display_png_sha256": "155f7a8bb5a7edceb3905b0195859f17c9204e355267e08a98a1e7063564db15",
+              "png_bytes": 84757,
+              "magnitude_spec": "add +1.0 mip-level bias to PMREM specular prefilter lookup"
+            }
+          }
+        },
+        "material_ball": {
+          "clip_id": "static",
+          "rational_sample": "0/1",
+          "T0": {
+            "linear_sha256": "40a166632289183a0cf178902a14aec2682d423559eed29e5f451e81902509f5",
+            "display_png_sha256": "e2b0c001bda12ddcafe3fde8ef2d920a17f53fd2a3e03a3e12f68703403fddf5",
+            "png_bytes": 92195
+          },
+          "T1": {
+            "linear_sha256": "b1998a532985f153511a2997dbea00c92f63cf615f5bcb87ec3597353d3d63f4",
+            "display_png_sha256": "1cfaefb317a3365b0d058d27ff3b3724a38f824aaf04262fedd7fbb9ea5edc5e",
+            "png_bytes": 92237
+          },
+          "B0": {
+            "linear_sha256": "de3c5e7de3bace49bd4e0a37dbcbbf90ca2af03c752805247daf7f2218eeb98f",
+            "display_png_sha256": "a651076ae93625d3ebf512b8caafd0b5e8b981aa7b43a274b0adb121fadaf259",
+            "png_bytes": 110138
+          },
+          "B1": {
+            "linear_sha256": "fcec138002f3aa65a13eadaef86b900031b8f76cee7906b9ba50e7d2288fa89f",
+            "display_png_sha256": "c9440eac731fa06bb47d632037e64d1059207b6c60dd9955893ec1cb9519b4a9",
+            "png_bytes": 110359
+          },
+          "faults": {
+            "material_ball_base_color_transfer_swap": {
+              "derived_from_t0_linear_sha256": "40a166632289183a0cf178902a14aec2682d423559eed29e5f451e81902509f5",
+              "derived_from_t0_display_sha256": "e2b0c001bda12ddcafe3fde8ef2d920a17f53fd2a3e03a3e12f68703403fddf5",
+              "fault_linear_sha256": "086ec0c681aea2f631be2289e8a91153c1fb4622e9db025b14bc4f68ee02218b",
+              "fault_display_png_sha256": "ba69f02faa540d51b7ee182510f1d4b3e2c5a462ef4898f631605d7d5bd64a4c",
+              "png_bytes": 97375,
+              "magnitude_spec": "swap baseColorTexture sRGB/linear transfer (decode sRGB baseColorTexture as raw linear without EOTF)"
+            },
+            "sheen_lobe_removal": {
+              "derived_from_t0_linear_sha256": "40a166632289183a0cf178902a14aec2682d423559eed29e5f451e81902509f5",
+              "derived_from_t0_display_sha256": "e2b0c001bda12ddcafe3fde8ef2d920a17f53fd2a3e03a3e12f68703403fddf5",
+              "fault_linear_sha256": "c5856d22481f9e9d24bc3e9c2d629b3836e1c7593e5bfc1d83a6e2d3b14ee56d",
+              "fault_display_png_sha256": "45c408415858645fd68f97410e20981c0d12e103964bde5c599a994a5faf05e9",
+              "png_bytes": 53807,
+              "magnitude_spec": "set direct and environment sheen lobe contribution to 0.0"
+            }
+          }
+        },
+        "animated_asymmetric_rig": {
+          "clip_id": "walk_cycle_01",
+          "rational_sample": "6/24",
+          "T0": {
+            "linear_sha256": "2d0e49bd8b70d0b0b875e270af6644734d9b5f76ed23ba9b820a530dba523da0",
+            "display_png_sha256": "4de23705d9b7b8175f64e1b8f073ed8a3d1f2d505194b92511a2b5bd15b42b03",
+            "png_bytes": 13196
+          },
+          "T1": {
+            "linear_sha256": "c9930696cb462de3abd98a659b9a3dfffdfddbcac02c4d6694cf2267e196300a",
+            "display_png_sha256": "9c01daaca4228dc36596fe8ebcc5ed14cdbbdd0af84011350ae75d43239f292c",
+            "png_bytes": 13197
+          },
+          "B0": {
+            "linear_sha256": "b0bc381597833c428d12bb9ee26761ff072a47f72ad5da35b869aaf6a6262b52",
+            "display_png_sha256": "64bbb158331b1940325472dfc10fc53ebb26a05986bc7842642151aca245af29",
+            "png_bytes": 74045
+          },
+          "B1": {
+            "linear_sha256": "3299bac26d7f402407a285f8472fdcf00c2811404fb73df0c24653d1df910ee1",
+            "display_png_sha256": "9af33b7beee499a9e31399d821cfbef834450c5bca20efbc3d99a5ffc4097e3d",
+            "png_bytes": 93704
+          },
+          "faults": {
+            "rig_key_light_minus_30pct": {
+              "derived_from_t0_linear_sha256": "2d0e49bd8b70d0b0b875e270af6644734d9b5f76ed23ba9b820a530dba523da0",
+              "derived_from_t0_display_sha256": "4de23705d9b7b8175f64e1b8f073ed8a3d1f2d505194b92511a2b5bd15b42b03",
+              "fault_linear_sha256": "efb865b2193cdac24e3ee3eb6f416cc3dd57157d2448f8e7a685911ef5683302",
+              "fault_display_png_sha256": "f6127cf69f14647580324cb6936ccf4a8297aa9811e857819fa1b8929e2bdbfb",
+              "png_bytes": 12406,
+              "magnitude_spec": "scale primary directional key-light scene-linear intensity by 0.70 (-30%)"
+            },
+            "rig_primary_caster_disabled": {
+              "derived_from_t0_linear_sha256": "2d0e49bd8b70d0b0b875e270af6644734d9b5f76ed23ba9b820a530dba523da0",
+              "derived_from_t0_display_sha256": "4de23705d9b7b8175f64e1b8f073ed8a3d1f2d505194b92511a2b5bd15b42b03",
+              "fault_linear_sha256": "e006182793de2ed3d89caaf7aae6062d5d4099ba4ab46f6578992e867cb00571",
+              "fault_display_png_sha256": "43be5ffe07265b58b38e58e9d7b083c9772cd8ed3f6806149fc1df7528f2cb31",
+              "png_bytes": 7712,
+              "magnitude_spec": "disable shadow casting on primary skinned mesh RigPrimaryMesh during shadow depth pass"
+            },
+            "exposure_plus_third_stop": {
+              "derived_from_t0_linear_sha256": "2d0e49bd8b70d0b0b875e270af6644734d9b5f76ed23ba9b820a530dba523da0",
+              "derived_from_t0_display_sha256": "4de23705d9b7b8175f64e1b8f073ed8a3d1f2d505194b92511a2b5bd15b42b03",
+              "fault_linear_sha256": "e802e47c57edb923c2669dd3f8b883a83c04d1c91c8956a4e0f43538548d3cfb",
+              "fault_display_png_sha256": "f455c27c4d186930798fdc7a21ab2e03a2d566480fc4c9b14179491ebb46d29e",
+              "png_bytes": 13561,
+              "magnitude_spec": "+1/3 stop (multiply scene-linear RGB by 2^(1/3) = 1.2599210498948732)"
+            },
+            "double_srgb_transfer": {
+              "derived_from_t0_linear_sha256": "2d0e49bd8b70d0b0b875e270af6644734d9b5f76ed23ba9b820a530dba523da0",
+              "derived_from_t0_display_sha256": "4de23705d9b7b8175f64e1b8f073ed8a3d1f2d505194b92511a2b5bd15b42b03",
+              "fault_linear_sha256": "2d0e49bd8b70d0b0b875e270af6644734d9b5f76ed23ba9b820a530dba523da0",
+              "fault_display_png_sha256": "3500b621208bbf5a6d49d0f5134cd0d2eaa59a6ceac4f11ef98bf7b4264d44d0",
+              "png_bytes": 12805,
+              "magnitude_spec": "apply forward sRGB OETF one additional time to encoded display RGB before final quantization"
+            }
+          }
+        }
+      },
+      "envelopes": [
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "macbeth_chart",
+          "roi_id": "macbeth_neutral_patches",
+          "mask_digest": "9fbe2b9e8f132ddfeec2aeac32dd723cd3cc560bf7a478ccfdcf6940aea03bff",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.00430908198686509,
+          "negative_n": 0.06729703626087832,
+          "threshold": 0.03580305912387171,
+          "separation_margin": 0.06298795427401323,
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.00024183837560524956,
+            "T0/B0": 0.004280725315861515,
+            "T0/B1": 0.00430908198686509,
+            "T1/B0": 0.004280725315861515,
+            "T1/B1": 0.00430908198686509
+          },
+          "psnr_db_t0_b0": 30.218853589176785,
+          "ssim_luma_t0_b0": 0.9749264271326461
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "macbeth_chart",
+          "roi_id": "macbeth_neutral_patches",
+          "mask_digest": "9fbe2b9e8f132ddfeec2aeac32dd723cd3cc560bf7a478ccfdcf6940aea03bff",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.2975449562072754,
+          "negative_n": 0.4621560153370858,
+          "threshold": 0.3798504857721806,
+          "separation_margin": 0.1646110591298104,
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.0183933673846068,
+            "T0/B0": 0.2975449562072754,
+            "T0/B1": 0.2868841546868741,
+            "T1/B0": 0.2975449562072754,
+            "T1/B1": 0.2868841546868741
+          },
+          "psnr_db_t0_b0": 30.218853589176785,
+          "ssim_luma_t0_b0": 0.9749264271326461
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "macbeth_chart",
+          "roi_id": "macbeth_neutral_patches",
+          "mask_digest": "9fbe2b9e8f132ddfeec2aeac32dd723cd3cc560bf7a478ccfdcf6940aea03bff",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.6781300192964782,
+          "negative_n": 4.362575509728709,
+          "threshold": 2.5203527645125936,
+          "separation_margin": 3.6844454904322306,
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.08647881781693698,
+            "T0/B0": 0.633754638329786,
+            "T0/B1": 0.6781300192964782,
+            "T1/B0": 0.633754638329786,
+            "T1/B1": 0.6781300192964782
+          },
+          "psnr_db_t0_b0": 30.218853589176785,
+          "ssim_luma_t0_b0": 0.9749264271326461
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "macbeth_chart",
+          "roi_id": "macbeth_color_midtones",
+          "mask_digest": "9673c9d9ed20fdeb7a727ec44a466b3d16c672f9a0da8a509ae9c664589d1b2d",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.8917355711854044,
+          "negative_n": 18.906449370125433,
+          "threshold": 9.899092470655418,
+          "separation_margin": 18.01471379894003,
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.07968969353249422,
+            "T0/B0": 0.8611130464787066,
+            "T0/B1": 0.8917355711854044,
+            "T1/B0": 0.8611130464787066,
+            "T1/B1": 0.8917355711854044
+          },
+          "psnr_db_t0_b0": 29.65986149846218,
+          "ssim_luma_t0_b0": 0.9669251458545057
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "macbeth_chart",
+          "roi_id": "macbeth_color_midtones",
+          "mask_digest": "9673c9d9ed20fdeb7a727ec44a466b3d16c672f9a0da8a509ae9c664589d1b2d",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.033750452359699534,
+          "negative_n": 0.2347267224371139,
+          "threshold": 0.13423858739840672,
+          "separation_margin": 0.20097627007741437,
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 1.1102230246251565e-16,
+            "B0/B1": 0.00026482786081427623,
+            "T0/B0": 0.03307485414549427,
+            "T0/B1": 0.033750452359699534,
+            "T1/B0": 0.03307485414549427,
+            "T1/B1": 0.033750452359699534
+          },
+          "psnr_db_t0_b0": 29.65986149846218,
+          "ssim_luma_t0_b0": 0.9669251458545057
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_diffuse_patch",
+          "mask_digest": "a9a9e7c2709ac825a8b250e587bd253e364c9675d818ff82b0a4d9d3bb8a02d2",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.00023385965949557309,
+          "negative_n": 0.013153116501365079,
+          "threshold": 0.0066934880804303265,
+          "separation_margin": 0.012919256841869505,
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000002429074764251709,
+            "B0/B1": 0.000024411451037037946,
+            "T0/B0": 0.00022788238592082104,
+            "T0/B1": 0.00023385965949557309,
+            "T1/B0": 0.0002255265726779701,
+            "T1/B1": 0.00023148702219061613
+          },
+          "psnr_db_t0_b0": 55.202338142581404,
+          "ssim_luma_t0_b0": 0.9973444551608309
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_diffuse_patch",
+          "mask_digest": "a9a9e7c2709ac825a8b250e587bd253e364c9675d818ff82b0a4d9d3bb8a02d2",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.0012477614226672597,
+          "negative_n": 0.03187309510775341,
+          "threshold": 0.016560428265210335,
+          "separation_margin": 0.03062533368508615,
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000039793550968170166,
+            "B0/B1": 0.0001057159916729051,
+            "T0/B0": 0.001247755834894304,
+            "T0/B1": 0.001242654106680735,
+            "T1/B0": 0.0012477614226672597,
+            "T1/B1": 0.0012426596945225668
+          },
+          "psnr_db_t0_b0": 55.202338142581404,
+          "ssim_luma_t0_b0": 0.9973444551608309
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_midtones",
+          "mask_digest": "4c566df6127953f012e3011328a253c91b8bf3d76ac9e8942f985fe62245aba0",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.06645011888063489,
+          "negative_n": 16.178453275976207,
+          "threshold": 8.12245169742842,
+          "separation_margin": 16.11200315709557,
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0003342572131242734,
+            "B0/B1": 0.027717011833632288,
+            "T0/B0": 0.06331061596953458,
+            "T0/B1": 0.06628836587397731,
+            "T1/B0": 0.06348874904116375,
+            "T1/B1": 0.06645011888063489
+          },
+          "psnr_db_t0_b0": 55.965729406012386,
+          "ssim_luma_t0_b0": 0.9976131514418548
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_midtones",
+          "mask_digest": "4c566df6127953f012e3011328a253c91b8bf3d76ac9e8942f985fe62245aba0",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.0023915253583615126,
+          "negative_n": 0.5438794524546775,
+          "threshold": 0.2731354889065195,
+          "separation_margin": 0.541487927096316,
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.00001792534821687397,
+            "B0/B1": 0.00013006162884066086,
+            "T0/B0": 0.0023868485581451937,
+            "T0/B1": 0.0023448732826971685,
+            "T1/B0": 0.0023915253583615126,
+            "T1/B1": 0.002348958450212213
+          },
+          "psnr_db_t0_b0": 55.965729406012386,
+          "ssim_luma_t0_b0": 0.9976131514418548
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_contact_shadow_mask",
+          "mask_digest": "f134de83b6571d3b1415c661c79e26802813c1e73965866bd5d79085265adaaa",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.0032186978125763504,
+          "negative_n": 0.015603910952185322,
+          "threshold": 0.009411304382380836,
+          "separation_margin": 0.012385213139608973,
+          "mapped_fault_ids": [
+            "shadow_displacement_plus_2u"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 2.945107457144235e-7,
+            "B0/B1": 0.00005368310263635897,
+            "T0/B0": 0.00321698861264776,
+            "T0/B1": 0.0032186978125763504,
+            "T1/B0": 0.003216888045463083,
+            "T1/B1": 0.0032185972394297483
+          },
+          "psnr_db_t0_b0": 28.640072854367546,
+          "ssim_luma_t0_b0": 0.9478916414061345
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_contact_shadow_mask",
+          "mask_digest": "f134de83b6571d3b1415c661c79e26802813c1e73965866bd5d79085265adaaa",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.17400250395004987,
+          "negative_n": 0.26926845340941147,
+          "threshold": 0.22163547867973066,
+          "separation_margin": 0.09526594945936159,
+          "mapped_fault_ids": [
+            "shadow_displacement_plus_2u"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000019729137420654297,
+            "B0/B1": 0.011474609375,
+            "T0/B0": 0.17400250395004987,
+            "T0/B1": 0.17381939848192635,
+            "T1/B0": 0.17398979325959496,
+            "T1/B1": 0.17380668779147154
+          },
+          "psnr_db_t0_b0": 28.640072854367546,
+          "ssim_luma_t0_b0": 0.9478916414061345
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "grayball",
+          "roi_id": "grayball_contact_shadow_mask",
+          "mask_digest": "f134de83b6571d3b1415c661c79e26802813c1e73965866bd5d79085265adaaa",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.052181249991429035,
+          "negative_n": 0.15325933013723314,
+          "threshold": 0.10272029006433109,
+          "separation_margin": 0.1010780801458041,
+          "mapped_fault_ids": [
+            "shadow_displacement_plus_2u"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.000024575947039084944,
+            "T0/B0": 0.052108358593865534,
+            "T0/B1": 0.052181249991429035,
+            "T1/B0": 0.052108358593865534,
+            "T1/B1": 0.052181249991429035
+          },
+          "psnr_db_t0_b0": 28.640072854367546,
+          "ssim_luma_t0_b0": 0.9478916414061345
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "chrome_sphere",
+          "roi_id": "chrome_sphere_reflection_peak",
+          "mask_digest": "2de7010bc4e6531649ada11714f4e2aea21f2d93c6452e97e93a3c647320443e",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 2.0240863242247342,
+          "negative_n": 4.648442603088503,
+          "threshold": 3.3362644636566188,
+          "separation_margin": 2.6243562788637687,
+          "mapped_fault_ids": [
+            "chrome_env_yaw_plus_15deg"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.00013640300221759205,
+            "B0/B1": 0.004949247511091872,
+            "T0/B0": 2.0229668935086575,
+            "T0/B1": 2.0240863242247342,
+            "T1/B0": 2.0229552738974563,
+            "T1/B1": 2.024074580772424
+          },
+          "psnr_db_t0_b0": 47.85312710002857,
+          "ssim_luma_t0_b0": 0.9970352278862467
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "chrome_sphere",
+          "roi_id": "chrome_sphere_reflection_peak",
+          "mask_digest": "2de7010bc4e6531649ada11714f4e2aea21f2d93c6452e97e93a3c647320443e",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 14.263545045420646,
+          "negative_n": 33.76619782503039,
+          "threshold": 24.014871435225515,
+          "separation_margin": 19.502652779609743,
+          "mapped_fault_ids": [
+            "chrome_env_yaw_plus_15deg"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0005156906603073255,
+            "B0/B1": 0.21912170799961073,
+            "T0/B0": 14.263545045420646,
+            "T0/B1": 14.24181545531215,
+            "T1/B0": 14.263474897846788,
+            "T1/B1": 14.241745308129714
+          },
+          "psnr_db_t0_b0": 47.85312710002857,
+          "ssim_luma_t0_b0": 0.9970352278862467
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "chrome_sphere",
+          "roi_id": "chrome_sphere_reflection_peak",
+          "mask_digest": "2de7010bc4e6531649ada11714f4e2aea21f2d93c6452e97e93a3c647320443e",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "hdr_peak_location_err_px",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.06798111096926417,
+          "negative_n": 13.614969674679699,
+          "threshold": 6.841475392824481,
+          "separation_margin": 13.546988563710435,
+          "mapped_fault_ids": [
+            "chrome_env_yaw_plus_15deg"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000011294664773923457,
+            "B0/B1": 0.000027151993502533546,
+            "T0/B0": 0.06797007080851757,
+            "T0/B1": 0.067945428443325,
+            "T1/B0": 0.06798111096926417,
+            "T1/B1": 0.06795646820397723
+          },
+          "psnr_db_t0_b0": 47.85312710002857,
+          "ssim_luma_t0_b0": 0.9970352278862467
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "chrome_sphere",
+          "roi_id": "chrome_sphere_reflection_peak",
+          "mask_digest": "2de7010bc4e6531649ada11714f4e2aea21f2d93c6452e97e93a3c647320443e",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "roi_energy_rel_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.19435249660323964,
+          "negative_n": 0.7448068917530988,
+          "threshold": 0.4695796941781692,
+          "separation_margin": 0.5504543951498592,
+          "mapped_fault_ids": [
+            "chrome_env_yaw_plus_15deg"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000002101271571954909,
+            "B0/B1": 0.0002639683709589826,
+            "T0/B0": 0.19413808166124197,
+            "T0/B1": 0.19435080371904373,
+            "T1/B0": 0.19413977499242374,
+            "T1/B1": 0.19435249660323964
+          },
+          "psnr_db_t0_b0": 47.85312710002857,
+          "ssim_luma_t0_b0": 0.9970352278862467
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "chrome_sphere",
+          "roi_id": "chrome_sphere_highlight_width",
+          "mask_digest": "fb0c9625247c068577b2dc1b2c7e938a003249fb7ca9ed23b078e7068bf76cd1",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "highlight_width_rel_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.2526777361554549,
+          "negative_n": 0.5418198192695538,
+          "threshold": 0.39724877771250433,
+          "separation_margin": 0.2891420831140989,
+          "mapped_fault_ids": [
+            "chrome_specular_mip_bias_plus_1"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0,
+            "T0/B0": 0.2526777361554549,
+            "T0/B1": 0.2526777361554549,
+            "T1/B0": 0.2526777361554549,
+            "T1/B1": 0.2526777361554549
+          },
+          "psnr_db_t0_b0": 33.80939294543896,
+          "ssim_luma_t0_b0": 0.9952231070394316
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "chrome_sphere",
+          "roi_id": "chrome_sphere_highlight_width",
+          "mask_digest": "fb0c9625247c068577b2dc1b2c7e938a003249fb7ca9ed23b078e7068bf76cd1",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.004780685204555324,
+          "negative_n": 0.028278961436654426,
+          "threshold": 0.016529823320604875,
+          "separation_margin": 0.023498276232099102,
+          "mapped_fault_ids": [
+            "chrome_specular_mip_bias_plus_1"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0000072159793711445985,
+            "B0/B1": 0.0001935714249131637,
+            "T0/B0": 0.00477689296056838,
+            "T0/B1": 0.004780685204555324,
+            "T1/B0": 0.004773711462066621,
+            "T1/B1": 0.004778042500602209
+          },
+          "psnr_db_t0_b0": 33.80939294543896,
+          "ssim_luma_t0_b0": 0.9952231070394316
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_texture_lobe",
+          "mask_digest": "1bd39e1f1c035385cd5f068103b8ca8b5c735db9f14bd73468a4047898d62391",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.0015241390841857477,
+          "negative_n": 0.14379798536364344,
+          "threshold": 0.0726610622239146,
+          "separation_margin": 0.1422738462794577,
+          "mapped_fault_ids": [
+            "material_ball_base_color_transfer_swap"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000005942318015006752,
+            "B0/B1": 0.00008251431014577049,
+            "T0/B0": 0.0015240190301587769,
+            "T0/B1": 0.0015079501589052371,
+            "T1/B0": 0.0015241390841857477,
+            "T1/B1": 0.0015081656762932726
+          },
+          "psnr_db_t0_b0": 30.07322043348887,
+          "ssim_luma_t0_b0": 0.9770012098449458
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_texture_lobe",
+          "mask_digest": "1bd39e1f1c035385cd5f068103b8ca8b5c735db9f14bd73468a4047898d62391",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.04961586127953499,
+          "negative_n": 0.23611830260190145,
+          "threshold": 0.14286708194071823,
+          "separation_margin": 0.18650244132236646,
+          "mapped_fault_ids": [
+            "material_ball_base_color_transfer_swap"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.04813961029909583,
+            "B0/B1": 0.0023096787022002566,
+            "T0/B0": 0.04781199236121302,
+            "T0/B1": 0.04961586127953499,
+            "T1/B0": 0.04781199236121302,
+            "T1/B1": 0.04961586127953499
+          },
+          "psnr_db_t0_b0": 30.07322043348887,
+          "ssim_luma_t0_b0": 0.9770012098449458
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_texture_lobe",
+          "mask_digest": "1bd39e1f1c035385cd5f068103b8ca8b5c735db9f14bd73468a4047898d62391",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 1.3717692115742395,
+          "negative_n": 18.50091180715727,
+          "threshold": 9.936340509365754,
+          "separation_margin": 17.12914259558303,
+          "mapped_fault_ids": [
+            "material_ball_base_color_transfer_swap"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0020148240290690385,
+            "B0/B1": 0.03562667903348592,
+            "T0/B0": 1.3715111888442175,
+            "T0/B1": 1.3683965675573941,
+            "T1/B0": 1.3717692115742395,
+            "T1/B1": 1.3686796981682168
+          },
+          "psnr_db_t0_b0": 30.07322043348887,
+          "ssim_luma_t0_b0": 0.9770012098449458
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_texture_lobe",
+          "mask_digest": "1bd39e1f1c035385cd5f068103b8ca8b5c735db9f14bd73468a4047898d62391",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.023012864606979266,
+          "negative_n": 0.14299856859045856,
+          "threshold": 0.08300571659871891,
+          "separation_margin": 0.1199857039834793,
+          "mapped_fault_ids": [
+            "material_ball_base_color_transfer_swap"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000010878011183601544,
+            "B0/B1": 0.00025352718965609977,
+            "T0/B0": 0.02299879015505424,
+            "T0/B1": 0.022966224629847987,
+            "T1/B0": 0.023012864606979266,
+            "T1/B1": 0.022981235667449584
+          },
+          "psnr_db_t0_b0": 30.07322043348887,
+          "ssim_luma_t0_b0": 0.9770012098449458
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_grazing_sheen",
+          "mask_digest": "b51e283cd91dd791829095d692c7bd694213b2304d46cfc86bded8e32dbebc48",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.026500289870257748,
+          "negative_n": 0.032856750949325185,
+          "threshold": 0.029678520409791465,
+          "separation_margin": 0.006356461079067437,
+          "mapped_fault_ids": [
+            "sheen_lobe_removal"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0000016505022232403122,
+            "B0/B1": 0.00003962558119950066,
+            "T0/B0": 0.02649469133561307,
+            "T0/B1": 0.02649918068501298,
+            "T1/B0": 0.026495800178026097,
+            "T1/B1": 0.026500289870257748
+          },
+          "psnr_db_t0_b0": 22.231607511742432,
+          "ssim_luma_t0_b0": 0.902709309421028
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_grazing_sheen",
+          "mask_digest": "b51e283cd91dd791829095d692c7bd694213b2304d46cfc86bded8e32dbebc48",
+          "rational_sample": "0/1",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.08785713590468754,
+          "negative_n": 0.11170425470664688,
+          "threshold": 0.09978069530566722,
+          "separation_margin": 0.023847118801959347,
+          "mapped_fault_ids": [
+            "sheen_lobe_removal"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.000240887432721995,
+            "B0/B1": 0.0017539865748668463,
+            "T0/B0": 0.087857067751688,
+            "T0/B1": 0.087857067751688,
+            "T1/B0": 0.08785713590468754,
+            "T1/B1": 0.08785713590468754
+          },
+          "psnr_db_t0_b0": 22.231607511742432,
+          "ssim_luma_t0_b0": 0.902709309421028
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_grazing_sheen",
+          "mask_digest": "b51e283cd91dd791829095d692c7bd694213b2304d46cfc86bded8e32dbebc48",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 7.406264242959535,
+          "negative_n": 8.206575203968717,
+          "threshold": 7.806419723464126,
+          "separation_margin": 0.8003109610091812,
+          "mapped_fault_ids": [
+            "sheen_lobe_removal"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0022418231518785414,
+            "B0/B1": 0.043939915375474654,
+            "T0/B0": 7.403741526711846,
+            "T0/B1": 7.4059536898639715,
+            "T1/B0": 7.404056424201752,
+            "T1/B1": 7.406264242959535
+          },
+          "psnr_db_t0_b0": 22.231607511742432,
+          "ssim_luma_t0_b0": 0.902709309421028
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "material_ball",
+          "roi_id": "material_ball_grazing_sheen",
+          "mask_digest": "b51e283cd91dd791829095d692c7bd694213b2304d46cfc86bded8e32dbebc48",
+          "rational_sample": "0/1",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.0973987527237985,
+          "negative_n": 0.14406610932824948,
+          "threshold": 0.12073243102602399,
+          "separation_margin": 0.04666735660445098,
+          "mapped_fault_ids": [
+            "sheen_lobe_removal"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.00000778902045617258,
+            "B0/B1": 0.00025274382229434345,
+            "T0/B0": 0.097290690578972,
+            "T0/B1": 0.09738637456218235,
+            "T1/B0": 0.09730360635649016,
+            "T1/B1": 0.0973987527237985
+          },
+          "psnr_db_t0_b0": 22.231607511742432,
+          "ssim_luma_t0_b0": 0.902709309421028
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_shade_roi",
+          "mask_digest": "2dcae63f5e8d41a6300d1e04eee4c7c88f6c53e07cef0dd15e260122866ff7f5",
+          "rational_sample": "6/24",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.004406602064223311,
+          "negative_n": 0.02945274718502875,
+          "threshold": 0.01692967462462603,
+          "separation_margin": 0.02504614512080544,
+          "mapped_fault_ids": [
+            "rig_key_light_minus_30pct"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 1.92329512143216e-8,
+            "B0/B1": 0.000019085016803398534,
+            "T0/B0": 0.004405731762495554,
+            "T0/B1": 0.004406586998251202,
+            "T1/B0": 0.004405746828774502,
+            "T1/B1": 0.004406602064223311
+          },
+          "psnr_db_t0_b0": 42.11020369539958,
+          "ssim_luma_t0_b0": 0.9621637438094269
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_shade_roi",
+          "mask_digest": "2dcae63f5e8d41a6300d1e04eee4c7c88f6c53e07cef0dd15e260122866ff7f5",
+          "rational_sample": "6/24",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.004420687626857136,
+          "negative_n": 0.029468826708434145,
+          "threshold": 0.01694475716764564,
+          "separation_margin": 0.02504813908157701,
+          "mapped_fault_ids": [
+            "rig_key_light_minus_30pct"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 4.236579465178644e-8,
+            "B0/B1": 0.00004983499639451453,
+            "T0/B0": 0.004420687626857136,
+            "T0/B1": 0.004420687626857136,
+            "T1/B0": 0.004420687626857136,
+            "T1/B1": 0.004420687626857136
+          },
+          "psnr_db_t0_b0": 42.11020369539958,
+          "ssim_luma_t0_b0": 0.9621637438094269
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_shade_roi",
+          "mask_digest": "2dcae63f5e8d41a6300d1e04eee4c7c88f6c53e07cef0dd15e260122866ff7f5",
+          "rational_sample": "6/24",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.6899861753434906,
+          "negative_n": 5.427552309210182,
+          "threshold": 3.0587692422768367,
+          "separation_margin": 4.737566133866691,
+          "mapped_fault_ids": [
+            "rig_key_light_minus_30pct"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0,
+            "T0/B0": 0.6899861753434906,
+            "T0/B1": 0.6899861753434906,
+            "T1/B0": 0.6899861753434906,
+            "T1/B1": 0.6899861753434906
+          },
+          "psnr_db_t0_b0": 42.11020369539958,
+          "ssim_luma_t0_b0": 0.9621637438094269
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_shade_roi",
+          "mask_digest": "2dcae63f5e8d41a6300d1e04eee4c7c88f6c53e07cef0dd15e260122866ff7f5",
+          "rational_sample": "6/24",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.03783625619057307,
+          "negative_n": 0.057934213885792674,
+          "threshold": 0.04788523503818287,
+          "separation_margin": 0.020097957695219604,
+          "mapped_fault_ids": [
+            "rig_key_light_minus_30pct"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 5.725309215609542e-8,
+            "T0/B0": 0.03783625619057307,
+            "T0/B1": 0.037835971672525504,
+            "T1/B0": 0.03783625619057307,
+            "T1/B1": 0.037835971672525504
+          },
+          "psnr_db_t0_b0": 42.11020369539958,
+          "ssim_luma_t0_b0": 0.9621637438094269
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_caster_roi",
+          "mask_digest": "107196a9c3ad71f836152534e6a80426429003827f5167627ceb50fa830cffb1",
+          "rational_sample": "6/24",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.0038338902433482963,
+          "negative_n": 0.3120876426331849,
+          "threshold": 0.1579607664382666,
+          "separation_margin": 0.3082537523898366,
+          "mapped_fault_ids": [
+            "rig_primary_caster_disabled"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.00009010900176311342,
+            "T0/B0": 0.0038294857326763416,
+            "T0/B1": 0.0038338902433482963,
+            "T1/B0": 0.0038294857326763416,
+            "T1/B1": 0.0038338902433482963
+          },
+          "psnr_db_t0_b0": 25.152355733293078,
+          "ssim_luma_t0_b0": 0.8561797702410359
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_caster_roi",
+          "mask_digest": "107196a9c3ad71f836152534e6a80426429003827f5167627ceb50fa830cffb1",
+          "rational_sample": "6/24",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "max_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.3137608995387152,
+          "negative_n": 0.3157472336266678,
+          "threshold": 0.3147540665826915,
+          "separation_margin": 0.001986334087952568,
+          "mapped_fault_ids": [
+            "rig_primary_caster_disabled"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0,
+            "B0/B1": 0.014817009648464457,
+            "T0/B0": 0.3137608995387152,
+            "T0/B1": 0.31367617737710746,
+            "T1/B0": 0.3137608995387152,
+            "T1/B1": 0.31367617737710746
+          },
+          "psnr_db_t0_b0": 25.152355733293078,
+          "ssim_luma_t0_b0": 0.8561797702410359
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_caster_roi",
+          "mask_digest": "107196a9c3ad71f836152534e6a80426429003827f5167627ceb50fa830cffb1",
+          "rational_sample": "6/24",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.14382374863698422,
+          "negative_n": 0.9285797368324815,
+          "threshold": 0.5362017427347329,
+          "separation_margin": 0.7847559881954973,
+          "mapped_fault_ids": [
+            "rig_primary_caster_disabled"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 8.088899383640324e-8,
+            "B0/B1": 0.0026228544916602203,
+            "T0/B0": 0.14382022975896414,
+            "T0/B1": 0.1427163633427876,
+            "T1/B0": 0.14382374863698422,
+            "T1/B1": 0.1427198836793877
+          },
+          "psnr_db_t0_b0": 25.152355733293078,
+          "ssim_luma_t0_b0": 0.8561797702410359
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_post_roi",
+          "mask_digest": "cbf33f5f43201a82564e56949a774e66cd5e1b307e8284a3ff4c5a8e3ffb7a95",
+          "rational_sample": "6/24",
+          "domain": "pre_tonemap_scene_linear_rgb",
+          "metric": "mean_linear_rgb_err",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.011146813777206848,
+          "negative_n": 0.050511891417157964,
+          "threshold": 0.030829352597182405,
+          "separation_margin": 0.03936507763995112,
+          "mapped_fault_ids": [
+            "exposure_plus_third_stop"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0000024721008385597574,
+            "B0/B1": 0.00014607821872519367,
+            "T0/B0": 0.011146813777206848,
+            "T0/B1": 0.0111340883099311,
+            "T1/B0": 0.01114502683572383,
+            "T1/B1": 0.011132289769535076
+          },
+          "psnr_db_t0_b0": 21.189910378331188,
+          "ssim_luma_t0_b0": 0.8015420762460084
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_post_roi",
+          "mask_digest": "cbf33f5f43201a82564e56949a774e66cd5e1b307e8284a3ff4c5a8e3ffb7a95",
+          "rational_sample": "6/24",
+          "domain": "post_tonemap_display_srgb_d65_lab",
+          "metric": "ciede2000_d65_lab",
+          "candidate_reference_target": "B0",
+          "positive_p": 3.547033134653666,
+          "negative_n": 22.958256990661503,
+          "threshold": 13.252645062657585,
+          "separation_margin": 19.411223856007837,
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0008029556899306735,
+            "B0/B1": 0.10103182533404728,
+            "T0/B0": 3.517789600365077,
+            "T0/B1": 3.547033134653666,
+            "T1/B0": 3.51741569696095,
+            "T1/B1": 3.5466590105015445
+          },
+          "psnr_db_t0_b0": 21.189910378331188,
+          "ssim_luma_t0_b0": 0.8015420762460084
+        },
+        {
+          "profile_id": "blender-5.3.0-eevee-webgl2-v5",
+          "engine": "eevee",
+          "backend": "webgl2",
+          "fixture": "animated_asymmetric_rig",
+          "roi_id": "rig_post_roi",
+          "mask_digest": "cbf33f5f43201a82564e56949a774e66cd5e1b307e8284a3ff4c5a8e3ffb7a95",
+          "rational_sample": "6/24",
+          "domain": "post_tonemap_display_luminance",
+          "metric": "one_minus_ssim_luma",
+          "candidate_reference_target": "B0",
+          "positive_p": 0.1985548373503141,
+          "negative_n": 0.39792056828208244,
+          "threshold": 0.29823770281619827,
+          "separation_margin": 0.19936573093176835,
+          "mapped_fault_ids": [
+            "double_srgb_transfer"
+          ],
+          "verdict": "passed",
+          "blocks_qualification": false,
+          "reason": "calibrated_separating_envelope",
+          "six_pair_scores": {
+            "T0/T1": 0.0001554958599355727,
+            "B0/B1": 0.0006780797956956741,
+            "T0/B0": 0.19845792375399163,
+            "T0/B1": 0.1985548373503141,
+            "T1/B0": 0.19834649928588377,
+            "T1/B1": 0.1984432597634339
+          },
+          "psnr_db_t0_b0": 21.189910378331188,
+          "ssim_luma_t0_b0": 0.8015420762460084
+        }
+      ]
+    }
+  }
+}

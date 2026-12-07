@@ -1,0 +1,284 @@
+{
+  "schema": "jenevelle-v5-browserstack-csp-capture-contract/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "owner": "N08",
+  "cell": "worker-08",
+  "resolves": [
+    "SPEC-R2-L02",
+    "SWB5-105"
+  ],
+  "strict_csp_policy": {
+    "header_name": "Content-Security-Policy",
+    "canonical_directives": [
+      "default-src 'self'",
+      "script-src 'self' 'wasm-unsafe-eval'",
+      "style-src 'self'",
+      "img-src 'self' data: blob:",
+      "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'none'"
+    ],
+    "forbidden_policy_tokens": [
+      "'unsafe-inline'",
+      "'unsafe-eval'",
+      "style-src *",
+      "script-src *"
+    ],
+    "policy_immutable_across_clients": true,
+    "optional_report_endpoint": {
+      "method": "POST",
+      "path": "/csp-report",
+      "response_headers": {
+        "Reporting-Endpoints": "csp-endpoint=\"/csp-report\""
+      },
+      "optional_csp_clauses": [
+        "report-uri /csp-report",
+        "report-to csp-endpoint"
+      ],
+      "accepted_content_types": [
+        "application/csp-report",
+        "application/reports+json",
+        "application/json"
+      ],
+      "correlation_query_params": [
+        "row_id",
+        "run_token"
+      ],
+      "sanitization": "Retain only CSP report metadata fields (document-uri pathname, violated-directive, effective-directive, blocked-uri, source-file pathname, line-number, column-number, disposition, status-code); strip credentials and auth headers."
+    }
+  },
+  "early_same_origin_bootstrap": {
+    "script_path": "/__jenevelle_diag_bootstrap.js",
+    "delivery_mechanism": "same_origin_external_script_first_in_head",
+    "requires_unsafe_inline": false,
+    "global_buffer_name": "__JENEVELLE_DIAG_BUFFER__",
+    "initial_phase": "pre_screenshot",
+    "buffered_event_types": [
+      "securitypolicyviolation",
+      "error",
+      "unhandledrejection"
+    ],
+    "listener_targets": {
+      "securitypolicyviolation": {
+        "target": "document",
+        "capture": true
+      },
+      "error": {
+        "target": "window",
+        "capture": true
+      },
+      "unhandledrejection": {
+        "target": "window",
+        "capture": true
+      }
+    },
+    "event_record_fields": [
+      "seq",
+      "event_type",
+      "phase",
+      "perf_now_ms",
+      "effective_directive",
+      "violated_directive",
+      "blocked_uri",
+      "document_uri",
+      "source_file",
+      "line_number",
+      "column_number",
+      "sample",
+      "disposition",
+      "status_code",
+      "message",
+      "stack"
+    ],
+    "drain_command": {
+      "webdriver_endpoint": "POST /session/{sessionId}/execute/sync",
+      "pre_screenshot_action": "Read and snapshot all buffered events with phase === 'pre_screenshot', record pre_screenshot_drain_ms, and advance buffer phase to 'post_screenshot' BEFORE any screenshot call.",
+      "post_screenshot_action": "Read and snapshot all buffered events with phase === 'post_screenshot' AFTER screenshot call completes."
+    }
+  },
+  "profiles": {
+    "safari_webdriver_spec_r2_l02": {
+      "applies_to_rows": [
+        "macos-safari-wgpu",
+        "ios-safari-real"
+      ],
+      "client": "webdriver",
+      "browser_engine": "webkit_safari",
+      "native_console_endpoint": null,
+      "console_text_when_unavailable": "unavailable_webdriver",
+      "forbid_empty_console_fabrication": true,
+      "diagnostic_sources": [
+        "early_same_origin_bootstrap_buffer_via_webdriver_execute_script",
+        "optional_fixture_server_csp_report_endpoint"
+      ],
+      "ordered_capture_steps": [
+        "1_navigate_with_early_same_origin_bootstrap_loaded_first",
+        "2_await_render_readiness_and_collect_in_page_pixels_and_timings",
+        "3_drain_bootstrap_buffer_via_webdriver_execute_script_and_advance_phase_before_screenshot",
+        "4_drain_optional_server_csp_report_endpoint_pre_screenshot",
+        "5_settle_application_verdict_from_pre_screenshot_diagnostics_and_pixel_checks",
+        "6_capture_webdriver_screenshot_GET_session_screenshot",
+        "7_drain_bootstrap_buffer_and_optional_csp_report_post_screenshot"
+      ],
+      "allow_tool_injected_style_exemption": false,
+      "any_csp_violation_fails_row": true
+    },
+    "webdriver_chromium_bootstrap_strict_csp": {
+      "applies_to_rows": [
+        "android-chrome-real"
+      ],
+      "client": "webdriver",
+      "browser_engine": "chromium",
+      "native_console_endpoint": "optional_or_unavailable",
+      "console_text_when_unavailable": "unavailable_webdriver",
+      "forbid_empty_console_fabrication": true,
+      "diagnostic_sources": [
+        "early_same_origin_bootstrap_buffer_via_webdriver_execute_script",
+        "optional_fixture_server_csp_report_endpoint"
+      ],
+      "ordered_capture_steps": [
+        "1_navigate_with_early_same_origin_bootstrap_loaded_first",
+        "2_await_render_readiness_and_collect_in_page_pixels_and_timings",
+        "3_drain_bootstrap_buffer_via_webdriver_execute_script_and_advance_phase_before_screenshot",
+        "4_drain_optional_server_csp_report_endpoint_pre_screenshot",
+        "5_settle_application_verdict_from_pre_screenshot_diagnostics_and_pixel_checks",
+        "6_capture_webdriver_screenshot_GET_session_screenshot",
+        "7_drain_bootstrap_buffer_and_optional_csp_report_post_screenshot"
+      ],
+      "allow_tool_injected_style_exemption": false,
+      "any_csp_violation_fails_row": true
+    },
+    "playwright_chromium_strict_csp": {
+      "applies_to_rows": [
+        "win11-chrome-wgpu",
+        "win11-chrome-gl",
+        "win11-edge-wgpu",
+        "win11-edge-gl",
+        "macos-chrome-wgpu"
+      ],
+      "client": "playwright",
+      "browser_engine": "chromium",
+      "native_console_endpoint": "playwright_page_console_listener",
+      "console_text_when_unavailable": null,
+      "listeners_installed_before_navigation": [
+        "page.on('console')",
+        "page.on('pageerror')",
+        "early_same_origin_bootstrap_buffer"
+      ],
+      "ordered_capture_steps": [
+        "1_install_playwright_console_and_pageerror_listeners_before_navigation",
+        "2_navigate_with_early_same_origin_bootstrap_loaded_first",
+        "3_await_render_readiness_and_collect_in_page_pixels_and_timings",
+        "4_drain_playwright_and_bootstrap_records_and_advance_phase_before_screenshot",
+        "5_settle_application_verdict_from_pre_screenshot_diagnostics_and_pixel_checks",
+        "6_capture_playwright_screenshot",
+        "7_drain_post_screenshot_diagnostics"
+      ],
+      "allow_tool_injected_style_exemption": false,
+      "any_csp_violation_fails_row": true
+    },
+    "playwright_webkit_csp_comparison": {
+      "applies_to_rows": [
+        "macos-webkit-csp-control"
+      ],
+      "client": "playwright",
+      "browser_engine": "webkit",
+      "comparison_control_only": true,
+      "replaces_primary_safari_rows": false,
+      "native_console_endpoint": "playwright_page_console_listener",
+      "console_text_when_unavailable": null,
+      "listeners_installed_before_navigation": [
+        "page.on('console')",
+        "page.on('pageerror')",
+        "early_same_origin_bootstrap_buffer"
+      ],
+      "ordered_capture_steps": [
+        "1_install_playwright_console_and_pageerror_listeners_before_navigation",
+        "2_navigate_with_early_same_origin_bootstrap_loaded_first",
+        "3_await_render_readiness_and_collect_in_page_pixels_and_timings",
+        "4_drain_playwright_and_bootstrap_records_and_advance_phase_before_screenshot",
+        "5_settle_application_verdict_from_pre_screenshot_diagnostics_and_pixel_checks",
+        "6_capture_playwright_screenshot_with_recorded_window_start_end_ms",
+        "7_drain_post_screenshot_diagnostics_and_run_strict_tool_injected_style_attribution"
+      ],
+      "allow_tool_injected_style_exemption": true,
+      "tool_injected_style_attribution": {
+        "classification_tag": "tool_injected_style",
+        "allowed_only_for_client": "playwright",
+        "allowed_only_for_engine": "webkit",
+        "required_predicates": [
+          "phase === 'post_screenshot'",
+          "event_ms >= screenshot_start_ms && event_ms <= screenshot_end_ms",
+          "effective_directive in ['style-src', 'style-src-elem']",
+          "blocked_uri in ['inline', '']",
+          "source_attribution === 'playwright_webkit_screenshot_helper' && !is_application_script_source(source_file)",
+          "strict_csp_header_unchanged === true && !has_unsafe_inline"
+        ],
+        "on_match": {
+          "store_in": "post_screenshot_tool_diagnostics",
+          "preserve_diagnostic_verbatim": true,
+          "alters_application_verdict": false
+        },
+        "on_mismatch": {
+          "classification": "unattributed_or_application_csp_violation",
+          "fails_case": true
+        }
+      }
+    }
+  },
+  "receipt_diagnostics_schema": {
+    "required_fields": [
+      "profile_id",
+      "client",
+      "browser_engine",
+      "strict_csp_header",
+      "strict_csp_verified",
+      "console_text",
+      "pre_screenshot_drain_ms",
+      "screenshot_start_ms",
+      "screenshot_end_ms",
+      "pre_screenshot_events",
+      "server_csp_reports_pre_screenshot",
+      "post_screenshot_tool_diagnostics",
+      "post_screenshot_unattributed_or_app_events",
+      "application_verdict"
+    ]
+  },
+  "independent_pixel_verification": {
+    "decoupled_from_screenshot_csp_handling": true,
+    "required_checks": [
+      "in_page_sampled_pixel_regions",
+      "screenshot_png_sha256",
+      "animation_or_skinned_frame_delta"
+    ],
+    "static_frame_fails_independently": true
+  },
+  "negative_controls": [
+    {
+      "id": "NC-CSP-01",
+      "name": "weakened_unsafe_inline_policy",
+      "description": "Fixture adding 'unsafe-inline' to Content-Security-Policy MUST be rejected regardless of zero violations."
+    },
+    {
+      "id": "NC-CSP-02",
+      "name": "application_injected_stylesheet",
+      "description": "Application script injecting an inline style or stylesheet under strict CSP MUST fail application_verdict at any phase."
+    },
+    {
+      "id": "NC-CSP-03",
+      "name": "unattributed_post_screenshot_csp_event",
+      "description": "Post-screenshot CSP event with app source_file, non-style-src directive, or timestamp outside screenshot window MUST fail (never classified tool_injected_style)."
+    },
+    {
+      "id": "NC-CSP-04",
+      "name": "safari_webdriver_missing_console_sentinel_or_late_drain",
+      "description": "Safari WebDriver record omitting console_text='unavailable_webdriver' or draining buffer after screenshot MUST fail contract verification."
+    },
+    {
+      "id": "NC-CSP-05",
+      "name": "static_screenshot_without_animated_pixels",
+      "description": "Static frame with zero animated/skinned pixel change MUST fail independent pixel verification even when CSP diagnostics are clean or tool_injected_style."
+    }
+  ]
+}

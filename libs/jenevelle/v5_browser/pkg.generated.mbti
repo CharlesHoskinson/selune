@@ -1,0 +1,213 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_browser"
+
+import {
+  "hoskinson/jenevelle/v5_render",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const V5_DEFERRED_MANIFEST_SCHEMA : String = "jenevelle-v5-deferred-manifest/1"
+
+pub const V5_LOADER_BROTLI_CAP_BYTES : Int32 = 16384
+
+pub const V5_LOADER_MAX_EAGER_DELTA_BYTES : Int32 = 147
+
+pub const V5_STRICT_CSP_POLICY : String = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+
+pub fn admitted_max_delta(Int32) -> Int32
+
+pub fn apply_playback_toggle(V5ShellState, Bool) -> Result[V5ShellState, String]
+
+pub fn attach_shell_evidence_badge(V5ShellState, @v5_render.ReceiptAttachmentRequest) -> Result[V5ShellState, @v5_render.EvidenceGateError]
+
+pub fn audit_v5_hit_targets(Array[HitTargetBox]) -> Result[Unit, String]
+
+pub fn audit_v5_theme_contrast(ThemeTokensV5) -> Result[Array[ContrastPairAudit], String]
+
+pub fn bind_v5_frame_shell_state(@v5_render.FrameInput, EagerStubDescriptor) -> Result[(@v5_render.FrameInput, @v5_render.V5Flavor), String]
+
+pub fn contrast_ratio_hex(String, String) -> Double?
+
+pub fn is_same_origin_content_addressed_path(String) -> Bool
+
+pub fn parse_hex_rgb(String) -> (Int32, Int32, Int32)?
+
+pub fn transition_renderer_status(V5ShellState, @v5_render.BackendExecutionClass, String) -> V5ShellState
+
+pub fn v5_theme_tokens(ThemeModeV5) -> ThemeTokensV5
+
+pub fn validate_deferred_manifest(DeferredManifest) -> Result[Unit, ManifestVerifyError]
+
+pub fn validate_v5_semantic_first_response(String, String) -> Result[Unit, String]
+
+pub fn validate_v5_startup_order(Array[StartupMarkV5]) -> Result[Unit, StartupOrderError]
+
+pub fn verify_deferred_chunk_admission(DeferredManifest, String, String, Int32) -> Result[DeferredManifestEntry, ManifestVerifyError]
+
+pub fn verify_eager_closure_gate(EagerStubDescriptor, DeferredManifest) -> Result[Int32, ManifestVerifyError]
+
+pub fn verify_manifest_root(EagerStubDescriptor, DeferredManifest, String) -> Result[Unit, ManifestVerifyError]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ContrastPairAudit {
+  pair_name : String
+  fg_hex : String
+  bg_hex : String
+  min_ratio : Double
+  measured_ratio : Double
+  ok : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeferredManifest {
+  schema : String
+  flavor : @v5_render.V5Flavor
+  root_sha256 : String
+  entries : Array[DeferredManifestEntry]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeferredManifestEntry {
+  path : String
+  sha256 : String
+  feature_profile : String
+  kind : DeferredModuleKind
+  size_bytes : Int32
+  dependencies : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DeferredModuleKind {
+  GenerationHost
+  CapabilityProbe
+  Recovery
+  ShaderPayload
+  IblPmrem
+  MaterialLighting
+  PostPass
+  CompiledPayload
+  Asset
+}
+pub fn DeferredModuleKind::label(Self) -> String
+pub fn DeferredModuleKind::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EagerStubDescriptor {
+  flavor : @v5_render.V5Flavor
+  embedded_root_sha256 : String
+  trigger_event : String
+  eager_modules : Array[String]
+  brotli_q11_w22_bytes : Int32
+  rc4_baseline_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HitTargetBox {
+  id : String
+  x : Int32
+  y : Int32
+  width : Int32
+  height : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LivePriorityV5 {
+  Polite
+  Assertive
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ManifestVerifyError {
+  InvalidSchema(String)
+  FlavorMismatch(expected~ : String, actual~ : String)
+  InvalidRootDigest(String)
+  RootDigestMismatch(expected~ : String, actual~ : String)
+  EmptyManifest
+  DuplicateEntryPath(String)
+  InvalidEntryPath(String)
+  InvalidEntryDigest(path~ : String, digest~ : String)
+  InvalidEntrySize(path~ : String, size_bytes~ : Int32)
+  UnknownDependency(path~ : String, dependency~ : String)
+  ChunkNotFound(String)
+  ChunkDigestMismatch(path~ : String, expected~ : String, actual~ : String)
+  ChunkSizeMismatch(path~ : String, expected~ : Int32, actual~ : Int32)
+  EagerEdgeToDeferred(module_path~ : String)
+  BrotliCapExceeded(actual~ : Int32, cap~ : Int32)
+  EagerDeltaExceeded(delta~ : Int32, max_allowed_delta~ : Int32)
+  InvalidStartupTrigger(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShellStatusAnnouncement {
+  priority : LivePriorityV5
+  message : String
+  preserved_focus_id : String
+  backend : @v5_render.BackendExecutionClass
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StartupMarkV5 {
+  stage : StartupStageV5
+  elapsed_ms : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StartupOrderError {
+  MissingStage(String)
+  OutOfOrder(before~ : String, after~ : String)
+  NegativeTimestamp(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StartupStageV5 {
+  FirstSemanticPaint
+  ControlsHydrated
+  DeferredManifestTrigger
+  ModuleInstantiated
+  GpuContextCreated
+  SceneActivated
+}
+pub fn StartupStageV5::label(Self) -> String
+pub fn StartupStageV5::order(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ThemeModeV5 {
+  AstralMidnight
+  CelestialVellum
+}
+pub fn ThemeModeV5::attr_value(Self) -> String
+pub fn ThemeModeV5::toggle(Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ThemeTokensV5 {
+  mode : ThemeModeV5
+  bg : String
+  surface : String
+  fg : String
+  fg_muted : String
+  border : String
+  primary_bg : String
+  primary_fg : String
+  badge_bg : String
+  badge_fg : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V5ShellState {
+  theme : ThemeModeV5
+  reduced_motion : Bool
+  playing : Bool
+  focused_control_id : String
+  backend : @v5_render.BackendExecutionClass
+  active_frame : @v5_render.FrameInput
+  attached_evidence : Array[@v5_render.AdmittedEvidenceRecord]
+  last_announcement : ShellStatusAnnouncement?
+}
+
+// Type aliases
+
+// Traits

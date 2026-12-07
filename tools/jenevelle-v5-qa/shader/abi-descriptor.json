@@ -1,0 +1,653 @@
+{
+  "schema": "jenevelle-v5-shader-abi-descriptor/1",
+  "abi_version": 1,
+  "run_id": "jenevelle-v5-impl-20261206",
+  "owner": "N02",
+  "cell_id": "worker-02",
+  "task_id": "N02-A",
+  "source_package": "hoskinson/jenevelle/v5_shader",
+  "spec_rulings_applied": [
+    "SPEC-R2-L01"
+  ],
+  "requirements_covered": [
+    "SWB5-009",
+    "SWB5-011",
+    "SWB5-012",
+    "SWB5-029",
+    "SWB5-121",
+    "SWB5-122"
+  ],
+  "downstream_consumers": [
+    "N01-B",
+    "N02-B",
+    "N03-B",
+    "N04-B",
+    "N05-B",
+    "N07-B",
+    "N09-B",
+    "N10-B"
+  ],
+  "proof_kernel_hooks": [
+    "hoskinson/jenevelle/v5_proofs::align_up_checked",
+    "hoskinson/jenevelle/v5_proofs::checked_record_offset"
+  ],
+  "endianness": "little",
+  "float_encoding": "ieee754_binary32_negative_zero_canonicalized",
+  "reserved_value_rule": "all_reserved_bytes_zero",
+  "alignment": {
+    "vec4_bytes": 16,
+    "portable_min_uniform_buffer_offset_alignment_bytes": 256
+  },
+  "sentinels": {
+    "absent_slot_u32": 4294967295,
+    "absent_slot_hex": "0xffffffff",
+    "absent_shadow_slot_u32": 4294967295,
+    "absent_shadow_slot_hex": "0xffffffff"
+  },
+  "material_ubo": {
+    "total_bytes": 256,
+    "vec4_count": 16,
+    "wgsl": {
+      "group": 1,
+      "binding": 0,
+      "address_space": "uniform"
+    },
+    "glsl_es_300": {
+      "layout": "std140",
+      "binding_point": 4
+    },
+    "rows": [
+      {
+        "row": 0,
+        "offset": 0,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "base_color_factor",
+        "components": ["base_color_r", "base_color_g", "base_color_b", "base_color_a"],
+        "defaults": [1.0, 1.0, 1.0, 1.0]
+      },
+      {
+        "row": 1,
+        "offset": 16,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "emissive_rgb_strength",
+        "components": ["emissive_r", "emissive_g", "emissive_b", "emissive_strength"],
+        "defaults": [0.0, 0.0, 0.0, 1.0]
+      },
+      {
+        "row": 2,
+        "offset": 32,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "pbr_params",
+        "components": ["metallic_factor", "roughness_factor", "normal_scale", "occlusion_strength"],
+        "defaults": [1.0, 1.0, 1.0, 1.0]
+      },
+      {
+        "row": 3,
+        "offset": 48,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "alpha_ior_trans_thick",
+        "components": ["alpha_cutoff", "ior", "transmission_factor", "thickness_factor"],
+        "defaults": [0.5, 1.5, 0.0, 0.0]
+      },
+      {
+        "row": 4,
+        "offset": 64,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "attenuation_rgb_distance",
+        "components": ["attenuation_r", "attenuation_g", "attenuation_b", "finite_attenuation_distance"],
+        "defaults": [1.0, 1.0, 1.0, 0.0],
+        "note": "finite_attenuation_distance must be 0.0 when PRESENCE_INFINITE_ATTENUATION_DISTANCE (0x4000) is set"
+      },
+      {
+        "row": 5,
+        "offset": 80,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "coat_specular",
+        "components": ["coat_factor", "coat_roughness", "coat_normal_scale", "specular_factor"],
+        "defaults": [0.0, 0.0, 1.0, 1.0]
+      },
+      {
+        "row": 6,
+        "offset": 96,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "specular_color_sheen_rough",
+        "components": ["specular_color_r", "specular_color_g", "specular_color_b", "sheen_roughness_factor"],
+        "defaults": [1.0, 1.0, 1.0, 0.0]
+      },
+      {
+        "row": 7,
+        "offset": 112,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "sheen_color_reserved",
+        "components": ["sheen_color_r", "sheen_color_g", "sheen_color_b", "reserved_zero"],
+        "defaults": [0.0, 0.0, 0.0, 0.0],
+        "reserved_byte_offsets": [124]
+      },
+      {
+        "row": 8,
+        "offset": 128,
+        "bytes": 16,
+        "type": "vec4<u32>",
+        "name": "flags_and_uv_base",
+        "components": ["feature_flags", "alpha_mode", "presence_flags", "uv_table_base"],
+        "defaults": [0, 0, 16384, 0]
+      },
+      {
+        "row": 9,
+        "offset": 144,
+        "bytes": 16,
+        "type": "vec4<u32>",
+        "name": "slots_0",
+        "components": ["base_color_slot", "metallic_roughness_slot", "normal_slot", "occlusion_slot"],
+        "defaults": [4294967295, 4294967295, 4294967295, 4294967295]
+      },
+      {
+        "row": 10,
+        "offset": 160,
+        "bytes": 16,
+        "type": "vec4<u32>",
+        "name": "slots_1",
+        "components": ["emissive_slot", "clearcoat_slot", "clearcoat_roughness_slot", "clearcoat_normal_slot"],
+        "defaults": [4294967295, 4294967295, 4294967295, 4294967295]
+      },
+      {
+        "row": 11,
+        "offset": 176,
+        "bytes": 16,
+        "type": "vec4<u32>",
+        "name": "slots_2",
+        "components": ["transmission_slot", "thickness_slot", "specular_factor_slot", "specular_color_slot"],
+        "defaults": [4294967295, 4294967295, 4294967295, 4294967295]
+      },
+      {
+        "row": 12,
+        "offset": 192,
+        "bytes": 16,
+        "type": "vec4<u32>",
+        "name": "slots_3",
+        "components": ["sheen_color_slot", "sheen_roughness_slot", "reserved_slot_0", "reserved_slot_1"],
+        "defaults": [4294967295, 4294967295, 0, 0],
+        "reserved_byte_offsets": [200, 204]
+      },
+      {
+        "row": 13,
+        "offset": 208,
+        "bytes": 16,
+        "type": "vec4<u32>",
+        "name": "reserved_0",
+        "components": ["zero", "zero", "zero", "zero"],
+        "defaults": [0, 0, 0, 0],
+        "reserved_byte_offsets": [208, 212, 216, 220]
+      },
+      {
+        "row": 14,
+        "offset": 224,
+        "bytes": 16,
+        "type": "vec4<u32>",
+        "name": "reserved_1",
+        "components": ["zero", "zero", "zero", "zero"],
+        "defaults": [0, 0, 0, 0],
+        "reserved_byte_offsets": [224, 228, 232, 236]
+      },
+      {
+        "row": 15,
+        "offset": 240,
+        "bytes": 16,
+        "type": "vec4<u32>",
+        "name": "reserved_2",
+        "components": ["zero", "zero", "zero", "zero"],
+        "defaults": [0, 0, 0, 0],
+        "reserved_byte_offsets": [240, 244, 248, 252]
+      }
+    ],
+    "reserved_zero_u32_byte_offsets": [124, 200, 204, 208, 212, 216, 220, 224, 228, 232, 236, 240, 244, 248, 252],
+    "alpha_modes": {
+      "OPAQUE": 0,
+      "MASK": 1,
+      "BLEND": 2
+    },
+    "feature_flags": {
+      "DOUBLE_SIDED": 1,
+      "UNLIT": 2,
+      "CLEARCOAT": 4,
+      "TRANSMISSION": 8,
+      "VOLUME": 16,
+      "IOR": 32,
+      "SPECULAR": 64,
+      "SHEEN": 128,
+      "EMISSIVE_STRENGTH": 256,
+      "PACKED_AO_IN_MR_R": 512,
+      "PACKED_SHEEN_ROUGH_IN_COLOR_A": 1024,
+      "PACKED_SPECULAR_FACTOR_IN_COLOR_A": 2048,
+      "SSAO_RECEIVER": 4096
+    },
+    "presence_flags": {
+      "BASE_COLOR_TEX": 1,
+      "METALLIC_ROUGHNESS_TEX": 2,
+      "NORMAL_TEX": 4,
+      "OCCLUSION_TEX": 8,
+      "EMISSIVE_TEX": 16,
+      "CLEARCOAT_TEX": 32,
+      "CLEARCOAT_ROUGHNESS_TEX": 64,
+      "CLEARCOAT_NORMAL_TEX": 128,
+      "TRANSMISSION_TEX": 256,
+      "THICKNESS_TEX": 512,
+      "SPECULAR_FACTOR_TEX": 1024,
+      "SPECULAR_COLOR_TEX": 2048,
+      "SHEEN_COLOR_TEX": 4096,
+      "SHEEN_ROUGHNESS_TEX": 8192,
+      "INFINITE_ATTENUATION_DISTANCE": 16384,
+      "HAS_TANGENTS": 32768
+    }
+  },
+  "uv_table": {
+    "entry_bytes": 48,
+    "entry_vec4_count": 3,
+    "max_entries": 14,
+    "local_index_range": [0, 13],
+    "max_raw_bytes": 672,
+    "aligned_dynamic_stride_256": 768,
+    "transform_formula": "offset + R(rotation) * (scale * uv)",
+    "wgsl": {
+      "group": 1,
+      "binding": 1,
+      "address_space": "uniform"
+    },
+    "glsl_es_300": {
+      "layout": "std140",
+      "binding_point": 5
+    },
+    "entry_rows": [
+      {
+        "row": 0,
+        "offset": 0,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "affine_row0",
+        "components": ["m00", "m01", "offset_u", "reserved_zero"],
+        "reserved_byte_offsets": [12]
+      },
+      {
+        "row": 1,
+        "offset": 16,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "affine_row1",
+        "components": ["m10", "m11", "offset_v", "reserved_zero"],
+        "reserved_byte_offsets": [28]
+      },
+      {
+        "row": 2,
+        "offset": 32,
+        "bytes": 16,
+        "type": "vec4<u32>",
+        "name": "resource_meta",
+        "components": ["uv_set", "texture_resource_index", "sampler_resource_index", "encoding_flags"]
+      }
+    ],
+    "encoding_flags": {
+      "LINEAR": 0,
+      "SRGB_RGB": 1,
+      "NORMAL_TANGENT_SPACE": 2,
+      "CHANNEL_R": 4,
+      "CHANNEL_G": 8,
+      "CHANNEL_B": 16,
+      "CHANNEL_A": 32,
+      "PACKED_SHARED": 64,
+      "RENDER_TARGET_V_FLIP_GL_FORBIDDEN_ON_MATERIAL": 128
+    }
+  },
+  "light_record": {
+    "total_bytes": 80,
+    "vec4_count": 5,
+    "rows": [
+      {
+        "row": 0,
+        "offset": 0,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "position_range",
+        "components": ["pos_x", "pos_y", "pos_z", "range"]
+      },
+      {
+        "row": 1,
+        "offset": 16,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "color_intensity",
+        "components": ["color_r", "color_g", "color_b", "intensity"]
+      },
+      {
+        "row": 2,
+        "offset": 32,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "direction_outer_cos",
+        "components": ["dir_x", "dir_y", "dir_z", "outer_cone_cos"]
+      },
+      {
+        "row": 3,
+        "offset": 48,
+        "bytes": 16,
+        "type": "vec4<f32>",
+        "name": "inner_cos_reserved",
+        "components": ["inner_cone_cos", "reserved_zero_0", "reserved_zero_1", "reserved_zero_2"],
+        "reserved_byte_offsets": [52, 56, 60]
+      },
+      {
+        "row": 4,
+        "offset": 64,
+        "bytes": 16,
+        "type": "vec4<u32>",
+        "name": "meta",
+        "components": ["light_type", "stable_id", "shadow_slot", "flags"]
+      }
+    ],
+    "light_types": {
+      "DIRECTIONAL": 0,
+      "POINT": 1,
+      "SPOT": 2,
+      "AMBIENT": 3,
+      "HEMISPHERE": 4
+    },
+    "light_flags": {
+      "CASTS_SHADOW": 1,
+      "INFINITE_RANGE": 2
+    }
+  },
+  "logical_groups": [
+    {
+      "group": 0,
+      "name": "frame_camera_light_env",
+      "wgsl_placement": "group(0): frame, camera, light header/array, environment uniforms and resolved IBL bindings",
+      "glsl_es_300_mapping": "Frame/Camera/Light UBO points 0..3 and fixed IBL sampler units 11..13",
+      "glsl_ubo_points": [0, 1, 2, 3],
+      "fixed_fragment_units": [11, 12, 13]
+    },
+    {
+      "group": 1,
+      "name": "material_and_uv",
+      "wgsl_placement": "group(1): binding 0 material UBO (256 B), binding 1 bounded UV UBO (<= 672 B), remaining fragment texture/sampler bindings per variant",
+      "glsl_es_300_mapping": "Material UBO point 4, UV UBO point 5, fragment material units 0..10, shadow array unit 14, contextual unit 15 (SSAO in opaque / opaque snapshot in transmissive)",
+      "glsl_ubo_points": [4, 5],
+      "fixed_fragment_units": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 15]
+    },
+    {
+      "group": 2,
+      "name": "object_skin_instance",
+      "wgsl_placement": "group(2): object transform, current skin palette and instance payload",
+      "glsl_es_300_mapping": "Object UBO point 6 and bounded joint palette UBO point 7",
+      "glsl_ubo_points": [6, 7],
+      "fixed_fragment_units": []
+    },
+    {
+      "group": 3,
+      "name": "pass_local",
+      "wgsl_placement": "group(3): pass-local targets and parameters",
+      "glsl_es_300_mapping": "Pass UBO point 8 and declared input sampler units 0..3",
+      "glsl_ubo_points": [8],
+      "fixed_fragment_units": [0, 1, 2, 3]
+    }
+  ],
+  "fragment_unit_budget": {
+    "portable_max_textures_per_stage": 16,
+    "portable_max_samplers_per_stage": 16,
+    "portable_max_unit_index": 15,
+    "post_pass_max_units": 4,
+    "fixed_reservations": {
+      "material_units_inclusive": [0, 10],
+      "ibl_diffuse_irradiance": 11,
+      "ibl_specular_pmrem": 12,
+      "ibl_brdf_lut": 13,
+      "shadow_depth_array": 14,
+      "shadow_sampler_kind": "comparison",
+      "unit_15_policy": {
+        "ruling_id": "SPEC-R2-L01",
+        "unit_index": 15,
+        "opaque_or_masked_role": "ssao_result",
+        "transmissive_or_blended_role": "opaque_snapshot",
+        "mutually_exclusive": true,
+        "rationale": "Opaque snapshot is resolved only after the opaque/masked pass and bound exclusively in foreground transmissive/blended passes, leaving unit 15 free for SSAO result in opaque/masked variants while keeping every variant <= 16 textures and <= 16 samplers."
+      }
+    },
+    "packing_rules": [
+      {
+        "id": "PackAoIntoMrR",
+        "primary": "metallic_roughness (G=roughness, B=metallic, linear)",
+        "secondary": "occlusion (R=AO, linear)",
+        "target_unit": 1,
+        "srgb_rgb_only": false,
+        "preconditions": ["identical_uv_set_and_affine_transform", "identical_dimensions", "identical_mip_policy", "identical_sampler_params", "linear_channels_only", "pinned_source_and_packed_sha256"]
+      },
+      {
+        "id": "PackSheenRoughnessIntoSheenColorA",
+        "primary": "sheen_color (RGB sRGB)",
+        "secondary": "sheen_roughness (linear -> A channel)",
+        "target_unit": 7,
+        "srgb_rgb_only": true,
+        "preconditions": ["identical_uv_set_and_affine_transform", "identical_dimensions", "identical_mip_policy", "identical_sampler_params", "srgb_rgb_with_linear_alpha", "pinned_source_and_packed_sha256"]
+      },
+      {
+        "id": "PackSpecularFactorIntoSpecularColorA",
+        "primary": "specular_color (RGB sRGB)",
+        "secondary": "specular_factor (linear -> A channel)",
+        "target_unit": 8,
+        "srgb_rgb_only": true,
+        "preconditions": ["identical_uv_set_and_affine_transform", "identical_dimensions", "identical_mip_policy", "identical_sampler_params", "srgb_rgb_with_linear_alpha", "pinned_source_and_packed_sha256"]
+      }
+    ],
+    "variants": [
+      {
+        "variant_name": "unlit",
+        "pass_domain": "opaque_or_masked",
+        "logical_material_textures": 1,
+        "physical_material_units": 1,
+        "ibl_units": 0,
+        "shadow_units": 0,
+        "ssao_units": 0,
+        "opaque_snapshot_units": 0,
+        "total_textures": 1,
+        "total_samplers": 1,
+        "max_unit_index": 0,
+        "unit_15_role": "unused"
+      },
+      {
+        "variant_name": "core_mr_ibl_shadow",
+        "pass_domain": "opaque_or_masked",
+        "logical_material_textures": 5,
+        "physical_material_units": 5,
+        "ibl_units": 3,
+        "shadow_units": 1,
+        "ssao_units": 0,
+        "opaque_snapshot_units": 0,
+        "total_textures": 9,
+        "total_samplers": 9,
+        "max_unit_index": 14,
+        "unit_15_role": "unused"
+      },
+      {
+        "variant_name": "core_mr_ibl_shadow_ssao",
+        "pass_domain": "opaque_or_masked",
+        "logical_material_textures": 5,
+        "physical_material_units": 5,
+        "ibl_units": 3,
+        "shadow_units": 1,
+        "ssao_units": 1,
+        "opaque_snapshot_units": 0,
+        "total_textures": 10,
+        "total_samplers": 10,
+        "max_unit_index": 15,
+        "unit_15_role": "ssao_result"
+      },
+      {
+        "variant_name": "clearcoat_sheen_ibl_shadow",
+        "pass_domain": "opaque_or_masked",
+        "logical_material_textures": 10,
+        "physical_material_units": 10,
+        "ibl_units": 3,
+        "shadow_units": 1,
+        "ssao_units": 0,
+        "opaque_snapshot_units": 0,
+        "total_textures": 14,
+        "total_samplers": 14,
+        "max_unit_index": 14,
+        "unit_15_role": "unused"
+      },
+      {
+        "variant_name": "clearcoat_sheen_ibl_shadow_ssao",
+        "pass_domain": "opaque_or_masked",
+        "logical_material_textures": 10,
+        "physical_material_units": 10,
+        "ibl_units": 3,
+        "shadow_units": 1,
+        "ssao_units": 1,
+        "opaque_snapshot_units": 0,
+        "total_textures": 15,
+        "total_samplers": 15,
+        "max_unit_index": 15,
+        "unit_15_role": "ssao_result"
+      },
+      {
+        "variant_name": "mixed_clearcoat_sheen_transmission_ibl_shadow",
+        "pass_domain": "transmissive_or_blended",
+        "logical_material_textures": 12,
+        "physical_material_units": 11,
+        "ibl_units": 3,
+        "shadow_units": 1,
+        "ssao_units": 0,
+        "opaque_snapshot_units": 1,
+        "total_textures": 16,
+        "total_samplers": 16,
+        "max_unit_index": 15,
+        "unit_15_role": "opaque_snapshot",
+        "packs_used": ["PackAoIntoMrR"]
+      },
+      {
+        "variant_name": "extended_mixed_specular_transmission_ibl_shadow",
+        "pass_domain": "transmissive_or_blended",
+        "logical_material_textures": 14,
+        "physical_material_units": 11,
+        "ibl_units": 3,
+        "shadow_units": 1,
+        "ssao_units": 0,
+        "opaque_snapshot_units": 1,
+        "total_textures": 16,
+        "total_samplers": 16,
+        "max_unit_index": 15,
+        "unit_15_role": "opaque_snapshot",
+        "packs_used": [
+          "PackAoIntoMrR",
+          "PackSheenRoughnessIntoSheenColorA",
+          "PackSpecularFactorIntoSpecularColorA"
+        ]
+      },
+      {
+        "variant_name": "extended_opaque_clearcoat_sheen_specular_ibl_shadow_ssao",
+        "pass_domain": "opaque_or_masked",
+        "logical_material_textures": 12,
+        "physical_material_units": 11,
+        "ibl_units": 3,
+        "shadow_units": 1,
+        "ssao_units": 1,
+        "opaque_snapshot_units": 0,
+        "total_textures": 16,
+        "total_samplers": 16,
+        "max_unit_index": 15,
+        "unit_15_role": "ssao_result",
+        "packs_used": ["PackAoIntoMrR"]
+      },
+      {
+        "variant_name": "ssao_and_post_passes",
+        "pass_domain": "post_or_ssao",
+        "logical_material_textures": 0,
+        "physical_material_units": 0,
+        "ibl_units": 0,
+        "shadow_units": 0,
+        "ssao_units": 0,
+        "opaque_snapshot_units": 0,
+        "total_textures": 4,
+        "total_samplers": 4,
+        "max_unit_index": 3,
+        "unit_15_role": "unused"
+      }
+    ],
+    "observed_stage_limits_contract": {
+      "required_receipt_fields": [
+        "maxSampledTexturesPerShaderStage",
+        "maxSamplersPerShaderStage",
+        "MAX_TEXTURE_IMAGE_UNITS",
+        "null_reason"
+      ],
+      "webgpu_portable": {
+        "maxSampledTexturesPerShaderStage": 16,
+        "maxSamplersPerShaderStage": 16,
+        "MAX_TEXTURE_IMAGE_UNITS": null,
+        "null_reason": "MAX_TEXTURE_IMAGE_UNITS is a WebGL2-only parameter unavailable in WebGPU"
+      },
+      "webgl2_portable": {
+        "maxSampledTexturesPerShaderStage": null,
+        "maxSamplersPerShaderStage": null,
+        "MAX_TEXTURE_IMAGE_UNITS": 16,
+        "null_reason": "maxSampledTexturesPerShaderStage and maxSamplersPerShaderStage are WebGPU-only limits unavailable in WebGL2"
+      }
+    }
+  },
+  "backend_conventions": {
+    "world_and_view_handedness": "right-handed",
+    "camera_forward_axis": "-Z",
+    "vector_convention": "column",
+    "depth_direction": "ordinary_forward_z",
+    "gl_to_wgpu_z_remap_column_major": [
+      1.0, 0.0, 0.0, 0.0,
+      0.0, 1.0, 0.0, 0.0,
+      0.0, 0.0, 0.5, 0.0,
+      0.0, 0.0, 0.5, 1.0
+    ],
+    "webgpu": {
+      "clip_z_range": [0.0, 1.0],
+      "depth_clear": 1.0,
+      "depth_compare": "less-equal",
+      "window_depth_from_clip_z": "z_ndc",
+      "clip_z_from_window_depth": "d",
+      "render_target_origin": "top-left",
+      "render_target_sample_v": "v",
+      "render_target_sample_v_flips": 0,
+      "readback_row_from_canonical": "row",
+      "material_uv_v": "gltf_v",
+      "shadow_depth_format": "depth32float",
+      "shadow_depth_bits": 32,
+      "shadow_comparison_sampled": true
+    },
+    "webgl2": {
+      "clip_z_range": [-1.0, 1.0],
+      "depth_clear": 1.0,
+      "depth_compare": "LEQUAL",
+      "window_depth_from_clip_z": "(z_ndc + 1) / 2",
+      "clip_z_from_window_depth": "2 * d - 1",
+      "render_target_origin": "lower-left",
+      "render_target_sample_v": "1 - v",
+      "render_target_sample_v_flips": 1,
+      "readback_row_from_canonical": "height - 1 - row",
+      "material_uv_v": "gltf_v",
+      "shadow_depth_format": "DEPTH_COMPONENT24",
+      "shadow_depth_bits": 24,
+      "shadow_comparison_sampled": true
+    },
+    "cube_faces": [
+      {"ordinal": 0, "face": "+X", "direction_formula": "(1, -t, -s)", "center": [1.0, 0.0, 0.0]},
+      {"ordinal": 1, "face": "-X", "direction_formula": "(-1, -t, s)", "center": [-1.0, 0.0, 0.0]},
+      {"ordinal": 2, "face": "+Y", "direction_formula": "(s, 1, t)", "center": [0.0, 1.0, 0.0]},
+      {"ordinal": 3, "face": "-Y", "direction_formula": "(s, -1, -t)", "center": [0.0, -1.0, 0.0]},
+      {"ordinal": 4, "face": "+Z", "direction_formula": "(s, -t, 1)", "center": [0.0, 0.0, 1.0]},
+      {"ordinal": 5, "face": "-Z", "direction_formula": "(-s, -t, -1)", "center": [0.0, 0.0, -1.0]}
+    ]
+  }
+}

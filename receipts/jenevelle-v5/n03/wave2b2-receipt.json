@@ -1,0 +1,186 @@
+{
+  "schema": "jenevelle-v5-worker-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 2,
+  "task_id": "N03-B2",
+  "cell_id": "worker-03",
+  "worker_role": "N03",
+  "generated_utc": "2026-12-07T04:50:10Z",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "scope_note": "Wave 2B2 integrated lighting and shadow QA (N03-B2) at L0 empirical scope: executed live headless WebGL2 (GLSL ES 3.00) positive and negative controls across SWB5-021..SWB5-029 via read-only tools/jenevelle-v5-qa/browser-harness.mjs (Brave Chromium 158), including per-depth-format (depth32float/DEPTH_COMPONENT32F, depth24plus/DEPTH_COMPONENT24, depth16unorm/DEPTH_COMPONENT16) 9-tap 3x3 PCF + slope/normal bias controls with forced-zero-bias acne and forced-excess-bias peter-panning fault detection, dynamic skinned vs static shadow mask divergence, and unit-14 punctual array projections; wired openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps passing 9/9 requirements (exit 0) with WD-SF-008 callable kernel sites intact.",
+  "toolchain": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "moonrun": "moonrun 0.1.20261126 (ccd306a 2026-11-26)",
+    "browser": "Brave (Chromium 158.0.8127.108)",
+    "webgl2_version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "glsl_version": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+    "threejs_reference_commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4"
+  },
+  "observed_webgl2_limits": {
+    "MAX_TEXTURE_IMAGE_UNITS": 32,
+    "MAX_ARRAY_TEXTURE_LAYERS": 2048,
+    "MAX_TEXTURE_SIZE": 8192,
+    "MAX_UNIFORM_BLOCK_SIZE": 65536
+  },
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_lighting",
+    "tools/jenevelle-v5-qa/lighting",
+    "openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps",
+    "receipts/jenevelle-v5/n03"
+  ],
+  "consumed_digests": {
+    "tools/jenevelle-v5-qa/lighting/shadow-profile.json": "aca5c4735e7112b1231adeacfb1bf04e626b4e9d40a2c0a8be935a8687d6900f",
+    "tools/jenevelle-v5-qa/shader/abi-descriptor.json": "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146",
+    "tools/jenevelle-v5-qa/shader/abi-vectors.json": "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c",
+    "tools/jenevelle-v5-qa/browser-harness.mjs": "446365c984eae2098127ee0aba098a4bac893dbe01b8ef42f06320100b988fb1",
+    "libs/jenevelle/v5_proofs/v5_kernels.mbt": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19"
+  },
+  "files_sha256": {
+    "libs/jenevelle/v5_lighting/moon.pkg": "69995a8c0bfe8857f85e6a749faca493de70abf674350313ec0cf992294f9d32",
+    "libs/jenevelle/v5_lighting/types.mbt": "70315bff2e8019af00bcc62e3f3f61c74e76a709ca718311aec3535d87aefcff",
+    "libs/jenevelle/v5_lighting/profile.mbt": "63649e4185d482236875379400d3ef9d40e82211955e89611ad3c126fb26f18a",
+    "libs/jenevelle/v5_lighting/runtime.mbt": "ecfdbd77635659ff3bc9819be49f21031a6b27e42df1cc2897f0ab9669715c16",
+    "libs/jenevelle/v5_lighting/v5_lighting_wbtest.mbt": "3e4bf06c3dda9ad8c31d67ed6120800128e7d22b5908efb27f156b2dcd85dba6",
+    "libs/jenevelle/v5_lighting/pkg.generated.mbti": "331d62dc92b5cfc99f6044420a66ededf59ef4ab0765a5be4e6806598400cdfe",
+    "tools/jenevelle-v5-qa/lighting/shadow-profile.json": "aca5c4735e7112b1231adeacfb1bf04e626b4e9d40a2c0a8be935a8687d6900f",
+    "tools/jenevelle-v5-qa/lighting/verify-lighting-qa.mjs": "d5293725f26a8b08aa10a1f5221ac2d0ce4e7a0250fb1a721bdb75e3c5a84bfa",
+    "openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps": "32517221126da15f0e4f22661a3b6b0d1e91c6729f0b94c940d1a0c88ea67992"
+  },
+  "wd_sf_008_callable_kernels_intact": {
+    "imported_package": "hoskinson/jenevelle/v5_proofs",
+    "import_manifest": "libs/jenevelle/v5_lighting/moon.pkg:2",
+    "fits_byte_budget_call_sites": [
+      "libs/jenevelle/v5_lighting/profile.mbt:1303",
+      "libs/jenevelle/v5_lighting/profile.mbt:1304",
+      "libs/jenevelle/v5_lighting/profile.mbt:1314",
+      "libs/jenevelle/v5_lighting/profile.mbt:1315",
+      "libs/jenevelle/v5_lighting/profile.mbt:1401",
+      "libs/jenevelle/v5_lighting/profile.mbt:1406",
+      "libs/jenevelle/v5_lighting/profile.mbt:2115",
+      "libs/jenevelle/v5_lighting/profile.mbt:2127",
+      "libs/jenevelle/v5_lighting/profile.mbt:2143",
+      "libs/jenevelle/v5_lighting/profile.mbt:2148",
+      "libs/jenevelle/v5_lighting/runtime.mbt:36",
+      "libs/jenevelle/v5_lighting/runtime.mbt:91",
+      "libs/jenevelle/v5_lighting/runtime.mbt:96"
+    ],
+    "owns_disjoint_slice_call_sites": [
+      "libs/jenevelle/v5_lighting/profile.mbt:1431",
+      "libs/jenevelle/v5_lighting/profile.mbt:1446",
+      "libs/jenevelle/v5_lighting/profile.mbt:1460",
+      "libs/jenevelle/v5_lighting/profile.mbt:2211",
+      "libs/jenevelle/v5_lighting/profile.mbt:2224",
+      "libs/jenevelle/v5_lighting/profile.mbt:2464",
+      "libs/jenevelle/v5_lighting/profile.mbt:2482",
+      "libs/jenevelle/v5_lighting/profile.mbt:2565",
+      "libs/jenevelle/v5_lighting/runtime.mbt:40",
+      "libs/jenevelle/v5_lighting/runtime.mbt:54",
+      "libs/jenevelle/v5_lighting/runtime.mbt:127"
+    ]
+  },
+  "moonbit_verification": {
+    "package": "hoskinson/jenevelle/v5_lighting",
+    "flags": ["--frozen", "--deny-warn"],
+    "targets": {
+      "js": { "check": "passed", "mbti_parity": "passed", "total_tests": 26, "passed_tests": 26, "failed_tests": 0, "verdict": "passed" },
+      "native": { "check": "passed", "mbti_parity": "passed", "total_tests": 26, "passed_tests": 26, "failed_tests": 0, "verdict": "passed" },
+      "wasm-gc": { "check": "passed", "mbti_parity": "passed", "total_tests": 26, "passed_tests": 26, "failed_tests": 0, "verdict": "passed" }
+    }
+  },
+  "live_webgl2_qa_results": {
+    "runner": "tools/jenevelle-v5-qa/lighting/verify-lighting-qa.mjs",
+    "verdict": "passed",
+    "swb5_021": {
+      "verdict": "passed",
+      "gpu_light_spot_80b_r": 0.7686274509803922,
+      "mutants_detected": ["gamma_space", "linear_distance", "hard_cone"]
+    },
+    "swb5_022": {
+      "verdict": "passed",
+      "mutants_detected": ["normal_sign_flip", "ambient_multiplied_by_direct"]
+    },
+    "swb5_023": {
+      "verdict": "passed",
+      "gl_std140_block_bytes": 272,
+      "gpu_light_spot_80b_verified": true,
+      "mutants_detected": ["arrival_order_tie_break"]
+    },
+    "swb5_024": {
+      "verdict": "passed",
+      "shadow_pixels_sample_15_60": 236,
+      "moved_shadow_pixels_1_60_to_15_60": 472,
+      "mask_hole_lit_value": 255,
+      "bind_pose_reuse_divergence_pixels": 472,
+      "skipped_mask_diff_pixels": 20
+    },
+    "swb5_025": {
+      "verdict": "passed",
+      "snapped_origin_delta": 0,
+      "gpu_3layer_csm_array_complete": true,
+      "unsnapped_jitter_delta": 0.06187184335382291,
+      "clipped_final_cascade_detected": true
+    },
+    "swb5_026": {
+      "verdict": "passed",
+      "per_depth_format": [
+        { "format": "depth32float", "gl_internal_format": "DEPTH_COMPONENT32F", "nominal_acne": 0, "nominal_peter_panning": 0, "forced_zero_bias_acne": 697, "forced_excess_bias_peter_panning": 492, "verdict": "passed" },
+        { "format": "depth24plus_DEPTH_COMPONENT24", "gl_internal_format": "DEPTH_COMPONENT24", "nominal_acne": 0, "nominal_peter_panning": 0, "forced_zero_bias_acne": 697, "forced_excess_bias_peter_panning": 492, "verdict": "passed" },
+        { "format": "depth16unorm", "gl_internal_format": "DEPTH_COMPONENT16", "nominal_acne": 0, "nominal_peter_panning": 0, "forced_zero_bias_acne": 697, "forced_excess_bias_peter_panning": 492, "verdict": "passed" }
+      ]
+    },
+    "swb5_027": {
+      "verdict": "passed",
+      "degraded_over_layer_refused": true,
+      "truncated_point_shadow_rejected": true
+    },
+    "swb5_028": {
+      "verdict": "passed",
+      "layers_allocated_on_unit_14": 13,
+      "all_13_layers_complete": true,
+      "read_before_write_detected": true,
+      "duplicate_layer_write_corruption_detected": true
+    },
+    "swb5_029": {
+      "verdict": "passed",
+      "pos_x_upper_occluder_vis": 0,
+      "pos_x_lower_clear_vis": 1,
+      "pos_z_lower_occluder_vis": 0,
+      "webgl2_extra_v_flip_inverts_shadow": true,
+      "webgpu_gl_minus1_1_clips_near_occluder": true
+    }
+  },
+  "acceptance_runner_verification": {
+    "command": "bash openspec/changes/jenevelle-v5/checks/requirement lighting-and-shadow-maps <REQ>",
+    "passed_count": 9,
+    "total_count": 9,
+    "exit_codes": {
+      "SWB5-021": 0,
+      "SWB5-022": 0,
+      "SWB5-023": 0,
+      "SWB5-024": 0,
+      "SWB5-025": 0,
+      "SWB5-026": 0,
+      "SWB5-027": 0,
+      "SWB5-028": 0,
+      "SWB5-029": 0
+    },
+    "verdict": "passed"
+  },
+  "hygiene": {
+    "wd_attr_002_hits": 0,
+    "zero_python_files": true,
+    "zero_moon_pkg_json": true,
+    "outside_grant_writes": 0
+  },
+  "scratch_cleanup": {
+    "target_dir": "/home/charl/.cache/ai-scratch/v5-w2b2-n03",
+    "cleaned": true,
+    "freed_kib": 49336,
+    "freed_mib": 48.18
+  }
+}

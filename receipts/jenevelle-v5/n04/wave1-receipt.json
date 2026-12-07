@@ -1,0 +1,264 @@
+{
+  "schema": "jenevelle-v5-wave1-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N04-A",
+  "cell_id": "worker-04",
+  "wave": 1,
+  "timestamp_utc": "2026-12-07T04:10:47Z",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "branch": "jenevelle-v5-dev",
+  "dirty_workspace": true,
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "scope": "wave1_interface_and_rgbe_clamp_fixture_freeze",
+  "toolchain": {
+    "moon": "0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)",
+    "node": "v26.13.1",
+    "targets_verified": ["js", "native", "wasm-gc"],
+    "mbti_cross_target_parity": {
+      "js_equals_native": true,
+      "js_equals_wasm_gc": true
+    },
+    "threejs_oracle": {
+      "repo": "mrdoob/three.js",
+      "commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4",
+      "data_utils_path": "src/extras/DataUtils.js",
+      "data_utils_lines": "147-156",
+      "data_utils_sha256": "f081f6d9ae54b9391c6a497df6b56657aedb4db902e903d6178150e1fb10c595",
+      "hdr_loader_path": "examples/jsm/loaders/HDRLoader.js",
+      "hdr_loader_sha256": "0986b578f9acd14cec74e5ee85e07f45e681b40bcd229a601a0391201f9b5ff1"
+    }
+  },
+  "exclusive_write_grants": [
+    "libs/jenevelle/v5_ibl",
+    "tools/jenevelle-v5-qa/ibl",
+    "openspec/changes/jenevelle-v5/checks/acceptance/ibl-and-pmrem-environments",
+    "receipts/jenevelle-v5/n04"
+  ],
+  "requirements_wave1_status": {
+    "SWB5-041": {
+      "verdict": "passed",
+      "evidence_tier": "L0",
+      "note": "Radiance RGBE decoder, counted inclusive [-65504, 65504] half-float clamp matching DataUtils.js:147-156, 10 synthetic binary .hdr fixtures, and Three.js bit-exact SHA-256 parity verified across js, native, and wasm-gc."
+    },
+    "SWB5-042": {
+      "verdict": "unknown",
+      "evidence_tier": "L0",
+      "note": "Acceptance runner contract installed; diffuse irradiance convolution scheduled for Wave 2 (N04-B)."
+    },
+    "SWB5-043": {
+      "verdict": "unknown",
+      "evidence_tier": "L0",
+      "note": "Acceptance runner contract installed; specular GGX PMREM prefilter scheduled for Wave 2 (N04-B)."
+    },
+    "SWB5-044": {
+      "verdict": "unknown",
+      "evidence_tier": "L0",
+      "note": "Acceptance runner contract installed; split-sum BRDF LUT scheduled for Wave 2 (N04-B)."
+    },
+    "SWB5-045": {
+      "verdict": "unknown",
+      "evidence_tier": "L0",
+      "note": "EnvironmentGenerationKey and atomic staged publication contract frozen and unit-tested in Wave 1; production v5_proofs::generation_equal call-site wiring scheduled for Wave 2 (N04-B)."
+    },
+    "SWB5-046": {
+      "verdict": "unknown",
+      "evidence_tier": "L0",
+      "note": "AnalyticHemisphereProfile frozen and unit-tested in Wave 1; integrated IBL renderer fallback selection scheduled for Wave 2 (N04-B)."
+    },
+    "SWB5-047": {
+      "verdict": "unknown",
+      "evidence_tier": "L0",
+      "note": "EnvironmentPlan preflight mip accounting and byte budget refusal frozen and unit-tested in Wave 1; production v5_proofs::fits_byte_budget call-site wiring scheduled for Wave 2 (N04-B)."
+    },
+    "SWB5-048": {
+      "verdict": "unknown",
+      "evidence_tier": "L0",
+      "note": "EnvironmentChunkManifest verification and deferred request-order audit frozen and unit-tested in Wave 1; browser loader integration scheduled for Wave 2 (N04-B)."
+    }
+  },
+  "test_counts": {
+    "v5_ibl_full_suite": {
+      "js": { "total": 9, "passed": 9, "failed": 0, "verdict": "passed" },
+      "native": { "total": 9, "passed": 9, "failed": 0, "verdict": "passed" },
+      "wasm-gc": { "total": 9, "passed": 9, "failed": 0, "verdict": "passed" }
+    },
+    "acceptance_runner_swb5_041": {
+      "js": { "total": 4, "passed": 4, "failed": 0, "verdict": "passed" },
+      "native": { "total": 4, "passed": 4, "failed": 0, "verdict": "passed" },
+      "wasm-gc": { "total": 4, "passed": 4, "failed": 0, "verdict": "passed" },
+      "threejs_oracle_binary_fixtures": {
+        "positive": 4,
+        "negative": 6,
+        "total": 10,
+        "verdict": "passed"
+      }
+    },
+    "acceptance_runner_wave2_pending_probe": {
+      "requirement": "SWB5-042",
+      "exit_code": 69,
+      "reported_verdict": "unknown"
+    }
+  },
+  "controls_summary": {
+    "positive_controls": [
+      "valid_uncompressed_legacy.hdr (4x2 -Y +X flat scanlines, clamp_count=0, bit-exact SHA-256 parity with Three.js HDRLoader + DataUtils)",
+      "valid_rle_standard.hdr (8x4 -Y +X RLE repeat/literal/mixed runs, >128B header line, EXPOSURE=1.25 preserved, clamp_count=0, bit-exact SHA-256 parity with Three.js)",
+      "valid_rle_plus_y_minus_x.hdr (8x2 +Y -X alternate legal Radiance axis orientation preserved and canonical top-left remapped, clamp_count=0)",
+      "outdoor_sun_single_clamp.hdr (8x4 -Y +X RLE with exactly 1 finite component > 65504 at index 44: linear=102801.57 retained, FP16 clamped to 0x7bff, clamped_count=1, adjacent 65279.0 unclamped, bit-exact SHA-256 parity with Three.js HDRLoader + DataUtils.js:147-156)",
+      "HalfFloatClampStats exact boundary values (-65504, 65504 unchanged; 65536, 102801.57, -70000 clamped with exact high/low counts)",
+      "EnvironmentGenerationKey canonical_digest sensitivity across all 8 fields + atomic publication of complete current-generation staged bake",
+      "AnalyticHemisphereProfile deterministic fallback identity and diffuse evaluation for absent and refused HDR states",
+      "EnvironmentPlan exact Int64 mip pyramid accounting (290800B exact-fit pass) and ManualBilinearFilter selection without float filtering",
+      "EnvironmentChunkManifest SHA-256 + length verification and post-hydration deferred chunk request order audit"
+    ],
+    "negative_controls": [
+      "neg_truncated_rle_scanline.hdr refused with TruncatedScanline",
+      "neg_truncated_uncompressed.hdr refused with TruncatedScanline",
+      "neg_malformed_magic.hdr refused with MalformedHeader",
+      "neg_malformed_axis.hdr (-Y 2 +Y 4) refused with InvalidAxisOrientation",
+      "neg_malformed_rle_width.hdr (width 16 != 8) refused with MalformedScanline",
+      "neg_nonfinite_exposure.hdr (EXPOSURE=NaN) refused with InvalidExposure",
+      "Direct non-finite FP32 components (NaN 0x7fc00000, +Inf 0x7f800000, -Inf 0xff800000) refused with NonFiniteComponent",
+      "SWB5-041 outdoor sun mutant omitting clamp (FP16 0x7c00 +Inf) detected by audit_half_float_upload (ClampAuditMismatch)",
+      "SWB5-041 outdoor sun mutant reporting clamped_count=0 detected by audit_half_float_upload (ClampAuditMismatch)",
+      "SWB5-041 encoded size limit refusal (EncodedSizeExceeded)",
+      "SWB5-045 stale device generation publication refused (StaleGeneration) and incomplete staged bake missing BRDF LUT refused (IncompleteBake)",
+      "SWB5-046 blank zero-radiance and non-unit up_axis AnalyticHemisphereProfile refused (InvalidProfile)",
+      "SWB5-047 1-byte over-budget plan refused (MipAllocationBudgetExceeded), Int64 overflow refused (ArithmeticOverflow), non-renderable format refused (UnsupportedCapability)",
+      "SWB5-048 mutated chunk with identical filename/length refused (ChunkDigestMismatch) and eager InitialSsrResponse preload refused (UnexpectedEagerChunkRequest)"
+    ]
+  },
+  "commands_run": [
+    {
+      "cmd": "node tools/jenevelle-v5-qa/ibl/verify_rgbe_fixtures.mjs --generate && node tools/jenevelle-v5-qa/ibl/verify_rgbe_fixtures.mjs --verify",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon info --frozen --target <js|native|wasm-gc> --target-dir /home/charl/.cache/ai-scratch/v5-w1-n04 v5_ibl",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed",
+      "summary": "pkg.generated.mbti identical across js, native, and wasm-gc"
+    },
+    {
+      "cmd": "moon check --frozen --deny-warn --no-mbti --target <js|native|wasm-gc> --target-dir /home/charl/.cache/ai-scratch/v5-w1-n04 v5_ibl",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon check --frozen --deny-warn --target <js|native|wasm-gc> --target-dir /home/charl/.cache/ai-scratch/v5-w1-n04 v5_ibl",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "moon test --frozen --deny-warn --target <js|native|wasm-gc> --target-dir /home/charl/.cache/ai-scratch/v5-w1-n04 -p hoskinson/jenevelle/v5_ibl",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed",
+      "summary": "9/9 passed on js, native, and wasm-gc"
+    },
+    {
+      "cmd": "bash checks/requirement ibl-and-pmrem-environments SWB5-041",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v5",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "cmd": "bash checks/requirement ibl-and-pmrem-environments SWB5-042",
+      "cwd": "/home/charl/code/jenevelle-threejs/v4-integration/openspec/changes/jenevelle-v5",
+      "exit_code": 69,
+      "verdict": "unknown"
+    }
+  ],
+  "deliverable_sha256": [
+    {
+      "path": "libs/jenevelle/v5_ibl/moon.pkg",
+      "sha256": "1ee1e9508949bc1add8c455532362b491efa460ecabbbc97a38ff6d4b6900b50"
+    },
+    {
+      "path": "libs/jenevelle/v5_ibl/types.mbt",
+      "sha256": "1db37b1c468f475108ae7da9be63e9a9c6d996eb3db28c0a6701d43a8b80cefc"
+    },
+    {
+      "path": "libs/jenevelle/v5_ibl/rgbe_fixtures.mbt",
+      "sha256": "7ddea784e23b6ccf6edc3caa967c5bc12fae48f4c52a16bdb189b895fced15e4"
+    },
+    {
+      "path": "libs/jenevelle/v5_ibl/v5_ibl_wbtest.mbt",
+      "sha256": "9ae773c266c0c6666a3ffed43dc7204fdf79657e804c63190fe1d285136fbe1a"
+    },
+    {
+      "path": "libs/jenevelle/v5_ibl/pkg.generated.mbti",
+      "sha256": "e82148a83ed76188e93af48e70d1d5e2a8cd6d2d774aa1ba7a054bcd6728606d"
+    },
+    {
+      "path": "tools/jenevelle-v5-qa/ibl/rgbe-fixtures.json",
+      "sha256": "b269379892a62725c300459b3e39f3f7812d0ac7fdff248475665c6502271cfe"
+    },
+    {
+      "path": "tools/jenevelle-v5-qa/ibl/verify_rgbe_fixtures.mjs",
+      "sha256": "a868fa6e200fbc1f6bfb95fc2b0b3c265e109f89be1960866fbd9e05912994b6"
+    },
+    {
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/valid_uncompressed_legacy.hdr",
+      "sha256": "8222180b50ed006154347de5300087f4ab2651654964a7533f41e372e265a019"
+    },
+    {
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/valid_rle_standard.hdr",
+      "sha256": "ec4111f8f5380a5ecee6ba67859f13127cca70f595b6cb276f8beb5f6899e928"
+    },
+    {
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/valid_rle_plus_y_minus_x.hdr",
+      "sha256": "dc6087f51caca5c61c576e1447d09885afef1d3cfdde14d09675319e00fd1326"
+    },
+    {
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/outdoor_sun_single_clamp.hdr",
+      "sha256": "6b4c05829bf9cebe4da28f087d8e9c4d0a4e077e6f7d7db63739053830dfda62"
+    },
+    {
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/neg_truncated_rle_scanline.hdr",
+      "sha256": "c89cade6de8a824e940673514ea52f6943b7de5fd26aa39f764c60d885d31900"
+    },
+    {
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/neg_truncated_uncompressed.hdr",
+      "sha256": "12d9a882cfced4773a4c88149bb04b99e566eef5cabd29c291b5420fb099531f"
+    },
+    {
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/neg_malformed_magic.hdr",
+      "sha256": "7f222197d94da3b0feadecf800f2a390f9617525dfb92035005e08ce48800858"
+    },
+    {
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/neg_malformed_axis.hdr",
+      "sha256": "fa62481f34b53338bedff853dfd33bf83f922c3786a6c4a193afa55dd7820cfe"
+    },
+    {
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/neg_malformed_rle_width.hdr",
+      "sha256": "91fcfa5a2a5fb78e07adcd30f0d2bad3ef6000574d3c632e5d220907d34eb46f"
+    },
+    {
+      "path": "tools/jenevelle-v5-qa/ibl/fixtures/neg_nonfinite_exposure.hdr",
+      "sha256": "287e3fd478a3e90f5a450ec04058152c994709794869a50077c5695748e9fcf8"
+    },
+    {
+      "path": "openspec/changes/jenevelle-v5/checks/acceptance/ibl-and-pmrem-environments",
+      "sha256": "38974747e261007fffbbb4e43e2ab29881f6742929f0519c3f3cb15c290bb458"
+    }
+  ],
+  "scratch_cleanup": {
+    "removed_paths": [
+      "/home/charl/.cache/ai-scratch/v5-w1-n04",
+      "/home/charl/.cache/ai-scratch/v5-check-ibl-and-pmrem-environments"
+    ],
+    "freed_mib": 69
+  },
+  "open_items": [
+    "Wave 2 (N04-B) implements diffuse irradiance convolution (SWB5-042), specular GGX PMREM prefiltering (SWB5-043), split-sum BRDF LUT (SWB5-044), and direct production calls into v5_proofs::generation_equal (SWB5-045) and v5_proofs::fits_byte_budget (SWB5-047)."
+  ]
+}

@@ -1,0 +1,787 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_lighting"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ABI_DESCRIPTOR_JSON_SHA256 : String = "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146"
+
+pub const ABI_VECTORS_JSON_SHA256 : String = "48a3db5e3a3e1a2dde4ef4fc47b364f55239e099b1205b48de39c6d580494f1c"
+
+pub const CSM_DEFAULT_CASCADES : Int32 = 3
+
+pub const CSM_MAX_CASCADES : Int32 = 4
+
+pub const CSM_PRACTICAL_LAMBDA : Double = 0.5
+
+pub const DEFAULT_IMPORTANCE_QUANT_SCALE : Int32 = 65536
+
+pub const DISTANCE_ATTENUATION_MIN_DIST_SQ : Double = 0.01
+
+pub const HALF_PI : Double = 1.57079632679489661923
+
+pub const LIGHT_FLAG_CASTS_SHADOW : UInt32 = 0x1
+
+pub const LIGHT_FLAG_CSM_ENABLED : UInt32 = 0x4
+
+pub const LIGHT_FLAG_INFINITE_RANGE : UInt32 = 0x2
+
+pub const LIGHT_HEADER_BYTES : Int32 = 32
+
+pub const LIGHT_RECORD_ALIGN_BYTES : Int32 = 16
+
+pub const LIGHT_RECORD_BYTES : Int32 = 80
+
+pub const LIGHT_RECORD_LANE_COUNT : Int32 = 20
+
+pub const LIGHT_RECORD_VEC4_COUNT : Int32 = 5
+
+pub const LIGHT_TYPE_AMBIENT : UInt32 = 3
+
+pub const LIGHT_TYPE_DIRECTIONAL : UInt32 = 0
+
+pub const LIGHT_TYPE_HEMISPHERE : UInt32 = 4
+
+pub const LIGHT_TYPE_POINT : UInt32 = 1
+
+pub const LIGHT_TYPE_SPOT : UInt32 = 2
+
+pub const PI : Double = 3.14159265358979323846
+
+pub const POINT_SHADOW_FACE_COUNT : Int32 = 6
+
+pub const PUNCTUAL_DECAY_EXPONENT : Double = 2.0
+
+pub const SHADOW_ARRAY_TEXTURE_UNIT : Int32 = 14
+
+pub const SHADOW_PROFILE_JSON_SHA256 : String = "aca5c4735e7112b1231adeacfb1bf04e626b4e9d40a2c0a8be935a8687d6900f"
+
+pub const SHADOW_SLOT_NONE : UInt32 = 0xFFFFFFFF
+
+pub const THREEJS_CSM_FRUSTUM_PATH : String = "examples/jsm/csm/CSMFrustum.js"
+
+pub const THREEJS_CSM_PATH : String = "examples/jsm/csm/CSM.js"
+
+pub const THREEJS_LIGHTS_PARS_PATH : String = "src/renderers/shaders/ShaderChunk/lights_pars_begin.glsl.js"
+
+pub const THREEJS_LIGHT_UTILS_PATH : String = "src/nodes/lighting/LightUtils.js"
+
+pub const THREEJS_REFERENCE_COMMIT : String = "fd2bd09ef84abb6c80d825066d193812aed1e1e4"
+
+pub const V5_LIGHTING_PROFILE_VERSION : String = "selune.jenevelle.v5.lighting/1"
+
+pub fn aabb_intersects(Aabb, Aabb) -> Bool
+
+pub fn aabb_is_valid(Aabb) -> Bool
+
+pub fn aabb_union(Aabb, Aabb) -> Aabb
+
+pub fn admit_write_slice_claims(Int32, Array[WriteSliceClaim], Int32) -> Result[Int32, LightingError]
+
+pub fn bind_shadow_slots_to_light_list(LightList, ShadowPlan, LightBudgetProfile) -> Result[LightList, LightingError]
+
+pub fn build_point_cube_projection(PointLight, GraphicsBackend) -> Result[PointCubeProjection, LightingError]
+
+pub fn build_skinned_caster_at_pose(SkinnedCasterPoseInput, Int32, Int32) -> Result[ShadowCasterDesc, LightingError]
+
+pub fn build_spot_shadow_projection(SpotLight, GraphicsBackend) -> Result[SpotShadowProjection, LightingError]
+
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn canonical_f32(Double) -> Float
+
+pub fn canonical_rt_uv(Double, Double) -> (Double, Double)
+
+pub fn classify_shadow_mask_violations(Array[ShadowMaskPixelClass], Array[Double], ShadowBiasProfile) -> Result[ShadowClassificationReport, LightingError]
+
+pub fn compute_csm_breaks(CsmProfile) -> Result[Array[CascadeSplit], LightingError]
+
+pub fn compute_effective_light_capacity(LightBudgetProfile) -> Result[Int32, LightingError]
+
+pub fn compute_effective_shadow_bias(ShadowBiasProfile, Double, Double) -> Result[(Double, Double), LightingError]
+
+pub fn compute_perspective_frustum_corners(CameraPose, Double, Double) -> Result[FixedArray[Vec3], LightingError]
+
+pub fn cube_face_direction(CubeFace, Double, Double) -> Vec3
+
+pub fn detect_skinned_pose_divergence(ShadowCasterDesc, ShadowCasterDesc, Double) -> Bool
+
+pub fn distance_attenuation(Double, Double) -> Double
+
+pub fn double_is_finite(Double) -> Bool
+
+pub fn evaluate_ambient_fill(AmbientLight) -> Result[Vec3, LightingError]
+
+pub fn evaluate_directional_irradiance(DirectionalLight, Vec3) -> Result[Vec3, LightingError]
+
+pub fn evaluate_hemisphere_fill(HemisphereLight, Vec3) -> Result[Vec3, LightingError]
+
+pub fn evaluate_point_irradiance(PointLight, Vec3) -> Result[Vec3, LightingError]
+
+pub fn evaluate_scene_lighting_at_surface(LightList, Vec3, Vec3, Array[Double]) -> Result[SurfaceLightingResult, LightingError]
+
+pub fn evaluate_shadow_pcf_3x3(ShadowDepthMap, Double, Double, Double, Double, Double, ShadowBiasProfile) -> Result[Double, LightingError]
+
+pub fn evaluate_spot_irradiance(SpotLight, Vec3) -> Result[Vec3, LightingError]
+
+pub fn fit_csm_cascade(CsmProfile, CascadeSplit, Vec3, Aabb, Aabb, GraphicsBackend) -> Result[CascadeFit, LightingError]
+
+pub fn fit_csm_cascades_for_camera(CsmProfile, CameraPose, Vec3, Array[ShadowCasterDesc], GraphicsBackend) -> Result[Array[CascadeFit], LightingError]
+
+pub fn gl_to_wgpu_clip_z_matrix() -> Mat4
+
+pub fn mat4_identity() -> Mat4
+
+pub fn mat4_look_at(Vec3, Vec3, Vec3) -> Result[Mat4, LightingError]
+
+pub fn mat4_mul(Mat4, Mat4) -> Mat4
+
+pub fn mat4_transform_vec4(Mat4, Vec4) -> Vec4
+
+pub fn ortho_for_backend(Double, Double, Double, Double, Double, Double, GraphicsBackend) -> Result[Mat4, LightingError]
+
+pub fn ortho_gl(Double, Double, Double, Double, Double, Double) -> Result[Mat4, LightingError]
+
+pub fn pack_light_record_80b(Light, UInt32) -> Result[Bytes, LightingError]
+
+pub fn perspective_for_backend(Double, Double, Double, Double, GraphicsBackend) -> Result[Mat4, LightingError]
+
+pub fn perspective_gl(Double, Double, Double, Double) -> Result[Mat4, LightingError]
+
+pub fn plan_shadow_passes(LightList, GraphicsBackend, LightBudgetProfile, CsmProfile, Array[ShadowCasterDesc], Int32, Int32, Aabb) -> Result[ShadowPlan, ShadowCapabilityRefusal]
+
+pub fn plan_shadow_passes_for_generation(LightList, GraphicsBackend, LightBudgetProfile, CsmProfile, Array[ShadowCasterDesc], Int32, Int32, Aabb, Int32, Int32) -> Result[ShadowPlan, ShadowCapabilityRefusal]
+
+pub fn point_face_view_matrix(CubeFace, Vec3) -> Mat4
+
+pub fn project_direction_to_cube_face(Vec3) -> Result[(CubeFace, Double, Double), LightingError]
+
+pub fn quantize_depth_for_format(Double, ShadowDepthFormat) -> Double
+
+pub fn quantize_importance(Double, Int32) -> Result[UInt32, LightingError]
+
+pub fn resolve_point_shadow_lookup(PointLight, Int32, Vec3, GraphicsBackend) -> Result[PointShadowLookup, LightingError]
+
+pub fn resolve_spot_shadow_lookup(SpotLight, Int32, Vec3, GraphicsBackend) -> Result[SpotShadowLookup, LightingError]
+
+pub fn sample_rt_v_for_backend(Double, GraphicsBackend) -> Double
+
+pub fn select_bounded_light_list(Array[LightEntry], CameraFrustum?, LightBudgetProfile) -> Result[LightList, LightingError]
+
+pub fn select_bounded_light_list_for_generation(Array[LightEntry], CameraFrustum?, LightBudgetProfile, Int32, Int32) -> Result[LightList, LightingError]
+
+pub fn select_pose_casters(Array[ShadowCasterDesc], Int32, Int32, Aabb) -> Result[Array[ShadowCasterDesc], LightingError]
+
+pub fn selected_light_comes_before(SelectedLight, SelectedLight) -> Bool
+
+pub fn snap_light_space_origin(Double, Double, Double, Int32) -> Result[(Double, Double), LightingError]
+
+pub fn spot_cone_attenuation(Double, Double, Double) -> Double
+
+pub fn transform_aabb_by_mat4(Aabb, Mat4) -> Result[Aabb, LightingError]
+
+pub fn unpack_light_record_80b(Bytes, Int32) -> Result[PackedLightRecord, LightingError]
+
+pub fn validate_light(Light) -> Result[Unit, LightingError]
+
+pub fn validate_shadow_plan(ShadowPlan) -> Result[Unit, ShadowPlanError]
+
+pub fn vec3(Double, Double, Double) -> Vec3
+
+pub fn vec3_add(Vec3, Vec3) -> Vec3
+
+pub fn vec3_cross(Vec3, Vec3) -> Vec3
+
+pub fn vec3_dot(Vec3, Vec3) -> Double
+
+pub fn vec3_is_finite(Vec3) -> Bool
+
+pub fn vec3_length(Vec3) -> Double
+
+pub fn vec3_length_sq(Vec3) -> Double
+
+pub fn vec3_lerp(Vec3, Vec3, Double) -> Vec3
+
+pub fn vec3_normalize(Vec3) -> Result[Vec3, LightingError]
+
+pub fn vec3_scale(Vec3, Double) -> Vec3
+
+pub fn vec3_sub(Vec3, Vec3) -> Vec3
+
+pub fn vec3_zero() -> Vec3
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Aabb {
+  min : Vec3
+  max : Vec3
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AmbientLight {
+  stable_id : UInt32
+  color_linear : Vec3
+  intensity : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackendConventionProfile {
+  backend : GraphicsBackend
+  clip_z : ClipZRange
+  rt_origin : RenderTargetOrigin
+  flip_rt_v_once : Bool
+  depth_clear : Double
+  depth_compare : DepthCompareOp
+  default_shadow_format : ShadowDepthFormat
+  right_handed : Bool
+  camera_looks_neg_z : Bool
+}
+pub fn BackendConventionProfile::for_backend(GraphicsBackend) -> Self
+pub fn BackendConventionProfile::webgl2() -> Self
+pub fn BackendConventionProfile::webgpu() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CameraFrustum {
+  planes : FixedArray[FrustumPlane]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CameraPose {
+  eye : Vec3
+  target : Vec3
+  up : Vec3
+  fov_y_rad : Double
+  aspect : Double
+  near : Double
+  far : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CascadeFit {
+  cascade_index : Int32
+  split : CascadeSplit
+  light_space_center_raw : Vec3
+  light_space_center_snapped : Vec3
+  ortho_half_extent : Double
+  world_units_per_texel : Double
+  near_plane : Double
+  far_plane : Double
+  view_matrix : Mat4
+  projection_matrix : Mat4
+  backend : GraphicsBackend
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CascadeSplit {
+  cascade_index : Int32
+  near_distance : Double
+  far_distance : Double
+  break_fraction : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClipZRange {
+  ZeroToOne
+  MinusOneToOne
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CsmProfile {
+  profile_id : String
+  backend : GraphicsBackend
+  cascade_count : Int32
+  split_mode : CsmSplitMode
+  camera_near : Double
+  camera_far : Double
+  max_shadow_distance : Double
+  map_resolution : Int32
+  blend_region_fraction : Double
+  light_margin : Double
+  pcf_footprint_texels : Int32
+}
+pub fn CsmProfile::default_webgl2() -> Self
+pub fn CsmProfile::default_webgpu() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CsmSplitMode {
+  Practical(Double)
+  Uniform
+  Logarithmic
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CubeFace {
+  PosX
+  NegX
+  PosY
+  NegY
+  PosZ
+  NegZ
+}
+pub fn CubeFace::all_canonical() -> FixedArray[Self]
+pub fn CubeFace::index(Self) -> Int32
+pub fn CubeFace::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DepthCompareOp {
+  LessEqual
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DirectionalLight {
+  stable_id : UInt32
+  color_linear : Vec3
+  intensity : Double
+  emission_direction : Vec3
+  casts_shadow : Bool
+  csm_enabled : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrustumPlane {
+  normal : Vec3
+  d : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GraphicsBackend {
+  WebGpu
+  WebGl2
+}
+pub fn GraphicsBackend::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HemisphereLight {
+  stable_id : UInt32
+  sky_color_linear : Vec3
+  ground_color_linear : Vec3
+  intensity : Double
+  up_direction : Vec3
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Light {
+  Directional(DirectionalLight)
+  Point(PointLight)
+  Spot(SpotLight)
+  Ambient(AmbientLight)
+  Hemisphere(HemisphereLight)
+}
+pub fn Light::casts_shadow(Self) -> Bool
+pub fn Light::stable_id(Self) -> UInt32
+pub fn Light::type_code(Self) -> UInt32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LightBudgetProfile {
+  profile_id : String
+  backend : GraphicsBackend
+  depth_format : ShadowDepthFormat
+  max_lights : Int32
+  max_ubo_bytes : Int32
+  max_shadow_layers : Int32
+  max_shadow_map_resolution : Int32
+  max_shadow_bytes : Int32
+  max_allocation_bytes : Int32
+  importance_quant_scale : Int32
+  retained_lighting_mode : String
+}
+pub fn LightBudgetProfile::degraded_no_shadow(GraphicsBackend) -> Self
+pub fn LightBudgetProfile::degraded_reduced_shadow(GraphicsBackend) -> Self
+pub fn LightBudgetProfile::webgl2_portable() -> Self
+pub fn LightBudgetProfile::webgpu_portable() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LightEntry {
+  light : Light
+  declared_priority : Int32
+  importance_score : Double
+  enabled : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LightList {
+  active_generation : Int32
+  owner_generation : Int32
+  selected : Array[SelectedLight]
+  selected_ids : Array[UInt32]
+  effective_capacity : Int32
+  visible_count : Int32
+  culled_count : Int32
+  overflow_count : Int32
+  ambient_sum_linear : Vec3
+  header_bytes : Int32
+  record_stride_bytes : Int32
+  total_upload_bytes : Int32
+  packed_upload : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LightingError {
+  NonFiniteInput(String)
+  InvalidRange(String)
+  InvalidConeAngles(String)
+  ZeroLengthVector(String)
+  DuplicateStableId(UInt32)
+  InvalidBudgetProfile(String)
+  InvalidRecordLength(Int32)
+  InvalidPoseSample(String)
+  InvalidCascadeProfile(String)
+  MaskLengthMismatch(Int32, Int32)
+  ByteBudgetExceeded(Int32, Int32, Int32)
+  SliceOwnershipViolation(Int32, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Mat4 {
+  m : FixedArray[Double]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PackedLightRecord {
+  row0_x : Float
+  row0_y : Float
+  row0_z : Float
+  row0_w : Float
+  row1_x : Float
+  row1_y : Float
+  row1_z : Float
+  row1_w : Float
+  row2_x : Float
+  row2_y : Float
+  row2_z : Float
+  row2_w : Float
+  row3_x : Float
+  row3_y : Float
+  row3_z : Float
+  row3_w : Float
+  light_type : UInt32
+  stable_id : UInt32
+  shadow_slot : UInt32
+  flags : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PcfKernelProfile {
+  kernel_id : String
+  footprint_texels : Int32
+  radius_texels : Double
+  taps : FixedArray[PcfTap]
+}
+pub fn PcfKernelProfile::pcf_3x3_fixed() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PcfTap {
+  dx : Double
+  dy : Double
+  weight : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PointCubeProjection {
+  light_stable_id : UInt32
+  backend : GraphicsBackend
+  near_plane : Double
+  far_plane : Double
+  faces : FixedArray[PointFaceProjection]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PointFaceProjection {
+  face : CubeFace
+  face_index : Int32
+  view_matrix : Mat4
+  projection_matrix : Mat4
+  winding_flip_required : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PointLight {
+  stable_id : UInt32
+  position : Vec3
+  color_linear : Vec3
+  intensity : Double
+  range : Double
+  casts_shadow : Bool
+  shadow_near : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PointShadowLookup {
+  light_stable_id : UInt32
+  face : CubeFace
+  face_index : Int32
+  array_layer : Int32
+  shadow_array_texture_unit : Int32
+  u : Double
+  v_canonical : Double
+  v_sample : Double
+  compare_depth : Double
+  in_clip_range : Bool
+  backend : GraphicsBackend
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RenderTargetOrigin {
+  TopLeft
+  LowerLeft
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SelectedLight {
+  light : Light
+  declared_priority : Int32
+  quantized_importance : UInt32
+  shadow_slot : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShadowBiasProfile {
+  profile_id : String
+  backend : GraphicsBackend
+  depth_format : ShadowDepthFormat
+  map_resolution : Int32
+  depth_bias : Double
+  normal_offset_slope_bias : Double
+  slope_normal_bias_texels : Double
+  min_ndotl_clamp : Double
+  pcf_kernel : PcfKernelProfile
+  edge_band_exclusion_texels : Double
+  acne_shadow_threshold : Double
+  peter_panning_lit_threshold : Double
+  allowed_acne_outside_edge_band : Int32
+  allowed_peter_panning_outside_edge_band : Int32
+  forced_zero_bias_control : ShadowNegativeControlSpec
+  forced_excess_bias_control : ShadowNegativeControlSpec
+}
+pub fn ShadowBiasProfile::depth16unorm(GraphicsBackend) -> Self
+pub fn ShadowBiasProfile::for_pair(GraphicsBackend, ShadowDepthFormat) -> Self?
+pub fn ShadowBiasProfile::webgl2_depth_component24() -> Self
+pub fn ShadowBiasProfile::webgpu_depth24plus() -> Self
+pub fn ShadowBiasProfile::webgpu_depth32float() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShadowCapabilityRefusal {
+  reason_code : String
+  detail : String
+  requested_layers : Int32
+  max_layers : Int32
+  requested_resolution : Int32
+  max_resolution : Int32
+  requested_bytes : Int32
+  max_bytes : Int32
+  retained_lighting_mode : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShadowCasterDesc {
+  caster_id : UInt32
+  is_skinned : Bool
+  pose_sample_num : Int32
+  pose_sample_den : Int32
+  alpha_mask_enabled : Bool
+  alpha_cutoff : Double
+  world_bounds : Aabb
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShadowClassificationReport {
+  profile_id : String
+  total_pixels : Int32
+  lit_receiver_pixels : Int32
+  contact_shadow_pixels : Int32
+  edge_band_excluded_pixels : Int32
+  acne_violations : Int32
+  peter_panning_violations : Int32
+  within_profile_bounds : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShadowConsumerEdge {
+  consumer_pass_name : String
+  consumer_order_index : Int32
+  read_layers : Array[Int32]
+  depends_on_pass_indices : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShadowDepthFormat {
+  Depth32Float
+  DepthComponent24
+  Depth24Plus
+  Depth16Unorm
+}
+pub fn ShadowDepthFormat::aligned_bytes_per_texel(Self) -> Int32
+pub fn ShadowDepthFormat::depth_bits(Self) -> Int32
+pub fn ShadowDepthFormat::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShadowDepthMap {
+  width : Int32
+  height : Int32
+  backend : GraphicsBackend
+  depth_format : ShadowDepthFormat
+  depths : FixedArray[Double]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShadowMaskPixelClass {
+  LitReceiver
+  ContactShadow
+  EdgeBandExcluded
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShadowNegativeControlSpec {
+  control_id : String
+  fault_kind : String
+  forced_depth_bias : Double
+  forced_normal_offset_slope_bias : Double
+  forced_slope_normal_bias_texels : Double
+  min_expected_violations : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShadowPassDescriptor {
+  pass_index : Int32
+  light_stable_id : UInt32
+  kind : ShadowPassKind
+  owner_generation : Int32
+  target_layer : Int32
+  map_resolution : Int32
+  depth_format : ShadowDepthFormat
+  near_plane : Double
+  far_plane : Double
+  view_matrix : Mat4
+  projection_matrix : Mat4
+  pose_sample_num : Int32
+  pose_sample_den : Int32
+  caster_ids : Array[UInt32]
+  masked_caster_count : Int32
+  skinned_caster_count : Int32
+  depends_on_skin_stage : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShadowPassKind {
+  DirectionalCascade(Int32, Int32)
+  SpotPerspective
+  PointCubeFace(CubeFace)
+}
+pub fn ShadowPassKind::sub_index(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShadowPlan {
+  active_generation : Int32
+  backend : GraphicsBackend
+  depth_format : ShadowDepthFormat
+  map_resolution : Int32
+  shadow_array_texture_unit : Int32
+  total_layers : Int32
+  estimated_shadow_bytes : Int32
+  pose_sample_num : Int32
+  pose_sample_den : Int32
+  passes : Array[ShadowPassDescriptor]
+  consumers : Array[ShadowConsumerEdge]
+  retained_lighting_mode : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShadowPlanError {
+  DuplicateLayerWrite(Int32)
+  LayerOutOfBounds(Int32, Int32)
+  NonCanonicalPassOrder(Int32)
+  ReadBeforeWrite(String, Int32)
+  IncompleteLightSlices(UInt32, Int32, Int32)
+  WrongPointFaceOrder(UInt32, Int32, Int32)
+  EmptyShadowArrayWithConsumer(String)
+  SliceOwnershipOrOverlapViolation(Int32, Int32)
+  StaleGeneration(Int32, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SkinnedCasterPoseInput {
+  caster_id : UInt32
+  bind_bounds : Aabb
+  bone_matrices : Array[Mat4]
+  pose_sample_num : Int32
+  pose_sample_den : Int32
+  alpha_mask_enabled : Bool
+  alpha_cutoff : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpotLight {
+  stable_id : UInt32
+  position : Vec3
+  emission_direction : Vec3
+  color_linear : Vec3
+  intensity : Double
+  range : Double
+  inner_cone_angle : Double
+  outer_cone_angle : Double
+  casts_shadow : Bool
+  shadow_near : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpotShadowLookup {
+  light_stable_id : UInt32
+  array_layer : Int32
+  shadow_array_texture_unit : Int32
+  u : Double
+  v_canonical : Double
+  v_sample : Double
+  compare_depth : Double
+  in_frustum : Bool
+  backend : GraphicsBackend
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SpotShadowProjection {
+  light_stable_id : UInt32
+  backend : GraphicsBackend
+  fov_y_rad : Double
+  aspect : Double
+  near_plane : Double
+  far_plane : Double
+  view_matrix : Mat4
+  projection_matrix : Mat4
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SurfaceLightingResult {
+  direct_punctual_linear : Vec3
+  ambient_fill_linear : Vec3
+  hemisphere_fill_linear : Vec3
+  total_linear : Vec3
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec3 {
+  x : Double
+  y : Double
+  z : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec4 {
+  x : Double
+  y : Double
+  z : Double
+  w : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WriteSliceClaim {
+  owner_generation : Int32
+  offset : Int32
+  length : Int32
+}
+
+// Type aliases
+
+// Traits

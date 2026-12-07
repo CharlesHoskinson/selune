@@ -1,0 +1,173 @@
+{
+  "schema": "jenevelle-v5-precut-bughunt-probes/1",
+  "gate": "WD-SF-016",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "task_id": "N10-C",
+  "worker": "worker-10",
+  "wave": 3,
+  "generated_at": "2026-12-07T06:05:55.931Z",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "cross_family_classification_status": "ready_for_independent_verifier",
+  "allowed_verifier_classifications": [
+    "REAL-ON-PATH",
+    "OFF-PATH",
+    "MITIGATED",
+    "FALSE",
+    "UNVERIFIABLE"
+  ],
+  "total_probes": 12,
+  "probes_passed": 12,
+  "probes_with_defect_detected": 0,
+  "production_entry_points_exercised": [
+    "hoskinson/jenevelle/v5_material",
+    "hoskinson/jenevelle/v5_shader",
+    "hoskinson/jenevelle/v5_lighting",
+    "hoskinson/jenevelle/v5_ibl",
+    "hoskinson/jenevelle/v5_postfx",
+    "hoskinson/jenevelle/v5_lookdev",
+    "hoskinson/jenevelle/v5_webgpu_hw",
+    "tools/jenevelle-v5-browserstack/run.mjs",
+    "hoskinson/jenevelle/v5_browser/bridge (v5_assemble_candidate_json, v5_admit_evidence_json)",
+    "tools/jenevelle-v5-qa/loader-budget.mjs",
+    "tools/jenevelle-v5-qa/server.mjs + integration/stub/v5-shell-core.mjs",
+    "hoskinson/jenevelle/v5_proofs"
+  ],
+  "probes": [
+    {
+      "probe_id": "BH-001-material-nan-ext-refusal",
+      "boundary": "material_decode_and_extension_refusal",
+      "entry_point": "hoskinson/jenevelle/v5_material",
+      "adversarial_input": "NaN/Inf material factors, out-of-range alphaCutoff/roughness, unsupported extensionsRequired, malformed slot ordinals",
+      "expected_behavior": "Refuse NaN/Inf factors, invalid ranges, unsupported extensionsRequired, malformed textures while preserving active material",
+      "observed_behavior": "Total tests: 23, passed: 23, failed: 0.",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    },
+    {
+      "probe_id": "BH-002-shader-abi-zero-stride-max-units",
+      "boundary": "shader_abi_packing_and_unit_budget",
+      "entry_point": "hoskinson/jenevelle/v5_shader",
+      "adversarial_input": "zero-stride, INT32_MAX offset overflow, 17-unit over-budget variant, duplicated sampler index, wrong WebGPU clip-Z, extra WebGL2 V-flip",
+      "expected_behavior": "Refuse align=0, stride<record_len, INT32 overflow, >16 fragment units, duplicate samplers, non-zero reserved padding, wrong clip-Z / extra GL V-flip",
+      "observed_behavior": "Total tests: 15, passed: 15, failed: 0.",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    },
+    {
+      "probe_id": "BH-003-lighting-csm-shadow-overflow",
+      "boundary": "lighting_culling_csm_and_shadow_bias",
+      "entry_point": "hoskinson/jenevelle/v5_lighting",
+      "adversarial_input": "oversized light list with tied priorities, shadow slice count over cap, stale generation claim, forced-zero and forced-excess bias",
+      "expected_behavior": "Enforce bounded light priority/ID tie-break, refuse >max_shadow_layers, detect acne/peter-panning under forced-zero/excess bias, enforce generation ownership",
+      "observed_behavior": "Total tests: 26, passed: 26, failed: 0.",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    },
+    {
+      "probe_id": "BH-004-ibl-rgbe-clamp-and-budget",
+      "boundary": "ibl_rgbe_decode_pmrem_and_half_float_clamp",
+      "entry_point": "hoskinson/jenevelle/v5_ibl",
+      "adversarial_input": "truncated RGBE scanlines, byte-budget overflow (+1 B), finite >65504 sun impulse, stale environment generation, blank environment mutant",
+      "expected_behavior": "Refuse truncated/malformed RGBE and over-budget bakes, clamp finite >65504 components with exact count, reject stale generation, keep analytic non-blank fallback",
+      "observed_behavior": "Total tests: 19, passed: 19, failed: 0.",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    },
+    {
+      "probe_id": "BH-005-postfx-graph-feedback-and-srgb",
+      "boundary": "hdr_post_graph_msaa_ssao_bloom_tonemap",
+      "entry_point": "hoskinson/jenevelle/v5_postfx",
+      "adversarial_input": "cyclic pass edge, read/write attachment feedback, opaque resolve used as final, incomplete FBO probe, double-sRGB encoding fault",
+      "expected_behavior": "Refuse cyclic graph, R/W attachment feedback, post before final resolve, unsupported HDR renderability, stale target generation, double-sRGB mutant",
+      "observed_behavior": "Total tests: 18, passed: 18, failed: 0.",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    },
+    {
+      "probe_id": "BH-006-lookdev-identity-and-envelope",
+      "boundary": "lookdev_capture_pairing_and_calibration",
+      "entry_point": "hoskinson/jenevelle/v5_lookdev",
+      "adversarial_input": "omitted color profile, missing T0/B0 cross pair, overlapping P>=N scores, +1/3 stop exposure, double sRGB, sheen removal, +2 texel shadow shift",
+      "expected_behavior": "Reject mismatched capture identity, missing cross-renderer pairs, overlapping P>=N envelope (returns unknown), and verify 4 single-fault controls + RC4 carry-forward",
+      "observed_behavior": "Total tests: 15, passed: 15, failed: 0.",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    },
+    {
+      "probe_id": "BH-007-webgpu-hw-double-destroy-and-spoof",
+      "boundary": "native_webgpu_qualification_and_loss_recovery",
+      "entry_point": "hoskinson/jenevelle/v5_webgpu_hw",
+      "adversarial_input": "software renderer token with isFallbackAdapter=false, null isFallbackAdapter, retired/stale generation submission, unreplaced canvas after startup loss",
+      "expected_behavior": "Classify software renderer as software_webgpu even when isFallbackAdapter=false, reject missing fallback flag or uncorroborated graphics, refuse retired/double-destroyed handles",
+      "observed_behavior": "Total tests: 12, passed: 12, failed: 0.",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    },
+    {
+      "probe_id": "BH-008-cloud-missing-env",
+      "boundary": "browserstack_credential_boundary",
+      "entry_point": "tools/jenevelle-v5-browserstack/run.mjs",
+      "adversarial_input": "Absent BROWSERSTACK_USERNAME & BROWSERSTACK_ACCESS_KEY with closed stdin",
+      "expected_behavior": "Refuse before any provider HTTP request, emit credential_environment_missing, zero keyring/host coupling",
+      "observed_behavior": "exit=64 zero_host_keyring_coupling=true snippet=Usage: node tools/jenevelle-v5-browserstack/run-cloud-matrix.mjs [--self-test | --check-requirement SWB5-10N | --live-matrix] [--scratch-dir DIR]",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    },
+    {
+      "probe_id": "BH-009-compiled-bridge-boundaries",
+      "boundary": "v5_browser_bridge_and_evidence_gate",
+      "entry_point": "hoskinson/jenevelle/v5_browser/bridge (v5_assemble_candidate_json, v5_admit_evidence_json)",
+      "adversarial_input": "generation=0/-5, invalid tree hex, non-hex SHA-256, unknown->passed inflation, proved@L1, stale tree, L0->L2 tier upgrade",
+      "expected_behavior": "All 8 adversarial calls return typed ok=false refusals via v5_render and v5_proofs::can_attach_evidence",
+      "observed_behavior": "{\"badGen\":\"renderer_generation_must_be_positive\",\"negGen\":\"frame_input_invalid\",\"badTree\":\"frame_input_invalid\",\"badDigest\":\"frame_input_invalid\",\"evInflate\":\"verdict_inflation_or_mismatch\",\"evProvedL1\":\"proved_below_l2_forbidden\",\"evStaleTree\":\"tree_mismatch_or_invalid\",\"evTierUpgrade\":\"evidence_tier_upgrade_forbidden\"}",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    },
+    {
+      "probe_id": "BH-010-loader-closure-negative-controls",
+      "boundary": "deferred_loader_closure_and_16384_cap",
+      "entry_point": "tools/jenevelle-v5-qa/loader-budget.mjs",
+      "adversarial_input": "Deferred shader/recovery static & dynamic eager import under cap, >16384 B PRNG payload, >147 B delta under cap, omitted worker bootstrap",
+      "expected_behavior": "All 5 closure fault controls rejected cleanly",
+      "observed_behavior": "{\"ok\":true,\"shader_edge\":true,\"recovery_edge\":true,\"over_cap\":true,\"over_delta\":true,\"omitted_worker\":true}",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    },
+    {
+      "probe_id": "BH-011-browser-csp-and-manifest-tamper",
+      "boundary": "browser_strict_csp_and_deferred_manifest_root",
+      "entry_point": "tools/jenevelle-v5-qa/server.mjs + integration/stub/v5-shell-core.mjs",
+      "adversarial_input": "Application inline <style> injection (/neg/csp-inline-style) and mutated deferred manifest JSON (?tamperManifest=1)",
+      "expected_behavior": "Strict CSP blocks inline style with application securitypolicyviolation; SubtleCrypto refuses tampered manifest with 0 deferred chunks admitted",
+      "observed_behavior": "{\"csp_violations_detected\":1,\"tamper_manifest_verified\":false,\"tamper_admitted_deferred\":0,\"tamper_refusal\":\"manifest_root_digest_mismatch:fae129c6118b708439105aec878dbfa66bbd09078097550a41446c4c9c5134c2\"}",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    },
+    {
+      "probe_id": "BH-012-proof-kernels-overflow-boundaries",
+      "boundary": "proved_policy_kernels_v5_proofs",
+      "entry_point": "hoskinson/jenevelle/v5_proofs",
+      "adversarial_input": "INT32_MAX alignment/offset wraparound, zero alignment, overlapping slice intervals, proved@L1, tree/scope mismatch",
+      "expected_behavior": "Verify all 8 dual-prelude proved kernels refuse negative/zero/INT32_MAX overflow inputs, overlapping slices, and verdict/tier inflation",
+      "observed_behavior": "Total tests: 9, passed: 9, failed: 0.",
+      "raw_verdict": "passed",
+      "defect_detected_by_probe": false,
+      "verifier_classification": "PENDING_CROSS_FAMILY_CLASSIFICATION"
+    }
+  ]
+}

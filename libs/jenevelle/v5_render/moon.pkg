@@ -1,0 +1,21 @@
+import {
+  "hoskinson/jenevelle/v5_proofs" @v5_proofs,
+  "hoskinson/jenevelle/v5_material" @v5_material,
+  "hoskinson/jenevelle/v5_shader" @v5_shader,
+  "hoskinson/jenevelle/v5_lighting" @v5_lighting,
+  "hoskinson/jenevelle/v5_ibl" @v5_ibl,
+  "hoskinson/jenevelle/v5_postfx" @v5_postfx,
+  "hoskinson/jenevelle/v5_lookdev" @v5_lookdev,
+  "hoskinson/jenevelle/v5_webgpu_hw" @v5_webgpu_hw,
+}
+
+options(
+  targets: {
+    "types.mbt": [ "native", "js", "wasm-gc" ],
+    "coverage.mbt": [ "native", "js", "wasm-gc" ],
+    "orchestration.mbt": [ "native", "js", "wasm-gc" ],
+    "evidence_gate.mbt": [ "native", "js", "wasm-gc" ],
+    "candidate_pipeline.mbt": [ "native", "js", "wasm-gc" ],
+    "v5_render_wbtest.mbt": [ "native", "js", "wasm-gc" ],
+  },
+)

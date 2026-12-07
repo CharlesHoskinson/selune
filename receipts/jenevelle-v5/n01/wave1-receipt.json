@@ -1,0 +1,211 @@
+{
+  "schema": "jenevelle-v5-wave1-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 1,
+  "task_id": "N01-A",
+  "cell_id": "worker-01",
+  "worker_role": "N01",
+  "capability": "pbr-materials-and-extensions",
+  "scope": "unit_interface_freeze",
+  "verdict": "passed",
+  "evidence_tier": "L0",
+  "generated_utc": "2026-12-07T04:21:30Z",
+  "git_branch": "jenevelle-v5-dev",
+  "git_base_commit": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_base_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "requirements_scoped": [
+    "SWB5-001",
+    "SWB5-002",
+    "SWB5-003",
+    "SWB5-005",
+    "SWB5-006",
+    "SWB5-007",
+    "SWB5-008",
+    "SWB5-010"
+  ],
+  "requirements_acceptance_status": "open_pending_wave2_integration",
+  "toolchain": {
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "moonc": "v1.0.0-rc1+3c0520448 (2026-11-26)"
+  },
+  "artifacts": {
+    "pkg_generated_mbti": {
+      "path": "libs/jenevelle/v5_material/pkg.generated.mbti",
+      "sha256": "e2a60e4cdee3a6f9e310cfbf6ed18dbdd0531ce93bb70de13c7f484bf11f96ac",
+      "bytes": 19354
+    },
+    "fixture_schema_json": {
+      "path": "tools/jenevelle-v5-qa/material/fixture-schema.json",
+      "sha256": "7794131c345797f6e9b559095f5691f01f3bc7ae45a943b1ca9b73e4d6fea472",
+      "bytes": 38111
+    },
+    "acceptance_runner": {
+      "path": "openspec/changes/jenevelle-v5/checks/acceptance/pbr-materials-and-extensions",
+      "sha256": "668d00b38015ed49bb49f9aa7ea253edb09aa89e04448bd8ecb366abe3f7d71f",
+      "bytes": 2805,
+      "executable": true
+    },
+    "sources": [
+      {
+        "path": "libs/jenevelle/v5_material/moon.pkg",
+        "sha256": "334325f50108954427c84849ff34ccba376e8fb885ffe79cf9809e02a87153da",
+        "bytes": 92
+      },
+      {
+        "path": "libs/jenevelle/v5_material/types.mbt",
+        "sha256": "c166d07401f0785bfa857cc985ae16fc3afb9a2f76e2aefd3e43c52ef8239816",
+        "bytes": 39906
+      },
+      {
+        "path": "libs/jenevelle/v5_material/schema.mbt",
+        "sha256": "437e2cf09b6d0818850da88b49b8968d3684883cbc7ef4589f9f30bffc5a8a8d",
+        "bytes": 48908
+      },
+      {
+        "path": "libs/jenevelle/v5_material/v5_material_wbtest.mbt",
+        "sha256": "f48f9113ee72829491c7b973c6637671559301518ee6f89c51e4c864577a1fcc",
+        "bytes": 35530
+      }
+    ]
+  },
+  "cross_target_verification": {
+    "targets": ["js", "native", "wasm-gc"],
+    "tests_per_target": 10,
+    "tests_passed_per_target": 10,
+    "tests_failed_per_target": 0,
+    "total_test_executions": 30,
+    "mbti_cross_target_parity": "exact",
+    "mbti_diff_exit_code": 0,
+    "fixture_schema_jq_valid": true
+  },
+  "runner_contract": {
+    "runner_path": "openspec/changes/jenevelle-v5/checks/acceptance/pbr-materials-and-extensions",
+    "valid_requirement_ids": [
+      "SWB5-001",
+      "SWB5-002",
+      "SWB5-003",
+      "SWB5-004",
+      "SWB5-005",
+      "SWB5-006",
+      "SWB5-007",
+      "SWB5-008",
+      "SWB5-009",
+      "SWB5-010",
+      "SWB5-011",
+      "SWB5-012"
+    ],
+    "wave1_valid_id_verdict": "unknown",
+    "wave1_valid_id_exit_code": 69,
+    "invalid_id_exit_code": 64,
+    "validates_fixture_schema_and_mbti": true
+  },
+  "positive_and_negative_controls": {
+    "positive_fixtures_pinned": 11,
+    "negative_fixtures_pinned": 29,
+    "semantic_mutant_controls_pinned": 7,
+    "positive_controls_verified": [
+      "SWB5-001: core default-only MaterialIR and full metallic-roughness channel/sRGB/linear transfer contracts",
+      "SWB5-002: supplied glTF tangent +1/-1 handedness, MikkTSpace effective UV1 normal-map selection, degenerate UV neutral tangent fallback with observable diagnostic",
+      "SWB5-003: KHR_texture_transform exact Khronos T*R*S affine rows, texCoord override 0->1, and glTF sampler address/filter enums",
+      "SWB5-005: KHR_materials_clearcoat factor(R), roughness(G), and dedicated linear clearcoatNormal slot distinct from base normal",
+      "SWB5-006: KHR_materials_transmission(R), KHR_materials_volume thickness(G) with finite vs absent/infinite attenuationDistance presence bit, and KHR_materials_ior dielectric F0 (ior=0->1.0, 1.0->0.0, 1.5->0.04)",
+      "SWB5-007: KHR_materials_specular factor(A)/color(RGB sRGB, >1.0 legal) and KHR_materials_sheen color(RGB sRGB)/roughness(A linear)",
+      "SWB5-008: KHR_materials_emissive_strength > 1.0 preserved unclamped in scene-linear HDR",
+      "SWB5-009: KHR_materials_unlit flag preserving alpha coverage",
+      "SWB5-010: unknown optional extension degrades to interoperable core material with observable UnknownOptionalExtension note",
+      "SWB5-011: permuted slot-order invariance across all 14 slots (672 B UV table), -0.0 -> +0.0 canonicalization, all reserved UBO words zero, and snapshot immutability"
+    ],
+    "negative_controls_verified": [
+      "SWB5-001 mutant: baseColor linear-vs-sRGB transfer discrepancy (>0.28) and metallic-from-R channel violation",
+      "SWB5-002 mutant & refusal: UV0 fallback for UV1 normal map rejected; zero handedness (w=0.0), zero-length tangent, and NaN tangent refused",
+      "SWB5-003 mutant & refusal: reversed T*S*R order error (>0.35 U, >0.50 V); missing selected UV set refused with MissingUvSet; negative texCoord override refused with InvalidOrdinal",
+      "SWB5-005 mutant: clearcoat normal slot ordinal (7, offset 172) strictly distinct from base normal slot (2, offset 152)",
+      "SWB5-007 mutant: sheen color linear transfer and sheen roughness-from-R channel violations detected",
+      "SWB5-008 mutant: clamping HDR emissive to 1.0 loses bloom energy (3.6 > 1.0)",
+      "SWB5-010 refusal: unsupported extensionsRequired refused before allocation with field_path=extensionsRequired[1] and named extension_name (paired against optional-vs-required confusion control)",
+      "SWB5-010 refusal: malformed known extension refused with MalformedKnownExtension (no silent fallback to core)",
+      "SWB5-010 refusal: NaN/+Infinity/-Infinity in baseColorFactor, emissiveStrength, and UV rotation refused with NonFiniteNumber and field path",
+      "SWB5-010 refusal: 11 out-of-range fields (metallic > 1, roughness < 0, alphaCutoff < 0, ior=0.5, ior=-1.5, attenuationDistance=0.0, emissiveStrength < 0, clearcoatFactor > 1, sheenRoughness > 1, occlusionStrength > 1, specularColorFactor < 0) refused with OutOfRangeValue",
+      "SWB5-010 refusal: invalid enum values (alphaMode=TRANSLUCENT, AlphaMode u32=99, invalid sampler wrapS/magFilter/minFilter) refused with InvalidEnumValue",
+      "SWB5-010 refusal: invalid ordinals (negative material/texture/texCoord, slot ordinal 14), OOB texture/sampler resources, duplicate slot binding, 15th UV table entry (>14 cap), and reserved ExtensionFlags bits refused with typed field-path diagnostics"
+    ]
+  },
+  "commands_run": [
+    {
+      "command": "jq empty tools/jenevelle-v5-qa/material/fixture-schema.json",
+      "exit_code": 0
+    },
+    {
+      "command": "moon check --frozen --deny-warn --no-mbti --target js --target-dir /home/charl/.cache/ai-scratch/v5-w1-n01 v5_material",
+      "exit_code": 0
+    },
+    {
+      "command": "moon check --frozen --deny-warn --no-mbti --target native --target-dir /home/charl/.cache/ai-scratch/v5-w1-n01 v5_material",
+      "exit_code": 0
+    },
+    {
+      "command": "moon check --frozen --deny-warn --no-mbti --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v5-w1-n01 v5_material",
+      "exit_code": 0
+    },
+    {
+      "command": "moon test --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v5-w1-n01 -p hoskinson/jenevelle/v5_material",
+      "exit_code": 0,
+      "tests_total": 10,
+      "tests_passed": 10,
+      "tests_failed": 0
+    },
+    {
+      "command": "moon test --frozen --deny-warn --target native --target-dir /home/charl/.cache/ai-scratch/v5-w1-n01 -p hoskinson/jenevelle/v5_material",
+      "exit_code": 0,
+      "tests_total": 10,
+      "tests_passed": 10,
+      "tests_failed": 0
+    },
+    {
+      "command": "moon test --frozen --deny-warn --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v5-w1-n01 -p hoskinson/jenevelle/v5_material",
+      "exit_code": 0,
+      "tests_total": 10,
+      "tests_passed": 10,
+      "tests_failed": 0
+    },
+    {
+      "command": "moon info --frozen --target {js,native,wasm-gc} --target-dir /home/charl/.cache/ai-scratch/v5-w1-n01 --package hoskinson/jenevelle/v5_material && diff -u",
+      "exit_code": 0
+    },
+    {
+      "command": "moon check --frozen --deny-warn --target {js,native,wasm-gc} --target-dir /home/charl/.cache/ai-scratch/v5-w1-n01 v5_material",
+      "exit_code": 0
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v5/checks/requirement pbr-materials-and-extensions SWB5-001",
+      "exit_code": 69,
+      "verdict": "unknown"
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v5/checks/requirement pbr-materials-and-extensions SWB5-099",
+      "exit_code": 64
+    },
+    {
+      "command": "bash openspec/changes/jenevelle-v5/checks/acceptance/pbr-materials-and-extensions INVALID",
+      "exit_code": 64
+    }
+  ],
+  "hygiene": {
+    "exclusive_write_grants": [
+      "libs/jenevelle/v5_material/",
+      "tools/jenevelle-v5-qa/material/",
+      "openspec/changes/jenevelle-v5/checks/acceptance/pbr-materials-and-extensions",
+      "receipts/jenevelle-v5/n01/"
+    ],
+    "zero_python_files": true,
+    "zero_moon_pkg_json": true,
+    "zero_ai_attribution": true,
+    "wd_attr_001_hits": 0,
+    "wd_attr_002_hits": 0,
+    "frozen_paths_untouched": true,
+    "scratch_dir": "/home/charl/.cache/ai-scratch/v5-w1-n01",
+    "scratch_freed_mib": 21,
+    "scratch_freed_gib": 0.02
+  }
+}

@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v5_browser/bridge"
+
+// Values
+pub fn v5_admit_evidence_json(String, String, String, String, String, String, String, String, String) -> String
+
+pub fn v5_assemble_candidate_json(String, String, String, String, String, Int32) -> String
+
+pub fn v5_strict_csp_policy() -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

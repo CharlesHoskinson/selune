@@ -1,0 +1,223 @@
+///|
+/// Shared formal contract predicates for all 8 `v5_proofs` production kernels
+/// (`design.md:251-260`, `WD-SF-007`, `WD-SF-009`). Positive witnesses and
+/// individual one-premise drop controls live in `v5_witnesses.mbt` and are
+/// discharged by `moon prove` under BOTH the default mathematical-Int prelude
+/// and `prelude_proof_machine_int`.
+
+///|
+predicate align_up_valid(value : Int, align : Int, limit : Int) {
+  if 0 <= value && 1 <= align && 0 <= limit && value <= limit {
+    if value % align == 0 {
+      true
+    } else {
+      align - value % align <= limit - value
+    }
+  } else {
+    false
+  }
+}
+
+///|
+predicate align_up_result_valid(
+  value : Int,
+  align : Int,
+  limit : Int,
+  aligned : Int,
+) {
+  0 <= value &&
+  1 <= align &&
+  0 <= limit &&
+  value <= aligned &&
+  aligned <= limit &&
+  aligned % align == 0 &&
+  aligned - value < align
+}
+
+///|
+predicate checked_record_offset_valid(
+  base : Int,
+  index : Int,
+  stride : Int,
+  record_len : Int,
+  cap : Int,
+) {
+  if 0 <= base &&
+    0 <= index &&
+    1 <= record_len &&
+    record_len <= stride &&
+    0 <= cap &&
+    base <= cap &&
+    record_len <= cap - base {
+    index <= (cap - base - record_len) / stride
+  } else {
+    false
+  }
+}
+
+///|
+predicate checked_record_offset_result_valid(
+  base : Int,
+  index : Int,
+  stride : Int,
+  record_len : Int,
+  cap : Int,
+  offset : Int,
+) {
+  checked_record_offset_valid(base, index, stride, record_len, cap) &&
+  offset == base + index * stride &&
+  base <= offset &&
+  record_len <= cap - offset
+}
+
+///|
+predicate owns_disjoint_slice_spec(
+  active_gen : Int,
+  owner_a_gen : Int,
+  owner_b_gen : Int,
+  offset_a : Int,
+  len_a : Int,
+  offset_b : Int,
+  len_b : Int,
+  cap : Int,
+) {
+  if active_gen >= 1 &&
+    owner_a_gen == active_gen &&
+    owner_b_gen == active_gen &&
+    cap >= 0 &&
+    offset_a >= 0 &&
+    len_a >= 1 &&
+    offset_b >= 0 &&
+    len_b >= 1 &&
+    offset_a <= cap &&
+    len_a <= cap - offset_a &&
+    offset_b <= cap &&
+    len_b <= cap - offset_b {
+    offset_a + len_a <= offset_b || offset_b + len_b <= offset_a
+  } else {
+    false
+  }
+}
+
+///|
+predicate fits_byte_budget_spec(used : Int, requested : Int, limit : Int) {
+  if used >= 0 && requested >= 0 && limit >= 0 && used <= limit {
+    requested <= limit - used
+  } else {
+    false
+  }
+}
+
+///|
+predicate graph_admissible_spec(
+  profile_supported : Bool,
+  active_gen : Int,
+  target_gen : Int,
+  msaa_enabled : Bool,
+  has_final_resolve : Bool,
+  keeps_msaa_depth : Bool,
+  ssao_enabled : Bool,
+  ssao_single_sample_replay : Bool,
+  opaque_order : Int,
+  snapshot_resolve_order : Int,
+  foreground_order : Int,
+  final_resolve_order : Int,
+  post_order : Int,
+  producers_compatible : Bool,
+  acyclic : Bool,
+  distinct_write_attachments : Bool,
+  has_rw_feedback : Bool,
+) {
+  if profile_supported &&
+    active_gen >= 1 &&
+    target_gen == active_gen &&
+    0 <= opaque_order &&
+    opaque_order < snapshot_resolve_order &&
+    snapshot_resolve_order < foreground_order &&
+    foreground_order < final_resolve_order &&
+    final_resolve_order < post_order &&
+    producers_compatible &&
+    acyclic &&
+    distinct_write_attachments &&
+    !has_rw_feedback {
+    (if msaa_enabled { has_final_resolve && keeps_msaa_depth } else { true }) &&
+    (if ssao_enabled { ssao_single_sample_replay } else { true })
+  } else {
+    false
+  }
+}
+
+///|
+predicate capture_identity_equal_spec(
+  lhs_asset_id : Int,
+  lhs_profile_id : Int,
+  lhs_fixture_id : Int,
+  lhs_clip_id : Int,
+  lhs_sample_num : Int,
+  lhs_sample_den : Int,
+  lhs_scene_setup_id : Int,
+  lhs_color_profile_id : Int,
+  rhs_asset_id : Int,
+  rhs_profile_id : Int,
+  rhs_fixture_id : Int,
+  rhs_clip_id : Int,
+  rhs_sample_num : Int,
+  rhs_sample_den : Int,
+  rhs_scene_setup_id : Int,
+  rhs_color_profile_id : Int,
+) {
+  lhs_asset_id >= 1 &&
+  lhs_profile_id >= 1 &&
+  lhs_fixture_id >= 1 &&
+  lhs_clip_id >= 0 &&
+  lhs_sample_num >= 0 &&
+  lhs_sample_den >= 1 &&
+  lhs_scene_setup_id >= 1 &&
+  lhs_color_profile_id >= 1 &&
+  lhs_asset_id == rhs_asset_id &&
+  lhs_profile_id == rhs_profile_id &&
+  lhs_fixture_id == rhs_fixture_id &&
+  lhs_clip_id == rhs_clip_id &&
+  lhs_sample_num == rhs_sample_num &&
+  lhs_sample_den == rhs_sample_den &&
+  lhs_scene_setup_id == rhs_scene_setup_id &&
+  lhs_color_profile_id == rhs_color_profile_id
+}
+
+///|
+predicate generation_equal_spec(active_gen : Int, handle_gen : Int) {
+  active_gen >= 1 && handle_gen == active_gen
+}
+
+///|
+predicate can_attach_evidence_spec(
+  candidate_tree_id : Int,
+  receipt_tree_id : Int,
+  expected_scope : Int,
+  receipt_scope : Int,
+  observed_verdict : Int,
+  claimed_verdict : Int,
+  observed_tier : Int,
+  claimed_tier : Int,
+) {
+  if candidate_tree_id >= 1 &&
+    receipt_tree_id == candidate_tree_id &&
+    expected_scope >= 1 &&
+    expected_scope <= 3 &&
+    receipt_scope == expected_scope &&
+    observed_verdict >= 0 &&
+    observed_verdict <= 9 &&
+    claimed_verdict == observed_verdict &&
+    observed_tier >= 0 &&
+    observed_tier <= 3 &&
+    claimed_tier >= 0 &&
+    claimed_tier <= observed_tier {
+    if claimed_verdict == 0 {
+      observed_tier >= 2
+    } else {
+      true
+    }
+  } else {
+    false
+  }
+}

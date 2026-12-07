@@ -2,10 +2,10 @@
 
 ## Wave 0
 
-- [ ] G0 Pin the clean RC4 base, this change's manifests, requirement count, fixture sources and toolchains. Record disk and memory admission and the upstream proof pin. Select the provider tuples, approved native target and external credential launcher contract.
-- [ ] G0 Entry gate Publish the typed coordinator plan with the grants and dependency IDs below. Verify leases, arm the read-only Warden at Tick 0 and attach its receipt. Run the brief and gameplan linters, native coordinator audit and Warden tick before dispatch.
+- [x] G0 Pin the clean RC4 base, this change's manifests, requirement count, fixture sources and toolchains. Record disk and memory admission and the upstream proof pin. Select the provider tuples, approved native target and external credential launcher contract.
+- [x] G0 Entry gate Publish the typed coordinator plan with the grants and dependency IDs below. Verify leases, arm the read-only Warden at Tick 0 and attach its receipt. Run the brief and gameplan linters, native coordinator audit and Warden tick before dispatch.
 
-Grants are relative to the future implementation checkout. A path ending in a slash grants the directory and its descendants. A file grant covers that file only. Freeze the v1–v4 ledgers and held-out suites. Preserve inherited package paths except for the specific v5 integration and proof-audit file grants below. The coordinator updates task checkboxes and holds the plan and Warden records outside the product grants. Workers send receipt paths and leave the checkboxes to the coordinator. Use Gemini 4 Neon `gemini-4-neon-xhigh` and load tokenoptimizer, MoonBit and the host disk skill. Cap heavy verification at 6 GiB memory and 2 GiB swap on the audit host. Formal workers load the relevant Quint, Lean, Veil and formal-swarm guidance.
+Grants are relative to the future implementation checkout. A path ending in a slash grants the directory and its descendants. A file grant covers that file only. Freeze the v1–v4 ledgers and held-out suites. Preserve inherited package paths except for the specific v5 integration and proof-audit file grants below. The coordinator updates task checkboxes and holds the plan and Warden records outside the product grants. Workers send receipt paths and leave the checkboxes to the coordinator. Run implementation workers under the pinned fleet worker profile and load tokenoptimizer, MoonBit and the host disk skill. Cap heavy verification at 6 GiB memory and 2 GiB swap on the audit host. Formal workers load the relevant Quint, Lean, Veil and formal-swarm guidance.
 
 | Owner | Scope | Exclusive paths |
 | --- | --- | --- |
@@ -79,8 +79,8 @@ Start with G0 complete. At each level run every dependency-ready task with a dis
 
 All ten workers have eligible Wave 1 work immediately after G0. Maximum modeled idle seats through Wave 2 is zero. Wave 3 concentrates external evidence and the final integration gate. Release grants after a worker completes its last task.
 
-- [ ] Wave 1 exit Confirm every interface, disjoint grant and negative-control fixture. Verify the N09-A imported kernel artifacts and both prelude results. Require N10-A's measured RC4 roots, stub closure bytes and delta for each flavor at Brotli q11/w22. Run Warden on the current plan.
-- [ ] Wave 2 exit Confirm both shader backends through all admitted profiles and independent texture budget, coordinate, resolve, CSP and clamp controls. Freeze the lookdev profiles. Run the targeted MoonBit tests, both preludes, strict mutants and fresh MARS checks.
+- [x] Wave 1 exit Confirm every interface, disjoint grant and negative-control fixture. Verify the N09-A imported kernel artifacts and both prelude results. Require N10-A's measured RC4 roots, stub closure bytes and delta for each flavor at Brotli q11/w22. Run Warden on the current plan.
+- [x] Wave 2 exit Confirm both shader backends through all admitted profiles and independent texture budget, coordinate, resolve, CSP and clamp controls. Freeze the lookdev profiles. Run the targeted MoonBit tests, both preludes, strict mutants and fresh MARS checks.
 - [ ] Wave 3 exit Verify observed native and cloud provenance, v4 carry-forward acceptance, the isolated Jenevelle proof audit and the four upstream ledgers. Run the production-path bug-hunt before freeze. Hand the exact tree and current receipts to the independent auditor.
 
 ## Requirement acceptance ownership
@@ -89,92 +89,92 @@ Owners submit the exact result and artifact receipts. The coordinator checks eac
 
 ### N01
 
-- [ ] N01 [SWB5-001](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-001-metallic-roughness-material) When a glTF metallic roughness material is decoded, the Jenevelle material decoder shall construct the linear material record specified by the glTF profile.
-- [ ] N01 [SWB5-002](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-002-normal-map-tangent-basis) When a primitive uses a normal map, the Jenevelle material compiler shall construct the profiled tangent basis for that primitive.
-- [ ] N01 [SWB5-003](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-003-material-texture-coordinates) When a material uses KHR_texture_transform, the Jenevelle material compiler shall resolve the effective coordinates for each texture slot.
-- [ ] N01 [SWB5-005](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-005-clearcoat-lobe) When a material declares KHR_materials_clearcoat, the Jenevelle material compiler shall encode the profiled clearcoat lobe.
-- [ ] N01 [SWB5-006](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-006-transmission-volume-and-ior) When a material declares transmission, volume or IOR, the Jenevelle material compiler shall encode the profiled dielectric transport inputs.
-- [ ] N01 [SWB5-007](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-007-specular-and-sheen-lobes) When a material declares KHR_materials_specular or KHR_materials_sheen, the Jenevelle material compiler shall encode the profiled lobe inputs.
-- [ ] N01 [SWB5-008](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-008-emissive-strength) When a material declares KHR_materials_emissive_strength, the Jenevelle material compiler shall encode emissive intensity in scene-linear units.
-- [ ] N01 [SWB5-010](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-010-malformed-material-refusal) If a material references malformed fields or an unsupported required extension, then the Jenevelle material decoder shall refuse material admission.
+- [x] N01 [SWB5-001](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-001-metallic-roughness-material) When a glTF metallic roughness material is decoded, the Jenevelle material decoder shall construct the linear material record specified by the glTF profile.
+- [x] N01 [SWB5-002](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-002-normal-map-tangent-basis) When a primitive uses a normal map, the Jenevelle material compiler shall construct the profiled tangent basis for that primitive.
+- [x] N01 [SWB5-003](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-003-material-texture-coordinates) When a material uses KHR_texture_transform, the Jenevelle material compiler shall resolve the effective coordinates for each texture slot.
+- [x] N01 [SWB5-005](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-005-clearcoat-lobe) When a material declares KHR_materials_clearcoat, the Jenevelle material compiler shall encode the profiled clearcoat lobe.
+- [x] N01 [SWB5-006](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-006-transmission-volume-and-ior) When a material declares transmission, volume or IOR, the Jenevelle material compiler shall encode the profiled dielectric transport inputs.
+- [x] N01 [SWB5-007](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-007-specular-and-sheen-lobes) When a material declares KHR_materials_specular or KHR_materials_sheen, the Jenevelle material compiler shall encode the profiled lobe inputs.
+- [x] N01 [SWB5-008](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-008-emissive-strength) When a material declares KHR_materials_emissive_strength, the Jenevelle material compiler shall encode emissive intensity in scene-linear units.
+- [x] N01 [SWB5-010](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-010-malformed-material-refusal) If a material references malformed fields or an unsupported required extension, then the Jenevelle material decoder shall refuse material admission.
 
 ### N02
 
-- [ ] N02 [SWB5-009](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-009-unlit-material) When a material declares KHR_materials_unlit, the Jenevelle renderer shall shade its base color through the unlit path.
-- [ ] N02 [SWB5-011](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-011-canonical-material-bytes) When a validated material is compiled, the Jenevelle material packer shall emit the canonical binary material layout.
-- [ ] N02 [SWB5-012](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-012-material-binding-cache-identity) When a material binding is requested, the Jenevelle binding cache shall resolve the entry for the full material binding key.
-- [ ] N02 [SWB5-121](specs/render-contracts-and-release/spec.md#requirement-swb5-121-renderer-abi-layout-compatibility) When a shader variant is linked, the Jenevelle renderer shall admit only the profiled ABI layout.
-- [ ] N02 [SWB5-122](specs/render-contracts-and-release/spec.md#requirement-swb5-122-renderer-backend-parity) When a fixture is designated for backend parity, the Jenevelle parity verifier shall compare the matched WGSL and GLSL outputs.
+- [x] N02 [SWB5-009](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-009-unlit-material) When a material declares KHR_materials_unlit, the Jenevelle renderer shall shade its base color through the unlit path.
+- [x] N02 [SWB5-011](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-011-canonical-material-bytes) When a validated material is compiled, the Jenevelle material packer shall emit the canonical binary material layout.
+- [x] N02 [SWB5-012](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-012-material-binding-cache-identity) When a material binding is requested, the Jenevelle binding cache shall resolve the entry for the full material binding key.
+- [x] N02 [SWB5-121](specs/render-contracts-and-release/spec.md#requirement-swb5-121-renderer-abi-layout-compatibility) When a shader variant is linked, the Jenevelle renderer shall admit only the profiled ABI layout.
+- [x] N02 [SWB5-122](specs/render-contracts-and-release/spec.md#requirement-swb5-122-renderer-backend-parity) When a fixture is designated for backend parity, the Jenevelle parity verifier shall compare the matched WGSL and GLSL outputs.
 
 ### N03
 
-- [ ] N03 [SWB5-021](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-021-punctual-light-evaluation) When directional point or spot lights are visible, the Jenevelle light evaluator shall compute their profiled linear irradiance.
-- [ ] N03 [SWB5-022](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-022-hemisphere-and-ambient-fill) While an ambient or hemisphere light is active, the Jenevelle light evaluator shall compute the configured diffuse fill.
-- [ ] N03 [SWB5-023](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-023-bounded-light-selection) When the light planner receives a list above the active resource limit, the Jenevelle light planner shall select the deterministic bounded light list.
-- [ ] N03 [SWB5-024](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-024-per-frame-shadow-casters) When a shadow map is rendered, the Jenevelle shadow planner shall submit the profiled caster set for the current pose.
-- [ ] N03 [SWB5-025](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-025-cascaded-shadow-fitting) When the active camera changes, the Jenevelle shadow planner shall fit the configured directional cascades to its current frustum.
-- [ ] N03 [SWB5-026](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-026-shadow-filtering-and-bias) When a shadowed surface is sampled, the Jenevelle shadow evaluator shall apply the profiled PCF and slope bias rule.
-- [ ] N03 [SWB5-027](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-027-shadow-resource-capability-gate) If a shadow allocation exceeds the active backend resource profile, then the Jenevelle shadow planner shall refuse that shadow allocation.
-- [ ] N03 [SWB5-028](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-028-shadow-pass-order) When the shadow planner schedules a frame, the Jenevelle pass planner shall emit shadow passes in stable dependency order.
-- [ ] N03 [SWB5-029](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-029-punctual-shadow-projections) When a point or spot light casts a shadow, the Jenevelle shadow renderer shall use the profiled light projection.
+- [x] N03 [SWB5-021](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-021-punctual-light-evaluation) When directional point or spot lights are visible, the Jenevelle light evaluator shall compute their profiled linear irradiance.
+- [x] N03 [SWB5-022](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-022-hemisphere-and-ambient-fill) While an ambient or hemisphere light is active, the Jenevelle light evaluator shall compute the configured diffuse fill.
+- [x] N03 [SWB5-023](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-023-bounded-light-selection) When the light planner receives a list above the active resource limit, the Jenevelle light planner shall select the deterministic bounded light list.
+- [x] N03 [SWB5-024](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-024-per-frame-shadow-casters) When a shadow map is rendered, the Jenevelle shadow planner shall submit the profiled caster set for the current pose.
+- [x] N03 [SWB5-025](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-025-cascaded-shadow-fitting) When the active camera changes, the Jenevelle shadow planner shall fit the configured directional cascades to its current frustum.
+- [x] N03 [SWB5-026](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-026-shadow-filtering-and-bias) When a shadowed surface is sampled, the Jenevelle shadow evaluator shall apply the profiled PCF and slope bias rule.
+- [x] N03 [SWB5-027](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-027-shadow-resource-capability-gate) If a shadow allocation exceeds the active backend resource profile, then the Jenevelle shadow planner shall refuse that shadow allocation.
+- [x] N03 [SWB5-028](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-028-shadow-pass-order) When the shadow planner schedules a frame, the Jenevelle pass planner shall emit shadow passes in stable dependency order.
+- [x] N03 [SWB5-029](specs/lighting-and-shadow-maps/spec.md#requirement-swb5-029-punctual-shadow-projections) When a point or spot light casts a shadow, the Jenevelle shadow renderer shall use the profiled light projection.
 
 ### N04
 
-- [ ] N04 [SWB5-041](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-041-radiance-rgbe-decoding) When an HDR environment is decoded, the Jenevelle environment decoder shall emit the profiled scene-linear equirectangular pixels.
-- [ ] N04 [SWB5-042](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-042-diffuse-environment-irradiance) When an admitted HDR environment is convolved, the Jenevelle irradiance pipeline shall produce the profiled diffuse irradiance map.
-- [ ] N04 [SWB5-043](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-043-specular-environment-prefilter) When an HDR environment is prefiltered, the Jenevelle PMREM pipeline shall produce its profiled GGX roughness mip sequence.
-- [ ] N04 [SWB5-044](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-044-split-sum-brdf-lookup) When an IBL shader evaluates the specular environment lobe, the Jenevelle IBL shader shall apply the profiled split sum BRDF lookup.
-- [ ] N04 [SWB5-045](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-045-environment-generation-identity) When an environment bake completes, the Jenevelle environment cache shall publish one complete bake matching the active generation identity.
-- [ ] N04 [SWB5-046](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-046-analytic-environment-fallback) If the active scene has no admitted HDR environment, then the Jenevelle IBL renderer shall select the profiled analytic hemisphere environment.
-- [ ] N04 [SWB5-047](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-047-environment-resource-admission) If an environment bake exceeds the profiled memory budget, then the Jenevelle IBL planner shall refuse the bake request.
-- [ ] N04 [SWB5-048](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-048-environment-chunk-identity) When the first HDR environment is requested, the Jenevelle environment loader shall verify its deferred chunk identity before admitting the bake.
+- [x] N04 [SWB5-041](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-041-radiance-rgbe-decoding) When an HDR environment is decoded, the Jenevelle environment decoder shall emit the profiled scene-linear equirectangular pixels.
+- [x] N04 [SWB5-042](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-042-diffuse-environment-irradiance) When an admitted HDR environment is convolved, the Jenevelle irradiance pipeline shall produce the profiled diffuse irradiance map.
+- [x] N04 [SWB5-043](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-043-specular-environment-prefilter) When an HDR environment is prefiltered, the Jenevelle PMREM pipeline shall produce its profiled GGX roughness mip sequence.
+- [x] N04 [SWB5-044](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-044-split-sum-brdf-lookup) When an IBL shader evaluates the specular environment lobe, the Jenevelle IBL shader shall apply the profiled split sum BRDF lookup.
+- [x] N04 [SWB5-045](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-045-environment-generation-identity) When an environment bake completes, the Jenevelle environment cache shall publish one complete bake matching the active generation identity.
+- [x] N04 [SWB5-046](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-046-analytic-environment-fallback) If the active scene has no admitted HDR environment, then the Jenevelle IBL renderer shall select the profiled analytic hemisphere environment.
+- [x] N04 [SWB5-047](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-047-environment-resource-admission) If an environment bake exceeds the profiled memory budget, then the Jenevelle IBL planner shall refuse the bake request.
+- [x] N04 [SWB5-048](specs/ibl-and-pmrem-environments/spec.md#requirement-swb5-048-environment-chunk-identity) When the first HDR environment is requested, the Jenevelle environment loader shall verify its deferred chunk identity before admitting the bake.
 
 ### N05
 
-- [ ] N05 [SWB5-061](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-061-hdr-target-capability-admission) When a render backend is selected, the Jenevelle post planner shall select a render target profile supported by the observed format capabilities.
-- [ ] N05 [SWB5-062](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-062-msaa-resolve-order) While HDR multisampling is enabled, the Jenevelle post planner shall resolve the multisampled color before post sampling.
-- [ ] N05 [SWB5-063](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-063-post-graph-resource-hazards) If a post graph contains an unresolved edge or a resource feedback hazard, then the Jenevelle post planner shall refuse the graph.
-- [ ] N05 [SWB5-064](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-064-linear-hdr-bloom) While bloom is enabled, the Jenevelle bloom pass shall filter profiled highlights in scene-linear HDR.
-- [ ] N05 [SWB5-065](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-065-tone-mapping-profiles) When a tone mapping operator is selected, the Jenevelle output pass shall apply the pinned transfer for that operator.
-- [ ] N05 [SWB5-066](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-066-output-color-encoding) When the final linear frame reaches the output pass, the Jenevelle output pass shall encode sRGB exactly once.
-- [ ] N05 [SWB5-067](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-067-optional-post-effect-degradation) Where SSAO or post anti-aliasing is configured, the Jenevelle post planner shall give each optional pass an explicit availability decision.
-- [ ] N05 [SWB5-072](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-072-post-frame-target-lifecycle) When the post graph changes size or device generation, the Jenevelle target pool shall publish a complete generation-compatible target set.
+- [x] N05 [SWB5-061](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-061-hdr-target-capability-admission) When a render backend is selected, the Jenevelle post planner shall select a render target profile supported by the observed format capabilities.
+- [x] N05 [SWB5-062](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-062-msaa-resolve-order) While HDR multisampling is enabled, the Jenevelle post planner shall resolve the multisampled color before post sampling.
+- [x] N05 [SWB5-063](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-063-post-graph-resource-hazards) If a post graph contains an unresolved edge or a resource feedback hazard, then the Jenevelle post planner shall refuse the graph.
+- [x] N05 [SWB5-064](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-064-linear-hdr-bloom) While bloom is enabled, the Jenevelle bloom pass shall filter profiled highlights in scene-linear HDR.
+- [x] N05 [SWB5-065](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-065-tone-mapping-profiles) When a tone mapping operator is selected, the Jenevelle output pass shall apply the pinned transfer for that operator.
+- [x] N05 [SWB5-066](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-066-output-color-encoding) When the final linear frame reaches the output pass, the Jenevelle output pass shall encode sRGB exactly once.
+- [x] N05 [SWB5-067](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-067-optional-post-effect-degradation) Where SSAO or post anti-aliasing is configured, the Jenevelle post planner shall give each optional pass an explicit availability decision.
+- [x] N05 [SWB5-072](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-072-post-frame-target-lifecycle) When the post graph changes size or device generation, the Jenevelle target pool shall publish a complete generation-compatible target set.
 
 ### N06
 
-- [ ] N06 [SWB5-068](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-068-shaded-capture-pairing) If two shaded captures differ in the declared capture identity, then the Jenevelle lookdev comparator shall refuse the pair.
-- [ ] N06 [SWB5-069](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-069-radiometric-and-perceptual-comparison) When a shaded capture pair is admitted, the Jenevelle lookdev comparator shall report the profiled radiometric and perceptual metrics.
-- [ ] N06 [SWB5-070](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-070-lookdev-envelope-freeze) When a lookdev acceptance profile is generated, the Jenevelle lookdev calibrator shall pin the reference-derived tolerance envelope before candidate comparison.
-- [ ] N06 [SWB5-071](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-071-runtime-round-trip-preservation) When the pinned v4 rig is rendered through the v5 lookdev path, the Jenevelle verifier shall preserve the v4 round trip acceptance results.
+- [x] N06 [SWB5-068](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-068-shaded-capture-pairing) If two shaded captures differ in the declared capture identity, then the Jenevelle lookdev comparator shall refuse the pair.
+- [x] N06 [SWB5-069](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-069-radiometric-and-perceptual-comparison) When a shaded capture pair is admitted, the Jenevelle lookdev comparator shall report the profiled radiometric and perceptual metrics.
+- [x] N06 [SWB5-070](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-070-lookdev-envelope-freeze) When a lookdev acceptance profile is generated, the Jenevelle lookdev calibrator shall pin the reference-derived tolerance envelope before candidate comparison.
+- [x] N06 [SWB5-071](specs/hdr-post-processing-and-lookdev/spec.md#requirement-swb5-071-runtime-round-trip-preservation) When the pinned v4 rig is rendered through the v5 lookdev path, the Jenevelle verifier shall preserve the v4 round trip acceptance results.
 
 ### N07
 
-- [ ] N07 [SWB5-081](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-081-hardware-evidence-classification) When a GPU run is classified, the Jenevelle hardware verifier shall record one evidence class from observed adapter and renderer data.
-- [ ] N07 [SWB5-082](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-082-native-shaded-gpu-execution) When a qualified hardware adapter is available, the Jenevelle hardware runner shall verify the native WGSL shaded pipeline.
-- [ ] N07 [SWB5-083](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-083-real-device-loss-recovery) When an active native GPUDevice is destroyed, the Jenevelle runtime shall recover the active snapshot through the profiled fallback chain.
-- [ ] N07 [SWB5-084](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-084-stale-gpu-resource-refusal) If a GPU resource belongs to an inactive device generation, then the Jenevelle submitter shall reject that resource.
-- [ ] N07 [SWB5-085](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-085-post-binding-startup-recovery) If WebGPU startup fails after binding the canvas, then the Jenevelle runtime shall attempt WebGL2 on a replacement canvas.
-- [ ] N07 [SWB5-086](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-086-isolated-windows-browser-run) When the Windows Brave hardware lane runs, the Jenevelle hardware runner shall use its disposable browser profile.
-- [ ] N07 [SWB5-087](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-087-native-run-evidence-binding) When a native render case settles, the Jenevelle hardware runner shall bind its receipt to the observed run identity.
-- [ ] N07 [SWB5-088](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-088-native-hardware-availability-reporting) If no eligible native GPU session can execute the case, then the Jenevelle hardware runner shall report an inconclusive native verdict.
+- [x] N07 [SWB5-081](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-081-hardware-evidence-classification) When a GPU run is classified, the Jenevelle hardware verifier shall record one evidence class from observed adapter and renderer data.
+- [x] N07 [SWB5-082](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-082-native-shaded-gpu-execution) When a qualified hardware adapter is available, the Jenevelle hardware runner shall verify the native WGSL shaded pipeline.
+- [x] N07 [SWB5-083](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-083-real-device-loss-recovery) When an active native GPUDevice is destroyed, the Jenevelle runtime shall recover the active snapshot through the profiled fallback chain.
+- [x] N07 [SWB5-084](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-084-stale-gpu-resource-refusal) If a GPU resource belongs to an inactive device generation, then the Jenevelle submitter shall reject that resource.
+- [x] N07 [SWB5-085](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-085-post-binding-startup-recovery) If WebGPU startup fails after binding the canvas, then the Jenevelle runtime shall attempt WebGL2 on a replacement canvas.
+- [x] N07 [SWB5-086](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-086-isolated-windows-browser-run) When the Windows Brave hardware lane runs, the Jenevelle hardware runner shall use its disposable browser profile.
+- [x] N07 [SWB5-087](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-087-native-run-evidence-binding) When a native render case settles, the Jenevelle hardware runner shall bind its receipt to the observed run identity.
+- [x] N07 [SWB5-088](specs/native-webgpu-hardware-pipeline/spec.md#requirement-swb5-088-native-hardware-availability-reporting) If no eligible native GPU session can execute the case, then the Jenevelle hardware runner shall report an inconclusive native verdict.
 
 ### N08
 
-- [ ] N08 [SWB5-101](specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-101-environment-injected-session-credentials) When BrowserStack automation starts, the Jenevelle cloud runner shall read BrowserStack session credentials exclusively from its injected process environment.
-- [ ] N08 [SWB5-102](specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-102-missing-or-blocked-credential-environment-settlement) If the credential launcher exits unsuccessfully or a required credential environment value is missing or empty, then the Jenevelle cloud runner shall emit an unknown blocked outcome for every unstarted cloud case.
-- [ ] N08 [SWB5-103](specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-103-required-cloud-target-records) When the BrowserStack matrix is planned, the Jenevelle cloud runner shall enumerate each required operating system browser and device case.
-- [ ] N08 [SWB5-104](specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-104-cloud-execution-class-evidence) When a BrowserStack case finishes, the Jenevelle cloud runner shall classify its observed renderer evidence.
-- [ ] N08 [SWB5-105](specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-105-cloud-pixel-and-timing-evidence) When a cloud case renders the pinned fixture, the Jenevelle cloud runner shall capture the profiled pixel and timing evidence.
-- [ ] N08 [SWB5-106](specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-106-session-and-matrix-completeness) When a cloud matrix case cannot complete, the Jenevelle cloud runner shall record its exact terminal verdict.
+- [x] N08 [SWB5-101](specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-101-environment-injected-session-credentials) When BrowserStack automation starts, the Jenevelle cloud runner shall read BrowserStack session credentials exclusively from its injected process environment.
+- [x] N08 [SWB5-102](specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-102-missing-or-blocked-credential-environment-settlement) If the credential launcher exits unsuccessfully or a required credential environment value is missing or empty, then the Jenevelle cloud runner shall emit an unknown blocked outcome for every unstarted cloud case.
+- [x] N08 [SWB5-103](specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-103-required-cloud-target-records) When the BrowserStack matrix is planned, the Jenevelle cloud runner shall enumerate each required operating system browser and device case.
+- [x] N08 [SWB5-104](specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-104-cloud-execution-class-evidence) When a BrowserStack case finishes, the Jenevelle cloud runner shall classify its observed renderer evidence.
+- [x] N08 [SWB5-105](specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-105-cloud-pixel-and-timing-evidence) When a cloud case renders the pinned fixture, the Jenevelle cloud runner shall capture the profiled pixel and timing evidence.
+- [x] N08 [SWB5-106](specs/browserstack-cross-os-gpu-matrix/spec.md#requirement-swb5-106-session-and-matrix-completeness) When a cloud matrix case cannot complete, the Jenevelle cloud runner shall record its exact terminal verdict.
 
 ### N09
 
-- [ ] N09 [SWB5-126](specs/render-contracts-and-release/spec.md#requirement-swb5-126-isolated-jenevelle-proof-audit) When Jenevelle proof registration is integrated, the Selune merge gate shall verify the four upstream ledgers with unchanged proof pins.
+- [x] N09 [SWB5-126](specs/render-contracts-and-release/spec.md#requirement-swb5-126-isolated-jenevelle-proof-audit) When Jenevelle proof registration is integrated, the Selune merge gate shall verify the four upstream ledgers with unchanged proof pins.
 
 ### N10
 
-- [ ] N10 [SWB5-004](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-004-material-coverage-and-sidedness) When the render planner admits a primitive, the Jenevelle render planner shall assign the profiled coverage and depth policy.
-- [ ] N10 [SWB5-123](specs/render-contracts-and-release/spec.md#requirement-swb5-123-semantic-startup-order) When a viewport route first loads, the Jenevelle browser shell shall deliver the profiled semantic startup sequence.
-- [ ] N10 [SWB5-124](specs/render-contracts-and-release/spec.md#requirement-swb5-124-initial-brotli-loader-budget) When the initial loader closure is measured, the Jenevelle budget verifier shall enforce the 16384 byte Brotli limit.
-- [ ] N10 [SWB5-125](specs/render-contracts-and-release/spec.md#requirement-swb5-125-accessible-renderer-states) When renderer status or controls change, the Jenevelle browser shell shall preserve the v4 accessibility contract.
-- [ ] N10 [SWB5-127](specs/render-contracts-and-release/spec.md#requirement-swb5-127-evidence-tier-and-receipt-gate) When a v5 gate settles, the Jenevelle release verifier shall record the audited evidence tier and exact verdict for the candidate tree.
+- [x] N10 [SWB5-004](specs/pbr-materials-and-extensions/spec.md#requirement-swb5-004-material-coverage-and-sidedness) When the render planner admits a primitive, the Jenevelle render planner shall assign the profiled coverage and depth policy.
+- [x] N10 [SWB5-123](specs/render-contracts-and-release/spec.md#requirement-swb5-123-semantic-startup-order) When a viewport route first loads, the Jenevelle browser shell shall deliver the profiled semantic startup sequence.
+- [x] N10 [SWB5-124](specs/render-contracts-and-release/spec.md#requirement-swb5-124-initial-brotli-loader-budget) When the initial loader closure is measured, the Jenevelle budget verifier shall enforce the 16384 byte Brotli limit.
+- [x] N10 [SWB5-125](specs/render-contracts-and-release/spec.md#requirement-swb5-125-accessible-renderer-states) When renderer status or controls change, the Jenevelle browser shell shall preserve the v4 accessibility contract.
+- [x] N10 [SWB5-127](specs/render-contracts-and-release/spec.md#requirement-swb5-127-evidence-tier-and-receipt-gate) When a v5 gate settles, the Jenevelle release verifier shall record the audited evidence tier and exact verdict for the candidate tree.

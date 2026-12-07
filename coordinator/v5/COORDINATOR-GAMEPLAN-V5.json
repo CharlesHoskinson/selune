@@ -1,0 +1,1136 @@
+{
+  "schema": "selune-coordinator-gameplan/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "warden_armed_tick0": true,
+  "tick0_receipt_sha256": "ff5948ea45ce5bcc62d982cc80e2c56b83b91dc6128cbca1b1e5580b78e6688e",
+  "frozen_paths": [
+    "held_out_tests",
+    "openspec/changes/selune-web",
+    "openspec/changes/selune-web-v2",
+    "openspec/changes/selune-web-v3",
+    "openspec/changes/jenevelle-v4",
+    "libs/jenevelle/src",
+    "libs/jenevelle/net",
+    "libs/jenevelle/query",
+    "libs/jenevelle/idb",
+    "libs/jenevelle/canvas",
+    "libs/jenevelle/webgl2",
+    "libs/jenevelle/webaudio",
+    "libs/jenevelle/opfs",
+    "libs/jenevelle/worker",
+    "libs/jenevelle/proofs",
+    "libs/jenevelle/wasm_bridge/arena",
+    "libs/jenevelle/kit",
+    "libs/jenevelle/v4_bench",
+    "libs/jenevelle/v4_scene",
+    "libs/jenevelle/v4_render",
+    "libs/jenevelle/v4_proofs",
+    "libs/jenevelle/v4_gltf",
+    "libs/jenevelle/v4_review",
+    "libs/jenevelle/v4_publish",
+    "libs/jenevelle/v4_browser",
+    "spec/jenevelle_v4"
+  ],
+  "last_heartbeat_s": 1796624469,
+  "coordinator_direct_edits": 0,
+  "installed_formal_tools": [
+    "moon_prove",
+    "quint",
+    "lean4",
+    "mars"
+  ],
+  "host_budget": {
+    "free_ram_mb": 82000,
+    "per_cell_cap_mb": 5120,
+    "disk_avail_gb": 235,
+    "disk_stop_flag": false
+  },
+  "cells": [
+    {
+      "id": "coordinator",
+      "role": "coordinator",
+      "state": "active",
+      "write_paths": [
+        "coordinator/v5",
+        "briefs/v5",
+        "receipts/v5-coordinator-summary.json",
+        "openspec/changes/jenevelle-v5/tasks.md"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1796624469,
+      "memory_cap_mb": 2048
+    },
+    {
+      "id": "warden",
+      "role": "warden",
+      "state": "active",
+      "write_paths": [],
+      "assigned_task": "",
+      "last_progress_s": 1796624469,
+      "memory_cap_mb": 2048
+    },
+    {
+      "id": "worker-01",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "libs/jenevelle/v5_material",
+        "tools/jenevelle-v5-qa/material",
+        "openspec/changes/jenevelle-v5/checks/acceptance/pbr-materials-and-extensions",
+        "receipts/jenevelle-v5/n01"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1796619046,
+      "memory_cap_mb": 5120
+    },
+    {
+      "id": "worker-02",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "libs/jenevelle/v5_shader",
+        "tools/jenevelle-v5-qa/shader",
+        "receipts/jenevelle-v5/n02"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1796619347,
+      "memory_cap_mb": 5120
+    },
+    {
+      "id": "worker-03",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "libs/jenevelle/v5_lighting",
+        "tools/jenevelle-v5-qa/lighting",
+        "openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps",
+        "receipts/jenevelle-v5/n03"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1796619046,
+      "memory_cap_mb": 5120
+    },
+    {
+      "id": "worker-04",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "libs/jenevelle/v5_ibl",
+        "tools/jenevelle-v5-qa/ibl",
+        "openspec/changes/jenevelle-v5/checks/acceptance/ibl-and-pmrem-environments",
+        "receipts/jenevelle-v5/n04"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1796619046,
+      "memory_cap_mb": 5120
+    },
+    {
+      "id": "worker-05",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "libs/jenevelle/v5_postfx",
+        "tools/jenevelle-v5-qa/postfx",
+        "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev",
+        "receipts/jenevelle-v5/n05"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1796621449,
+      "memory_cap_mb": 5120
+    },
+    {
+      "id": "worker-06",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "libs/jenevelle/v5_lookdev",
+        "tools/jenevelle-v5-lookdev",
+        "receipts/jenevelle-v5/n06"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1796622944,
+      "memory_cap_mb": 5120
+    },
+    {
+      "id": "worker-07",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "libs/jenevelle/v5_webgpu_hw",
+        "tools/jenevelle-v5-hardware",
+        "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline",
+        "receipts/jenevelle-v5/n07"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1796622637,
+      "memory_cap_mb": 5120
+    },
+    {
+      "id": "worker-08",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "tools/jenevelle-v5-browserstack",
+        "openspec/changes/jenevelle-v5/checks/acceptance/browserstack-cross-os-gpu-matrix",
+        "receipts/jenevelle-v5/n08"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1796622637,
+      "memory_cap_mb": 5120
+    },
+    {
+      "id": "worker-09",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "libs/jenevelle/v5_proofs",
+        "spec/jenevelle_v5",
+        "spec/JenevelleV5Kernels.lean",
+        "spec/JenevelleProofAudit.lean",
+        "spec/ProofAudit.lean",
+        "spec/lakefile.toml",
+        "spec/lake-manifest.json",
+        "openspec/changes/jenevelle-v5/obligations_v5.mars",
+        "tools/jenevelle-v5-qa/proofs",
+        "receipts/jenevelle-v5/n09"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1796622944,
+      "memory_cap_mb": 5120
+    },
+    {
+      "id": "worker-10",
+      "role": "worker",
+      "state": "idle",
+      "write_paths": [
+        "libs/jenevelle/v5_render",
+        "libs/jenevelle/v5_browser",
+        "tools/jenevelle-v5-qa/integration",
+        "openspec/changes/jenevelle-v5/checks/requirement",
+        "openspec/changes/jenevelle-v5/checks/acceptance/render-contracts-and-release",
+        "receipts/jenevelle-v5/n10",
+        "libs/jenevelle/moon.mod",
+        "tools/jenevelle-v5-qa/browser-harness.mjs",
+        "tools/jenevelle-v5-qa/server.mjs",
+        "tools/jenevelle-v5-qa/package.json",
+        "tools/jenevelle-v5-qa/package-lock.json",
+        "tools/jenevelle-v5-qa/loader-budget.mjs"
+      ],
+      "assigned_task": "",
+      "last_progress_s": 1796623543,
+      "memory_cap_mb": 5120
+    }
+  ],
+  "tasks": [
+    {
+      "id": "N01-A",
+      "title": "Freeze typed material semantics and glTF fixture input schema",
+      "wave": 1,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [],
+      "write_paths": [
+        "libs/jenevelle/v5_material",
+        "tools/jenevelle-v5-qa/material",
+        "openspec/changes/jenevelle-v5/checks/acceptance/pbr-materials-and-extensions",
+        "receipts/jenevelle-v5/n01"
+      ],
+      "assigned_cell": "worker-01",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N02-A",
+      "title": "Freeze design ABI, UV group/binding, 16-unit budget incl. SSAO unit 15, and vectors",
+      "wave": 1,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [],
+      "write_paths": [
+        "libs/jenevelle/v5_shader",
+        "tools/jenevelle-v5-qa/shader",
+        "receipts/jenevelle-v5/n02"
+      ],
+      "assigned_cell": "worker-02",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N03-A",
+      "title": "Freeze light/shadow profile, projection cases, and per-format bias controls",
+      "wave": 1,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [],
+      "write_paths": [
+        "libs/jenevelle/v5_lighting",
+        "tools/jenevelle-v5-qa/lighting",
+        "openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps",
+        "receipts/jenevelle-v5/n03"
+      ],
+      "assigned_cell": "worker-03",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N04-A",
+      "title": "Freeze RGBE and half-float clamp fixtures and environment bake identity",
+      "wave": 1,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [],
+      "write_paths": [
+        "libs/jenevelle/v5_ibl",
+        "tools/jenevelle-v5-qa/ibl",
+        "openspec/changes/jenevelle-v5/checks/acceptance/ibl-and-pmrem-environments",
+        "receipts/jenevelle-v5/n04"
+      ],
+      "assigned_cell": "worker-04",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N05-A",
+      "title": "Freeze typed pass graph and MSAA/foreground/SSAO edge fixture",
+      "wave": 1,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [],
+      "write_paths": [
+        "libs/jenevelle/v5_postfx",
+        "tools/jenevelle-v5-qa/postfx",
+        "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev",
+        "receipts/jenevelle-v5/n05"
+      ],
+      "assigned_cell": "worker-05",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N06-A",
+      "title": "Pin reference capture inputs, six-pair procedure, and fault magnitudes for every ROI",
+      "wave": 1,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [],
+      "write_paths": [
+        "libs/jenevelle/v5_lookdev",
+        "tools/jenevelle-v5-lookdev",
+        "receipts/jenevelle-v5/n06"
+      ],
+      "assigned_cell": "worker-06",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N07-A",
+      "title": "Pin native/loss adapters, qualification contract, and graphics corroboration schema",
+      "wave": 1,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [],
+      "write_paths": [
+        "libs/jenevelle/v5_webgpu_hw",
+        "tools/jenevelle-v5-hardware",
+        "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline",
+        "receipts/jenevelle-v5/n07"
+      ],
+      "assigned_cell": "worker-07",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N08-A",
+      "title": "Define env-only credential launcher, Safari CSP capture, and cloud matrix tuples",
+      "wave": 1,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [],
+      "write_paths": [
+        "tools/jenevelle-v5-browserstack",
+        "openspec/changes/jenevelle-v5/checks/acceptance/browserstack-cross-os-gpu-matrix",
+        "receipts/jenevelle-v5/n08"
+      ],
+      "assigned_cell": "worker-08",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N09-A",
+      "title": "Deliver Wave 1 callable v5_proofs kernels (dual-prelude) plus 9 Quint models and 25 mutants",
+      "wave": 1,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [],
+      "write_paths": [
+        "libs/jenevelle/v5_proofs",
+        "spec/jenevelle_v5",
+        "spec/JenevelleV5Kernels.lean",
+        "spec/JenevelleProofAudit.lean",
+        "spec/ProofAudit.lean",
+        "spec/lakefile.toml",
+        "spec/lake-manifest.json",
+        "openspec/changes/jenevelle-v5/obligations_v5.mars",
+        "tools/jenevelle-v5-qa/proofs",
+        "receipts/jenevelle-v5/n09"
+      ],
+      "assigned_cell": "worker-09",
+      "observed_tier": "L2",
+      "claimed_tier": "L2",
+      "observed_verdict": "proved",
+      "claimed_verdict": "proved",
+      "has_positive_control": true,
+      "required_tools": [
+        "moon_prove",
+        "quint",
+        "mars"
+      ]
+    },
+    {
+      "id": "N10-A",
+      "title": "Own moon.mod and shared v5 QA harness; measure Wave 1 Brotli q11/w22 stub loader",
+      "wave": 1,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [],
+      "write_paths": [
+        "libs/jenevelle/v5_render",
+        "libs/jenevelle/v5_browser",
+        "tools/jenevelle-v5-qa/integration",
+        "openspec/changes/jenevelle-v5/checks/requirement",
+        "openspec/changes/jenevelle-v5/checks/acceptance/render-contracts-and-release",
+        "receipts/jenevelle-v5/n10",
+        "libs/jenevelle/moon.mod",
+        "tools/jenevelle-v5-qa/browser-harness.mjs",
+        "tools/jenevelle-v5-qa/server.mjs",
+        "tools/jenevelle-v5-qa/package.json",
+        "tools/jenevelle-v5-qa/package-lock.json",
+        "tools/jenevelle-v5-qa/loader-budget.mjs"
+      ],
+      "assigned_cell": "worker-10",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N01-B",
+      "title": "Implement v5_material decoder, extension refusal, and typed variants against frozen ABI",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N01-A",
+        "N02-A"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_material",
+        "tools/jenevelle-v5-qa/material",
+        "openspec/changes/jenevelle-v5/checks/acceptance/pbr-materials-and-extensions",
+        "receipts/jenevelle-v5/n01"
+      ],
+      "assigned_cell": "worker-01",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N02-B",
+      "title": "Implement v5_shader ABI packing, binding cache, and WGSL/GLSL emitter calling v5_proofs",
+      "wave": 2,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "N02-A",
+        "N09-A"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_shader",
+        "tools/jenevelle-v5-qa/shader",
+        "receipts/jenevelle-v5/n02"
+      ],
+      "assigned_cell": "worker-02",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N03-B",
+      "title": "Implement v5_lighting pose lighting, CSM, point/spot shadows calling v5_proofs",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N03-A",
+        "N02-A",
+        "N09-A"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_lighting",
+        "tools/jenevelle-v5-qa/lighting",
+        "openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps",
+        "receipts/jenevelle-v5/n03"
+      ],
+      "assigned_cell": "worker-03",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N04-B",
+      "title": "Implement v5_ibl RGBE, counted clamp, PMREM, diffuse irradiance, and BRDF LUT calling v5_proofs",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N04-A",
+        "N02-A",
+        "N09-A"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_ibl",
+        "tools/jenevelle-v5-qa/ibl",
+        "openspec/changes/jenevelle-v5/checks/acceptance/ibl-and-pmrem-environments",
+        "receipts/jenevelle-v5/n04"
+      ],
+      "assigned_cell": "worker-04",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N05-B",
+      "title": "Implement v5_postfx HDR passes, SSAO replay, and two MSAA color resolves calling v5_proofs",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N05-A",
+        "N02-A",
+        "N09-A"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_postfx",
+        "tools/jenevelle-v5-qa/postfx",
+        "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev",
+        "receipts/jenevelle-v5/n05"
+      ],
+      "assigned_cell": "worker-05",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N06-B",
+      "title": "Amend lookdev profile with frozen digests, freeze reference thresholds, implement v5_lookdev comparator",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N06-A",
+        "N01-A",
+        "N03-A",
+        "N04-A",
+        "N05-A",
+        "N09-A"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_lookdev",
+        "tools/jenevelle-v5-lookdev",
+        "receipts/jenevelle-v5/n06"
+      ],
+      "assigned_cell": "worker-06",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N07-B",
+      "title": "Implement v5_webgpu_hw native submission, qualification classifier, and recovery calling v5_proofs",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N07-A",
+        "N02-A",
+        "N09-A"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_webgpu_hw",
+        "tools/jenevelle-v5-hardware",
+        "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline",
+        "receipts/jenevelle-v5/n07"
+      ],
+      "assigned_cell": "worker-07",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N08-B",
+      "title": "Implement BrowserStack cloud runner, sentinel, redaction, and blocked-credential controls",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N08-A"
+      ],
+      "write_paths": [
+        "tools/jenevelle-v5-browserstack",
+        "openspec/changes/jenevelle-v5/checks/acceptance/browserstack-cross-os-gpu-matrix",
+        "receipts/jenevelle-v5/n08"
+      ],
+      "assigned_cell": "worker-08",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N09-B",
+      "title": "Check v5_proofs against frozen ABI, build JenevelleProofAudit.lean, restore upstream ProofAudit.lean",
+      "wave": 2,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "N09-A",
+        "N02-A"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_proofs",
+        "spec/jenevelle_v5",
+        "spec/JenevelleV5Kernels.lean",
+        "spec/JenevelleProofAudit.lean",
+        "spec/ProofAudit.lean",
+        "spec/lakefile.toml",
+        "spec/lake-manifest.json",
+        "openspec/changes/jenevelle-v5/obligations_v5.mars",
+        "tools/jenevelle-v5-qa/proofs",
+        "receipts/jenevelle-v5/n09"
+      ],
+      "assigned_cell": "worker-09",
+      "observed_tier": "L3",
+      "claimed_tier": "L3",
+      "observed_verdict": "proved",
+      "claimed_verdict": "proved",
+      "has_positive_control": true,
+      "required_tools": [
+        "moon_prove",
+        "lean4",
+        "mars"
+      ]
+    },
+    {
+      "id": "N10-B",
+      "title": "Implement v5_render/v5_browser shell orchestration and acceptance dispatcher",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N10-A",
+        "N02-A",
+        "N09-A"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_render",
+        "libs/jenevelle/v5_browser",
+        "tools/jenevelle-v5-qa/integration",
+        "openspec/changes/jenevelle-v5/checks/requirement",
+        "openspec/changes/jenevelle-v5/checks/acceptance/render-contracts-and-release",
+        "receipts/jenevelle-v5/n10",
+        "libs/jenevelle/moon.mod",
+        "tools/jenevelle-v5-qa/browser-harness.mjs",
+        "tools/jenevelle-v5-qa/server.mjs",
+        "tools/jenevelle-v5-qa/package.json",
+        "tools/jenevelle-v5-qa/package-lock.json",
+        "tools/jenevelle-v5-qa/loader-budget.mjs"
+      ],
+      "assigned_cell": "worker-10",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N01-B2",
+      "title": "Run glTF extension/refusal fixtures with shaders and wire coverage/unlit delegation",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N01-B",
+        "N02-B"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_material",
+        "tools/jenevelle-v5-qa/material",
+        "openspec/changes/jenevelle-v5/checks/acceptance/pbr-materials-and-extensions",
+        "receipts/jenevelle-v5/n01"
+      ],
+      "assigned_cell": "worker-01",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N02-B2",
+      "title": "Verify GPU ABI sentinels, mixed unit packing, and Z/V parity mutants",
+      "wave": 2,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "N02-B",
+        "N01-B",
+        "N03-B",
+        "N04-B",
+        "N05-B"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_shader",
+        "tools/jenevelle-v5-qa/shader",
+        "receipts/jenevelle-v5/n02"
+      ],
+      "assigned_cell": "worker-02",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N03-B2",
+      "title": "Run per-format shadow bias controls and dynamic skinned vs static shadow masks",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N03-B",
+        "N02-B"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_lighting",
+        "tools/jenevelle-v5-qa/lighting",
+        "openspec/changes/jenevelle-v5/checks/acceptance/lighting-and-shadow-maps",
+        "receipts/jenevelle-v5/n03"
+      ],
+      "assigned_cell": "worker-03",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N04-B2",
+      "title": "Run PMREM orientation, clamp count, cache identity, capacity, and deferred digest controls",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N04-B",
+        "N02-B",
+        "N10-B"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_ibl",
+        "tools/jenevelle-v5-qa/ibl",
+        "openspec/changes/jenevelle-v5/checks/acceptance/ibl-and-pmrem-environments",
+        "receipts/jenevelle-v5/n04"
+      ],
+      "assigned_cell": "worker-04",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N05-B2",
+      "title": "Capture per-pass silhouette/post parity and wire N06 lookdev comparator receipts",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N05-B",
+        "N02-B",
+        "N03-B",
+        "N04-B",
+        "N06-B"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_postfx",
+        "tools/jenevelle-v5-qa/postfx",
+        "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev",
+        "receipts/jenevelle-v5/n05"
+      ],
+      "assigned_cell": "worker-05",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N06-B2",
+      "title": "Replay frozen reference pairs, pinned single faults, and comparator rejection controls",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N06-B",
+        "N02-B",
+        "N05-B"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_lookdev",
+        "tools/jenevelle-v5-lookdev",
+        "receipts/jenevelle-v5/n06"
+      ],
+      "assigned_cell": "worker-06",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N07-B2",
+      "title": "Run startup/stale-generation controls and validate raw adapter and graphics corroboration",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N07-B",
+        "N02-B",
+        "N10-B"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_webgpu_hw",
+        "tools/jenevelle-v5-hardware",
+        "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline",
+        "receipts/jenevelle-v5/n07"
+      ],
+      "assigned_cell": "worker-07",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N08-B2",
+      "title": "Run WebDriver/WebKit CSP fixtures, redaction, row completeness, and teardown controls",
+      "wave": 2,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N08-B",
+        "N10-B"
+      ],
+      "write_paths": [
+        "tools/jenevelle-v5-browserstack",
+        "openspec/changes/jenevelle-v5/checks/acceptance/browserstack-cross-os-gpu-matrix",
+        "receipts/jenevelle-v5/n08"
+      ],
+      "assigned_cell": "worker-08",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N09-B2",
+      "title": "Bind all 25 Veil 2.0 model proofs and verify production imports of proved v5_proofs symbols",
+      "wave": 2,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "N09-B",
+        "N02-B",
+        "N03-B",
+        "N04-B",
+        "N05-B",
+        "N06-B",
+        "N07-B",
+        "N10-B"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_proofs",
+        "spec/jenevelle_v5",
+        "spec/JenevelleV5Kernels.lean",
+        "spec/JenevelleProofAudit.lean",
+        "spec/ProofAudit.lean",
+        "spec/lakefile.toml",
+        "spec/lake-manifest.json",
+        "openspec/changes/jenevelle-v5/obligations_v5.mars",
+        "tools/jenevelle-v5-qa/proofs",
+        "receipts/jenevelle-v5/n09"
+      ],
+      "assigned_cell": "worker-09",
+      "observed_tier": "L3",
+      "claimed_tier": "L3",
+      "observed_verdict": "proved",
+      "claimed_verdict": "proved",
+      "has_positive_control": true,
+      "required_tools": [
+        "quint",
+        "lean4",
+        "mars"
+      ]
+    },
+    {
+      "id": "N10-B2",
+      "title": "Assemble integrated v5 candidate, live Brotli loader budget, accessibility, and v4 carry-forward",
+      "wave": 2,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "N01-B",
+        "N02-B",
+        "N03-B",
+        "N04-B",
+        "N05-B",
+        "N06-B",
+        "N07-B",
+        "N08-B",
+        "N09-B",
+        "N10-B"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_render",
+        "libs/jenevelle/v5_browser",
+        "tools/jenevelle-v5-qa/integration",
+        "openspec/changes/jenevelle-v5/checks/requirement",
+        "openspec/changes/jenevelle-v5/checks/acceptance/render-contracts-and-release",
+        "receipts/jenevelle-v5/n10",
+        "libs/jenevelle/moon.mod",
+        "tools/jenevelle-v5-qa/browser-harness.mjs",
+        "tools/jenevelle-v5-qa/server.mjs",
+        "tools/jenevelle-v5-qa/package.json",
+        "tools/jenevelle-v5-qa/package-lock.json",
+        "tools/jenevelle-v5-qa/loader-budget.mjs"
+      ],
+      "assigned_cell": "worker-10",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N06-C",
+      "title": "Run full lookdev and held RC4 round-trip pairing on integrated candidate",
+      "wave": 3,
+      "priority": "Q2",
+      "status": "done",
+      "depends_on": [
+        "N06-B2",
+        "N10-B2"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_lookdev",
+        "tools/jenevelle-v5-lookdev",
+        "receipts/jenevelle-v5/n06"
+      ],
+      "assigned_cell": "worker-06",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N07-C",
+      "title": "Run approved Windows Brave native GPU case and real GPUDevice destruction/recovery",
+      "wave": 3,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "N07-B2",
+        "N10-B2"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_webgpu_hw",
+        "tools/jenevelle-v5-hardware",
+        "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline",
+        "receipts/jenevelle-v5/n07"
+      ],
+      "assigned_cell": "worker-07",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N08-C",
+      "title": "Run BrowserStack desktop and mobile cases via injected env credentials and settle every row",
+      "wave": 3,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "N08-B2",
+        "N10-B2"
+      ],
+      "write_paths": [
+        "tools/jenevelle-v5-browserstack",
+        "openspec/changes/jenevelle-v5/checks/acceptance/browserstack-cross-os-gpu-matrix",
+        "receipts/jenevelle-v5/n08"
+      ],
+      "assigned_cell": "worker-08",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    },
+    {
+      "id": "N09-C",
+      "title": "Run fresh MARS/Veil/Lean/dual-prelude audits and verify all 4 upstream Selune ledgers",
+      "wave": 3,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "N09-B2",
+        "N10-B2"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_proofs",
+        "spec/jenevelle_v5",
+        "spec/JenevelleV5Kernels.lean",
+        "spec/JenevelleProofAudit.lean",
+        "spec/ProofAudit.lean",
+        "spec/lakefile.toml",
+        "spec/lake-manifest.json",
+        "openspec/changes/jenevelle-v5/obligations_v5.mars",
+        "tools/jenevelle-v5-qa/proofs",
+        "receipts/jenevelle-v5/n09"
+      ],
+      "assigned_cell": "worker-09",
+      "observed_tier": "L3",
+      "claimed_tier": "L3",
+      "observed_verdict": "proved",
+      "claimed_verdict": "proved",
+      "has_positive_control": true,
+      "required_tools": [
+        "moon_prove",
+        "quint",
+        "lean4",
+        "mars"
+      ]
+    },
+    {
+      "id": "N10-C",
+      "title": "Pin final receipts, 62/62 v5 + 74/74 v4 acceptance, and independent audit handoff",
+      "wave": 3,
+      "priority": "Q1",
+      "status": "done",
+      "depends_on": [
+        "N01-B2",
+        "N02-B2",
+        "N03-B2",
+        "N04-B2",
+        "N05-B2",
+        "N06-C",
+        "N07-C",
+        "N08-C",
+        "N09-C"
+      ],
+      "write_paths": [
+        "libs/jenevelle/v5_render",
+        "libs/jenevelle/v5_browser",
+        "tools/jenevelle-v5-qa/integration",
+        "openspec/changes/jenevelle-v5/checks/requirement",
+        "openspec/changes/jenevelle-v5/checks/acceptance/render-contracts-and-release",
+        "receipts/jenevelle-v5/n10",
+        "libs/jenevelle/moon.mod",
+        "tools/jenevelle-v5-qa/browser-harness.mjs",
+        "tools/jenevelle-v5-qa/server.mjs",
+        "tools/jenevelle-v5-qa/package.json",
+        "tools/jenevelle-v5-qa/package-lock.json",
+        "tools/jenevelle-v5-qa/loader-budget.mjs"
+      ],
+      "assigned_cell": "worker-10",
+      "observed_tier": "L0",
+      "claimed_tier": "L0",
+      "observed_verdict": "passed",
+      "claimed_verdict": "passed",
+      "has_positive_control": true,
+      "required_tools": []
+    }
+  ]
+}

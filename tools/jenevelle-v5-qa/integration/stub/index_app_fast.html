@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jenevelle v5 Viewport (app_fast)</title>
+  <link rel="stylesheet" href="/assets/v5/selune-v5.css">
+</head>
+<body>
+  <header>
+    <h1>Jenevelle v5 Shaded Viewport — app_fast</h1>
+    <p>Revision: <code id="v5-revision">a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22</code> · <span class="jv-badge" data-verdict="unknown" data-shape="hollow-diamond">unknown (Wave 2 integration)</span></p>
+  </header>
+  <main>
+    <section id="viewport-frame" class="jv-viewport" data-flavor="app_fast" data-hydrated="false">
+      <picture>
+        <img id="static-checkpoint" src="/assets/v5/checkpoint-0.png" alt="Static checkpoint K0 Frame 0/24" width="320" height="180">
+      </picture>
+      <p id="v5-status-text" role="status" aria-live="polite">Semantic first response ready (static checkpoint active).</p>
+      <p id="v5-alert-text" class="jv-alert" role="alert" aria-live="assertive"></p>
+    </section>
+    <nav class="jv-controls" aria-label="Viewport playback controls">
+      <button id="btn-play-toggle" type="button" class="jv-btn jv-btn-primary" aria-pressed="false">Play</button>
+      <button id="btn-step-next" type="button" class="jv-btn">Step Frame</button>
+      <button id="btn-theme-toggle" type="button" class="jv-btn">Toggle Theme</button>
+    </nav>
+  </main>
+  <script type="module" src="/assets/v5/v5-loader-app-fast.mjs"></script>
+</body>
+</html>

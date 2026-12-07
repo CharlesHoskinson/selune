@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$HOME/.moon/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
+export LC_ALL=C TZ=UTC
+
+# Wave 2B2 Acceptance Runner (`WD-SF-003`) for capability
+# `hdr-post-processing-and-lookdev` (`SWB5-061`..`SWB5-072`).
+# - `SWB5-061`..`SWB5-067`, `SWB5-072` (`N05`): live MoonBit (`js`, `native`, `wasm-gc`)
+#   positive + negative controls + live headless WebGL2 GPU QA verifier.
+# - `SWB5-068`..`SWB5-071` (`N06`): delegates to `tools/jenevelle-v5-lookdev/run-lookdev-req.mjs`
+#   when present, or reports honest `unknown` (exit 69) while awaiting `N06-B2`/`N06-C`.
+
+REQ="${1:-}"
+if [[ -z "$REQ" ]]; then
+  printf 'Usage: %s SWB5-061..SWB5-072\n' "$0" >&2
+  exit 64
+fi
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
+JENEVELLE_DIR="$REPO_ROOT/libs/jenevelle"
+FIXTURE_SCHEMA="$REPO_ROOT/tools/jenevelle-v5-qa/postfx/post-fixture-schema.json"
+FIXTURE_SCHEMA_SHA="85b93616fefabff2ce0f8bc85f92b7e4f1901261071db3fd638a381014e7bb2f"
+POSTFX_QA_RUNNER="$REPO_ROOT/tools/jenevelle-v5-qa/postfx/verify-postfx-qa.mjs"
+LOOKDEV_RUNNER="$REPO_ROOT/tools/jenevelle-v5-lookdev/run-lookdev-req.mjs"
+CHECK_TARGET_DIR="${TMPDIR:-/home/charl/.cache/ai-scratch}/v5-check-hdr-post-processing-and-lookdev"
+
+run_capped() {
+  if [[ "${SELUNE_NO_SCOPE:-0}" != "1" ]] && command -v systemd-run >/dev/null 2>&1; then
+    systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- \
+      env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 "$@"
+  else
+    env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 "$@"
+  fi
+}
+
+case "$REQ" in
+  SWB5-068|SWB5-069|SWB5-070|SWB5-071)
+    if [[ -f "$LOOKDEV_RUNNER" ]]; then
+      run_capped node "$LOOKDEV_RUNNER" --req "$REQ"
+      exit $?
+    fi
+    printf 'verdict=unknown tier=L0 requirement=%s owner=N06 due_gate=wave_2_N06-B2_or_N06-C reason=awaiting_lookdev_req_runner\n' "$REQ"
+    exit 69
+    ;;
+  SWB5-061|SWB5-062|SWB5-063|SWB5-064|SWB5-065|SWB5-066|SWB5-067|SWB5-072)
+    ;;
+  *)
+    printf 'Unknown hdr-post-processing-and-lookdev requirement ID: %s\n' "$REQ" >&2
+    exit 64
+    ;;
+esac
+
+# 1. Verify frozen Wave 1 post-fixture-schema.json SHA-256.
+if [[ ! -f "$FIXTURE_SCHEMA" ]]; then
+  printf 'FAIL: %s missing frozen post-fixture-schema.json at %s\n' "$REQ" "$FIXTURE_SCHEMA" >&2
+  exit 1
+fi
+actual_schema_sha=$(sha256sum "$FIXTURE_SCHEMA" | awk '{print $1}')
+if [[ "$actual_schema_sha" != "$FIXTURE_SCHEMA_SHA" ]]; then
+  printf 'FAIL: %s frozen post-fixture-schema.json digest mismatch (expected=%s actual=%s)\n' \
+    "$REQ" "$FIXTURE_SCHEMA_SHA" "$actual_schema_sha" >&2
+  exit 1
+fi
+
+# 2. Execute MoonBit positive + negative controls across js, native, wasm-gc.
+mkdir -p "$CHECK_TARGET_DIR"
+for tgt in js native wasm-gc; do
+  set +e
+  out=$(
+    cd "$JENEVELLE_DIR" && \
+    run_capped moon test --frozen --deny-warn --target "$tgt" \
+      --target-dir "$CHECK_TARGET_DIR" \
+      -p hoskinson/jenevelle/v5_postfx \
+      -f "${REQ}*" 2>&1
+  )
+  rc=$?
+  set -e
+  if [[ $rc -ne 0 ]]; then
+    printf 'FAIL: %s MoonBit test failed on target=%s (exit=%d)\n%s\n' "$REQ" "$tgt" "$rc" "$out" >&2
+    exit "$rc"
+  fi
+  if [[ "$out" =~ Total\ tests:\ ([0-9]+),\ passed:\ ([0-9]+),\ failed:\ ([0-9]+) ]]; then
+    total="${BASH_REMATCH[1]}"
+    passed="${BASH_REMATCH[2]}"
+    failed="${BASH_REMATCH[3]}"
+  else
+    printf 'FAIL: %s could not parse MoonBit test summary on target=%s\n%s\n' "$REQ" "$tgt" "$out" >&2
+    exit 1
+  fi
+  if [[ "$total" -lt 2 || "$failed" -ne 0 || "$passed" -ne "$total" ]]; then
+    printf 'FAIL: %s target=%s total=%s passed=%s failed=%s (expected >=2 positive+negative tests)\n' \
+      "$REQ" "$tgt" "$total" "$passed" "$failed" >&2
+    exit 1
+  fi
+done
+
+# 3. Execute live headless WebGL2 GPU positive + negative controls for exact requirement ID.
+if [[ ! -f "$POSTFX_QA_RUNNER" ]]; then
+  printf 'FAIL: %s missing live postfx QA runner %s\n' "$REQ" "$POSTFX_QA_RUNNER" >&2
+  exit 69
+fi
+set +e
+gpu_out=$(run_capped node "$POSTFX_QA_RUNNER" --req "$REQ" 2>&1)
+gpu_rc=$?
+set -e
+if [[ $gpu_rc -ne 0 ]]; then
+  printf 'FAIL: %s live WebGL2 GPU QA failed (exit=%d)\n%s\n' "$REQ" "$gpu_rc" "$gpu_out" >&2
+  exit "$gpu_rc"
+fi
+
+verdict=$(printf '%s\n' "$gpu_out" | node -e '
+  const fs = require("node:fs");
+  const raw = fs.readFileSync(0, "utf8");
+  const idx = raw.indexOf("{");
+  if (idx < 0) process.exit(2);
+  const obj = JSON.parse(raw.slice(idx));
+  const req = process.argv[1];
+  if (obj.verdict !== "passed" || !obj.results || !obj.results[req] || obj.results[req].verdict !== "passed") {
+    process.exit(3);
+  }
+  console.log(obj.verdict);
+' "$REQ")
+
+if [[ "$verdict" != "passed" ]]; then
+  printf 'FAIL: %s unexpected GPU QA verdict=%s\n' "$REQ" "$verdict" >&2
+  exit 1
+fi
+
+printf 'PASS: %s (targets=js,native,wasm-gc, live_webgl2=passed, tier=L0)\n' "$REQ"
+exit 0

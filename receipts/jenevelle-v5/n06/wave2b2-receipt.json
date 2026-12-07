@@ -1,0 +1,251 @@
+{
+  "schema": "jenevelle-v5-wave2b2-receipt/1",
+  "run_id": "jenevelle-v5-impl-20261206",
+  "wave": 2,
+  "task_id": "N06-B2",
+  "cell_id": "worker-06",
+  "branch": "jenevelle-v5-dev",
+  "git_head": "c6aaaa1dcedb2206585b2d3c4ecc7154a5383fb1",
+  "git_tree": "7ecf85cad429c3ed63304690dc56358b718c51b5",
+  "working_tree_dirty": true,
+  "capability": "hdr-post-processing-and-lookdev",
+  "requirements_covered": [
+    "SWB5-068",
+    "SWB5-069",
+    "SWB5-070",
+    "SWB5-071"
+  ],
+  "audit_findings_addressed": [
+    "SPEC-R2-M01",
+    "WD-SF-003",
+    "WD-SF-004",
+    "WD-SF-008",
+    "WD-PY-001",
+    "WD-ATTR-002"
+  ],
+  "evidence_tier": "L0",
+  "verdict": "passed",
+  "write_grant_paths": [
+    "libs/jenevelle/v5_lookdev",
+    "tools/jenevelle-v5-lookdev",
+    "receipts/jenevelle-v5/n06"
+  ],
+  "runner_entrypoint": {
+    "path": "tools/jenevelle-v5-lookdev/run-lookdev-req.mjs",
+    "executable": true,
+    "delegated_by": "openspec/changes/jenevelle-v5/checks/acceptance/hdr-post-processing-and-lookdev",
+    "requirement_outcomes": {
+      "SWB5-068": {
+        "verdict": "passed",
+        "tier": "L0",
+        "exit_code": 0,
+        "positive_pairs_admitted": 5,
+        "negative_14field_refusals": 14,
+        "kernel": "hoskinson/jenevelle/v5_proofs::capture_identity_equal"
+      },
+      "SWB5-070": {
+        "verdict": "passed",
+        "tier": "L0",
+        "exit_code": 0,
+        "cycles_envelopes_replayed": "36/36",
+        "eevee_envelopes_replayed": "36/36",
+        "clean_reference_passes": 72,
+        "fault_detections": 72,
+        "distinct_pinned_faults_verified": 9,
+        "false_passes": 0,
+        "unmapped_rois": 0,
+        "negative_controls_passed": 5
+      },
+      "SWB5-069": {
+        "verdict": "unknown",
+        "tier": "L0",
+        "exit_code": 69,
+        "due_gate": "wave_3_N06-C",
+        "reason": "live_jenevelle_v5_candidate_captures_pending_wave3_N06-C",
+        "frozen_envelopes_ready": 72
+      },
+      "SWB5-071": {
+        "verdict": "unknown",
+        "tier": "L0",
+        "exit_code": 69,
+        "due_gate": "wave_3_N06-C",
+        "reason": "live_v5_asymmetric_rig_round_trip_captures_pending_wave3_N06-C",
+        "rc4_contract_verified": true,
+        "rc4_negative_controls_verified": 4
+      },
+      "SWB5-999": {
+        "verdict": "failed",
+        "tier": "L0",
+        "exit_code": 64,
+        "reason": "invalid_requirement_id_refused"
+      }
+    }
+  },
+  "wd_sf_008_kernel_binding": {
+    "status": "passed",
+    "imported_package": "hoskinson/jenevelle/v5_proofs",
+    "imported_symbol": "capture_identity_equal",
+    "production_call_site": "libs/jenevelle/v5_lookdev/calibration_schema.mbt:615",
+    "enclosing_function": "validate_capture_pair_identity",
+    "moon_ide_analyze_line": "pub fn capture_identity_equal(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Bool  // usage: 13 (12 in test)",
+    "non_test_production_references": 1,
+    "unused_import_warnings": 0
+  },
+  "test_summary": {
+    "package": "hoskinson/jenevelle/v5_lookdev",
+    "targets_checked": [
+      "js",
+      "native",
+      "wasm-gc"
+    ],
+    "mbti_cross_target_parity": "passed",
+    "per_target": {
+      "js": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "total": 15,
+        "passed": 15,
+        "failed": 0
+      },
+      "native": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "total": 15,
+        "passed": 15,
+        "failed": 0
+      },
+      "wasm-gc": {
+        "check_verdict": "passed",
+        "test_verdict": "passed",
+        "total": 15,
+        "passed": 15,
+        "failed": 0
+      }
+    },
+    "total_test_executions": 45,
+    "total_passed": 45,
+    "total_failed": 0
+  },
+  "hygiene": {
+    "py_files_in_repo": 0,
+    "moon_pkg_json_files": 0,
+    "wd_attr_002_hits": 0,
+    "scratch_dir": "/home/charl/.cache/ai-scratch/v5-w2b2-n06",
+    "scratch_cleaned": true
+  },
+  "commands_run": [
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 moon check --frozen --deny-warn --no-mbti --target-dir /home/charl/.cache/ai-scratch/v5-w2b2-n06/moon-build --target {js,native,wasm-gc} v5_lookdev",
+      "cwd": "libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 moon test --frozen --deny-warn --target-dir /home/charl/.cache/ai-scratch/v5-w2b2-n06/moon-build --target {js,native,wasm-gc} v5_lookdev",
+      "cwd": "libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 moon info --frozen --target-dir /home/charl/.cache/ai-scratch/v5-w2b2-n06/moon-build --target js --target native --target wasm-gc v5_lookdev",
+      "cwd": "libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=2G -p TasksMax=512 -- env SELUNE_NO_SCOPE=1 GIT_NO_LAZY_FETCH=1 moon ide analyze --no-check --target js v5_proofs",
+      "cwd": "libs/jenevelle",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "node tools/jenevelle-v5-lookdev/run-lookdev-req.mjs SWB5-068",
+      "cwd": ".",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "node tools/jenevelle-v5-lookdev/run-lookdev-req.mjs SWB5-070",
+      "cwd": ".",
+      "exit_code": 0,
+      "verdict": "passed"
+    },
+    {
+      "command": "node tools/jenevelle-v5-lookdev/run-lookdev-req.mjs SWB5-069",
+      "cwd": ".",
+      "exit_code": 69,
+      "verdict": "unknown"
+    },
+    {
+      "command": "node tools/jenevelle-v5-lookdev/run-lookdev-req.mjs SWB5-071",
+      "cwd": ".",
+      "exit_code": 69,
+      "verdict": "unknown"
+    },
+    {
+      "command": "node tools/jenevelle-v5-lookdev/run-lookdev-req.mjs SWB5-999",
+      "cwd": ".",
+      "exit_code": 64,
+      "verdict": "passed"
+    }
+  ],
+  "positive_controls": [
+    {
+      "id": "POS-N06B2-SWB5-068",
+      "requirement": "SWB5-068",
+      "description": "Compiled MoonBit js_validate_identity_pair_json (calling v5_proofs::capture_identity_equal at calibration_schema.mbt:615) admits all 5 fixture pairs with canonical rational sample equivalence (6/24 == 1/4).",
+      "verdict": "passed"
+    },
+    {
+      "id": "POS-N06B2-SWB5-070",
+      "requirement": "SWB5-070",
+      "description": "Compiled MoonBit js_seal_envelope_json + js_evaluate_envelope_score_json replay all 72 frozen envelopes (36 Cycles + 36 EEVEE) with strict P < N, exact midpoint thresholds, 72/72 clean reference passes, and 0 unmapped ROIs.",
+      "verdict": "passed"
+    }
+  ],
+  "negative_controls": [
+    {
+      "id": "NEG-N06B2-SWB5-068-14FIELDS",
+      "requirement": "SWB5-068",
+      "description": "All 14 single-field identity mutations are refused with exact field-named IdentityMismatch through compiled MoonBit v5_proofs::capture_identity_equal.",
+      "verdict": "passed"
+    },
+    {
+      "id": "NEG-N06B2-SWB5-070-9FAULTS-AND-GUARDS",
+      "requirement": "SWB5-070",
+      "description": "All 9 distinct pinned T0 single faults cross their midpoint thresholds across all 72 envelopes (72/72 fault detections, 0 false passes); omitted cross-renderer pair, Candidate contamination in positive pair and fault control, unmutated T0 digest, and P >= N non-separating unknown guard are all refused/blocked.",
+      "verdict": "passed"
+    },
+    {
+      "id": "NEG-N06B2-SWB5-069-071-HONEST-UNKNOWN",
+      "requirement": "SWB5-069,SWB5-071",
+      "description": "Runner exits 69 with verdict=unknown for Wave 3 candidate requirements SWB5-069 and SWB5-071 (never falsely passing before live candidate execution) and exits 64 for invalid SWB5-999.",
+      "verdict": "passed"
+    }
+  ],
+  "files_sha256": {
+    "libs/jenevelle/v5_lookdev/calibration_schema.mbt": "2ed058b70b8d1c62f41ca76e2b2959867736f5d6850e4d99059b7740ca4f99a2",
+    "libs/jenevelle/v5_lookdev/js_export/exports.mbt": "9ac96bb5f5f3f68e013fb5ace8c30518daac45f83d10da428298d04748bef54f",
+    "libs/jenevelle/v5_lookdev/js_export/moon.pkg": "1f9778430819ac0855e1ddc42cd27e943d54dccca9554063d9e120c638f1ba40",
+    "libs/jenevelle/v5_lookdev/js_export/pkg.generated.mbti": "408e4bb42bcca41a35be2b46fb473241b9ca23ef561688955ead10d286fbf9ce",
+    "libs/jenevelle/v5_lookdev/metrics_engine.mbt": "dc73c0058afe3069010b5945323737fead49b4d6963435e481435da2011e6377",
+    "libs/jenevelle/v5_lookdev/moon.pkg": "42f34d4eaed8444bef5810e116fa686286b84e739c3f8ccc3f0f9e896f2e10dd",
+    "libs/jenevelle/v5_lookdev/pkg.generated.mbti": "f15c8efb2ec2e746376432fc93b029fb0081fdc634a4bc591c366bb334fbab85",
+    "libs/jenevelle/v5_lookdev/types.mbt": "4ff5f9d18dc0de71a84b822e1420d83d24312dc821111166958fb9400ec4fc63",
+    "libs/jenevelle/v5_lookdev/v5_lookdev_wbtest.mbt": "4f2d0ab99ea0d9757fc5b26cc48d7f68007efede812170d4f36d212d1c823153",
+    "tools/jenevelle-v5-lookdev/calibration-procedure.json": "0d6b146343fd364f77f89902385a47f035f1840ba4bdde92a7e412e873f660d3",
+    "tools/jenevelle-v5-lookdev/capture-and-freeze.mjs": "8ae9918e8592be9cb9377a29b28f13c70207a4f824fa2c4033c3fee162278544",
+    "tools/jenevelle-v5-lookdev/frozen-envelope.json": "0f8874d113b0d57616cb3ac0e3f62340efedd7a3c72c558de2c12967ee8f626d",
+    "tools/jenevelle-v5-lookdev/profile-amendment.json": "07aba791b81272910c45c2ca3bd3b8e4822a5818dbb7893cbbc5df7dc9fee136",
+    "tools/jenevelle-v5-lookdev/run-lookdev-req.mjs": "4bbe35ddfb7f6f7884e670894e79c727bdacee582a90a5e99d14e76f1479628f",
+    "libs/jenevelle/v5_proofs/pkg.generated.mbti": "0795149d96ab5c1865920a390b8fe0e50dcb7f9a07bf3eff9d8108140120783e",
+    "libs/jenevelle/v5_proofs/v5_kernels.mbt": "a32170c1102f9fd3c2c7a4246ee5654b16615bb585b623511ea40aa5d7eb0d19",
+    "tools/jenevelle-v5-qa/material/fixture-schema.json": "7794131c345797f6e9b559095f5691f01f3bc7ae45a943b1ca9b73e4d6fea472",
+    "tools/jenevelle-v5-qa/lighting/shadow-profile.json": "aca5c4735e7112b1231adeacfb1bf04e626b4e9d40a2c0a8be935a8687d6900f",
+    "tools/jenevelle-v5-qa/ibl/rgbe-fixtures.json": "b269379892a62725c300459b3e39f3f7812d0ac7fdff248475665c6502271cfe",
+    "tools/jenevelle-v5-qa/postfx/post-fixture-schema.json": "85b93616fefabff2ce0f8bc85f92b7e4f1901261071db3fd638a381014e7bb2f"
+  },
+  "open_items": [
+    "Wave 3 (N06-C): execute live Jenevelle v5 rendered candidate captures against frozen Blender 5.3.0 B0 profiles for SWB5-069 and live animated asymmetric rig round-trip captures across all 4 rational samples (0/24, 6/24, 12/24, 18/24) for SWB5-071."
+  ]
+}
