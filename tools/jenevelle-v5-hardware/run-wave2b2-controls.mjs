@@ -31,6 +31,7 @@ import {
   discoverNativeHardwareSession,
   executeWithCdpTeardown,
   getStrictGitTreeInfo,
+  getStrictGitTreeInfoSafe,
   runOfflineSelfTest,
   validateDisposableWindowsProfile,
   verifyNoEvidenceUpgrade,
@@ -715,18 +716,39 @@ function runSwb5088Controls(browserOut) {
 
 async function main() {
   const args = process.argv.slice(2);
+  const emitUsageError = (code) => {
+    const git = getStrictGitTreeInfoSafe(INTEGRATION_ROOT);
+    const errReport = {
+      schema: WAVE2B2_CONTROLS_SCHEMA,
+      ok: false,
+      run_id: "jenevelle-v5-impl-20261206",
+      task_id: "N07-B2",
+      git_head: git.commit,
+      git_tree: git.tree,
+      working_tree_dirty: git.dirty,
+      evidence_tier: "L0",
+      evidence_class: "unknown",
+      verdict: assertExactVerdict("failed"),
+      error: code,
+      live_hardware_runs: 0,
+      live_windows_brave_launched: false,
+      hardware_credit_claimed: false,
+      owner_profile_touched: false,
+    };
+    process.stdout.write(`${JSON.stringify(errReport, null, 2)}\n`);
+    process.stderr.write(`failed ${code}\n`);
+    process.exit(64);
+  };
   let reqArg = "all";
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--req") {
       if (i + 1 >= args.length || !args[i + 1] || args[i + 1].startsWith("--")) {
-        process.stderr.write("failed missing_flag_value:--req\n");
-        process.exit(64);
+        emitUsageError("missing_flag_value:--req");
       }
       reqArg = args[i + 1];
       i += 1;
     } else {
-      process.stderr.write(`failed unknown_argument:${args[i]}\n`);
-      process.exit(64);
+      emitUsageError(`unknown_argument:${args[i]}`);
     }
   }
   const allowed = new Set([
@@ -738,8 +760,7 @@ async function main() {
     "SWB5-088",
   ]);
   if (!allowed.has(reqArg)) {
-    process.stderr.write(`Unsupported --req for Wave 2B2 local controls: ${reqArg}\n`);
-    process.exit(64);
+    emitUsageError(`unsupported_req:${reqArg}`);
   }
 
   const requestedReqs =
@@ -751,6 +772,7 @@ async function main() {
   if (git.dirty) {
     const dirtyReport = {
       schema: WAVE2B2_CONTROLS_SCHEMA,
+      ok: false,
       run_id: "jenevelle-v5-impl-20261206",
       task_id: "N07-B2",
       scope: reqArg,
@@ -758,6 +780,7 @@ async function main() {
       git_tree: git.tree,
       working_tree_dirty: true,
       evidence_tier: "L0",
+      evidence_class: "unknown",
       verdict: assertExactVerdict("failed"),
       error: "live_git_working_tree_dirty_forbidden",
       dirty_entries: git.porcelain.split("\n").filter(Boolean),
@@ -806,6 +829,7 @@ async function main() {
   if (gitAfter.dirty) {
     const dirtyAfterReport = {
       schema: WAVE2B2_CONTROLS_SCHEMA,
+      ok: false,
       run_id: "jenevelle-v5-impl-20261206",
       task_id: "N07-B2",
       scope: reqArg,
@@ -813,6 +837,7 @@ async function main() {
       git_tree: gitAfter.tree,
       working_tree_dirty: true,
       evidence_tier: "L0",
+      evidence_class: "unknown",
       verdict: assertExactVerdict("failed"),
       error: "live_git_working_tree_dirty_forbidden",
       dirty_entries: gitAfter.porcelain.split("\n").filter(Boolean),
@@ -829,6 +854,7 @@ async function main() {
 
   const report = {
     schema: WAVE2B2_CONTROLS_SCHEMA,
+    ok: true,
     run_id: "jenevelle-v5-impl-20261206",
     task_id: "N07-B2",
     scope: reqArg,
@@ -836,6 +862,7 @@ async function main() {
     git_tree: git.tree,
     working_tree_dirty: false,
     evidence_tier: "L0",
+    evidence_class: "unknown",
     verdict: assertExactVerdict("passed"),
     live_hardware_runs: 0,
     live_windows_brave_launched: false,
@@ -848,8 +875,26 @@ async function main() {
 }
 
 main().catch((err) => {
-  process.stderr.write(
-    `failed N07-B2 local controls: ${err instanceof Error ? err.message : String(err)}\n`,
-  );
+  const msg = err instanceof Error ? err.message : String(err);
+  const git = getStrictGitTreeInfoSafe(INTEGRATION_ROOT);
+  const refusal = {
+    schema: WAVE2B2_CONTROLS_SCHEMA,
+    ok: false,
+    run_id: "jenevelle-v5-impl-20261206",
+    task_id: "N07-B2",
+    git_head: git.commit,
+    git_tree: git.tree,
+    working_tree_dirty: git.dirty,
+    evidence_tier: "L0",
+    evidence_class: "unknown",
+    verdict: assertExactVerdict("tool-error"),
+    error: msg,
+    live_hardware_runs: 0,
+    live_windows_brave_launched: false,
+    hardware_credit_claimed: false,
+    owner_profile_touched: false,
+  };
+  process.stdout.write(`${JSON.stringify(refusal, null, 2)}\n`);
+  process.stderr.write(`tool-error N07-B2 local controls: ${msg}\n`);
   process.exit(1);
 });

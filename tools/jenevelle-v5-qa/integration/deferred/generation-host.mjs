@@ -671,6 +671,19 @@ export async function activateDeferredRenderer({
       if (!host.verifyReplyIdentity(expectedIdentity, replyIdentity)) {
         throw new Error("reply_identity_mismatch");
       }
+      if (!draw.livePixelsVerified) {
+        state.livePixelsVerified = false;
+        stopPlay();
+        if (!allowDuringRecovery) {
+          state.playing = false;
+          if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+          enterStaticFallbackState(
+            "runtime_readback_failed",
+            "Viewport readback failed; static checkpoint retained.",
+          );
+        }
+        return null;
+      }
       state.contextLost = false;
       state.renderedFrames += 1;
       state.lastRenderedFrame = frameIdx;
@@ -687,6 +700,14 @@ export async function activateDeferredRenderer({
     } catch {
       state.livePixelsVerified = false;
       stopPlay();
+      if (!allowDuringRecovery) {
+        state.playing = false;
+        if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+        enterStaticFallbackState(
+          "runtime_readback_failed",
+          "Viewport readback failed; static checkpoint retained.",
+        );
+      }
       return null;
     }
   };
@@ -723,6 +744,10 @@ export async function activateDeferredRenderer({
   const setPlaying = (playing) => {
     if (!playing || state.reducedMotion || state.hidden || recovering || !activePipeline || activePipeline.isContextLost()) {
       stopPlay();
+      if (playing && !recovering && !state.hidden && (!activePipeline || activePipeline.isContextLost())) {
+        state.playing = false;
+        if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+      }
       return;
     }
     if (!rafId) {

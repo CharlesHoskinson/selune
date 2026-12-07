@@ -81,6 +81,20 @@ export function getStrictGitTreeInfo(repoRoot = INTEGRATION_ROOT) {
   return { commit, tree, branch, dirty: porcelain.length > 0, porcelain };
 }
 
+export function getStrictGitTreeInfoSafe(repoRoot = INTEGRATION_ROOT) {
+  try {
+    return getStrictGitTreeInfo(repoRoot);
+  } catch (err) {
+    return {
+      commit: "",
+      tree: "",
+      branch: "",
+      dirty: true,
+      porcelain: `git_probe_error:${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
 const SOFTWARE_SUBSTRING_SIGNATURES = Object.freeze([
   "swiftshader",
   "llvmpipe",
@@ -1109,6 +1123,75 @@ export async function runOfflineSelfTest() {
       `dirty checkout with modified tracked file must fail: ${JSON.stringify(negLiveModified.failures)}`,
     );
     detachedControlsChecked += 1;
+
+    // Restore clean trackedFile for malformed-JSON and missing-commit receipt controls (V5-R6-H01, V5-R8-H01).
+    fs.writeFileSync(trackedFile, "clean-baseline\n", "utf8");
+    assert(
+      getStrictGitTreeInfo(testRepoDir).dirty === false,
+      "isolated self-test repo must return to clean state before R9 controls",
+    );
+
+    // Negative 10 (V5-R6-H01): truncated / invalid JSON receipt returns structured no-credit refusal (never throws).
+    fs.writeFileSync(receiptFile, '{"schema": "jenevelle-v5-native-webgpu-receipt/1",', "utf8");
+    const negTruncated = verifyLiveNativeReceiptFile(receiptFile, {
+      repoRoot: testRepoDir,
+    });
+    assert(
+      negTruncated.ok === false &&
+        negTruncated.verdict === "failed" &&
+        negTruncated.exit_code === 1 &&
+        negTruncated.working_tree_dirty === false &&
+        negTruncated.evidence_class === "unknown" &&
+        negTruncated.hardware_credit_claimed === false &&
+        negTruncated.error === "malformed_native_receipt_json",
+      `truncated receipt JSON must return structured refusal: ${JSON.stringify(negTruncated)}`,
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 11 (V5-R6-H01): `null` JSON receipt returns structured no-credit refusal (never throws).
+    fs.writeFileSync(receiptFile, "null\n", "utf8");
+    const negNullJson = verifyLiveNativeReceiptFile(receiptFile, {
+      repoRoot: testRepoDir,
+    });
+    assert(
+      negNullJson.ok === false &&
+        negNullJson.verdict === "failed" &&
+        negNullJson.exit_code === 1 &&
+        negNullJson.working_tree_dirty === false &&
+        negNullJson.evidence_class === "unknown" &&
+        negNullJson.hardware_credit_claimed === false &&
+        negNullJson.error === "malformed_native_receipt_json",
+      `null receipt JSON must return structured refusal: ${JSON.stringify(negNullJson)}`,
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 12 (V5-R8-H01): receipt omitting BOTH candidate_commit & git_head refused without backfilling from live git.
+    const commitStripped = makeSyntheticReceipt({
+      bridge_sha256: defaultBridgeSha,
+      compiled_v5_candidate_bridge: {
+        url_path: `/assets/v5/compiled/v5_browser_bridge.${defaultBridgeSha}.mjs`,
+        sha256: defaultBridgeSha,
+        raw_bytes: fs.statSync(DEFAULT_CANDIDATE_BRIDGE_PATH).size,
+      },
+    });
+    delete commitStripped.candidate_commit;
+    delete commitStripped.git_head;
+    fs.writeFileSync(receiptFile, JSON.stringify(commitStripped), "utf8");
+    const negCommitStripped = verifyLiveNativeReceiptFile(receiptFile, {
+      repoRoot: testRepoDir,
+    });
+    assert(
+      negCommitStripped.ok === false &&
+        negCommitStripped.verdict === "failed" &&
+        negCommitStripped.exit_code === 1 &&
+        negCommitStripped.working_tree_dirty === false &&
+        negCommitStripped.evidence_class === "unknown" &&
+        negCommitStripped.hardware_credit_claimed === false &&
+        negCommitStripped.candidate_commit === "" &&
+        negCommitStripped.failures.some((f) => f.startsWith("receipt_commit_missing:")),
+      `commit-stripped receipt must fail without backfilling candidate_commit: ${JSON.stringify(negCommitStripped)}`,
+    );
+    detachedControlsChecked += 1;
   } finally {
     if (savedBridgePathEnv === undefined) {
       delete process.env.JENEVELLE_BRIDGE_PATH;
@@ -1132,21 +1215,26 @@ export async function runOfflineSelfTest() {
     );
   }
 
-  const verdict = assertExactVerdict(failures.length === 0 ? "passed" : "failed");
+  const ok = failures.length === 0;
+  const verdict = assertExactVerdict(ok ? "passed" : "failed");
   return {
     schema: HARDWARE_RUNNER_SCHEMA,
     mode: "offline-self-test",
+    ok,
     git_head: git.commit,
     git_tree: git.tree,
     working_tree_dirty: workingTreeDirty,
     evidence_tier: "L0",
+    evidence_class: "unknown",
     verdict,
     ...(workingTreeDirty
       ? {
           error: "live_git_working_tree_dirty_forbidden",
           dirty_entries: (git.porcelain || gitAfter.porcelain).split("\n").filter(Boolean),
         }
-      : {}),
+      : !ok
+        ? { error: "offline_self_test_failed" }
+        : {}),
     hardware_credit_claimed: false,
     live_windows_brave_launched: false,
     owner_profile_touched: false,
@@ -1351,6 +1439,7 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
   if (gitBefore.dirty) {
     return {
       schema: LIVE_WIN_BRAVE_RECEIPT_SCHEMA,
+      ok: false,
       run_id: "jenevelle-v5-impl-20261206",
       task_id: "N07-C",
       candidate_commit: gitBefore.commit,
@@ -1369,8 +1458,54 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
       dirty_entries: gitBefore.porcelain.split("\n").filter(Boolean),
     };
   }
-  if (!fs.existsSync(WINDOWS_BRAVE_EXE_WSL)) {
-    throw new Error(`Windows Brave executable not found at ${WINDOWS_BRAVE_EXE_WSL}`);
+  const braveExeWsl = !isBlank(opts.braveExePath)
+    ? opts.braveExePath
+    : !isBlank(process.env.JENEVELLE_WINDOWS_BRAVE_EXE)
+      ? process.env.JENEVELLE_WINDOWS_BRAVE_EXE
+      : WINDOWS_BRAVE_EXE_WSL;
+  if (!fs.existsSync(braveExeWsl) || !fs.statSync(braveExeWsl).isFile()) {
+    return {
+      schema: LIVE_WIN_BRAVE_RECEIPT_SCHEMA,
+      ok: false,
+      run_id: "jenevelle-v5-impl-20261206",
+      task_id: "N07-C",
+      candidate_commit: gitBefore.commit,
+      candidate_tree: gitBefore.tree,
+      git_head: gitBefore.commit,
+      git_tree: gitBefore.tree,
+      working_tree_dirty: false,
+      evidence_tier: "L0",
+      verdict: assertExactVerdict("failed"),
+      evidence_class: "unknown",
+      hardware_verdict: assertExactVerdict("failed"),
+      hardware_credit_claimed: false,
+      live_windows_brave_launched: false,
+      owner_profile_touched: false,
+      error: "windows_brave_executable_unavailable",
+      browser_executable_checked: braveExeWsl,
+    };
+  }
+  if (path.resolve(braveExeWsl) !== path.resolve(WINDOWS_BRAVE_EXE_WSL)) {
+    return {
+      schema: LIVE_WIN_BRAVE_RECEIPT_SCHEMA,
+      ok: false,
+      run_id: "jenevelle-v5-impl-20261206",
+      task_id: "N07-C",
+      candidate_commit: gitBefore.commit,
+      candidate_tree: gitBefore.tree,
+      git_head: gitBefore.commit,
+      git_tree: gitBefore.tree,
+      working_tree_dirty: false,
+      evidence_tier: "L0",
+      verdict: assertExactVerdict("failed"),
+      evidence_class: "unknown",
+      hardware_verdict: assertExactVerdict("failed"),
+      hardware_credit_claimed: false,
+      live_windows_brave_launched: false,
+      owner_profile_touched: false,
+      error: "non_canonical_windows_brave_executable_forbidden",
+      browser_executable_checked: braveExeWsl,
+    };
   }
 
   const scratchDir =
@@ -1754,6 +1889,7 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
 
     const receipt = {
       schema: LIVE_WIN_BRAVE_RECEIPT_SCHEMA,
+      ok: overallVerdict === "passed" && !workingTreeDirty,
       run_id: "jenevelle-v5-impl-20261206",
       task_id: "N07-C",
       execution_id: executionId,
@@ -1907,8 +2043,10 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
         ok: false,
         verdict: assertExactVerdict("failed"),
         exit_code: 1,
-        candidate_commit: git.commit,
-        candidate_tree: git.tree,
+        candidate_commit: "",
+        candidate_tree: "",
+        live_git_commit: git.commit,
+        live_git_tree: git.tree,
         git_tree: git.tree,
         working_tree_dirty: true,
         error: "live_git_working_tree_dirty_forbidden",
@@ -1925,8 +2063,10 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
       ok: false,
       verdict: assertExactVerdict("unknown"),
       exit_code: 69,
-      candidate_commit: git.commit,
-      candidate_tree: git.tree,
+      candidate_commit: "",
+      candidate_tree: "",
+      live_git_commit: git.commit,
+      live_git_tree: git.tree,
       git_tree: git.tree,
       working_tree_dirty: false,
       evidence_class: "unknown",
@@ -1935,24 +2075,98 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     };
   }
   const resolvedReceipt = path.resolve(receiptPath);
-  const r = JSON.parse(fs.readFileSync(resolvedReceipt, "utf8"));
+  const makeMalformedRefusal = (detail) => ({
+    ok: false,
+    verdict: assertExactVerdict("failed"),
+    exit_code: 1,
+    receipt_path: resolvedReceipt,
+    detached_receipt: !resolvedReceipt.startsWith(`${repoRoot}${path.sep}`),
+    candidate_commit: "",
+    candidate_tree: "",
+    live_git_commit: git.commit,
+    live_git_tree: git.tree,
+    git_tree: git.tree,
+    working_tree_dirty: git.dirty,
+    error: git.dirty
+      ? "live_git_working_tree_dirty_forbidden"
+      : "malformed_native_receipt_json",
+    ...(git.dirty
+      ? { dirty_entries: git.porcelain.split("\n").filter(Boolean) }
+      : {}),
+    evidence_class: "unknown",
+    hardware_credit_claimed: false,
+    failures: [
+      ...(git.dirty
+        ? [
+            `live_checkout_dirty: live_git_working_tree_dirty_forbidden (${git.porcelain.split("\n")[0] || "dirty"})`,
+          ]
+        : []),
+      `malformed_native_receipt_json:${detail}`,
+    ],
+  });
+  let r = null;
+  try {
+    const stat = fs.statSync(resolvedReceipt);
+    if (!stat.isFile()) {
+      return makeMalformedRefusal("receipt_path_not_a_regular_file");
+    }
+    const rawText = fs.readFileSync(resolvedReceipt, "utf8");
+    r = JSON.parse(rawText);
+  } catch (err) {
+    return makeMalformedRefusal(err instanceof Error ? err.message : String(err));
+  }
+  if (!r || typeof r !== "object" || Array.isArray(r)) {
+    return makeMalformedRefusal("expected_plain_json_object");
+  }
 
-  const receiptTree = r.candidate_tree || r.git_tree || "";
-  const receiptCommit = r.candidate_commit || r.git_head || "";
+  const receiptCommit =
+    typeof r.candidate_commit === "string" ? r.candidate_commit.trim() : "";
+  const receiptTree =
+    typeof r.candidate_tree === "string" ? r.candidate_tree.trim() : "";
 
   assert(r.schema === LIVE_WIN_BRAVE_RECEIPT_SCHEMA, "unexpected live receipt schema");
   assert(
     git.dirty === false,
     `live_checkout_dirty: live_git_working_tree_dirty_forbidden (${git.porcelain.split("\n")[0] || "dirty"})`,
   );
-  assert(
-    receiptTree === git.tree,
-    `receipt candidate_tree mismatch: ${receiptTree} !== ${git.tree}`,
-  );
-  if (receiptCommit) {
+  if (receiptCommit.length === 0) {
+    assert(
+      false,
+      "receipt_commit_missing: candidate_commit must be a non-empty string",
+    );
+  } else {
+    if (r.git_head !== undefined) {
+      assert(
+        typeof r.git_head === "string" && r.git_head.trim() === receiptCommit,
+        `receipt_commit_mismatch: git_head (${String(r.git_head)}) !== candidate_commit (${receiptCommit})`,
+      );
+    }
     assert(
       receiptCommit === git.commit,
-      `receipt candidate_commit mismatch: ${receiptCommit} !== ${git.commit}`,
+      `receipt_commit_mismatch: ${receiptCommit} !== ${git.commit}`,
+    );
+    if (!isBlank(opts.expectedCommit)) {
+      assert(
+        receiptCommit === opts.expectedCommit,
+        `receipt_commit_mismatch: ${receiptCommit} !== expected ${opts.expectedCommit}`,
+      );
+    }
+  }
+  if (receiptTree.length === 0) {
+    assert(
+      false,
+      "receipt_tree_missing: candidate_tree must be a non-empty string",
+    );
+  } else {
+    if (r.git_tree !== undefined) {
+      assert(
+        typeof r.git_tree === "string" && r.git_tree.trim() === receiptTree,
+        `receipt_tree_mismatch: git_tree (${String(r.git_tree)}) !== candidate_tree (${receiptTree})`,
+      );
+    }
+    assert(
+      receiptTree === git.tree,
+      `receipt_tree_mismatch: ${receiptTree} !== ${git.tree}`,
     );
   }
   assert(
@@ -1971,14 +2185,15 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     r.harness_module_sha256 === liveHarnessSha,
     `harness_module_sha256 mismatch: ${r.harness_module_sha256} !== ${liveHarnessSha}`,
   );
-  const bridgeSha = r.bridge_sha256 || r.compiled_v5_candidate_bridge?.sha256 || "";
+  const bridgeSha =
+    typeof r.bridge_sha256 === "string" ? r.bridge_sha256.trim() : "";
   assert(
     isValidSha256Hex(bridgeSha),
-    `invalid or missing bridge_sha256: ${String(bridgeSha)}`,
+    `receipt_bridge_sha256_missing: ${String(r.bridge_sha256 ?? "")}`,
   );
-  if (r.bridge_sha256 && r.compiled_v5_candidate_bridge?.sha256) {
+  if (r.compiled_v5_candidate_bridge?.sha256 !== undefined) {
     assert(
-      r.bridge_sha256 === r.compiled_v5_candidate_bridge.sha256,
+      bridgeSha === r.compiled_v5_candidate_bridge.sha256,
       "top-level bridge_sha256 disagrees with compiled_v5_candidate_bridge.sha256",
     );
   }
@@ -2033,8 +2248,8 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     ["midnight", r.astral_midnight_native_webgpu],
     ["vellum", r.celestial_vellum_native_webgpu],
   ]) {
-    assert(Boolean(c), `missing ${label} theme record`);
-    if (!c) continue;
+    assert(Boolean(c) && typeof c === "object", `missing ${label} theme record`);
+    if (!c || typeof c !== "object") continue;
     const reclass = classifyHardwareEvidence({
       execution_id: r.execution_id,
       requested_mode: "hardware_webgpu",
@@ -2056,8 +2271,9 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     assert(c.readback?.abiSentinelReadback?.absentSlotSentinelMatched === true, `${label} ABI sentinel mismatch`);
     assert(c.console_errors?.length === 0 && c.page_errors?.length === 0 && c.application_csp_violations?.length === 0, `${label} had browser/CSP errors`);
     const shotAbs = resolveScreenshotPath(resolvedReceipt, c.screenshot_path);
-    assert(Boolean(shotAbs) && fs.existsSync(shotAbs), `${label} screenshot missing: ${c.screenshot_path}`);
-    if (shotAbs && fs.existsSync(shotAbs)) {
+    const shotIsFile = Boolean(shotAbs) && fs.existsSync(shotAbs) && fs.statSync(shotAbs).isFile();
+    assert(shotIsFile, `${label} screenshot missing: ${c.screenshot_path}`);
+    if (shotIsFile) {
       const actualSha = sha256File(shotAbs);
       assert(actualSha === c.screenshot_sha256, `${label} screenshot SHA mismatch`);
     }
@@ -2078,8 +2294,10 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     resolvedReceipt,
     r.native_device_loss_recovery?.screenshot_path,
   );
-  assert(Boolean(recShotAbs) && fs.existsSync(recShotAbs), "recovery screenshot missing");
-  if (recShotAbs && fs.existsSync(recShotAbs)) {
+  const recShotIsFile =
+    Boolean(recShotAbs) && fs.existsSync(recShotAbs) && fs.statSync(recShotAbs).isFile();
+  assert(recShotIsFile, "recovery screenshot missing");
+  if (recShotIsFile) {
     assert(
       sha256File(recShotAbs) === r.native_device_loss_recovery.screenshot_sha256,
       "recovery screenshot SHA mismatch",
@@ -2088,7 +2306,12 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
 
   // Negative controls on the live receipt (SWB5-082, SWB5-083, SWB5-087):
   const rawObs = r.verbatim_adapter_observation;
-  if (rawObs && r.host_graphics_record) {
+  if (
+    rawObs &&
+    typeof rawObs === "object" &&
+    r.host_graphics_record &&
+    typeof r.host_graphics_record === "object"
+  ) {
     const tamperedAdapter = {
       ...rawObs,
       device: rawObs.device === "" ? r.host_graphics_record.gpu_model : `${rawObs.device}_tampered`,
@@ -2133,8 +2356,10 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     exit_code: ok ? 0 : 1,
     receipt_path: resolvedReceipt,
     detached_receipt: !resolvedReceipt.startsWith(`${repoRoot}${path.sep}`),
-    candidate_commit: git.commit,
-    candidate_tree: git.tree,
+    candidate_commit: receiptCommit,
+    candidate_tree: receiptTree,
+    live_git_commit: git.commit,
+    live_git_tree: git.tree,
     git_tree: git.tree,
     working_tree_dirty: git.dirty,
     ...(git.dirty
@@ -2143,7 +2368,10 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
           dirty_entries: git.porcelain.split("\n").filter(Boolean),
         }
       : !ok
-        ? { error: "native_receipt_verification_failed" }
+        ? {
+            error:
+              failures[0]?.split(":")[0] || "native_receipt_verification_failed",
+          }
         : {}),
     evidence_class: effectiveEvidenceClass,
     receipt_evidence_class: r.evidence_class,
@@ -2239,10 +2467,34 @@ async function main() {
   const args = process.argv.slice(2);
   const parsed = parseCliArgs(args);
   if (parsed.error) {
+    const git = getStrictGitTreeInfoSafe(INTEGRATION_ROOT);
+    const errReport = {
+      schema: HARDWARE_RUNNER_SCHEMA,
+      ok: false,
+      working_tree_dirty: git.dirty,
+      evidence_tier: "L0",
+      evidence_class: "unknown",
+      verdict: assertExactVerdict("failed"),
+      hardware_credit_claimed: false,
+      error: parsed.error,
+    };
+    process.stdout.write(`${JSON.stringify(errReport, null, 2)}\n`);
     process.stderr.write(`failed ${parsed.error}\n`);
     process.exit(64);
   }
   if (parsed.missingMode) {
+    const git = getStrictGitTreeInfoSafe(INTEGRATION_ROOT);
+    const missingReport = {
+      schema: HARDWARE_RUNNER_SCHEMA,
+      ok: false,
+      working_tree_dirty: git.dirty,
+      evidence_tier: "L0",
+      evidence_class: "unknown",
+      verdict: assertExactVerdict("unknown"),
+      hardware_credit_claimed: false,
+      error: "missing_runner_mode",
+    };
+    process.stdout.write(`${JSON.stringify(missingReport, null, 2)}\n`);
     process.stderr.write(
       "unknown native-webgpu runner requires --self-test, --discover-only, --run-live-win-brave, or --verify-receipt\n",
     );
@@ -2259,7 +2511,9 @@ async function main() {
     if (report.working_tree_dirty) {
       const dirtyReport = {
         ...report,
+        ok: false,
         verdict: assertExactVerdict("failed"),
+        evidence_class: "unknown",
         hardware_credit_claimed: false,
         error: "live_git_working_tree_dirty_forbidden",
       };
@@ -2305,9 +2559,24 @@ const isEntrypoint =
   process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
 if (isEntrypoint) {
   main().catch((err) => {
-    process.stderr.write(
-      `tool-error ${err instanceof Error ? err.message : String(err)}\n`,
-    );
+    const msg = err instanceof Error ? err.message : String(err);
+    const git = getStrictGitTreeInfoSafe(INTEGRATION_ROOT);
+    const refusal = {
+      schema: HARDWARE_RUNNER_SCHEMA,
+      ok: false,
+      git_head: git.commit,
+      git_tree: git.tree,
+      working_tree_dirty: git.dirty,
+      evidence_tier: "L0",
+      evidence_class: "unknown",
+      verdict: assertExactVerdict("tool-error"),
+      hardware_credit_claimed: false,
+      live_windows_brave_launched: false,
+      owner_profile_touched: false,
+      error: msg,
+    };
+    process.stdout.write(`${JSON.stringify(refusal, null, 2)}\n`);
+    process.stderr.write(`tool-error ${msg}\n`);
     process.exit(1);
   });
 }
