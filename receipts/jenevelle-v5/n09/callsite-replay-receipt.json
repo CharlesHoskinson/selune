@@ -4,9 +4,9 @@
   "task_id": "N09-B2",
   "worker": "worker-09",
   "check_id": "WD-SF-008",
-  "observed_at_utc": "2026-12-07T07:08:59.138Z",
-  "git_head": "d78cda78ecd85953fcfa4ad52bc558efcfb4e4fe",
-  "git_tree": "dc3a0655448b8f51a78d2f8cb1039bcc51d178fb",
+  "observed_at_utc": "2026-12-07T08:07:22.128Z",
+  "git_head": "b8e569af08d91c5354ae8dccd6f3b9a2c3b8c680",
+  "git_tree": "8bda7b48474d1308ce8537cbcf314fa6b670d291",
   "working_tree_dirty": true,
   "evidence_tier": "L2",
   "verdict": "passed",
@@ -786,7 +786,8 @@
         {
           "file": "libs/jenevelle/v5_render/evidence_gate.mbt",
           "package": "v5_render",
-          "range": "176:23-176:42"
+          "range": "181:23-181:42",
+          "sha256": "f2947f68701592765b78e4b955f229325e55b769e0f9ecbbacbac4316b2488b1"
         }
       ],
       "fault_control": {

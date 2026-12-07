@@ -453,18 +453,26 @@ test "SWB5-127 / WD-SF-008 admit_evidence_receipt and assemble_release_evidence 
     is Err(KernelAttachmentRefused(reason="tree_mismatch_or_invalid", ..)),
   )
 
-  // V5-R1-C01 byte-verified admission and assembler (positive + path/digest/scope negative controls)
+  // V5-R1-C01 / V5-R2-C01 requirement-level byte-verified admission & ledger completeness/uniqueness
   let verified_l0 : VerifiedReceiptAttachment = {
     request: l0_req,
+    observed_requirement_id: l0_req.requirement_id,
     expected_receipt_path: l0_req.receipt_path,
     rehashed_receipt_sha256: l0_req.receipt_sha256,
   }
   let verified_l2 : VerifiedReceiptAttachment = {
     request: l2_req,
+    observed_requirement_id: l2_req.requirement_id,
     expected_receipt_path: l2_req.receipt_path,
     rehashed_receipt_sha256: l2_req.receipt_sha256,
   }
-  match assemble_verified_release_evidence(tree, [verified_l0, verified_l2]) {
+  let ledger_ids = [l0_req.requirement_id, l2_req.requirement_id]
+  match
+    assemble_verified_release_evidence(
+      tree,
+      ledger_ids,
+      [verified_l0, verified_l2],
+    ) {
     Err(_) => fail("expected valid byte-verified release evidence batch")
     Ok(admitted) => assert_eq(admitted.length(), 2)
   }
@@ -488,6 +496,7 @@ test "SWB5-127 / WD-SF-008 admit_evidence_receipt and assemble_release_evidence 
   assert_true(
     admit_verified_evidence_receipt({
       request: { ..l0_req, receipt_path: "../outside.json" },
+      observed_requirement_id: l0_req.requirement_id,
       expected_receipt_path: "../outside.json",
       rehashed_receipt_sha256: l0_req.receipt_sha256,
     })
@@ -495,7 +504,39 @@ test "SWB5-127 / WD-SF-008 admit_evidence_receipt and assemble_release_evidence 
   )
   // V5-R1-C01 Negative Control 9: empty verified batch refused
   assert_true(
-    assemble_verified_release_evidence(tree, []) is Err(EmptyRequirementId),
+    assemble_verified_release_evidence(tree, ledger_ids, [])
+    is Err(EmptyRequirementId),
+  )
+  // V5-R2-C01 Negative Control 10: substituted requirement row inside receipt refused
+  assert_true(
+    admit_verified_evidence_receipt({
+      ..verified_l0,
+      observed_requirement_id: l2_req.requirement_id,
+    })
+    is Err(RequirementIdMismatch(..)),
+  )
+  // V5-R2-C01 Negative Control 11: duplicate requirement_id refused
+  assert_true(
+    assemble_verified_release_evidence(
+      tree,
+      ledger_ids,
+      [verified_l0, verified_l0],
+    )
+    is Err(DuplicateRequirementId(_)),
+  )
+  // V5-R2-C01 Negative Control 12: missing ledger requirement refused
+  assert_true(
+    assemble_verified_release_evidence(tree, ledger_ids, [verified_l0])
+    is Err(MissingLedgerRequirement(_)),
+  )
+  // V5-R2-C01 Negative Control 13: unexpected requirement_id not in ledger refused
+  assert_true(
+    assemble_verified_release_evidence(
+      tree,
+      [l0_req.requirement_id],
+      [verified_l0, verified_l2],
+    )
+    is Err(UnexpectedRequirementId(_)),
   )
 }
 

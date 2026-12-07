@@ -6,15 +6,24 @@ export LC_ALL=C TZ=UTC
 
 REQ=""
 RECEIPT_OVERRIDE="${JENEVELLE_NATIVE_RECEIPT:-}"
+BRIDGE_OVERRIDE="${JENEVELLE_BRIDGE_PATH:-${JENEVELLE_V5_BRIDGE_JS:-}}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --receipt)
       if [[ $# -lt 2 || -z "${2:-}" ]]; then
-        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH]\n' "$0" >&2
+        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH]\n' "$0" >&2
         exit 64
       fi
       RECEIPT_OVERRIDE="$2"
+      shift 2
+      ;;
+    --bridge-path|--bridge)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH]\n' "$0" >&2
+        exit 64
+      fi
+      BRIDGE_OVERRIDE="$2"
       shift 2
       ;;
     SWB5-081|SWB5-082|SWB5-083|SWB5-084|SWB5-085|SWB5-086|SWB5-087|SWB5-088)
@@ -29,7 +38,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$REQ" ]]; then
-  printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH]\n' "$0" >&2
+  printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH]\n' "$0" >&2
   exit 64
 fi
 
@@ -40,6 +49,8 @@ SCHEMA_FILE="$REPO_ROOT/tools/jenevelle-v5-hardware/qualification-schema.json"
 CONTROLS_MJS="$REPO_ROOT/tools/jenevelle-v5-hardware/run-wave2b2-controls.mjs"
 NATIVE_RUNNER_MJS="$REPO_ROOT/tools/jenevelle-v5-hardware/run-native-webgpu.mjs"
 LIVE_RECEIPT="${RECEIPT_OVERRIDE:-$REPO_ROOT/receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json}"
+DEFAULT_BRIDGE_ARTIFACT="$REPO_ROOT/tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs"
+BRIDGE_ARTIFACT="${BRIDGE_OVERRIDE:-$DEFAULT_BRIDGE_ARTIFACT}"
 CHECK_TARGET_DIR="/home/charl/.cache/ai-scratch/v5-check-native-webgpu-hardware-pipeline-${REQ}-$$"
 
 cleanup() {
@@ -131,9 +142,13 @@ verify_live_native_receipt() {
     printf 'unknown %s exact-tree native Windows Brave receipt missing: %s (set JENEVELLE_NATIVE_RECEIPT or pass --receipt PATH)\n' "$req_id" "$LIVE_RECEIPT" >&2
     return 69
   fi
+  if [[ ! -f "$BRIDGE_ARTIFACT" ]]; then
+    printf 'failed %s bridge_artifact_missing: pinned candidate bridge artifact not found at %s\n' "$req_id" "$BRIDGE_ARTIFACT" >&2
+    return 1
+  fi
   set +e
   out=$(
-    run_capped node "$NATIVE_RUNNER_MJS" --verify-receipt --receipt "$LIVE_RECEIPT" 2>&1
+    run_capped node "$NATIVE_RUNNER_MJS" --verify-receipt --receipt "$LIVE_RECEIPT" --bridge-path "$BRIDGE_ARTIFACT" 2>&1
   )
   rc=$?
   set -e
@@ -142,7 +157,7 @@ verify_live_native_receipt() {
     return 69
   fi
   if [[ $rc -ne 0 ]]; then
-    printf 'failed %s exact-tree native receipt verification failed (exit=%d, receipt=%s)\n%s\n' "$req_id" "$rc" "$LIVE_RECEIPT" "$out" >&2
+    printf 'failed %s exact-tree native receipt verification failed (exit=%d, receipt=%s, bridge=%s)\n%s\n' "$req_id" "$rc" "$LIVE_RECEIPT" "$BRIDGE_ARTIFACT" "$out" >&2
     return "$rc"
   fi
   printf '%s\n' "$out" | node -e '
@@ -151,7 +166,15 @@ verify_live_native_receipt() {
     const idx = raw.indexOf("{");
     if (idx < 0) process.exit(2);
     const obj = JSON.parse(raw.slice(idx));
-    if (obj.ok !== true || obj.verdict !== "passed" || obj.evidence_class !== "hardware_webgpu") {
+    if (
+      obj.ok !== true ||
+      obj.verdict !== "passed" ||
+      obj.evidence_class !== "hardware_webgpu" ||
+      obj.bridge_bytes_verified !== true ||
+      typeof obj.live_bridge_sha256 !== "string" ||
+      !/^[0-9a-f]{64}$/.test(obj.live_bridge_sha256) ||
+      obj.live_bridge_sha256 !== obj.bridge_sha256
+    ) {
       process.exit(3);
     }
   '

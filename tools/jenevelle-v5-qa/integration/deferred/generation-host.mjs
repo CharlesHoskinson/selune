@@ -1,7 +1,8 @@
 // Deferred v5 module (NEVER eagerly imported in initial closure): Generation Host & Live Deferred Renderer.
-// Owns renderer generation counter, checked 8-tuple frame-input validation, live WebGL2/WebGPU
-// canvas activation replacing the static checkpoint after hydration, GLB verification, real
-// compiled MoonBit bridge classification (`V5-R1-H01`, `V5-R1-H02`), and focus-preserving recovery.
+// Owns renderer generation counter, checked 8-tuple frame-input validation, real fetched 60-triangle
+// skinned GLB decoding/rendering (`V5-R2-H01`), live WebGL2/WebGPU canvas activation replacing the
+// static checkpoint after hydration (`V5-R1-H01`), compiled MoonBit bridge classification (`V5-R1-H02`),
+// and playback-preserving / focus-preserving context-loss recovery (`V5-R2-M01`).
 
 export const DEFERRED_KIND = "generation_host";
 
@@ -52,7 +53,7 @@ function compileShader(gl, type, source) {
   return sh;
 }
 
-function createWebGl2Pipeline(canvas, shaderMod, matMod, iblMod, postMod) {
+function createWebGl2SkinnedGlbPipeline(canvas, glbAsset, shaderMod, matMod, iblMod, postMod) {
   const gl = canvas.getContext("webgl2", {
     preserveDrawingBuffer: true,
     depth: true,
@@ -77,31 +78,30 @@ function createWebGl2Pipeline(canvas, shaderMod, matMod, iblMod, postMod) {
     throw new Error(info);
   }
 
-  const geom = shaderMod.createAsymmetricRigGeometry();
   const vao = gl.createVertexArray();
   const vbo = gl.createBuffer();
+  const strideBytes = 11 * 4;
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-  gl.bufferData(gl.ARRAY_BUFFER, geom.data, gl.STATIC_DRAW);
+  gl.bufferData(gl.ARRAY_BUFFER, glbAsset.triangleCount * 3 * strideBytes, gl.DYNAMIC_DRAW);
 
-  const strideBytes = geom.strideFloats * 4;
   const locPos = gl.getAttribLocation(prog, "aPos");
   const locNorm = gl.getAttribLocation(prog, "aNormal");
-  const locTint = gl.getAttribLocation(prog, "aTint");
+  const locColor = gl.getAttribLocation(prog, "aColor");
+  const locMat = gl.getAttribLocation(prog, "aMatParams");
   gl.enableVertexAttribArray(locPos);
   gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, strideBytes, 0);
   gl.enableVertexAttribArray(locNorm);
   gl.vertexAttribPointer(locNorm, 3, gl.FLOAT, false, strideBytes, 12);
-  gl.enableVertexAttribArray(locTint);
-  gl.vertexAttribPointer(locTint, 3, gl.FLOAT, false, strideBytes, 24);
+  gl.enableVertexAttribArray(locColor);
+  gl.vertexAttribPointer(locColor, 3, gl.FLOAT, false, strideBytes, 24);
+  gl.enableVertexAttribArray(locMat);
+  gl.vertexAttribPointer(locMat, 2, gl.FLOAT, false, strideBytes, 36);
   gl.bindVertexArray(null);
 
   const uniforms = {
-    uAngle: gl.getUniformLocation(prog, "uAngle"),
-    uAspect: gl.getUniformLocation(prog, "uAspect"),
-    uBaseColor: gl.getUniformLocation(prog, "uBaseColor"),
-    uMetallic: gl.getUniformLocation(prog, "uMetallic"),
-    uRoughness: gl.getUniformLocation(prog, "uRoughness"),
+    uViewProj: gl.getUniformLocation(prog, "uViewProj"),
+    uCamPos: gl.getUniformLocation(prog, "uCamPos"),
     uLightDir: gl.getUniformLocation(prog, "uLightDir"),
     uLightColor: gl.getUniformLocation(prog, "uLightColor"),
     uSkyRgb: gl.getUniformLocation(prog, "uSkyRgb"),
@@ -128,8 +128,12 @@ function createWebGl2Pipeline(canvas, shaderMod, matMod, iblMod, postMod) {
   const clearB = 36;
 
   const drawAndReadback = async (frameIndex) => {
-    const angle = (Number(frameIndex) || 0) * ((Math.PI * 2) / 24);
-    const mat = matMod.DEFAULT_PBR_MATERIAL || { baseColor: [0.84, 0.78, 0.72], metallic: 0.28, roughness: 0.42 };
+    const evaluated = shaderMod.evaluateSkinnedGlbAtStep(
+      glbAsset,
+      frameIndex,
+      24,
+      canvas.width / canvas.height,
+    );
     const light = matMod.DEFAULT_KEY_LIGHT || { direction: [0.62, 0.74, 0.56], color: [1.35, 1.28, 1.18] };
     const ibl = iblMod.ANALYTIC_HEMISPHERE_FALLBACK || { skyRgb: [0.32, 0.44, 0.68], groundRgb: [0.14, 0.13, 0.12] };
     const exposure = typeof postMod.POSTFX_EXPOSURE === "number" ? postMod.POSTFX_EXPOSURE : 1.15;
@@ -139,23 +143,23 @@ function createWebGl2Pipeline(canvas, shaderMod, matMod, iblMod, postMod) {
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
     gl.clearColor(clearR / 255, clearG / 255, clearB / 255, 1.0);
     gl.clearDepth(1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     gl.useProgram(prog);
     gl.bindVertexArray(vao);
-    gl.uniform1f(uniforms.uAngle, angle);
-    gl.uniform1f(uniforms.uAspect, canvas.width / canvas.height);
-    gl.uniform3fv(uniforms.uBaseColor, mat.baseColor);
-    gl.uniform1f(uniforms.uMetallic, mat.metallic);
-    gl.uniform1f(uniforms.uRoughness, mat.roughness);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, evaluated.interleaved, gl.DYNAMIC_DRAW);
+    gl.uniformMatrix4fv(uniforms.uViewProj, false, evaluated.viewProj);
+    gl.uniform3fv(uniforms.uCamPos, evaluated.camPos);
     gl.uniform3fv(uniforms.uLightDir, light.direction);
     gl.uniform3fv(uniforms.uLightColor, light.color);
     gl.uniform3fv(uniforms.uSkyRgb, ibl.skyRgb);
     gl.uniform3fv(uniforms.uGroundRgb, ibl.groundRgb);
     gl.uniform1f(uniforms.uExposure, exposure);
-    gl.drawArrays(gl.TRIANGLES, 0, geom.vertexCount);
+    gl.drawArrays(gl.TRIANGLES, 0, evaluated.drawVertexCount);
     gl.bindVertexArray(null);
     gl.finish();
 
@@ -170,9 +174,15 @@ function createWebGl2Pipeline(canvas, shaderMod, matMod, iblMod, postMod) {
         nonBg += 1;
       }
     }
-    const pixelSha256 = await sha256HexBytes(rgbaBuf);
+    const [pixelSha256, jointPoseDigest] = await Promise.all([
+      sha256HexBytes(rgbaBuf),
+      sha256HexBytes(evaluated.jointPoseFloats),
+    ]);
     return {
       pixelSha256,
+      jointPoseDigest,
+      sampledTimeS: evaluated.sampledTimeS,
+      triangleCount: evaluated.triangleCount,
       nonBackgroundPixels: nonBg,
       totalPixels: canvas.width * canvas.height,
       livePixelsVerified: nonBg > 200,
@@ -224,15 +234,26 @@ export async function activateDeferredRenderer({
   state.staleSubmissionsRejected = 0;
   state.oldGenSubmissionsAfterCleanup = 0;
   state.lastRecovery = null;
+  state.geometry_source = "static_checkpoint";
+  state.glb_sha256 = "";
+  state.glb_triangle_count = 0;
+  state.glb_vertex_count = 0;
+  state.glb_joint_count = 0;
+  state.active_clip_name = "";
+  state.sampled_time_s = 0;
+  state.joint_pose_digest = "";
 
   const viewportEl = document.getElementById("viewport-frame");
-  const picEl = document.getElementById("static-checkpoint")?.closest("picture") || document.getElementById("static-checkpoint");
+  const picEl =
+    document.getElementById("static-checkpoint")?.closest("picture") ||
+    document.getElementById("static-checkpoint");
   const statusEl = document.getElementById("v5-status-text");
   const revEl = document.getElementById("v5-revision");
   const badgeEl = document.querySelector(".jv-badge");
+  const playBtn = document.getElementById("btn-play-toggle");
 
   const treeSha =
-    viewportEl?.getAttribute("data-tree") || "7ecf85cad429c3ed63304690dc56358b718c51b5";
+    viewportEl?.getAttribute("data-tree") || "8bda7b48474d1308ce8537cbcf314fa6b670d291";
   const revSha =
     (revEl?.textContent || "").trim() ||
     "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22";
@@ -253,13 +274,21 @@ export async function activateDeferredRenderer({
     };
   }
 
-  // 1. Fetch pinned Blender 5.3.0 GLB + metadata post-hydration and verify digest
+  // 1. Fetch pinned Blender 5.3.0 asymmetric_rig.glb post-hydration, verify SHA-256, and parse real 60-tri skinned rig (`V5-R2-H01`)
   const glbResp = await fetch("/assets/v5/asymmetric_rig.glb", { cache: "no-store" });
   if (!glbResp.ok) throw new Error(`glb_fetch_http_${glbResp.status}`);
   const glbBuf = await glbResp.arrayBuffer();
   const glbSha = await sha256HexBytes(glbBuf);
+  const glbAsset = modules.shader_payload.parseAndPrepareSkinnedGlb(glbBuf);
+
   state.glbBytes = glbBuf.byteLength;
   state.glbSha256 = glbSha;
+  state.glb_sha256 = glbSha;
+  state.geometry_source = "verified_glb";
+  state.glb_triangle_count = glbAsset.triangleCount;
+  state.glb_vertex_count = glbAsset.vertexCount;
+  state.glb_joint_count = glbAsset.jointCount;
+  state.active_clip_name = glbAsset.activeClipName;
 
   const metaResp = await fetch("/assets/v5/asymmetric_rig_meta.json", { cache: "no-store" });
   if (metaResp.ok) {
@@ -285,6 +314,7 @@ export async function activateDeferredRenderer({
   let activePipeline = null;
   let rafId = 0;
   let lastPlayTick = 0;
+  let drawChain = Promise.resolve();
 
   const mountCanvasAndPipeline = () => {
     if (!viewportEl) throw new Error("missing_viewport_frame");
@@ -295,14 +325,16 @@ export async function activateDeferredRenderer({
     canvas.height = 180;
     canvas.setAttribute("data-canvas-instance", String(state.canvasInstanceId));
     canvas.setAttribute("data-generation", String(state.generation));
+    canvas.setAttribute("data-geometry-source", "verified_glb");
     canvas.setAttribute("aria-label", `Jenevelle v5 live shaded viewport (${flavor})`);
     if (statusEl && statusEl.parentNode === viewportEl) {
       viewportEl.insertBefore(canvas, statusEl);
     } else {
       viewportEl.appendChild(canvas);
     }
-    const pipeline = createWebGl2Pipeline(
+    const pipeline = createWebGl2SkinnedGlbPipeline(
       canvas,
+      glbAsset,
       modules.shader_payload,
       modules.material_lighting,
       modules.ibl_pmrem,
@@ -317,14 +349,14 @@ export async function activateDeferredRenderer({
     return pipeline;
   };
 
-  const renderFrame = async (frameIdx) => {
+  const renderFrameNow = async (frameIdx) => {
     if (!activePipeline) return null;
     const ticket = host.nextTicket();
     const expectedIdentity = {
       tree: treeSha,
       scene_revision: revSha,
       artifact_sha256: glbSha,
-      clip: "walk_cycle_01",
+      clip: glbAsset.activeClipName,
       scene_ticket: ticket,
       renderer_generation: host.currentGeneration(),
       profile_sha256: PINNED_SHADER_ABI_SHA256,
@@ -340,10 +372,17 @@ export async function activateDeferredRenderer({
     state.framePixelHashes[String(frameIdx)] = draw.pixelSha256;
     state.nonBackgroundPixels = draw.nonBackgroundPixels;
     state.livePixelsVerified = draw.livePixelsVerified;
+    state.sampled_time_s = draw.sampledTimeS;
+    state.joint_pose_digest = draw.jointPoseDigest;
     setStatus(
-      `Live ${state.hardwareEvidenceClass} (${flavor}, gen ${state.generation}, frame ${frameIdx}/24)`,
+      `Live ${state.hardwareEvidenceClass} (${flavor}, gen ${state.generation}, frame ${frameIdx}/24, ${draw.triangleCount} tris)`,
     );
     return draw;
+  };
+
+  const renderFrame = (frameIdx) => {
+    drawChain = drawChain.then(() => renderFrameNow(frameIdx));
+    return drawChain;
   };
 
   const pipeline = mountCanvasAndPipeline();
@@ -362,7 +401,7 @@ export async function activateDeferredRenderer({
     };
   }
 
-  // Render initial Frame 0 and verify live shaded pixels before hiding static checkpoint
+  // Render initial Frame 0 of the real 60-triangle skinned GLB before hiding static checkpoint
   const firstDraw = await renderFrame(state.frame);
   if (!firstDraw || !firstDraw.livePixelsVerified) {
     pipeline.destroy();
@@ -417,7 +456,7 @@ export async function activateDeferredRenderer({
     badgeEl.textContent = `${state.hardwareEvidenceClass} (live gen ${state.generation})`;
   }
   setStatus(
-    `Live ${state.hardwareEvidenceClass} (${flavor}, gen ${state.generation}, frame ${state.frame}/24)`,
+    `Live ${state.hardwareEvidenceClass} (${flavor}, gen ${state.generation}, frame ${state.frame}/24, ${glbAsset.triangleCount} tris)`,
   );
   recordMark("deferred_renderer_activated");
 
@@ -429,7 +468,7 @@ export async function activateDeferredRenderer({
   };
 
   const playStep = (ts) => {
-    if (!state.playing || state.reducedMotion || state.hidden) {
+    if (!state.playing || state.reducedMotion || state.hidden || !activePipeline) {
       stopPlay();
       return;
     }
@@ -442,7 +481,7 @@ export async function activateDeferredRenderer({
   };
 
   const setPlaying = (playing) => {
-    if (!playing || state.reducedMotion || state.hidden) {
+    if (!playing || state.reducedMotion || state.hidden || !activePipeline) {
       stopPlay();
       return;
     }
@@ -452,13 +491,22 @@ export async function activateDeferredRenderer({
     }
   };
 
+  // If user pressed Play before deferred renderer activation completed, start scheduler now
+  if (state.playing && !state.reducedMotion && !state.hidden) {
+    setPlaying(true);
+  }
+
   const triggerRecovery = async (reason = "device_lost") => {
     const prevFocusId = document.activeElement?.id || "";
+    const wasPlaying = Boolean(state.playing);
+    const capturedFrame = state.frame;
     stopPlay();
+    await drawChain;
+
     const rec = recovery.handleDeviceLoss(reason, {
-      frame: state.frame,
+      frame: capturedFrame,
       theme: state.theme,
-      playing: state.playing,
+      playing: wasPlaying,
     });
     state.generation = rec.activeGeneration;
 
@@ -467,7 +515,7 @@ export async function activateDeferredRenderer({
       tree: treeSha,
       scene_revision: revSha,
       artifact_sha256: glbSha,
-      clip: "walk_cycle_01",
+      clip: glbAsset.activeClipName,
       scene_ticket: host.nextTicket(),
       renderer_generation: rec.activeGeneration,
       profile_sha256: PINNED_SHADER_ABI_SHA256,
@@ -493,17 +541,22 @@ export async function activateDeferredRenderer({
       state.canvasMounted = false;
       state.backend = "static_checkpoint";
       state.hardwareEvidenceClass = "unknown";
+      state.playing = false;
+      if (playBtn) playBtn.setAttribute("aria-pressed", "false");
       if (picEl) picEl.hidden = false;
       setAlert(`Recovery fell back to static checkpoint (gen ${rec.activeGeneration}).`);
       return;
     }
-    await renderFrame(state.frame);
+
+    state.frame = capturedFrame;
+    await renderFrame(capturedFrame);
     state.recoveryCount += 1;
     state.lastRecovery = {
       retiredGeneration: rec.retiredGeneration,
       activeGeneration: rec.activeGeneration,
       reason: rec.reason,
-      preservedFrame: state.frame,
+      preservedFrame: capturedFrame,
+      preservedPlaying: wasPlaying,
       canvasInstanceId: state.canvasInstanceId,
       oldGenSubmissionsAfterCleanup: state.oldGenSubmissionsAfterCleanup,
       staleSubmissionsRejected: state.staleSubmissionsRejected,
@@ -516,8 +569,19 @@ export async function activateDeferredRenderer({
       if (target && document.activeElement !== target) target.focus();
     }
     setAlert(
-      `Recovered context: gen ${rec.retiredGeneration} -> ${rec.activeGeneration} (frame ${state.frame}/24 preserved)`,
+      `Recovered context: gen ${rec.retiredGeneration} -> ${rec.activeGeneration} (frame ${capturedFrame}/24 preserved)`,
     );
+
+    // `V5-R2-M01`: Restore active playback scheduler consistently when captured state was playing!
+    if (wasPlaying && !state.reducedMotion && !state.hidden) {
+      state.playing = true;
+      if (playBtn) playBtn.setAttribute("aria-pressed", "true");
+      setPlaying(true);
+    } else {
+      state.playing = false;
+      if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+      stopPlay();
+    }
   };
 
   return {

@@ -41,6 +41,8 @@ export function validateLiveMatrixReceipt(receipt, reqId, opts = {}) {
   const plan = loadMatrixPlan();
   const cspContract = loadCspCaptureContract();
   const liveGit = opts.liveGit || getCandidateGitIdentity(INTEGRATION_ROOT);
+  const expectedCommit = opts.expectedCommit || liveGit.candidate_commit;
+  const expectedTree = opts.expectedTree || liveGit.candidate_tree;
   const livePins = opts.livePins || computeCanonicalCloudPins();
   const expectedBridgeSha256 = opts.expectedBridgeSha256 || null;
   const errors = [];
@@ -49,18 +51,28 @@ export function validateLiveMatrixReceipt(receipt, reqId, opts = {}) {
     return { ok: false, errors: ["invalid_receipt_object"] };
   }
 
-  // 1. Strict v2 schema & candidate-tree / clean-tree binding (V5-R1-C02, WD-SF-004).
+  // 1. Strict v2 schema, candidate-commit, candidate-tree & clean-tree binding (V5-R1-C02, V5-R2-M02, WD-SF-004).
   if (receipt.schema !== MATRIX_RUN_SCHEMA_V2) {
     errors.push(`invalid_receipt_schema:${receipt.schema || "missing"}:expected_${MATRIX_RUN_SCHEMA_V2}`);
   }
+  if (!SHA1_40_RE.test(String(expectedCommit || ""))) {
+    errors.push("invalid_expected_candidate_commit");
+  }
+  if (!SHA1_40_RE.test(String(expectedTree || ""))) {
+    errors.push("invalid_expected_candidate_tree");
+  }
   if (!SHA1_40_RE.test(String(receipt.candidate_commit || ""))) {
     errors.push("missing_or_invalid_candidate_commit");
+  } else if (receipt.candidate_commit !== expectedCommit) {
+    errors.push(
+      `candidate_commit_mismatch:receipt=${receipt.candidate_commit}:expected=${expectedCommit}`
+    );
   }
   if (!SHA1_40_RE.test(String(receipt.candidate_tree || ""))) {
     errors.push("missing_candidate_tree");
-  } else if (receipt.candidate_tree !== liveGit.candidate_tree) {
+  } else if (receipt.candidate_tree !== expectedTree) {
     errors.push(
-      `candidate_tree_mismatch:receipt=${receipt.candidate_tree}:live=${liveGit.candidate_tree}`
+      `candidate_tree_mismatch:receipt=${receipt.candidate_tree}:live=${expectedTree}`
     );
   }
 
@@ -296,7 +308,8 @@ export function validateLiveMatrixReceipt(receipt, reqId, opts = {}) {
   return {
     ok: errors.length === 0,
     requirement: reqId || "ALL",
-    candidate_tree_verified: receipt.candidate_tree === liveGit.candidate_tree,
+    candidate_commit_verified: receipt.candidate_commit === expectedCommit,
+    candidate_tree_verified: receipt.candidate_tree === expectedTree,
     working_tree_dirty_receipt: receipt.working_tree_dirty,
     working_tree_dirty_live: liveGit.working_tree_dirty,
     live_sessions_started: receipt.live_sessions_started,
@@ -510,6 +523,30 @@ export function runValidatorSelfTest() {
     { errors: nc07.errors }
   );
 
+  // NC-08 (#9 total): Valid 40-hex candidate_commit != live HEAD while candidate_tree & all digests match (V5-R2-M02)
+  const wrongCommit = clone(validReceipt);
+  wrongCommit.candidate_commit = "f".repeat(40);
+  const nc08 = validateLiveMatrixReceipt(wrongCommit, "SWB5-104", opts);
+  const nc08Override = validateLiveMatrixReceipt(validReceipt, "SWB5-106", {
+    ...opts,
+    expectedCommit: "e".repeat(40),
+  });
+  check(
+    "NC-M02-08-reject-wrong-candidate-commit-with-matching-tree",
+    "negative",
+    nc08.ok === false &&
+      nc08.candidate_tree_verified === true &&
+      nc08.candidate_commit_verified === false &&
+      nc08.errors.length === 1 &&
+      nc08.errors[0].startsWith("candidate_commit_mismatch:") &&
+      nc08Override.ok === false &&
+      nc08Override.errors.some((e) => e.startsWith("candidate_commit_mismatch:")),
+    {
+      receipt_mismatch_errors: nc08.errors,
+      override_mismatch_errors: nc08Override.errors,
+    }
+  );
+
   const passed = cases.filter((c) => c.verdict === "passed").length;
   return {
     schema: "jenevelle-v5-browserstack-live-validator-selftest/1",
@@ -539,6 +576,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename
     DEFAULT_LIVE_RECEIPT;
   const bridgeIdx = args.indexOf("--bridge");
   const bridgePath = (bridgeIdx >= 0 ? args[bridgeIdx + 1] : null) || process.env.JENEVELLE_V5_BRIDGE_JS || null;
+  const commitIdx = args.indexOf("--expected-commit");
+  const expectedCommit =
+    (commitIdx >= 0 ? args[commitIdx + 1] : null) || process.env.JENEVELLE_EXPECTED_COMMIT || null;
+  const treeIdx = args.indexOf("--expected-tree");
+  const expectedTree =
+    (treeIdx >= 0 ? args[treeIdx + 1] : null) || process.env.JENEVELLE_EXPECTED_TREE || null;
   const scratchIdx = args.indexOf("--scratch-dir");
   const scratchDir = scratchIdx >= 0 ? args[scratchIdx + 1] : null;
 
@@ -550,8 +593,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename
   }
 
   const receipt = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
-  // Run fast structural/tree/contract validation before invoking `moon build` for bridge_sha256.
-  const preCheck = validateLiveMatrixReceipt(receipt, reqId, { expectedBridgeSha256: null });
+  // Run fast structural/commit/tree/contract validation before invoking `moon build` for bridge_sha256.
+  const preCheck = validateLiveMatrixReceipt(receipt, reqId, {
+    expectedCommit,
+    expectedTree,
+    expectedBridgeSha256: null,
+  });
   if (!preCheck.ok) {
     process.stdout.write(
       `${JSON.stringify({ ...preCheck, receipt_path: receiptPath, verdict: "failed", evidence_tier: "L0" })}\n`
@@ -564,7 +611,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename
   try {
     builtBridge = buildOrResolveCompiledV5Bridge({ bridgePath, scratchDir });
     expectedBridgeSha256 = builtBridge.bridgeSha256;
-    const res = validateLiveMatrixReceipt(receipt, reqId, { expectedBridgeSha256 });
+    const res = validateLiveMatrixReceipt(receipt, reqId, {
+      expectedCommit,
+      expectedTree,
+      expectedBridgeSha256,
+    });
     process.stdout.write(
       `${JSON.stringify({ ...res, receipt_path: receiptPath, verdict: res.ok ? "passed" : "failed", evidence_tier: "L0" })}\n`
     );

@@ -50,7 +50,7 @@ function runBrowserStackMissingEnvProbe() {
   const cleanEnv = { ...process.env };
   delete cleanEnv.BROWSERSTACK_USERNAME;
   delete cleanEnv.BROWSERSTACK_ACCESS_KEY;
-  const scratchOut = `/home/charl/.cache/ai-scratch/v5-r1a-n10/bh-bs-missing-env-${process.pid}.json`;
+  const scratchOut = `/home/charl/.cache/ai-scratch/v5-bughunt-bs-${process.pid}.json`;
   fs.mkdirSync(path.dirname(scratchOut), { recursive: true });
   const child = spawnSync("node", [runnerPath, "--live-matrix", "--out", scratchOut], {
     cwd: INTEGRATION_ROOT,
@@ -130,7 +130,7 @@ function runBrowserStackMissingEnvProbe() {
 }
 
 function runMoonPackageAdversarialProbe(probeId, boundary, pkg, desc, inputDesc) {
-  const scratch = `/home/charl/.cache/ai-scratch/v5-w3-n10/bh-${probeId}`;
+  const scratch = `/home/charl/.cache/ai-scratch/v5-bughunt-${probeId}-${process.pid}`;
   fs.mkdirSync(scratch, { recursive: true });
   try {
     const out = execFileSync(
@@ -176,22 +176,40 @@ async function runCompiledBridgeAndBrowserProbes(bridgeJsPath) {
   const git = getGitTreeInfo(INTEGRATION_ROOT);
   const h = "a".repeat(64);
 
-  // Probe BH-009: Compiled 10-package MoonBit JS bridge adversarial edge inputs (`V5-R1-C01`, `V5-R1-H02`)
+  // Probe BH-009: Compiled 10-package MoonBit JS bridge adversarial edge inputs (`V5-R1-C01`, `V5-R1-H02`, `V5-R2-C01`)
   const mod = await import(pathToFileURL(bridgeJsPath).href);
   const h2 = "b".repeat(64);
-  const rPath = "receipts/jenevelle-v5/n10/wave3-receipt.json";
+  const rPath = "pre-cut-bughunt-probes.json";
   const pureWebgl2 = JSON.parse(mod.v5_assemble_candidate_json("webgl2", git.tree, h, h, h, 1));
   const badGen = JSON.parse(mod.v5_assemble_candidate_json("webgpu", git.tree, h, h, h, 0));
   const negGen = JSON.parse(mod.v5_assemble_candidate_json("webgpu", git.tree, h, h, h, -5));
   const badTree = JSON.parse(mod.v5_assemble_candidate_json("webgpu", "not-a-git-tree", h, h, h, 1));
   const badDigest = JSON.parse(mod.v5_assemble_candidate_json("webgpu", git.tree, "ZZZZ", h, h, 1));
-  const evInflate = JSON.parse(mod.v5_admit_evidence_json("SWB5-081", git.tree, git.tree, "implementation", "implementation", "unknown", "passed", "L0", "L0", rPath, rPath, h, h));
-  const evProvedL1 = JSON.parse(mod.v5_admit_evidence_json("SWB5-011", git.tree, git.tree, "implementation", "implementation", "proved", "proved", "L1", "L1", rPath, rPath, h, h));
-  const evStaleTree = JSON.parse(mod.v5_admit_evidence_json("SWB5-124", git.tree, "0".repeat(40), "implementation", "implementation", "passed", "passed", "L0", "L0", rPath, rPath, h, h));
-  const evTierUpgrade = JSON.parse(mod.v5_admit_evidence_json("SWB5-124", git.tree, git.tree, "implementation", "implementation", "passed", "passed", "L0", "L2", rPath, rPath, h, h));
-  const evScopeMismatch = JSON.parse(mod.v5_admit_evidence_json("SWB5-127", git.tree, git.tree, "implementation", "model", "passed", "passed", "L0", "L0", rPath, rPath, h, h));
-  const evPathMismatch = JSON.parse(mod.v5_admit_evidence_json("SWB5-127", git.tree, git.tree, "implementation", "implementation", "passed", "passed", "L0", "L0", rPath, "receipts/jenevelle-v5/n10/other.json", h, h));
-  const evDigestMismatch = JSON.parse(mod.v5_admit_evidence_json("SWB5-127", git.tree, git.tree, "implementation", "implementation", "passed", "passed", "L0", "L0", rPath, rPath, h, h2));
+  const evInflate = JSON.parse(mod.v5_admit_evidence_json("SWB5-081", "SWB5-081", git.tree, git.tree, "implementation", "implementation", "unknown", "passed", "L0", "L0", rPath, rPath, h, h));
+  const evProvedL1 = JSON.parse(mod.v5_admit_evidence_json("SWB5-011", "SWB5-011", git.tree, git.tree, "implementation", "implementation", "proved", "proved", "L1", "L1", rPath, rPath, h, h));
+  const evStaleTree = JSON.parse(mod.v5_admit_evidence_json("SWB5-124", "SWB5-124", git.tree, "0".repeat(40), "implementation", "implementation", "passed", "passed", "L0", "L0", rPath, rPath, h, h));
+  const evTierUpgrade = JSON.parse(mod.v5_admit_evidence_json("SWB5-124", "SWB5-124", git.tree, git.tree, "implementation", "implementation", "passed", "passed", "L0", "L2", rPath, rPath, h, h));
+  const evScopeMismatch = JSON.parse(mod.v5_admit_evidence_json("SWB5-127", "SWB5-127", git.tree, git.tree, "implementation", "model", "passed", "passed", "L0", "L0", rPath, rPath, h, h));
+  const evPathMismatch = JSON.parse(mod.v5_admit_evidence_json("SWB5-127", "SWB5-127", git.tree, git.tree, "implementation", "implementation", "passed", "passed", "L0", "L0", rPath, "other.json", h, h));
+  const evDigestMismatch = JSON.parse(mod.v5_admit_evidence_json("SWB5-127", "SWB5-127", git.tree, git.tree, "implementation", "implementation", "passed", "passed", "L0", "L0", rPath, rPath, h, h2));
+  const evReqSub = JSON.parse(mod.v5_admit_evidence_json("SWB5-127", "SWB5-001", git.tree, git.tree, "implementation", "implementation", "passed", "passed", "L0", "L0", rPath, rPath, h, h));
+  const sampleItem = {
+    requirement_id: "SWB5-127",
+    observed_requirement_id: "SWB5-127",
+    receipt_tree: git.tree,
+    expected_scope: "implementation",
+    observed_scope: "implementation",
+    observed_verdict: "passed",
+    claimed_verdict: "passed",
+    observed_tier: "L0",
+    claimed_tier: "L0",
+    expected_receipt_path: rPath,
+    receipt_path: rPath,
+    declared_receipt_sha256: h,
+    rehashed_receipt_sha256: h,
+  };
+  const evDup = JSON.parse(mod.v5_assemble_release_evidence_json(git.tree, JSON.stringify(["SWB5-127"]), JSON.stringify([sampleItem, sampleItem])));
+  const evMissing = JSON.parse(mod.v5_assemble_release_evidence_json(git.tree, JSON.stringify(["SWB5-126", "SWB5-127"]), JSON.stringify([sampleItem])));
 
   const bridgeAllRefused =
     pureWebgl2.ok === true &&
@@ -209,14 +227,20 @@ async function runCompiledBridgeAndBrowserProbes(bridgeJsPath) {
     evPathMismatch.ok === false &&
     evPathMismatch.reason === "receipt_path_mismatch" &&
     evDigestMismatch.ok === false &&
-    evDigestMismatch.reason === "receipt_digest_mismatch";
+    evDigestMismatch.reason === "receipt_digest_mismatch" &&
+    evReqSub.ok === false &&
+    evReqSub.reason === "requirement_id_mismatch" &&
+    evDup.ok === false &&
+    evDup.reason === "duplicate_requirement_id" &&
+    evMissing.ok === false &&
+    evMissing.reason === "missing_ledger_requirement";
 
   probes.push({
     probe_id: "BH-009-compiled-bridge-boundaries",
     boundary: "v5_browser_bridge_and_evidence_gate",
     entry_point: "hoskinson/jenevelle/v5_browser/bridge (v5_assemble_candidate_json, v5_admit_evidence_json, v5_assemble_release_evidence_json)",
-    adversarial_input: "Unobserved webgl2 pure plan, generation=0/-5, invalid tree hex, non-hex SHA-256, unknown->passed inflation, proved@L1, stale tree, L0->L2 tier upgrade, scope/path/digest mismatch",
-    expected_behavior: "Pure unobserved plan stays unknown; all 11 adversarial calls return typed ok=false refusals via v5_render and v5_proofs::can_attach_evidence",
+    adversarial_input: "Unobserved webgl2 pure plan, generation=0/-5, invalid tree hex, non-hex SHA-256, unknown->passed inflation, proved@L1, stale tree, L0->L2 tier upgrade, scope/path/digest/requirement_id mismatch, duplicate & missing ledger rows",
+    expected_behavior: "Pure unobserved plan stays unknown; all 14 adversarial calls return typed ok=false refusals via v5_render and v5_proofs::can_attach_evidence",
     observed_behavior: JSON.stringify({
       pureWebgl2Class: pureWebgl2.hardware_evidence_class,
       badGen: badGen.error,
@@ -230,6 +254,9 @@ async function runCompiledBridgeAndBrowserProbes(bridgeJsPath) {
       evScopeMismatch: evScopeMismatch.reason,
       evPathMismatch: evPathMismatch.reason,
       evDigestMismatch: evDigestMismatch.reason,
+      evReqSub: evReqSub.reason,
+      evDup: evDup.reason,
+      evMissing: evMissing.reason,
     }),
     raw_verdict: bridgeAllRefused ? "passed" : "failed",
     defect_detected_by_probe: !bridgeAllRefused,
@@ -373,14 +400,17 @@ export async function runPreCutBugHuntProbes(bridgeJsPath, outPath) {
   const defectsFound = probes.filter((p) => p.defect_detected_by_probe);
   const verdict = defectsFound.length === 0 ? "passed" : "failed";
 
+  const passedCount = probes.filter((p) => p.raw_verdict === "passed").length;
   const report = {
-    schema: "jenevelle-v5-precut-bughunt-probes/1",
+    schema: "jenevelle-v5-precut-bughunt-probes/2",
     gate: "WD-SF-016",
     run_id: "jenevelle-v5-impl-20261206",
     task_id: "N10-C",
     worker: "worker-10",
     wave: 3,
     generated_at: new Date().toISOString(),
+    candidate_commit: git.commit,
+    candidate_tree: git.tree,
     git_head: git.commit,
     git_tree: git.tree,
     working_tree_dirty: git.dirty,
@@ -389,8 +419,21 @@ export async function runPreCutBugHuntProbes(bridgeJsPath, outPath) {
     cross_family_classification_status: "ready_for_independent_verifier",
     allowed_verifier_classifications: ALLOWED_CROSS_FAMILY_CLASSES,
     total_probes: probes.length,
-    probes_passed: probes.filter((p) => p.raw_verdict === "passed").length,
+    probes_passed: passedCount,
     probes_with_defect_detected: defectsFound.length,
+    // Explicit per-requirement record consumed by SWB5-127 (`V5-R2-C01`)
+    requirement_records: [
+      {
+        requirement_id: "SWB5-127",
+        capability: "render-contracts-and-release",
+        scope: "implementation",
+        verdict: defectsFound.length === 0 && passedCount === probes.length ? "passed" : "failed",
+        evidence_tier: "L0",
+        probes_total: probes.length,
+        probes_passed: passedCount,
+        defects_detected: defectsFound.length,
+      },
+    ],
     production_entry_points_exercised: probes.map((p) => p.entry_point),
     probes,
   };
@@ -404,7 +447,7 @@ export async function runPreCutBugHuntProbes(bridgeJsPath, outPath) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  let bridgePath = "/home/charl/.cache/ai-scratch/v5-w3-n10/js/release/build/v5_browser/bridge/bridge.js";
+  let bridgePath = path.join(INTEGRATION_ROOT, "tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs");
   let outPath = path.join(INTEGRATION_ROOT, "receipts/jenevelle-v5/n10/pre-cut-bughunt-probes.json");
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--bridge" && args[i + 1]) bridgePath = args[++i];

@@ -57,7 +57,7 @@ if ! node "$W2B2_CONTROLS" --check-requirement "$REQ_ID" >/dev/null; then
   exit 1
 fi
 
-# 4. Candidate-bound receipt validator negative controls (V5-R1-C02).
+# 4. Candidate-bound receipt validator negative controls (V5-R1-C02, V5-R2-M02).
 if ! node "$LIVE_VALIDATOR" --self-test >/dev/null; then
   printf '{"requirement":"%s","verdict":"failed","evidence_tier":"L0","reason":"live_validator_binding_controls_failed"}\n' "$REQ_ID"
   exit 1
@@ -71,14 +71,15 @@ case "$REQ_ID" in
     ;;
 esac
 
-# 6. SWB5-104..106 strictly require a candidate-tree-bound detached live receipt (V5-R1-C02).
+# 6. SWB5-104..106 strictly require a candidate-commit + candidate-tree bound detached live receipt (V5-R1-C02, V5-R2-M02).
 if [[ ! -f "$LIVE_RECEIPT" ]]; then
   printf '{"requirement":"%s","verdict":"unknown","evidence_tier":"L0","reason":"live_browserstack_receipt_missing","receipt_path":"%s"}\n' "$REQ_ID" "$LIVE_RECEIPT"
   exit 69
 fi
 
+EXPECTED_COMMIT="${JENEVELLE_EXPECTED_COMMIT:-$(git -C "$REPO_ROOT" rev-parse HEAD)}"
 val_out=""
-if ! val_out=$(node "$LIVE_VALIDATOR" --check-requirement "$REQ_ID" --receipt "$LIVE_RECEIPT"); then
+if ! val_out=$(node "$LIVE_VALIDATOR" --check-requirement "$REQ_ID" --receipt "$LIVE_RECEIPT" --expected-commit "$EXPECTED_COMMIT"); then
   printf '{"requirement":"%s","verdict":"failed","evidence_tier":"L0","reason":"live_browserstack_receipt_unbound_or_invalid","validator_output":%s}\n' "$REQ_ID" "${val_out:-null}"
   exit 1
 fi

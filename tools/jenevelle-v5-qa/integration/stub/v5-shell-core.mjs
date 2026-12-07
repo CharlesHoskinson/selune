@@ -121,6 +121,7 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
       state.hidden = Boolean(document.hidden);
       if (state.hidden) {
         state.playing = false;
+        if (playBtn) playBtn.setAttribute("aria-pressed", "false");
         if (activeRenderer) activeRenderer.setPlaying(false);
       }
     });

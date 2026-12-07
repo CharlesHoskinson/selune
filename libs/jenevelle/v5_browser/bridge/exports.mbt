@@ -167,6 +167,10 @@ fn format_evidence_error_reason(err : @v5r.EvidenceGateError) -> String {
     @v5r.EmptyRequirementId => "empty_requirement_id"
     @v5r.EmptyReceiptPath => "empty_or_invalid_receipt_path"
     @v5r.InvalidReceiptSha256(_) => "invalid_receipt_sha256"
+    @v5r.RequirementIdMismatch(..) => "requirement_id_mismatch"
+    @v5r.DuplicateRequirementId(_) => "duplicate_requirement_id"
+    @v5r.MissingLedgerRequirement(_) => "missing_ledger_requirement"
+    @v5r.UnexpectedRequirementId(_) => "unexpected_requirement_id"
     @v5r.ReceiptPathMismatch(..) => "receipt_path_mismatch"
     @v5r.ReceiptDigestMismatch(..) => "receipt_digest_mismatch"
     @v5r.KernelAttachmentRefused(reason~, ..) => reason
@@ -174,13 +178,17 @@ fn format_evidence_error_reason(err : @v5r.EvidenceGateError) -> String {
 }
 
 ///|
-/// Byte-bound, ledger-scope-verified evidence admission (`SWB5-127`, `V5-R1-C01`).
-/// Takes SEPARATE `expected_scope_str` (from `obligations_v5.mars`) and
-/// `observed_scope_str`, real `expected_receipt_path` and `receipt_path`, and
-/// BOTH `declared_receipt_sha256` and independently `rehashed_receipt_sha256`.
+/// Byte-bound, requirement-level, ledger-scope-verified evidence admission
+/// (`SWB5-127`, `V5-R1-C01`, `V5-R2-C01`).
+/// Takes SEPARATE `requirement_id` (from ledger) and `observed_requirement_id`
+/// (parsed from inside the receipt row), SEPARATE `expected_scope_str` (from
+/// `obligations_v5.mars`) and `observed_scope_str` (from receipt row), real
+/// canonical `expected_receipt_path` and `receipt_path`, and BOTH
+/// `declared_receipt_sha256` and independently `rehashed_receipt_sha256`.
 #export_name("v5_admit_evidence_json")
 pub fn v5_admit_evidence_json(
   requirement_id : String,
+  observed_requirement_id : String,
   candidate_tree : String,
   receipt_tree : String,
   expected_scope_str : String,
@@ -232,6 +240,7 @@ pub fn v5_admit_evidence_json(
       receipt_path,
       receipt_sha256: declared_receipt_sha256,
     },
+    observed_requirement_id,
     expected_receipt_path,
     rehashed_receipt_sha256,
   }
@@ -267,16 +276,33 @@ fn json_field_string(
 }
 
 ///|
-/// Compiled MoonBit release evidence assembler (`SWB5-127`, `V5-R1-C01`).
-/// Parses a JSON array of byte-verified candidate receipts and invokes
-/// `@v5r.assemble_verified_release_evidence`, refusing any path mismatch,
-/// rehashed-digest mismatch, tree mismatch, ledger-vs-observed scope mismatch,
-/// verdict inflation, or tier upgrade.
+/// Compiled MoonBit release evidence assembler (`SWB5-127`, `V5-R1-C01`, `V5-R2-C01`).
+/// Parses a JSON array of canonical required ledger requirement IDs and a JSON
+/// array of requirement-level byte-verified candidate receipts, invoking
+/// `@v5r.assemble_verified_release_evidence` to enforce ledger completeness,
+/// uniqueness, per-row requirement ID match, independent canonical path match,
+/// rehashed-digest match, tree match, ledger-vs-observed scope match, exact
+/// 10-value verdict, and non-upgraded L0-L3 tier.
 #export_name("v5_assemble_release_evidence_json")
 pub fn v5_assemble_release_evidence_json(
   candidate_tree : String,
+  required_ids_json : String,
   manifest_json : String,
 ) -> String {
+  let parsed_req : Json = try @json.parse(required_ids_json) catch {
+    _ => return "{\"ok\":false,\"reason\":\"invalid_required_ids_json\"}"
+  }
+  let req_arr = match parsed_req {
+    Array(a) => a
+    _ => return "{\"ok\":false,\"reason\":\"required_ids_not_json_array\"}"
+  }
+  let required_ids : Array[String] = []
+  for i = 0; i < req_arr.length(); i = i + 1 {
+    match req_arr[i] {
+      String(s) => required_ids.push(s)
+      _ => return "{\"ok\":false,\"reason\":\"required_id_not_string\"}"
+    }
+  }
   let parsed : Json = try @json.parse(manifest_json) catch {
     _ => return "{\"ok\":false,\"reason\":\"invalid_manifest_json\"}"
   }
@@ -291,6 +317,11 @@ pub fn v5_assemble_release_evidence_json(
       _ => return "{\"ok\":false,\"reason\":\"manifest_entry_not_object\"}"
     }
     let requirement_id = match json_field_string(obj, "requirement_id") {
+      Err(e) => return "{\"ok\":false,\"reason\":\"" + e + "\"}"
+      Ok(v) => v
+    }
+    let observed_requirement_id = match
+      json_field_string(obj, "observed_requirement_id") {
       Err(e) => return "{\"ok\":false,\"reason\":\"" + e + "\"}"
       Ok(v) => v
     }
@@ -377,16 +408,20 @@ pub fn v5_assemble_release_evidence_json(
         receipt_path,
         receipt_sha256: declared_sha,
       },
+      observed_requirement_id,
       expected_receipt_path,
       rehashed_receipt_sha256: rehashed_sha,
     })
   }
-  match @v5r.assemble_verified_release_evidence(candidate_tree, items) {
+  match
+    @v5r.assemble_verified_release_evidence(candidate_tree, required_ids, items) {
     Err(e) =>
       "{\"ok\":false,\"reason\":\"" + format_evidence_error_reason(e) + "\"}"
     Ok(admitted) =>
       "{\"ok\":true,\"admitted_count\":" +
       admitted.length().to_string() +
+      ",\"required_count\":" +
+      required_ids.length().to_string() +
       ",\"candidate_tree\":\"" +
       candidate_tree +
       "\"}"

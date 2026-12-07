@@ -4,9 +4,9 @@
   "wave": "wave-3",
   "task_id": "N09-C",
   "worker": "worker-09",
-  "observed_at_utc": "2026-12-07T07:09:51Z",
-  "git_head": "d78cda78ecd85953fcfa4ad52bc558efcfb4e4fe",
-  "git_tree": "dc3a0655448b8f51a78d2f8cb1039bcc51d178fb",
+  "observed_at_utc": "2026-12-07T08:07:22Z",
+  "git_head": "b8e569af08d91c5354ae8dccd6f3b9a2c3b8c680",
+  "git_tree": "8bda7b48474d1308ce8537cbcf314fa6b670d291",
   "working_tree_dirty": true,
   "verdict": "passed",
   "evidence_tiers_verified": {
@@ -70,10 +70,26 @@
         ]
       },
       "unit_tests": {
-        "v5_proofs_js": { "passed": 9, "total": 9, "verdict": "passed" },
-        "v5_proofs_native": { "passed": 9, "total": 9, "verdict": "passed" },
-        "v5_proofs_wasm_gc": { "passed": 9, "total": 9, "verdict": "passed" },
-        "workspace_js_including_all_7_consumers": { "passed": 514, "total": 514, "verdict": "passed" }
+        "v5_proofs_js": {
+          "passed": 9,
+          "total": 9,
+          "verdict": "passed"
+        },
+        "v5_proofs_native": {
+          "passed": 9,
+          "total": 9,
+          "verdict": "passed"
+        },
+        "v5_proofs_wasm_gc": {
+          "passed": 9,
+          "total": 9,
+          "verdict": "passed"
+        },
+        "workspace_js_including_all_7_consumers": {
+          "passed": 514,
+          "total": 514,
+          "verdict": "passed"
+        }
       },
       "wd_sf_008_callsite_verification": {
         "verdict": "passed",
@@ -84,7 +100,7 @@
         "fault_controls_total": 8,
         "consumer_fault_checks_detected": 14,
         "consumer_fault_checks_total": 14,
-        "single_authoritative_can_attach_evidence_callsite": "libs/jenevelle/v5_render/evidence_gate.mbt:176:23-176:42",
+        "single_authoritative_can_attach_evidence_callsite": "libs/jenevelle/v5_render/evidence_gate.mbt:181:23-181:42",
         "consumer_moon_pkg_hashes_match_live_disk": true,
         "proof_package_hashes_match_live_disk": true,
         "moon_ide_analyze_unused_exports": 0,
@@ -103,7 +119,11 @@
         "v5_veil_theorems": 34,
         "v5_kernel_theorems": 21,
         "sorry_count": 0,
-        "allowed_axioms": ["propext", "Classical.choice", "Quot.sound"],
+        "allowed_axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ],
         "log": "receipts/jenevelle-v5/n09/lean-jenevelle-audit-wave3.log"
       },
       "lake_build_proof_audit_upstream": {
@@ -144,10 +164,38 @@
     "executable": true,
     "verdict": "passed",
     "upstream_ledgers_verified": {
-      "selune-ecdsa": { "ok": true, "diagnostics": 0, "stale_sources": 0, "covered": 24, "total": 24, "verdict": "passed" },
-      "selunecraft-v3": { "ok": true, "diagnostics": 0, "stale_sources": 0, "covered": 72, "total": 72, "verdict": "passed" },
-      "selune-wasm-signing": { "ok": true, "diagnostics": 0, "stale_sources": 0, "covered": 51, "total": 51, "verdict": "passed" },
-      "selune-cardano-ledger": { "ok": true, "diagnostics": 0, "stale_sources": 0, "covered": 24, "total": 24, "verdict": "passed" }
+      "selune-ecdsa": {
+        "ok": true,
+        "diagnostics": 0,
+        "stale_sources": 0,
+        "covered": 24,
+        "total": 24,
+        "verdict": "passed"
+      },
+      "selunecraft-v3": {
+        "ok": true,
+        "diagnostics": 0,
+        "stale_sources": 0,
+        "covered": 72,
+        "total": 72,
+        "verdict": "passed"
+      },
+      "selune-wasm-signing": {
+        "ok": true,
+        "diagnostics": 0,
+        "stale_sources": 0,
+        "covered": 51,
+        "total": 51,
+        "verdict": "passed"
+      },
+      "selune-cardano-ledger": {
+        "ok": true,
+        "diagnostics": 0,
+        "stale_sources": 0,
+        "covered": 24,
+        "total": 24,
+        "verdict": "passed"
+      }
     },
     "negative_control": {
       "mutation": "append_jenevelle_audit_to_shared_proof_audit",
@@ -185,7 +233,7 @@
     "spec/lakefile.toml": "39dd4867e46942f47851fbae1599768826b9eda5c0837af10291f32865a0350c",
     "openspec/changes/jenevelle-v5/obligations_v5.mars": "99927e61d6f1b87a7f3d0671063e78735b3ba2ee9f52087b634163d5784dd8ae",
     "tools/jenevelle-v5-qa/proofs/verify-swb5-126.sh": "9bdbe9e41a60661fb6ed34bd2c29862a769bece99b7d32ff9c5f62d5d7b10221",
-    "receipts/jenevelle-v5/n09/callsite-replay-receipt.json": "900f534d1a00834dcd63375e7a801b182ac5c04819741ba0cb2868a58b9021f1",
+    "receipts/jenevelle-v5/n09/callsite-replay-receipt.json": "485bfb4d20b363fe9784a3dbb43cf023b0dce230bd59eac8d0ecdccf5a69df85",
     "receipts/jenevelle-v5/n09/moon-prove-wave3-default.log": "22d78993bb1cd1696f820051eec027fd21fe356586b3fe9e05641293071c7519",
     "receipts/jenevelle-v5/n09/moon-prove-wave3-machine-int.log": "734443de3d8be5ff4ceb3174eed4446fece7d5188451d128e6ca403faaf52205",
     "receipts/jenevelle-v5/n09/lean-jenevelle-audit-wave3.log": "2c3e4958446669f4c7c2cd3672a7d9f7e3c546da62d4b5adc5bb06f2925569a7",
@@ -194,6 +242,7 @@
     "receipts/jenevelle-v5/n09/mars-check-wave3.json": "02ce4b91970b163d8192620c51db8d99dc07872584af35660eb990340b5008da",
     "receipts/jenevelle-v5/n09/mars-audit-wave3.json": "298ba957e9c4db0d1d8cc9c4db675960a396cdb0998e48bd74c6643869fac32b",
     "receipts/jenevelle-v5/n09/mars-status-wave3.json": "440bc30129df6abbcb35eceae97576b31c9cb8a245d6a39c075d24d6b9534dd0",
-    "receipts/jenevelle-v5/n09/swb5-126-wave3-receipt.json": "2b31767dd1a9ed5bbc3cf69f5db52a6d3d2bf66dd8a5c4167ef31f1fdabcd15e"
+    "receipts/jenevelle-v5/n09/swb5-126-wave3-receipt.json": "2b31767dd1a9ed5bbc3cf69f5db52a6d3d2bf66dd8a5c4167ef31f1fdabcd15e",
+    "libs/jenevelle/v5_render/evidence_gate.mbt": "f2947f68701592765b78e4b955f229325e55b769e0f9ecbbacbac4316b2488b1"
   }
 }

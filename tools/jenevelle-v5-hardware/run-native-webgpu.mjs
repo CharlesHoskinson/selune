@@ -55,6 +55,10 @@ export const NATIVE_HARNESS_MJS_PATH = path.join(
   __dirname,
   "v5-native-webgpu-harness.mjs",
 );
+export const DEFAULT_CANDIDATE_BRIDGE_PATH = path.join(
+  INTEGRATION_ROOT,
+  "tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs",
+);
 export const LIVE_WIN_BRAVE_RECEIPT_SCHEMA =
   "jenevelle-v5-native-webgpu-receipt/1";
 
@@ -688,8 +692,12 @@ export async function runOfflineSelfTest() {
   // 8. Detached receipt exact-tree, clean-tree, and digest-pin controls (V5-R1-H03).
   const git = getGitTreeInfo(INTEGRATION_ROOT);
   const detachedDir = fs.mkdtempSync(path.join(os.tmpdir(), "jv-n07-detached-test-"));
+  const savedBridgePathEnv = process.env.JENEVELLE_BRIDGE_PATH;
+  const savedBridgeJsEnv = process.env.JENEVELLE_V5_BRIDGE_JS;
   let detachedControlsChecked = 0;
   try {
+    delete process.env.JENEVELLE_BRIDGE_PATH;
+    delete process.env.JENEVELLE_V5_BRIDGE_JS;
     const capDir = path.join(detachedDir, "captures");
     fs.mkdirSync(capDir, { recursive: true });
     const midPng = path.join(capDir, "mid.png");
@@ -704,6 +712,7 @@ export async function runOfflineSelfTest() {
     const velSha = sha256File(velPng);
     const recSha = sha256File(recPng);
     const bridgeStubSha = sha256File(bridgeStub);
+    const defaultBridgeSha = sha256File(DEFAULT_CANDIDATE_BRIDGE_PATH);
     const liveHarnessSha = sha256File(NATIVE_HARNESS_MJS_PATH);
 
     const makeSyntheticReceipt = (overrides = {}) => {
@@ -820,14 +829,43 @@ export async function runOfflineSelfTest() {
     };
 
     const receiptFile = path.join(detachedDir, "win-brave-v5-webgpu-receipt.json");
-    // Positive: exact-tree clean detached receipt passes.
+    // Positive 1: exact-tree clean detached receipt passes with DEFAULT candidate bridge (no override).
+    fs.writeFileSync(
+      receiptFile,
+      JSON.stringify(
+        makeSyntheticReceipt({
+          bridge_sha256: defaultBridgeSha,
+          compiled_v5_candidate_bridge: {
+            url_path: `/assets/v5/compiled/v5_browser_bridge.${defaultBridgeSha}.mjs`,
+            sha256: defaultBridgeSha,
+            raw_bytes: fs.statSync(DEFAULT_CANDIDATE_BRIDGE_PATH).size,
+          },
+        }),
+      ),
+      "utf8",
+    );
+    const posDefaultBridge = verifyLiveNativeReceiptFile(receiptFile, {
+      requireCleanTree: true,
+    });
+    assert(
+      posDefaultBridge.ok === true &&
+        posDefaultBridge.detached_receipt === true &&
+        posDefaultBridge.bridge_bytes_verified === true &&
+        posDefaultBridge.live_bridge_sha256 === defaultBridgeSha,
+      `positive detached receipt with default bridge failed: ${JSON.stringify(posDefaultBridge.failures)}`,
+    );
+    detachedControlsChecked += 1;
+
+    // Positive 2: exact-tree clean detached receipt passes with explicit bridgePath override.
     fs.writeFileSync(receiptFile, JSON.stringify(makeSyntheticReceipt()), "utf8");
     const posDet = verifyLiveNativeReceiptFile(receiptFile, {
       requireCleanTree: true,
       bridgePath: bridgeStub,
     });
     assert(
-      posDet.ok === true && posDet.detached_receipt === true,
+      posDet.ok === true &&
+        posDet.detached_receipt === true &&
+        posDet.bridge_bytes_verified === true,
       `positive detached receipt failed: ${JSON.stringify(posDet.failures)}`,
     );
     detachedControlsChecked += 1;
@@ -837,6 +875,8 @@ export async function runOfflineSelfTest() {
       receiptFile,
       JSON.stringify(
         makeSyntheticReceipt({
+          bridge_sha256: defaultBridgeSha,
+          compiled_v5_candidate_bridge: { sha256: defaultBridgeSha, raw_bytes: 25 },
           candidate_tree: "0000000000000000000000000000000000000000",
           git_tree: "0000000000000000000000000000000000000000",
         }),
@@ -853,7 +893,13 @@ export async function runOfflineSelfTest() {
     // Negative 2: working_tree_dirty=true refused on clean commit check.
     fs.writeFileSync(
       receiptFile,
-      JSON.stringify(makeSyntheticReceipt({ working_tree_dirty: true })),
+      JSON.stringify(
+        makeSyntheticReceipt({
+          bridge_sha256: defaultBridgeSha,
+          compiled_v5_candidate_bridge: { sha256: defaultBridgeSha, raw_bytes: 25 },
+          working_tree_dirty: true,
+        }),
+      ),
       "utf8",
     );
     const negDirty = verifyLiveNativeReceiptFile(receiptFile, { requireCleanTree: true });
@@ -863,7 +909,7 @@ export async function runOfflineSelfTest() {
     );
     detachedControlsChecked += 1;
 
-    // Negative 3: tampered bridge_sha256 rejected.
+    // Negative 3 (V5-R2-H03): tampered receipt bridge_sha256 rejected by DEFAULT mandatory check (no bridgePath override).
     fs.writeFileSync(
       receiptFile,
       JSON.stringify(
@@ -874,18 +920,59 @@ export async function runOfflineSelfTest() {
       ),
       "utf8",
     );
-    const negBridge = verifyLiveNativeReceiptFile(receiptFile, {
+    const negDefaultBridge = verifyLiveNativeReceiptFile(receiptFile, {
+      requireCleanTree: true,
+    });
+    assert(
+      negDefaultBridge.ok === false &&
+        negDefaultBridge.verdict === "failed" &&
+        negDefaultBridge.bridge_bytes_verified === false &&
+        negDefaultBridge.failures.some((f) => f.startsWith("bridge_sha256_mismatch:")),
+      `tampered receipt bridge_sha256 must fail default bridge check: ${JSON.stringify(negDefaultBridge.failures)}`,
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 4 (V5-R2-H03): mutated bridge artifact bytes on disk rejected with bridge_sha256_mismatch.
+    fs.writeFileSync(receiptFile, JSON.stringify(makeSyntheticReceipt()), "utf8");
+    fs.writeFileSync(bridgeStub, Buffer.from("// mutated bridge bytes\n"));
+    const negMutatedBridge = verifyLiveNativeReceiptFile(receiptFile, {
       requireCleanTree: true,
       bridgePath: bridgeStub,
     });
     assert(
-      negBridge.ok === false && negBridge.verdict === "failed",
-      "mismatched bridge_sha256 must fail",
+      negMutatedBridge.ok === false &&
+        negMutatedBridge.verdict === "failed" &&
+        negMutatedBridge.bridge_bytes_verified === false &&
+        negMutatedBridge.failures.some((f) => f.startsWith("bridge_sha256_mismatch:")),
+      `mutated bridge artifact bytes must fail with bridge_sha256_mismatch: ${JSON.stringify(negMutatedBridge.failures)}`,
     );
     detachedControlsChecked += 1;
 
-    // Negative 4: tampered screenshot bytes rejected.
-    fs.writeFileSync(receiptFile, JSON.stringify(makeSyntheticReceipt()), "utf8");
+    // Negative 5 (V5-R2-H03): missing bridge artifact rejected with bridge_artifact_missing.
+    const negMissingBridge = verifyLiveNativeReceiptFile(receiptFile, {
+      requireCleanTree: true,
+      bridgePath: path.join(detachedDir, "nonexistent-bridge.mjs"),
+    });
+    assert(
+      negMissingBridge.ok === false &&
+        negMissingBridge.verdict === "failed" &&
+        negMissingBridge.bridge_bytes_verified === false &&
+        negMissingBridge.failures.some((f) => f.startsWith("bridge_artifact_missing:")),
+      `missing bridge artifact must fail with bridge_artifact_missing: ${JSON.stringify(negMissingBridge.failures)}`,
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 6: tampered screenshot bytes rejected.
+    fs.writeFileSync(
+      receiptFile,
+      JSON.stringify(
+        makeSyntheticReceipt({
+          bridge_sha256: defaultBridgeSha,
+          compiled_v5_candidate_bridge: { sha256: defaultBridgeSha, raw_bytes: 25 },
+        }),
+      ),
+      "utf8",
+    );
     fs.writeFileSync(midPng, Buffer.from("tampered-png-bytes"));
     const negShot = verifyLiveNativeReceiptFile(receiptFile, { requireCleanTree: true });
     assert(
@@ -894,7 +981,7 @@ export async function runOfflineSelfTest() {
     );
     detachedControlsChecked += 1;
 
-    // Negative 5: missing detached receipt returns honest unknown exit 69.
+    // Negative 7: missing detached receipt returns honest unknown exit 69.
     const negMissing = verifyLiveNativeReceiptFile(
       path.join(detachedDir, "does-not-exist.json"),
     );
@@ -904,6 +991,16 @@ export async function runOfflineSelfTest() {
     );
     detachedControlsChecked += 1;
   } finally {
+    if (savedBridgePathEnv === undefined) {
+      delete process.env.JENEVELLE_BRIDGE_PATH;
+    } else {
+      process.env.JENEVELLE_BRIDGE_PATH = savedBridgePathEnv;
+    }
+    if (savedBridgeJsEnv === undefined) {
+      delete process.env.JENEVELLE_V5_BRIDGE_JS;
+    } else {
+      process.env.JENEVELLE_V5_BRIDGE_JS = savedBridgeJsEnv;
+    }
     fs.rmSync(detachedDir, { recursive: true, force: true });
   }
 
@@ -1137,6 +1234,14 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
   const bridgePath = opts.bridgePath || buildCompiledV5Bridge(scratchDir);
   const bridgeBuf = fs.readFileSync(bridgePath);
   const bridgeSha = sha256Buf(bridgeBuf);
+  if (!opts.bridgePath && fs.existsSync(DEFAULT_CANDIDATE_BRIDGE_PATH)) {
+    const trackedBridgeSha = sha256File(DEFAULT_CANDIDATE_BRIDGE_PATH);
+    if (trackedBridgeSha !== bridgeSha) {
+      throw new Error(
+        `bridge_sha256_mismatch: freshly built v5_browser/bridge (${bridgeSha}) !== tracked candidate bridge ${DEFAULT_CANDIDATE_BRIDGE_PATH} (${trackedBridgeSha})`,
+      );
+    }
+  }
   const bridgeUrlPath = `/assets/v5/compiled/v5_browser_bridge.${bridgeSha}.mjs`;
 
   const harnessBuf = fs.readFileSync(NATIVE_HARNESS_MJS_PATH);
@@ -1680,19 +1785,27 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
       "top-level bridge_sha256 disagrees with compiled_v5_candidate_bridge.sha256",
     );
   }
-  const bridgeCheckPath =
-    opts.bridgePath || process.env.JENEVELLE_V5_BRIDGE_JS || "";
-  if (!isBlank(bridgeCheckPath)) {
-    assert(
-      fs.existsSync(bridgeCheckPath),
-      `specified bridge artifact missing: ${bridgeCheckPath}`,
-    );
-    if (fs.existsSync(bridgeCheckPath)) {
-      const actualBridgeSha = sha256File(bridgeCheckPath);
+  const rawBridgeCandidate = !isBlank(opts.bridgePath)
+    ? opts.bridgePath
+    : !isBlank(process.env.JENEVELLE_BRIDGE_PATH)
+      ? process.env.JENEVELLE_BRIDGE_PATH
+      : !isBlank(process.env.JENEVELLE_V5_BRIDGE_JS)
+        ? process.env.JENEVELLE_V5_BRIDGE_JS
+        : DEFAULT_CANDIDATE_BRIDGE_PATH;
+  const bridgeCheckPath = path.resolve(rawBridgeCandidate);
+  let liveBridgeSha = "";
+  let bridgeBytesVerified = false;
+  if (!fs.existsSync(bridgeCheckPath) || !fs.statSync(bridgeCheckPath).isFile()) {
+    assert(false, `bridge_artifact_missing:${bridgeCheckPath}`);
+  } else {
+    liveBridgeSha = sha256File(bridgeCheckPath);
+    if (liveBridgeSha !== bridgeSha) {
       assert(
-        actualBridgeSha === bridgeSha,
-        `bridge_sha256 mismatch against disk: ${bridgeSha} !== ${actualBridgeSha}`,
+        false,
+        `bridge_sha256_mismatch: receipt=${bridgeSha} !== disk=${liveBridgeSha} (${bridgeCheckPath})`,
       );
+    } else {
+      bridgeBytesVerified = true;
     }
   }
 
@@ -1819,6 +1932,9 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     working_tree_dirty: git.dirty,
     evidence_class: r.evidence_class,
     bridge_sha256: bridgeSha,
+    live_bridge_sha256: liveBridgeSha,
+    bridge_artifact_path: bridgeCheckPath,
+    bridge_bytes_verified: bridgeBytesVerified,
     abi_descriptor_sha256: liveAbiSha,
     harness_module_sha256: liveHarnessSha,
     verbatim_adapter: rawObs,
@@ -1844,11 +1960,18 @@ async function main() {
   if (args.includes("--run-live-win-brave")) {
     const scratchIdx = args.indexOf("--scratch-dir");
     const outIdx = args.indexOf("--out");
+    const bridgePathIdx = args.indexOf("--bridge-path");
     const bridgeIdx = args.indexOf("--bridge");
+    const resolvedBridgeArg =
+      bridgePathIdx >= 0 && bridgePathIdx + 1 < args.length
+        ? args[bridgePathIdx + 1]
+        : bridgeIdx >= 0 && bridgeIdx + 1 < args.length
+          ? args[bridgeIdx + 1]
+          : undefined;
     const receipt = await runLiveWindowsBraveHardwareSuite({
       scratchDir: scratchIdx >= 0 ? args[scratchIdx + 1] : undefined,
       outReceiptPath: outIdx >= 0 ? args[outIdx + 1] : undefined,
-      bridgePath: bridgeIdx >= 0 ? args[bridgeIdx + 1] : undefined,
+      bridgePath: resolvedBridgeArg,
     });
     process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);
     process.exit(receipt.verdict === "passed" ? 0 : 1);
@@ -1856,6 +1979,7 @@ async function main() {
   if (args.includes("--verify-receipt")) {
     const receiptFlagIdx = args.indexOf("--receipt");
     const verifyIdx = args.indexOf("--verify-receipt");
+    const bridgePathFlagIdx = args.indexOf("--bridge-path");
     const bridgeIdx = args.indexOf("--bridge");
     let receiptPath = "";
     if (receiptFlagIdx >= 0 && receiptFlagIdx + 1 < args.length) {
@@ -1875,7 +1999,11 @@ async function main() {
       );
     }
     const bridgePath =
-      bridgeIdx >= 0 && bridgeIdx + 1 < args.length ? args[bridgeIdx + 1] : undefined;
+      bridgePathFlagIdx >= 0 && bridgePathFlagIdx + 1 < args.length
+        ? args[bridgePathFlagIdx + 1]
+        : bridgeIdx >= 0 && bridgeIdx + 1 < args.length
+          ? args[bridgeIdx + 1]
+          : undefined;
     const res = verifyLiveNativeReceiptFile(receiptPath, { bridgePath });
     process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
     process.exit(res.exit_code ?? (res.ok ? 0 : 1));

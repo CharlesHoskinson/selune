@@ -347,7 +347,7 @@ export async function runSwb5123(browserName = "chromium") {
         !csp.includes("unsafe-inline");
       if (!noJsOk) violations.push(`${flavor}: JS-disabled first-response semantic check failed`);
 
-      // 2. Cold reload with JS enabled: ordered runtime events + live `<canvas>` mount + Step Frame pixel diff (`V5-R1-H01`)
+      // 2. Cold reload with JS enabled: ordered runtime events + real 60-tri skinned GLB on live `<canvas>` + Step Frame pixel & joint pose diff (`V5-R1-H01`, `V5-R2-H01`)
       const ctxCold = await launched.browser.newContext({ viewport: { width: 1280, height: 720 } });
       const pageCold = await ctxCold.newPage();
       const tel = await installPageTelemetry(pageCold, { engine: launched.engine });
@@ -364,11 +364,16 @@ export async function runSwb5123(browserName = "chromium") {
         canvasCount: document.querySelectorAll("canvas").length,
       }));
       const frame0PixelSha = st.state.lastPixelSha256 || "";
+      const frame0PoseSha = st.state.joint_pose_digest || "";
       await pageCold.click("#btn-step-next");
       await pageCold.waitForFunction(() => window.__jenevelleV5State?.lastRenderedFrame === 1, {
         timeout: 10000,
       });
-      const frame1PixelSha = await pageCold.evaluate(() => window.__jenevelleV5State?.lastPixelSha256 || "");
+      const stepSnap = await pageCold.evaluate(() => ({
+        pixelSha: window.__jenevelleV5State?.lastPixelSha256 || "",
+        poseSha: window.__jenevelleV5State?.joint_pose_digest || "",
+        sampledTimeS: window.__jenevelleV5State?.sampled_time_s ?? 0,
+      }));
       await tel.drainCspEvents();
       await ctxCold.close();
 
@@ -389,12 +394,20 @@ export async function runSwb5123(browserName = "chromium") {
         st.canvasCount === 1 &&
         st.state.canvasMounted === true &&
         st.state.livePixelsVerified === true &&
+        st.state.geometry_source === "verified_glb" &&
+        st.state.glb_triangle_count === 60 &&
+        st.state.glb_joint_count === 5 &&
+        st.state.active_clip_name === "Act_WalkCycle01" &&
         frame0PixelSha.length === 64 &&
-        frame1PixelSha.length === 64 &&
-        frame1PixelSha !== frame0PixelSha;
+        stepSnap.pixelSha.length === 64 &&
+        stepSnap.pixelSha !== frame0PixelSha &&
+        frame0PoseSha.length === 64 &&
+        stepSnap.poseSha.length === 64 &&
+        stepSnap.poseSha !== frame0PoseSha &&
+        stepSnap.sampledTimeS > st.state.sampled_time_s;
       if (!orderOk) violations.push(`${flavor}: startup order failed ${JSON.stringify(m)}`);
       if (!liveCanvasStepOk) {
-        violations.push(`${flavor}: live canvas mount or Step Frame pixel diff failed (canvasCount=${st.canvasCount}, f0=${frame0PixelSha}, f1=${frame1PixelSha})`);
+        violations.push(`${flavor}: live skinned GLB canvas mount or Step Frame pixel/pose diff failed (src=${st.state.geometry_source}, tris=${st.state.glb_triangle_count}, f0=${frame0PixelSha}, f1=${stepSnap.pixelSha}, p0=${frame0PoseSha}, p1=${stepSnap.poseSha})`);
       }
       if (tel.applicationCspViolations.length > 0 || tel.pageErrors.length > 0) {
         violations.push(`${flavor}: CSP/page errors during startup`);
@@ -406,9 +419,16 @@ export async function runSwb5123(browserName = "chromium") {
         marks: st.state.marks,
         manifest_verified: st.state.manifestVerified,
         canvas_mounted: st.state.canvasMounted,
+        geometry_source: st.state.geometry_source,
+        glb_triangle_count: st.state.glb_triangle_count,
+        glb_joint_count: st.state.glb_joint_count,
+        active_clip_name: st.state.active_clip_name,
         frame0_pixel_sha256: frame0PixelSha,
-        frame1_pixel_sha256: frame1PixelSha,
-        step_frame_pixel_diff_verified: frame1PixelSha !== frame0PixelSha,
+        frame1_pixel_sha256: stepSnap.pixelSha,
+        frame0_joint_pose_digest: frame0PoseSha,
+        frame1_joint_pose_digest: stepSnap.poseSha,
+        step_frame_pixel_diff_verified: stepSnap.pixelSha !== frame0PixelSha,
+        step_frame_pose_diff_verified: stepSnap.poseSha !== frame0PoseSha,
       };
     }
 
@@ -536,6 +556,55 @@ export async function runSwb5125(browserName = "chromium") {
     const rmOk = rmState.reducedMotion === true && rmState.playbackMode === "Step" && rmState.playing === false && rmState.frame === 1;
     if (!rmOk) violations.push(`Reduced motion Step mode check failed: ${JSON.stringify(rmState)}`);
 
+    // Active-play context-loss recovery check (`V5-R2-M01`): Play -> frame >= 3 -> Recover Context ->
+    // replacement `<canvas>`, `aria-pressed="true"`, `playing === true`, and frames/pixels keep advancing!
+    const ctxPlayRec = await launched.browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const pagePlayRec = await ctxPlayRec.newPage();
+    await pagePlayRec.goto(`${srv.baseUrl}/app_fast`, { waitUntil: "load" });
+    await pagePlayRec.waitForFunction(
+      () => Boolean(window.__jenevelleV5State?.markMap?.deferred_renderer_activated !== undefined),
+      { timeout: 15000 },
+    );
+    await pagePlayRec.click("#btn-play-toggle");
+    await pagePlayRec.waitForFunction(
+      () => window.__jenevelleV5State?.playing === true && window.__jenevelleV5State?.frame >= 3,
+      { timeout: 10000 },
+    );
+    await pagePlayRec.click("#btn-recover-context");
+    await pagePlayRec.waitForFunction(
+      () => window.__jenevelleV5State?.generation === 2 && window.__jenevelleV5State?.recoveryCount === 1,
+      { timeout: 10000 },
+    );
+    const playRecBefore = await pagePlayRec.evaluate(() => ({
+      canvasInstance: document.getElementById("scene-canvas")?.getAttribute("data-canvas-instance") || "",
+      ariaPressed: document.getElementById("btn-play-toggle")?.getAttribute("aria-pressed") || "",
+      playing: window.__jenevelleV5State.playing,
+      frame: window.__jenevelleV5State.frame,
+      renderedFrames: window.__jenevelleV5State.renderedFrames,
+      pixelSha: window.__jenevelleV5State.lastPixelSha256,
+    }));
+    await pagePlayRec.waitForTimeout(650);
+    const playRecAfter = await pagePlayRec.evaluate(() => ({
+      ariaPressed: document.getElementById("btn-play-toggle")?.getAttribute("aria-pressed") || "",
+      playing: window.__jenevelleV5State.playing,
+      frame: window.__jenevelleV5State.frame,
+      renderedFrames: window.__jenevelleV5State.renderedFrames,
+      pixelSha: window.__jenevelleV5State.lastPixelSha256,
+    }));
+    await ctxPlayRec.close();
+    const activePlayRecoveryOk =
+      playRecBefore.canvasInstance === "2" &&
+      playRecBefore.ariaPressed === "true" &&
+      playRecBefore.playing === true &&
+      playRecAfter.ariaPressed === "true" &&
+      playRecAfter.playing === true &&
+      playRecAfter.renderedFrames > playRecBefore.renderedFrames &&
+      playRecAfter.frame !== playRecBefore.frame &&
+      playRecAfter.pixelSha !== playRecBefore.pixelSha;
+    if (!activePlayRecoveryOk) {
+      violations.push(`Active-play recovery check failed: before=${JSON.stringify(playRecBefore)} after=${JSON.stringify(playRecAfter)}`);
+    }
+
     // Negative Control 1: overlapping/undersized touch target MUST fail audit
     const ctxNc1 = await launched.browser.newContext({ viewport: { width: 390, height: 844 } });
     const pageNc1 = await ctxNc1.newPage();
@@ -563,6 +632,7 @@ export async function runSwb5125(browserName = "chromium") {
       browser: launched.version,
       matrix_rows: matrix,
       reduced_motion_step_mode: { ok: rmOk, state: rmState },
+      active_play_recovery: { ok: activePlayRecoveryOk, before: playRecBefore, after_650ms: playRecAfter },
       negative_controls: {
         overlap_and_small_target_caught: ncOverlapCaught,
         low_contrast_badge_caught: ncLowContrastCaught,
@@ -611,6 +681,119 @@ function resolveReceiptFilePath(receiptsDir, receiptPath) {
   return candidate;
 }
 
+function loadRequirementsLedger(reqJsonPath) {
+  const parsed = JSON.parse(fs.readFileSync(reqJsonPath, "utf8"));
+  const requiredIds = [];
+  const capabilityByReq = new Map();
+  for (const r of parsed.requirements || []) {
+    const id = String(r.id || "");
+    const cap = Array.isArray(r.check) && r.check.length >= 3 ? String(r.check[2]) : "";
+    if (id.length > 0) {
+      requiredIds.push(id);
+      capabilityByReq.set(id, cap);
+    }
+  }
+  requiredIds.sort();
+  return { requiredIds, capabilityByReq };
+}
+
+// Independent canonical ledger -> detached/repo receipt path mapping (`V5-R2-C01`).
+// NEVER reads `expected_receipt_path` or `receipt_path` from the manifest to determine expectation!
+function computeCanonicalExpectedReceiptPath(reqId, receiptsDir) {
+  const isDetached =
+    fs.existsSync(path.join(receiptsDir, "pre-cut-bughunt-probes.json")) ||
+    fs.existsSync(path.join(receiptsDir, "release-evidence-manifest.json"));
+  if (reqId === "SWB5-127") {
+    return isDetached
+      ? "pre-cut-bughunt-probes.json"
+      : "receipts/jenevelle-v5/n10/pre-cut-bughunt-probes.json";
+  }
+  if (isDetached) {
+    return fs.existsSync(path.join(receiptsDir, "v5-acceptance-sweep-r2.json"))
+      ? "v5-acceptance-sweep-r2.json"
+      : "v5-acceptance-sweep.json";
+  }
+  return "receipts/jenevelle-v5/n10/v5-acceptance-sweep.json";
+}
+
+function computeCanonicalBackingReceiptPath(reqId, capability, receiptsDir) {
+  const isDetached =
+    fs.existsSync(path.join(receiptsDir, "pre-cut-bughunt-probes.json")) ||
+    fs.existsSync(path.join(receiptsDir, "release-evidence-manifest.json"));
+  if (capability === "native-webgpu-hardware-pipeline") {
+    return isDetached
+      ? "win-brave-v5-webgpu-receipt.json"
+      : "receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json";
+  }
+  if (capability === "browserstack-cross-os-gpu-matrix") {
+    return isDetached
+      ? "browserstack-v5-matrix-receipt.json"
+      : "receipts/jenevelle-v5/n08/browserstack-v5-matrix-receipt.json";
+  }
+  return null;
+}
+
+// Strictly extracts the matching individual requirement record from inside the parsed receipt bytes.
+// NEVER falls back to top-level sweep `verdict` and NEVER trusts manifest-declared observed fields!
+function extractRequirementRecordFromReceipt(receiptJson, reqId, expectedCapability, overrideRowIndex = null) {
+  if (!receiptJson || typeof receiptJson !== "object") {
+    return { ok: false, reason: "receipt_not_json_object" };
+  }
+  if (receiptJson.working_tree_dirty === true) {
+    return { ok: false, reason: "dirty_receipt_forbidden" };
+  }
+  const rows = Array.isArray(receiptJson.requirement_records)
+    ? receiptJson.requirement_records
+    : Array.isArray(receiptJson.results)
+      ? receiptJson.results
+      : null;
+  if (!rows) {
+    return { ok: false, reason: "missing_requirement_records_array_in_receipt" };
+  }
+  let row = null;
+  if (typeof overrideRowIndex === "number") {
+    row = rows[overrideRowIndex] || null;
+  } else {
+    const matches = rows.filter((r) => r && r.requirement_id === reqId);
+    if (matches.length === 0) {
+      return { ok: false, reason: `missing_requirement_record_in_receipt:${reqId}` };
+    }
+    if (matches.length > 1) {
+      return { ok: false, reason: `duplicate_requirement_record_in_receipt:${reqId}` };
+    }
+    row = matches[0];
+  }
+  if (!row || typeof row !== "object") {
+    return { ok: false, reason: "requirement_record_not_object" };
+  }
+  const observedReqId = String(row.requirement_id || "");
+  const observedCap = String(row.capability || "");
+  const observedScope = String(row.scope || "");
+  const observedVerdict = String(row.verdict || "");
+  const observedTier = String(row.evidence_tier || row.tier || "");
+  if (!observedReqId || !observedScope || !observedVerdict || !observedTier) {
+    return {
+      ok: false,
+      reason: `incomplete_requirement_record_fields:${reqId}`,
+    };
+  }
+  if (expectedCapability && observedReqId === reqId && observedCap !== expectedCapability) {
+    return {
+      ok: false,
+      reason: `requirement_capability_mismatch:${reqId}:${observedCap}!=${expectedCapability}`,
+    };
+  }
+  return {
+    ok: true,
+    row,
+    observedRequirementId: observedReqId,
+    observedCapability: observedCap,
+    observedScope,
+    observedVerdict,
+    observedTier,
+  };
+}
+
 export async function runSwb5127(opts = {}) {
   const renderTest = runMoonTest("hoskinson/jenevelle/v5_render", "js");
   const browserTest = runMoonTest("hoskinson/jenevelle/v5_browser", "js");
@@ -623,10 +806,15 @@ export async function runSwb5127(opts = {}) {
       path.join(INTEGRATION_ROOT, "receipts/jenevelle-v5"),
   );
   const candidateTree = opts.expectedTree || process.env.JENEVELLE_EXPECTED_TREE || git.tree;
+  const reqLedgerPath = path.join(INTEGRATION_ROOT, "openspec/changes/jenevelle-v5/requirements.json");
   const marsPath = path.join(INTEGRATION_ROOT, "openspec/changes/jenevelle-v5/obligations_v5.mars");
+  const { requiredIds, capabilityByReq } = loadRequirementsLedger(reqLedgerPath);
   const ledgerScopes = parseObligationsMarsScopes(marsPath);
 
   const violations = [];
+  if (requiredIds.length !== 62) {
+    violations.push(`requirements.json parsed ${requiredIds.length} requirements (expected 62)`);
+  }
   if (ledgerScopes.size < 94) {
     violations.push(`obligations_v5.mars parsed ${ledgerScopes.size} requirements (< 94 expected)`);
   }
@@ -649,104 +837,251 @@ export async function runSwb5127(opts = {}) {
   } else {
     manifestSha = sha256File(manifestPath);
     const parsedManifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const allowedSchemas = new Set([
+      "jenevelle-v5-release-evidence-manifest/1",
+      "jenevelle-v5-release-evidence-manifest/2",
+    ]);
     if (
-      parsedManifest.schema !== "jenevelle-v5-release-evidence-manifest/1" ||
+      !allowedSchemas.has(parsedManifest.schema) ||
       !Array.isArray(parsedManifest.entries) ||
       parsedManifest.entries.length === 0
     ) {
       violations.push(`invalid or empty release evidence manifest at ${manifestPath}`);
+    } else if (parsedManifest.working_tree_dirty === true) {
+      violations.push(`dirty manifest forbidden: ${manifestPath}`);
     } else {
       manifestEntries = parsedManifest.entries;
     }
   }
 
+  // Cache rehashed bytes & parsed JSON per physical receipt file on disk
+  const receiptCache = new Map();
+  const loadAndRehashReceipt = (diskPath) => {
+    if (receiptCache.has(diskPath)) return receiptCache.get(diskPath);
+    const sha = sha256File(diskPath);
+    const json = JSON.parse(fs.readFileSync(diskPath, "utf8"));
+    const tree = String(json.candidate_tree || json.git_tree || json.tree || json.git?.tree || "");
+    const rec = { diskPath, sha256: sha, json, tree };
+    receiptCache.set(diskPath, rec);
+    return rec;
+  };
+
   const verifiedItems = [];
   const receiptAuditRows = [];
   let firstRealReceiptAbs = null;
+  let sweepReceiptCacheEntry = null;
 
   for (const entry of manifestEntries) {
     const reqId = String(entry.requirement_id || "");
     const ledgerExpectedScope = ledgerScopes.get(reqId);
-    if (!ledgerExpectedScope) {
-      violations.push(`requirement ${reqId} not found in obligations_v5.mars`);
+    const expectedCap = capabilityByReq.get(reqId) || "";
+    if (!ledgerExpectedScope || !expectedCap) {
+      violations.push(`requirement ${reqId} not found in requirements.json / obligations_v5.mars`);
       continue;
     }
-    const diskPath = resolveReceiptFilePath(receiptsDir, entry.receipt_path);
+    // Independent canonical receipt path derived strictly from ledger (NEVER from manifest!)
+    const canonicalExpectedPath = computeCanonicalExpectedReceiptPath(reqId, receiptsDir);
+    const observedPath = String(entry.receipt_path || "");
+    const diskPath = resolveReceiptFilePath(receiptsDir, observedPath);
     if (!diskPath || !fs.existsSync(diskPath)) {
-      violations.push(`missing or unsafe receipt file for ${reqId}: ${entry.receipt_path}`);
+      violations.push(`missing or unsafe receipt file for ${reqId}: ${observedPath}`);
       continue;
     }
     if (!firstRealReceiptAbs) firstRealReceiptAbs = diskPath;
 
-    // Rehash actual candidate receipt file bytes directly on disk (`V5-R1-C01`)
-    const rehashedSha = sha256File(diskPath);
-    const receiptJson = JSON.parse(fs.readFileSync(diskPath, "utf8"));
-    const actualReceiptTree = String(receiptJson.git_tree || receiptJson.tree || receiptJson.git?.tree || "");
-    const actualObservedVerdict = String(
-      receiptJson.verdict || receiptJson.overall_verdict || entry.observed_verdict || "",
-    );
-    const actualObservedTier = String(receiptJson.evidence_tier || entry.observed_tier || "");
+    // Independently rehash raw receipt bytes on disk and parse individual requirement row (`V5-R2-C01`)
+    const cached = loadAndRehashReceipt(diskPath);
+    if (Array.isArray(cached.json.results) && !sweepReceiptCacheEntry) {
+      sweepReceiptCacheEntry = cached;
+    }
+    const extracted = extractRequirementRecordFromReceipt(cached.json, reqId, expectedCap);
+    if (!extracted.ok) {
+      violations.push(`requirement-level extraction failed for ${reqId} in ${observedPath}: ${extracted.reason}`);
+      continue;
+    }
+
+    // For SWB5-081..088 and SWB5-101..106, verify backing detached hardware/cloud receipt bytes & tree!
+    const canonicalBackingPath = computeCanonicalBackingReceiptPath(reqId, expectedCap, receiptsDir);
+    let backingVerified = true;
+    let backingRehash = null;
+    if (canonicalBackingPath) {
+      const rowBackingPath = String(extracted.row.backing_receipt_path || "");
+      const rowBackingSha = String(extracted.row.backing_receipt_sha256 || "");
+      const backingDisk = resolveReceiptFilePath(receiptsDir, rowBackingPath);
+      if (rowBackingPath !== canonicalBackingPath || !backingDisk || !fs.existsSync(backingDisk)) {
+        backingVerified = false;
+        violations.push(
+          `backing receipt path mismatch or missing for ${reqId}: expected ${canonicalBackingPath}, got ${rowBackingPath}`,
+        );
+      } else {
+        const bCached = loadAndRehashReceipt(backingDisk);
+        backingRehash = bCached.sha256;
+        const bDirty = bCached.json.working_tree_dirty === true;
+        const bTreeOk = bCached.tree === candidateTree;
+        const bShaOk = rowBackingSha === bCached.sha256;
+        const bNativeVerdictOk =
+          expectedCap !== "native-webgpu-hardware-pipeline" || bCached.json.verdict === "passed";
+        if (bDirty || !bTreeOk || !bShaOk || !bNativeVerdictOk) {
+          backingVerified = false;
+          violations.push(
+            `backing receipt verification failed for ${reqId} (${rowBackingPath}): treeOk=${bTreeOk} shaOk=${bShaOk} dirty=${bDirty} nativeVerdictOk=${bNativeVerdictOk}`,
+          );
+        }
+      }
+    }
 
     const item = {
       requirement_id: reqId,
-      receipt_tree: actualReceiptTree,
+      observed_requirement_id: extracted.observedRequirementId,
+      receipt_tree: cached.tree,
       expected_scope: ledgerExpectedScope,
-      observed_scope: String(entry.observed_scope || ""),
-      observed_verdict: actualObservedVerdict,
+      observed_scope: extracted.observedScope,
+      observed_verdict: extracted.observedVerdict,
       claimed_verdict: String(entry.claimed_verdict || ""),
-      observed_tier: actualObservedTier,
+      observed_tier: extracted.observedTier,
       claimed_tier: String(entry.claimed_tier || ""),
-      expected_receipt_path: String(entry.expected_receipt_path || ""),
-      receipt_path: String(entry.receipt_path || ""),
+      expected_receipt_path: canonicalExpectedPath,
+      receipt_path: observedPath,
       declared_receipt_sha256: String(entry.declared_receipt_sha256 || ""),
-      rehashed_receipt_sha256: rehashedSha,
+      rehashed_receipt_sha256: cached.sha256,
     };
     verifiedItems.push(item);
     receiptAuditRows.push({
       requirement_id: reqId,
-      receipt_path: item.receipt_path,
+      observed_requirement_id: item.observed_requirement_id,
+      expected_receipt_path_canonical: canonicalExpectedPath,
+      receipt_path: observedPath,
       expected_scope_from_mars: ledgerExpectedScope,
-      observed_scope: item.observed_scope,
-      receipt_tree: actualReceiptTree,
+      observed_scope_from_receipt_row: extracted.observedScope,
+      observed_verdict_from_receipt_row: extracted.observedVerdict,
+      receipt_tree: cached.tree,
       declared_receipt_sha256: item.declared_receipt_sha256,
-      rehashed_receipt_sha256: rehashedSha,
-      digest_matched: item.declared_receipt_sha256 === rehashedSha,
+      rehashed_receipt_sha256: cached.sha256,
+      digest_matched: item.declared_receipt_sha256 === cached.sha256,
+      backing_receipt_path: canonicalBackingPath,
+      backing_receipt_sha256: backingRehash,
+      backing_receipt_verified: backingVerified,
     });
   }
 
-  // Execute the REAL compiled MoonBit `assemble_verified_release_evidence` over the rehashed candidate manifest!
+  // Execute the REAL compiled MoonBit `assemble_verified_release_evidence` over ALL 62 required ledger IDs!
   const assembledResult =
     verifiedItems.length > 0 && violations.length === 0
       ? JSON.parse(
-          bridgeMod.v5_assemble_release_evidence_json(candidateTree, JSON.stringify(verifiedItems)),
+          bridgeMod.v5_assemble_release_evidence_json(
+            candidateTree,
+            JSON.stringify(requiredIds),
+            JSON.stringify(verifiedItems),
+          ),
         )
       : { ok: false, reason: violations[0] || "no_verified_items" };
 
   if (
     assembledResult.ok !== true ||
-    assembledResult.admitted_count !== verifiedItems.length ||
+    assembledResult.admitted_count !== requiredIds.length ||
+    assembledResult.required_count !== requiredIds.length ||
     assembledResult.candidate_tree !== candidateTree
   ) {
-    violations.push(`compiled assemble_verified_release_evidence rejected candidate manifest: ${JSON.stringify(assembledResult)}`);
+    violations.push(
+      `compiled assemble_verified_release_evidence rejected candidate manifest: ${JSON.stringify(assembledResult)}`,
+    );
   }
 
-  // Real compiled-MoonBit negative controls (including real on-disk byte tamper rehashed in scratch!)
-  const baseNcItem =
-    verifiedItems[0] || {
-      requirement_id: "SWB5-127",
-      receipt_tree: candidateTree,
-      expected_scope: ledgerScopes.get("SWB5-127") || "implementation",
-      observed_scope: "implementation",
-      observed_verdict: "passed",
-      claimed_verdict: "passed",
-      observed_tier: "L0",
-      claimed_tier: "L0",
-      expected_receipt_path: "receipts/jenevelle-v5/n10/wave3-receipt.json",
-      receipt_path: "receipts/jenevelle-v5/n10/wave3-receipt.json",
-      declared_receipt_sha256: "a".repeat(64),
-      rehashed_receipt_sha256: "a".repeat(64),
-    };
+  // Build exact-tree single-item and full-62 negative control baselines
+  const ncBaseList =
+    assembledResult.ok === true && verifiedItems.length === requiredIds.length
+      ? verifiedItems
+      : requiredIds.map((rid) => ({
+          requirement_id: rid,
+          observed_requirement_id: rid,
+          receipt_tree: candidateTree,
+          expected_scope: ledgerScopes.get(rid) || "implementation",
+          observed_scope: "implementation",
+          observed_verdict: "passed",
+          claimed_verdict: "passed",
+          observed_tier: "L0",
+          claimed_tier: "L0",
+          expected_receipt_path: computeCanonicalExpectedReceiptPath(rid, receiptsDir),
+          receipt_path: computeCanonicalExpectedReceiptPath(rid, receiptsDir),
+          declared_receipt_sha256: "a".repeat(64),
+          rehashed_receipt_sha256: "a".repeat(64),
+        }));
+  const baseSingle = ncBaseList[0];
+  const singleReqJson = JSON.stringify([baseSingle.requirement_id]);
+  const allReqJson = JSON.stringify(requiredIds);
 
+  // NC-1: Duplicate requirement_id (62 items with SWB5-001 duplicated) -> duplicate_requirement_id
+  const dupBatch = [ncBaseList[0], ncBaseList[0], ...ncBaseList.slice(2)];
+  const ncDupRes = JSON.parse(
+    bridgeMod.v5_assemble_release_evidence_json(candidateTree, allReqJson, JSON.stringify(dupBatch)),
+  );
+  // NC-2: Missing ledger requirement (61 of 62 items) -> missing_ledger_requirement
+  const missingBatch = ncBaseList.slice(0, ncBaseList.length - 1);
+  const ncMissingRes = JSON.parse(
+    bridgeMod.v5_assemble_release_evidence_json(candidateTree, allReqJson, JSON.stringify(missingBatch)),
+  );
+  // NC-3: Unexpected / extra requirement ID not in ledger -> unexpected_requirement_id
+  const ncUnexpectedRes = JSON.parse(
+    bridgeMod.v5_assemble_release_evidence_json(
+      candidateTree,
+      singleReqJson,
+      JSON.stringify([baseSingle, { ...baseSingle, requirement_id: "SWB5-999", observed_requirement_id: "SWB5-999" }]),
+    ),
+  );
+  // NC-4: Individual requirement row verdict flipped to `failed` INSIDE parsed sweep while top-level verdict stays `passed`!
+  const fakeSweepDoc = sweepReceiptCacheEntry
+    ? JSON.parse(JSON.stringify(sweepReceiptCacheEntry.json))
+    : {
+        verdict: "passed",
+        working_tree_dirty: false,
+        results: [
+          {
+            requirement_id: "SWB5-001",
+            capability: "pbr-materials-and-extensions",
+            scope: "implementation",
+            verdict: "passed",
+            evidence_tier: "L0",
+          },
+        ],
+      };
+  fakeSweepDoc.verdict = "passed";
+  const row001 = fakeSweepDoc.results.find((r) => r.requirement_id === "SWB5-001");
+  if (row001) row001.verdict = "failed";
+  const ncFlipExtracted = extractRequirementRecordFromReceipt(
+    fakeSweepDoc,
+    "SWB5-001",
+    "pbr-materials-and-extensions",
+  );
+  const item001 = ncBaseList.find((x) => x.requirement_id === "SWB5-001") || baseSingle;
+  const ncRowFlipRes = ncFlipExtracted.ok
+    ? JSON.parse(
+        bridgeMod.v5_assemble_release_evidence_json(
+          candidateTree,
+          JSON.stringify(["SWB5-001"]),
+          JSON.stringify([
+            {
+              ...item001,
+              observed_requirement_id: ncFlipExtracted.observedRequirementId,
+              observed_scope: ncFlipExtracted.observedScope,
+              observed_verdict: ncFlipExtracted.observedVerdict,
+              claimed_verdict: "passed",
+            },
+          ]),
+        ),
+      )
+    : { ok: false, reason: "extraction_failed" };
+
+  // NC-5: Substituted requirement row (`SWB5-001` row supplied under `SWB5-002`) -> requirement_id_mismatch
+  const item002 = ncBaseList.find((x) => x.requirement_id === "SWB5-002") || baseSingle;
+  const ncSubRowRes = JSON.parse(
+    bridgeMod.v5_assemble_release_evidence_json(
+      candidateTree,
+      JSON.stringify(["SWB5-002"]),
+      JSON.stringify([{ ...item002, observed_requirement_id: "SWB5-001" }]),
+    ),
+  );
+
+  // NC-6: On-disk tampered receipt bytes rehashed -> receipt_digest_mismatch
   let tamperedRehash = "b".repeat(64);
   if (firstRealReceiptAbs && fs.existsSync(firstRealReceiptAbs)) {
     const tamperDir = `/home/charl/.cache/ai-scratch/v5-swb5-127-nc-${process.pid}`;
@@ -760,65 +1095,53 @@ export async function runSwb5127(opts = {}) {
       fs.rmSync(tamperDir, { recursive: true, force: true });
     }
   }
-
   const ncTamperRes = JSON.parse(
     bridgeMod.v5_assemble_release_evidence_json(
       candidateTree,
-      JSON.stringify([{ ...baseNcItem, rehashed_receipt_sha256: tamperedRehash }]),
+      singleReqJson,
+      JSON.stringify([{ ...baseSingle, rehashed_receipt_sha256: tamperedRehash }]),
     ),
   );
+  // NC-7: Unmapped/wrong observed receipt path vs independent canonical path -> receipt_path_mismatch
   const ncPathRes = JSON.parse(
     bridgeMod.v5_assemble_release_evidence_json(
       candidateTree,
-      JSON.stringify([
-        {
-          ...baseNcItem,
-          receipt_path: "receipts/jenevelle-v5/n10/wrong-receipt.json",
-        },
-      ]),
+      singleReqJson,
+      JSON.stringify([{ ...baseSingle, receipt_path: "unmapped-wrong-receipt.json" }]),
     ),
   );
+  // NC-8: Model scope closing implementation requirement -> scope_mismatch
   const ncScopeRes = JSON.parse(
     bridgeMod.v5_assemble_release_evidence_json(
       candidateTree,
-      JSON.stringify([
-        {
-          ...baseNcItem,
-          expected_scope: ledgerScopes.get("SWB5-127") || "implementation",
-          observed_scope: "model",
-        },
-      ]),
+      singleReqJson,
+      JSON.stringify([{ ...baseSingle, expected_scope: "implementation", observed_scope: "model" }]),
     ),
   );
+  // NC-9: Tree mismatch -> tree_mismatch_or_invalid
   const ncTreeRes = JSON.parse(
     bridgeMod.v5_assemble_release_evidence_json(
       candidateTree,
-      JSON.stringify([
-        {
-          ...baseNcItem,
-          receipt_tree: "0".repeat(40),
-        },
-      ]),
+      singleReqJson,
+      JSON.stringify([{ ...baseSingle, receipt_tree: "0".repeat(40) }]),
     ),
   );
+  // NC-10: Verdict inflation unknown -> passed -> verdict_inflation_or_mismatch
   const ncInflateRes = JSON.parse(
     bridgeMod.v5_assemble_release_evidence_json(
       candidateTree,
-      JSON.stringify([
-        {
-          ...baseNcItem,
-          observed_verdict: "unknown",
-          claimed_verdict: "passed",
-        },
-      ]),
+      singleReqJson,
+      JSON.stringify([{ ...baseSingle, observed_verdict: "unknown", claimed_verdict: "passed" }]),
     ),
   );
+  // NC-11: Bounded proved@L1 & tier upgrade L0->L2
   const ncBoundedProvedRes = JSON.parse(
     bridgeMod.v5_assemble_release_evidence_json(
       candidateTree,
+      singleReqJson,
       JSON.stringify([
         {
-          ...baseNcItem,
+          ...baseSingle,
           observed_verdict: "proved",
           claimed_verdict: "proved",
           observed_tier: "L1",
@@ -830,39 +1153,33 @@ export async function runSwb5127(opts = {}) {
   const ncTierUpgradeRes = JSON.parse(
     bridgeMod.v5_assemble_release_evidence_json(
       candidateTree,
-      JSON.stringify([
-        {
-          ...baseNcItem,
-          observed_tier: "L0",
-          claimed_tier: "L2",
-        },
-      ]),
+      singleReqJson,
+      JSON.stringify([{ ...baseSingle, observed_tier: "L0", claimed_tier: "L2" }]),
     ),
   );
 
-  const ncTamperedReceiptRejected = ncTamperRes.ok === false && ncTamperRes.reason === "receipt_digest_mismatch";
-  const ncPathMismatchRejected = ncPathRes.ok === false && ncPathRes.reason === "receipt_path_mismatch";
-  const ncModelClosingImpl = ncScopeRes.ok === false && ncScopeRes.reason === "scope_mismatch";
-  const ncTreeMismatchRejected = ncTreeRes.ok === false && ncTreeRes.reason === "tree_mismatch_or_invalid";
-  const ncHardwareUnknownToPassed =
-    ncInflateRes.ok === false && ncInflateRes.reason === "verdict_inflation_or_mismatch";
-  const ncBoundedToProved =
-    ncBoundedProvedRes.ok === false && ncBoundedProvedRes.reason === "proved_below_l2_forbidden";
-  const ncTierUpgradeRejected =
-    ncTierUpgradeRes.ok === false && ncTierUpgradeRes.reason === "evidence_tier_upgrade_forbidden";
+  const negativeControls = {
+    duplicate_requirement_id_rejected: ncDupRes.ok === false && ncDupRes.reason === "duplicate_requirement_id",
+    missing_ledger_requirement_rejected: ncMissingRes.ok === false && ncMissingRes.reason === "missing_ledger_requirement",
+    unexpected_requirement_id_rejected: ncUnexpectedRes.ok === false && ncUnexpectedRes.reason === "unexpected_requirement_id",
+    individual_row_verdict_flip_rejected:
+      ncRowFlipRes.ok === false && ncRowFlipRes.reason === "verdict_inflation_or_mismatch",
+    substituted_requirement_row_rejected:
+      ncSubRowRes.ok === false && ncSubRowRes.reason === "requirement_id_mismatch",
+    tampered_receipt_bytes_rejected: ncTamperRes.ok === false && ncTamperRes.reason === "receipt_digest_mismatch",
+    receipt_path_mismatch_rejected: ncPathRes.ok === false && ncPathRes.reason === "receipt_path_mismatch",
+    model_scope_closing_implementation_rejected: ncScopeRes.ok === false && ncScopeRes.reason === "scope_mismatch",
+    tree_mismatch_rejected: ncTreeRes.ok === false && ncTreeRes.reason === "tree_mismatch_or_invalid",
+    hardware_unknown_promoted_to_passed_rejected:
+      ncInflateRes.ok === false && ncInflateRes.reason === "verdict_inflation_or_mismatch",
+    bounded_promoted_to_proved_rejected:
+      ncBoundedProvedRes.ok === false && ncBoundedProvedRes.reason === "proved_below_l2_forbidden",
+    tier_upgrade_rejected:
+      ncTierUpgradeRes.ok === false && ncTierUpgradeRes.reason === "evidence_tier_upgrade_forbidden",
+  };
 
-  if (
-    !(
-      ncTamperedReceiptRejected &&
-      ncPathMismatchRejected &&
-      ncModelClosingImpl &&
-      ncTreeMismatchRejected &&
-      ncHardwareUnknownToPassed &&
-      ncBoundedToProved &&
-      ncTierUpgradeRejected
-    )
-  ) {
-    violations.push("one or more compiled-MoonBit negative controls failed");
+  if (!Object.values(negativeControls).every(Boolean)) {
+    violations.push(`one or more compiled-MoonBit negative controls failed: ${JSON.stringify(negativeControls)}`);
   }
 
   // Read live N09-C MARS status verbatim (NEVER hand-write computed status per WD-SF-015)
@@ -914,6 +1231,7 @@ export async function runSwb5127(opts = {}) {
     receipts_dir: receiptsDir,
     manifest_path: manifestPath,
     manifest_sha256: manifestSha,
+    requirements_ledger_count: requiredIds.length,
     obligations_mars_parsed_count: ledgerScopes.size,
     compiled_bridge_sha256: bridgeMeta.sha256,
     compiled_assembler_result: assembledResult,
@@ -925,13 +1243,7 @@ export async function runSwb5127(opts = {}) {
     },
     mars_status_wave3_observed: marsStatusSummary,
     negative_controls: {
-      tampered_receipt_bytes_rejected: ncTamperedReceiptRejected,
-      receipt_path_mismatch_rejected: ncPathMismatchRejected,
-      model_scope_closing_implementation_rejected: ncModelClosingImpl,
-      tree_mismatch_rejected: ncTreeMismatchRejected,
-      hardware_unknown_promoted_to_passed_rejected: ncHardwareUnknownToPassed,
-      bounded_promoted_to_proved_rejected: ncBoundedToProved,
-      tier_upgrade_rejected: ncTierUpgradeRejected,
+      ...negativeControls,
       release_ready_honest_with_open_blockers: ncReleaseReadyInflation,
     },
     violations,

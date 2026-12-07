@@ -45,7 +45,7 @@ pub fn assemble_release_evidence(String, Array[ReceiptAttachmentRequest]) -> Res
 
 pub fn assemble_v5_candidate_frame(FrameInput, CandidateBackendTarget, String?, Array[@v5_lighting.LightEntry], Array[PrimitiveCoverageRequest], Int32, runtime_obs? : RuntimeExecutionObservation) -> Result[AssembledV5Candidate, String]
 
-pub fn assemble_verified_release_evidence(String, Array[VerifiedReceiptAttachment]) -> Result[Array[AdmittedEvidenceRecord], EvidenceGateError]
+pub fn assemble_verified_release_evidence(String, Array[String], Array[VerifiedReceiptAttachment]) -> Result[Array[AdmittedEvidenceRecord], EvidenceGateError]
 
 pub fn can_claim_evidence_tier(EvidenceTier, EvidenceTier) -> Bool
 
@@ -191,6 +191,10 @@ pub(all) enum EvidenceGateError {
   EmptyRequirementId
   EmptyReceiptPath
   InvalidReceiptSha256(String)
+  RequirementIdMismatch(expected~ : String, actual~ : String)
+  DuplicateRequirementId(String)
+  MissingLedgerRequirement(String)
+  UnexpectedRequirementId(String)
   ReceiptPathMismatch(expected~ : String, actual~ : String)
   ReceiptDigestMismatch(expected~ : String, actual~ : String)
   KernelAttachmentRefused(requirement_id~ : String, reason~ : String)
@@ -394,6 +398,7 @@ pub(all) struct ValidatedBufferDescriptor {
 #derive(Eq, @debug.Debug)
 pub(all) struct VerifiedReceiptAttachment {
   request : ReceiptAttachmentRequest
+  observed_requirement_id : String
   expected_receipt_path : String
   rehashed_receipt_sha256 : String
 }

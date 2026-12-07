@@ -83,6 +83,7 @@ pub(all) struct ReceiptAttachmentRequest {
 #derive(Eq, Debug)
 pub(all) struct VerifiedReceiptAttachment {
   request : ReceiptAttachmentRequest
+  observed_requirement_id : String
   expected_receipt_path : String
   rehashed_receipt_sha256 : String
 }
@@ -105,6 +106,10 @@ pub(all) enum EvidenceGateError {
   EmptyRequirementId
   EmptyReceiptPath
   InvalidReceiptSha256(String)
+  RequirementIdMismatch(expected~ : String, actual~ : String)
+  DuplicateRequirementId(String)
+  MissingLedgerRequirement(String)
+  UnexpectedRequirementId(String)
   ReceiptPathMismatch(expected~ : String, actual~ : String)
   ReceiptDigestMismatch(expected~ : String, actual~ : String)
   KernelAttachmentRefused(requirement_id~ : String, reason~ : String)
@@ -203,12 +208,26 @@ pub fn admit_evidence_receipt(
 }
 
 ///|
-/// Byte-bound `SWB5-127` / `V5-R1-C01` admission gate: requires exact receipt
-/// path agreement and independently rehashed receipt-file SHA-256 agreement
-/// BEFORE admitting via `@v5_proofs.can_attach_evidence`.
+/// Byte-bound, requirement-level `SWB5-127` / `V5-R2-C01` admission gate:
+/// requires exact requirement ID agreement between ledger and parsed receipt
+/// row, exact canonical receipt path agreement, and independently rehashed
+/// receipt-file SHA-256 agreement BEFORE admitting via
+/// `@v5_proofs.can_attach_evidence`.
 pub fn admit_verified_evidence_receipt(
   item : VerifiedReceiptAttachment,
 ) -> Result[AdmittedEvidenceRecord, EvidenceGateError] {
+  if item.request.requirement_id.length() == 0 ||
+    item.observed_requirement_id.length() == 0 {
+    return Err(EmptyRequirementId)
+  }
+  if item.observed_requirement_id != item.request.requirement_id {
+    return Err(
+      RequirementIdMismatch(
+        expected=item.request.requirement_id,
+        actual=item.observed_requirement_id,
+      ),
+    )
+  }
   if item.expected_receipt_path.length() == 0 ||
     path_has_traversal(item.expected_receipt_path) {
     return Err(EmptyReceiptPath)
@@ -257,20 +276,47 @@ pub fn assemble_release_evidence(
 }
 
 ///|
-/// Assembles a candidate tree's byte-verified release evidence ledger
-/// (`V5-R1-C01`), verifying every item's receipt path, independently rehashed
-/// file SHA-256, candidate tree, ledger-derived expected scope vs observed
+/// Assembles a candidate tree's complete, unique, requirement-level,
+/// byte-verified release evidence ledger (`V5-R1-C01` / `V5-R2-C01`):
+/// enforces zero duplicate requirement IDs, zero missing ledger requirements,
+/// zero unexpected requirement IDs, exact per-row requirement ID match,
+/// canonical receipt path match, independently rehashed SHA-256 match,
+/// candidate tree match, ledger-derived expected scope vs parsed observed
 /// scope, exact 10-value verdict, and non-upgraded L0-L3 tier.
 pub fn assemble_verified_release_evidence(
   candidate_tree : String,
+  required_requirement_ids : Array[String],
   items : Array[VerifiedReceiptAttachment],
 ) -> Result[Array[AdmittedEvidenceRecord], EvidenceGateError] {
-  if items.length() == 0 {
+  if required_requirement_ids.length() == 0 || items.length() == 0 {
     return Err(EmptyRequirementId)
   }
+  let required_set : Map[String, Bool] = Map([])
+  for i = 0; i < required_requirement_ids.length(); i = i + 1 {
+    let rid = required_requirement_ids[i]
+    if rid.length() == 0 {
+      return Err(EmptyRequirementId)
+    }
+    if required_set.contains(rid) {
+      return Err(DuplicateRequirementId(rid))
+    }
+    required_set.set(rid, true)
+  }
+  let seen : Map[String, Bool] = Map([])
   let out : Array[AdmittedEvidenceRecord] = []
   for i = 0; i < items.length(); i = i + 1 {
     let item = items[i]
+    let rid = item.request.requirement_id
+    if rid.length() == 0 {
+      return Err(EmptyRequirementId)
+    }
+    if !required_set.contains(rid) {
+      return Err(UnexpectedRequirementId(rid))
+    }
+    if seen.contains(rid) {
+      return Err(DuplicateRequirementId(rid))
+    }
+    seen.set(rid, true)
     let bound : VerifiedReceiptAttachment = {
       ..item,
       request: { ..item.request, candidate_tree, },
@@ -279,6 +325,15 @@ pub fn assemble_verified_release_evidence(
       Err(e) => return Err(e)
       Ok(rec) => out.push(rec)
     }
+  }
+  for i = 0; i < required_requirement_ids.length(); i = i + 1 {
+    let rid = required_requirement_ids[i]
+    if !seen.contains(rid) {
+      return Err(MissingLedgerRequirement(rid))
+    }
+  }
+  if out.length() != required_requirement_ids.length() {
+    return Err(MissingLedgerRequirement("admitted_count_mismatch"))
   }
   Ok(out)
 }

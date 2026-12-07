@@ -1,1 +1,1 @@
-import{boot}from"./v5-shell-core.mjs";boot("app_fast","e40c1e485a1ebec1ba6b5fcde3e7568d1f34bce3874305de5b3d677651415640",1);
+import{boot}from"./v5-shell-core.mjs";boot("app_fast","0d8e39f7e64b3a61804d26bdd08c1f291694a8562646a526bbc05d495e6b325c",1);
