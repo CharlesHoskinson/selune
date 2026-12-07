@@ -448,6 +448,7 @@ export function discoverNativeHardwareSession(opts = {}) {
       evidence_tier: "L0",
       evidence_class: "unknown",
       verdict: assertExactVerdict("unknown"),
+      hardware_credit_claimed: false,
       eligible_native_session: false,
       reason: "no_eligible_native_gpu_cdp_session_configured",
       owner_profile_touched: false,
@@ -465,6 +466,7 @@ export function discoverNativeHardwareSession(opts = {}) {
       evidence_tier: "L0",
       evidence_class: "unknown",
       verdict: assertExactVerdict("unknown"),
+      hardware_credit_claimed: false,
       eligible_native_session: false,
       reason: `cdp_url_rejected:${urlCheck.error}`,
       owner_profile_touched: false,
@@ -480,6 +482,7 @@ export function discoverNativeHardwareSession(opts = {}) {
     evidence_tier: "L0",
     evidence_class: "unknown",
     verdict: assertExactVerdict("unknown"),
+    hardware_credit_claimed: false,
     eligible_native_session: true,
     cdp_endpoint_validated: true,
     reason: "live_execution_deferred_to_wave3_n07_c",
@@ -899,6 +902,8 @@ export async function runOfflineSelfTest() {
       posDefaultBridge.ok === true &&
         posDefaultBridge.detached_receipt === true &&
         posDefaultBridge.working_tree_dirty === false &&
+        posDefaultBridge.evidence_class === "hardware_webgpu" &&
+        posDefaultBridge.hardware_credit_claimed === true &&
         posDefaultBridge.bridge_bytes_verified === true &&
         posDefaultBridge.live_bridge_sha256 === defaultBridgeSha,
       `positive detached receipt with default bridge failed: ${JSON.stringify(posDefaultBridge.failures)}`,
@@ -915,6 +920,8 @@ export async function runOfflineSelfTest() {
       posDet.ok === true &&
         posDet.detached_receipt === true &&
         posDet.working_tree_dirty === false &&
+        posDet.evidence_class === "hardware_webgpu" &&
+        posDet.hardware_credit_claimed === true &&
         posDet.bridge_bytes_verified === true,
       `positive detached receipt failed: ${JSON.stringify(posDet.failures)}`,
     );
@@ -1076,6 +1083,9 @@ export async function runOfflineSelfTest() {
         negLiveUntracked.verdict === "failed" &&
         negLiveUntracked.exit_code === 1 &&
         negLiveUntracked.working_tree_dirty === true &&
+        negLiveUntracked.hardware_credit_claimed === false &&
+        negLiveUntracked.evidence_class === "unknown" &&
+        negLiveUntracked.error === "live_git_working_tree_dirty_forbidden" &&
         negLiveUntracked.failures.some((f) => f.startsWith("live_checkout_dirty:")),
       `dirty checkout with untracked file under status.showUntrackedFiles=no must fail: ${JSON.stringify(negLiveUntracked.failures)}`,
     );
@@ -1092,6 +1102,9 @@ export async function runOfflineSelfTest() {
         negLiveModified.verdict === "failed" &&
         negLiveModified.exit_code === 1 &&
         negLiveModified.working_tree_dirty === true &&
+        negLiveModified.hardware_credit_claimed === false &&
+        negLiveModified.evidence_class === "unknown" &&
+        negLiveModified.error === "live_git_working_tree_dirty_forbidden" &&
         negLiveModified.failures.some((f) => f.startsWith("live_checkout_dirty:")),
       `dirty checkout with modified tracked file must fail: ${JSON.stringify(negLiveModified.failures)}`,
     );
@@ -1759,8 +1772,15 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
       detached_receipt: isDetachedReceipt,
       evidence_tier: "L0",
       verdict: overallVerdict,
-      evidence_class: midnightClass.evidence_class,
-      hardware_verdict: midnightClass.hardware_verdict,
+      evidence_class: workingTreeDirty ? "unknown" : midnightClass.evidence_class,
+      hardware_verdict: workingTreeDirty
+        ? assertExactVerdict("failed")
+        : midnightClass.hardware_verdict,
+      hardware_credit_claimed: Boolean(
+        overallVerdict === "passed" &&
+          midnightClass.evidence_class === "hardware_webgpu" &&
+          !workingTreeDirty,
+      ),
       host: "windows-11-native-brave-via-wsl2-cdp",
       browser_executable: WINDOWS_BRAVE_EXE_WIN,
       browser_version: String(versionInfo.Browser || ""),
@@ -1879,18 +1899,43 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
   const assert = (cond, msg) => {
     if (!cond) failures.push(msg);
   };
+  const repoRoot = path.resolve(opts.repoRoot || INTEGRATION_ROOT);
+  const git = getStrictGitTreeInfo(repoRoot);
   if (isBlank(receiptPath) || !fs.existsSync(receiptPath)) {
+    if (git.dirty) {
+      return {
+        ok: false,
+        verdict: assertExactVerdict("failed"),
+        exit_code: 1,
+        candidate_commit: git.commit,
+        candidate_tree: git.tree,
+        git_tree: git.tree,
+        working_tree_dirty: true,
+        error: "live_git_working_tree_dirty_forbidden",
+        dirty_entries: git.porcelain.split("\n").filter(Boolean),
+        evidence_class: "unknown",
+        hardware_credit_claimed: false,
+        failures: [
+          `live_checkout_dirty: live_git_working_tree_dirty_forbidden (${git.porcelain.split("\n")[0] || "dirty"})`,
+          `missing_receipt:${receiptPath || "(unset)"}`,
+        ],
+      };
+    }
     return {
       ok: false,
-      verdict: "unknown",
+      verdict: assertExactVerdict("unknown"),
       exit_code: 69,
+      candidate_commit: git.commit,
+      candidate_tree: git.tree,
+      git_tree: git.tree,
+      working_tree_dirty: false,
+      evidence_class: "unknown",
+      hardware_credit_claimed: false,
       failures: [`missing_receipt:${receiptPath || "(unset)"}`],
     };
   }
   const resolvedReceipt = path.resolve(receiptPath);
   const r = JSON.parse(fs.readFileSync(resolvedReceipt, "utf8"));
-  const repoRoot = path.resolve(opts.repoRoot || INTEGRATION_ROOT);
-  const git = getStrictGitTreeInfo(repoRoot);
 
   const receiptTree = r.candidate_tree || r.git_tree || "";
   const receiptCommit = r.candidate_commit || r.git_head || "";
@@ -2072,10 +2117,20 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     assert(false, "missing verbatim_adapter_observation or host_graphics_record");
   }
 
+  const ok = failures.length === 0;
+  const verdict = assertExactVerdict(ok ? "passed" : "failed");
+  const hardwareCreditClaimed = Boolean(
+    ok &&
+      verdict === "passed" &&
+      r.evidence_class === "hardware_webgpu" &&
+      !git.dirty,
+  );
+  const effectiveEvidenceClass = hardwareCreditClaimed ? "hardware_webgpu" : "unknown";
+
   return {
-    ok: failures.length === 0,
-    verdict: assertExactVerdict(failures.length === 0 ? "passed" : "failed"),
-    exit_code: failures.length === 0 ? 0 : 1,
+    ok,
+    verdict,
+    exit_code: ok ? 0 : 1,
     receipt_path: resolvedReceipt,
     detached_receipt: !resolvedReceipt.startsWith(`${repoRoot}${path.sep}`),
     candidate_commit: git.commit,
@@ -2087,8 +2142,12 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
           error: "live_git_working_tree_dirty_forbidden",
           dirty_entries: git.porcelain.split("\n").filter(Boolean),
         }
-      : {}),
-    evidence_class: r.evidence_class,
+      : !ok
+        ? { error: "native_receipt_verification_failed" }
+        : {}),
+    evidence_class: effectiveEvidenceClass,
+    receipt_evidence_class: r.evidence_class,
+    hardware_credit_claimed: hardwareCreditClaimed,
     bridge_sha256: bridgeSha,
     live_bridge_sha256: liveBridgeSha,
     bridge_artifact_path: bridgeCheckPath,

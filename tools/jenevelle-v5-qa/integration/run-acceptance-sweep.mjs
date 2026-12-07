@@ -110,6 +110,12 @@ function inspectReceiptDigest(outDir, rel) {
   return { sha256, verdict, evidence_tier, working_tree_dirty, parsed };
 }
 
+function removeReleaseManifestAliases(outDir) {
+  for (const rel of ["candidate-receipts-manifest.json", "release-evidence-manifest.json"]) {
+    fs.rmSync(path.join(outDir, rel), { force: true });
+  }
+}
+
 export function writeDetachedManifests(
   outDir,
   commit,
@@ -333,17 +339,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
 
   const sweepPath = path.join(outDir, sweepFilename);
-  const candidateManifestPath = path.join(outDir, "candidate-receipts-manifest.json");
-  const releaseManifestPath = path.join(outDir, "release-evidence-manifest.json");
-  let wroteIntermediateManifests = false;
-
-  const removeManifestsWrittenByThisRun = () => {
-    if (!wroteIntermediateManifests) return;
-    for (const p of [candidateManifestPath, releaseManifestPath]) {
-      if (fs.existsSync(p)) fs.unlinkSync(p);
-    }
-    wroteIntermediateManifests = false;
-  };
 
   const record127Row = (row) => {
     results.push(row);
@@ -358,8 +353,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 
   const first61AllPassed = results.length === first61.length && results.every((r) => r.verdict === "passed");
 
-  // `V5-R6-M01`: NEVER emit release manifests on a dirty checkout or a failing sweep!
+  // `V5-R6-M01`: NEVER emit or leave behind pre-existing release manifests on a dirty checkout or a failing sweep!
   if (dirty || !first61AllPassed) {
+    removeReleaseManifestAliases(outDir);
     const withheldReason = dirty
       ? "live_git_working_tree_dirty_forbidden"
       : "sweep_has_non_passing_requirements";
@@ -377,6 +373,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     );
     const row127 = runOne(req127.capability, req127.id);
     record127Row(row127);
+    removeReleaseManifestAliases(outDir);
     const finalReport = buildSweepReport(
       results,
       byCap,
@@ -409,13 +406,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     "utf8",
   );
   writeDetachedManifests(outDir, gitHead, gitTree, ledgerIds, sweepFilename, false, results);
-  wroteIntermediateManifests = true;
 
   const row127 = runOne(req127.capability, req127.id);
   record127Row(row127);
 
   if (row127.verdict !== "passed") {
-    removeManifestsWrittenByThisRun();
+    removeReleaseManifestAliases(outDir);
     const withheldReason = "swb5_127_failed";
     const finalReport = buildSweepReport(
       results,
@@ -456,7 +452,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const finalCheck127 = runOne(req127.capability, req127.id);
   const overallOk = finalReport.verdict === "passed" && finalCheck127.exit_code === 0;
   if (!overallOk) {
-    removeManifestsWrittenByThisRun();
+    removeReleaseManifestAliases(outDir);
     const failedFinal = buildSweepReport(
       results,
       byCap,
