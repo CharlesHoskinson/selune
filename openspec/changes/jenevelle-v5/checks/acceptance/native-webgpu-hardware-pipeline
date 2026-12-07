@@ -7,12 +7,14 @@ export LC_ALL=C TZ=UTC
 REQ=""
 RECEIPT_OVERRIDE="${JENEVELLE_NATIVE_RECEIPT:-}"
 BRIDGE_OVERRIDE="${JENEVELLE_BRIDGE_PATH:-${JENEVELLE_V5_BRIDGE_JS:-}}"
+EXPECTED_COMMIT_OVERRIDE="${JENEVELLE_EXPECTED_COMMIT:-}"
+EXPECTED_TREE_OVERRIDE="${JENEVELLE_EXPECTED_TREE:-}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --receipt)
       if [[ $# -lt 2 || -z "${2:-}" ]]; then
-        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH]\n' "$0" >&2
+        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH] [--expected-commit SHA] [--expected-tree SHA]\n' "$0" >&2
         exit 64
       fi
       RECEIPT_OVERRIDE="$2"
@@ -20,10 +22,26 @@ while [[ $# -gt 0 ]]; do
       ;;
     --bridge-path|--bridge)
       if [[ $# -lt 2 || -z "${2:-}" ]]; then
-        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH]\n' "$0" >&2
+        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH] [--expected-commit SHA] [--expected-tree SHA]\n' "$0" >&2
         exit 64
       fi
       BRIDGE_OVERRIDE="$2"
+      shift 2
+      ;;
+    --expected-commit)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH] [--expected-commit SHA] [--expected-tree SHA]\n' "$0" >&2
+        exit 64
+      fi
+      EXPECTED_COMMIT_OVERRIDE="$2"
+      shift 2
+      ;;
+    --expected-tree)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH] [--expected-commit SHA] [--expected-tree SHA]\n' "$0" >&2
+        exit 64
+      fi
+      EXPECTED_TREE_OVERRIDE="$2"
       shift 2
       ;;
     SWB5-081|SWB5-082|SWB5-083|SWB5-084|SWB5-085|SWB5-086|SWB5-087|SWB5-088)
@@ -38,9 +56,14 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$REQ" ]]; then
-  printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH]\n' "$0" >&2
+  printf 'Usage: %s SWB5-081..SWB5-088 [--receipt PATH] [--bridge-path PATH] [--expected-commit SHA] [--expected-tree SHA]\n' "$0" >&2
   exit 64
 fi
+
+EXPECTED_COMMIT_TRIMMED="${EXPECTED_COMMIT_OVERRIDE#"${EXPECTED_COMMIT_OVERRIDE%%[![:space:]]*}"}"
+EXPECTED_COMMIT_TRIMMED="${EXPECTED_COMMIT_TRIMMED%"${EXPECTED_COMMIT_TRIMMED##*[![:space:]]}"}"
+EXPECTED_TREE_TRIMMED="${EXPECTED_TREE_OVERRIDE#"${EXPECTED_TREE_OVERRIDE%%[![:space:]]*}"}"
+EXPECTED_TREE_TRIMMED="${EXPECTED_TREE_TRIMMED%"${EXPECTED_TREE_TRIMMED##*[![:space:]]}"}"
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
@@ -114,6 +137,7 @@ run_local_controls() {
   set +e
   out=$(
     N07_W2B2_SCRATCH="$CHECK_TARGET_DIR/fault-scratch" \
+    N07_INSIDE_ACCEPTANCE_WRAPPER=1 \
     run_capped node "$CONTROLS_MJS" --req "$req_id" 2>&1
   )
   rc=$?
@@ -151,9 +175,21 @@ verify_live_native_receipt() {
     printf 'failed %s bridge_artifact_missing: pinned candidate bridge artifact not found at %s\n' "$req_id" "$BRIDGE_ARTIFACT" >&2
     return 1
   fi
+  local verify_args=(
+    "$NATIVE_RUNNER_MJS"
+    --verify-receipt
+    --receipt "$LIVE_RECEIPT"
+    --bridge-path "$BRIDGE_ARTIFACT"
+  )
+  if [[ -n "$EXPECTED_COMMIT_TRIMMED" ]]; then
+    verify_args+=(--expected-commit "$EXPECTED_COMMIT_TRIMMED")
+  fi
+  if [[ -n "$EXPECTED_TREE_TRIMMED" ]]; then
+    verify_args+=(--expected-tree "$EXPECTED_TREE_TRIMMED")
+  fi
   set +e
   out=$(
-    run_capped node "$NATIVE_RUNNER_MJS" --verify-receipt --receipt "$LIVE_RECEIPT" --bridge-path "$BRIDGE_ARTIFACT" 2>&1
+    run_capped node "${verify_args[@]}" 2>&1
   )
   rc=$?
   set -e
@@ -165,21 +201,26 @@ verify_live_native_receipt() {
     printf 'failed %s exact-tree native receipt verification failed (exit=%d, receipt=%s, bridge=%s)\n%s\n' "$req_id" "$rc" "$LIVE_RECEIPT" "$BRIDGE_ARTIFACT" "$out" >&2
     return "$rc"
   fi
-  printf '%s\n' "$out" | node -e '
+  printf '%s\n' "$out" | JENEVELLE_WRAPPER_EXPECTED_COMMIT="$EXPECTED_COMMIT_TRIMMED" JENEVELLE_WRAPPER_EXPECTED_TREE="$EXPECTED_TREE_TRIMMED" node -e '
     const fs = require("node:fs");
     const raw = fs.readFileSync(0, "utf8");
     const idx = raw.indexOf("{");
     if (idx < 0) process.exit(2);
     const obj = JSON.parse(raw.slice(idx));
+    const expectedCommit = (process.env.JENEVELLE_WRAPPER_EXPECTED_COMMIT || "").trim();
+    const expectedTree = (process.env.JENEVELLE_WRAPPER_EXPECTED_TREE || "").trim();
     if (
       obj.ok !== true ||
       obj.verdict !== "passed" ||
       obj.evidence_class !== "hardware_webgpu" ||
+      obj.hardware_credit_claimed !== true ||
       obj.working_tree_dirty !== false ||
       obj.bridge_bytes_verified !== true ||
       typeof obj.live_bridge_sha256 !== "string" ||
       !/^[0-9a-f]{64}$/.test(obj.live_bridge_sha256) ||
-      obj.live_bridge_sha256 !== obj.bridge_sha256
+      obj.live_bridge_sha256 !== obj.bridge_sha256 ||
+      (expectedCommit && (obj.candidate_commit !== expectedCommit || obj.live_git_commit !== expectedCommit)) ||
+      (expectedTree && (obj.candidate_tree !== expectedTree || obj.live_git_tree !== expectedTree))
     ) {
       process.exit(3);
     }

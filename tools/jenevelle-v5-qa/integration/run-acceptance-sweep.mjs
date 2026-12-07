@@ -132,10 +132,17 @@ function inspectReceiptDigest(outDir, rel) {
   return { sha256, verdict, evidence_tier, working_tree_dirty, parsed };
 }
 
-function removeReleaseManifestAliases(outDir) {
+export function removeReleaseManifestAliases(outDir) {
   for (const rel of ["candidate-receipts-manifest.json", "release-evidence-manifest.json"]) {
     fs.rmSync(path.join(outDir, rel), { force: true });
   }
+}
+
+export function writeSweepReportUnsealed(outDir, sweepPath, reportObj) {
+  // `V5-R6-M01`: Unconditionally remove BOTH release manifest aliases BEFORE replacing sweep bytes
+  // so stale manifest digests can NEVER coexist on disk with replaced sweep report bytes.
+  removeReleaseManifestAliases(outDir);
+  fs.writeFileSync(sweepPath, JSON.stringify(reportObj, null, 2) + "\n", "utf8");
 }
 
 export function writeDetachedManifests(
@@ -147,6 +154,7 @@ export function writeDetachedManifests(
   dirty = false,
   results = null,
 ) {
+  removeReleaseManifestAliases(outDir);
   const win = inspectReceiptDigest(outDir, "win-brave-v5-webgpu-receipt.json");
   const bs = inspectReceiptDigest(outDir, "browserstack-v5-matrix-receipt.json");
   const bh = inspectReceiptDigest(outDir, "pre-cut-bughunt-probes.json");
@@ -308,7 +316,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     );
     failedReport.verdict = "failed";
     if (detail) failedReport.withheld_detail = detail;
-    fs.writeFileSync(sweepPath, JSON.stringify(failedReport, null, 2) + "\n", "utf8");
+    writeSweepReportUnsealed(outDir, sweepPath, failedReport);
     if (detail) console.error(detail);
     console.log(
       `SWEEP_DONE verdict=failed total=${results.length} passed=${byExactVerdict.passed} failed=${failedReport.non_passing_requirements.length} dirty=${dirty} manifests_withheld=true sweep_sha256=${sha256File(sweepPath)} manifest_sha256=none final_swb5_127_exit=${final127Exit}`,
@@ -421,38 +429,30 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const first61AllPassed = results.length === first61.length && results.every((r) => r.verdict === "passed");
 
     if (dirty || !first61AllPassed) {
-      removeReleaseManifestAliases(outDir);
       const withheldReason = dirty
         ? "live_git_working_tree_dirty_forbidden"
         : "sweep_has_non_passing_requirements";
-      fs.writeFileSync(
+      writeSweepReportUnsealed(
+        outDir,
         sweepPath,
-        JSON.stringify(
-          buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirty, env, backingInfo, runId, {
-            manifestsWithheld: true,
-            manifestsWithheldReason: withheldReason,
-          }),
-          null,
-          2,
-        ) + "\n",
-        "utf8",
+        buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirty, env, backingInfo, runId, {
+          manifestsWithheld: true,
+          manifestsWithheldReason: withheldReason,
+        }),
       );
       const row127 = runOne(req127.capability, req127.id);
       record127Row(row127);
       failAndWithhold(withheldReason, "", row127.exit_code);
     }
 
-    // Clean checkout + 61/61 passed: write intermediate sweep + truthful manifests so SWB5-127 can verify live bytes
-    fs.writeFileSync(
+    // Clean checkout + 61/61 passed: remove prior manifest aliases BEFORE writing intermediate sweep,
+    // then publish matching manifests so SWB5-127 can verify live bytes with zero stale-alias window (`V5-R6-M01`).
+    writeSweepReportUnsealed(
+      outDir,
       sweepPath,
-      JSON.stringify(
-        buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, false, env, backingInfo, runId, {
-          manifestsWithheld: false,
-        }),
-        null,
-        2,
-      ) + "\n",
-      "utf8",
+      buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, false, env, backingInfo, runId, {
+        manifestsWithheld: false,
+      }),
     );
     writeDetachedManifests(outDir, gitHead, gitTree, ledgerIds, sweepFilename, false, results);
 
@@ -463,7 +463,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       failAndWithhold("swb5_127_failed", "", row127.exit_code);
     }
 
-    // Write final 62/62 passing sweep and re-seal manifests to exact final SHA-256s
+    // Remove intermediate manifest aliases BEFORE overwriting sweepPath with final 62/62 sweep,
+    // then re-seal manifests to exact final SHA-256s (`V5-R6-M01`).
     const finalReport = buildSweepReport(
       results,
       byCap,
@@ -476,7 +477,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       runId,
       { manifestsWithheld: false },
     );
-    fs.writeFileSync(sweepPath, JSON.stringify(finalReport, null, 2) + "\n", "utf8");
+    writeSweepReportUnsealed(outDir, sweepPath, finalReport);
     const sealed = writeDetachedManifests(outDir, gitHead, gitTree, ledgerIds, sweepFilename, false, results);
 
     // Re-verify SWB5-127 directly against the FINAL sealed 62/62 sweep + manifest

@@ -392,7 +392,13 @@ export async function activateDeferredRenderer({
         state.lastRenderedFrame = frameIdx;
         setStatus(`Static checkpoint frame ${frameIdx}/24`);
       },
-      setPlaying: () => {},
+      setPlaying: (playing) => {
+        if (playing) {
+          state.playing = false;
+          if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+          setStatus(`Static checkpoint active (${flavor}, frame ${state.frame}/24)`);
+        }
+      },
       triggerRecovery: async () => {},
     };
   }
@@ -742,11 +748,25 @@ export async function activateDeferredRenderer({
   };
 
   const setPlaying = (playing) => {
-    if (!playing || state.reducedMotion || state.hidden || recovering || !activePipeline || activePipeline.isContextLost()) {
+    if (
+      !playing ||
+      state.reducedMotion ||
+      state.hidden ||
+      recovering ||
+      state.staticFallbackActive ||
+      !activePipeline ||
+      activePipeline.isContextLost()
+    ) {
       stopPlay();
-      if (playing && !recovering && !state.hidden && (!activePipeline || activePipeline.isContextLost())) {
+      if (
+        playing &&
+        !recovering &&
+        !state.hidden &&
+        (state.staticFallbackActive || !activePipeline || activePipeline.isContextLost())
+      ) {
         state.playing = false;
         if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+        setStatus(`Static checkpoint retained (${flavor}, gen ${state.generation}, frame ${state.frame}/24)`);
       }
       return;
     }

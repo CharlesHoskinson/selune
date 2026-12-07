@@ -26,7 +26,11 @@ import {
 import { startServer } from "../jenevelle-v5-qa/server.mjs";
 import {
   ABI_DESCRIPTOR_PATH,
+  DEFAULT_CANDIDATE_BRIDGE_PATH,
+  LIVE_WIN_BRAVE_RECEIPT_SCHEMA,
+  NATIVE_HARNESS_MJS_PATH,
   PINNED_ABI_DESCRIPTOR_SHA256,
+  WINDOWS_BRAVE_EXE_WIN,
   classifyHardwareEvidence,
   discoverNativeHardwareSession,
   executeWithCdpTeardown,
@@ -606,6 +610,396 @@ function runScratchKernelFaultControls() {
   }
 }
 
+function parseEmbeddedJsonObject(text) {
+  const raw = String(text || "");
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start < 0 || end < start) return null;
+  try {
+    const parsed = JSON.parse(raw.slice(start, end + 1));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+// Live shipped-CLI and shipped-wrapper expected-pin controls (`V5-R8-H01`, `SWB5-084`):
+// Exercises BOTH `run-native-webgpu.mjs --verify-receipt` AND the `SWB5-084`
+// acceptance wrapper with matching pins (positive control) and mismatched
+// `JENEVELLE_EXPECTED_COMMIT` (Round 8 commit) / `JENEVELLE_EXPECTED_TREE`
+// (negative controls), proving exit 1 + `hardware_credit_claimed: false` +
+// `evidence_class: "unknown"` + `verdict: "failed"`.
+function runSwb5084PinMismatchControls(git) {
+  const pinRoot = path.join(
+    SCRATCH_BASE,
+    `v5-r8-h01-pin-controls-${process.pid}`,
+  );
+  const capDir = path.join(pinRoot, "captures");
+  fs.rmSync(pinRoot, { recursive: true, force: true });
+  fs.mkdirSync(capDir, { recursive: true });
+  try {
+    const midPng = path.join(capDir, "mid.png");
+    const velPng = path.join(capDir, "vel.png");
+    const recPng = path.join(capDir, "rec.png");
+    fs.writeFileSync(midPng, Buffer.from("synthetic-pin-control-midnight-png"));
+    fs.writeFileSync(velPng, Buffer.from("synthetic-pin-control-vellum-png"));
+    fs.writeFileSync(recPng, Buffer.from("synthetic-pin-control-recovery-png"));
+
+    const midSha = sha256File(midPng);
+    const velSha = sha256File(velPng);
+    const recSha = sha256File(recPng);
+    const abiSha = sha256File(ABI_DESCRIPTOR_PATH);
+    const harnessSha = sha256File(NATIVE_HARNESS_MJS_PATH);
+    const bridgeSha = sha256File(DEFAULT_CANDIDATE_BRIDGE_PATH);
+    const bridgeBytes = fs.statSync(DEFAULT_CANDIDATE_BRIDGE_PATH).size;
+
+    const execId = "exec-swb5-084-pin-control-001";
+    const adapterObs = {
+      has_gpu_api: true,
+      adapter_present: true,
+      is_fallback_adapter: false,
+      vendor: "nvidia",
+      architecture: "blackwell",
+      device: "",
+      description: "",
+    };
+    const hostGfx = {
+      source: "native_host_probe",
+      execution_id: execId,
+      gpu_model: "NVIDIA GeForce RTX 5090",
+      driver: "32.0.16.1692",
+      graphics_backend: "D3D12 (Dawn WebGPU: enabled)",
+    };
+    const syntheticReceipt = {
+      schema: LIVE_WIN_BRAVE_RECEIPT_SCHEMA,
+      run_id: "jenevelle-v5-impl-20261206",
+      task_id: "N07-C",
+      execution_id: execId,
+      candidate_commit: git.commit,
+      candidate_tree: git.tree,
+      git_head: git.commit,
+      git_tree: git.tree,
+      working_tree_dirty: false,
+      detached_receipt: true,
+      evidence_tier: "L0",
+      verdict: "passed",
+      evidence_class: "hardware_webgpu",
+      hardware_verdict: "passed",
+      browser_executable: WINDOWS_BRAVE_EXE_WIN,
+      disposable_profile: {
+        user_data_dir: "C:\\Users\\Public\\jenevelle-v5-webgpu-qa-pincontrol-absent",
+        isolated_profile_used: true,
+        owner_profile_touched: false,
+        cdp_browser_close_sent: true,
+        disposable_profile_removed: true,
+      },
+      bridge_sha256: bridgeSha,
+      compiled_v5_candidate_bridge: {
+        url_path: `/assets/v5/compiled/v5_browser_bridge.${bridgeSha}.mjs`,
+        sha256: bridgeSha,
+        raw_bytes: bridgeBytes,
+      },
+      abi_descriptor_sha256: abiSha,
+      harness_module_sha256: harnessSha,
+      verbatim_adapter_observation: adapterObs,
+      host_graphics_record: hostGfx,
+      astral_midnight_native_webgpu: {
+        classification: { observed_adapter: adapterObs },
+        wgsl_execution: {
+          realGpuDevice: true,
+          wgslSubmissionsSucceeded: 4,
+          readbacksSucceeded: 2,
+          pbrPassVerified: true,
+          shadowPassVerified: true,
+          postPassVerified: true,
+        },
+        readback: {
+          nonBgPixels: 32386,
+          abiSentinelReadback: { absentSlotSentinelMatched: true },
+        },
+        screenshot_path: "captures/mid.png",
+        screenshot_sha256: midSha,
+        console_errors: [],
+        page_errors: [],
+        application_csp_violations: [],
+      },
+      celestial_vellum_native_webgpu: {
+        classification: { observed_adapter: adapterObs },
+        wgsl_execution: {
+          realGpuDevice: true,
+          wgslSubmissionsSucceeded: 4,
+          readbacksSucceeded: 2,
+          pbrPassVerified: true,
+          shadowPassVerified: true,
+          postPassVerified: true,
+        },
+        readback: {
+          nonBgPixels: 32386,
+          abiSentinelReadback: { absentSlotSentinelMatched: true },
+        },
+        screenshot_path: "captures/vel.png",
+        screenshot_sha256: velSha,
+        console_errors: [],
+        page_errors: [],
+        application_csp_violations: [],
+      },
+      native_device_loss_recovery: {
+        recovery: {
+          triggeredByRealDeviceDestroy: true,
+          nativeDeviceLostReason: "destroyed",
+          retiredGeneration: 1,
+          activeGeneration: 2,
+          staleGen1Refused: true,
+          oldGenSubmissionsAfterCleanup: 0,
+          oldCanvasWebgl2ReuseAcquired: false,
+          oldContextUnconfigured: true,
+          canvasSwapped: true,
+          backendAfterLoss: "webgl2",
+          webgl2AfterLoss: { nonBgPixels: 20234 },
+          snapshotPreserved: true,
+        },
+        screenshot_path: "captures/rec.png",
+        screenshot_sha256: recSha,
+      },
+    };
+    const receiptFile = path.join(pinRoot, "win-brave-v5-webgpu-receipt.json");
+    fs.writeFileSync(receiptFile, JSON.stringify(syntheticReceipt, null, 2), "utf8");
+
+    const wrongCommit =
+      git.commit === "b31cd386216626745a003fa2c29ee1a11be76532"
+        ? "0000000000000000000000000000000000000001"
+        : "b31cd386216626745a003fa2c29ee1a11be76532";
+    const wrongTree =
+      git.tree === "0000000000000000000000000000000000000000"
+        ? "1111111111111111111111111111111111111111"
+        : "0000000000000000000000000000000000000000";
+
+    const runnerScript = path.join(__dirname, "run-native-webgpu.mjs");
+    const wrapperScript = path.join(
+      INTEGRATION_ROOT,
+      "openspec/changes/jenevelle-v5/checks/acceptance/native-webgpu-hardware-pipeline",
+    );
+
+    const makeCleanChildEnv = (overrides = {}) => {
+      const env = {
+        ...process.env,
+        PATH: TOOL_PATH,
+        LC_ALL: "C",
+        TZ: "UTC",
+        SELUNE_NO_SCOPE: "1",
+        GIT_NO_LAZY_FETCH: "1",
+      };
+      delete env.JENEVELLE_EXPECTED_COMMIT;
+      delete env.JENEVELLE_EXPECTED_TREE;
+      delete env.JENEVELLE_NATIVE_RECEIPT;
+      delete env.JENEVELLE_BRIDGE_PATH;
+      delete env.JENEVELLE_V5_BRIDGE_JS;
+      delete env.N07_INSIDE_ACCEPTANCE_WRAPPER;
+      return { ...env, ...overrides };
+    };
+
+    const runCli = (extraArgs, extraEnv) => {
+      const res = spawnSync(
+        process.execPath,
+        [
+          runnerScript,
+          "--verify-receipt",
+          "--receipt",
+          receiptFile,
+          "--bridge-path",
+          DEFAULT_CANDIDATE_BRIDGE_PATH,
+          ...extraArgs,
+        ],
+        {
+          cwd: INTEGRATION_ROOT,
+          encoding: "utf8",
+          env: makeCleanChildEnv(extraEnv),
+          timeout: 60000,
+        },
+      );
+      return {
+        exit_code: res.status ?? 1,
+        json: parseEmbeddedJsonObject(res.stdout || res.stderr),
+        stdout: (res.stdout || "").trim(),
+        stderr: (res.stderr || "").trim(),
+      };
+    };
+
+    const assertRefusal = (label, res, expectedFailurePrefix) => {
+      const j = res.json;
+      if (
+        res.exit_code !== 1 ||
+        !j ||
+        j.ok !== false ||
+        j.verdict !== "failed" ||
+        j.evidence_class !== "unknown" ||
+        j.hardware_credit_claimed !== false ||
+        j.exit_code !== 1 ||
+        !Array.isArray(j.failures) ||
+        !j.failures.some((f) => String(f).startsWith(expectedFailurePrefix))
+      ) {
+        throw new Error(
+          `V5-R8-H01 control ${label} failed to refuse mismatched pin: ${JSON.stringify(res)}`,
+        );
+      }
+      return {
+        exit_code: res.exit_code,
+        ok: j.ok,
+        verdict: j.verdict,
+        evidence_class: j.evidence_class,
+        hardware_credit_claimed: j.hardware_credit_claimed,
+        error: j.error || "",
+      };
+    };
+
+    const cliPosEnv = runCli([], {
+      JENEVELLE_EXPECTED_COMMIT: git.commit,
+      JENEVELLE_EXPECTED_TREE: git.tree,
+    });
+    if (
+      cliPosEnv.exit_code !== 0 ||
+      !cliPosEnv.json ||
+      cliPosEnv.json.ok !== true ||
+      cliPosEnv.json.verdict !== "passed" ||
+      cliPosEnv.json.evidence_class !== "hardware_webgpu" ||
+      cliPosEnv.json.hardware_credit_claimed !== true
+    ) {
+      throw new Error(
+        `V5-R8-H01 positive CLI env control failed: ${JSON.stringify(cliPosEnv)}`,
+      );
+    }
+
+    const cliPosFlags = runCli(
+      ["--expected-commit", git.commit, "--expected-tree", git.tree],
+      {},
+    );
+    if (
+      cliPosFlags.exit_code !== 0 ||
+      !cliPosFlags.json ||
+      cliPosFlags.json.ok !== true ||
+      cliPosFlags.json.verdict !== "passed" ||
+      cliPosFlags.json.evidence_class !== "hardware_webgpu" ||
+      cliPosFlags.json.hardware_credit_claimed !== true
+    ) {
+      throw new Error(
+        `V5-R8-H01 positive CLI flag control failed: ${JSON.stringify(cliPosFlags)}`,
+      );
+    }
+
+    const cliControls = {
+      positive_matching_env: {
+        exit_code: cliPosEnv.exit_code,
+        verdict: cliPosEnv.json.verdict,
+        evidence_class: cliPosEnv.json.evidence_class,
+      },
+      positive_matching_flags: {
+        exit_code: cliPosFlags.exit_code,
+        verdict: cliPosFlags.json.verdict,
+        evidence_class: cliPosFlags.json.evidence_class,
+      },
+      negative_env_commit_mismatch: assertRefusal(
+        "cli_negative_env_commit_mismatch",
+        runCli([], { JENEVELLE_EXPECTED_COMMIT: wrongCommit }),
+        "receipt_commit_mismatch:",
+      ),
+      negative_flag_commit_mismatch: assertRefusal(
+        "cli_negative_flag_commit_mismatch",
+        runCli(["--expected-commit", wrongCommit], {}),
+        "receipt_commit_mismatch:",
+      ),
+      negative_env_tree_mismatch: assertRefusal(
+        "cli_negative_env_tree_mismatch",
+        runCli([], { JENEVELLE_EXPECTED_TREE: wrongTree }),
+        "receipt_tree_mismatch:",
+      ),
+      negative_flag_tree_mismatch: assertRefusal(
+        "cli_negative_flag_tree_mismatch",
+        runCli(["--expected-tree", wrongTree], {}),
+        "receipt_tree_mismatch:",
+      ),
+    };
+
+    const runWrapperControls = process.env.N07_INSIDE_ACCEPTANCE_WRAPPER !== "1";
+    let wrapperControls = null;
+    if (runWrapperControls) {
+      const runWrapper = (extraArgs, extraEnv) => {
+        const res = spawnSync(
+          "bash",
+          [
+            wrapperScript,
+            "SWB5-084",
+            "--receipt",
+            receiptFile,
+            "--bridge-path",
+            DEFAULT_CANDIDATE_BRIDGE_PATH,
+            ...extraArgs,
+          ],
+          {
+            cwd: INTEGRATION_ROOT,
+            encoding: "utf8",
+            env: makeCleanChildEnv(extraEnv),
+            timeout: 180000,
+          },
+        );
+        const combined = `${res.stdout || ""}\n${res.stderr || ""}`;
+        return {
+          exit_code: res.status ?? 1,
+          json: parseEmbeddedJsonObject(combined),
+          stdout: (res.stdout || "").trim(),
+          stderr: (res.stderr || "").trim(),
+        };
+      };
+
+      const wrapPos = runWrapper([], {
+        JENEVELLE_EXPECTED_COMMIT: git.commit,
+        JENEVELLE_EXPECTED_TREE: git.tree,
+      });
+      if (wrapPos.exit_code !== 0 || !wrapPos.stdout.includes("passed SWB5-084")) {
+        throw new Error(
+          `V5-R8-H01 positive SWB5-084 wrapper control failed: ${JSON.stringify(wrapPos)}`,
+        );
+      }
+
+      wrapperControls = {
+        positive_matching_env: {
+          exit_code: wrapPos.exit_code,
+          passed_banner: wrapPos.stdout.includes("passed SWB5-084"),
+        },
+        negative_env_commit_mismatch: assertRefusal(
+          "wrapper_negative_env_commit_mismatch",
+          runWrapper([], { JENEVELLE_EXPECTED_COMMIT: wrongCommit }),
+          "receipt_commit_mismatch:",
+        ),
+        negative_env_tree_mismatch: assertRefusal(
+          "wrapper_negative_env_tree_mismatch",
+          runWrapper([], { JENEVELLE_EXPECTED_TREE: wrongTree }),
+          "receipt_tree_mismatch:",
+        ),
+      };
+    }
+
+    return {
+      verdict: "passed",
+      hardware_credit_claimed: false,
+      live_windows_brave_launched: false,
+      mismatched_commit_tested: wrongCommit,
+      mismatched_tree_tested: wrongTree,
+      cli_controls: cliControls,
+      wrapper_controls_executed: runWrapperControls,
+      ...(runWrapperControls
+        ? { wrapper_controls: wrapperControls }
+        : {
+            wrapper_controls_reason:
+              "deferred_to_outer_acceptance_wrapper_to_prevent_recursion",
+          }),
+    };
+  } finally {
+    fs.rmSync(pinRoot, { recursive: true, force: true });
+  }
+}
+
 async function runSwb5086Controls() {
   const validProfile = {
     browserExecutable:
@@ -815,6 +1209,7 @@ async function main() {
 
   if (requestedReqs.has("SWB5-084")) {
     results.swb5_084_scratch_kernel_faults = runScratchKernelFaultControls();
+    results.swb5_084_expected_pin_controls = runSwb5084PinMismatchControls(git);
   }
 
   if (requestedReqs.has("SWB5-086")) {

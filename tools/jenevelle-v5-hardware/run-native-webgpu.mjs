@@ -731,10 +731,14 @@ export async function runOfflineSelfTest() {
   const detachedDir = fs.mkdtempSync(path.join(os.tmpdir(), "jv-n07-detached-test-"));
   const savedBridgePathEnv = process.env.JENEVELLE_BRIDGE_PATH;
   const savedBridgeJsEnv = process.env.JENEVELLE_V5_BRIDGE_JS;
+  const savedExpectedCommitEnv = process.env.JENEVELLE_EXPECTED_COMMIT;
+  const savedExpectedTreeEnv = process.env.JENEVELLE_EXPECTED_TREE;
   let detachedControlsChecked = 0;
   try {
     delete process.env.JENEVELLE_BRIDGE_PATH;
     delete process.env.JENEVELLE_V5_BRIDGE_JS;
+    delete process.env.JENEVELLE_EXPECTED_COMMIT;
+    delete process.env.JENEVELLE_EXPECTED_TREE;
     const testRepoDir = path.join(detachedDir, "repo");
     fs.mkdirSync(testRepoDir, { recursive: true });
     const runTestGit = (gitArgs) =>
@@ -1192,6 +1196,111 @@ export async function runOfflineSelfTest() {
       `commit-stripped receipt must fail without backfilling candidate_commit: ${JSON.stringify(negCommitStripped)}`,
     );
     detachedControlsChecked += 1;
+
+    // Positive 3 (V5-R8-H01): exact-tree clean receipt passes when explicit expectedCommit & expectedTree match.
+    const cleanExpectedReceipt = makeSyntheticReceipt({
+      bridge_sha256: defaultBridgeSha,
+      compiled_v5_candidate_bridge: {
+        url_path: `/assets/v5/compiled/v5_browser_bridge.${defaultBridgeSha}.mjs`,
+        sha256: defaultBridgeSha,
+        raw_bytes: fs.statSync(DEFAULT_CANDIDATE_BRIDGE_PATH).size,
+      },
+    });
+    fs.writeFileSync(receiptFile, JSON.stringify(cleanExpectedReceipt), "utf8");
+    const posExpectedPins = verifyLiveNativeReceiptFile(receiptFile, {
+      repoRoot: testRepoDir,
+      expectedCommit: testGit.commit,
+      expectedTree: testGit.tree,
+    });
+    assert(
+      posExpectedPins.ok === true &&
+        posExpectedPins.verdict === "passed" &&
+        posExpectedPins.exit_code === 0 &&
+        posExpectedPins.evidence_class === "hardware_webgpu" &&
+        posExpectedPins.hardware_credit_claimed === true,
+      `matching expectedCommit & expectedTree must pass: ${JSON.stringify(posExpectedPins)}`,
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 13 (V5-R8-H01): mismatched opts.expectedCommit refused with exit 1 & zero credit.
+    const r8WrongCommit =
+      testGit.commit === "b31cd386216626745a003fa2c29ee1a11be76532"
+        ? "0000000000000000000000000000000000000001"
+        : "b31cd386216626745a003fa2c29ee1a11be76532";
+    const negExpectedCommitOpt = verifyLiveNativeReceiptFile(receiptFile, {
+      repoRoot: testRepoDir,
+      expectedCommit: r8WrongCommit,
+    });
+    assert(
+      negExpectedCommitOpt.ok === false &&
+        negExpectedCommitOpt.verdict === "failed" &&
+        negExpectedCommitOpt.exit_code === 1 &&
+        negExpectedCommitOpt.working_tree_dirty === false &&
+        negExpectedCommitOpt.evidence_class === "unknown" &&
+        negExpectedCommitOpt.hardware_credit_claimed === false &&
+        negExpectedCommitOpt.failures.some((f) => f.startsWith("receipt_commit_mismatch:")) &&
+        negExpectedCommitOpt.failures.some((f) => f.startsWith("expected_commit_mismatch:")),
+      `mismatched opts.expectedCommit must fail with zero credit: ${JSON.stringify(negExpectedCommitOpt)}`,
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 14 (V5-R8-H01): mismatched opts.expectedTree refused with exit 1 & zero credit.
+    const wrongExpectedTree =
+      testGit.tree === "a".repeat(40) ? "b".repeat(40) : "a".repeat(40);
+    const negExpectedTreeOpt = verifyLiveNativeReceiptFile(receiptFile, {
+      repoRoot: testRepoDir,
+      expectedTree: wrongExpectedTree,
+    });
+    assert(
+      negExpectedTreeOpt.ok === false &&
+        negExpectedTreeOpt.verdict === "failed" &&
+        negExpectedTreeOpt.exit_code === 1 &&
+        negExpectedTreeOpt.working_tree_dirty === false &&
+        negExpectedTreeOpt.evidence_class === "unknown" &&
+        negExpectedTreeOpt.hardware_credit_claimed === false &&
+        negExpectedTreeOpt.failures.some((f) => f.startsWith("receipt_tree_mismatch:")) &&
+        negExpectedTreeOpt.failures.some((f) => f.startsWith("expected_tree_mismatch:")),
+      `mismatched opts.expectedTree must fail with zero credit: ${JSON.stringify(negExpectedTreeOpt)}`,
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 15 (V5-R8-H01): mismatched JENEVELLE_EXPECTED_COMMIT env fallback refused when opts.expectedCommit omitted.
+    process.env.JENEVELLE_EXPECTED_COMMIT = r8WrongCommit;
+    delete process.env.JENEVELLE_EXPECTED_TREE;
+    const negExpectedCommitEnv = verifyLiveNativeReceiptFile(receiptFile, {
+      repoRoot: testRepoDir,
+    });
+    delete process.env.JENEVELLE_EXPECTED_COMMIT;
+    assert(
+      negExpectedCommitEnv.ok === false &&
+        negExpectedCommitEnv.verdict === "failed" &&
+        negExpectedCommitEnv.exit_code === 1 &&
+        negExpectedCommitEnv.working_tree_dirty === false &&
+        negExpectedCommitEnv.evidence_class === "unknown" &&
+        negExpectedCommitEnv.hardware_credit_claimed === false &&
+        negExpectedCommitEnv.failures.some((f) => f.startsWith("receipt_commit_mismatch:")),
+      `mismatched JENEVELLE_EXPECTED_COMMIT env must fail with zero credit: ${JSON.stringify(negExpectedCommitEnv)}`,
+    );
+    detachedControlsChecked += 1;
+
+    // Negative 16 (V5-R8-H01): mismatched JENEVELLE_EXPECTED_TREE env fallback refused when opts.expectedTree omitted.
+    delete process.env.JENEVELLE_EXPECTED_COMMIT;
+    process.env.JENEVELLE_EXPECTED_TREE = wrongExpectedTree;
+    const negExpectedTreeEnv = verifyLiveNativeReceiptFile(receiptFile, {
+      repoRoot: testRepoDir,
+    });
+    delete process.env.JENEVELLE_EXPECTED_TREE;
+    assert(
+      negExpectedTreeEnv.ok === false &&
+        negExpectedTreeEnv.verdict === "failed" &&
+        negExpectedTreeEnv.exit_code === 1 &&
+        negExpectedTreeEnv.working_tree_dirty === false &&
+        negExpectedTreeEnv.evidence_class === "unknown" &&
+        negExpectedTreeEnv.hardware_credit_claimed === false &&
+        negExpectedTreeEnv.failures.some((f) => f.startsWith("receipt_tree_mismatch:")),
+      `mismatched JENEVELLE_EXPECTED_TREE env must fail with zero credit: ${JSON.stringify(negExpectedTreeEnv)}`,
+    );
+    detachedControlsChecked += 1;
   } finally {
     if (savedBridgePathEnv === undefined) {
       delete process.env.JENEVELLE_BRIDGE_PATH;
@@ -1202,6 +1311,16 @@ export async function runOfflineSelfTest() {
       delete process.env.JENEVELLE_V5_BRIDGE_JS;
     } else {
       process.env.JENEVELLE_V5_BRIDGE_JS = savedBridgeJsEnv;
+    }
+    if (savedExpectedCommitEnv === undefined) {
+      delete process.env.JENEVELLE_EXPECTED_COMMIT;
+    } else {
+      process.env.JENEVELLE_EXPECTED_COMMIT = savedExpectedCommitEnv;
+    }
+    if (savedExpectedTreeEnv === undefined) {
+      delete process.env.JENEVELLE_EXPECTED_TREE;
+    } else {
+      process.env.JENEVELLE_EXPECTED_TREE = savedExpectedTreeEnv;
     }
     fs.rmSync(detachedDir, { recursive: true, force: true });
   }
@@ -2037,8 +2156,36 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
   };
   const repoRoot = path.resolve(opts.repoRoot || INTEGRATION_ROOT);
   const git = getStrictGitTreeInfo(repoRoot);
+  const rawExpectedCommit =
+    opts.expectedCommit !== undefined
+      ? opts.expectedCommit
+      : process.env.JENEVELLE_EXPECTED_COMMIT;
+  const expectedCommit =
+    rawExpectedCommit === undefined || rawExpectedCommit === null
+      ? ""
+      : String(rawExpectedCommit).trim();
+  const rawExpectedTree =
+    opts.expectedTree !== undefined
+      ? opts.expectedTree
+      : process.env.JENEVELLE_EXPECTED_TREE;
+  const expectedTree =
+    rawExpectedTree === undefined || rawExpectedTree === null
+      ? ""
+      : String(rawExpectedTree).trim();
+
   if (isBlank(receiptPath) || !fs.existsSync(receiptPath)) {
-    if (git.dirty) {
+    const pinMismatchFailures = [];
+    if (!isBlank(expectedCommit) && git.commit !== expectedCommit) {
+      pinMismatchFailures.push(
+        `expected_commit_mismatch: live git.commit (${git.commit}) !== expected ${expectedCommit}`,
+      );
+    }
+    if (!isBlank(expectedTree) && git.tree !== expectedTree) {
+      pinMismatchFailures.push(
+        `expected_tree_mismatch: live git.tree (${git.tree}) !== expected ${expectedTree}`,
+      );
+    }
+    if (git.dirty || pinMismatchFailures.length > 0) {
       return {
         ok: false,
         verdict: assertExactVerdict("failed"),
@@ -2047,14 +2194,25 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
         candidate_tree: "",
         live_git_commit: git.commit,
         live_git_tree: git.tree,
+        ...(expectedCommit ? { expected_commit: expectedCommit } : {}),
+        ...(expectedTree ? { expected_tree: expectedTree } : {}),
         git_tree: git.tree,
-        working_tree_dirty: true,
-        error: "live_git_working_tree_dirty_forbidden",
-        dirty_entries: git.porcelain.split("\n").filter(Boolean),
+        working_tree_dirty: git.dirty,
+        error: git.dirty
+          ? "live_git_working_tree_dirty_forbidden"
+          : pinMismatchFailures[0].split(":")[0],
+        ...(git.dirty
+          ? { dirty_entries: git.porcelain.split("\n").filter(Boolean) }
+          : {}),
         evidence_class: "unknown",
         hardware_credit_claimed: false,
         failures: [
-          `live_checkout_dirty: live_git_working_tree_dirty_forbidden (${git.porcelain.split("\n")[0] || "dirty"})`,
+          ...(git.dirty
+            ? [
+                `live_checkout_dirty: live_git_working_tree_dirty_forbidden (${git.porcelain.split("\n")[0] || "dirty"})`,
+              ]
+            : []),
+          ...pinMismatchFailures,
           `missing_receipt:${receiptPath || "(unset)"}`,
         ],
       };
@@ -2067,6 +2225,8 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
       candidate_tree: "",
       live_git_commit: git.commit,
       live_git_tree: git.tree,
+      ...(expectedCommit ? { expected_commit: expectedCommit } : {}),
+      ...(expectedTree ? { expected_tree: expectedTree } : {}),
       git_tree: git.tree,
       working_tree_dirty: false,
       evidence_class: "unknown",
@@ -2085,6 +2245,8 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     candidate_tree: "",
     live_git_commit: git.commit,
     live_git_tree: git.tree,
+    ...(expectedCommit ? { expected_commit: expectedCommit } : {}),
+    ...(expectedTree ? { expected_tree: expectedTree } : {}),
     git_tree: git.tree,
     working_tree_dirty: git.dirty,
     error: git.dirty
@@ -2145,12 +2307,18 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
       receiptCommit === git.commit,
       `receipt_commit_mismatch: ${receiptCommit} !== ${git.commit}`,
     );
-    if (!isBlank(opts.expectedCommit)) {
+    if (!isBlank(expectedCommit)) {
       assert(
-        receiptCommit === opts.expectedCommit,
-        `receipt_commit_mismatch: ${receiptCommit} !== expected ${opts.expectedCommit}`,
+        receiptCommit === expectedCommit,
+        `receipt_commit_mismatch: ${receiptCommit} !== expected ${expectedCommit}`,
       );
     }
+  }
+  if (!isBlank(expectedCommit)) {
+    assert(
+      git.commit === expectedCommit,
+      `expected_commit_mismatch: live git.commit (${git.commit}) !== expected ${expectedCommit}`,
+    );
   }
   if (receiptTree.length === 0) {
     assert(
@@ -2167,6 +2335,18 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     assert(
       receiptTree === git.tree,
       `receipt_tree_mismatch: ${receiptTree} !== ${git.tree}`,
+    );
+    if (!isBlank(expectedTree)) {
+      assert(
+        receiptTree === expectedTree,
+        `receipt_tree_mismatch: ${receiptTree} !== expected ${expectedTree}`,
+      );
+    }
+  }
+  if (!isBlank(expectedTree)) {
+    assert(
+      git.tree === expectedTree,
+      `expected_tree_mismatch: live git.tree (${git.tree}) !== expected ${expectedTree}`,
     );
   }
   assert(
@@ -2360,6 +2540,8 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     candidate_tree: receiptTree,
     live_git_commit: git.commit,
     live_git_tree: git.tree,
+    ...(expectedCommit ? { expected_commit: expectedCommit } : {}),
+    ...(expectedTree ? { expected_tree: expectedTree } : {}),
     git_tree: git.tree,
     working_tree_dirty: git.dirty,
     ...(git.dirty
@@ -2441,6 +2623,14 @@ function parseCliArgs(args) {
       const v = readValue(arg);
       if (v.error) return v;
       opts.bridgePath = v.value;
+    } else if (arg === "--expected-commit") {
+      const v = readValue(arg);
+      if (v.error) return v;
+      opts.expectedCommit = v.value.trim();
+    } else if (arg === "--expected-tree") {
+      const v = readValue(arg);
+      if (v.error) return v;
+      opts.expectedTree = v.value.trim();
     } else {
       return { error: `unknown_argument:${arg}` };
     }
@@ -2452,7 +2642,13 @@ function parseCliArgs(args) {
     "--self-test": new Set(),
     "--discover-only": new Set(["cdpUrl"]),
     "--run-live-win-brave": new Set(["scratchDir", "out", "bridgePath"]),
-    "--verify-receipt": new Set(["receipt", "positionalReceipt", "bridgePath"]),
+    "--verify-receipt": new Set([
+      "receipt",
+      "positionalReceipt",
+      "bridgePath",
+      "expectedCommit",
+      "expectedTree",
+    ]),
   };
   const allowed = allowedByMode[mode];
   for (const key of Object.keys(opts)) {
@@ -2547,8 +2743,20 @@ async function main() {
         "receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json",
       );
     }
+    const expectedCommit = !isBlank(opts.expectedCommit)
+      ? opts.expectedCommit.trim()
+      : !isBlank(process.env.JENEVELLE_EXPECTED_COMMIT)
+        ? process.env.JENEVELLE_EXPECTED_COMMIT.trim()
+        : "";
+    const expectedTree = !isBlank(opts.expectedTree)
+      ? opts.expectedTree.trim()
+      : !isBlank(process.env.JENEVELLE_EXPECTED_TREE)
+        ? process.env.JENEVELLE_EXPECTED_TREE.trim()
+        : "";
     const res = verifyLiveNativeReceiptFile(receiptPath, {
       bridgePath: opts.bridgePath,
+      expectedCommit,
+      expectedTree,
     });
     process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
     process.exit(res.exit_code ?? (res.ok ? 0 : 1));

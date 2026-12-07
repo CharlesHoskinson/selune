@@ -65,6 +65,7 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
   };
 
   let activeRenderer = null;
+  let playBtn = null;
 
   const statusEl = document.getElementById("v5-status-text");
   const alertEl = document.getElementById("v5-alert-text");
@@ -76,7 +77,7 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
   };
 
   const hydrateControls = () => {
-    const playBtn = document.getElementById("btn-play-toggle");
+    playBtn = document.getElementById("btn-play-toggle");
     if (playBtn) {
       playBtn.addEventListener("click", () => {
         if (state.reducedMotion) {
@@ -84,11 +85,12 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
           state.frame = (state.frame + 1) % 25;
           setStatus(`Step mode frame ${state.frame}/24`);
           if (activeRenderer) void activeRenderer.renderFrame(state.frame);
-        } else {
-          state.playing = !state.playing;
+        } else if (!state.refusal) {
+          const next = !state.playing;
+          state.playing = next;
+          if (activeRenderer) activeRenderer.setPlaying(next);
           playBtn.setAttribute("aria-pressed", String(state.playing));
-          setStatus(state.playing ? "Playing" : "Paused");
-          if (activeRenderer) activeRenderer.setPlaying(state.playing);
+          if (state.playing === next) setStatus(next ? "Playing" : "Paused");
         }
       });
     }
@@ -200,6 +202,8 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
       }
       recordMark("deferred_bootstrap_admitted");
     } catch (err) {
+      state.playing = false;
+      if (playBtn) playBtn.setAttribute("aria-pressed", "false");
       state.refusal = String(err?.message || err);
       state.manifestVerified = false;
       setAlert(`Static checkpoint retained (${state.refusal})`);

@@ -848,6 +848,41 @@ export async function verifyCompiledCandidateInBrowser(
       });
       await pageDigestErr.evaluate(() => {
         if (typeof window.__restoreDigestHook === "function") window.__restoreDigestHook();
+        const el = document.getElementById("v5-status-text");
+        const hist = [el ? (el.textContent || "").trim() : ""];
+        window.__digestErrStatusHistory = hist;
+        if (el) {
+          const obs = new MutationObserver(() => {
+            hist.push((el.textContent || "").trim());
+          });
+          obs.observe(el, { childList: true, characterData: true, subtree: true });
+          window.__digestErrStatusObserver = obs;
+        }
+      });
+      // `V5-R9-M01`: Clicking Play during static fallback MUST NOT announce "Playing" or start playback.
+      await pageDigestErr.click("#btn-play-toggle");
+      await pageDigestErr.waitForTimeout(150);
+      const digestErrGen1PlayClickSnap = await pageDigestErr.evaluate(() => {
+        if (window.__digestErrStatusObserver) window.__digestErrStatusObserver.disconnect();
+        const pic = document.getElementById("static-checkpoint")?.closest("picture");
+        const canvases = Array.from(document.querySelectorAll("canvas"));
+        const statusText = (document.getElementById("v5-status-text")?.textContent || "").trim();
+        const hist = Array.isArray(window.__digestErrStatusHistory) ? [...window.__digestErrStatusHistory, statusText] : [statusText];
+        return {
+          playing: window.__jenevelleV5State.playing,
+          playAriaPressed: document.getElementById("btn-play-toggle")?.getAttribute("aria-pressed") || "",
+          canvasCount: canvases.length,
+          visibleCanvasBoxes: canvases.filter((c) => {
+            const r = c.getBoundingClientRect();
+            return r.width > 0 || r.height > 0;
+          }).length,
+          canvasMounted: window.__jenevelleV5State.canvasMounted,
+          backend: window.__jenevelleV5State.backend,
+          staticFallbackVisible: Boolean(pic && !pic.hidden),
+          staticFallbackActive: window.__jenevelleV5State.staticFallbackActive,
+          statusText,
+          everAnnouncedPlaying: hist.some((t) => t === "Playing" || /^Playing\b/i.test(t)),
+        };
       });
       await pageDigestErr.click("#btn-recover-context");
       await pageDigestErr.waitForFunction(
@@ -968,10 +1003,53 @@ export async function verifyCompiledCandidateInBrowser(
           livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
           staticFallbackVisible: Boolean(pic && !pic.hidden),
           staticFallbackActive: window.__jenevelleV5State.staticFallbackActive,
+          renderedFrames: window.__jenevelleV5State.renderedFrames,
+          statusText: (document.getElementById("v5-status-text")?.textContent || "").trim(),
         };
       });
       await pagePlayDigestErr.evaluate(() => {
         if (typeof window.__restorePlayDigestHook === "function") window.__restorePlayDigestHook();
+        const el = document.getElementById("v5-status-text");
+        const hist = [el ? (el.textContent || "").trim() : ""];
+        window.__playDigestStatusHistory = hist;
+        if (el) {
+          const obs = new MutationObserver(() => {
+            hist.push((el.textContent || "").trim());
+          });
+          obs.observe(el, { childList: true, characterData: true, subtree: true });
+          window.__playDigestStatusObserver = obs;
+        }
+      });
+      // `V5-R9-M01`: Clicking Play after in-playback digest rejection enters static fallback MUST NOT
+      // set the live-region status to "Playing", MUST keep playing===false and aria-pressed==="false",
+      // and MUST keep canvasCount===0 with static fallback visible.
+      await pagePlayDigestErr.click("#btn-play-toggle");
+      await pagePlayDigestErr.waitForTimeout(150);
+      const playDigestFallbackPlayClickSnap = await pagePlayDigestErr.evaluate(() => {
+        if (window.__playDigestStatusObserver) window.__playDigestStatusObserver.disconnect();
+        const pic = document.getElementById("static-checkpoint")?.closest("picture");
+        const canvases = Array.from(document.querySelectorAll("canvas"));
+        const statusText = (document.getElementById("v5-status-text")?.textContent || "").trim();
+        const hist = Array.isArray(window.__playDigestStatusHistory) ? [...window.__playDigestStatusHistory, statusText] : [statusText];
+        return {
+          generation: window.__jenevelleV5State.generation,
+          playing: window.__jenevelleV5State.playing,
+          playAriaPressed: document.getElementById("btn-play-toggle")?.getAttribute("aria-pressed") || "",
+          canvasCount: canvases.length,
+          visibleCanvasBoxes: canvases.filter((c) => {
+            const r = c.getBoundingClientRect();
+            return r.width > 0 || r.height > 0;
+          }).length,
+          canvasMounted: window.__jenevelleV5State.canvasMounted,
+          backend: window.__jenevelleV5State.backend,
+          hardwareEvidenceClass: window.__jenevelleV5State.hardwareEvidenceClass,
+          livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
+          staticFallbackVisible: Boolean(pic && !pic.hidden),
+          staticFallbackActive: window.__jenevelleV5State.staticFallbackActive,
+          renderedFrames: window.__jenevelleV5State.renderedFrames,
+          statusText,
+          everAnnouncedPlaying: hist.some((t) => t === "Playing" || /^Playing\b/i.test(t)),
+        };
       });
       await pagePlayDigestErr.click("#btn-recover-context");
       await pagePlayDigestErr.waitForFunction(
@@ -1258,6 +1336,17 @@ export async function verifyCompiledCandidateInBrowser(
         digestErrGen1Snap.staticFallbackVisible === true &&
         digestErrGen1Snap.staticFallbackActive === true &&
         digestErrGen1Snap.badgeVerdict === "unknown" &&
+        digestErrGen1PlayClickSnap.playing === false &&
+        digestErrGen1PlayClickSnap.playAriaPressed === "false" &&
+        digestErrGen1PlayClickSnap.canvasCount === 0 &&
+        digestErrGen1PlayClickSnap.visibleCanvasBoxes === 0 &&
+        digestErrGen1PlayClickSnap.canvasMounted === false &&
+        digestErrGen1PlayClickSnap.backend === "static_checkpoint" &&
+        digestErrGen1PlayClickSnap.staticFallbackVisible === true &&
+        digestErrGen1PlayClickSnap.staticFallbackActive === true &&
+        digestErrGen1PlayClickSnap.statusText !== "Playing" &&
+        digestErrGen1PlayClickSnap.statusText.includes("Static checkpoint") &&
+        digestErrGen1PlayClickSnap.everAnnouncedPlaying === false &&
         digestErrGen2Snap.generation === 2 &&
         digestErrGen2Snap.recoveryCount === 1 &&
         digestErrGen2Snap.canvasCount === 1 &&
@@ -1296,6 +1385,22 @@ export async function verifyCompiledCandidateInBrowser(
         playDigestFallbackSnap.livePixelsVerified === false &&
         playDigestFallbackSnap.staticFallbackVisible === true &&
         playDigestFallbackSnap.staticFallbackActive === true &&
+        playDigestFallbackSnap.statusText !== "Playing" &&
+        playDigestFallbackPlayClickSnap.generation === 1 &&
+        playDigestFallbackPlayClickSnap.playing === false &&
+        playDigestFallbackPlayClickSnap.playAriaPressed === "false" &&
+        playDigestFallbackPlayClickSnap.canvasCount === 0 &&
+        playDigestFallbackPlayClickSnap.visibleCanvasBoxes === 0 &&
+        playDigestFallbackPlayClickSnap.canvasMounted === false &&
+        playDigestFallbackPlayClickSnap.backend === "static_checkpoint" &&
+        playDigestFallbackPlayClickSnap.hardwareEvidenceClass === "unknown" &&
+        playDigestFallbackPlayClickSnap.livePixelsVerified === false &&
+        playDigestFallbackPlayClickSnap.staticFallbackVisible === true &&
+        playDigestFallbackPlayClickSnap.staticFallbackActive === true &&
+        playDigestFallbackPlayClickSnap.renderedFrames === playDigestFallbackSnap.renderedFrames &&
+        playDigestFallbackPlayClickSnap.statusText !== "Playing" &&
+        playDigestFallbackPlayClickSnap.statusText.includes("Static checkpoint") &&
+        playDigestFallbackPlayClickSnap.everAnnouncedPlaying === false &&
         playDigestRecoveredSnap.generation === 2 &&
         playDigestRecoveredSnap.recoveryCount === 1 &&
         playDigestRecoveredSnap.canvasCount === 1 &&
@@ -1412,12 +1517,14 @@ export async function verifyCompiledCandidateInBrowser(
         initial_digest_error_recovery_control: {
           ok: initialDigestErrorRecoveryOk,
           initial_gen1: digestErrGen1Snap,
+          fallback_play_click_gen1: digestErrGen1PlayClickSnap,
           recovered_gen2: digestErrGen2Snap,
           gen2_step: digestErrGen2StepSnap,
         },
         playback_digest_error_control: {
           ok: playbackDigestErrorOk,
           fallback_gen1: playDigestFallbackSnap,
+          fallback_play_click_gen1: playDigestFallbackPlayClickSnap,
           recovered_gen2: playDigestRecoveredSnap,
           resumed_gen2: playDigestResumedSnap,
         },
