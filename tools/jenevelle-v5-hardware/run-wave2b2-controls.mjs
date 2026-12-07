@@ -19,7 +19,6 @@ import {
   INTEGRATION_ROOT,
   JENEVELLE_LIB_DIR,
   assertExactVerdict,
-  getGitTreeInfo,
   installPageTelemetry,
   launchBrowser,
   sha256File,
@@ -31,6 +30,7 @@ import {
   classifyHardwareEvidence,
   discoverNativeHardwareSession,
   executeWithCdpTeardown,
+  getStrictGitTreeInfo,
   runOfflineSelfTest,
   validateDisposableWindowsProfile,
   verifyNoEvidenceUpgrade,
@@ -715,8 +715,20 @@ function runSwb5088Controls(browserOut) {
 
 async function main() {
   const args = process.argv.slice(2);
-  const reqIdx = args.indexOf("--req");
-  const reqArg = reqIdx >= 0 && reqIdx + 1 < args.length ? args[reqIdx + 1] : "all";
+  let reqArg = "all";
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === "--req") {
+      if (i + 1 >= args.length || !args[i + 1] || args[i + 1].startsWith("--")) {
+        process.stderr.write("failed missing_flag_value:--req\n");
+        process.exit(64);
+      }
+      reqArg = args[i + 1];
+      i += 1;
+    } else {
+      process.stderr.write(`failed unknown_argument:${args[i]}\n`);
+      process.exit(64);
+    }
+  }
   const allowed = new Set([
     "all",
     "SWB5-081",
@@ -735,7 +747,7 @@ async function main() {
       ? new Set(["SWB5-081", "SWB5-084", "SWB5-085", "SWB5-086", "SWB5-088"])
       : new Set([reqArg]);
 
-  const git = getGitTreeInfo(INTEGRATION_ROOT);
+  const git = getStrictGitTreeInfo(INTEGRATION_ROOT);
   const results = {};
 
   if (requestedReqs.has("SWB5-081")) {

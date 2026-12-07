@@ -83,7 +83,7 @@ export const MATRIX_RUN_SCHEMA_V2 = "jenevelle-v5-browserstack-matrix-run/2";
  */
 export function getCandidateGitIdentity(repoRoot = INTEGRATION_ROOT) {
   const info = getGitTreeInfo(repoRoot);
-  const st = spawnSync("git", ["status", "--porcelain"], {
+  const st = spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], {
     cwd: repoRoot,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -91,7 +91,7 @@ export function getCandidateGitIdentity(repoRoot = INTEGRATION_ROOT) {
   return {
     candidate_commit: info.commit,
     candidate_tree: info.tree,
-    working_tree_dirty: dirtyText.length > 0,
+    working_tree_dirty: st.status !== 0 || dirtyText.length > 0,
   };
 }
 

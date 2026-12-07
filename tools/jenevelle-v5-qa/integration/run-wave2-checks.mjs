@@ -563,6 +563,7 @@ export async function runSwb5125(browserName = "chromium") {
     let activePlayRecoveryOk = true;
     let webglContextLostRecoveryOk = true;
     let fallbackRetryRecoveryOk = true;
+    let midSetupLossFallbackOk = true;
     for (const flavor of ["app_fast", "app_baseline"]) {
       const route = flavor === "app_fast" ? "/app_fast" : "/app_baseline";
       const ctxPlayRec = await launched.browser.newContext({ viewport: { width: 1280, height: 720 } });
@@ -759,6 +760,157 @@ export async function runSwb5125(browserName = "chromium") {
       });
       await ctxRetry.close();
 
+      // Mid-setup real WebGL2 context loss control (`V5-R5-M01`):
+      // Trigger real `WEBGL_lose_context` on gen 1, allow gen 2 to allocate its REAL WebGL2 context
+      // and lose it DURING setup (after allocation & listener attach, before first draw!), verify
+      // gen 2 disposes the lost canvas (`canvasCount === 0`, ZERO visible layout box, ZERO stray
+      // auto-recovery after 250ms), and verify `#btn-recover-context` restores gen 3 live cleanly!
+      const ctxMidSetup = await launched.browser.newContext({ viewport: { width: 1280, height: 720 } });
+      const pageMidSetup = await ctxMidSetup.newPage();
+      await pageMidSetup.goto(`${srv.baseUrl}${route}`, { waitUntil: "load" });
+      await pageMidSetup.waitForFunction(
+        () =>
+          Boolean(window.__jenevelleV5State?.markMap?.deferred_renderer_activated !== undefined) &&
+          window.__jenevelleV5State?.generation === 1 &&
+          window.__jenevelleV5State?.canvasMounted === true &&
+          window.__jenevelleV5State?.backend === "webgl2_live" &&
+          window.__jenevelleV5State?.livePixelsVerified === true,
+        { timeout: 15000 },
+      );
+      const midSetupTriggered = await pageMidSetup.evaluate(() => {
+        const origCanvas = document.getElementById("scene-canvas");
+        const gl1 = origCanvas ? origCanvas.getContext("webgl2") : null;
+        const ext1 = gl1 ? gl1.getExtension("WEBGL_lose_context") : null;
+        if (!ext1) return false;
+        const origGetContext = HTMLCanvasElement.prototype.getContext;
+        let hookedSecondCanvas = false;
+        window.__restoreMidSetupHook = () => {
+          HTMLCanvasElement.prototype.getContext = origGetContext;
+        };
+        HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+          const ctx = origGetContext.call(this, type, ...rest);
+          if (!hookedSecondCanvas && type === "webgl2" && this !== origCanvas && ctx) {
+            hookedSecondCanvas = true;
+            HTMLCanvasElement.prototype.getContext = origGetContext;
+            const origGetExt = ctx.getExtension.bind(ctx);
+            let lostDuringSetup = false;
+            ctx.getExtension = function (name) {
+              if (!lostDuringSetup && name === "WEBGL_debug_renderer_info") {
+                lostDuringSetup = true;
+                ctx.getExtension = origGetExt;
+                const loseExt = origGetExt("WEBGL_lose_context");
+                if (loseExt) loseExt.loseContext();
+                return null;
+              }
+              return origGetExt(name);
+            };
+          }
+          return ctx;
+        };
+        ext1.loseContext();
+        return true;
+      });
+      await pageMidSetup.waitForFunction(
+        () =>
+          window.__jenevelleV5State?.generation === 2 &&
+          window.__jenevelleV5State?.backend === "static_checkpoint" &&
+          window.__jenevelleV5State?.canvasMounted === false &&
+          window.__jenevelleV5State?.livePixelsVerified === false,
+        { timeout: 10000 },
+      );
+      await pageMidSetup.waitForTimeout(250);
+      const midSetupFallbackSnap = await pageMidSetup.evaluate(() => {
+        const pic = document.getElementById("static-checkpoint")?.closest("picture");
+        const badge = document.querySelector(".jv-badge");
+        const canvases = Array.from(document.querySelectorAll("canvas"));
+        return {
+          generation: window.__jenevelleV5State.generation,
+          recoveryCount: window.__jenevelleV5State.recoveryCount,
+          canvasCount: canvases.length,
+          visibleCanvasBoxes: canvases.filter((c) => {
+            const r = c.getBoundingClientRect();
+            return r.width > 0 || r.height > 0;
+          }).length,
+          canvasMounted: window.__jenevelleV5State.canvasMounted,
+          backend: window.__jenevelleV5State.backend,
+          hardwareEvidenceClass: window.__jenevelleV5State.hardwareEvidenceClass,
+          livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
+          staticFallbackVisible: Boolean(pic && !pic.hidden),
+          staticFallbackActive: window.__jenevelleV5State.staticFallbackActive,
+          badgeVerdict: badge?.getAttribute("data-verdict") || "",
+        };
+      });
+      await pageMidSetup.evaluate(() => {
+        if (typeof window.__restoreMidSetupHook === "function") window.__restoreMidSetupHook();
+      });
+      await pageMidSetup.click("#btn-recover-context");
+      await pageMidSetup.waitForFunction(
+        () =>
+          window.__jenevelleV5State?.generation === 3 &&
+          window.__jenevelleV5State?.canvasMounted === true &&
+          window.__jenevelleV5State?.backend === "webgl2_live" &&
+          window.__jenevelleV5State?.livePixelsVerified === true,
+        { timeout: 10000 },
+      );
+      const midSetupRecoveredSnap = await pageMidSetup.evaluate(() => {
+        const pic = document.getElementById("static-checkpoint")?.closest("picture");
+        const c = document.getElementById("scene-canvas");
+        const gl = c ? c.getContext("webgl2") : null;
+        const badge = document.querySelector(".jv-badge");
+        return {
+          generation: window.__jenevelleV5State.generation,
+          recoveryCount: window.__jenevelleV5State.recoveryCount,
+          canvasCount: document.querySelectorAll("canvas").length,
+          canvasMounted: window.__jenevelleV5State.canvasMounted,
+          staticFallbackVisible: Boolean(pic && !pic.hidden),
+          staticFallbackActive: window.__jenevelleV5State.staticFallbackActive,
+          backend: window.__jenevelleV5State.backend,
+          hardwareEvidenceClass: window.__jenevelleV5State.hardwareEvidenceClass,
+          observedClassificationOk: Boolean(window.__jenevelleV5State.observedClassification?.ok),
+          contextLost: window.__jenevelleV5State.contextLost,
+          isContextLost: gl ? gl.isContextLost() : true,
+          livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
+          nonBackgroundPixels: window.__jenevelleV5State.nonBackgroundPixels,
+          pixelSha: window.__jenevelleV5State.lastPixelSha256,
+          geometry_source: window.__jenevelleV5State.geometry_source,
+          glb_triangle_count: window.__jenevelleV5State.glb_triangle_count,
+          badgeVerdict: badge?.getAttribute("data-verdict") || "",
+          badgeShape: badge?.getAttribute("data-shape") || "",
+        };
+      });
+      await ctxMidSetup.close();
+
+      const flavorMidSetupLossOk =
+        midSetupTriggered === true &&
+        midSetupFallbackSnap.generation === 2 &&
+        midSetupFallbackSnap.canvasCount === 0 &&
+        midSetupFallbackSnap.visibleCanvasBoxes === 0 &&
+        midSetupFallbackSnap.canvasMounted === false &&
+        midSetupFallbackSnap.backend === "static_checkpoint" &&
+        midSetupFallbackSnap.hardwareEvidenceClass === "unknown" &&
+        midSetupFallbackSnap.livePixelsVerified === false &&
+        midSetupFallbackSnap.staticFallbackVisible === true &&
+        midSetupFallbackSnap.staticFallbackActive === true &&
+        midSetupFallbackSnap.badgeVerdict === "unknown" &&
+        midSetupRecoveredSnap.generation === 3 &&
+        midSetupRecoveredSnap.recoveryCount >= 1 &&
+        midSetupRecoveredSnap.canvasCount === 1 &&
+        midSetupRecoveredSnap.canvasMounted === true &&
+        midSetupRecoveredSnap.staticFallbackVisible === false &&
+        midSetupRecoveredSnap.staticFallbackActive === false &&
+        midSetupRecoveredSnap.backend === "webgl2_live" &&
+        midSetupRecoveredSnap.hardwareEvidenceClass !== "unknown" &&
+        midSetupRecoveredSnap.observedClassificationOk === true &&
+        midSetupRecoveredSnap.contextLost === false &&
+        midSetupRecoveredSnap.isContextLost === false &&
+        midSetupRecoveredSnap.livePixelsVerified === true &&
+        midSetupRecoveredSnap.nonBackgroundPixels > 200 &&
+        midSetupRecoveredSnap.pixelSha.length === 64 &&
+        midSetupRecoveredSnap.geometry_source === "verified_glb" &&
+        midSetupRecoveredSnap.glb_triangle_count === 60 &&
+        midSetupRecoveredSnap.badgeVerdict === "passed" &&
+        midSetupRecoveredSnap.badgeShape === "filled-circle";
+
       const flavorFallbackRetryOk =
         retryLossTriggered === true &&
         retryFallbackSnap.generation === 2 &&
@@ -829,14 +981,21 @@ export async function runSwb5125(browserName = "chromium") {
         fallbackRetryRecoveryOk = false;
         violations.push(`${flavor} static-fallback retry recovery check failed: fallback=${JSON.stringify(retryFallbackSnap)} recovered=${JSON.stringify(retryRecoveredSnap)}`);
       }
+      if (!flavorMidSetupLossOk) {
+        midSetupLossFallbackOk = false;
+        violations.push(`${flavor} mid-setup context loss fallback check failed: fallback=${JSON.stringify(midSetupFallbackSnap)} recovered=${JSON.stringify(midSetupRecoveredSnap)}`);
+      }
       recoveryChecks[flavor] = {
         active_play_recovery_ok: flavorPlayOk,
         webgl_context_lost_recovery_ok: flavorLossOk,
         fallback_retry_recovery_ok: flavorFallbackRetryOk,
+        mid_setup_loss_fallback_ok: flavorMidSetupLossOk,
         webgl_loss_immediate: glLossBeforeTick,
         webgl_loss_after_650ms: glLossAfterTick,
         fallback_retry_fallback: retryFallbackSnap,
         fallback_retry_recovered: retryRecoveredSnap,
+        mid_setup_loss_fallback: midSetupFallbackSnap,
+        mid_setup_loss_recovered: midSetupRecoveredSnap,
       };
     }
 
@@ -871,6 +1030,7 @@ export async function runSwb5125(browserName = "chromium") {
         ok: activePlayRecoveryOk,
         webgl_context_lost_recovery_ok: webglContextLostRecoveryOk,
         fallback_retry_recovery_ok: fallbackRetryRecoveryOk,
+        mid_setup_loss_fallback_ok: midSetupLossFallbackOk,
         per_flavor: recoveryChecks,
       },
       negative_controls: {

@@ -28,11 +28,11 @@ function loadRequirementsLedger() {
   }));
 }
 
-function buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirty, env, backingInfo) {
+function buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirty, env, backingInfo, runId) {
   const nonPassing = results.filter((r) => r.verdict !== "passed");
   return {
     schema: "jenevelle-v5-acceptance-sweep/3",
-    run_id: "jenevelle-v5-r4-detached",
+    run_id: runId || "jenevelle-v5-detached",
     worker: "worker-10",
     generated_at: new Date().toISOString(),
     candidate_commit: gitHead,
@@ -78,7 +78,14 @@ function buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirt
   };
 }
 
-export function writeDetachedManifests(outDir, commit, tree, ledgerIds, sweepFilename = "v5-acceptance-sweep.json") {
+export function writeDetachedManifests(
+  outDir,
+  commit,
+  tree,
+  ledgerIds,
+  sweepFilename = "v5-acceptance-sweep.json",
+  dirty = false,
+) {
   const sha = (rel) => sha256File(path.join(outDir, rel));
   const winSha = sha("win-brave-v5-webgpu-receipt.json");
   const bsSha = sha("browserstack-v5-matrix-receipt.json");
@@ -115,7 +122,7 @@ export function writeDetachedManifests(outDir, commit, tree, ledgerIds, sweepFil
     generated_at: new Date().toISOString(),
     candidate_commit: commit,
     candidate_tree: tree,
-    working_tree_dirty: false,
+    working_tree_dirty: Boolean(dirty),
     detached_receipt_digests: detachedDigests,
     entries,
   };
@@ -133,18 +140,24 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2);
   let outDir = process.env.JENEVELLE_EXTERNAL_RECEIPTS_DIR || null;
   let sweepFilename = "v5-acceptance-sweep.json";
+  let runId = process.env.JENEVELLE_RUN_ID || "jenevelle-v5-detached";
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--out-dir" && args[i + 1]) outDir = args[++i];
     else if (args[i] === "--sweep-file" && args[i + 1]) sweepFilename = args[++i];
+    else if (args[i] === "--run-id" && args[i + 1]) runId = args[++i];
+    else {
+      console.error(`Unsupported or disallowed argument: ${args[i]}`);
+      process.exit(64);
+    }
   }
   if (!outDir) {
-    console.error("Usage: node run-acceptance-sweep.mjs --out-dir <detached-receipts-dir> [--sweep-file v5-acceptance-sweep.json]");
+    console.error("Usage: node run-acceptance-sweep.mjs --out-dir <detached-receipts-dir> [--sweep-file v5-acceptance-sweep.json] [--run-id <id>]");
     process.exit(64);
   }
   outDir = path.resolve(outDir);
   const gitHead = execFileSync("git", ["-C", INTEGRATION_ROOT, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   const gitTree = execFileSync("git", ["-C", INTEGRATION_ROOT, "rev-parse", "HEAD^{tree}"], { encoding: "utf8" }).trim();
-  const dirty = execFileSync("git", ["-C", INTEGRATION_ROOT, "status", "--porcelain"], { encoding: "utf8" }).trim().length > 0;
+  const dirty = execFileSync("git", ["-C", INTEGRATION_ROOT, "status", "--porcelain", "--untracked-files=all"], { encoding: "utf8" }).trim().length > 0;
 
   if (process.env.JENEVELLE_EXPECTED_TREE && process.env.JENEVELLE_EXPECTED_TREE !== gitTree) {
     console.error(`expected_tree_differs_from_live_git: ${process.env.JENEVELLE_EXPECTED_TREE} != ${gitTree}`);
@@ -250,10 +263,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const sweepPath = path.join(outDir, sweepFilename);
   fs.writeFileSync(
     sweepPath,
-    JSON.stringify(buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirty, env, backingInfo), null, 2) + "\n",
+    JSON.stringify(buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirty, env, backingInfo, runId), null, 2) + "\n",
     "utf8",
   );
-  writeDetachedManifests(outDir, gitHead, gitTree, ledgerIds, sweepFilename);
+  writeDetachedManifests(outDir, gitHead, gitTree, ledgerIds, sweepFilename, dirty);
 
   const row127 = runOne(req127.capability, req127.id);
   results.push(row127);
@@ -266,9 +279,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   console.log(`[${results.length}/${ledger.length}] ${req127.capability} ${req127.id} -> exit=${row127.exit_code} verdict=${row127.verdict} (${row127.elapsed_ms}ms)`);
 
   // Write final 62/62 sweep and re-seal manifests to exact final SHA-256s
-  const finalReport = buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirty, env, backingInfo);
+  const finalReport = buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirty, env, backingInfo, runId);
   fs.writeFileSync(sweepPath, JSON.stringify(finalReport, null, 2) + "\n", "utf8");
-  const sealed = writeDetachedManifests(outDir, gitHead, gitTree, ledgerIds, sweepFilename);
+  const sealed = writeDetachedManifests(outDir, gitHead, gitTree, ledgerIds, sweepFilename, dirty);
 
   // Re-verify SWB5-127 directly against the FINAL sealed 62/62 sweep + manifest
   const finalCheck127 = runOne(req127.capability, req127.id);

@@ -88,64 +88,90 @@ function createWebGl2SkinnedGlbPipeline(canvas, glbAsset, shaderMod, matMod, ibl
 
   const isContextLost = () => destroyed || contextLost || gl.isContextLost();
 
-  const vs = compileShader(gl, gl.VERTEX_SHADER, shaderMod.V5_GLSL300_VERTEX_SOURCE);
-  const fs = compileShader(gl, gl.FRAGMENT_SHADER, shaderMod.V5_GLSL300_FRAGMENT_SOURCE);
-  const prog = gl.createProgram();
-  gl.attachShader(prog, vs);
-  gl.attachShader(prog, fs);
-  gl.linkProgram(prog);
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    const info = gl.getProgramInfoLog(prog) || "program_link_failed";
-    gl.deleteProgram(prog);
+  const cleanupSetupFailure = (progRef = null, vaoRef = null, vboRef = null) => {
+    destroyed = true;
     canvas.removeEventListener("webglcontextlost", onContextLost, false);
     canvas.removeEventListener("webglcontextrestored", onContextRestored, false);
-    throw new Error(info);
-  }
-
-  const vao = gl.createVertexArray();
-  const vbo = gl.createBuffer();
-  const strideBytes = 11 * 4;
-  gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-  gl.bufferData(gl.ARRAY_BUFFER, glbAsset.triangleCount * 3 * strideBytes, gl.DYNAMIC_DRAW);
-
-  const locPos = gl.getAttribLocation(prog, "aPos");
-  const locNorm = gl.getAttribLocation(prog, "aNormal");
-  const locColor = gl.getAttribLocation(prog, "aColor");
-  const locMat = gl.getAttribLocation(prog, "aMatParams");
-  gl.enableVertexAttribArray(locPos);
-  gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, strideBytes, 0);
-  gl.enableVertexAttribArray(locNorm);
-  gl.vertexAttribPointer(locNorm, 3, gl.FLOAT, false, strideBytes, 12);
-  gl.enableVertexAttribArray(locColor);
-  gl.vertexAttribPointer(locColor, 3, gl.FLOAT, false, strideBytes, 24);
-  gl.enableVertexAttribArray(locMat);
-  gl.vertexAttribPointer(locMat, 2, gl.FLOAT, false, strideBytes, 36);
-  gl.bindVertexArray(null);
-
-  const uniforms = {
-    uViewProj: gl.getUniformLocation(prog, "uViewProj"),
-    uCamPos: gl.getUniformLocation(prog, "uCamPos"),
-    uLightDir: gl.getUniformLocation(prog, "uLightDir"),
-    uLightColor: gl.getUniformLocation(prog, "uLightColor"),
-    uSkyRgb: gl.getUniformLocation(prog, "uSkyRgb"),
-    uGroundRgb: gl.getUniformLocation(prog, "uGroundRgb"),
-    uExposure: gl.getUniformLocation(prog, "uExposure"),
+    try {
+      if (!gl.isContextLost()) {
+        if (vboRef) gl.deleteBuffer(vboRef);
+        if (vaoRef) gl.deleteVertexArray(vaoRef);
+        if (progRef) gl.deleteProgram(progRef);
+      }
+    } catch {
+      // Best-effort teardown on aborted setup.
+    }
+    return null;
   };
 
-  let rendererString = String(gl.getParameter(gl.RENDERER) || "WebGL2");
+  let prog = null;
+  let vao = null;
+  let vbo = null;
+  let uniforms = null;
+  let rendererString = "WebGL2";
   try {
-    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-    if (dbg) {
-      const unmasked = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL);
-      if (typeof unmasked === "string" && unmasked.length > 0) {
-        rendererString = unmasked;
+    const vs = compileShader(gl, gl.VERTEX_SHADER, shaderMod.V5_GLSL300_VERTEX_SOURCE);
+    const fs = compileShader(gl, gl.FRAGMENT_SHADER, shaderMod.V5_GLSL300_FRAGMENT_SOURCE);
+    prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      return cleanupSetupFailure(prog, vao, vbo);
+    }
+
+    vao = gl.createVertexArray();
+    vbo = gl.createBuffer();
+    const strideBytes = 11 * 4;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, glbAsset.triangleCount * 3 * strideBytes, gl.DYNAMIC_DRAW);
+
+    const locPos = gl.getAttribLocation(prog, "aPos");
+    const locNorm = gl.getAttribLocation(prog, "aNormal");
+    const locColor = gl.getAttribLocation(prog, "aColor");
+    const locMat = gl.getAttribLocation(prog, "aMatParams");
+    gl.enableVertexAttribArray(locPos);
+    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, strideBytes, 0);
+    gl.enableVertexAttribArray(locNorm);
+    gl.vertexAttribPointer(locNorm, 3, gl.FLOAT, false, strideBytes, 12);
+    gl.enableVertexAttribArray(locColor);
+    gl.vertexAttribPointer(locColor, 3, gl.FLOAT, false, strideBytes, 24);
+    gl.enableVertexAttribArray(locMat);
+    gl.vertexAttribPointer(locMat, 2, gl.FLOAT, false, strideBytes, 36);
+    gl.bindVertexArray(null);
+
+    uniforms = {
+      uViewProj: gl.getUniformLocation(prog, "uViewProj"),
+      uCamPos: gl.getUniformLocation(prog, "uCamPos"),
+      uLightDir: gl.getUniformLocation(prog, "uLightDir"),
+      uLightColor: gl.getUniformLocation(prog, "uLightColor"),
+      uSkyRgb: gl.getUniformLocation(prog, "uSkyRgb"),
+      uGroundRgb: gl.getUniformLocation(prog, "uGroundRgb"),
+      uExposure: gl.getUniformLocation(prog, "uExposure"),
+    };
+
+    rendererString = String(gl.getParameter(gl.RENDERER) || "WebGL2");
+    try {
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      if (dbg) {
+        const unmasked = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL);
+        if (typeof unmasked === "string" && unmasked.length > 0) {
+          rendererString = unmasked;
+        }
       }
+    } catch {
+      // Keep standard gl.RENDERER string when debug extension is restricted.
     }
   } catch {
-    // Keep standard gl.RENDERER string when debug extension is restricted.
+    return cleanupSetupFailure(prog, vao, vbo);
+  }
+
+  // `V5-R5-M01`: If the WebGL2 context was lost during pipeline setup, detach listeners and return null immediately.
+  if (isContextLost()) {
+    return cleanupSetupFailure(prog, vao, vbo);
   }
 
   const rgbaBuf = new Uint8Array(canvas.width * canvas.height * 4);
@@ -446,7 +472,29 @@ export async function activateDeferredRenderer({
   const fallbackCode =
     caps.isFallbackAdapter === false ? 0 : caps.isFallbackAdapter === true ? 1 : -1;
 
+  const disposeActiveCanvasAndPipeline = () => {
+    if (activePipeline) {
+      try {
+        activePipeline.destroy();
+      } catch {
+        // Best-effort pipeline disposal.
+      }
+      activePipeline = null;
+    }
+    if (activeCanvas) {
+      activeCanvas.remove();
+      activeCanvas = null;
+    }
+    if (viewportEl) {
+      for (const orphan of viewportEl.querySelectorAll("canvas")) {
+        orphan.remove();
+      }
+    }
+  };
+
   const enterStaticFallbackState = (reason, alertText) => {
+    // `V5-R5-M01`: Unconditionally dispose any partially-mounted / lost pipeline & remove ALL canvases before fallback!
+    disposeActiveCanvasAndPipeline();
     state.canvasMounted = false;
     state.livePixelsVerified = false;
     state.backend = "static_checkpoint";
@@ -534,28 +582,40 @@ export async function activateDeferredRenderer({
     } else {
       viewportEl.appendChild(canvas);
     }
-    const pipeline = createWebGl2SkinnedGlbPipeline(
-      canvas,
-      glbAsset,
-      modules.shader_payload,
-      modules.material_lighting,
-      modules.ibl_pmrem,
-      modules.post_pass,
-      {
-        onContextLost: handleRuntimeContextLost,
-        onContextRestored: () => {
-          if (!recovering && activePipeline && !activePipeline.isContextLost()) {
-            state.contextLost = false;
-            void renderFrame(state.frame).then((draw) => {
-              if (draw && draw.livePixelsVerified && activePipeline && !activePipeline.isContextLost()) {
-                commitLiveWebGl2State(activePipeline, draw);
-              }
-            });
-          }
+    let pipeline = null;
+    try {
+      pipeline = createWebGl2SkinnedGlbPipeline(
+        canvas,
+        glbAsset,
+        modules.shader_payload,
+        modules.material_lighting,
+        modules.ibl_pmrem,
+        modules.post_pass,
+        {
+          onContextLost: handleRuntimeContextLost,
+          onContextRestored: () => {
+            if (!recovering && activePipeline && !activePipeline.isContextLost()) {
+              state.contextLost = false;
+              void renderFrame(state.frame).then((draw) => {
+                if (draw && draw.livePixelsVerified && activePipeline && !activePipeline.isContextLost()) {
+                  commitLiveWebGl2State(activePipeline, draw);
+                }
+              });
+            }
+          },
         },
-      },
-    );
-    if (!pipeline) {
+      );
+    } catch {
+      pipeline = null;
+    }
+    if (!pipeline || pipeline.isContextLost()) {
+      if (pipeline) {
+        try {
+          pipeline.destroy();
+        } catch {
+          // Best-effort cleanup of lost replacement pipeline.
+        }
+      }
       canvas.remove();
       return null;
     }
@@ -748,13 +808,18 @@ export async function activateDeferredRenderer({
       state.staleSubmissionsRejected += 1;
 
       // Tear down old pipeline + remove old canvas, then mount fresh replacement canvas
-      if (activePipeline) activePipeline.destroy();
-      if (activeCanvas) activeCanvas.remove();
-      activePipeline = null;
-      activeCanvas = null;
+      disposeActiveCanvasAndPipeline();
 
       const nextPipe = mountCanvasAndPipeline();
       if (!nextPipe || nextPipe.isContextLost()) {
+        if (nextPipe) {
+          try {
+            nextPipe.destroy();
+          } catch {
+            // Best-effort cleanup before static fallback.
+          }
+        }
+        disposeActiveCanvasAndPipeline();
         state.contextLost = true;
         enterStaticFallbackState(
           "recovery_webgl2_unavailable",
@@ -767,10 +832,12 @@ export async function activateDeferredRenderer({
       state.contextLost = false;
       const recDraw = await renderFrameNow(capturedFrame, true);
       if (!recDraw || !recDraw.livePixelsVerified || nextPipe.isContextLost()) {
-        nextPipe.destroy();
-        if (activeCanvas) activeCanvas.remove();
-        activePipeline = null;
-        activeCanvas = null;
+        try {
+          nextPipe.destroy();
+        } catch {
+          // Best-effort cleanup before static fallback.
+        }
+        disposeActiveCanvasAndPipeline();
         state.contextLost = true;
         enterStaticFallbackState(
           "recovery_render_failed",

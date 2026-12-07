@@ -11,7 +11,7 @@
 // - Reports honest `unknown` (never `passed`) when no eligible native GPU session exists.
 // - In Wave 2 (`N07-B`), runs strictly offline via `--self-test` or `--discover-only`.
 
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,7 +21,6 @@ import {
   INTEGRATION_ROOT,
   JENEVELLE_LIB_DIR,
   assertExactVerdict,
-  getGitTreeInfo,
   installPageTelemetry,
   loadPlaywright,
   sha256Buf,
@@ -61,6 +60,26 @@ export const DEFAULT_CANDIDATE_BRIDGE_PATH = path.join(
 );
 export const LIVE_WIN_BRAVE_RECEIPT_SCHEMA =
   "jenevelle-v5-native-webgpu-receipt/1";
+
+export function getStrictGitTreeInfo(repoRoot = INTEGRATION_ROOT) {
+  const runGit = (args) =>
+    execFileSync("git", args, {
+      cwd: repoRoot,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        LC_ALL: "C",
+        TZ: "UTC",
+        GIT_NO_LAZY_FETCH: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  const commit = runGit(["rev-parse", "HEAD"]);
+  const tree = runGit(["rev-parse", "HEAD^{tree}"]);
+  const branch = runGit(["rev-parse", "--abbrev-ref", "HEAD"]);
+  const porcelain = runGit(["status", "--porcelain", "--untracked-files=all"]);
+  return { commit, tree, branch, dirty: porcelain.length > 0, porcelain };
+}
 
 const SOFTWARE_SUBSTRING_SIGNATURES = Object.freeze([
   "swiftshader",
@@ -417,7 +436,7 @@ export async function executeWithCdpTeardown(sessionSpec, workloadFn) {
 // Never launches Windows binaries from WSL2; reports `unknown` when no
 // owner-designated CDP session is provided.
 export function discoverNativeHardwareSession(opts = {}) {
-  const git = getGitTreeInfo(INTEGRATION_ROOT);
+  const git = getStrictGitTreeInfo(INTEGRATION_ROOT);
   const cdpUrl = opts.cdpUrl || process.env.JENEVELLE_NATIVE_CDP_URL || "";
   if (isBlank(cdpUrl)) {
     return {
@@ -689,8 +708,9 @@ export async function runOfflineSelfTest() {
   // 7. Exact 10-value verdict vocabulary integrity.
   assert(EXACT_EVIDENCE_VERDICTS.length === 10, "expected exact 10-value verdict list");
 
-  // 8. Detached receipt exact-tree, clean-tree, and digest-pin controls (V5-R1-H03).
-  const git = getGitTreeInfo(INTEGRATION_ROOT);
+  // 8. Detached receipt exact-tree, clean-tree, live-dirty-checkout (including
+  // under `git config status.showUntrackedFiles no`), and digest-pin controls (`V5-R1-H03`, `V5-R2-H03`).
+  const git = getStrictGitTreeInfo(INTEGRATION_ROOT);
   const detachedDir = fs.mkdtempSync(path.join(os.tmpdir(), "jv-n07-detached-test-"));
   const savedBridgePathEnv = process.env.JENEVELLE_BRIDGE_PATH;
   const savedBridgeJsEnv = process.env.JENEVELLE_V5_BRIDGE_JS;
@@ -698,6 +718,34 @@ export async function runOfflineSelfTest() {
   try {
     delete process.env.JENEVELLE_BRIDGE_PATH;
     delete process.env.JENEVELLE_V5_BRIDGE_JS;
+    const testRepoDir = path.join(detachedDir, "repo");
+    fs.mkdirSync(testRepoDir, { recursive: true });
+    const runTestGit = (gitArgs) =>
+      execFileSync("git", gitArgs, {
+        cwd: testRepoDir,
+        encoding: "utf8",
+        env: { ...process.env, LC_ALL: "C", TZ: "UTC", GIT_NO_LAZY_FETCH: "1" },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    runTestGit(["init", "-q"]);
+    const trackedFile = path.join(testRepoDir, "tracked.txt");
+    fs.writeFileSync(trackedFile, "clean-baseline\n", "utf8");
+    runTestGit(["add", "tracked.txt"]);
+    runTestGit([
+      "-c",
+      "commit.gpgsign=false",
+      "-c",
+      "user.name=SeluneTest",
+      "-c",
+      "user.email=test@example.invalid",
+      "commit",
+      "-q",
+      "-m",
+      "init",
+    ]);
+    const testGit = getStrictGitTreeInfo(testRepoDir);
+    assert(testGit.dirty === false, "isolated self-test git repo must start clean");
+
     const capDir = path.join(detachedDir, "captures");
     fs.mkdirSync(capDir, { recursive: true });
     const midPng = path.join(capDir, "mid.png");
@@ -738,10 +786,10 @@ export async function runOfflineSelfTest() {
         run_id: "jenevelle-v5-impl-20261206",
         task_id: "N07-C",
         execution_id: execId,
-        candidate_commit: git.commit,
-        candidate_tree: git.tree,
-        git_head: git.commit,
-        git_tree: git.tree,
+        candidate_commit: testGit.commit,
+        candidate_tree: testGit.tree,
+        git_head: testGit.commit,
+        git_tree: testGit.tree,
         working_tree_dirty: false,
         detached_receipt: true,
         evidence_tier: "L0",
@@ -845,11 +893,12 @@ export async function runOfflineSelfTest() {
       "utf8",
     );
     const posDefaultBridge = verifyLiveNativeReceiptFile(receiptFile, {
-      requireCleanTree: true,
+      repoRoot: testRepoDir,
     });
     assert(
       posDefaultBridge.ok === true &&
         posDefaultBridge.detached_receipt === true &&
+        posDefaultBridge.working_tree_dirty === false &&
         posDefaultBridge.bridge_bytes_verified === true &&
         posDefaultBridge.live_bridge_sha256 === defaultBridgeSha,
       `positive detached receipt with default bridge failed: ${JSON.stringify(posDefaultBridge.failures)}`,
@@ -859,12 +908,13 @@ export async function runOfflineSelfTest() {
     // Positive 2: exact-tree clean detached receipt passes with explicit bridgePath override.
     fs.writeFileSync(receiptFile, JSON.stringify(makeSyntheticReceipt()), "utf8");
     const posDet = verifyLiveNativeReceiptFile(receiptFile, {
-      requireCleanTree: true,
+      repoRoot: testRepoDir,
       bridgePath: bridgeStub,
     });
     assert(
       posDet.ok === true &&
         posDet.detached_receipt === true &&
+        posDet.working_tree_dirty === false &&
         posDet.bridge_bytes_verified === true,
       `positive detached receipt failed: ${JSON.stringify(posDet.failures)}`,
     );
@@ -883,14 +933,14 @@ export async function runOfflineSelfTest() {
       ),
       "utf8",
     );
-    const negTree = verifyLiveNativeReceiptFile(receiptFile, { requireCleanTree: true });
+    const negTree = verifyLiveNativeReceiptFile(receiptFile, { repoRoot: testRepoDir });
     assert(
       negTree.ok === false && negTree.verdict === "failed" && negTree.exit_code === 1,
       "mismatched candidate_tree must fail with exit 1",
     );
     detachedControlsChecked += 1;
 
-    // Negative 2: working_tree_dirty=true refused on clean commit check.
+    // Negative 2: working_tree_dirty=true in receipt refused unconditionally.
     fs.writeFileSync(
       receiptFile,
       JSON.stringify(
@@ -902,10 +952,10 @@ export async function runOfflineSelfTest() {
       ),
       "utf8",
     );
-    const negDirty = verifyLiveNativeReceiptFile(receiptFile, { requireCleanTree: true });
+    const negDirty = verifyLiveNativeReceiptFile(receiptFile, { repoRoot: testRepoDir });
     assert(
       negDirty.ok === false && negDirty.verdict === "failed",
-      "dirty-tree receipt must fail when clean tree is required",
+      "dirty-tree receipt must fail unconditionally",
     );
     detachedControlsChecked += 1;
 
@@ -921,7 +971,7 @@ export async function runOfflineSelfTest() {
       "utf8",
     );
     const negDefaultBridge = verifyLiveNativeReceiptFile(receiptFile, {
-      requireCleanTree: true,
+      repoRoot: testRepoDir,
     });
     assert(
       negDefaultBridge.ok === false &&
@@ -936,7 +986,7 @@ export async function runOfflineSelfTest() {
     fs.writeFileSync(receiptFile, JSON.stringify(makeSyntheticReceipt()), "utf8");
     fs.writeFileSync(bridgeStub, Buffer.from("// mutated bridge bytes\n"));
     const negMutatedBridge = verifyLiveNativeReceiptFile(receiptFile, {
-      requireCleanTree: true,
+      repoRoot: testRepoDir,
       bridgePath: bridgeStub,
     });
     assert(
@@ -950,7 +1000,7 @@ export async function runOfflineSelfTest() {
 
     // Negative 5 (V5-R2-H03): missing bridge artifact rejected with bridge_artifact_missing.
     const negMissingBridge = verifyLiveNativeReceiptFile(receiptFile, {
-      requireCleanTree: true,
+      repoRoot: testRepoDir,
       bridgePath: path.join(detachedDir, "nonexistent-bridge.mjs"),
     });
     assert(
@@ -974,7 +1024,7 @@ export async function runOfflineSelfTest() {
       "utf8",
     );
     fs.writeFileSync(midPng, Buffer.from("tampered-png-bytes"));
-    const negShot = verifyLiveNativeReceiptFile(receiptFile, { requireCleanTree: true });
+    const negShot = verifyLiveNativeReceiptFile(receiptFile, { repoRoot: testRepoDir });
     assert(
       negShot.ok === false && negShot.verdict === "failed",
       "tampered screenshot bytes must fail",
@@ -984,10 +1034,66 @@ export async function runOfflineSelfTest() {
     // Negative 7: missing detached receipt returns honest unknown exit 69.
     const negMissing = verifyLiveNativeReceiptFile(
       path.join(detachedDir, "does-not-exist.json"),
+      { repoRoot: testRepoDir },
     );
     assert(
       negMissing.ok === false && negMissing.verdict === "unknown" && negMissing.exit_code === 69,
       "missing receipt must return unknown exit 69",
+    );
+    detachedControlsChecked += 1;
+
+    // Restore valid midPng + valid default-bridge receipt for live-dirty checkout controls.
+    fs.writeFileSync(midPng, Buffer.from("synthetic-midnight-png-bytes"));
+    fs.writeFileSync(
+      receiptFile,
+      JSON.stringify(
+        makeSyntheticReceipt({
+          bridge_sha256: defaultBridgeSha,
+          compiled_v5_candidate_bridge: {
+            url_path: `/assets/v5/compiled/v5_browser_bridge.${defaultBridgeSha}.mjs`,
+            sha256: defaultBridgeSha,
+            raw_bytes: fs.statSync(DEFAULT_CANDIDATE_BRIDGE_PATH).size,
+          },
+        }),
+      ),
+      "utf8",
+    );
+
+    // Negative 8: dirty live checkout via untracked file UNDER `git config status.showUntrackedFiles no`.
+    runTestGit(["config", "status.showUntrackedFiles", "no"]);
+    const untrackedFile = path.join(testRepoDir, "hidden-untracked.tmp");
+    fs.writeFileSync(untrackedFile, "untracked-payload\n", "utf8");
+    const dirtyUntrackedInfo = getStrictGitTreeInfo(testRepoDir);
+    assert(
+      dirtyUntrackedInfo.dirty === true,
+      "getStrictGitTreeInfo must detect untracked files even with status.showUntrackedFiles=no",
+    );
+    const negLiveUntracked = verifyLiveNativeReceiptFile(receiptFile, {
+      repoRoot: testRepoDir,
+    });
+    assert(
+      negLiveUntracked.ok === false &&
+        negLiveUntracked.verdict === "failed" &&
+        negLiveUntracked.exit_code === 1 &&
+        negLiveUntracked.working_tree_dirty === true &&
+        negLiveUntracked.failures.some((f) => f.startsWith("live_checkout_dirty:")),
+      `dirty checkout with untracked file under status.showUntrackedFiles=no must fail: ${JSON.stringify(negLiveUntracked.failures)}`,
+    );
+    fs.rmSync(untrackedFile, { force: true });
+    detachedControlsChecked += 1;
+
+    // Negative 9: dirty live checkout via modified tracked file refused.
+    fs.writeFileSync(trackedFile, "modified-uncommitted\n", "utf8");
+    const negLiveModified = verifyLiveNativeReceiptFile(receiptFile, {
+      repoRoot: testRepoDir,
+    });
+    assert(
+      negLiveModified.ok === false &&
+        negLiveModified.verdict === "failed" &&
+        negLiveModified.exit_code === 1 &&
+        negLiveModified.working_tree_dirty === true &&
+        negLiveModified.failures.some((f) => f.startsWith("live_checkout_dirty:")),
+      `dirty checkout with modified tracked file must fail: ${JSON.stringify(negLiveModified.failures)}`,
     );
     detachedControlsChecked += 1;
   } finally {
@@ -1288,7 +1394,7 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
     return false;
   };
 
-  const git = getGitTreeInfo(INTEGRATION_ROOT);
+  const git = getStrictGitTreeInfo(INTEGRATION_ROOT);
   const srv = await startServer(0, { extraRoutes });
   fs.mkdirSync(wslProfileDir, { recursive: true });
 
@@ -1736,16 +1842,17 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
   }
   const resolvedReceipt = path.resolve(receiptPath);
   const r = JSON.parse(fs.readFileSync(resolvedReceipt, "utf8"));
-  const git = getGitTreeInfo(INTEGRATION_ROOT);
+  const repoRoot = path.resolve(opts.repoRoot || INTEGRATION_ROOT);
+  const git = getStrictGitTreeInfo(repoRoot);
 
   const receiptTree = r.candidate_tree || r.git_tree || "";
   const receiptCommit = r.candidate_commit || r.git_head || "";
-  const requireCleanTree =
-    typeof opts.requireCleanTree === "boolean"
-      ? opts.requireCleanTree
-      : git.dirty === false;
 
   assert(r.schema === LIVE_WIN_BRAVE_RECEIPT_SCHEMA, "unexpected live receipt schema");
+  assert(
+    git.dirty === false,
+    `live_checkout_dirty: refusing native WebGPU evidence on dirty checkout (${git.porcelain.split("\n")[0] || "dirty"})`,
+  );
   assert(
     receiptTree === git.tree,
     `receipt candidate_tree mismatch: ${receiptTree} !== ${git.tree}`,
@@ -1756,12 +1863,10 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
       `receipt candidate_commit mismatch: ${receiptCommit} !== ${git.commit}`,
     );
   }
-  if (requireCleanTree) {
-    assert(
-      r.working_tree_dirty === false,
-      `dirty-tree receipt refused on clean candidate tree (working_tree_dirty=${String(r.working_tree_dirty)})`,
-    );
-  }
+  assert(
+    r.working_tree_dirty === false,
+    `dirty-tree receipt refused (working_tree_dirty=${String(r.working_tree_dirty)})`,
+  );
 
   // Verify live disk artifact hashes bound into the receipt.
   const liveAbiSha = sha256File(ABI_DESCRIPTOR_PATH);
@@ -1925,7 +2030,7 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     verdict: assertExactVerdict(failures.length === 0 ? "passed" : "failed"),
     exit_code: failures.length === 0 ? 0 : 1,
     receipt_path: resolvedReceipt,
-    detached_receipt: !resolvedReceipt.startsWith(`${path.resolve(INTEGRATION_ROOT)}${path.sep}`),
+    detached_receipt: !resolvedReceipt.startsWith(`${repoRoot}${path.sep}`),
     candidate_commit: git.commit,
     candidate_tree: git.tree,
     git_tree: git.tree,
@@ -1943,53 +2048,120 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
   };
 }
 
+function parseCliArgs(args) {
+  const modeFlags = new Set([
+    "--self-test",
+    "--discover-only",
+    "--run-live-win-brave",
+    "--verify-receipt",
+  ]);
+  let mode = "";
+  const opts = {};
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (modeFlags.has(arg)) {
+      if (mode) {
+        return { error: `duplicate_mode_flag:${arg}` };
+      }
+      mode = arg;
+      if (
+        arg === "--verify-receipt" &&
+        i + 1 < args.length &&
+        !args[i + 1].startsWith("--")
+      ) {
+        opts.positionalReceipt = args[i + 1];
+        i += 1;
+      }
+      continue;
+    }
+    const readValue = (flagName) => {
+      if (i + 1 >= args.length || isBlank(args[i + 1]) || args[i + 1].startsWith("--")) {
+        return { error: `missing_flag_value:${flagName}` };
+      }
+      i += 1;
+      return { value: args[i] };
+    };
+    if (arg === "--cdp-url") {
+      const v = readValue(arg);
+      if (v.error) return v;
+      opts.cdpUrl = v.value;
+    } else if (arg === "--scratch-dir") {
+      const v = readValue(arg);
+      if (v.error) return v;
+      opts.scratchDir = v.value;
+    } else if (arg === "--out") {
+      const v = readValue(arg);
+      if (v.error) return v;
+      opts.out = v.value;
+    } else if (arg === "--receipt") {
+      const v = readValue(arg);
+      if (v.error) return v;
+      opts.receipt = v.value;
+    } else if (arg === "--bridge-path" || arg === "--bridge") {
+      const v = readValue(arg);
+      if (v.error) return v;
+      opts.bridgePath = v.value;
+    } else {
+      return { error: `unknown_argument:${arg}` };
+    }
+  }
+  if (!mode) {
+    return { missingMode: true };
+  }
+  const allowedByMode = {
+    "--self-test": new Set(),
+    "--discover-only": new Set(["cdpUrl"]),
+    "--run-live-win-brave": new Set(["scratchDir", "out", "bridgePath"]),
+    "--verify-receipt": new Set(["receipt", "positionalReceipt", "bridgePath"]),
+  };
+  const allowed = allowedByMode[mode];
+  for (const key of Object.keys(opts)) {
+    if (!allowed.has(key)) {
+      return { error: `disallowed_option_for_${mode}:${key}` };
+    }
+  }
+  return { mode, opts };
+}
+
 async function main() {
   const args = process.argv.slice(2);
-  if (args.includes("--self-test")) {
+  const parsed = parseCliArgs(args);
+  if (parsed.error) {
+    process.stderr.write(`failed ${parsed.error}\n`);
+    process.exit(64);
+  }
+  if (parsed.missingMode) {
+    process.stderr.write(
+      "unknown native-webgpu runner requires --self-test, --discover-only, --run-live-win-brave, or --verify-receipt\n",
+    );
+    process.exit(69);
+  }
+  const { mode, opts } = parsed;
+  if (mode === "--self-test") {
     const report = await runOfflineSelfTest();
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     process.exit(report.verdict === "passed" ? 0 : 1);
   }
-  if (args.includes("--discover-only")) {
-    const idx = args.indexOf("--cdp-url");
-    const cdpUrl = idx >= 0 && idx + 1 < args.length ? args[idx + 1] : "";
-    const report = discoverNativeHardwareSession({ cdpUrl });
+  if (mode === "--discover-only") {
+    const report = discoverNativeHardwareSession({ cdpUrl: opts.cdpUrl || "" });
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     process.exit(0);
   }
-  if (args.includes("--run-live-win-brave")) {
-    const scratchIdx = args.indexOf("--scratch-dir");
-    const outIdx = args.indexOf("--out");
-    const bridgePathIdx = args.indexOf("--bridge-path");
-    const bridgeIdx = args.indexOf("--bridge");
-    const resolvedBridgeArg =
-      bridgePathIdx >= 0 && bridgePathIdx + 1 < args.length
-        ? args[bridgePathIdx + 1]
-        : bridgeIdx >= 0 && bridgeIdx + 1 < args.length
-          ? args[bridgeIdx + 1]
-          : undefined;
+  if (mode === "--run-live-win-brave") {
     const receipt = await runLiveWindowsBraveHardwareSuite({
-      scratchDir: scratchIdx >= 0 ? args[scratchIdx + 1] : undefined,
-      outReceiptPath: outIdx >= 0 ? args[outIdx + 1] : undefined,
-      bridgePath: resolvedBridgeArg,
+      scratchDir: opts.scratchDir,
+      outReceiptPath: opts.out,
+      bridgePath: opts.bridgePath,
     });
     process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);
     process.exit(receipt.verdict === "passed" ? 0 : 1);
   }
-  if (args.includes("--verify-receipt")) {
-    const receiptFlagIdx = args.indexOf("--receipt");
-    const verifyIdx = args.indexOf("--verify-receipt");
-    const bridgePathFlagIdx = args.indexOf("--bridge-path");
-    const bridgeIdx = args.indexOf("--bridge");
+  if (mode === "--verify-receipt") {
     let receiptPath = "";
-    if (receiptFlagIdx >= 0 && receiptFlagIdx + 1 < args.length) {
-      receiptPath = args[receiptFlagIdx + 1];
-    } else if (
-      verifyIdx >= 0 &&
-      verifyIdx + 1 < args.length &&
-      !args[verifyIdx + 1].startsWith("--")
-    ) {
-      receiptPath = args[verifyIdx + 1];
+    if (!isBlank(opts.receipt)) {
+      receiptPath = opts.receipt;
+    } else if (!isBlank(opts.positionalReceipt)) {
+      receiptPath = opts.positionalReceipt;
     } else if (!isBlank(process.env.JENEVELLE_NATIVE_RECEIPT)) {
       receiptPath = process.env.JENEVELLE_NATIVE_RECEIPT;
     } else {
@@ -1998,20 +2170,12 @@ async function main() {
         "receipts/jenevelle-v5/n07/win-brave-v5-webgpu-receipt.json",
       );
     }
-    const bridgePath =
-      bridgePathFlagIdx >= 0 && bridgePathFlagIdx + 1 < args.length
-        ? args[bridgePathFlagIdx + 1]
-        : bridgeIdx >= 0 && bridgeIdx + 1 < args.length
-          ? args[bridgeIdx + 1]
-          : undefined;
-    const res = verifyLiveNativeReceiptFile(receiptPath, { bridgePath });
+    const res = verifyLiveNativeReceiptFile(receiptPath, {
+      bridgePath: opts.bridgePath,
+    });
     process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
     process.exit(res.exit_code ?? (res.ok ? 0 : 1));
   }
-  process.stderr.write(
-    "unknown native-webgpu runner requires --self-test, --discover-only, --run-live-win-brave, or --verify-receipt\n",
-  );
-  process.exit(69);
 }
 
 const isEntrypoint =

@@ -137,10 +137,15 @@ run_local_controls() {
 
 verify_live_native_receipt() {
   local req_id="$1"
-  local out rc
+  local out rc live_dirty
   if [[ ! -f "$LIVE_RECEIPT" ]]; then
     printf 'unknown %s exact-tree native Windows Brave receipt missing: %s (set JENEVELLE_NATIVE_RECEIPT or pass --receipt PATH)\n' "$req_id" "$LIVE_RECEIPT" >&2
     return 69
+  fi
+  live_dirty=$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all)
+  if [[ -n "$live_dirty" ]]; then
+    printf 'failed %s live_checkout_dirty: refusing native WebGPU hardware credit on dirty working tree\n%s\n' "$req_id" "$live_dirty" >&2
+    return 1
   fi
   if [[ ! -f "$BRIDGE_ARTIFACT" ]]; then
     printf 'failed %s bridge_artifact_missing: pinned candidate bridge artifact not found at %s\n' "$req_id" "$BRIDGE_ARTIFACT" >&2
@@ -170,6 +175,7 @@ verify_live_native_receipt() {
       obj.ok !== true ||
       obj.verdict !== "passed" ||
       obj.evidence_class !== "hardware_webgpu" ||
+      obj.working_tree_dirty !== false ||
       obj.bridge_bytes_verified !== true ||
       typeof obj.live_bridge_sha256 !== "string" ||
       !/^[0-9a-f]{64}$/.test(obj.live_bridge_sha256) ||

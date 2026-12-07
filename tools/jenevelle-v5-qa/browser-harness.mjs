@@ -119,7 +119,7 @@ export function getGitTreeInfo(repoRoot = INTEGRATION_ROOT) {
   const commit = runGit(["rev-parse", "HEAD"]);
   const tree = runGit(["rev-parse", "HEAD^{tree}"]);
   const branch = runGit(["rev-parse", "--abbrev-ref", "HEAD"]);
-  const porcelain = runGit(["status", "--porcelain"]);
+  const porcelain = runGit(["status", "--porcelain", "--untracked-files=all"]);
   return { commit, tree, branch, dirty: porcelain.length > 0 };
 }
 
