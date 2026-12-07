@@ -630,6 +630,12 @@ def render_pair(scene, fixture_id, engine_key, tag, seed):
     if engine_key == "cycles":
         scene.render.engine = "CYCLES"
         scene.cycles.device = "CPU"
+        if fixture_id == "chrome_sphere":
+            # Single-threaded Cycles on HDR world eliminates multi-thread MIS CDF float-order variance
+            scene.render.threads_mode = "FIXED"
+            scene.render.threads = 1
+        else:
+            scene.render.threads_mode = "AUTO"
         scene.cycles.samples = 64 if fixture_id == "chrome_sphere" else 24
         scene.cycles.use_adaptive_sampling = False
         scene.cycles.use_denoising = False

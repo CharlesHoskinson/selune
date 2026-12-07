@@ -556,53 +556,148 @@ export async function runSwb5125(browserName = "chromium") {
     const rmOk = rmState.reducedMotion === true && rmState.playbackMode === "Step" && rmState.playing === false && rmState.frame === 1;
     if (!rmOk) violations.push(`Reduced motion Step mode check failed: ${JSON.stringify(rmState)}`);
 
-    // Active-play context-loss recovery check (`V5-R2-M01`): Play -> frame >= 3 -> Recover Context ->
-    // replacement `<canvas>`, `aria-pressed="true"`, `playing === true`, and frames/pixels keep advancing!
-    const ctxPlayRec = await launched.browser.newContext({ viewport: { width: 1280, height: 720 } });
-    const pagePlayRec = await ctxPlayRec.newPage();
-    await pagePlayRec.goto(`${srv.baseUrl}/app_fast`, { waitUntil: "load" });
-    await pagePlayRec.waitForFunction(
-      () => Boolean(window.__jenevelleV5State?.markMap?.deferred_renderer_activated !== undefined),
-      { timeout: 15000 },
-    );
-    await pagePlayRec.click("#btn-play-toggle");
-    await pagePlayRec.waitForFunction(
-      () => window.__jenevelleV5State?.playing === true && window.__jenevelleV5State?.frame >= 3,
-      { timeout: 10000 },
-    );
-    await pagePlayRec.click("#btn-recover-context");
-    await pagePlayRec.waitForFunction(
-      () => window.__jenevelleV5State?.generation === 2 && window.__jenevelleV5State?.recoveryCount === 1,
-      { timeout: 10000 },
-    );
-    const playRecBefore = await pagePlayRec.evaluate(() => ({
-      canvasInstance: document.getElementById("scene-canvas")?.getAttribute("data-canvas-instance") || "",
-      ariaPressed: document.getElementById("btn-play-toggle")?.getAttribute("aria-pressed") || "",
-      playing: window.__jenevelleV5State.playing,
-      frame: window.__jenevelleV5State.frame,
-      renderedFrames: window.__jenevelleV5State.renderedFrames,
-      pixelSha: window.__jenevelleV5State.lastPixelSha256,
-    }));
-    await pagePlayRec.waitForTimeout(650);
-    const playRecAfter = await pagePlayRec.evaluate(() => ({
-      ariaPressed: document.getElementById("btn-play-toggle")?.getAttribute("aria-pressed") || "",
-      playing: window.__jenevelleV5State.playing,
-      frame: window.__jenevelleV5State.frame,
-      renderedFrames: window.__jenevelleV5State.renderedFrames,
-      pixelSha: window.__jenevelleV5State.lastPixelSha256,
-    }));
-    await ctxPlayRec.close();
-    const activePlayRecoveryOk =
-      playRecBefore.canvasInstance === "2" &&
-      playRecBefore.ariaPressed === "true" &&
-      playRecBefore.playing === true &&
-      playRecAfter.ariaPressed === "true" &&
-      playRecAfter.playing === true &&
-      playRecAfter.renderedFrames > playRecBefore.renderedFrames &&
-      playRecAfter.frame !== playRecBefore.frame &&
-      playRecAfter.pixelSha !== playRecBefore.pixelSha;
-    if (!activePlayRecoveryOk) {
-      violations.push(`Active-play recovery check failed: before=${JSON.stringify(playRecBefore)} after=${JSON.stringify(playRecAfter)}`);
+    // Active-play button recovery (`V5-R2-M01`) AND real browser `WEBGL_lose_context.loseContext()`
+    // event recovery (`V5-R3-H01`) across BOTH unmodified `/app_fast` and `/app_baseline`!
+    const recoveryChecks = {};
+    let activePlayRecoveryOk = true;
+    let webglContextLostRecoveryOk = true;
+    for (const flavor of ["app_fast", "app_baseline"]) {
+      const route = flavor === "app_fast" ? "/app_fast" : "/app_baseline";
+      const ctxPlayRec = await launched.browser.newContext({ viewport: { width: 1280, height: 720 } });
+      const pagePlayRec = await ctxPlayRec.newPage();
+      await pagePlayRec.goto(`${srv.baseUrl}${route}`, { waitUntil: "load" });
+      await pagePlayRec.waitForFunction(
+        () => Boolean(window.__jenevelleV5State?.markMap?.deferred_renderer_activated !== undefined),
+        { timeout: 15000 },
+      );
+      await pagePlayRec.click("#btn-play-toggle");
+      await pagePlayRec.waitForFunction(
+        () => window.__jenevelleV5State?.playing === true && window.__jenevelleV5State?.frame >= 3,
+        { timeout: 10000 },
+      );
+      await pagePlayRec.click("#btn-recover-context");
+      await pagePlayRec.waitForFunction(
+        () => window.__jenevelleV5State?.generation === 2 && window.__jenevelleV5State?.recoveryCount === 1,
+        { timeout: 10000 },
+      );
+      const playRecBefore = await pagePlayRec.evaluate(() => ({
+        canvasInstance: document.getElementById("scene-canvas")?.getAttribute("data-canvas-instance") || "",
+        ariaPressed: document.getElementById("btn-play-toggle")?.getAttribute("aria-pressed") || "",
+        playing: window.__jenevelleV5State.playing,
+        frame: window.__jenevelleV5State.frame,
+        renderedFrames: window.__jenevelleV5State.renderedFrames,
+        pixelSha: window.__jenevelleV5State.lastPixelSha256,
+      }));
+      await pagePlayRec.waitForTimeout(650);
+      const playRecAfter = await pagePlayRec.evaluate(() => ({
+        ariaPressed: document.getElementById("btn-play-toggle")?.getAttribute("aria-pressed") || "",
+        playing: window.__jenevelleV5State.playing,
+        frame: window.__jenevelleV5State.frame,
+        renderedFrames: window.__jenevelleV5State.renderedFrames,
+        pixelSha: window.__jenevelleV5State.lastPixelSha256,
+      }));
+
+      // Real browser `WEBGL_lose_context.loseContext()` event recovery (`V5-R3-H01`)
+      const glLossBefore = await pagePlayRec.evaluate(() => ({
+        generation: window.__jenevelleV5State.generation,
+        canvasInstance: document.getElementById("scene-canvas")?.getAttribute("data-canvas-instance") || "",
+        contextLossHandledCount: window.__jenevelleV5State.contextLossHandledCount,
+      }));
+      const lossTriggered = await pagePlayRec.evaluate(() => {
+        const c = document.getElementById("scene-canvas");
+        const gl = c ? c.getContext("webgl2") : null;
+        const ext = gl ? gl.getExtension("WEBGL_lose_context") : null;
+        if (!ext) return false;
+        ext.loseContext();
+        return true;
+      });
+      await pagePlayRec.waitForFunction(
+        (prevGen) =>
+          window.__jenevelleV5State?.generation === prevGen + 1 &&
+          window.__jenevelleV5State?.contextLossHandledCount >= 1 &&
+          window.__jenevelleV5State?.contextLost === false &&
+          window.__jenevelleV5State?.livePixelsVerified === true,
+        glLossBefore.generation,
+        { timeout: 10000 },
+      );
+      const glLossBeforeTick = await pagePlayRec.evaluate(() => {
+        const c = document.getElementById("scene-canvas");
+        const gl = c ? c.getContext("webgl2") : null;
+        return {
+          generation: window.__jenevelleV5State.generation,
+          canvasInstance: c ? c.getAttribute("data-canvas-instance") : "",
+          isContextLost: gl ? gl.isContextLost() : true,
+          contextLossHandledCount: window.__jenevelleV5State.contextLossHandledCount,
+          lastLossTrigger: window.__jenevelleV5State.lastLossTrigger,
+          lostCanvasLiveFramesRecorded: window.__jenevelleV5State.lostCanvasLiveFramesRecorded,
+          livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
+          geometry_source: window.__jenevelleV5State.geometry_source,
+          glb_triangle_count: window.__jenevelleV5State.glb_triangle_count,
+          ariaPressed: document.getElementById("btn-play-toggle")?.getAttribute("aria-pressed") || "",
+          playing: window.__jenevelleV5State.playing,
+          frame: window.__jenevelleV5State.frame,
+          renderedFrames: window.__jenevelleV5State.renderedFrames,
+          pixelSha: window.__jenevelleV5State.lastPixelSha256,
+        };
+      });
+      await pagePlayRec.waitForTimeout(650);
+      const glLossAfterTick = await pagePlayRec.evaluate(() => {
+        const c = document.getElementById("scene-canvas");
+        const gl = c ? c.getContext("webgl2") : null;
+        return {
+          isContextLost: gl ? gl.isContextLost() : true,
+          livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
+          ariaPressed: document.getElementById("btn-play-toggle")?.getAttribute("aria-pressed") || "",
+          playing: window.__jenevelleV5State.playing,
+          frame: window.__jenevelleV5State.frame,
+          renderedFrames: window.__jenevelleV5State.renderedFrames,
+          pixelSha: window.__jenevelleV5State.lastPixelSha256,
+        };
+      });
+      await ctxPlayRec.close();
+
+      const flavorPlayOk =
+        playRecBefore.canvasInstance === "2" &&
+        playRecBefore.ariaPressed === "true" &&
+        playRecBefore.playing === true &&
+        playRecAfter.ariaPressed === "true" &&
+        playRecAfter.playing === true &&
+        playRecAfter.renderedFrames > playRecBefore.renderedFrames &&
+        playRecAfter.frame !== playRecBefore.frame &&
+        playRecAfter.pixelSha !== playRecBefore.pixelSha;
+      const flavorLossOk =
+        lossTriggered === true &&
+        glLossBeforeTick.generation === glLossBefore.generation + 1 &&
+        glLossBeforeTick.canvasInstance !== glLossBefore.canvasInstance &&
+        glLossBeforeTick.isContextLost === false &&
+        glLossBeforeTick.contextLossHandledCount >= glLossBefore.contextLossHandledCount + 1 &&
+        glLossBeforeTick.lastLossTrigger === "webglcontextlost" &&
+        glLossBeforeTick.lostCanvasLiveFramesRecorded === 0 &&
+        glLossBeforeTick.livePixelsVerified === true &&
+        glLossBeforeTick.geometry_source === "verified_glb" &&
+        glLossBeforeTick.glb_triangle_count === 60 &&
+        glLossBeforeTick.ariaPressed === "true" &&
+        glLossBeforeTick.playing === true &&
+        glLossAfterTick.isContextLost === false &&
+        glLossAfterTick.livePixelsVerified === true &&
+        glLossAfterTick.renderedFrames > glLossBeforeTick.renderedFrames &&
+        glLossAfterTick.frame !== glLossBeforeTick.frame &&
+        glLossAfterTick.pixelSha !== glLossBeforeTick.pixelSha;
+
+      if (!flavorPlayOk) {
+        activePlayRecoveryOk = false;
+        violations.push(`${flavor} active-play recovery check failed: before=${JSON.stringify(playRecBefore)} after=${JSON.stringify(playRecAfter)}`);
+      }
+      if (!flavorLossOk) {
+        webglContextLostRecoveryOk = false;
+        violations.push(`${flavor} webglcontextlost recovery check failed: immediate=${JSON.stringify(glLossBeforeTick)} after=${JSON.stringify(glLossAfterTick)}`);
+      }
+      recoveryChecks[flavor] = {
+        active_play_recovery_ok: flavorPlayOk,
+        webgl_context_lost_recovery_ok: flavorLossOk,
+        webgl_loss_immediate: glLossBeforeTick,
+        webgl_loss_after_650ms: glLossAfterTick,
+      };
     }
 
     // Negative Control 1: overlapping/undersized touch target MUST fail audit
@@ -632,7 +727,7 @@ export async function runSwb5125(browserName = "chromium") {
       browser: launched.version,
       matrix_rows: matrix,
       reduced_motion_step_mode: { ok: rmOk, state: rmState },
-      active_play_recovery: { ok: activePlayRecoveryOk, before: playRecBefore, after_650ms: playRecAfter },
+      active_play_recovery: { ok: activePlayRecoveryOk, webgl_context_lost_recovery_ok: webglContextLostRecoveryOk, per_flavor: recoveryChecks },
       negative_controls: {
         overlap_and_small_target_caught: ncOverlapCaught,
         low_contrast_badge_caught: ncLowContrastCaught,
@@ -730,6 +825,14 @@ function computeCanonicalBackingReceiptPath(reqId, capability, receiptsDir) {
       ? "browserstack-v5-matrix-receipt.json"
       : "receipts/jenevelle-v5/n08/browserstack-v5-matrix-receipt.json";
   }
+  if (
+    capability === "hdr-post-processing-and-lookdev" &&
+    (reqId === "SWB5-068" || reqId === "SWB5-069" || reqId === "SWB5-070" || reqId === "SWB5-071")
+  ) {
+    return isDetached
+      ? "lookdev-candidate-evaluation.json"
+      : "tools/jenevelle-v5-lookdev/candidate-evaluation.json";
+  }
   return null;
 }
 
@@ -798,20 +901,37 @@ export async function runSwb5127(opts = {}) {
   const renderTest = runMoonTest("hoskinson/jenevelle/v5_render", "js");
   const browserTest = runMoonTest("hoskinson/jenevelle/v5_browser", "js");
   const bridgeTest = runMoonTest("hoskinson/jenevelle/v5_browser/bridge", "js");
+
+  // `V5-R3-H03`: Bind ALL release checks strictly to ONE clean live Git snapshot `(liveCommit, liveTree)`!
   const git = getGitTreeInfo(INTEGRATION_ROOT);
+  const liveCommit = git.commit;
+  const liveTree = git.tree;
+  const liveDirty = Boolean(git.dirty);
 
   const receiptsDir = path.resolve(
     opts.receiptsDir ||
       process.env.JENEVELLE_EXTERNAL_RECEIPTS_DIR ||
       path.join(INTEGRATION_ROOT, "receipts/jenevelle-v5"),
   );
-  const candidateTree = opts.expectedTree || process.env.JENEVELLE_EXPECTED_TREE || git.tree;
+  const envExpectedTree = opts.expectedTree || process.env.JENEVELLE_EXPECTED_TREE || "";
+  const envExpectedCommit = opts.expectedCommit || process.env.JENEVELLE_EXPECTED_COMMIT || "";
+  const candidateTree = liveTree;
+
   const reqLedgerPath = path.join(INTEGRATION_ROOT, "openspec/changes/jenevelle-v5/requirements.json");
   const marsPath = path.join(INTEGRATION_ROOT, "openspec/changes/jenevelle-v5/obligations_v5.mars");
   const { requiredIds, capabilityByReq } = loadRequirementsLedger(reqLedgerPath);
   const ledgerScopes = parseObligationsMarsScopes(marsPath);
 
   const violations = [];
+  if (liveDirty && !opts.allowDirtyCheckout) {
+    violations.push("live_git_working_tree_dirty_forbidden");
+  }
+  if (envExpectedTree && envExpectedTree !== liveTree) {
+    violations.push(`expected_tree_differs_from_live_git:${envExpectedTree}!=${liveTree}`);
+  }
+  if (envExpectedCommit && envExpectedCommit !== liveCommit) {
+    violations.push(`expected_commit_differs_from_live_git:${envExpectedCommit}!=${liveCommit}`);
+  }
   if (requiredIds.length !== 62) {
     violations.push(`requirements.json parsed ${requiredIds.length} requirements (expected 62)`);
   }
@@ -847,8 +967,16 @@ export async function runSwb5127(opts = {}) {
       parsedManifest.entries.length === 0
     ) {
       violations.push(`invalid or empty release evidence manifest at ${manifestPath}`);
-    } else if (parsedManifest.working_tree_dirty === true) {
+    } else if (parsedManifest.working_tree_dirty !== false) {
       violations.push(`dirty manifest forbidden: ${manifestPath}`);
+    } else if (String(parsedManifest.candidate_commit || "") !== liveCommit) {
+      violations.push(
+        `manifest_commit_mismatch:${String(parsedManifest.candidate_commit || "")}!=${liveCommit}`,
+      );
+    } else if (String(parsedManifest.candidate_tree || "") !== liveTree) {
+      violations.push(
+        `manifest_tree_mismatch:${String(parsedManifest.candidate_tree || "")}!=${liveTree}`,
+      );
     } else {
       manifestEntries = parsedManifest.entries;
     }
@@ -860,8 +988,10 @@ export async function runSwb5127(opts = {}) {
     if (receiptCache.has(diskPath)) return receiptCache.get(diskPath);
     const sha = sha256File(diskPath);
     const json = JSON.parse(fs.readFileSync(diskPath, "utf8"));
+    const commit = String(json.candidate_commit || json.git_head || json.git?.commit || "");
     const tree = String(json.candidate_tree || json.git_tree || json.tree || json.git?.tree || "");
-    const rec = { diskPath, sha256: sha, json, tree };
+    const dirty = json.working_tree_dirty !== false;
+    const rec = { diskPath, sha256: sha, json, commit, tree, dirty };
     receiptCache.set(diskPath, rec);
     return rec;
   };
@@ -889,8 +1019,20 @@ export async function runSwb5127(opts = {}) {
     }
     if (!firstRealReceiptAbs) firstRealReceiptAbs = diskPath;
 
-    // Independently rehash raw receipt bytes on disk and parse individual requirement row (`V5-R2-C01`)
+    // Independently rehash raw receipt bytes on disk, bind commit/tree/clean to live Git, and parse individual row
     const cached = loadAndRehashReceipt(diskPath);
+    if (cached.dirty) {
+      violations.push(`dirty_receipt_forbidden:${reqId}:${observedPath}`);
+      continue;
+    }
+    if (cached.commit !== liveCommit) {
+      violations.push(`receipt_commit_mismatch:${reqId}:${observedPath}:${cached.commit}!=${liveCommit}`);
+      continue;
+    }
+    if (cached.tree !== liveTree) {
+      violations.push(`receipt_tree_mismatch:${reqId}:${observedPath}:${cached.tree}!=${liveTree}`);
+      continue;
+    }
     if (Array.isArray(cached.json.results) && !sweepReceiptCacheEntry) {
       sweepReceiptCacheEntry = cached;
     }
@@ -900,7 +1042,8 @@ export async function runSwb5127(opts = {}) {
       continue;
     }
 
-    // For SWB5-081..088 and SWB5-101..106, verify backing detached hardware/cloud receipt bytes & tree!
+    // For SWB5-068..071 (lookdev), SWB5-081..088 (native), and SWB5-101..106 (cloud),
+    // independently verify backing detached receipt bytes, commit, tree, clean flag, and bridge hash!
     const canonicalBackingPath = computeCanonicalBackingReceiptPath(reqId, expectedCap, receiptsDir);
     let backingVerified = true;
     let backingRehash = null;
@@ -916,15 +1059,23 @@ export async function runSwb5127(opts = {}) {
       } else {
         const bCached = loadAndRehashReceipt(backingDisk);
         backingRehash = bCached.sha256;
-        const bDirty = bCached.json.working_tree_dirty === true;
-        const bTreeOk = bCached.tree === candidateTree;
+        const bDirty = bCached.dirty;
+        const bCommitOk = bCached.commit === liveCommit;
+        const bTreeOk = bCached.tree === liveTree;
         const bShaOk = rowBackingSha === bCached.sha256;
-        const bNativeVerdictOk =
-          expectedCap !== "native-webgpu-hardware-pipeline" || bCached.json.verdict === "passed";
-        if (bDirty || !bTreeOk || !bShaOk || !bNativeVerdictOk) {
+        const bBridgeSha = String(
+          bCached.json.bridge_sha256 ||
+            bCached.json.integrated_candidate_runtime?.compiled_bridge_artifact?.sha256 ||
+            "",
+        );
+        const bBridgeOk =
+          expectedCap !== "hdr-post-processing-and-lookdev" || bBridgeSha === bridgeMeta.sha256;
+        const bVerdictOk =
+          expectedCap === "browserstack-cross-os-gpu-matrix" || bCached.json.verdict === "passed";
+        if (bDirty || !bCommitOk || !bTreeOk || !bShaOk || !bBridgeOk || !bVerdictOk) {
           backingVerified = false;
           violations.push(
-            `backing receipt verification failed for ${reqId} (${rowBackingPath}): treeOk=${bTreeOk} shaOk=${bShaOk} dirty=${bDirty} nativeVerdictOk=${bNativeVerdictOk}`,
+            `backing receipt verification failed for ${reqId} (${rowBackingPath}): commitOk=${bCommitOk} treeOk=${bTreeOk} shaOk=${bShaOk} dirty=${bDirty} bridgeOk=${bBridgeOk} verdictOk=${bVerdictOk}`,
           );
         }
       }
@@ -1259,20 +1410,24 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   let jsonOut = false;
   let receiptsDir = null;
   let expectedTree = null;
+  let expectedCommit = null;
   let manifestPath = null;
   let bridgePath = null;
+  let allowDirtyCheckout = false;
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--check" && args[i + 1]) req = args[++i];
     else if (args[i] === "--browser" && args[i + 1]) browser = args[++i];
     else if (args[i] === "--out" && args[i + 1]) outFile = args[++i];
     else if (args[i] === "--receipts-dir" && args[i + 1]) receiptsDir = args[++i];
     else if (args[i] === "--expected-tree" && args[i + 1]) expectedTree = args[++i];
+    else if (args[i] === "--expected-commit" && args[i + 1]) expectedCommit = args[++i];
     else if (args[i] === "--manifest" && args[i + 1]) manifestPath = args[++i];
     else if (args[i] === "--bridge" && args[i + 1]) bridgePath = args[++i];
+    else if (args[i] === "--allow-dirty-checkout") allowDirtyCheckout = true;
     else if (args[i] === "--json") jsonOut = true;
   }
 
-  const swb127Opts = { receiptsDir, expectedTree, manifestPath, bridgePath };
+  const swb127Opts = { receiptsDir, expectedTree, expectedCommit, manifestPath, bridgePath, allowDirtyCheckout };
   let report;
   if (req === "SWB5-004") report = await runSwb5004(browser);
   else if (req === "SWB5-123") report = await runSwb5123(browser);

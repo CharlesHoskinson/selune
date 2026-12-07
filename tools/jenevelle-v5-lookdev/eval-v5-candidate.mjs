@@ -56,9 +56,31 @@ const EXPECTED_FROZEN_ENVELOPE_SHA256 =
   "ad68f3e6ae103850118a9dc32889cd7f3b341dad17071ed38762a4dba38c1a42";
 const FROZEN_ENVELOPE_PATH = path.join(__dirname, "frozen-envelope.json");
 const CANDIDATE_GL_PATH = path.join(__dirname, "v5-candidate-gl.mjs");
-const OUTPUT_EVAL_PATH = path.join(__dirname, "candidate-evaluation.json");
-const SCRATCH_ROOT =
-  process.env.V5_LOOKDEV_W3_SCRATCH || "/home/charl/.cache/ai-scratch/v5-r1-h04-n06/eval";
+const DEFAULT_OUTPUT_EVAL_PATH = path.join(__dirname, "candidate-evaluation.json");
+const SHIPPED_BRIDGE_PATH = path.join(
+  INTEGRATION_ROOT,
+  "tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs",
+);
+const DEFAULT_SCRATCH_ROOT =
+  process.env.V5_LOOKDEV_W3_SCRATCH || "/home/charl/.cache/ai-scratch/v5-r4a-n06/eval";
+
+function parseCliArgs(argv) {
+  let outPath = DEFAULT_OUTPUT_EVAL_PATH;
+  let scratchRoot = DEFAULT_SCRATCH_ROOT;
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === "--out" && i + 1 < argv.length) {
+      outPath = path.resolve(argv[++i]);
+    } else if (a.startsWith("--out=")) {
+      outPath = path.resolve(a.slice("--out=".length));
+    } else if (a === "--scratch-dir" && i + 1 < argv.length) {
+      scratchRoot = path.resolve(argv[++i]);
+    } else if (a.startsWith("--scratch-dir=")) {
+      scratchRoot = path.resolve(a.slice("--scratch-dir=".length));
+    }
+  }
+  return { outPath, scratchRoot };
+}
 
 const V4_BLENDER_CAPTURE_SCRIPT = path.join(
   INTEGRATION_ROOT,
@@ -606,6 +628,12 @@ def render_b0(scene, fixture_id, engine_key, tag):
     if engine_key == "cycles":
         scene.render.engine = "CYCLES"
         scene.cycles.device = "CPU"
+        if fixture_id == "chrome_sphere":
+            # Single-threaded Cycles on HDR world eliminates multi-thread MIS CDF float-order variance
+            scene.render.threads_mode = "FIXED"
+            scene.render.threads = 1
+        else:
+            scene.render.threads_mode = "AUTO"
         scene.cycles.samples = 64 if fixture_id == "chrome_sphere" else 24
         scene.cycles.use_adaptive_sampling = False
         scene.cycles.use_denoising = False
@@ -893,9 +921,30 @@ async function captureLiveV5Candidate(bridgeJsPath, hdrBuf, texBuf, glbBuf, froz
         const wgpu = JSON.parse(bridgeMod.v5_assemble_candidate_json("webgpu", treeSha, rev, rev, prof, 1));
         const gl = JSON.parse(bridgeMod.v5_assemble_candidate_json("webgl2", treeSha, rev, rev, prof, 1));
         const envPath = "tools/jenevelle-v5-lookdev/frozen-envelope.json";
+        // Exact 14-arg compiled ABI (`libs/jenevelle/v5_browser/bridge/exports.mbt:189`, V5-R3-C01)
         const evOk = JSON.parse(
           bridgeMod.v5_admit_evidence_json(
             "SWB5-069",
+            "SWB5-069",
+            treeSha,
+            treeSha,
+            "empirical",
+            "empirical",
+            "passed",
+            "passed",
+            "L0",
+            "L0",
+            envPath,
+            envPath,
+            envPinSha,
+            envPinSha,
+          ),
+        );
+        // Negative control on 14-arg ABI: mismatched observed_requirement_id MUST be refused
+        const evNegReq = JSON.parse(
+          bridgeMod.v5_admit_evidence_json(
+            "SWB5-069",
+            "SWB5-068",
             treeSha,
             treeSha,
             "empirical",
@@ -916,7 +965,10 @@ async function captureLiveV5Candidate(bridgeJsPath, hdrBuf, texBuf, glbBuf, froz
           csp_policy: bridgeMod.v5_strict_csp_policy(),
           webgpu_assembly: wgpu,
           webgl2_assembly: gl,
-          evidence_gate_ok: Boolean(evOk?.ok),
+          evidence_gate_ok: Boolean(evOk?.ok) && evNegReq?.ok === false,
+          evidence_gate_positive_ok: Boolean(evOk?.ok),
+          evidence_gate_neg_req_rejected: evNegReq?.ok === false,
+          evidence_gate_neg_req_reason: evNegReq?.reason ?? null,
         };
       },
       {
@@ -1176,8 +1228,15 @@ async function runHeldRc4RoundTrip(scratchDir, lookdevBridge, rigSha) {
 }
 
 async function main() {
-  fs.mkdirSync(SCRATCH_ROOT, { recursive: true });
-  console.log("[N06-C] Scratch:", SCRATCH_ROOT);
+  const { outPath: outputEvalPath, scratchRoot } = parseCliArgs(process.argv.slice(2));
+  fs.mkdirSync(scratchRoot, { recursive: true });
+  console.log("[N06-C] Scratch:", scratchRoot);
+  console.log("[N06-C] Output:", outputEvalPath);
+
+  if (!fs.existsSync(SHIPPED_BRIDGE_PATH)) {
+    throw new Error(`Missing shipped compiled bridge at ${SHIPPED_BRIDGE_PATH}`);
+  }
+  const shippedBridgeSha = sha256File(SHIPPED_BRIDGE_PATH);
 
   // 1. Assert frozen-envelope.json is untouched before starting
   const frozenShaBefore = sha256File(FROZEN_ENVELOPE_PATH);
@@ -1192,15 +1251,15 @@ async function main() {
   }
 
   // 2. Compile MoonBit lookdev comparator & 10-package v5_browser/bridge
-  const { lookdevJs, bridgeJs } = buildMoonBitArtifacts(SCRATCH_ROOT);
+  const { lookdevJs, bridgeJs } = buildMoonBitArtifacts(scratchRoot);
   const lookdevBridge = await import(pathToFileURL(lookdevJs).href);
 
   // 3. Build shared assets in scratch & assert exact digest match with frozen-envelope.json
   const env = buildSharedHdrEnvironment(256, 128);
-  const hdrPath = path.join(SCRATCH_ROOT, "shared_env.hdr");
+  const hdrPath = path.join(scratchRoot, "shared_env.hdr");
   fs.writeFileSync(hdrPath, env.hdrBuf);
   const matTex = buildMaterialBallTexture(256);
-  const texPath = path.join(SCRATCH_ROOT, "material_ball_tex.png");
+  const texPath = path.join(scratchRoot, "material_ball_tex.png");
   fs.writeFileSync(texPath, matTex.pngBuf);
   const glbBuf = fs.readFileSync(REAL_GLB_PATH);
   const rigSha = sha256Buf(glbBuf);
@@ -1239,7 +1298,7 @@ function verifyObservedReferencePin(fixtureId, eng, observedB0, pinnedB0) {
 
   // 4. Regenerate deterministic Blender 5.3.0 B0 references in scratch & enforce 10/10 linear + 10/10 display pin gate
   console.log("[N06-C] Preparing Blender 5.3.0 Cycles + EEVEE B0 references...");
-  const blenderB0Dir = ensureBlenderB0References(SCRATCH_ROOT, hdrPath, texPath);
+  const blenderB0Dir = ensureBlenderB0References(scratchRoot, hdrPath, texPath);
   const blenderB0 = {};
   const b0DigestAudit = {};
   const b0PinMismatches = [];
@@ -1641,7 +1700,7 @@ function verifyObservedReferencePin(fixtureId, eng, observedB0, pinnedB0) {
   }
 
   // 7. Execute live held v4 RC4 animated asymmetric rig round-trip preservation (`SWB5-071`)
-  const rc4RoundTrip = await runHeldRc4RoundTrip(SCRATCH_ROOT, lookdevBridge, rigSha);
+  const rc4RoundTrip = await runHeldRc4RoundTrip(scratchRoot, lookdevBridge, rigSha);
 
   // 8. Re-verify frozen-envelope.json SHA-256 is untouched AFTER run!
   const frozenShaAfter = sha256File(FROZEN_ENVELOPE_PATH);
@@ -1670,9 +1729,11 @@ function verifyObservedReferencePin(fixtureId, eng, observedB0, pinnedB0) {
   const b0LinearExactCount = b0AuditValues.filter((x) => x.linear_exact_match).length;
   const b0DisplayRgb8ExactCount = b0AuditValues.filter((x) => x.display_rgb8_exact_match).length;
   const b0DisplayPngExactCount = b0AuditValues.filter((x) => x.png_exact_match).length;
+  const compiledBridgeMatchesShipped = liveRun.compiled_bridge_artifact.sha256 === shippedBridgeSha;
 
   const allLookdevPassed =
     browserRuntimeClean &&
+    compiledBridgeMatchesShipped &&
     b0LinearExactCount === 10 &&
     b0DisplayRgb8ExactCount === 10 &&
     b0DisplayPngExactCount === 10 &&
@@ -1689,9 +1750,16 @@ function verifyObservedReferencePin(fixtureId, eng, observedB0, pinnedB0) {
     wave: 3,
     task_id: "N06-C",
     owner_cell: "worker-06",
+    candidate_commit: git.commit,
+    candidate_tree: git.tree,
     git_head: git.commit,
     git_tree: git.tree,
     working_tree_dirty: git.dirty,
+    bridge_sha256: shippedBridgeSha,
+    shipped_bridge_path: "tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs",
+    compiled_bridge_matches_shipped: compiledBridgeMatchesShipped,
+    evidence_gate_ok: liveRun.boot_meta.evidence_gate_ok,
+    runtime_clean: browserRuntimeClean,
     verdict: allLookdevPassed && rc4RoundTrip.verdict === "passed" ? "passed" : "failed",
     evidence_tier: "L0",
     frozen_envelope_ref: {
@@ -1705,6 +1773,8 @@ function verifyObservedReferencePin(fixtureId, eng, observedB0, pinnedB0) {
       server_ephemeral_port: liveRun.server_port,
       strict_csp_policy: liveRun.boot_meta.csp_policy,
       compiled_bridge_artifact: liveRun.compiled_bridge_artifact,
+      shipped_bridge_sha256: shippedBridgeSha,
+      compiled_bridge_matches_shipped: compiledBridgeMatchesShipped,
       candidate_gl_sha256: liveRun.candidate_gl_sha256,
       pre_import_deferred_requests: liveRun.pre_import_deferred_requests,
       csp_violations: liveRun.csp_violations,
@@ -1713,6 +1783,9 @@ function verifyObservedReferencePin(fixtureId, eng, observedB0, pinnedB0) {
       webgl2_assembly: liveRun.boot_meta.webgl2_assembly,
       webgpu_assembly: liveRun.boot_meta.webgpu_assembly,
       evidence_gate_ok: liveRun.boot_meta.evidence_gate_ok,
+      evidence_gate_positive_ok: liveRun.boot_meta.evidence_gate_positive_ok,
+      evidence_gate_neg_req_rejected: liveRun.boot_meta.evidence_gate_neg_req_rejected,
+      evidence_gate_neg_req_reason: liveRun.boot_meta.evidence_gate_neg_req_reason,
       runtime_clean: browserRuntimeClean,
     },
     live_identity_gating: {
@@ -1754,8 +1827,9 @@ function verifyObservedReferencePin(fixtureId, eng, observedB0, pinnedB0) {
     rc4_round_trip_swb5_071: rc4RoundTrip,
   };
 
-  fs.writeFileSync(OUTPUT_EVAL_PATH, JSON.stringify(evalDoc, null, 2) + "\n", "utf8");
-  console.log("[N06-C] Wrote", OUTPUT_EVAL_PATH);
+  fs.mkdirSync(path.dirname(outputEvalPath), { recursive: true });
+  fs.writeFileSync(outputEvalPath, JSON.stringify(evalDoc, null, 2) + "\n", "utf8");
+  console.log("[N06-C] Wrote", outputEvalPath);
   console.log("[N06-C] Lookdev summary:", evalDoc.lookdev_summary);
   console.log("[N06-C] RC4 SWB5-071 summary:", rc4RoundTrip.summary, "verdict=", rc4RoundTrip.verdict);
 

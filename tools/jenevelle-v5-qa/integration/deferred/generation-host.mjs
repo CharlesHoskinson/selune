@@ -2,7 +2,9 @@
 // Owns renderer generation counter, checked 8-tuple frame-input validation, real fetched 60-triangle
 // skinned GLB decoding/rendering (`V5-R2-H01`), live WebGL2/WebGPU canvas activation replacing the
 // static checkpoint after hydration (`V5-R1-H01`), compiled MoonBit bridge classification (`V5-R1-H02`),
-// and playback-preserving / focus-preserving context-loss recovery (`V5-R2-M01`).
+// playback-preserving / focus-preserving context-loss recovery (`V5-R2-M01`), and real browser
+// `webglcontextlost` / `webglcontextrestored` handling with zero live-frame reporting on a lost
+// canvas (`V5-R3-H01`).
 
 export const DEFERRED_KIND = "generation_host";
 
@@ -53,16 +55,38 @@ function compileShader(gl, type, source) {
   return sh;
 }
 
-function createWebGl2SkinnedGlbPipeline(canvas, glbAsset, shaderMod, matMod, iblMod, postMod) {
+function createWebGl2SkinnedGlbPipeline(canvas, glbAsset, shaderMod, matMod, iblMod, postMod, hooks = {}) {
   const gl = canvas.getContext("webgl2", {
     preserveDrawingBuffer: true,
     depth: true,
     alpha: false,
     antialias: false,
   });
-  if (!gl) {
+  if (!gl || gl.isContextLost()) {
     return null;
   }
+
+  let destroyed = false;
+  let contextLost = false;
+
+  const onContextLost = (ev) => {
+    ev.preventDefault();
+    if (destroyed || contextLost) return;
+    contextLost = true;
+    if (typeof hooks.onContextLost === "function") {
+      hooks.onContextLost(ev);
+    }
+  };
+  const onContextRestored = (ev) => {
+    if (destroyed) return;
+    if (typeof hooks.onContextRestored === "function") {
+      hooks.onContextRestored(ev);
+    }
+  };
+  canvas.addEventListener("webglcontextlost", onContextLost, false);
+  canvas.addEventListener("webglcontextrestored", onContextRestored, false);
+
+  const isContextLost = () => destroyed || contextLost || gl.isContextLost();
 
   const vs = compileShader(gl, gl.VERTEX_SHADER, shaderMod.V5_GLSL300_VERTEX_SOURCE);
   const fs = compileShader(gl, gl.FRAGMENT_SHADER, shaderMod.V5_GLSL300_FRAGMENT_SOURCE);
@@ -75,6 +99,8 @@ function createWebGl2SkinnedGlbPipeline(canvas, glbAsset, shaderMod, matMod, ibl
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
     const info = gl.getProgramInfoLog(prog) || "program_link_failed";
     gl.deleteProgram(prog);
+    canvas.removeEventListener("webglcontextlost", onContextLost, false);
+    canvas.removeEventListener("webglcontextrestored", onContextRestored, false);
     throw new Error(info);
   }
 
@@ -128,6 +154,20 @@ function createWebGl2SkinnedGlbPipeline(canvas, glbAsset, shaderMod, matMod, ibl
   const clearB = 36;
 
   const drawAndReadback = async (frameIndex) => {
+    // `V5-R3-H01`: NEVER draw or count readback pixels when context is lost or torn down!
+    if (isContextLost()) {
+      return {
+        contextLost: true,
+        pixelSha256: "",
+        jointPoseDigest: "",
+        sampledTimeS: 0,
+        triangleCount: 0,
+        nonBackgroundPixels: 0,
+        totalPixels: canvas.width * canvas.height,
+        livePixelsVerified: false,
+      };
+    }
+
     const evaluated = shaderMod.evaluateSkinnedGlbAtStep(
       glbAsset,
       frameIndex,
@@ -163,7 +203,33 @@ function createWebGl2SkinnedGlbPipeline(canvas, glbAsset, shaderMod, matMod, ibl
     gl.bindVertexArray(null);
     gl.finish();
 
+    if (isContextLost()) {
+      return {
+        contextLost: true,
+        pixelSha256: "",
+        jointPoseDigest: "",
+        sampledTimeS: 0,
+        triangleCount: 0,
+        nonBackgroundPixels: 0,
+        totalPixels: canvas.width * canvas.height,
+        livePixelsVerified: false,
+      };
+    }
+
     gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, rgbaBuf);
+    if (isContextLost()) {
+      return {
+        contextLost: true,
+        pixelSha256: "",
+        jointPoseDigest: "",
+        sampledTimeS: 0,
+        triangleCount: 0,
+        nonBackgroundPixels: 0,
+        totalPixels: canvas.width * canvas.height,
+        livePixelsVerified: false,
+      };
+    }
+
     let nonBg = 0;
     for (let i = 0; i < rgbaBuf.length; i += 4) {
       if (
@@ -178,7 +244,20 @@ function createWebGl2SkinnedGlbPipeline(canvas, glbAsset, shaderMod, matMod, ibl
       sha256HexBytes(rgbaBuf),
       sha256HexBytes(evaluated.jointPoseFloats),
     ]);
+    if (isContextLost()) {
+      return {
+        contextLost: true,
+        pixelSha256: "",
+        jointPoseDigest: "",
+        sampledTimeS: 0,
+        triangleCount: 0,
+        nonBackgroundPixels: 0,
+        totalPixels: canvas.width * canvas.height,
+        livePixelsVerified: false,
+      };
+    }
     return {
+      contextLost: false,
       pixelSha256,
       jointPoseDigest,
       sampledTimeS: evaluated.sampledTimeS,
@@ -190,12 +269,18 @@ function createWebGl2SkinnedGlbPipeline(canvas, glbAsset, shaderMod, matMod, ibl
   };
 
   const destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    canvas.removeEventListener("webglcontextlost", onContextLost, false);
+    canvas.removeEventListener("webglcontextrestored", onContextRestored, false);
     try {
-      gl.deleteBuffer(vbo);
-      gl.deleteVertexArray(vao);
-      gl.deleteProgram(prog);
-      const loseExt = gl.getExtension("WEBGL_lose_context");
-      if (loseExt) loseExt.loseContext();
+      if (!gl.isContextLost()) {
+        gl.deleteBuffer(vbo);
+        gl.deleteVertexArray(vao);
+        gl.deleteProgram(prog);
+        const loseExt = gl.getExtension("WEBGL_lose_context");
+        if (loseExt) loseExt.loseContext();
+      }
     } catch {
       // Best-effort explicit resource teardown on generation retirement.
     }
@@ -203,6 +288,7 @@ function createWebGl2SkinnedGlbPipeline(canvas, glbAsset, shaderMod, matMod, ibl
 
   return {
     rendererString,
+    isContextLost,
     drawAndReadback,
     destroy,
   };
@@ -234,6 +320,11 @@ export async function activateDeferredRenderer({
   state.staleSubmissionsRejected = 0;
   state.oldGenSubmissionsAfterCleanup = 0;
   state.lastRecovery = null;
+  state.contextLost = false;
+  state.contextLossHandledCount = 0;
+  state.lastLossTrigger = "";
+  state.lostCanvasDrawsSkipped = 0;
+  state.lostCanvasLiveFramesRecorded = 0;
   state.geometry_source = "static_checkpoint";
   state.glb_sha256 = "";
   state.glb_triangle_count = 0;
@@ -253,7 +344,7 @@ export async function activateDeferredRenderer({
   const playBtn = document.getElementById("btn-play-toggle");
 
   const treeSha =
-    viewportEl?.getAttribute("data-tree") || "8bda7b48474d1308ce8537cbcf314fa6b670d291";
+    viewportEl?.getAttribute("data-tree") || "f798d2d7e338787c15fa533bf6d2c1a04faf6b3e";
   const revSha =
     (revEl?.textContent || "").trim() ||
     "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22";
@@ -314,7 +405,29 @@ export async function activateDeferredRenderer({
   let activePipeline = null;
   let rafId = 0;
   let lastPlayTick = 0;
+  let recovering = false;
   let drawChain = Promise.resolve();
+
+  const stopPlay = () => {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  };
+
+  let triggerRecoveryRef = async () => {};
+
+  const handleRuntimeContextLost = () => {
+    state.contextLost = true;
+    state.livePixelsVerified = false;
+    state.contextLossHandledCount += 1;
+    state.lastLossTrigger = "webglcontextlost";
+    stopPlay();
+    setAlert(`WebGL context lost on gen ${state.generation}; recovering replacement canvas.`);
+    if (!recovering) {
+      void triggerRecoveryRef("webglcontextlost");
+    }
+  };
 
   const mountCanvasAndPipeline = () => {
     if (!viewportEl) throw new Error("missing_viewport_frame");
@@ -339,6 +452,15 @@ export async function activateDeferredRenderer({
       modules.material_lighting,
       modules.ibl_pmrem,
       modules.post_pass,
+      {
+        onContextLost: handleRuntimeContextLost,
+        onContextRestored: () => {
+          if (!recovering && activePipeline && !activePipeline.isContextLost()) {
+            state.contextLost = false;
+            void renderFrame(state.frame);
+          }
+        },
+      },
     );
     if (!pipeline) {
       canvas.remove();
@@ -349,8 +471,18 @@ export async function activateDeferredRenderer({
     return pipeline;
   };
 
-  const renderFrameNow = async (frameIdx) => {
-    if (!activePipeline) return null;
+  const renderFrameNow = async (frameIdx, allowDuringRecovery = false) => {
+    if ((!allowDuringRecovery && recovering) || !activePipeline || activePipeline.isContextLost()) {
+      state.livePixelsVerified = false;
+      state.contextLost = true;
+      state.lostCanvasDrawsSkipped += 1;
+      stopPlay();
+      if (!recovering && activePipeline && activePipeline.isContextLost()) {
+        void triggerRecoveryRef("webglcontextlost");
+      }
+      return null;
+    }
+    const pipelineAtStart = activePipeline;
     const ticket = host.nextTicket();
     const expectedIdentity = {
       tree: treeSha,
@@ -361,11 +493,27 @@ export async function activateDeferredRenderer({
       renderer_generation: host.currentGeneration(),
       profile_sha256: PINNED_SHADER_ABI_SHA256,
     };
-    const draw = await activePipeline.drawAndReadback(frameIdx);
+    const draw = await pipelineAtStart.drawAndReadback(frameIdx);
+    if (
+      !draw ||
+      draw.contextLost ||
+      pipelineAtStart !== activePipeline ||
+      pipelineAtStart.isContextLost()
+    ) {
+      state.livePixelsVerified = false;
+      state.contextLost = true;
+      state.lostCanvasDrawsSkipped += 1;
+      stopPlay();
+      if (!recovering && pipelineAtStart.isContextLost()) {
+        void triggerRecoveryRef("webglcontextlost");
+      }
+      return null;
+    }
     const replyIdentity = { ...expectedIdentity };
     if (!host.verifyReplyIdentity(expectedIdentity, replyIdentity)) {
       throw new Error("reply_identity_mismatch");
     }
+    state.contextLost = false;
     state.renderedFrames += 1;
     state.lastRenderedFrame = frameIdx;
     state.lastPixelSha256 = draw.pixelSha256;
@@ -381,7 +529,7 @@ export async function activateDeferredRenderer({
   };
 
   const renderFrame = (frameIdx) => {
-    drawChain = drawChain.then(() => renderFrameNow(frameIdx));
+    drawChain = drawChain.then(() => renderFrameNow(frameIdx, false));
     return drawChain;
   };
 
@@ -460,16 +608,18 @@ export async function activateDeferredRenderer({
   );
   recordMark("deferred_renderer_activated");
 
-  const stopPlay = () => {
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
-  };
-
   const playStep = (ts) => {
-    if (!state.playing || state.reducedMotion || state.hidden || !activePipeline) {
+    if (!state.playing || state.reducedMotion || state.hidden || recovering || !activePipeline) {
       stopPlay();
+      return;
+    }
+    // `V5-R3-H01`: Check context loss BEFORE incrementing frame or scheduling a draw!
+    if (activePipeline.isContextLost()) {
+      state.livePixelsVerified = false;
+      state.contextLost = true;
+      state.lostCanvasDrawsSkipped += 1;
+      stopPlay();
+      void triggerRecoveryRef("webglcontextlost");
       return;
     }
     if (ts - lastPlayTick >= 90) {
@@ -481,7 +631,7 @@ export async function activateDeferredRenderer({
   };
 
   const setPlaying = (playing) => {
-    if (!playing || state.reducedMotion || state.hidden || !activePipeline) {
+    if (!playing || state.reducedMotion || state.hidden || recovering || !activePipeline || activePipeline.isContextLost()) {
       stopPlay();
       return;
     }
@@ -497,92 +647,128 @@ export async function activateDeferredRenderer({
   }
 
   const triggerRecovery = async (reason = "device_lost") => {
+    if (recovering) return;
+    recovering = true;
     const prevFocusId = document.activeElement?.id || "";
     const wasPlaying = Boolean(state.playing);
     const capturedFrame = state.frame;
-    stopPlay();
-    await drawChain;
+    state.lastLossTrigger = String(reason || "device_lost");
+    let shouldResumePlay = false;
 
-    const rec = recovery.handleDeviceLoss(reason, {
-      frame: capturedFrame,
-      theme: state.theme,
-      playing: wasPlaying,
-    });
-    state.generation = rec.activeGeneration;
+    try {
+      stopPlay();
+      await drawChain;
 
-    // Explicitly verify stale submission from retired generation is rejected (0 old-gen submissions after cleanup)
-    const staleExpected = {
-      tree: treeSha,
-      scene_revision: revSha,
-      artifact_sha256: glbSha,
-      clip: glbAsset.activeClipName,
-      scene_ticket: host.nextTicket(),
-      renderer_generation: rec.activeGeneration,
-      profile_sha256: PINNED_SHADER_ABI_SHA256,
-    };
-    const staleReply = { ...staleExpected, renderer_generation: rec.retiredGeneration };
-    const staleAccepted =
-      !recovery.isGenerationRetired(rec.retiredGeneration) &&
-      host.verifyReplyIdentity(staleExpected, staleReply);
-    if (staleAccepted) {
-      state.oldGenSubmissionsAfterCleanup += 1;
-      throw new Error("stale_generation_submission_leaked");
+      const rec = recovery.handleDeviceLoss(reason, {
+        frame: capturedFrame,
+        theme: state.theme,
+        playing: wasPlaying,
+      });
+      state.generation = rec.activeGeneration;
+
+      // Explicitly verify stale submission from retired generation is rejected (0 old-gen submissions after cleanup)
+      const staleExpected = {
+        tree: treeSha,
+        scene_revision: revSha,
+        artifact_sha256: glbSha,
+        clip: glbAsset.activeClipName,
+        scene_ticket: host.nextTicket(),
+        renderer_generation: rec.activeGeneration,
+        profile_sha256: PINNED_SHADER_ABI_SHA256,
+      };
+      const staleReply = { ...staleExpected, renderer_generation: rec.retiredGeneration };
+      const staleAccepted =
+        !recovery.isGenerationRetired(rec.retiredGeneration) &&
+        host.verifyReplyIdentity(staleExpected, staleReply);
+      if (staleAccepted) {
+        state.oldGenSubmissionsAfterCleanup += 1;
+        throw new Error("stale_generation_submission_leaked");
+      }
+      state.staleSubmissionsRejected += 1;
+
+      // Tear down old pipeline + remove old canvas, then mount fresh replacement canvas
+      if (activePipeline) activePipeline.destroy();
+      if (activeCanvas) activeCanvas.remove();
+      activePipeline = null;
+      activeCanvas = null;
+
+      const nextPipe = mountCanvasAndPipeline();
+      if (!nextPipe || nextPipe.isContextLost()) {
+        state.canvasMounted = false;
+        state.livePixelsVerified = false;
+        state.contextLost = true;
+        state.backend = "static_checkpoint";
+        state.hardwareEvidenceClass = "unknown";
+        state.playing = false;
+        if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+        if (picEl) picEl.hidden = false;
+        setAlert(`Recovery fell back to static checkpoint (gen ${rec.activeGeneration}).`);
+        return;
+      }
+
+      state.frame = capturedFrame;
+      state.contextLost = false;
+      const recDraw = await renderFrameNow(capturedFrame, true);
+      if (!recDraw || !recDraw.livePixelsVerified || nextPipe.isContextLost()) {
+        nextPipe.destroy();
+        if (activeCanvas) activeCanvas.remove();
+        activePipeline = null;
+        activeCanvas = null;
+        state.canvasMounted = false;
+        state.livePixelsVerified = false;
+        state.contextLost = true;
+        state.backend = "static_checkpoint";
+        state.hardwareEvidenceClass = "unknown";
+        state.playing = false;
+        if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+        if (picEl) picEl.hidden = false;
+        setAlert(`Recovery render failed; static checkpoint retained (gen ${rec.activeGeneration}).`);
+        return;
+      }
+
+      state.recoveryCount += 1;
+      state.lastRecovery = {
+        retiredGeneration: rec.retiredGeneration,
+        activeGeneration: rec.activeGeneration,
+        reason: rec.reason,
+        preservedFrame: capturedFrame,
+        preservedPlaying: wasPlaying,
+        canvasInstanceId: state.canvasInstanceId,
+        oldGenSubmissionsAfterCleanup: state.oldGenSubmissionsAfterCleanup,
+        staleSubmissionsRejected: state.staleSubmissionsRejected,
+      };
+      if (badgeEl) {
+        badgeEl.textContent = `${state.hardwareEvidenceClass} (live gen ${state.generation})`;
+      }
+      if (prevFocusId) {
+        const target = document.getElementById(prevFocusId);
+        if (target && document.activeElement !== target) target.focus();
+      }
+      setAlert(
+        `Recovered context: gen ${rec.retiredGeneration} -> ${rec.activeGeneration} (frame ${capturedFrame}/24 preserved)`,
+      );
+
+      // `V5-R2-M01`: Restore active playback scheduler consistently when captured state was playing!
+      if (wasPlaying && !state.reducedMotion && !state.hidden) {
+        state.playing = true;
+        if (playBtn) playBtn.setAttribute("aria-pressed", "true");
+        shouldResumePlay = true;
+      } else {
+        state.playing = false;
+        if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+      }
+    } finally {
+      recovering = false;
     }
-    state.staleSubmissionsRejected += 1;
 
-    // Tear down old pipeline + remove old canvas, then mount fresh replacement canvas
-    if (activePipeline) activePipeline.destroy();
-    if (activeCanvas) activeCanvas.remove();
-    activePipeline = null;
-    activeCanvas = null;
-
-    const nextPipe = mountCanvasAndPipeline();
-    if (!nextPipe) {
-      state.canvasMounted = false;
-      state.backend = "static_checkpoint";
-      state.hardwareEvidenceClass = "unknown";
-      state.playing = false;
-      if (playBtn) playBtn.setAttribute("aria-pressed", "false");
-      if (picEl) picEl.hidden = false;
-      setAlert(`Recovery fell back to static checkpoint (gen ${rec.activeGeneration}).`);
-      return;
-    }
-
-    state.frame = capturedFrame;
-    await renderFrame(capturedFrame);
-    state.recoveryCount += 1;
-    state.lastRecovery = {
-      retiredGeneration: rec.retiredGeneration,
-      activeGeneration: rec.activeGeneration,
-      reason: rec.reason,
-      preservedFrame: capturedFrame,
-      preservedPlaying: wasPlaying,
-      canvasInstanceId: state.canvasInstanceId,
-      oldGenSubmissionsAfterCleanup: state.oldGenSubmissionsAfterCleanup,
-      staleSubmissionsRejected: state.staleSubmissionsRejected,
-    };
-    if (badgeEl) {
-      badgeEl.textContent = `${state.hardwareEvidenceClass} (live gen ${state.generation})`;
-    }
-    if (prevFocusId) {
-      const target = document.getElementById(prevFocusId);
-      if (target && document.activeElement !== target) target.focus();
-    }
-    setAlert(
-      `Recovered context: gen ${rec.retiredGeneration} -> ${rec.activeGeneration} (frame ${capturedFrame}/24 preserved)`,
-    );
-
-    // `V5-R2-M01`: Restore active playback scheduler consistently when captured state was playing!
-    if (wasPlaying && !state.reducedMotion && !state.hidden) {
-      state.playing = true;
-      if (playBtn) playBtn.setAttribute("aria-pressed", "true");
+    if (shouldResumePlay) {
       setPlaying(true);
     } else {
-      state.playing = false;
-      if (playBtn) playBtn.setAttribute("aria-pressed", "false");
       stopPlay();
     }
   };
+
+  triggerRecoveryRef = triggerRecovery;
 
   return {
     renderFrame,

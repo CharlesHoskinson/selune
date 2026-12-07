@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Integrated 10-Package Candidate Live Browser Verifier
-// (`V5-R1-H01`, `V5-R1-H02`, `V5-R1-C01`, `V5-R2-C01`, `V5-R2-H01`, `V5-R2-H02`, `V5-R2-M01`).
+// (`V5-R1-H01`, `V5-R1-H02`, `V5-R1-C01`, `V5-R2-C01`, `V5-R2-H01`, `V5-R2-H02`, `V5-R2-M01`,
+//  `V5-R3-H01`, `V5-R3-H02`).
 // Exercises BOTH unmodified `/app_fast` and `/app_baseline` routes directly through the shared
 // strict-CSP server (`server.mjs`, ZERO `extraRoutes`, ZERO `page.evaluate(() => import(...))`
 // bypasses!):
@@ -15,16 +16,18 @@
 //      `Act_WalkCycle01` — `V5-R2-H01`), confirms `<canvas id="scene-canvas">` replaces
 //      `#static-checkpoint`, verifies real WebGL2 shaded pixels + observed `"webgl2_fallback"`,
 //      clicks `#btn-step-next` verifying Frame 0 -> Frame 1 pixel SHA-256 AND `joint_pose_digest`
-//      change visibly, exercises BOTH active-play recovery (`V5-R2-M01`: Play -> frame>=3 ->
-//      Recover Context -> replacement canvas + `aria-pressed="true"` + frames/pixels keep advancing)
-//      AND paused recovery (Pause -> Recover Context -> replacement canvas + paused frame frozen).
+//      change visibly, exercises:
+//        (a) active-play button recovery (`V5-R2-M01`),
+//        (b) real browser `WEBGL_lose_context.loseContext()` event recovery (`V5-R3-H01`: caught
+//            `webglcontextlost`, 0 live frames on lost canvas, fresh non-lost replacement canvas,
+//            real 60-tri GLB pixels & playback advancing!), and
+//        (c) paused button recovery (paused frame stays frozen).
 //   4. Verifies `?forceStaticFallback=1` keeps `#static-checkpoint` visible with 0 `<canvas>` and
 //      `hardwareEvidenceClass === "unknown"`.
 //   5. Runs detached exact-tree compiled `v5_admit_evidence_json` / `v5_assemble_release_evidence_json`
-//      controls (`V5-R2-H02`, `V5-R2-C01`) using `JENEVELLE_EXTERNAL_RECEIPTS_DIR` / `JENEVELLE_EXPECTED_TREE`
-//      (or a freshly generated live exact-tree detached receipt in scratch when env is unset — NEVER
-//      reading stale checked-in N06 receipts!), verifying each single-field negative mutation returns
-//      its exact specific refusal reason.
+//      controls (`V5-R2-H02`, `V5-R3-H02`) strictly FAIL-CLOSED when `JENEVELLE_EXTERNAL_RECEIPTS_DIR`
+//      is absent, nonexistent, dirty, or mismatched against live Git `(liveCommit, liveTree)`.
+//      NEVER synthesizes a passing positive receipt on the fly!
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -87,73 +90,73 @@ export function ensureBridgeMatchesCompiledOutput(bridgeJsPath) {
   }
 }
 
-function resolveDetachedBaselineReceipt(expectedTree, opts = {}) {
-  const extDir = opts.receiptsDir || process.env.JENEVELLE_EXTERNAL_RECEIPTS_DIR || null;
-  if (extDir && fs.existsSync(extDir)) {
-    for (const candidateRel of ["pre-cut-bughunt-probes.json", "v5-acceptance-sweep-r2.json"]) {
-      const abs = path.join(path.resolve(extDir), candidateRel);
-      if (!fs.existsSync(abs)) continue;
-      const parsed = JSON.parse(fs.readFileSync(abs, "utf8"));
-      const rTree = String(parsed.candidate_tree || parsed.git_tree || parsed.tree || "");
-      const records = Array.isArray(parsed.requirement_records)
-        ? parsed.requirement_records
-        : Array.isArray(parsed.results)
-          ? parsed.results
-          : [];
-      const row127 = records.find((r) => r.requirement_id === "SWB5-127") || records[0];
-      if (rTree === expectedTree && row127 && parsed.working_tree_dirty !== true) {
-        return {
-          source: "external_detached_dir",
-          cleanupDir: null,
-          receiptPath: candidateRel,
-          receiptAbs: abs,
-          receiptSha256: sha256File(abs),
-          receiptTree: rTree,
-          requirementId: String(row127.requirement_id),
-          observedScope: String(row127.scope || "implementation"),
-          observedVerdict: String(row127.verdict || "passed"),
-          observedTier: String(row127.evidence_tier || row127.tier || "L0"),
-        };
-      }
-    }
+// Strict fail-closed detached receipt resolver (`V5-R3-H02`):
+// NEVER synthesizes a passing positive receipt when detached input is absent or invalid!
+function resolveDetachedBaselineReceiptFailClosed(liveCommit, liveTree, opts = {}) {
+  const envTree = opts.expectedTree || process.env.JENEVELLE_EXPECTED_TREE || "";
+  if (envTree && envTree !== liveTree) {
+    return { ok: false, reason: `expected_tree_differs_from_live_git:${envTree}!=${liveTree}` };
+  }
+  const envCommit = opts.expectedCommit || process.env.JENEVELLE_EXPECTED_COMMIT || "";
+  if (envCommit && envCommit !== liveCommit) {
+    return { ok: false, reason: `expected_commit_differs_from_live_git:${envCommit}!=${liveCommit}` };
   }
 
-  // Standalone fallback (when JENEVELLE_EXTERNAL_RECEIPTS_DIR is not set): synthesize a live exact-tree
-  // detached receipt file in scratch bound to the live expectedTree so single-field negative mutations
-  // ALWAYS exercise their exact refusal reason (never stale tree_mismatch_or_invalid).
-  const tmpDir = `/home/charl/.cache/ai-scratch/v5-verify-detached-${process.pid}`;
-  fs.mkdirSync(tmpDir, { recursive: true });
-  const rel = "pre-cut-bughunt-probes.json";
-  const abs = path.join(tmpDir, rel);
-  const liveDoc = {
-    schema: "jenevelle-v5-precut-bughunt-probes/2",
-    candidate_tree: expectedTree,
-    git_tree: expectedTree,
-    working_tree_dirty: false,
-    verdict: "passed",
-    evidence_tier: "L0",
-    requirement_records: [
-      {
-        requirement_id: "SWB5-127",
-        capability: "render-contracts-and-release",
-        scope: "implementation",
-        verdict: "passed",
-        evidence_tier: "L0",
-      },
-    ],
-  };
-  fs.writeFileSync(abs, JSON.stringify(liveDoc, null, 2) + "\n", "utf8");
+  const extDir = opts.receiptsDir || process.env.JENEVELLE_EXTERNAL_RECEIPTS_DIR || "";
+  if (!extDir || !fs.existsSync(extDir) || !fs.statSync(extDir).isDirectory()) {
+    return { ok: false, reason: "detached_receipt_dir_missing" };
+  }
+
+  const resolvedExtDir = path.resolve(extDir);
+  const manifestAbs = path.join(resolvedExtDir, "release-evidence-manifest.json");
+  if (!fs.existsSync(manifestAbs)) {
+    return { ok: false, reason: "detached_manifest_missing" };
+  }
+  const manifestJson = JSON.parse(fs.readFileSync(manifestAbs, "utf8"));
+  if (manifestJson.working_tree_dirty !== false) {
+    return { ok: false, reason: "detached_manifest_dirty" };
+  }
+  if (String(manifestJson.candidate_commit || "") !== liveCommit) {
+    return { ok: false, reason: "detached_manifest_commit_mismatch" };
+  }
+  if (String(manifestJson.candidate_tree || "") !== liveTree) {
+    return { ok: false, reason: "detached_manifest_tree_mismatch" };
+  }
+
+  const receiptRel = "pre-cut-bughunt-probes.json";
+  const receiptAbs = path.join(resolvedExtDir, receiptRel);
+  if (!fs.existsSync(receiptAbs)) {
+    return { ok: false, reason: "detached_receipt_missing" };
+  }
+  const parsed = JSON.parse(fs.readFileSync(receiptAbs, "utf8"));
+  const rCommit = String(parsed.candidate_commit || parsed.git_head || "");
+  const rTree = String(parsed.candidate_tree || parsed.git_tree || parsed.tree || "");
+  if (parsed.working_tree_dirty !== false) {
+    return { ok: false, reason: "detached_receipt_dirty" };
+  }
+  if (rCommit !== liveCommit) {
+    return { ok: false, reason: "detached_receipt_commit_mismatch" };
+  }
+  if (rTree !== liveTree) {
+    return { ok: false, reason: "detached_receipt_tree_mismatch" };
+  }
+  const records = Array.isArray(parsed.requirement_records) ? parsed.requirement_records : [];
+  const row127 = records.find((r) => r && r.requirement_id === "SWB5-127");
+  if (!row127) {
+    return { ok: false, reason: "detached_receipt_missing_swb5_127_record" };
+  }
   return {
-    source: "live_detached_scratch",
-    cleanupDir: tmpDir,
-    receiptPath: rel,
-    receiptAbs: abs,
-    receiptSha256: sha256File(abs),
-    receiptTree: expectedTree,
-    requirementId: "SWB5-127",
-    observedScope: "implementation",
-    observedVerdict: "passed",
-    observedTier: "L0",
+    ok: true,
+    source: "external_detached_dir",
+    receiptPath: receiptRel,
+    receiptAbs,
+    receiptSha256: sha256File(receiptAbs),
+    receiptCommit: rCommit,
+    receiptTree: rTree,
+    requirementId: String(row127.requirement_id),
+    observedScope: String(row127.scope || ""),
+    observedVerdict: String(row127.verdict || ""),
+    observedTier: String(row127.evidence_tier || row127.tier || ""),
   };
 }
 
@@ -164,13 +167,13 @@ export async function verifyCompiledCandidateInBrowser(
 ) {
   const bridgeMeta = ensureBridgeMatchesCompiledOutput(bridgeJsPath);
   const git = getGitTreeInfo(INTEGRATION_ROOT);
-  const expectedTree = opts.expectedTree || process.env.JENEVELLE_EXPECTED_TREE || git.tree;
+  const liveCommit = git.commit;
+  const liveTree = git.tree;
   const expectedGlbSha = sha256File(REAL_GLB_PATH);
 
   // Unmodified shared server: ZERO extraRoutes!
   const srv = await startServer(0);
   const launched = await launchBrowser(browserName);
-  let detachedCleanupDir = null;
   try {
     const perFlavor = {};
     const violations = [];
@@ -195,8 +198,9 @@ export async function verifyCompiledCandidateInBrowser(
       const coldCanvasCount = await pageCold.locator("canvas").count();
       await ctxCold.close();
 
-      // 2. Normal unmodified route: live post-hydration activation of real 60-tri skinned GLB, Step Frame diff,
-      //    active-play context-loss recovery (`V5-R2-M01`), AND paused context-loss recovery!
+      // 2. Normal unmodified route: live post-hydration activation of real 60-tri skinned GLB,
+      //    Step Frame diff, active-play button recovery (`V5-R2-M01`), real browser `WEBGL_lose_context`
+      //    event recovery (`V5-R3-H01`), AND paused button recovery!
       const ctx = await launched.browser.newContext({ viewport: { width: 1280, height: 720 } });
       const page = await ctx.newPage();
       const tel = await installPageTelemetry(page, { engine: launched.engine });
@@ -240,8 +244,7 @@ export async function verifyCompiledCandidateInBrowser(
         livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
       }));
 
-      // Active-play recovery test (`V5-R2-M01`): click Play, wait until frame >= 3, click Recover Context,
-      // verify replacement canvas + aria-pressed="true" + playing=true + frames & pixels keep advancing 650 ms later!
+      // (a) Active-play button recovery (`V5-R2-M01`): Play -> frame >= 3 -> Recover Context
       await page.click("#btn-play-toggle");
       await page.waitForFunction(
         () => window.__jenevelleV5State?.playing === true && window.__jenevelleV5State?.frame >= 3,
@@ -282,12 +285,75 @@ export async function verifyCompiledCandidateInBrowser(
         jointPoseDigest: window.__jenevelleV5State.joint_pose_digest,
       }));
 
-      // Paused recovery test: pause playback, trigger recovery (gen 2 -> 3), verify paused frame stays frozen
+      // (b) Real browser `WEBGL_lose_context.loseContext()` event test (`V5-R3-H01`) while actively playing!
+      const glLossBefore = await page.evaluate(() => ({
+        generation: window.__jenevelleV5State.generation,
+        canvasInstance: document.getElementById("scene-canvas")?.getAttribute("data-canvas-instance") || "",
+        contextLossHandledCount: window.__jenevelleV5State.contextLossHandledCount,
+      }));
+      const lossTriggered = await page.evaluate(() => {
+        const c = document.getElementById("scene-canvas");
+        const gl = c ? c.getContext("webgl2") : null;
+        const ext = gl ? gl.getExtension("WEBGL_lose_context") : null;
+        if (!ext) return false;
+        ext.loseContext();
+        return true;
+      });
+      await page.waitForFunction(
+        (prevGen) =>
+          window.__jenevelleV5State?.generation === prevGen + 1 &&
+          window.__jenevelleV5State?.contextLossHandledCount >= 1 &&
+          window.__jenevelleV5State?.contextLost === false &&
+          window.__jenevelleV5State?.livePixelsVerified === true,
+        glLossBefore.generation,
+        { timeout: 10000 },
+      );
+      const glLossImmediate = await page.evaluate(() => {
+        const c = document.getElementById("scene-canvas");
+        const gl = c ? c.getContext("webgl2") : null;
+        return {
+          generation: window.__jenevelleV5State.generation,
+          recoveryCount: window.__jenevelleV5State.recoveryCount,
+          canvasInstance: c ? c.getAttribute("data-canvas-instance") : "",
+          isContextLost: gl ? gl.isContextLost() : true,
+          contextLossHandledCount: window.__jenevelleV5State.contextLossHandledCount,
+          lastLossTrigger: window.__jenevelleV5State.lastLossTrigger,
+          lostCanvasLiveFramesRecorded: window.__jenevelleV5State.lostCanvasLiveFramesRecorded,
+          livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
+          geometry_source: window.__jenevelleV5State.geometry_source,
+          glb_triangle_count: window.__jenevelleV5State.glb_triangle_count,
+          playAriaPressed: document.getElementById("btn-play-toggle")?.getAttribute("aria-pressed") || "",
+          playing: window.__jenevelleV5State.playing,
+          frame: window.__jenevelleV5State.frame,
+          renderedFrames: window.__jenevelleV5State.renderedFrames,
+          pixelSha256: window.__jenevelleV5State.lastPixelSha256,
+          jointPoseDigest: window.__jenevelleV5State.joint_pose_digest,
+        };
+      });
+      await page.waitForTimeout(650);
+      const glLossLater = await page.evaluate(() => {
+        const c = document.getElementById("scene-canvas");
+        const gl = c ? c.getContext("webgl2") : null;
+        return {
+          isContextLost: gl ? gl.isContextLost() : true,
+          livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
+          playAriaPressed: document.getElementById("btn-play-toggle")?.getAttribute("aria-pressed") || "",
+          playing: window.__jenevelleV5State.playing,
+          frame: window.__jenevelleV5State.frame,
+          renderedFrames: window.__jenevelleV5State.renderedFrames,
+          pixelSha256: window.__jenevelleV5State.lastPixelSha256,
+          jointPoseDigest: window.__jenevelleV5State.joint_pose_digest,
+        };
+      });
+
+      // (c) Paused button recovery: pause playback, trigger recovery (gen 3 -> 4), verify paused frame stays frozen
       await page.click("#btn-play-toggle");
       await page.waitForFunction(() => window.__jenevelleV5State?.playing === false, { timeout: 5000 });
+      const genBeforePausedRec = await page.evaluate(() => window.__jenevelleV5State.generation);
       await page.click("#btn-recover-context");
       await page.waitForFunction(
-        () => window.__jenevelleV5State?.generation === 3 && window.__jenevelleV5State?.recoveryCount === 2,
+        (prevGen) => window.__jenevelleV5State?.generation === prevGen + 1,
+        genBeforePausedRec,
         { timeout: 10000 },
       );
       const pausedRecImmediate = await page.evaluate(() => ({
@@ -399,8 +465,30 @@ export async function verifyCompiledCandidateInBrowser(
         activeRecLater.pixelSha256 !== activeRecImmediate.pixelSha256 &&
         activeRecLater.jointPoseDigest !== activeRecImmediate.jointPoseDigest;
 
+      const webglContextLostEventRecoveryOk =
+        lossTriggered === true &&
+        glLossImmediate.generation === glLossBefore.generation + 1 &&
+        glLossImmediate.canvasInstance !== glLossBefore.canvasInstance &&
+        glLossImmediate.isContextLost === false &&
+        glLossImmediate.contextLossHandledCount >= glLossBefore.contextLossHandledCount + 1 &&
+        glLossImmediate.lastLossTrigger === "webglcontextlost" &&
+        glLossImmediate.lostCanvasLiveFramesRecorded === 0 &&
+        glLossImmediate.livePixelsVerified === true &&
+        glLossImmediate.geometry_source === "verified_glb" &&
+        glLossImmediate.glb_triangle_count === 60 &&
+        glLossImmediate.playAriaPressed === "true" &&
+        glLossImmediate.playing === true &&
+        glLossLater.isContextLost === false &&
+        glLossLater.livePixelsVerified === true &&
+        glLossLater.playAriaPressed === "true" &&
+        glLossLater.playing === true &&
+        glLossLater.renderedFrames > glLossImmediate.renderedFrames &&
+        glLossLater.frame !== glLossImmediate.frame &&
+        glLossLater.pixelSha256 !== glLossImmediate.pixelSha256 &&
+        glLossLater.jointPoseDigest !== glLossImmediate.jointPoseDigest;
+
       const pausedRecoveryOk =
-        pausedRecImmediate.canvasInstance === "3" &&
+        pausedRecImmediate.canvasInstance !== glLossImmediate.canvasInstance &&
         pausedRecImmediate.playAriaPressed === "false" &&
         pausedRecImmediate.playing === false &&
         pausedRecLater.playAriaPressed === "false" &&
@@ -430,6 +518,7 @@ export async function verifyCompiledCandidateInBrowser(
         liveObservedWebgl2Ok &&
         liveCanvasAndStepOk &&
         activePlayRecoveryOk &&
+        webglContextLostEventRecoveryOk &&
         pausedRecoveryOk &&
         fallbackControlOk &&
         tel.applicationCspViolations.length === 0 &&
@@ -438,7 +527,7 @@ export async function verifyCompiledCandidateInBrowser(
 
       if (!ok) {
         violations.push(
-          `${flavor} (${browserName}): cold=${coldDeferredOrGlb.length}/${coldCanvasCount} fetched=${fetchedBridge}/${fetchedShader}/${fetchedGlb} glb=${realGlbVerified} pureUnknown=${purePlansHonestUnknown} obsWebgl2=${liveObservedWebgl2Ok} liveStep=${liveCanvasAndStepOk} activeRec=${activePlayRecoveryOk} pausedRec=${pausedRecoveryOk} fb=${fallbackControlOk} errs=${tel.consoleErrors.length}/${tel.pageErrors.length}/${tel.applicationCspViolations.length}`,
+          `${flavor} (${browserName}): cold=${coldDeferredOrGlb.length}/${coldCanvasCount} fetched=${fetchedBridge}/${fetchedShader}/${fetchedGlb} glb=${realGlbVerified} pureUnknown=${purePlansHonestUnknown} obsWebgl2=${liveObservedWebgl2Ok} liveStep=${liveCanvasAndStepOk} activeRec=${activePlayRecoveryOk} glLossRec=${webglContextLostEventRecoveryOk} pausedRec=${pausedRecoveryOk} fb=${fallbackControlOk} errs=${tel.consoleErrors.length}/${tel.pageErrors.length}/${tel.applicationCspViolations.length}`,
         );
       }
 
@@ -474,6 +563,12 @@ export async function verifyCompiledCandidateInBrowser(
           immediate: activeRecImmediate,
           after_650ms: activeRecLater,
         },
+        webgl_context_lost_event_recovery_control: {
+          ok: webglContextLostEventRecoveryOk,
+          loss_triggered: lossTriggered,
+          immediate: glLossImmediate,
+          after_650ms: glLossLater,
+        },
         paused_recovery_control: {
           ok: pausedRecoveryOk,
           immediate: pausedRecImmediate,
@@ -486,147 +581,143 @@ export async function verifyCompiledCandidateInBrowser(
       };
     }
 
-    // 4. Detached exact-tree compiled receipt admission controls (`V5-R2-H02`, `V5-R2-C01`):
-    //    Each negative mutates ONLY ONE field from the passing exact-tree baseline!
+    // 4. Fail-closed detached exact-tree compiled receipt admission controls (`V5-R2-H02`, `V5-R3-H02`):
+    //    NEVER synthesizes a passing positive receipt when detached input is absent or invalid!
     const bridgeMod = await import(pathToFileURL(bridgeMeta.shippedPath).href);
-    const baseline = resolveDetachedBaselineReceipt(expectedTree, opts);
-    detachedCleanupDir = baseline.cleanupDir;
+    const baseline = resolveDetachedBaselineReceiptFailClosed(liveCommit, liveTree, opts);
+    let evidenceControls;
 
-    const baseItem = {
-      requirement_id: baseline.requirementId,
-      observed_requirement_id: baseline.requirementId,
-      receipt_tree: baseline.receiptTree,
-      expected_scope: "implementation",
-      observed_scope: baseline.observedScope,
-      observed_verdict: baseline.observedVerdict,
-      claimed_verdict: baseline.observedVerdict,
-      observed_tier: baseline.observedTier,
-      claimed_tier: baseline.observedTier,
-      expected_receipt_path: baseline.receiptPath,
-      receipt_path: baseline.receiptPath,
-      declared_receipt_sha256: baseline.receiptSha256,
-      rehashed_receipt_sha256: baseline.receiptSha256,
-    };
+    if (!baseline.ok) {
+      violations.push(`detached candidate evidence unavailable (fail-closed): ${baseline.reason}`);
+      evidenceControls = {
+        ok: false,
+        detached_receipt_source: "absent_or_invalid",
+        refusal_reason: baseline.reason,
+        positive_admitted: false,
+      };
+    } else {
+      const baseItem = {
+        requirement_id: baseline.requirementId,
+        observed_requirement_id: baseline.requirementId,
+        receipt_tree: baseline.receiptTree,
+        expected_scope: "implementation",
+        observed_scope: baseline.observedScope,
+        observed_verdict: baseline.observedVerdict,
+        claimed_verdict: baseline.observedVerdict,
+        observed_tier: baseline.observedTier,
+        claimed_tier: baseline.observedTier,
+        expected_receipt_path: baseline.receiptPath,
+        receipt_path: baseline.receiptPath,
+        declared_receipt_sha256: baseline.receiptSha256,
+        rehashed_receipt_sha256: baseline.receiptSha256,
+      };
 
-    const callAdmit = (ov = {}) => {
-      const x = { ...baseItem, ...ov };
-      return JSON.parse(
-        bridgeMod.v5_admit_evidence_json(
-          x.requirement_id,
-          x.observed_requirement_id,
-          expectedTree,
-          x.receipt_tree,
-          x.expected_scope,
-          x.observed_scope,
-          x.observed_verdict,
-          x.claimed_verdict,
-          x.observed_tier,
-          x.claimed_tier,
-          x.expected_receipt_path,
-          x.receipt_path,
-          x.declared_receipt_sha256,
-          x.rehashed_receipt_sha256,
+      const callAdmit = (ov = {}) => {
+        const x = { ...baseItem, ...ov };
+        return JSON.parse(
+          bridgeMod.v5_admit_evidence_json(
+            x.requirement_id,
+            x.observed_requirement_id,
+            liveTree,
+            x.receipt_tree,
+            x.expected_scope,
+            x.observed_scope,
+            x.observed_verdict,
+            x.claimed_verdict,
+            x.observed_tier,
+            x.claimed_tier,
+            x.expected_receipt_path,
+            x.receipt_path,
+            x.declared_receipt_sha256,
+            x.rehashed_receipt_sha256,
+          ),
+        );
+      };
+
+      const evPositive = callAdmit();
+      const evBatchPositive = JSON.parse(
+        bridgeMod.v5_assemble_release_evidence_json(
+          liveTree,
+          JSON.stringify([baseItem.requirement_id]),
+          JSON.stringify([baseItem]),
         ),
       );
-    };
-
-    const evPositive = callAdmit();
-    const evBatchPositive = JSON.parse(
-      bridgeMod.v5_assemble_release_evidence_json(
-        expectedTree,
-        JSON.stringify([baseItem.requirement_id]),
-        JSON.stringify([baseItem]),
-      ),
-    );
-    const evDigestMismatch = callAdmit({ rehashed_receipt_sha256: bridgeMeta.sha256 });
-    const evPathMismatch = callAdmit({ receipt_path: "wrong-receipt.json" });
-    const evScopeMismatch = callAdmit({ observed_scope: "model" });
-    const evVerdictInflated = callAdmit({ observed_verdict: "unknown", claimed_verdict: "passed" });
-    const evReqSubstituted = callAdmit({ observed_requirement_id: "SWB5-001" });
-    const evTreeMismatch = callAdmit({ receipt_tree: "0".repeat(40) });
-    const evDuplicate = JSON.parse(
-      bridgeMod.v5_assemble_release_evidence_json(
-        expectedTree,
-        JSON.stringify([baseItem.requirement_id]),
-        JSON.stringify([baseItem, baseItem]),
-      ),
-    );
-    const evMissing = JSON.parse(
-      bridgeMod.v5_assemble_release_evidence_json(
-        expectedTree,
-        JSON.stringify(["SWB5-126", baseItem.requirement_id]),
-        JSON.stringify([baseItem]),
-      ),
-    );
-    const evUnexpected = JSON.parse(
-      bridgeMod.v5_assemble_release_evidence_json(
-        expectedTree,
-        JSON.stringify(["SWB5-126"]),
-        JSON.stringify([baseItem]),
-      ),
-    );
-
-    const evidenceControlsOk =
-      evPositive.ok === true &&
-      evBatchPositive.ok === true &&
-      evBatchPositive.admitted_count === 1 &&
-      evDigestMismatch.ok === false &&
-      evDigestMismatch.reason === "receipt_digest_mismatch" &&
-      evPathMismatch.ok === false &&
-      evPathMismatch.reason === "receipt_path_mismatch" &&
-      evScopeMismatch.ok === false &&
-      evScopeMismatch.reason === "scope_mismatch" &&
-      evVerdictInflated.ok === false &&
-      evVerdictInflated.reason === "verdict_inflation_or_mismatch" &&
-      evReqSubstituted.ok === false &&
-      evReqSubstituted.reason === "requirement_id_mismatch" &&
-      evTreeMismatch.ok === false &&
-      evTreeMismatch.reason === "tree_mismatch_or_invalid" &&
-      evDuplicate.ok === false &&
-      evDuplicate.reason === "duplicate_requirement_id" &&
-      evMissing.ok === false &&
-      evMissing.reason === "missing_ledger_requirement" &&
-      evUnexpected.ok === false &&
-      evUnexpected.reason === "unexpected_requirement_id";
-
-    if (!evidenceControlsOk) {
-      violations.push(
-        `detached exact-tree receipt admission controls failed: ${JSON.stringify({
-          evPositive,
-          evBatchPositive,
-          evDigestMismatch,
-          evPathMismatch,
-          evScopeMismatch,
-          evVerdictInflated,
-          evReqSubstituted,
-          evTreeMismatch,
-          evDuplicate,
-          evMissing,
-          evUnexpected,
-        })}`,
+      const evDigestMismatch = callAdmit({ rehashed_receipt_sha256: bridgeMeta.sha256 });
+      const evPathMismatch = callAdmit({ receipt_path: "wrong-receipt.json" });
+      const evScopeMismatch = callAdmit({ observed_scope: "model" });
+      const evVerdictInflated = callAdmit({ observed_verdict: "unknown", claimed_verdict: "passed" });
+      const evReqSubstituted = callAdmit({ observed_requirement_id: "SWB5-001" });
+      const evTreeMismatch = callAdmit({ receipt_tree: "0".repeat(40) });
+      const evDuplicate = JSON.parse(
+        bridgeMod.v5_assemble_release_evidence_json(
+          liveTree,
+          JSON.stringify([baseItem.requirement_id]),
+          JSON.stringify([baseItem, baseItem]),
+        ),
       );
-    }
+      const evMissing = JSON.parse(
+        bridgeMod.v5_assemble_release_evidence_json(
+          liveTree,
+          JSON.stringify(["SWB5-126", baseItem.requirement_id]),
+          JSON.stringify([baseItem]),
+        ),
+      );
+      const evUnexpected = JSON.parse(
+        bridgeMod.v5_assemble_release_evidence_json(
+          liveTree,
+          JSON.stringify(["SWB5-126"]),
+          JSON.stringify([baseItem]),
+        ),
+      );
 
-    return {
-      schema: "jenevelle-v5-compiled-candidate-browser-check/3",
-      verdict: violations.length === 0 ? "passed" : "failed",
-      evidence_tier: "L0",
-      git,
-      expected_tree: expectedTree,
-      browser: launched.version,
-      compiled_bridge_artifact: {
-        shipped_path: path.relative(INTEGRATION_ROOT, bridgeMeta.shippedPath).replace(/\\/g, "/"),
-        raw_bytes: bridgeMeta.rawBytes,
-        brotli_q11_w22_bytes: bridgeMeta.brotliBytes,
-        sha256: bridgeMeta.sha256,
-        accounting_category: "compiled_moonbit_payload_deferred",
-      },
-      per_flavor: perFlavor,
-      byte_verified_evidence_controls: {
+      const evidenceControlsOk =
+        evPositive.ok === true &&
+        evBatchPositive.ok === true &&
+        evBatchPositive.admitted_count === 1 &&
+        evDigestMismatch.ok === false &&
+        evDigestMismatch.reason === "receipt_digest_mismatch" &&
+        evPathMismatch.ok === false &&
+        evPathMismatch.reason === "receipt_path_mismatch" &&
+        evScopeMismatch.ok === false &&
+        evScopeMismatch.reason === "scope_mismatch" &&
+        evVerdictInflated.ok === false &&
+        evVerdictInflated.reason === "verdict_inflation_or_mismatch" &&
+        evReqSubstituted.ok === false &&
+        evReqSubstituted.reason === "requirement_id_mismatch" &&
+        evTreeMismatch.ok === false &&
+        evTreeMismatch.reason === "tree_mismatch_or_invalid" &&
+        evDuplicate.ok === false &&
+        evDuplicate.reason === "duplicate_requirement_id" &&
+        evMissing.ok === false &&
+        evMissing.reason === "missing_ledger_requirement" &&
+        evUnexpected.ok === false &&
+        evUnexpected.reason === "unexpected_requirement_id";
+
+      if (!evidenceControlsOk) {
+        violations.push(
+          `detached exact-tree receipt admission controls failed: ${JSON.stringify({
+            evPositive,
+            evBatchPositive,
+            evDigestMismatch,
+            evPathMismatch,
+            evScopeMismatch,
+            evVerdictInflated,
+            evReqSubstituted,
+            evTreeMismatch,
+            evDuplicate,
+            evMissing,
+            evUnexpected,
+          })}`,
+        );
+      }
+
+      evidenceControls = {
         ok: evidenceControlsOk,
         detached_receipt_source: baseline.source,
         receipt_path: baseline.receiptPath,
         receipt_sha256: baseline.receiptSha256,
+        receipt_commit: baseline.receiptCommit,
+        receipt_tree: baseline.receiptTree,
         positive_admitted: evPositive.ok === true && evBatchPositive.ok === true,
         bridge_hash_as_receipt_rejected: evDigestMismatch.reason === "receipt_digest_mismatch",
         path_mismatch_rejected: evPathMismatch.reason === "receipt_path_mismatch",
@@ -637,13 +728,29 @@ export async function verifyCompiledCandidateInBrowser(
         duplicate_requirement_rejected: evDuplicate.reason === "duplicate_requirement_id",
         missing_ledger_requirement_rejected: evMissing.reason === "missing_ledger_requirement",
         unexpected_requirement_rejected: evUnexpected.reason === "unexpected_requirement_id",
+      };
+    }
+
+    return {
+      schema: "jenevelle-v5-compiled-candidate-browser-check/4",
+      verdict: violations.length === 0 ? "passed" : "failed",
+      evidence_tier: "L0",
+      git,
+      live_commit: liveCommit,
+      live_tree: liveTree,
+      browser: launched.version,
+      compiled_bridge_artifact: {
+        shipped_path: path.relative(INTEGRATION_ROOT, bridgeMeta.shippedPath).replace(/\\/g, "/"),
+        raw_bytes: bridgeMeta.rawBytes,
+        brotli_q11_w22_bytes: bridgeMeta.brotliBytes,
+        sha256: bridgeMeta.sha256,
+        accounting_category: "compiled_moonbit_payload_deferred",
       },
+      per_flavor: perFlavor,
+      byte_verified_evidence_controls: evidenceControls,
       violations,
     };
   } finally {
-    if (detachedCleanupDir) {
-      fs.rmSync(detachedCleanupDir, { recursive: true, force: true });
-    }
     await launched.browser.close();
     await srv.close();
   }
@@ -656,23 +763,26 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   let outFile = null;
   let receiptsDir = null;
   let expectedTree = null;
+  let expectedCommit = null;
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--bridge" && args[i + 1]) bridgePath = args[++i];
     else if (args[i] === "--browser" && args[i + 1]) browser = args[++i];
     else if (args[i] === "--out" && args[i + 1]) outFile = args[++i];
     else if (args[i] === "--receipts-dir" && args[i + 1]) receiptsDir = args[++i];
     else if (args[i] === "--expected-tree" && args[i + 1]) expectedTree = args[++i];
+    else if (args[i] === "--expected-commit" && args[i + 1]) expectedCommit = args[++i];
   }
   const rep = await verifyCompiledCandidateInBrowser(bridgePath, browser, {
     receiptsDir,
     expectedTree,
+    expectedCommit,
   });
   if (outFile) {
     fs.mkdirSync(path.dirname(path.resolve(outFile)), { recursive: true });
     fs.writeFileSync(outFile, JSON.stringify(rep, null, 2) + "\n", "utf8");
   }
   console.log(
-    `verdict=${rep.verdict} compiled_candidate_browser=${browser} bridge_raw=${rep.compiled_bridge_artifact.raw_bytes}B bridge_br=${rep.compiled_bridge_artifact.brotli_q11_w22_bytes}B sha256=${rep.compiled_bridge_artifact.sha256} glb_fast=${rep.per_flavor.app_fast?.real_glb_skinned_verified} glb_base=${rep.per_flavor.app_baseline?.real_glb_skinned_verified} play_rec_fast=${rep.per_flavor.app_fast?.active_play_recovery_control?.ok} play_rec_base=${rep.per_flavor.app_baseline?.active_play_recovery_control?.ok}`,
+    `verdict=${rep.verdict} compiled_candidate_browser=${browser} bridge_raw=${rep.compiled_bridge_artifact.raw_bytes}B bridge_br=${rep.compiled_bridge_artifact.brotli_q11_w22_bytes}B sha256=${rep.compiled_bridge_artifact.sha256} glb_fast=${rep.per_flavor.app_fast?.real_glb_skinned_verified} glb_base=${rep.per_flavor.app_baseline?.real_glb_skinned_verified} gl_loss_fast=${rep.per_flavor.app_fast?.webgl_context_lost_event_recovery_control?.ok} gl_loss_base=${rep.per_flavor.app_baseline?.webgl_context_lost_event_recovery_control?.ok} positive_admitted=${rep.byte_verified_evidence_controls?.positive_admitted}`,
   );
   if (rep.violations.length > 0) {
     console.error(JSON.stringify(rep.violations, null, 2));

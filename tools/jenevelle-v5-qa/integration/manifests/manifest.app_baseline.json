@@ -4,12 +4,12 @@
   "wasm_options": {},
   "entries": [
     {
-      "path": "/assets/v5/deferred/generation-host.d72a402c4bff3b8fe8270e686bf1f1c0b879394457ba58abd99e65eaa6673d66.mjs",
+      "path": "/assets/v5/deferred/generation-host.8a5fce0ef940647cd737335c544cdf8b90848b2e31f83ab74a05f510460502ef.mjs",
       "source_file": "tools/jenevelle-v5-qa/integration/deferred/generation-host.mjs",
-      "sha256": "d72a402c4bff3b8fe8270e686bf1f1c0b879394457ba58abd99e65eaa6673d66",
+      "sha256": "8a5fce0ef940647cd737335c544cdf8b90848b2e31f83ab74a05f510460502ef",
       "feature_profile": "app_baseline",
       "kind": "generation_host",
-      "size_bytes": 21141,
+      "size_bytes": 27293,
       "dependencies": []
     },
     {
@@ -29,7 +29,7 @@
       "kind": "recovery",
       "size_bytes": 842,
       "dependencies": [
-        "/assets/v5/deferred/generation-host.d72a402c4bff3b8fe8270e686bf1f1c0b879394457ba58abd99e65eaa6673d66.mjs"
+        "/assets/v5/deferred/generation-host.8a5fce0ef940647cd737335c544cdf8b90848b2e31f83ab74a05f510460502ef.mjs"
       ]
     },
     {
@@ -40,7 +40,7 @@
       "kind": "shader_payload",
       "size_bytes": 22993,
       "dependencies": [
-        "/assets/v5/deferred/generation-host.d72a402c4bff3b8fe8270e686bf1f1c0b879394457ba58abd99e65eaa6673d66.mjs"
+        "/assets/v5/deferred/generation-host.8a5fce0ef940647cd737335c544cdf8b90848b2e31f83ab74a05f510460502ef.mjs"
       ]
     },
     {
@@ -51,7 +51,7 @@
       "kind": "ibl_pmrem",
       "size_bytes": 398,
       "dependencies": [
-        "/assets/v5/deferred/generation-host.d72a402c4bff3b8fe8270e686bf1f1c0b879394457ba58abd99e65eaa6673d66.mjs"
+        "/assets/v5/deferred/generation-host.8a5fce0ef940647cd737335c544cdf8b90848b2e31f83ab74a05f510460502ef.mjs"
       ]
     },
     {
@@ -62,7 +62,7 @@
       "kind": "material_lighting",
       "size_bytes": 628,
       "dependencies": [
-        "/assets/v5/deferred/generation-host.d72a402c4bff3b8fe8270e686bf1f1c0b879394457ba58abd99e65eaa6673d66.mjs",
+        "/assets/v5/deferred/generation-host.8a5fce0ef940647cd737335c544cdf8b90848b2e31f83ab74a05f510460502ef.mjs",
         "/assets/v5/deferred/shader-wgsl-glsl.d55f0d403850a3837dddf89a5bb8692ab0913ce4d55bac505d5cf385b1ef7188.mjs"
       ]
     },
@@ -74,7 +74,7 @@
       "kind": "post_pass",
       "size_bytes": 532,
       "dependencies": [
-        "/assets/v5/deferred/generation-host.d72a402c4bff3b8fe8270e686bf1f1c0b879394457ba58abd99e65eaa6673d66.mjs",
+        "/assets/v5/deferred/generation-host.8a5fce0ef940647cd737335c544cdf8b90848b2e31f83ab74a05f510460502ef.mjs",
         "/assets/v5/deferred/shader-wgsl-glsl.d55f0d403850a3837dddf89a5bb8692ab0913ce4d55bac505d5cf385b1ef7188.mjs"
       ]
     },
@@ -86,7 +86,7 @@
       "kind": "compiled_bridge",
       "size_bytes": 984730,
       "dependencies": [
-        "/assets/v5/deferred/generation-host.d72a402c4bff3b8fe8270e686bf1f1c0b879394457ba58abd99e65eaa6673d66.mjs"
+        "/assets/v5/deferred/generation-host.8a5fce0ef940647cd737335c544cdf8b90848b2e31f83ab74a05f510460502ef.mjs"
       ]
     }
   ]

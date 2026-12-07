@@ -44,27 +44,264 @@ const FROZEN_ENVELOPE_PATH = path.join(__dirname, "frozen-envelope.json");
 const CALIBRATION_PROC_PATH = path.join(__dirname, "calibration-procedure.json");
 const PROFILE_AMEND_PATH = path.join(__dirname, "profile-amendment.json");
 const CANDIDATE_EVAL_PATH = path.join(__dirname, "candidate-evaluation.json");
+const SHIPPED_BRIDGE_PATH = path.join(
+  INTEGRATION_ROOT,
+  "tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs",
+);
 const EXPECTED_FROZEN_ENVELOPE_SHA256 =
   "ad68f3e6ae103850118a9dc32889cd7f3b341dad17071ed38762a4dba38c1a42";
 const DEFAULT_SCRATCH_DIR =
-  process.env.V5_LOOKDEV_SCRATCH || "/home/charl/.cache/ai-scratch/v5-r1-h04-n06/eval";
+  process.env.V5_LOOKDEV_SCRATCH || "/home/charl/.cache/ai-scratch/v5-r4a-n06/eval";
 
 function parseCliArgs(argv) {
   let reqId = null;
   let jsonMode = false;
+  let selfTest = false;
+  let evalPath = null;
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--json") {
       jsonMode = true;
+    } else if (a === "--self-test") {
+      selfTest = true;
     } else if (a === "--req" && i + 1 < argv.length) {
       reqId = argv[++i];
     } else if (a.startsWith("--req=")) {
       reqId = a.slice("--req=".length);
+    } else if (a === "--eval-path" && i + 1 < argv.length) {
+      evalPath = path.resolve(argv[++i]);
+    } else if (a.startsWith("--eval-path=")) {
+      evalPath = path.resolve(a.slice("--eval-path=".length));
     } else if (!a.startsWith("--") && !reqId) {
       reqId = a;
     }
   }
-  return { reqId, jsonMode };
+  return { reqId, jsonMode, selfTest, evalPath };
+}
+
+function resolveCandidateEvalPath(cliEvalPath) {
+  const envEval = (process.env.JENEVELLE_LOOKDEV_EVAL || "").trim();
+  if (envEval) return { evalPath: path.resolve(envEval), source: "env:JENEVELLE_LOOKDEV_EVAL" };
+  const extDir = (process.env.JENEVELLE_EXTERNAL_RECEIPTS_DIR || "").trim();
+  if (extDir) {
+    return {
+      evalPath: path.resolve(path.join(extDir, "lookdev-candidate-evaluation.json")),
+      source: "env:JENEVELLE_EXTERNAL_RECEIPTS_DIR",
+    };
+  }
+  if (cliEvalPath) return { evalPath: cliEvalPath, source: "cli:--eval-path" };
+  return { evalPath: CANDIDATE_EVAL_PATH, source: "default:archived_fallback" };
+}
+
+function getLiveCandidateSnapshot() {
+  const liveCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: INTEGRATION_ROOT,
+    encoding: "utf8",
+  }).trim();
+  const liveTree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
+    cwd: INTEGRATION_ROOT,
+    encoding: "utf8",
+  }).trim();
+  const porcelain = execFileSync("git", ["status", "--porcelain"], {
+    cwd: INTEGRATION_ROOT,
+    encoding: "utf8",
+  }).trim();
+  const liveDirty = porcelain.length > 0;
+  const liveBridgeSha = fs.existsSync(SHIPPED_BRIDGE_PATH) ? sha256File(SHIPPED_BRIDGE_PATH) : null;
+  const expectedCommit = (process.env.JENEVELLE_EXPECTED_COMMIT || "").trim() || null;
+  const expectedTree = (process.env.JENEVELLE_EXPECTED_TREE || "").trim() || null;
+  return {
+    liveCommit,
+    liveTree,
+    liveDirty,
+    liveBridgeSha,
+    expectedCommit,
+    expectedTree,
+  };
+}
+
+// Strict candidate provenance gate (`V5-R3-C01`): NEVER credit stale archived,
+// dirty, wrong-tree, wrong-commit, wrong-bridge, or failed-evidence-gate lookdev records.
+function verifyCandidateProvenance(evalDoc, snap) {
+  if (!snap.liveBridgeSha) {
+    return {
+      ok: false,
+      code: "lookdev_shipped_bridge_missing",
+      message: `Missing shipped compiled bridge at ${SHIPPED_BRIDGE_PATH}`,
+    };
+  }
+  if (snap.expectedCommit && snap.expectedCommit !== snap.liveCommit) {
+    return {
+      ok: false,
+      code: "lookdev_expected_commit_mismatch",
+      expected_commit: snap.expectedCommit,
+      live_commit: snap.liveCommit,
+    };
+  }
+  if (snap.expectedTree && snap.expectedTree !== snap.liveTree) {
+    return {
+      ok: false,
+      code: "lookdev_expected_tree_mismatch",
+      expected_tree: snap.expectedTree,
+      live_tree: snap.liveTree,
+    };
+  }
+  if (!evalDoc || evalDoc.schema !== "jenevelle-v5-lookdev-candidate-evaluation/1") {
+    return {
+      ok: false,
+      code: "lookdev_eval_missing_or_invalid",
+      message: "Candidate lookdev evaluation JSON is missing or has invalid schema",
+    };
+  }
+  const evalCommit = evalDoc.candidate_commit ?? evalDoc.git_head ?? null;
+  const evalTree = evalDoc.candidate_tree ?? evalDoc.git_tree ?? null;
+  if (!evalCommit || evalCommit !== snap.liveCommit) {
+    return {
+      ok: false,
+      code: "lookdev_commit_mismatch",
+      eval_commit: evalCommit,
+      live_commit: snap.liveCommit,
+    };
+  }
+  if (!evalTree || evalTree !== snap.liveTree) {
+    return {
+      ok: false,
+      code: "lookdev_stale_tree",
+      eval_tree: evalTree,
+      live_tree: snap.liveTree,
+    };
+  }
+  if (evalDoc.working_tree_dirty !== false) {
+    return {
+      ok: false,
+      code: "lookdev_dirty_eval",
+      working_tree_dirty: evalDoc.working_tree_dirty ?? null,
+    };
+  }
+  const evalBridgeSha = evalDoc.bridge_sha256 ?? null;
+  const compiledBridgeSha = evalDoc.integrated_candidate_runtime?.compiled_bridge_artifact?.sha256 ?? null;
+  if (
+    !evalBridgeSha ||
+    evalBridgeSha !== snap.liveBridgeSha ||
+    (compiledBridgeSha && compiledBridgeSha !== snap.liveBridgeSha)
+  ) {
+    return {
+      ok: false,
+      code: "lookdev_bridge_sha256_mismatch",
+      eval_bridge_sha256: evalBridgeSha,
+      compiled_bridge_sha256: compiledBridgeSha,
+      live_bridge_sha256: snap.liveBridgeSha,
+    };
+  }
+  const rt = evalDoc.integrated_candidate_runtime;
+  const topEvidenceOk = evalDoc.evidence_gate_ok !== undefined ? evalDoc.evidence_gate_ok === true : true;
+  const topRuntimeClean = evalDoc.runtime_clean !== undefined ? evalDoc.runtime_clean === true : true;
+  if (
+    !topEvidenceOk ||
+    !topRuntimeClean ||
+    rt?.evidence_gate_ok !== true ||
+    rt?.runtime_clean !== true ||
+    rt?.csp_violations !== 0 ||
+    rt?.console_errors !== 0 ||
+    rt?.page_errors !== 0 ||
+    rt?.pre_import_deferred_requests !== 0 ||
+    evalDoc.verdict !== "passed"
+  ) {
+    return {
+      ok: false,
+      code: "lookdev_evidence_gate_failed",
+      evidence_gate_ok: rt?.evidence_gate_ok ?? null,
+      runtime_clean: rt?.runtime_clean ?? null,
+      eval_verdict: evalDoc.verdict ?? null,
+    };
+  }
+  return {
+    ok: true,
+    eval_commit: evalCommit,
+    eval_tree: evalTree,
+    eval_bridge_sha256: evalBridgeSha,
+  };
+}
+
+function makeProvenanceRefusal(reqId, evalMeta, provRes) {
+  return {
+    requirement: reqId,
+    verdict: "failed",
+    tier: "L0",
+    exitCode: 1,
+    details: {
+      refusal_code: provRes.code,
+      eval_path: evalMeta.evalPath,
+      eval_source: evalMeta.source,
+      ...provRes,
+    },
+    line: `verdict=failed tier=L0 requirement=${reqId} owner=N06 reason=${provRes.code} eval_source=${evalMeta.source} eval_path=${evalMeta.evalPath}`,
+  };
+}
+
+function runProvenanceSelfTests(snap) {
+  const cleanEval = {
+    schema: "jenevelle-v5-lookdev-candidate-evaluation/1",
+    candidate_commit: snap.liveCommit,
+    candidate_tree: snap.liveTree,
+    working_tree_dirty: false,
+    bridge_sha256: snap.liveBridgeSha,
+    evidence_gate_ok: true,
+    runtime_clean: true,
+    verdict: "passed",
+    integrated_candidate_runtime: {
+      compiled_bridge_artifact: { sha256: snap.liveBridgeSha },
+      evidence_gate_ok: true,
+      runtime_clean: true,
+      csp_violations: 0,
+      console_errors: 0,
+      page_errors: 0,
+      pre_import_deferred_requests: 0,
+    },
+  };
+  const cleanSnap = { ...snap, expectedCommit: null, expectedTree: null };
+  const pos = verifyCandidateProvenance(cleanEval, cleanSnap);
+  if (!pos.ok) {
+    throw new Error(`Provenance self-test positive failed: ${JSON.stringify(pos)}`);
+  }
+
+  const cases = [
+    ["stale_tree", { ...cleanEval, candidate_tree: "0".repeat(40) }, cleanSnap, "lookdev_stale_tree"],
+    ["commit_mismatch", { ...cleanEval, candidate_commit: "0".repeat(40) }, cleanSnap, "lookdev_commit_mismatch"],
+    ["dirty_eval", { ...cleanEval, working_tree_dirty: true }, cleanSnap, "lookdev_dirty_eval"],
+    ["bridge_sha256_mismatch", { ...cleanEval, bridge_sha256: "0".repeat(64) }, cleanSnap, "lookdev_bridge_sha256_mismatch"],
+    [
+      "evidence_gate_failed",
+      {
+        ...cleanEval,
+        evidence_gate_ok: false,
+        integrated_candidate_runtime: { ...cleanEval.integrated_candidate_runtime, evidence_gate_ok: false },
+      },
+      cleanSnap,
+      "lookdev_evidence_gate_failed",
+    ],
+    [
+      "expected_tree_mismatch",
+      cleanEval,
+      { ...cleanSnap, expectedTree: "f".repeat(40) },
+      "lookdev_expected_tree_mismatch",
+    ],
+    [
+      "expected_commit_mismatch",
+      cleanEval,
+      { ...cleanSnap, expectedCommit: "f".repeat(40) },
+      "lookdev_expected_commit_mismatch",
+    ],
+  ];
+  const results = {};
+  for (const [name, doc, s, expectedCode] of cases) {
+    const res = verifyCandidateProvenance(doc, s);
+    if (res.ok !== false || res.code !== expectedCode) {
+      throw new Error(`Provenance negative control ${name} failed: expected ${expectedCode}, got ${JSON.stringify(res)}`);
+    }
+    results[name] = { refused_as_expected: true, code: res.code };
+  }
+  return { positive_clean_ok: true, negative_controls_count: cases.length, negative_controls: results };
 }
 
 function ensureCompiledBridge(scratchDir) {
@@ -223,7 +460,10 @@ function replayScoreAgainstFrozen(bridge, prof, env, score, observedB0 = null) {
   );
 }
 
-function runSwb5068(bridge, frozenDoc, evalDoc) {
+function runSwb5068(bridge, frozenDoc, evalDoc, evalMeta, liveSnap) {
+  const prov = verifyCandidateProvenance(evalDoc, liveSnap);
+  if (!prov.ok) return makeProvenanceRefusal("SWB5-068", evalMeta, prov);
+
   const hdrSha = frozenDoc.shared_assets.hdr_environment_sha256;
   const rigSha = frozenDoc.shared_assets.asymmetric_rig_glb_sha256;
   const cyclesPins = frozenDoc.engine_profiles.cycles.fixture_reference_pins;
@@ -359,15 +599,19 @@ function runSwb5068(bridge, frozenDoc, evalDoc) {
   };
 }
 
-function runSwb5069(bridge, frozenDoc, evalDoc, frozenSha) {
+function runSwb5069(bridge, frozenDoc, evalDoc, frozenSha, evalMeta, liveSnap) {
   if (frozenSha !== EXPECTED_FROZEN_ENVELOPE_SHA256) {
     throw new Error(
       `SWB5-069 immutable frozen-envelope.json SHA-256 mismatch: expected ${EXPECTED_FROZEN_ENVELOPE_SHA256}, got ${frozenSha}`,
     );
   }
-  if (!evalDoc || evalDoc.schema !== "jenevelle-v5-lookdev-candidate-evaluation/1") {
-    throw new Error("SWB5-069 missing valid candidate-evaluation.json");
-  }
+  // V5-R3-C01: Strictly enforce exact live commit, tree, clean evaluation, bridge SHA-256, and evidence gate!
+  const prov = verifyCandidateProvenance(evalDoc, liveSnap);
+  if (!prov.ok) return makeProvenanceRefusal("SWB5-069", evalMeta, prov);
+
+  // Run inline provenance negative controls (stale tree, commit mismatch, dirty eval, bridge mismatch, evidence gate, expected env)
+  const provSelfTests = runProvenanceSelfTests(liveSnap);
+
   if (
     evalDoc.frozen_envelope_ref?.sha256_before !== EXPECTED_FROZEN_ENVELOPE_SHA256 ||
     evalDoc.frozen_envelope_ref?.sha256_after !== EXPECTED_FROZEN_ENVELOPE_SHA256 ||
@@ -384,6 +628,16 @@ function runSwb5069(bridge, frozenDoc, evalDoc, frozenSha) {
     rt.pre_import_deferred_requests !== 0
   ) {
     throw new Error("SWB5-069 live integrated candidate browser runtime was not clean");
+  }
+  const rc4 = evalDoc.rc4_round_trip_swb5_071;
+  if (
+    !rc4 ||
+    rc4.verdict !== "passed" ||
+    rc4.frames_verified !== 4 ||
+    !rc4.v4_publish_negative_controls_ok ||
+    !rc4.v5_lookdev_negative_controls_ok
+  ) {
+    throw new Error("SWB5-069 held RC4 round-trip preservation check not passed in candidate evaluation");
   }
 
   // V5-R1-H04: Verify 10/10 observed B0 linear, canonical RGB8 display pixel, and deterministic PNG pins BEFORE scoring!
@@ -514,11 +768,18 @@ function runSwb5069(bridge, frozenDoc, evalDoc, frozenSha) {
     tier: "L0",
     exitCode: 0,
     details: {
+      eval_path: evalMeta.evalPath,
+      eval_source: evalMeta.source,
+      candidate_commit: prov.eval_commit,
+      candidate_tree: prov.eval_tree,
+      bridge_sha256: prov.eval_bridge_sha256,
+      provenance_self_tests: provSelfTests,
       frozen_envelope_immutable_sha256: frozenSha,
       b0_linear_exact_matches: pinSummary.linear_exact_matches,
       b0_display_rgb8_exact_matches: pinSummary.display_rgb8_exact_matches,
       b0_display_png_exact_matches: pinSummary.display_png_exact_matches,
       display_reference_mismatch_negative_control_refused: true,
+      rc4_round_trip_preserved: true,
       browser_version: rt.browser_version,
       csp_violations: rt.csp_violations,
       console_errors: rt.console_errors,
@@ -529,7 +790,7 @@ function runSwb5069(bridge, frozenDoc, evalDoc, frozenSha) {
       live_degraded_negative_controls_rejected: `${degradedRejected}/${degradedTotal}`,
       candidate_fixture_pins: evalDoc.candidate_fixture_pins,
     },
-    line: `verdict=passed tier=L0 requirement=SWB5-069 owner=N06 b0_linear=10/10 b0_display_rgb8=10/10 b0_display_png=10/10 cycles_passed=${perEngine.cycles.passed}/${perEngine.cycles.total} eevee_passed=${perEngine.eevee.passed}/${perEngine.eevee.total} degraded_rejected=${degradedRejected}/${degradedTotal} csp_violations=0 frozen_envelope_immutable=true`,
+    line: `verdict=passed tier=L0 requirement=SWB5-069 owner=N06 tree=${prov.eval_tree.slice(0, 12)} bridge=${prov.eval_bridge_sha256.slice(0, 12)} b0_linear=10/10 b0_display_rgb8=10/10 b0_display_png=10/10 cycles_passed=${perEngine.cycles.passed}/${perEngine.cycles.total} eevee_passed=${perEngine.eevee.passed}/${perEngine.eevee.total} degraded_rejected=${degradedRejected}/${degradedTotal} csp_violations=0 frozen_envelope_immutable=true`,
   };
 }
 
@@ -822,7 +1083,10 @@ function runSwb5070(bridge, frozenDoc, procDoc) {
   };
 }
 
-function runSwb5071(bridge, frozenDoc, evalDoc) {
+function runSwb5071(bridge, frozenDoc, evalDoc, evalMeta, liveSnap) {
+  const prov = verifyCandidateProvenance(evalDoc, liveSnap);
+  if (!prov.ok) return makeProvenanceRefusal("SWB5-071", evalMeta, prov);
+
   const rigSha = frozenDoc.shared_assets.asymmetric_rig_glb_sha256;
   const rc4 = evalDoc?.rc4_round_trip_swb5_071;
   if (!rc4 || rc4.verdict !== "passed" || rc4.frames_verified !== 4) {
@@ -925,9 +1189,25 @@ function runSwb5071(bridge, frozenDoc, evalDoc) {
 }
 
 async function main() {
-  const { reqId, jsonMode } = parseCliArgs(process.argv.slice(2));
+  const { reqId, jsonMode, selfTest, evalPath: cliEvalPath } = parseCliArgs(process.argv.slice(2));
+  const liveSnap = getLiveCandidateSnapshot();
+
+  if (selfTest) {
+    const st = runProvenanceSelfTests(liveSnap);
+    if (jsonMode) {
+      console.log(JSON.stringify({ verdict: "passed", tier: "L0", self_test: st, live_snapshot: liveSnap }, null, 2));
+    } else {
+      console.log(
+        `verdict=passed tier=L0 self_test=lookdev_provenance_gate owner=N06 positive=1 negative_refusals=${st.negative_controls_count} bridge=${liveSnap.liveBridgeSha?.slice(0, 12)}`,
+      );
+    }
+    process.exit(0);
+  }
+
   if (!reqId || !["SWB5-068", "SWB5-069", "SWB5-070", "SWB5-071"].includes(reqId)) {
-    console.error("Usage: run-lookdev-req.mjs [--req] SWB5-068|SWB5-069|SWB5-070|SWB5-071 [--json]");
+    console.error(
+      "Usage: run-lookdev-req.mjs [--req] SWB5-068|SWB5-069|SWB5-070|SWB5-071 [--eval-path PATH] [--json] | --self-test",
+    );
     process.exit(64);
   }
 
@@ -937,33 +1217,36 @@ async function main() {
   if (!fs.existsSync(PROFILE_AMEND_PATH)) {
     throw new Error(`Missing profile amendment at ${PROFILE_AMEND_PATH}`);
   }
-  const evalDoc = fs.existsSync(CANDIDATE_EVAL_PATH)
-    ? JSON.parse(fs.readFileSync(CANDIDATE_EVAL_PATH, "utf8"))
+  const evalMeta = resolveCandidateEvalPath(cliEvalPath);
+  const evalDoc = fs.existsSync(evalMeta.evalPath)
+    ? JSON.parse(fs.readFileSync(evalMeta.evalPath, "utf8"))
     : null;
 
   const bridgeJs = ensureCompiledBridge(DEFAULT_SCRATCH_DIR);
   const bridge = await import(pathToFileURL(bridgeJs).href);
 
   let outcome;
-  if (reqId === "SWB5-068") outcome = runSwb5068(bridge, frozenDoc, evalDoc);
-  else if (reqId === "SWB5-069") outcome = runSwb5069(bridge, frozenDoc, evalDoc, frozenSha);
+  if (reqId === "SWB5-068") outcome = runSwb5068(bridge, frozenDoc, evalDoc, evalMeta, liveSnap);
+  else if (reqId === "SWB5-069") outcome = runSwb5069(bridge, frozenDoc, evalDoc, frozenSha, evalMeta, liveSnap);
   else if (reqId === "SWB5-070") outcome = runSwb5070(bridge, frozenDoc, procDoc);
-  else outcome = runSwb5071(bridge, frozenDoc, evalDoc);
+  else outcome = runSwb5071(bridge, frozenDoc, evalDoc, evalMeta, liveSnap);
 
   if (jsonMode) {
-    const git = getGitTreeInfo(INTEGRATION_ROOT);
     console.log(
       JSON.stringify(
         {
           ...outcome,
-          git_head: git.commit,
-          git_tree: git.tree,
-          working_tree_dirty: git.dirty,
+          git_head: liveSnap.liveCommit,
+          git_tree: liveSnap.liveTree,
+          working_tree_dirty: liveSnap.liveDirty,
+          live_bridge_sha256: liveSnap.liveBridgeSha,
+          eval_path: evalMeta.evalPath,
+          eval_source: evalMeta.source,
           frozen_envelope_sha256: frozenSha,
           calibration_procedure_sha256: sha256File(CALIBRATION_PROC_PATH),
           profile_amendment_sha256: sha256File(PROFILE_AMEND_PATH),
-          candidate_evaluation_sha256: fs.existsSync(CANDIDATE_EVAL_PATH)
-            ? sha256File(CANDIDATE_EVAL_PATH)
+          candidate_evaluation_sha256: fs.existsSync(evalMeta.evalPath)
+            ? sha256File(evalMeta.evalPath)
             : null,
         },
         null,
