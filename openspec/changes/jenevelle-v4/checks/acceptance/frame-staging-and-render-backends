@@ -23,7 +23,7 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
 JENEVELLE_DIR="$REPO_ROOT/libs/jenevelle"
 PHASE0_FILE="$JENEVELLE_DIR/v4_bench/phase0-decision.json"
-PHASE0_EXPECTED_SHA="07092fdefbcb638e5963c721807c28f536ad0bae4510b14eccfbd3764701d00d"
+PHASE0_EXPECTED_SHA="613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7"
 BROWSER_QA="$REPO_ROOT/tools/jenevelle-v4-browser-qa/run-case.mjs"
 CHECK_TARGET_DIR="/home/charl/.cache/ai-scratch/v4-check-frame-staging-and-render-backends"
 

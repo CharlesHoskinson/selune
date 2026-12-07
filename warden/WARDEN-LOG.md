@@ -175,3 +175,36 @@
   - `./bin/selune warden gate` (`scope=all` across entire Selune repo) reported `critical=1` (`WD-ATTR-001` false positive on validator regex `skills/jenevelle-v4/validate_skills.mjs:43`), `high=122` (upstream Selune `v032` bench/Quint receipts, SeluneCraft QA `libs/jenevelle` tree drift, 10 Blender `bpy` `.py` files under `tools/jenevelle-v4-blender/`, `COORDINATOR-GAMEPLAN.md:72` seat label, `COORDINATOR-GAMEPLAN.json` vs `gameplan.json` filename, `obligations_v4.mars` `drop=0` with `WHERE=0`), and **`1` genuine cross-ledger integration finding (`HIGH` `WD-MARS-002` on upstream Selune merge)**: modifying shared `spec/ProofAudit.lean` (`e5ff986eae4c` -> `29311816b03e`) staled the pinned `spec/ProofAudit.lean` SHA-256 in 4 unrelated Selune MARS ledgers (`selune-ecdsa`, `selunecraft-v3`, `selune-wasm-signing`, `selune-cardano-ledger`). Does NOT affect Jenevelle v4 standalone RC3 (`obligations_v4.mars` has `0` stale pins), but MUST be resolved before merging `v4-integration` into upstream `selune` (e.g., isolate Jenevelle v4 audit in `spec/JenevelleV4ProofAudit.lean` or re-audit/re-pin those 4 ledgers on merge).
 - **Scratch Created / Freed:** `0 B` created, `0 B` freed.
 - **Verdict:** `passed` (Jenevelle v4 RC3 Pre-Audit Gate: `0` CRITICAL, `0` HIGH, `0` MEDIUM in v4 scope — CLEARED for RC3 commit & Round 3 audit; `1` `HIGH` upstream-merge advisory `WD-MARS-002` logged for shared `spec/ProofAudit.lean` pins in 4 unrelated Selune ledgers).
+
+## 2026-12-07T00:32:21Z — RC4 Pre-Audit Release-Candidate Gate Audit (Tick 6 — Post-`IMPL-AUDIT-R3` Remediation)
+
+- **Run ID:** `jenevelle-v4-impl-20261206`
+- **Warden ID:** `warden`
+- **Observed Epoch (s):** `1796603541` (`39s` after fresh heartbeat `1796603502`)
+- **Host Safety & Docker:** `passed`
+  - Disk/RAM: `/dev/sdd` `235 GiB` avail (`76%` used; governor `avail_gib=233`, `inode_pct=9`, `level=ok`), `df -i /` `10%` inodes, RAM `82854 MiB` avail (`74934 MiB` free / `92524 MiB` total, swap free `28829 MiB`), STOP flag absent (`disk_governor_stop=false`).
+  - Docker: `jenevelle-neo4j` (`127.0.0.1:7475/7688`) and `hecate-animation-neo4j` both `running`.
+- **Coordinator Skill Gate:** `passed`
+  - `gameplan_lint.sh`: `passed` (`rc=0`, `{"ok":true,"findings":[]}`; `COORDINATOR-GAMEPLAN.json` SHA-256 `d706aea06121b5951eed74ce9e0a711ef4e625c31b7b8b98027853c2c04bbc46`, `.md` `ea29791d5632134a4561520f6dc88cffaec60f25038f96a0e560ec8f6ff655e1`).
+  - `selune coordinator audit --strict --now 1796603541`: `passed` (`rc=0`, `ok=true`, `30/30` R1-R4 tasks `done`, `active_workers=0`, `idle_workers=4`, `unblocked_queued=0`, `hung_cells=[]`, `heartbeat_stale=false`, `ram_safe=true`, `critical=0`, `high=0`, `medium=0`, `findings=[]`), `coordinator_direct_edits=0`, `tick0-receipt.json` SHA match (`b2d52f86...`), `brief_lint.py` `rc=0` (`0` missing).
+  - Negative control: in-memory JSON inflating `V4-N03-RENDER.claimed_tier` (`L0 -> L1`) REJECTED (`rc=1`, `CRITICAL WD-COORD-007`).
+- **MoonBit Skill Gate (OR-02):** `passed`
+  - Upstream `/home/charl/code/selune`: 100% git-clean (`0` modified/untracked, `0` tracked/untracked `.py`).
+  - Frozen-path integrity since base `88eef0a823407691c1a20fa551b6a4dfcdf6ca2b` (`372` changed/added files): **`0` frozen violations** across `held_out_tests/`, `openspec/changes/selune-web*`, `libs/jenevelle/{src,net,query,idb,canvas,webgl2,webaudio,opfs,worker,proofs,moon.mod}`, and v1-v3 ledgers.
+  - `0` non-`.lake` `.py` under `libs/`, `skills/`, `spec/`; `0` `moon.pkg.json` under `libs/jenevelle/`; `0` AI `Co-Authored-By:` trailers across new and modified files.
+  - `mbti-refresh --dry-run` + independent mtime audit: **`0/11` stale `v4_*` packages** (all 8 `v4_*` + 3 JS bridges fresh; 3 stale packages reported by `mbti-refresh` are untouched upstream Selune packages).
+- **Spec, Receipts & Round 4 Remediation Gate:** `passed`
+  - Live `drwatt 0.3.0`: `validate` `rc=0` (`74` reqs), `ears --strict` `rc=0` (`0` defects, `0` warnings).
+  - `receipts/rc4-74req-sweep.log` (SHA-256 `5f98e08dbd05e03d7ad83d703a90f713aff8a16aa5422dfba2f3e700938ba66f`): `74` `PASS SWB4-*`, `0` `FAIL`.
+  - All 4 Round 3 findings (`R3-H01`, `R3-H02`, `R3-H03`, `R3-M01`) verified closed with exact cross-receipt live SHA-256 parity:
+    - `N09`: `tools/jenevelle-v4-blender/export/receipt.json` (`fe98a007...`, `R3-H01`) & `libs/jenevelle/v4_publish/receipt.json` (`dd221fbf...`, `R3-H01`/`R3-H02`).
+    - `N10`: `libs/jenevelle/v4_browser/receipt.json` (`bea01668...`, `R3-H03`/`R3-M01`, live SHA-256 pins verified for `asymmetric_rig.glb` `a3878669...`, `asymmetric_rig_meta.json` `e5da48d1...` matching `export/receipt.json`, `v4_runtime.wasm` `5c3616ef...`, `v4_browser_bridge.mjs` `fb66708c...`), `target/visual-qa/receipt.json` (`404c2288...`, `10/10` Brave OPFS+IDB contention stress with `0` `OPFS_WRITE_FAILED`, `matrix-results.json` `156/156` passed & `39` screenshots, `host_native_webgpu_adapter_available=False`, `native_webgpu_device_evidence="unknown"`), `target/visual-qa/cdp-trace.json` (`3791ae0e...`).
+    - `N01`: `libs/jenevelle/v4_bench/receipt.json` (`f520a1e9...`, pins live `cdp-trace.json` `3791ae0e...` & `phase0-decision.json` `613b99c8...`, `SWB4-065` Brotli `16,237 B <= 16,384 B`).
+    - `N03`: `libs/jenevelle/v4_render/receipt.json` (`0f40bfc8...`, pins live `phase0-decision.json` `613b99c8...`).
+  - All `15` discovered receipts use exact 10-value verdict vocabulary (`BAD_VERDICTS=0`) and honest L0-L3 boundaries (`27` L0/passed + `V4-N04-FORMAL-INIT` L2/proved + `V4-N04-FORMAL-CLOSURE` & `R2-N04-FORMAL` L3/proved, zero tier upgrades).
+- **Formal Methods Gate:** `passed`
+  - Live `selune mars check openspec/changes/jenevelle-v4/obligations_v4.mars --fresh`: `rc=0` (`rows=106, diagnostics=0, stale_sources=0`); live `mars coverage --fresh`: `rc=0` (`74/74, uncovered=0, stale=0`).
+  - `receipts/rc4-moonbit-formal-v3.log` (SHA-256 `25554ad3f501464f1851d7086b93f66d4623098713df083ba982ded1c8ec7c10`, `433` lines): `GATE_BATTERY_RC=0`, `31/31` MoonBit check/test blocks `failed: 0`, dual-prelude `24/24` `moon prove`, `LAKE_PROOF_AUDIT_OK=true` (`PROOF_AUDIT_OK: 332/332 theorems verified; axioms=[propext, Classical.choice, Quot.sound]; 0 sorry`), `mars check --fresh --exercise --strict-mutants` `ok:true` (`14` models, `102` mutant rows), `mars coverage` `74/74`, `mars status --fresh --audit` `check_ok:true`, `14/14` MUST model `proved` (`L3`), `0/66` MUST impl `proved` (`66/66` honestly `open`).
+  - Upstream-merge note carried forward from Tick 5 (non-blocking for standalone v4 RC4): reconcile shared `spec/ProofAudit.lean` pins in 4 unrelated Selune ledgers before merging into upstream `selune`.
+- **Scratch Created / Freed:** `0 B` created, `0 B` freed.
+- **Verdict:** `passed` (Jenevelle v4 RC4 Pre-Audit Gate: `CRITICAL=0`, `HIGH=0`, `MEDIUM=0` — CLEARED for RC4 commit & Round 4 audit).

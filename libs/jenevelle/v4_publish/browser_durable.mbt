@@ -293,10 +293,12 @@ pub fn BrowserDurablePublisher::publish_async(
   }
   let opfs_filename = v4_browser_opfs_filename(actual_sha)
 
-  // 2. Stage write-once immutable bytes into real browser OPFS and read back bytes
+  // 2. Stage write-once immutable bytes into real browser OPFS (Web Locks serialized
+  //    per-digest + SHA-256 existence verify + bounded retry; lock released BEFORE IDB CAS!)
   browser_opfs_host_stage_immutable(
     self.opfs_dir,
     opfs_filename,
+    actual_sha,
     candidate.payload,
     fn(readback) {
       // 3. Verify readback bytes & SHA-256 in pure MoonBit BEFORE touching IndexedDB

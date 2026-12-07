@@ -373,8 +373,9 @@ function verifyDiskReceipt(relReceiptPath, baseDirForArtifacts = INTEGRATION_ROO
 }
 
 // Resolves Live Candidate Evidence strictly from digest-verified on-disk receipts keyed to
-// the running tree (`R2-M01`). Any missing, unverified, or stale receipt yields `unknown`.
-export function resolveVerifiedCandidateEvidence(expectedGlbSha256 = "") {
+// the running tree (`R2-M01`, `R3-M01`). Any missing, unverified, or digest-mismatched
+// receipt or artifact yields `unknown` / `Created` (NEVER `passed` from file existence alone).
+export function resolveVerifiedCandidateEvidence(expectedGlbSha256 = "", overrides = null) {
   const formal = verifyDiskReceipt("spec/jenevelle_v4/receipt.json", path.join(INTEGRATION_ROOT, "spec/jenevelle_v4"));
   const bench = verifyDiskReceipt("libs/jenevelle/v4_bench/receipt.json");
   const gltf = verifyDiskReceipt("libs/jenevelle/v4_gltf/receipt.json");
@@ -384,8 +385,6 @@ export function resolveVerifiedCandidateEvidence(expectedGlbSha256 = "") {
 
   const glbExists = fs.existsSync(REAL_GLB_PATH);
   const actualGlbSha = glbExists ? sha256File(REAL_GLB_PATH) : "";
-  const glbMatched = glbExists && (!expectedGlbSha256 || actualGlbSha === expectedGlbSha256);
-
   const metaExists = fs.existsSync(REAL_META_PATH);
   const actualMetaSha = metaExists ? sha256File(REAL_META_PATH) : "";
 
@@ -396,6 +395,67 @@ export function resolveVerifiedCandidateEvidence(expectedGlbSha256 = "") {
   const bridgePath = path.join(DEFAULT_BUILD_DIR, "js/release/build/v4_browser/bridge/bridge.js");
   const bridgeExists = fs.existsSync(bridgePath);
   const actualBridgeSha = bridgeExists ? sha256File(bridgePath) : "";
+
+  const mismatchSet = new Set(Array.isArray(overrides?.forceMismatchArtifacts) ? overrides.forceMismatchArtifacts : []);
+  const mismatchHex = "000000000000000000000000000000000000000000000000000000000000beef";
+
+  const receiptVerifiedPassed = (r) => Boolean(r && r.verified && r.data?.verdict === "passed");
+  const verifyArtifactByReceipt = (artifactKey, exists, actualSha, primaryReceipt, primarySha, fallbackReceipt = null, fallbackSha = "") => {
+    if (!exists || actualSha.length !== 64) return false;
+    let sourceReceipt = null;
+    let expectedSha = "";
+    if (receiptVerifiedPassed(primaryReceipt) && typeof primarySha === "string" && primarySha.length === 64) {
+      sourceReceipt = primaryReceipt;
+      expectedSha = primarySha;
+    } else if (receiptVerifiedPassed(fallbackReceipt) && typeof fallbackSha === "string" && fallbackSha.length === 64) {
+      sourceReceipt = fallbackReceipt;
+      expectedSha = fallbackSha;
+    }
+    if (!sourceReceipt || expectedSha.length !== 64) return false;
+    if (mismatchSet.has(artifactKey)) expectedSha = mismatchHex;
+    return actualSha === expectedSha;
+  };
+
+  const glbMatched =
+    verifyArtifactByReceipt(
+      "asymmetric_rig.glb",
+      glbExists,
+      actualGlbSha,
+      blender,
+      blender.data?.asymmetric_rig_sha256 || "",
+      browserPkg,
+      browserPkg.data?.asymmetric_rig_sha256 || browserPkg.data?.pinned_revision_sha256 || "",
+    ) && (!expectedGlbSha256 || actualGlbSha === expectedGlbSha256);
+
+  const metaMatched = verifyArtifactByReceipt(
+    "asymmetric_rig_meta.json",
+    metaExists,
+    actualMetaSha,
+    blender,
+    blender.data?.asymmetric_rig_meta_sha256 || "",
+    browserPkg,
+    browserPkg.data?.asymmetric_rig_meta_sha256 || "",
+  );
+
+  const wasmMatched = verifyArtifactByReceipt(
+    "v4_runtime.wasm",
+    wasmExists,
+    actualWasmSha,
+    browserPkg,
+    browserPkg.data?.v4_runtime_wasm_sha256 ||
+      browserPkg.data?.moonbit_verification?.release_artifacts?.wasm_gc_runtime?.sha256 ||
+      "",
+  );
+
+  const bridgeMatched = verifyArtifactByReceipt(
+    "v4_browser_bridge.mjs",
+    bridgeExists,
+    actualBridgeSha,
+    browserPkg,
+    browserPkg.data?.v4_browser_bridge_sha256 ||
+      browserPkg.data?.moonbit_verification?.release_artifacts?.browser_bridge_js?.sha256 ||
+      "",
+  );
 
   const formalVerdict =
     formal.verified && formal.data?.evidence_levels?.L3_lean4_veil2?.verdict === "proved"
@@ -451,22 +511,22 @@ export function resolveVerifiedCandidateEvidence(expectedGlbSha256 = "") {
       id: "asset-2",
       label: `asymmetric_rig_meta.json (${actualMetaSha.slice(0, 10)})`,
       kind: "blender-meta",
-      cell_state: metaExists ? "Sealed" : "Created",
-      verdict: metaExists ? "passed" : "unknown",
+      cell_state: metaMatched ? "Sealed" : "Created",
+      verdict: metaMatched ? "passed" : "unknown",
     },
     {
       id: "asset-3",
       label: `v4_runtime.wasm (${actualWasmSha.slice(0, 10)})`,
       kind: "wasm-gc-module",
-      cell_state: wasmExists ? "Sealed" : "Created",
-      verdict: wasmExists ? "passed" : "unknown",
+      cell_state: wasmMatched ? "Sealed" : "Created",
+      verdict: wasmMatched ? "passed" : "unknown",
     },
     {
       id: "asset-4",
       label: `v4_browser_bridge.mjs (${actualBridgeSha.slice(0, 10)})`,
       kind: "moonbit-bridge",
-      cell_state: bridgeExists ? "Sealed" : "Created",
-      verdict: bridgeExists ? "passed" : "unknown",
+      cell_state: bridgeMatched ? "Sealed" : "Created",
+      verdict: bridgeMatched ? "passed" : "unknown",
     },
     {
       id: "asset-5",

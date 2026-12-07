@@ -224,6 +224,7 @@ function bootShell() {
     gpuGeneration: 1,
     activeTicketId: 1,
     canvasReplacementCount: 0,
+    startupCanvasReplacedAfterWebgpuError: false,
     renderedFrames: 0,
     uploadBatches: 0,
     webgpuWriteBufferCalls: 0,
@@ -473,15 +474,24 @@ function bootShell() {
     }
   };
 
+  const resetGpuState = () => {
+    gpuDevice = gpuContext = gpuPipeline = gpuUniformBuf = gpuVertexBuf = gpuIndexBuf = gpuBindGroup = null;
+    gl = glProgram = glVbo = glIbo = null;
+  };
+
   // REAL WebGPU pipeline setup + single-batch queue.writeBuffer draw
   const initWebGPUContext = async (adapter) => {
     const canvas = document.getElementById("scene-canvas");
     if (!canvas || !adapter) return false;
+    let webgpuContextBound = false;
+    let boundContext = null;
     try {
       const device = await adapter.requestDevice();
       if (!device) return false;
       const context = canvas.getContext("webgpu");
       if (!context) return false;
+      webgpuContextBound = true;
+      boundContext = context;
       const format =
         navigator.gpu && typeof navigator.gpu.getPreferredCanvasFormat === "function"
           ? navigator.gpu.getPreferredCanvasFormat()
@@ -539,23 +549,12 @@ function bootShell() {
         });
       }
 
-      // Wire real WebGPU device.lost recovery handler -> replace <canvas> -> fallback WebGL2 or Static (`R2-H04`)
       if (device.lost && typeof device.lost.then === "function") {
         device.lost.then((info) => {
           const reason = info && info.message ? `WebGPU device lost: ${info.message}` : "WebGPU device lost";
           const activeFocusBefore = document.activeElement;
           const freshCanvas = replaceSceneCanvas();
-          gpuDevice = null;
-          gpuContext = null;
-          gpuPipeline = null;
-          gpuUniformBuf = null;
-          gpuVertexBuf = null;
-          gpuIndexBuf = null;
-          gpuBindGroup = null;
-          gl = null;
-          glProgram = null;
-          glVbo = null;
-          glIbo = null;
+          resetGpuState();
           if (!forceNoWebGL && initWebGLContext(freshCanvas)) {
             state.backend = "webgl2";
             state.contextLost = false;
@@ -573,6 +572,12 @@ function bootShell() {
       }
       return true;
     } catch {
+      if (webgpuContextBound) {
+        gpuContext = boundContext;
+        replaceSceneCanvas();
+        state.startupCanvasReplacedAfterWebgpuError = true;
+      }
+      resetGpuState();
       return false;
     }
   };
@@ -1303,9 +1308,7 @@ function bootShell() {
         if (actionId === "menu-switch-webgl2") {
           if (state.backend === "webgpu") {
             const freshCanvas = replaceSceneCanvas();
-            gpuDevice = null;
-            gpuContext = null;
-            gpuPipeline = null;
+            resetGpuState();
             initWebGLContext(freshCanvas);
           }
           dispatchRuntimeEvent({ kind: "backend_selected", backend: "webgl2", reason: "User selected WebGL2" });
@@ -1564,6 +1567,11 @@ function bootShell() {
           webgpuReason = webgpuOk ? "webgpu_device_ready" : "webgpu_device_or_context_failed";
         }
       } catch (e) {
+        if (gpuContext) {
+          replaceSceneCanvas();
+          state.startupCanvasReplacedAfterWebgpuError = true;
+        }
+        resetGpuState();
         webgpuOk = false;
         webgpuReason = String(e?.message || "webgpu_adapter_error");
       }

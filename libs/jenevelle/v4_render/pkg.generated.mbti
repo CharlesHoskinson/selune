@@ -12,7 +12,7 @@ import {
 // Values
 pub const PHASE0_BYTE_PRODUCER : String = "wasm_gc_exported_linear_memory_slab"
 
-pub const PHASE0_DECISION_SHA256 : String = "07092fdefbcb638e5963c721807c28f536ad0bae4510b14eccfbd3764701d00d"
+pub const PHASE0_DECISION_SHA256 : String = "613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7"
 
 pub const PHASE0_HOST_CROSSINGS_PER_FRAME : Int32 = 1
 

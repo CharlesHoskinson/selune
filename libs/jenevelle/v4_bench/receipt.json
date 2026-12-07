@@ -1,27 +1,28 @@
 {
   "schema": "jenevelle-v4-worker-receipt/2",
   "run_id": "jenevelle-v4-impl-20261206",
-  "task_id": "R3-N01-PROVENANCE",
+  "task_id": "R4-N01-PROVENANCE",
   "prior_task_ids": [
     "V4-N01-BENCH",
     "V4-N01-BROWSER-CLOSE",
     "R2-N01-BENCH",
-    "R2-N01-SYNC"
+    "R2-N01-SYNC",
+    "R3-N01-PROVENANCE"
   ],
   "cell_id": "worker-01",
   "worker_role": "N01",
-  "generated_utc": "2026-12-06T23:36:32.408Z",
-  "git_commit": "6faa625d77184c3196d9eb32cf7cef31a3377a77",
-  "git_tree": "a7963c6fba62dc7e3cb89f8c2f2d4d62d4170287",
+  "generated_utc": "2026-12-07T00:22:20.256Z",
+  "git_commit": "0fbc051a2ec96392afa907c74c3f02042626009f",
+  "git_tree": "36a7cf474c61ae151cbaeea111ba21e0ea3c1205",
   "source_digest": "00d13c73a7db89a739692d4385646ad1f2ea52ab4d2a6eed3ebe0361ae5bf9a9",
   "evidence_tier": "L0",
   "verdict": "passed",
   "remediation_closed": {
-    "R2-M02": {
+    "R4-N01-PROVENANCE": {
       "status": "passed",
-      "rc3_cdp_trace_sha256_pinned": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
-      "phase0_decision_ref_sha256": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
-      "phase0_results_ref_sha256": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
+      "rc4_cdp_trace_sha256_pinned": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
+      "phase0_decision_ref_sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
+      "phase0_results_ref_sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
       "real_glb_sha256_pinned": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
       "execution_target_pinned": "wasm-gc+moonbit-js-worker+webgl2",
       "live_ref_digest_enforced_in": [
@@ -56,7 +57,7 @@
       "measurement_scope": "cpu_staging_and_pack_harness",
       "timing_method": "paired_per_sample_wall_clock"
     },
-    "SWB4-065_RC3_loader": {
+    "SWB4-065_RC4_loader": {
       "status": "passed",
       "v3_inherited_roots_labeled": [
         "site/play",
@@ -69,8 +70,8 @@
         "assets_dir": "tools/jenevelle-v4-browser-qa/assets",
         "budget_bytes": 16384,
         "loader_module_count": 3,
-        "sum_raw_bytes": 69416,
-        "sum_brotli_q11_w22_bytes": 16215,
+        "sum_raw_bytes": 69667,
+        "sum_brotli_q11_w22_bytes": 16237,
         "within_budget": true,
         "worker_bootstraps_discovered": [
           "tools/jenevelle-v4-browser-qa/assets/decode-worker.mjs"
@@ -99,9 +100,9 @@
             "basename": "shell-runtime.mjs",
             "via": "v4_shell_entry",
             "kind": "v4_loader_or_worker_js",
-            "raw_bytes": 62577,
-            "brotli_q11_w22_bytes": 13888,
-            "sha256": "238a4ae3f52b08342a3371b029c9f0fcf0b80e19b7bb3da64f28e1ac9f14a955"
+            "raw_bytes": 62828,
+            "brotli_q11_w22_bytes": 13910,
+            "sha256": "13c72a558bf662063db86b75bbaa69ac9c464d631277edf7d936e788c9bc7918"
           }
         ],
         "compiled_moonbit_bundles": [],
@@ -151,7 +152,7 @@
       "wasm_runtime_sha256": "5c3616efe3ef269bf9f8b5095887e3c1c9b543fe9227a16d57b0ab95b95a2e85",
       "live_trace_verdict": "passed",
       "n10_trace_path": "target/visual-qa/cdp-trace.json",
-      "n10_trace_sha256": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
+      "n10_trace_sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
       "phase0_ref_pins_verified": true
     },
     "SWB4-065": {
@@ -160,8 +161,28 @@
       "acceptance_exit": 0,
       "v3_inherited_roots_ok": true,
       "v4_loader_module_count": 3,
-      "v4_loader_brotli_bytes": 16215,
-      "budget_bytes": 16384
+      "v4_loader_brotli_bytes": 16237,
+      "budget_bytes": 16384,
+      "v4_loader_modules": [
+        {
+          "file": "tools/jenevelle-v4-browser-qa/assets/decode-worker.mjs",
+          "raw_bytes": 5852,
+          "brotli_q11_w22_bytes": 1875,
+          "sha256": "46c7cf11ab0f153bfb5b77ca03e834f9778f6433b4491a5d64f0a45768482038"
+        },
+        {
+          "file": "tools/jenevelle-v4-browser-qa/assets/neg-early-boot.mjs",
+          "raw_bytes": 987,
+          "brotli_q11_w22_bytes": 452,
+          "sha256": "14346c3635dd914ea411d522375ac3bdecdf87cb509b7cb2cc4dcc083015f263"
+        },
+        {
+          "file": "tools/jenevelle-v4-browser-qa/assets/shell-runtime.mjs",
+          "raw_bytes": 62828,
+          "brotli_q11_w22_bytes": 13910,
+          "sha256": "13c72a558bf662063db86b75bbaa69ac9c464d631277edf7d936e788c9bc7918"
+        }
+      ]
     },
     "SWB4-066": {
       "verdict": "passed",
@@ -187,7 +208,7 @@
         "screenshots_saved": 39
       },
       "n10_matrix_path": "target/visual-qa/matrix-results.json",
-      "n10_matrix_sha256": "24644f897c4b19e23798345ffb96a3fbff9cd3ad5c7e1a43d45521227f3aa693",
+      "n10_matrix_sha256": "ea4535a66593a71ce655b4ea2bdf1a253eb4f3ba56d157af00ff10ac7aa7a31e",
       "n10_matrix_totals": {
         "executed": 156,
         "passed": 156,
@@ -205,49 +226,64 @@
   },
   "phase0_decision_summary": {
     "decision_file": "libs/jenevelle/v4_bench/phase0-decision.json",
-    "decision_sha256": "07092fdefbcb638e5963c721807c28f536ad0bae4510b14eccfbd3764701d00d",
+    "decision_sha256": "613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7",
     "results_file": "libs/jenevelle/v4_bench/phase0-bench-results.json",
-    "results_sha256": "a51907aad482b884008cde924f39d439fdd5b444535e737186488580a6c32720",
+    "results_sha256": "16750290d6d79b893fc7d6c595acb2ccbae3ba9183cfd83082fc1c694243525d",
     "measurement_scope": "cpu_staging_and_pack_harness",
     "timing_method": "paired_per_sample_wall_clock",
     "byte_producer": "wasm_gc_exported_linear_memory_slab",
     "transport_default": "transfer-backed",
     "transport_isolated_opt_in": "shared",
-    "browser_gpu_telemetry_ref_sha256": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
+    "browser_gpu_telemetry_ref_sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
     "kernel_targets": {
       "w1_hierarchy_10k": {
         "selected_backend": "moonbit_wasm_gc",
         "fallback_to_baseline": false,
-        "paired_cpu_staging_frame_p50_ms": 0.3777,
-        "baseline_plain_js_p50_ms": 0.6501,
-        "speedup_vs_plain_js": 1.721
+        "paired_cpu_staging_frame_p50_ms": 0.3883,
+        "baseline_plain_js_p50_ms": 0.6519,
+        "speedup_vs_plain_js": 1.679
       },
       "w2_skinning_100rigs": {
         "selected_backend": "moonbit_wasm_gc",
         "fallback_to_baseline": false,
-        "paired_cpu_staging_frame_p50_ms": 0.2684,
-        "baseline_plain_js_p50_ms": 0.4864,
-        "speedup_vs_plain_js": 1.812
+        "paired_cpu_staging_frame_p50_ms": 0.2678,
+        "baseline_plain_js_p50_ms": 0.4889,
+        "speedup_vs_plain_js": 1.826
       },
       "w3_voxel_mesh_64": {
         "selected_backend": "moonbit_wasm_gc",
         "fallback_to_baseline": false,
-        "paired_cpu_staging_frame_p50_ms": 1.8054,
-        "baseline_plain_js_p50_ms": 2.4376,
-        "speedup_vs_plain_js": 1.35
+        "paired_cpu_staging_frame_p50_ms": 1.801,
+        "baseline_plain_js_p50_ms": 2.4592,
+        "speedup_vs_plain_js": 1.365
       },
       "w4_particles_100k": {
         "selected_backend": "moonbit_wasm_gc",
         "fallback_to_baseline": false,
-        "paired_cpu_staging_frame_p50_ms": 0.4297,
-        "baseline_plain_js_p50_ms": 0.7222,
-        "speedup_vs_plain_js": 1.681
+        "paired_cpu_staging_frame_p50_ms": 0.4346,
+        "baseline_plain_js_p50_ms": 0.7211,
+        "speedup_vs_plain_js": 1.659
       }
     }
   },
   "commands_run": [
     {
-      "cmd": "node libs/jenevelle/v4_bench/bench_runner.mjs --mode all --build-dir /home/charl/.cache/ai-scratch/v4-build-worker-01 --samples 30 --warmup 5",
+      "cmd": "moon check --frozen --deny-warn --target js|native|wasm-gc|wasm --target-dir /home/charl/.cache/ai-scratch/v4-r4-n01 v4_bench",
+      "exit_code": 0
+    },
+    {
+      "cmd": "moon test --frozen --deny-warn --target js|native|wasm-gc|wasm --target-dir /home/charl/.cache/ai-scratch/v4-r4-n01 -p hoskinson/jenevelle/v4_bench",
+      "exit_code": 0,
+      "total_tests_per_target": 6,
+      "passed_total": 24,
+      "failed_total": 0
+    },
+    {
+      "cmd": "moon build --frozen --deny-warn --release --target js|wasm-gc|wasm --target-dir /home/charl/.cache/ai-scratch/v4-r4-n01 v4_bench",
+      "exit_code": 0
+    },
+    {
+      "cmd": "node libs/jenevelle/v4_bench/bench_runner.mjs --mode all --build-dir /home/charl/.cache/ai-scratch/v4-r4-n01 --samples 30 --warmup 5",
       "exit_code": 0
     },
     {
@@ -406,13 +442,13 @@
     },
     {
       "path": "libs/jenevelle/v4_bench/phase0-bench-results.json",
-      "bytes": 98841,
-      "sha256": "a51907aad482b884008cde924f39d439fdd5b444535e737186488580a6c32720"
+      "bytes": 98803,
+      "sha256": "16750290d6d79b893fc7d6c595acb2ccbae3ba9183cfd83082fc1c694243525d"
     },
     {
       "path": "libs/jenevelle/v4_bench/phase0-decision.json",
-      "bytes": 12090,
-      "sha256": "07092fdefbcb638e5963c721807c28f536ad0bae4510b14eccfbd3764701d00d"
+      "bytes": 12084,
+      "sha256": "613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7"
     },
     {
       "path": "openspec/changes/jenevelle-v4/checks/acceptance/runtime-performance",

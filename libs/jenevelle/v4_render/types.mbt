@@ -3,7 +3,7 @@
 /// (`SWB4-039`), and cross-lane runtime events (`V4RuntimeEvent`) for N10 (`v4_browser`).
 
 ///|
-pub const PHASE0_DECISION_SHA256 : String = "07092fdefbcb638e5963c721807c28f536ad0bae4510b14eccfbd3764701d00d"
+pub const PHASE0_DECISION_SHA256 : String = "613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7"
 
 ///|
 pub const PHASE0_SELECTED_BACKEND : String = "moonbit_wasm_gc"

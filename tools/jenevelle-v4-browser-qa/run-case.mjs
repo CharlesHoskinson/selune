@@ -811,6 +811,127 @@ export async function runSingleCase({
         `WEBGPU/R2-H04: missing assertive WebGPU device-loss announcement (${afterDeviceLoss.assertive})`,
       );
 
+      // Phase 2 (R3-H03): Startup exception AFTER `canvas.getContext("webgpu")` binds the initial canvas!
+      // Inject a real exception inside `configure()` AFTER native GPUCanvasContext locks the canvas,
+      // verifying shell-runtime.mjs clears partial WebGPU state, calls unconfigure(), swaps in a brand-new
+      // `<canvas>` DOM node, acquires a live WebGL2RenderingContext, and renders solid >10,000 rig pixels!
+      const ctxStartupErr = await browserHandle.browser.newContext(makeCtxOpts());
+      const pageStartupErr = await ctxStartupErr.newPage();
+      attachWatchers(pageStartupErr);
+      await pageStartupErr.addInitScript(() => {
+        const log = {
+          nativeWebgpuCanvasContextLocked: false,
+          configureThrew: false,
+          unconfigured: false,
+          blockedWebgl2OnLockedCanvas: 0,
+        };
+        window.__webgpuStartupErrLog = log;
+        window.__startupInitialWebgpuCanvas = null;
+
+        const mockGpu = {
+          getPreferredCanvasFormat() {
+            return "bgra8unorm";
+          },
+          async requestAdapter() {
+            return {
+              async requestDevice() {
+                return { lost: new Promise(() => {}) };
+              },
+            };
+          },
+        };
+        try {
+          Object.defineProperty(navigator, "gpu", {
+            configurable: true,
+            get() {
+              return mockGpu;
+            },
+          });
+        } catch {}
+
+        const boundModes = new WeakMap();
+        const origGetContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function patchedGetContext(type, ...rest) {
+          const existing = boundModes.get(this);
+          if (existing && existing !== type) {
+            if (existing === "webgpu" && type === "webgl2") {
+              log.blockedWebgl2OnLockedCanvas += 1;
+            }
+            return null;
+          }
+          if (type === "webgpu") {
+            window.__startupInitialWebgpuCanvas = this;
+            let nativeCtx = null;
+            try {
+              nativeCtx = origGetContext.call(this, "webgpu");
+            } catch {
+              nativeCtx = null;
+            }
+            if (nativeCtx) log.nativeWebgpuCanvasContextLocked = true;
+            boundModes.set(this, "webgpu");
+            return {
+              canvas: this,
+              configure() {
+                log.configureThrew = true;
+                throw new Error("Simulated WebGPU configure failure after getContext");
+              },
+              unconfigure() {
+                log.unconfigured = true;
+                if (nativeCtx && typeof nativeCtx.unconfigure === "function") {
+                  try {
+                    nativeCtx.unconfigure();
+                  } catch {}
+                }
+              },
+            };
+          }
+          const ctxObj = origGetContext.call(this, type, ...rest);
+          if (ctxObj) boundModes.set(this, type);
+          return ctxObj;
+        };
+      });
+
+      await pageStartupErr.goto(`${baseUrl}/?theme=${theme}`, { waitUntil: "load" });
+      await waitForHydration(pageStartupErr);
+      const afterStartupConfigureError = await pageStartupErr.evaluate(() => {
+        const st = window.__jenevelleGetState();
+        const oldCanvas = window.__startupInitialWebgpuCanvas;
+        const newCanvas = document.getElementById("scene-canvas");
+        const oldCanvasWebgl2 = oldCanvas ? oldCanvas.getContext("webgl2") : "missing";
+        const newCanvasWebgl2 = newCanvas ? newCanvas.getContext("webgl2") : null;
+        let recoveredNonBgPixels = 0;
+        if (newCanvasWebgl2) {
+          const w = newCanvas.width;
+          const h = newCanvas.height;
+          const px = new Uint8Array(w * h * 4);
+          newCanvasWebgl2.readPixels(0, 0, w, h, newCanvasWebgl2.RGBA, newCanvasWebgl2.UNSIGNED_BYTE, px);
+          const bgR = px[0], bgG = px[1], bgB = px[2];
+          for (let i = 0; i < px.length; i += 4) {
+            if (Math.abs(px[i] - bgR) + Math.abs(px[i + 1] - bgG) + Math.abs(px[i + 2] - bgB) > 14) {
+              recoveredNonBgPixels += 1;
+            }
+          }
+        }
+        return {
+          backend: st.backend,
+          startupCanvasReplacedAfterWebgpuError: Boolean(st.startupCanvasReplacedAfterWebgpuError),
+          canvasReplacementCount: st.canvasReplacementCount,
+          canvasSwapped: Boolean(oldCanvas && newCanvas && oldCanvas !== newCanvas),
+          oldCanvasRefusedWebgl2: oldCanvasWebgl2 === null,
+          newCanvasHasLiveWebgl2: Boolean(newCanvasWebgl2),
+          recoveredNonBgPixels,
+          decodedGlbOk: Boolean(st.decodedGlb?.ok),
+          probeLog: window.__webgpuStartupErrLog,
+        };
+      });
+      await ctxStartupErr.close();
+
+      assert(afterStartupConfigureError.backend === "webgl2", `WEBGPU/R3-H03: startup configure error did not fall back to webgl2: ${JSON.stringify(afterStartupConfigureError)}`);
+      assert(afterStartupConfigureError.startupCanvasReplacedAfterWebgpuError && afterStartupConfigureError.canvasSwapped && afterStartupConfigureError.canvasReplacementCount >= 1, `WEBGPU/R3-H03: startup WebGPU error did not swap canvas: ${JSON.stringify(afterStartupConfigureError)}`);
+      assert(afterStartupConfigureError.oldCanvasRefusedWebgl2, `WEBGPU/R3-H03: old WebGPU-locked canvas returned non-null webgl2!`);
+      assert(afterStartupConfigureError.probeLog.configureThrew && afterStartupConfigureError.probeLog.unconfigured, `WEBGPU/R3-H03: configure error or unconfigure not observed: ${JSON.stringify(afterStartupConfigureError.probeLog)}`);
+      assert(afterStartupConfigureError.newCanvasHasLiveWebgl2 && afterStartupConfigureError.recoveredNonBgPixels > 10000, `WEBGPU/R3-H03: swapped startup canvas did not render solid rig pixels (${afterStartupConfigureError.recoveredNonBgPixels} px)`);
+
       result.observations = {
         host_native_webgpu_adapter_available: hostNativeWebgpuAvailable,
         native_webgpu_device_evidence: "unknown",
@@ -818,6 +939,7 @@ export async function runSingleCase({
         webgpu_recovery_verified_via_context_locking_probe: true,
         webgpuActive,
         afterDeviceLoss,
+        afterStartupConfigureError,
       };
     } else if (cid === "D5") {
       // REAL Refusal & stale-revision integrity via MoonBit v4_gltf + v4_settle_worker_ticket
@@ -1296,6 +1418,39 @@ export async function runSingleCase({
           route: negRoute,
           rows_checked: unverifiedVerdicts.length,
         };
+        if (cid === "OPERATE") {
+          // R3-M01 negative control: present on-disk artifacts with mismatched expected receipt digests
+          // MUST render `unknown` and `Created` (NEVER `passed` from file existence alone!)
+          await page.goto(`${baseUrl}/neg/unmatched-digest-operate?theme=${theme}`, { waitUntil: "load" });
+          const unmatchedRows = await page.evaluate(() => {
+            const rows = {};
+            for (const tr of Array.from(document.querySelectorAll("#operate-candidate-table tbody tr"))) {
+              const cells = tr.querySelectorAll("td");
+              const id = cells[0]?.textContent?.trim() || "";
+              const label = cells[1]?.textContent?.trim() || "";
+              const phase = cells[3]?.textContent?.trim() || "";
+              const verdict = tr.querySelector("[data-verdict]")?.getAttribute("data-verdict") || "";
+              rows[id] = { label, phase, verdict };
+            }
+            return rows;
+          });
+          for (const id of ["asset-2", "asset-3", "asset-4"]) {
+            const row = unmatchedRows[id];
+            assert(
+              row && row.verdict === "unknown" && row.phase === "Created",
+              `OPERATE/R3-M01: present-asset unmatched-digest row ${id} MUST be unknown/Created, got ${JSON.stringify(row)}`,
+            );
+          }
+          result.negative_controls.present_asset_unmatched_digest_rejected = {
+            verdict: "passed",
+            route: "/neg/unmatched-digest-operate",
+            verified_unknown_rows: {
+              "asset-2": unmatchedRows["asset-2"],
+              "asset-3": unmatchedRows["asset-3"],
+              "asset-4": unmatchedRows["asset-4"],
+            },
+          };
+        }
       }
       await ctx.close();
 

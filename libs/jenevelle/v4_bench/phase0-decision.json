@@ -1,9 +1,9 @@
 {
   "schema": "jenevelle-v4-phase0-decision/2",
   "frozen": true,
-  "generated_utc": "2026-12-06T23:32:45.803Z",
-  "git_commit": "6faa625d77184c3196d9eb32cf7cef31a3377a77",
-  "git_tree": "a7963c6fba62dc7e3cb89f8c2f2d4d62d4170287",
+  "generated_utc": "2026-12-07T00:19:53.033Z",
+  "git_commit": "0fbc051a2ec96392afa907c74c3f02042626009f",
+  "git_tree": "36a7cf474c61ae151cbaeea111ba21e0ea3c1205",
   "source_digest": "00d13c73a7db89a739692d4385646ad1f2ea52ab4d2a6eed3ebe0361ae5bf9a9",
   "evidence_tier": "L0",
   "measurement_scope": "cpu_staging_and_pack_harness",
@@ -12,11 +12,11 @@
   "browser_gpu_telemetry_ref": {
     "present": true,
     "source_path": "target/visual-qa/cdp-trace.json",
-    "sha256": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
-    "source_sha256": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
+    "sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
+    "source_sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
     "schema": "jenevelle-v4-cdp-trace/2",
     "verdict": "passed",
-    "captured_at": "2026-12-06T23:28:40.727Z",
+    "captured_at": "2026-12-07T00:17:48.672Z",
     "revision_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
     "real_glb_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
     "wasm_runtime_sha256": "5c3616efe3ef269bf9f8b5095887e3c1c9b543fe9227a16d57b0ab95b95a2e85",
@@ -31,40 +31,40 @@
     "desktop_1280x720_summary": {
       "fcp_ms": {
         "count": 3,
-        "min": 68,
-        "p50": 68,
-        "p95": 328,
-        "p99": 328,
-        "max": 328,
-        "mean": 154.667
+        "min": 64,
+        "p50": 64,
+        "p95": 352,
+        "p99": 352,
+        "max": 352,
+        "mean": 160
       },
       "lcp_ms": {
         "count": 3,
-        "min": 68,
-        "p50": 68,
-        "p95": 328,
-        "p99": 328,
-        "max": 328,
-        "mean": 154.667
+        "min": 64,
+        "p50": 64,
+        "p95": 352,
+        "p99": 352,
+        "max": 352,
+        "mean": 160
       },
       "lab_interaction_latency_scope": "lab_synthetic_not_field_inp",
       "lab_interaction_p95_ms": {
         "count": 3,
-        "min": 65.3,
-        "p50": 65.4,
-        "p95": 98.6,
-        "p99": 98.6,
-        "max": 98.6,
-        "mean": 76.433
+        "min": 65.4,
+        "p50": 65.8,
+        "p95": 82.6,
+        "p99": 82.6,
+        "max": 82.6,
+        "mean": 71.267
       },
       "playback_frame_time_ms": {
         "count": 61,
-        "min": 16.6,
+        "min": 16.5,
         "p50": 16.7,
         "p95": 16.8,
         "p99": 16.8,
         "max": 16.8,
-        "mean": 16.666
+        "mean": 16.667
       },
       "observer_long_tasks_over_50ms_total": 0,
       "cdp_trace_long_tasks_over_50ms_total": 0,
@@ -73,47 +73,47 @@
       "all_frame_summaries_ms": {
         "count": 9,
         "min": 16.7,
-        "p50": 16.7,
+        "p50": 16.8,
         "p95": 16.8,
         "p99": 16.8,
         "max": 16.8,
-        "mean": 16.744
+        "mean": 16.756
       }
     },
     "mobile_390x844_throttled_4x_summary": {
       "fcp_ms": {
         "count": 3,
-        "min": 152,
-        "p50": 160,
-        "p95": 176,
-        "p99": 176,
-        "max": 176,
-        "mean": 162.667
+        "min": 156,
+        "p50": 156,
+        "p95": 172,
+        "p99": 172,
+        "max": 172,
+        "mean": 161.333
       },
       "lcp_ms": {
         "count": 3,
-        "min": 152,
-        "p50": 160,
-        "p95": 176,
-        "p99": 176,
-        "max": 176,
-        "mean": 162.667
+        "min": 156,
+        "p50": 156,
+        "p95": 172,
+        "p99": 172,
+        "max": 172,
+        "mean": 161.333
       },
       "lab_interaction_latency_scope": "lab_synthetic_not_field_inp",
       "lab_interaction_p95_ms": {
         "count": 3,
-        "min": 125.6,
-        "p50": 128.5,
-        "p95": 164.2,
-        "p99": 164.2,
-        "max": 164.2,
-        "mean": 139.433
+        "min": 115.3,
+        "p50": 128.9,
+        "p95": 138.8,
+        "p99": 138.8,
+        "max": 138.8,
+        "mean": 127.667
       },
       "playback_frame_time_ms": {
         "count": 62,
-        "min": 16.5,
+        "min": 16.534,
         "p50": 16.7,
-        "p95": 16.7,
+        "p95": 16.8,
         "p99": 16.8,
         "max": 16.8,
         "mean": 16.665
@@ -125,11 +125,11 @@
       "all_frame_summaries_ms": {
         "count": 9,
         "min": 16.7,
-        "p50": 16.7,
+        "p50": 16.8,
         "p95": 16.8,
         "p99": 16.8,
         "max": 16.8,
-        "mean": 16.744
+        "mean": 16.756
       }
     },
     "note": "Production browser full-frame & GPU submission telemetry comes from N10 live CDP trace; Node Phase 0 matrix is scoped strictly to cpu_staging_and_pack_harness."
@@ -232,12 +232,12 @@
       "byte_producer": "wasm_gc_exported_linear_memory_slab",
       "transport_default": "transfer-backed",
       "transport_isolated_opt_in": "shared",
-      "comparable_cpu_p50_ms": 0.3239,
-      "comparable_pack_p50_ms": 0.0442,
-      "comparable_upload_p50_ms": 0.0094,
-      "comparable_cpu_staging_frame_p50_ms": 0.3777,
-      "baseline_plain_js_cpu_staging_frame_p50_ms": 0.6501,
-      "speedup_vs_plain_js": 1.721,
+      "comparable_cpu_p50_ms": 0.3327,
+      "comparable_pack_p50_ms": 0.0438,
+      "comparable_upload_p50_ms": 0.0102,
+      "comparable_cpu_staging_frame_p50_ms": 0.3883,
+      "baseline_plain_js_cpu_staging_frame_p50_ms": 0.6519,
+      "speedup_vs_plain_js": 1.679,
       "best_rejected_moonbit": null,
       "exclusions": []
     },
@@ -253,12 +253,12 @@
       "byte_producer": "wasm_gc_exported_linear_memory_slab",
       "transport_default": "transfer-backed",
       "transport_isolated_opt_in": "shared",
-      "comparable_cpu_p50_ms": 0.2343,
-      "comparable_pack_p50_ms": 0.0287,
-      "comparable_upload_p50_ms": 0.0054,
-      "comparable_cpu_staging_frame_p50_ms": 0.2684,
-      "baseline_plain_js_cpu_staging_frame_p50_ms": 0.4864,
-      "speedup_vs_plain_js": 1.812,
+      "comparable_cpu_p50_ms": 0.2335,
+      "comparable_pack_p50_ms": 0.0282,
+      "comparable_upload_p50_ms": 0.0055,
+      "comparable_cpu_staging_frame_p50_ms": 0.2678,
+      "baseline_plain_js_cpu_staging_frame_p50_ms": 0.4889,
+      "speedup_vs_plain_js": 1.826,
       "best_rejected_moonbit": null,
       "exclusions": []
     },
@@ -274,12 +274,12 @@
       "byte_producer": "wasm_gc_exported_linear_memory_slab",
       "transport_default": "transfer-backed",
       "transport_isolated_opt_in": "shared",
-      "comparable_cpu_p50_ms": 1.4187,
-      "comparable_pack_p50_ms": 0.2316,
-      "comparable_upload_p50_ms": 0.1386,
-      "comparable_cpu_staging_frame_p50_ms": 1.8054,
-      "baseline_plain_js_cpu_staging_frame_p50_ms": 2.4376,
-      "speedup_vs_plain_js": 1.35,
+      "comparable_cpu_p50_ms": 1.4331,
+      "comparable_pack_p50_ms": 0.2222,
+      "comparable_upload_p50_ms": 0.1373,
+      "comparable_cpu_staging_frame_p50_ms": 1.801,
+      "baseline_plain_js_cpu_staging_frame_p50_ms": 2.4592,
+      "speedup_vs_plain_js": 1.365,
       "best_rejected_moonbit": null,
       "exclusions": []
     },
@@ -295,12 +295,12 @@
       "byte_producer": "wasm_gc_exported_linear_memory_slab",
       "transport_default": "transfer-backed",
       "transport_isolated_opt_in": "shared",
-      "comparable_cpu_p50_ms": 0.2619,
-      "comparable_pack_p50_ms": 0.1115,
-      "comparable_upload_p50_ms": 0.0538,
-      "comparable_cpu_staging_frame_p50_ms": 0.4297,
-      "baseline_plain_js_cpu_staging_frame_p50_ms": 0.7222,
-      "speedup_vs_plain_js": 1.681,
+      "comparable_cpu_p50_ms": 0.2656,
+      "comparable_pack_p50_ms": 0.1104,
+      "comparable_upload_p50_ms": 0.0559,
+      "comparable_cpu_staging_frame_p50_ms": 0.4346,
+      "baseline_plain_js_cpu_staging_frame_p50_ms": 0.7211,
+      "speedup_vs_plain_js": 1.659,
       "best_rejected_moonbit": null,
       "exclusions": []
     }
@@ -333,5 +333,5 @@
     }
   },
   "source_results_file": "libs/jenevelle/v4_bench/phase0-bench-results.json",
-  "source_results_sha256": "a51907aad482b884008cde924f39d439fdd5b444535e737186488580a6c32720"
+  "source_results_sha256": "16750290d6d79b893fc7d6c595acb2ccbae3ba9183cfd83082fc1c694243525d"
 }

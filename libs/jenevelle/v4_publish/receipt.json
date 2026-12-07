@@ -1,14 +1,16 @@
 {
   "schema": "jenevelle-v4-receipt/1",
   "run_id": "jenevelle-v4-impl-20261206",
-  "task_id": "R3-N09-DURABILITY",
+  "task_id": "R4-N09-DURABILITY",
   "cell_id": "worker-09",
   "audit_findings_closed": [
     "R1-H02",
     "R1-H06",
     "R2-C01",
     "R2-H01",
-    "R2-H05"
+    "R2-H05",
+    "R3-H01",
+    "R3-H02"
   ],
   "capability": "asset-publication-and-round-trip",
   "requirements_covered": [
@@ -29,7 +31,7 @@
   "moonbit_tests_per_target": 15,
   "zero_python_in_libs_verified": true,
   "mbti_parity_across_targets_verified": true,
-  "r3_durability_reproducers": {
+  "r4_durability_reproducers": {
     "r2_c01_same_digest_concurrent_race": {
       "verdict": "passed",
       "protocol": "write-once temp-file + fsyncSync + readback SHA-256 + linkSync(EEXIST-safe) + unlink ONLY unique temp file; NEVER unlink v4_assets/<sha256>.glb on CAS conflict or abort",
@@ -41,27 +43,50 @@
       "third_process_blob_exists": true,
       "third_process_payload_readable": true
     },
-    "r2_h05_abandoned_lock_recovery": {
+    "r3_h01_kernel_flock_handoff": {
       "verdict": "passed",
-      "protocol": "atomic temp-write + linkSync lock with {pid, /proc/<pid>/stat field-22 starttime, nonce} + dead-owner atomic renameSync reclaim",
-      "exit7_recovered_ms": 79,
-      "sigkill_recovered_ms": 80,
+      "protocol": "kernel-released flock(2) via /usr/bin/flock -x on permanent meta/meta.lock inode (NEVER unlinked or renamed), wrapping compiled MoonBit v4_publish/bridge CAS step + fsyncWriteAtomic metadata commit",
+      "exit7_kernel_release_ms": 10,
+      "sigkill_kernel_release_ms": 7,
+      "both_releases_under_100ms": true,
+      "lock_inode_unchanged": true,
+      "exit7_3_contender_handoff": {
+        "winners": 1,
+        "conflicts": 2,
+        "handoff_elapsed_ms": 165,
+        "committed_revision": 2,
+        "sha256_match": true
+      },
+      "sigkill_3_contender_handoff": {
+        "winners": 1,
+        "conflicts": 2,
+        "handoff_elapsed_ms": 167,
+        "committed_revision": 3,
+        "sha256_match": true
+      },
       "partial_metadata_exposed": false
     },
-    "r2_h01_compiled_moonbit_browser_durable": {
+    "r3_h02_compiled_moonbit_browser_durable": {
       "verdict": "passed",
       "raw_js_cas_bypass": false,
       "removed_sync_map_stub": "DurableIdbOpfsStore::new_browser",
-      "production_publisher": "BrowserDurablePublisher (real navigator.storage.getDirectory() OPFS write-once + real async @idb.BrowserIndexedDb single strict ThenStep transaction)",
+      "production_publisher": "BrowserDurablePublisher (W3C Web Locks serialized per-digest OPFS staging + SHA-256 existing-file fast path + 4-attempt transient OPFS retry + lock released strictly before async @idb.BrowserIndexedDb single strict ThenStep CAS transaction)",
       "bridge_exports": [
         "browser_publish_async",
         "browser_rollback_async",
         "browser_read_active_async",
         "browser_read_blob_async"
       ],
+      "two_tab_same_digest_stress": {
+        "test_compiled_browser_durable_iterations": 6,
+        "test_compiled_browser_durable_passed": 6,
+        "test_browser_opfs_idb_consecutive_runs": 5,
+        "test_browser_opfs_idb_passed": 5,
+        "total_opfs_write_failed": 0
+      },
       "verified_in_brave_158_via": [
-        "tools/jenevelle-v4-blender/export/test_compiled_browser_durable.mjs (multi-tab CAS_CONFLICT, same-digest race, unvalidated refusal, page.reload(), monotonic rollback rev 3, full Brave restart)",
-        "tools/jenevelle-v4-browser-qa/test-browser-opfs-idb.mjs (N10 harness executing exclusively via v4_publish/bridge)"
+        "tools/jenevelle-v4-blender/export/test_compiled_browser_durable.mjs (6x two-tab simultaneous same-digest race, multi-tab stale CAS_CONFLICT, unvalidated refusal, page.reload(), monotonic rollback rev 3, full Brave restart)",
+        "tools/jenevelle-v4-browser-qa/test-browser-opfs-idb.mjs (5/5 consecutive passes executing exclusively via compiled v4_publish/bridge)"
       ]
     }
   },
@@ -87,7 +112,7 @@
   },
   "commands_run": [
     {
-      "command": "moon check --frozen --deny-warn --target js|native|wasm-gc v4_publish & v4_publish/bridge",
+      "command": "moon check --frozen --deny-warn --no-mbti --target js|native|wasm-gc v4_publish & v4_publish/bridge",
       "exit_code": 0
     },
     {
@@ -116,11 +141,23 @@
       "tests_failed": 0
     },
     {
+      "command": "node tools/jenevelle-v4-blender/export/durable_fs_store.mjs --self-test",
+      "exit_code": 0
+    },
+    {
+      "command": "node tools/jenevelle-v4-blender/export/test_compiled_browser_durable.mjs (6x two-tab same-digest stress)",
+      "exit_code": 0
+    },
+    {
+      "command": "node tools/jenevelle-v4-browser-qa/test-browser-opfs-idb.mjs (5/5 consecutive runs)",
+      "exit_code": 0
+    },
+    {
       "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-241",
       "exit_code": 0
     },
     {
-      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-242 (MoonBit + OS R2-C01/R2-H05 + compiled MoonBit Brave 158 OPFS+IDB + N10 test-browser-opfs-idb)",
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-242 (MoonBit + OS R2-C01/R3-H01 kernel flock + compiled MoonBit Brave 158 R3-H02 6x stress + N10 test-browser-opfs-idb)",
       "exit_code": 0
     },
     {
@@ -132,11 +169,11 @@
       "exit_code": 0
     },
     {
-      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-245 (MoonBit + OS R2-C01/R2-H05 + compiled MoonBit Brave 158 OPFS+IDB + N10 test-browser-opfs-idb)",
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-245 (MoonBit + OS R2-C01/R3-H01 kernel flock + compiled MoonBit Brave 158 R3-H02 6x stress + N10 test-browser-opfs-idb)",
       "exit_code": 0
     },
     {
-      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-246 (MoonBit + OS R2-C01/R2-H05 + compiled MoonBit Brave 158 rollback+restart)",
+      "command": "bash openspec/changes/jenevelle-v4/checks/requirement asset-publication-and-round-trip SWB4-246 (MoonBit + OS R2-C01/R3-H01 kernel flock + compiled MoonBit Brave 158 rollback+restart)",
       "exit_code": 0
     },
     {
@@ -152,7 +189,7 @@
     },
     {
       "requirement": "SWB4-242",
-      "description": "R1-H02, R2-C01, R2-H01, R2-H05 closed: write-once immutable blobs + dead-owner-safe OS lock + async BrowserDurablePublisher over real OPFS & @idb.BrowserIndexedDb single-tx ThenStep CAS verified in MoonBit (js/native/wasm-gc), multi-process OS store, and live Brave 158 multi-tab/reload/restart",
+      "description": "R1-H02, R2-C01, R2-H01, R2-H05, R3-H01, R3-H02 closed: write-once immutable blobs + kernel flock(2) permanent meta.lock (<100ms release, 3-contender handoff) + W3C Web Locks idempotent OPFS staging & @idb.BrowserIndexedDb single-tx ThenStep CAS verified across MoonBit (js/native/wasm-gc), multi-process OS store, and live Brave 158 (11/11 two-tab same-digest races with 0 OPFS_WRITE_FAILED)",
       "verdict": "passed"
     },
     {
@@ -167,7 +204,7 @@
     },
     {
       "requirement": "SWB4-245",
-      "description": "Storage faults, UnsavedAuthority, dead lock owners (exit 7 & SIGKILL), and same-digest concurrent losers all retain durable active revision intact with typed recovery diagnostics",
+      "description": "Storage faults, UnsavedAuthority, abrupt flock holder death (exit 7 & SIGKILL under 3-contender handoff), and same-digest concurrent losers across OS processes and Brave tabs all retain durable active revision intact with typed recovery diagnostics",
       "verdict": "passed"
     },
     {
@@ -184,7 +221,7 @@
     },
     {
       "requirement": "SWB4-242",
-      "description": "Dual-barrier concurrent same-digest race loser gets RevisionConflict WITHOUT deleting winning blob; multi-tab Brave stale CAS gets CAS_CONFLICT; crash before/after commit & readback corruption & ceiling exhaustion all handled safely",
+      "description": "Dual-barrier concurrent same-digest race loser gets RevisionConflict WITHOUT deleting winning blob; 3-contender kernel flock handoff on exit(7) & SIGKILL yields strictly 1 winner + 2 RevisionConflict; 11/11 two-tab Brave same-digest races yield 1 winner + 1 CAS_CONFLICT with 0 OPFS_WRITE_FAILED",
       "verdict": "passed"
     },
     {
@@ -199,7 +236,7 @@
     },
     {
       "requirement": "SWB4-245",
-      "description": "Misleading Passed badge & active revision drift detected by audit_workbench_consistency; abandoned meta.lock after exit(7) and SIGKILL with partial temp meta recovered cleanly without exposing partial state",
+      "description": "Misleading Passed badge & active revision drift detected by audit_workbench_consistency; abrupt kernel flock holder exit(7) (10ms) and SIGKILL (7ms) with partial temp meta recover cleanly without exposing partial state or replacing meta.lock inode",
       "verdict": "passed"
     },
     {
@@ -254,18 +291,18 @@
     },
     {
       "path": "libs/jenevelle/v4_publish/browser_durable.mbt",
-      "bytes": 27495,
-      "sha256": "4ee506055ed66c204d6e463162c3be2e6468e34c54f190dbe42b89caeb2bc53e"
+      "bytes": 27607,
+      "sha256": "db4b9d02190a42ac7a69676c01c197fd420e7d5653ad5dd7ad759249b55d0f84"
     },
     {
       "path": "libs/jenevelle/v4_publish/browser_durable_js.mbt",
-      "bytes": 4725,
-      "sha256": "d44ac59af0ca2a521372ae1f9ae78c6b478d99c0bba19e6c78f4bf3107588666"
+      "bytes": 8622,
+      "sha256": "1c54688db38b2c1f2b57577d3fa04a6cb142f30ec37dbce8e1bdbf0fe06674fe"
     },
     {
       "path": "libs/jenevelle/v4_publish/browser_durable_other.mbt",
-      "bytes": 705,
-      "sha256": "f0a05e87d700ef88757ef4a0d658f3567c75905ddd15691b07c0488acb226780"
+      "bytes": 734,
+      "sha256": "c87cd1a6e31c911528e823a535417de0a184478fb58ce215f7f04d7bf94cabc3"
     },
     {
       "path": "libs/jenevelle/v4_publish/v4_publish_test.mbt",
@@ -304,8 +341,8 @@
     },
     {
       "path": "openspec/changes/jenevelle-v4/checks/acceptance/asset-publication-and-round-trip",
-      "bytes": 5124,
-      "sha256": "6cab5af09d59266fdb408ba3a66a4b9634d6abfd3160696876038e477175935f"
+      "bytes": 5271,
+      "sha256": "0694843cc2a32107da473dac19a7419ab1df1f176c6c8514fe465a056d973aa2"
     }
   ],
   "open_items": [

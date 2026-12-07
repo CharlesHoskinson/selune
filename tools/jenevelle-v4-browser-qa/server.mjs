@@ -45,13 +45,12 @@ const CONTENT_TYPES = {
 export async function startServer(port = 0, options = {}) {
   const bridge = await loadMoonBitBridge();
   const bridgeJsPath = ensureMoonBitBridgeJsPath();
-  const publishBridgeJsPath = ensurePublishBridgeJsPath();
   const wasmPath = ensureWasmGcRuntimePath();
   const cspHeader = bridge.get_strict_csp_policy();
   const tokensCss = bridge.get_tokens_css();
   const revisionSha256 = bridge.get_pinned_revision_sha256();
   const bridgeJsText = fs.readFileSync(bridgeJsPath, "utf8");
-  const publishBridgeJsText = fs.readFileSync(publishBridgeJsPath, "utf8");
+  let publishBridgeJsText = null;
   const wasmBuf = fs.readFileSync(wasmPath);
   const runtimeJs = fs.readFileSync(path.join(ASSETS_DIR, "shell-runtime.mjs"), "utf8");
   const workerJs = fs.readFileSync(path.join(ASSETS_DIR, "decode-worker.mjs"), "utf8");
@@ -110,6 +109,9 @@ export async function startServer(port = 0, options = {}) {
       return;
     }
     if (pathname === "/assets/v4_publish_bridge.mjs") {
+      if (publishBridgeJsText === null) {
+        publishBridgeJsText = fs.readFileSync(ensurePublishBridgeJsPath(), "utf8");
+      }
       sendHeaders(200, CONTENT_TYPES[".mjs"]);
       res.end(publishBridgeJsText);
       return;
@@ -254,6 +256,19 @@ export async function startServer(port = 0, options = {}) {
     if (pathname === "/neg/unverified-operate") {
       sendHeaders(200, CONTENT_TYPES[".html"]);
       res.end(bridge.render_route_html("/operate", "midnight", "", ""));
+      return;
+    }
+    if (pathname === "/neg/unmatched-digest-operate") {
+      const themeNeg = url.searchParams.get("theme") || "midnight";
+      const unmatchedEv = resolveVerifiedCandidateEvidence(revisionSha256, {
+        forceMismatchArtifacts: [
+          "asymmetric_rig_meta.json",
+          "v4_runtime.wasm",
+          "v4_browser_bridge.mjs",
+        ],
+      });
+      sendHeaders(200, CONTENT_TYPES[".html"]);
+      res.end(bridge.render_route_html("/operate", themeNeg, "", JSON.stringify(unmatchedEv)));
       return;
     }
     if (pathname === "/opfs-idb-test") {

@@ -1,20 +1,20 @@
 {
   "schema": "jenevelle-v4-worker-receipt/1",
   "run_id": "jenevelle-v4-impl-20261206",
-  "task_id": "R3-N03-SYNC",
+  "task_id": "R4-N03-SYNC",
   "cell_id": "worker-03",
   "worker_role": "N03",
-  "generated_utc": "2026-12-06T23:37:52Z",
-  "git_commit": "6faa625d77184c3196d9eb32cf7cef31a3377a77",
-  "git_tree": "a7963c6fba62dc7e3cb89f8c2f2d4d62d4170287",
+  "generated_utc": "2026-12-07T00:23:32Z",
+  "git_commit": "0fbc051a2ec96392afa907c74c3f02042626009f",
+  "git_tree": "36a7cf474c61ae151cbaeea111ba21e0ea3c1205",
   "evidence_tier": "L0",
   "verdict": "passed",
-  "scope_note": "Round 3 RC3 sync (R3-N03-SYNC): updated pinned Phase 0 decision digest to 07092fdefbcb638e5963c721807c28f536ad0bae4510b14eccfbd3764701d00d (pinning RC3 cdp-trace.json 6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c) across types.mbt, pkg.generated.mbti, and checks/acceptance/frame-staging-and-render-backends; re-verified js/native/wasm-gc (--frozen --deny-warn, 21/21 each) and live Round 3 browser QA on SWB4-021, 027, 034, 039.",
+  "scope_note": "Round 4 RC4 sync (R4-N03-SYNC): updated pinned Phase 0 decision digest to 613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7 (pinning RC4 cdp-trace.json 3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef) across types.mbt, pkg.generated.mbti (0 stale / 198 fresh in selune mbti-refresh --dry-run), and checks/acceptance/frame-staging-and-render-backends; re-verified js/native/wasm-gc (--frozen --deny-warn, 21/21 each) and live Round 4 browser QA on SWB4-021, 027, 034, 039.",
   "phase0_decision_consumed": {
     "schema": "jenevelle-v4-phase0-decision/2",
     "decision_file": "libs/jenevelle/v4_bench/phase0-decision.json",
-    "decision_sha256": "07092fdefbcb638e5963c721807c28f536ad0bae4510b14eccfbd3764701d00d",
-    "cdp_trace_sha256": "6dee0fbd5336c21ddefc68e942cd417f60d9ba7a7b519ccd87614255fcd47e4c",
+    "decision_sha256": "613b99c84ae2c1917339a095b762a3d238c6441d4d642bd217ad722de96718a7",
+    "cdp_trace_sha256": "3791ae0e3160598e3e1776585a215622573c150ec7cadcde4366bab8352edbef",
     "measurement_scope": "cpu_staging_and_pack_harness",
     "selected_backend": "moonbit_wasm_gc",
     "byte_producer": "wasm_gc_exported_linear_memory_slab",
@@ -181,44 +181,48 @@
   },
   "commands_run": [
     {
-      "cmd": "moon info --frozen --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-03 --package hoskinson/jenevelle/v4_render",
+      "cmd": "moon info --frozen --target js --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 --package hoskinson/jenevelle/v4_render",
       "exit_code": 0
     },
     {
-      "cmd": "moon check --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-03 v4_render",
+      "cmd": "moon check --frozen --deny-warn --no-mbti --target js --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 v4_render",
       "exit_code": 0
     },
     {
-      "cmd": "moon check --frozen --deny-warn --target native --no-mbti --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-03 v4_render",
+      "cmd": "moon check --frozen --deny-warn --no-mbti --target native --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 v4_render",
       "exit_code": 0
     },
     {
-      "cmd": "moon check --frozen --deny-warn --target wasm-gc --no-mbti --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-03 v4_render",
+      "cmd": "moon check --frozen --deny-warn --no-mbti --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 v4_render",
       "exit_code": 0
     },
     {
-      "cmd": "moon test --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-03 -p hoskinson/jenevelle/v4_render",
+      "cmd": "moon test --frozen --deny-warn --target js --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 -p hoskinson/jenevelle/v4_render",
       "exit_code": 0,
       "total_tests": 21,
       "passed": 21,
       "failed": 0
     },
     {
-      "cmd": "moon test --frozen --deny-warn --target native --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-03 -p hoskinson/jenevelle/v4_render",
+      "cmd": "moon test --frozen --deny-warn --target native --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 -p hoskinson/jenevelle/v4_render",
       "exit_code": 0,
       "total_tests": 21,
       "passed": 21,
       "failed": 0
     },
     {
-      "cmd": "moon test --frozen --deny-warn --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v4-build-worker-03 -p hoskinson/jenevelle/v4_render",
+      "cmd": "moon test --frozen --deny-warn --target wasm-gc --target-dir /home/charl/.cache/ai-scratch/v4-r4-n03 -p hoskinson/jenevelle/v4_render",
       "exit_code": 0,
       "total_tests": 21,
       "passed": 21,
       "failed": 0
     },
     {
-      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement frame-staging-and-render-backends SWB4-021,027,034,039 (Round 3 RC3 sync + browser QA)",
+      "cmd": "./bin/selune mbti-refresh --dry-run (0 stale, 198 fresh)",
+      "exit_code": 0
+    },
+    {
+      "cmd": "bash openspec/changes/jenevelle-v4/checks/requirement frame-staging-and-render-backends SWB4-021,027,034,039 (Round 4 RC4 sync + browser QA)",
       "exit_code": 0,
       "passed": 4,
       "failed": 0
@@ -273,7 +277,7 @@
     {
       "path": "libs/jenevelle/v4_render/types.mbt",
       "bytes": 12047,
-      "sha256": "332d464b793eab84cd33d59b64edd7f134203f597165f1cca668d0ff039457c1"
+      "sha256": "97b250209e8e1ecb7010fd97e27d04021a8ac1f3894fb0b2ce44aa897c8fe5c9"
     },
     {
       "path": "libs/jenevelle/v4_render/abi_admission.mbt",
@@ -313,12 +317,12 @@
     {
       "path": "libs/jenevelle/v4_render/pkg.generated.mbti",
       "bytes": 21732,
-      "sha256": "91a2a500c1604bc42b58252d512b82df5389045e51119ba1fc614ce41df31a58"
+      "sha256": "94e941ae7b6865b56af5413ad644b85a2f0acf89cbf288ea58daeb19f934fc7b"
     },
     {
       "path": "openspec/changes/jenevelle-v4/checks/acceptance/frame-staging-and-render-backends",
       "bytes": 4736,
-      "sha256": "a537de036b9b2bb2cb7f7461da93a97d30b018a179eee5f8a3ac88dc46c84428"
+      "sha256": "446ba433282125f9c695a6fcaf2faf41130567a03320b3265333c369023133c1"
     }
   ],
   "open_items": []

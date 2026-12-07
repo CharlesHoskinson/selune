@@ -1,12 +1,13 @@
 {
   "schema": "jenevelle-v4-receipt/1",
   "run_id": "jenevelle-v4-impl-20261206",
-  "task_id": "R3-N09-DURABILITY",
+  "task_id": "R4-N09-DURABILITY",
   "cell_id": "worker-09",
   "audit_findings_closed": [
     "R1-H06",
     "R2-C01",
-    "R2-H05"
+    "R2-H05",
+    "R3-H01"
   ],
   "capability": "gltf-export-and-validation",
   "requirements_covered": [
@@ -18,6 +19,10 @@
   ],
   "evidence_tier": "L0",
   "verdict": "passed",
+  "asymmetric_rig_path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig.glb",
+  "asymmetric_rig_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+  "asymmetric_rig_meta_path": "tools/jenevelle-v4-blender/jobs/fixtures/asymmetric_rig_meta.json",
+  "asymmetric_rig_meta_sha256": "e5da48d1c182de7c9427af045d343fa125581081e16372a128f9bc3fc8645020",
   "pinned_toolchain": {
     "blender_version": "5.3.0",
     "blender_path": "/home/charl/.local/bin/blender",
@@ -28,7 +33,8 @@
     "gltf_validator_module_sha256": "d2a88775a8b22f61be8e00644760f0f04b615fad0fc5175fefd40e0da4df2c8f",
     "exporter_script_sha256": "d21c00957968ecd7c92a1a58ec74ecadf98329879d3215455a9cf21d40e86d49",
     "validator_wrapper_sha256": "30801cc8f3cb229cec7e13338489002c521e9a4570d2c5d347102dcece793c82",
-    "pipeline_script_sha256": "cd9588dc073284ddf5edf950b9bdcf8e28bd99741b3750fe669851c4fe1abfdc"
+    "pipeline_script_sha256": "cd9588dc073284ddf5edf950b9bdcf8e28bd99741b3750fe669851c4fe1abfdc",
+    "kernel_flock_bin": "/usr/bin/flock"
   },
   "commands_run": [
     {
@@ -148,13 +154,13 @@
     },
     {
       "path": "tools/jenevelle-v4-blender/export/durable_fs_store.mjs",
-      "bytes": 34750,
-      "sha256": "a8e98901ed7f653e1a8e842d2cec0c3acbae8f39a8efc0cb33b31ad138e60ed5"
+      "bytes": 37028,
+      "sha256": "2bc7d80fd3c3e32263ff370824c17afbcbb37ee58972f2413d28dc58f3d05b8c"
     },
     {
       "path": "tools/jenevelle-v4-blender/export/test_compiled_browser_durable.mjs",
-      "bytes": 10467,
-      "sha256": "de39273044ca7b857b222ef65bff1e4d39d923d373606aafbb02f01fa7fcba90"
+      "bytes": 13722,
+      "sha256": "14e0cfa079b9e0b90aa812e66e7f0e0b449e99402453c97aad0280e7e603bc44"
     },
     {
       "path": "tools/jenevelle-v4-blender/export/compare_paired_captures.mjs",

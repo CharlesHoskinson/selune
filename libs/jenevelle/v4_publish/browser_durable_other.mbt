@@ -11,6 +11,7 @@ fn browser_opfs_host_is_supported() -> Bool {
 fn browser_opfs_host_stage_immutable(
   _opfs_dir : String,
   _filename : String,
+  _expected_digest : String,
   _payload : Bytes,
   _on_ok : (Bytes) -> Unit,
   on_err : (String) -> Unit,

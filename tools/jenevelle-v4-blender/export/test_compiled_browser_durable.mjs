@@ -142,6 +142,66 @@ async function main() {
       return { staleRes, durableActive };
     }, phase1.val2);
 
+    // 4b. R3-H02 stress check: 6 consecutive TRUE TWO-TAB simultaneous same-digest races on fresh namespaces!
+    // Every single iteration MUST yield strictly 1 winner + 1 CAS_CONFLICT + 0 OPFS_WRITE_FAILED + intact blob!
+    const twoTabSameDigestRuns = [];
+    for (let iter = 0; iter < 6; iter++) {
+      const iterDb = `jenevelle-v4-r3h02-race-db-${iter}`;
+      const iterOpfs = `v4_r3h02_race_opfs_${iter}`;
+      const runTab = (page) =>
+        page.evaluate(
+          async ({ dbName, opfsDir }) => {
+            const mod = await import('/bridge.js');
+            const resp = await fetch('/asymmetric_rig.glb', { cache: 'no-store' });
+            const bytes = new Uint8Array(await resp.arrayBuffer());
+            const sha = mod.v4_bridge_sha256_bytes(bytes);
+            const val = mod.v4_bridge_sha256_bytes(new TextEncoder().encode('r3h02:' + sha));
+            return JSON.parse(
+              await mod.browser_publish_async(
+                JSON.stringify({
+                  scene_revision: 1,
+                  expected_base_revision: 0,
+                  validation_sha256: val,
+                  clip_id: 'walk_cycle_01',
+                  db_name: dbName,
+                  opfs_dir: opfsDir,
+                }),
+                bytes
+              )
+            );
+          },
+          { dbName: iterDb, opfsDir: iterOpfs }
+        );
+      const [t1Res, t2Res] = await Promise.all([runTab(page1), runTab(pageTab2)]);
+      const verifyBlobSha = await page1.evaluate(
+        async ({ dbName, opfsDir }) => {
+          const mod = await import('/bridge.js');
+          const cfg = JSON.stringify({ db_name: dbName, opfs_dir: opfsDir });
+          const blob = await mod.browser_read_blob_async(cfg);
+          const active = JSON.parse(await mod.browser_read_active_async(cfg));
+          return {
+            sha: blob ? mod.v4_bridge_sha256_bytes(blob) : null,
+            active_revision: active.active?.revision ?? null,
+          };
+        },
+        { dbName: iterDb, opfsDir: iterOpfs }
+      );
+      const winners = [t1Res.ok, t2Res.ok].filter(Boolean).length;
+      const conflicts = [t1Res.code, t2Res.code].filter((c) => c === 'CAS_CONFLICT').length;
+      const opfsErrors = [t1Res.code, t2Res.code].filter((c) => c === 'OPFS_WRITE_FAILED').length;
+      twoTabSameDigestRuns.push({
+        iter,
+        winners,
+        conflicts,
+        opfs_write_failed: opfsErrors,
+        blob_intact: verifyBlobSha.sha === glbSha && verifyBlobSha.active_revision === 1,
+        codes: [t1Res.ok ? 'OK' : t1Res.code, t2Res.ok ? 'OK' : t2Res.code],
+      });
+    }
+    const twoTabStressPassed = twoTabSameDigestRuns.every(
+      (r) => r.winners === 1 && r.conflicts === 1 && r.opfs_write_failed === 0 && r.blob_intact
+    );
+
     await pageTab2.close();
 
     // 5. Real page.reload() -> fresh realm reads rev 2 + verified OPFS bytes strictly from durable storage
@@ -195,6 +255,7 @@ async function main() {
       tab2StaleRes.staleRes.expected_base === 1 &&
       tab2StaleRes.staleRes.observed_base === 2 &&
       tab2StaleRes.durableActive.active?.revision === 2 &&
+      twoTabStressPassed === true &&
       afterReload.active.active?.revision === 2 &&
       afterReload.sha === phase1.rev2Sha &&
       rollbackRes.ok === true &&
@@ -215,6 +276,15 @@ async function main() {
         winners: raceWinners,
         conflicts: raceConflicts,
         blob_intact: phase1.shaAfterRace === glbSha,
+      },
+      r3_h02_two_tab_same_digest_stress: {
+        iterations: twoTabSameDigestRuns.length,
+        passed_iterations: twoTabSameDigestRuns.filter(
+          (r) => r.winners === 1 && r.conflicts === 1 && r.opfs_write_failed === 0 && r.blob_intact
+        ).length,
+        total_opfs_write_failed: twoTabSameDigestRuns.reduce((acc, r) => acc + r.opfs_write_failed, 0),
+        all_passed: twoTabStressPassed,
+        runs: twoTabSameDigestRuns,
       },
       unvalidated_refused: !phase1.unvalRes.ok,
       multi_tab_stale_cas_conflict: {

@@ -1,6 +1,6 @@
 {
-  "schema": "jenevelle-v4-worker-receipt/3",
-  "task_id": "R3-N10-BROWSER",
+  "schema": "jenevelle-v4-worker-receipt/4",
+  "task_id": "R4-N10-BROWSER",
   "worker": "worker-10",
   "run_id": "jenevelle-v4-impl-20261206",
   "closed_findings": [
@@ -11,14 +11,20 @@
     "R2-H02",
     "R2-H03",
     "R2-H04",
-    "R2-M01"
+    "R2-M01",
+    "R3-H03",
+    "R3-M01"
   ],
   "evidence_tier": "L0",
   "verdict": "passed",
-  "generated_at": "2026-12-06T23:27:56.383Z",
+  "generated_at": "2026-12-07T00:10:25.081Z",
   "package": "hoskinson/jenevelle/v4_browser",
   "bridge_package": "hoskinson/jenevelle/v4_browser/bridge",
   "pinned_revision_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+  "asymmetric_rig_sha256": "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22",
+  "asymmetric_rig_meta_sha256": "e5da48d1c182de7c9427af045d343fa125581081e16372a128f9bc3fc8645020",
+  "v4_runtime_wasm_sha256": "5c3616efe3ef269bf9f8b5095887e3c1c9b543fe9227a16d57b0ab95b95a2e85",
+  "v4_browser_bridge_sha256": "fb66708cd7a1b662e19b44d7d020504de69ee1d510f66688d38cb14b9e99d4f8",
   "moonbit_verification": {
     "v4_browser": {
       "js": {
@@ -54,17 +60,12 @@
     },
     "release_artifacts": {
       "browser_bridge_js": {
-        "path": "/home/charl/.cache/ai-scratch/v4-build-worker-10/js/release/build/v4_browser/bridge/bridge.js",
+        "path": "/home/charl/.cache/ai-scratch/v4-r4-n10/js/release/build/v4_browser/bridge/bridge.js",
         "bytes": 1370195,
         "sha256": "fb66708cd7a1b662e19b44d7d020504de69ee1d510f66688d38cb14b9e99d4f8"
       },
-      "publish_bridge_js": {
-        "path": "/home/charl/.cache/ai-scratch/v4-build-worker-10/js/release/build/v4_publish/bridge/bridge.js",
-        "bytes": 1345560,
-        "sha256": "607c64d43bb5c24459eab035d2b7bd4eb753599245ffccdab8eaaa87485cca76"
-      },
       "wasm_gc_runtime": {
-        "path": "/home/charl/.cache/ai-scratch/v4-build-worker-10/wasm-gc/release/build/v4_bench/v4_bench.wasm",
+        "path": "/home/charl/.cache/ai-scratch/v4-r4-n10/wasm-gc/release/build/v4_bench/v4_bench.wasm",
         "bytes": 14758,
         "sha256": "5c3616efe3ef269bf9f8b5095887e3c1c9b543fe9227a16d57b0ab95b95a2e85"
       }
