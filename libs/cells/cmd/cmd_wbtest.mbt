@@ -348,6 +348,7 @@ test "gap25_live_unshare_all_rlimits_and_validate_runner_integration" {
   ]).unwrap()
 
   let c1 = mgr.create_cell(task="sb-probe", base=Some(base)).unwrap()
+  let is_darwin = mgr.host_os is @cells.Darwin
   let probe =
     "set +e\n" +
     "echo \"HOST=$(hostname)\"\n" +
@@ -360,10 +361,18 @@ test "gap25_live_unshare_all_rlimits_and_validate_runner_integration" {
     "echo \"COMMIT_RC=$?\"\n"
   let run_res = mgr.run_supervised_cell(c1.cell, ["bash", "-c", probe], auto_submit=false).unwrap()
   let kv = parse_kv_stdout(run_res.stdout)
-  assert_eq(kv.get("HOST"), Some("cell-sandbox"))
+  // OS switch: bwrap remaps the UTS hostname (cell-sandbox); macOS has no UTS
+  // namespaces, so sandbox-exec keeps the real hostname (documented deviation).
+  if is_darwin {
+    assert_true(kv.get("HOST") is Some(_))
+  } else {
+    assert_eq(kv.get("HOST"), Some("cell-sandbox"))
+  }
   assert_eq(kv.get("NOFILE"), Some("1024"))
   assert_eq(kv.get("CORE"), Some("0"))
-  assert_eq(kv.get("FSIZE"), Some("1048576"))
+  // Same 1 GiB RLIMIT_FSIZE cap; bash reports it in 1024-byte blocks on Linux
+  // and 512-byte blocks on macOS.
+  assert_eq(kv.get("FSIZE"), Some(if is_darwin { "2097152" } else { "1048576" }))
   assert_eq(kv.get("ROOT_RO"), Some("1"))
   assert_eq(kv.get("COMMIT_RC"), Some("0"))
 
@@ -373,14 +382,23 @@ test "gap25_live_unshare_all_rlimits_and_validate_runner_integration" {
     c1.cell,
     validator_cmd=[
       "bash", "-c",
-      "test \"$(hostname)\" = cell-validator && test \"$(ulimit -n)\" = 1024 && test \"$(ulimit -c)\" = 0 && moon check",
+      // Linux asserts the UTS remap (hostname cell-validator); macOS keeps the
+      // real hostname, so the live validator asserts the rlimit parity instead.
+      if is_darwin {
+        "test \"$(ulimit -n)\" = 1024 && test \"$(ulimit -c)\" = 0 && moon check"
+      } else {
+        "test \"$(hostname)\" = cell-validator && test \"$(ulimit -n)\" = 1024 && test \"$(ulimit -c)\" = 0 && moon check"
+      },
     ],
   ).unwrap()
   assert_eq(l1.status, "landed")
   assert_true(l1.receipt.unwrap().sandboxed)
 
-  // Verify optional delegation to `libs/validate/cmd` native binary when built
-  match resolve_validate_runner_bin() {
+  // Verify optional delegation to `libs/validate/cmd` native binary when built.
+  // OS switch: the delegated validate runner embeds its own bwrap pipeline
+  // (libs/validate/sandbox.mbt) and stays Linux-only for now.
+  if !is_darwin {
+    match resolve_validate_runner_bin() {
     Some(vbin) => {
       let c2 = mgr.create_cell(task="sb-val-cli", base=Some(mgr.head_oid().unwrap())).unwrap()
       ignore(cell_commit_file(mgr, c2, "lib.mbt", "pub fn v() -> Int { 3 }\n", "c2").unwrap())
@@ -395,6 +413,7 @@ test "gap25_live_unshare_all_rlimits_and_validate_runner_integration" {
       assert_true(l2.receipt.unwrap().sandboxed)
     }
     None => ()
+  }
   }
 
   cleanup()
@@ -517,17 +536,44 @@ test "gap_n4_unified_defaults_and_l5_live_held_out_tests_hidden_in_cell_sandbox"
 
   let c1 = mgr.create_cell(task="l5-hide-probe", base=Some(base)).unwrap()
 
-  // N4: verify manager build_sandbox_argv uses the exact canonical SandboxPolicy::default() values
+  // N4: verify manager build_sandbox_argv uses the exact canonical SandboxPolicy::default() values.
+  // OS switch: Linux asserts the systemd-run cgroup property argv tokens
+  // (MemoryMax/MemorySwapMax/TasksMax/CPUQuota — cgroup v2 has no Darwin kernel
+  // equivalent); Darwin asserts the enforceable rlimit parity instead via the
+  // `/bin/sh` ulimit wrapper (RLIMIT_NOFILE from the same defaults) and the
+  // Seatbelt profile rules that confine writes to the cell + own worktree.
   let def_pol = @cells.SandboxPolicy::default()
   let argv = mgr.build_sandbox_argv(c1.cell, c1.path, ["ls", "held_out_tests"])
-  assert_true(argv.contains("MemoryMax=" + def_pol.memory_max_mb.to_string() + "M"))
-  assert_true(argv.contains("MemorySwapMax=" + def_pol.memory_swap_max_mb.to_string() + "M"))
-  assert_true(argv.contains("TasksMax=" + def_pol.tasks_max.to_string()))
-  assert_true(argv.contains("CPUQuota=" + def_pol.cpu_quota_pct.to_string() + "%"))
-  assert_true(argv.contains(c1.path + "/held_out_tests"))
+  let is_darwin = mgr.host_os is @cells.Darwin
+  if is_darwin {
+    let profile = argv[2]
+    let mut has_nofile = false
+    for tok in argv {
+      if str_index_of(tok, "ulimit -n " + def_pol.rlimit_nofile.to_string()) >= 0 {
+        has_nofile = true
+      }
+    }
+    assert_true(has_nofile)
+    assert_true(
+      str_index_of(profile, "(allow file-write* (subpath \"" + c1.path + "\"))") >= 0,
+    )
+    assert_true(
+      str_index_of(
+        profile,
+        "(deny file-read* (subpath \"" + c1.path + "/held_out_tests\"))",
+      ) >= 0,
+    )
+  } else {
+    assert_true(argv.contains("MemoryMax=" + def_pol.memory_max_mb.to_string() + "M"))
+    assert_true(argv.contains("MemorySwapMax=" + def_pol.memory_swap_max_mb.to_string() + "M"))
+    assert_true(argv.contains("TasksMax=" + def_pol.tasks_max.to_string()))
+    assert_true(argv.contains("CPUQuota=" + def_pol.cpu_quota_pct.to_string() + "%"))
+    assert_true(argv.contains(c1.path + "/held_out_tests"))
+  }
 
-  // L5 live test: inside agent cell bwrap sandbox, `ls held_out_tests` sees an empty directory
-  // and `held_out_tests/secret_eval.mbt` is unreadable!
+  // L5 live test: inside the agent cell sandbox, `ls held_out_tests` sees an empty
+  // directory (Linux tmpfs overlay) or is denied outright (Darwin Seatbelt deny),
+  // and `held_out_tests/secret_eval.mbt` is unreadable on BOTH backends!
   let probe =
     "set +e\n" +
     "HO_LIST=$(ls -A held_out_tests 2>&1)\n" +
@@ -543,8 +589,13 @@ test "gap_n4_unified_defaults_and_l5_live_held_out_tests_hidden_in_cell_sandbox"
     "echo \"COMMIT_RC=$COMMIT_RC\"\n"
   let run_res = mgr.run_supervised_cell(c1.cell, ["bash", "-c", probe], auto_submit=false).unwrap()
   let kv = parse_kv_stdout(run_res.stdout)
-  assert_eq(kv.get("HO_LS_RC"), Some("0"))
-  assert_eq(kv.get("HO_LIST"), Some(""))
+  if is_darwin {
+    // Seatbelt denies the directory itself (stronger than the tmpfs overlay).
+    assert_true(kv.get("HO_LS_RC") != Some("0"))
+  } else {
+    assert_eq(kv.get("HO_LS_RC"), Some("0"))
+    assert_eq(kv.get("HO_LIST"), Some(""))
+  }
   assert_true(kv.get("HO_CAT_RC") != Some("0"))
   assert_eq(kv.get("COMMIT_RC"), Some("0"))
 
@@ -660,6 +711,19 @@ test "dogfood_f2_land_batch_preserves_failure_receipts_on_bisection" {
 }
 
 ///|
+/// Substring-presence check that works for both sandbox argv forms: bwrap
+/// emits standalone tokens (`--setenv PATH <value>`) while sandbox-exec emits
+/// `K=V` env pairs after `/usr/bin/env -i`.
+fn argv_has_substr(argv : Array[String], needle : String) -> Bool {
+  for tok in argv {
+    if str_index_of(tok, needle) >= 0 {
+      return true
+    }
+  }
+  false
+}
+
+///|
 test "dogfood_f3_sandbox_auto_binds_moon_home_and_prepends_path" {
   let lab = match host_mkdtemp(choose_scratch_parent(), "cells-df3-") {
     Ok(d) => d
@@ -687,9 +751,9 @@ test "dogfood_f3_sandbox_auto_binds_moon_home_and_prepends_path" {
   ignore(host_mkdir_p(path_join(fake_mh, "bin")))
   host_setenv("MOON_HOME", fake_mh)
   let cell_argv_env = mgr.build_sandbox_argv(c1.cell, c1.path, ["moon", "version"])
-  assert_true(cell_argv_env.contains(fake_mh))
-  assert_true(cell_argv_env.contains("MOON_HOME"))
-  assert_true(cell_argv_env.contains(fake_mh + "/bin:/usr/bin:/bin"))
+  assert_true(argv_has_substr(cell_argv_env, fake_mh))
+  assert_true(argv_has_substr(cell_argv_env, "MOON_HOME"))
+  assert_true(argv_has_substr(cell_argv_env, fake_mh + "/bin:/usr/bin:/bin"))
   assert_true(@cells.verify_sandbox_argv_hermetic(cell_argv_env) is Ok(_))
 
   let val_argv_env = mgr.build_validation_sandbox_argv(
@@ -697,9 +761,9 @@ test "dogfood_f3_sandbox_auto_binds_moon_home_and_prepends_path" {
     "val-df3-env",
     ["moon", "version"],
   )
-  assert_true(val_argv_env.contains(fake_mh))
-  assert_true(val_argv_env.contains("MOON_HOME"))
-  assert_true(val_argv_env.contains(fake_mh + "/bin:/usr/bin:/bin"))
+  assert_true(argv_has_substr(val_argv_env, fake_mh))
+  assert_true(argv_has_substr(val_argv_env, "MOON_HOME"))
+  assert_true(argv_has_substr(val_argv_env, fake_mh + "/bin:/usr/bin:/bin"))
   assert_true(@cells.verify_sandbox_argv_hermetic(val_argv_env) is Ok(_))
 
   // 2. With MOON_HOME unset, host $HOME/.moon/bin is auto-detected & works live in both sandboxes!
@@ -707,13 +771,13 @@ test "dogfood_f3_sandbox_auto_binds_moon_home_and_prepends_path" {
   let default_mh = path_norm(path_join(home_dir(), ".moon"))
   if path_is_dir(path_join(default_mh, "bin")) {
     let cell_argv_def = mgr.build_sandbox_argv(c1.cell, c1.path, ["moon", "version"])
-    assert_true(cell_argv_def.contains(default_mh + "/bin:/usr/bin:/bin"))
+    assert_true(argv_has_substr(cell_argv_def, default_mh + "/bin:/usr/bin:/bin"))
     let val_argv_def = mgr.build_validation_sandbox_argv(
       path_join(mgr.validation_root, "slot-0"),
       "val-df3-def",
       ["moon", "version"],
     )
-    assert_true(val_argv_def.contains(default_mh + "/bin:/usr/bin:/bin"))
+    assert_true(argv_has_substr(val_argv_def, default_mh + "/bin:/usr/bin:/bin"))
 
     // Live cell sandbox execution finds `moon` on PATH without manual export
     let run_res = mgr.run_supervised_cell(
@@ -1067,7 +1131,13 @@ test "cp1_timeout_ms_and_tasks_max_cli_parsing_argv_and_enforcement" {
     ["true"],
     tasks_max=512,
   )
-  assert_true(val_argv.contains("TasksMax=512"))
+  // OS switch: TasksMax is a systemd-run cgroup v2 property (Linux only); both
+  // backends stay hermetic, and the builder carries the request through
+  // SandboxPolicy on both (enforced via cgroups on Linux, documented as
+  // unenforced on Darwin where no kernel equivalent exists).
+  if mgr.host_os is @cells.Linux {
+    assert_true(val_argv.contains("TasksMax=512"))
+  }
   assert_true(@cells.verify_sandbox_argv_hermetic(val_argv) is Ok(_))
 
   let run_argv = mgr.build_sandbox_argv(
@@ -1076,7 +1146,9 @@ test "cp1_timeout_ms_and_tasks_max_cli_parsing_argv_and_enforcement" {
     ["true"],
     tasks_max=1024,
   )
-  assert_true(run_argv.contains("TasksMax=1024"))
+  if mgr.host_os is @cells.Linux {
+    assert_true(run_argv.contains("TasksMax=1024"))
+  }
   assert_true(@cells.verify_sandbox_argv_hermetic(run_argv) is Ok(_))
 
   // CLI UsageError returns exit code 2
@@ -1149,3 +1221,57 @@ test "cp1_subcommand_help_flag_exits_zero_without_root" {
   assert_true(str_index_of(u, "--timeout-ms N") >= 0)
   assert_true(str_index_of(u, "--tasks-max N") >= 0)
 }
+
+///|
+test "macos_os_switch_manager_builds_sandbox_exec_argv_and_reports_boundary_mode" {
+  let lab = match host_mkdtemp(choose_scratch_parent(), "cells-mac-switch-") {
+    Ok(d) => d
+    Err(e) => fail("mkdtemp failed: " + e.tag() + ": " + e.message())
+  }
+  let root = path_join(lab, "hub-root")
+  // Force the Darwin backend regardless of the host running this test.
+  let mgr = WorktreeCellsManager::new(root, host_os=Some(@cells.Darwin))
+  ignore(mgr.init_hub().unwrap())
+  let base = seed_hub_files(mgr, [("lib.mbt", "pub fn m() -> Int { 1 }\n")]).unwrap()
+  let c1 = mgr.create_cell(task="mac-os-switch", base=Some(base)).unwrap()
+
+  // Cell sandbox argv is the Seatbelt backend with no systemd-run/bwrap wrapper.
+  let cell_argv = mgr.build_sandbox_argv(c1.cell, c1.path, ["git", "status"])
+  assert_eq(cell_argv[0], "/usr/bin/sandbox-exec")
+  assert_true(!cell_argv.contains("bwrap"))
+  assert_true(!cell_argv.contains("systemd-run"))
+  assert_true(@cells.verify_sandbox_argv_hermetic(cell_argv) is Ok(_))
+  // Boundary mode names the active sandbox backend.
+  let boundary = mgr.provision_supervisor_boundary().unwrap()
+  assert_eq(boundary.boundary_mode, "darwin_sandbox_exec")
+
+  // Validation sandbox argv likewise switches backends.
+  let val_argv = mgr.build_validation_sandbox_argv(
+    path_join(mgr.validation_root, "slot-0"),
+    "val-mac-switch",
+    ["true"],
+  )
+  assert_eq(val_argv[0], "/usr/bin/sandbox-exec")
+  assert_true(!val_argv.contains("systemd-run"))
+  assert_true(@cells.verify_sandbox_argv_hermetic(val_argv) is Ok(_))
+
+  ignore(host_rm_rf(lab))
+}
+
+///|
+test "macos_os_switch_detection_ffi_and_env_override" {
+  // SELUNE_HOST_OS=darwin forces the Darwin backend on any host (argv inspection only).
+  host_setenv("SELUNE_HOST_OS", "darwin")
+  assert_true(detect_host_os() is @cells.Darwin)
+  host_setenv("SELUNE_HOST_OS", "linux")
+  assert_true(detect_host_os() is @cells.Linux)
+  host_unsetenv("SELUNE_HOST_OS")
+  // Without the override, detection follows the compiled host: Darwin on macOS,
+  // Linux elsewhere. Both are the only supported sandbox backends.
+  match ffi_host_os() {
+    1 => assert_true(detect_host_os() is @cells.Darwin)
+    _ => assert_true(detect_host_os() is @cells.Linux)
+  }
+}
+
+

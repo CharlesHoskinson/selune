@@ -10,6 +10,9 @@
 
 #define _POSIX_C_SOURCE 200809L
 #define _DEFAULT_SOURCE
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE 1
+#endif
 
 #include <moonbit.h>
 #include <sqlite3.h>
@@ -449,6 +452,17 @@ int32_t cells_proc_kill(int32_t pid, int32_t sig) {
 }
 
 MOONBIT_FFI_EXPORT
+int32_t cells_host_os(void) {
+#if defined(__APPLE__)
+    return 1; /* Darwin: /usr/bin/sandbox-exec Seatbelt backend */
+#elif defined(__linux__)
+    return 0; /* Linux: systemd-run + bwrap + cgroup v2 backend */
+#else
+    return 2; /* unsupported */
+#endif
+}
+
+MOONBIT_FFI_EXPORT
 void cells_sleep_ms(int32_t ms) {
     if (ms <= 0) return;
     struct timespec ts;
@@ -601,7 +615,14 @@ int32_t cells_lstat_info(const uint8_t *path_buf, int32_t path_len, int64_t *out
     out6[2] = (int64_t)st.st_uid;
     out6[3] = (int64_t)st.st_gid;
     out6[4] = (int64_t)st.st_size;
+#if defined(__APPLE__)
+    /* Darwin spells it st_mtimespec (POSIX st_mtim is glibc-only). */
+    out6[5] =
+        (int64_t)st.st_mtimespec.tv_sec * 1000LL +
+        (int64_t)(st.st_mtimespec.tv_nsec / 1000000LL);
+#else
     out6[5] = (int64_t)st.st_mtim.tv_sec * 1000LL + (int64_t)(st.st_mtim.tv_nsec / 1000000LL);
+#endif
     return 0;
 }
 

@@ -90,6 +90,17 @@ The doctor prints the lock digest and one line per tool, grouped in tiers. Tier 
 
 For each failure the doctor prints the fix under `Actionable next steps`. When your distribution's `/usr/bin/node` is older than the pin, the fix puts the pinned Node.js first on `PATH`, for example with `mise use node@26.13.1`. A ready machine ends with a line such as `Summary: Tier 0=READY | Tier 1=READY | Tier 2=OPTIONAL | Vendors=0/3`. The vendor count covers optional grammar repositories and does not change the result.
 
+#### All-in-one alternative: Nix flake
+
+On a machine with [Nix](https://nixos.org) (flakes enabled), the pinned [flake.nix](flake.nix) provides the entire toolchain — Tier 0, 1, and 2 — matching the `toolchain.lock` pins (MoonBit `1.0.0-rc1+3c0520448`, Node.js 26.13.1, Lean 4.35.0, Quint 0.35.0, cvc5 1.4.2, Z3, SQLite, tree-sitter):
+
+```bash
+nix develop                # ad-hoc full-toolchain shell
+direnv allow               # or, with direnv: activates on every cd into the repo
+```
+
+On first entry the shell bootstraps `~/.moon` from the pinned MoonBit package when you have no install; an existing `~/.moon` always wins (delete it and re-enter to re-provision from Nix). The Veil 2.0 workspace is not built on entry because it downloads elan and Lean over the network: run `quint veil install` once. `nix profile install .#selune-tools` installs the same tool stack outside a shell. The header of [flake.nix](flake.nix) documents every version and the deliberate deltas.
+
 ### Run the tests
 
 The starter in `examples/hello-selune` type-checks a small escrow counter and runs its tests. It proves the counter's bounds with `moon prove` when Z3 or CVC5 is present, and it checks its MARS obligations. The full run then tests every library under `libs/`.

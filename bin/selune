@@ -236,15 +236,15 @@ ensure_mbt_native_bin() {
         # Enforce --deny-warn on first-party package, then build release binary without
         # failing on third-party vendored deprecation warnings (e.g. moonbitlang/x).
         if [ "${#pkg_args[@]}" -gt 0 ]; then
-          run_scoped moon build "${frozen_flag[@]}" --target native --release "${pkg_args[@]}"
+          run_scoped moon build ${frozen_flag[@]+"${frozen_flag[@]}"} --target native --release "${pkg_args[@]}"
         else
-          run_scoped moon build "${frozen_flag[@]}" --target native --release
+          run_scoped moon build ${frozen_flag[@]+"${frozen_flag[@]}"} --target native --release
         fi
       else
         if [ "${#pkg_args[@]}" -gt 0 ]; then
-          run_scoped moon build "${frozen_flag[@]}" --target native --release --deny-warn "${pkg_args[@]}"
+          run_scoped moon build ${frozen_flag[@]+"${frozen_flag[@]}"} --target native --release --deny-warn "${pkg_args[@]}"
         else
-          run_scoped moon build "${frozen_flag[@]}" --target native --release --deny-warn
+          run_scoped moon build ${frozen_flag[@]+"${frozen_flag[@]}"} --target native --release --deny-warn
         fi
       fi
     ) >"$build_log" 2>&1 || build_rc=$?
@@ -433,11 +433,11 @@ cmd_hello() {
     cd "$hello_dir" || exit 1
     local frozen_flag=()
     [ -d ".mooncakes" ] && [ -f "moon.lock" ] && frozen_flag=(--frozen)
-    run_scoped moon check "${frozen_flag[@]}" --deny-warn
-    run_scoped moon test "${frozen_flag[@]}" --deny-warn
+    run_scoped moon check ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn
+    run_scoped moon test ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn
     if has_smt_solver; then
       info "SMT solver detected — running moon prove on examples/hello-selune ..."
-      run_scoped moon prove "${frozen_flag[@]}" --deny-warn
+      run_scoped moon prove ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn
     else
       info "Skipping moon prove (Tier 2 optional: install z3 or cvc5 to discharge formal proofs; run './bin/selune doctor')."
     fi
@@ -475,7 +475,7 @@ test_single_lib() {
   local has_pkg_or_path=0
   local explicit_target="native"
   local expect_opt_val=0
-  for a in "${extra_args[@]}"; do
+  for a in ${extra_args[@]+"${extra_args[@]}"}; do
     if [ "$expect_opt_val" -eq 1 ]; then
       expect_opt_val=0
       continue
@@ -511,7 +511,7 @@ test_single_lib() {
   done
   if [ "$has_target" -eq 1 ]; then
     local prev_a=""
-    for a in "${extra_args[@]}"; do
+    for a in ${extra_args[@]+"${extra_args[@]}"}; do
       if [ "$prev_a" = "--target" ]; then
         explicit_target="$a"
         break
@@ -769,7 +769,7 @@ test_single_lib() {
     elif [ -n "$test_cc_wrapper" ]; then
       export MOON_CC_WRAPPER="$test_cc_wrapper"
     fi
-    run_scoped moon test "${frozen_flag[@]}" --deny-warn "${target_args[@]}" "${extra_args[@]}" "${local_pkg_args[@]}"
+    run_scoped moon test ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn ${target_args[@]+"${target_args[@]}"} ${extra_args[@]+"${extra_args[@]}"} ${local_pkg_args[@]+"${local_pkg_args[@]}"}
   ) || target_rc=$?
   if [ "$target_rc" -ne 0 ]; then
     [ "$rc" -eq 0 ] && rc="$target_rc"
@@ -799,7 +799,7 @@ test_single_lib() {
           elif [ -n "$test_cc_wrapper" ]; then
             export MOON_CC_WRAPPER="$test_cc_wrapper"
           fi
-          run_scoped moon test "${frozen_flag[@]}" --deny-warn --target "$pt" "${extra_args[@]}" "${pt_pkg_args[@]}"
+          run_scoped moon test ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn --target "$pt" ${extra_args[@]+"${extra_args[@]}"} ${pt_pkg_args[@]+"${pt_pkg_args[@]}"}
         ) || target_rc=$?
         if [ "$target_rc" -ne 0 ]; then
           [ "$rc" -eq 0 ] && rc="$target_rc"
@@ -876,7 +876,7 @@ EOF
       die "Unknown library '$target_lib'. Available under libs/: $(ls -1 "$REPO_ROOT/libs" | tr '\n' ' ')"
     fi
     local single_rc=0
-    test_single_lib "$resolved" "${extra_args[@]}" || single_rc=$?
+    test_single_lib "$resolved" ${extra_args[@]+"${extra_args[@]}"} || single_rc=$?
     return "$single_rc"
   fi
 
@@ -887,7 +887,7 @@ EOF
   for d in "$REPO_ROOT"/libs/*; do
     [ -f "$d/moon.mod" ] || continue
     local lib_rc=0
-    test_single_lib "$d" "${extra_args[@]}" || lib_rc=$?
+    test_single_lib "$d" ${extra_args[@]+"${extra_args[@]}"} || lib_rc=$?
     if [ "$lib_rc" -eq 0 ]; then
       passed=$((passed + 1))
     else
@@ -905,7 +905,7 @@ EOF
   if [ "$failed" -gt 0 ]; then
     echo "[selune] Failed libraries:" >&2
     local fl
-    for fl in "${failed_libs[@]}"; do
+    for fl in ${failed_libs[@]+"${failed_libs[@]}"}; do
       echo "  - ${fl}" >&2
     done
     die "Failed libraries (${failed}/${total}): ${failed_libs[*]}"
@@ -1396,9 +1396,9 @@ prove_target_path() {
   (
     cd "$mod_root" || exit 1
     if [ -n "$rel_pkg" ]; then
-      run_scoped moon prove "${frozen_flag[@]}" --deny-warn "${prove_opts[@]}" "$rel_pkg"
+      run_scoped moon prove ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn ${prove_opts[@]+"${prove_opts[@]}"} "$rel_pkg"
     else
-      run_scoped moon prove "${frozen_flag[@]}" --deny-warn "${prove_opts[@]}"
+      run_scoped moon prove ${frozen_flag[@]+"${frozen_flag[@]}"} --deny-warn ${prove_opts[@]+"${prove_opts[@]}"}
     fi
   ) || rc=$?
 
