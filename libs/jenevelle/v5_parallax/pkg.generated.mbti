@@ -33,7 +33,9 @@ pub const PARALLAX_SCHEMA_VERSION : String = "jenevelle.v5.parallax/1"
 
 pub const PARALLAX_SLIDE_TOLERANCE_PX : Double = 0.001
 
-pub fn admit_parallax_browser_evidence(ParallaxFramePlan, Int32, @v5_render.HardwareAdapterObservation, Bool, @v5_render.ReceiptAttachmentRequest) -> Result[(@v5_render.BackendExecutionClass, @v5_render.AdmittedEvidenceRecord), ParallaxError]
+pub fn admit_parallax_browser_evidence(ParallaxFramePlan, Int32, @v5_render.HardwareAdapterObservation, Bool, String, @v5_render.ReceiptAttachmentRequest) -> Result[(@v5_render.BackendExecutionClass, @v5_render.AdmittedEvidenceRecord), ParallaxError]
+
+pub fn admit_verified_parallax_evidence(ParallaxFramePlan, Int32, @v5_render.HardwareAdapterObservation, Bool, String, String, String, @v5_render.ReceiptAttachmentRequest) -> Result[(@v5_render.BackendExecutionClass, @v5_render.AdmittedEvidenceRecord), ParallaxError]
 
 pub fn apply_haze_pixel(String, @v5_postfx.LinearRgba, Int32, Int32, Int32, SkyRowLut, LayerHazeConfig, Bool) -> Result[(@v5_postfx.LinearRgba, Int32), ParallaxError]
 
@@ -103,14 +105,14 @@ pub struct ChunkPoolState {
   mut initial_filled : Bool
   mut initial_indices : Array[Int32]
   initial_slot_ids : Map[Int32, Bool]
+  outbound_live_slot_ids : Map[Int32, Bool]
   mut post_fill_slot_spawns : Int32
   mut post_fill_slot_frees : Int32
   mut post_fill_sprite_spawns : Int32
   mut post_fill_sprite_frees : Int32
   mut total_slot_allocations : Int32
   mut total_sprite_allocations : Int32
-  slot_free_counts : Map[Int32, Int32]
-  sprite_free_counts : Map[Int32, Int32]
+  mut double_free_violations : Int32
   mut rolled_back_stagings : Int32
   mut staging_fault_after : Int32?
 }
@@ -122,7 +124,9 @@ pub fn ChunkPoolState::live_sorted_indices(Self) -> Array[Int32]
 pub fn ChunkPoolState::live_sprite_count(Self) -> Int32
 pub fn ChunkPoolState::new(String, Int32) -> Result[Self, ParallaxError]
 pub fn ChunkPoolState::rebuild_backend_sprites(Self, ParallaxMode) -> Int32
+pub fn ChunkPoolState::retained_map_entries(Self) -> Int32
 pub fn ChunkPoolState::set_staging_fault_after(Self, Int32?) -> Unit
+pub fn ChunkPoolState::slot_id_for(Self, Int32) -> Int32?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ChunkReconcileDelta {
@@ -152,6 +156,10 @@ pub(all) struct EmittedParallaxShaders {
   fragment_source : String
   vertex_sha256 : String
   fragment_sha256 : String
+  display_vertex_source : String
+  display_fragment_source : String
+  display_vertex_sha256 : String
+  display_fragment_sha256 : String
 }
 
 #derive(Eq, @debug.Debug)
@@ -172,6 +180,7 @@ pub(all) struct LayerHazeConfig {
   art_bottom : Int32
   art_height : Int32
   atlas_offset_y : Int32
+  atlas_tex_height : Int32
   has_visible_art : Bool
 }
 pub fn LayerHazeConfig::disabled(art_height? : Int32) -> Self
@@ -213,6 +222,7 @@ pub(all) struct ParallaxDrawRecord {
   art_bottom : Int32
   art_height : Int32
   atlas_offset_y : Int32
+  atlas_tex_height : Int32
   chunk_idx : Int32?
   sparse_variant : Int32?
   layer_ubo_bytes : Bytes
@@ -232,6 +242,7 @@ pub(all) enum ParallaxError {
   CapacityExceeded(layer_id~ : String, needed~ : Int32, capacity~ : Int32)
   StaleFrameRevision(expected_min~ : Int32, actual~ : Int32)
   StaleRendererGeneration(expected_min~ : Int32, actual~ : Int32)
+  StaleViewportSnapshot(expected_min~ : Int32, actual~ : Int32)
   InvalidFrameInput(String)
   InvalidHazeParameter(layer_id~ : String, field~ : String, reason~ : String)
   EmptySkyImage(reason~ : String)
@@ -327,6 +338,7 @@ pub struct ParallaxPlanner {
   chunk_pools : Map[String, ChunkPoolState]
   mut last_scene_ticket : Int32
   mut last_renderer_generation : Int32
+  mut last_viewport_snapshot_id : Int32
   mut active_plan : ParallaxFramePlan?
 }
 pub fn ParallaxPlanner::active_plan(Self) -> ParallaxFramePlan?
@@ -369,6 +381,7 @@ pub fn Rational::new(@bigint.BigInt, @bigint.BigInt) -> Result[Self, ParallaxErr
 pub fn Rational::one() -> Self
 pub fn Rational::sub(Self, Self) -> Self
 pub fn Rational::to_double(Self) -> Double
+pub fn Rational::to_double_checked(Self, String) -> Result[Double, ParallaxError]
 pub fn Rational::zero() -> Self
 
 #derive(Eq, @debug.Debug)

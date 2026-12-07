@@ -630,9 +630,10 @@ test "swbp016_017_018_019_020_021_spritecook_recycling_sparse_and_rollback" {
     assert_eq(pool.post_fill_slot_frees, expected_total_spawns[fi])
     assert_eq(pool.live_sorted_indices(), pool.initial_indices)
     assert_false(pool.has_any_double_free())
-    // Every outbound slot live at turn was freed during the return leg
+    // Every outbound slot live at turn was freed during the return leg (bounded pool tracking)
+    assert_true(pool.retained_map_entries() <= 4 * pool.max_capacity)
     for tid in turn_slot_ids {
-      assert_eq(pool.slot_free_counts.get(tid), Some(1))
+      assert_false(pool.outbound_live_slot_ids.contains(tid))
     }
     fi += 1
   }
@@ -822,6 +823,7 @@ test "swbp027_through_037_atmospheric_perspective_haze_and_single_srgb_encode" {
     art_bottom: 3,
     art_height: 4,
     atlas_offset_y: 0,
+    atlas_tex_height: 4,
     has_visible_art: true,
   }
   let (z_px, z_a) = match apply_haze_pixel("mtn", src, src_a_u8, 1, 1, lut, zero_cfg, false) {
@@ -841,6 +843,7 @@ test "swbp027_through_037_atmospheric_perspective_haze_and_single_srgb_encode" {
     art_bottom: 3,
     art_height: 4,
     atlas_offset_y: 0,
+    atlas_tex_height: 4,
     has_visible_art: true,
   }
   let (f_px, f_a) = match apply_haze_pixel("mtn", src, src_a_u8, 0, 1, lut, full_cfg, false) {
@@ -864,6 +867,7 @@ test "swbp027_through_037_atmospheric_perspective_haze_and_single_srgb_encode" {
     art_bottom: 4,
     art_height: 4,
     atlas_offset_y: 12,
+    atlas_tex_height: 16,
     has_visible_art: true,
   }
   let (scr_px, _) = match apply_haze_pixel("cropped", src, src_a_u8, 0, 1, lut, screen_cfg, false) {
@@ -885,6 +889,7 @@ test "swbp027_through_037_atmospheric_perspective_haze_and_single_srgb_encode" {
     art_bottom: 30,
     art_height: 40,
     atlas_offset_y: 0,
+    atlas_tex_height: 40,
     has_visible_art: true,
   }
   let k_top = match compute_haze_weight("mtn", 10, mtn_cfg) {
@@ -981,9 +986,14 @@ test "swbp039_045_046_dual_backend_shader_abi_and_current_generation_evidence_ga
   assert_eq(wgsl.layer_ubo_bytes, glsl.layer_ubo_bytes)
   assert_eq(wgsl.layer_ubo_bytes, PARALLAX_LAYER_UBO_BYTES)
   assert_eq(wgsl.texture_count, glsl.texture_count)
+  // P2D-R1-H06: Layer fragment shaders stay strictly linear; display shader owns single sRGB transfer
+  assert_false(wgsl.fragment_source.contains("linear_to_srgb_ch"))
+  assert_false(glsl.fragment_source.contains("linear_to_srgb_ch"))
+  assert_true(wgsl.display_fragment_source.contains("linear_to_srgb_ch"))
+  assert_true(glsl.display_fragment_source.contains("linear_to_srgb_ch"))
 
-  // SWBP-045 / SWBP-046: Current-generation evidence gate refuses software WebGPU upgrade,
-  // static checkpoint live-pass claim, and stale renderer generation
+  // SWBP-045 / SWBP-046 / P2D-R1-H03: Byte-bound evidence gate refuses empty/tampered receipts,
+  // stale generation, software WebGPU hardware claim, and static checkpoint live-pass claim
   let profile = ParallaxViewportProfile::default()
   let planner = match
     ParallaxPlanner::new(
@@ -1005,6 +1015,10 @@ test "swbp039_045_046_dual_backend_shader_abi_and_current_generation_evidence_ga
     Ok(p) => p
     Err(_) => abort("commit failed")
   }
+  let receipt_body = "{\"tree\":\"" +
+    test_tree_hex +
+    "\",\"renderer_generation\":3,\"webgl2\":\"passed\"}"
+  let receipt_sha = @v5_shader.sha256_string_hex(receipt_body)
   let valid_req : @v5_render.ReceiptAttachmentRequest = {
     requirement_id: "SWBP-045",
     candidate_tree: test_tree_hex,
@@ -1016,7 +1030,7 @@ test "swbp039_045_046_dual_backend_shader_abi_and_current_generation_evidence_ga
     observed_tier: @v5_render.L0,
     claimed_tier: @v5_render.L0,
     receipt_path: "receipts/parallax-webgl2.json",
-    receipt_sha256: test_sha_hex,
+    receipt_sha256: receipt_sha,
   }
   let webgl2_live_obs : @v5_render.HardwareAdapterObservation = {
     adapter_present: false,
@@ -1031,13 +1045,30 @@ test "swbp039_045_046_dual_backend_shader_abi_and_current_generation_evidence_ga
     webgl2_live: true,
     static_checkpoint_rendered: false,
   }
-  // Positive control: live WebGL2 admitted for current generation (not claiming hardware WebGPU)
-  match admit_parallax_browser_evidence(plan, 3, webgl2_live_obs, false, valid_req) {
+  // Positive control: live WebGL2 admitted with real rehashed receipt bytes
+  match admit_parallax_browser_evidence(plan, 3, webgl2_live_obs, false, receipt_body, valid_req) {
     Ok((cls, _)) => assert_eq(cls, @v5_render.WebGL2Fallback)
     Err(_) => abort("expected live WebGL2 admission")
   }
+  // Negative control 0: empty or tampered receipt bytes refused (`P2D-R1-H03`)
+  match admit_parallax_browser_evidence(plan, 3, webgl2_live_obs, false, "", valid_req) {
+    Err(EvidenceGateRejected(_)) => ()
+    _ => abort("expected empty receipt refusal")
+  }
+  match
+    admit_parallax_browser_evidence(
+      plan,
+      3,
+      webgl2_live_obs,
+      false,
+      receipt_body + " tampered",
+      valid_req,
+    ) {
+    Err(EvidenceGateRejected(_)) => ()
+    _ => abort("expected tampered receipt digest refusal")
+  }
   // Negative control 1: stale renderer generation refused
-  match admit_parallax_browser_evidence(plan, 2, webgl2_live_obs, false, valid_req) {
+  match admit_parallax_browser_evidence(plan, 2, webgl2_live_obs, false, receipt_body, valid_req) {
     Err(StaleRendererGeneration(_)) => ()
     _ => abort("expected stale renderer generation refusal")
   }
@@ -1055,7 +1086,7 @@ test "swbp039_045_046_dual_backend_shader_abi_and_current_generation_evidence_ga
     webgl2_live: true,
     static_checkpoint_rendered: false,
   }
-  match admit_parallax_browser_evidence(plan, 3, sw_webgpu_obs, true, valid_req) {
+  match admit_parallax_browser_evidence(plan, 3, sw_webgpu_obs, true, receipt_body, valid_req) {
     Err(EvidenceGateRejected(_)) => ()
     _ => abort("expected software WebGPU hardware-claim refusal")
   }
@@ -1073,8 +1104,217 @@ test "swbp039_045_046_dual_backend_shader_abi_and_current_generation_evidence_ga
     webgl2_live: false,
     static_checkpoint_rendered: true,
   }
-  match admit_parallax_browser_evidence(plan, 3, static_obs, false, valid_req) {
+  match admit_parallax_browser_evidence(plan, 3, static_obs, false, receipt_body, valid_req) {
     Err(EvidenceGateRejected(_)) => ()
     _ => abort("expected static checkpoint live-pass refusal")
   }
+}
+
+///|
+test "audit_r1_regressions_h04_h05_m01_m02_m05" {
+  // P2D-R1-H04: Exact 2^64 rational conversion does NOT wrap to 0.0; refused frame leaves pools untouched!
+  let r2_64 = must_rat("18446744073709551616")
+  let d2_64 = match r2_64.to_double_checked("zoom") {
+    Ok(v) => v
+    Err(_) => abort("2^64 is finite IEEE-754 double")
+  }
+  assert_true(d2_64 > 1.8e19)
+  // Exact Audit R1 counterexample: 320x180, dense strip (scroll 0.5, strip 384, chunk 64, ahead 2) + 2-axis repeat (scroll 1, periods 64)
+  let profile = ParallaxViewportProfile::default()
+  let layers = [
+    make_layer(
+      "dense",
+      Background,
+      -5,
+      0,
+      "0.5",
+      "0.5",
+      StripChunks(strip_w=384, chunk_w=64, ahead=2, repeat_y=false, period_y=64),
+    ),
+    make_layer(
+      "rep2",
+      Background,
+      -4,
+      1,
+      "1",
+      "1",
+      Repeat(period_x=64, period_y=64, repeat_x=true, repeat_y=true, spare_copies=2),
+    ),
+  ]
+  let planner = match ParallaxPlanner::new(profile, layers) {
+    Ok(p) => p
+    Err(_) => abort("h04 planner init failed")
+  }
+  let sky = make_test_sky_lut(180)
+  let s1 : ParallaxCameraSnapshot = {
+    frame: make_test_frame(1, 1),
+    viewport: make_test_viewport(320, 180, snap_id=8),
+    center_x: must_rat("160"),
+    center_y: must_rat("90"),
+    zoom: Rational::one(),
+    haze_strength_override: None,
+  }
+  let p1 = match planner.commit_frame(s1, sky) {
+    Ok(p) => p
+    Err(_) => abort("s1 commit failed")
+  }
+  let dense_pool = planner.pool_for("dense").unwrap()
+  let before_indices = dense_pool.live_sorted_indices()
+  assert_eq(before_indices, [-2, -1, 0, 1, 2, 3, 4, 5, 6, 7])
+  let before_spawns = dense_pool.post_fill_slot_spawns
+
+  // Inject late failure via huge zoom 10^400 (overflows Double during draw packing!) -> active_plan AND pool stay untouched!
+  let huge_zoom = match Rational::from_decimal_string("1e400") {
+    Ok(r) => r
+    Err(_) => abort("1e400 rational")
+  }
+  let s_bad : ParallaxCameraSnapshot = {
+    frame: make_test_frame(2, 1),
+    viewport: make_test_viewport(320, 180, snap_id=8),
+    center_x: must_rat("896"),
+    center_y: must_rat("90"),
+    zoom: huge_zoom,
+    haze_strength_override: None,
+  }
+  match planner.commit_frame(s_bad, sky) {
+    Err(NonFiniteInput(_)) => ()
+    _ => abort("expected NonFiniteInput on 1e400 zoom")
+  }
+  assert_eq(planner.active_plan(), Some(p1))
+  assert_eq(dense_pool.live_sorted_indices(), before_indices)
+  assert_eq(dense_pool.post_fill_slot_spawns, before_spawns)
+
+  // Also test Audit R1 exact 2^64 zoom -> succeeds cleanly without wrapping to 0.0 OR fails cleanly without partial pool mutation!
+  let s_2_64 : ParallaxCameraSnapshot = {
+    frame: make_test_frame(2, 1),
+    viewport: make_test_viewport(320, 180, snap_id=8),
+    center_x: must_rat("896"),
+    center_y: must_rat("90"),
+    zoom: r2_64,
+    haze_strength_override: None,
+  }
+  match planner.commit_frame(s_2_64, sky) {
+    Ok(p_ok) => assert_eq(planner.active_plan(), Some(p_ok))
+    Err(_) => {
+      // If refused by f32 range, active_plan AND dense_pool MUST both stay unchanged!
+      assert_eq(planner.active_plan(), Some(p1))
+      assert_eq(dense_pool.live_sorted_indices(), before_indices)
+      assert_eq(dense_pool.post_fill_slot_spawns, before_spawns)
+    }
+  }
+
+  // P2D-R1-M02: Prior viewport snapshot_id = 7 refused after snapshot_id = 8; reusing snapshot_id = 8 accepted!
+  let s_stale_vp : ParallaxCameraSnapshot = {
+    frame: make_test_frame(3, 1),
+    viewport: make_test_viewport(320, 180, snap_id=7),
+    center_x: must_rat("160"),
+    center_y: must_rat("90"),
+    zoom: Rational::one(),
+    haze_strength_override: None,
+  }
+  match planner.commit_frame(s_stale_vp, sky) {
+    Err(StaleViewportSnapshot(expected_min=8, actual=7)) => ()
+    _ => abort("expected StaleViewportSnapshot refusal for 7 after 8")
+  }
+  let s_same_vp : ParallaxCameraSnapshot = {
+    frame: make_test_frame(3, 1),
+    viewport: make_test_viewport(320, 180, snap_id=8),
+    center_x: must_rat("180"),
+    center_y: must_rat("90"),
+    zoom: Rational::one(),
+    haze_strength_override: None,
+  }
+  match planner.commit_frame(s_same_vp, sky) {
+    Ok(_) => ()
+    Err(_) => abort("reusing current viewport snapshot_id 8 must succeed")
+  }
+
+  // P2D-R1-H05: Pool memory strictly bounded across 4,096 consecutive reconciliations!
+  let long_pool = match ChunkPoolState::new("long-travel", 10) {
+    Ok(p) => p
+    Err(_) => abort("long pool")
+  }
+  let strip_mode : ParallaxMode = StripChunks(
+    strip_w=384,
+    chunk_w=64,
+    ahead=2,
+    repeat_y=false,
+    period_y=64,
+  )
+  let mut step = 0
+  while step < 4096 {
+    let _ = match reconcile_chunk_window(long_pool, step, step + 9, strip_mode) {
+      Ok(d) => d
+      Err(_) => abort("reconcile step failed")
+    }
+    step += 1
+  }
+  assert_eq(long_pool.live_slot_count(), 10)
+  assert_eq(long_pool.live_sprite_count(), 10)
+  assert_true(long_pool.retained_map_entries() <= 4 * long_pool.max_capacity)
+
+  // P2D-R1-M01: Signed depth extremes INT_MIN vs INT_MAX sort back-to-front in BOTH input orders!
+  let int_min = -2147483648
+  let int_max = 2147483647
+  let l_back = make_layer("back", Background, int_min, int_min, "0.2", "0.2", Anchored)
+  let l_front = make_layer("front", Background, int_max, int_max, "0.5", "0.5", Anchored)
+  let pl_order_a = match ParallaxPlanner::new(profile, [l_back, l_front]) {
+    Ok(p) => p
+    Err(_) => abort("order a")
+  }
+  let pl_order_b = match ParallaxPlanner::new(profile, [l_front, l_back]) {
+    Ok(p) => p
+    Err(_) => abort("order b")
+  }
+  assert_eq(pl_order_a.layers[0].layer_id, "back")
+  assert_eq(pl_order_a.layers[1].layer_id, "front")
+  assert_eq(pl_order_b.layers[0].layer_id, "back")
+  assert_eq(pl_order_b.layers[1].layer_id, "front")
+
+  // P2D-R1-M05: Atlas crop offset & tex height flow directly into planner draw UVs & UBO!
+  let atlas_haze : LayerHazeConfig = {
+    mode: ScreenRow,
+    amount: 0.80,
+    mist: 0.20,
+    strength: 1.0,
+    art_top: 10,
+    art_bottom: 30,
+    art_height: 40,
+    atlas_offset_y: 40,
+    atlas_tex_height: 160,
+    has_visible_art: true,
+  }
+  let atlas_layer : ParallaxLayerConfig = {
+    layer_id: "atlas-sprite",
+    asset_id: "atlas-160",
+    asset_sha256: test_sha_hex,
+    plane: Background,
+    z_order: -5,
+    authored_ordinal: 0,
+    scroll_x: Rational::zero(),
+    scroll_y: Rational::zero(),
+    art_scale: 1,
+    art_width: 320,
+    art_height: 40,
+    vertical_offset_px: must_rat("120"),
+    mode: Anchored,
+    haze: atlas_haze,
+    bypass_haze: false,
+  }
+  let atlas_planner = match ParallaxPlanner::new(profile, [atlas_layer]) {
+    Ok(p) => p
+    Err(_) => abort("atlas planner")
+  }
+  let atlas_plan = match atlas_planner.commit_frame(s1, sky) {
+    Ok(p) => p
+    Err(_) => abort("atlas commit")
+  }
+  assert_eq(atlas_plan.draws.length(), 1)
+  let ad = atlas_plan.draws[0]
+  assert_true(abs_f(ad.uv_offset_y.to_double() - 0.25) < 1.0e-6)
+  assert_true(abs_f(ad.uv_scale_y.to_double() - 0.25) < 1.0e-6)
+  assert_true(abs_f(ad.viewport_local_y.to_double() - 120.0) < 1.0e-6)
+  assert_true(abs_f(ad.draw_height.to_double() - 40.0) < 1.0e-6)
+  assert_eq(ad.atlas_offset_y, 40)
+  assert_eq(ad.atlas_tex_height, 160)
 }

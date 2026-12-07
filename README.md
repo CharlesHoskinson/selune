@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  Latest release: <a href="https://github.com/CharlesHoskinson/selune/releases/tag/v0.4.0">v0.4.0</a>, with <a href="#silverfire">Silverfire</a>
+  Latest release: <a href="https://github.com/CharlesHoskinson/selune/releases/tag/v0.6.0">v0.6.0</a> (<a href="docs/SELUNE-V060-RELEASE-NOTES.md">Starlight Depth</a>), with Jenevelle v5 PBR, 2D Parallax, and <a href="#silverfire">Silverfire</a>
 </p>
 
 <p align="center">
@@ -830,7 +830,7 @@ The commands `./bin/selune ramdisk` and `./bin/selune context` are aliases of `.
   <img src="design/art/jenevelle/01-jenevelle-hero-emblem.png" alt="Jenevelle emblem: a braided silver circlet around a night orchid crescent" width="360">
 </p>
 
-Component guide: [libs/jenevelle/README.md](libs/jenevelle/README.md) · Specs: [openspec/changes/selune-web/](openspec/changes/selune-web/) and [openspec/changes/selune-web-v2/](openspec/changes/selune-web-v2/) · Ledgers: [obligations.mars](libs/jenevelle/obligations.mars) and [obligations_v2.mars](libs/jenevelle/obligations_v2.mars)
+Component guide: [libs/jenevelle/README.md](libs/jenevelle/README.md) · 2D Parallax guide: [docs/JENEVELLE-PARALLAX-2D-GUIDE.md](docs/JENEVELLE-PARALLAX-2D-GUIDE.md) · Specs: [openspec/changes/selune-web/](openspec/changes/selune-web/), [openspec/changes/selune-web-v2/](openspec/changes/selune-web-v2/), and [openspec/changes/jenevelle-parallax-2d/](openspec/changes/jenevelle-parallax-2d/) · Ledgers: [obligations.mars](libs/jenevelle/obligations.mars), [obligations_v2.mars](libs/jenevelle/obligations_v2.mars), and [obligations_parallax.mars](openspec/changes/jenevelle-parallax-2d/obligations_parallax.mars)
 
 The game, the orrery and the documentation pages all talk to the browser. When each application writes its own `extern "js"` bindings, each copy has its own escaping, its own handle lifetimes and its own CSP rules. Jenevelle is one MoonBit web runtime for all of them, with no dependency outside the repository. Its public interface is byte-identical on `native`, `js` and `wasm-gc`, so the same application code runs headless under `moon test` and live in the browser. Jenevelle reimplements the core patterns of [Effect UI](https://github.com/Effect-TS/ui) (`Effect-TS/ui`, MIT license) in MoonBit, with attribution.
 
@@ -839,6 +839,10 @@ The bindings come from `idl/jenevelle.webidl`, a curated WebIDL subset. A WebIDL
 The runtime follows the Elm Architecture. A keyed virtual DOM reconciles children with a longest increasing subsequence, so it moves only the nodes outside that subsequence. When a list of 1,000 keyed items shifts by one place, the reconciler makes one move. In live Chromium the same shift of 500 items calls `insertBefore` once. The server renderer and the hydrator adopt the server's nodes in place. The router normalizes dot segments, default ports and trailing slashes. The type `ReplayLog` keeps messages in a ring buffer with constant-time eviction, and `TestHarness` and the opt-in `McpDevtoolsBridge` replay and inspect a session. The `kit/` package adds headless, keyboard-accessible state machines with WAI-ARIA attributes for dialogs, popovers, menus, tabs, toasts, forms, virtual lists and focus traps.
 
 The second version adds a direct Wasm-GC bridge and offline data. The package `app_fast` uses the `wasm:js-string` builtins and `app_baseline` uses chunked UTF-16, under one ABI. The glue module checks `ABI_VERSION = 2` before any DOM access and compresses to 8,876 bytes with Brotli, under its 16 KiB cap. Over 30 cold loads, streaming instantiation starts in 83.6 percent of the buffered time at the median. The traits `HttpPort`, `WebSocketPort` and `SsePort` give typed networking with cancellation, bounded retries and queues, and `Last-Event-ID` resume, and each port has a deterministic mock for tests. The type `QueryCache` is a pure reducer with single-flight deduplication, stale-while-revalidate, tag and prefix invalidation, and rollback of optimistic updates. The IndexedDB port runs every dependent step inside the native `onsuccess` callback, so no foreign `await` falls inside an `IDBTransaction`. An 8 MiB `Blob` and an 8 MiB `Uint8Array` survive an offline page reload with equal SHA-256 digests.
+
+Version 5 adds a dual-backend PBR stack (`v5_material`, `v5_shader`, `v5_lighting`, `v5_ibl`, `v5_postfx`, `v5_lookdev`, `v5_webgpu_hw`, `v5_render`, `v5_browser`, and `v5_proofs`). It also adds a 2D parallax and atmospheric perspective subsystem (`v5_parallax` and `v5_parallax_proofs`). The 2D planner stores coordinates in exact `BigInt`-backed rationals so scrolling stays drift-free past `2^53`. It supports independent axis scroll, foreground planes, continuous X and Y tiling, bounded `O(old + new)` chunk recycling, sparse props, and center-pivot zoom.
+
+Atmospheric haze blends distant layers toward a 1px linear RGB sky LUT with alpha bounds, atlas `ScreenRow` lookup, and gameplay bypass. Layer shaders stay linear under WGSL and GLSL ES 3.00 and encode to sRGB once in a dedicated display pass. Strict-CSP apps load `parallax-2d-bridge.mjs` and `parallax-2d-renderer.mjs` strictly after feature activation via the deferred manifests. See [docs/JENEVELLE-PARALLAX-2D-GUIDE.md](docs/JENEVELLE-PARALLAX-2D-GUIDE.md) for usage and bindings.
 
 Median times from the release build on Node.js:
 
@@ -1393,11 +1397,19 @@ The browser suites run under a strict CSP with no `eval`, no inline script and n
 | Firefox on macOS | passed | passed |
 | Safari (WebKit) on macOS | passed | passed |
 
+For Jenevelle 2D Parallax (`SWBP-001`–`SWBP-046`), `moon prove` proved all 24 goals of `libs/jenevelle/v5_parallax_proofs` under both preludes with zero axioms or `sorry`. The L1 Quint model (`spec/jenevelle_parallax/chunk_zoom_lifecycle/`) passed all five invariants and reached all five witnesses, including overlapping return. It isolated all five single-fault mutants on the exact diagonal and passed three behavioral negative controls. Both `app_fast` (`3,741` B) and `app_baseline` (`3,740` B) passed `loader-budget.mjs --with-browser` with zero parallax fetches on default 3D boot.
+
+Live strict-CSP Chromium runs verified WebGL2 `RGBA16F` linear-FBO compositing with single sRGB transfer and planner-driven atlas `ScreenRow` parity. Those runs also verified persistent-planner `/app_fast` and `/app_baseline` routes and byte-bound sealed receipt admission. On headless WSL2 Chromium, the WGSL WebGPU pipeline ran on Dawn SwiftShader and classified honestly as `software_webgpu`. Hardware WebGPU (`SWBP-045`) stays `unknown` pending a native-GPU run.
+
 ```bash
 cd libs/jenevelle
 moon prove --frozen --deny-warn proofs
 MOON_PROVE_PRELUDE_OVERRIDE="$HOME/.moon/lib/prelude_proof_machine_int" moon prove --frozen --deny-warn proofs
-for t in native js wasm-gc; do moon test --frozen --deny-warn --target "$t"; done
+moon prove --frozen --deny-warn v5_parallax_proofs
+MOON_PROVE_PRELUDE_OVERRIDE="$HOME/.moon/lib/prelude_proof_machine_int" moon prove --frozen --deny-warn v5_parallax_proofs
+for t in native js wasm-gc; do moon test --frozen --deny-warn --target "$t" v5_parallax_proofs v5_parallax; done
+cd ../..
+bash tools/jenevelle-v5-qa/parallax/run_acceptance_sweep.sh
 ```
 
 ### MARS compiler

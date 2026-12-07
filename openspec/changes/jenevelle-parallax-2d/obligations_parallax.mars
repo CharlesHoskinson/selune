@@ -590,19 +590,19 @@ requirement ChunkZoomLifecycleAll "Chunk and zoom lifecycle aggregate conjunctio
 end
 
 quint ChunkZoomLifecycle:
-  file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/chunk_zoom_lifecycle.qnt" sha256 "285079bef6d75114c41338ad80e89f64a56642b0d5bff736bf4d435327bacda3"
+  file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/chunk_zoom_lifecycle.qnt" sha256 "b50a75dc047e8e1b1978b69e015e28aa9b99d196d909294d2b82bc76170a0f13"
   main chunk_zoom_lifecycle
   version "0.35.0"
   checks inv_inclusive_window, inv_bounded_live_window, inv_bidirectional_live_set, inv_return_lifetime_balance, inv_zoom_adjusted_coverage, inv_all
-  ir "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/chunk_zoom_lifecycle.ir.json" sha256 "77baa9dbdb8902d1c9aaa48db3a08f4ca404128ff4633ddeafe895506ec75d63"
+  ir "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/chunk_zoom_lifecycle.ir.json" sha256 "c73d6019a429e4cf18d91df29ba7a9e3eb38699098a808dfd404f82a41f4c2c8"
   witness wit_chunk_zoom_lifecycle
   mode simulation
   bounds { max-steps = 12, max-samples = 2000, seed = 556360983 }
-  mutant "Drop inclusive last chunk slot" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/drop_inclusive_last.qnt" sha256 "c007a8ca1cb07ba8f9c561b3f943b3b26d1bb22ab433d04b15432e3d68832c51" expect violates inv_inclusive_window, inv_all
-  mutant "Allocate traversed intervening indices on disjoint jump" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/allocate_traversed_jump.qnt" sha256 "fdc4c6133cffc57866a319c8945061fb09ab015e489838a2fdc994445a0e35ab" expect violates inv_bounded_live_window, inv_all
-  mutant "Skip releasing exiting slot on reversal" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/skip_exit_on_reversal.qnt" sha256 "e563b8fa14b5ca6f7fbed3eedeb524b78811599ef2813035b42584ded6c2379c" expect violates inv_bidirectional_live_set, inv_all
-  mutant "Retain outbound allocation identity on completed return" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/retain_outbound_on_return.qnt" sha256 "df19a3bbba45beb8779348300673c106356b1d3f87bc369c514682a572560591" expect violates inv_return_lifetime_balance, inv_all
-  mutant "Keep unzoomed viewport extent on zoom out" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/keep_unzoomed_extent.qnt" sha256 "6443b78502aee296c6af8396b848c54aeff9a0763ba1c33e66dd8833fbb20a01" expect violates inv_zoom_adjusted_coverage, inv_all
+  mutant "Drop inclusive last chunk slot" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/drop_inclusive_last.qnt" sha256 "4e1147020e57b07a64cf34eeab538f5fbcb854651dae3b17dee863d5de46edce" expect violates inv_inclusive_window, inv_all
+  mutant "Allocate traversed intervening indices on disjoint jump" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/allocate_traversed_jump.qnt" sha256 "5b2fbf3e7487ad9ebe1074a8ad8717017a85de348df011f3e9e9650a11057830" expect violates inv_bounded_live_window, inv_all
+  mutant "Skip releasing exiting slot on reversal" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/skip_exit_on_reversal.qnt" sha256 "b03b39c69a4f17a478b017383f0918412a62ebb8172819eacd96e93ce473fa71" expect violates inv_bidirectional_live_set, inv_all
+  mutant "Retain outbound allocation identity on completed return" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/retain_outbound_on_return.qnt" sha256 "1d28492748ace7b8552198607f395eb16cf53ab6621f11d92d123ee945bc2cd8" expect violates inv_return_lifetime_balance, inv_all
+  mutant "Keep unzoomed viewport extent on zoom out" file "../../../spec/jenevelle_parallax/chunk_zoom_lifecycle/mutants/keep_unzoomed_extent.qnt" sha256 "04bed5ad255b009aa85c68462419d61ea4a55896ed17cd765cf012a764f968d2" expect violates inv_zoom_adjusted_coverage, inv_all
   models inv_inclusive_window SWBP_016_Model
   models inv_bounded_live_window SWBP_017_Model
   models inv_bidirectional_live_set SWBP_018_Model

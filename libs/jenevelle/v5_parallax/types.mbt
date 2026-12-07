@@ -133,6 +133,7 @@ pub(all) struct LayerHazeConfig {
   art_bottom : Int
   art_height : Int
   atlas_offset_y : Int
+  atlas_tex_height : Int
   has_visible_art : Bool
 }
 
@@ -147,6 +148,7 @@ pub fn LayerHazeConfig::disabled(art_height? : Int = 1) -> LayerHazeConfig {
     art_bottom: art_height,
     art_height,
     atlas_offset_y: 0,
+    atlas_tex_height: art_height,
     has_visible_art: true,
   }
 }
@@ -286,6 +288,7 @@ pub(all) struct ParallaxDrawRecord {
   art_bottom : Int
   art_height : Int
   atlas_offset_y : Int
+  atlas_tex_height : Int
   chunk_idx : Int?
   sparse_variant : Int?
   layer_ubo_bytes : Bytes
@@ -320,6 +323,10 @@ pub(all) struct EmittedParallaxShaders {
   fragment_source : String
   vertex_sha256 : String
   fragment_sha256 : String
+  display_vertex_source : String
+  display_fragment_source : String
+  display_vertex_sha256 : String
+  display_fragment_sha256 : String
 }
 
 ///|
@@ -357,6 +364,7 @@ pub(all) enum ParallaxError {
   CapacityExceeded(layer_id~ : String, needed~ : Int, capacity~ : Int)
   StaleFrameRevision(expected_min~ : Int32, actual~ : Int32)
   StaleRendererGeneration(expected_min~ : Int32, actual~ : Int32)
+  StaleViewportSnapshot(expected_min~ : Int32, actual~ : Int32)
   InvalidFrameInput(String)
   InvalidHazeParameter(layer_id~ : String, field~ : String, reason~ : String)
   EmptySkyImage(reason~ : String)
@@ -381,6 +389,7 @@ pub fn ParallaxError::code(self : ParallaxError) -> String {
     CapacityExceeded(_) => "CAPACITY_EXCEEDED"
     StaleFrameRevision(_) => "STALE_FRAME_REVISION"
     StaleRendererGeneration(_) => "STALE_RENDERER_GENERATION"
+    StaleViewportSnapshot(_) => "STALE_VIEWPORT_SNAPSHOT"
     InvalidFrameInput(_) => "INVALID_FRAME_INPUT"
     InvalidHazeParameter(_) => "INVALID_HAZE_PARAMETER"
     EmptySkyImage(_) => "EMPTY_SKY_IMAGE"

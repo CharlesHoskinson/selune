@@ -227,6 +227,20 @@ pub fn validate_layer_haze_config(
       InvalidDimension(layer_id~, field="art_height", value=cfg.art_height),
     )
   }
+  let tex_h = if cfg.atlas_tex_height > 0 {
+    cfg.atlas_tex_height
+  } else {
+    cfg.art_height
+  }
+  if cfg.atlas_offset_y < 0 || cfg.atlas_offset_y + cfg.art_height > tex_h {
+    return Err(
+      InvalidHazeParameter(
+        layer_id~,
+        field="atlas_offset_y",
+        reason="atlas crop [atlas_offset_y, atlas_offset_y + art_height] must fit inside atlas_tex_height",
+      ),
+    )
+  }
   if cfg.has_visible_art && cfg.mode != Disabled {
     if cfg.art_top < 0 ||
       cfg.art_bottom <= cfg.art_top ||

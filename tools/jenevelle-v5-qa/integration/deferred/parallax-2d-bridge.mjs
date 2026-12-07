@@ -96,6 +96,9 @@ function _M0TP39hoskinson9jenevelle12v5__parallax23ParallaxViewportProfile(param
   this.gameplay_ahead = param3;
   this.gameplay_repeat_spares = param4;
 }
+function _M0TPC13ref3RefGiE(param0) {
+  this.val = param0;
+}
 function _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput(param0) {
   this._0 = param0;
 }
@@ -158,37 +161,42 @@ function _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError23StaleRenderer
   this._1 = param1;
 }
 _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError23StaleRendererGeneration.prototype.$tag = 11;
+function _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError21StaleViewportSnapshot(param0, param1) {
+  this._0 = param0;
+  this._1 = param1;
+}
+_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError21StaleViewportSnapshot.prototype.$tag = 12;
 function _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError17InvalidFrameInput(param0) {
   this._0 = param0;
 }
-_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError17InvalidFrameInput.prototype.$tag = 12;
+_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError17InvalidFrameInput.prototype.$tag = 13;
 function _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20InvalidHazeParameter(param0, param1, param2) {
   this._0 = param0;
   this._1 = param1;
   this._2 = param2;
 }
-_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20InvalidHazeParameter.prototype.$tag = 13;
+_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20InvalidHazeParameter.prototype.$tag = 14;
 function _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError13EmptySkyImage(param0) {
   this._0 = param0;
 }
-_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError13EmptySkyImage.prototype.$tag = 14;
+_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError13EmptySkyImage.prototype.$tag = 15;
 function _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16DuplicateLayerId(param0) {
   this._0 = param0;
 }
-_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16DuplicateLayerId.prototype.$tag = 15;
+_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16DuplicateLayerId.prototype.$tag = 16;
 function _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError23StagingAllocationFailed(param0, param1) {
   this._0 = param0;
   this._1 = param1;
 }
-_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError23StagingAllocationFailed.prototype.$tag = 16;
+_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError23StagingAllocationFailed.prototype.$tag = 17;
 function _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation(param0) {
   this._0 = param0;
 }
-_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation.prototype.$tag = 17;
+_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation.prototype.$tag = 18;
 function _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20EvidenceGateRejected(param0) {
   this._0 = param0;
 }
-_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20EvidenceGateRejected.prototype.$tag = 18;
+_M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20EvidenceGateRejected.prototype.$tag = 19;
 function _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
   this._0 = param0;
 }
@@ -210,6 +218,11 @@ function _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax22EmittedParallaxSh
   this._0 = param0;
 }
 _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax22EmittedParallaxShadersRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok.prototype.$tag = 1;
+function _M0TPB9ArrayViewGUiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerEE(param0, param1, param2) {
+  this.buf = param0;
+  this.start = param1;
+  this.end = param2;
+}
 function _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
   this._0 = param0;
 }
@@ -218,31 +231,7 @@ function _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskin
   this._0 = param0;
 }
 _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok.prototype.$tag = 1;
-function _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
-  this._0 = param0;
-}
-_M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err.prototype.$tag = 0;
-function _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(param0) {
-  this._0 = param0;
-}
-_M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok.prototype.$tag = 1;
-function _M0DTPB6ResultGURPC16bigint6BigIntRPC16bigint6BigIntERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
-  this._0 = param0;
-}
-_M0DTPB6ResultGURPC16bigint6BigIntRPC16bigint6BigIntERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err.prototype.$tag = 0;
-function _M0DTPB6ResultGURPC16bigint6BigIntRPC16bigint6BigIntERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(param0) {
-  this._0 = param0;
-}
-_M0DTPB6ResultGURPC16bigint6BigIntRPC16bigint6BigIntERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok.prototype.$tag = 1;
-function _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
-  this._0 = param0;
-}
-_M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err.prototype.$tag = 0;
-function _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(param0) {
-  this._0 = param0;
-}
-_M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok.prototype.$tag = 1;
-function _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(param0, param1, param2, param3, param4, param5, param6, param7, param8) {
+function _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9) {
   this.mode = param0;
   this.amount = param1;
   this.mist = param2;
@@ -251,7 +240,8 @@ function _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(param0, param
   this.art_bottom = param5;
   this.art_height = param6;
   this.atlas_offset_y = param7;
-  this.has_visible_art = param8;
+  this.atlas_tex_height = param8;
+  this.has_visible_art = param9;
 }
 function _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode8Anchored() {}
 _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode8Anchored.prototype.$tag = 0;
@@ -281,6 +271,38 @@ function _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode12SparseChunks(p
   this._5 = param5;
 }
 _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode12SparseChunks.prototype.$tag = 3;
+function _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err.prototype.$tag = 0;
+function _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok.prototype.$tag = 1;
+function _M0DTPB6ResultGURPC16bigint6BigIntRPC16bigint6BigIntERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGURPC16bigint6BigIntRPC16bigint6BigIntERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err.prototype.$tag = 0;
+function _M0DTPB6ResultGURPC16bigint6BigIntRPC16bigint6BigIntERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGURPC16bigint6BigIntRPC16bigint6BigIntERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok.prototype.$tag = 1;
+function _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err.prototype.$tag = 0;
+function _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok.prototype.$tag = 1;
+function _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err.prototype.$tag = 0;
+function _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok.prototype.$tag = 1;
 function _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax9SkyRowLutRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
   this._0 = param0;
 }
@@ -320,14 +342,6 @@ function _M0TP39hoskinson9jenevelle10v5__render14RationalSample(param0, param1) 
   this.num = param0;
   this.den = param1;
 }
-function _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
-  this._0 = param0;
-}
-_M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err.prototype.$tag = 0;
-function _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(param0) {
-  this._0 = param0;
-}
-_M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok.prototype.$tag = 1;
 function _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__render21BackendExecutionClassRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
   this._0 = param0;
 }
@@ -423,6 +437,15 @@ function _M0TPB3MapGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(para
   this.head = param5;
   this.tail = param6;
 }
+function _M0TPB3MapGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(param0, param1, param2, param3, param4, param5, param6) {
+  this.entries = param0;
+  this.size = param1;
+  this.capacity = param2;
+  this.capacity_mask = param3;
+  this.grow_at = param4;
+  this.head = param5;
+  this.tail = param6;
+}
 function _M0TPB5EntryGiiE(param0, param1, param2, param3, param4, param5) {
   this.prev = param0;
   this.next = param1;
@@ -448,6 +471,14 @@ function _M0TPB5EntryGsbE(param0, param1, param2, param3, param4, param5) {
   this.value = param5;
 }
 function _M0TPB5EntryGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(param0, param1, param2, param3, param4, param5) {
+  this.prev = param0;
+  this.next = param1;
+  this.psl = param2;
+  this.hash = param3;
+  this.key = param4;
+  this.value = param5;
+}
+function _M0TPB5EntryGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(param0, param1, param2, param3, param4, param5) {
   this.prev = param0;
   this.next = param1;
   this.psl = param2;
@@ -1339,7 +1370,7 @@ function _M0DTPB6ResultGzRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2O
   this._0 = param0;
 }
 _M0DTPB6ResultGzRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok.prototype.$tag = 1;
-function _M0TP39hoskinson9jenevelle12v5__parallax22EmittedParallaxShaders(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12) {
+function _M0TP39hoskinson9jenevelle12v5__parallax22EmittedParallaxShaders(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16) {
   this.backend = param0;
   this.abi_descriptor_sha256 = param1;
   this.frame_ubo_bytes = param2;
@@ -1353,6 +1384,10 @@ function _M0TP39hoskinson9jenevelle12v5__parallax22EmittedParallaxShaders(param0
   this.fragment_source = param10;
   this.vertex_sha256 = param11;
   this.fragment_sha256 = param12;
+  this.display_vertex_source = param13;
+  this.display_fragment_source = param14;
+  this.display_vertex_sha256 = param15;
+  this.display_fragment_sha256 = param16;
 }
 function _M0TP39hoskinson9jenevelle12v5__parallax8Rational(param0, param1) {
   this.num = param0;
@@ -1392,14 +1427,14 @@ function _M0TP39hoskinson9jenevelle12v5__parallax14ChunkPoolState(param0, param1
   this.initial_filled = param6;
   this.initial_indices = param7;
   this.initial_slot_ids = param8;
-  this.post_fill_slot_spawns = param9;
-  this.post_fill_slot_frees = param10;
-  this.post_fill_sprite_spawns = param11;
-  this.post_fill_sprite_frees = param12;
-  this.total_slot_allocations = param13;
-  this.total_sprite_allocations = param14;
-  this.slot_free_counts = param15;
-  this.sprite_free_counts = param16;
+  this.outbound_live_slot_ids = param9;
+  this.post_fill_slot_spawns = param10;
+  this.post_fill_slot_frees = param11;
+  this.post_fill_sprite_spawns = param12;
+  this.post_fill_sprite_frees = param13;
+  this.total_slot_allocations = param14;
+  this.total_sprite_allocations = param15;
+  this.double_free_violations = param16;
   this.rolled_back_stagings = param17;
   this.staging_fault_after = param18;
 }
@@ -1439,13 +1474,14 @@ function _M0TPB5ArrayGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig
   this.buf = param0;
   this.len = param1;
 }
-function _M0TP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner(param0, param1, param2, param3, param4, param5) {
+function _M0TP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner(param0, param1, param2, param3, param4, param5, param6) {
   this.profile = param0;
   this.layers = param1;
   this.chunk_pools = param2;
   this.last_scene_ticket = param3;
   this.last_renderer_generation = param4;
-  this.active_plan = param5;
+  this.last_viewport_snapshot_id = param5;
+  this.active_plan = param6;
 }
 function _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(param0) {
   this._0 = param0;
@@ -1509,9 +1545,6 @@ function _M0DTPB6ResultGURPC16bigint6BigIntiiERP39hoskinson9jenevelle12v5__paral
   this._0 = param0;
 }
 _M0DTPB6ResultGURPC16bigint6BigIntiiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok.prototype.$tag = 1;
-function $f64_convert_i64(a) {
-  return Number(BigInt.asIntN(64, a));
-}
 function _M0TPB5ArrayGRP39hoskinson9jenevelle12v5__parallax22ParallaxLayerPlacementE(param0, param1) {
   this.buf = param0;
   this.len = param1;
@@ -1553,7 +1586,7 @@ function _M0TPB5ArrayGRP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecordE
   this.buf = param0;
   this.len = param1;
 }
-function _M0TP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecord(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20, param21, param22, param23, param24, param25, param26, param27) {
+function _M0TP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecord(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20, param21, param22, param23, param24, param25, param26, param27, param28) {
   this.layer_id = param0;
   this.asset_id = param1;
   this.asset_sha256 = param2;
@@ -1579,9 +1612,10 @@ function _M0TP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecord(param0, pa
   this.art_bottom = param22;
   this.art_height = param23;
   this.atlas_offset_y = param24;
-  this.chunk_idx = param25;
-  this.sparse_variant = param26;
-  this.layer_ubo_bytes = param27;
+  this.atlas_tex_height = param25;
+  this.chunk_idx = param26;
+  this.sparse_variant = param27;
+  this.layer_ubo_bytes = param28;
 }
 function _M0TP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlan(param0, param1, param2, param3, param4, param5) {
   this.schema_version = param0;
@@ -1590,6 +1624,12 @@ function _M0TP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlan(param0, par
   this.placements = param3;
   this.draws = param4;
   this.plan_digest_sha256 = param5;
+}
+function _M0TP39hoskinson9jenevelle10v5__render25VerifiedReceiptAttachment(param0, param1, param2, param3) {
+  this.request = param0;
+  this.observed_requirement_id = param1;
+  this.expected_receipt_path = param2;
+  this.rehashed_receipt_sha256 = param3;
 }
 function _M0TPB5ArrayGRP39hoskinson9jenevelle10v5__postfx10LinearRgbaE(param0, param1) {
   this.buf = param0;
@@ -1646,7 +1686,6 @@ function _M0TP39hoskinson9jenevelle10v5__render10FrameInput(param0, param1, para
 }
 function _M0DTPC16option6OptionGdE4None() {}
 _M0DTPC16option6OptionGdE4None.prototype.$tag = 0;
-var _M0DTPC16option6OptionGdE4None__ = new _M0DTPC16option6OptionGdE4None();
 function _M0DTPC16option6OptionGdE4Some(param0) {
   this._0 = param0;
 }
@@ -1684,49 +1723,50 @@ var _M0FPC15float10min__value = $f32_reinterpret_i32(-8388609);
 var _M0FPC15float10max__value = $f32_reinterpret_i32(2139095039);
 var _M0FPC16double8infinity = $i64_reinterpret_f64(9218868437227405312n);
 var _M0FPC16double13neg__infinity = $i64_reinterpret_f64(18442240474082181120n);
-var _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checkedN5tupleS1270 = { _0: false, _1: 0, _2: 0 };
-var _M0FP39hoskinson9jenevelle20v5__parallax__proofs30max__window__capacity__checkedN5tupleS1325 = { _0: false, _1: 0 };
-var _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checkedN5tupleS1342 = { _0: false, _1: 0 };
-var _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checkedN5tupleS1343 = { _0: false, _1: 0 };
-var _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offsetN5tupleS1359 = { _0: false, _1: 0 };
-var _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offsetN5tupleS1360 = { _0: false, _1: 0 };
-var _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offsetN5tupleS1361 = { _0: false, _1: 0 };
-var _M0MP39hoskinson9jenevelle10v5__postfx10LinearRgba5blackN6recordS1438 = new _M0TP39hoskinson9jenevelle10v5__postfx10LinearRgba(0, 0, 0, 1);
+var _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checkedN5tupleS1382 = { _0: false, _1: 0, _2: 0 };
+var _M0FP39hoskinson9jenevelle20v5__parallax__proofs30max__window__capacity__checkedN5tupleS1437 = { _0: false, _1: 0 };
+var _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checkedN5tupleS1454 = { _0: false, _1: 0 };
+var _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checkedN5tupleS1455 = { _0: false, _1: 0 };
+var _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offsetN5tupleS1471 = { _0: false, _1: 0 };
+var _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offsetN5tupleS1472 = { _0: false, _1: 0 };
+var _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offsetN5tupleS1473 = { _0: false, _1: 0 };
+var _M0MP39hoskinson9jenevelle10v5__postfx10LinearRgba5blackN6recordS1550 = new _M0TP39hoskinson9jenevelle10v5__postfx10LinearRgba(0, 0, 0, 1);
 var _M0FP39hoskinson9jenevelle3idb9sha256__k = [1116352408, 1899447441, -1245643825, -373957723, 961987163, 1508970993, -1841331548, -1424204075, -670586216, 310598401, 607225278, 1426881987, 1925078388, -2132889090, -1680079193, -1046744716, -459576895, -272742522, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, -1740746414, -1473132947, -1341970488, -1084653625, -958395405, -710438585, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, -2117940946, -1838011259, -1564481375, -1474664885, -1035236496, -949202525, -778901479, -694614492, -200395387, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, -2067236844, -1933114872, -1866530822, -1538233109, -1090935817, -965641998];
 var _M0FP39hoskinson9jenevelle3idb19sha256__hex__digits = new _M0TPB5ArrayGsE(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"], 16);
-var _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limitsN6constrS1530 = 16;
-var _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limitsN6constrS1531 = 16;
-var _M0FP39hoskinson9jenevelle10v5__shader31portable__webgl2__stage__limitsN6constrS1532 = 16;
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1533 = new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError21InvalidObservedLimits("null_reason must explain unavailable cross-API fields");
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1534 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1533);
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1535 = new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError21InvalidObservedLimits("WebGPU receipt must keep gl_max_texture_image_units null");
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1536 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1535);
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1537 = new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError21InvalidObservedLimits("WebGPU receipt requires both maxSampledTexturesPerShaderStage and maxSamplersPerShaderStage");
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1538 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1537);
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN5tupleS1539 = { _0: 16, _1: 16 };
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1540 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE2Ok(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN5tupleS1539);
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1541 = new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError21InvalidObservedLimits("WebGL2 receipt must keep WebGPU stage limits null");
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1542 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1541);
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN5tupleS1543 = { _0: 16, _1: 16 };
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1544 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE2Ok(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN5tupleS1543);
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1545 = new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError21InvalidObservedLimits("WebGL2 receipt requires MAX_TEXTURE_IMAGE_UNITS");
-var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1546 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1545);
-var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1576 = 0;
-var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1577 = 1;
-var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1578 = 2;
-var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1579 = 3;
-var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1580 = 4;
-var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1581 = 5;
-var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1582 = 6;
-var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1583 = 7;
-var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1584 = 8;
-var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1585 = 9;
-var _M0MP39hoskinson9jenevelle12v5__parallax23ParallaxViewportProfile7defaultN6recordS1621 = new _M0TP39hoskinson9jenevelle12v5__parallax23ParallaxViewportProfile(4096, 16, 0, 2, 2);
+var _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limitsN6constrS1642 = 16;
+var _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limitsN6constrS1643 = 16;
+var _M0FP39hoskinson9jenevelle10v5__shader31portable__webgl2__stage__limitsN6constrS1644 = 16;
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1645 = new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError21InvalidObservedLimits("null_reason must explain unavailable cross-API fields");
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1646 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1645);
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1647 = new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError21InvalidObservedLimits("WebGPU receipt must keep gl_max_texture_image_units null");
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1648 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1647);
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1649 = new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError21InvalidObservedLimits("WebGPU receipt requires both maxSampledTexturesPerShaderStage and maxSamplersPerShaderStage");
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1650 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1649);
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN5tupleS1651 = { _0: 16, _1: 16 };
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1652 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE2Ok(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN5tupleS1651);
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1653 = new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError21InvalidObservedLimits("WebGL2 receipt must keep WebGPU stage limits null");
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1654 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1653);
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN5tupleS1655 = { _0: 16, _1: 16 };
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1656 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE2Ok(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN5tupleS1655);
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1657 = new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError21InvalidObservedLimits("WebGL2 receipt requires MAX_TEXTURE_IMAGE_UNITS");
+var _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1658 = new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(_M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1657);
+var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1688 = 0;
+var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1689 = 1;
+var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1690 = 2;
+var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1691 = 3;
+var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1692 = 4;
+var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1693 = 5;
+var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1694 = 6;
+var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1695 = 7;
+var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1696 = 8;
+var _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1697 = 9;
+var _M0MP39hoskinson9jenevelle12v5__parallax23ParallaxViewportProfile7defaultN6recordS1734 = new _M0TP39hoskinson9jenevelle12v5__parallax23ParallaxViewportProfile(4096, 16, 0, 2, 2);
 var _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-var _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checkedN5tupleS1307 = { _0: false, _1: 0, _2: 0 };
-var _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checkedN5tupleS1308 = { _0: false, _1: 0, _2: 0 };
-var _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checkedN5tupleS1291 = { _0: false, _1: 0, _2: 0, _3: 0 };
-var _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checkedN5tupleS1292 = { _0: false, _1: 0, _2: 0, _3: 0 };
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export17next__session__id = new _M0TPC13ref3RefGiE(1);
+var _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checkedN5tupleS1419 = { _0: false, _1: 0, _2: 0 };
+var _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checkedN5tupleS1420 = { _0: false, _1: 0, _2: 0 };
+var _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checkedN5tupleS1403 = { _0: false, _1: 0, _2: 0, _3: 0 };
+var _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checkedN5tupleS1404 = { _0: false, _1: 0, _2: 0, _3: 0 };
 (() => {
   _M0FP39hoskinson9jenevelle20v5__parallax__proofs39wit__euclidean__positive__and__negative();
   _M0FP39hoskinson9jenevelle20v5__parallax__proofs29drop__euclidean__zero__period();
@@ -1788,91 +1828,105 @@ var _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__chec
   _M0FP39hoskinson9jenevelle3idb13js__idb__boot();
 })();
 var _M0MPC16string10StringView4findN6constrS442 = 0;
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1660 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("ABI descriptor SHA-256 mismatch");
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1661 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1660);
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1662 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("parallax UBO byte layout mismatch");
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1663 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1662);
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1664 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("parallax UBO logical binding mismatch");
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1665 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1664);
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1666 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("fragment texture/sampler budget exceeded");
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1667 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1666);
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1668 = new _M0TPC16string10StringView("@group(1) @binding(0)", 0, 21);
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1669 = new _M0TPC16string10StringView("t_sky_lut", 0, 9);
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1670 = new _M0TPC16string10StringView("linear_to_srgb_ch", 0, 17);
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1671 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("WGSL parallax shader missing required ABI symbols");
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1672 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1671);
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1673 = new _M0TPC16string10StringView("#version 300 es", 0, 15);
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1674 = new _M0TPC16string10StringView("#version 300 es", 0, 15);
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1675 = new _M0TPC16string10StringView("u_sky_lut_tex", 0, 13);
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1676 = new _M0TPC16string10StringView("linear_to_srgb_ch", 0, 17);
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1677 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("GLSL ES 3.00 parallax shader missing required ABI symbols");
-var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1678 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1677);
-var _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1681 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("observed stage limits below portable v5 floor");
-var _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1682 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax22EmittedParallaxShadersRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1681);
-var _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1683 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("parallax fragment units exceed stage limits");
-var _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1684 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax22EmittedParallaxShadersRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1683);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1773 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("ABI descriptor SHA-256 mismatch");
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1774 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1773);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1775 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("parallax UBO byte layout mismatch");
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1776 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1775);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1777 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("parallax UBO logical binding mismatch");
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1778 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1777);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1779 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("fragment texture/sampler budget exceeded");
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1780 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1779);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1781 = new _M0TPC16string10StringView("linear_to_srgb_ch", 0, 17);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1782 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("layer fragment shader must not encode sRGB before alpha composition");
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1783 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1782);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1784 = new _M0TPC16string10StringView("@group(1) @binding(0)", 0, 21);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1785 = new _M0TPC16string10StringView("t_sky_lut", 0, 9);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1786 = new _M0TPC16string10StringView("linear_to_srgb_ch", 0, 17);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1787 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("WGSL parallax shader missing required ABI symbols");
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1788 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1787);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1789 = new _M0TPC16string10StringView("#version 300 es", 0, 15);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1790 = new _M0TPC16string10StringView("#version 300 es", 0, 15);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1791 = new _M0TPC16string10StringView("u_sky_lut_tex", 0, 13);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1792 = new _M0TPC16string10StringView("linear_to_srgb_ch", 0, 17);
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1793 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("GLSL ES 3.00 parallax shader missing required ABI symbols");
+var _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1794 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1793);
+var _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1797 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("observed stage limits below portable v5 floor");
+var _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1798 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax22EmittedParallaxShadersRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1797);
+var _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1799 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18ShaderAbiViolation("parallax fragment units exceed stage limits");
+var _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1800 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax22EmittedParallaxShadersRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1799);
+var _M0FPB4seed = _M0FPB12random__seed();
+const _bind = [];
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export16active__sessions = _M0MPB3Map3MapGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(new _M0TPB9ArrayViewGUiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerEE(_bind, 0, 0), undefined);
 var _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero = _M0MPC16bigint6BigInt9from__int(0);
 var _M0FP39hoskinson9jenevelle12v5__parallax7bi__one = _M0MPC16bigint6BigInt9from__int(1);
-var _M0FP39hoskinson9jenevelle12v5__parallax19rational__normalizeN6constrS1825 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError15InvalidRational("zero denominator");
-var _M0FP39hoskinson9jenevelle12v5__parallax19rational__normalizeN6constrS1826 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax19rational__normalizeN6constrS1825);
-var _M0MP39hoskinson9jenevelle12v5__parallax8Rational3divN6constrS1833 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError15InvalidRational("division by zero");
-var _M0MP39hoskinson9jenevelle12v5__parallax8Rational3divN6constrS1834 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3divN6constrS1833);
-var _M0FP39hoskinson9jenevelle12v5__parallax21compute__zoom__growthN6constrS1922 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError11InvalidZoom("camera zoom must be strictly positive");
-var _M0FP39hoskinson9jenevelle12v5__parallax21compute__zoom__growthN6constrS1923 = new _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax21compute__zoom__growthN6constrS1922);
+var _M0FP39hoskinson9jenevelle12v5__parallax7bi__ten = _M0MPC16bigint6BigInt9from__int(10);
+var _M0FP39hoskinson9jenevelle12v5__parallax19rational__normalizeN6constrS1952 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError15InvalidRational("zero denominator");
+var _M0FP39hoskinson9jenevelle12v5__parallax19rational__normalizeN6constrS1953 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax19rational__normalizeN6constrS1952);
+var _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__stringN6constrS2574 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError15InvalidRational("empty decimal string");
+var _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__stringN6constrS2575 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__stringN6constrS2574);
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN9far__hazeS2712 = new _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(1, 0.8, 0.2, 1, 40, 140, 180, 0, 180, true);
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN9mid__hazeS2713 = new _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(1, 0.45, 0.2, 1, 60, 160, 180, 0, 180, true);
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN10near__hazeS2714 = new _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(2, 0.2, 0.15, 1, 80, 170, 180, 0, 180, true);
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2715 = new _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode6Repeat(256, 180, true, false, 2);
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2716 = new _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode6Repeat(256, 180, true, false, 2);
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2717 = new _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode11StripChunks(384, 64, 2, false, 180);
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2718 = new _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode6Repeat(256, 180, true, false, 2);
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2719 = new _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode6Repeat(256, 180, true, false, 4);
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN11atlas__hazeS2720 = new _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(2, 0.8, 0.2, 1, 10, 30, 40, 40, 160, true);
+var _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1846 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput("haze.amount");
+var _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1847 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1846);
+var _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1848 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput("haze.mist");
+var _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1849 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1848);
+var _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1850 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput("haze.strength");
+var _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1851 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1850);
+var _M0MP39hoskinson9jenevelle12v5__parallax8Rational3divN6constrS1960 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError15InvalidRational("division by zero");
+var _M0MP39hoskinson9jenevelle12v5__parallax8Rational3divN6constrS1961 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3divN6constrS1960);
+var _M0FP39hoskinson9jenevelle12v5__parallax21compute__zoom__growthN6constrS2049 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError11InvalidZoom("camera zoom must be strictly positive");
+var _M0FP39hoskinson9jenevelle12v5__parallax21compute__zoom__growthN6constrS2050 = new _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax21compute__zoom__growthN6constrS2049);
 var _M0FP39hoskinson9jenevelle12v5__parallax14bi__proof__min = _M0MPC16bigint6BigInt9from__int(-1073741823);
 var _M0FP39hoskinson9jenevelle12v5__parallax12bi__i64__min = _M0MPC16bigint6BigInt11from__int64(9223372036854775809n);
 var _M0FP39hoskinson9jenevelle12v5__parallax12bi__i64__max = _M0MPC16bigint6BigInt11from__int64(9223372036854775807n);
 var _M0FP39hoskinson9jenevelle12v5__parallax14bi__proof__max = _M0MPC16bigint6BigInt9from__int(1073741823);
-var _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigintN6constrS1865 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16InvalidDimension("", "period", 0);
-var _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigintN6constrS1866 = new _M0DTPB6ResultGURPC16bigint6BigIntRPC16bigint6BigIntERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigintN6constrS1865);
-var _M0FPB4seed = _M0FPB12random__seed();
+var _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigintN6constrS1992 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16InvalidDimension("", "period", 0);
+var _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigintN6constrS1993 = new _M0DTPB6ResultGURPC16bigint6BigIntRPC16bigint6BigIntERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigintN6constrS1992);
 var _M0FP39hoskinson9jenevelle12v5__parallax7bi__two = _M0MPC16bigint6BigInt9from__int(2);
 var _M0FP39hoskinson9jenevelle12v5__parallax12bi__win__min = _M0MPC16bigint6BigInt9from__int(-536870911);
 var _M0FP39hoskinson9jenevelle12v5__parallax12bi__win__max = _M0MPC16bigint6BigInt9from__int(536870911);
-var _M0FP39hoskinson9jenevelle12v5__parallax7bi__ten = _M0MPC16bigint6BigInt9from__int(10);
-var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2070 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError17InvalidFrameInput("v5_render frame validation failed");
-var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2071 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2070);
-var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2072 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput("haze_strength_override");
-var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2073 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2072);
-var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2074 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError11InvalidZoom("camera zoom must be strictly positive");
-var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2075 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2074);
-var _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__stringN6constrS2350 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError15InvalidRational("empty decimal string");
-var _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__stringN6constrS2351 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__stringN6constrS2350);
-var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN9far__hazeS2470 = new _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(1, 0.8, 0.2, 1, 40, 140, 180, 0, true);
-var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN9mid__hazeS2471 = new _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(1, 0.45, 0.2, 1, 60, 160, 180, 0, true);
-var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN10near__hazeS2472 = new _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(2, 0.2, 0.15, 1, 80, 170, 180, 0, true);
-var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2473 = new _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode6Repeat(256, 180, true, false, 2);
-var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2474 = new _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode6Repeat(256, 180, true, false, 2);
-var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2475 = new _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode11StripChunks(384, 64, 2, false, 180);
-var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2476 = new _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode6Repeat(256, 180, true, false, 2);
-var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2477 = new _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode6Repeat(256, 180, true, false, 4);
-var _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2398 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError13EmptySkyImage("sky width and height must be strictly positive");
-var _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2399 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax9SkyRowLutRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2398);
-var _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2400 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError13EmptySkyImage("sky pixel buffer length does not match width*height");
-var _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2401 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax9SkyRowLutRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2400);
-var _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2402 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput("sky_pixel_rgb");
-var _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2403 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax9SkyRowLutRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2402);
-var _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1257 = new _M0DTP39hoskinson9jenevelle6canvas11CanvasError15InvalidViewport("non-positive css viewport dimensions");
-var _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1258 = new _M0DTPB6ResultGRP39hoskinson9jenevelle6canvas16ViewportSnapshotRP39hoskinson9jenevelle6canvas11CanvasErrorE3Err(_M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1257);
-var _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1259 = new _M0DTP39hoskinson9jenevelle6canvas11CanvasError15InvalidViewport("invalid device pixel ratio");
-var _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1260 = new _M0DTPB6ResultGRP39hoskinson9jenevelle6canvas16ViewportSnapshotRP39hoskinson9jenevelle6canvas11CanvasErrorE3Err(_M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1259);
-var _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1261 = new _M0DTP39hoskinson9jenevelle6canvas11CanvasError15InvalidViewport("backing dimensions out of bounds");
-var _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1262 = new _M0DTPB6ResultGRP39hoskinson9jenevelle6canvas16ViewportSnapshotRP39hoskinson9jenevelle6canvas11CanvasErrorE3Err(_M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1261);
-var _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1722 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput("haze.amount");
-var _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1723 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1722);
-var _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1724 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput("haze.mist");
-var _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1725 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1724);
-var _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1726 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput("haze.strength");
-var _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1727 = new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1726);
-var _M0FP49hoskinson9jenevelle12v5__parallax10js__export27parallax__plan__scene__jsonN6recordS2487 = new _M0TP39hoskinson9jenevelle10v5__render14RationalSample(0, 1);
-var _M0FP39hoskinson9jenevelle12v5__parallax21compute__haze__weightN6constrS2424 = new _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(0);
-var _M0FP39hoskinson9jenevelle12v5__parallax34admit__parallax__browser__evidenceN6constrS2337 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20EvidenceGateRejected("receipt tree does not match committed frame tree");
-var _M0FP39hoskinson9jenevelle12v5__parallax34admit__parallax__browser__evidenceN6constrS2338 = new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__render21BackendExecutionClassRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax34admit__parallax__browser__evidenceN6constrS2337);
-var _M0FP39hoskinson9jenevelle12v5__parallax34admit__parallax__browser__evidenceN6constrS2339 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20EvidenceGateRejected("v5_render evidence admission rejected");
-var _M0FP39hoskinson9jenevelle12v5__parallax34admit__parallax__browser__evidenceN6constrS2340 = new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__render21BackendExecutionClassRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax34admit__parallax__browser__evidenceN6constrS2339);
-var _M0FP49hoskinson9jenevelle12v5__parallax10js__export31parallax__admit__evidence__jsonN6recordS2574 = new _M0TP39hoskinson9jenevelle10v5__render14RationalSample(0, 1);
-var _M0FP49hoskinson9jenevelle12v5__parallax10js__export31parallax__admit__evidence__jsonN6constrS2575 = true;
-var _M0FP49hoskinson9jenevelle12v5__parallax10js__export31parallax__admit__evidence__jsonN6constrS2576 = false;
+var _M0FP39hoskinson9jenevelle12v5__parallax27bigint__to__double__checkedN6constrS2188 = new _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(0);
+var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2219 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError17InvalidFrameInput("v5_render frame validation failed");
+var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2220 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2219);
+var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2221 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput("haze_strength_override");
+var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2222 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2221);
+var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2223 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError11InvalidZoom("camera zoom must be strictly positive");
+var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2224 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2223);
+var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2225 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput("backing_offset");
+var _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2226 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2225);
+var _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2625 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError13EmptySkyImage("sky width and height must be strictly positive");
+var _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2626 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax9SkyRowLutRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2625);
+var _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2627 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError13EmptySkyImage("sky pixel buffer length does not match width*height");
+var _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2628 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax9SkyRowLutRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2627);
+var _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2629 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput("sky_pixel_rgb");
+var _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2630 = new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax9SkyRowLutRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2629);
+var _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1369 = new _M0DTP39hoskinson9jenevelle6canvas11CanvasError15InvalidViewport("non-positive css viewport dimensions");
+var _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1370 = new _M0DTPB6ResultGRP39hoskinson9jenevelle6canvas16ViewportSnapshotRP39hoskinson9jenevelle6canvas11CanvasErrorE3Err(_M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1369);
+var _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1371 = new _M0DTP39hoskinson9jenevelle6canvas11CanvasError15InvalidViewport("invalid device pixel ratio");
+var _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1372 = new _M0DTPB6ResultGRP39hoskinson9jenevelle6canvas16ViewportSnapshotRP39hoskinson9jenevelle6canvas11CanvasErrorE3Err(_M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1371);
+var _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1373 = new _M0DTP39hoskinson9jenevelle6canvas11CanvasError15InvalidViewport("backing dimensions out of bounds");
+var _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1374 = new _M0DTPB6ResultGRP39hoskinson9jenevelle6canvas16ViewportSnapshotRP39hoskinson9jenevelle6canvas11CanvasErrorE3Err(_M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1373);
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export25parallax__session__commitN6recordS2759 = new _M0TP39hoskinson9jenevelle10v5__render14RationalSample(0, 1);
+var _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2547 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20EvidenceGateRejected("empty receipt payload refused");
+var _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2548 = new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__render21BackendExecutionClassRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2547);
+var _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2549 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20EvidenceGateRejected("receipt tree does not match committed frame tree");
+var _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2550 = new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__render21BackendExecutionClassRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2549);
+var _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2551 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20EvidenceGateRejected("receipt bytes do not bind active candidate tree");
+var _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2552 = new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__render21BackendExecutionClassRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2551);
+var _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2553 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20EvidenceGateRejected("receipt bytes do not bind observed renderer generation");
+var _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2554 = new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__render21BackendExecutionClassRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2553);
+var _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2555 = new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20EvidenceGateRejected("v5_render verified receipt admission rejected (digest, path, scope, or verdict mismatch)");
+var _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2556 = new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__render21BackendExecutionClassRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2555);
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export43parallax__session__admit__verified__receiptN6constrS2798 = true;
+var _M0FP49hoskinson9jenevelle12v5__parallax10js__export43parallax__session__admit__verified__receiptN6constrS2799 = false;
+var _M0FP39hoskinson9jenevelle12v5__parallax21compute__haze__weightN6constrS2651 = new _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(0);
 function _M0FPB13consume4__acc(acc, input) {
   const _p = (acc >>> 0) + ((Math.imul(input, -1028477379) | 0) >>> 0) | 0;
   return Math.imul(_p << 17 | (_p >>> 15 | 0), 668265263) | 0;
@@ -2707,8 +2761,8 @@ function _M0MPC16string10StringView20contains__code__unit(self, code) {
   return _M0FPB28string__contains__code__unit(self.str, self.start, self.end, code);
 }
 function _M0MPC16string10StringView8contains(self, str) {
-  const _bind = str.end - str.start | 0;
-  switch (_bind) {
+  const _bind$2 = str.end - str.start | 0;
+  switch (_bind$2) {
     case 0: {
       return true;
     }
@@ -2716,8 +2770,8 @@ function _M0MPC16string10StringView8contains(self, str) {
       return _M0MPC16string10StringView20contains__code__unit(self, str.str.charCodeAt(str.start));
     }
     default: {
-      const _bind$2 = _M0MPC16string10StringView4find(self, str);
-      return !(_bind$2 === undefined);
+      const _bind$3 = _M0MPC16string10StringView4find(self, str);
+      return !(_bind$3 === undefined);
     }
   }
 }
@@ -2726,33 +2780,33 @@ function _M0MPC16string6String8contains(self, str) {
 }
 function _M0MPC16string6String9to__array(self) {
   const chars = _M0MPC15array5Array13Array_2einnerGcE(self.length);
-  const _bind = self.length;
+  const _bind$2 = self.length;
   let _tmp = 0;
   while (true) {
     const _string_index = _tmp;
-    if (_string_index < _bind) {
+    if (_string_index < _bind$2) {
       let _decoded_next_string_index;
       let _decoded_char;
       _L: {
-        const _bind$2 = self.charCodeAt(_string_index);
-        if (_bind$2 >= 55296 && _bind$2 <= 56319 && (_string_index + 1 | 0) < _bind) {
-          const _bind$3 = self.charCodeAt(_string_index + 1 | 0);
-          if (_bind$3 >= 56320 && _bind$3 <= 57343) {
+        const _bind$3 = self.charCodeAt(_string_index);
+        if (_bind$3 >= 55296 && _bind$3 <= 56319 && (_string_index + 1 | 0) < _bind$2) {
+          const _bind$4 = self.charCodeAt(_string_index + 1 | 0);
+          if (_bind$4 >= 56320 && _bind$4 <= 57343) {
             const _tmp$2 = _string_index + 2 | 0;
-            const _p = (((Math.imul(_bind$2 - 55296 | 0, 1024) | 0) + _bind$3 | 0) - 56320 | 0) + 65536 | 0;
+            const _p = (((Math.imul(_bind$3 - 55296 | 0, 1024) | 0) + _bind$4 | 0) - 56320 | 0) + 65536 | 0;
             _decoded_next_string_index = _tmp$2;
             _decoded_char = _p;
             break _L;
           } else {
             const _tmp$2 = _string_index + 1 | 0;
-            const _p = _bind$2;
+            const _p = _bind$3;
             _decoded_next_string_index = _tmp$2;
             _decoded_char = _p;
             break _L;
           }
         } else {
           const _tmp$2 = _string_index + 1 | 0;
-          const _p = _bind$2;
+          const _p = _bind$3;
           _decoded_next_string_index = _tmp$2;
           _decoded_char = _p;
           break _L;
@@ -2797,35 +2851,43 @@ function _M0MPC13int3Int20next__power__of__two(self) {
 }
 function _M0FPB8new__mapGiiE(capacity) {
   const capacity$2 = _M0MPC13int3Int20next__power__of__two(capacity);
-  const _bind = capacity$2 - 1 | 0;
-  const _bind$2 = _M0FPB21calc__grow__threshold(capacity$2);
-  const _bind$3 = $make_array_len_and_init(capacity$2, undefined);
-  const _bind$4 = undefined;
-  return new _M0TPB3MapGiiE(_bind$3, 0, capacity$2, _bind, _bind$2, _bind$4, -1);
+  const _bind$2 = capacity$2 - 1 | 0;
+  const _bind$3 = _M0FPB21calc__grow__threshold(capacity$2);
+  const _bind$4 = $make_array_len_and_init(capacity$2, undefined);
+  const _bind$5 = undefined;
+  return new _M0TPB3MapGiiE(_bind$4, 0, capacity$2, _bind$2, _bind$3, _bind$5, -1);
 }
 function _M0FPB8new__mapGibE(capacity) {
   const capacity$2 = _M0MPC13int3Int20next__power__of__two(capacity);
-  const _bind = capacity$2 - 1 | 0;
-  const _bind$2 = _M0FPB21calc__grow__threshold(capacity$2);
-  const _bind$3 = $make_array_len_and_init(capacity$2, undefined);
-  const _bind$4 = undefined;
-  return new _M0TPB3MapGibE(_bind$3, 0, capacity$2, _bind, _bind$2, _bind$4, -1);
+  const _bind$2 = capacity$2 - 1 | 0;
+  const _bind$3 = _M0FPB21calc__grow__threshold(capacity$2);
+  const _bind$4 = $make_array_len_and_init(capacity$2, undefined);
+  const _bind$5 = undefined;
+  return new _M0TPB3MapGibE(_bind$4, 0, capacity$2, _bind$2, _bind$3, _bind$5, -1);
 }
 function _M0FPB8new__mapGsbE(capacity) {
   const capacity$2 = _M0MPC13int3Int20next__power__of__two(capacity);
-  const _bind = capacity$2 - 1 | 0;
-  const _bind$2 = _M0FPB21calc__grow__threshold(capacity$2);
-  const _bind$3 = $make_array_len_and_init(capacity$2, undefined);
-  const _bind$4 = undefined;
-  return new _M0TPB3MapGsbE(_bind$3, 0, capacity$2, _bind, _bind$2, _bind$4, -1);
+  const _bind$2 = capacity$2 - 1 | 0;
+  const _bind$3 = _M0FPB21calc__grow__threshold(capacity$2);
+  const _bind$4 = $make_array_len_and_init(capacity$2, undefined);
+  const _bind$5 = undefined;
+  return new _M0TPB3MapGsbE(_bind$4, 0, capacity$2, _bind$2, _bind$3, _bind$5, -1);
 }
 function _M0FPB8new__mapGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(capacity) {
   const capacity$2 = _M0MPC13int3Int20next__power__of__two(capacity);
-  const _bind = capacity$2 - 1 | 0;
-  const _bind$2 = _M0FPB21calc__grow__threshold(capacity$2);
-  const _bind$3 = $make_array_len_and_init(capacity$2, undefined);
-  const _bind$4 = undefined;
-  return new _M0TPB3MapGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(_bind$3, 0, capacity$2, _bind, _bind$2, _bind$4, -1);
+  const _bind$2 = capacity$2 - 1 | 0;
+  const _bind$3 = _M0FPB21calc__grow__threshold(capacity$2);
+  const _bind$4 = $make_array_len_and_init(capacity$2, undefined);
+  const _bind$5 = undefined;
+  return new _M0TPB3MapGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(_bind$4, 0, capacity$2, _bind$2, _bind$3, _bind$5, -1);
+}
+function _M0FPB8new__mapGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(capacity) {
+  const capacity$2 = _M0MPC13int3Int20next__power__of__two(capacity);
+  const _bind$2 = capacity$2 - 1 | 0;
+  const _bind$3 = _M0FPB21calc__grow__threshold(capacity$2);
+  const _bind$4 = $make_array_len_and_init(capacity$2, undefined);
+  const _bind$5 = undefined;
+  return new _M0TPB3MapGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(_bind$4, 0, capacity$2, _bind$2, _bind$3, _bind$5, -1);
 }
 function _M0FPB21capacity__for__length(length) {
   if (length <= _M0FPB21calc__grow__threshold(1073741824)) {
@@ -2839,12 +2901,12 @@ function _M0FPB21capacity__for__length(length) {
   }
 }
 function _M0MPB3Map20add__entry__to__tailGiiE(self, idx, entry) {
-  const _bind = self.tail;
-  if (_bind === -1) {
+  const _bind$2 = self.tail;
+  if (_bind$2 === -1) {
     self.head = entry;
   } else {
     const _tmp = self.entries;
-    const _p = _bind >>> 0 < _tmp.length ? _tmp[_bind] : $oob();
+    const _p = _bind$2 >>> 0 < _tmp.length ? _tmp[_bind$2] : $oob();
     let _tmp$2;
     if (_p === undefined) {
       _tmp$2 = $panic();
@@ -2859,12 +2921,12 @@ function _M0MPB3Map20add__entry__to__tailGiiE(self, idx, entry) {
   self.size = self.size + 1 | 0;
 }
 function _M0MPB3Map20add__entry__to__tailGibE(self, idx, entry) {
-  const _bind = self.tail;
-  if (_bind === -1) {
+  const _bind$2 = self.tail;
+  if (_bind$2 === -1) {
     self.head = entry;
   } else {
     const _tmp = self.entries;
-    const _p = _bind >>> 0 < _tmp.length ? _tmp[_bind] : $oob();
+    const _p = _bind$2 >>> 0 < _tmp.length ? _tmp[_bind$2] : $oob();
     let _tmp$2;
     if (_p === undefined) {
       _tmp$2 = $panic();
@@ -2879,12 +2941,12 @@ function _M0MPB3Map20add__entry__to__tailGibE(self, idx, entry) {
   self.size = self.size + 1 | 0;
 }
 function _M0MPB3Map20add__entry__to__tailGsbE(self, idx, entry) {
-  const _bind = self.tail;
-  if (_bind === -1) {
+  const _bind$2 = self.tail;
+  if (_bind$2 === -1) {
     self.head = entry;
   } else {
     const _tmp = self.entries;
-    const _p = _bind >>> 0 < _tmp.length ? _tmp[_bind] : $oob();
+    const _p = _bind$2 >>> 0 < _tmp.length ? _tmp[_bind$2] : $oob();
     let _tmp$2;
     if (_p === undefined) {
       _tmp$2 = $panic();
@@ -2899,12 +2961,32 @@ function _M0MPB3Map20add__entry__to__tailGsbE(self, idx, entry) {
   self.size = self.size + 1 | 0;
 }
 function _M0MPB3Map20add__entry__to__tailGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self, idx, entry) {
-  const _bind = self.tail;
-  if (_bind === -1) {
+  const _bind$2 = self.tail;
+  if (_bind$2 === -1) {
     self.head = entry;
   } else {
     const _tmp = self.entries;
-    const _p = _bind >>> 0 < _tmp.length ? _tmp[_bind] : $oob();
+    const _p = _bind$2 >>> 0 < _tmp.length ? _tmp[_bind$2] : $oob();
+    let _tmp$2;
+    if (_p === undefined) {
+      _tmp$2 = $panic();
+    } else {
+      const _p$2 = _p;
+      _tmp$2 = _p$2;
+    }
+    _tmp$2.next = entry;
+  }
+  self.tail = idx;
+  self.entries[idx] = entry;
+  self.size = self.size + 1 | 0;
+}
+function _M0MPB3Map20add__entry__to__tailGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, idx, entry) {
+  const _bind$2 = self.tail;
+  if (_bind$2 === -1) {
+    self.head = entry;
+  } else {
+    const _tmp = self.entries;
+    const _p = _bind$2 >>> 0 < _tmp.length ? _tmp[_bind$2] : $oob();
     let _tmp$2;
     if (_p === undefined) {
       _tmp$2 = $panic();
@@ -2919,44 +3001,55 @@ function _M0MPB3Map20add__entry__to__tailGsRP39hoskinson9jenevelle12v5__parallax
   self.size = self.size + 1 | 0;
 }
 function _M0MPB3Map10set__entryGiiE(self, entry, new_idx) {
-  const _bind = entry.next;
-  if (_bind === undefined) {
+  const _bind$2 = entry.next;
+  if (_bind$2 === undefined) {
     self.tail = new_idx;
   } else {
-    const _Some = _bind;
+    const _Some = _bind$2;
     const _next = _Some;
     _next.prev = new_idx;
   }
   self.entries[new_idx] = entry;
 }
 function _M0MPB3Map10set__entryGibE(self, entry, new_idx) {
-  const _bind = entry.next;
-  if (_bind === undefined) {
+  const _bind$2 = entry.next;
+  if (_bind$2 === undefined) {
     self.tail = new_idx;
   } else {
-    const _Some = _bind;
+    const _Some = _bind$2;
     const _next = _Some;
     _next.prev = new_idx;
   }
   self.entries[new_idx] = entry;
 }
 function _M0MPB3Map10set__entryGsbE(self, entry, new_idx) {
-  const _bind = entry.next;
-  if (_bind === undefined) {
+  const _bind$2 = entry.next;
+  if (_bind$2 === undefined) {
     self.tail = new_idx;
   } else {
-    const _Some = _bind;
+    const _Some = _bind$2;
     const _next = _Some;
     _next.prev = new_idx;
   }
   self.entries[new_idx] = entry;
 }
 function _M0MPB3Map10set__entryGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self, entry, new_idx) {
-  const _bind = entry.next;
-  if (_bind === undefined) {
+  const _bind$2 = entry.next;
+  if (_bind$2 === undefined) {
     self.tail = new_idx;
   } else {
-    const _Some = _bind;
+    const _Some = _bind$2;
+    const _next = _Some;
+    _next.prev = new_idx;
+  }
+  self.entries[new_idx] = entry;
+}
+function _M0MPB3Map10set__entryGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, entry, new_idx) {
+  const _bind$2 = entry.next;
+  if (_bind$2 === undefined) {
+    self.tail = new_idx;
+  } else {
+    const _Some = _bind$2;
     const _next = _Some;
     _next.prev = new_idx;
   }
@@ -2970,13 +3063,13 @@ function _M0MPB3Map10push__awayGiiE(self, idx, entry) {
     const psl = _tmp;
     const idx$2 = _tmp$2;
     const entry$2 = _tmp$3;
-    const _bind = self.entries[idx$2];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx$2];
+    if (_bind$2 === undefined) {
       entry$2.psl = psl;
       _M0MPB3Map10set__entryGiiE(self, entry$2, idx$2);
       return;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _curr_entry = _Some;
       if (psl > _curr_entry.psl) {
         entry$2.psl = psl;
@@ -3001,13 +3094,13 @@ function _M0MPB3Map10push__awayGibE(self, idx, entry) {
     const psl = _tmp;
     const idx$2 = _tmp$2;
     const entry$2 = _tmp$3;
-    const _bind = self.entries[idx$2];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx$2];
+    if (_bind$2 === undefined) {
       entry$2.psl = psl;
       _M0MPB3Map10set__entryGibE(self, entry$2, idx$2);
       return;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _curr_entry = _Some;
       if (psl > _curr_entry.psl) {
         entry$2.psl = psl;
@@ -3032,13 +3125,13 @@ function _M0MPB3Map10push__awayGsbE(self, idx, entry) {
     const psl = _tmp;
     const idx$2 = _tmp$2;
     const entry$2 = _tmp$3;
-    const _bind = self.entries[idx$2];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx$2];
+    if (_bind$2 === undefined) {
       entry$2.psl = psl;
       _M0MPB3Map10set__entryGsbE(self, entry$2, idx$2);
       return;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _curr_entry = _Some;
       if (psl > _curr_entry.psl) {
         entry$2.psl = psl;
@@ -3063,17 +3156,48 @@ function _M0MPB3Map10push__awayGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoo
     const psl = _tmp;
     const idx$2 = _tmp$2;
     const entry$2 = _tmp$3;
-    const _bind = self.entries[idx$2];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx$2];
+    if (_bind$2 === undefined) {
       entry$2.psl = psl;
       _M0MPB3Map10set__entryGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self, entry$2, idx$2);
       return;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _curr_entry = _Some;
       if (psl > _curr_entry.psl) {
         entry$2.psl = psl;
         _M0MPB3Map10set__entryGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self, entry$2, idx$2);
+        _tmp = _curr_entry.psl + 1 | 0;
+        _tmp$2 = idx$2 + 1 & self.capacity_mask;
+        _tmp$3 = _curr_entry;
+        continue;
+      } else {
+        _tmp = psl + 1 | 0;
+        _tmp$2 = idx$2 + 1 & self.capacity_mask;
+        continue;
+      }
+    }
+  }
+}
+function _M0MPB3Map10push__awayGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, idx, entry) {
+  let _tmp = entry.psl + 1 | 0;
+  let _tmp$2 = idx + 1 & self.capacity_mask;
+  let _tmp$3 = entry;
+  while (true) {
+    const psl = _tmp;
+    const idx$2 = _tmp$2;
+    const entry$2 = _tmp$3;
+    const _bind$2 = self.entries[idx$2];
+    if (_bind$2 === undefined) {
+      entry$2.psl = psl;
+      _M0MPB3Map10set__entryGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, entry$2, idx$2);
+      return;
+    } else {
+      const _Some = _bind$2;
+      const _curr_entry = _Some;
+      if (psl > _curr_entry.psl) {
+        entry$2.psl = psl;
+        _M0MPB3Map10set__entryGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, entry$2, idx$2);
         _tmp = _curr_entry.psl + 1 | 0;
         _tmp$2 = idx$2 + 1 & self.capacity_mask;
         _tmp$3 = _curr_entry;
@@ -3093,14 +3217,14 @@ function _M0MPB3Map20rehash__place__entryGiiE(self, outer) {
   while (true) {
     const psl = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       outer.psl = psl;
       outer.prev = self.tail;
       _M0MPB3Map20add__entry__to__tailGiiE(self, idx, outer);
       return undefined;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _curr = _Some;
       if (psl > _curr.psl) {
         _M0MPB3Map10push__awayGiiE(self, idx, _curr);
@@ -3123,14 +3247,14 @@ function _M0MPB3Map20rehash__place__entryGibE(self, outer) {
   while (true) {
     const psl = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       outer.psl = psl;
       outer.prev = self.tail;
       _M0MPB3Map20add__entry__to__tailGibE(self, idx, outer);
       return undefined;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _curr = _Some;
       if (psl > _curr.psl) {
         _M0MPB3Map10push__awayGibE(self, idx, _curr);
@@ -3153,14 +3277,14 @@ function _M0MPB3Map20rehash__place__entryGsbE(self, outer) {
   while (true) {
     const psl = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       outer.psl = psl;
       outer.prev = self.tail;
       _M0MPB3Map20add__entry__to__tailGsbE(self, idx, outer);
       return undefined;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _curr = _Some;
       if (psl > _curr.psl) {
         _M0MPB3Map10push__awayGsbE(self, idx, _curr);
@@ -3183,20 +3307,50 @@ function _M0MPB3Map20rehash__place__entryGsRP39hoskinson9jenevelle12v5__parallax
   while (true) {
     const psl = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       outer.psl = psl;
       outer.prev = self.tail;
       _M0MPB3Map20add__entry__to__tailGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self, idx, outer);
       return undefined;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _curr = _Some;
       if (psl > _curr.psl) {
         _M0MPB3Map10push__awayGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self, idx, _curr);
         outer.psl = psl;
         outer.prev = self.tail;
         _M0MPB3Map20add__entry__to__tailGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self, idx, outer);
+        return undefined;
+      } else {
+        _tmp = psl + 1 | 0;
+        _tmp$2 = idx + 1 & self.capacity_mask;
+        continue;
+      }
+    }
+  }
+}
+function _M0MPB3Map20rehash__place__entryGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, outer) {
+  const hash = outer.hash;
+  let _tmp = 0;
+  let _tmp$2 = hash & self.capacity_mask;
+  while (true) {
+    const psl = _tmp;
+    const idx = _tmp$2;
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
+      outer.psl = psl;
+      outer.prev = self.tail;
+      _M0MPB3Map20add__entry__to__tailGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, idx, outer);
+      return undefined;
+    } else {
+      const _Some = _bind$2;
+      const _curr = _Some;
+      if (psl > _curr.psl) {
+        _M0MPB3Map10push__awayGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, idx, _curr);
+        outer.psl = psl;
+        outer.prev = self.tail;
+        _M0MPB3Map20add__entry__to__tailGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, idx, outer);
         return undefined;
       } else {
         _tmp = psl + 1 | 0;
@@ -3310,27 +3464,53 @@ function _M0MPB3Map4growGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE
     }
   }
 }
+function _M0MPB3Map4growGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self) {
+  const old_head = self.head;
+  const new_capacity = self.capacity << 1;
+  self.entries = $make_array_len_and_init(new_capacity, undefined);
+  self.capacity = new_capacity;
+  self.capacity_mask = new_capacity - 1 | 0;
+  self.grow_at = _M0FPB21calc__grow__threshold(self.capacity);
+  self.size = 0;
+  self.head = undefined;
+  self.tail = -1;
+  let _tmp = old_head;
+  while (true) {
+    const x = _tmp;
+    if (x === undefined) {
+      return;
+    } else {
+      const _Some = x;
+      const _e = _Some;
+      const next_in_chain = _e.next;
+      _e.next = undefined;
+      _M0MPB3Map20rehash__place__entryGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, _e);
+      _tmp = next_in_chain;
+      continue;
+    }
+  }
+}
 function _M0MPB3Map15set__with__hashGiiE(self, key, value, hash) {
   let _tmp = 0;
   let _tmp$2 = hash & self.capacity_mask;
   while (true) {
     const psl = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       if (self.size >= self.grow_at) {
         _M0MPB3Map4growGiiE(self);
         _tmp = 0;
         _tmp$2 = hash & self.capacity_mask;
         continue;
       }
-      const _bind$2 = self.tail;
-      const _bind$3 = undefined;
-      const entry = new _M0TPB5EntryGiiE(_bind$2, _bind$3, psl, hash, key, value);
+      const _bind$3 = self.tail;
+      const _bind$4 = undefined;
+      const entry = new _M0TPB5EntryGiiE(_bind$3, _bind$4, psl, hash, key, value);
       _M0MPB3Map20add__entry__to__tailGiiE(self, idx, entry);
       return undefined;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _curr_entry = _Some;
       if (_curr_entry.hash === hash && _curr_entry.key === key) {
         _curr_entry.value = value;
@@ -3344,9 +3524,9 @@ function _M0MPB3Map15set__with__hashGiiE(self, key, value, hash) {
           continue;
         }
         _M0MPB3Map10push__awayGiiE(self, idx, _curr_entry);
-        const _bind$2 = self.tail;
-        const _bind$3 = undefined;
-        const entry = new _M0TPB5EntryGiiE(_bind$2, _bind$3, psl, hash, key, value);
+        const _bind$3 = self.tail;
+        const _bind$4 = undefined;
+        const entry = new _M0TPB5EntryGiiE(_bind$3, _bind$4, psl, hash, key, value);
         _M0MPB3Map20add__entry__to__tailGiiE(self, idx, entry);
         return undefined;
       }
@@ -3362,21 +3542,21 @@ function _M0MPB3Map15set__with__hashGibE(self, key, value, hash) {
   while (true) {
     const psl = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       if (self.size >= self.grow_at) {
         _M0MPB3Map4growGibE(self);
         _tmp = 0;
         _tmp$2 = hash & self.capacity_mask;
         continue;
       }
-      const _bind$2 = self.tail;
-      const _bind$3 = undefined;
-      const entry = new _M0TPB5EntryGibE(_bind$2, _bind$3, psl, hash, key, value);
+      const _bind$3 = self.tail;
+      const _bind$4 = undefined;
+      const entry = new _M0TPB5EntryGibE(_bind$3, _bind$4, psl, hash, key, value);
       _M0MPB3Map20add__entry__to__tailGibE(self, idx, entry);
       return undefined;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _curr_entry = _Some;
       if (_curr_entry.hash === hash && _curr_entry.key === key) {
         _curr_entry.value = value;
@@ -3390,9 +3570,9 @@ function _M0MPB3Map15set__with__hashGibE(self, key, value, hash) {
           continue;
         }
         _M0MPB3Map10push__awayGibE(self, idx, _curr_entry);
-        const _bind$2 = self.tail;
-        const _bind$3 = undefined;
-        const entry = new _M0TPB5EntryGibE(_bind$2, _bind$3, psl, hash, key, value);
+        const _bind$3 = self.tail;
+        const _bind$4 = undefined;
+        const entry = new _M0TPB5EntryGibE(_bind$3, _bind$4, psl, hash, key, value);
         _M0MPB3Map20add__entry__to__tailGibE(self, idx, entry);
         return undefined;
       }
@@ -3408,21 +3588,21 @@ function _M0MPB3Map15set__with__hashGsbE(self, key, value, hash) {
   while (true) {
     const psl = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       if (self.size >= self.grow_at) {
         _M0MPB3Map4growGsbE(self);
         _tmp = 0;
         _tmp$2 = hash & self.capacity_mask;
         continue;
       }
-      const _bind$2 = self.tail;
-      const _bind$3 = undefined;
-      const entry = new _M0TPB5EntryGsbE(_bind$2, _bind$3, psl, hash, key, value);
+      const _bind$3 = self.tail;
+      const _bind$4 = undefined;
+      const entry = new _M0TPB5EntryGsbE(_bind$3, _bind$4, psl, hash, key, value);
       _M0MPB3Map20add__entry__to__tailGsbE(self, idx, entry);
       return undefined;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _curr_entry = _Some;
       if (_curr_entry.hash === hash && _curr_entry.key === key) {
         _curr_entry.value = value;
@@ -3436,9 +3616,9 @@ function _M0MPB3Map15set__with__hashGsbE(self, key, value, hash) {
           continue;
         }
         _M0MPB3Map10push__awayGsbE(self, idx, _curr_entry);
-        const _bind$2 = self.tail;
-        const _bind$3 = undefined;
-        const entry = new _M0TPB5EntryGsbE(_bind$2, _bind$3, psl, hash, key, value);
+        const _bind$3 = self.tail;
+        const _bind$4 = undefined;
+        const entry = new _M0TPB5EntryGsbE(_bind$3, _bind$4, psl, hash, key, value);
         _M0MPB3Map20add__entry__to__tailGsbE(self, idx, entry);
         return undefined;
       }
@@ -3454,21 +3634,21 @@ function _M0MPB3Map15set__with__hashGsRP39hoskinson9jenevelle12v5__parallax14Chu
   while (true) {
     const psl = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       if (self.size >= self.grow_at) {
         _M0MPB3Map4growGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self);
         _tmp = 0;
         _tmp$2 = hash & self.capacity_mask;
         continue;
       }
-      const _bind$2 = self.tail;
-      const _bind$3 = undefined;
-      const entry = new _M0TPB5EntryGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(_bind$2, _bind$3, psl, hash, key, value);
+      const _bind$3 = self.tail;
+      const _bind$4 = undefined;
+      const entry = new _M0TPB5EntryGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(_bind$3, _bind$4, psl, hash, key, value);
       _M0MPB3Map20add__entry__to__tailGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self, idx, entry);
       return undefined;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _curr_entry = _Some;
       if (_curr_entry.hash === hash && _curr_entry.key === key) {
         _curr_entry.value = value;
@@ -3482,10 +3662,56 @@ function _M0MPB3Map15set__with__hashGsRP39hoskinson9jenevelle12v5__parallax14Chu
           continue;
         }
         _M0MPB3Map10push__awayGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self, idx, _curr_entry);
-        const _bind$2 = self.tail;
-        const _bind$3 = undefined;
-        const entry = new _M0TPB5EntryGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(_bind$2, _bind$3, psl, hash, key, value);
+        const _bind$3 = self.tail;
+        const _bind$4 = undefined;
+        const entry = new _M0TPB5EntryGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(_bind$3, _bind$4, psl, hash, key, value);
         _M0MPB3Map20add__entry__to__tailGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self, idx, entry);
+        return undefined;
+      }
+      _tmp = psl + 1 | 0;
+      _tmp$2 = idx + 1 & self.capacity_mask;
+      continue;
+    }
+  }
+}
+function _M0MPB3Map15set__with__hashGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, key, value, hash) {
+  let _tmp = 0;
+  let _tmp$2 = hash & self.capacity_mask;
+  while (true) {
+    const psl = _tmp;
+    const idx = _tmp$2;
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
+      if (self.size >= self.grow_at) {
+        _M0MPB3Map4growGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self);
+        _tmp = 0;
+        _tmp$2 = hash & self.capacity_mask;
+        continue;
+      }
+      const _bind$3 = self.tail;
+      const _bind$4 = undefined;
+      const entry = new _M0TPB5EntryGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(_bind$3, _bind$4, psl, hash, key, value);
+      _M0MPB3Map20add__entry__to__tailGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, idx, entry);
+      return undefined;
+    } else {
+      const _Some = _bind$2;
+      const _curr_entry = _Some;
+      if (_curr_entry.hash === hash && _curr_entry.key === key) {
+        _curr_entry.value = value;
+        return undefined;
+      }
+      if (psl > _curr_entry.psl) {
+        if (self.size >= self.grow_at) {
+          _M0MPB3Map4growGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self);
+          _tmp = 0;
+          _tmp$2 = hash & self.capacity_mask;
+          continue;
+        }
+        _M0MPB3Map10push__awayGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, idx, _curr_entry);
+        const _bind$3 = self.tail;
+        const _bind$4 = undefined;
+        const entry = new _M0TPB5EntryGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(_bind$3, _bind$4, psl, hash, key, value);
+        _M0MPB3Map20add__entry__to__tailGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, idx, entry);
         return undefined;
       }
       _tmp = psl + 1 | 0;
@@ -3506,6 +3732,9 @@ function _M0MPB3Map3setGsbE(self, key, value) {
 function _M0MPB3Map3setGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self, key, value) {
   _M0MPB3Map15set__with__hashGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self, key, value, _M0IPC16string6StringPB4Hash4hash(key));
 }
+function _M0MPB3Map3setGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, key, value) {
+  _M0MPB3Map15set__with__hashGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, key, value, _M0IPC13int3IntPB4Hash4hash(key));
+}
 function _M0MPB3Map3MapGiiE(arr, capacity) {
   const length = arr.end - arr.start | 0;
   let capacity$2;
@@ -3517,11 +3746,11 @@ function _M0MPB3Map3MapGiiE(arr, capacity) {
     capacity$2 = _capacity >= 0 ? _M0FPB21capacity__for__length(_capacity > length ? _capacity : length) : $panic("capacity must be non-negative");
   }
   const m = _M0FPB8new__mapGiiE(capacity$2);
-  const _bind = arr.end - arr.start | 0;
+  const _bind$2 = arr.end - arr.start | 0;
   let _tmp = 0;
   while (true) {
     const _ = _tmp;
-    if (_ < _bind) {
+    if (_ < _bind$2) {
       const e = arr.buf[arr.start + _ | 0];
       _M0MPB3Map3setGiiE(m, e._0, e._1);
       _tmp = _ + 1 | 0;
@@ -3543,11 +3772,11 @@ function _M0MPB3Map3MapGibE(arr, capacity) {
     capacity$2 = _capacity >= 0 ? _M0FPB21capacity__for__length(_capacity > length ? _capacity : length) : $panic("capacity must be non-negative");
   }
   const m = _M0FPB8new__mapGibE(capacity$2);
-  const _bind = arr.end - arr.start | 0;
+  const _bind$2 = arr.end - arr.start | 0;
   let _tmp = 0;
   while (true) {
     const _ = _tmp;
-    if (_ < _bind) {
+    if (_ < _bind$2) {
       const e = arr.buf[arr.start + _ | 0];
       _M0MPB3Map3setGibE(m, e._0, e._1);
       _tmp = _ + 1 | 0;
@@ -3569,11 +3798,11 @@ function _M0MPB3Map3MapGsbE(arr, capacity) {
     capacity$2 = _capacity >= 0 ? _M0FPB21capacity__for__length(_capacity > length ? _capacity : length) : $panic("capacity must be non-negative");
   }
   const m = _M0FPB8new__mapGsbE(capacity$2);
-  const _bind = arr.end - arr.start | 0;
+  const _bind$2 = arr.end - arr.start | 0;
   let _tmp = 0;
   while (true) {
     const _ = _tmp;
-    if (_ < _bind) {
+    if (_ < _bind$2) {
       const e = arr.buf[arr.start + _ | 0];
       _M0MPB3Map3setGsbE(m, e._0, e._1);
       _tmp = _ + 1 | 0;
@@ -3595,13 +3824,39 @@ function _M0MPB3Map3MapGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(
     capacity$2 = _capacity >= 0 ? _M0FPB21capacity__for__length(_capacity > length ? _capacity : length) : $panic("capacity must be non-negative");
   }
   const m = _M0FPB8new__mapGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(capacity$2);
-  const _bind = arr.end - arr.start | 0;
+  const _bind$2 = arr.end - arr.start | 0;
   let _tmp = 0;
   while (true) {
     const _ = _tmp;
-    if (_ < _bind) {
+    if (_ < _bind$2) {
       const e = arr.buf[arr.start + _ | 0];
       _M0MPB3Map3setGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(m, e._0, e._1);
+      _tmp = _ + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return m;
+}
+function _M0MPB3Map3MapGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(arr, capacity) {
+  const length = arr.end - arr.start | 0;
+  let capacity$2;
+  if (capacity === undefined) {
+    capacity$2 = length === 0 ? 8 : _M0FPB21capacity__for__length(length);
+  } else {
+    const _Some = capacity;
+    const _capacity = _Some;
+    capacity$2 = _capacity >= 0 ? _M0FPB21capacity__for__length(_capacity > length ? _capacity : length) : $panic("capacity must be non-negative");
+  }
+  const m = _M0FPB8new__mapGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(capacity$2);
+  const _bind$2 = arr.end - arr.start | 0;
+  let _tmp = 0;
+  while (true) {
+    const _ = _tmp;
+    if (_ < _bind$2) {
+      const e = arr.buf[arr.start + _ | 0];
+      _M0MPB3Map3setGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(m, e._0, e._1);
       _tmp = _ + 1 | 0;
       continue;
     } else {
@@ -3617,11 +3872,11 @@ function _M0MPB3Map3getGiiE(self, key) {
   while (true) {
     const i = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       return undefined;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _entry = _Some;
       if (_entry.hash === hash && _entry.key === key) {
         return _entry.value;
@@ -3642,11 +3897,36 @@ function _M0MPB3Map3getGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(
   while (true) {
     const i = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       return undefined;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
+      const _entry = _Some;
+      if (_entry.hash === hash && _entry.key === key) {
+        return _entry.value;
+      }
+      if (i > _entry.psl) {
+        return undefined;
+      }
+      _tmp = i + 1 | 0;
+      _tmp$2 = idx + 1 & self.capacity_mask;
+      continue;
+    }
+  }
+}
+function _M0MPB3Map3getGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(self, key) {
+  const hash = _M0IPC13int3IntPB4Hash4hash(key);
+  let _tmp = 0;
+  let _tmp$2 = hash & self.capacity_mask;
+  while (true) {
+    const i = _tmp;
+    const idx = _tmp$2;
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
+      return undefined;
+    } else {
+      const _Some = _bind$2;
       const _entry = _Some;
       if (_entry.hash === hash && _entry.key === key) {
         return _entry.value;
@@ -3667,11 +3947,11 @@ function _M0MPB3Map8containsGiiE(self, key) {
   while (true) {
     const i = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       return false;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _entry = _Some;
       if (_entry.hash === hash && _entry.key === key) {
         return true;
@@ -3692,11 +3972,11 @@ function _M0MPB3Map8containsGsbE(self, key) {
   while (true) {
     const i = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       return false;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _entry = _Some;
       if (_entry.hash === hash && _entry.key === key) {
         return true;
@@ -3711,12 +3991,12 @@ function _M0MPB3Map8containsGsbE(self, key) {
   }
 }
 function _M0MPB3Map13remove__entryGiiE(self, entry) {
-  const _bind = entry.prev;
-  if (_bind === -1) {
+  const _bind$2 = entry.prev;
+  if (_bind$2 === -1) {
     self.head = entry.next;
   } else {
     const _tmp = self.entries;
-    const _p = _bind >>> 0 < _tmp.length ? _tmp[_bind] : $oob();
+    const _p = _bind$2 >>> 0 < _tmp.length ? _tmp[_bind$2] : $oob();
     let _tmp$2;
     if (_p === undefined) {
       _tmp$2 = $panic();
@@ -3726,12 +4006,39 @@ function _M0MPB3Map13remove__entryGiiE(self, entry) {
     }
     _tmp$2.next = entry.next;
   }
-  const _bind$2 = entry.next;
-  if (_bind$2 === undefined) {
+  const _bind$3 = entry.next;
+  if (_bind$3 === undefined) {
     self.tail = entry.prev;
     return;
   } else {
-    const _Some = _bind$2;
+    const _Some = _bind$3;
+    const _next = _Some;
+    _next.prev = entry.prev;
+    return;
+  }
+}
+function _M0MPB3Map13remove__entryGibE(self, entry) {
+  const _bind$2 = entry.prev;
+  if (_bind$2 === -1) {
+    self.head = entry.next;
+  } else {
+    const _tmp = self.entries;
+    const _p = _bind$2 >>> 0 < _tmp.length ? _tmp[_bind$2] : $oob();
+    let _tmp$2;
+    if (_p === undefined) {
+      _tmp$2 = $panic();
+    } else {
+      const _p$2 = _p;
+      _tmp$2 = _p$2;
+    }
+    _tmp$2.next = entry.next;
+  }
+  const _bind$3 = entry.next;
+  if (_bind$3 === undefined) {
+    self.tail = entry.prev;
+    return;
+  } else {
+    const _Some = _bind$3;
     const _next = _Some;
     _next.prev = entry.prev;
     return;
@@ -3743,11 +4050,11 @@ function _M0MPB3Map11shift__backGiiE(self, idx) {
     const cur = _tmp;
     const next = cur + 1 & self.capacity_mask;
     _L: {
-      const _bind = self.entries[next];
-      if (_bind === undefined) {
+      const _bind$2 = self.entries[next];
+      if (_bind$2 === undefined) {
         break _L;
       } else {
-        const _Some = _bind;
+        const _Some = _bind$2;
         const _x = _Some;
         const _x$2 = _x.psl;
         if (_x$2 === 0) {
@@ -3764,17 +4071,44 @@ function _M0MPB3Map11shift__backGiiE(self, idx) {
     return;
   }
 }
+function _M0MPB3Map11shift__backGibE(self, idx) {
+  let _tmp = idx;
+  while (true) {
+    const cur = _tmp;
+    const next = cur + 1 & self.capacity_mask;
+    _L: {
+      const _bind$2 = self.entries[next];
+      if (_bind$2 === undefined) {
+        break _L;
+      } else {
+        const _Some = _bind$2;
+        const _x = _Some;
+        const _x$2 = _x.psl;
+        if (_x$2 === 0) {
+          break _L;
+        } else {
+          _x.psl = _x.psl - 1 | 0;
+          _M0MPB3Map10set__entryGibE(self, _x, cur);
+          _tmp = next;
+          continue;
+        }
+      }
+    }
+    self.entries[cur] = undefined;
+    return;
+  }
+}
 function _M0MPB3Map18remove__with__hashGiiE(self, key, hash) {
   let _tmp = 0;
   let _tmp$2 = hash & self.capacity_mask;
   while (true) {
     const i = _tmp;
     const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
       return;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _entry = _Some;
       if (_entry.hash === hash && _entry.key === key) {
         _M0MPB3Map13remove__entryGiiE(self, _entry);
@@ -3791,16 +4125,46 @@ function _M0MPB3Map18remove__with__hashGiiE(self, key, hash) {
     }
   }
 }
+function _M0MPB3Map18remove__with__hashGibE(self, key, hash) {
+  let _tmp = 0;
+  let _tmp$2 = hash & self.capacity_mask;
+  while (true) {
+    const i = _tmp;
+    const idx = _tmp$2;
+    const _bind$2 = self.entries[idx];
+    if (_bind$2 === undefined) {
+      return;
+    } else {
+      const _Some = _bind$2;
+      const _entry = _Some;
+      if (_entry.hash === hash && _entry.key === key) {
+        _M0MPB3Map13remove__entryGibE(self, _entry);
+        _M0MPB3Map11shift__backGibE(self, idx);
+        self.size = self.size - 1 | 0;
+        return;
+      }
+      if (i > _entry.psl) {
+        return;
+      }
+      _tmp = i + 1 | 0;
+      _tmp$2 = idx + 1 & self.capacity_mask;
+      continue;
+    }
+  }
+}
 function _M0MPB3Map6removeGiiE(self, key) {
   _M0MPB3Map18remove__with__hashGiiE(self, key, _M0IPC13int3IntPB4Hash4hash(key));
 }
+function _M0MPB3Map6removeGibE(self, key) {
+  _M0MPB3Map18remove__with__hashGibE(self, key, _M0IPC13int3IntPB4Hash4hash(key));
+}
 function _M0IPC16string6StringPB4Hash4hash(self) {
   let acc = (_M0FPB4seed >>> 0) + (374761393 >>> 0) | 0;
-  const _bind = self.length;
+  const _bind$2 = self.length;
   let _tmp = 0;
   while (true) {
     const i = _tmp;
-    if (i < _bind) {
+    if (i < _bind$2) {
       acc = (acc >>> 0) + (4 >>> 0) | 0;
       const v = self.charCodeAt(i);
       acc = _M0FPB13consume4__acc(acc, v);
@@ -3841,15 +4205,15 @@ function _M0MPC15array12MutArrayView4swapGRP39hoskinson9jenevelle12v5__parallax1
   arr.buf[arr.start + j | 0] = temp;
 }
 function _M0MPC15array12MutArrayView5sliceGiE(arr, start, end) {
-  const _bind = arr.end - arr.start | 0;
-  if (start < 0 || (start > end || end > _bind)) {
+  const _bind$2 = arr.end - arr.start | 0;
+  if (start < 0 || (start > end || end > _bind$2)) {
     $panic();
   }
   return new _M0TPB12MutArrayViewGiE(arr.buf, start + arr.start | 0, end + arr.start | 0);
 }
 function _M0MPC15array12MutArrayView5sliceGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr, start, end) {
-  const _bind = arr.end - arr.start | 0;
-  if (start < 0 || (start > end || end > _bind)) {
+  const _bind$2 = arr.end - arr.start | 0;
+  if (start < 0 || (start > end || end > _bind$2)) {
     $panic();
   }
   return new _M0TPB12MutArrayViewGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr.buf, start + arr.start | 0, end + arr.start | 0);
@@ -3906,11 +4270,11 @@ function _M0FPB17fixed__get__limit(len) {
   }
 }
 function _M0FPB19fixed__bubble__sortGiE(arr) {
-  const _bind = arr.end - arr.start | 0;
+  const _bind$2 = arr.end - arr.start | 0;
   let _tmp = 1;
   while (true) {
     const i = _tmp;
-    if (i < _bind) {
+    if (i < _bind$2) {
       let _tmp$2 = i;
       while (true) {
         const j = _tmp$2;
@@ -3929,7 +4293,7 @@ function _M0FPB19fixed__bubble__sortGiE(arr) {
     }
   }
 }
-function _M0FPB20fixed__choose__pivotN7sort__2S1051GiE(_env, a, b) {
+function _M0FPB20fixed__choose__pivotN7sort__2S1163GiE(_env, a, b) {
   const arr = _env._1;
   const swaps = _env._0;
   if (arr.buf[arr.start + a | 0] > arr.buf[arr.start + b | 0]) {
@@ -3940,10 +4304,10 @@ function _M0FPB20fixed__choose__pivotN7sort__2S1051GiE(_env, a, b) {
     return;
   }
 }
-function _M0FPB20fixed__choose__pivotN7sort__3S1052GiE(_env, a, b, c) {
-  _M0FPB20fixed__choose__pivotN7sort__2S1051GiE(_env, a, b);
-  _M0FPB20fixed__choose__pivotN7sort__2S1051GiE(_env, b, c);
-  _M0FPB20fixed__choose__pivotN7sort__2S1051GiE(_env, a, b);
+function _M0FPB20fixed__choose__pivotN7sort__3S1164GiE(_env, a, b, c) {
+  _M0FPB20fixed__choose__pivotN7sort__2S1163GiE(_env, a, b);
+  _M0FPB20fixed__choose__pivotN7sort__2S1163GiE(_env, b, c);
+  _M0FPB20fixed__choose__pivotN7sort__2S1163GiE(_env, a, b);
 }
 function _M0FPB20fixed__choose__pivotGiE(arr) {
   const len = arr.end - arr.start | 0;
@@ -3954,11 +4318,11 @@ function _M0FPB20fixed__choose__pivotGiE(arr) {
     const c = Math.imul(len / 4 | 0, 3) | 0;
     const _env = { _0: swaps, _1: arr };
     if (len > 50) {
-      _M0FPB20fixed__choose__pivotN7sort__3S1052GiE(_env, a - 1 | 0, a, a + 1 | 0);
-      _M0FPB20fixed__choose__pivotN7sort__3S1052GiE(_env, b - 1 | 0, b, b + 1 | 0);
-      _M0FPB20fixed__choose__pivotN7sort__3S1052GiE(_env, c - 1 | 0, c, c + 1 | 0);
+      _M0FPB20fixed__choose__pivotN7sort__3S1164GiE(_env, a - 1 | 0, a, a + 1 | 0);
+      _M0FPB20fixed__choose__pivotN7sort__3S1164GiE(_env, b - 1 | 0, b, b + 1 | 0);
+      _M0FPB20fixed__choose__pivotN7sort__3S1164GiE(_env, c - 1 | 0, c, c + 1 | 0);
     }
-    _M0FPB20fixed__choose__pivotN7sort__3S1052GiE(_env, a, b, c);
+    _M0FPB20fixed__choose__pivotN7sort__3S1164GiE(_env, a, b, c);
   }
   if (swaps.val === 12) {
     _M0MPC15array12MutArrayView14rev__in__placeGiE(arr);
@@ -3990,9 +4354,9 @@ function _M0FPB17fixed__sift__downGiE(arr, index) {
 }
 function _M0FPB17fixed__heap__sortGiE(arr) {
   const len = arr.end - arr.start | 0;
-  const _bind = len / 2 | 0;
-  let _tmp = _bind - 1 | 0;
-  let _tmp$2 = _bind > 0;
+  const _bind$2 = len / 2 | 0;
+  let _tmp = _bind$2 - 1 | 0;
+  let _tmp$2 = _bind$2 > 0;
   while (true) {
     const i = _tmp;
     const _more = _tmp$2;
@@ -4024,7 +4388,7 @@ function _M0FPB17fixed__heap__sortGiE(arr) {
 function _M0FPB16fixed__partitionGiE(arr, pivot_index) {
   _M0MPC15array12MutArrayView4swapGiE(arr, pivot_index, (arr.end - arr.start | 0) - 1 | 0);
   const pivot = arr.buf[arr.start + ((arr.end - arr.start | 0) - 1 | 0) | 0];
-  const _bind = (arr.end - arr.start | 0) - 1 | 0;
+  const _bind$2 = (arr.end - arr.start | 0) - 1 | 0;
   let _tmp = 0;
   let _tmp$2 = 0;
   let _tmp$3 = true;
@@ -4032,7 +4396,7 @@ function _M0FPB16fixed__partitionGiE(arr, pivot_index) {
     const j = _tmp;
     const i = _tmp$2;
     const partitioned = _tmp$3;
-    if (j < _bind) {
+    if (j < _bind$2) {
       if (arr.buf[arr.start + j | 0] < pivot) {
         if (i !== j) {
           _M0MPC15array12MutArrayView4swapGiE(arr, i, j);
@@ -4056,13 +4420,13 @@ function _M0FPB16fixed__partitionGiE(arr, pivot_index) {
   }
 }
 function _M0FPB24fixed__try__bubble__sortGiE(arr) {
-  const _bind = arr.end - arr.start | 0;
+  const _bind$2 = arr.end - arr.start | 0;
   let _tmp = 1;
   let _tmp$2 = 0;
   while (true) {
     const i = _tmp;
     const tries = _tmp$2;
-    if (i < _bind) {
+    if (i < _bind$2) {
       let sorted;
       let _tmp$3 = i;
       let _tmp$4 = true;
@@ -4119,17 +4483,17 @@ function _M0FPB18fixed__quick__sortGiE(arr, pred, limit) {
       _M0FPB17fixed__heap__sortGiE(arr$2);
       return undefined;
     }
-    const _bind = _M0FPB20fixed__choose__pivotGiE(arr$2);
-    const _pivot_index = _bind._0;
-    const _likely_sorted = _bind._1;
+    const _bind$2 = _M0FPB20fixed__choose__pivotGiE(arr$2);
+    const _pivot_index = _bind$2._0;
+    const _likely_sorted = _bind$2._1;
     if (was_partitioned && (balanced && _likely_sorted)) {
       if (_M0FPB24fixed__try__bubble__sortGiE(arr$2)) {
         return undefined;
       }
     }
-    const _bind$2 = _M0FPB16fixed__partitionGiE(arr$2, _pivot_index);
-    const _pivot = _bind$2._0;
-    const _partitioned = _bind$2._1;
+    const _bind$3 = _M0FPB16fixed__partitionGiE(arr$2, _pivot_index);
+    const _pivot = _bind$3._0;
+    const _partitioned = _bind$3._1;
     const _p = len - _pivot | 0;
     const balanced$2 = (_pivot > _p ? _p : _pivot) >= (len / 8 | 0);
     const limit$3 = !balanced$2 ? limit$2 - 1 | 0 : limit$2;
@@ -4181,11 +4545,11 @@ function _M0MPC15array12MutArrayView4sortGiE(self) {
   _M0FPB18fixed__quick__sortGiE(self, undefined, _M0FPB17fixed__get__limit(self.end - self.start | 0));
 }
 function _M0FPB23fixed__bubble__sort__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr, cmp) {
-  const _bind = arr.end - arr.start | 0;
+  const _bind$2 = arr.end - arr.start | 0;
   let _tmp = 1;
   while (true) {
     const i = _tmp;
-    if (i < _bind) {
+    if (i < _bind$2) {
       let _tmp$2 = i;
       while (true) {
         const j = _tmp$2;
@@ -4204,7 +4568,7 @@ function _M0FPB23fixed__bubble__sort__byGRP39hoskinson9jenevelle12v5__parallax19
     }
   }
 }
-function _M0FPB24fixed__choose__pivot__byN7sort__2S1136GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, a, b) {
+function _M0FPB24fixed__choose__pivot__byN7sort__2S1248GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, a, b) {
   const swaps = _env._2;
   const cmp = _env._1;
   const arr = _env._0;
@@ -4216,10 +4580,10 @@ function _M0FPB24fixed__choose__pivot__byN7sort__2S1136GRP39hoskinson9jenevelle1
     return;
   }
 }
-function _M0FPB24fixed__choose__pivot__byN7sort__3S1137GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, a, b, c) {
-  _M0FPB24fixed__choose__pivot__byN7sort__2S1136GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, a, b);
-  _M0FPB24fixed__choose__pivot__byN7sort__2S1136GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, b, c);
-  _M0FPB24fixed__choose__pivot__byN7sort__2S1136GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, a, b);
+function _M0FPB24fixed__choose__pivot__byN7sort__3S1249GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, a, b, c) {
+  _M0FPB24fixed__choose__pivot__byN7sort__2S1248GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, a, b);
+  _M0FPB24fixed__choose__pivot__byN7sort__2S1248GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, b, c);
+  _M0FPB24fixed__choose__pivot__byN7sort__2S1248GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, a, b);
 }
 function _M0FPB24fixed__choose__pivot__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr, cmp) {
   const len = arr.end - arr.start | 0;
@@ -4230,11 +4594,11 @@ function _M0FPB24fixed__choose__pivot__byGRP39hoskinson9jenevelle12v5__parallax1
     const c = Math.imul(len / 4 | 0, 3) | 0;
     const _env = { _0: arr, _1: cmp, _2: swaps };
     if (len > 50) {
-      _M0FPB24fixed__choose__pivot__byN7sort__3S1137GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, a - 1 | 0, a, a + 1 | 0);
-      _M0FPB24fixed__choose__pivot__byN7sort__3S1137GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, b - 1 | 0, b, b + 1 | 0);
-      _M0FPB24fixed__choose__pivot__byN7sort__3S1137GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, c - 1 | 0, c, c + 1 | 0);
+      _M0FPB24fixed__choose__pivot__byN7sort__3S1249GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, a - 1 | 0, a, a + 1 | 0);
+      _M0FPB24fixed__choose__pivot__byN7sort__3S1249GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, b - 1 | 0, b, b + 1 | 0);
+      _M0FPB24fixed__choose__pivot__byN7sort__3S1249GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, c - 1 | 0, c, c + 1 | 0);
     }
-    _M0FPB24fixed__choose__pivot__byN7sort__3S1137GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, a, b, c);
+    _M0FPB24fixed__choose__pivot__byN7sort__3S1249GRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(_env, a, b, c);
   }
   if (swaps.val === 12) {
     _M0MPC15array12MutArrayView14rev__in__placeGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr);
@@ -4266,9 +4630,9 @@ function _M0FPB21fixed__sift__down__byGRP39hoskinson9jenevelle12v5__parallax19Pa
 }
 function _M0FPB21fixed__heap__sort__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr, cmp) {
   const len = arr.end - arr.start | 0;
-  const _bind = len / 2 | 0;
-  let _tmp = _bind - 1 | 0;
-  let _tmp$2 = _bind > 0;
+  const _bind$2 = len / 2 | 0;
+  let _tmp = _bind$2 - 1 | 0;
+  let _tmp$2 = _bind$2 > 0;
   while (true) {
     const i = _tmp;
     const _more = _tmp$2;
@@ -4300,7 +4664,7 @@ function _M0FPB21fixed__heap__sort__byGRP39hoskinson9jenevelle12v5__parallax19Pa
 function _M0FPB20fixed__partition__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr, cmp, pivot_index) {
   _M0MPC15array12MutArrayView4swapGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr, pivot_index, (arr.end - arr.start | 0) - 1 | 0);
   const pivot = arr.buf[arr.start + ((arr.end - arr.start | 0) - 1 | 0) | 0];
-  const _bind = (arr.end - arr.start | 0) - 1 | 0;
+  const _bind$2 = (arr.end - arr.start | 0) - 1 | 0;
   let _tmp = 0;
   let _tmp$2 = 0;
   let _tmp$3 = true;
@@ -4308,7 +4672,7 @@ function _M0FPB20fixed__partition__byGRP39hoskinson9jenevelle12v5__parallax19Par
     const j = _tmp;
     const i = _tmp$2;
     const partitioned = _tmp$3;
-    if (j < _bind) {
+    if (j < _bind$2) {
       if (cmp(arr.buf[arr.start + j | 0], pivot) < 0) {
         if (i !== j) {
           _M0MPC15array12MutArrayView4swapGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr, i, j);
@@ -4332,13 +4696,13 @@ function _M0FPB20fixed__partition__byGRP39hoskinson9jenevelle12v5__parallax19Par
   }
 }
 function _M0FPB28fixed__try__bubble__sort__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr, cmp) {
-  const _bind = arr.end - arr.start | 0;
+  const _bind$2 = arr.end - arr.start | 0;
   let _tmp = 1;
   let _tmp$2 = 0;
   while (true) {
     const i = _tmp;
     const tries = _tmp$2;
-    if (i < _bind) {
+    if (i < _bind$2) {
       let sorted;
       let _tmp$3 = i;
       let _tmp$4 = true;
@@ -4395,17 +4759,17 @@ function _M0FPB22fixed__quick__sort__byGRP39hoskinson9jenevelle12v5__parallax19P
       _M0FPB21fixed__heap__sort__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr$2, cmp);
       return undefined;
     }
-    const _bind = _M0FPB24fixed__choose__pivot__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr$2, cmp);
-    const _pivot_index = _bind._0;
-    const _likely_sorted = _bind._1;
+    const _bind$2 = _M0FPB24fixed__choose__pivot__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr$2, cmp);
+    const _pivot_index = _bind$2._0;
+    const _likely_sorted = _bind$2._1;
     if (was_partitioned && (balanced && _likely_sorted)) {
       if (_M0FPB28fixed__try__bubble__sort__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr$2, cmp)) {
         return undefined;
       }
     }
-    const _bind$2 = _M0FPB20fixed__partition__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr$2, cmp, _pivot_index);
-    const _pivot = _bind$2._0;
-    const _partitioned = _bind$2._1;
+    const _bind$3 = _M0FPB20fixed__partition__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(arr$2, cmp, _pivot_index);
+    const _pivot = _bind$3._0;
+    const _partitioned = _bind$3._1;
     const _p = len - _pivot | 0;
     const balanced$2 = (_pivot > _p ? _p : _pivot) >= (len / 8 | 0);
     const limit$3 = !balanced$2 ? limit$2 - 1 | 0 : limit$2;
@@ -4457,12 +4821,12 @@ function _M0MPC15array12MutArrayView8sort__byGRP39hoskinson9jenevelle12v5__paral
   _M0FPB22fixed__quick__sort__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(self, cmp, undefined, _M0FPB17fixed__get__limit(self.end - self.start | 0));
 }
 function _M0MPC15array5Array4sortGiE(self) {
-  const _bind = self.len;
-  _M0MPC15array12MutArrayView4sortGiE(new _M0TPB12MutArrayViewGiE(self.buf, 0, _bind));
+  const _bind$2 = self.len;
+  _M0MPC15array12MutArrayView4sortGiE(new _M0TPB12MutArrayViewGiE(self.buf, 0, _bind$2));
 }
 function _M0MPC15array5Array8sort__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(self, cmp) {
-  const _bind = self.len;
-  _M0MPC15array12MutArrayView8sort__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(new _M0TPB12MutArrayViewGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(self.buf, 0, _bind), cmp);
+  const _bind$2 = self.len;
+  _M0MPC15array12MutArrayView8sort__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(new _M0TPB12MutArrayViewGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(self.buf, 0, _bind$2), cmp);
 }
 function _M0MPC16bigint6BigInt18to__string_2einner(self, radix) {
   if (radix < 2 || radix > 36) {
@@ -4531,22 +4895,22 @@ function _M0FP39hoskinson9jenevelle6canvas15floor__mod__i64(n, d) {
 }
 function _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshot(css_width, css_height, raw_dpr, next_snapshot_id) {
   if (css_width <= 0 || css_height <= 0) {
-    return _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1258;
+    return _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1370;
   }
   if (raw_dpr !== raw_dpr || (raw_dpr > _M0FPB18double__max__value || raw_dpr < _M0FPB18double__min__value || raw_dpr <= 0)) {
-    return _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1260;
+    return _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1372;
   }
   const dpr = raw_dpr < 0.5 ? 0.5 : raw_dpr > 4 ? 4 : raw_dpr;
   const bw_d = _M0MPC16double6Double5floor((css_width + 0) * dpr + 0.5);
   const bh_d = _M0MPC16double6Double5floor((css_height + 0) * dpr + 0.5);
   if (bw_d < 1 || (bh_d < 1 || (bw_d > 4096 + 0 || bh_d > 4096 + 0))) {
-    return _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1262;
+    return _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshotN6constrS1374;
   }
   return new _M0DTPB6ResultGRP39hoskinson9jenevelle6canvas16ViewportSnapshotRP39hoskinson9jenevelle6canvas11CanvasErrorE2Ok(new _M0TP39hoskinson9jenevelle6canvas16ViewportSnapshot(css_width, css_height, dpr, _M0MPC16double6Double7to__int(bw_d), _M0MPC16double6Double7to__int(bh_d), next_snapshot_id));
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(x, period) {
   if (period <= 0 || (period > 1073741823 || (x < -1073741823 || x > 1073741823))) {
-    return _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checkedN5tupleS1270;
+    return _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checkedN5tupleS1382;
   } else {
     const q0 = x / period | 0;
     const r0 = x % period | 0;
@@ -4554,27 +4918,27 @@ function _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__
   }
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs39wit__euclidean__positive__and__negative() {
-  const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(135, 64);
-  const _ok1 = _bind._0;
-  const _q1 = _bind._1;
-  const _r1 = _bind._2;
-  const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(-1, 64);
-  const _ok2 = _bind$2._0;
-  const _q2 = _bind$2._1;
-  const _r2 = _bind$2._2;
-  const _bind$3 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(-64, 64);
-  const _ok3 = _bind$3._0;
-  const _q3 = _bind$3._1;
-  const _r3 = _bind$3._2;
+  const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(135, 64);
+  const _ok1 = _bind$2._0;
+  const _q1 = _bind$2._1;
+  const _r1 = _bind$2._2;
+  const _bind$3 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(-1, 64);
+  const _ok2 = _bind$3._0;
+  const _q2 = _bind$3._1;
+  const _r2 = _bind$3._2;
+  const _bind$4 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(-64, 64);
+  const _ok3 = _bind$4._0;
+  const _q3 = _bind$4._1;
+  const _r3 = _bind$4._2;
   return _ok1 && (_q1 === 2 && (_r1 === 7 && (_ok2 && (_q2 === -1 && (_r2 === 63 && (_ok3 && (_q3 === -1 && _r3 === 0)))))));
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs29drop__euclidean__zero__period() {
-  const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(10, 0);
-  return _bind._0;
+  const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(10, 0);
+  return _bind$2._0;
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs33drop__euclidean__negative__period() {
-  const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(10, -64);
-  return _bind._0;
+  const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(10, -64);
+  return _bind$2._0;
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs23strip__chunk__divisible(strip_w, chunk_w) {
   return strip_w >= 1 && (strip_w <= 1073741823 && (chunk_w >= 1 && chunk_w <= 1073741823)) ? (strip_w % chunk_w | 0) === 0 : false;
@@ -4587,73 +4951,73 @@ function _M0FP39hoskinson9jenevelle20v5__parallax__proofs31drop__strip__chunk__n
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checked(chunk_idx, strip_w, chunk_w) {
   if (!_M0FP39hoskinson9jenevelle20v5__parallax__proofs23strip__chunk__divisible(strip_w, chunk_w) || (chunk_idx < -1073741823 || chunk_idx > 1073741823)) {
-    return _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checkedN5tupleS1291;
+    return _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checkedN5tupleS1403;
   } else {
     const count = strip_w / chunk_w | 0;
-    const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(chunk_idx, count);
-    const _ok = _bind._0;
-    const _wrap_q = _bind._1;
-    const _slot = _bind._2;
-    return _ok ? { _0: true, _1: _wrap_q, _2: _slot, _3: Math.imul(_slot, chunk_w) | 0 } : _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checkedN5tupleS1292;
+    const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(chunk_idx, count);
+    const _ok = _bind$2._0;
+    const _wrap_q = _bind$2._1;
+    const _slot = _bind$2._2;
+    return _ok ? { _0: true, _1: _wrap_q, _2: _slot, _3: Math.imul(_slot, chunk_w) | 0 } : _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checkedN5tupleS1404;
   }
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs40wit__chunk__strip__offset__negative__idx() {
-  const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checked(-1, 384, 64);
-  const _ok = _bind._0;
-  const _wrap_q = _bind._1;
-  const _slot = _bind._2;
-  const _off = _bind._3;
+  const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checked(-1, 384, 64);
+  const _ok = _bind$2._0;
+  const _wrap_q = _bind$2._1;
+  const _slot = _bind$2._2;
+  const _off = _bind$2._3;
   return _ok && (_wrap_q === -1 && (_slot === 5 && _off === 320));
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs39drop__chunk__strip__offset__nondividing() {
-  const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checked(3, 380, 64);
-  return _bind._0;
+  const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checked(3, 380, 64);
+  return _bind$2._0;
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checked(layer_left, vis_w, chunk_w, ahead) {
   if (chunk_w <= 0 || (chunk_w > 1073741823 || (vis_w < 0 || (vis_w > 536870911 || (ahead < 2 || (ahead > 268435455 || (layer_left < -536870911 || layer_left > 536870911))))))) {
-    return _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checkedN5tupleS1307;
+    return _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checkedN5tupleS1419;
   } else {
-    const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(layer_left, chunk_w);
-    const _ok0 = _bind._0;
-    const _q0 = _bind._1;
-    const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(layer_left + vis_w | 0, chunk_w);
-    const _ok1 = _bind$2._0;
-    const _q1 = _bind$2._1;
-    return _ok0 && _ok1 ? { _0: true, _1: _q0 - ahead | 0, _2: _q1 + ahead | 0 } : _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checkedN5tupleS1308;
+    const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(layer_left, chunk_w);
+    const _ok0 = _bind$2._0;
+    const _q0 = _bind$2._1;
+    const _bind$3 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(layer_left + vis_w | 0, chunk_w);
+    const _ok1 = _bind$3._0;
+    const _q1 = _bind$3._1;
+    return _ok0 && _ok1 ? { _0: true, _1: _q0 - ahead | 0, _2: _q1 + ahead | 0 } : _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checkedN5tupleS1420;
   }
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs41wit__inclusive__chunk__window__spritecook() {
-  const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checked(-160, 320, 64, 2);
-  const _ok = _bind._0;
-  const _first = _bind._1;
-  const _last = _bind._2;
+  const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checked(-160, 320, 64, 2);
+  const _ok = _bind$2._0;
+  const _first = _bind$2._1;
+  const _last = _bind$2._2;
   return _ok && (_first === -5 && (_last === 4 && ((_last - _first | 0) + 1 | 0) === 10));
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs47drop__inclusive__chunk__window__ahead__below__2() {
-  const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checked(0, 320, 64, 1);
-  return _bind._0;
+  const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checked(0, 320, 64, 1);
+  return _bind$2._0;
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs46drop__inclusive__chunk__window__zero__chunk__w() {
-  const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checked(0, 320, 0, 2);
-  return _bind._0;
+  const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checked(0, 320, 0, 2);
+  return _bind$2._0;
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs30max__window__capacity__checked(max_vis_w, chunk_w, max_ahead) {
   if (max_vis_w < 0 || (max_vis_w > 536870911 || (chunk_w <= 0 || (max_ahead < 2 || max_ahead > 268435455)))) {
-    return _M0FP39hoskinson9jenevelle20v5__parallax__proofs30max__window__capacity__checkedN5tupleS1325;
+    return _M0FP39hoskinson9jenevelle20v5__parallax__proofs30max__window__capacity__checkedN5tupleS1437;
   } else {
     const tiles = max_vis_w === 0 ? 0 : ((max_vis_w - 1 | 0) / chunk_w | 0) + 1 | 0;
     return { _0: true, _1: (tiles + 1 | 0) + (Math.imul(2, max_ahead) | 0) | 0 };
   }
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs38wit__max__window__capacity__spritecook() {
-  const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs30max__window__capacity__checked(320, 64, 2);
-  const _ok = _bind._0;
-  const _bound = _bind._1;
+  const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs30max__window__capacity__checked(320, 64, 2);
+  const _ok = _bind$2._0;
+  const _bound = _bind$2._1;
   return _ok && _bound === 10;
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs44drop__max__window__capacity__ahead__below__2() {
-  const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs30max__window__capacity__checked(320, 64, 1);
-  return _bind._0;
+  const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs30max__window__capacity__checked(320, 64, 1);
+  return _bind$2._0;
 }
 function _M0FP39hoskinson9jenevelle20v5__parallax__proofs22window__fits__capacity(first, last, max_cap) {
   return max_cap >= 1 && (first >= -1073741823 && (last <= 1073741823 && first <= last)) ? (last - first | 0) <= (max_cap - 1 | 0) : false;
@@ -4678,7 +5042,7 @@ function _M0FP39hoskinson9jenevelle20v5__parallax__proofs47drop__foreground__pol
 }
 function _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checked(value, align, limit) {
   if (value < 0 || (align <= 0 || (limit < 0 || value > limit))) {
-    return _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checkedN5tupleS1342;
+    return _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checkedN5tupleS1454;
   } else {
     const rem = value % align | 0;
     if (rem === 0) {
@@ -4686,66 +5050,66 @@ function _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checked(value, align
     } else {
       const pad = align - rem | 0;
       const headroom = limit - value | 0;
-      return pad <= headroom ? { _0: true, _1: value + pad | 0 } : _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checkedN5tupleS1343;
+      return pad <= headroom ? { _0: true, _1: value + pad | 0 } : _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checkedN5tupleS1455;
     }
   }
 }
 function _M0FP39hoskinson9jenevelle10v5__proofs33wit__align__up__checked__positive() {
-  const _bind = _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checked(256, 256, 1024);
-  const _ok1 = _bind._0;
-  const _v1 = _bind._1;
-  const _bind$2 = _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checked(257, 256, 1024);
-  const _ok2 = _bind$2._0;
-  const _v2 = _bind$2._1;
+  const _bind$2 = _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checked(256, 256, 1024);
+  const _ok1 = _bind$2._0;
+  const _v1 = _bind$2._1;
+  const _bind$3 = _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checked(257, 256, 1024);
+  const _ok2 = _bind$3._0;
+  const _v2 = _bind$3._1;
   return _ok1 && (_v1 === 256 && (_ok2 && _v2 === 512));
 }
 function _M0FP39hoskinson9jenevelle10v5__proofs41drop__align__up__checked__zero__alignment() {
-  const _bind = _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checked(256, 0, 1024);
-  return _bind._0;
+  const _bind$2 = _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checked(256, 0, 1024);
+  return _bind$2._0;
 }
 function _M0FP39hoskinson9jenevelle10v5__proofs41drop__align__up__checked__limit__exceeded() {
-  const _bind = _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checked(1023, 16, 1023);
-  return _bind._0;
+  const _bind$2 = _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checked(1023, 16, 1023);
+  return _bind$2._0;
 }
 function _M0FP39hoskinson9jenevelle10v5__proofs34drop__align__up__checked__overflow() {
-  const _bind = _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checked(2147483647, 16, 2147483647);
-  return _bind._0;
+  const _bind$2 = _M0FP39hoskinson9jenevelle10v5__proofs18align__up__checked(2147483647, 16, 2147483647);
+  return _bind$2._0;
 }
 function _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offset(base, index, stride, record_len, cap) {
   if (base < 0 || (index < 0 || (record_len <= 0 || (stride < record_len || (cap < 0 || base > cap))))) {
-    return _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offsetN5tupleS1359;
+    return _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offsetN5tupleS1471;
   } else {
     const rem_after_base = cap - base | 0;
     if (record_len > rem_after_base) {
-      return _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offsetN5tupleS1360;
+      return _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offsetN5tupleS1472;
     } else {
       const avail_for_step = rem_after_base - record_len | 0;
       if (index <= (avail_for_step / stride | 0)) {
         const step_bytes = Math.imul(index, stride) | 0;
         return { _0: true, _1: base + step_bytes | 0 };
       } else {
-        return _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offsetN5tupleS1361;
+        return _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offsetN5tupleS1473;
       }
     }
   }
 }
 function _M0FP39hoskinson9jenevelle10v5__proofs38wit__checked__record__offset__positive() {
-  const _bind = _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offset(0, 1, 256, 256, 512);
-  const _ok = _bind._0;
-  const _off = _bind._1;
+  const _bind$2 = _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offset(0, 1, 256, 256, 512);
+  const _ok = _bind$2._0;
+  const _off = _bind$2._1;
   return _ok && _off === 256;
 }
 function _M0FP39hoskinson9jenevelle10v5__proofs39drop__checked__record__offset__cap__511() {
-  const _bind = _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offset(0, 1, 256, 256, 511);
-  return _bind._0;
+  const _bind$2 = _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offset(0, 1, 256, 256, 511);
+  return _bind$2._0;
 }
 function _M0FP39hoskinson9jenevelle10v5__proofs48drop__checked__record__offset__product__overflow() {
-  const _bind = _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offset(0, 10000000, 256, 256, 2147483647);
-  return _bind._0;
+  const _bind$2 = _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offset(0, 10000000, 256, 256, 2147483647);
+  return _bind$2._0;
 }
 function _M0FP39hoskinson9jenevelle10v5__proofs42drop__checked__record__offset__bad__stride() {
-  const _bind = _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offset(0, 1, 128, 256, 512);
-  return _bind._0;
+  const _bind$2 = _M0FP39hoskinson9jenevelle10v5__proofs23checked__record__offset(0, 1, 128, 256, 512);
+  return _bind$2._0;
 }
 function _M0FP39hoskinson9jenevelle10v5__proofs21owns__disjoint__slice(active_gen, owner_a_gen, owner_b_gen, offset_a, len_a, offset_b, len_b, cap) {
   if (active_gen < 1 || (owner_a_gen !== active_gen || (owner_b_gen !== active_gen || (cap < 0 || (offset_a < 0 || (len_a < 1 || (offset_b < 0 || (len_b < 1 || (offset_a > cap || offset_b > cap))))))))) {
@@ -5211,34 +5575,34 @@ function _M0FP39hoskinson9jenevelle3idb14sha256__string(s) {
   return _M0FP39hoskinson9jenevelle3idb13sha256__bytes(_M0FP39hoskinson9jenevelle3idb23string__to__utf8__bytes(s));
 }
 function _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limits() {
-  return new _M0TP39hoskinson9jenevelle10v5__shader19ObservedStageLimits(0, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limitsN6constrS1530, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limitsN6constrS1531, undefined, "MAX_TEXTURE_IMAGE_UNITS is a WebGL2-only parameter unavailable in WebGPU");
+  return new _M0TP39hoskinson9jenevelle10v5__shader19ObservedStageLimits(0, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limitsN6constrS1642, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limitsN6constrS1643, undefined, "MAX_TEXTURE_IMAGE_UNITS is a WebGL2-only parameter unavailable in WebGPU");
 }
 function _M0FP39hoskinson9jenevelle10v5__shader31portable__webgl2__stage__limits() {
-  return new _M0TP39hoskinson9jenevelle10v5__shader19ObservedStageLimits(1, undefined, undefined, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgl2__stage__limitsN6constrS1532, "maxSampledTexturesPerShaderStage and maxSamplersPerShaderStage are WebGPU-only limits unavailable in WebGL2");
+  return new _M0TP39hoskinson9jenevelle10v5__shader19ObservedStageLimits(1, undefined, undefined, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgl2__stage__limitsN6constrS1644, "maxSampledTexturesPerShaderStage and maxSamplersPerShaderStage are WebGPU-only limits unavailable in WebGL2");
 }
 function _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limits(limits) {
   if (limits.null_reason.length === 0) {
-    return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1534;
+    return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1646;
   }
-  const _bind = limits.backend;
-  if (_bind === 0) {
-    const _bind$2 = limits.gl_max_texture_image_units;
-    if (_bind$2 === undefined) {
+  const _bind$2 = limits.backend;
+  if (_bind$2 === 0) {
+    const _bind$3 = limits.gl_max_texture_image_units;
+    if (_bind$3 === undefined) {
     } else {
-      return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1536;
+      return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1648;
     }
     _L: {
-      const _bind$3 = limits.max_sampled_textures_per_shader_stage;
-      const _bind$4 = limits.max_samplers_per_shader_stage;
-      if (_bind$3 === undefined) {
+      const _bind$4 = limits.max_sampled_textures_per_shader_stage;
+      const _bind$5 = limits.max_samplers_per_shader_stage;
+      if (_bind$4 === undefined) {
         break _L;
       } else {
-        const _Some = _bind$3;
+        const _Some = _bind$4;
         const _tex_lim = _Some;
-        if (_bind$4 === undefined) {
+        if (_bind$5 === undefined) {
           break _L;
         } else {
-          const _Some$2 = _bind$4;
+          const _Some$2 = _bind$5;
           const _samp_lim = _Some$2;
           if (_tex_lim < 16) {
             return new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError29ObservedLimitBelowPortableCap("maxSampledTexturesPerShaderStage", _tex_lim, 16));
@@ -5246,18 +5610,18 @@ function _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limi
           if (_samp_lim < 16) {
             return new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError29ObservedLimitBelowPortableCap("maxSamplersPerShaderStage", _samp_lim, 16));
           }
-          return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1540;
+          return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1652;
         }
       }
     }
-    return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1538;
+    return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1650;
   } else {
     _L: {
       _L$2: {
-        const _bind$2 = limits.max_sampled_textures_per_shader_stage;
-        if (_bind$2 === undefined) {
-          const _bind$3 = limits.max_samplers_per_shader_stage;
-          if (_bind$3 === undefined) {
+        const _bind$3 = limits.max_sampled_textures_per_shader_stage;
+        if (_bind$3 === undefined) {
+          const _bind$4 = limits.max_samplers_per_shader_stage;
+          if (_bind$4 === undefined) {
           } else {
             break _L$2;
           }
@@ -5266,18 +5630,18 @@ function _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limi
         }
         break _L;
       }
-      return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1542;
+      return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1654;
     }
-    const _bind$2 = limits.gl_max_texture_image_units;
-    if (_bind$2 === undefined) {
-      return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1546;
+    const _bind$3 = limits.gl_max_texture_image_units;
+    if (_bind$3 === undefined) {
+      return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1658;
     } else {
-      const _Some = _bind$2;
+      const _Some = _bind$3;
       const _gl_lim = _Some;
       if (_gl_lim < 16) {
         return new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle10v5__shader15UnitBudgetErrorE3Err(new _M0DTP39hoskinson9jenevelle10v5__shader15UnitBudgetError29ObservedLimitBelowPortableCap("MAX_TEXTURE_IMAGE_UNITS", _gl_lim, 16));
       }
-      return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1544;
+      return _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limitsN6constrS1656;
     }
   }
 }
@@ -5462,34 +5826,34 @@ function _M0MP39hoskinson9jenevelle10v5__render12EvidenceTier4rank(self) {
 function _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parse(raw) {
   switch (raw) {
     case "proved": {
-      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1576;
+      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1688;
     }
     case "passed": {
-      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1577;
+      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1689;
     }
     case "failed": {
-      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1578;
+      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1690;
     }
     case "disproved": {
-      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1579;
+      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1691;
     }
     case "counterexample": {
-      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1580;
+      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1692;
     }
     case "timeout": {
-      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1581;
+      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1693;
     }
     case "unknown": {
-      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1582;
+      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1694;
     }
     case "unsupported": {
-      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1583;
+      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1695;
     }
     case "cancelled": {
-      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1584;
+      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1696;
     }
     case "tool-error": {
-      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1585;
+      return _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parseN6constrS1697;
     }
     default: {
       return undefined;
@@ -5523,11 +5887,11 @@ function _M0FP39hoskinson9jenevelle10v5__render28classify__backend__execution(ob
     if (obs.known_software_renderer) {
       return 1;
     }
-    const _bind = obs.is_fallback_adapter;
-    if (_bind === -1) {
+    const _bind$2 = obs.is_fallback_adapter;
+    if (_bind$2 === -1) {
       return 4;
     } else {
-      const _Some = _bind;
+      const _Some = _bind$2;
       const _x = _Some;
       if (_x === true) {
         return 1;
@@ -5729,31 +6093,61 @@ function _M0FP39hoskinson9jenevelle10v5__render24admit__evidence__receipt(req) {
   }
   return new _M0DTPB6ResultGRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordRP39hoskinson9jenevelle10v5__render17EvidenceGateErrorE2Ok(new _M0TP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecord(req.requirement_id, req.candidate_tree, req.receipt_scope, req.claimed_verdict, req.claimed_tier, req.receipt_path, req.receipt_sha256));
 }
-function _M0IP39hoskinson9jenevelle12v5__parallax13ParallaxPlanePB2Eq5equal(_x_1040, _x_1041) {
-  switch (_x_1040) {
+function _M0FP39hoskinson9jenevelle10v5__render34admit__verified__evidence__receipt(item) {
+  if (item.request.requirement_id.length === 0 || item.observed_requirement_id.length === 0) {
+    return new _M0DTPB6ResultGRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordRP39hoskinson9jenevelle10v5__render17EvidenceGateErrorE3Err(_M0DTP39hoskinson9jenevelle10v5__render17EvidenceGateError18EmptyRequirementId__);
+  }
+  const _p = item.observed_requirement_id;
+  const _p$2 = item.request.requirement_id;
+  if (!(_p === _p$2)) {
+    return new _M0DTPB6ResultGRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordRP39hoskinson9jenevelle10v5__render17EvidenceGateErrorE3Err(new _M0DTP39hoskinson9jenevelle10v5__render17EvidenceGateError21RequirementIdMismatch(item.request.requirement_id, item.observed_requirement_id));
+  }
+  if (item.expected_receipt_path.length === 0 || _M0FP39hoskinson9jenevelle10v5__render20path__has__traversal(item.expected_receipt_path)) {
+    return new _M0DTPB6ResultGRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordRP39hoskinson9jenevelle10v5__render17EvidenceGateErrorE3Err(_M0DTP39hoskinson9jenevelle10v5__render17EvidenceGateError16EmptyReceiptPath__);
+  }
+  const _p$3 = item.request.receipt_path;
+  const _p$4 = item.expected_receipt_path;
+  if (!(_p$3 === _p$4)) {
+    return new _M0DTPB6ResultGRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordRP39hoskinson9jenevelle10v5__render17EvidenceGateErrorE3Err(new _M0DTP39hoskinson9jenevelle10v5__render17EvidenceGateError19ReceiptPathMismatch(item.expected_receipt_path, item.request.receipt_path));
+  }
+  if (!_M0FP39hoskinson9jenevelle10v5__render22is__valid__sha256__hex(item.rehashed_receipt_sha256)) {
+    return new _M0DTPB6ResultGRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordRP39hoskinson9jenevelle10v5__render17EvidenceGateErrorE3Err(new _M0DTP39hoskinson9jenevelle10v5__render17EvidenceGateError20InvalidReceiptSha256(item.rehashed_receipt_sha256));
+  }
+  if (!_M0FP39hoskinson9jenevelle10v5__render22is__valid__sha256__hex(item.request.receipt_sha256)) {
+    return new _M0DTPB6ResultGRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordRP39hoskinson9jenevelle10v5__render17EvidenceGateErrorE3Err(new _M0DTP39hoskinson9jenevelle10v5__render17EvidenceGateError20InvalidReceiptSha256(item.request.receipt_sha256));
+  }
+  const _p$5 = item.request.receipt_sha256;
+  const _p$6 = item.rehashed_receipt_sha256;
+  if (!(_p$5 === _p$6)) {
+    return new _M0DTPB6ResultGRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordRP39hoskinson9jenevelle10v5__render17EvidenceGateErrorE3Err(new _M0DTP39hoskinson9jenevelle10v5__render17EvidenceGateError21ReceiptDigestMismatch(item.request.receipt_sha256, item.rehashed_receipt_sha256));
+  }
+  return _M0FP39hoskinson9jenevelle10v5__render24admit__evidence__receipt(item.request);
+}
+function _M0IP39hoskinson9jenevelle12v5__parallax13ParallaxPlanePB2Eq5equal(_x_1130, _x_1131) {
+  switch (_x_1130) {
     case 0: {
-      if (_x_1041 === 0) {
+      if (_x_1131 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_1041 === 1) {
+      if (_x_1131 === 1) {
         return true;
       } else {
         return false;
       }
     }
     case 2: {
-      if (_x_1041 === 2) {
+      if (_x_1131 === 2) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_1041 === 3) {
+      if (_x_1131 === 3) {
         return true;
       } else {
         return false;
@@ -5761,24 +6155,24 @@ function _M0IP39hoskinson9jenevelle12v5__parallax13ParallaxPlanePB2Eq5equal(_x_1
     }
   }
 }
-function _M0IP39hoskinson9jenevelle12v5__parallax11HazeRowModePB2Eq5equal(_x_1020, _x_1021) {
-  switch (_x_1020) {
+function _M0IP39hoskinson9jenevelle12v5__parallax11HazeRowModePB2Eq5equal(_x_1110, _x_1111) {
+  switch (_x_1110) {
     case 0: {
-      if (_x_1021 === 0) {
+      if (_x_1111 === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      if (_x_1021 === 1) {
+      if (_x_1111 === 1) {
         return true;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_1021 === 2) {
+      if (_x_1111 === 2) {
         return true;
       } else {
         return false;
@@ -5832,7 +6226,7 @@ function _M0MP39hoskinson9jenevelle12v5__parallax11HazeRowMode4code(self) {
   }
 }
 function _M0MP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig16disabled_2einner(art_height) {
-  return new _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(0, 0, 0, 0, 0, art_height, art_height, 0, true);
+  return new _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(0, 0, 0, 0, 0, art_height, art_height, 0, art_height, true);
 }
 function _M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(self) {
   switch (self.$tag) {
@@ -5873,21 +6267,24 @@ function _M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(self) {
       return "STALE_RENDERER_GENERATION";
     }
     case 12: {
-      return "INVALID_FRAME_INPUT";
+      return "STALE_VIEWPORT_SNAPSHOT";
     }
     case 13: {
-      return "INVALID_HAZE_PARAMETER";
+      return "INVALID_FRAME_INPUT";
     }
     case 14: {
-      return "EMPTY_SKY_IMAGE";
+      return "INVALID_HAZE_PARAMETER";
     }
     case 15: {
-      return "DUPLICATE_LAYER_ID";
+      return "EMPTY_SKY_IMAGE";
     }
     case 16: {
-      return "STAGING_ALLOCATION_FAILED";
+      return "DUPLICATE_LAYER_ID";
     }
     case 17: {
+      return "STAGING_ALLOCATION_FAILED";
+    }
+    case 18: {
       return "SHADER_ABI_VIOLATION";
     }
     default: {
@@ -5906,11 +6303,11 @@ function _M0FP39hoskinson9jenevelle12v5__parallax13push__u32__le(out, v) {
   _M0MPC15array5Array4pushGyE(out, _p$4 & 255);
 }
 function _M0FP39hoskinson9jenevelle12v5__parallax13push__f32__le(out, field, v) {
-  const _bind = _M0FP39hoskinson9jenevelle10v5__shader28canonical__f32__from__double(field, v);
-  if (_bind.$tag === 0) {
+  const _bind$2 = _M0FP39hoskinson9jenevelle10v5__shader28canonical__f32__from__double(field, v);
+  if (_bind$2.$tag === 0) {
     return new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput(field));
   } else {
-    const _Ok = _bind;
+    const _Ok = _bind$2;
     const _f = _Ok._0;
     _M0FP39hoskinson9jenevelle12v5__parallax13push__u32__le(out, $i32_reinterpret_f32(_f));
     return new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(undefined);
@@ -5920,18 +6317,18 @@ function _M0FP39hoskinson9jenevelle12v5__parallax26pack__parallax__layer__ubo(lo
   const out = new _M0TPB5ArrayGyE(new Uint8Array([]), 0);
   let vals_buf = [{ _0: "local_x", _1: local_x }, { _0: "local_y", _1: local_y }, { _0: "draw_w", _1: draw_w }, { _0: "draw_h", _1: draw_h }, { _0: "uv_off_x", _1: uv_off_x }, { _0: "uv_off_y", _1: uv_off_y }, { _0: "uv_scale_x", _1: uv_scale_x }, { _0: "uv_scale_y", _1: uv_scale_y }, { _0: "haze_amount", _1: haze_amount }, { _0: "haze_mist", _1: haze_mist }, { _0: "haze_strength", _1: haze_strength }, { _0: "haze_mode", _1: _M0MP39hoskinson9jenevelle12v5__parallax11HazeRowMode4code(haze_mode) + 0 }, { _0: "art_top", _1: art_top + 0 }, { _0: "art_bottom", _1: art_bottom + 0 }, { _0: "art_height", _1: art_height + 0 }, { _0: "repeat_flags", _1: repeat_flags + 0 }];
   let vals_len = 16;
-  const _bind = vals_len;
-  const _bind$2 = vals_buf;
+  const _bind$2 = vals_len;
+  const _bind$3 = vals_buf;
   let _tmp = 0;
   while (true) {
     const _ = _tmp;
-    if (_ < _bind) {
-      const pair = _bind$2[_];
+    if (_ < _bind$2) {
+      const pair = _bind$3[_];
       const _name = pair._0;
       const _v = pair._1;
-      const _bind$3 = _M0FP39hoskinson9jenevelle12v5__parallax13push__f32__le(out, _name, _v);
-      if (_bind$3.$tag === 0) {
-        const _Err = _bind$3;
+      const _bind$4 = _M0FP39hoskinson9jenevelle12v5__parallax13push__f32__le(out, _name, _v);
+      if (_bind$4.$tag === 0) {
+        const _Err = _bind$4;
         const _e = _Err._0;
         return new _M0DTPB6ResultGzRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
       }
@@ -5947,59 +6344,68 @@ function _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__p
   const _p = emitted.abi_descriptor_sha256;
   const _p$2 = "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146";
   if (!(_p === _p$2)) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1661;
+    return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1774;
   }
   if (emitted.frame_ubo_bytes !== 64 || emitted.layer_ubo_bytes !== 64) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1663;
+    return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1776;
   }
   if (emitted.layer_ubo_wgsl_group !== 1 || (emitted.layer_ubo_wgsl_binding !== 0 || emitted.layer_ubo_glsl_point !== 4)) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1665;
+    return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1778;
   }
   if (emitted.texture_count > 16 || emitted.sampler_count > 16) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1667;
+    return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1780;
   }
-  const _bind = emitted.backend;
-  if (_bind === 0) {
-    if (!_M0MPC16string6String8contains(emitted.vertex_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1668) || (!_M0MPC16string6String8contains(emitted.fragment_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1669) || !_M0MPC16string6String8contains(emitted.fragment_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1670))) {
-      return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1672;
+  if (_M0MPC16string6String8contains(emitted.fragment_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1781)) {
+    return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1783;
+  }
+  const _bind$2 = emitted.backend;
+  if (_bind$2 === 0) {
+    if (!_M0MPC16string6String8contains(emitted.vertex_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1784) || (!_M0MPC16string6String8contains(emitted.fragment_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1785) || !_M0MPC16string6String8contains(emitted.display_fragment_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1786))) {
+      return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1788;
     }
   } else {
-    if (!_M0MPC16string6String8contains(emitted.vertex_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1673) || (!_M0MPC16string6String8contains(emitted.fragment_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1674) || (!_M0MPC16string6String8contains(emitted.fragment_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1675) || !_M0MPC16string6String8contains(emitted.fragment_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1676)))) {
-      return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1678;
+    if (!_M0MPC16string6String8contains(emitted.vertex_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1789) || (!_M0MPC16string6String8contains(emitted.fragment_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1790) || (!_M0MPC16string6String8contains(emitted.fragment_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1791) || !_M0MPC16string6String8contains(emitted.display_fragment_source, _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6recordS1792)))) {
+      return _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__programN6constrS1794;
     }
   }
   return new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(undefined);
 }
 function _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(backend, limits) {
-  const _bind = _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limits(limits);
-  if (_bind.$tag === 0) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1682;
+  const _bind$2 = _M0FP39hoskinson9jenevelle10v5__shader33validate__observed__stage__limits(limits);
+  if (_bind$2.$tag === 0) {
+    return _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1798;
   } else {
-    const _Ok = _bind;
+    const _Ok = _bind$2;
     const _x = _Ok._0;
     const _max_tex = _x._0;
     const _max_samp = _x._1;
     if (2 > _max_tex || 2 > _max_samp) {
-      return _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1684;
+      return _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__programN6constrS1800;
     }
   }
   let vs;
   let fs;
+  let dvs;
+  let dfs;
   _L: {
     if (backend === 0) {
-      vs = "// Jenevelle v5 Parallax Vertex Shader (WGSL, v5 ABI)\nstruct ParallaxFrameUniforms {\n  viewport_inv : vec4<f32>, // (width, height, 1/width, 1/height)\n  sky_meta : vec4<f32>,     // (sky_lut_height, origin_v_flip, encode_srgb, clip_z)\n  reserved0 : vec4<f32>,\n  reserved1 : vec4<f32>,\n};\nstruct ParallaxLayerUniforms {\n  quad_rect_px : vec4<f32>,   // offset 0: (local_x, local_y, draw_w, draw_h)\n  uv_phase_scale : vec4<f32>, // offset 16: (uv_off_x, uv_off_y, uv_scale_x, uv_scale_y)\n  haze_params : vec4<f32>,    // offset 32: (amount, mist, strength, mode_code)\n  bounds_flags : vec4<f32>,   // offset 48: (art_top, art_bottom, art_height, repeat_flags)\n};\n@group(0) @binding(0) var<uniform> u_frame : ParallaxFrameUniforms;\n@group(1) @binding(0) var<uniform> u_layer : ParallaxLayerUniforms;\nstruct VsOut {\n  @builtin(position) pos : vec4<f32>,\n  @location(0) local_uv : vec2<f32>,\n  @location(1) screen_px : vec2<f32>,\n};\n@vertex\nfn vs_main(@builtin(vertex_index) vid : u32) -> VsOut {\n  var corners = array<vec2<f32>, 6>(\n    vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0),\n    vec2<f32>(0.0, 1.0), vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0)\n  );\n  let c = corners[vid];\n  let px = u_layer.quad_rect_px.xy + c * u_layer.quad_rect_px.zw;\n  // Single vertical-origin conversion: top-down pixel y -> NDC y in [-1, 1], WebGPU clip_z in [0, 1]\n  let ndc_x = (px.x * u_frame.viewport_inv.z) * 2.0 - 1.0;\n  let ndc_y = 1.0 - (px.y * u_frame.viewport_inv.w) * 2.0;\n  var out : VsOut;\n  out.pos = vec4<f32>(ndc_x, ndc_y, u_frame.sky_meta.w, 1.0);\n  out.local_uv = c;\n  out.screen_px = px;\n  return out;\n}";
-      fs = "// Jenevelle v5 Parallax Fragment Shader (WGSL, v5 ABI)\nstruct ParallaxFrameUniforms {\n  viewport_inv : vec4<f32>,\n  sky_meta : vec4<f32>,\n  reserved0 : vec4<f32>,\n  reserved1 : vec4<f32>,\n};\nstruct ParallaxLayerUniforms {\n  quad_rect_px : vec4<f32>,\n  uv_phase_scale : vec4<f32>,\n  haze_params : vec4<f32>,\n  bounds_flags : vec4<f32>,\n};\n@group(0) @binding(0) var<uniform> u_frame : ParallaxFrameUniforms;\n@group(1) @binding(0) var<uniform> u_layer : ParallaxLayerUniforms;\n@group(2) @binding(0) var t_layer : texture_2d<f32>;\n@group(2) @binding(1) var s_nearest : sampler;\n@group(2) @binding(2) var t_sky_lut : texture_2d<f32>;\n@group(2) @binding(3) var s_sky_nearest : sampler;\nfn linear_to_srgb_ch(c : f32) -> f32 {\n  let x = clamp(c, 0.0, 1.0);\n  if (x <= 0.0031308) { return x * 12.92; }\n  return 1.055 * pow(x, 1.0 / 2.4) - 0.055;\n}\n@fragment\nfn fs_main(@location(0) local_uv : vec2<f32>, @location(1) screen_px : vec2<f32>) -> @location(0) vec4<f32> {\n  let flags = i32(u_layer.bounds_flags.w + 0.5);\n  var uv = u_layer.uv_phase_scale.xy + local_uv * u_layer.uv_phase_scale.zw;\n  if ((flags & 1) != 0) { uv.x = uv.x - floor(uv.x); }\n  if ((flags & 2) != 0) { uv.y = uv.y - floor(uv.y); }\n  let src = textureSampleLevel(t_layer, s_nearest, uv, 0.0);\n  let mode = i32(u_layer.haze_params.w + 0.5);\n  var rgb = src.rgb;\n  if (mode != 0) {\n    let art_top = u_layer.bounds_flags.x;\n    let art_bottom = max(u_layer.bounds_flags.y, art_top + 1.0);\n    let art_h = max(u_layer.bounds_flags.z, 1.0);\n    let art_row_v = select(clamp(local_uv.y, 0.0, 0.999999), clamp(uv.y, 0.0, 0.999999), (flags & 2) != 0);\n    let art_row = floor(art_row_v * art_h);\n    let y_grad = clamp((art_row + 0.5 - art_top) / (art_bottom - art_top), 0.0, 1.0);\n    let amount = clamp(u_layer.haze_params.x, 0.0, 1.0);\n    let mist = clamp(u_layer.haze_params.y, 0.0, 1.0);\n    let strength = clamp(u_layer.haze_params.z, 0.0, 1.0);\n    let k = strength * clamp(amount + mist * y_grad, 0.0, 1.0);\n    if (k > 0.0) {\n      let sky_h = max(u_frame.sky_meta.x, 1.0);\n      let sky_row = select(art_row, floor(clamp(screen_px.y, 0.0, sky_h - 1.0)), mode == 2);\n      let sky_v = (clamp(sky_row, 0.0, sky_h - 1.0) + 0.5) / sky_h;\n      let sky_rgb = textureSampleLevel(t_sky_lut, s_sky_nearest, vec2<f32>(0.5, sky_v), 0.0).rgb;\n      if ((amount >= 1.0 && strength >= 1.0) || k >= 1.0) {\n        rgb = sky_rgb;\n      } else {\n        rgb = mix(src.rgb, sky_rgb, k);\n      }\n    }\n  }\n  if (u_frame.sky_meta.z > 0.5) {\n    rgb = vec3<f32>(linear_to_srgb_ch(rgb.r), linear_to_srgb_ch(rgb.g), linear_to_srgb_ch(rgb.b));\n  }\n  return vec4<f32>(rgb * src.a, src.a);\n}";
+      vs = "// Jenevelle v5 Parallax Layer Vertex Shader (WGSL, linear working space, v5 ABI)\nstruct ParallaxFrameUniforms {\n  viewport_inv : vec4<f32>, // (width, height, 1/width, 1/height)\n  sky_meta : vec4<f32>,     // (sky_lut_height, origin_v_flip, reserved_linear_only, clip_z)\n  reserved0 : vec4<f32>,\n  reserved1 : vec4<f32>,\n};\nstruct ParallaxLayerUniforms {\n  quad_rect_px : vec4<f32>,   // offset 0: (local_x, local_y, draw_w, draw_h)\n  uv_phase_scale : vec4<f32>, // offset 16: (uv_off_x, uv_off_y, uv_scale_x, uv_scale_y)\n  haze_params : vec4<f32>,    // offset 32: (amount, mist, strength, mode_code)\n  bounds_flags : vec4<f32>,   // offset 48: (art_top, art_bottom, art_height, repeat_flags)\n};\n@group(0) @binding(0) var<uniform> u_frame : ParallaxFrameUniforms;\n@group(1) @binding(0) var<uniform> u_layer : ParallaxLayerUniforms;\nstruct VsOut {\n  @builtin(position) pos : vec4<f32>,\n  @location(0) local_uv : vec2<f32>,\n  @location(1) screen_px : vec2<f32>,\n};\n@vertex\nfn vs_main(@builtin(vertex_index) vid : u32) -> VsOut {\n  var corners = array<vec2<f32>, 6>(\n    vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0),\n    vec2<f32>(0.0, 1.0), vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0)\n  );\n  let c = corners[vid];\n  let px = u_layer.quad_rect_px.xy + c * u_layer.quad_rect_px.zw;\n  let ndc_x = (px.x * u_frame.viewport_inv.z) * 2.0 - 1.0;\n  let ndc_y = 1.0 - (px.y * u_frame.viewport_inv.w) * 2.0;\n  var out : VsOut;\n  out.pos = vec4<f32>(ndc_x, ndc_y, u_frame.sky_meta.w, 1.0);\n  out.local_uv = c;\n  out.screen_px = px;\n  return out;\n}";
+      fs = "// Jenevelle v5 Parallax Layer Fragment Shader (WGSL, strictly linear premultiplied output)\nstruct ParallaxFrameUniforms {\n  viewport_inv : vec4<f32>,\n  sky_meta : vec4<f32>,\n  reserved0 : vec4<f32>,\n  reserved1 : vec4<f32>,\n};\nstruct ParallaxLayerUniforms {\n  quad_rect_px : vec4<f32>,\n  uv_phase_scale : vec4<f32>,\n  haze_params : vec4<f32>,\n  bounds_flags : vec4<f32>,\n};\n@group(0) @binding(0) var<uniform> u_frame : ParallaxFrameUniforms;\n@group(1) @binding(0) var<uniform> u_layer : ParallaxLayerUniforms;\n@group(2) @binding(0) var t_layer : texture_2d<f32>;\n@group(2) @binding(1) var s_nearest : sampler;\n@group(2) @binding(2) var t_sky_lut : texture_2d<f32>;\n@group(2) @binding(3) var s_sky_nearest : sampler;\n@fragment\nfn fs_main(@location(0) local_uv : vec2<f32>, @location(1) screen_px : vec2<f32>) -> @location(0) vec4<f32> {\n  let flags = i32(u_layer.bounds_flags.w + 0.5);\n  var uv = u_layer.uv_phase_scale.xy + local_uv * u_layer.uv_phase_scale.zw;\n  if ((flags & 1) != 0) { uv.x = uv.x - floor(uv.x); }\n  if ((flags & 2) != 0) { uv.y = uv.y - floor(uv.y); }\n  let src = textureSampleLevel(t_layer, s_nearest, uv, 0.0);\n  let mode = i32(u_layer.haze_params.w + 0.5);\n  var rgb = src.rgb;\n  if (mode != 0) {\n    let art_top = u_layer.bounds_flags.x;\n    let art_bottom = max(u_layer.bounds_flags.y, art_top + 1.0);\n    let art_h = max(u_layer.bounds_flags.z, 1.0);\n    let art_row_v = select(clamp(local_uv.y, 0.0, 0.999999), clamp(uv.y, 0.0, 0.999999), (flags & 2) != 0);\n    let art_row = floor(art_row_v * art_h);\n    let y_grad = clamp((art_row + 0.5 - art_top) / (art_bottom - art_top), 0.0, 1.0);\n    let amount = clamp(u_layer.haze_params.x, 0.0, 1.0);\n    let mist = clamp(u_layer.haze_params.y, 0.0, 1.0);\n    let strength = clamp(u_layer.haze_params.z, 0.0, 1.0);\n    let k = strength * clamp(amount + mist * y_grad, 0.0, 1.0);\n    if (k > 0.0) {\n      let sky_h = max(u_frame.sky_meta.x, 1.0);\n      let sky_row = select(art_row, floor(clamp(screen_px.y, 0.0, sky_h - 1.0)), mode == 2);\n      let sky_v = (clamp(sky_row, 0.0, sky_h - 1.0) + 0.5) / sky_h;\n      let sky_rgb = textureSampleLevel(t_sky_lut, s_sky_nearest, vec2<f32>(0.5, sky_v), 0.0).rgb;\n      if ((amount >= 1.0 && strength >= 1.0) || k >= 1.0) {\n        rgb = sky_rgb;\n      } else {\n        rgb = mix(src.rgb, sky_rgb, k);\n      }\n    }\n  }\n  return vec4<f32>(rgb * src.a, src.a);\n}";
+      dvs = "// Jenevelle v5 Parallax Final Display-Transfer Vertex Shader (WGSL)\nstruct DispOut {\n  @builtin(position) pos : vec4<f32>,\n  @location(0) uv : vec2<f32>,\n};\n@vertex\nfn vs_display(@builtin(vertex_index) vid : u32) -> DispOut {\n  var corners = array<vec2<f32>, 6>(\n    vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0),\n    vec2<f32>(0.0, 1.0), vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0)\n  );\n  let c = corners[vid];\n  var out : DispOut;\n  out.pos = vec4<f32>(c.x * 2.0 - 1.0, 1.0 - c.y * 2.0, 0.0, 1.0);\n  out.uv = c;\n  return out;\n}";
+      dfs = "// Jenevelle v5 Parallax Final Display-Transfer Fragment Shader (WGSL, single sRGB encode)\n@group(0) @binding(0) var t_linear_scene : texture_2d<f32>;\n@group(0) @binding(1) var s_linear_nearest : sampler;\nfn linear_to_srgb_ch(c : f32) -> f32 {\n  let x = clamp(c, 0.0, 1.0);\n  if (x <= 0.0031308) { return x * 12.92; }\n  return 1.055 * pow(x, 1.0 / 2.4) - 0.055;\n}\n@fragment\nfn fs_display(@location(0) uv : vec2<f32>) -> @location(0) vec4<f32> {\n  let lin = textureSampleLevel(t_linear_scene, s_linear_nearest, uv, 0.0);\n  return vec4<f32>(\n    linear_to_srgb_ch(lin.r),\n    linear_to_srgb_ch(lin.g),\n    linear_to_srgb_ch(lin.b),\n    clamp(lin.a, 0.0, 1.0)\n  );\n}";
       break _L;
     } else {
-      vs = "#version 300 es\nprecision highp float;\n// Jenevelle v5 Parallax Vertex Shader (GLSL ES 3.00, v5 ABI)\nlayout(std140) uniform ParallaxFrameUniforms {\n  vec4 u_viewport_inv; // (width, height, 1/width, 1/height)\n  vec4 u_sky_meta;     // (sky_lut_height, origin_v_flip, encode_srgb, clip_z)\n  vec4 u_reserved0;\n  vec4 u_reserved1;\n};\nlayout(std140) uniform ParallaxLayerUniforms {\n  vec4 u_quad_rect_px;   // offset 0: (local_x, local_y, draw_w, draw_h)\n  vec4 u_uv_phase_scale; // offset 16: (uv_off_x, uv_off_y, uv_scale_x, uv_scale_y)\n  vec4 u_haze_params;    // offset 32: (amount, mist, strength, mode_code)\n  vec4 u_bounds_flags;   // offset 48: (art_top, art_bottom, art_height, repeat_flags)\n};\nout vec2 v_local_uv;\nout vec2 v_screen_px;\nvoid main() {\n  vec2 corners[6] = vec2[6](\n    vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0),\n    vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0, 1.0)\n  );\n  vec2 c = corners[gl_VertexID];\n  vec2 px = u_quad_rect_px.xy + c * u_quad_rect_px.zw;\n  // Single vertical-origin conversion: top-down pixel y -> NDC y in [-1, 1], WebGL2 clip_z in [-1, 1]\n  float ndc_x = (px.x * u_viewport_inv.z) * 2.0 - 1.0;\n  float ndc_y = 1.0 - (px.y * u_viewport_inv.w) * 2.0;\n  gl_Position = vec4(ndc_x, ndc_y, u_sky_meta.w, 1.0);\n  v_local_uv = c;\n  v_screen_px = px;\n}";
-      fs = "#version 300 es\nprecision highp float;\n// Jenevelle v5 Parallax Fragment Shader (GLSL ES 3.00, v5 ABI)\nlayout(std140) uniform ParallaxFrameUniforms {\n  vec4 u_viewport_inv;\n  vec4 u_sky_meta;\n  vec4 u_reserved0;\n  vec4 u_reserved1;\n};\nlayout(std140) uniform ParallaxLayerUniforms {\n  vec4 u_quad_rect_px;\n  vec4 u_uv_phase_scale;\n  vec4 u_haze_params;\n  vec4 u_bounds_flags;\n};\nuniform sampler2D u_layer_tex;   // unit 0, nearest\nuniform sampler2D u_sky_lut_tex; // unit 1, 1px linear RGB LUT, nearest\nin vec2 v_local_uv;\nin vec2 v_screen_px;\nout vec4 fragColor;\nfloat linear_to_srgb_ch(float c) {\n  float x = clamp(c, 0.0, 1.0);\n  if (x <= 0.0031308) { return x * 12.92; }\n  return 1.055 * pow(x, 1.0 / 2.4) - 0.055;\n}\nvoid main() {\n  int flags = int(u_bounds_flags.w + 0.5);\n  vec2 uv = u_uv_phase_scale.xy + v_local_uv * u_uv_phase_scale.zw;\n  if ((flags & 1) != 0) { uv.x = uv.x - floor(uv.x); }\n  if ((flags & 2) != 0) { uv.y = uv.y - floor(uv.y); }\n  vec4 src = texture(u_layer_tex, uv);\n  int mode = int(u_haze_params.w + 0.5);\n  vec3 rgb = src.rgb;\n  if (mode != 0) {\n    float art_top = u_bounds_flags.x;\n    float art_bottom = max(u_bounds_flags.y, art_top + 1.0);\n    float art_h = max(u_bounds_flags.z, 1.0);\n    float art_row_v = ((flags & 2) != 0) ? clamp(uv.y, 0.0, 0.999999) : clamp(v_local_uv.y, 0.0, 0.999999);\n    float art_row = floor(art_row_v * art_h);\n    float y_grad = clamp((art_row + 0.5 - art_top) / (art_bottom - art_top), 0.0, 1.0);\n    float amount = clamp(u_haze_params.x, 0.0, 1.0);\n    float mist = clamp(u_haze_params.y, 0.0, 1.0);\n    float strength = clamp(u_haze_params.z, 0.0, 1.0);\n    float k = strength * clamp(amount + mist * y_grad, 0.0, 1.0);\n    if (k > 0.0) {\n      float sky_h = max(u_sky_meta.x, 1.0);\n      float sky_row = (mode == 2) ? floor(clamp(v_screen_px.y, 0.0, sky_h - 1.0)) : art_row;\n      float sky_v = (clamp(sky_row, 0.0, sky_h - 1.0) + 0.5) / sky_h;\n      vec3 sky_rgb = texture(u_sky_lut_tex, vec2(0.5, sky_v)).rgb;\n      if ((amount >= 1.0 && strength >= 1.0) || k >= 1.0) {\n        rgb = sky_rgb;\n      } else {\n        rgb = mix(src.rgb, sky_rgb, k);\n      }\n    }\n  }\n  if (u_sky_meta.z > 0.5) {\n    rgb = vec3(linear_to_srgb_ch(rgb.r), linear_to_srgb_ch(rgb.g), linear_to_srgb_ch(rgb.b));\n  }\n  fragColor = vec4(rgb * src.a, src.a);\n}";
+      vs = "#version 300 es\nprecision highp float;\n// Jenevelle v5 Parallax Layer Vertex Shader (GLSL ES 3.00, linear working space, v5 ABI)\nlayout(std140) uniform ParallaxFrameUniforms {\n  vec4 u_viewport_inv; // (width, height, 1/width, 1/height)\n  vec4 u_sky_meta;     // (sky_lut_height, origin_v_flip, reserved_linear_only, clip_z)\n  vec4 u_reserved0;\n  vec4 u_reserved1;\n};\nlayout(std140) uniform ParallaxLayerUniforms {\n  vec4 u_quad_rect_px;   // offset 0: (local_x, local_y, draw_w, draw_h)\n  vec4 u_uv_phase_scale; // offset 16: (uv_off_x, uv_off_y, uv_scale_x, uv_scale_y)\n  vec4 u_haze_params;    // offset 32: (amount, mist, strength, mode_code)\n  vec4 u_bounds_flags;   // offset 48: (art_top, art_bottom, art_height, repeat_flags)\n};\nout vec2 v_local_uv;\nout vec2 v_screen_px;\nvoid main() {\n  vec2 corners[6] = vec2[6](\n    vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0),\n    vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0, 1.0)\n  );\n  vec2 c = corners[gl_VertexID];\n  vec2 px = u_quad_rect_px.xy + c * u_quad_rect_px.zw;\n  float ndc_x = (px.x * u_viewport_inv.z) * 2.0 - 1.0;\n  float ndc_y = 1.0 - (px.y * u_viewport_inv.w) * 2.0;\n  gl_Position = vec4(ndc_x, ndc_y, u_sky_meta.w, 1.0);\n  v_local_uv = c;\n  v_screen_px = px;\n}";
+      fs = "#version 300 es\nprecision highp float;\n// Jenevelle v5 Parallax Layer Fragment Shader (GLSL ES 3.00, strictly linear premultiplied output)\nlayout(std140) uniform ParallaxFrameUniforms {\n  vec4 u_viewport_inv;\n  vec4 u_sky_meta;\n  vec4 u_reserved0;\n  vec4 u_reserved1;\n};\nlayout(std140) uniform ParallaxLayerUniforms {\n  vec4 u_quad_rect_px;\n  vec4 u_uv_phase_scale;\n  vec4 u_haze_params;\n  vec4 u_bounds_flags;\n};\nuniform sampler2D u_layer_tex;   // unit 0, nearest\nuniform sampler2D u_sky_lut_tex; // unit 1, 1px linear RGB LUT, nearest\nin vec2 v_local_uv;\nin vec2 v_screen_px;\nout vec4 fragColor;\nvoid main() {\n  int flags = int(u_bounds_flags.w + 0.5);\n  vec2 uv = u_uv_phase_scale.xy + v_local_uv * u_uv_phase_scale.zw;\n  if ((flags & 1) != 0) { uv.x = uv.x - floor(uv.x); }\n  if ((flags & 2) != 0) { uv.y = uv.y - floor(uv.y); }\n  vec4 src = texture(u_layer_tex, uv);\n  int mode = int(u_haze_params.w + 0.5);\n  vec3 rgb = src.rgb;\n  if (mode != 0) {\n    float art_top = u_bounds_flags.x;\n    float art_bottom = max(u_bounds_flags.y, art_top + 1.0);\n    float art_h = max(u_bounds_flags.z, 1.0);\n    float art_row_v = ((flags & 2) != 0) ? clamp(uv.y, 0.0, 0.999999) : clamp(v_local_uv.y, 0.0, 0.999999);\n    float art_row = floor(art_row_v * art_h);\n    float y_grad = clamp((art_row + 0.5 - art_top) / (art_bottom - art_top), 0.0, 1.0);\n    float amount = clamp(u_haze_params.x, 0.0, 1.0);\n    float mist = clamp(u_haze_params.y, 0.0, 1.0);\n    float strength = clamp(u_haze_params.z, 0.0, 1.0);\n    float k = strength * clamp(amount + mist * y_grad, 0.0, 1.0);\n    if (k > 0.0) {\n      float sky_h = max(u_sky_meta.x, 1.0);\n      float sky_row = (mode == 2) ? floor(clamp(v_screen_px.y, 0.0, sky_h - 1.0)) : art_row;\n      float sky_v = (clamp(sky_row, 0.0, sky_h - 1.0) + 0.5) / sky_h;\n      vec3 sky_rgb = texture(u_sky_lut_tex, vec2(0.5, sky_v)).rgb;\n      if ((amount >= 1.0 && strength >= 1.0) || k >= 1.0) {\n        rgb = sky_rgb;\n      } else {\n        rgb = mix(src.rgb, sky_rgb, k);\n      }\n    }\n  }\n  fragColor = vec4(rgb * src.a, src.a);\n}";
+      dvs = "#version 300 es\nprecision highp float;\n// Jenevelle v5 Parallax Final Display-Transfer Vertex Shader (GLSL ES 3.00)\nout vec2 v_uv;\nvoid main() {\n  vec2 corners[6] = vec2[6](\n    vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0),\n    vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0, 1.0)\n  );\n  vec2 c = corners[gl_VertexID];\n  gl_Position = vec4(c.x * 2.0 - 1.0, c.y * 2.0 - 1.0, 0.0, 1.0);\n  v_uv = c;\n}";
+      dfs = "#version 300 es\nprecision highp float;\n// Jenevelle v5 Parallax Final Display-Transfer Fragment Shader (GLSL ES 3.00, single sRGB encode)\nuniform sampler2D u_linear_scene;\nin vec2 v_uv;\nout vec4 fragColor;\nfloat linear_to_srgb_ch(float c) {\n  float x = clamp(c, 0.0, 1.0);\n  if (x <= 0.0031308) { return x * 12.92; }\n  return 1.055 * pow(x, 1.0 / 2.4) - 0.055;\n}\nvoid main() {\n  vec4 lin = texture(u_linear_scene, v_uv);\n  fragColor = vec4(\n    linear_to_srgb_ch(lin.r),\n    linear_to_srgb_ch(lin.g),\n    linear_to_srgb_ch(lin.b),\n    clamp(lin.a, 0.0, 1.0)\n  );\n}";
       break _L;
     }
   }
-  const emitted = new _M0TP39hoskinson9jenevelle12v5__parallax22EmittedParallaxShaders(backend, "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146", 64, 64, 1, 0, 4, 2, 2, vs, fs, _M0FP39hoskinson9jenevelle10v5__shader19sha256__string__hex(vs), _M0FP39hoskinson9jenevelle10v5__shader19sha256__string__hex(fs));
-  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__program(emitted);
-  if (_bind$2.$tag === 0) {
-    const _Err = _bind$2;
+  const emitted = new _M0TP39hoskinson9jenevelle12v5__parallax22EmittedParallaxShaders(backend, "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146", 64, 64, 1, 0, 4, 2, 2, vs, fs, _M0FP39hoskinson9jenevelle10v5__shader19sha256__string__hex(vs), _M0FP39hoskinson9jenevelle10v5__shader19sha256__string__hex(fs), dvs, dfs, _M0FP39hoskinson9jenevelle10v5__shader19sha256__string__hex(dvs), _M0FP39hoskinson9jenevelle10v5__shader19sha256__string__hex(dfs));
+  const _bind$3 = _M0FP39hoskinson9jenevelle12v5__parallax35validate__parallax__shader__program(emitted);
+  if (_bind$3.$tag === 0) {
+    const _Err = _bind$3;
     const _e = _Err._0;
     return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax22EmittedParallaxShadersRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
   } else {
@@ -6019,15 +6425,27 @@ function _M0FP39hoskinson9jenevelle12v5__parallax23is__faster__than__world(layer
   return _M0MP39hoskinson9jenevelle12v5__parallax8Rational3cmp(layer.scroll_x, one) > 0 || _M0MP39hoskinson9jenevelle12v5__parallax8Rational3cmp(layer.scroll_y, one) > 0;
 }
 function _M0FP39hoskinson9jenevelle12v5__parallax16layer__sort__cmp(a, b) {
-  const pa = _M0MP39hoskinson9jenevelle12v5__parallax13ParallaxPlane7ordinal(a.plane);
-  const pb = _M0MP39hoskinson9jenevelle12v5__parallax13ParallaxPlane7ordinal(b.plane);
-  if (pa !== pb) {
-    return pa - pb | 0;
+  const _p = _M0MP39hoskinson9jenevelle12v5__parallax13ParallaxPlane7ordinal(a.plane);
+  const _p$2 = _M0MP39hoskinson9jenevelle12v5__parallax13ParallaxPlane7ordinal(b.plane);
+  const po = _p < _p$2 ? -1 : _p > _p$2 ? 1 : 0;
+  if (po !== 0) {
+    return po;
   }
-  if (a.z_order !== b.z_order) {
-    return a.z_order - b.z_order | 0;
+  const _p$3 = a.z_order;
+  const _p$4 = b.z_order;
+  const zo = _p$3 < _p$4 ? -1 : _p$3 > _p$4 ? 1 : 0;
+  if (zo !== 0) {
+    return zo;
   }
-  return a.authored_ordinal - b.authored_ordinal | 0;
+  const _p$5 = a.authored_ordinal;
+  const _p$6 = b.authored_ordinal;
+  return _p$5 < _p$6 ? -1 : _p$5 > _p$6 ? 1 : 0;
+}
+function _M0FP39hoskinson9jenevelle12v5__parallax23resolve__atlas__v__rect(layer) {
+  const tex_h = layer.haze.atlas_tex_height > 0 ? layer.haze.atlas_tex_height : layer.art_height;
+  const uv_off_y = (layer.haze.atlas_offset_y + 0) / (tex_h + 0);
+  const uv_scale_y = (layer.art_height + 0) / (tex_h + 0);
+  return { _0: uv_off_y, _1: uv_scale_y, _2: tex_h };
 }
 function _M0FP39hoskinson9jenevelle12v5__parallax25check__foreground__policy(is_fg_scroll, z_order, gameplay_z, gameplay_margin, layer_margin) {
   return _M0FP39hoskinson9jenevelle20v5__parallax__proofs37foreground__depth__and__margin__valid(is_fg_scroll, z_order, gameplay_z, gameplay_margin, layer_margin);
@@ -6042,9 +6460,9 @@ function _M0FP39hoskinson9jenevelle12v5__parallax30compute__max__window__capacit
   if (max_ahead < 2) {
     return new _M0DTPB6ResultGiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError17AheadBelowMinimum(layer_id, max_ahead));
   }
-  const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs30max__window__capacity__checked(max_vis_w, chunk_w, max_ahead);
-  const _ok = _bind._0;
-  const _bound = _bind._1;
+  const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs30max__window__capacity__checked(max_vis_w, chunk_w, max_ahead);
+  const _ok = _bind$2._0;
+  const _bound = _bind$2._1;
   return _ok ? new _M0DTPB6ResultGiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(_bound) : new _M0DTPB6ResultGiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16InvalidDimension(layer_id, "max_capacity", max_vis_w));
 }
 function _M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(x) {
@@ -6052,13 +6470,13 @@ function _M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(x) {
 }
 function _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__config(layer_id, cfg) {
   if (!_M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(cfg.amount)) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1723;
+    return _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1847;
   }
   if (!_M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(cfg.mist)) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1725;
+    return _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1849;
   }
   if (!_M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(cfg.strength)) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1727;
+    return _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__configN6constrS1851;
   }
   if (cfg.amount < 0 || cfg.amount > 1) {
     return new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20InvalidHazeParameter(layer_id, "amount", "amount must lie in [0, 1]"));
@@ -6068,6 +6486,10 @@ function _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__config
   }
   if (cfg.art_height <= 0) {
     return new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16InvalidDimension(layer_id, "art_height", cfg.art_height));
+  }
+  const tex_h = cfg.atlas_tex_height > 0 ? cfg.atlas_tex_height : cfg.art_height;
+  if (cfg.atlas_offset_y < 0 || (cfg.atlas_offset_y + cfg.art_height | 0) > tex_h) {
+    return new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20InvalidHazeParameter(layer_id, "atlas_offset_y", "atlas crop [atlas_offset_y, atlas_offset_y + art_height] must fit inside atlas_tex_height"));
   }
   if (cfg.has_visible_art && _M0IP016_24default__implPB2Eq10not__equalGRP39hoskinson9jenevelle12v5__parallax11HazeRowModeE(cfg.mode, 0)) {
     if (cfg.art_top < 0 || (cfg.art_bottom <= cfg.art_top || cfg.art_bottom > cfg.art_height)) {
@@ -6086,9 +6508,9 @@ function _M0FP39hoskinson9jenevelle12v5__parallax27validate__layer__descriptor(l
   if (layer.art_height <= 0) {
     return new _M0DTPB6ResultGOiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16InvalidDimension(layer.layer_id, "art_height", layer.art_height));
   }
-  const _bind = _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__config(layer.layer_id, layer.haze);
-  if (_bind.$tag === 0) {
-    const _Err = _bind;
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__config(layer.layer_id, layer.haze);
+  if (_bind$2.$tag === 0) {
+    const _Err = _bind$2;
     const _e = _Err._0;
     return new _M0DTPB6ResultGOiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
   }
@@ -6098,8 +6520,8 @@ function _M0FP39hoskinson9jenevelle12v5__parallax27validate__layer__descriptor(l
       return new _M0DTPB6ResultGOiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError24ForegroundDepthViolation(layer.layer_id, layer.z_order, profile.gameplay_z));
     }
   }
-  const _bind$2 = layer.mode;
-  switch (_bind$2.$tag) {
+  const _bind$3 = layer.mode;
+  switch (_bind$3.$tag) {
     case 0: {
       if (fg_scroll) {
         return new _M0DTPB6ResultGOiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError27ForegroundMarginNotElevated(layer.layer_id, 0, profile.gameplay_ahead));
@@ -6107,7 +6529,7 @@ function _M0FP39hoskinson9jenevelle12v5__parallax27validate__layer__descriptor(l
       return new _M0DTPB6ResultGOiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(undefined);
     }
     case 1: {
-      const _Repeat = _bind$2;
+      const _Repeat = _bind$3;
       const _period_x = _Repeat._0;
       const _period_y = _Repeat._1;
       const _repeat_x = _Repeat._2;
@@ -6128,7 +6550,7 @@ function _M0FP39hoskinson9jenevelle12v5__parallax27validate__layer__descriptor(l
       return new _M0DTPB6ResultGOiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(undefined);
     }
     case 2: {
-      const _StripChunks = _bind$2;
+      const _StripChunks = _bind$3;
       const _strip_w = _StripChunks._0;
       const _chunk_w = _StripChunks._1;
       const _ahead = _StripChunks._2;
@@ -6153,19 +6575,19 @@ function _M0FP39hoskinson9jenevelle12v5__parallax27validate__layer__descriptor(l
         return new _M0DTPB6ResultGOiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError27ForegroundMarginNotElevated(layer.layer_id, _ahead, profile.gameplay_ahead));
       }
       const max_ah = _ahead > profile.max_ahead ? _ahead : profile.max_ahead;
-      const _bind$3 = _M0FP39hoskinson9jenevelle12v5__parallax30compute__max__window__capacity(layer.layer_id, profile.max_visible_width, _chunk_w, max_ah);
-      if (_bind$3.$tag === 0) {
-        const _Err = _bind$3;
+      const _bind$4 = _M0FP39hoskinson9jenevelle12v5__parallax30compute__max__window__capacity(layer.layer_id, profile.max_visible_width, _chunk_w, max_ah);
+      if (_bind$4.$tag === 0) {
+        const _Err = _bind$4;
         const _e = _Err._0;
         return new _M0DTPB6ResultGOiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
       } else {
-        const _Ok = _bind$3;
+        const _Ok = _bind$4;
         const _cap = _Ok._0;
         return new _M0DTPB6ResultGOiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(_cap);
       }
     }
     default: {
-      const _SparseChunks = _bind$2;
+      const _SparseChunks = _bind$3;
       const _chunk_w$2 = _SparseChunks._0;
       const _ahead$2 = _SparseChunks._1;
       const _density_den = _SparseChunks._4;
@@ -6186,13 +6608,13 @@ function _M0FP39hoskinson9jenevelle12v5__parallax27validate__layer__descriptor(l
         return new _M0DTPB6ResultGOiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError27ForegroundMarginNotElevated(layer.layer_id, _ahead$2, profile.gameplay_ahead));
       }
       const max_ah$2 = _ahead$2 > profile.max_ahead ? _ahead$2 : profile.max_ahead;
-      const _bind$4 = _M0FP39hoskinson9jenevelle12v5__parallax30compute__max__window__capacity(layer.layer_id, profile.max_visible_width, _chunk_w$2, max_ah$2);
-      if (_bind$4.$tag === 0) {
-        const _Err = _bind$4;
+      const _bind$5 = _M0FP39hoskinson9jenevelle12v5__parallax30compute__max__window__capacity(layer.layer_id, profile.max_visible_width, _chunk_w$2, max_ah$2);
+      if (_bind$5.$tag === 0) {
+        const _Err = _bind$5;
         const _e = _Err._0;
         return new _M0DTPB6ResultGOiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
       } else {
-        const _Ok = _bind$4;
+        const _Ok = _bind$5;
         const _cap = _Ok._0;
         return new _M0DTPB6ResultGOiRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(_cap);
       }
@@ -6203,17 +6625,15 @@ function _M0MP39hoskinson9jenevelle12v5__parallax14ChunkPoolState3new(layer_id, 
   if (max_capacity < 1) {
     return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16InvalidDimension(layer_id, "max_capacity", max_capacity));
   }
-  const _bind = [];
-  const _tmp = _M0MPB3Map3MapGiiE(new _M0TPB9ArrayViewGUiiEE(_bind, 0, 0), undefined);
   const _bind$2 = [];
-  const _tmp$2 = _M0MPB3Map3MapGiiE(new _M0TPB9ArrayViewGUiiEE(_bind$2, 0, 0), undefined);
-  const _tmp$3 = new _M0TPB5ArrayGiE([], 0);
+  const _tmp = _M0MPB3Map3MapGiiE(new _M0TPB9ArrayViewGUiiEE(_bind$2, 0, 0), undefined);
   const _bind$3 = [];
-  const _tmp$4 = _M0MPB3Map3MapGibE(new _M0TPB9ArrayViewGUibEE(_bind$3, 0, 0), undefined);
+  const _tmp$2 = _M0MPB3Map3MapGiiE(new _M0TPB9ArrayViewGUiiEE(_bind$3, 0, 0), undefined);
+  const _tmp$3 = new _M0TPB5ArrayGiE([], 0);
   const _bind$4 = [];
-  const _tmp$5 = _M0MPB3Map3MapGiiE(new _M0TPB9ArrayViewGUiiEE(_bind$4, 0, 0), undefined);
+  const _tmp$4 = _M0MPB3Map3MapGibE(new _M0TPB9ArrayViewGUibEE(_bind$4, 0, 0), undefined);
   const _bind$5 = [];
-  return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(new _M0TP39hoskinson9jenevelle12v5__parallax14ChunkPoolState(layer_id, max_capacity, _tmp, _tmp$2, 1, 1, false, _tmp$3, _tmp$4, 0, 0, 0, 0, 0, 0, _tmp$5, _M0MPB3Map3MapGiiE(new _M0TPB9ArrayViewGUiiEE(_bind$5, 0, 0), undefined), 0, undefined));
+  return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(new _M0TP39hoskinson9jenevelle12v5__parallax14ChunkPoolState(layer_id, max_capacity, _tmp, _tmp$2, 1, 1, false, _tmp$3, _tmp$4, _M0MPB3Map3MapGibE(new _M0TPB9ArrayViewGUibEE(_bind$5, 0, 0), undefined), 0, 0, 0, 0, 0, 0, 0, 0, undefined));
 }
 function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner3new(profile, layers) {
   if (profile.max_visible_width <= 0) {
@@ -6222,41 +6642,41 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner3new(profile, 
   if (profile.max_ahead < 2) {
     return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError17AheadBelowMinimum("", profile.max_ahead));
   }
-  const _bind = [];
-  const seen = _M0MPB3Map3MapGsbE(new _M0TPB9ArrayViewGUsbEE(_bind, 0, 0), undefined);
   const _bind$2 = [];
-  const pools = _M0MPB3Map3MapGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(new _M0TPB9ArrayViewGUsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateEE(_bind$2, 0, 0), undefined);
+  const seen = _M0MPB3Map3MapGsbE(new _M0TPB9ArrayViewGUsbEE(_bind$2, 0, 0), undefined);
+  const _bind$3 = [];
+  const pools = _M0MPB3Map3MapGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(new _M0TPB9ArrayViewGUsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateEE(_bind$3, 0, 0), undefined);
   const sorted_layers = new _M0TPB5ArrayGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE([], 0);
-  const _bind$3 = layers.len;
-  const _bind$4 = layers.buf;
+  const _bind$4 = layers.len;
+  const _bind$5 = layers.buf;
   let _tmp = 0;
   while (true) {
     const _ = _tmp;
-    if (_ < _bind$3) {
-      const layer = _bind$4[_];
+    if (_ < _bind$4) {
+      const layer = _bind$5[_];
       if (_M0MPB3Map8containsGsbE(seen, layer.layer_id)) {
         return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16DuplicateLayerId(layer.layer_id));
       }
       _M0MPB3Map3setGsbE(seen, layer.layer_id, true);
-      const _bind$5 = _M0FP39hoskinson9jenevelle12v5__parallax27validate__layer__descriptor(layer, profile);
-      if (_bind$5.$tag === 0) {
-        const _Err = _bind$5;
+      const _bind$6 = _M0FP39hoskinson9jenevelle12v5__parallax27validate__layer__descriptor(layer, profile);
+      if (_bind$6.$tag === 0) {
+        const _Err = _bind$6;
         const _e = _Err._0;
         return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
       } else {
-        const _Ok = _bind$5;
+        const _Ok = _bind$6;
         const _x = _Ok._0;
         if (_x === undefined) {
         } else {
           const _Some = _x;
           const _cap = _Some;
-          const _bind$6 = _M0MP39hoskinson9jenevelle12v5__parallax14ChunkPoolState3new(layer.layer_id, _cap);
-          if (_bind$6.$tag === 0) {
-            const _Err = _bind$6;
+          const _bind$7 = _M0MP39hoskinson9jenevelle12v5__parallax14ChunkPoolState3new(layer.layer_id, _cap);
+          if (_bind$7.$tag === 0) {
+            const _Err = _bind$7;
             const _e = _Err._0;
             return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
           } else {
-            const _Ok$2 = _bind$6;
+            const _Ok$2 = _bind$7;
             const _pool = _Ok$2._0;
             _M0MPB3Map3setGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(pools, layer.layer_id, _pool);
           }
@@ -6270,7 +6690,10 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner3new(profile, 
     }
   }
   _M0MPC15array5Array8sort__byGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE(sorted_layers, _M0FP39hoskinson9jenevelle12v5__parallax16layer__sort__cmp);
-  return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(new _M0TP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner(profile, sorted_layers, pools, -1, -1, undefined));
+  return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(new _M0TP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner(profile, sorted_layers, pools, -1, -1, -1, undefined));
+}
+function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner9pool__for(self, layer_id) {
+  return _M0MPB3Map3getGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self.chunk_pools, layer_id);
 }
 function _M0FP39hoskinson9jenevelle12v5__parallax21compute__plan__digest(snapshot, sky_lut_sha256, placements, draws) {
   const buf = _M0MPB13StringBuilder21StringBuilder_2einner(8);
@@ -6303,13 +6726,13 @@ function _M0FP39hoskinson9jenevelle12v5__parallax21compute__plan__digest(snapsho
   buf.val = `${buf.val}${_p$13}`;
   const _p$14 = _M0MPC13int3Int18to__string_2einner(draws.len, 10);
   buf.val = `${buf.val}${_p$14}`;
-  const _bind = draws.len;
-  const _bind$2 = draws.buf;
+  const _bind$2 = draws.len;
+  const _bind$3 = draws.buf;
   let _tmp = 0;
   while (true) {
     const _ = _tmp;
-    if (_ < _bind) {
-      const d = _bind$2[_];
+    if (_ < _bind$2) {
+      const d = _bind$3[_];
       const _p$15 = "|";
       buf.val = `${buf.val}${_p$15}`;
       const _p$16 = d.layer_id;
@@ -6324,12 +6747,12 @@ function _M0FP39hoskinson9jenevelle12v5__parallax21compute__plan__digest(snapsho
       buf.val = `${buf.val}${_p$20}`;
       const _p$21 = ":";
       buf.val = `${buf.val}${_p$21}`;
-      const _bind$3 = d.chunk_idx;
-      if (_bind$3 === undefined) {
+      const _bind$4 = d.chunk_idx;
+      if (_bind$4 === undefined) {
         const _p$22 = "_";
         buf.val = `${buf.val}${_p$22}`;
       } else {
-        const _Some = _bind$3;
+        const _Some = _bind$4;
         const _ci = _Some;
         const _p$22 = _M0MPC13int3Int18to__string_2einner(_ci, 10);
         buf.val = `${buf.val}${_p$22}`;
@@ -6371,7 +6794,7 @@ function _M0MP39hoskinson9jenevelle12v5__parallax8Rational3add(self, other) {
 }
 function _M0FP39hoskinson9jenevelle12v5__parallax19rational__normalize(num, den) {
   if (_M0IPC16bigint6BigIntPB2Eq5equal(den, _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero)) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax19rational__normalizeN6constrS1826;
+    return _M0FP39hoskinson9jenevelle12v5__parallax19rational__normalizeN6constrS1953;
   }
   if (_M0IPC16bigint6BigIntPB2Eq5equal(num, _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero)) {
     return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(new _M0TP39hoskinson9jenevelle12v5__parallax8Rational(_M0FP39hoskinson9jenevelle12v5__parallax8bi__zero, _M0FP39hoskinson9jenevelle12v5__parallax7bi__one));
@@ -6394,7 +6817,7 @@ function _M0FP39hoskinson9jenevelle12v5__parallax19rational__normalize(num, den)
 }
 function _M0MP39hoskinson9jenevelle12v5__parallax8Rational3div(self, other) {
   if (_M0IPC16bigint6BigIntPB2Eq5equal(other.num, _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero)) {
-    return _M0MP39hoskinson9jenevelle12v5__parallax8Rational3divN6constrS1834;
+    return _M0MP39hoskinson9jenevelle12v5__parallax8Rational3divN6constrS1961;
   }
   return _M0FP39hoskinson9jenevelle12v5__parallax19rational__normalize(_M0IPC16bigint6BigIntPB3Mul3mul(self.num, other.den), _M0IPC16bigint6BigIntPB3Mul3mul(self.den, other.num));
 }
@@ -6424,25 +6847,25 @@ function _M0FP39hoskinson9jenevelle12v5__parallax32compute__axis__visible__inter
     return new _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError17NonPositiveGrowth(layer_id, "growth must be positive"));
   }
   const two = _M0MP39hoskinson9jenevelle12v5__parallax8Rational9from__int(2);
-  const _bind = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3div(viewport_extent, two);
+  const _bind$2 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3div(viewport_extent, two);
   let half_v;
-  if (_bind.$tag === 1) {
-    const _Ok = _bind;
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
     half_v = _Ok._0;
   } else {
-    const _Err = _bind;
+    const _Err = _bind$2;
     const _e = _Err._0;
     return new _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
   }
   const one_minus_s = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3sub(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3one(), scroll_axis);
   const mid = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3add(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3mul(cam_center, scroll_axis), _M0MP39hoskinson9jenevelle12v5__parallax8Rational3mul(half_v, one_minus_s));
-  const _bind$2 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3div(viewport_extent, _M0MP39hoskinson9jenevelle12v5__parallax8Rational3mul(two, grow));
+  const _bind$3 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3div(viewport_extent, _M0MP39hoskinson9jenevelle12v5__parallax8Rational3mul(two, grow));
   let half_vis;
-  if (_bind$2.$tag === 1) {
-    const _Ok = _bind$2;
+  if (_bind$3.$tag === 1) {
+    const _Ok = _bind$3;
     half_vis = _Ok._0;
   } else {
-    const _Err = _bind$2;
+    const _Err = _bind$3;
     const _e = _Err._0;
     return new _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
   }
@@ -6453,14 +6876,14 @@ function _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigint(x
     return new _M0DTPB6ResultGURPC16bigint6BigIntRPC16bigint6BigIntERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16InvalidDimension("", "period", _M0MPC16bigint6BigInt7to__int(period)));
   }
   if (_M0IP016_24default__implPB7Compare2geGRPC16bigint6BigIntE(x, _M0FP39hoskinson9jenevelle12v5__parallax14bi__proof__min) && (_M0IP016_24default__implPB7Compare2leGRPC16bigint6BigIntE(x, _M0FP39hoskinson9jenevelle12v5__parallax14bi__proof__max) && (_M0IP016_24default__implPB7Compare2geGRPC16bigint6BigIntE(period, _M0FP39hoskinson9jenevelle12v5__parallax7bi__one) && _M0IP016_24default__implPB7Compare2leGRPC16bigint6BigIntE(period, _M0FP39hoskinson9jenevelle12v5__parallax14bi__proof__max)))) {
-    const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(_M0MPC16bigint6BigInt7to__int(x), _M0MPC16bigint6BigInt7to__int(period));
-    const _ok = _bind._0;
-    const _q = _bind._1;
-    const _r = _bind._2;
+    const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs28euclidean__div__mod__checked(_M0MPC16bigint6BigInt7to__int(x), _M0MPC16bigint6BigInt7to__int(period));
+    const _ok = _bind$2._0;
+    const _q = _bind$2._1;
+    const _r = _bind$2._2;
     if (_ok) {
       return new _M0DTPB6ResultGURPC16bigint6BigIntRPC16bigint6BigIntERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok({ _0: _M0MPC16bigint6BigInt9from__int(_q), _1: _M0MPC16bigint6BigInt9from__int(_r) });
     }
-    return _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigintN6constrS1866;
+    return _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigintN6constrS1993;
   }
   if (_M0IP016_24default__implPB7Compare2geGRPC16bigint6BigIntE(x, _M0FP39hoskinson9jenevelle12v5__parallax12bi__i64__min) && (_M0IP016_24default__implPB7Compare2leGRPC16bigint6BigIntE(x, _M0FP39hoskinson9jenevelle12v5__parallax12bi__i64__max) && _M0IP016_24default__implPB7Compare2leGRPC16bigint6BigIntE(period, _M0FP39hoskinson9jenevelle12v5__parallax12bi__i64__max))) {
     const xi = _M0MPC16bigint6BigInt9to__int64(x);
@@ -6495,10 +6918,10 @@ function _M0FP39hoskinson9jenevelle12v5__parallax33compute__inclusive__chunk__wi
   const right_int = _M0MP39hoskinson9jenevelle12v5__parallax8Rational13floor__bigint(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3add(layer_left, vis_w));
   const span_int = _M0IPC16bigint6BigIntPB3Sub3sub(right_int, left_int);
   if (_M0IP016_24default__implPB7Compare2geGRPC16bigint6BigIntE(left_int, _M0FP39hoskinson9jenevelle12v5__parallax12bi__win__min) && (_M0IP016_24default__implPB7Compare2leGRPC16bigint6BigIntE(left_int, _M0FP39hoskinson9jenevelle12v5__parallax12bi__win__max) && (_M0IP016_24default__implPB7Compare2geGRPC16bigint6BigIntE(span_int, _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero) && (_M0IP016_24default__implPB7Compare2leGRPC16bigint6BigIntE(span_int, _M0FP39hoskinson9jenevelle12v5__parallax12bi__win__max) && (chunk_w <= 1073741823 && ahead <= 268435455))))) {
-    const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checked(_M0MPC16bigint6BigInt7to__int(left_int), _M0MPC16bigint6BigInt7to__int(span_int), chunk_w, ahead);
-    const _ok = _bind._0;
-    const _first = _bind._1;
-    const _last = _bind._2;
+    const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs33inclusive__chunk__window__checked(_M0MPC16bigint6BigInt7to__int(left_int), _M0MPC16bigint6BigInt7to__int(span_int), chunk_w, ahead);
+    const _ok = _bind$2._0;
+    const _first = _bind$2._1;
+    const _last = _bind$2._2;
     if (_ok) {
       return new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok({ _0: _first, _1: _last });
     }
@@ -6506,26 +6929,26 @@ function _M0FP39hoskinson9jenevelle12v5__parallax33compute__inclusive__chunk__wi
   }
   const cw = _M0MPC16bigint6BigInt9from__int(chunk_w);
   const ah = _M0MPC16bigint6BigInt9from__int(ahead);
-  const _bind = _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigint(left_int, cw);
-  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigint(right_int, cw);
-  if (_bind.$tag === 1) {
-    const _Ok = _bind;
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigint(left_int, cw);
+  const _bind$3 = _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigint(right_int, cw);
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
     const _x = _Ok._0;
     const _q0 = _x._0;
-    if (_bind$2.$tag === 1) {
-      const _Ok$2 = _bind$2;
+    if (_bind$3.$tag === 1) {
+      const _Ok$2 = _bind$3;
       const _x$2 = _Ok$2._0;
       const _q1 = _x$2._0;
       const first_bi = _M0IPC16bigint6BigIntPB3Sub3sub(_q0, ah);
       const last_bi = _M0IPC16bigint6BigIntPB3Add3add(_q1, ah);
       return _M0IP016_24default__implPB7Compare2ltGRPC16bigint6BigIntE(first_bi, _M0FP39hoskinson9jenevelle12v5__parallax14bi__proof__min) || _M0IP016_24default__implPB7Compare2gtGRPC16bigint6BigIntE(last_bi, _M0FP39hoskinson9jenevelle12v5__parallax14bi__proof__max) ? new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16CapacityExceeded(layer_id, _M0MPC16bigint6BigInt7to__int(_M0IPC16bigint6BigIntPB3Add3add(_M0IPC16bigint6BigIntPB3Sub3sub(last_bi, first_bi), _M0FP39hoskinson9jenevelle12v5__parallax7bi__one)), 0)) : new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok({ _0: _M0MPC16bigint6BigInt7to__int(first_bi), _1: _M0MPC16bigint6BigInt7to__int(last_bi) });
     } else {
-      const _Err = _bind$2;
+      const _Err = _bind$3;
       const _e = _Err._0;
       return new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
     }
   } else {
-    const _Err = _bind;
+    const _Err = _bind$2;
     const _e = _Err._0;
     return new _M0DTPB6ResultGUiiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
   }
@@ -6543,19 +6966,19 @@ function _M0FP39hoskinson9jenevelle12v5__parallax43compute__layer__origin__and__
 }
 function _M0FP39hoskinson9jenevelle12v5__parallax21compute__zoom__growth(layer_id, zoom, scroll_x) {
   if (!_M0MP39hoskinson9jenevelle12v5__parallax8Rational12is__positive(zoom)) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax21compute__zoom__growthN6constrS1923;
+    return _M0FP39hoskinson9jenevelle12v5__parallax21compute__zoom__growthN6constrS2050;
   }
   const grow = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3add(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3one(), _M0MP39hoskinson9jenevelle12v5__parallax8Rational3mul(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3sub(zoom, _M0MP39hoskinson9jenevelle12v5__parallax8Rational3one()), scroll_x));
   if (!_M0MP39hoskinson9jenevelle12v5__parallax8Rational12is__positive(grow)) {
     return new _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError17NonPositiveGrowth(layer_id, "computed layer growth must be strictly positive"));
   }
-  const _bind = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3div(grow, zoom);
-  if (_bind.$tag === 0) {
-    const _Err = _bind;
+  const _bind$2 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3div(grow, zoom);
+  if (_bind$2.$tag === 0) {
+    const _Err = _bind$2;
     const _e = _Err._0;
     return new _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
   } else {
-    const _Ok = _bind;
+    const _Ok = _bind$2;
     const _layer_scale = _Ok._0;
     return new _M0DTPB6ResultGURP39hoskinson9jenevelle12v5__parallax8RationalRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok({ _0: grow, _1: _layer_scale });
   }
@@ -6570,11 +6993,11 @@ function _M0FP39hoskinson9jenevelle12v5__parallax16hex__prefix__u31(hex, start) 
   while (true) {
     if (i < 7 && (start + i | 0) < arr.len) {
       const _tmp = acc << 4;
-      const _bind = start + i | 0;
-      if (_bind < 0 || _bind >= arr.len) {
+      const _bind$2 = start + i | 0;
+      if (_bind$2 < 0 || _bind$2 >= arr.len) {
         $panic();
       }
-      acc = _tmp | _M0FP39hoskinson9jenevelle12v5__parallax11hex__nibble(arr.buf[_bind]);
+      acc = _tmp | _M0FP39hoskinson9jenevelle12v5__parallax11hex__nibble(arr.buf[_bind$2]);
       i = i + 1 | 0;
       continue;
     } else {
@@ -6602,13 +7025,13 @@ function _M0FP39hoskinson9jenevelle12v5__parallax26euclidean__phase__rational(x,
   }
   const floor_int = _M0MP39hoskinson9jenevelle12v5__parallax8Rational13floor__bigint(x);
   const frac = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3sub(x, _M0MP39hoskinson9jenevelle12v5__parallax8Rational12from__bigint(floor_int));
-  const _bind = _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigint(floor_int, period);
-  if (_bind.$tag === 0) {
-    const _Err = _bind;
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigint(floor_int, period);
+  if (_bind$2.$tag === 0) {
+    const _Err = _bind$2;
     const _e = _Err._0;
     return new _M0DTPB6ResultGURPC16bigint6BigIntRP39hoskinson9jenevelle12v5__parallax8RationalERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
   } else {
-    const _Ok = _bind;
+    const _Ok = _bind$2;
     const _x = _Ok._0;
     const _q = _x._0;
     const _rem_int = _x._1;
@@ -6653,10 +7076,10 @@ function _M0FP39hoskinson9jenevelle12v5__parallax24reconcile__chunk__window(pool
       if (_M0MPB3Map8containsGiiE(pool.active_slots, idx)) {
         _M0MPC15array5Array4pushGiE(retained_slots, idx);
       } else {
-        const _bind = pool.staging_fault_after;
-        if (_bind === undefined) {
+        const _bind$2 = pool.staging_fault_after;
+        if (_bind$2 === undefined) {
         } else {
-          const _Some = _bind;
+          const _Some = _bind$2;
           const _limit = _Some;
           if (staged_count >= _limit) {
             pool.rolled_back_stagings = pool.rolled_back_stagings + staged_slots.len | 0;
@@ -6679,8 +7102,8 @@ function _M0FP39hoskinson9jenevelle12v5__parallax24reconcile__chunk__window(pool
             const _density_num = _SparseChunks._3;
             const _density_den = _SparseChunks._4;
             const _variant_count = _SparseChunks._5;
-            const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax28deterministic__sparse__piece(pool.layer_id, _seed, idx, _density_num, _density_den, _variant_count);
-            if (_bind$2.$tag === 1) {
+            const _bind$3 = _M0FP39hoskinson9jenevelle12v5__parallax28deterministic__sparse__piece(pool.layer_id, _seed, idx, _density_num, _density_den, _variant_count);
+            if (_bind$3.$tag === 1) {
               needs_sprite = true;
             } else {
               needs_sprite = false;
@@ -6725,34 +7148,30 @@ function _M0FP39hoskinson9jenevelle12v5__parallax24reconcile__chunk__window(pool
   _M0MPC15array5Array4sortGiE(exiting);
   const freed_slots = new _M0TPB5ArrayGiE([], 0);
   const freed_sprites = new _M0TPB5ArrayGiE([], 0);
-  const _bind = exiting.len;
-  const _bind$2 = exiting.buf;
+  const _bind$2 = exiting.len;
+  const _bind$3 = exiting.buf;
   let _tmp$2 = 0;
   while (true) {
     const _ = _tmp$2;
-    if (_ < _bind) {
-      const old_idx = _bind$2[_];
-      const _bind$3 = _M0MPB3Map3getGiiE(pool.active_slots, old_idx);
-      if (_bind$3 === undefined) {
+    if (_ < _bind$2) {
+      const old_idx = _bind$3[_];
+      const _bind$4 = _M0MPB3Map3getGiiE(pool.active_slots, old_idx);
+      if (_bind$4 === undefined) {
+        pool.double_free_violations = pool.double_free_violations + 1 | 0;
       } else {
-        const _Some = _bind$3;
+        const _Some = _bind$4;
         const _slot_id = _Some;
         _M0MPB3Map6removeGiiE(pool.active_slots, old_idx);
-        const prev_c = _M0MPC16option6Option10unwrap__orGiE(_M0MPB3Map3getGiiE(pool.slot_free_counts, _slot_id), 0);
-        _M0MPB3Map3setGiiE(pool.slot_free_counts, _slot_id, prev_c + 1 | 0);
+        _M0MPB3Map6removeGibE(pool.outbound_live_slot_ids, _slot_id);
         _M0MPC15array5Array4pushGiE(freed_slots, old_idx);
         if (pool.initial_filled) {
           pool.post_fill_slot_frees = pool.post_fill_slot_frees + 1 | 0;
         }
       }
-      const _bind$4 = _M0MPB3Map3getGiiE(pool.active_sprites, old_idx);
-      if (_bind$4 === undefined) {
+      const _bind$5 = _M0MPB3Map3getGiiE(pool.active_sprites, old_idx);
+      if (_bind$5 === undefined) {
       } else {
-        const _Some = _bind$4;
-        const _sprite_id = _Some;
         _M0MPB3Map6removeGiiE(pool.active_sprites, old_idx);
-        const prev_s = _M0MPC16option6Option10unwrap__orGiE(_M0MPB3Map3getGiiE(pool.sprite_free_counts, _sprite_id), 0);
-        _M0MPB3Map3setGiiE(pool.sprite_free_counts, _sprite_id, prev_s + 1 | 0);
         _M0MPC15array5Array4pushGiE(freed_sprites, old_idx);
         if (pool.initial_filled) {
           pool.post_fill_sprite_frees = pool.post_fill_sprite_frees + 1 | 0;
@@ -6768,13 +7187,13 @@ function _M0FP39hoskinson9jenevelle12v5__parallax24reconcile__chunk__window(pool
   const spawned_sprites = new _M0TPB5ArrayGiE([], 0);
   pool.next_slot_id = temp_next_slot;
   pool.next_sprite_id = temp_next_sprite;
-  const _bind$3 = staged_slots.len;
-  const _bind$4 = staged_slots.buf;
+  const _bind$4 = staged_slots.len;
+  const _bind$5 = staged_slots.buf;
   let _tmp$3 = 0;
   while (true) {
     const _ = _tmp$3;
-    if (_ < _bind$3) {
-      const pair = _bind$4[_];
+    if (_ < _bind$4) {
+      const pair = _bind$5[_];
       const _new_idx = pair._0;
       const _slot_id = pair._1;
       _M0MPB3Map3setGiiE(pool.active_slots, _new_idx, _slot_id);
@@ -6782,6 +7201,7 @@ function _M0FP39hoskinson9jenevelle12v5__parallax24reconcile__chunk__window(pool
       pool.total_slot_allocations = pool.total_slot_allocations + 1 | 0;
       if (pool.initial_filled) {
         pool.post_fill_slot_spawns = pool.post_fill_slot_spawns + 1 | 0;
+        _M0MPB3Map3setGibE(pool.outbound_live_slot_ids, _slot_id, true);
       } else {
         _M0MPB3Map3setGibE(pool.initial_slot_ids, _slot_id, true);
       }
@@ -6791,13 +7211,13 @@ function _M0FP39hoskinson9jenevelle12v5__parallax24reconcile__chunk__window(pool
       break;
     }
   }
-  const _bind$5 = staged_sprites.len;
-  const _bind$6 = staged_sprites.buf;
+  const _bind$6 = staged_sprites.len;
+  const _bind$7 = staged_sprites.buf;
   let _tmp$4 = 0;
   while (true) {
     const _ = _tmp$4;
-    if (_ < _bind$5) {
-      const pair = _bind$6[_];
+    if (_ < _bind$6) {
+      const pair = _bind$7[_];
       const _new_idx = pair._0;
       const _sprite_id = pair._1;
       _M0MPB3Map3setGiiE(pool.active_sprites, _new_idx, _sprite_id);
@@ -6832,31 +7252,31 @@ function _M0FP39hoskinson9jenevelle12v5__parallax27strip__chunk__offset__exact(l
     return new _M0DTPB6ResultGURPC16bigint6BigIntiiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError21NonDividingChunkWidth(layer_id, strip_w, chunk_w));
   }
   if (_M0IP016_24default__implPB7Compare2geGRPC16bigint6BigIntE(chunk_idx, _M0FP39hoskinson9jenevelle12v5__parallax14bi__proof__min) && _M0IP016_24default__implPB7Compare2leGRPC16bigint6BigIntE(chunk_idx, _M0FP39hoskinson9jenevelle12v5__parallax14bi__proof__max)) {
-    const _bind = _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checked(_M0MPC16bigint6BigInt7to__int(chunk_idx), strip_w, chunk_w);
-    const _ok = _bind._0;
-    const _wrap_q = _bind._1;
-    const _slot = _bind._2;
-    const _offset = _bind._3;
+    const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checked(_M0MPC16bigint6BigInt7to__int(chunk_idx), strip_w, chunk_w);
+    const _ok = _bind$2._0;
+    const _wrap_q = _bind$2._1;
+    const _slot = _bind$2._2;
+    const _offset = _bind$2._3;
     if (_ok) {
       return new _M0DTPB6ResultGURPC16bigint6BigIntiiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok({ _0: _M0MPC16bigint6BigInt9from__int(_wrap_q), _1: _slot, _2: _offset });
     }
     return new _M0DTPB6ResultGURPC16bigint6BigIntiiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError21NonDividingChunkWidth(layer_id, strip_w, chunk_w));
   }
   const count = _M0MPC16bigint6BigInt9from__int(strip_w / chunk_w | 0);
-  const _bind = _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigint(chunk_idx, count);
-  if (_bind.$tag === 0) {
-    const _Err = _bind;
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax27euclidean__div__mod__bigint(chunk_idx, count);
+  if (_bind$2.$tag === 0) {
+    const _Err = _bind$2;
     const _e = _Err._0;
     return new _M0DTPB6ResultGURPC16bigint6BigIntiiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
   } else {
-    const _Ok = _bind;
+    const _Ok = _bind$2;
     const _x = _Ok._0;
     const _wrap_q = _x._0;
     const _slot_bi = _x._1;
-    const _bind$2 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checked(_M0MPC16bigint6BigInt7to__int(_slot_bi), strip_w, chunk_w);
-    const _ok = _bind$2._0;
-    const _slot = _bind$2._2;
-    const _offset = _bind$2._3;
+    const _bind$3 = _M0FP39hoskinson9jenevelle20v5__parallax__proofs29chunk__strip__offset__checked(_M0MPC16bigint6BigInt7to__int(_slot_bi), strip_w, chunk_w);
+    const _ok = _bind$3._0;
+    const _slot = _bind$3._2;
+    const _offset = _bind$3._3;
     return _ok ? new _M0DTPB6ResultGURPC16bigint6BigIntiiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok({ _0: _wrap_q, _1: _slot, _2: _offset }) : new _M0DTPB6ResultGURPC16bigint6BigIntiiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError21NonDividingChunkWidth(layer_id, strip_w, chunk_w));
   }
 }
@@ -6865,11 +7285,11 @@ function _M0MP39hoskinson9jenevelle12v5__parallax14ChunkPoolState18can__stage__w
     const needed = last >= first ? (last - first | 0) + 1 | 0 : 0;
     return new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16CapacityExceeded(self.layer_id, needed, self.max_capacity));
   }
-  const _bind = self.staging_fault_after;
-  if (_bind === undefined) {
+  const _bind$2 = self.staging_fault_after;
+  if (_bind$2 === undefined) {
     return new _M0DTPB6ResultGuRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(undefined);
   } else {
-    const _Some = _bind;
+    const _Some = _bind$2;
     const _limit = _Some;
     let needed_new = 0;
     let idx = first;
@@ -6914,24 +7334,87 @@ function _M0FP39hoskinson9jenevelle12v5__parallax13bigint__pow10(exp) {
   }
   return acc;
 }
-function _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(self) {
+function _M0FP39hoskinson9jenevelle12v5__parallax27bigint__to__double__checked(field, v) {
+  if (_M0IPC16bigint6BigIntPB2Eq5equal(v, _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero)) {
+    return _M0FP39hoskinson9jenevelle12v5__parallax27bigint__to__double__checkedN6constrS2188;
+  }
+  const neg = _M0IP016_24default__implPB7Compare2ltGRPC16bigint6BigIntE(v, _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero);
+  let rem = _M0FP39hoskinson9jenevelle12v5__parallax11bigint__abs(v);
+  const base_bi = _M0MPC16bigint6BigInt9from__int(1000000000);
+  const chunks = new _M0TPB5ArrayGiE([], 0);
+  while (true) {
+    if (_M0IP016_24default__implPB7Compare2gtGRPC16bigint6BigIntE(rem, _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero)) {
+      const c = _M0MPC16bigint6BigInt7to__int(_M0IPC16bigint6BigIntPB3Mod3mod(rem, base_bi));
+      _M0MPC15array5Array4pushGiE(chunks, c);
+      rem = _M0IPC16bigint6BigIntPB3Div3div(rem, base_bi);
+      if (chunks.len > 35) {
+        return new _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput(field));
+      }
+      continue;
+    } else {
+      break;
+    }
+  }
+  let acc = 0;
+  let i = chunks.len - 1 | 0;
+  while (true) {
+    if (i >= 0) {
+      const _tmp = acc * 1000000000;
+      const _bind$2 = i;
+      if (_bind$2 < 0 || _bind$2 >= chunks.len) {
+        $panic();
+      }
+      acc = _tmp + (chunks.buf[_bind$2] + 0);
+      if (!_M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(acc)) {
+        return new _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput(field));
+      }
+      i = i - 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return new _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(neg ? -acc : acc);
+}
+function _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(self, field) {
   const q = _M0IPC16bigint6BigIntPB3Div3div(self.num, self.den);
   const r = _M0IPC16bigint6BigIntPB3Mod3mod(self.num, self.den);
-  if (_M0IPC16bigint6BigIntPB2Eq5equal(r, _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero)) {
-    return $f64_convert_i64(BigInt.asIntN(64, _M0MPC16bigint6BigInt9to__int64(q)));
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax27bigint__to__double__checked(field, q);
+  let q_f;
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
+    q_f = _Ok._0;
   } else {
-    const scale = _M0FP39hoskinson9jenevelle12v5__parallax13bigint__pow10(15);
-    const scaled = _M0IPC16bigint6BigIntPB3Div3div(_M0IPC16bigint6BigIntPB3Mul3mul(r, scale), self.den);
-    return $f64_convert_i64(BigInt.asIntN(64, _M0MPC16bigint6BigInt9to__int64(q))) + $f64_convert_i64(BigInt.asIntN(64, _M0MPC16bigint6BigInt9to__int64(scaled))) / 1e+15;
+    const _Err = _bind$2;
+    const _e = _Err._0;
+    return new _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
   }
+  if (_M0IPC16bigint6BigIntPB2Eq5equal(r, _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero)) {
+    return new _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(q_f);
+  }
+  const scale = _M0FP39hoskinson9jenevelle12v5__parallax13bigint__pow10(15);
+  const scaled = _M0IPC16bigint6BigIntPB3Div3div(_M0IPC16bigint6BigIntPB3Mul3mul(r, scale), self.den);
+  const _bind$3 = _M0FP39hoskinson9jenevelle12v5__parallax27bigint__to__double__checked(field, scaled);
+  let frac_f;
+  if (_bind$3.$tag === 1) {
+    const _Ok = _bind$3;
+    const _v = _Ok._0;
+    frac_f = _v / 1e+15;
+  } else {
+    const _Err = _bind$3;
+    const _e = _Err._0;
+    return new _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+  }
+  const out = q_f + frac_f;
+  return !_M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(out) ? new _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError14NonFiniteInput(field)) : new _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(out);
 }
 function _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero() {
   return new _M0TP39hoskinson9jenevelle12v5__parallax8Rational(_M0FP39hoskinson9jenevelle12v5__parallax8bi__zero, _M0FP39hoskinson9jenevelle12v5__parallax7bi__one);
 }
 function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frame(self, snapshot, sky_lut) {
-  const _bind = _M0FP39hoskinson9jenevelle10v5__render22validate__frame__input(snapshot.frame);
-  if (_bind.$tag === 0) {
-    return _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2071;
+  const _bind$2 = _M0FP39hoskinson9jenevelle10v5__render22validate__frame__input(snapshot.frame);
+  if (_bind$2.$tag === 0) {
+    return _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2220;
   }
   if (snapshot.frame.scene_ticket < self.last_scene_ticket) {
     return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError18StaleFrameRevision(self.last_scene_ticket, snapshot.frame.scene_ticket));
@@ -6939,80 +7422,106 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__fram
   if (snapshot.frame.renderer_generation < self.last_renderer_generation) {
     return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError23StaleRendererGeneration(self.last_renderer_generation, snapshot.frame.renderer_generation));
   }
+  if (snapshot.viewport.snapshot_id < self.last_viewport_snapshot_id) {
+    return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError21StaleViewportSnapshot(self.last_viewport_snapshot_id, snapshot.viewport.snapshot_id));
+  }
   if (snapshot.viewport.css_width <= 0 || (snapshot.viewport.css_height <= 0 || (snapshot.viewport.backing_width <= 0 || (snapshot.viewport.backing_height <= 0 || (!_M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(snapshot.viewport.dpr) || snapshot.viewport.dpr <= 0))))) {
     return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16InvalidDimension("", "viewport", snapshot.viewport.backing_width));
   }
-  const _bind$2 = snapshot.haze_strength_override;
-  if (_bind$2.$tag === 1) {
-    const _Some = _bind$2;
+  const _bind$3 = snapshot.haze_strength_override;
+  if (_bind$3.$tag === 1) {
+    const _Some = _bind$3;
     const _s = _Some._0;
     if (!_M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(_s)) {
-      return _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2073;
+      return _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2222;
     }
   }
   if (!_M0MP39hoskinson9jenevelle12v5__parallax8Rational12is__positive(snapshot.zoom)) {
-    return _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2075;
+    return _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2224;
   }
   const view_w = _M0MP39hoskinson9jenevelle12v5__parallax8Rational9from__int(snapshot.viewport.css_width);
   const view_h = _M0MP39hoskinson9jenevelle12v5__parallax8Rational9from__int(snapshot.viewport.css_height);
   const dpr = snapshot.viewport.dpr;
   const placements = new _M0TPB5ArrayGRP39hoskinson9jenevelle12v5__parallax22ParallaxLayerPlacementE([], 0);
   const pending_windows = new _M0TPB5ArrayGUsiiRP39hoskinson9jenevelle12v5__parallax12ParallaxModeEE([], 0);
-  const _bind$3 = self.layers;
-  const _bind$4 = _bind$3.len;
-  const _bind$5 = _bind$3.buf;
+  const _bind$4 = self.layers;
+  const _bind$5 = _bind$4.len;
+  const _bind$6 = _bind$4.buf;
   let _tmp = 0;
   while (true) {
     const _ = _tmp;
-    if (_ < _bind$4) {
-      const layer = _bind$5[_];
-      const _bind$6 = _M0FP39hoskinson9jenevelle12v5__parallax21compute__zoom__growth(layer.layer_id, snapshot.zoom, layer.scroll_x);
-      let _bind$7;
-      if (_bind$6.$tag === 1) {
-        const _Ok = _bind$6;
-        _bind$7 = _Ok._0;
+    if (_ < _bind$5) {
+      const layer = _bind$6[_];
+      const _bind$7 = _M0FP39hoskinson9jenevelle12v5__parallax21compute__zoom__growth(layer.layer_id, snapshot.zoom, layer.scroll_x);
+      let _bind$8;
+      if (_bind$7.$tag === 1) {
+        const _Ok = _bind$7;
+        _bind$8 = _Ok._0;
       } else {
-        const _Err = _bind$6;
+        const _Err = _bind$7;
         const _e = _Err._0;
         return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
       }
-      const _grow = _bind$7._0;
-      const _layer_scale = _bind$7._1;
-      const _bind$8 = _M0FP39hoskinson9jenevelle12v5__parallax32compute__axis__visible__interval(layer.layer_id, snapshot.center_x, view_w, layer.scroll_x, _grow);
-      let _bind$9;
-      if (_bind$8.$tag === 1) {
-        const _Ok = _bind$8;
-        _bind$9 = _Ok._0;
+      const _grow = _bind$8._0;
+      const _layer_scale = _bind$8._1;
+      const _bind$9 = _M0FP39hoskinson9jenevelle12v5__parallax32compute__axis__visible__interval(layer.layer_id, snapshot.center_x, view_w, layer.scroll_x, _grow);
+      let _bind$10;
+      if (_bind$9.$tag === 1) {
+        const _Ok = _bind$9;
+        _bind$10 = _Ok._0;
       } else {
-        const _Err = _bind$8;
+        const _Err = _bind$9;
         const _e = _Err._0;
         return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
       }
-      const _pivot_x = _bind$9._0;
-      const _vis_left_x = _bind$9._1;
-      const _vis_right_x = _bind$9._2;
-      const _bind$10 = _M0FP39hoskinson9jenevelle12v5__parallax32compute__axis__visible__interval(layer.layer_id, snapshot.center_y, view_h, layer.scroll_y, _grow);
-      let _bind$11;
-      if (_bind$10.$tag === 1) {
-        const _Ok = _bind$10;
-        _bind$11 = _Ok._0;
+      const _pivot_x = _bind$10._0;
+      const _vis_left_x = _bind$10._1;
+      const _vis_right_x = _bind$10._2;
+      const _bind$11 = _M0FP39hoskinson9jenevelle12v5__parallax32compute__axis__visible__interval(layer.layer_id, snapshot.center_y, view_h, layer.scroll_y, _grow);
+      let _bind$12;
+      if (_bind$11.$tag === 1) {
+        const _Ok = _bind$11;
+        _bind$12 = _Ok._0;
       } else {
-        const _Err = _bind$10;
+        const _Err = _bind$11;
         const _e = _Err._0;
         return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
       }
-      const _pivot_y = _bind$11._0;
-      const _vis_top_y = _bind$11._1;
-      const _vis_bottom_y = _bind$11._2;
+      const _pivot_y = _bind$12._0;
+      const _vis_top_y = _bind$12._1;
+      const _vis_bottom_y = _bind$12._2;
       const vis_w = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3sub(_vis_right_x, _vis_left_x);
-      const _bind$12 = _M0FP39hoskinson9jenevelle12v5__parallax43compute__layer__origin__and__screen__offset(snapshot.center_x, view_w, layer.scroll_x);
-      const _layer_origin_x = _bind$12._0;
-      const _screen_offset_x = _bind$12._1;
-      const _bind$13 = _M0FP39hoskinson9jenevelle12v5__parallax43compute__layer__origin__and__screen__offset(snapshot.center_y, view_h, layer.scroll_y);
-      const _layer_origin_y = _bind$13._0;
-      const _screen_offset_y = _bind$13._1;
-      const backing_offset_x = _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(_screen_offset_x) * dpr;
-      const backing_offset_y = _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(_screen_offset_y) * dpr;
+      const _bind$13 = _M0FP39hoskinson9jenevelle12v5__parallax43compute__layer__origin__and__screen__offset(snapshot.center_x, view_w, layer.scroll_x);
+      const _layer_origin_x = _bind$13._0;
+      const _screen_offset_x = _bind$13._1;
+      const _bind$14 = _M0FP39hoskinson9jenevelle12v5__parallax43compute__layer__origin__and__screen__offset(snapshot.center_y, view_h, layer.scroll_y);
+      const _layer_origin_y = _bind$14._0;
+      const _screen_offset_y = _bind$14._1;
+      const _bind$15 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(_screen_offset_x, "screen_offset_x");
+      let screen_off_x_f;
+      if (_bind$15.$tag === 1) {
+        const _Ok = _bind$15;
+        screen_off_x_f = _Ok._0;
+      } else {
+        const _Err = _bind$15;
+        const _e = _Err._0;
+        return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+      }
+      const _bind$16 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(_screen_offset_y, "screen_offset_y");
+      let screen_off_y_f;
+      if (_bind$16.$tag === 1) {
+        const _Ok = _bind$16;
+        screen_off_y_f = _Ok._0;
+      } else {
+        const _Err = _bind$16;
+        const _e = _Err._0;
+        return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+      }
+      const backing_offset_x = screen_off_x_f * dpr;
+      const backing_offset_y = screen_off_y_f * dpr;
+      if (!_M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(backing_offset_x) || !_M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(backing_offset_y)) {
+        return _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frameN6constrS2226;
+      }
       let phase_x_q = _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero;
       let phase_x_r = _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero();
       let phase_y_q = _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero;
@@ -7021,53 +7530,56 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__fram
       let chunk_last = undefined;
       let cap_bound = undefined;
       let repeat_spans_x = undefined;
-      const _bind$14 = layer.mode;
-      switch (_bind$14.$tag) {
+      const _bind$17 = layer.mode;
+      switch (_bind$17.$tag) {
         case 0: {
           break;
         }
         case 1: {
-          const _Repeat = _bind$14;
+          const _Repeat = _bind$17;
           const _period_x = _Repeat._0;
           const _period_y = _Repeat._1;
           const _repeat_x = _Repeat._2;
           const _repeat_y = _Repeat._3;
           const _spare_copies = _Repeat._4;
           if (_repeat_x) {
-            const _bind$15 = _M0FP39hoskinson9jenevelle12v5__parallax26euclidean__phase__rational(_vis_left_x, _M0MPC16bigint6BigInt9from__int(_period_x));
-            if (_bind$15.$tag === 0) {
-              const _Err = _bind$15;
+            const _bind$18 = _M0FP39hoskinson9jenevelle12v5__parallax26euclidean__phase__rational(_vis_left_x, _M0MPC16bigint6BigInt9from__int(_period_x));
+            if (_bind$18.$tag === 0) {
+              const _Err = _bind$18;
               const _e = _Err._0;
               return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
             } else {
-              const _Ok = _bind$15;
+              const _Ok = _bind$18;
               const _x = _Ok._0;
               const _q = _x._0;
               const _r = _x._1;
               phase_x_q = _q;
               phase_x_r = _r;
             }
-            const _bind$16 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3div(vis_w, _M0MP39hoskinson9jenevelle12v5__parallax8Rational9from__int(_period_x));
-            let tiles_needed;
-            if (_bind$16.$tag === 1) {
-              const _Ok = _bind$16;
+            const _bind$19 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational3div(vis_w, _M0MP39hoskinson9jenevelle12v5__parallax8Rational9from__int(_period_x));
+            let tiles_needed_bi;
+            if (_bind$19.$tag === 1) {
+              const _Ok = _bind$19;
               const _q = _Ok._0;
-              tiles_needed = _M0MPC16bigint6BigInt7to__int(_M0MP39hoskinson9jenevelle12v5__parallax8Rational12ceil__bigint(_q));
+              tiles_needed_bi = _M0MP39hoskinson9jenevelle12v5__parallax8Rational12ceil__bigint(_q);
             } else {
-              const _Err = _bind$16;
+              const _Err = _bind$19;
               const _e = _Err._0;
               return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
             }
-            repeat_spans_x = (tiles_needed + 1 | 0) + (Math.imul(2, _spare_copies) | 0) | 0;
+            if (_M0IP016_24default__implPB7Compare2gtGRPC16bigint6BigIntE(tiles_needed_bi, _M0FP39hoskinson9jenevelle12v5__parallax12bi__win__max)) {
+              return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16CapacityExceeded(layer.layer_id, 536870911, self.profile.max_visible_width));
+            }
+            repeat_spans_x = (_M0MPC16bigint6BigInt7to__int(tiles_needed_bi) + 1 | 0) + (Math.imul(2, _spare_copies) | 0) | 0;
           }
           if (_repeat_y) {
-            const _bind$15 = _M0FP39hoskinson9jenevelle12v5__parallax26euclidean__phase__rational(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3add(_vis_top_y, layer.vertical_offset_px), _M0MPC16bigint6BigInt9from__int(_period_y));
-            if (_bind$15.$tag === 0) {
-              const _Err = _bind$15;
+            const _bind$18 = _M0FP39hoskinson9jenevelle12v5__parallax26euclidean__phase__rational(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3add(_vis_top_y, layer.vertical_offset_px), _M0MPC16bigint6BigInt9from__int(_period_y));
+            if (_bind$18.$tag === 0) {
+              const _Err = _bind$18;
               const _e = _Err._0;
               return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
             } else {
-              const _Ok = _bind$15;
+              const _Ok = _bind$18;
               const _x = _Ok._0;
               const _q = _x._0;
               const _r = _x._1;
@@ -7078,19 +7590,19 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__fram
           break;
         }
         case 2: {
-          const _StripChunks = _bind$14;
+          const _StripChunks = _bind$17;
           const _strip_w = _StripChunks._0;
           const _chunk_w = _StripChunks._1;
           const _ahead = _StripChunks._2;
           const _repeat_y$2 = _StripChunks._3;
           const _period_y$2 = _StripChunks._4;
-          const _bind$15 = _M0FP39hoskinson9jenevelle12v5__parallax26euclidean__phase__rational(_vis_left_x, _M0MPC16bigint6BigInt9from__int(_strip_w));
-          if (_bind$15.$tag === 0) {
-            const _Err = _bind$15;
+          const _bind$18 = _M0FP39hoskinson9jenevelle12v5__parallax26euclidean__phase__rational(_vis_left_x, _M0MPC16bigint6BigInt9from__int(_strip_w));
+          if (_bind$18.$tag === 0) {
+            const _Err = _bind$18;
             const _e = _Err._0;
             return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
           } else {
-            const _Ok = _bind$15;
+            const _Ok = _bind$18;
             const _x = _Ok._0;
             const _q = _x._0;
             const _r = _x._1;
@@ -7098,13 +7610,13 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__fram
             phase_x_r = _r;
           }
           if (_repeat_y$2) {
-            const _bind$16 = _M0FP39hoskinson9jenevelle12v5__parallax26euclidean__phase__rational(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3add(_vis_top_y, layer.vertical_offset_px), _M0MPC16bigint6BigInt9from__int(_period_y$2));
-            if (_bind$16.$tag === 0) {
-              const _Err = _bind$16;
+            const _bind$19 = _M0FP39hoskinson9jenevelle12v5__parallax26euclidean__phase__rational(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3add(_vis_top_y, layer.vertical_offset_px), _M0MPC16bigint6BigInt9from__int(_period_y$2));
+            if (_bind$19.$tag === 0) {
+              const _Err = _bind$19;
               const _e = _Err._0;
               return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
             } else {
-              const _Ok = _bind$16;
+              const _Ok = _bind$19;
               const _x = _Ok._0;
               const _q = _x._0;
               const _r = _x._1;
@@ -7112,24 +7624,24 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__fram
               phase_y_r = _r;
             }
           }
-          const _bind$16 = _M0FP39hoskinson9jenevelle12v5__parallax33compute__inclusive__chunk__window(layer.layer_id, _vis_left_x, vis_w, _chunk_w, _ahead);
-          let _bind$17;
-          if (_bind$16.$tag === 1) {
-            const _Ok = _bind$16;
-            _bind$17 = _Ok._0;
+          const _bind$19 = _M0FP39hoskinson9jenevelle12v5__parallax33compute__inclusive__chunk__window(layer.layer_id, _vis_left_x, vis_w, _chunk_w, _ahead);
+          let _bind$20;
+          if (_bind$19.$tag === 1) {
+            const _Ok = _bind$19;
+            _bind$20 = _Ok._0;
           } else {
-            const _Err = _bind$16;
+            const _Err = _bind$19;
             const _e = _Err._0;
             return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
           }
-          const _first = _bind$17._0;
-          const _last = _bind$17._1;
-          const _bind$18 = _M0MPB3Map3getGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self.chunk_pools, layer.layer_id);
+          const _first = _bind$20._0;
+          const _last = _bind$20._1;
+          const _bind$21 = _M0MPB3Map3getGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self.chunk_pools, layer.layer_id);
           let pool;
-          if (_bind$18 === undefined) {
+          if (_bind$21 === undefined) {
             return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16CapacityExceeded(layer.layer_id, 0, 0));
           } else {
-            const _Some = _bind$18;
+            const _Some = _bind$21;
             pool = _Some;
           }
           if (!_M0FP39hoskinson9jenevelle12v5__parallax29check__window__fits__capacity(_first, _last, pool.max_capacity)) {
@@ -7142,40 +7654,40 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__fram
           break;
         }
         default: {
-          const _SparseChunks = _bind$14;
+          const _SparseChunks = _bind$17;
           const _chunk_w$2 = _SparseChunks._0;
           const _ahead$2 = _SparseChunks._1;
-          const _bind$19 = _M0FP39hoskinson9jenevelle12v5__parallax26euclidean__phase__rational(_vis_left_x, _M0MPC16bigint6BigInt9from__int(_chunk_w$2));
-          if (_bind$19.$tag === 0) {
-            const _Err = _bind$19;
+          const _bind$22 = _M0FP39hoskinson9jenevelle12v5__parallax26euclidean__phase__rational(_vis_left_x, _M0MPC16bigint6BigInt9from__int(_chunk_w$2));
+          if (_bind$22.$tag === 0) {
+            const _Err = _bind$22;
             const _e = _Err._0;
             return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
           } else {
-            const _Ok = _bind$19;
+            const _Ok = _bind$22;
             const _x = _Ok._0;
             const _q = _x._0;
             const _r = _x._1;
             phase_x_q = _q;
             phase_x_r = _r;
           }
-          const _bind$20 = _M0FP39hoskinson9jenevelle12v5__parallax33compute__inclusive__chunk__window(layer.layer_id, _vis_left_x, vis_w, _chunk_w$2, _ahead$2);
-          let _bind$21;
-          if (_bind$20.$tag === 1) {
-            const _Ok = _bind$20;
-            _bind$21 = _Ok._0;
+          const _bind$23 = _M0FP39hoskinson9jenevelle12v5__parallax33compute__inclusive__chunk__window(layer.layer_id, _vis_left_x, vis_w, _chunk_w$2, _ahead$2);
+          let _bind$24;
+          if (_bind$23.$tag === 1) {
+            const _Ok = _bind$23;
+            _bind$24 = _Ok._0;
           } else {
-            const _Err = _bind$20;
+            const _Err = _bind$23;
             const _e = _Err._0;
             return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
           }
-          const _first$2 = _bind$21._0;
-          const _last$2 = _bind$21._1;
-          const _bind$22 = _M0MPB3Map3getGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self.chunk_pools, layer.layer_id);
+          const _first$2 = _bind$24._0;
+          const _last$2 = _bind$24._1;
+          const _bind$25 = _M0MPB3Map3getGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self.chunk_pools, layer.layer_id);
           let pool$2;
-          if (_bind$22 === undefined) {
+          if (_bind$25 === undefined) {
             return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError16CapacityExceeded(layer.layer_id, 0, 0));
           } else {
-            const _Some = _bind$22;
+            const _Some = _bind$25;
             pool$2 = _Some;
           }
           if (!_M0FP39hoskinson9jenevelle12v5__parallax29check__window__fits__capacity(_first$2, _last$2, pool$2.max_capacity)) {
@@ -7195,80 +7707,23 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__fram
       break;
     }
   }
-  const _bind$6 = pending_windows.len;
-  const _bind$7 = pending_windows.buf;
-  let _tmp$2 = 0;
-  while (true) {
-    const _ = _tmp$2;
-    if (_ < _bind$6) {
-      const item = _bind$7[_];
-      const _lid = item._0;
-      const _first = item._1;
-      const _last = item._2;
-      const _bind$8 = _M0MPB3Map3getGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self.chunk_pools, _lid);
-      if (_bind$8 === undefined) {
-      } else {
-        const _Some = _bind$8;
-        const _pool = _Some;
-        const _bind$9 = _M0MP39hoskinson9jenevelle12v5__parallax14ChunkPoolState18can__stage__window(_pool, _first, _last);
-        if (_bind$9.$tag === 0) {
-          const _Err = _bind$9;
-          const _e = _Err._0;
-          return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
-        }
-      }
-      _tmp$2 = _ + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
-  const _bind$8 = pending_windows.len;
-  const _bind$9 = pending_windows.buf;
-  let _tmp$3 = 0;
-  while (true) {
-    const _ = _tmp$3;
-    if (_ < _bind$8) {
-      const item = _bind$9[_];
-      const _lid = item._0;
-      const _first = item._1;
-      const _last = item._2;
-      const _mode = item._3;
-      const _bind$10 = _M0MPB3Map3getGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self.chunk_pools, _lid);
-      if (_bind$10 === undefined) {
-      } else {
-        const _Some = _bind$10;
-        const _pool = _Some;
-        const _bind$11 = _M0FP39hoskinson9jenevelle12v5__parallax24reconcile__chunk__window(_pool, _first, _last, _mode);
-        if (_bind$11.$tag === 0) {
-          const _Err = _bind$11;
-          const _e = _Err._0;
-          return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
-        }
-      }
-      _tmp$3 = _ + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
   const draws = new _M0TPB5ArrayGRP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecordE([], 0);
   const view_w_f = snapshot.viewport.css_width + 0;
   const view_h_f = snapshot.viewport.css_height + 0;
   let li = 0;
   while (true) {
     if (li < self.layers.len) {
-      const _bind$10 = self.layers;
-      const _bind$11 = li;
-      if (_bind$11 < 0 || _bind$11 >= _bind$10.len) {
+      const _bind$7 = self.layers;
+      const _bind$8 = li;
+      if (_bind$8 < 0 || _bind$8 >= _bind$7.len) {
         $panic();
       }
-      const layer = _bind$10.buf[_bind$11];
-      const _bind$12 = li;
-      if (_bind$12 < 0 || _bind$12 >= placements.len) {
+      const layer = _bind$7.buf[_bind$8];
+      const _bind$9 = li;
+      if (_bind$9 < 0 || _bind$9 >= placements.len) {
         $panic();
       }
-      const place = placements.buf[_bind$12];
+      const place = placements.buf[_bind$9];
       li = li + 1 | 0;
       if (place.skip_draw) {
         continue;
@@ -7278,32 +7733,76 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__fram
       if (bypass) {
         eff_strength = 0;
       } else {
-        const _bind$13 = snapshot.haze_strength_override;
-        if (_bind$13.$tag === 1) {
-          const _Some = _bind$13;
+        const _bind$10 = snapshot.haze_strength_override;
+        if (_bind$10.$tag === 1) {
+          const _Some = _bind$10;
           eff_strength = _Some._0;
         } else {
           eff_strength = layer.haze.strength;
         }
       }
       const eff_mode = bypass ? 0 : layer.haze.mode;
-      const grow_f = _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(place.grow_exact);
+      const _bind$10 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(place.grow_exact, "grow");
+      let grow_f;
+      if (_bind$10.$tag === 1) {
+        const _Ok = _bind$10;
+        grow_f = _Ok._0;
+      } else {
+        const _Err = _bind$10;
+        const _e = _Err._0;
+        return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+      }
+      const _bind$11 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(layer.vertical_offset_px, "vertical_offset_px");
+      let vert_off_f;
+      if (_bind$11.$tag === 1) {
+        const _Ok = _bind$11;
+        vert_off_f = _Ok._0;
+      } else {
+        const _Err = _bind$11;
+        const _e = _Err._0;
+        return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+      }
+      const _bind$12 = _M0FP39hoskinson9jenevelle12v5__parallax23resolve__atlas__v__rect(layer);
+      const _atlas_uv_off_y = _bind$12._0;
+      const _atlas_uv_scale_y = _bind$12._1;
+      const _atlas_tex_h = _bind$12._2;
       const _bind$13 = layer.mode;
       switch (_bind$13.$tag) {
         case 0: {
-          const local_x = -_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(place.visible_left_x) * grow_f;
-          const local_y = (-_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(place.visible_top_y) + _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(layer.vertical_offset_px)) * grow_f;
-          const _bind$14 = _M0FP39hoskinson9jenevelle12v5__parallax26pack__parallax__layer__ubo(local_x, local_y, view_w_f, view_h_f, 0, 0, 1, 1, layer.haze.amount, layer.haze.mist, eff_strength, eff_mode, layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, 0);
-          let ubo;
+          const _bind$14 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(place.visible_left_x, "visible_left_x");
+          let vis_left_f;
           if (_bind$14.$tag === 1) {
             const _Ok = _bind$14;
-            ubo = _Ok._0;
+            vis_left_f = _Ok._0;
           } else {
             const _Err = _bind$14;
             const _e = _Err._0;
             return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
           }
-          _M0MPC15array5Array4pushGRP39hoskinson9jenevelle12v5__parallax22ParallaxLayerPlacementE(draws, new _M0TP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecord(layer.layer_id, layer.asset_id, layer.asset_sha256, layer.plane, layer.z_order, layer.authored_ordinal, layer.art_scale, Math.fround(local_x), Math.fround(local_y), Math.fround(view_w_f), Math.fround(view_h_f), Math.fround(0), Math.fround(0), Math.fround(1), Math.fround(1), false, false, eff_mode, Math.fround(layer.haze.amount), Math.fround(layer.haze.mist), Math.fround(eff_strength), layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, layer.haze.atlas_offset_y, undefined, undefined, ubo));
+          const _bind$15 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(place.visible_top_y, "visible_top_y");
+          let vis_top_f;
+          if (_bind$15.$tag === 1) {
+            const _Ok = _bind$15;
+            vis_top_f = _Ok._0;
+          } else {
+            const _Err = _bind$15;
+            const _e = _Err._0;
+            return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+          }
+          const local_x = -vis_left_f * grow_f;
+          const local_y = (-vis_top_f + vert_off_f) * grow_f;
+          const draw_h = layer.haze.atlas_offset_y > 0 || _atlas_tex_h > layer.art_height ? (layer.art_height + 0) * (layer.art_scale + 0) * grow_f : view_h_f;
+          const _bind$16 = _M0FP39hoskinson9jenevelle12v5__parallax26pack__parallax__layer__ubo(local_x, local_y, view_w_f, draw_h, 0, _atlas_uv_off_y, 1, _atlas_uv_scale_y, layer.haze.amount, layer.haze.mist, eff_strength, eff_mode, layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, 0);
+          let ubo;
+          if (_bind$16.$tag === 1) {
+            const _Ok = _bind$16;
+            ubo = _Ok._0;
+          } else {
+            const _Err = _bind$16;
+            const _e = _Err._0;
+            return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+          }
+          _M0MPC15array5Array4pushGRP39hoskinson9jenevelle12v5__parallax22ParallaxLayerPlacementE(draws, new _M0TP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecord(layer.layer_id, layer.asset_id, layer.asset_sha256, layer.plane, layer.z_order, layer.authored_ordinal, layer.art_scale, Math.fround(local_x), Math.fround(local_y), Math.fround(view_w_f), Math.fround(draw_h), Math.fround(0), Math.fround(_atlas_uv_off_y), Math.fround(1), Math.fround(_atlas_uv_scale_y), false, false, eff_mode, Math.fround(layer.haze.amount), Math.fround(layer.haze.mist), Math.fround(eff_strength), layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, layer.haze.atlas_offset_y, _atlas_tex_h, undefined, undefined, ubo));
           break;
         }
         case 1: {
@@ -7312,24 +7811,44 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__fram
           const _period_y = _Repeat._1;
           const _repeat_x = _Repeat._2;
           const _repeat_y = _Repeat._3;
-          const uv_off_x = _repeat_x ? _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(place.phase_x_r) / (_period_x + 0) : 0;
-          const uv_scale_x = _repeat_x ? view_w_f / grow_f / (_period_x + 0) : 1;
-          const uv_off_y = _repeat_y ? _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(place.phase_y_r) / (_period_y + 0) : 0;
-          const uv_scale_y = _repeat_y ? view_h_f / grow_f / (_period_y + 0) : 1;
-          const rflags = (_repeat_x ? 1 : 0) | (_repeat_y ? 2 : 0);
-          const local_y$2 = _repeat_y ? 0 : _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(layer.vertical_offset_px) * grow_f;
-          const draw_h = _repeat_y ? view_h_f : (layer.art_height + 0) * (layer.art_scale + 0) * grow_f;
-          const _bind$15 = _M0FP39hoskinson9jenevelle12v5__parallax26pack__parallax__layer__ubo(0, local_y$2, view_w_f, draw_h, uv_off_x, uv_off_y, uv_scale_x, uv_scale_y, layer.haze.amount, layer.haze.mist, eff_strength, eff_mode, layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, rflags);
-          let ubo$2;
-          if (_bind$15.$tag === 1) {
-            const _Ok = _bind$15;
-            ubo$2 = _Ok._0;
+          const _bind$17 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(place.phase_x_r, "phase_x_r");
+          let phase_x_f;
+          if (_bind$17.$tag === 1) {
+            const _Ok = _bind$17;
+            phase_x_f = _Ok._0;
           } else {
-            const _Err = _bind$15;
+            const _Err = _bind$17;
             const _e = _Err._0;
             return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
           }
-          _M0MPC15array5Array4pushGRP39hoskinson9jenevelle12v5__parallax22ParallaxLayerPlacementE(draws, new _M0TP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecord(layer.layer_id, layer.asset_id, layer.asset_sha256, layer.plane, layer.z_order, layer.authored_ordinal, layer.art_scale, Math.fround(0), Math.fround(local_y$2), Math.fround(view_w_f), Math.fround(draw_h), Math.fround(uv_off_x), Math.fround(uv_off_y), Math.fround(uv_scale_x), Math.fround(uv_scale_y), _repeat_x, _repeat_y, eff_mode, Math.fround(layer.haze.amount), Math.fround(layer.haze.mist), Math.fround(eff_strength), layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, layer.haze.atlas_offset_y, undefined, undefined, ubo$2));
+          const _bind$18 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(place.phase_y_r, "phase_y_r");
+          let phase_y_f;
+          if (_bind$18.$tag === 1) {
+            const _Ok = _bind$18;
+            phase_y_f = _Ok._0;
+          } else {
+            const _Err = _bind$18;
+            const _e = _Err._0;
+            return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+          }
+          const uv_off_x = _repeat_x ? phase_x_f / (_period_x + 0) : 0;
+          const uv_scale_x = _repeat_x ? view_w_f / grow_f / (_period_x + 0) : 1;
+          const uv_off_y = _repeat_y ? phase_y_f / (_period_y + 0) : _atlas_uv_off_y;
+          const uv_scale_y = _repeat_y ? view_h_f / grow_f / (_period_y + 0) : _atlas_uv_scale_y;
+          const rflags = (_repeat_x ? 1 : 0) | (_repeat_y ? 2 : 0);
+          const local_y$2 = _repeat_y ? 0 : vert_off_f * grow_f;
+          const draw_h$2 = _repeat_y ? view_h_f : (layer.art_height + 0) * (layer.art_scale + 0) * grow_f;
+          const _bind$19 = _M0FP39hoskinson9jenevelle12v5__parallax26pack__parallax__layer__ubo(0, local_y$2, view_w_f, draw_h$2, uv_off_x, uv_off_y, uv_scale_x, uv_scale_y, layer.haze.amount, layer.haze.mist, eff_strength, eff_mode, layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, rflags);
+          let ubo$2;
+          if (_bind$19.$tag === 1) {
+            const _Ok = _bind$19;
+            ubo$2 = _Ok._0;
+          } else {
+            const _Err = _bind$19;
+            const _e = _Err._0;
+            return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+          }
+          _M0MPC15array5Array4pushGRP39hoskinson9jenevelle12v5__parallax22ParallaxLayerPlacementE(draws, new _M0TP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecord(layer.layer_id, layer.asset_id, layer.asset_sha256, layer.plane, layer.z_order, layer.authored_ordinal, layer.art_scale, Math.fround(0), Math.fround(local_y$2), Math.fround(view_w_f), Math.fround(draw_h$2), Math.fround(uv_off_x), Math.fround(uv_off_y), Math.fround(uv_scale_x), Math.fround(uv_scale_y), _repeat_x, _repeat_y, eff_mode, Math.fround(layer.haze.amount), Math.fround(layer.haze.mist), Math.fround(eff_strength), layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, layer.haze.atlas_offset_y, _atlas_tex_h, undefined, undefined, ubo$2));
           break;
         }
         case 2: {
@@ -7338,43 +7857,63 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__fram
           const _chunk_w = _StripChunks._1;
           const _repeat_y$2 = _StripChunks._3;
           const _period_y$2 = _StripChunks._4;
+          const _bind$20 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(place.phase_y_r, "phase_y_r");
+          let phase_y_f$2;
+          if (_bind$20.$tag === 1) {
+            const _Ok = _bind$20;
+            phase_y_f$2 = _Ok._0;
+          } else {
+            const _Err = _bind$20;
+            const _e = _Err._0;
+            return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+          }
           const first = _M0MPC16option6Option10unwrap__orGiE(place.chunk_first, 0);
           const last = _M0MPC16option6Option10unwrap__orGiE(place.chunk_last, -1);
           let cidx = first;
           while (true) {
             if (cidx <= last) {
-              const _bind$16 = _M0FP39hoskinson9jenevelle12v5__parallax27strip__chunk__offset__exact(layer.layer_id, _M0MPC16bigint6BigInt9from__int(cidx), _strip_w, _chunk_w);
-              let _bind$17;
-              if (_bind$16.$tag === 1) {
-                const _Ok = _bind$16;
-                _bind$17 = _Ok._0;
+              const _bind$21 = _M0FP39hoskinson9jenevelle12v5__parallax27strip__chunk__offset__exact(layer.layer_id, _M0MPC16bigint6BigInt9from__int(cidx), _strip_w, _chunk_w);
+              let _bind$22;
+              if (_bind$21.$tag === 1) {
+                const _Ok = _bind$21;
+                _bind$22 = _Ok._0;
               } else {
-                const _Err = _bind$16;
+                const _Err = _bind$21;
                 const _e = _Err._0;
                 return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
               }
-              const _strip_off = _bind$17._2;
+              const _strip_off = _bind$22._2;
               const chunk_world_x = _M0MP39hoskinson9jenevelle12v5__parallax8Rational12from__bigint(_M0IPC16bigint6BigIntPB3Mul3mul(_M0MPC16bigint6BigInt9from__int(cidx), _M0MPC16bigint6BigInt9from__int(_chunk_w)));
-              const local_x$2 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3sub(chunk_world_x, place.visible_left_x)) * grow_f;
+              const _bind$23 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3sub(chunk_world_x, place.visible_left_x), "chunk_dx");
+              let local_dx;
+              if (_bind$23.$tag === 1) {
+                const _Ok = _bind$23;
+                local_dx = _Ok._0;
+              } else {
+                const _Err = _bind$23;
+                const _e = _Err._0;
+                return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+              }
+              const local_x$2 = local_dx * grow_f;
               const draw_w = (_chunk_w + 0) * grow_f;
-              const local_y$3 = _repeat_y$2 ? 0 : _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(layer.vertical_offset_px) * grow_f;
-              const draw_h$2 = _repeat_y$2 ? view_h_f : (layer.art_height + 0) * (layer.art_scale + 0) * grow_f;
+              const local_y$3 = _repeat_y$2 ? 0 : vert_off_f * grow_f;
+              const draw_h$3 = _repeat_y$2 ? view_h_f : (layer.art_height + 0) * (layer.art_scale + 0) * grow_f;
               const uv_off_x$2 = (_strip_off + 0) / (_strip_w + 0);
               const uv_scale_x$2 = (_chunk_w + 0) / (_strip_w + 0);
-              const uv_off_y$2 = _repeat_y$2 ? _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(place.phase_y_r) / (_period_y$2 + 0) : 0;
-              const uv_scale_y$2 = _repeat_y$2 ? view_h_f / grow_f / (_period_y$2 + 0) : 1;
+              const uv_off_y$2 = _repeat_y$2 ? phase_y_f$2 / (_period_y$2 + 0) : _atlas_uv_off_y;
+              const uv_scale_y$2 = _repeat_y$2 ? view_h_f / grow_f / (_period_y$2 + 0) : _atlas_uv_scale_y;
               const rflags$2 = _repeat_y$2 ? 2 : 0;
-              const _bind$18 = _M0FP39hoskinson9jenevelle12v5__parallax26pack__parallax__layer__ubo(local_x$2, local_y$3, draw_w, draw_h$2, uv_off_x$2, uv_off_y$2, uv_scale_x$2, uv_scale_y$2, layer.haze.amount, layer.haze.mist, eff_strength, eff_mode, layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, rflags$2);
+              const _bind$24 = _M0FP39hoskinson9jenevelle12v5__parallax26pack__parallax__layer__ubo(local_x$2, local_y$3, draw_w, draw_h$3, uv_off_x$2, uv_off_y$2, uv_scale_x$2, uv_scale_y$2, layer.haze.amount, layer.haze.mist, eff_strength, eff_mode, layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, rflags$2);
               let ubo$3;
-              if (_bind$18.$tag === 1) {
-                const _Ok = _bind$18;
+              if (_bind$24.$tag === 1) {
+                const _Ok = _bind$24;
                 ubo$3 = _Ok._0;
               } else {
-                const _Err = _bind$18;
+                const _Err = _bind$24;
                 const _e = _Err._0;
                 return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
               }
-              _M0MPC15array5Array4pushGRP39hoskinson9jenevelle12v5__parallax22ParallaxLayerPlacementE(draws, new _M0TP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecord(layer.layer_id, layer.asset_id, layer.asset_sha256, layer.plane, layer.z_order, layer.authored_ordinal, layer.art_scale, Math.fround(local_x$2), Math.fround(local_y$3), Math.fround(draw_w), Math.fround(draw_h$2), Math.fround(uv_off_x$2), Math.fround(uv_off_y$2), Math.fround(uv_scale_x$2), Math.fround(uv_scale_y$2), false, _repeat_y$2, eff_mode, Math.fround(layer.haze.amount), Math.fround(layer.haze.mist), Math.fround(eff_strength), layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, layer.haze.atlas_offset_y, cidx, undefined, ubo$3));
+              _M0MPC15array5Array4pushGRP39hoskinson9jenevelle12v5__parallax22ParallaxLayerPlacementE(draws, new _M0TP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecord(layer.layer_id, layer.asset_id, layer.asset_sha256, layer.plane, layer.z_order, layer.authored_ordinal, layer.art_scale, Math.fround(local_x$2), Math.fround(local_y$3), Math.fround(draw_w), Math.fround(draw_h$3), Math.fround(uv_off_x$2), Math.fround(uv_off_y$2), Math.fround(uv_scale_x$2), Math.fround(uv_scale_y$2), false, _repeat_y$2, eff_mode, Math.fround(layer.haze.amount), Math.fround(layer.haze.mist), Math.fround(eff_strength), layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, layer.haze.atlas_offset_y, _atlas_tex_h, cidx, undefined, ubo$3));
               cidx = cidx + 1 | 0;
               continue;
             } else {
@@ -7395,27 +7934,37 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__fram
           let cidx$2 = first$2;
           while (true) {
             if (cidx$2 <= last$2) {
-              const _bind$16 = _M0FP39hoskinson9jenevelle12v5__parallax28deterministic__sparse__piece(layer.layer_id, _seed, cidx$2, _density_num, _density_den, _variant_count);
-              if (_bind$16.$tag === 0) {
+              const _bind$21 = _M0FP39hoskinson9jenevelle12v5__parallax28deterministic__sparse__piece(layer.layer_id, _seed, cidx$2, _density_num, _density_den, _variant_count);
+              if (_bind$21.$tag === 0) {
               } else {
-                const _Piece = _bind$16;
+                const _Piece = _bind$21;
                 const _variant = _Piece._0;
                 const chunk_world_x = _M0MP39hoskinson9jenevelle12v5__parallax8Rational12from__bigint(_M0IPC16bigint6BigIntPB3Mul3mul(_M0MPC16bigint6BigInt9from__int(cidx$2), _M0MPC16bigint6BigInt9from__int(_chunk_w$2)));
-                const local_x$2 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3sub(chunk_world_x, place.visible_left_x)) * grow_f;
-                const draw_w = (_chunk_w$2 + 0) * grow_f;
-                const local_y$3 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(layer.vertical_offset_px) * grow_f;
-                const draw_h$2 = (layer.art_height + 0) * (layer.art_scale + 0) * grow_f;
-                const _bind$17 = _M0FP39hoskinson9jenevelle12v5__parallax26pack__parallax__layer__ubo(local_x$2, local_y$3, draw_w, draw_h$2, 0, 0, 1, 1, layer.haze.amount, layer.haze.mist, eff_strength, eff_mode, layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, 0);
-                let ubo$3;
-                if (_bind$17.$tag === 1) {
-                  const _Ok = _bind$17;
-                  ubo$3 = _Ok._0;
+                const _bind$22 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(_M0MP39hoskinson9jenevelle12v5__parallax8Rational3sub(chunk_world_x, place.visible_left_x), "sparse_dx");
+                let local_dx;
+                if (_bind$22.$tag === 1) {
+                  const _Ok = _bind$22;
+                  local_dx = _Ok._0;
                 } else {
-                  const _Err = _bind$17;
+                  const _Err = _bind$22;
                   const _e = _Err._0;
                   return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
                 }
-                _M0MPC15array5Array4pushGRP39hoskinson9jenevelle12v5__parallax22ParallaxLayerPlacementE(draws, new _M0TP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecord(layer.layer_id, layer.asset_id, layer.asset_sha256, layer.plane, layer.z_order, layer.authored_ordinal, layer.art_scale, Math.fround(local_x$2), Math.fround(local_y$3), Math.fround(draw_w), Math.fround(draw_h$2), Math.fround(0), Math.fround(0), Math.fround(1), Math.fround(1), false, false, eff_mode, Math.fround(layer.haze.amount), Math.fround(layer.haze.mist), Math.fround(eff_strength), layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, layer.haze.atlas_offset_y, cidx$2, _variant, ubo$3));
+                const local_x$2 = local_dx * grow_f;
+                const draw_w = (_chunk_w$2 + 0) * grow_f;
+                const local_y$3 = vert_off_f * grow_f;
+                const draw_h$3 = (layer.art_height + 0) * (layer.art_scale + 0) * grow_f;
+                const _bind$23 = _M0FP39hoskinson9jenevelle12v5__parallax26pack__parallax__layer__ubo(local_x$2, local_y$3, draw_w, draw_h$3, 0, _atlas_uv_off_y, 1, _atlas_uv_scale_y, layer.haze.amount, layer.haze.mist, eff_strength, eff_mode, layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, 0);
+                let ubo$3;
+                if (_bind$23.$tag === 1) {
+                  const _Ok = _bind$23;
+                  ubo$3 = _Ok._0;
+                } else {
+                  const _Err = _bind$23;
+                  const _e = _Err._0;
+                  return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+                }
+                _M0MPC15array5Array4pushGRP39hoskinson9jenevelle12v5__parallax22ParallaxLayerPlacementE(draws, new _M0TP39hoskinson9jenevelle12v5__parallax18ParallaxDrawRecord(layer.layer_id, layer.asset_id, layer.asset_sha256, layer.plane, layer.z_order, layer.authored_ordinal, layer.art_scale, Math.fround(local_x$2), Math.fround(local_y$3), Math.fround(draw_w), Math.fround(draw_h$3), Math.fround(0), Math.fround(_atlas_uv_off_y), Math.fround(1), Math.fround(_atlas_uv_scale_y), false, false, eff_mode, Math.fround(layer.haze.amount), Math.fround(layer.haze.mist), Math.fround(eff_strength), layer.haze.art_top, layer.haze.art_bottom, layer.haze.art_height, layer.haze.atlas_offset_y, _atlas_tex_h, cidx$2, _variant, ubo$3));
               }
               cidx$2 = cidx$2 + 1 | 0;
               continue;
@@ -7430,14 +7979,75 @@ function _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__fram
       break;
     }
   }
+  const _bind$7 = pending_windows.len;
+  const _bind$8 = pending_windows.buf;
+  let _tmp$2 = 0;
+  while (true) {
+    const _ = _tmp$2;
+    if (_ < _bind$7) {
+      const item = _bind$8[_];
+      const _lid = item._0;
+      const _first = item._1;
+      const _last = item._2;
+      const _bind$9 = _M0MPB3Map3getGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self.chunk_pools, _lid);
+      if (_bind$9 === undefined) {
+      } else {
+        const _Some = _bind$9;
+        const _pool = _Some;
+        const _bind$10 = _M0MP39hoskinson9jenevelle12v5__parallax14ChunkPoolState18can__stage__window(_pool, _first, _last);
+        if (_bind$10.$tag === 0) {
+          const _Err = _bind$10;
+          const _e = _Err._0;
+          return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+        }
+      }
+      _tmp$2 = _ + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  const _bind$9 = pending_windows.len;
+  const _bind$10 = pending_windows.buf;
+  let _tmp$3 = 0;
+  while (true) {
+    const _ = _tmp$3;
+    if (_ < _bind$9) {
+      const item = _bind$10[_];
+      const _lid = item._0;
+      const _first = item._1;
+      const _last = item._2;
+      const _mode = item._3;
+      const _bind$11 = _M0MPB3Map3getGsRP39hoskinson9jenevelle12v5__parallax14ChunkPoolStateE(self.chunk_pools, _lid);
+      if (_bind$11 === undefined) {
+      } else {
+        const _Some = _bind$11;
+        const _pool = _Some;
+        const _bind$12 = _M0FP39hoskinson9jenevelle12v5__parallax24reconcile__chunk__window(_pool, _first, _last, _mode);
+        if (_bind$12.$tag === 0) {
+          const _Err = _bind$12;
+          const _e = _Err._0;
+          return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
+        }
+      }
+      _tmp$3 = _ + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
   const plan_digest = _M0FP39hoskinson9jenevelle12v5__parallax21compute__plan__digest(snapshot, sky_lut.lut_sha256, placements, draws);
   const plan = new _M0TP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlan("jenevelle.v5.parallax/1", snapshot, sky_lut.lut_sha256, placements, draws, plan_digest);
   self.last_scene_ticket = snapshot.frame.scene_ticket;
   self.last_renderer_generation = snapshot.frame.renderer_generation;
+  self.last_viewport_snapshot_id = snapshot.viewport.snapshot_id;
   self.active_plan = plan;
   return new _M0DTPB6ResultGRP39hoskinson9jenevelle12v5__parallax17ParallaxFramePlanRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok(plan);
 }
-function _M0FP39hoskinson9jenevelle12v5__parallax34admit__parallax__browser__evidence(active_plan, observed_generation, adapter_obs, require_hardware_webgpu, receipt_req) {
+function _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidence(active_plan, observed_generation, adapter_obs, require_hardware_webgpu, receipt_body_utf8, expected_receipt_path, observed_requirement_id, receipt_req) {
+  if (receipt_body_utf8.length === 0) {
+    return _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2548;
+  }
   if (observed_generation !== active_plan.snapshot.frame.renderer_generation) {
     return new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__render21BackendExecutionClassRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError23StaleRendererGeneration(active_plan.snapshot.frame.renderer_generation, observed_generation));
   }
@@ -7452,7 +8062,16 @@ function _M0FP39hoskinson9jenevelle12v5__parallax34admit__parallax__browser__evi
     _tmp = !(_p$3 === _p$4);
   }
   if (_tmp) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax34admit__parallax__browser__evidenceN6constrS2338;
+    return _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2550;
+  }
+  const _bind$2 = active_plan.snapshot.frame.tree;
+  if (!_M0MPC16string6String8contains(receipt_body_utf8, new _M0TPC16string10StringView(_bind$2, 0, _bind$2.length))) {
+    return _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2552;
+  }
+  const gen_marker = `\"renderer_generation\": ${_M0MPC13int3Int18to__string_2einner(observed_generation, 10)}`;
+  const gen_marker_compact = `\"renderer_generation\":${_M0MPC13int3Int18to__string_2einner(observed_generation, 10)}`;
+  if (!_M0MPC16string6String8contains(receipt_body_utf8, new _M0TPC16string10StringView(gen_marker, 0, gen_marker.length)) && !_M0MPC16string6String8contains(receipt_body_utf8, new _M0TPC16string10StringView(gen_marker_compact, 0, gen_marker_compact.length))) {
+    return _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2554;
   }
   const exec_class = _M0FP39hoskinson9jenevelle10v5__render28classify__backend__execution(adapter_obs);
   if (require_hardware_webgpu && _M0IP016_24default__implPB2Eq10not__equalGRP39hoskinson9jenevelle10v5__render21BackendExecutionClassE(exec_class, 0)) {
@@ -7463,11 +8082,13 @@ function _M0FP39hoskinson9jenevelle12v5__parallax34admit__parallax__browser__evi
       return new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__render21BackendExecutionClassRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(new _M0DTP39hoskinson9jenevelle12v5__parallax13ParallaxError20EvidenceGateRejected(`non-live backend execution class ${_M0MP39hoskinson9jenevelle10v5__render21BackendExecutionClass5label(exec_class)} cannot claim live pixel pass`));
     }
   }
-  const _bind = _M0FP39hoskinson9jenevelle10v5__render24admit__evidence__receipt(receipt_req);
-  if (_bind.$tag === 0) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax34admit__parallax__browser__evidenceN6constrS2340;
+  const rehashed = _M0FP39hoskinson9jenevelle10v5__shader19sha256__string__hex(receipt_body_utf8);
+  const verified = new _M0TP39hoskinson9jenevelle10v5__render25VerifiedReceiptAttachment(receipt_req, observed_requirement_id, expected_receipt_path, rehashed);
+  const _bind$3 = _M0FP39hoskinson9jenevelle10v5__render34admit__verified__evidence__receipt(verified);
+  if (_bind$3.$tag === 0) {
+    return _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidenceN6constrS2556;
   } else {
-    const _Ok = _bind;
+    const _Ok = _bind$3;
     const _admitted = _Ok._0;
     return new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__render21BackendExecutionClassRP39hoskinson9jenevelle10v5__render22AdmittedEvidenceRecordERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok({ _0: exec_class, _1: _admitted });
   }
@@ -7476,23 +8097,23 @@ function _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__strin
   const chars = _M0MPC16string6String9to__array(s);
   const n = chars.len;
   if (n === 0) {
-    return _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__stringN6constrS2351;
+    return _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__stringN6constrS2575;
   }
   let idx = 0;
   let neg = false;
-  const _bind = idx;
-  if (_bind < 0 || _bind >= chars.len) {
+  const _bind$2 = idx;
+  if (_bind$2 < 0 || _bind$2 >= chars.len) {
     $panic();
   }
-  if (chars.buf[_bind] === 45) {
+  if (chars.buf[_bind$2] === 45) {
     neg = true;
     idx = idx + 1 | 0;
   } else {
-    const _bind$2 = idx;
-    if (_bind$2 < 0 || _bind$2 >= chars.len) {
+    const _bind$3 = idx;
+    if (_bind$3 < 0 || _bind$3 >= chars.len) {
       $panic();
     }
-    if (chars.buf[_bind$2] === 43) {
+    if (chars.buf[_bind$3] === 43) {
       idx = idx + 1 | 0;
     }
   }
@@ -7506,11 +8127,11 @@ function _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__strin
   let exp_digits = 0;
   while (true) {
     if (idx < n) {
-      const _bind$2 = idx;
-      if (_bind$2 < 0 || _bind$2 >= chars.len) {
+      const _bind$3 = idx;
+      if (_bind$3 < 0 || _bind$3 >= chars.len) {
         $panic();
       }
-      const ch = chars.buf[_bind$2];
+      const ch = chars.buf[_bind$3];
       if (!in_exp) {
         if (ch >= 48 && ch <= 57) {
           const d = ch - 48 | 0;
@@ -7528,29 +8149,29 @@ function _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__strin
               let _tmp;
               if ((idx + 1 | 0) < n) {
                 let _tmp$2;
-                const _bind$3 = idx + 1 | 0;
-                if (_bind$3 < 0 || _bind$3 >= chars.len) {
+                const _bind$4 = idx + 1 | 0;
+                if (_bind$4 < 0 || _bind$4 >= chars.len) {
                   $panic();
                 }
-                if (chars.buf[_bind$3] === 43) {
+                if (chars.buf[_bind$4] === 43) {
                   _tmp$2 = true;
                 } else {
-                  const _bind$4 = idx + 1 | 0;
-                  if (_bind$4 < 0 || _bind$4 >= chars.len) {
+                  const _bind$5 = idx + 1 | 0;
+                  if (_bind$5 < 0 || _bind$5 >= chars.len) {
                     $panic();
                   }
-                  _tmp$2 = chars.buf[_bind$4] === 45;
+                  _tmp$2 = chars.buf[_bind$5] === 45;
                 }
                 _tmp = _tmp$2;
               } else {
                 _tmp = false;
               }
               if (_tmp) {
-                const _bind$3 = idx + 1 | 0;
-                if (_bind$3 < 0 || _bind$3 >= chars.len) {
+                const _bind$4 = idx + 1 | 0;
+                if (_bind$4 < 0 || _bind$4 >= chars.len) {
                   $panic();
                 }
-                if (chars.buf[_bind$3] === 45) {
+                if (chars.buf[_bind$4] === 45) {
                   exp_sign = -1;
                 }
                 idx = idx + 1 | 0;
@@ -7585,6 +8206,15 @@ function _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__strin
   const signed_m = neg ? _M0IPC16bigint6BigIntPB3Neg3neg(mantissa) : mantissa;
   return net_exp >= 0 ? _M0FP39hoskinson9jenevelle12v5__parallax19rational__normalize(_M0IPC16bigint6BigIntPB3Mul3mul(signed_m, _M0FP39hoskinson9jenevelle12v5__parallax13bigint__pow10(net_exp)), _M0FP39hoskinson9jenevelle12v5__parallax7bi__one) : _M0FP39hoskinson9jenevelle12v5__parallax19rational__normalize(signed_m, _M0FP39hoskinson9jenevelle12v5__parallax13bigint__pow10(-net_exp | 0));
 }
+function _M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(self) {
+  const _bind$2 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational19to__double__checked(self, "rational");
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
+    return _Ok._0;
+  } else {
+    return _M0IP016_24default__implPB7Compare2ltGRPC16bigint6BigIntE(self.num, _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero) ? -1 / 0 : 1 / 0;
+  }
+}
 function _M0FP39hoskinson9jenevelle12v5__parallax19display__round__2dp(r) {
   const neg = _M0IP016_24default__implPB7Compare2ltGRPC16bigint6BigIntE(r.num, _M0FP39hoskinson9jenevelle12v5__parallax8bi__zero);
   const abs_num = _M0FP39hoskinson9jenevelle12v5__parallax11bigint__abs(r.num);
@@ -7605,13 +8235,13 @@ function _M0FP39hoskinson9jenevelle12v5__parallax25compute__sky__lut__digest(ass
   buf.val = `${buf.val}${_p$2}`;
   const _p$3 = _M0MPC13int3Int18to__string_2einner(rows.len, 10);
   buf.val = `${buf.val}${_p$3}`;
-  const _bind = rows.len;
-  const _bind$2 = rows.buf;
+  const _bind$2 = rows.len;
+  const _bind$3 = rows.buf;
   let _tmp = 0;
   while (true) {
     const _ = _tmp;
-    if (_ < _bind) {
-      const row = _bind$2[_];
+    if (_ < _bind$2) {
+      const row = _bind$3[_];
       const _p$4 = row.r;
       const rq = _M0FP39hoskinson9jenevelle10v5__postfx16quantize__unorm8(_p$4 <= 0 ? 0 : _p$4 >= 1 ? 1 : _p$4);
       const _p$5 = row.g;
@@ -7640,10 +8270,10 @@ function _M0FP39hoskinson9jenevelle12v5__parallax25compute__sky__lut__digest(ass
 }
 function _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linear(asset_id, width, height, pixels) {
   if (width <= 0 || height <= 0) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2399;
+    return _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2626;
   }
   if (pixels.len !== (Math.imul(width, height) | 0)) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2401;
+    return _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2628;
   }
   const rows = new _M0TPB5ArrayGRP39hoskinson9jenevelle10v5__postfx10LinearRgbaE([], 0);
   const inv_w = 1 / (width + 0);
@@ -7656,13 +8286,13 @@ function _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linear(
       let x = 0;
       while (true) {
         if (x < width) {
-          const _bind = (Math.imul(y, width) | 0) + x | 0;
-          if (_bind < 0 || _bind >= pixels.len) {
+          const _bind$2 = (Math.imul(y, width) | 0) + x | 0;
+          if (_bind$2 < 0 || _bind$2 >= pixels.len) {
             $panic();
           }
-          const px = pixels.buf[_bind];
+          const px = pixels.buf[_bind$2];
           if (!_M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(px.r) || (!_M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(px.g) || !_M0FP39hoskinson9jenevelle12v5__parallax18is__finite__double(px.b))) {
-            return _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2403;
+            return _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linearN6constrS2630;
           }
           sr = sr + px.r;
           sg = sg + px.g;
@@ -7685,24 +8315,24 @@ function _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linear(
 }
 function _M0FP39hoskinson9jenevelle12v5__parallax25sample__sky__row__nearest(lut, sky_row) {
   if (lut.height <= 0 || lut.rows.len === 0) {
-    return _M0MP39hoskinson9jenevelle10v5__postfx10LinearRgba5blackN6recordS1438;
+    return _M0MP39hoskinson9jenevelle10v5__postfx10LinearRgba5blackN6recordS1550;
   }
   const clamped = sky_row < 0 ? 0 : sky_row >= lut.height ? lut.height - 1 | 0 : sky_row;
-  const _bind = lut.rows;
-  if (clamped < 0 || clamped >= _bind.len) {
+  const _bind$2 = lut.rows;
+  if (clamped < 0 || clamped >= _bind$2.len) {
     $panic();
   }
-  return _bind.buf[clamped];
+  return _bind$2.buf[clamped];
 }
 function _M0FP39hoskinson9jenevelle12v5__parallax21compute__haze__weight(layer_id, art_row, cfg) {
-  const _bind = _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__config(layer_id, cfg);
-  if (_bind.$tag === 0) {
-    const _Err = _bind;
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax29validate__layer__haze__config(layer_id, cfg);
+  if (_bind$2.$tag === 0) {
+    const _Err = _bind$2;
     const _e = _Err._0;
     return new _M0DTPB6ResultGdRP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
   }
   if (_M0IP39hoskinson9jenevelle12v5__parallax11HazeRowModePB2Eq5equal(cfg.mode, 0) || !cfg.has_visible_art) {
-    return _M0FP39hoskinson9jenevelle12v5__parallax21compute__haze__weightN6constrS2424;
+    return _M0FP39hoskinson9jenevelle12v5__parallax21compute__haze__weightN6constrS2651;
   }
   const span = (cfg.art_bottom - cfg.art_top | 0) + 0;
   const _p = (art_row + 0 + 0.5 - (cfg.art_top + 0)) / span;
@@ -7717,22 +8347,22 @@ function _M0FP39hoskinson9jenevelle12v5__parallax18apply__haze__pixel(layer_id, 
   if (bypass_haze || (_M0IP39hoskinson9jenevelle12v5__parallax11HazeRowModePB2Eq5equal(cfg.mode, 0) || !cfg.has_visible_art)) {
     return new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__postfx10LinearRgbaiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok({ _0: src, _1: src_alpha_u8 });
   }
-  const _bind = _M0FP39hoskinson9jenevelle12v5__parallax21compute__haze__weight(layer_id, art_row, cfg);
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax21compute__haze__weight(layer_id, art_row, cfg);
   let k;
-  if (_bind.$tag === 1) {
-    const _Ok = _bind;
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
     k = _Ok._0;
   } else {
-    const _Err = _bind;
+    const _Err = _bind$2;
     const _e = _Err._0;
     return new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__postfx10LinearRgbaiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE3Err(_e);
   }
   if (k === 0 || (cfg.strength <= 0 || cfg.amount === 0 && cfg.mist === 0)) {
     return new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__postfx10LinearRgbaiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok({ _0: src, _1: src_alpha_u8 });
   }
-  const _bind$2 = cfg.mode;
+  const _bind$3 = cfg.mode;
   let sky_row;
-  switch (_bind$2) {
+  switch (_bind$3) {
     case 1: {
       sky_row = art_row;
       break;
@@ -7755,13 +8385,27 @@ function _M0FP39hoskinson9jenevelle12v5__parallax18apply__haze__pixel(layer_id, 
   const b = src.b * inv_k + sky.b * k;
   return new _M0DTPB6ResultGURP39hoskinson9jenevelle10v5__postfx10LinearRgbaiERP39hoskinson9jenevelle12v5__parallax13ParallaxErrorE2Ok({ _0: _M0MP39hoskinson9jenevelle10v5__postfx10LinearRgba3new(r, g, b, src.a), _1: src_alpha_u8 });
 }
+function _M0MP39hoskinson9jenevelle12v5__parallax14ChunkPoolState17live__slot__count(self) {
+  const _p = self.active_slots;
+  return _p.size;
+}
+function _M0MP39hoskinson9jenevelle12v5__parallax14ChunkPoolState22retained__map__entries(self) {
+  const _p = self.active_slots;
+  const _tmp = _p.size;
+  const _p$2 = self.active_sprites;
+  const _tmp$2 = _tmp + _p$2.size | 0;
+  const _p$3 = self.initial_slot_ids;
+  const _tmp$3 = _tmp$2 + _p$3.size | 0;
+  const _p$4 = self.outbound_live_slot_ids;
+  return _tmp$3 + _p$4.size | 0;
+}
 function _M0FP49hoskinson9jenevelle12v5__parallax10js__export21parallax__abi__sha256() {
   return "3478f4643c87ae2f9eba3875a125a5ab0baf5de8e0557df98bba283381054146";
 }
 function _M0FP49hoskinson9jenevelle12v5__parallax10js__export22parallax__wgsl__vertex() {
-  const _bind = _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(0, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limits());
-  if (_bind.$tag === 1) {
-    const _Ok = _bind;
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(0, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limits());
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
     const _s = _Ok._0;
     return _s.vertex_source;
   } else {
@@ -7769,19 +8413,39 @@ function _M0FP49hoskinson9jenevelle12v5__parallax10js__export22parallax__wgsl__v
   }
 }
 function _M0FP49hoskinson9jenevelle12v5__parallax10js__export24parallax__wgsl__fragment() {
-  const _bind = _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(0, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limits());
-  if (_bind.$tag === 1) {
-    const _Ok = _bind;
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(0, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limits());
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
     const _s = _Ok._0;
     return _s.fragment_source;
   } else {
     return "";
   }
 }
+function _M0FP49hoskinson9jenevelle12v5__parallax10js__export31parallax__wgsl__display__vertex() {
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(0, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limits());
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
+    const _s = _Ok._0;
+    return _s.display_vertex_source;
+  } else {
+    return "";
+  }
+}
+function _M0FP49hoskinson9jenevelle12v5__parallax10js__export33parallax__wgsl__display__fragment() {
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(0, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgpu__stage__limits());
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
+    const _s = _Ok._0;
+    return _s.display_fragment_source;
+  } else {
+    return "";
+  }
+}
 function _M0FP49hoskinson9jenevelle12v5__parallax10js__export22parallax__glsl__vertex() {
-  const _bind = _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(1, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgl2__stage__limits());
-  if (_bind.$tag === 1) {
-    const _Ok = _bind;
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(1, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgl2__stage__limits());
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
     const _s = _Ok._0;
     return _s.vertex_source;
   } else {
@@ -7789,28 +8453,52 @@ function _M0FP49hoskinson9jenevelle12v5__parallax10js__export22parallax__glsl__v
   }
 }
 function _M0FP49hoskinson9jenevelle12v5__parallax10js__export24parallax__glsl__fragment() {
-  const _bind = _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(1, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgl2__stage__limits());
-  if (_bind.$tag === 1) {
-    const _Ok = _bind;
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(1, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgl2__stage__limits());
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
     const _s = _Ok._0;
     return _s.fragment_source;
   } else {
     return "";
   }
 }
+function _M0FP49hoskinson9jenevelle12v5__parallax10js__export31parallax__glsl__display__vertex() {
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(1, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgl2__stage__limits());
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
+    const _s = _Ok._0;
+    return _s.display_vertex_source;
+  } else {
+    return "";
+  }
+}
+function _M0FP49hoskinson9jenevelle12v5__parallax10js__export33parallax__glsl__display__fragment() {
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax31emit__parallax__shader__program(1, _M0FP39hoskinson9jenevelle10v5__shader31portable__webgl2__stage__limits());
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
+    const _s = _Ok._0;
+    return _s.display_fragment_source;
+  } else {
+    return "";
+  }
+}
 function _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero(s) {
-  const _bind = _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__string(s);
-  if (_bind.$tag === 1) {
-    const _Ok = _bind;
+  const _bind$2 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__string(s);
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
     return _Ok._0;
   } else {
     return _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero();
   }
 }
-function _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layers() {
+function _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layers(include_atlas) {
   const sky_haze = _M0MP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig16disabled_2einner(180);
   const fg_haze = _M0MP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig16disabled_2einner(180);
-  return new _M0TPB5ArrayGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE([new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("sky", "sky-grad", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 0, -100, 0, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0"), 1, 320, 180, _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero(), _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode8Anchored__, sky_haze, true), new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("far_mountains", "far-mtn", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 1, -30, 1, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0.08"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0.02"), 3, 256, 180, _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero(), _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2473, _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN9far__hazeS2470, false), new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("mid_hills", "mid-hills", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 1, -20, 2, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0.27"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0.10"), 1, 256, 180, _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero(), _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2474, _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN9mid__hazeS2471, false), new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("near_forest", "near-forest", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 1, -10, 3, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0.60"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0.25"), 1, 384, 180, _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero(), _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2475, _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN10near__hazeS2472, false), new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("gameplay", "gameplay-world", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 2, 0, 4, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("1.00"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("1.00"), 1, 256, 180, _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero(), _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2476, sky_haze, true), new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("fg_canopy", "fg-canopy", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 3, 10, 5, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("1.45"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("1.10"), 1, 256, 180, _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero(), _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2477, fg_haze, true)], 6);
+  const out = new _M0TPB5ArrayGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE([new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("sky", "sky-grad", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 0, -100, 0, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0"), 1, 320, 180, _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero(), _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode8Anchored__, sky_haze, true), new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("far_mountains", "far-mtn", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 1, -30, 1, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0.08"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0.02"), 3, 256, 180, _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero(), _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2715, _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN9far__hazeS2712, false), new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("mid_hills", "mid-hills", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 1, -20, 2, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0.27"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0.10"), 1, 256, 180, _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero(), _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2716, _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN9mid__hazeS2713, false), new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("near_forest", "near-forest", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 1, -10, 3, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0.60"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0.25"), 1, 384, 180, _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero(), _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2717, _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN10near__hazeS2714, false), new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("gameplay", "gameplay-world", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 2, 0, 4, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("1.00"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("1.00"), 1, 256, 180, _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero(), _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2718, sky_haze, true), new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("fg_canopy", "fg-canopy", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 3, 10, 5, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("1.45"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("1.10"), 1, 256, 180, _M0MP39hoskinson9jenevelle12v5__parallax8Rational4zero(), _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN6constrS2719, fg_haze, true)], 6);
+  if (include_atlas) {
+    _M0MPC15array5Array4pushGRP39hoskinson9jenevelle12v5__parallax22ParallaxLayerPlacementE(out, new _M0TP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfig("atlas_cloud", "atlas-160", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, 1, -15, 6, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0"), _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("0"), 1, 320, 40, _M0FP49hoskinson9jenevelle12v5__parallax10js__export13rat__or__zero("120"), _M0DTP39hoskinson9jenevelle12v5__parallax12ParallaxMode8Anchored__, _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layersN11atlas__hazeS2720, false));
+  }
+  return out;
 }
 function _M0FP49hoskinson9jenevelle12v5__parallax10js__export22make__bridge__sky__lut(height) {
   const pixels = new _M0TPB5ArrayGRP39hoskinson9jenevelle10v5__postfx10LinearRgbaE([], 0);
@@ -7825,267 +8513,463 @@ function _M0FP49hoskinson9jenevelle12v5__parallax10js__export22make__bridge__sky
       break;
     }
   }
-  const _bind = _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linear("sky-grad", 1, height, pixels);
-  if (_bind.$tag === 1) {
-    const _Ok = _bind;
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linear("sky-grad", 1, height, pixels);
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
     return _Ok._0;
   } else {
     return $panic("sky lut failed");
   }
 }
-function _M0FP49hoskinson9jenevelle12v5__parallax10js__export27parallax__plan__scene__json(tree_hex, cam_cx_str, cam_cy_str, zoom_str, haze_strength, view_w, view_h, ticket, gen) {
-  const profile = _M0MP39hoskinson9jenevelle12v5__parallax23ParallaxViewportProfile7defaultN6recordS1621;
-  const _bind = _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner3new(profile, _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layers());
-  let planner;
-  if (_bind.$tag === 1) {
-    const _Ok = _bind;
-    planner = _Ok._0;
-  } else {
-    const _Err = _bind;
-    const _e = _Err._0;
-    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
-  }
-  const _bind$2 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__string(cam_cx_str);
-  let cx;
-  if (_bind$2.$tag === 1) {
-    const _Ok = _bind$2;
-    cx = _Ok._0;
-  } else {
-    const _Err = _bind$2;
-    const _e = _Err._0;
-    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
-  }
-  const _bind$3 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__string(cam_cy_str);
-  let cy;
-  if (_bind$3.$tag === 1) {
-    const _Ok = _bind$3;
-    cy = _Ok._0;
-  } else {
-    const _Err = _bind$3;
-    const _e = _Err._0;
-    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
-  }
-  const _bind$4 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__string(zoom_str);
-  let zm;
-  if (_bind$4.$tag === 1) {
-    const _Ok = _bind$4;
-    zm = _Ok._0;
-  } else {
-    const _Err = _bind$4;
-    const _e = _Err._0;
-    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
-  }
-  const _bind$5 = _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshot(view_w, view_h, 1, ticket);
-  let vp;
-  if (_bind$5.$tag === 1) {
-    const _Ok = _bind$5;
-    vp = _Ok._0;
-  } else {
-    return "{\"ok\":false,\"error\":\"INVALID_VIEWPORT\"}";
-  }
-  const snap = new _M0TP39hoskinson9jenevelle12v5__parallax22ParallaxCameraSnapshot(new _M0TP39hoskinson9jenevelle10v5__render10FrameInput(tree_hex, _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, "parallax-live", _M0FP49hoskinson9jenevelle12v5__parallax10js__export27parallax__plan__scene__jsonN6recordS2487, ticket, gen, _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex), vp, cx, cy, zm, new _M0DTPC16option6OptionGdE4Some(haze_strength));
-  const _bind$6 = _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frame(planner, snap, _M0FP49hoskinson9jenevelle12v5__parallax10js__export22make__bridge__sky__lut(view_h));
-  let plan;
-  if (_bind$6.$tag === 1) {
-    const _Ok = _bind$6;
-    plan = _Ok._0;
-  } else {
-    const _Err = _bind$6;
-    const _e = _Err._0;
-    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
-  }
+function _M0FP49hoskinson9jenevelle12v5__parallax10js__export21serialize__plan__json(planner, plan) {
   const sb = _M0MPB13StringBuilder21StringBuilder_2einner(8);
   const _p = "{\"ok\":true,\"plan_digest\":\"";
   sb.val = `${sb.val}${_p}`;
   const _p$2 = plan.plan_digest_sha256;
   sb.val = `${sb.val}${_p$2}`;
-  const _p$3 = "\",\"placements\":[";
+  const _p$3 = "\",\"scene_ticket\":";
   sb.val = `${sb.val}${_p$3}`;
+  const _p$4 = _M0MPC13int3Int18to__string_2einner(plan.snapshot.frame.scene_ticket, 10);
+  sb.val = `${sb.val}${_p$4}`;
+  const _p$5 = ",\"renderer_generation\":";
+  sb.val = `${sb.val}${_p$5}`;
+  const _p$6 = _M0MPC13int3Int18to__string_2einner(plan.snapshot.frame.renderer_generation, 10);
+  sb.val = `${sb.val}${_p$6}`;
+  const _p$7 = ",\"viewport_snapshot_id\":";
+  sb.val = `${sb.val}${_p$7}`;
+  const _p$8 = _M0MPC13int3Int18to__string_2einner(plan.snapshot.viewport.snapshot_id, 10);
+  sb.val = `${sb.val}${_p$8}`;
+  const _p$9 = ",\"pool_near_forest\":";
+  sb.val = `${sb.val}${_p$9}`;
+  const _bind$2 = _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner9pool__for(planner, "near_forest");
+  if (_bind$2 === undefined) {
+    const _p$10 = "null";
+    sb.val = `${sb.val}${_p$10}`;
+  } else {
+    const _Some = _bind$2;
+    const _pool = _Some;
+    const _p$10 = "{\"live_slots\":";
+    sb.val = `${sb.val}${_p$10}`;
+    const _p$11 = _M0MPC13int3Int18to__string_2einner(_M0MP39hoskinson9jenevelle12v5__parallax14ChunkPoolState17live__slot__count(_pool), 10);
+    sb.val = `${sb.val}${_p$11}`;
+    const _p$12 = ",\"post_fill_spawns\":";
+    sb.val = `${sb.val}${_p$12}`;
+    const _p$13 = _M0MPC13int3Int18to__string_2einner(_pool.post_fill_slot_spawns, 10);
+    sb.val = `${sb.val}${_p$13}`;
+    const _p$14 = ",\"post_fill_frees\":";
+    sb.val = `${sb.val}${_p$14}`;
+    const _p$15 = _M0MPC13int3Int18to__string_2einner(_pool.post_fill_slot_frees, 10);
+    sb.val = `${sb.val}${_p$15}`;
+    const _p$16 = ",\"retained_map_entries\":";
+    sb.val = `${sb.val}${_p$16}`;
+    const _p$17 = _M0MPC13int3Int18to__string_2einner(_M0MP39hoskinson9jenevelle12v5__parallax14ChunkPoolState22retained__map__entries(_pool), 10);
+    sb.val = `${sb.val}${_p$17}`;
+    const _p$18 = ",\"indices\":[";
+    sb.val = `${sb.val}${_p$18}`;
+    const indices = _M0MP39hoskinson9jenevelle12v5__parallax14ChunkPoolState21live__sorted__indices(_pool);
+    let ii = 0;
+    while (true) {
+      if (ii < indices.len) {
+        if (ii > 0) {
+          const _p$19 = ",";
+          sb.val = `${sb.val}${_p$19}`;
+        }
+        const _bind$3 = ii;
+        if (_bind$3 < 0 || _bind$3 >= indices.len) {
+          $panic();
+        }
+        const _p$19 = _M0MPC13int3Int18to__string_2einner(indices.buf[_bind$3], 10);
+        sb.val = `${sb.val}${_p$19}`;
+        ii = ii + 1 | 0;
+        continue;
+      } else {
+        break;
+      }
+    }
+    const _p$19 = "]}";
+    sb.val = `${sb.val}${_p$19}`;
+  }
+  const _p$10 = ",\"placements\":[";
+  sb.val = `${sb.val}${_p$10}`;
   let pi = 0;
   while (true) {
     if (pi < plan.placements.len) {
-      const _bind$7 = plan.placements;
-      const _bind$8 = pi;
-      if (_bind$8 < 0 || _bind$8 >= _bind$7.len) {
+      const _bind$3 = plan.placements;
+      const _bind$4 = pi;
+      if (_bind$4 < 0 || _bind$4 >= _bind$3.len) {
         $panic();
       }
-      const pl = _bind$7.buf[_bind$8];
+      const pl = _bind$3.buf[_bind$4];
       if (pi > 0) {
-        const _p$4 = ",";
-        sb.val = `${sb.val}${_p$4}`;
+        const _p$11 = ",";
+        sb.val = `${sb.val}${_p$11}`;
       }
-      const _p$4 = "{\"layer_id\":\"";
-      sb.val = `${sb.val}${_p$4}`;
-      const _p$5 = pl.layer_id;
-      sb.val = `${sb.val}${_p$5}`;
-      const _p$6 = "\",\"plane\":\"";
-      sb.val = `${sb.val}${_p$6}`;
-      const _p$7 = _M0MP39hoskinson9jenevelle12v5__parallax13ParallaxPlane5label(pl.plane);
-      sb.val = `${sb.val}${_p$7}`;
-      const _p$8 = "\",\"z\":";
-      sb.val = `${sb.val}${_p$8}`;
-      const _p$9 = _M0MPC13int3Int18to__string_2einner(pl.z_order, 10);
-      sb.val = `${sb.val}${_p$9}`;
-      const _p$10 = ",\"grow\":";
-      sb.val = `${sb.val}${_p$10}`;
-      const _p$11 = String(_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(pl.grow_exact));
+      const _p$11 = "{\"layer_id\":\"";
       sb.val = `${sb.val}${_p$11}`;
-      const _p$12 = ",\"grow_2dp\":\"";
+      const _p$12 = pl.layer_id;
       sb.val = `${sb.val}${_p$12}`;
-      const _p$13 = _M0FP39hoskinson9jenevelle12v5__parallax19display__round__2dp(pl.grow_exact);
+      const _p$13 = "\",\"plane\":\"";
       sb.val = `${sb.val}${_p$13}`;
-      const _p$14 = "\",\"pivot_x\":";
+      const _p$14 = _M0MP39hoskinson9jenevelle12v5__parallax13ParallaxPlane5label(pl.plane);
       sb.val = `${sb.val}${_p$14}`;
-      const _p$15 = String(_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(pl.pivot_x));
+      const _p$15 = "\",\"z\":";
       sb.val = `${sb.val}${_p$15}`;
-      const _p$16 = ",\"screen_offset_x\":";
+      const _p$16 = _M0MPC13int3Int18to__string_2einner(pl.z_order, 10);
       sb.val = `${sb.val}${_p$16}`;
-      const _p$17 = String(_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(pl.screen_offset_x));
+      const _p$17 = ",\"grow\":";
       sb.val = `${sb.val}${_p$17}`;
-      const _p$18 = ",\"backing_offset_x\":";
+      const _p$18 = String(_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(pl.grow_exact));
       sb.val = `${sb.val}${_p$18}`;
-      const _p$19 = String(pl.backing_offset_x);
+      const _p$19 = ",\"grow_2dp\":\"";
       sb.val = `${sb.val}${_p$19}`;
-      const _p$20 = ",\"vis_left_x\":";
+      const _p$20 = _M0FP39hoskinson9jenevelle12v5__parallax19display__round__2dp(pl.grow_exact);
       sb.val = `${sb.val}${_p$20}`;
-      const _p$21 = String(_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(pl.visible_left_x));
+      const _p$21 = "\",\"pivot_x\":";
       sb.val = `${sb.val}${_p$21}`;
-      const _p$22 = ",\"vis_right_x\":";
+      const _p$22 = String(_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(pl.pivot_x));
       sb.val = `${sb.val}${_p$22}`;
-      const _p$23 = String(_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(pl.visible_right_x));
+      const _p$23 = ",\"screen_offset_x\":";
       sb.val = `${sb.val}${_p$23}`;
-      const _p$24 = ",\"phase_x_r\":";
+      const _p$24 = String(_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(pl.screen_offset_x));
       sb.val = `${sb.val}${_p$24}`;
-      const _p$25 = String(_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(pl.phase_x_r));
+      const _p$25 = ",\"backing_offset_x\":";
       sb.val = `${sb.val}${_p$25}`;
-      const _p$26 = "}";
+      const _p$26 = String(pl.backing_offset_x);
       sb.val = `${sb.val}${_p$26}`;
+      const _p$27 = ",\"vis_left_x\":";
+      sb.val = `${sb.val}${_p$27}`;
+      const _p$28 = String(_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(pl.visible_left_x));
+      sb.val = `${sb.val}${_p$28}`;
+      const _p$29 = ",\"vis_right_x\":";
+      sb.val = `${sb.val}${_p$29}`;
+      const _p$30 = String(_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(pl.visible_right_x));
+      sb.val = `${sb.val}${_p$30}`;
+      const _p$31 = ",\"phase_x_r\":";
+      sb.val = `${sb.val}${_p$31}`;
+      const _p$32 = String(_M0MP39hoskinson9jenevelle12v5__parallax8Rational10to__double(pl.phase_x_r));
+      sb.val = `${sb.val}${_p$32}`;
+      const _p$33 = "}";
+      sb.val = `${sb.val}${_p$33}`;
       pi = pi + 1 | 0;
       continue;
     } else {
       break;
     }
   }
-  const _p$4 = "],\"draws\":[";
-  sb.val = `${sb.val}${_p$4}`;
+  const _p$11 = "],\"draws\":[";
+  sb.val = `${sb.val}${_p$11}`;
   let di = 0;
   while (true) {
     if (di < plan.draws.len) {
-      const _bind$7 = plan.draws;
-      const _bind$8 = di;
-      if (_bind$8 < 0 || _bind$8 >= _bind$7.len) {
+      const _bind$3 = plan.draws;
+      const _bind$4 = di;
+      if (_bind$4 < 0 || _bind$4 >= _bind$3.len) {
         $panic();
       }
-      const d = _bind$7.buf[_bind$8];
+      const d = _bind$3.buf[_bind$4];
       if (di > 0) {
-        const _p$5 = ",";
-        sb.val = `${sb.val}${_p$5}`;
+        const _p$12 = ",";
+        sb.val = `${sb.val}${_p$12}`;
       }
-      const _p$5 = "{\"layer_id\":\"";
-      sb.val = `${sb.val}${_p$5}`;
-      const _p$6 = d.layer_id;
-      sb.val = `${sb.val}${_p$6}`;
-      const _p$7 = "\",\"local_x\":";
-      sb.val = `${sb.val}${_p$7}`;
-      const _p$8 = String(d.viewport_local_x);
-      sb.val = `${sb.val}${_p$8}`;
-      const _p$9 = ",\"local_y\":";
-      sb.val = `${sb.val}${_p$9}`;
-      const _p$10 = String(d.viewport_local_y);
-      sb.val = `${sb.val}${_p$10}`;
-      const _p$11 = ",\"draw_w\":";
-      sb.val = `${sb.val}${_p$11}`;
-      const _p$12 = String(d.draw_width);
-      sb.val = `${sb.val}${_p$12}`;
-      const _p$13 = ",\"draw_h\":";
-      sb.val = `${sb.val}${_p$13}`;
-      const _p$14 = String(d.draw_height);
-      sb.val = `${sb.val}${_p$14}`;
-      const _p$15 = ",\"uv_off_x\":";
-      sb.val = `${sb.val}${_p$15}`;
-      const _p$16 = String(d.uv_offset_x);
-      sb.val = `${sb.val}${_p$16}`;
-      const _p$17 = ",\"uv_off_y\":";
-      sb.val = `${sb.val}${_p$17}`;
-      const _p$18 = String(d.uv_offset_y);
-      sb.val = `${sb.val}${_p$18}`;
-      const _p$19 = ",\"uv_scale_x\":";
-      sb.val = `${sb.val}${_p$19}`;
-      const _p$20 = String(d.uv_scale_x);
-      sb.val = `${sb.val}${_p$20}`;
-      const _p$21 = ",\"uv_scale_y\":";
-      sb.val = `${sb.val}${_p$21}`;
-      const _p$22 = String(d.uv_scale_y);
-      sb.val = `${sb.val}${_p$22}`;
-      const _p$23 = ",\"repeat_flags\":";
-      sb.val = `${sb.val}${_p$23}`;
       const rf = (d.repeat_x ? 1 : 0) | (d.repeat_y ? 2 : 0);
-      const _p$24 = _M0MPC13int3Int18to__string_2einner(rf, 10);
+      const _p$12 = "{\"layer_id\":\"";
+      sb.val = `${sb.val}${_p$12}`;
+      const _p$13 = d.layer_id;
+      sb.val = `${sb.val}${_p$13}`;
+      const _p$14 = "\",\"local_x\":";
+      sb.val = `${sb.val}${_p$14}`;
+      const _p$15 = String(d.viewport_local_x);
+      sb.val = `${sb.val}${_p$15}`;
+      const _p$16 = ",\"local_y\":";
+      sb.val = `${sb.val}${_p$16}`;
+      const _p$17 = String(d.viewport_local_y);
+      sb.val = `${sb.val}${_p$17}`;
+      const _p$18 = ",\"draw_w\":";
+      sb.val = `${sb.val}${_p$18}`;
+      const _p$19 = String(d.draw_width);
+      sb.val = `${sb.val}${_p$19}`;
+      const _p$20 = ",\"draw_h\":";
+      sb.val = `${sb.val}${_p$20}`;
+      const _p$21 = String(d.draw_height);
+      sb.val = `${sb.val}${_p$21}`;
+      const _p$22 = ",\"uv_off_x\":";
+      sb.val = `${sb.val}${_p$22}`;
+      const _p$23 = String(d.uv_offset_x);
+      sb.val = `${sb.val}${_p$23}`;
+      const _p$24 = ",\"uv_off_y\":";
       sb.val = `${sb.val}${_p$24}`;
-      const _p$25 = ",\"haze_mode\":";
+      const _p$25 = String(d.uv_offset_y);
       sb.val = `${sb.val}${_p$25}`;
-      const _p$26 = _M0MPC13int3Int18to__string_2einner(_M0MP39hoskinson9jenevelle12v5__parallax11HazeRowMode4code(d.haze_mode), 10);
+      const _p$26 = ",\"uv_scale_x\":";
       sb.val = `${sb.val}${_p$26}`;
-      const _p$27 = ",\"haze_amount\":";
+      const _p$27 = String(d.uv_scale_x);
       sb.val = `${sb.val}${_p$27}`;
-      const _p$28 = String(d.haze_amount);
+      const _p$28 = ",\"uv_scale_y\":";
       sb.val = `${sb.val}${_p$28}`;
-      const _p$29 = ",\"haze_mist\":";
+      const _p$29 = String(d.uv_scale_y);
       sb.val = `${sb.val}${_p$29}`;
-      const _p$30 = String(d.haze_mist);
+      const _p$30 = ",\"repeat_flags\":";
       sb.val = `${sb.val}${_p$30}`;
-      const _p$31 = ",\"haze_strength\":";
+      const _p$31 = _M0MPC13int3Int18to__string_2einner(rf, 10);
       sb.val = `${sb.val}${_p$31}`;
-      const _p$32 = String(d.haze_strength);
+      const _p$32 = ",\"haze_mode\":";
       sb.val = `${sb.val}${_p$32}`;
-      const _p$33 = ",\"art_top\":";
+      const _p$33 = _M0MPC13int3Int18to__string_2einner(_M0MP39hoskinson9jenevelle12v5__parallax11HazeRowMode4code(d.haze_mode), 10);
       sb.val = `${sb.val}${_p$33}`;
-      const _p$34 = _M0MPC13int3Int18to__string_2einner(d.art_top, 10);
+      const _p$34 = ",\"haze_amount\":";
       sb.val = `${sb.val}${_p$34}`;
-      const _p$35 = ",\"art_bottom\":";
+      const _p$35 = String(d.haze_amount);
       sb.val = `${sb.val}${_p$35}`;
-      const _p$36 = _M0MPC13int3Int18to__string_2einner(d.art_bottom, 10);
+      const _p$36 = ",\"haze_mist\":";
       sb.val = `${sb.val}${_p$36}`;
-      const _p$37 = ",\"art_height\":";
+      const _p$37 = String(d.haze_mist);
       sb.val = `${sb.val}${_p$37}`;
-      const _p$38 = _M0MPC13int3Int18to__string_2einner(d.art_height, 10);
+      const _p$38 = ",\"haze_strength\":";
       sb.val = `${sb.val}${_p$38}`;
-      const _p$39 = ",\"ubo_len\":";
+      const _p$39 = String(d.haze_strength);
       sb.val = `${sb.val}${_p$39}`;
-      const _p$40 = _M0MPC13int3Int18to__string_2einner(d.layer_ubo_bytes.length, 10);
+      const _p$40 = ",\"art_top\":";
       sb.val = `${sb.val}${_p$40}`;
-      const _p$41 = "}";
+      const _p$41 = _M0MPC13int3Int18to__string_2einner(d.art_top, 10);
       sb.val = `${sb.val}${_p$41}`;
+      const _p$42 = ",\"art_bottom\":";
+      sb.val = `${sb.val}${_p$42}`;
+      const _p$43 = _M0MPC13int3Int18to__string_2einner(d.art_bottom, 10);
+      sb.val = `${sb.val}${_p$43}`;
+      const _p$44 = ",\"art_height\":";
+      sb.val = `${sb.val}${_p$44}`;
+      const _p$45 = _M0MPC13int3Int18to__string_2einner(d.art_height, 10);
+      sb.val = `${sb.val}${_p$45}`;
+      const _p$46 = ",\"atlas_offset_y\":";
+      sb.val = `${sb.val}${_p$46}`;
+      const _p$47 = _M0MPC13int3Int18to__string_2einner(d.atlas_offset_y, 10);
+      sb.val = `${sb.val}${_p$47}`;
+      const _p$48 = ",\"atlas_tex_height\":";
+      sb.val = `${sb.val}${_p$48}`;
+      const _p$49 = _M0MPC13int3Int18to__string_2einner(d.atlas_tex_height, 10);
+      sb.val = `${sb.val}${_p$49}`;
+      const _p$50 = ",\"ubo_len\":";
+      sb.val = `${sb.val}${_p$50}`;
+      const _p$51 = _M0MPC13int3Int18to__string_2einner(d.layer_ubo_bytes.length, 10);
+      sb.val = `${sb.val}${_p$51}`;
+      const _p$52 = ",\"ubo_floats\":[";
+      sb.val = `${sb.val}${_p$52}`;
+      const _p$53 = String(d.viewport_local_x);
+      sb.val = `${sb.val}${_p$53}`;
+      const _p$54 = ",";
+      sb.val = `${sb.val}${_p$54}`;
+      const _p$55 = String(d.viewport_local_y);
+      sb.val = `${sb.val}${_p$55}`;
+      const _p$56 = ",";
+      sb.val = `${sb.val}${_p$56}`;
+      const _p$57 = String(d.draw_width);
+      sb.val = `${sb.val}${_p$57}`;
+      const _p$58 = ",";
+      sb.val = `${sb.val}${_p$58}`;
+      const _p$59 = String(d.draw_height);
+      sb.val = `${sb.val}${_p$59}`;
+      const _p$60 = ",";
+      sb.val = `${sb.val}${_p$60}`;
+      const _p$61 = String(d.uv_offset_x);
+      sb.val = `${sb.val}${_p$61}`;
+      const _p$62 = ",";
+      sb.val = `${sb.val}${_p$62}`;
+      const _p$63 = String(d.uv_offset_y);
+      sb.val = `${sb.val}${_p$63}`;
+      const _p$64 = ",";
+      sb.val = `${sb.val}${_p$64}`;
+      const _p$65 = String(d.uv_scale_x);
+      sb.val = `${sb.val}${_p$65}`;
+      const _p$66 = ",";
+      sb.val = `${sb.val}${_p$66}`;
+      const _p$67 = String(d.uv_scale_y);
+      sb.val = `${sb.val}${_p$67}`;
+      const _p$68 = ",";
+      sb.val = `${sb.val}${_p$68}`;
+      const _p$69 = String(d.haze_amount);
+      sb.val = `${sb.val}${_p$69}`;
+      const _p$70 = ",";
+      sb.val = `${sb.val}${_p$70}`;
+      const _p$71 = String(d.haze_mist);
+      sb.val = `${sb.val}${_p$71}`;
+      const _p$72 = ",";
+      sb.val = `${sb.val}${_p$72}`;
+      const _p$73 = String(d.haze_strength);
+      sb.val = `${sb.val}${_p$73}`;
+      const _p$74 = ",";
+      sb.val = `${sb.val}${_p$74}`;
+      const _p$75 = _M0MPC13int3Int18to__string_2einner(_M0MP39hoskinson9jenevelle12v5__parallax11HazeRowMode4code(d.haze_mode), 10);
+      sb.val = `${sb.val}${_p$75}`;
+      const _p$76 = ",";
+      sb.val = `${sb.val}${_p$76}`;
+      const _p$77 = _M0MPC13int3Int18to__string_2einner(d.art_top, 10);
+      sb.val = `${sb.val}${_p$77}`;
+      const _p$78 = ",";
+      sb.val = `${sb.val}${_p$78}`;
+      const _p$79 = _M0MPC13int3Int18to__string_2einner(d.art_bottom, 10);
+      sb.val = `${sb.val}${_p$79}`;
+      const _p$80 = ",";
+      sb.val = `${sb.val}${_p$80}`;
+      const _p$81 = _M0MPC13int3Int18to__string_2einner(d.art_height, 10);
+      sb.val = `${sb.val}${_p$81}`;
+      const _p$82 = ",";
+      sb.val = `${sb.val}${_p$82}`;
+      const _p$83 = _M0MPC13int3Int18to__string_2einner(rf, 10);
+      sb.val = `${sb.val}${_p$83}`;
+      const _p$84 = "]}";
+      sb.val = `${sb.val}${_p$84}`;
       di = di + 1 | 0;
       continue;
     } else {
       break;
     }
   }
-  const _p$5 = "]}";
-  sb.val = `${sb.val}${_p$5}`;
+  const _p$12 = "]}";
+  sb.val = `${sb.val}${_p$12}`;
   return sb.val;
 }
+function _M0FP49hoskinson9jenevelle12v5__parallax10js__export25parallax__session__create(include_atlas) {
+  const profile = _M0MP39hoskinson9jenevelle12v5__parallax23ParallaxViewportProfile7defaultN6recordS1734;
+  const _bind$2 = _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner3new(profile, _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layers(include_atlas));
+  if (_bind$2.$tag === 0) {
+    return -1;
+  } else {
+    const _Ok = _bind$2;
+    const _planner = _Ok._0;
+    const sid = _M0FP49hoskinson9jenevelle12v5__parallax10js__export17next__session__id.val;
+    _M0FP49hoskinson9jenevelle12v5__parallax10js__export17next__session__id.val = sid + 1 | 0;
+    _M0MPB3Map3setGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(_M0FP49hoskinson9jenevelle12v5__parallax10js__export16active__sessions, sid, _planner);
+    return sid;
+  }
+}
+function _M0FP49hoskinson9jenevelle12v5__parallax10js__export25parallax__session__commit(session_id, tree_hex, cam_cx_str, cam_cy_str, zoom_str, haze_strength, view_w, view_h, viewport_snap_id, ticket, gen) {
+  const _bind$2 = _M0MPB3Map3getGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(_M0FP49hoskinson9jenevelle12v5__parallax10js__export16active__sessions, session_id);
+  let planner;
+  if (_bind$2 === undefined) {
+    return "{\"ok\":false,\"error\":\"UNKNOWN_SESSION\"}";
+  } else {
+    const _Some = _bind$2;
+    planner = _Some;
+  }
+  const _bind$3 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__string(cam_cx_str);
+  let cx;
+  if (_bind$3.$tag === 1) {
+    const _Ok = _bind$3;
+    cx = _Ok._0;
+  } else {
+    const _Err = _bind$3;
+    const _e = _Err._0;
+    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
+  }
+  const _bind$4 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__string(cam_cy_str);
+  let cy;
+  if (_bind$4.$tag === 1) {
+    const _Ok = _bind$4;
+    cy = _Ok._0;
+  } else {
+    const _Err = _bind$4;
+    const _e = _Err._0;
+    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
+  }
+  const _bind$5 = _M0MP39hoskinson9jenevelle12v5__parallax8Rational21from__decimal__string(zoom_str);
+  let zm;
+  if (_bind$5.$tag === 1) {
+    const _Ok = _bind$5;
+    zm = _Ok._0;
+  } else {
+    const _Err = _bind$5;
+    const _e = _Err._0;
+    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
+  }
+  const _bind$6 = _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshot(view_w, view_h, 1, viewport_snap_id);
+  let vp;
+  if (_bind$6.$tag === 1) {
+    const _Ok = _bind$6;
+    vp = _Ok._0;
+  } else {
+    return "{\"ok\":false,\"error\":\"INVALID_VIEWPORT\"}";
+  }
+  const snap = new _M0TP39hoskinson9jenevelle12v5__parallax22ParallaxCameraSnapshot(new _M0TP39hoskinson9jenevelle10v5__render10FrameInput(tree_hex, _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, "parallax-live", _M0FP49hoskinson9jenevelle12v5__parallax10js__export25parallax__session__commitN6recordS2759, ticket, gen, _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex), vp, cx, cy, zm, new _M0DTPC16option6OptionGdE4Some(haze_strength));
+  const _bind$7 = _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frame(planner, snap, _M0FP49hoskinson9jenevelle12v5__parallax10js__export22make__bridge__sky__lut(view_h));
+  if (_bind$7.$tag === 0) {
+    const _Err = _bind$7;
+    const _e = _Err._0;
+    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
+  } else {
+    const _Ok = _bind$7;
+    const _plan = _Ok._0;
+    return _M0FP49hoskinson9jenevelle12v5__parallax10js__export21serialize__plan__json(planner, _plan);
+  }
+}
+function _M0FP49hoskinson9jenevelle12v5__parallax10js__export43parallax__session__admit__verified__receipt(session_id, receipt_path, receipt_body_utf8, claimed_receipt_sha256, receipt_tree_hex, obs_gen, adapter_present, is_fallback_code, known_sw, native_submit_verified, host_graphics_corroborated, webgl2_live, static_cp, req_hw, observed_verdict, claimed_verdict) {
+  const _bind$2 = _M0MPB3Map3getGiRP39hoskinson9jenevelle12v5__parallax15ParallaxPlannerE(_M0FP49hoskinson9jenevelle12v5__parallax10js__export16active__sessions, session_id);
+  let planner;
+  if (_bind$2 === undefined) {
+    return "{\"ok\":false,\"error\":\"UNKNOWN_SESSION\"}";
+  } else {
+    const _Some = _bind$2;
+    planner = _Some;
+  }
+  const _bind$3 = planner.active_plan;
+  let plan;
+  if (_bind$3 === undefined) {
+    return "{\"ok\":false,\"error\":\"NO_ACTIVE_PLAN\"}";
+  } else {
+    const _Some = _bind$3;
+    plan = _Some;
+  }
+  const fb = is_fallback_code === 1 ? _M0FP49hoskinson9jenevelle12v5__parallax10js__export43parallax__session__admit__verified__receiptN6constrS2798 : is_fallback_code === 0 ? _M0FP49hoskinson9jenevelle12v5__parallax10js__export43parallax__session__admit__verified__receiptN6constrS2799 : -1;
+  const obs = new _M0TP39hoskinson9jenevelle10v5__render26HardwareAdapterObservation(adapter_present, fb, known_sw ? "google" : adapter_present ? "gpu" : "", known_sw ? "swiftshader" : adapter_present ? "hw" : "", known_sw ? "swiftshader" : "", known_sw ? "SwiftShader" : "", native_submit_verified, host_graphics_corroborated, known_sw, webgl2_live, static_cp);
+  const _bind$4 = _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parse(observed_verdict);
+  let obs_v;
+  if (_bind$4 === undefined) {
+    return "{\"ok\":false,\"error\":\"INVALID_OBSERVED_VERDICT\"}";
+  } else {
+    const _Some = _bind$4;
+    obs_v = _Some;
+  }
+  const _bind$5 = _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parse(claimed_verdict);
+  let clm_v;
+  if (_bind$5 === undefined) {
+    return "{\"ok\":false,\"error\":\"INVALID_CLAIMED_VERDICT\"}";
+  } else {
+    const _Some = _bind$5;
+    clm_v = _Some;
+  }
+  const req = new _M0TP39hoskinson9jenevelle10v5__render24ReceiptAttachmentRequest("SWBP-045", plan.snapshot.frame.tree, receipt_tree_hex, 2, 2, obs_v, clm_v, 0, 0, receipt_path, claimed_receipt_sha256);
+  const _bind$6 = _M0FP39hoskinson9jenevelle12v5__parallax35admit__verified__parallax__evidence(plan, obs_gen, obs, req_hw, receipt_body_utf8, receipt_path, "SWBP-045", req);
+  if (_bind$6.$tag === 1) {
+    const _Ok = _bind$6;
+    const _x = _Ok._0;
+    const _cls = _x._0;
+    const _admitted = _x._1;
+    return `{\"ok\":true,\"classification\":\"${_M0MP39hoskinson9jenevelle10v5__render21BackendExecutionClass5label(_cls)}\",\"rehashed_sha256\":\"${_admitted.receipt_sha256}\"}`;
+  } else {
+    const _Err = _bind$6;
+    const _e = _Err._0;
+    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
+  }
+}
 function _M0FP49hoskinson9jenevelle12v5__parallax10js__export26parallax__eval__haze__json(src_r, src_g, src_b, src_a, src_a_u8, art_row, screen_row, sky_r, sky_g, sky_b, amount, mist, strength, art_top, art_bottom, art_height, mode_code, bypass) {
-  const _bind = _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linear("single", 1, 1, new _M0TPB5ArrayGRP39hoskinson9jenevelle10v5__postfx10LinearRgbaE([_M0MP39hoskinson9jenevelle10v5__postfx10LinearRgba3new(sky_r, sky_g, sky_b, 1)], 1));
+  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax28build__sky__row__lut__linear("single", 1, 1, new _M0TPB5ArrayGRP39hoskinson9jenevelle10v5__postfx10LinearRgbaE([_M0MP39hoskinson9jenevelle10v5__postfx10LinearRgba3new(sky_r, sky_g, sky_b, 1)], 1));
   let lut;
-  if (_bind.$tag === 1) {
-    const _Ok = _bind;
+  if (_bind$2.$tag === 1) {
+    const _Ok = _bind$2;
     lut = _Ok._0;
   } else {
-    const _Err = _bind;
+    const _Err = _bind$2;
     const _e = _Err._0;
     return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
   }
   const mode = mode_code === 2 ? 2 : mode_code === 1 ? 1 : 0;
-  const cfg = new _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(mode, amount, mist, strength, art_top, art_bottom, art_height, 0, true);
-  const _bind$2 = _M0FP39hoskinson9jenevelle12v5__parallax18apply__haze__pixel("eval", _M0MP39hoskinson9jenevelle10v5__postfx10LinearRgba3new(src_r, src_g, src_b, src_a), src_a_u8, art_row, screen_row, lut, cfg, bypass);
-  if (_bind$2.$tag === 0) {
-    const _Err = _bind$2;
+  const cfg = new _M0TP39hoskinson9jenevelle12v5__parallax15LayerHazeConfig(mode, amount, mist, strength, art_top, art_bottom, art_height, 0, art_height, true);
+  const _bind$3 = _M0FP39hoskinson9jenevelle12v5__parallax18apply__haze__pixel("eval", _M0MP39hoskinson9jenevelle10v5__postfx10LinearRgba3new(src_r, src_g, src_b, src_a), src_a_u8, art_row, screen_row, lut, cfg, bypass);
+  if (_bind$3.$tag === 0) {
+    const _Err = _bind$3;
     const _e = _Err._0;
     return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
   } else {
-    const _Ok = _bind$2;
+    const _Ok = _bind$3;
     const _x = _Ok._0;
     const _px = _x._0;
     const _a_u8 = _x._1;
@@ -8095,62 +8979,4 @@ function _M0FP49hoskinson9jenevelle12v5__parallax10js__export26parallax__eval__h
     return `{\"ok\":true,\"r\":${String(_px.r)},\"g\":${String(_px.g)},\"b\":${String(_px.b)},\"a\":${String(_px.a)},\"a_u8\":${_M0MPC13int3Int18to__string_2einner(_a_u8, 10)},\"srgb_r\":${_M0MPC13int3Int18to__string_2einner(sr, 10)},\"srgb_g\":${_M0MPC13int3Int18to__string_2einner(sg, 10)},\"srgb_b\":${_M0MPC13int3Int18to__string_2einner(sb, 10)}}`;
   }
 }
-function _M0FP49hoskinson9jenevelle12v5__parallax10js__export31parallax__admit__evidence__json(tree_hex, receipt_tree_hex, plan_gen, obs_gen, adapter_present, is_fallback_code, known_sw, webgl2_live, static_cp, req_hw, claimed_verdict) {
-  const profile = _M0MP39hoskinson9jenevelle12v5__parallax23ParallaxViewportProfile7defaultN6recordS1621;
-  const _bind = _M0FP49hoskinson9jenevelle12v5__parallax10js__export27make__bridge__scene__layers();
-  if (4 >= _bind.len) {
-    $panic();
-  }
-  const _bind$2 = _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner3new(profile, new _M0TPB5ArrayGRP39hoskinson9jenevelle12v5__parallax19ParallaxLayerConfigE([_bind.buf[4]], 1));
-  let planner;
-  if (_bind$2.$tag === 1) {
-    const _Ok = _bind$2;
-    planner = _Ok._0;
-  } else {
-    const _Err = _bind$2;
-    const _e = _Err._0;
-    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
-  }
-  const _bind$3 = _M0FP39hoskinson9jenevelle6canvas27compute__viewport__snapshot(320, 180, 1, 1);
-  let vp;
-  if (_bind$3.$tag === 1) {
-    const _Ok = _bind$3;
-    vp = _Ok._0;
-  } else {
-    return "{\"ok\":false,\"error\":\"INVALID_VIEWPORT\"}";
-  }
-  const snap = new _M0TP39hoskinson9jenevelle12v5__parallax22ParallaxCameraSnapshot(new _M0TP39hoskinson9jenevelle10v5__render10FrameInput(tree_hex, _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex, "parallax-live", _M0FP49hoskinson9jenevelle12v5__parallax10js__export31parallax__admit__evidence__jsonN6recordS2574, 1, plan_gen, _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex), vp, _M0MP39hoskinson9jenevelle12v5__parallax8Rational9from__int(160), _M0MP39hoskinson9jenevelle12v5__parallax8Rational9from__int(90), _M0MP39hoskinson9jenevelle12v5__parallax8Rational3one(), _M0DTPC16option6OptionGdE4None__);
-  const _bind$4 = _M0MP39hoskinson9jenevelle12v5__parallax15ParallaxPlanner13commit__frame(planner, snap, _M0FP49hoskinson9jenevelle12v5__parallax10js__export22make__bridge__sky__lut(180));
-  let plan;
-  if (_bind$4.$tag === 1) {
-    const _Ok = _bind$4;
-    plan = _Ok._0;
-  } else {
-    const _Err = _bind$4;
-    const _e = _Err._0;
-    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
-  }
-  const fb = is_fallback_code === 1 ? _M0FP49hoskinson9jenevelle12v5__parallax10js__export31parallax__admit__evidence__jsonN6constrS2575 : is_fallback_code === 0 ? _M0FP49hoskinson9jenevelle12v5__parallax10js__export31parallax__admit__evidence__jsonN6constrS2576 : -1;
-  const obs = new _M0TP39hoskinson9jenevelle10v5__render26HardwareAdapterObservation(adapter_present, fb, known_sw ? "google" : "", known_sw ? "swiftshader" : "", known_sw ? "swiftshader" : "", known_sw ? "SwiftShader" : "", adapter_present, false, known_sw, webgl2_live, static_cp);
-  const _bind$5 = _M0MP39hoskinson9jenevelle10v5__render15EvidenceVerdict5parse(claimed_verdict);
-  let v;
-  if (_bind$5 === undefined) {
-    v = 6;
-  } else {
-    const _Some = _bind$5;
-    v = _Some;
-  }
-  const req = new _M0TP39hoskinson9jenevelle10v5__render24ReceiptAttachmentRequest("SWBP-045", tree_hex, receipt_tree_hex, 2, 2, v, v, 0, 0, "receipts/parallax.json", _M0FP49hoskinson9jenevelle12v5__parallax10js__export16bridge__sha__hex);
-  const _bind$6 = _M0FP39hoskinson9jenevelle12v5__parallax34admit__parallax__browser__evidence(plan, obs_gen, obs, req_hw, req);
-  if (_bind$6.$tag === 1) {
-    const _Ok = _bind$6;
-    const _x = _Ok._0;
-    const _cls = _x._0;
-    return `{\"ok\":true,\"classification\":\"${_M0MP39hoskinson9jenevelle10v5__render21BackendExecutionClass5label(_cls)}\"}`;
-  } else {
-    const _Err = _bind$6;
-    const _e = _Err._0;
-    return `{\"ok\":false,\"error\":\"${_M0MP39hoskinson9jenevelle12v5__parallax13ParallaxError4code(_e)}\"}`;
-  }
-}
-export { _M0FP49hoskinson9jenevelle12v5__parallax10js__export21parallax__abi__sha256 as parallax_abi_sha256, _M0FP49hoskinson9jenevelle12v5__parallax10js__export22parallax__wgsl__vertex as parallax_wgsl_vertex, _M0FP49hoskinson9jenevelle12v5__parallax10js__export24parallax__wgsl__fragment as parallax_wgsl_fragment, _M0FP49hoskinson9jenevelle12v5__parallax10js__export22parallax__glsl__vertex as parallax_glsl_vertex, _M0FP49hoskinson9jenevelle12v5__parallax10js__export24parallax__glsl__fragment as parallax_glsl_fragment, _M0FP49hoskinson9jenevelle12v5__parallax10js__export27parallax__plan__scene__json as parallax_plan_scene_json, _M0FP49hoskinson9jenevelle12v5__parallax10js__export26parallax__eval__haze__json as parallax_eval_haze_json, _M0FP49hoskinson9jenevelle12v5__parallax10js__export31parallax__admit__evidence__json as parallax_admit_evidence_json }
+export { _M0FP49hoskinson9jenevelle12v5__parallax10js__export21parallax__abi__sha256 as parallax_abi_sha256, _M0FP49hoskinson9jenevelle12v5__parallax10js__export22parallax__wgsl__vertex as parallax_wgsl_vertex, _M0FP49hoskinson9jenevelle12v5__parallax10js__export24parallax__wgsl__fragment as parallax_wgsl_fragment, _M0FP49hoskinson9jenevelle12v5__parallax10js__export31parallax__wgsl__display__vertex as parallax_wgsl_display_vertex, _M0FP49hoskinson9jenevelle12v5__parallax10js__export33parallax__wgsl__display__fragment as parallax_wgsl_display_fragment, _M0FP49hoskinson9jenevelle12v5__parallax10js__export22parallax__glsl__vertex as parallax_glsl_vertex, _M0FP49hoskinson9jenevelle12v5__parallax10js__export24parallax__glsl__fragment as parallax_glsl_fragment, _M0FP49hoskinson9jenevelle12v5__parallax10js__export31parallax__glsl__display__vertex as parallax_glsl_display_vertex, _M0FP49hoskinson9jenevelle12v5__parallax10js__export33parallax__glsl__display__fragment as parallax_glsl_display_fragment, _M0FP49hoskinson9jenevelle12v5__parallax10js__export25parallax__session__create as parallax_session_create, _M0FP49hoskinson9jenevelle12v5__parallax10js__export25parallax__session__commit as parallax_session_commit, _M0FP49hoskinson9jenevelle12v5__parallax10js__export43parallax__session__admit__verified__receipt as parallax_session_admit_verified_receipt, _M0FP49hoskinson9jenevelle12v5__parallax10js__export26parallax__eval__haze__json as parallax_eval_haze_json }

@@ -307,18 +307,79 @@ pub fn Rational::ceil_bigint(self : Rational) -> BigInt {
 }
 
 ///|
-/// Converts a reduced local `Rational` to `Double` using integer + fractional
-/// split so large denominators do not lose integer accuracy prematurely.
-pub fn Rational::to_double(self : Rational) -> Double {
+/// Range-safe BigInt to finite `Double` conversion without 64-bit wrapping
+/// (`P2D-R1-H04`). Accumulates base-`10^9` decimal chunks and fails closed on
+/// IEEE-754 overflow (`±Inf`).
+fn bigint_to_double_checked(
+  field : String,
+  v : BigInt,
+) -> Result[Double, ParallaxError] {
+  if v == bi_zero {
+    return Ok(0.0)
+  }
+  let neg = v < bi_zero
+  let mut rem = bigint_abs(v)
+  let base_bi = BigInt::from_int(1000000000)
+  let base_f = 1.0e9
+  let chunks : Array[Int] = []
+  while rem > bi_zero {
+    let c = (rem % base_bi).to_int()
+    chunks.push(c)
+    rem = rem / base_bi
+    if chunks.length() > 35 {
+      // > 10^315 exceeds finite IEEE-754 Double (~1.8e308)
+      return Err(NonFiniteInput(field~))
+    }
+  }
+  let mut acc = 0.0
+  let mut i = chunks.length() - 1
+  while i >= 0 {
+    acc = acc * base_f + chunks[i].to_double()
+    if !is_finite_double(acc) {
+      return Err(NonFiniteInput(field~))
+    }
+    i -= 1
+  }
+  Ok(if neg { -acc } else { acc })
+}
+
+///|
+/// Range-checked conversion from `Rational` to finite `Double` (`P2D-R1-H04`).
+/// Never narrows a `BigInt` quotient via wrapping `to_int64()`.
+pub fn Rational::to_double_checked(
+  self : Rational,
+  field : String,
+) -> Result[Double, ParallaxError] {
   let q = self.num / self.den
   let r = self.num % self.den
+  let q_f = match bigint_to_double_checked(field, q) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
   if r == bi_zero {
-    q.to_int64().to_double()
+    return Ok(q_f)
+  }
+  let scale = bigint_pow10(15)
+  let scaled = (r * scale) / self.den
+  let frac_f = match bigint_to_double_checked(field, scaled) {
+    Ok(v) => v / 1.0e15
+    Err(e) => return Err(e)
+  }
+  let out = q_f + frac_f
+  if !is_finite_double(out) {
+    Err(NonFiniteInput(field~))
   } else {
-    // Scale fractional part by 10^15 for accurate IEEE-754 double conversion
-    let scale = bigint_pow10(15)
-    let scaled = (r * scale) / self.den
-    q.to_int64().to_double() + scaled.to_int64().to_double() / 1.0e15
+    Ok(out)
+  }
+}
+
+///|
+/// Converts a `Rational` to `Double` without 64-bit integer wraparound
+/// (`P2D-R1-H04`). Values exceeding finite `Double` saturate to signed `±Inf`.
+pub fn Rational::to_double(self : Rational) -> Double {
+  match self.to_double_checked("rational") {
+    Ok(v) => v
+    Err(_) => if self.num < bi_zero { -1.0 / 0.0 } else { 1.0 / 0.0 }
   }
 }
 

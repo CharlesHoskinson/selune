@@ -1,7 +1,8 @@
 ///|
-/// Transactional Jenevelle 2D Parallax frame planner, back-to-front depth sorter,
-/// fail-closed admission gate, and current-generation browser evidence verifier
-/// (`SWBP-001`–`SWBP-026`, `SWBP-032`, `SWBP-045`, `SWBP-046`).
+/// Transactional Jenevelle 2D Parallax frame planner, overflow-safe depth
+/// sorter, fail-closed admission gate, and byte-bound evidence verifier
+/// (`SWBP-001`–`SWBP-026`, `SWBP-032`, `SWBP-045`, `SWBP-046`,
+/// `P2D-R1-H03`, `P2D-R1-H04`, `P2D-R1-M01`, `P2D-R1-M02`, `P2D-R1-M05`).
 
 ///|
 fn is_faster_than_world(layer : ParallaxLayerConfig) -> Bool {
@@ -10,16 +11,41 @@ fn is_faster_than_world(layer : ParallaxLayerConfig) -> Bool {
 }
 
 ///|
+/// Overflow-safe signed ordering comparator (`P2D-R1-M01`): never subtracts
+/// signed 32-bit depths or ordinals.
+fn cmp_int_safe(a : Int, b : Int) -> Int {
+  if a < b {
+    -1
+  } else if a > b {
+    1
+  } else {
+    0
+  }
+}
+
+///|
 fn layer_sort_cmp(a : ParallaxLayerConfig, b : ParallaxLayerConfig) -> Int {
-  let pa = a.plane.ordinal()
-  let pb = b.plane.ordinal()
-  if pa != pb {
-    return pa - pb
+  let po = cmp_int_safe(a.plane.ordinal(), b.plane.ordinal())
+  if po != 0 {
+    return po
   }
-  if a.z_order != b.z_order {
-    return a.z_order - b.z_order
+  let zo = cmp_int_safe(a.z_order, b.z_order)
+  if zo != 0 {
+    return zo
   }
-  a.authored_ordinal - b.authored_ordinal
+  cmp_int_safe(a.authored_ordinal, b.authored_ordinal)
+}
+
+///|
+fn resolve_atlas_v_rect(layer : ParallaxLayerConfig) -> (Double, Double, Int) {
+  let tex_h = if layer.haze.atlas_tex_height > 0 {
+    layer.haze.atlas_tex_height
+  } else {
+    layer.art_height
+  }
+  let uv_off_y = layer.haze.atlas_offset_y.to_double() / tex_h.to_double()
+  let uv_scale_y = layer.art_height.to_double() / tex_h.to_double()
+  (uv_off_y, uv_scale_y, tex_h)
 }
 
 ///|
@@ -251,9 +277,9 @@ fn validate_layer_descriptor(
 }
 
 ///|
-/// Stateful transactional Jenevelle 2D parallax planner. Preserves the prior
-/// active frame plan whenever any input, validation, capacity, or staging check
-/// fails (`SWBP-001`, `SWBP-006`, `SWBP-009`, `SWBP-014`, `SWBP-015`, `SWBP-026`).
+/// Stateful transactional Jenevelle 2D parallax planner. Preserves BOTH the
+/// prior active frame plan AND every live chunk pool whenever any validation,
+/// conversion, capacity, uniform-packing, or staging check fails (`P2D-R1-H04`).
 #derive(Debug)
 pub struct ParallaxPlanner {
   profile : ParallaxViewportProfile
@@ -261,6 +287,7 @@ pub struct ParallaxPlanner {
   chunk_pools : Map[String, ChunkPoolState]
   mut last_scene_ticket : Int32
   mut last_renderer_generation : Int32
+  mut last_viewport_snapshot_id : Int32
   mut active_plan : ParallaxFramePlan?
 }
 
@@ -307,6 +334,7 @@ pub fn ParallaxPlanner::new(
     chunk_pools: pools,
     last_scene_ticket: -1,
     last_renderer_generation: -1,
+    last_viewport_snapshot_id: -1,
     active_plan: None,
   })
 }
@@ -364,16 +392,18 @@ fn compute_plan_digest(
 }
 
 ///|
-/// `SWBP-001`–`SWBP-026`, `SWBP-032`: Validates one committed camera snapshot,
-/// computes exact rational transforms, phases, and chunk windows, stages every
-/// pool update transactionally, and publishes the sorted frame plan. On any
-/// error, `self.active_plan` and all chunk pools remain completely unchanged.
+/// `SWBP-001`–`SWBP-026`, `SWBP-032`, `P2D-R1-H04`, `P2D-R1-M02`, `P2D-R1-M05`:
+/// Strictly transactional frame commit:
+///   1. Validate frame authority, monotonic ticket/generation/viewport snapshot ID, and zoom.
+///   2. Compute all exact placements, validate all chunk window capacities, and pre-stage pools.
+///   3. Emit and pack EVERY 64-byte layer UBO (with range-checked float conversions and atlas crops).
+///   4. ONLY after steps 1–3 succeed completely, commit pool updates and publish `active_plan`.
+/// Any failure at steps 1–3 leaves `active_plan` AND every `chunk_pools` entry completely unchanged.
 pub fn ParallaxPlanner::commit_frame(
   self : ParallaxPlanner,
   snapshot : ParallaxCameraSnapshot,
   sky_lut : SkyRowLut,
 ) -> Result[ParallaxFramePlan, ParallaxError] {
-  // Validate v5 frame authority & monotonicity
   match @v5_render.validate_frame_input(snapshot.frame) {
     Err(_) => return Err(InvalidFrameInput("v5_render frame validation failed"))
     Ok(_) => ()
@@ -391,6 +421,15 @@ pub fn ParallaxPlanner::commit_frame(
       StaleRendererGeneration(
         expected_min=self.last_renderer_generation,
         actual=snapshot.frame.renderer_generation,
+      ),
+    )
+  }
+  // P2D-R1-M02: Reject older viewport resize snapshots while allowing reuse of the active snapshot
+  if snapshot.viewport.snapshot_id < self.last_viewport_snapshot_id {
+    return Err(
+      StaleViewportSnapshot(
+        expected_min=self.last_viewport_snapshot_id,
+        actual=snapshot.viewport.snapshot_id,
       ),
     )
   }
@@ -423,7 +462,7 @@ pub fn ParallaxPlanner::commit_frame(
   let view_h = Rational::from_int(snapshot.viewport.css_height.to_int())
   let dpr = snapshot.viewport.dpr
 
-  // Phase 1: Pure validation & planning for every layer (no mutation yet)
+  // Phase 1: Pure validation & exact rational planning (ZERO mutations)
   let placements : Array[ParallaxLayerPlacement] = []
   let pending_windows : Array[(String, Int, Int, ParallaxMode)] = []
 
@@ -467,9 +506,19 @@ pub fn ParallaxPlanner::commit_frame(
       layer.scroll_y,
     )
 
-    // SWBP-005: Keep displacement at backing/screen resolution without snapping to art pixels
-    let backing_offset_x = screen_offset_x.to_double() * dpr
-    let backing_offset_y = screen_offset_y.to_double() * dpr
+    let screen_off_x_f = match screen_offset_x.to_double_checked("screen_offset_x") {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let screen_off_y_f = match screen_offset_y.to_double_checked("screen_offset_y") {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let backing_offset_x = screen_off_x_f * dpr
+    let backing_offset_y = screen_off_y_f * dpr
+    if !is_finite_double(backing_offset_x) || !is_finite_double(backing_offset_y) {
+      return Err(NonFiniteInput(field="backing_offset"))
+    }
 
     let mut phase_x_q = bi_zero
     let mut phase_x_r = Rational::zero()
@@ -491,11 +540,20 @@ pub fn ParallaxPlanner::commit_frame(
               phase_x_r = r
             }
           }
-          let tiles_needed = match vis_w.div(Rational::from_int(period_x)) {
-            Ok(q) => q.ceil_bigint().to_int()
+          let tiles_needed_bi = match vis_w.div(Rational::from_int(period_x)) {
+            Ok(q) => q.ceil_bigint()
             Err(e) => return Err(e)
           }
-          repeat_spans_x = Some(tiles_needed + 1 + 2 * spare_copies)
+          if tiles_needed_bi > bi_win_max {
+            return Err(
+              CapacityExceeded(
+                layer_id=layer.layer_id,
+                needed=536870911,
+                capacity=self.profile.max_visible_width,
+              ),
+            )
+          }
+          repeat_spans_x = Some(tiles_needed_bi.to_int() + 1 + 2 * spare_copies)
         }
         if repeat_y {
           match
@@ -638,31 +696,7 @@ pub fn ParallaxPlanner::commit_frame(
     })
   }
 
-  // Phase 2: Two-stage atomic pool reconciliation (pre-check all pools before mutating any)
-  for item in pending_windows {
-    let (lid, first, last, _) = item
-    match self.chunk_pools.get(lid) {
-      Some(pool) =>
-        match pool.can_stage_window(first, last) {
-          Err(e) => return Err(e)
-          Ok(_) => ()
-        }
-      None => ()
-    }
-  }
-  for item in pending_windows {
-    let (lid, first, last, mode) = item
-    match self.chunk_pools.get(lid) {
-      Some(pool) =>
-        match reconcile_chunk_window(pool, first, last, mode) {
-          Err(e) => return Err(e)
-          Ok(_) => ()
-        }
-      None => ()
-    }
-  }
-
-  // Phase 3: Emit viewport-local GPU draw records in sorted back-to-front order
+  // Phase 2: Build and pack EVERY draw record & 64-byte UBO BEFORE mutating any pool (`P2D-R1-H04`)
   let draws : Array[ParallaxDrawRecord] = []
   let view_w_f = snapshot.viewport.css_width.to_double()
   let view_h_f = snapshot.viewport.css_height.to_double()
@@ -684,16 +718,40 @@ pub fn ParallaxPlanner::commit_frame(
       }
     }
     let eff_mode = if bypass { Disabled } else { layer.haze.mode }
-    let grow_f = place.grow_exact.to_double()
+    let grow_f = match place.grow_exact.to_double_checked("grow") {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let vert_off_f = match
+      layer.vertical_offset_px.to_double_checked("vertical_offset_px") {
+      Ok(v) => v
+      Err(e) => return Err(e)
+    }
+    let (atlas_uv_off_y, atlas_uv_scale_y, atlas_tex_h) = resolve_atlas_v_rect(
+      layer,
+    )
 
     match layer.mode {
       Anchored => {
-        let local_x = -place.visible_left_x.to_double() * grow_f
-        let local_y = (-place.visible_top_y.to_double() +
-          layer.vertical_offset_px.to_double()) *
-          grow_f
+        let vis_left_f = match
+          place.visible_left_x.to_double_checked("visible_left_x") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        let vis_top_f = match
+          place.visible_top_y.to_double_checked("visible_top_y") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        let local_x = -vis_left_f * grow_f
+        let local_y = (-vis_top_f + vert_off_f) * grow_f
         let draw_w = view_w_f
-        let draw_h = view_h_f
+        let draw_h = if layer.haze.atlas_offset_y > 0 ||
+          atlas_tex_h > layer.art_height {
+          layer.art_height.to_double() * layer.art_scale.to_double() * grow_f
+        } else {
+          view_h_f
+        }
         let ubo = match
           pack_parallax_layer_ubo(
             local_x,
@@ -701,9 +759,9 @@ pub fn ParallaxPlanner::commit_frame(
             draw_w,
             draw_h,
             0.0,
-            0.0,
+            atlas_uv_off_y,
             1.0,
-            1.0,
+            atlas_uv_scale_y,
             layer.haze.amount,
             layer.haze.mist,
             eff_strength,
@@ -729,9 +787,9 @@ pub fn ParallaxPlanner::commit_frame(
           draw_width: Float::from_double(draw_w),
           draw_height: Float::from_double(draw_h),
           uv_offset_x: Float::from_double(0.0),
-          uv_offset_y: Float::from_double(0.0),
+          uv_offset_y: Float::from_double(atlas_uv_off_y),
           uv_scale_x: Float::from_double(1.0),
-          uv_scale_y: Float::from_double(1.0),
+          uv_scale_y: Float::from_double(atlas_uv_scale_y),
           repeat_x: false,
           repeat_y: false,
           haze_mode: eff_mode,
@@ -742,14 +800,23 @@ pub fn ParallaxPlanner::commit_frame(
           art_bottom: layer.haze.art_bottom,
           art_height: layer.haze.art_height,
           atlas_offset_y: layer.haze.atlas_offset_y,
+          atlas_tex_height: atlas_tex_h,
           chunk_idx: None,
           sparse_variant: None,
           layer_ubo_bytes: ubo,
         })
       }
       Repeat(period_x~, period_y~, repeat_x~, repeat_y~, ..) => {
+        let phase_x_f = match place.phase_x_r.to_double_checked("phase_x_r") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
+        let phase_y_f = match place.phase_y_r.to_double_checked("phase_y_r") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
         let uv_off_x = if repeat_x {
-          place.phase_x_r.to_double() / period_x.to_double()
+          phase_x_f / period_x.to_double()
         } else {
           0.0
         }
@@ -759,22 +826,18 @@ pub fn ParallaxPlanner::commit_frame(
           1.0
         }
         let uv_off_y = if repeat_y {
-          place.phase_y_r.to_double() / period_y.to_double()
+          phase_y_f / period_y.to_double()
         } else {
-          0.0
+          atlas_uv_off_y
         }
         let uv_scale_y = if repeat_y {
           (view_h_f / grow_f) / period_y.to_double()
         } else {
-          1.0
+          atlas_uv_scale_y
         }
         let rflags = (if repeat_x { 1 } else { 0 }) |
           (if repeat_y { 2 } else { 0 })
-        let local_y = if repeat_y {
-          0.0
-        } else {
-          layer.vertical_offset_px.to_double() * grow_f
-        }
+        let local_y = if repeat_y { 0.0 } else { vert_off_f * grow_f }
         let draw_h = if repeat_y {
           view_h_f
         } else {
@@ -828,12 +891,17 @@ pub fn ParallaxPlanner::commit_frame(
           art_bottom: layer.haze.art_bottom,
           art_height: layer.haze.art_height,
           atlas_offset_y: layer.haze.atlas_offset_y,
+          atlas_tex_height: atlas_tex_h,
           chunk_idx: None,
           sparse_variant: None,
           layer_ubo_bytes: ubo,
         })
       }
       StripChunks(strip_w~, chunk_w~, repeat_y~, period_y~, ..) => {
+        let phase_y_f = match place.phase_y_r.to_double_checked("phase_y_r") {
+          Ok(v) => v
+          Err(e) => return Err(e)
+        }
         let first = place.chunk_first.unwrap_or(0)
         let last = place.chunk_last.unwrap_or(-1)
         let mut cidx = first
@@ -848,20 +916,17 @@ pub fn ParallaxPlanner::commit_frame(
             Ok(v) => v
             Err(e) => return Err(e)
           }
-          // Viewport-local position reduced in exact rational before float cast
           let chunk_world_x = Rational::from_bigint(
             BigInt::from_int(cidx) * BigInt::from_int(chunk_w),
           )
-          let local_x = chunk_world_x
-            .sub(place.visible_left_x)
-            .to_double() *
-            grow_f
-          let draw_w = chunk_w.to_double() * grow_f
-          let local_y = if repeat_y {
-            0.0
-          } else {
-            layer.vertical_offset_px.to_double() * grow_f
+          let local_dx = match
+            chunk_world_x.sub(place.visible_left_x).to_double_checked("chunk_dx") {
+            Ok(v) => v
+            Err(e) => return Err(e)
           }
+          let local_x = local_dx * grow_f
+          let draw_w = chunk_w.to_double() * grow_f
+          let local_y = if repeat_y { 0.0 } else { vert_off_f * grow_f }
           let draw_h = if repeat_y {
             view_h_f
           } else {
@@ -870,14 +935,14 @@ pub fn ParallaxPlanner::commit_frame(
           let uv_off_x = strip_off.to_double() / strip_w.to_double()
           let uv_scale_x = chunk_w.to_double() / strip_w.to_double()
           let uv_off_y = if repeat_y {
-            place.phase_y_r.to_double() / period_y.to_double()
+            phase_y_f / period_y.to_double()
           } else {
-            0.0
+            atlas_uv_off_y
           }
           let uv_scale_y = if repeat_y {
             (view_h_f / grow_f) / period_y.to_double()
           } else {
-            1.0
+            atlas_uv_scale_y
           }
           let rflags = if repeat_y { 2 } else { 0 }
           let ubo = match
@@ -928,6 +993,7 @@ pub fn ParallaxPlanner::commit_frame(
             art_bottom: layer.haze.art_bottom,
             art_height: layer.haze.art_height,
             atlas_offset_y: layer.haze.atlas_offset_y,
+            atlas_tex_height: atlas_tex_h,
             chunk_idx: Some(cidx),
             sparse_variant: None,
             layer_ubo_bytes: ubo,
@@ -940,7 +1006,6 @@ pub fn ParallaxPlanner::commit_frame(
         let last = place.chunk_last.unwrap_or(-1)
         let mut cidx = first
         while cidx <= last {
-          // SWBP-019: Empty sparse slots emit NO draw record and hold NO sprite
           match
             deterministic_sparse_piece(
               layer.layer_id,
@@ -955,12 +1020,16 @@ pub fn ParallaxPlanner::commit_frame(
               let chunk_world_x = Rational::from_bigint(
                 BigInt::from_int(cidx) * BigInt::from_int(chunk_w),
               )
-              let local_x = chunk_world_x
-                .sub(place.visible_left_x)
-                .to_double() *
-                grow_f
+              let local_dx = match
+                chunk_world_x
+                  .sub(place.visible_left_x)
+                  .to_double_checked("sparse_dx") {
+                Ok(v) => v
+                Err(e) => return Err(e)
+              }
+              let local_x = local_dx * grow_f
               let draw_w = chunk_w.to_double() * grow_f
-              let local_y = layer.vertical_offset_px.to_double() * grow_f
+              let local_y = vert_off_f * grow_f
               let draw_h = layer.art_height.to_double() *
                 layer.art_scale.to_double() *
                 grow_f
@@ -971,9 +1040,9 @@ pub fn ParallaxPlanner::commit_frame(
                   draw_w,
                   draw_h,
                   0.0,
-                  0.0,
+                  atlas_uv_off_y,
                   1.0,
-                  1.0,
+                  atlas_uv_scale_y,
                   layer.haze.amount,
                   layer.haze.mist,
                   eff_strength,
@@ -999,9 +1068,9 @@ pub fn ParallaxPlanner::commit_frame(
                 draw_width: Float::from_double(draw_w),
                 draw_height: Float::from_double(draw_h),
                 uv_offset_x: Float::from_double(0.0),
-                uv_offset_y: Float::from_double(0.0),
+                uv_offset_y: Float::from_double(atlas_uv_off_y),
                 uv_scale_x: Float::from_double(1.0),
-                uv_scale_y: Float::from_double(1.0),
+                uv_scale_y: Float::from_double(atlas_uv_scale_y),
                 repeat_x: false,
                 repeat_y: false,
                 haze_mode: eff_mode,
@@ -1012,6 +1081,7 @@ pub fn ParallaxPlanner::commit_frame(
                 art_bottom: layer.haze.art_bottom,
                 art_height: layer.haze.art_height,
                 atlas_offset_y: layer.haze.atlas_offset_y,
+                atlas_tex_height: atlas_tex_h,
                 chunk_idx: Some(cidx),
                 sparse_variant: Some(variant),
                 layer_ubo_bytes: ubo,
@@ -1021,6 +1091,32 @@ pub fn ParallaxPlanner::commit_frame(
           cidx += 1
         }
       }
+    }
+  }
+
+  // Phase 3: Pre-stage ALL pools BEFORE mutating ANY pool (`P2D-R1-H04`)
+  for item in pending_windows {
+    let (lid, first, last, _) = item
+    match self.chunk_pools.get(lid) {
+      Some(pool) =>
+        match pool.can_stage_window(first, last) {
+          Err(e) => return Err(e)
+          Ok(_) => ()
+        }
+      None => ()
+    }
+  }
+
+  // Phase 4: Infallible commit of staged pools and active plan publication
+  for item in pending_windows {
+    let (lid, first, last, mode) = item
+    match self.chunk_pools.get(lid) {
+      Some(pool) =>
+        match reconcile_chunk_window(pool, first, last, mode) {
+          Err(e) => return Err(e)
+          Ok(_) => ()
+        }
+      None => ()
     }
   }
 
@@ -1040,22 +1136,30 @@ pub fn ParallaxPlanner::commit_frame(
   }
   self.last_scene_ticket = snapshot.frame.scene_ticket
   self.last_renderer_generation = snapshot.frame.renderer_generation
+  self.last_viewport_snapshot_id = snapshot.viewport.snapshot_id
   self.active_plan = Some(plan)
   Ok(plan)
 }
 
 ///|
-/// `SWBP-045` / `SWBP-046`: Binds a live browser parallax verification receipt
-/// to the current candidate tree and renderer generation via `v5_render`.
-/// Refuses stale generation, mismatched tree, or upgrading software/static
-/// fallback execution to a hardware WebGPU pass.
-pub fn admit_parallax_browser_evidence(
+/// `SWBP-045` / `SWBP-046` / `P2D-R1-H03`: Byte-bound evidence admission gate.
+/// Independently re-hashes the supplied receipt payload bytes via SHA-256,
+/// requires non-empty payload containing the active candidate tree and
+/// generation, enforces exact hardware/software backend classification, and
+/// delegates to `@v5_render.admit_verified_evidence_receipt`.
+pub fn admit_verified_parallax_evidence(
   active_plan : ParallaxFramePlan,
   observed_generation : Int32,
   adapter_obs : @v5_render.HardwareAdapterObservation,
   require_hardware_webgpu : Bool,
+  receipt_body_utf8 : String,
+  expected_receipt_path : String,
+  observed_requirement_id : String,
   receipt_req : @v5_render.ReceiptAttachmentRequest,
 ) -> Result[(@v5_render.BackendExecutionClass, @v5_render.AdmittedEvidenceRecord), ParallaxError] {
+  if receipt_body_utf8.length() == 0 {
+    return Err(EvidenceGateRejected("empty receipt payload refused"))
+  }
   if observed_generation != active_plan.snapshot.frame.renderer_generation {
     return Err(
       StaleRendererGeneration(
@@ -1068,6 +1172,23 @@ pub fn admit_parallax_browser_evidence(
     receipt_req.receipt_tree != active_plan.snapshot.frame.tree {
     return Err(
       EvidenceGateRejected("receipt tree does not match committed frame tree"),
+    )
+  }
+  // Bind raw receipt payload content to active tree and generation
+  if !receipt_body_utf8.contains(active_plan.snapshot.frame.tree) {
+    return Err(
+      EvidenceGateRejected("receipt bytes do not bind active candidate tree"),
+    )
+  }
+  let gen_marker = "\"renderer_generation\": " + observed_generation.to_string()
+  let gen_marker_compact = "\"renderer_generation\":" +
+    observed_generation.to_string()
+  if !receipt_body_utf8.contains(gen_marker) &&
+    !receipt_body_utf8.contains(gen_marker_compact) {
+    return Err(
+      EvidenceGateRejected(
+        "receipt bytes do not bind observed renderer generation",
+      ),
     )
   }
   let exec_class = @v5_render.classify_backend_execution(adapter_obs)
@@ -1094,8 +1215,44 @@ pub fn admit_parallax_browser_evidence(
       )
     }
   }
-  match @v5_render.admit_evidence_receipt(receipt_req) {
-    Err(_) => Err(EvidenceGateRejected("v5_render evidence admission rejected"))
+  let rehashed = @v5_shader.sha256_string_hex(receipt_body_utf8)
+  let verified : @v5_render.VerifiedReceiptAttachment = {
+    request: receipt_req,
+    observed_requirement_id,
+    expected_receipt_path,
+    rehashed_receipt_sha256: rehashed,
+  }
+  match @v5_render.admit_verified_evidence_receipt(verified) {
+    Err(_) =>
+      Err(
+        EvidenceGateRejected(
+          "v5_render verified receipt admission rejected (digest, path, scope, or verdict mismatch)",
+        ),
+      )
     Ok(admitted) => Ok((exec_class, admitted))
   }
+}
+
+///|
+/// Backwards-compatible wrapper that requires an explicit receipt payload and
+/// verified SHA-256 (`P2D-R1-H03`: callers can no longer pass metadata without
+/// verified receipt bytes).
+pub fn admit_parallax_browser_evidence(
+  active_plan : ParallaxFramePlan,
+  observed_generation : Int32,
+  adapter_obs : @v5_render.HardwareAdapterObservation,
+  require_hardware_webgpu : Bool,
+  receipt_body_utf8 : String,
+  receipt_req : @v5_render.ReceiptAttachmentRequest,
+) -> Result[(@v5_render.BackendExecutionClass, @v5_render.AdmittedEvidenceRecord), ParallaxError] {
+  admit_verified_parallax_evidence(
+    active_plan,
+    observed_generation,
+    adapter_obs,
+    require_hardware_webgpu,
+    receipt_body_utf8,
+    receipt_req.receipt_path,
+    receipt_req.requirement_id,
+    receipt_req,
+  )
 }

@@ -1,7 +1,11 @@
 // Strict-CSP deferred browser client for Jenevelle 2D Parallax live WebGL2 & WebGPU verification.
-// Loads the compiled MoonBit `v5_parallax/js_export` bundle strictly AFTER hydration via the
-// content-addressed v5 deferred manifest, compiles the emitted GLSL ES 3.00 shaders on WebGL2,
-// probes WebGPU honestly without upgrading software adapters, and verifies live GPU readback pixels.
+// Loads BOTH compiled MoonBit `v5_parallax/js_export` (`parallax_2d`) AND `parallax-2d-renderer.mjs`
+// (`parallax_renderer`) strictly AFTER hydration via the content-addressed v5 deferred manifest,
+// executes ALL WebGL2 rendering through a linear FBO + dedicated post-composition single-encode
+// sRGB display pass (`P2D-R1-H06`), drives atlas & multi-layer checks from a persistent MoonBit
+// `ParallaxPlanner` session (`P2D-R1-H01`, `P2D-R1-M05`), executes the real WebGPU WGSL render
+// pipeline + queue.submit + mapAsync readback (`P2D-R1-H02`), and exposes byte-bound receipt
+// admission on the live session (`P2D-R1-H03`).
 
 const mainEl = document.querySelector("main.shell");
 const statusEl = document.getElementById("status");
@@ -12,177 +16,28 @@ const activateBtn = document.getElementById("activate-parallax");
 if (mainEl) mainEl.dataset.hydrated = "true";
 if (statusEl) statusEl.textContent = "Shell hydrated (parallax deferred — not yet fetched).";
 
-function srgbToLinear(u8) {
-  const c = Math.max(0, Math.min(1, u8 / 255));
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+async function sha256Hex(bufOrView) {
+  const digest = await crypto.subtle.digest("SHA-256", bufOrView);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function linearToSrgbU8(c) {
-  const x = Math.max(0, Math.min(1, c));
-  const s = x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
-  return Math.round(Math.max(0, Math.min(1, s)) * 255);
-}
-
-function createShader(gl, type, src) {
-  const sh = gl.createShader(type);
-  gl.shaderSource(sh, src);
-  gl.compileShader(sh);
-  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(sh) || "unknown compile error";
-    gl.deleteShader(sh);
-    throw new Error(`GLSL compile failed: ${log}`);
+async function fetchVerifiedDeferredModule(entry) {
+  const resp = await fetch(entry.path, { cache: "no-store" });
+  if (!resp.ok) throw new Error(`Deferred chunk HTTP ${resp.status}: ${entry.path}`);
+  const buf = await resp.arrayBuffer();
+  if (buf.byteLength !== entry.size_bytes) {
+    throw new Error(`Deferred chunk size mismatch for ${entry.path}: ${buf.byteLength} != ${entry.size_bytes}`);
   }
-  return sh;
-}
-
-function createProgram(gl, vsSrc, fsSrc) {
-  const vs = createShader(gl, gl.VERTEX_SHADER, vsSrc);
-  const fs = createShader(gl, gl.FRAGMENT_SHADER, fsSrc);
-  const prog = gl.createProgram();
-  gl.attachShader(prog, vs);
-  gl.attachShader(prog, fs);
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    const log = gl.getProgramInfoLog(prog) || "unknown link error";
-    throw new Error(`GLSL link failed: ${log}`);
+  const actualSha = await sha256Hex(buf);
+  if (actualSha !== entry.sha256) {
+    throw new Error(`Deferred chunk SHA-256 mismatch for ${entry.path}`);
   }
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
-  const frameIdx = gl.getUniformBlockIndex(prog, "ParallaxFrameUniforms");
-  const layerIdx = gl.getUniformBlockIndex(prog, "ParallaxLayerUniforms");
-  if (frameIdx === gl.INVALID_INDEX || layerIdx === gl.INVALID_INDEX) {
-    throw new Error("Missing ParallaxFrameUniforms or ParallaxLayerUniforms UBO block");
-  }
-  gl.uniformBlockBinding(prog, frameIdx, 0);
-  gl.uniformBlockBinding(prog, layerIdx, 4); // Matches v5_shader MATERIAL_UBO_GLSL_BINDING_POINT = 4
-  gl.useProgram(prog);
-  gl.uniform1i(gl.getUniformLocation(prog, "u_layer_tex"), 0);
-  gl.uniform1i(gl.getUniformLocation(prog, "u_sky_lut_tex"), 1);
-  return prog;
+  return import(entry.path);
 }
 
-function makeFloatTexture(gl, w, h, floatData) {
-  const tex = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, floatData);
-  return tex;
-}
-
-function readTopDownPixel(gl, w, h, x, yTop) {
-  const buf = new Uint8Array(4);
-  gl.readPixels(x, h - 1 - yTop, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, buf);
-  return [buf[0], buf[1], buf[2], buf[3]];
-}
-
-function readFullTopDown(gl, w, h) {
-  const raw = new Uint8Array(w * h * 4);
-  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw);
-  const out = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y += 1) {
-    const srcOff = (h - 1 - y) * w * 4;
-    const dstOff = y * w * 4;
-    out.set(raw.subarray(srcOff, srcOff + w * 4), dstOff);
-  }
-  return out;
-}
-
-function writeUbo(gl, ubo, floats) {
-  gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
-  gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array(floats), gl.DYNAMIC_DRAW);
-}
-
-// Create an asymmetric linear RGBA32F strip texture with unique marker columns so wrap/phase bugs pop immediately
-function buildAsymmetricStripFloat(w, h) {
-  const data = new Float32Array(w * h * 4);
-  for (let y = 0; y < h; y += 1) {
-    for (let x = 0; x < w; x += 1) {
-      const i = (y * w + x) * 4;
-      const chunkId = Math.floor(x / 64);
-      const localX = x % 64;
-      const isMarker = localX === 10 || (localX === 11 && chunkId % 2 === 0);
-      data[i] = isMarker ? 0.95 : ((x * 7 + y * 3) % 192) / 255.0;
-      data[i + 1] = isMarker ? 0.25 : ((chunkId * 41 + y * 5) % 200) / 255.0;
-      data[i + 2] = isMarker ? 0.10 : ((x * 3 + chunkId * 29) % 210) / 255.0;
-      data[i + 3] = 1.0;
-    }
-  }
-  return data;
-}
-
-function buildSkyLutFloat(h) {
-  const data = new Float32Array(h * 4);
-  for (let y = 0; y < h; y += 1) {
-    const t = y / Math.max(1, h - 1);
-    // Warm dawn horizon blending to cool zenith in linear RGB
-    data[y * 4 + 0] = 0.04 + 0.56 * Math.pow(t, 1.4);
-    data[y * 4 + 1] = 0.09 + 0.45 * Math.pow(t, 1.2);
-    data[y * 4 + 2] = 0.42 + 0.38 * t;
-    data[y * 4 + 3] = 1.0;
-  }
-  return data;
-}
-
-async function probeWebGpuHonest(wgslVs, wgslFs) {
-  const obs = {
-    webgpu_api_present: typeof navigator !== "undefined" && !!navigator.gpu,
-    adapter_present: false,
-    is_fallback_adapter: null,
-    vendor: "",
-    architecture: "",
-    device: "",
-    description: "",
-    known_software_renderer: false,
-    native_submit_verified: false,
-    wgsl_compile_verified: false,
-    classification: "unsupported",
-    verdict: "unsupported",
-  };
-  if (!obs.webgpu_api_present) return obs;
-  try {
-    const adapter = await navigator.gpu.requestAdapter();
-    if (!adapter) {
-      obs.classification = "unsupported";
-      obs.verdict = "unknown";
-      return obs;
-    }
-    obs.adapter_present = true;
-    const info = adapter.info || (adapter.requestAdapterInfo ? await adapter.requestAdapterInfo() : {});
-    obs.vendor = String(info?.vendor || "");
-    obs.architecture = String(info?.architecture || "");
-    obs.device = String(info?.device || "");
-    obs.description = String(info?.description || "");
-    obs.is_fallback_adapter = typeof adapter.isFallbackAdapter === "boolean" ? adapter.isFallbackAdapter : null;
-    const combined = `${obs.vendor} ${obs.architecture} ${obs.device} ${obs.description}`.toLowerCase();
-    obs.known_software_renderer =
-      obs.is_fallback_adapter === true ||
-      /swiftshader|llvmpipe|lavapipe|softpipe|warp|basic render/.test(combined);
-    const device = await adapter.requestDevice();
-    const vsMod = device.createShaderModule({ code: wgslVs });
-    const fsMod = device.createShaderModule({ code: wgslFs });
-    const vsInfo = await vsMod.getCompilationInfo();
-    const fsInfo = await fsMod.getCompilationInfo();
-    const vsErrs = vsInfo.messages.filter((m) => m.type === "error");
-    const fsErrs = fsInfo.messages.filter((m) => m.type === "error");
-    obs.wgsl_compile_verified = vsErrs.length === 0 && fsErrs.length === 0;
-    device.destroy();
-    obs.classification = obs.known_software_renderer ? "software_webgpu" : "unknown";
-    obs.verdict = obs.known_software_renderer ? "unknown" : "unknown";
-  } catch (err) {
-    obs.error = String(err?.message || err);
-    obs.classification = "unsupported";
-    obs.verdict = "unknown";
-  }
-  return obs;
-}
-
-// Render a rich procedural pixel-art side-by-side scene on `showcaseCanvas` (640x360) using the live WebGL2 shader!
-function renderShowcaseScene(bridge) {
+// Render 640x360 side-by-side showcase (Left: haze OFF, Right: haze ON) via the linear FBO +
+// dedicated post-composition single-encode sRGB display pass (`P2D-R1-H06`).
+async function renderShowcaseScene(bridge, renderer) {
   const W = 640;
   const H = 360;
   const HALF = 320;
@@ -191,24 +46,13 @@ function renderShowcaseScene(bridge) {
     alpha: false,
     preserveDrawingBuffer: true,
   });
-  if (!gl) return false;
-  const prog = createProgram(gl, bridge.parallax_glsl_vertex(), bridge.parallax_glsl_fragment());
-  const vao = gl.createVertexArray();
-  gl.bindVertexArray(vao);
-  const frameUbo = gl.createBuffer();
-  const layerUbo = gl.createBuffer();
-  gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, frameUbo);
-  gl.bindBufferBase(gl.UNIFORM_BUFFER, 4, layerUbo);
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  gl.viewport(0, 0, W, H);
-  gl.clearColor(0, 0, 0, 1);
-  gl.clear(gl.COLOR_BUFFER_BIT);
+  if (!gl) return { ok: false, pixel_sha256: null };
 
-  const skyData = buildSkyLutFloat(H);
-  const skyTex = makeFloatTexture(gl, 1, H, skyData);
+  const engine = renderer.createLinearWebGl2ParallaxEngine(gl, bridge, W, H);
+  const skyData = renderer.buildSkyLutFloat(H);
+  const skyTex = renderer.makeGlFloatTexture(gl, 1, H, skyData);
+  engine.setSkyLut(skyTex, H);
 
-  // Build full-sky gradient layer texture
   const skyLayerData = new Float32Array(2 * H * 4);
   for (let y = 0; y < H; y += 1) {
     for (let x = 0; x < 2; x += 1) {
@@ -219,9 +63,8 @@ function renderShowcaseScene(bridge) {
       skyLayerData[o + 3] = 1.0;
     }
   }
-  const skyLayerTex = makeFloatTexture(gl, 2, H, skyLayerData);
+  const skyLayerTex = renderer.makeGlFloatTexture(gl, 2, H, skyLayerData);
 
-  // Helper to build procedural silhouette layer textures (linear RGB + crisp pixel-art alpha)
   function makeSilhouetteTex(w, h, ridgeFn, baseColor, shadeColor, accentFn = null) {
     const buf = new Float32Array(w * h * 4);
     for (let y = 0; y < h; y += 1) {
@@ -256,7 +99,7 @@ function renderShowcaseScene(bridge) {
         }
       }
     }
-    return makeFloatTexture(gl, w, h, buf);
+    return renderer.makeGlFloatTexture(gl, w, h, buf);
   }
 
   const farMtnTex = makeSilhouetteTex(
@@ -290,13 +133,8 @@ function renderShowcaseScene(bridge) {
     (x) => Math.floor(294 + 4 * Math.sin((x / 256) * Math.PI * 4)),
     [0.14, 0.09, 0.05],
     [0.06, 0.04, 0.02],
-    (x, y, ridge) => {
-      // Grass strip + bright player sprite on gameplay plane (must bypass haze bit-identically!)
-      if (y >= ridge && y < ridge + 6) return [0.10, 0.42, 0.12, 1.0];
-      return null;
-    },
+    (x, y, ridge) => (y >= ridge && y < ridge + 6 ? [0.10, 0.42, 0.12, 1.0] : null),
   );
-  // Player sprite overlay (solid bright orange/gold lantern character on gameplay plane)
   const playerBuf = new Float32Array(32 * 48 * 4);
   for (let y = 0; y < 48; y += 1) {
     for (let x = 0; x < 32; x += 1) {
@@ -322,9 +160,8 @@ function renderShowcaseScene(bridge) {
       }
     }
   }
-  const playerTex = makeFloatTexture(gl, 32, 48, playerBuf);
+  const playerTex = renderer.makeGlFloatTexture(gl, 32, 48, playerBuf);
 
-  // Foreground translucent foliage canopy (scroll 1.45, partial alpha leaves + crisp silhouette)
   const fgBuf = new Float32Array(256 * H * 4);
   for (let y = 0; y < H; y += 1) {
     for (let x = 0; x < 256; x += 1) {
@@ -344,9 +181,10 @@ function renderShowcaseScene(bridge) {
       }
     }
   }
-  const fgTex = makeFloatTexture(gl, 256, H, fgBuf);
+  const fgTex = renderer.makeGlFloatTexture(gl, 256, H, fgBuf);
 
-  // Render Left Half (haze = 0.0 OFF) and Right Half (haze = 1.0 ON)
+  engine.beginLinearPass(0, 0, 0, 1);
+  const camX = 180;
   for (const [halfIdx, hazeStrength] of [
     [0, 0.0],
     [1, 1.0],
@@ -354,84 +192,55 @@ function renderShowcaseScene(bridge) {
     const x0 = halfIdx * HALF;
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(x0, 0, HALF, H);
-    writeUbo(gl, frameUbo, [
-      W,
-      H,
-      1 / W,
-      1 / H,
-      H,
-      1.0,
-      1.0, // single sRGB encode enabled
-      0.0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-    ]);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, skyTex);
-
-    const drawQuad = (tex, rx, ry, rw, rh, u0, v0, us, vs, amount, mist, strength, mode, top, bot, ah, rflags) => {
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      writeUbo(gl, layerUbo, [
-        rx,
-        ry,
-        rw,
-        rh,
-        u0,
-        v0,
-        us,
-        vs,
-        amount,
-        mist,
-        strength,
-        mode,
-        top,
-        bot,
-        ah,
-        rflags,
-      ]);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-    };
-
-    const camX = 180;
-    drawQuad(skyLayerTex, x0, 0, HALF, H, 0, 0, 1, 1, 0, 0, 0, 0, 0, H, H, 0);
-    drawQuad(farMtnTex, x0, 0, HALF, H, (camX * 0.08) / 256, 0, HALF / 256, 1, 0.80, 0.20, hazeStrength, 1, 52, H, H, 1);
-    drawQuad(midHillTex, x0, 0, HALF, H, (camX * 0.27) / 256, 0, HALF / 256, 1, 0.45, 0.20, hazeStrength, 1, 140, H, H, 1);
-    drawQuad(forestTex, x0, 0, HALF, H, (camX * 0.60) / 256, 0, HALF / 256, 1, 0.20, 0.15, hazeStrength, 2, 196, H, H, 1);
-    // Gameplay ground + player: mode = 0 (strict haze bypass!)
-    drawQuad(gameplayTex, x0, 0, HALF, H, (camX * 1.0) / 256, 0, HALF / 256, 1, 0, 0, 0, 0, 0, H, H, 1);
-    drawQuad(playerTex, x0 + 144, 246, 32, 48, 0, 0, 1, 1, 0, 0, 0, 0, 0, 48, 48, 0);
-    // Foreground faster-than-world canopy (1.45x, partial alpha)
-    drawQuad(fgTex, x0, 0, HALF, H, (camX * 1.45) / 256, 0, HALF / 256, 1, 0, 0, 0, 0, 0, H, H, 1);
+    engine.drawLayerUbo(skyLayerTex, [x0, 0, HALF, H, 0, 0, 1, 1, 0, 0, 0, 0, 0, H, H, 0]);
+    engine.drawLayerUbo(farMtnTex, [x0, 0, HALF, H, (camX * 0.08) / 256, 0, HALF / 256, 1, 0.80, 0.20, hazeStrength, 1, 52, H, H, 1]);
+    engine.drawLayerUbo(midHillTex, [x0, 0, HALF, H, (camX * 0.27) / 256, 0, HALF / 256, 1, 0.45, 0.20, hazeStrength, 1, 140, H, H, 1]);
+    engine.drawLayerUbo(forestTex, [x0, 0, HALF, H, (camX * 0.60) / 256, 0, HALF / 256, 1, 0.20, 0.15, hazeStrength, 2, 196, H, H, 1]);
+    engine.drawLayerUbo(gameplayTex, [x0, 0, HALF, H, (camX * 1.0) / 256, 0, HALF / 256, 1, 0, 0, 0, 0, 0, H, H, 1]);
+    engine.drawLayerUbo(playerTex, [x0 + 144, 246, 32, 48, 0, 0, 1, 1, 0, 0, 0, 0, 0, 48, 48, 0]);
+    engine.drawLayerUbo(fgTex, [x0, 0, HALF, H, (camX * 1.45) / 256, 0, HALF / 256, 1, 0, 0, 0, 0, 0, H, H, 1]);
     gl.disable(gl.SCISSOR_TEST);
   }
-  return true;
+  engine.presentLinearToSrgb();
+  const showcasePixels = engine.readDisplayFullTopDown();
+  const pixelSha = await sha256Hex(showcasePixels);
+
+  gl.deleteTexture(skyTex);
+  gl.deleteTexture(skyLayerTex);
+  gl.deleteTexture(farMtnTex);
+  gl.deleteTexture(midHillTex);
+  gl.deleteTexture(forestTex);
+  gl.deleteTexture(gameplayTex);
+  gl.deleteTexture(playerTex);
+  gl.deleteTexture(fgTex);
+  engine.destroy();
+  return { ok: true, pixel_sha256: pixelSha };
 }
+
+let activeBridge = null;
+let activeSessionId = -1;
+let activeRendererGeneration = 3;
 
 async function runLiveParallaxVerification(manifestUrl, candidateTreeHex) {
   const treeHex = candidateTreeHex || "0000000000000000000000000000000000000000";
-  const manifestRes = await fetch(manifestUrl);
+  const manifestRes = await fetch(manifestUrl, { cache: "no-store" });
   if (!manifestRes.ok) throw new Error(`Deferred manifest fetch failed: ${manifestRes.status}`);
   const manifest = await manifestRes.json();
-  const parallaxEntry = (manifest.entries || []).find((e) => e.kind === "parallax_2d");
-  if (!parallaxEntry) throw new Error("Manifest missing deferred parallax_2d entry");
+  const bridgeEntry = (manifest.entries || []).find((e) => e.kind === "parallax_2d");
+  const rendererEntry = (manifest.entries || []).find((e) => e.kind === "parallax_renderer");
+  if (!bridgeEntry || !rendererEntry) {
+    throw new Error("Manifest missing deferred parallax_2d or parallax_renderer entry");
+  }
 
-  const bridge = await import(parallaxEntry.path);
+  const bridge = await fetchVerifiedDeferredModule(bridgeEntry);
+  const renderer = await fetchVerifiedDeferredModule(rendererEntry);
+  activeBridge = bridge;
+
   const abiSha = bridge.parallax_abi_sha256();
-  const glslVs = bridge.parallax_glsl_vertex();
-  const glslFs = bridge.parallax_glsl_fragment();
-  const wgslVs = bridge.parallax_wgsl_vertex();
-  const wgslFs = bridge.parallax_wgsl_fragment();
+  const sessionId = bridge.parallax_session_create(true);
+  if (sessionId <= 0) throw new Error("parallax_session_create failed");
+  activeSessionId = sessionId;
 
-  const webgpuObs = await probeWebGpuHonest(wgslVs, wgslFs);
-
-  // Live WebGL2 verification using ACTUAL MoonBit-emitted GLSL ES 3.00 shaders
   const W = 320;
   const H = 180;
   const gl = glCanvas.getContext("webgl2", {
@@ -443,70 +252,50 @@ async function runLiveParallaxVerification(manifestUrl, candidateTreeHex) {
   if (!gl) throw new Error("WebGL2 context unavailable");
 
   const rendererStr = String(gl.getParameter(gl.RENDERER) || "");
-  const prog = createProgram(gl, glslVs, glslFs);
-  const vao = gl.createVertexArray();
-  gl.bindVertexArray(vao);
-  const frameUbo = gl.createBuffer();
-  const layerUbo = gl.createBuffer();
-  gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, frameUbo);
-  gl.bindBufferBase(gl.UNIFORM_BUFFER, 4, layerUbo);
-  gl.viewport(0, 0, W, H);
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  const engine = renderer.createLinearWebGl2ParallaxEngine(gl, bridge, W, H);
+  const skyData = renderer.buildSkyLutFloat(H);
+  const skyTex = renderer.makeGlFloatTexture(gl, 1, H, skyData);
+  engine.setSkyLut(skyTex, H);
 
-  const skyData = buildSkyLutFloat(H);
-  const skyTex = makeFloatTexture(gl, 1, H, skyData);
-  gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_2D, skyTex);
-
-  function setFrame(encodeSrgb) {
-    writeUbo(gl, frameUbo, [
-      W,
-      H,
-      1 / W,
-      1 / H,
-      H,
-      1.0,
-      encodeSrgb ? 1.0 : 0.0,
-      0.0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-    ]);
+  const stripW = 384;
+  const stripBuf = renderer.buildAsymmetricStripFloat(stripW, H);
+  const atlasBuf = new Float32Array(160 * 4);
+  const srcR = 0.12;
+  const srcG = 0.25;
+  const srcB = 0.18;
+  for (let y = 40; y < 80; y += 1) {
+    atlasBuf[y * 4] = srcR;
+    atlasBuf[y * 4 + 1] = srcG;
+    atlasBuf[y * 4 + 2] = srcB;
+    atlasBuf[y * 4 + 3] = 1.0;
   }
 
-  function clearTarget(r = 0, g = 0, b = 0, a = 1) {
-    gl.clearColor(r, g, b, a);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-  }
-
-  function drawLayer(tex, ubo16) {
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, skyTex);
-    writeUbo(gl, layerUbo, ubo16);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-  }
+  const fixtureAssetHashes = {
+    abi_descriptor_sha256: abiSha,
+    sky_lut_f32_sha256: await sha256Hex(new Uint8Array(skyData.buffer)),
+    asymmetric_strip_f32_sha256: await sha256Hex(new Uint8Array(stripBuf.buffer)),
+    atlas_160_f32_sha256: await sha256Hex(new Uint8Array(atlasBuf.buffer)),
+  };
 
   const checks = {};
 
-  // 1. SWBP-003 & SWBP-005: Slide vector (0, -8, -27, -60, -100, -145 px) via MoonBit planner + live GPU readback
+  // 1. SWBP-003 & SWBP-005: Slide vector (0, -8, -27, -60, -100, -145 px) on persistent session + live GPU readback
+  const plan0 = JSON.parse(
+    bridge.parallax_session_commit(sessionId, treeHex, "160", "90", "1", 0.0, W, H, 1, 1, activeRendererGeneration),
+  );
+  const plan1 = JSON.parse(
+    bridge.parallax_session_commit(sessionId, treeHex, "260", "90", "1", 0.0, W, H, 1, 2, activeRendererGeneration),
+  );
   {
-    const plan0 = JSON.parse(bridge.parallax_plan_scene_json(treeHex, "160", "90", "1", 0.0, W, H, 1, 1));
-    const plan1 = JSON.parse(bridge.parallax_plan_scene_json(treeHex, "260", "90", "1", 0.0, W, H, 2, 1));
     const expectedDx = [0, -8, -27, -60, -100, -145];
+    const ids = ["sky", "far_mountains", "mid_hills", "near_forest", "gameplay", "fg_canopy"];
     let maxErr = 0;
-    for (let i = 0; i < 6; i += 1) {
-      const dx = plan1.placements[i].screen_offset_x - plan0.placements[i].screen_offset_x;
+    for (let i = 0; i < ids.length; i += 1) {
+      const p0 = plan0.placements.find((p) => p.layer_id === ids[i]);
+      const p1 = plan1.placements.find((p) => p.layer_id === ids[i]);
+      const dx = p1.screen_offset_x - p0.screen_offset_x;
       maxErr = Math.max(maxErr, Math.abs(dx - expectedDx[i]));
     }
-    // Render a single 1px vertical bright marker on a 256px strip at scroll 0.08 with +100px camera delta -> shifts -8 px
     const markerBuf = new Float32Array(256 * 1 * 4);
     for (let x = 0; x < 256; x += 1) {
       markerBuf[x * 4 + 0] = x === 128 ? 1.0 : 0.0;
@@ -514,15 +303,17 @@ async function runLiveParallaxVerification(manifestUrl, candidateTreeHex) {
       markerBuf[x * 4 + 2] = x === 128 ? 1.0 : 0.0;
       markerBuf[x * 4 + 3] = 1.0;
     }
-    const markerTex = makeFloatTexture(gl, 256, 1, markerBuf);
-    setFrame(false);
-    clearTarget();
-    drawLayer(markerTex, [0, 0, W, H, 0, 0, W / 256, 1, 0, 0, 0, 0, 0, 1, 1, 1]);
-    const pxBefore = readTopDownPixel(gl, W, H, 128, 10);
-    clearTarget();
-    drawLayer(markerTex, [0, 0, W, H, 8 / 256, 0, W / 256, 1, 0, 0, 0, 0, 0, 1, 1, 1]);
-    const pxAfter = readTopDownPixel(gl, W, H, 120, 10);
-    const pxOldSpot = readTopDownPixel(gl, W, H, 128, 10);
+    const markerTex = renderer.makeGlFloatTexture(gl, 256, 1, markerBuf);
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(markerTex, [0, 0, W, H, 0, 0, W / 256, 1, 0, 0, 0, 0, 0, 1, 1, 1]);
+    engine.presentLinearToSrgb();
+    const pxBefore = engine.readDisplayPixelTopDown(128, 10);
+
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(markerTex, [0, 0, W, H, 8 / 256, 0, W / 256, 1, 0, 0, 0, 0, 0, 1, 1, 1]);
+    engine.presentLinearToSrgb();
+    const pxAfter = engine.readDisplayPixelTopDown(120, 10);
+    const pxOldSpot = engine.readDisplayPixelTopDown(128, 10);
     gl.deleteTexture(markerTex);
     checks.slide_vector = {
       ok: maxErr <= 0.001 && pxBefore[0] === 255 && pxAfter[0] === 255 && pxOldSpot[0] === 0,
@@ -532,49 +323,84 @@ async function runLiveParallaxVerification(manifestUrl, candidateTreeHex) {
     };
   }
 
-  // 2. SWBP-007 & SWBP-008: Foreground alpha occlusion (alpha = 0, 0.5, 1.0) in linear premultiplied source-over
+  // 2. P2D-R1-H06: Linear-space premultiplied source-over + post-composition single-encode sRGB display pass!
+  // Half-alpha linear white (1,1,1,0.5) over opaque black (0,0,0,1) MUST yield linear 0.5 and display sRGB ~188 (NEVER 127!).
   {
-    const bgTex = makeFloatTexture(gl, 1, 1, new Float32Array([0.2, 0.4, 0.8, 1.0]));
-    const fgBuf = new Float32Array(3 * 1 * 4);
-    fgBuf.set([0.9, 0.1, 0.1, 0.0], 0); // x=0: transparent
-    fgBuf.set([0.9, 0.1, 0.1, 0.5], 4); // x=1: partial 50%
-    fgBuf.set([0.9, 0.1, 0.1, 1.0], 8); // x=2: opaque
-    const fgTex = makeFloatTexture(gl, 3, 1, fgBuf);
-    setFrame(false);
-    clearTarget();
-    drawLayer(bgTex, [0, 0, 3, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0]);
-    drawLayer(fgTex, [0, 0, 3, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0]);
-    const p0 = readTopDownPixel(gl, W, H, 0, 0);
-    const p1 = readTopDownPixel(gl, W, H, 1, 0);
-    const p2 = readTopDownPixel(gl, W, H, 2, 0);
-    gl.deleteTexture(bgTex);
-    gl.deleteTexture(fgTex);
-    const ok0 = Math.abs(p0[0] - Math.round(0.2 * 255)) <= 1 && Math.abs(p0[2] - Math.round(0.8 * 255)) <= 1;
-    const ok1 = Math.abs(p1[0] - Math.round(0.55 * 255)) <= 1 && Math.abs(p1[2] - Math.round(0.45 * 255)) <= 1;
-    const ok2 = Math.abs(p2[0] - Math.round(0.9 * 255)) <= 1 && Math.abs(p2[2] - Math.round(0.1 * 255)) <= 1;
-    checks.foreground_alpha_occlusion = { ok: ok0 && ok1 && ok2, p0, p1, p2 };
+    const whiteHalfTex = renderer.makeGlFloatTexture(gl, 1, 1, new Float32Array([1.0, 1.0, 1.0, 0.5]));
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(whiteHalfTex, [0, 0, 8, 8, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0]);
+    const linPx = engine.readLinearPixelFloatTopDown(2, 2);
+    engine.presentLinearToSrgb();
+    const dispPx = engine.readDisplayPixelTopDown(2, 2);
+    gl.deleteTexture(whiteHalfTex);
+    const linearMidOk = Math.abs(linPx[0] - 0.5) <= 0.01 && Math.abs(linPx[1] - 0.5) <= 0.01 && Math.abs(linPx[2] - 0.5) <= 0.01;
+    const displaySrgbOk =
+      Math.abs(dispPx[0] - 188) <= 1 &&
+      Math.abs(dispPx[1] - 188) <= 1 &&
+      Math.abs(dispPx[2] - 188) <= 1 &&
+      dispPx[3] === 255;
+    const notPrematureSrgb = Math.abs(dispPx[0] - 127) >= 50;
+    checks.linear_blend_single_srgb = {
+      ok: linearMidOk && displaySrgbOk && notPrematureSrgb,
+      linear_fbo_format: engine.getLinearFboFormat(),
+      linear_fbo_rgba: linPx,
+      display_srgb_rgba: dispPx,
+      expected_srgb_rgb: 188,
+    };
   }
 
-  // 3. SWBP-010 & SWBP-013: Live GPU pixel-for-pixel Repeat vs StripChunks parity (negative phase!)
+  // 3. SWBP-007 & SWBP-008: Foreground alpha occlusion (alpha = 0, 0.5, 1.0) in linear FBO + single display pass
   {
-    const stripW = 384;
-    const chunkW = 64;
-    const stripTex = makeFloatTexture(gl, stripW, H, buildAsymmetricStripFloat(stripW, H));
-    const visLeft = -713.0; // negative position crossing multiple wraps!
-    const repeatPhase = ((visLeft % stripW) + stripW) % stripW;
-    setFrame(false);
-    clearTarget();
-    drawLayer(stripTex, [0, 0, W, H, repeatPhase / stripW, 0, W / stripW, 1, 0, 0, 0, 0, 0, H, H, 1]);
-    const imgRepeat = readFullTopDown(gl, W, H);
+    const bgTex = renderer.makeGlFloatTexture(gl, 1, 1, new Float32Array([0.2, 0.4, 0.8, 1.0]));
+    const fgBuf = new Float32Array(3 * 1 * 4);
+    fgBuf.set([0.9, 0.1, 0.1, 0.0], 0);
+    fgBuf.set([0.9, 0.1, 0.1, 0.5], 4);
+    fgBuf.set([0.9, 0.1, 0.1, 1.0], 8);
+    const fgTex = renderer.makeGlFloatTexture(gl, 3, 1, fgBuf);
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(bgTex, [0, 0, 3, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0]);
+    engine.drawLayerUbo(fgTex, [0, 0, 3, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0]);
+    const lin1 = engine.readLinearPixelFloatTopDown(1, 0);
+    engine.presentLinearToSrgb();
+    const p0 = engine.readDisplayPixelTopDown(0, 0);
+    const p1 = engine.readDisplayPixelTopDown(1, 0);
+    const p2 = engine.readDisplayPixelTopDown(2, 0);
+    gl.deleteTexture(bgTex);
+    gl.deleteTexture(fgTex);
+    const okLin = Math.abs(lin1[0] - 0.55) <= 0.01 && Math.abs(lin1[1] - 0.25) <= 0.01 && Math.abs(lin1[2] - 0.45) <= 0.01;
+    const ok0 =
+      Math.abs(p0[0] - renderer.linearToSrgbU8(0.2)) <= 1 &&
+      Math.abs(p0[2] - renderer.linearToSrgbU8(0.8)) <= 1;
+    const ok1 =
+      Math.abs(p1[0] - renderer.linearToSrgbU8(0.55)) <= 1 &&
+      Math.abs(p1[1] - renderer.linearToSrgbU8(0.25)) <= 1 &&
+      Math.abs(p1[2] - renderer.linearToSrgbU8(0.45)) <= 1;
+    const ok2 =
+      Math.abs(p2[0] - renderer.linearToSrgbU8(0.9)) <= 1 &&
+      Math.abs(p2[2] - renderer.linearToSrgbU8(0.1)) <= 1;
+    checks.foreground_alpha_occlusion = { ok: okLin && ok0 && ok1 && ok2, lin1, p0, p1, p2 };
+  }
 
-    clearTarget();
+  // 4. SWBP-010 & SWBP-013: Live GPU pixel-for-pixel Repeat vs StripChunks parity at negative phase -713.0
+  {
+    const chunkW = 64;
+    const stripTex = renderer.makeGlFloatTexture(gl, stripW, H, stripBuf);
+    const visLeft = -713.0;
+    const repeatPhase = ((visLeft % stripW) + stripW) % stripW;
+
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(stripTex, [0, 0, W, H, repeatPhase / stripW, 0, W / stripW, 1, 0, 0, 0, 0, 0, H, H, 1]);
+    engine.presentLinearToSrgb();
+    const imgRepeat = engine.readDisplayFullTopDown();
+
+    engine.beginLinearPass(0, 0, 0, 1);
     const firstChunk = Math.floor(visLeft / chunkW) - 2;
     const lastChunk = Math.floor((visLeft + W) / chunkW) + 2;
     const chunksPerStrip = stripW / chunkW;
     for (let k = firstChunk; k <= lastChunk; k += 1) {
       const slot = ((k % chunksPerStrip) + chunksPerStrip) % chunksPerStrip;
       const localX = k * chunkW - visLeft;
-      drawLayer(stripTex, [
+      engine.drawLayerUbo(stripTex, [
         localX,
         0,
         chunkW,
@@ -593,7 +419,8 @@ async function runLiveParallaxVerification(manifestUrl, candidateTreeHex) {
         0,
       ]);
     }
-    const imgChunks = readFullTopDown(gl, W, H);
+    engine.presentLinearToSrgb();
+    const imgChunks = engine.readDisplayFullTopDown();
     gl.deleteTexture(stripTex);
     let maxDiff = 0;
     for (let i = 0; i < imgRepeat.length; i += 1) {
@@ -607,16 +434,22 @@ async function runLiveParallaxVerification(manifestUrl, candidateTreeHex) {
     };
   }
 
-  // 4. SWBP-022..025: Zoom 1.75x growth vector & screen-center pivot stability on live GPU pixels
+  // 5. SWBP-022..025: Zoom 1.75x growth vector & screen-center pivot stability on persistent session
   {
-    const planZ1 = JSON.parse(bridge.parallax_plan_scene_json(treeHex, "160", "90", "1", 0.0, W, H, 3, 1));
-    const planZ175 = JSON.parse(bridge.parallax_plan_scene_json(treeHex, "160", "90", "1.75", 0.0, W, H, 4, 1));
-    const expected2dp = ["1.00", "1.06", "1.20", "1.45", "1.75", "2.09"];
-    const got2dp = planZ175.placements.map((p) => p.grow_2dp);
-    const pivotStable = planZ1.placements.every(
-      (p, idx) => Math.abs(p.pivot_x - planZ175.placements[idx].pivot_x) < 1e-9,
+    const planZ1 = JSON.parse(
+      bridge.parallax_session_commit(sessionId, treeHex, "160", "90", "1", 0.0, W, H, 1, 3, activeRendererGeneration),
     );
-    // Render centered marker at 1.0x vs 1.75x -> center pixel (160, 90) stays bright white
+    const planZ175 = JSON.parse(
+      bridge.parallax_session_commit(sessionId, treeHex, "160", "90", "1.75", 0.0, W, H, 1, 4, activeRendererGeneration),
+    );
+    const ids = ["sky", "far_mountains", "mid_hills", "near_forest", "gameplay", "fg_canopy"];
+    const expected2dp = ["1.00", "1.06", "1.20", "1.45", "1.75", "2.09"];
+    const got2dp = ids.map((id) => planZ175.placements.find((p) => p.layer_id === id).grow_2dp);
+    const pivotStable = ids.every((id) => {
+      const a = planZ1.placements.find((p) => p.layer_id === id);
+      const b = planZ175.placements.find((p) => p.layer_id === id);
+      return Math.abs(a.pivot_x - b.pivot_x) < 1e-9;
+    });
     const centerBuf = new Float32Array(W * H * 4);
     for (let y = 89; y <= 91; y += 1) {
       for (let x = 159; x <= 161; x += 1) {
@@ -627,14 +460,14 @@ async function runLiveParallaxVerification(manifestUrl, candidateTreeHex) {
         centerBuf[o + 3] = 1.0;
       }
     }
-    const centerTex = makeFloatTexture(gl, W, H, centerBuf);
-    const grow = 1.45; // scroll 0.60 at zoom 1.75
+    const centerTex = renderer.makeGlFloatTexture(gl, W, H, centerBuf);
+    const grow = 1.45;
     const uvScaleX = 1 / grow;
     const uvOffX = 0.5 - uvScaleX * 0.5;
-    setFrame(false);
-    clearTarget();
-    drawLayer(centerTex, [0, 0, W, H, uvOffX, uvOffX, uvScaleX, uvScaleX, 0, 0, 0, 0, 0, H, H, 0]);
-    const centerPx = readTopDownPixel(gl, W, H, 160, 90);
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(centerTex, [0, 0, W, H, uvOffX, uvOffX, uvScaleX, uvScaleX, 0, 0, 0, 0, 0, H, H, 0]);
+    engine.presentLinearToSrgb();
+    const centerPx = engine.readDisplayPixelTopDown(160, 90);
     gl.deleteTexture(centerTex);
     checks.zoom_growth_and_pivot = {
       ok: JSON.stringify(got2dp) === JSON.stringify(expected2dp) && pivotStable && centerPx[0] === 255 && centerPx[1] === 255,
@@ -644,46 +477,45 @@ async function runLiveParallaxVerification(manifestUrl, candidateTreeHex) {
     };
   }
 
-  // 5. SWBP-027..037: Live GPU Atmospheric Perspective Haze (zero, full, mountain top <= 1/255, ScreenRow, gameplay bypass, single sRGB)
+  // 6. SWBP-027..037 & P2D-R1-M05: Atmospheric Perspective Haze + Planner-Driven Atlas vs Unpacked Parity
   {
-    const srcR = 0.12;
-    const srcG = 0.25;
-    const srcB = 0.18;
-    const srcTex = makeFloatTexture(gl, 1, 40, (() => {
-      const b = new Float32Array(40 * 4);
-      for (let y = 0; y < 40; y += 1) {
-        b[y * 4] = srcR;
-        b[y * 4 + 1] = srcG;
-        b[y * 4 + 2] = srcB;
-        b[y * 4 + 3] = 1.0;
-      }
-      return b;
-    })());
+    const unpackedBuf = new Float32Array(40 * 4);
+    for (let y = 0; y < 40; y += 1) {
+      unpackedBuf[y * 4] = srcR;
+      unpackedBuf[y * 4 + 1] = srcG;
+      unpackedBuf[y * 4 + 2] = srcB;
+      unpackedBuf[y * 4 + 3] = 1.0;
+    }
+    const srcTex = renderer.makeGlFloatTexture(gl, 1, 40, unpackedBuf);
 
-    // 5a. Zero haze bit-exact identity (SWBP-033)
-    setFrame(false);
-    clearTarget();
-    drawLayer(srcTex, [0, 0, 10, 40, 0, 0, 1, 1, 0.0, 0.0, 1.0, 1, 10, 30, 40, 0]);
-    const zeroPx = readTopDownPixel(gl, W, H, 2, 10);
+    // 6a. Zero haze bit-exact linear identity
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(srcTex, [0, 0, 10, 40, 0, 0, 1, 1, 0.0, 0.0, 1.0, 1, 10, 30, 40, 0]);
+    const zeroLin = engine.readLinearPixelFloatTopDown(2, 10);
+    engine.presentLinearToSrgb();
+    const zeroDisp = engine.readDisplayPixelTopDown(2, 10);
     const zeroOk =
-      zeroPx[0] === Math.round(srcR * 255) &&
-      zeroPx[1] === Math.round(srcG * 255) &&
-      zeroPx[2] === Math.round(srcB * 255);
+      Math.abs(zeroLin[0] - srcR) <= 1 / 255 &&
+      Math.abs(zeroDisp[0] - renderer.linearToSrgbU8(srcR)) <= 1 &&
+      Math.abs(zeroDisp[1] - renderer.linearToSrgbU8(srcG)) <= 1 &&
+      Math.abs(zeroDisp[2] - renderer.linearToSrgbU8(srcB)) <= 1;
 
-    // 5b. Full haze exact sky RGB (SWBP-034)
-    clearTarget();
-    drawLayer(srcTex, [0, 0, 10, 40, 0, 0, 1, 1, 1.0, 0.0, 1.0, 1, 10, 30, 40, 0]);
-    const fullPx = readTopDownPixel(gl, W, H, 2, 10);
+    // 6b. Full haze exact sky RGB
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(srcTex, [0, 0, 10, 40, 0, 0, 1, 1, 1.0, 0.0, 1.0, 1, 10, 30, 40, 0]);
+    const fullLin = engine.readLinearPixelFloatTopDown(2, 10);
     const skyRow10 = [skyData[10 * 4], skyData[10 * 4 + 1], skyData[10 * 4 + 2]];
     const fullOk =
-      Math.abs(fullPx[0] - Math.round(skyRow10[0] * 255)) <= 1 &&
-      Math.abs(fullPx[1] - Math.round(skyRow10[1] * 255)) <= 1 &&
-      Math.abs(fullPx[2] - Math.round(skyRow10[2] * 255)) <= 1;
+      Math.abs(fullLin[0] - skyRow10[0]) <= 1 / 255 &&
+      Math.abs(fullLin[1] - skyRow10[1]) <= 1 / 255 &&
+      Math.abs(fullLin[2] - skyRow10[2]) <= 1 / 255;
 
-    // 5c. Mountain top row blend (SWBP-035: amount=0.80, mist=0.20, strength=1.0, art_top=10, art_bottom=30 -> k=0.805) vs MoonBit CPU oracle
-    clearTarget();
-    drawLayer(srcTex, [0, 0, 10, 40, 0, 0, 1, 1, 0.80, 0.20, 1.0, 1, 10, 30, 40, 0]);
-    const mtnPx = readTopDownPixel(gl, W, H, 2, 10);
+    // 6c. Mountain top row blend vs MoonBit CPU oracle (linear FBO + single post-composition sRGB display pass)
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(srcTex, [0, 0, 10, 40, 0, 0, 1, 1, 0.80, 0.20, 1.0, 1, 10, 30, 40, 0]);
+    const mtnLin = engine.readLinearPixelFloatTopDown(2, 10);
+    engine.presentLinearToSrgb();
+    const mtnSrgb = engine.readDisplayPixelTopDown(2, 10);
     const oracle = JSON.parse(
       bridge.parallax_eval_haze_json(
         srcR,
@@ -706,25 +538,56 @@ async function runLiveParallaxVerification(manifestUrl, candidateTreeHex) {
         false,
       ),
     );
-    const mtnErrR = Math.abs(mtnPx[0] / 255 - oracle.r);
-    const mtnErrG = Math.abs(mtnPx[1] / 255 - oracle.g);
-    const mtnErrB = Math.abs(mtnPx[2] / 255 - oracle.b);
-    const mtnOk = Math.max(mtnErrR, mtnErrG, mtnErrB) <= 1 / 255 + 1e-6;
+    const mtnMaxErr = Math.max(
+      Math.abs(mtnLin[0] - oracle.r),
+      Math.abs(mtnLin[1] - oracle.g),
+      Math.abs(mtnLin[2] - oracle.b),
+    );
+    const mtnOk = mtnMaxErr <= 1 / 255 + 1e-6;
+    const srgbOk =
+      Math.abs(mtnSrgb[0] - oracle.srgb_r) <= 1 &&
+      Math.abs(mtnSrgb[1] - oracle.srgb_g) <= 1 &&
+      Math.abs(mtnSrgb[2] - oracle.srgb_b) <= 1;
+    const doubleSrgbR = renderer.linearToSrgbU8(oracle.srgb_r / 255);
+    const notDoubleEncoded = Math.abs(mtnSrgb[0] - doubleSrgbR) >= 20;
 
-    // 5d. ScreenRow mode (SWBP-031) with atlas sub-rect (uv_off_y=0.25, uv_scale_y=0.25 in 160px atlas, local art_h=40, shifted to screen y=120..160):
-    // Local art_row at screen y=130 is 10 -> y_grad = (10.5 - 10) / 20 = 0.025 -> k = 0.805, while sky_row samples screen row 130 (NOT art row 10!)
-    const atlasBuf = new Float32Array(160 * 4);
-    for (let y = 40; y < 80; y += 1) {
-      atlasBuf[y * 4] = srcR;
-      atlasBuf[y * 4 + 1] = srcG;
-      atlasBuf[y * 4 + 2] = srcB;
-      atlasBuf[y * 4 + 3] = 1.0;
-    }
-    const atlasTex = makeFloatTexture(gl, 1, 160, atlasBuf);
-    clearTarget();
-    drawLayer(atlasTex, [0, 120, 10, 40, 0, 0.25, 1, 0.25, 0.80, 0.20, 1.0, 2, 10, 30, 40, 0]);
-    const scrPx = readTopDownPixel(gl, W, H, 2, 130);
+    // 6d. P2D-R1-M05: Planner-driven Atlas ScreenRow draw (`atlas_cloud` ubo_floats) vs unpacked 40px standalone reference!
+    const planAtlas = JSON.parse(
+      bridge.parallax_session_commit(sessionId, treeHex, "160", "90", "1", 1.0, W, H, 1, 5, activeRendererGeneration),
+    );
+    const atlasDraw = planAtlas.draws.find((d) => d.layer_id === "atlas_cloud");
+    const plannerAtlasUvOk =
+      Boolean(atlasDraw) &&
+      Math.abs(atlasDraw.uv_off_y - 0.25) < 1e-6 &&
+      Math.abs(atlasDraw.uv_scale_y - 0.25) < 1e-6 &&
+      atlasDraw.atlas_offset_y === 40 &&
+      atlasDraw.atlas_tex_height === 160 &&
+      Math.abs(atlasDraw.local_y - 120) < 1e-6 &&
+      Math.abs(atlasDraw.draw_h - 40) < 1e-6;
+
+    const atlasTex = renderer.makeGlFloatTexture(gl, 1, 160, atlasBuf);
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(atlasTex, atlasDraw.ubo_floats);
+    const packedLin = engine.readLinearPixelFloatTopDown(16, 130);
+    engine.presentLinearToSrgb();
+    const packedSrgb = engine.readDisplayPixelTopDown(16, 130);
     gl.deleteTexture(atlasTex);
+
+    // Unpacked reference: same draw_y=120, draw_h=40, ScreenRow mode=2, but uv_off_y=0, uv_scale_y=1 on 40px srcTex
+    const unpackedUbo = atlasDraw.ubo_floats.slice();
+    unpackedUbo[5] = 0.0;
+    unpackedUbo[7] = 1.0;
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(srcTex, unpackedUbo);
+    engine.presentLinearToSrgb();
+    const unpackedSrgb = engine.readDisplayPixelTopDown(16, 130);
+
+    const packedVsUnpackedMaxDiff = Math.max(
+      Math.abs(packedSrgb[0] - unpackedSrgb[0]),
+      Math.abs(packedSrgb[1] - unpackedSrgb[1]),
+      Math.abs(packedSrgb[2] - unpackedSrgb[2]),
+      Math.abs(packedSrgb[3] - unpackedSrgb[3]),
+    );
     const skyRow130 = [skyData[130 * 4], skyData[130 * 4 + 1], skyData[130 * 4 + 2]];
     const scrOracle = JSON.parse(
       bridge.parallax_eval_haze_json(
@@ -749,32 +612,23 @@ async function runLiveParallaxVerification(manifestUrl, candidateTreeHex) {
       ),
     );
     const scrOk =
-      Math.abs(scrPx[0] / 255 - scrOracle.r) <= 1 / 255 + 1e-6 &&
-      Math.abs(scrPx[1] / 255 - scrOracle.g) <= 1 / 255 + 1e-6 &&
-      Math.abs(scrPx[2] / 255 - scrOracle.b) <= 1 / 255 + 1e-6 &&
-      Math.abs(scrPx[0] - mtnPx[0]) > 35;
+      plannerAtlasUvOk &&
+      packedVsUnpackedMaxDiff <= 1 &&
+      Math.abs(packedLin[0] - scrOracle.r) <= 1 / 255 + 1e-6 &&
+      Math.abs(packedSrgb[0] - scrOracle.srgb_r) <= 1 &&
+      Math.abs(packedSrgb[1] - scrOracle.srgb_g) <= 1 &&
+      Math.abs(packedSrgb[2] - scrOracle.srgb_b) <= 1 &&
+      Math.abs(packedSrgb[0] - mtnSrgb[0]) > 35;
 
-    // 5e. Single sRGB encode (SWBP-037): enable encode_srgb=1 and compare to MoonBit sRGB oracle
-    setFrame(true);
-    clearTarget();
-    drawLayer(srcTex, [0, 0, 10, 40, 0, 0, 1, 1, 0.80, 0.20, 1.0, 1, 10, 30, 40, 0]);
-    const srgbPx = readTopDownPixel(gl, W, H, 2, 10);
-    const srgbOk =
-      Math.abs(srgbPx[0] - oracle.srgb_r) <= 1 &&
-      Math.abs(srgbPx[1] - oracle.srgb_g) <= 1 &&
-      Math.abs(srgbPx[2] - oracle.srgb_b) <= 1;
-    // Negative control: double-encoded sRGB would be far higher
-    const doubleSrgbR = linearToSrgbU8(oracle.srgb_r / 255);
-    const notDoubleEncoded = Math.abs(srgbPx[0] - doubleSrgbR) >= 20;
-
-    // 5f. Gameplay bypass (SWBP-036): mode=0 produces bit-exact output with haze off or on
-    setFrame(false);
-    clearTarget();
-    drawLayer(srcTex, [0, 0, 10, 40, 0, 0, 1, 1, 1.0, 1.0, 0.0, 0, 10, 30, 40, 0]);
-    const gpOff = readTopDownPixel(gl, W, H, 2, 10);
-    clearTarget();
-    drawLayer(srcTex, [0, 0, 10, 40, 0, 0, 1, 1, 1.0, 1.0, 1.0, 0, 10, 30, 40, 0]);
-    const gpOn = readTopDownPixel(gl, W, H, 2, 10);
+    // 6e. Gameplay bypass (mode=0)
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(srcTex, [0, 0, 10, 40, 0, 0, 1, 1, 1.0, 1.0, 0.0, 0, 10, 30, 40, 0]);
+    engine.presentLinearToSrgb();
+    const gpOff = engine.readDisplayPixelTopDown(2, 10);
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(srcTex, [0, 0, 10, 40, 0, 0, 1, 1, 1.0, 1.0, 1.0, 0, 10, 30, 40, 0]);
+    engine.presentLinearToSrgb();
+    const gpOn = engine.readDisplayPixelTopDown(2, 10);
     const gpBypassOk = JSON.stringify(gpOff) === JSON.stringify(gpOn);
 
     gl.deleteTexture(srcTex);
@@ -783,83 +637,279 @@ async function runLiveParallaxVerification(manifestUrl, candidateTreeHex) {
       zero_ok: zeroOk,
       full_ok: fullOk,
       mountain_top_ok: mtnOk,
-      mountain_max_err: Math.max(mtnErrR, mtnErrG, mtnErrB),
+      mountain_max_err: mtnMaxErr,
+      planner_atlas_uv_ok: plannerAtlasUvOk,
+      packed_vs_unpacked_max_diff_u8: packedVsUnpackedMaxDiff,
       screen_row_ok: scrOk,
       single_srgb_ok: srgbOk && notDoubleEncoded,
       gameplay_bypass_ok: gpBypassOk,
     };
   }
 
-  // 6. SWBP-045 & SWBP-046: Negative pixel control & MoonBit evidence gate refusals
+  // 7. SWBP-045 & SWBP-046: Negative pixel control (byte-bound sealed receipt gate runs in Phase C via __ADMIT_SEALED_RECEIPT__)
   {
-    const wrongTex = makeFloatTexture(gl, 1, 1, new Float32Array([0.0, 1.0, 0.0, 1.0]));
-    setFrame(false);
-    clearTarget();
-    drawLayer(wrongTex, [0, 0, 4, 4, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0]);
-    const wrongPx = readTopDownPixel(gl, W, H, 1, 1);
+    const wrongTex = renderer.makeGlFloatTexture(gl, 1, 1, new Float32Array([0.0, 1.0, 0.0, 1.0]));
+    engine.beginLinearPass(0, 0, 0, 1);
+    engine.drawLayerUbo(wrongTex, [0, 0, 4, 4, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0]);
+    engine.presentLinearToSrgb();
+    const wrongPx = engine.readDisplayPixelTopDown(1, 1);
     gl.deleteTexture(wrongTex);
     const wrongPixelDetected = !(wrongPx[0] === 255 && wrongPx[1] === 0);
 
-    const wrongTree = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
-    const admitLiveGl2 = JSON.parse(
-      bridge.parallax_admit_evidence_json(treeHex, treeHex, 3, 3, false, -1, false, true, false, false, "passed"),
+    // Quick inline smoke check of stale viewport snapshot refusal (`P2D-R1-M02`)
+    const snap2Ok = JSON.parse(
+      bridge.parallax_session_commit(sessionId, treeHex, "160", "90", "1", 1.0, W, H, 2, 6, activeRendererGeneration),
     );
-    const rejectStaleGen = JSON.parse(
-      bridge.parallax_admit_evidence_json(treeHex, treeHex, 3, 2, false, -1, false, true, false, false, "passed"),
-    );
-    const rejectMismatchedTree = JSON.parse(
-      bridge.parallax_admit_evidence_json(treeHex, wrongTree, 3, 3, false, -1, false, true, false, false, "passed"),
-    );
-    const rejectSwWebGpuHw = JSON.parse(
-      bridge.parallax_admit_evidence_json(treeHex, treeHex, 3, 3, true, 1, true, true, false, true, "passed"),
-    );
-    const rejectStaticLive = JSON.parse(
-      bridge.parallax_admit_evidence_json(treeHex, treeHex, 3, 3, false, -1, false, false, true, false, "passed"),
+    const staleVp = JSON.parse(
+      bridge.parallax_session_commit(sessionId, treeHex, "160", "90", "1", 1.0, W, H, 1, 7, activeRendererGeneration),
     );
     checks.evidence_and_negative_controls = {
       ok:
         wrongPixelDetected &&
-        admitLiveGl2.ok === true &&
-        rejectStaleGen.ok === false &&
-        rejectStaleGen.error === "STALE_RENDERER_GENERATION" &&
-        rejectMismatchedTree.ok === false &&
-        rejectSwWebGpuHw.ok === false &&
-        rejectStaticLive.ok === false,
+        snap2Ok.ok === true &&
+        staleVp.ok === false &&
+        staleVp.error === "STALE_VIEWPORT_SNAPSHOT",
       wrong_pixel_detected: wrongPixelDetected,
-      admit_webgl2: admitLiveGl2,
-      reject_stale_gen: rejectStaleGen,
-      reject_mismatched_tree: rejectMismatchedTree,
-      reject_sw_webgpu_hw: rejectSwWebGpuHw,
-      reject_static_live: rejectStaticLive,
+      stale_viewport_refused: staleVp,
     };
   }
 
-  const showcaseOk = renderShowcaseScene(bridge);
-  const allWebgl2Ok = Object.values(checks).every((c) => c.ok === true) && showcaseOk;
+  // Real end-to-end WebGPU WGSL pipeline probe (`P2D-R1-H02`)
+  const webgpuObs = await renderer.runRealWebGpuParallaxPipeline(bridge, plan1.draws);
+
+  const showcase = await renderShowcaseScene(bridge, renderer);
+  gl.deleteTexture(skyTex);
+  engine.destroy();
+
+  const allWebgl2Ok = Object.values(checks).every((c) => c.ok === true) && showcase.ok;
 
   const summary = {
     abi_sha256: abiSha,
-    deferred_chunk_path: parallaxEntry.path,
-    deferred_chunk_sha256: parallaxEntry.sha256,
+    renderer_generation: activeRendererGeneration,
+    session_id: sessionId,
+    fixture_asset_hashes: fixtureAssetHashes,
+    pixel_sha256: showcase.pixel_sha256,
+    deferred_chunk_path: bridgeEntry.path,
+    deferred_chunk_sha256: bridgeEntry.sha256,
+    deferred_renderer_path: rendererEntry.path,
+    deferred_renderer_sha256: rendererEntry.sha256,
     webgl2: {
       live: true,
+      linear_fbo_format: checks.linear_blend_single_srgb.linear_fbo_format,
       renderer: rendererStr,
       verdict: allWebgl2Ok ? "passed" : "failed",
       checks,
-      showcase_rendered: showcaseOk,
+      showcase_rendered: showcase.ok,
     },
     webgpu: webgpuObs,
   };
   if (statusEl) {
     statusEl.textContent = allWebgl2Ok
-      ? `PASS WebGL2 live (${rendererStr}); WebGPU=${webgpuObs.classification}`
+      ? `PASS WebGL2 live (${rendererStr}, ${summary.webgl2.linear_fbo_format} -> sRGB); WebGPU=${webgpuObs.classification}`
       : "FAIL WebGL2 parallax check";
   }
   window.__PARALLAX_RESULT__ = summary;
   return summary;
 }
 
+// Phase C (`P2D-R1-H03`): Runs the real MoonBit `parallax_session_admit_verified_receipt` gate on
+// the active persistent session against the exact serialized receipt bytes + all 7 negative controls.
+function runSealedReceiptGate(receiptPath, receiptBodyUtf8, receiptSha256, treeHex, obsGen) {
+  if (!activeBridge || activeSessionId <= 0) {
+    throw new Error("No active persistent parallax session for sealed receipt gate");
+  }
+  const wrongTree = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
+  const tamperedBody = receiptBodyUtf8.replace("{", "{ ");
+
+  const admitValid = JSON.parse(
+    activeBridge.parallax_session_admit_verified_receipt(
+      activeSessionId,
+      receiptPath,
+      receiptBodyUtf8,
+      receiptSha256,
+      treeHex,
+      obsGen,
+      false,
+      -1,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      "passed",
+      "passed",
+    ),
+  );
+  const rejectEmpty = JSON.parse(
+    activeBridge.parallax_session_admit_verified_receipt(
+      activeSessionId,
+      receiptPath,
+      "",
+      receiptSha256,
+      treeHex,
+      obsGen,
+      false,
+      -1,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      "passed",
+      "passed",
+    ),
+  );
+  const rejectTampered = JSON.parse(
+    activeBridge.parallax_session_admit_verified_receipt(
+      activeSessionId,
+      receiptPath,
+      tamperedBody,
+      receiptSha256,
+      treeHex,
+      obsGen,
+      false,
+      -1,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      "passed",
+      "passed",
+    ),
+  );
+  const rejectVerdictMismatch = JSON.parse(
+    activeBridge.parallax_session_admit_verified_receipt(
+      activeSessionId,
+      receiptPath,
+      receiptBodyUtf8,
+      receiptSha256,
+      treeHex,
+      obsGen,
+      false,
+      -1,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      "unknown",
+      "passed",
+    ),
+  );
+  const rejectStaleGen = JSON.parse(
+    activeBridge.parallax_session_admit_verified_receipt(
+      activeSessionId,
+      receiptPath,
+      receiptBodyUtf8,
+      receiptSha256,
+      treeHex,
+      obsGen - 1,
+      false,
+      -1,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      "passed",
+      "passed",
+    ),
+  );
+  const rejectMismatchedTree = JSON.parse(
+    activeBridge.parallax_session_admit_verified_receipt(
+      activeSessionId,
+      receiptPath,
+      receiptBodyUtf8,
+      receiptSha256,
+      wrongTree,
+      obsGen,
+      false,
+      -1,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      "passed",
+      "passed",
+    ),
+  );
+  const rejectSwWebGpuHw = JSON.parse(
+    activeBridge.parallax_session_admit_verified_receipt(
+      activeSessionId,
+      receiptPath,
+      receiptBodyUtf8,
+      receiptSha256,
+      treeHex,
+      obsGen,
+      true,
+      1,
+      true,
+      true,
+      false,
+      true,
+      false,
+      true,
+      "passed",
+      "passed",
+    ),
+  );
+  const rejectStaticLive = JSON.parse(
+    activeBridge.parallax_session_admit_verified_receipt(
+      activeSessionId,
+      receiptPath,
+      receiptBodyUtf8,
+      receiptSha256,
+      treeHex,
+      obsGen,
+      false,
+      -1,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      "passed",
+      "passed",
+    ),
+  );
+
+  const ok =
+    admitValid.ok === true &&
+    admitValid.classification === "webgl2_fallback" &&
+    admitValid.rehashed_sha256 === receiptSha256 &&
+    rejectEmpty.ok === false &&
+    rejectTampered.ok === false &&
+    rejectVerdictMismatch.ok === false &&
+    rejectStaleGen.ok === false &&
+    rejectStaleGen.error === "STALE_RENDERER_GENERATION" &&
+    rejectMismatchedTree.ok === false &&
+    rejectSwWebGpuHw.ok === false &&
+    rejectStaticLive.ok === false;
+
+  return {
+    ok,
+    admit_valid: admitValid,
+    reject_empty: rejectEmpty,
+    reject_tampered: rejectTampered,
+    reject_verdict_mismatch: rejectVerdictMismatch,
+    reject_stale_gen: rejectStaleGen,
+    reject_mismatched_tree: rejectMismatchedTree,
+    reject_sw_webgpu_hw: rejectSwWebGpuHw,
+    reject_static_live: rejectStaticLive,
+  };
+}
+
 window.__RUN_PARALLAX__ = runLiveParallaxVerification;
+window.__ADMIT_SEALED_RECEIPT__ = runSealedReceiptGate;
 if (activateBtn) {
   activateBtn.addEventListener("click", () => {
     void runLiveParallaxVerification("/parallax/manifest.app_fast.json");

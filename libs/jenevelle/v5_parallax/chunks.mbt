@@ -73,14 +73,14 @@ pub struct ChunkPoolState {
   mut initial_filled : Bool
   mut initial_indices : Array[Int]
   initial_slot_ids : Map[Int, Bool]
+  outbound_live_slot_ids : Map[Int, Bool]
   mut post_fill_slot_spawns : Int
   mut post_fill_slot_frees : Int
   mut post_fill_sprite_spawns : Int
   mut post_fill_sprite_frees : Int
   mut total_slot_allocations : Int
   mut total_sprite_allocations : Int
-  slot_free_counts : Map[Int, Int]
-  sprite_free_counts : Map[Int, Int]
+  mut double_free_violations : Int
   mut rolled_back_stagings : Int
   mut staging_fault_after : Int?
 }
@@ -105,14 +105,14 @@ pub fn ChunkPoolState::new(
     initial_filled: false,
     initial_indices: [],
     initial_slot_ids: Map([]),
+    outbound_live_slot_ids: Map([]),
     post_fill_slot_spawns: 0,
     post_fill_slot_frees: 0,
     post_fill_sprite_spawns: 0,
     post_fill_sprite_frees: 0,
     total_slot_allocations: 0,
     total_sprite_allocations: 0,
-    slot_free_counts: Map([]),
-    sprite_free_counts: Map([]),
+    double_free_violations: 0,
     rolled_back_stagings: 0,
     staging_fault_after: None,
   })
@@ -146,25 +146,35 @@ pub fn ChunkPoolState::live_sorted_indices(self : ChunkPoolState) -> Array[Int] 
 
 ///|
 pub fn ChunkPoolState::has_any_double_free(self : ChunkPoolState) -> Bool {
-  let mut bad = false
-  self.slot_free_counts.each((_, count) => if count != 1 { bad = true })
-  self.sprite_free_counts.each((_, count) => if count != 1 { bad = true })
-  bad
+  self.double_free_violations > 0
 }
 
 ///|
-/// Returns how many post-initial-fill slot allocations from earlier frames
-/// remain live right now (must be 0 after completing the return trace if
-/// every outbound allocation was freed).
+/// Total map entries retained across all bounded tables in `ChunkPoolState`
+/// (`P2D-R1-H05`: strictly bounded by `4 * max_capacity`, independent of travel).
+pub fn ChunkPoolState::retained_map_entries(self : ChunkPoolState) -> Int {
+  self.active_slots.length() +
+  self.active_sprites.length() +
+  self.initial_slot_ids.length() +
+  self.outbound_live_slot_ids.length()
+}
+
+///|
+/// Returns the live slot instance ID for `chunk_idx`, if present.
+pub fn ChunkPoolState::slot_id_for(
+  self : ChunkPoolState,
+  chunk_idx : Int,
+) -> Int? {
+  self.active_slots.get(chunk_idx)
+}
+
+///|
+/// Returns sorted active non-initial slot IDs still live in the pool.
 pub fn ChunkPoolState::live_non_initial_slot_ids(
   self : ChunkPoolState,
 ) -> Array[Int] {
   let out : Array[Int] = []
-  self.active_slots.each((_, sid) => {
-    if !self.initial_slot_ids.contains(sid) {
-      out.push(sid)
-    }
-  })
+  self.outbound_live_slot_ids.each((sid, _) => out.push(sid))
   out.sort()
   out
 }
@@ -333,27 +343,24 @@ pub fn reconcile_chunk_window(
   })
   exiting.sort()
 
-  // Commit phase: release exiting slots/sprites exactly once
+  // Commit phase: release exiting slots/sprites once, bounded O(max_capacity) memory
   let freed_slots : Array[Int] = []
   let freed_sprites : Array[Int] = []
   for old_idx in exiting {
     match pool.active_slots.get(old_idx) {
       Some(slot_id) => {
         pool.active_slots.remove(old_idx)
-        let prev_c = pool.slot_free_counts.get(slot_id).unwrap_or(0)
-        pool.slot_free_counts.set(slot_id, prev_c + 1)
+        pool.outbound_live_slot_ids.remove(slot_id)
         freed_slots.push(old_idx)
         if pool.initial_filled {
           pool.post_fill_slot_frees += 1
         }
       }
-      None => ()
+      None => pool.double_free_violations += 1
     }
     match pool.active_sprites.get(old_idx) {
-      Some(sprite_id) => {
+      Some(_) => {
         pool.active_sprites.remove(old_idx)
-        let prev_s = pool.sprite_free_counts.get(sprite_id).unwrap_or(0)
-        pool.sprite_free_counts.set(sprite_id, prev_s + 1)
         freed_sprites.push(old_idx)
         if pool.initial_filled {
           pool.post_fill_sprite_frees += 1
@@ -375,6 +382,7 @@ pub fn reconcile_chunk_window(
     pool.total_slot_allocations += 1
     if pool.initial_filled {
       pool.post_fill_slot_spawns += 1
+      pool.outbound_live_slot_ids.set(slot_id, true)
     } else {
       pool.initial_slot_ids.set(slot_id, true)
     }

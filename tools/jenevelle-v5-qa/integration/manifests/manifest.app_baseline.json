@@ -90,14 +90,26 @@
       ]
     },
     {
-      "path": "/assets/v5/deferred/parallax-2d-bridge.915c24248df4556cd705803ed94f03ac703e2c3a626a6dc0ae2f1cb23ec7cee5.mjs",
+      "path": "/assets/v5/deferred/parallax-2d-bridge.a22213834b9d8f3f0668cd19896dc3bf449cf98d1c544f14685c8c0c83502cd2.mjs",
       "source_file": "tools/jenevelle-v5-qa/integration/deferred/parallax-2d-bridge.mjs",
-      "sha256": "915c24248df4556cd705803ed94f03ac703e2c3a626a6dc0ae2f1cb23ec7cee5",
+      "sha256": "a22213834b9d8f3f0668cd19896dc3bf449cf98d1c544f14685c8c0c83502cd2",
       "feature_profile": "app_baseline",
       "kind": "parallax_2d",
-      "size_bytes": 394040,
+      "size_bytes": 435960,
       "dependencies": [
         "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs"
+      ]
+    },
+    {
+      "path": "/assets/v5/deferred/parallax-2d-renderer.cad3dfc42b8d0b9f29ae1f12320d3cd349cedb1af9fdcb2b99d9d484d1a875ac.mjs",
+      "source_file": "tools/jenevelle-v5-qa/integration/deferred/parallax-2d-renderer.mjs",
+      "sha256": "cad3dfc42b8d0b9f29ae1f12320d3cd349cedb1af9fdcb2b99d9d484d1a875ac",
+      "feature_profile": "app_baseline",
+      "kind": "parallax_renderer",
+      "size_bytes": 36448,
+      "dependencies": [
+        "/assets/v5/deferred/generation-host.eb3a47022d13ab3fd0a55c01b6851ff92877ebb367b5546058928c6a22aa619b.mjs",
+        "/assets/v5/deferred/parallax-2d-bridge.a22213834b9d8f3f0668cd19896dc3bf449cf98d1c544f14685c8c0c83502cd2.mjs"
       ]
     }
   ]

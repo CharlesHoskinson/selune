@@ -62,10 +62,41 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
     backend: "static_checkpoint",
     hardwareEvidenceClass: "unknown",
     canvasMounted: false,
+    parallaxActive: false,
+    parallaxBackend: null,
+    parallaxFrameCount: 0,
+    parallaxGeneration: 0,
+    parallaxAdmitted: [],
   };
 
   let activeRenderer = null;
+  let parallaxController = null;
+  let verifiedManifest = null;
+  let bootstrapPromise = null;
   let playBtn = null;
+  let parallaxBtn = null;
+  const loadedModules = Object.create(null);
+
+  const isFeatureGatedParallaxKind = (kind) => kind === "parallax_2d" || kind === "parallax_renderer";
+
+  const fetchAndVerifyDeferredEntry = async (entry) => {
+    if (!isSameOriginDeferredPath(entry.path)) {
+      throw new Error(`invalid_deferred_path:${entry.path}`);
+    }
+    const cResp = await fetch(entry.path, { cache: "no-store" });
+    if (!cResp.ok) throw new Error(`chunk_http_${cResp.status}`);
+    const cBuf = await cResp.arrayBuffer();
+    if (cBuf.byteLength !== entry.size_bytes) {
+      throw new Error(`chunk_size_mismatch:${entry.path}`);
+    }
+    const cSha = await sha256Hex(cBuf);
+    if (cSha !== entry.sha256) {
+      throw new Error(`chunk_digest_mismatch:${entry.path}`);
+    }
+    const mod = await import(entry.path);
+    loadedModules[entry.kind] = mod;
+    return { mod, sha256: cSha };
+  };
 
   const statusEl = document.getElementById("v5-status-text");
   const alertEl = document.getElementById("v5-alert-text");
@@ -119,6 +150,12 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
         if (activeRenderer) void activeRenderer.triggerRecovery("user_recovery_trigger");
       });
     }
+    parallaxBtn = document.getElementById("btn-parallax-2d");
+    if (parallaxBtn) {
+      parallaxBtn.addEventListener("click", () => {
+        void activateParallax2D();
+      });
+    }
     document.addEventListener("visibilitychange", () => {
       state.hidden = Boolean(document.hidden);
       if (state.hidden) {
@@ -159,25 +196,14 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
         throw new Error("manifest_schema_invalid");
       }
       state.manifestVerified = true;
+      verifiedManifest = manifest;
       recordMark("deferred_manifest_verified");
 
-      const loadedModules = Object.create(null);
       for (const entry of manifest.entries) {
-        if (!isSameOriginDeferredPath(entry.path)) {
-          throw new Error(`invalid_deferred_path:${entry.path}`);
+        if (isFeatureGatedParallaxKind(entry.kind)) {
+          continue;
         }
-        const cResp = await fetch(entry.path, { cache: "no-store" });
-        if (!cResp.ok) throw new Error(`chunk_http_${cResp.status}`);
-        const cBuf = await cResp.arrayBuffer();
-        if (cBuf.byteLength !== entry.size_bytes) {
-          throw new Error(`chunk_size_mismatch:${entry.path}`);
-        }
-        const cSha = await sha256Hex(cBuf);
-        if (cSha !== entry.sha256) {
-          throw new Error(`chunk_digest_mismatch:${entry.path}`);
-        }
-        const mod = await import(entry.path);
-        loadedModules[entry.kind] = mod;
+        const { sha256: cSha } = await fetchAndVerifyDeferredEntry(entry);
         state.admittedDeferred.push({ path: entry.path, kind: entry.kind, sha256: cSha });
       }
 
@@ -211,7 +237,51 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
     }
   };
 
+  const activateParallax2D = async (options = {}) => {
+    try {
+      if (!verifiedManifest) {
+        if (!bootstrapPromise) bootstrapPromise = runPostHydrationTrigger();
+        await bootstrapPromise;
+      }
+      if (!verifiedManifest || !state.manifestVerified) {
+        throw new Error(state.refusal || "manifest_unverified");
+      }
+      if (!parallaxController) {
+        recordMark("parallax_2d_activation_requested");
+        for (const kind of ["parallax_2d", "parallax_renderer"]) {
+          const entry = verifiedManifest.entries.find((e) => e.kind === kind);
+          if (!entry) throw new Error(`missing_deferred_entry:${kind}`);
+          if (!loadedModules[kind]) {
+            const { sha256: cSha } = await fetchAndVerifyDeferredEntry(entry);
+            state.parallaxAdmitted.push({ path: entry.path, kind: entry.kind, sha256: cSha });
+          }
+        }
+        parallaxController = await loadedModules.parallax_renderer.activateParallax2D({
+          state,
+          bridge: loadedModules.parallax_2d,
+          activeRenderer,
+          setStatus,
+          setAlert,
+          recordMark,
+          options,
+        });
+      }
+      if (parallaxBtn) parallaxBtn.setAttribute("aria-pressed", "true");
+      return parallaxController;
+    } catch (err) {
+      const msg = String(err?.message || err);
+      state.refusal = msg;
+      setAlert(`2D Parallax activation refused (${msg})`);
+      setStatus(`2D Parallax activation refused (${msg})`);
+      throw err;
+    }
+  };
+
   window.__jenevelleV5State = state;
+  window.__jenevelleV5Parallax = {
+    activate: activateParallax2D,
+    getController: () => parallaxController,
+  };
 
   const start = () => {
     requestAnimationFrame(() => {
@@ -220,7 +290,8 @@ export function boot(flavor, manifestRootSha256, useJsStringBuiltins) {
       recordMark("controls_hydrated");
       if (params.get("deferTrigger") !== "0") {
         setTimeout(() => {
-          void runPostHydrationTrigger();
+          bootstrapPromise = runPostHydrationTrigger();
+          void bootstrapPromise;
         }, 0);
       }
     });

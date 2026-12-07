@@ -22,7 +22,7 @@ case "$req" in
     ;;
   SWBP-040)
     receipt="$(run_chromium_parallax)"
-    node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (!r.strict_csp.ok) process.exit(1);' "${receipt}"
+    node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (!r.strict_csp.ok || !r.production_routes.ok) process.exit(1);' "${receipt}"
     printf 'verdict=passed requirement=%s capability=jenevelle-integration-and-proofs tier=L0\n' "$req"
     ;;
   SWBP-041)
@@ -32,7 +32,7 @@ case "$req" in
     ;;
   SWBP-042)
     receipt="$(run_chromium_parallax)"
-    node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (!r.deferred_activation.ok) process.exit(1);' "${receipt}"
+    node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (!r.deferred_activation.ok || !r.production_routes.ok) process.exit(1);' "${receipt}"
     printf 'verdict=passed requirement=%s capability=jenevelle-integration-and-proofs tier=L0\n' "$req"
     ;;
   SWBP-043)
@@ -67,7 +67,7 @@ case "$req" in
   SWBP-046)
     run_mbt_test_3targets v5_parallax "swbp039_045_046_"
     receipt="$(run_chromium_parallax)"
-    node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (!r.webgl2.checks.evidence_and_negative_controls.ok) process.exit(1);' "${receipt}"
+    node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (!r.webgl2.checks.evidence_and_negative_controls.ok || !r.sealed_receipt_gate.ok) process.exit(1);' "${receipt}"
     printf 'verdict=passed requirement=%s capability=jenevelle-integration-and-proofs tier=L0\n' "$req"
     ;;
   *)

@@ -1,6 +1,8 @@
 ///|
 /// Canonical dual-backend WGSL and GLSL ES 3.00 parallax shader emitter,
-/// 64-byte layer uniform packer, and v5 render ABI validator (`SWBP-037`, `SWBP-039`).
+/// dedicated post-composition single-encode sRGB display-transfer shaders,
+/// 64-byte layer uniform packer, and v5 render ABI validator
+/// (`SWBP-037`, `SWBP-039`, `P2D-R1-H06`).
 
 ///|
 fn push_u32_le(out : Array[Byte], v : UInt) -> Unit {
@@ -79,10 +81,10 @@ pub fn pack_parallax_layer_ubo(
 ///|
 fn wgsl_parallax_vertex_source() -> String {
   let src =
-    #|// Jenevelle v5 Parallax Vertex Shader (WGSL, v5 ABI)
+    #|// Jenevelle v5 Parallax Layer Vertex Shader (WGSL, linear working space, v5 ABI)
     #|struct ParallaxFrameUniforms {
     #|  viewport_inv : vec4<f32>, // (width, height, 1/width, 1/height)
-    #|  sky_meta : vec4<f32>,     // (sky_lut_height, origin_v_flip, encode_srgb, clip_z)
+    #|  sky_meta : vec4<f32>,     // (sky_lut_height, origin_v_flip, reserved_linear_only, clip_z)
     #|  reserved0 : vec4<f32>,
     #|  reserved1 : vec4<f32>,
     #|};
@@ -107,7 +109,6 @@ fn wgsl_parallax_vertex_source() -> String {
     #|  );
     #|  let c = corners[vid];
     #|  let px = u_layer.quad_rect_px.xy + c * u_layer.quad_rect_px.zw;
-    #|  // Single vertical-origin conversion: top-down pixel y -> NDC y in [-1, 1], WebGPU clip_z in [0, 1]
     #|  let ndc_x = (px.x * u_frame.viewport_inv.z) * 2.0 - 1.0;
     #|  let ndc_y = 1.0 - (px.y * u_frame.viewport_inv.w) * 2.0;
     #|  var out : VsOut;
@@ -120,9 +121,11 @@ fn wgsl_parallax_vertex_source() -> String {
 }
 
 ///|
+/// Strictly linear-space premultiplied output (`P2D-R1-H06`): NEVER applies
+/// sRGB transfer before source-over alpha composition.
 fn wgsl_parallax_fragment_source() -> String {
   let src =
-    #|// Jenevelle v5 Parallax Fragment Shader (WGSL, v5 ABI)
+    #|// Jenevelle v5 Parallax Layer Fragment Shader (WGSL, strictly linear premultiplied output)
     #|struct ParallaxFrameUniforms {
     #|  viewport_inv : vec4<f32>,
     #|  sky_meta : vec4<f32>,
@@ -141,11 +144,6 @@ fn wgsl_parallax_fragment_source() -> String {
     #|@group(2) @binding(1) var s_nearest : sampler;
     #|@group(2) @binding(2) var t_sky_lut : texture_2d<f32>;
     #|@group(2) @binding(3) var s_sky_nearest : sampler;
-    #|fn linear_to_srgb_ch(c : f32) -> f32 {
-    #|  let x = clamp(c, 0.0, 1.0);
-    #|  if (x <= 0.0031308) { return x * 12.92; }
-    #|  return 1.055 * pow(x, 1.0 / 2.4) - 0.055;
-    #|}
     #|@fragment
     #|fn fs_main(@location(0) local_uv : vec2<f32>, @location(1) screen_px : vec2<f32>) -> @location(0) vec4<f32> {
     #|  let flags = i32(u_layer.bounds_flags.w + 0.5);
@@ -178,10 +176,56 @@ fn wgsl_parallax_fragment_source() -> String {
     #|      }
     #|    }
     #|  }
-    #|  if (u_frame.sky_meta.z > 0.5) {
-    #|    rgb = vec3<f32>(linear_to_srgb_ch(rgb.r), linear_to_srgb_ch(rgb.g), linear_to_srgb_ch(rgb.b));
-    #|  }
     #|  return vec4<f32>(rgb * src.a, src.a);
+    #|}
+  src
+}
+
+///|
+/// Dedicated post-composition display transfer vertex shader (WGSL, `P2D-R1-H06`).
+fn wgsl_parallax_display_vertex_source() -> String {
+  let src =
+    #|// Jenevelle v5 Parallax Final Display-Transfer Vertex Shader (WGSL)
+    #|struct DispOut {
+    #|  @builtin(position) pos : vec4<f32>,
+    #|  @location(0) uv : vec2<f32>,
+    #|};
+    #|@vertex
+    #|fn vs_display(@builtin(vertex_index) vid : u32) -> DispOut {
+    #|  var corners = array<vec2<f32>, 6>(
+    #|    vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0),
+    #|    vec2<f32>(0.0, 1.0), vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0)
+    #|  );
+    #|  let c = corners[vid];
+    #|  var out : DispOut;
+    #|  out.pos = vec4<f32>(c.x * 2.0 - 1.0, 1.0 - c.y * 2.0, 0.0, 1.0);
+    #|  out.uv = c;
+    #|  return out;
+    #|}
+  src
+}
+
+///|
+/// Dedicated post-composition single-encode sRGB display fragment shader (WGSL, `SWBP-037`, `P2D-R1-H06`).
+fn wgsl_parallax_display_fragment_source() -> String {
+  let src =
+    #|// Jenevelle v5 Parallax Final Display-Transfer Fragment Shader (WGSL, single sRGB encode)
+    #|@group(0) @binding(0) var t_linear_scene : texture_2d<f32>;
+    #|@group(0) @binding(1) var s_linear_nearest : sampler;
+    #|fn linear_to_srgb_ch(c : f32) -> f32 {
+    #|  let x = clamp(c, 0.0, 1.0);
+    #|  if (x <= 0.0031308) { return x * 12.92; }
+    #|  return 1.055 * pow(x, 1.0 / 2.4) - 0.055;
+    #|}
+    #|@fragment
+    #|fn fs_display(@location(0) uv : vec2<f32>) -> @location(0) vec4<f32> {
+    #|  let lin = textureSampleLevel(t_linear_scene, s_linear_nearest, uv, 0.0);
+    #|  return vec4<f32>(
+    #|    linear_to_srgb_ch(lin.r),
+    #|    linear_to_srgb_ch(lin.g),
+    #|    linear_to_srgb_ch(lin.b),
+    #|    clamp(lin.a, 0.0, 1.0)
+    #|  );
     #|}
   src
 }
@@ -191,10 +235,10 @@ fn glsl_parallax_vertex_source() -> String {
   let src =
     #|#version 300 es
     #|precision highp float;
-    #|// Jenevelle v5 Parallax Vertex Shader (GLSL ES 3.00, v5 ABI)
+    #|// Jenevelle v5 Parallax Layer Vertex Shader (GLSL ES 3.00, linear working space, v5 ABI)
     #|layout(std140) uniform ParallaxFrameUniforms {
     #|  vec4 u_viewport_inv; // (width, height, 1/width, 1/height)
-    #|  vec4 u_sky_meta;     // (sky_lut_height, origin_v_flip, encode_srgb, clip_z)
+    #|  vec4 u_sky_meta;     // (sky_lut_height, origin_v_flip, reserved_linear_only, clip_z)
     #|  vec4 u_reserved0;
     #|  vec4 u_reserved1;
     #|};
@@ -213,7 +257,6 @@ fn glsl_parallax_vertex_source() -> String {
     #|  );
     #|  vec2 c = corners[gl_VertexID];
     #|  vec2 px = u_quad_rect_px.xy + c * u_quad_rect_px.zw;
-    #|  // Single vertical-origin conversion: top-down pixel y -> NDC y in [-1, 1], WebGL2 clip_z in [-1, 1]
     #|  float ndc_x = (px.x * u_viewport_inv.z) * 2.0 - 1.0;
     #|  float ndc_y = 1.0 - (px.y * u_viewport_inv.w) * 2.0;
     #|  gl_Position = vec4(ndc_x, ndc_y, u_sky_meta.w, 1.0);
@@ -224,11 +267,13 @@ fn glsl_parallax_vertex_source() -> String {
 }
 
 ///|
+/// Strictly linear-space premultiplied output (`P2D-R1-H06`): NEVER applies
+/// sRGB transfer before source-over alpha composition.
 fn glsl_parallax_fragment_source() -> String {
   let src =
     #|#version 300 es
     #|precision highp float;
-    #|// Jenevelle v5 Parallax Fragment Shader (GLSL ES 3.00, v5 ABI)
+    #|// Jenevelle v5 Parallax Layer Fragment Shader (GLSL ES 3.00, strictly linear premultiplied output)
     #|layout(std140) uniform ParallaxFrameUniforms {
     #|  vec4 u_viewport_inv;
     #|  vec4 u_sky_meta;
@@ -246,11 +291,6 @@ fn glsl_parallax_fragment_source() -> String {
     #|in vec2 v_local_uv;
     #|in vec2 v_screen_px;
     #|out vec4 fragColor;
-    #|float linear_to_srgb_ch(float c) {
-    #|  float x = clamp(c, 0.0, 1.0);
-    #|  if (x <= 0.0031308) { return x * 12.92; }
-    #|  return 1.055 * pow(x, 1.0 / 2.4) - 0.055;
-    #|}
     #|void main() {
     #|  int flags = int(u_bounds_flags.w + 0.5);
     #|  vec2 uv = u_uv_phase_scale.xy + v_local_uv * u_uv_phase_scale.zw;
@@ -282,17 +322,61 @@ fn glsl_parallax_fragment_source() -> String {
     #|      }
     #|    }
     #|  }
-    #|  if (u_sky_meta.z > 0.5) {
-    #|    rgb = vec3(linear_to_srgb_ch(rgb.r), linear_to_srgb_ch(rgb.g), linear_to_srgb_ch(rgb.b));
-    #|  }
     #|  fragColor = vec4(rgb * src.a, src.a);
     #|}
   src
 }
 
 ///|
-/// `SWBP-039`: Emits the canonical WGSL or GLSL ES 3.00 parallax shader program
-/// conforming to the v5 shader ABI and portable stage unit budget.
+/// Dedicated post-composition display transfer vertex shader (GLSL ES 3.00, `P2D-R1-H06`).
+fn glsl_parallax_display_vertex_source() -> String {
+  let src =
+    #|#version 300 es
+    #|precision highp float;
+    #|// Jenevelle v5 Parallax Final Display-Transfer Vertex Shader (GLSL ES 3.00)
+    #|out vec2 v_uv;
+    #|void main() {
+    #|  vec2 corners[6] = vec2[6](
+    #|    vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0),
+    #|    vec2(0.0, 1.0), vec2(1.0, 0.0), vec2(1.0, 1.0)
+    #|  );
+    #|  vec2 c = corners[gl_VertexID];
+    #|  gl_Position = vec4(c.x * 2.0 - 1.0, c.y * 2.0 - 1.0, 0.0, 1.0);
+    #|  v_uv = c;
+    #|}
+  src
+}
+
+///|
+/// Dedicated post-composition single-encode sRGB display fragment shader (GLSL ES 3.00, `SWBP-037`, `P2D-R1-H06`).
+fn glsl_parallax_display_fragment_source() -> String {
+  let src =
+    #|#version 300 es
+    #|precision highp float;
+    #|// Jenevelle v5 Parallax Final Display-Transfer Fragment Shader (GLSL ES 3.00, single sRGB encode)
+    #|uniform sampler2D u_linear_scene;
+    #|in vec2 v_uv;
+    #|out vec4 fragColor;
+    #|float linear_to_srgb_ch(float c) {
+    #|  float x = clamp(c, 0.0, 1.0);
+    #|  if (x <= 0.0031308) { return x * 12.92; }
+    #|  return 1.055 * pow(x, 1.0 / 2.4) - 0.055;
+    #|}
+    #|void main() {
+    #|  vec4 lin = texture(u_linear_scene, v_uv);
+    #|  fragColor = vec4(
+    #|    linear_to_srgb_ch(lin.r),
+    #|    linear_to_srgb_ch(lin.g),
+    #|    linear_to_srgb_ch(lin.b),
+    #|    clamp(lin.a, 0.0, 1.0)
+    #|  );
+    #|}
+  src
+}
+
+///|
+/// `SWBP-039`: Emits the canonical WGSL or GLSL ES 3.00 linear parallax layer
+/// shaders plus the single-encode post-composition display transfer shaders.
 pub fn emit_parallax_shader_program(
   backend : @v5_shader.BackendApi,
   limits : @v5_shader.ObservedStageLimits,
@@ -310,11 +394,21 @@ pub fn emit_parallax_shader_program(
         )
       }
   }
-  let (vs, fs) = match backend {
+  let (vs, fs, dvs, dfs) = match backend {
     @v5_shader.WebGpu =>
-      (wgsl_parallax_vertex_source(), wgsl_parallax_fragment_source())
+      (
+        wgsl_parallax_vertex_source(),
+        wgsl_parallax_fragment_source(),
+        wgsl_parallax_display_vertex_source(),
+        wgsl_parallax_display_fragment_source(),
+      )
     @v5_shader.WebGl2 =>
-      (glsl_parallax_vertex_source(), glsl_parallax_fragment_source())
+      (
+        glsl_parallax_vertex_source(),
+        glsl_parallax_fragment_source(),
+        glsl_parallax_display_vertex_source(),
+        glsl_parallax_display_fragment_source(),
+      )
   }
   let emitted : EmittedParallaxShaders = {
     backend,
@@ -330,6 +424,10 @@ pub fn emit_parallax_shader_program(
     fragment_source: fs,
     vertex_sha256: @v5_shader.sha256_string_hex(vs),
     fragment_sha256: @v5_shader.sha256_string_hex(fs),
+    display_vertex_source: dvs,
+    display_fragment_source: dfs,
+    display_vertex_sha256: @v5_shader.sha256_string_hex(dvs),
+    display_fragment_sha256: @v5_shader.sha256_string_hex(dfs),
   }
   match validate_parallax_shader_program(emitted) {
     Err(e) => Err(e)
@@ -338,9 +436,10 @@ pub fn emit_parallax_shader_program(
 }
 
 ///|
-/// `SWBP-039`: Audits an emitted parallax shader program for ABI digest match,
-/// byte sizes, logical binding parity, single vertical-origin flip, exact haze
-/// endpoints, and portable fragment unit bounds.
+/// `SWBP-039` / `P2D-R1-H06`: Audits an emitted parallax shader program for
+/// ABI digest match, byte sizes, binding parity, strictly linear layer output
+/// (no premature sRGB encode in the layer shader), dedicated post-composition
+/// single sRGB transfer, and portable fragment unit bounds.
 pub fn validate_parallax_shader_program(
   emitted : EmittedParallaxShaders,
 ) -> Result[Unit, ParallaxError] {
@@ -360,11 +459,19 @@ pub fn validate_parallax_shader_program(
     emitted.sampler_count > @v5_shader.FRAGMENT_MAX_SAMPLERS {
     return Err(ShaderAbiViolation("fragment texture/sampler budget exceeded"))
   }
+  // P2D-R1-H06 guard: layer shader MUST stay strictly linear (no sRGB transfer before alpha composition)
+  if emitted.fragment_source.contains("linear_to_srgb_ch") {
+    return Err(
+      ShaderAbiViolation(
+        "layer fragment shader must not encode sRGB before alpha composition",
+      ),
+    )
+  }
   match emitted.backend {
     @v5_shader.WebGpu => {
       if !emitted.vertex_source.contains("@group(1) @binding(0)") ||
         !emitted.fragment_source.contains("t_sky_lut") ||
-        !emitted.fragment_source.contains("linear_to_srgb_ch") {
+        !emitted.display_fragment_source.contains("linear_to_srgb_ch") {
         return Err(
           ShaderAbiViolation("WGSL parallax shader missing required ABI symbols"),
         )
@@ -374,7 +481,7 @@ pub fn validate_parallax_shader_program(
       if !emitted.vertex_source.contains("#version 300 es") ||
         !emitted.fragment_source.contains("#version 300 es") ||
         !emitted.fragment_source.contains("u_sky_lut_tex") ||
-        !emitted.fragment_source.contains("linear_to_srgb_ch") {
+        !emitted.display_fragment_source.contains("linear_to_srgb_ch") {
         return Err(
           ShaderAbiViolation(
             "GLSL ES 3.00 parallax shader missing required ABI symbols",
