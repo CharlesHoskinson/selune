@@ -49,7 +49,7 @@ const SHIPPED_BRIDGE_PATH = path.join(
   "tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs",
 );
 const EXPECTED_FROZEN_ENVELOPE_SHA256 =
-  "ad68f3e6ae103850118a9dc32889cd7f3b341dad17071ed38762a4dba38c1a42";
+  "f2e30660f927638163d3332b20445baf32c0e2093bd18403626442938a7cc942";
 const DEFAULT_SCRATCH_DIR =
   process.env.V5_LOOKDEV_SCRATCH || "/home/charl/.cache/ai-scratch/v5-r4a-n06/eval";
 
@@ -800,6 +800,9 @@ function runSwb5070(bridge, frozenDoc, procDoc) {
   }
   if (frozenDoc.frozen_before_candidate_comparison !== true) {
     throw new Error("frozen-envelope.json was not frozen before candidate comparison");
+  }
+  if (frozenDoc.reference_toolchains?.blender_cycles_use_light_tree !== false) {
+    throw new Error("frozen-envelope.json missing deterministic blender_cycles_use_light_tree=false flag");
   }
 
   // Verify SPEC-R2-M01 zero-unmapped-ROI invariant against calibration-procedure.json

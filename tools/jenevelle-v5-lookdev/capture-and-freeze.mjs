@@ -630,12 +630,9 @@ def render_pair(scene, fixture_id, engine_key, tag, seed):
     if engine_key == "cycles":
         scene.render.engine = "CYCLES"
         scene.cycles.device = "CPU"
-        if fixture_id == "chrome_sphere":
-            # Single-threaded Cycles on HDR world eliminates multi-thread MIS CDF float-order variance
-            scene.render.threads_mode = "FIXED"
-            scene.render.threads = 1
-        else:
-            scene.render.threads_mode = "AUTO"
+        scene.render.threads_mode = "AUTO"
+        # Disable Cycles Light Tree for 100% bit-exact CPU determinism on HDR world scenes
+        scene.cycles.use_light_tree = False
         scene.cycles.samples = 64 if fixture_id == "chrome_sphere" else 24
         scene.cycles.use_adaptive_sampling = False
         scene.cycles.use_denoising = False
@@ -1626,6 +1623,7 @@ async function main() {
       blender_version: "5.3.0",
       blender_build_hash: "02f0899d78e3",
       blender_binary_sha256: sha256File(BLENDER_BIN),
+      blender_cycles_use_light_tree: false,
       threejs_commit: "fd2bd09ef84abb6c80d825066d193812aed1e1e4",
       threejs_browser_runtime: browserRuntimeMeta,
     },

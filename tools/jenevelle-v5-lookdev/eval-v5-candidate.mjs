@@ -53,7 +53,7 @@ const YFOV_DEG = 38.0;
 const NEAR_M = 0.1;
 const FAR_M = 50.0;
 const EXPECTED_FROZEN_ENVELOPE_SHA256 =
-  "ad68f3e6ae103850118a9dc32889cd7f3b341dad17071ed38762a4dba38c1a42";
+  "f2e30660f927638163d3332b20445baf32c0e2093bd18403626442938a7cc942";
 const FROZEN_ENVELOPE_PATH = path.join(__dirname, "frozen-envelope.json");
 const CANDIDATE_GL_PATH = path.join(__dirname, "v5-candidate-gl.mjs");
 const DEFAULT_OUTPUT_EVAL_PATH = path.join(__dirname, "candidate-evaluation.json");
@@ -628,12 +628,9 @@ def render_b0(scene, fixture_id, engine_key, tag):
     if engine_key == "cycles":
         scene.render.engine = "CYCLES"
         scene.cycles.device = "CPU"
-        if fixture_id == "chrome_sphere":
-            # Single-threaded Cycles on HDR world eliminates multi-thread MIS CDF float-order variance
-            scene.render.threads_mode = "FIXED"
-            scene.render.threads = 1
-        else:
-            scene.render.threads_mode = "AUTO"
+        scene.render.threads_mode = "AUTO"
+        # Disable Cycles Light Tree for 100% bit-exact CPU determinism on HDR world scenes
+        scene.cycles.use_light_tree = False
         scene.cycles.samples = 64 if fixture_id == "chrome_sphere" else 24
         scene.cycles.use_adaptive_sampling = False
         scene.cycles.use_denoising = False
