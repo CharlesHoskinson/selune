@@ -4,8 +4,8 @@
   "wave": 2,
   "task_id": "N06-B",
   "owner_cell": "worker-06",
-  "git_head": "c6c0a31235ab4859d8ba29ed952a2cace3618696",
-  "git_tree": "7990f323c14200979792deff83e71719ef484a38",
+  "git_head": "6bfd34cbdd5344190fc0ca40ad5f4fcc8704e0db",
+  "git_tree": "8b4c56fd179e63b5d4c6e5a6140be4de67a8fad9",
   "working_tree_dirty": true,
   "candidate_contamination": false,
   "frozen_before_candidate_comparison": true,
@@ -35,7 +35,10 @@
     "blender_version": "5.3.0",
     "blender_build_hash": "02f0899d78e3",
     "blender_binary_sha256": "baaa36cb5d7a35092388e6d123739b0829012c252b0705bc2debec292e4ebffb",
+    "blender_cycles_threads": 1,
     "blender_cycles_use_light_tree": false,
+    "blender_cycles_b0_seed": 42,
+    "blender_procedural_meshes_deterministic": true,
     "threejs_commit": "fd2bd09ef84abb6c80d825066d193812aed1e1e4",
     "threejs_browser_runtime": {
       "client": "playwright-chromium",
@@ -109,10 +112,10 @@
             "png_bytes": 9240
           },
           "B0": {
-            "linear_sha256": "4c79eede59f52c68c8a59f290345d03f220051a40016889c55784540e32175b9",
-            "display_rgb8_sha256": "04f8ad3e1cd7fe54cec9082de5084680108c16eb7188657c2ade29207a7888bd",
-            "display_png_sha256": "84811fcd247183d17ebbfa0632097b5d3df69af6aebfce6d5d507e685b316117",
-            "png_bytes": 28223
+            "linear_sha256": "ba8f98a050cf8c8e5f8889caf09dff83addcb1c678273a886ee73728820f4200",
+            "display_rgb8_sha256": "9f2d77706cde36db85790f910f04999b23ca666a0ea9e882f6f57e3cfeffcc08",
+            "display_png_sha256": "e168a88749244489bedeb9f59b741f2890d15f75f18fb60ef1b80f6282b4a5ac",
+            "png_bytes": 28306
           },
           "B1": {
             "linear_sha256": "abe0546acaeb5218d2b8ad72bac15006728360f7aebfa8ad436d3cfcce2e7589",
@@ -159,16 +162,16 @@
             "png_bytes": 25119
           },
           "B0": {
-            "linear_sha256": "6ef5d3914e72357b9575503443234d3bf3877f0c1da10e98ae558b20bcd977e2",
-            "display_rgb8_sha256": "e3d161af9a1e1bc78adc38cf2bec41ece73007ecfe0126b2774c0a3a42d95430",
-            "display_png_sha256": "f458350d92e18e6eada3347b327b36b654e333052965dd73e4c7910f13cf5dfe",
-            "png_bytes": 59912
+            "linear_sha256": "896c03b090b4b3d8b3d2416c75c0d3d141c08197564aad061507b5054b2d064c",
+            "display_rgb8_sha256": "d4c04022901e46e81f7dc1fa00875aba7c44d9d758927c5bd576c8974f2f8167",
+            "display_png_sha256": "b1e982da3b8a20eb486d3b24cb96352b3ea2066666e65761109658672e0a9aa4",
+            "png_bytes": 59608
           },
           "B1": {
-            "linear_sha256": "f06783306a8d9fbc0eca0693e935819fe1bc06c13e8b117f005f1d933a6df2df",
-            "display_rgb8_sha256": "281b32e8cce367ee77f4ffeb0c6574c42b4526095f6e4af9d3c3553cdb9c4461",
-            "display_png_sha256": "691ab064ca153fdfcc022ebc4e040121f57eb7e131cca620a59f9066d5c6c6c3",
-            "png_bytes": 60063
+            "linear_sha256": "d2030f096e1859110539515173930629b7ba40cee73fd77667a7669a93aa732f",
+            "display_rgb8_sha256": "eed5f9e6212eb4497b8fbcd6b7e4d863111d26f9350a8f87e037687ca12cc156",
+            "display_png_sha256": "a48f09e4ffc88ca582ff03ce2f508621a61619c04c4b1a880c7a984abefe8a4b",
+            "png_bytes": 60062
           },
           "faults": {
             "exposure_plus_third_stop": {
@@ -219,16 +222,16 @@
             "png_bytes": 78198
           },
           "B0": {
-            "linear_sha256": "a0c5435afb602ae1f643f0427a9161d1922c2fb419964e3b47ba75aaa1323a68",
-            "display_rgb8_sha256": "2de86123c620041f5c364b616083dddaea1783864488c18f9c89218c88b13fc9",
-            "display_png_sha256": "3e9dbf7ecaf21c83c5effb6237808aa8d66ab8c9fa227a5384a4e77e37a19084",
-            "png_bytes": 162553
+            "linear_sha256": "f15217325dfbad158f1c28add630f7d1c79e552c4c2497283dd6ad971f9f9da3",
+            "display_rgb8_sha256": "4a9a4df9aed8d03e2f76c26dd2755eddd2b0097ebe6a3b17141cd26f952ddb7e",
+            "display_png_sha256": "f6d12640630f062a8f42039cf3a55775480c09ef02bfc7d3e9534a69ec343d3a",
+            "png_bytes": 162472
           },
           "B1": {
-            "linear_sha256": "a6c354acd031dd8644297dd8c57010ef026a547dd936ce066d9b3f29c8b82e77",
-            "display_rgb8_sha256": "0756e8a39e4d99d356e3687053dad858b32ddde2d19c8d13ecf30cabb77a6b8c",
-            "display_png_sha256": "6f3f04201df7e21fa5ea576bb0883f8d96032d105a1fd3162988bf117f788f99",
-            "png_bytes": 162831
+            "linear_sha256": "f99a2a3fcbeeee9f66f5b4fdda048717e7b647806c38c165ceee94cf33313fff",
+            "display_rgb8_sha256": "34cf42693c6b1a1cb8d235ebafdb81c6bc1fb48d5d568747c4908cdf1aef5cdb",
+            "display_png_sha256": "472d9a0bce3ad4ac04c085a38f061b2e29f66b9e470c6833f30c4f3c6d2be77d",
+            "png_bytes": 162839
           },
           "faults": {
             "chrome_env_yaw_plus_15deg": {
@@ -269,16 +272,16 @@
             "png_bytes": 92237
           },
           "B0": {
-            "linear_sha256": "bc8296565c16be483af1d55ad6067159d7b29e0412218735c5aae633a4299e73",
-            "display_rgb8_sha256": "ed7de17cdb791d9f3158dee99710808ed18217dd82abe6e3dedab416db8deb2e",
-            "display_png_sha256": "bddf87b269183dc33ff6ac935545f62ce2fdc81e665247be259fd483435d3895",
-            "png_bytes": 143803
+            "linear_sha256": "978de6262820158ad7d6f20143982d095556129421add86ad7eec22955d22603",
+            "display_rgb8_sha256": "3d9c83eba26b2774e48948a630542f33f271e5860816fc8f4e6186cedba283fa",
+            "display_png_sha256": "c13eba82aec3c5d1c74e9012fcab402fa3b18bbcea8b2d4f7e402b31dd31135d",
+            "png_bytes": 143459
           },
           "B1": {
-            "linear_sha256": "c0916d9a7403b2eaaadca22e613cb5e050cae679ebeec7bd9ba141e1416013f0",
-            "display_rgb8_sha256": "8a327fdcc4c58bf1ab61eca8d77cb916fe0ee5ea94535b9c531b3933256cb9a2",
-            "display_png_sha256": "c156406056ce6a93f3e8ece3df84f82d77352590e5db0f0ff0f39a712c1adc22",
-            "png_bytes": 143588
+            "linear_sha256": "641cc1ed03d87b80e9672d3902faf5c66d8219ae7aa848f1989730c23080363e",
+            "display_rgb8_sha256": "6d024e697229aa5f65f2e3813a501404fa004a531198ad0bf205ad0755fb2152",
+            "display_png_sha256": "000177681324c947151ebbeb63a09a8e98528ea3c26ac8c2512edc86e3abc1a3",
+            "png_bytes": 143574
           },
           "faults": {
             "material_ball_base_color_transfer_swap": {
@@ -319,10 +322,10 @@
             "png_bytes": 13197
           },
           "B0": {
-            "linear_sha256": "25c6f52f91422acd8d49cef3c20868ffd04dafa29534b1950ce539b38d6464e0",
-            "display_rgb8_sha256": "d5ff9f126a043055d0caa30c2bfc62368f7169e22f529e6181cf0d2b5af5cea9",
-            "display_png_sha256": "f1d800c471ce321e288622f471199e58e4828b13649d57543d2c3144197be241",
-            "png_bytes": 81705
+            "linear_sha256": "7936f6e2c0de9195dbf1922b1ffe3fbfe63836fd9a35f1fb92bd884c547f9a0b",
+            "display_rgb8_sha256": "4bbc7b271b7459889da842d36f019d2b25da698ff3d56399700103f000e1de1c",
+            "display_png_sha256": "14a7008dc41fa0083e2de6f4b09c1bb7e21a609a1ad1a3fe1dda29559543a888",
+            "png_bytes": 81720
           },
           "B1": {
             "linear_sha256": "788acfe5b87db0475a4f5f442397e6acfb95fd6c9a519007bf6b33b5d31428b3",
@@ -386,10 +389,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.003841673295326442,
-          "negative_n": 0.06695668273345406,
-          "threshold": 0.035399178014390256,
-          "separation_margin": 0.06311500943812762,
+          "positive_p": 0.003826927148721919,
+          "negative_n": 0.06695497200821554,
+          "threshold": 0.03539094957846873,
+          "separation_margin": 0.06312804485949362,
           "mapped_fault_ids": [
             "exposure_plus_third_stop"
           ],
@@ -398,14 +401,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0,
-            "B0/B1": 0.0005781484496394733,
-            "T0/B0": 0.003841673295326442,
+            "B0/B1": 0.000595363348372005,
+            "T0/B0": 0.003826927148721919,
             "T0/B1": 0.0038212226710427353,
-            "T1/B0": 0.003841673295326442,
+            "T1/B0": 0.003826927148721919,
             "T1/B1": 0.0038212226710427353
           },
-          "psnr_db_t0_b0": 30.309702680339704,
-          "ssim_luma_t0_b0": 0.9749600432510166
+          "psnr_db_t0_b0": 30.31896781583808,
+          "ssim_luma_t0_b0": 0.9750687985424275
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -418,10 +421,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "max_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.28346418706616605,
+          "positive_p": 0.31475701928138733,
           "negative_n": 0.48636436462402344,
-          "threshold": 0.38491427584509474,
-          "separation_margin": 0.2029001775578574,
+          "threshold": 0.4005606919527054,
+          "separation_margin": 0.1716073453426361,
           "mapped_fault_ids": [
             "exposure_plus_third_stop"
           ],
@@ -430,14 +433,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0,
-            "B0/B1": 0.09445202350616455,
-            "T0/B0": 0.28346418706616605,
+            "B0/B1": 0.09440219402313232,
+            "T0/B0": 0.31475701928138733,
             "T0/B1": 0.2834245609200151,
-            "T1/B0": 0.28346418706616605,
+            "T1/B0": 0.31475701928138733,
             "T1/B1": 0.2834245609200151
           },
-          "psnr_db_t0_b0": 30.309702680339704,
-          "ssim_luma_t0_b0": 0.9749600432510166
+          "psnr_db_t0_b0": 30.31896781583808,
+          "ssim_luma_t0_b0": 0.9750687985424275
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -450,10 +453,10 @@
           "domain": "post_tonemap_display_srgb_d65_lab",
           "metric": "ciede2000_d65_lab",
           "candidate_reference_target": "B0",
-          "positive_p": 0.6215472734324029,
+          "positive_p": 0.6227853367786267,
           "negative_n": 4.2836118339621345,
-          "threshold": 2.4525795536972685,
-          "separation_margin": 3.6620645605297315,
+          "threshold": 2.4531985853703806,
+          "separation_margin": 3.660826497183508,
           "mapped_fault_ids": [
             "exposure_plus_third_stop"
           ],
@@ -462,14 +465,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0,
-            "B0/B1": 0.11972484800096951,
-            "T0/B0": 0.6215472734324029,
+            "B0/B1": 0.12606598167681826,
+            "T0/B0": 0.6227853367786267,
             "T0/B1": 0.6163816864937558,
-            "T1/B0": 0.6215472734324029,
+            "T1/B0": 0.6227853367786267,
             "T1/B1": 0.6163816864937558
           },
-          "psnr_db_t0_b0": 30.309702680339704,
-          "ssim_luma_t0_b0": 0.9749600432510166
+          "psnr_db_t0_b0": 30.31896781583808,
+          "ssim_luma_t0_b0": 0.9750687985424275
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -482,10 +485,10 @@
           "domain": "post_tonemap_display_srgb_d65_lab",
           "metric": "ciede2000_d65_lab",
           "candidate_reference_target": "B0",
-          "positive_p": 0.8845960673987981,
+          "positive_p": 0.8835267268828763,
           "negative_n": 18.85889484271856,
-          "threshold": 9.87174545505868,
-          "separation_margin": 17.97429877531976,
+          "threshold": 9.871210784800718,
+          "separation_margin": 17.975368115835682,
           "mapped_fault_ids": [
             "double_srgb_transfer"
           ],
@@ -494,14 +497,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0,
-            "B0/B1": 0.1344021629158724,
-            "T0/B0": 0.8845960673987981,
+            "B0/B1": 0.13785453930789507,
+            "T0/B0": 0.8817787080645443,
             "T0/B1": 0.8835267268828763,
-            "T1/B0": 0.8845960673987981,
+            "T1/B0": 0.8817787080645443,
             "T1/B1": 0.8835267268828763
           },
-          "psnr_db_t0_b0": 29.58574751362772,
-          "ssim_luma_t0_b0": 0.9667773066666193
+          "psnr_db_t0_b0": 29.59913201882003,
+          "ssim_luma_t0_b0": 0.9669047029831808
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -514,10 +517,10 @@
           "domain": "post_tonemap_display_luminance",
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
-          "positive_p": 0.03322269333338068,
+          "positive_p": 0.033095297016819236,
           "negative_n": 0.23316185254308297,
-          "threshold": 0.13319227293823183,
-          "separation_margin": 0.1999391592097023,
+          "threshold": 0.1331285747799511,
+          "separation_margin": 0.20006655552626373,
           "mapped_fault_ids": [
             "double_srgb_transfer"
           ],
@@ -526,14 +529,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 1.1102230246251565e-16,
-            "B0/B1": 0.0017119374052121383,
-            "T0/B0": 0.03322269333338068,
+            "B0/B1": 0.0017424111051767,
+            "T0/B0": 0.033095297016819236,
             "T0/B1": 0.03304965549095096,
-            "T1/B0": 0.03322269333338068,
+            "T1/B0": 0.033095297016819236,
             "T1/B1": 0.03304965549095096
           },
-          "psnr_db_t0_b0": 29.58574751362772,
-          "ssim_luma_t0_b0": 0.9667773066666193
+          "psnr_db_t0_b0": 29.59913201882003,
+          "ssim_luma_t0_b0": 0.9669047029831808
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -546,10 +549,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.0037713594828546046,
-          "negative_n": 0.016734420748054982,
-          "threshold": 0.010252890115454794,
-          "separation_margin": 0.012963061265200377,
+          "positive_p": 0.0037697285134792326,
+          "negative_n": 0.01673394271671772,
+          "threshold": 0.010251835615098476,
+          "separation_margin": 0.012964214203238488,
           "mapped_fault_ids": [
             "exposure_plus_third_stop"
           ],
@@ -558,14 +561,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000002429074764251709,
-            "B0/B1": 0.000519878023058176,
-            "T0/B0": 0.0037713594828546046,
-            "T0/B1": 0.0037694205357432366,
-            "T1/B0": 0.003768933023661375,
-            "T1/B1": 0.003766994076550007
+            "B0/B1": 0.0005099506348371505,
+            "T0/B0": 0.0037689425044059753,
+            "T0/B1": 0.0037697285134792326,
+            "T1/B0": 0.0037665160452127456,
+            "T1/B1": 0.003767302054286003
           },
-          "psnr_db_t0_b0": 40.26497011981274,
-          "ssim_luma_t0_b0": 0.9612252616687849
+          "psnr_db_t0_b0": 40.2517689110882,
+          "ssim_luma_t0_b0": 0.9612992558745057
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -578,10 +581,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "max_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.007649363949894905,
-          "negative_n": 0.03348653018474579,
-          "threshold": 0.020567947067320347,
-          "separation_margin": 0.025837166234850883,
+          "positive_p": 0.007416096515953541,
+          "negative_n": 0.0335087776184082,
+          "threshold": 0.020462437067180872,
+          "separation_margin": 0.026092681102454662,
           "mapped_fault_ids": [
             "exposure_plus_third_stop"
           ],
@@ -590,14 +593,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000039793550968170166,
-            "B0/B1": 0.00269390270113945,
-            "T0/B0": 0.007649359293282032,
-            "T0/B1": 0.007315833121538162,
-            "T1/B0": 0.007649363949894905,
-            "T1/B1": 0.0073146820068359375
+            "B0/B1": 0.0026186807081103325,
+            "T0/B0": 0.007416096515953541,
+            "T0/B1": 0.007315816357731819,
+            "T1/B0": 0.007416091859340668,
+            "T1/B1": 0.007314665243029594
           },
-          "psnr_db_t0_b0": 40.26497011981274,
-          "ssim_luma_t0_b0": 0.9612252616687849
+          "psnr_db_t0_b0": 40.2517689110882,
+          "ssim_luma_t0_b0": 0.9612992558745057
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -610,10 +613,10 @@
           "domain": "post_tonemap_display_srgb_d65_lab",
           "metric": "ciede2000_d65_lab",
           "candidate_reference_target": "B0",
-          "positive_p": 0.5730590889684153,
-          "negative_n": 16.77040004851609,
-          "threshold": 8.671729568742252,
-          "separation_margin": 16.197340959547677,
+          "positive_p": 0.5730893203709425,
+          "negative_n": 16.771080830341084,
+          "threshold": 8.672085075356014,
+          "separation_margin": 16.19799150997014,
           "mapped_fault_ids": [
             "double_srgb_transfer"
           ],
@@ -622,14 +625,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0003342572131242734,
-            "B0/B1": 0.08108869752088883,
-            "T0/B0": 0.5722898771511908,
-            "T0/B1": 0.5730590889684153,
-            "T1/B0": 0.5719556298722756,
-            "T1/B1": 0.5727248431178581
+            "B0/B1": 0.07943365571529494,
+            "T0/B0": 0.5730098238989728,
+            "T0/B1": 0.5730893203709425,
+            "T1/B0": 0.5726755774906769,
+            "T1/B1": 0.5727550745203853
           },
-          "psnr_db_t0_b0": 39.684665335791976,
-          "ssim_luma_t0_b0": 0.9072039888999848
+          "psnr_db_t0_b0": 39.675281242635805,
+          "ssim_luma_t0_b0": 0.9075285585285859
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -642,10 +645,10 @@
           "domain": "post_tonemap_display_luminance",
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
-          "positive_p": 0.09279601110001523,
-          "negative_n": 0.6235551493525223,
-          "threshold": 0.3581755802262688,
-          "separation_margin": 0.5307591382525071,
+          "positive_p": 0.09260855299579829,
+          "negative_n": 0.6234660852558974,
+          "threshold": 0.35803731912584785,
+          "separation_margin": 0.5308575322600991,
           "mapped_fault_ids": [
             "double_srgb_transfer"
           ],
@@ -654,14 +657,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.00001792534821687397,
-            "B0/B1": 0.005493585732876949,
-            "T0/B0": 0.09279601110001523,
-            "T0/B1": 0.09260877791626543,
-            "T1/B0": 0.0927879163708375,
-            "T1/B1": 0.09259686623759522
+            "B0/B1": 0.0053550926,
+            "T0/B0": 0.09247144147141406,
+            "T0/B1": 0.09260855299579829,
+            "T1/B0": 0.0924594586903964,
+            "T1/B1": 0.09259664131712786
           },
-          "psnr_db_t0_b0": 39.684665335791976,
-          "ssim_luma_t0_b0": 0.9072039888999848
+          "psnr_db_t0_b0": 39.675281242635805,
+          "ssim_luma_t0_b0": 0.9075285585285859
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -674,10 +677,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.0067516350576644225,
-          "negative_n": 0.019199561940878136,
-          "threshold": 0.012975598499271278,
-          "separation_margin": 0.012447926883213714,
+          "positive_p": 0.006724179973370006,
+          "negative_n": 0.01920877418434001,
+          "threshold": 0.012966477078855008,
+          "separation_margin": 0.012484594210970004,
           "mapped_fault_ids": [
             "shadow_displacement_plus_2u"
           ],
@@ -686,14 +689,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 2.945107457144235e-7,
-            "B0/B1": 0.0010216344645611508,
-            "T0/B0": 0.0067516350576644225,
+            "B0/B1": 0.0010158944417348022,
+            "T0/B0": 0.006724179973370006,
             "T0/B1": 0.00671741705222755,
-            "T1/B0": 0.006751528313129687,
+            "T1/B0": 0.006724074194651274,
             "T1/B1": 0.00671730965231767
           },
-          "psnr_db_t0_b0": 27.47461996288616,
-          "ssim_luma_t0_b0": 0.8894203445291945
+          "psnr_db_t0_b0": 27.459354265033138,
+          "ssim_luma_t0_b0": 0.8896766197837259
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -718,14 +721,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000019729137420654297,
-            "B0/B1": 0.03468281030654907,
+            "B0/B1": 0.03468279540538788,
             "T0/B0": 0.17932168021798134,
             "T0/B1": 0.18037168122828007,
             "T1/B0": 0.179308969527483,
             "T1/B1": 0.18035897053778172
           },
-          "psnr_db_t0_b0": 27.47461996288616,
-          "ssim_luma_t0_b0": 0.8894203445291945
+          "psnr_db_t0_b0": 27.459354265033138,
+          "ssim_luma_t0_b0": 0.8896766197837259
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -738,10 +741,10 @@
           "domain": "post_tonemap_display_luminance",
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
-          "positive_p": 0.1105796554708055,
-          "negative_n": 0.206790348629594,
-          "threshold": 0.15868500205019975,
-          "separation_margin": 0.0962106931587885,
+          "positive_p": 0.11032338021627408,
+          "negative_n": 0.20654534497858845,
+          "threshold": 0.15843436259743127,
+          "separation_margin": 0.09622196476231437,
           "mapped_fault_ids": [
             "shadow_displacement_plus_2u"
           ],
@@ -750,14 +753,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0,
-            "B0/B1": 0.01588892474859538,
-            "T0/B0": 0.1105796554708055,
+            "B0/B1": 0.01577754988163793,
+            "T0/B0": 0.11032338021627408,
             "T0/B1": 0.11031700745619422,
-            "T1/B0": 0.1105796554708055,
+            "T1/B0": 0.11032338021627408,
             "T1/B1": 0.11031700745619422
           },
-          "psnr_db_t0_b0": 27.47461996288616,
-          "ssim_luma_t0_b0": 0.8894203445291945
+          "psnr_db_t0_b0": 27.459354265033138,
+          "ssim_luma_t0_b0": 0.8896766197837259
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -770,10 +773,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.15619424078276814,
-          "negative_n": 6.184609261740519,
-          "threshold": 3.1704017512616436,
-          "separation_margin": 6.028415020957751,
+          "positive_p": 0.15616746892378533,
+          "negative_n": 6.185306837112126,
+          "threshold": 3.1707371530179556,
+          "separation_margin": 6.029139368188341,
           "mapped_fault_ids": [
             "chrome_env_yaw_plus_15deg"
           ],
@@ -782,14 +785,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.00013640300221759205,
-            "B0/B1": 0.11625471920562155,
-            "T0/B0": 0.15619424078276814,
-            "T0/B1": 0.15397319840102544,
-            "T1/B0": 0.15618367135544833,
-            "T1/B1": 0.15396382031142317
+            "B0/B1": 0.11562289709699333,
+            "T0/B0": 0.15616746892378533,
+            "T0/B1": 0.15397408851506666,
+            "T1/B0": 0.15615905451880707,
+            "T1/B1": 0.1539647089313691
           },
-          "psnr_db_t0_b0": 53.52992445447032,
-          "ssim_luma_t0_b0": 0.9980330406318112
+          "psnr_db_t0_b0": 53.55897436090439,
+          "ssim_luma_t0_b0": 0.9980690064495383
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -802,10 +805,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "max_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 1.0711280592441341,
-          "negative_n": 20.458490378614428,
-          "threshold": 10.764809218929281,
-          "separation_margin": 19.387362319370293,
+          "positive_p": 1.071089134871941,
+          "negative_n": 20.40052812315588,
+          "threshold": 10.73580862901391,
+          "separation_margin": 19.32943898828394,
           "mapped_fault_ids": [
             "chrome_env_yaw_plus_15deg"
           ],
@@ -814,14 +817,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0005156906603073255,
-            "B0/B1": 0.7364394358578314,
-            "T0/B0": 0.9835299985561486,
-            "T0/B1": 1.0711280592441341,
-            "T1/B0": 0.9833023915271984,
-            "T1/B1": 1.0711159662960088
+            "B0/B1": 0.7065196794765829,
+            "T0/B0": 0.9524977748984261,
+            "T0/B1": 1.071089134871941,
+            "T1/B0": 0.9526003455177047,
+            "T1/B1": 1.0710770419258948
           },
-          "psnr_db_t0_b0": 53.52992445447032,
-          "ssim_luma_t0_b0": 0.9980330406318112
+          "psnr_db_t0_b0": 53.55897436090439,
+          "ssim_luma_t0_b0": 0.9980690064495383
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -834,10 +837,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "hdr_peak_location_err_px",
           "candidate_reference_target": "B0",
-          "positive_p": 0.18570182141503325,
-          "negative_n": 13.555561384763518,
-          "threshold": 6.870631603089276,
-          "separation_margin": 13.369859563348484,
+          "positive_p": 0.13781911997488114,
+          "negative_n": 13.553197458655504,
+          "threshold": 6.845508289315193,
+          "separation_margin": 13.415378338680622,
           "mapped_fault_ids": [
             "chrome_env_yaw_plus_15deg"
           ],
@@ -846,14 +849,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000011294664773923457,
-            "B0/B1": 0.18570182141503325,
-            "T0/B0": 0.08189339865376072,
-            "T0/B1": 0.13781818487559155,
-            "T1/B0": 0.08190344456348857,
-            "T1/B1": 0.13781903137193177
+            "B0/B1": 0.13763218433877178,
+            "T0/B0": 0.004143299480517799,
+            "T0/B1": 0.13781827355904624,
+            "T1/B0": 0.0041545928750307244,
+            "T1/B1": 0.13781911997488114
           },
-          "psnr_db_t0_b0": 53.52992445447032,
-          "ssim_luma_t0_b0": 0.9980330406318112
+          "psnr_db_t0_b0": 53.55897436090439,
+          "ssim_luma_t0_b0": 0.9980690064495383
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -866,10 +869,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "roi_energy_rel_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.009653551912651968,
-          "negative_n": 1.1864899220759615,
-          "threshold": 0.5980717369943067,
-          "separation_margin": 1.1768363701633096,
+          "positive_p": 0.010026080991447962,
+          "negative_n": 1.1866228431893806,
+          "threshold": 0.5983244620904142,
+          "separation_margin": 1.1765967621979327,
           "mapped_fault_ids": [
             "chrome_env_yaw_plus_15deg"
           ],
@@ -878,14 +881,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000002101271571954909,
-            "B0/B1": 0.00006053057570963259,
-            "T0/B0": 0.009592440700984244,
-            "T0/B1": 0.009653551912651968,
-            "T1/B0": 0.009590319277547025,
-            "T1/B1": 0.009651430360803766
+            "B0/B1": 0.00036856982752035147,
+            "T0/B0": 0.010026080991447962,
+            "T0/B1": 0.009653815852985888,
+            "T1/B0": 0.010023958656816644,
+            "T1/B1": 0.009651694300583078
           },
-          "psnr_db_t0_b0": 53.52992445447032,
-          "ssim_luma_t0_b0": 0.9980330406318112
+          "psnr_db_t0_b0": 53.55897436090439,
+          "ssim_luma_t0_b0": 0.9980690064495383
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -916,8 +919,8 @@
             "T1/B0": 0.0018850158105273142,
             "T1/B1": 0.0009429516475103959
           },
-          "psnr_db_t0_b0": 27.12840257036712,
-          "ssim_luma_t0_b0": 0.9492878039149933
+          "psnr_db_t0_b0": 27.115334234402084,
+          "ssim_luma_t0_b0": 0.9492307091554171
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -930,10 +933,10 @@
           "domain": "post_tonemap_display_luminance",
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
-          "positive_p": 0.05330132440464952,
-          "negative_n": 0.06720893157345742,
-          "threshold": 0.06025512798905347,
-          "separation_margin": 0.0139076071688079,
+          "positive_p": 0.05364276982930749,
+          "negative_n": 0.06721185393442453,
+          "threshold": 0.06042731188186601,
+          "separation_margin": 0.013569084105117035,
           "mapped_fault_ids": [
             "chrome_specular_mip_bias_plus_1"
           ],
@@ -942,14 +945,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0000072159793711445985,
-            "B0/B1": 0.05330132440464952,
-            "T0/B0": 0.050712196085006656,
-            "T0/B1": 0.05033207856871569,
-            "T1/B0": 0.05071475309400009,
-            "T1/B1": 0.050331313751599494
+            "B0/B1": 0.05364276982930749,
+            "T0/B0": 0.050769290844582926,
+            "T0/B1": 0.050333836316953096,
+            "T1/B0": 0.050762343575983415,
+            "T1/B1": 0.050333077502836
           },
-          "psnr_db_t0_b0": 27.12840257036712,
-          "ssim_luma_t0_b0": 0.9492878039149933
+          "psnr_db_t0_b0": 27.115334234402084,
+          "ssim_luma_t0_b0": 0.9492307091554171
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -962,10 +965,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.0021916813742420636,
-          "negative_n": 0.1451106603332489,
-          "threshold": 0.07365117085374548,
-          "separation_margin": 0.14291897895900685,
+          "positive_p": 0.002195680566553722,
+          "negative_n": 0.145110703870197,
+          "threshold": 0.07365319221837537,
+          "separation_margin": 0.14291502330364328,
           "mapped_fault_ids": [
             "material_ball_base_color_transfer_swap"
           ],
@@ -974,14 +977,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000005942318015006752,
-            "B0/B1": 0.0007853348530714612,
-            "T0/B0": 0.0021916437004172477,
-            "T0/B1": 0.0021916813742420636,
-            "T1/B0": 0.0021905899771227618,
-            "T1/B1": 0.0021906108264573526
+            "B0/B1": 0.0007896794570431433,
+            "T0/B0": 0.002195680566553722,
+            "T0/B1": 0.0021916559378566125,
+            "T1/B0": 0.0021947075168929167,
+            "T1/B1": 0.002190585460568939
           },
-          "psnr_db_t0_b0": 30.016859146797987,
-          "ssim_luma_t0_b0": 0.9754239308762316
+          "psnr_db_t0_b0": 30.015581162747566,
+          "ssim_luma_t0_b0": 0.9754047045532488
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -994,10 +997,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "max_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.04984036320189666,
-          "negative_n": 0.24645108233235366,
-          "threshold": 0.14814572276712515,
-          "separation_margin": 0.196610719130457,
+          "positive_p": 0.05173968379140669,
+          "negative_n": 0.24760493155889762,
+          "threshold": 0.14967230767515216,
+          "separation_margin": 0.19586524776749092,
           "mapped_fault_ids": [
             "material_ball_base_color_transfer_swap"
           ],
@@ -1006,14 +1009,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.04813961029909583,
-            "B0/B1": 0.0148458915036168,
-            "T0/B0": 0.047788006969202754,
-            "T0/B1": 0.04573680188543752,
-            "T1/B0": 0.04984036320189666,
-            "T1/B1": 0.04983975433862097
+            "B0/B1": 0.018411623630785086,
+            "T0/B0": 0.05173968379140669,
+            "T0/B1": 0.04573640386784291,
+            "T1/B0": 0.05173968379140669,
+            "T1/B1": 0.049840987086045216
           },
-          "psnr_db_t0_b0": 30.016859146797987,
-          "ssim_luma_t0_b0": 0.9754239308762316
+          "psnr_db_t0_b0": 30.015581162747566,
+          "ssim_luma_t0_b0": 0.9754047045532488
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1026,10 +1029,10 @@
           "domain": "post_tonemap_display_srgb_d65_lab",
           "metric": "ciede2000_d65_lab",
           "candidate_reference_target": "B0",
-          "positive_p": 1.4977972806939477,
-          "negative_n": 18.653093300949124,
-          "threshold": 10.075445290821536,
-          "separation_margin": 17.155296020255175,
+          "positive_p": 1.497422940399734,
+          "negative_n": 18.653504001782906,
+          "threshold": 10.07546347109132,
+          "separation_margin": 17.156081061383173,
           "mapped_fault_ids": [
             "material_ball_base_color_transfer_swap"
           ],
@@ -1038,14 +1041,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0020148240290690385,
-            "B0/B1": 0.21454526335513852,
-            "T0/B0": 1.4976451270243292,
-            "T0/B1": 1.4968122043455063,
-            "T1/B0": 1.4977972806939477,
-            "T1/B1": 1.4969720708044019
+            "B0/B1": 0.21568941355389734,
+            "T0/B0": 1.4972231881725893,
+            "T0/B1": 1.4968254252662085,
+            "T1/B0": 1.497422940399734,
+            "T1/B1": 1.496985291725104
           },
-          "psnr_db_t0_b0": 30.016859146797987,
-          "ssim_luma_t0_b0": 0.9754239308762316
+          "psnr_db_t0_b0": 30.015581162747566,
+          "ssim_luma_t0_b0": 0.9754047045532488
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1058,10 +1061,10 @@
           "domain": "post_tonemap_display_luminance",
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
-          "positive_p": 0.024589099910015122,
-          "negative_n": 0.14849876493502512,
-          "threshold": 0.08654393242252012,
-          "separation_margin": 0.12390966502501,
+          "positive_p": 0.02461096759727177,
+          "negative_n": 0.1484978394125801,
+          "threshold": 0.08655440350492594,
+          "separation_margin": 0.12388687181530833,
           "mapped_fault_ids": [
             "material_ball_base_color_transfer_swap"
           ],
@@ -1070,14 +1073,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000010878011183601544,
-            "B0/B1": 0.002553244949229483,
-            "T0/B0": 0.024576069123768418,
-            "T0/B1": 0.02453177462648637,
-            "T1/B0": 0.024589099910015122,
-            "T1/B1": 0.02454643495097908
+            "B0/B1": 0.0025564002554877563,
+            "T0/B0": 0.02459529544675121,
+            "T0/B1": 0.02453178184085225,
+            "T1/B0": 0.02461096759727177,
+            "T1/B1": 0.02454644444585108
           },
-          "psnr_db_t0_b0": 30.016859146797987,
-          "ssim_luma_t0_b0": 0.9754239308762316
+          "psnr_db_t0_b0": 30.015581162747566,
+          "ssim_luma_t0_b0": 0.9754047045532488
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1090,10 +1093,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.01323548659118761,
-          "negative_n": 0.04080573123772421,
-          "threshold": 0.027020608914455912,
-          "separation_margin": 0.027570244646536603,
+          "positive_p": 0.01323549541400023,
+          "negative_n": 0.0408032722099615,
+          "threshold": 0.027019383811980865,
+          "separation_margin": 0.02756777679596127,
           "mapped_fault_ids": [
             "sheen_lobe_removal"
           ],
@@ -1102,14 +1105,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0000016505022232403122,
-            "B0/B1": 0.0004973397944741125,
-            "T0/B0": 0.013234048635259066,
-            "T0/B1": 0.013234369127857089,
-            "T1/B0": 0.013235161966857745,
-            "T1/B1": 0.01323548659118761
+            "B0/B1": 0.0004926689041946132,
+            "T0/B0": 0.013230044749050242,
+            "T0/B1": 0.013234377953413758,
+            "T1/B0": 0.013231183839669487,
+            "T1/B1": 0.01323549541400023
           },
-          "psnr_db_t0_b0": 28.01267038326184,
-          "ssim_luma_t0_b0": 0.9723910514907347
+          "psnr_db_t0_b0": 28.01354743841911,
+          "ssim_luma_t0_b0": 0.9724715046800403
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1122,10 +1125,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "max_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.041967967209552016,
-          "negative_n": 0.16619510007438762,
-          "threshold": 0.10408153364196981,
-          "separation_margin": 0.12422713286483561,
+          "positive_p": 0.03870488318435515,
+          "negative_n": 0.1661951365894942,
+          "threshold": 0.10245000988692468,
+          "separation_margin": 0.12749025340513903,
           "mapped_fault_ids": [
             "sheen_lobe_removal"
           ],
@@ -1134,14 +1137,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000240887432721995,
-            "B0/B1": 0.011788098413438499,
-            "T0/B0": 0.041967967209552016,
-            "T0/B1": 0.0387042713131507,
-            "T1/B0": 0.04196783085492175,
-            "T1/B1": 0.03870413498581913
+            "B0/B1": 0.011616134643348148,
+            "T0/B0": 0.03565621407784274,
+            "T0/B1": 0.03870488318435515,
+            "T1/B0": 0.035656236633408965,
+            "T1/B1": 0.038704746856926535
           },
-          "psnr_db_t0_b0": 28.01267038326184,
-          "ssim_luma_t0_b0": 0.9723910514907347
+          "psnr_db_t0_b0": 28.01354743841911,
+          "ssim_luma_t0_b0": 0.9724715046800403
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1154,10 +1157,10 @@
           "domain": "post_tonemap_display_srgb_d65_lab",
           "metric": "ciede2000_d65_lab",
           "candidate_reference_target": "B0",
-          "positive_p": 3.9082947113414943,
-          "negative_n": 10.812851213157359,
-          "threshold": 7.360572962249426,
-          "separation_margin": 6.904556501815865,
+          "positive_p": 3.9083683864411154,
+          "negative_n": 10.812103356859302,
+          "threshold": 7.360235871650208,
+          "separation_margin": 6.903734970418187,
           "mapped_fault_ids": [
             "sheen_lobe_removal"
           ],
@@ -1166,14 +1169,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0022418231518785414,
-            "B0/B1": 0.293846428858687,
-            "T0/B0": 3.9080425772315146,
-            "T0/B1": 3.9077436138453736,
-            "T1/B0": 3.9082947113414943,
-            "T1/B1": 3.908031492160633
+            "B0/B1": 0.29256982625312333,
+            "T0/B0": 3.9081006524801674,
+            "T0/B1": 3.907745795924657,
+            "T1/B0": 3.9083683864411154,
+            "T1/B1": 3.9080336742399164
           },
-          "psnr_db_t0_b0": 28.01267038326184,
-          "ssim_luma_t0_b0": 0.9723910514907347
+          "psnr_db_t0_b0": 28.01354743841911,
+          "ssim_luma_t0_b0": 0.9724715046800403
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1186,10 +1189,10 @@
           "domain": "post_tonemap_display_luminance",
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
-          "positive_p": 0.027611864562179678,
-          "negative_n": 0.20806452617005344,
-          "threshold": 0.11783819536611656,
-          "separation_margin": 0.18045266160787377,
+          "positive_p": 0.02753717367002051,
+          "negative_n": 0.20801431824112837,
+          "threshold": 0.11777574595557444,
+          "separation_margin": 0.18047714457110786,
           "mapped_fault_ids": [
             "sheen_lobe_removal"
           ],
@@ -1198,14 +1201,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.00000778902045617258,
-            "B0/B1": 0.005107489863482195,
-            "T0/B0": 0.02760894850926532,
-            "T0/B1": 0.027526680559056382,
-            "T1/B0": 0.027611864562179678,
-            "T1/B1": 0.027537155794939983
+            "B0/B1": 0.005076572827749537,
+            "T0/B0": 0.02752849531995971,
+            "T0/B1": 0.027526698434141683,
+            "T1/B0": 0.027535859582181743,
+            "T1/B1": 0.02753717367002051
           },
-          "psnr_db_t0_b0": 28.01267038326184,
-          "ssim_luma_t0_b0": 0.9723910514907347
+          "psnr_db_t0_b0": 28.01354743841911,
+          "ssim_luma_t0_b0": 0.9724715046800403
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1218,10 +1221,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.00855037111204159,
-          "negative_n": 0.025317547652376548,
-          "threshold": 0.01693395938220907,
-          "separation_margin": 0.01676717654033496,
+          "positive_p": 0.008549043427193667,
+          "negative_n": 0.025318868835053302,
+          "threshold": 0.016933956131123484,
+          "separation_margin": 0.016769825407859637,
           "mapped_fault_ids": [
             "rig_key_light_minus_30pct"
           ],
@@ -1230,14 +1233,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 1.92329512143216e-8,
-            "B0/B1": 0.0003740959193863576,
-            "T0/B0": 0.008550356053104828,
+            "B0/B1": 0.0003666513849066151,
+            "T0/B0": 0.008545752995579576,
             "T0/B1": 0.008549028368194876,
-            "T1/B0": 0.00855037111204159,
+            "T1/B0": 0.008545768054646689,
             "T1/B1": 0.008549043427193667
           },
-          "psnr_db_t0_b0": 35.99237472295951,
-          "ssim_luma_t0_b0": 0.9610522392961031
+          "psnr_db_t0_b0": 36.00327622552252,
+          "ssim_luma_t0_b0": 0.9610417565157189
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1262,14 +1265,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 4.236579465178644e-8,
-            "B0/B1": 0.0017371005554047587,
-            "T0/B0": 0.009730243702322719,
+            "B0/B1": 0.0017371029573117797,
+            "T0/B0": 0.009730241327026672,
             "T0/B1": 0.009730243702322719,
-            "T1/B0": 0.00973024806801135,
+            "T1/B0": 0.009730245692714468,
             "T1/B1": 0.00973024806801135
           },
-          "psnr_db_t0_b0": 35.99237472295951,
-          "ssim_luma_t0_b0": 0.9610522392961031
+          "psnr_db_t0_b0": 36.00327622552252,
+          "ssim_luma_t0_b0": 0.9610417565157189
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1283,9 +1286,9 @@
           "metric": "ciede2000_d65_lab",
           "candidate_reference_target": "B0",
           "positive_p": 1.3960692136702475,
-          "negative_n": 4.747421368387922,
-          "threshold": 3.071745291029085,
-          "separation_margin": 3.3513521547176746,
+          "negative_n": 4.747908327981902,
+          "threshold": 3.0719887708260747,
+          "separation_margin": 3.3518391143116544,
           "mapped_fault_ids": [
             "rig_key_light_minus_30pct"
           ],
@@ -1294,14 +1297,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0,
-            "B0/B1": 0.10772258212373435,
-            "T0/B0": 1.3953591206710583,
+            "B0/B1": 0.10299321239356614,
+            "T0/B0": 1.3934516270921946,
             "T0/B1": 1.3960692136702475,
-            "T1/B0": 1.3953591206710583,
+            "T1/B0": 1.3934516270921946,
             "T1/B1": 1.3960692136702475
           },
-          "psnr_db_t0_b0": 35.99237472295951,
-          "ssim_luma_t0_b0": 0.9610522392961031
+          "psnr_db_t0_b0": 36.00327622552252,
+          "ssim_luma_t0_b0": 0.9610417565157189
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1314,10 +1317,10 @@
           "domain": "post_tonemap_display_luminance",
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
-          "positive_p": 0.03895102273818618,
-          "negative_n": 0.05284748472398859,
-          "threshold": 0.045899253731087386,
-          "separation_margin": 0.01389646198580241,
+          "positive_p": 0.03895824348428112,
+          "negative_n": 0.052849565549035415,
+          "threshold": 0.04590390451665827,
+          "separation_margin": 0.013891322064754297,
           "mapped_fault_ids": [
             "rig_key_light_minus_30pct"
           ],
@@ -1326,14 +1329,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0,
-            "B0/B1": 0.0003967002279181564,
-            "T0/B0": 0.03894776070389694,
+            "B0/B1": 0.00038585357529474784,
+            "T0/B0": 0.03895824348428112,
             "T0/B1": 0.03895102273818618,
-            "T1/B0": 0.03894776070389694,
+            "T1/B0": 0.03895824348428112,
             "T1/B1": 0.03895102273818618
           },
-          "psnr_db_t0_b0": 35.99237472295951,
-          "ssim_luma_t0_b0": 0.9610522392961031
+          "psnr_db_t0_b0": 36.00327622552252,
+          "ssim_luma_t0_b0": 0.9610417565157189
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1346,10 +1349,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.004997490603099968,
-          "negative_n": 0.31336395121689453,
-          "threshold": 0.15918072090999724,
-          "separation_margin": 0.3083664606137946,
+          "positive_p": 0.004984815949384158,
+          "negative_n": 0.3133778544480641,
+          "threshold": 0.15918133519872413,
+          "separation_margin": 0.30839303849867994,
           "mapped_fault_ids": [
             "rig_primary_caster_disabled"
           ],
@@ -1358,14 +1361,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0,
-            "B0/B1": 0.0007633751247714682,
-            "T0/B0": 0.004997490603099968,
+            "B0/B1": 0.0007002537780327064,
+            "T0/B0": 0.004984815949384158,
             "T0/B1": 0.004956602277377428,
-            "T1/B0": 0.004997490603099968,
+            "T1/B0": 0.004984815949384158,
             "T1/B1": 0.004956602277377428
           },
-          "psnr_db_t0_b0": 25.132234001908024,
-          "ssim_luma_t0_b0": 0.8376087182535857
+          "psnr_db_t0_b0": 25.116361100255272,
+          "ssim_luma_t0_b0": 0.8377102559725516
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1379,9 +1382,9 @@
           "metric": "max_linear_rgb_err",
           "candidate_reference_target": "B0",
           "positive_p": 0.31418799896082156,
-          "negative_n": 0.32120179308063695,
-          "threshold": 0.31769489602072926,
-          "separation_margin": 0.0070137941198153975,
+          "negative_n": 0.3207341522115937,
+          "threshold": 0.3174610755862076,
+          "separation_margin": 0.006546153250772124,
           "mapped_fault_ids": [
             "rig_primary_caster_disabled"
           ],
@@ -1390,14 +1393,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0,
-            "B0/B1": 0.027234513561238783,
-            "T0/B0": 0.31418799896082156,
+            "B0/B1": 0.02723450564944258,
+            "T0/B0": 0.3137204557021935,
             "T0/B1": 0.31418799896082156,
-            "T1/B0": 0.31418799896082156,
+            "T1/B0": 0.3137204557021935,
             "T1/B1": 0.31418799896082156
           },
-          "psnr_db_t0_b0": 25.132234001908024,
-          "ssim_luma_t0_b0": 0.8376087182535857
+          "psnr_db_t0_b0": 25.116361100255272,
+          "ssim_luma_t0_b0": 0.8377102559725516
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1410,10 +1413,10 @@
           "domain": "post_tonemap_display_luminance",
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
-          "positive_p": 0.16239471103792869,
+          "positive_p": 0.1622931651165881,
           "negative_n": 0.937060402029753,
-          "threshold": 0.5497275565338409,
-          "separation_margin": 0.7746656909918244,
+          "threshold": 0.5496767835731706,
+          "separation_margin": 0.774767236913165,
           "mapped_fault_ids": [
             "rig_primary_caster_disabled"
           ],
@@ -1422,14 +1425,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 8.088899383640324e-8,
-            "B0/B1": 0.004652233060421951,
-            "T0/B0": 0.16239128174641426,
+            "B0/B1": 0.00486054849832096,
+            "T0/B0": 0.16228974402744845,
             "T0/B1": 0.16203068667587417,
-            "T1/B0": 0.16239471103792869,
+            "T1/B0": 0.1622931651165881,
             "T1/B1": 0.16203414230609192
           },
-          "psnr_db_t0_b0": 25.132234001908024,
-          "ssim_luma_t0_b0": 0.8376087182535857
+          "psnr_db_t0_b0": 25.116361100255272,
+          "ssim_luma_t0_b0": 0.8377102559725516
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1442,10 +1445,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.013014362990124559,
-          "negative_n": 0.052559934018131846,
-          "threshold": 0.0327871485041282,
-          "separation_margin": 0.039545571028007286,
+          "positive_p": 0.013013210752950203,
+          "negative_n": 0.052555616335282655,
+          "threshold": 0.03278441354411643,
+          "separation_margin": 0.03954240558233245,
           "mapped_fault_ids": [
             "exposure_plus_third_stop"
           ],
@@ -1454,14 +1457,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0000024721008385597574,
-            "B0/B1": 0.0006312162290116044,
-            "T0/B0": 0.013014362990124559,
+            "B0/B1": 0.0006351878972721572,
+            "T0/B0": 0.013009210174316627,
             "T0/B1": 0.013013210752950203,
-            "T1/B0": 0.013012259693969307,
+            "T1/B0": 0.013007156797361839,
             "T1/B1": 0.01301116764584386
           },
-          "psnr_db_t0_b0": 21.07297865523321,
-          "ssim_luma_t0_b0": 0.779352647093149
+          "psnr_db_t0_b0": 21.07814876330119,
+          "ssim_luma_t0_b0": 0.779424434761972
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1486,14 +1489,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0008029556899306735,
-            "B0/B1": 0.23355581239374587,
-            "T0/B0": 3.9432226343859247,
+            "B0/B1": 0.2342801805426913,
+            "T0/B0": 3.942984200937962,
             "T0/B1": 3.9439194191437736,
-            "T1/B0": 3.942753783505875,
+            "T1/B0": 3.942519569554884,
             "T1/B1": 3.9434596893518283
           },
-          "psnr_db_t0_b0": 21.07297865523321,
-          "ssim_luma_t0_b0": 0.779352647093149
+          "psnr_db_t0_b0": 21.07814876330119,
+          "ssim_luma_t0_b0": 0.779424434761972
         },
         {
           "profile_id": "blender-5.3.0-cycles-webgl2-v5",
@@ -1507,9 +1510,9 @@
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
           "positive_p": 0.2207336562344141,
-          "negative_n": 0.42010119866866946,
-          "threshold": 0.3204174274515418,
-          "separation_margin": 0.19936754243425536,
+          "negative_n": 0.4201002860594728,
+          "threshold": 0.32041697114694345,
+          "separation_margin": 0.1993666298250587,
           "mapped_fault_ids": [
             "double_srgb_transfer"
           ],
@@ -1518,14 +1521,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0001554958599355727,
-            "B0/B1": 0.002568305620982314,
-            "T0/B0": 0.220647352906851,
+            "B0/B1": 0.0025494294095111947,
+            "T0/B0": 0.22057556523802802,
             "T0/B1": 0.2207336562344141,
-            "T1/B0": 0.220519745374409,
+            "T1/B0": 0.2204531474357434,
             "T1/B1": 0.22061261034778
           },
-          "psnr_db_t0_b0": 21.07297865523321,
-          "ssim_luma_t0_b0": 0.779352647093149
+          "psnr_db_t0_b0": 21.07814876330119,
+          "ssim_luma_t0_b0": 0.779424434761972
         }
       ]
     },
@@ -1604,16 +1607,16 @@
             "png_bytes": 25119
           },
           "B0": {
-            "linear_sha256": "748ea57e72a6eb6e6d6d437cd76f267e5fa9e023c7bf107eb41b6afe365e2454",
-            "display_rgb8_sha256": "7fb8768e32f3e8888ae4702ce2d56fdee174b3bc9b3213c83448cf36744b8832",
-            "display_png_sha256": "83302dc235f942e40cf8cb887ba4ff310189a2dd832722f0c360034053e31a32",
-            "png_bytes": 25789
+            "linear_sha256": "f91faf5092d6e06ed745c39f949de34f02b8fe0e84d4aa9b1d216d1655d14153",
+            "display_rgb8_sha256": "171bc2465492c233bc5074eba0e10f00dab77ae79dcf0c3caa28a76bcb2cdecd",
+            "display_png_sha256": "99a1a835fda214d08bdd09760f7bf63e277e16527cb30ed4b9cf04ec5be7a42e",
+            "png_bytes": 25786
           },
           "B1": {
-            "linear_sha256": "a70f0e80e66e2e94509040058932de258e8c0876e67672a64f33d2b87f3f613c",
-            "display_rgb8_sha256": "a1e9ad42c2a53e188a4ed32a76d04d88035674f611ea6f6b6956db5378c2ff61",
-            "display_png_sha256": "0d77f5806c205eb85407f1f95295ca26210c84c6fc2b98e0769cbd1e7d3eca33",
-            "png_bytes": 27338
+            "linear_sha256": "3750aaed6410e04c0110f50311aa2eca71f637b044a4c19e98689108e51c37cb",
+            "display_rgb8_sha256": "c40fffa385a51dc7f94785b0301a2c6affa57933354eda638489c9078dd63168",
+            "display_png_sha256": "5252dc34bacc65dc420ccec73d672d403cdf5f69080891b03b262a215bddfbe5",
+            "png_bytes": 27352
           },
           "faults": {
             "exposure_plus_third_stop": {
@@ -1664,16 +1667,16 @@
             "png_bytes": 78198
           },
           "B0": {
-            "linear_sha256": "aea7bf8571d22cb1401d0d6f9ec5825d418dff04c3ae689970a8ba0c43944253",
-            "display_rgb8_sha256": "42dfb11b09f7767bed60dc1bdf3d8adc61e8a099e1ada1ded3e12b28a2b898ae",
-            "display_png_sha256": "ae5d93e2c20aecc5d03a5aff9c891d83d241a17716e64573185c7dd1a81a6e6d",
-            "png_bytes": 79971
+            "linear_sha256": "cb86f95f349969e48a6863f0e06d8fafcf2fbcfe801792c66ab9e994fc7d9e9f",
+            "display_rgb8_sha256": "174ed0bfb1bfa5f138ea92f3abfd6abb2e229ddbdec0380984136154ddc1406d",
+            "display_png_sha256": "f42967d5e092b2de03151bb885ec4a2fc5682e97fcda2fd7c2041a8b796a9d65",
+            "png_bytes": 79964
           },
           "B1": {
-            "linear_sha256": "dd69b39d5fe53ede66405de5bdecc12ac05cf3cac9b9538e83b52c51d60abc41",
-            "display_rgb8_sha256": "534b26fcfa334bc08b4da1a2473ca1bc5e56ddc5133f6d460d574c6db9b59468",
-            "display_png_sha256": "e2367baf4ec991092d53f7ac896ec9f113b94ad8e809efd6c9286b1fe09bbf1b",
-            "png_bytes": 80323
+            "linear_sha256": "7be89d46e283513280096f1aecab7ecc1f06b85a81807b800738434c5de09669",
+            "display_rgb8_sha256": "257db1566a3f50696f226dd21a42ce20c19ffdd763f46811487f74b75f8a4c68",
+            "display_png_sha256": "08b79dd1b550d074febd1cc05e2f9852be188bea73a1a94fa95e69b3a9851c48",
+            "png_bytes": 80331
           },
           "faults": {
             "chrome_env_yaw_plus_15deg": {
@@ -1714,16 +1717,16 @@
             "png_bytes": 92237
           },
           "B0": {
-            "linear_sha256": "de3c5e7de3bace49bd4e0a37dbcbbf90ca2af03c752805247daf7f2218eeb98f",
-            "display_rgb8_sha256": "042682b0bf404f55656e43f5479229b0fa354af38fe45be680bf1f05c044bca1",
-            "display_png_sha256": "b68a71516f29ec78aed9907217e4e47896176ff47dd03623ed1f6bba6161051a",
-            "png_bytes": 105969
+            "linear_sha256": "e3606f90151625d25ed44478575bcdb8ca8ab2be8c5a9f9128d826d6b03ec9e4",
+            "display_rgb8_sha256": "71b494f5c76d639477dc527cf1e93d9bc00039435bf8bbd793101746027b11a6",
+            "display_png_sha256": "a9a22ef299da187bdbc7d543528df913252a8c6bcba18381f7e13d4a9a6f4859",
+            "png_bytes": 105979
           },
           "B1": {
-            "linear_sha256": "fcec138002f3aa65a13eadaef86b900031b8f76cee7906b9ba50e7d2288fa89f",
-            "display_rgb8_sha256": "2bf99c3589eb109d35b3720d74954c6d9b3d07be96c3753be84aa6b31653e2e3",
-            "display_png_sha256": "c4b0a99b95d2ddf4b147349214b79db6a19094aa50b894a59e19ac20a0f15726",
-            "png_bytes": 106605
+            "linear_sha256": "a478b4a06c46cf6bf984d4a6f1dec1b1946d6ef485afb319a341eba8de00211d",
+            "display_rgb8_sha256": "eb3b11b32d8171b8871fbe1a7a86cdbfdaac48ae9ddca8ddb0860773bee28abb",
+            "display_png_sha256": "b6ca4df5482e6fba6d417206cc9b45dee7a3cd60f7096fbb2f279c95bb479d46",
+            "png_bytes": 106630
           },
           "faults": {
             "material_ball_base_color_transfer_swap": {
@@ -1991,10 +1994,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.00023385965949557309,
-          "negative_n": 0.013153116501365079,
-          "threshold": 0.0066934880804303265,
-          "separation_margin": 0.012919256841869505,
+          "positive_p": 0.0002338278073565608,
+          "negative_n": 0.013153087066422743,
+          "threshold": 0.006693457436889652,
+          "separation_margin": 0.012919259259066182,
           "mapped_fault_ids": [
             "exposure_plus_third_stop"
           ],
@@ -2003,14 +2006,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000002429074764251709,
-            "B0/B1": 0.000024411451037037946,
-            "T0/B0": 0.00022788238592082104,
-            "T0/B1": 0.00023385965949557309,
-            "T1/B0": 0.0002255265726779701,
-            "T1/B1": 0.00023148702219061613
+            "B0/B1": 0.000024402606038276164,
+            "T0/B0": 0.00022785926257470044,
+            "T0/B1": 0.0002338278073565608,
+            "T1/B0": 0.00022550355274056125,
+            "T1/B1": 0.00023145526952112546
           },
-          "psnr_db_t0_b0": 55.202338142581404,
-          "ssim_luma_t0_b0": 0.9973444551608309
+          "psnr_db_t0_b0": 55.201394126749186,
+          "ssim_luma_t0_b0": 0.997343935767837
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2041,8 +2044,8 @@
             "T1/B0": 0.0012477614226672597,
             "T1/B1": 0.0012426596945225668
           },
-          "psnr_db_t0_b0": 55.202338142581404,
-          "ssim_luma_t0_b0": 0.9973444551608309
+          "psnr_db_t0_b0": 55.201394126749186,
+          "ssim_luma_t0_b0": 0.997343935767837
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2055,10 +2058,10 @@
           "domain": "post_tonemap_display_srgb_d65_lab",
           "metric": "ciede2000_d65_lab",
           "candidate_reference_target": "B0",
-          "positive_p": 0.06645011888063489,
-          "negative_n": 16.178453275976207,
-          "threshold": 8.12245169742842,
-          "separation_margin": 16.11200315709557,
+          "positive_p": 0.06633428423950417,
+          "negative_n": 16.178424756143887,
+          "threshold": 8.122379520191695,
+          "separation_margin": 16.112090471904384,
           "mapped_fault_ids": [
             "double_srgb_transfer"
           ],
@@ -2067,14 +2070,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0003342572131242734,
-            "B0/B1": 0.027717011833632288,
-            "T0/B0": 0.06331061596953458,
-            "T0/B1": 0.06628836587397731,
-            "T1/B0": 0.06348874904116375,
-            "T1/B1": 0.06645011888063489
+            "B0/B1": 0.027505250039470016,
+            "T0/B0": 0.06328046070650202,
+            "T0/B1": 0.0661725312328466,
+            "T1/B0": 0.06345859377813119,
+            "T1/B1": 0.06633428423950417
           },
-          "psnr_db_t0_b0": 55.965729406012386,
-          "ssim_luma_t0_b0": 0.9976131514418548
+          "psnr_db_t0_b0": 55.96531119186415,
+          "ssim_luma_t0_b0": 0.9976133748187637
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2087,10 +2090,10 @@
           "domain": "post_tonemap_display_luminance",
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
-          "positive_p": 0.0023915253583615126,
-          "negative_n": 0.5438794524546775,
-          "threshold": 0.2731354889065195,
-          "separation_margin": 0.541487927096316,
+          "positive_p": 0.0023914840085822453,
+          "negative_n": 0.5438763019630494,
+          "threshold": 0.2731338929858158,
+          "separation_margin": 0.5414848179544671,
           "mapped_fault_ids": [
             "double_srgb_transfer"
           ],
@@ -2099,14 +2102,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.00001792534821687397,
-            "B0/B1": 0.00013006162884066086,
-            "T0/B0": 0.0023868485581451937,
-            "T0/B1": 0.0023448732826971685,
-            "T1/B0": 0.0023915253583615126,
-            "T1/B1": 0.002348958450212213
+            "B0/B1": 0.00012894565774668187,
+            "T0/B0": 0.002386625181236335,
+            "T0/B1": 0.0023434586153990855,
+            "T1/B0": 0.0023914840085822453,
+            "T1/B1": 0.00234754378291413
           },
-          "psnr_db_t0_b0": 55.965729406012386,
-          "ssim_luma_t0_b0": 0.9976131514418548
+          "psnr_db_t0_b0": 55.96531119186415,
+          "ssim_luma_t0_b0": 0.9976133748187637
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2215,10 +2218,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 2.0240863242247342,
-          "negative_n": 4.648442603088503,
-          "threshold": 3.3362644636566188,
-          "separation_margin": 2.6243562788637687,
+          "positive_p": 2.0240602899547016,
+          "negative_n": 4.648415605638108,
+          "threshold": 3.3362379477964046,
+          "separation_margin": 2.624355315683406,
           "mapped_fault_ids": [
             "chrome_env_yaw_plus_15deg"
           ],
@@ -2227,14 +2230,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.00013640300221759205,
-            "B0/B1": 0.004949247511091872,
-            "T0/B0": 2.0229668935086575,
-            "T0/B1": 2.0240863242247342,
-            "T1/B0": 2.0229552738974563,
-            "T1/B1": 2.024074580772424
+            "B0/B1": 0.0049470920206691645,
+            "T0/B0": 2.022944096003111,
+            "T0/B1": 2.0240602899547016,
+            "T1/B0": 2.0229324774959934,
+            "T1/B1": 2.0240485476820833
           },
-          "psnr_db_t0_b0": 47.85312710002857,
-          "ssim_luma_t0_b0": 0.9970352278862467
+          "psnr_db_t0_b0": 47.85573939774285,
+          "ssim_luma_t0_b0": 0.9970436860465663
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2265,8 +2268,8 @@
             "T1/B0": 14.263474897846788,
             "T1/B1": 14.241745308129714
           },
-          "psnr_db_t0_b0": 47.85312710002857,
-          "ssim_luma_t0_b0": 0.9970352278862467
+          "psnr_db_t0_b0": 47.85573939774285,
+          "ssim_luma_t0_b0": 0.9970436860465663
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2279,10 +2282,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "hdr_peak_location_err_px",
           "candidate_reference_target": "B0",
-          "positive_p": 0.06798111096926417,
-          "negative_n": 13.614969674679699,
-          "threshold": 6.841475392824481,
-          "separation_margin": 13.546988563710435,
+          "positive_p": 0.06796426602640712,
+          "negative_n": 13.614978763407732,
+          "threshold": 6.84147151471707,
+          "separation_margin": 13.547014497381324,
           "mapped_fault_ids": [
             "chrome_env_yaw_plus_15deg"
           ],
@@ -2291,14 +2294,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000011294664773923457,
-            "B0/B1": 0.000027151993502533546,
-            "T0/B0": 0.06797007080851757,
-            "T0/B1": 0.067945428443325,
-            "T1/B0": 0.06798111096926417,
-            "T1/B1": 0.06795646820397723
+            "B0/B1": 0.0000271424109502978,
+            "T0/B0": 0.06795322217857068,
+            "T0/B1": 0.06792855394905088,
+            "T1/B0": 0.06796426602640712,
+            "T1/B1": 0.06793959740232411
           },
-          "psnr_db_t0_b0": 47.85312710002857,
-          "ssim_luma_t0_b0": 0.9970352278862467
+          "psnr_db_t0_b0": 47.85573939774285,
+          "ssim_luma_t0_b0": 0.9970436860465663
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2311,10 +2314,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "roi_energy_rel_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.19435249660323964,
-          "negative_n": 0.7448068917530988,
-          "threshold": 0.4695796941781692,
-          "separation_margin": 0.5504543951498592,
+          "positive_p": 0.19435576675496852,
+          "negative_n": 0.7447998095201749,
+          "threshold": 0.4695777881375717,
+          "separation_margin": 0.5504440427652064,
           "mapped_fault_ids": [
             "chrome_env_yaw_plus_15deg"
           ],
@@ -2323,14 +2326,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000002101271571954909,
-            "B0/B1": 0.0002639683709589826,
-            "T0/B0": 0.19413808166124197,
-            "T0/B1": 0.19435080371904373,
-            "T1/B0": 0.19413977499242374,
-            "T1/B1": 0.19435249660323964
+            "B0/B1": 0.0002642671532717226,
+            "T0/B0": 0.19414111184333221,
+            "T0/B1": 0.19435407387764408,
+            "T1/B0": 0.19414280516814678,
+            "T1/B1": 0.19435576675496852
           },
-          "psnr_db_t0_b0": 47.85312710002857,
-          "ssim_luma_t0_b0": 0.9970352278862467
+          "psnr_db_t0_b0": 47.85573939774285,
+          "ssim_luma_t0_b0": 0.9970436860465663
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2361,8 +2364,8 @@
             "T1/B0": 0.2526777361554549,
             "T1/B1": 0.2526777361554549
           },
-          "psnr_db_t0_b0": 33.80939294543896,
-          "ssim_luma_t0_b0": 0.9952231070394316
+          "psnr_db_t0_b0": 33.80942532104564,
+          "ssim_luma_t0_b0": 0.995223220138017
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2375,10 +2378,10 @@
           "domain": "post_tonemap_display_luminance",
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
-          "positive_p": 0.004780685204555324,
-          "negative_n": 0.028278961436654426,
-          "threshold": 0.016529823320604875,
-          "separation_margin": 0.023498276232099102,
+          "positive_p": 0.004780677448232518,
+          "negative_n": 0.028278877247959744,
+          "threshold": 0.01652977734809613,
+          "separation_margin": 0.023498199799727226,
           "mapped_fault_ids": [
             "chrome_specular_mip_bias_plus_1"
           ],
@@ -2387,14 +2390,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0000072159793711445985,
-            "B0/B1": 0.0001935714249131637,
-            "T0/B0": 0.00477689296056838,
-            "T0/B1": 0.004780685204555324,
-            "T1/B0": 0.004773711462066621,
-            "T1/B1": 0.004778042500602209
+            "B0/B1": 0.00019329435861825672,
+            "T0/B0": 0.004776779861982994,
+            "T0/B1": 0.004780677448232518,
+            "T1/B0": 0.00477359844976033,
+            "T1/B1": 0.004778034492988303
           },
-          "psnr_db_t0_b0": 33.80939294543896,
-          "ssim_luma_t0_b0": 0.9952231070394316
+          "psnr_db_t0_b0": 33.80942532104564,
+          "ssim_luma_t0_b0": 0.995223220138017
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2407,10 +2410,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.0015241390841857477,
-          "negative_n": 0.14379798536364344,
-          "threshold": 0.0726610622239146,
-          "separation_margin": 0.1422738462794577,
+          "positive_p": 0.001524126962650797,
+          "negative_n": 0.1437979940058082,
+          "threshold": 0.0726610604842295,
+          "separation_margin": 0.1422738670431574,
           "mapped_fault_ids": [
             "material_ball_base_color_transfer_swap"
           ],
@@ -2419,14 +2422,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000005942318015006752,
-            "B0/B1": 0.00008251431014577049,
-            "T0/B0": 0.0015240190301587769,
-            "T0/B1": 0.0015079501589052371,
-            "T1/B0": 0.0015241390841857477,
-            "T1/B1": 0.0015081656762932726
+            "B0/B1": 0.00008246592053872861,
+            "T0/B0": 0.0015240067368123848,
+            "T0/B1": 0.0015079304275315598,
+            "T1/B0": 0.001524126962650797,
+            "T1/B1": 0.001508146049880396
           },
-          "psnr_db_t0_b0": 30.07322043348887,
-          "ssim_luma_t0_b0": 0.9770012098449458
+          "psnr_db_t0_b0": 30.07322932168077,
+          "ssim_luma_t0_b0": 0.977000605235732
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2457,8 +2460,8 @@
             "T1/B0": 0.04781199236121302,
             "T1/B1": 0.04961586127953499
           },
-          "psnr_db_t0_b0": 30.07322043348887,
-          "ssim_luma_t0_b0": 0.9770012098449458
+          "psnr_db_t0_b0": 30.07322932168077,
+          "ssim_luma_t0_b0": 0.977000605235732
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2471,10 +2474,10 @@
           "domain": "post_tonemap_display_srgb_d65_lab",
           "metric": "ciede2000_d65_lab",
           "candidate_reference_target": "B0",
-          "positive_p": 1.3717692115742395,
-          "negative_n": 18.50091180715727,
-          "threshold": 9.936340509365754,
-          "separation_margin": 17.12914259558303,
+          "positive_p": 1.3717529423182182,
+          "negative_n": 18.500925737343607,
+          "threshold": 9.936339339830912,
+          "separation_margin": 17.12917279502539,
           "mapped_fault_ids": [
             "material_ball_base_color_transfer_swap"
           ],
@@ -2483,14 +2486,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0020148240290690385,
-            "B0/B1": 0.03562667903348592,
-            "T0/B0": 1.3715111888442175,
-            "T0/B1": 1.3683965675573941,
-            "T1/B0": 1.3717692115742395,
-            "T1/B1": 1.3686796981682168
+            "B0/B1": 0.035520644995876656,
+            "T0/B0": 1.3714949195881962,
+            "T0/B1": 1.3683700523084887,
+            "T1/B0": 1.3717529423182182,
+            "T1/B1": 1.3686531829193116
           },
-          "psnr_db_t0_b0": 30.07322043348887,
-          "ssim_luma_t0_b0": 0.9770012098449458
+          "psnr_db_t0_b0": 30.07322932168077,
+          "ssim_luma_t0_b0": 0.977000605235732
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2503,10 +2506,10 @@
           "domain": "post_tonemap_display_luminance",
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
-          "positive_p": 0.023012864606979266,
-          "negative_n": 0.14299856859045856,
-          "threshold": 0.08300571659871891,
-          "separation_margin": 0.1199857039834793,
+          "positive_p": 0.02301346876125676,
+          "negative_n": 0.1429995366370883,
+          "threshold": 0.08300650269917254,
+          "separation_margin": 0.11998606787583155,
           "mapped_fault_ids": [
             "material_ball_base_color_transfer_swap"
           ],
@@ -2515,14 +2518,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.000010878011183601544,
-            "B0/B1": 0.00025352718965609977,
-            "T0/B0": 0.02299879015505424,
-            "T0/B1": 0.022966224629847987,
-            "T1/B0": 0.023012864606979266,
-            "T1/B1": 0.022981235667449584
+            "B0/B1": 0.0002526298179817976,
+            "T0/B0": 0.022999394764268044,
+            "T0/B1": 0.02296568520219444,
+            "T1/B0": 0.02301346876125676,
+            "T1/B1": 0.022980696446440185
           },
-          "psnr_db_t0_b0": 30.07322043348887,
-          "ssim_luma_t0_b0": 0.9770012098449458
+          "psnr_db_t0_b0": 30.07322932168077,
+          "ssim_luma_t0_b0": 0.977000605235732
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2535,10 +2538,10 @@
           "domain": "pre_tonemap_scene_linear_rgb",
           "metric": "mean_linear_rgb_err",
           "candidate_reference_target": "B0",
-          "positive_p": 0.026500289870257748,
-          "negative_n": 0.032856750949325185,
-          "threshold": 0.029678520409791465,
-          "separation_margin": 0.006356461079067437,
+          "positive_p": 0.026500281648533474,
+          "negative_n": 0.03285675351289576,
+          "threshold": 0.029678517580714617,
+          "separation_margin": 0.006356471864362289,
           "mapped_fault_ids": [
             "sheen_lobe_removal"
           ],
@@ -2547,14 +2550,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0000016505022232403122,
-            "B0/B1": 0.00003962558119950066,
-            "T0/B0": 0.02649469133561307,
-            "T0/B1": 0.02649918068501298,
-            "T1/B0": 0.026495800178026097,
-            "T1/B1": 0.026500289870257748
+            "B0/B1": 0.000039631914523038624,
+            "T0/B0": 0.02649468200061107,
+            "T0/B1": 0.026499172465155825,
+            "T1/B0": 0.02649579084006294,
+            "T1/B1": 0.026500281648533474
           },
-          "psnr_db_t0_b0": 22.231607511742432,
-          "ssim_luma_t0_b0": 0.902709309421028
+          "psnr_db_t0_b0": 22.231628760356603,
+          "ssim_luma_t0_b0": 0.9027102073163811
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2585,8 +2588,8 @@
             "T1/B0": 0.08785713590468754,
             "T1/B1": 0.08785713590468754
           },
-          "psnr_db_t0_b0": 22.231607511742432,
-          "ssim_luma_t0_b0": 0.902709309421028
+          "psnr_db_t0_b0": 22.231628760356603,
+          "ssim_luma_t0_b0": 0.9027102073163811
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2599,10 +2602,10 @@
           "domain": "post_tonemap_display_srgb_d65_lab",
           "metric": "ciede2000_d65_lab",
           "candidate_reference_target": "B0",
-          "positive_p": 7.406264242959535,
-          "negative_n": 8.206575203968717,
-          "threshold": 7.806419723464126,
-          "separation_margin": 0.8003109610091812,
+          "positive_p": 7.406268064400694,
+          "negative_n": 8.206593662672008,
+          "threshold": 7.806430863536351,
+          "separation_margin": 0.8003255982713133,
           "mapped_fault_ids": [
             "sheen_lobe_removal"
           ],
@@ -2611,14 +2614,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.0022418231518785414,
-            "B0/B1": 0.043939915375474654,
-            "T0/B0": 7.403741526711846,
-            "T0/B1": 7.4059536898639715,
-            "T1/B0": 7.404056424201752,
-            "T1/B1": 7.406264242959535
+            "B0/B1": 0.04411359723389384,
+            "T0/B0": 7.403745577566003,
+            "T0/B1": 7.4059575113051315,
+            "T1/B0": 7.404060475055908,
+            "T1/B1": 7.406268064400694
           },
-          "psnr_db_t0_b0": 22.231607511742432,
-          "ssim_luma_t0_b0": 0.902709309421028
+          "psnr_db_t0_b0": 22.231628760356603,
+          "ssim_luma_t0_b0": 0.9027102073163811
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",
@@ -2631,10 +2634,10 @@
           "domain": "post_tonemap_display_luminance",
           "metric": "one_minus_ssim_luma",
           "candidate_reference_target": "B0",
-          "positive_p": 0.0973987527237985,
-          "negative_n": 0.14406610932824948,
-          "threshold": 0.12073243102602399,
-          "separation_margin": 0.04666735660445098,
+          "positive_p": 0.09739935389479415,
+          "negative_n": 0.14406544439040736,
+          "threshold": 0.12073239914260075,
+          "separation_margin": 0.04666609049561321,
           "mapped_fault_ids": [
             "sheen_lobe_removal"
           ],
@@ -2643,14 +2646,14 @@
           "reason": "calibrated_separating_envelope",
           "six_pair_scores": {
             "T0/T1": 0.00000778902045617258,
-            "B0/B1": 0.00025274382229434345,
-            "T0/B0": 0.097290690578972,
-            "T0/B1": 0.09738637456218235,
-            "T1/B0": 0.09730360635649016,
-            "T1/B1": 0.0973987527237985
+            "B0/B1": 0.0002543577006394182,
+            "T0/B0": 0.09728979268361893,
+            "T0/B1": 0.09738697572587407,
+            "T1/B0": 0.09730270842486743,
+            "T1/B1": 0.09739935389479415
           },
-          "psnr_db_t0_b0": 22.231607511742432,
-          "ssim_luma_t0_b0": 0.902709309421028
+          "psnr_db_t0_b0": 22.231628760356603,
+          "ssim_luma_t0_b0": 0.9027102073163811
         },
         {
           "profile_id": "blender-5.3.0-eevee-webgl2-v5",

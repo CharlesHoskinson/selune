@@ -28,6 +28,7 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -49,9 +50,9 @@ const SHIPPED_BRIDGE_PATH = path.join(
   "tools/jenevelle-v5-qa/integration/deferred/v5-browser-bridge.mjs",
 );
 const EXPECTED_FROZEN_ENVELOPE_SHA256 =
-  "f2e30660f927638163d3332b20445baf32c0e2093bd18403626442938a7cc942";
+  "088b2afdc158ee81b4a3e34f48399003f46bd36cfe3cd91c481124e41ce0c876";
 const DEFAULT_SCRATCH_DIR =
-  process.env.V5_LOOKDEV_SCRATCH || "/home/charl/.cache/ai-scratch/v5-r4a-n06/eval";
+  process.env.V5_LOOKDEV_SCRATCH || path.join(os.tmpdir(), "jenevelle-v5-lookdev-req");
 
 function parseCliArgs(argv) {
   let reqId = null;
@@ -64,19 +65,37 @@ function parseCliArgs(argv) {
       jsonMode = true;
     } else if (a === "--self-test") {
       selfTest = true;
-    } else if (a === "--req" && i + 1 < argv.length) {
+    } else if (a === "--req") {
+      if (i + 1 >= argv.length) {
+        return { ok: false, exitCode: 64, error: "Missing value for --req" };
+      }
+      if (reqId !== null) {
+        return { ok: false, exitCode: 64, error: `Duplicate requirement argument: ${argv[i + 1]}` };
+      }
       reqId = argv[++i];
     } else if (a.startsWith("--req=")) {
+      if (reqId !== null) {
+        return { ok: false, exitCode: 64, error: `Duplicate requirement argument: ${a}` };
+      }
       reqId = a.slice("--req=".length);
-    } else if (a === "--eval-path" && i + 1 < argv.length) {
+    } else if (a === "--eval-path") {
+      if (i + 1 >= argv.length) {
+        return { ok: false, exitCode: 64, error: "Missing value for --eval-path" };
+      }
       evalPath = path.resolve(argv[++i]);
     } else if (a.startsWith("--eval-path=")) {
       evalPath = path.resolve(a.slice("--eval-path=".length));
-    } else if (!a.startsWith("--") && !reqId) {
+    } else if (!a.startsWith("-") && reqId === null) {
       reqId = a;
+    } else {
+      return {
+        ok: false,
+        exitCode: 64,
+        error: `Unknown or disallowed CLI argument: ${a}`,
+      };
     }
   }
-  return { reqId, jsonMode, selfTest, evalPath };
+  return { ok: true, reqId, jsonMode, selfTest, evalPath };
 }
 
 function resolveCandidateEvalPath(cliEvalPath) {
@@ -93,21 +112,21 @@ function resolveCandidateEvalPath(cliEvalPath) {
   return { evalPath: CANDIDATE_EVAL_PATH, source: "default:archived_fallback" };
 }
 
-function getLiveCandidateSnapshot() {
+function getLiveCandidateSnapshot(repoDir = INTEGRATION_ROOT, bridgePath = SHIPPED_BRIDGE_PATH) {
   const liveCommit = execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: INTEGRATION_ROOT,
+    cwd: repoDir,
     encoding: "utf8",
   }).trim();
   const liveTree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
-    cwd: INTEGRATION_ROOT,
+    cwd: repoDir,
     encoding: "utf8",
   }).trim();
-  const porcelain = execFileSync("git", ["status", "--porcelain"], {
-    cwd: INTEGRATION_ROOT,
+  const porcelain = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
+    cwd: repoDir,
     encoding: "utf8",
   }).trim();
   const liveDirty = porcelain.length > 0;
-  const liveBridgeSha = fs.existsSync(SHIPPED_BRIDGE_PATH) ? sha256File(SHIPPED_BRIDGE_PATH) : null;
+  const liveBridgeSha = fs.existsSync(bridgePath) ? sha256File(bridgePath) : null;
   const expectedCommit = (process.env.JENEVELLE_EXPECTED_COMMIT || "").trim() || null;
   const expectedTree = (process.env.JENEVELLE_EXPECTED_TREE || "").trim() || null;
   return {
@@ -120,14 +139,23 @@ function getLiveCandidateSnapshot() {
   };
 }
 
-// Strict candidate provenance gate (`V5-R3-C01`): NEVER credit stale archived,
-// dirty, wrong-tree, wrong-commit, wrong-bridge, or failed-evidence-gate lookdev records.
+// Strict candidate provenance gate (`V5-R3-C01` + `V5-R4-H01`): NEVER credit dirty live checkouts,
+// stale archived, dirty evals, wrong-tree, wrong-commit, wrong-bridge, or failed-evidence-gate records.
 function verifyCandidateProvenance(evalDoc, snap) {
   if (!snap.liveBridgeSha) {
     return {
       ok: false,
       code: "lookdev_shipped_bridge_missing",
       message: `Missing shipped compiled bridge at ${SHIPPED_BRIDGE_PATH}`,
+    };
+  }
+  if (snap.liveDirty !== false) {
+    return {
+      ok: false,
+      code: "live_git_working_tree_dirty_forbidden",
+      live_working_tree_dirty: true,
+      live_commit: snap.liveCommit,
+      live_tree: snap.liveTree,
     };
   }
   if (snap.expectedCommit && snap.expectedCommit !== snap.liveCommit) {
@@ -259,13 +287,14 @@ function runProvenanceSelfTests(snap) {
       pre_import_deferred_requests: 0,
     },
   };
-  const cleanSnap = { ...snap, expectedCommit: null, expectedTree: null };
+  const cleanSnap = { ...snap, liveDirty: false, expectedCommit: null, expectedTree: null };
   const pos = verifyCandidateProvenance(cleanEval, cleanSnap);
   if (!pos.ok) {
     throw new Error(`Provenance self-test positive failed: ${JSON.stringify(pos)}`);
   }
 
   const cases = [
+    ["live_git_working_tree_dirty", cleanEval, { ...cleanSnap, liveDirty: true }, "live_git_working_tree_dirty_forbidden"],
     ["stale_tree", { ...cleanEval, candidate_tree: "0".repeat(40) }, cleanSnap, "lookdev_stale_tree"],
     ["commit_mismatch", { ...cleanEval, candidate_commit: "0".repeat(40) }, cleanSnap, "lookdev_commit_mismatch"],
     ["dirty_eval", { ...cleanEval, working_tree_dirty: true }, cleanSnap, "lookdev_dirty_eval"],
@@ -301,7 +330,109 @@ function runProvenanceSelfTests(snap) {
     }
     results[name] = { refused_as_expected: true, code: res.code };
   }
-  return { positive_clean_ok: true, negative_controls_count: cases.length, negative_controls: results };
+
+  // V5-R4-H01 CLI dirty-bypass / unknown flag rejection negative controls (must exit 64)
+  const disallowedCliCases = [
+    ["--req", "SWB5-069", "--allow-dirty"],
+    ["--req", "SWB5-069", "--dirty"],
+    ["--req", "SWB5-069", "--force"],
+    ["--req", "SWB5-069", "--skip-dirty-check"],
+    ["--req", "SWB5-069", "--unknown-flag"],
+  ];
+  for (const argv of disallowedCliCases) {
+    const p = parseCliArgs(argv);
+    if (p.ok !== false || p.exitCode !== 64) {
+      throw new Error(`CLI flag rejection self-test failed for ${argv.join(" ")}: ${JSON.stringify(p)}`);
+    }
+  }
+
+  // V5-R4-H01 Real temporary scratch git repo negative control:
+  // Clean repo with exact-tree receipt -> accepted; adding untracked sentinel file -> SWB5-068/069/071 refuse exit 1!
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "jenevelle-lookdev-dirty-ctrl-"));
+  let realGitRepoControl = null;
+  try {
+    const tmpRepo = path.join(tmpRoot, "repo");
+    fs.mkdirSync(tmpRepo, { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: tmpRepo, stdio: "ignore" });
+    fs.writeFileSync(path.join(tmpRepo, "baseline.txt"), "clean baseline\n", "utf8");
+    execFileSync("git", ["add", "baseline.txt"], { cwd: tmpRepo, stdio: "ignore" });
+    execFileSync(
+      "git",
+      ["-c", "user.name=Jenevelle SelfTest", "-c", "user.email=selftest@example.invalid", "commit", "-q", "-m", "clean baseline"],
+      { cwd: tmpRepo, stdio: "ignore" },
+    );
+
+    const tmpCleanSnap = {
+      ...getLiveCandidateSnapshot(tmpRepo, SHIPPED_BRIDGE_PATH),
+      expectedCommit: null,
+      expectedTree: null,
+    };
+    if (tmpCleanSnap.liveDirty !== false) {
+      throw new Error(`Temp clean git repo unexpectedly dirty: ${JSON.stringify(tmpCleanSnap)}`);
+    }
+    const tmpCleanEval = {
+      ...cleanEval,
+      candidate_commit: tmpCleanSnap.liveCommit,
+      candidate_tree: tmpCleanSnap.liveTree,
+      working_tree_dirty: false,
+      bridge_sha256: tmpCleanSnap.liveBridgeSha,
+      integrated_candidate_runtime: {
+        ...cleanEval.integrated_candidate_runtime,
+        compiled_bridge_artifact: { sha256: tmpCleanSnap.liveBridgeSha },
+      },
+    };
+    const tmpCleanReceiptPath = path.join(tmpRoot, "clean-exact-tree-receipt.json");
+    fs.writeFileSync(tmpCleanReceiptPath, JSON.stringify(tmpCleanEval, null, 2) + "\n", "utf8");
+
+    const beforeSentinelProv = verifyCandidateProvenance(tmpCleanEval, tmpCleanSnap);
+    if (!beforeSentinelProv.ok) {
+      throw new Error(`Temp clean git repo provenance failed before sentinel: ${JSON.stringify(beforeSentinelProv)}`);
+    }
+
+    // Drop an untracked sentinel file into the temporary git repo checkout
+    fs.writeFileSync(path.join(tmpRepo, "untracked-sentinel.tmp"), "dirty checkout sentinel\n", "utf8");
+    const tmpDirtySnap = {
+      ...getLiveCandidateSnapshot(tmpRepo, SHIPPED_BRIDGE_PATH),
+      expectedCommit: null,
+      expectedTree: null,
+    };
+    if (tmpDirtySnap.liveDirty !== true) {
+      throw new Error(`Temp git repo failed to detect untracked sentinel file: ${JSON.stringify(tmpDirtySnap)}`);
+    }
+
+    const tmpEvalMeta = { evalPath: tmpCleanReceiptPath, source: "self_test:clean_exact_tree_receipt" };
+    const r068 = runSwb5068(null, null, tmpCleanEval, tmpEvalMeta, tmpDirtySnap);
+    const r069 = runSwb5069(null, null, tmpCleanEval, EXPECTED_FROZEN_ENVELOPE_SHA256, tmpEvalMeta, tmpDirtySnap);
+    const r071 = runSwb5071(null, null, tmpCleanEval, tmpEvalMeta, tmpDirtySnap);
+    for (const r of [r068, r069, r071]) {
+      if (
+        r.verdict !== "failed" ||
+        r.exitCode !== 1 ||
+        r.details?.refusal_code !== "live_git_working_tree_dirty_forbidden" ||
+        !String(r.line).includes("reason=live_git_working_tree_dirty_forbidden")
+      ) {
+        throw new Error(`Real dirty temp git repo refusal failed for ${r.requirement}: ${JSON.stringify(r)}`);
+      }
+    }
+    realGitRepoControl = {
+      clean_before_sentinel_ok: true,
+      dirty_after_untracked_sentinel_detected: true,
+      swb5_068_refused_exit_1: true,
+      swb5_069_refused_exit_1: true,
+      swb5_071_refused_exit_1: true,
+      refusal_code: "live_git_working_tree_dirty_forbidden",
+    };
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+
+  return {
+    positive_clean_ok: true,
+    negative_controls_count: cases.length,
+    cli_flag_refusals_count: disallowedCliCases.length,
+    negative_controls: results,
+    real_temp_git_repo_dirty_control: realGitRepoControl,
+  };
 }
 
 function ensureCompiledBridge(scratchDir) {
@@ -605,9 +736,20 @@ function runSwb5069(bridge, frozenDoc, evalDoc, frozenSha, evalMeta, liveSnap) {
       `SWB5-069 immutable frozen-envelope.json SHA-256 mismatch: expected ${EXPECTED_FROZEN_ENVELOPE_SHA256}, got ${frozenSha}`,
     );
   }
-  // V5-R3-C01: Strictly enforce exact live commit, tree, clean evaluation, bridge SHA-256, and evidence gate!
+  // V5-R3-C01 + V5-R4-H01: Strictly enforce clean live git working tree, exact live commit/tree,
+  // clean evaluation, bridge SHA-256, and evidence gate!
   const prov = verifyCandidateProvenance(evalDoc, liveSnap);
   if (!prov.ok) return makeProvenanceRefusal("SWB5-069", evalMeta, prov);
+
+  if (
+    frozenDoc.reference_toolchains?.blender_cycles_threads !== 1 ||
+    frozenDoc.reference_toolchains?.blender_cycles_use_light_tree !== false ||
+    frozenDoc.reference_toolchains?.blender_procedural_meshes_deterministic !== true
+  ) {
+    throw new Error(
+      "SWB5-069 frozen-envelope.json missing deterministic single-threaded Cycles + mesh.from_pydata toolchain pins",
+    );
+  }
 
   // Run inline provenance negative controls (stale tree, commit mismatch, dirty eval, bridge mismatch, evidence gate, expected env)
   const provSelfTests = runProvenanceSelfTests(liveSnap);
@@ -801,8 +943,14 @@ function runSwb5070(bridge, frozenDoc, procDoc) {
   if (frozenDoc.frozen_before_candidate_comparison !== true) {
     throw new Error("frozen-envelope.json was not frozen before candidate comparison");
   }
-  if (frozenDoc.reference_toolchains?.blender_cycles_use_light_tree !== false) {
-    throw new Error("frozen-envelope.json missing deterministic blender_cycles_use_light_tree=false flag");
+  if (
+    frozenDoc.reference_toolchains?.blender_cycles_threads !== 1 ||
+    frozenDoc.reference_toolchains?.blender_cycles_use_light_tree !== false ||
+    frozenDoc.reference_toolchains?.blender_procedural_meshes_deterministic !== true
+  ) {
+    throw new Error(
+      "frozen-envelope.json missing deterministic single-threaded Cycles + mesh.from_pydata toolchain pins",
+    );
   }
 
   // Verify SPEC-R2-M01 zero-unmapped-ROI invariant against calibration-procedure.json
@@ -1192,7 +1340,12 @@ function runSwb5071(bridge, frozenDoc, evalDoc, evalMeta, liveSnap) {
 }
 
 async function main() {
-  const { reqId, jsonMode, selfTest, evalPath: cliEvalPath } = parseCliArgs(process.argv.slice(2));
+  const parsed = parseCliArgs(process.argv.slice(2));
+  if (!parsed.ok) {
+    console.error(parsed.error);
+    process.exit(parsed.exitCode);
+  }
+  const { reqId, jsonMode, selfTest, evalPath: cliEvalPath } = parsed;
   const liveSnap = getLiveCandidateSnapshot();
 
   if (selfTest) {
@@ -1201,7 +1354,7 @@ async function main() {
       console.log(JSON.stringify({ verdict: "passed", tier: "L0", self_test: st, live_snapshot: liveSnap }, null, 2));
     } else {
       console.log(
-        `verdict=passed tier=L0 self_test=lookdev_provenance_gate owner=N06 positive=1 negative_refusals=${st.negative_controls_count} bridge=${liveSnap.liveBridgeSha?.slice(0, 12)}`,
+        `verdict=passed tier=L0 self_test=lookdev_provenance_gate owner=N06 positive=1 negative_refusals=${st.negative_controls_count} cli_flag_refusals=${st.cli_flag_refusals_count} real_dirty_git_repo_refused=true bridge=${liveSnap.liveBridgeSha?.slice(0, 12)}`,
       );
     }
     process.exit(0);

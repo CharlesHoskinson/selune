@@ -309,6 +309,8 @@ export async function activateDeferredRenderer({
   state.backend = "static_checkpoint";
   state.hardwareEvidenceClass = "unknown";
   state.canvasMounted = false;
+  state.staticFallbackActive = true;
+  state.fallbackReason = "";
   state.canvasInstanceId = 0;
   state.renderedFrames = 0;
   state.lastRenderedFrame = -1;
@@ -350,8 +352,12 @@ export async function activateDeferredRenderer({
     "a3878669dc6f2048804109181d93856f770c4f7710c748e217486369bc332f22";
 
   if (params.get("forceStaticFallback") === "1") {
+    state.staticFallbackActive = true;
     state.fallbackReason = "forced_static_checkpoint";
-    if (picEl) picEl.hidden = false;
+    if (picEl) {
+      picEl.hidden = false;
+      picEl.removeAttribute("aria-hidden");
+    }
     setAlert("Static checkpoint fallback retained (forced_static_checkpoint).");
     setStatus(`Static checkpoint active (${flavor}, frame ${state.frame}/24)`);
     recordMark("deferred_renderer_activated");
@@ -437,6 +443,81 @@ export async function activateDeferredRenderer({
     }
   };
 
+  const fallbackCode =
+    caps.isFallbackAdapter === false ? 0 : caps.isFallbackAdapter === true ? 1 : -1;
+
+  const enterStaticFallbackState = (reason, alertText) => {
+    state.canvasMounted = false;
+    state.livePixelsVerified = false;
+    state.backend = "static_checkpoint";
+    state.hardwareEvidenceClass = "unknown";
+    state.observedClassification = null;
+    state.staticFallbackActive = true;
+    state.fallbackReason = reason;
+    state.playing = false;
+    if (playBtn) playBtn.setAttribute("aria-pressed", "false");
+    if (picEl) {
+      picEl.hidden = false;
+      picEl.removeAttribute("aria-hidden");
+    }
+    if (badgeEl) {
+      badgeEl.setAttribute("data-verdict", "unknown");
+      badgeEl.setAttribute("data-shape", "hollow-diamond");
+      badgeEl.textContent = `unknown (static checkpoint, gen ${state.generation})`;
+    }
+    setStatus(`Static checkpoint retained (${flavor}, gen ${state.generation}, frame ${state.frame}/24)`);
+    setAlert(alertText);
+  };
+
+  const commitLiveWebGl2State = (livePipeline, liveDraw) => {
+    // Classify runtime observation strictly through the compiled MoonBit kernel (`V5-R1-H02`, `V5-R4-M01`)
+    const observedCls = JSON.parse(
+      bridge.v5_classify_runtime_observation_json(
+        "webgl2",
+        treeSha,
+        revSha,
+        glbSha,
+        PINNED_SHADER_ABI_SHA256,
+        state.generation,
+        `live-${flavor}-gen-${state.generation}`,
+        true,
+        Boolean(liveDraw && liveDraw.livePixelsVerified),
+        livePipeline.rendererString,
+        Boolean(caps.webgpuAvailable),
+        fallbackCode,
+        caps.adapterInfo.vendor || "",
+        caps.adapterInfo.architecture || "",
+        false,
+        false,
+      ),
+    );
+    state.observedClassification = observedCls;
+    state.hardwareEvidenceClass = observedCls.hardware_evidence_class || "unknown";
+    state.observedWebgl2Renderer = livePipeline.rendererString;
+    state.backend = "webgl2_live";
+    state.canvasMounted = true;
+    state.contextLost = false;
+    state.livePixelsVerified = Boolean(liveDraw && liveDraw.livePixelsVerified);
+    state.staticFallbackActive = false;
+    state.fallbackReason = "";
+    if (picEl) {
+      picEl.hidden = true;
+      picEl.setAttribute("aria-hidden", "true");
+    }
+    if (activeCanvas) {
+      activeCanvas.hidden = false;
+      activeCanvas.setAttribute("data-generation", String(state.generation));
+    }
+    if (badgeEl) {
+      badgeEl.setAttribute("data-verdict", "passed");
+      badgeEl.setAttribute("data-shape", "filled-circle");
+      badgeEl.textContent = `${state.hardwareEvidenceClass} (live gen ${state.generation})`;
+    }
+    setStatus(
+      `Live ${state.hardwareEvidenceClass} (${flavor}, gen ${state.generation}, frame ${state.frame}/24, ${glbAsset.triangleCount} tris)`,
+    );
+  };
+
   const mountCanvasAndPipeline = () => {
     if (!viewportEl) throw new Error("missing_viewport_frame");
     state.canvasInstanceId += 1;
@@ -465,7 +546,11 @@ export async function activateDeferredRenderer({
         onContextRestored: () => {
           if (!recovering && activePipeline && !activePipeline.isContextLost()) {
             state.contextLost = false;
-            void renderFrame(state.frame);
+            void renderFrame(state.frame).then((draw) => {
+              if (draw && draw.livePixelsVerified && activePipeline && !activePipeline.isContextLost()) {
+                commitLiveWebGl2State(activePipeline, draw);
+              }
+            });
           }
         },
       },
@@ -547,12 +632,10 @@ export async function activateDeferredRenderer({
 
   const pipeline = mountCanvasAndPipeline();
   if (!pipeline) {
-    state.backend = "static_checkpoint";
-    state.hardwareEvidenceClass = "unknown";
-    state.fallbackReason = "webgl2_context_unavailable";
-    if (picEl) picEl.hidden = false;
-    setAlert("WebGL2 context unavailable; static checkpoint retained.");
-    setStatus(`Static checkpoint retained (${flavor}, frame ${state.frame}/24)`);
+    enterStaticFallbackState(
+      "webgl2_context_unavailable",
+      "WebGL2 context unavailable; static checkpoint retained.",
+    );
     recordMark("deferred_renderer_activated");
     return {
       renderFrame: async () => null,
@@ -568,11 +651,10 @@ export async function activateDeferredRenderer({
     if (activeCanvas) activeCanvas.remove();
     activeCanvas = null;
     activePipeline = null;
-    state.backend = "static_checkpoint";
-    state.hardwareEvidenceClass = "unknown";
-    state.fallbackReason = "initial_pixel_readback_empty";
-    if (picEl) picEl.hidden = false;
-    setAlert("Initial pixel verification failed; static checkpoint retained.");
+    enterStaticFallbackState(
+      "initial_pixel_readback_empty",
+      "Initial pixel verification failed; static checkpoint retained.",
+    );
     recordMark("deferred_renderer_activated");
     return {
       renderFrame: async () => null,
@@ -582,42 +664,7 @@ export async function activateDeferredRenderer({
   }
 
   // 4. Classify runtime observation strictly through the compiled MoonBit kernel (`V5-R1-H02`)
-  const fallbackCode =
-    caps.isFallbackAdapter === false ? 0 : caps.isFallbackAdapter === true ? 1 : -1;
-  const observedCls = JSON.parse(
-    bridge.v5_classify_runtime_observation_json(
-      "webgl2",
-      treeSha,
-      revSha,
-      glbSha,
-      PINNED_SHADER_ABI_SHA256,
-      state.generation,
-      `live-${flavor}-gen-${state.generation}`,
-      true,
-      firstDraw.livePixelsVerified,
-      pipeline.rendererString,
-      Boolean(caps.webgpuAvailable),
-      fallbackCode,
-      caps.adapterInfo.vendor || "",
-      caps.adapterInfo.architecture || "",
-      false,
-      false,
-    ),
-  );
-  state.observedClassification = observedCls;
-  state.hardwareEvidenceClass = observedCls.hardware_evidence_class || "unknown";
-  state.observedWebgl2Renderer = pipeline.rendererString;
-  state.backend = "webgl2_live";
-  state.canvasMounted = true;
-  if (picEl) picEl.hidden = true;
-  if (badgeEl) {
-    badgeEl.setAttribute("data-verdict", "passed");
-    badgeEl.setAttribute("data-shape", "filled-circle");
-    badgeEl.textContent = `${state.hardwareEvidenceClass} (live gen ${state.generation})`;
-  }
-  setStatus(
-    `Live ${state.hardwareEvidenceClass} (${flavor}, gen ${state.generation}, frame ${state.frame}/24, ${glbAsset.triangleCount} tris)`,
-  );
+  commitLiveWebGl2State(pipeline, firstDraw);
   recordMark("deferred_renderer_activated");
 
   const playStep = (ts) => {
@@ -708,15 +755,11 @@ export async function activateDeferredRenderer({
 
       const nextPipe = mountCanvasAndPipeline();
       if (!nextPipe || nextPipe.isContextLost()) {
-        state.canvasMounted = false;
-        state.livePixelsVerified = false;
         state.contextLost = true;
-        state.backend = "static_checkpoint";
-        state.hardwareEvidenceClass = "unknown";
-        state.playing = false;
-        if (playBtn) playBtn.setAttribute("aria-pressed", "false");
-        if (picEl) picEl.hidden = false;
-        setAlert(`Recovery fell back to static checkpoint (gen ${rec.activeGeneration}).`);
+        enterStaticFallbackState(
+          "recovery_webgl2_unavailable",
+          `Recovery fell back to static checkpoint (gen ${rec.activeGeneration}).`,
+        );
         return;
       }
 
@@ -728,17 +771,16 @@ export async function activateDeferredRenderer({
         if (activeCanvas) activeCanvas.remove();
         activePipeline = null;
         activeCanvas = null;
-        state.canvasMounted = false;
-        state.livePixelsVerified = false;
         state.contextLost = true;
-        state.backend = "static_checkpoint";
-        state.hardwareEvidenceClass = "unknown";
-        state.playing = false;
-        if (playBtn) playBtn.setAttribute("aria-pressed", "false");
-        if (picEl) picEl.hidden = false;
-        setAlert(`Recovery render failed; static checkpoint retained (gen ${rec.activeGeneration}).`);
+        enterStaticFallbackState(
+          "recovery_render_failed",
+          `Recovery render failed; static checkpoint retained (gen ${rec.activeGeneration}).`,
+        );
         return;
       }
+
+      // `V5-R4-M01`: Restore full live WebGL2 state, hide static fallback, and re-classify hardware evidence!
+      commitLiveWebGl2State(nextPipe, recDraw);
 
       state.recoveryCount += 1;
       state.lastRecovery = {
@@ -751,9 +793,6 @@ export async function activateDeferredRenderer({
         oldGenSubmissionsAfterCleanup: state.oldGenSubmissionsAfterCleanup,
         staleSubmissionsRejected: state.staleSubmissionsRejected,
       };
-      if (badgeEl) {
-        badgeEl.textContent = `${state.hardwareEvidenceClass} (live gen ${state.generation})`;
-      }
       if (prevFocusId) {
         const target = document.getElementById(prevFocusId);
         if (target && document.activeElement !== target) target.focus();

@@ -6,7 +6,7 @@
  * `v5_browser/bridge` + pure WebGL2 GLSL ES 3.00 candidate `v5-candidate-gl.mjs`,
  * served under strict CSP via `tools/jenevelle-v5-qa/server.mjs` on ephemeral port 0)
  * against the IMMUTABLE frozen reference envelope (`frozen-envelope.json`,
- * sha256 `0f8874d113b0d57616cb3ac0e3f62340efedd7a3c72c558de2c12967ee8f626d`).
+ * sha256 `088b2afdc158ee81b4a3e34f48399003f46bd36cfe3cd91c481124e41ce0c876`).
  *
  * Covers:
  * - `SWB5-068`: Live candidate-to-Blender identity gating through compiled MoonBit
@@ -47,13 +47,20 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const BLENDER_BIN = "/home/charl/.local/bin/blender";
+const DETERMINISTIC_BLENDER_ENV = {
+  ...process.env,
+  OMP_NUM_THREADS: "1",
+  TBB_NUM_THREADS: "1",
+  OPENBLAS_NUM_THREADS: "1",
+  MKL_NUM_THREADS: "1",
+};
 const WIDTH = 960;
 const HEIGHT = 540;
 const YFOV_DEG = 38.0;
 const NEAR_M = 0.1;
 const FAR_M = 50.0;
 const EXPECTED_FROZEN_ENVELOPE_SHA256 =
-  "f2e30660f927638163d3332b20445baf32c0e2093bd18403626442938a7cc942";
+  "088b2afdc158ee81b4a3e34f48399003f46bd36cfe3cd91c481124e41ce0c876";
 const FROZEN_ENVELOPE_PATH = path.join(__dirname, "frozen-envelope.json");
 const CANDIDATE_GL_PATH = path.join(__dirname, "v5-candidate-gl.mjs");
 const DEFAULT_OUTPUT_EVAL_PATH = path.join(__dirname, "candidate-evaluation.json");
@@ -69,14 +76,25 @@ function parseCliArgs(argv) {
   let scratchRoot = DEFAULT_SCRATCH_ROOT;
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (a === "--out" && i + 1 < argv.length) {
+    if (a === "--out") {
+      if (i + 1 >= argv.length) {
+        console.error("Missing value for --out");
+        process.exit(64);
+      }
       outPath = path.resolve(argv[++i]);
     } else if (a.startsWith("--out=")) {
       outPath = path.resolve(a.slice("--out=".length));
-    } else if (a === "--scratch-dir" && i + 1 < argv.length) {
+    } else if (a === "--scratch-dir") {
+      if (i + 1 >= argv.length) {
+        console.error("Missing value for --scratch-dir");
+        process.exit(64);
+      }
       scratchRoot = path.resolve(argv[++i]);
     } else if (a.startsWith("--scratch-dir=")) {
       scratchRoot = path.resolve(a.slice("--scratch-dir=".length));
+    } else {
+      console.error(`Unknown or disallowed CLI argument: ${a}`);
+      process.exit(64);
     }
   }
   return { outPath, scratchRoot };
@@ -543,20 +561,75 @@ def make_bsdf_mat(name, base_rgb, metallic=0.0, roughness=1.0, spec=0.0, sheen=0
     return mat
 
 def add_plane(scene, name, pos_g, size_x, size_y, rot_x_deg, mat):
-    bpy.ops.mesh.primitive_plane_add(size=1.0, location=g2b(pos_g))
-    obj = bpy.context.active_object
-    obj.name = name
+    # Pure deterministic mesh.from_pydata (avoids Blender 5.3 BMesh pointer-order variance)
+    mesh = bpy.data.meshes.new(name + "Mesh")
+    verts = [(-0.5, -0.5, 0.0), (0.5, -0.5, 0.0), (0.5, 0.5, 0.0), (-0.5, 0.5, 0.0)]
+    faces = [(0, 1, 2, 3)]
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    for li, uv in zip(mesh.polygons[0].loop_indices, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
+        uv_layer.data[li].uv = uv
+    mesh.materials.append(mat)
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = g2b(pos_g)
     obj.scale = (size_x, size_y, 1.0)
     obj.rotation_euler = (math.radians(rot_x_deg), 0.0, 0.0)
-    obj.data.materials.append(mat)
+    scene.collection.objects.link(obj)
     return obj
 
 def add_sphere(scene, name, pos_g, radius, mat, segs=64, rings=32):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=segs, ring_count=rings, radius=radius, location=g2b(pos_g))
-    obj = bpy.context.active_object
-    obj.name = name
-    bpy.ops.object.shade_smooth()
-    obj.data.materials.append(mat)
+    # Pure deterministic UV sphere via mesh.from_pydata: avoids Blender 5.3.0
+    # primitive_uv_sphere_add BMesh randomized polygon/loop order under ASLR (V5-R3-C01).
+    verts = [(0.0, 0.0, radius)]
+    for r in range(1, rings):
+        theta = math.pi * r / rings
+        sin_t = math.sin(theta)
+        cos_t = math.cos(theta)
+        for s in range(segs):
+            phi = 2.0 * math.pi * s / segs
+            verts.append((radius * sin_t * math.cos(phi), radius * sin_t * math.sin(phi), radius * cos_t))
+    bot_idx = len(verts)
+    verts.append((0.0, 0.0, -radius))
+
+    faces = []
+    face_uvs = []
+    v_r1 = 1.0 - 1.0 / rings
+    for s in range(segs):
+        s_next = (s + 1) % segs
+        faces.append((0, 1 + s, 1 + s_next))
+        face_uvs.append([((s + 0.5) / segs, 1.0), (s / segs, v_r1), ((s + 1) / segs, v_r1)])
+    for r in range(1, rings - 1):
+        row0 = 1 + (r - 1) * segs
+        row1 = 1 + r * segs
+        v0 = 1.0 - r / rings
+        v1 = 1.0 - (r + 1) / rings
+        for s in range(segs):
+            s_next = (s + 1) % segs
+            u0 = s / segs
+            u1 = (s + 1) / segs
+            faces.append((row0 + s, row1 + s, row1 + s_next, row0 + s_next))
+            face_uvs.append([(u0, v0), (u0, v1), (u1, v1), (u1, v0)])
+    last_row = 1 + (rings - 2) * segs
+    v_last = 1.0 / rings
+    for s in range(segs):
+        s_next = (s + 1) % segs
+        faces.append((last_row + s, bot_idx, last_row + s_next))
+        face_uvs.append([(s / segs, v_last), ((s + 0.5) / segs, 0.0), ((s + 1) / segs, v_last)])
+
+    mesh = bpy.data.meshes.new(name + "Mesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    for p in mesh.polygons:
+        p.use_smooth = True
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    for poly, uvs in zip(mesh.polygons, face_uvs):
+        for li, uv in zip(poly.loop_indices, uvs):
+            uv_layer.data[li].uv = uv
+    mesh.materials.append(mat)
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = g2b(pos_g)
+    scene.collection.objects.link(obj)
     return obj
 
 def build_fixture(fixture_id):
@@ -627,14 +700,24 @@ def build_fixture(fixture_id):
 def render_b0(scene, fixture_id, engine_key, tag):
     if engine_key == "cycles":
         scene.render.engine = "CYCLES"
+        scene.render.threads_mode = "FIXED"
+        scene.render.threads = 1
+        if hasattr(scene.render, "use_persistent_data"):
+            scene.render.use_persistent_data = False
         scene.cycles.device = "CPU"
-        scene.render.threads_mode = "AUTO"
-        # Disable Cycles Light Tree for 100% bit-exact CPU determinism on HDR world scenes
+        # Lock Cycles CPU to 100% deterministic single-threaded execution (V5-R3-C01)
         scene.cycles.use_light_tree = False
         scene.cycles.samples = 64 if fixture_id == "chrome_sphere" else 24
         scene.cycles.use_adaptive_sampling = False
         scene.cycles.use_denoising = False
-        scene.cycles.seed = 101
+        scene.cycles.use_animated_seed = False
+        scene.cycles.seed = 42
+        scene.cycles.use_auto_tile = False
+        scene.cycles.debug_use_spatial_splits = False
+        if hasattr(scene.cycles, "use_guiding"):
+            scene.cycles.use_guiding = False
+        if hasattr(scene.cycles, "use_persistent_data"):
+            scene.cycles.use_persistent_data = False
         scene.cycles.max_bounces = 1
         scene.cycles.diffuse_bounces = 0
         scene.cycles.glossy_bounces = 1
@@ -778,8 +861,8 @@ print("BLENDER_B0_REF_DONE")
   fs.writeFileSync(scriptPath, scriptSource, "utf8");
   execFileSync(
     BLENDER_BIN,
-    ["--background", "--factory-startup", "--python-exit-code", "1", "--python", scriptPath],
-    { stdio: "inherit" },
+    ["--background", "--factory-startup", "--threads", "1", "--python-exit-code", "1", "--python", scriptPath],
+    { stdio: "inherit", env: DETERMINISTIC_BLENDER_ENV },
   );
   return outDir;
 }
@@ -1054,6 +1137,8 @@ async function runHeldRc4RoundTrip(scratchDir, lookdevBridge, rigSha) {
     [
       "--background",
       "--factory-startup",
+      "--threads",
+      "1",
       "--python-exit-code",
       "1",
       "--python",
@@ -1072,7 +1157,7 @@ async function runHeldRc4RoundTrip(scratchDir, lookdevBridge, rigSha) {
       "--out",
       blenderJson,
     ],
-    { stdio: "inherit" },
+    { stdio: "inherit", env: DETERMINISTIC_BLENDER_ENV },
   );
 
   console.log("[N06-C] Running held v4 RC4 live browser round-trip capture (0,6,12,18 / 24)...");
@@ -1245,6 +1330,15 @@ async function main() {
   const frozenDoc = JSON.parse(fs.readFileSync(FROZEN_ENVELOPE_PATH, "utf8"));
   if (frozenDoc.candidate_contamination !== false || frozenDoc.frozen_before_candidate_comparison !== true) {
     throw new Error("frozen-envelope.json failed immutability/no-contamination check");
+  }
+  if (
+    frozenDoc.reference_toolchains?.blender_cycles_threads !== 1 ||
+    frozenDoc.reference_toolchains?.blender_cycles_use_light_tree !== false ||
+    frozenDoc.reference_toolchains?.blender_procedural_meshes_deterministic !== true
+  ) {
+    throw new Error(
+      "frozen-envelope.json missing deterministic single-threaded Cycles + mesh.from_pydata toolchain pins",
+    );
   }
 
   // 2. Compile MoonBit lookdev comparator & 10-package v5_browser/bridge

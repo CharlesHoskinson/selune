@@ -40,13 +40,43 @@ case "$REQ" in
   SWB5-068|SWB5-069|SWB5-070|SWB5-071)
     if [[ -f "$LOOKDEV_RUNNER" ]]; then
       shift
-      run_capped node "$LOOKDEV_RUNNER" --req "$REQ" "$@"
+      # V5-R4-H01: Strictly allowlist CLI flags; reject any unknown or dirty-bypass flags (exit 64).
+      fwd_args=()
+      while [[ $# -gt 0 ]]; do
+        case "$1" in
+          --json)
+            fwd_args+=("$1")
+            shift
+            ;;
+          --eval-path)
+            if [[ $# -lt 2 ]]; then
+              printf 'Missing value for --eval-path\n' >&2
+              exit 64
+            fi
+            fwd_args+=("$1" "$2")
+            shift 2
+            ;;
+          --eval-path=*)
+            fwd_args+=("$1")
+            shift
+            ;;
+          *)
+            printf 'Unknown or disallowed CLI flag for %s: %s\n' "$REQ" "$1" >&2
+            exit 64
+            ;;
+        esac
+      done
+      run_capped node "$LOOKDEV_RUNNER" --req "$REQ" ${fwd_args[@]+"${fwd_args[@]}"}
       exit $?
     fi
     printf 'verdict=unknown tier=L0 requirement=%s owner=N06 due_gate=wave_2_N06-B2_or_N06-C reason=awaiting_lookdev_req_runner\n' "$REQ"
     exit 69
     ;;
   SWB5-061|SWB5-062|SWB5-063|SWB5-064|SWB5-065|SWB5-066|SWB5-067|SWB5-072)
+    if [[ $# -gt 1 ]]; then
+      printf 'Unknown or disallowed extra CLI argument for %s: %s\n' "$REQ" "$2" >&2
+      exit 64
+    fi
     ;;
   *)
     printf 'Unknown hdr-post-processing-and-lookdev requirement ID: %s\n' "$REQ" >&2

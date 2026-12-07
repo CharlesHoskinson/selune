@@ -34,6 +34,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const BLENDER_BIN = "/home/charl/.local/bin/blender";
+const DETERMINISTIC_BLENDER_ENV = {
+  ...process.env,
+  OMP_NUM_THREADS: "1",
+  TBB_NUM_THREADS: "1",
+  OPENBLAS_NUM_THREADS: "1",
+  MKL_NUM_THREADS: "1",
+};
 const THREEJS_ROOT = "/home/charl/code/jenevelle-threejs/repos/threejs-core/three.js";
 const WIDTH = 960;
 const HEIGHT = 540;
@@ -541,20 +548,75 @@ def make_bsdf_mat(name, base_rgb, metallic=0.0, roughness=1.0, spec=0.0, sheen=0
     return mat
 
 def add_plane(scene, name, pos_g, size_x, size_y, rot_x_deg, mat):
-    bpy.ops.mesh.primitive_plane_add(size=1.0, location=g2b(pos_g))
-    obj = bpy.context.active_object
-    obj.name = name
+    # Pure deterministic mesh.from_pydata (avoids Blender 5.3 BMesh pointer-order variance)
+    mesh = bpy.data.meshes.new(name + "Mesh")
+    verts = [(-0.5, -0.5, 0.0), (0.5, -0.5, 0.0), (0.5, 0.5, 0.0), (-0.5, 0.5, 0.0)]
+    faces = [(0, 1, 2, 3)]
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    for li, uv in zip(mesh.polygons[0].loop_indices, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
+        uv_layer.data[li].uv = uv
+    mesh.materials.append(mat)
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = g2b(pos_g)
     obj.scale = (size_x, size_y, 1.0)
     obj.rotation_euler = (math.radians(rot_x_deg), 0.0, 0.0)
-    obj.data.materials.append(mat)
+    scene.collection.objects.link(obj)
     return obj
 
 def add_sphere(scene, name, pos_g, radius, mat, segs=64, rings=32):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=segs, ring_count=rings, radius=radius, location=g2b(pos_g))
-    obj = bpy.context.active_object
-    obj.name = name
-    bpy.ops.object.shade_smooth()
-    obj.data.materials.append(mat)
+    # Pure deterministic UV sphere via mesh.from_pydata: avoids Blender 5.3.0
+    # primitive_uv_sphere_add BMesh randomized polygon/loop order under ASLR (V5-R3-C01).
+    verts = [(0.0, 0.0, radius)]
+    for r in range(1, rings):
+        theta = math.pi * r / rings
+        sin_t = math.sin(theta)
+        cos_t = math.cos(theta)
+        for s in range(segs):
+            phi = 2.0 * math.pi * s / segs
+            verts.append((radius * sin_t * math.cos(phi), radius * sin_t * math.sin(phi), radius * cos_t))
+    bot_idx = len(verts)
+    verts.append((0.0, 0.0, -radius))
+
+    faces = []
+    face_uvs = []
+    v_r1 = 1.0 - 1.0 / rings
+    for s in range(segs):
+        s_next = (s + 1) % segs
+        faces.append((0, 1 + s, 1 + s_next))
+        face_uvs.append([((s + 0.5) / segs, 1.0), (s / segs, v_r1), ((s + 1) / segs, v_r1)])
+    for r in range(1, rings - 1):
+        row0 = 1 + (r - 1) * segs
+        row1 = 1 + r * segs
+        v0 = 1.0 - r / rings
+        v1 = 1.0 - (r + 1) / rings
+        for s in range(segs):
+            s_next = (s + 1) % segs
+            u0 = s / segs
+            u1 = (s + 1) / segs
+            faces.append((row0 + s, row1 + s, row1 + s_next, row0 + s_next))
+            face_uvs.append([(u0, v0), (u0, v1), (u1, v1), (u1, v0)])
+    last_row = 1 + (rings - 2) * segs
+    v_last = 1.0 / rings
+    for s in range(segs):
+        s_next = (s + 1) % segs
+        faces.append((last_row + s, bot_idx, last_row + s_next))
+        face_uvs.append([(s / segs, v_last), ((s + 0.5) / segs, 0.0), ((s + 1) / segs, v_last)])
+
+    mesh = bpy.data.meshes.new(name + "Mesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    for p in mesh.polygons:
+        p.use_smooth = True
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    for poly, uvs in zip(mesh.polygons, face_uvs):
+        for li, uv in zip(poly.loop_indices, uvs):
+            uv_layer.data[li].uv = uv
+    mesh.materials.append(mat)
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = g2b(pos_g)
+    scene.collection.objects.link(obj)
     return obj
 
 def build_fixture(fixture_id):
@@ -629,14 +691,24 @@ def build_fixture(fixture_id):
 def render_pair(scene, fixture_id, engine_key, tag, seed):
     if engine_key == "cycles":
         scene.render.engine = "CYCLES"
+        scene.render.threads_mode = "FIXED"
+        scene.render.threads = 1
+        if hasattr(scene.render, "use_persistent_data"):
+            scene.render.use_persistent_data = False
         scene.cycles.device = "CPU"
-        scene.render.threads_mode = "AUTO"
-        # Disable Cycles Light Tree for 100% bit-exact CPU determinism on HDR world scenes
+        # Lock Cycles CPU to 100% deterministic single-threaded execution (V5-R3-C01)
         scene.cycles.use_light_tree = False
         scene.cycles.samples = 64 if fixture_id == "chrome_sphere" else 24
         scene.cycles.use_adaptive_sampling = False
         scene.cycles.use_denoising = False
+        scene.cycles.use_animated_seed = False
         scene.cycles.seed = seed
+        scene.cycles.use_auto_tile = False
+        scene.cycles.debug_use_spatial_splits = False
+        if hasattr(scene.cycles, "use_guiding"):
+            scene.cycles.use_guiding = False
+        if hasattr(scene.cycles, "use_persistent_data"):
+            scene.cycles.use_persistent_data = False
         # Disable Blender-only multi-bounce GI for matched real-time PBR profile parity (design.md:136)
         scene.cycles.max_bounces = 1
         scene.cycles.diffuse_bounces = 0
@@ -653,7 +725,7 @@ def render_pair(scene, fixture_id, engine_key, tag, seed):
             scene.eevee.clamp_surface_direct = 30.0
         if hasattr(scene.eevee, "clamp_surface_indirect"):
             scene.eevee.clamp_surface_indirect = 30.0
-        scene.eevee.taa_render_samples = 16 if seed == 101 else 20
+        scene.eevee.taa_render_samples = 16 if seed == 42 else 20
 
     exr_path = os.path.join(OUT_DIR, f"{tag}.exr")
     png_path = os.path.join(OUT_DIR, f"{tag}.png")
@@ -696,15 +768,15 @@ fixtures = ["macbeth_chart", "grayball", "chrome_sphere", "material_ball", "anim
 for fid in fixtures:
     scene = build_fixture(fid)
     for eng in ["cycles", "eevee"]:
-        render_pair(scene, fid, eng, f"{fid}_{eng}_B0", 101)
+        render_pair(scene, fid, eng, f"{fid}_{eng}_B0", 42)
         render_pair(scene, fid, eng, f"{fid}_{eng}_B1", 202)
 print("BLENDER_ALL_CAPTURES_DONE")
 `;
   fs.writeFileSync(scriptPath, scriptSource, "utf8");
   execFileSync(
     BLENDER_BIN,
-    ["--background", "--factory-startup", "--python-exit-code", "1", "--python", scriptPath],
-    { stdio: "inherit" },
+    ["--background", "--factory-startup", "--threads", "1", "--python-exit-code", "1", "--python", scriptPath],
+    { stdio: "inherit", env: DETERMINISTIC_BLENDER_ENV },
   );
   return outDir;
 }
@@ -1623,7 +1695,10 @@ async function main() {
       blender_version: "5.3.0",
       blender_build_hash: "02f0899d78e3",
       blender_binary_sha256: sha256File(BLENDER_BIN),
+      blender_cycles_threads: 1,
       blender_cycles_use_light_tree: false,
+      blender_cycles_b0_seed: 42,
+      blender_procedural_meshes_deterministic: true,
       threejs_commit: "fd2bd09ef84abb6c80d825066d193812aed1e1e4",
       threejs_browser_runtime: browserRuntimeMeta,
     },

@@ -4,12 +4,11 @@ set -euo pipefail
 export PATH="$HOME/.local/bin:$HOME/.moon/bin:$HOME/.elan/bin:$HOME/.cargo/bin:/usr/local/bin:$PATH"
 export LC_ALL=C TZ=UTC
 
-REQ="${1:-}"
-if [[ -z "$REQ" ]]; then
-  printf 'Usage: %s SWB5-121..SWB5-127 [extra-args...]\n' "$0" >&2
+if [[ $# -ne 1 ]]; then
+  printf 'Usage: %s SWB5-121..SWB5-127\n' "$0" >&2
   exit 64
 fi
-shift || true
+REQ="$1"
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/../../../../.." && pwd)
@@ -39,7 +38,7 @@ case "$REQ" in
     ;;
   SWB5-123|SWB5-125|SWB5-127)
     # Real positive & negative controls for semantic startup, accessibility, and byte-verified evidence-tier gate
-    run_capped node "$QA_DIR/integration/run-wave2-checks.mjs" --check "$REQ" "$@"
+    run_capped node "$QA_DIR/integration/run-wave2-checks.mjs" --check "$REQ"
     ;;
   SWB5-121|SWB5-122)
     N02_RUNNER="$QA_DIR/shader/run-shader-req.mjs"

@@ -556,11 +556,13 @@ export async function runSwb5125(browserName = "chromium") {
     const rmOk = rmState.reducedMotion === true && rmState.playbackMode === "Step" && rmState.playing === false && rmState.frame === 1;
     if (!rmOk) violations.push(`Reduced motion Step mode check failed: ${JSON.stringify(rmState)}`);
 
-    // Active-play button recovery (`V5-R2-M01`) AND real browser `WEBGL_lose_context.loseContext()`
-    // event recovery (`V5-R3-H01`) across BOTH unmodified `/app_fast` and `/app_baseline`!
+    // Active-play button recovery (`V5-R2-M01`), real browser `WEBGL_lose_context.loseContext()`
+    // event recovery (`V5-R3-H01`), AND static-fallback -> successful-retry recovery (`V5-R4-M01`)
+    // across BOTH unmodified `/app_fast` and `/app_baseline`!
     const recoveryChecks = {};
     let activePlayRecoveryOk = true;
     let webglContextLostRecoveryOk = true;
+    let fallbackRetryRecoveryOk = true;
     for (const flavor of ["app_fast", "app_baseline"]) {
       const route = flavor === "app_fast" ? "/app_fast" : "/app_baseline";
       const ctxPlayRec = await launched.browser.newContext({ viewport: { width: 1280, height: 720 } });
@@ -656,6 +658,137 @@ export async function runSwb5125(browserName = "chromium") {
       });
       await ctxPlayRec.close();
 
+      // Static-fallback -> successful-retry recovery (`V5-R4-M01`):
+      // Force the first replacement WebGL2 `getContext('webgl2')` after real `WEBGL_lose_context`
+      // to return `null` so gen 2 enters `static_checkpoint`, then remove the block and click
+      // `#btn-recover-context` to prove gen 3 hides static fallback and restores live WebGL2 state!
+      const ctxRetry = await launched.browser.newContext({ viewport: { width: 1280, height: 720 } });
+      const pageRetry = await ctxRetry.newPage();
+      await pageRetry.goto(`${srv.baseUrl}${route}`, { waitUntil: "load" });
+      await pageRetry.waitForFunction(
+        () =>
+          Boolean(window.__jenevelleV5State?.markMap?.deferred_renderer_activated !== undefined) &&
+          window.__jenevelleV5State?.generation === 1 &&
+          window.__jenevelleV5State?.canvasMounted === true &&
+          window.__jenevelleV5State?.backend === "webgl2_live" &&
+          window.__jenevelleV5State?.livePixelsVerified === true,
+        { timeout: 15000 },
+      );
+      const retryLossTriggered = await pageRetry.evaluate(() => {
+        const origCanvas = document.getElementById("scene-canvas");
+        const gl = origCanvas ? origCanvas.getContext("webgl2") : null;
+        const ext = gl ? gl.getExtension("WEBGL_lose_context") : null;
+        if (!ext) return false;
+        const origGetContext = HTMLCanvasElement.prototype.getContext;
+        let blockedOnce = false;
+        window.__restoreWebgl2Hook = () => {
+          HTMLCanvasElement.prototype.getContext = origGetContext;
+        };
+        HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+          if (!blockedOnce && type === "webgl2" && this !== origCanvas) {
+            blockedOnce = true;
+            HTMLCanvasElement.prototype.getContext = origGetContext;
+            return null;
+          }
+          return origGetContext.call(this, type, ...rest);
+        };
+        ext.loseContext();
+        return true;
+      });
+      await pageRetry.waitForFunction(
+        () =>
+          window.__jenevelleV5State?.generation === 2 &&
+          window.__jenevelleV5State?.backend === "static_checkpoint" &&
+          window.__jenevelleV5State?.canvasMounted === false &&
+          window.__jenevelleV5State?.livePixelsVerified === false,
+        { timeout: 10000 },
+      );
+      const retryFallbackSnap = await pageRetry.evaluate(() => {
+        const pic = document.getElementById("static-checkpoint")?.closest("picture");
+        const badge = document.querySelector(".jv-badge");
+        return {
+          generation: window.__jenevelleV5State.generation,
+          recoveryCount: window.__jenevelleV5State.recoveryCount,
+          canvasCount: document.querySelectorAll("canvas").length,
+          canvasMounted: window.__jenevelleV5State.canvasMounted,
+          backend: window.__jenevelleV5State.backend,
+          hardwareEvidenceClass: window.__jenevelleV5State.hardwareEvidenceClass,
+          livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
+          staticFallbackVisible: Boolean(pic && !pic.hidden),
+          staticFallbackActive: window.__jenevelleV5State.staticFallbackActive,
+          badgeVerdict: badge?.getAttribute("data-verdict") || "",
+        };
+      });
+      await pageRetry.evaluate(() => {
+        if (typeof window.__restoreWebgl2Hook === "function") window.__restoreWebgl2Hook();
+      });
+      await pageRetry.click("#btn-recover-context");
+      await pageRetry.waitForFunction(
+        () =>
+          window.__jenevelleV5State?.generation === 3 &&
+          window.__jenevelleV5State?.canvasMounted === true &&
+          window.__jenevelleV5State?.backend === "webgl2_live" &&
+          window.__jenevelleV5State?.livePixelsVerified === true,
+        { timeout: 10000 },
+      );
+      const retryRecoveredSnap = await pageRetry.evaluate(() => {
+        const pic = document.getElementById("static-checkpoint")?.closest("picture");
+        const c = document.getElementById("scene-canvas");
+        const gl = c ? c.getContext("webgl2") : null;
+        const badge = document.querySelector(".jv-badge");
+        return {
+          generation: window.__jenevelleV5State.generation,
+          recoveryCount: window.__jenevelleV5State.recoveryCount,
+          canvasCount: document.querySelectorAll("canvas").length,
+          canvasMounted: window.__jenevelleV5State.canvasMounted,
+          staticFallbackVisible: Boolean(pic && !pic.hidden),
+          staticFallbackActive: window.__jenevelleV5State.staticFallbackActive,
+          backend: window.__jenevelleV5State.backend,
+          hardwareEvidenceClass: window.__jenevelleV5State.hardwareEvidenceClass,
+          observedClassificationOk: Boolean(window.__jenevelleV5State.observedClassification?.ok),
+          contextLost: window.__jenevelleV5State.contextLost,
+          isContextLost: gl ? gl.isContextLost() : true,
+          livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
+          nonBackgroundPixels: window.__jenevelleV5State.nonBackgroundPixels,
+          pixelSha: window.__jenevelleV5State.lastPixelSha256,
+          geometry_source: window.__jenevelleV5State.geometry_source,
+          glb_triangle_count: window.__jenevelleV5State.glb_triangle_count,
+          badgeVerdict: badge?.getAttribute("data-verdict") || "",
+          badgeShape: badge?.getAttribute("data-shape") || "",
+        };
+      });
+      await ctxRetry.close();
+
+      const flavorFallbackRetryOk =
+        retryLossTriggered === true &&
+        retryFallbackSnap.generation === 2 &&
+        retryFallbackSnap.canvasCount === 0 &&
+        retryFallbackSnap.canvasMounted === false &&
+        retryFallbackSnap.backend === "static_checkpoint" &&
+        retryFallbackSnap.hardwareEvidenceClass === "unknown" &&
+        retryFallbackSnap.livePixelsVerified === false &&
+        retryFallbackSnap.staticFallbackVisible === true &&
+        retryFallbackSnap.staticFallbackActive === true &&
+        retryFallbackSnap.badgeVerdict === "unknown" &&
+        retryRecoveredSnap.generation === 3 &&
+        retryRecoveredSnap.recoveryCount >= 1 &&
+        retryRecoveredSnap.canvasCount === 1 &&
+        retryRecoveredSnap.canvasMounted === true &&
+        retryRecoveredSnap.staticFallbackVisible === false &&
+        retryRecoveredSnap.staticFallbackActive === false &&
+        retryRecoveredSnap.backend === "webgl2_live" &&
+        retryRecoveredSnap.hardwareEvidenceClass !== "unknown" &&
+        retryRecoveredSnap.observedClassificationOk === true &&
+        retryRecoveredSnap.contextLost === false &&
+        retryRecoveredSnap.isContextLost === false &&
+        retryRecoveredSnap.livePixelsVerified === true &&
+        retryRecoveredSnap.nonBackgroundPixels > 200 &&
+        retryRecoveredSnap.pixelSha.length === 64 &&
+        retryRecoveredSnap.geometry_source === "verified_glb" &&
+        retryRecoveredSnap.glb_triangle_count === 60 &&
+        retryRecoveredSnap.badgeVerdict === "passed" &&
+        retryRecoveredSnap.badgeShape === "filled-circle";
+
       const flavorPlayOk =
         playRecBefore.canvasInstance === "2" &&
         playRecBefore.ariaPressed === "true" &&
@@ -692,11 +825,18 @@ export async function runSwb5125(browserName = "chromium") {
         webglContextLostRecoveryOk = false;
         violations.push(`${flavor} webglcontextlost recovery check failed: immediate=${JSON.stringify(glLossBeforeTick)} after=${JSON.stringify(glLossAfterTick)}`);
       }
+      if (!flavorFallbackRetryOk) {
+        fallbackRetryRecoveryOk = false;
+        violations.push(`${flavor} static-fallback retry recovery check failed: fallback=${JSON.stringify(retryFallbackSnap)} recovered=${JSON.stringify(retryRecoveredSnap)}`);
+      }
       recoveryChecks[flavor] = {
         active_play_recovery_ok: flavorPlayOk,
         webgl_context_lost_recovery_ok: flavorLossOk,
+        fallback_retry_recovery_ok: flavorFallbackRetryOk,
         webgl_loss_immediate: glLossBeforeTick,
         webgl_loss_after_650ms: glLossAfterTick,
+        fallback_retry_fallback: retryFallbackSnap,
+        fallback_retry_recovered: retryRecoveredSnap,
       };
     }
 
@@ -727,7 +867,12 @@ export async function runSwb5125(browserName = "chromium") {
       browser: launched.version,
       matrix_rows: matrix,
       reduced_motion_step_mode: { ok: rmOk, state: rmState },
-      active_play_recovery: { ok: activePlayRecoveryOk, webgl_context_lost_recovery_ok: webglContextLostRecoveryOk, per_flavor: recoveryChecks },
+      active_play_recovery: {
+        ok: activePlayRecoveryOk,
+        webgl_context_lost_recovery_ok: webglContextLostRecoveryOk,
+        fallback_retry_recovery_ok: fallbackRetryRecoveryOk,
+        per_flavor: recoveryChecks,
+      },
       negative_controls: {
         overlap_and_small_target_caught: ncOverlapCaught,
         low_contrast_badge_caught: ncLowContrastCaught,
@@ -923,7 +1068,10 @@ export async function runSwb5127(opts = {}) {
   const ledgerScopes = parseObligationsMarsScopes(marsPath);
 
   const violations = [];
-  if (liveDirty && !opts.allowDirtyCheckout) {
+  if (opts && (opts.allowDirtyCheckout || opts.allowDirty)) {
+    violations.push("dirty_checkout_override_forbidden");
+  }
+  if (liveDirty) {
     violations.push("live_git_working_tree_dirty_forbidden");
   }
   if (envExpectedTree && envExpectedTree !== liveTree) {
@@ -1413,21 +1561,24 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   let expectedCommit = null;
   let manifestPath = null;
   let bridgePath = null;
-  let allowDirtyCheckout = false;
   for (let i = 0; i < args.length; i += 1) {
-    if (args[i] === "--check" && args[i + 1]) req = args[++i];
-    else if (args[i] === "--browser" && args[i + 1]) browser = args[++i];
-    else if (args[i] === "--out" && args[i + 1]) outFile = args[++i];
-    else if (args[i] === "--receipts-dir" && args[i + 1]) receiptsDir = args[++i];
-    else if (args[i] === "--expected-tree" && args[i + 1]) expectedTree = args[++i];
-    else if (args[i] === "--expected-commit" && args[i + 1]) expectedCommit = args[++i];
-    else if (args[i] === "--manifest" && args[i + 1]) manifestPath = args[++i];
-    else if (args[i] === "--bridge" && args[i + 1]) bridgePath = args[++i];
-    else if (args[i] === "--allow-dirty-checkout") allowDirtyCheckout = true;
-    else if (args[i] === "--json") jsonOut = true;
+    const a = args[i];
+    if ((a === "--check" || a === "--req") && args[i + 1]) req = args[++i];
+    else if (a === "--browser" && args[i + 1]) browser = args[++i];
+    else if (a === "--out" && args[i + 1]) outFile = args[++i];
+    else if (a === "--receipts-dir" && args[i + 1]) receiptsDir = args[++i];
+    else if (a === "--expected-tree" && args[i + 1]) expectedTree = args[++i];
+    else if (a === "--expected-commit" && args[i + 1]) expectedCommit = args[++i];
+    else if (a === "--manifest" && args[i + 1]) manifestPath = args[++i];
+    else if (a === "--bridge" && args[i + 1]) bridgePath = args[++i];
+    else if (a === "--json") jsonOut = true;
+    else {
+      console.error(`Unsupported or disallowed argument: ${a}`);
+      process.exit(64);
+    }
   }
 
-  const swb127Opts = { receiptsDir, expectedTree, expectedCommit, manifestPath, bridgePath, allowDirtyCheckout };
+  const swb127Opts = { receiptsDir, expectedTree, expectedCommit, manifestPath, bridgePath };
   let report;
   if (req === "SWB5-004") report = await runSwb5004(browser);
   else if (req === "SWB5-123") report = await runSwb5123(browser);

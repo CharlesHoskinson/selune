@@ -397,6 +397,109 @@ export async function verifyCompiledCandidateInBrowser(
       });
       await ctxFb.close();
 
+      // 3b. Static-fallback -> successful-retry recovery control (`V5-R4-M01`):
+      // Force first replacement `getContext("webgl2")` after real `WEBGL_lose_context` to return `null`
+      // (gen 2 enters `static_checkpoint`), then unblock and click `#btn-recover-context` -> gen 3
+      // MUST hide static fallback and restore `canvasMounted`, `backend="webgl2_live"`, and live classification!
+      const ctxRetry = await launched.browser.newContext({ viewport: { width: 1280, height: 720 } });
+      const pageRetry = await ctxRetry.newPage();
+      const telRetry = await installPageTelemetry(pageRetry, { engine: launched.engine });
+      await pageRetry.goto(`${srv.baseUrl}${route}`, { waitUntil: "load" });
+      await pageRetry.waitForFunction(
+        () =>
+          Boolean(window.__jenevelleV5State?.markMap?.deferred_renderer_activated !== undefined) &&
+          window.__jenevelleV5State?.generation === 1 &&
+          window.__jenevelleV5State?.canvasMounted === true &&
+          window.__jenevelleV5State?.backend === "webgl2_live" &&
+          window.__jenevelleV5State?.livePixelsVerified === true,
+        { timeout: 15000 },
+      );
+      const retryLossTriggered = await pageRetry.evaluate(() => {
+        const origCanvas = document.getElementById("scene-canvas");
+        const gl = origCanvas ? origCanvas.getContext("webgl2") : null;
+        const ext = gl ? gl.getExtension("WEBGL_lose_context") : null;
+        if (!ext) return false;
+        const origGetContext = HTMLCanvasElement.prototype.getContext;
+        let blockedOnce = false;
+        window.__restoreWebgl2Hook = () => {
+          HTMLCanvasElement.prototype.getContext = origGetContext;
+        };
+        HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+          if (!blockedOnce && type === "webgl2" && this !== origCanvas) {
+            blockedOnce = true;
+            HTMLCanvasElement.prototype.getContext = origGetContext;
+            return null;
+          }
+          return origGetContext.call(this, type, ...rest);
+        };
+        ext.loseContext();
+        return true;
+      });
+      await pageRetry.waitForFunction(
+        () =>
+          window.__jenevelleV5State?.generation === 2 &&
+          window.__jenevelleV5State?.backend === "static_checkpoint" &&
+          window.__jenevelleV5State?.canvasMounted === false &&
+          window.__jenevelleV5State?.livePixelsVerified === false,
+        { timeout: 10000 },
+      );
+      const retryFallbackSnap = await pageRetry.evaluate(() => {
+        const pic = document.getElementById("static-checkpoint")?.closest("picture");
+        const badge = document.querySelector(".jv-badge");
+        return {
+          generation: window.__jenevelleV5State.generation,
+          recoveryCount: window.__jenevelleV5State.recoveryCount,
+          canvasCount: document.querySelectorAll("canvas").length,
+          canvasMounted: window.__jenevelleV5State.canvasMounted,
+          backend: window.__jenevelleV5State.backend,
+          hardwareEvidenceClass: window.__jenevelleV5State.hardwareEvidenceClass,
+          livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
+          staticFallbackVisible: Boolean(pic && !pic.hidden),
+          staticFallbackActive: window.__jenevelleV5State.staticFallbackActive,
+          badgeVerdict: badge?.getAttribute("data-verdict") || "",
+        };
+      });
+      await pageRetry.evaluate(() => {
+        if (typeof window.__restoreWebgl2Hook === "function") window.__restoreWebgl2Hook();
+      });
+      await pageRetry.click("#btn-recover-context");
+      await pageRetry.waitForFunction(
+        () =>
+          window.__jenevelleV5State?.generation === 3 &&
+          window.__jenevelleV5State?.canvasMounted === true &&
+          window.__jenevelleV5State?.backend === "webgl2_live" &&
+          window.__jenevelleV5State?.livePixelsVerified === true,
+        { timeout: 10000 },
+      );
+      await telRetry.drainCspEvents();
+      const retryRecoveredSnap = await pageRetry.evaluate(() => {
+        const pic = document.getElementById("static-checkpoint")?.closest("picture");
+        const c = document.getElementById("scene-canvas");
+        const gl = c ? c.getContext("webgl2") : null;
+        const badge = document.querySelector(".jv-badge");
+        return {
+          generation: window.__jenevelleV5State.generation,
+          recoveryCount: window.__jenevelleV5State.recoveryCount,
+          canvasCount: document.querySelectorAll("canvas").length,
+          canvasMounted: window.__jenevelleV5State.canvasMounted,
+          staticFallbackVisible: Boolean(pic && !pic.hidden),
+          staticFallbackActive: window.__jenevelleV5State.staticFallbackActive,
+          backend: window.__jenevelleV5State.backend,
+          hardwareEvidenceClass: window.__jenevelleV5State.hardwareEvidenceClass,
+          observedClassificationOk: Boolean(window.__jenevelleV5State.observedClassification?.ok),
+          contextLost: window.__jenevelleV5State.contextLost,
+          isContextLost: gl ? gl.isContextLost() : true,
+          livePixelsVerified: window.__jenevelleV5State.livePixelsVerified,
+          nonBackgroundPixels: window.__jenevelleV5State.nonBackgroundPixels,
+          pixelSha256: window.__jenevelleV5State.lastPixelSha256,
+          geometry_source: window.__jenevelleV5State.geometry_source,
+          glb_triangle_count: window.__jenevelleV5State.glb_triangle_count,
+          badgeVerdict: badge?.getAttribute("data-verdict") || "",
+          badgeShape: badge?.getAttribute("data-shape") || "",
+        };
+      });
+      await ctxRetry.close();
+
       const st0 = frame0Snap.state;
       const fetchedBridge = fetchedPaths.some((p) => p.includes(`/assets/v5/deferred/v5-browser-bridge.${bridgeMeta.sha256}.mjs`));
       const fetchedShader = fetchedPaths.some((p) => p.includes("/assets/v5/deferred/shader-wgsl-glsl."));
@@ -505,6 +608,39 @@ export async function verifyCompiledCandidateInBrowser(
         telFb.applicationCspViolations.length === 0 &&
         telFb.pageErrors.length === 0;
 
+      const fallbackRetryRecoveryOk =
+        retryLossTriggered === true &&
+        retryFallbackSnap.generation === 2 &&
+        retryFallbackSnap.canvasCount === 0 &&
+        retryFallbackSnap.canvasMounted === false &&
+        retryFallbackSnap.backend === "static_checkpoint" &&
+        retryFallbackSnap.hardwareEvidenceClass === "unknown" &&
+        retryFallbackSnap.livePixelsVerified === false &&
+        retryFallbackSnap.staticFallbackVisible === true &&
+        retryFallbackSnap.staticFallbackActive === true &&
+        retryFallbackSnap.badgeVerdict === "unknown" &&
+        retryRecoveredSnap.generation === 3 &&
+        retryRecoveredSnap.recoveryCount >= 1 &&
+        retryRecoveredSnap.canvasCount === 1 &&
+        retryRecoveredSnap.canvasMounted === true &&
+        retryRecoveredSnap.staticFallbackVisible === false &&
+        retryRecoveredSnap.staticFallbackActive === false &&
+        retryRecoveredSnap.backend === "webgl2_live" &&
+        retryRecoveredSnap.hardwareEvidenceClass !== "unknown" &&
+        retryRecoveredSnap.observedClassificationOk === true &&
+        retryRecoveredSnap.contextLost === false &&
+        retryRecoveredSnap.isContextLost === false &&
+        retryRecoveredSnap.livePixelsVerified === true &&
+        retryRecoveredSnap.nonBackgroundPixels > 200 &&
+        retryRecoveredSnap.pixelSha256.length === 64 &&
+        retryRecoveredSnap.geometry_source === "verified_glb" &&
+        retryRecoveredSnap.glb_triangle_count === 60 &&
+        retryRecoveredSnap.badgeVerdict === "passed" &&
+        retryRecoveredSnap.badgeShape === "filled-circle" &&
+        telRetry.applicationCspViolations.length === 0 &&
+        telRetry.consoleErrors.length === 0 &&
+        telRetry.pageErrors.length === 0;
+
       const ok =
         coldDeferredOrGlb.length === 0 &&
         coldCanvasCount === 0 &&
@@ -521,13 +657,14 @@ export async function verifyCompiledCandidateInBrowser(
         webglContextLostEventRecoveryOk &&
         pausedRecoveryOk &&
         fallbackControlOk &&
+        fallbackRetryRecoveryOk &&
         tel.applicationCspViolations.length === 0 &&
         tel.consoleErrors.length === 0 &&
         tel.pageErrors.length === 0;
 
       if (!ok) {
         violations.push(
-          `${flavor} (${browserName}): cold=${coldDeferredOrGlb.length}/${coldCanvasCount} fetched=${fetchedBridge}/${fetchedShader}/${fetchedGlb} glb=${realGlbVerified} pureUnknown=${purePlansHonestUnknown} obsWebgl2=${liveObservedWebgl2Ok} liveStep=${liveCanvasAndStepOk} activeRec=${activePlayRecoveryOk} glLossRec=${webglContextLostEventRecoveryOk} pausedRec=${pausedRecoveryOk} fb=${fallbackControlOk} errs=${tel.consoleErrors.length}/${tel.pageErrors.length}/${tel.applicationCspViolations.length}`,
+          `${flavor} (${browserName}): cold=${coldDeferredOrGlb.length}/${coldCanvasCount} fetched=${fetchedBridge}/${fetchedShader}/${fetchedGlb} glb=${realGlbVerified} pureUnknown=${purePlansHonestUnknown} obsWebgl2=${liveObservedWebgl2Ok} liveStep=${liveCanvasAndStepOk} activeRec=${activePlayRecoveryOk} glLossRec=${webglContextLostEventRecoveryOk} pausedRec=${pausedRecoveryOk} fb=${fallbackControlOk} fbRetry=${fallbackRetryRecoveryOk} errs=${tel.consoleErrors.length}/${tel.pageErrors.length}/${tel.applicationCspViolations.length}`,
         );
       }
 
@@ -575,6 +712,12 @@ export async function verifyCompiledCandidateInBrowser(
           after_300ms: pausedRecLater,
         },
         static_fallback_control: fbSnap,
+        fallback_retry_recovery_control: {
+          ok: fallbackRetryRecoveryOk,
+          loss_triggered: retryLossTriggered,
+          fallback_gen2: retryFallbackSnap,
+          recovered_gen3: retryRecoveredSnap,
+        },
         csp_violations: tel.applicationCspViolations.length,
         console_errors: tel.consoleErrors.length,
         page_errors: tel.pageErrors.length,
@@ -782,7 +925,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     fs.writeFileSync(outFile, JSON.stringify(rep, null, 2) + "\n", "utf8");
   }
   console.log(
-    `verdict=${rep.verdict} compiled_candidate_browser=${browser} bridge_raw=${rep.compiled_bridge_artifact.raw_bytes}B bridge_br=${rep.compiled_bridge_artifact.brotli_q11_w22_bytes}B sha256=${rep.compiled_bridge_artifact.sha256} glb_fast=${rep.per_flavor.app_fast?.real_glb_skinned_verified} glb_base=${rep.per_flavor.app_baseline?.real_glb_skinned_verified} gl_loss_fast=${rep.per_flavor.app_fast?.webgl_context_lost_event_recovery_control?.ok} gl_loss_base=${rep.per_flavor.app_baseline?.webgl_context_lost_event_recovery_control?.ok} positive_admitted=${rep.byte_verified_evidence_controls?.positive_admitted}`,
+    `verdict=${rep.verdict} compiled_candidate_browser=${browser} bridge_raw=${rep.compiled_bridge_artifact.raw_bytes}B bridge_br=${rep.compiled_bridge_artifact.brotli_q11_w22_bytes}B sha256=${rep.compiled_bridge_artifact.sha256} glb_fast=${rep.per_flavor.app_fast?.real_glb_skinned_verified} glb_base=${rep.per_flavor.app_baseline?.real_glb_skinned_verified} gl_loss_fast=${rep.per_flavor.app_fast?.webgl_context_lost_event_recovery_control?.ok} gl_loss_base=${rep.per_flavor.app_baseline?.webgl_context_lost_event_recovery_control?.ok} fb_retry_fast=${rep.per_flavor.app_fast?.fallback_retry_recovery_control?.ok} fb_retry_base=${rep.per_flavor.app_baseline?.fallback_retry_recovery_control?.ok} positive_admitted=${rep.byte_verified_evidence_controls?.positive_admitted}`,
   );
   if (rep.violations.length > 0) {
     console.error(JSON.stringify(rep.violations, null, 2));

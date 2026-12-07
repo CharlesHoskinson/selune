@@ -15,7 +15,9 @@
   "audit_findings_addressed": [
     "SPEC-R2-M01",
     "WD-SF-008",
-    "V5-R1-H04"
+    "V5-R1-H04",
+    "V5-R3-C01",
+    "V5-R4-H01"
   ],
   "amends_procedure": {
     "path": "tools/jenevelle-v5-lookdev/calibration-procedure.json",
@@ -125,7 +127,8 @@
     "canonical_display_pixel_field": "display_rgb8_sha256",
     "canonical_deterministic_png_field": "display_png_sha256",
     "png_canonicalization": "Decode Blender 5.3.0 save_render PNG to canonical top-left 8-bit RGB bytes (dispU8), hash raw dispU8 as display_rgb8_sha256, and re-encode with deterministic metadata-free encodeRgbPng (zero tEXt/RenderTime/timestamp chunks, zlib level 6) as display_png_sha256.",
-    "cycles_determinism": "Blender 5.3.0 Cycles renders with scene.cycles.use_light_tree = False and threads_mode = AUTO for bit-exact CPU determinism across HDR world scenes.",
+    "cycles_determinism": "Blender 5.3.0 Cycles executes in 100% deterministic single-threaded CPU mode (CLI --threads 1 + env OMP_NUM_THREADS=1 TBB_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 + scene.render.threads_mode='FIXED', scene.render.threads=1, scene.render.use_persistent_data=False, scene.cycles.device='CPU', scene.cycles.use_light_tree=False, scene.cycles.use_adaptive_sampling=False, scene.cycles.use_denoising=False, scene.cycles.use_animated_seed=False, scene.cycles.seed=42 (B0) / 202 (B1), scene.cycles.use_auto_tile=False, scene.cycles.use_guiding=False, scene.cycles.debug_use_spatial_splits=False) AND constructs all procedural spheres/planes deterministically via mesh.from_pydata (eliminating Blender 5.3.0 primitive_uv_sphere_add BMesh pointer-order polygon/loop randomization under ASLR) (V5-R3-C01).",
+    "live_checkout_cleanliness": "run-lookdev-req.mjs unconditionally requires liveGit.dirty === false (git status --porcelain --untracked-files=all === '') for SWB5-068, SWB5-069, and SWB5-071, refusing any dirty live working tree with exit 1 and reason=live_git_working_tree_dirty_forbidden, and rejecting unknown/dirty-bypass CLI flags with exit 64 (V5-R4-H01).",
     "admission_rule": "Candidate evaluation MUST verify 10/10 observed B0 linear_sha256, 10/10 observed B0 display_rgb8_sha256, and 10/10 observed B0 display_png_sha256 against frozen-envelope.json BEFORE scoring any ROI metric, passing ONLY observed reference digests into the MoonBit comparator and refusing immediately (verdict=failed, exit != 0) on any 1-pixel or 1-hash mismatch.",
     "independent_identity_rule": "SWB5-068 identity gating MUST feed independently observed reference metadata emitted from Blender bpy.context.scene and independently observed candidate metadata emitted from the live WebGL2 candidate renderer into v5_proofs::capture_identity_equal (never reusing a single synthetic tuple for both sides)."
   }
