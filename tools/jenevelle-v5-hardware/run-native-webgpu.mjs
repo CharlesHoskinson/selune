@@ -1110,15 +1110,31 @@ export async function runOfflineSelfTest() {
     fs.rmSync(detachedDir, { recursive: true, force: true });
   }
 
+  const gitAfter = getStrictGitTreeInfo(INTEGRATION_ROOT);
+  const workingTreeDirty = git.dirty || gitAfter.dirty;
+  if (workingTreeDirty) {
+    const dirtySample = (git.porcelain || gitAfter.porcelain).split("\n")[0] || "dirty";
+    failures.push(
+      `live_git_working_tree_dirty_forbidden: refusing passing offline self-test on dirty live checkout (${dirtySample})`,
+    );
+  }
+
   const verdict = assertExactVerdict(failures.length === 0 ? "passed" : "failed");
   return {
     schema: HARDWARE_RUNNER_SCHEMA,
     mode: "offline-self-test",
     git_head: git.commit,
     git_tree: git.tree,
-    working_tree_dirty: git.dirty,
+    working_tree_dirty: workingTreeDirty,
     evidence_tier: "L0",
     verdict,
+    ...(workingTreeDirty
+      ? {
+          error: "live_git_working_tree_dirty_forbidden",
+          dirty_entries: (git.porcelain || gitAfter.porcelain).split("\n").filter(Boolean),
+        }
+      : {}),
+    hardware_credit_claimed: false,
     live_windows_brave_launched: false,
     owner_profile_touched: false,
     positive_vectors_verified: positiveChecked,
@@ -1318,6 +1334,28 @@ async function removeDisposableProfileWithRetry(wslProfileDir) {
 // fresh replacement `<canvas>` WebGL2 recovery, closes via CDP `Browser.close`, and
 // deletes the disposable profile in `finally`.
 export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
+  const gitBefore = getStrictGitTreeInfo(INTEGRATION_ROOT);
+  if (gitBefore.dirty) {
+    return {
+      schema: LIVE_WIN_BRAVE_RECEIPT_SCHEMA,
+      run_id: "jenevelle-v5-impl-20261206",
+      task_id: "N07-C",
+      candidate_commit: gitBefore.commit,
+      candidate_tree: gitBefore.tree,
+      git_head: gitBefore.commit,
+      git_tree: gitBefore.tree,
+      working_tree_dirty: true,
+      evidence_tier: "L0",
+      verdict: assertExactVerdict("failed"),
+      evidence_class: "unknown",
+      hardware_verdict: assertExactVerdict("failed"),
+      hardware_credit_claimed: false,
+      live_windows_brave_launched: false,
+      owner_profile_touched: false,
+      error: "live_git_working_tree_dirty_forbidden",
+      dirty_entries: gitBefore.porcelain.split("\n").filter(Boolean),
+    };
+  }
   if (!fs.existsSync(WINDOWS_BRAVE_EXE_WSL)) {
     throw new Error(`Windows Brave executable not found at ${WINDOWS_BRAVE_EXE_WSL}`);
   }
@@ -1686,14 +1724,17 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
       rec.webgl2AfterLoss.nonBgPixels > 0 &&
       rec.snapshotPreserved === true;
 
+    const gitAfter = getStrictGitTreeInfo(INTEGRATION_ROOT);
+    const workingTreeDirty = git.dirty || gitAfter.dirty;
     const overallVerdict = assertExactVerdict(
-      shadedOk &&
+      !workingTreeDirty &&
+        shadedOk &&
         recoveryOk &&
         allZeroErrors &&
         cdpBrowserCloseSent &&
         disposableProfileRemoved
         ? "passed"
-        : midnightClass.evidence_class === "hardware_webgpu"
+        : workingTreeDirty || midnightClass.evidence_class === "hardware_webgpu"
           ? "failed"
           : "unknown",
     );
@@ -1708,7 +1749,13 @@ export async function runLiveWindowsBraveHardwareSuite(opts = {}) {
       candidate_tree: git.tree,
       git_head: git.commit,
       git_tree: git.tree,
-      working_tree_dirty: git.dirty,
+      working_tree_dirty: workingTreeDirty,
+      ...(workingTreeDirty
+        ? {
+            error: "live_git_working_tree_dirty_forbidden",
+            dirty_entries: (git.porcelain || gitAfter.porcelain).split("\n").filter(Boolean),
+          }
+        : {}),
       detached_receipt: isDetachedReceipt,
       evidence_tier: "L0",
       verdict: overallVerdict,
@@ -1851,7 +1898,7 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
   assert(r.schema === LIVE_WIN_BRAVE_RECEIPT_SCHEMA, "unexpected live receipt schema");
   assert(
     git.dirty === false,
-    `live_checkout_dirty: refusing native WebGPU evidence on dirty checkout (${git.porcelain.split("\n")[0] || "dirty"})`,
+    `live_checkout_dirty: live_git_working_tree_dirty_forbidden (${git.porcelain.split("\n")[0] || "dirty"})`,
   );
   assert(
     receiptTree === git.tree,
@@ -2035,6 +2082,12 @@ export function verifyLiveNativeReceiptFile(receiptPath, opts = {}) {
     candidate_tree: git.tree,
     git_tree: git.tree,
     working_tree_dirty: git.dirty,
+    ...(git.dirty
+      ? {
+          error: "live_git_working_tree_dirty_forbidden",
+          dirty_entries: git.porcelain.split("\n").filter(Boolean),
+        }
+      : {}),
     evidence_class: r.evidence_class,
     bridge_sha256: bridgeSha,
     live_bridge_sha256: liveBridgeSha,
@@ -2144,6 +2197,17 @@ async function main() {
   }
   if (mode === "--discover-only") {
     const report = discoverNativeHardwareSession({ cdpUrl: opts.cdpUrl || "" });
+    if (report.working_tree_dirty) {
+      const dirtyReport = {
+        ...report,
+        verdict: assertExactVerdict("failed"),
+        hardware_credit_claimed: false,
+        error: "live_git_working_tree_dirty_forbidden",
+      };
+      process.stdout.write(`${JSON.stringify(dirtyReport, null, 2)}\n`);
+      process.stderr.write("failed live_git_working_tree_dirty_forbidden\n");
+      process.exit(1);
+    }
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     process.exit(0);
   }

@@ -748,6 +748,29 @@ async function main() {
       : new Set([reqArg]);
 
   const git = getStrictGitTreeInfo(INTEGRATION_ROOT);
+  if (git.dirty) {
+    const dirtyReport = {
+      schema: WAVE2B2_CONTROLS_SCHEMA,
+      run_id: "jenevelle-v5-impl-20261206",
+      task_id: "N07-B2",
+      scope: reqArg,
+      git_head: git.commit,
+      git_tree: git.tree,
+      working_tree_dirty: true,
+      evidence_tier: "L0",
+      verdict: assertExactVerdict("failed"),
+      error: "live_git_working_tree_dirty_forbidden",
+      dirty_entries: git.porcelain.split("\n").filter(Boolean),
+      live_hardware_runs: 0,
+      live_windows_brave_launched: false,
+      hardware_credit_claimed: false,
+      owner_profile_touched: false,
+      results: {},
+    };
+    process.stdout.write(`${JSON.stringify(dirtyReport, null, 2)}\n`);
+    process.stderr.write("failed live_git_working_tree_dirty_forbidden\n");
+    process.exit(1);
+  }
   const results = {};
 
   if (requestedReqs.has("SWB5-081")) {
@@ -779,6 +802,31 @@ async function main() {
     results.swb5_088_wsl_inconclusive = runSwb5088Controls(browserOut);
   }
 
+  const gitAfter = getStrictGitTreeInfo(INTEGRATION_ROOT);
+  if (gitAfter.dirty) {
+    const dirtyAfterReport = {
+      schema: WAVE2B2_CONTROLS_SCHEMA,
+      run_id: "jenevelle-v5-impl-20261206",
+      task_id: "N07-B2",
+      scope: reqArg,
+      git_head: gitAfter.commit,
+      git_tree: gitAfter.tree,
+      working_tree_dirty: true,
+      evidence_tier: "L0",
+      verdict: assertExactVerdict("failed"),
+      error: "live_git_working_tree_dirty_forbidden",
+      dirty_entries: gitAfter.porcelain.split("\n").filter(Boolean),
+      live_hardware_runs: 0,
+      live_windows_brave_launched: false,
+      hardware_credit_claimed: false,
+      owner_profile_touched: false,
+      results,
+    };
+    process.stdout.write(`${JSON.stringify(dirtyAfterReport, null, 2)}\n`);
+    process.stderr.write("failed live_git_working_tree_dirty_forbidden\n");
+    process.exit(1);
+  }
+
   const report = {
     schema: WAVE2B2_CONTROLS_SCHEMA,
     run_id: "jenevelle-v5-impl-20261206",
@@ -786,7 +834,7 @@ async function main() {
     scope: reqArg,
     git_head: git.commit,
     git_tree: git.tree,
-    working_tree_dirty: git.dirty,
+    working_tree_dirty: false,
     evidence_tier: "L0",
     verdict: assertExactVerdict("passed"),
     live_hardware_runs: 0,

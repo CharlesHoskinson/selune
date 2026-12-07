@@ -690,43 +690,6 @@ export async function activateDeferredRenderer({
     return drawChain;
   };
 
-  const pipeline = mountCanvasAndPipeline();
-  if (!pipeline) {
-    enterStaticFallbackState(
-      "webgl2_context_unavailable",
-      "WebGL2 context unavailable; static checkpoint retained.",
-    );
-    recordMark("deferred_renderer_activated");
-    return {
-      renderFrame: async () => null,
-      setPlaying: () => {},
-      triggerRecovery: async () => {},
-    };
-  }
-
-  // Render initial Frame 0 of the real 60-triangle skinned GLB before hiding static checkpoint
-  const firstDraw = await renderFrame(state.frame);
-  if (!firstDraw || !firstDraw.livePixelsVerified) {
-    pipeline.destroy();
-    if (activeCanvas) activeCanvas.remove();
-    activeCanvas = null;
-    activePipeline = null;
-    enterStaticFallbackState(
-      "initial_pixel_readback_empty",
-      "Initial pixel verification failed; static checkpoint retained.",
-    );
-    recordMark("deferred_renderer_activated");
-    return {
-      renderFrame: async () => null,
-      setPlaying: () => {},
-      triggerRecovery: async () => {},
-    };
-  }
-
-  // 4. Classify runtime observation strictly through the compiled MoonBit kernel (`V5-R1-H02`)
-  commitLiveWebGl2State(pipeline, firstDraw);
-  recordMark("deferred_renderer_activated");
-
   const playStep = (ts) => {
     if (!state.playing || state.reducedMotion || state.hidden || recovering || !activePipeline) {
       stopPlay();
@@ -761,11 +724,6 @@ export async function activateDeferredRenderer({
       rafId = requestAnimationFrame(playStep);
     }
   };
-
-  // If user pressed Play before deferred renderer activation completed, start scheduler now
-  if (state.playing && !state.reducedMotion && !state.hidden) {
-    setPlaying(true);
-  }
 
   const triggerRecovery = async (reason = "device_lost") => {
     if (recovering) return;
@@ -889,6 +847,32 @@ export async function activateDeferredRenderer({
   };
 
   triggerRecoveryRef = triggerRecovery;
+
+  // `V5-R6-M02`: Wire live handlers unconditionally so `#btn-recover-context` ALWAYS works even if initial mount falls back!
+  const pipeline = mountCanvasAndPipeline();
+  if (!pipeline) {
+    enterStaticFallbackState(
+      "webgl2_context_unavailable",
+      "WebGL2 context unavailable; static checkpoint retained.",
+    );
+  } else {
+    // Render initial Frame 0 of the real 60-triangle skinned GLB before hiding static checkpoint
+    const firstDraw = await renderFrame(state.frame);
+    if (!firstDraw || !firstDraw.livePixelsVerified) {
+      enterStaticFallbackState(
+        "initial_pixel_readback_empty",
+        "Initial pixel verification failed; static checkpoint retained.",
+      );
+    } else {
+      // 4. Classify runtime observation strictly through the compiled MoonBit kernel (`V5-R1-H02`)
+      commitLiveWebGl2State(pipeline, firstDraw);
+      // If user pressed Play before deferred renderer activation completed, start scheduler now
+      if (state.playing && !state.reducedMotion && !state.hidden) {
+        setPlaying(true);
+      }
+    }
+  }
+  recordMark("deferred_renderer_activated");
 
   return {
     renderFrame,

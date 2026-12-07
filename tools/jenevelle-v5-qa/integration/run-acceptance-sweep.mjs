@@ -28,9 +28,20 @@ function loadRequirementsLedger() {
   }));
 }
 
-function buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirty, env, backingInfo, runId) {
+function buildSweepReport(
+  results,
+  byCap,
+  byExactVerdict,
+  gitHead,
+  gitTree,
+  dirty,
+  env,
+  backingInfo,
+  runId,
+  manifestMeta = {},
+) {
   const nonPassing = results.filter((r) => r.verdict !== "passed");
-  return {
+  const report = {
     schema: "jenevelle-v5-acceptance-sweep/3",
     run_id: runId || "jenevelle-v5-detached",
     worker: "worker-10",
@@ -39,9 +50,13 @@ function buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirt
     candidate_tree: gitTree,
     git_head: gitHead,
     git_tree: gitTree,
-    working_tree_dirty: dirty,
-    verdict: nonPassing.length === 0 ? "passed" : "failed",
+    working_tree_dirty: Boolean(dirty),
+    verdict: nonPassing.length === 0 && !dirty ? "passed" : "failed",
     evidence_tier: "L0",
+    manifests_withheld: Boolean(manifestMeta.manifestsWithheld),
+    ...(manifestMeta.manifestsWithheldReason
+      ? { manifests_withheld_reason: manifestMeta.manifestsWithheldReason }
+      : {}),
     external_env_bindings: {
       JENEVELLE_LOOKDEV_EVAL: backingInfo.lookdev,
       JENEVELLE_NATIVE_RECEIPT: backingInfo.native,
@@ -76,6 +91,23 @@ function buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirt
     })),
     results,
   };
+  return report;
+}
+
+function inspectReceiptDigest(outDir, rel) {
+  const abs = path.join(outDir, rel);
+  const raw = fs.readFileSync(abs);
+  const sha256 = crypto.createHash("sha256").update(raw).digest("hex");
+  const parsed = JSON.parse(raw.toString("utf8"));
+  const verdict = String(parsed.verdict || parsed.overall_verdict || "unknown");
+  const evidence_tier = String(parsed.evidence_tier || parsed.tier || "L0");
+  const working_tree_dirty =
+    typeof parsed.working_tree_dirty === "boolean"
+      ? parsed.working_tree_dirty
+      : typeof parsed.git?.dirty === "boolean"
+        ? parsed.git.dirty
+        : true;
+  return { sha256, verdict, evidence_tier, working_tree_dirty, parsed };
 }
 
 export function writeDetachedManifests(
@@ -85,36 +117,76 @@ export function writeDetachedManifests(
   ledgerIds,
   sweepFilename = "v5-acceptance-sweep.json",
   dirty = false,
+  results = null,
 ) {
-  const sha = (rel) => sha256File(path.join(outDir, rel));
-  const winSha = sha("win-brave-v5-webgpu-receipt.json");
-  const bsSha = sha("browserstack-v5-matrix-receipt.json");
-  const bhSha = sha("pre-cut-bughunt-probes.json");
-  const swSha = sha(sweepFilename);
+  const win = inspectReceiptDigest(outDir, "win-brave-v5-webgpu-receipt.json");
+  const bs = inspectReceiptDigest(outDir, "browserstack-v5-matrix-receipt.json");
+  const bh = inspectReceiptDigest(outDir, "pre-cut-bughunt-probes.json");
+  const sw = inspectReceiptDigest(outDir, sweepFilename);
   const lookdevRel = "lookdev-candidate-evaluation.json";
   const hasLookdev = fs.existsSync(path.join(outDir, lookdevRel));
-  const lookdevSha = hasLookdev ? sha(lookdevRel) : null;
+  const lookdev = hasLookdev ? inspectReceiptDigest(outDir, lookdevRel) : null;
+
+  const sweepRows = Array.isArray(results) ? results : Array.isArray(sw.parsed?.results) ? sw.parsed.results : [];
+  const resultsByReq = new Map(sweepRows.map((r) => [String(r.requirement_id), r]));
+
+  const bhRecords = Array.isArray(bh.parsed?.requirement_records) ? bh.parsed.requirement_records : [];
+  const bhRow127 = bhRecords.find((r) => r && String(r.requirement_id) === "SWB5-127");
+  const bh127Verdict =
+    bh.verdict === "passed" && bhRow127 && String(bhRow127.verdict || "") === "passed"
+      ? "passed"
+      : String(bhRow127?.verdict || (bh.verdict !== "passed" ? bh.verdict : "failed"));
+  const bh127Tier = String(bhRow127?.evidence_tier || bh.evidence_tier || "L0");
 
   const entries = ledgerIds.map((reqId) => {
-    const rPath = reqId === "SWB5-127" ? "pre-cut-bughunt-probes.json" : sweepFilename;
-    const rSha = reqId === "SWB5-127" ? bhSha : swSha;
+    const is127 = reqId === "SWB5-127";
+    const rPath = is127 ? "pre-cut-bughunt-probes.json" : sweepFilename;
+    const rSha = is127 ? bh.sha256 : sw.sha256;
+    const recorded = resultsByReq.get(reqId);
+    let claimedVerdict;
+    let claimedTier;
+    if (is127) {
+      // Intersect recorded SWB5-127 sweep verdict (when present) with pre-cut-bughunt-probes.json's real verdict!
+      if (recorded) {
+        claimedVerdict =
+          recorded.verdict === "passed" && bh127Verdict === "passed"
+            ? "passed"
+            : recorded.verdict !== "passed"
+              ? String(recorded.verdict)
+              : bh127Verdict;
+        claimedTier = String(recorded.evidence_tier || bh127Tier);
+      } else {
+        claimedVerdict = bh127Verdict;
+        claimedTier = bh127Tier;
+      }
+    } else {
+      claimedVerdict = recorded ? String(recorded.verdict || "failed") : "failed";
+      claimedTier = recorded ? String(recorded.evidence_tier || "L0") : "L0";
+    }
     return {
       requirement_id: reqId,
       receipt_path: rPath,
       declared_receipt_sha256: rSha,
-      claimed_verdict: "passed",
-      claimed_tier: "L0",
+      claimed_verdict: claimedVerdict,
+      claimed_tier: claimedTier,
     };
   });
 
+  const digestMeta = (d) => ({
+    sha256: d.sha256,
+    verdict: d.verdict,
+    evidence_tier: d.evidence_tier,
+    working_tree_dirty: d.working_tree_dirty,
+  });
+
   const detachedDigests = {
-    "win-brave-v5-webgpu-receipt.json": { sha256: winSha, verdict: "passed", evidence_tier: "L0", working_tree_dirty: false },
-    "browserstack-v5-matrix-receipt.json": { sha256: bsSha, verdict: "unknown", evidence_tier: "L0", working_tree_dirty: false },
-    "pre-cut-bughunt-probes.json": { sha256: bhSha, verdict: "passed", evidence_tier: "L0", working_tree_dirty: false },
-    [sweepFilename]: { sha256: swSha, verdict: "passed", evidence_tier: "L0", working_tree_dirty: false },
+    "win-brave-v5-webgpu-receipt.json": digestMeta(win),
+    "browserstack-v5-matrix-receipt.json": digestMeta(bs),
+    "pre-cut-bughunt-probes.json": digestMeta(bh),
+    [sweepFilename]: digestMeta(sw),
   };
-  if (hasLookdev) {
-    detachedDigests[lookdevRel] = { sha256: lookdevSha, verdict: "passed", evidence_tier: "L0", working_tree_dirty: false };
+  if (hasLookdev && lookdev) {
+    detachedDigests[lookdevRel] = digestMeta(lookdev);
   }
 
   const manifest = {
@@ -261,33 +333,151 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
 
   const sweepPath = path.join(outDir, sweepFilename);
+  const candidateManifestPath = path.join(outDir, "candidate-receipts-manifest.json");
+  const releaseManifestPath = path.join(outDir, "release-evidence-manifest.json");
+  let wroteIntermediateManifests = false;
+
+  const removeManifestsWrittenByThisRun = () => {
+    if (!wroteIntermediateManifests) return;
+    for (const p of [candidateManifestPath, releaseManifestPath]) {
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    }
+    wroteIntermediateManifests = false;
+  };
+
+  const record127Row = (row) => {
+    results.push(row);
+    byExactVerdict[row.verdict] = (byExactVerdict[row.verdict] || 0) + 1;
+    if (!byCap[req127.capability]) byCap[req127.capability] = { total: 0, passed: 0, failed: 0, unknown: 0 };
+    byCap[req127.capability].total += 1;
+    if (row.verdict === "passed") byCap[req127.capability].passed += 1;
+    else if (row.verdict === "unknown") byCap[req127.capability].unknown += 1;
+    else byCap[req127.capability].failed += 1;
+    console.log(`[${results.length}/${ledger.length}] ${req127.capability} ${req127.id} -> exit=${row.exit_code} verdict=${row.verdict} (${row.elapsed_ms}ms)`);
+  };
+
+  const first61AllPassed = results.length === first61.length && results.every((r) => r.verdict === "passed");
+
+  // `V5-R6-M01`: NEVER emit release manifests on a dirty checkout or a failing sweep!
+  if (dirty || !first61AllPassed) {
+    const withheldReason = dirty
+      ? "live_git_working_tree_dirty_forbidden"
+      : "sweep_has_non_passing_requirements";
+    fs.writeFileSync(
+      sweepPath,
+      JSON.stringify(
+        buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirty, env, backingInfo, runId, {
+          manifestsWithheld: true,
+          manifestsWithheldReason: withheldReason,
+        }),
+        null,
+        2,
+      ) + "\n",
+      "utf8",
+    );
+    const row127 = runOne(req127.capability, req127.id);
+    record127Row(row127);
+    const finalReport = buildSweepReport(
+      results,
+      byCap,
+      byExactVerdict,
+      gitHead,
+      gitTree,
+      dirty,
+      env,
+      backingInfo,
+      runId,
+      { manifestsWithheld: true, manifestsWithheldReason: withheldReason },
+    );
+    fs.writeFileSync(sweepPath, JSON.stringify(finalReport, null, 2) + "\n", "utf8");
+    console.log(
+      `SWEEP_DONE verdict=failed total=${results.length} passed=${byExactVerdict.passed} failed=${finalReport.non_passing_requirements.length} dirty=${dirty} manifests_withheld=true sweep_sha256=${sha256File(sweepPath)} manifest_sha256=none final_swb5_127_exit=${row127.exit_code}`,
+    );
+    process.exit(1);
+  }
+
+  // Clean checkout + 61/61 passed: write intermediate sweep + truthful manifests so SWB5-127 can verify live bytes
   fs.writeFileSync(
     sweepPath,
-    JSON.stringify(buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirty, env, backingInfo, runId), null, 2) + "\n",
+    JSON.stringify(
+      buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, false, env, backingInfo, runId, {
+        manifestsWithheld: false,
+      }),
+      null,
+      2,
+    ) + "\n",
     "utf8",
   );
-  writeDetachedManifests(outDir, gitHead, gitTree, ledgerIds, sweepFilename, dirty);
+  writeDetachedManifests(outDir, gitHead, gitTree, ledgerIds, sweepFilename, false, results);
+  wroteIntermediateManifests = true;
 
   const row127 = runOne(req127.capability, req127.id);
-  results.push(row127);
-  byExactVerdict[row127.verdict] = (byExactVerdict[row127.verdict] || 0) + 1;
-  if (!byCap[req127.capability]) byCap[req127.capability] = { total: 0, passed: 0, failed: 0, unknown: 0 };
-  byCap[req127.capability].total += 1;
-  if (row127.verdict === "passed") byCap[req127.capability].passed += 1;
-  else if (row127.verdict === "unknown") byCap[req127.capability].unknown += 1;
-  else byCap[req127.capability].failed += 1;
-  console.log(`[${results.length}/${ledger.length}] ${req127.capability} ${req127.id} -> exit=${row127.exit_code} verdict=${row127.verdict} (${row127.elapsed_ms}ms)`);
+  record127Row(row127);
 
-  // Write final 62/62 sweep and re-seal manifests to exact final SHA-256s
-  const finalReport = buildSweepReport(results, byCap, byExactVerdict, gitHead, gitTree, dirty, env, backingInfo, runId);
+  if (row127.verdict !== "passed") {
+    removeManifestsWrittenByThisRun();
+    const withheldReason = "swb5_127_failed";
+    const finalReport = buildSweepReport(
+      results,
+      byCap,
+      byExactVerdict,
+      gitHead,
+      gitTree,
+      false,
+      env,
+      backingInfo,
+      runId,
+      { manifestsWithheld: true, manifestsWithheldReason: withheldReason },
+    );
+    fs.writeFileSync(sweepPath, JSON.stringify(finalReport, null, 2) + "\n", "utf8");
+    console.log(
+      `SWEEP_DONE verdict=failed total=${results.length} passed=${byExactVerdict.passed} failed=${finalReport.non_passing_requirements.length} dirty=false manifests_withheld=true sweep_sha256=${sha256File(sweepPath)} manifest_sha256=none final_swb5_127_exit=${row127.exit_code}`,
+    );
+    process.exit(1);
+  }
+
+  // Write final 62/62 passing sweep and re-seal manifests to exact final SHA-256s
+  const finalReport = buildSweepReport(
+    results,
+    byCap,
+    byExactVerdict,
+    gitHead,
+    gitTree,
+    false,
+    env,
+    backingInfo,
+    runId,
+    { manifestsWithheld: false },
+  );
   fs.writeFileSync(sweepPath, JSON.stringify(finalReport, null, 2) + "\n", "utf8");
-  const sealed = writeDetachedManifests(outDir, gitHead, gitTree, ledgerIds, sweepFilename, dirty);
+  const sealed = writeDetachedManifests(outDir, gitHead, gitTree, ledgerIds, sweepFilename, false, results);
 
   // Re-verify SWB5-127 directly against the FINAL sealed 62/62 sweep + manifest
   const finalCheck127 = runOne(req127.capability, req127.id);
   const overallOk = finalReport.verdict === "passed" && finalCheck127.exit_code === 0;
+  if (!overallOk) {
+    removeManifestsWrittenByThisRun();
+    const failedFinal = buildSweepReport(
+      results,
+      byCap,
+      byExactVerdict,
+      gitHead,
+      gitTree,
+      false,
+      env,
+      backingInfo,
+      runId,
+      { manifestsWithheld: true, manifestsWithheldReason: "final_swb5_127_replay_failed" },
+    );
+    failedFinal.verdict = "failed";
+    fs.writeFileSync(sweepPath, JSON.stringify(failedFinal, null, 2) + "\n", "utf8");
+    console.log(
+      `SWEEP_DONE verdict=failed total=${results.length} passed=${byExactVerdict.passed} failed=${failedFinal.non_passing_requirements.length} dirty=false manifests_withheld=true sweep_sha256=${sha256File(sweepPath)} manifest_sha256=none final_swb5_127_exit=${finalCheck127.exit_code}`,
+    );
+    process.exit(1);
+  }
   console.log(
-    `SWEEP_DONE verdict=${overallOk ? "passed" : "failed"} total=${results.length} passed=${byExactVerdict.passed} failed=${finalReport.non_passing_requirements.length} dirty=${dirty} sweep_sha256=${sha256File(sweepPath)} manifest_sha256=${sealed.manifestSha256} final_swb5_127_exit=${finalCheck127.exit_code}`,
+    `SWEEP_DONE verdict=passed total=${results.length} passed=${byExactVerdict.passed} failed=0 dirty=false sweep_sha256=${sha256File(sweepPath)} manifest_sha256=${sealed.manifestSha256} final_swb5_127_exit=${finalCheck127.exit_code}`,
   );
-  process.exit(overallOk ? 0 : 1);
+  process.exit(0);
 }
