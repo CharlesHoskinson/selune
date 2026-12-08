@@ -1,5 +1,13 @@
-// Turnkey zero-dependency WebGL2 GPU Runtime for Jenevelle v5 (`JenevelleRuntime`).
+// Single-Source Unified GPU Runtime for Jenevelle v6.0 (`JenevelleRuntime`).
 // Integrates:
+// - Authoritative MoonBit v6 bridge (production shaders, SHA-256 source-digest gate,
+//   multi-stage texture unit budget validation, canonical 64-light 5,152-byte UBO ABI,
+//   canonical inverse-square point falloff, shadow layer budget + CSM planner,
+//   atomic single-crossing FrameEnvelope admission, RGBE HDR decode, strict adapter classifier)
+// - Honest async backend selection (`createAsync`): retained hardware WebGPU device,
+//   qualified WebGL2 fallback, or deterministic `static_checkpoint` with explicit `fallbackReason`
+// - Generation-fenced context/device loss recovery with committed-asset replay
+// - Live GPU object handle accounting with zero-leak `dispose()` (`total === 0`)
 // - HiDPI devicePixelRatio backing store + dynamic resize across all FBO chains
 // - 4x MSAA Linear RGBA16F HDR FBO + 4-level Restrained HDR Bloom + AgX/ACES/Neutral Tonemap + Post-Tonemap FXAA 3.11
 // - GPU-Prefiltered 256px / 8-Mip High-Contrast Studio Room PMREM + Equirectangular HDR Input + L2 SH Diffuse Irradiance
@@ -10,7 +18,10 @@
 // - 3D Atmospheric Depth Haze with Split-Screen Support matching parallax sky curve
 // - Premultiplied Luminance-Capped 3D Protocol Flow System (`JenevelleFlowSystem`)
 // - Native MoonBit `v5_parallax` UBO + premultiplied linear shader interoperability
-// - Honest WebGPU hardware vs software classifier (`probeWebGpu`).
+// - Integrated v6 subsystems: scene graph, raycaster, animation mixer, spatial audio,
+//   geometry factories, shader node IR / slot hooks, pipeline cache, async compiler,
+//   debug helpers, gizmo, live inspector, replay diagnostics, transactional asset loader,
+//   and provenance receipt builder.
 
 import {
   hexToLinearRgb,
@@ -22,6 +33,7 @@ import {
   mat4Ortho,
   mat4Perspective,
   normalMat3FromMat4,
+  sha256HexSync,
 } from "./math.mjs";
 import {
   computeModelWorldMatrices,
@@ -31,8 +43,96 @@ import {
 import { createEquirectIbl, createStudioIbl } from "./ibl-pmrem.mjs";
 import { PostFxPipeline } from "./postfx-bloom-agx.mjs";
 import { JenevelleFlowSystem } from "./flow-system.mjs";
+import {
+  emitProductionShader,
+  verifyShaderDigest,
+  validateMultiStageUnits,
+  packLights5152,
+  canonicalPointFalloff,
+  planShadowBudget,
+  admitFrameEnvelope,
+  classifyAdapter,
+  getLightAbiConstants,
+  decodeRgbeHdr,
+  admitGlbAsset,
+  validateAndLowerNodeIR,
+} from "./moonbit-bridge.mjs";
+import {
+  JenevelleScene,
+  JenevelleRaycaster,
+  DynamicBVH,
+  PointerEventDispatcher,
+  RationalClock,
+  WebGLStateCache,
+} from "./scene-graph.mjs";
+import {
+  InstancedMesh,
+  BatchedMesh,
+  Line2Geometry,
+  createPlaneGeometry,
+  createBoxGeometry,
+  createSphereGeometry,
+  createCylinderGeometry,
+  createConeGeometry,
+  createTorusGeometry,
+  createTubeGeometry,
+  createEdgesGeometry,
+  validateVertexLayout,
+} from "./geometry.mjs";
+import {
+  AnimationMixer,
+  SkinningRig,
+  MorphTargetSet,
+  PoseCoherenceState,
+  JenevelleAudioManager,
+  SpatialAudioEmitter,
+  JenevelleAudioAnalyser,
+  createRefusal,
+  JenevelleRefusalError,
+} from "./animation-audio.mjs";
+import {
+  selectQualifiedBackend,
+  classifyWebGPUAdapter,
+  JenevelleWebGPUBackend,
+  WebGPUComputeExecutor,
+  WebGL2ComputeSubset,
+  createCanonicalPbrWgslBundle,
+  packCanonicalUniformBuffers,
+} from "./webgpu-backend.mjs";
+import {
+  ShaderSourceGate,
+  ShaderNodeGraph,
+  SHADER_SLOT_HOOKS,
+  PipelineVariantCache,
+  AsyncShaderCompiler,
+  detectScaffoldStub,
+  verifyShaderSourceDigest,
+  validateNodeGraph,
+  lowerNodeGraphDual,
+} from "./shader-node-ir.mjs";
+import {
+  DebugHelperOverlay,
+  TransformGizmoController,
+  LiveSceneInspector,
+  ReplayDiagnosticsEngine,
+  ProvenanceReceiptBuilder,
+  LikeForLikeComparator,
+  HELPER_ISOLATION_CONTRACT,
+  REQUIRED_GPU_RESOURCE_KEYS,
+} from "./devtools-helpers.mjs";
+import {
+  TransactionalAssetLoader,
+  OfflineCspPolicyGuard,
+  Ktx2BasisLoader,
+  DracoOptionalDecoder,
+  OpenExrScanlineDecoder,
+  EXR_MAGIC,
+} from "./asset-pipeline.mjs";
 
-const MAX_LIGHTS = 4;
+const LIGHT_ABI_CONSTANTS = Object.freeze(getLightAbiConstants());
+const MAX_LIGHTS = LIGHT_ABI_CONSTANTS.maxLights || 64;
+const LIGHT_UBO_BYTE_LENGTH = LIGHT_ABI_CONSTANTS.totalBytes || 5152;
+const LIGHT_UBO_BINDING_POINT = 1;
 const SHADOW_TEX_UNIT = 9;
 const GTAO_TEX_UNIT = 10;
 const THICKNESS_TEX_UNIT = 11;
@@ -40,6 +140,58 @@ const TRANSMISSION_SCENE_TEX_UNIT = 12;
 const FLOOR_REFLECTION_TEX_UNIT = 11;
 const PARALLAX_FRAME_UBO_POINT = 0;
 const PARALLAX_LAYER_UBO_POINT = 4; // Matches v5_shader MATERIAL_UBO_GLSL_BINDING_POINT
+
+const JENEVELLE_GEOMETRY_FACTORIES = Object.freeze({
+  InstancedMesh,
+  BatchedMesh,
+  Line2Geometry,
+  createPlaneGeometry,
+  createBoxGeometry,
+  createSphereGeometry,
+  createCylinderGeometry,
+  createConeGeometry,
+  createTorusGeometry,
+  createTubeGeometry,
+  createEdgesGeometry,
+  validateVertexLayout,
+});
+
+const JENEVELLE_V6_MODULES = Object.freeze({
+  DynamicBVH,
+  PointerEventDispatcher,
+  RationalClock,
+  WebGLStateCache,
+  SkinningRig,
+  MorphTargetSet,
+  PoseCoherenceState,
+  SpatialAudioEmitter,
+  JenevelleAudioAnalyser,
+  createRefusal,
+  JenevelleRefusalError,
+  WebGPUComputeExecutor,
+  WebGL2ComputeSubset,
+  createCanonicalPbrWgslBundle,
+  packCanonicalUniformBuffers,
+  ShaderNodeGraph,
+  SHADER_SLOT_HOOKS,
+  LikeForLikeComparator,
+  HELPER_ISOLATION_CONTRACT,
+  REQUIRED_GPU_RESOURCE_KEYS,
+  OfflineCspPolicyGuard,
+  Ktx2BasisLoader,
+  DracoOptionalDecoder,
+  OpenExrScanlineDecoder,
+});
+
+const ADMITTED_LIGHT_TYPES = new Set([
+  "directional",
+  "point",
+  "spot",
+  "ambient",
+  "hemisphere",
+  "rectarea",
+  "rect_area",
+]);
 
 const DEFAULT_LIGHTS = Object.freeze([
   {
@@ -493,10 +645,20 @@ uniform float u_iblIntensity;
 uniform float u_iblMaxMip;
 uniform float u_gtaoEnabled;
 
-uniform int u_lightCount;
-uniform vec4 u_lightPosDir[4];   // xyz = dir (directional) or pos (point), w = type (0=dir, 1=point)
-uniform vec4 u_lightColorInt[4]; // rgb = linear color, w = intensity
-uniform vec4 u_lightExtra[4];    // x = range, y = castsShadow
+// Canonical MoonBit 64-light 5,152-byte std140 UBO (32B header + 64 * 80B records)
+struct JenevelleLightRecord {
+  vec4 posRange;
+  vec4 colorIntensity;
+  vec4 dirParam;
+  vec4 extra;
+  uvec4 meta;
+};
+layout(std140) uniform JenevelleLightBlock {
+  uvec4 u_lightHeader;
+  vec4 u_lightAmbient;
+  JenevelleLightRecord u_lights[64];
+};
+uniform int u_shadowLightIndex;
 
 uniform float u_shadowsEnabled;
 uniform float u_shadowBias;
@@ -726,30 +888,124 @@ void main() {
   float ccAlpha = ccRoughness * ccRoughness;
   float transmission = clamp(u_transmissionFactor * texture(u_transmissionTex, v_uv).r, 0.0, 1.0);
 
-  // Direct lighting (NEVER attenuated by screen-space GTAO!)
+  // Direct lighting via canonical 64-light 5,152-byte ABI (NEVER attenuated by screen-space GTAO!)
+  uint lightCount = min(u_lightHeader.x, 64u);
   vec3 directLight = vec3(0.0);
-  for (int i = 0; i < 4; i++) {
-    if (i >= u_lightCount) break;
-    vec3 lightCol = u_lightColorInt[i].rgb * u_lightColorInt[i].w;
+  vec3 extraIndirectLight = vec3(0.0);
+  for (uint i = 0u; i < 64u; i++) {
+    if (i >= lightCount) break;
+    JenevelleLightRecord rec = u_lights[i];
+    uint lightType = rec.meta.x;
+    vec3 lightCol = rec.colorIntensity.rgb * rec.colorIntensity.w;
+
+    if (lightType == 3u) {
+      // Ambient light (indirect, attenuated by AO)
+      extraIndirectLight += lightCol * diffuseAlbedo * ao / PI;
+      continue;
+    }
+
+    if (lightType == 4u) {
+      // Hemisphere sky/ground irradiance (indirect, attenuated by AO)
+      vec3 upDir = normalize(rec.dirParam.xyz);
+      float hemiFactor = clamp(dot(N, upDir) * 0.5 + 0.5, 0.0, 1.0);
+      vec3 hemiCol = mix(rec.posRange.rgb, rec.colorIntensity.rgb, hemiFactor) * rec.colorIntensity.w;
+      extraIndirectLight += hemiCol * diffuseAlbedo * ao / PI;
+      continue;
+    }
+
+    if (lightType == 5u) {
+      // Analytic LTC-style rectangular area light (clipped polygon diffuse + representative-point specular)
+      vec3 rectCenter = rec.posRange.xyz;
+      float halfW = max(rec.posRange.w * 0.5, 0.01);
+      float halfH = max(rec.dirParam.w * 0.5, 0.01);
+      vec3 rectForward = normalize(rec.dirParam.xyz);
+      vec3 rectRight = normalize(rec.extra.xyz);
+      vec3 rectUp = normalize(cross(rectForward, rectRight));
+      vec3 toCenter = rectCenter - v_worldPos;
+
+      vec3 p0 = rectCenter - rectRight * halfW - rectUp * halfH - v_worldPos;
+      vec3 p1 = rectCenter + rectRight * halfW - rectUp * halfH - v_worldPos;
+      vec3 p2 = rectCenter + rectRight * halfW + rectUp * halfH - v_worldPos;
+      vec3 p3 = rectCenter - rectRight * halfW + rectUp * halfH - v_worldPos;
+      vec3 v0 = normalize(p0);
+      vec3 v1 = normalize(p1);
+      vec3 v2 = normalize(p2);
+      vec3 v3 = normalize(p3);
+      vec3 edgeSum = vec3(0.0);
+      vec3 c01 = cross(v0, v1); float l01 = length(c01); if (l01 > 1e-5) edgeSum += (c01 / l01) * acos(clamp(dot(v0, v1), -1.0, 1.0));
+      vec3 c12 = cross(v1, v2); float l12 = length(c12); if (l12 > 1e-5) edgeSum += (c12 / l12) * acos(clamp(dot(v1, v2), -1.0, 1.0));
+      vec3 c23 = cross(v2, v3); float l23 = length(c23); if (l23 > 1e-5) edgeSum += (c23 / l23) * acos(clamp(dot(v2, v3), -1.0, 1.0));
+      vec3 c30 = cross(v3, v0); float l30 = length(c30); if (l30 > 1e-5) edgeSum += (c30 / l30) * acos(clamp(dot(v3, v0), -1.0, 1.0));
+      float formFactor = max(abs(dot(N, edgeSum)) / (2.0 * PI), 0.0);
+      vec3 diffArea = diffuseAlbedo * (1.0 - transmission) * formFactor / PI;
+
+      float denomR = dot(R, rectForward);
+      float tPlane = abs(denomR) > 1e-4 ? dot(toCenter, rectForward) / denomR : length(toCenter);
+      vec3 hitRel = (tPlane > 0.0 ? R * tPlane : toCenter) - toCenter;
+      float uCoord = clamp(dot(hitRel, rectRight), -halfW, halfW);
+      float vCoord = clamp(dot(hitRel, rectUp), -halfH, halfH);
+      vec3 closestPt = rectCenter + rectRight * uCoord + rectUp * vCoord;
+      vec3 toRep = closestPt - v_worldPos;
+      float repDist = max(length(toRep), 0.05);
+      vec3 Lrep = toRep / repDist;
+      float NoLrep = max(dot(N, Lrep), 0.0);
+      vec3 specArea = vec3(0.0);
+      if (NoLrep > 0.0) {
+        vec3 Hrep = normalize(V + Lrep);
+        float NoHrep = max(dot(N, Hrep), 0.0);
+        float VoHrep = max(dot(V, Hrep), 0.0);
+        float areaRadius = sqrt(halfW * halfH);
+        float alphaPrime = clamp(alphaRoughness + areaRadius / (2.0 * repDist), 0.01, 1.0);
+        float normFactor = alphaRoughness / alphaPrime;
+        normFactor *= normFactor;
+        vec3 Frep = F_Schlick(f0, VoHrep);
+        float Drep = D_GGX(NoHrep, alphaPrime) * normFactor;
+        float VisRep = V_SmithGGXCorrelated(NoV, NoLrep, alphaRoughness);
+        specArea = Frep * (Drep * VisRep) * NoLrep * (halfW * halfH * 4.0) / max(repDist * repDist, 0.1);
+      }
+      directLight += (diffArea + specArea) * lightCol;
+      continue;
+    }
+
     vec3 L;
     float atten = 1.0;
-    if (u_lightPosDir[i].w < 0.5) {
-      L = normalize(u_lightPosDir[i].xyz);
-    } else {
-      vec3 toLight = u_lightPosDir[i].xyz - v_worldPos;
+    if (lightType == 0u) {
+      // Directional light
+      L = normalize(rec.dirParam.xyz);
+    } else if (lightType == 1u) {
+      // Point light using canonical MoonBit inverse-square windowed falloff
+      vec3 toLight = rec.posRange.xyz - v_worldPos;
       float dist = length(toLight);
       L = toLight / max(dist, 1e-4);
-      float range = max(u_lightExtra[i].x, 0.01);
+      float range = max(rec.posRange.w, 0.01);
       float ratio = clamp(dist / range, 0.0, 1.0);
-      float win = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
-      atten = (win * win) / (dist * dist + 0.35);
+      float r2 = ratio * ratio;
+      float win = clamp(1.0 - r2 * r2, 0.0, 1.0);
+      atten = (win * win) / max(dist * dist, 0.01);
+    } else if (lightType == 2u) {
+      // Spot light using canonical inverse-square falloff + inner/outer cone attenuation
+      vec3 toLight = rec.posRange.xyz - v_worldPos;
+      float dist = length(toLight);
+      L = toLight / max(dist, 1e-4);
+      float range = max(rec.posRange.w, 0.01);
+      float ratio = clamp(dist / range, 0.0, 1.0);
+      float r2 = ratio * ratio;
+      float win = clamp(1.0 - r2 * r2, 0.0, 1.0);
+      float distAtten = (win * win) / max(dist * dist, 0.01);
+      vec3 spotAxis = normalize(rec.dirParam.xyz);
+      float cosTheta = dot(-L, spotAxis);
+      float outerCos = rec.dirParam.w;
+      float innerCos = max(rec.extra.x, outerCos + 1e-4);
+      atten = distAtten * smoothstep(outerCos, innerCos, cosTheta);
+    } else {
+      continue;
     }
 
     float NoL = max(dot(N, L), 0.0);
-    if (NoL <= 0.0) continue;
+    if (NoL <= 0.0 || atten <= 0.0) continue;
 
     float shadow = 1.0;
-    if (u_lightExtra[i].y > 0.5) {
+    if (int(i) == u_shadowLightIndex) {
       shadow = sampleShadowPcss(v_shadowCoord, geomN, L);
     }
 
@@ -838,7 +1094,7 @@ void main() {
     diffIbl = mix(diffIbl, transCol, transmission * (1.0 - metallic));
   }
 
-  vec3 iblColor = diffIbl + specIbl;
+  vec3 iblColor = diffIbl + specIbl + extraIndirectLight;
   if (clearcoat > 0.001) {
     float ccNoV = clamp(dot(geomN, V), 1e-4, 1.0);
     vec3 ccR = reflect(-V, geomN);
@@ -1075,6 +1331,170 @@ void main() {
 }
 `;
 
+const BUILTIN_PIPELINE_SHADERS = Object.freeze({
+  pbr: Object.freeze({ vs: PBR_VS, fs: PBR_FS, role: "pbr" }),
+  shadow: Object.freeze({ vs: SHADOW_VS, fs: SHADOW_FS, role: "depth" }),
+  floor: Object.freeze({ vs: FLOOR_VS, fs: FLOOR_FS, role: "floor" }),
+  prepass: Object.freeze({ vs: PREPASS_VS, fs: PREPASS_FS, role: "prepass" }),
+  prepass_floor: Object.freeze({ vs: PREPASS_FLOOR_VS, fs: PREPASS_FLOOR_FS, role: "prepass" }),
+  gtao: Object.freeze({ vs: FULLSCREEN_VS, fs: GTAO_FS, role: "gtao" }),
+  gtao_blur: Object.freeze({ vs: FULLSCREEN_VS, fs: GTAO_BLUR_FS, role: "utility" }),
+  refl_blur: Object.freeze({ vs: FULLSCREEN_VS, fs: REFL_BLUR_FS, role: "utility" }),
+});
+
+const BUILTIN_PIPELINE_DIGESTS = Object.freeze(
+  Object.fromEntries(
+    Object.entries(BUILTIN_PIPELINE_SHADERS).map(([name, spec]) => [
+      name,
+      Object.freeze({
+        vsSha256: sha256HexSync(spec.vs),
+        fsSha256: sha256HexSync(spec.fs),
+        role: spec.role,
+      }),
+    ]),
+  ),
+);
+
+const MOONBIT_PRODUCTION_VARIANTS = Object.freeze([
+  { id: "moonbit:pbr_unlit", variantId: 0, passKind: 0, role: "unlit" },
+  { id: "moonbit:pbr_core", variantId: 1, passKind: 0, role: "pbr" },
+  { id: "moonbit:pbr_ssao", variantId: 2, passKind: 0, role: "pbr" },
+  { id: "moonbit:pbr_clearcoat", variantId: 3, passKind: 0, role: "pbr" },
+  { id: "moonbit:pbr_clearcoat_ssao", variantId: 4, passKind: 0, role: "pbr" },
+  { id: "moonbit:pbr_transmission", variantId: 5, passKind: 0, role: "pbr" },
+  { id: "moonbit:pbr_extended_transmission", variantId: 6, passKind: 0, role: "pbr" },
+  { id: "moonbit:pbr_extended_ssao", variantId: 7, passKind: 0, role: "pbr" },
+  { id: "moonbit:shadow_depth", variantId: 1, passKind: 1, role: "depth" },
+  { id: "moonbit:depth_normal_prepass", variantId: 1, passKind: 2, role: "prepass" },
+  { id: "moonbit:planar_reflection", variantId: 1, passKind: 3, role: "pbr" },
+  { id: "moonbit:velocity", variantId: 1, passKind: 4, role: "utility" },
+]);
+
+const B64_TABLE = (() => {
+  const table = new Int16Array(128).fill(-1);
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  for (let i = 0; i < chars.length; i += 1) {
+    table[chars.charCodeAt(i)] = i;
+  }
+  return table;
+})();
+
+function decodeBase64ToBytes(b64) {
+  if (typeof b64 !== "string" || b64.length === 0) return new Uint8Array(0);
+  let pad = 0;
+  if (b64.charCodeAt(b64.length - 1) === 61) pad += 1;
+  if (b64.length >= 2 && b64.charCodeAt(b64.length - 2) === 61) pad += 1;
+  const out = new Uint8Array(((b64.length * 3) >> 2) - pad);
+  let o = 0;
+  for (let i = 0; i < b64.length; i += 4) {
+    const c0 = B64_TABLE[b64.charCodeAt(i)];
+    const c1 = B64_TABLE[b64.charCodeAt(i + 1)];
+    const c2 = i + 2 < b64.length && b64.charCodeAt(i + 2) !== 61 ? B64_TABLE[b64.charCodeAt(i + 2)] : 0;
+    const c3 = i + 3 < b64.length && b64.charCodeAt(i + 3) !== 61 ? B64_TABLE[b64.charCodeAt(i + 3)] : 0;
+    const triple = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
+    if (o < out.length) out[o++] = (triple >> 16) & 0xff;
+    if (o < out.length) out[o++] = (triple >> 8) & 0xff;
+    if (o < out.length) out[o++] = triple & 0xff;
+  }
+  return out;
+}
+
+function nowMs() {
+  if (typeof performance !== "undefined" && typeof performance.now === "function") {
+    return performance.now();
+  }
+  return Date.now();
+}
+
+function makeTypedRefusal(code, message, extra = {}) {
+  return {
+    ok: false,
+    refused: true,
+    code,
+    error: message,
+    gpuCallsPermitted: 0,
+    gpuCallsIssued: 0,
+    ...extra,
+  };
+}
+
+function normalizeLightsForBridge(rawLights) {
+  if (!Array.isArray(rawLights)) return [];
+  const out = [];
+  for (let i = 0; i < rawLights.length; i += 1) {
+    const l = rawLights[i];
+    if (!l || typeof l !== "object") {
+      out.push({ stableId: i + 1, type: "" });
+      continue;
+    }
+    const rawType = typeof l.type === "string" ? l.type : "";
+    const lowerType = rawType.toLowerCase();
+    const isDirectional = lowerType === "directional";
+    const col = resolveColor3(l.color, [1, 1, 1]);
+    const castsShadow =
+      l.castsShadow !== undefined
+        ? Boolean(l.castsShadow)
+        : l.castShadow !== undefined
+          ? Boolean(l.castShadow)
+          : isDirectional;
+
+    const rec = {
+      ...l,
+      stableId: Number.isInteger(l.stableId) && l.stableId > 0 ? l.stableId : i + 1,
+      // NEVER coerce an unknown or missing type to directional!
+      type: rawType,
+      color: col,
+      intensity: typeof l.intensity === "number" && Number.isFinite(l.intensity) ? l.intensity : 1.0,
+      castsShadow,
+    };
+    if (isDirectional && !Array.isArray(rec.direction)) {
+      rec.direction = Array.isArray(l.position) ? l.position : [0.5, 0.8, 0.4];
+    }
+    if (lowerType === "hemisphere" && l.groundColor !== undefined) {
+      rec.groundColor = resolveColor3(l.groundColor, [0.1, 0.1, 0.1]);
+    }
+    if (lowerType === "point" || lowerType === "spot") {
+      if (!Array.isArray(rec.position)) rec.position = [0, 3, 0];
+      if (rec.range === undefined) rec.range = 14.0;
+    }
+    out.push(rec);
+  }
+  return out;
+}
+
+function normalizeEnvelopeSpans(spans, fallbackGen) {
+  if (!Array.isArray(spans)) return spans;
+  return spans.map((s) => {
+    if (!s || typeof s !== "object" || Array.isArray(s)) {
+      return s;
+    }
+    return {
+      destBufferId: s.destBufferId ?? s.bufferId ?? 1,
+      handleGen: s.handleGen ?? s.generation ?? fallbackGen,
+      arenaOffset: s.arenaOffset ?? s.byteOffset ?? s.offset ?? 0,
+      byteLen: s.byteLen ?? s.byteLength ?? s.length ?? 0,
+      align: s.align ?? 4,
+      destOffset: s.destOffset ?? 0,
+    };
+  });
+}
+
+function unpackCreateArgs(canvasOrOptions, maybeOptions) {
+  if (
+    canvasOrOptions &&
+    typeof canvasOrOptions === "object" &&
+    typeof canvasOrOptions.getContext !== "function"
+  ) {
+    const { canvas = null, ...rest } = canvasOrOptions;
+    const merged = maybeOptions && typeof maybeOptions === "object" ? { ...rest, ...maybeOptions } : rest;
+    return { canvas, options: merged };
+  }
+  return {
+    canvas: canvasOrOptions ?? null,
+    options: maybeOptions && typeof maybeOptions === "object" ? maybeOptions : {},
+  };
+}
+
 function compileGlShader(gl, type, src, label) {
   const sh = gl.createShader(type);
   gl.shaderSource(sh, src);
@@ -1102,6 +1522,50 @@ function linkGlProgram(gl, vsSrc, fsSrc, label) {
     throw new Error(`JenevelleRuntime link error (${label}): ${log}`);
   }
   return prog;
+}
+
+function verifyStageBeforeCompile(gate, stageId, src, expectedSha256, role) {
+  const gateRes = gate.verify(stageId, src, {
+    expectedSha256: expectedSha256 || undefined,
+    role,
+  });
+  if (!gateRes.ok) {
+    const err = new Error(
+      `JenevelleRuntime shader digest gate refused '${stageId}' (${gateRes.code}): ${gateRes.reason || "digest/stub check failed"}`,
+    );
+    err.code = gateRes.code || "SHADER_DIGEST_MISMATCH";
+    err.refusal = { ...gateRes, gpuCallsIssued: 0 };
+    throw err;
+  }
+  const bridgeCheck = verifyShaderDigest({
+    source: src,
+    expectedSha256: gateRes.sha256,
+  });
+  if (!bridgeCheck.ok || !bridgeCheck.valid) {
+    const err = new Error(
+      `JenevelleRuntime MoonBit shader digest verification failed for '${stageId}'`,
+    );
+    err.code = "SHADER_DIGEST_MISMATCH";
+    err.refusal = {
+      ok: false,
+      code: "SHADER_DIGEST_MISMATCH",
+      programId: stageId,
+      expectedSha256: gateRes.sha256,
+      gpuCallsIssued: 0,
+    };
+    throw err;
+  }
+  return gateRes;
+}
+
+function linkVerifiedGlProgram(gl, gate, label, vsSrc, fsSrc, options = {}) {
+  const role = options.role || "auto";
+  const vsId = `${label}:vs`;
+  const fsId = `${label}:fs`;
+  // Verify BOTH stages BEFORE issuing the very first gl.createShader call!
+  verifyStageBeforeCompile(gate, vsId, vsSrc, options.expectedVsSha256, "vertex");
+  verifyStageBeforeCompile(gate, fsId, fsSrc, options.expectedFsSha256, role);
+  return linkGlProgram(gl, vsSrc, fsSrc, label);
 }
 
 function makeSolidTexture(gl, r, g, b, a, isSrgb = false) {
@@ -1163,115 +1627,283 @@ function transformPoint3(m, x, y, z, out) {
   return out;
 }
 
-const KNOWN_SW_RE = /swiftshader|llvmpipe|lavapipe|softpipe|warp|microsoft basic render|cpu/i;
+export async function probeWebGpu(options = {}) {
+  const gpuApi =
+    options && options.webgpuFactory && typeof options.webgpuFactory.requestAdapter === "function"
+      ? options.webgpuFactory
+      : typeof navigator !== "undefined" && navigator.gpu
+        ? navigator.gpu
+        : null;
 
-export async function probeWebGpu() {
-  if (typeof navigator === "undefined" || !navigator.gpu) {
+  if (!gpuApi) {
     return {
       available: false,
       classification: "unavailable",
+      adapterClass: "unavailable",
+      isHardware: false,
       isFallbackAdapter: false,
+      deviceDestroyed: false,
       reason: "navigator.gpu absent",
       adapterInfo: null,
+      bridgeClassification: null,
     };
   }
+
   try {
-    let adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+    let adapter = await gpuApi.requestAdapter({ powerPreference: "high-performance" });
     if (!adapter) {
-      adapter = await navigator.gpu.requestAdapter();
+      adapter = await gpuApi.requestAdapter();
     }
     if (!adapter) {
       return {
         available: false,
         classification: "unavailable",
+        adapterClass: "unavailable",
+        isHardware: false,
         isFallbackAdapter: false,
+        deviceDestroyed: false,
         reason: "requestAdapter returned null",
         adapterInfo: null,
+        bridgeClassification: null,
       };
     }
 
-    let info = null;
-    try {
-      if (adapter.info) {
-        info = {
-          vendor: adapter.info.vendor || "",
-          architecture: adapter.info.architecture || "",
-          device: adapter.info.device || "",
-          description: adapter.info.description || "",
-          isFallbackAdapter: Boolean(adapter.info.isFallbackAdapter),
-        };
-      } else if (typeof adapter.requestAdapterInfo === "function") {
-        const raw = await adapter.requestAdapterInfo();
-        info = {
-          vendor: raw.vendor || "",
-          architecture: raw.architecture || "",
-          device: raw.device || "",
-          description: raw.description || "",
-          isFallbackAdapter: Boolean(raw.isFallbackAdapter),
-        };
+    // Classify strictly from adapter metadata without creating/discarding a GPUDevice.
+    let rawInfo = adapter.info || null;
+    if (!rawInfo && typeof adapter.requestAdapterInfo === "function") {
+      try {
+        rawInfo = await adapter.requestAdapterInfo();
+      } catch (_) {
+        rawInfo = null;
       }
-    } catch (_) {
-      info = null;
     }
+    const cls = classifyWebGPUAdapter(rawInfo ? { ...adapter, info: rawInfo } : adapter);
+    const info = cls.info;
+    const bridgeClassification = classifyAdapter({
+      vendor: info.vendor || "",
+      arch: info.architecture || "",
+      desc: `${info.device || ""} ${info.description || ""}`.trim(),
+      isFallback: Boolean(info.isFallbackAdapter || !cls.qualifiedHardware),
+      shadedOk: Boolean(cls.qualifiedHardware),
+    });
 
-    const fallbackFlag = Boolean(adapter.isFallbackAdapter || (info && info.isFallbackAdapter));
-    const descStr = info
-      ? `${info.vendor} ${info.architecture} ${info.device} ${info.description}`.trim()
-      : "";
-    const looksSoftware = fallbackFlag || KNOWN_SW_RE.test(descStr);
-
-    let device = null;
-    try {
-      device = await adapter.requestDevice();
-    } catch (err) {
-      return {
-        available: false,
-        classification: "unavailable",
-        isFallbackAdapter: fallbackFlag,
-        reason: `requestDevice failed: ${err && err.message ? err.message : String(err)}`,
-        adapterInfo: info,
-      };
-    }
-    if (device && typeof device.destroy === "function") {
-      device.destroy();
-    }
-
-    const classification = looksSoftware ? "software_webgpu" : "hardware_webgpu";
+    const isHardware = Boolean(cls.qualifiedHardware && bridgeClassification.ok && bridgeClassification.isHardware);
+    const classification = isHardware ? "hardware_webgpu" : "software_webgpu";
     return {
       available: true,
       classification,
-      isFallbackAdapter: looksSoftware,
-      reason:
-        classification === "hardware_webgpu"
-          ? "Hardware WebGPU adapter + device ready"
-          : "WebGPU adapter classified as software/fallback",
+      adapterClass: classification,
+      isHardware,
+      isFallbackAdapter: !isHardware,
+      deviceDestroyed: false,
+      reason: isHardware
+        ? "Qualified hardware WebGPU adapter available (no device probe-and-destroy)"
+        : `WebGPU adapter classified as software/fallback (${bridgeClassification.reason || cls.reason})`,
       adapterInfo: info,
+      bridgeClassification,
     };
   } catch (err) {
     return {
       available: false,
       classification: "unavailable",
+      adapterClass: "unavailable",
+      isHardware: false,
       isFallbackAdapter: false,
+      deviceDestroyed: false,
       reason: err && err.message ? err.message : String(err),
       adapterInfo: null,
+      bridgeClassification: null,
     };
   }
 }
 
 export class JenevelleRuntime {
-  static create(canvas, options = {}) {
+  static getLightAbiConstants() {
+    return getLightAbiConstants();
+  }
+
+  static create(canvasOrOptions, maybeOptions = {}) {
+    const { canvas, options } = unpackCreateArgs(canvasOrOptions, maybeOptions);
     return new JenevelleRuntime(canvas, options);
   }
 
-  static probeWebGpu() {
-    return probeWebGpu();
+  static async createAsync(optionsOrCanvas = {}, maybeOptions = {}) {
+    const { canvas, options } = unpackCreateArgs(optionsOrCanvas, maybeOptions);
+    const preferWebGPU = options.preferWebGPU !== false;
+    const allowSoftwareWebGPU = options.allowSoftwareWebGPU === true;
+
+    const selection = await selectQualifiedBackend({
+      canvas,
+      preferWebGPU,
+      allowSoftwareWebGPU,
+      webgpuFactory: options.webgpuFactory ?? null,
+      webgl2Factory: options.webgl2Factory ?? null,
+      staticCheckpointFactory: options.staticCheckpointFactory ?? null,
+      requiredFeatures: options.requiredFeatures ?? [],
+      requiredLimits: options.requiredLimits,
+      generation: 1,
+    });
+
+    // Cross-verify WebGPU selection with MoonBit strict adapter classifier.
+    // Software WebGPU is NEVER accepted as qualified hardware evidence.
+    if (selection.backend === "webgpu" && selection.device) {
+      const info = selection.adapterInfo || {};
+      const bridgeCls = classifyAdapter({
+        vendor: info.vendor || "",
+        arch: info.architecture || "",
+        desc: `${info.device || ""} ${info.description || ""}`.trim(),
+        isFallback: Boolean(info.isFallbackAdapter || !selection.qualifiedHardware),
+        shadedOk: Boolean(selection.qualifiedHardware),
+      });
+      const isQualifiedHardware = Boolean(
+        selection.qualifiedHardware && bridgeCls.ok && bridgeCls.isHardware,
+      );
+
+      if (!isQualifiedHardware && !allowSoftwareWebGPU) {
+        // Software WebGPU rejected: fall back to qualified WebGL2 or static_checkpoint.
+        const fallbackSel = await selectQualifiedBackend({
+          canvas,
+          preferWebGPU: false,
+          allowSoftwareWebGPU: false,
+          webgl2Factory: options.webgl2Factory ?? null,
+          staticCheckpointFactory: options.staticCheckpointFactory ?? null,
+          generation: 1,
+        });
+        const reason = `WEBGPU_SOFTWARE_ADAPTER_REJECTED:${bridgeCls.reason || selection.adapterClass}`;
+        if (fallbackSel.backend === "webgl2" && fallbackSel.gl) {
+          return new JenevelleRuntime(canvas, {
+            ...options,
+            _backendMode: "webgl2",
+            _preselectedGl: fallbackSel.gl,
+            _backendSelection: {
+              ...fallbackSel,
+              fallbackReason: reason,
+              bridgeClassification: bridgeCls,
+            },
+          });
+        }
+        return new JenevelleRuntime(canvas, {
+          ...options,
+          _backendMode: "static_checkpoint",
+          _backendSelection: {
+            ...fallbackSel,
+            adapterClass: "static_checkpoint",
+            qualifiedHardware: false,
+            fallbackReason: `${reason};${fallbackSel.fallbackReason || "WEBGL2_UNAVAILABLE"}`,
+            bridgeClassification: bridgeCls,
+          },
+        });
+      }
+
+      const cssWidth = Math.max(1, Math.round(options.width ?? canvas?.width ?? 1280));
+      const cssHeight = Math.max(1, Math.round(options.height ?? canvas?.height ?? 720));
+      const dpr =
+        typeof options.pixelRatio === "number" && Number.isFinite(options.pixelRatio) && options.pixelRatio > 0
+          ? Math.max(0.25, Math.min(4, options.pixelRatio))
+          : 1;
+      const bw = Math.max(1, Math.round(cssWidth * dpr));
+      const bh = Math.max(1, Math.round(cssHeight * dpr));
+
+      // Retain the qualified GPUDevice inside JenevelleWebGPUBackend (NEVER destroy on init!).
+      const webgpuBackend = new JenevelleWebGPUBackend({
+        canvas,
+        adapter: selection.adapter,
+        device: selection.device,
+        context: selection.context,
+        adapterClass: isQualifiedHardware ? "hardware_webgpu" : "software_webgpu",
+        webgpuFactory: options.webgpuFactory ?? null,
+        width: bw,
+        height: bh,
+        generation: 1,
+      });
+
+      return new JenevelleRuntime(canvas, {
+        ...options,
+        _backendMode: "webgpu",
+        _webgpuBackend: webgpuBackend,
+        _backendSelection: {
+          ...selection,
+          adapterClass: isQualifiedHardware ? "hardware_webgpu" : "software_webgpu",
+          qualifiedHardware: isQualifiedHardware,
+          fallbackReason: null,
+          bridgeClassification: bridgeCls,
+        },
+      });
+    }
+
+    if (selection.backend === "webgl2" && selection.gl) {
+      return new JenevelleRuntime(canvas, {
+        ...options,
+        _backendMode: "webgl2",
+        _preselectedGl: selection.gl,
+        _backendSelection: selection,
+      });
+    }
+
+    return new JenevelleRuntime(canvas, {
+      ...options,
+      _backendMode: "static_checkpoint",
+      _backendSelection: selection,
+    });
   }
 
-  constructor(canvas, options = {}) {
-    if (!canvas || typeof canvas.getContext !== "function") {
+  static probeWebGpu(options = {}) {
+    return probeWebGpu(options);
+  }
+
+  constructor(canvasOrOptions, maybeOptions = {}) {
+    const { canvas, options } = unpackCreateArgs(canvasOrOptions, maybeOptions);
+    const backendMode = options._backendMode || "webgl2";
+    const selection = options._backendSelection || null;
+
+    if (backendMode === "webgl2" && (!canvas || typeof canvas.getContext !== "function") && !options._preselectedGl) {
       throw new Error("JenevelleRuntime requires an HTMLCanvasElement or OffscreenCanvas");
     }
+
     this.canvas = canvas;
+    this.backend = backendMode;
+    this.adapterClass =
+      selection?.adapterClass ||
+      (backendMode === "static_checkpoint"
+        ? "static_checkpoint"
+        : backendMode === "webgpu"
+          ? "hardware_webgpu"
+          : "webgl2_unknown");
+    this.qualifiedHardware = Boolean(selection?.qualifiedHardware);
+    this.fallbackReason = selection?.fallbackReason ?? null;
+    this.adapterInfo = selection?.adapterInfo ?? null;
+    this.backendSelection = selection;
+    this.checkpoint = selection?.checkpoint ?? (backendMode === "static_checkpoint" ? { mode: "static_checkpoint", ready: true, deterministic: true } : null);
+
+    // Authoritative MoonBit ABI + generation & submission invariants
+    this.abiConstants = getLightAbiConstants();
+    this.abiDigest = this.abiConstants.abiDigest;
+    this.generation = 1;
+    this.frameRev = 0;
+    this.lastSubmissionCrossings = 0;
+    this.lastEnvelopeAdmission = null;
+    this.lastRefusal = null;
+    this.isContextLost = false;
+    this.disposed = false;
+    this.contextLossCount = 0;
+    this.contextRestoreCount = 0;
+    this._committedAssets = new Map();
+    this._materialSlotHooks = new Map();
+    this._frameTimesMs = [];
+    this._customPrograms = new Set();
+
+    // Live GPU handle tracking (buffers, textures, framebuffers, renderbuffers, vaos, programs, shaders)
+    this._gpuHandles = {
+      buffers: new Set(),
+      textures: new Set(),
+      framebuffers: new Set(),
+      renderbuffers: new Set(),
+      vaos: new Set(),
+      programs: new Set(),
+      shaders: new Set(),
+    };
+    this._origGlMethods = null;
+    this._trackedGl = null;
 
     const defaultDpr =
       typeof window !== "undefined" && typeof window.devicePixelRatio === "number"
@@ -1282,28 +1914,17 @@ export class JenevelleRuntime {
         ? Math.max(0.25, Math.min(4, options.pixelRatio))
         : defaultDpr;
 
-    this.cssWidth = Math.max(1, Math.round(options.width ?? canvas.width ?? 1280));
-    this.cssHeight = Math.max(1, Math.round(options.height ?? canvas.height ?? 720));
+    this.cssWidth = Math.max(1, Math.round(options.width ?? canvas?.width ?? 1280));
+    this.cssHeight = Math.max(1, Math.round(options.height ?? canvas?.height ?? 720));
     this.pixelRatio = pixelRatio;
     this.drawingBufferWidth = Math.max(1, Math.round(this.cssWidth * this.pixelRatio));
     this.drawingBufferHeight = Math.max(1, Math.round(this.cssHeight * this.pixelRatio));
     this.width = this.drawingBufferWidth;
     this.height = this.drawingBufferHeight;
-    canvas.width = this.drawingBufferWidth;
-    canvas.height = this.drawingBufferHeight;
-
-    const gl = canvas.getContext("webgl2", {
-      alpha: false,
-      antialias: false, // MSAA happens in our RGBA16F linear HDR renderbuffer.
-      depth: false,
-      stencil: false,
-      powerPreference: "high-performance",
-      preserveDrawingBuffer: options.preserveDrawingBuffer ?? true,
-    });
-    if (!gl) {
-      throw new Error("WebGL2 context unavailable");
+    if (canvas) {
+      canvas.width = this.drawingBufferWidth;
+      canvas.height = this.drawingBufferHeight;
     }
-    this.gl = gl;
 
     // Default runtime configuration (refined studio showcase defaults)
     this.bloomConfig = {
@@ -1318,6 +1939,9 @@ export class JenevelleRuntime {
     this.vignette = options.vignette ?? 0.16;
     this.fxaa = options.fxaa ?? true;
     this.clearColor = options.clearColor ?? [0.006, 0.010, 0.022, 1.0];
+    this._msaaSamplesRequested = options.msaaSamples ?? 4;
+    this._preserveDrawingBuffer = options.preserveDrawingBuffer ?? true;
+    this._iblOptions = options.ibl || {};
 
     this.shadowConfig = {
       enabled: options.shadows?.enabled ?? true,
@@ -1359,7 +1983,7 @@ export class JenevelleRuntime {
 
     this.iblIntensity = options.ibl?.intensity ?? 1.0;
 
-    // Diagnostics counters
+    // Diagnostics & lighting state
     this.models = new Map();
     this.glErrors = [];
     this.drawCallsLastFrame = 0;
@@ -1370,31 +1994,48 @@ export class JenevelleRuntime {
     this._transmissionRanLastFrame = false;
     this._hazeActiveLastFrame = false;
     this._lastFxaa = this.fxaa;
-
-    // Core GPU subsystems
-    this.postfx = new PostFxPipeline(gl, {
-      width: this.drawingBufferWidth,
-      height: this.drawingBufferHeight,
-      msaaSamples: options.msaaSamples ?? 4,
+    this.lights = DEFAULT_LIGHTS.map((l) => ({ ...l }));
+    this.lastPackedLights = packLights5152({
+      lights: normalizeLightsForBridge(this.lights),
+      backend: this.backend,
+      activeGeneration: this.generation,
+      ownerGeneration: this.generation,
     });
-    this.ibl = createStudioIbl(gl, options.ibl || {});
-    this.flowSystem = new JenevelleFlowSystem(gl);
+    this.lastShadowPlan = null;
 
-    // Fallback 1x1 textures
-    this.whiteSrgbTex = makeSolidTexture(gl, 255, 255, 255, 255, true);
-    this.whiteLinearTex = makeSolidTexture(gl, 255, 255, 255, 255, false);
-    this.flatNormalTex = makeSolidTexture(gl, 128, 128, 255, 255, false);
+    // Authoritative MoonBit Shader Source-Digest Gate + Registry (SWB6-037)
+    this.shaderGate = new ShaderSourceGate({ strictStubCheck: true });
+    this.shaderRegistry = new Map();
+    this._populateShaderRegistry();
 
-    // Compile programs
-    this.pbrProg = linkGlProgram(gl, PBR_VS, PBR_FS, "pbr");
-    this.shadowProg = linkGlProgram(gl, SHADOW_VS, SHADOW_FS, "shadow");
-    this.floorProg = linkGlProgram(gl, FLOOR_VS, FLOOR_FS, "floor");
-    this.prepassProg = linkGlProgram(gl, PREPASS_VS, PREPASS_FS, "prepass");
-    this.prepassFloorProg = linkGlProgram(gl, PREPASS_FLOOR_VS, PREPASS_FLOOR_FS, "prepass_floor");
-    this.gtaoProg = linkGlProgram(gl, FULLSCREEN_VS, GTAO_FS, "gtao");
-    this.gtaoBlurProg = linkGlProgram(gl, FULLSCREEN_VS, GTAO_BLUR_FS, "gtao_blur");
-    this.reflBlurProg = linkGlProgram(gl, FULLSCREEN_VS, REFL_BLUR_FS, "refl_blur");
-    this.fullscreenVao = gl.createVertexArray();
+    // Integrated v6 Engine Subsystems
+    this.scene = new JenevelleScene();
+    this.raycaster = new JenevelleRaycaster();
+    this.mixer = new AnimationMixer();
+    this.audio = new JenevelleAudioManager();
+    this.helpers = new DebugHelperOverlay();
+    this.gizmo = new TransformGizmoController();
+    this.inspector = new LiveSceneInspector(this);
+    this.replay = new ReplayDiagnosticsEngine();
+    this.assetLoader = new TransactionalAssetLoader({
+      cspGuard: new OfflineCspPolicyGuard({ strict: false }),
+      ...(options.assetLoader || {}),
+    });
+    this.shaderCache = new PipelineVariantCache({ activeGeneration: this.generation });
+    this.geometry = JENEVELLE_GEOMETRY_FACTORIES;
+    this.v6Modules = JENEVELLE_V6_MODULES;
+
+    // Backend-specific GPU resource initialization
+    this.gl = null;
+    this.webgpuBackend = options._webgpuBackend || null;
+    this.webgpuDevice = this.webgpuBackend ? this.webgpuBackend.device : null;
+    this.deviceRetained = Boolean(this.webgpuBackend && this.webgpuBackend.deviceRetained);
+    this.postfx = null;
+    this.ibl = null;
+    this.flowSystem = null;
+    this.lightUbo = null;
+    this.pbrLightBlockIndex = -1;
+    this._sharedBrdfLutTex = null;
 
     // Size-dependent offscreen render targets
     this.prepassFbo = null;
@@ -1416,6 +2057,285 @@ export class JenevelleRuntime {
     this.transmissionFbo = null;
     this.transmissionTex = null;
     this.transmissionMaxMip = 0;
+
+    // Validate multi-stage texture unit budgets through MoonBit bridge
+    this.textureUnitBudgetValidation = {
+      opaquePass: validateMultiStageUnits({
+        fragUnits: 12,
+        vertUnits: 0,
+        maxFrag: 16,
+        maxVert: 8,
+        maxCombined: 24,
+        hasAo: true,
+        hasTransmissionCopy: false,
+      }),
+      transmissionPass: validateMultiStageUnits({
+        fragUnits: 12,
+        vertUnits: 0,
+        maxFrag: 16,
+        maxVert: 8,
+        maxCombined: 24,
+        hasAo: false,
+        hasTransmissionCopy: true,
+      }),
+    };
+
+    if (backendMode === "webgl2") {
+      const gl =
+        options._preselectedGl ||
+        canvas.getContext("webgl2", {
+          alpha: false,
+          antialias: false, // MSAA happens in our RGBA16F linear HDR renderbuffer.
+          depth: false,
+          stencil: false,
+          powerPreference: "high-performance",
+          preserveDrawingBuffer: this._preserveDrawingBuffer,
+        });
+      if (!gl) {
+        throw new Error("WebGL2 context unavailable");
+      }
+      this._initWebGl2Resources(gl);
+      if (!selection) {
+        this._classifyActiveWebGl2Adapter(gl);
+      }
+    }
+
+    this.asyncCompiler = new AsyncShaderCompiler({
+      backend: this.backend === "webgpu" ? "webgpu" : "webgl2",
+      gl: this.gl,
+      device: this.webgpuDevice,
+    });
+
+    // Attach canvas context-loss / restoration listeners (SWB6-032)
+    this._onWebglContextLost = (ev) => {
+      if (ev && typeof ev.preventDefault === "function") {
+        ev.preventDefault();
+      }
+      this._handleContextLoss("webglcontextlost");
+    };
+    this._onWebglContextRestored = () => {
+      this.restoreContext();
+    };
+    if (this.canvas && typeof this.canvas.addEventListener === "function") {
+      this.canvas.addEventListener("webglcontextlost", this._onWebglContextLost, false);
+      this.canvas.addEventListener("webglcontextrestored", this._onWebglContextRestored, false);
+    }
+  }
+
+  _populateShaderRegistry() {
+    this.shaderRegistry.clear();
+    // 1. Populate authoritative MoonBit-emitted production shader variants + pinned SHA-256 digests
+    for (let i = 0; i < MOONBIT_PRODUCTION_VARIANTS.length; i += 1) {
+      const spec = MOONBIT_PRODUCTION_VARIANTS[i];
+      const emitted = emitProductionShader({
+        variantId: spec.variantId,
+        passKind: spec.passKind,
+      });
+      if (emitted && emitted.ok) {
+        const record = {
+          id: spec.id,
+          source: "moonbit",
+          role: spec.role,
+          variantId: spec.variantId,
+          passKind: spec.passKind,
+          variantKey: emitted.variantKey,
+          glslVertex: emitted.glslVertex,
+          glslFragment: emitted.glslFragment,
+          wgsl: emitted.wgsl,
+          glslVertexSha256: emitted.glslVertexSha256,
+          glslFragmentSha256: emitted.glslFragmentSha256,
+          wgslSha256: emitted.wgslSha256,
+          abiDigest: emitted.abiDigest,
+        };
+        this.shaderRegistry.set(spec.id, record);
+        if (emitted.variantKey) {
+          this.shaderRegistry.set(emitted.variantKey, record);
+        }
+        if (emitted.glslVertexSha256) {
+          this.shaderGate.register(`${spec.id}:vs`, {
+            sha256: emitted.glslVertexSha256,
+            role: "vertex",
+            stage: "vertex",
+          });
+        }
+        if (emitted.glslFragmentSha256) {
+          this.shaderGate.register(`${spec.id}:fs`, {
+            sha256: emitted.glslFragmentSha256,
+            role: spec.role,
+            stage: "fragment",
+          });
+        }
+        if (emitted.wgslSha256) {
+          this.shaderGate.register(`${spec.id}:wgsl`, {
+            sha256: emitted.wgslSha256,
+            role: spec.role,
+            stage: "fragment",
+          });
+        }
+      }
+    }
+
+    // 2. Register pinned SHA-256 digests for all built-in WebGL2 rendering pipeline shaders
+    for (const [name, spec] of Object.entries(BUILTIN_PIPELINE_SHADERS)) {
+      const digests = BUILTIN_PIPELINE_DIGESTS[name];
+      this.shaderGate.register(`${name}:vs`, {
+        sha256: digests.vsSha256,
+        role: "vertex",
+        stage: "vertex",
+      });
+      this.shaderGate.register(`${name}:fs`, {
+        sha256: digests.fsSha256,
+        role: spec.role,
+        stage: "fragment",
+      });
+      this.shaderRegistry.set(name, {
+        id: name,
+        source: "builtin_verified",
+        role: spec.role,
+        glslVertex: spec.vs,
+        glslFragment: spec.fs,
+        glslVertexSha256: digests.vsSha256,
+        glslFragmentSha256: digests.fsSha256,
+        abiDigest: this.abiDigest,
+      });
+    }
+  }
+
+  _installGpuObjectTracker(gl) {
+    if (!gl || this._trackedGl === gl) return;
+    this._uninstallGpuObjectTracker();
+    const handles = this._gpuHandles;
+    const orig = {};
+    const pairs = [
+      ["createBuffer", "deleteBuffer", "buffers"],
+      ["createTexture", "deleteTexture", "textures"],
+      ["createFramebuffer", "deleteFramebuffer", "framebuffers"],
+      ["createRenderbuffer", "deleteRenderbuffer", "renderbuffers"],
+      ["createVertexArray", "deleteVertexArray", "vaos"],
+      ["createProgram", "deleteProgram", "programs"],
+      ["createShader", "deleteShader", "shaders"],
+    ];
+
+    for (let i = 0; i < pairs.length; i += 1) {
+      const [createFn, deleteFn, bucket] = pairs[i];
+      if (typeof gl[createFn] === "function") {
+        const rawCreate = gl[createFn].bind(gl);
+        orig[createFn] = gl[createFn];
+        try {
+          gl[createFn] = (...args) => {
+            const obj = rawCreate(...args);
+            if (obj) handles[bucket].add(obj);
+            return obj;
+          };
+        } catch (_) {
+          // Non-writable host object; ignore gracefully
+        }
+      }
+      if (typeof gl[deleteFn] === "function") {
+        const rawDelete = gl[deleteFn].bind(gl);
+        orig[deleteFn] = gl[deleteFn];
+        try {
+          gl[deleteFn] = (obj, ...rest) => {
+            if (obj) handles[bucket].delete(obj);
+            return rawDelete(obj, ...rest);
+          };
+        } catch (_) {
+          // Non-writable host object; ignore gracefully
+        }
+      }
+    }
+    this._origGlMethods = orig;
+    this._trackedGl = gl;
+  }
+
+  _uninstallGpuObjectTracker() {
+    if (!this._trackedGl || !this._origGlMethods) return;
+    const gl = this._trackedGl;
+    for (const [k, fn] of Object.entries(this._origGlMethods)) {
+      try {
+        gl[k] = fn;
+      } catch (_) {
+        // Ignore non-writable host properties
+      }
+    }
+    this._origGlMethods = null;
+    this._trackedGl = null;
+  }
+
+  _classifyActiveWebGl2Adapter(gl) {
+    let renderer = "";
+    let vendor = "";
+    try {
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      renderer = String(
+        (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || "",
+      );
+      vendor = String(
+        (dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR)) || "",
+      );
+    } catch (_) {
+      renderer = "";
+      vendor = "";
+    }
+    const bridgeCls = classifyAdapter({
+      vendor,
+      arch: "",
+      desc: renderer,
+      isFallback: /swiftshader|llvmpipe|softpipe|lavapipe|warp|microsoft basic render|cpu/i.test(
+        `${vendor} ${renderer}`,
+      ),
+      shadedOk: true,
+    });
+    this.qualifiedHardware = Boolean(bridgeCls.ok && bridgeCls.isHardware);
+    this.adapterClass = this.qualifiedHardware ? "hardware_webgl2" : "software_webgl2";
+    this.adapterInfo = {
+      vendor,
+      architecture: "",
+      device: renderer,
+      description: renderer,
+      isFallbackAdapter: !this.qualifiedHardware,
+    };
+  }
+
+  _initWebGl2Resources(gl) {
+    this.gl = gl;
+    this._installGpuObjectTracker(gl);
+
+    // Core GPU subsystems
+    this.postfx = new PostFxPipeline(gl, {
+      width: this.drawingBufferWidth,
+      height: this.drawingBufferHeight,
+      msaaSamples: this._msaaSamplesRequested,
+    });
+    this.ibl = createStudioIbl(gl, this._iblOptions);
+    this._sharedBrdfLutTex = this.ibl ? this.ibl.brdfLutTexture : null;
+    this.flowSystem = new JenevelleFlowSystem(gl);
+
+    // Fallback 1x1 textures
+    this.whiteSrgbTex = makeSolidTexture(gl, 255, 255, 255, 255, true);
+    this.whiteLinearTex = makeSolidTexture(gl, 255, 255, 255, 255, false);
+    this.flatNormalTex = makeSolidTexture(gl, 128, 128, 255, 255, false);
+
+    // Compile all 3D pipeline programs strictly through the SHA-256 ShaderSourceGate + MoonBit digest gate!
+    this.pbrProg = this._compileBuiltinProgram("pbr");
+    this.shadowProg = this._compileBuiltinProgram("shadow");
+    this.floorProg = this._compileBuiltinProgram("floor");
+    this.prepassProg = this._compileBuiltinProgram("prepass");
+    this.prepassFloorProg = this._compileBuiltinProgram("prepass_floor");
+    this.gtaoProg = this._compileBuiltinProgram("gtao");
+    this.gtaoBlurProg = this._compileBuiltinProgram("gtao_blur");
+    this.reflBlurProg = this._compileBuiltinProgram("refl_blur");
+    this.fullscreenVao = gl.createVertexArray();
+
+    // Canonical 64-light 5,152-byte UBO (SWB6-034, SWB6-046..053)
+    this.lightUbo = gl.createBuffer();
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.lightUbo);
+    const initialLightBytes =
+      this.lastPackedLights && this.lastPackedLights.ok && this.lastPackedLights.bufferBytes
+        ? this.lastPackedLights.bufferBytes
+        : new Uint8Array(LIGHT_UBO_BYTE_LENGTH);
+    gl.bufferData(gl.UNIFORM_BUFFER, initialLightBytes, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, null);
 
     this._initUniformLocations();
     this._initShadowMap();
@@ -1439,9 +2359,31 @@ export class JenevelleRuntime {
     this._drainGlErrors("init");
   }
 
+  _compileBuiltinProgram(name) {
+    const spec = BUILTIN_PIPELINE_SHADERS[name];
+    const digests = BUILTIN_PIPELINE_DIGESTS[name];
+    return linkVerifiedGlProgram(this.gl, this.shaderGate, name, spec.vs, spec.fs, {
+      expectedVsSha256: digests.vsSha256,
+      expectedFsSha256: digests.fsSha256,
+      role: spec.role,
+    });
+  }
+
   _initUniformLocations() {
     const gl = this.gl;
     const p = this.pbrProg;
+    this.pbrLightBlockIndex =
+      typeof gl.getUniformBlockIndex === "function"
+        ? gl.getUniformBlockIndex(p, "JenevelleLightBlock")
+        : -1;
+    if (
+      this.pbrLightBlockIndex !== gl.INVALID_INDEX &&
+      this.pbrLightBlockIndex !== -1 &&
+      this.pbrLightBlockIndex !== undefined &&
+      typeof gl.uniformBlockBinding === "function"
+    ) {
+      gl.uniformBlockBinding(p, this.pbrLightBlockIndex, LIGHT_UBO_BINDING_POINT);
+    }
     this.pbrLoc = {
       viewProj: gl.getUniformLocation(p, "u_viewProj"),
       model: gl.getUniformLocation(p, "u_model"),
@@ -1487,10 +2429,7 @@ export class JenevelleRuntime {
       iblIntensity: gl.getUniformLocation(p, "u_iblIntensity"),
       iblMaxMip: gl.getUniformLocation(p, "u_iblMaxMip"),
       gtaoEnabled: gl.getUniformLocation(p, "u_gtaoEnabled"),
-      lightCount: gl.getUniformLocation(p, "u_lightCount"),
-      lightPosDir: gl.getUniformLocation(p, "u_lightPosDir[0]"),
-      lightColorInt: gl.getUniformLocation(p, "u_lightColorInt[0]"),
-      lightExtra: gl.getUniformLocation(p, "u_lightExtra[0]"),
+      shadowLightIndex: gl.getUniformLocation(p, "u_shadowLightIndex"),
       shadowsEnabled: gl.getUniformLocation(p, "u_shadowsEnabled"),
       shadowBias: gl.getUniformLocation(p, "u_shadowBias"),
       shadowNormalBias: gl.getUniformLocation(p, "u_shadowNormalBias"),
@@ -1647,6 +2586,7 @@ export class JenevelleRuntime {
 
   _freeSizeTargets() {
     const gl = this.gl;
+    if (!gl || this.isContextLost) return;
     if (this.prepassFbo) gl.deleteFramebuffer(this.prepassFbo);
     if (this.prepassDepthTex) gl.deleteTexture(this.prepassDepthTex);
     if (this.prepassNormalTex) gl.deleteTexture(this.prepassNormalTex);
@@ -1837,6 +2777,7 @@ export class JenevelleRuntime {
 
   _drainGlErrors(phase) {
     const gl = this.gl;
+    if (!gl || this.isContextLost || typeof gl.getError !== "function") return;
     let err = gl.getError();
     let guard = 0;
     while (err !== gl.NO_ERROR && guard < 16) {
@@ -1865,21 +2806,53 @@ export class JenevelleRuntime {
     this.drawingBufferHeight = bh;
     this.width = bw;
     this.height = bh;
-    this.canvas.width = bw;
-    this.canvas.height = bh;
-
-    this.postfx.resize(bw, bh);
-    this._allocateSizeTargets(bw, bh);
-    this._drainGlErrors("resize");
+    if (this.canvas) {
+      this.canvas.width = bw;
+      this.canvas.height = bh;
+    }
+    if (this.webgpuBackend) {
+      this.webgpuBackend.width = bw;
+      this.webgpuBackend.height = bh;
+    }
+    if (this.gl && !this.isContextLost && !this.disposed) {
+      if (this.postfx) this.postfx.resize(bw, bh);
+      this._allocateSizeTargets(bw, bh);
+      this._drainGlErrors("resize");
+    }
   }
 
   setEnvironmentEquirect(float32Rgba, width, height, options = {}) {
+    if (this.disposed) {
+      return makeTypedRefusal("RUNTIME_DISPOSED", "Cannot set environment on a disposed runtime", {
+        generation: this.generation,
+      });
+    }
+    const dataCopy =
+      float32Rgba instanceof Float32Array ? new Float32Array(float32Rgba) : float32Rgba;
+    this._committedAssets.set("environment", {
+      kind: "env_equirect",
+      data: dataCopy,
+      width,
+      height,
+      options: { ...options },
+      generation: this.generation,
+    });
+    if (!this.gl || this.isContextLost) {
+      return {
+        ok: true,
+        source: "equirect",
+        width,
+        height,
+        deferredUntilRestore: this.isContextLost,
+        backend: this.backend,
+      };
+    }
     const prevIbl = this.ibl;
     const nextIbl = createEquirectIbl(this.gl, float32Rgba, width, height, {
       ...options,
-      existingBrdfLut: prevIbl ? prevIbl.brdfLutTexture : null,
+      existingBrdfLut: prevIbl ? prevIbl.brdfLutTexture : this._sharedBrdfLutTex,
     });
-    if (prevIbl) {
+    if (prevIbl && prevIbl.prefilterCubemap) {
       this.gl.deleteTexture(prevIbl.prefilterCubemap);
     }
     this.ibl = nextIbl;
@@ -1888,12 +2861,30 @@ export class JenevelleRuntime {
   }
 
   setEnvironmentStudio(options = {}) {
+    if (this.disposed) {
+      return makeTypedRefusal("RUNTIME_DISPOSED", "Cannot set environment on a disposed runtime", {
+        generation: this.generation,
+      });
+    }
+    this._committedAssets.set("environment", {
+      kind: "env_studio",
+      options: { ...options },
+      generation: this.generation,
+    });
+    if (!this.gl || this.isContextLost) {
+      return {
+        ok: true,
+        source: "studio_room",
+        deferredUntilRestore: this.isContextLost,
+        backend: this.backend,
+      };
+    }
     const prevIbl = this.ibl;
     const nextIbl = createStudioIbl(this.gl, {
       ...options,
-      existingBrdfLut: prevIbl ? prevIbl.brdfLutTexture : null,
+      existingBrdfLut: prevIbl ? prevIbl.brdfLutTexture : this._sharedBrdfLutTex,
     });
-    if (prevIbl) {
+    if (prevIbl && prevIbl.prefilterCubemap) {
       this.gl.deleteTexture(prevIbl.prefilterCubemap);
     }
     this.ibl = nextIbl;
@@ -1901,14 +2892,223 @@ export class JenevelleRuntime {
     return nextIbl;
   }
 
-  async uploadGlb(name, uint8Array) {
+  loadHdrEnvironmentBytes(bytes, options = {}) {
+    if (this.disposed) {
+      return makeTypedRefusal("RUNTIME_DISPOSED", "Cannot load HDR environment on a disposed runtime", {
+        generation: this.generation,
+      });
+    }
+    const u8 =
+      bytes instanceof Uint8Array
+        ? bytes
+        : bytes instanceof ArrayBuffer
+          ? new Uint8Array(bytes)
+          : ArrayBuffer.isView(bytes)
+            ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+            : null;
+    if (!u8 || u8.byteLength < 8) {
+      const refusal = makeTypedRefusal(
+        "INVALID_HDR_BYTES",
+        "loadHdrEnvironmentBytes requires a non-empty Uint8Array or ArrayBuffer",
+        { generation: this.generation },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+
+    const isExr =
+      u8.byteLength >= 4 &&
+      u8[0] === EXR_MAGIC[0] &&
+      u8[1] === EXR_MAGIC[1] &&
+      u8[2] === EXR_MAGIC[2] &&
+      u8[3] === EXR_MAGIC[3];
+
+    if (isExr) {
+      const decoder = new OpenExrScanlineDecoder();
+      const exr = decoder.decode(u8, options);
+      if (!exr || !exr.ok) {
+        const refusal = makeTypedRefusal(
+          exr?.code || "EXR_DECODE_FAILED",
+          exr?.message || exr?.error || "OpenEXR decode failed",
+          { generation: this.generation },
+        );
+        this.lastRefusal = refusal;
+        return refusal;
+      }
+      const ibl = this.setEnvironmentEquirect(exr.rgbaFloat32, exr.width, exr.height, options);
+      return {
+        ok: true,
+        format: "openexr",
+        width: exr.width,
+        height: exr.height,
+        digest: exr.digest || sha256HexSync(u8),
+        ibl,
+      };
+    }
+
+    const decoded = decodeRgbeHdr({ hdrBytes: u8 });
+    if (!decoded || !decoded.ok) {
+      const refusal = makeTypedRefusal(
+        decoded?.code || "HDR_DECODE_FAILED",
+        decoded?.error || "Radiance RGBE HDR decode failed",
+        { generation: this.generation },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+
+    const width = decoded.width;
+    const height = decoded.height;
+    const pixelCount = width * height;
+    const rgbRawBytes = decodeBase64ToBytes(decoded.rgbBase64 || "");
+    const rgbView = new DataView(
+      rgbRawBytes.buffer,
+      rgbRawBytes.byteOffset,
+      rgbRawBytes.byteLength,
+    );
+    const rgba = new Float32Array(pixelCount * 4);
+    for (let i = 0; i < pixelCount; i += 1) {
+      const byteOff = i * 12;
+      const r = byteOff + 4 <= rgbRawBytes.byteLength ? rgbView.getFloat32(byteOff, true) : 0;
+      const g = byteOff + 8 <= rgbRawBytes.byteLength ? rgbView.getFloat32(byteOff + 4, true) : 0;
+      const b = byteOff + 12 <= rgbRawBytes.byteLength ? rgbView.getFloat32(byteOff + 8, true) : 0;
+      rgba[i * 4] = Number.isFinite(r) ? r : 0;
+      rgba[i * 4 + 1] = Number.isFinite(g) ? g : 0;
+      rgba[i * 4 + 2] = Number.isFinite(b) ? b : 0;
+      rgba[i * 4 + 3] = 1.0;
+    }
+
+    const ibl = this.setEnvironmentEquirect(rgba, width, height, options);
+    return {
+      ok: true,
+      format: "rgbe_hdr",
+      width,
+      height,
+      digest: decoded.digest,
+      hdrSha256: decoded.hdrSha256,
+      halfFloatSha256: decoded.halfFloatSha256,
+      exposure: decoded.exposure,
+      orientation: decoded.orientation,
+      clampedCount: decoded.clampedCount,
+      ibl,
+    };
+  }
+
+  async uploadGlb(name, uint8Array, options = {}) {
+    if (this.disposed) {
+      const refusal = makeTypedRefusal(
+        "RUNTIME_DISPOSED",
+        `Refused uploadGlb('${name}'): runtime is disposed`,
+        { generation: this.generation },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    if (this.isContextLost) {
+      const refusal = makeTypedRefusal(
+        "CONTEXT_LOST",
+        `Refused uploadGlb('${name}'): GPU context is currently lost`,
+        { generation: this.generation },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    const requestedGen = options.expectedGeneration ?? options.generation;
+    if (requestedGen !== undefined && requestedGen !== this.generation) {
+      const refusal = makeTypedRefusal(
+        "STALE_GENERATION",
+        `Refused uploadGlb('${name}'): stale generation ${requestedGen} !== active ${this.generation}`,
+        {
+          expectedGeneration: requestedGen,
+          activeGeneration: this.generation,
+        },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+
+    const bytes =
+      uint8Array instanceof Uint8Array
+        ? uint8Array
+        : uint8Array instanceof ArrayBuffer
+          ? new Uint8Array(uint8Array)
+          : ArrayBuffer.isView(uint8Array)
+            ? new Uint8Array(uint8Array.buffer, uint8Array.byteOffset, uint8Array.byteLength)
+            : null;
+    if (!bytes) {
+      const refusal = makeTypedRefusal(
+        "INVALID_GLB_BYTES",
+        `uploadGlb('${name}') requires a Uint8Array or ArrayBuffer`,
+        { generation: this.generation },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    const bytesCopy = new Uint8Array(bytes);
+
+    if (this.backend !== "webgl2" || !this.gl) {
+      const admitted = admitGlbAsset({ glbBytes: bytesCopy });
+      if (!admitted || !admitted.ok) {
+        const refusal = makeTypedRefusal(
+          admitted?.code || "GLB_ADMISSION_REFUSED",
+          admitted?.error || `MoonBit GLB admission refused '${name}'`,
+          { generation: this.generation },
+        );
+        this.lastRefusal = refusal;
+        return refusal;
+      }
+      const model = {
+        ok: true,
+        name,
+        backend: this.backend,
+        generation: this.generation,
+        canonicalDigest: admitted.canonicalDigest || sha256HexSync(bytesCopy),
+        admitted,
+        nodes: [],
+        meshes: [],
+        textureCount: 0,
+      };
+      this.models.set(name, model);
+      this._committedAssets.set(`glb:${name}`, {
+        kind: "glb",
+        name,
+        bytes: bytesCopy,
+        generation: this.generation,
+      });
+      if (this.webgpuBackend && typeof this.webgpuBackend.commitAsset === "function") {
+        this.webgpuBackend.commitAsset(`glb:${name}`, { name, bytes: bytesCopy, admitted });
+      }
+      return model;
+    }
+
     const existing = this.models.get(name);
     if (existing) {
       disposeGlbModel(this.gl, existing);
       this.models.delete(name);
     }
-    const model = await parseAndUploadGlb(this.gl, uint8Array, name);
+    const uploadGen = this.generation;
+    const model = await parseAndUploadGlb(this.gl, bytesCopy, name);
+    // Re-check generation fence after async image decode so lost/stale uploads never commit.
+    if (this.disposed || this.isContextLost || this.generation !== uploadGen) {
+      if (this.gl && !this.isContextLost) {
+        disposeGlbModel(this.gl, model);
+      }
+      const refusal = makeTypedRefusal(
+        this.isContextLost ? "CONTEXT_LOST" : "STALE_GENERATION",
+        `Discarded uploadGlb('${name}'): generation changed during async upload (${uploadGen} -> ${this.generation})`,
+        { expectedGeneration: uploadGen, activeGeneration: this.generation },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    model.generation = this.generation;
     this.models.set(name, model);
+    this._committedAssets.set(`glb:${name}`, {
+      kind: "glb",
+      name,
+      bytes: bytesCopy,
+      generation: this.generation,
+    });
     this._drainGlErrors(`uploadGlb:${name}`);
     return model;
   }
@@ -1918,15 +3118,19 @@ export class JenevelleRuntime {
   }
 
   removeModel(name) {
+    this._committedAssets.delete(`glb:${name}`);
     const m = this.models.get(name);
     if (m) {
-      disposeGlbModel(this.gl, m);
+      if (this.gl && !this.isContextLost && m._ownedVaos) {
+        disposeGlbModel(this.gl, m);
+      }
       this.models.delete(name);
     }
   }
 
   createLinearTexture(width, height, data, opts = {}) {
     const gl = this.gl;
+    if (!gl || this.isContextLost || this.disposed) return null;
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
@@ -1950,13 +3154,36 @@ export class JenevelleRuntime {
     return tex;
   }
 
-  setParallaxProgram(vertSrc, fragSrc) {
+  setParallaxProgram(vertSrc, fragSrc, options = {}) {
     const gl = this.gl;
+    this._committedAssets.set("parallax_program", {
+      kind: "parallax_program",
+      vertSrc,
+      fragSrc,
+      options: { ...options },
+      generation: this.generation,
+    });
+    if (!gl || this.isContextLost || this.disposed) return null;
+
+    // Register or verify digests through ShaderSourceGate + MoonBit verifyShaderDigest before compiling
+    const vsSha = options.expectedVsSha256 || sha256HexSync(vertSrc);
+    const fsSha = options.expectedFsSha256 || sha256HexSync(fragSrc);
+    if (!options.expectedVsSha256) {
+      this.shaderGate.register("v5_parallax:vs", { sha256: vsSha, role: "vertex", stage: "vertex" });
+    }
+    if (!options.expectedFsSha256) {
+      this.shaderGate.register("v5_parallax:fs", { sha256: fsSha, role: "utility", stage: "fragment" });
+    }
+    const prog = linkVerifiedGlProgram(gl, this.shaderGate, "v5_parallax", vertSrc, fragSrc, {
+      expectedVsSha256: vsSha,
+      expectedFsSha256: fsSha,
+      role: "utility",
+    });
+
     if (this.parallaxProg) {
       gl.deleteProgram(this.parallaxProg);
       this.parallaxProg = null;
     }
-    const prog = linkGlProgram(gl, vertSrc, fragSrc, "v5_parallax");
     const frameBlockIdx = gl.getUniformBlockIndex(prog, "ParallaxFrameUniforms");
     if (frameBlockIdx !== gl.INVALID_INDEX) {
       gl.uniformBlockBinding(prog, frameBlockIdx, PARALLAX_FRAME_UBO_POINT);
@@ -1972,6 +3199,783 @@ export class JenevelleRuntime {
     };
     this._drainGlErrors("setParallaxProgram");
     return prog;
+  }
+
+  // --- Authoritative MoonBit Shader Gate, Light ABI, Envelope, Recovery & v6 Engine APIs ---
+
+  getLightAbiConstants() {
+    return getLightAbiConstants();
+  }
+
+  evaluatePointFalloff(distance, range) {
+    return canonicalPointFalloff({ distance, range });
+  }
+
+  verifyShaderSource(programId, source, expectedSha256 = null, options = {}) {
+    const gateRes = this.shaderGate.verify(programId, source, {
+      expectedSha256: expectedSha256 || undefined,
+      role: options.role,
+      skipStubCheck: options.skipStubCheck,
+    });
+    if (!gateRes.ok) {
+      const refusal = { ...gateRes, refused: true, gpuCallsPermitted: 0, gpuCallsIssued: 0 };
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    const bridgeRes = verifyShaderDigest({
+      source,
+      expectedSha256: gateRes.sha256,
+    });
+    if (!bridgeRes.ok || !bridgeRes.valid) {
+      const refusal = makeTypedRefusal(
+        "SHADER_DIGEST_MISMATCH",
+        `MoonBit verifyShaderDigest failed for '${programId}'`,
+        { programId, expectedSha256: gateRes.sha256 },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    return {
+      ok: true,
+      programId,
+      sha256: gateRes.sha256,
+      role: gateRes.role,
+      bridgeVerified: true,
+    };
+  }
+
+  compileVerifiedShaderProgram(programId, vsSrc, fsSrc, options = {}) {
+    if (this.disposed || this.isContextLost) {
+      return makeTypedRefusal(
+        this.disposed ? "RUNTIME_DISPOSED" : "CONTEXT_LOST",
+        `Cannot compile '${programId}' while runtime is unavailable`,
+        { programId, generation: this.generation },
+      );
+    }
+    const role = options.role || "auto";
+    const vsCheck = this.verifyShaderSource(`${programId}:vs`, vsSrc, options.expectedVsSha256, {
+      role: "vertex",
+    });
+    if (!vsCheck.ok) return vsCheck;
+    const fsCheck = this.verifyShaderSource(`${programId}:fs`, fsSrc, options.expectedFsSha256, {
+      role,
+    });
+    if (!fsCheck.ok) return fsCheck;
+
+    const cacheDesc = {
+      programId,
+      vsSha256: vsCheck.sha256,
+      fsSha256: fsCheck.sha256,
+      backend: this.backend,
+      deviceGeneration: this.generation,
+    };
+    const cached = this.shaderCache.get(cacheDesc);
+    if (cached && cached.pipeline) {
+      return {
+        ok: true,
+        cached: true,
+        programId,
+        program: cached.pipeline,
+        vsSha256: vsCheck.sha256,
+        fsSha256: fsCheck.sha256,
+      };
+    }
+    if (!this.gl) {
+      const handle = { programId, vsSha256: vsCheck.sha256, fsSha256: fsCheck.sha256, backend: this.backend };
+      this.shaderCache.set(cacheDesc, handle);
+      return { ok: true, cached: false, programId, program: handle, vsSha256: vsCheck.sha256, fsSha256: fsCheck.sha256 };
+    }
+    const program = linkGlProgram(this.gl, vsSrc, fsSrc, programId);
+    this._customPrograms.add(program);
+    this.shaderCache.set(cacheDesc, program);
+    return {
+      ok: true,
+      cached: false,
+      programId,
+      program,
+      vsSha256: vsCheck.sha256,
+      fsSha256: fsCheck.sha256,
+    };
+  }
+
+  _packAndValidateLights(rawLights) {
+    if (!Array.isArray(rawLights)) {
+      const refusal = makeTypedRefusal(
+        "INVALID_LIGHT_LIST",
+        "lights must be an array of light descriptors",
+        { generation: this.generation },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    const normalized = normalizeLightsForBridge(rawLights);
+    // Strict pre-check ensures unknown light types are NEVER routed to directional
+    for (let i = 0; i < normalized.length; i += 1) {
+      const rawTag = normalized[i].type;
+      if (typeof rawTag !== "string" || !ADMITTED_LIGHT_TYPES.has(rawTag.toLowerCase())) {
+        // Confirm refusal through MoonBit packLights5152 as authoritative source of truth
+        const bridgeRes = packLights5152({
+          lights: normalized,
+          backend: this.backend,
+          activeGeneration: this.generation,
+          ownerGeneration: this.generation,
+        });
+        const refusal = makeTypedRefusal(
+          "UNKNOWN_LIGHT_TYPE",
+          bridgeRes.error || `Unknown light type '${String(rawTag)}' outside admitted {directional, point, spot, ambient, hemisphere, rectArea} set`,
+          {
+            bridgeCode: bridgeRes.code || "UNKNOWN_LIGHT_TYPE_TAG",
+            rejectedTypeTag: bridgeRes.rejectedTypeTag ?? String(rawTag),
+            stableId: bridgeRes.stableId ?? normalized[i].stableId,
+            generation: this.generation,
+          },
+        );
+        this.lastRefusal = refusal;
+        return refusal;
+      }
+    }
+
+    const packed = packLights5152({
+      lights: normalized,
+      backend: this.backend,
+      activeGeneration: this.generation,
+      ownerGeneration: this.generation,
+    });
+    if (!packed || !packed.ok) {
+      const code =
+        packed?.code === "UNKNOWN_LIGHT_TYPE_TAG"
+          ? "UNKNOWN_LIGHT_TYPE"
+          : packed?.code || "LIGHT_PACK_REFUSED";
+      const refusal = makeTypedRefusal(
+        code,
+        packed?.error || "MoonBit packLights5152 refused light payload",
+        {
+          bridgeCode: packed?.code || null,
+          rejectedTypeTag: packed?.rejectedTypeTag,
+          stableId: packed?.stableId,
+          generation: this.generation,
+        },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    return { ok: true, packed, normalized };
+  }
+
+  setLights(lights, options = {}) {
+    if (this.disposed) {
+      const refusal = makeTypedRefusal("RUNTIME_DISPOSED", "Cannot set lights on a disposed runtime", {
+        generation: this.generation,
+      });
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    if (this.isContextLost) {
+      const refusal = makeTypedRefusal("CONTEXT_LOST", "Cannot set lights while context is lost", {
+        generation: this.generation,
+      });
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    const requestedGen = options.expectedGeneration ?? options.generation;
+    if (requestedGen !== undefined && requestedGen !== this.generation) {
+      const refusal = makeTypedRefusal(
+        "STALE_GENERATION",
+        `Refused setLights: stale generation ${requestedGen} !== active ${this.generation}`,
+        { expectedGeneration: requestedGen, activeGeneration: this.generation },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+
+    const res = this._packAndValidateLights(lights);
+    if (!res.ok) return res;
+
+    this.lights = lights.map((l) => ({ ...l }));
+    this.lastPackedLights = res.packed;
+
+    if (this.gl && this.lightUbo && !this.isContextLost && res.packed.bufferBytes) {
+      this.gl.bindBuffer(this.gl.UNIFORM_BUFFER, this.lightUbo);
+      this.gl.bufferSubData(this.gl.UNIFORM_BUFFER, 0, res.packed.bufferBytes);
+      this.gl.bindBuffer(this.gl.UNIFORM_BUFFER, null);
+    }
+
+    return {
+      ok: true,
+      byteLength: res.packed.byteLength,
+      activeCount: res.packed.activeCount,
+      visibleCount: res.packed.visibleCount,
+      overflowCount: res.packed.overflowCount,
+      effectiveCapacity: res.packed.effectiveCapacity,
+      sentinelsVerified: res.packed.sentinelsVerified,
+      selectedIds: res.packed.selectedIds,
+      bufferSha256: res.packed.bufferSha256,
+      abiDigest: res.packed.abiDigest,
+    };
+  }
+
+  planShadows(req = {}) {
+    const rawLights = Array.isArray(req.lights) ? req.lights : this.lights;
+    const normalized = normalizeLightsForBridge(rawLights);
+    const plan = planShadowBudget({
+      ...req,
+      lights: normalized,
+      backend: req.backend || this.backend,
+      activeGeneration: req.activeGeneration ?? this.generation,
+      ownerGeneration: req.ownerGeneration ?? this.generation,
+    });
+    if (plan && plan.ok) {
+      this.lastShadowPlan = plan;
+    }
+    return plan;
+  }
+
+  _validateEnvelopeAtomic(envelope) {
+    if (this.disposed) {
+      const refusal = makeTypedRefusal("RUNTIME_DISPOSED", "Runtime is disposed; 0 GPU calls permitted", {
+        generation: this.generation,
+      });
+      this.lastRefusal = refusal;
+      this.lastEnvelopeAdmission = refusal;
+      this.lastSubmissionCrossings = 0;
+      return refusal;
+    }
+    if (this.isContextLost) {
+      const refusal = makeTypedRefusal("CONTEXT_LOST", "GPU context lost; 0 GPU calls permitted", {
+        generation: this.generation,
+      });
+      this.lastRefusal = refusal;
+      this.lastEnvelopeAdmission = refusal;
+      this.lastSubmissionCrossings = 0;
+      return refusal;
+    }
+    if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) {
+      const refusal = makeTypedRefusal(
+        "INVALID_OPTIONS_RECORD",
+        "FrameEnvelope must be a plain object",
+        { generation: this.generation },
+      );
+      this.lastRefusal = refusal;
+      this.lastEnvelopeAdmission = refusal;
+      this.lastSubmissionCrossings = 0;
+      return refusal;
+    }
+
+    const expectedGen = envelope.expectedGen ?? envelope.generation ?? this.generation;
+    const actualGen = envelope.actualGen ?? this.generation;
+    const frameRev = envelope.frameRev ?? this.frameRev + 1;
+    const arenaBytes = envelope.arenaBytes ?? LIGHT_UBO_BYTE_LENGTH;
+    const rawSpans = envelope.spans !== undefined ? envelope.spans : [];
+    const spans = Array.isArray(rawSpans) ? normalizeEnvelopeSpans(rawSpans, actualGen) : rawSpans;
+
+    const admitted = admitFrameEnvelope({
+      abiDigest: envelope.abiDigest !== undefined ? envelope.abiDigest : this.abiDigest,
+      frameRev,
+      expectedGen,
+      actualGen,
+      arenaBytes,
+      spans,
+      draws: Array.isArray(envelope.draws) ? envelope.draws : [],
+      frameIndex: envelope.frameIndex ?? frameRev,
+      deviceLive: envelope.deviceLive !== undefined ? envelope.deviceLive : !this.isContextLost && !this.disposed,
+    });
+
+    if (!admitted || !admitted.ok) {
+      const isStaleGen =
+        expectedGen !== actualGen ||
+        (typeof admitted?.error === "string" && /StaleRendererGeneration/i.test(admitted.error));
+      const code = isStaleGen ? "STALE_GENERATION" : admitted?.code || "FRAME_ENVELOPE_REFUSED";
+      const refusal = makeTypedRefusal(
+        code,
+        admitted?.error || "Atomic FrameEnvelope pre-GPU admission refused",
+        {
+          bridgeCode: admitted?.code || null,
+          expectedGen,
+          actualGen,
+          generation: this.generation,
+          spanCount: admitted?.spanCount ?? 0,
+          drawCount: admitted?.drawCount ?? 0,
+        },
+      );
+      this.lastRefusal = refusal;
+      this.lastEnvelopeAdmission = refusal;
+      this.lastSubmissionCrossings = 0;
+      this.drawCallsLastFrame = 0;
+      this.triangleCountLastFrame = 0;
+      return refusal;
+    }
+
+    this.lastEnvelopeAdmission = admitted;
+    return admitted;
+  }
+
+  submitFrameEnvelope(envelope) {
+    const admitted = this._validateEnvelopeAtomic(envelope);
+    if (!admitted.ok) {
+      return admitted;
+    }
+
+    // Validate lights before any GPU call if supplied in envelope or envelope.params
+    const lightsInput =
+      envelope.lights !== undefined
+        ? envelope.lights
+        : envelope.params && envelope.params.lights !== undefined
+          ? envelope.params.lights
+          : undefined;
+    let prepackedLights = null;
+    if (lightsInput !== undefined) {
+      const packedRes = this._packAndValidateLights(lightsInput);
+      if (!packedRes.ok) {
+        this.lastSubmissionCrossings = 0;
+        return packedRes;
+      }
+      prepackedLights = packedRes;
+    }
+
+    // If caller attached frame render parameters, execute renderFrame under this single crossing
+    const renderParams =
+      envelope.params && typeof envelope.params === "object"
+        ? envelope.params
+        : envelope.camera || envelope.meshes || envelope.flows
+          ? envelope
+          : null;
+
+    if (renderParams) {
+      const renderRes = this.renderFrame({
+        ...renderParams,
+        _prevalidatedEnvelope: admitted,
+        _prepackedLights: prepackedLights,
+      });
+      if (renderRes && renderRes.ok === false) {
+        return renderRes;
+      }
+      return {
+        ok: true,
+        refused: false,
+        hostCrossings: this.lastSubmissionCrossings,
+        frameRev: this.frameRev,
+        generation: this.generation,
+        abiDigest: admitted.abiDigest,
+        spanCount: admitted.spanCount ?? 0,
+        drawCount: this.drawCallsLastFrame,
+        backend: this.backend,
+      };
+    }
+
+    // Pure envelope admission / command submission without explicit scene params
+    if (prepackedLights && prepackedLights.packed) {
+      this.lights = lightsInput.map((l) => ({ ...l }));
+      this.lastPackedLights = prepackedLights.packed;
+      if (this.gl && this.lightUbo && !this.isContextLost && prepackedLights.packed.bufferBytes) {
+        this.gl.bindBuffer(this.gl.UNIFORM_BUFFER, this.lightUbo);
+        this.gl.bufferSubData(this.gl.UNIFORM_BUFFER, 0, prepackedLights.packed.bufferBytes);
+        this.gl.bindBuffer(this.gl.UNIFORM_BUFFER, null);
+      }
+    }
+    this.frameRev = envelope.frameRev ?? this.frameRev + 1;
+    this.lastSubmissionCrossings = admitted.hostCrossings ?? 1;
+    return {
+      ok: true,
+      refused: false,
+      hostCrossings: this.lastSubmissionCrossings,
+      frameRev: this.frameRev,
+      generation: this.generation,
+      abiDigest: admitted.abiDigest,
+      spanCount: admitted.spanCount ?? 0,
+      drawCount: admitted.drawCount ?? 0,
+      backend: this.backend,
+    };
+  }
+
+  _handleContextLoss(reason = "context_lost") {
+    this.isContextLost = true;
+    this.generation += 1;
+    this.contextLossCount += 1;
+    this.lastSubmissionCrossings = 0;
+
+    // Lost GPU context invalidates all existing WebGL2 handles
+    for (const set of Object.values(this._gpuHandles)) {
+      set.clear();
+    }
+    this._customPrograms.clear();
+    this._uninstallGpuObjectTracker();
+    this.shaderCache.setDeviceGeneration(this.generation);
+
+    return {
+      ok: true,
+      lost: true,
+      reason,
+      generation: this.generation,
+      contextLossCount: this.contextLossCount,
+      committedAssetsPreserved: this._committedAssets.size,
+    };
+  }
+
+  simulateContextLoss(reason = "simulated_context_loss") {
+    return this._handleContextLoss(reason);
+  }
+
+  async restoreContext(options = {}) {
+    if (this.disposed) {
+      return makeTypedRefusal("RUNTIME_DISPOSED", "Cannot restore context on a disposed runtime", {
+        generation: this.generation,
+      });
+    }
+    this.isContextLost = false;
+    this.contextRestoreCount += 1;
+
+    if (this.backend === "webgpu" && this.webgpuBackend) {
+      if (typeof this.webgpuBackend.recoverFromDeviceLoss === "function" && options.webgpuFactory) {
+        await this.webgpuBackend.recoverFromDeviceLoss({
+          webgpuFactory: options.webgpuFactory,
+        });
+        this.webgpuDevice = this.webgpuBackend.device;
+        this.deviceRetained = Boolean(this.webgpuBackend.deviceRetained);
+      }
+    } else if (this.backend === "webgl2") {
+      const nextGl =
+        options.gl ||
+        (this.canvas && typeof this.canvas.getContext === "function"
+          ? this.canvas.getContext("webgl2", {
+              alpha: false,
+              antialias: false,
+              depth: false,
+              stencil: false,
+              powerPreference: "high-performance",
+              preserveDrawingBuffer: this._preserveDrawingBuffer,
+            })
+          : this.gl);
+      if (nextGl) {
+        this._initWebGl2Resources(nextGl);
+      }
+    }
+
+    // Replay committed asset state deterministically under the new generation
+    const replayedAssets = [];
+    const envAsset = this._committedAssets.get("environment");
+    if (envAsset) {
+      if (envAsset.kind === "env_equirect") {
+        this.setEnvironmentEquirect(envAsset.data, envAsset.width, envAsset.height, envAsset.options);
+        replayedAssets.push("environment:equirect");
+      } else if (envAsset.kind === "env_studio") {
+        this.setEnvironmentStudio(envAsset.options);
+        replayedAssets.push("environment:studio");
+      }
+    }
+
+    const parallaxAsset = this._committedAssets.get("parallax_program");
+    if (parallaxAsset && this.gl) {
+      this.setParallaxProgram(parallaxAsset.vertSrc, parallaxAsset.fragSrc, parallaxAsset.options);
+      replayedAssets.push("parallax_program");
+    }
+
+    // Clear stale model references and replay committed GLBs
+    this.models.clear();
+    for (const [key, entry] of this._committedAssets.entries()) {
+      if (entry.kind === "glb") {
+        const res = await this.uploadGlb(entry.name, entry.bytes, {
+          expectedGeneration: this.generation,
+        });
+        if (res && !res.refused) {
+          replayedAssets.push(key);
+        }
+      }
+    }
+
+    // Re-upload canonical 5,152-byte lights UBO
+    if (this.lights && this.lights.length > 0) {
+      this.setLights(this.lights, { expectedGeneration: this.generation });
+    }
+
+    return {
+      ok: true,
+      restored: true,
+      generation: this.generation,
+      contextRestoreCount: this.contextRestoreCount,
+      replayedAssets,
+    };
+  }
+
+  attachMaterialSlotHook(hook) {
+    if (!hook || typeof hook !== "object" || Array.isArray(hook)) {
+      const refusal = makeTypedRefusal(
+        "INVALID_MATERIAL_SLOT_HOOK",
+        "attachMaterialSlotHook requires a plain hook descriptor object",
+        { generation: this.generation },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    const slotName = hook.slot;
+    const spec = SHADER_SLOT_HOOKS[slotName];
+    if (!spec) {
+      const refusal = makeTypedRefusal(
+        "UNKNOWN_MATERIAL_SLOT",
+        `Unknown material slot '${String(slotName)}'; expected one of ${Object.keys(SHADER_SLOT_HOOKS).join(", ")}`,
+        { slot: slotName, generation: this.generation },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    if (hook.stage !== undefined && hook.stage !== spec.stage) {
+      const refusal = makeTypedRefusal(
+        "SLOT_STAGE_MISMATCH",
+        `Slot '${slotName}' requires stage '${spec.stage}', got '${hook.stage}'`,
+        { slot: slotName, expectedStage: spec.stage, actualStage: hook.stage },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+    if (hook.type !== undefined && hook.type !== spec.type) {
+      const refusal = makeTypedRefusal(
+        "SLOT_TYPE_MISMATCH",
+        `Slot '${slotName}' requires type '${spec.type}', got '${hook.type}'`,
+        { slot: slotName, expectedType: spec.type, actualType: hook.type },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+
+    const codeStr = String(hook.glsl || hook.wgsl || hook.code || "");
+    if (
+      !spec.allowSrgbEncode &&
+      (hook.srgbEncode === true || /\b(linearToSrgb|encodeSrgb)\b|pow\s*\([^)]*1\.0\s*\/\s*2\.2/i.test(codeStr))
+    ) {
+      const refusal = makeTypedRefusal(
+        "ILLEGAL_SRGB_IN_LINEAR_SLOT",
+        `Slot '${slotName}' is linear-space and refuses sRGB encoding`,
+        { slot: slotName, stage: spec.stage },
+      );
+      this.lastRefusal = refusal;
+      return refusal;
+    }
+
+    let lowered = null;
+    if (hook.graph) {
+      const val = validateNodeGraph(hook.graph);
+      if (!val.ok) {
+        const refusal = makeTypedRefusal(
+          val.code || "INVALID_SHADER_NODE_GRAPH",
+          val.reason || "ShaderNodeGraph validation failed",
+          { slot: slotName, validation: val },
+        );
+        this.lastRefusal = refusal;
+        return refusal;
+      }
+      lowered = lowerNodeGraphDual(hook.graph);
+      if (Array.isArray(hook.graph.nodes)) {
+        const bridgeLower = validateAndLowerNodeIR({ graph: hook.graph });
+        if (bridgeLower && bridgeLower.ok === false) {
+          const refusal = makeTypedRefusal(
+            bridgeLower.code || "MOONBIT_NODE_IR_REFUSED",
+            bridgeLower.error || "MoonBit node IR lowering refused graph",
+            { slot: slotName, bridge: bridgeLower },
+          );
+          this.lastRefusal = refusal;
+          return refusal;
+        }
+      }
+    }
+
+    const hookId = hook.id || slotName;
+    const digest = sha256HexSync(
+      JSON.stringify({
+        slot: slotName,
+        stage: spec.stage,
+        type: spec.type,
+        code: codeStr,
+        graphDigest: lowered?.graphDigest || null,
+      }),
+    );
+    const record = {
+      id: hookId,
+      slot: slotName,
+      stage: spec.stage,
+      type: spec.type,
+      allowSrgbEncode: spec.allowSrgbEncode,
+      code: codeStr,
+      lowered,
+      digest,
+      generation: this.generation,
+    };
+    this._materialSlotHooks.set(slotName, record);
+    return {
+      ok: true,
+      id: hookId,
+      slot: slotName,
+      stage: spec.stage,
+      type: spec.type,
+      digest,
+      lowered,
+      hooksCount: this._materialSlotHooks.size,
+    };
+  }
+
+  getLiveGpuObjectCounts() {
+    if (this.backend === "webgpu" && this.webgpuBackend && typeof this.webgpuBackend.getLiveObjectCounts === "function") {
+      const c = this.webgpuBackend.getLiveObjectCounts();
+      const pipelines = (c.renderPipelines || 0) + (c.computePipelines || 0);
+      const total =
+        (c.buffers || 0) +
+        (c.textures || 0) +
+        (c.samplers || 0) +
+        (c.shaderModules || 0) +
+        (c.bindGroupLayouts || 0) +
+        (c.bindGroups || 0) +
+        pipelines;
+      return {
+        buffers: c.buffers || 0,
+        textures: c.textures || 0,
+        framebuffers: 0,
+        renderbuffers: 0,
+        vaos: 0,
+        vertexArrays: 0,
+        programs: 0,
+        shaders: c.shaderModules || 0,
+        pipelines,
+        samplers: c.samplers || 0,
+        bindGroupLayouts: c.bindGroupLayouts || 0,
+        bindGroups: c.bindGroups || 0,
+        total,
+      };
+    }
+
+    const buffers = this._gpuHandles.buffers.size;
+    const textures = this._gpuHandles.textures.size;
+    const framebuffers = this._gpuHandles.framebuffers.size;
+    const renderbuffers = this._gpuHandles.renderbuffers.size;
+    const vaos = this._gpuHandles.vaos.size;
+    const programs = this._gpuHandles.programs.size;
+    const shaders = this._gpuHandles.shaders.size;
+    return {
+      buffers,
+      textures,
+      framebuffers,
+      renderbuffers,
+      vaos,
+      vertexArrays: vaos,
+      programs,
+      shaders,
+      pipelines: 0,
+      total: buffers + textures + framebuffers + renderbuffers + vaos + programs + shaders,
+    };
+  }
+
+  _getEnabledPasses() {
+    const passes = [];
+    if (this.shadowConfig.enabled) passes.push("shadow_pcss");
+    if (this.gtaoConfig.enabled) passes.push("depth_normal_prepass", "gtao");
+    if (this.floorConfig.enabled && this.floorConfig.planarReflection) passes.push("planar_reflection");
+    passes.push("pbr_hdr");
+    if (this._transmissionRanLastFrame) passes.push("transmission");
+    if (this.bloomConfig.enabled) passes.push("bloom");
+    passes.push(`tonemap_${String(this.tonemap).toLowerCase()}`);
+    if (this.fxaa) passes.push("fxaa");
+    return passes;
+  }
+
+  getInspectorState() {
+    const hierarchy = [];
+    if (this.scene && this.scene.nodes instanceof Map) {
+      for (const node of this.scene.nodes.values()) {
+        hierarchy.push({
+          objectId: node.id,
+          name: node.name || "",
+          parentId: node.parentId ?? null,
+          visible: node.visible !== false,
+          translation: Array.from(node.translation || [0, 0, 0]),
+          rotation: Array.from(node.rotation || [0, 0, 0, 1]),
+          scale: Array.from(node.scale || [1, 1, 1]),
+        });
+      }
+    }
+    return {
+      frameId: this.frameRev,
+      sceneRevision: this.scene?.revision ?? 0,
+      rendererGeneration: this.generation,
+      backend: this.backend,
+      adapterClass: this.adapterClass,
+      adapterVerbatim: this.adapterInfo,
+      hierarchy,
+      materials: Array.from(this._materialSlotHooks.values()).map((h) => ({
+        materialId: h.id,
+        name: h.slot,
+        params: { slot: h.slot, stage: h.stage, type: h.type, digest: h.digest },
+      })),
+      passes: this._getEnabledPasses(),
+      liveGpuObjects: this.getLiveGpuObjectCounts(),
+    };
+  }
+
+  getTelemetry() {
+    const medianFrameTimeMs =
+      this._frameTimesMs.length > 0
+        ? ProvenanceReceiptBuilder.computeMedian(this._frameTimesMs)
+        : 0;
+    const lastFrameTimeMs =
+      this._frameTimesMs.length > 0 ? this._frameTimesMs[this._frameTimesMs.length - 1] : 0;
+    return {
+      backend: this.backend,
+      adapterClass: this.adapterClass,
+      qualifiedHardware: this.qualifiedHardware,
+      fallbackReason: this.fallbackReason,
+      deviceRetained: this.deviceRetained,
+      generation: this.generation,
+      frameRev: this.frameRev,
+      isContextLost: this.isContextLost,
+      disposed: this.disposed,
+      lastSubmissionCrossings: this.lastSubmissionCrossings,
+      drawCallsLastFrame: this.drawCallsLastFrame,
+      triangleCountLastFrame: this.triangleCountLastFrame,
+      medianFrameTimeMs,
+      lastFrameTimeMs,
+      frameTimesCount: this._frameTimesMs.length,
+      abiDigest: this.abiDigest,
+      lightAbiConstants: this.abiConstants,
+      activeLightCount: this.lastPackedLights?.activeCount ?? 0,
+      packedLightsByteLength: this.lastPackedLights?.byteLength ?? LIGHT_UBO_BYTE_LENGTH,
+      packedLightsSha256: this.lastPackedLights?.bufferSha256 ?? null,
+      shadowPlan: this.lastShadowPlan,
+      liveGpuObjects: this.getLiveGpuObjectCounts(),
+      shaderRegistryCount: this.shaderRegistry.size,
+      verifiedShaderDigests: this.shaderGate.getVerifiedDigests(),
+      materialSlotHooksCount: this._materialSlotHooks.size,
+      pipelineCacheStats: this.shaderCache.getStats(),
+      asyncCompilerMetrics: this.asyncCompiler.getMetrics(),
+      assetLoaderMetrics: { ...this.assetLoader.metrics },
+      committedAssetCount: this._committedAssets.size,
+      contextLossCount: this.contextLossCount,
+      contextRestoreCount: this.contextRestoreCount,
+      lastRefusal: this.lastRefusal,
+      textureUnitBudgetValidation: this.textureUnitBudgetValidation,
+      glErrors: this.glErrors.slice(),
+    };
+  }
+
+  buildProvenanceReceipt(opts = {}) {
+    const adapterVerbatim =
+      opts.adapterVerbatim !== undefined ? opts.adapterVerbatim : this.adapterInfo;
+    const receipt = ProvenanceReceiptBuilder.build({
+      gitTree: opts.gitTree ?? "",
+      engine: opts.engine ?? "jenevelle-v6",
+      sceneId: opts.sceneId ?? "runtime",
+      backend: this.backend,
+      adapterVerbatim,
+      adapterClass: opts.adapterClass ?? this.adapterClass,
+      isHardware: opts.isHardware !== undefined ? opts.isHardware : this.qualifiedHardware,
+      frameTimesMs: opts.frameTimesMs ?? this._frameTimesMs,
+      medianFrameTimeMs: opts.medianFrameTimeMs,
+      enabledPasses: opts.enabledPasses ?? this._getEnabledPasses(),
+      liveGpuObjectsAfterDispose: opts.liveGpuObjectsAfterDispose ?? this.getLiveGpuObjectCounts(),
+      moduleSources: opts.moduleSources,
+      moduleDigests: opts.moduleDigests ?? this.shaderGate.getVerifiedDigests(),
+    });
+    return {
+      ...receipt,
+      abiDigest: this.abiDigest,
+      generation: this.generation,
+      fallbackReason: this.fallbackReason,
+    };
   }
 
   drawParallaxDraws(draws, texMap, skyTex, frameUboData = null) {
@@ -2372,10 +4376,10 @@ export class JenevelleRuntime {
     gl.uniform1f(loc.gtaoEnabled, frameUniforms.gtaoEnabled ? 1.0 : 0.0);
     gl.uniform1f(loc.hasTransmissionScene, frameUniforms.hasTransmissionScene ? 1.0 : 0.0);
     gl.uniform1f(loc.transmissionMaxMip, this.transmissionMaxMip);
-    gl.uniform1i(loc.lightCount, frameUniforms.lightCount);
-    gl.uniform4fv(loc.lightPosDir, frameUniforms.lightPosDir);
-    gl.uniform4fv(loc.lightColorInt, frameUniforms.lightColorInt);
-    gl.uniform4fv(loc.lightExtra, frameUniforms.lightExtra);
+    if (this.lightUbo && typeof gl.bindBufferBase === "function") {
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, LIGHT_UBO_BINDING_POINT, this.lightUbo);
+    }
+    gl.uniform1i(loc.shadowLightIndex, frameUniforms.shadowLightIndex ?? -1);
     gl.uniform1f(loc.shadowsEnabled, this._shadowPassRanLastFrame ? 1.0 : 0.0);
     gl.uniform1f(loc.shadowBias, this.shadowConfig.bias);
     gl.uniform1f(loc.shadowNormalBias, this.shadowConfig.normalBias);
@@ -2699,7 +4703,76 @@ export class JenevelleRuntime {
   }
 
   renderFrame(params = {}) {
-    const gl = this.gl;
+    const frameStartMs = nowMs();
+
+    // --- PRE-GPU ATOMIC ENVELOPE + LIGHT ADMISSION (ZERO GPU CALLS ON REFUSAL!) ---
+    let admitted = params._prevalidatedEnvelope || null;
+    if (!admitted) {
+      const envInput =
+        params.envelope && typeof params.envelope === "object"
+          ? {
+              ...params.envelope,
+              expectedGen:
+                params.envelope.expectedGen ??
+                params.envelope.generation ??
+                params.expectedGen ??
+                params.generation ??
+                this.generation,
+              actualGen: params.envelope.actualGen ?? this.generation,
+            }
+          : {
+              abiDigest: params.abiDigest !== undefined ? params.abiDigest : this.abiDigest,
+              frameRev: params.frameRev ?? this.frameRev + 1,
+              expectedGen: params.expectedGen ?? params.generation ?? this.generation,
+              actualGen: this.generation,
+              arenaBytes: params.arenaBytes ?? LIGHT_UBO_BYTE_LENGTH,
+              spans: params.spans ?? [],
+              draws: params.draws ?? [],
+              frameIndex: params.frameIndex ?? this.frameRev + 1,
+              deviceLive: !this.isContextLost && !this.disposed,
+            };
+      admitted = this._validateEnvelopeAtomic(envInput);
+      if (!admitted.ok) {
+        return admitted;
+      }
+    }
+
+    let packedRes = params._prepackedLights || null;
+    if (!packedRes) {
+      let rawLights;
+      if (params.lights !== undefined) {
+        if (!Array.isArray(params.lights)) {
+          const refusal = makeTypedRefusal(
+            "INVALID_LIGHT_LIST",
+            "params.lights must be an array",
+            { generation: this.generation },
+          );
+          this.lastRefusal = refusal;
+          this.lastSubmissionCrossings = 0;
+          return refusal;
+        }
+        rawLights =
+          params.lights.length > 0 || params.allowEmptyLights
+            ? params.lights
+            : this.lights && this.lights.length > 0
+              ? this.lights
+              : DEFAULT_LIGHTS;
+      } else {
+        rawLights = this.lights && this.lights.length > 0 ? this.lights : DEFAULT_LIGHTS;
+      }
+      packedRes = this._packAndValidateLights(rawLights);
+      if (!packedRes.ok) {
+        this.lastSubmissionCrossings = 0;
+        return packedRes;
+      }
+    }
+
+    const packedLights = packedRes.packed;
+    const normalizedLights = packedRes.normalized;
+    this.lastPackedLights = packedLights;
+    this.frameRev = admitted.sceneRevision ?? this.frameRev + 1;
+    this.lastSubmissionCrossings = admitted.hostCrossings ?? 1;
+
     this.drawCallsLastFrame = 0;
     this.triangleCountLastFrame = 0;
     this._shadowPassRanLastFrame = false;
@@ -2707,6 +4780,33 @@ export class JenevelleRuntime {
     this._planarReflRanLastFrame = false;
     this._transmissionRanLastFrame = false;
     this._hazeActiveLastFrame = false;
+
+    // Non-WebGL2 backends (static_checkpoint or retained WebGPU)
+    if (this.backend === "static_checkpoint" || !this.gl) {
+      const elapsed = Math.max(0, nowMs() - frameStartMs);
+      this._recordFrameTime(elapsed);
+      return {
+        ok: true,
+        refused: false,
+        backend: this.backend,
+        frameRev: this.frameRev,
+        generation: this.generation,
+        hostCrossings: this.lastSubmissionCrossings,
+        activeLightCount: packedLights.activeCount,
+        drawCalls: this.drawCallsLastFrame,
+        triangles: this.triangleCountLastFrame,
+        deviceRetained: this.deviceRetained,
+      };
+    }
+
+    const gl = this.gl;
+
+    // Upload the exact 5,152-byte canonical MoonBit light UBO
+    if (this.lightUbo && packedLights.bufferBytes) {
+      gl.bindBuffer(gl.UNIFORM_BUFFER, this.lightUbo);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, packedLights.bufferBytes);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+    }
 
     const cam = params.camera || {};
     const camPos = cam.position || [0, 2.4, 6.2];
@@ -2748,55 +4848,29 @@ export class JenevelleRuntime {
     const hazeSplitX = hazeCfg.splitX ?? -1.0;
     this._hazeActiveLastFrame = hazeStrength > 0.001;
 
-    // Prepare up to 4 dynamic lights
-    const rawLights =
-      Array.isArray(params.lights) && params.lights.length > 0
-        ? params.lights
-        : DEFAULT_LIGHTS;
-    const lightCount = Math.min(MAX_LIGHTS, rawLights.length);
-    const lightPosDir = new Float32Array(MAX_LIGHTS * 4);
-    const lightColorInt = new Float32Array(MAX_LIGHTS * 4);
-    const lightExtra = new Float32Array(MAX_LIGHTS * 4);
-
+    // Resolve primary shadow-casting directional light matching packed UBO slot index
+    const lightByStableId = new Map();
+    for (let i = 0; i < normalizedLights.length; i += 1) {
+      lightByStableId.set(normalizedLights[i].stableId, normalizedLights[i]);
+    }
+    const selectedIds = Array.isArray(packedLights.selectedIds) ? packedLights.selectedIds : [];
     let shadowLightDir = [0.52, 0.76, 0.39];
     let shadowRadius = 8.5;
     let shadowTarget = [0, 0.5, 0];
     let hasShadowLight = false;
+    let shadowLightIndex = -1;
 
-    for (let i = 0; i < lightCount; i += 1) {
-      const l = rawLights[i];
-      const isPoint = l.type === "point";
-      const col = resolveColor3(l.color, [1, 1, 1]);
-      const intensity = l.intensity ?? 1.0;
-
-      if (isPoint) {
-        const pos = l.position || [0, 3, 0];
-        lightPosDir[i * 4] = pos[0];
-        lightPosDir[i * 4 + 1] = pos[1];
-        lightPosDir[i * 4 + 2] = pos[2];
-        lightPosDir[i * 4 + 3] = 1.0;
-        lightExtra[i * 4] = l.range ?? 14.0;
-        lightExtra[i * 4 + 1] = 0.0;
-      } else {
-        const dir = normalize3(l.direction || l.position || [0.5, 0.8, 0.4]);
-        lightPosDir[i * 4] = dir[0];
-        lightPosDir[i * 4 + 1] = dir[1];
-        lightPosDir[i * 4 + 2] = dir[2];
-        lightPosDir[i * 4 + 3] = 0.0;
-        const casts = !hasShadowLight && l.castShadow !== false && this.shadowConfig.enabled;
-        lightExtra[i * 4] = 0.0;
-        lightExtra[i * 4 + 1] = casts ? 1.0 : 0.0;
-        if (casts) {
-          hasShadowLight = true;
-          shadowLightDir = dir;
-          shadowRadius = l.shadowRadius ?? 8.5;
-          if (l.shadowTarget) shadowTarget = l.shadowTarget;
-        }
+    for (let slot = 0; slot < selectedIds.length; slot += 1) {
+      const l = lightByStableId.get(selectedIds[slot]);
+      if (!l) continue;
+      if (l.type.toLowerCase() === "directional" && l.castsShadow && this.shadowConfig.enabled) {
+        hasShadowLight = true;
+        shadowLightIndex = slot;
+        shadowLightDir = normalize3(l.direction || [0.5, 0.8, 0.4]);
+        shadowRadius = l.shadowRadius ?? 8.5;
+        if (l.shadowTarget) shadowTarget = l.shadowTarget;
+        break;
       }
-      lightColorInt[i * 4] = col[0];
-      lightColorInt[i * 4 + 1] = col[1];
-      lightColorInt[i * 4 + 2] = col[2];
-      lightColorInt[i * 4 + 3] = intensity;
     }
 
     const { opaqueItems, transmissiveItems, blendItems } = this._collectDrawItems(params.meshes);
@@ -2879,10 +4953,7 @@ export class JenevelleRuntime {
       viewportH: this.drawingBufferHeight,
       gtaoEnabled: this._gtaoRanLastFrame,
       hasTransmissionScene: false,
-      lightCount,
-      lightPosDir,
-      lightColorInt,
-      lightExtra,
+      shadowLightIndex,
       shadowFrustumSize: fittedShadow.frustumSize,
       shadowDepthRange: fittedShadow.depthRange,
       clipPlaneY: -1e6,
@@ -3143,13 +5214,57 @@ export class JenevelleRuntime {
     });
 
     this._drainGlErrors("renderFrame");
+    this._recordFrameTime(Math.max(0, nowMs() - frameStartMs));
+    return {
+      ok: true,
+      refused: false,
+      backend: this.backend,
+      frameRev: this.frameRev,
+      generation: this.generation,
+      hostCrossings: this.lastSubmissionCrossings,
+      activeLightCount: packedLights.activeCount,
+      drawCalls: this.drawCallsLastFrame,
+      triangles: this.triangleCountLastFrame,
+    };
+  }
+
+  _recordFrameTime(ms) {
+    if (!Number.isFinite(ms)) return;
+    this._frameTimesMs.push(ms);
+    if (this._frameTimesMs.length > 240) {
+      this._frameTimesMs.shift();
+    }
   }
 
   getDiagnostics() {
     const gl = this.gl;
     this._drainGlErrors("diagnostics");
-    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+    let renderer = this.adapterInfo?.description || this.backend;
+    let vendor = this.adapterInfo?.vendor || "";
+    if (gl && !this.isContextLost) {
+      try {
+        const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+        renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+        vendor = dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+      } catch (_) {
+        // Keep adapterInfo fallback
+      }
+    }
     return {
+      backend: this.backend,
+      adapterClass: this.adapterClass,
+      qualifiedHardware: this.qualifiedHardware,
+      fallbackReason: this.fallbackReason,
+      deviceRetained: this.deviceRetained,
+      generation: this.generation,
+      frameRev: this.frameRev,
+      lastSubmissionCrossings: this.lastSubmissionCrossings,
+      abiDigest: this.abiDigest,
+      activeLightCount: this.lastPackedLights?.activeCount ?? 0,
+      packedLightsByteLength: this.lastPackedLights?.byteLength ?? LIGHT_UBO_BYTE_LENGTH,
+      shaderRegistryCount: this.shaderRegistry.size,
+      liveGpuObjects: this.getLiveGpuObjectCounts(),
+      lastRefusal: this.lastRefusal,
       width: this.width,
       height: this.height,
       cssWidth: this.cssWidth,
@@ -3157,14 +5272,14 @@ export class JenevelleRuntime {
       drawingBufferWidth: this.drawingBufferWidth,
       drawingBufferHeight: this.drawingBufferHeight,
       pixelRatio: this.pixelRatio,
-      msaaSamples: this.postfx.msaaSamples,
-      requestedMsaaSamples: this.postfx.requestedMsaaSamples,
-      fboFormat: this.postfx.fboFormat,
-      iblCubemapSize: this.ibl.cubemapSize,
-      iblMaxMip: this.ibl.maxMipLevel,
-      iblSource: this.ibl.source || "studio_room",
+      msaaSamples: this.postfx ? this.postfx.msaaSamples : 0,
+      requestedMsaaSamples: this.postfx ? this.postfx.requestedMsaaSamples : this._msaaSamplesRequested,
+      fboFormat: this.postfx ? this.postfx.fboFormat : "none",
+      iblCubemapSize: this.ibl ? this.ibl.cubemapSize : 0,
+      iblMaxMip: this.ibl ? this.ibl.maxMipLevel : 0,
+      iblSource: this.ibl ? this.ibl.source || "studio_room" : "none",
       bloomEnabled: this._lastBloomEnabled ?? this.bloomConfig.enabled,
-      bloomLevels: this.postfx.bloomLevels.length,
+      bloomLevels: this.postfx ? this.postfx.bloomLevels.length : 0,
       fxaaEnabled: this._lastFxaa ?? this.fxaa,
       gtaoEnabled: this._gtaoRanLastFrame,
       planarReflectionActive: this._planarReflRanLastFrame,
@@ -3179,41 +5294,104 @@ export class JenevelleRuntime {
       modelCount: this.models.size,
       drawCallsLastFrame: this.drawCallsLastFrame,
       triangleCountLastFrame: this.triangleCountLastFrame,
-      renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
-      vendor: dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR),
+      renderer,
+      vendor,
       glErrors: this.glErrors.slice(),
     };
   }
 
   dispose() {
-    const gl = this.gl;
-    for (const model of this.models.values()) {
-      disposeGlbModel(gl, model);
+    if (this.disposed) {
+      return this.getLiveGpuObjectCounts();
     }
-    this.models.clear();
-    this.ibl.dispose();
-    this.postfx.dispose();
-    this.flowSystem.dispose();
-    this._freeSizeTargets();
-    gl.deleteTexture(this.whiteSrgbTex);
-    gl.deleteTexture(this.whiteLinearTex);
-    gl.deleteTexture(this.flatNormalTex);
-    gl.deleteTexture(this.shadowTex);
-    gl.deleteFramebuffer(this.shadowFbo);
-    gl.deleteProgram(this.pbrProg);
-    gl.deleteProgram(this.shadowProg);
-    gl.deleteProgram(this.floorProg);
-    gl.deleteProgram(this.prepassProg);
-    gl.deleteProgram(this.prepassFloorProg);
-    gl.deleteProgram(this.gtaoProg);
-    gl.deleteProgram(this.gtaoBlurProg);
-    gl.deleteProgram(this.reflBlurProg);
-    gl.deleteVertexArray(this.fullscreenVao);
-    gl.deleteVertexArray(this.floorVao);
-    gl.deleteBuffer(this.floorVbo);
-    if (this.parallaxProg) gl.deleteProgram(this.parallaxProg);
-    gl.deleteVertexArray(this.parallaxVao);
-    gl.deleteBuffer(this.parallaxFrameUbo);
-    gl.deleteBuffer(this.parallaxLayerUbo);
+
+    if (this.canvas && typeof this.canvas.removeEventListener === "function") {
+      if (this._onWebglContextLost) {
+        this.canvas.removeEventListener("webglcontextlost", this._onWebglContextLost, false);
+      }
+      if (this._onWebglContextRestored) {
+        this.canvas.removeEventListener("webglcontextrestored", this._onWebglContextRestored, false);
+      }
+    }
+
+    if (this.audio && typeof this.audio.dispose === "function") {
+      this.audio.dispose();
+    }
+    if (this.shaderCache && typeof this.shaderCache.clear === "function") {
+      this.shaderCache.clear();
+    }
+
+    if (this.webgpuBackend) {
+      this.webgpuBackend.dispose();
+      this.webgpuDevice = null;
+      this.deviceRetained = false;
+    }
+
+    const gl = this.gl;
+    if (gl && !this.isContextLost) {
+      for (const model of this.models.values()) {
+        if (model && model._ownedVaos) {
+          disposeGlbModel(gl, model);
+        }
+      }
+      this.models.clear();
+      if (this.ibl && typeof this.ibl.dispose === "function") this.ibl.dispose();
+      if (this._sharedBrdfLutTex && this._gpuHandles.textures.has(this._sharedBrdfLutTex)) {
+        gl.deleteTexture(this._sharedBrdfLutTex);
+      }
+      this._sharedBrdfLutTex = null;
+      if (this.postfx && typeof this.postfx.dispose === "function") this.postfx.dispose();
+      if (this.flowSystem && typeof this.flowSystem.dispose === "function") this.flowSystem.dispose();
+      this._freeSizeTargets();
+
+      if (this.whiteSrgbTex) gl.deleteTexture(this.whiteSrgbTex);
+      if (this.whiteLinearTex) gl.deleteTexture(this.whiteLinearTex);
+      if (this.flatNormalTex) gl.deleteTexture(this.flatNormalTex);
+      if (this.shadowTex) gl.deleteTexture(this.shadowTex);
+      if (this.shadowFbo) gl.deleteFramebuffer(this.shadowFbo);
+      if (this.pbrProg) gl.deleteProgram(this.pbrProg);
+      if (this.shadowProg) gl.deleteProgram(this.shadowProg);
+      if (this.floorProg) gl.deleteProgram(this.floorProg);
+      if (this.prepassProg) gl.deleteProgram(this.prepassProg);
+      if (this.prepassFloorProg) gl.deleteProgram(this.prepassFloorProg);
+      if (this.gtaoProg) gl.deleteProgram(this.gtaoProg);
+      if (this.gtaoBlurProg) gl.deleteProgram(this.gtaoBlurProg);
+      if (this.reflBlurProg) gl.deleteProgram(this.reflBlurProg);
+      if (this.fullscreenVao) gl.deleteVertexArray(this.fullscreenVao);
+      if (this.floorVao) gl.deleteVertexArray(this.floorVao);
+      if (this.floorVbo) gl.deleteBuffer(this.floorVbo);
+      if (this.lightUbo) gl.deleteBuffer(this.lightUbo);
+      if (this.parallaxProg) gl.deleteProgram(this.parallaxProg);
+      if (this.parallaxVao) gl.deleteVertexArray(this.parallaxVao);
+      if (this.parallaxFrameUbo) gl.deleteBuffer(this.parallaxFrameUbo);
+      if (this.parallaxLayerUbo) gl.deleteBuffer(this.parallaxLayerUbo);
+
+      for (const prog of this._customPrograms) {
+        gl.deleteProgram(prog);
+      }
+      this._customPrograms.clear();
+
+      // Safety sweep: release any remaining tracked GL handles to guarantee { total: 0 }
+      for (const fbo of Array.from(this._gpuHandles.framebuffers)) gl.deleteFramebuffer(fbo);
+      for (const rb of Array.from(this._gpuHandles.renderbuffers)) gl.deleteRenderbuffer(rb);
+      for (const vao of Array.from(this._gpuHandles.vaos)) gl.deleteVertexArray(vao);
+      for (const buf of Array.from(this._gpuHandles.buffers)) gl.deleteBuffer(buf);
+      for (const tex of Array.from(this._gpuHandles.textures)) gl.deleteTexture(tex);
+      for (const prog of Array.from(this._gpuHandles.programs)) gl.deleteProgram(prog);
+      for (const sh of Array.from(this._gpuHandles.shaders)) gl.deleteShader(sh);
+    } else {
+      this.models.clear();
+      this._customPrograms.clear();
+      for (const set of Object.values(this._gpuHandles)) {
+        set.clear();
+      }
+    }
+
+    this._uninstallGpuObjectTracker();
+    this._committedAssets.clear();
+    this._materialSlotHooks.clear();
+    this.disposed = true;
+    this.generation += 1;
+    return this.getLiveGpuObjectCounts();
   }
 }

@@ -238,6 +238,13 @@ pub(all) enum UnitBudgetError {
   Unit15PolicyViolation(reason~ : String)
   SummaryCountMismatch(field~ : String, declared~ : Int, actual~ : Int)
   IncompatiblePacking(rule~ : ChannelPackRule, reason~ : String)
+  VertexTextureBudgetExceeded(count~ : Int, limit~ : Int)
+  VertexSamplerBudgetExceeded(count~ : Int, limit~ : Int)
+  CombinedTextureBudgetExceeded(count~ : Int, limit~ : Int)
+  CombinedSamplerBudgetExceeded(count~ : Int, limit~ : Int)
+  VertexStorageBufferBudgetExceeded(count~ : Int, limit~ : Int)
+  DuplicateVertexTextureUnit(unit_index~ : Int)
+  DuplicateVertexSamplerUnit(sampler_index~ : Int)
 }
 
 ///|
@@ -1019,4 +1026,321 @@ pub fn validate_channel_packing(
       })
     }
   }
+}
+
+///|
+/// Portable WebGL2 / WebGPU vertex-stage texture unit floor (`SWB6-021`).
+pub const VERTEX_PORTABLE_MAX_TEXTURES : Int = 16
+
+///|
+/// Portable combined fragment + vertex texture image unit floor (`SWB6-021`).
+pub const COMBINED_PORTABLE_MAX_TEXTURES : Int = 32
+
+///|
+/// Portable WebGPU minimum `maxStorageBuffersPerShaderStage`.
+pub const WEBGPU_PORTABLE_MAX_STORAGE_BUFFERS : Int = 8
+
+///|
+/// Canonical vertex-stage texture unit slot for the WebGL2 256-joint `RGBA32F` palette.
+pub const VERTEX_UNIT_JOINT_PALETTE : Int = 0
+
+///|
+/// Canonical vertex-stage texture unit slot for the WebGL2 32-target morph delta `RGBA32F` texture.
+pub const VERTEX_UNIT_MORPH_DELTAS : Int = 1
+
+///|
+/// Canonical vertex-stage texture unit slot for the WebGL2 previous-frame 256-joint palette (velocity pass).
+pub const VERTEX_UNIT_PREV_JOINT_PALETTE : Int = 2
+
+///|
+#derive(Eq, Debug)
+pub(all) enum VertexUnitRole {
+  JointPaletteTex
+  MorphDeltaTex
+  PrevJointPaletteTex
+  CustomVertexTex
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct VertexUnitBinding {
+  unit_index : Int
+  sampler_index : Int
+  role : VertexUnitRole
+}
+
+///|
+/// Queried multi-stage device limits covering fragment, vertex, combined texture/sampler
+/// budgets, and vertex-stage storage buffers (`SWB6-021`).
+#derive(Eq, Debug)
+pub(all) struct MultiStageDeviceLimits {
+  backend : BackendApi
+  fragment_max_textures : Int
+  fragment_max_samplers : Int
+  vertex_max_textures : Int
+  vertex_max_samplers : Int
+  combined_max_textures : Int
+  combined_max_samplers : Int
+  max_storage_buffers_per_shader_stage : Int
+  observed_fragment_limits : ObservedStageLimits
+}
+
+///|
+/// Full pre-compile multi-stage resource plan combining fragment texture units,
+/// vertex deformation textures (WebGL2 `RGBA32F` joint/morph textures), and
+/// vertex storage buffers (WebGPU joint/morph storage buffers) (`SWB6-021`).
+#derive(Eq, Debug)
+pub(all) struct MultiStageUnitPlan {
+  fragment_plan : FragmentVariantPlan
+  vertex_bindings : Array[VertexUnitBinding]
+  vertex_storage_buffers : Int
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct StageUnitBudgetSummary {
+  fragment_summary : UnitBudgetSummary
+  vertex_texture_count : Int
+  vertex_sampler_count : Int
+  vertex_storage_buffer_count : Int
+  combined_texture_count : Int
+  combined_sampler_count : Int
+  max_vertex_unit_index : Int
+}
+
+///|
+/// Portable WebGPU multi-stage device limits (`16` per stage, `32` combined, `8` storage buffers).
+pub fn portable_webgpu_multistage_limits() -> MultiStageDeviceLimits {
+  {
+    backend: WebGpu,
+    fragment_max_textures: FRAGMENT_MAX_TEXTURES,
+    fragment_max_samplers: FRAGMENT_MAX_SAMPLERS,
+    vertex_max_textures: VERTEX_PORTABLE_MAX_TEXTURES,
+    vertex_max_samplers: VERTEX_PORTABLE_MAX_TEXTURES,
+    combined_max_textures: COMBINED_PORTABLE_MAX_TEXTURES,
+    combined_max_samplers: COMBINED_PORTABLE_MAX_TEXTURES,
+    max_storage_buffers_per_shader_stage: WEBGPU_PORTABLE_MAX_STORAGE_BUFFERS,
+    observed_fragment_limits: portable_webgpu_stage_limits(),
+  }
+}
+
+///|
+/// Portable WebGL2 multi-stage device limits (`16` fragment, `16` vertex, `32` combined, `0` storage buffers).
+pub fn portable_webgl2_multistage_limits() -> MultiStageDeviceLimits {
+  {
+    backend: WebGl2,
+    fragment_max_textures: FRAGMENT_MAX_TEXTURES,
+    fragment_max_samplers: FRAGMENT_MAX_SAMPLERS,
+    vertex_max_textures: VERTEX_PORTABLE_MAX_TEXTURES,
+    vertex_max_samplers: VERTEX_PORTABLE_MAX_TEXTURES,
+    combined_max_textures: COMBINED_PORTABLE_MAX_TEXTURES,
+    combined_max_samplers: COMBINED_PORTABLE_MAX_TEXTURES,
+    max_storage_buffers_per_shader_stage: 0,
+    observed_fragment_limits: portable_webgl2_stage_limits(),
+  }
+}
+
+///|
+/// Computes canonical vertex-stage deformation bindings for skinning (`256` joints)
+/// and pre-skinning GPU morphing (`32` targets):
+/// - WebGPU uses read-only storage buffers (`0` vertex texture units).
+/// - WebGL2 uses `RGBA32F` vertex textures explicitly budgeted against `vertex_max_textures`
+///   and `combined_max_textures` (`SWB6-021`, `SWB6-066`, `SWB6-068`).
+pub fn canonical_deformation_vertex_bindings(
+  backend : BackendApi,
+  skinned : Bool,
+  morphed : Bool,
+  velocity_pass? : Bool = false,
+) -> (Array[VertexUnitBinding], Int) {
+  match backend {
+    WebGpu => {
+      let mut storage = 0
+      if skinned {
+        storage = storage + 1
+        if velocity_pass {
+          storage = storage + 1
+        }
+      }
+      if morphed {
+        storage = storage + 1
+      }
+      ([], storage)
+    }
+    WebGl2 => {
+      let bindings : Array[VertexUnitBinding] = []
+      if skinned {
+        bindings.push({
+          unit_index: VERTEX_UNIT_JOINT_PALETTE,
+          sampler_index: VERTEX_UNIT_JOINT_PALETTE,
+          role: JointPaletteTex,
+        })
+      }
+      if morphed {
+        bindings.push({
+          unit_index: VERTEX_UNIT_MORPH_DELTAS,
+          sampler_index: VERTEX_UNIT_MORPH_DELTAS,
+          role: MorphDeltaTex,
+        })
+      }
+      if velocity_pass && skinned {
+        bindings.push({
+          unit_index: VERTEX_UNIT_PREV_JOINT_PALETTE,
+          sampler_index: VERTEX_UNIT_PREV_JOINT_PALETTE,
+          role: PrevJointPaletteTex,
+        })
+      }
+      (bindings, 0)
+    }
+  }
+}
+
+///|
+/// Enforces queried fragment-stage, vertex-stage, storage-buffer, and combined
+/// texture/sampler unit limits before shader compilation (`SWB6-021`).
+/// Refuses any variant that exceeds any individual stage or combined cap by even 1 unit.
+pub fn validate_multistage_unit_plan(
+  plan : MultiStageUnitPlan,
+  limits : MultiStageDeviceLimits,
+) -> Result[StageUnitBudgetSummary, UnitBudgetError] {
+  if limits.observed_fragment_limits.backend != limits.backend {
+    return Err(
+      InvalidObservedLimits(
+        reason="MultiStageDeviceLimits.backend does not match observed_fragment_limits.backend",
+      ),
+    )
+  }
+  if limits.fragment_max_textures <= 0 ||
+    limits.fragment_max_samplers <= 0 ||
+    limits.vertex_max_textures < 0 ||
+    limits.vertex_max_samplers < 0 ||
+    limits.combined_max_textures <= 0 ||
+    limits.combined_max_samplers <= 0 ||
+    limits.max_storage_buffers_per_shader_stage < 0 {
+    return Err(
+      InvalidObservedLimits(
+        reason="queried multi-stage device limits must be non-negative (and fragment/combined > 0)",
+      ),
+    )
+  }
+  if plan.vertex_storage_buffers < 0 {
+    return Err(
+      InvalidObservedLimits(reason="vertex_storage_buffers must be non-negative"),
+    )
+  }
+  // 1. Validate fragment stage plan against observed portable limits & queried fragment cap
+  let frag_summary = match
+    validate_fragment_unit_plan(plan.fragment_plan, limits.observed_fragment_limits) {
+    Ok(s) => s
+    Err(e) => return Err(e)
+  }
+  if frag_summary.texture_count > limits.fragment_max_textures {
+    return Err(
+      TextureBudgetExceeded(
+        count=frag_summary.texture_count,
+        limit=limits.fragment_max_textures,
+      ),
+    )
+  }
+  if frag_summary.sampler_count > limits.fragment_max_samplers {
+    return Err(
+      SamplerBudgetExceeded(
+        count=frag_summary.sampler_count,
+        limit=limits.fragment_max_samplers,
+      ),
+    )
+  }
+  // 2. Validate vertex storage buffer cap (WebGPU storage buffers; WebGL2 cap = 0)
+  if plan.vertex_storage_buffers > limits.max_storage_buffers_per_shader_stage {
+    return Err(
+      VertexStorageBufferBudgetExceeded(
+        count=plan.vertex_storage_buffers,
+        limit=limits.max_storage_buffers_per_shader_stage,
+      ),
+    )
+  }
+  // 3. Validate vertex texture & sampler unit bindings
+  let v_count = plan.vertex_bindings.length()
+  if v_count > limits.vertex_max_textures {
+    return Err(
+      VertexTextureBudgetExceeded(
+        count=v_count,
+        limit=limits.vertex_max_textures,
+      ),
+    )
+  }
+  if v_count > limits.vertex_max_samplers {
+    return Err(
+      VertexSamplerBudgetExceeded(
+        count=v_count,
+        limit=limits.vertex_max_samplers,
+      ),
+    )
+  }
+  let seen_v_tex : Array[Int] = []
+  let seen_v_samp : Array[Int] = []
+  let mut max_v_unit = -1
+  for i = 0; i < v_count; i = i + 1 {
+    let b = plan.vertex_bindings[i]
+    if b.unit_index < 0 || b.unit_index >= limits.vertex_max_textures {
+      return Err(
+        UnitIndexOutOfRange(
+          kind="vertex_texture",
+          index=b.unit_index,
+          max_index=limits.vertex_max_textures - 1,
+        ),
+      )
+    }
+    if b.sampler_index < 0 || b.sampler_index >= limits.vertex_max_samplers {
+      return Err(
+        UnitIndexOutOfRange(
+          kind="vertex_sampler",
+          index=b.sampler_index,
+          max_index=limits.vertex_max_samplers - 1,
+        ),
+      )
+    }
+    for j = 0; j < seen_v_tex.length(); j = j + 1 {
+      if seen_v_tex[j] == b.unit_index {
+        return Err(DuplicateVertexTextureUnit(unit_index=b.unit_index))
+      }
+    }
+    for j = 0; j < seen_v_samp.length(); j = j + 1 {
+      if seen_v_samp[j] == b.sampler_index {
+        return Err(DuplicateVertexSamplerUnit(sampler_index=b.sampler_index))
+      }
+    }
+    seen_v_tex.push(b.unit_index)
+    seen_v_samp.push(b.sampler_index)
+    if b.unit_index > max_v_unit {
+      max_v_unit = b.unit_index
+    }
+  }
+  // 4. Validate combined fragment + vertex texture/sampler budgets
+  let combined_tex = frag_summary.texture_count + v_count
+  let combined_samp = frag_summary.sampler_count + v_count
+  if combined_tex > limits.combined_max_textures {
+    return Err(
+      CombinedTextureBudgetExceeded(
+        count=combined_tex,
+        limit=limits.combined_max_textures,
+      ),
+    )
+  }
+  if combined_samp > limits.combined_max_samplers {
+    return Err(
+      CombinedSamplerBudgetExceeded(
+        count=combined_samp,
+        limit=limits.combined_max_samplers,
+      ),
+    )
+  }
+  Ok({
+    fragment_summary: frag_summary,
+    vertex_texture_count: v_count,
+    vertex_sampler_count: v_count,
+    vertex_storage_buffer_count: plan.vertex_storage_buffers,
+    combined_texture_count: combined_tex,
+    combined_sampler_count: combined_samp,
+    max_vertex_unit_index: max_v_unit,
+  })
 }

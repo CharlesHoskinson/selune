@@ -1,0 +1,1276 @@
+#!/usr/bin/env node
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const CAPABILITY = "shaders-node-ir-and-compute";
+const TIERS = Object.freeze({
+  "SWB6-037": "L0",
+  "SWB6-038": "L2",
+  "SWB6-039": "L0",
+  "SWB6-040": "L0",
+  "SWB6-041": "L0",
+  "SWB6-042": "L2",
+  "SWB6-043": "L0",
+  "SWB6-044": "L0",
+  "SWB6-045": "L0",
+});
+
+const REPO_ROOT = fileURLToPath(new URL("../../../../..", import.meta.url));
+const runtimeUrl = (rel) =>
+  new URL(`../../../../../libs/jenevelle/runtime/${rel}`, import.meta.url).href;
+
+const [indexMod, bridgeMod, nodeIrMod, webgpuMod, runtimeMod] = await Promise.all([
+  import(runtimeUrl("index.mjs")),
+  import(runtimeUrl("moonbit-bridge.mjs")),
+  import(runtimeUrl("shader-node-ir.mjs")),
+  import(runtimeUrl("webgpu-backend.mjs")),
+  import(runtimeUrl("jenevelle-runtime.mjs")),
+]);
+
+const { sha256HexSync } = indexMod;
+const {
+  emitProductionShader,
+  emitPostfxBundle,
+  verifyShaderDigest,
+  validateAndLowerNodeIR,
+  validateMultiStageUnits,
+} = bridgeMod;
+const {
+  ShaderNodeGraph,
+  ShaderSourceGate,
+  PipelineVariantCache,
+  AsyncShaderCompiler,
+  detectScaffoldStub,
+  verifyShaderSourceDigest,
+  evaluateSpecularAndCreviceMetrics,
+  validateNodeGraph,
+  lowerNodeGraphDual,
+  evaluateNodeGraphCpu,
+  compareBackendOutputs,
+  createInstrumentedWebGL2CompilerProxy,
+} = nodeIrMod;
+const {
+  WebGPUComputeExecutor,
+  WebGL2ComputeSubset,
+  createVirtualWebGPUDevice,
+  createVirtualWebGL2Context,
+  createCanonicalReductionKernelWGSL,
+  validateComputeSynchronization,
+  verifyWebGPUConventions,
+} = webgpuMod;
+const { JenevelleRuntime } = runtimeMod;
+
+function assert(cond, msg) {
+  if (!cond) {
+    throw new Error(msg);
+  }
+}
+
+function getGitTree() {
+  try {
+    return execFileSync("git", ["-C", REPO_ROOT, "rev-parse", "HEAD^{tree}"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "unknown";
+  }
+}
+
+// Canonical GGX microfacet specular peak matching MoonBit emitted PBR shader
+function evalCanonicalGgxSpecularPeak(roughness, f0Scalar = 0.92) {
+  const a = Math.max(roughness * roughness, 0.004);
+  const a2 = a * a;
+  // Normal incidence half-vector alignment (N=V=L=H => NoH=NoV=NoL=VoH=1)
+  const f = (1.0 * a2 - 1.0) * 1.0 + 1.0;
+  const dGgx = a2 / (Math.PI * Math.max(f * f, 1e-7));
+  const vSmith = 0.5 / (2.0 * Math.sqrt(a2 + (1.0 - a2)));
+  return f0Scalar * dGgx * vSmith;
+}
+
+// Canonical GTAO horizon slice integration matching MoonBit emitted GTAO shader
+function gtaoIntegrateSlice(h1, h2, nAngle) {
+  const cosN = Math.cos(nAngle);
+  const sinN = Math.sin(nAngle);
+  const v1 = 0.25 * (-Math.cos(2.0 * h1 - nAngle) + cosN + 2.0 * h1 * sinN);
+  const v2 = 0.25 * (-Math.cos(2.0 * h2 - nAngle) + cosN + 2.0 * h2 * sinN);
+  return Math.max(v1 + v2, 0.0);
+}
+
+// Parse 16 floats from emitted WGSL `mat4x4<f32>(vec4<f32>(...), ...)` or GLSL `mat4(vec4(...), ...)`
+function extractEmittedMat4(source, backend) {
+  const re =
+    backend === "wgsl"
+      ? /mat4x4<f32>\s*\(\s*vec4<f32>\(([^)]+)\)\s*,\s*vec4<f32>\(([^)]+)\)\s*,\s*vec4<f32>\(([^)]+)\)\s*,\s*vec4<f32>\(([^)]+)\)\s*\)/
+      : /mat4\s*\(\s*vec4\(([^)]+)\)\s*,\s*vec4\(([^)]+)\)\s*,\s*vec4\(([^)]+)\)\s*,\s*vec4\(([^)]+)\)\s*\)/;
+  const m = source.match(re);
+  if (!m) {
+    throw new Error(`Failed to locate lowered mat4 literal in ${backend} source`);
+  }
+  const vals = [];
+  for (let c = 1; c <= 4; c += 1) {
+    const parts = m[c].split(",").map((s) => Number.parseFloat(s.trim()));
+    if (parts.length !== 4 || parts.some((v) => !Number.isFinite(v))) {
+      throw new Error(`Invalid lowered mat4 column ${c} in ${backend}`);
+    }
+    vals.push(...parts);
+  }
+  return vals;
+}
+
+function transposeMat4(m) {
+  const out = new Array(16);
+  for (let c = 0; c < 4; c += 1) {
+    for (let r = 0; r < 4; r += 1) {
+      out[c * 4 + r] = m[r * 4 + c];
+    }
+  }
+  return out;
+}
+
+function mulMat4Vec4(m, v) {
+  return [
+    m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12] * v[3],
+    m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13] * v[3],
+    m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14] * v[3],
+    m[3] * v[0] + m[7] * v[1] + m[11] * v[2] + m[15] * v[3],
+  ];
+}
+
+function normalize3(v) {
+  const len = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / len, v[1] / len, v[2] / len];
+}
+
+function dot3(a, b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+function clamp01(x) {
+  return Math.min(Math.max(x, 0), 1);
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-037: Emitted shader digest identity and stub rejection
+// ---------------------------------------------------------------------------
+async function testSWB6_037() {
+  const gate = new ShaderSourceGate({ strictStubCheck: true });
+  const rt = await JenevelleRuntime.createAsync({ preferWebGPU: false });
+
+  try {
+    // Positive: verify MoonBit production PBR shaders (variants 1, 2, 5)
+    const variants = [1, 2, 5];
+    let corePbr = null;
+    for (const vid of variants) {
+      const emitted = emitProductionShader({ variantId: vid, passKind: 0 });
+      assert(emitted.ok === true, `emitProductionShader(variantId=${vid}) failed`);
+      assert(typeof emitted.glslFragment === "string" && emitted.glslFragment.length > 1000, "empty glslFragment");
+      assert(typeof emitted.wgslFragment === "string" && emitted.wgslFragment.length > 1000, "empty wgslFragment");
+      if (vid === 1) corePbr = emitted;
+
+      // Verify all 4 emitted stages against MoonBit digest oracle + ShaderSourceGate
+      const pairs = [
+        [`pbr_v${vid}_glsl_vs`, emitted.glslVertex, emitted.glslVertexSha256, "vertex"],
+        [`pbr_v${vid}_glsl_fs`, emitted.glslFragment, emitted.glslFragmentSha256, "pbr"],
+        [`pbr_v${vid}_wgsl_vs`, emitted.wgslVertex, emitted.wgslVertexSha256, "vertex"],
+        [`pbr_v${vid}_wgsl_fs`, emitted.wgslFragment, emitted.wgslFragmentSha256, "pbr"],
+      ];
+      for (const [id, src, sha, role] of pairs) {
+        const mbVerify = verifyShaderDigest({ source: src, expectedSha256: sha });
+        assert(mbVerify.ok && mbVerify.valid, `MoonBit verifyShaderDigest failed for ${id}`);
+        gate.register(id, { sha256: sha, role });
+        const gateRes = gate.verify(id, src);
+        assert(gateRes.ok === true, `ShaderSourceGate rejected valid emitted ${id}: ${gateRes.code}`);
+        const rtRes = rt.verifyShaderSource(id, src, sha, { role });
+        assert(rtRes.ok === true && rtRes.bridgeVerified === true, `Runtime verifyShaderSource failed for ${id}`);
+      }
+    }
+
+    // Positive: verify MoonBit PostFX bundle including GTAO horizon occlusion
+    const postBundle = emitPostfxBundle({ hdrEnabled: true, formatCode: 0 });
+    assert(postBundle.ok === true && postBundle.digestsVerified === true, "emitPostfxBundle failed");
+    const gtao = postBundle.shaders?.gtao_horizon_occlusion;
+    assert(gtao && typeof gtao.glslSource === "string" && typeof gtao.wgslSource === "string", "missing GTAO pass");
+
+    for (const [key, entry] of Object.entries(postBundle.shaders)) {
+      const role = key === "gtao_horizon_occlusion" ? "gtao" : "auto";
+      assert(
+        verifyShaderDigest({ source: entry.glslSource, expectedSha256: entry.glslSha256 }).valid,
+        `MoonBit digest mismatch on postfx GLSL ${key}`,
+      );
+      assert(
+        verifyShaderDigest({ source: entry.wgslSource, expectedSha256: entry.wgslSha256 }).valid,
+        `MoonBit digest mismatch on postfx WGSL ${key}`,
+      );
+      const glslGate = verifyShaderSourceDigest(entry.glslSource, entry.glslSha256, { role });
+      const wgslGate = verifyShaderSourceDigest(entry.wgslSource, entry.wgslSha256, { role });
+      assert(glslGate.ok, `PostFX GLSL gate failed for ${key}: ${glslGate.code}`);
+      assert(wgslGate.ok, `PostFX WGSL gate failed for ${key}: ${wgslGate.code}`);
+    }
+
+    // Positive: verify emitted PBR has real GGX specular & emitted GTAO has real horizon integration
+    assert(/\bd_ggx\b/.test(corePbr.glslFragment) && /\bv_smith_ggx_correlated\b/.test(corePbr.glslFragment), "PBR missing GGX");
+    assert(/\bgtao_integrate_slice\b/.test(gtao.glslSource) && /\bu_ssao_depth\b/.test(gtao.glslSource), "GTAO missing horizon integration");
+
+    const refSpecPeak = evalCanonicalGgxSpecularPeak(0.2, 0.92);
+    const openPlaneAo = gtaoIntegrateSlice(-Math.PI / 2, Math.PI / 2, 0.0); // ~1.0
+    const creviceAo = gtaoIntegrateSlice(-Math.PI / 6, Math.PI / 6, 0.0); // deeply occluded crevice
+    const posMetrics = evaluateSpecularAndCreviceMetrics({
+      specularPeak: refSpecPeak,
+      referenceSpecularPeak: refSpecPeak,
+      specularTolerance: 0.08,
+      openPlaneOcclusion: openPlaneAo,
+      creviceOcclusion: creviceAo,
+      minCreviceContrastRatio: 1.25,
+    });
+    assert(posMetrics.ok && posMetrics.specularOk && posMetrics.creviceOk, "Positive specular/crevice metrics failed");
+
+    // Negative control 1: 1-character edited shader text refused on digest mismatch
+    const mutatedFrag =
+      corePbr.glslFragment.slice(0, 120) +
+      (corePbr.glslFragment[120] === " " ? "_" : " ") +
+      corePbr.glslFragment.slice(121);
+    assert(
+      verifyShaderDigest({ source: mutatedFrag, expectedSha256: corePbr.glslFragmentSha256 }).valid === false,
+      "MoonBit verifyShaderDigest failed to catch 1-char edit",
+    );
+    const mutGateRes = gate.verify("pbr_v1_glsl_fs", mutatedFrag);
+    assert(mutGateRes.ok === false && mutGateRes.code === "SHADER_DIGEST_MISMATCH", "Gate failed to refuse 1-char edit");
+    const mutRtRes = rt.verifyShaderSource("pbr_v1_glsl_fs", mutatedFrag, corePbr.glslFragmentSha256, { role: "pbr" });
+    assert(
+      mutRtRes.ok === false && mutRtRes.code === "SHADER_DIGEST_MISMATCH" && mutRtRes.gpuCallsPermitted === 0,
+      "Runtime failed to refuse 1-char edit with 0 GPU calls",
+    );
+
+    // Negative control 2: single-light diffuse scaffold substituted for production PBR
+    const diffuseScaffold = [
+      "#version 300 es",
+      "precision highp float;",
+      "uniform vec3 uBaseColor;",
+      "in vec3 vNormal;",
+      "out vec4 fragColor;",
+      "void main() {",
+      "  vec3 L = normalize(vec3(0.4, 0.8, 0.3));",
+      "  float ndl = max(dot(normalize(vNormal), L), 0.0);",
+      "  fragColor = vec4(uBaseColor * ndl, 1.0);",
+      "}",
+    ].join("\n");
+    const diffStubCheck = detectScaffoldStub(diffuseScaffold, { role: "pbr" });
+    assert(
+      diffStubCheck.isStub && diffStubCheck.stubs.some((s) => s.code === "SINGLE_LIGHT_DIFFUSE_SCAFFOLD"),
+      "detectScaffoldStub missed single-light diffuse scaffold",
+    );
+    // Even if attacker signs the scaffold with its own SHA-256, the gate MUST reject it!
+    const diffSignedRes = verifyShaderSourceDigest(diffuseScaffold, sha256HexSync(diffuseScaffold), { role: "pbr" });
+    assert(
+      diffSignedRes.ok === false && diffSignedRes.code === "SINGLE_LIGHT_DIFFUSE_SCAFFOLD",
+      "verifyShaderSourceDigest failed to reject signed single-light diffuse scaffold",
+    );
+    const diffSpecFail = evaluateSpecularAndCreviceMetrics({
+      specularPeak: 0.0,
+      referenceSpecularPeak: refSpecPeak,
+      specularTolerance: 0.08,
+      openPlaneOcclusion: openPlaneAo,
+      creviceOcclusion: creviceAo,
+      minCreviceContrastRatio: 1.25,
+    });
+    assert(
+      diffSpecFail.ok === false && diffSpecFail.specularOk === false,
+      "Diffuse scaffold did not fail specular highlight region check",
+    );
+
+    // Negative control 3: constant-1.0 occlusion stub substituted for GTAO
+    const constAoStub = [
+      "#version 300 es",
+      "precision highp float;",
+      "out vec4 fragColor;",
+      "void main() {",
+      "  float occlusion = 1.0;",
+      "  fragColor = vec4(occlusion, occlusion, occlusion, 1.0);",
+      "}",
+    ].join("\n");
+    const aoStubCheck = detectScaffoldStub(constAoStub, { role: "gtao" });
+    assert(
+      aoStubCheck.isStub && aoStubCheck.stubs.some((s) => s.code === "CONSTANT_OCCLUSION_STUB"),
+      "detectScaffoldStub missed constant-1.0 occlusion stub",
+    );
+    const aoSignedRes = verifyShaderSourceDigest(constAoStub, sha256HexSync(constAoStub), { role: "gtao" });
+    assert(
+      aoSignedRes.ok === false && aoSignedRes.code === "CONSTANT_OCCLUSION_STUB",
+      "verifyShaderSourceDigest failed to reject signed constant-1.0 occlusion stub",
+    );
+    const aoContrastFail = evaluateSpecularAndCreviceMetrics({
+      specularPeak: refSpecPeak,
+      referenceSpecularPeak: refSpecPeak,
+      specularTolerance: 0.08,
+      openPlaneOcclusion: 1.0,
+      creviceOcclusion: 1.0,
+      minCreviceContrastRatio: 1.25,
+    });
+    assert(
+      aoContrastFail.ok === false && aoContrastFail.creviceOk === false,
+      "Constant-1.0 occlusion stub did not fail crevice contrast ratio check",
+    );
+  } finally {
+    rt.dispose();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-038: Typed shader node graph validation (BOTH JS ShaderNodeGraph & MoonBit bridge)
+// ---------------------------------------------------------------------------
+async function testSWB6_038() {
+  // Positive corpus (JS ShaderNodeGraph): vertex, fragment (with dFdx + sample2d), compute
+  const validVert = new ShaderNodeGraph("valid_vert", { defaultStage: "vertex" });
+  const vPos = validVert.stageInput("position", "vec3", "vertex");
+  const vScale = validVert.constFloat(1.5, { stage: "vertex" });
+  const vScaled = validVert.mul(vPos, vScale, "vec3", { stage: "vertex" });
+  validVert.bindHook("position", vScaled);
+  assert(validateNodeGraph(validVert).ok === true, "Valid vertex graph rejected");
+
+  const validFrag = new ShaderNodeGraph("valid_frag", { defaultStage: "fragment" });
+  const fUv = validFrag.stageInput("uv0", "vec2", "fragment");
+  const fDfdx = validFrag.dFdx(fUv);
+  const fTex = validFrag.texture2d("u_albedo", 0);
+  const fSample = validFrag.sample2d(fTex, fUv);
+  const fLen = validFrag.length(fDfdx);
+  const fMod = validFrag.vec4(fLen, validFrag.constFloat(0.2), validFrag.constFloat(0.1), validFrag.constFloat(1.0));
+  validFrag.bindHook("baseColor", validFrag.add(fSample, fMod));
+  assert(validateNodeGraph(validFrag).ok === true, "Valid fragment dFdx/sample2d graph rejected");
+
+  const validComp = new ShaderNodeGraph("valid_compute", { defaultStage: "compute" });
+  const cIn = validComp.uniformInput("u_val", "float", { stage: "compute" });
+  const cOut = validComp.add(cIn, validComp.constFloat(2.0, { stage: "compute" }), "float", { stage: "compute" });
+  validComp.addOutput("out_val", cOut, "compute");
+  assert(validateNodeGraph(validComp).ok === true, "Valid compute graph rejected");
+
+  // Positive corpus (MoonBit bridge validateAndLowerNodeIR)
+  const mbValid = validateAndLowerNodeIR({
+    name: "valid_mb_frag",
+    nodes: [
+      { id: 1, op: "stageInput", name: "v_uv", type: "vec2", stage: "fragment" },
+      { id: 2, op: "dfdx", src: 1, type: "vec2", stage: "fragment" },
+      { id: 3, op: "length", src: 2, type: "float", stage: "fragment" },
+    ],
+    hooks: [{ slot: "roughness", nodeId: 3 }],
+  });
+  assert(mbValid.ok === true, `MoonBit valid fragment graph rejected: ${JSON.stringify(mbValid)}`);
+
+  // Negative 1: Cycle (JS + MoonBit)
+  const jsCycle = validateNodeGraph({
+    name: "cycle_graph",
+    nodes: [
+      { id: 10, op: "add", type: "float", lhs: 11, rhs: 11, stage: "fragment" },
+      { id: 11, op: "add", type: "float", lhs: 10, rhs: 10, stage: "fragment" },
+    ],
+    outputs: [{ name: "o", nodeId: 10, stage: "fragment" }],
+  });
+  assert(
+    jsCycle.ok === false &&
+      jsCycle.errors.some((e) => e.code === "CYCLE_DETECTED" && (e.nodeId === 10 || e.nodeId === 11)),
+    `JS validator failed to reject cycle with node-local diagnostic: ${JSON.stringify(jsCycle)}`,
+  );
+
+  const mbCycle = validateAndLowerNodeIR({
+    name: "mb_cycle",
+    nodes: [
+      { id: 10, op: "add", type: "float", lhs: 11, rhs: 11, stage: "fragment" },
+      { id: 11, op: "add", type: "float", lhs: 10, rhs: 10, stage: "fragment" },
+    ],
+  });
+  assert(
+    mbCycle.ok === false &&
+      mbCycle.code === "NODE_IR_VALIDATION_REFUSED" &&
+      /CycleDetected/.test(mbCycle.error) &&
+      /node_id=(10|11)/.test(mbCycle.error),
+    `MoonBit validator failed to reject cycle: ${JSON.stringify(mbCycle)}`,
+  );
+
+  // Negative 2: Type mismatch (JS + MoonBit)
+  const jsMismatch = new ShaderNodeGraph("type_mismatch");
+  const nFloat = jsMismatch.constFloat(1.0);
+  const nBool = jsMismatch.constBool(true);
+  const nBadAdd = jsMismatch.add(nFloat, nBool, "float");
+  jsMismatch.addOutput("o", nBadAdd, "fragment");
+  const jsTypeRes = validateNodeGraph(jsMismatch);
+  assert(
+    jsTypeRes.ok === false &&
+      jsTypeRes.errors.some((e) => e.code === "TYPE_MISMATCH" && e.nodeId === nBadAdd),
+    `JS validator failed to reject type mismatch at node ${nBadAdd}: ${JSON.stringify(jsTypeRes)}`,
+  );
+
+  const mbTypeRes = validateAndLowerNodeIR({
+    name: "mb_type_mismatch",
+    nodes: [
+      { id: 1, op: "constFloat", value: 1.0, type: "float", stage: "fragment" },
+      { id: 2, op: "constBool", value: true, type: "bool", stage: "fragment" },
+      { id: 3, op: "add", lhs: 1, rhs: 2, type: "float", stage: "fragment" },
+    ],
+  });
+  assert(
+    mbTypeRes.ok === false &&
+      mbTypeRes.code === "NODE_IR_VALIDATION_REFUSED" &&
+      /TypeMismatch/.test(mbTypeRes.error) &&
+      /node_id=3/.test(mbTypeRes.error),
+    `MoonBit validator failed to reject type mismatch at node 3: ${JSON.stringify(mbTypeRes)}`,
+  );
+
+  // Negative 3 (Spec Negative Control): dFdx fragment derivative wired to vertex output / position hook
+  const jsStageGraph = new ShaderNodeGraph("dfdx_to_vertex");
+  const sUv = jsStageGraph.stageInput("v_uv", "vec2", "fragment");
+  const sDfdx = jsStageGraph.dFdx(sUv, { stage: "fragment" });
+  const sZero = jsStageGraph.constFloat(0.0, { stage: "vertex" });
+  const sPos = jsStageGraph.vec3(jsStageGraph.swizzle(sDfdx, "x", { stage: "vertex" }), sZero, sZero, {
+    stage: "vertex",
+  });
+  jsStageGraph.bindHook("position", sPos);
+  const jsLowerRefused = lowerNodeGraphDual(jsStageGraph);
+  assert(
+    jsLowerRefused.ok === false &&
+      jsLowerRefused.wgsl === null &&
+      jsLowerRefused.glsl === null &&
+      jsLowerRefused.errors.some((e) => e.code === "ILLEGAL_STAGE_DEPENDENCY" && e.nodeId === sDfdx),
+    `JS compiler failed to reject dFdx->vertex before lowering: ${JSON.stringify(jsLowerRefused)}`,
+  );
+
+  const mbStageRes = validateAndLowerNodeIR({
+    name: "mb_dfdx_to_vertex",
+    nodes: [
+      { id: 1, op: "stageInput", name: "v_uv", type: "vec2", stage: "fragment" },
+      { id: 2, op: "dfdx", src: 1, type: "vec2", stage: "fragment" },
+      { id: 3, op: "swizzle", src: 2, swizzle: "x", type: "float", stage: "vertex" },
+      { id: 4, op: "constFloat", value: 0.0, type: "float", stage: "vertex" },
+      { id: 5, op: "constructVec3", x: 3, y: 4, z: 4, type: "vec3", stage: "vertex" },
+    ],
+    hooks: [{ slot: "position", nodeId: 5 }],
+  });
+  assert(
+    mbStageRes.ok === false &&
+      mbStageRes.code === "NODE_IR_VALIDATION_REFUSED" &&
+      /IllegalStageDependency/.test(mbStageRes.error) &&
+      /node_id=/.test(mbStageRes.error) &&
+      mbStageRes.wgslSource === undefined &&
+      mbStageRes.glslSource === undefined,
+    `MoonBit compiler failed to reject dFdx->vertex before emission: ${JSON.stringify(mbStageRes)}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-039: Dual WGSL and GLSL portable lowering + asymmetric matrix multiply parity
+// ---------------------------------------------------------------------------
+async function testSWB6_039() {
+  // Asymmetric non-orthogonal transform matrix (column-major): M != M^T strongly!
+  const asymMat4 = [
+    1.25, 0.4, -0.2, 0.0, // col 0
+    -0.7, 1.5, 0.35, 0.0, // col 1
+    0.55, -0.3, 0.9, 0.0, // col 2
+    2.4, -1.6, 3.2, 1.0,  // col 3 (translation)
+  ];
+
+  const graph = new ShaderNodeGraph("portable_pbr_transform");
+  const uPos = graph.uniformInput("u_pos4", "vec4");
+  const uLight = graph.uniformInput("u_light_dir", "vec3");
+  const uUv = graph.stageInput("v_uv", "vec2", "fragment");
+  const texAlbedo = graph.texture2d("u_albedo_tex", 0);
+
+  const mConst = graph.constMat4(asymMat4);
+  const transformed = graph.matMul(mConst, uPos, "vec4");
+  const worldPos3 = graph.swizzle(transformed, "xyz");
+  const nrm = graph.normalize(worldPos3);
+  const ndl = graph.clamp(graph.dot(nrm, graph.normalize(uLight)), graph.constFloat(0.0), graph.constFloat(1.0));
+  const texCol = graph.sample2d(texAlbedo, uUv);
+  const texRgb = graph.swizzle(texCol, "xyz");
+  const litRgb = graph.mul(texRgb, graph.mix(graph.constFloat(0.15), graph.constFloat(1.0), ndl));
+  const finalColor = graph.vec4(litRgb, graph.constFloat(1.0));
+
+  graph.addOutput("transformed", transformed, "fragment");
+  graph.addOutput("litColor", finalColor, "fragment");
+
+  const lowered = lowerNodeGraphDual(graph);
+  assert(lowered.ok === true, `lowerNodeGraphDual failed: ${JSON.stringify(lowered.errors)}`);
+  assert(typeof lowered.wgsl === "string" && /mat4x4<f32>/.test(lowered.wgsl) && /textureSample\(/.test(lowered.wgsl), "WGSL missing expected lowering");
+  assert(typeof lowered.glsl === "string" && /#version 300 es/.test(lowered.glsl) && /\bmat4\(/.test(lowered.glsl) && /\btexture\(/.test(lowered.glsl), "GLSL missing expected lowering");
+
+  // Also verify MoonBit dual lowering emits both WGSL and GLSL cleanly
+  const mbLower = validateAndLowerNodeIR({
+    name: "mb_portable_pbr",
+    nodes: [
+      { id: 1, op: "uniformInput", name: "u_n", type: "vec3", stage: "fragment" },
+      { id: 2, op: "uniformInput", name: "u_l", type: "vec3", stage: "fragment" },
+      { id: 3, op: "normalize", src: 1, type: "vec3", stage: "fragment" },
+      { id: 4, op: "normalize", src: 2, type: "vec3", stage: "fragment" },
+      { id: 5, op: "dot", lhs: 3, rhs: 4, type: "float", stage: "fragment" },
+    ],
+    hooks: [{ slot: "roughness", nodeId: 5 }],
+  });
+  assert(
+    mbLower.ok === true && typeof mbLower.wgslSource === "string" && typeof mbLower.glslSource === "string",
+    `MoonBit dual lowering failed: ${JSON.stringify(mbLower)}`,
+  );
+
+  // Verify WebGPU coordinate / clip-Z / UV conventions
+  const conv = verifyWebGPUConventions({
+    backend: "webgpu",
+    deviceRetained: true,
+    clipDepthConvention: "zero_to_one",
+    renderTargetYOrientation: "top_left_aligned",
+  });
+  assert(conv.ok === true, `verifyWebGPUConventions failed: ${JSON.stringify(conv)}`);
+
+  // Execute CPU reference oracle + parsed WGSL & GLSL matrix evaluators on identical inputs
+  const texFn = (u, v) => [0.2 + 0.6 * u, 0.3 + 0.5 * v, 0.7 - 0.3 * u, 1.0];
+  const testInputs = {
+    uniforms: { u_pos4: [1.3, -0.8, 2.1, 1.0], u_light_dir: [0.4, 0.85, 0.35] },
+    stageInputs: { v_uv: [0.35, 0.65] },
+    textures: { u_albedo_tex: texFn },
+  };
+  const cpuRes = evaluateNodeGraphCpu(graph, testInputs);
+  assert(cpuRes.ok === true, "evaluateNodeGraphCpu failed");
+
+  const evalLoweredBackend = (source, backend) => {
+    const mat = extractEmittedMat4(source, backend);
+    const t4 = mulMat4Vec4(mat, testInputs.uniforms.u_pos4);
+    const nrmV = normalize3(t4.slice(0, 3));
+    const lV = normalize3(testInputs.uniforms.u_light_dir);
+    const ndlV = clamp01(dot3(nrmV, lV));
+    const sample = texFn(testInputs.stageInputs.v_uv[0], testInputs.stageInputs.v_uv[1]);
+    const gain = 0.15 + (1.0 - 0.15) * ndlV;
+    return {
+      transformed: t4,
+      litColor: [sample[0] * gain, sample[1] * gain, sample[2] * gain, 1.0],
+    };
+  };
+
+  const wgslOut = evalLoweredBackend(lowered.wgsl, "wgsl");
+  const glslOut = evalLoweredBackend(lowered.glsl, "glsl");
+
+  assert(compareBackendOutputs(cpuRes.outputs, wgslOut, 1e-4).ok, "WGSL diverged from CPU oracle");
+  assert(compareBackendOutputs(cpuRes.outputs, glslOut, 1e-4).ok, "GLSL diverged from CPU oracle");
+  assert(compareBackendOutputs(wgslOut, glslOut, 1e-4).ok, "WGSL and GLSL outputs diverged");
+
+  // Negative control: transpose asymmetric matrix in ONLY the GLSL backend emitter
+  const glslMatT = transposeMat4(extractEmittedMat4(lowered.glsl, "glsl"));
+  const fmt = (n) => (Number.isInteger(n) ? `${n}.0` : String(n));
+  const mutatedGlslMatLiteral =
+    `mat4(vec4(${glslMatT.slice(0, 4).map(fmt).join(", ")}), ` +
+    `vec4(${glslMatT.slice(4, 8).map(fmt).join(", ")}), ` +
+    `vec4(${glslMatT.slice(8, 12).map(fmt).join(", ")}), ` +
+    `vec4(${glslMatT.slice(12, 16).map(fmt).join(", ")}))`;
+  const mutatedGlsl = lowered.glsl.replace(
+    /mat4\s*\(\s*vec4\([^)]+\)\s*,\s*vec4\([^)]+\)\s*,\s*vec4\([^)]+\)\s*,\s*vec4\([^)]+\)\s*\)/,
+    mutatedGlslMatLiteral,
+  );
+  assert(mutatedGlsl !== lowered.glsl, "Failed to inject transposed-matrix mutant into GLSL");
+  const glslMutantOut = evalLoweredBackend(mutatedGlsl, "glsl");
+  const parityCheck = compareBackendOutputs(wgslOut, glslMutantOut, 1e-4);
+  assert(
+    parityCheck.ok === false && parityCheck.maxAbsError > 0.5,
+    `Transposed-matrix mutant was not caught (maxAbsError=${parityCheck.maxAbsError})`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-040: Typed material and post slot hooks
+// ---------------------------------------------------------------------------
+async function testSWB6_040() {
+  // Positive: valid typed hooks on all 5 declared slots within 16-unit fragment budget & linear working space
+  const g = new ShaderNodeGraph("all_five_slots", { baseFragmentTextureUnits: 12 });
+  const vPos = g.stageInput("a_position", "vec3", "vertex");
+  const posHook = g.add(vPos, g.constVec3(0.0, 0.15, 0.0, { stage: "vertex" }), "vec3", { stage: "vertex" });
+  const uv = g.stageInput("v_uv", "vec2", "fragment");
+  const tBase = g.texture2d("u_hook_albedo", 12);
+  const tRough = g.texture2d("u_hook_rough", 13);
+  const tNorm = g.texture2d("u_hook_norm", 14);
+  const tPost = g.texture2d("u_hook_lut", 15);
+
+  const baseColorHook = g.sample2d(tBase, uv);
+  const roughSample = g.sample2d(tRough, uv);
+  const roughnessHook = g.clamp(g.swizzle(roughSample, "y"), g.constFloat(0.04), g.constFloat(1.0));
+  const normSample = g.sample2d(tNorm, uv);
+  const normalHook = g.normalize(g.sub(g.mul(g.swizzle(normSample, "xyz"), g.constFloat(2.0)), g.constFloat(1.0)));
+  // linearToSrgb IS permitted inside passOutput post hook (after tone mapping)
+  const postSample = g.sample2d(tPost, uv);
+  const passOutputHook = g.linearToSrgb(postSample);
+
+  g.bindHook("position", posHook)
+    .bindHook("baseColor", baseColorHook)
+    .bindHook("roughness", roughnessHook)
+    .bindHook("normal", normalHook)
+    .bindHook("passOutput", passOutputHook);
+
+  const valRes = validateNodeGraph(g);
+  assert(valRes.ok === true, `Valid 5-slot graph rejected: ${JSON.stringify(valRes.errors)}`);
+  assert(valRes.textureUnitUsage.fragment === 16, `Expected 16 fragment units, got ${valRes.textureUnitUsage.fragment}`);
+
+  const lowRes = lowerNodeGraphDual(g);
+  assert(lowRes.ok === true && lowRes.wgsl && lowRes.glsl, "Failed to lower 5-slot graph");
+  assert(
+    /jenevelle_hook_position/.test(lowRes.wgsl) &&
+      /jenevelle_hook_baseColor/.test(lowRes.wgsl) &&
+      /jenevelle_hook_roughness/.test(lowRes.wgsl) &&
+      /jenevelle_hook_normal/.test(lowRes.wgsl) &&
+      /jenevelle_hook_passOutput/.test(lowRes.wgsl),
+    "WGSL missing spliced slot hooks",
+  );
+  assert(
+    /jenevelle_hook_position/.test(lowRes.glsl) &&
+      /jenevelle_hook_baseColor/.test(lowRes.glsl) &&
+      /jenevelle_hook_roughness/.test(lowRes.glsl) &&
+      /jenevelle_hook_normal/.test(lowRes.glsl) &&
+      /jenevelle_hook_passOutput/.test(lowRes.glsl),
+    "GLSL missing spliced slot hooks",
+  );
+
+  // Cross-check 16-unit budget with MoonBit validateMultiStageUnits
+  const mbUnitsOk = validateMultiStageUnits({
+    fragUnits: 16,
+    vertUnits: 2,
+    maxFrag: 16,
+    maxVert: 8,
+    maxCombined: 24,
+    hasAo: true,
+    hasTransmissionCopy: false,
+  });
+  assert(mbUnitsOk.ok === true, `MoonBit validateMultiStageUnits rejected legal 16-unit budget: ${JSON.stringify(mbUnitsOk)}`);
+
+  // Runtime attachMaterialSlotHook check on all 5 slots
+  const rt = await JenevelleRuntime.createAsync({ preferWebGPU: false });
+  try {
+    for (const [slot, stage, type] of [
+      ["position", "vertex", "vec3"],
+      ["baseColor", "fragment", "vec4"],
+      ["roughness", "fragment", "float"],
+      ["normal", "fragment", "vec3"],
+      ["passOutput", "fragment", "vec4"],
+    ]) {
+      const att = rt.attachMaterialSlotHook({ slot, stage, type, code: `/* ${slot} linear hook */` });
+      assert(att.ok === true && att.slot === slot && att.stage === stage, `attachMaterialSlotHook failed for ${slot}`);
+    }
+
+    // Calibration surface evaluation with distinct diffuse and roughness responses
+    const calInputs = {
+      stageInputs: { a_position: [1.0, 2.0, 3.0], v_uv: [0.5, 0.5] },
+      textures: {
+        u_hook_albedo: () => [0.78, 0.24, 0.12, 1.0],
+        u_hook_rough: () => [0.0, 0.22, 0.0, 1.0],
+        u_hook_norm: () => [0.5, 0.5, 1.0, 1.0],
+        u_hook_lut: () => [0.5, 0.25, 0.1, 1.0],
+      },
+    };
+    const calRef = evaluateNodeGraphCpu(g, calInputs);
+    assert(calRef.ok === true, "Calibration CPU evaluation failed");
+    assert(
+      compareBackendOutputs(calRef.hooks.baseColor, [0.78, 0.24, 0.12, 1.0], 1e-5).ok &&
+        Math.abs(calRef.hooks.roughness - 0.22) < 1e-5,
+      "Calibration diffuse/roughness responses do not match reference",
+    );
+
+    // Negative control 1: over-budget hook (>16 fragment texture units) rejected before GPU compilation
+    const overBudget = new ShaderNodeGraph("over_budget_hook", { baseFragmentTextureUnits: 14 });
+    const oUv = overBudget.stageInput("v_uv", "vec2", "fragment");
+    const s0 = overBudget.sample2d(overBudget.texture2d("t0", 13), oUv);
+    const s1 = overBudget.sample2d(overBudget.texture2d("t1", 14), oUv);
+    const s2 = overBudget.sample2d(overBudget.texture2d("t2", 15), oUv);
+    overBudget.bindHook("baseColor", overBudget.add(overBudget.add(s0, s1), s2));
+    const overRes = lowerNodeGraphDual(overBudget);
+    assert(
+      overRes.ok === false &&
+        overRes.wgsl === null &&
+        overRes.errors.some((e) => e.code === "TEXTURE_UNIT_BUDGET_EXCEEDED"),
+      `Over-budget hook was not rejected: ${JSON.stringify(overRes)}`,
+    );
+    const mbUnitsOver = validateMultiStageUnits({
+      fragUnits: 17,
+      vertUnits: 2,
+      maxFrag: 16,
+      maxVert: 8,
+      maxCombined: 24,
+      hasAo: true,
+      hasTransmissionCopy: false,
+    });
+    assert(mbUnitsOver.ok === false, "MoonBit validateMultiStageUnits failed to reject 17 fragment units");
+
+    // Negative control 2: early sRGB encoding inside material hook rejected before GPU compilation
+    const earlySrgb = new ShaderNodeGraph("early_srgb_hook");
+    const eCol = earlySrgb.constVec4(0.5, 0.3, 0.2, 1.0);
+    earlySrgb.bindHook("baseColor", earlySrgb.linearToSrgb(eCol));
+    const srgbLower = lowerNodeGraphDual(earlySrgb);
+    assert(
+      srgbLower.ok === false &&
+        srgbLower.wgsl === null &&
+        srgbLower.errors.some((e) => e.code === "EARLY_SRGB_ENCODING"),
+      `Early sRGB hook was not rejected: ${JSON.stringify(srgbLower)}`,
+    );
+    const rtSrgbRefuse = rt.attachMaterialSlotHook({
+      slot: "baseColor",
+      stage: "fragment",
+      type: "vec4",
+      srgbEncode: true,
+      code: "linearToSrgb(c)",
+    });
+    assert(
+      rtSrgbRefuse.ok === false && rtSrgbRefuse.code === "ILLEGAL_SRGB_IN_LINEAR_SLOT",
+      `Runtime failed to refuse early sRGB in baseColor hook: ${JSON.stringify(rtSrgbRefuse)}`,
+    );
+
+    // Negative control 3: miswired roughness-to-baseColor mutant fails calibration surface comparison
+    const miswired = new ShaderNodeGraph("roughness_wired_to_color", { baseFragmentTextureUnits: 12 });
+    const mUv = miswired.stageInput("v_uv", "vec2", "fragment");
+    const mRoughTex = miswired.texture2d("u_hook_rough", 13);
+    const mRough = miswired.clamp(miswired.swizzle(miswired.sample2d(mRoughTex, mUv), "y"), miswired.constFloat(0.04), miswired.constFloat(1.0));
+    const mWrongColor = miswired.vec4(mRough, mRough, mRough, miswired.constFloat(1.0));
+    miswired.bindHook("baseColor", mWrongColor).bindHook("roughness", mRough);
+    const miswiredEval = evaluateNodeGraphCpu(miswired, calInputs);
+    assert(miswiredEval.ok === true, "Miswired graph unexpectedly failed CPU eval");
+    const calDiff = compareBackendOutputs(calRef.hooks.baseColor, miswiredEval.hooks.baseColor, 1e-3);
+    assert(
+      calDiff.ok === false && calDiff.maxAbsError > 0.5,
+      `Roughness-to-baseColor mutant was not caught by calibration comparison (err=${calDiff.maxAbsError})`,
+    );
+  } finally {
+    rt.dispose();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-041: Shader functions, conditional branches, and bounded loops
+// ---------------------------------------------------------------------------
+async function testSWB6_041() {
+  const buildControlFlowGraph = ({ flipBranch = false, iterations = 5 } = {}) => {
+    const g = new ShaderNodeGraph("ctrl_flow_graph");
+    // Helper function 1: non-linear shaping function called directly
+    g.defineFunction(
+      {
+        name: "shape_bias",
+        params: [
+          { name: "v", type: "float" },
+          { name: "scale", type: "float" },
+        ],
+        returnType: "float",
+      },
+      (b, p) => b.add(b.mul(p.v, p.scale), b.constFloat(0.125)),
+    );
+    // Helper function 2: loop step accumulating strictly non-zero per-iteration contribution
+    g.defineFunction(
+      {
+        name: "loop_step",
+        params: [
+          { name: "acc", type: "float" },
+          { name: "idx", type: "int" },
+          { name: "gain", type: "float" },
+        ],
+        returnType: "float",
+      },
+      (b, p) => b.add(b.mul(p.acc, b.constFloat(0.9)), p.gain),
+    );
+
+    const x = g.uniformInput("u_x", "float");
+    const thresh = g.constFloat(0.5);
+    const cond = flipBranch ? g.le(x, thresh) : g.gt(x, thresh);
+    const highBranch = g.callFunction("shape_bias", [x, g.constFloat(2.0)], "float");
+    const lowBranch = g.callFunction("shape_bias", [x, g.constFloat(0.5)], "float");
+    const chosen = g.ifElse(cond, highBranch, lowBranch);
+    const looped = g.forLoop({
+      init: chosen,
+      stepFn: "loop_step",
+      iterations,
+      extraArg: g.constFloat(0.35),
+    });
+    g.addOutput("result", looped, "fragment");
+    return g;
+  };
+
+  const refGraph = buildControlFlowGraph({ flipBranch: false, iterations: 5 });
+  const lowered = lowerNodeGraphDual(refGraph);
+  assert(lowered.ok === true, `Control flow dual lowering failed: ${JSON.stringify(lowered.errors)}`);
+  assert(
+    /fn fn_shape_bias/.test(lowered.wgsl) &&
+      /fn fn_loop_step/.test(lowered.wgsl) &&
+      /if\s*\(/.test(lowered.wgsl) &&
+      /<\s*5i/.test(lowered.wgsl),
+    "WGSL missing lowered helper function, branch, or bounded loop (iterations=5)",
+  );
+  assert(
+    /float fn_shape_bias/.test(lowered.glsl) &&
+      /float fn_loop_step/.test(lowered.glsl) &&
+      /if\s*\(/.test(lowered.glsl) &&
+      /<\s*5\b/.test(lowered.glsl),
+    "GLSL missing lowered helper function, branch, or bounded loop (iterations=5)",
+  );
+
+  // Extract loop bound directly from emitted WGSL & GLSL and evaluate both branch arms
+  const evalLoweredCtrl = (wgslOrGlsl, backend, xVal) => {
+    const loopMatch =
+      backend === "wgsl"
+        ? wgslOrGlsl.match(/for\s*\([^;]+;\s*[^<]+<\s*(\d+)i;/)
+        : wgslOrGlsl.match(/for\s*\([^;]+;\s*[^<]+<\s*(\d+)\s*;/);
+    assert(loopMatch, `Missing loop bound in ${backend}`);
+    const iters = Number.parseInt(loopMatch[1], 10);
+    const usesLe = /\([^)]*<=\s*[^)]*\)/.test(wgslOrGlsl);
+    const cond = usesLe ? xVal <= 0.5 : xVal > 0.5;
+    let acc = cond ? xVal * 2.0 + 0.125 : xVal * 0.5 + 0.125;
+    for (let i = 0; i < iters; i += 1) {
+      acc = acc * 0.9 + 0.35;
+    }
+    return acc;
+  };
+
+  // Positive: test both branch arms (x=0.8 > 0.5 and x=0.2 <= 0.5)
+  const sampleXs = [0.2, 0.8];
+  const refOutputs = {};
+  for (const xVal of sampleXs) {
+    const cpu = evaluateNodeGraphCpu(refGraph, { uniforms: { u_x: xVal } });
+    assert(cpu.ok === true, "CPU eval failed");
+    const wgslVal = evalLoweredCtrl(lowered.wgsl, "wgsl", xVal);
+    const glslVal = evalLoweredCtrl(lowered.glsl, "glsl", xVal);
+    assert(compareBackendOutputs(cpu.outputs.result, wgslVal, 1e-5).ok, `WGSL mismatch at x=${xVal}`);
+    assert(compareBackendOutputs(cpu.outputs.result, glslVal, 1e-5).ok, `GLSL mismatch at x=${xVal}`);
+    refOutputs[String(xVal)] = cpu.outputs.result;
+  }
+
+  // Negative control 1: flipped conditional predicate (untaken-branch fixture)
+  const flippedGraph = buildControlFlowGraph({ flipBranch: true, iterations: 5 });
+  const flippedLow = lowerNodeGraphDual(flippedGraph);
+  assert(flippedLow.ok === true, "Flipped-branch control failed to lower");
+  for (const xVal of sampleXs) {
+    const wgslFlip = evalLoweredCtrl(flippedLow.wgsl, "wgsl", xVal);
+    const glslFlip = evalLoweredCtrl(flippedLow.glsl, "glsl", xVal);
+    assert(
+      compareBackendOutputs(refOutputs[String(xVal)], wgslFlip, 1e-4).ok === false &&
+        compareBackendOutputs(refOutputs[String(xVal)], glslFlip, 1e-4).ok === false,
+      `Untaken-branch mutant not caught at x=${xVal}`,
+    );
+  }
+
+  // Negative control 2: truncated bounded loop dropping final iteration (4 vs 5)
+  const truncGraph = buildControlFlowGraph({ flipBranch: false, iterations: 4 });
+  const truncLow = lowerNodeGraphDual(truncGraph);
+  assert(truncLow.ok === true, "Truncated-loop control failed to lower");
+  for (const xVal of sampleXs) {
+    const wgslTrunc = evalLoweredCtrl(truncLow.wgsl, "wgsl", xVal);
+    const glslTrunc = evalLoweredCtrl(truncLow.glsl, "glsl", xVal);
+    assert(
+      compareBackendOutputs(refOutputs[String(xVal)], wgslTrunc, 1e-4).ok === false &&
+        compareBackendOutputs(refOutputs[String(xVal)], glslTrunc, 1e-4).ok === false,
+      `Truncated-loop mutant not caught at x=${xVal}`,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-042: Structural pipeline variant cache identity
+// ---------------------------------------------------------------------------
+async function testSWB6_042() {
+  const cache = new PipelineVariantCache({ activeGeneration: 1, maxEntries: 32 });
+  let nextPipeId = 1;
+  const makePipe = (desc) => ({ id: nextPipeId++, desc });
+
+  const baseDesc = {
+    irDigest: "11".repeat(32),
+    bindingLayoutDigest: "22".repeat(32),
+    attachmentFormats: ["rgba16float", "depth32float"],
+    sampleCount: 4,
+    specialization: { alphaMode: 0, skinned: false },
+    deviceGeneration: 1,
+  };
+
+  // Positive: initial miss then hit on identical full descriptor
+  const r0 = cache.getOrCreate(baseDesc, makePipe);
+  assert(r0.hit === false, "First lookup must miss");
+  const r1 = cache.getOrCreate({ ...baseDesc, attachmentFormats: ["rgba16float", "depth32float"] }, makePipe);
+  assert(r1.hit === true && r1.pipeline === r0.pipeline, "Identical descriptor must hit cached pipeline");
+
+  // Varying each structural axis forces a miss & distinct pipeline
+  const variations = [
+    { ...baseDesc, irDigest: "33".repeat(32) },
+    { ...baseDesc, bindingLayoutDigest: "44".repeat(32) },
+    { ...baseDesc, attachmentFormats: ["bgra8unorm", "depth32float"] },
+    { ...baseDesc, sampleCount: 1 },
+    { ...baseDesc, specialization: { alphaMode: 1, skinned: false } },
+  ];
+  for (const variant of variations) {
+    const rv = cache.getOrCreate(variant, makePipe);
+    assert(rv.hit === false && rv.pipeline !== r0.pipeline, "Structural variation must miss cache");
+  }
+
+  // Device-loss generation increment evicts stale gen-1 entries and forces recompilation
+  const evicted = cache.setDeviceGeneration(2);
+  assert(evicted === 6, `Expected 6 evicted entries on generation bump, got ${evicted}`);
+  assert(cache.get(baseDesc) === null, "Stale generation-1 lookup must miss");
+  const staleSet = cache.set(baseDesc, makePipe(baseDesc));
+  assert(staleSet.ok === false && staleSet.code === "STALE_GENERATION", "Stale generation set must be refused");
+  const gen2 = cache.getOrCreate({ ...baseDesc, deviceGeneration: 2 }, makePipe);
+  assert(gen2.hit === false && gen2.pipeline !== r0.pipeline, "Generation-2 descriptor must recompile fresh");
+  assert(cache.getStats().staleGenerationMisses >= 1, "Expected staleGenerationMisses >= 1");
+
+  // Negative control: forced colliding short hash keys on two unequal descriptors
+  const collidingCache = new PipelineVariantCache({
+    activeGeneration: 1,
+    shortHashFn: () => "deadbeef",
+  });
+  const descA = { ...baseDesc, irDigest: "aa".repeat(32), sampleCount: 1 };
+  const descB = { ...baseDesc, irDigest: "bb".repeat(32), sampleCount: 4 };
+  assert(
+    collidingCache.computeShortHash(descA) === collidingCache.computeShortHash(descB),
+    "Test setup requires identical forced short hash",
+  );
+  const pA = { id: "pipeline_A" };
+  const pB = { id: "pipeline_B" };
+  collidingCache.set(descA, pA);
+
+  // Requesting unequal descB under colliding short hash MUST NOT return pA
+  assert(collidingCache.get(descB) === null, "Cache returned colliding entry for unequal descriptor!");
+  const statsAfterCollision = collidingCache.getStats();
+  assert(
+    statsAfterCollision.shortHashCollisionRejections >= 1,
+    "Cache did not record shortHashCollisionRejections",
+  );
+  const resB = collidingCache.getOrCreate(descB, () => pB);
+  assert(resB.hit === false && resB.pipeline === pB && resB.pipeline !== pA, "Failed to allocate distinct entry for descB");
+  assert(collidingCache.get(descA)?.pipeline === pA, "descA entry corrupted after descB insert");
+  assert(collidingCache.get(descB)?.pipeline === pB, "descB entry not retrievable after insert");
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-043: Non-blocking parallel shader compilation
+// ---------------------------------------------------------------------------
+async function testSWB6_043() {
+  // Positive 1: WebGL2 KHR_parallel_shader_compile warm-up via instrumented proxy
+  const rawGl = createVirtualWebGL2Context({ supportsParallelCompile: true, framesToLink: 2 });
+  const { gl: proxyGl, telemetry } = createInstrumentedWebGL2CompilerProxy(rawGl);
+  const glCompiler = new AsyncShaderCompiler({
+    backend: "webgl2",
+    gl: proxyGl,
+    frameBudgetMs: 12.0,
+    maxSubmitsPerFrame: 4,
+    scheduleFrame: (cb) => setTimeout(cb, 0),
+  });
+
+  const glVariants = Array.from({ length: 10 }, (_, i) => ({
+    id: `mat_variant_${i}`,
+    vertexSource: `#version 300 es\nvoid main(){gl_Position=vec4(${i}.0);}`,
+    fragmentSource: `#version 300 es\nprecision highp float;out vec4 o;void main(){o=vec4(0.${i},0.5,0.2,1.0);}`,
+  }));
+  const glRes = await glCompiler.warmupVariants(glVariants);
+  assert(glRes.ok === true && glRes.results.length === 10 && glRes.results.every((r) => r.ok), "WebGL2 async warmup failed");
+  const glAudit = glCompiler.auditWarmupMetrics({ frameBudgetMs: 12.0 });
+  assert(glAudit.ok === true, `WebGL2 warmup audit failed: ${JSON.stringify(glAudit)}`);
+  assert(
+    telemetry.syncLinkPollCount === 0 &&
+      telemetry.syncCompilePollCount === 0 &&
+      telemetry.violations.length === 0 &&
+      telemetry.completionStatusPolls > 0,
+    `Unexpected sync polls during WebGL2 warmup: ${JSON.stringify(telemetry)}`,
+  );
+
+  // Positive 2: WebGPU async pipeline creation warm-up
+  const { createDevice } = createVirtualWebGPUDevice();
+  const gpuDevice = createDevice();
+  const gpuCompiler = new AsyncShaderCompiler({
+    backend: "webgpu",
+    device: gpuDevice,
+    frameBudgetMs: 12.0,
+    maxSubmitsPerFrame: 4,
+    scheduleFrame: (cb) => setTimeout(cb, 0),
+  });
+  const gpuVariants = Array.from({ length: 6 }, (_, i) => ({
+    id: `gpu_variant_${i}`,
+    descriptor: { label: `pipe_${i}`, layout: "auto" },
+  }));
+  const gpuRes = await gpuCompiler.warmupVariants(gpuVariants);
+  assert(gpuRes.ok === true && gpuRes.results.length === 6, "WebGPU async warmup failed");
+  assert(gpuCompiler.auditWarmupMetrics({ frameBudgetMs: 12.0 }).ok === true, "WebGPU warmup audit failed");
+
+  // Negative control: fault control inserting synchronous COMPILE_STATUS / LINK_STATUS poll immediately
+  const rawGlMut = createVirtualWebGL2Context({ supportsParallelCompile: true, framesToLink: 3 });
+  const { gl: proxyGlMut, telemetry: mutTel } = createInstrumentedWebGL2CompilerProxy(rawGlMut);
+  const mutCompiler = new AsyncShaderCompiler({
+    backend: "webgl2",
+    gl: proxyGlMut,
+    frameBudgetMs: 12.0,
+    scheduleFrame: (cb) => setTimeout(cb, 0),
+  });
+  const vs = proxyGlMut.createShader(proxyGlMut.VERTEX_SHADER);
+  proxyGlMut.shaderSource(vs, "#version 300 es\nvoid main(){}");
+  proxyGlMut.compileShader(vs);
+  // Synchronous stall fault right after compileShader
+  proxyGlMut.getShaderParameter(vs, proxyGlMut.COMPILE_STATUS);
+
+  const fs = proxyGlMut.createShader(proxyGlMut.FRAGMENT_SHADER);
+  proxyGlMut.shaderSource(fs, "#version 300 es\nvoid main(){}");
+  proxyGlMut.compileShader(fs);
+  const prog = proxyGlMut.createProgram();
+  proxyGlMut.attachShader(prog, vs);
+  proxyGlMut.attachShader(prog, fs);
+  proxyGlMut.linkProgram(prog);
+  // Synchronous stall fault right after linkProgram before COMPLETION_STATUS_KHR is true
+  proxyGlMut.getProgramParameter(prog, proxyGlMut.LINK_STATUS);
+
+  const mutAudit = mutCompiler.auditWarmupMetrics({ frameBudgetMs: 12.0 });
+  assert(
+    mutTel.syncCompilePollCount >= 1 &&
+      mutTel.syncLinkPollCount >= 1 &&
+      mutTel.violations.some((v) => v.code === "SYNC_STATUS_POLL_VIOLATION") &&
+      mutAudit.ok === false &&
+      mutAudit.failures.some((f) => f.code === "SYNC_STATUS_POLL_VIOLATION"),
+    `Synchronous status poll mutant was not detected: ${JSON.stringify({ mutTel, mutAudit })}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-044: WebGPU compute dispatch and workgroup synchronization
+// ---------------------------------------------------------------------------
+async function testSWB6_044() {
+  const { createDevice } = createVirtualWebGPUDevice();
+  const device = createDevice();
+  const executor = new WebGPUComputeExecutor({ device });
+
+  // Nonmultiple extent: 137 elements with workgroupSize 64 => 3 workgroups (192 threads, 55 trailing!)
+  const count = 137;
+  const inputData = new Uint32Array(count);
+  let expectedSum = 0;
+  for (let i = 0; i < count; i += 1) {
+    inputData[i] = ((i * 7 + 3) % 97) >>> 0;
+    expectedSum = (expectedSum + inputData[i]) >>> 0;
+  }
+
+  // Positive: canonical kernel with bounds guard + workgroup shared memory + barriers + atomicAdd
+  const validWgsl = createCanonicalReductionKernelWGSL({ workgroupSize: 64 });
+  const syncOk = validateComputeSynchronization(validWgsl);
+  assert(
+    syncOk.ok === true &&
+      syncOk.hasBoundsGuard === true &&
+      syncOk.usesWorkgroupMemory === true &&
+      syncOk.hasWorkgroupBarrier === true &&
+      syncOk.barrierCount >= 2 &&
+      syncOk.usesAtomics === true,
+    `Canonical compute kernel failed sync validation: ${JSON.stringify(syncOk)}`,
+  );
+
+  const posRes = await executor.dispatch({
+    wgsl: validWgsl,
+    workgroupSize: 64,
+    elementCount: count,
+    inputData,
+    canarySentinel: 0xdeadbeef,
+    canaryCount: 8,
+  });
+  assert(
+    posRes.ok === true &&
+      posRes.dispatchDims.nonMultiple === true &&
+      posRes.canaryGuardIntact === true &&
+      posRes.atomicTotal === expectedSum,
+    `Canonical nonmultiple compute dispatch failed: ${JSON.stringify(posRes)}`,
+  );
+  for (let i = 0; i < count; i += 1) {
+    const exp = ((inputData[i] * 2) + 1) >>> 0;
+    assert(posRes.output[i] === exp, `Compute output mismatch at ${i}: ${posRes.output[i]} !== ${exp}`);
+  }
+
+  // Negative control 1: nonmultiple dispatch with bounds check removed -> overwrites canary guard bytes
+  const noBoundsWgsl = createCanonicalReductionKernelWGSL({ workgroupSize: 64, omitBoundsGuard: true });
+  const noBoundsStatic = validateComputeSynchronization(noBoundsWgsl);
+  assert(
+    noBoundsStatic.ok === false && noBoundsStatic.errors.some((e) => e.code === "MISSING_BOUNDS_GUARD"),
+    "Static validator missed omitted bounds guard",
+  );
+  const noBoundsRefused = await executor.dispatch({
+    wgsl: noBoundsWgsl,
+    workgroupSize: 64,
+    elementCount: count,
+    inputData,
+    canarySentinel: 0xdeadbeef,
+    canaryCount: 8,
+  });
+  assert(noBoundsRefused.ok === false && noBoundsRefused.code === "MISSING_BOUNDS_GUARD", "Executor failed to refuse omitted bounds guard");
+  // Also bypass static gate to prove runtime canary guard check catches trailing-thread OOB writes!
+  const noBoundsRuntime = await executor.dispatch({
+    wgsl: noBoundsWgsl,
+    workgroupSize: 64,
+    elementCount: count,
+    inputData,
+    canarySentinel: 0xdeadbeef,
+    canaryCount: 8,
+    skipStaticValidation: true,
+  });
+  assert(
+    noBoundsRuntime.ok === false &&
+      noBoundsRuntime.code === "CANARY_GUARD_CORRUPTED" &&
+      noBoundsRuntime.corruptedGuardIndices.length > 0,
+    `Canary guard failed to detect OOB trailing-thread write: ${JSON.stringify(noBoundsRuntime)}`,
+  );
+
+  // Negative control 2: dropped workgroup barrier in reduction kernel
+  const noBarrierWgsl = createCanonicalReductionKernelWGSL({ workgroupSize: 64, omitBarrier: true });
+  const noBarrierStatic = validateComputeSynchronization(noBarrierWgsl);
+  assert(
+    noBarrierStatic.ok === false && noBarrierStatic.errors.some((e) => e.code === "MISSING_WORKGROUP_BARRIER"),
+    "Static validator missed dropped workgroup barrier",
+  );
+  const noBarrierRefused = await executor.dispatch({
+    wgsl: noBarrierWgsl,
+    workgroupSize: 64,
+    elementCount: count,
+    inputData,
+    canarySentinel: 0xdeadbeef,
+    canaryCount: 8,
+  });
+  assert(
+    noBarrierRefused.ok === false && noBarrierRefused.code === "MISSING_WORKGROUP_BARRIER",
+    "Executor failed to refuse dropped workgroup barrier",
+  );
+  // Also bypass static gate to prove reduction oracle catches missing-barrier corruption!
+  const noBarrierRuntime = await executor.dispatch({
+    wgsl: noBarrierWgsl,
+    workgroupSize: 64,
+    elementCount: count,
+    inputData,
+    canarySentinel: 0xdeadbeef,
+    canaryCount: 8,
+    skipStaticValidation: true,
+  });
+  assert(
+    noBarrierRuntime.ok === false &&
+      noBarrierRuntime.code === "WORKGROUP_REDUCTION_RACE_MISMATCH" &&
+      noBarrierRuntime.atomicTotal !== expectedSum,
+    `Reduction oracle failed to detect dropped-barrier race: ${JSON.stringify(noBarrierRuntime)}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SWB6-045: Portable WebGL2 ping-pong compute subset
+// ---------------------------------------------------------------------------
+async function testSWB6_045() {
+  const width = 8;
+  const height = 8;
+  const iterations = 3;
+  const wCenter = 0.5;
+  const wNeighbor = 0.125;
+  const initialData = new Float32Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      initialData[y * width + x] = x === 3 && y === 4 ? 16.0 : (x + y * 2) * 0.1;
+    }
+  }
+
+  // Independent CPU 5-point clamped stencil reference oracle
+  let refSrc = initialData.slice();
+  let refDst = new Float32Array(width * height);
+  for (let step = 0; step < iterations; step += 1) {
+    for (let y = 0; y < height; y += 1) {
+      const yU = Math.max(0, y - 1);
+      const yD = Math.min(height - 1, y + 1);
+      for (let x = 0; x < width; x += 1) {
+        const xL = Math.max(0, x - 1);
+        const xR = Math.min(width - 1, x + 1);
+        refDst[y * width + x] =
+          refSrc[y * width + x] * wCenter +
+          (refSrc[y * width + xL] + refSrc[y * width + xR] + refSrc[yU * width + x] + refSrc[yD * width + x]) *
+            wNeighbor;
+      }
+    }
+    const tmp = refSrc;
+    refSrc = refDst;
+    refDst = tmp;
+  }
+
+  const stencilReq = {
+    operation: "ping_pong_stencil_2d",
+    width,
+    height,
+    iterations,
+    centerWeight: wCenter,
+    neighborWeight: wNeighbor,
+    initialData,
+  };
+  const atomicReq = {
+    operation: "storage_atomic_histogram",
+    requiresAtomics: true,
+    requiresStorageBuffer: true,
+    width,
+    height,
+    initialData,
+  };
+
+  function runPortabilityHarness(dispatcher) {
+    const stencilRes = dispatcher.dispatch(stencilReq);
+    if (!stencilRes || stencilRes.ok !== true || stencilRes.dispatched !== true) {
+      return { ok: false, reason: "stencil_failed" };
+    }
+    const cmp = compareBackendOutputs(Array.from(refSrc), Array.from(stencilRes.readback), 1e-5);
+    if (!cmp.ok) {
+      return { ok: false, reason: "stencil_readback_mismatch", cmp };
+    }
+    const atomicRes = dispatcher.dispatch(atomicReq);
+    if (
+      !atomicRes ||
+      atomicRes.ok !== false ||
+      atomicRes.code !== "UNSUPPORTED_COMPUTE_OPERATION" ||
+      atomicRes.dispatched !== false ||
+      !Array.isArray(atomicRes.unsupportedFeatures) ||
+      !atomicRes.unsupportedFeatures.includes("storage_atomics")
+    ) {
+      return { ok: false, reason: "missing_typed_unsupported_refusal", atomicRes };
+    }
+    return { ok: true, stencilRes, atomicRes };
+  }
+
+  // Positive: real WebGL2ComputeSubset executes ping-pong stencil and refuses storage atomics
+  const gl = createVirtualWebGL2Context();
+  const subset = new WebGL2ComputeSubset(gl);
+  const posHarness = runPortabilityHarness(subset);
+  assert(posHarness.ok === true, `WebGL2ComputeSubset portability harness failed: ${JSON.stringify(posHarness)}`);
+  assert(subset.liveObjectCount === 0 && gl.__getLiveObjectCounts().total === 0, "WebGL2ComputeSubset leaked GL handles");
+
+  // Negative control: silent no-op mutant suppresses refusal and returns ok: true without modifying storage
+  const silentNoopMutant = {
+    dispatch(req) {
+      if (req.requiresAtomics) {
+        return { ok: true, code: "OK", backend: "webgl2", dispatched: false, readback: req.initialData };
+      }
+      return subset.dispatch(req);
+    },
+  };
+  const mutHarness = runPortabilityHarness(silentNoopMutant);
+  assert(
+    mutHarness.ok === false && mutHarness.reason === "missing_typed_unsupported_refusal",
+    `Silent no-op mutant was not caught by portability harness: ${JSON.stringify(mutHarness)}`,
+  );
+}
+
+const TESTS = {
+  "SWB6-037": testSWB6_037,
+  "SWB6-038": testSWB6_038,
+  "SWB6-039": testSWB6_039,
+  "SWB6-040": testSWB6_040,
+  "SWB6-041": testSWB6_041,
+  "SWB6-042": testSWB6_042,
+  "SWB6-043": testSWB6_043,
+  "SWB6-044": testSWB6_044,
+  "SWB6-045": testSWB6_045,
+};
+
+const req = process.argv[2];
+if (!req || !Object.prototype.hasOwnProperty.call(TESTS, req)) {
+  process.stderr.write(
+    `verdict=failed requirement=${req || "missing"} capability=${CAPABILITY} tier=L0 reason=unknown_requirement\n`,
+  );
+  process.exit(1);
+}
+
+const tier = TIERS[req];
+const tree = getGitTree();
+
+try {
+  await TESTS[req]();
+  process.stdout.write(
+    `verdict=passed requirement=${req} capability=${CAPABILITY} tier=${tier} positive=passed negative_control=passed tree=${tree}\n`,
+  );
+  process.exit(0);
+} catch (err) {
+  const detail = err instanceof Error ? err.message : String(err);
+  process.stderr.write(
+    `verdict=failed requirement=${req} capability=${CAPABILITY} tier=${tier} reason=${JSON.stringify(detail)} tree=${tree}\n`,
+  );
+  process.exit(1);
+}

@@ -1,0 +1,410 @@
+///|
+/// Shared formal contract predicates for all 12 `v6_proofs` pure-Int
+/// production kernels (`SWB6-002`, `SWB6-008`, `SWB6-010`, `SWB6-014`,
+/// `SWB6-019`, `SWB6-021`, `SWB6-034`, `SWB6-038`, `SWB6-042`, `SWB6-046`,
+/// `SWB6-053`, `SWB6-073`).
+/// Positive reachability witnesses and individual one-premise drop controls
+/// live in `v6_witnesses.mbt` and discharge under BOTH the default
+/// mathematical-Int prelude and `prelude_proof_machine_int`.
+
+///|
+predicate dirty_subtree_inputs_valid(
+  total_nodes : Int,
+  dirty_nodes : Int,
+  clean_siblings : Int,
+) {
+  if total_nodes >= 0 &&
+    total_nodes <= 2147483647 &&
+    dirty_nodes >= 0 &&
+    clean_siblings >= 0 &&
+    dirty_nodes <= total_nodes {
+    clean_siblings <= total_nodes - dirty_nodes
+  } else {
+    false
+  }
+}
+
+///|
+predicate dirty_subtree_mul_budget_result_valid(
+  total_nodes : Int,
+  dirty_nodes : Int,
+  clean_siblings : Int,
+  dirty_muls : Int,
+  clean_sibling_muls : Int,
+) {
+  dirty_subtree_inputs_valid(total_nodes, dirty_nodes, clean_siblings) &&
+  dirty_muls == dirty_nodes &&
+  clean_sibling_muls == 0 &&
+  dirty_muls + clean_sibling_muls == dirty_nodes &&
+  dirty_muls + clean_siblings <= total_nodes &&
+  (if clean_siblings > 0 { dirty_muls < total_nodes } else { true })
+}
+
+///|
+predicate rational_tick_inputs_valid(
+  tick_num : Int,
+  tick_den : Int,
+  step : Int,
+) {
+  if tick_num >= 0 &&
+    tick_num <= 2147483647 &&
+    tick_den >= 1 &&
+    tick_den <= 2147483647 &&
+    step >= 0 {
+    step <= 2147483647 - tick_num
+  } else {
+    false
+  }
+}
+
+///|
+predicate rational_tick_advance_result_valid(
+  tick_num : Int,
+  tick_den : Int,
+  step : Int,
+  next_num : Int,
+  next_den : Int,
+) {
+  rational_tick_inputs_valid(tick_num, tick_den, step) &&
+  next_num == tick_num + step &&
+  next_den == tick_den &&
+  next_num >= tick_num &&
+  next_num <= 2147483647 &&
+  next_den >= 1 &&
+  (if step == 0 { next_num == tick_num } else { next_num > tick_num })
+}
+
+///|
+predicate vertex_layout_bounds_valid(
+  stride : Int,
+  offset : Int,
+  elem_bytes : Int,
+  vertex_count : Int,
+  buffer_bytes : Int,
+) {
+  if stride >= 1 &&
+    stride <= 2147483647 &&
+    elem_bytes >= 1 &&
+    elem_bytes <= stride &&
+    offset >= 0 &&
+    vertex_count >= 0 &&
+    vertex_count <= 2147483647 &&
+    buffer_bytes >= 0 &&
+    buffer_bytes <= 2147483647 {
+    if offset <= stride - elem_bytes {
+      if vertex_count == 0 {
+        true
+      } else {
+        if offset + elem_bytes <= buffer_bytes {
+          vertex_count - 1 <= (buffer_bytes - (offset + elem_bytes)) / stride
+        } else {
+          false
+        }
+      }
+    } else {
+      false
+    }
+  } else {
+    false
+  }
+}
+
+///|
+predicate vertex_layout_bounds_result_valid(
+  stride : Int,
+  offset : Int,
+  elem_bytes : Int,
+  vertex_count : Int,
+  buffer_bytes : Int,
+  end_byte : Int,
+) {
+  vertex_layout_bounds_valid(
+    stride, offset, elem_bytes, vertex_count, buffer_bytes,
+  ) &&
+  offset + elem_bytes <= stride &&
+  0 <= end_byte &&
+  end_byte <= buffer_bytes &&
+  (if vertex_count == 0 {
+    end_byte == 0
+  } else {
+    end_byte == (vertex_count - 1) * stride + offset + elem_bytes &&
+    offset + elem_bytes <= end_byte
+  })
+}
+
+///|
+predicate procedural_mesh_budget_valid(
+  segments_u : Int,
+  segments_v : Int,
+  max_verts : Int,
+) {
+  if segments_u >= 1 &&
+    segments_u <= 2147483646 &&
+    segments_v >= 1 &&
+    segments_v <= 2147483646 &&
+    max_verts >= 1 &&
+    max_verts <= 2147483647 {
+    segments_u + 1 <= max_verts / (segments_v + 1)
+  } else {
+    false
+  }
+}
+
+///|
+predicate procedural_mesh_budget_result_valid(
+  segments_u : Int,
+  segments_v : Int,
+  max_verts : Int,
+  vertex_count : Int,
+) {
+  procedural_mesh_budget_valid(segments_u, segments_v, max_verts) &&
+  vertex_count == (segments_u + 1) * (segments_v + 1) &&
+  vertex_count >= 4 &&
+  vertex_count <= max_verts
+}
+
+///|
+predicate material_uv_slot_admitted_spec(
+  required_uv_set : Int,
+  available_uv_sets : Int,
+  ext_supported : Bool,
+) {
+  ext_supported && 0 <= required_uv_set && required_uv_set < available_uv_sets
+}
+
+///|
+predicate texture_unit_budget_valid(
+  frag_units : Int,
+  vert_units : Int,
+  max_frag : Int,
+  max_vert : Int,
+  max_combined : Int,
+) {
+  if frag_units >= 0 &&
+    vert_units >= 0 &&
+    max_frag >= 0 &&
+    max_frag <= 2147483647 &&
+    max_vert >= 0 &&
+    max_vert <= 2147483647 &&
+    max_combined >= 0 &&
+    max_combined <= 2147483647 &&
+    frag_units <= max_frag &&
+    vert_units <= max_vert &&
+    frag_units <= max_combined {
+    vert_units <= max_combined - frag_units
+  } else {
+    false
+  }
+}
+
+///|
+predicate texture_unit_budget_result_valid(
+  frag_units : Int,
+  vert_units : Int,
+  max_frag : Int,
+  max_vert : Int,
+  max_combined : Int,
+  combined_units : Int,
+) {
+  texture_unit_budget_valid(
+    frag_units, vert_units, max_frag, max_vert, max_combined,
+  ) &&
+  combined_units == frag_units + vert_units &&
+  combined_units <= max_combined &&
+  frag_units <= max_frag &&
+  vert_units <= max_vert
+}
+
+///|
+predicate light_ubo_index_valid(light_index : Int) {
+  0 <= light_index && light_index < 64
+}
+
+///|
+predicate light_ubo_record_offset_result_valid(
+  light_index : Int,
+  byte_offset : Int,
+) {
+  light_ubo_index_valid(light_index) &&
+  byte_offset == 32 + light_index * 80 &&
+  32 <= byte_offset &&
+  byte_offset <= 5072 &&
+  byte_offset + 80 <= 5152 &&
+  (byte_offset - 32) % 80 == 0 &&
+  (if light_index == 0 { byte_offset == 32 } else { true }) &&
+  (if light_index == 63 {
+    byte_offset == 5072 && byte_offset + 80 == 5152
+  } else {
+    true
+  })
+}
+
+///|
+predicate shader_stage_valid(stage : Int) {
+  stage == 0 || stage == 1 || stage == 2
+}
+
+///|
+predicate derivative_flag_valid(uses_derivative : Int) {
+  uses_derivative == 0 || uses_derivative == 1
+}
+
+///|
+predicate shader_stage_dependency_valid_spec(
+  producer_stage : Int,
+  consumer_stage : Int,
+  uses_derivative : Int,
+) {
+  if shader_stage_valid(producer_stage) &&
+    shader_stage_valid(consumer_stage) &&
+    derivative_flag_valid(uses_derivative) {
+    if uses_derivative == 1 {
+      producer_stage == 1 && consumer_stage == 1
+    } else {
+      producer_stage == consumer_stage ||
+      (producer_stage == 0 && consumer_stage == 1)
+    }
+  } else {
+    false
+  }
+}
+
+///|
+predicate pipeline_cache_key_match_spec(
+  ir_eq : Bool,
+  layout_eq : Bool,
+  format_eq : Bool,
+  samples_eq : Bool,
+  gen_eq : Bool,
+) {
+  ir_eq && layout_eq && format_eq && samples_eq && gen_eq
+}
+
+///|
+predicate light_selection_inputs_valid(candidate_count : Int) {
+  0 <= candidate_count && candidate_count <= 2147483647
+}
+
+///|
+predicate light_selection_cap_result_valid(
+  candidate_count : Int,
+  selected : Int,
+  overflow : Int,
+) {
+  light_selection_inputs_valid(candidate_count) &&
+  0 <= selected &&
+  selected <= 64 &&
+  0 <= overflow &&
+  selected + overflow == candidate_count &&
+  (if candidate_count <= 64 {
+    selected == candidate_count && overflow == 0
+  } else {
+    selected == 64 && overflow == candidate_count - 64 && overflow >= 1
+  })
+}
+
+///|
+predicate shadow_layer_span_valid(
+  used_layers : Int,
+  requested_layers : Int,
+  budget_layers : Int,
+) {
+  if budget_layers >= 0 &&
+    budget_layers <= 2147483647 &&
+    used_layers >= 0 &&
+    used_layers <= budget_layers &&
+    requested_layers >= 1 {
+    requested_layers <= budget_layers - used_layers
+  } else {
+    false
+  }
+}
+
+///|
+predicate shadow_layer_span_result_valid(
+  used_layers : Int,
+  requested_layers : Int,
+  budget_layers : Int,
+  span_start : Int,
+  span_end : Int,
+) {
+  shadow_layer_span_valid(used_layers, requested_layers, budget_layers) &&
+  span_start == used_layers &&
+  span_end == used_layers + requested_layers &&
+  0 <= span_start &&
+  span_start < span_end &&
+  span_end <= budget_layers &&
+  span_end - span_start == requested_layers
+}
+
+///|
+predicate gltf_stride_valid(byte_stride : Int, elem_bytes : Int) {
+  if byte_stride == 0 {
+    true
+  } else {
+    byte_stride >= elem_bytes && byte_stride <= 2147483647
+  }
+}
+
+///|
+predicate gltf_accessor_bounds_valid(
+  byte_offset : Int,
+  byte_stride : Int,
+  count : Int,
+  elem_bytes : Int,
+  buffer_len : Int,
+) {
+  if byte_offset >= 0 &&
+    byte_stride >= 0 &&
+    count >= 0 &&
+    count <= 2147483647 &&
+    elem_bytes >= 1 &&
+    elem_bytes <= 2147483647 &&
+    buffer_len >= 0 &&
+    buffer_len <= 2147483647 &&
+    byte_offset <= buffer_len &&
+    gltf_stride_valid(byte_stride, elem_bytes) {
+    if count == 0 {
+      true
+    } else {
+      if elem_bytes <= buffer_len - byte_offset {
+        if byte_stride == 0 {
+          count - 1 <= (buffer_len - byte_offset - elem_bytes) / elem_bytes
+        } else {
+          count - 1 <= (buffer_len - byte_offset - elem_bytes) / byte_stride
+        }
+      } else {
+        false
+      }
+    }
+  } else {
+    false
+  }
+}
+
+///|
+predicate gltf_accessor_bounds_result_valid(
+  byte_offset : Int,
+  byte_stride : Int,
+  count : Int,
+  elem_bytes : Int,
+  buffer_len : Int,
+  end_byte : Int,
+) {
+  gltf_accessor_bounds_valid(
+    byte_offset, byte_stride, count, elem_bytes, buffer_len,
+  ) &&
+  byte_offset <= end_byte &&
+  end_byte <= buffer_len &&
+  (if count == 0 {
+    end_byte == byte_offset
+  } else {
+    if byte_stride == 0 {
+      end_byte == byte_offset + (count - 1) * elem_bytes + elem_bytes &&
+      byte_offset + elem_bytes <= end_byte
+    } else {
+      end_byte == byte_offset + (count - 1) * byte_stride + elem_bytes &&
+      byte_offset + elem_bytes <= end_byte
+    }
+  })
+}

@@ -1,0 +1,1340 @@
+#!/usr/bin/env node
+// Acceptance runner for capability: scene-math-and-culling (SWB6-001..SWB6-009)
+// Exercises real production code in libs/jenevelle/runtime + MoonBit bridge + Quint + v6_proofs.
+
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const CAPABILITY = "scene-math-and-culling";
+
+const TIERS = {
+  "SWB6-001": "L3m",
+  "SWB6-002": "L2",
+  "SWB6-003": "L0",
+  "SWB6-004": "L0",
+  "SWB6-005": "L0",
+  "SWB6-006": "L0",
+  "SWB6-007": "L1",
+  "SWB6-008": "L2",
+  "SWB6-009": "L0",
+};
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const CHANGE_DIR = path.resolve(__dirname, "../..");
+const REPO_ROOT = path.resolve(CHANGE_DIR, "../../..");
+
+const reqId = process.argv[2] || "";
+const tier = TIERS[reqId] || "L0";
+
+function fail(reason) {
+  const safe = String(reason).replace(/\s+/g, "_").slice(0, 240);
+  process.stderr.write(
+    `verdict=failed requirement=${reqId || "UNKNOWN"} capability=${CAPABILITY} tier=${tier} reason=${safe}\n`,
+  );
+  process.exit(1);
+}
+
+function assert(cond, msg) {
+  if (!cond) {
+    throw new Error(msg);
+  }
+}
+
+function approxEq(a, b, eps = 1e-4) {
+  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= eps;
+}
+
+function bytesEqual(a, b) {
+  if (a.byteLength !== b.byteLength) return false;
+  const ua = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+  const ub = new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+  for (let i = 0; i < ua.length; i += 1) {
+    if (ua[i] !== ub[i]) return false;
+  }
+  return true;
+}
+
+function getGitTree() {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  } catch {
+    return "unknown";
+  }
+}
+
+function makeEnvWithLocalBin() {
+  const home = process.env.HOME || "";
+  const localBin = home ? path.join(home, ".local/bin") : "";
+  const prevPath = process.env.PATH || "";
+  const nextPath = localBin && !prevPath.split(":").includes(localBin)
+    ? `${localBin}:${prevPath}`
+    : prevPath;
+  return { ...process.env, PATH: nextPath };
+}
+
+function runQuintCheck({ modelRel, moduleName, invariant, witness, mutantRel, mutantModule }) {
+  const quintDir = path.join(CHANGE_DIR, "quint");
+  const modelPath = path.join(quintDir, modelRel);
+  const mutantPath = path.join(quintDir, mutantRel);
+  assert(existsSync(modelPath), `missing_quint_model:${modelRel}`);
+  assert(existsSync(mutantPath), `missing_quint_mutant:${mutantRel}`);
+
+  const env = makeEnvWithLocalBin();
+  const maxSamples = process.env.QUINT_MAX_SAMPLES || "2000";
+  const maxSteps = process.env.QUINT_MAX_STEPS || "20";
+
+  const execQuint = (args) => {
+    try {
+      const stdout = execFileSync("quint", args, {
+        cwd: quintDir,
+        env,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      return { ok: true, output: stdout };
+    } catch (err) {
+      const out = `${err.stdout || ""}\n${err.stderr || ""}`;
+      return { ok: false, status: err.status, output: out };
+    }
+  };
+
+  const tcMain = execQuint(["typecheck", modelPath]);
+  assert(tcMain.ok, `quint_typecheck_main_failed:${modelRel}`);
+  const tcMut = execQuint(["typecheck", mutantPath]);
+  assert(tcMut.ok, `quint_typecheck_mutant_failed:${mutantRel}`);
+
+  const invRes = execQuint([
+    "run",
+    modelPath,
+    "--main",
+    moduleName,
+    "--invariant",
+    invariant,
+    `--max-samples=${maxSamples}`,
+    `--max-steps=${maxSteps}`,
+    "--verbosity=1",
+  ]);
+  assert(invRes.ok && invRes.output.includes("[ok]"), `quint_invariant_failed:${invariant}`);
+
+  const witRes = execQuint([
+    "run",
+    modelPath,
+    "--main",
+    moduleName,
+    "--invariant",
+    `not(${witness})`,
+    `--max-samples=${maxSamples}`,
+    `--max-steps=${maxSteps}`,
+    "--verbosity=1",
+  ]);
+  assert(!witRes.ok && witRes.output.includes("[violation]"), `quint_witness_unreached:${witness}`);
+
+  const mutRes = execQuint([
+    "run",
+    mutantPath,
+    "--main",
+    mutantModule,
+    "--invariant",
+    invariant,
+    `--max-samples=${maxSamples}`,
+    `--max-steps=${maxSteps}`,
+    "--verbosity=1",
+  ]);
+  assert(!mutRes.ok && mutRes.output.includes("[violation]"), `quint_mutant_survived:${mutantRel}`);
+}
+
+function verifyV6ProofKernel(kernelName, resultPredicateName) {
+  const proofsDir = path.join(REPO_ROOT, "libs/jenevelle/v6_proofs");
+  const kernelsFile = path.join(proofsDir, "v6_kernels.mbt");
+  const specFile = path.join(proofsDir, "v6_spec.mbtp");
+  const witnessFile = path.join(proofsDir, "v6_witnesses.mbt");
+  const mbtiFile = path.join(proofsDir, "pkg.generated.mbti");
+
+  for (const f of [kernelsFile, specFile, witnessFile, mbtiFile]) {
+    assert(existsSync(f), `missing_v6_proofs_file:${path.basename(f)}`);
+  }
+
+  const kernelsSrc = readFileSync(kernelsFile, "utf8");
+  const specSrc = readFileSync(specFile, "utf8");
+  const witnessSrc = readFileSync(witnessFile, "utf8");
+  const mbtiSrc = readFileSync(mbtiFile, "utf8");
+
+  assert(kernelsSrc.includes(`pub fn ${kernelName}(`), `missing_kernel_def:${kernelName}`);
+  assert(kernelsSrc.includes("proof_ensure:"), `missing_proof_ensure:${kernelName}`);
+  assert(kernelsSrc.includes(resultPredicateName), `missing_kernel_predicate_ref:${resultPredicateName}`);
+  assert(specSrc.includes(`predicate ${resultPredicateName}(`), `missing_spec_predicate:${resultPredicateName}`);
+  assert(witnessSrc.includes(kernelName), `missing_proof_witness:${kernelName}`);
+  assert(mbtiSrc.includes(`pub fn ${kernelName}(`), `missing_mbti_export:${kernelName}`);
+}
+
+function makeSeededPrng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function createStatefulGlHarness() {
+  const GL = {
+    BLEND: 0x0be2,
+    DEPTH_TEST: 0x0b71,
+    CULL_FACE: 0x0b44,
+    DEPTH_WRITEMASK: 0x0b72,
+    DEPTH_FUNC: 0x0b74,
+    CULL_FACE_MODE: 0x0b45,
+    CURRENT_PROGRAM: 0x8b8d,
+    VERTEX_ARRAY_BINDING: 0x85b5,
+    ACTIVE_TEXTURE: 0x84e0,
+    BLEND_SRC_RGB: 0x80c9,
+    BLEND_DST_RGB: 0x80c8,
+    BLEND_SRC_ALPHA: 0x80cb,
+    BLEND_DST_ALPHA: 0x80ca,
+    TEXTURE0: 0x84c0,
+    TEXTURE_2D: 0x0de1,
+    ONE: 1,
+    ZERO: 0,
+    SRC_ALPHA: 0x0302,
+    ONE_MINUS_SRC_ALPHA: 0x0303,
+    LESS: 0x0201,
+    BACK: 0x0405,
+    FRONT: 0x0404,
+  };
+
+  const device = {
+    blend: false,
+    depthTest: false,
+    cullFace: false,
+    depthWrite: true,
+    depthFunc: GL.LESS,
+    cullFaceMode: GL.BACK,
+    program: null,
+    vao: null,
+    activeTexture: GL.TEXTURE0,
+    blendSrcRgb: GL.ONE,
+    blendDstRgb: GL.ZERO,
+    blendSrcAlpha: GL.ONE,
+    blendDstAlpha: GL.ZERO,
+    textures: new Map(),
+  };
+
+  let rawCalls = 0;
+
+  return {
+    ...GL,
+    get rawCalls() {
+      return rawCalls;
+    },
+    resetRawCalls() {
+      rawCalls = 0;
+    },
+    enable(cap) {
+      rawCalls += 1;
+      if (cap === GL.BLEND) device.blend = true;
+      else if (cap === GL.DEPTH_TEST) device.depthTest = true;
+      else if (cap === GL.CULL_FACE) device.cullFace = true;
+    },
+    disable(cap) {
+      rawCalls += 1;
+      if (cap === GL.BLEND) device.blend = false;
+      else if (cap === GL.DEPTH_TEST) device.depthTest = false;
+      else if (cap === GL.CULL_FACE) device.cullFace = false;
+    },
+    isEnabled(cap) {
+      if (cap === GL.BLEND) return device.blend;
+      if (cap === GL.DEPTH_TEST) return device.depthTest;
+      if (cap === GL.CULL_FACE) return device.cullFace;
+      return false;
+    },
+    depthMask(v) {
+      rawCalls += 1;
+      device.depthWrite = Boolean(v);
+    },
+    depthFunc(f) {
+      rawCalls += 1;
+      device.depthFunc = f;
+    },
+    cullFace(mode) {
+      rawCalls += 1;
+      device.cullFaceMode = mode;
+    },
+    blendFuncSeparate(sr, dr, sa, da) {
+      rawCalls += 1;
+      device.blendSrcRgb = sr;
+      device.blendDstRgb = dr;
+      device.blendSrcAlpha = sa;
+      device.blendDstAlpha = da;
+    },
+    useProgram(p) {
+      rawCalls += 1;
+      device.program = p;
+    },
+    bindVertexArray(vao) {
+      rawCalls += 1;
+      device.vao = vao;
+    },
+    activeTexture(unit) {
+      rawCalls += 1;
+      device.activeTexture = unit;
+    },
+    bindTexture(target, tex) {
+      rawCalls += 1;
+      device.textures.set(`${device.activeTexture}:${target}`, tex);
+    },
+    getParameter(pname) {
+      switch (pname) {
+        case GL.DEPTH_WRITEMASK: return device.depthWrite;
+        case GL.DEPTH_FUNC: return device.depthFunc;
+        case GL.CULL_FACE_MODE: return device.cullFaceMode;
+        case GL.CURRENT_PROGRAM: return device.program;
+        case GL.VERTEX_ARRAY_BINDING: return device.vao;
+        case GL.ACTIVE_TEXTURE: return device.activeTexture;
+        case GL.BLEND_SRC_RGB: return device.blendSrcRgb;
+        case GL.BLEND_DST_RGB: return device.blendDstRgb;
+        case GL.BLEND_SRC_ALPHA: return device.blendSrcAlpha;
+        case GL.BLEND_DST_ALPHA: return device.blendDstAlpha;
+        default: return 0;
+      }
+    },
+  };
+}
+
+async function main() {
+  if (!TIERS[reqId]) {
+    fail(`unknown_requirement:${reqId}`);
+  }
+
+  const runtimeUrl = pathToFileURL(path.join(REPO_ROOT, "libs/jenevelle/runtime/index.mjs")).href;
+  const rt = await import(runtimeUrl);
+
+  const {
+    DynamicBVH,
+    InstancedMesh,
+    JenevelleRaycaster,
+    JenevelleScene,
+    RationalClock,
+    WebGLStateCache,
+    admitFrameEnvelope,
+    applySceneEditBatch,
+    createBoxGeometry,
+    createPlaneGeometry,
+    createProjectionMatrix,
+    cullAndSortDraws,
+    cullSceneForView,
+    extractFrustumPlanes,
+    getLightAbiConstants,
+    mat4LookAt,
+    mat4Multiply,
+    mat4Translate,
+    projectPointForBackend,
+    sha256HexSync,
+    sortDrawList,
+  } = rt;
+
+  // =========================================================================
+  // SWB6-001: Atomic graph edit rejection (L3m)
+  // =========================================================================
+  if (reqId === "SWB6-001") {
+    // 1. Formal Quint invariant + witness + single-fault mutant check
+    runQuintCheck({
+      modelRel: "scene_and_postfx.qnt",
+      moduleName: "scene_and_postfx",
+      invariant: "inv_swb6_001",
+      witness: "witness_swb6_001",
+      mutantRel: "mutants/mut_swb6_001.qnt",
+      mutantModule: "mut_swb6_001",
+    });
+
+    // 2. Positive acceptance on live JenevelleScene + MoonBit bridge
+    const scene = new JenevelleScene();
+    const rootId = scene.createNode({ name: "root", position: [1, 2, 3] });
+    const midId = scene.createNode({ name: "mid", parentId: rootId, position: [4, 0, 0] });
+    const leafId = scene.createNode({ name: "leaf", parentId: midId, position: [0, 5, 0] });
+    const otherId = scene.createNode({ name: "other", parentId: rootId, position: [-2, 1, 0] });
+    scene.updateWorldMatrices();
+
+    const beforeSnap = scene.getSnapshot();
+    const beforeBytes = new Map();
+    for (const n of beforeSnap.nodes) {
+      beforeBytes.set(n.id, {
+        local: new Float32Array(n.localMatrix),
+        world: new Float32Array(n.worldMatrix),
+      });
+    }
+
+    const checkAtomicPreserved = (prevSnap, prevBytes, curSnap) => {
+      if (curSnap.revision !== prevSnap.revision) return { ok: false, reason: "revision_mutated" };
+      if (curSnap.snapshotHash !== prevSnap.snapshotHash) return { ok: false, reason: "snapshot_hash_mutated" };
+      if (curSnap.nodes.length !== prevSnap.nodes.length) return { ok: false, reason: "node_count_mutated" };
+      for (const n of curSnap.nodes) {
+        const ref = prevBytes.get(n.id);
+        if (!ref) return { ok: false, reason: "unexpected_node_id" };
+        if (!bytesEqual(n.localMatrix, ref.local)) return { ok: false, reason: `local_bytes_mutated:${n.id}` };
+        if (!bytesEqual(n.worldMatrix, ref.world)) return { ok: false, reason: `world_bytes_mutated:${n.id}` };
+      }
+      return { ok: true };
+    };
+
+    // Mixed batch 1: valid move followed by cyclic parent edge
+    const cyclicRes = scene.commitBatch([
+      { type: "transform", id: otherId, position: [99, 88, 77] },
+      { type: "reparent", id: rootId, parentId: leafId },
+    ]);
+    assert(cyclicRes.ok === false, "cyclic_batch_must_reject");
+    assert(checkAtomicPreserved(beforeSnap, beforeBytes, scene.getSnapshot()).ok, "cyclic_batch_must_preserve_bytes");
+
+    // Mixed batch 2: valid move followed by out-of-range node reference
+    const invalidRefRes = scene.commitBatch([
+      { type: "transform", id: midId, position: [10, 20, 30] },
+      { type: "reparent", id: leafId, parentId: 99999 },
+    ]);
+    assert(invalidRefRes.ok === false, "invalid_ref_batch_must_reject");
+    assert(checkAtomicPreserved(beforeSnap, beforeBytes, scene.getSnapshot()).ok, "invalid_ref_must_preserve_bytes");
+
+    // Live MoonBit bridge atomic rejection check (cycle + invalid ref)
+    const bridgeState = {
+      revision: 1,
+      nodeIds: [1, 2, 3, 4],
+      parentIndices: [-1, 0, 1, 0],
+      localTrs: [
+        { translation: [1, 2, 3], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
+        { translation: [4, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
+        { translation: [0, 5, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
+        { translation: [-2, 1, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
+      ],
+    };
+    const bridgeCycle = applySceneEditBatch({
+      state: bridgeState,
+      edits: [
+        { op: "setLocalTrs", nodeId: 4, trs: { translation: [99, 88, 77], rotation: [0, 0, 0, 1], scale: [1, 1, 1] } },
+        { op: "reparent", nodeId: 1, newParentId: 3 },
+      ],
+    });
+    assert(bridgeCycle.ok === false && bridgeCycle.rolledBack === true, "moonbit_cycle_must_rollback");
+    assert(bridgeCycle.revision === 1, "moonbit_cycle_revision_unchanged");
+    assert(bridgeCycle.state.localTrs[3].translation[0] === -2, "moonbit_cycle_preserved_prior_trs");
+
+    const bridgeOor = applySceneEditBatch({
+      state: bridgeState,
+      edits: [
+        { op: "setLocalTrs", nodeId: 2, trs: { translation: [10, 20, 30], rotation: [0, 0, 0, 1], scale: [1, 1, 1] } },
+        { op: "reparent", nodeId: 3, newParentId: 99999 },
+      ],
+    });
+    assert(bridgeOor.ok === false && bridgeOor.rolledBack === true, "moonbit_oor_must_rollback");
+    assert(bridgeOor.revision === 1, "moonbit_oor_revision_unchanged");
+    assert(bridgeOor.state.localTrs[1].translation[0] === 4, "moonbit_oor_preserved_prior_trs");
+
+    // 3. Negative control: non-atomic control applies valid move before rejecting cyclic edge
+    const badScene = new JenevelleScene();
+    const bRoot = badScene.createNode({ name: "root", position: [1, 2, 3] });
+    const bMid = badScene.createNode({ name: "mid", parentId: bRoot, position: [4, 0, 0] });
+    const bLeaf = badScene.createNode({ name: "leaf", parentId: bMid, position: [0, 5, 0] });
+    const bOther = badScene.createNode({ name: "other", parentId: bRoot, position: [-2, 1, 0] });
+    badScene.updateWorldMatrices();
+    const badBeforeSnap = badScene.getSnapshot();
+    const badBeforeBytes = new Map();
+    for (const n of badBeforeSnap.nodes) {
+      badBeforeBytes.set(n.id, {
+        local: new Float32Array(n.localMatrix),
+        world: new Float32Array(n.worldMatrix),
+      });
+    }
+    // Non-atomic control executes edit 0 eagerly, then fails on edit 1 without rolling back
+    badScene.commitBatch([{ type: "transform", id: bOther, position: [99, 88, 77] }]);
+    badScene.updateWorldMatrices();
+    const badFail = badScene.commitBatch([{ type: "reparent", id: bRoot, parentId: bLeaf }]);
+    assert(badFail.ok === false, "control_second_edit_rejected");
+    const negCheck = checkAtomicPreserved(badBeforeSnap, badBeforeBytes, badScene.getSnapshot());
+    assert(negCheck.ok === false, "negative_control_partial_mutation_must_be_detected");
+  }
+
+  // =========================================================================
+  // SWB6-002: Dirty subtree matrix recomputation (L2)
+  // =========================================================================
+  else if (reqId === "SWB6-002") {
+    verifyV6ProofKernel("dirty_subtree_mul_budget", "dirty_subtree_mul_budget_result_valid");
+
+    const scene = new JenevelleScene();
+    const rootId = scene.createNode({ name: "root", position: [0, 0, 0] });
+    const aParent = scene.createNode({ name: "a_parent", parentId: rootId, position: [1, 0, 0] });
+    const aChild = scene.createNode({ name: "a_child", parentId: aParent, position: [0, 2, 0] });
+    const aGrand = scene.createNode({ name: "a_grand", parentId: aChild, position: [0, 0, 3] });
+    const bParent = scene.createNode({ name: "b_parent", parentId: rootId, position: [-5, 1, 2] });
+    const bChild = scene.createNode({ name: "b_child", parentId: bParent, position: [0, 4, 0] });
+    const bGrand = scene.createNode({ name: "b_grand", parentId: bChild, position: [1, 0, -2] });
+    scene.updateWorldMatrices();
+
+    const cleanIds = [rootId, bParent, bChild, bGrand];
+    const dirtyIds = [aParent, aChild, aGrand];
+    const cleanBefore = new Map(cleanIds.map((id) => [id, new Float32Array(scene.getNode(id).worldMatrix)]));
+
+    const checkDirtyPropagation = (perNodeCounts, expectedDirty, expectedClean) => {
+      for (const id of expectedClean) {
+        if ((perNodeCounts.get(id) || 0) !== 0) return { ok: false, reason: `clean_node_recomputed:${id}` };
+      }
+      for (const id of expectedDirty) {
+        if ((perNodeCounts.get(id) || 0) !== 1) return { ok: false, reason: `dirty_node_not_recomputed:${id}` };
+      }
+      return { ok: true };
+    };
+
+    // Mutate only Subtree A parent
+    const editRes = scene.setTransform(aParent, { position: [5, -3, 2] });
+    assert(editRes.ok === true, "subtree_a_edit_failed");
+    const evalRes = scene.updateWorldMatrices();
+    assert(evalRes.matrixMulCount === 3, `expected_3_muls_got_${evalRes.matrixMulCount}`);
+    const runtimeCounts = new Map(scene.getNodeIds().map((id) => [id, scene.getLastPerNodeMulCount(id)]));
+    assert(checkDirtyPropagation(runtimeCounts, dirtyIds, cleanIds).ok, "dirty_propagation_check_failed");
+
+    // Verify Subtree B world matrices byte-identical and Subtree A updated
+    for (const id of cleanIds) {
+      assert(bytesEqual(scene.getNode(id).worldMatrix, cleanBefore.get(id)), `clean_world_mutated:${id}`);
+    }
+    const aGrandWorld = scene.getNode(aGrand).worldMatrix;
+    assert(
+      approxEq(aGrandWorld[12], 5) && approxEq(aGrandWorld[13], -1) && approxEq(aGrandWorld[14], 5),
+      "dirty_descendant_world_matrix_incorrect",
+    );
+
+    // Live MoonBit bridge verification
+    const bridgeRes = applySceneEditBatch({
+      state: {
+        revision: 1,
+        nodeIds: [1, 2, 3, 4, 5, 6, 7],
+        parentIndices: [-1, 0, 1, 2, 0, 4, 5],
+        localTrs: [
+          { translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
+          { translation: [1, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
+          { translation: [0, 2, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
+          { translation: [0, 0, 3], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
+          { translation: [-5, 1, 2], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
+          { translation: [0, 4, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
+          { translation: [1, 0, -2], rotation: [0, 0, 0, 1], scale: [1, 1, 1] },
+        ],
+        initialDirty: false,
+      },
+      edits: [
+        { op: "setLocalTrs", nodeId: 2, trs: { translation: [5, -3, 2], rotation: [0, 0, 0, 1], scale: [1, 1, 1] } },
+      ],
+    });
+    assert(bridgeRes.ok === true, "moonbit_dirty_eval_failed");
+    assert(bridgeRes.matrixMulCount === 3 && bridgeRes.recomputedCount === 3, "moonbit_dirty_count_mismatch");
+    assert(
+      bridgeRes.perNodeMulCounts[0] === 0 &&
+        bridgeRes.perNodeMulCounts[1] === 1 &&
+        bridgeRes.perNodeMulCounts[2] === 1 &&
+        bridgeRes.perNodeMulCounts[3] === 1 &&
+        bridgeRes.perNodeMulCounts[4] === 0 &&
+        bridgeRes.perNodeMulCounts[5] === 0 &&
+        bridgeRes.perNodeMulCounts[6] === 0,
+      "moonbit_per_node_mul_counts_mismatch",
+    );
+
+    // Negative control: always-dirty control marks every node dirty on each frame
+    for (const id of scene.getNodeIds()) {
+      scene.getNode(id).dirtyWorld = true;
+    }
+    scene.setTransform(aParent, { position: [6, -3, 2] });
+    const badEval = scene.updateWorldMatrices();
+    assert(badEval.matrixMulCount === 7, "always_dirty_control_should_recompute_all");
+    const badCounts = new Map(scene.getNodeIds().map((id) => [id, scene.getLastPerNodeMulCount(id)]));
+    const cleanSiblingMuls = [bParent, bChild, bGrand].reduce((acc, id) => acc + badCounts.get(id), 0);
+    assert(cleanSiblingMuls === 3, "always_dirty_clean_sibling_muls_nonzero");
+    assert(checkDirtyPropagation(badCounts, dirtyIds, cleanIds).ok === false, "always_dirty_control_must_fail");
+  }
+
+  // =========================================================================
+  // SWB6-003: Backend clip depth projection (L0)
+  // =========================================================================
+  else if (reqId === "SWB6-003") {
+    const perspCam = { type: "perspective", fovDeg: 60, aspect: 16 / 9, near: 0.5, far: 100 };
+    const orthoCam = { type: "orthographic", left: -10, right: 10, bottom: -5, top: 5, near: 1.0, far: 50.0 };
+    const vw = 1280;
+    const vh = 720;
+
+    const verifyBackendProjection = (proj, cam, activeBackend) => {
+      const expectedNearZ = activeBackend === "webgpu" ? 0.0 : -1.0;
+      const nearPt = projectPointForBackend([0, 0, -cam.near], proj, activeBackend, vw, vh);
+      const farPt = projectPointForBackend([0, 0, -cam.far], proj, activeBackend, vw, vh);
+      const midZ = -0.5 * (cam.near + cam.far);
+      const midPt = projectPointForBackend([0, 0, midZ], proj, activeBackend, vw, vh);
+
+      if (!nearPt.visible || !approxEq(nearPt.ndcZ, expectedNearZ, 1e-4)) {
+        return { ok: false, reason: `near_depth_mismatch:${nearPt.ndcZ}_vs_${expectedNearZ}` };
+      }
+      if (!farPt.visible || !approxEq(farPt.ndcZ, 1.0, 1e-4)) {
+        return { ok: false, reason: `far_depth_mismatch:${farPt.ndcZ}` };
+      }
+
+      let expectedMidZ;
+      if (cam.type === "orthographic") {
+        expectedMidZ = activeBackend === "webgpu" ? 0.5 : 0.0;
+      } else {
+        const n = cam.near;
+        const f = cam.far;
+        const zAbs = -midZ;
+        expectedMidZ = activeBackend === "webgpu"
+          ? (f * (zAbs - n)) / (zAbs * (f - n))
+          : ((f + n) * zAbs - 2 * f * n) / (zAbs * (f - n));
+      }
+      if (!midPt.visible || !approxEq(midPt.ndcZ, expectedMidZ, 1e-4)) {
+        return { ok: false, reason: `mid_depth_mismatch:${midPt.ndcZ}_vs_${expectedMidZ}` };
+      }
+
+      // Viewport corners on near plane
+      let halfW;
+      let halfH;
+      if (cam.type === "orthographic") {
+        halfW = (cam.right - cam.left) * 0.5;
+        halfH = (cam.top - cam.bottom) * 0.5;
+      } else {
+        halfH = cam.near * Math.tan(((cam.fovDeg * Math.PI) / 180) * 0.5);
+        halfW = halfH * cam.aspect;
+      }
+      const tr = projectPointForBackend([halfW, halfH, -cam.near], proj, activeBackend, vw, vh);
+      const bl = projectPointForBackend([-halfW, -halfH, -cam.near], proj, activeBackend, vw, vh);
+      if (
+        !approxEq(tr.ndcX, 1, 1e-4) ||
+        !approxEq(tr.ndcY, 1, 1e-4) ||
+        !approxEq(tr.screenX, vw, 1e-2) ||
+        !approxEq(tr.screenY, 0, 1e-2) ||
+        !approxEq(bl.ndcX, -1, 1e-4) ||
+        !approxEq(bl.ndcY, -1, 1e-4) ||
+        !approxEq(bl.screenX, 0, 1e-2) ||
+        !approxEq(bl.screenY, vh, 1e-2)
+      ) {
+        return { ok: false, reason: "viewport_corner_mismatch" };
+      }
+      return { ok: true };
+    };
+
+    // Positive acceptance: both perspective & orthographic on both OpenGL (webgl2) and WebGPU
+    for (const backend of ["webgl2", "webgpu"]) {
+      for (const cam of [perspCam, orthoCam]) {
+        const proj = createProjectionMatrix(cam, backend);
+        const res = verifyBackendProjection(proj, cam, backend);
+        assert(res.ok, `positive_projection_failed:${backend}:${cam.type}:${res.reason}`);
+      }
+    }
+
+    // Negative control: swap OpenGL [-1,1] and WebGPU [0,1] mappings under active backend
+    for (const cam of [perspCam, orthoCam]) {
+      const glProj = createProjectionMatrix(cam, "webgl2");
+      const wgpuProj = createProjectionMatrix(cam, "webgpu");
+
+      const swappedOnWgpu = verifyBackendProjection(glProj, cam, "webgpu");
+      assert(swappedOnWgpu.ok === false, `swapped_gl_on_wgpu_must_fail:${cam.type}`);
+      const glNearOnWgpu = projectPointForBackend([0, 0, -cam.near], glProj, "webgpu", vw, vh);
+      assert(glNearOnWgpu.ndcZ < 0 && glNearOnWgpu.visible === false, "gl_near_must_violate_wgpu_range");
+
+      const swappedOnGl = verifyBackendProjection(wgpuProj, cam, "webgl2");
+      assert(swappedOnGl.ok === false, `swapped_wgpu_on_gl_must_fail:${cam.type}`);
+    }
+  }
+
+  // =========================================================================
+  // SWB6-004: Per view frustum culling (L0)
+  // =========================================================================
+  else if (reqId === "SWB6-004") {
+    const unitBox = createBoxGeometry({ width: 1, height: 1, depth: 1 });
+    const scene = new JenevelleScene();
+    const camVisId = scene.createNode({
+      name: "cam_visible",
+      position: [0, 0, -5],
+      mesh: unitBox,
+      castShadow: true,
+    });
+    const shadowOnlyId = scene.createNode({
+      name: "shadow_only_caster",
+      position: [0, 4, 12],
+      mesh: unitBox,
+      castShadow: true,
+    });
+    const offFrustumId = scene.createNode({
+      name: "off_frustum",
+      position: [500, 500, 500],
+      mesh: unitBox,
+      castShadow: true,
+    });
+    scene.updateWorldMatrices();
+
+    const camView = mat4LookAt([0, 0, 5], [0, 0, 0], [0, 1, 0]);
+    const camProj = createProjectionMatrix({ type: "perspective", fovDeg: 60, aspect: 16 / 9, near: 0.5, far: 40 }, "webgpu");
+    const camVP = mat4Multiply(camProj, camView);
+
+    const shadowView = mat4LookAt([0, 20, 4], [0, 0, 4], [0, 0, -1]);
+    const shadowProj = createProjectionMatrix(
+      { type: "orthographic", left: -15, right: 15, bottom: -15, top: 15, near: 1, far: 40 },
+      "webgpu",
+    );
+    const shadowVP = mat4Multiply(shadowProj, shadowView);
+
+    const camCulled = cullSceneForView(scene, camVP, { backend: "webgpu", viewType: "camera", cullEnabled: true });
+    const camUnculled = cullSceneForView(scene, camVP, { backend: "webgpu", viewType: "camera", cullEnabled: false });
+    const shadowCulled = cullSceneForView(scene, shadowVP, {
+      backend: "webgpu",
+      viewType: "shadow",
+      shadowCastersOnly: true,
+      cullEnabled: true,
+    });
+
+    const checkPerViewCulling = (camPass, shPass) => {
+      if (camPass.visibleNodeIds.includes(offFrustumId) || shPass.visibleNodeIds.includes(offFrustumId)) {
+        return { ok: false, reason: "off_frustum_submitted" };
+      }
+      if (!camPass.visibleNodeIds.includes(camVisId)) {
+        return { ok: false, reason: "visible_object_dropped" };
+      }
+      if (camPass.visibleNodeIds.includes(shadowOnlyId)) {
+        return { ok: false, reason: "shadow_only_not_culled_in_camera" };
+      }
+      if (!shPass.visibleNodeIds.includes(shadowOnlyId)) {
+        return { ok: false, reason: "shadow_caster_missing_in_shadow_pass" };
+      }
+      return { ok: true };
+    };
+
+    assert(checkPerViewCulling(camCulled, shadowCulled).ok, "positive_per_view_culling_failed");
+
+    // Compare culled camera frame clipped-coverage hash against cull-disabled reference frame
+    const hashClippedCameraFrame = (cullResult) => {
+      const visibleSamples = [];
+      for (const sub of cullResult.submittedNodes) {
+        const node = scene.getNode(sub.id);
+        const pos = node.mesh.positions;
+        const m = node.worldMatrix;
+        for (let i = 0; i < pos.length; i += 3) {
+          const wx = m[0] * pos[i] + m[4] * pos[i + 1] + m[8] * pos[i + 2] + m[12];
+          const wy = m[1] * pos[i] + m[5] * pos[i + 1] + m[9] * pos[i + 2] + m[13];
+          const wz = m[2] * pos[i] + m[6] * pos[i + 1] + m[10] * pos[i + 2] + m[14];
+          const proj = projectPointForBackend([wx, wy, wz], camVP, "webgpu", 640, 360);
+          if (proj.visible) {
+            visibleSamples.push(`${sub.id}:${Math.round(proj.screenX * 16)},${Math.round(proj.screenY * 16)},${Math.round(proj.ndcZ * 1e4)}`);
+          }
+        }
+      }
+      visibleSamples.sort();
+      return sha256HexSync(visibleSamples.join("|"));
+    };
+
+    const culledHash = hashClippedCameraFrame(camCulled);
+    const unculledHash = hashClippedCameraFrame(camUnculled);
+    assert(culledHash === unculledHash, "culled_camera_frame_hash_must_match_unculled");
+
+    // Live MoonBit bridge agreement for camera and shadow views
+    const bridgeCandidates = [camVisId, shadowOnlyId, offFrustumId].map((id) => {
+      const n = scene.getNode(id);
+      return {
+        objectId: id,
+        min: Array.from(n.worldBounds.min),
+        max: Array.from(n.worldBounds.max),
+        layerMask: 1,
+        passKind: "opaque",
+        viewDepth: id,
+      };
+    });
+    const mbCam = cullAndSortDraws({ viewProj: Array.from(camVP), backend: "webgpu", candidates: bridgeCandidates });
+    const mbSh = cullAndSortDraws({ viewProj: Array.from(shadowVP), backend: "webgpu", candidates: bridgeCandidates });
+    assert(mbCam.ok && mbSh.ok, "moonbit_cull_failed");
+    assert(
+      mbCam.visibleIds.includes(camVisId) && !mbCam.visibleIds.includes(shadowOnlyId) && !mbCam.visibleIds.includes(offFrustumId),
+      "moonbit_camera_cull_mismatch",
+    );
+    assert(
+      mbSh.visibleIds.includes(shadowOnlyId) && !mbSh.visibleIds.includes(offFrustumId),
+      "moonbit_shadow_cull_mismatch",
+    );
+
+    // Negative control 1: invert a frustum clip-plane normal (near plane) -> drops camVisible
+    const badPlanes = extractFrustumPlanes(camVP, "webgpu").map((p, idx) =>
+      idx === 4 ? { ...p, nx: -p.nx, ny: -p.ny, nz: -p.nz, d: -p.d } : p,
+    );
+    const invertedCam = cullSceneForView(scene, camVP, { backend: "webgpu", planes: badPlanes });
+    const neg1 = checkPerViewCulling(invertedCam, shadowCulled);
+    assert(neg1.ok === false && neg1.reason === "visible_object_dropped", "inverted_plane_control_must_fail");
+
+    // Negative control 2: reuse camera-frustum culling for the shadow pass -> misses shadowOnlyCaster
+    const reusedShadow = cullSceneForView(scene, camVP, {
+      backend: "webgpu",
+      viewType: "shadow",
+      shadowCastersOnly: true,
+    });
+    const neg2 = checkPerViewCulling(camCulled, reusedShadow);
+    assert(neg2.ok === false && neg2.reason === "shadow_caster_missing_in_shadow_pass", "reused_camera_shadow_must_fail");
+  }
+
+  // =========================================================================
+  // SWB6-005: Layer filtered world raycaster (L0)
+  // =========================================================================
+  else if (reqId === "SWB6-005") {
+    const LAYER_STATIC = 1 << 0;
+    const LAYER_SKINNED = 1 << 1;
+    const LAYER_MASKED_BLOCKER = 1 << 2;
+    const LAYER_INSTANCED = 1 << 3;
+    const ACTIVE_MASK = (LAYER_STATIC | LAYER_SKINNED | LAYER_INSTANCED) >>> 0;
+
+    const scene = new JenevelleScene();
+    const staticMesh = createBoxGeometry({ width: 1, height: 1, depth: 1 });
+    const staticId = scene.createNode({
+      name: "static_box",
+      position: [-3, 0, 0],
+      layers: LAYER_STATIC,
+      mesh: { ...staticMesh, primitiveId: 11 },
+    });
+
+    // Closer blocker on disabled layer sitting directly in front of instanced target at (0,0,0)
+    const blockerId = scene.createNode({
+      name: "disabled_closer_blocker",
+      position: [0, 0, 3],
+      layers: LAYER_MASKED_BLOCKER,
+      mesh: { ...createBoxGeometry({ width: 2, height: 2, depth: 0.4 }), primitiveId: 22 },
+    });
+
+    // Skinned mesh: bind pose centered at (0, 0, 0), joint 0 translates vertices by (+3, 0, 0)
+    const skinBase = createBoxGeometry({ width: 1, height: 1, depth: 1 });
+    const skinVCount = skinBase.vertexCount;
+    const skinIndices = new Uint16Array(skinVCount * 4);
+    const skinWeights = new Float32Array(skinVCount * 4);
+    for (let i = 0; i < skinVCount; i += 1) {
+      skinIndices[i * 4] = 0;
+      skinWeights[i * 4] = 1.0;
+    }
+    const posedJoint0 = mat4Translate(3.0, 0.0, 0.0);
+    const skinnedId = scene.createNode({
+      name: "skinned_box",
+      position: [0, 0, 0],
+      layers: LAYER_SKINNED,
+      mesh: { ...skinBase, primitiveId: 33 },
+      skin: {
+        jointMatrices: [posedJoint0],
+        skinIndices,
+        skinWeights,
+      },
+    });
+
+    // Instanced mesh with explicit stable instance IDs 101, 202, 303
+    const instGeom = { ...createBoxGeometry({ width: 1, height: 1, depth: 1 }), primitiveId: 44 };
+    const instanced = new InstancedMesh({ geometry: instGeom, materialId: "inst_mat" });
+    instanced.addInstance({ id: 101, transform: mat4Translate(0, 2.2, 0) });
+    instanced.addInstance({ id: 202, transform: mat4Translate(0, 0, 0) });
+    instanced.addInstance({ id: 303, transform: mat4Translate(0, -2.2, 0) });
+    instanced.compactVisible();
+    const instNodeId = scene.createNode({
+      name: "instanced_boxes",
+      position: [0, 0, 0],
+      layers: LAYER_INSTANCED,
+      instancedMesh: instanced,
+    });
+
+    scene.updateWorldMatrices();
+
+    const bvh = new DynamicBVH({ maxLeafSize: 4 });
+    bvh.syncWithScene(scene);
+    const raycaster = new JenevelleRaycaster({ rayMask: ACTIVE_MASK });
+
+    const viewMat = mat4LookAt([0, 0, 8], [0, 0, 0], [0, 1, 0]);
+    const projMat = createProjectionMatrix({ type: "perspective", fovDeg: 60, aspect: 16 / 9, near: 0.1, far: 100 }, "webgl2");
+    const viewport = { x: 0, y: 0, width: 640, height: 360 };
+
+    const rand = makeSeededPrng(0x5005b601 ^ 0x1337c0de);
+    const testRays = [
+      // Direct world rays targeting static, posed skinned, instanced 101/202/303
+      JenevelleRaycaster.createRay([-3, 0, 8], [0, 0, -1]),
+      JenevelleRaycaster.createRay([3, 0, 8], [0, 0, -1]),
+      JenevelleRaycaster.createRay([0, 2.2, 8], [0, 0, -1]),
+      JenevelleRaycaster.createRay([0, 0, 8], [0, 0, -1]),
+      JenevelleRaycaster.createRay([0, -2.2, 8], [0, 0, -1]),
+    ];
+    for (let i = 0; i < 20; i += 1) {
+      const sx = rand() * viewport.width;
+      const sy = rand() * viewport.height;
+      testRays.push(JenevelleRaycaster.rayFromScreen(sx, sy, viewport, viewMat, projMat, "webgl2"));
+    }
+
+    const hitsMatch = (a, b) => {
+      if (a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i += 1) {
+        if (i > 0 && a[i].distance < a[i - 1].distance - 1e-6) return false;
+        if (
+          a[i].objectId !== b[i].objectId ||
+          a[i].primitiveId !== b[i].primitiveId ||
+          a[i].instanceId !== b[i].instanceId ||
+          a[i].triangleIndex !== b[i].triangleIndex ||
+          !approxEq(a[i].distance, b[i].distance, 1e-5)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    for (const ray of testRays) {
+      const got = raycaster.intersectScene(scene, ray, { rayMask: ACTIVE_MASK, bvh });
+      const oracle = raycaster.intersectSceneExhaustive(scene, ray, { rayMask: ACTIVE_MASK });
+      assert(hitsMatch(got, oracle), "raycaster_hits_must_match_oracle");
+      for (const h of got) {
+        assert(h.objectId !== blockerId, "masked_out_blocker_must_be_omitted");
+      }
+    }
+
+    // Verify stable identifiers for static, skinned (posed at x=3), and instanced (101, 202, 303)
+    const staticHits = raycaster.intersectScene(scene, testRays[0], { rayMask: ACTIVE_MASK, bvh });
+    assert(staticHits.length > 0 && staticHits[0].objectId === staticId && staticHits[0].primitiveId === 11 && staticHits[0].instanceId === -1, "static_hit_id_mismatch");
+    const skinnedHits = raycaster.intersectScene(scene, testRays[1], { rayMask: ACTIVE_MASK, bvh });
+    assert(skinnedHits.length > 0 && skinnedHits[0].objectId === skinnedId && skinnedHits[0].primitiveId === 33, "posed_skinned_hit_missing");
+    const inst202Hits = raycaster.intersectScene(scene, testRays[3], { rayMask: ACTIVE_MASK, bvh });
+    assert(inst202Hits.length > 0 && inst202Hits[0].objectId === instNodeId && inst202Hits[0].primitiveId === 44 && inst202Hits[0].instanceId === 202, "instanced_202_hit_mismatch");
+
+    // Negative control 1: closer blocker on disabled visibility layer
+    const leakyMaskHits = raycaster.intersectScene(scene, testRays[3], { rayMask: 0xffffffff, bvh });
+    assert(leakyMaskHits.length > 0 && leakyMaskHits[0].objectId === blockerId, "control_unfiltered_hits_closer_blocker");
+    assert(!hitsMatch(leakyMaskHits, inst202Hits), "checker_must_reject_closer_masked_hit");
+
+    // Negative control 2: half-pixel screen-coordinate offset mutant
+    const hpScene = new JenevelleScene();
+    const tinyQuad = createPlaneGeometry({ width: 0.08, height: 0.08, widthSegments: 1, heightSegments: 1 });
+    const tinyId = hpScene.createNode({ name: "tiny_quad", position: [0, 0, 0], layers: 1, mesh: tinyQuad });
+    hpScene.updateWorldMatrices();
+    const hpView = mat4LookAt([0, 0, 5], [0, 0, 0], [0, 1, 0]);
+    const hpProj = createProjectionMatrix({ type: "orthographic", left: -5, right: 5, bottom: -5, top: 5, near: 0.1, far: 20 }, "webgl2");
+    const hpVp = { x: 0, y: 0, width: 100, height: 100 }; // 1px = 0.1 world unit
+    const exactScreenRay = JenevelleRaycaster.rayFromScreen(50, 50, hpVp, hpView, hpProj, "webgl2");
+    const halfPxMutantRay = JenevelleRaycaster.rayFromScreen(50.5, 50.5, hpVp, hpView, hpProj, "webgl2");
+    const exactHits = raycaster.intersectSceneExhaustive(hpScene, exactScreenRay, { rayMask: 1 });
+    const halfPxHits = raycaster.intersectSceneExhaustive(hpScene, halfPxMutantRay, { rayMask: 1 });
+    assert(exactHits.length > 0 && exactHits[0].objectId === tinyId, "exact_screen_ray_must_hit");
+    assert(halfPxHits.length === 0 && !hitsMatch(halfPxHits, exactHits), "half_pixel_mutant_must_be_caught");
+
+    // Negative control 3: bind-pose mutant for skinned mesh
+    const bindPoseScene = new JenevelleScene();
+    bindPoseScene.createNode({
+      name: "bind_pose_mutant",
+      position: [0, 0, 0],
+      layers: LAYER_SKINNED,
+      mesh: { ...skinBase, primitiveId: 33 },
+      skin: null,
+    });
+    bindPoseScene.updateWorldMatrices();
+    const bindPoseHitsAtPosed = raycaster.intersectSceneExhaustive(bindPoseScene, testRays[1], { rayMask: LAYER_SKINNED });
+    assert(bindPoseHitsAtPosed.length === 0 && !hitsMatch(bindPoseHitsAtPosed, skinnedHits), "bind_pose_mutant_must_be_caught");
+  }
+
+  // =========================================================================
+  // SWB6-006: Dynamic BVH raycast equivalence (L0)
+  // =========================================================================
+  else if (reqId === "SWB6-006") {
+    const scene = new JenevelleScene();
+    const boxGeom = createBoxGeometry({ width: 1.5, height: 1.5, depth: 1.5 });
+    const planeGeom = createPlaneGeometry({ width: 2, height: 2, widthSegments: 2, heightSegments: 2 });
+
+    // Populate corpus spanning both sides of x = 0 so BVH partitions across x split plane
+    const staticOffsets = [
+      [-14, 0, 0], [-10, 2, -1], [-8, -2, 1], [-6, 1, 0],
+      [6, 0, 0], [9, 2, -1], [12, -2, 1], [15, 1, 0],
+    ];
+    for (let i = 0; i < staticOffsets.length; i += 1) {
+      scene.createNode({
+        name: `static_${i}`,
+        position: staticOffsets[i],
+        mesh: i % 2 === 0 ? boxGeom : planeGeom,
+      });
+    }
+
+    // Dynamic geometry mesh initially at x = -12 (left side of split plane)
+    const makeMovedQuad = (cx) => ({
+      positions: new Float32Array([
+        cx - 1, -1, 0,
+        cx + 1, -1, 0,
+        cx + 1, 1, 0,
+        cx - 1, 1, 0,
+      ]),
+      indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    });
+    const dynGeoId = scene.createNode({
+      name: "dyn_geo",
+      position: [0, 0, 0],
+      mesh: makeMovedQuad(-12),
+    });
+    const dynPoseId = scene.createNode({
+      name: "dyn_pose",
+      position: [-4, 3, 0],
+      mesh: boxGeom,
+    });
+    scene.updateWorldMatrices();
+
+    const bvh = new DynamicBVH({ maxLeafSize: 2 });
+    bvh.rebuild(scene);
+    // Keep a stale pre-edit BVH snapshot for the negative control
+    const staleBvh = new DynamicBVH({ maxLeafSize: 2 });
+    staleBvh.rebuild(scene);
+
+    const raycaster = new JenevelleRaycaster();
+    const compareRayResults = (a, b) => {
+      if (a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i += 1) {
+        if (
+          a[i].objectId !== b[i].objectId ||
+          a[i].triangleIndex !== b[i].triangleIndex ||
+          a[i].primitiveId !== b[i].primitiveId ||
+          !approxEq(a[i].distance, b[i].distance, 1e-5)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    // Commit geometry edit moving hit triangle across BVH split plane (-12 -> +25) + pose transform edit
+    const editRes = scene.commitBatch([
+      { type: "update", id: dynGeoId, mesh: makeMovedQuad(25) },
+      { type: "transform", id: dynPoseId, position: [18, -3, 0] },
+    ]);
+    assert(editRes.ok === true, "bvh_dynamic_edit_failed");
+    scene.updateWorldMatrices();
+
+    assert(bvh.isStale(scene) === true, "bvh_must_detect_stale_revision");
+    const syncRes = bvh.syncWithScene(scene);
+    assert(syncRes.ok === true && bvh.isStale(scene) === false, "bvh_sync_failed");
+
+    const rand = makeSeededPrng(0x6006cafe);
+    const corpusRays = [
+      JenevelleRaycaster.createRay([25, 0, 10], [0, 0, -1]),
+      JenevelleRaycaster.createRay([-12, 0, 10], [0, 0, -1]),
+      JenevelleRaycaster.createRay([18, -3, 10], [0, 0, -1]),
+    ];
+    for (let i = 0; i < 40; i += 1) {
+      const ox = -18 + rand() * 48;
+      const oy = -4 + rand() * 8;
+      corpusRays.push(JenevelleRaycaster.createRay([ox, oy, 12], [0, 0, -1]));
+    }
+
+    let totalHitsChecked = 0;
+    for (const ray of corpusRays) {
+      const bvhHits = bvh.queryRay(ray);
+      const exHits = raycaster.intersectSceneExhaustive(scene, ray);
+      assert(compareRayResults(bvhHits, exHits), "bvh_must_match_exhaustive_after_edit");
+      totalHitsChecked += exHits.length;
+    }
+    assert(totalHitsChecked > 0, "corpus_must_record_hits");
+
+    // Negative control: stale BVH retains pre-edit bounds after triangle moves across split plane
+    const movedTriRay = JenevelleRaycaster.createRay([25, 0, 10], [0, 0, -1]);
+    const exhaustiveMoved = raycaster.intersectSceneExhaustive(scene, movedTriRay);
+    const staleHits = raycaster.intersectScene(scene, movedTriRay, { bvh: staleBvh, allowStaleBvh: true });
+    assert(exhaustiveMoved.length > 0 && exhaustiveMoved[0].objectId === dynGeoId, "oracle_must_hit_moved_triangle");
+    assert(staleHits.length === 0, "stale_bvh_must_miss_moved_triangle");
+    assert(!compareRayResults(staleHits, exhaustiveMoved), "stale_bvh_must_fail_equivalence");
+  }
+
+  // =========================================================================
+  // SWB6-007: Distance and mask LOD selection (L1)
+  // =========================================================================
+  else if (reqId === "SWB6-007") {
+    // 1. Formal Quint invariant + witness + single-fault mutant check
+    runQuintCheck({
+      modelRel: "scene_and_postfx.qnt",
+      moduleName: "scene_and_postfx",
+      invariant: "inv_swb6_007",
+      witness: "witness_swb6_007",
+      mutantRel: "mutants/mut_swb6_007.qnt",
+      mutantModule: "mut_swb6_007",
+    });
+
+    // 2. Positive acceptance on live JenevelleScene.selectLod
+    const MASK_BASE = 1 << 0;
+    const MASK_HIGH = 1 << 1;
+    const MASK_ALL = (MASK_BASE | MASK_HIGH) >>> 0;
+
+    const scene = new JenevelleScene();
+    const parentId = scene.createNode({ name: "lod_parent", position: [6, 0, 0] });
+    const lodMaxId = scene.createNode({
+      name: "lod_max_obj",
+      parentId,
+      position: [4, 0, 0], // committed world position = [10, 0, 0]
+      layers: MASK_ALL,
+      lodTiers: [
+        { id: "lod_high", minDistance: 0, maxDistance: 10, layers: MASK_HIGH },
+        { id: "lod_med", minDistance: 10, maxDistance: 30, layers: MASK_BASE },
+        { id: "lod_low", minDistance: 30, maxDistance: 100, layers: MASK_BASE },
+      ],
+    });
+    const lodMinId = scene.createNode({
+      name: "lod_min_obj",
+      position: [10, 0, 0],
+      layers: MASK_ALL,
+      lodTiers: [
+        { id: "tier_high", minDistance: 0, layers: MASK_HIGH },
+        { id: "tier_med", minDistance: 15, layers: MASK_BASE },
+        { id: "tier_low", minDistance: 40, layers: MASK_BASE },
+      ],
+    });
+    scene.updateWorldMatrices();
+
+    // Traverse each threshold distance with all masks enabled
+    const rHigh = scene.selectLod(lodMaxId, [15, 0, 0], MASK_ALL); // d=5
+    const rMed = scene.selectLod(lodMaxId, [30, 0, 0], MASK_ALL); // d=20
+    const rLow = scene.selectLod(lodMaxId, [60, 0, 0], MASK_ALL); // d=50
+    const rFar = scene.selectLod(lodMaxId, [160, 0, 0], MASK_ALL); // d=150
+    assert(rHigh.ok && rHigh.visible && rHigh.activeTier.id === "lod_high", "lod_high_expected_at_d5");
+    assert(rMed.ok && rMed.visible && rMed.activeTier.id === "lod_med", "lod_med_expected_at_d20");
+    assert(rLow.ok && rLow.visible && rLow.activeTier.id === "lod_low", "lod_low_expected_at_d50");
+    assert(rFar.ok && !rFar.visible && rFar.activeTier === null, "lod_culled_beyond_max_distance");
+
+    const mHigh = scene.selectLod(lodMinId, [15, 0, 0], MASK_ALL);
+    const mMed = scene.selectLod(lodMinId, [30, 0, 0], MASK_ALL);
+    const mLow = scene.selectLod(lodMinId, [60, 0, 0], MASK_ALL);
+    assert(mHigh.activeTier.id === "tier_high" && mMed.activeTier.id === "tier_med" && mLow.activeTier.id === "tier_low", "min_distance_tiers_mismatch");
+
+    // 3. Negative control: camera inside high-detail threshold while high-detail mask is disabled
+    const checkLodMaskCompliance = (selection, activeViewMask) => {
+      if (!selection.visible || !selection.activeTier) return { ok: true };
+      const tierMask = selection.activeTier.layers >>> 0;
+      if ((tierMask & (activeViewMask >>> 0)) === 0) {
+        return { ok: false, reason: `disabled_tier_activated:${selection.activeTier.id}` };
+      }
+      return { ok: true };
+    };
+
+    const maskedMaxRes = scene.selectLod(lodMaxId, [15, 0, 0], MASK_BASE);
+    assert(maskedMaxRes.activeTier === null && maskedMaxRes.visible === false, "disabled_high_tier_must_stay_inactive_max");
+    assert(checkLodMaskCompliance(maskedMaxRes, MASK_BASE).ok, "masked_max_lod_must_comply");
+
+    const maskedMinRes = scene.selectLod(lodMinId, [15, 0, 0], MASK_BASE);
+    assert(maskedMinRes.activeTier && maskedMinRes.activeTier.id === "tier_med", "disabled_high_tier_must_step_to_med");
+    assert(checkLodMaskCompliance(maskedMinRes, MASK_BASE).ok, "masked_min_lod_must_comply");
+
+    // Mask-ignoring control evaluates without applying active MASK_BASE
+    const maskIgnoringControl = scene.selectLod(lodMaxId, [15, 0, 0], 0xffffffff);
+    assert(maskIgnoringControl.activeTier && maskIgnoringControl.activeTier.id === "lod_high", "control_activates_high_tier");
+    assert(checkLodMaskCompliance(maskIgnoringControl, MASK_BASE).ok === false, "mask_ignoring_control_must_fail");
+  }
+
+  // =========================================================================
+  // SWB6-008: Deterministic rational frame time (L2)
+  // =========================================================================
+  else if (reqId === "SWB6-008") {
+    verifyV6ProofKernel("rational_tick_advance_checked", "rational_tick_advance_result_valid");
+
+    const sequence = [
+      { num: 1, den: 60 },
+      { num: 1, den: 120 },
+      { num: 3, den: 240 },
+      "pause",
+      { num: 5, den: 60 },
+      { num: 2, den: 30 },
+      "resume",
+      { num: 1, den: 24 },
+      { num: 0, den: 60 },
+      { num: 7, den: 120 },
+    ];
+
+    const deterministicPose = (sample) => `joint0=${sample.rationalKey}|f32=${sample.f32Bits}|rev=${sample.poseRevision}`;
+
+    const clock1 = new RationalClock({ num: 0, den: 60 });
+    const run1 = clock1.replay(sequence, deterministicPose);
+
+    // Advance wall clock strictly between independent executions
+    const waitStart = process.hrtime.bigint();
+    while (process.hrtime.bigint() - waitStart < 5_000_000n) {
+      // 5ms wall-clock separation
+    }
+
+    const clock2 = new RationalClock({ num: 0, den: 60 });
+    const run2 = clock2.replay(sequence, deterministicPose);
+
+    const checkDeterministicReplay = (a, b) => {
+      if (!a.ok || !b.ok) return { ok: false, reason: "replay_failed" };
+      if (a.sequenceHash !== b.sequenceHash) return { ok: false, reason: "sequence_hash_diverged" };
+      if (a.frames.length !== b.frames.length) return { ok: false, reason: "frame_count_diverged" };
+      for (let i = 0; i < a.frames.length; i += 1) {
+        const fa = a.frames[i];
+        const fb = b.frames[i];
+        if (
+          fa.rationalKey !== fb.rationalKey ||
+          fa.numBigInt !== fb.numBigInt ||
+          fa.denBigInt !== fb.denBigInt ||
+          fa.canonicalFloat !== fb.canonicalFloat ||
+          fa.f32Bits !== fb.f32Bits ||
+          fa.poseRevision !== fb.poseRevision ||
+          fa.poseHash !== fb.poseHash ||
+          fa.paused !== fb.paused
+        ) {
+          return { ok: false, reason: `step_diverged:${i}` };
+        }
+      }
+      return { ok: true };
+    };
+
+    assert(checkDeterministicReplay(run1, run2).ok, "rational_replay_must_be_bit_identical");
+    // Verify paused interval freezes sampled rational time and pose revision
+    assert(run1.frames[3].paused === true && run1.frames[4].paused === true && run1.frames[5].paused === true, "pause_flags_missing");
+    assert(
+      run1.frames[3].rationalKey === run1.frames[4].rationalKey &&
+        run1.frames[4].rationalKey === run1.frames[5].rationalKey &&
+        run1.frames[3].poseRevision === run1.frames[5].poseRevision,
+      "paused_interval_must_freeze_time_and_pose",
+    );
+    // Reject invalid negative tick delta
+    assert(clock1.advance(-1).ok === false, "negative_tick_delta_must_reject");
+
+    // Live MoonBit bridge execution using final deterministic frame revision
+    const abi = getLightAbiConstants();
+    assert(abi.ok && typeof abi.abiDigest === "string", "moonbit_abi_constants_failed");
+    const envRes = admitFrameEnvelope({
+      abiDigest: abi.abiDigest,
+      frameRev: run1.finalSample.poseRevision,
+      expectedGen: 1,
+      actualGen: 1,
+      arenaBytes: 256,
+      spans: [{ destBufferId: 1, handleGen: 1, arenaOffset: 0, byteLen: 64, align: 16, destOffset: 0 }],
+    });
+    assert(envRes.ok === true, "moonbit_frame_envelope_failed");
+
+    // Negative control: control reads host wall-clock time during paused interval across two separated runs
+    const wallClockLeakingPose = (sample) => {
+      if (sample.paused) {
+        return `wall_ns=${process.hrtime.bigint().toString()}`;
+      }
+      return deterministicPose(sample);
+    };
+    const badClock1 = new RationalClock({ num: 0, den: 60 });
+    const badRun1 = badClock1.replay(sequence, wallClockLeakingPose);
+    const waitStart2 = process.hrtime.bigint();
+    while (process.hrtime.bigint() - waitStart2 < 5_000_000n) {
+      // 5ms separation
+    }
+    const badClock2 = new RationalClock({ num: 0, den: 60 });
+    const badRun2 = badClock2.replay(sequence, wallClockLeakingPose);
+    assert(checkDeterministicReplay(badRun1, badRun2).ok === false, "wall_clock_control_must_diverge_and_fail");
+  }
+
+  // =========================================================================
+  // SWB6-009: Deterministic draw sorting and state cache (L0)
+  // =========================================================================
+  else if (reqId === "SWB6-009") {
+    const draws = [
+      { id: 102, blended: false, worldPosition: [0, 0, -10], color: [0.2, 0.2, 0.2, 1.0] },
+      { id: 100, blended: false, worldPosition: [0, 0, -2], color: [0.4, 0.4, 0.4, 1.0] },
+      { id: 101, blended: false, worldPosition: [0, 0, -5], color: [0.6, 0.6, 0.6, 1.0] },
+      // Overlapping alpha-blended draws including equal-depth tie (depth=6, ids 20 and 10 out of order)
+      { id: 40, blended: true, worldPosition: [0, 0, -3], color: [0.95, 0.85, 0.1, 0.5] },
+      { id: 20, blended: true, worldPosition: [0, 0, -6], color: [0.1, 0.85, 0.2, 0.5] },
+      { id: 10, blended: true, worldPosition: [0, 0, -6], color: [0.1, 0.25, 0.95, 0.5] },
+      { id: 30, blended: true, worldPosition: [0, 0, -12], color: [0.95, 0.15, 0.15, 0.5] },
+    ];
+
+    const sorted = sortDrawList(draws, [0, 0, 0], { cameraForward: [0, 0, -1] });
+    const sortedIds = sorted.map((d) => d.id);
+    // Expected: opaque front-to-back [100 (z=-2), 101 (z=-5), 102 (z=-10)],
+    // then blended back-to-front [30 (z=-12), 10 (z=-6 tie id 10), 20 (z=-6 tie id 20), 40 (z=-3)]
+    const expectedIds = [100, 101, 102, 30, 10, 20, 40];
+    assert(JSON.stringify(sortedIds) === JSON.stringify(expectedIds), `draw_sort_mismatch:${sortedIds.join(",")}`);
+
+    // Verify MoonBit cullAndSortDraws matches the exact same deterministic ordering
+    const viewMat = mat4LookAt([0, 0, 0], [0, 0, -1], [0, 1, 0]);
+    const projMat = createProjectionMatrix({ type: "perspective", fovDeg: 60, aspect: 1, near: 0.5, far: 50 }, "webgpu");
+    const vp = mat4Multiply(projMat, viewMat);
+    const mbSort = cullAndSortDraws({
+      viewProj: Array.from(vp),
+      backend: "webgpu",
+      candidates: draws.map((d) => ({
+        objectId: d.id,
+        min: [-0.5, -0.5, d.worldPosition[2] - 0.5],
+        max: [0.5, 0.5, d.worldPosition[2] + 0.5],
+        layerMask: 1,
+        passKind: d.blended ? "blended" : "opaque",
+        viewDepth: -d.worldPosition[2],
+      })),
+    });
+    assert(mbSort.ok === true, "moonbit_sort_failed");
+    const mbIds = mbSort.sortedDraws.map((d) => d.stableId);
+    assert(JSON.stringify(mbIds) === JSON.stringify(expectedIds), `moonbit_sort_mismatch:${mbIds.join(",")}`);
+
+    // Alpha-blend overlap compositing (SRC_ALPHA, ONE_MINUS_SRC_ALPHA) over background
+    const compositeOver = (blendedDraws) => {
+      let r = 0.05;
+      let g = 0.05;
+      let b = 0.05;
+      for (const d of blendedDraws) {
+        const [sr, sg, sb, sa] = d.color;
+        r = sr * sa + r * (1 - sa);
+        g = sg * sa + g * (1 - sa);
+        b = sb * sa + b * (1 - sa);
+      }
+      return [r, g, b];
+    };
+    const blendedSorted = sorted.filter((d) => d.blended);
+    const refPixel = compositeOver(blendedSorted);
+
+    // Steady-state GPU state cache elision check
+    const gl = createStatefulGlHarness();
+    const cache = new WebGLStateCache(gl, { recordLog: true });
+    const progA = { id: "prog_pbr" };
+    const progExternal = { id: "prog_external_intruder" };
+    const vaoA = { id: "vao_mesh" };
+    const texA = { id: "tex_albedo" };
+    const steadyDrawDesc = {
+      program: progA,
+      vao: vaoA,
+      blend: false,
+      depthTest: true,
+      depthWrite: true,
+      depthFunc: gl.LESS,
+      cullFace: true,
+      cullFaceMode: gl.BACK,
+      activeTexture: 0,
+      texture: texA,
+    };
+
+    // Frame 1 warmup
+    for (let i = 0; i < 4; i += 1) cache.applyDrawState(steadyDrawDesc);
+    assert(cache.callsIssued > 0 && gl.rawCalls === cache.callsIssued, "warmup_must_issue_initial_state");
+
+    // Frame 2 steady-state: zero redundant GPU state calls
+    cache.resetStats();
+    gl.resetRawCalls();
+    for (let i = 0; i < 6; i += 1) cache.applyDrawState(steadyDrawDesc);
+    assert(cache.callsIssued === 0 && gl.rawCalls === 0, "steady_state_must_emit_zero_redundant_state_calls");
+    assert(cache.redundantCallsElided > 0, "steady_state_must_elide_redundant_calls");
+    const syncAudit = cache.auditAgainstDevice(gl);
+    assert(syncAudit.ok === true && syncAudit.synchronized === true && syncAudit.mismatches.length === 0, "state_cache_must_be_synchronized");
+
+    // Negative control 1: reverse blended draw order across overlapping translucent geometry
+    const reversedPixel = compositeOver(blendedSorted.slice().reverse());
+    const maxChannelDelta = Math.max(
+      Math.abs(refPixel[0] - reversedPixel[0]),
+      Math.abs(refPixel[1] - reversedPixel[1]),
+      Math.abs(refPixel[2] - reversedPixel[2]),
+    );
+    assert(maxChannelDelta > 0.1, `reversed_blend_order_must_alter_pixels:delta=${maxChannelDelta}`);
+
+    // Negative control 2: external GPU state mutation without state-cache resynchronization
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(progExternal);
+    const mismatchAudit = cache.auditAgainstDevice(gl);
+    assert(mismatchAudit.ok === true && mismatchAudit.synchronized === false, "external_mutation_must_be_detected");
+    const fields = mismatchAudit.mismatches.map((m) => m.field);
+    assert(fields.includes("depthTest") && fields.includes("program"), `missing_expected_mismatches:${fields.join(",")}`);
+    // Verify resync restores coherence
+    cache.resyncFromDevice(gl);
+    assert(cache.auditAgainstDevice(gl).synchronized === true, "resync_must_restore_coherence");
+  }
+
+  const tree = getGitTree();
+  process.stdout.write(
+    `verdict=passed requirement=${reqId} capability=${CAPABILITY} tier=${tier} positive=passed negative_control=passed tree=${tree}\n`,
+  );
+  process.exit(0);
+}
+
+main().catch((err) => {
+  fail(err && err.message ? err.message : String(err));
+});

@@ -1,13 +1,289 @@
 // WebGL2 Split-Sum GGX BRDF LUT (64x64 RGBA16F),
 // GPU-Prefiltered 256px / 8-Mip Specular PMREM Cubemap (maxMip = 7),
-// Equirectangular HDR Environment Baker, and L2 Spherical Harmonics Diffuse Irradiance.
+// Equirectangular & Radiance RGBE HDR Environment Baker (via MoonBit v5_ibl),
+// Coherent Environment Yaw Rotation (Diffuse SH + Specular PMREM + Blurred Skybox),
+// and L2 Spherical Harmonics Diffuse Irradiance.
 // Static ESM with zero external dependencies, zero fetch/eval, strict-CSP & file:// safe.
 
 import { float32ToFloat16Array } from "./math.mjs";
+import { decodeRgbeHdr } from "./moonbit-bridge.mjs";
 
 const PI = Math.PI;
 const TWO_PI = Math.PI * 2.0;
 const MAX_LIGHT_CARDS = 8;
+
+const B64_LOOKUP = (() => {
+  const table = new Int16Array(128).fill(-1);
+  const chars =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  for (let i = 0; i < chars.length; i += 1) {
+    table[chars.charCodeAt(i)] = i;
+  }
+  return table;
+})();
+
+function decodeBase64Bytes(b64) {
+  if (typeof b64 !== "string" || b64.length === 0) return new Uint8Array(0);
+  const len = b64.length;
+  let pad = 0;
+  if (b64.charCodeAt(len - 1) === 61) pad += 1;
+  if (len >= 2 && b64.charCodeAt(len - 2) === 61) pad += 1;
+  const out = new Uint8Array(((len * 3) >> 2) - pad);
+  let outIdx = 0;
+  for (let i = 0; i < len; i += 4) {
+    const c0 = B64_LOOKUP[b64.charCodeAt(i)];
+    const c1 = B64_LOOKUP[b64.charCodeAt(i + 1)];
+    const c2 = i + 2 < len && b64.charCodeAt(i + 2) !== 61 ? B64_LOOKUP[b64.charCodeAt(i + 2)] : 0;
+    const c3 = i + 3 < len && b64.charCodeAt(i + 3) !== 61 ? B64_LOOKUP[b64.charCodeAt(i + 3)] : 0;
+    const triple = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
+    if (outIdx < out.length) out[outIdx++] = (triple >> 16) & 0xff;
+    if (outIdx < out.length) out[outIdx++] = (triple >> 8) & 0xff;
+    if (outIdx < out.length) out[outIdx++] = triple & 0xff;
+  }
+  return out;
+}
+
+function normalizeBytes(input) {
+  if (input instanceof Uint8Array) return input;
+  if (input instanceof ArrayBuffer) return new Uint8Array(input);
+  if (ArrayBuffer.isView(input)) {
+    return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  }
+  if (input && typeof input === "object") {
+    const nested = input.hdrBytes ?? input.bytes ?? null;
+    if (nested) return normalizeBytes(nested);
+  }
+  return null;
+}
+
+/**
+ * Decode Radiance `.hdr` RGBE bytes directly through MoonBit `v5_ibl::decode_rgbe_environment`
+ * via `decodeRgbeHdr`. Rejects corrupt/truncated/invalid RGBE headers and scanlines before any
+ * GPU upload or environment publication (`SWB6-077`).
+ *
+ * @param {Uint8Array | ArrayBuffer | { bytes?: Uint8Array | ArrayBuffer, hdrBytes?: Uint8Array | ArrayBuffer }} bytes
+ * @param {{ expectedOrientation?: string }} [opts]
+ * @returns {{
+ *   ok: boolean,
+ *   width: number,
+ *   height: number,
+ *   float32: Float32Array | null,
+ *   float32Rgb: Float32Array | null,
+ *   halfFloatRgba: Uint16Array | null,
+ *   digest: string,
+ *   hdrSha256?: string,
+ *   halfFloatSha256?: string,
+ *   exposure?: number,
+ *   orientation?: string,
+ *   clampedCount?: number,
+ *   refusal: object | null
+ * }}
+ */
+export function decodeRadianceHdrBytes(bytes, opts = {}) {
+  const hdrBytes = normalizeBytes(bytes);
+  if (!hdrBytes || hdrBytes.byteLength === 0) {
+    return {
+      ok: false,
+      width: 0,
+      height: 0,
+      float32: null,
+      float32Rgb: null,
+      halfFloatRgba: null,
+      digest: "",
+      refusal: {
+        code: "RGBE_DECODE_REFUSED",
+        reason: "Input must be non-empty Uint8Array or ArrayBuffer",
+      },
+    };
+  }
+
+  const res = decodeRgbeHdr({ hdrBytes });
+  if (!res || !res.ok) {
+    return {
+      ok: false,
+      width: 0,
+      height: 0,
+      float32: null,
+      float32Rgb: null,
+      halfFloatRgba: null,
+      digest: "",
+      refusal: (res && res.refusal) || {
+        code: (res && res.code) || "RGBE_DECODE_REFUSED",
+        reason: (res && res.error) || "MoonBit RGBE decoder refused payload",
+      },
+    };
+  }
+
+  if (
+    opts &&
+    typeof opts.expectedOrientation === "string" &&
+    opts.expectedOrientation.length > 0 &&
+    res.orientation !== opts.expectedOrientation
+  ) {
+    return {
+      ok: false,
+      width: 0,
+      height: 0,
+      float32: null,
+      float32Rgb: null,
+      halfFloatRgba: null,
+      digest: "",
+      refusal: {
+        code: "RGBE_ORIENTATION_MISMATCH",
+        reason: `Expected RGBE orientation "${opts.expectedOrientation}", got "${res.orientation}"`,
+        orientation: res.orientation,
+      },
+    };
+  }
+
+  const width = res.width | 0;
+  const height = res.height | 0;
+  const pixelCount = width * height;
+  const rgbRaw = decodeBase64Bytes(res.rgbBase64 || "");
+  const rgbView = new DataView(rgbRaw.buffer, rgbRaw.byteOffset, rgbRaw.byteLength);
+  const float32Rgb = new Float32Array(pixelCount * 3);
+  const float32Rgba = new Float32Array(pixelCount * 4);
+  for (let p = 0; p < pixelCount; p += 1) {
+    const byteBase = p * 12;
+    const r = byteBase + 12 <= rgbRaw.byteLength ? rgbView.getFloat32(byteBase, true) : 0;
+    const g = byteBase + 12 <= rgbRaw.byteLength ? rgbView.getFloat32(byteBase + 4, true) : 0;
+    const b = byteBase + 12 <= rgbRaw.byteLength ? rgbView.getFloat32(byteBase + 8, true) : 0;
+    const rgbIdx = p * 3;
+    float32Rgb[rgbIdx] = r;
+    float32Rgb[rgbIdx + 1] = g;
+    float32Rgb[rgbIdx + 2] = b;
+    const rgbaIdx = p * 4;
+    float32Rgba[rgbaIdx] = r;
+    float32Rgba[rgbaIdx + 1] = g;
+    float32Rgba[rgbaIdx + 2] = b;
+    float32Rgba[rgbaIdx + 3] = 1.0;
+  }
+
+  let halfFloatRgba = null;
+  if (typeof res.halfFloatRgbaBase64 === "string" && res.halfFloatRgbaBase64.length > 0) {
+    const hfBytes = decodeBase64Bytes(res.halfFloatRgbaBase64);
+    const hfView = new DataView(hfBytes.buffer, hfBytes.byteOffset, hfBytes.byteLength);
+    halfFloatRgba = new Uint16Array(pixelCount * 4);
+    const count = Math.min(halfFloatRgba.length, (hfBytes.byteLength / 2) | 0);
+    for (let i = 0; i < count; i += 1) {
+      halfFloatRgba[i] = hfView.getUint16(i * 2, true);
+    }
+  } else {
+    halfFloatRgba = float32ToFloat16Array(float32Rgba);
+  }
+
+  return {
+    ok: true,
+    width,
+    height,
+    float32: float32Rgba,
+    float32Rgb,
+    halfFloatRgba,
+    digest: res.digest || "",
+    hdrSha256: res.hdrSha256 || "",
+    halfFloatSha256: res.halfFloatSha256 || "",
+    exposure: res.exposure ?? 1.0,
+    orientation: res.orientation || "-Y +X",
+    clampedCount: res.clampedCount ?? 0,
+    refusal: null,
+  };
+}
+
+/**
+ * Rotate a world-space lookup direction into unrotated environment space via R_y(-yawRadians).
+ * Matches `mat4RotateY(yawRadians)` in `./math.mjs` so positive yaw rotates the environment
+ * identically for diffuse SH, specular PMREM, and blurred skybox sampling (`SWB6-054`).
+ */
+export function rotateDirectionYawInv(dx, dy, dz, yawRadians, out = [0, 0, 0]) {
+  const c = Math.cos(yawRadians || 0);
+  const s = Math.sin(yawRadians || 0);
+  out[0] = c * dx - s * dz;
+  out[1] = dy;
+  out[2] = s * dx + c * dz;
+  return out;
+}
+
+/**
+ * Column-major 3x3 inverse yaw rotation matrix R_y(-yawRadians) for GPU shader sampling.
+ */
+export function makeEnvRotationMatrix3(yawRadians = 0) {
+  const c = Math.cos(yawRadians || 0);
+  const s = Math.sin(yawRadians || 0);
+  return new Float32Array([
+    c, 0, s,
+    0, 1, 0,
+    -s, 0, c,
+  ]);
+}
+
+/**
+ * Exact closed-form Y-axis yaw rotation of the 9-coefficient Ramamoorthi-Hanrahan L2 SH
+ * irradiance vector (`Float32Array(27)`). Guarantees:
+ *   evalIrradianceSHCpu(rotateIrradianceSHYaw(sh, yaw), n) === evalIrradianceSHCpu(sh, R_y(-yaw) * n)
+ * to floating-point precision for every unit normal `n` and angle `yaw`.
+ */
+export function rotateIrradianceSHYaw(baseSh, yawRadians = 0) {
+  const out = new Float32Array(27);
+  if (!baseSh || baseSh.length < 27) return out;
+  const yaw = Number.isFinite(yawRadians) ? yawRadians : 0;
+  if (Math.abs(yaw) < 1e-12) {
+    out.set(baseSh.subarray(0, 27));
+    return out;
+  }
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const c2 = c * c;
+  const s2 = s * s;
+  const sc = s * c;
+
+  for (let ch = 0; ch < 3; ch += 1) {
+    const s0 = baseSh[0 * 3 + ch];
+    const s1 = baseSh[1 * 3 + ch];
+    const s2v = baseSh[2 * 3 + ch];
+    const s3 = baseSh[3 * 3 + ch];
+    const s4 = baseSh[4 * 3 + ch];
+    const s5 = baseSh[5 * 3 + ch];
+    const s6 = baseSh[6 * 3 + ch];
+    const s7 = baseSh[7 * 3 + ch];
+    const s8 = baseSh[8 * 3 + ch];
+
+    out[0 * 3 + ch] = s0;
+    out[1 * 3 + ch] = s1;
+    out[2 * 3 + ch] = c * s2v - s * s3;
+    out[3 * 3 + ch] = s * s2v + c * s3;
+    out[4 * 3 + ch] = c * s4 + s * s5;
+    out[5 * 3 + ch] = -s * s4 + c * s5;
+    out[6 * 3 + ch] = (c2 - 0.5 * s2) * s6 - 0.5 * sc * s7 + 0.5 * s2 * s8;
+    out[7 * 3 + ch] = 6.0 * sc * s6 + (c2 - s2) * s7 - 2.0 * sc * s8;
+    out[8 * 3 + ch] = 1.5 * s2 * s6 + 0.5 * sc * s7 + 0.5 * (1.0 + c2) * s8;
+  }
+  return out;
+}
+
+/**
+ * Evaluate the 9-coefficient L2 SH diffuse irradiance vector at unit normal `(nx, ny, nz)`.
+ * Matches the PBR fragment shader `evalIrradianceSH` identically.
+ */
+export function evalIrradianceSHCpu(sh, nx, ny, nz, out = [0, 0, 0]) {
+  const b0 = 1.0;
+  const b1 = ny;
+  const b2 = nz;
+  const b3 = nx;
+  const b4 = nx * ny;
+  const b5 = ny * nz;
+  const b6 = 3.0 * nz * nz - 1.0;
+  const b7 = nx * nz;
+  const b8 = nx * nx - ny * ny;
+  const basis = [b0, b1, b2, b3, b4, b5, b6, b7, b8];
+  for (let ch = 0; ch < 3; ch += 1) {
+    let acc = 0.0;
+    for (let k = 0; k < 9; k += 1) {
+      acc += sh[k * 3 + ch] * basis[k];
+    }
+    out[ch] = Math.max(0.0, acc);
+  }
+  return out;
+}
 
 // High-contrast photographic studio room profile tuned for dark architectural showcases.
 // Bright crisp softboxes and architectural rim strips separated by deep charcoal walls and
@@ -83,6 +359,7 @@ void main() {
 const ENV_PROCEDURAL_FS = `#version 300 es
 precision highp float;
 uniform int u_face;
+uniform float u_envYaw;
 uniform vec3 u_zenith;
 uniform vec3 u_horizon;
 uniform vec3 u_ground;
@@ -110,8 +387,14 @@ vec3 cubeFaceDir(int face, vec2 uv) {
   return normalize(d);
 }
 
+vec3 rotateYawInv(vec3 d, float yaw) {
+  float c = cos(yaw);
+  float s = sin(yaw);
+  return vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
+}
+
 void main() {
-  vec3 dir = cubeFaceDir(u_face, v_ndc);
+  vec3 dir = rotateYawInv(cubeFaceDir(u_face, v_ndc), u_envYaw);
   float dy = dir.y;
   vec3 col;
 
@@ -154,6 +437,7 @@ void main() {
 const ENV_EQUIRECT_FS = `#version 300 es
 precision highp float;
 uniform int u_face;
+uniform float u_envYaw;
 uniform sampler2D u_equirectTex;
 in vec2 v_ndc;
 out vec4 fragColor;
@@ -171,8 +455,14 @@ vec3 cubeFaceDir(int face, vec2 uv) {
   return normalize(d);
 }
 
+vec3 rotateYawInv(vec3 d, float yaw) {
+  float c = cos(yaw);
+  float s = sin(yaw);
+  return vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
+}
+
 void main() {
-  vec3 dir = cubeFaceDir(u_face, v_ndc);
+  vec3 dir = rotateYawInv(cubeFaceDir(u_face, v_ndc), u_envYaw);
   float u = atan(dir.z, dir.x) * 0.15915494309 + 0.5;
   float v = 0.5 - asin(clamp(dir.y, -1.0, 1.0)) * 0.31830988618;
   vec3 col = max(texture(u_equirectTex, vec2(u, v)).rgb, vec3(0.0));
@@ -263,6 +553,39 @@ void main() {
   }
 
   fragColor = vec4(acc / max(totalW, 1e-5), 1.0);
+}
+`;
+
+// Optional blurred 3D skybox background shader sampling the yaw-coherent PMREM cubemap at `u_blurMip`.
+const SKYBOX_BACKGROUND_VS = `#version 300 es
+precision highp float;
+out vec2 v_ndc;
+void main() {
+  vec2 corners[6] = vec2[6](
+    vec2(-1.0, -1.0), vec2( 1.0, -1.0), vec2(-1.0,  1.0),
+    vec2(-1.0,  1.0), vec2( 1.0, -1.0), vec2( 1.0,  1.0)
+  );
+  vec2 p = corners[gl_VertexID];
+  v_ndc = p;
+  gl_Position = vec4(p, 1.0, 1.0);
+}
+`;
+
+const SKYBOX_BACKGROUND_FS = `#version 300 es
+precision highp float;
+uniform samplerCube u_prefilterMap;
+uniform mat4 u_invViewProj;
+uniform float u_blurMip;
+uniform float u_intensity;
+in vec2 v_ndc;
+out vec4 fragColor;
+
+void main() {
+  vec4 nearP = u_invViewProj * vec4(v_ndc, -1.0, 1.0);
+  vec4 farP = u_invViewProj * vec4(v_ndc, 1.0, 1.0);
+  vec3 dir = normalize((farP.xyz / max(abs(farP.w), 1e-6)) - (nearP.xyz / max(abs(nearP.w), 1e-6)));
+  vec3 col = max(textureLod(u_prefilterMap, dir, u_blurMip).rgb, vec3(0.0)) * u_intensity;
+  fragColor = vec4(col, 1.0);
 }
 `;
 
@@ -886,30 +1209,10 @@ function bakePrefilterGpu(gl, baseSize, mipLevels, renderSourceFace) {
   }
 }
 
-export function createStudioIbl(gl, options = {}) {
-  const skyColors = {
-    zenith: (options.skyColors && options.skyColors.zenith) || STUDIO_ROOM_IBL.skyColors.zenith,
-    horizon: (options.skyColors && options.skyColors.horizon) || STUDIO_ROOM_IBL.skyColors.horizon,
-    ground: (options.skyColors && options.skyColors.ground) || STUDIO_ROOM_IBL.skyColors.ground,
-    nadirBounce:
-      (options.skyColors && options.skyColors.nadirBounce) || STUDIO_ROOM_IBL.skyColors.nadirBounce,
-  };
-  const rawCards =
-    Array.isArray(options.lightCards) && options.lightCards.length > 0
-      ? options.lightCards
-      : STUDIO_ROOM_IBL.lightCards;
-  const cards = rawCards.slice(0, MAX_LIGHT_CARDS).map(buildLightCardBasis);
-
-  const lutSize = options.brdfLutSize || 64;
-  const brdfLutTexture = options.existingBrdfLut || uploadBrdfLut(gl, lutSize);
-  const ownsBrdfLut = !options.existingBrdfLut;
-
-  const baseSize = options.cubemapSize || 256;
-  const mipLevels = Math.min(8, Math.max(2, Math.floor(Math.log2(baseSize))));
-
-  // Pack procedural studio room uniforms for GPU bake.
+function bakeStudioPrefilterCubemap(gl, baseSize, mipLevels, skyColors, cards, yawRadians) {
   const procProg = compileIblProgram(gl, FULLSCREEN_CUBE_VS, ENV_PROCEDURAL_FS, "env_procedural");
   const locFace = gl.getUniformLocation(procProg, "u_face");
+  const locYaw = gl.getUniformLocation(procProg, "u_envYaw");
   const cardDir = new Float32Array(MAX_LIGHT_CARDS * 3);
   const cardRight = new Float32Array(MAX_LIGHT_CARDS * 3);
   const cardUp = new Float32Array(MAX_LIGHT_CARDS * 3);
@@ -932,6 +1235,7 @@ export function createStudioIbl(gl, options = {}) {
     prefilterCubemap = bakePrefilterGpu(gl, baseSize, mipLevels, (face) => {
       if (face === 0) {
         gl.useProgram(procProg);
+        gl.uniform1f(locYaw, yawRadians);
         gl.uniform3fv(gl.getUniformLocation(procProg, "u_zenith"), skyColors.zenith);
         gl.uniform3fv(gl.getUniformLocation(procProg, "u_horizon"), skyColors.horizon);
         gl.uniform3fv(gl.getUniformLocation(procProg, "u_ground"), skyColors.ground);
@@ -950,49 +1254,24 @@ export function createStudioIbl(gl, options = {}) {
     gl.deleteProgram(procProg);
   }
 
-  const evalFn = (dx, dy, dz, out) => evaluateStudioEnv(dx, dy, dz, skyColors, cards, out);
   if (!prefilterCubemap) {
-    prefilterCubemap = bakePrefilterCpuFallback(gl, Math.min(baseSize, 64), Math.min(mipLevels, 6), evalFn);
+    const tmp = [0, 0, 0];
+    const evalRot = (dx, dy, dz, out) => {
+      rotateDirectionYawInv(dx, dy, dz, yawRadians, tmp);
+      evaluateStudioEnv(tmp[0], tmp[1], tmp[2], skyColors, cards, out);
+    };
+    prefilterCubemap = bakePrefilterCpuFallback(
+      gl,
+      Math.min(baseSize, 64),
+      Math.min(mipLevels, 6),
+      evalRot,
+    );
   }
-
-  const irradianceSH = computeIrradianceSHFromSampler(evalFn);
-
-  return {
-    brdfLutTexture,
-    prefilterCubemap,
-    irradianceSH,
-    maxMipLevel: mipLevels - 1,
-    mipLevels,
-    brdfLutSize: lutSize,
-    cubemapSize: baseSize,
-    source: "studio_room",
-    dispose() {
-      if (ownsBrdfLut) gl.deleteTexture(brdfLutTexture);
-      gl.deleteTexture(prefilterCubemap);
-    },
-  };
+  return prefilterCubemap;
 }
 
-export function createEquirectIbl(gl, float32Rgba, width, height, options = {}) {
-  const w = Math.max(1, width | 0);
-  const h = Math.max(1, height | 0);
-  if (!float32Rgba || float32Rgba.length < w * h * 3) {
-    throw new Error("createEquirectIbl requires Float32Array RGBA (or RGB) buffer matching width*height");
-  }
-
-  const channels = float32Rgba.length >= w * h * 4 ? 4 : 3;
-  let rgbaF32 = float32Rgba;
-  if (channels === 3) {
-    rgbaF32 = new Float32Array(w * h * 4);
-    for (let i = 0, p = 0; i < w * h; i += 1, p += 3) {
-      rgbaF32[i * 4] = float32Rgba[p];
-      rgbaF32[i * 4 + 1] = float32Rgba[p + 1];
-      rgbaF32[i * 4 + 2] = float32Rgba[p + 2];
-      rgbaF32[i * 4 + 3] = 1.0;
-    }
-  }
+function bakeEquirectPrefilterCubemap(gl, rgbaF32, w, h, baseSize, mipLevels, yawRadians) {
   const rgbaF16 = float32ToFloat16Array(rgbaF32);
-
   const equirectTex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, equirectTex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
@@ -1004,15 +1283,9 @@ export function createEquirectIbl(gl, float32Rgba, width, height, options = {}) 
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.bindTexture(gl.TEXTURE_2D, null);
 
-  const lutSize = options.brdfLutSize || 64;
-  const brdfLutTexture = options.existingBrdfLut || uploadBrdfLut(gl, lutSize);
-  const ownsBrdfLut = !options.existingBrdfLut;
-
-  const baseSize = options.cubemapSize || 256;
-  const mipLevels = Math.min(8, Math.max(2, Math.floor(Math.log2(baseSize))));
-
   const eqProg = compileIblProgram(gl, FULLSCREEN_CUBE_VS, ENV_EQUIRECT_FS, "env_equirect");
   const locFace = gl.getUniformLocation(eqProg, "u_face");
+  const locYaw = gl.getUniformLocation(eqProg, "u_envYaw");
   const locTex = gl.getUniformLocation(eqProg, "u_equirectTex");
 
   let prefilterCubemap = null;
@@ -1020,6 +1293,7 @@ export function createEquirectIbl(gl, float32Rgba, width, height, options = {}) 
     prefilterCubemap = bakePrefilterGpu(gl, baseSize, mipLevels, (face) => {
       if (face === 0) {
         gl.useProgram(eqProg);
+        gl.uniform1f(locYaw, yawRadians);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, equirectTex);
         gl.uniform1i(locTex, 0);
@@ -1032,25 +1306,538 @@ export function createEquirectIbl(gl, float32Rgba, width, height, options = {}) 
     gl.deleteTexture(equirectTex);
   }
 
-  const evalFn = (dx, dy, dz, out) => sampleEquirectCpu(rgbaF32, w, h, 4, dx, dy, dz, out);
   if (!prefilterCubemap) {
-    prefilterCubemap = bakePrefilterCpuFallback(gl, Math.min(baseSize, 64), Math.min(mipLevels, 6), evalFn);
+    const tmp = [0, 0, 0];
+    const evalRot = (dx, dy, dz, out) => {
+      rotateDirectionYawInv(dx, dy, dz, yawRadians, tmp);
+      sampleEquirectCpu(rgbaF32, w, h, 4, tmp[0], tmp[1], tmp[2], out);
+    };
+    prefilterCubemap = bakePrefilterCpuFallback(
+      gl,
+      Math.min(baseSize, 64),
+      Math.min(mipLevels, 6),
+      evalRot,
+    );
+  }
+  return prefilterCubemap;
+}
+
+function normalizeEquirectToRgba(float32Rgba, w, h) {
+  const channels = float32Rgba.length >= w * h * 4 ? 4 : 3;
+  if (channels === 4) return float32Rgba;
+  const rgbaF32 = new Float32Array(w * h * 4);
+  for (let i = 0, p = 0; i < w * h; i += 1, p += 3) {
+    rgbaF32[i * 4] = float32Rgba[p];
+    rgbaF32[i * 4 + 1] = float32Rgba[p + 1];
+    rgbaF32[i * 4 + 2] = float32Rgba[p + 2];
+    rgbaF32[i * 4 + 3] = 1.0;
+  }
+  return rgbaF32;
+}
+
+function renderSkyboxPass(gl, state, invViewProjMat4, opts = {}) {
+  const bg = state.skyboxBackground;
+  if (!bg || !bg.enabled) {
+    state.lastSkyboxDrawCount = 0;
+    return { drawn: false, drawCount: 0, blurMip: bg ? bg.blurMip : 0 };
+  }
+  if (!gl || !state.prefilterCubemap) {
+    state.lastSkyboxDrawCount = 0;
+    return { drawn: false, drawCount: 0, blurMip: bg.blurMip };
+  }
+  if (!state._skyboxProg) {
+    state._skyboxProg = compileIblProgram(
+      gl,
+      SKYBOX_BACKGROUND_VS,
+      SKYBOX_BACKGROUND_FS,
+      "skybox_background",
+    );
+    state._skyboxVao = gl.createVertexArray();
+    state._skyboxLoc = {
+      prefilterMap: gl.getUniformLocation(state._skyboxProg, "u_prefilterMap"),
+      invViewProj: gl.getUniformLocation(state._skyboxProg, "u_invViewProj"),
+      blurMip: gl.getUniformLocation(state._skyboxProg, "u_blurMip"),
+      intensity: gl.getUniformLocation(state._skyboxProg, "u_intensity"),
+    };
   }
 
-  const irradianceSH = computeIrradianceSHFromSampler(evalFn);
+  const clampedMip = Math.max(0, Math.min(state.maxMipLevel, bg.blurMip ?? 0));
+  const intensity = opts.intensity ?? bg.intensity ?? 1.0;
 
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.depthMask(false);
+  gl.disable(gl.CULL_FACE);
+  gl.disable(gl.BLEND);
+
+  gl.useProgram(state._skyboxProg);
+  gl.bindVertexArray(state._skyboxVao);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP, state.prefilterCubemap);
+  gl.uniform1i(state._skyboxLoc.prefilterMap, 0);
+  gl.uniformMatrix4fv(state._skyboxLoc.invViewProj, false, invViewProjMat4);
+  gl.uniform1f(state._skyboxLoc.blurMip, clampedMip);
+  gl.uniform1f(state._skyboxLoc.intensity, intensity);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+  gl.bindVertexArray(null);
+  gl.depthFunc(gl.LESS);
+  gl.depthMask(true);
+
+  state.lastSkyboxDrawCount = 1;
   return {
+    drawn: true,
+    drawCount: 1,
+    blurMip: clampedMip,
+    yawRadians: state.environmentRotation,
+  };
+}
+
+/**
+ * Stateful Studio Room & Equirectangular HDR PMREM environment manager.
+ * Maintains 256px / 8-mip (maxMip=7) specular PMREM, 64x64 RGBA16F GGX BRDF LUT,
+ * L2 SH diffuse irradiance, coherent environment yaw rotation (`setEnvironmentRotation`),
+ * and optional blurred skybox background (`setSkyboxBackground`) (`SWB6-054`, `SWB6-077`).
+ */
+export class StudioIblPmrem {
+  constructor(gl = null, options = {}) {
+    this.gl = gl || null;
+    this.brdfLutSize = options.brdfLutSize || 64;
+    this.cubemapSize = options.cubemapSize || 256;
+    this.mipLevels = Math.min(8, Math.max(2, Math.floor(Math.log2(this.cubemapSize))));
+    this.maxMipLevel = this.mipLevels - 1;
+    this.ownsBrdfLut = !options.existingBrdfLut && Boolean(this.gl);
+    this.brdfLutTexture = this.gl
+      ? options.existingBrdfLut || uploadBrdfLut(this.gl, this.brdfLutSize)
+      : null;
+
+    this.prefilterCubemap = null;
+    this.baseIrradianceSH = new Float32Array(27);
+    this.irradianceSH = new Float32Array(27);
+    this.environmentRotation = Number.isFinite(options.environmentRotation)
+      ? options.environmentRotation
+      : 0.0;
+    this.rotationMatrix3 = makeEnvRotationMatrix3(this.environmentRotation);
+    this.skyboxBackground = {
+      enabled: Boolean(options.skyboxBackground && options.skyboxBackground.enabled),
+      blurMip: Math.max(
+        0,
+        Math.min(
+          this.maxMipLevel,
+          (options.skyboxBackground && options.skyboxBackground.blurMip) || 0,
+        ),
+      ),
+      intensity:
+        options.skyboxBackground && Number.isFinite(options.skyboxBackground.intensity)
+          ? options.skyboxBackground.intensity
+          : 1.0,
+    };
+    this.lastSkyboxDrawCount = 0;
+    this.source = "studio_room";
+    this.hdrDigest = "";
+    this._sourceDesc = null;
+    this._baseEvalFn = null;
+    this._skyboxProg = null;
+    this._skyboxVao = null;
+    this._skyboxLoc = null;
+
+    this.setEnvironmentStudio(options);
+  }
+
+  _replacePrefilter(nextTex) {
+    if (this.gl && this.prefilterCubemap) {
+      this.gl.deleteTexture(this.prefilterCubemap);
+    }
+    this.prefilterCubemap = nextTex;
+  }
+
+  _rebakeActivePrefilter() {
+    if (!this.gl || !this._sourceDesc) return;
+    if (this._sourceDesc.kind === "studio_room") {
+      const next = bakeStudioPrefilterCubemap(
+        this.gl,
+        this.cubemapSize,
+        this.mipLevels,
+        this._sourceDesc.skyColors,
+        this._sourceDesc.cards,
+        this.environmentRotation,
+      );
+      this._replacePrefilter(next);
+    } else if (this._sourceDesc.kind === "equirect") {
+      const next = bakeEquirectPrefilterCubemap(
+        this.gl,
+        this._sourceDesc.rgbaF32,
+        this._sourceDesc.width,
+        this._sourceDesc.height,
+        this.cubemapSize,
+        this.mipLevels,
+        this.environmentRotation,
+      );
+      this._replacePrefilter(next);
+    }
+  }
+
+  setEnvironmentStudio(options = {}) {
+    const skyColors = {
+      zenith: (options.skyColors && options.skyColors.zenith) || STUDIO_ROOM_IBL.skyColors.zenith,
+      horizon:
+        (options.skyColors && options.skyColors.horizon) || STUDIO_ROOM_IBL.skyColors.horizon,
+      ground: (options.skyColors && options.skyColors.ground) || STUDIO_ROOM_IBL.skyColors.ground,
+      nadirBounce:
+        (options.skyColors && options.skyColors.nadirBounce) ||
+        STUDIO_ROOM_IBL.skyColors.nadirBounce,
+    };
+    const rawCards =
+      Array.isArray(options.lightCards) && options.lightCards.length > 0
+        ? options.lightCards
+        : STUDIO_ROOM_IBL.lightCards;
+    const cards = rawCards.slice(0, MAX_LIGHT_CARDS).map(buildLightCardBasis);
+
+    this.source = "studio_room";
+    this.hdrDigest = "";
+    this._sourceDesc = { kind: "studio_room", skyColors, cards };
+    this._baseEvalFn = (dx, dy, dz, out) => evaluateStudioEnv(dx, dy, dz, skyColors, cards, out);
+    this.baseIrradianceSH = computeIrradianceSHFromSampler(this._baseEvalFn);
+    this.irradianceSH = rotateIrradianceSHYaw(this.baseIrradianceSH, this.environmentRotation);
+    this.rotationMatrix3 = makeEnvRotationMatrix3(this.environmentRotation);
+    this._rebakeActivePrefilter();
+    return this;
+  }
+
+  setEnvironmentEquirect(float32Rgba, width, height, options = {}) {
+    const w = Math.max(1, width | 0);
+    const h = Math.max(1, height | 0);
+    if (!float32Rgba || float32Rgba.length < w * h * 3) {
+      throw new Error(
+        "setEnvironmentEquirect requires Float32Array RGBA (or RGB) buffer matching width*height",
+      );
+    }
+    const rgbaF32 = normalizeEquirectToRgba(float32Rgba, w, h);
+    this.source = options.source || "equirect";
+    this.hdrDigest = options.digest || "";
+    this._sourceDesc = { kind: "equirect", rgbaF32, width: w, height: h };
+    this._baseEvalFn = (dx, dy, dz, out) => sampleEquirectCpu(rgbaF32, w, h, 4, dx, dy, dz, out);
+    this.baseIrradianceSH = computeIrradianceSHFromSampler(this._baseEvalFn);
+    this.irradianceSH = rotateIrradianceSHYaw(this.baseIrradianceSH, this.environmentRotation);
+    this.rotationMatrix3 = makeEnvRotationMatrix3(this.environmentRotation);
+    this._rebakeActivePrefilter();
+    return this;
+  }
+
+  /**
+   * Decode Radiance `.hdr` bytes via MoonBit `decodeRadianceHdrBytes` and install as active
+   * equirectangular environment. Refuses corrupt/truncated payloads without mutating active state.
+   */
+  setEnvironmentHdrBytes(bytes, options = {}) {
+    const decoded = decodeRadianceHdrBytes(bytes, options);
+    if (!decoded.ok) {
+      return decoded;
+    }
+    this.setEnvironmentEquirect(decoded.float32, decoded.width, decoded.height, {
+      ...options,
+      source: "radiance_hdr",
+      digest: decoded.digest,
+    });
+    return decoded;
+  }
+
+  /**
+   * Apply commanded yaw rotation consistently to diffuse L2 SH irradiance,
+   * all 8 roughness-mipped specular PMREM faces, and optional blurred skybox background (`SWB6-054`).
+   */
+  setEnvironmentRotation(yawRadians) {
+    if (typeof yawRadians !== "number" || !Number.isFinite(yawRadians)) {
+      throw new RangeError(`setEnvironmentRotation requires a finite radian angle, got ${yawRadians}`);
+    }
+    this.environmentRotation = yawRadians;
+    this.rotationMatrix3 = makeEnvRotationMatrix3(yawRadians);
+    this.irradianceSH = rotateIrradianceSHYaw(this.baseIrradianceSH, yawRadians);
+    this._rebakeActivePrefilter();
+    return {
+      yawRadians: this.environmentRotation,
+      rotationMatrix3: this.rotationMatrix3,
+      irradianceSH: this.irradianceSH,
+      skyboxBackground: { ...this.skyboxBackground },
+    };
+  }
+
+  /**
+   * Configure optional blurred 3D skybox background (`SWB6-054`).
+   * Disabling (`enabled: false`) suppresses all skybox draws so the configured clear color is preserved.
+   */
+  setSkyboxBackground({ enabled = false, blurMip = 0, intensity = 1.0 } = {}) {
+    const clampedMip = Math.max(
+      0,
+      Math.min(this.maxMipLevel, Number.isFinite(blurMip) ? blurMip : 0),
+    );
+    const safeIntensity = Number.isFinite(intensity) ? Math.max(0.0, intensity) : 1.0;
+    this.skyboxBackground = {
+      enabled: Boolean(enabled),
+      blurMip: clampedMip,
+      intensity: safeIntensity,
+    };
+    return { ...this.skyboxBackground };
+  }
+
+  renderSkyboxBackground(invViewProjMat4, opts = {}) {
+    return renderSkyboxPass(this.gl, this, invViewProjMat4, opts);
+  }
+
+  /**
+   * Sample the active environment along world direction `(dx, dy, dz)` with current yaw applied.
+   */
+  sampleEnvironmentDirection(dx, dy, dz, out = [0, 0, 0]) {
+    if (!this._baseEvalFn) {
+      out[0] = 0;
+      out[1] = 0;
+      out[2] = 0;
+      return out;
+    }
+    const len = Math.hypot(dx, dy, dz) || 1.0;
+    const rot = rotateDirectionYawInv(dx / len, dy / len, dz / len, this.environmentRotation);
+    this._baseEvalFn(rot[0], rot[1], rot[2], out);
+    return out;
+  }
+
+  getState() {
+    return {
+      source: this.source,
+      hdrDigest: this.hdrDigest,
+      cubemapSize: this.cubemapSize,
+      mipLevels: this.mipLevels,
+      maxMipLevel: this.maxMipLevel,
+      brdfLutSize: this.brdfLutSize,
+      environmentRotation: this.environmentRotation,
+      rotationMatrix3: this.rotationMatrix3,
+      skyboxBackground: { ...this.skyboxBackground },
+      lastSkyboxDrawCount: this.lastSkyboxDrawCount,
+    };
+  }
+
+  dispose() {
+    if (this.gl) {
+      if (this.ownsBrdfLut && this.brdfLutTexture) this.gl.deleteTexture(this.brdfLutTexture);
+      if (this.prefilterCubemap) this.gl.deleteTexture(this.prefilterCubemap);
+      if (this._skyboxProg) this.gl.deleteProgram(this._skyboxProg);
+      if (this._skyboxVao) this.gl.deleteVertexArray(this._skyboxVao);
+    }
+    this.brdfLutTexture = null;
+    this.prefilterCubemap = null;
+    this._skyboxProg = null;
+    this._skyboxVao = null;
+  }
+}
+
+export function createStudioIbl(gl, options = {}) {
+  const skyColors = {
+    zenith: (options.skyColors && options.skyColors.zenith) || STUDIO_ROOM_IBL.skyColors.zenith,
+    horizon: (options.skyColors && options.skyColors.horizon) || STUDIO_ROOM_IBL.skyColors.horizon,
+    ground: (options.skyColors && options.skyColors.ground) || STUDIO_ROOM_IBL.skyColors.ground,
+    nadirBounce:
+      (options.skyColors && options.skyColors.nadirBounce) || STUDIO_ROOM_IBL.skyColors.nadirBounce,
+  };
+  const rawCards =
+    Array.isArray(options.lightCards) && options.lightCards.length > 0
+      ? options.lightCards
+      : STUDIO_ROOM_IBL.lightCards;
+  const cards = rawCards.slice(0, MAX_LIGHT_CARDS).map(buildLightCardBasis);
+
+  const lutSize = options.brdfLutSize || 64;
+  const brdfLutTexture = options.existingBrdfLut || uploadBrdfLut(gl, lutSize);
+  const ownsBrdfLut = !options.existingBrdfLut;
+
+  const baseSize = options.cubemapSize || 256;
+  const mipLevels = Math.min(8, Math.max(2, Math.floor(Math.log2(baseSize))));
+  const maxMipLevel = mipLevels - 1;
+  const initialYaw = Number.isFinite(options.environmentRotation) ? options.environmentRotation : 0.0;
+
+  const baseEvalFn = (dx, dy, dz, out) => evaluateStudioEnv(dx, dy, dz, skyColors, cards, out);
+  const baseIrradianceSH = computeIrradianceSHFromSampler(baseEvalFn);
+  const prefilterCubemap = bakeStudioPrefilterCubemap(
+    gl,
+    baseSize,
+    mipLevels,
+    skyColors,
+    cards,
+    initialYaw,
+  );
+
+  const handle = {
     brdfLutTexture,
     prefilterCubemap,
-    irradianceSH,
-    maxMipLevel: mipLevels - 1,
+    irradianceSH: rotateIrradianceSHYaw(baseIrradianceSH, initialYaw),
+    maxMipLevel,
     mipLevels,
     brdfLutSize: lutSize,
     cubemapSize: baseSize,
-    source: "equirect",
+    source: "studio_room",
+    environmentRotation: initialYaw,
+    rotationMatrix3: makeEnvRotationMatrix3(initialYaw),
+    skyboxBackground: {
+      enabled: Boolean(options.skyboxBackground && options.skyboxBackground.enabled),
+      blurMip: Math.max(
+        0,
+        Math.min(maxMipLevel, (options.skyboxBackground && options.skyboxBackground.blurMip) || 0),
+      ),
+      intensity:
+        options.skyboxBackground && Number.isFinite(options.skyboxBackground.intensity)
+          ? options.skyboxBackground.intensity
+          : 1.0,
+    },
+    lastSkyboxDrawCount: 0,
+    _skyboxProg: null,
+    _skyboxVao: null,
+    _skyboxLoc: null,
+    setEnvironmentRotation(yawRadians) {
+      if (typeof yawRadians !== "number" || !Number.isFinite(yawRadians)) {
+        throw new RangeError(`setEnvironmentRotation requires a finite radian angle, got ${yawRadians}`);
+      }
+      handle.environmentRotation = yawRadians;
+      handle.rotationMatrix3 = makeEnvRotationMatrix3(yawRadians);
+      handle.irradianceSH = rotateIrradianceSHYaw(baseIrradianceSH, yawRadians);
+      const next = bakeStudioPrefilterCubemap(
+        gl,
+        baseSize,
+        mipLevels,
+        skyColors,
+        cards,
+        yawRadians,
+      );
+      if (handle.prefilterCubemap) gl.deleteTexture(handle.prefilterCubemap);
+      handle.prefilterCubemap = next;
+      return {
+        yawRadians,
+        rotationMatrix3: handle.rotationMatrix3,
+        irradianceSH: handle.irradianceSH,
+        skyboxBackground: { ...handle.skyboxBackground },
+      };
+    },
+    setSkyboxBackground({ enabled = false, blurMip = 0, intensity = 1.0 } = {}) {
+      handle.skyboxBackground = {
+        enabled: Boolean(enabled),
+        blurMip: Math.max(0, Math.min(maxMipLevel, Number.isFinite(blurMip) ? blurMip : 0)),
+        intensity: Number.isFinite(intensity) ? Math.max(0.0, intensity) : 1.0,
+      };
+      return { ...handle.skyboxBackground };
+    },
+    renderSkyboxBackground(invViewProjMat4, opts = {}) {
+      return renderSkyboxPass(gl, handle, invViewProjMat4, opts);
+    },
     dispose() {
-      if (ownsBrdfLut) gl.deleteTexture(brdfLutTexture);
-      gl.deleteTexture(prefilterCubemap);
+      if (ownsBrdfLut && handle.brdfLutTexture) gl.deleteTexture(handle.brdfLutTexture);
+      if (handle.prefilterCubemap) gl.deleteTexture(handle.prefilterCubemap);
+      if (handle._skyboxProg) gl.deleteProgram(handle._skyboxProg);
+      if (handle._skyboxVao) gl.deleteVertexArray(handle._skyboxVao);
+      handle.brdfLutTexture = null;
+      handle.prefilterCubemap = null;
+      handle._skyboxProg = null;
+      handle._skyboxVao = null;
     },
   };
+  return handle;
+}
+
+export function createEquirectIbl(gl, float32Rgba, width, height, options = {}) {
+  const w = Math.max(1, width | 0);
+  const h = Math.max(1, height | 0);
+  if (!float32Rgba || float32Rgba.length < w * h * 3) {
+    throw new Error("createEquirectIbl requires Float32Array RGBA (or RGB) buffer matching width*height");
+  }
+
+  const rgbaF32 = normalizeEquirectToRgba(float32Rgba, w, h);
+  const lutSize = options.brdfLutSize || 64;
+  const brdfLutTexture = options.existingBrdfLut || uploadBrdfLut(gl, lutSize);
+  const ownsBrdfLut = !options.existingBrdfLut;
+
+  const baseSize = options.cubemapSize || 256;
+  const mipLevels = Math.min(8, Math.max(2, Math.floor(Math.log2(baseSize))));
+  const maxMipLevel = mipLevels - 1;
+  const initialYaw = Number.isFinite(options.environmentRotation) ? options.environmentRotation : 0.0;
+
+  const baseEvalFn = (dx, dy, dz, out) => sampleEquirectCpu(rgbaF32, w, h, 4, dx, dy, dz, out);
+  const baseIrradianceSH = computeIrradianceSHFromSampler(baseEvalFn);
+  const prefilterCubemap = bakeEquirectPrefilterCubemap(
+    gl,
+    rgbaF32,
+    w,
+    h,
+    baseSize,
+    mipLevels,
+    initialYaw,
+  );
+
+  const handle = {
+    brdfLutTexture,
+    prefilterCubemap,
+    irradianceSH: rotateIrradianceSHYaw(baseIrradianceSH, initialYaw),
+    maxMipLevel,
+    mipLevels,
+    brdfLutSize: lutSize,
+    cubemapSize: baseSize,
+    source: options.source || "equirect",
+    environmentRotation: initialYaw,
+    rotationMatrix3: makeEnvRotationMatrix3(initialYaw),
+    skyboxBackground: {
+      enabled: Boolean(options.skyboxBackground && options.skyboxBackground.enabled),
+      blurMip: Math.max(
+        0,
+        Math.min(maxMipLevel, (options.skyboxBackground && options.skyboxBackground.blurMip) || 0),
+      ),
+      intensity:
+        options.skyboxBackground && Number.isFinite(options.skyboxBackground.intensity)
+          ? options.skyboxBackground.intensity
+          : 1.0,
+    },
+    lastSkyboxDrawCount: 0,
+    _skyboxProg: null,
+    _skyboxVao: null,
+    _skyboxLoc: null,
+    setEnvironmentRotation(yawRadians) {
+      if (typeof yawRadians !== "number" || !Number.isFinite(yawRadians)) {
+        throw new RangeError(`setEnvironmentRotation requires a finite radian angle, got ${yawRadians}`);
+      }
+      handle.environmentRotation = yawRadians;
+      handle.rotationMatrix3 = makeEnvRotationMatrix3(yawRadians);
+      handle.irradianceSH = rotateIrradianceSHYaw(baseIrradianceSH, yawRadians);
+      const next = bakeEquirectPrefilterCubemap(
+        gl,
+        rgbaF32,
+        w,
+        h,
+        baseSize,
+        mipLevels,
+        yawRadians,
+      );
+      if (handle.prefilterCubemap) gl.deleteTexture(handle.prefilterCubemap);
+      handle.prefilterCubemap = next;
+      return {
+        yawRadians,
+        rotationMatrix3: handle.rotationMatrix3,
+        irradianceSH: handle.irradianceSH,
+        skyboxBackground: { ...handle.skyboxBackground },
+      };
+    },
+    setSkyboxBackground({ enabled = false, blurMip = 0, intensity = 1.0 } = {}) {
+      handle.skyboxBackground = {
+        enabled: Boolean(enabled),
+        blurMip: Math.max(0, Math.min(maxMipLevel, Number.isFinite(blurMip) ? blurMip : 0)),
+        intensity: Number.isFinite(intensity) ? Math.max(0.0, intensity) : 1.0,
+      };
+      return { ...handle.skyboxBackground };
+    },
+    renderSkyboxBackground(invViewProjMat4, opts = {}) {
+      return renderSkyboxPass(gl, handle, invViewProjMat4, opts);
+    },
+    dispose() {
+      if (ownsBrdfLut && handle.brdfLutTexture) gl.deleteTexture(handle.brdfLutTexture);
+      if (handle.prefilterCubemap) gl.deleteTexture(handle.prefilterCubemap);
+      if (handle._skyboxProg) gl.deleteProgram(handle._skyboxProg);
+      if (handle._skyboxVao) gl.deleteVertexArray(handle._skyboxVao);
+      handle.brdfLutTexture = null;
+      handle.prefilterCubemap = null;
+      handle._skyboxProg = null;
+      handle._skyboxVao = null;
+    },
+  };
+  return handle;
 }

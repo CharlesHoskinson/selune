@@ -44,7 +44,11 @@ pub fn build_refusal_presentation(V4StaticCheckpoint?, V4RefusalDiagnostic) -> V
 
 pub fn check_required_extensions(Map[String, @json.Json], V4ExtensionProfile) -> Result[Array[String], V4GlbError]
 
+pub fn check_required_extensions_v6(Map[String, @json.Json], Profile, V4ExtensionProfile) -> Result[(Array[String], Array[String]), V4GlbError]
+
 pub fn classify_refusal(V4GlbError, is_mutant_probe? : Bool) -> V4RefusalDiagnostic
+
+pub fn compute_canonical_asset_digest(V6NormalizedAsset) -> String
 
 pub fn compute_glb_sha256(Bytes) -> String
 
@@ -53,6 +57,10 @@ pub fn decode_f32_accessor_samples(Bytes, Int32, Int32, Array[V4BufferView], V4A
 pub fn decode_f32_or_normalized_accessor_samples(Bytes, Int32, Int32, Array[V4BufferView], V4Accessor, String, String) -> Result[Array[Float], V4GlbError]
 
 pub fn decode_glb_asset(Bytes, profile? : V4ExtensionProfile, scene_revision? : Int32, clip_map? : Array[(String, Int32)], weight_tolerance? : Double, quat_tolerance? : Double) -> Result[V4NormalizedAsset, V4GlbError]
+
+pub fn decode_glb_v6(Bytes, profile? : Profile, ext_profile? : V4ExtensionProfile, scene_revision? : Int32, clip_map? : Array[(String, Int32)], weight_tolerance? : Double, quat_tolerance? : Double) -> Result[V6NormalizedAsset, V4GlbError]
+
+pub fn decode_gltf_v6(String, Array[Bytes], profile? : Profile, ext_profile? : V4ExtensionProfile, scene_revision? : Int32, clip_map? : Array[(String, Int32)], weight_tolerance? : Double, quat_tolerance? : Double) -> Result[V6NormalizedAsset, V4GlbError]
 
 pub fn decode_index_accessor_samples(Bytes, Int32, Int32, Array[V4BufferView], V4Accessor, Int32) -> Result[Array[Int32], V4GlbError]
 
@@ -80,6 +88,8 @@ pub fn prepare_asset_in_worker(V4AssetTicket, V4PublicationManifest, Bytes, @are
 
 pub fn sample_normalized_clip(V4NormalizedAsset, String, Float) -> Result[Array[V4SampledNodePose], V4GlbError]
 
+pub fn sample_normalized_clip_v6(V6NormalizedAsset, String, Float) -> Result[Array[V4SampledNodePose], V4GlbError]
+
 pub fn v4_accessor_elem_size(Int32, Int32) -> Int32
 
 pub fn v4_accessor_element_offset(Int32, Int32, Int32, Int32, Int32, Int32) -> Int32
@@ -104,6 +114,14 @@ pub fn v4_worker_slot_admit(Int32) -> (Bool, Int32)
 
 pub fn v4_worker_ticket_matches(Int32, Int32, Int32, Int32) -> Bool
 
+pub fn v6_admitted_extensions() -> Array[String]
+
+pub fn v6_extension_is_admitted(String) -> Bool
+
+pub fn v6_mat4_to_trs(Array[Float], quat_tolerance? : Double) -> Result[V4NodeTrs, V4GlbError]
+
+pub fn v6_trs_to_mat4(V4NodeTrs) -> Array[Float]
+
 pub fn validate_accessor(V4Accessor, Array[V4BufferView]) -> Result[Unit, V4GlbError]
 
 pub fn validate_bin_chunk_padding(Bytes, V4GlbEnvelope, Int32) -> Result[Unit, V4GlbError]
@@ -112,11 +130,19 @@ pub fn validate_buffer_view(V4BufferView, Int32) -> Result[Unit, V4GlbError]
 
 pub fn validate_publication_manifest(V4PublicationManifest) -> Result[Unit, V4GlbError]
 
+pub fn validate_v6_accessor(V6Accessor, Array[V4BufferView]) -> Result[Unit, V4GlbError]
+
 pub fn verify_manifest_and_payload(V4PublicationManifest, Bytes) -> Result[String, V4GlbError]
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Profile {
+  V4Core
+  V6Unified
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct V4Accessor {
   buffer_view : Int32
@@ -524,6 +550,287 @@ pub(all) struct V4Vec3 {
   x : Float
   y : Float
   z : Float
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6Accessor {
+  base : V4Accessor
+  sparse : V6SparseAccessor?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V6AlphaMode {
+  Opaque
+  Mask
+  Blend
+}
+pub fn V6AlphaMode::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6AttributeFormat {
+  accessor_index : Int32
+  component_type : Int32
+  normalized : Bool
+  ty : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6ClearcoatMaterial {
+  factor : Float
+  texture : V6TextureRef?
+  roughness_factor : Float
+  roughness_texture : V6TextureRef?
+  normal_texture : V6TextureRef?
+  normal_scale : Float
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6GpuInstancing {
+  instance_count : Int32
+  transforms : Array[V4NodeTrs]
+  has_translation : Bool
+  has_rotation : Bool
+  has_scale : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6Image {
+  index : Int32
+  name : String
+  mime_type : String
+  uri : String
+  buffer_view : Int32
+  byte_length : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6Material {
+  index : Int32
+  name : String
+  base_color_r : Float
+  base_color_g : Float
+  base_color_b : Float
+  base_color_a : Float
+  metallic_factor : Float
+  roughness_factor : Float
+  base_color_texture : V6TextureRef?
+  metallic_roughness_texture : V6TextureRef?
+  normal_texture : V6TextureRef?
+  normal_scale : Float
+  occlusion_texture : V6TextureRef?
+  occlusion_strength : Float
+  emissive_factor : V4Vec3
+  emissive_texture : V6TextureRef?
+  emissive_strength : Float
+  alpha_mode : V6AlphaMode
+  alpha_cutoff : Float
+  double_sided : Bool
+  unlit : Bool
+  ior : Float
+  clearcoat : V6ClearcoatMaterial?
+  sheen : V6SheenMaterial?
+  specular : V6SpecularMaterial?
+  transmission : V6TransmissionMaterial?
+  volume : V6VolumeMaterial?
+}
+
+pub(all) struct V6MorphTarget {
+  position_deltas : Array[Float]
+  normal_deltas : Array[Float]
+  tangent_deltas : Array[Float]
+}
+
+pub(all) struct V6NormalizedAsset {
+  artifact_digest : String
+  canonical_digest : String
+  scene_revision : Int32
+  profile : Profile
+  profile_name : String
+  extensions_used : Array[String]
+  extensions_required : Array[String]
+  root_nodes : Array[Int32]
+  topological_order : Array[Int32]
+  nodes : Array[V6NormalizedNode]
+  meshes : Array[V6NormalizedMesh]
+  materials : Array[V6Material]
+  textures : Array[V6Texture]
+  images : Array[V6Image]
+  samplers : Array[V6Sampler]
+  lights : Array[V6PunctualLight]
+  skins : Array[V4NormalizedSkin]
+  clips : Array[V4AnimClip]
+  total_vertices : Int32
+  total_triangles : Int32
+}
+pub fn V6NormalizedAsset::to_v4_asset(Self) -> V4NormalizedAsset
+
+pub(all) struct V6NormalizedMesh {
+  name : String
+  primitives : Array[V6NormalizedPrimitive]
+  default_morph_weights : Array[Float]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6NormalizedNode {
+  index : Int32
+  name : String
+  parent : Int32
+  children : Array[Int32]
+  mesh : Int32
+  skin : Int32
+  light : Int32
+  has_explicit_matrix : Bool
+  local_matrix : Array[Float]
+  trs : V4NodeTrs
+  morph_weights : Array[Float]
+  gpu_instancing : V6GpuInstancing?
+}
+
+pub(all) struct V6NormalizedPrimitive {
+  vertex_count : Int32
+  index_count : Int32
+  triangle_count : Int32
+  is_indexed : Bool
+  material_index : Int32
+  positions : Array[Float]
+  normals : Array[Float]
+  tangents : Array[Float]
+  texcoords : Array[Float]
+  texcoords_1 : Array[Float]
+  colors : Array[Float]
+  joints : Array[Int32]
+  weights : Array[Float]
+  indices : Array[Int32]
+  morph_targets : Array[V6MorphTarget]
+  position_format : V6AttributeFormat
+  normal_format : V6AttributeFormat?
+  tangent_format : V6AttributeFormat?
+  texcoord0_format : V6AttributeFormat?
+  texcoord1_format : V6AttributeFormat?
+  color_format : V6AttributeFormat?
+  bounds_min : V4Vec3
+  bounds_max : V4Vec3
+  is_skinned : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6PunctualLight {
+  index : Int32
+  name : String
+  light_type : V6PunctualLightType
+  color : V4Vec3
+  intensity : Float
+  range : Float?
+  spot_inner_cone_angle : Float
+  spot_outer_cone_angle : Float
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V6PunctualLightType {
+  Directional
+  Point
+  Spot
+}
+pub fn V6PunctualLightType::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6Sampler {
+  mag_filter : Int32
+  min_filter : Int32
+  wrap_s : Int32
+  wrap_t : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6SheenMaterial {
+  color_factor : V4Vec3
+  color_texture : V6TextureRef?
+  roughness_factor : Float
+  roughness_texture : V6TextureRef?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6SparseAccessor {
+  count : Int32
+  indices : V6SparseIndices
+  values : V6SparseValues
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6SparseIndices {
+  buffer_view : Int32
+  byte_offset : Int32
+  component_type : Int32
+  component_size : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6SparseValues {
+  buffer_view : Int32
+  byte_offset : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6SpecularMaterial {
+  factor : Float
+  texture : V6TextureRef?
+  color_factor : V4Vec3
+  color_texture : V6TextureRef?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6Texture {
+  index : Int32
+  name : String
+  sampler : Int32
+  base_source : Int32
+  webp_source : Int32
+  avif_source : Int32
+  basisu_source : Int32
+  resolved_source : Int32
+  resolved_source_kind : V6TextureSourceKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6TextureRef {
+  texture_index : Int32
+  tex_coord : Int32
+  base_tex_coord : Int32
+  transform : V6TextureTransform?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V6TextureSourceKind {
+  Base
+  Webp
+  Avif
+  Basisu
+}
+pub fn V6TextureSourceKind::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6TextureTransform {
+  offset_u : Float
+  offset_v : Float
+  rotation : Float
+  scale_u : Float
+  scale_v : Float
+  tex_coord_override : Int32?
+}
+pub fn V6TextureTransform::identity() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6TransmissionMaterial {
+  factor : Float
+  texture : V6TextureRef?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6VolumeMaterial {
+  thickness_factor : Float
+  thickness_texture : V6TextureRef?
+  attenuation_distance : Float
+  attenuation_color : V4Vec3
 }
 
 // Type aliases

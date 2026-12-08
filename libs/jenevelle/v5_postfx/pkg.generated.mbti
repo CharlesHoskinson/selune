@@ -48,6 +48,8 @@ pub fn bloom_swapped_separable_mutant(HdrImage, BloomProfile) -> Result[BloomPyr
 
 pub fn bloom_upsample_2x(HdrImage, Int32, Int32) -> HdrImage
 
+pub fn compile_composable_post_graph(ComposablePostGraph, enforce_jitter_coherence? : Bool) -> Result[ComposablePostSchedule, PostGraphError]
+
 pub fn compile_post_plan(BackendCapabilityProbe, PostPlanRequest) -> Result[PostPlan, PostGraphError]
 
 pub fn composite_foreground_over_msaa(Array[HdrImage], HdrImage, Array[Double], LinearRgba, Array[HdrImage]) -> Result[Array[HdrImage], PostGraphError]
@@ -66,9 +68,13 @@ pub fn default_webgpu_hdr_probe(sample_count? : Int32, single_sample_depth_sampl
 
 pub fn double_srgb_mutant_u8(HdrImage) -> Array[Int32]
 
+pub fn emit_post_shader_bundle(PostPlan, config? : PostShaderBundleConfig) -> Result[EmittedPostShaderBundle, PostGraphError]
+
 pub fn emit_post_shaders(PostPlan) -> Result[EmittedPostShaders, PostGraphError]
 
 pub fn encode_output_srgb_image(HdrImage, OutputEncodingProfile) -> Result[PresentedFrame, PostGraphError]
+
+pub fn is_valid_sha256_hex(String) -> Bool
 
 pub fn linear_rec709_luminance(LinearRgba) -> Double
 
@@ -92,6 +98,10 @@ pub fn select_target_profile(BackendCapabilityProbe, Int32) -> Result[TargetProf
 
 pub fn select_target_profile_with_fallback(BackendCapabilityProbe, FormatCapabilityProbe?, Int32) -> Result[TargetProfile, PostGraphError]
 
+pub fn sha256_bytes_hex(Bytes) -> String
+
+pub fn sha256_utf8_hex(String) -> String
+
 pub fn srgb_to_linear_channel(Double) -> Double
 
 pub fn tonemap_aces_filmic(LinearRgba, Double) -> LinearRgba
@@ -106,9 +116,17 @@ pub fn tonemap_neutral(LinearRgba, Double) -> LinearRgba
 
 pub fn tonemap_reinhard(LinearRgba, Double) -> LinearRgba
 
+pub fn validate_composable_jitter_coherence(ComposablePostSchedule) -> Result[JitterPropagationReport, PostGraphError]
+
 pub fn validate_emitted_post_shaders(PostPlan, EmittedPostShaders) -> Result[Unit, PostGraphError]
 
+pub fn validate_ordered_composable_graph(ComposablePostGraph, enforce_jitter_coherence? : Bool) -> Result[ComposablePostSchedule, PostGraphError]
+
 pub fn validate_post_plan(PostPlan, BackendCapabilityProbe) -> Result[PostGraphAdmissionSummary, PostGraphError]
+
+pub fn validate_post_shader_bundle(PostPlan, EmittedPostShaderBundle) -> Result[Unit, PostGraphError]
+
+pub fn verify_shader_digest(String, String) -> Bool
 
 // Errors
 
@@ -149,6 +167,18 @@ pub(all) struct AttachmentHandle {
   target_generation : Int32
   lifecycle : HandleLifecycle
   is_external_upstream : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AttachmentLifetime {
+  attachment_id : String
+  format : AttachmentFormat
+  color_domain : ColorDomain
+  first_write_index : Int32
+  first_use_index : Int32
+  last_use_index : Int32
+  allocated_slot : Int32
+  is_transient : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -216,6 +246,125 @@ pub(all) enum ColorDomain {
 pub fn ColorDomain::label(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ComposableAttachmentDecl {
+  attachment_id : String
+  format : AttachmentFormat
+  color_domain : ColorDomain
+  width : Int32
+  height : Int32
+  sample_count : Int32
+  is_external_input : Bool
+  is_presentation_output : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComposablePassDecl {
+  pass_id : String
+  stage : ComposablePassStage
+  reads : Array[String]
+  writes : Array[String]
+  explicit_after : Array[String]
+  receives_subpixel_jitter : Bool
+  applies_srgb_encode : Bool
+  requires_hdr_target : Bool
+  texture_binding_count : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ComposablePassStage {
+  DepthPrepass
+  GtaoPass
+  OpaqueScene
+  TransmissionCopy
+  ReflectionPass
+  TemporalAccumulation
+  LinearHdrBloom
+  DepthOfField
+  StableIdOutlinePass
+  ColorGradingLut
+  ToneMappingPass
+  PostAntiAliasing
+  DisplayEncode
+  CustomUserPass(String)
+}
+pub fn ComposablePassStage::is_bloom(Self) -> Bool
+pub fn ComposablePassStage::is_custom(Self) -> Bool
+pub fn ComposablePassStage::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComposablePostGraph {
+  backend : RenderBackend
+  scene_color_format : AttachmentFormat
+  presentation_format : AttachmentFormat
+  width : Int32
+  height : Int32
+  temporal_jitter_enabled : Bool
+  jitter_offset_x : Double
+  jitter_offset_y : Double
+  attachments : Array[ComposableAttachmentDecl]
+  passes : Array[ComposablePassDecl]
+}
+pub fn ComposablePostGraph::default_hdr_graph(backend? : RenderBackend, width? : Int32, height? : Int32, scene_color_format? : AttachmentFormat, presentation_format? : AttachmentFormat, temporal_jitter_enabled? : Bool, bloom_enabled? : Bool, gtao_enabled? : Bool, ssr_enabled? : Bool, dof_enabled? : Bool, outline_enabled? : Bool, lut_enabled? : Bool, aa_method? : SdrAaMethod) -> Self
+pub fn ComposablePostGraph::default_ldr_rgba8_graph(backend? : RenderBackend, width? : Int32, height? : Int32, presentation_format? : AttachmentFormat) -> Self
+pub fn ComposablePostGraph::replace_pass(Self, String, ComposablePassDecl) -> Self
+pub fn ComposablePostGraph::with_attachment(Self, ComposableAttachmentDecl) -> Self
+pub fn ComposablePostGraph::with_custom_pass(Self, ComposablePassDecl) -> Self
+pub fn ComposablePostGraph::with_pass(Self, ComposablePassDecl) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComposablePostSchedule {
+  backend : RenderBackend
+  scene_color_format : AttachmentFormat
+  presentation_format : AttachmentFormat
+  hdr_enabled : Bool
+  ordered_passes : Array[ScheduledPassEntry]
+  lifetimes : Array[AttachmentLifetime]
+  pooled_transient_slot_count : Int32
+  jitter_report : JitterPropagationReport
+  total_pass_count : Int32
+  bloom_pass_count : Int32
+  custom_pass_count : Int32
+  srgb_encode_count : Int32
+  gpu_targets_allocated : Int32
+  schedule_sha256 : String
+}
+pub fn ComposablePostSchedule::canonical_descriptor(Self) -> String
+pub fn ComposablePostSchedule::find_lifetime(Self, String) -> AttachmentLifetime?
+pub fn ComposablePostSchedule::find_pass_order(Self, String) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EmittedPostShaderBundle {
+  backend : RenderBackend
+  profile_kind : TargetProfileKind
+  hdr_enabled : Bool
+  bloom_enabled : Bool
+  bloom_pass_count : Int32
+  tone_map_operator : ToneMapOperator
+  output_encoding : OutputEncodingMode
+  srgb_encode_count : Int32
+  lut_domain : ColorDomain
+  outline_width_px : Int32
+  variants : Array[EmittedShaderVariant]
+  manifest_sha256 : String
+}
+pub fn EmittedPostShaderBundle::enabled_variant_count(Self) -> Int32
+pub fn EmittedPostShaderBundle::find_variant(Self, PostShaderVariantKind) -> EmittedShaderVariant?
+pub fn EmittedPostShaderBundle::verify_all_digests(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EmittedPostShaderDigests {
+  wgsl_bloom_bright_sha256 : String
+  wgsl_bloom_blur_sha256 : String
+  wgsl_output_tonemap_sha256 : String
+  wgsl_ssao_sha256 : String
+  glsl_bloom_bright_sha256 : String
+  glsl_bloom_blur_sha256 : String
+  glsl_output_tonemap_sha256 : String
+  glsl_ssao_sha256 : String
+  combined_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct EmittedPostShaders {
   backend : RenderBackend
   tone_map_operator : ToneMapOperator
@@ -231,6 +380,20 @@ pub(all) struct EmittedPostShaders {
   glsl_bloom_blur : String
   glsl_output_tonemap : String
   glsl_ssao : String
+}
+pub fn EmittedPostShaders::digests(Self) -> EmittedPostShaderDigests
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EmittedShaderVariant {
+  variant_id : String
+  kind : PostShaderVariantKind
+  enabled : Bool
+  wgsl_source : String
+  wgsl_sha256 : String
+  glsl_source : String
+  glsl_sha256 : String
+  combined_sha256 : String
+  texture_binding_count : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -262,6 +425,17 @@ pub(all) struct HdrImage {
   domain : ColorDomain
   sample_count : Int32
   pixels : Array[LinearRgba]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct JitterPropagationReport {
+  temporal_jitter_enabled : Bool
+  jitter_offset_x : Double
+  jitter_offset_y : Double
+  opaque_jitter_propagated : Bool
+  transmission_jitter_propagated : Bool
+  reflection_jitter_propagated : Bool
+  coherent : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -406,6 +580,14 @@ pub(all) enum PostGraphError {
   RetiredHandleRefused(pass_id~ : String, handle_id~ : Int32)
   IncompleteTargetSetRefused(reason~ : String)
   Unit15BindingConflict(pass_id~ : String, reason~ : String)
+  BloomOnLdrTargetRefused(pass_id~ : String, format~ : AttachmentFormat, reason~ : String)
+  ShaderDigestMismatch(variant_id~ : String, expected_sha256~ : String, actual_sha256~ : String)
+  ShaderStubRefused(variant_id~ : String, reason~ : String)
+  JitterCoherenceHazard(pass_id~ : String, stage~ : String, reason~ : String)
+  DuplicateAttachmentId(attachment_id~ : String)
+  UnknownAttachmentReference(pass_id~ : String, attachment_id~ : String)
+  ReadBeforeWriteHazard(pass_id~ : String, attachment_id~ : String, reason~ : String)
+  SamePassAttachmentAlias(pass_id~ : String, attachment_id~ : String)
 }
 pub fn PostGraphError::code(Self) -> String
 
@@ -482,6 +664,46 @@ pub(all) struct PostPlanRequest {
 pub fn PostPlanRequest::default_hdr_silhouette(width? : Int32, height? : Int32, device_generation? : Int32, target_generation? : Int32, requested_sample_count? : Int32, operator? : ToneMapOperator) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PostShaderBundleConfig {
+  gtao_enabled : Bool
+  bloom_enabled : Bool
+  bloom_masked_only : Bool
+  smaa_enabled : Bool
+  traa_enabled : Bool
+  ssr_enabled : Bool
+  dof_enabled : Bool
+  outline_enabled : Bool
+  outline_width_px : Int32
+  lut_3d_enabled : Bool
+  lut_domain : ColorDomain
+  fxaa_enabled : Bool
+}
+pub fn PostShaderBundleConfig::default_for_plan(PostPlan) -> Self
+pub fn PostShaderBundleConfig::full_production_hdr(outline_width_px? : Int32, lut_domain? : ColorDomain) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PostShaderVariantKind {
+  GtaoHorizonOcclusion
+  BloomMaskedBright
+  BloomDownsample
+  BloomSeparableBlur
+  BloomUpsample
+  SmaaEdgeDetect
+  SmaaBlendWeights
+  SmaaNeighborhoodBlend
+  TemporalReprojectionAa
+  ScreenSpaceReflections
+  DepthOfFieldCoc
+  DepthOfFieldBokeh
+  StableIdOutline
+  ColorGradingLut3d
+  OutputToneMap
+  Fxaa311Quality
+}
+pub fn PostShaderVariantKind::is_bloom_variant(Self) -> Bool
+pub fn PostShaderVariantKind::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) struct PresentedFrame {
   width : Int32
   height : Int32
@@ -497,6 +719,17 @@ pub(all) enum RenderBackend {
   WebGl2
 }
 pub fn RenderBackend::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScheduledPassEntry {
+  order_index : Int32
+  pass_id : String
+  stage : ComposablePassStage
+  reads : Array[String]
+  writes : Array[String]
+  receives_subpixel_jitter : Bool
+  applies_srgb_encode : Bool
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SdrAaMethod {

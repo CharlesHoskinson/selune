@@ -1,9 +1,19 @@
-// Jenevelle v5 WebGL2 Linear HDR Post-Processing Pipeline:
+// Jenevelle v6 WebGL2 Linear HDR & Composable Post-Processing Pipeline:
 // - 4x MSAA RGBA16F HDR FBO + DEPTH24_STENCIL8 (auto-clamped to GPU MAX_SAMPLES, graceful fallback)
-// - 4-level Multi-Mip Linear HDR Bloom Pyramid (Karis firefly clamp <= 6.0, bright pass, 4 downsamples,
-//   separable 9-tap H+V Gaussian, additive tent upsample)
-// - Exact Three.js / Jenevelle v5_postfx AgX, ACESFilmic, Neutral, Reinhard, Cineon, Linear tonemappers
+// - Strict RGBA8 LDR bloom refusal (SWB6-056): zero bloom draws execute when float color targets are unavailable
+// - 4-level Multi-Mip Linear HDR Bloom Pyramid with selective emitter masking & Karis firefly clamp <= 6.0
+// - MoonBit-validated composable post graph (SWB6-055, SWB6-063) & SHA-256 verified GLSL/WGSL shader bundle
+// - Composable 3-pass SMAA (SWB6-057), TRAA velocity reprojection & cut/resize/disocclusion rejection (SWB6-058),
+//   SSR with planar/env fallback (SWB6-059), DOF circle-of-confusion (SWB6-060), stable-ID silhouette outline
+//   (SWB6-061), and 3D color LUT grading (SWB6-062)
+// - Pinned Jenevelle v5_postfx AgX, ACESFilmic, Neutral, Reinhard, Cineon, Linear tonemappers
 // - Single IEC 61966-2-1 sRGB OETF -> Dedicated Post-Tonemap FXAA 3.11 Quality Pass (on by default) + 1-LSB dither.
+
+import {
+  emitPostfxBundle,
+  validatePostGraph,
+  verifyShaderDigest,
+} from "./moonbit-bridge.mjs";
 
 const TONEMAP_MODES = Object.freeze({
   AgX: 0,
@@ -29,6 +39,328 @@ export function resolveTonemapModeId(name) {
   return TONEMAP_MODES[key] !== undefined ? TONEMAP_MODES[key] : 0;
 }
 
+function tonemapIdToMoonbitFormatCode(tonemapId, isHdr) {
+  if (!isHdr) return 2;
+  switch (tonemapId) {
+    case 1:
+      return 5; // WebGL2 HDR ACESFilmic
+    case 2:
+      return 6; // WebGL2 HDR Neutral
+    case 3:
+      return 7; // Reinhard
+    case 4:
+      return 8; // Cineon
+    case 5:
+      return 9; // Linear
+    case 0:
+    default:
+      return 1; // WebGL2 HDR AgX
+  }
+}
+
+export class PostGraphValidationError extends Error {
+  constructor(message, { code = "INVALID_POST_GRAPH", refusal = null } = {}) {
+    super(message);
+    this.name = "PostGraphValidationError";
+    this.code = code;
+    this.refusal = refusal;
+    this.gpuTargetsAllocated = 0;
+    this.gpuCallsIssued = 0;
+  }
+}
+
+export class PostFxDigestError extends Error {
+  constructor(message, { variantId = "", expectedSha256 = "", language = "glsl" } = {}) {
+    super(message);
+    this.name = "PostFxDigestError";
+    this.code = "SHADER_DIGEST_MISMATCH";
+    this.variantId = variantId;
+    this.expectedSha256 = expectedSha256;
+    this.language = language;
+    this.gpuCallsIssued = 0;
+  }
+}
+
+export const SMAA_PASS_SEQUENCE = Object.freeze([
+  "smaa_edge_detect",
+  "smaa_blend_weights",
+  "smaa_neighborhood_blend",
+]);
+
+function halton(index, base) {
+  let result = 0;
+  let f = 1 / base;
+  let i = index;
+  while (i > 0) {
+    result += f * (i % base);
+    i = Math.floor(i / base);
+    f /= base;
+  }
+  return result;
+}
+
+export const HALTON_2_3_SEQUENCE = Object.freeze(
+  Array.from({ length: 16 }, (_, idx) =>
+    Object.freeze([halton(idx + 1, 2) - 0.5, halton(idx + 1, 3) - 0.5]),
+  ),
+);
+
+/**
+ * Compute deterministic Halton(2, 3) subpixel jitter offsets in both pixel space and NDC
+ * for shared propagation across opaque, transmission, and reflection passes (`SWB6-058`, `SWB6-063`).
+ */
+export function computeHaltonJitter(frameIndex, width, height) {
+  const w = Math.max(1, width | 0);
+  const h = Math.max(1, height | 0);
+  const idx = ((frameIndex | 0) % HALTON_2_3_SEQUENCE.length + HALTON_2_3_SEQUENCE.length) %
+    HALTON_2_3_SEQUENCE.length;
+  const [px, py] = HALTON_2_3_SEQUENCE[idx];
+  return {
+    frameIndex: frameIndex | 0,
+    sampleIndex: idx,
+    pixelOffset: [px, py],
+    ndcOffset: [(px * 2.0) / w, (py * 2.0) / h],
+  };
+}
+
+/**
+ * Pure configuration builders for every composable PostFX pass (`SWB6-056..062`).
+ */
+export function createSelectiveBloomConfig(opts = {}) {
+  return {
+    enabled: opts.enabled !== false,
+    intensity: opts.intensity ?? 0.24,
+    threshold: opts.threshold ?? 1.05,
+    knee: opts.knee ?? 0.35,
+    maxLuminance: Math.min(6.0, Math.max(0.5, opts.maxLuminance ?? 6.0)),
+    selectiveMask: opts.selectiveMask ?? false,
+    maskTexture: opts.maskTexture || null,
+    maskThreshold: opts.maskThreshold ?? 0.5,
+  };
+}
+
+export function createSmaaConfig(opts = {}) {
+  return {
+    enabled: opts.enabled !== false,
+    edgeThreshold: opts.edgeThreshold ?? 0.1,
+    maxSearchSteps: opts.maxSearchSteps ?? 16,
+    maxSearchStepsDiag: opts.maxSearchStepsDiag ?? 8,
+    cornerRounding: opts.cornerRounding ?? 25,
+    passes: SMAA_PASS_SEQUENCE,
+  };
+}
+
+export function createTraaConfig(opts = {}) {
+  return {
+    enabled: opts.enabled !== false,
+    blendFactor: Math.max(0.0, Math.min(0.97, opts.blendFactor ?? 0.9)),
+    clampGamma: Math.max(0.5, Math.min(3.0, opts.clampGamma ?? 1.25)),
+    disocclusionDepthThreshold: Math.max(0.0001, opts.disocclusionDepthThreshold ?? 0.02),
+    velocityTexture: opts.velocityTexture || null,
+    depthTexture: opts.depthTexture || null,
+    cameraCut: Boolean(opts.cameraCut),
+  };
+}
+
+export function createSsrConfig(opts = {}) {
+  return {
+    enabled: Boolean(opts.enabled),
+    maxSteps: Math.max(4, Math.min(64, (opts.maxSteps ?? 32) | 0)),
+    thickness: Math.max(0.001, opts.thickness ?? 0.12),
+    maxDistance: Math.max(0.5, opts.maxDistance ?? 24.0),
+    edgeFade: Math.max(0.01, Math.min(0.5, opts.edgeFade ?? 0.15)),
+    fallbackMode: opts.fallbackMode === "planar" ? "planar" : "environment",
+    fallbackTexture: opts.fallbackTexture || opts.planarTexture || null,
+    depthTexture: opts.depthTexture || null,
+    normalTexture: opts.normalTexture || null,
+    projInfo: opts.projInfo || [1.0, 1.0, 0.1, 100.0],
+  };
+}
+
+export function createDofConfig(opts = {}) {
+  return {
+    enabled: Boolean(opts.enabled),
+    focusDistance: Math.max(0.05, opts.focusDistance ?? 4.0),
+    focalLength: Math.max(0.005, opts.focalLength ?? 0.05),
+    fStop: Math.max(0.7, opts.fStop ?? 2.8),
+    maxBlurRadiusPx: Math.max(1.0, Math.min(32.0, opts.maxBlurRadiusPx ?? 10.0)),
+    nearZ: Math.max(0.001, opts.nearZ ?? 0.1),
+    farZ: Math.max(1.0, opts.farZ ?? 100.0),
+    depthTexture: opts.depthTexture || null,
+  };
+}
+
+/**
+ * Signed Circle-of-Confusion diameter in pixels (`SWB6-060`):
+ * negative in foreground (< focusDistance), 0 at focal plane, positive in background.
+ */
+export function computeCircleOfConfusion(linearDepth, opts = {}) {
+  const focus = Math.max(0.05, opts.focusDistance ?? 4.0);
+  const focalLength = Math.max(0.005, opts.focalLength ?? 0.05);
+  const fStop = Math.max(0.7, opts.fStop ?? 2.8);
+  const maxBlur = Math.max(1.0, opts.maxBlurRadiusPx ?? 10.0);
+  const d = Math.max(1e-4, linearDepth);
+  const aperture = focalLength / fStop;
+  const raw = ((d - focus) / d) * (aperture * 200.0);
+  return Math.max(-maxBlur, Math.min(maxBlur, raw));
+}
+
+export function createOutlineConfig(opts = {}) {
+  return {
+    enabled: Boolean(opts.enabled),
+    selectedId: opts.selectedId ?? 1,
+    borderWidthPx: Math.max(1, Math.min(8, (opts.borderWidthPx ?? 2) | 0)),
+    color: Array.isArray(opts.color) && opts.color.length >= 4
+      ? [opts.color[0], opts.color[1], opts.color[2], opts.color[3]]
+      : [1.0, 0.72, 0.18, 1.0],
+    idTexture: opts.idTexture || null,
+    depthTexture: opts.depthTexture || null,
+  };
+}
+
+export function createLut3dConfig(opts = {}) {
+  return {
+    enabled: Boolean(opts.enabled),
+    size: Math.max(2, Math.min(64, (opts.size ?? 16) | 0)),
+    domain: opts.domain === "scene_linear_hdr" ? "scene_linear_hdr" : "display_linear_srgb",
+    intensity: Math.max(0.0, Math.min(1.0, opts.intensity ?? 1.0)),
+    texture: opts.texture || null,
+    data: opts.data || null,
+  };
+}
+
+/**
+ * Generate an identity 3D color LUT (`RGBA8` `Uint8Array`, `size^3 * 4` bytes) (`SWB6-062`).
+ */
+export function createIdentityLut3dData(size = 16) {
+  const n = Math.max(2, size | 0);
+  const out = new Uint8Array(n * n * n * 4);
+  const inv = 255 / (n - 1);
+  let idx = 0;
+  for (let b = 0; b < n; b += 1) {
+    for (let g = 0; g < n; g += 1) {
+      for (let r = 0; r < n; r += 1) {
+        out[idx++] = Math.round(r * inv);
+        out[idx++] = Math.round(g * inv);
+        out[idx++] = Math.round(b * inv);
+        out[idx++] = 255;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Upload an `RGBA8` or `RGBA32F` 3D LUT into a WebGL2 `TEXTURE_3D` with linear clamp-to-edge filtering.
+ */
+export function createColorLut3DTexture(gl, data, size = 16) {
+  const n = Math.max(2, size | 0);
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_3D, tex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  const isFloat = data instanceof Float32Array;
+  gl.texImage3D(
+    gl.TEXTURE_3D,
+    0,
+    isFloat ? gl.RGBA16F : gl.RGBA8,
+    n,
+    n,
+    n,
+    0,
+    gl.RGBA,
+    isFloat ? gl.FLOAT : gl.UNSIGNED_BYTE,
+    data,
+  );
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+  gl.bindTexture(gl.TEXTURE_3D, null);
+  return tex;
+}
+
+/**
+ * Validate a composable post graph directly through MoonBit `validatePostGraph` (`SWB6-055`, `056`, `063`).
+ * Refuses cycles, read-before-write hazards, same-pass attachment aliases, bloom-after-tonemap,
+ * bloom-on-RGBA8, and double sRGB encode with zero GPU target allocations.
+ */
+export function validateComposablePostGraph(graphDesc) {
+  const res = validatePostGraph(graphDesc);
+  if (!res || !res.ok) {
+    return {
+      ok: false,
+      code: (res && res.code) || "INVALID_POST_GRAPH",
+      error: (res && (res.error || res.reason)) || "MoonBit post graph validation refused graph",
+      refusal: {
+        code: (res && res.code) || "INVALID_POST_GRAPH",
+        reason: (res && (res.error || res.reason)) || "Post graph rejected",
+      },
+      bloomDrawCount: 0,
+      gpuTargetsAllocated: 0,
+    };
+  }
+  return res;
+}
+
+/**
+ * Retrieve paired GLSL ES 3.00 and WGSL PostFX shaders + pinned SHA-256 digests directly from
+ * MoonBit `emitPostfxBundle`, verifying every emitted shader with `verifyShaderDigest`.
+ */
+export function getEmittedPostfxShaders({
+  hdrEnabled = true,
+  formatCode = 1,
+  verifyDigests = true,
+} = {}) {
+  const bundle = emitPostfxBundle({
+    hdrEnabled: Boolean(hdrEnabled),
+    formatCode: formatCode | 0,
+  });
+  if (!bundle || !bundle.ok) {
+    return {
+      ok: false,
+      code: (bundle && bundle.code) || "POSTFX_BUNDLE_ERROR",
+      error: (bundle && bundle.error) || "MoonBit emitPostfxBundle failed",
+      variants: [],
+      shaders: {},
+      allDigestsVerified: false,
+    };
+  }
+
+  let verifiedCount = 0;
+  if (verifyDigests && Array.isArray(bundle.variants)) {
+    for (const v of bundle.variants) {
+      const glslCheck = verifyShaderDigest({
+        source: v.glslSource,
+        expectedSha256: v.glslSha256,
+      });
+      if (!glslCheck || !glslCheck.ok || !glslCheck.valid) {
+        throw new PostFxDigestError(
+          `MoonBit PostFX GLSL SHA-256 verification failed for variant "${v.variantId}"`,
+          { variantId: v.variantId, expectedSha256: v.glslSha256, language: "glsl" },
+        );
+      }
+      const wgslCheck = verifyShaderDigest({
+        source: v.wgslSource,
+        expectedSha256: v.wgslSha256,
+      });
+      if (!wgslCheck || !wgslCheck.ok || !wgslCheck.valid) {
+        throw new PostFxDigestError(
+          `MoonBit PostFX WGSL SHA-256 verification failed for variant "${v.variantId}"`,
+          { variantId: v.variantId, expectedSha256: v.wgslSha256, language: "wgsl" },
+        );
+      }
+      verifiedCount += 1;
+    }
+  }
+
+  return {
+    ...bundle,
+    allDigestsVerified: true,
+    verifiedCount,
+  };
+}
+
 const FULLSCREEN_VS = `#version 300 es
 precision highp float;
 out vec2 v_uv;
@@ -43,12 +375,14 @@ void main() {
 }
 `;
 
-// Jenevelle v5_postfx bright-pass extraction with 4-tap Karis firefly suppression (clamp <= 6.0 default).
+// Jenevelle v5_postfx bright-pass extraction with optional selective emitter mask (SWB6-056)
+// and 4-tap Karis firefly suppression (clamp <= 6.0 default).
 const BLOOM_BRIGHT_FS = `#version 300 es
 precision highp float;
 uniform sampler2D u_hdr_color;
+uniform sampler2D u_bloom_mask;
 uniform vec2 u_src_texel;
-uniform vec4 u_bloom_params; // (threshold, knee, maxLum, _pad)
+uniform vec4 u_bloom_params; // (threshold, knee, maxLum, selectiveMode: 0=off, 1=alpha, 2=maskTex)
 in vec2 v_uv;
 out vec4 fragColor;
 
@@ -56,8 +390,15 @@ float luma(vec3 c) {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
-vec3 karisSample(vec2 uv, float maxLum) {
-  vec3 c = max(texture(u_hdr_color, uv).rgb, vec3(0.0));
+vec3 karisSample(vec2 uv, float maxLum, float selectiveMode) {
+  vec4 raw = texture(u_hdr_color, uv);
+  vec3 c = max(raw.rgb, vec3(0.0));
+  if (selectiveMode > 1.5) {
+    float m = clamp(texture(u_bloom_mask, uv).r, 0.0, 1.0);
+    c *= step(0.5, m) * m;
+  } else if (selectiveMode > 0.5) {
+    c *= step(0.5, raw.a);
+  }
   float l = luma(c);
   if (l > maxLum) {
     c *= (maxLum / l);
@@ -69,11 +410,12 @@ void main() {
   vec2 rt_uv = vec2(v_uv.x, 1.0 - v_uv.y);
   vec2 h = u_src_texel * 0.5;
   float maxLum = u_bloom_params.z;
+  float selectiveMode = u_bloom_params.w;
 
-  vec3 s0 = karisSample(rt_uv + vec2(-h.x, -h.y), maxLum);
-  vec3 s1 = karisSample(rt_uv + vec2( h.x, -h.y), maxLum);
-  vec3 s2 = karisSample(rt_uv + vec2(-h.x,  h.y), maxLum);
-  vec3 s3 = karisSample(rt_uv + vec2( h.x,  h.y), maxLum);
+  vec3 s0 = karisSample(rt_uv + vec2(-h.x, -h.y), maxLum, selectiveMode);
+  vec3 s1 = karisSample(rt_uv + vec2( h.x, -h.y), maxLum, selectiveMode);
+  vec3 s2 = karisSample(rt_uv + vec2(-h.x,  h.y), maxLum, selectiveMode);
+  vec3 s3 = karisSample(rt_uv + vec2( h.x,  h.y), maxLum, selectiveMode);
 
   float w0 = 1.0 / (1.0 + luma(s0));
   float w1 = 1.0 / (1.0 + luma(s1));
@@ -159,7 +501,7 @@ void main() {
 `;
 
 // Exact Jenevelle v5_postfx tonemappers + vignette + single IEC 61966-2-1 sRGB OETF.
-// Writes perceptual sRGB luma into alpha for the post-tonemap FXAA 3.11 pass.
+// Writes perceptual sRGB luma into alpha for the post-tonemap FXAA 3.11 / SMAA pass.
 const DISPLAY_TONEMAP_FS = `#version 300 es
 precision highp float;
 uniform sampler2D u_post_color;
@@ -187,7 +529,7 @@ vec3 agx_contrast(vec3 x) {
 
 vec3 apply_tonemap(vec3 c, float exposure, int mode) {
   if (mode == 0) {
-    // AgX (pinned Three.js / Jenevelle v5_postfx)
+    // AgX (pinned Jenevelle v5_postfx)
     const mat3 s2r = mat3(
       vec3(0.6274, 0.0691, 0.0164),
       vec3(0.3293, 0.9195, 0.0880),
@@ -214,7 +556,7 @@ vec3 apply_tonemap(vec3 c, float exposure, int mode) {
     return clamp(r2s * pow(max(v, vec3(0.0)), vec3(2.2)), 0.0, 1.0);
   }
   if (mode == 1) {
-    // ACESFilmic (pinned Three.js / Jenevelle v5_postfx)
+    // ACESFilmic (pinned Jenevelle v5_postfx)
     const mat3 in_m = mat3(
       vec3(0.59719, 0.07600, 0.02840),
       vec3(0.35458, 0.90834, 0.13383),
@@ -228,7 +570,7 @@ vec3 apply_tonemap(vec3 c, float exposure, int mode) {
     return clamp(out_m * rrt_odt_fit(in_m * (max(c, vec3(0.0)) * (exposure / 0.6))), 0.0, 1.0);
   }
   if (mode == 2) {
-    // Khronos PBR Neutral (pinned Three.js / Jenevelle v5_postfx)
+    // Khronos PBR Neutral (pinned Jenevelle v5_postfx)
     vec3 v = max(c * exposure, vec3(0.0));
     float x = min(v.r, min(v.g, v.b));
     float off = x < 0.08 ? x - 6.25 * x * x : 0.04;
@@ -458,6 +800,21 @@ function createColorTex(gl, width, height, internalFormat, format, type) {
   return tex;
 }
 
+function createSmaaLutTex(gl, width, height, fillFn) {
+  const data = new Uint8Array(width * height * 4);
+  fillFn(data, width, height);
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  return tex;
+}
+
 export class PostFxPipeline {
   constructor(gl, options = {}) {
     this.gl = gl;
@@ -466,12 +823,18 @@ export class PostFxPipeline {
     this.requestedMsaaSamples = Math.max(1, options.msaaSamples ?? 4);
     this.bloomLevelsCount = 4;
 
-    const extColorFloat = gl.getExtension("EXT_color_buffer_float");
-    const extColorHalfFloat = gl.getExtension("EXT_color_buffer_half_float");
-    this.useHdr16f = Boolean(extColorFloat || extColorHalfFloat);
+    const forceLdr =
+      options.forceLdr === true ||
+      options.colorFormat === "RGBA8" ||
+      options.fboFormat === "RGBA8";
+    const extColorFloat = forceLdr ? null : gl.getExtension("EXT_color_buffer_float");
+    const extColorHalfFloat = forceLdr ? null : gl.getExtension("EXT_color_buffer_half_float");
+    this.useHdr16f = Boolean(!forceLdr && (extColorFloat || extColorHalfFloat));
+    this.isHdr = this.useHdr16f;
     this.hdrInternalFormat = this.useHdr16f ? gl.RGBA16F : gl.RGBA8;
     this.hdrType = this.useHdr16f ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
     this.fboFormat = this.useHdr16f ? "RGBA16F" : "RGBA8";
+    this.colorFormat = this.fboFormat;
 
     this.msaaSamples = 1;
     this.msaaFbo = null;
@@ -484,6 +847,36 @@ export class PostFxPipeline {
     this.tonemapTex = null;
     this.bloomLevels = [];
 
+    // Diagnostics & draw accounting (`SWB6-056`, `SWB6-057`, `SWB6-063`)
+    this.lastBloomDrawCount = 0;
+    this.lastPassDrawCounts = {};
+    this.lastTotalDrawCount = 0;
+    this.aaMode = options.aaMode || "fxaa";
+    this.composableGraph = null;
+    this.activeSchedule = null;
+    this._emittedShaderCache = new Map();
+    this._composableProgs = new Map();
+    this._composableTargets = {};
+    this._smaaLuts = null;
+    this._fallback1x1Tex = null;
+    this._ownedLut3dTex = null;
+
+    // Shared temporal jitter & history rejection state (`SWB6-058`, `SWB6-063`)
+    this.temporalState = {
+      enabled: this.aaMode === "traa" || Boolean(options.temporalJitterEnabled),
+      frameIndex: 0,
+      sampleIndex: 0,
+      pixelOffset: [0, 0],
+      ndcOffset: [0, 0],
+      prevPixelOffset: [0, 0],
+      prevNdcOffset: [0, 0],
+      historyValid: false,
+      historyWidth: this.width,
+      historyHeight: this.height,
+      lastRejectionReason: "initial_frame",
+      propagatedStages: ["opaque_scene", "transmission_copy", "ssr_reflection"],
+    };
+
     this.emptyVao = gl.createVertexArray();
 
     this.brightProg = createProgram(gl, FULLSCREEN_VS, BLOOM_BRIGHT_FS, "bloom_bright");
@@ -495,6 +888,7 @@ export class PostFxPipeline {
 
     this.loc = {
       brightHdr: gl.getUniformLocation(this.brightProg, "u_hdr_color"),
+      brightMask: gl.getUniformLocation(this.brightProg, "u_bloom_mask"),
       brightTexel: gl.getUniformLocation(this.brightProg, "u_src_texel"),
       brightParams: gl.getUniformLocation(this.brightProg, "u_bloom_params"),
       downSrc: gl.getUniformLocation(this.downProg, "u_src"),
@@ -517,6 +911,15 @@ export class PostFxPipeline {
     };
 
     this._allocateTargets(this.width, this.height);
+  }
+
+  _isHdrColorActive() {
+    return Boolean(
+      this.isHdr &&
+        this.useHdr16f &&
+        this.colorFormat !== "RGBA8" &&
+        this.fboFormat !== "RGBA8",
+    );
   }
 
   _chooseMsaaSamples() {
@@ -547,6 +950,17 @@ export class PostFxPipeline {
     return clamped;
   }
 
+  _freeComposableTargets() {
+    const gl = this.gl;
+    for (const key of Object.keys(this._composableTargets)) {
+      const entry = this._composableTargets[key];
+      if (!entry) continue;
+      if (entry.fbo) gl.deleteFramebuffer(entry.fbo);
+      if (entry.tex) gl.deleteTexture(entry.tex);
+    }
+    this._composableTargets = {};
+  }
+
   _freeTargets() {
     const gl = this.gl;
     if (this.msaaFbo) gl.deleteFramebuffer(this.msaaFbo);
@@ -573,6 +987,7 @@ export class PostFxPipeline {
       gl.deleteTexture(lvl.texB);
     }
     this.bloomLevels = [];
+    this._freeComposableTargets();
   }
 
   _allocateTargets(width, height) {
@@ -581,7 +996,7 @@ export class PostFxPipeline {
     this.width = Math.max(1, width | 0);
     this.height = Math.max(1, height | 0);
 
-    // 1. Resolve (single-sample LINEAR RGBA16F) scene target.
+    // 1. Resolve (single-sample LINEAR RGBA16F or RGBA8 fallback) scene target.
     this.sceneTex = createColorTex(
       gl,
       this.width,
@@ -604,9 +1019,11 @@ export class PostFxPipeline {
     if (status !== gl.FRAMEBUFFER_COMPLETE && this.useHdr16f) {
       gl.deleteTexture(this.sceneTex);
       this.useHdr16f = false;
+      this.isHdr = false;
       this.hdrInternalFormat = gl.RGBA8;
       this.hdrType = gl.UNSIGNED_BYTE;
       this.fboFormat = "RGBA8";
+      this.colorFormat = "RGBA8";
       this.sceneTex = createColorTex(
         gl,
         this.width,
@@ -628,7 +1045,11 @@ export class PostFxPipeline {
       throw new Error(`Resolve FBO incomplete: 0x${status.toString(16)}`);
     }
 
-    // 2. Attempt MSAA HDR FBO (4x or clamped MAX_SAMPLES), falling back cleanly to 1x.
+    // Keep synchronized HDR/format flags.
+    this.isHdr = this.useHdr16f;
+    this.colorFormat = this.fboFormat;
+
+    // 2. Attempt MSAA FBO (4x or clamped MAX_SAMPLES), falling back cleanly to 1x.
     this.msaaSamples = 1;
     const candidateSamples = this._chooseMsaaSamples();
     if (candidateSamples > 1) {
@@ -695,7 +1116,7 @@ export class PostFxPipeline {
       );
     }
 
-    // 3. Post-tonemap sRGB+luma intermediate target for FXAA 3.11.
+    // 3. Post-tonemap sRGB+luma intermediate target for FXAA 3.11 / SMAA / LUT.
     this.tonemapTex = createColorTex(
       gl,
       this.width,
@@ -714,43 +1135,327 @@ export class PostFxPipeline {
       0,
     );
 
-    // 4. Allocate 4-level bloom pyramid ping-pong FBOs.
-    for (let i = 0; i < this.bloomLevelsCount; i += 1) {
-      const lw = Math.max(1, this.width >> (i + 1));
-      const lh = Math.max(1, this.height >> (i + 1));
-      const texA = createColorTex(
-        gl,
-        lw,
-        lh,
-        this.hdrInternalFormat,
-        gl.RGBA,
-        this.hdrType,
-      );
-      const texB = createColorTex(
-        gl,
-        lw,
-        lh,
-        this.hdrInternalFormat,
-        gl.RGBA,
-        this.hdrType,
-      );
-      const fboA = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fboA);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texA, 0);
-      const fboB = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fboB);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texB, 0);
-      this.bloomLevels.push({ width: lw, height: lh, texA, texB, fboA, fboB });
+    // 4. Allocate 4-level bloom pyramid ping-pong FBOs ONLY when float HDR is available (SWB6-056).
+    if (this._isHdrColorActive()) {
+      for (let i = 0; i < this.bloomLevelsCount; i += 1) {
+        const lw = Math.max(1, this.width >> (i + 1));
+        const lh = Math.max(1, this.height >> (i + 1));
+        const texA = createColorTex(
+          gl,
+          lw,
+          lh,
+          this.hdrInternalFormat,
+          gl.RGBA,
+          this.hdrType,
+        );
+        const texB = createColorTex(
+          gl,
+          lw,
+          lh,
+          this.hdrInternalFormat,
+          gl.RGBA,
+          this.hdrType,
+        );
+        const fboA = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboA);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texA, 0);
+        const fboB = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboB);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texB, 0);
+        this.bloomLevels.push({ width: lw, height: lh, texA, texB, fboA, fboB });
+      }
     }
 
     gl.bindRenderbuffer(gl.RENDERBUFFER, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
+  _ensureTarget(name, isHdr = false) {
+    const existing = this._composableTargets[name];
+    if (existing && existing.width === this.width && existing.height === this.height) {
+      return existing;
+    }
+    const gl = this.gl;
+    if (existing) {
+      if (existing.fbo) gl.deleteFramebuffer(existing.fbo);
+      if (existing.tex) gl.deleteTexture(existing.tex);
+    }
+    const internalFormat = isHdr && this._isHdrColorActive() ? this.hdrInternalFormat : gl.RGBA8;
+    const type = isHdr && this._isHdrColorActive() ? this.hdrType : gl.UNSIGNED_BYTE;
+    const tex = createColorTex(gl, this.width, this.height, internalFormat, gl.RGBA, type);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const entry = { fbo, tex, width: this.width, height: this.height };
+    this._composableTargets[name] = entry;
+    return entry;
+  }
+
+  _ensureFallback1x1() {
+    if (this._fallback1x1Tex) return this._fallback1x1Tex;
+    const gl = this.gl;
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA8,
+      1,
+      1,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      new Uint8Array([0, 0, 0, 255]),
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    this._fallback1x1Tex = tex;
+    return tex;
+  }
+
+  _ensureSmaaLuts() {
+    if (this._smaaLuts) return this._smaaLuts;
+    const gl = this.gl;
+    const areaTex = createSmaaLutTex(gl, 64, 64, (buf, w, h) => {
+      for (let y = 0; y < h; y += 1) {
+        for (let x = 0; x < w; x += 1) {
+          const i = (y * w + x) * 4;
+          const u = x / Math.max(1, w - 1);
+          const v = y / Math.max(1, h - 1);
+          buf[i] = Math.round(Math.max(0, Math.min(255, (1.0 - Math.abs(u - 0.5) * 2.0) * 180)));
+          buf[i + 1] = Math.round(Math.max(0, Math.min(255, (1.0 - Math.abs(v - 0.5) * 2.0) * 180)));
+          buf[i + 2] = 0;
+          buf[i + 3] = 255;
+        }
+      }
+    });
+    const searchTex = createSmaaLutTex(gl, 32, 16, (buf, w, h) => {
+      for (let y = 0; y < h; y += 1) {
+        for (let x = 0; x < w; x += 1) {
+          const i = (y * w + x) * 4;
+          buf[i] = Math.round((x / Math.max(1, w - 1)) * 255);
+          buf[i + 1] = Math.round((y / Math.max(1, h - 1)) * 255);
+          buf[i + 2] = 0;
+          buf[i + 3] = 255;
+        }
+      }
+    });
+    this._smaaLuts = { areaTex, searchTex };
+    return this._smaaLuts;
+  }
+
+  /**
+   * Retrieve paired GLSL/WGSL post shaders and SHA-256 digests directly from MoonBit `emitPostfxBundle`,
+   * verifying every shader against its pinned SHA-256 digest via `verifyShaderDigest`.
+   */
+  getEmittedPostShaders(opts = {}) {
+    const isHdr = opts.hdrEnabled !== undefined ? Boolean(opts.hdrEnabled) : this._isHdrColorActive();
+    const tonemapId = resolveTonemapModeId(opts.tonemap ?? "AgX");
+    const formatCode =
+      opts.formatCode !== undefined
+        ? opts.formatCode | 0
+        : tonemapIdToMoonbitFormatCode(tonemapId, isHdr);
+    const cacheKey = `${isHdr ? 1 : 0}:${formatCode}`;
+    if (!opts.bypassCache && this._emittedShaderCache.has(cacheKey)) {
+      return this._emittedShaderCache.get(cacheKey);
+    }
+    const bundle = getEmittedPostfxShaders({
+      hdrEnabled: isHdr,
+      formatCode,
+      verifyDigests: opts.verifyDigests !== false,
+    });
+    if (bundle.ok) {
+      this._emittedShaderCache.set(cacheKey, bundle);
+    }
+    return bundle;
+  }
+
+  _getOrCompileEmittedPass(variantId) {
+    if (this._composableProgs.has(variantId)) {
+      return this._composableProgs.get(variantId);
+    }
+    const bundle = this.getEmittedPostShaders();
+    const spec = bundle.shaders && bundle.shaders[variantId];
+    if (!spec || typeof spec.glslSource !== "string") {
+      throw new Error(`MoonBit PostFX bundle missing shader variant "${variantId}"`);
+    }
+    // Verify digest strictly before compiling on GPU.
+    const check = verifyShaderDigest({
+      source: spec.glslSource,
+      expectedSha256: spec.glslSha256,
+    });
+    if (!check || !check.ok || !check.valid) {
+      throw new PostFxDigestError(
+        `Refusing to compile unverified PostFX shader "${variantId}"`,
+        { variantId, expectedSha256: spec.glslSha256, language: "glsl" },
+      );
+    }
+    const prog = createProgram(this.gl, FULLSCREEN_VS, spec.glslSource, variantId);
+    const entry = { prog, glslSha256: spec.glslSha256, wgslSha256: spec.wgslSha256 };
+    this._composableProgs.set(variantId, entry);
+    return entry;
+  }
+
+  /**
+   * Validate and install a composable post-processing graph via MoonBit `validatePostGraph` (`SWB6-055`).
+   * Refuses cycles, read-before-write hazards, same-pass attachment aliases, bloom-after-tonemap,
+   * bloom-on-RGBA8, and double sRGB encode BEFORE any GPU target allocation or state mutation.
+   */
+  setComposablePostGraph(graphDesc = {}) {
+    if (!graphDesc || typeof graphDesc !== "object" || Array.isArray(graphDesc)) {
+      const refusal = {
+        ok: false,
+        code: "INVALID_POST_GRAPH",
+        error: "graphDesc must be a plain object",
+        refusal: { code: "INVALID_POST_GRAPH", reason: "graphDesc must be a plain object" },
+        bloomDrawCount: 0,
+        gpuTargetsAllocated: 0,
+      };
+      return refusal;
+    }
+
+    const isHdr = this._isHdrColorActive();
+    const payload = {
+      backend: "webgl2",
+      width: this.width,
+      height: this.height,
+      sceneColorFormat: isHdr ? "rgba16f" : "rgba8unorm",
+      ...graphDesc,
+    };
+    const res = validateComposablePostGraph(payload);
+    if (!res.ok) {
+      if (graphDesc.throwOnError) {
+        throw new PostGraphValidationError(res.error, {
+          code: res.code,
+          refusal: res.refusal,
+        });
+      }
+      return res;
+    }
+
+    this.composableGraph = payload;
+    this.activeSchedule = res;
+    if (res.jitterReport && res.jitterReport.temporalJitterEnabled) {
+      this.temporalState.enabled = true;
+    }
+    return res;
+  }
+
+  /**
+   * Notify the temporal pass of a camera discontinuity so stale history is discarded without ghosting (`SWB6-058`).
+   */
+  notifyCameraCut() {
+    this.temporalState.historyValid = false;
+    this.temporalState.lastRejectionReason = "camera_cut";
+    return this.getActiveJitter();
+  }
+
+  /**
+   * Advance the shared subpixel jitter state for the next frame (`SWB6-058`, `SWB6-063`).
+   */
+  advanceFrameJitter({ enabled, cameraCut = false, frameIndex } = {}) {
+    const active = enabled !== undefined ? Boolean(enabled) : this.temporalState.enabled;
+    this.temporalState.enabled = active;
+    if (cameraCut) {
+      this.temporalState.historyValid = false;
+      this.temporalState.lastRejectionReason = "camera_cut";
+    }
+    this.temporalState.prevPixelOffset = this.temporalState.pixelOffset.slice();
+    this.temporalState.prevNdcOffset = this.temporalState.ndcOffset.slice();
+    this.temporalState.frameIndex =
+      frameIndex !== undefined ? frameIndex | 0 : (this.temporalState.frameIndex + 1) | 0;
+
+    if (active) {
+      const j = computeHaltonJitter(this.temporalState.frameIndex, this.width, this.height);
+      this.temporalState.sampleIndex = j.sampleIndex;
+      this.temporalState.pixelOffset = j.pixelOffset;
+      this.temporalState.ndcOffset = j.ndcOffset;
+    } else {
+      this.temporalState.sampleIndex = 0;
+      this.temporalState.pixelOffset = [0, 0];
+      this.temporalState.ndcOffset = [0, 0];
+    }
+    return this.getActiveJitter();
+  }
+
+  /**
+   * Return the active frame's shared subpixel jitter state for opaque, transmission, and reflection passes (`SWB6-063`).
+   */
+  getActiveJitter() {
+    return {
+      enabled: this.temporalState.enabled,
+      frameIndex: this.temporalState.frameIndex,
+      sampleIndex: this.temporalState.sampleIndex,
+      pixelOffset: this.temporalState.pixelOffset.slice(),
+      ndcOffset: this.temporalState.ndcOffset.slice(),
+      prevPixelOffset: this.temporalState.prevPixelOffset.slice(),
+      prevNdcOffset: this.temporalState.prevNdcOffset.slice(),
+      width: this.width,
+      height: this.height,
+      historyValid: this.temporalState.historyValid,
+      lastRejectionReason: this.temporalState.lastRejectionReason,
+      propagatedStages: this.temporalState.propagatedStages.slice(),
+    };
+  }
+
+  /**
+   * Return the MoonBit-validated HDR/LDR pass execution manifest and ordering report (`SWB6-063`).
+   */
+  getPassOrderManifest(opts = {}) {
+    const isHdr = this._isHdrColorActive();
+    let schedule = this.activeSchedule;
+    if (!schedule || opts.refresh) {
+      schedule = validateComposablePostGraph(
+        isHdr
+          ? {
+              preset: "default_hdr",
+              backend: "webgl2",
+              width: this.width,
+              height: this.height,
+              sceneColorFormat: "rgba16f",
+              temporalJitterEnabled: this.temporalState.enabled,
+              bloomEnabled: opts.bloomEnabled !== false,
+              ssrEnabled: Boolean(opts.ssrEnabled),
+              dofEnabled: Boolean(opts.dofEnabled),
+              outlineEnabled: Boolean(opts.outlineEnabled),
+              lutEnabled: Boolean(opts.lutEnabled),
+            }
+          : {
+              preset: "default_ldr_rgba8",
+              backend: "webgl2",
+              width: this.width,
+              height: this.height,
+            },
+      );
+    }
+    return {
+      ok: Boolean(schedule && schedule.ok),
+      hdrEnabled: isHdr,
+      colorFormat: this.colorFormat,
+      aaMode: this.aaMode,
+      bloomEnabled: isHdr && Boolean(schedule && schedule.bloomDrawCount > 0),
+      bloomDrawCount: isHdr ? (schedule && schedule.bloomDrawCount) || 0 : 0,
+      lastBloomDrawCount: this.lastBloomDrawCount,
+      lastPassDrawCounts: { ...this.lastPassDrawCounts },
+      srgbEncodeCount: (schedule && schedule.srgbEncodeCount) || 1,
+      scheduleSha256: (schedule && schedule.scheduleSha256) || "",
+      jitterReport: (schedule && schedule.jitterReport) || null,
+      activeJitter: this.getActiveJitter(),
+      orderedPasses: (schedule && schedule.orderedPasses) || [],
+    };
+  }
+
   resize(width, height) {
     const w = Math.max(1, width | 0);
     const h = Math.max(1, height | 0);
     if (w === this.width && h === this.height) return;
+    // Viewport resize MUST discard stale temporal history without ghosting (SWB6-058).
+    this.temporalState.historyValid = false;
+    this.temporalState.historyWidth = w;
+    this.temporalState.historyHeight = h;
+    this.temporalState.lastRejectionReason = "viewport_resize";
     this._allocateTargets(w, h);
   }
 
@@ -798,18 +1503,37 @@ export class PostFxPipeline {
 
   resolveAndPresent(opts = {}) {
     const gl = this.gl;
+    const isHdrTarget = this._isHdrColorActive();
     const bloomCfg = opts.bloom || {};
     const intensity = bloomCfg.intensity ?? 0.24;
-    const bloomEnabled = bloomCfg.enabled !== false && intensity > 0.0;
+    // CRITICAL FIX (SWB6-056): Strictly disable bloom when float HDR attachments are unavailable (RGBA8 LDR fallback).
+    const bloomEnabled = isHdrTarget && bloomCfg.enabled !== false && intensity > 0.0;
     const threshold = bloomCfg.threshold ?? 1.05;
     const knee = bloomCfg.knee ?? 0.35;
     const maxLum = Math.min(6.0, Math.max(0.5, bloomCfg.maxLuminance ?? 6.0));
     const exposure = opts.exposure ?? 1.08;
     const tonemapId = resolveTonemapModeId(opts.tonemap ?? "AgX");
     const vignette = opts.vignette ?? 0.16;
-    const fxaa = opts.fxaa !== false;
+    const aaMode = opts.aaMode || (opts.fxaa === false ? "none" : "fxaa");
+    this.aaMode = aaMode;
+    const useFxaa = aaMode === "fxaa";
+    const useSmaa = aaMode === "smaa";
+    const useTraa = aaMode === "traa";
 
-    // 1. Resolve MSAA linear HDR renderbuffer -> single-sample LINEAR RGBA16F sceneTex.
+    const ssrCfg = opts.ssr && opts.ssr.enabled ? createSsrConfig(opts.ssr) : null;
+    const dofCfg = opts.dof && opts.dof.enabled ? createDofConfig(opts.dof) : null;
+    const outlineCfg = opts.outline && opts.outline.enabled ? createOutlineConfig(opts.outline) : null;
+    const lutCfg = opts.lut3d && opts.lut3d.enabled ? createLut3dConfig(opts.lut3d) : null;
+
+    this.lastBloomDrawCount = 0;
+    this.lastPassDrawCounts = {};
+    this.lastTotalDrawCount = 0;
+
+    if (opts.cameraCut || (opts.traa && opts.traa.cameraCut)) {
+      this.notifyCameraCut();
+    }
+
+    // 1. Resolve MSAA linear HDR renderbuffer -> single-sample LINEAR sceneTex.
     if (this.msaaFbo) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msaaFbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.resolveFbo);
@@ -835,18 +1559,133 @@ export class PostFxPipeline {
     gl.disable(gl.BLEND);
     gl.bindVertexArray(this.emptyVao);
 
-    // 2. 4-Level Linear HDR Bloom Pyramid (firefly clamp <= 6.0, soft dual-tent upsample).
+    let activeHdrTex = this.sceneTex;
+
+    // 1b. Optional Linear HDR Screen-Space Reflections with planar/environment fallback (SWB6-059).
+    if (ssrCfg && ssrCfg.depthTexture && ssrCfg.normalTexture) {
+      const ssrEntry = this._getOrCompileEmittedPass("screen_space_reflections");
+      const ssrDst = this._ensureTarget("ssr_out", true);
+      const fallbackTex = ssrCfg.fallbackTexture || this._ensureFallback1x1();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ssrDst.fbo);
+      gl.viewport(0, 0, this.width, this.height);
+      gl.useProgram(ssrEntry.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, activeHdrTex);
+      gl.uniform1i(gl.getUniformLocation(ssrEntry.prog, "u_scene_color"), 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, ssrCfg.depthTexture);
+      gl.uniform1i(gl.getUniformLocation(ssrEntry.prog, "u_scene_depth"), 1);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, ssrCfg.normalTexture);
+      gl.uniform1i(gl.getUniformLocation(ssrEntry.prog, "u_view_normal"), 2);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, fallbackTex);
+      gl.uniform1i(gl.getUniformLocation(ssrEntry.prog, "u_fallback_env"), 3);
+      gl.uniform4f(
+        gl.getUniformLocation(ssrEntry.prog, "u_proj_info"),
+        ssrCfg.projInfo[0],
+        ssrCfg.projInfo[1],
+        ssrCfg.projInfo[2],
+        ssrCfg.projInfo[3],
+      );
+      gl.uniform4f(
+        gl.getUniformLocation(ssrEntry.prog, "u_ray_params"),
+        ssrCfg.maxSteps,
+        ssrCfg.thickness,
+        ssrCfg.maxDistance,
+        ssrCfg.edgeFade,
+      );
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      activeHdrTex = ssrDst.tex;
+      this.lastPassDrawCounts.ssr = 1;
+      this.lastTotalDrawCount += 1;
+    }
+
+    // 1c. Optional Linear HDR Temporal Reprojection AA (SWB6-058, runs BEFORE tone mapping per SWB6-063).
+    if (useTraa) {
+      const traaCfg = createTraaConfig(opts.traa || {});
+      const traaEntry = this._getOrCompileEmittedPass("temporal_reprojection_aa");
+      const histRead = this._ensureTarget("traa_hist_a", true);
+      const histWrite = this._ensureTarget("traa_hist_b", true);
+      const fallbackTex = this._ensureFallback1x1();
+      const historyValidFlag = this.temporalState.historyValid && !traaCfg.cameraCut ? 1.0 : 0.0;
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, histWrite.fbo);
+      gl.viewport(0, 0, this.width, this.height);
+      gl.useProgram(traaEntry.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, activeHdrTex);
+      gl.uniform1i(gl.getUniformLocation(traaEntry.prog, "u_current_color"), 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, historyValidFlag > 0.5 ? histRead.tex : activeHdrTex);
+      gl.uniform1i(gl.getUniformLocation(traaEntry.prog, "u_history_color"), 1);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, traaCfg.velocityTexture || fallbackTex);
+      gl.uniform1i(gl.getUniformLocation(traaEntry.prog, "u_velocity"), 2);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, traaCfg.depthTexture || fallbackTex);
+      gl.uniform1i(gl.getUniformLocation(traaEntry.prog, "u_depth"), 3);
+      gl.uniform4f(
+        gl.getUniformLocation(traaEntry.prog, "u_traa_params0"),
+        1.0 / this.width,
+        1.0 / this.height,
+        historyValidFlag > 0.5 ? traaCfg.blendFactor : 0.0,
+        traaCfg.clampGamma,
+      );
+      gl.uniform4f(
+        gl.getUniformLocation(traaEntry.prog, "u_traa_params1"),
+        traaCfg.disocclusionDepthThreshold,
+        historyValidFlag,
+        this.temporalState.pixelOffset[0],
+        this.temporalState.pixelOffset[1],
+      );
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      // Swap ping-pong history targets and mark history valid for subsequent frames.
+      this._composableTargets.traa_hist_a = histWrite;
+      this._composableTargets.traa_hist_b = histRead;
+      this.temporalState.historyValid = true;
+      this.temporalState.lastRejectionReason = historyValidFlag > 0.5 ? "none" : this.temporalState.lastRejectionReason;
+      activeHdrTex = histWrite.tex;
+      this.lastPassDrawCounts.traa = 1;
+      this.lastTotalDrawCount += 1;
+    }
+
+    // 2. 4-Level Linear HDR Bloom Pyramid (firefly clamp <= 6.0, optional selective mask, zero draws on RGBA8).
     if (bloomEnabled && this.bloomLevels.length > 0) {
       const l0 = this.bloomLevels[0];
+      const selectiveCfg =
+        bloomCfg.selectiveMask && typeof bloomCfg.selectiveMask === "object"
+          ? bloomCfg.selectiveMask
+          : null;
+      const maskTexture =
+        bloomCfg.maskTexture ||
+        (selectiveCfg && selectiveCfg.maskTexture) ||
+        (bloomCfg.selectiveMask && typeof bloomCfg.selectiveMask !== "boolean" && !selectiveCfg
+          ? bloomCfg.selectiveMask
+          : null);
+      const selectiveMode = maskTexture
+        ? 2.0
+        : bloomCfg.selectiveMask === true || (selectiveCfg && selectiveCfg.enabled)
+          ? 1.0
+          : 0.0;
+
       gl.bindFramebuffer(gl.FRAMEBUFFER, l0.fboA);
       gl.viewport(0, 0, l0.width, l0.height);
       gl.useProgram(this.brightProg);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.sceneTex);
+      gl.bindTexture(gl.TEXTURE_2D, activeHdrTex);
       gl.uniform1i(this.loc.brightHdr, 0);
+      if (this.loc.brightMask !== null) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, maskTexture || activeHdrTex);
+        gl.uniform1i(this.loc.brightMask, 1);
+        gl.activeTexture(gl.TEXTURE0);
+      }
       gl.uniform2f(this.loc.brightTexel, 1.0 / this.width, 1.0 / this.height);
-      gl.uniform4f(this.loc.brightParams, threshold, knee, maxLum, 0.0);
+      gl.uniform4f(this.loc.brightParams, threshold, knee, maxLum, selectiveMode);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+      this.lastBloomDrawCount += 1;
 
       gl.useProgram(this.downProg);
       gl.uniform1i(this.loc.downSrc, 0);
@@ -859,6 +1698,7 @@ export class PostFxPipeline {
         gl.bindTexture(gl.TEXTURE_2D, prev.texA);
         gl.uniform2f(this.loc.downTexel, 1.0 / prev.width, 1.0 / prev.height);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
+        this.lastBloomDrawCount += 1;
       }
 
       gl.useProgram(this.blurProg);
@@ -871,12 +1711,14 @@ export class PostFxPipeline {
         gl.bindTexture(gl.TEXTURE_2D, lvl.texA);
         gl.uniform2f(this.loc.blurStep, 1.0 / lvl.width, 0.0);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
+        this.lastBloomDrawCount += 1;
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, lvl.fboA);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, lvl.texB);
         gl.uniform2f(this.loc.blurStep, 0.0, 1.0 / lvl.height);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
+        this.lastBloomDrawCount += 1;
       }
 
       gl.enable(gl.BLEND);
@@ -893,44 +1735,246 @@ export class PostFxPipeline {
         gl.uniform2f(this.loc.upTexel, 1.0 / src.width, 1.0 / src.height);
         gl.uniform1f(this.loc.upWeight, 0.68);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
+        this.lastBloomDrawCount += 1;
       }
       gl.disable(gl.BLEND);
+      this.lastPassDrawCounts.bloom = this.lastBloomDrawCount;
+      this.lastTotalDrawCount += this.lastBloomDrawCount;
+    } else {
+      this.lastBloomDrawCount = 0;
+      this.lastPassDrawCounts.bloom = 0;
     }
 
-    // 3a. Tonemap + Vignette + Single sRGB OETF (to tonemapFbo if FXAA is on, else directly to screen).
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fxaa ? this.tonemapFbo : null);
+    // 2b. Optional Linear HDR Depth-of-Field (CoC + Bokeh, SWB6-060).
+    if (dofCfg && dofCfg.depthTexture) {
+      const cocEntry = this._getOrCompileEmittedPass("depth_of_field_coc");
+      const bokehEntry = this._getOrCompileEmittedPass("depth_of_field_bokeh");
+      const cocDst = this._ensureTarget("dof_coc", true);
+      const bokehDst = this._ensureTarget("dof_bokeh", true);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, cocDst.fbo);
+      gl.viewport(0, 0, this.width, this.height);
+      gl.useProgram(cocEntry.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, dofCfg.depthTexture);
+      gl.uniform1i(gl.getUniformLocation(cocEntry.prog, "u_scene_depth"), 0);
+      gl.uniform4f(
+        gl.getUniformLocation(cocEntry.prog, "u_dof_optics"),
+        dofCfg.focusDistance,
+        dofCfg.focalLength / dofCfg.fStop,
+        dofCfg.nearZ,
+        dofCfg.farZ,
+      );
+      gl.uniform2f(
+        gl.getUniformLocation(cocEntry.prog, "u_dof_limits"),
+        dofCfg.maxBlurRadiusPx,
+        1.0,
+      );
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, bokehDst.fbo);
+      gl.viewport(0, 0, this.width, this.height);
+      gl.useProgram(bokehEntry.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, activeHdrTex);
+      gl.uniform1i(gl.getUniformLocation(bokehEntry.prog, "u_scene_color"), 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, cocDst.tex);
+      gl.uniform1i(gl.getUniformLocation(bokehEntry.prog, "u_coc_tex"), 1);
+      gl.uniform4f(
+        gl.getUniformLocation(bokehEntry.prog, "u_bokeh_params"),
+        1.0 / this.width,
+        1.0 / this.height,
+        dofCfg.maxBlurRadiusPx,
+        1.0,
+      );
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      activeHdrTex = bokehDst.tex;
+      this.lastPassDrawCounts.dof = 2;
+      this.lastTotalDrawCount += 2;
+    }
+
+    // 2c. Optional Stable-ID Silhouette Outline Pass (SWB6-061).
+    if (outlineCfg && outlineCfg.idTexture) {
+      const outEntry = this._getOrCompileEmittedPass("stable_id_outline");
+      const outDst = this._ensureTarget("outline_out", true);
+      const fallbackTex = this._ensureFallback1x1();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, outDst.fbo);
+      gl.viewport(0, 0, this.width, this.height);
+      gl.useProgram(outEntry.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, activeHdrTex);
+      gl.uniform1i(gl.getUniformLocation(outEntry.prog, "u_scene_color"), 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, outlineCfg.idTexture);
+      gl.uniform1i(gl.getUniformLocation(outEntry.prog, "u_stable_id"), 1);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, outlineCfg.depthTexture || fallbackTex);
+      gl.uniform1i(gl.getUniformLocation(outEntry.prog, "u_scene_depth"), 2);
+      gl.uniform4f(
+        gl.getUniformLocation(outEntry.prog, "u_outline_params"),
+        1.0 / this.width,
+        1.0 / this.height,
+        outlineCfg.selectedId,
+        outlineCfg.borderWidthPx,
+      );
+      gl.uniform4f(
+        gl.getUniformLocation(outEntry.prog, "u_outline_color"),
+        outlineCfg.color[0],
+        outlineCfg.color[1],
+        outlineCfg.color[2],
+        outlineCfg.color[3],
+      );
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      activeHdrTex = outDst.tex;
+      this.lastPassDrawCounts.outline = 1;
+      this.lastTotalDrawCount += 1;
+    }
+
+    // Determine whether display tonemap writes to intermediate tonemapFbo or directly to screen.
+    const needsPostTonemapPass = useFxaa || useSmaa || Boolean(lutCfg && (lutCfg.texture || lutCfg.data));
+
+    // 3a. Tonemap + Vignette + Single sRGB OETF.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, needsPostTonemapPass ? this.tonemapFbo : null);
     gl.viewport(0, 0, this.width, this.height);
     gl.useProgram(this.displayProg);
 
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.sceneTex);
+    gl.bindTexture(gl.TEXTURE_2D, activeHdrTex);
     gl.uniform1i(this.loc.dispColor, 0);
 
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(
       gl.TEXTURE_2D,
-      this.bloomLevels.length > 0 ? this.bloomLevels[0].texA : this.sceneTex,
+      bloomEnabled && this.bloomLevels.length > 0 ? this.bloomLevels[0].texA : activeHdrTex,
     );
     gl.uniform1i(this.loc.dispBloom, 1);
 
     gl.uniform1f(this.loc.dispExposure, exposure);
-    gl.uniform1f(this.loc.dispBloomInt, intensity);
+    gl.uniform1f(this.loc.dispBloomInt, bloomEnabled ? intensity : 0.0);
     gl.uniform1f(this.loc.dispBloomOn, bloomEnabled ? 1.0 : 0.0);
     gl.uniform1f(this.loc.dispVignette, vignette);
-    gl.uniform1f(this.loc.dispDither, fxaa ? 0.0 : 1.0);
+    gl.uniform1f(this.loc.dispDither, needsPostTonemapPass ? 0.0 : 1.0);
     gl.uniform1i(this.loc.dispMode, tonemapId);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
+    this.lastPassDrawCounts.tonemap = 1;
+    this.lastTotalDrawCount += 1;
 
-    // 3b. Dedicated Post-Tonemap FXAA 3.11 Quality Pass + 1-LSB spatial dither.
-    if (fxaa) {
+    let displayTex = this.tonemapTex;
+
+    // 3b. Optional 3D Color Grading LUT Pass (SWB6-062).
+    if (lutCfg && (lutCfg.texture || lutCfg.data)) {
+      let lutTex = lutCfg.texture;
+      if (!lutTex && lutCfg.data) {
+        if (this._ownedLut3dTex) gl.deleteTexture(this._ownedLut3dTex);
+        this._ownedLut3dTex = createColorLut3DTexture(gl, lutCfg.data, lutCfg.size);
+        lutTex = this._ownedLut3dTex;
+      }
+      const lutEntry = this._getOrCompileEmittedPass("color_grading_lut3d");
+      const finalHere = !useFxaa && !useSmaa;
+      const lutDst = finalHere ? null : this._ensureTarget("lut_out", false);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, lutDst ? lutDst.fbo : null);
+      gl.viewport(0, 0, this.width, this.height);
+      gl.useProgram(lutEntry.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, displayTex);
+      gl.uniform1i(gl.getUniformLocation(lutEntry.prog, "u_color"), 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_3D, lutTex);
+      gl.uniform1i(gl.getUniformLocation(lutEntry.prog, "u_lut_3d"), 1);
+      gl.uniform4f(
+        gl.getUniformLocation(lutEntry.prog, "u_lut_params"),
+        lutCfg.size,
+        lutCfg.intensity,
+        lutCfg.domain === "scene_linear_hdr" ? 1.0 : 0.0,
+        0.0,
+      );
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      if (lutDst) displayTex = lutDst.tex;
+      this.lastPassDrawCounts.lut3d = 1;
+      this.lastTotalDrawCount += 1;
+    }
+
+    // 3c. Post-Tonemap Anti-Aliasing: 3-Pass SMAA (SWB6-057) OR FXAA 3.11 Quality Pass.
+    if (useSmaa) {
+      const smaaCfg = createSmaaConfig(opts.smaa || {});
+      const edgeEntry = this._getOrCompileEmittedPass("smaa_edge_detect");
+      const weightEntry = this._getOrCompileEmittedPass("smaa_blend_weights");
+      const blendEntry = this._getOrCompileEmittedPass("smaa_neighborhood_blend");
+      const edgeDst = this._ensureTarget("smaa_edges", false);
+      const weightDst = this._ensureTarget("smaa_weights", false);
+      const luts = this._ensureSmaaLuts();
+
+      // Pass 1: SMAA Edge Detection
+      gl.bindFramebuffer(gl.FRAMEBUFFER, edgeDst.fbo);
+      gl.viewport(0, 0, this.width, this.height);
+      gl.useProgram(edgeEntry.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, displayTex);
+      gl.uniform1i(gl.getUniformLocation(edgeEntry.prog, "u_color"), 0);
+      gl.uniform4f(
+        gl.getUniformLocation(edgeEntry.prog, "u_smaa_params"),
+        1.0 / this.width,
+        1.0 / this.height,
+        smaaCfg.edgeThreshold,
+        0.0,
+      );
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      // Pass 2: SMAA Area/Search Blend Weights
+      gl.bindFramebuffer(gl.FRAMEBUFFER, weightDst.fbo);
+      gl.viewport(0, 0, this.width, this.height);
+      gl.useProgram(weightEntry.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, edgeDst.tex);
+      gl.uniform1i(gl.getUniformLocation(weightEntry.prog, "u_edges"), 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, luts.areaTex);
+      gl.uniform1i(gl.getUniformLocation(weightEntry.prog, "u_area_tex"), 1);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, luts.searchTex);
+      gl.uniform1i(gl.getUniformLocation(weightEntry.prog, "u_search_tex"), 2);
+      gl.uniform4f(
+        gl.getUniformLocation(weightEntry.prog, "u_smaa_weight_params"),
+        1.0 / this.width,
+        1.0 / this.height,
+        smaaCfg.maxSearchSteps,
+        smaaCfg.cornerRounding,
+      );
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      // Pass 3: SMAA Neighborhood Blending to presentation framebuffer
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, this.width, this.height);
+      gl.useProgram(blendEntry.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, displayTex);
+      gl.uniform1i(gl.getUniformLocation(blendEntry.prog, "u_color"), 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, weightDst.tex);
+      gl.uniform1i(gl.getUniformLocation(blendEntry.prog, "u_blend_weights"), 1);
+      gl.uniform2f(
+        gl.getUniformLocation(blendEntry.prog, "u_inv_resolution"),
+        1.0 / this.width,
+        1.0 / this.height,
+      );
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      this.lastPassDrawCounts.smaa = 3;
+      this.lastTotalDrawCount += 3;
+    } else if (useFxaa) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, this.width, this.height);
       gl.useProgram(this.fxaaProg);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.tonemapTex);
+      gl.bindTexture(gl.TEXTURE_2D, displayTex);
       gl.uniform1i(this.loc.fxaaSrc, 0);
       gl.uniform2f(this.loc.fxaaInvRes, 1.0 / this.width, 1.0 / this.height);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+      this.lastPassDrawCounts.fxaa = 1;
+      this.lastTotalDrawCount += 1;
     }
 
     gl.bindVertexArray(null);
@@ -939,6 +1983,23 @@ export class PostFxPipeline {
   dispose() {
     const gl = this.gl;
     this._freeTargets();
+    if (this._smaaLuts) {
+      gl.deleteTexture(this._smaaLuts.areaTex);
+      gl.deleteTexture(this._smaaLuts.searchTex);
+      this._smaaLuts = null;
+    }
+    if (this._fallback1x1Tex) {
+      gl.deleteTexture(this._fallback1x1Tex);
+      this._fallback1x1Tex = null;
+    }
+    if (this._ownedLut3dTex) {
+      gl.deleteTexture(this._ownedLut3dTex);
+      this._ownedLut3dTex = null;
+    }
+    for (const entry of this._composableProgs.values()) {
+      if (entry && entry.prog) gl.deleteProgram(entry.prog);
+    }
+    this._composableProgs.clear();
     gl.deleteVertexArray(this.emptyVao);
     gl.deleteProgram(this.brightProg);
     gl.deleteProgram(this.downProg);

@@ -1,0 +1,1750 @@
+#!/usr/bin/env node
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, "../../../../..");
+const RUNTIME_DIR = path.join(REPO_ROOT, "libs/jenevelle/runtime");
+const BUNDLER_PATH = path.join(
+  os.homedir(),
+  "workflowskills/skills/animation-demo/scripts/bundle_file_demo.mjs",
+);
+const CAPABILITY = "asset-pipeline-compression-and-hdr";
+
+const runtimeUrl = (file) => pathToFileURL(path.join(RUNTIME_DIR, file)).href;
+
+const [
+  bridgeMod,
+  gltfMod,
+  iblMod,
+  assetMod,
+  mathMod,
+] = await Promise.all([
+  import(runtimeUrl("moonbit-bridge.mjs")),
+  import(runtimeUrl("gltf-pbr.mjs")),
+  import(runtimeUrl("ibl-pmrem.mjs")),
+  import(runtimeUrl("asset-pipeline.mjs")),
+  import(runtimeUrl("math-entry.mjs")),
+]);
+
+const {
+  admitGlbAsset,
+  admitGltfAsset,
+  decodeRgbeHdr,
+} = bridgeMod;
+
+const {
+  GlbAdmissionError,
+  admitAndParseGlb,
+  admitAndParseGltf,
+  parseAndUploadGlb,
+  selectTextureImageSource,
+} = gltfMod;
+
+const {
+  StudioIblPmrem,
+  decodeRadianceHdrBytes,
+  evalIrradianceSHCpu,
+  rotateIrradianceSHYaw,
+} = iblMod;
+
+const {
+  DRACO_DATA_TYPE,
+  DRACO_MAGIC,
+  DRACO_SEMANTIC_TYPE,
+  DracoOptionalDecoder,
+  EXR_COMPRESSION,
+  EXR_FLAGS,
+  EXR_MAGIC,
+  EXR_PIXEL_TYPE,
+  KTX2_COLOR_MODEL,
+  KTX2_MAGIC,
+  KTX2_SUPERCOMPRESSION,
+  KTX2_TRANSFER,
+  Ktx2BasisLoader,
+  OfflineCspPolicyGuard,
+  OpenExrScanlineDecoder,
+  STRICT_OFFLINE_CSP,
+  TransactionalAssetLoader,
+} = assetMod;
+
+const {
+  float32ToFloat16,
+  mat4FromTRS,
+  sha256HexSync,
+} = mathMod;
+
+function getGitTree() {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD:"], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    }).trim();
+  } catch {
+    return "unknown";
+  }
+}
+
+function createGpuCallSpy() {
+  const calls = [];
+  const gl = new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (typeof prop === "symbol") return undefined;
+        return (...args) => {
+          calls.push({ method: prop, argCount: args.length });
+          return {};
+        };
+      },
+    },
+  );
+  return { gl, calls };
+}
+
+function packGlb(gltfObjOrStr, binBytes) {
+  const jsonStr = typeof gltfObjOrStr === "string" ? gltfObjOrStr : JSON.stringify(gltfObjOrStr);
+  const rawJson = new TextEncoder().encode(jsonStr);
+  const jsonPad = (4 - (rawJson.byteLength % 4)) % 4;
+  const jsonLen = rawJson.byteLength + jsonPad;
+
+  const bin = binBytes instanceof Uint8Array ? binBytes : new Uint8Array(binBytes || 0);
+  const hasBin = bin.byteLength > 0;
+  const binPad = hasBin ? (4 - (bin.byteLength % 4)) % 4 : 0;
+  const binLen = bin.byteLength + binPad;
+
+  const totalLen = 12 + 8 + jsonLen + (hasBin ? 8 + binLen : 0);
+  const out = new Uint8Array(totalLen);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546c67, true);
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, totalLen, true);
+
+  let off = 12;
+  dv.setUint32(off, jsonLen, true);
+  dv.setUint32(off + 4, 0x4e4f534a, true);
+  off += 8;
+  out.set(rawJson, off);
+  for (let i = 0; i < jsonPad; i += 1) out[off + rawJson.byteLength + i] = 0x20;
+  off += jsonLen;
+
+  if (hasBin) {
+    dv.setUint32(off, binLen, true);
+    dv.setUint32(off + 4, 0x004e4942, true);
+    off += 8;
+    out.set(bin, off);
+  }
+  return out;
+}
+
+function concatBytes(parts) {
+  let total = 0;
+  for (const p of parts) total += p.byteLength;
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const p of parts) {
+    out.set(p, off);
+    off += p.byteLength;
+  }
+  return out;
+}
+
+function makeTriangleBin(positions = [0, 0, 0, 1, 0, 0, 0, 1, 0], normals = [0, 0, 1, 0, 0, 1, 0, 0, 1], indices = [0, 1, 2]) {
+  const posBytes = new Uint8Array(new Float32Array(positions).buffer);
+  const normBytes = new Uint8Array(new Float32Array(normals).buffer);
+  const idxBytes = new Uint8Array(new Uint16Array(indices).buffer);
+  return concatBytes([posBytes, normBytes, idxBytes]);
+}
+
+// ============================================================================
+// Meshopt v0 vertex (0xA0) and v1 triangle (0xE1) encoders matching upstream meshoptimizer
+// ============================================================================
+
+function zigzag8(delta) {
+  const u = delta & 0xff;
+  const s = (u & 0x80) !== 0 ? 0xff : 0;
+  return ((u << 1) ^ s) & 0xff;
+}
+
+function meshoptVertexBlockSize(byteStride) {
+  let result = Math.floor(8192 / byteStride);
+  result &= ~15;
+  return Math.max(16, Math.min(256, result));
+}
+
+function encodeMeshoptVertexV0(rawBytes, vertexCount, byteStride) {
+  const out = [0xa0];
+  const blockCap = meshoptVertexBlockSize(byteStride);
+  const lastVertex = new Uint8Array(byteStride);
+  for (let col = 0; col < byteStride; col += 1) lastVertex[col] = rawBytes[col];
+
+  let vOff = 0;
+  while (vOff < vertexCount) {
+    const blockN = Math.min(vertexCount - vOff, blockCap);
+    const alignedN = (blockN + 15) & ~15;
+    const groupCount = alignedN / 16;
+    const headerBytes = Math.ceil(groupCount / 4);
+    for (let col = 0; col < byteStride; col += 1) {
+      const colVals = new Uint8Array(alignedN);
+      let prev = lastVertex[col];
+      for (let i = 0; i < blockN; i += 1) {
+        const cur = rawBytes[(vOff + i) * byteStride + col];
+        colVals[i] = zigzag8((cur - prev) & 0xff);
+        prev = cur;
+      }
+      lastVertex[col] = prev;
+      // Mode 3 (raw 16-byte literal groups) is always legal in upstream 0xA0.
+      const modes = new Uint8Array(groupCount);
+      for (let g = 0; g < groupCount; g += 1) {
+        let allZero = true;
+        for (let j = 0; j < 16; j += 1) {
+          if (colVals[g * 16 + j] !== 0) {
+            allZero = false;
+            break;
+          }
+        }
+        modes[g] = allZero ? 0 : 3;
+      }
+      for (let h = 0; h < headerBytes; h += 1) {
+        let hb = 0;
+        for (let slot = 0; slot < 4; slot += 1) {
+          const g = h * 4 + slot;
+          if (g < groupCount) hb |= (modes[g] & 3) << (slot * 2);
+        }
+        out.push(hb & 0xff);
+      }
+      for (let g = 0; g < groupCount; g += 1) {
+        if (modes[g] === 0) continue;
+        const base = g * 16;
+        for (let j = 0; j < 16; j += 1) out.push(colVals[base + j]);
+      }
+    }
+    vOff += blockN;
+  }
+  const tailPad = byteStride < 32 ? 32 - byteStride : 0;
+  for (let p = 0; p < tailPad; p += 1) out.push(0);
+  for (let col = 0; col < byteStride; col += 1) out.push(rawBytes[col]);
+  return new Uint8Array(out);
+}
+
+function pushVbyteU32(out, value) {
+  let v = value >>> 0;
+  while (v >= 0x80) {
+    out.push((v & 0x7f) | 0x80);
+    v >>>= 7;
+  }
+  out.push(v & 0x7f);
+}
+
+function encodeMeshoptTrianglesE1(indicesU16) {
+  const triCount = indicesU16.length / 3;
+  const out = [0xe1];
+  for (let t = 0; t < triCount; t += 1) out.push(0xff);
+  let last = 0;
+  for (let t = 0; t < triCount; t += 1) {
+    out.push(0xff);
+    for (let k = 0; k < 3; k += 1) {
+      const idx = indicesU16[t * 3 + k] >>> 0;
+      const d = (idx - last) >>> 0;
+      const signMask = (d & 0x80000000) !== 0 ? 0xffffffff : 0;
+      const v = (((d << 1) >>> 0) ^ signMask) >>> 0;
+      pushVbyteU32(out, v);
+      last = idx;
+    }
+  }
+  for (let k = 0; k < 16; k += 1) out.push(0);
+  return new Uint8Array(out);
+}
+
+// ============================================================================
+// Binary KTX2, Draco, Radiance RGBE, and OpenEXR fixture builders
+// ============================================================================
+
+function buildKtx2Fixture({ width = 16, height = 16, levels = 3, transfer = KTX2_TRANSFER.SRGB, colorModel = KTX2_COLOR_MODEL.UASTC } = {}) {
+  const vkFormat = 0; // BasisU / UASTC / ETC1S undefined vkFormat with DFD transfer
+  const levelIndexEnd = 80 + levels * 24;
+  const dfdByteOffset = levelIndexEnd;
+  const dfdByteLength = 44;
+  const levelPayloads = [];
+  for (let l = 0; l < levels; l += 1) {
+    const w = Math.max(1, width >> l);
+    const h = Math.max(1, height >> l);
+    const sz = Math.max(16, Math.ceil(w / 4) * Math.ceil(h / 4) * 16);
+    const buf = new Uint8Array(sz);
+    for (let i = 0; i < sz; i += 1) buf[i] = ((l + 1) * 37 + i * 13) & 0xff;
+    levelPayloads.push(buf);
+  }
+  let cursor = dfdByteOffset + dfdByteLength;
+  const levelOffsets = [];
+  for (let l = 0; l < levels; l += 1) {
+    levelOffsets.push(cursor);
+    cursor += levelPayloads[l].byteLength;
+  }
+
+  const out = new Uint8Array(cursor);
+  const dv = new DataView(out.buffer);
+  for (let i = 0; i < 12; i += 1) out[i] = KTX2_MAGIC[i];
+  dv.setUint32(12, vkFormat, true);
+  dv.setUint32(16, 1, true);
+  dv.setUint32(20, width, true);
+  dv.setUint32(24, height, true);
+  dv.setUint32(28, 0, true);
+  dv.setUint32(32, 0, true);
+  dv.setUint32(36, 1, true);
+  dv.setUint32(40, levels, true);
+  dv.setUint32(44, colorModel === KTX2_COLOR_MODEL.ETC1S ? KTX2_SUPERCOMPRESSION.BASIS_LZ : KTX2_SUPERCOMPRESSION.NONE, true);
+  dv.setUint32(48, dfdByteOffset, true);
+  dv.setUint32(52, dfdByteLength, true);
+  dv.setUint32(56, 0, true);
+  dv.setUint32(60, 0, true);
+  dv.setBigUint64(64, 0n, true);
+  dv.setBigUint64(72, 0n, true);
+
+  for (let l = 0; l < levels; l += 1) {
+    const off = 80 + l * 24;
+    dv.setBigUint64(off, BigInt(levelOffsets[l]), true);
+    dv.setBigUint64(off + 8, BigInt(levelPayloads[l].byteLength), true);
+    dv.setBigUint64(off + 16, BigInt(levelPayloads[l].byteLength), true);
+  }
+
+  // DFD header (44 bytes total)
+  dv.setUint32(dfdByteOffset, dfdByteLength, true);
+  dv.setUint16(dfdByteOffset + 4, 0, true); // vendorId
+  dv.setUint16(dfdByteOffset + 6, 0, true); // descriptorType
+  dv.setUint16(dfdByteOffset + 8, 2, true); // versionNumber
+  dv.setUint16(dfdByteOffset + 10, 40, true); // descriptorBlockSize
+  out[dfdByteOffset + 12] = colorModel;
+  out[dfdByteOffset + 13] = 1; // BT709 primaries
+  out[dfdByteOffset + 14] = transfer;
+  out[dfdByteOffset + 15] = 0; // flags
+
+  for (let l = 0; l < levels; l += 1) {
+    out.set(levelPayloads[l], levelOffsets[l]);
+  }
+  return out;
+}
+
+function buildDracoFixture(vertexCount, indicesU32, attributes) {
+  const parts = [];
+  const header = new Uint8Array(20);
+  const hdv = new DataView(header.buffer);
+  for (let i = 0; i < 5; i += 1) header[i] = DRACO_MAGIC[i];
+  header[5] = 2;
+  header[6] = 2;
+  header[7] = 0;
+  hdv.setUint32(8, vertexCount, true);
+  hdv.setUint32(12, indicesU32.length, true);
+  hdv.setUint32(16, attributes.length, true);
+  parts.push(header);
+  parts.push(new Uint8Array(indicesU32.buffer, indicesU32.byteOffset, indicesU32.byteLength));
+  for (const attr of attributes) {
+    const dataBytes = new Uint8Array(attr.data.buffer, attr.data.byteOffset, attr.data.byteLength);
+    const ah = new Uint8Array(12);
+    const adv = new DataView(ah.buffer);
+    adv.setUint32(0, attr.uniqueId, true);
+    ah[4] = attr.semanticType;
+    ah[5] = attr.numComponents;
+    ah[6] = attr.dataType;
+    ah[7] = 0;
+    adv.setUint32(8, dataBytes.byteLength, true);
+    parts.push(ah, dataBytes);
+  }
+  return concatBytes(parts);
+}
+
+function floatRgbToRgbe(r, g, b) {
+  const maxC = Math.max(r, g, b);
+  if (maxC < 1e-32) return [0, 0, 0, 0];
+  const exp = Math.floor(Math.log2(maxC)) + 1;
+  const scale = (256.0 / Math.pow(2, exp));
+  return [
+    Math.min(255, Math.max(0, Math.floor(r * scale))),
+    Math.min(255, Math.max(0, Math.floor(g * scale))),
+    Math.min(255, Math.max(0, Math.floor(b * scale))),
+    Math.min(255, Math.max(0, exp + 128)),
+  ];
+}
+
+function buildRadianceHdr({ width, height, orientation = "-Y +X", rle = true, pixelsRgb }) {
+  const [axis0, axis1] = orientation.split(" ");
+  const isTransposed = axis0.endsWith("X");
+  const outerLen = isTransposed ? width : height;
+  const innerLen = isTransposed ? height : width;
+  const header = new TextEncoder().encode(
+    `#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=1.0\nGAMMA=1.0\n\n${axis0} ${outerLen} ${axis1} ${innerLen}\n`,
+  );
+
+  // Build scanline pixels so that after decode -> canonical (x, y) matches pixelsRgb(x, y) OR raw scanline order.
+  const body = [];
+  for (let s = 0; s < outerLen; s += 1) {
+    const rowRgbe = [];
+    for (let c = 0; c < innerLen; c += 1) {
+      const [r, g, b] = pixelsRgb(s, c, outerLen, innerLen);
+      rowRgbe.push(floatRgbToRgbe(r, g, b));
+    }
+    if (rle && innerLen >= 8 && innerLen <= 0x7fff) {
+      body.push(2, 2, (innerLen >> 8) & 0xff, innerLen & 0xff);
+      for (let ch = 0; ch < 4; ch += 1) {
+        let i = 0;
+        while (i < innerLen) {
+          let run = 1;
+          while (i + run < innerLen && run < 127 && rowRgbe[i + run][ch] === rowRgbe[i][ch]) {
+            run += 1;
+          }
+          if (run >= 3) {
+            body.push(128 + run, rowRgbe[i][ch]);
+            i += run;
+          } else {
+            const litStart = i;
+            let litLen = 0;
+            while (i < innerLen && litLen < 127) {
+              let nextRun = 1;
+              while (i + nextRun < innerLen && nextRun < 3 && rowRgbe[i + nextRun][ch] === rowRgbe[i][ch]) {
+                nextRun += 1;
+              }
+              if (nextRun >= 3 && litLen > 0) break;
+              i += 1;
+              litLen += 1;
+            }
+            body.push(litLen);
+            for (let k = 0; k < litLen; k += 1) body.push(rowRgbe[litStart + k][ch]);
+          }
+        }
+      }
+    } else {
+      for (let c = 0; c < innerLen; c += 1) {
+        body.push(rowRgbe[c][0], rowRgbe[c][1], rowRgbe[c][2], rowRgbe[c][3]);
+      }
+    }
+  }
+  return concatBytes([header, new Uint8Array(body)]);
+}
+
+function encodeExrRleScanline(rawScanline) {
+  const n = rawScanline.byteLength;
+  const half = (n + 1) >> 1;
+  const split = new Uint8Array(n);
+  let p1 = 0;
+  let p2 = half;
+  for (let k = 0; k < n; k += 1) {
+    if ((k & 1) === 0) split[p1++] = rawScanline[k];
+    else split[p2++] = rawScanline[k];
+  }
+  // Forward OpenEXR horizontal byte predictor (inverse of decodeExrRle).
+  const pred = new Uint8Array(n);
+  pred[0] = split[0];
+  for (let i = 1; i < n; i += 1) {
+    pred[i] = (split[i] - split[i - 1] + 128) & 0xff;
+  }
+  const packed = [];
+  let i = 0;
+  while (i < n) {
+    let run = 1;
+    while (i + run < n && run < 127 && pred[i + run] === pred[i]) run += 1;
+    if (run >= 3) {
+      packed.push(run - 1, pred[i]);
+      i += run;
+    } else {
+      const start = i;
+      let lit = 0;
+      while (i < n && lit < 127) {
+        let nr = 1;
+        while (i + nr < n && nr < 3 && pred[i + nr] === pred[i]) nr += 1;
+        if (nr >= 3 && lit > 0) break;
+        i += 1;
+        lit += 1;
+      }
+      packed.push((256 - lit) & 0xff);
+      for (let k = 0; k < lit; k += 1) packed.push(pred[start + k]);
+    }
+  }
+  return packed.length < n ? new Uint8Array(packed) : rawScanline;
+}
+
+function cstr(s) {
+  return concatBytes([new TextEncoder().encode(s), new Uint8Array([0])]);
+}
+
+function exrAttr(name, type, payload) {
+  const lenBuf = new Uint8Array(4);
+  new DataView(lenBuf.buffer).setInt32(0, payload.byteLength, true);
+  return concatBytes([cstr(name), cstr(type), lenBuf, payload]);
+}
+
+function buildExrFixture({
+  width = 4,
+  height = 2,
+  pixelType = EXR_PIXEL_TYPE.FLOAT,
+  compression = EXR_COMPRESSION.NO_COMPRESSION,
+  flags = 0,
+  includePixels = true,
+  channels = ["B", "G", "R"],
+  pixelFn = (_x, _y, ch) => (ch === "R" ? 2.5 : ch === "G" ? 0.75 : ch === "B" ? 4.0 : 1.0),
+} = {}) {
+  const magic = new Uint8Array(EXR_MAGIC);
+  const verBuf = new Uint8Array(4);
+  new DataView(verBuf.buffer).setUint32(0, 2 | flags, true);
+
+  const chParts = [];
+  for (const ch of channels) {
+    const meta = new Uint8Array(16);
+    const mdv = new DataView(meta.buffer);
+    mdv.setInt32(0, pixelType, true);
+    meta[4] = 0;
+    mdv.setInt32(8, 1, true);
+    mdv.setInt32(12, 1, true);
+    chParts.push(cstr(ch), meta);
+  }
+  chParts.push(new Uint8Array([0]));
+  const chList = concatBytes(chParts);
+
+  const box = new Uint8Array(16);
+  const bdv = new DataView(box.buffer);
+  bdv.setInt32(0, 0, true);
+  bdv.setInt32(4, 0, true);
+  bdv.setInt32(8, width - 1, true);
+  bdv.setInt32(12, height - 1, true);
+
+  const header = concatBytes([
+    magic,
+    verBuf,
+    exrAttr("channels", "chlist", chList),
+    exrAttr("compression", "compression", new Uint8Array([compression])),
+    exrAttr("dataWindow", "box2i", box),
+    exrAttr("lineOrder", "lineOrder", new Uint8Array([0])),
+    new Uint8Array([0]),
+  ]);
+
+  if (!includePixels) {
+    return header;
+  }
+
+  const bps = pixelType === EXR_PIXEL_TYPE.HALF ? 2 : 4;
+  const scanlineBlocks = [];
+  for (let y = 0; y < height; y += 1) {
+    const raw = new Uint8Array(width * channels.length * bps);
+    const rdv = new DataView(raw.buffer);
+    let cursor = 0;
+    for (const ch of channels) {
+      for (let x = 0; x < width; x += 1) {
+        const v = pixelFn(x, y, ch);
+        if (pixelType === EXR_PIXEL_TYPE.HALF) {
+          rdv.setUint16(cursor + x * 2, float32ToFloat16(v), true);
+        } else {
+          rdv.setFloat32(cursor + x * 4, v, true);
+        }
+      }
+      cursor += width * bps;
+    }
+    const payload = compression === EXR_COMPRESSION.RLE_COMPRESSION ? encodeExrRleScanline(raw) : raw;
+    const blockHeader = new Uint8Array(8);
+    const hdv = new DataView(blockHeader.buffer);
+    hdv.setInt32(0, y, true);
+    hdv.setInt32(4, payload.byteLength, true);
+    scanlineBlocks.push(concatBytes([blockHeader, payload]));
+  }
+
+  const offsetTable = new Uint8Array(height * 8);
+  const odv = new DataView(offsetTable.buffer);
+  let curOff = header.byteLength + offsetTable.byteLength;
+  for (let y = 0; y < height; y += 1) {
+    odv.setBigUint64(y * 8, BigInt(curOff), true);
+    curOff += scanlineBlocks[y].byteLength;
+  }
+
+  return concatBytes([header, offsetTable, ...scanlineBlocks]);
+}
+
+// ============================================================================
+// Requirement checks: SWB6-073 .. SWB6-081
+// ============================================================================
+
+async function checkSWB6_073() {
+  // 1. Positive: Matrix vs TRS twins (GLB and external glTF)
+  const triBin = makeTriangleBin();
+  const T = [1.5, -0.5, 2.0];
+  const R = [0, 0.38268343, 0, 0.92387953]; // 45 deg Y
+  const S = [1.25, 0.75, 2.0];
+  const M = Array.from(mat4FromTRS(T, R, S));
+
+  const baseGltf = (node) => ({
+    asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }],
+    nodes: [node],
+    meshes: [{ name: "tri", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2 }] }],
+    buffers: [{ byteLength: triBin.byteLength }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 36 },
+      { buffer: 0, byteOffset: 36, byteLength: 36 },
+      { buffer: 0, byteOffset: 72, byteLength: 6 },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 1, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 2, componentType: 5123, count: 3, type: "SCALAR" },
+    ],
+  });
+
+  const trsGltf = baseGltf({ name: "n0", mesh: 0, translation: T, rotation: R, scale: S });
+  const matGltf = baseGltf({ name: "n0", mesh: 0, matrix: M });
+
+  const glbTrs = admitAndParseGlb(packGlb(trsGltf, triBin));
+  const extTrs = admitAndParseGltf(trsGltf, triBin);
+  const glbMat = admitAndParseGlb(packGlb(matGltf, triBin));
+  const extMat = admitAndParseGltf(matGltf, triBin);
+
+  assert.equal(glbTrs.canonicalDigest, extTrs.canonicalDigest, "TRS GLB vs glTF digest mismatch");
+  assert.equal(glbMat.canonicalDigest, extMat.canonicalDigest, "Matrix GLB vs glTF digest mismatch");
+  assert.equal(glbTrs.canonicalDigest, glbMat.canonicalDigest, "Matrix vs TRS canonicalDigest mismatch");
+
+  // 2. Positive: Sparse vs Dense accessor twins (GLB and external glTF)
+  const densePositions = [0, 0, 0, 1.5, 0.5, -0.25, 0, 1, 0];
+  const denseBin = makeTriangleBin(densePositions);
+  const denseGltf = baseGltf({ name: "n0", mesh: 0 });
+  const glbDense = admitAndParseGlb(packGlb(denseGltf, denseBin));
+  const extDense = admitAndParseGltf(denseGltf, denseBin);
+  assert.equal(glbDense.canonicalDigest, extDense.canonicalDigest, "Dense GLB vs glTF digest mismatch");
+
+  const baseSparsePos = new Uint8Array(new Float32Array([0, 0, 0, 0, 0, 0, 0, 1, 0]).buffer);
+  const normBytes = new Uint8Array(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]).buffer);
+  const idxBytes = new Uint8Array(new Uint16Array([0, 1, 2]).buffer);
+  const spIdxBytes = new Uint8Array(new Uint16Array([1]).buffer);
+  const spValBytes = new Uint8Array(new Float32Array([1.5, 0.5, -0.25]).buffer);
+  // Pad to 4-byte alignment before Float32 sparse values
+  const sparseBin = concatBytes([baseSparsePos, normBytes, idxBytes, spIdxBytes, spValBytes]);
+  const sparseGltf = {
+    asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "n0", mesh: 0 }],
+    meshes: [{ name: "tri", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2 }] }],
+    buffers: [{ byteLength: sparseBin.byteLength }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 36 },
+      { buffer: 0, byteOffset: 36, byteLength: 36 },
+      { buffer: 0, byteOffset: 72, byteLength: 6 },
+      { buffer: 0, byteOffset: 78, byteLength: 2 },
+      { buffer: 0, byteOffset: 80, byteLength: 12 },
+    ],
+    accessors: [
+      {
+        bufferView: 0,
+        componentType: 5126,
+        count: 3,
+        type: "VEC3",
+        sparse: {
+          count: 1,
+          indices: { bufferView: 3, byteOffset: 0, componentType: 5123 },
+          values: { bufferView: 4, byteOffset: 0 },
+        },
+      },
+      { bufferView: 1, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 2, componentType: 5123, count: 3, type: "SCALAR" },
+    ],
+  };
+  const glbSparse = admitAndParseGlb(packGlb(sparseGltf, sparseBin));
+  const extSparse = admitAndParseGltf(sparseGltf, sparseBin);
+  assert.equal(glbSparse.canonicalDigest, extSparse.canonicalDigest, "Sparse GLB vs glTF digest mismatch");
+  assert.equal(glbSparse.canonicalDigest, glbDense.canonicalDigest, "Sparse vs Dense canonicalDigest mismatch");
+
+  // 3. Positive: Indexed vs Non-indexed mesh twins (GLB and external glTF)
+  const indexedGltf = baseGltf({ name: "n0", mesh: 0 });
+  const nonIdxBin = triBin.subarray(0, 72);
+  const nonIndexedGltf = {
+    asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "n0", mesh: 0 }],
+    meshes: [{ name: "tri", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 } }] }],
+    buffers: [{ byteLength: nonIdxBin.byteLength }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 36 },
+      { buffer: 0, byteOffset: 36, byteLength: 36 },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 1, componentType: 5126, count: 3, type: "VEC3" },
+    ],
+  };
+  const glbIdx = admitAndParseGlb(packGlb(indexedGltf, triBin));
+  const glbNonIdx = admitAndParseGlb(packGlb(nonIndexedGltf, nonIdxBin));
+  const extNonIdx = admitAndParseGltf(nonIndexedGltf, nonIdxBin);
+  assert.equal(glbNonIdx.canonicalDigest, extNonIdx.canonicalDigest, "Non-indexed GLB vs glTF digest mismatch");
+  assert.equal(glbIdx.canonicalDigest, glbNonIdx.canonicalDigest, "Indexed vs Non-indexed canonicalDigest mismatch");
+
+  // Negative controls: corrupted buffer length, index overflow, non-finite attribute — all refused with 0 GPU calls!
+  const badLenGltf = structuredClone(indexedGltf);
+  badLenGltf.buffers[0].byteLength = 999999;
+  const badLenGlb = packGlb(badLenGltf, triBin);
+
+  const idxOverflowBin = makeTriangleBin([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 99]);
+  const idxOverflowGlb = packGlb(indexedGltf, idxOverflowBin);
+
+  const nanBin = makeTriangleBin([0, Number.NaN, 0, 1, 0, 0, 0, 1, 0]);
+  const nanGlb = packGlb(indexedGltf, nanBin);
+
+  for (const [label, glbBytes] of [
+    ["corrupted_buffer_length", badLenGlb],
+    ["index_overflow", idxOverflowGlb],
+    ["non_finite_attribute", nanGlb],
+  ]) {
+    const bridgeRes = admitGlbAsset({ glbBytes });
+    assert.equal(bridgeRes.ok, false, `${label}: bridge must refuse`);
+    const spy = createGpuCallSpy();
+    let caught = null;
+    try {
+      await parseAndUploadGlb(spy.gl, glbBytes, `${label}.glb`);
+    } catch (err) {
+      caught = err;
+    }
+    assert.ok(caught instanceof GlbAdmissionError, `${label}: must throw GlbAdmissionError`);
+    assert.equal(spy.calls.length, 0, `${label}: GPU calls must be 0, got ${spy.calls.length}`);
+  }
+}
+
+async function checkSWB6_074() {
+  const rawBin = makeTriangleBin();
+  const posRaw = rawBin.subarray(0, 36);
+  const normRaw = rawBin.subarray(36, 72);
+  const idxU16 = new Uint16Array([0, 1, 2]);
+
+  const encPos = encodeMeshoptVertexV0(posRaw, 3, 12);
+  const encNorm = encodeMeshoptVertexV0(normRaw, 3, 12);
+  const encIdx = encodeMeshoptTrianglesE1(idxU16);
+
+  const off0 = 0;
+  const off1 = encPos.byteLength;
+  const off2 = off1 + encNorm.byteLength;
+  const moBin = concatBytes([encPos, encNorm, encIdx]);
+
+  const refGltf = {
+    asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "m", mesh: 0 }],
+    meshes: [{ name: "mesh0", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2 }] }],
+    buffers: [{ byteLength: rawBin.byteLength }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 36 },
+      { buffer: 0, byteOffset: 36, byteLength: 36 },
+      { buffer: 0, byteOffset: 72, byteLength: 6 },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 1, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 2, componentType: 5123, count: 3, type: "SCALAR" },
+    ],
+  };
+
+  const makeMoGltf = ({ posFilter = "NONE", posViewByteLength = 36 } = {}) => ({
+    asset: { version: "2.0" },
+    extensionsUsed: ["EXT_meshopt_compression"],
+    extensionsRequired: ["EXT_meshopt_compression"],
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "m", mesh: 0 }],
+    meshes: [{ name: "mesh0", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2 }] }],
+    buffers: [
+      { byteLength: moBin.byteLength },
+      { byteLength: 78, extensions: { EXT_meshopt_compression: { fallback: true } } },
+    ],
+    bufferViews: [
+      {
+        buffer: 1,
+        byteOffset: 0,
+        byteLength: posViewByteLength,
+        extensions: {
+          EXT_meshopt_compression: {
+            buffer: 0,
+            byteOffset: off0,
+            byteLength: encPos.byteLength,
+            byteStride: 12,
+            count: 3,
+            mode: "ATTRIBUTES",
+            filter: posFilter,
+          },
+        },
+      },
+      {
+        buffer: 1,
+        byteOffset: 36,
+        byteLength: 36,
+        extensions: {
+          EXT_meshopt_compression: {
+            buffer: 0,
+            byteOffset: off1,
+            byteLength: encNorm.byteLength,
+            byteStride: 12,
+            count: 3,
+            mode: "ATTRIBUTES",
+            filter: "NONE",
+          },
+        },
+      },
+      {
+        buffer: 1,
+        byteOffset: 72,
+        byteLength: 6,
+        extensions: {
+          EXT_meshopt_compression: {
+            buffer: 0,
+            byteOffset: off2,
+            byteLength: encIdx.byteLength,
+            byteStride: 2,
+            count: 3,
+            mode: "TRIANGLES",
+          },
+        },
+      },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 1, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 2, componentType: 5123, count: 3, type: "SCALAR" },
+    ],
+  });
+
+  // Positive 1: Meshopt GLB and external glTF reproduce exact canonicalDigest of uncompressed twin!
+  const refParsed = admitAndParseGlb(packGlb(refGltf, rawBin));
+  const moGlb = packGlb(makeMoGltf(), moBin);
+  const moParsedGlb = admitAndParseGlb(moGlb);
+  const moParsedGltf = admitAndParseGltf(makeMoGltf(), moBin);
+
+  assert.equal(moParsedGlb.canonicalDigest, refParsed.canonicalDigest, "Meshopt GLB canonicalDigest must equal reference");
+  assert.equal(moParsedGltf.canonicalDigest, refParsed.canonicalDigest, "Meshopt glTF canonicalDigest must equal reference");
+  assert.equal(moParsedGlb.meshoptDecoded, true);
+  assert.equal(moParsedGlb.meshoptBufferViews.length, 3);
+
+  // Positive 2: Upstream OCTAHEDRAL 4-byte filter fixture decoded via public loader
+  const oct4Enc = Uint8Array.from([
+    0xa0, 0x01, 0x3c, 0x00, 0x00, 0x00, 0xaf, 0x4d, 0x01, 0x3c, 0x00, 0x00, 0x00, 0xb0, 0x1b, 0x00,
+    0x01, 0x30, 0x00, 0x00, 0x00, 0x91, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x7f, 0x49,
+  ]);
+  const octBin = concatBytes([encPos, oct4Enc, encIdx]);
+  const octGltf = {
+    asset: { version: "2.0" },
+    extensionsUsed: ["EXT_meshopt_compression", "KHR_mesh_quantization"],
+    extensionsRequired: ["EXT_meshopt_compression", "KHR_mesh_quantization"],
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "oct", mesh: 0 }],
+    meshes: [{ name: "mesh_oct", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2 }] }],
+    buffers: [
+      { byteLength: octBin.byteLength },
+      { byteLength: 54, extensions: { EXT_meshopt_compression: { fallback: true } } },
+    ],
+    bufferViews: [
+      {
+        buffer: 1,
+        byteOffset: 0,
+        byteLength: 36,
+        extensions: {
+          EXT_meshopt_compression: {
+            buffer: 0,
+            byteOffset: 0,
+            byteLength: encPos.byteLength,
+            byteStride: 12,
+            count: 3,
+            mode: "ATTRIBUTES",
+            filter: "NONE",
+          },
+        },
+      },
+      {
+        buffer: 1,
+        byteOffset: 36,
+        byteLength: 12,
+        byteStride: 4,
+        extensions: {
+          EXT_meshopt_compression: {
+            buffer: 0,
+            byteOffset: encPos.byteLength,
+            byteLength: oct4Enc.byteLength,
+            byteStride: 4,
+            count: 3,
+            mode: "ATTRIBUTES",
+            filter: "OCTAHEDRAL",
+          },
+        },
+      },
+      {
+        buffer: 1,
+        byteOffset: 48,
+        byteLength: 6,
+        extensions: {
+          EXT_meshopt_compression: {
+            buffer: 0,
+            byteOffset: encPos.byteLength + oct4Enc.byteLength,
+            byteLength: encIdx.byteLength,
+            byteStride: 2,
+            count: 3,
+            mode: "TRIANGLES",
+          },
+        },
+      },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 1, componentType: 5120, normalized: true, count: 3, type: "VEC3" },
+      { bufferView: 2, componentType: 5123, count: 3, type: "SCALAR" },
+    ],
+  };
+  const octRes = admitGltfAsset({ gltfJson: JSON.stringify(octGltf), binBytes: octBin });
+  assert.equal(octRes.ok, true, "OCTAHEDRAL filter glTF must admit cleanly");
+
+  // Negative controls (all 3 required by spec, zero GPU calls):
+  // 1. Altered filter tag (OCTAHEDRAL invalid on stride 12)
+  const badFilterGlb = packGlb(makeMoGltf({ posFilter: "OCTAHEDRAL" }), moBin);
+  // 2. Corrupted single encoded byte
+  const corruptBin = new Uint8Array(moBin);
+  corruptBin[0] ^= 0x55;
+  const corruptGlb = packGlb(makeMoGltf(), corruptBin);
+  // 3. Exceeded decompressed byte cap (count * byteStride = 36 > declared bufferView byteLength = 24)
+  const capGlb = packGlb(makeMoGltf({ posViewByteLength: 24 }), moBin);
+
+  for (const [label, glbBytes] of [
+    ["altered_filter_tag", badFilterGlb],
+    ["corrupted_payload_byte", corruptGlb],
+    ["exceeded_byte_cap", capGlb],
+  ]) {
+    const res = admitGlbAsset({ glbBytes });
+    assert.equal(res.ok, false, `${label}: bridge must refuse`);
+    const spy = createGpuCallSpy();
+    let caught = null;
+    try {
+      await parseAndUploadGlb(spy.gl, glbBytes, `${label}.glb`);
+    } catch (err) {
+      caught = err;
+    }
+    assert.ok(caught instanceof GlbAdmissionError, `${label}: must throw GlbAdmissionError`);
+    assert.equal(spy.calls.length, 0, `${label}: GPU calls must be 0`);
+  }
+}
+
+async function checkSWB6_075() {
+  const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  const normals = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  const uvs = new Float32Array([0, 0, 1, 0, 0, 1]);
+  const indices = new Uint32Array([0, 1, 2]);
+
+  const dracoBytes = buildDracoFixture(3, indices, [
+    { uniqueId: 0, semanticType: DRACO_SEMANTIC_TYPE.POSITION, numComponents: 3, dataType: DRACO_DATA_TYPE.FLOAT32, data: positions },
+    { uniqueId: 1, semanticType: DRACO_SEMANTIC_TYPE.NORMAL, numComponents: 3, dataType: DRACO_DATA_TYPE.FLOAT32, data: normals },
+    { uniqueId: 2, semanticType: DRACO_SEMANTIC_TYPE.TEX_COORD, numComponents: 2, dataType: DRACO_DATA_TYPE.FLOAT32, data: uvs },
+  ]);
+
+  const decoderBytes = new TextEncoder().encode("jenevelle-self-hosted-draco-wasm-v6");
+  const pinnedDecoderDigest = sha256HexSync(decoderBytes);
+  const decoder = new DracoOptionalDecoder({
+    enabled: true,
+    decoderBytes,
+    pinnedDecoderDigest,
+  });
+
+  // Positive: reconstructs reference geometry & semantic attribute mapping matching uncompressed twin
+  const posRes = decoder.decodePrimitive(
+    dracoBytes,
+    { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 },
+    { expectedAttributeIds: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 } },
+  );
+  assert.equal(posRes.ok, true, `Draco positive decode failed: ${posRes.code}`);
+  assert.equal(posRes.vertexCount, 3);
+  assert.equal(posRes.indexCount, 3);
+  assert.deepEqual(Array.from(posRes.indices), Array.from(indices));
+  for (let i = 0; i < positions.length; i += 1) {
+    assert.ok(Math.abs(posRes.attributes.POSITION[i] - positions[i]) < 1e-6);
+    assert.ok(Math.abs(posRes.attributes.NORMAL[i] - normals[i]) < 1e-6);
+  }
+  for (let i = 0; i < uvs.length; i += 1) {
+    assert.ok(Math.abs(posRes.attributes.TEXCOORD_0[i] - uvs[i]) < 1e-6);
+  }
+  assert.equal(posRes.attributeMapping.POSITION, 0);
+  assert.equal(posRes.attributeMapping.NORMAL, 1);
+  assert.equal(posRes.attributeMapping.TEXCOORD_0, 2);
+
+  // Negative 1: Permuted attribute IDs with IDENTICAL byte lengths (POSITION=36B <-> NORMAL=36B)
+  assert.equal(positions.byteLength, normals.byteLength);
+  const permNoSchema = decoder.decodePrimitive(dracoBytes, { POSITION: 1, NORMAL: 0, TEXCOORD_0: 2 });
+  assert.equal(permNoSchema.ok, false);
+  assert.equal(permNoSchema.code, "DRACO_SEMANTIC_ID_MISMATCH");
+  assert.equal(permNoSchema.gpuUploads, 0);
+
+  const permWithSchema = decoder.decodePrimitive(
+    dracoBytes,
+    { POSITION: 1, NORMAL: 0, TEXCOORD_0: 2 },
+    { expectedAttributeIds: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 } },
+  );
+  assert.equal(permWithSchema.ok, false);
+  assert.equal(permWithSchema.code, "DRACO_SEMANTIC_ID_MISMATCH");
+  assert.equal(permWithSchema.gpuUploads, 0);
+
+  // Negative 2: Tampered decoder digest refused with 0 GPU uploads
+  const badDecoder = new DracoOptionalDecoder({
+    enabled: true,
+    decoderBytes: new TextEncoder().encode("tampered-draco-wasm"),
+    pinnedDecoderDigest,
+  });
+  const digestRefusal = badDecoder.decodePrimitive(dracoBytes, { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 });
+  assert.equal(digestRefusal.ok, false);
+  assert.equal(digestRefusal.code, "DRACO_DECODER_DIGEST_MISMATCH");
+  assert.equal(digestRefusal.gpuUploads, 0);
+}
+
+async function checkSWB6_076() {
+  const transcoderBytes = new TextEncoder().encode("jenevelle-basis-universal-transcoder-wasm-v6");
+  const pinnedTranscoderDigest = sha256HexSync(transcoderBytes);
+  const loader = new Ktx2BasisLoader({
+    transcoderBytes,
+    pinnedTranscoderDigest,
+    maxRgbaFallbackBytes: 4096,
+  });
+
+  const ktxSrgb = buildKtx2Fixture({ width: 16, height: 16, levels: 3, transfer: KTX2_TRANSFER.SRGB, colorModel: KTX2_COLOR_MODEL.UASTC });
+  const ktxLinear = buildKtx2Fixture({ width: 16, height: 16, levels: 3, transfer: KTX2_TRANSFER.LINEAR, colorModel: KTX2_COLOR_MODEL.UASTC });
+
+  // Positive: pinned digest verified, BC7 negotiated at lower memory than RGBA8, complete mip chain, transfer preserved
+  const srgbRes = loader.load(ktxSrgb, { adapterFormats: { bc7: true } });
+  assert.equal(srgbRes.ok, true, `KTX2 sRGB load failed: ${srgbRes.code}`);
+  assert.equal(srgbRes.transcoderDigest, pinnedTranscoderDigest);
+  assert.equal(srgbRes.negotiatedFormat, "BC7");
+  assert.equal(srgbRes.gpuFormat, "bc7-rgba-srgb");
+  assert.equal(srgbRes.transfer, "SRGB");
+  assert.equal(srgbRes.isFallback, false);
+  assert.equal(srgbRes.mipLevels.length, 3);
+  assert.ok(srgbRes.totalGpuBytes < srgbRes.uncompressedRgbaBytes, "BC7 footprint must be smaller than RGBA8");
+
+  const linRes = loader.load(ktxLinear, { adapterFormats: { bc7: true } });
+  assert.equal(linRes.ok, true, `KTX2 linear load failed: ${linRes.code}`);
+  assert.equal(linRes.negotiatedFormat, "BC7");
+  assert.equal(linRes.gpuFormat, "bc7-rgba-unorm");
+  assert.equal(linRes.transfer, "LINEAR");
+  assert.equal(linRes.mipLevels.length, 3);
+
+  // Negative 1: Stripped adapter (no compressed formats) routes through bounded RGBA8 fallback preserving transfer
+  const fbSrgb = loader.load(ktxSrgb, { adapterFormats: {} });
+  assert.equal(fbSrgb.ok, true);
+  assert.equal(fbSrgb.negotiatedFormat, "RGBA8");
+  assert.equal(fbSrgb.isFallback, true);
+  assert.equal(fbSrgb.gpuFormat, "rgba8unorm-srgb");
+  assert.equal(fbSrgb.transfer, "SRGB");
+
+  const fbLin = loader.load(ktxLinear, { adapterFormats: {} });
+  assert.equal(fbLin.ok, true);
+  assert.equal(fbLin.negotiatedFormat, "RGBA8");
+  assert.equal(fbLin.isFallback, true);
+  assert.equal(fbLin.gpuFormat, "rgba8unorm");
+  assert.equal(fbLin.transfer, "LINEAR");
+
+  // Bounded RGBA8 fallback budget refusal
+  const tinyBudgetLoader = new Ktx2BasisLoader({
+    transcoderBytes,
+    pinnedTranscoderDigest,
+    maxRgbaFallbackBytes: 128,
+  });
+  const overBudget = tinyBudgetLoader.load(ktxSrgb, { adapterFormats: {} });
+  assert.equal(overBudget.ok, false);
+  assert.equal(overBudget.code, "RGBA_FALLBACK_BUDGET_EXCEEDED");
+  assert.equal(overBudget.gpuUploads, 0);
+
+  // Negative 2: Truncated final mip level refused before GPU upload
+  const truncatedKtx = ktxSrgb.subarray(0, ktxSrgb.byteLength - 4);
+  const truncRes = loader.load(truncatedKtx, { adapterFormats: { bc7: true } });
+  assert.equal(truncRes.ok, false);
+  assert.equal(truncRes.code, "TRUNCATED_MIP_CHAIN");
+  assert.equal(truncRes.gpuUploads, 0);
+
+  // Negative 3: Unpinned / tampered transcoder digest refused before GPU upload
+  const tamperedTranscoder = new Uint8Array(transcoderBytes);
+  tamperedTranscoder[0] ^= 0xff;
+  const badDigestRes = loader.load(ktxSrgb, {
+    adapterFormats: { bc7: true },
+    transcoderBytes: tamperedTranscoder,
+  });
+  assert.equal(badDigestRes.ok, false);
+  assert.equal(badDigestRes.code, "TRANSCODER_DIGEST_MISMATCH");
+  assert.equal(badDigestRes.gpuUploads, 0);
+}
+
+async function checkSWB6_077() {
+  const asymmetricPattern = (s, c, outerLen, innerLen) => {
+    // Bright asymmetric beacon at top-left (s === 0 && c === 0), cool gradient elsewhere
+    if (s === 0 && c === 0) return [12.0, 6.0, 2.0];
+    return [0.2 + (c / innerLen) * 0.8, 0.1 + (s / outerLen) * 0.5, 0.4];
+  };
+
+  // Positive 1: Uncompressed flat scanline + RLE scanline across ALL 8 legal Radiance orientations
+  const flatHdr = buildRadianceHdr({ width: 4, height: 2, orientation: "-Y +X", rle: false, pixelsRgb: asymmetricPattern });
+  const flatRuntime = decodeRadianceHdrBytes(flatHdr);
+  const flatBridge = decodeRgbeHdr({ hdrBytes: flatHdr });
+  assert.equal(flatRuntime.ok, true);
+  assert.equal(flatBridge.ok, true);
+  assert.equal(flatRuntime.digest, flatBridge.digest);
+  assert.equal(flatRuntime.width, 4);
+  assert.equal(flatRuntime.height, 2);
+
+  const orientations = ["-Y +X", "-Y -X", "+Y +X", "+Y -X", "-X +Y", "-X -Y", "+X +Y", "+X -Y"];
+  let canonicalRef = null;
+  for (const orientation of orientations) {
+    const hdrBytes = buildRadianceHdr({ width: 8, height: 8, orientation, rle: true, pixelsRgb: asymmetricPattern });
+    const rt = decodeRadianceHdrBytes(hdrBytes, { expectedOrientation: orientation });
+    const mb = decodeRgbeHdr({ hdrBytes });
+    assert.equal(rt.ok, true, `HDR decode failed for orientation ${orientation}: ${rt.refusal?.reason}`);
+    assert.equal(mb.ok, true);
+    assert.equal(rt.orientation, orientation);
+    assert.equal(rt.digest, mb.digest, `Digest mismatch vs MoonBit for ${orientation}`);
+    assert.equal(rt.float32.length, 8 * 8 * 4);
+    for (let i = 0; i < rt.float32.length; i += 1) {
+      assert.ok(Number.isFinite(rt.float32[i]) && rt.float32[i] <= 65504.0, "RGBE irradiance must be finite and clamped <= 65504");
+    }
+    if (orientation === "-Y +X") canonicalRef = rt;
+  }
+
+  // Negative 1: Flipped scanline axis (+Y +X vs canonical -Y +X)
+  const flippedHdr = buildRadianceHdr({ width: 8, height: 8, orientation: "+Y +X", rle: true, pixelsRgb: asymmetricPattern });
+  const flippedRefusal = decodeRadianceHdrBytes(flippedHdr, { expectedOrientation: "-Y +X" });
+  assert.equal(flippedRefusal.ok, false);
+  assert.equal(flippedRefusal.refusal.code, "RGBE_ORIENTATION_MISMATCH");
+
+  const flippedUnchecked = decodeRadianceHdrBytes(flippedHdr);
+  assert.equal(flippedUnchecked.ok, true);
+  assert.notEqual(flippedUnchecked.digest, canonicalRef.digest, "Flipped axis must differ from canonical reference");
+
+  // Negative 2: Extra-pi yaw offset fails directional/SH comparison against canonical yaw=0
+  const canonicalHdr = buildRadianceHdr({ width: 8, height: 8, orientation: "-Y +X", rle: true, pixelsRgb: asymmetricPattern });
+  const iblRef = new StudioIblPmrem(null);
+  const loadOk = iblRef.setEnvironmentHdrBytes(canonicalHdr);
+  assert.equal(loadOk.ok, true);
+  const dirSample0 = iblRef.sampleEnvironmentDirection(0.8, 0.4, 0.3);
+  const sh0 = iblRef.irradianceSH;
+
+  iblRef.setEnvironmentRotation(Math.PI);
+  const dirSamplePi = iblRef.sampleEnvironmentDirection(0.8, 0.4, 0.3);
+  const shPi = rotateIrradianceSHYaw(sh0, Math.PI);
+  const shEval0 = evalIrradianceSHCpu(sh0, 1, 0, 0);
+  const shEvalPi = evalIrradianceSHCpu(shPi, 1, 0, 0);
+  const dirDelta =
+    Math.abs(dirSample0[0] - dirSamplePi[0]) +
+    Math.abs(dirSample0[1] - dirSamplePi[1]) +
+    Math.abs(dirSample0[2] - dirSamplePi[2]);
+  const shDelta =
+    Math.abs(shEval0[0] - shEvalPi[0]) +
+    Math.abs(shEval0[1] - shEvalPi[1]) +
+    Math.abs(shEval0[2] - shEvalPi[2]);
+  assert.ok(dirDelta > 1e-3 || shDelta > 1e-3, "Extra-pi yaw must produce measurable radiance/SH mismatch");
+
+  // Negative 3: Truncated scanline run returns typed decode refusal and leaves active environment intact
+  const prevState = iblRef.getState();
+  const truncatedHdr = canonicalHdr.subarray(0, canonicalHdr.byteLength - 10);
+  const truncRes = decodeRadianceHdrBytes(truncatedHdr);
+  assert.equal(truncRes.ok, false);
+  assert.equal(truncRes.refusal.code, "RGBE_DECODE_REFUSED");
+  assert.equal(truncRes.float32, null);
+
+  const pubRes = iblRef.setEnvironmentHdrBytes(truncatedHdr);
+  assert.equal(pubRes.ok, false);
+  assert.equal(iblRef.getState().hdrDigest, prevState.hdrDigest, "Active environment must remain unchanged on refusal");
+}
+
+async function checkSWB6_078() {
+  const decoder = new OpenExrScanlineDecoder({
+    enabled: true,
+    maxPixels: 1024,
+    maxBytes: 65536,
+  });
+
+  // Positive 1: Uncompressed FLOAT RGBA scanline
+  const floatExr = buildExrFixture({
+    width: 4,
+    height: 2,
+    pixelType: EXR_PIXEL_TYPE.FLOAT,
+    compression: EXR_COMPRESSION.NO_COMPRESSION,
+    channels: ["A", "B", "G", "R"],
+    pixelFn: (x, y, ch) => (ch === "R" ? 2.5 + x : ch === "G" ? 0.75 + y : ch === "B" ? 4.0 : 0.9),
+  });
+  const resFloat = decoder.decode(floatExr);
+  assert.equal(resFloat.ok, true, `EXR FLOAT decode failed: ${resFloat.code}`);
+  assert.equal(resFloat.width, 4);
+  assert.equal(resFloat.height, 2);
+  assert.equal(resFloat.transfer, "LINEAR");
+  assert.ok(resFloat.allocatedBytes > 0 && resFloat.allocatedBytes <= 65536);
+  assert.ok(Math.abs(resFloat.data[0] - 2.5) < 1e-6);
+  assert.ok(Math.abs(resFloat.data[1] - 0.75) < 1e-6);
+  assert.ok(Math.abs(resFloat.data[2] - 4.0) < 1e-6);
+  assert.ok(Math.abs(resFloat.data[3] - 0.9) < 1e-6);
+
+  // Positive 2: Uncompressed HALF RGB scanline
+  const halfExr = buildExrFixture({
+    width: 4,
+    height: 2,
+    pixelType: EXR_PIXEL_TYPE.HALF,
+    compression: EXR_COMPRESSION.NO_COMPRESSION,
+    channels: ["B", "G", "R"],
+    pixelFn: (_x, _y, ch) => (ch === "R" ? 3.5 : ch === "G" ? 1.25 : 0.5),
+  });
+  const resHalf = decoder.decode(halfExr);
+  assert.equal(resHalf.ok, true, `EXR HALF decode failed: ${resHalf.code}`);
+  assert.ok(Math.abs(resHalf.data[0] - 3.5) < 1e-3);
+  assert.ok(Math.abs(resHalf.data[1] - 1.25) < 1e-3);
+  assert.ok(Math.abs(resHalf.data[2] - 0.5) < 1e-3);
+  assert.equal(resHalf.data[3], 1.0);
+
+  // Positive 3: RLE-compressed HALF RGB scanline
+  const rleExr = buildExrFixture({
+    width: 8,
+    height: 2,
+    pixelType: EXR_PIXEL_TYPE.HALF,
+    compression: EXR_COMPRESSION.RLE_COMPRESSION,
+    channels: ["B", "G", "R"],
+    pixelFn: (_x, y, ch) => (ch === "R" ? 6.0 + y : ch === "G" ? 2.0 : 0.25),
+  });
+  const resRle = decoder.decode(rleExr);
+  assert.equal(resRle.ok, true, `EXR RLE decode failed: ${resRle.code}`);
+  assert.equal(resRle.compression, "RLE");
+  assert.ok(Math.abs(resRle.data[0] - 6.0) < 1e-3);
+  assert.ok(Math.abs(resRle.data[8 * 4] - 7.0) < 1e-3);
+
+  // Negative 1: Deep OpenEXR refused pre-allocation (EXR_DEEP_UNSUPPORTED, allocatedBytes === 0)
+  const deepExr = buildExrFixture({
+    width: 4,
+    height: 2,
+    flags: EXR_FLAGS.DEEP_BIT,
+    includePixels: false,
+  });
+  const resDeep = decoder.decode(deepExr);
+  assert.equal(resDeep.ok, false);
+  assert.equal(resDeep.code, "EXR_DEEP_UNSUPPORTED");
+  assert.equal(resDeep.allocatedBytes, 0);
+
+  // Negative 2: Oversized dimensions refused pre-allocation (EXR_BUDGET_EXCEEDED, allocatedBytes === 0)
+  const hugeExr = buildExrFixture({
+    width: 8192,
+    height: 8192,
+    includePixels: false,
+  });
+  const resHuge = decoder.decode(hugeExr);
+  assert.equal(resHuge.ok, false);
+  assert.equal(resHuge.code, "EXR_BUDGET_EXCEEDED");
+  assert.equal(resHuge.allocatedBytes, 0);
+}
+
+async function checkSWB6_079() {
+  // 1. Positive: KHR_lights_punctual + EXT_mesh_gpu_instancing + KHR_mesh_quantization + EXT_texture_webp/avif
+  const floatPos = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+  const floatBin = makeTriangleBin(floatPos);
+  const floatGltf = {
+    asset: { version: "2.0" },
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "q", mesh: 0 }],
+    meshes: [{ name: "m0", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2 }] }],
+    buffers: [{ byteLength: floatBin.byteLength }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 36 },
+      { buffer: 0, byteOffset: 36, byteLength: 36 },
+      { buffer: 0, byteOffset: 72, byteLength: 6 },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 1, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 2, componentType: 5123, count: 3, type: "SCALAR" },
+    ],
+  };
+  const parsedFloat = admitAndParseGltf(floatGltf, floatBin);
+
+  // Quantized INT16 normalized positions (1.0 -> 32767) + 2 non-identity instances + punctual lights + WebP/AVIF images
+  // Pad INT16 VEC3 stride to 8 bytes (4-byte aligned per glTF spec)
+  const qPosBuf = new Int16Array([
+    0, 0, 0, 0,
+    32767, 0, 0, 0,
+    0, 32767, 0, 0,
+  ]);
+  const normBuf = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  const instT = new Float32Array([2, 0, 0, -2, 1, 3]);
+  const instS = new Float32Array([1.5, 1.5, 1.5, 0.5, 2.0, 0.5]);
+  const idxBuf = new Uint16Array([0, 1, 2]);
+  const qBin = concatBytes([
+    new Uint8Array(qPosBuf.buffer), // 0..24
+    new Uint8Array(normBuf.buffer), // 24..60
+    new Uint8Array(instT.buffer),   // 60..84
+    new Uint8Array(instS.buffer),   // 84..108
+    new Uint8Array(idxBuf.buffer),  // 108..114
+  ]);
+
+  const makeExtGltf = ({ normalized = true, extraRequired = [], extraUsed = [] } = {}) => ({
+    asset: { version: "2.0" },
+    extensionsUsed: [
+      "KHR_mesh_quantization",
+      "KHR_lights_punctual",
+      "EXT_mesh_gpu_instancing",
+      "EXT_texture_webp",
+      "EXT_texture_avif",
+      ...extraUsed,
+    ],
+    extensionsRequired: ["KHR_mesh_quantization", ...extraRequired],
+    extensions: {
+      KHR_lights_punctual: {
+        lights: [
+          { name: "sun", type: "directional", color: [1, 0.95, 0.9], intensity: 3.5 },
+          { name: "lamp", type: "point", color: [0.3, 0.8, 1.0], intensity: 12.0, range: 15.0 },
+          { name: "spot", type: "spot", color: [1, 0.6, 0.2], intensity: 8.0, range: 20.0, spot: { innerConeAngle: 0.2, outerConeAngle: 0.5 } },
+        ],
+      },
+    },
+    scenes: [{ nodes: [0, 1, 2, 3] }],
+    nodes: [
+      {
+        name: "instanced_q",
+        mesh: 0,
+        extensions: {
+          EXT_mesh_gpu_instancing: {
+            attributes: { TRANSLATION: 3, SCALE: 4 },
+          },
+        },
+      },
+      { name: "sun_node", extensions: { KHR_lights_punctual: { light: 0 } } },
+      { name: "lamp_node", translation: [1, 2, 3], extensions: { KHR_lights_punctual: { light: 1 } } },
+      { name: "spot_node", translation: [0, 4, 0], extensions: { KHR_lights_punctual: { light: 2 } } },
+    ],
+    meshes: [{ name: "m0", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2 }] }],
+    images: [
+      { uri: "albedo.webp", mimeType: "image/webp" },
+      { uri: "albedo.avif", mimeType: "image/avif" },
+    ],
+    textures: [
+      { extensions: { EXT_texture_webp: { source: 0 } } },
+      { extensions: { EXT_texture_avif: { source: 1 } } },
+    ],
+    buffers: [{ byteLength: qBin.byteLength }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 24, byteStride: 8 },
+      { buffer: 0, byteOffset: 24, byteLength: 36 },
+      { buffer: 0, byteOffset: 60, byteLength: 24 },
+      { buffer: 0, byteOffset: 84, byteLength: 24 },
+      { buffer: 0, byteOffset: 108, byteLength: 6 },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5122, normalized, count: 3, type: "VEC3" },
+      { bufferView: 1, componentType: 5126, count: 3, type: "VEC3" },
+      { bufferView: 4, componentType: 5123, count: 3, type: "SCALAR" },
+      { bufferView: 2, componentType: 5126, count: 2, type: "VEC3" },
+      { bufferView: 3, componentType: 5126, count: 2, type: "VEC3" },
+    ],
+  });
+
+  const validExtGltf = makeExtGltf({ normalized: true });
+  const parsedExt = admitAndParseGltf(validExtGltf, qBin);
+  assert.equal(parsedExt.quantized, true);
+  assert.equal(parsedExt.punctualLights.length, 3, "Must realize all 3 punctual lights");
+  assert.equal(parsedExt.punctualLights[0].type, "directional");
+  assert.equal(parsedExt.punctualLights[1].type, "point");
+  assert.equal(parsedExt.punctualLights[2].type, "spot");
+  assert.equal(parsedExt.admission.instanceCount, 2, "Must realize 2 GPU instances");
+  assert.ok(parsedExt.nodes[0].meshInstancing && parsedExt.nodes[0].meshInstancing.instanceCount === 2);
+  assert.deepEqual(Array.from(parsedExt.nodes[0].meshInstancing.translations), [2, 0, 0, -2, 1, 3]);
+  assert.deepEqual(Array.from(parsedExt.nodes[0].meshInstancing.scales), [1.5, 1.5, 1.5, 0.5, 2.0, 0.5]);
+
+  // Verify quantized positions match float twin within 1e-3
+  const refPos = parsedFloat.meshes[0].primitives[0].positions;
+  const qPos = parsedExt.meshes[0].primitives[0].positions;
+  let maxDiffValid = 0;
+  for (let i = 0; i < refPos.length; i += 1) {
+    maxDiffValid = Math.max(maxDiffValid, Math.abs(refPos[i] - qPos[i]));
+  }
+  assert.ok(maxDiffValid < 1e-3, `Quantized position error too high: ${maxDiffValid}`);
+
+  // Verify extension-only WebP & AVIF image selection with NO base `source` field
+  const selWebp = selectTextureImageSource(validExtGltf, validExtGltf.textures[0], {
+    supportedImageFormats: { webp: true, avif: true },
+  });
+  assert.equal(selWebp.sourceIndex, 0);
+  assert.equal(selWebp.fallbackSourceIndex, -1);
+  assert.equal(selWebp.usedExtension, "EXT_texture_webp");
+  assert.equal(selWebp.mimeType, "image/webp");
+
+  const selAvif = selectTextureImageSource(validExtGltf, validExtGltf.textures[1], {
+    supportedImageFormats: { webp: true, avif: true },
+  });
+  assert.equal(selAvif.sourceIndex, 1);
+  assert.equal(selAvif.fallbackSourceIndex, -1);
+  assert.equal(selAvif.usedExtension, "EXT_texture_avif");
+  assert.equal(selAvif.mimeType, "image/avif");
+
+  // Negative 1: Normalization-drop mutant fails position verification against float twin!
+  const unnormGltf = makeExtGltf({ normalized: false });
+  const parsedUnnorm = admitAndParseGltf(unnormGltf, qBin);
+  const badPos = parsedUnnorm.meshes[0].primitives[0].positions;
+  let maxDiffMutant = 0;
+  for (let i = 0; i < refPos.length; i += 1) {
+    maxDiffMutant = Math.max(maxDiffMutant, Math.abs(refPos[i] - badPos[i]));
+  }
+  assert.ok(maxDiffMutant > 1000, `Normalization-drop mutant must diverge hugely from float twin, got ${maxDiffMutant}`);
+
+  // Negative 2: Unknown extensionsRequired refused leaving active scene hash unchanged, while optional twin loads!
+  let activeSceneHash = parsedExt.canonicalDigest;
+  const reqUnknownGltf = makeExtGltf({
+    extraRequired: ["VENDOR_unknown_hyper_codec"],
+    extraUsed: ["VENDOR_unknown_hyper_codec"],
+  });
+  let reqRefused = null;
+  try {
+    const res = admitAndParseGltf(reqUnknownGltf, qBin);
+    activeSceneHash = res.canonicalDigest;
+  } catch (err) {
+    reqRefused = err;
+  }
+  assert.ok(reqRefused instanceof GlbAdmissionError, "Unknown required extension must throw GlbAdmissionError");
+  assert.equal(activeSceneHash, parsedExt.canonicalDigest, "Active scene hash must remain unchanged on refusal");
+
+  const optUnknownGltf = makeExtGltf({
+    extraUsed: ["VENDOR_unknown_hyper_codec"],
+  });
+  const parsedOpt = admitAndParseGltf(optUnknownGltf, qBin);
+  assert.equal(parsedOpt.punctualLights.length, 3, "Optional unknown extension twin must load cleanly");
+}
+
+async function checkSWB6_080() {
+  const payloadA = new TextEncoder().encode("jenevelle-asset-payload-alpha-v6");
+  const digestA = sha256HexSync(payloadA);
+  const payloadB = new TextEncoder().encode("jenevelle-asset-payload-beta-v6");
+  const digestB = sha256HexSync(payloadB);
+
+  let fetchCalls = 0;
+  let uploadCalls = 0;
+  const backingCache = new Map();
+  const cache = {
+    get: async (k) => backingCache.get(k),
+    set: async (k, v) => backingCache.set(k, v),
+    delete: async (k) => backingCache.delete(k),
+  };
+
+  const loader = new TransactionalAssetLoader({
+    cache,
+    fetcher: async (url) => {
+      fetchCalls += 1;
+      if (url.includes("beta")) return payloadB;
+      return payloadA;
+    },
+  });
+
+  // Positive 1: Initial load -> monotonic progress, verified digest, atomic publication
+  const progress1 = [];
+  const res1 = await loader.load({
+    slot: "hero",
+    url: "/assets/alpha.glb",
+    expectedDigest: digestA,
+    decoder: async (bytes, ctx) => {
+      ctx.reportProgress(0.5);
+      return { tag: "alpha", len: bytes.byteLength };
+    },
+    uploader: async (decoded) => {
+      uploadCalls += 1;
+      return { ...decoded, uploaded: true };
+    },
+    onProgress: (ev) => progress1.push(ev.progress),
+  });
+  assert.equal(res1.ok, true);
+  assert.equal(res1.ticketId, 1);
+  assert.equal(res1.fromCache, false);
+  assert.equal(res1.networkRequests, 1);
+  assert.equal(res1.gpuUploads, 1);
+  assert.equal(fetchCalls, 1);
+  assert.equal(uploadCalls, 1);
+  assert.ok(progress1.length >= 3);
+  for (let i = 1; i < progress1.length; i += 1) {
+    assert.ok(progress1[i] > progress1[i - 1], "Progress must be strictly monotonic");
+  }
+  assert.equal(loader.getPublished("hero").ticketId, 1);
+
+  // Positive 2: Repeated load for same digest -> verified cache hit with ZERO network requests
+  const res2 = await loader.load({
+    slot: "hero",
+    url: "/assets/alpha.glb",
+    expectedDigest: digestA,
+    decoder: async (bytes) => ({ tag: "alpha-cached", len: bytes.byteLength }),
+    uploader: async (decoded) => {
+      uploadCalls += 1;
+      return decoded;
+    },
+  });
+  assert.equal(res2.ok, true);
+  assert.equal(res2.ticketId, 2);
+  assert.equal(res2.fromCache, true);
+  assert.equal(res2.networkRequests, 0);
+  assert.equal(fetchCalls, 1, "Cache hit must issue 0 network requests");
+  assert.equal(loader.getPublished("hero").ticketId, 2);
+
+  // Negative 1: Mid-decode AbortController cancellation -> 0 GPU uploads, published state preserved
+  const ac = new AbortController();
+  const uploadsBeforeAbort = uploadCalls;
+  const abortedRes = await loader.load({
+    slot: "hero",
+    bytes: payloadB,
+    expectedDigest: digestB,
+    signal: ac.signal,
+    decoder: async (bytes) => {
+      ac.abort("mid-decode-cancel");
+      return { tag: "should-not-upload", len: bytes.byteLength };
+    },
+    uploader: async (decoded) => {
+      uploadCalls += 1;
+      return decoded;
+    },
+  });
+  assert.equal(abortedRes.ok, false);
+  assert.equal(abortedRes.code, "ABORTED");
+  assert.equal(abortedRes.published, false);
+  assert.equal(abortedRes.gpuUploads, 0);
+  assert.equal(uploadCalls, uploadsBeforeAbort, "Mid-decode abort must execute 0 GPU uploads");
+  assert.equal(loader.getPublished("hero").ticketId, 2);
+
+  // Negative 2: Older ticket completing LAST discarded without overwriting newer active ticket!
+  let releaseOldDecode;
+  const oldDecodeGate = new Promise((resolve) => {
+    releaseOldDecode = resolve;
+  });
+  const uploadsBeforeRace = uploadCalls;
+
+  const oldHandle = loader.startLoad({
+    slot: "race",
+    bytes: payloadA,
+    expectedDigest: digestA,
+    decoder: async (bytes) => {
+      await oldDecodeGate;
+      return { tag: "stale-old", len: bytes.byteLength };
+    },
+    uploader: async (decoded) => {
+      uploadCalls += 1;
+      return decoded;
+    },
+  });
+
+  const newHandle = loader.startLoad({
+    slot: "race",
+    bytes: payloadB,
+    expectedDigest: digestB,
+    decoder: async (bytes) => ({ tag: "fresh-new", len: bytes.byteLength }),
+    uploader: async (decoded) => {
+      uploadCalls += 1;
+      return decoded;
+    },
+  });
+
+  const newRes = await newHandle.promise;
+  assert.equal(newRes.ok, true);
+  assert.equal(loader.getPublished("race").asset.tag, "fresh-new");
+  assert.equal(uploadCalls, uploadsBeforeRace + 1);
+
+  releaseOldDecode();
+  const oldRes = await oldHandle.promise;
+  assert.equal(oldRes.ok, false);
+  assert.equal(oldRes.code, "STALE_TICKET_DISCARDED");
+  assert.equal(oldRes.published, false);
+  assert.equal(oldRes.gpuUploads, 0);
+  assert.equal(uploadCalls, uploadsBeforeRace + 1, "Stale ticket must never invoke GPU uploader");
+  assert.equal(loader.getPublished("race").asset.tag, "fresh-new");
+
+  // Negative 3: Tampered cached entry fails SHA-256 digest verification and is refused without publication
+  const entry = backingCache.get(digestA);
+  assert.ok(entry && entry.bytes);
+  entry.bytes[0] ^= 0xff;
+  const tamperedRes = await loader.load({
+    slot: "hero",
+    cacheKey: digestA,
+    expectedDigest: digestA,
+    uploader: async (d) => {
+      uploadCalls += 1;
+      return d;
+    },
+  });
+  assert.equal(tamperedRes.ok, false);
+  assert.equal(tamperedRes.code, "CACHE_DIGEST_MISMATCH");
+  assert.equal(tamperedRes.published, false);
+  assert.equal(tamperedRes.gpuUploads, 0);
+  assert.equal(loader.getPublished("hero").ticketId, 2);
+}
+
+async function checkSWB6_081() {
+  const guard = new OfflineCspPolicyGuard({ offlineMode: true, policy: STRICT_OFFLINE_CSP });
+  assert.ok(STRICT_OFFLINE_CSP.includes("connect-src 'none'"));
+  assert.ok(STRICT_OFFLINE_CSP.includes("worker-src 'none'"));
+
+  // Positive: Decode GLB, KTX2, Draco, HDR, EXR, and transactional load purely from in-memory Uint8Arrays
+  const triBin = makeTriangleBin();
+  const glbBytes = packGlb(
+    {
+      asset: { version: "2.0" },
+      scenes: [{ nodes: [0] }],
+      nodes: [{ name: "root", mesh: 0 }],
+      meshes: [{ name: "m", primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2 }] }],
+      buffers: [{ byteLength: triBin.byteLength }],
+      bufferViews: [
+        { buffer: 0, byteOffset: 0, byteLength: 36 },
+        { buffer: 0, byteOffset: 36, byteLength: 36 },
+        { buffer: 0, byteOffset: 72, byteLength: 6 },
+      ],
+      accessors: [
+        { bufferView: 0, componentType: 5126, count: 3, type: "VEC3" },
+        { bufferView: 1, componentType: 5126, count: 3, type: "VEC3" },
+        { bufferView: 2, componentType: 5123, count: 3, type: "SCALAR" },
+      ],
+    },
+    triBin,
+  );
+  assert.equal(guard.assertBufferSource(glbBytes).ok, true);
+  const parsedGlb = admitAndParseGlb(glbBytes);
+  assert.ok(parsedGlb.canonicalDigest.length === 64);
+
+  const transcoderBytes = new TextEncoder().encode("offline-basis-wasm");
+  const ktxLoader = new Ktx2BasisLoader({
+    cspGuard: guard,
+    transcoderBytes,
+    pinnedTranscoderDigest: sha256HexSync(transcoderBytes),
+  });
+  const ktxRes = ktxLoader.load(buildKtx2Fixture(), { adapterFormats: { bc7: true } });
+  assert.equal(ktxRes.ok, true);
+
+  const exrDecoder = new OpenExrScanlineDecoder({ cspGuard: guard });
+  const exrRes = exrDecoder.decode(buildExrFixture());
+  assert.equal(exrRes.ok, true);
+
+  const hdrRes = decodeRadianceHdrBytes(
+    buildRadianceHdr({ width: 4, height: 2, orientation: "-Y +X", rle: false, pixelsRgb: () => [1, 1, 1] }),
+  );
+  assert.equal(hdrRes.ok, true);
+
+  const txLoader = new TransactionalAssetLoader({ cspGuard: guard, offlineMode: true });
+  const txRes = await txLoader.load({
+    slot: "offline-glb",
+    bytes: glbBytes,
+    expectedDigest: sha256HexSync(glbBytes),
+    decoder: async (b) => admitAndParseGlb(b),
+  });
+  assert.equal(txRes.ok, true);
+  assert.equal(txRes.networkRequests, 0);
+  assert.equal(guard.getViolations().length, 0, "Valid offline in-memory decode must record 0 CSP violations");
+
+  // Also verify real offline single-file HTML bundle output has zero CSP/network/blob-worker violations
+  if (fs.existsSync(BUNDLER_PATH)) {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "jenevelle-081-"));
+    try {
+      const htmlIn = path.join(tmpDir, "index.html");
+      const entryIn = path.join(tmpDir, "entry.mjs");
+      const assetsDir = path.join(tmpDir, "assets");
+      const outHtml = path.join(tmpDir, "offline.html");
+      fs.mkdirSync(assetsDir, { recursive: true });
+      fs.writeFileSync(path.join(assetsDir, "fixture.glb"), glbBytes);
+      fs.writeFileSync(
+        htmlIn,
+        '<!doctype html><html><head><meta charset="utf-8"></head><body><script type="module" src="./entry.mjs"></script></body></html>',
+      );
+      fs.writeFileSync(
+        entryIn,
+        'import { sha256HexSync } from "/runtime/math-entry.mjs";\nwindow.__OFFLINE_HASH__ = sha256HexSync(new Uint8Array([1, 2, 3]));\n',
+      );
+      execFileSync(
+        process.execPath,
+        [
+          BUNDLER_PATH,
+          "--html", htmlIn,
+          "--entry", entryIn,
+          "--map", `/runtime/=${RUNTIME_DIR}`,
+          "--assets", assetsDir,
+          "--out", outHtml,
+          "--json",
+        ],
+        { encoding: "utf8" },
+      );
+      const bundled = fs.readFileSync(outHtml, "utf8");
+      const scanClean = guard.scanSourceForViolations(bundled);
+      assert.equal(scanClean.ok, true, `Clean offline bundle had CSP findings: ${JSON.stringify(scanClean.findings)}`);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+
+  // Negative 1: Planted blob: worker refused across guard, wrapped Worker, KTX2 loader, and source scanner
+  const blobCheck = guard.checkWorker("blob:null/1234-worker");
+  assert.equal(blobCheck.ok, false);
+  assert.equal(blobCheck.code, "BLOB_WORKER_REFUSED");
+
+  let fakeWorkerConstructed = false;
+  const GuardedWorker = guard.wrapWorkerConstructor(class {
+    constructor() {
+      fakeWorkerConstructed = true;
+    }
+  });
+  assert.throws(() => new GuardedWorker("blob:null/planted"), (err) => err.code === "BLOB_WORKER_REFUSED");
+  assert.equal(fakeWorkerConstructed, false);
+
+  const ktxBlobRefusal = ktxLoader.load(buildKtx2Fixture(), {
+    adapterFormats: { bc7: true },
+    workerUrl: "blob:null/basis-worker",
+  });
+  assert.equal(ktxBlobRefusal.ok, false);
+  assert.equal(ktxBlobRefusal.code, "BLOB_WORKER_REFUSED");
+  assert.equal(ktxBlobRefusal.gpuUploads, 0);
+
+  const scanBlob = guard.scanSourceForViolations('const w = new Worker("blob:null/injected");');
+  assert.equal(scanBlob.ok, false);
+  assert.ok(scanBlob.findings.some((f) => f.code === "BLOB_WORKER_PLANTED"));
+
+  // Negative 2: Planted external fetch refused across guard, wrapped fetch, TransactionalAssetLoader, and source scanner
+  let rawFetchCalled = false;
+  const guardedFetch = guard.wrapFetch(async () => {
+    rawFetchCalled = true;
+    return new Uint8Array([1]);
+  });
+  await assert.rejects(
+    () => guardedFetch("https://cdn.example.invalid/model.glb"),
+    (err) => err.code === "OFFLINE_NETWORK_FETCH_REFUSED",
+  );
+  assert.equal(rawFetchCalled, false);
+
+  const txNetRefusal = await txLoader.load({
+    slot: "net-blocked",
+    url: "https://cdn.example.invalid/model.glb",
+  });
+  assert.equal(txNetRefusal.ok, false);
+  assert.equal(txNetRefusal.code, "OFFLINE_NETWORK_FETCH_REFUSED");
+  assert.equal(txNetRefusal.networkRequests, 0);
+  assert.equal(txNetRefusal.gpuUploads, 0);
+
+  const scanFetch = guard.scanSourceForViolations('fetch("https://cdn.example.invalid/leak.glb");');
+  assert.equal(scanFetch.ok, false);
+  assert.ok(scanFetch.findings.some((f) => f.code === "EXTERNAL_FETCH_PLANTED"));
+
+  assert.ok(guard.getViolations().length >= 5, "All CSP violations must be recorded");
+}
+
+const HANDLERS = {
+  "SWB6-073": checkSWB6_073,
+  "SWB6-074": checkSWB6_074,
+  "SWB6-075": checkSWB6_075,
+  "SWB6-076": checkSWB6_076,
+  "SWB6-077": checkSWB6_077,
+  "SWB6-078": checkSWB6_078,
+  "SWB6-079": checkSWB6_079,
+  "SWB6-080": checkSWB6_080,
+  "SWB6-081": checkSWB6_081,
+};
+
+const req = process.argv[2];
+if (!req || !HANDLERS[req]) {
+  console.error(`verdict=failed requirement=${req || "unknown"} capability=${CAPABILITY} tier=L0 reason=unsupported_requirement`);
+  process.exit(1);
+}
+
+try {
+  await HANDLERS[req]();
+  const tree = getGitTree();
+  console.log(
+    `verdict=passed requirement=${req} capability=${CAPABILITY} tier=L0 positive=passed negative_control=passed tree=${tree}`,
+  );
+  process.exit(0);
+} catch (err) {
+  console.error(
+    `verdict=failed requirement=${req} capability=${CAPABILITY} tier=L0 reason=${err && err.message ? err.message : String(err)}`,
+  );
+  process.exit(1);
+}

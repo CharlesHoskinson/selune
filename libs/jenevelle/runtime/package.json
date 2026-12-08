@@ -1,0 +1,86 @@
+{
+  "name": "@jenevelle/runtime",
+  "version": "6.0.0",
+  "description": "Jenevelle v6 browser 3D runtime (WebGL2/WebGPU PBR, scene graph, geometry, animation, spatial audio, shader node IR, asset pipeline, devtools, and MoonBit verification bridge).",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./index.mjs",
+  "types": "./index.d.ts",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    },
+    "./controllers": {
+      "types": "./index.d.ts",
+      "import": "./controllers.mjs"
+    },
+    "./math": {
+      "types": "./index.d.ts",
+      "import": "./math-entry.mjs"
+    },
+    "./eager": {
+      "types": "./index.d.ts",
+      "import": "./eager-loader.mjs"
+    },
+    "./scene": {
+      "types": "./index.d.ts",
+      "import": "./scene-graph.mjs"
+    },
+    "./geometry": {
+      "types": "./index.d.ts",
+      "import": "./geometry.mjs"
+    },
+    "./animation": {
+      "types": "./index.d.ts",
+      "import": "./animation-audio.mjs"
+    },
+    "./webgpu": {
+      "types": "./index.d.ts",
+      "import": "./webgpu-backend.mjs"
+    },
+    "./shaders": {
+      "types": "./index.d.ts",
+      "import": "./shader-node-ir.mjs"
+    },
+    "./assets": {
+      "types": "./index.d.ts",
+      "import": "./asset-pipeline.mjs"
+    },
+    "./devtools": {
+      "types": "./index.d.ts",
+      "import": "./devtools-helpers.mjs"
+    },
+    "./bridge": {
+      "types": "./index.d.ts",
+      "import": "./moonbit-bridge.mjs"
+    }
+  },
+  "files": [
+    "index.mjs",
+    "index.d.ts",
+    "controllers.mjs",
+    "math-entry.mjs",
+    "eager-loader.mjs",
+    "camera-controller.mjs",
+    "math.mjs",
+    "jenevelle-runtime.mjs",
+    "gltf-pbr.mjs",
+    "ibl-pmrem.mjs",
+    "postfx-bloom-agx.mjs",
+    "flow-system.mjs",
+    "moonbit-bridge.mjs",
+    "scene-graph.mjs",
+    "geometry.mjs",
+    "animation-audio.mjs",
+    "webgpu-backend.mjs",
+    "shader-node-ir.mjs",
+    "asset-pipeline.mjs",
+    "devtools-helpers.mjs",
+    "generated/v6_bridge.mjs"
+  ]
+}

@@ -78,6 +78,48 @@ pub const LIGHT_RECORD_BYTES : Int = 80
 pub const LIGHT_RECORD_VEC4_COUNT : Int = 5
 
 ///|
+pub const LIGHT_HEADER_BYTES : Int = 32
+
+///|
+pub const LIGHT_HEADER_VEC4_COUNT : Int = 2
+
+///|
+pub const LIGHT_HEADER_OFF_META : Int = 0
+
+///|
+pub const LIGHT_HEADER_OFF_AMBIENT : Int = 16
+
+///|
+pub const LIGHT_MAX_COUNT : Int = 64
+
+///|
+pub const LIGHT_FIRST_RECORD_OFFSET : Int = 32
+
+///|
+pub const LIGHT_FINAL_RECORD_OFFSET : Int = 5072
+
+///|
+pub const LIGHT_BUFFER_TOTAL_BYTES : Int = 5152
+
+///|
+pub const LIGHT_BUFFER_WGSL_GROUP : Int = 0
+
+///|
+pub const LIGHT_BUFFER_WGSL_BINDING : Int = 1
+
+///|
+pub const LIGHT_BUFFER_GLSL_BINDING_POINT : Int = 2
+
+///|
+pub const V6_MAX_JOINTS : Int = 256
+
+///|
+pub const V6_JOINT_PALETTE_BYTES : Int = 16384
+
+///|
+pub const V6_MAX_MORPH_TARGETS : Int = 32
+
+///|
 pub const LOGICAL_GROUP_COUNT : Int = 4
 
 // Material UBO canonical byte offsets (all 16 B aligned vec4/uvec4 rows)
@@ -306,6 +348,9 @@ pub const LIGHT_TYPE_AMBIENT : UInt = 3U
 ///|
 pub const LIGHT_TYPE_HEMISPHERE : UInt = 4U
 
+///|
+pub const LIGHT_TYPE_RECT_AREA : UInt = 5U
+
 // Light record flags (light record offset 76 u32)
 
 ///|
@@ -313,6 +358,9 @@ pub const LIGHT_FLAG_CASTS_SHADOW : UInt = 0x0001U
 
 ///|
 pub const LIGHT_FLAG_INFINITE_RANGE : UInt = 0x0002U
+
+///|
+pub const LIGHT_FLAG_CSM_ENABLED : UInt = 0x0004U
 
 ///|
 #derive(Eq, Debug)
@@ -324,6 +372,7 @@ pub(all) enum AbiError {
   InvalidByteLength(expected~ : Int, actual~ : Int)
   NonZeroReservedPadding(byte_offset~ : Int, value~ : UInt)
   UvTableOverflow(count~ : Int, max~ : Int)
+  LightCountOverflow(count~ : Int, max~ : Int)
   MaterialUvFlipForbidden(entry_index~ : Int)
   InvalidUnitReference(entry_index~ : Int, field~ : String, unit~ : UInt)
   InvalidLightType(light_type~ : UInt)
@@ -481,8 +530,16 @@ pub(all) struct ReflectedAbiLayout {
   uv_table_wgsl_group : Int
   uv_table_wgsl_binding : Int
   uv_table_glsl_point : Int
+  light_header_bytes : Int
   light_record_bytes : Int
   light_record_stride : Int
+  light_max_count : Int
+  light_first_record_offset : Int
+  light_final_record_offset : Int
+  light_buffer_total_bytes : Int
+  light_buffer_wgsl_group : Int
+  light_buffer_wgsl_binding : Int
+  light_buffer_glsl_point : Int
   absent_slot_sentinel : UInt
   material_field_offsets : Array[ReflectedFieldOffset]
   dynamic_offset_example : Int
@@ -1259,8 +1316,10 @@ pub fn validate_uv_table_bytes(
 
 ///|
 /// Packs an 80 B canonical light record (5 aligned `vec4` rows).
+/// Admits the six canonical light types (`0..=5`: directional, point, spot,
+/// ambient, hemisphere, rectangular area) and refuses any unknown tag (`SWB6-047`).
 pub fn pack_light_record(light : LightRecord) -> Result[Bytes, AbiError] {
-  if light.light_type > LIGHT_TYPE_HEMISPHERE {
+  if light.light_type > LIGHT_TYPE_RECT_AREA {
     return Err(InvalidLightType(light_type=light.light_type))
   }
   let buf : FixedArray[Byte] = FixedArray::make(LIGHT_RECORD_BYTES, b'\x00')
@@ -1315,7 +1374,7 @@ pub fn validate_light_record_bytes(
     }
   }
   let light_type = get_u32_le(bytes, 64)
-  if light_type > LIGHT_TYPE_HEMISPHERE {
+  if light_type > LIGHT_TYPE_RECT_AREA {
     return Err(InvalidLightType(light_type~))
   }
   let pos_x = match get_f32_checked(bytes, 0, "pos_x") {
@@ -1414,8 +1473,8 @@ pub fn canonical_logical_groups() -> Array[LogicalGroupBinding] {
     {
       group_index: 2,
       name: "object_skin_instance",
-      wgsl_placement: "group(2): object transform, current skin palette and instance payload",
-      glsl_mapping: "Object UBO point 6 and bounded joint palette UBO point 7",
+      wgsl_placement: "group(2): object transform, 256-joint read-only storage palette, 32-target morph delta storage, and instance payload",
+      glsl_mapping: "Object UBO point 6, vertex RGBA32F 256-joint palette & 32-target morph textures (budgeted under SWB6-021), and per-instance attributes",
       glsl_ubo_points: [6, 7],
       fixed_fragment_units: [],
     },
@@ -1476,8 +1535,16 @@ pub fn canonical_reflected_abi_layout(
     uv_table_wgsl_group: UV_TABLE_WGSL_GROUP,
     uv_table_wgsl_binding: UV_TABLE_WGSL_BINDING,
     uv_table_glsl_point: UV_TABLE_GLSL_BINDING_POINT,
+    light_header_bytes: LIGHT_HEADER_BYTES,
     light_record_bytes: LIGHT_RECORD_BYTES,
     light_record_stride: LIGHT_RECORD_BYTES,
+    light_max_count: LIGHT_MAX_COUNT,
+    light_first_record_offset: LIGHT_FIRST_RECORD_OFFSET,
+    light_final_record_offset: LIGHT_FINAL_RECORD_OFFSET,
+    light_buffer_total_bytes: LIGHT_BUFFER_TOTAL_BYTES,
+    light_buffer_wgsl_group: LIGHT_BUFFER_WGSL_GROUP,
+    light_buffer_wgsl_binding: LIGHT_BUFFER_WGSL_BINDING,
+    light_buffer_glsl_point: LIGHT_BUFFER_GLSL_BINDING_POINT,
     absent_slot_sentinel: ABSENT_SLOT_SENTINEL,
     material_field_offsets: canonical_material_field_offsets(),
     dynamic_offset_example: observed_min_ubo_alignment,
@@ -1639,6 +1706,15 @@ pub fn validate_reflected_abi(
       ),
     )
   }
+  if reflected.light_header_bytes != LIGHT_HEADER_BYTES {
+    return Err(
+      ReflectedSizeMismatch(
+        record="light_header",
+        expected=LIGHT_HEADER_BYTES,
+        actual=reflected.light_header_bytes,
+      ),
+    )
+  }
   if reflected.light_record_bytes != LIGHT_RECORD_BYTES {
     return Err(
       ReflectedSizeMismatch(
@@ -1654,6 +1730,97 @@ pub fn validate_reflected_abi(
         record="light_record",
         expected=LIGHT_RECORD_BYTES,
         actual=reflected.light_record_stride,
+      ),
+    )
+  }
+  if reflected.light_max_count != LIGHT_MAX_COUNT {
+    return Err(
+      ReflectedSizeMismatch(
+        record="light_max_count",
+        expected=LIGHT_MAX_COUNT,
+        actual=reflected.light_max_count,
+      ),
+    )
+  }
+  if reflected.light_first_record_offset != LIGHT_FIRST_RECORD_OFFSET {
+    return Err(
+      ReflectedOffsetMismatch(
+        field="lights[0]",
+        expected=LIGHT_FIRST_RECORD_OFFSET,
+        actual=reflected.light_first_record_offset,
+      ),
+    )
+  }
+  if reflected.light_final_record_offset != LIGHT_FINAL_RECORD_OFFSET {
+    return Err(
+      ReflectedOffsetMismatch(
+        field="lights[63]",
+        expected=LIGHT_FINAL_RECORD_OFFSET,
+        actual=reflected.light_final_record_offset,
+      ),
+    )
+  }
+  if reflected.light_buffer_total_bytes != LIGHT_BUFFER_TOTAL_BYTES {
+    return Err(
+      ReflectedSizeMismatch(
+        record="light_buffer",
+        expected=LIGHT_BUFFER_TOTAL_BYTES,
+        actual=reflected.light_buffer_total_bytes,
+      ),
+    )
+  }
+  let (light_first_ok, light_first_off) = @v5_proofs.checked_record_offset(
+    reflected.light_header_bytes,
+    0,
+    reflected.light_record_stride,
+    reflected.light_record_bytes,
+    reflected.light_buffer_total_bytes,
+  )
+  if !light_first_ok || light_first_off != LIGHT_FIRST_RECORD_OFFSET {
+    return Err(
+      ReflectedOffsetMismatch(
+        field="lights[0]",
+        expected=LIGHT_FIRST_RECORD_OFFSET,
+        actual=light_first_off,
+      ),
+    )
+  }
+  let (light_final_ok, light_final_off) = @v5_proofs.checked_record_offset(
+    reflected.light_header_bytes,
+    reflected.light_max_count - 1,
+    reflected.light_record_stride,
+    reflected.light_record_bytes,
+    reflected.light_buffer_total_bytes,
+  )
+  if !light_final_ok || light_final_off != LIGHT_FINAL_RECORD_OFFSET {
+    return Err(
+      ReflectedOffsetMismatch(
+        field="lights[63]",
+        expected=LIGHT_FINAL_RECORD_OFFSET,
+        actual=light_final_off,
+      ),
+    )
+  }
+  if reflected.light_buffer_wgsl_group != LIGHT_BUFFER_WGSL_GROUP ||
+    reflected.light_buffer_wgsl_binding != LIGHT_BUFFER_WGSL_BINDING {
+    return Err(
+      ReflectedBindingMismatch(
+        resource="light_buffer_wgsl",
+        expected="group(0) binding(1)",
+        actual="group(" +
+          reflected.light_buffer_wgsl_group.to_string() +
+          ") binding(" +
+          reflected.light_buffer_wgsl_binding.to_string() +
+          ")",
+      ),
+    )
+  }
+  if reflected.light_buffer_glsl_point != LIGHT_BUFFER_GLSL_BINDING_POINT {
+    return Err(
+      ReflectedBindingMismatch(
+        resource="light_buffer_glsl",
+        expected="binding=2",
+        actual="binding=" + reflected.light_buffer_glsl_point.to_string(),
       ),
     )
   }
@@ -1982,5 +2149,215 @@ pub fn material_binding_cache_key_digest(key : MaterialBindingCacheKey) -> Strin
   sb.write_string(key.backend)
   sb.write_string("|gen=")
   sb.write_string(key.device_generation.to_string())
+  sha256_string_hex(sb.to_string())
+}
+
+///|
+/// Canonical 32-byte light uniform buffer header matching `v5_lighting` (`SWB6-034`, `SWB6-046`):
+/// - Row 0 (offset  0): `uvec4 / vec4<u32>` `(active_count, overflow_count, shadow_layer_count, flags)`
+/// - Row 1 (offset 16): `vec4 / vec4<f32>` `(ambient_r, ambient_g, ambient_b, reserved 0.0)`
+#derive(Eq, Debug)
+pub(all) struct LightBufferHeader {
+  active_count : UInt
+  overflow_count : UInt
+  shadow_layer_count : UInt
+  flags : UInt
+  ambient_r : Double
+  ambient_g : Double
+  ambient_b : Double
+}
+
+///|
+/// Packs the full canonical 5,152-byte `LightBuffer` (`32 B` header + `64 * 80 B` records)
+/// matching `v5_lighting` byte-for-byte for both WGSL and GLSL ES 3.00 (`SWB6-034`, `SWB6-046`).
+/// Every record span is bounds-checked via `@v5_proofs.checked_record_offset`.
+pub fn pack_light_buffer_5152(
+  header : LightBufferHeader,
+  lights : Array[LightRecord],
+) -> Result[Bytes, AbiError] {
+  let count = lights.length()
+  if count > LIGHT_MAX_COUNT {
+    return Err(LightCountOverflow(count~, max=LIGHT_MAX_COUNT))
+  }
+  if header.active_count > LIGHT_MAX_COUNT.reinterpret_as_uint() {
+    return Err(
+      LightCountOverflow(
+        count=header.active_count.reinterpret_as_int(),
+        max=LIGHT_MAX_COUNT,
+      ),
+    )
+  }
+  if header.active_count != count.reinterpret_as_uint() {
+    return Err(
+      OffsetOutOfBounds(
+        reason="header.active_count must equal lights.length()",
+      ),
+    )
+  }
+  let buf : FixedArray[Byte] = FixedArray::make(
+    LIGHT_BUFFER_TOTAL_BYTES,
+    b'\x00',
+  )
+  // Row 0 (offset 0): header_meta
+  put_u32_le(buf, 0, header.active_count)
+  put_u32_le(buf, 4, header.overflow_count)
+  put_u32_le(buf, 8, header.shadow_layer_count)
+  put_u32_le(buf, 12, header.flags)
+  // Row 1 (offset 16): header_ambient (w reserved 0.0)
+  match put_f32_checked(buf, 16, "ambient_r", header.ambient_r) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  match put_f32_checked(buf, 20, "ambient_g", header.ambient_g) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  match put_f32_checked(buf, 24, "ambient_b", header.ambient_b) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  put_u32_le(buf, 28, 0U)
+  // 64 records starting at offset 32; final slot 63 starts at offset 5072
+  for i = 0; i < count; i = i + 1 {
+    let (ok, off) = @v5_proofs.checked_record_offset(
+      LIGHT_HEADER_BYTES,
+      i,
+      LIGHT_RECORD_BYTES,
+      LIGHT_RECORD_BYTES,
+      LIGHT_BUFFER_TOTAL_BYTES,
+    )
+    if !ok {
+      return Err(OffsetOutOfBounds(reason="light record exceeds 5152 B buffer"))
+    }
+    let rec = match pack_light_record(lights[i]) {
+      Ok(b) => b
+      Err(e) => return Err(e)
+    }
+    copy_bytes_into(buf, off, rec)
+  }
+  Ok(Bytes::makei(LIGHT_BUFFER_TOTAL_BYTES, fn(i) { buf[i] }))
+}
+
+///|
+/// Validates and unpacks a canonical 5,152-byte `LightBuffer` (`32 B` header + `64 * 80 B`),
+/// checking reserved padding, light-type tags (`0..=5`), and record byte offsets `32..5072`.
+pub fn validate_light_buffer_5152(
+  bytes : Bytes,
+) -> Result[(LightBufferHeader, Array[LightRecord]), AbiError] {
+  if bytes.length() != LIGHT_BUFFER_TOTAL_BYTES {
+    return Err(
+      InvalidByteLength(
+        expected=LIGHT_BUFFER_TOTAL_BYTES,
+        actual=bytes.length(),
+      ),
+    )
+  }
+  let pad28 = get_u32_le(bytes, 28)
+  if pad28 != 0U {
+    return Err(NonZeroReservedPadding(byte_offset=28, value=pad28))
+  }
+  let active_count = get_u32_le(bytes, 0)
+  if active_count > LIGHT_MAX_COUNT.reinterpret_as_uint() {
+    return Err(
+      LightCountOverflow(
+        count=active_count.reinterpret_as_int(),
+        max=LIGHT_MAX_COUNT,
+      ),
+    )
+  }
+  let ambient_r = match get_f32_checked(bytes, 16, "ambient_r") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let ambient_g = match get_f32_checked(bytes, 20, "ambient_g") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let ambient_b = match get_f32_checked(bytes, 24, "ambient_b") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let header : LightBufferHeader = {
+    active_count,
+    overflow_count: get_u32_le(bytes, 4),
+    shadow_layer_count: get_u32_le(bytes, 8),
+    flags: get_u32_le(bytes, 12),
+    ambient_r,
+    ambient_g,
+    ambient_b,
+  }
+  let count_i = active_count.reinterpret_as_int()
+  let out : Array[LightRecord] = []
+  for i = 0; i < count_i; i = i + 1 {
+    let off = LIGHT_HEADER_BYTES + i * LIGHT_RECORD_BYTES
+    let slice = Bytes::makei(LIGHT_RECORD_BYTES, fn(k) { bytes[off + k] })
+    match validate_light_record_bytes(slice) {
+      Ok(rec) => out.push(rec)
+      Err(e) => return Err(e)
+    }
+  }
+  Ok((header, out))
+}
+
+///|
+/// Reads back sentinel `stable_id` fields from the first (`offset 32 + 68 = 100`)
+/// and final (`offset 5072 + 68 = 5140`) light slots of a 5,152-byte `LightBuffer`
+/// to verify bit-exact cross-backend uniform ABI layout parity (`SWB6-034`).
+pub fn verify_light_buffer_sentinels(
+  bytes : Bytes,
+  expected_first_stable_id : UInt,
+  expected_final_stable_id : UInt,
+) -> Result[Unit, AbiError] {
+  if bytes.length() != LIGHT_BUFFER_TOTAL_BYTES {
+    return Err(
+      InvalidByteLength(
+        expected=LIGHT_BUFFER_TOTAL_BYTES,
+        actual=bytes.length(),
+      ),
+    )
+  }
+  let first_id = get_u32_le(bytes, LIGHT_FIRST_RECORD_OFFSET + 68)
+  if first_id != expected_first_stable_id {
+    return Err(
+      SentinelMismatch(expected=expected_first_stable_id, actual=first_id),
+    )
+  }
+  let final_id = get_u32_le(bytes, LIGHT_FINAL_RECORD_OFFSET + 68)
+  if final_id != expected_final_stable_id {
+    return Err(
+      SentinelMismatch(expected=expected_final_stable_id, actual=final_id),
+    )
+  }
+  Ok(())
+}
+
+///|
+/// Computes a canonical SHA-256 digest of a `ReflectedAbiLayout` so WebGL2 and
+/// WebGPU uniform block layouts can verify bit-exact schema agreement (`SWB6-034`).
+pub fn reflected_abi_layout_digest(layout : ReflectedAbiLayout) -> String {
+  let sb = StringBuilder()
+  sb.write_string("jenevelle-abi-reflection/2")
+  sb.write_string("|mat_bytes=" + layout.material_ubo_bytes.to_string())
+  sb.write_string("|mat_wgsl=" + layout.material_ubo_wgsl_group.to_string() + ":" + layout.material_ubo_wgsl_binding.to_string())
+  sb.write_string("|mat_glsl=" + layout.material_ubo_glsl_point.to_string())
+  sb.write_string("|uv_bytes=" + layout.uv_entry_bytes.to_string())
+  sb.write_string("|uv_stride=" + layout.uv_entry_stride.to_string())
+  sb.write_string("|uv_max=" + layout.uv_table_max_entries.to_string())
+  sb.write_string("|uv_wgsl=" + layout.uv_table_wgsl_group.to_string() + ":" + layout.uv_table_wgsl_binding.to_string())
+  sb.write_string("|uv_glsl=" + layout.uv_table_glsl_point.to_string())
+  sb.write_string("|light_hdr=" + layout.light_header_bytes.to_string())
+  sb.write_string("|light_rec=" + layout.light_record_bytes.to_string())
+  sb.write_string("|light_stride=" + layout.light_record_stride.to_string())
+  sb.write_string("|light_max=" + layout.light_max_count.to_string())
+  sb.write_string("|light_first=" + layout.light_first_record_offset.to_string())
+  sb.write_string("|light_final=" + layout.light_final_record_offset.to_string())
+  sb.write_string("|light_total=" + layout.light_buffer_total_bytes.to_string())
+  sb.write_string("|light_wgsl=" + layout.light_buffer_wgsl_group.to_string() + ":" + layout.light_buffer_wgsl_binding.to_string())
+  sb.write_string("|light_glsl=" + layout.light_buffer_glsl_point.to_string())
+  sb.write_string("|sentinel=" + layout.absent_slot_sentinel.to_string())
+  for i = 0; i < layout.material_field_offsets.length(); i = i + 1 {
+    let f = layout.material_field_offsets[i]
+    sb.write_string("|" + f.name + "=" + f.byte_offset.to_string())
+  }
   sha256_string_hex(sb.to_string())
 }

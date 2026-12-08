@@ -1275,7 +1275,9 @@ async function startStrictCspServer(fixtureGlb, verifGlb) {
 
 async function runBundlerFileDemoSmokeTest(browser, fixtureGlb) {
   if (!fs.existsSync(BUNDLER_PATH)) {
-    return { skipped: true, reason: "bundle_file_demo.mjs not found" };
+    throw new Error(
+      `Offline file:// delivery gate failed (SWB6-090): required bundler missing at ${BUNDLER_PATH}`,
+    );
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "jenevelle-rt-bundle-"));
   try {
@@ -1293,6 +1295,10 @@ async function runBundlerFileDemoSmokeTest(browser, fixtureGlb) {
       entryIn,
       `import { JenevelleRuntime, JenevelleOrbitController, sha256Hex } from "/runtime/index.mjs";
 window.__FILE_DEMO_RESULT__ = (async () => {
+  const cspViolations = [];
+  window.addEventListener("securitypolicyviolation", (ev) => {
+    cspViolations.push(\`\${ev.violatedDirective}:\${ev.blockedURI}\`);
+  });
   const assets = JSON.parse(document.getElementById("embedded-assets").textContent);
   const binStr = atob(assets["fixture.glb"]);
   const bytes = new Uint8Array(binStr.length);
@@ -1309,6 +1315,38 @@ window.__FILE_DEMO_RESULT__ = (async () => {
   rt.gl.bindFramebuffer(rt.gl.FRAMEBUFFER, null);
   rt.gl.readPixels(0, 0, 320, 180, rt.gl.RGBA, rt.gl.UNSIGNED_BYTE, px);
   const hash = await sha256Hex(px);
+  const pixelCount = 320 * 180;
+  let sumLuma = 0;
+  let sumSqLuma = 0;
+  let minLuma = 255;
+  let maxLuma = 0;
+  let nonZeroAlphaPixels = 0;
+  let isSolidColor = true;
+  const r0 = px[0], g0 = px[1], b0 = px[2], a0 = px[3];
+  const uniqueRgb = new Set();
+  for (let i = 0; i < pixelCount; i += 1) {
+    const o = i * 4;
+    const r = px[o];
+    const g = px[o + 1];
+    const b = px[o + 2];
+    const a = px[o + 3];
+    if (a > 0) nonZeroAlphaPixels += 1;
+    if (isSolidColor && (r !== r0 || g !== g0 || b !== b0 || a !== a0)) {
+      isSolidColor = false;
+    }
+    if (uniqueRgb.size < 4096) {
+      uniqueRgb.add((r << 16) | (g << 8) | b);
+    }
+    const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    sumLuma += luma;
+    sumSqLuma += luma * luma;
+    if (luma < minLuma) minLuma = luma;
+    if (luma > maxLuma) maxLuma = luma;
+  }
+  const meanLuma = sumLuma / pixelCount;
+  const lumaVariance = Math.max(0, sumSqLuma / pixelCount - meanLuma * meanLuma);
+  const lumaStdDev = Math.sqrt(lumaVariance);
+  const lumaRange = maxLuma - minLuma;
   const diag = rt.getDiagnostics();
   rt.dispose();
   return {
@@ -1318,6 +1356,14 @@ window.__FILE_DEMO_RESULT__ = (async () => {
     msaaSamples: diag.msaaSamples,
     iblCubemapSize: diag.iblCubemapSize,
     iblMaxMip: diag.iblMaxMip,
+    cspViolations,
+    isSolidColor,
+    nonZeroAlphaPixels,
+    meanLuma,
+    lumaVariance,
+    lumaStdDev,
+    lumaRange,
+    uniqueRgbCount: uniqueRgb.size,
   };
 })();
 `,
@@ -1343,14 +1389,41 @@ window.__FILE_DEMO_RESULT__ = (async () => {
     page.on("console", (m) => {
       if (m.type() === "error") errs.push(`console:${m.text()}`);
     });
+    page.on("request", (req) => {
+      const u = req.url();
+      if (!u.startsWith("file://")) {
+        errs.push(`offline-network-request:${u}`);
+      }
+    });
     await page.goto(pathToFileURL(outHtml).href, { waitUntil: "load" });
     const res = await page.evaluate(() => window.__FILE_DEMO_RESULT__);
     await page.close();
     assert(errs.length === 0, `file:// demo errors: ${errs.join("; ")}`);
+    assert(
+      Array.isArray(res.cspViolations) && res.cspViolations.length === 0,
+      `file:// CSP violations: ${(res.cspViolations || []).join("; ")}`,
+    );
     assert(res.glErrors.length === 0, `file:// GL errors: ${res.glErrors.join(",")}`);
     assert(res.textures === 2, `file:// expected 2 decoded textures, got ${res.textures}`);
     assert(res.iblCubemapSize === 256 && res.iblMaxMip === 7, "file:// expected 256px / 8-mip PMREM");
     assert(res.hash && res.hash.length === 64, "file:// invalid SHA-256 pixel hash");
+    assert(!res.isSolidColor, "file:// rendered solid-color/blank frame (SWB6-090)");
+    assert(
+      res.nonZeroAlphaPixels === 320 * 180,
+      `file:// expected opaque calibrated frame (57600 pixels), got ${res.nonZeroAlphaPixels}`,
+    );
+    assert(
+      Number.isFinite(res.lumaStdDev) && res.lumaStdDev >= 2.0,
+      `file:// calibrated frame failed non-blank luma variance check (lumaStdDev=${res.lumaStdDev})`,
+    );
+    assert(
+      Number.isFinite(res.lumaRange) && res.lumaRange >= 12.0,
+      `file:// calibrated frame failed dynamic range check (lumaRange=${res.lumaRange})`,
+    );
+    assert(
+      Number.isInteger(res.uniqueRgbCount) && res.uniqueRgbCount >= 16,
+      `file:// calibrated frame failed color diversity check (uniqueRgbCount=${res.uniqueRgbCount})`,
+    );
     return { skipped: false, ...res };
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -8,6 +8,8 @@ options(
     "types.mbt": [ "native", "js", "wasm-gc" ],
     "profile.mbt": [ "native", "js", "wasm-gc" ],
     "runtime.mbt": [ "native", "js", "wasm-gc" ],
+    "v6_lighting_exec.mbt": [ "native", "js", "wasm-gc" ],
     "v5_lighting_wbtest.mbt": [ "native", "js", "wasm-gc" ],
+    "v6_lighting_exec_wbtest.mbt": [ "native", "js", "wasm-gc" ],
   },
 )

@@ -1297,3 +1297,647 @@ test "canonical_descriptor is deterministic across targets" {
   assert_true(desc.contains("\"tone_map\":\"AgX\""))
   assert_true(desc.contains("\"srgb_encode_count\":1"))
 }
+
+///|
+test "SWB6-037: pure MoonBit SHA-256 matches FIPS 180-4 vectors and shader digests are deterministic" {
+  assert_eq(
+    sha256_utf8_hex(""),
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  )
+  assert_eq(
+    sha256_utf8_hex("abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  )
+  assert_eq(
+    sha256_utf8_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+  )
+  assert_true(is_valid_sha256_hex(sha256_utf8_hex("jenevelle")))
+  assert_false(is_valid_sha256_hex("not-a-digest"))
+
+  let probe = default_webgpu_hdr_probe(presentation_format=Bgra8UnormSrgb)
+  let plan = match
+    compile_post_plan(probe, PostPlanRequest::default_hdr_silhouette()) {
+    Ok(p) => p
+    Err(e) => abort("plan failed: " + e.code())
+  }
+  let sh1 = match emit_post_shaders(plan) {
+    Ok(s) => s
+    Err(e) => abort("emit_post_shaders failed: " + e.code())
+  }
+  let sh2 = match emit_post_shaders(plan) {
+    Ok(s) => s
+    Err(e) => abort("emit_post_shaders 2 failed: " + e.code())
+  }
+  let d1 = sh1.digests()
+  let d2 = sh2.digests()
+  assert_eq(d1, d2)
+  assert_true(is_valid_sha256_hex(d1.wgsl_ssao_sha256))
+  assert_true(is_valid_sha256_hex(d1.glsl_ssao_sha256))
+  assert_true(is_valid_sha256_hex(d1.combined_sha256))
+  assert_true(verify_shader_digest(sh1.wgsl_ssao, d1.wgsl_ssao_sha256))
+  assert_false(
+    verify_shader_digest(sh1.wgsl_ssao + " ", d1.wgsl_ssao_sha256),
+  )
+}
+
+///|
+test "SWB6-037: Horizon-Based GTAO replaces constant-1.0 SSAO stub in WGSL and GLSL ES 3.00 and rejects stub mutant" {
+  let probe = default_webgpu_hdr_probe(presentation_format=Bgra8UnormSrgb)
+  let plan = match
+    compile_post_plan(probe, PostPlanRequest::default_hdr_silhouette()) {
+    Ok(p) => p
+    Err(e) => abort("plan failed: " + e.code())
+  }
+  let sh = match emit_post_shaders(plan) {
+    Ok(s) => s
+    Err(e) => abort("emit_post_shaders failed: " + e.code())
+  }
+  // Constant-1.0 stub expressions must be completely gone.
+  assert_false(sh.wgsl_ssao.contains("d * 0.0"))
+  assert_false(sh.wgsl_ssao.contains("abs(n.z) * 0.0"))
+  assert_false(sh.glsl_ssao.contains("d * 0.0"))
+  assert_false(sh.glsl_ssao.contains("abs(n.z) * 0.0"))
+  // Real Horizon-Based GTAO math must be present in both WGSL and GLSL ES 3.00.
+  assert_true(sh.wgsl_ssao.contains("reconstruct_view_pos"))
+  assert_true(sh.wgsl_ssao.contains("linearize_depth"))
+  assert_true(sh.wgsl_ssao.contains("gtao_integrate_slice"))
+  assert_true(sh.wgsl_ssao.contains("GTAO_SLICES"))
+  assert_true(sh.wgsl_ssao.contains("GTAO_STEPS"))
+  assert_true(sh.wgsl_ssao.contains("proj_n"))
+  assert_true(sh.wgsl_ssao.contains("fall_pos"))
+  assert_true(sh.wgsl_ssao.contains("raw_d >= 0.9999"))
+  assert_false(sh.wgsl_ssao.contains("texture_depth_multisampled_2d"))
+  assert_false(sh.wgsl_ssao.contains("1.0 - uv.y"))
+
+  assert_true(sh.glsl_ssao.contains("#version 300 es"))
+  assert_true(sh.glsl_ssao.contains("reconstruct_view_pos"))
+  assert_true(sh.glsl_ssao.contains("linearize_depth"))
+  assert_true(sh.glsl_ssao.contains("gtao_integrate_slice"))
+  assert_true(sh.glsl_ssao.contains("GTAO_SLICES"))
+  assert_true(sh.glsl_ssao.contains("GTAO_STEPS"))
+  assert_true(sh.glsl_ssao.contains("proj_n"))
+  assert_true(sh.glsl_ssao.contains("1.0 - v_uv.y"))
+  assert_false(sh.glsl_ssao.contains("sampler2DMS"))
+
+  // Negative control: substituting the legacy constant-1.0 SSAO stub is refused!
+  let stub_ssao : EmittedPostShaders = {
+    ..sh,
+    wgsl_ssao: "@group(3) @binding(0) var u_ssao_depth: texture_2d<f32>; fn fs_ssao() { let ao = clamp(1.0 - max(0.0, d * 0.0 + abs(n.z) * 0.0), 0.0, 1.0); }",
+  }
+  assert_true(
+    validate_emitted_post_shaders(plan, stub_ssao) is Err(ShaderStubRefused(..)),
+  )
+}
+
+///|
+test "SWB6-056..063: full production shader bundle emits paired WGSL+GLSL variants with SHA-256 digests and enforces LDR bloom refusal & tamper check" {
+  let hdr_probe = default_webgpu_hdr_probe(presentation_format=Bgra8UnormSrgb)
+  let ops : Array[ToneMapOperator] = [AgX, ACESFilmic, Neutral]
+  for op in ops {
+    let hdr_plan = match
+      compile_post_plan(
+        hdr_probe,
+        PostPlanRequest::default_hdr_silhouette(operator=op),
+      ) {
+      Ok(p) => p
+      Err(e) => abort("hdr plan failed: " + e.code())
+    }
+    let cfg = PostShaderBundleConfig::full_production_hdr(
+      outline_width_px=3,
+      lut_domain=DisplayLinearSrgb,
+    )
+    let b1 = match emit_post_shader_bundle(hdr_plan, config=cfg) {
+      Ok(b) => b
+      Err(e) => abort("emit_post_shader_bundle failed: " + e.code())
+    }
+    let b2 = match emit_post_shader_bundle(hdr_plan, config=cfg) {
+      Ok(b) => b
+      Err(e) => abort("emit_post_shader_bundle 2 failed: " + e.code())
+    }
+    // Determinism across repeated emissions.
+    assert_eq(b1.manifest_sha256, b2.manifest_sha256)
+    assert_eq(b1.variants.length(), 16)
+    assert_true(b1.hdr_enabled)
+    assert_true(b1.bloom_enabled)
+    assert_eq(b1.bloom_pass_count, 4)
+    assert_eq(b1.srgb_encode_count, 1)
+    assert_true(b1.verify_all_digests())
+    assert_true(validate_post_shader_bundle(hdr_plan, b1) is Ok(_))
+
+    // Verify all 8 production shader families are present in both WGSL and GLSL ES 3.00.
+    let gtao = b1.find_variant(GtaoHorizonOcclusion).unwrap()
+    assert_true(gtao.wgsl_source.contains("gtao_integrate_slice"))
+    assert_true(gtao.glsl_source.contains("gtao_integrate_slice"))
+
+    let bloom_b = b1.find_variant(BloomMaskedBright).unwrap()
+    assert_true(bloom_b.wgsl_source.contains("u_bloom_mask"))
+    assert_true(bloom_b.glsl_source.contains("u_bloom_mask"))
+    assert_true(b1.find_variant(BloomDownsample) is Some(_))
+    assert_true(b1.find_variant(BloomSeparableBlur) is Some(_))
+    assert_true(b1.find_variant(BloomUpsample) is Some(_))
+
+    let smaa_w = b1.find_variant(SmaaBlendWeights).unwrap()
+    assert_true(smaa_w.wgsl_source.contains("u_area_tex"))
+    assert_true(smaa_w.wgsl_source.contains("u_search_tex"))
+    assert_true(smaa_w.glsl_source.contains("u_area_tex"))
+    assert_true(b1.find_variant(SmaaEdgeDetect) is Some(_))
+    assert_true(b1.find_variant(SmaaNeighborhoodBlend) is Some(_))
+
+    let traa = b1.find_variant(TemporalReprojectionAa).unwrap()
+    assert_true(traa.wgsl_source.contains("rgb_to_ycocg"))
+    assert_true(traa.wgsl_source.contains("reset_history"))
+    assert_true(traa.glsl_source.contains("rgb_to_ycocg"))
+    assert_true(traa.glsl_source.contains("disoccluded"))
+
+    let ssr = b1.find_variant(ScreenSpaceReflections).unwrap()
+    assert_true(ssr.wgsl_source.contains("u_fallback_env"))
+    assert_true(ssr.wgsl_source.contains("edge_fade_band"))
+    assert_true(ssr.glsl_source.contains("mix(fallback, hit_color, confidence)"))
+
+    let dof_c = b1.find_variant(DepthOfFieldCoc).unwrap()
+    let dof_b = b1.find_variant(DepthOfFieldBokeh).unwrap()
+    assert_true(dof_c.wgsl_source.contains("dof_linearize_depth"))
+    assert_true(dof_b.wgsl_source.contains("fg_acc"))
+    assert_true(dof_b.glsl_source.contains("bg_acc"))
+
+    let outline = b1.find_variant(StableIdOutline).unwrap()
+    assert_true(outline.wgsl_source.contains("declared_width_px=3"))
+    assert_true(outline.wgsl_source.contains("id_is_selected"))
+    assert_true(
+      outline.glsl_source.contains("center_depth > neighbor_min_d + depth_eps"),
+    )
+
+    let lut = b1.find_variant(ColorGradingLut3d).unwrap()
+    assert_true(lut.wgsl_source.contains("sample_lut3d_trilinear"))
+    assert_true(lut.glsl_source.contains("precision highp sampler3D;"))
+    assert_true(lut.glsl_source.contains("domain=display_linear_srgb"))
+
+    let fxaa = b1.find_variant(Fxaa311Quality).unwrap()
+    assert_true(fxaa.wgsl_source.contains("fs_fxaa_311"))
+    assert_true(fxaa.glsl_source.contains("fxaa_ign_dither"))
+
+    // Negative control (SWB6-037): 1-character tamper in emitted source fails digest check!
+    let tampered_variants : Array[EmittedShaderVariant] = []
+    for v in b1.variants {
+      if v.kind == GtaoHorizonOcclusion {
+        tampered_variants.push({ ..v, wgsl_source: v.wgsl_source + " " })
+      } else {
+        tampered_variants.push(v)
+      }
+    }
+    let tampered_bundle : EmittedPostShaderBundle = {
+      ..b1,
+      variants: tampered_variants,
+    }
+    assert_false(tampered_bundle.verify_all_digests())
+    assert_true(
+      validate_post_shader_bundle(hdr_plan, tampered_bundle)
+      is Err(ShaderDigestMismatch(..)),
+    )
+  }
+
+  // SWB6-056: 8-bit RGBA8 LDR fallback emits 0 bloom passes and refuses forced bloom!
+  let ldr_probe = default_webgl2_no_float_probe(ldr_supported=true)
+  let ldr_plan = match
+    compile_post_plan(ldr_probe, PostPlanRequest::default_hdr_silhouette()) {
+    Ok(p) => p
+    Err(e) => abort("ldr plan failed: " + e.code())
+  }
+  let ldr_bundle = match emit_post_shader_bundle(ldr_plan) {
+    Ok(b) => b
+    Err(e) => abort("ldr bundle failed: " + e.code())
+  }
+  assert_false(ldr_bundle.hdr_enabled)
+  assert_false(ldr_bundle.bloom_enabled)
+  assert_eq(ldr_bundle.bloom_pass_count, 0)
+  assert_true(ldr_bundle.find_variant(BloomMaskedBright) is None)
+  assert_true(ldr_bundle.verify_all_digests())
+
+  let forced_bloom_cfg : PostShaderBundleConfig = {
+    ..PostShaderBundleConfig::default_for_plan(ldr_plan),
+    bloom_enabled: true,
+  }
+  assert_true(
+    emit_post_shader_bundle(ldr_plan, config=forced_bloom_cfg)
+    is Err(BloomOnLdrTargetRefused(..)),
+  )
+}
+
+///|
+test "SWB6-055 & SWB6-063 positive: composable post graph admits custom passes, topologically schedules lifetimes, propagates jitter, and sets 0 bloom passes on RGBA8" {
+  // Start from canonical HDR graph and insert a caller-registered custom HDR pass
+  // AFTER bloom and BEFORE tone mapping (appended out-of-order at the tail of `passes`!).
+  let base = ComposablePostGraph::default_hdr_graph(
+    backend=WebGpu,
+    width=1920,
+    height=1080,
+    scene_color_format=Rgba16Float,
+    presentation_format=Bgra8UnormSrgb,
+    temporal_jitter_enabled=true,
+    bloom_enabled=true,
+    gtao_enabled=true,
+    ssr_enabled=true,
+    aa_method=Smaa,
+  )
+  let custom_att : ComposableAttachmentDecl = {
+    attachment_id: "custom_lens_hdr",
+    format: Rgba16Float,
+    color_domain: SceneLinearHdr,
+    width: 1920,
+    height: 1080,
+    sample_count: 1,
+    is_external_input: false,
+    is_presentation_output: false,
+  }
+  let custom_pass : ComposablePassDecl = {
+    pass_id: "custom_chromatic_aberration",
+    stage: CustomUserPass("chromatic_aberration"),
+    reads: ["bloom_composite_hdr"],
+    writes: ["custom_lens_hdr"],
+    explicit_after: [],
+    receives_subpixel_jitter: false,
+    applies_srgb_encode: false,
+    requires_hdr_target: true,
+    texture_binding_count: 1,
+  }
+  let updated_tonemap : ComposablePassDecl = {
+    pass_id: "tone_mapping",
+    stage: ToneMappingPass,
+    reads: ["custom_lens_hdr"],
+    writes: ["tonemapped_sdr"],
+    explicit_after: [],
+    receives_subpixel_jitter: false,
+    applies_srgb_encode: false,
+    requires_hdr_target: false,
+    texture_binding_count: 1,
+  }
+  let graph = base
+    .with_attachment(custom_att)
+    .replace_pass("tone_mapping", updated_tonemap)
+    .with_custom_pass(custom_pass)
+
+  let sched1 = match compile_composable_post_graph(graph) {
+    Ok(s) => s
+    Err(e) => abort("expected valid composable schedule, got: " + e.code())
+  }
+  let sched2 = match compile_composable_post_graph(graph) {
+    Ok(s) => s
+    Err(e) => abort("expected valid composable schedule 2, got: " + e.code())
+  }
+  assert_eq(sched1, sched2)
+  assert_true(is_valid_sha256_hex(sched1.schedule_sha256))
+  assert_true(sched1.hdr_enabled)
+  assert_eq(sched1.bloom_pass_count, 3)
+  assert_eq(sched1.custom_pass_count, 1)
+  assert_eq(sched1.srgb_encode_count, 1)
+  assert_true(sched1.gpu_targets_allocated > 0)
+
+  // Topological sort must place custom_chromatic_aberration AFTER bloom and BEFORE tone_mapping!
+  let bloom_idx = sched1.find_pass_order("bloom_upsample_composite")
+  let custom_idx = sched1.find_pass_order("custom_chromatic_aberration")
+  let tonemap_idx = sched1.find_pass_order("tone_mapping")
+  let traa_idx = sched1.find_pass_order("temporal_reprojection_aa")
+  assert_true(traa_idx >= 0 && traa_idx < bloom_idx)
+  assert_true(bloom_idx >= 0 && bloom_idx < custom_idx)
+  assert_true(custom_idx < tonemap_idx)
+
+  // Verify resource lifetime calculation and transient slot pooling.
+  let custom_lt = sched1.find_lifetime("custom_lens_hdr").unwrap()
+  assert_true(custom_lt.is_transient)
+  assert_eq(custom_lt.first_write_index, custom_idx)
+  assert_eq(custom_lt.first_use_index, custom_idx)
+  assert_eq(custom_lt.last_use_index, tonemap_idx)
+  assert_true(custom_lt.allocated_slot >= 0)
+  // Multiple non-overlapping same-format HDR transients share pooled slots.
+  let mut transient_count : Int32 = 0
+  for lt in sched1.lifetimes {
+    if lt.is_transient {
+      transient_count = transient_count + 1
+    }
+  }
+  assert_true(sched1.pooled_transient_slot_count < transient_count)
+
+  // Verify coherent subpixel jitter propagation to opaque, transmission, and reflection passes!
+  assert_true(sched1.jitter_report.temporal_jitter_enabled)
+  assert_true(sched1.jitter_report.opaque_jitter_propagated)
+  assert_true(sched1.jitter_report.transmission_jitter_propagated)
+  assert_true(sched1.jitter_report.reflection_jitter_propagated)
+  assert_true(sched1.jitter_report.coherent)
+  assert_true(validate_composable_jitter_coherence(sched1) is Ok(_))
+
+  // Positive 8-bit RGBA8 LDR graph: 0 bloom passes, single sRGB encode.
+  let ldr_graph = ComposablePostGraph::default_ldr_rgba8_graph()
+  let ldr_sched = match compile_composable_post_graph(ldr_graph) {
+    Ok(s) => s
+    Err(e) => abort("expected valid RGBA8 schedule, got: " + e.code())
+  }
+  assert_false(ldr_sched.hdr_enabled)
+  assert_eq(ldr_sched.bloom_pass_count, 0)
+  assert_eq(ldr_sched.srgb_encode_count, 1)
+}
+
+///|
+test "SWB6-055, SWB6-056, SWB6-063 negative: composable post graph refuses cycles, RBW, same-pass aliases, bloom-after-tonemap, bloom-on-RGBA8, double-sRGB, and jitter mismatch" {
+  let base = ComposablePostGraph::default_hdr_graph(
+    backend=WebGpu,
+    presentation_format=Bgra8UnormSrgb,
+    temporal_jitter_enabled=true,
+    bloom_enabled=true,
+    ssr_enabled=true,
+  )
+
+  // 1. Same-pass read/write attachment alias (SWB6-055).
+  let self_alias_graph = base.with_custom_pass({
+    pass_id: "bad_self_alias",
+    stage: CustomUserPass("alias"),
+    reads: ["bloom_composite_hdr"],
+    writes: ["bloom_composite_hdr"],
+    explicit_after: [],
+    receives_subpixel_jitter: false,
+    applies_srgb_encode: false,
+    requires_hdr_target: false,
+    texture_binding_count: 1,
+  })
+  assert_true(
+    compile_composable_post_graph(self_alias_graph)
+    is Err(SamePassAttachmentAlias(..)),
+  )
+
+  // 2. Dependency cycle between custom passes (SWB6-055).
+  let cycle_graph = base
+    .with_attachment({
+      attachment_id: "cyc_a_buf",
+      format: Rgba16Float,
+      color_domain: SceneLinearHdr,
+      width: 1280,
+      height: 720,
+      sample_count: 1,
+      is_external_input: false,
+      is_presentation_output: false,
+    })
+    .with_attachment({
+      attachment_id: "cyc_b_buf",
+      format: Rgba16Float,
+      color_domain: SceneLinearHdr,
+      width: 1280,
+      height: 720,
+      sample_count: 1,
+      is_external_input: false,
+      is_presentation_output: false,
+    })
+    .with_custom_pass({
+      pass_id: "cycle_a",
+      stage: CustomUserPass("cycle_a"),
+      reads: ["cyc_b_buf"],
+      writes: ["cyc_a_buf"],
+      explicit_after: [],
+      receives_subpixel_jitter: false,
+      applies_srgb_encode: false,
+      requires_hdr_target: false,
+      texture_binding_count: 1,
+    })
+    .with_custom_pass({
+      pass_id: "cycle_b",
+      stage: CustomUserPass("cycle_b"),
+      reads: ["cyc_a_buf"],
+      writes: ["cyc_b_buf"],
+      explicit_after: [],
+      receives_subpixel_jitter: false,
+      applies_srgb_encode: false,
+      requires_hdr_target: false,
+      texture_binding_count: 1,
+    })
+  assert_true(
+    compile_composable_post_graph(cycle_graph) is Err(CyclicDependency(..)),
+  )
+
+  // 3a. Read-before-write hazard: reading an unwritten transient attachment (SWB6-055).
+  let unwritten_rbw_graph = base
+    .with_attachment({
+      attachment_id: "never_written_buf",
+      format: Rgba16Float,
+      color_domain: SceneLinearHdr,
+      width: 1280,
+      height: 720,
+      sample_count: 1,
+      is_external_input: false,
+      is_presentation_output: false,
+    })
+    .with_attachment({
+      attachment_id: "rbw_out",
+      format: Rgba16Float,
+      color_domain: SceneLinearHdr,
+      width: 1280,
+      height: 720,
+      sample_count: 1,
+      is_external_input: false,
+      is_presentation_output: false,
+    })
+    .with_custom_pass({
+      pass_id: "rbw_reader",
+      stage: CustomUserPass("rbw"),
+      reads: ["never_written_buf"],
+      writes: ["rbw_out"],
+      explicit_after: [],
+      receives_subpixel_jitter: false,
+      applies_srgb_encode: false,
+      requires_hdr_target: false,
+      texture_binding_count: 1,
+    })
+  assert_true(
+    compile_composable_post_graph(unwritten_rbw_graph)
+    is Err(ReadBeforeWriteHazard(..)),
+  )
+
+  // 3b. Read-before-write hazard via explicit ordering forcing writer after reader (SWB6-055).
+  let explicit_rbw_graph = base
+    .with_attachment({
+      attachment_id: "early_read_out",
+      format: Rgba16Float,
+      color_domain: SceneLinearHdr,
+      width: 1280,
+      height: 720,
+      sample_count: 1,
+      is_external_input: false,
+      is_presentation_output: false,
+    })
+    .with_custom_pass({
+      pass_id: "early_reader",
+      stage: CustomUserPass("early_reader"),
+      reads: ["bloom_composite_hdr"],
+      writes: ["early_read_out"],
+      explicit_after: [],
+      receives_subpixel_jitter: false,
+      applies_srgb_encode: false,
+      requires_hdr_target: false,
+      texture_binding_count: 1,
+    })
+    .replace_pass("bloom_upsample_composite", {
+      pass_id: "bloom_upsample_composite",
+      stage: LinearHdrBloom,
+      reads: ["traa_resolved", "bloom_mip_hdr"],
+      writes: ["bloom_composite_hdr"],
+      explicit_after: ["early_reader"],
+      receives_subpixel_jitter: false,
+      applies_srgb_encode: false,
+      requires_hdr_target: true,
+      texture_binding_count: 2,
+    })
+  assert_true(
+    compile_composable_post_graph(explicit_rbw_graph)
+    is Err(ReadBeforeWriteHazard(..)),
+  )
+
+  // 3c. Strict ordered validator refuses submitted array order with reader before writer.
+  let reversed_passes : Array[ComposablePassDecl] = []
+  for i = base.passes.length() - 1; i >= 0; i = i - 1 {
+    reversed_passes.push(base.passes[i])
+  }
+  assert_true(
+    validate_ordered_composable_graph({ ..base, passes: reversed_passes })
+    is Err(ReadBeforeWriteHazard(..)),
+  )
+
+  // 4. Bloom scheduled AFTER tone mapping (SWB6-063).
+  let post_tm_bloom_graph = base
+    .with_attachment({
+      attachment_id: "bad_post_tm_bloom_out",
+      format: Rgba16Float,
+      color_domain: SceneLinearHdr,
+      width: 1280,
+      height: 720,
+      sample_count: 1,
+      is_external_input: false,
+      is_presentation_output: false,
+    })
+    .with_pass({
+      pass_id: "bloom_after_tonemap",
+      stage: LinearHdrBloom,
+      reads: ["tonemapped_sdr"],
+      writes: ["bad_post_tm_bloom_out"],
+      explicit_after: ["tone_mapping"],
+      receives_subpixel_jitter: false,
+      applies_srgb_encode: false,
+      requires_hdr_target: true,
+      texture_binding_count: 1,
+    })
+  assert_true(
+    compile_composable_post_graph(post_tm_bloom_graph)
+    is Err(BloomAfterToneMapHazard(..)),
+  )
+
+  // 5. Bloom enabled on an 8-bit RGBA8 LDR target (SWB6-056).
+  let ldr_with_bloom = ComposablePostGraph::default_ldr_rgba8_graph()
+    .with_attachment({
+      attachment_id: "ldr_bloom_out",
+      format: Rgba8Unorm,
+      color_domain: DisplayLinearSrgb,
+      width: 1280,
+      height: 720,
+      sample_count: 1,
+      is_external_input: false,
+      is_presentation_output: false,
+    })
+    .with_pass({
+      pass_id: "forbidden_ldr_bloom",
+      stage: LinearHdrBloom,
+      reads: ["transmission_color"],
+      writes: ["ldr_bloom_out"],
+      explicit_after: [],
+      receives_subpixel_jitter: false,
+      applies_srgb_encode: false,
+      requires_hdr_target: true,
+      texture_binding_count: 1,
+    })
+  assert_true(
+    compile_composable_post_graph(ldr_with_bloom)
+    is Err(BloomOnLdrTargetRefused(..)),
+  )
+
+  // 6a. Double sRGB display encoding on hardware sRGB target (SWB6-063).
+  let hw_double_srgb = base.replace_pass("tone_mapping", {
+    pass_id: "tone_mapping",
+    stage: ToneMappingPass,
+    reads: ["bloom_composite_hdr"],
+    writes: ["tonemapped_sdr"],
+    explicit_after: [],
+    receives_subpixel_jitter: false,
+    applies_srgb_encode: true,
+    requires_hdr_target: false,
+    texture_binding_count: 1,
+  })
+  assert_true(
+    compile_composable_post_graph(hw_double_srgb)
+    is Err(DoubleSrgbEncodingHazard(..)),
+  )
+
+  // 6b. Double sRGB display encoding via two explicit shader sRGB passes on Rgba8Unorm.
+  let sw_base = ComposablePostGraph::default_hdr_graph(
+    backend=WebGl2,
+    scene_color_format=Rgba16fHalfFloat,
+    presentation_format=Rgba8Unorm,
+  )
+  let sw_double_srgb = sw_base.replace_pass("display_present", {
+    pass_id: "display_present",
+    stage: DisplayEncode,
+    reads: ["fxaa_sdr"],
+    writes: ["presentation_target"],
+    explicit_after: [],
+    receives_subpixel_jitter: false,
+    applies_srgb_encode: true,
+    requires_hdr_target: false,
+    texture_binding_count: 1,
+  })
+  assert_true(
+    compile_composable_post_graph(sw_double_srgb)
+    is Err(DoubleSrgbEncodingHazard(..)),
+  )
+
+  // 6c. Missing sRGB display encoding on linear Rgba8Unorm target.
+  let sw_missing_srgb = sw_base.replace_pass("tone_mapping", {
+    pass_id: "tone_mapping",
+    stage: ToneMappingPass,
+    reads: ["bloom_composite_hdr"],
+    writes: ["tonemapped_sdr"],
+    explicit_after: [],
+    receives_subpixel_jitter: false,
+    applies_srgb_encode: false,
+    requires_hdr_target: false,
+    texture_binding_count: 1,
+  })
+  assert_true(
+    compile_composable_post_graph(sw_missing_srgb)
+    is Err(MissingSrgbEncodingHazard(..)),
+  )
+
+  // 7. Unjittered transmission pass breaks temporal jitter coherence (SWB6-063).
+  let unjittered_tx = base.replace_pass("transmission_copy", {
+    pass_id: "transmission_copy",
+    stage: TransmissionCopy,
+    reads: ["opaque_color", "scene_depth"],
+    writes: ["transmission_color"],
+    explicit_after: [],
+    receives_subpixel_jitter: false,
+    applies_srgb_encode: false,
+    requires_hdr_target: false,
+    texture_binding_count: 2,
+  })
+  assert_true(
+    compile_composable_post_graph(unjittered_tx)
+    is Err(JitterCoherenceHazard(..)),
+  )
+  let unjittered_diag = match
+    compile_composable_post_graph(unjittered_tx, enforce_jitter_coherence=false) {
+    Ok(s) => s
+    Err(e) => abort("expected diagnostic schedule, got: " + e.code())
+  }
+  assert_true(unjittered_diag.jitter_report.opaque_jitter_propagated)
+  assert_false(unjittered_diag.jitter_report.transmission_jitter_propagated)
+  assert_true(unjittered_diag.jitter_report.reflection_jitter_propagated)
+  assert_false(unjittered_diag.jitter_report.coherent)
+  assert_true(
+    validate_composable_jitter_coherence(unjittered_diag)
+    is Err(JitterCoherenceHazard(..)),
+  )
+}

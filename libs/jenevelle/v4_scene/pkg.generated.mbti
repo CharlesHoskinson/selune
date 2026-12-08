@@ -35,9 +35,15 @@ pub const PHASE0_SELECTED_BACKEND : String = "moonbit_wasm_gc"
 
 pub const V4_ASSET_STORAGE_NAMESPACE : String = "v4_assets"
 
+pub const V6_MAX_MORPH_TARGETS : Int32 = 32
+
+pub fn apply_edit_batch(SceneGraph, Array[SceneEdit]) -> Result[Int32, SceneError]
+
 pub fn audit_animation_transition(String, String, Array[TransitionRule], Map[String, Bool]) -> Result[Unit, AnimationError]
 
 pub fn blend_poses(Pose, Pose, Double, String, RationalClock) -> Result[Pose, AnimationError]
+
+pub fn blend_weighted_poses(Array[(Pose, Double)], String, RationalClock) -> Result[(Pose, Array[Double]), AnimationError]
 
 pub fn canonical_f32(Float) -> Float
 
@@ -51,7 +57,13 @@ pub fn compare_sim_outputs(SimOutput, SimOutput, f32_abs_tol? : Double) -> SimCo
 
 pub fn compare_u32_buffers(FixedArray[UInt32], FixedArray[UInt32]) -> CompareReport
 
+pub fn compute_conservative_posed_world_aabb(Aabb, Mat4, SkinPalette?, Array[MorphTargetDeltaBounds], Array[Double], pose_revision? : Int32) -> Result[PosedBoundsResult, SpatialError]
+
 pub fn compute_topological_order(Array[Int32]) -> Result[Array[Int32], SceneError]
+
+pub fn cull_candidates_for_view(Mat4, ClipDepthBackend, Array[CullCandidate], active_layer_mask? : UInt32) -> Result[Array[Int32], SpatialError]
+
+pub fn deform_vertex_morph_then_skin(Vec3, Array[Vec3], Array[Double], (Int32, Int32, Int32, Int32), (Double, Double, Double, Double), SkinPalette) -> Result[Vec3, AnimationError]
 
 pub fn det_acos(Double) -> Double
 
@@ -67,11 +79,15 @@ pub fn double_is_finite(Double) -> Bool
 
 pub fn encode_v3_sc3c_chunk_payload(Int32, UInt32, UInt64, Bool, Vec3, Double, Double, Array[InventorySlot], Array[TerrainBlockEdit]) -> Result[Bytes, LegacySaveError]
 
+pub fn evaluate_dirty_transforms(SceneGraph) -> Result[(Array[Mat4], Int32), SceneError]
+
 pub fn evaluate_motion_with_root_extraction(IkChainProfile, AnimationClip, Array[Trs], Int32, RationalClock, RationalClock, Vec3, Array[Double], Vec3) -> Result[MotionEvalResult, AnimationError]
 
 pub fn evaluate_skinning_palette(Array[Mat4], SkinBinding) -> Result[SkinPalette, AnimationError]
 
 pub fn evaluate_world_transforms_snapshot(SceneSnapshot) -> Result[Array[Mat4], SceneError]
+
+pub fn extract_frustum_planes(Mat4, ClipDepthBackend) -> Result[ViewFrustum, SpatialError]
 
 pub fn float_is_finite(Float) -> Bool
 
@@ -79,13 +95,35 @@ pub fn hash_canonical_buffers_fnv32(Array[FixedArray[Float]], Array[FixedArray[U
 
 pub fn hash_canonical_buffers_sha256(Array[FixedArray[Float]], Array[FixedArray[UInt32]]) -> String
 
+pub fn look_at_view_matrix(Vec3, Vec3, Vec3) -> Result[Mat4, SpatialError]
+
+pub fn map_clip_time(RationalClock, RationalClock, LoopMode) -> Result[RationalClock, AnimationError]
+
 pub fn mesh_voxel_grid_exact_u32(VoxelGrid) -> FixedArray[UInt32]
 
 pub fn migrate_v2_to_v3_opfs(V2LegacySave, @opfs.MockOpfsPort, @opfs.ChunkEditController, Int64) -> Result[V3WorldSnapshot, LegacySaveError]
 
+pub fn normalize_rational_clock(RationalClock) -> Result[RationalClock, AnimationError]
+
 pub fn normalize_v3_snapshot(V3WorldSnapshot) -> V3WorldSnapshot
 
+pub fn orthographic_projection(Double, Double, Double, Double, Double, Double, ClipDepthBackend) -> Result[Mat4, SpatialError]
+
+pub fn pack_pose_canonical_bytes(Pose) -> Bytes
+
 pub fn pack_world_matrices_f32(Array[Mat4]) -> FixedArray[Float]
+
+pub fn perspective_projection(Double, Double, Double, Double, ClipDepthBackend) -> Result[Mat4, SpatialError]
+
+pub fn project_point_to_ndc(Mat4, Vec3) -> Result[Vec3, SpatialError]
+
+pub fn ray_intersects_aabb(Ray, Aabb) -> Double?
+
+pub fn ray_intersects_triangle(Ray, Vec3, Vec3, Vec3) -> (Double, Vec3)?
+
+pub fn raycast_aabb_exhaustive(Ray, Array[CullCandidate], UInt32) -> Array[RayHit]
+
+pub fn raycast_exhaustive(Ray, Array[RayTrianglePrimitive], UInt32) -> Array[RayHit]
 
 pub fn run_deterministic_simulation(SimConfig, SimInitialState, Array[SimTickInput]) -> Result[SimOutput, AnimationError]
 
@@ -93,13 +131,25 @@ pub fn sample_clip(AnimationClip, Array[Trs], RationalClock) -> Result[Pose, Ani
 
 pub fn sample_clip_at_seconds(AnimationClip, Array[Trs], Double) -> Result[Pose, AnimationError]
 
+pub fn sample_clip_v6(AnimationClip, Array[Trs], RationalClock, loop_mode? : LoopMode) -> Result[Pose, AnimationError]
+
+pub fn select_lod_tier(Array[LodTier], Double, UInt32) -> Result[LodTier?, SpatialError]
+
+pub fn select_lod_tier_for_positions(Array[LodTier], UInt32, Vec3, Vec3, UInt32) -> Result[LodTier?, SpatialError]
+
 pub fn skin_vertex(Vec3, (Int32, Int32, Int32, Int32), (Double, Double, Double, Double), SkinPalette) -> Result[Vec3, AnimationError]
 
 pub fn solve_bounded_ik(IkChainProfile, Vec3, Array[Double], Vec3) -> Result[IkResult, AnimationError]
 
+pub fn sort_draw_items(Array[DrawSortItem]) -> Result[Array[DrawSortItem], SpatialError]
+
+pub fn transform_triangles_by_mat4(Array[RayTrianglePrimitive], Mat4) -> Array[RayTrianglePrimitive]
+
 pub fn u32_to_signed_f64(UInt32) -> Double
 
 pub fn u32_to_unit_f64(UInt32) -> Double
+
+pub fn unproject_screen_ray(Double, Double, Mat4, ClipDepthBackend) -> Result[Ray, SpatialError]
 
 pub fn v3_menu_save(V3WorldSnapshot, @opfs.MockOpfsPort, @opfs.ChunkEditController, Int64) -> Result[V3WorldSnapshot, LegacySaveError]
 
@@ -139,6 +189,8 @@ pub fn validate_sample_time(RationalClock) -> Result[Unit, AnimationError]
 
 pub fn validate_sample_time_f64(Double) -> Result[Unit, AnimationError]
 
+pub fn verify_atomic_batch_rollback(SceneSnapshot, Array[Mat4], SceneGraph) -> Bool
+
 pub fn verify_ik_constraints(IkChainProfile, IkResult) -> Bool
 
 pub fn verify_single_root_motion(Vec3, Vec3, Vec3, MotionEvalResult, abs_tol? : Double) -> Bool
@@ -150,6 +202,20 @@ pub fn xorshift32(UInt32) -> UInt32
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Aabb {
+  min : Vec3
+  max : Vec3
+}
+pub fn Aabb::center(Self) -> Vec3
+pub fn Aabb::contains_point(Self, Vec3, tol? : Double) -> Bool
+pub fn Aabb::from_points(Array[Vec3]) -> Result[Self, SpatialError]
+pub fn Aabb::intersects(Self, Self) -> Bool
+pub fn Aabb::is_valid(Self) -> Bool
+pub fn Aabb::new(Vec3, Vec3) -> Result[Self, SpatialError]
+pub fn Aabb::transform_by_mat4(Self, Mat4) -> Result[Self, SpatialError]
+pub fn Aabb::union(Self, Self) -> Self
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ActiveTransition {
   from_state : String
@@ -198,6 +264,33 @@ pub fn AnimationGraph::evaluate(Self, Map[String, Bool], RationalClock) -> Resul
 pub fn AnimationGraph::new(String, Map[String, AnimationClip], Array[TransitionRule], Array[Trs]) -> Result[Self, AnimationError]
 pub fn AnimationGraph::request_transition(Self, String, Map[String, Bool], RationalClock) -> Result[Unit, AnimationError]
 
+pub struct AnimationMixer {
+  // private fields
+}
+pub fn AnimationMixer::active_state(Self) -> String
+pub fn AnimationMixer::active_transition(Self) -> ActiveTransition?
+pub fn AnimationMixer::advance(Self, RationalClock) -> Result[RationalClock, AnimationError]
+pub fn AnimationMixer::current_time(Self) -> RationalClock
+pub fn AnimationMixer::evaluate(Self) -> Result[MixerEvalResult, AnimationError]
+pub fn AnimationMixer::is_paused(Self) -> Bool
+pub fn AnimationMixer::new(String, Map[String, AnimationClip], Array[TransitionRule], Array[Trs], state_loop_modes? : Map[String, LoopMode]) -> Result[Self, AnimationError]
+pub fn AnimationMixer::pause(Self) -> Unit
+pub fn AnimationMixer::remove_action(Self, String) -> Bool
+pub fn AnimationMixer::request_transition(Self, String, Map[String, Bool]) -> Result[Unit, AnimationError]
+pub fn AnimationMixer::resume_playback(Self) -> Unit
+pub fn AnimationMixer::seek(Self, RationalClock) -> Result[RationalClock, AnimationError]
+pub fn AnimationMixer::set_action(Self, MixerActionConfig) -> Result[Unit, AnimationError]
+pub fn AnimationMixer::set_state_loop_mode(Self, String, LoopMode) -> Result[Unit, AnimationError]
+
+#derive(Eq, @debug.Debug)
+type BvhNode
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClipDepthBackend {
+  OpenGlNegOneToOne
+  WebGpuZeroToOne
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct CompareReport {
   equivalent : Bool
@@ -205,6 +298,69 @@ pub(all) struct CompareReport {
   non_finite_count : Int32
   max_abs_diff : Double
   first_mismatch_idx : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CullCandidate {
+  object_id : Int32
+  world_bounds : Aabb
+  layer_mask : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DirtyTransformEvalReport {
+  world_matrices : Array[Mat4]
+  matrix_mul_count : Int32
+  recomputed_count : Int32
+  recomputed_node_indices : Array[Int32]
+  per_node_mul_counts : Array[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DrawPassKind {
+  Opaque
+  Blended
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DrawSortItem {
+  stable_id : Int32
+  pass_kind : DrawPassKind
+  view_depth : Double
+  pipeline_key : Int32
+  material_key : Int32
+}
+
+pub struct DrawStateCache {
+  // private fields
+}
+pub fn DrawStateCache::invalidate(Self) -> Unit
+pub fn DrawStateCache::new() -> Self
+pub fn DrawStateCache::submit_frame(Self, Array[DrawSortItem]) -> DrawSubmitStats
+pub fn DrawStateCache::verify_synchronized(Self, Int32?, Int32?) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DrawSubmitStats {
+  draws_submitted : Int32
+  state_calls_emitted : Int32
+  state_calls_elided : Int32
+}
+
+pub struct DynamicBvh {
+  // private fields
+}
+pub fn DynamicBvh::build(Array[RayTrianglePrimitive], revision? : Int32) -> Self
+pub fn DynamicBvh::node_count(Self) -> Int32
+pub fn DynamicBvh::primitive_count(Self) -> Int32
+pub fn DynamicBvh::raycast(Self, Ray, UInt32) -> Array[RayHit]
+pub fn DynamicBvh::rebuild(Self, Array[RayTrianglePrimitive], Int32) -> Unit
+pub fn DynamicBvh::refit(Self, Array[RayTrianglePrimitive], Int32) -> Unit
+pub fn DynamicBvh::revision(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrustumPlane {
+  normal : Vec3
+  d : Double
 }
 
 #derive(Eq, @debug.Debug)
@@ -257,16 +413,58 @@ pub(all) enum LegacySaveError {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LodTier {
+  tier_id : Int32
+  min_distance : Double
+  layer_mask : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LoopMode {
+  ClampOnce
+  Repeat
+  PingPong
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Mat4 {
   m : Array[Double]
 }
 pub fn Mat4::from_column_major(Array[Double]) -> Self?
 pub fn Mat4::from_trs(Trs) -> Self?
 pub fn Mat4::identity() -> Self
+pub fn Mat4::invert(Self) -> Self?
 pub fn Mat4::invert_affine(Self) -> Self?
 pub fn Mat4::mul(Self, Self) -> Self
 pub fn Mat4::transform_point(Self, Vec3) -> Vec3
+pub fn Mat4::transform_point_projective(Self, Vec3) -> (Vec3, Double)?
 pub fn Mat4::write_f32_into(Self, FixedArray[Float], Int32) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MixerActionConfig {
+  action_id : String
+  state_name : String
+  loop_mode : LoopMode
+  weight : Double
+  start_time : RationalClock
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MixerEvalResult {
+  pose : Pose
+  sample_time : RationalClock
+  active_state : String
+  normalized_weights : Array[(String, Double)]
+  weight_sum : Double
+  pose_bytes : Bytes
+  pose_hash_sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MorphTargetDeltaBounds {
+  min_delta : Vec3
+  max_delta : Vec3
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MotionEvalResult {
@@ -290,6 +488,15 @@ pub(all) struct Pose {
   clip_id : String
   sample_time : RationalClock
   local_trs : Array[Trs]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PosedBoundsResult {
+  pose_revision : Int32
+  bind_world_aabb : Aabb
+  morphed_local_aabb : Aabb
+  posed_world_aabb : Aabb
+  expanded_beyond_bind : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -328,6 +535,49 @@ pub fn RationalClock::sub(Self, Self) -> Self
 pub fn RationalClock::to_seconds(Self) -> Double
 pub fn RationalClock::zero() -> Self
 
+pub struct RationalTimelineClock {
+  // private fields
+}
+pub fn RationalTimelineClock::advance(Self, RationalClock) -> Result[RationalClock, AnimationError]
+pub fn RationalTimelineClock::current_time(Self) -> RationalClock
+pub fn RationalTimelineClock::is_paused(Self) -> Bool
+pub fn RationalTimelineClock::new() -> Self
+pub fn RationalTimelineClock::pause(Self) -> Unit
+pub fn RationalTimelineClock::resume_clock(Self) -> Unit
+pub fn RationalTimelineClock::revision(Self) -> Int32
+pub fn RationalTimelineClock::seek(Self, RationalClock) -> Result[RationalClock, AnimationError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Ray {
+  origin : Vec3
+  direction : Vec3
+  t_min : Double
+  t_max : Double
+}
+pub fn Ray::new(Vec3, Vec3, t_min? : Double, t_max? : Double) -> Result[Self, SpatialError]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RayHit {
+  object_id : Int32
+  primitive_id : Int32
+  instance_id : Int32
+  distance : Double
+  point : Vec3
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RayTrianglePrimitive {
+  object_id : Int32
+  primitive_id : Int32
+  instance_id : Int32
+  layer_mask : UInt32
+  v0 : Vec3
+  v1 : Vec3
+  v2 : Vec3
+}
+pub fn RayTrianglePrimitive::bounds(Self) -> Aabb
+pub fn RayTrianglePrimitive::centroid(Self) -> Vec3
+
 #derive(Eq, @debug.Debug)
 pub(all) enum SceneEdit {
   Reparent(node_id~ : Int32, new_parent_id~ : Int32?)
@@ -355,7 +605,11 @@ pub struct SceneGraph {
 }
 pub fn SceneGraph::apply_batch(Self, Array[SceneEdit]) -> Result[Int32, SceneError]
 pub fn SceneGraph::apply_edit(Self, SceneEdit) -> Result[Int32, SceneError]
+pub fn SceneGraph::apply_edit_batch(Self, Array[SceneEdit]) -> Result[Int32, SceneError]
+pub fn SceneGraph::cached_world_transforms(Self) -> Array[Mat4]
 pub fn SceneGraph::dirty_flags(Self) -> Array[Bool]
+pub fn SceneGraph::evaluate_dirty_transforms(Self) -> Result[(Array[Mat4], Int32), SceneError]
+pub fn SceneGraph::evaluate_dirty_transforms_detailed(Self) -> Result[DirtyTransformEvalReport, SceneError]
 pub fn SceneGraph::evaluate_world_transforms(Self) -> Result[Array[Mat4], SceneError]
 pub fn SceneGraph::evaluate_world_transforms_packed(Self) -> Result[FixedArray[Float], SceneError]
 pub fn SceneGraph::from_snapshot(SceneSnapshot, revision_ceiling? : Int32) -> Result[Self, SceneError]
@@ -430,6 +684,18 @@ pub(all) struct SkinPalette {
   joint_count : Int32
   matrices : Array[Mat4]
   packed_f32 : FixedArray[Float]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SpatialError {
+  NonFiniteInput(String)
+  InvalidProjectionParams(String)
+  InvalidMatrix(String)
+  InvalidBounds(String)
+  InvalidRay(String)
+  InvalidLodConfig(String)
+  InvalidDrawItem(String)
+  InvalidMorphConfig(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -521,6 +787,12 @@ pub(all) struct Vec3Track {
   times : Array[RationalClock]
   values : Array[Vec3]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ViewFrustum {
+  planes : Array[FrustumPlane]
+}
+pub fn ViewFrustum::intersects_aabb(Self, Aabb) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct VoxelGrid {

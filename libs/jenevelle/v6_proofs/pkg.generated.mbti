@@ -1,0 +1,35 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "hoskinson/jenevelle/v6_proofs"
+
+// Values
+pub fn dirty_subtree_mul_budget(Int32, Int32, Int32) -> (Bool, Int32, Int32)
+
+pub fn gltf_accessor_bounds_checked(Int32, Int32, Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn light_selection_cap_checked(Int32) -> (Bool, Int32, Int32)
+
+pub fn light_ubo_record_offset_checked(Int32) -> (Bool, Int32)
+
+pub fn material_uv_slot_admitted(Int32, Int32, Bool) -> Bool
+
+pub fn pipeline_cache_key_match(Bool, Bool, Bool, Bool, Bool) -> Bool
+
+pub fn procedural_mesh_budget_checked(Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn rational_tick_advance_checked(Int32, Int32, Int32) -> (Bool, Int32, Int32)
+
+pub fn shader_stage_dependency_valid(Int32, Int32, Int32) -> Bool
+
+pub fn shadow_layer_span_alloc_checked(Int32, Int32, Int32) -> (Bool, Int32, Int32)
+
+pub fn texture_unit_budget_checked(Int32, Int32, Int32, Int32, Int32) -> (Bool, Int32)
+
+pub fn vertex_layout_bounds_checked(Int32, Int32, Int32, Int32, Int32) -> (Bool, Int32)
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

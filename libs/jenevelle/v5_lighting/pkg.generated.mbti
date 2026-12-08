@@ -46,6 +46,8 @@ pub const LIGHT_TYPE_HEMISPHERE : UInt32 = 4
 
 pub const LIGHT_TYPE_POINT : UInt32 = 1
 
+pub const LIGHT_TYPE_RECT_AREA : UInt32 = 5
+
 pub const LIGHT_TYPE_SPOT : UInt32 = 2
 
 pub const PI : Double = 3.14159265358979323846
@@ -72,15 +74,33 @@ pub const THREEJS_REFERENCE_COMMIT : String = "fd2bd09ef84abb6c80d825066d193812a
 
 pub const V5_LIGHTING_PROFILE_VERSION : String = "selune.jenevelle.v5.lighting/1"
 
+pub const V6_CSM_MAX_CASCADES : Int32 = 4
+
+pub const V6_CSM_MIN_CASCADES : Int32 = 3
+
+pub const V6_LIGHT_UBO_TOTAL_BYTES : Int32 = 5152
+
+pub const V6_MAX_LIGHTS : Int32 = 64
+
 pub fn aabb_intersects(Aabb, Aabb) -> Bool
 
 pub fn aabb_is_valid(Aabb) -> Bool
 
 pub fn aabb_union(Aabb, Aabb) -> Aabb
 
+pub fn admit_frame_lights(Array[V6LightDescriptor]) -> Result[Array[V6LightEntry], LightAdmissionRefusal]
+
+pub fn admit_light_type_code(UInt32, stable_id? : UInt32) -> Result[LightKindTag, LightAdmissionRefusal]
+
+pub fn admit_light_type_tag(String, stable_id? : UInt32) -> Result[LightKindTag, LightAdmissionRefusal]
+
+pub fn admit_v6_light_descriptor(V6LightDescriptor) -> Result[V6LightEntry, LightAdmissionRefusal]
+
 pub fn admit_write_slice_claims(Int32, Array[WriteSliceClaim], Int32) -> Result[Int32, LightingError]
 
 pub fn bind_shadow_slots_to_light_list(LightList, ShadowPlan, LightBudgetProfile) -> Result[LightList, LightingError]
+
+pub fn bind_v6_shadow_plan_to_ubo(V6LightList, V6ShadowBudgetPlan) -> Result[V6LightList, LightingError]
 
 pub fn build_point_cube_projection(PointLight, GraphicsBackend) -> Result[PointCubeProjection, LightingError]
 
@@ -91,6 +111,8 @@ pub fn build_spot_shadow_projection(SpotLight, GraphicsBackend) -> Result[SpotSh
 pub fn bytes_to_hex(Bytes) -> String
 
 pub fn canonical_f32(Double) -> Float
+
+pub fn canonical_point_distance_attenuation(Double, Double, min_dist_sq? : Double) -> Result[Double, LightingError]
 
 pub fn canonical_rt_uv(Double, Double) -> (Double, Double)
 
@@ -114,11 +136,17 @@ pub fn double_is_finite(Double) -> Bool
 
 pub fn evaluate_ambient_fill(AmbientLight) -> Result[Vec3, LightingError]
 
+pub fn evaluate_canonical_point_irradiance(PointLight, Vec3, min_dist_sq? : Double) -> Result[Vec3, LightingError]
+
 pub fn evaluate_directional_irradiance(DirectionalLight, Vec3) -> Result[Vec3, LightingError]
 
 pub fn evaluate_hemisphere_fill(HemisphereLight, Vec3) -> Result[Vec3, LightingError]
 
 pub fn evaluate_point_irradiance(PointLight, Vec3) -> Result[Vec3, LightingError]
+
+pub fn evaluate_rect_area_irradiance(RectAreaLight, Vec3, Vec3) -> Result[Vec3, LightingError]
+
+pub fn evaluate_rect_area_ltc(RectAreaLight, Vec3, Vec3, Vec3, Double, Vec3, Vec3) -> Result[LtcSurfaceEval, LightingError]
 
 pub fn evaluate_scene_lighting_at_surface(LightList, Vec3, Vec3, Array[Double]) -> Result[SurfaceLightingResult, LightingError]
 
@@ -126,9 +154,13 @@ pub fn evaluate_shadow_pcf_3x3(ShadowDepthMap, Double, Double, Double, Double, D
 
 pub fn evaluate_spot_irradiance(SpotLight, Vec3) -> Result[Vec3, LightingError]
 
+pub fn evaluate_v6_scene_lighting_at_surface(V6LightList, Vec3, Vec3, Vec3, Double, Vec3, Vec3, Array[Double]) -> Result[SurfaceLightingResult, LightingError]
+
 pub fn fit_csm_cascade(CsmProfile, CascadeSplit, Vec3, Aabb, Aabb, GraphicsBackend) -> Result[CascadeFit, LightingError]
 
 pub fn fit_csm_cascades_for_camera(CsmProfile, CameraPose, Vec3, Array[ShadowCasterDesc], GraphicsBackend) -> Result[Array[CascadeFit], LightingError]
+
+pub fn fit_v6_csm_cascades(CsmProfile, CameraPose, Vec3, Array[ShadowCasterDesc], GraphicsBackend) -> Result[Array[CascadeFit], LightingError]
 
 pub fn gl_to_wgpu_clip_z_matrix() -> Mat4
 
@@ -146,6 +178,8 @@ pub fn ortho_gl(Double, Double, Double, Double, Double, Double) -> Result[Mat4, 
 
 pub fn pack_light_record_80b(Light, UInt32) -> Result[Bytes, LightingError]
 
+pub fn pack_v6_light_record_80b(V6Light, UInt32) -> Result[Bytes, LightingError]
+
 pub fn perspective_for_backend(Double, Double, Double, Double, GraphicsBackend) -> Result[Mat4, LightingError]
 
 pub fn perspective_gl(Double, Double, Double, Double) -> Result[Mat4, LightingError]
@@ -153,6 +187,8 @@ pub fn perspective_gl(Double, Double, Double, Double) -> Result[Mat4, LightingEr
 pub fn plan_shadow_passes(LightList, GraphicsBackend, LightBudgetProfile, CsmProfile, Array[ShadowCasterDesc], Int32, Int32, Aabb) -> Result[ShadowPlan, ShadowCapabilityRefusal]
 
 pub fn plan_shadow_passes_for_generation(LightList, GraphicsBackend, LightBudgetProfile, CsmProfile, Array[ShadowCasterDesc], Int32, Int32, Aabb, Int32, Int32) -> Result[ShadowPlan, ShadowCapabilityRefusal]
+
+pub fn plan_v6_shadow_budget(V6LightList, GraphicsBackend, LightBudgetProfile, CsmProfile, Array[ShadowCasterDesc], Int32, Int32, Aabb, active_generation? : Int32, owner_generation? : Int32) -> Result[V6ShadowBudgetPlan, LightingError]
 
 pub fn point_face_view_matrix(CubeFace, Vec3) -> Mat4
 
@@ -162,11 +198,15 @@ pub fn quantize_depth_for_format(Double, ShadowDepthFormat) -> Double
 
 pub fn quantize_importance(Double, Int32) -> Result[UInt32, LightingError]
 
+pub fn rect_area_light_corners(RectAreaLight) -> Result[FixedArray[Vec3], LightingError]
+
 pub fn resolve_point_shadow_lookup(PointLight, Int32, Vec3, GraphicsBackend) -> Result[PointShadowLookup, LightingError]
 
 pub fn resolve_spot_shadow_lookup(SpotLight, Int32, Vec3, GraphicsBackend) -> Result[SpotShadowLookup, LightingError]
 
 pub fn sample_rt_v_for_backend(Double, GraphicsBackend) -> Double
+
+pub fn select_and_pack_v6_lights_5152b(Array[V6LightEntry], frustum? : CameraFrustum?, profile? : LightBudgetProfile, active_generation? : Int32, owner_generation? : Int32) -> Result[V6LightList, LightingError]
 
 pub fn select_bounded_light_list(Array[LightEntry], CameraFrustum?, LightBudgetProfile) -> Result[LightList, LightingError]
 
@@ -184,9 +224,17 @@ pub fn transform_aabb_by_mat4(Aabb, Mat4) -> Result[Aabb, LightingError]
 
 pub fn unpack_light_record_80b(Bytes, Int32) -> Result[PackedLightRecord, LightingError]
 
+pub fn unpack_v6_light_ubo_5152b(Bytes) -> Result[UnpackedV6LightUbo, LightingError]
+
+pub fn v6_selected_light_comes_before(V6SelectedLight, V6SelectedLight) -> Bool
+
 pub fn validate_light(Light) -> Result[Unit, LightingError]
 
+pub fn validate_rect_area_light(RectAreaLight) -> Result[Unit, LightingError]
+
 pub fn validate_shadow_plan(ShadowPlan) -> Result[Unit, ShadowPlanError]
+
+pub fn validate_v6_light(V6Light) -> Result[Unit, LightingError]
 
 pub fn vec3(Double, Double, Double) -> Vec3
 
@@ -211,6 +259,8 @@ pub fn vec3_scale(Vec3, Double) -> Vec3
 pub fn vec3_sub(Vec3, Vec3) -> Vec3
 
 pub fn vec3_zero() -> Vec3
+
+pub fn verify_v6_shadow_allocations_disjoint(V6ShadowBudgetPlan) -> Result[Unit, ShadowPlanError]
 
 // Errors
 
@@ -376,6 +426,15 @@ pub fn Light::stable_id(Self) -> UInt32
 pub fn Light::type_code(Self) -> UInt32
 
 #derive(Eq, @debug.Debug)
+pub(all) struct LightAdmissionRefusal {
+  reason_code : String
+  detail : String
+  rejected_type_tag : String
+  rejected_type_code : UInt32?
+  stable_id : UInt32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct LightBudgetProfile {
   profile_id : String
   backend : GraphicsBackend
@@ -401,6 +460,18 @@ pub(all) struct LightEntry {
   importance_score : Double
   enabled : Bool
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LightKindTag {
+  Directional
+  Point
+  Spot
+  Ambient
+  Hemisphere
+  RectArea
+}
+pub fn LightKindTag::canonical_tag(Self) -> String
+pub fn LightKindTag::type_code(Self) -> UInt32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LightList {
@@ -433,6 +504,15 @@ pub(all) enum LightingError {
   MaskLengthMismatch(Int32, Int32)
   ByteBudgetExceeded(Int32, Int32, Int32)
   SliceOwnershipViolation(Int32, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LtcSurfaceEval {
+  form_factor_diffuse : Double
+  form_factor_specular : Double
+  diffuse_irradiance : Vec3
+  specular_radiance : Vec3
+  total_radiance : Vec3
 }
 
 #derive(Eq, @debug.Debug)
@@ -525,6 +605,18 @@ pub(all) struct PointShadowLookup {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct RectAreaLight {
+  stable_id : UInt32
+  position : Vec3
+  emission_direction : Vec3
+  up_direction : Vec3
+  width : Double
+  height : Double
+  color_linear : Vec3
+  intensity : Double
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum RenderTargetOrigin {
   TopLeft
   LowerLeft
@@ -608,6 +700,17 @@ pub(all) struct ShadowConsumerEdge {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ShadowDegradationRecord {
+  light_stable_id : UInt32
+  light_kind : LightKindTag
+  declared_priority : Int32
+  requested_layers : Int32
+  remaining_layers : Int32
+  reason_code : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ShadowDepthFormat {
   Depth32Float
   DepthComponent24
@@ -625,6 +728,15 @@ pub(all) struct ShadowDepthMap {
   backend : GraphicsBackend
   depth_format : ShadowDepthFormat
   depths : FixedArray[Double]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShadowLayerAllocation {
+  light_stable_id : UInt32
+  light_kind : LightKindTag
+  declared_priority : Int32
+  start_layer : Int32
+  layer_count : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -758,6 +870,93 @@ pub(all) struct SurfaceLightingResult {
   ambient_fill_linear : Vec3
   hemisphere_fill_linear : Vec3
   total_linear : Vec3
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UnpackedV6LightUbo {
+  active_count : UInt32
+  overflow_count : UInt32
+  shadow_layer_count : UInt32
+  flags : UInt32
+  ambient_r : Float
+  ambient_g : Float
+  ambient_b : Float
+  records : Array[PackedLightRecord]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum V6Light {
+  Directional(DirectionalLight)
+  Point(PointLight)
+  Spot(SpotLight)
+  Ambient(AmbientLight)
+  Hemisphere(HemisphereLight)
+  RectArea(RectAreaLight)
+}
+pub fn V6Light::casts_shadow(Self) -> Bool
+pub fn V6Light::from_v5(Light) -> Self
+pub fn V6Light::kind_tag(Self) -> LightKindTag
+pub fn V6Light::stable_id(Self) -> UInt32
+pub fn V6Light::type_code(Self) -> UInt32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6LightDescriptor {
+  type_tag : String
+  light : V6Light
+  declared_priority : Int32
+  importance_score : Double
+  enabled : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6LightEntry {
+  light : V6Light
+  declared_priority : Int32
+  importance_score : Double
+  enabled : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6LightList {
+  active_generation : Int32
+  owner_generation : Int32
+  selected : Array[V6SelectedLight]
+  selected_ids : Array[UInt32]
+  effective_capacity : Int32
+  visible_count : Int32
+  culled_count : Int32
+  overflow_count : Int32
+  shadow_layer_count : Int32
+  ambient_sum_linear : Vec3
+  header_bytes : Int32
+  record_stride_bytes : Int32
+  total_ubo_bytes : Int32
+  packed_ubo : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6SelectedLight {
+  light : V6Light
+  declared_priority : Int32
+  quantized_importance : UInt32
+  shadow_slot : UInt32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct V6ShadowBudgetPlan {
+  active_generation : Int32
+  owner_generation : Int32
+  backend : GraphicsBackend
+  depth_format : ShadowDepthFormat
+  map_resolution : Int32
+  layer_budget : Int32
+  used_layers : Int32
+  remaining_layers : Int32
+  estimated_shadow_bytes : Int32
+  live_allocations : Array[ShadowLayerAllocation]
+  degradations : Array[ShadowDegradationRecord]
+  passes : Array[ShadowPassDescriptor]
+  consumers : Array[ShadowConsumerEdge]
 }
 
 #derive(Eq, @debug.Debug)

@@ -1,0 +1,1135 @@
+#!/usr/bin/env node
+// Acceptance runner for capability: geometry-instancing-and-lines (SWB6-010..SWB6-018)
+// Exercises real production code in libs/jenevelle/runtime + MoonBit bridge + v6_proofs.
+
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const CAPABILITY = "geometry-instancing-and-lines";
+
+const TIERS = {
+  "SWB6-010": "L2",
+  "SWB6-011": "L0",
+  "SWB6-012": "L0",
+  "SWB6-013": "L0",
+  "SWB6-014": "L2",
+  "SWB6-015": "L0",
+  "SWB6-016": "L0",
+  "SWB6-017": "L0",
+  "SWB6-018": "L0",
+};
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const CHANGE_DIR = path.resolve(__dirname, "../..");
+const REPO_ROOT = path.resolve(CHANGE_DIR, "../../..");
+
+const reqId = process.argv[2] || "";
+const tier = TIERS[reqId] || "L0";
+
+function fail(reason) {
+  const safe = String(reason).replace(/\s+/g, "_").slice(0, 240);
+  process.stderr.write(
+    `verdict=failed requirement=${reqId || "UNKNOWN"} capability=${CAPABILITY} tier=${tier} reason=${safe}\n`,
+  );
+  process.exit(1);
+}
+
+function assert(cond, msg) {
+  if (!cond) {
+    throw new Error(msg);
+  }
+}
+
+function approxEq(a, b, eps = 1e-4) {
+  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= eps;
+}
+
+function getGitTree() {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  } catch {
+    return "unknown";
+  }
+}
+
+function verifyV6ProofKernel(kernelName, resultPredicateName) {
+  const proofsDir = path.join(REPO_ROOT, "libs/jenevelle/v6_proofs");
+  const kernelsFile = path.join(proofsDir, "v6_kernels.mbt");
+  const specFile = path.join(proofsDir, "v6_spec.mbtp");
+  const witnessFile = path.join(proofsDir, "v6_witnesses.mbt");
+  const mbtiFile = path.join(proofsDir, "pkg.generated.mbti");
+
+  for (const f of [kernelsFile, specFile, witnessFile, mbtiFile]) {
+    assert(existsSync(f), `missing_v6_proofs_file:${path.basename(f)}`);
+  }
+
+  const kernelsSrc = readFileSync(kernelsFile, "utf8");
+  const specSrc = readFileSync(specFile, "utf8");
+  const witnessSrc = readFileSync(witnessFile, "utf8");
+  const mbtiSrc = readFileSync(mbtiFile, "utf8");
+
+  assert(kernelsSrc.includes(`pub fn ${kernelName}(`), `missing_kernel_def:${kernelName}`);
+  assert(kernelsSrc.includes("proof_ensure:"), `missing_proof_ensure:${kernelName}`);
+  assert(kernelsSrc.includes(resultPredicateName), `missing_kernel_predicate_ref:${resultPredicateName}`);
+  assert(specSrc.includes(`predicate ${resultPredicateName}(`), `missing_spec_predicate:${resultPredicateName}`);
+  assert(witnessSrc.includes(kernelName), `missing_proof_witness:${kernelName}`);
+  assert(mbtiSrc.includes(`pub fn ${kernelName}(`), `missing_mbti_export:${kernelName}`);
+}
+
+function cross3(a, b) {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+function dot3(a, b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+function translatePositions(mesh, dx, dy, dz) {
+  const positions = new Float32Array(mesh.positions.length);
+  for (let i = 0; i < mesh.positions.length; i += 3) {
+    positions[i] = mesh.positions[i] + dx;
+    positions[i + 1] = mesh.positions[i + 1] + dy;
+    positions[i + 2] = mesh.positions[i + 2] + dz;
+  }
+  return { ...mesh, positions };
+}
+
+function edgeKey(a, b) {
+  const q = (p) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)},${Math.round(p[2] * 1e4)}`;
+  const ka = q(a);
+  const kb = q(b);
+  return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+}
+
+async function main() {
+  if (!TIERS[reqId]) {
+    fail(`unknown_requirement:${reqId}`);
+  }
+
+  const runtimeUrl = pathToFileURL(path.join(REPO_ROOT, "libs/jenevelle/runtime/index.mjs")).href;
+  const rt = await import(runtimeUrl);
+
+  const {
+    BatchedMesh,
+    CatmullRomCurve3,
+    CubicBezierCurve3,
+    InstancedMesh,
+    Line2Geometry,
+    LineCurve3,
+    admitFrameEnvelope,
+    buildWideLineQuadData,
+    computeParallelTransportFrames,
+    createBoxGeometry,
+    createConeGeometry,
+    createCylinderGeometry,
+    createEdgesGeometry,
+    createPlaneGeometry,
+    createProjectionMatrix,
+    createSphereGeometry,
+    createTorusGeometry,
+    createTubeGeometry,
+    getLightAbiConstants,
+    mat4Identity,
+    mat4LookAt,
+    mat4Multiply,
+    mat4Translate,
+    sha256HexSync,
+    transformAabbMat4,
+    validateVertexLayout,
+  } = rt;
+
+  // =========================================================================
+  // SWB6-010: Checked interleaved vertex layouts (L2)
+  // =========================================================================
+  if (reqId === "SWB6-010") {
+    verifyV6ProofKernel("vertex_layout_bounds_checked", "vertex_layout_bounds_result_valid");
+
+    const vertexCount = 16;
+    const stride = 36;
+    const interleavedLayout = {
+      stride,
+      attributes: [
+        { name: "position", location: 0, offset: 0, components: 3, type: "FLOAT", divisor: 0 },
+        { name: "normal", location: 1, offset: 12, components: 3, type: "FLOAT", divisor: 0 },
+        { name: "uv", location: 2, offset: 24, components: 2, type: "FLOAT", divisor: 0 },
+        { name: "color", location: 3, offset: 32, components: 4, type: "UNSIGNED_BYTE", normalized: true, divisor: 0 },
+      ],
+    };
+    const backingBuffer = new ArrayBuffer(vertexCount * stride); // 576 bytes
+
+    let gpuUploads = 0;
+    const admitAndUploadLayout = (layout, count, byteLen, opts = {}) => {
+      const check = validateVertexLayout(layout, count, byteLen, opts);
+      if (!check.ok) return { ...check, uploaded: false };
+      gpuUploads += 1;
+      return { ...check, uploaded: true };
+    };
+
+    const okRes = admitAndUploadLayout(interleavedLayout, vertexCount, backingBuffer.byteLength);
+    assert(okRes.ok === true && okRes.uploaded === true, "valid_interleaved_layout_must_admit");
+    assert(okRes.stride === 36 && okRes.maxEndByte === 576 && okRes.maxEndByte <= backingBuffer.byteLength, "layout_bounds_mismatch");
+    assert(okRes.attributes.length === 4, "attribute_count_mismatch");
+    assert(
+      okRes.attributes[0].offset === 0 &&
+        okRes.attributes[1].offset === 12 &&
+        okRes.attributes[2].offset === 24 &&
+        okRes.attributes[3].offset === 32 &&
+        okRes.attributes[3].type === "UNSIGNED_BYTE" &&
+        okRes.attributes[3].normalized === true &&
+        okRes.attributes[3].divisor === 0,
+      "layout_attributes_must_reproduce_without_deinterleaving",
+    );
+
+    // Instance divisor validation
+    const instLayout = {
+      stride: 16,
+      attributes: [{ name: "iTint", location: 4, offset: 0, components: 4, type: "FLOAT", divisor: 2 }],
+    };
+    const instOk = admitAndUploadLayout(instLayout, 10, 5 * 16, { instanceCount: 10 });
+    assert(instOk.ok === true && instOk.attributes[0].divisor === 2 && instOk.maxEndByte === 80, "instanced_divisor_layout_failed");
+
+    // Live MoonBit bridge span admission check
+    const abi = getLightAbiConstants();
+    assert(abi.ok && typeof abi.abiDigest === "string", "moonbit_abi_failed");
+    const mbGood = admitFrameEnvelope({
+      abiDigest: abi.abiDigest,
+      frameRev: 1,
+      expectedGen: 1,
+      actualGen: 1,
+      arenaBytes: 1024,
+      spans: [{ destBufferId: 1, handleGen: 1, arenaOffset: 0, byteLen: 576, align: 16, destOffset: 0 }],
+    });
+    assert(mbGood.ok === true, "moonbit_valid_span_must_admit");
+
+    // Negative control: overrun final attribute past end of vertex buffer by 1 component (4 bytes on FLOAT uv)
+    const uploadsBeforeNeg = gpuUploads;
+    const overrunLayout = {
+      stride: 32,
+      attributes: [
+        { name: "position", location: 0, offset: 0, components: 3, type: "FLOAT", divisor: 0 },
+        { name: "normal", location: 1, offset: 12, components: 3, type: "FLOAT", divisor: 0 },
+        { name: "uv", location: 2, offset: 24, components: 2, type: "FLOAT", divisor: 0 },
+      ],
+    };
+    // 16 vertices * 32 bytes = 512 bytes; buffer is 508 bytes (1 FLOAT component short!)
+    const overrunRes = admitAndUploadLayout(overrunLayout, 16, 508);
+    assert(overrunRes.ok === false && overrunRes.code === "BUFFER_OVERRUN" && overrunRes.uploaded === false, "one_component_overrun_must_reject");
+    // Overflow guard check (65536 * 65536 overflows 32-bit int)
+    const overflowRes = admitAndUploadLayout(
+      { stride: 65536, attributes: [{ name: "p", location: 0, offset: 0, components: 3, type: "FLOAT" }] },
+      65536,
+      2147483647,
+    );
+    assert(overflowRes.ok === false && overflowRes.uploaded === false, "overflow_layout_must_reject");
+    assert(gpuUploads === uploadsBeforeNeg, "rejected_layouts_must_trigger_zero_gpu_uploads");
+
+    const mbBad = admitFrameEnvelope({
+      abiDigest: abi.abiDigest,
+      frameRev: 1,
+      expectedGen: 1,
+      actualGen: 1,
+      arenaBytes: 508,
+      spans: [{ destBufferId: 1, handleGen: 1, arenaOffset: 0, byteLen: 512, align: 16, destOffset: 0 }],
+    });
+    assert(mbBad.ok === false && mbBad.gpuCallsPermitted === 0, "moonbit_overrun_span_must_refuse");
+  }
+
+  // =========================================================================
+  // SWB6-011: Instanced mesh constant draw count (L0)
+  // =========================================================================
+  else if (reqId === "SWB6-011") {
+    const geom = createBoxGeometry({ width: 1, height: 1, depth: 1 });
+    const checkInstancedPass = (drawLog, divisorMap, renderedCentroids, expectedK) => {
+      if (drawLog.length !== 1) return { ok: false, reason: `draw_count_not_constant:${drawLog.length}` };
+      if (!drawLog[0].instanced || drawLog[0].instanceCount !== expectedK) {
+        return { ok: false, reason: "missing_instanced_draw_call" };
+      }
+      for (const loc of [4, 5, 6, 7]) {
+        if (divisorMap.get(loc) !== 1) return { ok: false, reason: `divisor_disabled_at_${loc}` };
+      }
+      const uniqueKeys = new Set(renderedCentroids.map((c) => `${c[0].toFixed(2)},${c[1].toFixed(2)},${c[2].toFixed(2)}`));
+      if (uniqueKeys.size !== expectedK) return { ok: false, reason: `collapsed_transforms:${uniqueKeys.size}_vs_${expectedK}` };
+      return { ok: true };
+    };
+
+    const runInstancedPass = (instMesh, opts = {}) => {
+      const desc = instMesh.buildPassDrawDescriptor("color");
+      assert(desc.ok === true, "instanced_pass_descriptor_failed");
+      const divisorMap = new Map();
+      const drawLog = [];
+      const effectiveDivisor = opts.disableDivisor ? 0 : 1;
+      for (const loc of [4, 5, 6, 7]) {
+        divisorMap.set(loc, opts.disableDivisor ? 0 : desc.attributeDivisors[`iModelCol${loc - 4}`]);
+      }
+
+      const data = desc.transformBufferHandle.data;
+      const centroids = [];
+      if (opts.expandNonInstanced) {
+        for (let k = 0; k < desc.instanceCount; k += 1) {
+          drawLog.push({ instanced: false, indexCount: desc.indexCount, instanceCount: 1 });
+          centroids.push([data[k * 16 + 12], data[k * 16 + 13], data[k * 16 + 14]]);
+        }
+      } else {
+        drawLog.push({ instanced: true, indexCount: desc.indexCount, instanceCount: desc.instanceCount });
+        for (let k = 0; k < desc.instanceCount; k += 1) {
+          const slot = effectiveDivisor === 0 ? 0 : k;
+          centroids.push([data[slot * 16 + 12], data[slot * 16 + 13], data[slot * 16 + 14]]);
+        }
+      }
+      return { desc, drawLog, divisorMap, centroids };
+    };
+
+    // Positive acceptance: constant draw count = 1 across scaling K = 1, 8, 64, 256
+    for (const K of [1, 8, 64, 256]) {
+      const inst = new InstancedMesh({ geometry: geom, materialId: "shared_pbr" });
+      for (let i = 0; i < K; i += 1) {
+        inst.addInstance({ transform: mat4Translate(i * 2.5, 0, -4) });
+      }
+      assert(inst.validateInstanceLayouts().ok === true, `instance_layout_invalid_K_${K}`);
+      const exec = runInstancedPass(inst);
+      assert(exec.desc.drawCount === 1 && exec.desc.instanceCount === K, `descriptor_draw_count_mismatch_K_${K}`);
+      assert(checkInstancedPass(exec.drawLog, exec.divisorMap, exec.centroids, K).ok, `instanced_pass_check_failed_K_${K}`);
+    }
+
+    // Negative controls on K = 8 fixture
+    const negInst = new InstancedMesh({ geometry: geom, materialId: "shared_pbr" });
+    for (let i = 0; i < 8; i += 1) {
+      negInst.addInstance({ transform: mat4Translate(i * 2.5, 0, -4) });
+    }
+    // Control A: disable vertex attribute divisor -> collapses all 8 instances to single transform
+    const noDivExec = runInstancedPass(negInst, { disableDivisor: true });
+    const noDivCheck = checkInstancedPass(noDivExec.drawLog, noDivExec.divisorMap, noDivExec.centroids, 8);
+    assert(noDivCheck.ok === false, "disabled_divisor_control_must_fail");
+
+    // Control B: expand K visible instances into K separate non-instanced draw calls
+    const expandedExec = runInstancedPass(negInst, { expandNonInstanced: true });
+    const expandedCheck = checkInstancedPass(expandedExec.drawLog, expandedExec.divisorMap, expandedExec.centroids, 8);
+    assert(expandedCheck.ok === false && expandedExec.drawLog.length === 8, "expanded_draws_control_must_fail");
+  }
+
+  // =========================================================================
+  // SWB6-012: Per instance color and transform attributes (L0)
+  // =========================================================================
+  else if (reqId === "SWB6-012") {
+    const geom = createBoxGeometry({ width: 1, height: 1, depth: 1 });
+    const inst = new InstancedMesh({ geometry: geom, materialId: "per_inst_mat" });
+    const initialSpecs = [
+      { id: 10, tx: -4, color: [1.0, 0.1, 0.1, 1.0] },
+      { id: 20, tx: -2, color: [0.1, 1.0, 0.1, 1.0] },
+      { id: 30, tx: 0, color: [0.1, 0.1, 1.0, 1.0] },
+      { id: 40, tx: 2, color: [1.0, 1.0, 0.1, 1.0] },
+      { id: 50, tx: 4, color: [0.1, 1.0, 1.0, 1.0] },
+    ];
+    for (const s of initialSpecs) {
+      inst.addInstance({ id: s.id, transform: mat4Translate(s.tx, 0, 0), color: s.color });
+    }
+    inst.compactVisible();
+
+    const readbackBySlot = (mesh) => {
+      const tData = mesh.transformBufferHandle.data;
+      const cData = mesh.colorBufferHandle.data;
+      const idData = mesh.idBufferHandle.data;
+      const out = [];
+      for (let slot = 0; slot < mesh.visibleCount; slot += 1) {
+        out.push({
+          slot,
+          pickId: idData[slot],
+          tx: tData[slot * 16 + 12],
+          color: Array.from(cData.subarray(slot * 4, slot * 4 + 4)),
+        });
+      }
+      return out;
+    };
+
+    // Positive acceptance 1: mutate ONLY target instance 30 transform and color
+    const newColor30 = [0.95, 0.2, 0.85, 1.0];
+    assert(inst.setTransform(30, mat4Translate(77, -12, 5)).ok, "set_transform_30_failed");
+    assert(inst.setColor(30, newColor30).ok, "set_color_30_failed");
+
+    const rb1 = readbackBySlot(inst);
+    for (const s of initialSpecs) {
+      const entry = rb1.find((r) => r.pickId === s.id);
+      assert(entry !== undefined, `missing_stable_id:${s.id}`);
+      if (s.id === 30) {
+        assert(approxEq(entry.tx, 77) && entry.color.every((v, i) => approxEq(v, newColor30[i])), "target_30_not_updated");
+      } else {
+        assert(approxEq(entry.tx, s.tx) && entry.color.every((v, i) => approxEq(v, s.color[i])), `untouched_instance_mutated:${s.id}`);
+      }
+    }
+
+    // Positive acceptance 2: remove earlier instance 10, compact, update middle instance 30
+    assert(inst.removeInstance(10).ok, "remove_10_failed");
+    inst.compactVisible();
+    const updatedColor30 = [0.42, 0.77, 0.13, 1.0];
+    assert(inst.setColor(30, updatedColor30).ok, "set_color_30_after_compaction_failed");
+    assert(inst.getSlotForInstanceId(30) === 1 && inst.getInstanceIdForSlot(1) === 30, "stable_id_mapping_after_compaction_failed");
+
+    const rb2 = readbackBySlot(inst);
+    const checkMiddleInstanceStability = (readback, expectedId, expectedColor, expectedOtherId, expectedOtherColor) => {
+      const target = readback.find((r) => r.pickId === expectedId);
+      if (!target) return { ok: false, reason: "target_id_missing_or_shifted" };
+      if (!target.color.every((v, i) => approxEq(v, expectedColor[i]))) {
+        return { ok: false, reason: "target_color_mismatch" };
+      }
+      const other = readback.find((r) => r.pickId === expectedOtherId);
+      if (!other || !other.color.every((v, i) => approxEq(v, expectedOtherColor[i]))) {
+        return { ok: false, reason: "neighbor_corrupted" };
+      }
+      return { ok: true };
+    };
+    assert(checkMiddleInstanceStability(rb2, 30, updatedColor30, 40, initialSpecs[3].color).ok, "compacted_stability_failed");
+
+    // Negative control: compact after removing earlier instance 10 WITHOUT maintaining stable ID mapping
+    // Naive control leaves stale slot index 2 for id 30 (which is now id 40 after compaction!)
+    // and writes sequential slot index as pick ID instead of stable instance ID.
+    const naiveCompacted = initialSpecs.filter((s) => s.id !== 10).map((s, slot) => ({
+      slot,
+      pickId: slot, // shifted pick ID instead of stable ID
+      tx: s.tx,
+      color: s.color.slice(),
+    }));
+    const staleSlotFor30 = 2; // was slot 2 before removing id 10; now belongs to id 40!
+    naiveCompacted[staleSlotFor30].color = updatedColor30.slice();
+    const negStability = checkMiddleInstanceStability(naiveCompacted, 30, updatedColor30, 40, initialSpecs[3].color);
+    assert(negStability.ok === false, "unmapped_compaction_control_must_fail");
+  }
+
+  // =========================================================================
+  // SWB6-013: Batched mesh multi draw index ranges (L0)
+  // =========================================================================
+  else if (reqId === "SWB6-013") {
+    const batch = new BatchedMesh({ materialId: "batched_pbr" });
+    const meshA = translatePositions(createBoxGeometry({ width: 1, height: 1, depth: 1 }), -6, 0, 0);
+    const meshB = translatePositions(createSphereGeometry({ radius: 0.7, widthSegments: 8, heightSegments: 6 }), -2, 0, 0);
+    const meshC = translatePositions(createConeGeometry({ radius: 0.7, height: 1.4, radialSegments: 10 }), 2, 0, 0);
+    const meshD = translatePositions(createPlaneGeometry({ width: 1.5, height: 1.5, widthSegments: 2, heightSegments: 2 }), 6, 0, 0);
+
+    assert(batch.addMesh(meshA, { sourceId: 100 }).ok, "add_100_failed");
+    assert(batch.addMesh(meshB, { sourceId: 200 }).ok, "add_200_failed");
+    assert(batch.addMesh(meshC, { sourceId: 300 }).ok, "add_300_failed");
+    assert(batch.addMesh(meshD, { sourceId: 400 }).ok, "add_400_failed");
+
+    const renderBatchedPath = (bMesh, useMultiDraw, overridePlan = null) => {
+      const renderedDraws = [];
+      const glMock = {
+        getExtension(name) {
+          if (useMultiDraw && name === "WEBGL_multi_draw") {
+            return {
+              multiDrawElementsWEBGL(_mode, counts, _cOff, _type, offsetsBytes, _oOff, drawCount) {
+                for (let i = 0; i < drawCount; i += 1) {
+                  renderedDraws.push({ indexCount: counts[i], byteOffset: offsetsBytes[i] });
+                }
+              },
+            };
+          }
+          return null;
+        },
+        drawElements(_mode, count, _type, byteOffset) {
+          renderedDraws.push({ indexCount: count, byteOffset });
+        },
+      };
+
+      const res = overridePlan
+        ? overridePlan
+        : bMesh.execute(glMock, { forceFallback: !useMultiDraw });
+
+      // Deterministically hash vertex positions & sourceIds covered by executed ranges
+      const vArena = bMesh.vertexArena;
+      const iArena = bMesh.indexArena;
+      const samples = [];
+      const drawsToRaster = overridePlan ? overridePlan.coveredRanges : res.coveredRanges;
+      for (const r of drawsToRaster) {
+        const startIdx = r.byteOffset / 4;
+        for (let k = 0; k < r.indexCount; k += 1) {
+          const vi = iArena[startIdx + k];
+          const px = vArena[vi * 8];
+          const py = vArena[vi * 8 + 1];
+          const pz = vArena[vi * 8 + 2];
+          samples.push(`${r.sourceId}:${px.toFixed(3)},${py.toFixed(3)},${pz.toFixed(3)}`);
+        }
+      }
+      return {
+        res,
+        renderedDraws,
+        pixelAndIdHash: sha256HexSync(samples.join("|")),
+        sourceIds: drawsToRaster.map((r) => r.sourceId),
+      };
+    };
+
+    const mdFull = renderBatchedPath(batch, true);
+    const fbFull = renderBatchedPath(batch, false);
+    assert(mdFull.res.path === "multi_draw" && mdFull.res.drawCalls === 1, "multi_draw_single_call_expected");
+    assert(fbFull.res.path === "range_loop" && fbFull.res.drawCalls === 4, "fallback_4_calls_expected");
+    assert(mdFull.pixelAndIdHash === fbFull.pixelAndIdHash, "multi_draw_must_match_fallback_pixels_and_ids");
+    assert(JSON.stringify(mdFull.sourceIds) === JSON.stringify([100, 200, 300, 400]), "full_source_ids_mismatch");
+
+    // Capture pre-removal plan before removing middle range 200 (for stale negative control)
+    const stalePreRemovalPlan = batch.execute({
+      getExtension: () => ({ multiDrawElementsWEBGL() {} }),
+    });
+
+    // Remove middle range 200 and verify both paths stay identical with preserved IDs [100, 300, 400]
+    assert(batch.removeRange(200).ok, "remove_200_failed");
+    const mdAfter = renderBatchedPath(batch, true);
+    const fbAfter = renderBatchedPath(batch, false);
+    assert(mdAfter.pixelAndIdHash === fbAfter.pixelAndIdHash, "post_removal_paths_must_match");
+    assert(JSON.stringify(mdAfter.sourceIds) === JSON.stringify([100, 300, 400]), "post_removal_ids_must_not_shift");
+
+    // Negative control 1: shifted source IDs after removing middle range
+    const shiftedControl = {
+      ...mdAfter.res,
+      coveredRanges: mdAfter.res.coveredRanges.map((r, idx) => ({ ...r, sourceId: (idx + 1) * 100 })),
+    };
+    const shiftedRender = renderBatchedPath(batch, true, shiftedControl);
+    assert(
+      shiftedRender.pixelAndIdHash !== fbAfter.pixelAndIdHash &&
+        JSON.stringify(shiftedRender.sourceIds) !== JSON.stringify(fbAfter.sourceIds),
+      "shifted_source_id_control_must_fail",
+    );
+
+    // Negative control 2: stale index count / pre-removal range list retained in multi-draw path
+    const staleRender = renderBatchedPath(batch, true, stalePreRemovalPlan);
+    assert(
+      staleRender.pixelAndIdHash !== fbAfter.pixelAndIdHash &&
+        staleRender.res.totalIndices !== fbAfter.res.totalIndices,
+      "stale_index_count_control_must_fail",
+    );
+  }
+
+  // =========================================================================
+  // SWB6-014: Indexed procedural primitive generation (L2)
+  // =========================================================================
+  else if (reqId === "SWB6-014") {
+    verifyV6ProofKernel("procedural_mesh_budget_checked", "procedural_mesh_budget_result_valid");
+
+    const fixtures = [
+      { name: "plane", closed: false, mesh: createPlaneGeometry({ width: 4, height: 2, widthSegments: 4, heightSegments: 3 }) },
+      { name: "box", closed: true, mesh: createBoxGeometry({ width: 2, height: 3, depth: 4, widthSegments: 2, heightSegments: 2, depthSegments: 2 }) },
+      { name: "sphere", closed: true, mesh: createSphereGeometry({ radius: 1.5, widthSegments: 16, heightSegments: 12 }) },
+      { name: "cylinder", closed: true, mesh: createCylinderGeometry({ radiusTop: 0.8, radiusBottom: 1.2, height: 2.5, radialSegments: 16, heightSegments: 3 }) },
+      { name: "cone", closed: true, mesh: createConeGeometry({ radius: 1.0, height: 2.0, radialSegments: 16, heightSegments: 2 }) },
+      { name: "torus", closed: true, mesh: createTorusGeometry({ radius: 1.2, tube: 0.35, radialSegments: 12, tubularSegments: 20 }) },
+    ];
+
+    const verifyPrimitiveMesh = (mesh, isClosed) => {
+      if (!mesh || !mesh.ok) return { ok: false, reason: "generation_failed" };
+      const { positions, normals, uvs, indices, bounds, vertexCount, indexCount } = mesh;
+      if (vertexCount <= 0 || indexCount <= 0 || indexCount % 3 !== 0) {
+        return { ok: false, reason: "invalid_counts" };
+      }
+      if (positions.length !== vertexCount * 3 || normals.length !== vertexCount * 3 || uvs.length !== vertexCount * 2) {
+        return { ok: false, reason: "attribute_array_length_mismatch" };
+      }
+      // Verify indices within vertex range
+      for (let i = 0; i < indexCount; i += 1) {
+        const idx = indices[i];
+        if (!Number.isInteger(idx) || idx < 0 || idx >= vertexCount) {
+          return { ok: false, reason: `index_oob:${idx}` };
+        }
+      }
+      // Verify unit normals, [0,1] UVs, and bounds enclosing all vertices
+      let minU = Infinity;
+      let maxU = -Infinity;
+      let minV = Infinity;
+      let maxV = -Infinity;
+      for (let v = 0; v < vertexCount; v += 1) {
+        const px = positions[v * 3];
+        const py = positions[v * 3 + 1];
+        const pz = positions[v * 3 + 2];
+        if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)) {
+          return { ok: false, reason: "non_finite_position" };
+        }
+        if (
+          px < bounds.min[0] - 1e-5 || px > bounds.max[0] + 1e-5 ||
+          py < bounds.min[1] - 1e-5 || py > bounds.max[1] + 1e-5 ||
+          pz < bounds.min[2] - 1e-5 || pz > bounds.max[2] + 1e-5
+        ) {
+          return { ok: false, reason: "vertex_outside_bounds" };
+        }
+        const nLen = Math.hypot(normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
+        if (!approxEq(nLen, 1.0, 1e-4)) {
+          return { ok: false, reason: `non_unit_normal:${nLen}` };
+        }
+        const u = uvs[v * 2];
+        const tv = uvs[v * 2 + 1];
+        if (!Number.isFinite(u) || !Number.isFinite(tv) || u < -1e-5 || u > 1 + 1e-5 || tv < -1e-5 || tv > 1 + 1e-5) {
+          return { ok: false, reason: "uv_out_of_range" };
+        }
+        if (u < minU) minU = u;
+        if (u > maxU) maxU = u;
+        if (tv < minV) minV = tv;
+        if (tv > maxV) maxV = tv;
+      }
+      if (minU > 0.05 || maxU < 0.95 || minV > 0.05 || maxV < 0.95) {
+        return { ok: false, reason: "uv_parametrization_incomplete" };
+      }
+
+      // Outward CCW winding & back-face culling check
+      let nonDegenerate = 0;
+      let outwardPass = 0;
+      let signedVolume6 = 0;
+      for (let t = 0; t < indexCount; t += 3) {
+        const i0 = indices[t];
+        const i1 = indices[t + 1];
+        const i2 = indices[t + 2];
+        const v0 = [positions[i0 * 3], positions[i0 * 3 + 1], positions[i0 * 3 + 2]];
+        const v1 = [positions[i1 * 3], positions[i1 * 3 + 1], positions[i1 * 3 + 2]];
+        const v2 = [positions[i2 * 3], positions[i2 * 3 + 1], positions[i2 * 3 + 2]];
+        signedVolume6 += dot3(v0, cross3(v1, v2));
+
+        const e1 = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]];
+        const e2 = [v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]];
+        const fn = cross3(e1, e2);
+        const fnLen = Math.hypot(fn[0], fn[1], fn[2]);
+        if (fnLen < 1e-8) continue;
+        nonDegenerate += 1;
+        const avgN = [
+          normals[i0 * 3] + normals[i1 * 3] + normals[i2 * 3],
+          normals[i0 * 3 + 1] + normals[i1 * 3 + 1] + normals[i2 * 3 + 1],
+          normals[i0 * 3 + 2] + normals[i1 * 3 + 2] + normals[i2 * 3 + 2],
+        ];
+        if (dot3(fn, avgN) > 0) {
+          outwardPass += 1;
+        }
+      }
+      if (nonDegenerate === 0 || outwardPass !== nonDegenerate) {
+        return { ok: false, reason: `winding_failed:${outwardPass}/${nonDegenerate}` };
+      }
+      if (isClosed && signedVolume6 <= 0) {
+        return { ok: false, reason: `negative_signed_volume:${signedVolume6}` };
+      }
+      return { ok: true };
+    };
+
+    for (const fx of fixtures) {
+      const check = verifyPrimitiveMesh(fx.mesh, fx.closed);
+      assert(check.ok, `primitive_${fx.name}_failed:${check.reason}`);
+    }
+
+    // Live MoonBit bridge admission of generated mesh buffer bytes
+    const abi = getLightAbiConstants();
+    const boxBytes = fixtures[1].mesh.positions.byteLength;
+    const mbEnv = admitFrameEnvelope({
+      abiDigest: abi.abiDigest,
+      frameRev: 1,
+      expectedGen: 1,
+      actualGen: 1,
+      arenaBytes: boxBytes + 256,
+      spans: [{ destBufferId: 1, handleGen: 1, arenaOffset: 0, byteLen: boxBytes, align: 16, destOffset: 0 }],
+    });
+    assert(mbEnv.ok === true, "moonbit_primitive_span_failed");
+
+    // Negative control 1: negative dimensions rejected before buffer allocation
+    const negRadiusRes = [
+      createSphereGeometry({ radius: -1 }),
+      createConeGeometry({ radius: -0.5 }),
+      createCylinderGeometry({ radiusTop: 1, radiusBottom: -2 }),
+      createTorusGeometry({ radius: -1, tube: 0.2 }),
+    ];
+    for (const r of negRadiusRes) {
+      assert(r.ok === false && r.positions === undefined && r.indices === undefined, "negative_radius_must_fail_before_alloc");
+    }
+
+    // Negative control 2: segment count exceeding vertex allocation budget rejected before buffer allocation
+    const overBudget1 = createPlaneGeometry({ widthSegments: 1000, heightSegments: 1000, maxVertices: 4096 });
+    const overBudget2 = createSphereGeometry({ widthSegments: 1024, heightSegments: 1024 });
+    assert(
+      overBudget1.ok === false && overBudget1.code === "VERTEX_BUDGET_EXCEEDED" && overBudget1.positions === undefined,
+      "over_budget_plane_must_fail_before_alloc",
+    );
+    assert(
+      overBudget2.ok === false && overBudget2.code === "VERTEX_BUDGET_EXCEEDED" && overBudget2.positions === undefined,
+      "over_budget_sphere_must_fail_before_alloc",
+    );
+
+    // Negative control 3: invert triangle index winding and test with back-face culling
+    const box = fixtures[1].mesh;
+    const invertedIndices = new Uint32Array(box.indices);
+    for (let t = 0; t < invertedIndices.length; t += 3) {
+      const tmp = invertedIndices[t + 1];
+      invertedIndices[t + 1] = invertedIndices[t + 2];
+      invertedIndices[t + 2] = tmp;
+    }
+    const invertedBox = { ...box, indices: invertedIndices };
+    const invCheck = verifyPrimitiveMesh(invertedBox, true);
+    assert(invCheck.ok === false, "inverted_winding_must_fail_backface_check");
+  }
+
+  // =========================================================================
+  // SWB6-015: Finite curve and tube frame generation (L0)
+  // =========================================================================
+  else if (reqId === "SWB6-015") {
+    const lineCurve = new LineCurve3([0, 0, 0], [4, 2, -3]);
+    // S-curve with explicit inflection point at t = 0.5
+    const sBezier = new CubicBezierCurve3([0, 0, 0], [1, 3, 0], [3, -3, 0], [4, 0, 0]);
+    const catmull = new CatmullRomCurve3([
+      [0, 0, 0],
+      [1, 2, 0.5],
+      [2, -2, 1.0],
+      [3, 2, -0.5],
+      [4, 0, 0],
+    ]);
+
+    const verifyFrames = (frames, minContinuityDot = 0.5) => {
+      const n = frames.points.length;
+      if (n < 2) return { ok: false, reason: "too_few_frames" };
+      for (let i = 0; i < n; i += 1) {
+        const P = frames.points[i];
+        const T = frames.tangents[i];
+        const N = frames.normals[i];
+        const B = frames.binormals[i];
+        for (const v of [P, T, N, B]) {
+          if (!v || !Number.isFinite(v[0]) || !Number.isFinite(v[1]) || !Number.isFinite(v[2])) {
+            return { ok: false, reason: `non_finite_frame:${i}` };
+          }
+        }
+        if (
+          !approxEq(Math.hypot(T[0], T[1], T[2]), 1, 1e-4) ||
+          !approxEq(Math.hypot(N[0], N[1], N[2]), 1, 1e-4) ||
+          !approxEq(Math.hypot(B[0], B[1], B[2]), 1, 1e-4)
+        ) {
+          return { ok: false, reason: `non_unit_frame:${i}` };
+        }
+        if (Math.abs(dot3(T, N)) > 1e-4 || Math.abs(dot3(T, B)) > 1e-4 || Math.abs(dot3(N, B)) > 1e-4) {
+          return { ok: false, reason: `non_orthogonal_frame:${i}` };
+        }
+        if (dot3(cross3(T, N), B) < 0.999) {
+          return { ok: false, reason: `left_handed_frame:${i}` };
+        }
+        if (i > 0) {
+          const dotN = dot3(frames.normals[i - 1], N);
+          const dotT = dot3(frames.tangents[i - 1], T);
+          // Parallel transport rotates N by at most the tangent bend angle (no excess twist/flip)
+          if (dotN < minContinuityDot || dotN < dotT - 0.05) {
+            return { ok: false, reason: `frame_twist_flip:${i}` };
+          }
+        }
+      }
+      return { ok: true };
+    };
+
+    for (const [name, curve] of [["line", lineCurve], ["bezier", sBezier], ["catmull", catmull]]) {
+      const frames = computeParallelTransportFrames(curve, 48, false);
+      const check = verifyFrames(frames, 0.4);
+      assert(check.ok, `curve_${name}_frames_failed:${check.reason}`);
+
+      const tube = createTubeGeometry(curve, { tubularSegments: 48, radialSegments: 10, radius: 0.15 });
+      assert(tube.ok === true && tube.vertexCount > 0 && tube.indexCount > 0, `tube_${name}_failed`);
+      for (let i = 0; i < tube.positions.length; i += 1) {
+        assert(Number.isFinite(tube.positions[i]) && Number.isFinite(tube.normals[i]), `tube_${name}_non_finite`);
+      }
+    }
+
+    // Negative control: coincident control points & hairpin segment + unguarded Frenet cross-product control
+    const coincidentCurve = new CubicBezierCurve3([0, 0, 0], [0, 0, 0], [1, 0, 0], [1, 0, 0]);
+    const hairpinCurve = new CubicBezierCurve3([0, 0, 0], [0, 4, 0], [0.001, 4, 0], [0.001, 0, 0]);
+
+    // Real generator handles degenerate/coincident & hairpin spans finitely and rejects invalid radius fail-closed
+    const coincFrames = computeParallelTransportFrames(coincidentCurve, 24, false);
+    assert(verifyFrames(coincFrames, 0.5).ok, "coincident_curve_pt_frames_must_stay_finite");
+    const hairpinFrames = computeParallelTransportFrames(hairpinCurve, 48, false);
+    assert(verifyFrames(hairpinFrames, -0.2).ok, "hairpin_pt_frames_must_stay_finite_and_orthonormal");
+    assert(createTubeGeometry(sBezier, { radius: -0.1 }).ok === false, "negative_tube_radius_must_fail_closed");
+
+    // Unguarded Frenet frame control: B = normalize(T x T'), N = B x T (no guard on zero cross or inflection)
+    const unguardedFrenet = (curve, segs) => {
+      const points = [];
+      const tangents = [];
+      const normals = [];
+      const binormals = [];
+      for (let i = 0; i <= segs; i += 1) {
+        const u = i / segs;
+        points.push(curve.getPoint(u));
+        const tRaw = curve.getTangent(u);
+        const tLen = Math.hypot(tRaw[0], tRaw[1], tRaw[2]);
+        tangents.push([tRaw[0] / tLen, tRaw[1] / tLen, tRaw[2] / tLen]);
+      }
+      for (let i = 0; i <= segs; i += 1) {
+        const tPrev = tangents[Math.max(0, i - 1)];
+        const tNext = tangents[Math.min(segs, i + 1)];
+        const dt = [tNext[0] - tPrev[0], tNext[1] - tPrev[1], tNext[2] - tPrev[2]];
+        const bRaw = cross3(tangents[i], dt);
+        const bLen = Math.hypot(bRaw[0], bRaw[1], bRaw[2]); // 0 on collinear/coincident!
+        const B = [bRaw[0] / bLen, bRaw[1] / bLen, bRaw[2] / bLen]; // NaN when bLen === 0
+        const N = cross3(B, tangents[i]);
+        binormals.push(B);
+        normals.push(N);
+      }
+      return { points, tangents, normals, binormals };
+    };
+
+    const badCoincFrenet = unguardedFrenet(coincidentCurve, 16);
+    assert(verifyFrames(badCoincFrenet, 0.5).ok === false, "unguarded_frenet_coincident_must_fail_finiteness");
+    const badInflectFrenet = unguardedFrenet(sBezier, 48);
+    assert(verifyFrames(badInflectFrenet, 0.5).ok === false, "unguarded_frenet_inflection_must_fail_continuity");
+  }
+
+  // =========================================================================
+  // SWB6-016: Device pixel aware wide lines (L0)
+  // =========================================================================
+  else if (reqId === "SWB6-016") {
+    const requestedWidthCss = 6.0;
+    const polyline = new Line2Geometry({
+      points: [
+        [-2, 0, -5],
+        [0, 1, -4],
+        [2, -0.5, -6],
+      ],
+    });
+    // Independent segments including one segment crossing the near clip plane (z = +0.5 behind eye -> z = -3)
+    const independentSegs = new Line2Geometry({
+      segments: [
+        [[-1, 0, 0.5], [1, 0, -3]],
+        [[-1, 0.5, -2], [1, 0.5, -5]],
+      ],
+    });
+
+    const verifyWideLines = (quadData, expectedCssWidth, dpr, near) => {
+      if (!quadData.ok || quadData.segmentCount <= 0) return { ok: false, reason: "no_quads" };
+      const expectedDevicePx = expectedCssWidth * dpr;
+      for (const q of quadData.screenQuads) {
+        if (!Number.isFinite(q.measuredDeviceWidthPx) || !Number.isFinite(q.w0) || !Number.isFinite(q.w1)) {
+          return { ok: false, reason: "non_finite_quad" };
+        }
+        if (q.w0 <= 0 || q.w1 <= 0) {
+          return { ok: false, reason: "behind_camera_w_blowup" };
+        }
+        if (q.viewZ0 > -near + 1e-4 || q.viewZ1 > -near + 1e-4) {
+          return { ok: false, reason: "unclipped_near_plane_segment" };
+        }
+        if (!approxEq(q.measuredDeviceWidthPx, expectedDevicePx, 1e-3)) {
+          return { ok: false, reason: `width_mismatch:${q.measuredDeviceWidthPx}_vs_${expectedDevicePx}` };
+        }
+        if (!approxEq(q.measuredCssWidthPx, expectedCssWidth, 1e-3)) {
+          return { ok: false, reason: "css_width_mismatch" };
+        }
+      }
+      return { ok: true };
+    };
+
+    const viewMatrix = mat4Identity();
+    const near = 0.5;
+    const configs = [
+      { fovDeg: 60, vw: 800, vh: 600, dpr: 1, backend: "webgl2" },
+      { fovDeg: 20, vw: 800, vh: 600, dpr: 1, backend: "webgl2" },
+      { fovDeg: 60, vw: 1920, vh: 1080, dpr: 2, backend: "webgpu" },
+      { fovDeg: 20, vw: 1920, vh: 1080, dpr: 2, backend: "webgpu" },
+    ];
+
+    for (const cfg of configs) {
+      const projMatrix = createProjectionMatrix(
+        { type: "perspective", fovDeg: cfg.fovDeg, aspect: cfg.vw / cfg.vh, near, far: 100 },
+        cfg.backend,
+      );
+      const opts = {
+        lineWidth: requestedWidthCss,
+        viewportWidth: cfg.vw,
+        viewportHeight: cfg.vh,
+        devicePixelRatio: cfg.dpr,
+        near,
+        backend: cfg.backend,
+        viewMatrix,
+        projMatrix,
+        clipNearPlane: true,
+      };
+      const polyData = polyline.buildQuadData(opts);
+      const segData = independentSegs.buildQuadData(opts);
+      assert(verifyWideLines(polyData, requestedWidthCss, cfg.dpr, near).ok, `polyline_wide_line_failed:${cfg.dpr}`);
+      assert(segData.clippedCount >= 1, "near_plane_crossing_segment_must_clip");
+      assert(verifyWideLines(segData, requestedWidthCss, cfg.dpr, near).ok, `segments_wide_line_failed:${cfg.dpr}`);
+    }
+
+    // Negative control 1: raw 1px hardware line primitive stays clamped at 1px at dpr=1 and dpr=2
+    for (const dpr of [1, 2]) {
+      const rawLineControl = {
+        ok: true,
+        segmentCount: 1,
+        screenQuads: [{
+          w0: 3.0,
+          w1: 5.0,
+          viewZ0: -3.0,
+          viewZ1: -5.0,
+          measuredDeviceWidthPx: 1.0, // hardware GL_LINES clamp
+          measuredCssWidthPx: 1.0 / dpr,
+        }],
+      };
+      assert(verifyWideLines(rawLineControl, requestedWidthCss, dpr, near).ok === false, `raw_1px_line_must_fail_dpr_${dpr}`);
+    }
+
+    // Negative control 2: skip near-plane segment clipping at dpr=1 and dpr=2
+    for (const dpr of [1, 2]) {
+      const projMatrix = createProjectionMatrix(
+        { type: "perspective", fovDeg: 60, aspect: 16 / 9, near, far: 100 },
+        "webgl2",
+      );
+      const unclipped = buildWideLineQuadData([[[-1, 0, 0.5], [1, 0, -3]]], {
+        lineWidth: requestedWidthCss,
+        viewportWidth: 1280,
+        viewportHeight: 720,
+        devicePixelRatio: dpr,
+        near,
+        viewMatrix,
+        projMatrix,
+        clipNearPlane: false,
+      });
+      assert(unclipped.clippedCount === 0, "unclipped_control_must_skip_clip");
+      assert(verifyWideLines(unclipped, requestedWidthCss, dpr, near).ok === false, `unclipped_near_control_must_fail_dpr_${dpr}`);
+    }
+  }
+
+  // =========================================================================
+  // SWB6-017: Crease angle edge geometry extraction (L0)
+  // =========================================================================
+  else if (reqId === "SWB6-017") {
+    // Positive acceptance 1: closed box (12 sharp 90° creases, 6 coplanar face diagonals omitted)
+    const box = createBoxGeometry({ width: 1, height: 1, depth: 1 });
+    const boxEdges = createEdgesGeometry(box, 15);
+    assert(boxEdges.ok === true, "box_edges_failed");
+    assert(
+      boxEdges.boundaryEdgeCount === 0 &&
+        boxEdges.creaseEdgeCount === 12 &&
+        boxEdges.omittedSmoothEdgeCount === 6 &&
+        boxEdges.edgeCount === 12,
+      `box_edge_counts_mismatch:${boxEdges.edgeCount}/${boxEdges.creaseEdgeCount}/${boxEdges.omittedSmoothEdgeCount}`,
+    );
+
+    // Positive acceptance 2: open 3-quad strip with boundary edges (8), sharp 90° crease (1),
+    // gentle 10° smooth bend (1 omitted), and 3 coplanar quad diagonals (3 omitted)
+    const ang10 = (10 * Math.PI) / 180;
+    const p6x = 1 - Math.sin(ang10);
+    const p6z = -1 - Math.cos(ang10);
+    const stripMesh = {
+      positions: new Float32Array([
+        0, 0, 0,      // 0
+        1, 0, 0,      // 1
+        1, 1, 0,      // 2
+        0, 1, 0,      // 3
+        1, 0, -1,     // 4
+        1, 1, -1,     // 5
+        p6x, 0, p6z,  // 6
+        p6x, 1, p6z,  // 7
+      ]),
+      indices: new Uint32Array([
+        0, 1, 2, 0, 2, 3, // Quad 1 (normal +Z)
+        1, 4, 5, 1, 5, 2, // Quad 2 (normal +X, 90° crease at 1-2)
+        4, 6, 7, 4, 7, 5, // Quad 3 (normal tilted 10° from +X at 4-5)
+      ]),
+    };
+    const stripEdges = createEdgesGeometry(stripMesh, 25);
+    assert(stripEdges.ok === true, "strip_edges_failed");
+    assert(
+      stripEdges.boundaryEdgeCount === 8 &&
+        stripEdges.creaseEdgeCount === 1 &&
+        stripEdges.omittedSmoothEdgeCount === 4 &&
+        stripEdges.edgeCount === 9,
+      `strip_edge_counts_mismatch:b=${stripEdges.boundaryEdgeCount},c=${stripEdges.creaseEdgeCount},s=${stripEdges.omittedSmoothEdgeCount}`,
+    );
+    const emittedKeys = stripEdges.segments.map((s) => edgeKey(s.start, s.end));
+    assert(new Set(emittedKeys).size === emittedKeys.length, "duplicate_edge_emitted");
+
+    // Negative control: flat coplanar triangulated quad + control emitting every triangle edge
+    const flatQuad = createPlaneGeometry({ width: 1, height: 1, widthSegments: 1, heightSegments: 1 });
+    const quadEdges = createEdgesGeometry(flatQuad, 1);
+
+    // Compute interior diagonal key (shared by both triangles)
+    const edgeUsage = new Map();
+    for (let t = 0; t < flatQuad.indices.length; t += 3) {
+      const tri = [flatQuad.indices[t], flatQuad.indices[t + 1], flatQuad.indices[t + 2]];
+      for (let e = 0; e < 3; e += 1) {
+        const ia = tri[e];
+        const ib = tri[(e + 1) % 3];
+        const va = flatQuad.positions.subarray(ia * 3, ia * 3 + 3);
+        const vb = flatQuad.positions.subarray(ib * 3, ib * 3 + 3);
+        const k = edgeKey(va, vb);
+        edgeUsage.set(k, (edgeUsage.get(k) || 0) + 1);
+      }
+    }
+    const diagonalKeys = new Set(Array.from(edgeUsage.entries()).filter(([, c]) => c === 2).map(([k]) => k));
+    assert(diagonalKeys.size === 1, "flat_quad_must_have_one_interior_diagonal");
+
+    const checkNoFlatDiagonal = (segments) => {
+      for (const seg of segments) {
+        if (diagonalKeys.has(edgeKey(seg.start, seg.end))) {
+          return { ok: false, reason: "interior_diagonal_emitted" };
+        }
+      }
+      return { ok: true };
+    };
+
+    assert(quadEdges.ok && quadEdges.edgeCount === 4 && quadEdges.omittedSmoothEdgeCount === 1, "flat_quad_should_emit_4_edges");
+    assert(checkNoFlatDiagonal(quadEdges.segments).ok, "real_edge_extractor_must_omit_diagonal");
+
+    // Emit-every-triangle-edge negative control
+    const allEdgesControl = [];
+    for (let t = 0; t < flatQuad.indices.length; t += 3) {
+      const tri = [flatQuad.indices[t], flatQuad.indices[t + 1], flatQuad.indices[t + 2]];
+      for (let e = 0; e < 3; e += 1) {
+        const ia = tri[e];
+        const ib = tri[(e + 1) % 3];
+        allEdgesControl.push({
+          start: flatQuad.positions.subarray(ia * 3, ia * 3 + 3),
+          end: flatQuad.positions.subarray(ib * 3, ib * 3 + 3),
+        });
+      }
+    }
+    assert(checkNoFlatDiagonal(allEdgesControl).ok === false, "emit_all_edges_control_must_fail");
+  }
+
+  // =========================================================================
+  // SWB6-018: Cross pass instanced geometry coherence (L0)
+  // =========================================================================
+  else if (reqId === "SWB6-018") {
+    const geom = createBoxGeometry({ width: 1, height: 1, depth: 1 });
+    const inst = new InstancedMesh({ geometry: geom, materialId: "coherent_pbr" });
+    const positions = [
+      [-3.0, 1.5, -4.0],
+      [-1.0, 2.0, -5.0],
+      [1.5, 1.2, -3.5],
+      [3.5, 1.8, -6.0],
+    ];
+    for (const [x, y, z] of positions) {
+      inst.addInstance({ transform: mat4Translate(x, y, z) });
+    }
+    inst.compactVisible();
+
+    const passes = inst.buildAllPassDrawDescriptors();
+    const requiredPasses = ["color", "shadow", "prepass", "reflection"];
+    for (const p of requiredPasses) {
+      assert(passes[p] && passes[p].ok === true, `missing_pass:${p}`);
+      assert(passes[p].instanced === true && passes[p].drawCount === 1 && passes[p].instanceCount === 4, `pass_draw_mismatch:${p}`);
+      assert(passes[p].revision === inst.revision, `pass_revision_mismatch:${p}`);
+      assert(passes[p].transformBufferHandle === passes.color.transformBufferHandle, `pass_handle_diverged:${p}`);
+    }
+
+    // Evaluate geometric silhouettes / footprints across all 4 passes from committed transform buffers
+    const evalPassFootprints = (passDataMap) => {
+      const n = 4;
+      const getMat = (buf, k) => buf.subarray(k * 16, k * 16 + 16);
+      const colorBounds = [];
+      const depthBounds = [];
+      const shadowFootprints = [];
+      const reflectedBounds = [];
+
+      // Reflection across ground plane y = 0: diag(1, -1, 1, 1)
+      const reflectY = new Float32Array([
+        1, 0, 0, 0,
+        0, -1, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1,
+      ]);
+      // Directional light ray L = (0.25, -1.0, -0.15) projecting onto y = 0 plane
+      const lx = 0.25;
+      const ly = -1.0;
+      const lz = -0.15;
+
+      for (let k = 0; k < n; k += 1) {
+        const mColor = getMat(passDataMap.color, k);
+        const mDepth = getMat(passDataMap.prepass, k);
+        const mShadow = getMat(passDataMap.shadow, k);
+        const mRefl = getMat(passDataMap.reflection, k);
+
+        const cAabb = transformAabbMat4(geom.bounds, mColor);
+        const dAabb = transformAabbMat4(geom.bounds, mDepth);
+        const sAabb = transformAabbMat4(geom.bounds, mShadow);
+        const rAabb = transformAabbMat4(geom.bounds, mat4Multiply(reflectY, mRefl));
+
+        const scx = 0.5 * (sAabb.min[0] + sAabb.max[0]);
+        const scy = 0.5 * (sAabb.min[1] + sAabb.max[1]);
+        const scz = 0.5 * (sAabb.min[2] + sAabb.max[2]);
+        const tGround = -scy / ly;
+        shadowFootprints.push([scx + lx * tGround, 0, scz + lz * tGround]);
+
+        colorBounds.push(cAabb);
+        depthBounds.push(dAabb);
+        reflectedBounds.push(rAabb);
+      }
+
+      // Verify coherence against color pass reference
+      for (let k = 0; k < n; k += 1) {
+        const c = colorBounds[k];
+        const d = depthBounds[k];
+        const r = reflectedBounds[k];
+        // Depth prepass must match color silhouette exactly
+        for (let a = 0; a < 3; a += 1) {
+          if (!approxEq(c.min[a], d.min[a], 1e-5) || !approxEq(c.max[a], d.max[a], 1e-5)) {
+            return { ok: false, reason: `depth_detached:${k}` };
+          }
+        }
+        // Shadow footprint must match projection of color instance center onto y = 0
+        const ccx = 0.5 * (c.min[0] + c.max[0]);
+        const ccy = 0.5 * (c.min[1] + c.max[1]);
+        const ccz = 0.5 * (c.min[2] + c.max[2]);
+        const expectedShadow = [ccx + lx * (-ccy / ly), 0, ccz + lz * (-ccy / ly)];
+        if (
+          !approxEq(shadowFootprints[k][0], expectedShadow[0], 1e-4) ||
+          !approxEq(shadowFootprints[k][2], expectedShadow[2], 1e-4)
+        ) {
+          return { ok: false, reason: `shadow_detached:${k}` };
+        }
+        // Planar reflection silhouette must mirror color across y = 0: x,z identical, y in [-c.max.y, -c.min.y]
+        if (
+          !approxEq(r.min[0], c.min[0], 1e-5) ||
+          !approxEq(r.max[0], c.max[0], 1e-5) ||
+          !approxEq(r.min[2], c.min[2], 1e-5) ||
+          !approxEq(r.max[2], c.max[2], 1e-5) ||
+          !approxEq(r.min[1], -c.max[1], 1e-5) ||
+          !approxEq(r.max[1], -c.min[1], 1e-5)
+        ) {
+          return { ok: false, reason: `reflection_detached:${k}` };
+        }
+      }
+      return { ok: true };
+    };
+
+    const goodCoherence = evalPassFootprints({
+      color: passes.color.transformBufferHandle.data,
+      prepass: passes.prepass.transformBufferHandle.data,
+      shadow: passes.shadow.transformBufferHandle.data,
+      reflection: passes.reflection.transformBufferHandle.data,
+    });
+    assert(goodCoherence.ok, `cross_pass_coherence_failed:${goodCoherence.reason}`);
+
+    // Negative controls: omit per-instance transforms (substitute identity matrix) in shadow or planar reflection pass
+    const identityCollapsed = new Float32Array(4 * 16);
+    for (let k = 0; k < 4; k += 1) {
+      identityCollapsed.set(mat4Identity(), k * 16);
+    }
+
+    const badShadow = evalPassFootprints({
+      color: passes.color.transformBufferHandle.data,
+      prepass: passes.prepass.transformBufferHandle.data,
+      shadow: identityCollapsed,
+      reflection: passes.reflection.transformBufferHandle.data,
+    });
+    assert(badShadow.ok === false && badShadow.reason.startsWith("shadow_detached"), "omitted_shadow_transforms_must_fail");
+
+    const badReflection = evalPassFootprints({
+      color: passes.color.transformBufferHandle.data,
+      prepass: passes.prepass.transformBufferHandle.data,
+      shadow: passes.shadow.transformBufferHandle.data,
+      reflection: identityCollapsed,
+    });
+    assert(badReflection.ok === false && badReflection.reason.startsWith("reflection_detached"), "omitted_reflection_transforms_must_fail");
+  }
+
+  const tree = getGitTree();
+  process.stdout.write(
+    `verdict=passed requirement=${reqId} capability=${CAPABILITY} tier=${tier} positive=passed negative_control=passed tree=${tree}\n`,
+  );
+  process.exit(0);
+}
+
+main().catch((err) => {
+  fail(err && err.message ? err.message : String(err));
+});
