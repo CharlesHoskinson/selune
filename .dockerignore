@@ -1,0 +1,6 @@
+# The Containerfiles copy only these files; keep the build context small.
+*
+!toolchain.lock
+!scripts/
+scripts/*
+!scripts/macos/
