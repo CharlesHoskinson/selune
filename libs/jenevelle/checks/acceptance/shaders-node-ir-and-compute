@@ -2593,9 +2593,21 @@ async function testSWB6_044() {
     expectedSum = (expectedSum + inputData[i]) >>> 0;
   }
 
-  // Uniformity-safe real Dawn WGSL reduction kernel (all 64 threads reach both workgroupBarrier() uniformly!)
-  const dawnReductionWgsl = [
-    "struct Params { count: u32, canary_offset: u32, pad0: u32, pad1: u32 };",
+  const canonicalWgsl = createCanonicalReductionKernelWGSL({ workgroupSize: 64 });
+  const syncCanonical = validateComputeSynchronization(canonicalWgsl);
+  assert(
+    syncCanonical.ok === true &&
+      syncCanonical.hasBoundsGuard === true &&
+      syncCanonical.usesWorkgroupMemory === true &&
+      syncCanonical.hasWorkgroupBarrier === true &&
+      syncCanonical.barrierCount >= 2 &&
+      syncCanonical.usesAtomics === true,
+    `Canonical reduction WGSL failed static sync validation: ${JSON.stringify(syncCanonical)}`,
+  );
+
+  // Explicit non-uniform early-return before workgroupBarrier negative control (must be rejected both statically and by Dawn!)
+  const nonUniformBarrierWgsl = [
+    "struct Params { count: u32, canary_offset: u32, pad1: u32, pad2: u32 };",
     "@group(0) @binding(0) var<uniform> params: Params;",
     "@group(0) @binding(1) var<storage, read> input_buf: array<u32>;",
     "@group(0) @binding(2) var<storage, read_write> output_buf: array<u32>;",
@@ -2603,214 +2615,145 @@ async function testSWB6_044() {
     "var<workgroup> shared_tile: array<u32, 64>;",
     "@compute @workgroup_size(64, 1, 1)",
     "fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {",
-    "  if (gid.x < params.count) {",
-    "    let val = input_buf[gid.x];",
-    "    output_buf[params.canary_offset + gid.x] = val * 2u + 1u;",
-    "    shared_tile[lid.x] = val;",
-    "  } else {",
-    "    shared_tile[lid.x] = 0u;",
-    "  }",
+    "  if (gid.x >= params.count) { return; }",
+    "  let val = input_buf[gid.x];",
+    "  output_buf[params.canary_offset + gid.x] = val * 2u + 1u;",
+    "  shared_tile[lid.x] = val;",
     "  workgroupBarrier();",
     "  for (var stride: u32 = 32u; stride > 0u; stride = stride >> 1u) {",
-    "    if (lid.x < stride) {",
-    "      shared_tile[lid.x] = shared_tile[lid.x] + shared_tile[lid.x + stride];",
-    "    }",
+    "    if (lid.x < stride) { shared_tile[lid.x] = shared_tile[lid.x] + shared_tile[lid.x + stride]; }",
     "    workgroupBarrier();",
     "  }",
-    "  if (lid.x == 0u) {",
-    "    atomicAdd(&total_atomic, shared_tile[0]);",
-    "  }",
+    "  if (lid.x == 0u) { atomicAdd(&total_atomic, shared_tile[0]); }",
     "}",
   ].join("\n");
-
-  // Live Dawn OOB negative control kernel (missing bounds guard overwrites trailing canary guard words!)
-  const dawnOobMutantWgsl = [
-    "struct Params { count: u32, canary_offset: u32, pad0: u32, pad1: u32 };",
-    "@group(0) @binding(0) var<uniform> params: Params;",
-    "@group(0) @binding(1) var<storage, read> input_buf: array<u32>;",
-    "@group(0) @binding(2) var<storage, read_write> output_buf: array<u32>;",
-    "@group(0) @binding(3) var<storage, read_write> total_atomic: atomic<u32>;",
-    "@compute @workgroup_size(64, 1, 1)",
-    "fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>) {",
-    "  // Bounds guard against params.count intentionally omitted -> trailing threads overwrite canary guard!",
-    "  let dst_idx = params.canary_offset + gid.x;",
-    "  if (dst_idx < arrayLength(&output_buf)) {",
-    "    let src_val = select(0xbad00000u | gid.x, input_buf[gid.x] * 2u + 1u, gid.x < arrayLength(&input_buf));",
-    "    output_buf[dst_idx] = src_val;",
-    "  }",
-    "  if (gid.x == 0u) { atomicAdd(&total_atomic, 1u); }",
-    "}",
-  ].join("\n");
-
-  const syncDawn = validateComputeSynchronization(dawnReductionWgsl);
+  const syncNonUnif = validateComputeSynchronization(nonUniformBarrierWgsl);
   assert(
-    syncDawn.ok === true &&
-      syncDawn.hasBoundsGuard === true &&
-      syncDawn.usesWorkgroupMemory === true &&
-      syncDawn.hasWorkgroupBarrier === true &&
-      syncDawn.barrierCount >= 2 &&
-      syncDawn.usesAtomics === true,
-    `Dawn reduction WGSL failed static sync validation: ${JSON.stringify(syncDawn)}`,
+    syncNonUnif.ok === false && syncNonUnif.errors.some((e) => e.code === "NON_UNIFORM_WORKGROUP_BARRIER"),
+    `Static validator missed non-uniform early-return barrier: ${JSON.stringify(syncNonUnif)}`,
   );
 
-  // Execute REAL compute pipelines on Chromium Dawn GPUDevice with copyBufferToBuffer + mapAsync!
+  // Execute PRODUCTION WebGPUComputeExecutor + createCanonicalReductionKernelWGSL directly on Chromium Dawn GPUDevice!
   const gpuRes = await withChromiumRuntimePage({ width: 32, height: 32, enableWebGPU: true }, async ({ page, pageErrors }) => {
     const evalRes = await page.evaluate(
-      async ({
-        posWgsl,
-        oobWgsl,
-        nonUniformWgsl,
-        inputArr,
-        elemCount,
-        canCount,
-        canSentinel,
-      }) => {
+      async ({ inputArr, elemCount, canCount, canSentinel, nonUnifWgsl }) => {
+        const be = await import("/runtime/webgpu-backend.mjs");
         if (!navigator.gpu) throw new Error("Chromium WebGPU navigator.gpu unavailable");
         let adapter = await navigator.gpu.requestAdapter();
         if (!adapter) adapter = await navigator.gpu.requestAdapter({ forceFallbackAdapter: true });
         if (!adapter) throw new Error("Chromium Dawn WebGPU adapter unavailable");
         const device = await adapter.requestDevice();
 
-        const runRealCompute = async (wgslCode, label) => {
-          const totalWords = canCount + elemCount + canCount;
-          const totalBytes = totalWords * 4;
-          const initOut = new Uint32Array(totalWords);
-          for (let i = 0; i < canCount; i += 1) {
-            initOut[i] = canSentinel >>> 0;
-            initOut[canCount + elemCount + i] = canSentinel >>> 0;
-          }
-
-          const paramsBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-          const inBuf = device.createBuffer({
-            size: elemCount * 4,
-            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-          });
-          const outBuf = device.createBuffer({
-            size: totalBytes,
-            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
-          });
-          const atomicBuf = device.createBuffer({
-            size: 4,
-            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
-          });
-          const stageOut = device.createBuffer({
-            size: totalBytes,
-            usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-          });
-          const stageAtomic = device.createBuffer({
-            size: 4,
-            usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-          });
-
-          try {
-            device.queue.writeBuffer(paramsBuf, 0, new Uint32Array([elemCount, canCount, 0, 0]));
-            device.queue.writeBuffer(inBuf, 0, new Uint32Array(inputArr));
-            device.queue.writeBuffer(outBuf, 0, initOut);
-            device.queue.writeBuffer(atomicBuf, 0, new Uint32Array([0]));
-
-            device.pushErrorScope("validation");
-            const mod = device.createShaderModule({ label, code: wgslCode });
-            const info = await mod.getCompilationInfo();
-            const errs = info.messages.filter((m) => m.type === "error").map((m) => `L${m.lineNum}:${m.message}`);
-            if (errs.length > 0) throw new Error(`Dawn compute WGSL error (${label}): ${errs.join("; ")}`);
-
-            const pipeline = device.createComputePipeline({
-              label: `pipe_${label}`,
-              layout: "auto",
-              compute: { module: mod, entryPoint: "cs_main" },
-            });
-            const bg = device.createBindGroup({
-              layout: pipeline.getBindGroupLayout(0),
-              entries: [
-                { binding: 0, resource: { buffer: paramsBuf } },
-                { binding: 1, resource: { buffer: inBuf } },
-                { binding: 2, resource: { buffer: outBuf } },
-                { binding: 3, resource: { buffer: atomicBuf } },
-              ],
-            });
-            const enc = device.createCommandEncoder({ label: `enc_${label}` });
-            const pass = enc.beginComputePass({ label: `pass_${label}` });
-            pass.setPipeline(pipeline);
-            pass.setBindGroup(0, bg);
-            pass.dispatchWorkgroups(Math.ceil(elemCount / 64), 1, 1);
-            pass.end();
-            enc.copyBufferToBuffer(outBuf, 0, stageOut, 0, totalBytes);
-            enc.copyBufferToBuffer(atomicBuf, 0, stageAtomic, 0, 4);
-            device.queue.submit([enc.finish()]);
-            const valErr = await device.popErrorScope();
-            if (valErr) throw new Error(`Dawn validation error (${label}): ${valErr.message}`);
-
-            await stageOut.mapAsync(GPUMapMode.READ);
-            const outWords = new Uint32Array(stageOut.getMappedRange(0, totalBytes).slice(0));
-            stageOut.unmap();
-
-            await stageAtomic.mapAsync(GPUMapMode.READ);
-            const atomicVal = new Uint32Array(stageAtomic.getMappedRange(0, 4).slice(0))[0];
-            stageAtomic.unmap();
-
-            const corruptedLeading = [];
-            const corruptedTrailing = [];
-            for (let i = 0; i < canCount; i += 1) {
-              if (outWords[i] !== (canSentinel >>> 0)) corruptedLeading.push(i);
-              if (outWords[canCount + elemCount + i] !== (canSentinel >>> 0)) corruptedTrailing.push(i);
-            }
-            return {
-              output: Array.from(outWords.slice(canCount, canCount + elemCount)),
-              atomicTotal: atomicVal,
-              corruptedLeading,
-              corruptedTrailing,
-            };
-          } finally {
-            paramsBuf.destroy();
-            inBuf.destroy();
-            outBuf.destroy();
-            atomicBuf.destroy();
-            stageOut.destroy();
-            stageAtomic.destroy();
-          }
-        };
-
         try {
-          const posDawn = await runRealCompute(posWgsl, "dawn_reduction_pos");
-          const oobDawn = await runRealCompute(oobWgsl, "dawn_oob_mutant");
+          const inputU32 = new Uint32Array(inputArr);
+          const wgsl = be.createCanonicalReductionKernelWGSL({ workgroupSize: 64 });
+          const modInfo = await device.createShaderModule({ code: wgsl }).getCompilationInfo();
+          const canonicalCompileErrors = modInfo.messages
+            .filter((m) => m.type === "error")
+            .map((m) => `L${m.lineNum}:${m.message}`);
 
-          // Negative control: invalid WGSL AND non-uniform workgroupBarrier rejected by Dawn validation error scope!
-          device.pushErrorScope("validation");
-          const badSyntaxMod = device.createShaderModule({
-            label: "invalid_syntax_compute",
-            code: "@compute @workgroup_size(64) fn cs_main() { let x: u32 = NOT_A_SYMBOL; }",
+          const executor = new be.WebGPUComputeExecutor({ device });
+          const posRes = await executor.dispatch({
+            wgsl,
+            workgroupSize: 64,
+            elementCount: elemCount,
+            inputData: inputU32,
+            canarySentinel: canSentinel,
+            canaryCount: canCount,
           });
-          const badSyntaxInfo = await badSyntaxMod.getCompilationInfo();
-          const badSyntaxValErr = await device.popErrorScope();
 
-          device.pushErrorScope("validation");
-          const nonUnifMod = device.createShaderModule({
-            label: "non_uniform_barrier_compute",
-            code: nonUniformWgsl,
+          // Live Dawn negative control 1: omitted bounds guard refused statically, and corrupts real GPU trailing canaries when bypassed!
+          const noBoundsWgsl = be.createCanonicalReductionKernelWGSL({ workgroupSize: 64, omitBoundsGuard: true });
+          const noBoundsStatic = await executor.dispatch({
+            wgsl: noBoundsWgsl,
+            workgroupSize: 64,
+            elementCount: elemCount,
+            inputData: inputU32,
+            canarySentinel: canSentinel,
+            canaryCount: canCount,
           });
-          const nonUnifInfo = await nonUnifMod.getCompilationInfo();
-          const nonUnifValErr = await device.popErrorScope();
+          const noBoundsLive = await executor.dispatch({
+            wgsl: noBoundsWgsl,
+            workgroupSize: 64,
+            elementCount: elemCount,
+            inputData: inputU32,
+            canarySentinel: canSentinel,
+            canaryCount: canCount,
+            skipStaticValidation: true,
+          });
+
+          // Live Dawn negative control 2: omitted barrier refused statically!
+          const noBarrierWgsl = be.createCanonicalReductionKernelWGSL({ workgroupSize: 64, omitBarrier: true });
+          const noBarrierStatic = await executor.dispatch({
+            wgsl: noBarrierWgsl,
+            workgroupSize: 64,
+            elementCount: elemCount,
+            inputData: inputU32,
+            canarySentinel: canSentinel,
+            canaryCount: canCount,
+          });
+
+          // Live Dawn negative control 3: invalid syntax WGSL returns typed WGSL_COMPILATION_ERROR (not CANARY_GUARD_CORRUPTED)!
+          const badSyntaxRes = await executor.dispatch({
+            wgsl: "@compute @workgroup_size(64, 1, 1) fn cs_main() { let x: u32 = NOT_A_SYMBOL; }",
+            workgroupSize: 64,
+            elementCount: elemCount,
+            inputData: inputU32,
+            canarySentinel: canSentinel,
+            canaryCount: canCount,
+            skipStaticValidation: true,
+          });
+
+          // Live Dawn negative control 4: non-uniform workgroupBarrier rejected cleanly with WGSL_COMPILATION_ERROR!
+          const nonUnifRes = await executor.dispatch({
+            wgsl: nonUnifWgsl,
+            workgroupSize: 64,
+            elementCount: elemCount,
+            inputData: inputU32,
+            canarySentinel: canSentinel,
+            canaryCount: canCount,
+            skipStaticValidation: true,
+          });
 
           return {
-            posDawn,
-            oobDawn,
-            badSyntaxErrorCount: badSyntaxInfo.messages.filter((m) => m.type === "error").length,
-            badSyntaxScopeErr: badSyntaxValErr ? badSyntaxValErr.message : null,
-            nonUnifErrorCount: nonUnifInfo.messages.filter((m) => m.type === "error").length,
-            nonUnifScopeErr: nonUnifValErr ? nonUnifValErr.message : null,
+            canonicalCompileErrors,
+            posRes: {
+              ok: posRes.ok,
+              code: posRes.code,
+              executionPath: posRes.executionPath,
+              atomicTotal: posRes.atomicTotal,
+              expectedTotal: posRes.expectedTotal,
+              canaryGuardIntact: posRes.canaryGuardIntact,
+              output: posRes.output ? Array.from(posRes.output) : [],
+            },
+            noBoundsStatic: { ok: noBoundsStatic.ok, code: noBoundsStatic.code },
+            noBoundsLive: {
+              ok: noBoundsLive.ok,
+              code: noBoundsLive.code,
+              corruptedCount: (noBoundsLive.corruptedGuardIndices || []).length,
+            },
+            noBarrierStatic: { ok: noBarrierStatic.ok, code: noBarrierStatic.code },
+            badSyntaxRes: {
+              ok: badSyntaxRes.ok,
+              code: badSyntaxRes.code,
+              errCount: (badSyntaxRes.compilationErrors || []).length,
+            },
+            nonUnifRes: {
+              ok: nonUnifRes.ok,
+              code: nonUnifRes.code,
+              errCount: (nonUnifRes.compilationErrors || []).length,
+            },
           };
         } finally {
           device.destroy();
         }
       },
       {
-        posWgsl: dawnReductionWgsl,
-        oobWgsl: dawnOobMutantWgsl,
-        nonUniformWgsl: createCanonicalReductionKernelWGSL({ workgroupSize: 64 }),
         inputArr: Array.from(inputData),
         elemCount: count,
         canCount: canaryCount,
         canSentinel: canarySentinel,
+        nonUnifWgsl: nonUniformBarrierWgsl,
       },
     );
     return { ...evalRes, pageErrors };
@@ -2818,80 +2761,53 @@ async function testSWB6_044() {
 
   assert(gpuRes.pageErrors.length === 0, `Chromium pageErrors in SWB6-044: ${JSON.stringify(gpuRes.pageErrors)}`);
   assert(
-    gpuRes.posDawn.corruptedLeading.length === 0 &&
-      gpuRes.posDawn.corruptedTrailing.length === 0 &&
-      gpuRes.posDawn.atomicTotal === expectedSum,
-    `Real Dawn WebGPU compute reduction failed: atomic=${gpuRes.posDawn.atomicTotal} exp=${expectedSum} canaries=${JSON.stringify({ lead: gpuRes.posDawn.corruptedLeading, trail: gpuRes.posDawn.corruptedTrailing })}`,
+    gpuRes.canonicalCompileErrors.length === 0,
+    `Canonical reduction WGSL failed Dawn compilation: ${JSON.stringify(gpuRes.canonicalCompileErrors)}`,
   );
+  assert(
+    gpuRes.posRes.ok === true &&
+      gpuRes.posRes.executionPath === "real_webgpu" &&
+      gpuRes.posRes.canaryGuardIntact === true &&
+      gpuRes.posRes.atomicTotal === expectedSum,
+    `Production WebGPUComputeExecutor failed on real Dawn: ${JSON.stringify(gpuRes.posRes)}`,
+  );
+  assert(gpuRes.posRes.output.length === count, `Expected ${count} output elements, got ${gpuRes.posRes.output.length}`);
   for (let i = 0; i < count; i += 1) {
     const exp = ((inputData[i] * 2) + 1) >>> 0;
-    assert(gpuRes.posDawn.output[i] === exp, `Real Dawn compute output mismatch at ${i}: ${gpuRes.posDawn.output[i]} !== ${exp}`);
+    assert(gpuRes.posRes.output[i] === exp, `Real Dawn compute output mismatch at ${i}: ${gpuRes.posRes.output[i]} !== ${exp}`);
   }
-  // Live Dawn negative controls: OOB mutant actually corrupts trailing canaries on GPU; invalid/non-uniform WGSL rejected by Dawn validation scope!
   assert(
-    gpuRes.oobDawn.corruptedTrailing.length === canaryCount,
-    `Real Dawn OOB mutant did not corrupt trailing canary guard bytes: ${JSON.stringify(gpuRes.oobDawn.corruptedTrailing)}`,
+    gpuRes.noBoundsStatic.ok === false && gpuRes.noBoundsStatic.code === "MISSING_BOUNDS_GUARD",
+    `Static check failed to refuse omitted bounds guard: ${JSON.stringify(gpuRes.noBoundsStatic)}`,
   );
   assert(
-    gpuRes.badSyntaxErrorCount > 0 && typeof gpuRes.badSyntaxScopeErr === "string",
-    `Dawn validation error scope failed to reject invalid compute WGSL: ${JSON.stringify(gpuRes)}`,
+    gpuRes.noBoundsLive.ok === false &&
+      gpuRes.noBoundsLive.code === "CANARY_GUARD_CORRUPTED" &&
+      gpuRes.noBoundsLive.corruptedCount === canaryCount,
+    `Real Dawn OOB mutant failed to trip trailing canary guards: ${JSON.stringify(gpuRes.noBoundsLive)}`,
   );
   assert(
-    gpuRes.nonUnifErrorCount > 0 && typeof gpuRes.nonUnifScopeErr === "string",
-    `Dawn validation error scope failed to reject non-uniform workgroupBarrier WGSL: ${JSON.stringify(gpuRes)}`,
+    gpuRes.noBarrierStatic.ok === false && gpuRes.noBarrierStatic.code === "MISSING_WORKGROUP_BARRIER",
+    `Static check failed to refuse dropped workgroup barrier: ${JSON.stringify(gpuRes.noBarrierStatic)}`,
+  );
+  assert(
+    gpuRes.badSyntaxRes.ok === false &&
+      gpuRes.badSyntaxRes.code === "WGSL_COMPILATION_ERROR" &&
+      gpuRes.badSyntaxRes.errCount > 0,
+    `Dawn executor failed to return typed WGSL_COMPILATION_ERROR for bad syntax: ${JSON.stringify(gpuRes.badSyntaxRes)}`,
+  );
+  assert(
+    gpuRes.nonUnifRes.ok === false &&
+      gpuRes.nonUnifRes.code === "WGSL_COMPILATION_ERROR" &&
+      gpuRes.nonUnifRes.errCount > 0,
+    `Dawn executor failed to return typed WGSL_COMPILATION_ERROR for non-uniform barrier: ${JSON.stringify(gpuRes.nonUnifRes)}`,
   );
 
-  // Also keep static + WebGPUComputeExecutor synchronization negative controls (dropped barrier & omitted bounds guard)
+  // Also verify virtual mock deterministic race-detection control for dropped-barrier simulation
   const { createDevice } = createVirtualWebGPUDevice();
-  const vDevice = createDevice();
-  const executor = new WebGPUComputeExecutor({ device: vDevice });
-
-  const noBoundsWgsl = createCanonicalReductionKernelWGSL({ workgroupSize: 64, omitBoundsGuard: true });
-  assert(
-    validateComputeSynchronization(noBoundsWgsl).errors.some((e) => e.code === "MISSING_BOUNDS_GUARD"),
-    "Static validator missed omitted bounds guard",
-  );
-  const noBoundsRefused = await executor.dispatch({
-    wgsl: noBoundsWgsl,
-    workgroupSize: 64,
-    elementCount: count,
-    inputData,
-    canarySentinel,
-    canaryCount,
-  });
-  assert(noBoundsRefused.ok === false && noBoundsRefused.code === "MISSING_BOUNDS_GUARD", "Executor failed to refuse omitted bounds guard");
-  const noBoundsRuntime = await executor.dispatch({
-    wgsl: noBoundsWgsl,
-    workgroupSize: 64,
-    elementCount: count,
-    inputData,
-    canarySentinel,
-    canaryCount,
-    skipStaticValidation: true,
-  });
-  assert(
-    noBoundsRuntime.ok === false &&
-      noBoundsRuntime.code === "CANARY_GUARD_CORRUPTED" &&
-      noBoundsRuntime.corruptedGuardIndices.length > 0,
-    `Canary guard failed to detect OOB trailing-thread write: ${JSON.stringify(noBoundsRuntime)}`,
-  );
-
-  const noBarrierWgsl = createCanonicalReductionKernelWGSL({ workgroupSize: 64, omitBarrier: true });
-  assert(
-    validateComputeSynchronization(noBarrierWgsl).errors.some((e) => e.code === "MISSING_WORKGROUP_BARRIER"),
-    "Static validator missed dropped workgroup barrier",
-  );
-  const noBarrierRefused = await executor.dispatch({
-    wgsl: noBarrierWgsl,
-    workgroupSize: 64,
-    elementCount: count,
-    inputData,
-    canarySentinel,
-    canaryCount,
-  });
-  assert(noBarrierRefused.ok === false && noBarrierRefused.code === "MISSING_WORKGROUP_BARRIER", "Executor failed to refuse dropped workgroup barrier");
-  const noBarrierRuntime = await executor.dispatch({
-    wgsl: noBarrierWgsl,
+  const vExec = new WebGPUComputeExecutor({ device: createDevice() });
+  const noBarrierRuntime = await vExec.dispatch({
+    wgsl: createCanonicalReductionKernelWGSL({ workgroupSize: 64, omitBarrier: true }),
     workgroupSize: 64,
     elementCount: count,
     inputData,
@@ -2909,7 +2825,7 @@ async function testSWB6_044() {
 
 // ---------------------------------------------------------------------------
 // SWB6-045: Portable WebGL2 ping-pong compute subset on LIVE Chromium WebGL2
-//           (real RGBA32F ping-pong FBO stencil + gl.readPixels + typed refusal)
+//           (PRODUCTION WebGL2ComputeSubset RGBA32F GPU dispatch + 0 GL errors)
 // ---------------------------------------------------------------------------
 async function testSWB6_045() {
   const width = 8;
@@ -2918,9 +2834,12 @@ async function testSWB6_045() {
   const wCenter = 0.5;
   const wNeighbor = 0.125;
   const initialData = new Float32Array(width * height);
+  let expectedReductionSum = 0;
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      initialData[y * width + x] = x === 3 && y === 4 ? 16.0 : (x + y * 2) * 0.1;
+      const v = x === 3 && y === 4 ? 16.0 : (x + y * 2) * 0.1;
+      initialData[y * width + x] = v;
+      expectedReductionSum += v;
     }
   }
 
@@ -2956,10 +2875,21 @@ async function testSWB6_045() {
           throw new Error("EXT_color_buffer_float unavailable in Chromium WebGL2");
         }
 
-        const initF32 = new Float32Array(initArr);
+        // Spy on real WebGL2 methods to prove production WebGL2ComputeSubset runs real GPU shaders + readPixels!
+        const calls = {};
+        for (const fnName of ["createProgram", "compileShader", "useProgram", "texImage2D", "drawArrays", "readPixels"]) {
+          const orig = gl[fnName].bind(gl);
+          calls[fnName] = 0;
+          gl[fnName] = (...args) => {
+            calls[fnName] += 1;
+            return orig(...args);
+          };
+        }
 
-        // 1. Live WebGL2ComputeSubset API on real WebGL2 context (positive + typed refusals + handle hygiene)
+        const initF32 = new Float32Array(initArr);
         const subset = new WebGL2ComputeSubset(gl);
+
+        // 1. Real GPU 3-iteration 5-point stencil dispatch through production WebGL2ComputeSubset
         const subsetStencil = subset.dispatch({
           operation: "ping_pong_stencil_2d",
           width: w,
@@ -2969,6 +2899,34 @@ async function testSWB6_045() {
           neighborWeight: wN,
           initialData: initF32,
         });
+        const stencilCalls = { ...calls };
+        const stencilErrors = [];
+        let errCode;
+        while ((errCode = gl.getError()) !== gl.NO_ERROR) stencilErrors.push(errCode);
+
+        // 2. Real GPU 1-iteration dispatch (must diverge sharply from 3-iteration reference!)
+        const subsetOneIter = subset.dispatch({
+          operation: "ping_pong_stencil_2d",
+          width: w,
+          height: h,
+          iterations: 1,
+          centerWeight: wC,
+          neighborWeight: wN,
+          initialData: initF32,
+        });
+
+        // 3. Real GPU 2x2 hierarchical reduction dispatch through production WebGL2ComputeSubset
+        const subsetReduction = subset.dispatch({
+          operation: "ping_pong_reduction_2d",
+          width: w,
+          height: h,
+          reduceOp: "sum",
+          initialData: initF32,
+        });
+        const postErrors = [];
+        while ((errCode = gl.getError()) !== gl.NO_ERROR) postErrors.push(errCode);
+
+        // 4. Typed unsupported operation refusals
         const subsetAtomicRefuse = subset.dispatch({
           operation: "storage_atomic_histogram",
           requiresAtomics: true,
@@ -2986,125 +2944,27 @@ async function testSWB6_045() {
         });
         const subsetLiveHandles = subset.liveObjectCount;
 
-        // Drain any GL flags from WebGL2ComputeSubset before strict live ping-pong FBO execution
-        while (gl.getError() !== gl.NO_ERROR) {}
-
-        // 2. Real GPU Ping-Pong RGBA32F FBO 5-point Stencil Pass + gl.readPixels on the SAME WebGL2 context!
-        const vsSrc = `#version 300 es
-precision highp float;
-void main() {
-  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
-  gl_Position = vec4(p, 0.0, 1.0);
-}`;
-        const fsSrc = `#version 300 es
-precision highp float;
-uniform sampler2D u_src;
-uniform ivec2 u_size;
-uniform float u_wCenter;
-uniform float u_wNeighbor;
-out vec4 outVal;
-void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
-  ivec2 maxP = u_size - ivec2(1);
-  float c = texelFetch(u_src, p, 0).r;
-  float l = texelFetch(u_src, clamp(p + ivec2(-1, 0), ivec2(0), maxP), 0).r;
-  float r = texelFetch(u_src, clamp(p + ivec2( 1, 0), ivec2(0), maxP), 0).r;
-  float u = texelFetch(u_src, clamp(p + ivec2( 0,-1), ivec2(0), maxP), 0).r;
-  float d = texelFetch(u_src, clamp(p + ivec2( 0, 1), ivec2(0), maxP), 0).r;
-  float v = c * u_wCenter + (l + r + u + d) * u_wNeighbor;
-  outVal = vec4(v, 0.0, 0.0, 1.0);
-}`;
-        const vs = gl.createShader(gl.VERTEX_SHADER);
-        gl.shaderSource(vs, vsSrc);
-        gl.compileShader(vs);
-        if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) throw new Error(`Stencil VS: ${gl.getShaderInfoLog(vs)}`);
-        const fs = gl.createShader(gl.FRAGMENT_SHADER);
-        gl.shaderSource(fs, fsSrc);
-        gl.compileShader(fs);
-        if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) throw new Error(`Stencil FS: ${gl.getShaderInfoLog(fs)}`);
-        const prog = gl.createProgram();
-        gl.attachShader(prog, vs);
-        gl.attachShader(prog, fs);
-        gl.linkProgram(prog);
-        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`Stencil LINK: ${gl.getProgramInfoLog(prog)}`);
-
-        const makeFloatTarget = (rgbaData) => {
-          const tex = gl.createTexture();
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, rgbaData);
-          const fbo = gl.createFramebuffer();
-          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-          if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-            throw new Error("RGBA32F ping-pong FBO incomplete");
-          }
-          return { tex, fbo };
-        };
-
-        const runGpuPingPong = (numSteps) => {
-          const packedInit = new Float32Array(w * h * 4);
-          for (let i = 0; i < w * h; i += 1) {
-            packedInit[i * 4] = initF32[i];
-            packedInit[i * 4 + 3] = 1.0;
-          }
-          const ping = makeFloatTarget(packedInit);
-          const pong = makeFloatTarget(null);
-          gl.useProgram(prog);
-          gl.uniform1i(gl.getUniformLocation(prog, "u_src"), 0);
-          gl.uniform2i(gl.getUniformLocation(prog, "u_size"), w, h);
-          gl.uniform1f(gl.getUniformLocation(prog, "u_wCenter"), wC);
-          gl.uniform1f(gl.getUniformLocation(prog, "u_wNeighbor"), wN);
-          gl.viewport(0, 0, w, h);
-
-          let src = ping;
-          let dst = pong;
-          for (let s = 0; s < numSteps; s += 1) {
-            gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, src.tex);
-            gl.drawArrays(gl.TRIANGLES, 0, 3);
-            const tmp = src;
-            src = dst;
-            dst = tmp;
-          }
-          gl.bindFramebuffer(gl.FRAMEBUFFER, src.fbo);
-          const rgbaOut = new Float32Array(w * h * 4);
-          gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, rgbaOut);
-          const err = gl.getError();
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-          gl.deleteFramebuffer(ping.fbo);
-          gl.deleteFramebuffer(pong.fbo);
-          gl.deleteTexture(ping.tex);
-          gl.deleteTexture(pong.tex);
-          if (err !== gl.NO_ERROR) throw new Error(`WebGL2 ping-pong stencil GL error: ${err}`);
-          const scalars = new Array(w * h);
-          for (let i = 0; i < w * h; i += 1) scalars[i] = rgbaOut[i * 4];
-          return scalars;
-        };
-
-        const liveGpuReadback = runGpuPingPong(iters);
-        const liveGpuOneIterMutant = runGpuPingPong(1);
-
-        gl.deleteProgram(prog);
-        gl.deleteShader(vs);
-        gl.deleteShader(fs);
-
         return {
           subsetStencil: {
             ok: subsetStencil.ok,
+            backend: subsetStencil.backend,
+            executionPath: subsetStencil.executionPath,
             dispatched: subsetStencil.dispatched,
             readback: Array.from(subsetStencil.readback || []),
           },
+          stencilCalls,
+          stencilErrors,
+          subsetOneIter: Array.from(subsetOneIter.readback || []),
+          subsetReduction: {
+            ok: subsetReduction.ok,
+            executionPath: subsetReduction.executionPath,
+            dispatched: subsetReduction.dispatched,
+            reducedScalar: subsetReduction.reducedScalar,
+          },
+          postErrors,
           subsetAtomicRefuse,
           subsetScatterRefuse,
           subsetLiveHandles,
-          liveGpuReadback,
-          liveGpuOneIterMutant,
         };
       },
       {
@@ -3121,18 +2981,36 @@ void main() {
 
   assert(gpuRes.pageErrors.length === 0, `Chromium pageErrors in SWB6-045: ${JSON.stringify(gpuRes.pageErrors)}`);
   assert(
+    gpuRes.stencilErrors.length === 0 && gpuRes.postErrors.length === 0,
+    `WebGL2ComputeSubset left GL errors: stencil=${JSON.stringify(gpuRes.stencilErrors)} post=${JSON.stringify(gpuRes.postErrors)}`,
+  );
+  assert(
+    gpuRes.stencilCalls.createProgram >= 1 &&
+      gpuRes.stencilCalls.compileShader >= 2 &&
+      gpuRes.stencilCalls.useProgram >= 1 &&
+      gpuRes.stencilCalls.texImage2D >= 2 &&
+      gpuRes.stencilCalls.drawArrays === iterations &&
+      gpuRes.stencilCalls.readPixels === 1,
+    `WebGL2ComputeSubset did not execute real GPU shader+readPixels path: ${JSON.stringify(gpuRes.stencilCalls)}`,
+  );
+  assert(
     gpuRes.subsetStencil.ok === true &&
+      gpuRes.subsetStencil.backend === "webgl2" &&
+      gpuRes.subsetStencil.executionPath === "real_webgl2" &&
       gpuRes.subsetStencil.dispatched === true &&
       gpuRes.subsetLiveHandles === 0,
     `Live WebGL2ComputeSubset stencil failed or leaked handles: ${JSON.stringify(gpuRes)}`,
   );
   assert(
     compareBackendOutputs(Array.from(refSrc), gpuRes.subsetStencil.readback, 1e-5).ok,
-    "Live WebGL2ComputeSubset readback diverged from CPU oracle",
+    `Live WebGL2ComputeSubset GPU readback diverged from CPU oracle: ${JSON.stringify(compareBackendOutputs(Array.from(refSrc), gpuRes.subsetStencil.readback, 1e-5))}`,
   );
   assert(
-    compareBackendOutputs(Array.from(refSrc), gpuRes.liveGpuReadback, 1e-5).ok,
-    `Real WebGL2 RGBA32F ping-pong FBO gl.readPixels diverged from CPU oracle: ${JSON.stringify(compareBackendOutputs(Array.from(refSrc), gpuRes.liveGpuReadback, 1e-5))}`,
+    gpuRes.subsetReduction.ok === true &&
+      gpuRes.subsetReduction.executionPath === "real_webgl2" &&
+      gpuRes.subsetReduction.dispatched === true &&
+      Math.abs(gpuRes.subsetReduction.reducedScalar - expectedReductionSum) < 1e-4,
+    `Live WebGL2ComputeSubset GPU reduction mismatch: got=${gpuRes.subsetReduction.reducedScalar} exp=${expectedReductionSum}`,
   );
   assert(
     gpuRes.subsetAtomicRefuse.ok === false &&
@@ -3151,8 +3029,8 @@ void main() {
     `WebGL2ComputeSubset failed to refuse arbitrary scatter: ${JSON.stringify(gpuRes.subsetScatterRefuse)}`,
   );
 
-  // Live GPU negative control 1: 1-iteration stencil mutant diverges sharply on real gl.readPixels
-  const mutantGpuCmp = compareBackendOutputs(Array.from(refSrc), gpuRes.liveGpuOneIterMutant, 1e-4);
+  // Live GPU negative control 1: 1-iteration stencil dispatch diverges sharply on real GPU readback
+  const mutantGpuCmp = compareBackendOutputs(Array.from(refSrc), gpuRes.subsetOneIter, 1e-4);
   assert(
     mutantGpuCmp.ok === false && mutantGpuCmp.maxAbsError > 0.5,
     `Live WebGL2 1-iteration ping-pong mutant was not caught (err=${mutantGpuCmp.maxAbsError})`,

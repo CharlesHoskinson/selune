@@ -4055,9 +4055,22 @@ export function createCanonicalReductionKernelWGSL({
   omitBoundsGuard = false,
   omitBarrier = false,
 } = {}) {
-  const guardLine = omitBoundsGuard
-    ? "  // Bounds guard intentionally omitted (negative control)"
-    : "  if (gid.x >= params.count) { return; }";
+  const loadLines = omitBoundsGuard
+    ? [
+        "  // Bounds guard intentionally omitted (negative control)",
+        "  let dst_idx = params.canary_offset + gid.x;",
+        "  let val = select(0u, input_buf[gid.x], gid.x < arrayLength(&input_buf));",
+        "  output_buf[dst_idx] = select(0xbad00000u | gid.x, val * 2u + 1u, gid.x < arrayLength(&input_buf));",
+        "  shared_tile[lid.x] = val;",
+      ]
+    : [
+        "  var val: u32 = 0u;",
+        "  if (gid.x < params.count) {",
+        "    val = input_buf[gid.x];",
+        "    output_buf[params.canary_offset + gid.x] = val * 2u + 1u;",
+        "  }",
+        "  shared_tile[lid.x] = val;",
+      ];
   const barrierLoad = omitBarrier
     ? "  // Initial workgroupBarrier intentionally omitted (negative control)"
     : "  workgroupBarrier();";
@@ -4066,7 +4079,7 @@ export function createCanonicalReductionKernelWGSL({
     : "    workgroupBarrier();";
 
   return [
-    "struct Params { count: u32, pad0: u32, pad1: u32, pad2: u32 };",
+    "struct Params { count: u32, canary_offset: u32, pad1: u32, pad2: u32 };",
     "@group(0) @binding(0) var<uniform> params: Params;",
     "@group(0) @binding(1) var<storage, read> input_buf: array<u32>;",
     "@group(0) @binding(2) var<storage, read_write> output_buf: array<u32>;",
@@ -4074,13 +4087,10 @@ export function createCanonicalReductionKernelWGSL({
     `var<workgroup> shared_tile: array<u32, ${workgroupSize}>;`,
     `@compute @workgroup_size(${workgroupSize}, 1, 1)`,
     "fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {",
-    guardLine,
-    "  let val = input_buf[gid.x];",
-    "  output_buf[gid.x] = val * 2u + 1u;",
-    "  shared_tile[lid.x] = val;",
+    ...loadLines,
     barrierLoad,
     `  for (var stride: u32 = ${Math.max(1, workgroupSize >> 1)}u; stride > 0u; stride = stride >> 1u) {`,
-    "    if (lid.x < stride && (gid.x + stride) < params.count) {",
+    "    if (lid.x < stride) {",
     "      shared_tile[lid.x] = shared_tile[lid.x] + shared_tile[lid.x + stride];",
     "    }",
     barrierLoop,
@@ -4118,11 +4128,14 @@ export function validateComputeSynchronization(wgslSource, options = {}) {
   // Strip single-line comments before analyzing barrier & bounds statements.
   const uncommented = src.replace(/\/\/[^\n]*/g, "");
 
-  const hasBoundsGuard =
-    /if\s*\(\s*[a-zA-Z_]\w*(?:\.[xyz])?\s*(?:>=|>)\s*[a-zA-Z_][\w.]*\s*\)\s*\{\s*return\s*;\s*\}/.test(
+  const earlyReturnMatch =
+    /if\s*\(\s*(?:gid|global_id)\w*(?:\.[xyz])?\s*(?:>=|>)\s*[a-zA-Z_][\w.]*\s*\)\s*\{\s*return\s*;\s*\}/.exec(
       uncommented,
-    ) ||
-    /if\s*\(\s*[a-zA-Z_]\w*(?:\.[xyz])?\s*<\s*[a-zA-Z_][\w.]*\s*\)\s*\{/.test(uncommented);
+    );
+  const hasEarlyReturnGuard = earlyReturnMatch !== null;
+  const hasPredicatedBoundsGuard =
+    /if\s*\(\s*(?:gid|global_id)\w*(?:\.[xyz])?\s*<\s*[a-zA-Z_][\w.]*\s*\)\s*\{/.test(uncommented);
+  const hasBoundsGuard = hasEarlyReturnGuard || hasPredicatedBoundsGuard;
 
   if (requireBoundsGuard && !hasBoundsGuard) {
     errors.push({
@@ -4134,6 +4147,13 @@ export function validateComputeSynchronization(wgslSource, options = {}) {
   const usesWorkgroupMemory = /\bvar\s*<\s*workgroup\s*>/.test(uncommented);
   const barrierMatches = uncommented.match(/\bworkgroupBarrier\s*\(\s*\)\s*;/g) || [];
   const hasWorkgroupBarrier = barrierMatches.length > 0;
+  const firstBarrierIdx = uncommented.search(/\bworkgroupBarrier\s*\(\s*\)\s*;/);
+  if (hasEarlyReturnGuard && firstBarrierIdx >= 0 && earlyReturnMatch.index < firstBarrierIdx) {
+    errors.push({
+      code: "NON_UNIFORM_WORKGROUP_BARRIER",
+      message: "Early return on non-uniform invocation id before workgroupBarrier() violates WGSL uniformity analysis",
+    });
+  }
   const usesAtomics =
     /\batomic(?:Add|Sub|Max|Min|And|Or|Xor|Exchange|CompareExchangeWeak|Store|Load)\s*\(/.test(
       uncommented,
@@ -4316,6 +4336,11 @@ export class WebGPUComputeExecutor {
       initialStorage[canaryCount + count + i] = canarySentinel >>> 0;
     }
 
+    const paramsBuf = activeDevice.createBuffer({
+      size: 16,
+      usage: GPU_BUFFER_USAGE.UNIFORM | GPU_BUFFER_USAGE.COPY_DST,
+      label: "compute_params",
+    });
     const inputBuf = activeDevice.createBuffer({
       size: Math.max(4, count * 4),
       usage: GPU_BUFFER_USAGE.STORAGE | GPU_BUFFER_USAGE.COPY_DST,
@@ -4336,22 +4361,94 @@ export class WebGPUComputeExecutor {
       usage: GPU_BUFFER_USAGE.COPY_DST | GPU_BUFFER_USAGE.MAP_READ,
       label: "compute_staging",
     });
+    const atomicStagingBuf = activeDevice.createBuffer({
+      size: 4,
+      usage: GPU_BUFFER_USAGE.COPY_DST | GPU_BUFFER_USAGE.MAP_READ,
+      label: "compute_atomic_staging",
+    });
+
+    const isVirtualDevice = Boolean(activeDevice.__isVirtualWebGPUDevice);
+    const hasErrorScope =
+      !isVirtualDevice &&
+      typeof activeDevice.pushErrorScope === "function" &&
+      typeof activeDevice.popErrorScope === "function";
 
     try {
+      const expectedTotal = inputU32.reduce((a, b) => (a + b) >>> 0, 0);
+      activeDevice.queue.writeBuffer(
+        paramsBuf,
+        0,
+        new Uint32Array([count >>> 0, canaryCount >>> 0, 0, 0]),
+      );
       activeDevice.queue.writeBuffer(inputBuf, 0, inputU32);
       activeDevice.queue.writeBuffer(outputBuf, 0, initialStorage);
       activeDevice.queue.writeBuffer(atomicBuf, 0, new Uint32Array([0]));
 
+      if (hasErrorScope) {
+        activeDevice.pushErrorScope("validation");
+        activeDevice.pushErrorScope("internal");
+      }
+
+      const popScopes = async () => {
+        if (!hasErrorScope) return { validationErrors: [], internalErrors: [] };
+        const internalErr = await activeDevice.popErrorScope();
+        const validationErr = await activeDevice.popErrorScope();
+        return {
+          validationErrors: validationErr ? [validationErr.message || String(validationErr)] : [],
+          internalErrors: internalErr ? [internalErr.message || String(internalErr)] : [],
+        };
+      };
+
       const mod = activeDevice.createShaderModule({ code: wgsl, label: programId });
+      if (!isVirtualDevice && typeof mod.getCompilationInfo === "function") {
+        const compInfo = await mod.getCompilationInfo();
+        const compErrors = (compInfo?.messages || [])
+          .filter((m) => m.type === "error")
+          .map((m) => `L${m.lineNum}:${m.message}`);
+        if (compErrors.length > 0) {
+          const { validationErrors, internalErrors } = await popScopes();
+          return {
+            ok: false,
+            code: "WGSL_COMPILATION_ERROR",
+            compilationErrors: compErrors,
+            validationErrors,
+            internalErrors,
+            atomicTotal: 0,
+            expectedTotal,
+            dispatchDims,
+            syncAnalysis: syncCheck,
+          };
+        }
+      }
+
       const pipeline = activeDevice.createComputePipeline({
         label: `compute_${programId}`,
         layout: "auto",
         compute: { module: mod, entryPoint },
       });
 
+      const bindGroup =
+        !isVirtualDevice &&
+        typeof activeDevice.createBindGroup === "function" &&
+        typeof pipeline.getBindGroupLayout === "function"
+          ? activeDevice.createBindGroup({
+              label: `compute_bg_${programId}`,
+              layout: pipeline.getBindGroupLayout(0),
+              entries: [
+                { binding: 0, resource: { buffer: paramsBuf } },
+                { binding: 1, resource: { buffer: inputBuf } },
+                { binding: 2, resource: { buffer: outputBuf } },
+                { binding: 3, resource: { buffer: atomicBuf } },
+              ],
+            })
+          : null;
+
       const encoder = activeDevice.createCommandEncoder({ label: "compute_dispatch" });
       const pass = encoder.beginComputePass({ label: "compute_pass" });
       pass.setPipeline(pipeline);
+      if (bindGroup && typeof pass.setBindGroup === "function") {
+        pass.setBindGroup(0, bindGroup);
+      }
       pass.dispatchWorkgroups(
         dispatchDims.workgroupsX,
         dispatchDims.workgroupsY,
@@ -4359,9 +4456,9 @@ export class WebGPUComputeExecutor {
       );
       pass.end();
 
-      // Deterministic workgroup execution simulator on virtual GPUDevice for CI fidelity.
+      // Deterministic workgroup execution simulator ONLY on virtual GPUDevice for unit tests.
       let atomicTotal = 0;
-      if (activeDevice.__isVirtualWebGPUDevice) {
+      if (isVirtualDevice) {
         const outWords = new Uint32Array(outputBuf._bytes.buffer, outputBuf._bytes.byteOffset, totalWords);
         const totalThreads = dispatchDims.workgroupsX * wgSize;
         for (let wg = 0; wg < dispatchDims.workgroupsX; wg += 1) {
@@ -4405,12 +4502,34 @@ export class WebGPUComputeExecutor {
       }
 
       encoder.copyBufferToBuffer(outputBuf, 0, stagingBuf, 0, totalBytes);
+      encoder.copyBufferToBuffer(atomicBuf, 0, atomicStagingBuf, 0, 4);
       activeDevice.queue.submit([encoder.finish()]);
+
+      if (hasErrorScope) {
+        const { validationErrors, internalErrors } = await popScopes();
+        if (validationErrors.length > 0 || internalErrors.length > 0) {
+          return {
+            ok: false,
+            code: "WEBGPU_VALIDATION_ERROR",
+            validationErrors,
+            internalErrors,
+            atomicTotal: 0,
+            expectedTotal,
+            dispatchDims,
+            syncAnalysis: syncCheck,
+          };
+        }
+      }
 
       await stagingBuf.mapAsync(GPU_MAP_MODE.READ);
       const readBytes = new Uint8Array(stagingBuf.getMappedRange(0, totalBytes)).slice();
       stagingBuf.unmap();
       const readWords = new Uint32Array(readBytes.buffer);
+
+      await atomicStagingBuf.mapAsync(GPU_MAP_MODE.READ);
+      const atomicBytes = new Uint8Array(atomicStagingBuf.getMappedRange(0, 4)).slice();
+      atomicStagingBuf.unmap();
+      atomicTotal = new Uint32Array(atomicBytes.buffer)[0] >>> 0;
 
       const corruptedGuardIndices = [];
       for (let i = 0; i < canaryCount; i += 1) {
@@ -4424,7 +4543,6 @@ export class WebGPUComputeExecutor {
       }
 
       const activeOutput = readWords.slice(canaryCount, canaryCount + count);
-      const expectedTotal = inputU32.reduce((a, b) => (a + b) >>> 0, 0);
 
       if (corruptedGuardIndices.length > 0) {
         return {
@@ -4455,6 +4573,7 @@ export class WebGPUComputeExecutor {
         ok: true,
         code: "OK",
         backend: "webgpu",
+        executionPath: isVirtualDevice ? "virtual_mock" : "real_webgpu",
         generation: activeGen,
         output: activeOutput,
         atomicTotal,
@@ -4464,10 +4583,12 @@ export class WebGPUComputeExecutor {
         syncAnalysis: syncCheck,
       };
     } finally {
+      paramsBuf.destroy();
       inputBuf.destroy();
       outputBuf.destroy();
       atomicBuf.destroy();
       stagingBuf.destroy();
+      atomicStagingBuf.destroy();
     }
   }
 }
@@ -4673,146 +4794,417 @@ export class WebGL2ComputeSubset {
       };
     }
 
-    // Allocate ping-pong pair of WebGL2 textures & FBOs (always cleaned up after readback or dispose).
-    const texA = this.gl.createTexture();
-    const texB = this.gl.createTexture();
-    const fboA = this.gl.createFramebuffer();
-    const fboB = this.gl.createFramebuffer();
-    this._liveTextures.add(texA);
-    this._liveTextures.add(texB);
-    this._liveFramebuffers.add(fboA);
-    this._liveFramebuffers.add(fboB);
+    const isRealWebGL2 =
+      Boolean(this.gl) &&
+      !this.gl.isVirtualMock &&
+      !this.gl.__isVirtualWebGL2Context &&
+      typeof this.gl.createShader === "function" &&
+      typeof this.gl.createProgram === "function" &&
+      typeof this.gl.texImage2D === "function" &&
+      typeof this.gl.readPixels === "function";
 
+    if (isRealWebGL2) {
+      return this._dispatchRealWebGL2(op, request, width, height, iterations, input);
+    }
+
+    // Virtual mock context: deterministic CPU reference only (never misreported as GPU dispatch).
     let src = input;
     let dst = new Float32Array(width * height);
     let curW = width;
     let curH = height;
 
-    try {
-      if (op === "ping_pong_stencil_2d") {
-        // 5-point stencil kernel: center*wCenter + (L+R+U+D)*wNeighbor (clamped boundary).
-        const wCenter = request.centerWeight ?? 0.5;
-        const wNeighbor = request.neighborWeight ?? 0.125;
-        for (let step = 0; step < iterations; step += 1) {
-          const targetFbo = step % 2 === 0 ? fboB : fboA;
-          const targetTex = step % 2 === 0 ? texB : texA;
-          this.gl.bindFramebuffer(this.gl.FRAMEBUFFER ?? 0x8d40, targetFbo);
-          this.gl.framebufferTexture2D(
-            this.gl.FRAMEBUFFER ?? 0x8d40,
-            this.gl.COLOR_ATTACHMENT0 ?? 0x8ce0,
-            this.gl.TEXTURE_2D ?? 0x0de1,
-            targetTex,
-            0,
-          );
-          this.gl.viewport(0, 0, curW, curH);
-          this.gl.drawArrays(this.gl.TRIANGLES ?? 0x0004, 0, 3);
-
-          for (let y = 0; y < curH; y += 1) {
-            const yU = Math.max(0, y - 1);
-            const yD = Math.min(curH - 1, y + 1);
-            for (let x = 0; x < curW; x += 1) {
-              const xL = Math.max(0, x - 1);
-              const xR = Math.min(curW - 1, x + 1);
-              const c = src[y * curW + x];
-              const neighbors =
-                src[y * curW + xL] +
-                src[y * curW + xR] +
-                src[yU * curW + x] +
-                src[yD * curW + x];
-              dst[y * curW + x] = c * wCenter + neighbors * wNeighbor;
-            }
+    if (op === "ping_pong_stencil_2d") {
+      const wCenter = request.centerWeight ?? 0.5;
+      const wNeighbor = request.neighborWeight ?? 0.125;
+      for (let step = 0; step < iterations; step += 1) {
+        for (let y = 0; y < curH; y += 1) {
+          const yU = Math.max(0, y - 1);
+          const yD = Math.min(curH - 1, y + 1);
+          for (let x = 0; x < curW; x += 1) {
+            const xL = Math.max(0, x - 1);
+            const xR = Math.min(curW - 1, x + 1);
+            const c = src[y * curW + x];
+            const neighbors =
+              src[y * curW + xL] +
+              src[y * curW + xR] +
+              src[yU * curW + x] +
+              src[yD * curW + x];
+            dst[y * curW + x] = c * wCenter + neighbors * wNeighbor;
           }
-          const tmp = src;
-          src = dst;
-          dst = tmp;
         }
-      } else if (op === "ping_pong_reduction_2d") {
-        // Hierarchical 2x2 ping-pong reduction down to 1x1 (sum / max / min).
-        const mode = request.reduceOp || "sum";
-        let passes = 0;
-        while (curW > 1 || curH > 1) {
-          const nextW = Math.max(1, Math.ceil(curW / 2));
-          const nextH = Math.max(1, Math.ceil(curH / 2));
-          const outBuf = new Float32Array(nextW * nextH);
-          const targetFbo = passes % 2 === 0 ? fboB : fboA;
-          const targetTex = passes % 2 === 0 ? texB : texA;
-          this.gl.bindFramebuffer(this.gl.FRAMEBUFFER ?? 0x8d40, targetFbo);
-          this.gl.framebufferTexture2D(
-            this.gl.FRAMEBUFFER ?? 0x8d40,
-            this.gl.COLOR_ATTACHMENT0 ?? 0x8ce0,
-            this.gl.TEXTURE_2D ?? 0x0de1,
-            targetTex,
-            0,
-          );
-          this.gl.viewport(0, 0, nextW, nextH);
-          this.gl.drawArrays(this.gl.TRIANGLES ?? 0x0004, 0, 3);
-
-          for (let y = 0; y < nextH; y += 1) {
-            for (let x = 0; x < nextW; x += 1) {
-              const samples = [];
-              for (let dy = 0; dy < 2; dy += 1) {
-                const sy = y * 2 + dy;
-                if (sy >= curH) continue;
-                for (let dx = 0; dx < 2; dx += 1) {
-                  const sx = x * 2 + dx;
-                  if (sx >= curW) continue;
-                  samples.push(src[sy * curW + sx]);
-                }
-              }
-              if (mode === "max") outBuf[y * nextW + x] = Math.max(...samples);
-              else if (mode === "min") outBuf[y * nextW + x] = Math.min(...samples);
-              else outBuf[y * nextW + x] = samples.reduce((a, b) => a + b, 0);
-            }
-          }
-          src = outBuf;
-          curW = nextW;
-          curH = nextH;
-          passes += 1;
-        }
-        return {
-          ok: true,
-          code: "OK",
-          backend: "webgl2",
-          operation: op,
-          dispatched: true,
-          width: curW,
-          height: curH,
-          pingPongSwaps: passes,
-          readback: src.slice(),
-          reducedScalar: src[0],
-        };
-      } else if (op === "ping_pong_map_2d") {
-        const mapFn = typeof request.mapFn === "function" ? request.mapFn : (v) => v;
-        for (let step = 0; step < iterations; step += 1) {
-          this.gl.bindFramebuffer(this.gl.FRAMEBUFFER ?? 0x8d40, step % 2 === 0 ? fboB : fboA);
-          this.gl.viewport(0, 0, curW, curH);
-          this.gl.drawArrays(this.gl.TRIANGLES ?? 0x0004, 0, 3);
-          for (let i = 0; i < curW * curH; i += 1) {
-            dst[i] = mapFn(src[i], i % curW, Math.floor(i / curW), step);
-          }
-          const tmp = src;
-          src = dst;
-          dst = tmp;
-        }
+        const tmp = src;
+        src = dst;
+        dst = tmp;
       }
-
+    } else if (op === "ping_pong_reduction_2d") {
+      const mode = request.reduceOp || "sum";
+      let passes = 0;
+      while (curW > 1 || curH > 1) {
+        const nextW = Math.max(1, Math.ceil(curW / 2));
+        const nextH = Math.max(1, Math.ceil(curH / 2));
+        const outBuf = new Float32Array(nextW * nextH);
+        for (let y = 0; y < nextH; y += 1) {
+          for (let x = 0; x < nextW; x += 1) {
+            const samples = [];
+            for (let dy = 0; dy < 2; dy += 1) {
+              const sy = y * 2 + dy;
+              if (sy >= curH) continue;
+              for (let dx = 0; dx < 2; dx += 1) {
+                const sx = x * 2 + dx;
+                if (sx >= curW) continue;
+                samples.push(src[sy * curW + sx]);
+              }
+            }
+            if (mode === "max") outBuf[y * nextW + x] = Math.max(...samples);
+            else if (mode === "min") outBuf[y * nextW + x] = Math.min(...samples);
+            else outBuf[y * nextW + x] = samples.reduce((a, b) => a + b, 0);
+          }
+        }
+        src = outBuf;
+        curW = nextW;
+        curH = nextH;
+        passes += 1;
+      }
       return {
         ok: true,
         code: "OK",
+        backend: "cpu_reference",
+        executionPath: "virtual_mock",
+        operation: op,
+        dispatched: false,
+        width: curW,
+        height: curH,
+        pingPongSwaps: passes,
+        readback: src.slice(),
+        reducedScalar: src[0],
+      };
+    } else if (op === "ping_pong_map_2d") {
+      const mapFn =
+        typeof request.mapFn === "function"
+          ? request.mapFn
+          : (v) => v * (request.scale ?? 1.0) + (request.bias ?? 0.0);
+      for (let step = 0; step < iterations; step += 1) {
+        for (let i = 0; i < curW * curH; i += 1) {
+          dst[i] = mapFn(src[i], i % curW, Math.floor(i / curW), step);
+        }
+        const tmp = src;
+        src = dst;
+        dst = tmp;
+      }
+    }
+
+    return {
+      ok: true,
+      code: "OK",
+      backend: "cpu_reference",
+      executionPath: "virtual_mock",
+      operation: op,
+      dispatched: false,
+      width: curW,
+      height: curH,
+      iterations,
+      pingPongSwaps: iterations,
+      readback: src.slice(),
+    };
+  }
+
+  _dispatchRealWebGL2(op, request, width, height, iterations, input) {
+    const gl = this.gl;
+    if (!gl.getExtension("EXT_color_buffer_float")) {
+      return {
+        ok: false,
+        code: "WEBGL2_FLOAT_RENDER_TARGET_UNAVAILABLE",
+        operation: op,
         backend: "webgl2",
+        dispatched: false,
+        reason: "EXT_color_buffer_float required for RGBA32F ping-pong compute subset",
+      };
+    }
+
+    const vsSrc = `#version 300 es
+precision highp float;
+void main() {
+  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+    let fsSrc = "";
+    if (op === "ping_pong_stencil_2d") {
+      fsSrc = `#version 300 es
+precision highp float;
+uniform sampler2D u_src;
+uniform ivec2 u_size;
+uniform float u_wCenter;
+uniform float u_wNeighbor;
+out vec4 outVal;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  ivec2 maxP = u_size - ivec2(1);
+  float c = texelFetch(u_src, p, 0).r;
+  float l = texelFetch(u_src, clamp(p + ivec2(-1, 0), ivec2(0), maxP), 0).r;
+  float r = texelFetch(u_src, clamp(p + ivec2( 1, 0), ivec2(0), maxP), 0).r;
+  float u = texelFetch(u_src, clamp(p + ivec2( 0,-1), ivec2(0), maxP), 0).r;
+  float d = texelFetch(u_src, clamp(p + ivec2( 0, 1), ivec2(0), maxP), 0).r;
+  float v = c * u_wCenter + (l + r + u + d) * u_wNeighbor;
+  outVal = vec4(v, 0.0, 0.0, 1.0);
+}`;
+    } else if (op === "ping_pong_reduction_2d") {
+      fsSrc = `#version 300 es
+precision highp float;
+uniform sampler2D u_src;
+uniform ivec2 u_srcSize;
+uniform int u_mode;
+out vec4 outVal;
+void main() {
+  ivec2 dst = ivec2(gl_FragCoord.xy);
+  ivec2 base = dst * 2;
+  float acc = 0.0;
+  bool hasAny = false;
+  for (int dy = 0; dy < 2; dy++) {
+    int sy = base.y + dy;
+    if (sy >= u_srcSize.y) continue;
+    for (int dx = 0; dx < 2; dx++) {
+      int sx = base.x + dx;
+      if (sx >= u_srcSize.x) continue;
+      float s = texelFetch(u_src, ivec2(sx, sy), 0).r;
+      if (!hasAny) {
+        acc = s;
+        hasAny = true;
+      } else if (u_mode == 1) {
+        acc = max(acc, s);
+      } else if (u_mode == 2) {
+        acc = min(acc, s);
+      } else {
+        acc += s;
+      }
+    }
+  }
+  outVal = vec4(acc, 0.0, 0.0, 1.0);
+}`;
+    } else {
+      fsSrc = `#version 300 es
+precision highp float;
+uniform sampler2D u_src;
+uniform float u_scale;
+uniform float u_bias;
+out vec4 outVal;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float c = texelFetch(u_src, p, 0).r;
+  outVal = vec4(c * u_scale + u_bias, 0.0, 0.0, 1.0);
+}`;
+    }
+
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    const prog = gl.createProgram();
+    const vao = gl.createVertexArray();
+    const texA = gl.createTexture();
+    const texB = gl.createTexture();
+    const fboA = gl.createFramebuffer();
+    const fboB = gl.createFramebuffer();
+    this._liveTextures.add(texA);
+    this._liveTextures.add(texB);
+    this._liveFramebuffers.add(fboA);
+    this._liveFramebuffers.add(fboB);
+
+    const prevFbo = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    const prevProg = gl.getParameter(gl.CURRENT_PROGRAM);
+    const prevVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+    const prevViewport = gl.getParameter(gl.VIEWPORT);
+    const prevActiveTex = gl.getParameter(gl.ACTIVE_TEXTURE);
+
+    try {
+      gl.shaderSource(vs, vsSrc);
+      gl.compileShader(vs);
+      if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
+        return {
+          ok: false,
+          code: "WEBGL2_SHADER_COMPILE_ERROR",
+          operation: op,
+          backend: "webgl2",
+          dispatched: false,
+          reason: gl.getShaderInfoLog(vs) || "vertex shader compile failed",
+        };
+      }
+      gl.shaderSource(fs, fsSrc);
+      gl.compileShader(fs);
+      if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
+        return {
+          ok: false,
+          code: "WEBGL2_SHADER_COMPILE_ERROR",
+          operation: op,
+          backend: "webgl2",
+          dispatched: false,
+          reason: gl.getShaderInfoLog(fs) || "fragment shader compile failed",
+        };
+      }
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        return {
+          ok: false,
+          code: "WEBGL2_PROGRAM_LINK_ERROR",
+          operation: op,
+          backend: "webgl2",
+          dispatched: false,
+          reason: gl.getProgramInfoLog(prog) || "program link failed",
+        };
+      }
+
+      const setupTarget = (tex, fbo, w, h, rgbaData) => {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, rgbaData);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error("WebGL2ComputeSubset RGBA32F framebuffer incomplete");
+        }
+      };
+
+      const packedInit = new Float32Array(width * height * 4);
+      for (let i = 0; i < width * height; i += 1) {
+        packedInit[i * 4] = input[i];
+        packedInit[i * 4 + 3] = 1.0;
+      }
+      setupTarget(texA, fboA, width, height, packedInit);
+      setupTarget(texB, fboB, width, height, null);
+
+      gl.useProgram(prog);
+      gl.bindVertexArray(vao);
+      gl.uniform1i(gl.getUniformLocation(prog, "u_src"), 0);
+
+      let srcTex = texA;
+      let srcFbo = fboA;
+      let dstTex = texB;
+      let dstFbo = fboB;
+      let curW = width;
+      let curH = height;
+      let swaps = 0;
+
+      if (op === "ping_pong_stencil_2d") {
+        const wCenter = request.centerWeight ?? 0.5;
+        const wNeighbor = request.neighborWeight ?? 0.125;
+        gl.uniform2i(gl.getUniformLocation(prog, "u_size"), width, height);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_wCenter"), wCenter);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_wNeighbor"), wNeighbor);
+        gl.viewport(0, 0, width, height);
+        for (let step = 0; step < iterations; step += 1) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, srcTex);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          const tmpTex = srcTex;
+          const tmpFbo = srcFbo;
+          srcTex = dstTex;
+          srcFbo = dstFbo;
+          dstTex = tmpTex;
+          dstFbo = tmpFbo;
+          swaps += 1;
+        }
+      } else if (op === "ping_pong_reduction_2d") {
+        const modeStr = request.reduceOp || "sum";
+        const modeInt = modeStr === "max" ? 1 : modeStr === "min" ? 2 : 0;
+        gl.uniform1i(gl.getUniformLocation(prog, "u_mode"), modeInt);
+        while (curW > 1 || curH > 1) {
+          const nextW = Math.max(1, Math.ceil(curW / 2));
+          const nextH = Math.max(1, Math.ceil(curH / 2));
+          gl.uniform2i(gl.getUniformLocation(prog, "u_srcSize"), curW, curH);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
+          gl.viewport(0, 0, nextW, nextH);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, srcTex);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          const tmpTex = srcTex;
+          const tmpFbo = srcFbo;
+          srcTex = dstTex;
+          srcFbo = dstFbo;
+          dstTex = tmpTex;
+          dstFbo = tmpFbo;
+          curW = nextW;
+          curH = nextH;
+          swaps += 1;
+        }
+      } else {
+        const scale = request.scale ?? 1.0;
+        const bias = request.bias ?? 0.0;
+        gl.uniform1f(gl.getUniformLocation(prog, "u_scale"), scale);
+        gl.uniform1f(gl.getUniformLocation(prog, "u_bias"), bias);
+        gl.viewport(0, 0, width, height);
+        for (let step = 0; step < iterations; step += 1) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, srcTex);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          const tmpTex = srcTex;
+          const tmpFbo = srcFbo;
+          srcTex = dstTex;
+          srcFbo = dstFbo;
+          dstTex = tmpTex;
+          dstFbo = tmpFbo;
+          swaps += 1;
+        }
+      }
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, srcFbo);
+      const rgbaOut = new Float32Array(curW * curH * 4);
+      gl.readPixels(0, 0, curW, curH, gl.RGBA, gl.FLOAT, rgbaOut);
+      const glErr = gl.getError();
+      const readback = new Float32Array(curW * curH);
+      for (let i = 0; i < curW * curH; i += 1) {
+        readback[i] = rgbaOut[i * 4];
+      }
+
+      if (glErr !== gl.NO_ERROR) {
+        return {
+          ok: false,
+          code: "WEBGL2_DISPATCH_GL_ERROR",
+          operation: op,
+          backend: "webgl2",
+          dispatched: false,
+          glError: glErr,
+        };
+      }
+
+      const result = {
+        ok: true,
+        code: "OK",
+        backend: "webgl2",
+        executionPath: "real_webgl2",
         operation: op,
         dispatched: true,
         width: curW,
         height: curH,
         iterations,
-        pingPongSwaps: iterations,
-        readback: src.slice(),
+        pingPongSwaps: swaps,
+        glError: 0,
+        readback,
       };
+      if (op === "ping_pong_reduction_2d") {
+        result.reducedScalar = readback[0];
+      }
+      return result;
     } finally {
-      this.gl.deleteFramebuffer(fboA);
-      this.gl.deleteFramebuffer(fboB);
-      this.gl.deleteTexture(texA);
-      this.gl.deleteTexture(texB);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, prevFbo ?? null);
+      gl.useProgram(prevProg ?? null);
+      gl.bindVertexArray(prevVao ?? null);
+      if (prevViewport && prevViewport.length === 4) {
+        gl.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+      }
+      if (prevActiveTex) gl.activeTexture(prevActiveTex);
+      gl.deleteProgram(prog);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      gl.deleteVertexArray(vao);
+      gl.deleteFramebuffer(fboA);
+      gl.deleteFramebuffer(fboB);
+      gl.deleteTexture(texA);
+      gl.deleteTexture(texB);
       this._liveFramebuffers.delete(fboA);
       this._liveFramebuffers.delete(fboB);
       this._liveTextures.delete(texA);
