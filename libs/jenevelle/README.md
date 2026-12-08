@@ -113,3 +113,49 @@ done
 (cd ../.. && bash spec/jenevelle_parallax/run_parallax_quint.sh)
 (cd ../.. && bash tools/jenevelle-v5-qa/parallax/run_acceptance_sweep.sh)
 ```
+
+## Turnkey Browser Runtime (`libs/jenevelle/runtime`)
+
+`libs/jenevelle/runtime/` ships a zero-dependency WebGL2 GPU runtime (`JenevelleRuntime`) for Jenevelle v5 scenes. Every module uses static ES imports with zero `fetch()`, `eval()`, `new Function()`, or dynamic `import()`. Apps run unchanged under strict CSP (`default-src 'self'`, `img-src 'self'`) and inside offline `file://` demos bundled by `bundle_file_demo.mjs`.
+
+| Module | Role |
+|---|---|
+| [`runtime/math.mjs`](runtime/math.mjs) | Column-major `mat4` / `normalMat3` transforms, AABB screen projection, IEEE-754 binary16 packing (`float32ToFloat16Array`), sRGB lookup tables, canonical rational formatting (`toRationalStr`), and a pure-JS FIPS 180-4 `sha256Hex` fallback when `crypto.subtle` is absent on `file://`. |
+| [`runtime/gltf-pbr.mjs`](runtime/gltf-pbr.mjs) | glTF 2.0 `.glb` binary parser and WebGL2 uploader (`parseAndUploadGlb`). Decodes embedded PNG/JPEG/WebP textures via `createImageBitmap(Blob)` under `img-src 'self'`, uploads sRGB color/emissive maps and linear PBR data maps with mipmaps and up to 8x anisotropy, extracts `KHR_materials_emissive_strength`, `KHR_materials_clearcoat`, `KHR_materials_transmission`, `KHR_materials_volume`, and `KHR_materials_ior`, and computes articulated node hierarchies (`computeModelWorldMatrices`). |
+| [`runtime/ibl-pmrem.mjs`](runtime/ibl-pmrem.mjs) | Split-Sum GGX BRDF LUT (`64x64` `RGBA16F`), GPU-prefiltered `256px` 8-mip specular PMREM cubemap (`maxMip = 7`, `LINEAR_MIPMAP_LINEAR`) for the high-contrast `STUDIO_ROOM_IBL` profile or custom equirectangular HDR buffers (`createEquirectIbl`), and L2 Spherical Harmonics diffuse irradiance. |
+| [`runtime/postfx-bloom-agx.mjs`](runtime/postfx-bloom-agx.mjs) | 4x MSAA `RGBA16F` linear HDR renderbuffer with `DEPTH24_STENCIL8` (clamped to `MAX_SAMPLES` with fallback), 4-level multi-mip HDR bloom pyramid (`threshold: 1.05`, `intensity: 0.24`, firefly clamp `<= 6.0`), exact `v5_postfx` AgX / ACESFilmic / Neutral tonemappers, radial vignette, single IEC 61966-2-1 sRGB OETF, post-tonemap FXAA 3.11 (enabled by default), and 1-LSB spatial dither. |
+| [`runtime/flow-system.mjs`](runtime/flow-system.mjs) | `JenevelleFlowSystem` GPU renderer for premultiplied-alpha conduits (quadratic Bezier and Catmull-Rom Bishop-frame tubes), capsule packets with tapered trails, pulse rings, and atmospheric motes, all bounded by a hue-preserving soft-shoulder HDR cap (`<= 2.2`) with optional planar-reflection clipping (`clipPlaneY`). |
+| [`runtime/camera-controller.mjs`](runtime/camera-controller.mjs) | `JenevelleOrbitController` providing critically damped orbit yaw/pitch, camera-space pan, exponential dolly zoom, eased focus moves (`setTargetPose`), `update(dt)`, instant `snap()`, and optional DOM pointer/wheel bindings. |
+| [`runtime/jenevelle-runtime.mjs`](runtime/jenevelle-runtime.mjs) · [`runtime/index.mjs`](runtime/index.mjs) | `JenevelleRuntime` entry class combining HiDPI `pixelRatio` sizing and full multi-FBO `resize(w, h, dpr)`, Cook-Torrance GGX PBR, screen-space mipped transmission and `KHR_materials_volume` absorption, a depth/view-normal prepass feeding bilateral-denoised GTAO on indirect light only, an auto-fitted `2048x2048` PCSS directional shadow map, half-res Fresnel planar floor reflections over a zero-edge obsidian ground, 3D atmospheric depth haze with optional `splitX`, `setEnvironmentEquirect()`, MoonBit `v5_parallax` UBO interop, honest WebGPU probing (`probeWebGpu`), and `getDiagnostics()`. |
+
+```js
+import { JenevelleOrbitController, JenevelleRuntime } from "./libs/jenevelle/runtime/index.mjs";
+
+const runtime = JenevelleRuntime.create(canvas, {
+  width: 1280,
+  height: 720,
+  pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+  msaaSamples: 4,
+  gtao: { enabled: true, radius: 0.55, intensity: 1.15, bias: 0.025 },
+  bloom: { enabled: true, threshold: 1.05, knee: 0.35, intensity: 0.24 },
+  tonemap: "AgX",
+  fxaa: true,
+  shadows: { enabled: true, size: 2048 },
+  floor: { enabled: true, planarReflection: true, roughness: 0.18 },
+});
+
+const orbit = new JenevelleOrbitController({ position: [3.2, 2.4, 4.8], target: [0, 0.9, 0] });
+await runtime.uploadGlb("hero", glbUint8Array);
+runtime.renderFrame({
+  camera: orbit.update(1 / 60),
+  meshes: [{ model: "hero" }],
+  haze: { enabled: false, strength: 0.0, splitX: -1.0, near: 6.0, far: 26.0 },
+  time: 1.0,
+});
+```
+
+```bash
+# Live strict-CSP Chromium + offline file:// bundler verification (0 console/CSP/GL errors)
+systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=2G -- \
+  node libs/jenevelle/runtime/test_runtime_chromium.mjs
+```
